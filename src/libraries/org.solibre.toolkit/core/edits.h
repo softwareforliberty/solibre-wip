@@ -61,6 +61,8 @@ using Result = std::expected<void, Error>;
                                int width);
 [[nodiscard]] Result SetRadius(NodeState &node, const Metric &radius);
 [[nodiscard]] Result SetClip(NodeState &node, bool clip);
+/// Hides a box and all in it, or shows it again (toolkit-parts R70).
+[[nodiscard]] Result SetHidden(NodeState &node, bool hidden);
 
 // The text of a label, and its look.
 /// Sets the text, and the label too unless the app set it.

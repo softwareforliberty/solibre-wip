@@ -41,6 +41,7 @@ constexpr std::string_view kBreadcrumbGap = "4";
 // The size of a switch node, in units.
 constexpr std::int32_t kSwitchWidth = 40;
 constexpr std::int32_t kSwitchHeight = 24;
+constexpr std::int32_t kLinkLineHeight = 1;
 
 Properties WithRole(std::string_view role) {
   Properties properties;
@@ -209,6 +210,12 @@ Properties SeparatorLineLook(Axis axis) {
   return properties;
 }
 
+Properties TabViewLook() {
+  Properties properties = BoxLook(Axis::kColumn);
+  properties.align_items = app::Align::kStretch;
+  return properties;
+}
+
 Properties ToolbarLook() {
   Properties properties = BoxLook(Axis::kColumn);
   properties.item.role = "toolbar";
@@ -260,6 +267,29 @@ Properties BreadcrumbLook() {
 Properties BreadcrumbTextLook(std::string_view text) {
   Properties properties = LabelLook(text);
   properties.colour = "text.secondary";
+  return properties;
+}
+
+Properties LinkLook(std::string_view text) {
+  Properties properties = WithRole("link");
+  properties.item.label = LabelFor(text);
+  properties.direction = app::Direction::kColumn;
+  properties.align_items = app::Align::kStretch;
+  return properties;
+}
+
+Properties LinkTextLook(std::string_view text) {
+  Properties properties = LabelLook(text);
+  properties.colour = "link.text";
+  properties.max_lines = 1;
+  properties.overflow = app::Overflow::kEllipsis;
+  return properties;
+}
+
+Properties LinkLineLook() {
+  Properties properties = BoxLook(Axis::kRow);
+  properties.item.height = kLinkLineHeight;
+  properties.container.fill = "link.text";
   return properties;
 }
 

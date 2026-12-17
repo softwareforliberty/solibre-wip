@@ -21,6 +21,7 @@
 #include "desktop_port.h"
 #include "dispatch.h"
 #include "events.h"
+#include "pop_up_answers.h"
 #include "ports.h"
 #include "post_queue.h"
 #include "protocol/app.h"
@@ -71,6 +72,9 @@ class ToolkitCore {
   [[nodiscard]] DesktopEvents &Desktop() { return desktop_; }
   /// What takes the desktop's requests, which the turn sends (desktop R51).
   [[nodiscard]] DesktopPort &DesktopRequests() { return requests_; }
+
+  /// What waits for the answers of the app's open pop-up menus (R25, R27).
+  [[nodiscard]] PopUpAnswers &PopUps() { return pop_ups_; }
 
   /// Runs `function` on the loop's thread, in the order posted, after the
   /// worker's messages of a turn. From any thread.
@@ -141,6 +145,13 @@ class ToolkitCore {
   /// was one.
   [[nodiscard]] bool HandleForApp(
       const display::protocol::app::FromWorker &message);
+  /// Hears a pop-up menu's answer or an undo the active stack orders. Whether
+  /// it was one.
+  [[nodiscard]] bool HandleForStacks(
+      const display::protocol::app::FromWorker &message);
+  /// Keeps a document to open. Whether it was one.
+  [[nodiscard]] bool HandleOpen(
+      const display::protocol::app::FromWorker &message);
   void RunPosted();
   void RunTimers();
   void RunWatches(const std::vector<int> &ready);
@@ -163,6 +174,7 @@ class ToolkitCore {
   Dispatch dispatch_;
   DesktopEvents desktop_;
   DesktopPort requests_;
+  PopUpAnswers pop_ups_;
   std::optional<int> status_;
   std::string failure_;
   std::uint32_t next_window_ = 1;

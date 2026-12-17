@@ -1100,6 +1100,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(TOOLKIT_SRC_DIR)/api/breadcrumb_bar.cc
     TEST_SUBJECT_toolkit-api/test_search_field := \
         $(TOOLKIT_SRC_DIR)/api/search_field.cc
+    TEST_SUBJECT_toolkit-api/test_link := \
+        $(TOOLKIT_SRC_DIR)/api/link.cc
+    TEST_SUBJECT_toolkit-api/test_tab_view := \
+        $(TOOLKIT_SRC_DIR)/api/tab_view.cc
+    TEST_SUBJECT_toolkit-api/test_pop_up_menu := \
+        $(TOOLKIT_SRC_DIR)/api/pop_up_menu.cc
     TEST_SUBJECT_toolkit-api/test_widget := \
         $(TOOLKIT_SRC_DIR)/api/widget.cc,$(TOOLKIT_SRC_DIR)/core/looks.cc
     TEST_SUBJECT_toolkit-api/test_desktop := $(TOOLKIT_SRC_DIR)/api/desktop.cc

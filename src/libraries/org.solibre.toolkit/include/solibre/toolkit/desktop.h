@@ -21,6 +21,7 @@
 namespace solibre::toolkit {
 
 class Application;
+class PopUpMenuCore;
 
 namespace detail {
 class DesktopEvents;
@@ -103,9 +104,19 @@ class SOLIBRE_TOOLKIT_EXPORT Desktop final {
   /// menu, making nothing.
   [[nodiscard]] std::expected<std::reference_wrapper<Window>, Error>
   CreateMenuWindow(const Widget &anchor);
+  /// Makes a menu window below `anchor` that shows the items of `menu`, a
+  /// `PopUpMenu<T>`'s `Core()`, sized to them, which takes keyboard focus
+  /// (toolkit-parts R27). Its picks and Escape come back as `menu`'s answer:
+  /// the item's value, or none for Escape. Refused as the call without a menu
+  /// is, and with `Error::kOutOfRange` for a menu with no item.
+  [[nodiscard]] std::expected<std::reference_wrapper<Window>, Error>
+  CreateMenuWindow(const Widget &anchor, PopUpMenuCore &menu);
 
  private:
   [[nodiscard]] std::expected<void, Error> Ready() const;
+  // The menu window below `anchor`, over the items of `menu` when there is one.
+  [[nodiscard]] std::expected<std::reference_wrapper<Window>, Error> MenuWindow(
+      const Widget &anchor, PopUpMenuCore *menu);
 
   Application *application_;
   detail::DesktopEvents *events_;

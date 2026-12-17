@@ -715,6 +715,7 @@ void DescribeInput(std::uint32_t window, const NodeState &node, bool stacked,
     default: {  // A box.
       auto set = SetOf<app::SetBox>(window, node);
       TakeFlex(set, p);
+      set.hidden = p.hidden;
       out.push_back({std::move(set), nullptr});
       break;
     }
@@ -1014,7 +1015,7 @@ app::CreateWindow WindowModel::Creation() const {
       spec_.anchor,
       spec_.buttons,
       spec_.owner ? static_cast<std::int32_t>(*spec_.owner) : -1,
-      {}};
+      spec_.items};
 }
 
 Message WindowModel::Destroy() const { return app::DestroyWindow{id_}; }

@@ -63,6 +63,9 @@ struct Properties {
   bool enabled = true;
   /// Whether a switch is on.
   bool on = false;
+  /// Whether a box and all in it is hidden: drawn nowhere and taking no press
+  /// or focus (R70).
+  bool hidden = false;
   /// Whether a field may take its window's first focus (files-app R42).
   bool first_focus = true;
   /// Whether a field or text area is to join its window's undo stack (R51);

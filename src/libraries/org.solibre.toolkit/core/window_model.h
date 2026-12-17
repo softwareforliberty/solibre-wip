@@ -90,6 +90,9 @@ struct WindowSpec {
   /// The id of the window this one is kept above, which is a normal window
   /// of the app that has been sent, or none.
   std::optional<std::uint32_t> owner = std::nullopt;
+  /// A menu window's items, 1 to 32 (toolkit-parts R27); none for any other.
+  // NOLINTNEXTLINE(readability-redundant-member-init): the compiler asks for it
+  std::vector<display::protocol::app::MenuItem> items = {};
 };
 
 // NOLINTEND(misc-non-private-member-variables-in-classes)

@@ -8,6 +8,7 @@
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/error.h>
+#include <solibre/toolkit/pop_up_menu.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/widget.h>
 #include <solibre/toolkit/window.h>
@@ -35,6 +36,21 @@ detail::WindowSpec SpecOf(const char *title, detail::WindowKind kind, Point at,
   detail::WindowSpec spec{title, size, kNoMinimum, false};
   spec.kind = kind;
   spec.at = at;
+  return spec;
+}
+
+// The spec of a menu window below `anchor`, a widget of the bar's window.
+std::expected<detail::WindowSpec, Error> MenuSpecFor(const Widget &anchor) {
+  const detail::WindowModel *home = detail::CoreAccess::WindowOf(anchor);
+  // The bar's root is no widget the app holds, so node 0 is no anchor either.
+  const std::uint32_t node = detail::CoreAccess::NodeId(anchor);
+  if (home == nullptr || home->Kind() != detail::WindowKind::kBar ||
+      node == 0) {
+    return std::unexpected(Error::kAnchorNotInBar);
+  }
+  detail::WindowSpec spec =
+      SpecOf(kMenuTitle, detail::WindowKind::kMenu, Point{0, 0}, Size{0, 0});
+  spec.anchor = static_cast<int>(node);
   return spec;
 }
 
@@ -129,20 +145,33 @@ std::expected<std::reference_wrapper<Window>, Error> Desktop::CreateWindow(
 
 std::expected<std::reference_wrapper<Window>, Error> Desktop::CreateMenuWindow(
     const Widget &anchor) {
+  return MenuWindow(anchor, nullptr);
+}
+
+std::expected<std::reference_wrapper<Window>, Error> Desktop::CreateMenuWindow(
+    const Widget &anchor, PopUpMenuCore &menu) {
+  return MenuWindow(anchor, &menu);
+}
+
+std::expected<std::reference_wrapper<Window>, Error> Desktop::MenuWindow(
+    const Widget &anchor, PopUpMenuCore *menu) {
   if (const auto ready = Ready(); !ready) {
     return std::unexpected(ready.error());
   }
-  const detail::WindowModel *home = detail::CoreAccess::WindowOf(anchor);
-  // The bar's root is no widget the app holds, so node 0 is no anchor either.
-  const std::uint32_t node = detail::CoreAccess::NodeId(anchor);
-  if (home == nullptr || home->Kind() != detail::WindowKind::kBar ||
-      node == 0) {
-    return std::unexpected(Error::kAnchorNotInBar);
+  auto spec = MenuSpecFor(anchor);
+  if (!spec) {
+    return std::unexpected(spec.error());
   }
-  detail::WindowSpec spec =
-      SpecOf(kMenuTitle, detail::WindowKind::kMenu, Point{0, 0}, Size{0, 0});
-  spec.anchor = static_cast<int>(node);
-  return detail::CoreAccess::MakeWindow(*application_, std::move(spec));
+  if (menu != nullptr) {
+    if (const auto filled = menu->Fill(*spec); !filled) {
+      return std::unexpected(filled.error());
+    }
+  }
+  auto made = detail::CoreAccess::MakeWindow(*application_, *std::move(spec));
+  if (made && menu != nullptr) {
+    menu->Listen(detail::CoreAccess::WindowId(made->get()));
+  }
+  return made;
 }
 
 std::expected<void, Error> Desktop::Ready() const {

@@ -4,11 +4,14 @@
 // off the desktop's connection, each handler given what came before it and
 // what comes after, the requests sent in the next transaction, and the windows
 // of the bar, the dock and the menus.
+// jscpd:ignore-start (each file names the headers it uses, as the include check
+// asks)
 #include "solibre/toolkit/desktop.h"
 
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -21,8 +24,10 @@
 #include "solibre/toolkit/application.h"
 #include "solibre/toolkit/button.h"
 #include "solibre/toolkit/error.h"
+#include "solibre/toolkit/pop_up_menu.h"
 #include "solibre/toolkit/types.h"
 #include "solibre/toolkit/window.h"
+// jscpd:ignore-end
 
 // The numbers are places in dock order, sizes and ids.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -40,6 +45,7 @@ using solibre::toolkit::Error;
 using solibre::toolkit::FocusedAppInfo;
 using solibre::toolkit::FoundAppInfo;
 using solibre::toolkit::Point;
+using solibre::toolkit::PopUpMenu;
 using solibre::toolkit::Size;
 using solibre::toolkit::Window;
 using solibre::toolkit::testing::Harness;
@@ -367,6 +373,45 @@ void TestAMenuWindowIsAnchoredToAWidgetOfTheBar() {
   }
 }
 
+// Covers: toolkit-parts R27: a menu window made over a pop-up menu carries its
+// items, and the window's answer is the menu's `OnAnswer`, the item's value or
+// none, once.
+void TestAMenuWindowOverAPopUpMenuCarriesItsItemsAndAnswers() {
+  Harness harness(true);
+  Desktop desktop(harness.App());
+  PopUpMenu<int> menu(harness.App());
+  Expect(menu.AddItem("First", "", 10).has_value());
+  Expect(menu.AddSeparator().has_value());
+  Expect(menu.AddItem("Third", "", 30).has_value());
+  PopUpMenu<int> empty(harness.App());
+  std::vector<std::optional<int>> answers;
+  menu.OnAnswer(
+      [&answers](std::optional<int> value) { answers.push_back(value); });
+
+  // The bar is window 1; the menu window is 2.
+  const int status = RunAfterHandshake(
+      harness,
+      [&] {
+        const Bar bar = MakeBar(desktop);
+        if (bar.button == nullptr) {
+          return;
+        }
+        Expect(Is(desktop.CreateMenuWindow(*bar.button, empty.Core()),
+                  Error::kOutOfRange));
+        Expect(desktop.CreateMenuWindow(*bar.button, menu.Core()).has_value());
+      },
+      {Messages(app::PopUpAnswer{2, 3}, app::PopUpAnswer{2, 1},
+                app::PopUpAnswer{9, 1})});
+
+  Expect(status == 1);
+  const auto creations = SentOf<app::CreateWindow>(harness.Platform());
+  Expect(creations.size() == 2);
+  Expect(creations.at(1).kind == app::WindowKind::kMenu);
+  Expect(creations.at(1).items.size() == 3);
+  Expect(creations.at(1).items.at(2).title == "Third");
+  Expect(answers == (std::vector<std::optional<int>>{30}));
+}
+
 // Covers: desktop R68: a widget outside the bar's window, or the bar's own
 // root, is no anchor.
 void TestAWidgetOutsideTheBarIsNoAnchor() {
@@ -455,6 +500,7 @@ int main() {
   TestTheBarAndTheDockAreMadeAtAPlaceEachOnce();
   TestADesktopWindowThatBreaksARuleIsNotMade();
   TestAMenuWindowIsAnchoredToAWidgetOfTheBar();
+  TestAMenuWindowOverAPopUpMenuCarriesItsItemsAndAnswers();
   TestAWidgetOutsideTheBarIsNoAnchor();
   TestAWidgetInNoWindowIsNoAnchor();
   TestTheDesktopsWindowsCountAgainstTheWindowLimit();

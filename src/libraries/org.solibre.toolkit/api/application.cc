@@ -27,6 +27,7 @@
 #include "core/icons.h"
 #include "core/menu_model.h"
 #include "core/platform.h"
+#include "core/pop_up_answers.h"
 #include "core/ports.h"
 #include "core/toolkit_core.h"
 #include "core/watches.h"
@@ -250,6 +251,18 @@ detail::DesktopEvents *detail::CoreAccess::Events(Application &application) {
 detail::DesktopPort *detail::CoreAccess::Requests(Application &application) {
   return application.impl_->core ? &application.impl_->core->DesktopRequests()
                                  : nullptr;
+}
+
+detail::PopUpAnswers *detail::CoreAccess::PopUps(Application &application) {
+  return application.impl_->core ? &application.impl_->core->PopUps() : nullptr;
+}
+
+std::optional<std::uint32_t> detail::CoreAccess::NewWindowId(
+    Application &application) {
+  if (!application.impl_->core) {
+    return std::nullopt;
+  }
+  return application.impl_->core->NextWindowId();
 }
 
 detail::TimePoint detail::CoreAccess::Now(Application &application) {

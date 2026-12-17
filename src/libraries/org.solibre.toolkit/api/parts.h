@@ -36,6 +36,11 @@ struct Parts {
   static void Leave(const Widget &parent, const Widget &child) {
     parent.Node().State().Release(child.Node().State());
   }
+  /// Hides `widget`, a box, and all in it, or shows it.
+  [[nodiscard]] static std::expected<void, Error> Hide(const Widget &widget,
+                                                       bool hidden) {
+    return edit::SetHidden(widget.Node().State(), hidden);
+  }
   /// Gives `widget`'s node the look, whatever it was.
   [[nodiscard]] static std::expected<void, Error> Style(
       const Widget &widget, const Properties &look) {

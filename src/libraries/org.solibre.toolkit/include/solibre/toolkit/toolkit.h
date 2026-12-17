@@ -20,11 +20,13 @@
 #include <solibre/toolkit/grid.h>
 #include <solibre/toolkit/image.h>
 #include <solibre/toolkit/label.h>
+#include <solibre/toolkit/link.h>
 #include <solibre/toolkit/list.h>
 #include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/menu.h>
 #include <solibre/toolkit/modifiers.h>
 #include <solibre/toolkit/owned_fd.h>
+#include <solibre/toolkit/pop_up_menu.h>
 #include <solibre/toolkit/progress_bar.h>
 #include <solibre/toolkit/row.h>
 #include <solibre/toolkit/scroll_view.h>
@@ -32,6 +34,7 @@
 #include <solibre/toolkit/separator.h>
 #include <solibre/toolkit/status_bar.h>
 #include <solibre/toolkit/switch.h>
+#include <solibre/toolkit/tab_view.h>
 #include <solibre/toolkit/text_area.h>
 #include <solibre/toolkit/text_field.h>
 #include <solibre/toolkit/toolbar.h>

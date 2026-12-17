@@ -93,6 +93,18 @@ enum class Axis : std::uint8_t {
 /// takes no keyboard focus.
 [[nodiscard]] Properties ClearRegionLook();
 
+/// A tab view (R70): a column of a strip of tabs, a separator and the room
+/// for the selected tab's content, stretched across.
+[[nodiscard]] Properties TabViewLook();
+
+/// A link (R72): a button node in the `link` role with no fill, border or
+/// padding, its text and its line laid out down.
+[[nodiscard]] Properties LinkLook(std::string_view text);
+/// A link's text: `font.body` in `link.text`, one line ending in an ellipsis.
+[[nodiscard]] Properties LinkTextLook(std::string_view text);
+/// A link's underline: a box 1 unit high in `link.text`.
+[[nodiscard]] Properties LinkLineLook();
+
 /// A dialog's window: 420 by 160 units, which can't be resized (spreadsheet
 /// R51).
 inline constexpr int kDialogWidth = 420;

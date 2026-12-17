@@ -1,6 +1,6 @@
 // What the desktop asks of the core (desktop R51, R65): `activate`,
 // `quit-app`, `open-settings`, `pick`, `raise-window`, `open-document` and
-// `set-variant`, `undo-text` and `text-break`,
+// `set-variant`, `undo-text`, `text-break` and `open-pop-up`,
 // checked against the worker's bounds, counted in the turn's transaction and
 // sent with the turn's other messages. Pure.
 #ifndef SOLIBRE_TOOLKIT_CORE_DESKTOP_PORT_H_
@@ -16,6 +16,7 @@
 #include <solibre/toolkit/types.h>
 
 #include "ports.h"
+#include "protocol/app.h"
 #include "window_model.h"
 
 namespace solibre::toolkit::detail {
@@ -66,6 +67,12 @@ class DesktopPort {
   [[nodiscard]] std::expected<void, Error> TextBreak(std::uint32_t window,
                                                      std::uint32_t node,
                                                      std::uint32_t serial);
+
+  /// Asks the worker to open the pop-up menu `open` (toolkit-parts R24),
+  /// checked as `Activate` is.
+  [[nodiscard]] std::expected<void, Error> OpenPopUp(
+      std::uint32_t pop_up, std::uint32_t owner, int anchor, Point at,
+      std::vector<display::protocol::app::MenuItem> items);
 
   /// The requests waiting, in order, then none.
   [[nodiscard]] std::vector<Outbound> Flush();

@@ -239,6 +239,10 @@ Result SetClip(NodeState &node, bool clip) {
   return node.Edit([&](Properties &record) { record.container.clip = clip; });
 }
 
+Result SetHidden(NodeState &node, bool hidden) {
+  return node.Edit([&](Properties &record) { record.hidden = hidden; });
+}
+
 Result SetText(NodeState &node, std::string text) {
   return node.Edit([&](Properties &record) {
     if (!record.custom_label) {

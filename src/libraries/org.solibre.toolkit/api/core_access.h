@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <optional>
 #include <set>
 
 #include <solibre/toolkit/application.h>
@@ -23,6 +24,7 @@
 #include "core/events.h"
 #include "core/icons.h"
 #include "core/menu_model.h"
+#include "core/pop_up_answers.h"
 #include "core/ports.h"
 #include "core/window_model.h"
 #include "undo_registry.h"
@@ -70,6 +72,13 @@ class CoreAccess {
   [[nodiscard]] static DesktopEvents *Events(Application &application);
   /// What takes the desktop's requests; null before it is connected.
   [[nodiscard]] static DesktopPort *Requests(Application &application);
+  /// What waits for the answers of the pop-up menus; null before it is
+  /// connected.
+  [[nodiscard]] static PopUpAnswers *PopUps(Application &application);
+  /// A window id nothing has used, for a pop-up menu; none before it is
+  /// connected.
+  [[nodiscard]] static std::optional<std::uint32_t> NewWindowId(
+      Application &application);
   /// The time now, by the application's clock; the epoch before it is
   /// connected.
   [[nodiscard]] static TimePoint Now(Application &application);

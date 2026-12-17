@@ -274,12 +274,33 @@ bool ToolkitCore::HandleForApp(const app::FromWorker &message) {
     app_->OnSettings();
   } else if (const auto *picked = std::get_if<app::Picked>(&message)) {
     app_->Picked(picked->item);
-  } else if (const auto *asked = std::get_if<app::UndoAsked>(&message)) {
+  } else if (!HandleForStacks(message)) {
+    return HandleOpen(message);
+  }
+  return true;
+}
+
+// The answers a pop-up menu waits for and an undo the active stack orders.
+bool ToolkitCore::HandleForStacks(const app::FromWorker &message) {
+  if (const auto *answer = std::get_if<app::PopUpAnswer>(&message)) {
+    // An answer nothing waits for is no one's: it was answered already.
+    [[maybe_unused]] const bool waited =
+        pop_ups_.Answer(answer->pop_up, answer->item);
+    return true;
+  }
+  if (const auto *asked = std::get_if<app::UndoAsked>(&message)) {
     // The active stack orders it, as it orders its menu items' picks (R50).
     if (StackEvents *stack = stacks_.PickAs(app_->AppStack())) {
       stack->UndoAsked(asked->redo);
     }
-  } else if (const auto *open = std::get_if<app::Open>(&message)) {
+    return true;
+  }
+  return false;
+}
+
+// A document the core asks the app to open.
+bool ToolkitCore::HandleOpen(const app::FromWorker &message) {
+  if (const auto *open = std::get_if<app::Open>(&message)) {
     // Kept until the app has a handler, a ninth dropped (text-editor R15).
     if (!app_->OnOpen(open->path) && opens_.size() < scene::kMaxKeptOpens) {
       opens_.push_back(open->path);
