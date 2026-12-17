@@ -97,11 +97,10 @@ struct DocumentController::Impl {
   // Starting, the menus and what the app does to them (document.cc).
   [[nodiscard]] std::expected<void, Error> Start();
   void BuildMenus();
-  void UpdateMenus();
+  void UpdateMenus() const;
   /// `action`, as a function that does nothing once the controller is gone.
   [[nodiscard]] std::function<void()> Guarded(
       std::function<void()> action) const;
-  [[nodiscard]] Document *FocusedDocument();
   void Focused(detail::DocId doc);
   void Gone(detail::DocId doc);
   void Bind(detail::DocId doc, Entry &entry);
@@ -148,8 +147,6 @@ struct DocumentController::Impl {
   MenuItem *close_ = nullptr;
   MenuItem *save_ = nullptr;
   MenuItem *save_as_ = nullptr;
-  MenuItem *undo_ = nullptr;
-  MenuItem *redo_ = nullptr;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 

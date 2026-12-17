@@ -25,7 +25,11 @@
 namespace solibre::toolkit {
 
 Document::Document(Application &application, MemoryPort &memory)
-    : stack_(std::make_unique<class UndoStack>(application, memory)) {}
+    : stack_(std::make_unique<class UndoStack>(application, memory)) {
+  // The Edit menu's items ask the document, whose `Undo` and `Redo` an app may
+  // override (a spreadsheet's with an edit open does nothing).
+  stack_->OnAsked([this](bool redo) { Ignore(redo ? Redo() : Undo()); });
+}
 Document::~Document() = default;
 
 UndoStack &Document::UndoStack() { return *stack_; }
@@ -136,22 +140,13 @@ void DocumentController::Impl::BuildMenus() {
   if (options_.edit_menu) {
     if (auto edit = application_->AddMenu(kEditMenu)) {
       Menu &menu = edit->get();
-      undo_ = AddItem(menu, "Undo", "Super+Z", Guarded([this] {
-                        if (Document *document = FocusedDocument()) {
-                          Ignore(document->Undo());
-                        }
-                      }));
-      redo_ = AddItem(menu, "Redo", "Super+Shift+Z", Guarded([this] {
-                        if (Document *document = FocusedDocument()) {
-                          Ignore(document->Redo());
-                        }
-                      }));
+      Ignore(UndoStack::AddMenuItems(*application_, menu));
     }
   }
   UpdateMenus();
 }
 
-void DocumentController::Impl::UpdateMenus() {
+void DocumentController::Impl::UpdateMenus() const {
   const detail::MenuState menu = state_.Menu();
   if (close_ != nullptr) {
     Ignore(close_->SetEnabled(menu.close));
@@ -162,22 +157,6 @@ void DocumentController::Impl::UpdateMenus() {
   if (save_as_ != nullptr) {
     Ignore(save_as_->SetEnabled(menu.save_as));
   }
-  const Document *focused = FocusedDocument();
-  if (undo_ != nullptr) {
-    Ignore(undo_->SetEnabled(focused != nullptr && focused->CanUndo()));
-  }
-  if (redo_ != nullptr) {
-    Ignore(redo_->SetEnabled(focused != nullptr && focused->CanRedo()));
-  }
-}
-
-Document *DocumentController::Impl::FocusedDocument() {
-  const auto doc = state_.FocusedDocument();
-  if (!doc) {
-    return nullptr;
-  }
-  const auto found = entries_.find(*doc);
-  return found == entries_.end() ? nullptr : found->second.document.get();
 }
 
 void DocumentController::Impl::Focused(detail::DocId doc) {

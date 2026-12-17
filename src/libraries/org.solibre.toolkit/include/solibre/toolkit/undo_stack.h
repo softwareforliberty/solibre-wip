@@ -152,6 +152,12 @@ class SOLIBRE_TOOLKIT_EXPORT UndoStack final {
   /// changed (R47).
   void OnChanged(std::function<void()> handler);
 
+  /// Sets what runs when a ready-made item (`AddMenuItems`) asks this stack
+  /// to undo or redo, given whether it is a redo: its own `Undo` or `Redo`,
+  /// the error dropped, until set. A document sets it to its own virtual
+  /// `Undo` and `Redo`, which an app may override.
+  void OnAsked(std::function<void(bool redo)> handler);
+
   /// Adds an `Undo` and a `Redo` item to `menu`, which act on the active
   /// stack: that of the window that last had keyboard focus among those with
   /// one, else the application's (R50). They read `Undo <name>` and

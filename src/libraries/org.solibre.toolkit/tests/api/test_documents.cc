@@ -161,6 +161,8 @@ void TestTheEditMenuComesOnlyWhenAsked() {
   Expect(!rig.Enabled("Edit", "Undo") && !rig.Enabled("Edit", "Redo"));
 }
 
+// Covers: toolkit-parts R50: the Edit menu's items are the toolkit's
+// ready-made ones, `Undo <name>` of the step they run.
 void TestUndoAndRedoActOnTheFocusedDocumentAndAreEnabledByIt() {
   DocumentOptions options = Options();
   options.edit_menu = true;
@@ -168,12 +170,12 @@ void TestUndoAndRedoActOnTheFocusedDocumentAndAreEnabledByIt() {
   Expect(rig.controller.Start().has_value());
 
   Expect(rig.Turns({{[&] { rig.log.alive.at(0)->Change(); }, {}},
-                    {nullptr, {}},
+                    {nullptr, {app::Focus{1, true}}},
                     {nullptr, {app::Picked{kUndo}, app::Picked{kRedo}}}}) == 1);
 
-  Expect(rig.ItemId("Edit", "Undo") == kUndo);
+  Expect(rig.ItemId("Edit", "Undo Change") == kUndo);
   Expect(rig.ItemId("Edit", "Redo") == kRedo);
-  Expect(rig.Enabled("Edit", "Undo") && !rig.Enabled("Edit", "Redo"));
+  Expect(rig.Enabled("Edit", "Undo Change") && !rig.Enabled("Edit", "Redo"));
   Expect(rig.log.events == (std::vector<std::string>{"undo", "redo"}));
 }
 
@@ -188,7 +190,7 @@ void TestEditedFollowsTheStacksCleanMark() {
 
   bool edited = false;
   Expect(rig.Turns({{[&] { rig.log.alive.at(0)->Change(); }, {}},
-                    {nullptr, {}},
+                    {nullptr, {app::Focus{1, true}}},
                     {[&] { edited = rig.TitleOf(1) == "Untitled" + kEdited; },
                      {app::Picked{kUndo}}},
                     {nullptr, {}}}) == 1);

@@ -90,6 +90,10 @@ struct __attribute__((visibility("hidden"))) UndoStack::Impl final
     typing.ForgetWindow(window);
   }
   void UndoAsked(bool redo) override {
+    if (on_asked) {
+      on_asked(redo);
+      return;
+    }
     // An error is dropped, the step staying for a later try.
     static_cast<void>(redo ? Redo() : Undo());
   }
@@ -145,6 +149,7 @@ struct __attribute__((visibility("hidden"))) UndoStack::Impl final
   detail::UndoSteps steps;
   detail::TypingSteps typing;
   std::function<void()> on_changed;
+  std::function<void(bool redo)> on_asked;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -235,6 +240,10 @@ std::string UndoStack::UndoName() const {
 
 std::string UndoStack::RedoName() const {
   return std::string(impl_->steps.RedoName());
+}
+
+void UndoStack::OnAsked(std::function<void(bool redo)> handler) {
+  impl_->on_asked = std::move(handler);
 }
 
 void UndoStack::OnChanged(std::function<void()> handler) {
