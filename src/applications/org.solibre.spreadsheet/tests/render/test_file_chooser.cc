@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -44,6 +45,7 @@ using solibre::files::testing::kHome;
 using solibre::spreadsheet::SheetFileChooser;
 using solibre::testing::Expect;
 using solibre::toolkit::ChooserAnswers;
+using solibre::toolkit::SaveTarget;
 using solibre::toolkit::testing::AppStage;
 using solibre::toolkit::testing::BoxOf;
 using solibre::toolkit::testing::ButtonWith;
@@ -66,17 +68,16 @@ const std::string kIcons = "/system/current/applications/files.app";
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 class Answers final : public ChooserAnswers {
  public:
-  void Saved(const std::string &folder, const std::string &name) override {
-    saved.emplace_back(folder, name);
+  void SaveAnswered(std::optional<SaveTarget> target) override {
+    saves.push_back(std::move(target));
   }
-  void Opened(const std::string &path) override { opened.push_back(path); }
-  void Escaped() override { ++escaped; }
-  void Closed() override { ++closed; }
+  void OpenAnswered(std::optional<std::string> path) override {
+    opens.push_back(std::move(path));
+  }
 
-  std::vector<std::pair<std::string, std::string>> saved;
-  std::vector<std::string> opened;
-  int escaped = 0;
-  int closed = 0;
+  // Each answer, in order: what was chosen, or none.
+  std::vector<std::optional<SaveTarget>> saves;
+  std::vector<std::optional<std::string>> opens;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -242,32 +243,30 @@ void TestSaveIsEnabledByTheName() {
   }
 }
 
-// Covers: spreadsheet R32, R53: Save tells the layer the shown folder and the
-// name as typed, and Enter in the name field presses Save while it is
-// enabled.
-void TestSaveAndEnterTellTheFolderAndTheName() {
+// Covers: spreadsheet R32, R53; toolkit-parts R41: Save answers once, after
+// the window has gone, with the shown folder and the name as typed.
+void TestSaveAnswersTheFolderAndTheNameOnce() {
   Rig rig;
   Expect(rig.chooser->ShowSave("sums.csv", kHome + "/documents/sub", ""));
   rig.Loop().Then(
       [&rig] { ClickButton(rig, kWindow, SizeD{600, 440}, "Save"); });
-  rig.Loop().Then([&rig] { PressKey(rig, kWindow, 0xff0d); });
 
   rig.RunWithNothingRejected();
 
-  const std::pair<std::string, std::string> wanted{kHome + "/documents/sub",
-                                                   "sums.csv"};
-  Expect(rig.answers.saved.size() == 2 && rig.answers.saved.front() == wanted);
-  Expect(rig.answers.escaped == 0);
-
-  Rig disabled;
-  Expect(disabled.chooser->ShowSave(".bad", "", ""));
-  disabled.Loop().Then([&disabled] { PressKey(disabled, kWindow, 0xff0d); });
-  disabled.RunWithNothingRejected();
-  Expect(disabled.answers.saved.empty());
+  Expect(rig.answers.saves.size() == 1);
+  const std::optional<SaveTarget> target =
+      rig.answers.saves.empty() ? std::nullopt : rig.answers.saves.front();
+  if (!target) {
+    Expect(false);
+    return;
+  }
+  Expect(target->folder == kHome + "/documents/sub");
+  Expect(target->name == "sums.csv");
+  Expect(solibre::toolkit::testing::WindowsDestroyed(rig) == 1);
 }
 
-// Covers: spreadsheet R53: Open is enabled while a document row is selected,
-// and presses to open it.
+// Covers: spreadsheet R53; toolkit-parts R41: Open is enabled while a document
+// row is selected, and presses to open it.
 void TestOpenIsEnabledByASelectedDocumentAndOpensIt() {
   Rig rig;
   Expect(rig.chooser->ShowOpen("", ""));
@@ -286,8 +285,8 @@ void TestOpenIsEnabledByASelectedDocumentAndOpensIt() {
 
   rig.RunWithNothingRejected();
 
-  Expect(rig.answers.opened ==
-         std::vector<std::string>{kHome + "/documents/notes.csv"});
+  Expect(rig.answers.opens == std::vector<std::optional<std::string>>{
+                                  kHome + "/documents/notes.csv"});
 }
 
 // Covers: spreadsheet R53: a click of count 2 on a document in the Open window
@@ -297,55 +296,68 @@ void TestACountOf2OpensADocumentOrShowsAFolder() {
   Rig rig;
   Expect(rig.chooser->ShowOpen("", ""));
   rig.Loop().Then([&rig] { ClickOn(rig, "todo.csv", 2); });
-  rig.Loop().Then([&rig] {
-    Expect(rig.answers.opened ==
-           std::vector<std::string>{kHome + "/documents/todo.csv"});
-    ClickOn(rig, "sub", 2);
-  });
-  rig.Loop().Then([&rig] {
-    Expect(LastRead(rig) == kHome + "/documents/sub");
-    Expect(TextNode(rig.Loop(), "deep.csv") != 0);
-    Expect(rig.answers.opened.size() == 1);
-  });
   rig.RunWithNothingRejected();
+  Expect(rig.answers.opens == std::vector<std::optional<std::string>>{
+                                  kHome + "/documents/todo.csv"});
+
+  Rig folder;
+  Expect(folder.chooser->ShowOpen("", ""));
+  folder.Loop().Then([&folder] { ClickOn(folder, "sub", 2); });
+  folder.Loop().Then([&folder] {
+    Expect(LastRead(folder) == kHome + "/documents/sub");
+    Expect(TextNode(folder.Loop(), "deep.csv") != 0);
+  });
+  folder.RunWithNothingRejected();
+  Expect(folder.answers.opens.empty());
 
   Rig save;
   Expect(save.chooser->ShowSave("a.csv", "", ""));
   save.Loop().Then([&save] { ClickOn(save, "todo.csv", 2); });
   save.RunWithNothingRejected();
-  Expect(save.answers.opened.empty());
+  Expect(save.answers.opens.empty());
+  Expect(save.answers.saves.empty());
 }
 
-// Covers: spreadsheet R53: Cancel, Escape and the close button, which Super+W
-// is too, tell the layer, and the window stays until it is closed.
-void TestCancelEscapeAndTheCloseButtonTellTheLayer() {
-  Rig rig;
-  Expect(rig.chooser->ShowSave("a.csv", "", ""));
-  rig.Loop().Then([&rig] { ClickOn(rig, "Cancel"); });
-  rig.Loop().Then([&rig] { PressKey(rig, kWindow, 0xff1b); });
-  rig.Loop().Then([&rig] { PressCloseButton(rig, kWindow); });
-  rig.Loop().Then([&rig] {
-    Expect(rig.answers.escaped == 3);
-    Expect(solibre::toolkit::testing::WindowsDestroyed(rig) == 0);
-  });
+// Covers: spreadsheet R53; toolkit-parts R41: Cancel, Escape and the close
+// button, which Super+W is too, each answer none once, after the window has
+// gone.
+void TestCancelEscapeAndTheCloseButtonAnswerNone() {
+  for (int way = 0; way < 3; ++way) {
+    Rig rig;
+    Expect(rig.chooser->ShowSave("a.csv", "", ""));
+    rig.Loop().Then([&rig, way] {
+      if (way == 0) {
+        ClickOn(rig, "Cancel");
+      } else if (way == 1) {
+        PressKey(rig, kWindow, 0xff1b);
+      } else {
+        PressCloseButton(rig, kWindow);
+      }
+    });
 
-  rig.RunWithNothingRejected();
+    rig.RunWithNothingRejected();
+
+    Expect(rig.answers.saves.size() == 1);
+    Expect(!rig.answers.saves.front().has_value());
+    Expect(solibre::toolkit::testing::WindowsDestroyed(rig) == 1);
+  }
 }
 
-// Covers: spreadsheet R53: closing destroys the window and answers `Closed`
-// once, in the turn after.
-void TestClosingAnswersClosedOnceAfterward() {
+// Covers: spreadsheet R53; toolkit-parts R41: closing destroys the window and
+// answers none once, in the turn after.
+void TestClosingAnswersNoneOnceAfterward() {
   Rig rig;
   Expect(rig.chooser->ShowOpen("", ""));
   rig.Loop().Then([&rig] {
     rig.chooser->Close();
-    Expect(rig.answers.closed == 0);
+    Expect(rig.answers.opens.empty());
   });
-  rig.Loop().Then([&rig] { Expect(rig.answers.closed == 1); });
+  rig.Loop().Then([&rig] { Expect(rig.answers.opens.size() == 1); });
 
   rig.RunWithNothingRejected();
 
-  Expect(rig.answers.closed == 1);
+  Expect(rig.answers.opens ==
+         std::vector<std::optional<std::string>>{std::nullopt});
   Expect(solibre::toolkit::testing::WindowsDestroyed(rig) == 1);
 }
 
@@ -371,11 +383,11 @@ int main() {
   TestTheOpenWindowHasNoNameRow();
   TestTheListBeginsWhereTheSpecSays();
   TestSaveIsEnabledByTheName();
-  TestSaveAndEnterTellTheFolderAndTheName();
+  TestSaveAnswersTheFolderAndTheNameOnce();
   TestOpenIsEnabledByASelectedDocumentAndOpensIt();
   TestACountOf2OpensADocumentOrShowsAFolder();
-  TestCancelEscapeAndTheCloseButtonTellTheLayer();
-  TestClosingAnswersClosedOnceAfterward();
+  TestCancelEscapeAndTheCloseButtonAnswerNone();
+  TestClosingAnswersNoneOnceAfterward();
   TestADisplayThatRefusesTheWindowGivesFalse();
   return check_status();
 }

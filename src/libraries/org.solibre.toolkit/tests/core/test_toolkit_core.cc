@@ -918,6 +918,7 @@ void TestReopenSettingsAndEnvironmentAreGivenToTheApp() {
   Expect(second.scale == 2.0 && second.desktop);
   Expect(second.screen == (Size{800, 600}));
   Expect(second.bundle == "/b");
+  Expect(!loop.app.environments.at(0).bundle.has_value());
 }
 
 // Covers: desktop R48, R49: what the menus have waiting joins the turn's

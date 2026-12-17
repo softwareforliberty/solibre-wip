@@ -25,6 +25,22 @@ Label::Label(const std::string &text)
 
 Label::~Label() = default;
 
+std::expected<std::unique_ptr<Label>, Error> Label::Body(
+    const std::string &text, const std::string &color) {
+  return Styled(text, "font.body", color);
+}
+
+std::expected<std::unique_ptr<Label>, Error> Label::Styled(
+    const std::string &text, const std::string &font,
+    const std::string &color) {
+  auto label = std::make_unique<Label>(text);
+  const auto styled = All({label->SetFont(font), label->SetColour(color)});
+  if (!styled) {
+    return std::unexpected(styled.error());
+  }
+  return label;
+}
+
 const std::string &Label::Text() const { return Node().State().Props().text; }
 
 std::expected<void, Error> Label::SetText(std::string text) {

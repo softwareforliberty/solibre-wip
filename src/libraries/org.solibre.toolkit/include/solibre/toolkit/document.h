@@ -128,8 +128,9 @@ class SOLIBRE_TOOLKIT_EXPORT DocumentController {
   /// Hears `open`, `reopen` and `quit`, adds the `File` menu, and the `Edit`
   /// menu if asked, before any menu of the app's, and starts as text-editor
   /// R19 says: one untitled document, or none when the app was started to
-  /// open one. False when the first window can't be made.
-  [[nodiscard]] bool Start();
+  /// open one. The error the display refused the first window with, when it
+  /// can't be made.
+  [[nodiscard]] std::expected<void, Error> Start();
 
  private:
   struct Impl;

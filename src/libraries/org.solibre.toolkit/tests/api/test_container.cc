@@ -39,6 +39,7 @@ using solibre::toolkit::Container;
 using solibre::toolkit::Error;
 using solibre::toolkit::Justify;
 using solibre::toolkit::Label;
+// jscpd:ignore-start (each test names the names it uses)
 using solibre::toolkit::Metric;
 using solibre::toolkit::Row;
 using solibre::toolkit::Widget;
@@ -48,6 +49,7 @@ using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
+// jscpd:ignore-end
 
 void TestEachContainerHasItsDirection() {
   Harness column_harness;
@@ -202,11 +204,11 @@ void TestARemovedChildIsGivenBackAndSendsOneRemove() {
   Expect(row.Add(std::make_unique<Label>("deep")).has_value());
   harness.App().Post([&] {
     harness.App().Post([&] {
-      std::unique_ptr<Row> taken = column.Remove(row);
-      Expect(taken != nullptr);
-      Expect(column.Remove(row) == nullptr);
+      auto taken = column.Remove(row);
+      Expect(taken.has_value());
+      Expect(Is(column.Remove(row), Error::kOutOfRange));
       // It joins again, with a new id.
-      Expect(column.Add(std::move(taken)).has_value());
+      Expect(column.Add(std::move(*taken)).has_value());
     });
   });
 
@@ -223,7 +225,7 @@ void TestARemovedChildThatTheWorkerNeverHeardOfSendsNothing() {
   Column &column = ContentOf<Column>(harness);
   auto added = column.Add(std::make_unique<Label>("gone"));
   Expect(added.has_value());
-  Expect(column.Remove(added->get()) != nullptr);
+  Expect(column.Remove(added->get()).has_value());
 
   Expect(harness.Run() == 1);
   Expect(harness.Platform().Count<app::NodeRemove>() == 0);

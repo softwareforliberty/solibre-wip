@@ -326,8 +326,8 @@ struct FoundAppInfo {
   std::string name;
   /// Its bundle folder's path.
   std::string bundle;
-  /// The name of its icon, which is empty for none.
-  std::string icon;
+  /// The name of its icon, or none.
+  std::optional<std::string> icon;
 
   /// Whether both are the same.
   bool operator==(const FoundAppInfo &other) const = default;
@@ -362,8 +362,8 @@ struct AppStateInfo {
 struct MenuItemInfo {
   /// Its id, 0 for a separator.
   std::uint32_t item = 0;
-  /// Its title, empty for a separator.
-  std::string title;
+  /// Its title, or none for a separator.
+  std::optional<std::string> title;
   /// Whether it can be picked.
   bool enabled = true;
   /// Its shortcut, or empty.
@@ -406,9 +406,9 @@ struct Environment {
   Size screen;
   /// Whether this is the desktop's connection.
   bool desktop = false;
-  /// The path of the bundle folder whose start made the connection; empty
+  /// The path of the bundle folder whose start made the connection, or none
   /// when none did.
-  std::string bundle;
+  std::optional<std::string> bundle;
   /// Whether an `open` waits for this start (text-editor R14): the app was
   /// started to open a document, which `Application::OnOpen` gives it.
   bool opening = false;

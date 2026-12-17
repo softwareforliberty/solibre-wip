@@ -65,11 +65,6 @@ enum class Axis : std::uint8_t {
 /// R51).
 inline constexpr int kDialogWidth = 420;
 inline constexpr int kDialogHeight = 160;
-/// The font of a dialog's text.
-inline constexpr std::string_view kDialogFont = "font.body";
-/// The theme's roles for a dialog's padding and the gap between its parts.
-inline constexpr std::string_view kDialogPadding = "card.padding";
-inline constexpr std::string_view kDialogGap = "card.gap";
 /// The most buttons a dialog holds, and the bytes of a button's text.
 inline constexpr std::size_t kMostDialogButtons = 3;
 inline constexpr std::size_t kMostButtonBytes = 64;

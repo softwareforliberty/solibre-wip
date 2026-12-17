@@ -16,7 +16,6 @@ namespace {
 using solibre::testing::Expect;
 using solibre::toolkit::detail::AlertButton;
 using solibre::toolkit::detail::AlertButtons;
-using solibre::toolkit::detail::AlertCancel;
 using solibre::toolkit::detail::AlertKind;
 using solibre::toolkit::detail::AlertText;
 using solibre::toolkit::detail::AlertWords;
@@ -55,9 +54,6 @@ void TestTheButtonsEndWithTheDefaultAndCancelEscapes() {
       (std::vector<AlertButton>{AlertButton::kCancel, AlertButton::kReplace}));
   Expect(AlertButtons(AlertKind::kNoMemory) ==
          (std::vector<AlertButton>{AlertButton::kOk}));
-  Expect(AlertCancel(AlertKind::kSaveChanges) == 1);
-  Expect(AlertCancel(AlertKind::kReplace) == 0);
-  Expect(AlertCancel(AlertKind::kTooBig) == 0);
   Expect(ButtonText(AlertButton::kDontSave) == "Don't Save");
   Expect(ButtonText(AlertButton::kOk) == "OK");
 }

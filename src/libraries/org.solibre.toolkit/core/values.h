@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <expected>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -17,6 +18,16 @@
 #include "protocol/app.h"
 
 namespace solibre::toolkit::detail {
+
+/// `text`, or none when it is empty: the interface says "none" by an empty
+/// text where the toolkit's values say it with an optional (R37).
+[[nodiscard]] inline std::optional<std::string> NoneIfEmpty(
+    const std::string &text) {
+  if (text.empty()) {
+    return std::nullopt;
+  }
+  return text;
+}
 
 /// An opacity's range: the byte it is sent in, 0 to 255, which the interface
 /// gives no bounds of its own.

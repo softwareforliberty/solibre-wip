@@ -1088,6 +1088,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(TOOLKIT_SRC_DIR)/api,application.cc window.cc)
     TEST_SUBJECT_toolkit-api/test_watch := $(call joined_sources, \
         $(TOOLKIT_SRC_DIR)/api,application.cc descriptor_watch.cc)
+    TEST_SUBJECT_toolkit-api/test_helpers := $(call joined_sources, \
+        $(TOOLKIT_SRC_DIR)/api,card_layout.cc label.cc)
     TEST_SUBJECT_toolkit-api/test_list_keys := $(TOOLKIT_SRC_DIR)/api/list.cc
     TEST_SUBJECT_toolkit-api/test_switch := $(TOOLKIT_SRC_DIR)/api/switch.cc
     TEST_SUBJECT_toolkit-api/test_widget := \

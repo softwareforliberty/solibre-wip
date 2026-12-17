@@ -102,6 +102,14 @@ enum class ColourRole : std::size_t {
   kGridHeaderText,
   kGridHeaderSelected,
   kGridSelection,
+  // The separator, the destructive button and the link.
+  kSeparator,
+  kButtonDestructiveFill,
+  kButtonDestructiveFillHover,
+  kButtonDestructiveFillPressed,
+  kButtonDestructiveText,
+  kLinkText,
+  kLinkVisited,
 };
 
 enum class RadiusRole : std::size_t {
@@ -135,7 +143,7 @@ enum class FontRole : std::size_t {
 };
 
 /// The role names, indexed by the role.
-inline constexpr std::array<std::string_view, 83> kColourRoleNames = {
+inline constexpr std::array<std::string_view, 90> kColourRoleNames = {
     "desktop.background",
     "card.fill",
     "card.border",
@@ -218,7 +226,14 @@ inline constexpr std::array<std::string_view, 83> kColourRoleNames = {
     "grid.header.fill",
     "grid.header.text",
     "grid.header.selected",
-    "grid.selection"};
+    "grid.selection",
+    "separator",
+    "button.destructive.fill",
+    "button.destructive.fill.hover",
+    "button.destructive.fill.pressed",
+    "button.destructive.text",
+    "link.text",
+    "link.visited"};
 inline constexpr std::array<std::string_view, 3> kRadiusRoleNames = {
     "card.radius", "field.radius", "button.radius"};
 inline constexpr std::array<std::string_view, 3> kSpacingRoleNames = {

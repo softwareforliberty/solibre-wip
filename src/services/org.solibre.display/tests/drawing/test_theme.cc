@@ -1100,6 +1100,54 @@ void TestTheShippedThemeMapsTheGridRolesToTheirTokens() {
   // jscpd:ignore-end
 }
 
+// Covers: toolkit-parts R28, R38, R72
+void TestEachOfTheSeparatorDestructiveAndLinkRolesIsRequired() {
+  for (const std::string_view role :
+       {"separator", "button.destructive.fill", "button.destructive.fill.hover",
+        "button.destructive.fill.pressed", "button.destructive.text",
+        "link.text", "link.visited"}) {
+    ExpectSays(role, Lacking({RoleLine(role, "ink")}),
+               std::string(role) + ": missing role");
+  }
+}
+
+// Covers: toolkit-parts R28, R38, R72: the shipped theme's colors for them.
+void TestTheShippedThemeHasTheSeparatorDestructiveAndLinkRoles() {
+  // jscpd:ignore-start (each test loads the shipped theme)
+  const auto theme = LoadTheme(solibre::display::testing::ShippedThemeText());
+  Expect(theme.has_value());
+  if (!theme.has_value()) {
+    return;
+  }
+  const auto light = Resolve(*theme, Variant::kLight);
+  const auto dark = Resolve(*theme, Variant::kDark);
+  // jscpd:ignore-end
+  for (const auto *variant : {&light, &dark}) {
+    Expect(variant->At(ColourRole::kSeparator) ==
+           variant->At(ColourRole::kCardBorder));
+    Expect(variant->At(ColourRole::kButtonDestructiveText) ==
+           variant->At(ColourRole::kButtonText));
+  }
+  Expect(light.At(ColourRole::kButtonDestructiveFill) ==
+         (Colour{0xd2, 0x3f, 0x31, 255}));
+  Expect(dark.At(ColourRole::kButtonDestructiveFill) ==
+         (Colour{0xe5, 0x53, 0x4b, 255}));
+  Expect(light.At(ColourRole::kLinkText) == (Colour{0x1f, 0x5b, 0xd6, 255}));
+  Expect(dark.At(ColourRole::kLinkText) == (Colour{0x6f, 0xa0, 0xf5, 255}));
+  Expect(light.At(ColourRole::kLinkVisited) == (Colour{0x7a, 0x3f, 0xc4, 255}));
+  Expect(dark.At(ColourRole::kLinkVisited) == (Colour{0xb4, 0x8c, 0xf0, 255}));
+  // The hover is the fill 10% lighter, the pressed 10% darker: a mix with
+  // white or with black.
+  Expect(light.At(ColourRole::kButtonDestructiveFillHover) ==
+         (Colour{0xd6, 0x52, 0x46, 255}));
+  Expect(light.At(ColourRole::kButtonDestructiveFillPressed) ==
+         (Colour{0xbd, 0x39, 0x2c, 255}));
+  Expect(dark.At(ColourRole::kButtonDestructiveFillHover) ==
+         (Colour{0xe8, 0x64, 0x5d, 255}));
+  Expect(dark.At(ColourRole::kButtonDestructiveFillPressed) ==
+         (Colour{0xce, 0x4b, 0x43, 255}));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -1112,6 +1160,8 @@ int main() {
   TestTheShippedThemeMapsTheSwitchRolesToTheirTokens();
   TestEachOfTheGridRolesIsRequired();
   TestTheShippedThemeMapsTheGridRolesToTheirTokens();
+  TestEachOfTheSeparatorDestructiveAndLinkRolesIsRequired();
+  TestTheShippedThemeHasTheSeparatorDestructiveAndLinkRoles();
   TestEachOfTheDesktopsRolesIsRequired();
   TestTheDesktopsRolesAreReportedAfterTheOthersInTheirOrder();
   TestUpToSevenFallbacksAreReadInOrderAndListedAfterTheTokensFiles();

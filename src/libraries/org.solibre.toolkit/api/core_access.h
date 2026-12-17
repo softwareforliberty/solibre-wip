@@ -76,6 +76,10 @@ class CoreAccess {
   /// of a new window.
   [[nodiscard]] static std::expected<std::reference_wrapper<Window>, Error>
   MakeWindow(Application &application, WindowSpec spec);
+  /// Whether `window` is a normal window of the application whose creation an
+  /// earlier turn sent, which a dialog or a panel window may belong to.
+  [[nodiscard]] static bool OwnsShownNormalWindow(
+      const Application &application, const Window &window);
   /// The id the worker knows the window by.
   [[nodiscard]] static std::uint32_t WindowId(const Window &window);
   /// The kind of the window.

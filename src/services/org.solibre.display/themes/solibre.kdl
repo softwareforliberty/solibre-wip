@@ -31,6 +31,11 @@ variant "light" {
     color "bar-thumb-press" "#2d3445"
     color "row-hole" "#e4e9f1"
     color "active" "#2fa84f"
+    color "danger" "#d23f31"
+    color "danger-hover" "#d65246"
+    color "danger-press" "#bd392c"
+    color "link" "#1f5bd6"
+    color "link-visited" "#7a3fc4"
 }
 variant "dark" {
     color "surface" "#13151a"
@@ -63,6 +68,11 @@ variant "dark" {
     color "bar-thumb-press" "#c8cfdd"
     color "row-hole" "#262b36"
     color "active" "#3cc463"
+    color "danger" "#e5534b"
+    color "danger-hover" "#e8645d"
+    color "danger-press" "#ce4b43"
+    color "link" "#6fa0f5"
+    color "link-visited" "#b48cf0"
 }
 radius "card" 12
 radius "control" 6
@@ -187,3 +197,10 @@ role "grid.header.fill" "panel"
 role "grid.header.text" "ink-soft"
 role "grid.header.selected" "selection"
 role "grid.selection" "accent"
+role "separator" "line"
+role "button.destructive.fill" "danger"
+role "button.destructive.fill.hover" "danger-hover"
+role "button.destructive.fill.pressed" "danger-press"
+role "button.destructive.text" "on-accent"
+role "link.text" "link"
+role "link.visited" "link-visited"

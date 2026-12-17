@@ -4,19 +4,24 @@
 #define SOLIBRE_TOOLKIT_API_DOCUMENT_IMPL_H_
 
 #include <deque>
+#include <expected>
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
+// jscpd:ignore-start (each file names the headers it uses)
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/dialog.h>
 #include <solibre/toolkit/document.h>
 #include <solibre/toolkit/document_files.h>
+#include <solibre/toolkit/error.h>
 #include <solibre/toolkit/file_chooser.h>
 #include <solibre/toolkit/menu.h>
 #include <solibre/toolkit/window.h>
+// jscpd:ignore-end
 
 #include "core/document_state.h"
 
@@ -73,14 +78,15 @@ struct DocumentController::Impl {
    public:
     ChooserLink(Impl &owner, detail::DialogId dialog)
         : owner_(&owner), dialog_(dialog) {}
-    void Saved(const std::string &folder, const std::string &name) override;
-    void Opened(const std::string &path) override;
-    void Escaped() override;
-    void Closed() override;
+    void OpenAnswered(std::optional<std::string> path) override;
+    void SaveAnswered(std::optional<SaveTarget> target) override;
+    /// The layer closed the window itself: its answer is not the user's.
+    void LayerClosed() { layer_closed_ = true; }
 
    private:
     Impl *owner_;
     detail::DialogId dialog_;
+    bool layer_closed_ = false;
   };
 
   struct Chooser {
@@ -89,7 +95,7 @@ struct DocumentController::Impl {
   };
 
   // Starting, the menus and what the app does to them (document.cc).
-  [[nodiscard]] bool Start();
+  [[nodiscard]] std::expected<void, Error> Start();
   void BuildMenus();
   void UpdateMenus();
   /// `action`, as a function that does nothing once the controller is gone.
@@ -138,7 +144,7 @@ struct DocumentController::Impl {
   std::vector<std::unique_ptr<ChooserLink>> dropped_chooser_links_;
   std::deque<detail::Effect> pending_;
   bool draining_ = false;
-  bool failed_ = false;
+  std::optional<Error> failed_;
   MenuItem *close_ = nullptr;
   MenuItem *save_ = nullptr;
   MenuItem *save_as_ = nullptr;

@@ -22,6 +22,7 @@
 #include "ports.h"
 #include "protocol/app.h"
 #include "scene/limits.h"
+#include "values.h"
 #include "watches.h"
 #include "window_model.h"
 
@@ -248,10 +249,11 @@ void ToolkitCore::Handle(const app::FromWorker &message) {
   } else if (const auto *environment =
                  std::get_if<app::Environment>(&message)) {
     environment_seen_ = true;
-    app_->OnEnvironment(Environment{
-        environment->scale / kScaleSteps,
-        Size{environment->width, environment->height}, environment->desktop,
-        environment->bundle, environment->opening, environment->theme});
+    app_->OnEnvironment(
+        Environment{environment->scale / kScaleSteps,
+                    Size{environment->width, environment->height},
+                    environment->desktop, NoneIfEmpty(environment->bundle),
+                    environment->opening, environment->theme});
   } else if (const auto *variant = std::get_if<app::Variant>(&message)) {
     app_->OnVariant(variant->variant == app::ThemeVariant::kDark
                         ? Variant::kDark

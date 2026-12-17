@@ -65,13 +65,13 @@ void TestTheDecorationRolesFollowTheSceneRolesInTheSpecsOrder() {
 }
 
 void TestTheListsHoldEveryRoleOfTheScene() {
-  CHECK(kColourRoleNames.size() == 83);
+  CHECK(kColourRoleNames.size() == 90);
   CHECK(kRadiusRoleNames.size() == 3);
   CHECK(kSpacingRoleNames.size() == 3);
   CHECK(kFontRoleNames.size() == 6);
   CHECK(kDurationRoleNames.size() == 4);
   CHECK(IndexOf(ColourRole::kProgressBar) == 39);
-  CHECK(IndexOf(ColourRole::kGridSelection) == kColourRoleNames.size() - 1);
+  CHECK(IndexOf(ColourRole::kLinkVisited) == kColourRoleNames.size() - 1);
 }
 
 // Covers: toolkit-demo R60
@@ -206,6 +206,27 @@ void TestTheGridAdditionsFollowTheSwitchesInTheTablesOrder() {
   }
 }
 
+// Covers: toolkit-parts R28, R38, R72: the separator, the destructive button
+// and the link follow the grid's, in the spec's Theme additions order.
+void TestTheSeparatorDestructiveAndLinkAdditionsFollowTheGridsInOrder() {
+  const std::array<std::pair<ColourRole, std::string_view>, 7> wanted = {{
+      {ColourRole::kSeparator, "separator"},
+      {ColourRole::kButtonDestructiveFill, "button.destructive.fill"},
+      {ColourRole::kButtonDestructiveFillHover,
+       "button.destructive.fill.hover"},
+      {ColourRole::kButtonDestructiveFillPressed,
+       "button.destructive.fill.pressed"},
+      {ColourRole::kButtonDestructiveText, "button.destructive.text"},
+      {ColourRole::kLinkText, "link.text"},
+      {ColourRole::kLinkVisited, "link.visited"},
+  }};
+  std::size_t index = IndexOf(ColourRole::kGridSelection);
+  for (const auto &[role, name] : wanted) {
+    CHECK(IndexOf(role) == ++index);
+    CHECK(kColourRoleNames.at(IndexOf(role)) == name);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -217,5 +238,6 @@ int main() {
   TestTheTextEditorsAdditionsFollowTheDesktopsInTheTablesOrder();
   TestTheSwitchAdditionsFollowTheTextEditorsInTheTablesOrder();
   TestTheGridAdditionsFollowTheSwitchesInTheTablesOrder();
+  TestTheSeparatorDestructiveAndLinkAdditionsFollowTheGridsInOrder();
   return check_status();
 }

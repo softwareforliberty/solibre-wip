@@ -9,6 +9,7 @@
 #include <solibre/toolkit/types.h>
 
 #include "protocol/app.h"
+#include "values.h"
 
 namespace solibre::toolkit::detail {
 namespace {
@@ -99,7 +100,7 @@ bool DesktopEvents::Handle(const app::FromWorker &message) {
 
 void DesktopEvents::On(const app::FoundApp &found) {
   const FoundAppInfo info{found.app,  found.count,  found.id,
-                          found.name, found.bundle, found.icon};
+                          found.name, found.bundle, NoneIfEmpty(found.icon)};
   if (!on_found_app_) {
     found_[info.app] = info;
     return;
@@ -129,7 +130,8 @@ void DesktopEvents::On(const app::FocusedApp &focused) {
 void DesktopEvents::On(const app::FocusedMenu &menu) {
   MenuInfo info{menu.title, {}};
   for (const app::MenuItem &item : menu.items) {
-    info.items.push_back({item.item, item.title, item.enabled, item.shortcut});
+    info.items.push_back(
+        {item.item, NoneIfEmpty(item.title), item.enabled, item.shortcut});
   }
   gathering_.menus.push_back(std::move(info));
 }

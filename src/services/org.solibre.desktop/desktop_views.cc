@@ -47,7 +47,8 @@ Run RunOf(toolkit::AppRunState state) {
 
 // The core's found app, as the state keeps it.
 App AppOf(const toolkit::FoundAppInfo &found) {
-  return App{found.id, found.name, found.bundle, found.icon, Run::kStopped, 0};
+  return App{found.id,      found.name, found.bundle, found.icon.value_or(""),
+             Run::kStopped, 0};
 }
 
 // The core's menus of the focused app, as the state keeps them.
@@ -56,8 +57,8 @@ std::vector<Menu> MenusOf(const std::vector<toolkit::MenuInfo> &menus) {
   for (const toolkit::MenuInfo &menu : menus) {
     Menu one{menu.title, {}};
     for (const toolkit::MenuItemInfo &item : menu.items) {
-      one.items.push_back(
-          Item{item.item, item.title, item.enabled, item.shortcut});
+      one.items.push_back(Item{item.item, item.title.value_or(""), item.enabled,
+                               item.shortcut});
     }
     made.push_back(std::move(one));
   }
@@ -82,9 +83,9 @@ DesktopViews::DesktopViews(toolkit::Application &application,
                                          }
                                        },
                                        [this] { Apply(state_.Escape()); }}),
-      dock_(application, desktop, application.BundleFolder(),
+      dock_(application, desktop, application.BundleFolder().value_or(""),
             [this](std::size_t tile) { Apply(state_.PressTile(tile)); }),
-      about_(application, desktop, application.BundleFolder(),
+      about_(application, desktop, application.BundleFolder().value_or(""),
              [this] { state_.OnAboutClosed(); }) {}
 
 bool DesktopViews::Start() {

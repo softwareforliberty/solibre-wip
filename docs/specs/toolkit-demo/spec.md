@@ -896,6 +896,14 @@ Now: spreadsheet R35: the grid's seven colour roles (`grid.fill`,
 `grid.fill.disabled`, `grid.line`, `grid.header.fill`, `grid.header.text`,
 `grid.header.selected`, `grid.selection`) must appear too, reported last.
 
+Now: toolkit-parts R28, R38, R72: seven colour roles (`separator`,
+`button.destructive.fill`, `button.destructive.fill.hover`,
+`button.destructive.fill.pressed`, `button.destructive.text`, `link.text`,
+`link.visited`) must appear too, reported last. The shipped theme gives them
+the tokens `line`, `danger`, `danger-hover`, `danger-press`, `on-accent`,
+`link` and `link-visited` (`danger-hover` and `danger-press` are `danger` mixed
+10% with white and with black).
+
 ### Decorations
 
 scene-workers' [Decorations](../scene-workers/spec.md#decorations) gain:
@@ -944,8 +952,9 @@ at the next commit (R52).
 | `Application` | `Connect()`; `Run()`; `LastFailure()` (why `Run` gave 1: empty when the connection ended in order); `Quit(code)`; `Post(function)`; `After(milliseconds, function)` (Now: toolkit-parts R17: `Watch(descriptor, on_readable)`; R10, R11: `CreateWindow(title, size, options)` takes `WindowOptions` (title-bar buttons, resizable, minimum size) in place of the minimum size and `resizable`; `CreatePanelWindow(owner, title, size, options)`) |
 | `Window` | made from an application, title, size, minimum size and `resizable`; `SetContent`; `Close`; `OnClose(→ bool)`, `OnResized` (Now: desktop R67: also `SetTitle`, `OnKey`, `OnFocused`; files-app R43: `ClearFocus`; toolkit-parts R3: `OnKey`'s `Key` carries the held `Modifiers`) |
 | `Widget` (every widget) | the item properties of [Layout properties](#layout-properties); `SetOpacity`; `SetOffset` (each axis in units or a percentage, as an offset is); `SetTransition`; `Animate`; `StopAnimation`; `SetLabel` |
-| `Column`, `Row`, `Box` | `Add`, `Insert`, `Remove`, `Clear`; `SetGap`, `SetPadding`, `SetJustify`, `SetAlign`; `SetFill`, `SetBorder`, `SetRadius`, `SetClip` |
-| `Label` | `SetText`, `SetFont`, `SetColour`, `SetAlign`, `SetWrap`, `SetMaxLines`, `SetOverflow` |
+| `Column`, `Row`, `Box` | `Add`, `Insert`, `Remove` (Now: toolkit-parts R37: gives `std::expected<std::unique_ptr<W>, Error>`, `kOutOfRange` for a widget that is not its child, in place of null), `Clear`; `SetGap`, `SetPadding`, `SetJustify`, `SetAlign`; `SetFill`, `SetBorder`, `SetRadius`, `SetClip` |
+| `Label` | (Now: toolkit-parts R18, R36: `Label::Body(text, color)` and `Label::Styled(text, font, color)` give a `std::expected<std::unique_ptr<Label>, Error>`) `SetText`, `SetFont`, `SetColour`, `SetAlign`, `SetWrap`, `SetMaxLines`, `SetOverflow` |
+| Helpers | Now: toolkit-parts R36, R37: `Ignore(result)` (an `expected` of any value, or a `bool`), `FirstError(results...)` (a `std::optional<Error>`, none when all succeeded), `All({steps})`, `AddTo(parent, child)` (`Add` as a call), `Metric::Units(n)`, `SetCardContent(window)` and `AddButtonRow(card)` of `card_layout.h`. The optionals audit of every public call (R37): changed to optionals: `Container::Remove`, `DocumentController::Start` (an `expected`), `Application::BundleFolder`, `Environment::bundle`, `FoundAppInfo::icon`, `MenuItemInfo::title`; checked and kept, each for its reason: `MenuItem::SetShortcut` (empty clears, a setter's text), `UndoStack::UndoTitle` and `RedoTitle` (empty is the name of an unnamed step, R50), `Duration::role` and `Metric::role` (a role or the other member, the type's own alternative), `OwnedFd::Get` (-1 is the handle's closed value, as a descriptor is), `FallibleVector::Data` (the port's own, never an app's), `Widget::ReplaceContent`'s `old_child` (detail); the dialogs' `owner` and `ChooserAnswers` change with R38 to R41 |
 | `Button` | made with its text; `SetText`, `SetEnabled`; `OnClicked` (Now: desktop R67: also `SetContent`, `SetFill`, `SetRadius`, `SetPadding`, `OnHovered`; desktop R73: `OnClicked` also takes a handler given the click count; toolkit-parts R4: the handler is given a `Click`, the count and the held `Modifiers`, in place of the count) |
 | `TextField` | `SetText`, `Text`, `SetPlaceholder`, `SetMaxLength`, `SetEnabled`; `OnEdited(text) → optional amended text`; `OnSubmitted` |
 | `ScrollView` | `SetContent` |
@@ -1331,4 +1340,6 @@ None.
 | 2026-12-16 | Worker interface, Scene nodes | `Now: toolkit-parts` lines: the `cursor` shape `pointer` over an enabled link, and a `box`'s `hidden` | toolkit-parts R70, R74 (build batch 3). |
 | 2026-12-17 | App interface, Scene nodes | `Now: toolkit-parts` lines: `joins-undo` on `set-field` and `set-text-area` | toolkit-parts R51 (build batch 4) |
 | 2026-12-17 | Toolkit API | `Now: toolkit-parts` notes: `Button::OnClicked`'s handler is given a `Click`, `Key` carries `Modifiers`, and `CreateWindow` takes `WindowOptions` with `CreatePanelWindow` | toolkit-parts R3, R4, R10, R11 (build batch 5) |
+| 2026-12-17 | Theme additions | A `Now: toolkit-parts` line: seven more required colour roles, and the tokens `danger`, `danger-hover`, `danger-press`, `link`, `link-visited` | toolkit-parts R28, R38, R72 (build batch 5, entry 5.7). Unattended decision: the hover and pressed fills are tokens of their own, as `accent-hover` is, not a computed mix; not chosen: a role syntax with a shade. |
+| 2026-12-17 | Toolkit API | `Now: toolkit-parts` notes: the helpers (R36), `Label::Body` and `Styled` (R18), and the optionals audit (R37): `Container::Remove`, `DocumentController::Start`, `BundleFolder`, `Environment::bundle`, `FoundAppInfo::icon` and `MenuItemInfo::title` | toolkit-parts R18, R36, R37 (build batch 5) |
 | 2026-12-17 | Toolkit API | `Now: toolkit-parts` notes: `List` gains a selected row, `OnSelected`, keys and type-ahead (R6 to R8), and `Application::Watch` (R17) | toolkit-parts R6, R7, R8, R17 (build batch 5) |

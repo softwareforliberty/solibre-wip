@@ -261,6 +261,11 @@ detail::CoreAccess::MakeWindow(Application &application, WindowSpec spec) {
   return application.MakeWindow(std::move(spec));
 }
 
+bool detail::CoreAccess::OwnsShownNormalWindow(const Application &application,
+                                               const Window &window) {
+  return application.OwnsShownNormalWindow(window);
+}
+
 UndoStack &Application::UndoStack() {
   return impl_->undo.AppStack(
       [this] { return std::make_unique<solibre::toolkit::UndoStack>(*this); });
@@ -300,7 +305,7 @@ double Application::Scale() const { return impl_->environment.scale; }
 
 Size Application::ScreenSize() const { return impl_->environment.screen; }
 
-std::string Application::BundleFolder() const {
+std::optional<std::string> Application::BundleFolder() const {
   return impl_->environment.bundle;
 }
 

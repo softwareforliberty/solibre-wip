@@ -5,6 +5,7 @@
 // jscpd:ignore-start (each header names the toolkit headers it uses, as the
 // include check asks)
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
@@ -25,15 +26,55 @@ class DialogState;
 struct DialogMaker;
 }  // namespace detail
 
+/// What a dialog's button means to the dialog (toolkit-parts R38). A dialog
+/// has at most one cancel button and one default button.
+enum class ButtonRole : std::uint8_t {
+  /// An ordinary button.
+  kPlain,
+  /// The button Escape, the close button and Super+W press. It carries no
+  /// value: pressing it answers none.
+  kCancel,
+  /// The button Enter presses.
+  kDefault,
+  /// A button for what can't be undone, drawn in the theme's
+  /// button.destructive colors.
+  kDestructive,
+};
+
+/// A button of a `PromptDialog<T>`: its text (1 to 64 bytes), its role, and
+/// the value the app gets when it is pressed, which a cancel button has none
+/// of and every other has.
+template <typename T>
+struct DialogButton {
+  /// The button's text.
+  std::string title;
+  /// What the button means to the dialog.
+  ButtonRole role = ButtonRole::kPlain;
+  /// The app's value for the button, none for a cancel button.
+  std::optional<T> value;
+};
+
+namespace detail {
+
+/// A button as the untyped dialog has it.
+struct ButtonSpec {
+  /// The button's text.
+  std::string title;
+  /// The button's role.
+  ButtonRole role = ButtonRole::kPlain;
+};
+
+}  // namespace detail
+
 /// The base of `PromptDialog` and `MessageDialog`: a short exchange with the
 /// user in an ordinary window of the app, 420 by 160 units, which can't be
-/// resized, owned by a `Window`, or by the app when none is given. The window
-/// holds its text, wrapping in `font.body`, then its buttons in a row aligned
-/// at the end, the last the default, which Enter presses. Escape, the close
-/// button and Super+W answer with the cancel button, and do nothing when there
-/// is none. An answer closes the dialog, then calls its handler, always in a
-/// later turn than `Show`. The dialog closes unanswered, calling no handler,
-/// when its owner closes or by `Close`.
+/// resized, kept above its owner, a window of the app, or an ordinary window
+/// when it has none. The window holds its text, wrapping in `font.body`, then
+/// its buttons in a row aligned at the end. Escape, the close button and
+/// Super+W press the cancel button, or with none answer none; Enter presses
+/// the default button, or with none does nothing. An answer closes the
+/// dialog, then calls its handler, always in a later turn than `Show`. The
+/// owner closing answers none; `Close` closes the dialog calling no handler.
 ///
 /// The application owns a dialog as it owns its window: a reference to one is
 /// not used after it closes.
@@ -45,7 +86,7 @@ class SOLIBRE_TOOLKIT_EXPORT Dialog {
   Dialog &operator=(Dialog &&) = delete;
   virtual ~Dialog();
 
-  /// Closes the dialog at the end of the turn, unanswered.
+  /// Closes the dialog at the end of the turn, calling no handler.
   void Close();
   /// Asks the display to raise the dialog's window above the others and focus
   /// it.
@@ -54,56 +95,113 @@ class SOLIBRE_TOOLKIT_EXPORT Dialog {
  protected:
   /// A dialog of `application`, which outlives it.
   explicit Dialog(Application &application);
-  /// What the dialog is made of and does, which the derived class's `Show`
-  /// fills.
-  [[nodiscard]] detail::DialogState &State() { return *state_; }
+  /// Sets what runs, on the thread of the event loop, once the user has
+  /// answered: the index of the button pressed, or none for nothing chosen.
+  void SetAnswerHandler(
+      std::function<void(std::optional<std::size_t>)> handler);
 
  private:
   friend struct detail::DialogMaker;
   std::shared_ptr<detail::DialogState> state_;
 };
 
-/// A dialog that asks, and waits for an answer.
-class SOLIBRE_TOOLKIT_EXPORT PromptDialog final : public Dialog {
+namespace detail {
+
+/// Makes and shows the dialogs, which only it may open.
+struct SOLIBRE_TOOLKIT_EXPORT DialogMaker {
+  /// Shows `dialog`, which the dialog's window then holds, as a window of
+  /// `application` owned by `owner`, or by the application when none is
+  /// given, titled `title`, saying `text`, with `buttons`. `message` makes
+  /// its one button both cancel and default. `Error::kOutOfRange` for more or
+  /// fewer than one to three buttons, a button text of other than 1 to 64
+  /// bytes, a second cancel or default button, and an owner that is not a
+  /// normal window of the application whose creation an earlier turn sent;
+  /// `Error::kNotConnected` before `Connect`, and the error the display's
+  /// refusal of the window gives. Nothing is shown then and no handler is
+  /// ever called.
+  [[nodiscard]] static std::expected<void, Error> Open(
+      Application &application, const std::shared_ptr<Dialog> &dialog,
+      std::optional<std::reference_wrapper<Window>> owner,
+      const std::string &title, const std::string &text,
+      const std::vector<ButtonSpec> &buttons, bool message);
+};
+
+}  // namespace detail
+
+/// A dialog that asks, and waits for an answer: the app's value of the button
+/// pressed, or none for nothing chosen.
+template <typename T>
+class PromptDialog final : public Dialog {
  public:
-  /// Shows a dialog of `application`, owned by `owner` or, when that is null,
-  /// by the application, titled `title`, saying `text`, with one to three
-  /// `buttons`, each 1 to 64 bytes of display text, and `cancel` the index of
-  /// the one Escape, the close button and Super+W answer with, or none.
-  /// `Error::kOutOfRange` for any other, `Error::kNotConnected` before
+  /// Shows a dialog of `application`, owned by `owner` or, with none, by the
+  /// application, titled `title`, saying `text`, with one to three `buttons`,
+  /// each 1 to 64 bytes of display text. `Error::kOutOfRange` for any other,
+  /// for a cancel button that has a value or another that has none, and for
+  /// more than one cancel or default button; `Error::kNotConnected` before
   /// `Connect`, and the error the display's refusal of the window gives:
   /// nothing is shown then and no handler is ever called.
   [[nodiscard]] static std::expected<std::reference_wrapper<PromptDialog>,
                                      Error>
-  Show(Application &application, Window *owner, std::string title,
-       const std::string &text, const std::vector<std::string> &buttons,
-       std::optional<std::size_t> cancel);
+  Show(Application &application,
+       std::optional<std::reference_wrapper<Window>> owner,
+       const std::string &title, const std::string &text,
+       std::vector<DialogButton<T>> buttons) {
+    std::vector<detail::ButtonSpec> specs;
+    std::vector<std::optional<T>> values;
+    for (DialogButton<T> &button : buttons) {
+      if ((button.role == ButtonRole::kCancel) == button.value.has_value()) {
+        return std::unexpected(Error::kOutOfRange);
+      }
+      specs.push_back({std::move(button.title), button.role});
+      values.push_back(std::move(button.value));
+    }
+    const std::shared_ptr<PromptDialog> dialog(
+        new PromptDialog(application, std::move(values)));
+    const auto opened = detail::DialogMaker::Open(application, dialog, owner,
+                                                  title, text, specs, false);
+    if (!opened) {
+      return std::unexpected(opened.error());
+    }
+    return std::ref(*dialog);
+  }
 
   /// Sets what runs, on the thread of the event loop, when the user answers,
-  /// given the index of the button that answered.
-  void OnAnswered(std::function<void(std::size_t index)> handler);
+  /// given the value of the button pressed, or none for nothing chosen.
+  void OnAnswer(std::function<void(std::optional<T> answer)> handler) {
+    SetAnswerHandler([values = values_, handler = std::move(handler)](
+                         std::optional<std::size_t> index) {
+      if (handler) {
+        handler(index ? values.at(*index) : std::nullopt);
+      }
+    });
+  }
 
  private:
-  friend struct detail::DialogMaker;
-  explicit PromptDialog(Application &application) : Dialog(application) {}
+  PromptDialog(Application &application, std::vector<std::optional<T>> values)
+      : Dialog(application), values_(std::move(values)) {}
+
+  std::vector<std::optional<T>> values_;
 };
 
 /// A dialog that tells something.
 class SOLIBRE_TOOLKIT_EXPORT MessageDialog final : public Dialog {
  public:
   /// Shows a dialog as `PromptDialog::Show` does, with the one `button`, 1 to
-  /// 64 bytes of display text, which is also its cancel button.
+  /// 64 bytes of display text, which is both its cancel and its default
+  /// button.
   [[nodiscard]] static std::expected<std::reference_wrapper<MessageDialog>,
                                      Error>
-  Show(Application &application, Window *owner, std::string title,
-       const std::string &text, std::string button = "OK");
+  Show(Application &application,
+       std::optional<std::reference_wrapper<Window>> owner,
+       const std::string &title, const std::string &text,
+       std::string button = "OK");
 
-  /// Sets what runs, on the thread of the event loop, when the user dismisses
-  /// the dialog.
+  /// Sets what runs, on the thread of the event loop, when the dialog is
+  /// dismissed in any way but by `Close`: the button, Enter, Escape, the close
+  /// button, Super+W or the owner closing.
   void OnDismissed(std::function<void()> handler);
 
  private:
-  friend struct detail::DialogMaker;
   explicit MessageDialog(Application &application) : Dialog(application) {}
 };
 

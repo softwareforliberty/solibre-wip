@@ -109,17 +109,7 @@ class ChooserWindow final : public toolkit::FileChooser {
     }
   }
 
-  void Close() override {
-    if (window_ == nullptr) {
-      return;
-    }
-    window_->Close();
-    window_ = nullptr;
-    view_.Close();
-    // The answers outlive the chooser, which the layer destroys after this.
-    toolkit::ChooserAnswers *const answers = answers_;
-    application_->Post([answers] { answers->Closed(); });
-  }
+  void Close() override { Finish(std::nullopt, std::nullopt); }
 
  private:
   bool Open(bool save, const std::string &name, const std::string &folder,
@@ -148,7 +138,7 @@ class ChooserWindow final : public toolkit::FileChooser {
     BuildButtons(*column, save);
     view_.OnActivated([this](const std::string &opened) {
       if (!save_) {
-        answers_->Opened(opened);
+        Finish(opened, std::nullopt);
       }
     });
     view_.OnSelected([this] { UpdateAction(); });
@@ -170,7 +160,7 @@ class ChooserWindow final : public toolkit::FileChooser {
   // pass every other key to the list.
   void WatchWindow() {
     window_->OnClose([this] {
-      answers_->Escaped();
+      Finish(std::nullopt, std::nullopt);
       // The layer closes the chooser, if it is to close.
       return false;
     });
@@ -179,7 +169,7 @@ class ChooserWindow final : public toolkit::FileChooser {
         return;
       }
       if (key.keysym == kEscape) {
-        answers_->Escaped();
+        Finish(std::nullopt, std::nullopt);
         return;
       }
       view_.OnKey(key, true);
@@ -227,7 +217,7 @@ class ChooserWindow final : public toolkit::FileChooser {
       return;
     }
     auto cancel = std::make_unique<toolkit::Button>("Cancel");
-    cancel->OnClicked([this] { answers_->Escaped(); });
+    cancel->OnClicked([this] { Finish(std::nullopt, std::nullopt); });
     Ignore(buttons->Add(std::move(cancel)));
     auto action = std::make_unique<toolkit::Button>(save ? "Save" : "Open");
     action->OnClicked([this] { Press(); });
@@ -265,14 +255,36 @@ class ChooserWindow final : public toolkit::FileChooser {
   void Press() {
     if (save_) {
       if (field_ != nullptr && SaveEnabled(field_->Text())) {
-        answers_->Saved(browser_.Path(), field_->Text());
+        Finish(std::nullopt,
+               toolkit::SaveTarget{browser_.Path(), field_->Text()});
       }
       return;
     }
-    if (const std::optional<std::string> document =
-            browser_.SelectedDocument()) {
-      answers_->Opened(*document);
+    if (std::optional<std::string> document = browser_.SelectedDocument()) {
+      Finish(std::move(document), std::nullopt);
     }
+  }
+
+  // Closes the window, then, in the next turn, answers once (toolkit-parts
+  // R41): the path or the target chosen, or none. A second call, and a call
+  // with no window, answer nothing more.
+  void Finish(std::optional<std::string> opened,
+              std::optional<toolkit::SaveTarget> saved) {
+    if (window_ == nullptr) {
+      return;
+    }
+    window_->Close();
+    window_ = nullptr;
+    view_.Close();
+    // The answers outlive the chooser, which the layer destroys in the answer.
+    application_->Post([answers = answers_, save = save_,
+                        opened = std::move(opened), saved = std::move(saved)] {
+      if (save) {
+        answers->SaveAnswered(saved);
+      } else {
+        answers->OpenAnswered(opened);
+      }
+    });
   }
 
   toolkit::Application *application_;

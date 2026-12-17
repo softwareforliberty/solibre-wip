@@ -865,7 +865,7 @@ Added to toolkit-demo's [Toolkit API](../toolkit-demo/spec.md#toolkit-api):
 
 | Class | Calls |
 | --- | --- |
-| `Application` | `OnQuit(→ bool)`, `OnReopen`, `OnSettings`; `AddMenu(title) → Menu`; `Scale()`, `ScreenSize()` (the screen's size in units), `BundleFolder()` (`environment`'s `bundle`), `OnEnvironment` |
+| `Application` | `OnQuit(→ bool)`, `OnReopen`, `OnSettings`; `AddMenu(title) → Menu`; `Scale()`, `ScreenSize()` (the screen's size in units), `BundleFolder()` (`environment`'s `bundle`; Now: toolkit-parts R37: a `std::optional<std::string>`, none when no bundle started the connection), `OnEnvironment` |
 | `Menu` | `AddItem(title, shortcut) → MenuItem`, `AddSeparator`, `SetTitle`; `Remove`, which removes this menu alone, destroying it and its items: later menus move up one place, their objects and items still valid |
 | `MenuItem` | `SetTitle`, `SetEnabled`, `SetShortcut`, `OnPicked` |
 | `Image` | `SetPixels` gains an `Alpha` mode: `kOpaque`, `kStraight`, `kPremultiplied`; `SetIcon(folder, name, size)` reads both rasters of the bundle folder's icon `name` ([Icon files](#icon-files)) at the call, needing them `size` × `size` and 2`size` × 2`size` pixels, and shows it `size` × `size` units from the raster R42 picks, at each scale change too; when `size` is outside 1 to 48 units, `name` breaks the manifest's `icon` rule or either raster can't be read, it gives `Error::kIconUnreadable` and changes nothing. The desktop gives 48, Files 16 |

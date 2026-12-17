@@ -269,16 +269,16 @@ class FakeChooser final : public FileChooser {
   void Raise() override { ++record_->raises; }
   void Close() override {
     ++record_->closes;
-    // The close is answered in the next turn.
-    application_->Post([answers = answers_] { answers->Closed(); });
+    // The close is answered none in the next turn.
+    application_->Post([this] { AnswerNone(); });
   }
 
   // What the user does, in the window.
   void UserSaves(const std::string &in_folder, const std::string &typed) {
-    answers_->Saved(in_folder, typed);
+    answers_->SaveAnswered(SaveTarget{in_folder, typed});
   }
-  void UserOpens(const std::string &chosen) { answers_->Opened(chosen); }
-  void UserEscapes() { answers_->Escaped(); }
+  void UserOpens(const std::string &chosen) { answers_->OpenAnswered(chosen); }
+  void UserEscapes() { AnswerNone(); }
   // Runs `action` in a later part of the turn, as a user's answer comes.
   void Later(std::function<void()> action) {
     application_->Post(std::move(action));
@@ -289,6 +289,15 @@ class FakeChooser final : public FileChooser {
   std::function<void(FakeChooser &)> shown;
 
  private:
+  // Nothing chosen, as the kind of window answers it.
+  void AnswerNone() {
+    if (record_->kind == "save") {
+      answers_->SaveAnswered(std::nullopt);
+    } else {
+      answers_->OpenAnswered(std::nullopt);
+    }
+  }
+
   Application *application_;
   ChooserAnswers *answers_;
   ChooserRecord *record_;

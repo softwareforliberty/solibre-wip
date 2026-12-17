@@ -75,8 +75,8 @@ class SOLIBRE_TOOLKIT_EXPORT Application {
   /// The screen's size in units, from the latest `environment`.
   [[nodiscard]] Size ScreenSize() const;
   /// The path of the bundle folder whose start made the connection, from the
-  /// latest `environment`; empty when none did.
-  [[nodiscard]] std::string BundleFolder() const;
+  /// latest `environment`; none when none did.
+  [[nodiscard]] std::optional<std::string> BundleFolder() const;
   /// Whether the app was started to open a document: the latest
   /// `environment`'s `opening` (text-editor R14), which is true when an `open`
   /// waits for the start.

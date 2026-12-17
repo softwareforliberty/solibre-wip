@@ -15,6 +15,7 @@
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/button.h>
+#include <solibre/toolkit/card_layout.h>
 #include <solibre/toolkit/column.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/label.h>
@@ -23,6 +24,7 @@
 #include <solibre/toolkit/window.h>
 
 #include "core/looks.h"
+#include "core/window_model.h"
 #include "core_access.h"
 #include "window_node.h"
 
@@ -35,11 +37,6 @@ namespace {
 constexpr std::uint32_t kReturn = 0xff0d;
 constexpr std::uint32_t kKeypadEnter = 0xff8d;
 constexpr std::uint32_t kEscape = 0xff1b;
-
-// What a toolkit call gave, dropped: the values a dialog sets are its own, and
-// a build that fails is found by the first call that must succeed.
-template <typename T>
-void Ignore(const std::expected<T, Error> & /*result*/) {}
 
 }  // namespace
 
@@ -55,12 +52,12 @@ class DialogState {
   Application *application_;
   Window *window_ = nullptr;
   std::optional<std::size_t> cancel_;
-  std::size_t buttons_ = 0;
-  std::function<void(std::size_t)> on_answer_;
+  std::optional<std::size_t> default_;
+  std::function<void(std::optional<std::size_t>)> on_answer_;
   bool done_ = false;
 
   /// An answer: closes the window, then, in a later turn, calls the handler.
-  void Answer(std::size_t index) {
+  void Answer(std::optional<std::size_t> index) {
     if (done_) {
       return;
     }
@@ -74,15 +71,18 @@ class DialogState {
     });
   }
 
-  /// Escape, the close button or Super+W: the cancel button's answer, or
-  /// nothing.
-  void Escaped() {
-    if (cancel_) {
-      Answer(*cancel_);
+  /// Escape, the close button, Super+W or the owner closing: the cancel
+  /// button's answer, or none.
+  void Escaped() { Answer(cancel_); }
+
+  /// Enter: the default button's answer, or nothing.
+  void Entered() {
+    if (default_) {
+      Answer(default_);
     }
   }
 
-  /// Closes the dialog unanswered.
+  /// Closes the dialog calling no handler.
   void CloseUnanswered() {
     if (done_) {
       return;
@@ -95,28 +95,15 @@ class DialogState {
 
 namespace {
 
-// Makes `window`'s content a column with a card's padding and gap, its
-// children stretched, and gives the column.
-std::expected<std::reference_wrapper<Column>, Error> CardContent(
-    Window &window) {
-  const auto content = window.SetContent(std::make_unique<Column>());
-  if (!content) {
-    return std::unexpected(content.error());
-  }
-  Column &column = content->get();
-  Ignore(column.SetPadding(Metric::Role(std::string(kDialogPadding))));
-  Ignore(column.SetGap(Metric::Role(std::string(kDialogGap))));
-  Ignore(column.SetAlign(Align::kStretch));
-  return std::ref(column);
-}
-
 // Adds the text, which grows to fill what the buttons leave.
 std::expected<void, Error> AddText(Column &column, const std::string &text) {
-  auto label = std::make_unique<Label>(text);
-  Ignore(label->SetFont(std::string(kDialogFont)));
-  Ignore(label->SetWrap(Wrap::kWords));
-  Ignore(label->SetGrow(1));
-  const auto added = column.Add(std::move(label));
+  auto label = Label::Body(text, "text.body");
+  if (!label) {
+    return std::unexpected(label.error());
+  }
+  Ignore((*label)->SetWrap(Wrap::kWords));
+  Ignore((*label)->SetGrow(1));
+  const auto added = column.Add(std::move(*label));
   if (!added) {
     return std::unexpected(added.error());
   }
@@ -125,17 +112,18 @@ std::expected<void, Error> AddText(Column &column, const std::string &text) {
 
 // Adds the row of buttons, aligned to the end, each answering with its index.
 std::expected<void, Error> AddButtons(Column &column,
-                                      const std::vector<std::string> &texts,
+                                      const std::vector<ButtonSpec> &specs,
                                       DialogState &state) {
-  auto added = column.Add(std::make_unique<Row>());
+  const auto added = AddButtonRow(column);
   if (!added) {
     return std::unexpected(added.error());
   }
   Row &row = added->get();
-  Ignore(row.SetJustify(Justify::kEnd));
-  Ignore(row.SetGap(Metric::Role(std::string(kDialogGap))));
-  for (std::size_t index = 0; index < texts.size(); ++index) {
-    auto button = std::make_unique<Button>(texts[index]);
+  for (std::size_t index = 0; index < specs.size(); ++index) {
+    auto button = std::make_unique<Button>(specs[index].title);
+    if (specs[index].role == ButtonRole::kDestructive) {
+      Ignore(button->SetFill("button.destructive.fill"));
+    }
     button->OnClicked([&state, index] { state.Answer(index); });
     const auto placed = row.Add(std::move(button));
     if (!placed) {
@@ -157,70 +145,90 @@ void WatchWindow(Window &window, DialogState &state) {
       return;
     }
     if (key.keysym == kReturn || key.keysym == kKeypadEnter) {
-      state.Answer(state.buttons_ - 1);
+      state.Entered();
     } else if (key.keysym == kEscape) {
       state.Escaped();
     }
   });
 }
 
-bool ButtonsFit(const std::vector<std::string> &buttons,
-                std::optional<std::size_t> cancel) {
+// Whether the buttons are one to three of 1 to 64 bytes, with at most one
+// cancel and one default.
+bool ButtonsFit(const std::vector<ButtonSpec> &buttons) {
+  const auto with = [&buttons](ButtonRole role) {
+    return std::ranges::count(buttons, role, &ButtonSpec::role);
+  };
   if (buttons.empty() || buttons.size() > kMostDialogButtons ||
-      (cancel && *cancel >= buttons.size())) {
+      with(ButtonRole::kCancel) > 1 || with(ButtonRole::kDefault) > 1) {
     return false;
   }
-  return std::ranges::all_of(buttons, [](const std::string &text) {
-    return !text.empty() && text.size() <= kMostButtonBytes;
+  return std::ranges::all_of(buttons, [](const ButtonSpec &button) {
+    return !button.title.empty() && button.title.size() <= kMostButtonBytes;
   });
+}
+
+// The index of the one button of `role`, or none.
+std::optional<std::size_t> IndexOfRole(const std::vector<ButtonSpec> &buttons,
+                                       ButtonRole role) {
+  const auto found = std::ranges::find(buttons, role, &ButtonSpec::role);
+  if (found == buttons.end()) {
+    return std::nullopt;
+  }
+  return static_cast<std::size_t>(found - buttons.begin());
 }
 
 }  // namespace
 
-/// Makes and shows the dialogs, which only it may construct.
-struct DialogMaker {
-  // Shows a dialog of `D` and gives it, as `PromptDialog::Show` says.
-  template <typename D>
-  static std::expected<std::reference_wrapper<D>, Error> Show(
-      Application &application, Window *owner, std::string title,
-      const std::string &text, const std::vector<std::string> &buttons,
-      std::optional<std::size_t> cancel) {
-    if (!ButtonsFit(buttons, cancel)) {
+std::expected<void, Error> DialogMaker::Open(
+    Application &application, const std::shared_ptr<Dialog> &dialog,
+    std::optional<std::reference_wrapper<Window>> owner,
+    const std::string &title, const std::string &text,
+    const std::vector<ButtonSpec> &buttons, bool message) {
+  if (!ButtonsFit(buttons)) {
+    return std::unexpected(Error::kOutOfRange);
+  }
+  const Size size{kDialogWidth, kDialogHeight};
+  WindowSpec spec{title, size, size, false, WindowKind::kNormal};
+  if (owner) {
+    if (!CoreAccess::OwnsShownNormalWindow(application, owner->get())) {
       return std::unexpected(Error::kOutOfRange);
     }
-    const Size size{kDialogWidth, kDialogHeight};
-    auto made = application.CreateWindow(std::move(title), size,
-                                         {.resizable = false, .minimum = size});
-    if (!made) {
-      return std::unexpected(made.error());
-    }
-    Window &window = made->get();
-    const std::shared_ptr<D> dialog(new D(application));
-    DialogState &state = dialog->State();
-    state.window_ = &window;
-    state.cancel_ = cancel;
-    state.buttons_ = buttons.size();
-    WatchWindow(window, state);
-    const auto column = CardContent(window);
-    const auto built =
-        column ? AddText(column->get(), text).and_then([&] {
-          return AddButtons(column->get(), buttons, state);
-        })
-               : std::expected<void, Error>(std::unexpected(column.error()));
-    if (!built) {
-      // Nothing was sent of the window yet: it closes unseen.
-      window.Close();
-      return std::unexpected(built.error());
-    }
-    CoreAccess::NodeOf(window).Hold(dialog);
-    if (owner != nullptr) {
-      // The dialog closes unanswered when its owner does, whichever way.
-      CoreAccess::NodeOf(*owner).OnClosing(
-          dialog, [&state] { state.CloseUnanswered(); });
-    }
-    return std::ref(*dialog);
+    spec.owner = CoreAccess::WindowId(owner->get());
   }
-};
+  auto made = CoreAccess::MakeWindow(application, std::move(spec));
+  if (!made) {
+    return std::unexpected(made.error());
+  }
+  Window &window = made->get();
+  DialogState &state = *dialog->state_;
+  state.window_ = &window;
+  state.cancel_ = IndexOfRole(buttons, ButtonRole::kCancel);
+  state.default_ = IndexOfRole(buttons, ButtonRole::kDefault);
+  if (message) {
+    state.cancel_ = 0;
+    state.default_ = 0;
+  }
+  WatchWindow(window, state);
+  const auto card = SetCardContent(window);
+  const auto built =
+      card ? AddText(card->get(), text).and_then([&] {
+        return AddButtons(card->get(), buttons, state);
+      })
+           : std::expected<void, Error>(std::unexpected(card.error()));
+  if (!built) {
+    // Nothing was sent of the window yet: it closes unseen.
+    window.Close();
+    return std::unexpected(built.error());
+  }
+  CoreAccess::NodeOf(window).Hold(dialog);
+  if (owner) {
+    // The dialog answers none when its owner closes, whichever way.
+    CoreAccess::NodeOf(owner->get()).OnClosing(dialog, [&state] {
+      state.Escaped();
+    });
+  }
+  return {};
+}
 
 }  // namespace detail
 
@@ -231,35 +239,34 @@ Dialog::~Dialog() = default;
 
 void Dialog::Close() { state_->CloseUnanswered(); }
 
-void Dialog::Raise() {
-  [[maybe_unused]] const auto raised = state_->window_->Raise();
-}
+void Dialog::Raise() { Ignore(state_->window_->Raise()); }
 
-std::expected<std::reference_wrapper<PromptDialog>, Error> PromptDialog::Show(
-    Application &application, Window *owner, std::string title,
-    const std::string &text, const std::vector<std::string> &buttons,
-    std::optional<std::size_t> cancel) {
-  return detail::DialogMaker::Show<PromptDialog>(
-      application, owner, std::move(title), text, buttons, cancel);
-}
-
-void PromptDialog::OnAnswered(std::function<void(std::size_t index)> handler) {
-  State().on_answer_ = std::move(handler);
+void Dialog::SetAnswerHandler(
+    std::function<void(std::optional<std::size_t>)> handler) {
+  state_->on_answer_ = std::move(handler);
 }
 
 std::expected<std::reference_wrapper<MessageDialog>, Error> MessageDialog::Show(
-    Application &application, Window *owner, std::string title,
-    const std::string &text, std::string button) {
-  return detail::DialogMaker::Show<MessageDialog>(
-      application, owner, std::move(title), text, {std::move(button)}, 0);
+    Application &application,
+    std::optional<std::reference_wrapper<Window>> owner,
+    const std::string &title, const std::string &text, std::string button) {
+  const std::shared_ptr<MessageDialog> dialog(new MessageDialog(application));
+  const auto opened = detail::DialogMaker::Open(
+      application, dialog, owner, title, text,
+      {{std::move(button), ButtonRole::kCancel}}, true);
+  if (!opened) {
+    return std::unexpected(opened.error());
+  }
+  return std::ref(*dialog);
 }
 
 void MessageDialog::OnDismissed(std::function<void()> handler) {
-  State().on_answer_ = [handler = std::move(handler)](std::size_t /*index*/) {
-    if (handler) {
-      handler();
-    }
-  };
+  SetAnswerHandler(
+      [handler = std::move(handler)](std::optional<std::size_t> /*index*/) {
+        if (handler) {
+          handler();
+        }
+      });
 }
 
 }  // namespace solibre::toolkit

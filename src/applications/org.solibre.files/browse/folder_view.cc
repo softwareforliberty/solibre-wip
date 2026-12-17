@@ -273,7 +273,7 @@ void FolderView::ShowContent() {
     field_row_.reset();
     if (!main_->Remove(*old)) {
       // A column that is not a child is a bug: keep no other, so none stacks.
-      static_cast<void>(main_->Remove(column->get()));
+      [[maybe_unused]] const auto dropped = main_->Remove(column->get());
       return;
     }
   }

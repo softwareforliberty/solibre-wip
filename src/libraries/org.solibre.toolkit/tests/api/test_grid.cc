@@ -495,8 +495,8 @@ void TestASecondGridInAWindowIsRefusedWithLimitAndNotPlaced() {
 void TestAGridThatIsRemovedLetsAnotherBePlaced() {
   Sheet sheet;
   auto removed = sheet.column.Remove(sheet.grid);
-  Expect(removed != nullptr);
-  removed.reset();
+  Expect(removed.has_value());
+  removed->reset();
 
   const auto again =
       sheet.column.Add(std::make_unique<Grid>(sheet.harness.App()));

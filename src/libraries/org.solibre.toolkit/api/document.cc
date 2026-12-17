@@ -49,11 +49,6 @@ namespace {
 constexpr const char *kFileMenu = "File";
 constexpr const char *kEditMenu = "Edit";
 
-// What a toolkit call gave, dropped: a menu item that can't be updated is
-// left as it was.
-template <typename T>
-void Ignore(const std::expected<T, Error> & /*result*/) {}
-
 // Adds an item that runs `handler` when picked, and gives it, or null when the
 // toolkit refuses.
 MenuItem *AddItem(Menu &menu, const char *title, const char *shortcut,
@@ -87,7 +82,7 @@ std::function<void()> DocumentController::Impl::Guarded(
   };
 }
 
-bool DocumentController::Impl::Start() {
+std::expected<void, Error> DocumentController::Impl::Start() {
   BuildMenus();
   application_->OnReopen(Guarded([this] { Apply(state_.Reopen()); }));
   application_->OnOpen(
@@ -105,9 +100,12 @@ bool DocumentController::Impl::Start() {
     Apply(state_.Quit());
     return false;
   });
-  failed_ = false;
+  failed_.reset();
   Apply(state_.Start(application_->StartedToOpen()));
-  return !failed_;
+  if (failed_) {
+    return std::unexpected(*failed_);
+  }
+  return {};
 }
 
 void DocumentController::Impl::BuildMenus() {
@@ -227,7 +225,9 @@ DocumentController::DocumentController(Application &application,
 
 DocumentController::~DocumentController() = default;
 
-bool DocumentController::Start() { return impl_->Start(); }
+std::expected<void, Error> DocumentController::Start() {
+  return impl_->Start();
+}
 
 }  // namespace solibre::toolkit
 // jscpd:ignore-end

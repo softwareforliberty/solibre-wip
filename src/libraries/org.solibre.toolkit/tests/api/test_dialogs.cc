@@ -1,14 +1,15 @@
-// Covers: spreadsheet R51
+// Covers: spreadsheet R51; toolkit-parts R12, R38, R39, R40
 //
 // The toolkit's dialogs through the public API, over a fake worker: a window
-// of 420 by 160 that can't be resized, the text and the buttons in it, Enter
-// pressing the default button, Escape, the close button and Super+W
-// answering with the cancel button, an answer closing the dialog then
-// calling its handler, the owner closing it unanswered, and the rules a show
-// must keep.
+// of 420 by 160 that can't be resized, the text and the buttons in it, each
+// button's role, Enter pressing the default button, Escape, the close button
+// and Super+W pressing the cancel one or answering none, an answer closing
+// the dialog then calling its handler once, the owner sent and closing it, and
+// the rules a show must keep.
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -31,21 +32,34 @@ namespace {
 
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
+using solibre::toolkit::ButtonRole;
+using solibre::toolkit::DialogButton;
 using solibre::toolkit::Error;
 using solibre::toolkit::MessageDialog;
 using solibre::toolkit::PromptDialog;
 using solibre::toolkit::Size;
 using solibre::toolkit::Window;
 // jscpd:ignore-start (each test names the symbols it uses)
+using solibre::toolkit::testing::Batch;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Is;
+using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
 // jscpd:ignore-end
 
+using Prompt = PromptDialog<int>;
+using Buttons = std::vector<DialogButton<int>>;
+
 constexpr std::uint32_t kReturn = 0xff0d;
 constexpr std::uint32_t kEscape = 0xff1b;
-const std::vector<std::string> kThree{"Don't Save", "Cancel", "Save"};
+
+// Don't Save (plain, 0), Cancel (cancel, none) and Save (default, 2).
+Buttons Three() {
+  return {{"Don't Save", ButtonRole::kPlain, 0},
+          {"Cancel", ButtonRole::kCancel, std::nullopt},
+          {"Save", ButtonRole::kDefault, 2}};
+}
 
 // The nodes of the buttons the worker was sent, in the order they were made.
 std::vector<std::uint32_t> ButtonNodes(Harness &harness) {
@@ -56,34 +70,45 @@ std::vector<std::uint32_t> ButtonNodes(Harness &harness) {
   return nodes;
 }
 
-app::Region Click(std::uint32_t node) {
-  return app::Region{1, node, app::RegionKind::kClicked, 1};
+app::Region Click(std::uint32_t node, std::uint32_t window = 1) {
+  return app::Region{window, node, app::RegionKind::kClicked, 1};
 }
 
-app::Key Press(std::uint32_t keysym) {
-  return app::Key{1, keysym, "", true, false};
+app::Key Press(std::uint32_t keysym, std::uint32_t window = 1) {
+  return app::Key{window, keysym, "", true, false};
 }
 
-// A prompt of the three buttons, cancel being the second, which records its
-// answers.
+// A prompt of the three buttons, which records its answers: each is the
+// value the app was given, or none.
 struct Asked {
-  PromptDialog *dialog = nullptr;
-  std::vector<std::size_t> answers;
+  Prompt *dialog = nullptr;
+  std::shared_ptr<std::vector<std::optional<int>>> answers =
+      std::make_shared<std::vector<std::optional<int>>>();
 };
 
-Asked Ask(Harness &harness, Window *owner = nullptr,
-          std::optional<std::size_t> cancel = 1) {
+Asked Ask(Harness &harness, Buttons buttons = Three(),
+          std::optional<std::reference_wrapper<Window>> owner = std::nullopt) {
   Asked asked;
-  auto shown = PromptDialog::Show(harness.App(), owner, "Spreadsheet",
-                                  "Save changes to “a.csv”?", kThree, cancel);
+  auto shown = Prompt::Show(harness.App(), owner, "Spreadsheet",
+                            "Save changes to “a.csv”?", std::move(buttons));
   Expect(shown.has_value());
   if (shown) {
     asked.dialog = &shown->get();
-    asked.dialog->OnAnswered([&answers = asked.answers](std::size_t index) {
-      answers.push_back(index);
+    asked.dialog->OnAnswer([answers = asked.answers](std::optional<int> value) {
+      answers->push_back(value);
     });
   }
   return asked;
+}
+
+// Shows a prompt owned by `owner`, a window of an earlier turn, in the third
+// turn of a run, and gives where it will be written.
+void AskOwnedLater(Harness &harness, Window &owner, Asked &asked) {
+  harness.App().Post([&harness, &owner, &asked] {
+    harness.App().Post([&harness, &owner, &asked] {
+      asked = Ask(harness, Three(), std::ref(owner));
+    });
+  });
 }
 
 void TestAPromptIsAWindowOf420By160ThatCannotBeResized() {
@@ -97,7 +122,7 @@ void TestAPromptIsAWindowOf420By160ThatCannotBeResized() {
   Expect(created.at(0).title == "Spreadsheet");
   Expect(created.at(0).width == 420 && created.at(0).height == 160);
   Expect(!created.at(0).resizable);
-  Expect(asked.answers.empty());
+  Expect(asked.answers->empty());
 }
 
 void TestAPromptHoldsItsTextAndItsButtonsInOrder() {
@@ -111,7 +136,7 @@ void TestAPromptHoldsItsTextAndItsButtonsInOrder() {
   for (const auto &set : SentOf<app::SetButton>(harness.Platform())) {
     labels.push_back(set.item.label);
   }
-  Expect(labels == kThree);
+  Expect(labels == (std::vector<std::string>{"Don't Save", "Cancel", "Save"}));
   bool text = false;
   for (const auto &set : SentOf<app::SetText>(harness.Platform())) {
     text = text || set.text == "Save changes to “a.csv”?";
@@ -135,57 +160,96 @@ void TestTheButtonsAreTheNodesTheTestsClick() {
          (std::vector<std::uint32_t>{kFirst, kSecond, kThird}));
 }
 
-void TestAClickAnswersWithItsButtonThenClosesTheDialog() {
+void TestAClickAnswersWithItsButtonsValueThenClosesTheDialog() {
   Harness harness;
   const Asked asked = Ask(harness);
 
   Expect(harness.Run({Messages(Click(kThird))}) == 1);
 
-  Expect(asked.answers == (std::vector<std::size_t>{2}));
+  Expect(*asked.answers == (std::vector<std::optional<int>>{2}));
   Expect(harness.Platform().Count<app::DestroyWindow>() == 1);
 }
 
-void TestEnterPressesTheDefaultButtonTheLast() {
+void TestTheCancelButtonAnswersNone() {
   Harness harness;
   const Asked asked = Ask(harness);
+
+  Expect(harness.Run({Messages(Click(kSecond))}) == 1);
+
+  Expect(*asked.answers == (std::vector<std::optional<int>>{std::nullopt}));
+}
+
+void TestEnterPressesTheDefaultButtonWhicheverPlaceItHas() {
+  Harness harness;
+  const Asked asked = Ask(harness, {{"Save", ButtonRole::kDefault, 7},
+                                    {"Cancel", ButtonRole::kCancel, {}}});
 
   Expect(harness.Run({Messages(Press(kReturn))}) == 1);
 
-  Expect(asked.answers == (std::vector<std::size_t>{2}));
+  Expect(*asked.answers == (std::vector<std::optional<int>>{7}));
 }
 
-// Runs `message` as the user's input, and expects the cancel button, the
-// second, to have answered and the dialog's window to have gone.
+void TestWithNoDefaultEnterDoesNothing() {
+  Harness harness;
+  const Asked asked = Ask(harness, {{"Don't Save", ButtonRole::kPlain, 0},
+                                    {"Cancel", ButtonRole::kCancel, {}}});
+
+  Expect(harness.Run({Messages(Press(kReturn))}) == 1);
+
+  Expect(asked.answers->empty());
+  Expect(harness.Platform().Count<app::DestroyWindow>() == 0);
+}
+
+// Runs `input` from the user, and expects none to have been answered and the
+// dialog's window to have gone.
 template <typename Input>
-void ExpectCancelBy(Harness &harness, const Asked &asked, Input input) {
+void ExpectNoneBy(Harness &harness, const Asked &asked, Input input) {
   Expect(harness.Run({Messages(std::move(input))}) == 1);
-  Expect(asked.answers == (std::vector<std::size_t>{1}));
+  Expect(*asked.answers == (std::vector<std::optional<int>>{std::nullopt}));
   Expect(harness.Platform().Count<app::DestroyWindow>() == 1);
 }
 
-void TestEscapeAnswersWithTheCancelButton() {
+void TestEscapeAnswersWithTheCancelButtonsNone() {
   Harness harness;
   const Asked asked = Ask(harness);
 
-  ExpectCancelBy(harness, asked, Press(kEscape));
+  ExpectNoneBy(harness, asked, Press(kEscape));
 }
 
-void TestTheCloseButtonAndSuperWAnswerWithTheCancelButton() {
+void TestTheCloseButtonAndSuperWAnswerWithTheCancelButtonsNone() {
   Harness harness;
   const Asked asked = Ask(harness);
 
   // The desktop sends both as `close`.
-  ExpectCancelBy(harness, asked, app::Close{1});
+  ExpectNoneBy(harness, asked, app::Close{1});
 }
 
-void TestWithNoCancelEscapeAndTheCloseButtonDoNothing() {
+void TestWithNoCancelEscapeAndTheCloseButtonAnswerNone() {
+  for (int way = 0; way < 2; ++way) {
+    Harness harness;
+    const Asked asked = Ask(harness, {{"No", ButtonRole::kPlain, 0},
+                                      {"Yes", ButtonRole::kDefault, 1}});
+
+    if (way == 0) {
+      ExpectNoneBy(harness, asked, Press(kEscape));
+    } else {
+      ExpectNoneBy(harness, asked, app::Close{1});
+    }
+  }
+}
+
+void TestADestructiveButtonIsFilledInTheDestructiveRole() {
   Harness harness;
-  const Asked asked = Ask(harness, nullptr, std::nullopt);
+  const Asked asked =
+      Ask(harness, {{"Cancel", ButtonRole::kCancel, {}},
+                    {"Empty Trash", ButtonRole::kDestructive, 1}});
 
-  Expect(harness.Run({Messages(Press(kEscape)), Messages(app::Close{1})}) == 1);
+  Expect(harness.Run() == 1);
 
-  Expect(asked.answers.empty());
-  Expect(harness.Platform().Count<app::DestroyWindow>() == 0);
+  Expect(LastFor<app::SetButton>(harness.Platform(), 4).container.fill ==
+         "button.fill");
+  Expect(LastFor<app::SetButton>(harness.Platform(), 6).container.fill ==
+         "button.destructive.fill");
 }
 
 void TestADialogAnswersOnce() {
@@ -194,58 +258,86 @@ void TestADialogAnswersOnce() {
 
   Expect(harness.Run({Messages(Click(kFirst), Click(kThird))}) == 1);
 
-  Expect(asked.answers == (std::vector<std::size_t>{0}));
+  Expect(*asked.answers == (std::vector<std::optional<int>>{0}));
 }
 
 void TestTheHandlerIsNotCalledInTheTurnOfShow() {
   Harness harness;
   const Asked asked = Ask(harness);
 
-  Expect(asked.answers.empty());
+  Expect(asked.answers->empty());
   Expect(harness.Run({Messages(Click(kFirst))}) == 1);
-  Expect(asked.answers == (std::vector<std::size_t>{0}));
+  Expect(*asked.answers == (std::vector<std::optional<int>>{0}));
 }
 
-void TestTheOwnersCloseButtonClosesTheDialogUnanswered() {
+void TestTheOwnerIsSentWithTheDialogsWindow() {
   Harness harness;
   Window &owner = harness.MakeWindow();
-  const Asked asked = Ask(harness, &owner);
+  Asked asked;
+  AskOwnedLater(harness, owner, asked);
 
-  // The owner is window 1 and the dialog window 2.
-  Expect(harness.Run({Messages(app::Close{1}), Messages(), Messages()}) == 1);
+  Expect(harness.Run({Messages(), Messages(), Messages()}) == 1);
 
-  Expect(asked.answers.empty());
+  const auto created = SentOf<app::CreateWindow>(harness.Platform());
+  Expect(created.size() == 2);
+  Expect(created.at(0).owner == -1);
+  Expect(created.at(1).owner == 1);
+}
+
+void TestTheOwnersCloseButtonAnswersNone() {
+  Harness harness;
+  Window &owner = harness.MakeWindow();
+  Asked asked;
+  AskOwnedLater(harness, owner, asked);
+
+  Expect(harness.Run({Messages(), Messages(), Messages(app::Close{1}),
+                      Messages(), Messages()}) == 1);
+
+  Expect(*asked.answers == (std::vector<std::optional<int>>{std::nullopt}));
   Expect(harness.Platform().Count<app::DestroyWindow>() == 2);
 }
 
-// Runs the turns of a close made from a focus handler, and expects no answer
-// and `destroyed` windows gone. The calls that close are made in the second
-// turn, once the first has made the windows on the worker: a window closed
-// before that is never made.
-void ExpectUnansweredAfterFocus(Harness &harness, const Asked &asked,
-                                std::size_t destroyed) {
-  Expect(harness.Run({Messages(), Messages(app::Focus{1, true}), Messages()}) ==
-         1);
-  Expect(asked.answers.empty());
-  Expect(harness.Platform().Count<app::DestroyWindow>() == destroyed);
-}
-
-void TestTheOwnersCloseCallClosesTheDialogUnanswered() {
+// jscpd:ignore-start (two scripts of one shape: the owner closes, by the
+// display and by a call)
+void TestTheOwnersCloseCallAnswersNone() {
   Harness harness;
   Window &owner = harness.MakeWindow();
-  const Asked asked = Ask(harness, &owner);
+  Asked asked;
+  AskOwnedLater(harness, owner, asked);
   owner.OnFocused([&owner](bool /*focused*/) { owner.Close(); });
 
-  ExpectUnansweredAfterFocus(harness, asked, 2);
+  Expect(harness.Run({Messages(), Messages(), Messages(),
+                      Messages(app::Focus{1, true}), Messages()}) == 1);
+
+  Expect(*asked.answers == (std::vector<std::optional<int>>{std::nullopt}));
+  Expect(harness.Platform().Count<app::DestroyWindow>() == 2);
 }
 
-void TestCloseClosesTheDialogUnanswered() {
+// jscpd:ignore-end
+void TestAnOwnerThatIsNotShownYetIsRefused() {
+  Harness harness;
+  Window &owner = harness.MakeWindow();
+
+  Expect(Is(Prompt::Show(harness.App(), std::ref(owner), "T", "x", Three()),
+            Error::kOutOfRange));
+  Expect(Is(MessageDialog::Show(harness.App(), std::ref(owner), "T", "x"),
+            Error::kOutOfRange));
+  Expect(harness.Run() == 1);
+
+  Expect(harness.Platform().Count<app::CreateWindow>() == 1);
+}
+
+void TestCloseClosesTheDialogCallingNoHandler() {
   Harness harness;
   Window &other = harness.MakeWindow();
   const Asked asked = Ask(harness);
   other.OnFocused([&asked](bool /*focused*/) { asked.dialog->Close(); });
 
-  ExpectUnansweredAfterFocus(harness, asked, 1);
+  Expect(harness.Run({Messages(), Messages(app::Focus{1, true}), Messages()}) ==
+         1);
+
+  Expect(asked.answers->empty());
+  Expect(harness.Platform().Count<app::DestroyWindow>() == 1);
 }
 
 void TestRaiseAsksTheDisplayToRaiseTheDialogsWindow() {
@@ -261,14 +353,14 @@ void TestRaiseAsksTheDisplayToRaiseTheDialogsWindow() {
 void TestAMessageIsOneButtonOkByDefaultAndEveryWayOutDismissesIt() {
   for (int way = 0; way < 4; ++way) {
     Harness harness;
-    auto shown =
-        MessageDialog::Show(harness.App(), nullptr, "Spreadsheet", "Not text.");
+    auto shown = MessageDialog::Show(harness.App(), std::nullopt, "Spreadsheet",
+                                     "Not text.");
     Expect(shown.has_value());
     int dismissed = 0;
     shown->get().OnDismissed([&dismissed] { ++dismissed; });
-    const std::vector<solibre::toolkit::testing::Batch> ways{
-        Messages(Click(4)), Messages(Press(kReturn)), Messages(Press(kEscape)),
-        Messages(app::Close{1})};
+    const std::vector<Batch> ways{Messages(Click(4)), Messages(Press(kReturn)),
+                                  Messages(Press(kEscape)),
+                                  Messages(app::Close{1})};
 
     Expect(harness.Run({ways.at(static_cast<std::size_t>(way))}) == 1);
 
@@ -277,10 +369,38 @@ void TestAMessageIsOneButtonOkByDefaultAndEveryWayOutDismissesIt() {
   }
 }
 
+void TestAMessageTheOwnerClosesIsDismissedAndCloseCallsNoHandler() {
+  Harness harness;
+  Window &owner = harness.MakeWindow();
+  int dismissed = 0;
+  harness.App().Post([&] {
+    harness.App().Post([&] {
+      auto shown =
+          MessageDialog::Show(harness.App(), std::ref(owner), "T", "x");
+      Expect(shown.has_value());
+      shown->get().OnDismissed([&dismissed] { ++dismissed; });
+    });
+  });
+
+  Expect(harness.Run({Messages(), Messages(), Messages(app::Close{1}),
+                      Messages(), Messages()}) == 1);
+
+  Expect(dismissed == 1);
+
+  Harness other;
+  auto closed = MessageDialog::Show(other.App(), std::nullopt, "T", "x");
+  Expect(closed.has_value());
+  int heard = 0;
+  closed->get().OnDismissed([&heard] { ++heard; });
+  closed->get().Close();
+  Expect(other.Run() == 1);
+  Expect(heard == 0);
+}
+
 void TestAMessageTakesAnotherButtonText() {
   Harness harness;
   auto shown =
-      MessageDialog::Show(harness.App(), nullptr, "T", "Text", "Got it");
+      MessageDialog::Show(harness.App(), std::nullopt, "T", "Text", "Got it");
   Expect(shown.has_value());
 
   Expect(harness.Run() == 1);
@@ -292,19 +412,29 @@ void TestAMessageTakesAnotherButtonText() {
 void TestAShowThatBreaksARuleGivesItsErrorAndShowsNothing() {
   Harness harness;
   const std::string too_long(65, 'a');
-  const std::vector<std::vector<std::string>> bad{
-      {}, {"a", "b", "c", "d"}, {""}, {too_long}};
-  for (const auto &buttons : bad) {
-    Expect(Is(PromptDialog::Show(harness.App(), nullptr, "T", "x", buttons,
-                                 std::nullopt),
+  const auto plain = [](std::string title) {
+    return DialogButton<int>{std::move(title), ButtonRole::kPlain, 1};
+  };
+  const std::vector<Buttons> bad{
+      {},
+      {plain("a"), plain("b"), plain("c"), plain("d")},
+      {plain("")},
+      {plain(too_long)},
+      // A cancel button with a value, and another without one.
+      {{"a", ButtonRole::kCancel, 1}},
+      {{"a", ButtonRole::kPlain, std::nullopt}},
+      // Two cancel buttons, two default buttons.
+      {{"a", ButtonRole::kCancel, {}}, {"b", ButtonRole::kCancel, {}}},
+      {{"a", ButtonRole::kDefault, 1}, {"b", ButtonRole::kDefault, 2}}};
+  for (const Buttons &buttons : bad) {
+    Expect(Is(Prompt::Show(harness.App(), std::nullopt, "T", "x", buttons),
               Error::kOutOfRange));
   }
-  Expect(Is(PromptDialog::Show(harness.App(), nullptr, "T", "x", {"a", "b"}, 2),
+  Expect(Is(MessageDialog::Show(harness.App(), std::nullopt, "T", "x", ""),
             Error::kOutOfRange));
-  Expect(Is(MessageDialog::Show(harness.App(), nullptr, "T", "x", ""),
-            Error::kOutOfRange));
-  Expect(Is(MessageDialog::Show(harness.App(), nullptr, "T", "x", too_long),
-            Error::kOutOfRange));
+  Expect(
+      Is(MessageDialog::Show(harness.App(), std::nullopt, "T", "x", too_long),
+         Error::kOutOfRange));
 
   Expect(harness.Run() == 1);
 
@@ -314,10 +444,10 @@ void TestAShowThatBreaksARuleGivesItsErrorAndShowsNothing() {
 void TestAShowBeforeConnectIsNotConnected() {
   solibre::toolkit::Application application;
 
-  Expect(Is(
-      PromptDialog::Show(application, nullptr, "T", "x", {"a"}, std::nullopt),
-      Error::kNotConnected));
-  Expect(Is(MessageDialog::Show(application, nullptr, "T", "x"),
+  Expect(Is(Prompt::Show(application, std::nullopt, "T", "x",
+                         {{"a", ButtonRole::kPlain, 1}}),
+            Error::kNotConnected));
+  Expect(Is(MessageDialog::Show(application, std::nullopt, "T", "x"),
             Error::kNotConnected));
 }
 
@@ -327,8 +457,8 @@ void TestTheDisplaysRefusalShowsNothingAndCallsNoHandler() {
     (void)harness.MakeWindow(Size{64, 64}, Size{64, 64});
   }
 
-  const auto shown =
-      PromptDialog::Show(harness.App(), nullptr, "T", "x", {"a"}, std::nullopt);
+  const auto shown = Prompt::Show(harness.App(), std::nullopt, "T", "x",
+                                  {{"a", ButtonRole::kPlain, 1}});
 
   Expect(Is(shown, Error::kTooManyWindows));
   Expect(harness.Run() == 1);
@@ -342,18 +472,24 @@ int main() {
   TestAPromptIsAWindowOf420By160ThatCannotBeResized();
   TestAPromptHoldsItsTextAndItsButtonsInOrder();
   TestTheButtonsAreTheNodesTheTestsClick();
-  TestAClickAnswersWithItsButtonThenClosesTheDialog();
-  TestEnterPressesTheDefaultButtonTheLast();
-  TestEscapeAnswersWithTheCancelButton();
-  TestTheCloseButtonAndSuperWAnswerWithTheCancelButton();
-  TestWithNoCancelEscapeAndTheCloseButtonDoNothing();
+  TestAClickAnswersWithItsButtonsValueThenClosesTheDialog();
+  TestTheCancelButtonAnswersNone();
+  TestEnterPressesTheDefaultButtonWhicheverPlaceItHas();
+  TestWithNoDefaultEnterDoesNothing();
+  TestEscapeAnswersWithTheCancelButtonsNone();
+  TestTheCloseButtonAndSuperWAnswerWithTheCancelButtonsNone();
+  TestWithNoCancelEscapeAndTheCloseButtonAnswerNone();
+  TestADestructiveButtonIsFilledInTheDestructiveRole();
   TestADialogAnswersOnce();
   TestTheHandlerIsNotCalledInTheTurnOfShow();
-  TestTheOwnersCloseButtonClosesTheDialogUnanswered();
-  TestTheOwnersCloseCallClosesTheDialogUnanswered();
-  TestCloseClosesTheDialogUnanswered();
+  TestTheOwnerIsSentWithTheDialogsWindow();
+  TestTheOwnersCloseButtonAnswersNone();
+  TestTheOwnersCloseCallAnswersNone();
+  TestAnOwnerThatIsNotShownYetIsRefused();
+  TestCloseClosesTheDialogCallingNoHandler();
   TestRaiseAsksTheDisplayToRaiseTheDialogsWindow();
   TestAMessageIsOneButtonOkByDefaultAndEveryWayOutDismissesIt();
+  TestAMessageTheOwnerClosesIsDismissedAndCloseCallsNoHandler();
   TestAMessageTakesAnotherButtonText();
   TestAShowThatBreaksARuleGivesItsErrorAndShowsNothing();
   TestAShowBeforeConnectIsNotConnected();

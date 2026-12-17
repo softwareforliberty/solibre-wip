@@ -4,12 +4,25 @@
 #define SOLIBRE_TOOLKIT_FILE_CHOOSER_H_
 
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace solibre::toolkit {
 
-/// What a `FileChooser` tells the layer that made it. Each is called on the
-/// thread of the event loop, and none after the chooser's `Closed`.
+/// What a Save window chose: the folder, and the name as typed.
+struct SaveTarget {
+  /// The folder the Save window was pressed Save in.
+  std::string folder;
+  /// The name as typed, which may hold no extension.
+  std::string name;
+};
+
+/// What a `FileChooser` tells the layer that made it, once, after its window
+/// has gone (toolkit-parts R41): an Open window calls `OpenAnswered` and a
+/// Save window `SaveAnswered`, each with none for nothing chosen: the window
+/// escaped, or closed by its close button or Super+W, or by the chooser's
+/// `Close`. It is called on the thread of the event loop, and the chooser may
+/// be destroyed in it.
 class ChooserAnswers {
  public:
   ChooserAnswers() = default;
@@ -19,16 +32,10 @@ class ChooserAnswers {
   ChooserAnswers &operator=(ChooserAnswers &&) = delete;
   virtual ~ChooserAnswers() = default;
 
-  /// A Save window was pressed Save with the name `name`, as typed, in
-  /// `folder`.
-  virtual void Saved(const std::string &folder, const std::string &name) = 0;
-  /// An Open window was pressed Open on `path`.
-  virtual void Opened(const std::string &path) = 0;
-  /// The window was escaped, or closed by its close button or Super+W.
-  virtual void Escaped() = 0;
-  /// In the turn after `Close`, when the window has gone and the chooser may
-  /// be destroyed.
-  virtual void Closed() = 0;
+  /// An Open window was pressed Open on `path`, or chose nothing.
+  virtual void OpenAnswered(std::optional<std::string> path) = 0;
+  /// A Save window was pressed Save, or chose nothing.
+  virtual void SaveAnswered(std::optional<SaveTarget> target) = 0;
 };
 
 /// One Save or Open window, made by `FileChoosers::Make`.
@@ -55,7 +62,7 @@ class FileChooser {
                                       const std::string &path) = 0;
   /// Raises the window and gives it the focus.
   virtual void Raise() = 0;
-  /// Closes the window at the end of the turn, then answers `Closed` in the
+  /// Closes the window at the end of the turn, then answers none in the
   /// next.
   virtual void Close() = 0;
 };

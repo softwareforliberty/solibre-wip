@@ -31,6 +31,7 @@ and `missing role`. Only the first is reported.
 | Buttons | `button.fill`, `button.fill.hover`, `button.fill.pressed`, `button.fill.disabled`, `button.text`, `button.text.disabled`, `button.radius` |
 | Windows | `window.background`, `window.title.fill`, `window.title.fill.inactive`, `window.title.fill.unresponsive`, `window.title.text`, `window.close.fill`, `window.close.fill.hover`, `window.border`, `window.unresponsive.overlay` |
 | Scrolling and lists | `scroll.indicator`, `scroll.bar.track`, `scroll.bar.thumb`, `scroll.bar.thumb.hover`, `scroll.bar.thumb.pressed`, `scroll.bar.width`, `list.row.fill`, `list.row.placeholder` |
+| Separators and links | `separator`, `button.destructive.fill`, `button.destructive.fill.hover`, `button.destructive.fill.pressed`, `button.destructive.text`, `link.text`, `link.visited` |
 | Other | `focus.ring`, `cursor.fill`, `cursor.border`, `progress.track`, `progress.bar` |
 
 ## Startup file

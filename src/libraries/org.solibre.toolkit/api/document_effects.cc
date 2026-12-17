@@ -41,10 +41,15 @@ using detail::Effect;
 using detail::Effects;
 using detail::OpenResult;
 
-// What a toolkit call gave, dropped: the title of a window that can't be
-// changed stays as it was.
-template <typename T>
-void Ignore(const std::expected<T, Error> & /*result*/) {}
+// The error that ends the run: the first refusal of the untitled window of a
+// start that opens nothing.
+std::optional<Error> FailedStart(std::optional<Error> failed,
+                                 const std::string &path, Error refusal) {
+  if (path.empty() && !failed) {
+    return refusal;
+  }
+  return failed;
+}
 
 }  // namespace
 
@@ -173,7 +178,7 @@ Effects DocumentController::Impl::ShowDocument(const Effect &effect) {
     if (window.error() == Error::kNoMemory) {
       return state_.ContentRefused(doc);
     }
-    failed_ = failed_ || effect.path.empty();
+    failed_ = FailedStart(failed_, effect.path, window.error());
     return state_.Gone(doc);
   }
   Window &shown = window->get();
@@ -257,8 +262,8 @@ Effects DocumentController::Impl::ShowAlert(const Effect &effect) {
   };
   if (buttons.size() == 1) {
     auto made =
-        MessageDialog::Show(*application_, nullptr, options_.alert_title, text,
-                            detail::ButtonText(buttons.front()));
+        MessageDialog::Show(*application_, std::nullopt, options_.alert_title,
+                            text, detail::ButtonText(buttons.front()));
     if (!made) {
       return state_.Escaped(dialog);
     }
@@ -267,22 +272,33 @@ Effects DocumentController::Impl::ShowAlert(const Effect &effect) {
     alerts_[dialog] = &made->get();
     return {};
   }
-  std::vector<std::string> names;
-  names.reserve(buttons.size());
-  for (const AlertButton button : buttons) {
-    names.push_back(detail::ButtonText(button));
+  // Cancel is the cancel button, which carries no value, and the last other
+  // button is the default.
+  std::vector<DialogButton<AlertButton>> shown;
+  shown.reserve(buttons.size());
+  for (std::size_t each = 0; each < buttons.size(); ++each) {
+    const AlertButton button = buttons.at(each);
+    if (button == AlertButton::kCancel) {
+      shown.push_back({detail::ButtonText(button), ButtonRole::kCancel, {}});
+    } else {
+      const bool last = each + 1 == buttons.size();
+      shown.push_back({detail::ButtonText(button),
+                       last ? ButtonRole::kDefault : ButtonRole::kPlain,
+                       button});
+    }
   }
-  auto made = PromptDialog::Show(*application_, nullptr, options_.alert_title,
-                                 text, names, detail::AlertCancel(kind));
+  auto made = PromptDialog<AlertButton>::Show(
+      *application_, std::nullopt, options_.alert_title, text, shown);
   if (!made) {
     return state_.Escaped(dialog);
   }
-  made->get().OnAnswered(
-      [answered, buttons, life = std::weak_ptr<int>(life_)](std::size_t index) {
-        if (!life.expired() && index < buttons.size()) {
-          answered(buttons.at(index));
-        }
-      });
+  // Nothing chosen is the cancel button, which every prompt of the layer has.
+  made->get().OnAnswer([answered, life = std::weak_ptr<int>(life_)](
+                           std::optional<AlertButton> button) {
+    if (!life.expired()) {
+      answered(button.value_or(AlertButton::kCancel));
+    }
+  });
   alerts_[dialog] = &made->get();
   return {};
 }
@@ -330,6 +346,7 @@ void DocumentController::Impl::ChooserClosed(DialogId dialog) {
 void DocumentController::Impl::CloseDialog(DialogId dialog) {
   if (const auto found = choosers_open_.find(dialog);
       found != choosers_open_.end()) {
+    found->second.link->LayerClosed();
     found->second.chooser->Close();
   } else if (const auto alert = alerts_.find(dialog); alert != alerts_.end()) {
     Dialog *shown = alert->second;
@@ -363,21 +380,32 @@ void DocumentController::Impl::CloseDocument(DocId doc) {
   dropped_.push_back(std::move(entry));
 }
 
-void DocumentController::Impl::ChooserLink::Saved(const std::string &folder,
-                                                  const std::string &name) {
-  owner_->ChosenToSave(dialog_, folder, name);
+void DocumentController::Impl::ChooserLink::OpenAnswered(
+    std::optional<std::string> path) {
+  // The chooser that answered goes first: its window has gone already, so
+  // what the state asks of this dialog next finds nothing to close.
+  Impl *const owner = owner_;
+  const detail::DialogId dialog = dialog_;
+  const bool layer_closed = layer_closed_;
+  owner->ChooserClosed(dialog);
+  if (path) {
+    owner->Apply(owner->state_.OpenChosen(dialog, *path));
+  } else if (!layer_closed) {
+    owner->Apply(owner->state_.Escaped(dialog));
+  }
 }
 
-void DocumentController::Impl::ChooserLink::Opened(const std::string &path) {
-  owner_->Apply(owner_->state_.OpenChosen(dialog_, path));
-}
-
-void DocumentController::Impl::ChooserLink::Escaped() {
-  owner_->Apply(owner_->state_.Escaped(dialog_));
-}
-
-void DocumentController::Impl::ChooserLink::Closed() {
-  owner_->ChooserClosed(dialog_);
+void DocumentController::Impl::ChooserLink::SaveAnswered(
+    std::optional<SaveTarget> target) {
+  Impl *const owner = owner_;
+  const detail::DialogId dialog = dialog_;
+  const bool layer_closed = layer_closed_;
+  owner->ChooserClosed(dialog);
+  if (target) {
+    owner->ChosenToSave(dialog, target->folder, target->name);
+  } else if (!layer_closed) {
+    owner->Apply(owner->state_.Escaped(dialog));
+  }
 }
 
 }  // namespace solibre::toolkit

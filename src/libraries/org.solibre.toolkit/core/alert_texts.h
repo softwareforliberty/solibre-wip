@@ -27,10 +27,6 @@ struct AlertWords {
 /// What `button` says.
 [[nodiscard]] std::string ButtonText(AlertButton button);
 
-/// The index among `AlertButtons(kind)` of the button Escape and the close
-/// button answer with: Cancel when there is one, else the only button.
-[[nodiscard]] std::size_t AlertCancel(AlertKind kind);
-
 }  // namespace solibre::toolkit::detail
 
 #endif  // SOLIBRE_TOOLKIT_CORE_ALERT_TEXTS_H_

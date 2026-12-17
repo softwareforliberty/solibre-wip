@@ -6,6 +6,7 @@
 #include <solibre/toolkit/area_text.h>
 #include <solibre/toolkit/box.h>
 #include <solibre/toolkit/button.h>
+#include <solibre/toolkit/card_layout.h>
 #include <solibre/toolkit/column.h>
 #include <solibre/toolkit/container.h>
 #include <solibre/toolkit/descriptor_watch.h>

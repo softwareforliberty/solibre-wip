@@ -90,11 +90,14 @@ class SOLIBRE_TOOLKIT_EXPORT Container : public Widget {
     return std::ref(static_cast<W &>(placed->get()));
   }
 
-  /// Takes `child` out of the container and gives it back, or gives null when
-  /// it is not a child of this container.
+  /// Takes `child` out of the container and gives it back, or
+  /// `Error::kOutOfRange` when it is not a child of this container.
   template <std::derived_from<Widget> W>
-  [[nodiscard]] std::unique_ptr<W> Remove(W &child) {
+  [[nodiscard]] std::expected<std::unique_ptr<W>, Error> Remove(W &child) {
     std::unique_ptr<Widget> taken = Take(child);
+    if (!taken) {
+      return std::unexpected(Error::kOutOfRange);
+    }
     return std::unique_ptr<W>(static_cast<W *>(taken.release()));
   }
 
@@ -112,6 +115,22 @@ class SOLIBRE_TOOLKIT_EXPORT Container : public Widget {
 
   std::vector<std::unique_ptr<Widget>> children_;
 };
+
+/// The type of `AddTo`, a function object for the reason `Ignore` is one
+/// (error.h).
+struct AddToFn {
+  /// Adds `child` to `parent` after the others, as `Container::Add` does, and
+  /// gives a reference to it as its own type, or the rule that was broken.
+  template <std::derived_from<Widget> W>
+  [[nodiscard]] std::expected<std::reference_wrapper<W>, Error> operator()(
+      Container &parent, std::unique_ptr<W> child) const {
+    return parent.Add(std::move(child));
+  }
+};
+
+/// Adds a child to a parent, as `AddToFn` says.
+// NOLINTNEXTLINE(readability-identifier-naming): called as a function.
+inline constexpr AddToFn AddTo{};
 
 }  // namespace solibre::toolkit
 

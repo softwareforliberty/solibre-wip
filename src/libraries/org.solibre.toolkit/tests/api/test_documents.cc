@@ -33,6 +33,7 @@ using solibre::toolkit::ReadFailure;
 using solibre::toolkit::testing::DocumentLog;
 using solibre::toolkit::testing::DocumentRig;
 using solibre::toolkit::testing::FakeChooser;
+using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::SentOf;
 // jscpd:ignore-end
 
@@ -68,7 +69,7 @@ constexpr std::uint32_t kRedo = 7;
 // The rig with the file of notes in it, and its controller started.
 void StartWithNotes(DocumentRig &rig) {
   rig.files.contents[kNotes] = "hello";
-  Expect(rig.controller.Start());
+  Expect(rig.controller.Start().has_value());
 }
 
 // Runs a turn that opens the notes, then `turn`, and expects a clean end.
@@ -105,7 +106,7 @@ std::string Quoted(const std::string &name) {
 
 void TestStartMakesOneUntitledWindowAndTheFileMenuFirst() {
   DocumentRig rig(Options());
-  Expect(rig.controller.Start());
+  Expect(rig.controller.Start().has_value());
   Expect(rig.harness.App().AddMenu("Later").has_value());
 
   Expect(rig.harness.Run() == 1);
@@ -130,14 +131,14 @@ void TestAFirstWindowTheDisplayRefusesFailsTheStart() {
   DocumentRig rig(Options());
   rig.log.show_error = Error::kTooManyWindows;
 
-  Expect(!rig.controller.Start());
+  Expect(Is(rig.controller.Start(), Error::kTooManyWindows));
 }
 
 void TestAFirstWindowThatCantBeHeldShowsNoMemoryAndStartGoesOn() {
   DocumentRig rig(Options());
   rig.log.show_error = Error::kNoMemory;
 
-  Expect(rig.controller.Start());
+  Expect(rig.controller.Start().has_value());
   Expect(rig.harness.Run() == 1);
 
   Expect(rig.SaidText(Quoted("Untitled") +
@@ -146,14 +147,14 @@ void TestAFirstWindowThatCantBeHeldShowsNoMemoryAndStartGoesOn() {
 
 void TestTheEditMenuComesOnlyWhenAsked() {
   DocumentRig plain(Options());
-  Expect(plain.controller.Start());
+  Expect(plain.controller.Start().has_value());
   Expect(plain.harness.Run() == 1);
   Expect(plain.ItemId("Edit", "Undo") == 0);
 
   DocumentOptions options = Options();
   options.edit_menu = true;
   DocumentRig rig(options);
-  Expect(rig.controller.Start());
+  Expect(rig.controller.Start().has_value());
   Expect(rig.harness.Run() == 1);
 
   Expect(rig.ItemId("Edit", "Undo") != 0 && rig.ItemId("Edit", "Redo") != 0);
@@ -164,7 +165,7 @@ void TestUndoAndRedoActOnTheFocusedDocumentAndAreEnabledByIt() {
   DocumentOptions options = Options();
   options.edit_menu = true;
   DocumentRig rig(options);
-  Expect(rig.controller.Start());
+  Expect(rig.controller.Start().has_value());
 
   Expect(rig.Turns({{[&] { rig.log.alive.at(0)->Change(); }, {}},
                     {nullptr, {}},
@@ -183,7 +184,7 @@ void TestEditedFollowsTheStacksCleanMark() {
   DocumentOptions options = Options();
   options.edit_menu = true;
   DocumentRig rig(options);
-  Expect(rig.controller.Start());
+  Expect(rig.controller.Start().has_value());
 
   bool edited = false;
   Expect(rig.Turns({{[&] { rig.log.alive.at(0)->Change(); }, {}},
@@ -232,7 +233,7 @@ void TestOpeningTheSameFileTwiceRaisesItsWindow() {
 void TestAFileThatCantBeReadShowsItsAlert() {
   DocumentRig rig(Options());
   rig.files.failures[kNotes] = ReadFailure{ReadFailure::Kind::kNotAFile, 0};
-  Expect(rig.controller.Start());
+  Expect(rig.controller.Start().has_value());
 
   Expect(rig.Turns({{nullptr, {app::Open{kNotes}}}}) == 1);
 
@@ -247,7 +248,7 @@ void TestAFileTheDocumentRefusesShowsItsAlertAndTheDocumentIsDropped() {
   rig.files.contents["/a/bad.txt"] = "bad";
   rig.files.contents["/a/big.txt"] = "big";
   rig.files.contents["/a/mem.txt"] = "mem";
-  Expect(rig.controller.Start());
+  Expect(rig.controller.Start().has_value());
 
   Expect(rig.Turns({{nullptr, {app::Open{"/a/bad.txt"}}},
                     {nullptr, {app::Open{"/a/big.txt"}}},
@@ -277,7 +278,7 @@ void TestAnEditRetitlesTheWindow() {
 
 void TestTheFileItemsAreNumberedAsTheTestsUseThem() {
   DocumentRig rig(Options());
-  Expect(rig.controller.Start());
+  Expect(rig.controller.Start().has_value());
   Expect(rig.harness.Run() == 1);
 
   Expect(rig.ItemId("File", "New") == kNew);
@@ -289,7 +290,7 @@ void TestTheFileItemsAreNumberedAsTheTestsUseThem() {
 
 void TestNewMakesAnotherUntitledWindowNumbered() {
   DocumentRig rig(Options());
-  Expect(rig.controller.Start());
+  Expect(rig.controller.Start().has_value());
 
   Expect(rig.Turns({{nullptr, {app::Picked{kNew}}}}) == 1);
 
@@ -299,7 +300,7 @@ void TestNewMakesAnotherUntitledWindowNumbered() {
 
 void TestReopenMakesAnUntitledWindow() {
   DocumentRig rig(Options());
-  Expect(rig.controller.Start());
+  Expect(rig.controller.Start().has_value());
 
   Expect(rig.Turns({{nullptr, {app::Reopen{}}}}) == 1);
 
@@ -336,7 +337,7 @@ void TestASettleThatFailsDropsTheSave() {
   DocumentRig rig(Options());
   rig.files.contents[kNotes] = "hello";
   rig.log.settling = DocumentLog::Settling::kFalse;
-  Expect(rig.controller.Start());
+  Expect(rig.controller.Start().has_value());
 
   OpenNotesThen(rig, {nullptr, {app::Picked{kSave}}});
 
@@ -347,7 +348,7 @@ void TestASaveWhileTheCommitWaitsIsIgnored() {
   DocumentRig rig(Options());
   rig.files.contents[kNotes] = "hello";
   rig.log.settling = DocumentLog::Settling::kNever;
-  Expect(rig.controller.Start());
+  Expect(rig.controller.Start().has_value());
 
   Expect(rig.Turns({{nullptr, {app::Open{kNotes}}},
                     {nullptr, {app::Picked{kSave}}},
@@ -380,7 +381,7 @@ void TestSaveAsAsksTheChooserForTheNameAndGainsTheExtension() {
     chooser.Later(
         [&chooser] { chooser.UserSaves("/users/user/docs", "budget"); });
   };
-  Expect(rig.controller.Start());
+  Expect(rig.controller.Start().has_value());
 
   SaveAsAndWait(rig);
 
@@ -400,7 +401,7 @@ void TestATakenNameShowsReplaceWhichWritesOverTheFile() {
     chooser.Later(
         [&chooser] { chooser.UserSaves("/users/user/docs", "budget.csv"); });
   };
-  Expect(rig.controller.Start());
+  Expect(rig.controller.Start().has_value());
 
   // The Replace alert is window 2; its buttons are Cancel, Replace.
   Expect(rig.Turns({{nullptr, {app::Picked{kSaveAs}}},
@@ -417,7 +418,7 @@ void TestATakenNameShowsReplaceWhichWritesOverTheFile() {
 void TestAChooserTheDisplayRefusesActsAsEscape() {
   DocumentRig rig(Options());
   rig.choosers.accept = false;
-  Expect(rig.controller.Start());
+  Expect(rig.controller.Start().has_value());
 
   Expect(rig.Turns({{nullptr, {app::Picked{kSaveAs}}}, {nullptr, {}}}) == 1);
 
@@ -431,7 +432,7 @@ void TestOpenAsksTheChooserAndOpensWhatItAnswers() {
   rig.choosers.shown = [](FakeChooser &chooser) {
     chooser.Later([&chooser] { chooser.UserOpens(kNotes); });
   };
-  Expect(rig.controller.Start());
+  Expect(rig.controller.Start().has_value());
 
   Expect(rig.Turns(
              {{nullptr, {app::Picked{kOpen}}}, {nullptr, {}}, {nullptr, {}}}) ==
@@ -442,12 +443,12 @@ void TestOpenAsksTheChooserAndOpensWhatItAnswers() {
          (std::vector<std::string>{"Untitled", "notes.txt"}));
 }
 
-void TestAChoosersCloseIsAnsweredInTheNextTurnAndItIsThenDropped() {
+void TestAChooserThatAnswersNoneIsDroppedWithoutBeingClosedAgain() {
   DocumentRig rig(Options());
   rig.choosers.shown = [](FakeChooser &chooser) {
     chooser.Later([&chooser] { chooser.UserEscapes(); });
   };
-  Expect(rig.controller.Start());
+  Expect(rig.controller.Start().has_value());
 
   Expect(rig.Turns({{nullptr, {app::Picked{kSaveAs}}},
                     {nullptr, {}},
@@ -456,12 +457,13 @@ void TestAChoosersCloseIsAnsweredInTheNextTurnAndItIsThenDropped() {
                     {nullptr, {}}}) == 1);
 
   Expect(rig.choosers.records.size() == 2);
-  Expect(rig.choosers.records.at(0).closes == 1);
+  // Its window had gone when it answered (toolkit-parts R41).
+  Expect(rig.choosers.records.at(0).closes == 0);
 }
 
 void TestClosingAnEditedWindowAsksToSaveAndDontSaveClosesIt() {
   DocumentRig rig(Options());
-  Expect(rig.controller.Start());
+  Expect(rig.controller.Start().has_value());
 
   // The prompt is window 2: Don't Save, Cancel, Save.
   AskToSaveThenPress(rig, {app::Close{1}}, 4);
@@ -473,7 +475,7 @@ void TestClosingAnEditedWindowAsksToSaveAndDontSaveClosesIt() {
 
 void TestCancelOnSaveChangesKeepsTheWindow() {
   DocumentRig rig(Options());
-  Expect(rig.controller.Start());
+  Expect(rig.controller.Start().has_value());
 
   AskToSaveThenPress(rig, {app::Close{1}}, 6);
 
@@ -483,7 +485,7 @@ void TestCancelOnSaveChangesKeepsTheWindow() {
 
 void TestClosingAnUneditedWindowClosesItAfterTheCommit() {
   DocumentRig rig(Options());
-  Expect(rig.controller.Start());
+  Expect(rig.controller.Start().has_value());
 
   Expect(rig.Turns({{nullptr, {app::Close{1}}}, {nullptr, {}}}) == 1);
 
@@ -493,7 +495,7 @@ void TestClosingAnUneditedWindowClosesItAfterTheCommit() {
 
 void TestQuitSettlesThenQuitsWhenNothingIsEdited() {
   DocumentRig rig(Options());
-  Expect(rig.controller.Start());
+  Expect(rig.controller.Start().has_value());
 
   Expect(rig.Turns({{nullptr, {app::Quit{}}}, {nullptr, {}}}) == 0);
   // The windows go with the app: one left would stay, unresponsive (desktop
@@ -503,7 +505,7 @@ void TestQuitSettlesThenQuitsWhenNothingIsEdited() {
 
 void TestQuitWithAnEditedDocumentAsksAndCancelKeepsTheApp() {
   DocumentRig rig(Options());
-  Expect(rig.controller.Start());
+  Expect(rig.controller.Start().has_value());
 
   AskToSaveThenPress(rig, {app::Quit{}}, 6);
 
@@ -513,14 +515,14 @@ void TestQuitWithAnEditedDocumentAsksAndCancelKeepsTheApp() {
 void TestAQuitWhoseCommitFailsDoesNotGoOn() {
   DocumentRig rig(Options());
   rig.log.settling = DocumentLog::Settling::kFalse;
-  Expect(rig.controller.Start());
+  Expect(rig.controller.Start().has_value());
 
   Expect(rig.Turns({{nullptr, {app::Quit{}}}, {nullptr, {}}}) == 1);
 }
 
 void TestARefusedWindowClosesAndShowsNoMemory() {
   DocumentRig rig(Options());
-  Expect(rig.controller.Start());
+  Expect(rig.controller.Start().has_value());
 
   Expect(rig.Turns({{[&] { rig.log.alive.at(0)->Refuse(); }, {}},
                     {nullptr, {}},
@@ -533,7 +535,7 @@ void TestARefusedWindowClosesAndShowsNoMemory() {
 
 void TestAWindowTheDisplayEndsIsForgottenAndItsDocumentGoes() {
   DocumentRig rig(Options());
-  Expect(rig.controller.Start());
+  Expect(rig.controller.Start().has_value());
 
   Expect(rig.Turns({{nullptr, {}},
                     {[&] { rig.log.alive.at(0)->TheWindow()->Close(); }, {}},
@@ -570,7 +572,7 @@ int main() {
   TestATakenNameShowsReplaceWhichWritesOverTheFile();
   TestAChooserTheDisplayRefusesActsAsEscape();
   TestOpenAsksTheChooserAndOpensWhatItAnswers();
-  TestAChoosersCloseIsAnsweredInTheNextTurnAndItIsThenDropped();
+  TestAChooserThatAnswersNoneIsDroppedWithoutBeingClosedAgain();
   TestClosingAnEditedWindowAsksToSaveAndDontSaveClosesIt();
   TestCancelOnSaveChangesKeepsTheWindow();
   TestClosingAnUneditedWindowClosesItAfterTheCommit();

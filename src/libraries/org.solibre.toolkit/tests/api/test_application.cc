@@ -485,7 +485,7 @@ void TestTheEnvironmentIsUnitUntilOneComes() {
 
   Expect(harness.App().Scale() == 1.0);
   Expect(harness.App().ScreenSize() == (Size{}));
-  Expect(harness.App().BundleFolder().empty());
+  Expect(!harness.App().BundleFolder().has_value());
 }
 
 // A fake worker that answers the hello with a session.

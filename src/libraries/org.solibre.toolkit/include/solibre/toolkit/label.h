@@ -5,6 +5,7 @@
 // jscpd:ignore-start (each header names the toolkit headers it uses, as the
 // include check asks)
 #include <expected>
+#include <memory>
 #include <string>
 
 #include <solibre/toolkit/error.h>
@@ -20,6 +21,15 @@ class SOLIBRE_TOOLKIT_EXPORT Label final : public Widget {
  public:
   /// A label of `text`, which may be empty.
   explicit Label(const std::string &text);
+  /// A label of `text` in `font.body` and `color`, a colour role or token of
+  /// the theme or `#rrggbb`, or the error the font or colour is refused with.
+  [[nodiscard]] static std::expected<std::unique_ptr<Label>, Error> Body(
+      const std::string &text, const std::string &color);
+  /// A label of `text` in `font`, a font role of the theme, and `color` as
+  /// `Body` says, or the error either is refused with.
+  [[nodiscard]] static std::expected<std::unique_ptr<Label>, Error> Styled(
+      const std::string &text, const std::string &font,
+      const std::string &color);
   Label(const Label &) = delete;
   Label &operator=(const Label &) = delete;
   Label(Label &&) = delete;

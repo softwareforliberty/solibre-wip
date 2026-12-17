@@ -68,15 +68,5 @@ std::string ButtonText(AlertButton button) {
   return {};
 }
 
-std::size_t AlertCancel(AlertKind kind) {
-  const std::vector<AlertButton> buttons = AlertButtons(kind);
-  for (std::size_t each = 0; each < buttons.size(); ++each) {
-    if (buttons.at(each) == AlertButton::kCancel) {
-      return each;
-    }
-  }
-  return 0;
-}
-
 }  // namespace solibre::toolkit::detail
 // jscpd:ignore-end

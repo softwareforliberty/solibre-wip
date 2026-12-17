@@ -105,7 +105,7 @@ FilesWindow::FilesWindow(toolkit::Application &application,
       owner_(&owner),
       id_(id),
       browser_(services.places, services.folders, services.clock),
-      view_(application, browser_, application.BundleFolder(),
+      view_(application, browser_, application.BundleFolder().value_or(""),
             {.modified_column = true, .trash_place = true},
             [this] { ViewMark(); }),
       path_bar_(application, browser_, [this] {

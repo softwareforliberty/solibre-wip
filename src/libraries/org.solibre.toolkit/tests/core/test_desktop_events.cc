@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -194,12 +195,12 @@ void TestAFocusedSetIsGatheredIntoOneCall() {
   events.On(app::FocusedMenusEnd{});
 
   Expect(heard.focused.size() == 1);
-  Expect(
-      Is(heard.focused, 0,
-         FocusedAppInfo{3,
-                        false,
-                        {MenuInfo{"One", {}},
-                         MenuInfo{"Two", {MenuItemInfo{0, "", true, ""}}}}}));
+  Expect(Is(heard.focused, 0,
+            FocusedAppInfo{
+                3,
+                false,
+                {MenuInfo{"One", {}},
+                 MenuInfo{"Two", {MenuItemInfo{0, std::nullopt, true, ""}}}}}));
 }
 
 void TestNoFocusedAppIsNoPlace() {
@@ -269,6 +270,16 @@ void TestAHandlerMaySetAnotherWhileItIsCalled() {
   Expect(heard.found.size() == 1);
 }
 
+// Covers: toolkit-parts R37: an app with no icon has none, not an empty name.
+void TestAnAppWithNoIconHasNone() {
+  DesktopEvents events;
+  Heard heard;
+  Listen(events, heard);
+  events.On(app::FoundApp{0, 1, "org.a", "a", "/bundle/a", ""});
+  Expect(heard.found.size() == 1);
+  Expect(!heard.found.at(0).icon.has_value());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -285,5 +296,6 @@ int main() {
   TestAnEmptyHandlerKeepsWhatCame();
   TestClearTakesTheHandlersAwayAndKeepsAgain();
   TestAHandlerMaySetAnotherWhileItIsCalled();
+  TestAnAppWithNoIconHasNone();
   return check_status();
 }

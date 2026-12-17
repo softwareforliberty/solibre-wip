@@ -3,6 +3,9 @@
 #define SOLIBRE_TOOLKIT_ERROR_H_
 
 #include <cstdint>
+#include <expected>
+#include <initializer_list>
+#include <optional>
 
 /// The toolkit: the windows and widgets an app builds on the scene worker.
 namespace solibre::toolkit {
@@ -108,6 +111,68 @@ enum class Error : std::uint8_t {
   /// A second grid in a window (spreadsheet Toolkit API).
   kLimit,
 };
+
+// The helpers below are function objects, not functions, so that a call
+// `Ignore(result)` in an app's namespace never finds them by argument-dependent
+// lookup (the argument's type is `solibre::toolkit::Error`) next to an app's
+// own helper of the same name, which an app keeps until it moves onto these.
+
+/// The type of `Ignore`.
+struct IgnoreFn {
+  /// Drops what a toolkit call gave, for a caller that goes on whatever it
+  /// says: the values it sets are its own, and a failure changes nothing it
+  /// depends on. A dropped result is said, not forgotten.
+  template <typename T>
+  void operator()(const std::expected<T, Error> & /*result*/) const {}
+  /// Drops a `bool`, such as whether a window was shown, on purpose.
+  void operator()(bool /*result*/) const {}
+};
+
+/// Drops a result on purpose, as `IgnoreFn` says.
+// NOLINTNEXTLINE(readability-identifier-naming): called as a function.
+inline constexpr IgnoreFn Ignore{};
+
+/// The type of `FirstError`.
+struct FirstErrorFn {
+  /// The error of the first of `results`, each a `std::expected` of any value
+  /// whose error is `Error`, that failed, or none when all succeeded.
+  template <typename... Results>
+  [[nodiscard]] std::optional<Error> operator()(
+      const Results &...results) const {
+    std::optional<Error> first;
+    const auto note = [&first](const auto &result) {
+      if (!first && !result) {
+        first = result.error();
+      }
+    };
+    (note(results), ...);
+    return first;
+  }
+};
+
+/// The first error of several results, as `FirstErrorFn` says.
+// NOLINTNEXTLINE(readability-identifier-naming): called as a function.
+inline constexpr FirstErrorFn FirstError{};
+
+/// The type of `All`.
+struct AllFn {
+  /// The first error of `steps`, each a call that gave
+  /// `std::expected<void, Error>`, or success when none failed. Every step has
+  /// run by the time it is given.
+  [[nodiscard]] std::expected<void, Error> operator()(
+      std::initializer_list<std::expected<void, Error>> steps) const {
+    for (const std::expected<void, Error> &step : steps) {
+      if (!step) {
+        return std::unexpected(step.error());
+      }
+    }
+    return {};
+  }
+};
+
+/// The first error of several steps, as `AllFn` says.
+// NOLINTNEXTLINE(readability-identifier-naming): called as a function.
+inline constexpr AllFn All{};
 
 }  // namespace solibre::toolkit
 
