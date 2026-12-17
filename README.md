@@ -383,6 +383,14 @@ every checkout.
   and `scripts/step-log [--run <id>] [<file>...]` summarises it, or any saved
   gate or audit output: the items with no end, the ten slowest, the commands
   that took the most time and what waited longest.
+- **What is running.** Each run of `scripts/check`, `scripts/test-one` and
+  `scripts/check-file` keeps a file in `build/activity/`, named by its process
+  id: its command, when it started, and the step it started last, touched at
+  least once a minute while it runs and removed when it ends. A gate's copy
+  writes its file into the checkout. `cat build/activity/*` shows what is
+  running in a checkout, though its steps run in the container. A run starts
+  by printing `also running here:` for each other one, and waits for one with
+  the same command line to end first.
 - **Memory.** Several kernel builds, or several QEMU guests of 2 GB each, at
   once can exhaust the memory of Docker Desktop's VM.
 

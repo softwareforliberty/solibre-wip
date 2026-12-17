@@ -55,6 +55,8 @@ set -euo pipefail
 source "${BASH_SOURCE[0]%/*}/step-times.sh"
 # shellcheck source=scripts/cleanup.sh
 source "${BASH_SOURCE[0]%/*}/cleanup.sh"
+# shellcheck source=scripts/activity.sh
+source "${BASH_SOURCE[0]%/*}/activity.sh"
 # shellcheck source=scripts/lib/instance/instance.bash
 source "${BASH_SOURCE[0]%/*}/lib/instance/instance.bash"
 # shellcheck source=scripts/full-run-pass.sh
@@ -558,6 +560,10 @@ failed=()
 # checkout's suffix once it knows it (shared-store R4).
 # shellcheck disable=SC2119 # No suffix yet.
 cleanup_init
+# What the run is doing, in the checkout's build/activity/, for watches and
+# agents that can't see its steps in the container; scripts/test-one and
+# scripts/check-file, which source this file, get one too.
+activity::open "scripts/${0##*/}" "$@"
 readonly BACKGROUND_DIR="${CLEANUP_DIR}"
 # The three bundle checks read the Makefile once between them: the first saves
 # what the reader read here, in the run's folder, and the others restore it

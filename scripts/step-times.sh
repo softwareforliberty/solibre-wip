@@ -53,6 +53,10 @@ step::start() {
 #######################################
 step::start_at() {
   printf '[%s] start: %s\n' "$1" "$2"
+  # The run's activity file names the step too (scripts/activity.sh).
+  if declare -F activity::step >/dev/null; then
+    activity::step "$1" "$2"
+  fi
 }
 
 #######################################
