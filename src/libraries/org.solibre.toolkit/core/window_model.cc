@@ -256,6 +256,8 @@ app::WindowKind ProtocolKindOf(WindowKind kind) {
       return app::WindowKind::kBar;
     case WindowKind::kDock:
       return app::WindowKind::kDock;
+    case WindowKind::kPanel:
+      return app::WindowKind::kPanel;
     case WindowKind::kMenu:
       break;
   }
@@ -390,7 +392,7 @@ Result WindowModel::CheckWindow(const WindowSpec &spec, std::size_t windows,
       spec.size.height > app::kCreateWindowHeight.max) {
     return std::unexpected(Error::kWindowTooWide);
   }
-  if (spec.kind == WindowKind::kNormal) {
+  if (spec.kind == WindowKind::kNormal || spec.kind == WindowKind::kPanel) {
     return Mapped(scene::CheckWindowMinimum(spec.minimum.width,
                                             spec.minimum.height,
                                             spec.size.width, spec.size.height));
@@ -998,17 +1000,21 @@ std::vector<Outbound> WindowModel::Replay() {
 }
 
 app::CreateWindow WindowModel::Creation() const {
-  return app::CreateWindow{id_,
-                           spec_.title,
-                           size_.width,
-                           size_.height,
-                           spec_.minimum.width,
-                           spec_.minimum.height,
-                           spec_.resizable,
-                           ProtocolKindOf(spec_.kind),
-                           spec_.at.x,
-                           spec_.at.y,
-                           spec_.anchor};
+  return app::CreateWindow{
+      id_,
+      spec_.title,
+      size_.width,
+      size_.height,
+      spec_.minimum.width,
+      spec_.minimum.height,
+      spec_.resizable,
+      ProtocolKindOf(spec_.kind),
+      spec_.at.x,
+      spec_.at.y,
+      spec_.anchor,
+      spec_.buttons,
+      spec_.owner ? static_cast<std::int32_t>(*spec_.owner) : -1,
+      {}};
 }
 
 Message WindowModel::Destroy() const { return app::DestroyWindow{id_}; }

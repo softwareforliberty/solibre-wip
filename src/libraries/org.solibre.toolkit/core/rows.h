@@ -18,6 +18,9 @@ struct RowsChange {
   std::vector<std::uint32_t> build;
   /// The held rows outside what is wanted.
   std::vector<std::uint32_t> drop;
+  /// The range the worker wants, as it was clamped to the most rows a list
+  /// has, and the number of rows it holds: 0 when it wants nothing.
+  std::uint32_t wanted = 0;
 };
 
 // NOLINTEND(misc-non-private-member-variables-in-classes)

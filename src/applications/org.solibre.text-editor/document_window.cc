@@ -78,8 +78,8 @@ DocumentWindow::~DocumentWindow() { shared_->live = false; }
 
 DocumentWindow::Opened DocumentWindow::Open(const std::string &title,
                                             std::string_view text) {
-  auto made =
-      application_->CreateWindow(title, kWindowSize, kWindowMinimum, true);
+  auto made = application_->CreateWindow(title, kWindowSize,
+                                         {.minimum = kWindowMinimum});
   if (!made) {
     return Opened::kNoWindow;
   }

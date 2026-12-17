@@ -24,6 +24,9 @@ void TestNothingHeldBuildsTheWholeRange() {
   const RowsChange change = RowsToChange({}, 3, 6);
   Expect(change.build == (Rows{3, 4, 5, 6}));
   Expect(change.drop.empty());
+  // Covers: toolkit-parts R7: the count of the rows wanted, which a list's
+  // pages follow.
+  Expect(change.wanted == 4);
 }
 
 void TestAHeldRowInTheRangeIsNotBuiltAgain() {
@@ -48,6 +51,7 @@ void TestAFirstAfterTheLastWantsNothingAndChangesNothing() {
   const RowsChange change = RowsToChange({1, 2}, 9, 4);
   Expect(change.build.empty());
   Expect(change.drop.empty());
+  Expect(change.wanted == 0);
 }
 
 void TestTheRangeNeverReachesPastTheMostRowsAListHolds() {

@@ -23,6 +23,7 @@
 #include "core/window_model.h"
 #include "protocol/app.h"
 #include "scene/rules.h"
+#include "solibre/toolkit/modifiers.h"
 #include "solibre/toolkit/types.h"
 
 // The numbers are ids, rows and serials.
@@ -35,7 +36,10 @@ using solibre::testing::Expect;
 using solibre::toolkit::AreaRefusal;
 using solibre::toolkit::Cell;
 using solibre::toolkit::CellKind;
+using solibre::toolkit::Click;
 using solibre::toolkit::Key;
+using solibre::toolkit::Modifier;
+using solibre::toolkit::Modifiers;
 using solibre::toolkit::Size;
 // jscpd:ignore-start (each file names the symbols it uses)
 using solibre::toolkit::detail::ActiveStack;
@@ -352,6 +356,24 @@ void TestAKeyAndAFocusReachTheWindowTheyName() {
   Expect(fixture.window_events.keys ==
          (std::vector<Key>{{65, "a", true, false}, {65, "a", true, true}}));
   Expect(fixture.window_events.focus == (std::vector<bool>{true, false}));
+}
+
+// Covers: toolkit-parts R3, R4: the worker's modifier bits become the key's
+// and the click's `Modifiers`.
+void TestAKeyAndAClickCarryTheModifiersTheWorkerSent() {
+  Fixture fixture(Kind::kButton);
+  constexpr std::uint8_t kShiftAndCtrl = 2 | 8;
+  fixture.dispatch.Handle(app::Key{1, 65, "A", true, false, kShiftAndCtrl});
+  fixture.dispatch.Handle(
+      app::Region{1, fixture.node->Id(), app::RegionKind::kClicked, 2, 1});
+
+  const Modifiers expected =
+      Modifiers::None().With(Modifier::kShift).With(Modifier::kCtrl);
+  Expect(fixture.window_events.keys.size() == 1);
+  Expect(fixture.window_events.keys.front().modifiers == expected);
+  Expect(fixture.events.clicks.size() == 1);
+  Expect(fixture.events.clicks.front() ==
+         (Click{2, Modifiers::None().With(Modifier::kSuper)}));
 }
 
 void TestAWindowWithNoEventsHearsNoKeyOrFocus() {
@@ -786,6 +808,7 @@ int main() {
   TestAWindowWithNoEventsIsClosedAndResizedAllTheSame();
   TestAHoverReachesTheButtonItNames();
   TestAKeyAndAFocusReachTheWindowTheyName();
+  TestAKeyAndAClickCarryTheModifiersTheWorkerSent();
   TestAWindowWithNoEventsHearsNoKeyOrFocus();
   TestTheSessionsOwnMessagesAreLeftAlone();
   TestAnAreaEditFollowsTheCopyBeforeTheAppHearsOfIt();

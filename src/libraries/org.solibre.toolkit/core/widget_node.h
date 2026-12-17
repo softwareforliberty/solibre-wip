@@ -59,8 +59,9 @@ class WidgetNode final : public NodeEvents {
   /// handler.
   void OnClicked(std::function<void()> handler);
   /// Sets what runs when the node is clicked, given the click's count
-  /// (desktop R73), in place of any other click handler.
-  void OnClicked(std::function<void(std::uint32_t)> handler);
+  /// (desktop R73) and modifiers (toolkit-parts R4), in place of any other
+  /// click handler.
+  void OnClicked(std::function<void(Click)> handler);
   /// Sets what runs after an edit, which gives the amended text or nothing.
   void OnEdited(
       std::function<std::optional<std::string>(const std::string &)> handler);
@@ -70,8 +71,7 @@ class WidgetNode final : public NodeEvents {
   void OnRowsWanted(std::function<void(const RowsChange &)> handler);
 
   /// Runs the click handler for a click and none for a press or a release.
-  void Region(display::protocol::app::RegionKind event,
-              std::uint32_t count) override;
+  void Region(display::protocol::app::RegionKind event, Click click) override;
   /// Runs the edit handler.
   std::optional<std::string> Edited(const std::string &text) override;
   /// Runs the submit handler.
@@ -107,10 +107,18 @@ class WidgetNode final : public NodeEvents {
   void GridEvent(const display::protocol::app::GridEvent &event) override;
   /// Runs the grid answer handler.
   void GridAnswer(bool refused) override;
+  /// Sets what takes the window's keys for the node, which takes them while
+  /// it is set: a list's keys (toolkit-parts R7). It gives whether it took
+  /// the key. An empty function stops it.
+  void SetKeyTaker(std::function<bool(const toolkit::Key &, TimePoint)> taker);
+  /// Whether a key taker is set.
+  [[nodiscard]] bool TakesKeys() const override;
+  /// Runs the key taker.
+  bool KeyPressed(const toolkit::Key &key, TimePoint now) override;
 
  private:
   NodeState state_;
-  std::function<void(std::uint32_t)> on_clicked_;
+  std::function<void(Click)> on_clicked_;
   std::function<std::optional<std::string>(const std::string &)> on_edited_;
   std::function<void()> on_submitted_;
   std::function<void(const RowsChange &)> on_rows_wanted_;
@@ -120,6 +128,7 @@ class WidgetNode final : public NodeEvents {
   std::function<void(const AppliedEdit &)> on_area_edited_;
   std::function<void(AreaRefusal)> on_area_refused_;
   std::shared_ptr<GridHandlers> grid_handlers_;
+  std::function<bool(const toolkit::Key &, TimePoint)> key_taker_;
 };
 
 }  // namespace solibre::toolkit::detail

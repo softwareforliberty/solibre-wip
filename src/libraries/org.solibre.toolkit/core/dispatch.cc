@@ -6,6 +6,7 @@
 #include <set>
 #include <variant>
 
+#include <solibre/toolkit/modifiers.h>
 #include <solibre/toolkit/types.h>
 
 #include "events.h"
@@ -37,7 +38,9 @@ NodeState *Dispatch::FindNode(std::uint32_t window, std::uint32_t node) const {
 
 void Dispatch::On(const display::protocol::app::Region &region) {
   if (const NodeState *node = FindNode(region.window, region.region)) {
-    node->Events()->Region(region.kind, region.count);
+    node->Events()->Region(
+        region.kind,
+        Click{region.count, Modifiers::FromBits(region.modifiers)});
   }
 }
 
@@ -141,8 +144,9 @@ void Dispatch::On(const display::protocol::app::FieldFocus &focus) {
 void Dispatch::On(const display::protocol::app::Key &key) {
   const WindowModel *window = FindWindow(key.window);
   if (window != nullptr && window->Events() != nullptr) {
-    window->Events()->Key(
-        toolkit::Key{key.keysym, key.text, key.pressed, key.repeat});
+    window->Events()->Key(toolkit::Key{key.keysym, key.text, key.pressed,
+                                       key.repeat,
+                                       Modifiers::FromBits(key.modifiers)});
   }
 }
 

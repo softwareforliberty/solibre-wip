@@ -7,13 +7,16 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include <solibre/toolkit/descriptor_watch.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/image.h>
 #include <solibre/toolkit/menu.h>
+#include <solibre/toolkit/owned_fd.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/undo_stack.h>
 #include <solibre/toolkit/window.h>
@@ -26,6 +29,7 @@
 #include "core/platform.h"
 #include "core/ports.h"
 #include "core/toolkit_core.h"
+#include "core/watches.h"
 #include "core/window_model.h"
 #include "core_access.h"
 #include "undo_registry.h"
@@ -371,10 +375,70 @@ void Application::After(std::chrono::milliseconds delay,
   }
 }
 
+std::expected<DescriptorWatch, Error> Application::Watch(
+    const OwnedFd &descriptor, std::function<void()> on_readable) {
+  if (!impl_->core) {
+    return std::unexpected(Error::kNotConnected);
+  }
+  const std::shared_ptr<detail::Watches> &watches = impl_->core->Watched();
+  const auto id = watches->Add(descriptor.Get(), std::move(on_readable));
+  if (!id) {
+    return std::unexpected(id.error());
+  }
+  return DescriptorWatch(watches, *id);
+}
+
+namespace {
+
+// The spec of a window of `kind` made with `options`.
+detail::WindowSpec SpecFor(std::string title, Size size,
+                           const WindowOptions &options,
+                           detail::WindowKind kind) {
+  detail::WindowSpec spec{std::move(title), size, options.minimum,
+                          options.resizable, kind};
+  spec.buttons = static_cast<std::uint8_t>((options.buttons.close ? 1 : 0) |
+                                           (options.buttons.minimize ? 2 : 0) |
+                                           (options.buttons.zoom ? 4 : 0));
+  return spec;
+}
+
+}  // namespace
+
 std::expected<std::reference_wrapper<Window>, Error> Application::CreateWindow(
-    std::string title, Size size, Size minimum, bool resizable) {
+    std::string title, Size size, WindowOptions options) {
   return MakeWindow(
-      detail::WindowSpec{std::move(title), size, minimum, resizable});
+      SpecFor(std::move(title), size, options, detail::WindowKind::kNormal));
+}
+
+std::expected<std::reference_wrapper<Window>, Error>
+Application::CreatePanelWindow(
+    std::optional<std::reference_wrapper<Window>> owner, std::string title,
+    Size size, WindowOptions options) {
+  if (detail::CoreAccess::IsDesktop(*this)) {
+    return std::unexpected(Error::kOutOfRange);
+  }
+  if (owner && !OwnsShownNormalWindow(owner->get())) {
+    return std::unexpected(Error::kOutOfRange);
+  }
+  auto made = MakeWindow(
+      SpecFor(std::move(title), size, options, detail::WindowKind::kPanel));
+  if (made && owner) {
+    // The panel window closes with its owner, whichever way the owner closes.
+    Window &panel = made->get();
+    const auto life = std::make_shared<int>(0);
+    detail::CoreAccess::NodeOf(panel).Hold(life);
+    detail::CoreAccess::NodeOf(owner->get()).OnClosing(life, [&panel] {
+      panel.Close();
+    });
+  }
+  return made;
+}
+
+bool Application::OwnsShownNormalWindow(const Window &window) const {
+  const auto found = impl_->windows.find(detail::CoreAccess::WindowId(window));
+  return found != impl_->windows.end() && found->second.get() == &window &&
+         detail::CoreAccess::KindOf(window) == detail::WindowKind::kNormal &&
+         detail::CoreAccess::NodeOf(*found->second).Model().Created();
 }
 
 std::expected<std::reference_wrapper<Window>, Error> Application::MakeWindow(

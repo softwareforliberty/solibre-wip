@@ -61,6 +61,9 @@ enum class WindowKind : std::uint8_t {
   kDock,
   /// A menu, fitted to its content below an anchor in the bar.
   kMenu,
+  /// An app's panel window: above every normal window while the app is the
+  /// focused app (toolkit-parts R11).
+  kPanel,
 };
 
 // Plain values: their members are their interface.
@@ -82,6 +85,11 @@ struct WindowSpec {
   Point at{0, 0};
   /// The node of the bar a menu is placed below, or -1 for none.
   int anchor = -1;
+  /// The title-bar buttons: 1 close, 2 minimize, 4 zoom.
+  std::uint8_t buttons = 1;
+  /// The id of the window this one is kept above, which is a normal window
+  /// of the app that has been sent, or none.
+  std::optional<std::uint32_t> owner = std::nullopt;
 };
 
 // NOLINTEND(misc-non-private-member-variables-in-classes)

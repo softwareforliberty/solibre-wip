@@ -66,8 +66,8 @@ struct Rig : JoinedRig {
       folders.Set(path, {});
     }
     joined.loop->WhenIdle([this] { return Worker().Settle(); });
-    auto made =
-        joined.application.CreateWindow("Pick", {480, 320}, {240, 160}, true);
+    auto made = joined.application.CreateWindow("Pick", {480, 320},
+                                                {.minimum = {240, 160}});
     Expect(made.has_value());
     const auto root =
         made->get().SetContent(std::make_unique<solibre::toolkit::Row>());

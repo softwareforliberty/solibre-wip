@@ -890,6 +890,21 @@ The toolkit's bundle gains `libraries/org.solibre.toolkit/0/icons/` (dir
 - The list's Up and Down stay the apps' own; only Home, End, Page Up and
   Page Down move into the toolkit.
 - A click's modifiers are those held as it is made, its release or key.
+- Unattended decision: the rows a list's Page Up and Page Down move by
+  (R7) are taken from the rows the worker wants held, a third of them (it
+  wants from a box above the shown rows to a box below), at least 1, since
+  the toolkit is told no box size. Near either end of a list the range is
+  clamped and the page is smaller. Not chosen: a `shown` count added to
+  `rows-wanted` (a protocol change outside this task's batch), or the app
+  giving a page size.
+- Unattended decision: a panel window's owner is not sent in `create-window`
+  (R11, R14): panels stack by kind, so the toolkit closes the panel with its
+  owner itself, and refuses an owner that is not a normal window of the app
+  whose creation an earlier turn sent. Not chosen: sending the owner, which
+  the display would stack the panel as a dialog by.
+- Unattended decision: a list's keys take a press even when they change
+  nothing (no rows, the last row already selected), and `OnSelected` is called
+  for each (R7). Not chosen: calling it only when the selection changes.
 - Unattended decision: a press raises a panel window within its layer, the
   last raised topmost (R13), as any window and macOS's floating panels.
   Not chosen: the newest always topmost.
@@ -983,3 +998,4 @@ None.
 | 2026-12-16 | Assumptions | An Undo or Redo item's `kNoMemory` shows nothing, the step staying (unattended decision) | approve-2: architecture-reviewer 2 |
 | 2026-12-16 | R47, App interface | `RemoveAll` destroys every step, so an app that replaces what its steps change (Spreadsheet's sheet) empties its stack | builder (batch 4, entry 4.8): R54's "empties the stack" needs it |
 | 2026-12-16 | R2, R54 | Spreadsheet's "Undo restores inputs, not values" assumption gains a Now line; the swapped-back values are those before the change | approve-2: project-docs-reviewer 1 |
+| 2026-12-17 | Assumptions | Unattended decisions: a list's page is a third of the rows the worker wants; a panel window's owner is not sent and it closes with its owner in the toolkit; a list's keys take a press that changes nothing | builder (batch 5, entries 5.2, 5.4) |

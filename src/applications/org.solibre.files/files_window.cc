@@ -171,7 +171,7 @@ void FilesWindow::ViewMark() {
 
 bool FilesWindow::Open() {
   auto made = application_->CreateWindow(browser_.Title(), kWindowSize,
-                                         kWindowMinimum, true);
+                                         {.minimum = kWindowMinimum});
   if (!made) {
     return false;
   }

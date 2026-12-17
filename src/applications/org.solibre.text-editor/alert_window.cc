@@ -145,8 +145,8 @@ AlertWindow::AlertWindow(toolkit::Application &application, Handlers handlers)
 AlertWindow::~AlertWindow() { shared_->live = false; }
 
 bool AlertWindow::Open(AlertKind kind, const std::string &name, int error) {
-  auto made =
-      application_->CreateWindow(kTitle, kWindowSize, kWindowSize, false);
+  auto made = application_->CreateWindow(
+      kTitle, kWindowSize, {.resizable = false, .minimum = kWindowSize});
   if (!made) {
     return false;
   }

@@ -214,7 +214,7 @@ CreatedWindow TheCreatedWindow(const Rig &rig) {
 template <typename Rig>
 void FillTheDisplayWithWindows(Rig &rig) {
   const Size small{64, 64};
-  while (rig.joined.application.CreateWindow("w", small, small, true)
+  while (rig.joined.application.CreateWindow("w", small, {.minimum = small})
              .has_value()) {
   }
 }

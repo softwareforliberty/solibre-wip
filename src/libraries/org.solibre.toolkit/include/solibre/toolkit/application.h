@@ -8,10 +8,13 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 
+#include <solibre/toolkit/descriptor_watch.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/export.h>
+#include <solibre/toolkit/owned_fd.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/window.h>
 // jscpd:ignore-end
@@ -134,21 +137,48 @@ class SOLIBRE_TOOLKIT_EXPORT Application {
   /// and in the order posted. Callable from any thread once connected.
   void Post(std::function<void()> function);
 
+  /// Calls `on_readable` on the thread of `Run`, once in each turn of the
+  /// event loop in which `descriptor` is readable, at end of file, hung up or
+  /// in error, until the watch given is destroyed, which a handler may do. It
+  /// adds no timer: an idle app wakes only when a watched descriptor becomes
+  /// ready. `descriptor` must outlive the watch. `Error::kOutOfRange` for a
+  /// descriptor that is not open or is watched already, `Error::kLimit` for a
+  /// 65th watch, and `Error::kNotConnected` before `Connect`; nothing is
+  /// watched then.
+  [[nodiscard]] std::expected<DescriptorWatch, Error> Watch(
+      const OwnedFd &descriptor, std::function<void()> on_readable);
+
   /// Runs `function` on the thread of `Run` once `delay` has passed.
   void After(std::chrono::milliseconds delay, std::function<void()> function);
 
   /// Makes a window, which the application owns, and gives a reference to it.
   /// The title is 1 to 128 bytes; the sizes are in logical units, and the
-  /// minimum is from 64 up to the size. `Error::kNotConnected` before
+  /// options' minimum is from 64 up to the size. `Error::kNotConnected` before
   /// `Connect`.
   [[nodiscard]] std::expected<std::reference_wrapper<Window>, Error>
-  CreateWindow(std::string title, Size size, Size minimum, bool resizable);
+  CreateWindow(std::string title, Size size, WindowOptions options = {});
+
+  /// Makes a panel window (toolkit-parts R11), which the application owns, as
+  /// `CreateWindow` does. It is shown above every normal window, its app's and
+  /// others', while the app is the focused app, and Escape or its close button
+  /// closes it. It closes when `owner`, a normal window of the app that was
+  /// made in an earlier turn, does; with no owner it closes only by itself or
+  /// by `Close`. `Error::kOutOfRange` for an owner that is not such a window,
+  /// and for any panel window on the desktop's connection; nothing is sent
+  /// then.
+  [[nodiscard]] std::expected<std::reference_wrapper<Window>, Error>
+  CreatePanelWindow(std::optional<std::reference_wrapper<Window>> owner,
+                    std::string title, Size size, WindowOptions options = {});
 
  private:
   friend class detail::CoreAccess;
   friend class detail::Connector;
 
   struct Impl;
+
+  // Whether `window` is one of this application's normal windows whose
+  // creation was sent in an earlier turn, so the display holds it.
+  [[nodiscard]] bool OwnsShownNormalWindow(const Window &window) const;
 
   // Makes a window of any kind from a spec, as `CreateWindow` and the
   // desktop's calls do, after the rules of a new window.

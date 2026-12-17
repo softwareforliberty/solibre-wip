@@ -189,7 +189,8 @@ struct DialogMaker {
       return std::unexpected(Error::kOutOfRange);
     }
     const Size size{kDialogWidth, kDialogHeight};
-    auto made = application.CreateWindow(std::move(title), size, size, false);
+    auto made = application.CreateWindow(std::move(title), size,
+                                         {.resizable = false, .minimum = size});
     if (!made) {
       return std::unexpected(made.error());
     }

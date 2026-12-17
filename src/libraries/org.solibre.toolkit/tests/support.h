@@ -245,9 +245,10 @@ class FakeStack final : public detail::StackEvents {
 /// A node's events that record what they heard, and answer as told.
 class FakeNodeEvents final : public detail::NodeEvents {
  public:
-  void Region(app::RegionKind kind, std::uint32_t count) override {
+  void Region(app::RegionKind kind, Click click) override {
     regions.push_back(kind);
-    counts.push_back(count);
+    counts.push_back(click.count);
+    clicks.push_back(click);
   }
   std::optional<std::string> Edited(const std::string &text) override {
     edits.push_back(text);
@@ -300,6 +301,7 @@ class FakeNodeEvents final : public detail::NodeEvents {
   std::vector<app::RegionKind> regions;
   /// The count each region event came with, in the same order.
   std::vector<std::uint32_t> counts;
+  std::vector<Click> clicks;
   std::vector<std::string> edits;
   int submits = 0;
   std::vector<detail::RowsChange> wanted;

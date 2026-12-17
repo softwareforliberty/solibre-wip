@@ -86,7 +86,7 @@ void TestAMessageEndsTheWait() {
   SendPing(ends.worker_end.Get(), 3);
 
   const Received received =
-      platform.Wait(steady_clock::now() + milliseconds{10000});
+      platform.Wait(steady_clock::now() + milliseconds{10000}, {});
   Expect((Serials(received) == std::vector<std::uint32_t>{3}));
   Expect(!received.ended);
 }
@@ -98,12 +98,40 @@ void TestEveryWholeMessageThatCameIsRead() {
   SendPing(ends.worker_end.Get(), 2);
   SendPing(ends.worker_end.Get(), 3);
 
-  const Received received = platform.Wait(std::nullopt);
+  const Received received = platform.Wait(std::nullopt, {});
   Expect((Serials(received) == std::vector<std::uint32_t>{1, 2, 3}));
   Expect(!received.ended);
   // Nothing is left for the next wait to find.
-  const Received next = platform.Wait(steady_clock::now());
+  const Received next = platform.Wait(steady_clock::now(), {});
   Expect(next.messages.empty());
+}
+
+// Covers: toolkit-parts R17: a watched descriptor that is readable ends the
+// wait and is named, and one that is not is left out.
+void TestAReadableWatchedDescriptorEndsTheWaitAndIsNamed() {
+  Ends ends = MakeEnds();
+  SocketPlatform platform(std::move(ends.app_end));
+  std::array<int, 2> pipe_ends{-1, -1};
+  Expect(::pipe(pipe_ends.data()) == 0);
+  std::array<int, 2> quiet_ends{-1, -1};
+  Expect(::pipe(quiet_ends.data()) == 0);
+  Expect(::write(pipe_ends.at(1), "x", 1) == 1);
+
+  const Received received =
+      platform.Wait(steady_clock::now() + milliseconds{10000},
+                    {quiet_ends.at(0), pipe_ends.at(0)});
+
+  Expect((received.ready == std::vector<int>{pipe_ends.at(0)}));
+  Expect(received.messages.empty() && !received.ended);
+  // A descriptor at end of file is ready too.
+  ::close(pipe_ends.at(1));
+  ::close(quiet_ends.at(1));
+  char byte = 0;
+  Expect(::read(pipe_ends.at(0), &byte, 1) == 1);
+  const Received eof = platform.Wait(std::nullopt, {pipe_ends.at(0)});
+  Expect((eof.ready == std::vector<int>{pipe_ends.at(0)}));
+  ::close(pipe_ends.at(0));
+  ::close(quiet_ends.at(0));
 }
 
 void TestAWakeFromAnotherThreadEndsTheWait() {
@@ -115,7 +143,7 @@ void TestAWakeFromAnotherThreadEndsTheWait() {
     platform.Wakeup().Wake();
   });
 
-  const Received received = platform.Wait(start + milliseconds{10000});
+  const Received received = platform.Wait(start + milliseconds{10000}, {});
   waker.join();
   Expect(received.messages.empty());
   Expect(!received.ended);
@@ -130,11 +158,11 @@ void TestAWakeBeforeTheWaitEndsItAtOnceAndIsUsedUp() {
   platform.Wakeup().Wake();
 
   auto start = steady_clock::now();
-  (void)platform.Wait(start + milliseconds{10000});
+  (void)platform.Wait(start + milliseconds{10000}, {});
   Expect(Since(start) < milliseconds{5000});
   // The wakes were drained: the next wait lasts until its deadline.
   start = steady_clock::now();
-  (void)platform.Wait(start + milliseconds{60});
+  (void)platform.Wait(start + milliseconds{60}, {});
   Expect(Since(start) >= milliseconds{60});
 }
 
@@ -146,7 +174,7 @@ void TestTheDeadlineEndsTheWaitAndNeverBeforeIt() {
        {std::chrono::microseconds{80000}, std::chrono::microseconds{1500},
         std::chrono::microseconds{1}}) {
     const auto deadline = clock.Now() + delay;
-    const Received received = platform.Wait(deadline);
+    const Received received = platform.Wait(deadline, {});
     Expect(clock.Now() >= deadline);
     Expect(received.messages.empty() && !received.ended);
   }
@@ -157,7 +185,7 @@ void TestADeadlineThatHasPassedReturnsAtOnce() {
   SocketPlatform platform(std::move(ends.app_end));
 
   const auto start = steady_clock::now();
-  const Received received = platform.Wait(start - milliseconds{500});
+  const Received received = platform.Wait(start - milliseconds{500}, {});
   Expect(Since(start) < milliseconds{1000});
   Expect(received.messages.empty() && !received.ended);
 }
@@ -171,7 +199,7 @@ void TestWithNoDeadlineTheWaitLastsUntilAMessage() {
     SendPing(worker_end, 5);
   });
 
-  const Received received = platform.Wait(std::nullopt);
+  const Received received = platform.Wait(std::nullopt, {});
   sender.join();
   Expect((Serials(received) == std::vector<std::uint32_t>{5}));
 }
@@ -181,7 +209,7 @@ void TestAClosedConnectionHasEnded() {
   SocketPlatform platform(std::move(ends.app_end));
   ends.worker_end.Reset();
 
-  const Received received = platform.Wait(std::nullopt);
+  const Received received = platform.Wait(std::nullopt, {});
   Expect(received.ended);
   Expect(received.messages.empty());
   // The worker closing its end is an end, not a failure.
@@ -194,7 +222,7 @@ void TestMessagesSentBeforeTheCloseAreStillRead() {
   SendPing(ends.worker_end.Get(), 8);
   ends.worker_end.Reset();
 
-  const Received received = platform.Wait(std::nullopt);
+  const Received received = platform.Wait(std::nullopt, {});
   Expect((Serials(received) == std::vector<std::uint32_t>{8}));
   Expect(received.ended);
 }
@@ -206,7 +234,7 @@ void TestAPacketThatIsNoMessageEndsTheConnection() {
   garbage.bytes.assign(1, static_cast<std::byte>(0xFF));
   Expect(solibre::display::Send(ends.worker_end.Get(), garbage).has_value());
 
-  const Received received = platform.Wait(std::nullopt);
+  const Received received = platform.Wait(std::nullopt, {});
   Expect(received.ended);
   Expect(received.messages.empty());
   Expect(received.failure.starts_with("bad message: "));
@@ -269,7 +297,7 @@ void TestAConnectionToASocketThatIsThereMakesAPlatform(
     return;
   }
   SendPing(accepted->fd.Get(), 11);
-  const Received received = (*platform)->Wait(std::nullopt);
+  const Received received = (*platform)->Wait(std::nullopt, {});
   Expect((Serials(received) == std::vector<std::uint32_t>{11}));
 }
 
@@ -531,6 +559,7 @@ int main(int argc, char **argv) {
   const std::string scratch = args.size() > 1 ? args[1] : "/tmp";
   TestAMessageEndsTheWait();
   TestEveryWholeMessageThatCameIsRead();
+  TestAReadableWatchedDescriptorEndsTheWaitAndIsNamed();
   TestAWakeFromAnotherThreadEndsTheWait();
   TestAWakeBeforeTheWaitEndsItAtOnceAndIsUsedUp();
   TestTheDeadlineEndsTheWaitAndNeverBeforeIt();

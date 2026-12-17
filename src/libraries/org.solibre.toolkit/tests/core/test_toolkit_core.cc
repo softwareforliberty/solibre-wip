@@ -453,7 +453,8 @@ class QuietEvents : public solibre::toolkit::detail::NodeEvents {
 class PongWatcher final : public QuietEvents {
  public:
   explicit PongWatcher(const FakePlatform &platform) : platform_(&platform) {}
-  void Region(app::RegionKind /*event*/, std::uint32_t /*count*/) override {
+  void Region(app::RegionKind /*event*/,
+              solibre::toolkit::Click /*click*/) override {
     pongs_before.push_back(platform_->Count<app::Pong>());
   }
   // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
@@ -560,7 +561,8 @@ void TestAPongDoesNotWaitForTheTurnsTransaction() {
 class LogEvents final : public QuietEvents {
  public:
   explicit LogEvents(std::vector<std::string> &log) : log_(&log) {}
-  void Region(app::RegionKind /*event*/, std::uint32_t /*count*/) override {
+  void Region(app::RegionKind /*event*/,
+              solibre::toolkit::Click /*click*/) override {
     log_->emplace_back("message");
   }
 

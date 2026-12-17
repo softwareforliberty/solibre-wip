@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -24,6 +25,7 @@
 #include "post_queue.h"
 #include "protocol/app.h"
 #include "timers.h"
+#include "watches.h"
 #include "window_model.h"
 
 namespace solibre::toolkit::detail {
@@ -109,6 +111,13 @@ class ToolkitCore {
   /// line with no newline. Empty while it has not, and when it ended in order.
   [[nodiscard]] const std::string &Failure() const { return failure_; }
 
+  /// The descriptors the app watches (toolkit-parts R17), which outlive the
+  /// loop for as long as a watch the app holds does.
+  [[nodiscard]] const std::shared_ptr<Watches> &Watched() { return watches_; }
+
+  /// The time now, by the platform's clock.
+  [[nodiscard]] TimePoint Now() { return platform_->Time().Now(); }
+
   /// The earliest timer.
   [[nodiscard]] std::optional<TimePoint> NextDeadline() const {
     return timers_.Next();
@@ -134,6 +143,7 @@ class ToolkitCore {
       const display::protocol::app::FromWorker &message);
   void RunPosted();
   void RunTimers();
+  void RunWatches(const std::vector<int> &ready);
   void Flush();
   void Fail(const std::string &cause);
   void DestroyClosed();
@@ -144,6 +154,7 @@ class ToolkitCore {
   AppEvents *app_;
   Timers timers_;
   PostQueue posts_;
+  std::shared_ptr<Watches> watches_ = std::make_shared<Watches>();
   PendingChanges changes_;
   WindowMap windows_;
   std::set<std::uint32_t> closing_;

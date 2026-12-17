@@ -125,8 +125,9 @@ class ChooserWindow final : public toolkit::FileChooser {
   bool Open(bool save, const std::string &name, const std::string &folder,
             const std::string &path) {
     save_ = save;
-    auto made = application_->CreateWindow(save ? "Save" : "Open", kWindowSize,
-                                           kWindowSize, false);
+    auto made = application_->CreateWindow(
+        save ? "Save" : "Open", kWindowSize,
+        {.resizable = false, .minimum = kWindowSize});
     if (!made) {
       return false;
     }

@@ -15,6 +15,7 @@ RowsChange RowsToChange(const std::set<std::uint32_t> &held,
   if (first > last) {
     return change;
   }
+  change.wanted = last - first + 1;
   for (std::uint32_t row = first; row <= last; ++row) {
     if (!held.contains(row)) {
       change.build.push_back(row);

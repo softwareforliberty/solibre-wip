@@ -211,7 +211,7 @@ std::expected<std::unique_ptr<DemoWindow>, Error> DemoWindow::Make(
 
 Result<void> DemoWindow::Build(toolkit::Application &application) {
   const auto window = application.CreateWindow("Toolkit Demo", kWindowSize,
-                                               kWindowMinimum, true);
+                                               {.minimum = kWindowMinimum});
   if (!window) {
     return std::unexpected(window.error());
   }

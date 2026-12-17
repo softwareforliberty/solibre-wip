@@ -38,15 +38,16 @@ window.ClearFocus();
 
 ## Tell a double click from a click
 
-Give `OnClicked` a handler that takes the click count. The display worker
+Give `OnClicked` a handler that takes a `Click`: its count and the modifier
+keys held (`click.modifiers.Has(Modifier::kShift)`). The display worker
 counts clicks from the times of the input events, so a busy app still sees a
 fast double click as two clicks:
 
 ```cpp
-button.OnClicked([&](std::uint32_t count) {
-  if (count == 1) {
+button.OnClicked([&](Click click) {
+  if (click.count == 1) {
     Select();
-  } else if (count == 2) {
+  } else if (click.count == 2) {
     Open();
   }
 });

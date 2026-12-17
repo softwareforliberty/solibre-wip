@@ -9,6 +9,7 @@
 #include <memory>
 #include <optional>
 #include <string_view>
+#include <vector>
 
 #include <solibre/toolkit/error.h>
 
@@ -39,7 +40,8 @@ class SocketPlatform final : public Platform {
   /// `deadline`, then reads every whole message that came. The connection has
   /// ended when the worker closed it, when it failed, and when a packet is no
   /// message of the app interface.
-  [[nodiscard]] Received Wait(std::optional<TimePoint> deadline) override;
+  [[nodiscard]] Received Wait(std::optional<TimePoint> deadline,
+                              const std::vector<int> &watched) override;
 
  private:
   kit::UniqueFd socket_;

@@ -84,6 +84,9 @@ struct Outbound {
 struct Received {
   /// The messages, in the order they came.
   std::vector<display::protocol::app::FromWorker> messages;
+  /// The watched descriptors that are readable, at end of file, hung up or in
+  /// error, each once (toolkit-parts R17).
+  std::vector<int> ready;
   /// Whether the connection has ended or failed.
   bool ended = false;
   /// Why it failed, in a line with no newline; empty when it ended in order
@@ -240,9 +243,12 @@ class Platform {
   /// The sealer and mapper of text areas' text.
   [[nodiscard]] virtual TextMemory &Text() = 0;
 
-  /// Returns at a message, at a wake or at `deadline`, never before it when
-  /// it is what ends the wait, with every whole message read.
-  [[nodiscard]] virtual Received Wait(std::optional<TimePoint> deadline) = 0;
+  /// Returns at a message, at a wake, at a ready one of the descriptors
+  /// `watched`, or at `deadline`, never before it when it is what ends the
+  /// wait, with every whole message read and each ready watched descriptor
+  /// named in `ready`.
+  [[nodiscard]] virtual Received Wait(std::optional<TimePoint> deadline,
+                                      const std::vector<int> &watched) = 0;
 };
 
 }  // namespace solibre::toolkit::detail

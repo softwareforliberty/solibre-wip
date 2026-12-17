@@ -446,8 +446,8 @@ std::unique_ptr<toolkit::Button> FolderView::BuildLine(
     StyleRow(widgets, true);
   }
   record->built[at] = widgets;
-  line->OnClicked([this, record, at](std::uint32_t count) {
-    HandleRowClick(record, at, count);
+  line->OnClicked([this, record, at](toolkit::Click click) {
+    HandleRowClick(record, at, click.count);
   });
   return line;
 }

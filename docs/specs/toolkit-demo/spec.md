@@ -941,15 +941,15 @@ at the next commit (R52).
 
 | Class | Calls |
 | --- | --- |
-| `Application` | `Connect()`; `Run()`; `LastFailure()` (why `Run` gave 1: empty when the connection ended in order); `Quit(code)`; `Post(function)`; `After(milliseconds, function)` |
-| `Window` | made from an application, title, size, minimum size and `resizable`; `SetContent`; `Close`; `OnClose(→ bool)`, `OnResized` (Now: desktop R67: also `SetTitle`, `OnKey`, `OnFocused`; files-app R43: `ClearFocus`) |
+| `Application` | `Connect()`; `Run()`; `LastFailure()` (why `Run` gave 1: empty when the connection ended in order); `Quit(code)`; `Post(function)`; `After(milliseconds, function)` (Now: toolkit-parts R17: `Watch(descriptor, on_readable)`; R10, R11: `CreateWindow(title, size, options)` takes `WindowOptions` (title-bar buttons, resizable, minimum size) in place of the minimum size and `resizable`; `CreatePanelWindow(owner, title, size, options)`) |
+| `Window` | made from an application, title, size, minimum size and `resizable`; `SetContent`; `Close`; `OnClose(→ bool)`, `OnResized` (Now: desktop R67: also `SetTitle`, `OnKey`, `OnFocused`; files-app R43: `ClearFocus`; toolkit-parts R3: `OnKey`'s `Key` carries the held `Modifiers`) |
 | `Widget` (every widget) | the item properties of [Layout properties](#layout-properties); `SetOpacity`; `SetOffset` (each axis in units or a percentage, as an offset is); `SetTransition`; `Animate`; `StopAnimation`; `SetLabel` |
 | `Column`, `Row`, `Box` | `Add`, `Insert`, `Remove`, `Clear`; `SetGap`, `SetPadding`, `SetJustify`, `SetAlign`; `SetFill`, `SetBorder`, `SetRadius`, `SetClip` |
 | `Label` | `SetText`, `SetFont`, `SetColour`, `SetAlign`, `SetWrap`, `SetMaxLines`, `SetOverflow` |
-| `Button` | made with its text; `SetText`, `SetEnabled`; `OnClicked` (Now: desktop R67: also `SetContent`, `SetFill`, `SetRadius`, `SetPadding`, `OnHovered`; desktop R73: `OnClicked` also takes a handler given the click count) |
+| `Button` | made with its text; `SetText`, `SetEnabled`; `OnClicked` (Now: desktop R67: also `SetContent`, `SetFill`, `SetRadius`, `SetPadding`, `OnHovered`; desktop R73: `OnClicked` also takes a handler given the click count; toolkit-parts R4: the handler is given a `Click`, the count and the held `Modifiers`, in place of the count) |
 | `TextField` | `SetText`, `Text`, `SetPlaceholder`, `SetMaxLength`, `SetEnabled`; `OnEdited(text) → optional amended text`; `OnSubmitted` |
 | `ScrollView` | `SetContent` |
-| `List` | `SetRowCount`, `SetRowHeight`, `SetRowBuilder(index → widget)`; the builder runs for each wanted row, and rows outside the wanted range are dropped; `SetRowCount(n)` first drops every row held at or past `n`, in the same transaction, so a list shrinks whenever the turn has room for the removals of the rows it drops and its own change; when it has not, `SetRowCount` gives `Error::kTooManyChanges` and drops no row (R52) |
+| `List` | (Now: toolkit-parts R6 to R8: `SetSelected`, `Selected`, `OnSelected`, `SetKeysEnabled`, `SetTypeAhead`) `SetRowCount`, `SetRowHeight`, `SetRowBuilder(index → widget)`; the builder runs for each wanted row, and rows outside the wanted range are dropped; `SetRowCount(n)` first drops every row held at or past `n`, in the same transaction, so a list shrinks whenever the turn has room for the removals of the rows it drops and its own change; when it has not, `SetRowCount` gives `Error::kTooManyChanges` and drops no row (R52) |
 | `ProgressBar` | indeterminate: a track, a box of fill `progress.track`, `direction` `row`, `align` `stretch` and no padding, holding a `progress.bar` box of `width` 0 and `grow` 3 and an empty box of `width` 0 and `grow` 7, so the bar is as high as the track and 30% of its width; the bar's `offset` animated (R44) from `0% 0` to `70% 0`, its right edge then meeting the track's, each way over `motion.progress`, `ease-in-out`, `repeat` 0 and `alternate` |
 | `Image` | `SetPixels` (Now: desktop R41, R51: with an `Alpha` mode, and `SetIcon(folder, name, size)`, R37, R42) |
 
@@ -1330,3 +1330,5 @@ None.
 | 2026-12-15 | R23, R25, R26 | `Now: spreadsheet` lines: a grid's focus and first focus, the keys a grid and an open edit's fields take in place of traversal, `submitted` and `key` | spreadsheet R20, R21, R34, R44 (build batch 2). |
 | 2026-12-16 | Worker interface, Scene nodes | `Now: toolkit-parts` lines: the `cursor` shape `pointer` over an enabled link, and a `box`'s `hidden` | toolkit-parts R70, R74 (build batch 3). |
 | 2026-12-17 | App interface, Scene nodes | `Now: toolkit-parts` lines: `joins-undo` on `set-field` and `set-text-area` | toolkit-parts R51 (build batch 4) |
+| 2026-12-17 | Toolkit API | `Now: toolkit-parts` notes: `Button::OnClicked`'s handler is given a `Click`, `Key` carries `Modifiers`, and `CreateWindow` takes `WindowOptions` with `CreatePanelWindow` | toolkit-parts R3, R4, R10, R11 (build batch 5) |
+| 2026-12-17 | Toolkit API | `Now: toolkit-parts` notes: `List` gains a selected row, `OnSelected`, keys and type-ahead (R6 to R8), and `Application::Watch` (R17) | toolkit-parts R6, R7, R8, R17 (build batch 5) |

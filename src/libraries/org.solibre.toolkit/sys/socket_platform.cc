@@ -8,10 +8,10 @@
 #include <unistd.h>
 
 #include <algorithm>
-#include <array>
 #include <cerrno>
 #include <chrono>
 #include <climits>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <memory>
@@ -19,6 +19,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include <solibre/paths.h>
 #include <solibre/toolkit/error.h>
@@ -83,21 +84,34 @@ void ReadMessages(int socket, Received &received) {
 SocketPlatform::SocketPlatform(kit::UniqueFd socket)
     : socket_(std::move(socket)), transport_(socket_.Get()) {}
 
-Received SocketPlatform::Wait(std::optional<TimePoint> deadline) {
+Received SocketPlatform::Wait(std::optional<TimePoint> deadline,
+                              const std::vector<int> &watched) {
   Received received;
-  std::array<pollfd, 2> watched{
+  // The connection and the waker, then each descriptor the app watches.
+  std::vector<pollfd> polled{
       pollfd{.fd = socket_.Get(), .events = POLLIN, .revents = 0},
       pollfd{.fd = waker_.Fd(), .events = POLLIN, .revents = 0}};
+  for (const int descriptor : watched) {
+    polled.push_back(pollfd{.fd = descriptor, .events = POLLIN, .revents = 0});
+  }
   const int ready =
-      ::poll(watched.data(), watched.size(), Timeout(deadline, clock_.Now()));
+      ::poll(polled.data(), polled.size(), Timeout(deadline, clock_.Now()));
   if (ready <= 0) {
     return received;
   }
-  if ((watched.at(1).revents & POLLIN) != 0) {
+  if ((polled.at(1).revents & POLLIN) != 0) {
     waker_.Drain();
   }
-  if (watched.at(0).revents != 0) {
+  if (polled.at(0).revents != 0) {
     ReadMessages(socket_.Get(), received);
+  }
+  // Readable, at end of file, hung up or in error: any event but POLLNVAL
+  // would be a watched descriptor to read; one that was closed under the
+  // watch is named too, so its handler learns of it.
+  for (std::size_t at = 0; at < watched.size(); ++at) {
+    if (polled.at(at + 2).revents != 0) {
+      received.ready.push_back(watched.at(at));
+    }
   }
   return received;
 }

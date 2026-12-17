@@ -2,7 +2,6 @@
 
 // jscpd:ignore-start (each file names the headers it uses)
 #include <algorithm>
-#include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
@@ -69,7 +68,7 @@ void Button::OnClicked(std::function<void()> handler) {
   Node().OnClicked(std::move(handler));
 }
 
-void Button::OnClicked(std::function<void(std::uint32_t)> handler) {
+void Button::OnClicked(std::function<void(Click)> handler) {
   Node().OnClicked(std::move(handler));
 }
 

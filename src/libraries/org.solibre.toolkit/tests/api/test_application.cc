@@ -56,8 +56,9 @@ void TestAnApplicationWithNoDisplayIsNotConnected() {
   Application application;
 
   Expect(Is(application.Connect(), Error::kNotConnected));
-  Expect(Is(application.CreateWindow("Demo", {560, 640}, {360, 480}, true),
-            Error::kNotConnected));
+  Expect(
+      Is(application.CreateWindow("Demo", {560, 640}, {.minimum = {360, 480}}),
+         Error::kNotConnected));
   Expect(application.Run() == 1);
   // Nothing to run them on, so these change nothing and do not crash.
   application.Quit(3);
@@ -99,7 +100,7 @@ void TestASecondConnectIsRefusedAndSendsNothing() {
 void TestAWindowIsCreatedWithItsRootInOneTransaction() {
   Harness harness;
   const auto window =
-      harness.App().CreateWindow("Demo", {560, 640}, {360, 480}, true);
+      harness.App().CreateWindow("Demo", {560, 640}, {.minimum = {360, 480}});
   Expect(window.has_value());
 
   Expect(harness.Run() == 1);
@@ -125,15 +126,16 @@ void TestTheDevicePixelsOfAllTheWindowsAreLimited() {
   Application &application = harness.App();
   std::vector<std::reference_wrapper<Window>> made;
   for (int i = 0; i < 4; ++i) {
-    auto window =
-        application.CreateWindow("Big", {4096, 4096}, {64, 64}, false);
+    auto window = application.CreateWindow(
+        "Big", {4096, 4096}, {.resizable = false, .minimum = {64, 64}});
     Expect(window.has_value());
     if (window) {
       made.push_back(*window);
     }
   }
 
-  Expect(Is(application.CreateWindow("Big", {64, 64}, {64, 64}, false),
+  Expect(Is(application.CreateWindow("Big", {64, 64},
+                                     {.resizable = false, .minimum = {64, 64}}),
             Error::kTooManyDevicePixels));
   Expect(harness.Run() == 1);
   Expect(harness.Platform().Count<app::CreateWindow>() == 4);
@@ -143,22 +145,28 @@ void TestEachCallThatBreaksARuleGivesItsErrorAndSendsNothing() {
   Harness harness;
   Application &application = harness.App();
 
-  Expect(Is(application.CreateWindow("", {560, 640}, {360, 480}, true),
+  Expect(Is(application.CreateWindow("", {560, 640}, {.minimum = {360, 480}}),
             Error::kOutOfRange));
   Expect(Is(application.CreateWindow(std::string(129, 'a'), {560, 640},
-                                     {360, 480}, true),
+                                     {.minimum = {360, 480}}),
             Error::kOutOfRange));
-  Expect(Is(application.CreateWindow("Demo", {4097, 640}, {360, 480}, true),
-            Error::kWindowTooWide));
-  Expect(Is(application.CreateWindow("Demo", {560, 640}, {63, 480}, true),
-            Error::kMinimumOutOfRange));
-  Expect(Is(application.CreateWindow("Demo", {560, 640}, {561, 480}, true),
-            Error::kMinimumOutOfRange));
+  Expect(
+      Is(application.CreateWindow("Demo", {4097, 640}, {.minimum = {360, 480}}),
+         Error::kWindowTooWide));
+  Expect(
+      Is(application.CreateWindow("Demo", {560, 640}, {.minimum = {63, 480}}),
+         Error::kMinimumOutOfRange));
+  Expect(
+      Is(application.CreateWindow("Demo", {560, 640}, {.minimum = {561, 480}}),
+         Error::kMinimumOutOfRange));
   for (int i = 0; i < 256; ++i) {
-    Expect(application.CreateWindow("Demo", {100, 100}, {64, 64}, false)
+    Expect(application
+               .CreateWindow("Demo", {100, 100},
+                             {.resizable = false, .minimum = {64, 64}})
                .has_value());
   }
-  Expect(Is(application.CreateWindow("Demo", {100, 100}, {64, 64}, false),
+  Expect(Is(application.CreateWindow("Demo", {100, 100},
+                                     {.resizable = false, .minimum = {64, 64}}),
             Error::kTooManyWindows));
 
   Expect(harness.Run() == 1);

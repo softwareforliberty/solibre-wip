@@ -168,8 +168,8 @@ class FakeDocument final : public Document {
     if (log_->show_error) {
       return std::unexpected(*log_->show_error);
     }
-    auto made =
-        application_->CreateWindow(title, Size{800, 560}, Size{400, 240}, true);
+    auto made = application_->CreateWindow(title, Size{800, 560},
+                                           {.minimum = Size{400, 240}});
     if (made) {
       window_ = &made->get();
     }

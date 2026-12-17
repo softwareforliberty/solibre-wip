@@ -22,6 +22,9 @@ namespace solibre::toolkit::detail {
 
 class WindowNode final : public WindowEvents {
  public:
+  /// The keysym of Escape.
+  static constexpr std::uint32_t kEscapeKeysym = 0xff1b;
+
   /// A window of the `id` in the loop of `core`, which it registers.
   WindowNode(ToolkitCore &core, std::uint32_t id, WindowSpec spec)
       : core_(&core), model_(id, std::move(spec), this, core.Changes()) {
@@ -114,8 +117,20 @@ class WindowNode final : public WindowEvents {
     on_focused_ = std::move(handler);
   }
 
-  /// Runs the key handler.
+  /// A key goes to the list that has its keys on, if there is one and it takes
+  /// it; else Escape pressed in a panel window closes it as its close button
+  /// does (toolkit-parts R11); else the key handler runs.
   void Key(const toolkit::Key &key) override {
+    if (ListTakes(key)) {
+      return;
+    }
+    if (key.pressed && key.keysym == kEscapeKeysym &&
+        model_.Kind() == WindowKind::kPanel) {
+      if (Close()) {
+        core_->CloseWindow(model_.Id());
+      }
+      return;
+    }
     if (on_key_) {
       const auto handler = on_key_;
       handler(key);
@@ -142,6 +157,17 @@ class WindowNode final : public WindowEvents {
   }
 
  private:
+  // Whether a node of the window that takes its keys took `key`.
+  [[nodiscard]] bool ListTakes(const toolkit::Key &key) {
+    for (NodeState *node : model_.Root().Subtree()) {
+      NodeEvents *events = node->Events();
+      if (events != nullptr && events->TakesKeys()) {
+        return events->KeyPressed(key, core_->Now());
+      }
+    }
+    return false;
+  }
+
   // What hears of the window's close: once, then no more.
   struct Watcher {
     std::weak_ptr<void> life;

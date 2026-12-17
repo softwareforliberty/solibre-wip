@@ -11,6 +11,8 @@
 #include <utility>
 #include <vector>
 
+#include <solibre/toolkit/modifiers.h>
+
 namespace solibre::toolkit {
 
 // Plain values: their members are their interface.
@@ -279,9 +281,25 @@ struct Key {
   bool pressed = false;
   /// Whether it is a repeat of the press.
   bool repeat = false;
+  /// The modifier keys held as the press or release was sent (toolkit-parts
+  /// R3).
+  Modifiers modifiers = Modifiers::None();
 
   /// Whether both keys are the same.
   bool operator==(const Key &other) const = default;
+};
+
+/// A click on a button (toolkit-parts R4).
+struct Click {
+  /// How many clicks in a row on the button, each pressed within 500 ms of
+  /// the one before: 1 for a click and 2 for the second of a double click (1
+  /// to 255).
+  std::uint32_t count = 1;
+  /// The modifier keys held as the click was made.
+  Modifiers modifiers = Modifiers::None();
+
+  /// Whether both clicks are the same.
+  bool operator==(const Click &other) const = default;
 };
 
 /// A place on the screen, in logical units (desktop R35).

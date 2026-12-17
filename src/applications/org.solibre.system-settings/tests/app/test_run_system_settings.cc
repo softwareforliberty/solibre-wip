@@ -113,7 +113,7 @@ void TestAWindowRefusedOnReopenChangesNothingAndItCarriesOn() {
   // is then full of other windows.
   harness.App().OnEnvironment([&](const solibre::toolkit::Environment &) {
     if (++environments == 2) {
-      while (harness.App().CreateWindow("w", small, small, true)) {
+      while (harness.App().CreateWindow("w", small, {.minimum = small})) {
         ++filled;
       }
     }

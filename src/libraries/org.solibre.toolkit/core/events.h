@@ -29,10 +29,11 @@ class NodeEvents {
   virtual ~NodeEvents() = default;
 
   /// A press, a release or a click on the node, a region or a button. A
-  /// click's `count` is the number of clicks in a row (desktop R73); a press
-  /// and a release give 0.
+  /// click's count is the number of clicks in a row (desktop R73); a press
+  /// and a release give 0. Its modifiers are those held as it was made
+  /// (toolkit-parts R4).
   virtual void Region(display::protocol::app::RegionKind event,
-                      std::uint32_t count) = 0;
+                      Click click) = 0;
 
   /// A field was edited: its whole text now. The amended text, when the app
   /// changes the edit, which the field is then set to.
@@ -69,6 +70,18 @@ class NodeEvents {
   /// nodes ignore it.
   virtual void GridEvent(const display::protocol::app::GridEvent &event) {
     static_cast<void>(event);
+  }
+
+  /// Whether the node, a list with its keys on, takes the keys of its window
+  /// (toolkit-parts R7).
+  [[nodiscard]] virtual bool TakesKeys() const { return false; }
+
+  /// A key the window gives while the node takes its keys, at `now`: whether
+  /// the node took it, which then reaches nothing else.
+  virtual bool KeyPressed(const toolkit::Key &key, TimePoint now) {
+    static_cast<void>(key);
+    static_cast<void>(now);
+    return false;
   }
 
   /// The worker answered the grid's outstanding cells: took them, or, with

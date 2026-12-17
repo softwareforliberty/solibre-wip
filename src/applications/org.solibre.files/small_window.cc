@@ -30,7 +30,8 @@ SmallWindow::~SmallWindow() { *alive_ = false; }
 
 bool SmallWindow::Open(const std::string &title, toolkit::Size size,
                        const Build &build) {
-  auto made = application_->CreateWindow(title, size, size, false);
+  auto made = application_->CreateWindow(title, size,
+                                         {.resizable = false, .minimum = size});
   if (!made) {
     return false;
   }

@@ -96,8 +96,8 @@ struct Rig : JoinedRig {
     // The browser read the folder before it had entries: read it again.
     browser.ShowFolder(kHome);
     joined.loop->WhenIdle([this] { return Worker().Settle(); });
-    auto made =
-        joined.application.CreateWindow("Pick", {480, 320}, {240, 160}, true);
+    auto made = joined.application.CreateWindow("Pick", {480, 320},
+                                                {.minimum = {240, 160}});
     Expect(made.has_value());
     window = &made->get();
     auto row = std::make_unique<solibre::toolkit::Row>();

@@ -3,6 +3,8 @@
 #ifndef TESTS_ORG_SOLIBRE_TOOLKIT_FAKE_PLATFORM_H_
 #define TESTS_ORG_SOLIBRE_TOOLKIT_FAKE_PLATFORM_H_
 
+#include <poll.h>
+
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -41,8 +43,10 @@ class FakePlatform final : public detail::Platform {
   [[nodiscard]] detail::TextMemory &Text() override { return text; }
 
   // The scripted waits in order; once they are used up the connection ends.
-  [[nodiscard]] Received Wait(std::optional<TimePoint> deadline) override {
+  [[nodiscard]] Received Wait(std::optional<TimePoint> deadline,
+                              const std::vector<int> &watched) override {
     deadlines.push_back(deadline);
+    watched_lists.push_back(watched);
     if (script.empty()) {
       Received ended;
       ended.ended = true;
@@ -50,7 +54,27 @@ class FakePlatform final : public detail::Platform {
     }
     Received next = std::move(script.front());
     script.pop_front();
+    PollWatched(watched, next);
     return next;
+  }
+
+  /// Names in `received` each of the `watched` descriptors that is ready now,
+  /// as the system says, never waiting.
+  static void PollWatched(const std::vector<int> &watched, Received &received) {
+    std::vector<pollfd> polled;
+    polled.reserve(watched.size());
+    for (const int descriptor : watched) {
+      polled.push_back(
+          pollfd{.fd = descriptor, .events = POLLIN, .revents = 0});
+    }
+    if (polled.empty() || ::poll(polled.data(), polled.size(), 0) <= 0) {
+      return;
+    }
+    for (const pollfd &each : polled) {
+      if (each.revents != 0) {
+        received.ready.push_back(each.fd);
+      }
+    }
   }
 
   /// Everything sent, in order.
@@ -89,6 +113,8 @@ class FakePlatform final : public detail::Platform {
 
   std::deque<Received> script;
   std::vector<std::optional<TimePoint>> deadlines;
+  /// The descriptors the loop asked each wait to watch.
+  std::vector<std::vector<int>> watched_lists;
   FakeIconFiles icons;
   FakeTextMemory text;
 

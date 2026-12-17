@@ -56,8 +56,8 @@ bool SettingsWindow::Show() {
     return true;
   }
   auto made =
-      application_->CreateWindow(std::string(kTitle), kWindowSize, kWindowSize,
-                                 /*resizable=*/false);
+      application_->CreateWindow(std::string(kTitle), kWindowSize,
+                                 {.resizable = false, .minimum = kWindowSize});
   if (!made) {
     return false;
   }

@@ -1,6 +1,5 @@
 #include "widget_node.h"
 
-#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -12,6 +11,7 @@
 
 #include "area_copy.h"
 #include "node_state.h"
+#include "ports.h"
 #include "protocol/app.h"
 #include "rows.h"
 
@@ -37,12 +37,10 @@ void WidgetNode::OnClicked(std::function<void()> handler) {
     on_clicked_ = nullptr;
     return;
   }
-  on_clicked_ = [handler = std::move(handler)](std::uint32_t /*count*/) {
-    handler();
-  };
+  on_clicked_ = [handler = std::move(handler)](Click /*click*/) { handler(); };
 }
 
-void WidgetNode::OnClicked(std::function<void(std::uint32_t)> handler) {
+void WidgetNode::OnClicked(std::function<void(Click)> handler) {
   on_clicked_ = std::move(handler);
 }
 
@@ -61,13 +59,12 @@ void WidgetNode::OnRowsWanted(std::function<void(const RowsChange &)> handler) {
 
 // Each handler is copied before it runs, so one that removes its own widget
 // does not destroy the function that is running.
-void WidgetNode::Region(display::protocol::app::RegionKind event,
-                        std::uint32_t count) {
+void WidgetNode::Region(display::protocol::app::RegionKind event, Click click) {
   if (event != display::protocol::app::RegionKind::kClicked || !on_clicked_) {
     return;
   }
   const auto handler = on_clicked_;
-  handler(count);
+  handler(click);
 }
 
 std::optional<std::string> WidgetNode::Edited(const std::string &text) {
@@ -205,6 +202,21 @@ void WidgetNode::GridAnswer(bool refused) {
   } else if (!refused && grid_handlers_->held) {
     grid_handlers_->held();
   }
+}
+
+void WidgetNode::SetKeyTaker(
+    std::function<bool(const toolkit::Key &, TimePoint)> taker) {
+  key_taker_ = std::move(taker);
+}
+
+bool WidgetNode::TakesKeys() const { return static_cast<bool>(key_taker_); }
+
+bool WidgetNode::KeyPressed(const toolkit::Key &key, TimePoint now) {
+  if (!key_taker_) {
+    return false;
+  }
+  const auto taker = key_taker_;
+  return taker(key, now);
 }
 
 }  // namespace solibre::toolkit::detail

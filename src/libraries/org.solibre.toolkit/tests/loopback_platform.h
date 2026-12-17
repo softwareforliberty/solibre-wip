@@ -298,7 +298,8 @@ class Loopback final : public detail::Platform,
   [[nodiscard]] detail::TextMemory &Text() override { return text_; }
 
   [[nodiscard]] detail::Received Wait(
-      std::optional<detail::TimePoint> /*deadline*/) override {
+      std::optional<detail::TimePoint> /*deadline*/,
+      const std::vector<int> & /*watched*/) override {
     for (;;) {
       detail::Received received;
       received.messages = stage_->Output().TakeToApp();

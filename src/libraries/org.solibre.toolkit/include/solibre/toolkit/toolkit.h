@@ -8,6 +8,7 @@
 #include <solibre/toolkit/button.h>
 #include <solibre/toolkit/column.h>
 #include <solibre/toolkit/container.h>
+#include <solibre/toolkit/descriptor_watch.h>
 #include <solibre/toolkit/desktop.h>
 #include <solibre/toolkit/dialog.h>
 #include <solibre/toolkit/document.h>
@@ -18,7 +19,10 @@
 #include <solibre/toolkit/image.h>
 #include <solibre/toolkit/label.h>
 #include <solibre/toolkit/list.h>
+#include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/menu.h>
+#include <solibre/toolkit/modifiers.h>
+#include <solibre/toolkit/owned_fd.h>
 #include <solibre/toolkit/progress_bar.h>
 #include <solibre/toolkit/row.h>
 #include <solibre/toolkit/scroll_view.h>
@@ -26,6 +30,7 @@
 #include <solibre/toolkit/text_area.h>
 #include <solibre/toolkit/text_field.h>
 #include <solibre/toolkit/types.h>
+#include <solibre/toolkit/undo_stack.h>
 #include <solibre/toolkit/widget.h>
 #include <solibre/toolkit/window.h>
 

@@ -106,8 +106,8 @@ SheetWindow::~SheetWindow() {
 
 std::expected<std::reference_wrapper<toolkit::Window>, toolkit::Error>
 SheetWindow::Show(const std::string &title) {
-  auto made =
-      application_->CreateWindow(title, kWindowSize, kWindowMinimum, true);
+  auto made = application_->CreateWindow(title, kWindowSize,
+                                         {.minimum = kWindowMinimum});
   if (!made) {
     return std::unexpected(made.error());
   }

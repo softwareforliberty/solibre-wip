@@ -79,8 +79,9 @@ bool FileDialog::Open(bool save, const std::string &name,
                       std::vector<std::string> pins) {
   save_ = save;
   browser_.SetPins(std::move(pins));
-  auto made = application_->CreateWindow(save ? "Save" : "Open", kWindowSize,
-                                         kWindowSize, false);
+  auto made =
+      application_->CreateWindow(save ? "Save" : "Open", kWindowSize,
+                                 {.resizable = false, .minimum = kWindowSize});
   if (!made) {
     return false;
   }

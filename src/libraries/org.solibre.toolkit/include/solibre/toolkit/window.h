@@ -27,6 +27,41 @@ class WindowNode;
 class Application;
 class UndoStack;
 
+// Plain values: their members are their interface.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+
+/// The title-bar buttons a window has (toolkit-parts R10). Minimize and zoom
+/// are taken, and draw nothing until the OS supports them.
+struct TitleBarButtons {
+  /// The close button, which Super+W also stands for.
+  bool close = true;
+  /// The minimize button.
+  bool minimize = false;
+  /// The zoom button.
+  bool zoom = false;
+
+  /// Whether both have the same buttons.
+  bool operator==(const TitleBarButtons &other) const = default;
+};
+
+/// The least side of a window's smallest size, in logical units.
+inline constexpr int kLeastWindowSide = 64;
+
+/// What a window is made with, besides its title and size (toolkit-parts
+/// R10).
+struct WindowOptions {
+  /// The title-bar buttons: the close button alone by default. A window
+  /// without the close button draws none, and Super+W does nothing to it.
+  TitleBarButtons buttons = {};
+  /// Whether the user may resize the window.
+  bool resizable = true;
+  /// The smallest size the window may be resized to: from 64 up to the
+  /// window's size.
+  Size minimum{kLeastWindowSide, kLeastWindowSide};
+};
+
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
 /// A window on the display. The application that made it owns it, and
 /// destroys it once it has closed: a reference to a window is not to be used
 /// after the window closes.

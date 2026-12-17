@@ -71,7 +71,7 @@ void FillTheDisplayWithWindows(Rig &rig) {
   const solibre::toolkit::Size small{64, 64};
   for (int made = 0; made < kMostWindows; ++made) {
     solibre::testing::Expect(
-        rig.joined.application.CreateWindow("w", small, small, true)
+        rig.joined.application.CreateWindow("w", small, {.minimum = small})
             .has_value());
   }
 }

@@ -181,7 +181,8 @@ void TestItStartsWithNoWindowWhenStartedToOpen() {
 
 // Makes windows until the display's limit refuses one.
 void FillWindows(Rig &rig) {
-  while (rig.joined.application.CreateWindow("w", {640, 480}, {320, 200}, true)
+  while (rig.joined.application
+             .CreateWindow("w", {640, 480}, {.minimum = {320, 200}})
              .has_value()) {
   }
 }

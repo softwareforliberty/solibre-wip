@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <functional>
 #include <iterator>
+#include <memory>
 #include <numeric>
 #include <optional>
 #include <set>
@@ -21,6 +22,7 @@
 #include "ports.h"
 #include "protocol/app.h"
 #include "scene/limits.h"
+#include "watches.h"
 #include "window_model.h"
 
 namespace solibre::toolkit::detail {
@@ -122,7 +124,7 @@ void ToolkitCore::CloseAll() {
 
 bool ToolkitCore::AwaitEnvironment() {
   while (!environment_seen_) {
-    if (Turn(platform_->Wait(std::nullopt))) {
+    if (Turn(platform_->Wait(std::nullopt, watches_->Descriptors()))) {
       return false;
     }
   }
@@ -298,6 +300,13 @@ void ToolkitCore::RunTimers() {
   }
 }
 
+// A handler runs on a copy of the set's own pointer: it may drop the last
+// watch, which is no reason for the set to go while it runs.
+void ToolkitCore::RunWatches(const std::vector<int> &ready) {
+  const std::shared_ptr<Watches> watches = watches_;
+  watches->Run(ready);
+}
+
 void ToolkitCore::Flush() {
   if (!joined_) {
     return;
@@ -348,6 +357,7 @@ std::optional<int> ToolkitCore::Turn(const Received &received) {
   }
   RunPosted();
   RunTimers();
+  RunWatches(received.ready);
   app_->EndTurn();
   // Nothing reaches a connection that has ended, and a send that failed there
   // would give an orderly end the cause of its own (R57).
@@ -364,7 +374,8 @@ int ToolkitCore::Run() {
   // its first turn.
   Flush();
   while (true) {
-    if (const auto status = Turn(platform_->Wait(NextDeadline()))) {
+    if (const auto status =
+            Turn(platform_->Wait(NextDeadline(), watches_->Descriptors()))) {
       return *status;
     }
   }

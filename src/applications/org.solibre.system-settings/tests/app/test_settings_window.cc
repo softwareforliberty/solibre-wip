@@ -208,7 +208,7 @@ void TestShowIsFalseWhenTheDisplayRefusesTheWindow() {
   Rig rig;
   const solibre::toolkit::Size small{64, 64};
   for (int made = 0; made < kMostWindows; ++made) {
-    Expect(rig.App().CreateWindow("w", small, small, true).has_value());
+    Expect(rig.App().CreateWindow("w", small, {.minimum = small}).has_value());
   }
 
   const Shown shown(rig);

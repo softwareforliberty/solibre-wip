@@ -23,6 +23,7 @@
 #include "solibre/toolkit/button.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/label.h"
+#include "solibre/toolkit/modifiers.h"
 #include "solibre/toolkit/text_field.h"
 #include "solibre/toolkit/types.h"
 #include "solibre/toolkit/window.h"
@@ -36,9 +37,11 @@ namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
 using solibre::toolkit::Box;
 using solibre::toolkit::Button;
+using solibre::toolkit::Click;
 using solibre::toolkit::Error;
 using solibre::toolkit::Label;
 using solibre::toolkit::Metric;
+using solibre::toolkit::Modifier;
 using solibre::toolkit::Overflow;
 using solibre::toolkit::TextAlign;
 using solibre::toolkit::TextField;
@@ -191,7 +194,7 @@ void TestAClickHandlerThatTakesTheCountIsGivenIt() {
   Harness harness;
   Button &button = ContentOf<Button>(harness, std::string("Count"));
   std::vector<std::uint32_t> counts;
-  button.OnClicked([&counts](std::uint32_t count) { counts.push_back(count); });
+  button.OnClicked([&counts](Click click) { counts.push_back(click.count); });
 
   Expect(harness.Run(
              {Messages(app::Region{1, 1, app::RegionKind::kPressed, 0}),
@@ -199,6 +202,28 @@ void TestAClickHandlerThatTakesTheCountIsGivenIt() {
               Messages(app::Region{1, 1, app::RegionKind::kClicked, 2})}) == 1);
 
   Expect(counts == (std::vector<std::uint32_t>{1, 2}));
+}
+
+// Covers: toolkit-parts R4: the handler is given the modifiers of the click,
+// and the handler set last, of either form, is the one that runs.
+void TestAClickHandlerIsGivenTheModifiersAndTheLastHandlerRuns() {
+  Harness harness;
+  Button &button = ContentOf<Button>(harness, std::string("Open"));
+  std::vector<Click> clicks;
+  int plain = 0;
+  button.OnClicked([&clicks](Click click) { clicks.push_back(click); });
+  button.OnClicked([&plain] { ++plain; });
+  button.OnClicked([&clicks](Click click) { clicks.push_back(click); });
+
+  constexpr std::uint8_t kAlt = 4;
+  Expect(harness.Run({Messages(
+             app::Region{1, 1, app::RegionKind::kClicked, 1, kAlt})}) == 1);
+
+  Expect(plain == 0);
+  Expect(clicks.size() == 1);
+  Expect(clicks.front().count == 1);
+  Expect(clicks.front().modifiers.Has(Modifier::kAlt));
+  Expect(!clicks.front().modifiers.Has(Modifier::kCtrl));
 }
 
 void TestAHandlerThatChangesAWidgetSendsItInTheSameTransaction() {
@@ -536,6 +561,7 @@ int main() {
   TestAButtonsTextAndEnabledStateCanChange();
   TestAClickOnAButtonRunsItsHandlerOnce();
   TestAClickHandlerThatTakesTheCountIsGivenIt();
+  TestAClickHandlerIsGivenTheModifiersAndTheLastHandlerRuns();
   TestAHandlerThatChangesAWidgetSendsItInTheSameTransaction();
   TestAButtonHearsThePointerComeAndGoOnlyWhileItAsks();
   TestAButtonsFillRadiusAndPaddingAreSent();
