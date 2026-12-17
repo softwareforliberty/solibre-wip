@@ -122,10 +122,12 @@ cxx_lint_files() {
       ((${#browse_group[@]} > 0))
     }; then
       # Files' folder list and system tests and their edges name the config
-      # library's, the KDL library's and the service kit's headers, and not
-      # the toolkit's, whose core/ would hide the library's core/values.h.
+      # library's, the KDL library's and the service kit's headers, and of the
+      # toolkit's only its public include/ folder (the owned descriptor), not
+      # its own folder, whose core/ would hide the library's core/values.h.
       cxx_lint_group "${program}" "${flags[@]}" "-I${FILES_DIR}" \
-        "-I${FILES_DIR}/browse" "-I${CONFIG_DIR}" "-I${KDL_DIR}" "-I${KIT_DIR}" -- \
+        "-I${FILES_DIR}/browse" "-I${CONFIG_DIR}" "-I${KDL_DIR}" "-I${KIT_DIR}" \
+        "-I${TOOLKIT_DIR}/include" -- \
         "${browse_group[@]}" || status=1
       if ((${#rest_group[@]} > 0)); then
         cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" \

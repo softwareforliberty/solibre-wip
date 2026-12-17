@@ -711,13 +711,12 @@ rule_allowed() {
     toolkit-escape) toolkit_allowed "$2" ;;
     app-include) app_allowed "$2" ;;
     # The two files that own a descriptor, and the copies still to go, one
-    # line a file, each deleted by the entry that moves its code: Files' and
-    # Text Editor's (R59).
+    # line a file, each deleted by the entry that moves its code: Text
+    # Editor's (R59).
     unique-fd-copies)
       case "$2" in
         */org.solibre.service-kit/kit/unique_fd.h | \
           */org.solibre.toolkit/include/solibre/toolkit/owned_fd.h | \
-          */org.solibre.files/sys/descriptors.h | \
           */org.solibre.text-editor/sys/descriptor.h)
           printf '.'
           ;;
@@ -1086,8 +1085,11 @@ app_allowed() {
       ;;
     */core/*) printf 'include[[:space:]]+(%s|%s)' "${std}" "${own}" ;;
     */org.solibre.files/sys/*)
+      # The toolkit's owned descriptor is the one toolkit header the edge may
+      # name (toolkit-parts R59).
       printf 'include[[:space:]]+(%s|%s|<solibre/paths\\.h>|"core/[^"/]*"' \
         "${std}" "${own}"
+      printf '|<solibre/toolkit/owned_fd\\.h>'
       printf '|%s|%s|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>' \
         "${browse_core}" "${folders}"
       case "$1" in

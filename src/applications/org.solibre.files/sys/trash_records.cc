@@ -18,6 +18,8 @@
 #include <variant>
 #include <vector>
 
+#include <solibre/toolkit/owned_fd.h>
+
 #include "descriptors.h"
 #include "kdl.h"
 
@@ -111,9 +113,11 @@ std::optional<std::string> SysTrashRecords::Origin(const std::string &name) {
   }
   // O_NONBLOCK: a FIFO in a record's place is refused, not waited on.
   // openat is variadic in its C declaration.
-  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-  const Fd opened(::openat(records->Get(), file.c_str(),
-                           O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK));
+  // NOLINTBEGIN(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
+  const toolkit::OwnedFd opened(
+      ::openat(records->Get(), file.c_str(),
+               O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK));
+  // NOLINTEND(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
   struct stat info {};
   if (opened.Get() < 0 || ::fstat(opened.Get(), &info) != 0 ||
       !S_ISREG(info.st_mode)) {
@@ -153,7 +157,7 @@ std::expected<void, int> SysTrashRecords::Write(const std::string &name,
   }
   // openat is variadic in its C declaration.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-  const Fd created(::openat(
+  const toolkit::OwnedFd created(::openat(
       records->Get(), file.c_str(),
       O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, kRecordMode));
   if (created.Get() < 0) {

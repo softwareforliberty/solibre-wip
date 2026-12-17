@@ -1,7 +1,6 @@
 #include "descriptors.h"
 
 #include <fcntl.h>
-#include <unistd.h>
 
 #include <cerrno>
 #include <cstddef>
@@ -9,6 +8,8 @@
 #include <string>
 #include <string_view>
 #include <utility>
+
+#include <solibre/toolkit/owned_fd.h>
 
 #include "core/path_text.h"
 
@@ -39,36 +40,22 @@ class Segments {
 
 }  // namespace
 
-Fd::~Fd() {
-  if (fd_ >= 0) {
-    ::close(fd_);
-  }
-}
-
-Fd &Fd::operator=(Fd &&other) noexcept {
-  if (this != &other) {
-    if (fd_ >= 0) {
-      ::close(fd_);
-    }
-    fd_ = std::exchange(other.fd_, -1);
-  }
-  return *this;
-}
-
-std::expected<Fd, int> OpenFolderAt(int parent, const std::string &name,
-                                    bool to_read) {
+std::expected<toolkit::OwnedFd, int> OpenFolderAt(int parent,
+                                                  const std::string &name,
+                                                  bool to_read) {
   // O_PATH goes through a folder with no permission to read it.
   const int flags = kFolderFlags | (to_read ? O_RDONLY : O_PATH);
   // openat is variadic in its C declaration.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-  Fd folder(::openat(parent, name.c_str(), flags));
+  toolkit::OwnedFd folder(::openat(parent, name.c_str(), flags));
   if (folder.Get() < 0) {
     return std::unexpected(errno);
   }
   return folder;
 }
 
-std::expected<Fd, int> OpenFolderPath(const std::string &path, bool to_read) {
+std::expected<toolkit::OwnedFd, int> OpenFolderPath(const std::string &path,
+                                                    bool to_read) {
   if (!path.starts_with('/')) {
     return std::unexpected(EINVAL);
   }
@@ -76,7 +63,7 @@ std::expected<Fd, int> OpenFolderPath(const std::string &path, bool to_read) {
   const std::string root = path.substr(0, 1);
   // open is variadic in its C declaration.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-  Fd folder(::open(root.c_str(), O_PATH | kFolderFlags));
+  toolkit::OwnedFd folder(::open(root.c_str(), O_PATH | kFolderFlags));
   if (folder.Get() < 0) {
     return std::unexpected(errno);
   }

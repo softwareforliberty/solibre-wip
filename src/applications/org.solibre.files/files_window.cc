@@ -14,6 +14,7 @@
 // lists all)
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/button.h>
+#include <solibre/toolkit/error.h>
 #include <solibre/toolkit/modifiers.h>
 #include <solibre/toolkit/row.h>
 #include <solibre/toolkit/search_field.h>
@@ -41,6 +42,8 @@
 // The sizes and names are the spec's Files window, in logical units.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace solibre::files {
+
+using toolkit::Ignore;
 
 namespace {
 

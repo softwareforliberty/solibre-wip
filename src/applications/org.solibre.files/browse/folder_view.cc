@@ -14,6 +14,7 @@
 #include <solibre/toolkit/button.h>
 #include <solibre/toolkit/column.h>
 #include <solibre/toolkit/container.h>
+#include <solibre/toolkit/error.h>
 #include <solibre/toolkit/image.h>
 #include <solibre/toolkit/label.h>
 #include <solibre/toolkit/list.h>
@@ -32,6 +33,8 @@
 // The sizes and names are the spec's Files window, in logical units.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace solibre::files {
+
+using toolkit::Ignore;
 
 namespace {
 
@@ -106,7 +109,7 @@ std::unique_ptr<toolkit::Image> MakeIcon(toolkit::Application &application,
 std::unique_ptr<toolkit::Row> MakeContent() {
   auto content = std::make_unique<toolkit::Row>();
   Ignore(content->SetGrow(1));
-  Ignore(content->SetGap(Units(kGap)));
+  Ignore(content->SetGap(toolkit::Metric::Units(kGap)));
   Ignore(content->SetAlign(Align::kCentre));
   return content;
 }
@@ -116,10 +119,11 @@ std::unique_ptr<toolkit::Button> MakeLine(const char *fill, int radius,
                                           int padding) {
   auto button = std::make_unique<toolkit::Button>("");
   Ignore(button->SetFill(fill));
-  Ignore(button->SetRadius(Units(radius)));
+  Ignore(button->SetRadius(toolkit::Metric::Units(radius)));
   Ignore(button->SetHeight(Length::Units(kPlaceHeight)));
-  Ignore(
-      button->SetPadding(Units(0), Units(padding), Units(0), Units(padding)));
+  Ignore(button->SetPadding(
+      toolkit::Metric::Units(0), toolkit::Metric::Units(padding),
+      toolkit::Metric::Units(0), toolkit::Metric::Units(padding)));
   return button;
 }
 
@@ -192,7 +196,7 @@ void FolderView::BuildSidebar(toolkit::Container &root) {
     return;
   }
   places_column_ = &inner->get();
-  Ignore(places_column_->SetPadding(Units(kSidebarPadding)));
+  Ignore(places_column_->SetPadding(toolkit::Metric::Units(kSidebarPadding)));
   Ignore(places_column_->SetAlign(Align::kStretch));
   BuildPlaces();
 }
@@ -291,7 +295,7 @@ void FolderView::ShowContent() {
     return;
   }
   auto message = std::make_unique<toolkit::Column>();
-  Ignore(message->SetPadding(Units(kMessagePadding)));
+  Ignore(message->SetPadding(toolkit::Metric::Units(kMessagePadding)));
   Ignore(message->Add(
       toolkit::Label::Body(browser_->Message(), kSecondary)
           .value_or(std::make_unique<toolkit::Label>(browser_->Message()))));
@@ -304,9 +308,12 @@ void FolderView::BuildHeader() {
   auto header = std::make_unique<toolkit::Row>();
   Ignore(header->SetHeight(Length::Units(kRowHeight)));
   Ignore(header->SetPadding(
-      Units(0), Units(kRowBoxPadding + kRowButtonPadding), Units(0),
-      Units(kRowBoxPadding + kRowButtonPadding + kIconSide + kGap)));
-  Ignore(header->SetGap(Units(kGap)));
+      toolkit::Metric::Units(0),
+      toolkit::Metric::Units(kRowBoxPadding + kRowButtonPadding),
+      toolkit::Metric::Units(0),
+      toolkit::Metric::Units(kRowBoxPadding + kRowButtonPadding + kIconSide +
+                             kGap)));
+  Ignore(header->SetGap(toolkit::Metric::Units(kGap)));
   Ignore(header->SetAlign(Align::kCentre));
   struct Part {
     const char *name;
@@ -325,7 +332,9 @@ void FolderView::BuildHeader() {
     }
     auto button = std::make_unique<toolkit::Button>("");
     Ignore(button->SetFill(kRowFill));
-    Ignore(button->SetPadding(Units(0), Units(0), Units(0), Units(0)));
+    Ignore(button->SetPadding(
+        toolkit::Metric::Units(0), toolkit::Metric::Units(0),
+        toolkit::Metric::Units(0), toolkit::Metric::Units(0)));
     auto text =
         part.width == 0
             ? MakeNameText(HeaderText(part.name, part.column, options),
@@ -623,9 +632,10 @@ toolkit::TextField *FolderView::OpenField(const std::string &text) {
   Ignore(frame->SetGrow(1));
   Ignore(frame->SetFill(kRowFillSelected));
   Ignore(frame->SetHeight(Length::Units(kRowHeight)));
-  Ignore(frame->SetPadding(Units(0), Units(kRowButtonPadding), Units(0),
-                           Units(kRowButtonPadding)));
-  Ignore(frame->SetGap(Units(kGap)));
+  Ignore(frame->SetPadding(
+      toolkit::Metric::Units(0), toolkit::Metric::Units(kRowButtonPadding),
+      toolkit::Metric::Units(0), toolkit::Metric::Units(kRowButtonPadding)));
+  Ignore(frame->SetGap(toolkit::Metric::Units(kGap)));
   Ignore(frame->SetAlign(Align::kCentre));
   auto field = std::make_unique<toolkit::TextField>();
   // Typing in it is the field's own, not a step of Files' undo (R12).

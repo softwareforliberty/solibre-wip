@@ -641,6 +641,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # names too (core/names.h), which only the config's own are meant.
     CXX_INCLUDES_files-sys    := -I$(CONFIG_SRC_DIR) -I$(FILES_SRC_DIR) \
         -I$(FILES_SRC_DIR)/browse -I$(KDL_SRC_DIR) \
+        -I$(TOOLKIT_SRC_DIR)/include \
         -DSOLIBRE_BUILT_IN_USER='"$(BUILT_IN_USER)"' \
         -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"'
     TEST_SUBJECT_files-browse/test_folders := \

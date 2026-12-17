@@ -9,18 +9,20 @@
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/column.h>
+#include <solibre/toolkit/error.h>
 #include <solibre/toolkit/label.h>
 #include <solibre/toolkit/row.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/window.h>
 
-#include "browse/folder_view.h"
 #include "core/texts.h"
 // jscpd:ignore-end
 
 // The sizes are the spec's Properties window, in logical units.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace solibre::files {
+
+using toolkit::Ignore;
 
 namespace {
 
@@ -32,7 +34,7 @@ constexpr std::uint32_t kEscape = 0xff1b;
 // A row of the window: the name of the property, then its value.
 void AddRow(toolkit::Column &column, const PropertyRow &property) {
   auto row = std::make_unique<toolkit::Row>();
-  Ignore(row->SetGap(Units(kGap)));
+  Ignore(row->SetGap(toolkit::Metric::Units(kGap)));
   auto name = toolkit::Label::Body(property.label, "text.secondary")
                   .value_or(std::make_unique<toolkit::Label>(property.label));
   Ignore(name->SetWidth(toolkit::Length::Units(kLabelWidth)));

@@ -11,16 +11,18 @@
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/breadcrumb_bar.h>
 #include <solibre/toolkit/container.h>
+#include <solibre/toolkit/error.h>
 #include <solibre/toolkit/row.h>
 #include <solibre/toolkit/types.h>
 // jscpd:ignore-end
 
 #include "core/browser.h"
-#include "folder_view.h"
 
 // The sizes are the spec's path bar, in logical units.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace solibre::files {
+
+using toolkit::Ignore;
 
 namespace {
 
@@ -42,8 +44,9 @@ bool PathBar::Build(toolkit::Container &container) {
   }
   toolkit::Row &row = added->get();
   Ignore(row.SetHeight(toolkit::Length::Units(kBarHeight)));
-  Ignore(row.SetPadding(Units(0), Units(kBarPadding), Units(0),
-                        Units(kBarPadding)));
+  Ignore(row.SetPadding(
+      toolkit::Metric::Units(0), toolkit::Metric::Units(kBarPadding),
+      toolkit::Metric::Units(0), toolkit::Metric::Units(kBarPadding)));
   Ignore(row.SetAlign(toolkit::Align::kCentre));
   auto bar = row.Add(std::make_unique<toolkit::BreadcrumbBar>());
   if (!bar) {

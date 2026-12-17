@@ -38,16 +38,6 @@
 
 namespace solibre::files {
 
-/// `units` logical units, for Files' views.
-[[nodiscard]] inline toolkit::Metric Units(int units) {
-  return toolkit::Metric::Units(units);
-}
-
-/// What a toolkit call that can fail gave, when a Files view goes on whatever
-/// it says: every value the views set is the spec's own.
-template <typename T>
-void Ignore(const std::expected<T, toolkit::Error> & /*result*/) {}
-
 /// The folder a Files window shows, and what is picked in it.
 class FolderView {
  public:

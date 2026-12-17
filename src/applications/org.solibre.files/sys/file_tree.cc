@@ -14,6 +14,8 @@
 #include <utility>
 #include <vector>
 
+#include <solibre/toolkit/owned_fd.h>
+
 #include "core/system_ports.h"
 #include "descriptors.h"
 
@@ -205,8 +207,8 @@ std::expected<void, int> CopyDocument(int from, const std::string &name, int to,
   // NOLINTBEGIN(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
   // O_NONBLOCK: an entry swapped for a FIFO since it was looked at is refused,
   // not waited on.
-  const Fd source(::openat(from, name.c_str(),
-                           O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK));
+  const toolkit::OwnedFd source(::openat(
+      from, name.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK));
   if (source.Get() < 0) {
     return Failed();
   }
@@ -217,9 +219,9 @@ std::expected<void, int> CopyDocument(int from, const std::string &name, int to,
   if (!S_ISREG(opened.st_mode)) {
     return std::unexpected(EOPNOTSUPP);
   }
-  const Fd target(::openat(to, to_name.c_str(),
-                           O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
-                           kPrivateMode));
+  const toolkit::OwnedFd target(::openat(
+      to, to_name.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC,
+      kPrivateMode));
   // NOLINTEND(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
   if (target.Get() < 0) {
     return Failed();
