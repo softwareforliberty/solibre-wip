@@ -633,7 +633,9 @@ background() {
 
 # Starts a check in the background, as background does, but without opening
 # the run. Its files in the background directory are named by its place in
-# background_names, as a check's name may hold a slash.
+# background_names, as a check's name may hold a slash. Its outcome is printed
+# as soon as it ends, in one write, so a watch on the output, such as vibes'
+# watch-gate, sees a failure then, not when the checks after it have ended.
 # Globals:
 #   BACKGROUND_DIR, background_names, background_pids
 # Arguments:
@@ -648,15 +650,17 @@ start_background() {
     step::report "${name}" "${status}" "${started}" "${output}" \
       >"${file}.out"
     ((status == 0)) || touch "${file}.failed"
+    cat -- "${file}.out"
     printf '%d\n' $((SECONDS - started)) >"${file}.seconds"
   ) &
   background_names+=("${name}")
   background_pids+=("$!")
 }
 
-# Waits for each background check and prints its outcome, keeping its seconds
-# in step_seconds. A check fails when it said so, or when its process ended
-# with a non-zero status, as when it was killed before it could say anything.
+# Waits for each background check, which printed its outcome when it ended,
+# keeping its seconds in step_seconds. A check fails when it said so, or when
+# its process ended with a non-zero status, as when it was killed before it
+# could say anything.
 finish_background() {
   local i name status file
   for i in "${!background_pids[@]}"; do
@@ -671,7 +675,6 @@ finish_background() {
     if ((status == 127)) && [[ -e "${file}.seconds" ]]; then
       status=0
     fi
-    cat -- "${file}.out" 2>/dev/null || true
     step_seconds["${name}"]="$(cat -- "${file}.seconds" 2>/dev/null \
       || echo '?')"
     if [[ -e "${file}.failed" ]]; then
