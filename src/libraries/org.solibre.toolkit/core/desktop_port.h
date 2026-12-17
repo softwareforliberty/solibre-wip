@@ -34,6 +34,9 @@ class DesktopPort {
   [[nodiscard]] std::expected<void, Error> QuitApp(std::size_t app);
   /// Asks the core to open the app's Settings, as `Activate` is checked.
   [[nodiscard]] std::expected<void, Error> OpenSettings(std::size_t app);
+  /// Asks the core to have the app show its About window (toolkit-parts R32),
+  /// checked as `Activate` is.
+  [[nodiscard]] std::expected<void, Error> OpenAbout(std::size_t app);
   /// Asks the core to pick the app's menu item, which is 1 to 2147483647: as
   /// `Activate` is checked, and `Error::kOutOfRange` for any other item.
   [[nodiscard]] std::expected<void, Error> Pick(std::size_t app,

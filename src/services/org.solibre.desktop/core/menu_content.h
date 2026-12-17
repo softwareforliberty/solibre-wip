@@ -38,11 +38,12 @@ struct Menu {
 /// The System menu, `Solibre`, with its one item, `About Solibre` (R24).
 [[nodiscard]] Menu SystemMenu();
 
-/// The app menu of the app `name`: its About, Settings, which is enabled only
-/// when the app `handles_settings`, and Quit, which reads `Force Quit` while
-/// the app is `not_responding` (R25).
+/// The app menu of the app `name`: its About, which is disabled once the app
+/// has `gone`, having no process to show it (toolkit-parts R32), Settings,
+/// which is enabled only when the app `handles_settings`, and Quit, which
+/// reads `Force Quit` while the app is `not_responding` (R25).
 [[nodiscard]] Menu AppMenu(std::string_view name, bool handles_settings,
-                           bool not_responding);
+                           bool not_responding, bool gone);
 
 }  // namespace solibre::desktop
 

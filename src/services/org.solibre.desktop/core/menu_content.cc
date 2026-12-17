@@ -26,10 +26,10 @@ Menu SystemMenu() {
   return Menu{kSystemTitle, {{kAboutItem, "About Solibre", true, {}}}};
 }
 
-Menu AppMenu(std::string_view name, bool handles_settings,
-             bool not_responding) {
+Menu AppMenu(std::string_view name, bool handles_settings, bool not_responding,
+             bool gone) {
   return Menu{std::string(name),
-              {{kAboutItem, With("About ", name), true, {}},
+              {{kAboutItem, With("About ", name), !gone, {}},
                Separator(),
                {kSettingsItem, kSettingsTitle, handles_settings, "Super+,"},
                Separator(),

@@ -34,8 +34,8 @@ Demo`, each with its shortcut where it has one. Move the pointer along the bar
 and the next menu opens in its place. Press Escape, or click anywhere else, to
 close it.
 
-Click `About Toolkit Demo` to open a small window with the app's icon, name and
-id. Its close button closes it.
+Click `About Toolkit Demo`: the demo shows its own small About window with its
+icon, name and manifest details. Its close button closes it.
 
 ## 5. Close a window, then bring it back
 

@@ -20,8 +20,9 @@ app closes it.
 
 `Settings…` is enabled only while the app handles Settings. A disabled item or a
 separator does nothing when clicked. The menus open for an app that is not
-responding, paused or gone; About and Quit act at once, and an app's own item
-waits for the app.
+responding, paused or gone; Quit acts at once, and an app's own item, its
+Settings and its About wait for the app. `About <name>` is disabled while the app
+is gone.
 
 ## The dock
 
@@ -42,9 +43,10 @@ none.
 
 ## The About windows
 
-320 by 220 units, not resizable, at most one open. `About Solibre` shows the
-name, the edition (left out when none is named) and the Linux release and
-machine. `About <name>` shows the app's icon, name and id.
+`About Solibre` is the desktop's own window: 320 by 220 units, not resizable, at
+most one open, showing the name, the edition (left out when none is named) and
+the Linux release and machine. An app's About is the app's own window, which the
+toolkit makes.
 
 ## Shortcuts
 

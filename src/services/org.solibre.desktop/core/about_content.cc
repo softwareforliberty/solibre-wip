@@ -40,16 +40,4 @@ AboutContent SystemAbout(const SystemInfo &info) {
   return about;
 }
 
-AboutContent AppAbout(std::string_view name, std::string_view id,
-                      std::string_view bundle, std::string_view icon) {
-  AboutContent about;
-  about.title = "About " + std::string(name);
-  about.heading = std::string(name);
-  about.lines = {std::string(id)};
-  about.app = true;
-  about.bundle = std::string(bundle);
-  about.icon = std::string(icon);
-  return about;
-}
-
 }  // namespace solibre::desktop

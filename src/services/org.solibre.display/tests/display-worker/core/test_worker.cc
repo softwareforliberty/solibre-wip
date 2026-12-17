@@ -2918,7 +2918,7 @@ void TestADesktopMenuReportsPicksAndEscapeAndStaysOpen() {
 
 // Covers: toolkit-parts R27: a window of another kind with items is a
 // protocol error, and no node message names a built menu. A `menu` window
-// with none is built by its app until the toolkit sends items.
+// with no item is one too.
 void TestAMenuWindowHasItsItemsAndNoOtherWindowHasAny() {
   DesktopRig rig;
   MakeABarAndAnAnchoredMenu(rig.worker);
@@ -2928,6 +2928,9 @@ void TestAMenuWindowHasItsItemsAndNoOtherWindowHasAny() {
   auto add = Added(40, app::NodeKind::kBox);
   add.window = 2;
   Expect(!rig.worker.OnApp(add).has_value());
+  const app::CreateWindow bare{
+      5, "menu", 0, 0, 64, 64, false, app::WindowKind::kMenu, 0, 0, 3};
+  Expect(!rig.worker.OnApp(bare).has_value());
 }
 
 // A window with a button and a joined field, 7, both focused and shown, and

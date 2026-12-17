@@ -80,6 +80,10 @@ class SOLIBRE_TOOLKIT_EXPORT Desktop final {
   /// Asks the core to open Settings of the app at the place in dock order,
   /// checked as `Activate` is.
   [[nodiscard]] std::expected<void, Error> OpenSettings(std::size_t app);
+  /// Asks the core to have the app at the place in dock order show its About
+  /// window (toolkit-parts R32): the app is sent `about`, which a busy or hung
+  /// app keeps one of. Checked as `Activate` is.
+  [[nodiscard]] std::expected<void, Error> ShowAbout(std::size_t app);
   /// Asks the core to pick the item, 1 to 2147483647, of the app at the place
   /// in dock order: `Error::kOutOfRange` for any other item, and checked as
   /// `Activate` is.
@@ -98,26 +102,18 @@ class SOLIBRE_TOOLKIT_EXPORT Desktop final {
   [[nodiscard]] std::expected<std::reference_wrapper<Window>, Error>
   CreateWindow(DesktopWindowKind kind, Point at, Size size);
 
-  /// Makes a menu window below `anchor`, a widget of the bar's window, sized
-  /// to its content, which takes keyboard focus. `Error::kAnchorNotInBar`
-  /// for any other widget and `Error::kTooManyDesktopWindows` for a third
-  /// menu, making nothing.
-  [[nodiscard]] std::expected<std::reference_wrapper<Window>, Error>
-  CreateMenuWindow(const Widget &anchor);
-  /// Makes a menu window below `anchor` that shows the items of `menu`, a
-  /// `PopUpMenu<T>`'s `Core()`, sized to them, which takes keyboard focus
-  /// (toolkit-parts R27). Its picks and Escape come back as `menu`'s answer:
-  /// the item's value, or none for Escape. Refused as the call without a menu
-  /// is, and with `Error::kOutOfRange` for a menu with no item.
+  /// Makes a menu window below `anchor`, a widget of the bar's window, that
+  /// shows the items of `menu`, a `PopUpMenu<T>`'s `Core()`, sized to them,
+  /// which takes keyboard focus (toolkit-parts R27). Its picks and Escape
+  /// come back as `menu`'s answer: the item's value, or none for Escape.
+  /// `Error::kAnchorNotInBar` for any other widget, `Error::kOutOfRange` for a
+  /// menu with no item and `Error::kTooManyDesktopWindows` for a third menu,
+  /// making nothing.
   [[nodiscard]] std::expected<std::reference_wrapper<Window>, Error>
   CreateMenuWindow(const Widget &anchor, PopUpMenuCore &menu);
 
  private:
   [[nodiscard]] std::expected<void, Error> Ready() const;
-  // The menu window below `anchor`, over the items of `menu` when there is one.
-  [[nodiscard]] std::expected<std::reference_wrapper<Window>, Error> MenuWindow(
-      const Widget &anchor, PopUpMenuCore *menu);
-
   Application *application_;
   detail::DesktopEvents *events_;
   detail::DesktopPort *requests_;

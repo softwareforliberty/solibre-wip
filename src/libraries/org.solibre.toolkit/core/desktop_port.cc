@@ -48,6 +48,13 @@ std::expected<void, Error> DesktopPort::OpenSettings(std::size_t app) {
   return Queue(app::OpenSettings{static_cast<std::uint32_t>(app)});
 }
 
+std::expected<void, Error> DesktopPort::OpenAbout(std::size_t app) {
+  if (!Within(app::kOpenAboutApp, app)) {
+    return std::unexpected(Error::kOutOfRange);
+  }
+  return Queue(app::OpenAbout{static_cast<std::uint32_t>(app)});
+}
+
 std::expected<void, Error> DesktopPort::Pick(std::size_t app,
                                              std::uint32_t item) {
   if (!Within(app::kPickApp, app) || !Within(app::kPickItem, item)) {

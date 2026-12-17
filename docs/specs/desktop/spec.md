@@ -400,6 +400,10 @@ developer through `make run` and `make smoke-test`.
   windows, at most one open: picking its About again raises and focuses
   it, and picking another About closes it and opens that one. Its close
   button closes it, and it stays open when its app stops running.
+  Now: toolkit-parts R32, R34: only About Solibre is the desktop's window;
+  an app's `About <name>` asks the app (`Desktop::ShowAbout(app)`, the core's
+  `open-about`, which the app is sent as `about`, as `settings` is) and is
+  disabled while the app is gone (R28).
 
 ### Screen edges and windows
 
@@ -435,7 +439,8 @@ developer through `make run` and `make smoke-test`.
   `librsvg2-bin` (librsvg 2.58.0), pinned as its other packages are
   (source: research/rsvg-convert.md).
 - **R45:** The icons are original SVGs drawn for this task: the desktop's
-  `app`, Files' `files`, `folder` and `document`, and the demo's `demo`.
+  `app`, Files' `files`, `folder` and `document`, and the demo's `demo`
+  (Now: toolkit-parts R29: `app` is the toolkit's, in its bundle).
   They hold no text, so their rasters don't depend on the host's fonts
   (source: research/rsvg-convert.md).
 - **R71:** No check needs the build's icon rasters to be the same bytes on
@@ -759,6 +764,9 @@ Each title is a button 27 high, above the line, with `padding-left` and
 open menu's title has fill `menubar.title.fill.open`. A press on the bar
 outside a title reaches the desktop, for R26.
 
+Now: toolkit-parts R28 (Menu bar): the line along its bottom is a toolkit
+`Separator` in `menubar.border`; the look is unchanged.
+
 ### Menus
 
 A `menu` window with its left at its title's left and its top at 28, moved
@@ -787,6 +795,12 @@ in this look; a menu is at most 480 units wide, an item's title, then its
 shortcut, cut to fit ending in an ellipsis. The worker reports a pick and
 Escape as `pop-up-answer`, and the desktop closes the window.
 
+Now: toolkit-parts R27 (Menus): each menu is a `PopUpMenu` over
+`Desktop::CreateMenuWindow(anchor, menu)`, whose answer is the row picked or
+none for Escape or any other closing the worker reports; the item titles are
+cut to the pop-up menu's 64 bytes and its shortcuts to 16. A menu window has
+its items, and none is built from widgets.
+
 ### Dock
 
 A `dock` window centred along the screen's bottom, 4 units above its edge,
@@ -800,6 +814,10 @@ name. A tile with no
 background has fill `dock.tile.hover` while hovered and
 `dock.tile.pressed` while pressed.
 
+Now: toolkit-parts R30 (Dock): each tile is a toolkit `IconTile` over the
+app's `AppIcon`, 48 units across, with the look above unchanged: its side the
+icon's and 8, radius 12, padding 4, and its fill set from R37's background.
+
 ### About windows
 
 320 × 220, not resizable, titled `About Solibre` or `About <name>`, holding
@@ -809,6 +827,11 @@ a column centred both ways, gap `card.gap`, fill `card.fill`:
 | --- | --- |
 | About Solibre | `Solibre` in `font.title`, `text.title`; then `Edition <edition id>`, left out when the command line names no edition, and `Linux <release> <machine>`, from the kernel command line and `uname`, in `font.body`, `text.secondary` |
 | About an app | its icon, 48 × 48; its name in `font.title`, `text.title`; its id in `font.body`, `text.secondary` |
+
+Now: toolkit-parts R33, R34: the desktop keeps only About Solibre. An app's
+About is the app's own window, shown by the toolkit in the app's process when
+the app is sent `about` (R39's `open-about`), as toolkit-parts' About window
+says; the row "About an app" is that window's, not the desktop's.
 
 ### Files window
 
@@ -873,7 +896,7 @@ Added to toolkit-demo's [Toolkit API](../toolkit-demo/spec.md#toolkit-api):
 | `List` | `OnRowDropped(row)`, called with a row's number just before the list destroys the widget its builder made for that row, as the worker stops wanting it or a smaller `SetRowCount` takes it, and for a widget the list can't place, whose destruction has begun by then; so an app holding that widget can forget it; not called when the list itself is destroyed |
 | `Button` | `OnClicked(handler(count))` as well as toolkit-demo's `OnClicked(handler)`, the handler taking a `std::uint32_t` click count (R73: 1 for a click, 2 for the second of a double click, up to 255), each click delivered at once; the handler given last, of either form, is the one that runs, and the plain one runs once per click whatever its count (Now: toolkit-parts R4: the handler is given a `Click` holding the count and the held `Modifiers`); `SetContent(widget)`, replacing the button's text with `widget` (such as a `Row` of an image and a label), which `SetText` replaces again; a control anywhere in it gives `kControlUnderButton`; `SetFill` (as `Column`'s, its hovered, pressed and disabled looks resolved from that role as the worker resolves a button's), `SetRadius`, `SetPadding`; `OnHovered(bool)`, called with true when the pointer comes onto the button and false when it leaves (`hovered`) |
 | `Window` | `SetTitle(title)` (`set-title`; a title `create-window` wouldn't take gives `kOutOfRange`); `OnKey` (the `key` message's `keysym`, `text`, `pressed` and `repeat`, for each key toolkit-demo R26 and this spec's R29 don't take, while it has keyboard focus), `OnFocused` (`focus`'s `focused`, false too when an open menu takes keyboard focus, R35) |
-| `Desktop` (`solibre/toolkit/desktop.h`) | made from a connected `Application`; `OnFoundApp`, `OnAppState`, `OnFocusedApp` (the focused app, its Settings state and its further menus), each first given what came before it (R51), and `OnDismiss`; `Activate`, `QuitApp`, `OpenSettings`, `Pick`; `RaiseWindow(window)` (`raise-window`, R39; a `bar`, `dock` or `menu` window gives `kOutOfRange`); `CreateWindow(kind, at, size)` making a `bar` or `dock` window at a place; `CreateMenuWindow(anchor)` making a `menu` window anchored to a widget of the `bar` window ([Menus](#menus)), giving `kAnchorNotInBar` for a widget outside it; a second `bar` or `dock`, or a third `menu`, gives `kTooManyDesktopWindows` ([Limits](#limits)); each failing call making nothing |
+| `Desktop` (`solibre/toolkit/desktop.h`) | made from a connected `Application`; `OnFoundApp`, `OnAppState`, `OnFocusedApp` (the focused app, its Settings state and its further menus), each first given what came before it (R51), and `OnDismiss`; `Activate`, `QuitApp`, `OpenSettings`, `ShowAbout(app)` (Now: toolkit-parts R32: `open-about`), `Pick`; `RaiseWindow(window)` (`raise-window`, R39; a `bar`, `dock` or `menu` window gives `kOutOfRange`); `CreateWindow(kind, at, size)` making a `bar` or `dock` window at a place; `CreateMenuWindow(anchor, menu)` (Now: toolkit-parts R27: the call has no form without a pop-up menu) making a `menu` window anchored to a widget of the `bar` window ([Menus](#menus)), giving `kAnchorNotInBar` for a widget outside it; a second `bar` or `dock`, or a third `menu`, gives `kTooManyDesktopWindows` ([Limits](#limits)); each failing call making nothing |
 | `Error` | gains `kNotDesktop` (R51), `kIconUnreadable`, `kAnchorNotInBar` and `kTooManyDesktopWindows`; for R49, `kTooManyMenus` (a ninth further menu), `kMenuTitleInvalid` (a menu title that isn't 1 to 64 bytes of display text), `kTooManyMenuItems` (a 33rd item, separators counted), `kMenuItemInvalid` (an item id above 2³¹ − 1, or a title that isn't at most 64 bytes of display text, or isn't empty for a separator), `kMenuItemRepeated` (an item id another item of the app has), `kShortcutInvalid` (a shortcut [Limits](#limits) doesn't allow, `Super+Q` and `Super+W` included) and `kShortcutRepeated` (one another item of the app has); `kWindowTooSmall` (a `bar`, `dock` or unanchored `menu` window of width or height 0, or a normal one below its minimum size, R35) |
 
 Now: text-editor (Toolkit API): `TextArea`, `AreaText`, `Application`'s
@@ -988,7 +1011,7 @@ toolkit-demo's Component docs say.
 | `menus` | 320 × 240: an app menu with Settings disabled, an item hovered and `Force Quit`; Files' `File` menu |
 | `dock` | 200 × 72: two tiles, one `dock.running`, one `dock.active`, at scales 1 and 2 |
 | `alpha surface` | 128 × 64: an alpha icon over two fills |
-| `about` | both About windows |
+| `about` | About Solibre (Now: toolkit-parts R34: an app's About is its own, the toolkit's `about window` case) |
 | `files home`, `files empty`, `files error` | Files' window on a fake folder, each drawn twice: as first shown, which is the reference, and after the window has shown another of the three and come back, which is the same below the toolbar (its Back and Forward buttons say where the window has been), so the header row and the list or message are each there once; the home case also writes `files-boxes.txt`, the `documents` row, the `‹` button and the sidebar's `Documents` by name, in screen pixels at scale 2 from the window's content box's corner, as `files browse` clicks them |
 | `desktop scale 2` | 1280 × 800 units, the smoke boot's screen, at scale 2: the bar, the dock and Files' window; writes `desktop-boxes.txt`, each tile, bar title and menu item by name. Now: text-editor R40: the dock has three tiles, Files, Text Editor and the demo in dock order, and the boxes file names `tile-text-editor` too. Now: system-settings R29: four tiles, Files, System Settings, Text Editor and the demo, and the boxes file names `tile-system-settings` too. Now: spreadsheet R43: five tiles, Files, Spreadsheet, System Settings, Text Editor and the demo, and the boxes file names `tile-spreadsheet` too |
 
@@ -1306,4 +1329,7 @@ None.
 | 2026-12-16 | R5, Manifest | `Now: toolkit-parts R31` rows: the About values `version`, `build`, `developer`, `summary`, `copyright`, `license`, `credits`, `website`, `support` and `issues`, and the desktop's `open-about` reaches a running app as `about` (R32) | toolkit-parts R31, R32 (build batch 2). |
 | 2026-12-16 | Menus | `Now: toolkit-parts R24, R27` line: a `menu` window is built by the worker from its items, at most 480 units wide with an ellipsis, and reports picks and Escape | toolkit-parts R24, R27 (build batch 3). |
 | 2026-12-17 | Toolkit API | `Now: toolkit-parts R4` note: `Button::OnClicked`'s handler is given a `Click` holding the count and the held `Modifiers` | toolkit-parts R4 (build batch 5) |
+| 2026-12-17 | Menu bar, Menus, Toolkit API | `Now: toolkit-parts R27, R28` lines: the menus are pop-up menus over `CreateMenuWindow(anchor, menu)`, the bar's bottom line a `Separator`, and `CreateMenuWindow(anchor)` goes | toolkit-parts R27, R28 (build batch 7, entry 7.1) |
+| 2026-12-17 | R45, Dock | `Now: toolkit-parts R29, R30` lines: the dock's tiles are `IconTile`s over `AppIcon`, and the generic `app` icon is the toolkit's | toolkit-parts R29, R30 (build batch 7, entry 7.2) |
+| 2026-12-17 | R39, About windows, Reference cases, Toolkit API | `Now: toolkit-parts R32, R34` lines: only About Solibre is the desktop's window, an app's `About <name>` is `Desktop::ShowAbout(app)` and disabled while the app is gone, the `about` case shows About Solibre alone | toolkit-parts R32, R33, R34 (build batch 7, entry 7.3) |
 | 2026-12-17 | Edition layout | `Now: toolkit-parts R29` line: the generic app icon's two rasters move from the desktop's `icons/` to the toolkit's bundle | toolkit-parts R29 (build batch 6, entry 6.7) |

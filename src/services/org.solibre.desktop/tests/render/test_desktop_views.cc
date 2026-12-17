@@ -16,6 +16,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "../../../../../tests/support/check.h"
@@ -71,7 +72,6 @@ using solibre::toolkit::testing::BoxOf;
 using solibre::toolkit::testing::Click;
 using solibre::toolkit::testing::Joined;
 using solibre::toolkit::testing::Loopback;
-using solibre::toolkit::testing::ParentOf;
 // jscpd:ignore-end
 using solibre::toolkit::testing::Stage;
 using solibre::toolkit::testing::StageOptions;
@@ -281,13 +281,31 @@ Announced Need(const FakeWorkerOutput &output, const std::string &what) {
   return found.value_or(Announced{});
 }
 
+// The node of `window`'s text `text` in the scene the worker holds, whoever
+// built it (the toolkit's widgets for the bar, the worker for a menu from its
+// items); 0 when it has none.
+std::uint32_t TextIn(Rig &rig, const Announced &window,
+                     const std::string &text) {
+  const auto *held = rig.Loop().Mirror().Committed(window.id);
+  Expect(held != nullptr);
+  std::uint32_t found = 0;
+  for (const NodeId id : held->tree.Ids()) {
+    const auto *props =
+        std::get_if<solibre::display::TextProps>(&held->tree.Find(id)->props);
+    if (props != nullptr && props->text == text) {
+      found = id;
+    }
+  }
+  return found;
+}
+
 // The node `levels` above the text, in `window`: the button that holds a
 // title is one above its label, and an item two.
 std::uint32_t AboveText(Rig &rig, const Announced &window,
                         const std::string &text, int levels) {
-  std::uint32_t node = TextNode(rig.Loop(), text, window.id);
+  std::uint32_t node = TextIn(rig, window, text);
   for (int level = 0; level < levels; ++level) {
-    node = ParentOf(rig.Loop(), node, window.id);
+    node = rig.Loop().Mirror().Committed(window.id)->tree.Find(node)->parent;
   }
   Expect(node != 0);
   return node;
@@ -387,9 +405,9 @@ void TestAPressOnATitleOpensItsMenuBelowItAndAnotherPressClosesIt() {
     Expect(menu.y == 28);
     Expect(menu.x > 8);
     Expect(menu.width >= 160);
-    Expect(TextNode(rig.Loop(), "About Demo", menu.id) != 0);
-    Expect(TextNode(rig.Loop(), "Quit Demo", menu.id) != 0);
-    Expect(TextNode(rig.Loop(), "Super+Q", menu.id) != 0);
+    Expect(TextIn(rig, menu, "About Demo") != 0);
+    Expect(TextIn(rig, menu, "Quit Demo") != 0);
+    Expect(TextIn(rig, menu, "Super+Q") != 0);
     ClickTitle(rig, "Demo");
   });
   Expect(rig.Run() == 1);
@@ -407,7 +425,7 @@ void TestThePointerOntoAnotherTitleSwitchesTheMenu() {
   Expect(rig.Run() == 1);
   const Announced second = Need(rig.Output(), "menu");
   Expect(second.x == 8);
-  Expect(TextNode(rig.Loop(), "About Solibre", second.id) != 0);
+  Expect(TextIn(rig, second, "About Solibre") != 0);
   const std::vector<Announced> all = Windows(rig.Output());
   std::size_t menus = 0;
   for (const Announced &window : all) {
@@ -499,9 +517,9 @@ void TestAPressOnATileActivatesItsAppUnlessAMenuIsOpen() {
 }
 
 // Covers: desktop R39: About Solibre opens a window with its title, the
-// edition and the kernel; picking it again raises it, and another About
-// closes it and opens its own; its close button closes it.
-void TestOnlyOneAboutIsOpenAndItsCloseButtonClosesIt() {
+// edition and the kernel; picking it again raises it; its close button closes
+// it, and picking it again opens it again.
+void TestAboutSolibreIsOneWindowAndItsCloseButtonClosesIt() {
   Rig rig;
   FocusDemoThenClickTitle(rig, "Solibre");
   rig.Loop().Then([&rig] { ClickItem(rig, "About Solibre"); });
@@ -518,28 +536,37 @@ void TestOnlyOneAboutIsOpenAndItsCloseButtonClosesIt() {
     const Announced about = Need(rig.Output(), "About Solibre");
     Expect(rig.Output().Count("core raise-window " +
                               std::to_string(about.id)) == 1);
-    ClickTitle(rig, "Demo");
+    Expect(rig.Worker().Core().OnCore(worker_if::Close{about.id}).has_value());
   });
+  rig.Loop().Then([&rig] {
+    Expect(Gone(rig.Output(), Need(rig.Output(), "About Solibre").id));
+    ClickTitle(rig, "Solibre");
+  });
+  rig.Loop().Then([&rig] { ClickItem(rig, "About Solibre"); });
+  Expect(rig.Run() == 1);
+  std::size_t shown = 0;
+  for (const Announced &window : Windows(rig.Output())) {
+    shown += window.title == "About Solibre" ? 1 : 0;
+  }
+  Expect(shown == 2);
+}
+
+// Covers: toolkit-parts R32, desktop R39: an app's `About <name>` asks the
+// core to open that app's About, which the app shows itself: the desktop opens
+// no window, and the item is disabled while the app is gone.
+void TestAnAppsAboutIsAskedOfTheAppAndOpensNoDesktopWindow() {
+  Rig rig;
+  FocusDemoThenClickTitle(rig, "Demo");
   rig.Loop().Then([&rig] { ClickItem(rig, "About Demo"); });
   rig.Loop().Then([&rig] {
-    const Announced first = Need(rig.Output(), "About Solibre");
-    Expect(Gone(rig.Output(), first.id));
-    const Announced second = Need(rig.Output(), "About Demo");
-    Expect(TextNode(rig.Loop(), "org.solibre.demo", second.id) != 0);
-    Expect(rig.Worker().Core().OnCore(worker_if::Close{second.id}).has_value());
-  });
-  rig.Loop().Then([&rig] {
-    const Announced second = Need(rig.Output(), "About Demo");
-    Expect(Gone(rig.Output(), second.id));
+    TellState(rig.Worker(), 1, worker_if::RunState::kStopped);
     ClickTitle(rig, "Demo");
   });
   rig.Loop().Then([&rig] { ClickItem(rig, "About Demo"); });
   Expect(rig.Run() == 1);
-  std::size_t shown = 0;
-  for (const Announced &window : Windows(rig.Output())) {
-    shown += window.title == "About Demo" ? 1 : 0;
-  }
-  Expect(shown == 2);
+  Expect(rig.Output().Count("core open-about 1") == 1);
+  Expect(!LastOf(rig.Output(), "About Demo"));
+  Expect(rig.Loop().Rejected().empty());
 }
 
 // Covers: desktop R36: a new screen size closes the bar and the dock and makes
@@ -572,7 +599,27 @@ void TestTheOpenAppMenuFollowsItsAppsState() {
   });
   Expect(rig.Run() == 1);
   const Announced menu = Need(rig.Output(), "menu");
-  Expect(TextNode(rig.Loop(), "Force Quit Demo", menu.id) != 0);
+  Expect(TextIn(rig, menu, "Force Quit Demo") != 0);
+  Expect(rig.Loop().Rejected().empty());
+}
+
+// Covers: desktop R24, toolkit-parts R27: a menu is at most 480 units wide, a
+// title longer than that cut to fit; the item still picks.
+void TestAMenuWithAVeryLongTitleIsCutAt480Units() {
+  Rig rig;
+  const std::string name(50, 'W');
+  rig.Loop().Then([&rig, &name] {
+    Expect(rig.Worker()
+               .Core()
+               .OnCore(worker_if::FoundApp{0, 1, "org.example.long", name,
+                                           kDemoBundle, "demo"})
+               .has_value());
+    TellFocus(rig.Worker(), 0, true);
+  });
+  rig.Loop().Then([&rig, &name] { ClickTitle(rig, name); });
+  Expect(rig.Run() == 1);
+  const Announced menu = Need(rig.Output(), "menu");
+  Expect(menu.width == 480);
   Expect(rig.Loop().Rejected().empty());
 }
 
@@ -642,7 +689,7 @@ void TestTheMenusCaseMatchesItsReference() {
   rig.Loop().Then([&rig] { ClickTitle(rig, "Demo"); });
   rig.Loop().Then([&rig, &canvas] {
     const Announced menu = Need(rig.Output(), "menu");
-    Expect(TextNode(rig.Loop(), "Force Quit Demo", menu.id) != 0);
+    Expect(TextIn(rig, menu, "Force Quit Demo") != 0);
     const NodeId hovered = AboveText(rig, menu, "About Demo", 2);
     Place(canvas, rig.Drawn(menu, Variant::kLight, hovered), 0, 0);
     TellFocus(rig.Worker(), 0, false, FilesMenu());
@@ -678,23 +725,16 @@ void TestTheDockCaseMatchesItsReferenceAtBothScales() {
   }
 }
 
-// Covers: desktop R39, R69, Reference cases: both About windows, side by
-// side.
+// Covers: desktop R39, R69, Reference cases: About Solibre.
 void TestTheAboutCaseMatchesItsReference() {
   Rig rig;
-  Image canvas = Canvas(640, 220);
+  Image canvas = Canvas(320, 220);
   FocusDemoThenClickTitle(rig, "Solibre");
   rig.Loop().Then([&rig] { ClickItem(rig, "About Solibre"); });
   rig.Loop().Then([&rig, &canvas] {
     Place(canvas,
           rig.Drawn(Need(rig.Output(), "About Solibre"), Variant::kLight), 0,
           0);
-    ClickTitle(rig, "Demo");
-  });
-  rig.Loop().Then([&rig] { ClickItem(rig, "About Demo"); });
-  rig.Loop().Then([&rig, &canvas] {
-    Place(canvas, rig.Drawn(Need(rig.Output(), "About Demo"), Variant::kLight),
-          320, 0);
   });
   Expect(rig.Run() == 1);
   Expect(MatchesReference("about", canvas));
@@ -861,9 +901,11 @@ int main() {
   TestAPressOnTheBarOutsideATitleAndEscapeCloseTheMenu();
   TestAnEnabledItemPicksAndADisabledOneDoesNothing();
   TestAPressOnATileActivatesItsAppUnlessAMenuIsOpen();
-  TestOnlyOneAboutIsOpenAndItsCloseButtonClosesIt();
+  TestAboutSolibreIsOneWindowAndItsCloseButtonClosesIt();
+  TestAnAppsAboutIsAskedOfTheAppAndOpensNoDesktopWindow();
   TestANewScreenSizeMakesTheBarAndTheDockAgain();
   TestTheOpenAppMenuFollowsItsAppsState();
+  TestAMenuWithAVeryLongTitleIsCutAt480Units();
   TestTheMenuBarCaseMatchesItsReference();
   TestTheMenusCaseMatchesItsReference();
   TestTheDockCaseMatchesItsReferenceAtBothScales();

@@ -2677,8 +2677,8 @@ void TestAMenuWindowIsBuiltFromItsItems() {
   SceneTrees trees = ForTheDesktop();
   app::CreateWindow bare{1, "t", 100, 28, 64, 64, false, app::WindowKind::kMenu,
                          0, 0,   -1};
-  // Until the desktop's toolkit sends items, a bare menu takes node messages.
-  Expect(Says(trees, bare) == "ok");
+  // A menu with no items is refused: its tree is built from them.
+  Expect(Says(trees, bare) != "ok");
   app::CreateWindow normal{1, "t", 100, 80, 64, 64, false};
   normal.items = {{1, "Item", true, ""}};
   Expect(Says(trees, normal) != "ok");

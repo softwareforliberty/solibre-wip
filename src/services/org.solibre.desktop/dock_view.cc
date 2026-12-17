@@ -8,8 +8,8 @@
 
 #include <solibre/toolkit/app_icon.h>
 #include <solibre/toolkit/application.h>
-#include <solibre/toolkit/button.h>
 #include <solibre/toolkit/desktop.h>
+#include <solibre/toolkit/error.h>
 #include <solibre/toolkit/row.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/window.h>
@@ -19,15 +19,14 @@
 
 namespace solibre::desktop {
 
+using toolkit::Ignore;
+
 namespace {
 
-// The sizes of Dock, in units: the root's padding and gap, a tile's side, its
-// padding (which leaves the icon its 48 by 48) and its corners' radius.
+// The sizes of Dock, in units: the root's padding and gap; a tile's side, its
+// padding and its radius are the icon tile's own (56, 4 and 12).
 constexpr int kDockPadding = 4;
 constexpr int kDockGap = 4;
-constexpr int kTileSide = 56;
-constexpr int kTilePadding = 4;
-constexpr int kTileRadius = 12;
 
 // The fill role of a tile (R37): a tile with no background has the role that
 // its hover and pressed states follow.
@@ -68,19 +67,12 @@ bool DockView::Make(const DockModel &model) {
   }
   Ignore(root->get().SetFill("dock.fill"));
   Ignore(root->get().SetBorder("dock.border", 1));
-  Ignore(root->get().SetPadding(Units(kDockPadding)));
-  Ignore(root->get().SetGap(Units(kDockGap)));
+  Ignore(root->get().SetPadding(toolkit::Metric::Units(kDockPadding)));
+  Ignore(root->get().SetGap(toolkit::Metric::Units(kDockGap)));
   for (std::size_t each = 0; each < model.tiles.size(); ++each) {
     const Tile &tile = model.tiles[each];
-    auto button = std::make_unique<toolkit::Button>("");
-    Ignore(button->SetRadius(Units(kTileRadius)));
-    Ignore(button->SetWidth(toolkit::Length::Units(kTileSide)));
-    Ignore(button->SetHeight(toolkit::Length::Units(kTileSide)));
-    Ignore(button->SetPadding(Units(kTilePadding), Units(kTilePadding),
-                              Units(kTilePadding), Units(kTilePadding)));
-    Ignore(button->SetLabel(tile.name));
-    Ignore(button->SetContent(std::make_unique<toolkit::AppIcon>(
-        *application_, tile.bundle, tile.icon, kIconSide)));
+    auto button = std::make_unique<toolkit::IconTile>(
+        *application_, tile.bundle, tile.icon, tile.name, kIconSide);
     button->OnClicked([this, each] { pressed_(each); });
     if (const auto added = root->get().Add(std::move(button))) {
       tiles_.push_back(&added->get());

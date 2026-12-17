@@ -1,5 +1,6 @@
-// What an About window shows (desktop R39, About windows): the system's
-// information, read once by the program, and the lines of each About. Pure.
+// What About Solibre shows (desktop R39, About windows): the system's
+// information, read once by the program, and its lines. An app shows its own
+// About (toolkit-parts R33). Pure.
 #ifndef SOLIBRE_DESKTOP_CORE_ABOUT_CONTENT_H_
 #define SOLIBRE_DESKTOP_CORE_ABOUT_CONTENT_H_
 
@@ -18,16 +19,12 @@ struct SystemInfo {
   std::string machine;
 };
 
-/// What an About window shows: its title, its heading, the lines under it and,
-/// for an app's, the folder and name of its icon (empty for none).
+/// What About Solibre's window shows: its title, its heading and the lines
+/// under it.
 struct AboutContent {
   std::string title;
   std::string heading;
   std::vector<std::string> lines;
-  /// Whether the About is an app's, which shows its icon.
-  bool app = false;
-  std::string bundle;
-  std::string icon;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -38,11 +35,6 @@ struct AboutContent {
 /// About Solibre: `Solibre`, then `Edition <edition>`, left out when there is
 /// no edition, and `Linux <release> <machine>`.
 [[nodiscard]] AboutContent SystemAbout(const SystemInfo &info);
-
-/// About an app: its name, its id under it and its icon.
-[[nodiscard]] AboutContent AppAbout(std::string_view name, std::string_view id,
-                                    std::string_view bundle,
-                                    std::string_view icon);
 
 }  // namespace solibre::desktop
 

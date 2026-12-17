@@ -26,6 +26,7 @@ namespace {
 using solibre::desktop::AboutContent;
 using solibre::desktop::Activate;
 using solibre::desktop::App;
+using solibre::desktop::AskAbout;
 using solibre::desktop::Background;
 using solibre::desktop::BarModel;
 using solibre::desktop::Box;
@@ -407,66 +408,51 @@ void TestAboutSolibreShowsTheSystemsAbout() {
          std::vector<std::string>({"Edition desktop", "Linux 6.12.1 x86_64"}));
 }
 
-void TestAboutAnAppShowsThatAppsAbout() {
+// Covers: toolkit-parts R32, desktop R39: an app's `About <name>` asks for
+// that app's About, which the app shows itself.
+void TestAboutAnAppAsksTheAppForItsAbout() {
   DesktopState state = MakeFocused();
+  state.OnAppState(0, Run::kRunning, 1);
   Ignore(state.PressTitle(1));
 
   const Effects effects = state.PressItem(1, 0);
 
-  Expect(std::holds_alternative<ShowAbout>(effects.request));
-  const AboutContent content = As<ShowAbout>(effects.request).content;
-  Expect(content.title == "About Files");
-  Expect(content.app);
-  Expect(content.lines == std::vector<std::string>({"org.solibre.Files"}));
-  Expect(content.bundle == "/applications/Files.app");
-  Expect(content.icon == "Files");
+  Expect(effects.close_menu);
+  Expect(std::holds_alternative<AskAbout>(effects.request));
+  Expect(As<AskAbout>(effects.request).app == 0);
 }
 
-Effects PickAbout(DesktopState &state, std::size_t title) {
-  Ignore(state.PressTitle(title));
-  return state.PressItem(title, 0);
-}
-
-void TestPickingTheShownAboutAgainRaisesItAndAnotherReplacesIt() {
+// Covers: toolkit-parts R32: an app that has gone has no About to show, so
+// its item is disabled.
+void TestAboutIsDisabledWhileTheAppIsGone() {
   DesktopState state = MakeFocused();
-  Expect(std::holds_alternative<ShowAbout>(PickAbout(state, 1).request));
+  state.OnAppState(0, Run::kStopped, 0);
+  Ignore(state.PressTitle(1));
 
-  Expect(std::holds_alternative<RaiseAbout>(PickAbout(state, 1).request));
-  Expect(std::holds_alternative<RaiseAbout>(PickAbout(state, 1).request));
-  // Another About is shown in place of it.
-  const Effects other = PickAbout(state, 0);
-  Expect(std::holds_alternative<ShowAbout>(other.request));
-  Expect(As<ShowAbout>(other.request).content.title == "About Solibre");
-  Expect(std::holds_alternative<RaiseAbout>(PickAbout(state, 0).request));
+  Expect(!state.MenuAt(1).items.at(0).enabled);
+  ExpectNothing(state.PressItem(1, 0));
 }
 
-void TestAboutOfAnotherAppReplacesTheFirstAppsAbout() {
-  DesktopState state = MakeFocused();
-  Ignore(PickAbout(state, 1));
-  Ignore(state.OnFocusedApp(1, false, {}));
-
-  const Effects effects = PickAbout(state, 1);
-
-  Expect(std::holds_alternative<ShowAbout>(effects.request));
-  Expect(As<ShowAbout>(effects.request).content.title == "About Notes");
+Effects PickSystemAbout(DesktopState &state) {
+  Ignore(state.PressTitle(0));
+  return state.PressItem(0, 0);
 }
 
-void TestAClosedAboutIsShownAgainRatherThanRaised() {
+// Covers: desktop R39: picking About Solibre again raises its window.
+void TestPickingTheShownSystemAboutAgainRaisesIt() {
   DesktopState state = MakeFocused();
-  Ignore(PickAbout(state, 1));
+  Expect(std::holds_alternative<ShowAbout>(PickSystemAbout(state).request));
+
+  Expect(std::holds_alternative<RaiseAbout>(PickSystemAbout(state).request));
+  Expect(std::holds_alternative<RaiseAbout>(PickSystemAbout(state).request));
+}
+
+void TestAClosedSystemAboutIsShownAgainRatherThanRaised() {
+  DesktopState state = MakeFocused();
+  Ignore(PickSystemAbout(state));
   state.OnAboutClosed();
 
-  Expect(std::holds_alternative<ShowAbout>(PickAbout(state, 1).request));
-}
-
-void TestTheAboutOfAnAppThatStopsStaysToBeRaised() {
-  DesktopState state = MakeFocused();
-  state.OnAppState(0, Run::kRunning, 1);
-  Ignore(PickAbout(state, 1));
-
-  state.OnAppState(0, Run::kStopped, 0);
-
-  Expect(std::holds_alternative<RaiseAbout>(PickAbout(state, 1).request));
+  Expect(std::holds_alternative<ShowAbout>(PickSystemAbout(state).request));
 }
 
 // The dock's tiles (R37, R38).
@@ -606,11 +592,10 @@ int main() {
   TestTheAppMenuQuitsAndOpensSettingsOfTheFocusedApp();
   TestSettingsDoesNothingWhileTheAppDoesNotHandleIt();
   TestAboutSolibreShowsTheSystemsAbout();
-  TestAboutAnAppShowsThatAppsAbout();
-  TestPickingTheShownAboutAgainRaisesItAndAnotherReplacesIt();
-  TestAboutOfAnotherAppReplacesTheFirstAppsAbout();
-  TestAClosedAboutIsShownAgainRatherThanRaised();
-  TestTheAboutOfAnAppThatStopsStaysToBeRaised();
+  TestAboutAnAppAsksTheAppForItsAbout();
+  TestAboutIsDisabledWhileTheAppIsGone();
+  TestPickingTheShownSystemAboutAgainRaisesIt();
+  TestAClosedSystemAboutIsShownAgainRatherThanRaised();
   TestATilesBackgroundIsActiveForTheFocusedAppRunningForOneThatRuns();
   TestEachStateButStoppedMakesAnUnfocusedTileRunning();
   TestTheFocusedTilesBackgroundIsActiveWhateverItsState();

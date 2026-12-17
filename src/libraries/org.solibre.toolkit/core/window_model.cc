@@ -904,7 +904,9 @@ std::vector<Outbound> WindowModel::Flush() {
     out.push_back({app::NodeRemove{id_, node}, nullptr});
   }
   removed_.clear();
-  if (!dirty_.empty()) {
+  // A menu window's scene is the worker's, built from its items (R27): the
+  // toolkit sends no node message of it.
+  if (!dirty_.empty() && spec_.items.empty()) {
     for (NodeState *node : Walk()) {
       if (dirty_.contains(node->id_)) {
         Emit(*node, out);
@@ -986,6 +988,9 @@ std::vector<Outbound> WindowModel::Replay() {
   release_after_flush_.clear();
   for (NodeState *node : Walk()) {
     node->props_.seen = 0;
+    if (!spec_.items.empty()) {
+      continue;
+    }
     if (node->id_ != 0) {
       out.push_back({app::NodeAdd{id_, node->id_, node->Parent()->Id(),
                                   NodeKindOf(node->NodeKind()), node->row_, 0},

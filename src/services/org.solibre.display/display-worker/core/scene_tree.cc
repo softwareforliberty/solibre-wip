@@ -412,14 +412,9 @@ namespace {
 
 // Whether the kind is one of the desktop's: a `bar`, a `dock` or a `menu`.
 // R27: a `menu` window has its items, and no other window has any; they are
-// the rules of a pop-up's. TODO(toolkit-parts 7.1): until the desktop's
-// toolkit sends items, a `menu` window with none is built by its app's node
-// messages, as before; then it is refused.
+// the rules of a pop-up's.
 std::optional<std::string> ItemsProblem(const protocol::app::CreateWindow &m) {
   const bool is_menu = m.kind == protocol::app::WindowKind::kMenu;
-  if (is_menu && m.items.empty()) {
-    return std::nullopt;
-  }
   const auto has_items = scene::CheckWindowHasItems(
       is_menu ? scene::WindowKind::kMenu : scene::WindowKind::kNormal,
       !m.items.empty());

@@ -10,6 +10,7 @@
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/desktop.h>
+#include <solibre/toolkit/error.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/widget.h>
 
@@ -21,9 +22,10 @@
 #include "core/menu_content.h"
 #include "dock_view.h"
 #include "menu_view.h"
-#include "view_support.h"
 
 namespace solibre::desktop {
+
+using toolkit::Ignore;
 
 namespace {
 
@@ -77,12 +79,13 @@ DesktopViews::DesktopViews(toolkit::Application &application,
                [this](std::size_t title) { Apply(state_.PressTitle(title)); },
                [this](std::size_t title) { Apply(state_.HoverTitle(title)); },
                [this] { Apply(state_.PressBar()); }}),
-      menu_(desktop, MenuView::Presses{[this](std::size_t row) {
-                                         if (const auto title = state_.Open()) {
-                                           Apply(state_.PressItem(*title, row));
-                                         }
-                                       },
-                                       [this] { Apply(state_.Escape()); }}),
+      menu_(application, desktop,
+            MenuView::Presses{[this](std::size_t row) {
+                                if (const auto title = state_.Open()) {
+                                  Apply(state_.PressItem(*title, row));
+                                }
+                              },
+                              [this] { Apply(state_.Escape()); }}),
       dock_(application, desktop,
             [this](std::size_t tile) { Apply(state_.PressTile(tile)); }),
       about_(application, desktop, [this] { state_.OnAboutClosed(); }) {}
@@ -147,6 +150,8 @@ void DesktopViews::Carry(const Request &request) {
           if (!about_.Show(asked.content)) {
             state_.OnAboutClosed();
           }
+        } else if constexpr (std::is_same_v<Asked, AskAbout>) {
+          Ignore(desktop_->ShowAbout(asked.app));
         } else if constexpr (std::is_same_v<Asked, RaiseAbout>) {
           about_.Raise();
         }

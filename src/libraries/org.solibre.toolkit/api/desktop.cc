@@ -113,6 +113,13 @@ std::expected<void, Error> Desktop::OpenSettings(std::size_t app) {
   return requests_->OpenSettings(app);
 }
 
+std::expected<void, Error> Desktop::ShowAbout(std::size_t app) {
+  if (const auto ready = Ready(); !ready) {
+    return ready;
+  }
+  return requests_->OpenAbout(app);
+}
+
 std::expected<void, Error> Desktop::Pick(std::size_t app, std::uint32_t item) {
   if (const auto ready = Ready(); !ready) {
     return ready;
@@ -144,17 +151,7 @@ std::expected<std::reference_wrapper<Window>, Error> Desktop::CreateWindow(
 }
 
 std::expected<std::reference_wrapper<Window>, Error> Desktop::CreateMenuWindow(
-    const Widget &anchor) {
-  return MenuWindow(anchor, nullptr);
-}
-
-std::expected<std::reference_wrapper<Window>, Error> Desktop::CreateMenuWindow(
     const Widget &anchor, PopUpMenuCore &menu) {
-  return MenuWindow(anchor, &menu);
-}
-
-std::expected<std::reference_wrapper<Window>, Error> Desktop::MenuWindow(
-    const Widget &anchor, PopUpMenuCore *menu) {
   if (const auto ready = Ready(); !ready) {
     return std::unexpected(ready.error());
   }
@@ -162,14 +159,12 @@ std::expected<std::reference_wrapper<Window>, Error> Desktop::MenuWindow(
   if (!spec) {
     return std::unexpected(spec.error());
   }
-  if (menu != nullptr) {
-    if (const auto filled = menu->Fill(*spec); !filled) {
-      return std::unexpected(filled.error());
-    }
+  if (const auto filled = menu.Fill(*spec); !filled) {
+    return std::unexpected(filled.error());
   }
   auto made = detail::CoreAccess::MakeWindow(*application_, *std::move(spec));
-  if (made && menu != nullptr) {
-    menu->Listen(detail::CoreAccess::WindowId(made->get()));
+  if (made) {
+    menu.Listen(detail::CoreAccess::WindowId(made->get()));
   }
   return made;
 }

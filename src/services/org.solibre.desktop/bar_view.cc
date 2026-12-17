@@ -8,11 +8,13 @@
 #include <vector>
 
 // jscpd:ignore-start (each view names the toolkit headers it uses)
-#include <solibre/toolkit/box.h>
 #include <solibre/toolkit/button.h>
 #include <solibre/toolkit/column.h>
 #include <solibre/toolkit/desktop.h>
+#include <solibre/toolkit/error.h>
+#include <solibre/toolkit/label.h>
 #include <solibre/toolkit/row.h>
+#include <solibre/toolkit/separator.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/widget.h>
 #include <solibre/toolkit/window.h>
@@ -23,14 +25,16 @@
 
 namespace solibre::desktop {
 
+using toolkit::Ignore;
+
 namespace {
 
-// The titles are 27 high, above the bar's 1-unit line; each has 10 units of
-// padding at both sides, and the first starts 8 units from the left.
+// The titles are 27 high, above the bar's 1-unit line, a `Separator`; each has
+// 10 units of padding at both sides, and the first starts 8 units from the
+// left.
 constexpr int kTitleHeight = 27;
 constexpr int kTitlePadding = 10;
 constexpr int kBarPadding = 8;
-constexpr int kLineHeight = 1;
 
 // The fills of a title, and the roles of its text: the app menu's title, the
 // second, is bold.
@@ -44,7 +48,7 @@ constexpr std::size_t kAppTitle = 1;
 // A button of the bar: no corner, `kTitleHeight` high, its fill `fill`.
 std::unique_ptr<toolkit::Button> MakeBarButton(const std::string &fill) {
   auto button = std::make_unique<toolkit::Button>("");
-  Ignore(button->SetRadius(Units(0)));
+  Ignore(button->SetRadius(toolkit::Metric::Units(0)));
   Ignore(button->SetHeight(toolkit::Length::Units(kTitleHeight)));
   Ignore(button->SetFill(fill));
   return button;
@@ -77,13 +81,13 @@ bool BarView::Make(const BarModel &model) {
   }
   row_ = &row->get();
   Ignore(row_->SetHeight(toolkit::Length::Units(kTitleHeight)));
-  Ignore(row_->SetPadding(Units(0), Units(0), Units(0), Units(kBarPadding)));
+  Ignore(row_->SetPadding(toolkit::Metric::Units(0), toolkit::Metric::Units(0),
+                          toolkit::Metric::Units(0),
+                          toolkit::Metric::Units(kBarPadding)));
   Ignore(row_->SetAlign(toolkit::Align::kStart));
-  const auto line = root->get().Add(std::make_unique<toolkit::Box>());
-  if (line) {
-    Ignore(line->get().SetHeight(toolkit::Length::Units(kLineHeight)));
-    Ignore(line->get().SetFill("menubar.border"));
-  }
+  auto line = std::make_unique<toolkit::Separator>();
+  Ignore(line->SetColor("menubar.border"));
+  Ignore(root->get().Add(std::move(line)));
   open_ = model.open;
   SetTitles(model.titles);
   return true;
@@ -108,11 +112,14 @@ void BarView::SetTitles(const std::vector<std::string> &titles) {
   titles_.clear();
   for (std::size_t each = 0; each < titles.size(); ++each) {
     auto button = MakeBarButton(kTitleFill);
-    Ignore(button->SetPadding(Units(0), Units(kTitlePadding), Units(0),
-                              Units(kTitlePadding)));
-    Ignore(button->SetContent(
-        MakeLabel(titles[each], each == kAppTitle ? kAppTitleFont : kTitleFont,
-                  kTitleColour)));
+    Ignore(button->SetPadding(
+        toolkit::Metric::Units(0), toolkit::Metric::Units(kTitlePadding),
+        toolkit::Metric::Units(0), toolkit::Metric::Units(kTitlePadding)));
+    if (auto label = toolkit::Label::Styled(
+            titles[each], each == kAppTitle ? kAppTitleFont : kTitleFont,
+            kTitleColour)) {
+      Ignore(button->SetContent(*std::move(label)));
+    }
     button->OnClicked([this, each] { presses_.title(each); });
     Ignore(button->OnHovered([this, each](bool inside) {
       if (inside) {

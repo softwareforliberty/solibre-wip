@@ -54,20 +54,23 @@ void TestEachRequestIsQueuedAsItsMessageInOrder() {
   Expect(port.OpenSettings(5).has_value());
   Expect(port.Pick(6, 70).has_value());
   Expect(port.RaiseWindow(8).has_value());
+  Expect(port.OpenAbout(9).has_value());
 
   const std::vector<Outbound> sent = port.Flush();
-  Expect(sent.size() == 5);
-  Expect(sent.size() == 5 && Is<app::Activate>(sent.at(0)) &&
+  Expect(sent.size() == 6);
+  Expect(sent.size() == 6 && Is<app::Activate>(sent.at(0)) &&
          As<app::Activate>(sent.at(0)).app == 3);
-  Expect(sent.size() == 5 && Is<app::QuitApp>(sent.at(1)) &&
+  Expect(sent.size() == 6 && Is<app::QuitApp>(sent.at(1)) &&
          As<app::QuitApp>(sent.at(1)).app == 4);
-  Expect(sent.size() == 5 && Is<app::OpenSettings>(sent.at(2)) &&
+  Expect(sent.size() == 6 && Is<app::OpenSettings>(sent.at(2)) &&
          As<app::OpenSettings>(sent.at(2)).app == 5);
-  Expect(sent.size() == 5 && Is<app::Pick>(sent.at(3)) &&
+  Expect(sent.size() == 6 && Is<app::Pick>(sent.at(3)) &&
          As<app::Pick>(sent.at(3)).app == 6 &&
          As<app::Pick>(sent.at(3)).item == 70);
-  Expect(sent.size() == 5 && Is<app::RaiseWindow>(sent.at(4)) &&
+  Expect(sent.size() == 6 && Is<app::RaiseWindow>(sent.at(4)) &&
          As<app::RaiseWindow>(sent.at(4)).window == 8);
+  Expect(sent.size() == 6 && Is<app::OpenAbout>(sent.at(5)) &&
+         As<app::OpenAbout>(sent.at(5)).app == 9);
 }
 
 void TestFlushTakesTheRequests() {
@@ -93,6 +96,7 @@ void TestAPlaceOrItemOrWindowOutsideTheBoundsGivesOutOfRange() {
   Expect(Gives(port.Activate(kLastApp + 1), Error::kOutOfRange));
   Expect(Gives(port.QuitApp(kLastApp + 1), Error::kOutOfRange));
   Expect(Gives(port.OpenSettings(kLastApp + 1), Error::kOutOfRange));
+  Expect(Gives(port.OpenAbout(kLastApp + 1), Error::kOutOfRange));
   Expect(Gives(port.Pick(kLastApp + 1, 1), Error::kOutOfRange));
   Expect(Gives(port.Pick(0, 0), Error::kOutOfRange));
   Expect(Gives(port.Pick(0, kLastItem + 1), Error::kOutOfRange));

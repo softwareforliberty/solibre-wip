@@ -56,7 +56,7 @@ Effects DesktopState::OnDismiss() { return CloseOpen(); }
 
 Effects DesktopState::Escape() { return CloseOpen(); }
 
-void DesktopState::OnAboutClosed() { about_.reset(); }
+void DesktopState::OnAboutClosed() { about_shown_ = false; }
 
 bool DesktopState::HasEveryApp() const {
   if (count_ == 0 || apps_.size() != count_) {
@@ -98,7 +98,8 @@ Menu DesktopState::MenuAt(std::size_t title) const {
   }
   if (title == 1) {
     const App &focused = apps_[*app];
-    return AppMenu(focused.name, settings_, focused.run == Run::kNotResponding);
+    return AppMenu(focused.name, settings_, focused.run == Run::kNotResponding,
+                   focused.run == Run::kStopped);
   }
   const std::size_t further = title - 2;
   return further < menus_.size() ? menus_[further] : Menu{};
@@ -158,25 +159,17 @@ Effects DesktopState::HoverTitle(std::size_t title) {
   return open_ && *open_ != title ? PressTitle(title) : Effects{};
 }
 
-Request DesktopState::AboutRequest(const AboutSubject &subject) {
-  if (about_ == subject) {
+Request DesktopState::SystemAboutRequest() {
+  if (about_shown_) {
     return RaiseAbout{};
   }
-  if (subject.of_system) {
-    about_ = subject;
-    return ShowAbout{SystemAbout(info_)};
-  }
-  if (subject.app >= apps_.size()) {
-    return Nothing{};
-  }
-  about_ = subject;
-  const App &app = apps_[subject.app];
-  return ShowAbout{AppAbout(app.name, app.id, app.bundle, app.icon)};
+  about_shown_ = true;
+  return ShowAbout{SystemAbout(info_)};
 }
 
 Request DesktopState::ItemRequest(std::size_t title, std::uint32_t id) {
   if (title == 0) {
-    return AboutRequest(AboutSubject{.of_system = true, .app = 0});
+    return SystemAboutRequest();
   }
   const std::optional<std::size_t> app = FocusedApp();
   if (!app) {
@@ -187,7 +180,7 @@ Request DesktopState::ItemRequest(std::size_t title, std::uint32_t id) {
   }
   switch (id) {
     case kAboutItem:
-      return AboutRequest(AboutSubject{.of_system = false, .app = *app});
+      return AskAbout{*app};
     case kSettingsItem:
       return OpenSettings{*app};
     case kQuitItem:

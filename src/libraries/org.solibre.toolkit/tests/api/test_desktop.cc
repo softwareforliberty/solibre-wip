@@ -36,6 +36,7 @@ namespace {
 // jscpd:ignore-start (each file names the symbols it uses)
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
+using solibre::toolkit::Application;
 using solibre::toolkit::AppRunState;
 using solibre::toolkit::AppStateInfo;
 using solibre::toolkit::Button;
@@ -71,6 +72,13 @@ int RunAfterFirstBatch(Harness &harness, std::function<void()> act,
 }
 
 // A bar window of the desktop, with a button as its content, node 1.
+// A pop-up menu of one item, which a menu window shows.
+std::unique_ptr<PopUpMenu<int>> OneItemMenu(Application &application) {
+  auto menu = std::make_unique<PopUpMenu<int>>(application);
+  Expect(menu->AddItem("Item", "", 1).has_value());
+  return menu;
+}
+
 struct Bar {
   Window *window = nullptr;
   Button *button = nullptr;
@@ -89,11 +97,18 @@ Bar MakeBar(Desktop &desktop) {
   return Bar{&window->get(), button ? &button->get() : nullptr};
 }
 
+// Whether `desktop` makes a menu window anchored to the bar's button.
+bool MakesAMenu(Desktop &desktop, const Bar &bar, PopUpMenu<int> &items) {
+  return bar.button != nullptr &&
+         desktop.CreateMenuWindow(*bar.button, items.Core()).has_value();
+}
+
 // Covers: desktop R51: every call that asks something of the core is refused
 // off the desktop's connection, and sends and makes nothing.
 void TestEveryCallIsRefusedOffTheDesktopsConnection() {
   Harness harness;
   Desktop desktop(harness.App());
+  const auto items = OneItemMenu(harness.App());
   Window &normal = harness.MakeWindow();
   Button *content = nullptr;
   if (auto set = normal.SetContent(std::make_unique<Button>("Button")); set) {
@@ -105,6 +120,7 @@ void TestEveryCallIsRefusedOffTheDesktopsConnection() {
     Expect(Is(desktop.Activate(0), Error::kNotDesktop));
     Expect(Is(desktop.QuitApp(0), Error::kNotDesktop));
     Expect(Is(desktop.OpenSettings(0), Error::kNotDesktop));
+    Expect(Is(desktop.ShowAbout(0), Error::kNotDesktop));
     Expect(Is(desktop.Pick(0, 1), Error::kNotDesktop));
     Expect(Is(desktop.RaiseWindow(normal), Error::kNotDesktop));
     Expect(Is(desktop.CreateWindow(DesktopWindowKind::kBar, {0, 0}, {10, 10}),
@@ -112,7 +128,8 @@ void TestEveryCallIsRefusedOffTheDesktopsConnection() {
     Expect(Is(desktop.CreateWindow(DesktopWindowKind::kDock, {0, 0}, {10, 10}),
               Error::kNotDesktop));
     if (content != nullptr) {
-      Expect(Is(desktop.CreateMenuWindow(*content), Error::kNotDesktop));
+      Expect(Is(desktop.CreateMenuWindow(*content, items->Core()),
+                Error::kNotDesktop));
     }
   });
 
@@ -247,6 +264,7 @@ void TestRequestsAreSentInTheNextTransaction() {
     Expect(desktop.Activate(1).has_value());
     Expect(desktop.QuitApp(2).has_value());
     Expect(desktop.OpenSettings(3).has_value());
+    Expect(desktop.ShowAbout(5).has_value());
     Expect(desktop.Pick(4, 50).has_value());
     Expect(desktop.RaiseWindow(normal).has_value());
     Expect(Is(desktop.Activate(16), Error::kOutOfRange));
@@ -260,6 +278,8 @@ void TestRequestsAreSentInTheNextTransaction() {
   Expect(quits.size() == 1 && quits.front().app == 2);
   const auto settings = SentOf<app::OpenSettings>(harness.Platform());
   Expect(settings.size() == 1 && settings.front().app == 3);
+  const auto abouts = SentOf<app::OpenAbout>(harness.Platform());
+  Expect(abouts.size() == 1 && abouts.front().app == 5);
   const auto picks = SentOf<app::Pick>(harness.Platform());
   Expect(picks.size() == 1 && picks.front().app == 4 &&
          picks.front().item == 50);
@@ -274,6 +294,7 @@ void TestRaisingADesktopWindowGivesOutOfRange() {
   Desktop desktop(harness.App());
 
   const int status = RunAfterHandshake(harness, [&] {
+    const auto items = OneItemMenu(harness.App());
     const Bar bar = MakeBar(desktop);
     auto dock =
         desktop.CreateWindow(DesktopWindowKind::kDock, {0, 700}, {600, 60});
@@ -281,7 +302,7 @@ void TestRaisingADesktopWindowGivesOutOfRange() {
     if (bar.button == nullptr || !dock) {
       return;
     }
-    auto menu = desktop.CreateMenuWindow(*bar.button);
+    auto menu = desktop.CreateMenuWindow(*bar.button, items->Core());
     Expect(menu.has_value());
     Expect(Is(desktop.RaiseWindow(*bar.window), Error::kOutOfRange));
     Expect(Is(desktop.RaiseWindow(dock->get()), Error::kOutOfRange));
@@ -351,15 +372,16 @@ void TestADesktopWindowThatBreaksARuleIsNotMade() {
 void TestAMenuWindowIsAnchoredToAWidgetOfTheBar() {
   Harness harness(true);
   Desktop desktop(harness.App());
+  const auto items = OneItemMenu(harness.App());
 
   const int status = RunAfterHandshake(harness, [&] {
     const Bar bar = MakeBar(desktop);
     if (bar.button == nullptr) {
       return;
     }
-    Expect(desktop.CreateMenuWindow(*bar.button).has_value());
-    Expect(desktop.CreateMenuWindow(*bar.button).has_value());
-    Expect(Is(desktop.CreateMenuWindow(*bar.button),
+    Expect(desktop.CreateMenuWindow(*bar.button, items->Core()).has_value());
+    Expect(desktop.CreateMenuWindow(*bar.button, items->Core()).has_value());
+    Expect(Is(desktop.CreateMenuWindow(*bar.button, items->Core()),
               Error::kTooManyDesktopWindows));
   });
 
@@ -409,6 +431,11 @@ void TestAMenuWindowOverAPopUpMenuCarriesItsItemsAndAnswers() {
   Expect(creations.at(1).kind == app::WindowKind::kMenu);
   Expect(creations.at(1).items.size() == 3);
   Expect(creations.at(1).items.at(2).title == "Third");
+  // The worker builds the menu from the items: the toolkit sends no node
+  // message of window 2 (ADR 0027).
+  for (const auto &set : SentOf<app::SetBox>(harness.Platform())) {
+    Expect(set.window != 2);
+  }
   Expect(answers == (std::vector<std::optional<int>>{30}));
 }
 
@@ -417,6 +444,7 @@ void TestAMenuWindowOverAPopUpMenuCarriesItsItemsAndAnswers() {
 void TestAWidgetOutsideTheBarIsNoAnchor() {
   Harness harness(true);
   Desktop desktop(harness.App());
+  const auto items = OneItemMenu(harness.App());
   Window &normal = harness.MakeWindow();
   auto outside = normal.SetContent(std::make_unique<Button>("Outside"));
   Expect(outside.has_value());
@@ -436,15 +464,15 @@ void TestAWidgetOutsideTheBarIsNoAnchor() {
     if (!tile) {
       return;
     }
-    Expect(
-        Is(desktop.CreateMenuWindow(outside->get()), Error::kAnchorNotInBar));
+    Expect(Is(desktop.CreateMenuWindow(outside->get(), items->Core()),
+              Error::kAnchorNotInBar));
     // Before any bar there is none to anchor to either.
-    Expect(Is(desktop.CreateMenuWindow(tile->get()), Error::kAnchorNotInBar));
+    Expect(Is(desktop.CreateMenuWindow(tile->get(), items->Core()),
+              Error::kAnchorNotInBar));
     const Bar bar = MakeBar(desktop);
-    Expect(Is(desktop.CreateMenuWindow(tile->get()), Error::kAnchorNotInBar));
-    if (bar.button != nullptr) {
-      Expect(desktop.CreateMenuWindow(*bar.button).has_value());
-    }
+    Expect(Is(desktop.CreateMenuWindow(tile->get(), items->Core()),
+              Error::kAnchorNotInBar));
+    Expect(MakesAMenu(desktop, bar, *items));
   });
 
   Expect(status == 1);
@@ -459,11 +487,11 @@ void TestAWidgetInNoWindowIsNoAnchor() {
   const Button loose("Loose");
 
   const int status = RunAfterHandshake(harness, [&] {
+    const auto items = OneItemMenu(harness.App());
     const Bar bar = MakeBar(desktop);
-    Expect(Is(desktop.CreateMenuWindow(loose), Error::kAnchorNotInBar));
-    if (bar.button != nullptr) {
-      Expect(desktop.CreateMenuWindow(*bar.button).has_value());
-    }
+    Expect(Is(desktop.CreateMenuWindow(loose, items->Core()),
+              Error::kAnchorNotInBar));
+    Expect(MakesAMenu(desktop, bar, *items));
   });
 
   Expect(status == 1);

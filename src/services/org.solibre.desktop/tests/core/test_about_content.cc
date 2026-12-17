@@ -13,7 +13,6 @@
 namespace {
 
 using solibre::desktop::AboutContent;
-using solibre::desktop::AppAbout;
 using solibre::desktop::EditionOf;
 using solibre::desktop::SystemAbout;
 using solibre::desktop::SystemInfo;
@@ -49,10 +48,8 @@ void TestAboutSolibreShowsTheEditionAndTheKernel() {
 
   Expect(about.title == "About Solibre");
   Expect(about.heading == "Solibre");
-  Expect(!about.app);
   Expect(about.lines ==
          std::vector<std::string>({"Edition desktop", "Linux 6.12.1 x86_64"}));
-  Expect(about.icon.empty());
 }
 
 void TestAboutSolibreLeavesTheEditionLineOutWithNoEdition() {
@@ -60,25 +57,6 @@ void TestAboutSolibreLeavesTheEditionLineOutWithNoEdition() {
 
   Expect(about.lines == std::vector<std::string>({"Linux 6.12.1 x86_64"}));
   Expect(about.heading == "Solibre");
-}
-
-void TestAnAppsAboutShowsItsNameItsIdAndItsIcon() {
-  const AboutContent about = AppAbout("Files", "org.solibre.files",
-                                      "/applications/files.app", "files");
-
-  Expect(about.title == "About Files");
-  Expect(about.heading == "Files");
-  Expect(about.app);
-  Expect(about.lines == std::vector<std::string>({"org.solibre.files"}));
-  Expect(about.bundle == "/applications/files.app");
-  Expect(about.icon == "files");
-}
-
-void TestAnAppWithNoIconKeepsItEmptySoTheDesktopsOwnIsDrawn() {
-  const AboutContent about = AppAbout("Notes", "org.x.notes", "/b", "");
-
-  Expect(about.app);
-  Expect(about.icon.empty());
 }
 
 }  // namespace
@@ -90,7 +68,5 @@ int main() {
   TestOnlyAWholeWordIsTheKey();
   TestAboutSolibreShowsTheEditionAndTheKernel();
   TestAboutSolibreLeavesTheEditionLineOutWithNoEdition();
-  TestAnAppsAboutShowsItsNameItsIdAndItsIcon();
-  TestAnAppWithNoIconKeepsItEmptySoTheDesktopsOwnIsDrawn();
   return check_status();
 }

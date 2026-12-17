@@ -44,7 +44,7 @@ void TestTheSystemMenuIsSolibreWithOneAboutItem() {
 }
 
 void TestTheAppMenuHoldsAboutSettingsAndQuitBetweenSeparators() {
-  const Menu menu = AppMenu("Files", true, false);
+  const Menu menu = AppMenu("Files", true, false, false);
 
   Expect(menu.title == "Files");
   Expect(menu.items.size() == 5);
@@ -62,12 +62,19 @@ void TestTheAppMenuHoldsAboutSettingsAndQuitBetweenSeparators() {
 }
 
 void TestSettingsIsEnabledOnlyForAnAppThatHandlesIt() {
-  Expect(ItemAt(AppMenu("Files", true, false), 2).enabled);
-  Expect(!ItemAt(AppMenu("Files", false, false), 2).enabled);
+  Expect(ItemAt(AppMenu("Files", true, false, false), 2).enabled);
+  Expect(!ItemAt(AppMenu("Files", false, false, false), 2).enabled);
+}
+
+// Covers: toolkit-parts R32: an app that has gone has no About to show.
+void TestAboutIsDisabledForAnAppThatHasGone() {
+  Expect(ItemAt(AppMenu("Files", true, false, false), 0).enabled);
+  Expect(!ItemAt(AppMenu("Files", true, false, true), 0).enabled);
+  Expect(ItemAt(AppMenu("Files", true, false, true), 4).enabled);
 }
 
 void TestSeparatorsAreNeverEnabledAndAboutAndQuitAlwaysAre() {
-  const Menu menu = AppMenu("Files", false, false);
+  const Menu menu = AppMenu("Files", false, false, false);
 
   Expect(!ItemAt(menu, 1).enabled);
   Expect(!ItemAt(menu, 3).enabled);
@@ -76,7 +83,7 @@ void TestSeparatorsAreNeverEnabledAndAboutAndQuitAlwaysAre() {
 }
 
 void TestQuitReadsForceQuitWhileTheAppDoesNotRespond() {
-  const Menu hung = AppMenu("Files", true, true);
+  const Menu hung = AppMenu("Files", true, true, false);
 
   Expect(ItemAt(hung, 4).title == "Force Quit Files");
   Expect(ItemAt(hung, 4).id == kQuitItem);
@@ -87,7 +94,8 @@ void TestQuitReadsForceQuitWhileTheAppDoesNotRespond() {
 }
 
 void TestTheAppsNameIsTakenAsItIsGiven() {
-  const Menu menu = AppMenu("\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D", false, false);
+  const Menu menu =
+      AppMenu("\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D", false, false, false);
 
   Expect(menu.title == "\xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D");
   Expect(ItemAt(menu, 0).title == "About \xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D");
@@ -101,6 +109,7 @@ int main() {
   TestTheSystemMenuIsSolibreWithOneAboutItem();
   TestTheAppMenuHoldsAboutSettingsAndQuitBetweenSeparators();
   TestSettingsIsEnabledOnlyForAnAppThatHandlesIt();
+  TestAboutIsDisabledForAnAppThatHasGone();
   TestSeparatorsAreNeverEnabledAndAboutAndQuitAlwaysAre();
   TestQuitReadsForceQuitWhileTheAppDoesNotRespond();
   TestTheAppsNameIsTakenAsItIsGiven();

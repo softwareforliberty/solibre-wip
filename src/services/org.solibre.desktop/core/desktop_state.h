@@ -51,14 +51,18 @@ struct Pick {
   std::size_t app = 0;
   std::uint32_t item = 0;
 };
-/// Shows this About window, closing the one shown.
+/// Shows About Solibre's window.
 struct ShowAbout {
   AboutContent content;
+};
+/// Asks the app to show its own About window (toolkit-parts R32).
+struct AskAbout {
+  std::size_t app = 0;
 };
 /// Raises and focuses the About window shown.
 struct RaiseAbout {};
 using Request = std::variant<Nothing, Activate, QuitApp, OpenSettings, Pick,
-                             ShowAbout, RaiseAbout>;
+                             ShowAbout, AskAbout, RaiseAbout>;
 
 /// What the program does after the state changed.
 struct Effects {
@@ -130,14 +134,6 @@ class DesktopState {
   [[nodiscard]] Effects PressBar();
 
  private:
-  /// Which About is shown: the System's, or an app's by its place.
-  struct AboutSubject {
-    bool of_system = false;
-    std::size_t app = 0;
-    friend bool operator==(const AboutSubject &,
-                           const AboutSubject &) = default;
-  };
-
   /// The focused app's index, when it is one the desktop knows.
   [[nodiscard]] std::optional<std::size_t> FocusedApp() const;
   [[nodiscard]] std::vector<std::string> Titles() const;
@@ -150,9 +146,9 @@ class DesktopState {
       const std::vector<std::string> &before);
   /// The request of the item `id` of the menu under `title` (R25, R27).
   [[nodiscard]] Request ItemRequest(std::size_t title, std::uint32_t id);
-  /// The request that shows `subject`'s About, or raises it when it is the
-  /// one shown (R39).
-  [[nodiscard]] Request AboutRequest(const AboutSubject &subject);
+  /// The request that shows About Solibre, or raises its window when it is
+  /// shown (R39).
+  [[nodiscard]] Request SystemAboutRequest();
 
   SystemInfo info_;
   std::vector<App> apps_;
@@ -163,7 +159,7 @@ class DesktopState {
   std::optional<std::size_t> open_;
   int screen_width_ = 0;
   int screen_height_ = 0;
-  std::optional<AboutSubject> about_;
+  bool about_shown_ = false;
 };
 
 }  // namespace solibre::desktop

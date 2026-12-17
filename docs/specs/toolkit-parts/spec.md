@@ -1007,6 +1007,7 @@ None.
 | 2026-12-16 | Assumptions | An Undo or Redo item's `kNoMemory` shows nothing, the step staying (unattended decision) | approve-2: architecture-reviewer 2 |
 | 2026-12-16 | R47, App interface | `RemoveAll` destroys every step, so an app that replaces what its steps change (Spreadsheet's sheet) empties its stack | builder (batch 4, entry 4.8): R54's "empties the stack" needs it |
 | 2026-12-16 | R2, R54 | Spreadsheet's "Undo restores inputs, not values" assumption gains a Now line; the swapped-back values are those before the change | approve-2: project-docs-reviewer 1 |
+| 2026-12-16 | R27 | The desktop's menus take R24's 480-unit cap and ellipsis, stated in desktop Menus' Now line | approve-2: project-docs-reviewer 2 |
 | 2026-12-17 | R39, R40 | A prompt with no cancel button answers none for Escape and the close button (R38), and the owner closing answers none for both dialogs, calling the handler; `Close` calls none (unattended decision; the document layer maps none to its Cancel button) | builder (batch 5, entry 5.8) |
 | 2026-12-17 | Theme additions | Tokens `danger-hover` and `danger-press` hold the destructive button's lighter and darker fills, as `accent-hover` does (unattended decision; not chosen: a role syntax with a shade) | builder (batch 5, entry 5.7) |
 | 2026-12-17 | Assumptions | Unattended decisions: a list's page is a third of the rows the worker wants; a panel window's owner is not sent and it closes with its owner in the toolkit; a list's keys take a press that changes nothing | builder (batch 5, entries 5.2, 5.4) |

@@ -5,23 +5,34 @@
 #include <string>
 #include <utility>
 
-#include <solibre/toolkit/app_icon.h>
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/column.h>
 #include <solibre/toolkit/desktop.h>
+#include <solibre/toolkit/error.h>
+#include <solibre/toolkit/label.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/window.h>
 
 #include "core/about_content.h"
-#include "view_support.h"
 
 namespace solibre::desktop {
+
+using toolkit::Ignore;
 
 namespace {
 
 // The window's size, in units: About windows can't be resized.
 constexpr int kAboutWidth = 320;
 constexpr int kAboutHeight = 220;
+
+// Adds a label of `text` to `root`, in the font role `font` and the colour
+// role `colour`.
+void AddText(toolkit::Column &root, const std::string &text, const char *font,
+             const char *colour) {
+  if (auto label = toolkit::Label::Styled(text, font, colour)) {
+    Ignore(root.Add(*std::move(label)));
+  }
+}
 
 }  // namespace
 
@@ -53,14 +64,9 @@ bool AboutView::Show(const AboutContent &content) {
   Ignore(root->get().SetGap(toolkit::Metric::Role("card.gap")));
   Ignore(root->get().SetJustify(toolkit::Justify::kCentre));
   Ignore(root->get().SetAlign(toolkit::Align::kCentre));
-  if (content.app) {
-    Ignore(root->get().Add(std::make_unique<toolkit::AppIcon>(
-        *application_, content.bundle, content.icon, kIconSide)));
-  }
-  Ignore(
-      root->get().Add(MakeLabel(content.heading, "font.title", "text.title")));
+  AddText(root->get(), content.heading, "font.title", "text.title");
   for (const std::string &line : content.lines) {
-    Ignore(root->get().Add(MakeLabel(line, "font.body", "text.secondary")));
+    AddText(root->get(), line, "font.body", "text.secondary");
   }
   return true;
 }

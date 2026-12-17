@@ -9,9 +9,11 @@ Quit <name>` while the app is not responding; picking it ends the app with
 
 ## Open an app's About window
 
-Click the app's name in the bar, then `About <name>`. The window shows the
-app's icon, name and id and is made by the desktop, so it needs nothing from the
-app. Only one About window is open at a time: picking another closes the first.
+Click the app's name in the bar, then `About <name>`. The desktop asks the app,
+which shows its own About window (the toolkit makes it from the app's manifest),
+so a busy or hung app shows it once it can. The item is disabled while the app
+is gone. `About Solibre` is the desktop's own window, and only one is open at a
+time.
 
 ## Bring an app's windows to the front
 

@@ -1,5 +1,5 @@
 // The dock's window (desktop R36, R37, Dock): a row of tiles, one for each
-// found app, each a button with its app's icon.
+// found app, each an icon tile of the toolkit.
 #ifndef SOLIBRE_DESKTOP_DOCK_VIEW_H_
 #define SOLIBRE_DESKTOP_DOCK_VIEW_H_
 
@@ -8,8 +8,8 @@
 #include <string>
 #include <vector>
 
+#include <solibre/toolkit/app_icon.h>
 #include <solibre/toolkit/application.h>
-#include <solibre/toolkit/button.h>
 #include <solibre/toolkit/desktop.h>
 #include <solibre/toolkit/window.h>
 
@@ -42,7 +42,7 @@ class DockView {
   std::function<void(std::size_t)> pressed_;
   Box made_at_;
   toolkit::Window *window_ = nullptr;
-  std::vector<toolkit::Button *> tiles_;
+  std::vector<toolkit::IconTile *> tiles_;
 };
 
 }  // namespace solibre::desktop
