@@ -1228,16 +1228,37 @@ cxx_lint_group() {
   shift
   sources=("$@")
   [[ -z "${program}" ]] || flags+=("-I${program}")
+  # The inputs key stands for what the source reads outside the checkout by
+  # SOLIBRE_IMAGE_ID. Those are the system headers, which only the image's
+  # packages install, so the key takes the packages and their versions in
+  # place of the image's id: an image that changes only its scripts or tools,
+  # such as the Step sandbox, keeps every clean result.
   # shellcheck disable=SC2016 # The container's shell expands these.
-  local -r tidy_all='printf "%s\n" ${SOURCES} |
+  local -r tidy_all='SOLIBRE_IMAGE_ID="packages:$(dpkg-query -W \
+      -f "\${Package} \${Version} \${Architecture}\n" | LC_ALL=C sort |
+      sha256sum | cut -d " " -f 1)" || exit
+    export SOLIBRE_IMAGE_ID
+    printf "%s\n" ${SOURCES} |
     xargs -P "$(nproc)" -I{} sh scripts/tidy-cached.sh {} "$@"'
-  local image_id
-  image_id="$(instance::image_id)" || return
-  # tidy_used is cxx_lint's: the full lint's running list, or empty.
+  # A bundle's findings, which clang-tidy prints on stdout, are printed at
+  # once as a failure of their own (step::report_now), so the gate's watch
+  # hears of them while the other bundles are linted. tidy_used is
+  # cxx_lint's: the full lint's running list, or empty.
+  local findings started="${SECONDS}" status=0
+  findings="$(mktemp "${CLEANUP_DIR}/tidy.XXXXXX")" || return 1
   dev_obj env SOURCES="${sources[*]}" TIDY_CACHE="${TIDY_CACHE}" \
-    STORE="${STORE}" SOLIBRE_IMAGE_ID="${image_id}" \
+    STORE="${STORE}" \
     TIDY_USED="${tidy_used:-}" sh -c "${tidy_all}" sh \
-    --config="${NATIVE_CXX_CFG}" "${flags[@]}" "${CXX_INCLUDES[@]}"
+    --config="${NATIVE_CXX_CFG}" "${flags[@]}" "${CXX_INCLUDES[@]}" \
+    >"${findings}" || status=$?
+  cat -- "${findings}"
+  if ((status != 0)); then
+    step::report_now 'c++ lint' \
+      "in ${program:+${program##*/}}${program:-the other sources}, $((SECONDS - started)) s" \
+      "$(<"${findings}")"
+  fi
+  rm -f -- "${findings}"
+  return "${status}"
 }
 
 # Runs Cppcheck over the given C++ files.

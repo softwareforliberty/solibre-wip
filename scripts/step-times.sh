@@ -103,10 +103,17 @@ step::timed() {
 #   The command's status, or 1 when it left none, as when it was killed.
 #######################################
 step::run() {
-  local name="$1" kept started="${SECONDS}" status=1
+  local name="$1" kept started="${SECONDS}" status=1 opened=''
   shift
   step::start "${name}"
   kept="$(mktemp "${CLEANUP_DIR:-${TMPDIR:-/tmp}}/step.XXXXXX")" || return 1
+  # The outermost step keeps a way to the run's own output, which its output
+  # passes by, for step::report_now.
+  if [[ -z "${STEP_REPORT_FD:-}" ]]; then
+    exec {STEP_REPORT_FD}>&1
+    export STEP_REPORT_FD
+    opened=1
+  fi
   # The command runs in a subshell, as in a command substitution, and leaves
   # its status in a file, as a pipeline's first part can't set a variable.
   {
@@ -121,8 +128,30 @@ step::run() {
     step::report "${name}" "${status}" "${started}" "$(<"${kept}")"
   fi
   rm -f -- "${kept}" "${kept}.status"
+  if [[ -n "${opened}" ]]; then
+    exec {STEP_REPORT_FD}>&-
+    unset STEP_REPORT_FD
+  fi
   step_seconds["${name}"]=$((SECONDS - started))
   return "${status}"
+}
+
+#######################################
+# Prints a failure inside a running step at once, on the run's own output,
+# as a failed line of its own, so a watch on the output, such as vibes'
+# watch-gate, hears of it before the step ends; the step's own end line and
+# output follow when it ends. Does nothing outside step::run.
+# Globals:
+#   STEP_REPORT_FD (optional)
+# Arguments:
+#   The step's name, what failed in it, and its output.
+#######################################
+step::report_now() {
+  [[ -n "${STEP_REPORT_FD:-}" ]] || return 0
+  {
+    printf '[%s] ==> %s failed (%s):\n%s\n' "$(step::now)" "$1" "$2" "$3" \
+      >&"${STEP_REPORT_FD}"
+  } 2>/dev/null || true
 }
 
 #######################################
