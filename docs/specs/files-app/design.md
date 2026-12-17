@@ -373,7 +373,8 @@ Not chosen:
     rename field, its edits checked by `Operations::CheckName` (R5); the
     slow click by `Application::After` (R4); the `ListSelection`; the status
     message.
-  - `properties_window`, `empty_trash_window`: the spec's windows.
+  - `properties_window`: the spec's window, an ordinary toolkit window; Empty
+    Trash's question is a toolkit `PromptDialog` that `FilesMain` shows.
   - `turn_log`: `TurnLog(application, clock, say)`, `Mark()`.
   - `run_files`: `RunFiles(application, Ports, pump, say)`; `Ports`
     holds the seven port references and `Places`.
@@ -466,7 +467,7 @@ Not chosen:
 - **Put Back, Undo** (R9, R12, R13): `Operations` checks the step's
   `Identity` by `Describe`, then moves back or refuses with Messages' line;
   the step goes either way.
-- **Empty Trash** (R10): `empty_trash_window`'s button → `EmptyTrash`:
+- **Empty Trash** (R10): the question's `Empty Trash` answer → `EmptyTrash`:
   `RemoveTree` each entry, then its record → a count of failures.
 - **Duplicate** (R11): `Survey` → refusal or `NumberedName` → `Copy`.
 - **Go to Folder** (R15): Enter → `GoTo` (parse, `Resolve`, below the
@@ -548,7 +549,7 @@ before.
 | R7 | Files core (`operations`, `trash`, `names`), Files edge |
 | R8 | Folder list core (`places`, `browser`), Folder list views, Bundle files and icons |
 | R9 | Files core (`operations`, `trash`), Files edge (`trash_records`) |
-| R10 | Files core (`operations`), Files views (`empty_trash_window`) |
+| R10 | Files core (`operations`), Files views (`files_main`) |
 | R11 | Files core (`operations`, `names`), Files edge (`file_system`) |
 | R12 | Files core (`operations`, `menu_state`), Files views (`files_menus`) |
 | R13 | Files core (`operations`) |
@@ -646,3 +647,4 @@ rules stand. Each new or widened rule gets a breach patch in
 | 2026-12-14 | Smoke test | `files trash` ends with a click on `‹`, which shows Home again, so the rows after it start from the state they had | files-app build 6: later rows read Files' window by its title `Home`. |
 | 2026-12-17 | Folder list core, Files core, Folder list views | `list_keys.h` goes, with `ModifierKeys`, the browser's `TypeAhead`, `First`, `Last`, `PageUp` and `PageDown` and `FolderView`'s `RowsPerPage` and `Resized`: the toolkit list's keys and type-ahead (toolkit-parts R7 to R9) and `Key::modifiers` (R5) do them; `files_ports.h` gains `RowSelection` and the browser takes it in place of the `Clock`; `list_selection.h` is a new entry point of the folder list views; `keys.h`'s `KeyCommandOf` takes `HeldKeys` | toolkit-parts build batch 7 entry 7.5. Unattended decision: the toolkit list owns the selection and the browser reads and sets it through the port. |
 | 2026-12-17 | Folder list views | `PathBar` fills a toolkit `BreadcrumbBar`; `Browser::Crumbs` gives every folder, not the elided few; `KeyCommand::kClearFilter` goes with the filter becoming a `SearchField` | toolkit-parts R23, 7.6 |
+| 2026-12-17 | Files views | `small_window` and `empty_trash_window` go: Properties owns its window, Empty Trash is a `PromptDialog<EmptyTrash>` of `FilesMain` owned by the target window; `WindowKind::kEmptyTrash` and `FilesApp::OpenEmptyTrash` go | toolkit-parts R15, R16, 7.7 |

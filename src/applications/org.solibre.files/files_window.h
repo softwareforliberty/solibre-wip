@@ -103,6 +103,9 @@ class FilesWindow {
   void Close();
   /// Raises the window above the others.
   void Raise();
+  /// The window as the owner of a dialog; none before it opens.
+  [[nodiscard]] std::optional<std::reference_wrapper<toolkit::Window>>
+  AsOwner();
 
   [[nodiscard]] WindowId Id() const { return id_; }
   [[nodiscard]] Browser &GetBrowser() { return browser_; }

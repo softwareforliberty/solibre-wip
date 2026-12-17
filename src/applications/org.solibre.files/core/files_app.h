@@ -16,11 +16,11 @@ namespace solibre::files {
 /// given again.
 using WindowId = std::uint32_t;
 
-/// The three kinds of window Files has.
+/// The two kinds of window Files keeps track of. Empty Trash…'s question is
+/// a dialog the toolkit owns, not one of them.
 enum class WindowKind : std::uint8_t {
-  kFolder,      ///< A folder window.
-  kProperties,  ///< A Properties window, opened from a folder window.
-  kEmptyTrash   ///< The Empty Trash window, opened from a folder window.
+  kFolder,     ///< A folder window.
+  kProperties  ///< A Properties window, opened from a folder window.
 };
 
 class FilesApp {
@@ -33,8 +33,6 @@ class FilesApp {
   /// which opens with the focus, and gives its id; 0 when `from` is not an
   /// open folder window.
   [[nodiscard]] WindowId OpenProperties(WindowId from);
-  /// As `OpenProperties`, for the Empty Trash window.
-  [[nodiscard]] WindowId OpenEmptyTrash(WindowId from);
   /// The window has the keyboard focus. A window that is not open is ignored.
   void Focused(WindowId window);
   /// The window is closed. A window that is not open is ignored.

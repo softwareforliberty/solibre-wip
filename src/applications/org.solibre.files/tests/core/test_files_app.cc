@@ -172,18 +172,6 @@ void TestThePropertiesWindowOpenedFromAFolderWindowTargetsIt() {
   Expect(app.Target() == Id(a));
 }
 
-void TestTheEmptyTrashWindowOpenedFromAFolderWindowTargetsIt() {
-  FilesApp app;
-  const WindowId a = app.Open();
-  static_cast<void>(app.Open());
-
-  const WindowId alert = app.OpenEmptyTrash(a);
-
-  Expect(app.KindOf(alert) == WindowKind::kEmptyTrash);
-  Expect(app.CloseTarget() == Id(alert));
-  Expect(app.Target() == Id(a));
-}
-
 void TestTheTargetIsTheFolderWindowThatLastHadTheFocus() {
   FilesApp app;
   const WindowId a = app.Open();
@@ -218,7 +206,7 @@ void TestAPropertiesWindowOpenedFromAWindowThatIsNotAFolderWindowIsRefused() {
   const WindowId properties = app.OpenProperties(a);
 
   Expect(app.OpenProperties(properties) == 0);
-  Expect(app.OpenEmptyTrash(99) == 0);
+  Expect(app.OpenProperties(99) == 0);
   Expect(app.Count() == 2);
 }
 
@@ -238,7 +226,6 @@ int main() {
   TestAFolderWindowIsTheTargetAndItsKindIsFolder();
   TestWithNoWindowThereIsNoTarget();
   TestThePropertiesWindowOpenedFromAFolderWindowTargetsIt();
-  TestTheEmptyTrashWindowOpenedFromAFolderWindowTargetsIt();
   TestTheTargetIsTheFolderWindowThatLastHadTheFocus();
   TestWhenTheWindowAPropertiesWindowCameFromClosesTheTargetIsAnother();
   TestAPropertiesWindowOpenedFromAWindowThatIsNotAFolderWindowIsRefused();

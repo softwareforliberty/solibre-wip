@@ -9,6 +9,7 @@
 #include <utility>
 
 #include <solibre/toolkit/application.h>
+#include <solibre/toolkit/dialog.h>
 
 #include "browse/core/places.h"
 #include "command.h"
@@ -20,7 +21,6 @@
 #include "core/system_ports.h"
 #include "core/texts.h"
 #include "core/trash.h"
-#include "empty_trash_window.h"
 #include "files_menus.h"
 #include "files_window.h"
 #include "properties_window.h"
@@ -363,8 +363,6 @@ void FilesMain::CloseTarget() {
   } else if (const auto found = properties_.find(*id);
              found != properties_.end()) {
     found->second->Close();
-  } else if (empty_trash_id_ == id && empty_trash_) {
-    empty_trash_->Close();
   }
 }
 
@@ -396,53 +394,63 @@ void FilesMain::ShowProperties(FilesWindow &target) {
   }
   auto made = std::make_unique<PropertiesWindow>(
       *application_, path, view->title, view->rows,
-      [this, id] { ForgetSmall(id); }, [this, id] { SmallFocused(id); });
+      [this, id] { ForgetProperties(id); },
+      [this, id] { PropertiesFocused(id); });
   PropertiesWindow &window = *made;
   properties_[id] = std::move(made);
   if (!window.Open()) {
-    ForgetSmall(id);
+    ForgetProperties(id);
   }
 }
 
-// Empty Trash… (R10): the window is raised when it is open already, and its
-// `Empty Trash` empties the Trash as it is then.
+// Empty Trash… (R10): a prompt dialog owned by the target window, raised when
+// it is shown already; its `Empty Trash` empties the Trash as it is then.
 void FilesMain::ShowEmptyTrash(FilesWindow &target) {
-  if (empty_trash_) {
+  if (empty_trash_ != nullptr) {
     empty_trash_->Raise();
     return;
   }
   const auto held = operations_.TrashCount();
-  if (!held) {
+  const auto owner = target.AsOwner();
+  if (!held || !owner) {
     return;
   }
-  const WindowId id = app_.OpenEmptyTrash(target.Id());
-  if (id == 0) {
+  auto shown = toolkit::PromptDialog<EmptyTrash>::Show(
+      *application_, owner, "Files", EmptyTrashText(*held),
+      {{.title = "Cancel",
+        .role = toolkit::ButtonRole::kCancel,
+        .value = std::nullopt},
+       {.title = "Empty Trash",
+        .role = toolkit::ButtonRole::kDestructive,
+        .value = EmptyTrash::kEmpty}});
+  if (!shown) {
     return;
   }
-  empty_trash_id_ = id;
-  empty_trash_ = std::make_unique<EmptyTrashWindow>(
-      *application_, *held,
-      [this] { Apply(operations_.EmptyTrash(), Target()); },
-      [this, id] { ForgetSmall(id); }, [this, id] { SmallFocused(id); });
-  if (!empty_trash_->Open()) {
-    ForgetSmall(id);
+  empty_trash_ = &shown->get();
+  empty_trash_->OnAnswer([this](const std::optional<EmptyTrash> &answer) {
+    EmptyTrashAnswered(answer);
+  });
+}
+
+// The question was answered, or its window closed: `Empty Trash` empties the
+// Trash, anything else does nothing.
+void FilesMain::EmptyTrashAnswered(const std::optional<EmptyTrash> &answer) {
+  empty_trash_ = nullptr;
+  if (answer) {
+    Apply(operations_.EmptyTrash(), Target());
   }
 }
 
-// A Properties or Empty Trash window has the focus.
-void FilesMain::SmallFocused(WindowId window) {
+// A Properties window has the focus.
+void FilesMain::PropertiesFocused(WindowId window) {
   app_.Focused(window);
   UpdateMenus();
 }
 
-// A Properties or Empty Trash window has closed.
-void FilesMain::ForgetSmall(WindowId window) {
+// A Properties window has closed.
+void FilesMain::ForgetProperties(WindowId window) {
   app_.Closed(window);
   properties_.erase(window);
-  if (empty_trash_id_ == window) {
-    empty_trash_id_.reset();
-    empty_trash_.reset();
-  }
   UpdateMenus();
 }
 

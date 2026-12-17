@@ -237,6 +237,13 @@ void FilesWindow::Ended() {
   });
 }
 
+std::optional<std::reference_wrapper<toolkit::Window>> FilesWindow::AsOwner() {
+  if (window_ == nullptr) {
+    return std::nullopt;
+  }
+  return std::ref(*window_);
+}
+
 void FilesWindow::Raise() {
   if (window_ != nullptr) {
     Ignore(window_->Raise());

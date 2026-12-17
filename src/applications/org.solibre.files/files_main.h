@@ -14,6 +14,7 @@
 #include <string>
 
 #include <solibre/toolkit/application.h>
+#include <solibre/toolkit/dialog.h>
 
 #include "browse/core/files_ports.h"
 #include "browse/core/places.h"
@@ -24,12 +25,14 @@
 #include "core/pins.h"
 #include "core/system_ports.h"
 #include "core/window_records.h"
-#include "empty_trash_window.h"
 #include "files_menus.h"
 #include "files_window.h"
 #include "properties_window.h"
 
 namespace solibre::files {
+
+/// What Empty Trash…'s question answers with when `Empty Trash` is chosen.
+enum class EmptyTrash : std::uint8_t { kEmpty };
 
 /// What Files reaches the system through, and the home folder it never goes
 /// above: each of the ports outlives the app.
@@ -98,8 +101,9 @@ class FilesMain : private FilesWindow::Owner {
   void CloseTarget();
   void ShowProperties(FilesWindow &target);
   void ShowEmptyTrash(FilesWindow &target);
-  void SmallFocused(WindowId window);
-  void ForgetSmall(WindowId window);
+  void PropertiesFocused(WindowId window);
+  void ForgetProperties(WindowId window);
+  void EmptyTrashAnswered(const std::optional<EmptyTrash> &answer);
   [[nodiscard]] static std::optional<std::string> PinCandidate(
       const FilesWindow &window);
   [[nodiscard]] MenuFacts FactsOf(FilesWindow *target);
@@ -121,8 +125,9 @@ class FilesMain : private FilesWindow::Owner {
   MenuState state_;
   std::map<WindowId, std::unique_ptr<FilesWindow>> windows_;
   std::map<WindowId, std::unique_ptr<PropertiesWindow>> properties_;
-  std::optional<WindowId> empty_trash_id_;
-  std::unique_ptr<EmptyTrashWindow> empty_trash_;
+  // The question of Empty Trash… while it is shown, which the toolkit owns
+  // until it is answered.
+  toolkit::PromptDialog<EmptyTrash> *empty_trash_ = nullptr;
   std::map<WindowId, WindowRecord> recorded_;
   int dispatch_delay_ms_ = 0;
   bool dispatch_due_ = false;

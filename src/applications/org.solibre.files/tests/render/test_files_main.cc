@@ -18,6 +18,7 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
+#include "../../../../services/org.solibre.display/tests/render/reference.h"
 #include "../core/fakes.h"
 #include "browse/core/files_ports.h"
 #include "browse/core/listing.h"
@@ -26,6 +27,7 @@
 #include "core/layout.h"
 #include "core/scene_tree.h"
 #include "core/system_ports.h"
+#include "drawing/theme.h"
 #include "fakes.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
@@ -42,6 +44,8 @@ using solibre::display::FieldProps;
 using solibre::display::NodeId;
 using solibre::display::SizeD;
 using solibre::display::Tree;
+using solibre::display::Variant;
+using solibre::display::testing::MatchesReference;
 using solibre::files::FilesMain;
 using solibre::files::Kind;
 using solibre::files::PlacesOf;
@@ -638,29 +642,64 @@ void TestPropertiesShowsOneWindowPerEntryAndEscapeClosesIt() {
   rig.RunWithNothingRejected();
 }
 
-// Covers: files-app R10: Empty Trash… shows the question window, and its
-// `Empty Trash` button empties the Trash as it is then and closes it.
-void TestEmptyTrashAsksAndItsButtonEmptiesTheTrash() {
-  Rig rig([](Rig &made) {
-    made.disk.AddFolders(kItems);
-    made.disk.Add(kItems + "/x", Kind::kDocument, 1);
-  });
+// The Trash holds one entry, `x`.
+void ArrangeOneTrashed(Rig &rig) {
+  rig.disk.AddFolders(kItems);
+  rig.disk.Add(kItems + "/x", Kind::kDocument, 1);
+}
+
+// Gives window 1 the focus, picks Empty Trash…, and waits for the question.
+void AskToEmptyTheTrash(Rig &rig) {
   rig.Loop().Then([&rig] {
     Focus(rig, 1);
     Pick(rig, "Empty Trash\xE2\x80\xA6");
   });
   Wait(rig, 1);
+}
+
+// Covers: files-app R10, toolkit-parts R15, Reference cases (`empty trash`):
+// Empty Trash… shows the question dialog, and its
+// `Empty Trash` button empties the Trash as it is then and closes it.
+void TestEmptyTrashAsksAndItsButtonEmptiesTheTrash() {
+  Rig rig(ArrangeOneTrashed);
+  AskToEmptyTheTrash(rig);
   rig.Loop().Then([&rig] {
     Expect(ShowsSmallWindow(rig, "Files"));
     Expect(HasText(rig, 2,
                    "Delete the 1 item in the Trash for good? This can't be "
                    "undone."));
+    Expect(MatchesReference(
+        "empty-trash",
+        rig.Worker().Drawn(SceneOf(rig, 2), SizeD{420, 160}, Variant::kLight)));
     ClickButtonHolding(rig, 2, "Empty Trash", SizeD{420, 160});
   });
   Wait(rig, 1);
   rig.Loop().Then([&rig] {
     Expect(!rig.disk.Has(kItems + "/x"));
     Expect(Destroyed(rig, 2) == 1);
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: toolkit-parts R15, files-app R10: the question is a dialog owned by
+// the window Empty Trash… was picked in, so that window's close closes it, and
+// asking again raises it instead of opening another.
+void TestTheEmptyTrashDialogBelongsToItsWindowAndClosesWithIt() {
+  Rig rig(ArrangeOneTrashed);
+  rig.Loop().Then([&rig] { Pick(rig, "New Window"); });
+  AskToEmptyTheTrash(rig);
+  rig.Loop().Then([&rig] {
+    Expect((Made(rig) == std::vector<std::uint32_t>{1, 2, 3}));
+    Pick(rig, "Empty Trash\xE2\x80\xA6");
+  });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] { Expect(Made(rig).size() == 3); });
+  FocusThenCloseWindow(rig, 1);
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] {
+    Expect(Destroyed(rig, 1) == 1 && Destroyed(rig, 3) == 1);
+    Expect(Destroyed(rig, 2) == 0);
+    Expect(rig.disk.Has(kItems + "/x"));
   });
   rig.RunWithNothingRejected();
 }
@@ -1206,6 +1245,7 @@ int main() {
   TestAddToSidebarPinsTheSelectedFolderAndRemoveUnpinsIt();
   TestPropertiesShowsOneWindowPerEntryAndEscapeClosesIt();
   TestEmptyTrashAsksAndItsButtonEmptiesTheTrash();
+  TestTheEmptyTrashDialogBelongsToItsWindowAndClosesWithIt();
   TestRememberedWindowsOpenAndTheirChangesAreRecorded();
   TestOpenShowsTheSelectedFolderAndBackReturns();
   TestGoToFolderShowsTheFolderTypedAndRefusesAnotherOne();

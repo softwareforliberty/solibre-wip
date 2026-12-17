@@ -469,6 +469,9 @@ rows `Path` (the full path, U+FFFD for bad bytes), `Kind`, `Size` (a
 document's size text then `(<n> bytes)`, a folder's count, else `—`),
 `Modified` and `Permissions` (`rwxr-x--- (750)`).
 
+Now: toolkit-parts R16: an ordinary toolkit window with the close button only,
+not resizable; no Files class of small window is shared with Empty Trash.
+
 ### Empty Trash window
 
 As Text Editor's alerts: 420 × 160, titled `Files`, text `Delete the <n>
@@ -477,6 +480,12 @@ buttons `Cancel` and `Empty Trash`. Escape, Cancel and its close button
 close it, doing nothing. Files' other windows keep working while it is
 shown; Empty Trash… then raises it, and its `Empty Trash` empties the
 Trash as it is when clicked.
+
+Now: toolkit-parts R15: a toolkit `PromptDialog` owned by the target window,
+in the dialogs' look, `Cancel` of the cancel role and `Empty Trash` of the
+destructive one; Enter does nothing, and it closes with its owner. Files'
+own window list no longer holds it, so the target window stays the one it
+was opened from.
 
 ### Trash folder
 
@@ -570,3 +579,4 @@ None.
 | 2026-12-15 | Assumptions | A window's Back history is not capped: it holds one short path per navigation of the window's life | rebuild round 2 security-reviewer 2: stated as accepted, not left open. |
 | 2026-12-17 | R16, R17, R41 | `Now: toolkit-parts` lines: the list's keys and type-ahead (`List::SetKeysEnabled`, `SetTypeAhead`) do R16 and R17, so the browser keeps no search, paging or selection of its own, the list holding the selection (the browser reads and sets it through a port); each key carries its modifiers, so Files tracks none; the row of more items is never selected | toolkit-parts R5 to R9, build batch 7 entry 7.5. Unattended decision: the list owns the selection, as the orchestrator chose. |
 | 2026-12-17 | R14, R26, R30, Window | `Now: toolkit-parts` lines: the window's toolbar, path bar, filter and status bar are the toolkit's `Toolbar`, `BreadcrumbBar`, `SearchField` and `StatusBar`; the browser gives a crumb for every folder and the bar elides | toolkit-parts R23 |
+| 2026-12-17 | R10, R28, Empty Trash window, Properties window | `Now: toolkit-parts` lines: Empty Trash is a toolkit prompt dialog owned by the target window, Properties an ordinary window of the close button only; `FilesApp` no longer lists an Empty Trash window | toolkit-parts R15, R16 |

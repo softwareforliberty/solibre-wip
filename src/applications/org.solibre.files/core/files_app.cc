@@ -28,14 +28,6 @@ WindowId FilesApp::OpenProperties(WindowId from) {
   return OpenFrom(WindowKind::kProperties, from);
 }
 
-WindowId FilesApp::OpenEmptyTrash(WindowId from) {
-  const Window *const origin = Find(from);
-  if (origin == nullptr || origin->kind != WindowKind::kFolder) {
-    return 0;
-  }
-  return OpenFrom(WindowKind::kEmptyTrash, from);
-}
-
 void FilesApp::Focused(WindowId window) {
   const auto found = std::ranges::find(recent_, window, &Window::id);
   if (found != recent_.end()) {
