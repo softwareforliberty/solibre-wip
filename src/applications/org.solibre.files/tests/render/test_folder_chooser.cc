@@ -1,11 +1,12 @@
-// Covers: spreadsheet R32, R53
+// Covers: spreadsheet R32, R53; text-editor R25, R26; files-app R31;
+// toolkit-parts R41, R61
 //
-// Spreadsheet's Save and Open windows over the whole worker, on a fake home
-// folder: their size and parts, the folder the list begins in, Save enabled by
-// the name and Open by a selected document, Enter in the name field, a click
-// of count 2 on a document, Cancel, Escape and the close button, the answer
-// to a close, and a display that refuses the window.
-#include "file_chooser.h"
+// The Save and Open windows of Spreadsheet and Text Editor over the whole
+// worker, on a fake home folder: their size and parts, the folder the list
+// begins in, Save enabled by the name and Open by a selected document, Enter in
+// the name field, a click of count 2 on a document, Cancel, Escape and the
+// close button, the answer to a close, and a display that refuses the window.
+#include "browse/folder_chooser.h"
 
 // jscpd:ignore-start (each test names the symbols it uses)
 #include <cstddef>
@@ -19,17 +20,18 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../services/org.solibre.display/tests/render/reference.h"
 #include "app_rig.h"
+#include "core/keysyms.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
 #include "fakes.h"
 #include "loopback_platform.h"
+#include "protocol/worker.h"
 
 #include <solibre/toolkit/file_chooser.h>
-// jscpd:ignore-end
 
-// jscpd:ignore-start (a port of Text Editor's Save and Open window tests, until
-// the shared-file-parts adoption run) The numbers are ids, sizes and keysyms.
+// The numbers are ids, sizes and keysyms.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 // The names come from the toolkit's test helpers, and tests name no protocol
 // header. NOLINTBEGIN(misc-include-cleaner)
@@ -37,11 +39,12 @@ namespace {
 
 using solibre::display::ButtonProps;
 using solibre::display::SizeD;
+using solibre::display::testing::MatchesReference;
+using solibre::files::FolderChooser;
 using solibre::files::testing::Document;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::Folder;
 using solibre::files::testing::kHome;
-using solibre::spreadsheet::SheetFileChooser;
 using solibre::testing::Expect;
 using solibre::toolkit::ChooserAnswers;
 using solibre::toolkit::SaveTarget;
@@ -57,6 +60,7 @@ using solibre::toolkit::testing::PressCloseButton;
 using solibre::toolkit::testing::PressKey;
 using solibre::toolkit::testing::TextNode;
 using solibre::toolkit::testing::TheCreatedWindow;
+// jscpd:ignore-end
 
 constexpr std::uint32_t kWindow = 1;
 constexpr std::uint64_t kSecondClick = 100000;
@@ -83,9 +87,11 @@ class Answers final : public ChooserAnswers {
 // A chooser over a worker and a fake home folder.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 struct Rig : JoinedRig {
-  Rig()
+  explicit Rig(std::vector<std::string> pinned = {})
       : JoinedRig(AppStage(kBundle)),
-        choosers(joined.application, folders, kHome, kIcons) {
+        pins(std::move(pinned)),
+        choosers(joined.application, folders, kHome, kIcons,
+                 [this] { return pins; }) {
     auto &icons = joined.loop->IconFiles();
     icons.AddIcon(kIcons, "folder", 16, 0xFF3B95E6);
     icons.AddIcon(kIcons, "document", 16, 0xFF9AA0A6);
@@ -98,12 +104,15 @@ struct Rig : JoinedRig {
       folders.Set(kHome + "/" + place, {});
     }
     chooser = choosers.Make(answers);
+    // The worker settles each turn, as the animations of the list need.
+    joined.loop->WhenIdle([this] { return Worker().Settle(); });
     KeepFrames(*this);
   }
 
   FakeFolders folders;
   Answers answers;
-  SheetFileChooser choosers;
+  std::vector<std::string> pins;
+  FolderChooser choosers;
   std::unique_ptr<solibre::toolkit::FileChooser> chooser;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
@@ -152,6 +161,37 @@ void ClickOn(Rig &rig, const std::string &text, int count = 1) {
   if (count == 2) {
     Click(rig.Worker(), Placed(rig, layout, node), kWindow, kSecondClick);
   }
+}
+
+// The keys of the list, as the keysyms the window hears.
+constexpr std::uint32_t kHomeKey = 0xff50;
+constexpr std::uint32_t kEndKey = 0xff57;
+constexpr std::uint32_t kSuperKey = solibre::display::keysym::kSuperLeft;
+
+// Gives the window focus and a press of `text`, whose keysym is its first
+// character's.
+void PressText(Rig &rig, const std::string &text) {
+  namespace worker_if = solibre::display::protocol::worker;
+  solibre::toolkit::testing::FocusWindow(rig, kWindow);
+  Expect(rig.Worker()
+             .Core()
+             .OnCore(worker_if::Key{
+                 kWindow, static_cast<std::uint32_t>(text[0]), text, true})
+             .has_value());
+}
+
+// Gives the window focus and a press of the key with the keysym.
+void PressFocused(Rig &rig, std::uint32_t keysym) {
+  solibre::toolkit::testing::FocusWindow(rig, kWindow);
+  PressKey(rig, kWindow, keysym);
+}
+
+// A step that expects the Open button enabled or not, then presses `key`.
+void ThenOpenIsThenPress(Rig &rig, bool enabled, std::uint32_t key) {
+  rig.Loop().Then([&rig, enabled, key] {
+    Expect(Enabled(rig, "Open") == enabled);
+    PressFocused(rig, key);
+  });
 }
 
 // The folder the list last read, which is the folder it begins in once the
@@ -371,10 +411,100 @@ void TestADisplayThatRefusesTheWindowGivesFalse() {
   Expect(!open.chooser->ShowOpen("", ""));
 }
 
+// Covers: files-app R31, R14: the windows show the path bar above the list,
+// the pinned folders they are given after the places, and no Trash place, no
+// Modified column.
+void TestTheWindowsShowThePathBarThePinsAndNoTrashOrModifiedColumn() {
+  Rig rig({kHome + "/downloads"});
+  Expect(rig.chooser->ShowOpen(kHome + "/documents/sub", ""));
+  rig.RunWithNothingRejected();
+  Expect(ButtonWith(rig.Loop(), "Home") != 0);
+  Expect(ButtonWith(rig.Loop(), "documents") != 0);
+  Expect(ButtonWith(rig.Loop(), "sub") != 0);
+  Expect(ButtonWith(rig.Loop(), "Videos") <
+         ButtonWith(rig.Loop(), "downloads"));
+  Expect(ButtonWith(rig.Loop(), "Trash") == 0);
+  Expect(TextNode(rig.Loop(), "Modified") == 0);
+  Expect(TextNode(rig.Loop(), "Size \xE2\x86\x91") == 0);
+  Expect(TextNode(rig.Loop(), "Name \xE2\x86\x91") != 0);
+}
+
+// Covers: files-app R31, R16, R17, R41: in the Open window a press of text
+// selects the first row that starts with it, and Home and End select the first
+// and last row; with Super held a press of text searches nothing, until the
+// window loses the focus, which forgets the Super; the Save window, whose name
+// field takes the text, does neither. One window serves the whole run, which
+// is slow to build.
+void TestTheOpenWindowSearchesAndJumpsByKey() {
+  namespace worker_if = solibre::display::protocol::worker;
+  Rig rig;
+  Expect(rig.chooser->ShowOpen("", ""));
+  rig.Loop().Then([&rig] {
+    Expect(!Enabled(rig, "Open"));
+    PressText(rig, "t");
+  });
+  ThenOpenIsThenPress(rig, true, kHomeKey);
+  // The first row is the folder `sub`.
+  ThenOpenIsThenPress(rig, false, kEndKey);
+  ThenOpenIsThenPress(rig, true, kHomeKey);
+  rig.Loop().Then([&rig] {
+    Expect(!Enabled(rig, "Open"));
+    PressFocused(rig, kSuperKey);
+    PressText(rig, "t");
+  });
+  rig.Loop().Then([&rig] {
+    Expect(!Enabled(rig, "Open"));
+    Expect(rig.Worker()
+               .Core()
+               .OnCore(worker_if::Focus{kWindow, false})
+               .has_value());
+  });
+  rig.Loop().Then([&rig] {
+    // The first search has ended by the clock, which would add to it.
+    rig.Worker().Output().Advance(2'000'000);
+    PressText(rig, "t");
+  });
+  rig.Loop().Then([&rig] { Expect(Enabled(rig, "Open")); });
+  rig.RunWithNothingRejected();
+
+  Rig save;
+  Expect(save.chooser->ShowSave("a.csv", "", ""));
+  save.Loop().Then([&save] { PressFocused(save, kEndKey); });
+  save.Loop().Then([&save] { Expect(Enabled(save, "Save")); });
+  save.RunWithNothingRejected();
+}
+
+// Gives `rig` the folders and icons of Text Editor's documents, which the
+// references show.
+void PutTextFiles(Rig &rig) {
+  rig.Loop().IconFiles().AddIcon(kIcons, "text", 16, 0xFF5B6573);
+  rig.folders.Set(
+      kHome + "/documents",
+      {Folder("sub"), Document("notes.txt", 12), Document("todo.md", 40)});
+  rig.folders.Set(kHome + "/documents/sub", {Document("deep.txt", 3)});
+  rig.folders.Set(kHome + "/downloads", {Document("fetched.txt", 9)});
+}
+
+// Covers: text-editor R25, R26, Save and Open windows: the windows look as
+// their references do.
+void TestTheWindowsMatchTheirReferences() {
+  Rig save;
+  PutTextFiles(save);
+  Expect(save.chooser->ShowSave("notes.txt", "", ""));
+  save.RunWithNothingRejected();
+  Expect(MatchesReference("save-window", save.Worker().Frame(kWindow)));
+
+  Rig open;
+  PutTextFiles(open);
+  Expect(open.chooser->ShowOpen("", ""));
+  open.Loop().Then([&open] { ClickOn(open, "notes.txt"); });
+  open.RunWithNothingRejected();
+  Expect(MatchesReference("open-window", open.Worker().Frame(kWindow)));
+}
+
 }  // namespace
 // NOLINTEND(misc-include-cleaner)
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
-// jscpd:ignore-end
 
 int main() {
   TestTheSaveWindowIsAsTheSpecSays();
@@ -387,5 +517,8 @@ int main() {
   TestCancelEscapeAndTheCloseButtonAnswerNone();
   TestClosingAnswersNoneOnceAfterward();
   TestADisplayThatRefusesTheWindowGivesFalse();
+  TestTheWindowsShowThePathBarThePinsAndNoTrashOrModifiedColumn();
+  TestTheOpenWindowSearchesAndJumpsByKey();
+  TestTheWindowsMatchTheirReferences();
   return check_status();
 }

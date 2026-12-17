@@ -5,10 +5,11 @@
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/error.h>
 
-#include "ignore.h"
 #include "settings_window.h"
 
 namespace solibre::systemsettings {
+
+using toolkit::Ignore;
 
 int RunSystemSettings(toolkit::Application &application, const Say &say) {
   const auto connected = application.Connect();

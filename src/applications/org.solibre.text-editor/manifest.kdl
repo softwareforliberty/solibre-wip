@@ -1,1 +1,1 @@
-app id="org.solibre.text-editor" name="Text Editor" entry="text-editor" icon="text-editor" opens="text"
+app id="org.solibre.text-editor" name="Text Editor" entry="text-editor" icon="text-editor" opens="text" developer="The Solibre project" credits="The Solibre project" license="GPL-3.0" website="https://solibre.example/" support="https://solibre.example/support" issues="https://solibre.example/issues"

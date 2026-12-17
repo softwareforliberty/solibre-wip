@@ -1,12 +1,12 @@
-Rule: Text Editor's main.cc names the browse/sys entry headers, not the config driver
+Rule: Text Editor's main.cc names no config driver
 Fails with: ==> the apps use only the public toolkit API failed (
 Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/applications/org.solibre.text-editor/main.cc b/src/applications/org.solibre.text-editor/main.cc
-index dc138040..380f933e 100644
+index 53629145..31857f03 100644
 --- a/src/applications/org.solibre.text-editor/main.cc
 +++ b/src/applications/org.solibre.text-editor/main.cc
-@@ -20,3 +20,4 @@ int main() {
-         std::fputs((line + "\n").c_str(), stderr);
+@@ -29,3 +29,4 @@ int main() {
        });
  }
+ // jscpd:ignore-end
 +#include "browse/sys/config_driver.h"

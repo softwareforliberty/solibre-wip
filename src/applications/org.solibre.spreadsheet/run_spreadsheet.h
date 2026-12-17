@@ -12,7 +12,7 @@
 #include <solibre/toolkit/document_files.h>
 #include <solibre/toolkit/memory.h>
 
-#include "file_chooser.h"
+#include "browse/core/files_ports.h"
 
 namespace solibre::spreadsheet {
 

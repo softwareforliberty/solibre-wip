@@ -10,7 +10,8 @@
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/memory.h>
 
-#include "file_chooser.h"
+#include "browse/core/files_ports.h"
+#include "browse/folder_chooser.h"
 #include "sheet_document.h"
 // jscpd:ignore-end
 
@@ -34,20 +35,16 @@ toolkit::DocumentOptions SpreadsheetOptions() {
 
 }  // namespace
 
-// The folder source's type comes with `file_chooser.h`, which names Files'
-// ports header for it, as only a chooser and `main.cc` may.
-// NOLINTBEGIN(misc-include-cleaner)
 int RunSpreadsheet(toolkit::Application &application,
                    toolkit::DocumentFiles &files, files::FolderSource &folders,
                    const std::string &home, const std::string &icons,
                    toolkit::MemoryPort &memory, const Say &say) {
-  // NOLINTEND(misc-include-cleaner)
   const auto connected = application.Connect();
   if (!connected && connected.error() != toolkit::Error::kAlreadyConnected) {
     say("spreadsheet: cannot connect to the display");
     return 1;
   }
-  SheetFileChooser choosers(application, folders, home, icons);
+  files::FolderChooser choosers(application, folders, home, icons);
   toolkit::DocumentController controller(
       application, files, choosers,
       [&application, &memory] {

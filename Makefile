@@ -528,11 +528,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_TESTS_files-sys       := $(FILES_SRC_DIR)/tests/sys
     # Its views over the toolkit and the whole worker, as the desktop's.
     CXX_LAYERS_files-render   := core
-    # Text Editor's pure layer: its documents' text, titles and state.
+    # Text Editor's pure layer: its documents' text and line endings.
     CXX_LAYERS_text-editor-core := core
-    # Its system layer over a real folder; it names the pure layer's headers
-    # alone.
-    CXX_LAYERS_text-editor-sys := sys
     # Spreadsheet's pure core: the sheet, formulas and CSV.
     CXX_LAYERS_spreadsheet-core := core
     CXX_INCLUDES_spreadsheet-core := -I$(TOOLKIT_SRC_DIR)/include
@@ -542,10 +539,6 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_spreadsheet-grid-loop := core
     CXX_TESTS_spreadsheet-render := $(SPREADSHEET_SRC_DIR)/tests/render
     CXX_TESTS_spreadsheet-grid-loop := $(SPREADSHEET_SRC_DIR)/tests/grid-loop
-    # Its titles name files as Files' folder list shows them, whose pure layer
-    # it links.
-    CXX_INCLUDES_text-editor-core := -I$(FILES_SRC_DIR)
-    CXX_ALSO_text-editor-core := $(wildcard $(FILES_SRC_DIR)/browse/core/*.cc)
     CXX_TESTS_desktop-render  := $(DESKTOP_SRC_DIR)/tests/render
     CXX_TESTS_files-render    := $(FILES_SRC_DIR)/tests/render
     # Its system layer: the connection to the worker and the console.
@@ -595,7 +588,6 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_files-sys      := $(FILES_BUNDLE)
     CXX_BUNDLE_files-render   := $(FILES_BUNDLE)
     CXX_BUNDLE_text-editor-core := $(TEXT_EDITOR_BUNDLE)
-    CXX_BUNDLE_text-editor-sys := $(TEXT_EDITOR_BUNDLE)
     CXX_BUNDLE_text-editor-render := $(TEXT_EDITOR_BUNDLE)
     CXX_BUNDLE_spreadsheet-core := $(SPREADSHEET_BUNDLE)
     CXX_BUNDLE_spreadsheet-render := $(SPREADSHEET_BUNDLE)
@@ -618,7 +610,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         test-client-sys scene-rules toolkit-core toolkit-sys toolkit-api toolkit-worker \
         demo-core demo-render desktop-core desktop-render files-core files-browse \
         files-sys files-render
-    CXX_TEST_KINDS += text-editor-core text-editor-sys text-editor-render \
+    CXX_TEST_KINDS += text-editor-core text-editor-render \
         spreadsheet-core spreadsheet-render spreadsheet-grid-loop \
         system-settings system-settings-render
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
@@ -820,7 +812,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     FILES_VIEW_SOURCES        = $(addprefix $(FILES_SRC_DIR)/,files_main.cc \
         files_window.cc files_menus.cc \
         properties_window.cc app_undo.cc turn_log.cc run_files.cc)
-    CXX_INCLUDES_files-render = $(CXX_INCLUDES_demo-render)
+    CXX_INCLUDES_files-render = $(CXX_INCLUDES_demo-render) \
+        -I$(TOOLKIT_SRC_DIR)/tests -I$(TOOLKIT_SRC_DIR)/tests/api
     CXX_ALSO_files-render     = $(FILES_VIEW_SOURCES) $(FILES_BROWSE_SOURCES) \
         $(CXX_ALSO_RENDER)
     CXX_LIBS_files-render     = $(CXX_LIBS_demo-render)
@@ -832,7 +825,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_text-editor-render := core
     CXX_TESTS_text-editor-render := $(TEXT_EDITOR_SRC_DIR)/tests/render
     CXX_INCLUDES_text-editor-render = $(CXX_INCLUDES_demo-render) \
-        -I$(FILES_SRC_DIR)
+        -I$(FILES_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/tests \
+        -I$(TOOLKIT_SRC_DIR)/tests/api -I$(FILES_SRC_DIR)/tests/render \
+        -I$(DISPLAY_SRC_DIR)/tests/render
     CXX_ALSO_text-editor-render = $(TEXT_EDITOR_VIEW_SOURCES) \
         $(FILES_BROWSE_SOURCES) $(CXX_ALSO_RENDER)
     CXX_LIBS_text-editor-render = $(CXX_LIBS_demo-render)
@@ -1137,22 +1132,16 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         properties_window.cc app_undo.cc)
     TEST_SUBJECT_files-render/test_turn_log := \
         $(FILES_SRC_DIR)/turn_log.cc
+    TEST_SUBJECT_files-render/test_folder_chooser := \
+        $(FILES_SRC_DIR)/browse/folder_chooser.cc
     TEST_SUBJECT_files-render/test_folder_view := \
         $(FILES_SRC_DIR)/browse/folder_view.cc
     TEST_SUBJECT_files-render/test_path_bar := \
         $(FILES_SRC_DIR)/browse/path_bar.cc
     TEST_SUBJECT_files-render/test_run_files := \
         $(FILES_SRC_DIR)/run_files.cc
-    TEST_SUBJECT_text-editor-render/test_document_model := \
-        $(TEXT_EDITOR_SRC_DIR)/document_model.cc
-    TEST_SUBJECT_text-editor-render/test_document_window := \
-        $(TEXT_EDITOR_SRC_DIR)/document_window.cc
-    TEST_SUBJECT_text-editor-render/test_alert_window := \
-        $(TEXT_EDITOR_SRC_DIR)/alert_window.cc
-    TEST_SUBJECT_text-editor-render/test_file_dialog := \
-        $(TEXT_EDITOR_SRC_DIR)/file_dialog.cc
-    TEST_SUBJECT_text-editor-render/test_editor_main := \
-        $(TEXT_EDITOR_SRC_DIR)/editor_main.cc
+    TEST_SUBJECT_text-editor-render/test_text_document := \
+        $(TEXT_EDITOR_SRC_DIR)/text_document.cc
     TEST_SUBJECT_text-editor-render/test_run_text_editor := \
         $(TEXT_EDITOR_SRC_DIR)/run_text_editor.cc
     TEST_SUBJECT_system-settings/test_settings_window := \
@@ -1171,8 +1160,6 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(SPREADSHEET_SRC_DIR)/core/sheet.cc
     TEST_SUBJECT_spreadsheet-core/test_sheet_prepare := \
         $(SPREADSHEET_SRC_DIR)/core/sheet.cc
-    TEST_SUBJECT_spreadsheet-render/test_file_chooser := \
-        $(SPREADSHEET_SRC_DIR)/file_chooser.cc
     TEST_SUBJECT_spreadsheet-render/test_run_spreadsheet := \
         $(SPREADSHEET_SRC_DIR)/run_spreadsheet.cc
     TEST_SUBJECT_spreadsheet-render/test_sheet_document := \
@@ -1183,8 +1170,6 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(SPREADSHEET_SRC_DIR)/sheet_window.cc
     TEST_SUBJECT_system-settings-render/test_settings_reference := \
         $(SYSTEM_SETTINGS_SRC_DIR)/settings_window.cc
-    TEST_SUBJECT_text-editor-render/test_editor_menu := \
-        $(TEXT_EDITOR_SRC_DIR)/editor_menu.cc
     TEST_SUBJECT_toolkit-sys/test_socket_platform := $(call joined_sources,\
         $(TOOLKIT_SRC_DIR)/sys,socket_platform.cc event_fd_waker.cc \
         steady_clock.cc)
@@ -1629,9 +1614,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         demo-render/test_demo_worker demo-render/test_about_reference \
         desktop-render/test_desktop_views \
         files-render/test_files_window files-render/test_files_main \
-        text-editor-render/test_document_window \
-        text-editor-render/test_alert_window \
-        text-editor-render/test_file_dialog \
+        text-editor-render/test_text_document \
+        files-render/test_folder_chooser \
         system-settings-render/test_settings_reference \
         spreadsheet-render/test_sheet_reference
 
@@ -4429,7 +4413,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
         $(call icon_files,$(TEXT_EDITOR_ICONS))
     TEXT_EDITOR_LINKS    := $(TOOLKIT_BUNDLE) $(LIBCXX_BUNDLE)
     TEXT_EDITOR_SOURCES  := $(wildcard $(TEXT_EDITOR_SRC_DIR)/*.cc \
-        $(TEXT_EDITOR_SRC_DIR)/core/*.cc $(TEXT_EDITOR_SRC_DIR)/sys/*.cc)
+        $(TEXT_EDITOR_SRC_DIR)/core/*.cc)
     TEXT_EDITOR_OBJECTS  := $(patsubst $(TEXT_EDITOR_SRC_DIR)/%.cc,$(TEXT_EDITOR_WORK)/%.key,\
         $(TEXT_EDITOR_SOURCES)) \
         $(patsubst $(FILES_SRC_DIR)/%.cc,$(FILES_WORK)/%.key,$(wildcard \

@@ -25,11 +25,12 @@
 #include "core/address.h"
 #include "core/sheet_session.h"
 #include "core/shown.h"
-#include "ignore.h"
 
 // The sizes are the spec's Document window, in logical units.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace solibre::spreadsheet {
+
+using toolkit::Ignore;
 
 namespace {
 

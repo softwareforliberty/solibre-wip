@@ -675,8 +675,7 @@ rule_allowed() {
     cxx-system-include)
       case "$2" in
         */org.solibre.toolkit/sys/* | */org.solibre.desktop/sys/* | \
-          */org.solibre.files/browse/sys/* | */org.solibre.files/sys/* | \
-          */org.solibre.text-editor/sys/*)
+          */org.solibre.files/browse/sys/* | */org.solibre.files/sys/*)
           printf 'include[[:space:]]+<'
           ;;
         # The public owned descriptor closes with unistd.h, as its kit twin.
@@ -711,13 +710,11 @@ rule_allowed() {
     toolkit-escape) toolkit_allowed "$2" ;;
     app-include) app_allowed "$2" ;;
     # The two files that own a descriptor, and the copies still to go, one
-    # line a file, each deleted by the entry that moves its code: Text
-    # Editor's (R59).
+    # line a file, each deleted by the entry that moves its code.
     unique-fd-copies)
       case "$2" in
         */org.solibre.service-kit/kit/unique_fd.h | \
-          */org.solibre.toolkit/include/solibre/toolkit/owned_fd.h | \
-          */org.solibre.text-editor/sys/descriptor.h)
+          */org.solibre.toolkit/include/solibre/toolkit/owned_fd.h)
           printf '.'
           ;;
         *) ;;
@@ -1054,7 +1051,7 @@ toolkit_allowed() {
 app_allowed() {
   local std='<[a-z0-9_]+>' own='"[^"/]*"' toolkit='<solibre/toolkit/[^>]*>'
   local browse='"browse/(core/(browser|listing|files_ports|places)'
-  browse+='|folder_view|list_selection|path_bar)\.h"'
+  browse+='|folder_chooser|folder_view|list_selection|path_bar)\.h"'
   local folders='"browse/sys/folders\.h"'
   local browse_sys='"browse/sys/(folders|pins_config)\.h"'
   local browse_core='"browse/core/(browser|listing|files_ports|places)\.h"'
@@ -1069,17 +1066,6 @@ app_allowed() {
       ;;
     */org.solibre.spreadsheet/*) spreadsheet_allowed "$1" ;;
     */tests/* | tests/*) printf 'include[[:space:]]+(<|")' ;;
-    */org.solibre.text-editor/core/*)
-      case "$1" in
-        # Today's two files that name Files' listing, gone with Text Editor's
-        # rebuild onto the document layer (toolkit-parts R60).
-        */core/save_name.cc | */core/titles.cc)
-          printf 'include[[:space:]]+(%s|%s|%s)' "${std}" "${own}" \
-            "${browse_core}"
-          ;;
-        *) printf 'include[[:space:]]+(%s|%s)' "${std}" "${own}" ;;
-      esac
-      ;;
     */org.solibre.files/core/*)
       printf 'include[[:space:]]+(%s|%s|%s)' "${std}" "${own}" "${browse_core}"
       ;;
@@ -1120,13 +1106,11 @@ app_allowed() {
         "${std}" "${own}" "${toolkit}"
       ;;
     */org.solibre.text-editor/*)
-      # Files' browse/ entry headers only in its file chooser (R61) and
-      # main.cc; today's files that name them go with the rebuild (R60).
+      # Files' browse/ entry headers only in its run (R61) and main.cc.
       printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*"' \
         "${std}" "${own}" "${toolkit}"
       case "$1" in
-        */editor_file_chooser.* | */editor_main.* | */file_dialog.* | \
-          */run_text_editor.*)
+        */run_text_editor.*)
           printf '|%s' "${browse}"
           ;;
         *) ;;
@@ -1142,7 +1126,7 @@ app_allowed() {
 
 # Prints the regex of the includes of a file of Spreadsheet (design, Boundary
 # rules): its core names standard headers and its own; its views and main.cc
-# also the toolkit's public headers and core/; only file_chooser also Files'
+# also the toolkit's public headers and core/; only run_spreadsheet also Files'
 # browse/ entry headers, and main.cc those and browse/sys/folders.h; its tests
 # also Files' ports header and the shared test helpers. Its sources have no
 # sys/. Only tests/grid-loop/ also names the worker's core/grid_editor.h and
@@ -1151,7 +1135,7 @@ spreadsheet_allowed() {
   local std='<[a-z0-9_]+>' own='"[^"/]*"' toolkit='<solibre/toolkit/[^>]*>'
   local core='"core/[^"/]*"'
   local browse='"browse/(core/(browser|listing|files_ports|places)'
-  browse+='|folder_view|list_selection|path_bar)\.h"'
+  browse+='|folder_chooser|folder_view|list_selection|path_bar)\.h"'
   local folders='"browse/sys/folders\.h"'
   local ports='"browse/core/files_ports\.h"'
   # The project's test harness, as every bundle's tests include it.
@@ -1170,7 +1154,7 @@ spreadsheet_allowed() {
       printf 'include[[:space:]]+(%s|%s|<solibre/toolkit/memory\\.h>)' \
         "${std}" "${own}"
       ;;
-    */file_chooser.*)
+    */run_spreadsheet.*)
       printf 'include[[:space:]]+(%s|%s|%s|%s|%s)' "${std}" "${own}" \
         "${toolkit}" "${core}" "${browse}"
       ;;

@@ -5,15 +5,17 @@
 #include <string>
 
 #include <solibre/toolkit/application.h>
+#include <solibre/toolkit/document_files.h>
+#include <solibre/toolkit/memory.h>
 
 #include "browse/sys/folders.h"
 #include "browse/sys/pins_config.h"
 #include "run_text_editor.h"
-#include "sys/document_files.h"
 
+// jscpd:ignore-start (the document apps start alike, until the toolkit does)
 int main() {
   solibre::toolkit::Application application;
-  solibre::texteditor::SysDocumentFiles files;
+  solibre::toolkit::SystemDocumentFiles files;
   solibre::files::SysFolders folders;
   // The pinned folders of the sidebar config, which this app never waits for
   // and only reads: each Save or Open window pumps it first.
@@ -21,7 +23,9 @@ int main() {
   return solibre::texteditor::RunTextEditor(
       application, files, folders, pins, [&pins] { pins.Dispatch(); },
       solibre::files::HomeFolder(), solibre::files::FilesBundleFolder(),
+      solibre::toolkit::HeapMemory(),
       [](const std::string &line) {
         std::fputs((line + "\n").c_str(), stderr);
       });
 }
+// jscpd:ignore-end

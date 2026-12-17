@@ -12,9 +12,9 @@
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/window.h>
 
-#include "ignore.h"
-
 namespace solibre::systemsettings {
+
+using toolkit::Ignore;
 
 namespace {
 

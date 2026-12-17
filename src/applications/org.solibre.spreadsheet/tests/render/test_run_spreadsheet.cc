@@ -10,17 +10,17 @@
 #include "../../../../../tests/support/check.h"
 #include "fakes.h"
 #include "run_cases.h"
-#include "sheet_fakes.h"
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/memory.h>
+
+#include "fake_document_files.h"
 
 namespace {
 
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::kHome;
 using solibre::spreadsheet::RunSpreadsheet;
-using solibre::spreadsheet::testing::FakeFiles;
 using solibre::toolkit::Application;
 using solibre::toolkit::HeapMemory;
 using solibre::toolkit::testing::
@@ -28,6 +28,7 @@ using solibre::toolkit::testing::
 using solibre::toolkit::testing::ExpectSaysWhenItCannotMakeTheWindow;
 using solibre::toolkit::testing::ExpectSaysWhenThereIsNoDisplay;
 using solibre::toolkit::testing::ExpectSaysWhyTheConnectionFailed;
+using solibre::toolkit::testing::FakeFiles;
 using solibre::toolkit::testing::RunOutcome;
 // jscpd:ignore-end
 

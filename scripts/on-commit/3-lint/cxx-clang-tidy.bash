@@ -133,7 +133,9 @@ cxx_lint_files() {
         cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" \
           "-I${TOOLKIT_DIR}/include" "-I${TOOLKIT_DIR}" "-I${WORKER_DIR}" \
           "-I${FILES_DIR}" "-I${TEXT_EDITOR_DIR}" "-I${SYSTEM_SETTINGS_DIR}" \
-          "-I${FILES_DIR}/browse" -- "${rest_group[@]}" || status=1
+          "-I${FILES_DIR}/browse" "-I${TOOLKIT_DIR}/tests" \
+          "-I${TOOLKIT_DIR}/tests/api" "-I${DISPLAY_DIR}/tests/render" \
+          -- "${rest_group[@]}" || status=1
       fi
     elif [[ "${program}" == "${DEMO_DIR}" || "${program}" == "${DESKTOP_DIR}" ||
       "${program}" == "${FILES_DIR}" || "${program}" == "${TEXT_EDITOR_DIR}" ||
@@ -146,7 +148,9 @@ cxx_lint_files() {
       cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" \
         "-I${TOOLKIT_DIR}/include" "-I${TOOLKIT_DIR}" "-I${WORKER_DIR}" \
         "-I${FILES_DIR}" "-I${TEXT_EDITOR_DIR}" "-I${SYSTEM_SETTINGS_DIR}" \
-        "-I${FILES_DIR}/browse" "-I${SPREADSHEET_DIR}" -- \
+        "-I${FILES_DIR}/browse" "-I${SPREADSHEET_DIR}" \
+        "-I${TOOLKIT_DIR}/tests" "-I${TOOLKIT_DIR}/tests/api" \
+        "-I${FILES_DIR}/tests/render" "-I${DISPLAY_DIR}/tests/render" -- \
         "${group[@]}" || status=1
     elif [[ "${program}" == "${SPREADSHEET_DIR}" ]]; then
       # Spreadsheet's views, run and render tests read the toolkit's public

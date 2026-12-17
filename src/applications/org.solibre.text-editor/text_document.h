@@ -1,0 +1,62 @@
+// One text file as the toolkit's `Document` (text-editor R19 to R28, R56,
+// toolkit-parts R60): it reads and writes UTF-8 text with the file's line
+// ending (`core/document_text.h`), shows it in a window holding a text area
+// that fills it, and keeps each edit as a step of the document's undo stack.
+#ifndef SOLIBRE_TEXT_EDITOR_TEXT_DOCUMENT_H_
+#define SOLIBRE_TEXT_EDITOR_TEXT_DOCUMENT_H_
+
+// jscpd:ignore-start (a header names the headers it uses, as its source does)
+#include <cstddef>
+#include <expected>
+#include <functional>
+#include <optional>
+#include <string>
+
+#include <solibre/toolkit/application.h>
+#include <solibre/toolkit/document.h>
+#include <solibre/toolkit/document_files.h>
+#include <solibre/toolkit/error.h>
+#include <solibre/toolkit/memory.h>
+#include <solibre/toolkit/text_area.h>
+#include <solibre/toolkit/window.h>
+// jscpd:ignore-end
+
+#include "core/document_text.h"
+
+namespace solibre::texteditor {
+
+/// One document of Text Editor.
+class TextDocument final : public toolkit::Document {
+ public:
+  /// A document of `application`, which is connected, whose undo steps are
+  /// held in `memory`. Both outlive it.
+  TextDocument(toolkit::Application &application, toolkit::MemoryPort &memory);
+
+  /// Reads `bytes` as text in place (R22): `Refusal::kNotText` when they
+  /// aren't UTF-8 text or hold a NUL. The text is staged for `Show`.
+  [[nodiscard]] std::expected<void, toolkit::Refusal> Read(
+      toolkit::FileBytes bytes) override;
+  /// Makes the window, 640 by 480 units, titled `title`, its text area
+  /// holding what `Read` staged, set in the window's first transaction
+  /// (R20); the toolkit's error when the display or the worker refuses.
+  [[nodiscard]] std::expected<std::reference_wrapper<toolkit::Window>,
+                              toolkit::Error>
+  Show(const std::string &title) override;
+  /// The text with the file's own line ending (R23), a chunk at a time.
+  [[nodiscard]] toolkit::TextChunks Write() override;
+  /// Calls `done` with true in a later turn: the text area holds no edit
+  /// open.
+  void Settle(std::function<void(bool done)> done) override;
+
+ private:
+  toolkit::Application *application_;
+  std::optional<toolkit::FileBytes> staged_;
+  std::size_t staged_size_ = 0;
+  Ending ending_ = Ending::kLf;
+  // The window's text area, once the window is shown.
+  std::optional<std::reference_wrapper<toolkit::TextArea>> area_;
+};
+
+}  // namespace solibre::texteditor
+
+#endif  // SOLIBRE_TEXT_EDITOR_TEXT_DOCUMENT_H_

@@ -71,6 +71,7 @@ task 11.
   the memory it needs for it can't be allocated or mapped.
 - **Edited:** a document whose text differs from its file's as last read
   or saved; an untitled one, while its text isn't empty.
+  Now: toolkit-parts R56: a document is edited while its undo stack is not at the clean mark, so typing the saved text again leaves it edited, and undoing back to the last save clears it.
 - **Display name of a file:** its last path segment, shown as Files shows
   names (desktop's Files window: U+FFFD for each byte that isn't valid
   UTF-8, then cut past 128 bytes to end in `…`).
@@ -171,6 +172,7 @@ task 11.
   second between, make one step. A new edit drops every redo. An area
   keeps at most 100 steps, dropping the oldest. With nothing to undo or
   redo, the key does nothing.
+  Now: toolkit-parts R60: Super+Z and Super+Shift+Z are the Edit menu's Undo and Redo, which act on the text area through the document's undo stack (toolkit-parts R56).
 - **R9:** Each edit is shown in the next frame without the app, as
   toolkit-demo R34 says of fields, and gets the area's next serial. The
   worker then tells the app of it, in order, by `area-edited`. While the
@@ -200,6 +202,7 @@ task 11.
   `memory`.
 - **R11:** While the app is not responding, stopped or gone, every
   behaviour of R2 to R10 and R45 goes on, as toolkit-demo R49 says.
+  Now: toolkit-parts R60: a `TextDocument` under the toolkit's `DocumentController` reads, writes and shows the text; the app's refusals are `Refusal` values.
 
 ### Text keys
 
@@ -219,6 +222,7 @@ task 11.
 - **R44:** A focused field undoes and redoes as R8 says of an area, its
   undo steps cleared whenever the app sets its text, each undo and redo
   sending `edited`.
+  Now: toolkit-parts R60: a focused field joins its window's undo stack as toolkit-parts R51 says.
 
 ### Toolkit
 
@@ -234,6 +238,7 @@ task 11.
   with `LastFailure()` `out of memory`. On a new session (toolkit-demo
   R54), the toolkit sends each area's text again in the replay's
   transactions.
+  Now: toolkit-parts R60: the toolkit's document layer is the one that opens, saves and closes documents, as R19 to R28 say.
 
 ### Opening documents
 
@@ -289,13 +294,16 @@ task 11.
 - **R19:** Started with `opening` false, Text Editor opens one untitled
   document window; started with it true, only the windows of the documents
   it is asked to open. On `reopen` it opens an untitled one.
+  Now: toolkit-parts R60: the document layer's state machine does this, with the same alerts and file flow; the line ending stays in `TextDocument`.
 - **R20:** A document window is as [Document window](#document-window)
   says, titled the display name of its file, or `Untitled`, then
   `Untitled 2` and upwards, the lowest number no open untitled window has;
   while edited, its title ends ` — Edited`.
+  Now: toolkit-parts R60: the document layer's state machine does this, with the same alerts and file flow; the line ending stays in `TextDocument`.
 - **R21:** Its `File` menu is as [File menu](#file-menu) says. Close
   Window, Save and Save As act on the document window that last had
   keyboard focus, and are disabled while Text Editor has none.
+  Now: toolkit-parts R60: the document layer's state machine does this, with the same alerts and file flow; the line ending stays in `TextDocument`.
 - **R22:** On `open`, and from Open… (R26), Text Editor opens the path:
   - one a document window already holds (same device and inode) has that
     window raised (R16);
@@ -313,6 +321,7 @@ task 11.
   - one that isn't text shows Not text;
   - one whose open or read fails otherwise shows Open failed with that
     failure's `strerror`.
+  Now: toolkit-parts R60: the document layer's state machine does this, with the same alerts and file flow; the line ending stays in `TextDocument`.
 
   When the display refuses a window, nothing opens and Text Editor carries
   on, as desktop R53 says of Files.
@@ -320,19 +329,23 @@ task 11.
   keeps its file's **ending**: CR LF when its first line break is CR LF, CR
   when it is a lone CR, else LF; Save writes that ending at every U+000A.
   An untitled document's ending is LF.
+  Now: toolkit-parts R60: the document layer's state machine does this, with the same alerts and file flow; the line ending stays in `TextDocument`.
 - **R24:** Save writes the document's text as it stood at the pick, every
   edit before the pick included, to its file, replacing it whole so a
   failure leaves the file as it was, keeping its permission bits (never
   its set-user-ID, set-group-ID or sticky bit), and clears edited.
   A failure shows the Save failed alert and leaves the document edited.
   Save on an untitled document acts as Save As.
+  Now: toolkit-parts R60: the document layer's state machine does this, with the same alerts and file flow; the line ending stays in `TextDocument`.
 - **R25:** Save As shows the [Save window](#save-and-open-windows). Its
   Save writes the document's text as it stands at that press to the chosen
   folder and name, as R24 writes, as a new file of mode 0600 or, after the
   Replace alert's Replace, replacing one and keeping its permission bits; the
   document's file becomes that one, its title following.
+  Now: toolkit-parts R60: the document layer's state machine does this, with the same alerts and file flow; the line ending stays in `TextDocument`.
 - **R26:** Open… shows the [Open window](#save-and-open-windows); its Open
   opens the selected document as R22 says.
+  Now: toolkit-parts R60: the document layer's state machine does this, with the same alerts and file flow; the line ending stays in `TextDocument`.
 - **R27:** Closing an edited document window (its close button, Super+W or
   Close Window) shows the Save changes alert instead: Save saves it as R24
   says and closes it once saved; Don't Save closes it; Cancel keeps it.
@@ -340,11 +353,13 @@ task 11.
   its close button or Super+W, or its write failing with the Save failed
   alert), the document window stays open, as Cancel keeps it. Replace's
   Cancel shows the Save window again, so that Save goes on.
+  Now: toolkit-parts R60: the document layer's state machine does this, with the same alerts and file flow; the line ending stays in `TextDocument`.
 - **R28:** Quitting Text Editor (desktop R19's `quit`) first closes every
   shown Save window, Open window and alert as Escape does, then shows the
   Save changes alert for each edited document in turn; Cancel, or a Save
   that doesn't finish (R27), ends the quit. It quits once none is left. A
   force quit loses every edit.
+  Now: toolkit-parts R60: the document layer's state machine does this, with the same alerts and file flow; the line ending stays in `TextDocument`.
 - **R29:** Text Editor's failure lines are as Files' ([Messages](#messages)).
 
 ### Theme
@@ -478,6 +493,11 @@ separated by single spaces, none twice; another value is `invalid opens`.
 
 ### Toolkit API
 
+Now: toolkit-parts R60: Text Editor is a `Document` of the toolkit's document
+layer; it names `TextArea` and `AreaText` below, the layer's `Document`,
+`DocumentController` and `FileChoosers`, and no longer an alert or a file
+dialog of its own.
+
 Added to desktop's [Toolkit API](../desktop/spec.md#toolkit-api):
 
 | Class | Calls |
@@ -498,7 +518,15 @@ filling the window, which takes the focus when the window is shown.
 (Super+S), `Save As…` (Super+Shift+S). New opens an untitled document
 window.
 
+Now: toolkit-parts R60, R56: the `File` menu is the document layer's, followed
+by an `Edit` menu of `Undo` and `Redo` (Super+Z, Super+Shift+Z), each with the
+step's name.
+
 ### Save and Open windows
+
+Now: toolkit-parts R41, R61: the windows are Files' folder list under the
+toolkit's `FileChoosers` (`files::FolderChooser`), answering once after the
+window has gone; they look and behave as below.
 
 Ordinary windows of Text Editor, 600 × 440, not resizable, titled `Save`
 or `Open`: a Save window belongs to one document window, at most one at a
@@ -547,6 +575,9 @@ Window, close button and Super+W raise that window instead.
 
 ### Alerts
 
+Now: toolkit-parts R42, R60: the alerts are the toolkit's dialogs, whose
+buttons have roles (R38); their text and look are as below.
+
 Ordinary windows of Text Editor, 420 × 160, not resizable, titled
 `Text Editor`: the text wrapping in `font.body`, then the buttons aligned
 `end`, the last the default, which Enter presses; Escape presses Cancel, or
@@ -578,7 +609,7 @@ Accessibility roles gain `text-area`. A `TextArea`'s label is empty unless
 
 | Limit | Value |
 | --- | --- |
-| A text area's text | none but memory (R2); not counted in toolkit-demo's 256 KiB of a window's text |
+| A text area's text | none but memory (R2); not counted in toolkit-demo's 256 KiB of a window's text. Now: toolkit-parts R60: a file the toolkit can't hold is refused with `No memory`, as before |
 | Text areas | 4 per window |
 | Pending area edits kept by a worker | 256 per area in each run between other kept messages, or 64 KiB of inserted text, then one `area-edited` covering that run (R9) |
 | Undo steps | 100 per area or field (R8, R44) |
@@ -785,3 +816,4 @@ None.
 | 2026-12-14 | Summary, Scope, R1, R13, R14, Manifest, Assumptions | `Now: spreadsheet` lines: `terminal` is task 11; `opens` is a list of `text` and `csv`, and the core picks the app by the path's format | spreadsheet R1, R31, R44 (build batch 1). |
 | 2026-12-15 | Reference cases | A `Now: spreadsheet R43` line: `desktop scale 2` has five tiles, Spreadsheet's second | spreadsheet R43, R44 (build batch 6). |
 | 2026-12-17 | Save and Open windows | A `Now: toolkit-parts R5, R9` line: the Open window's type-ahead and keys are the toolkit list's, the window tracks no modifiers, and a page is the rows the list shows | toolkit-parts R5, R9 (build batch 7 entry 7.5). |
+| 2026-12-17 | Definitions, R8, R11, R12, R19 to R28, R44, File menu, Alerts, Save and Open windows, Toolkit API, Limits | `Now: toolkit-parts` lines: Text Editor is a `Document` under the toolkit's `DocumentController`, its alerts and file windows the toolkit's and Files' parts, an `Edit` menu of Undo and Redo, and edited follows the undo stack's clean mark (R56). The layer's state machine runs the cases of R19 to R28 and its tests hold them (the one Text Editor case with no layer twin, a file keeping its line ending, is `TextDocument`'s); each difference found is the layer's alert and option texts, which are as before | toolkit-parts R56, R60, R61 |

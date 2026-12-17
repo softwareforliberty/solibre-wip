@@ -1,4 +1,4 @@
-Rule: Text Editor's views name browse/sys/folders.h only from sys, main.cc and tests
+Rule: Text Editor's views name browse/sys/folders.h only from main.cc and tests
 Fails with: ==> the apps use only the public toolkit API failed (
 Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/applications/org.solibre.text-editor/breach.h b/src/applications/org.solibre.text-editor/breach.h

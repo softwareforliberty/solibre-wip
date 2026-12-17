@@ -1,13 +1,13 @@
-#include "file_chooser.h"
+#include "folder_chooser.h"
 
-// jscpd:ignore-start (a copy of Text Editor's file_dialog, until the
-// shared-file-parts adoption run makes both use `org.solibre.file-chooser`)
+// jscpd:ignore-start (a source names the headers it uses, as its header does)
 #include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/button.h>
@@ -20,18 +20,22 @@
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/window.h>
 
-#include "browse/core/browser.h"
-#include "browse/core/files_ports.h"
-#include "browse/core/places.h"
-#include "browse/folder_view.h"
-#include "browse/list_selection.h"
-#include "ignore.h"
+#include <solibre/toolkit/error.h>
+
+#include "core/browser.h"
+#include "core/files_ports.h"
+#include "core/places.h"
+#include "folder_view.h"
+#include "list_selection.h"
+#include "path_bar.h"
 
 // The sizes and names are the spec's Save and Open windows, in logical units.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
-namespace solibre::spreadsheet {
+namespace solibre::files {
 
 namespace {
+
+using toolkit::Ignore;
 
 constexpr toolkit::Size kWindowSize{600, 440};
 constexpr std::uint32_t kEscape = 0xff1b;
@@ -86,15 +90,16 @@ toolkit::Row *AddButtonRow(toolkit::Container &column) {
 // field of a Save and the button that answers it.
 class ChooserWindow final : public toolkit::FileChooser {
  public:
-  ChooserWindow(toolkit::Application &application, files::FolderSource &source,
+  ChooserWindow(toolkit::Application &application, FolderSource &source,
                 std::string home, std::string icons,
-                toolkit::ChooserAnswers &answers)
+                toolkit::ChooserAnswers &answers, FolderChooser::PinsNow pins)
       : application_(&application),
         answers_(&answers),
+        pins_(std::move(pins)),
         home_(std::move(home)),
-        browser_(files::PlacesOf(home_), source, selection_),
-        view_(application, browser_, selection_, std::move(icons), {},
-              nullptr) {}
+        browser_(PlacesOf(home_), source, selection_),
+        view_(application, browser_, selection_, std::move(icons), {}, nullptr),
+        bar_(application, browser_, [this] { view_.Refresh(); }) {}
 
   bool ShowSave(const std::string &name, const std::string &folder,
                 const std::string &path) override {
@@ -117,6 +122,10 @@ class ChooserWindow final : public toolkit::FileChooser {
   bool Open(bool save, const std::string &name, const std::string &folder,
             const std::string &path) {
     save_ = save;
+    // The Open window's list searches and pages (R9); the Save window's name
+    // field takes the text.
+    view_.SetListKeys(!save);
+    browser_.SetPins(pins_());
     auto made = application_->CreateWindow(
         save ? "Save" : "Open", kWindowSize,
         {.resizable = false, .minimum = kWindowSize});
@@ -144,6 +153,7 @@ class ChooserWindow final : public toolkit::FileChooser {
       }
     });
     view_.OnSelected([this] { UpdateAction(); });
+    view_.OnShown([this] { bar_.Refresh(); });
     ShowStart(folder, path);
     view_.Refresh();
     UpdateAction();
@@ -186,7 +196,8 @@ class ChooserWindow final : public toolkit::FileChooser {
     }
     Ignore(list->get().SetAlign(toolkit::Align::kStretch));
     Ignore(list->get().SetGrow(1));
-    return true;
+    // The path bar is the content's first child, above the list.
+    return bar_.Build(view_.Main());
   }
 
   // `Save as:` and the field holding the name, which is Save's to press.
@@ -238,8 +249,8 @@ class ChooserWindow final : public toolkit::FileChooser {
     if (folder_of.starts_with(home_ + '/') && browser_.ShowFolder(folder_of)) {
       return;
     }
-    static_cast<void>(browser_.ShowFolder(
-        files::PlacePath(files::PlacesOf(home_), kDocumentsPlace)));
+    static_cast<void>(
+        browser_.ShowFolder(PlacePath(PlacesOf(home_), kDocumentsPlace)));
   }
 
   void UpdateAction() {
@@ -291,10 +302,12 @@ class ChooserWindow final : public toolkit::FileChooser {
 
   toolkit::Application *application_;
   toolkit::ChooserAnswers *answers_;
+  FolderChooser::PinsNow pins_;
   std::string home_;
-  files::ListSelection selection_;
-  files::Browser browser_;
-  files::FolderView view_;
+  ListSelection selection_;
+  Browser browser_;
+  FolderView view_;
+  PathBar bar_;
   toolkit::Window *window_ = nullptr;
   toolkit::TextField *field_ = nullptr;
   toolkit::Button *action_ = nullptr;
@@ -303,20 +316,27 @@ class ChooserWindow final : public toolkit::FileChooser {
 
 }  // namespace
 
-SheetFileChooser::SheetFileChooser(toolkit::Application &application,
-                                   files::FolderSource &source,
-                                   std::string home, std::string icons)
+FolderChooser::FolderChooser(toolkit::Application &application,
+                             FolderSource &source, std::string home,
+                             std::string icons, PinsNow pins)
     : application_(&application),
       source_(&source),
       home_(std::move(home)),
-      icons_(std::move(icons)) {}
+      icons_(std::move(icons)),
+      pins_(std::move(pins)) {}
 
-std::unique_ptr<toolkit::FileChooser> SheetFileChooser::Make(
+FolderChooser::FolderChooser(toolkit::Application &application,
+                             FolderSource &source, std::string home,
+                             std::string icons)
+    : FolderChooser(application, source, std::move(home), std::move(icons),
+                    [] { return std::vector<std::string>(); }) {}
+
+std::unique_ptr<toolkit::FileChooser> FolderChooser::Make(
     toolkit::ChooserAnswers &answers) {
   return std::make_unique<ChooserWindow>(*application_, *source_, home_, icons_,
-                                         answers);
+                                         answers, pins_);
 }
 
-}  // namespace solibre::spreadsheet
+}  // namespace solibre::files
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 // jscpd:ignore-end

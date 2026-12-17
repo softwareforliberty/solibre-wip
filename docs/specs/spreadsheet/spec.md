@@ -471,6 +471,9 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   ([Toolkit API](#toolkit-api)), each looking and answering as
   text-editor's Alerts say of an alert. Spreadsheet's alerts are these:
   Replace and Save changes prompt dialogs, the others message dialogs.
+  Now: toolkit-parts R42: Save changes has `Don't Save` (plain), `Cancel`
+  (cancel) and `Save` (default), and Replace `Cancel` (cancel) and
+  `Replace` (destructive).
 - **R52:** The toolkit gains a document layer ([Toolkit API](#toolkit-api):
   `Document`, `DocumentController`, `DocumentFiles`), modeled on AppKit's
   `NSDocument` and `NSDocumentController` (ADR 0022). For any app, over
@@ -487,6 +490,9 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   built over Files' folder list (`browse/`) compiled into Spreadsheet as
   Text Editor's are, their name field as R32 says; the planned
   `org.solibre.file-chooser` replaces them later (Assumptions).
+  Now: toolkit-parts R41, R61: Spreadsheet's and Text Editor's windows are
+  one `files::FolderChooser`, so Spreadsheet's also show the path bar, and
+  the Open window's list searches and pages by key as Text Editor's do.
 
 ### Theme
 
@@ -703,6 +709,9 @@ The grid has the focus when the window is shown (R34).
 
 `File` as text-editor's File menu; `Edit`: `Undo` (Super+Z), `Redo`
 (Super+Shift+Z) (R23); both the document layer's (R52).
+
+Now: toolkit-parts R50, R53: the `Edit` items are the toolkit's ready-made
+ones, reading `Undo <name>` and `Redo <name>` of the step they run.
 
 ### Alerts
 
@@ -1029,3 +1038,4 @@ None.
 | 2026-12-15 | Toolkit API (`Document`, `Application`, `Grid`), R33, R49, R3, Reference cases | `Document::Saved()` and `Application::Quit` closing every window listed; refused cells never resent at once; `Grid::OnHeld` added so a window's first cell sets are told from later ones; a run of minus signs has no bound; the `grid` case is 400 × 240 with an error and no `###`, and the `sheet window` case says what it holds | rebuild-1 review: spec-reviewer 3, 2, 5, 4, 6; bug-reviewer 3 |
 | 2026-12-15 | Scope, R1, App interface, Q2 | Rebased on the files-app task, which took `app` and `worker` version 6, message ids 61 to 64 and row 9: the `app` interface is version 7 with the grid's messages numbered from 65, the `worker` interface stays at version 6 unchanged, `spreadsheet` is row 10 and `terminal` row 11, and the decision records are numbered 0018 to 0022 | rebase on master (files-app) |
 | 2026-12-17 | R23, R27, R49, Toolkit API, Assumptions | `Now: toolkit-parts` lines: the steps on the document's stack holding their changes, Edited as the stack's clean mark, and the toolkit's `Document` with a stack in place of `SetEdited` and `UndoChanged` | toolkit-parts R53, R54 (build batch 4) |
+| 2026-12-17 | R51, R53, Menus | `Now: toolkit-parts` lines: the dialogs' button roles, the Save and Open windows as Files' shared `FolderChooser` (the path bar and the Open window's list keys now show in Spreadsheet's), and the Edit items reading the step's name | toolkit-parts R41, R42, R50, R61 (batch 8) |

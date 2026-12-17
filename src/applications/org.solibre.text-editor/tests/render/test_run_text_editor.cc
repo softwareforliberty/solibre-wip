@@ -7,10 +7,12 @@
 // jscpd:ignore-start (each test names the symbols it uses)
 #include <string>
 
+#include <solibre/toolkit/memory.h>
+
 #include "../../../../../tests/support/check.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/api/run_cases.h"
 #include "../../../org.solibre.files/tests/render/fakes.h"
-#include "fakes.h"
+#include "fake_document_files.h"
 #include "solibre/toolkit/application.h"
 
 namespace {
@@ -19,13 +21,14 @@ using solibre::files::testing::FakeFolders;
 using solibre::files::testing::FakePins;
 using solibre::files::testing::kHome;
 using solibre::texteditor::RunTextEditor;
-using solibre::texteditor::testing::FakeFiles;
 using solibre::toolkit::Application;
+using solibre::toolkit::HeapMemory;
 using solibre::toolkit::testing::
     ExpectOpensItsWindowAndSaysNothingWhenTheConnectionEndsInOrder;
 using solibre::toolkit::testing::ExpectSaysWhenItCannotMakeTheWindow;
 using solibre::toolkit::testing::ExpectSaysWhenThereIsNoDisplay;
 using solibre::toolkit::testing::ExpectSaysWhyTheConnectionFailed;
+using solibre::toolkit::testing::FakeFiles;
 using solibre::toolkit::testing::RunOutcome;
 // jscpd:ignore-end
 
@@ -35,7 +38,7 @@ RunOutcome RunTheEditor(Application &application) {
   FakePins pins;
   RunOutcome outcome;
   outcome.status = RunTextEditor(
-      application, files, folders, pins, [] {}, kHome, "/icons",
+      application, files, folders, pins, [] {}, kHome, "/icons", HeapMemory(),
       [&outcome](const std::string &line) { outcome.lines.push_back(line); });
   return outcome;
 }
