@@ -178,9 +178,10 @@ code`, which the audit gets from its gate step. The boundary rules, the
 `scripts/check-lines.sh` checks, run four at a time in the background beside
 the checks after them, the tests included, so their end lines come near the
 end of the log. A commit or `--static` run that changes or deletes only
-Markdown, outside any `tests/` folder, runs only the secrets scan and the host
-checks, as no container check reads Markdown; vibes' gate checks such a
-commit with `--static`.
+Markdown, outside any `tests/` folder, or the Claude Code settings in
+`.claude/`, runs only the secrets scan and the host checks, as no container
+check, build or test reads them; vibes' gate checks a Markdown-only commit
+with `--static`.
 `scripts/check --static` runs
 every check but no unit test. A changed file is
 one that differs from `HEAD`: staged, unstaged, or new and not ignored.

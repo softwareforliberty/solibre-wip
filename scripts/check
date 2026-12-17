@@ -211,7 +211,8 @@ ONLY_CHECK=''
 ONLY_RAN=''
 # Set once open_run has opened the run, whose steps need it (R10).
 RUN_OPENED=''
-# Set when a commit or --static run changes only Markdown (docs_only).
+# Set when a commit or --static run changes only Markdown and files no check
+# reads (docs_only).
 DOCS_ONLY=''
 
 # Sets the run's mode and the check named from the arguments, or prints the
@@ -300,19 +301,21 @@ only_check_ran() {
   fi
 }
 
-# Succeeds when a commit or --static run changes or deletes Markdown files
-# and nothing else, as vibes' gate does for a commit of documents, which it
-# checks with --static. Markdown in a tests/ folder may be test data, so it
-# counts as code. Of the checks, only the secrets scan and the host checks,
-# the boundary rules among them, read Markdown; the container checks' tools,
-# opengrep's rules, jscpd's formats and the tests' inputs leave it out.
+# Succeeds when a commit or --static run changes or deletes Markdown files,
+# or the Claude Code settings in .claude/, and nothing else, as vibes' gate
+# does for a commit of documents, which it checks with --static. Markdown in a
+# tests/ folder may be test data, so it counts as code. Of the checks, only
+# the secrets scan and the host checks, the boundary rules among them, read
+# these files; the container checks' tools, opengrep's rules, jscpd's formats,
+# the build and the tests' inputs leave them out.
 # Globals:
 #   GATE_MODE
 docs_only() {
   local file found=''
   [[ "${GATE_MODE}" != all ]] || return 1
   while IFS= read -r file; do
-    [[ "${file}" == *.md && "/${file}" != */tests/* ]] || return 1
+    [[ ("${file}" == *.md && "/${file}" != */tests/*) ||
+      "${file}" == .claude/* ]] || return 1
     found=1
   done < <(
     changed_files
@@ -1505,7 +1508,8 @@ main() {
   cd -- "$(git rev-parse --show-toplevel)"
   if docs_only; then
     DOCS_ONLY=1
-    printf 'Only Markdown changed: the secrets scan and the host checks run.\n'
+    printf '%s\n' 'Only Markdown or .claude/ settings changed: the secrets scan' \
+      'and the host checks run.'
   fi
   local start_tree
   start_tree="$(full_run_pass::clean_tree)"
