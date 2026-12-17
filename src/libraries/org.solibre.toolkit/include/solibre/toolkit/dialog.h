@@ -66,6 +66,31 @@ struct ButtonSpec {
 
 }  // namespace detail
 
+class Dialog;
+
+/// A way for the app to reach a dialog that may have closed: it holds the
+/// dialog weakly, so after the dialog is gone `Raise`, `Close` and `IsOpen`
+/// do nothing, and no reference to a dead dialog is ever used. A default
+/// handle names no dialog (toolkit-parts R38).
+class SOLIBRE_TOOLKIT_EXPORT DialogHandle {
+ public:
+  DialogHandle() = default;
+  /// Raises the dialog's window as `Dialog::Raise` does. True when the dialog
+  /// was open, false when it is gone or answered, which asks nothing.
+  [[nodiscard]] bool Raise() const;
+  /// Closes the dialog as `Dialog::Close` does, calling no handler; nothing
+  /// when the dialog is gone.
+  void Close() const;
+  /// Whether the dialog is still open.
+  [[nodiscard]] bool IsOpen() const;
+
+ private:
+  friend class Dialog;
+  explicit DialogHandle(std::weak_ptr<Dialog> dialog)
+      : dialog_(std::move(dialog)) {}
+  std::weak_ptr<Dialog> dialog_;
+};
+
 /// The base of `PromptDialog` and `MessageDialog`: a short exchange with the
 /// user in an ordinary window of the app, 420 by 160 units, which can't be
 /// resized, kept above its owner, a window of the app, or an ordinary window
@@ -78,7 +103,8 @@ struct ButtonSpec {
 ///
 /// The application owns a dialog as it owns its window: a reference to one is
 /// not used after it closes.
-class SOLIBRE_TOOLKIT_EXPORT Dialog {
+class SOLIBRE_TOOLKIT_EXPORT Dialog
+    : public std::enable_shared_from_this<Dialog> {
  public:
   Dialog(const Dialog &) = delete;
   Dialog &operator=(const Dialog &) = delete;
@@ -89,8 +115,11 @@ class SOLIBRE_TOOLKIT_EXPORT Dialog {
   /// Closes the dialog at the end of the turn, calling no handler.
   void Close();
   /// Asks the display to raise the dialog's window above the others and focus
-  /// it.
+  /// it. Does nothing once the dialog has been answered or closed.
   void Raise();
+  /// A handle to the dialog that stays safe to use after the dialog is gone
+  /// (toolkit-parts R38).
+  [[nodiscard]] DialogHandle Handle();
 
  protected:
   /// A dialog of `application`, which outlives it.
@@ -102,6 +131,7 @@ class SOLIBRE_TOOLKIT_EXPORT Dialog {
 
  private:
   friend struct detail::DialogMaker;
+  friend class DialogHandle;
   std::shared_ptr<detail::DialogState> state_;
 };
 

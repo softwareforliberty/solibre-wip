@@ -327,14 +327,24 @@ void TestAnOwnerThatIsNotShownYetIsRefused() {
   Expect(harness.Platform().Count<app::CreateWindow>() == 1);
 }
 
-void TestCloseClosesTheDialogCallingNoHandler() {
-  Harness harness;
+// Runs the app, whose other window closes the dialog when it is focused, and
+// gives the dialog's handle from before it closed.
+Asked RunClosingTheDialog(Harness &harness,
+                          solibre::toolkit::DialogHandle &handle) {
   Window &other = harness.MakeWindow();
   const Asked asked = Ask(harness);
+  handle = asked.dialog->Handle();
   other.OnFocused([&asked](bool /*focused*/) { asked.dialog->Close(); });
 
   Expect(harness.Run({Messages(), Messages(app::Focus{1, true}), Messages()}) ==
          1);
+  return asked;
+}
+
+void TestCloseClosesTheDialogCallingNoHandler() {
+  Harness harness;
+  solibre::toolkit::DialogHandle handle;
+  const Asked asked = RunClosingTheDialog(harness, handle);
 
   Expect(asked.answers->empty());
   Expect(harness.Platform().Count<app::DestroyWindow>() == 1);
@@ -348,6 +358,47 @@ void TestRaiseAsksTheDisplayToRaiseTheDialogsWindow() {
   Expect(harness.Run() == 1);
 
   Expect(harness.Platform().Count<app::RaiseWindow>() == 1);
+}
+
+void TestAHandleRaisesTheDialogWhileItIsOpen() {
+  Harness harness;
+  const Asked asked = Ask(harness);
+  const auto handle = asked.dialog->Handle();
+
+  Expect(handle.IsOpen());
+  Expect(handle.Raise());
+  Expect(harness.Run() == 1);
+
+  Expect(harness.Platform().Count<app::RaiseWindow>() == 1);
+}
+
+void TestAHandleToAClosedDialogDoesNothing() {
+  Harness harness;
+  solibre::toolkit::DialogHandle handle;
+  RunClosingTheDialog(harness, handle);
+
+  Expect(!handle.IsOpen());
+  Expect(!handle.Raise());
+  handle.Close();
+  Expect(harness.Platform().Count<app::RaiseWindow>() == 0);
+}
+
+void TestAHandleToAnAnsweredDialogDoesNothing() {
+  Harness harness;
+  const Asked asked = Ask(harness);
+  const auto handle = asked.dialog->Handle();
+  Expect(harness.Run({Messages(),
+                      Messages(app::Key{1, kEscape, "", true, false})}) == 1);
+
+  Expect(!handle.Raise());
+  Expect(harness.Platform().Count<app::RaiseWindow>() == 0);
+}
+
+void TestADefaultHandleNamesNoDialog() {
+  const solibre::toolkit::DialogHandle handle;
+
+  Expect(!handle.IsOpen());
+  Expect(!handle.Raise());
 }
 
 void TestAMessageIsOneButtonOkByDefaultAndEveryWayOutDismissesIt() {
@@ -488,6 +539,10 @@ int main() {
   TestAnOwnerThatIsNotShownYetIsRefused();
   TestCloseClosesTheDialogCallingNoHandler();
   TestRaiseAsksTheDisplayToRaiseTheDialogsWindow();
+  TestAHandleRaisesTheDialogWhileItIsOpen();
+  TestAHandleToAClosedDialogDoesNothing();
+  TestAHandleToAnAnsweredDialogDoesNothing();
+  TestADefaultHandleNamesNoDialog();
   TestAMessageIsOneButtonOkByDefaultAndEveryWayOutDismissesIt();
   TestAMessageTheOwnerClosesIsDismissedAndCloseCallsNoHandler();
   TestAMessageTakesAnotherButtonText();

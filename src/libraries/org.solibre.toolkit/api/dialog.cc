@@ -239,7 +239,33 @@ Dialog::~Dialog() = default;
 
 void Dialog::Close() { state_->CloseUnanswered(); }
 
-void Dialog::Raise() { Ignore(state_->window_->Raise()); }
+void Dialog::Raise() {
+  if (!state_->done_) {
+    Ignore(state_->window_->Raise());
+  }
+}
+
+DialogHandle Dialog::Handle() { return DialogHandle(weak_from_this()); }
+
+bool DialogHandle::Raise() const {
+  const auto dialog = dialog_.lock();
+  if (!dialog || dialog->state_->done_) {
+    return false;
+  }
+  dialog->Raise();
+  return true;
+}
+
+void DialogHandle::Close() const {
+  if (const auto dialog = dialog_.lock()) {
+    dialog->Close();
+  }
+}
+
+bool DialogHandle::IsOpen() const {
+  const auto dialog = dialog_.lock();
+  return dialog && !dialog->state_->done_;
+}
 
 void Dialog::SetAnswerHandler(
     std::function<void(std::optional<std::size_t>)> handler) {

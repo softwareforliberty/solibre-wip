@@ -129,7 +129,7 @@ class FilesMain : private FilesWindow::Owner {
   std::map<WindowId, std::unique_ptr<PropertiesWindow>> properties_;
   // The question of Empty Trash… while it is shown, which the toolkit owns
   // until it is answered.
-  toolkit::PromptDialog<EmptyTrash> *empty_trash_ = nullptr;
+  toolkit::DialogHandle empty_trash_;
   std::map<WindowId, WindowRecord> recorded_;
   int dispatch_delay_ms_ = 0;
   bool dispatch_due_ = false;

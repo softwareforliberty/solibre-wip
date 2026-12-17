@@ -428,6 +428,9 @@ widgets](#stock-widgets) says.
   app reads. `Show` still gives
   `std::expected` for a dialog that couldn't be shown, which never
   answers. The app's own `Close` closes it calling no handler.
+  A dialog's `Handle()` gives a `DialogHandle` holding it weakly: its
+  `Raise`, `Close` and `IsOpen` do nothing, and say so, once the dialog is
+  answered, closed or gone, so an app never uses a dead dialog.
 - **R40:** `MessageDialog`'s one button is both its cancel and default
   button; `OnDismissed` is called for every close but the app's `Close`, the
   owner closing included.
@@ -1015,3 +1018,4 @@ None.
 | 2026-12-17 | R33 | `SetAboutOptions` is ranged as R31 is; a link's line over 40 characters stacks its URL under its text (the issues line overflowed the 320-unit window); the height is estimated from the lines (unattended decisions; not chosen: a `fit content` window size, a protocol change outside this task) | builder (batch 6, entry 6.9) |
 | 2026-12-17 | R9 | Files' folder list takes the selection from the toolkit list: the browser reads and sets it through a `RowSelection` port, the row held for the next list between a new arrangement and the list built for it; the list's keys never select the row of more items, the last entry taking its place; Text Editor's Save window keeps the list's keys off, its name field taking the text; Text Editor's and Spreadsheet's file windows no longer take a clock | Unattended decision (build batch 7 entry 7.5): the toolkit list owns the selection, as the orchestrator chose, so no copy of it is kept. |
 | 2026-12-17 | R7 | Only another list that has its keys on makes `SetKeysEnabled(true)` give `kOutOfRange`: a search field or other node that takes keys no longer does | unattended: Files' toolbar search field (7.6) would have switched the folder list's keys off; R7 forbids only a second list |
+| 2026-12-17 | R39 | A dialog gives a `DialogHandle` (weak) whose `Raise`, `Close` and `IsOpen` do nothing once the dialog is gone; Files keeps one, not a raw pointer (unattended: Empty Trash picked between the dialog window closing and its answer would raise a dead dialog) | main agent, batch 8 |

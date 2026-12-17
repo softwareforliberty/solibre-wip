@@ -412,8 +412,7 @@ void FilesMain::ShowProperties(FilesWindow &target) {
 // Empty Trash… (R10): a prompt dialog owned by the target window, raised when
 // it is shown already; its `Empty Trash` empties the Trash as it is then.
 void FilesMain::ShowEmptyTrash(FilesWindow &target) {
-  if (empty_trash_ != nullptr) {
-    empty_trash_->Raise();
+  if (empty_trash_.Raise()) {
     return;
   }
   const auto held = operations_.TrashCount();
@@ -432,8 +431,8 @@ void FilesMain::ShowEmptyTrash(FilesWindow &target) {
   if (!shown) {
     return;
   }
-  empty_trash_ = &shown->get();
-  empty_trash_->OnAnswer([this](const std::optional<EmptyTrash> &answer) {
+  empty_trash_ = shown->get().Handle();
+  shown->get().OnAnswer([this](const std::optional<EmptyTrash> &answer) {
     EmptyTrashAnswered(answer);
   });
 }
@@ -441,7 +440,6 @@ void FilesMain::ShowEmptyTrash(FilesWindow &target) {
 // The question was answered, or its window closed: `Empty Trash` empties the
 // Trash, anything else does nothing.
 void FilesMain::EmptyTrashAnswered(const std::optional<EmptyTrash> &answer) {
-  empty_trash_ = nullptr;
   if (answer) {
     Apply(operations_.EmptyTrash(), Target());
   }
