@@ -23,11 +23,13 @@
 #include "browse/core/files_ports.h"
 #include "browse/core/listing.h"
 #include "browse/core/places.h"
+#include "browse/list_selection.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
 #include "drawing/geometry.h"
 #include "fakes.h"
 #include "protocol/app.h"
+#include "protocol/worker.h"
 #include "scene_probes.h"
 #include "solibre/toolkit/application.h"
 #include "solibre/toolkit/label.h"
@@ -46,11 +48,11 @@ namespace app = solibre::display::protocol::app;
 using solibre::display::Tree;
 using solibre::files::Browser;
 using solibre::files::FolderView;
+using solibre::files::ListSelection;
 using solibre::files::PlacesOf;
 using solibre::files::testing::ButtonHolding;
 using solibre::files::testing::ButtonOf;
 using solibre::files::testing::Document;
-using solibre::files::testing::FakeClock;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::Folder;
 using solibre::files::testing::kHome;
@@ -84,8 +86,8 @@ struct Rig : JoinedRig {
   explicit Rig(const std::string &icon_folder = kIcons,
                FolderView::Features features = {})
       : JoinedRig(StageOptions{1, false, kBundle, 1280, 720}),
-        browser(PlacesOf(kHome), folders, clock),
-        view(joined.application, browser, icon_folder, features,
+        browser(PlacesOf(kHome), folders, selection),
+        view(joined.application, browser, selection, icon_folder, features,
              [this] { ++turns; }) {
     auto &icons = joined.loop->IconFiles();
     icons.AddIcon(kIcons, "folder", 16, 0xFF3B95E6);
@@ -112,7 +114,7 @@ struct Rig : JoinedRig {
   }
 
   FakeFolders folders;
-  FakeClock clock;
+  ListSelection selection;
   Browser browser;
   FolderView view;
   solibre::toolkit::Window *window = nullptr;
@@ -478,10 +480,20 @@ void FillHome(Rig &rig, std::size_t count) {
   rig.joined.application.Post([] {});
 }
 
-// Covers: files-app R17, R38: Up and Down, and `ShowSelection`, scroll the
-// list to the selected row after the commit and tell the owner; the page is
-// the rows the content's height holds below the header, at least 1.
-void TestSelectingScrollsToTheRowAndRowsPerPageFollowsTheHeight() {
+namespace worker_if = solibre::display::protocol::worker;
+
+// A press the window hears, as the worker gives it to the app.
+void PressOnWorker(Rig &rig, std::uint32_t keysym,
+                   const std::string &text = "") {
+  Expect(rig.Worker()
+             .Core()
+             .OnCore(worker_if::Key{kWindow, keysym, text, true})
+             .has_value());
+}
+
+// Covers: files-app R38: Up and Down scroll the list to the selected row after
+// the commit and tell the owner.
+void TestSelectingScrollsToTheRowAndTellsTheOwner() {
   Rig rig;
   rig.Loop().Then([&rig] { FillHome(rig, 60); });
   rig.Loop().Then([&rig] {
@@ -492,20 +504,77 @@ void TestSelectingScrollsToTheRowAndRowsPerPageFollowsTheHeight() {
   rig.Loop().Then([&rig] {
     const auto scroll = LastSent<app::ScrollToRow>(rig);
     Expect(scroll && scroll->row == 1);
-    const int before = rig.selections;
-    Expect(rig.browser.Last());
-    rig.view.ShowSelection();
-    Expect(rig.selections == before + 1);
+    Expect(rig.browser.SelectedRow() == std::optional<std::size_t>(1));
+    Expect(rig.selections > 0);
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-app R16, R17; toolkit-parts R9: with the list's keys on, End
+// and Home select the last and first row through the list, scroll to them and
+// tell the owner, and a press of text selects the first row it starts.
+void TestTheListsKeysSelectAndScrollAndTellTheOwner() {
+  constexpr std::uint32_t kEnd = 0xff57;
+  constexpr std::uint32_t kHomeKey = 0xff50;
+  Rig rig;
+  rig.view.SetListKeys(true);
+  rig.Loop().Then([&rig] { FillHome(rig, 60); });
+  rig.Loop().Then([&rig] { PressOnWorker(rig, kEnd); });
+  rig.Loop().Then([&rig] {
+    Expect(rig.browser.SelectedRow() == std::optional<std::size_t>(59));
+    Expect(rig.selections > 0);
     rig.joined.application.Post([] {});
   });
   rig.Loop().Then([&rig] {
     const auto scroll = LastSent<app::ScrollToRow>(rig);
     Expect(scroll && scroll->row == 59);
-    rig.view.Resized(28 + 28 * 9 + 5);
-    Expect(rig.view.RowsPerPage() == 9);
-    rig.view.Resized(10);
-    Expect(rig.view.RowsPerPage() == 1);
+    PressOnWorker(rig, kHomeKey);
   });
+  rig.Loop().Then([&rig] {
+    Expect(rig.browser.SelectedRow() == std::optional<std::size_t>(0));
+    PressOnWorker(rig, 0x66, "f");
+  });
+  rig.Loop().Then([&rig] { PressOnWorker(rig, 0x35, "5"); });
+  rig.Loop().Then([&rig] {
+    // Rows are in the order of their names: f0, f1, f10, f11 and on.
+    const auto shown = rig.browser.Shown();
+    std::size_t first = 0;
+    while (!shown->RowAt(first).shown.starts_with("f5")) {
+      ++first;
+    }
+    Expect(first > 5);
+    Expect(rig.browser.SelectedRow() == std::optional<std::size_t>(first));
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-app R17: the row of more items is never selected, as a key of
+// the list would have it.
+void TestTheListsKeysNeverSelectTheRowOfMoreItems() {
+  constexpr std::uint32_t kEnd = 0xff57;
+  constexpr std::uint32_t kPageDown = 0xff56;
+  Rig rig;
+  rig.view.SetListKeys(true);
+  rig.Loop().Then([&rig] { FillHome(rig, 10001); });
+  rig.Loop().Then([&rig] { PressOnWorker(rig, kEnd); });
+  rig.Loop().Then([&rig] {
+    Expect(rig.browser.SelectedRow() == std::optional<std::size_t>(9999));
+    PressOnWorker(rig, kPageDown);
+  });
+  rig.Loop().Then([&rig] {
+    Expect(rig.browser.SelectedRow() == std::optional<std::size_t>(9999));
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: toolkit-parts R9: with the list's keys off, which is the Save
+// window's, a key of the list selects nothing.
+void TestTheListsKeysAreOffUntilTheOwnerTurnsThemOn() {
+  constexpr std::uint32_t kEnd = 0xff57;
+  Rig rig;
+  rig.Loop().Then([&rig] { FillHome(rig, 20); });
+  rig.Loop().Then([&rig] { PressOnWorker(rig, kEnd); });
+  rig.Loop().Then([&rig] { Expect(!rig.browser.SelectedRow()); });
   rig.RunWithNothingRejected();
 }
 
@@ -599,14 +668,15 @@ void TestARowDroppedWithAFieldTellsTheOwner() {
   Rig rig;
   int dropped = 0;
   rig.view.OnFieldDropped([&dropped] { ++dropped; });
+  rig.view.SetListKeys(true);
   rig.Loop().Then([&rig] { FillHome(rig, 200); });
   rig.Loop().Then([&rig] {
     Expect(rig.browser.Click(0, 1).kind ==
            solibre::files::Activation::Kind::kNone);
     rig.view.ShowSelection();
     Expect(rig.view.OpenField("f0") != nullptr);
-    Expect(rig.browser.Last());
-    rig.view.ShowSelection();
+    // End selects the last row, which scrolls the list away from the field.
+    PressOnWorker(rig, 0xff57);
   });
   rig.Loop().Then([&rig] { rig.joined.application.Post([] {}); });
   rig.Loop().Then([&rig] { rig.joined.application.Post([] {}); });
@@ -699,7 +769,10 @@ void TestARowShowsItsPartsAndASelectionRestylesTwoRows() {
 // jscpd:ignore-end
 
 int main() {
-  TestSelectingScrollsToTheRowAndRowsPerPageFollowsTheHeight();
+  TestSelectingScrollsToTheRowAndTellsTheOwner();
+  TestTheListsKeysSelectAndScrollAndTellTheOwner();
+  TestTheListsKeysNeverSelectTheRowOfMoreItems();
+  TestTheListsKeysAreOffUntilTheOwnerTurnsThemOn();
   TestARowClickTellsTheOwnerWhetherTheRowWasSelected();
   TestAFieldOpensInTheSelectedRowAndCloseRestoresTheRow();
   TestARowDroppedWithAFieldTellsTheOwner();

@@ -215,11 +215,17 @@ isn't the glossary's bundle Kind.
   empty again 1 second after the last such press, and selects the first
   shown row whose name starts with the search, ASCII letters compared
   without case; with none, the selection stays.
+  Now: toolkit-parts R8, R9: the list's type-ahead does this
+  (`List::SetTypeAhead`), over the shown rows' names; the browser keeps no
+  search of its own.
 - **R17:** Home and End select the first and last shown row; Page Up and
   Page Down move the selection by the rows the list's height holds, at
   least 1, stopping at the ends, Page Down with none selected taking the
   first row and Page Up the last. Each selection that R16, this, Up or Down
   makes scrolls the list to the selected row (R38).
+  Now: toolkit-parts R7, R9: the list's keys do this (`List::SetKeysEnabled`),
+  paging by the rows the list shows; the row of more items is never
+  selected, the last entry taking its place.
 - **R18:** Back and Forward are also Go menu items and Super+Left and
   Super+Right (R41).
 - **R19:** Add to Sidebar pins the selected entry when it is a folder, else
@@ -356,6 +362,8 @@ isn't the glossary's bundle Kind.
   each while no rename or Go to Folder field is open in that window and
   its filter field hasn't focus (R44). The menu items for these show no
   shortcut.
+  Now: toolkit-parts R5: each key carries its modifiers (`Key::modifiers`),
+  and Files tracks none.
 - **R42:** `TextField::SetFirstFocus(bool)`, true by default, says whether
   the field may take the focus as its window's first field (toolkit-demo
   R23); a window whose only fields have it false gains keyboard focus with
@@ -550,3 +558,4 @@ None.
 | 2026-12-15 | R10, R12, R13 | Empty Trash… and Undo are enabled only while Files has a window; a refused undo's own refresh reloads the folders its step touched | Unattended decision: rebuild round 1 spec-reviewer 2 and 3: the recommended option is to disable the two items: with no window there is nowhere to show a refusal, nor an owner for the Empty Trash window, and a way to act without one would add behavior nobody asked for. |
 | 2026-12-15 | R32 | The View items and every other item but `New Window` are disabled while Files has no window; the Menus table says so | rebuild round 2 spec-reviewer 2: the table said `always`, and `menu_state` and its test already disabled them. |
 | 2026-12-15 | Assumptions | A window's Back history is not capped: it holds one short path per navigation of the window's life | rebuild round 2 security-reviewer 2: stated as accepted, not left open. |
+| 2026-12-17 | R16, R17, R41 | `Now: toolkit-parts` lines: the list's keys and type-ahead (`List::SetKeysEnabled`, `SetTypeAhead`) do R16 and R17, so the browser keeps no search, paging or selection of its own, the list holding the selection (the browser reads and sets it through a port); each key carries its modifiers, so Files tracks none; the row of more items is never selected | toolkit-parts R5 to R9, build batch 7 entry 7.5. Unattended decision: the list owns the selection, as the orchestrator chose. |

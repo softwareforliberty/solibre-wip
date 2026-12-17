@@ -1,15 +1,24 @@
-// The keys Files acts on itself (files-app R4, R6, R15 to R18, R24, R30, R41):
-// the modifier keys it tracks, since a key carries no modifier state, and the
-// command each key is while no field takes it. Pure.
+// The keys Files acts on itself (files-app R4, R6, R15, R18, R24, R30, R41):
+// the command each key is, by the modifiers the key carries (toolkit-parts R5),
+// while no field takes it. Home, End, the pages and the search are the list's
+// (toolkit-parts R9). Pure.
 #ifndef SOLIBRE_FILES_CORE_KEYS_H_
 #define SOLIBRE_FILES_CORE_KEYS_H_
 
 #include <cstdint>
-#include <string_view>
-
-#include "browse/core/list_keys.h"
 
 namespace solibre::files {
+
+/// The modifiers a key carries (toolkit-parts R5), as the keys need them: the
+/// window's edge fills it from the key.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct HeldKeys {
+  bool super = false;
+  bool shift = false;
+  /// Alt or Ctrl.
+  bool alt_or_ctrl = false;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
 
 /// What a key is to a folder window.
 enum class KeyCommand : std::uint8_t {
@@ -20,22 +29,15 @@ enum class KeyCommand : std::uint8_t {
   kMoveToTrash,  ///< Super+BackSpace (R7, R41).
   kToggleHidden,  ///< Super+Shift+`.` (R24, R41).
   kBack,          ///< Super+Left (R18, R41).
-  kForward,       ///< Super+Right (R18, R41).
-  kFirst,         ///< Home (R17).
-  kLast,          ///< End (R17).
-  kPageUp,        ///< Page Up (R17).
-  kPageDown,      ///< Page Down (R17).
-  kTypeAhead      ///< A press with text (R16).
+  kForward        ///< Super+Right (R18, R41).
 };
 
-/// The command of a press of `keysym`, with `text` the text it types, while
-/// `held` are the modifiers held, `open_field` says a rename or Go to Folder
-/// field is open and `filter_focused` that the filter field has the focus. No
-/// key is Files' own while a field takes it, but Escape.
-[[nodiscard]] KeyCommand KeyCommandOf(std::uint32_t keysym,
-                                      std::string_view text,
-                                      const ModifierKeys &held, bool open_field,
-                                      bool filter_focused);
+/// The command of a press of `keysym` with `held` the modifiers it carries,
+/// while `open_field` says a rename or Go to Folder field is open and
+/// `filter_focused` that the filter field has the focus. No key is Files' own
+/// while a field takes it, but Escape.
+[[nodiscard]] KeyCommand KeyCommandOf(std::uint32_t keysym, HeldKeys held,
+                                      bool open_field, bool filter_focused);
 
 }  // namespace solibre::files
 

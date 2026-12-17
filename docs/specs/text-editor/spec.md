@@ -522,6 +522,9 @@ raises it (R16). A column, padding `card.padding`, gap `card.gap`:
   the Open window has Files' type-ahead and Home, End, Page Up and Page
   Down; there is no Trash place, Modified column, status bar, filter or
   hidden entries.
+  Now: toolkit-parts R5, R9: those keys are the toolkit list's
+  (`SetKeysEnabled`, `SetTypeAhead`), the window tracks no modifier keys, and
+  a page is the rows the list shows.
 - a row aligned `end`: `Cancel`, then `Save` or `Open`.
 
 Save is enabled while the name is 1 to 255 bytes, not `.` or `..`, holds no
@@ -781,3 +784,4 @@ None.
 | 2026-12-14 | R17 | A `Now: files-app R45` line: Open (Super+O) and a click of count 2 send `open-document`; Enter and a second click start a rename | files-app R45. |
 | 2026-12-14 | Summary, Scope, R1, R13, R14, Manifest, Assumptions | `Now: spreadsheet` lines: `terminal` is task 11; `opens` is a list of `text` and `csv`, and the core picks the app by the path's format | spreadsheet R1, R31, R44 (build batch 1). |
 | 2026-12-15 | Reference cases | A `Now: spreadsheet R43` line: `desktop scale 2` has five tiles, Spreadsheet's second | spreadsheet R43, R44 (build batch 6). |
+| 2026-12-17 | Save and Open windows | A `Now: toolkit-parts R5, R9` line: the Open window's type-ahead and keys are the toolkit list's, the window tracks no modifiers, and a page is the rows the list shows | toolkit-parts R5, R9 (build batch 7 entry 7.5). |

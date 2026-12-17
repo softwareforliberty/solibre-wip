@@ -204,22 +204,22 @@ Not chosen:
     `DisplayName`, `CountText(expected)` (a folder's count as R27 words it,
     shared by the folder list and Properties) and the constants `kEllipsis`
     and `kDash`.
-  - `list_keys.h`: `ModifierKeys` (R41), `ListKey` and `ListKeyOf(keysym,
-    text, held)`: R16's type-ahead and R17's Home, End and pages, shared by
-    Files' keys and Text Editor's Open window (R31).
-  - `browser.h`: `Browser(Places, FolderSource &, Clock &)`. Beside today's
-    calls: `Options()`, `SortBy(Column)`, `SetHidden(bool)`,
+  - `files_ports.h` also holds `RowSelection`: `Selected()`, `Select(row)`
+    and `Reset(row)`, the selected row of the shown rows, which the
+    toolkit's list owns (toolkit-parts R6, R9) and the browser reads and
+    sets through it.
+  - `browser.h`: `Browser(Places, FolderSource &, RowSelection &)`, which
+    keeps no selection or search (R16, R17 are the list's keys). Beside
+    today's calls: `Options()`, `SortBy(Column)`, `SetHidden(bool)`,
     `SetFilter(text)`, each keeping the selected entry while it is shown;
-    `Shown()` (the `Arrangement` a view keeps), `SelectedRow()`;
-    `TypeAhead(text) -> bool` (R16, the clock's 1 second); `First`, `Last`,
-    `PageUp(rows)`, `PageDown(rows)`; `Crumbs()` (R14); `CountText(row)`,
+    `Shown()` (the `Arrangement` a view keeps), `SelectedRow()` (the
+    port's); `Crumbs()` (R14); `CountText(row)`,
     each folder counted once per read and setting (R27); `Reload(select)`
     (own refresh); `Follow(from, to)` and `Leave(folder, to)` (R20);
     `SetPins(std::vector<std::string>)` and `Sidebar(with_trash) ->
     std::vector<SidebarButton>`; `ShowFolder` takes any sidebar button's
     folder and shows a Trash path as R8 says. `ShowPlace` goes.
-- **Entry points:** `files_ports.h`, `places.h`, `listing.h`, `list_keys.h`,
-  `browser.h`.
+- **Entry points:** `files_ports.h`, `places.h`, `listing.h`, `browser.h`.
 
 ### Folder list edge: `<B>/sys/`
 
@@ -247,7 +247,11 @@ Not chosen:
 - **Job:** R8, R14, R17's scrolling, R20, R21, R23, R25, R27, R31's views.
 - **Depends on:** the toolkit's public API, `<B>/core`.
 - **Interface:**
-  - `folder_view.h`: `FolderView(application, browser, icons,
+  - `list_selection.h`: `ListSelection : RowSelection`, the selection of the
+    list the view built for the rows shown: the list's own while attached
+    (`Attach(list)`, `Detach()`), and the row the browser chose, held for
+    the next list, between a new arrangement (`Reset`) and that list.
+  - `folder_view.h`: `FolderView(application, browser, selection, icons,
     Features{modified_column, trash_place}, TurnMark)`. The sidebar
     (`Browser::Sidebar`'s buttons) in a scroll view, rebuilt by
     `RebuildSidebar()` after the owner's `Browser::SetPins`; header buttons that sort; rows as Approach
@@ -256,9 +260,10 @@ Not chosen:
     restyles, scrolls to the selected row (R38) and notifies;
     `OpenField(text) -> TextField *` and `CloseField()` on the selected
     row; `OnRowClicked(row, count, was_selected)`, `OnFieldDropped`;
-    `RowsPerPage()` from `Resized(height)`, the height the owner's window
-    leaves the view's content. `OnKey` keeps Up and Down, and Return only
-    when the owner passes it (Text Editor's windows).
+    `SetListKeys(on)` turns on the list's keys and type-ahead (R16, R17;
+    toolkit-parts R7 to R9), of which the view restyles, tells the owner
+    and never selects the row of more items. `OnKey` keeps Up and Down, and
+    Return only when the owner passes it (Text Editor's windows).
   - `path_bar.h` (new): `PathBar(application, browser, on_navigated)`:
     `Build(container)`, `Refresh()`, the crumbs as buttons with `›`
     between and `…` as a label.
@@ -316,10 +321,9 @@ Not chosen:
   - `menu_state.h`: `MenuFacts` (the target's selection, folder, history,
     hidden setting, pins, undo title and the Trash) to `MenuState`: each
     item's enabled state and the two changing titles (R12, R24, R32).
-  - `keys.h`: `KeyCommandOf(keysym, text, held,
-    open_field, filter_focused)`: R4's F2 and Enter, R6's and R15's and
-    R30's Escape, R16's text, R17's keys, R41's, taking `ModifierKeys` from
-    `list_keys.h`.
+  - `keys.h`: `KeyCommandOf(keysym, held, open_field, filter_focused)`:
+    R4's F2 and Enter, R6's and R15's and R30's Escape and R41's, with `held`
+    the modifiers the key carries (toolkit-parts R5), as `HeldKeys`.
   - `go_to.h`: the text a folder is shown as, and `GoTo(text, FileSystem &,
     Places) -> std::expected<std::string, Failure>`: parses, `Resolve`s,
     checks the resolved path is the resolved home folder or below it and a
@@ -366,7 +370,7 @@ Not chosen:
     Go to Folder field, its Enter calling `GoTo` and showing the folder or
     the `Failure`'s line; the
     rename field, its edits checked by `Operations::CheckName` (R5); the
-    slow click by `Application::After` (R4); `ModifierKeys`; the status
+    slow click by `Application::After` (R4); the `ListSelection`; the status
     message.
   - `properties_window`, `empty_trash_window`: the spec's windows.
   - `turn_log`: `TurnLog(application, clock, say)`, `Mark()`.
@@ -479,8 +483,8 @@ Not chosen:
 Each process is single-threaded: every call is on the thread of `Run`.
 `FilesMain` owns `Operations` (with the undo step), `Pins`,
 `WindowRecords`, `FilesApp` and the windows; each `FilesWindow` owns its
-`Browser`, `ModifierKeys`, fields and status message; `Browser` owns its
-history, options, selection, search and counts; the config edges own their
+`ListSelection`, `Browser`, fields and status message; `Browser` owns its
+history, options and counts, and the toolkit's list the selection; the config edges own their
 `Config`s. The toolkit owns each node's focus and scroll requests until
 the commit; the worker's `Interaction` owns the focused control.
 
@@ -639,3 +643,4 @@ rules stand. Each new or widened rule gets a breach patch in
 | 2026-12-15 | Files window, Folder list core | `Ports` holds `Places{HomeFolder(), TrashFolder()}` in place of `home`, so Files' Trash folder comes from `<solibre/paths.h>`; `PlacesOf(home)` stays for the tests and for Text Editor's dialogs, which never show the Trash | rebuild round 1 architecture-reviewer 1, project-docs-reviewer 1. |
 | 2026-12-15 | Folder list core, Files core | `list_keys.h` (`ModifierKeys`, `ListKey`, `ListKeyOf`) is a new entry point of the folder list core, which Text Editor's Open window uses too, and `ModifierKeys` leaves `keys.h`; `listing.h` gains `CountText(expected)`, `kEllipsis` and `kDash`, `places.h` `AtOrBelow`; the Files core gains `properties.h` (`PropertiesOf`), `Operations::TrashCount()` and `trash.h`'s `IsTrashEntry`; the Links check is `app-links` | rebuild round 1 architecture-reviewer 2 and spec-reviewer 5, round 2 architecture-reviewer 1 and project-docs-reviewer 6: the fixes added them, and the entry-point lists are the contract `scripts/check-lines.sh` enforces. |
 | 2026-12-14 | Smoke test | `files trash` ends with a click on `‹`, which shows Home again, so the rows after it start from the state they had | files-app build 6: later rows read Files' window by its title `Home`. |
+| 2026-12-17 | Folder list core, Files core, Folder list views | `list_keys.h` goes, with `ModifierKeys`, the browser's `TypeAhead`, `First`, `Last`, `PageUp` and `PageDown` and `FolderView`'s `RowsPerPage` and `Resized`: the toolkit list's keys and type-ahead (toolkit-parts R7 to R9) and `Key::modifiers` (R5) do them; `files_ports.h` gains `RowSelection` and the browser takes it in place of the `Clock`; `list_selection.h` is a new entry point of the folder list views; `keys.h`'s `KeyCommandOf` takes `HeldKeys` | toolkit-parts build batch 7 entry 7.5. Unattended decision: the toolkit list owns the selection and the browser reads and sets it through the port. |

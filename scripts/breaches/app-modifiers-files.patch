@@ -1,4 +1,4 @@
-Rule: No app names Super_L's keysym or ModifierKeys outside today's files
+Rule: No app names Super_L's keysym or ModifierKeys
 Fails with: ==> no app tracks the modifier keys failed (
 Reads: scripts/check-lines.sh
 diff --git a/src/applications/org.solibre.files/core/breach_modifiers.h b/src/applications/org.solibre.files/core/breach_modifiers.h

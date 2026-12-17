@@ -33,6 +33,7 @@
 #include "core/browser.h"
 #include "core/listing.h"
 #include "core/places.h"
+#include "list_selection.h"
 // jscpd:ignore-end
 
 namespace solibre::files {
@@ -78,16 +79,22 @@ class FolderView {
   using TurnMark = std::function<void()>;
 
   /// A view of `browser`, in the windows of `application`, which is
-  /// connected. The icons are those of the folder `icons`. The two outlive
-  /// the view. `mark` may be empty.
+  /// connected, whose `selection` is the one the browser was made with. The
+  /// icons are those of the folder `icons`. The three outlive the view. `mark`
+  /// may be empty.
   FolderView(toolkit::Application &application, Browser &browser,
-             std::string icons, Features features, TurnMark mark);
+             ListSelection &selection, std::string icons, Features features,
+             TurnMark mark);
   FolderView(const FolderView &) = delete;
   FolderView &operator=(const FolderView &) = delete;
   FolderView(FolderView &&) = delete;
   FolderView &operator=(FolderView &&) = delete;
   ~FolderView() = default;
 
+  /// Turns the list's keys and type-ahead on or off for the lists built from
+  /// now on (toolkit-parts R7, R8, R9): Home, End, Page Up and Page Down, and a
+  /// search by the rows' names. Off by default.
+  void SetListKeys(bool on) { list_keys_ = on; }
   /// Sets what runs when a document is activated (R17 of text-editor).
   void OnActivated(Activated handler) { activated_ = std::move(handler); }
   /// Sets what runs at each `Refresh`.
@@ -125,8 +132,8 @@ class FolderView {
   /// many handlers asked.
   void RefreshAfter();
   /// Up and Down, and Return when `with_return`, which the owner hands the
-  /// view of the keys its window hears. Home, End, the pages and the
-  /// search are the owner's, through `Browser` and `ShowSelection`.
+  /// view of the keys its window hears. Home, End, the pages and the search
+  /// are the list's, when `SetListKeys` is on.
   void OnKey(const toolkit::Key &key, bool with_return);
   /// Opens the selected row as a second click does (R45): a folder is shown,
   /// a document is told to `OnActivated`'s handler; nothing with no row
@@ -136,11 +143,6 @@ class FolderView {
   /// owner the selection may have changed. For what changes the selection
   /// outside the view's own handlers.
   void ShowSelection();
-  /// The height of the content column the view's owner leaves it, header
-  /// included, which `RowsPerPage` follows.
-  void Resized(int height);
-  /// The rows a page of the list holds, at least 1 (R17).
-  [[nodiscard]] std::size_t RowsPerPage() const { return rows_per_page_; }
   /// Swaps the selected row's button for a row of the same look with a field
   /// holding `text` in the name's place, and asks for its focus (R4, R37);
   /// the field, or null when no row is selected or it isn't built, as when
@@ -151,7 +153,7 @@ class FolderView {
   /// is open. Never from a handler of the field.
   void CloseField();
   /// Stops the view acting: the window is closed.
-  void Close() { open_ = false; }
+  void Close();
 
  private:
   // The widgets a built row holds, which a selection restyles in place.
@@ -187,6 +189,9 @@ class FolderView {
   void ShowContent();
   void BuildHeader();
   void ShowList();
+  // What the list's keys selected: the row never is the row of more items.
+  void ListSelected(const std::shared_ptr<ListRecord> &record,
+                    std::uint32_t row);
   [[nodiscard]] std::unique_ptr<toolkit::Widget> BuildRow(
       const std::shared_ptr<ListRecord> &record, std::uint32_t at);
   [[nodiscard]] std::array<toolkit::Label *, 4> AddParts(
@@ -208,6 +213,7 @@ class FolderView {
 
   toolkit::Application *application_;
   Browser *browser_;
+  ListSelection *selection_;
   std::string icons_;
   Features features_;
   TurnMark mark_;
@@ -217,8 +223,8 @@ class FolderView {
   ClickedRow clicked_;
   std::function<void()> field_dropped_;
   std::optional<FieldRow> field_row_;
-  std::size_t rows_per_page_ = 1;
   bool open_ = true;
+  bool list_keys_ = false;
   toolkit::Column *main_ = nullptr;
   // The sidebar's buttons, and the buttons that show them.
   toolkit::Column *places_column_ = nullptr;

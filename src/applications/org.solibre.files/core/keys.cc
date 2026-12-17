@@ -3,9 +3,6 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
-#include <string_view>
-
-#include "browse/core/list_keys.h"
 
 namespace solibre::files {
 
@@ -46,38 +43,19 @@ constexpr std::array kBindings{
     Binding{kRight, Needs::kSuperAlone, KeyCommand::kForward},
 };
 
-bool Holds(Needs needs, const ModifierKeys &held) {
-  if (held.Alt() || held.Ctrl()) {
+bool Holds(Needs needs, HeldKeys held) {
+  if (held.alt_or_ctrl) {
     return false;
   }
   switch (needs) {
     case Needs::kNoSuperAltOrCtrl:
-      return !held.Super();
+      return !held.super;
     case Needs::kSuperAlone:
-      return held.Super() && !held.Shift();
+      return held.super && !held.shift;
     case Needs::kSuperAndShift:
-      return held.Super() && held.Shift();
+      return held.super && held.shift;
   }
   return false;
-}
-
-// The command of what a key does to the list.
-KeyCommand CommandOfListKey(ListKey key) {
-  switch (key) {
-    case ListKey::kFirst:
-      return KeyCommand::kFirst;
-    case ListKey::kLast:
-      return KeyCommand::kLast;
-    case ListKey::kPageUp:
-      return KeyCommand::kPageUp;
-    case ListKey::kPageDown:
-      return KeyCommand::kPageDown;
-    case ListKey::kTypeAhead:
-      return KeyCommand::kTypeAhead;
-    case ListKey::kNone:
-      break;
-  }
-  return KeyCommand::kNone;
 }
 
 // What Escape does: it closes the open field, or else clears a filter that has
@@ -91,8 +69,7 @@ KeyCommand EscapeCommand(bool open_field, bool filter_focused) {
 
 }  // namespace
 
-KeyCommand KeyCommandOf(std::uint32_t keysym, std::string_view text,
-                        const ModifierKeys &held, bool open_field,
+KeyCommand KeyCommandOf(std::uint32_t keysym, HeldKeys held, bool open_field,
                         bool filter_focused) {
   if (keysym == kEscape) {
     return EscapeCommand(open_field, filter_focused);
@@ -102,12 +79,12 @@ KeyCommand KeyCommandOf(std::uint32_t keysym, std::string_view text,
   }
   const auto *const binding =
       std::ranges::find(kBindings, keysym, &Binding::keysym);
-  // A binding whose modifiers aren't held leaves the key to the type-ahead,
-  // as a plain `.` is part of a name (R16).
+  // A binding whose modifiers aren't held leaves the key to the list's
+  // type-ahead, as a plain `.` is part of a name (R16).
   if (binding != kBindings.end() && Holds(binding->needs, held)) {
     return binding->command;
   }
-  return CommandOfListKey(ListKeyOf(keysym, text, held));
+  return KeyCommand::kNone;
 }
 
 }  // namespace solibre::files

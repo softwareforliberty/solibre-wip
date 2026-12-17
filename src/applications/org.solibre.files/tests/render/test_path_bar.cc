@@ -34,8 +34,8 @@ using solibre::files::Browser;
 using solibre::files::PathBar;
 using solibre::files::PlacesOf;
 using solibre::files::testing::ButtonHolding;
-using solibre::files::testing::FakeClock;
 using solibre::files::testing::FakeFolders;
+using solibre::files::testing::FakeRowSelection;
 using solibre::files::testing::kHome;
 using solibre::files::testing::TextsOf;
 using solibre::testing::Expect;
@@ -56,7 +56,7 @@ const std::string kDeep = "/documents/work/reports/2026/q4/drafts";
 struct Rig : JoinedRig {
   Rig()
       : JoinedRig(StageOptions{1, false, kBundle, 1280, 720}),
-        browser(PlacesOf(kHome), folders, clock),
+        browser(PlacesOf(kHome), folders, selection),
         bar(joined.application, browser, [this] { ++navigated; }) {
     std::string path = kHome;
     folders.Set(path, {});
@@ -76,7 +76,7 @@ struct Rig : JoinedRig {
   }
 
   FakeFolders folders;
-  FakeClock clock;
+  FakeRowSelection selection;
   Browser browser;
   PathBar bar;
   int navigated = 0;

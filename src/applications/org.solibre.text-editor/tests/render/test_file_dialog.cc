@@ -21,6 +21,7 @@
 #include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
 #include "../../../../services/org.solibre.display/tests/render/reference.h"
 #include "../../../org.solibre.files/tests/render/fakes.h"
+#include "core/keysyms.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
 #include "drawing/geometry.h"
@@ -37,7 +38,6 @@ using solibre::display::ButtonProps;
 using solibre::display::SizeD;
 using solibre::display::testing::MatchesReference;
 using solibre::files::testing::Document;
-using solibre::files::testing::FakeClock;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::Folder;
 using solibre::files::testing::kHome;
@@ -96,13 +96,12 @@ struct Rig : JoinedRig {
         dialog.reset();
       }
     };
-    dialog = std::make_unique<FileDialog>(joined.application, folders, clock,
-                                          kHome, kIcons, std::move(handlers));
+    dialog = std::make_unique<FileDialog>(joined.application, folders, kHome,
+                                          kIcons, std::move(handlers));
     SettleAndKeepFrames(*this);
   }
 
   FakeFolders folders;
-  FakeClock clock;
   std::unique_ptr<FileDialog> dialog;
   std::vector<std::pair<std::string, std::string>> saved;
   std::vector<std::string> opened;
@@ -233,7 +232,7 @@ void TestTheListBeginsWhereTheSpecSays() {
 // The keys of the list, as the keysyms the window hears.
 constexpr std::uint32_t kHomeKey = 0xff50;
 constexpr std::uint32_t kEndKey = 0xff57;
-constexpr std::uint32_t kSuperKey = 0xffeb;
+constexpr std::uint32_t kSuperKey = solibre::display::keysym::kSuperLeft;
 
 // Gives the window focus and a press of `text`, whose keysym is its first
 // character's.
@@ -306,7 +305,7 @@ void TestTheOpenWindowSearchesAndJumpsByKey() {
   });
   rig.Loop().Then([&rig] {
     // The first search has ended by the clock, which would add to it.
-    rig.clock.steady += 2000;
+    rig.Worker().Output().Advance(2'000'000);
     PressText(rig, "t");
   });
   rig.Loop().Then([&rig] { Expect(Enabled(rig, "Open")); });

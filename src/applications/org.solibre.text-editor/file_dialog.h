@@ -16,8 +16,8 @@
 
 #include "browse/core/browser.h"
 #include "browse/core/files_ports.h"
-#include "browse/core/list_keys.h"
 #include "browse/folder_view.h"
+#include "browse/list_selection.h"
 #include "browse/path_bar.h"
 
 namespace solibre::texteditor {
@@ -43,11 +43,10 @@ class FileDialog {
   };
 
   /// A dialog in the windows of `application`, which is connected, showing the
-  /// folders below `home` as `source` reads them, by `clock`, its icons those
-  /// of the folder `icons`. The four outlive it.
+  /// folders below `home` as `source` reads them, its icons those of the
+  /// folder `icons`. The two outlive it.
   FileDialog(toolkit::Application &application, files::FolderSource &source,
-             files::Clock &clock, std::string home, std::string icons,
-             Handlers handlers);
+             std::string home, std::string icons, Handlers handlers);
   FileDialog(const FileDialog &) = delete;
   FileDialog &operator=(const FileDialog &) = delete;
   FileDialog(FileDialog &&) = delete;
@@ -77,9 +76,6 @@ class FileDialog {
                           const std::string &folder, const std::string &path,
                           std::vector<std::string> pins);
   void WatchWindow();
-  // The keys of the Open window's list: the search, Home, End and the pages
-  // (files-app R16, R17).
-  void ListKey(const toolkit::Key &key);
   [[nodiscard]] bool BuildList(toolkit::Container &column);
   void BuildNameRow(toolkit::Container &column, const std::string &name);
   void BuildButtons(toolkit::Container &column, bool save);
@@ -90,8 +86,8 @@ class FileDialog {
 
   toolkit::Application *application_;
   std::string home_;
-  files::ModifierKeys modifiers_;
   Handlers handlers_;
+  files::ListSelection selection_;
   files::Browser browser_;
   files::FolderView view_;
   files::PathBar bar_;

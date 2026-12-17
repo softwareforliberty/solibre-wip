@@ -724,23 +724,6 @@ rule_allowed() {
         *) ;;
       esac
       ;;
-    # Today's modifier trackers, by file; each goes with the code that moves
-    # onto the toolkit's modifiers (R5).
-    app-modifiers)
-      case "$2" in
-        */org.solibre.files/browse/core/list_keys.cc | \
-          */org.solibre.files/browse/core/list_keys.h | \
-          */org.solibre.files/core/keys.cc | */org.solibre.files/core/keys.h | \
-          */org.solibre.files/files_window.h | \
-          */org.solibre.files/tests/core/test_keys.cc | \
-          */org.solibre.files/tests/render/test_files_main.cc | \
-          */org.solibre.text-editor/file_dialog.h | \
-          */org.solibre.text-editor/tests/render/test_file_dialog.cc)
-          printf '.'
-          ;;
-        *) ;;
-      esac
-      ;;
     # windows.cc owns the frame predicate (R10).
     window-kind-frame)
       case "$2" in
@@ -1071,11 +1054,11 @@ toolkit_allowed() {
 # (spreadsheet_allowed).
 app_allowed() {
   local std='<[a-z0-9_]+>' own='"[^"/]*"' toolkit='<solibre/toolkit/[^>]*>'
-  local browse='"browse/(core/(browser|list_keys|listing|files_ports|places)'
-  browse+='|folder_view|path_bar)\.h"'
+  local browse='"browse/(core/(browser|listing|files_ports|places)'
+  browse+='|folder_view|list_selection|path_bar)\.h"'
   local folders='"browse/sys/folders\.h"'
   local browse_sys='"browse/sys/(folders|pins_config)\.h"'
-  local browse_core='"browse/core/(browser|list_keys|listing|files_ports|places)\.h"'
+  local browse_core='"browse/core/(browser|listing|files_ports|places)\.h"'
   case "$1" in
     */org.solibre.system-settings/*)
       case "$1" in
@@ -1165,8 +1148,8 @@ app_allowed() {
 spreadsheet_allowed() {
   local std='<[a-z0-9_]+>' own='"[^"/]*"' toolkit='<solibre/toolkit/[^>]*>'
   local core='"core/[^"/]*"'
-  local browse='"browse/(core/(browser|list_keys|listing|files_ports|places)'
-  browse+='|folder_view|path_bar)\.h"'
+  local browse='"browse/(core/(browser|listing|files_ports|places)'
+  browse+='|folder_view|list_selection|path_bar)\.h"'
   local folders='"browse/sys/folders\.h"'
   local ports='"browse/core/files_ports\.h"'
   # The project's test harness, as every bundle's tests include it.

@@ -42,10 +42,10 @@ bool HasDotSegment(const std::string &path) {
 
 }  // namespace
 
-Browser::Browser(Places places, FolderSource &source, Clock &clock)
+Browser::Browser(Places places, FolderSource &source, RowSelection &selection)
     : places_(std::move(places)),
       source_(&source),
-      clock_(&clock),
+      selection_(&selection),
       history_{places_.home} {
   Load();
 }
@@ -76,7 +76,6 @@ bool Browser::ShowsTrash() const { return files::ShowsTrash(places_, Path()); }
 void Browser::Load(const std::optional<std::string> &keep) {
   unreadable_.clear();
   counts_.clear();
-  search_.clear();
   auto read = source_->Read(Path());
   if (read) {
     listing_ = std::make_shared<const Listing>(*std::move(read),
@@ -111,14 +110,6 @@ void Browser::Show(std::string path) {
 
 std::size_t Browser::Selectable() const { return shown_->Count(); }
 
-bool Browser::Select(std::size_t row) {
-  if (selected_ == row) {
-    return false;
-  }
-  selected_ = row;
-  return true;
-}
-
 bool Browser::ShowFolder(const std::string &path) {
   const bool below = path.starts_with(places_.home + '/');
   if ((path != places_.home && !below) || HasDotSegment(path)) {
@@ -129,10 +120,11 @@ bool Browser::ShowFolder(const std::string &path) {
 }
 
 std::optional<std::string> Browser::SelectedDocument() const {
-  if (!selected_) {
+  const auto selected = SelectedRow();
+  if (!selected) {
     return std::nullopt;
   }
-  const Row &row = shown_->RowAt(*selected_);
+  const Row &row = shown_->RowAt(*selected);
   std::string path = Joined(Path(), row.name);
   // The whole path is tested, since the folders above the name may not be
   // valid UTF-8 either.
@@ -146,15 +138,16 @@ Activation Browser::Click(std::size_t row, std::uint32_t count) {
   if (row >= Selectable()) {
     return {};
   }
-  selected_ = row;
+  selection_->Select(row);
   return count == kOpeningClick ? Enter() : Activation{};
 }
 
 Activation Browser::Enter() {
-  if (!selected_) {
+  const auto selected = SelectedRow();
+  if (!selected) {
     return {};
   }
-  const Row &row = shown_->RowAt(*selected_);
+  const Row &row = shown_->RowAt(*selected);
   std::string path = Joined(Path(), row.name);
   if (row.kind == Kind::kFolder) {
     Show(std::move(path));
@@ -168,19 +161,21 @@ Activation Browser::Enter() {
 
 bool Browser::Up() {
   const std::size_t rows = Selectable();
-  if (rows == 0 || selected_ == 0) {
+  const auto selected = SelectedRow();
+  if (rows == 0 || selected == 0) {
     return false;
   }
-  selected_ = selected_ ? *selected_ - 1 : rows - 1;
+  selection_->Select(selected ? *selected - 1 : rows - 1);
   return true;
 }
 
 bool Browser::Down() {
   const std::size_t rows = Selectable();
-  if (rows == 0 || selected_ == rows - 1) {
+  const auto selected = SelectedRow();
+  if (rows == 0 || selected == rows - 1) {
     return false;
   }
-  selected_ = selected_ ? *selected_ + 1 : 0;
+  selection_->Select(selected ? *selected + 1 : 0);
   return true;
 }
 

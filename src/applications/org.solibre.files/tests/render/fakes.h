@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <expected>
 #include <map>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -81,6 +82,22 @@ class FakeClock final : public Clock {
 
   std::uint64_t steady = kFirstSteadyMs;
   std::int64_t utc = 0;
+};
+
+/// A row selection held in a variable, as a list would hold it.
+class FakeRowSelection final : public RowSelection {
+ public:
+  [[nodiscard]] std::optional<std::size_t> Selected() const override {
+    return row;
+  }
+  void Select(std::optional<std::size_t> selected) override { row = selected; }
+  void Reset(std::optional<std::size_t> selected) override {
+    row = selected;
+    ++resets;
+  }
+
+  std::optional<std::size_t> row;
+  int resets = 0;
 };
 
 /// A pin store in memory, which keeps what it is given.

@@ -22,6 +22,7 @@
 #include "browse/core/files_ports.h"
 #include "browse/core/listing.h"
 #include "browse/core/places.h"
+#include "core/keysyms.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
 #include "core/system_ports.h"
@@ -340,7 +341,7 @@ constexpr std::uint32_t kReturn = 0xff0d;
 constexpr std::uint32_t kEscape = 0xff1b;
 constexpr std::uint32_t kBackSpace = 0xff08;
 constexpr std::uint32_t kF2 = 0xffbf;
-constexpr std::uint32_t kSuperL = 0xffeb;
+constexpr std::uint32_t kSuperL = solibre::display::keysym::kSuperLeft;
 constexpr std::uint32_t kLetterX = 0x78;
 constexpr std::uint32_t kSlash = 0x2f;
 

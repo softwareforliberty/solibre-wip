@@ -16,6 +16,7 @@
 #include <solibre/toolkit/button.h>
 #include <solibre/toolkit/container.h>
 #include <solibre/toolkit/label.h>
+#include <solibre/toolkit/modifiers.h>
 #include <solibre/toolkit/row.h>
 #include <solibre/toolkit/text_field.h>
 #include <solibre/toolkit/types.h>
@@ -104,8 +105,9 @@ FilesWindow::FilesWindow(toolkit::Application &application,
       services_(services),
       owner_(&owner),
       id_(id),
-      browser_(services.places, services.folders, services.clock),
-      view_(application, browser_, application.BundleFolder().value_or(""),
+      browser_(services.places, services.folders, selection_),
+      view_(application, browser_, selection_,
+            application.BundleFolder().value_or(""),
             {.modified_column = true, .trash_place = true},
             [this] { ViewMark(); }),
       path_bar_(application, browser_, [this] {
@@ -134,6 +136,7 @@ void FilesWindow::ApplyRecord(const WindowRecord &record) {
 }
 
 void FilesWindow::WireView() {
+  view_.SetListKeys(true);
   // A document is sent to the core, which finds the app that opens it.
   view_.OnActivated([this](const std::string &path) {
     Ignore(application_->OpenDocument(path));
@@ -198,16 +201,13 @@ bool FilesWindow::Open() {
     Mark();
     if (focused) {
       owner_->WindowFocused(*this);
-    } else {
-      modifiers_.Forget();
     }
   });
-  window_->OnResized([this, alive = alive_](toolkit::Size size) {
+  window_->OnResized([this, alive = alive_](toolkit::Size /*size*/) {
     if (!*alive) {
       return;
     }
     Mark();
-    view_.Resized(size.height - kToolbarHeight - kStatusHeight);
   });
   if (!BuildContent()) {
     // The window that was made must not stay on screen without its owner.
@@ -231,7 +231,6 @@ bool FilesWindow::BuildContent() {
     return false;
   }
   BuildToolbar();
-  view_.Resized(kWindowSize.height - kToolbarHeight - kStatusHeight);
   view_.Refresh();
   BuildStatusBar();
   ShowStatus();
@@ -349,21 +348,21 @@ void FilesWindow::HandleKey(const toolkit::Key &key) {
     return;
   }
   if (!key.pressed) {
-    modifiers_.Release(key.keysym);
     return;
-  }
-  if (!key.repeat) {
-    modifiers_.Press(key.keysym);
   }
   ++activity_;
   ClearMessage();
-  Act(KeyCommandOf(key.keysym, key.text, modifiers_, FieldOpen(),
-                   FilterFocused()),
-      key);
+  const toolkit::Modifiers held = key.modifiers;
+  const HeldKeys keys{.super = held.Has(toolkit::Modifier::kSuper),
+                      .shift = held.Has(toolkit::Modifier::kShift),
+                      .alt_or_ctrl = held.Has(toolkit::Modifier::kAlt) ||
+                                     held.Has(toolkit::Modifier::kCtrl)};
+  Act(KeyCommandOf(key.keysym, keys, FieldOpen(), FilterFocused()), key);
 }
 
-// What a key does once `KeyCommandOf` has said which it is (R4, R16, R17,
-// R41): the operations are the owner's.
+// What a key does once `KeyCommandOf` has said which it is (R4, R41): the
+// operations are the owner's. Home, End, the pages and the search are the
+// list's (R16, R17).
 void FilesWindow::Act(KeyCommand command, const toolkit::Key &key) {
   if (const std::optional<Command> owned = OwnedCommand(command)) {
     owner_->WindowCommand(*this, *owned);
@@ -382,37 +381,7 @@ void FilesWindow::Act(KeyCommand command, const toolkit::Key &key) {
       ClearFilter();
       return;
     default:
-      Move(command, key);
       return;
-  }
-}
-
-// The selection's moves of the keys of R16 and R17.
-void FilesWindow::Move(KeyCommand command, const toolkit::Key &key) {
-  switch (command) {
-    case KeyCommand::kFirst:
-      Moved(browser_.First());
-      return;
-    case KeyCommand::kLast:
-      Moved(browser_.Last());
-      return;
-    case KeyCommand::kPageUp:
-      Moved(browser_.PageUp(view_.RowsPerPage()));
-      return;
-    case KeyCommand::kPageDown:
-      Moved(browser_.PageDown(view_.RowsPerPage()));
-      return;
-    case KeyCommand::kTypeAhead:
-      Moved(browser_.TypeAhead(key.text));
-      return;
-    default:
-      return;
-  }
-}
-
-void FilesWindow::Moved(bool changed) {
-  if (changed) {
-    view_.ShowSelection();
   }
 }
 

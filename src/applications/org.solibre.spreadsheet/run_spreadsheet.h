@@ -30,7 +30,7 @@ using Say = std::function<void(const std::string &)>;
 [[nodiscard]] int RunSpreadsheet(toolkit::Application &application,
                                  toolkit::DocumentFiles &files,
                                  files::FolderSource &folders,
-                                 files::Clock &clock, const std::string &home,
+                                 const std::string &home,
                                  const std::string &icons,
                                  toolkit::MemoryPort &memory, const Say &say);
 

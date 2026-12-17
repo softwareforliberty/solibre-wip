@@ -1,6 +1,5 @@
 #include "folder_view.h"
 
-#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -28,6 +27,7 @@
 #include "core/files_ports.h"
 #include "core/listing.h"
 #include "core/places.h"
+#include "list_selection.h"
 
 // The sizes and names are the spec's Files window, in logical units.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -142,12 +142,19 @@ std::unique_ptr<toolkit::Label> BodyLabel(const std::string &text,
 }
 
 FolderView::FolderView(toolkit::Application &application, Browser &browser,
-                       std::string icons, Features features, TurnMark mark)
+                       ListSelection &selection, std::string icons,
+                       Features features, TurnMark mark)
     : application_(&application),
       browser_(&browser),
+      selection_(&selection),
       icons_(std::move(icons)),
       features_(features),
       mark_(std::move(mark)) {}
+
+void FolderView::Close() {
+  open_ = false;
+  selection_->Detach();
+}
 
 void FolderView::Mark() const {
   if (mark_) {
@@ -268,6 +275,8 @@ void FolderView::ShowContent() {
     return;
   }
   if (old != nullptr) {
+    // The list goes with the column: the selection is held until the next.
+    selection_->Detach();
     content_ = nullptr;
     record_.reset();
     field_row_.reset();
@@ -356,6 +365,15 @@ void FolderView::ShowList() {
   Ignore(list->SetGrow(1));
   list->SetRowBuilder(
       [this, record](std::uint32_t at) { return BuildRow(record, at); });
+  if (list_keys_) {
+    Ignore(list->SetKeysEnabled(true));
+    list->SetTypeAhead([record](std::uint32_t row) {
+      return row < record->listing->Count() ? record->listing->RowAt(row).shown
+                                            : std::string();
+    });
+  }
+  list->OnSelected(
+      [this, record](std::uint32_t row) { ListSelected(record, row); });
   list->OnRowDropped([this, record](std::uint32_t row) {
     record->built.erase(row);
     if (field_row_ && field_row_->row == row && record == record_) {
@@ -368,7 +386,26 @@ void FolderView::ShowList() {
   if (content_->Add(std::move(list))) {
     record_ = std::move(record);
     field_row_.reset();
+    selection_->Attach(*record_->list);
   }
+}
+
+// What the list's keys selected: the owner is marked as at a click, the row of
+// more items, which the list holds as a row, gives way to the last entry, the
+// rows are restyled, and the owner is told.
+void FolderView::ListSelected(const std::shared_ptr<ListRecord> &record,
+                              std::uint32_t row) {
+  Mark();
+  if (!open_ || record != record_) {
+    return;
+  }
+  const std::size_t entries = record->listing->Count();
+  if (row >= entries) {
+    selection_->Select(entries == 0 ? std::nullopt
+                                    : std::optional<std::size_t>(entries - 1));
+  }
+  Restyle();
+  SelectionChanged();
 }
 
 // Restyles a built row, in place, as selected or not.
@@ -546,11 +583,6 @@ void FolderView::OpenSelected() {
   if (open_) {
     Follow(browser_->Enter());
   }
-}
-
-void FolderView::Resized(int height) {
-  rows_per_page_ =
-      static_cast<std::size_t>(std::max(1, (height - kRowHeight) / kRowHeight));
 }
 
 void FolderView::OnKey(const toolkit::Key &key, bool with_return) {

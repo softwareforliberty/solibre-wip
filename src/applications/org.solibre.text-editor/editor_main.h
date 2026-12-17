@@ -32,14 +32,13 @@ class EditorMain {
 
   /// Text Editor over a connected `application`, reading and writing
   /// documents through `files`, whose dialogs show the folders below `home` as
-  /// `folders` reads them by `clock`, with the icons of the folder `icons`.
+  /// `folders` reads them, with the icons of the folder `icons`.
   /// As each dialog opens the editor runs `pump`, which dispatches the config
   /// `pins` reads, then reads the pinned folders for the dialog's sidebar. The
   /// six outlive it.
   EditorMain(toolkit::Application &application, DocumentFiles &files,
-             files::FolderSource &folders, files::Clock &clock,
-             files::PinStore &pins, Pump pump, std::string home,
-             std::string icons);
+             files::FolderSource &folders, files::PinStore &pins, Pump pump,
+             std::string home, std::string icons);
   EditorMain(const EditorMain &) = delete;
   EditorMain &operator=(const EditorMain &) = delete;
   EditorMain(EditorMain &&) = delete;
@@ -80,7 +79,6 @@ class EditorMain {
   toolkit::Application *application_;
   DocumentFiles *files_;
   files::FolderSource *folders_;
-  files::Clock *clock_;
   files::PinStore *pins_;
   Pump pump_;
   std::string home_;

@@ -38,7 +38,6 @@ namespace {
 using solibre::display::ButtonProps;
 using solibre::display::SizeD;
 using solibre::files::testing::Document;
-using solibre::files::testing::FakeClock;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::Folder;
 using solibre::files::testing::kHome;
@@ -86,7 +85,7 @@ class Answers final : public ChooserAnswers {
 struct Rig : JoinedRig {
   Rig()
       : JoinedRig(AppStage(kBundle)),
-        choosers(joined.application, folders, clock, kHome, kIcons) {
+        choosers(joined.application, folders, kHome, kIcons) {
     auto &icons = joined.loop->IconFiles();
     icons.AddIcon(kIcons, "folder", 16, 0xFF3B95E6);
     icons.AddIcon(kIcons, "document", 16, 0xFF9AA0A6);
@@ -103,7 +102,6 @@ struct Rig : JoinedRig {
   }
 
   FakeFolders folders;
-  FakeClock clock;
   Answers answers;
   SheetFileChooser choosers;
   std::unique_ptr<solibre::toolkit::FileChooser> chooser;

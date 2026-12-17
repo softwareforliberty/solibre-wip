@@ -49,8 +49,9 @@ struct Crumb {
 class Browser {
  public:
   /// A browser on the home folder of `places`, which it never goes above,
-  /// showing it as `source` reads it. `source` and `clock` outlive it.
-  Browser(Places places, FolderSource &source, Clock &clock);
+  /// showing it as `source` reads it, and keeping the selected row in
+  /// `selection`. The two outlive it.
+  Browser(Places places, FolderSource &source, RowSelection &selection);
 
   /// The shown folder's path. For the Trash it is the Trash's `items/`.
   [[nodiscard]] const std::string &Path() const { return history_[at_]; }
@@ -67,7 +68,7 @@ class Browser {
   [[nodiscard]] const std::string &Message() const { return message_; }
   /// The selected row of `Shown()`, never the row of more items.
   [[nodiscard]] std::optional<std::size_t> SelectedRow() const {
-    return selected_;
+    return selection_->Selected();
   }
   /// Whether the shown folder could be read (R3).
   [[nodiscard]] bool Readable() const { return unreadable_.empty(); }
@@ -102,21 +103,6 @@ class Browser {
   /// selection changed.
   bool Up();
   bool Down();
-  /// Home and End select the first and the last row (R17). Whether the
-  /// selection changed.
-  bool First();
-  bool Last();
-  /// Page Up and Page Down move the selection by `rows`, at least 1, and stop
-  /// at the ends; Page Down with none selected takes the first row and Page
-  /// Up the last (R17). Whether the selection changed.
-  bool PageUp(std::size_t rows);
-  bool PageDown(std::size_t rows);
-  /// Adds `text` to the search, which starts empty again when 1 second has
-  /// passed by the clock since the last call, and selects the first row whose
-  /// shown name starts with the search, ASCII letters compared without case
-  /// (R16). With none the selection stays. Whether a row was selected.
-  bool TypeAhead(const std::string &text);
-
   /// Shows the folder at `path`, adding it to the history, when it is the home
   /// folder or below it; whether it did. `..` and `.` segments are refused. A
   /// path that shows the Trash shows its `items/` or the folder below it (R8).
@@ -176,12 +162,10 @@ class Browser {
   [[nodiscard]] std::optional<std::string> SelectedName() const;
   // The rows that can be selected: the entries, not the row of more items.
   [[nodiscard]] std::size_t Selectable() const;
-  // Moves the selection to `row`, whether it changed.
-  bool Select(std::size_t row);
 
   Places places_;
   FolderSource *source_;
-  Clock *clock_;
+  RowSelection *selection_;
   std::vector<std::string> history_;
   std::size_t at_ = 0;
   ViewOptions options_;
@@ -190,9 +174,6 @@ class Browser {
   // The words for a folder that can't be read, else empty.
   std::string unreadable_;
   std::string message_;
-  std::optional<std::size_t> selected_;
-  std::string search_;
-  std::uint64_t searched_at_ = 0;
   // The count texts of the folders of this read, by name.
   std::map<std::string, std::string> counts_;
   std::vector<std::string> pins_;

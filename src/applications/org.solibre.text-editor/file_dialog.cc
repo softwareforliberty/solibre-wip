@@ -22,7 +22,6 @@
 
 #include "browse/core/browser.h"
 #include "browse/core/files_ports.h"
-#include "browse/core/list_keys.h"
 #include "browse/core/places.h"
 #include "browse/folder_view.h"
 #include "core/save_name.h"
@@ -37,9 +36,6 @@ namespace {
 
 constexpr toolkit::Size kWindowSize{600, 440};
 constexpr std::uint32_t kEscape = 0xff1b;
-// About the height the window leaves the list, in logical units, which sets
-// how far a page moves the selection.
-constexpr int kContentHeight = 300;
 // The place `documents` is the third of the sidebar (desktop R54).
 constexpr std::size_t kDocumentsPlace = 2;
 
@@ -54,13 +50,13 @@ std::string FolderOf(const std::string &path) {
 }  // namespace
 
 FileDialog::FileDialog(toolkit::Application &application,
-                       files::FolderSource &source, files::Clock &clock,
-                       std::string home, std::string icons, Handlers handlers)
+                       files::FolderSource &source, std::string home,
+                       std::string icons, Handlers handlers)
     : application_(&application),
       home_(std::move(home)),
       handlers_(std::move(handlers)),
-      browser_(files::PlacesOf(home_), source, clock),
-      view_(application, browser_, std::move(icons), {}, nullptr),
+      browser_(files::PlacesOf(home_), source, selection_),
+      view_(application, browser_, selection_, std::move(icons), {}, nullptr),
       bar_(application, browser_, [this] { view_.Refresh(); }) {}
 
 bool FileDialog::OpenSave(const std::string &name, const std::string &folder,
@@ -78,6 +74,9 @@ bool FileDialog::Open(bool save, const std::string &name,
                       const std::string &folder, const std::string &path,
                       std::vector<std::string> pins) {
   save_ = save;
+  // The Open window's list searches and pages (R9); the Save window's name
+  // field takes the text.
+  view_.SetListKeys(!save);
   browser_.SetPins(std::move(pins));
   auto made =
       application_->CreateWindow(save ? "Save" : "Open", kWindowSize,
@@ -123,17 +122,10 @@ void FileDialog::WatchWindow() {
     // The owner closes the dialog, if it is to close.
     return false;
   });
-  window_->OnFocused([this](bool focused) {
-    if (!focused) {
-      modifiers_.Forget();
-    }
-  });
   window_->OnKey([this](const toolkit::Key &key) {
     if (!key.pressed) {
-      modifiers_.Release(key.keysym);
       return;
     }
-    modifiers_.Press(key.keysym);
     if (key.keysym == kEscape) {
       if (handlers_.on_escaped) {
         handlers_.on_escaped();
@@ -141,40 +133,7 @@ void FileDialog::WatchWindow() {
       return;
     }
     view_.OnKey(key, true);
-    ListKey(key);
   });
-}
-
-// In the Open window, a press of text searches the list, and Home, End, Page
-// Up and Page Down move the selection, each scrolled to (R16, R17). The Save
-// window's name field takes the text.
-void FileDialog::ListKey(const toolkit::Key &key) {
-  if (save_) {
-    return;
-  }
-  bool moved = false;
-  switch (files::ListKeyOf(key.keysym, key.text, modifiers_)) {
-    case files::ListKey::kFirst:
-      moved = browser_.First();
-      break;
-    case files::ListKey::kLast:
-      moved = browser_.Last();
-      break;
-    case files::ListKey::kPageUp:
-      moved = browser_.PageUp(view_.RowsPerPage());
-      break;
-    case files::ListKey::kPageDown:
-      moved = browser_.PageDown(view_.RowsPerPage());
-      break;
-    case files::ListKey::kTypeAhead:
-      moved = browser_.TypeAhead(key.text);
-      break;
-    case files::ListKey::kNone:
-      break;
-  }
-  if (moved) {
-    view_.ShowSelection();
-  }
 }
 
 // The list of the folder's files, which grows to fill what the buttons leave.
@@ -186,11 +145,7 @@ bool FileDialog::BuildList(toolkit::Container &column) {
   Ignore(list->get().SetAlign(toolkit::Align::kStretch));
   Ignore(list->get().SetGrow(1));
   // The path bar is the content's first child, above the list.
-  if (!bar_.Build(view_.Main())) {
-    return false;
-  }
-  view_.Resized(kContentHeight);
-  return true;
+  return bar_.Build(view_.Main());
 }
 
 // `Save as:` and the field holding the name, which is Save's to press.

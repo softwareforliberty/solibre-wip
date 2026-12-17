@@ -18,7 +18,7 @@ namespace solibre::texteditor {
 using Say = std::function<void(const std::string &)>;
 
 /// Connects `application` to the display (one that is connected already runs
-/// as it is), starts Text Editor over `files` and `folders`, read by `clock`,
+/// as it is), starts Text Editor over `files` and `folders`,
 /// whose Save and Open windows show the folders below `home` with the icons of
 /// the folder `icons` and the pinned folders `pins` holds, `pump` having done
 /// the config's work that is due as each opens, and runs the loop. Each failure
@@ -29,7 +29,7 @@ using Say = std::function<void(const std::string &)>;
 [[nodiscard]] int RunTextEditor(toolkit::Application &application,
                                 DocumentFiles &files,
                                 files::FolderSource &folders,
-                                files::Clock &clock, files::PinStore &pins,
+                                files::PinStore &pins,
                                 const std::function<void()> &pump,
                                 const std::string &home,
                                 const std::string &icons, const Say &say);

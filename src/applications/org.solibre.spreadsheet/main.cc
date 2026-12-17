@@ -15,9 +15,8 @@ int main() {
   solibre::toolkit::Application application;
   solibre::toolkit::SystemDocumentFiles files;
   solibre::files::SysFolders folders;
-  solibre::files::SysClock clock;
   return solibre::spreadsheet::RunSpreadsheet(
-      application, files, folders, clock, solibre::files::HomeFolder(),
+      application, files, folders, solibre::files::HomeFolder(),
       solibre::files::FilesBundleFolder(), solibre::toolkit::HeapMemory(),
       [](const std::string &line) {
         std::fputs((line + "\n").c_str(), stderr);

@@ -39,16 +39,15 @@ toolkit::DocumentOptions SpreadsheetOptions() {
 // NOLINTBEGIN(misc-include-cleaner)
 int RunSpreadsheet(toolkit::Application &application,
                    toolkit::DocumentFiles &files, files::FolderSource &folders,
-                   files::Clock &clock, const std::string &home,
-                   const std::string &icons, toolkit::MemoryPort &memory,
-                   const Say &say) {
+                   const std::string &home, const std::string &icons,
+                   toolkit::MemoryPort &memory, const Say &say) {
   // NOLINTEND(misc-include-cleaner)
   const auto connected = application.Connect();
   if (!connected && connected.error() != toolkit::Error::kAlreadyConnected) {
     say("spreadsheet: cannot connect to the display");
     return 1;
   }
-  SheetFileChooser choosers(application, folders, clock, home, icons);
+  SheetFileChooser choosers(application, folders, home, icons);
   toolkit::DocumentController controller(
       application, files, choosers,
       [&application, &memory] {

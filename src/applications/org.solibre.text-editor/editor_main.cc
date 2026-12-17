@@ -25,13 +25,11 @@
 namespace solibre::texteditor {
 
 EditorMain::EditorMain(toolkit::Application &application, DocumentFiles &files,
-                       files::FolderSource &folders, files::Clock &clock,
-                       files::PinStore &pins, Pump pump, std::string home,
-                       std::string icons)
+                       files::FolderSource &folders, files::PinStore &pins,
+                       Pump pump, std::string home, std::string icons)
     : application_(&application),
       files_(&files),
       folders_(&folders),
-      clock_(&clock),
       pins_(&pins),
       pump_(std::move(pump)),
       home_(std::move(home)),
@@ -233,9 +231,8 @@ std::vector<std::string> EditorMain::CurrentPins() {
 }
 
 Effects EditorMain::ShowSave(const Effect &effect) {
-  auto dialog =
-      std::make_unique<FileDialog>(*application_, *folders_, *clock_, home_,
-                                   icons_, DialogHandlers(effect.dialog));
+  auto dialog = std::make_unique<FileDialog>(
+      *application_, *folders_, home_, icons_, DialogHandlers(effect.dialog));
   if (!dialog->OpenSave(effect.name, effect.folder, effect.path,
                         CurrentPins())) {
     return state_.Escaped(effect.dialog);
@@ -245,9 +242,8 @@ Effects EditorMain::ShowSave(const Effect &effect) {
 }
 
 Effects EditorMain::ShowOpen(const Effect &effect) {
-  auto dialog =
-      std::make_unique<FileDialog>(*application_, *folders_, *clock_, home_,
-                                   icons_, DialogHandlers(effect.dialog));
+  auto dialog = std::make_unique<FileDialog>(
+      *application_, *folders_, home_, icons_, DialogHandlers(effect.dialog));
   if (!dialog->OpenOpen(effect.folder, effect.path, CurrentPins())) {
     return state_.Escaped(effect.dialog);
   }

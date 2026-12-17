@@ -31,8 +31,8 @@ using solibre::files::Entry;
 using solibre::files::Kind;
 using solibre::files::PlacesOf;
 using solibre::files::SidebarButton;
-using solibre::files::testing::FakeClock;
 using solibre::files::testing::FakeFolders;
+using solibre::files::testing::FakeRowSelection;
 using solibre::files::testing::Numbered;
 using solibre::testing::Expect;
 // jscpd:ignore-end
@@ -68,7 +68,7 @@ class Tree final : public FakeFolders {
   }
 
   // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
-  FakeClock clock;
+  FakeRowSelection selection;
 };
 
 constexpr std::size_t kBig = 0;
@@ -79,7 +79,7 @@ constexpr std::size_t kAPng = 4;
 constexpr std::size_t kBTxt = 6;
 constexpr std::size_t kBanana = 7;
 
-Browser Open(Tree &tree) { return {PlacesOf(kHome), tree, tree.clock}; }
+Browser Open(Tree &tree) { return {PlacesOf(kHome), tree, tree.selection}; }
 
 Names NamesOf(const Browser &browser) {
   Names names;
@@ -298,145 +298,6 @@ void TestReloadOfAFolderThatCantBeReadGivesItsMessage() {
 
   Expect(browser.Message() == "This folder can't be opened: Permission denied");
   Expect(browser.Shown()->Size() == 0);
-}
-
-// --- Type-ahead and paging (R16, R17) ---
-
-void TestTypeAheadSelectsTheFirstRowStartingWithTheSearchWithoutAsciiCase() {
-  Tree tree;
-  Browser browser = Open(tree);
-
-  Expect(browser.TypeAhead("a"));
-  Expect(SelectedName(browser) == Selected("a.png"));
-  Expect(browser.TypeAhead("P"));
-  Expect(SelectedName(browser) == Selected("Apple.md"));
-}
-
-void TestTheSearchStartsAgainAfterASecondByTheClock() {
-  Tree tree;
-  Browser browser = Open(tree);
-  browser.TypeAhead("a");
-
-  tree.clock.steady += 999;
-  Expect(!browser.TypeAhead("b"));
-  Expect(SelectedName(browser) == Selected("a.png"));
-
-  tree.clock.steady += 1000;
-  Expect(browser.TypeAhead("b"));
-  Expect(SelectedName(browser) == Selected("big"));
-}
-
-void TestTypeAheadWithNoMatchKeepsTheSelection() {
-  Tree tree;
-  Browser browser = Open(tree);
-  browser.Click(kBTxt, 1);
-
-  Expect(!browser.TypeAhead("q"));
-
-  Expect(SelectedName(browser) == Selected("b.txt"));
-}
-
-void TestTypeAheadSkipsHiddenEntriesAndFoldsOnlyAscii() {
-  Tree tree;
-  tree.Set(kHome, {Document("\xC3\xA9t\xC3\xA9"), Document(".hid"),
-                   Document("\xC3\x89z")});
-  Browser browser = Open(tree);
-
-  Expect(!browser.TypeAhead("."));
-  tree.clock.steady += 1000;
-  Expect(browser.TypeAhead("\xC3\x89"));
-  Expect(SelectedName(browser) == Selected("\xC3\x89z"));
-  // A lower case `é` doesn't find the upper case `É`: only ASCII is folded.
-  tree.clock.steady += 1000;
-  Expect(!browser.TypeAhead("\xC3\xA9z"));
-}
-
-void TestTheSearchStartsAgainInAnotherFolder() {
-  Tree tree;
-  Browser browser = Open(tree);
-  browser.TypeAhead("a");
-
-  browser.ShowFolder(kHome + "/docs");
-
-  Expect(browser.TypeAhead("y"));
-  Expect(SelectedName(browser) == Selected("y"));
-}
-
-void TestHomeAndEndSelectTheFirstAndLastRows() {
-  Tree tree;
-  Browser browser = Open(tree);
-
-  Expect(browser.Last());
-  Expect(browser.SelectedRow() == std::optional<std::size_t>(kBanana));
-  Expect(!browser.Last());
-  Expect(browser.First());
-  Expect(browser.SelectedRow() == std::optional<std::size_t>(kBig));
-  Expect(!browser.First());
-}
-
-void TestPageDownAndUpMoveByTheRowsAndStopAtTheEnds() {
-  Tree tree;
-  Browser browser = Open(tree);
-
-  Expect(browser.PageDown(3));
-  Expect(browser.SelectedRow() == std::optional<std::size_t>(0));
-  Expect(browser.PageDown(3));
-  Expect(browser.SelectedRow() == std::optional<std::size_t>(3));
-  Expect(browser.PageDown(3));
-  Expect(browser.SelectedRow() == std::optional<std::size_t>(6));
-  Expect(browser.PageDown(3));
-  Expect(browser.SelectedRow() == std::optional<std::size_t>(7));
-  Expect(!browser.PageDown(3));
-  Expect(browser.PageUp(3));
-  Expect(browser.SelectedRow() == std::optional<std::size_t>(4));
-  Expect(browser.PageUp(10));
-  Expect(browser.SelectedRow() == std::optional<std::size_t>(0));
-  Expect(!browser.PageUp(10));
-}
-
-void TestPageUpWithNoSelectionTakesTheLastRow() {
-  Tree tree;
-  Browser browser = Open(tree);
-
-  Expect(browser.PageUp(3));
-
-  Expect(browser.SelectedRow() == std::optional<std::size_t>(kBanana));
-}
-
-void TestAPageIsAtLeastOneRow() {
-  Tree tree;
-  Browser browser = Open(tree);
-  browser.Click(kDocs, 1);
-
-  Expect(browser.PageDown(0));
-  Expect(browser.SelectedRow() == std::optional<std::size_t>(kEmpty));
-  Expect(browser.PageUp(0));
-  Expect(browser.SelectedRow() == std::optional<std::size_t>(kDocs));
-}
-
-void TestTheKeysNeverSelectTheRowOfMoreItems() {
-  Tree tree;
-  Browser browser = Open(tree);
-  browser.ShowFolder(kHome + "/big");
-
-  Expect(browser.Last());
-  Expect(browser.SelectedRow() == std::optional<std::size_t>(9999));
-  Expect(!browser.PageDown(50));
-  Expect(browser.First());
-  Expect(browser.PageDown(100000));
-  Expect(browser.SelectedRow() == std::optional<std::size_t>(9999));
-}
-
-void TestTheKeysDoNothingWithNoRows() {
-  Tree tree;
-  Browser browser = Open(tree);
-  browser.ShowFolder(kHome + "/empty");
-
-  Expect(!browser.First());
-  Expect(!browser.Last());
-  Expect(!browser.PageUp(3));
-  Expect(!browser.PageDown(3));
-  Expect(!browser.TypeAhead("a"));
 }
 
 // --- Crumbs (R14) ---
@@ -688,17 +549,6 @@ int main() {
   TestReloadSelectsTheNamedEntryElseKeepsTheSelectionByNameElseNone();
   TestReloadNeverSelectsAnEntryThatIsNotAmongTheRows();
   TestReloadOfAFolderThatCantBeReadGivesItsMessage();
-  TestTypeAheadSelectsTheFirstRowStartingWithTheSearchWithoutAsciiCase();
-  TestTheSearchStartsAgainAfterASecondByTheClock();
-  TestTypeAheadWithNoMatchKeepsTheSelection();
-  TestTypeAheadSkipsHiddenEntriesAndFoldsOnlyAscii();
-  TestTheSearchStartsAgainInAnotherFolder();
-  TestHomeAndEndSelectTheFirstAndLastRows();
-  TestPageDownAndUpMoveByTheRowsAndStopAtTheEnds();
-  TestPageUpWithNoSelectionTakesTheLastRow();
-  TestAPageIsAtLeastOneRow();
-  TestTheKeysNeverSelectTheRowOfMoreItems();
-  TestTheKeysDoNothingWithNoRows();
   TestTheHomeFolderIsOneCrumb();
   TestAFolderBelowHomeHasACrumbForEachFolderFromHome();
   TestFourCrumbsAreAllShownAndMoreAreCutToTheFirstAnEllipsisAndTheLastThree();

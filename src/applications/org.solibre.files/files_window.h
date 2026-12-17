@@ -28,6 +28,7 @@
 #include "browse/core/files_ports.h"
 #include "browse/core/places.h"
 #include "browse/folder_view.h"
+#include "browse/list_selection.h"
 #include "browse/path_bar.h"
 #include "command.h"
 #include "core/files_app.h"
@@ -160,8 +161,6 @@ class FilesWindow {
   void WireView();
   void HandleKey(const toolkit::Key &key);
   void Act(KeyCommand command, const toolkit::Key &key);
-  void Move(KeyCommand command, const toolkit::Key &key);
-  void Moved(bool changed);
   [[nodiscard]] bool FilterFocused() const;
   void ApplyRecord(const WindowRecord &record);
   // What runs at the start of a handler of the view: the turn mark, a new
@@ -191,10 +190,10 @@ class FilesWindow {
   Owner *owner_;
   WindowId id_;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
+  ListSelection selection_;
   Browser browser_;
   FolderView view_;
   PathBar path_bar_;
-  ModifierKeys modifiers_;
   toolkit::Window *window_ = nullptr;
   toolkit::Button *back_ = nullptr;
   toolkit::Button *forward_ = nullptr;

@@ -33,7 +33,6 @@ namespace {
 namespace app = solibre::display::protocol::app;
 namespace worker_if = solibre::display::protocol::worker;
 using solibre::display::SizeD;
-using solibre::files::testing::FakeClock;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::FakePins;
 using solibre::files::testing::kHome;
@@ -62,7 +61,7 @@ struct Rig : JoinedRig {
   Rig()
       : JoinedRig(StageOptions{1, false, kBundle, 1280, 720}),
         editor(
-            joined.application, files, folders, clock, pins,
+            joined.application, files, folders, pins,
             [this] {
               ++pumped;
               pins.pinned = {kHome + "/downloads"};
@@ -77,7 +76,6 @@ struct Rig : JoinedRig {
 
   FakeFiles files;
   FakeFolders folders;
-  FakeClock clock;
   FakePins pins;
   int pumped = 0;
   EditorMain editor;

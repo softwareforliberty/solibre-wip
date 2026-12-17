@@ -1165,6 +1165,30 @@ void TestAPageIsTheRowsTheResizedListShows() {
   rig.RunWithNothingRejected();
 }
 
+// Covers: files-app R16, R17, R41; toolkit-parts R9: End is the list's key, so
+// it selects the last row and, as any key of the window, ends the status
+// bar's message.
+void TestTheListsEndKeySelectsTheLastRowAndEndsTheMessage() {
+  constexpr std::uint32_t kEnd = 0xff57;
+  Rig rig;
+  rig.Loop().Then([&rig] {
+    GiveFocus(rig);
+    rig.window->SetMessage("A message");
+  });
+  rig.Loop().Then([&rig] {
+    Expect(solibre::files::testing::TextsOf(rig.Scene(), "A message").size() ==
+           1);
+    Press(rig, kEnd);
+  });
+  rig.Loop().Then([&rig] {
+    const solibre::files::Browser &browser = rig.window->GetBrowser();
+    Expect(browser.SelectedRow() ==
+           std::optional<std::size_t>(browser.Shown()->Count() - 1));
+    Expect(solibre::files::testing::TextsOf(rig.Scene(), "A message").empty());
+  });
+  rig.RunWithNothingRejected();
+}
+
 // Covers: files-app R15: Enter in Go to Folder's field shows the folder it
 // names and ends the field.
 void TestGoToFolderShowsTheFolderItNames() {
@@ -1217,6 +1241,7 @@ int main() {
   TestTheRenameFieldOpensIsCheckedAndCommitted();
   TestGoToFolderTakesThePathBarsPlaceAndGivesItBack();
   TestAPageIsTheRowsTheResizedListShows();
+  TestTheListsEndKeySelectsTheLastRowAndEndsTheMessage();
   TestGoToFolderShowsTheFolderItNames();
   return check_status();
 }
