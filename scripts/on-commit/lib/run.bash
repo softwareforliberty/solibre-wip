@@ -12,6 +12,36 @@
 #
 # Guides: languages/BASH
 
+# What every step reads besides its own inputs: the gate's scripts and the
+# helpers they source, the entry points, and the image its tools run in.
+readonly GATE_INPUTS=('scripts/on-commit/*' 'scripts/lib/*'
+  '.vibes-entry-points' 'Dockerfile' 'docker/*')
+
+# Runs a check, as check or background does (the second argument), when the
+# change touches one of its inputs or the gate's (GATE_INPUTS); otherwise
+# says it skipped it, opening no run. The inputs are the names of arrays of
+# patterns, as change_touches takes them, up to a "--"; the command follows.
+# Arguments: the check's name, check or background, the arrays, --, the
+# command.
+on_change() {
+  local name="$1" how="$2" ref
+  local -a patterns=()
+  shift 2
+  while [[ "$1" != -- ]]; do
+    ref="$1[@]"
+    patterns+=("${!ref}")
+    shift
+  done
+  shift
+  runs_check "${name}" || return 0
+  ! skipped_for_docs "${name}" || return 0
+  if ! change_touches "${patterns[@]}" "${GATE_INPUTS[@]}"; then
+    printf 'skipped: %s: the change touches none of its inputs\n' "${name}"
+    return 0
+  fi
+  "${how}" "${name}" "$@"
+}
+
 # Runs one check between its start and end lines, printing its output only
 # when it fails, and the time lines of the steps inside it either way. It
 # keeps its seconds in step_seconds. With --only, it runs only the check

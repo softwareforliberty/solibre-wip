@@ -24,3 +24,8 @@ c_compile() {
       '"'"'eval "x86_64-linux-gnu-gcc ${0} ${flags} -c -o /dev/null \"\$1\""'"'"' \
       "${0}" {}' "-std=c99 ${C_FLAGS[*]}" "$@"
 }
+
+# Compiles the C sources, when the change touches what the C build reads.
+check_c_compile() {
+  on_change 'c compile' check C_BUILD_INPUTS -- c_compile "$@"
+}

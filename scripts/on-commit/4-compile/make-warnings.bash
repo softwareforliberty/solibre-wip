@@ -20,3 +20,9 @@ make_warnings() {
     return 1
   fi
 }
+
+# Checks that the Makefile reads with no warning, on every run: make reads files
+# and runs scripts from across the tree as it reads itself.
+check_make_warnings() {
+  check 'make warnings' make_warnings
+}

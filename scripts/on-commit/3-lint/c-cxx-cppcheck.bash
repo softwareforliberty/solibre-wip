@@ -50,3 +50,16 @@ cxx_static_analysis() {
       --enable=warning,portability,unusedFunction --inline-suppr \
       --error-exitcode=1 "$@"' sh "${build_dir}" "${CXX_INCLUDES[@]}" "$@"
 }
+
+# Analyses the C sources, when the change touches what the C build reads.
+check_c_static_analysis() {
+  on_change 'c static analysis' check C_BUILD_INPUTS -- \
+    c_static_analysis "$@"
+}
+
+# Analyses the C++ sources the native compile builds, when the change touches
+# what the C++ build reads.
+check_cxx_static_analysis() {
+  on_change 'c++ static analysis' check CXX_BUILD_INPUTS -- \
+    cxx_static_analysis "$@"
+}

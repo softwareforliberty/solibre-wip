@@ -10,17 +10,23 @@ does, when it runs, how (run or sourced) and what starts it.
 | `during-make/` | During a `make` goal: the build, the disk image, the boot, the docs | Makefile recipes (the name starts with the goal, or `any-`) |
 | `image-build/` | When the dev image must be built, or its apt pins updated | The Makefile, `scripts/on-commit/gate.bash` and the instance; the pins by hand |
 | `by-hand/` | Only when a person or an agent asks | A person or an agent |
-| `on-commit/` | On every commit, as the vibes commit gate: `gate.bash`; `--all` at the end of each batch | vibes' git hook, through `.vibes-entry-points` |
+| `on-commit/` | On every commit, as the vibes commit gate: `gate.bash`; `--all` at the end of each batch. Its helpers are in `lib/`, each check in the folder of its phase: `1-rules/`, `2-format/`, `3-lint/`, `4-compile/`, `5-test/` | vibes' git hook, through `.vibes-entry-points` |
 | `on-file-write/` | After each file an agent writes: `check-one-file.bash` | vibes' file-check hook |
 | `on-audit/` | At the end of a vibe run, in the audit (`audit.bash`): the slow checks, the kernel build, the boot smoke test and the C mutation tests | vibes' audit; the smoke test also `make smoke` |
 | `on-worktree-removal/` | As a gate copy or a worktree is removed: `remove-instance-and-views.bash` | vibes |
-| top level | During the commit gate: its rule, bundle and import checks; and `fetch-release.sh`, which every vendor `get.sh` calls by this path | `on-commit/gate.bash`; the vendor fetches |
+| top level | `fetch-release.sh`, which every vendor `get.sh` calls by this path (the vendor folders' names hash `get.sh`), and `instance`, the command scripts and recipes reach the checkout's instance through | The vendor fetches; the Makefile and the scripts |
 
 vibes finds the scripts it runs through `.vibes-entry-points` at the
 repository's root, which also names the folders that make up the gate
 (`gate-tree`): a change to them re-proves every breach.
-`by-hand/run-named-tests.bash` is the test-one job. The checks left at the
-top level are moving into `on-commit/`, one step file each.
+`by-hand/run-named-tests.bash` is the test-one job.
+
+Each check of the gate is a function in a file of its phase's folder,
+sourced by `gate.bash`, which runs them in order. A check that names its
+inputs, an array of path patterns, runs through `on_change` (`lib/run.bash`):
+on a commit that touches none of them, nor the gate's own files
+(`GATE_INPUTS`), it prints `skipped:` and opens no container. `--all`,
+`--only` and the audit run every check.
 
 ## What a script prints about its run
 

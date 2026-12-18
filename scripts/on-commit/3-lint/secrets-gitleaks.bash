@@ -29,3 +29,9 @@ secrets_scan() {
     gitleaks dir --redact --no-banner --config "${config}" .' \
     sh "${changed_list[@]}"
 }
+
+# Starts the secrets scan in the background, on every run: in a commit run it
+# scans only the changed files.
+check_secrets() {
+  background 'secrets' secrets_scan
+}

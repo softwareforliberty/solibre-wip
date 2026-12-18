@@ -28,3 +28,9 @@ docs_pages() {
     esac
   done
 }
+
+# Builds the API pages when the change touches a public header or a bundle's
+# Doxyfile; docs_pages looks at the files itself.
+check_api_docs() {
+  check 'api docs' docs_pages "$@"
+}

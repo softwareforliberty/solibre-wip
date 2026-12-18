@@ -44,3 +44,10 @@ readonly PYTHON_TEST_INPUTS=(
   'tools/*' 'tests/support/*' 'pyproject.toml' 'config/*' 'src/*/*/manifest.kdl'
   'vendor/*/*/get.sh' 'Makefile' 'Dockerfile' 'docker/*' 'scripts/on-commit/gate.bash'
 )
+
+# Runs the unit tests, in every run but a --static one; the test programs' pass
+# records and PYTHON_TEST_INPUTS skip what the change can't affect.
+check_unit_tests() {
+  runs_unit_tests || return 0
+  check 'tests' unit_tests
+}

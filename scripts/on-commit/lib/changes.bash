@@ -59,7 +59,8 @@ source_files() {
 # Succeeds when the change touches a file that matches one of the patterns:
 # a file changed, added or deleted since HEAD, a moved file's two paths too.
 # The patterns are bash patterns over the path from the root, where a *
-# matches a slash too. A step that names its inputs this way skips itself on
+# matches a slash too, and the pattern :shell matches a shell file as shfmt
+# finds them: one named *.sh or *.bash, or whose first line starts with #!. A step that names its inputs this way skips itself on
 # a commit that touches none of them, so they must hold every file the step
 # reads, its own scripts and configs included (the Dockerfile stands for the
 # image). A run of every check (--all, the audit) or of one (--only) touches
@@ -73,7 +74,9 @@ change_touches() {
   while IFS= read -r file; do
     for pattern; do
       # shellcheck disable=SC2053 # The patterns are patterns.
-      if [[ "${file}" == ${pattern} ]]; then
+      if [[ "${pattern}" == :shell ]]; then
+        ! is_shell_path "${file}" || touched=0
+      elif [[ "${file}" == ${pattern} ]]; then
         touched=0
       fi
     done
@@ -83,3 +86,32 @@ change_touches() {
   )
   return "${touched}"
 }
+
+# Succeeds when a path may be a shell file, as shfmt -f finds them: it is
+# named *.sh or *.bash, or its first line starts with #!. A deleted file with
+# no dot in its name may have been one, so it counts too.
+is_shell_path() {
+  local line='' name="${1##*/}"
+  case "${name}" in
+    *.sh | *.bash) return 0 ;;
+    *) ;;
+  esac
+  if [[ ! -f "$1" ]]; then
+    [[ "${name}" != *.* ]]
+    return
+  fi
+  IFS= read -r line <"$1" || true
+  [[ "${line}" == '#!'* ]]
+}
+
+# What the C build reads: the sources, the Makefile and the scripts its
+# recipes run, the generators of the headers it includes, their configs, and
+# the vendor libraries.
+# shellcheck disable=SC2034 # The steps name it to on_change.
+readonly C_BUILD_INPUTS=('*.c' '*.h' 'Makefile' '*.mk' 'scripts/during-make/*'
+  'tools/*' 'config/*' 'vendor/*')
+# What the C++ build reads: as the C build, and every source folder, since
+# the KDL files the protocol headers are generated from sit there.
+# shellcheck disable=SC2034 # The steps name it to on_change.
+readonly CXX_BUILD_INPUTS=('src/*' 'tests/support/*' 'Makefile' '*.mk'
+  'scripts/during-make/*' 'tools/*' 'config/*' 'vendor/*')

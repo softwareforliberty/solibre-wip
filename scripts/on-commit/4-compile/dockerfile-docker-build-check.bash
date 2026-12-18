@@ -17,3 +17,14 @@
 build_check() {
   sh "${SCRIPTS_DIR}/image-build/build-dev-image.sh" --check
 }
+
+# The files this check reads besides the gate's own: the Dockerfiles, what the
+# image is built from and the image builder.
+# shellcheck disable=SC2034 # The step names it to on_change.
+readonly DOCKERFILE_BUILD_INPUTS=('*Dockerfile' 'docker/*' '.dockerignore'
+  'scripts/image-build/*')
+
+# Runs the Dockerfile build checks.
+check_dockerfile_build() {
+  on_change 'dockerfile build checks' check DOCKERFILE_BUILD_INPUTS -- build_check
+}

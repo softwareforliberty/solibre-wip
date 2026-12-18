@@ -16,3 +16,24 @@ risky_functions() {
   (($# > 0)) || return 0
   dev flawfinder --minlevel=3 --error-level=3 --quiet --dataonly "$@"
 }
+
+# The files this check reads besides the gate's own: the C sources it is given.
+# shellcheck disable=SC2034 # The step names it to on_change.
+readonly C_RISKY_INPUTS=('*.c')
+
+# Finds risky calls in the C sources.
+check_c_risky_functions() {
+  on_change 'c risky functions' check C_RISKY_INPUTS -- \
+    risky_functions "$@"
+}
+
+# The files this check reads besides the gate's own: the C++ sources and headers
+# it is given.
+# shellcheck disable=SC2034 # The step names it to on_change.
+readonly CXX_RISKY_INPUTS=('*.cc' '*.h')
+
+# Finds risky calls in the C++ files.
+check_cxx_risky_functions() {
+  on_change 'c++ risky functions' check CXX_RISKY_INPUTS -- \
+    risky_functions "$@"
+}

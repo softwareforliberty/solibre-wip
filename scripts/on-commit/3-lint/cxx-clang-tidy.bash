@@ -26,17 +26,8 @@ tidy_owner() {
 # linted with that program's folder as an include folder, as the Makefile
 # compiles them, since both programs have a core/ and a sys/. So are the
 # config bundle's and the toolkit's (which also takes its include/ folder),
-# which name their layers from their own folder too. The gate's step skips
-# itself when the change touches none of CXX_LINT_INPUTS.
-cxx_lint() {
-  if ! change_touches "${CXX_LINT_INPUTS[@]}"; then
-    printf 'skipped: the change touches no input of c++ lint\n'
-    return 0
-  fi
-  cxx_lint_files "$@"
-}
-
-# Lints the given C++ sources as cxx_lint does, whatever the change touches:
+# which name their layers from their own folder too. The gate's step
+# (check_cxx_lint) skips it when the change touches none of CXX_LINT_INPUTS;
 # scripts/by-hand/run-clang-tidy-on-files.sh lints the files it is given.
 cxx_lint_files() {
   local sources=() file flags_line flags
@@ -165,6 +156,7 @@ cxx_lint_files() {
 # from the KDL files, the generators and the store tool that keys the cached
 # results, the build's flags and clang-tidy's configs, the vendor libraries'
 # headers, the image, and the scripts that run it and key its cache.
+# shellcheck disable=SC2034 # check_cxx_lint names it to on_change.
 readonly CXX_LINT_INPUTS=(
   'src/*' 'vendor/*' 'config/*' 'tests/support/*' 'Makefile' '.clang-tidy'
   '.clang-format' 'Dockerfile' 'docker/*' 'scripts/on-commit/gate.bash'
@@ -205,7 +197,7 @@ cxx_lint_group() {
   # A bundle's findings, which clang-tidy prints on stdout, are printed at
   # once as a failure of their own (step::report_now), so the gate's watch
   # hears of them while the other bundles are linted. tidy_used is
-  # cxx_lint's: the full lint's running list, or empty.
+  # cxx_lint_files': the full lint's running list, or empty.
   local findings started="${SECONDS}" status=0
   findings="$(mktemp "${CLEANUP_DIR}/tidy.XXXXXX")" || return 1
   dev_obj env SOURCES="${sources[*]}" TIDY_CACHE="${TIDY_CACHE}" \
@@ -221,4 +213,11 @@ cxx_lint_group() {
   fi
   rm -f -- "${findings}"
   return "${status}"
+}
+
+# Lints the C++ sources the native compile builds, when the change touches one
+# of CXX_LINT_INPUTS.
+check_cxx_lint() {
+  on_change 'c++ lint' check CXX_LINT_INPUTS -- \
+    cxx_lint_files "$@"
 }
