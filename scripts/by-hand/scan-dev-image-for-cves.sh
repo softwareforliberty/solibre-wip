@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 #
+# Task: scans the dev image's packages for known vulnerabilities (CVEs)
+#
 # Scan for known vulnerabilities (CVEs), whose verdict changes whenever one
 # is published, without any change to the code. While Solibre is in early
 # development, no CVE check runs in the gate or the audit: run this when a
@@ -95,11 +97,14 @@ main() {
   # shellcheck disable=SC2154 # The audit's check appends to it.
   if ((${#failed[@]} > 0)); then
     printf 'Failed: %s\n' "${failed[*]}" >&2
-    exit 1
+    script_fail "${#failed[@]} checks failed: ${failed[*]}"
   fi
 }
 
 # Runs only when executed, so the tests can source the functions.
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  # shellcheck source=scripts/lib/script-log.sh
+  . "$(dirname -- "$0")/../lib/script-log.sh"
+  script_log_start "$@"
   main "$@"
 fi

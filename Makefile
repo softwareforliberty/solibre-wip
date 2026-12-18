@@ -14,16 +14,17 @@ SHELL := /bin/sh
 # forms them); only scripts/lib/gate-test-folder.sh is given it. A goal that
 # starts with _ runs in the container, which has no Docker and no .git, so
 # there the helper never runs. Make 3.81 has no .SHELLSTATUS, so a failed
-# helper shows as a "!", which no suffix holds.
+# helper shows as a "!", which no suffix holds. A lookup as make reads itself
+# is no run, so the helpers print no start and end lines (SCRIPT_LOG=off).
 ifeq ($(filter _%,$(MAKECMDGOALS)),)
-    CHECKOUT_SUFFIX := $(shell sh scripts/lib/checkout-suffix.sh || echo !)
+    CHECKOUT_SUFFIX := $(shell SCRIPT_LOG=off sh scripts/lib/checkout-suffix.sh || echo !)
     ifneq ($(findstring !,$(CHECKOUT_SUFFIX)),)
         $(error scripts/lib/checkout-suffix.sh failed)
     endif
     # The folder of the checkout's test programs, which the gate, test-one and
     # the goals that rewrite references and seeds all build in (shared-store
     # R25). Only the host needs it: the container is told.
-    GATE_FOLDER = $(shell sh scripts/lib/gate-test-folder.sh '$(CHECKOUT_SUFFIX)')
+    GATE_FOLDER = $(shell SCRIPT_LOG=off sh scripts/lib/gate-test-folder.sh '$(CHECKOUT_SUFFIX)')
 else
     CHECKOUT_SUFFIX :=
 endif

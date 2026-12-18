@@ -1,5 +1,7 @@
 #!/bin/sh
 #
+# Task: builds every bundle's API pages with Doxygen
+#
 # Build the API pages of every bundle that has a docs/Doxyfile, with Doxygen,
 # from the current folder (the top of the checkout). A Doxyfile names its
 # inputs and its output folder, build/docs/<bundle-id>/, relative to it, and
@@ -23,4 +25,7 @@ main() {
   done
 }
 
+# shellcheck source=scripts/lib/script-log.sh
+. "$(dirname -- "$0")/../lib/script-log.sh"
+script_log_start "$@"
 main "$@"

@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 #
+# Task: fails when our libudev imports more than it may
+#
 # Fail when our libudev imports more than it may (R17): the libc functions its
 # edges need, libc++'s symbols and `operator new` and `operator delete`, and
 # `fnmatch`. It imports no stdio, `write`, `exit` or `abort`, so it prints and
@@ -32,4 +34,7 @@ readonly HERE
 # shellcheck source=scripts/lib/import-check.sh disable=SC1091
 source "${HERE}/lib/import-check.sh"
 
+# shellcheck source=scripts/lib/script-log.sh
+. "$(dirname -- "$0")/lib/script-log.sh"
+script_log_start "$@"
 check_imports '<libudev.so.1>' "$@"

@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 #
+# Task: formats and lints the files given, as each one is written
+#
 # Format and lint the files given, as each one is written: the per-file
 # checks of scripts/check, with the same tools and configs, as steps of the
 # checkout's instance. Formatting is rewritten rather than reported. What
@@ -28,12 +30,31 @@ source "$(dirname -- "${BASH_SOURCE[0]}")/check"
 # Globals:
 #   failed (appended)
 quiet_check() {
-  local name="$1" output
+  local name="$1" output count started="${SECONDS}"
   shift
+  count="$(count_files "$@")"
   if ! output="$("$@" 2>&1)"; then
     printf '==> %s failed:\n%s\n' "${name}" "${output}"
     failed+=("${name}")
+    script_log_note "${name}: found problems in ${count} files," \
+      "$((SECONDS - started)) s"
+  elif ((count > 0)); then
+    script_log_note "${name}: ok on ${count} files, $((SECONDS - started)) s"
   fi
+}
+
+# Prints how many files a check's command is given: those after its "--", or
+# else every argument after the command's own name.
+count_files() {
+  local arg all=$#
+  for arg; do
+    shift
+    if [[ "${arg}" == -- ]]; then
+      echo "$#"
+      return
+    fi
+  done
+  echo $((all > 0 ? all - 1 : 0))
 }
 
 # Runs the command before the "--" in the build image on the files after it,
@@ -128,7 +149,11 @@ main() {
       *) other_files+=("${path}") ;;
     esac
   done
-  ((any)) || return 0
+  ((any)) || script_skip 'no file given is one of the project'"'"'s own'
+  script_log_note "files by kind: ${#shell_files[@]} shell," \
+    "${#clang_files[@]} C/C++, ${#py_files[@]} Python, ${#yaml_files[@]} YAML," \
+    "${#toml_files[@]} TOML, ${#make_files[@]} Makefile," \
+    "${#dockerfiles[@]} Dockerfile, ${#other_files[@]} to look at by content"
   instance::open command || return
   # shellcheck disable=SC2034 # The gate's dev, sourced above, reads it.
   RUN_OPENED=1
@@ -159,10 +184,14 @@ main() {
     --quiet -- "${py_files[@]}"
   quiet_check 'toml format' on_files taplo fmt -- "${toml_files[@]}"
   quiet_check 'toml lint' on_files taplo lint -- "${toml_files[@]}"
-  ((${#failed[@]} == 0))
+  ((${#failed[@]} == 0)) \
+    || script_fail "${#failed[@]} checks failed: ${failed[*]}"
 }
 
 # Runs only when executed, so the tests can source the functions.
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  # shellcheck source=scripts/lib/script-log.sh
+  . "$(dirname -- "$0")/lib/script-log.sh"
+  script_log_start --top "$@"
   main "$@"
 fi

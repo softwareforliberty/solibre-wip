@@ -1,6 +1,8 @@
 #!/bin/sh
 # shellcheck disable=SC2329 # run_timed runs main, which ShellCheck can't see.
 #
+# Task: removes the Docker instances of checkouts that no longer exist
+#
 # When:    by hand, or make prune, to remove instances of checkouts that are
 #          gone.
 # How:     run (sh) on the Mac.
@@ -60,6 +62,7 @@ INSTANCE_SCRIPTS=${HERE}/..
 
 die() {
   printf 'prune-checkouts: %s\n' "$1" >&2
+  script_log_reason "$1"
   exit 1
 }
 
@@ -350,10 +353,14 @@ main() {
   printf '%s\n' "${listing}" | report_unknown
   printf '%s\n' "${paths}" | report_throwaway
   print_store_size || touch "${failed}"
-  [ ! -e "${failed}" ] || exit 1
+  [ ! -e "${failed}" ] \
+    || script_fail 'something could not be removed: see the lines above'
 }
 
 # The cleanup is this shell's, not the subshell of run_timed's, so an end of
 # the script by a signal removes the scratch folder.
 cleanup_init
+# shellcheck source=scripts/lib/script-log.sh
+. "$(dirname -- "$0")/../lib/script-log.sh"
+script_log_start "$@"
 run_timed prune-checkouts main "$@"

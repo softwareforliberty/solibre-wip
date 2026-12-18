@@ -1,5 +1,7 @@
 #!/bin/sh
 #
+# Task: prints the version each Ubuntu archive offers for the packages given
+#
 # Print the version each Ubuntu archive offers for the packages given, for
 # scripts/image-build/print-apt-pins.sh (two-instances R45), as "<name>
 # <candidate>", the newest of the arm64 archive's and the amd64 archives', by
@@ -102,6 +104,7 @@ newest() (
 main() {
   if [ "$#" -lt 2 ]; then
     printf '%s\n' "${USAGE}" >&2
+    script_log_reason 'the arguments do not match the usage'
     exit 2
   fi
   base="$1"
@@ -123,4 +126,7 @@ main() {
   printf '%s\n%s\n' "${arm64}" "${amd64}" | grep . | newest
 }
 
+# shellcheck source=scripts/lib/script-log.sh
+. "$(dirname -- "$0")/../lib/script-log.sh"
+script_log_start "$@"
 main "$@"

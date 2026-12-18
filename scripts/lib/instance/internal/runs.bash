@@ -122,7 +122,20 @@ _instance::run_holds() {
 # Runs a command of the sandbox's setup in the checkout's container. Arguments:
 # its command and options.
 _instance::setup() {
-  docker exec "${INSTANCE_CONTAINER}" "${_INSTANCE_SANDBOX}" "$@"
+  local status=0 started="${SECONDS}"
+  docker exec "${INSTANCE_CONTAINER}" "${_INSTANCE_SANDBOX}" "$@" || status=$?
+  # The sandbox's own commands, which its step log does not hold.
+  _instance::log_note "sandbox $*: exit ${status} after" \
+    "$((SECONDS - started)) s in ${INSTANCE_CONTAINER}"
+  return "${status}"
+}
+
+# Prints a note line of the script's log (script-log.sh), when the script
+# printed a start line; a test that sources this file has none.
+_instance::log_note() {
+  if declare -F script_log_note >/dev/null; then
+    script_log_note "$@"
+  fi
 }
 
 # Empties a folder of the work volume, which the setup makes if it is missing
@@ -318,6 +331,13 @@ _instance::step() {
     log_words=(--log-name "${_INSTANCE_LOG_NAME}" --log-at "${_INSTANCE_LOG_AT}"
       --log-zone "${_INSTANCE_LOG_ZONE}")
   fi
+  # The script log's caller and depth (script-log.sh), so a script the step
+  # runs says which script ran it, through which step.
+  if [[ -n "${SCRIPT_LOG_CALLER:-}" ]]; then
+    env+=(-e "SCRIPT_LOG_CALLER=${SCRIPT_LOG_CALLER} on the host, in a ${kind} step"
+      -e "SCRIPT_LOG_DEPTH=${SCRIPT_LOG_DEPTH:-1}")
+  fi
+  [[ -z "${SCRIPT_LOG:-}" ]] || env+=(-e "SCRIPT_LOG=${SCRIPT_LOG}")
   _instance::timer_open "${tty}" "$@"
   docker exec ${exec_flags[@]+"${exec_flags[@]}"} ${env[@]+"${env[@]}"} \
     "${INSTANCE_CONTAINER}" "${_INSTANCE_SANDBOX}" run \

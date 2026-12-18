@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 #
+# Task: removes what scripts/check started for a throwaway tree
+#
 # Remove what scripts/check started for a throwaway tree (two-instances R32):
 # vibes runs it in its gate's copy and in rules-bite's, just before removing the
 # copy, and bin/remove-worktree in each worktree the skills remove.
@@ -57,28 +59,37 @@ main() {
   cd -- "$(git rev-parse --show-toplevel)"
   local own checkout=''
   own="$(sh scripts/lib/checkout-suffix.sh)"
-  [[ -n "${own}" ]] || return 0
+  [[ -n "${own}" ]] \
+    || script_skip 'the main checkout keeps its instance; nothing to remove'
   # A child worktree has no list or instance of its own to remove, and asking
   # the shared instance for one could build an image: it empties its view.
   if is_child_worktree; then
+    script_log_note 'a child worktree: emptying its view in the parent'"'"'s volume'
     instance_command empty-view
     return
   fi
   if [[ -n "${VIBES_GATE_CHECKOUT:-}" ]]; then
     checkout="$(sh scripts/lib/checkout-suffix.sh "${VIBES_GATE_CHECKOUT}")"
-    [[ "${own}" != "${checkout}" ]] || return 0
+    [[ "${own}" != "${checkout}" ]] \
+      || script_skip 'the copy names itself as its checkout; nothing to remove'
     # A gate's copy lints for its checkout, so it has no list of its own.
     # The gate view is kept for the next copy; what --only and rules-bite's
     # copies built, in a view of their own (scripts/check's
     # take_checkout_times), is emptied.
+    script_log_note 'a gate copy: emptying the only/ view, keeping the gate view'
     INSTANCE_SIDE_RUN=1 instance_command empty-view
     return
   fi
+  script_log_note "a linked worktree: removing its instance (suffix ${own})" \
+    'and its clang-tidy cache list'
   drop_tidy_owner "${own}"
   instance_command remove
 }
 
 # Runs only when executed, so the tests can source the functions.
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  # shellcheck source=scripts/lib/script-log.sh
+  . "$(dirname -- "$0")/lib/script-log.sh"
+  script_log_start --top "$@"
   main "$@"
 fi

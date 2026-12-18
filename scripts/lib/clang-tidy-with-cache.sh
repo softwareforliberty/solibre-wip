@@ -1,5 +1,7 @@
 #!/bin/sh
 #
+# Task: runs clang-tidy on one C++ source unless it was clean with these inputs
+#
 # Run clang-tidy on one C++ source, unless it was clean the last time with the
 # same inputs (lint-test-caches R1). The key is a hash of everything
 # clang-tidy's result depends on: the source's inputs key from the store
@@ -110,6 +112,7 @@ remember() {
 main() {
   if [ "$#" -lt 1 ]; then
     printf '%s\n' "${USAGE}" >&2
+    script_log_reason 'the arguments do not match the usage'
     exit 2
   fi
   source_file="$1"
@@ -119,7 +122,8 @@ main() {
     make_key "$@"
     if [ -e "${TIDY_CACHE}/${key}" ]; then
       used "${key}"
-      return 0
+      script_skip "${source_file} was clean before with the same inputs" \
+        "(key ${key})"
     fi
   fi
   status=0
@@ -131,7 +135,12 @@ main() {
     remember
     used "${key}"
   fi
-  return "${status}"
+  [ "${status}" -eq 0 ] \
+    || script_fail "clang-tidy found problems in ${source_file}" "${status}"
+  return 0
 }
 
+# shellcheck source=scripts/lib/script-log.sh
+. "$(dirname -- "$0")/script-log.sh"
+script_log_start "$@"
 main "$@"

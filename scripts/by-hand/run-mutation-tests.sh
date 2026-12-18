@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 #
+# Task: mutation-tests every C test program, by hand
+#
 # Mutation-test every C test program, by hand: the audit's `c mutation tests`
 # check run over the whole tree, with the same build reuse, pass records,
 # minimum score, Mull timeout, result lines and trim. The audit runs only the
@@ -41,12 +43,16 @@ mutation_checks() {
 main() {
   if (($# > 0)) && [[ "$1" != --start-priority-body ]]; then
     printf '%s\n' "${MUTATION_USAGE}" >&2
-    exit 2
+    script_log_reason 'the arguments do not match the usage'
+    script_fail 'it takes no arguments' 2
   fi
   audit_run mutation_checks "$@"
 }
 
 # Not run when a test sources this file to call its functions.
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  # shellcheck source=scripts/lib/script-log.sh
+  . "$(dirname -- "$0")/../lib/script-log.sh"
+  script_log_start "$@"
   main "$@"
 fi

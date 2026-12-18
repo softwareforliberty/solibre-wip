@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 #
+# Task: fails when a steps object calls outside sys/ and its allowlist
+#
 # Fail when a steps object calls a function that no steps, sys/ or core
 # object defines and the libc allowlist doesn't match. This keeps the steps
 # reaching Linux only through sys/.
@@ -27,6 +29,7 @@ main() {
   if (($# < 3)); then
     printf 'usage: %s <nm> <allowed-regex> <steps.o>... -- <lib.o>...\n' \
       "${0##*/}" >&2
+    script_log_reason 'the arguments do not match the usage'
     return 2
   fi
 
@@ -60,4 +63,7 @@ main() {
   return "${status}"
 }
 
+# shellcheck source=scripts/lib/script-log.sh
+. "$(dirname -- "$0")/lib/script-log.sh"
+script_log_start "$@"
 main "$@"

@@ -1,5 +1,7 @@
 #!/bin/sh
 #
+# Task: fills the vendor folders the store lacks
+#
 # Fill the vendor folders the store lacks (shared-store R11, R13, R47;
 # two-instances R7). A vendor folder is in the store once a fill has renamed
 # its stage into place, so a folder another checkout has filled is never
@@ -31,9 +33,13 @@ readonly USAGE='usage: vendor-fill-missing-folders.sh'
 main() {
   if [ "$#" -ne 0 ]; then
     printf '%s\n' "${USAGE}" >&2
-    exit 2
+    script_log_reason 'the arguments do not match the usage'
+    script_fail 'it takes no arguments' 2
   fi
   exec "${HERE}/../instance" step vendor -- true
 }
 
+# shellcheck source=scripts/lib/script-log.sh
+. "$(dirname -- "$0")/../lib/script-log.sh"
+script_log_start "$@"
 main "$@"

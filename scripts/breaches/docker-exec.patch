@@ -2,11 +2,10 @@ Rule: only Instance execs into a container
 Fails with: ==> only Instance execs into a container failed (
 Reads: scripts/check-lines.sh
 diff --git a/scripts/lib/gate-test-folder.sh b/scripts/lib/gate-test-folder.sh
-index 2dc67ec1..85cd61b1 100755
 --- a/scripts/lib/gate-test-folder.sh
 +++ b/scripts/lib/gate-test-folder.sh
-@@ -30,3 +30,4 @@ main() {
- }
- 
+@@ -34,3 +34,4 @@
+ . "$(dirname -- "$0")/script-log.sh"
+ script_log_start "$@"
  main "$@"
 +docker exec some-container true

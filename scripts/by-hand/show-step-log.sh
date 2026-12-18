@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 #
+# Task: summarizes the time lines of the step log or of saved gate output
+#
 # Summarise time lines: the step log of this checkout's instance, or the time
 # lines of any files, such as a saved gate or audit output (step-log spec
 # R14 to R18). Prints, leaving out each section with nothing in it, the
@@ -74,6 +76,7 @@ main() {
       --run)
         if (($# < 2)); then
           printf '%s\n' "${USAGE}" >&2
+          script_log_reason 'the arguments do not match the usage'
           return 2
         fi
         run="$2"
@@ -87,6 +90,7 @@ main() {
         # A lone - is standard input, a file; any other is an option.
         [[ "$1" != - ]] || break
         printf '%s\n' "${USAGE}" >&2
+        script_log_reason 'the arguments do not match the usage'
         return 2
         ;;
       *) break ;;
@@ -95,4 +99,7 @@ main() {
   summarise_files "${run}" "$@"
 }
 
+# shellcheck source=scripts/lib/script-log.sh
+. "$(dirname -- "$0")/../lib/script-log.sh"
+script_log_start "$@"
 main "$@"

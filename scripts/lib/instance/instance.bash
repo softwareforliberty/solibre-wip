@@ -68,6 +68,9 @@ _INSTANCE_OPENED=''
 #######################################
 instance::err() {
   printf '%s: %s\n' "${0##*/}" "$*" >&2
+  # The end line's reason (script-log.sh), when the script printed a start
+  # line; a test that sources this file has none.
+  script_log_reason "$*" 2>/dev/null || true
 }
 
 # Sets this shell as the owner of a run and finds the context of the folder it

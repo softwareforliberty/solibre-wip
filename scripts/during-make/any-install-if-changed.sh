@@ -1,5 +1,7 @@
 #!/bin/sh
 #
+# Task: installs a file only when its content differs, keeping make's times
+#
 # Install <src> as <dst> only when the content differs, so make sees an
 # unchanged file as unchanged.
 #
@@ -20,7 +22,7 @@ readonly HERE
 
 main() {
   if [ -f "$2" ] && cmp -s "$1" "$2"; then
-    return 0
+    script_skip "$2 already holds this content, so its time stays"
   fi
   # The copy goes through a temporary file, which every exit removes.
   # shellcheck disable=SC2119 # No suffix: no containers here.
@@ -30,4 +32,7 @@ main() {
   mv "$2.tmp" "$2"
 }
 
+# shellcheck source=scripts/lib/script-log.sh
+. "$(dirname -- "$0")/../lib/script-log.sh"
+script_log_start "$@"
 main "$@"

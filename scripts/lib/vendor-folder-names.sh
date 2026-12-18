@@ -1,5 +1,7 @@
 #!/bin/sh
 #
+# Task: prints the store's vendor folder names
+#
 # Name the vendor folders of the store (shared-store R10; two-instances R11):
 # the one place that forms a vendor folder's name, so a checkout and every
 # script that fills, checks or prunes a vendor folder agree on it. Instance
@@ -72,9 +74,13 @@ print_names() {
 main() {
   if [ "$#" -eq 0 ]; then
     printf '%s\n' "${USAGE}" >&2
+    script_log_reason 'the arguments do not match the usage'
     exit 2
   fi
   print_names "$@"
 }
 
+# shellcheck source=scripts/lib/script-log.sh
+. "$(dirname -- "$0")/script-log.sh"
+script_log_start "$@"
 main "$@"

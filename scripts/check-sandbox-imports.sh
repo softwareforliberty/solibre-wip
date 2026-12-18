@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 #
+# Task: fails when the sandbox helper's objects call beyond what they may
+#
 # Fail when the sandbox helper's objects reach beyond what it may use: its
 # core calls nothing but memset, memcpy and the stack protector's handler, its
 # edge nothing but its core, prctl, syscall and errno's location, and every
@@ -22,6 +24,7 @@ readonly EDGE_ALLOWED='^(prctl|syscall|__errno_location)$|^__stack_chk_fail$'
 main() {
   if (($# != 4)); then
     printf 'usage: %s <nm> <core.o> <edge.o> <library.a>\n' "${0##*/}" >&2
+    script_log_reason 'the arguments do not match the usage'
     return 2
   fi
   local nm_tool="$1" library="$4" status=0 unprefixed
@@ -41,4 +44,7 @@ main() {
   return "${status}"
 }
 
+# shellcheck source=scripts/lib/script-log.sh
+. "$(dirname -- "$0")/lib/script-log.sh"
+script_log_start "$@"
 main "$@"

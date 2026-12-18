@@ -1,5 +1,7 @@
 #!/bin/sh
 #
+# Task: builds the GPT disk image: FAT32 boot and btrfs main partitions
+#
 # Build the GPT disk image from files, with no root, loop device or mount: a
 # FAT32 boot partition (mtools), a btrfs main partition (mkfs.btrfs --rootdir)
 # and the partition table (sfdisk).
@@ -142,4 +144,7 @@ main() {
   mv "${out}.tmp" "${out}"
 }
 
+# shellcheck source=scripts/lib/script-log.sh
+. "$(dirname -- "$0")/../lib/script-log.sh"
+script_log_start "$@"
 main "$@"

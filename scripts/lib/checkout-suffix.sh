@@ -1,5 +1,7 @@
 #!/bin/sh
 #
+# Task: prints the suffix that names a checkout's Docker images and volumes
+#
 # Print the suffix that names a checkout's Docker images and volumes: nothing
 # for the main checkout (a folder whose .git is a folder, or that has none),
 # and "-<name>-<hash6>" for a linked git worktree (a folder whose .git is a
@@ -43,6 +45,7 @@ main() {
   fi
   if [ "$#" -gt 1 ]; then
     printf '%s\n' "${USAGE}" >&2
+    script_log_reason 'the arguments do not match the usage'
     exit 2
   fi
 
@@ -52,7 +55,8 @@ main() {
     printf '%s\n' "$(hash6 "${folder}")"
     return 0
   fi
-  [ -f "${folder}/.git" ] || return 0
+  [ -f "${folder}/.git" ] \
+    || script_skip "${folder} is a main checkout, which has no suffix"
 
   export LC_ALL=C
   name=$(printf '%s' "${folder##*/}" | tr '[:upper:]' '[:lower:]' \
@@ -60,4 +64,7 @@ main() {
   printf -- '-%s-%s\n' "${name}" "$(hash6 "${folder}")"
 }
 
+# shellcheck source=scripts/lib/script-log.sh
+. "$(dirname -- "$0")/script-log.sh"
+script_log_start "$@"
 main "$@"

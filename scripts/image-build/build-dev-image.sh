@@ -1,5 +1,7 @@
 #!/bin/sh
 #
+# Task: builds the dev image, the one place that runs docker build --tag
+#
 # Build the dev image (two-instances R6, R38): the one place that runs
 # `docker build --tag`, and the only `docker build --output`. The image is
 # tagged as docker-names.sh names the dev image, with <h> the first 12 hex
@@ -150,6 +152,7 @@ main() {
       --check) check=1 ;;
       *)
         printf '%s\n' "${USAGE}" >&2
+        script_log_reason 'the arguments do not match the usage'
         exit 2
         ;;
     esac
@@ -192,4 +195,7 @@ main() {
   printf '%s\n' "${tag}"
 }
 
+# shellcheck source=scripts/lib/script-log.sh
+. "$(dirname -- "$0")/../lib/script-log.sh"
+script_log_start "$@"
 main "$@"

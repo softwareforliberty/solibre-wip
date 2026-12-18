@@ -1,5 +1,7 @@
 #!/bin/sh
 #
+# Task: checks each C++ file of a folder fails to compile as it expects
+#
 # Check that each C++ file of a folder fails to compile, with a diagnostic that
 # names what the file's `// expect:` line says.
 #
@@ -28,4 +30,7 @@ main() {
   exit "${status}"
 }
 
+# shellcheck source=scripts/lib/script-log.sh
+. "$(dirname -- "$0")/lib/script-log.sh"
+script_log_start "$@"
 main "$@"

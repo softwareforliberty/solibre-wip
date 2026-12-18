@@ -1,5 +1,7 @@
 #!/bin/sh
 #
+# Task: fetches one pinned vendor release and checks its signature and hash
+#
 # Fetch one pinned release into <package dir>/src, or into $VENDOR_SRC when
 # that is set (the stage `store vendor fill` gives, shared-store R11):
 # download it, check upstream's signature where there is one, check the pinned
@@ -32,6 +34,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 
 die() {
   printf 'error: %s\n' "$*" >&2
+  script_log_reason "$*"
   exit 1
 }
 
@@ -58,16 +61,26 @@ verify_signature() (
   GNUPGHOME="${scratch}/gnupg"
   export GNUPGHOME
   mkdir -m 0700 "${GNUPGHOME}" || exit 1
-  [ -n "${fingerprint}" ] || exit 1
+  if [ -z "${fingerprint}" ]; then
+    echo 'fetch-release: no pinned key fingerprint' >&2
+    exit 1
+  fi
   found=$(gpg --batch --show-keys --with-colons "${keyfile}" 2>/dev/null \
     | awk -F: '$1 == "pub" { keys++ } $1 == "fpr" && !fpr { fpr = $10 }
       END { if (keys == 1) print fpr }')
-  [ "${found}" = "${fingerprint}" ] || exit 1
+  if [ "${found}" != "${fingerprint}" ]; then
+    printf 'fetch-release: %s holds key %s, not the pinned %s\n' \
+      "${keyfile##*/}" "${found:-none, or more than one}" "${fingerprint}" >&2
+    exit 1
+  fi
   gpg --batch --quiet --import "${keyfile}" 2>/dev/null || exit 1
   gpg --batch --export "${fingerprint}" >"${scratch}/keyring.gpg" 2>/dev/null \
     || exit 1
-  gpgv --keyring "${scratch}/keyring.gpg" "${signature}" "${archive}" \
-    >/dev/null 2>&1
+  if ! gpgv --keyring "${scratch}/keyring.gpg" "${signature}" "${archive}" \
+    >/dev/null 2>&1; then
+    echo 'fetch-release: gpgv rejects the signature' >&2
+    exit 1
+  fi
 )
 
 # Prints the entries of an archive, one per line.
@@ -225,4 +238,7 @@ main() {
   fi
 }
 
+# shellcheck source=scripts/lib/script-log.sh
+. "$(dirname -- "$0")/lib/script-log.sh"
+script_log_start "$@"
 main "$@"

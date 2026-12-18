@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 #
+# Task: boots the built disk under QEMU, by UEFI and directly, and checks it
+#
 # Boot the built disk headless twice under QEMU, once through UEFI and once
 # directly. The UEFI boot is a typed Bash session on the serial port; the
 # direct boot is checked from its log. Both boots use one scratch copy of the
@@ -1016,5 +1018,8 @@ main() {
 
 # Runs only when executed, so the tests can source the functions.
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  # shellcheck source=scripts/lib/script-log.sh
+  . "$(dirname -- "$0")/../lib/script-log.sh"
+  script_log_start "$@"
   main "$@"
 fi

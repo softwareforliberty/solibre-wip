@@ -1,5 +1,7 @@
 #!/bin/sh
 #
+# Task: runs ShellCheck on one shell file unless it was clean with these inputs
+#
 # Run ShellCheck with external sources (-x) on one shell file, unless it was
 # clean the last time with the same inputs. The key is a hash of everything
 # the result depends on: the file's path and contents; the path and contents,
@@ -58,13 +60,14 @@ remember() {
 main() {
   if [ "$#" -lt 1 ]; then
     printf '%s\n' "${USAGE}" >&2
+    script_log_reason 'the arguments do not match the usage'
     exit 2
   fi
   key=''
   if [ -n "${SHELLCHECK_CACHE:-}" ]; then
     make_key "$@"
     if [ -e "${SHELLCHECK_CACHE}/${key}" ]; then
-      return 0
+      script_skip "$1 was clean before with the same inputs (key ${key})"
     fi
   fi
   status=0
@@ -75,7 +78,13 @@ main() {
   if [ "${status}" -eq 0 ] && [ -z "${output}" ] && [ -n "${key}" ]; then
     remember
   fi
-  return "${status}"
+  [ "${status}" -eq 0 ] \
+    || script_fail "ShellCheck found problems in $1" "${status}"
+  [ -z "${output}" ] || script_log_note "ShellCheck printed notes on $1"
+  return 0
 }
 
+# shellcheck source=scripts/lib/script-log.sh
+. "$(dirname -- "$0")/script-log.sh"
+script_log_start "$@"
 main "$@"

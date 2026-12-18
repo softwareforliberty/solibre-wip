@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 #
+# Task: checks the bundle rules: kinds, tests, visibility, links
+#
 # The layout checks of source-layout (its design, Bundle checks), each a rule
 # of the gate: bundle kinds (R2, R31, R32), tests not in the image (R33) and
 # library visibility (R26 to R29), and the links of the apps, the desktop and
@@ -366,6 +368,7 @@ check_links() {
 main() {
   if (($# != 1)); then
     printf '%s\n' "${USAGE}" >&2
+    script_log_reason 'the arguments do not match the usage'
     return 2
   fi
   KIND_ENTRIES="$(kind_map::entries)"
@@ -398,9 +401,13 @@ main() {
       ;;
     *)
       printf '%s\n' "${USAGE}" >&2
+      script_log_reason 'the arguments do not match the usage'
       return 2
       ;;
   esac
 }
 
+# shellcheck source=scripts/lib/script-log.sh
+. "$(dirname -- "$0")/lib/script-log.sh"
+script_log_start "$@"
 main "$@"

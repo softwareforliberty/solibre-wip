@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 #
+# Task: prints how many lines of code the given C++ files hold
+#
 # Prints how many lines of code the given C++ files hold (display-core Q4):
 # every line but the blank ones and the comment lines (`//`). Preprocessor
 # lines and lines of closing braces count. A line with code and a trailing
@@ -33,4 +35,7 @@ main() {
   printf '%d\n' "${total}"
 }
 
+# shellcheck source=scripts/lib/script-log.sh
+. "$(dirname -- "$0")/script-log.sh"
+script_log_start "$@"
 main "$@"

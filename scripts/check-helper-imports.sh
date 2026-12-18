@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 #
+# Task: fails when a display helper imports more than its job needs
+#
 # Fail when a display helper imports more than its job needs (seat-helper-split
 # R5, R14): the libc functions its edges call and libc++'s symbols with the
 # allocation operators. Both helpers share the list of what the serve loop and
@@ -61,6 +63,7 @@ readonly CXX_FORBIDDEN='ostream|istream|ios_base|streambuf|filebuf|fstream|strin
 
 if (($# != 3)); then
   printf '%s\n' "${USAGE}" >&2
+  script_log_reason 'the arguments do not match the usage'
   exit 2
 fi
 case "$1" in
@@ -68,6 +71,7 @@ case "$1" in
   process) LIBC_NAMES=("${COMMON_NAMES[@]}" "${PROCESS_NAMES[@]}") ;;
   *)
     printf '%s\n' "${USAGE}" >&2
+    script_log_reason 'the arguments do not match the usage'
     exit 2
     ;;
 esac
@@ -80,4 +84,7 @@ readonly HERE
 # shellcheck source=scripts/lib/import-check.sh disable=SC1091
 source "${HERE}/lib/import-check.sh"
 
+# shellcheck source=scripts/lib/script-log.sh
+. "$(dirname -- "$0")/lib/script-log.sh"
+script_log_start "$@"
 check_imports '<program>' "$@"

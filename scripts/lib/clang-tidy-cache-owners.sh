@@ -1,5 +1,7 @@
 #!/bin/sh
 #
+# Task: keeps the shared clang-tidy cache's owner lists and trims it
+#
 # Keep the shared clang-tidy cache (shared-tidy-cache) from growing without
 # end as checkouts come and go. Each checkout, its owner, lists the keys its
 # last full lint used in owners/<owner>; while a full lint runs, it adds them
@@ -31,6 +33,7 @@ readonly CACHE="${TIDY_CACHE:-/tidy-cache}"
 
 usage() {
   printf '%s\n' "${USAGE}" >&2
+  script_log_reason 'the arguments do not match the usage'
   exit 2
 }
 
@@ -132,4 +135,7 @@ main() {
   esac
 }
 
+# shellcheck source=scripts/lib/script-log.sh
+. "$(dirname -- "$0")/script-log.sh"
+script_log_start "$@"
 main "$@"

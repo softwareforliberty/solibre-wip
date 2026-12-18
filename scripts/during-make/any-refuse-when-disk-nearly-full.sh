@@ -1,5 +1,7 @@
 #!/bin/sh
 #
+# Task: refuses to start a build when the host or Docker disk is nearly full
+#
 # Refuse to start a build when a disk is nearly full (shared-store R1, R2):
 # the host disk that holds the checkout, and Docker's disk. Run it before
 # anything else that starts a step. Prints the Refusal on stderr and exits 1
@@ -71,20 +73,24 @@ refuse() {
     "$2" "$1" "$3" >&2
   printf 'free some with make prune-checkouts or make trim-store, ' >&2
   printf 'or set SOLIBRE_DISK_FLOOR_GB\n' >&2
+  script_log_reason "$2 GB free on $1, under the floor of $3 GB"
   exit 1
 }
 
 main() {
-  floor=$(floor_gb) || exit 2
-  [ "${floor}" -gt 0 ] || return 0
+  floor=$(floor_gb) || script_fail 'SOLIBRE_DISK_FLOOR_GB is not a number' 2
+  [ "${floor}" -gt 0 ] || script_skip 'the floor is 0, so no disk is measured'
   free=$(host_free_gb)
   [ "${free}" -ge "${floor}" ] || refuse 'the host disk' "${free}" "${floor}"
   if ! free=$(docker_free_gb); then
     printf "disk floor: could not measure Docker's disk\n" >&2
-    exit 1
+    script_fail "could not measure Docker's disk"
   fi
-  [ -n "${free}" ] || return 0
+  [ -n "${free}" ] || script_skip 'no Docker disk to measure'
   [ "${free}" -ge "${floor}" ] || refuse "Docker's disk" "${free}" "${floor}"
 }
 
+# shellcheck source=scripts/lib/script-log.sh
+. "$(dirname -- "$0")/../lib/script-log.sh"
+script_log_start "$@"
 main "$@"

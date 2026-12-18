@@ -2,14 +2,14 @@ Rule: a commit run lints the shell files it changes with ShellCheck
 Fails with: ==> shell lint failed (
 Reads: .shellcheckrc scripts/lib/shellcheck-with-cache.sh Dockerfile
 diff --git a/scripts/lib/clang-tidy-with-cache.sh b/scripts/lib/clang-tidy-with-cache.sh
-index aa14f65f..d106ae04 100755
+index cbcc152b..28828026 100755
 --- a/scripts/lib/clang-tidy-with-cache.sh
 +++ b/scripts/lib/clang-tidy-with-cache.sh
-@@ -103,6 +103,7 @@ remember() {
+@@ -110,6 +110,7 @@ remember() {
  }
  
  main() {
 +  unused_breach=1
    if [ "$#" -lt 1 ]; then
      printf '%s\n' "${USAGE}" >&2
-     exit 2
+     script_log_reason 'the arguments do not match the usage'

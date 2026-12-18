@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 #
+# Task: checks the lines of the files given against one boundary rule
+#
 # Check the lines of the given files against one rule, printing each match as
 # <file>:<line number>:<line>. The patterns live here and nowhere else.
 #
@@ -358,8 +360,9 @@ rule_regex() {
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"][^>"]*'
       printf '([Ww]ayland|X11|xcb)'
       ;;
-    # Only scripts/lib/remove-what-a-run-made.sh sets a trap (shared-store R4):
-    # a command that starts a line or follows a list operator, a then or a do.
+    # Only scripts/lib/remove-what-a-run-made.sh sets a trap (shared-store R4),
+    # and scripts/lib/script-log.sh, whose trap prints a script's end line: a
+    # command that starts a line or follows a list operator, a then or a do.
     cleanup-trap)
       printf '(^|[;&|({]|[[:space:]](then|do))[[:space:]]*'
       printf 'trap[[:space:]]'
@@ -681,11 +684,10 @@ rule_allowed() {
       printf 'include[[:space:]]+"(core|file|service/core|service/sys|kit)/[^"/]*"'
       ;;
     kit-escape) printf 'include[[:space:]]+"kit/[^"/]*"' ;;
-    # Every line of the cleanup library and of clang-tidy-with-cache.sh, which
-    # gate-speed R5 keeps from sourcing anything.
+    # Every line of the cleanup library and of the script log's library.
     cleanup-trap)
       case "$2" in
-        */remove-what-a-run-made.sh | */clang-tidy-with-cache.sh) printf '.' ;;
+        */remove-what-a-run-made.sh | */script-log.sh) printf '.' ;;
         *) ;;
       esac
       ;;
@@ -1241,6 +1243,7 @@ service_lines() {
 main() {
   if (($# < 1)) || ! rule_regex "$1" >/dev/null; then
     printf '%s\n' "${USAGE}" >&2
+    script_log_reason 'the arguments do not match the usage'
     return 2
   fi
   local rule="$1"
@@ -1267,8 +1270,13 @@ main() {
         ;;
     esac
   done
-  ((failed == 0)) || return 2
-  return "${matched}"
+  ((failed == 0)) || script_fail 'a file could not be read: see above' 2
+  ((matched == 0)) \
+    || script_fail "lines of the files given match the rule ${rule}" 1
+  return 0
 }
 
+# shellcheck source=scripts/lib/script-log.sh
+. "$(dirname -- "$0")/lib/script-log.sh"
+script_log_start "$@"
 main "$@"

@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 #
+# Task: runs every pre-commit check: format, lint, analysis, rules, tests
+#
 # Run every pre-commit check: formatting (C by clang-format, to .clang-format),
 # lint and static analysis for the shell scripts, the C sources, the Python
 # generator, the Makefile, the Dockerfile and the YAML and TOML tool configs,
@@ -271,6 +273,7 @@ read_only_name() {
 # Prints the usage and fails with status 2.
 read_mode_usage() {
   printf 'usage: scripts/check [--all | --static | [--all] --only <name>]\n' >&2
+  script_log_reason 'the arguments do not match the usage'
   return 2
 }
 
@@ -754,7 +757,7 @@ run_is_open() {
 #   RUN_OPENED (set)
 open_run() {
   [[ -z "${RUN_OPENED}" ]] || return 0
-  disk_floor || exit
+  disk_floor || script_fail 'the disk is nearly full: see the line above' "$?"
   # The copy's times are taken before the instance streams its files in
   # (flow 5).
   take_checkout_times
@@ -1639,7 +1642,7 @@ leave_full_run_pass() {
 }
 
 main() {
-  read_mode "$@" || exit 2
+  read_mode "$@" || script_fail 'the arguments do not match the usage' 2
   cd -- "$(git rev-parse --show-toplevel)"
   if docs_only; then
     DOCS_ONLY=1
@@ -2040,17 +2043,20 @@ main() {
   fi
   finish_background
   gate_view_holds
-  only_check_ran || exit
+  only_check_ran || script_fail "--only ran ${ONLY_CHECK}, which failed" "$?"
   step::print_slowest
   leave_full_run_pass "${start_tree}"
 
   if ((${#failed[@]} > 0)); then
     printf 'Failed: %s\n' "${failed[*]}" >&2
-    exit 1
+    script_fail "${#failed[@]} checks failed: ${failed[*]}"
   fi
 }
 
 # Runs only when executed, so the tests can source the functions.
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  # shellcheck source=scripts/lib/script-log.sh
+  . "$(dirname -- "$0")/lib/script-log.sh"
+  script_log_start --top "$@"
   main "$@"
 fi

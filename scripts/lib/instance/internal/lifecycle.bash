@@ -242,6 +242,8 @@ _instance::ensure_container() {
     state="$(_instance::container_state "${name}")"
     id="$(_instance::container_id "${name}")"
     if [[ "${replace}" == yes && -n "${state}" && "${state#* }" != "${tag}" ]]; then
+      _instance::log_note "replacing container ${name}: it runs image" \
+        "${state#* }, and the tree's inputs make ${tag}"
       _instance::replace_container "${profile}" "${hold}" "${what}" "${name}" \
         "${tag}" "$@"
       return
@@ -254,6 +256,12 @@ _instance::ensure_container() {
     # Missing, or stopped: made to run, a stopped one as the image it has.
     if [[ "${state%% *}" != true ]]; then
       [[ -z "${state}" ]] || tag="${state#* }"
+      if [[ -n "${state}" ]]; then
+        _instance::log_note "starting the stopped container ${name} (image ${tag})"
+      else
+        _instance::log_note "creating container ${name} from image ${tag}," \
+          "with options: $*"
+      fi
       "${profile}_before_make" || return 1
       _instance::make_container "${profile}" "${name}" "${tag}" "$@" \
         || return 1

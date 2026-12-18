@@ -1,5 +1,7 @@
 #!/bin/sh
 #
+# Task: prints the folder of the gate's test programs in the build tree
+#
 # Print the folder of the gate's test programs in the build tree, relative to
 # the checkout: the same in every checkout, the main one included, so that
 # the coverage objects, which name their folder, can come from the compiler
@@ -22,9 +24,13 @@ readonly USAGE='usage: gate-test-folder.sh <suffix>'
 main() {
   if [ "$#" -ne 1 ]; then
     printf '%s\n' "${USAGE}" >&2
+    script_log_reason 'the arguments do not match the usage'
     exit 2
   fi
   printf 'build/obj/tests/gate\n'
 }
 
+# shellcheck source=scripts/lib/script-log.sh
+. "$(dirname -- "$0")/script-log.sh"
+script_log_start "$@"
 main "$@"

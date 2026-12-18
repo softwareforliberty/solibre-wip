@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 #
+# Task: runs clang-tidy on the C++ sources named, as the gate's c++ lint does
+#
 # Run clang-tidy on the C++ sources named, as the gate's `c++ lint` runs it:
 # each with its program's flags, in the checkout's build tree, skipping a
 # source that was clean before with the same inputs, by content, as every run
@@ -24,13 +26,15 @@ readonly TIDY_ONE_USAGE='usage: scripts/by-hand/run-clang-tidy-on-files.sh <file
 
 die() {
   printf 'tidy-one: %s\n' "$1" >&2
+  script_log_reason "$1"
   exit 2
 }
 
 main() {
   if (($# == 0)); then
     printf '%s\n' "${TIDY_ONE_USAGE}" >&2
-    exit 2
+    script_log_reason 'the arguments do not match the usage'
+    script_fail 'no source named' 2
   fi
   local file
   for file; do
@@ -47,5 +51,8 @@ main() {
 # Runs only when executed, so the tests can source the functions.
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   cd -- "$(git rev-parse --show-toplevel)"
+  # shellcheck source=scripts/lib/script-log.sh
+  . "$(dirname -- "$0")/../lib/script-log.sh"
+  script_log_start "$@"
   main "$@"
 fi

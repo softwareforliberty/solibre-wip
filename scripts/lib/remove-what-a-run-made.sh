@@ -15,7 +15,8 @@
 # what a run's steps leave in an instance, Instance's close ends (R34).
 #
 # The removals run in this order: the registered calls, last registered first;
-# CLEANUP_DIR; the registered paths. A removal that fails prints "cleanup:
+# CLEANUP_DIR; the registered paths. Then the script's end line is printed
+# (script-log.sh), when the script printed a start line. A removal that fails prints "cleanup:
 # could not remove <what>" on stderr and changes no status.
 #
 # Register from the script's own shell, not from a command substitution or a
@@ -84,6 +85,10 @@ EOF
   done <<EOF
 ${_CLEANUP_PATHS-}
 EOF
+  # The script's end line (script-log.sh), when it printed a start line.
+  if command -v script_log_end >/dev/null 2>&1; then
+    script_log_end "${_cleanup_status}"
+  fi
   exit "${_cleanup_status}"
 }
 

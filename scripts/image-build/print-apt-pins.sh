@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 #
+# Task: prints each pinned apt package with the version its archive offers now
+#
 # Print each apt package the Dockerfile pins with the version the base
 # image's archive offers now, so bumping the pins needs no lookups by hand
 # (dev-image-scan R5):
@@ -30,6 +32,7 @@ source "${BASH_SOURCE[0]%/*}/../lib/instance/instance.bash"
 
 die() {
   printf 'apt-pin-versions: %s\n' "$1" >&2
+  script_log_reason "$1"
   exit 1
 }
 
@@ -100,5 +103,8 @@ main() {
 
 # Runs only when executed, so the tests can source the functions.
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  # shellcheck source=scripts/lib/script-log.sh
+  . "$(dirname -- "$0")/../lib/script-log.sh"
+  script_log_start "$@"
   main "$@"
 fi

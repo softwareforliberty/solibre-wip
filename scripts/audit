@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 #
+# Task: runs the slow checks: kernel, QEMU smoke, history secrets, mutation
+#
 # Run the slow checks: the full kernel build and QEMU smoke test, secrets in
 # the git history and mutation testing of the C test programs the branch
 # changed, which scripts/by-hand/run-mutation-tests.sh mutates all of. Its gate
@@ -107,7 +109,7 @@ disk_floor() {
 # Arguments:
 #   What instance::open takes: run --audit, or command.
 start_run() {
-  disk_floor || exit
+  disk_floor || script_fail 'the disk is nearly full: see the line above' "$?"
   instance::open "$@" || exit
   RESULTS="${CLEANUP_DIR}/results"
   : >"${RESULTS}"
@@ -927,7 +929,7 @@ audit_run() {
 
   if ((${#failed[@]} > 0)); then
     printf 'Failed: %s\n' "${failed[*]}" >&2
-    exit 1
+    script_fail "${#failed[@]} checks failed: ${failed[*]}"
   fi
 }
 
@@ -937,5 +939,8 @@ main() {
 
 # Not run when a test sources the audit to call its functions.
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+  # shellcheck source=scripts/lib/script-log.sh
+  . "$(dirname -- "$0")/lib/script-log.sh"
+  script_log_start --top "$@"
   main "$@"
 fi

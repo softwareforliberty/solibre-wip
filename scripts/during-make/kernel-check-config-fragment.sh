@@ -1,5 +1,7 @@
 #!/bin/sh
 #
+# Task: checks every kernel config fragment setting is in the merged config
+#
 # Check that every setting in a kernel config fragment is in the merged
 # config, so a setting that didn't take fails the build.
 #
@@ -19,9 +21,12 @@ main() {
     esac
     if ! grep -qxF -- "${line}" "$2"; then
       echo "check-kconfig: '${line}' from $1 is not in $2" >&2
-      exit 1
+      script_fail "'${line}' did not take"
     fi
   done <"$1"
 }
 
+# shellcheck source=scripts/lib/script-log.sh
+. "$(dirname -- "$0")/../lib/script-log.sh"
+script_log_start "$@"
 main "$@"

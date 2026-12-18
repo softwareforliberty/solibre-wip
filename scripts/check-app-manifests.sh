@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 #
+# Task: checks each app bundle's manifest against the manifest rules
+#
 # Check each app bundle's manifest by the Manifest rules (desktop R5): one
 # `app` node with no argument or child, the properties id, name and entry, and
 # icon, opens (a list of `text` and `csv`) and rights as options, each as the
@@ -123,4 +125,7 @@ main() {
   return "${status}"
 }
 
+# shellcheck source=scripts/lib/script-log.sh
+. "$(dirname -- "$0")/lib/script-log.sh"
+script_log_start "$@"
 main "$@"

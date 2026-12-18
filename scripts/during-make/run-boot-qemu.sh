@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 #
+# Task: builds the QEMU command line and boots Solibre
+#
 # Build and run the QEMU command line for every way of booting Solibre: make
 # run, make run-direct and the smoke test.
 #
@@ -46,6 +48,7 @@ readonly USAGE="usage: run-boot-qemu.sh firmware | run-boot-qemu.sh uefi|direct 
 #######################################
 usage() {
   echo "${USAGE}" >&2
+  script_log_reason 'the arguments do not match the usage'
   exit 2
 }
 
@@ -193,7 +196,8 @@ boot() {
   )
   if [[ "${mode}" == uefi ]]; then
     [[ -n "${vars}" ]] || usage
-    extra="$(uefi_args "${vars}")" || exit 1
+    extra="$(uefi_args "${vars}")" \
+      || script_fail 'the UEFI firmware could not be set up: see the error above'
   else
     [[ -n "${kernel}" && -n "${initrd}" && -n "${cmdline_file}" ]] \
       || usage
@@ -223,4 +227,7 @@ main() {
   esac
 }
 
+# shellcheck source=scripts/lib/script-log.sh
+. "$(dirname -- "$0")/../lib/script-log.sh"
+script_log_start "$@"
 main "$@"

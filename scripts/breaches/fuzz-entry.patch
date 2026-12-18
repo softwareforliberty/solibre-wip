@@ -2,11 +2,10 @@ Rule: only the fuzz runner package is its entry point
 Fails with: ==> only the fuzz runner package is its entry point failed (
 Reads: scripts/check-lines.sh
 diff --git a/scripts/audit b/scripts/audit
-index 85d32708..767c5bb7 100755
 --- a/scripts/audit
 +++ b/scripts/audit
-@@ -734,3 +734,5 @@ main() {
- if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
+@@ -944,3 +944,5 @@
+   script_log_start --top "$@"
    main "$@"
  fi
 +# A breach: the audit reaches into a module of the runner.
