@@ -1689,15 +1689,17 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	@:
 
     # Builds the test programs in T, in TEST_OBJ, for scripts/by-hand/run-named-tests.bash: no
-    # pruning, pass marker or coverage report (R9). It is a goal of its own
-    # so test-one can tell a build that failed from a test that failed.
+    # pruning, pass marker or coverage report (R9).
     .PHONY: _test-one-build
     _test-one-build: | _references
 	$(MAKE) -s _c-test-programs 'TEST_PROGRAMS=$(T)' PRUNE_BEFORE_BUILD=
 
-    # Runs the test programs in T, which _test-one-build built, each in turn.
+    # Builds the test programs in T, then runs each in turn. Once they are
+    # built it makes the file BUILT names, when given, so test-one can tell a
+    # build that failed from a test that failed in one make run.
     .PHONY: _test-one
-    _test-one:
+    _test-one: _test-one-build
+	$(if $(BUILT),: >'$(BUILT)')
 	. scripts/lib/remove-what-a-run-made.sh && cleanup_init && for t in $(T); do GCOV_PREFIX="$$CLEANUP_DIR" GCOV_PREFIX_STRIP=$(COUNTERS_STRIP) $(TEST_OBJ)/$$t $(TESTDIR) || exit 1; echo "passed: $$t"; done
 
     # The tools' Python tests run unless PYTHON_TESTS is empty, as the gate

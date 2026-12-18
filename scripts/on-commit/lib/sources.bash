@@ -65,3 +65,24 @@ gui_check_top_files() {
   source_files "${GUI_CHECK_DIR}/*.cc" "${GUI_CHECK_DIR}/*.h" \
     ":(exclude)${GUI_CHECK_DIR}/core/*" ":(exclude)${GUI_CHECK_DIR}/sys/*"
 }
+
+# Sets the file lists the checks take, in the caller's variables of these
+# names (main's locals): what the change touches, or the whole tree, of each
+# kind. The lists live here rather than in gate.bash, so a check whose
+# inputs they are reruns when they change (GATE_INPUTS).
+# Globals:
+#   all_files, docs_files, dockerfiles, c_files, c_format_files, cxx_files,
+#   cxx_host_files, yaml_files, py_files, toml_files (set)
+# shellcheck disable=SC2034 # main passes them to the checks.
+list_check_files() {
+  mapfile -t all_files < <(files)
+  mapfile -t docs_files < <(api_docs_files)
+  mapfile -t dockerfiles < <(files '*Dockerfile')
+  mapfile -t c_files < <(c_sources '*.c')
+  mapfile -t c_format_files < <(c_format_sources)
+  mapfile -t cxx_files < <(cxx_sources)
+  mapfile -t cxx_host_files < <(cxx_host_sources)
+  mapfile -t yaml_files < <(files '*.yaml' '*.yml')
+  mapfile -t py_files < <(files '*.py')
+  mapfile -t toml_files < <(files '*.toml')
+}

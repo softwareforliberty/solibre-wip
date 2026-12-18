@@ -9,7 +9,7 @@
 #
 # When:    in the commit gate's line count check (display-core Q4).
 # How:     run (sh).
-# Started: scripts/on-commit/1-rules/bundle-rules.bash (helper sizes).
+# Started: scripts/on-commit/gate.bash (helper sizes).
 #
 # Usage: count-code-lines.sh [<file>...]
 #

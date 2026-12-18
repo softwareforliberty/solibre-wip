@@ -70,6 +70,25 @@ on_files() {
   dev "${command[@]}" "$@"
 }
 
+# Waits until the container sees each file given as it is here, or fails
+# after about 5 s. Docker's file sharing can keep a file's old size for a
+# moment after it is written here: a formatter that read the file then would
+# write it back cut at that size, losing its end, and a lint would report
+# the cut. So no check runs until the bytes match.
+wait_for_same_view() {
+  local here
+  here="$(shasum -a 256 -- "$@" | cut -d ' ' -f 1)" || return
+  # shellcheck disable=SC2016 # The container's shell expands these.
+  dev env HERE="${here}" sh -c 'tries=0
+    while [ "${tries}" -lt 50 ]; do
+      there="$(sha256sum -- "$@" | cut -d " " -f 1)"
+      [ "${there}" != "${HERE}" ] || exit 0
+      tries=$((tries + 1))
+      sleep 0.1
+    done
+    exit 1' sh "$@"
+}
+
 # Succeeds when a path is a file of the project's own: one that exists,
 # tracked or not, and isn't ignored.
 own_file() {
@@ -95,10 +114,10 @@ main() {
   # and flawfinder C sources outside them and every C++ file inside them.
   local path dockerfiles=() clang_files=() risky_files=() yaml_files=()
   local py_files=() toml_files=() make_files=() shell_files=()
-  local other_files=() any=0
+  local other_files=() owned=()
   for path; do
     own_file "${path}" || continue
-    any=1
+    owned+=("${path}")
     case "${path}" in
       Dockerfile | */Dockerfile) dockerfiles+=("${path}") ;;
       Makefile) make_files+=("${path}") ;;
@@ -124,7 +143,7 @@ main() {
       *) other_files+=("${path}") ;;
     esac
   done
-  ((any)) || script_skip 'no file given is one of the project'"'"'s own'
+  ((${#owned[@]} > 0)) || script_skip 'no file given is one of the project'"'"'s own'
   script_log_note "files by kind: ${#shell_files[@]} shell," \
     "${#clang_files[@]} C/C++, ${#py_files[@]} Python, ${#yaml_files[@]} YAML," \
     "${#toml_files[@]} TOML, ${#make_files[@]} Makefile," \
@@ -132,6 +151,8 @@ main() {
   instance::open command || return
   # shellcheck disable=SC2034 # The gate's dev, sourced above, reads it.
   RUN_OPENED=1
+  wait_for_same_view "${owned[@]}" \
+    || script_fail 'the container still sees an older copy of a file given'
 
   # shfmt finds the shell files, by extension or #! line, as the gate does.
   if ((${#other_files[@]} > 0)); then

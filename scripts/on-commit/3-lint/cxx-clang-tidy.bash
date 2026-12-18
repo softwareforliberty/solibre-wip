@@ -155,13 +155,13 @@ cxx_lint_files() {
 # What c++ lint reads: the C++ sources and headers, those the build generates
 # from the KDL files, the generators and the store tool that keys the cached
 # results, the build's flags and clang-tidy's configs, the vendor libraries'
-# headers, the image, and the scripts that run it and key its cache.
+# headers, and the scripts that key its cache. on_change adds this file and
+# the gate's machinery and image (GATE_INPUTS).
 # shellcheck disable=SC2034 # check_cxx_lint names it to on_change.
 readonly CXX_LINT_INPUTS=(
   'src/*' 'vendor/*' 'config/*' 'tests/support/*' 'Makefile' '.clang-tidy'
-  '.clang-format' 'Dockerfile' 'docker/*' 'scripts/on-commit/gate.bash'
-  'scripts/lib/clang-tidy-with-cache.sh' 'scripts/lib/clang-tidy-cache-owners.sh'
-  'scripts/lib/instance/*' 'tools/kdlnodes/*'
+  '.clang-format' 'scripts/lib/clang-tidy-with-cache.sh'
+  'scripts/lib/clang-tidy-cache-owners.sh' 'tools/kdlnodes/*'
   'tools/pathgen/*' 'tools/identgen/*' 'tools/protogen/*' 'tools/icongen/*'
   'tools/store/*' 'tools/inputtrace/*'
 )

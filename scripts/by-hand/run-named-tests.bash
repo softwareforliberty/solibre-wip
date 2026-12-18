@@ -69,18 +69,20 @@ programs_of() {
 # and writing no record (R27). Returns 3 when they don't build, since a test
 # that didn't compile hasn't run and so isn't red, and 1 when one fails.
 run_programs() {
+  local status=0
+  # One make run builds and runs the programs; the file it makes once they
+  # are built tells a build that failed (3) from a test that failed (1).
   # shellcheck disable=SC2016 # The container's shell expands these.
-  if ! dev_obj sh -c 'make -s _test-one-build T="$1" TEST_OBJ="$2"' \
-    sh "$*" "$(gate_test_folder)"; then
-    trim_store || true
+  trimmed_after dev_obj sh -c 'built="$(mktemp -u)" &&
+    make -s -j"$(nproc)" _test-one T="$1" TESTDIR="$(mktemp -d)" TEST_OBJ="$2" \
+      BUILT="${built}" && exit 0
+    test -e "${built}" || exit 3
+    exit 1' sh "$*" "$(gate_test_folder)" || status=$?
+  if ((status == 3)); then
     printf '%s\n' "test-one: the tests didn't build, so this isn't red: finish the stub they call" >&2
     script_log_reason 'the tests did not build'
-    return 3
   fi
-  # shellcheck disable=SC2016 # The container's shell expands these.
-  trimmed_after dev_obj sh -c \
-    'make -s _test-one T="$1" TESTDIR="$(mktemp -d)" TEST_OBJ="$2"' \
-    sh "$*" "$(gate_test_folder)" || return 1
+  return "${status}"
 }
 
 # Runs the given Python test files or folders, quietly. Returns 2 when a name

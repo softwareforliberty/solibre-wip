@@ -42,7 +42,8 @@ unit_tests() {
 # a variable of, the image, and these scripts.
 readonly PYTHON_TEST_INPUTS=(
   'tools/*' 'tests/support/*' 'pyproject.toml' 'config/*' 'src/*/*/manifest.kdl'
-  'vendor/*/*/get.sh' 'Makefile' 'Dockerfile' 'docker/*' 'scripts/on-commit/gate.bash'
+  'vendor/*/*/get.sh' 'Makefile' 'Dockerfile' 'docker/*' 'scripts/on-commit/lib/*'
+  'scripts/on-commit/5-test/*'
 )
 
 # Runs the unit tests, in every run but a --static one; the test programs' pass

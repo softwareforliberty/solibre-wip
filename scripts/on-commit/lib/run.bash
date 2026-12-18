@@ -12,14 +12,17 @@
 #
 # Guides: languages/BASH
 
-# What every step reads besides its own inputs: the gate's scripts and the
-# helpers they source, the entry points, and the image its tools run in.
-readonly GATE_INPUTS=('scripts/on-commit/*' 'scripts/lib/*'
-  '.vibes-entry-points' 'Dockerfile' 'docker/*')
+# What every check reads besides its own inputs and its own step file: the
+# gate's machinery, which lists the files and runs the checks, the instance
+# they run in, and the image that holds their tools. Not gate.bash, which
+# holds only the order of the checks and the rules, nor the other helpers in
+# scripts/lib/, which change what a run prints, not what a check finds.
+readonly GATE_INPUTS=('scripts/on-commit/lib/*' 'scripts/lib/instance/*'
+  'Dockerfile' 'docker/*')
 
 # Runs a check, as check or background does (the second argument), when the
-# change touches one of its inputs or the gate's (GATE_INPUTS); otherwise
-# says it skipped it, opening no run. The inputs are the names of arrays of
+# change touches one of its inputs, its own step file or the gate's
+# machinery (GATE_INPUTS); otherwise says it skipped it, opening no run. The inputs are the names of arrays of
 # patterns, as change_touches takes them, up to a "--"; the command follows.
 # Arguments: the check's name, check or background, the arrays, --, the
 # command.
@@ -35,7 +38,10 @@ on_change() {
   shift
   runs_check "${name}" || return 0
   ! skipped_for_docs "${name}" || return 0
-  if ! change_touches "${patterns[@]}" "${GATE_INPUTS[@]}"; then
+  # The step file that calls this, as a path from the root.
+  local step="${BASH_SOURCE[1]}"
+  step="scripts/on-commit/${step##*scripts/on-commit/}"
+  if ! change_touches "${patterns[@]}" "${GATE_INPUTS[@]}" "${step}"; then
     printf 'skipped: %s: the change touches none of its inputs\n' "${name}"
     return 0
   fi
