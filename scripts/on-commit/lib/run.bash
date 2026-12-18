@@ -245,6 +245,14 @@ dev_obj() {
   instance::step obj ${cap[@]+"${cap[@]}"} -- "$@"
 }
 
+# Runs a command in the build image, like dev, with the tidy cache, where a
+# lint remembers its clean results: a plain step, so unlike dev_obj's it
+# needn't make sure of the vendor folders first, a store step of its own.
+dev_lint() {
+  run_is_open || return
+  instance::step plain --tidy -- "$@"
+}
+
 # Prints the option that carries the store's cap (SOLIBRE_STORE_CAP_GB) into a
 # step, one word a line, when it is set, even to nothing.
 store_cap_option() {

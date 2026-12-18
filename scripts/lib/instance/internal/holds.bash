@@ -66,7 +66,8 @@ _instance::holder_alive() {
 }
 
 # Prints where a hold's records are: the machine's, for what Docker's names
-# make machine-wide, or this checkout's git dir, for the rest.
+# make machine-wide, or this checkout's git dir, for the rest, which
+# _instance::set_context keeps in _INSTANCE_LOCK_DIR so it asks git once.
 # Arguments:
 #   The hold's name.
 _instance::lock_dir() {
@@ -75,8 +76,12 @@ _instance::lock_dir() {
       printf '%s/%s\n' "${XDG_STATE_HOME:-${HOME}/.local/state}" "${NAME_PREFIX}"
       ;;
     *)
-      printf '%s/solibre-instance\n' \
-        "$(git -C "${INSTANCE_ROOT:?}" rev-parse --absolute-git-dir)"
+      if [[ -n "${_INSTANCE_LOCK_DIR:-}" ]]; then
+        printf '%s\n' "${_INSTANCE_LOCK_DIR}"
+      else
+        printf '%s/solibre-instance\n' \
+          "$(git -C "${INSTANCE_ROOT:?}" rev-parse --absolute-git-dir)"
+      fi
       ;;
   esac
 }
@@ -234,15 +239,18 @@ _instance::release_holds() {
 #######################################
 # Reaps every dead holder of every hold in the lock dirs of this context and
 # of the machine, so a killed run's steps, records, cgroups and folders go at
-# the next command, not only when another run contends for its names.
+# the next command, not only when another run contends for its names. A hold
+# whose folder has no records has no holder to reap, so its lock isn't taken:
+# every command runs this, and most find every folder empty.
 #######################################
 _instance::reap_dead() {
-  local name dir
+  local name dir records
   for name in container gate audit check-all scratch-checkout scratch-gate \
     scratch-audit scratch-check-all mutants reports shared seed-build \
     seeds image; do
     dir="$(_instance::lock_dir "${name}")/${name}"
-    [[ -d "${dir}" ]] || continue
+    records=("${dir}"/*)
+    [[ -e "${records[0]}" ]] || continue
     _instance::locked "${name}" reap >/dev/null || true
   done
 }

@@ -74,13 +74,21 @@ on_files() {
 # after about 5 s. Docker's file sharing can keep a file's old size for a
 # moment after it is written here: a formatter that read the file then would
 # write it back cut at that size, losing its end, and a lint would report
-# the cut. So no check runs until the bytes match.
+# the cut. So no check runs until the bytes match. Listing a file's folder
+# makes the sharing look again at once: without it, the old copy was seen
+# for 3 to over 10 s after about half of the writes measured.
 wait_for_same_view() {
   local here
   here="$(shasum -a 256 -- "$@" | cut -d ' ' -f 1)" || return
   # shellcheck disable=SC2016 # The container's shell expands these.
   dev env HERE="${here}" sh -c 'tries=0
     while [ "${tries}" -lt 50 ]; do
+      for file; do
+        case "${file}" in
+          */*) ls -a -- "${file%/*}" >/dev/null 2>&1 || true ;;
+          *) ls -a . >/dev/null 2>&1 || true ;;
+        esac
+      done
       there="$(sha256sum -- "$@" | cut -d " " -f 1)"
       [ "${there}" != "${HERE}" ] || exit 0
       tries=$((tries + 1))
@@ -114,10 +122,10 @@ main() {
   # and flawfinder C sources outside them and every C++ file inside them.
   local path dockerfiles=() clang_files=() risky_files=() yaml_files=()
   local py_files=() toml_files=() make_files=() shell_files=()
-  local other_files=() owned=()
+  local other_files=() checked=()
   for path; do
     own_file "${path}" || continue
-    owned+=("${path}")
+    checked+=("${path}")
     case "${path}" in
       Dockerfile | */Dockerfile) dockerfiles+=("${path}") ;;
       Makefile) make_files+=("${path}") ;;
@@ -135,15 +143,21 @@ main() {
       *.yaml | *.yml) yaml_files+=("${path}") ;;
       *.py) py_files+=("${path}") ;;
       *.toml) toml_files+=("${path}") ;;
-      # The Bash bundle's profile has no extension and no #! line.
-      src/commands/org.gnu.bash/profile) shell_files+=("${path}") ;;
-      # Never shell, so not worth a trip to shfmt to find out.
+      # The Bash bundle's profile has no extension and no #! line. shfmt
+      # takes these extensions as shell too, without reading the file.
+      *.sh | *.bash | src/commands/org.gnu.bash/profile)
+        shell_files+=("${path}")
+        ;;
+      # Never shell and no check's, so not worth a trip to the instance.
       *.md | *.txt | *.json | *.svg | *.png | *.patch | *.diff | *.css | \
-        *.html | *.cfg | *.conf | *.ld | *.S) ;;
+        *.html | *.cfg | *.conf | *.ld | *.S)
+        unset 'checked[-1]'
+        ;;
       *) other_files+=("${path}") ;;
     esac
   done
-  ((${#owned[@]} > 0)) || script_skip 'no file given is one of the project'"'"'s own'
+  ((${#checked[@]} > 0)) \
+    || script_skip 'no file given is a project file that a check reads'
   script_log_note "files by kind: ${#shell_files[@]} shell," \
     "${#clang_files[@]} C/C++, ${#py_files[@]} Python, ${#yaml_files[@]} YAML," \
     "${#toml_files[@]} TOML, ${#make_files[@]} Makefile," \
@@ -151,7 +165,7 @@ main() {
   instance::open command || return
   # shellcheck disable=SC2034 # The gate's dev, sourced above, reads it.
   RUN_OPENED=1
-  wait_for_same_view "${owned[@]}" \
+  wait_for_same_view "${checked[@]}" \
     || script_fail 'the container still sees an older copy of a file given'
 
   # shfmt finds the shell files, by extension or #! line, as the gate does.

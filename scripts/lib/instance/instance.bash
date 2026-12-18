@@ -58,6 +58,8 @@ INSTANCE_HOLD_ID=''
 # and whether it has registered close.
 _INSTANCE_OWNS_RUN=''
 _INSTANCE_REGISTERED=''
+# The checkout's lock dir, which _instance::set_context asks git for once.
+_INSTANCE_LOCK_DIR=''
 # Whether this shell has found its run: made one or joined one.
 _INSTANCE_OPENED=''
 
@@ -102,9 +104,10 @@ _instance::fill_from_container() {
   _instance::set_vendor
 }
 
-# Opens a command (flow 3): ensures the checkout's instance and makes a folder
-# of its own for the command, with, in a gate copy, its files, and holds its
-# view shared. With --if-running it ensures nothing: it returns 3 unless the
+# Opens a command (flow 3): ensures the checkout's instance and, in a gate
+# copy, makes a folder of its own for the command with its files; a checkout's
+# command needs none, as its steps see the checkout itself. Holds its view
+# shared. With --if-running it ensures nothing: it returns 3 unless the
 # checkout's own container already runs, whatever image it has.
 # Arguments:
 #   --if-running, or nothing.
@@ -116,7 +119,7 @@ _instance::open_command() {
   _instance::ensure_checkout || return 1
   _instance::fill_from_container
   case "${INSTANCE_KIND}" in
-    checkout) _instance::empty_folder "scratch/own/${INSTANCE_HOLD_ID}" ;;
+    checkout) ;;
     gate)
       _instance::empty_folder "scratch/own/${INSTANCE_HOLD_ID}" || return 1
       _instance::open_view_for_command

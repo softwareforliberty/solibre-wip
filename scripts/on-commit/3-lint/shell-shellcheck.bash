@@ -168,7 +168,7 @@ shell_lint() {
   done
   # xargs -L1 splits each line on blanks, which no shell file's path holds.
   # shellcheck disable=SC2016 # The step's shell expands these.
-  dev_obj env SHELLCHECK_CACHE="${SHELLCHECK_CACHE}" sh -c '
+  dev_lint env SHELLCHECK_CACHE="${SHELLCHECK_CACHE}" sh -c '
     printf "%s\n" "$@" | xargs -P "$(nproc)" -L 1 sh scripts/lib/shellcheck-with-cache.sh' \
     sh "${lines[@]}"
 }

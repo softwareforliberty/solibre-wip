@@ -62,8 +62,8 @@ _instance::run_weight() {
 # makes the folder they land in.
 # Globals:
 #   INSTANCE_ROOT, INSTANCE_NAME, INSTANCE_KIND, INSTANCE_TREE,
-#   INSTANCE_TREE_DIR, INSTANCE_CONTAINER, INSTANCE_VIEW, INSTANCE_TREE_ARG
-#   (set)
+#   INSTANCE_TREE_DIR, INSTANCE_CONTAINER, INSTANCE_VIEW, INSTANCE_TREE_ARG,
+#   _INSTANCE_LOCK_DIR (set)
 # Returns:
 #   1 when the folder has no context.
 #######################################
@@ -77,6 +77,8 @@ _instance::set_context() {
   INSTANCE_ROOT="${ctx[0]}" INSTANCE_NAME="${ctx[1]}"
   INSTANCE_KIND="${ctx[2]}" INSTANCE_TREE="${ctx[3]}"
   INSTANCE_CONTAINER="$(instance_container "${INSTANCE_NAME}")"
+  _INSTANCE_LOCK_DIR=''
+  _INSTANCE_LOCK_DIR="$(_instance::lock_dir container)" || return
   INSTANCE_VIEW='' INSTANCE_TREE_ARG=checkout
   INSTANCE_TREE_DIR="${INSTANCE_TREE}"
   INSTANCE_RUN_DIR="${CLEANUP_DIR:-}"
@@ -268,7 +270,8 @@ _instance::join() {
 # number of the signal that ended it, or 125 for a refusal of the sandbox.
 # Arguments:
 #   The kind, its options (--tty, --stdin, --env <k>=<v>, --tmp
-#   <bytes>[,exec]), --, then the command.
+#   <bytes>[,exec], --tidy for the tidy cache in a kind without it), --, then
+#   the command.
 #######################################
 _instance::step() {
   local kind="$1" kind_options pair status=0 tty=''
@@ -289,6 +292,7 @@ _instance::step() {
         options+=(--tmp "$2")
         shift
         ;;
+      --tidy) options+=(--tidy) ;;
       --)
         shift
         break

@@ -59,6 +59,14 @@ _instance::container_state() {
     "$1" 2>/dev/null || true
 }
 
+# Prints "<running> <image> <id>" of a container, or nothing when there is
+# none: the state and the id in one call. Arguments: the container's name.
+_instance::container_state_and_id() {
+  docker container inspect \
+    --format '{{.State.Running}} {{.Config.Image}} {{.Id}}' "$1" \
+    2>/dev/null || true
+}
+
 # Prints the id of a container, or nothing when there is none.
 # Arguments:
 #   The container's name.
@@ -239,8 +247,9 @@ _instance::ensure_container() {
   shift 6
   [[ "${replace}" == yes ]] && ! _instance::holding "${hold}" || replace=no
   while :; do
-    state="$(_instance::container_state "${name}")"
-    id="$(_instance::container_id "${name}")"
+    state="$(_instance::container_state_and_id "${name}")"
+    id="${state##* }"
+    state="${state% *}"
     if [[ "${replace}" == yes && -n "${state}" && "${state#* }" != "${tag}" ]]; then
       _instance::log_note "replacing container ${name}: it runs image" \
         "${state#* }, and the tree's inputs make ${tag}"
