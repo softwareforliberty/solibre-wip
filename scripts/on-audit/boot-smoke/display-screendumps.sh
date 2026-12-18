@@ -165,7 +165,7 @@ smoke::differs() {
 #   BUILD_DIR
 #   SMOKE_REFERENCES
 #   UPDATE_REFERENCES
-#   scratch
+#   scratch, step_scratch
 # Arguments:
 #   The reference's name, the seconds, then the image tool's compare options
 #   (--region x,y,w,h, --only x,y,w,h, --ignore x,y,w,h).
@@ -189,7 +189,7 @@ smoke::screen_matches() {
   deadline=$((SECONDS + seconds))
   while :; do
     qmp::screendump "${scratch}/dump.ppm" || return 1
-    if smoke::imagecmp compare /scratch/dump.ppm \
+    if smoke::imagecmp compare "${step_scratch}/dump.ppm" \
       "/os/${SMOKE_REFERENCES}/${name}.png" "$@" >/dev/null; then
       return 0
     fi
@@ -197,7 +197,7 @@ smoke::screen_matches() {
     sleep "${SMOKE_SCREEN_POLL}"
   done
   mkdir -p -- "${BUILD_DIR}/smoke"
-  smoke::imagecmp encode /scratch/dump.ppm "/scratch/${name}.png" || return 1
+  smoke::imagecmp encode "${step_scratch}/dump.ppm" "${step_scratch}/${name}.png" || return 1
   cp -- "${scratch}/${name}.png" "${BUILD_DIR}/smoke/${name}.png"
   return 1
 }
@@ -211,7 +211,7 @@ smoke::screen_matches() {
 #   SMOKE_REFERENCES
 #   SMOKE_SCREEN_H
 #   SMOKE_SCREEN_W
-#   scratch
+#   scratch, step_scratch
 # Arguments:
 #   The reference's name, the seconds to wait for a steady screen, then the
 #   boxes (x,y,w,h) to ignore.
@@ -231,7 +231,7 @@ smoke::write_reference() {
     qmp::screendump "${scratch}/dump2.ppm" || return 1
     if smoke::same_dumps "${ignore[@]}"; then
       mkdir -p -- "${SMOKE_REFERENCES}"
-      smoke::imagecmp encode /scratch/dump2.ppm "/scratch/${name}.png" \
+      smoke::imagecmp encode "${step_scratch}/dump2.ppm" "${step_scratch}/${name}.png" \
         || return 1
       cp -- "${scratch}/${name}.png" "${SMOKE_REFERENCES}/${name}.png"
       return
@@ -246,7 +246,7 @@ smoke::write_reference() {
 # Globals:
 #   SMOKE_SCREEN_H
 #   SMOKE_SCREEN_W
-#   scratch
+#   scratch, step_scratch
 # Arguments:
 #   Optionally the image tool's --ignore options.
 #######################################
@@ -255,7 +255,7 @@ smoke::same_dumps() {
     cmp -s "${scratch}/dump.ppm" "${scratch}/dump2.ppm"
     return
   fi
-  smoke::imagecmp compare /scratch/dump.ppm /scratch/dump2.ppm \
+  smoke::imagecmp compare "${step_scratch}/dump.ppm" "${step_scratch}/dump2.ppm" \
     --region "0,0,${SMOKE_SCREEN_W},${SMOKE_SCREEN_H}" "$@" >/dev/null
 }
 
@@ -930,18 +930,18 @@ step_demo_animates() {
     qmp::screendump "${scratch}/${name}.ppm" || return 1
     sleep "${DEMO_ANIMATE_GAP}"
   done
-  if ! smoke::differs "/scratch/${dumps[0]}.ppm" "/scratch/${dumps[1]}.ppm" \
+  if ! smoke::differs "${step_scratch}/${dumps[0]}.ppm" "${step_scratch}/${dumps[1]}.ppm" \
     --only "${progress}" \
-    && ! smoke::differs "/scratch/${dumps[1]}.ppm" "/scratch/${dumps[2]}.ppm" \
+    && ! smoke::differs "${step_scratch}/${dumps[1]}.ppm" "${step_scratch}/${dumps[2]}.ppm" \
       --only "${progress}"; then
     return 1
   fi
-  smoke::imagecmp compare "/scratch/${dumps[0]}.ppm" \
-    "/scratch/${dumps[1]}.ppm" \
+  smoke::imagecmp compare "${step_scratch}/${dumps[0]}.ppm" \
+    "${step_scratch}/${dumps[1]}.ppm" \
     --region "0,0,${SMOKE_SCREEN_W},${SMOKE_SCREEN_H}" \
     --ignore "${progress}" --ignore "${digits}" >/dev/null \
-    && smoke::imagecmp compare "/scratch/${dumps[1]}.ppm" \
-      "/scratch/${dumps[2]}.ppm" \
+    && smoke::imagecmp compare "${step_scratch}/${dumps[1]}.ppm" \
+      "${step_scratch}/${dumps[2]}.ppm" \
       --region "0,0,${SMOKE_SCREEN_W},${SMOKE_SCREEN_H}" \
       --ignore "${progress}" --ignore "${digits}" >/dev/null
 }

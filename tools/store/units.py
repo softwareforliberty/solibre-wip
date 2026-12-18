@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import subprocess
 import sys
+import time
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -21,6 +23,13 @@ ENTRY_SUFFIX = ".entry.d"
 # and any other run builds the missing entry (lint-test-caches R27).
 LAZY_VARIABLE = "STORE_LAZY"
 _LAZY_START = f"ifndef {LAZY_VARIABLE}\n"
+# A lazy compile's claim, beside its key file: the digest of all its key
+# covers but the preprocessed text, the time its preprocessing began, in
+# nanoseconds, and the key. The real compile of the same build takes the key
+# without preprocessing again while the digest matches and no file the
+# preprocessing read, nor any the command names, has changed since that
+# time, as make itself judges a target by times (waste-hunt 29).
+CLAIM_SUFFIX = ".claim"
 
 
 def _config_files(args: Sequence[str]) -> list[Path]:
@@ -118,6 +127,93 @@ def _unit_key(
         cwd=str(Path.cwd()),
         compiler=tool_identity(compiler),
     )
+
+
+def _command_digest(compiler: str, args: Sequence[str], key_text: Sequence[str]) -> str:
+    """Return the digest of what a unit's key covers but its preprocessed text.
+
+    The preprocessor's own variables are in it too, as they decide what the
+    preprocessing read.
+    """
+    digest = hashlib.sha256()
+    parts = [str(Path.cwd()), tool_identity(compiler), *without_outputs(args)]
+    parts += [
+        f"{name}={os.environ.get(name, '')}" for name in unit_records.PREPROCESSOR_ENV
+    ]
+    for part in parts:
+        digest.update(part.encode() + b"\0")
+    for path in _config_files(args):
+        digest.update(_read_config(path) + b"\0")
+    for text in key_text:
+        digest.update(b"key-text\0" + text.encode() + b"\0")
+    return digest.hexdigest()
+
+
+def _claim_of(unit: Path) -> Path:
+    return unit.with_suffix(CLAIM_SUFFIX)
+
+
+def _dep_files(deps: Path) -> list[Path] | None:
+    """Return the files a header list names, or None when it cannot say."""
+    try:
+        text = deps.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    rule = text.replace("\\\n", " ").split("\n", 1)[0]
+    _target, colon, rest = rule.partition(": ")
+    if not colon or "\\" in rest:
+        return None
+    return [Path(word) for word in rest.split()]
+
+
+def _unchanged_since(paths: list[Path], began: int) -> bool:
+    for path in paths:
+        try:
+            if path.stat().st_mtime_ns >= began:
+                return False
+        except OSError:
+            return False
+    return True
+
+
+def _read_claim(unit: Path) -> tuple[str, int, str] | None:
+    """Return a lazy claim's digest, start and key, when it has them whole."""
+    try:
+        digest, began, key = _claim_of(unit).read_text(encoding="utf-8").split()
+        return digest, int(began), key
+    except (OSError, UnicodeDecodeError, ValueError):
+        return None
+
+
+def _inputs_of(deps: Path, args: Sequence[str]) -> list[Path] | None:
+    """Return the files a compile read, or None when its header list cannot say.
+
+    They are the header list's, the files its command names and their config
+    files.
+    """
+    read = _dep_files(deps)
+    if read is None:
+        return None
+    named = [Path(arg) for arg in without_outputs(args) if not arg.startswith("-")]
+    return [*read, *(path for path in named if path.is_file()), *_config_files(args)]
+
+
+def _claimed_key(
+    unit: Path, deps: Path, compiler: str, args: Sequence[str], key_text: Sequence[str]
+) -> str | None:
+    """Return the key a lazy compile claimed for the unit, if it still holds."""
+    claim = _read_claim(unit)
+    if claim is None or not is_lazy(unit):
+        return None
+    digest, began, key = claim
+    inputs = _inputs_of(deps, args)
+    holds = (
+        unit.read_text(encoding="utf-8").strip() == key
+        and digest == _command_digest(compiler, args, key_text)
+        and inputs is not None
+        and _unchanged_since(inputs, began)
+    )
+    return key if holds else None
 
 
 def _fragment_of(key_file: Path) -> Path:
@@ -275,6 +371,36 @@ def _check_compile_options(
         raise StoreError("compile takes --lazy or --image, not both")
 
 
+def _key_by_preprocessing(
+    store: Path,
+    unit: Path,
+    deps: Path,
+    command: Sequence[str],
+    key_text: Sequence[str],
+    *,
+    lazy: bool,
+) -> str | int:
+    """Preprocess a unit for its key; a lazy compile of a missing object ends.
+
+    Returns:
+        The key; or the status the compile ends with: the preprocessor's
+        when it failed, 0 when a lazy compile left a missing object, its
+        key file and its claim written.
+    """
+    compiler, args = command[0], command[1:]
+    began = time.time_ns()
+    preprocessed = _preprocess(compiler, args, unit, deps)
+    if preprocessed.returncode != 0:
+        return preprocessed.returncode
+    key = _unit_key(compiler, args, key_text, preprocessed.stdout)
+    if lazy and entries.find(store, OBJECTS, key) is None:
+        _publish_unit(unit, key, store, lazy=True)
+        digest = _command_digest(compiler, args, key_text)
+        entries.write_file(_claim_of(unit), f"{digest} {began} {key}\n")
+        return 0
+    return key
+
+
 def compile_unit(
     store: Path,
     unit: Path,
@@ -318,13 +444,13 @@ def compile_unit(
     if image is not None and root is not None:
         return _compile_recorded(store, unit, deps, command, key_text, image, root)
     compiler, args = command[0], command[1:]
-    preprocessed = _preprocess(compiler, args, unit, deps)
-    if preprocessed.returncode != 0:
-        return preprocessed.returncode
-    key = _unit_key(compiler, args, key_text, preprocessed.stdout)
-    if lazy and entries.find(store, OBJECTS, key) is None:
-        _publish_unit(unit, key, store, lazy=True)
-        return 0
+    key = None if lazy else _claimed_key(unit, deps, compiler, args, key_text)
+    _claim_of(unit).unlink(missing_ok=True)
+    if key is None:
+        found = _key_by_preprocessing(store, unit, deps, command, key_text, lazy=lazy)
+        if isinstance(found, int):
+            return found
+        key = found
     status = _ensure_object(store, key, command)
     if status != 0:
         return status

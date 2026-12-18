@@ -3,6 +3,9 @@
 # Covers: lint-test-caches R27
 from __future__ import annotations
 
+import os
+import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
@@ -157,3 +160,155 @@ def test_forget_leaves_lazy_key_files(work: Work) -> None:
 
     assert all(path.is_file() for path in [*work.units, work.program])
     assert not gone.exists()
+
+
+# Covers: waste-hunt 29 (a lazy key reused by the real compile)
+@pytest.fixture
+def preprocessed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Log each preprocessing the stand-in compiler does.
+
+    Its header list names a header older than any compile, as a real one
+    names files that exist.
+    """
+    log = tmp_path / "preprocessed.log"
+    monkeypatch.setenv("STUB_PRE_LOG", str(log))
+    header = tmp_path / "old.h"
+    header.write_text("int old;\n", encoding="utf-8")
+    age(header, 60)
+    monkeypatch.setenv("STUB_HEADER", str(header))
+    return log
+
+
+def preprocessings(log: Path) -> list[str]:
+    if not log.exists():
+        return []
+    return log.read_text(encoding="utf-8").splitlines()
+
+
+def age(path: Path, seconds: float) -> None:
+    """Set a file's times the given seconds in the past."""
+    when = time.time() - seconds
+    os.utime(path, (when, when))
+
+
+def lazy_then_aged(work: Work, unit: Path) -> None:
+    """Compile a unit lazily from a source that predates the compile."""
+    age(work.tmp_path / f"{unit.stem}.cc", 60)
+    assert work.compile(unit, lazy=True) == 0
+
+
+def test_a_real_compile_after_a_lazy_one_takes_its_key_unpreprocessed(
+    work: Work, preprocessed: Path
+) -> None:
+    unit = work.units[0]
+    lazy_then_aged(work, unit)
+    key = key_in(unit)
+
+    assert work.compile(unit) == 0
+
+    assert preprocessings(preprocessed) == ["a.cc"]
+    assert key_in(unit) == key
+    assert entries.find(work.store, "objects", key) is not None
+    assert not fragment(unit).startswith("ifndef")
+
+
+def test_a_source_changed_since_the_lazy_compile_is_preprocessed_again(
+    work: Work, preprocessed: Path
+) -> None:
+    unit = work.units[0]
+    lazy_then_aged(work, unit)
+    lazy_key = key_in(unit)
+    (work.tmp_path / "a.cc").write_text("int changed;\n", encoding="utf-8")
+
+    assert work.compile(unit) == 0
+
+    assert preprocessings(preprocessed) == ["a.cc", "a.cc"]
+    assert key_in(unit) != lazy_key
+
+
+def _rewrite(header: Path) -> None:
+    header.write_text("int h2;\n", encoding="utf-8")
+
+
+def _remove(header: Path) -> None:
+    header.unlink()
+
+
+@pytest.mark.parametrize("change", [_rewrite, _remove], ids=["changed", "gone"])
+def test_a_header_changed_or_gone_since_the_lazy_compile_means_preprocessing_again(
+    work: Work,
+    preprocessed: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    change: Callable[[Path], None],
+) -> None:
+    header = work.tmp_path / "a.h"
+    header.write_text("int h;\n", encoding="utf-8")
+    age(header, 60)
+    monkeypatch.setenv("STUB_HEADER", str(header))
+    unit = work.units[0]
+    lazy_then_aged(work, unit)
+    change(header)
+
+    assert work.compile(unit) == 0
+
+    assert preprocessings(preprocessed) == ["a.cc", "a.cc"]
+
+
+@pytest.mark.parametrize(
+    ("options", "flags"),
+    [([], ["-DOTHER"]), (["--key-text", "plugin 2"], [])],
+    ids=["flags", "key text"],
+)
+def test_another_command_than_the_lazy_compiles_means_preprocessing_again(
+    work: Work, preprocessed: Path, options: list[str], flags: list[str]
+) -> None:
+    unit = work.units[0]
+    lazy_then_aged(work, unit)
+    source = work.tmp_path / "a.cc"
+    command = ["compile", "--unit", str(unit), "--deps", str(unit.with_suffix(".d"))]
+
+    status = work.run(
+        *command, *options, "--", str(work.compiler), *flags, "-c", str(source)
+    )
+
+    assert status == 0
+    assert preprocessings(preprocessed) == ["a.cc", "a.cc"]
+
+
+def test_a_preprocessor_variable_changed_since_means_preprocessing_again(
+    work: Work, preprocessed: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    unit = work.units[0]
+    lazy_then_aged(work, unit)
+    monkeypatch.setenv("CPATH", "/elsewhere")
+
+    assert work.compile(unit) == 0
+
+    assert preprocessings(preprocessed) == ["a.cc", "a.cc"]
+
+
+def test_a_second_real_compile_preprocesses_as_ever(
+    work: Work, preprocessed: Path
+) -> None:
+    unit = work.units[0]
+    lazy_then_aged(work, unit)
+    assert work.compile(unit) == 0
+
+    assert work.compile(unit) == 0
+
+    assert preprocessings(preprocessed) == ["a.cc", "a.cc"]
+
+
+@pytest.mark.parametrize("text", ["", "nonsense\n", "0" * 64 + "\n"])
+def test_a_claim_that_cannot_be_read_means_preprocessing_again(
+    work: Work, preprocessed: Path, text: str
+) -> None:
+    unit = work.units[0]
+    lazy_then_aged(work, unit)
+    claim = unit.with_suffix(".claim")
+    assert claim.exists()
+    claim.write_text(text, encoding="utf-8")
+
+    assert work.compile(unit) == 0
+
+    assert preprocessings(preprocessed) == ["a.cc", "a.cc"]

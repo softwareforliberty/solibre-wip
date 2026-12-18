@@ -4,8 +4,11 @@
 #
 # Boot the built disk headless twice under QEMU, once through UEFI and once
 # directly. The UEFI boot is a typed Bash session on the serial port; the
-# direct boot is checked from its log. Both boots use one scratch copy of the
-# disk, so the built disk and the firmware are never changed.
+# direct boot is checked from its log. Each boot uses a scratch copy of the
+# disk, so the built disk and the firmware are never changed. The UEFI boot
+# at scale 2 runs beside the others, as a second run of this script with a
+# scratch folder of its own: each QEMU takes two of the host's processors,
+# and the rows' times stay far inside their limits.
 #
 # When:    the audit's smoke step, and make smoke.
 # How:     run (bash) on the Mac; QEMU runs natively.
@@ -17,6 +20,9 @@
 # limit in seconds (default: 120) for the direct boot and for the UEFI
 # boot's wait for its first prompt. STEP_TIMEOUT (default 15) and
 # POWEROFF_TIMEOUT (default 30) are the limits of the session's steps.
+# SMOKE_UNTIL stops the run after a boot or a row of it, that boot alone
+# running. SMOKE_PART is for the script itself: the name of the run's part
+# it is, the folder under the scratch folder it keeps its files in.
 
 set -euo pipefail
 
@@ -262,6 +268,12 @@ readonly NEAR_SECONDS=360
 readonly LAUNCH_SECONDS=20
 
 scratch=""
+# The scratch folder as the compare steps see it.
+step_scratch="/scratch"
+# The run of this script that boots at scale 2 beside this one, when this
+# one started it, and the file its output goes to.
+part_pid=""
+part_output=""
 qemu_pid=""
 exited_on_own=0
 failed=0
@@ -962,6 +974,46 @@ direct_boot() {
 }
 
 #######################################
+# Start the boot at scale 2 as a run of its own, beside this one, with its
+# output kept in a file: unless a stop point picks one boot, or this run is
+# itself a part.
+# Globals:
+#   BASH, part_output (set), part_pid (set), scratch, SMOKE_PART, until_boot
+#######################################
+start_part() {
+  [[ -z "${until_boot}" && -z "${SMOKE_PART:-}" ]] || return 0
+  part_output="${scratch}/scale2.out"
+  SMOKE_UNTIL=scale2 SMOKE_PART=scale2 "${BASH}" "$0" >"${part_output}" 2>&1 &
+  part_pid=$!
+}
+
+#######################################
+# Stop the part this run started, on any way out; it waits for its own QEMU.
+# Globals:
+#   part_pid
+#######################################
+stop_part() {
+  [[ -n "${part_pid}" ]] || return 0
+  kill -TERM "${part_pid}" 2>/dev/null || true
+  wait "${part_pid}" 2>/dev/null || true
+}
+
+#######################################
+# Wait for the part this run started, print its output, and count its
+# failure as this run's.
+# Globals:
+#   failed (set), part_output, part_pid (set)
+#######################################
+finish_part() {
+  local status=0
+  [[ -n "${part_pid}" ]] || return 0
+  wait "${part_pid}" || status=$?
+  part_pid=""
+  cat -- "${part_output}"
+  ((status == 0)) || failed=1
+}
+
+#######################################
 # Print a boot's serial log under its heading, when the boot ran.
 # Arguments:
 #   The heading's name, and the log.
@@ -982,20 +1034,27 @@ main() {
   # shellcheck disable=SC2119 # No suffix: no containers of the shared kind.
   cleanup_init
   cleanup_call cleanup
+  cleanup_call stop_part
   # The tree's build/smoke/scratch, which the compare steps see at /scratch
-  # (two-instances R36); emptied first and again at the end.
+  # (two-instances R36), emptied first and again at the end; a part's is a
+  # folder in it.
   scratch="$(CDPATH='' cd -- "${BUILD_DIR}" && pwd)/smoke/scratch"
+  if [[ -n "${SMOKE_PART:-}" ]]; then
+    scratch="${scratch}/${SMOKE_PART}"
+    step_scratch="/scratch/${SMOKE_PART}"
+  fi
   rm -rf -- "${scratch}"
   mkdir -p -- "${scratch}"
   cleanup_path "${scratch}"
   run_start="$(smoke_now)"
+  start_part
 
   if runs_boot uefi; then
     echo "=== smoke test: UEFI boot ==="
     uefi_boot uefi 1 "${SESSION_STEPS[@]}"
   fi
 
-  if runs_boot scale2; then
+  if runs_boot scale2 && [[ -z "${part_output}" ]]; then
     echo "=== smoke test: UEFI boot at scale 2 ==="
     uefi_boot scale2 2 "${SCALE2_STEPS[@]}"
   fi
@@ -1004,7 +1063,9 @@ main() {
     echo "=== smoke test: direct boot ==="
     direct_boot
   fi
-  print_totals
+  finish_part
+  # A part's seconds are within the run's, which prints them.
+  [[ -n "${SMOKE_PART:-}" ]] || print_totals
 
   if ((failed != 0)); then
     print_log UEFI "${scratch}/uefi.log"
@@ -1019,7 +1080,7 @@ main() {
     echo "SMOKE TEST FAILED"
     exit 1
   fi
-  echo "all checks passed"
+  [[ -n "${SMOKE_PART:-}" ]] || echo "all checks passed"
 }
 
 # Runs only when executed, so the tests can source the functions.

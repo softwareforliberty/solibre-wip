@@ -15,7 +15,8 @@ from tools.store.tests.helpers import Linked
 _ROOT = Path(__file__).resolve().parents[3]
 
 _STUB = """#!/bin/sh
-# A stand-in compiler. With STUB_LOG set, it logs each real compile or link.
+# A stand-in compiler. With STUB_LOG set, it logs each real compile or link;
+# with STUB_PRE_LOG set, each preprocessing.
 if [ "${0##*/}" = stubar ]; then
   [ "$1" != --version ] || { echo "stub 1"; exit 0; }
   [ -z "$STUB_LOG" ] || echo "$0 ${2##*/}" >>"$STUB_LOG"
@@ -47,6 +48,7 @@ while [ $# -gt 0 ]; do
   shift
 done
 if [ -n "$pre" ]; then
+  [ -z "$STUB_PRE_LOG" ] || echo "${src##*/}" >>"$STUB_PRE_LOG"
   [ -z "$dep" ] || printf '%s: %s\\n' "$target" "$STUB_HEADER" >"$dep"
   cat "$src"
   exit 0
