@@ -311,17 +311,19 @@ only_check_ran() {
 # Globals:
 #   GATE_MODE
 docs_only() {
-  local file found=''
+  local file found='' other=''
   [[ "${GATE_MODE}" != all ]] || return 1
+  # Reads the whole list, as leaving it at the first other file broke the
+  # pipe of changed_files, which then printed a write error in the gate.
   while IFS= read -r file; do
     [[ ("${file}" == *.md && "/${file}" != */tests/*) ||
-      "${file}" == .claude/* ]] || return 1
+      "${file}" == .claude/* ]] || other=1
     found=1
   done < <(
     changed_files
     deleted_files
   )
-  [[ -n "${found}" ]]
+  [[ -n "${found}" && -z "${other}" ]]
 }
 
 # Succeeds when a docs-only commit run leaves out the check named: every
@@ -566,8 +568,10 @@ cleanup_init
 # What the run is doing, in the checkout's build/activity/, for watches and
 # agents that can't see its steps in the container; scripts/test-one and
 # scripts/check-file, which source this file, get one too. vibes' rules-bite
-# runs many short --only copies for a gate, which leave it out.
-if [[ -z "${VIBES_GATE_CHECKOUT:-}" || " $* " != *' --only '* ]]; then
+# runs many short --only copies for a gate (VIBES_RULES_BITE, vibes 0.10.6),
+# which leave it out.
+if [[ -z "${VIBES_RULES_BITE:-}" ]] \
+  && [[ -z "${VIBES_GATE_CHECKOUT:-}" || " $* " != *' --only '* ]]; then
   activity::open "scripts/${0##*/}" "$@"
 fi
 readonly BACKGROUND_DIR="${CLEANUP_DIR}"
@@ -838,9 +842,10 @@ gate_test_folder() {
 # checkout's build/gate-copy-sources for the next.
 # The copy's test key files outlive the run, in the gate view, when the run
 # before built every one of them from the content recorded: its tests step
-# passed, which build/gate-copy-keys marks (gate_keys_hold). Then the keys
-# are as the checkout's own, and make builds only what changed since; a run
-# killed or failed in its tests leaves them part built, so the next empties
+# built every key, whether its tests then passed or not, which
+# build/gate-copy-keys marks (gate_keys_hold). Then the keys are as the
+# checkout's own, and make builds only what changed since; a run killed or
+# failed before its build ended leaves them part built, so the next empties
 # them. The mark is taken away here, as the record changes.
 # Globals:
 #   VIBES_GATE_CHECKOUT (optional), ONLY_CHECK, INSTANCE_KEEP_TESTS (set,
@@ -848,9 +853,10 @@ gate_test_folder() {
 take_checkout_times() {
   local checkout="${VIBES_GATE_CHECKOUT:-}" path hash entry
   [[ -n "${checkout}" ]] || return 0
-  # vibes' rules-bite runs --only copies with altered files beside the gate,
-  # which must leave the gate's record and mark alone.
-  [[ -z "${ONLY_CHECK}" ]] || return 0
+  # vibes' rules-bite runs --only copies with altered files beside the gate
+  # (VIBES_RULES_BITE, vibes 0.10.6), which must leave the gate's record and
+  # mark alone.
+  [[ -z "${ONLY_CHECK}" && -z "${VIBES_RULES_BITE:-}" ]] || return 0
   local record="${checkout}/build/gate-copy-sources"
   if [[ -f "${checkout}/build/gate-copy-keys" ]]; then
     export INSTANCE_KEEP_TESTS=1
@@ -894,17 +900,27 @@ unit_tests() {
   trimmed_after dev_obj sh -c \
     'make "${1:--j$(nproc)}" _test TESTDIR="$(mktemp -d)" TEST_OBJ="$2" \
       SOLIBRE_IMAGE_ID="$3"' \
-    sh "${JOBS:+-j${JOBS}}" "$(gate_test_folder)" "${image_id}" || return
-  gate_keys_hold
+    sh "${JOBS:+-j${JOBS}}" "$(gate_test_folder)" "${image_id}"
+  local status=$?
+  gate_keys_hold "${status}"
+  return "${status}"
 }
 
-# Marks, in a gate copy, that the copy's test key files hold: the tests step
-# passed, so every key was built from the content take_checkout_times
-# recorded, and the next copy's run may keep them.
+# Marks, in a gate copy, that the copy's test key files hold: every key was
+# built from the content take_checkout_times recorded, and the next copy's
+# run may keep them. They hold when the tests step passed, or when it failed
+# after the build made every key (the Makefile's TEST_OBJ/.built), as when a
+# test failed.
 # Globals:
-#   VIBES_GATE_CHECKOUT (optional), ONLY_CHECK
+#   VIBES_GATE_CHECKOUT, VIBES_RULES_BITE (optional), ONLY_CHECK
+# Arguments:
+#   The tests step's status.
 gate_keys_hold() {
-  [[ -n "${VIBES_GATE_CHECKOUT:-}" && -z "${ONLY_CHECK}" ]] || return 0
+  [[ -n "${VIBES_GATE_CHECKOUT:-}" && -z "${ONLY_CHECK}" &&
+    -z "${VIBES_RULES_BITE:-}" ]] || return 0
+  if (($1 != 0)); then
+    dev_obj test -e "$(gate_test_folder)/.built" 2>/dev/null || return 0
+  fi
   : >"${VIBES_GATE_CHECKOUT}/build/gate-copy-keys" \
     || echo 'could not mark the gate copy'"'"'s test keys' >&2
   return 0

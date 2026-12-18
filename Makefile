@@ -1644,9 +1644,14 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	  "TEST_PROGRAMS=$$(printf '%s\n' $$todo | sed -e 's|^$(TEST_OBJ)/||' -e 's|\.key$$||')"
     endef
 
+    # TEST_OBJ/.built says every key file was made by this build, whatever
+    # its tests then do: a gate copy that keeps its keys reads it
+    # (scripts/check's gate_keys_hold).
     .PHONY: _c-test-build
     _c-test-build: | _prune-tests _references $(TEST_OBJ)/test-data.sum
+	rm -f $(TEST_OBJ)/.built
 	$(call build_in_two_passes,$(C_PROGRAMS_RUN),$(CXX_PROGRAMS_RUN))
+	: >$(TEST_OBJ)/.built
 
     .PHONY: _c-tests
     _c-tests: _c-test-build | _prune-tests _references $(TEST_OBJ)/test-data.sum
