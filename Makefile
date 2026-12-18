@@ -1724,13 +1724,17 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	$(MAKE) -s _c-test-programs 'TEST_PROGRAMS=$(T)' PRUNE_BEFORE_BUILD=
 	. scripts/cleanup.sh && cleanup_init && for t in $(T); do GCOV_PREFIX="$$CLEANUP_DIR" GCOV_PREFIX_STRIP=$(COUNTERS_STRIP) $(TEST_OBJ)/$$t $(TESTDIR) || exit 1; echo "passed: $$t"; done
 
+    # The tools' Python tests run unless PYTHON_TESTS is empty, as the gate
+    # makes it for a change that touches none of their inputs (scripts/check's
+    # PYTHON_TEST_INPUTS).
+    PYTHON_TESTS ?= 1
     .PHONY: _test
     _test: _c-tests
 	mkdir -p $(TESTDIR) && $(mark_stamps)
-	began=$$(date +%s) && \
+	$(if $(PYTHON_TESTS),began=$$(date +%s) && \
 	$(PYBIN)/coverage run -m pytest -p no:cacheprovider $(wildcard tools/*/tests) && \
-	$(time_line) pytest $$(($$(date +%s) - began))
-	$(PYBIN)/coverage report
+	$(time_line) pytest $$(($$(date +%s) - began)))
+	$(if $(PYTHON_TESTS),$(PYBIN)/coverage report)
 
     # The compile flags the gate's C checks share with the build.
     .PHONY: _print-init-flags

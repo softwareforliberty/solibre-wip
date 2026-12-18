@@ -187,7 +187,12 @@ end of the log. A commit or `--static` run that changes or deletes only
 Markdown, outside any `tests/` folder, or the Claude Code settings in
 `.claude/`, runs only the secrets scan and the host checks, as no container
 check, build or test reads them; vibes' gate checks a Markdown-only commit
-with `--static`.
+with `--static`. Two steps name the files they read and skip themselves on a
+commit or `--static` run that touches none of them, printing `skipped:` in
+their output: `c++ lint` (`CXX_LINT_INPUTS` in `scripts/check`) and, within
+the tests step, the tools' Python tests (`PYTHON_TEST_INPUTS`, the files the
+inputs recorder saw them read). So a commit of C++ alone runs no pytest, and
+one of a Python tool alone no clang-tidy. `--all` and `--only` skip neither.
 `scripts/check --static` runs
 every check but no unit test. A changed file is
 one that differs from `HEAD`: staged, unstaged, or new and not ignored.

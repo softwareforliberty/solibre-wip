@@ -894,13 +894,17 @@ take_checkout_times() {
 # Globals:
 #   GATE_MODE, JOBS (optional)
 unit_tests() {
-  local image_id
+  local image_id python=1
   image_id="$(instance::image_id)" || return
+  if ! change_touches "${PYTHON_TEST_INPUTS[@]}"; then
+    python=''
+    printf 'skipped: the change touches no input of the Python tests\n'
+  fi
   # shellcheck disable=SC2016 # The container's shell expands these.
   trimmed_after dev_obj sh -c \
     'make "${1:--j$(nproc)}" _test TESTDIR="$(mktemp -d)" TEST_OBJ="$2" \
-      SOLIBRE_IMAGE_ID="$3"' \
-    sh "${JOBS:+-j${JOBS}}" "$(gate_test_folder)" "${image_id}"
+      SOLIBRE_IMAGE_ID="$3" PYTHON_TESTS="$4"' \
+    sh "${JOBS:+-j${JOBS}}" "$(gate_test_folder)" "${image_id}" "${python}"
   local status=$?
   gate_keys_hold "${status}"
   return "${status}"
@@ -1112,6 +1116,10 @@ cxx_lint() {
     [[ "${file}" != *.cc ]] || sources+=("${file}")
   done
   ((${#sources[@]} > 0)) || return 0
+  if ! change_touches "${CXX_LINT_INPUTS[@]}"; then
+    printf 'skipped: the change touches no input of c++ lint\n'
+    return 0
+  fi
   dev_obj make -s _libcxx-native _headers _protogen >/dev/null || return 1
   flags_line="$(dev_obj make -s _print-cxx-flags)" || return 1
   read -ra flags <<<"${flags_line}"
@@ -1228,6 +1236,55 @@ cxx_lint() {
   fi
   return "${status}"
 }
+
+# Succeeds when the change touches a file that matches one of the patterns:
+# a file changed, added or deleted since HEAD, a moved file's two paths too.
+# The patterns are bash patterns over the path from the root, where a *
+# matches a slash too. A step that names its inputs this way skips itself on
+# a commit that touches none of them, so they must hold every file the step
+# reads, its own scripts and configs included (the Dockerfile stands for the
+# image). A run of every check (--all, the audit) or of one (--only) touches
+# them all. Arguments: the patterns.
+# Globals:
+#   GATE_MODE, ONLY_CHECK
+change_touches() {
+  local file pattern touched=1
+  [[ "${GATE_MODE}" != all && -z "${ONLY_CHECK}" ]] || return 0
+  # Reads the whole list, so changed_files' pipe never breaks.
+  while IFS= read -r file; do
+    for pattern; do
+      # shellcheck disable=SC2053 # The patterns are patterns.
+      if [[ "${file}" == ${pattern} ]]; then
+        touched=0
+      fi
+    done
+  done < <(
+    changed_files
+    deleted_files
+  )
+  return "${touched}"
+}
+
+# What c++ lint reads: the C++ sources and headers, those the build generates
+# from the KDL files, the generators and the store tool that keys the cached
+# results, the build's flags and clang-tidy's configs, the vendor libraries'
+# headers, the image, and these scripts.
+readonly CXX_LINT_INPUTS=(
+  'src/*' 'vendor/*' 'config/*' 'tests/support/*' 'Makefile' '.clang-tidy'
+  '.clang-format' 'Dockerfile' 'docker/*' 'scripts/*' 'tools/kdlnodes/*'
+  'tools/pathgen/*' 'tools/identgen/*' 'tools/protogen/*' 'tools/icongen/*'
+  'tools/store/*' 'tools/inputtrace/*'
+)
+
+# What the tools' Python tests read, as the inputs recorder found them
+# (2026-12-18): the tools and their shared test support, pytest's and
+# coverage's settings, the KDL files the generators' tests parse, the bundle
+# manifests, the vendor folders' get.sh, the Makefile the store's tests read
+# a variable of, the image, and these scripts.
+readonly PYTHON_TEST_INPUTS=(
+  'tools/*' 'tests/support/*' 'pyproject.toml' 'config/*' 'src/*/*/manifest.kdl'
+  'vendor/*/*/get.sh' 'Makefile' 'Dockerfile' 'docker/*' 'scripts/check'
+)
 
 # Runs clang-tidy over the files after the "--", with the flags before it and
 # the program's folder, when there is one, as one more include folder. One
