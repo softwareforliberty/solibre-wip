@@ -903,12 +903,15 @@ take_checkout_times() {
 # count is an argument, never part of the script text: -j${JOBS} when JOBS is
 # set and not empty, and otherwise a job for each processor of the container.
 # Every run, a full one too, skips a program with a pass record for its build
-# and the test data (lint-test-caches R8).
+# and the test data (lint-test-caches R8). A full run also builds the C++
+# programs with coverage and checks them against gcovr.cfg's floor (the
+# Makefile's TEST_ALL); a commit run leaves that pass out.
 # Globals:
 #   GATE_MODE, JOBS (optional)
 unit_tests() {
-  local image_id python=1
+  local image_id python=1 all=''
   image_id="$(instance::image_id)" || return
+  [[ "${GATE_MODE}" != all ]] || all=1
   if ! change_touches "${PYTHON_TEST_INPUTS[@]}"; then
     python=''
     printf 'skipped: the change touches no input of the Python tests\n'
@@ -916,8 +919,8 @@ unit_tests() {
   # shellcheck disable=SC2016 # The container's shell expands these.
   trimmed_after dev_obj sh -c \
     'make "${1:--j$(nproc)}" _test TESTDIR="$(mktemp -d)" TEST_OBJ="$2" \
-      SOLIBRE_IMAGE_ID="$3" PYTHON_TESTS="$4"' \
-    sh "${JOBS:+-j${JOBS}}" "$(gate_test_folder)" "${image_id}" "${python}"
+      SOLIBRE_IMAGE_ID="$3" PYTHON_TESTS="$4" TEST_ALL="$5"' \
+    sh "${JOBS:+-j${JOBS}}" "$(gate_test_folder)" "${image_id}" "${python}" "${all}"
 }
 
 # Marks, in a gate copy, once every step has ended, that what the run built
