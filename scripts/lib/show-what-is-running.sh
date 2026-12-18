@@ -9,7 +9,8 @@
 #
 # When:    whenever a script below needs it; never run alone by a person.
 # How:     sourced.
-# Used by: scripts/on-commit/gate.bash (and so check-file and test-one); lib/step-timing-and-
+# Used by: scripts/on-commit/gate.bash (and so the file check and
+#          run-named-tests.bash, which source it); lib/step-timing-and-
 #          reports.sh updates the step.
 #
 # The file holds four lines: the command, when it started, the run's start

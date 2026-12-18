@@ -90,7 +90,7 @@ in_cxx_folder() {
 main() {
   cd -- "$(git rev-parse --show-toplevel)"
 
-  # The files of each kind, as scripts/on-commit/gate.bash sorts them: clang-format takes
+  # The files of each kind, as the gate sorts them (scripts/on-commit/lib/sources.bash): clang-format takes
   # C sources and headers outside the C++ folders and C++ ones inside them,
   # and flawfinder C sources outside them and every C++ file inside them.
   local path dockerfiles=() clang_files=() risky_files=() yaml_files=()

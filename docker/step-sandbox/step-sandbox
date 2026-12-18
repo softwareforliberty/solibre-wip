@@ -766,9 +766,9 @@ cmd_init() {
 # for a command that is not a run, which only needs one to look through.
 # With --reuse the upper keeps what the last run built, for a gate copy whose
 # last run ended having built from the content the copy's times are taken
-# against (scripts/check's take_checkout_times): make then builds only what
+# against (the gate's take_checkout_times): make then builds only what
 # changed since. The view `only` is for the commands of a gate copy that are
-# not its run (scripts/check --only, vibes' rules-bite), so what a breach
+# not its run (the gate's --only, vibes' rules-bite), so what a breach
 # builds never reaches the gate's view.
 # Arguments: --keep, --reuse or nothing, then the view: gate, only, audit or
 # check-all.

@@ -160,7 +160,8 @@ as the gate's `c++ lint` does: with each source's program's flags, skipping
 one that was clean before with the same inputs. Run it on the sources you
 changed before committing, so a finding shows in about 25 seconds rather
 than at the end of a gate run. It took 8 s on `button.cc` when the cache
-had it, and 23 s when it didn't (2026-12-02), too slow for `check-file`.
+had it, and 23 s when it didn't (2026-12-02), too slow for the file check
+(`scripts/on-file-write/check-one-file.bash`).
 
 The vibes gate runs `scripts/on-commit/gate.bash` in a throwaway copy of what's staged
 (its `# Gate: copy` line), so you can keep working while a commit's checks

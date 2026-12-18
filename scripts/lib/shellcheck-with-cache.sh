@@ -15,7 +15,7 @@
 #
 # When:    whenever a script below needs it; never run alone by a person.
 # How:     run (sh) in the dev container, once per shell file.
-# Used by: scripts/on-commit/gate.bash's shell lint.
+# Used by: the shell lint, scripts/on-commit/3-lint/shell-shellcheck.bash.
 #
 # Usage: shellcheck-with-cache.sh <file> [<sourced file>...]
 #

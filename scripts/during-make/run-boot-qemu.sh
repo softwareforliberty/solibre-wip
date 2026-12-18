@@ -8,7 +8,7 @@
 # When:    during make run and make run-direct, and the audit's boot smoke
 #          test.
 # How:     run on the Mac (QEMU runs natively).
-# Started: the Makefile's run goals, scripts/smoke-test.sh.
+# Started: the Makefile's run goals, scripts/on-audit/boot-smoke-test-qemu.sh.
 #
 # Usage:
 #   run-boot-qemu.sh firmware

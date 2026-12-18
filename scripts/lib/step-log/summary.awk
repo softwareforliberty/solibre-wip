@@ -1,6 +1,6 @@
 # Summarise time lines (step-log spec, Interfaces): reads the lines of any
 # files, ignores every line that is not a time line, and prints the sections
-# of scripts/step-log. With -v run=<id> only the timed items of that run
+# of scripts/by-hand/show-step-log.sh. With -v run=<id> only the timed items of that run
 # count. Pure: it reads its input and prints, nothing else.
 # POSIX awk only, so macOS's runs it. Run it with LC_ALL=C, so names order
 # by byte.

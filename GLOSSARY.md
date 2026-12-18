@@ -288,7 +288,7 @@ empties and reuses, and the step log, in `logs/`, which no run empties.
 _Avoid:_ build volume, objects volume
 
 **Time line:**
-A line `step::timed`, `step::run`, `run_timed` and the step log print:
+A line `step::timed`, `step::run` and the step log print:
 `[<date> <time>] start: <name>`, `ok: <name> (<n> s)` or
 `==> <name> failed (<n> s)`.
 

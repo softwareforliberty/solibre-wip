@@ -21,7 +21,7 @@
 #
 # When:    whenever a script below needs it; never run alone by a person.
 # How:     run (sh) in the dev container, once per C++ source.
-# Used by: scripts/on-commit/gate.bash's c++ lint, and by-hand clang-tidy runs
+# Used by: the c++ lint, scripts/on-commit/3-lint/cxx-clang-tidy.bash, and by-hand clang-tidy runs
 #          (scripts/by-hand/run-clang-tidy-on-files.sh).
 #
 # Usage: clang-tidy-with-cache.sh <source> [<compiler argument>]...

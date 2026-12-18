@@ -44,8 +44,8 @@ ended:
 ```
 
 A script called by another is indented two spaces more, in a step too: the
-instance passes the caller into the container. The entry points (`check`,
-`check-file`, `test-one`, `audit`, `check-cleanup`) also print where they
+instance passes the caller into the container. The entry points (the jobs in
+`.vibes-entry-points`: `gate`, `file-check`, `test-one`, `audit`, `cleanup`) also print where they
 run: the checkout, its branch and commit, whether it is a gate copy, and
 the change. `script note:` lines say what a script is doing: the sandbox
 commands the instance runs, containers made or replaced, each per-file

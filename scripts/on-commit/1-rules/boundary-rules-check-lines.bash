@@ -71,7 +71,7 @@ boundary_rules() {
     ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam')
   host_check 'only the fuzz runner runs, replays or merges a fuzz corpus' \
     scripts/on-commit/1-rules/lib/check-lines.sh fuzz-run "${fuzz_run_files[@]}"
-  # The gate's own file spells the runner's paths to find them.
+  # This file spells the runner's paths to find them.
   mapfile -t fuzz_entry_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' 'src/*/*/tests/*' \
     ':!scripts/breaches/*' ':!scripts/on-commit/1-rules/lib/check-lines.sh' ':!scripts/on-commit/gate.bash' \
     ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam')
@@ -87,7 +87,7 @@ boundary_rules() {
     scripts/on-commit/1-rules/lib/check-lines.sh step-log-file "${docker_files[@]}"
   host_check 'only the time line libraries and the Step sandbox print a time line' \
     scripts/on-commit/1-rules/lib/check-lines.sh time-line-format "${docker_files[@]}"
-  # The gate's own file spells the summariser's program to find it.
+  # This file spells the summariser's program to find it.
   mapfile -t log_entry_files < <(files Makefile 'scripts/*' 'docker/*' \
     'tests/*' 'tools/*/tests/*' 'src/*/*/tests/*' ':!scripts/breaches/*' \
     ':!scripts/on-commit/1-rules/lib/check-lines.sh')
@@ -124,7 +124,7 @@ boundary_rules() {
     scripts/on-commit/1-rules/lib/check-lines.sh inputs-leaf "${inputs_leaf_files[@]}"
   # mutation-scope: only scripts/on-audit/mutation/steps-and-settings.sh
   # assigns the check's settings and step scripts, and only scripts/on-audit/audit.bash
-  # sources it. The gate's own file spells the file's name to find it.
+  # sources it. This file spells the file's name to find it.
   mapfile -t steps_home_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' 'src/*/*/tests/*' \
     ':!scripts/breaches/*' ':!scripts/on-commit/1-rules/lib/check-lines.sh' \
     ':!scripts/on-audit/mutation/steps-and-settings.sh')
@@ -165,9 +165,9 @@ boundary_rules() {
   host_check 'only the audit runs scripts/on-audit/mutation/describe-test-programs.mk' \
     scripts/on-commit/1-rules/lib/check-lines.sh mutation-describe-entry "${describe_files[@]}"
   # smoke-speed: only scripts/on-audit/boot-smoke/compare-screendumps.sh runs a
-  # compare step and names its own functions. The gate's own file spells them
-  # to find them.
-  mapfile -t comparer_files < <(files 'scripts/smoke-*.sh' ':!scripts/breaches/*')
+  # compare step and names its own functions. This file spells them to find
+  # them.
+  mapfile -t comparer_files < <(files 'scripts/on-audit/boot-smoke*')
   host_check 'only compare-screendumps.sh runs a compare step' \
     scripts/on-commit/1-rules/lib/check-lines.sh compare-step "${comparer_files[@]}"
   host_check 'only compare-screendumps.sh names its private functions' \

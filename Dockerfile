@@ -3,7 +3,7 @@
 
 # Standardised build environment: everything needed to fetch vendor sources and
 # build the kernel and userland for x86_64, plus the linters that
-# scripts/check and scripts/audit run. QEMU runs on the host, not here.
+# the gate and the audit run. QEMU runs on the host, not here.
 #
 # The image runs at the host's native architecture (no emulation, so kernel
 # builds stay fast on Apple Silicon) and uses the x86_64-linux-gnu toolchain

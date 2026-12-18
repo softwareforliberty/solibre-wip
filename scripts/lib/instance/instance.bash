@@ -310,7 +310,7 @@ instance::project_names() {
 }
 
 # Removes a checkout instance's container and volume (for prune and
-# check-cleanup), never the shared instance's or a name this project does not
+# the cleanup job), never the shared instance's or a name this project does not
 # form.
 # Arguments:
 #   The checkout name.

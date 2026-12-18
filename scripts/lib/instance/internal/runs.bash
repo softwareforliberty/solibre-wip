@@ -82,7 +82,7 @@ _instance::set_context() {
   INSTANCE_RUN_DIR="${CLEANUP_DIR:-}"
   case "${INSTANCE_KIND}" in
     # A gate copy's commands that are not its run see a view of their own
-    # (scripts/on-commit/gate.bash exports INSTANCE_SIDE_RUN for --only and rules-bite), so
+    # (scripts/on-commit/lib/run.bash exports INSTANCE_SIDE_RUN for --only and rules-bite), so
     # nothing they build reaches the view the next run may reuse.
     gate)
       INSTANCE_VIEW=gate
@@ -149,7 +149,7 @@ _instance::empty_folder() {
 # for the build tree, which is never emptied or held, and cppcheck/, which is
 # kept (R26). In a gate copy or child worktree the view is mounted afresh,
 # with its folder emptied by it, but kept as the last run left it when
-# INSTANCE_KEEP_VIEW is set (scripts/on-commit/gate.bash's take_checkout_times).
+# INSTANCE_KEEP_VIEW is set (take_checkout_times, scripts/on-commit/lib/run.bash).
 # Globals:
 #   INSTANCE_VIEW, INSTANCE_KEEP_VIEW (optional)
 # Arguments:

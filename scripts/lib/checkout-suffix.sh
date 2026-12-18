@@ -9,7 +9,7 @@
 #
 # When:    whenever a script below needs it; never run alone by a person.
 # How:     run (sh), prints a value.
-# Used by: scripts/on-commit/gate.bash, scripts/on-worktree-removal/remove-instance-and-views.bash, lib/docker-names.sh.
+# Used by: scripts/on-commit/lib/run.bash (set_names), scripts/on-worktree-removal/remove-instance-and-views.bash, lib/docker-names.sh.
 #
 # <name> is the last component of the resolved path, lowercased, with each run
 # of characters outside [a-z0-9] turned into one "-", cut to 20 characters.

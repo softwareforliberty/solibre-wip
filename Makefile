@@ -40,7 +40,7 @@ JOBS ?=
 # remove.
 DRY_RUN ?=
 
-# QEMU runs natively on the host, started by scripts/qemu.sh. The guest
+# QEMU runs natively on the host, started by scripts/during-make/run-boot-qemu.sh. The guest
 # display size is QEMU's cocoa window, which maps one guest pixel to one
 # physical pixel, so on a 2x Retina screen 2560x1600 opens a 1280x800-point
 # window. Override per machine, e.g. `make run QEMU_RES=1920x1200`.
@@ -1617,7 +1617,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     # TEST_OBJ/.built says every key file was made by this build, whatever
     # its tests then do: a gate copy that keeps its view reads it
-    # (scripts/on-commit/gate.bash's gate_view_holds).
+    # (gate_view_holds in scripts/on-commit/lib/run.bash).
     .PHONY: _c-test-build
     _c-test-build: | _prune-tests _references $(TEST_OBJ)/test-data.sum
 	rm -f $(TEST_OBJ)/.built

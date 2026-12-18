@@ -106,7 +106,7 @@ _script_log_args() {
 # Prints the script's start line and the details of its run, and sets the
 # EXIT trap that prints its end line, unless remove-what-a-run-made.sh's trap
 # is set, which prints it. With --top, for the scripts that a person or vibes
-# runs (check, check-file, test-one, audit, check-cleanup), it also prints
+# runs (the jobs .vibes-entry-points names), it also prints
 # where the run is: the checkout, its branch and commit, and the change.
 # Globals:
 #   SCRIPT_LOG_DEPTH, SCRIPT_LOG_CALLER (read, then set and exported for the

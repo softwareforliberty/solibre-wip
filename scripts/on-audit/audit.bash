@@ -98,7 +98,7 @@ disk_floor() {
   sh "${SCRIPTS_DIR}/during-make/any-refuse-when-disk-nearly-full.sh"
 }
 
-# Starts a run of the audit or a command of scan-dev-image: the floor, then
+# Starts a run of the audit or of a by-hand script that sources it: the floor, then
 # the instance, opened the way the arguments say (instance::open's), then the
 # run's cleanup, which gives back what only the audit makes: the file the disk
 # manifest check changes (shared-store R4, R9). The checks run in subshells, so
@@ -124,7 +124,8 @@ dev() {
 }
 
 # Prints the folder, in the build tree, of the gate's test programs, as the
-# step sees it: the Makefile's GATE_FOLDER, which scripts/on-commit/gate.bash names too.
+# step sees it: the Makefile's GATE_FOLDER, which the gate's gate_test_folder
+# (scripts/on-commit/lib/run.bash) names too.
 gate_folder() {
   printf '/os/build/obj/tests/gate\n'
 }
@@ -413,7 +414,7 @@ trim_store() {
 # stamps each use, is behind this one.
 # Arguments:
 #   The selector: changed_programs for the audit, every_program for
-#   scripts/mutation.
+#   scripts/by-hand/run-mutation-tests.sh.
 c_mutation_tests() {
   local status=0 trim=0 began
   began=$(($(date +%s) - 300))
