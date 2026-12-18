@@ -367,7 +367,7 @@ rule_regex() {
       ;;
     # One owned descriptor below the toolkit (toolkit-parts R59): a class
     # that takes one of the descriptor owners' names. rule_allowed takes out
-    # the two that may and the copies still to go.
+    # the two that may.
     unique-fd-copies)
       printf '(class|struct)[[:space:]]+(UniqueFd|OwnedFd|Descriptor|Fd)'
       printf '[[:space:]]*(final[[:space:]]*)?(:|\\{|$)'
@@ -709,8 +709,7 @@ rule_allowed() {
       ;;
     toolkit-escape) toolkit_allowed "$2" ;;
     app-include) app_allowed "$2" ;;
-    # The two files that own a descriptor, and the copies still to go, one
-    # line a file, each deleted by the entry that moves its code.
+    # The two files that own a descriptor; no copy is left to list.
     unique-fd-copies)
       case "$2" in
         */org.solibre.service-kit/kit/unique_fd.h | \

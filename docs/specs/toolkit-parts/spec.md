@@ -851,8 +851,8 @@ boot 2 rows after `app about`:
 | --- | --- | --- |
 | `demo parts` | a click on the demo's `Parts` tab | `demo-parts` within 5 seconds |
 | `dialog above` | a click on `Show Dialog`, then on the `Parts` tab's toolbar | `dialog-above`: the dialog above the demo's window, within 5 seconds |
-| `panel hides` | Escape on the dialog; a click on `Show Inspector`; a click on Files' tile; a click on the demo's tile | `panel-shown`; `panel-hidden` (Files focused, no panel window); `panel-shown` again; within 5 seconds each |
-| `demo undo` | a click on the `Basics` tab, then on `Count`; Super+Z | the count up 1, then back, within 5 seconds each |
+| `panel hides` | a click on the dialog's title bar, then Escape; a click on `Show Inspector`; a click on Files' tile; a click on the demo's tile | `panel-shown`; `panel-hidden` (Files focused, no panel window); `panel-shown-again` (the pointer on the demo's tile); within 5 seconds each |
+| `demo undo` | a click on the Inspector's title bar and Escape (the demo keeps its one window for the rows after); a click on the `Basics` tab, then on `Count`; Super+Z | the count up 1, then back, within 5 seconds each |
 
 ### Limits
 
@@ -1036,3 +1036,6 @@ None.
 | 2026-12-18 | R75, Toolkit API | `RunApplication` and `ShowDocumentWindow` are the toolkit's, so Text Editor, Spreadsheet and the demo each stop keeping a copy of the run's connect, start, loop and failure lines and of the document window's make-and-close | builder (batch 9): batch 8's jscpd ignore blocks hid the copies |
 | 2026-12-18 | R62, Toolkit API | The demo's `Parts` tab shows the app icon and icon tile as the Demo window says; `files::FolderChooser` stays in Files' `browse/` (the design's entry headers), moving it needs the folder source and pins that shared-file-parts moves | main agent, batch 9, unattended |
 | 2026-12-18 | Reference cases | `parts` is drawn from the app's tree, the search field empty: the text typed into a field is the worker's, which a tree image cannot show; the status text that follows the search is a test of its own | builder (batch 9): R62, R64 |
+| 2026-12-18 | Smoke test | `panel hides` clicks the dialog's title bar before Escape: the click on the owner's toolbar leaves the keyboard with the owner (R12), so Escape went to the demo | builder (batch 9, part 2) |
+| 2026-12-18 | Smoke test | `demo undo` first closes the Inspector (title-bar click, Escape): a panel window left open made the demo count two windows, failing `files quit` and `hung quit` | builder (batch 9, part 2) |
+| 2026-12-18 | Smoke test | The third check of `panel hides` has a reference of its own, `panel-shown-again`: the pointer and the focus differ from the first `panel-shown`, so one reference could not match both | builder (batch 9, part 2) |

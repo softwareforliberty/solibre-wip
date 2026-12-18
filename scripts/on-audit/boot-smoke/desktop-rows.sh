@@ -608,11 +608,14 @@ step_dialog_above() {
   smoke::desktop_matches dialog-above "$(smoke::left "${deadline}")"
 }
 
-# R11, R65: Escape closes the dialog; `Show Inspector` opens a panel window,
+# R11, R12, R65: a click on the dialog's title bar gives it the keyboard (the
+# click on the owner's toolbar left it with the owner, R12), then Escape closes
+# it; `Show Inspector` opens a panel window,
 # which shows while the demo is focused, goes from the screen when Files is
 # focused and shows again with the demo.
 step_panel_hides() {
   local deadline
+  smoke::click_window "Delete Sample" title || return 1
   qmp::key esc || return 1
   deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
   smoke::await_state "Delete Sample" gone "$(smoke::left "${deadline}")" \
@@ -628,13 +631,18 @@ step_panel_hides() {
     || return 1
   smoke::click_desktop tile-demo || return 1
   deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
-  smoke::desktop_matches panel-shown "$(smoke::left "${deadline}")"
+  smoke::desktop_matches panel-shown-again "$(smoke::left "${deadline}")"
 }
 
-# R57, R65: a click on `Count`, then Super+Z, undoes it: the count label
-# reads as before.
+# R57, R65: Escape on the Inspector closes it, so the demo runs with its one
+# window as the rows after this one expect; a click on `Count`, then Super+Z,
+# undoes it: the count label reads as before.
 step_demo_undo() {
   local deadline x y
+  smoke::click_window Inspector title || return 1
+  qmp::key esc || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::await_state Inspector gone "$(smoke::left "${deadline}")" || return 1
   smoke::click_demo_box tab-basics || return 1
   smoke::windows || return 1
   read -r x y < <(smoke::demo_middle count) || return 1
