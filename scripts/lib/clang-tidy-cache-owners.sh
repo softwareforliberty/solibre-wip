@@ -9,8 +9,8 @@
 #
 # When:    whenever a script below needs it; never run alone by a person.
 # How:     run (sh) in the shared instance.
-# Used by: scripts/check (c++ lint), scripts/check-cleanup, scripts/prune-
-#          checkouts.sh.
+# Used by: scripts/check (c++ lint), scripts/check-cleanup,
+#          scripts/by-hand/prune-gone-checkout-instances.sh.
 #
 # Usage: clang-tidy-cache-owners.sh record <owner>
 #        clang-tidy-cache-owners.sh drop <owner>...
@@ -19,10 +19,10 @@
 # record ends a full lint: its running list becomes the owner's list. drop
 # removes the lists of the owners named, and keep those of every owner not
 # named, printing "tidy-cache owner <owner>" for each; either then deletes
-# every key that no list, running or not, holds, and every record of a clean
-# source whose key is gone. A key deleted is only a cache miss: the source is
-# linted again. With DRY_RUN set to anything not empty, drop and keep only
-# print. TIDY_CACHE names the cache (default /tidy-cache).
+# every key that no list, running or not, holds. A key deleted is only a
+# cache miss: the source is linted again. With DRY_RUN set to anything not
+# empty, drop and keep only print. TIDY_CACHE names the cache (default
+# /tidy-cache).
 #
 # Guides: languages/SH
 
@@ -60,9 +60,9 @@ drop_one() {
   [ -n "${DRY_RUN:-}" ] || rm -f -- "${CACHE}/owners/$1"
 }
 
-# Deletes every key no list holds, running lists included, and every record
-# whose key is gone. The keys are the cache's files; its folders, owners/
-# and files/, hold the lists and the records.
+# Deletes every key no list holds, running lists included. The keys are the
+# cache's files; its folders hold the lists (owners/) and ShellCheck's own
+# cache (shellcheck/).
 collect() {
   [ -z "${DRY_RUN:-}" ] || return 0
   _collect_held=$(mktemp)
@@ -73,11 +73,6 @@ collect() {
     [ -f "${_collect_key}" ] || continue
     grep -qxF -- "${_collect_key##*/}" "${_collect_held}" \
       || rm -f -- "${_collect_key}"
-  done
-  for _collect_record in "${CACHE}"/files/*; do
-    [ -f "${_collect_record}" ] || continue
-    [ -f "${CACHE}/$(head -n 1 -- "${_collect_record}")" ] \
-      || rm -f -- "${_collect_record}"
   done
   rm -f -- "${_collect_held}"
 }

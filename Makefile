@@ -1386,35 +1386,16 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     # R25 names three folders under tests/: the gate folder (TEST_OBJ, or the
     # one TEST_OBJ is the coverage build of), its coverage build, and the
-    # audit's Mull folder; and R29 the folders and files of the base's layout:
-    # the old trees, the pass records and reports of Mull, the scratch of the
-    # goals that rewrite references and seeds, and what a gate folder held
-    # besides key files, links and header lists.
+    # audit's Mull folder; and R29 what a gate folder holds: key files, links
+    # and header lists, and no other file.
     TEST_BASE = $(patsubst %-cov,%,$(TEST_OBJ))
     PRUNE_SIBLINGS = test ! -d $(OBJ)/tests || find $(OBJ)/tests -mindepth 1 \
         -maxdepth 1 ! -path $(TEST_BASE) ! -path $(TEST_BASE)-cov \
         ! -path $(OBJ)/tests/mull -exec rm -rf {} +
-    PRUNE_OLD_FOLDERS = rm -rf $(OBJ)/mull-passed-* $(OBJ)/mull-report-* \
-        $(OBJ)/references-new $(OBJ)/fuzz-seeds-new
     PRUNE_FILES = find $(TEST_OBJ) -mindepth 1 -maxdepth 1 -type f \
-        ! -name '*.flags' ! -name test-data.sum ! -name .keep -exec rm -f {} + \
-        && find $(TEST_OBJ) -mindepth 2 -maxdepth 2 -type f \( -name '*.passed' \
-        -o -name '*.cov.json' -o -name '*.cov.err' \) -exec rm -f {} +
-    # A native build's folder holds only its prefix link now: what the base's
-    # layout kept there, its build tree and its objects, goes.
-    NATIVE_WORKS = $(LIBCXX_NATIVE_WORK) $(FREETYPE_NATIVE_WORK) \
-        $(HARFBUZZ_NATIVE_WORK) $(LIBUNIBREAK_NATIVE_WORK) \
-        $(SHEENBIDI_NATIVE_WORK) $(SANDBOX_NATIVE_WORK)
-    PRUNE_OLD_NATIVE = for d in $(NATIVE_WORKS); do test ! -d $$d || find $$d \
-        -mindepth 1 -maxdepth 1 ! -name prefix -exec rm -rf {} +; done
-    PRUNE_OUTSIDE = $(PRUNE_SIBLINGS) && $(PRUNE_OLD_FOLDERS) && $(PRUNE_OLD_NATIVE)
-    PRUNE_INSIDE = $(PRUNE_COUNTERS) && $(PRUNE_FILES) && $(PRUNE_FOLDERS)
-    PRUNE_COUNTERS = find $(TEST_OBJ) -name '*.counters' -type d -prune \
-        -exec rm -rf {} +
+        ! -name '*.flags' ! -name test-data.sum ! -name .keep -exec rm -f {} +
+    PRUNE_INSIDE = $(PRUNE_FILES) && $(PRUNE_FOLDERS)
 
-    # A program that doesn't run again keeps the coverage file it wrote, which
-    # its report reads (gate-speed R4); the counters themselves are the run's
-    # (R23), and the folders an earlier layout kept beside a program go.
     $(TEST_OBJ):
 	$(PRUNE_GUARD)
 	mkdir -p $@
@@ -1422,7 +1403,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     .PHONY: _prune-tests
     _prune-tests: | $(TEST_OBJ)
 	$(PRUNE_GUARD)
-	$(PRUNE_OUTSIDE)
+	$(PRUNE_SIBLINGS)
 	$(PRUNE_INSIDE)
 	$(PRUNE_ALL)
 	$(PRUNE_UNITS) || true
