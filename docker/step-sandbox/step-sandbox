@@ -803,8 +803,15 @@ cmd_open_view() {
 }
 
 # Empties a folder of the work volume, never the build tree or the sandbox's
-# own state. Arguments: the folder.
+# own state. With --keep-tests a view's tests/ folder, its test programs' key
+# files, stays, as open-view --keep-tests keeps it. Arguments: --keep-tests or
+# nothing, then the folder.
 cmd_empty() {
+  _empty_tests=''
+  if [ "${1:-}" = --keep-tests ]; then
+    _empty_tests=1
+    shift
+  fi
   check_under "$1" "${WORK}"
   case "$1" in
     */. | */./* | *//*) die "refused path: $1" ;;
@@ -815,8 +822,16 @@ cmd_empty() {
       ;;
     *) ;;
   esac
+  _empty_kept="${STATE}/empty-tests"
+  rm -rf "${_empty_kept}"
+  if [ -n "${_empty_tests}" ] && [ -d "$1/tests" ]; then
+    mv "$1/tests" "${_empty_kept}"
+  fi
   rm -rf "$1"
   mkdir -p "$1"
+  if [ -d "${_empty_kept}" ]; then
+    mv "${_empty_kept}" "$1/tests"
+  fi
 }
 
 # Succeeds when a step of the run still has its setup running: its record, named

@@ -170,7 +170,8 @@ It makes no container or volume of its own.
 
 `scripts/check-cleanup` removes what `scripts/check` started for a
 throwaway tree: in a gate copy or a child worktree it empties the folder the
-run used in the checkout's work volume, and in a linked worktree that is
+run used in the checkout's work volume (a gate copy's test key files stay, for
+the next gate), and in a linked worktree that is
 neither it removes the worktree's instance. vibes runs it in rules-bite's
 copies and the gate's, just before removing each. In a main checkout it
 removes nothing.

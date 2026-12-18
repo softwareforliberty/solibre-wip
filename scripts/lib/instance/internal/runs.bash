@@ -374,7 +374,9 @@ _instance::remove() {
 # Empties the context's view in its checkout's work volume, when the container
 # runs, once no run or command uses it: it takes the view's hold exclusively
 # first, with R16's wait line, so it never empties the upper of a view another
-# gate copy's run has mounted. Arguments: none.
+# gate copy's run has mounted. The gate view keeps its tests/ folder, the test
+# key files the next gate copy's run may keep (scripts/check's
+# take_checkout_times). Arguments: none.
 _instance::empty_view() {
   local status=0
   [[ -n "${INSTANCE_VIEW}" ]] || return 0
@@ -382,7 +384,11 @@ _instance::empty_view() {
     || return 0
   _instance::hold "${INSTANCE_VIEW}" exclusive "/work/${INSTANCE_VIEW}" \
     || return 1
-  _instance::empty_folder "${INSTANCE_VIEW}" || status=$?
+  if [[ "${INSTANCE_VIEW}" == gate ]]; then
+    _instance::setup empty --keep-tests "/work/gate" || status=$?
+  else
+    _instance::empty_folder "${INSTANCE_VIEW}" || status=$?
+  fi
   _instance::unhold "${INSTANCE_VIEW}" exclusive
   return "${status}"
 }

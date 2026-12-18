@@ -5,7 +5,8 @@
 # copy, and bin/remove-worktree in each worktree the skills remove.
 #
 # In a gate copy (VIBES_GATE_CHECKOUT set) or a child worktree it empties the
-# folder its run used in the checkout's work volume and removes nothing on
+# folder its run used in the checkout's work volume, but for the gate view's
+# test key files, which the next gate copy may keep, and removes nothing on
 # Docker; the instance is the checkout's, which stays. In a linked worktree that
 # is neither it drops the worktree's list from the clang-tidy cache and removes
 # its instance, container and volume. In the main checkout, whose suffix is
