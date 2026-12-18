@@ -1,5 +1,5 @@
-Rule: only the audit sources scripts/mutation-steps.sh
-Fails with: ==> only the audit sources scripts/mutation-steps.sh failed (
+Rule: only the audit sources scripts/on-audit/mutation/steps-and-settings.sh
+Fails with: ==> only the audit sources scripts/on-audit/mutation/steps-and-settings.sh failed (
 Reads: scripts/check-lines.sh
 diff --git a/scripts/breach-mutation-steps-entry.sh b/scripts/breach-mutation-steps-entry.sh
 new file mode 100644
@@ -10,4 +10,4 @@ index 00000000..51a303ac
 +#!/usr/bin/env bash
 +# A breach: a script sources the mutation steps.
 +# shellcheck source=/dev/null
-+source "${BASH_SOURCE[0]%/*}/mutation-steps.sh"
++source "${BASH_SOURCE[0]%/*}/../on-audit/mutation/steps-and-settings.sh"

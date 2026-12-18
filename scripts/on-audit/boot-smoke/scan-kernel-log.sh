@@ -8,6 +8,10 @@
 # printed from SESSION_OUT. The builders print text and hold no state, so
 # they can run in the command substitutions that build a row's line.
 #
+# When:    during the boot smoke test.
+# How:     sourced.
+# Started: on-audit/boot-smoke-test-qemu.sh.
+#
 # Guides: languages/BASH
 
 #######################################

@@ -8,6 +8,10 @@
 # holds it but for the carriage returns) and SESSION_OUT (the same, with the
 # terminal control sequences removed too).
 #
+# When:    during the boot smoke test.
+# How:     sourced.
+# Started: on-audit/boot-smoke-test-qemu.sh.
+#
 # Guides: languages/BASH
 
 readonly SESSION_PROMPT='bash-5.3# '

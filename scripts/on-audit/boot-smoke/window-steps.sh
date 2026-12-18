@@ -1,13 +1,18 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034,SC2154 # smoke-test.sh uses what it sets.
+# shellcheck disable=SC2034,SC2154 # boot-smoke-test-qemu.sh uses what it sets.
 # shellcheck disable=SC2016 # The guest expands the variables of the lines it sends.
 #
 # The smoke test's window steps (scene-workers R66): the windows `One` and
 # `Two` that the first display step starts, their workers and test clients, and
 # what happens when a worker or an app is killed, stopped or closed. Source it
-# after smoke-display.sh: it uses step_line and the guest functions and
-# references there. smoke-display.sh's frame time step uses its record
+# after display-screendumps.sh: it uses step_line and the guest functions and
+# references there. display-screendumps.sh's frame time step uses its record
 # functions, which are found when it runs.
+#
+# When:    during the boot smoke test.
+# How:     sourced.
+# Started: on-audit/boot-smoke-test-qemu.sh, on-audit/boot-smoke/desktop-
+#          rows.sh.
 #
 # Guides: languages/BASH
 
@@ -55,8 +60,8 @@ readonly MOVE_STEP_UNITS=30
 readonly MOVE_STEP_GAP="${MOVE_STEP_GAP:-0.1}"
 readonly MOVE_SETTLE="${MOVE_SETTLE:-0.3}"
 # The seconds the record may take to show a move: the core writes it at most
-# once a second (display-core's window record), so a read just after the release may
-# show an earlier step.
+# once a second (display-core's window record), so a read just after the
+# release may show an earlier step.
 readonly MOVE_RECORD_SECONDS="${MOVE_RECORD_SECONDS:-3}"
 # The most the core's log line may follow a kill by, in clock ticks (hundredths
 # of a second).
@@ -302,8 +307,8 @@ smoke::rest_display() {
 
 #######################################
 # Drag System Settings' window by its title bar so that its content box is at
-# (SETTINGS_PLACE_X, SETTINGS_PLACE_Y) logical units, in ten steps, and wait for
-# the record to show it there.
+# (SETTINGS_PLACE_X, SETTINGS_PLACE_Y) logical units, in ten steps, and wait
+# for the record to show it there.
 # Globals:
 #   SETTINGS_PLACE_X
 #   SETTINGS_PLACE_Y
@@ -484,10 +489,10 @@ step_worker_stuck() {
   [[ "$(sed -En 's/^core ([0-9]+)$/\1/p' <<<"${SESSION_OUT}")" == "${core}" ]]
 }
 
-# R28, system-settings Smoke test: a stopped app's window follows the theme. With
-# `Two`'s test client stopped, a click on System Settings' switch makes every
-# window dark, within 10 seconds; a second click makes them light again, within
-# 10 seconds, so the rows that restart the core start in `light`.
+# R28, system-settings Smoke test: a stopped app's window follows the theme.
+# With `Two`'s test client stopped, a click on System Settings' switch makes
+# every window dark, within 10 seconds; a second click makes them light again,
+# within 10 seconds, so the rows that restart the core start in `light`.
 step_theme_to_stopped_app() {
   local one two
   read -r one two < <(smoke::client_pids) || return 1
@@ -707,9 +712,9 @@ step_device_helper_killed() {
   [[ -n "${core_events}" && "${core_events}" == "${helper_events}" ]]
 }
 
-# R13, R17, R19: a killed process helper leaves the core, the device helper, the
-# test clients and both workers as they were; the new helper claims them, so a
-# worker killed afterwards is restarted and its old process is gone.
+# R13, R17, R19: a killed process helper leaves the core, the device helper,
+# the test clients and both workers as they were; the new helper claims them,
+# so a worker killed afterwards is restarted and its old process is gone.
 step_process_helper_killed() {
   smoke::helper_killed process-helper process-helper-click
 }

@@ -1,8 +1,13 @@
 # Prints the build description of each C and C++ test program, for the audit's
 # scope step (mutation-scope-narrow R1, R3). It follows the Makefile it
-# describes, `make -f Makefile -f scripts/mutation-describe.mk`, so one text,
-# the branch's, describes the base's Makefile and the branch's alike. Needs GNU
+# describes, `make -f Makefile -f
+# scripts/on-audit/mutation/describe-test-programs.mk`, so one text, the
+# branch's, describes the base's Makefile and the branch's alike. Needs GNU
 # Make 4.3 or later.
+#
+# When:    the audit's C mutation tests, before they run.
+# How:     make -f, in the dev container.
+# Started: scripts/audit.
 #
 # _print-build-descriptions prints, for each program of TEST_PROGRAMS, lines
 #
@@ -116,8 +121,9 @@ _describe-folders:
 		| sort -u | while read -r folder; do mkdir -p "$$folder"; done; :
 
 # The dry run of a target, always made again: an earlier run's file, such as
-# the other side's, never stands in. The first, paths.h, is made alone and remakes
-# paths.mk, which every other dry run includes and so leaves alone (-o).
+# the other side's, never stands in. The first, paths.h, is made alone and
+# remakes paths.mk, which every other dry run includes and so leaves alone
+# (-o).
 $(describe_outs): | _describe-folders
 $(filter-out $(describe_first),$(describe_outs)): | $(describe_first)
 $(filter-out $(describe_first),$(describe_outs)): describe_old := -o $(PATHS_MK)

@@ -8,7 +8,11 @@
 # for comment and blank lines, takes up every C test program. It holds these
 # variables and nothing else, and only scripts/audit sources it.
 #
-# Usage: source scripts/mutation-steps.sh
+# When:    the audit's C mutation tests, and by-hand/run-mutation-tests.sh.
+# How:     sourced.
+# Started: scripts/audit.
+#
+# Usage: source scripts/on-audit/mutation/steps-and-settings.sh
 #
 # Guides: languages/BASH
 
@@ -62,8 +66,9 @@ mull_key() {
 # built` on stderr (R12). A reused build relies on the plan step
 # (PLAN_BUILDS), whose make made the reference images and the generated
 # headers the program's run needs. It has Mull mutate that source only (or
-# those, when the source is several joined by commas), and scores the report. The plugin reads the config when it compiles, so the objects are
-# keyed on it, on the plugin's content and on the runner's version
+# those, when the source is several joined by commas), and scores the report.
+# The plugin reads the config when it compiles, so the objects are keyed on it,
+# on the plugin's content and on the runner's version
 # (TEST_CC_KEY). Mull mutates the whole source, so the key holds no diff. The
 # program's scratch files go to a temporary folder, and its report to the
 # reports/ folder, made empty first, so each run's results are fresh, and
@@ -206,7 +211,7 @@ readonly PLAN_BUILDS="${MULL_KEY}"'set -eu
 readonly MULL_SCORE='set -eu
   program="$1" list="$2" minimum="$3" source="$4" key="$5"
   status=0
-  lines="$("${VENV}/python" /os/scripts/mull_score.py score \
+  lines="$("${VENV}/python" /os/scripts/on-audit/mutation/score-mull-report.py score \
     "/report/$(printf "%s" "${program}" | tr / _)/report.json" "${program}" \
     "${list}" "${minimum}" "${source}")" || status=$?
   printf "%s\n" "${lines}"

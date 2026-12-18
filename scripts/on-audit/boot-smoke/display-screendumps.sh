@@ -1,12 +1,16 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034,SC2154 # smoke-test.sh uses what it sets; `scratch` is its.
+# shellcheck disable=SC2034,SC2154 # boot-smoke-test-qemu.sh uses what it sets; `scratch` is its.
 # shellcheck disable=SC2016 # The guest expands the variables of the lines it sends.
 #
 # The smoke test's display framework (display-core R42, R44): screendumps
 # compared with reference images in compare steps of the checkout's instance,
-# and the references written
-# from a steady screen. Source it after qmp-session.sh: it uses qmp::screendump
-# and the caller's `scratch` (the scratch folder) and BUILD_DIR.
+# and the references written from a steady screen. Source it after
+# qmp-session.sh: it uses qmp::screendump and the caller's `scratch` (the
+# scratch folder) and BUILD_DIR.
+#
+# When:    during the boot smoke test.
+# How:     sourced.
+# Started: on-audit/boot-smoke-test-qemu.sh and the other boot-smoke steps.
 #
 # UPDATE_REFERENCES=1 writes each reference from the run's screendump, once two
 # screendumps one second apart are equal, instead of comparing.
@@ -17,8 +21,8 @@
 # Guides: languages/BASH
 
 # The image comparer and the instance it runs in.
-# shellcheck source=scripts/smoke-comparer.sh
-source "${BASH_SOURCE[0]%/*}/smoke-comparer.sh"
+# shellcheck source=scripts/on-audit/boot-smoke/compare-screendumps.sh
+source "${BASH_SOURCE[0]%/*}/compare-screendumps.sh"
 
 readonly SMOKE_REFERENCES="${SMOKE_REFERENCES:-tests/smoke/references}"
 # The seconds between two screendumps of a poll, and between the two of a
@@ -285,8 +289,9 @@ readonly LEFT_CHILDREN='left=0; for p in $olds; do [ -e /virtual/processes/$p ] 
 readonly STRAY_PROCESSES='for p in /virtual/processes/[0-9]*; do while read -r k u _; do [ "$k" = Uid: ] && case "$u" in 100|101|102|105) echo "stray $p $u";; esac; done <$p/status 2>/dev/null; done;'
 # R35's line, which init prints when the display keeps failing.
 readonly FALLBACK_LINE='init: the display keeps failing; starting a shell on tty1'
-# The most `display falls back` may kill the core before R35's line appears, and
-# the whole seconds it waits for the line after each kill (a test makes it 0).
+# The most `display falls back` may kill the core before R35's line appears,
+# and the whole seconds it waits for the line after each kill (a test makes it
+# 0).
 readonly FALLBACK_KILLS=4
 readonly FALLBACK_WAIT="${FALLBACK_WAIT:-2}"
 # What `display falls back` finds on tty1: the number of a controlling terminal
@@ -628,10 +633,11 @@ smoke::demo_matches() {
 }
 
 # Q3, R31, system-settings R34: moves between two points, then clicks ten
-# times on System Settings' switch, so the variant ends `light`, then the core's
-# frame times against the boot's limits. The points are the first boot's, scaled
-# by the factor. Boot 1 ends with ten clicks on `Two`'s button, so `Two` ends
-# focused (R39). With the name of a box of the demo's window (demo-boxes.txt)
+# times on System Settings' switch, so the variant ends `light`, then the
+# core's frame times against the boot's limits. The points are the first
+# boot's, scaled by the factor. Boot 1 ends with ten clicks on `Two`'s button,
+# so `Two` ends focused (R39). With the name of a box of the demo's window
+# (demo-boxes.txt)
 # it quits System Settings by Super+Q instead, then clicks the middle of that
 # box where it would click `Two`, so the demo ends focused (toolkit-demo R71).
 step_frame_time() {
@@ -738,7 +744,8 @@ smoke::await_windows() {
 # Q3, R43: the second boot starts at scale 2: wait for the core to have written
 # its frame times and for the startup file's demo to be listed, then measure,
 # starting System Settings from its tile, clicking its switch, quitting it,
-# then clicking the demo's Count button (system-settings R34, toolkit-demo R71).
+# then clicking the demo's Count button (system-settings R34, toolkit-demo
+# R71).
 step_frame_time_scale2() {
   local line='for try in $(seq 1 120); do'
   line+=" [ -e ${DISPLAY_RUNTIME}/core/frame-times ] && break; sleep 0.5; done;"
@@ -1052,7 +1059,8 @@ step_demo_killed() {
 
 # Toolkit-demo Q4: the worker's frame times, after the demo's rows: at least
 # 100 partial frames with a p95 of at most 33.0 ms, and at least 5 full frames
-# with one of at most 150.0 ms. The counts are printed, so a failure names them.
+# with one of at most 150.0 ms. The counts are printed, so a failure names
+# them.
 step_worker_frame_times() {
   step_line "cat ${DISPLAY_RUNTIME}/core/frame-times" || return 1
   local partial full

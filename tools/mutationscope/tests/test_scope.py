@@ -332,10 +332,10 @@ def test_a_change_to_a_decoded_folders_input_is_a_data_file_there() -> None:
 
 def test_each_shared_input_takes_up_every_program() -> None:
     for path in (
-        "scripts/mutation-describe.mk",
+        "scripts/on-audit/mutation/describe-test-programs.mk",
         "mull.yml",
-        "scripts/mull_score.py",
-        "scripts/mutation-steps.sh",
+        "scripts/on-audit/mutation/score-mull-report.py",
+        "scripts/on-audit/mutation/steps-and-settings.sh",
         "Dockerfile",
         "docker/step-sandbox/run.c",
         "vendor/org.gnu.bash/get.sh",

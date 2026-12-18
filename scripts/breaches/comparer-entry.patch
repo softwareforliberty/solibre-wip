@@ -1,5 +1,5 @@
-Rule: only smoke-comparer.sh names its private functions
-Fails with: ==> only smoke-comparer.sh names its private functions failed (
+Rule: only compare-screendumps.sh names its private functions
+Fails with: ==> only compare-screendumps.sh names its private functions failed (
 Reads: scripts/check-lines.sh
 diff --git a/scripts/smoke-breach-comparer-entry.sh b/scripts/smoke-breach-comparer-entry.sh
 new file mode 100644

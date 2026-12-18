@@ -5,10 +5,15 @@
 # variables only.
 #
 # The optional device id of the input functions is a graphics device's, such as
-# run-boot-qemu.sh's `gpu0`, never a keyboard's: QMP's `input-send-event` with a
-# `device` reaches the keyboards bound to that graphics device by `display=`,
+# run-boot-qemu.sh's `gpu0`, never a keyboard's: QMP's `input-send-event` with
+# a `device` reaches the keyboards bound to that graphics device by `display=`,
 # and without one the newest unbound handler, which is the PS/2 keyboard and,
 # for `rel`, the PS/2 mouse. A `rel` event does not move the USB tablet.
+#
+# When:    during the boot smoke test.
+# How:     sourced.
+# Started: on-audit/boot-smoke-test-qemu.sh, on-audit/boot-smoke/display-
+#          screendumps.sh.
 #
 # Globals it sets: QMP_LOG, QMP_FD, QMP_READER and QMP_REPLY (the last reply).
 #

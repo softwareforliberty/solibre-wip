@@ -3,13 +3,17 @@
 # The smoke test's image comparer (smoke-speed R4 to R7): the one long-lived
 # compare step, `python -m tools.imagecmp serve`, that every screen comparison
 # of a run goes to, one request a line, and the checkout's instance it runs
-# in. Source it from smoke-test.sh (smoke-display.sh sources it too); it
-# sources Instance's library itself.
+# in. Source it from boot-smoke-test-qemu.sh (display-screendumps.sh sources it
+# too); it sources Instance's library itself.
 #
 # The comparer is a Bash coproc of the main shell: its pid and file
 # descriptors are globals, changed only by the functions here, which no
 # caller runs in a subshell, so a restart is never lost with one. Requests
 # are strictly one at a time: each call reads its reply before it returns.
+#
+# When:    during the boot smoke test, for each screendump compared.
+# How:     sourced; runs its compare steps in the dev container.
+# Started: on-audit/boot-smoke/display-screendumps.sh.
 #
 # Globals it sets: smoke_opened, and _SMOKE_COMPARER_ (the coproc's name and
 # the _SMOKE_COMPARER_PID of its process).
@@ -17,7 +21,7 @@
 # Guides: languages/BASH
 
 # Instance's library, whose steps run the comparisons; a seam for the tests.
-readonly SMOKE_INSTANCE_LIB="${SMOKE_INSTANCE_LIB:-${BASH_SOURCE[0]%/*}/lib/instance/instance.bash}"
+readonly SMOKE_INSTANCE_LIB="${SMOKE_INSTANCE_LIB:-${BASH_SOURCE[0]%/*}/../../lib/instance/instance.bash}"
 # shellcheck source=scripts/lib/instance/instance.bash
 source "${SMOKE_INSTANCE_LIB}"
 

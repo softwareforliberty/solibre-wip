@@ -5,7 +5,11 @@
 # direct boot is checked from its log. Both boots use one scratch copy of the
 # disk, so the built disk and the firmware are never changed.
 #
-# Usage: scripts/smoke-test.sh
+# When:    the audit's smoke step, and make smoke.
+# How:     run (bash) on the Mac; QEMU runs natively.
+# Started: scripts/audit, the Makefile's smoke goal.
+#
+# Usage: scripts/on-audit/boot-smoke-test-qemu.sh
 #
 # BUILD_DIR is where the built files are (default: build). TIMEOUT is the
 # limit in seconds (default: 120) for the direct boot and for the UEFI
@@ -23,24 +27,24 @@ readonly BUILD_DIR="${BUILD_DIR:-build}"
 readonly TIMEOUT="${TIMEOUT:-120}"
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 readonly HERE
-readonly QEMU_SH="${HERE}/during-make/run-boot-qemu.sh"
+readonly QEMU_SH="${HERE}/../during-make/run-boot-qemu.sh"
 # shellcheck source=scripts/lib/remove-what-a-run-made.sh disable=SC1091
-source "${HERE}/lib/remove-what-a-run-made.sh"
-# shellcheck source=serial-session.sh disable=SC1091
-source "${HERE}/serial-session.sh"
-# shellcheck source=qmp-session.sh disable=SC1091
-source "${HERE}/qmp-session.sh"
-# shellcheck source=smoke-kmsg.sh disable=SC1091
-source "${HERE}/smoke-kmsg.sh"
-# shellcheck source=smoke-display.sh disable=SC1091
-source "${HERE}/smoke-display.sh"
-# shellcheck source=smoke-windows.sh disable=SC1091
-source "${HERE}/smoke-windows.sh"
-# shellcheck source=smoke-desktop.sh disable=SC1091
-source "${HERE}/smoke-desktop.sh"
-# shellcheck source=smoke-config.sh disable=SC1091
-source "${HERE}/smoke-config.sh"
-readonly CMDLINE_FILE="${HERE}/../config/boot.cmdline"
+source "${HERE}/../lib/remove-what-a-run-made.sh"
+# shellcheck source=scripts/on-audit/boot-smoke/serial-session.sh disable=SC1091
+source "${HERE}/boot-smoke/serial-session.sh"
+# shellcheck source=scripts/on-audit/boot-smoke/qmp-session.sh disable=SC1091
+source "${HERE}/boot-smoke/qmp-session.sh"
+# shellcheck source=scripts/on-audit/boot-smoke/scan-kernel-log.sh disable=SC1091
+source "${HERE}/boot-smoke/scan-kernel-log.sh"
+# shellcheck source=scripts/on-audit/boot-smoke/display-screendumps.sh disable=SC1091
+source "${HERE}/boot-smoke/display-screendumps.sh"
+# shellcheck source=scripts/on-audit/boot-smoke/window-steps.sh disable=SC1091
+source "${HERE}/boot-smoke/window-steps.sh"
+# shellcheck source=scripts/on-audit/boot-smoke/desktop-rows.sh disable=SC1091
+source "${HERE}/boot-smoke/desktop-rows.sh"
+# shellcheck source=scripts/on-audit/boot-smoke/config-service-steps.sh disable=SC1091
+source "${HERE}/boot-smoke/config-service-steps.sh"
+readonly CMDLINE_FILE="${HERE}/../../config/boot.cmdline"
 
 # Each check is "label|needle". A needle that starts with "=" must be a whole
 # line, and any other must appear in a line.
@@ -969,7 +973,7 @@ print_log() {
 main() {
   # The host disk alone: the smoke test starts no step before its comparisons
   # (shared-store R1).
-  sh "${HERE}/during-make/any-refuse-when-disk-nearly-full.sh" || exit
+  sh "${HERE}/../during-make/any-refuse-when-disk-nearly-full.sh" || exit
   read_stop_point
   require_artifacts
   "${QEMU_SH}" firmware >/dev/null || exit 1

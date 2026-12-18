@@ -3,7 +3,12 @@
 # The smoke test's config service steps (config-service R61, Q3): the service's
 # identity, sandbox and idle CPU, a fresh config's defaults, a value that
 # survives a restart, a config that heals, a hand edit's change event, and a
-# migration. Sourced by smoke-test.sh, which has the session's helpers.
+# migration. Sourced by boot-smoke-test-qemu.sh, which has the session's
+# helpers.
+#
+# When:    during the boot smoke test.
+# How:     sourced.
+# Started: on-audit/boot-smoke-test-qemu.sh.
 #
 # Guides: languages/BASH
 

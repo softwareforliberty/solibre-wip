@@ -37,8 +37,8 @@ source "${BASH_SOURCE[0]%/*}/lib/instance/instance.bash"
 source "${BASH_SOURCE[0]%/*}/lib/passed-full-run-record.sh"
 # shellcheck source=scripts/lib/run-at-parent-priority.sh
 source "${BASH_SOURCE[0]%/*}/lib/run-at-parent-priority.sh"
-# shellcheck source=scripts/mutation-steps.sh
-source "${BASH_SOURCE[0]%/*}/mutation-steps.sh"
+# shellcheck source=scripts/on-audit/mutation/steps-and-settings.sh
+source "${BASH_SOURCE[0]%/*}/on-audit/mutation/steps-and-settings.sh"
 
 # The folder of these scripts, absolute, for the helpers this file runs.
 SCRIPTS_DIR="$(cd -- "${BASH_SOURCE[0]%/*}" && pwd)"
@@ -470,7 +470,7 @@ readonly DESCRIBE_PROGRAMS='set -eu
     rm -f "${view}/Makefile"
     ln -s "$1" "${view}/Makefile"
     make -C "${view}" -s -j "$(nproc)" -f Makefile \
-      -f /os/scripts/mutation-describe.mk _print-build-descriptions \
+      -f /os/scripts/on-audit/mutation/describe-test-programs.mk _print-build-descriptions \
       OBJ="${work}/obj" TEST_OBJ="${work}/obj/tests/mull" PRUNE_BEFORE_BUILD= \
       TEST_CC_KEY= TESTDIR="${work}/test" TEST_CC="${cc}" TEST_CXX="${cxx}" \
       >"${work}/out/$2"
@@ -514,7 +514,7 @@ code_changed() {
 #   The base, then the path.
 comment_only_change() {
   case "$2" in
-    scripts/mutation-steps.sh | scripts/mutation-describe.mk)
+    scripts/on-audit/mutation/steps-and-settings.sh | scripts/on-audit/mutation/describe-test-programs.mk)
       ! code_changed "$1" "$2"
       ;;
     *) return 1 ;;
@@ -754,11 +754,11 @@ mutate_c_programs() {
     return 1
   fi
   kept="$(read_only "${VENV}/python" \
-    /os/scripts/mull_score.py check-list "${EQUIVALENT_MUTANTS}" \
+    /os/scripts/on-audit/mutation/score-mull-report.py check-list "${EQUIVALENT_MUTANTS}" \
     "${sources[@]}")" || return 1
   select_programs "$1" || return 1
   if ((${#programs[@]} > 0)); then
-    scorer="$(git hash-object scripts/mull_score.py)" || return 1
+    scorer="$(git hash-object scripts/on-audit/mutation/score-mull-report.py)" || return 1
     image="$(instance::image_id)" || return 1
     plan_builds
   fi
@@ -870,7 +870,7 @@ body_folder() {
 #   The script's status.
 smoke_test() {
   local out="${CLEANUP_DIR}/smoke-test.out" status=0
-  at_start_priority scripts/smoke-test.sh >"${out}" || status=$?
+  at_start_priority scripts/on-audit/boot-smoke-test-qemu.sh >"${out}" || status=$?
   cat -- "${out}"
   grep -E '^(  time  |boot [a-z0-9]+: [0-9]+ s$|smoke test: )' "${out}" \
     >>"${RESULTS}" || true

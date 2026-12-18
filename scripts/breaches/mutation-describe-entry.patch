@@ -1,5 +1,5 @@
-Rule: only the audit runs scripts/mutation-describe.mk
-Fails with: ==> only the audit runs scripts/mutation-describe.mk failed (
+Rule: only the audit runs scripts/on-audit/mutation/describe-test-programs.mk
+Fails with: ==> only the audit runs scripts/on-audit/mutation/describe-test-programs.mk failed (
 Reads: scripts/check-lines.sh
 diff --git a/scripts/breach-mutation-describe-entry.sh b/scripts/breach-mutation-describe-entry.sh
 new file mode 100644
@@ -9,4 +9,4 @@ index 00000000..64f98f50
 @@ -0,0 +1,3 @@
 +#!/usr/bin/env bash
 +# A breach: a script runs the description file.
-+make -f Makefile -f scripts/mutation-describe.mk _print-build-descriptions
++make -f Makefile -f scripts/on-audit/mutation/describe-test-programs.mk _print-build-descriptions

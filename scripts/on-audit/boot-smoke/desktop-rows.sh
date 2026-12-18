@@ -1,12 +1,16 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034,SC2154 # smoke-test.sh uses what it sets.
+# shellcheck disable=SC2034,SC2154 # boot-smoke-test-qemu.sh uses what it sets.
 # shellcheck disable=SC2016 # The guest expands the variables of the lines it sends.
 #
 # The smoke test's desktop rows (desktop R70): the desktop's identity, the
 # built-in user's folders and, in the second boot, what the dock, the menu bar
-# and the shortcuts do to the apps. Source it after smoke-display.sh and
-# smoke-windows.sh: it uses step_line, the window record's functions and the
+# and the shortcuts do to the apps. Source it after display-screendumps.sh and
+# window-steps.sh: it uses step_line, the window record's functions and the
 # references there.
+#
+# When:    during the boot smoke test.
+# How:     sourced.
+# Started: on-audit/boot-smoke-test-qemu.sh.
 #
 # Guides: languages/BASH
 
@@ -139,8 +143,8 @@ smoke::await_no_apps() {
 
 #######################################
 # Print "x y w h" of a named box of the desktop, in the pixels of the boot's
-# screen: desktop-boxes.txt holds each at scale 2, which boot 2 is, and boot 1's
-# screen of the same units is half of it.
+# screen: desktop-boxes.txt holds each at scale 2, which boot 2 is, and boot
+# 1's screen of the same units is half of it.
 # Arguments:
 #   The box's name.
 #######################################
@@ -504,9 +508,10 @@ smoke::browse_step() {
 }
 
 # R35, R3, R4, R7: Super+Shift+N makes a folder with its name in a field,
-# Super+A selects the name, `smoke` and Return replace it, Super+Backspace moves it to the Trash, and a
-# click on the sidebar's Trash shows it there, the screen matching `files-trash`
-# within 5 seconds; a click on `‹` goes back to Home.
+# Super+A selects the name, `smoke` and Return replace it, Super+Backspace
+# moves it to the Trash, and a click on the sidebar's Trash shows it there, the
+# screen matching `files-trash` within 5 seconds; a click on `‹` goes back to
+# Home.
 step_files_trash() {
   local deadline
   smoke::files_origin || return 1
@@ -604,10 +609,10 @@ smoke::files_origin_top() {
 }
 
 #######################################
-# Open a document of the user's downloads from Files: Files' tile focuses Files,
-# a click on its sidebar `Downloads` and a double click on the document's row
-# open it in the app, which runs with that one window, and the screen matches
-# the reference, within 30 seconds.
+# Open a document of the user's downloads from Files: Files' tile focuses
+# Files, a click on its sidebar `Downloads` and a double click on the
+# document's row open it in the app, which runs with that one window, and the
+# screen matches the reference, within 30 seconds.
 # Arguments:
 #   The row's box, the pattern of the app's line in the apps record, and the
 #   reference.
@@ -627,9 +632,9 @@ smoke::open_from_files() {
 }
 
 # text-editor R22, R41, Smoke test: Files' tile focuses Files; a click on its
-# sidebar `Downloads` and a double click on `notes.txt` open the document, which
-# shows in a window titled `notes.txt` holding both lines, Text Editor running,
-# focused, with that one window, within 30 seconds.
+# sidebar `Downloads` and a double click on `notes.txt` open the document,
+# which shows in a window titled `notes.txt` holding both lines, Text Editor
+# running, focused, with that one window, within 30 seconds.
 step_editor_open() {
   smoke::open_from_files row-notes \
     '^org\.solibre\.text-editor [0-9]+ running 1 1$' editor-notes
@@ -907,10 +912,11 @@ step_settings_dark() {
     && smoke::await_variant dark "${SETTINGS_ROW_SECONDS}"
 }
 
-# system-settings R11, R14, Smoke test: with System Settings stopped, a click on
-# the switch flips it in the worker at once and nothing else: 2 seconds later
-# the screen is dark with the switch off. Once it is continued the app answers,
-# the screen is light within 5 seconds and the stored variant's file holds
+# system-settings R11, R14, Smoke test: with System Settings stopped, a click
+# on the switch flips it in the worker at once and nothing else: 2 seconds
+# later the screen is dark with the switch off. Once it is continued the app
+# answers, the screen is light within 5 seconds and the stored variant's file
+# holds
 # `light` within 5 seconds.
 step_settings_hung() {
   local pid status=0

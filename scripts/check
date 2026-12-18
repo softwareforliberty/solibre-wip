@@ -1496,7 +1496,7 @@ boundary_rules() {
     scripts/check-lines.sh pass-tag "${pass_files[@]}"
   mapfile -t inputs_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' 'src/*/*/tests/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
-    ':!tools/inputtrace/*' ':!scripts/mutation-steps.sh' ':!scripts/check' \
+    ':!tools/inputtrace/*' ':!scripts/on-audit/mutation/steps-and-settings.sh' ':!scripts/check' \
     ':!tools/inputtrace/tests/*')
   host_check 'only the audit and the recorder run the inputs recorder' \
     scripts/check-lines.sh inputs-entry "${inputs_files[@]}"
@@ -1506,17 +1506,17 @@ boundary_rules() {
   mapfile -t inputs_leaf_files < <(files 'tools/inputtrace/*' ':!tools/inputtrace/tests/*')
   host_check 'the inputs recorder never names the store' \
     scripts/check-lines.sh inputs-leaf "${inputs_leaf_files[@]}"
-  # mutation-scope: only scripts/mutation-steps.sh assigns the check's
-  # settings and step scripts, and only scripts/audit sources it. The gate's
-  # own file spells the file's name to find it.
+  # mutation-scope: only scripts/on-audit/mutation/steps-and-settings.sh
+  # assigns the check's settings and step scripts, and only scripts/audit
+  # sources it. The gate's own file spells the file's name to find it.
   mapfile -t steps_home_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' 'src/*/*/tests/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
-    ':!scripts/mutation-steps.sh')
-  host_check 'only scripts/mutation-steps.sh sets the mutation settings' \
+    ':!scripts/on-audit/mutation/steps-and-settings.sh')
+  host_check 'only scripts/on-audit/mutation/steps-and-settings.sh sets the mutation settings' \
     scripts/check-lines.sh mutation-steps-home "${steps_home_files[@]}"
   mapfile -t steps_entry_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' 'src/*/*/tests/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh' ':!scripts/check')
-  host_check 'only the audit sources scripts/mutation-steps.sh' \
+  host_check 'only the audit sources scripts/on-audit/mutation/steps-and-settings.sh' \
     scripts/check-lines.sh mutation-steps-entry "${steps_entry_files[@]}"
   # Only scripts/check and scripts/audit source passed-full-run-record.sh
   # (gate-speed-3 R18); every native prefix the Makefile sets lies inside the
@@ -1544,18 +1544,19 @@ boundary_rules() {
   # tool and its tests name its path). The gate's own file spells the name.
   mapfile -t describe_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' 'src/*/*/tests/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh' ':!scripts/check' \
-    ':!scripts/mutation-describe.mk' ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' \
+    ':!scripts/on-audit/mutation/describe-test-programs.mk' ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' \
     ':!*.pam')
-  host_check 'only the audit runs scripts/mutation-describe.mk' \
+  host_check 'only the audit runs scripts/on-audit/mutation/describe-test-programs.mk' \
     scripts/check-lines.sh mutation-describe-entry "${describe_files[@]}"
-  # smoke-speed: only scripts/smoke-comparer.sh runs a compare step and names
-  # its own functions. The gate's own file spells them to find them.
+  # smoke-speed: only scripts/on-audit/boot-smoke/compare-screendumps.sh runs a
+  # compare step and names its own functions. The gate's own file spells them
+  # to find them.
   mapfile -t comparer_files < <(files 'scripts/smoke-*.sh' ':!scripts/breaches/*')
-  host_check 'only smoke-comparer.sh runs a compare step' \
+  host_check 'only compare-screendumps.sh runs a compare step' \
     scripts/check-lines.sh compare-step "${comparer_files[@]}"
-  host_check 'only smoke-comparer.sh names its private functions' \
+  host_check 'only compare-screendumps.sh names its private functions' \
     scripts/check-lines.sh comparer-entry "${comparer_files[@]}"
-  host_check 'only smoke-kmsg.sh reads the kernel log in a guest line' \
+  host_check 'only scan-kernel-log.sh reads the kernel log in a guest line' \
     scripts/check-lines.sh kmsg-scan "${comparer_files[@]}"
   # source-layout: only the three kind map readers open the map, and outside
   # each reader's file only its entry points are named; the Makefile and the

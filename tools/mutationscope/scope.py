@@ -15,9 +15,9 @@ from enum import Enum
 _EVERY_PATHS = frozenset(
     {
         "mull.yml",
-        "scripts/mull_score.py",
-        "scripts/mutation-describe.mk",
-        "scripts/mutation-steps.sh",
+        "scripts/on-audit/mutation/score-mull-report.py",
+        "scripts/on-audit/mutation/describe-test-programs.mk",
+        "scripts/on-audit/mutation/steps-and-settings.sh",
         "Dockerfile",
     }
 )

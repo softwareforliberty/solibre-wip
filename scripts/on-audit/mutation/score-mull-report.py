@@ -1,8 +1,13 @@
 """Score one C test program's Mull report, less the listed equivalent mutants.
 
+When:    the audit's C mutation tests, once per program, and its check of
+         the equivalent-mutant list.
+How:     run with the dev image's Python, in the dev container.
+Started: on-audit/mutation/steps-and-settings.sh, scripts/audit.
+
 Usage:
-  mull_score.py score REPORT PROGRAM LIST MINIMUM SOURCES
-  mull_score.py check-list LIST SOURCES...
+  score-mull-report.py score REPORT PROGRAM LIST MINIMUM SOURCES
+  score-mull-report.py check-list LIST SOURCES...
 
 score prints the result lines (test-scaffolding R19, R28) for Mull's Elements
 report of the program testing SOURCES, and exits 1 when the score is under
@@ -146,7 +151,7 @@ def read_or_empty(path: Path) -> str:
 
 def parse_arguments(argv: Sequence[str]) -> argparse.Namespace:
     """Return the command line's arguments, exiting with usage on a bad one."""
-    parser = argparse.ArgumentParser(prog="mull_score.py", description=__doc__)
+    parser = argparse.ArgumentParser(prog="score-mull-report.py", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
     score = commands.add_parser("score")
     score.add_argument("report", type=Path)

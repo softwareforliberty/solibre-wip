@@ -118,7 +118,7 @@ vendor: docker-image
 # Boot headless and check that init comes up.
 .PHONY: smoke-test
 smoke-test: build
-	scripts/smoke-test.sh
+	scripts/on-audit/boot-smoke-test-qemu.sh
 
 # Rewrite the renderer's reference images from the renderer as it is now, and
 # the smoke test's boxes from the windows' layouts (R42). Run it when a
@@ -1291,7 +1291,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     unit_source = $(addsuffix $(if $(call is_cxx,$(call unit_kind,$(1))),.cc,.c), \
         $(word 2,$(subst .objs/, ,$(1))))
     # The two names are read by the unit rule and by the audit's description
-    # of a program's build (scripts/mutation-describe.mk), so both see the
+    # of a program's build
+    # (scripts/on-audit/mutation/describe-test-programs.mk), so both see the
     # same prerequisites: $(call unit_prereqs,<kind>.objs/<source>) and the
     # order-only ones, the generated protocol headers.
     unit_prereqs = $(call unit_source,$(1)) $(call test_deps,$(call unit_kind,$(1))) \

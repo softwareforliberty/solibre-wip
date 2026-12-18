@@ -458,7 +458,7 @@ rule_regex() {
     scope-entry) printf 'tools[./]mutationscope[./][A-Za-z_]' ;;
     # Only the audit runs the description file, and the scope tool names its
     # path (mutation-scope-narrow R4).
-    mutation-describe-entry) printf 'mutation-describe[.]mk' ;;
+    mutation-describe-entry) printf 'describe-test-programs[.]mk' ;;
     # Only the three kind map readers open the map, and outside each reader's
     # file only its entry points are named (source-layout design, boundary
     # rules).
@@ -480,15 +480,16 @@ rule_regex() {
       ;;
     # The recorder never names the store (mutation-build-reuse design).
     inputs-leaf) printf 'tools[./]store' ;;
-    # Only scripts/mutation-steps.sh assigns the check's settings and step
-    # scripts, and only scripts/audit sources it (mutation-scope R4, R23).
+    # Only scripts/on-audit/mutation/steps-and-settings.sh assigns the check's
+    # settings and step scripts, and only scripts/audit sources it
+    # (mutation-scope R4, R23).
     mutation-steps-home)
       printf '^[[:space:]]*(readonly[[:space:]]+)?(MUTATION_MIN|MULL_TIMEOUT_MS|'
       printf 'MULL_CC|MULL_CXX|EQUIVALENT_MUTANTS|MULL_KEY|MULL_PROGRAM|'
       printf 'PLAN_BUILDS|MULL_SCORE|PRINT_PROGRAMS)='
       ;;
     mutation-steps-entry)
-      printf '(^|[;&|({[:space:]])(source|[.])[[:space:]]+[^#]*mutation-steps[.]sh'
+      printf '(^|[;&|({[:space:]])(source|[.])[[:space:]]+[^#]*steps-and-settings[.]sh'
       ;;
     # Only scripts/check and scripts/audit source passed-full-run-record.sh
     # (gate-speed-3 R18).
@@ -501,12 +502,14 @@ rule_regex() {
     native-prefix-in-checkout)
       printf '_NATIVE_PREFIX[[:space:]]*:?='
       ;;
-    # Only scripts/smoke-comparer.sh runs a compare step, and names its
-    # private functions and globals (smoke-speed design, boundary rules).
+    # Only scripts/on-audit/boot-smoke/compare-screendumps.sh runs a compare
+    # step, and names its private functions and globals (smoke-speed design,
+    # boundary rules).
     compare-step) printf 'instance::step[[:space:]]+compare([^[:alnum:]_-]|$)' ;;
     comparer-entry) printf '_smoke_comparer::|_SMOKE_COMPARER_' ;;
-    # Only scripts/smoke-kmsg.sh reads the kernel log in a guest line; a line
-    # that only names the path is no read (smoke-speed design).
+    # Only scripts/on-audit/boot-smoke/scan-kernel-log.sh reads the kernel log
+    # in a guest line; a line that only names the path is no read (smoke-speed
+    # design).
     kmsg-scan)
       printf '<[[:space:]]*/virtual/devices/kmsg'
       printf '|cat[[:space:]][^|;#]*/virtual/devices/kmsg'
@@ -836,13 +839,14 @@ rule_allowed() {
       esac
       ;;
     # The time line libraries and the Step sandbox, and every comment.
-    # Out of step-log's scope, so disabled for smoke-test.sh alone. Fix:
-    # smoke-test.sh prints its boot lines through step-timing-and-reports.sh.
+    # Out of step-log's scope, so disabled for boot-smoke-test-qemu.sh alone.
+    # Fix: boot-smoke-test-qemu.sh prints its boot lines through
+    # step-timing-and-reports.sh.
     time-line-format)
       case "$2" in
         scripts/lib/step-timing-and-reports.sh | */scripts/lib/step-timing-and-reports.sh | \
           scripts/lib/time-lines-for-sh.sh | */scripts/lib/time-lines-for-sh.sh | \
-          scripts/smoke-test.sh | */scripts/smoke-test.sh | \
+          scripts/on-audit/boot-smoke-test-qemu.sh | */scripts/on-audit/boot-smoke-test-qemu.sh | \
           docker/step-sandbox/* | */docker/step-sandbox/*) printf '.' ;;
         *) printf '%s' "${COMMENT_LINE}" ;;
       esac
@@ -855,14 +859,14 @@ rule_allowed() {
     # The comparer's own file, and every comment.
     compare-step | comparer-entry)
       case "$2" in
-        scripts/smoke-comparer.sh | */scripts/smoke-comparer.sh) printf '.' ;;
+        scripts/on-audit/boot-smoke/compare-screendumps.sh | */scripts/on-audit/boot-smoke/compare-screendumps.sh) printf '.' ;;
         *) printf '%s' "${COMMENT_LINE}" ;;
       esac
       ;;
     # The scan builders' file, and every comment.
     kmsg-scan)
       case "$2" in
-        scripts/smoke-kmsg.sh | */scripts/smoke-kmsg.sh) printf '.' ;;
+        scripts/on-audit/boot-smoke/scan-kernel-log.sh | */scripts/on-audit/boot-smoke/scan-kernel-log.sh) printf '.' ;;
         *) printf '%s' "${COMMENT_LINE}" ;;
       esac
       ;;
