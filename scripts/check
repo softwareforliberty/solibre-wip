@@ -826,12 +826,11 @@ tidy_owner() {
   printf '%s\n' "${CHECKOUT_SUFFIX:+${CHECKOUT_SUFFIX#-}}" | sed 's/^$/main/'
 }
 
-# Prints the folder, in the build tree, of the gate's test programs, as
-# scripts/lib/gate-test-folder.sh names it: the same for every checkout (R44).
-# Globals:
-#   CHECKOUT_SUFFIX
+# Prints the folder, in the build tree, of the gate's test programs: the same
+# for every checkout (R44), as the Makefile's GATE_FOLDER and scripts/audit
+# name it.
 gate_test_folder() {
-  sh scripts/lib/gate-test-folder.sh "${CHECKOUT_SUFFIX}"
+  printf 'build/obj/tests/gate\n'
 }
 
 # In the vibes gate's copy, gives each tracked file the time it has in the

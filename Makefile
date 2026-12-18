@@ -9,25 +9,13 @@
 SHELL := /bin/sh
 .SHELLFLAGS := -eu -c
 
-# The checkout's suffix: empty for the main checkout, "-<name>-<hash6>" for a
-# linked worktree. Docker names no longer use it (scripts/lib/docker-names.sh
-# forms them); only scripts/lib/gate-test-folder.sh is given it. A goal that
-# starts with _ runs in the container, which has no Docker and no .git, so
-# there the helper never runs. Make 3.81 has no .SHELLSTATUS, so a failed
-# helper shows as a "!", which no suffix holds. A lookup as make reads itself
-# is no run, so the helpers print no start and end lines (SCRIPT_LOG=off).
-ifeq ($(filter _%,$(MAKECMDGOALS)),)
-    CHECKOUT_SUFFIX := $(shell SCRIPT_LOG=off sh scripts/lib/checkout-suffix.sh || echo !)
-    ifneq ($(findstring !,$(CHECKOUT_SUFFIX)),)
-        $(error scripts/lib/checkout-suffix.sh failed)
-    endif
-    # The folder of the checkout's test programs, which the gate, test-one and
-    # the goals that rewrite references and seeds all build in (shared-store
-    # R25). Only the host needs it: the container is told.
-    GATE_FOLDER = $(shell SCRIPT_LOG=off sh scripts/lib/gate-test-folder.sh '$(CHECKOUT_SUFFIX)')
-else
-    CHECKOUT_SUFFIX :=
-endif
+# The folder of the checkout's test programs, which the gate, test-one and
+# the goals that rewrite references and seeds all build in (shared-store
+# R25): the same in every checkout, the main one included, so the coverage
+# objects, which name their folder, can come from the compiler cache another
+# checkout filled (gate-speed R10, two-instances R44). scripts/check and
+# scripts/audit name it too.
+GATE_FOLDER := build/obj/tests/gate
 
 # Every vendor package is a directory holding a get.sh. Each one's src/ is a
 # folder of the store's volume (case-sensitive ext4, and much faster than the

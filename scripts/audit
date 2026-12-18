@@ -124,10 +124,9 @@ dev() {
 }
 
 # Prints the folder, in the build tree, of the gate's test programs, as the
-# step sees it, which scripts/lib/gate-test-folder.sh names, as scripts/check
-# does.
+# step sees it: the Makefile's GATE_FOLDER, which scripts/check names too.
 gate_folder() {
-  printf '/os/%s\n' "$(sh scripts/lib/gate-test-folder.sh '')"
+  printf '/os/build/obj/tests/gate\n'
 }
 
 # Runs a command in a read-only step, offline, with the repository at /os:

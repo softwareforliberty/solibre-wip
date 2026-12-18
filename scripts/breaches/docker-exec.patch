@@ -1,11 +1,11 @@
 Rule: only Instance execs into a container
 Fails with: ==> only Instance execs into a container failed (
 Reads: scripts/check-lines.sh
-diff --git a/scripts/lib/gate-test-folder.sh b/scripts/lib/gate-test-folder.sh
---- a/scripts/lib/gate-test-folder.sh
-+++ b/scripts/lib/gate-test-folder.sh
-@@ -34,3 +34,4 @@
- . "$(dirname -- "$0")/script-log.sh"
- script_log_start "$@"
- main "$@"
+diff --git a/scripts/by-hand/run-clang-tidy-on-files.sh b/scripts/by-hand/run-clang-tidy-on-files.sh
+--- a/scripts/by-hand/run-clang-tidy-on-files.sh
++++ b/scripts/by-hand/run-clang-tidy-on-files.sh
+@@ -56,3 +56,4 @@
+   script_log_start "$@"
+   main "$@"
+ fi
 +docker exec some-container true
