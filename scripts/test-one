@@ -18,6 +18,10 @@
 #     last build recorded them.
 # With no test, it lists the test programs and what each tests.
 #
+# Exits 0 when every test passes, 1 when one fails, 2 for a usage error or a
+# name that matches no test, and 3 when the tests didn't build or collect, so
+# ran nothing: never 1, since a test that hasn't run isn't red.
+#
 # The programs are built in the gate's folder, which holds only key files and
 # links (shared-store R25), and run with their counters in the run's own
 # folder and no record read or written, so a run never meets a gate run's.
@@ -61,18 +65,43 @@ programs_of() {
   esac
 }
 
-# Builds and runs the given test programs in the gate's folder, reading and
-# writing no record (R27).
+# Builds the given test programs in the gate's folder, then runs them, reading
+# and writing no record (R27). Returns 3 when they don't build, since a test
+# that didn't compile hasn't run and so isn't red, and 1 when one fails.
 run_programs() {
+  # shellcheck disable=SC2016 # The container's shell expands these.
+  if ! dev_obj sh -c 'make -s _test-one-build T="$1" TEST_OBJ="$2"' \
+    sh "$*" "$(gate_test_folder)"; then
+    trim_store || true
+    printf '%s\n' "test-one: the tests didn't build, so this isn't red: finish the stub they call" >&2
+    script_log_reason 'the tests did not build'
+    return 3
+  fi
   # shellcheck disable=SC2016 # The container's shell expands these.
   trimmed_after dev_obj sh -c \
     'make -s _test-one T="$1" TESTDIR="$(mktemp -d)" TEST_OBJ="$2"' \
-    sh "$*" "$(gate_test_folder)"
+    sh "$*" "$(gate_test_folder)" || return 1
 }
 
-# Runs the given Python test files or folders, quietly.
+# Runs the given Python test files or folders, quietly. Returns 2 when a name
+# matches no test or a file holds none, 3 when the tests didn't collect, as a
+# file that doesn't import, and 1 when one fails.
 run_python() {
-  dev_obj /opt/solibre-python/bin/python -m pytest -q -p no:cacheprovider "$@"
+  local status=0
+  dev_obj /opt/solibre-python/bin/python -m pytest -q -p no:cacheprovider "$@" \
+    || status=$?
+  case "${status}" in
+    4 | 5)
+      script_log_reason 'a name matches no Python test'
+      return 2
+      ;;
+    2)
+      printf '%s\n' "test-one: the Python tests didn't collect, so this isn't red: finish the stub they call" >&2
+      script_log_reason 'the Python tests did not collect'
+      return 3
+      ;;
+    *) return "${status}" ;;
+  esac
 }
 
 main() {
@@ -122,20 +151,24 @@ main() {
         ;;
     esac
   done
-  local status=0 program unique=() started="${SECONDS}"
+  local status=0 program unique=()
   for program in "${programs[@]}"; do
     [[ -n "${wanted[${program}]+set}" ]] || unique+=("${program}")
     wanted[${program}]=1
   done
-  # The run between its start and end lines, as the gate's steps print them.
-  step::start scripts/test-one >&2
+  # The highest status of the two runs: a usage error over tests that didn't
+  # build, and those over a failed test.
+  local part
   if ((${#python[@]} > 0)); then
-    run_python "${python[@]}" || status=1
+    part=0
+    run_python "${python[@]}" || part=$?
+    ((part <= status)) || status="${part}"
   fi
   if ((${#unique[@]} > 0)); then
-    run_programs "${unique[@]}" || status=1
+    part=0
+    run_programs "${unique[@]}" || part=$?
+    ((part <= status)) || status="${part}"
   fi
-  step::end scripts/test-one "${status}" "${started}" >&2
   return "${status}"
 }
 
