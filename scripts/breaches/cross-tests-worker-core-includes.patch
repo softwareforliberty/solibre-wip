@@ -1,6 +1,6 @@
 Rule: The worker's core flags name no toolkit path
 Fails with: ==> the cross tests are built in one place failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/Makefile b/Makefile
 index b73f38e5..a5e8c0b2 100644
 --- a/Makefile

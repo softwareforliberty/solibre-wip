@@ -1,6 +1,6 @@
 Rule: Spreadsheet's core names only the toolkit's include folder
 Fails with: ==> the cross tests are built in one place failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/Makefile b/Makefile
 index b73f38e5..c12caf9d 100644
 --- a/Makefile

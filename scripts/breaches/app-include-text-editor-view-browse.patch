@@ -1,6 +1,6 @@
 Rule: Text Editor names Files' browse entry headers only in its run and main.cc, view files included
 Fails with: ==> the apps use only the public toolkit API failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/applications/org.solibre.text-editor/breach_view.cc b/src/applications/org.solibre.text-editor/breach_view.cc
 new file mode 100644
 index 00000000..f1135c81

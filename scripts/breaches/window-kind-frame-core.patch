@@ -1,6 +1,6 @@
 Rule: No display core file but windows.cc compares a kind with kNormal
 Fails with: ==> one frame predicate in the display core failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/services/org.solibre.display/display-core/core/breach_frame.cc b/src/services/org.solibre.display/display-core/core/breach_frame.cc
 new file mode 100644
 index 00000000..97c94746

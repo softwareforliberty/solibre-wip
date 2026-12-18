@@ -1,6 +1,6 @@
 Rule: The toolkit's core/ names nothing of sys/
 Fails with: ==> toolkit layers include only what their layer allows failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/libraries/org.solibre.toolkit/core/breach_sys.h b/src/libraries/org.solibre.toolkit/core/breach_sys.h
 new file mode 100644
 index 00000000..a808a2e9

@@ -1,6 +1,6 @@
 Rule: Only the toolkit-worker kind's flags name both the worker's folder and the toolkit's
 Fails with: ==> the cross tests are built in one place failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/Makefile b/Makefile
 index b73f38e5..9bca2258 100644
 --- a/Makefile

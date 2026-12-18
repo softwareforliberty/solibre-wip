@@ -1,6 +1,6 @@
 Rule: an app manifest's About values follow the Manifest's rules, a URL starting https://
 Fails with: ==> app manifests failed (
-Reads: scripts/check-app-manifests.sh
+Reads: scripts/on-commit/1-rules/lib/check-app-manifests.sh
 diff --git a/src/applications/org.solibre.breach/manifest.kdl b/src/applications/org.solibre.breach/manifest.kdl
 new file mode 100644
 index 0000000..1111111

@@ -1,6 +1,6 @@
 Rule: No app names Super_L's keysym or ModifierKeys
 Fails with: ==> no app tracks the modifier keys failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/applications/org.solibre.files/core/breach_modifiers.h b/src/applications/org.solibre.files/core/breach_modifiers.h
 new file mode 100644
 index 00000000..b3979c1c
