@@ -1491,36 +1491,45 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	$(RECORDS) todo $(RECORD_ARGS) $(addsuffix .key,$(1))))
     endef
 
-    # Runs each test program given, $(1), that has no pass record: it gets
-    # counters of its own, in the run's folder, read from there, and a record
-    # only when it passes. Given gcovr's options, $(2), a program also writes
-    # its coverage, cov.json, which goes into its record for the report to
-    # merge. The counters' names are those of the stage the object was compiled
-    # in, so the run strips the stage's folders from them (GCOV_PREFIX_STRIP),
-    # and never writes the store but for the record (shared-store R23).
+    # The test programs given, $(1), whose tests time themselves or what they
+    # wait for, so that load beside them would fail them: those whose own
+    # source reads a clock, sleeps or sets an alarm, or includes a test helper
+    # that does. They run alone (scripts/during-make/test-run-programs.sh).
+    TIMED_TEST_CODE = steady_clock|system_clock|high_resolution_clock|clock_gettime|CLOCK_MONOTONIC|getloadavg|sleep_for|usleep|nanosleep|[^_a-zA-Z](sleep|alarm) *\(
+    TIMED_TEST_HELPERS = $(notdir $(shell grep -lE '$(TIMED_TEST_CODE)' \
+        $$(find tests/support src -path '*tests/*' -name '*.h')))
+    timed_test_sources = $(shell grep -lE '$(TIMED_TEST_CODE)|\#include "([^"]*/)?($(subst $(space),|,$(strip $(TIMED_TEST_HELPERS))))"' \
+        $(sort $(foreach p,$(1),$(firstword $(call test_sources,$(p))))))
+    timed_tests = $(foreach s,$(call timed_test_sources,$(1)), \
+        $(foreach p,$(1),$(if $(filter $(s),$(firstword $(call test_sources,$(p)))),$(p))))
+
+    # Runs each test program given, $(1), that has no pass record, by
+    # test-run-programs.sh: as many at once as there are processors, then the
+    # timed ones alone. Each gets counters of its own, in the run's folder,
+    # read from there, and a record only when it passes. Given $(2), gcovr's
+    # gcov, or `gcov` for gcovr's own, a program also writes its coverage,
+    # cov.json, which goes into its record for the report to merge. The
+    # counters' names are those of the stage the object was compiled in, so
+    # the run strips the stage's folders from them (GCOV_PREFIX_STRIP), and
+    # never writes the store but for the record (shared-store R23).
     COUNTERS_STRIP = $(words $(subst /, ,$(STORE)/stage/x))
     # Each program run prints a time line, which the gate's log keeps under
     # the tests step, and so does the count a pass record let skip, so the
     # log shows where the step's time went (step-log's format).
     time_line = printf '[%s] ok: %s (%d s)\n' "$$(date '+%Y-%m-%d %H:%M:%S')"
+    TEST_JOBS ?=
+    TEST_RUNNER = TEST_OBJ='$(TEST_OBJ)' TESTDIR='$(TESTDIR)' \
+        COUNTERS_STRIP=$(COUNTERS_STRIP) TEST_JOBS='$(TEST_JOBS)' \
+        scripts/during-make/test-run-programs.sh
     define run_tests
 	todo="$$($(call to_run,$(1),$(2)))" || exit 1; \
 	set -- $$todo; \
 	$(time_line) "tests $$# run, $$(($(words $(1)) - $$#)) passed before" 0; \
-	for k in $$todo; do \
-	  began=$$(date +%s); \
-	  t="$${k%.key}"; c="$(RUN_FOLDER)/$${t#$(TEST_OBJ)/}"; \
-	  rm -rf "$$c" "$$c.cov"; \
-	  $(STORE_TOOL) notes --program "$$k" --into "$$c" || exit 1; \
-	  GCOV_PREFIX="$$c" GCOV_PREFIX_STRIP=$(COUNTERS_STRIP) \
-	    $$t $(TESTDIR) || exit 1; \
-	  $(if $(2),mkdir -p "$$c.cov" && gcovr $(2) --fail-under-branch 0 \
-	    --json "$$c.cov/cov.json" "$$c" >/dev/null 2>"$$c.cov/err" \
-	    || { cat "$$c.cov/err"; exit 1; };) \
-	  $(if $(SOLIBRE_IMAGE_ID),$(RECORDS) pass "$$k" $(RECORD_ARGS) \
-	    $(if $(2),--file "$$c.cov/cov.json") || exit 1;) \
-	  $(time_line) "test $${t#$(TEST_OBJ)/}" $$(($$(date +%s) - began)); \
-	done
+	printf '%s\n' $$todo | COUNTERS_INTO='$(RUN_FOLDER)' NOTES=1 \
+	  RUN_ALONE='$(strip $(call timed_tests,$(patsubst $(TEST_OBJ)/%,%,$(1))))' \
+	  GCOVR=$(if $(2),1) GCOV_TOOL='$(filter-out gcov,$(2))' \
+	  SOLIBRE_IMAGE_ID='$(SOLIBRE_IMAGE_ID)' TEST_DATA_SUM='$(TEST_DATA_SUM)' \
+	  STORE_TOOL='$(STORE_TOOL)' $(TEST_RUNNER)
     endef
 
     # Each test program takes the directory it may write under. Then gcovr
@@ -1626,7 +1635,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     .PHONY: _c-tests
     _c-tests: _c-test-build | _prune-tests _references $(TEST_OBJ)/test-data.sum
-	$(call run_tests,$(addprefix $(TEST_OBJ)/,$(C_PROGRAMS_RUN)),--root .)
+	$(call run_tests,$(addprefix $(TEST_OBJ)/,$(C_PROGRAMS_RUN)),gcov)
 	$(call run_tests,$(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN)),)
 	$(if $(C_PROGRAMS_RUN),$(call coverage,$(addprefix $(TEST_OBJ)/,$(C_PROGRAMS_RUN)),c))
 	$(if $(and $(TEST_ALL),$(CXX_PROGRAMS_RUN)),$(MAKE) _cxx-coverage TEST_OBJ=$(TEST_OBJ)-cov \
@@ -1642,7 +1651,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     .PHONY: _cxx-coverage
     _cxx-coverage: _cxx-coverage-build | _prune-tests _references $(TEST_OBJ)/test-data.sum
-	$(call run_tests,$(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN)),--root . --gcov-executable 'llvm-cov-18 gcov')
+	$(call run_tests,$(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN)),llvm-cov-18 gcov)
 	$(call coverage,$(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN)),cxx)
 
     .PHONY: _print-test-programs
@@ -1694,13 +1703,15 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     _test-one-build: | _references
 	$(MAKE) -s _c-test-programs 'TEST_PROGRAMS=$(T)' PRUNE_BEFORE_BUILD=
 
-    # Builds the test programs in T, then runs each in turn. Once they are
+    # Builds the test programs in T, then runs them as run_tests does. Once they are
     # built it makes the file BUILT names, when given, so test-one can tell a
     # build that failed from a test that failed in one make run.
     .PHONY: _test-one
     _test-one: _test-one-build
 	$(if $(BUILT),: >'$(BUILT)')
-	. scripts/lib/remove-what-a-run-made.sh && cleanup_init && for t in $(T); do GCOV_PREFIX="$$CLEANUP_DIR" GCOV_PREFIX_STRIP=$(COUNTERS_STRIP) $(TEST_OBJ)/$$t $(TESTDIR) || exit 1; echo "passed: $$t"; done
+	. scripts/lib/remove-what-a-run-made.sh && cleanup_init && \
+	printf '$(TEST_OBJ)/%s\n' $(T) | COUNTERS_INTO="$$CLEANUP_DIR" PASSED_LINES=1 \
+	  RUN_ALONE='$(strip $(call timed_tests,$(T)))' $(TEST_RUNNER)
 
     # The tools' Python tests run unless PYTHON_TESTS is empty, as the gate
     # makes it for a change that touches none of their inputs (scripts/on-commit/gate.bash's
