@@ -1,4 +1,4 @@
-# Settings for the gitleaks scan in scripts/check.
+# Settings for the gitleaks scan in scripts/on-commit/gate.bash.
 #
 # build/ holds generated output (the kernel tree, the objects and the disk
 # image), which is ignored by git and large. Scanning it dominated the

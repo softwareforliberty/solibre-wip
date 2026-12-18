@@ -1,6 +1,6 @@
 Rule: no tracked path outside vendor names server or daemon
 Fails with: ==> service naming failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/docs/breach-server-path.txt b/docs/breach-server-path.txt
 new file mode 100644
 index 00000000..99f51994

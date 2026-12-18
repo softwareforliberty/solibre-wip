@@ -20,7 +20,7 @@
 set -euo pipefail
 
 # shellcheck source=/dev/null # The gate's functions, checked with it.
-source "$(dirname -- "${BASH_SOURCE[0]}")/../check"
+source "$(dirname -- "${BASH_SOURCE[0]}")/../on-commit/gate.bash"
 
 readonly TIDY_ONE_USAGE='usage: scripts/by-hand/run-clang-tidy-on-files.sh <file.cc>...'
 

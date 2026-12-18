@@ -3,13 +3,13 @@
 # Task: formats and lints the files given, as each one is written
 #
 # Format and lint the files given, as each one is written: the per-file
-# checks of scripts/check, with the same tools and configs, as steps of the
+# checks of scripts/on-commit/gate.bash, with the same tools and configs, as steps of the
 # checkout's instance. Formatting is rewritten rather than reported. What
 # needs the whole project, such as compiling, clang-tidy, cppcheck, mypy, the
-# boundary rules and the tests, stays with scripts/check, which runs it on
+# boundary rules and the tests, stays with scripts/on-commit/gate.bash, which runs it on
 # every commit.
 #
-# Usage: scripts/check-file <path>...
+# Usage: scripts/on-file-write/check-one-file.bash <path>...
 #
 # Each path is from the repository root. A file no check covers passes, and
 # so does an ignored one. It prints nothing when every check passes, and each
@@ -23,7 +23,7 @@
 set -euo pipefail
 
 # shellcheck source=/dev/null # The gate's functions, checked with it.
-source "$(dirname -- "${BASH_SOURCE[0]}")/check"
+source "$(dirname -- "${BASH_SOURCE[0]}")/../on-commit/gate.bash"
 
 # Runs one check, printing its output only when it fails: unlike the gate's
 # check, a pass prints nothing.
@@ -115,7 +115,7 @@ in_cxx_folder() {
 main() {
   cd -- "$(git rev-parse --show-toplevel)"
 
-  # The files of each kind, as scripts/check sorts them: clang-format takes
+  # The files of each kind, as scripts/on-commit/gate.bash sorts them: clang-format takes
   # C sources and headers outside the C++ folders and C++ ones inside them,
   # and flawfinder C sources outside them and every C++ file inside them.
   local path dockerfiles=() clang_files=() risky_files=() yaml_files=()
@@ -191,7 +191,7 @@ main() {
 # Runs only when executed, so the tests can source the functions.
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   # shellcheck source=scripts/lib/script-log.sh
-  . "$(dirname -- "$0")/lib/script-log.sh"
+  . "$(dirname -- "$0")/../lib/script-log.sh"
   script_log_start --top "$@"
   main "$@"
 fi

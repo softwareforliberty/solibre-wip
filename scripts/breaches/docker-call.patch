@@ -1,6 +1,6 @@
 Rule: only Instance and the image builder call docker
 Fails with: ==> only Instance and the image builder call docker failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/scripts/by-hand/prune-gone-checkout-instances.sh b/scripts/by-hand/prune-gone-checkout-instances.sh
 --- a/scripts/by-hand/prune-gone-checkout-instances.sh
 +++ b/scripts/by-hand/prune-gone-checkout-instances.sh

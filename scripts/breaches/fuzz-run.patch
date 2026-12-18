@@ -1,9 +1,9 @@
 Rule: only the fuzz runner runs, replays or merges a fuzz corpus
 Fails with: ==> only the fuzz runner runs, replays or merges a fuzz corpus failed (
-Reads: scripts/check-lines.sh
-diff --git a/scripts/audit b/scripts/audit
---- a/scripts/audit
-+++ b/scripts/audit
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/scripts/on-audit/audit.bash b/scripts/on-audit/audit.bash
+--- a/scripts/on-audit/audit.bash
++++ b/scripts/on-audit/audit.bash
 @@ -944,3 +944,5 @@
    script_log_start --top "$@"
    main "$@"

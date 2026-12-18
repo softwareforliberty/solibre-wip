@@ -1,6 +1,6 @@
 Rule: no source glob reaches a bundle's tests
 Fails with: ==> source globs leave out tests failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/commands/org.solibre.sandbox/breach-glob.mk b/src/commands/org.solibre.sandbox/breach-glob.mk
 new file mode 100644
 index 00000000..1c094a18

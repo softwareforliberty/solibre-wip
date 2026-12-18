@@ -1,6 +1,6 @@
 Rule: only the image builder exports a root filesystem
 Fails with: ==> only the image builder exports a root filesystem failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/scripts/breach-rootfs.sh b/scripts/breach-rootfs.sh
 new file mode 100644
 index 00000000..5718263d

@@ -1,6 +1,6 @@
 Rule: the fuzz runner core imports only pure modules
 Fails with: ==> the fuzz runner core imports only pure modules failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/tools/fuzzcheck/core.py b/tools/fuzzcheck/core.py
 --- a/tools/fuzzcheck/core.py
 +++ b/tools/fuzzcheck/core.py

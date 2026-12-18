@@ -1,6 +1,6 @@
 Rule: only the stored variant's test names the config library among the display's tests
 Fails with: ==> only the core stored variant names the config library failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/services/org.solibre.display/tests/display-core/core/breach.cc b/src/services/org.solibre.display/tests/display-core/core/breach.cc
 new file mode 100644
 index 0000000..1111111

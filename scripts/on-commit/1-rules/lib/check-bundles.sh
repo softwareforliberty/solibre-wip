@@ -20,9 +20,9 @@
 set -euo pipefail
 
 # shellcheck source=scripts/lib/kind-map.bash
-source "${BASH_SOURCE[0]%/*}/lib/kind-map.bash"
+source "${BASH_SOURCE[0]%/*}/../../../lib/kind-map.bash"
 # shellcheck source=scripts/lib/make-reader.bash
-source "${BASH_SOURCE[0]%/*}/lib/make-reader.bash"
+source "${BASH_SOURCE[0]%/*}/../../../lib/make-reader.bash"
 
 readonly USAGE='usage: check-bundles.sh kinds|tests-in-image|visibility|app-links|links'
 readonly KINDS=' applications services commands libraries fonts internal '
@@ -408,6 +408,6 @@ main() {
 }
 
 # shellcheck source=scripts/lib/script-log.sh
-. "$(dirname -- "$0")/lib/script-log.sh"
+. "$(dirname -- "$0")/../../../lib/script-log.sh"
 script_log_start "$@"
 main "$@"

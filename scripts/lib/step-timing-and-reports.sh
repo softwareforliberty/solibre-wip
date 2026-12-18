@@ -6,7 +6,7 @@
 #
 # When:    whenever a script below needs it; never run alone by a person.
 # How:     sourced.
-# Used by: scripts/check, scripts/audit, lib/instance/instance.bash.
+# Used by: scripts/on-commit/gate.bash, scripts/on-audit/audit.bash, lib/instance/instance.bash.
 #
 #   [2026-12-02 02:34:05] start: gate
 #   [2026-12-02 03:33:05] ok: gate (3540 s)

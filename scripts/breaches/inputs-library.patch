@@ -1,6 +1,6 @@
 Rule: only the audit and the recorder run the inputs recorder
 Fails with: ==> only the audit and the recorder run the inputs recorder failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/tools/store/unit_records.py b/tools/store/unit_records.py
 --- a/tools/store/unit_records.py
 +++ b/tools/store/unit_records.py

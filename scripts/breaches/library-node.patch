@@ -1,6 +1,6 @@
 Rule: a library manifest holds one library node of the Library manifest form
 Fails with: ==> library visibility failed (
-Reads: scripts/check-bundles.sh scripts/lib/kind-map.bash config/kind-map.txt
+Reads: scripts/on-commit/1-rules/lib/check-bundles.sh scripts/lib/kind-map.bash config/kind-map.txt
 diff --git a/src/libraries/org.freetype/manifest.kdl b/src/libraries/org.freetype/manifest.kdl
 index 20c471a1..e16bbe29 100644
 --- a/src/libraries/org.freetype/manifest.kdl

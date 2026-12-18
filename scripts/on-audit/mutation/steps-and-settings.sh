@@ -6,11 +6,11 @@
 # minimum score, Mull's timeout and compilers, the equivalent-mutant list, and
 # the text of the scripts the check's steps run. A change to this file, but
 # for comment and blank lines, takes up every C test program. It holds these
-# variables and nothing else, and only scripts/audit sources it.
+# variables and nothing else, and only scripts/on-audit/audit.bash sources it.
 #
 # When:    the audit's C mutation tests, and by-hand/run-mutation-tests.sh.
 # How:     sourced.
-# Started: scripts/audit.
+# Started: scripts/on-audit/audit.bash.
 #
 # Usage: source scripts/on-audit/mutation/steps-and-settings.sh
 #

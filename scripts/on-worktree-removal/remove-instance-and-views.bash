@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
-# Task: removes what scripts/check started for a throwaway tree
+# Task: removes what scripts/on-commit/gate.bash started for a throwaway tree
 #
-# Remove what scripts/check started for a throwaway tree (two-instances R32):
+# Remove what scripts/on-commit/gate.bash started for a throwaway tree (two-instances R32):
 # vibes runs it in its gate's copy and in rules-bite's, just before removing the
 # copy, and bin/remove-worktree in each worktree the skills remove.
 #
@@ -14,7 +14,7 @@
 # empty, or a copy that names itself as its checkout, it removes nothing. Docker
 # is reached through scripts/instance alone.
 #
-# Usage: scripts/check-cleanup
+# Usage: scripts/on-worktree-removal/remove-instance-and-views.bash
 #
 # Guides: languages/BASH
 
@@ -74,7 +74,7 @@ main() {
       || script_skip 'the copy names itself as its checkout; nothing to remove'
     # A gate's copy lints for its checkout, so it has no list of its own.
     # The gate view is kept for the next copy; what --only and rules-bite's
-    # copies built, in a view of their own (scripts/check's
+    # copies built, in a view of their own (scripts/on-commit/gate.bash's
     # take_checkout_times), is emptied.
     script_log_note 'a gate copy: emptying the only/ view, keeping the gate view'
     INSTANCE_SIDE_RUN=1 instance_command empty-view
@@ -89,7 +89,7 @@ main() {
 # Runs only when executed, so the tests can source the functions.
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   # shellcheck source=scripts/lib/script-log.sh
-  . "$(dirname -- "$0")/lib/script-log.sh"
+  . "$(dirname -- "$0")/../lib/script-log.sh"
   script_log_start --top "$@"
   main "$@"
 fi

@@ -1,6 +1,6 @@
 Rule: the toolkit's core/ names no public header but error.h and types.h, grid.h included
 Fails with: ==> toolkit layers include only what their layer allows failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/libraries/org.solibre.toolkit/core/breach_grid.h b/src/libraries/org.solibre.toolkit/core/breach_grid.h
 new file mode 100644
 index 0000000..1111111

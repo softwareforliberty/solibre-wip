@@ -1,6 +1,6 @@
 Rule: only the audit sources scripts/on-audit/mutation/steps-and-settings.sh
 Fails with: ==> only the audit sources scripts/on-audit/mutation/steps-and-settings.sh failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/scripts/breach-mutation-steps-entry.sh b/scripts/breach-mutation-steps-entry.sh
 new file mode 100644
 index 00000000..51a303ac

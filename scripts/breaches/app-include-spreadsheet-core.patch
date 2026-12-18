@@ -1,6 +1,6 @@
 Rule: Spreadsheet's core names standard headers and its own alone
 Fails with: ==> the apps use only the public toolkit API failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/applications/org.solibre.spreadsheet/core/breach.h b/src/applications/org.solibre.spreadsheet/core/breach.h
 new file mode 100644
 index 0000000..1111111

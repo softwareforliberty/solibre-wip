@@ -1,6 +1,6 @@
 Rule: the display programs never link the toolkit
 Fails with: ==> bundle links failed (
-Reads: scripts/check-bundles.sh scripts/lib/kind-map.bash scripts/lib/make-reader.bash config/kind-map.txt
+Reads: scripts/on-commit/1-rules/lib/check-bundles.sh scripts/lib/kind-map.bash scripts/lib/make-reader.bash config/kind-map.txt
 diff --git a/Makefile b/Makefile
 index 3d7d7875..cf07ccd2 100644
 --- a/Makefile

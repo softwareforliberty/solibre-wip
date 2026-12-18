@@ -1,0 +1,12 @@
+# The scripts vibes runs for each job, and the folders that make up the
+# commit gate (vibes 0.11.0's bin/entry-point reads this file). A change to
+# a gate-tree file counts as a change to the gate: vibes re-proves every
+# breach in scripts/breaches/ and notes that the gate may be loosened.
+# scripts/lib/ is left out: its helpers serve the build and the instance
+# too, and the breaches that read them name them on their Reads: lines.
+gate        scripts/on-commit/gate.bash
+file-check  scripts/on-file-write/check-one-file.bash
+test-one    scripts/by-hand/run-named-tests.bash
+audit       scripts/on-audit/audit.bash
+cleanup     scripts/on-worktree-removal/remove-instance-and-views.bash
+gate-tree   scripts/on-commit/ scripts/on-file-write/

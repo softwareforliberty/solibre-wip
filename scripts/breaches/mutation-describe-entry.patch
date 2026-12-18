@@ -1,6 +1,6 @@
 Rule: only the audit runs scripts/on-audit/mutation/describe-test-programs.mk
 Fails with: ==> only the audit runs scripts/on-audit/mutation/describe-test-programs.mk failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/scripts/breach-mutation-describe-entry.sh b/scripts/breach-mutation-describe-entry.sh
 new file mode 100644
 index 00000000..64f98f50

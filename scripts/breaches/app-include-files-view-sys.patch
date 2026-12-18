@@ -1,6 +1,6 @@
 Rule: Files' views name no sys/
 Fails with: ==> the apps use only the public toolkit API failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/applications/org.solibre.files/breach.cc b/src/applications/org.solibre.files/breach.cc
 new file mode 100644
 index 00000000..cb9d8c5b

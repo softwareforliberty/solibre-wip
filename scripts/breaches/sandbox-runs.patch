@@ -1,6 +1,6 @@
 Rule: only the capabilities and the sandbox grant the mount capability
 Fails with: ==> only the capabilities and the sandbox grant the mount capability failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/docker/step-sandbox/breach-runs b/docker/step-sandbox/breach-runs
 new file mode 100644
 index 00000000..b7f8dbc0

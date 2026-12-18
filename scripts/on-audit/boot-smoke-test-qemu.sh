@@ -9,7 +9,7 @@
 #
 # When:    the audit's smoke step, and make smoke.
 # How:     run (bash) on the Mac; QEMU runs natively.
-# Started: scripts/audit, the Makefile's smoke goal.
+# Started: scripts/on-audit/audit.bash, the Makefile's smoke goal.
 #
 # Usage: scripts/on-audit/boot-smoke-test-qemu.sh
 #

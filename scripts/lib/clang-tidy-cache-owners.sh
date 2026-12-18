@@ -9,7 +9,7 @@
 #
 # When:    whenever a script below needs it; never run alone by a person.
 # How:     run (sh) in the shared instance.
-# Used by: scripts/check (c++ lint), scripts/check-cleanup,
+# Used by: scripts/on-commit/gate.bash (c++ lint), scripts/on-worktree-removal/remove-instance-and-views.bash,
 #          scripts/by-hand/prune-gone-checkout-instances.sh.
 #
 # Usage: clang-tidy-cache-owners.sh record <owner>

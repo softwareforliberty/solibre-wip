@@ -1,6 +1,6 @@
 Rule: no line of our code files names server or daemon
 Fails with: ==> service naming failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/config/breach-service-line.txt b/config/breach-service-line.txt
 new file mode 100644
 index 00000000..cd40dec7

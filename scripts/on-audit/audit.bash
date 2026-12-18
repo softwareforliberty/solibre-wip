@@ -5,7 +5,7 @@
 # Run the slow checks: the full kernel build and QEMU smoke test, secrets in
 # the git history and mutation testing of the C test programs the branch
 # changed, which scripts/by-hand/run-mutation-tests.sh mutates all of. Its gate
-# step runs scripts/check --all, which includes duplication, complexity and
+# step runs scripts/on-commit/gate.bash --all, which includes duplication, complexity and
 # dead Python code. It runs no vulnerability (CVE) check: their verdict changes
 # without any change to the code, so scripts/by-hand/scan-dev-image-for-cves.sh
 # runs them on request, as when a package is imported.
@@ -32,18 +32,18 @@
 set -euo pipefail
 
 # shellcheck source=scripts/lib/step-timing-and-reports.sh
-source "${BASH_SOURCE[0]%/*}/lib/step-timing-and-reports.sh"
+source "${BASH_SOURCE[0]%/*}/../lib/step-timing-and-reports.sh"
 # shellcheck source=scripts/lib/instance/instance.bash
-source "${BASH_SOURCE[0]%/*}/lib/instance/instance.bash"
+source "${BASH_SOURCE[0]%/*}/../lib/instance/instance.bash"
 # shellcheck source=scripts/lib/passed-full-run-record.sh
-source "${BASH_SOURCE[0]%/*}/lib/passed-full-run-record.sh"
+source "${BASH_SOURCE[0]%/*}/../lib/passed-full-run-record.sh"
 # shellcheck source=scripts/lib/run-at-parent-priority.sh
-source "${BASH_SOURCE[0]%/*}/lib/run-at-parent-priority.sh"
+source "${BASH_SOURCE[0]%/*}/../lib/run-at-parent-priority.sh"
 # shellcheck source=scripts/on-audit/mutation/steps-and-settings.sh
-source "${BASH_SOURCE[0]%/*}/on-audit/mutation/steps-and-settings.sh"
+source "${BASH_SOURCE[0]%/*}/../on-audit/mutation/steps-and-settings.sh"
 
 # The folder of these scripts, absolute, for the helpers this file runs.
-SCRIPTS_DIR="$(cd -- "${BASH_SOURCE[0]%/*}" && pwd)"
+SCRIPTS_DIR="$(cd -- "${BASH_SOURCE[0]%/*}/.." && pwd)"
 readonly SCRIPTS_DIR
 
 # The command line of Instance, which the timed checks run their steps
@@ -124,7 +124,7 @@ dev() {
 }
 
 # Prints the folder, in the build tree, of the gate's test programs, as the
-# step sees it: the Makefile's GATE_FOLDER, which scripts/check names too.
+# step sees it: the Makefile's GATE_FOLDER, which scripts/on-commit/gate.bash names too.
 gate_folder() {
   printf '/os/build/obj/tests/gate\n'
 }
@@ -231,7 +231,7 @@ no_change_build() {
   log="$(mktemp "${CLEANUP_DIR}/build.XXXXXX")"
   make build >"${log}" 2>&1 || status=$?
   if ((status == 0)); then
-    scripts/check-lines.sh build-steps "${log}" || status=$?
+    scripts/on-commit/1-rules/lib/check-lines.sh build-steps "${log}" || status=$?
   else
     cat -- "${log}"
   fi
@@ -829,7 +829,7 @@ mutate_program() {
     "${out#key }" >>"${RESULTS}"
 }
 
-# Succeeds when scripts/check --all already passed on these files: the
+# Succeeds when scripts/on-commit/gate.bash --all already passed on these files: the
 # checkout is clean and either vibes' check-all says it passed this tree
 # (VIBES_CHECK_ALL_PASSED is the tree of HEAD) or the store holds a full-run
 # pass for it (gate-speed-3 R19). When the store can't be read, it fails, and
@@ -848,7 +848,7 @@ gate_step() {
   if already_passed; then
     printf '[%s] ok: gate (already passed on this tree)\n' "$(step::now)"
   else
-    check 'gate' scripts/check --all
+    check 'gate' scripts/on-commit/gate.bash --all
   fi
 }
 
@@ -939,7 +939,7 @@ main() {
 # Not run when a test sources the audit to call its functions.
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
   # shellcheck source=scripts/lib/script-log.sh
-  . "$(dirname -- "$0")/lib/script-log.sh"
+  . "$(dirname -- "$0")/../lib/script-log.sh"
   script_log_start --top "$@"
   main "$@"
 fi

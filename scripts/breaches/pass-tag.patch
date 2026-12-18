@@ -1,6 +1,6 @@
 Rule: only passed-full-run-record.sh spells the full-run pass tag
 Fails with: ==> only passed-full-run-record.sh spells the full-run pass tag failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/scripts/breach-pass-tag.sh b/scripts/breach-pass-tag.sh
 new file mode 100644
 index 00000000..ef11055b

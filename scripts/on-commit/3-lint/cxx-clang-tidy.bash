@@ -1,0 +1,224 @@
+# shellcheck shell=bash
+#
+# Task: lints the C++ sources with clang-tidy, through its shared cache
+#
+# clang-tidy over the C++ sources the native compile can build, each with
+# its program's flags, skipping a source clean before with the same inputs.
+#
+# When:    on every commit, and in --all and --static runs.
+# How:     sourced by scripts/on-commit/gate.bash, which runs it.
+# Used by: scripts/on-commit/gate.bash, scripts/by-hand/run-clang-tidy-on-files.sh.
+#
+# Guides: languages/BASH
+
+# Prints the name of this checkout as an owner of the shared clang-tidy
+# cache: its suffix without the leading "-", or main for a main checkout.
+# Globals:
+#   CHECKOUT_SUFFIX
+tidy_owner() {
+  printf '%s\n' "${CHECKOUT_SUFFIX:+${CHECKOUT_SUFFIX#-}}" | sed 's/^$/main/'
+}
+
+# Lints the given C++ sources with clang-tidy, compiled as the native test
+# programs are: the native runtime's config and the language and warning flags
+# the Makefile gives every C++ file. A header is linted through the sources
+# that include it. The files of each display program (and its tests) are
+# linted with that program's folder as an include folder, as the Makefile
+# compiles them, since both programs have a core/ and a sys/. So are the
+# config bundle's and the toolkit's (which also takes its include/ folder),
+# which name their layers from their own folder too. The gate's step skips
+# itself when the change touches none of CXX_LINT_INPUTS.
+cxx_lint() {
+  if ! change_touches "${CXX_LINT_INPUTS[@]}"; then
+    printf 'skipped: the change touches no input of c++ lint\n'
+    return 0
+  fi
+  cxx_lint_files "$@"
+}
+
+# Lints the given C++ sources as cxx_lint does, whatever the change touches:
+# scripts/by-hand/run-clang-tidy-on-files.sh lints the files it is given.
+cxx_lint_files() {
+  local sources=() file flags_line flags
+  for file; do
+    [[ "${file}" != *.cc ]] || sources+=("${file}")
+  done
+  ((${#sources[@]} > 0)) || return 0
+  dev_obj make -s _libcxx-native _headers _protogen >/dev/null || return 1
+  flags_line="$(dev_obj make -s _print-cxx-flags)" || return 1
+  read -ra flags <<<"${flags_line}"
+  # The display's text layer and renderer, the display core, the worker, and
+  # the tests of them, read the native FreeType's, HarfBuzz's, libunibreak's
+  # and SheenBidi's headers. A library that is built first prints its progress
+  # before the line of folders, which is the last.
+  local text_line text_flags=()
+  text_line="$(dev_obj make -s _harfbuzz-native _unicode-native \
+    _print-text-includes | tail -n 1)" || return 1
+  read -ra text_flags <<<"${text_line}"
+  # A full lint's running list of the clean keys, which cxx_lint_group
+  # passes on, and which becomes TIDY_OWNER's list at the end.
+  local tidy_used=''
+  if [[ -n "${TIDY_OWNER}" ]]; then
+    tidy_used="${TIDY_CACHE}/owners/${TIDY_OWNER}.run"
+    # shellcheck disable=SC2016 # The container's shell expands these.
+    dev_obj sh -c 'mkdir -p -- "${1%/*}" && : >"$1"' sh "${tidy_used}" \
+      || return 1
+  fi
+  local program group status=0
+  for program in '' "${DISPLAY_CORE_DIR}" "${DEVICE_DIR}" "${PROCESS_DIR}" \
+    "${WORKER_DIR}" "${CLIENT_DIR}" "${CONFIG_DIR}" "${TOOLKIT_DIR}" \
+    "${DEMO_DIR}" "${DESKTOP_DIR}" "${FILES_DIR}" "${TEXT_EDITOR_DIR}" \
+    "${SYSTEM_SETTINGS_DIR}" "${SPEED_DIR}" "${SPREADSHEET_DIR}"; do
+    group=()
+    for file in "${sources[@]}"; do
+      if [[ -z "${program}" ]]; then
+        [[ "${file}" != */display-core/* && "${file}" != */device-helper/* &&
+          "${file}" != */process-helper/* && "${file}" != */display-worker/* &&
+          "${file}" != */test-client/* && "${file}" != */"${TOOLKIT_DIR##*/}"/* &&
+          "${file}" != */"${CONFIG_DIR##*/}"/* &&
+          "${file}" != */"${DEMO_DIR##*/}"/* &&
+          "${file}" != */"${DESKTOP_DIR##*/}"/* &&
+          "${file}" != */"${FILES_DIR##*/}"/* &&
+          "${file}" != */"${TEXT_EDITOR_DIR##*/}"/* &&
+          "${file}" != */"${SYSTEM_SETTINGS_DIR##*/}"/* &&
+          "${file}" != */"${SPEED_DIR##*/}"/* &&
+          "${file}" != */"${SPREADSHEET_DIR##*/}"/* ]] && group+=("${file}")
+      elif [[ "${file}" == */"${program##*/}"/* ]]; then
+        group+=("${file}")
+      fi
+    done
+    ((${#group[@]} == 0)) && continue
+    if [[ "${program}" == "${DISPLAY_CORE_DIR}" ]]; then
+      # The core's edge reads the config library's headers (system-settings
+      # R2), and its tests the library's protocol.
+      cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" \
+        "-I${CONFIG_DIR}" -- "${group[@]}" || status=1
+    elif [[ -z "${program}" || "${program}" == "${WORKER_DIR}" ]]; then
+      cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" -- \
+        "${group[@]}" || status=1
+    elif [[ "${program}" == "${TOOLKIT_DIR}" ]]; then
+      cxx_lint_group "${program}" "${flags[@]}" "-I${TOOLKIT_DIR}/include" -- \
+        "${group[@]}" || status=1
+    elif [[ "${program}" == "${FILES_DIR}" ]] && {
+      browse_group=()
+      rest_group=()
+      for file in "${group[@]}"; do
+        if [[ "${file}" == */tests/browse/* || "${file}" == */browse/sys/* ||
+          "${file}" == */tests/sys/* || "${file}" == */"${FILES_DIR##*/}"/sys/* ]]; then
+          browse_group+=("${file}")
+        else
+          rest_group+=("${file}")
+        fi
+      done
+      ((${#browse_group[@]} > 0))
+    }; then
+      # Files' folder list and system tests and their edges name the config
+      # library's, the KDL library's and the service kit's headers, and not
+      # the toolkit's, whose core/ would hide the library's core/values.h.
+      cxx_lint_group "${program}" "${flags[@]}" "-I${FILES_DIR}" \
+        "-I${FILES_DIR}/browse" "-I${CONFIG_DIR}" "-I${KDL_DIR}" "-I${KIT_DIR}" -- \
+        "${browse_group[@]}" || status=1
+      if ((${#rest_group[@]} > 0)); then
+        cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" \
+          "-I${TOOLKIT_DIR}/include" "-I${TOOLKIT_DIR}" "-I${WORKER_DIR}" \
+          "-I${FILES_DIR}" "-I${TEXT_EDITOR_DIR}" "-I${SYSTEM_SETTINGS_DIR}" \
+          "-I${FILES_DIR}/browse" -- "${rest_group[@]}" || status=1
+      fi
+    elif [[ "${program}" == "${DEMO_DIR}" || "${program}" == "${DESKTOP_DIR}" ||
+      "${program}" == "${FILES_DIR}" || "${program}" == "${TEXT_EDITOR_DIR}" ||
+      "${program}" == "${SYSTEM_SETTINGS_DIR}" || "${program}" == "${SPEED_DIR}" ]]; then
+      # The demo's, the desktop's, Files' and Text Editor's render tests read the toolkit's
+      # test fakes, which name the toolkit's layers from its folder, and run
+      # the whole worker, whose folder comes after the toolkit's as both have
+      # a core/, and their programs include the toolkit's public headers. The
+      # desktop's `desktop scale 2` case also draws Files' window.
+      cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" \
+        "-I${TOOLKIT_DIR}/include" "-I${TOOLKIT_DIR}" "-I${WORKER_DIR}" \
+        "-I${FILES_DIR}" "-I${TEXT_EDITOR_DIR}" "-I${SYSTEM_SETTINGS_DIR}" \
+        "-I${FILES_DIR}/browse" "-I${SPREADSHEET_DIR}" -- \
+        "${group[@]}" || status=1
+    elif [[ "${program}" == "${SPREADSHEET_DIR}" ]]; then
+      # Spreadsheet's views, run and render tests read the toolkit's public
+      # headers and its test helpers (named without a folder), Files' folder
+      # list and its fakes, and the display's reference helpers; its grid-loop
+      # test reads the worker's grid editor.
+      cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" \
+        "-I${TOOLKIT_DIR}/include" "-I${TOOLKIT_DIR}" "-I${WORKER_DIR}" \
+        "-I${FILES_DIR}" "-I${FILES_DIR}/browse" \
+        "-I${FILES_DIR}/tests/render" "-I${TOOLKIT_DIR}/tests" \
+        "-I${TOOLKIT_DIR}/tests/api" "-I${DISPLAY_DIR}/tests/render" \
+        "-I${DISPLAY_DIR}" "-I${program}/tests/core" -- \
+        "${group[@]}" || status=1
+    else
+      cxx_lint_group "${program}" "${flags[@]}" -- "${group[@]}" \
+        || status=1
+    fi
+  done
+  if [[ -n "${TIDY_OWNER}" ]]; then
+    dev_obj env TIDY_CACHE="${TIDY_CACHE}" sh scripts/lib/clang-tidy-cache-owners.sh \
+      record "${TIDY_OWNER}" || status=1
+  fi
+  return "${status}"
+}
+
+# What c++ lint reads: the C++ sources and headers, those the build generates
+# from the KDL files, the generators and the store tool that keys the cached
+# results, the build's flags and clang-tidy's configs, the vendor libraries'
+# headers, the image, and the scripts that run it and key its cache.
+readonly CXX_LINT_INPUTS=(
+  'src/*' 'vendor/*' 'config/*' 'tests/support/*' 'Makefile' '.clang-tidy'
+  '.clang-format' 'Dockerfile' 'docker/*' 'scripts/on-commit/gate.bash'
+  'scripts/lib/clang-tidy-with-cache.sh' 'scripts/lib/clang-tidy-cache-owners.sh'
+  'scripts/lib/instance/*' 'tools/kdlnodes/*'
+  'tools/pathgen/*' 'tools/identgen/*' 'tools/protogen/*' 'tools/icongen/*'
+  'tools/store/*' 'tools/inputtrace/*'
+)
+
+# Runs clang-tidy over the files after the "--", with the flags before it and
+# the program's folder, when there is one, as one more include folder. One
+# clang-tidy per file, as many at once as the container has processors, each
+# through scripts/lib/clang-tidy-with-cache.sh, which skips a file that was
+# clean before with the same inputs, by content, in every run (lint-test-caches
+# R1).
+cxx_lint_group() {
+  local program="$1" flags=() sources
+  shift
+  while [[ "$1" != -- ]]; do
+    flags+=("$1")
+    shift
+  done
+  shift
+  sources=("$@")
+  [[ -z "${program}" ]] || flags+=("-I${program}")
+  # The inputs key stands for what the source reads outside the checkout by
+  # SOLIBRE_IMAGE_ID. Those are the system headers, which only the image's
+  # packages install, so the key takes the packages and their versions in
+  # place of the image's id: an image that changes only its scripts or tools,
+  # such as the Step sandbox, keeps every clean result.
+  # shellcheck disable=SC2016 # The container's shell expands these.
+  local -r tidy_all='SOLIBRE_IMAGE_ID="packages:$(dpkg-query -W \
+      -f "\${Package} \${Version} \${Architecture}\n" | LC_ALL=C sort |
+      sha256sum | cut -d " " -f 1)" || exit
+    export SOLIBRE_IMAGE_ID
+    printf "%s\n" ${SOURCES} |
+    xargs -P "$(nproc)" -I{} sh scripts/lib/clang-tidy-with-cache.sh {} "$@"'
+  # A bundle's findings, which clang-tidy prints on stdout, are printed at
+  # once as a failure of their own (step::report_now), so the gate's watch
+  # hears of them while the other bundles are linted. tidy_used is
+  # cxx_lint's: the full lint's running list, or empty.
+  local findings started="${SECONDS}" status=0
+  findings="$(mktemp "${CLEANUP_DIR}/tidy.XXXXXX")" || return 1
+  dev_obj env SOURCES="${sources[*]}" TIDY_CACHE="${TIDY_CACHE}" \
+    STORE="${STORE}" \
+    TIDY_USED="${tidy_used:-}" sh -c "${tidy_all}" sh \
+    --config="${NATIVE_CXX_CFG}" "${flags[@]}" "${CXX_INCLUDES[@]}" \
+    >"${findings}" || status=$?
+  cat -- "${findings}"
+  if ((status != 0)); then
+    step::report_now 'c++ lint' \
+      "in ${program:+${program##*/}}${program:-the other sources}, $((SECONDS - started)) s" \
+      "$(<"${findings}")"
+  fi
+  rm -f -- "${findings}"
+  return "${status}"
+}

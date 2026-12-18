@@ -1,6 +1,6 @@
 Rule: the inputs recorder core imports only pure modules
 Fails with: ==> the inputs recorder core imports only pure modules failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/tools/inputtrace/inputs.py b/tools/inputtrace/inputs.py
 index 0b46b83f..92ff9a91 100644
 --- a/tools/inputtrace/inputs.py

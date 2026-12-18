@@ -1,6 +1,6 @@
 Rule: no file of an image file list comes from a tests folder
 Fails with: ==> tests not in image failed (
-Reads: scripts/check-bundles.sh scripts/lib/kind-map.bash scripts/lib/make-reader.bash config/kind-map.txt
+Reads: scripts/on-commit/1-rules/lib/check-bundles.sh scripts/lib/kind-map.bash scripts/lib/make-reader.bash config/kind-map.txt
 diff --git a/src/libraries/org.freetype/build.mk b/src/libraries/org.freetype/build.mk
 index e74ccfb4..6c13457b 100644
 --- a/src/libraries/org.freetype/build.mk

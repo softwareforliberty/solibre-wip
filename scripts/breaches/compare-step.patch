@@ -1,6 +1,6 @@
 Rule: only compare-screendumps.sh runs a compare step
 Fails with: ==> only compare-screendumps.sh runs a compare step failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/scripts/smoke-breach-compare-step.sh b/scripts/smoke-breach-compare-step.sh
 new file mode 100644
 index 00000000..a7b2e5a5

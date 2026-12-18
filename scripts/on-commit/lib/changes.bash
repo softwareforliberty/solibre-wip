@@ -1,0 +1,85 @@
+# shellcheck shell=bash
+#
+# Task: lists the files a run checks and the files the change touches
+#
+# The tracked files a check takes, by pattern, and the files the change
+# touches, which a step that names its inputs skips itself by.
+#
+# When:    on every commit, and in --all and --static runs.
+# How:     sourced by scripts/on-commit/gate.bash, which runs it.
+# Used by: scripts/on-commit/gate.bash.
+#
+# Guides: languages/BASH
+
+# Prints the files that differ from HEAD and still exist: staged, unstaged,
+# or untracked and not ignored.
+changed_files() {
+  local file
+  {
+    git -c core.quotePath=false diff --name-only HEAD
+    git -c core.quotePath=false ls-files --others --exclude-standard
+  } | sort -u | while IFS= read -r file; do
+    [[ ! -f "${file}" ]] || printf '%s\n' "${file}"
+  done
+}
+
+# Prints the files deleted since HEAD, staged or not, a moved file's old path
+# included, unquoted as changed_files prints them.
+deleted_files() {
+  git -c core.quotePath=false diff --no-renames --name-only --diff-filter=D \
+    HEAD
+}
+
+# Prints a path without its . and .. parts, as ShellCheck reads it.
+normalized_path() {
+  local part kept=() IFS=/
+  for part in $1; do
+    case "${part}" in
+      '' | .) ;;
+      ..) ((${#kept[@]} == 0)) || unset 'kept[-1]' ;;
+      *) kept+=("${part}") ;;
+    esac
+  done
+  printf '%s\n' "${kept[*]}"
+}
+
+# Lists the project's own files matching the given pathspecs, tracked or
+# not, leaving out ignored ones such as the vendor sources.
+files() {
+  git ls-files --cached --others --exclude-standard -- "$@"
+}
+
+# Lists the project's own files matching the given pathspecs, as files does,
+# leaving out the tests of each bundle, which sit in the bundle's tests/
+# folder and are no source of it (source-layout R10, Q1).
+source_files() {
+  files "$@" ':(exclude)src/*/*/tests/*'
+}
+
+# Succeeds when the change touches a file that matches one of the patterns:
+# a file changed, added or deleted since HEAD, a moved file's two paths too.
+# The patterns are bash patterns over the path from the root, where a *
+# matches a slash too. A step that names its inputs this way skips itself on
+# a commit that touches none of them, so they must hold every file the step
+# reads, its own scripts and configs included (the Dockerfile stands for the
+# image). A run of every check (--all, the audit) or of one (--only) touches
+# them all. Arguments: the patterns.
+# Globals:
+#   GATE_MODE, ONLY_CHECK
+change_touches() {
+  local file pattern touched=1
+  [[ "${GATE_MODE}" != all && -z "${ONLY_CHECK}" ]] || return 0
+  # Reads the whole list, so changed_files' pipe never breaks.
+  while IFS= read -r file; do
+    for pattern; do
+      # shellcheck disable=SC2053 # The patterns are patterns.
+      if [[ "${file}" == ${pattern} ]]; then
+        touched=0
+      fi
+    done
+  done < <(
+    changed_files
+    deleted_files
+  )
+  return "${touched}"
+}

@@ -104,7 +104,7 @@ def test_a_change_to_nothing_a_program_has_takes_up_none() -> None:
         (M, "README.md"),
         (M, "tests/scripts/audit_notes.txt"),
         (M, "tools/store/trim.py"),
-        (M, "scripts/audit"),
+        (M, "scripts/on-audit/audit.bash"),
         (A, "docs/specs/mutation-scope/spec.md"),
     ]
 

@@ -8,7 +8,7 @@
 #
 # When:    whenever a script below needs it; never run alone by a person.
 # How:     sourced.
-# Used by: scripts/check-helper-imports.sh and scripts/check-udev-imports.sh,
+# Used by: scripts/on-audit/imports/check-helper-imports.sh and scripts/on-audit/imports/check-udev-imports.sh,
 #          during the commit gate's compile checks.
 #
 # Guides: languages/BASH

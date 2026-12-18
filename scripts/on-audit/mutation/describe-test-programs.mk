@@ -7,7 +7,7 @@
 #
 # When:    the audit's C mutation tests, before they run.
 # How:     make -f, in the dev container.
-# Started: scripts/audit.
+# Started: scripts/on-audit/audit.bash.
 #
 # _print-build-descriptions prints, for each program of TEST_PROGRAMS, lines
 #

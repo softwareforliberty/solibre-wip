@@ -4,14 +4,14 @@
 # an agent reading a log sees which script ran, for what, called by whom, how
 # long it took, and why it ended:
 #
-#   [2026-12-18 04:40:01] script start: scripts/check-lines.sh: checks the
+#   [2026-12-18 04:40:01] script start: scripts/on-commit/1-rules/lib/check-lines.sh: checks the
 #       code against one boundary rule
 #       args (3): api-include src/a.c src/b.c | pid 812 | called by
-#       scripts/check (pid 640)
+#       scripts/on-commit/gate.bash (pid 640)
 #     [2026-12-18 04:40:01] script start: scripts/lib/checkout-suffix.sh: ...
 #     [2026-12-18 04:40:01] script end: scripts/lib/checkout-suffix.sh: exit 0
 #         after 0 s
-#   [2026-12-18 04:40:04] script end: scripts/check-lines.sh: exit 1 after
+#   [2026-12-18 04:40:04] script end: scripts/on-commit/1-rules/lib/check-lines.sh: exit 1 after
 #       3 s: 2 lines break api-include
 #
 # (each line printed whole; wrapped here). A script called by another is

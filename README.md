@@ -80,14 +80,14 @@ Builds are incremental. A `make build` with nothing changed runs only the
 kernel's own up-to-date check and compares a few small generated files; an
 edit recompiles the objects that depend on it, and the initramfs, the UKI and
 the disk image are rebuilt only if their content changes. The commit gate, the
-audit and `scripts/test-one` keep the test programs' objects in the store, each
+audit and `scripts/by-hand/run-named-tests.bash` keep the test programs' objects in the store, each
 compiled once for every checkout, as the kernel and the libraries are, so they
 recompile only what no checkout has compiled; a checkout's own work volume
 holds small key files and links to the store's entries.
 
 ## The commit gate
 
-`scripts/check` runs before every commit. It takes only what the change
+`scripts/on-commit/gate.bash` runs before every commit. It takes only what the change
 could affect, so a typical commit's run takes minutes:
 
 - **clang-tidy** skips a C++ source that was clean before with the same
@@ -99,7 +99,7 @@ could affect, so a typical commit's run takes minutes:
   `tidy-cache/` folder, which every checkout shares, as a record holds in
   any checkout, so a new worktree's first run doesn't lint everything
   again. Each checkout lists the records its last full lint used, and
-  `scripts/check-cleanup`, run as a worktree is removed, or
+  `scripts/on-worktree-removal/remove-instance-and-views.bash`, run as a worktree is removed, or
   `make prune-checkouts`, for a worktree already gone, drops its list and
   every record no other list holds, so the volume doesn't grow as worktrees
   come and go.
@@ -130,7 +130,7 @@ could affect, so a typical commit's run takes minutes:
   having built every test program, whether its tests then passed or not
   (`build/gate-copy-view` marks it), so make builds again only what changed
   since; after a run killed or failed before its build ended, the next one
-  starts from the checkout's own build. `scripts/check --only` and vibes'
+  starts from the checkout's own build. `scripts/on-commit/gate.bash --only` and vibes'
   rules-bite, whose copies hold a breach, use a view of their own instead,
   so what they build never reaches the gate's.
 - **The secrets scan** reads the changed files, and **ShellCheck** checks the
@@ -141,19 +141,19 @@ could affect, so a typical commit's run takes minutes:
   checkout's instance, whose container is kept running between runs and
   replaced when the build image changes.
 
-While you work, `scripts/test-one <test>...` runs only the tests you name,
+While you work, `scripts/by-hand/run-named-tests.bash <test>...` runs only the tests you name,
 in seconds: a Python test file or folder,
 a test program such as `udev-core/test_input_id`, or a C or C++ file. A source stands for every
 test program that compiles it, and a header for every one whose objects
 include it in the gate's last build. Its programs build in a folder of
 their own, so a run never meets the gate's.
 
-`scripts/check-file <path>...` formats and lints the files you name in under
+`scripts/on-file-write/check-one-file.bash <path>...` formats and lints the files you name in under
 a second, as a step in the checkout's instance: the formatters rewrite each file, and
 the linters report what they find, with the gate's tools and configs. The
 vibes hook runs it on each file an agent writes. What needs the whole
 project, such as compiling, clang-tidy, cppcheck, mypy, the boundary rules
-and the tests, is left to `scripts/check`.
+and the tests, is left to `scripts/on-commit/gate.bash`.
 
 `scripts/by-hand/run-clang-tidy-on-files.sh <file.cc>...` runs clang-tidy on the C++ sources you name
 as the gate's `c++ lint` does: with each source's program's flags, skipping
@@ -162,7 +162,7 @@ changed before committing, so a finding shows in about 25 seconds rather
 than at the end of a gate run. It took 8 s on `button.cc` when the cache
 had it, and 23 s when it didn't (2026-12-02), too slow for `check-file`.
 
-The vibes gate runs `scripts/check` in a throwaway copy of what's staged
+The vibes gate runs `scripts/on-commit/gate.bash` in a throwaway copy of what's staged
 (its `# Gate: copy` line), so you can keep working while a commit's checks
 run; only staging something refuses the commit. The copy builds with the
 checkout's instance, work volume and gate test folder (`build/obj/tests/gate`,
@@ -170,7 +170,7 @@ the same in every checkout), which are warm, and its files take the checkout's
 times wherever they match it, so make rebuilds only what the commit changed.
 It makes no container or volume of its own.
 
-`scripts/check-cleanup` removes what `scripts/check` started for a
+`scripts/on-worktree-removal/remove-instance-and-views.bash` removes what `scripts/on-commit/gate.bash` started for a
 throwaway tree: in a gate copy or a child worktree it empties the folder the
 run used in the checkout's work volume (a gate copy's test key files stay, for
 the next gate), and in a linked worktree that is
@@ -178,12 +178,12 @@ neither it removes the worktree's instance. vibes runs it in rules-bite's
 copies and the gate's, just before removing each. In a main checkout it
 removes nothing.
 
-`scripts/check --all` runs every check on every file, as the audit does, though
+`scripts/on-commit/gate.bash --all` runs every check on every file, as the audit does, though
 the audit's C mutation takes up only the programs the branch changed. Every
-run of `scripts/check`, the commit's too, runs four quick checks over the whole
+run of `scripts/on-commit/gate.bash`, the commit's too, runs four quick checks over the whole
 tree: `duplication`, `c complexity`, `python complexity` and `python dead
 code`, which the audit gets from its gate step. The boundary rules, the
-`scripts/check-lines.sh` checks, run four at a time in the background beside
+`scripts/on-commit/1-rules/lib/check-lines.sh` checks, run four at a time in the background beside
 the checks after them, the tests included, so their end lines come near the
 end of the log. A commit or `--static` run that changes or deletes only
 Markdown, outside any `tests/` folder, or the Claude Code settings in
@@ -191,17 +191,17 @@ Markdown, outside any `tests/` folder, or the Claude Code settings in
 check, build or test reads them; vibes' gate checks a Markdown-only commit
 with `--static`. Two steps name the files they read and skip themselves on a
 commit or `--static` run that touches none of them, printing `skipped:` in
-their output: `c++ lint` (`CXX_LINT_INPUTS` in `scripts/check`) and, within
+their output: `c++ lint` (`CXX_LINT_INPUTS` in `scripts/on-commit/gate.bash`) and, within
 the tests step, the tools' Python tests (`PYTHON_TEST_INPUTS`, the files the
 inputs recorder saw them read). So a commit of C++ alone runs no pytest, and
 one of a Python tool alone no clang-tidy. `--all` and `--only` skip neither.
-`scripts/check --static` runs
+`scripts/on-commit/gate.bash --static` runs
 every check but no unit test. A changed file is
 one that differs from `HEAD`: staged, unstaged, or new and not ignored.
 
-`scripts/check --only <name>` runs only the
+`scripts/on-commit/gate.bash --only <name>` runs only the
 check of that name, on the files a commit run would give it, and
-`scripts/check --all --only <name>` on every file, as a full run would, such as
+`scripts/on-commit/gate.bash --all --only <name>` on every file, as a full run would, such as
 the check a boundary rule's breach fails; a host check needs no Docker, and a
 name no check has exits 2 with `no check named <name>`. A child worktree's
 full run, like any run, takes clang-tidy's clean results and the test
@@ -210,7 +210,7 @@ program's inputs as they were re-lints and reruns nothing.
 
 The audit skips its `gate` step, printing `ok: gate (already passed on this
 tree)`, when a full-run pass for its tree is in the store: a passing
-`scripts/check --all` on a clean checkout leaves one, in any checkout. The
+`scripts/on-commit/gate.bash --all` on a clean checkout leaves one, in any checkout. The
 audit runs at lower priority: its host processes at a niceness 10 above its
 own and its runs' CPU weight 10, so a commit's gate in the same instance gets
 about ten times its share. Its timed checks, `text area speed` and `smoke
@@ -290,7 +290,7 @@ A **gate copy**, the throwaway copy of the staged files that the vibes gate
 checks, runs its steps in its checkout's instance: it sees its own files and
 the checkout's build tree through an overlay whose upper layer is the work
 volume's `gate/` folder, which the next gate copy reuses when the last one
-built all it had to. `scripts/check --only` and vibes' rules-bite, in a gate
+built all it had to. `scripts/on-commit/gate.bash --only` and vibes' rules-bite, in a gate
 copy, use `only/` instead. A **child worktree**, a folder named
 `<checkout>/.vibes/<name>/audit` or `<checkout>/.vibes/<name>/check-all`,
 uses its parent checkout's instance the same way, with the `audit/` or
@@ -334,7 +334,7 @@ every checkout.
   source not clean in any checkout yet is linted. Run `make distclean` in
   it before
   `git worktree remove`, or `make prune-checkouts` after.
-- **Jobs.** `make build JOBS=4` (also `JOBS=4 scripts/check`) sets the job
+- **Jobs.** `make build JOBS=4` (also `JOBS=4 scripts/on-commit/gate.bash`) sets the job
   count; give each checkout a lower one, such as `JOBS=2`, when several build at
   once.
 - **Disk.** The store holds what every checkout builds, once: its entries,
@@ -351,7 +351,7 @@ every checkout.
   builds fits beside the gates', and a gate's test programs (~94 GB of
   linked programs across the checkouts) aren't trimmed away before the next
   gate needs them. The gate's tests,
-  `scripts/test-one`'s programs, the audit's mutation tests,
+  `scripts/by-hand/run-named-tests.bash`'s programs, the audit's mutation tests,
   `scripts/by-hand/run-mutation-tests.sh` and `make trim-store` trim an over-full store to
   90% of its cap, oldest use first, never an entry used in the last hour and
   never a pass record (the audit's and the gate's records of what passed): a
@@ -406,8 +406,8 @@ every checkout.
   and `scripts/by-hand/show-step-log.sh [--run <id>] [<file>...]` summarises it, or any saved
   gate or audit output: the items with no end, the ten slowest, the commands
   that took the most time and what waited longest.
-- **What is running.** Each run of `scripts/check`, `scripts/test-one` and
-  `scripts/check-file` keeps a file in `build/activity/`, named by its process
+- **What is running.** Each run of `scripts/on-commit/gate.bash`, `scripts/by-hand/run-named-tests.bash` and
+  `scripts/on-file-write/check-one-file.bash` keeps a file in `build/activity/`, named by its process
   id: its command, when it started, and the step it started last, touched at
   least once a minute while it runs and removed when it ends. A gate's copy
   writes its file into the checkout. `cat build/activity/*` shows what is

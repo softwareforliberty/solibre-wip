@@ -484,7 +484,7 @@ rule_regex() {
     # The recorder never names the store (mutation-build-reuse design).
     inputs-leaf) printf 'tools[./]store' ;;
     # Only scripts/on-audit/mutation/steps-and-settings.sh assigns the check's
-    # settings and step scripts, and only scripts/audit sources it
+    # settings and step scripts, and only scripts/on-audit/audit.bash sources it
     # (mutation-scope R4, R23).
     mutation-steps-home)
       printf '^[[:space:]]*(readonly[[:space:]]+)?(MUTATION_MIN|MULL_TIMEOUT_MS|'
@@ -494,7 +494,7 @@ rule_regex() {
     mutation-steps-entry)
       printf '(^|[;&|({[:space:]])(source|[.])[[:space:]]+[^#]*steps-and-settings[.]sh'
       ;;
-    # Only scripts/check and scripts/audit source passed-full-run-record.sh
+    # Only scripts/on-commit/gate.bash and scripts/on-audit/audit.bash source passed-full-run-record.sh
     # (gate-speed-3 R18).
     pass-library-entry)
       printf '(^|[;&|({[:space:]])(source|[.])[[:space:]]+[^#]*passed-full-run-record[.]sh'
@@ -569,7 +569,7 @@ rule_allowed() {
     # The one script that sources the Makefile reader.
     make-reader-entry)
       case "$2" in
-        scripts/check-bundles.sh | */scripts/check-bundles.sh)
+        scripts/on-commit/1-rules/lib/check-bundles.sh | */scripts/on-commit/1-rules/lib/check-bundles.sh)
           printf '^[^:]*:[0-9]+:[[:space:]]*source[[:space:]]'
           ;;
         *) ;;
@@ -887,7 +887,7 @@ rule_allowed() {
     # The audit's own file, the scope tool and its tests, and every comment.
     mutation-describe-entry)
       case "$2" in
-        scripts/audit | */scripts/audit | tools/mutationscope/* | \
+        scripts/on-audit/audit.bash | */scripts/on-audit/audit.bash | tools/mutationscope/* | \
           */tools/mutationscope/*) printf '.' ;;
         *) printf '%s' "${COMMENT_LINE}" ;;
       esac
@@ -913,7 +913,7 @@ rule_allowed() {
     # The audit's own file, and every comment.
     mutation-steps-entry)
       case "$2" in
-        scripts/audit | */scripts/audit) printf '.' ;;
+        scripts/on-audit/audit.bash | */scripts/on-audit/audit.bash) printf '.' ;;
         *) printf '%s' "${COMMENT_LINE}" ;;
       esac
       ;;
@@ -1277,6 +1277,6 @@ main() {
 }
 
 # shellcheck source=scripts/lib/script-log.sh
-. "$(dirname -- "$0")/lib/script-log.sh"
+. "$(dirname -- "$0")/../../../lib/script-log.sh"
 script_log_start "$@"
 main "$@"

@@ -1,6 +1,6 @@
 Rule: the scene rules name no intrinsic header outside text_check.cc
 Fails with: ==> scene rules include standard headers and the app interface only failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/services/org.solibre.display/scene/breach.cc b/src/services/org.solibre.display/scene/breach.cc
 new file mode 100644
 index 00000000..d432f6b0

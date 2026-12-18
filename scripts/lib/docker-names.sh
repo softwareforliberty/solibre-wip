@@ -8,7 +8,7 @@
 # When:    whenever a script below needs it; never run alone by a person.
 # How:     sourced.
 # Used by: lib/instance/instance.bash, scripts/image-build/build-dev-image.sh,
-#          scripts/check, scripts/check-cleanup,
+#          scripts/on-commit/gate.bash, scripts/on-worktree-removal/remove-instance-and-views.bash,
 #          scripts/by-hand/prune-gone-checkout-instances.sh.
 #
 # Guides: languages/SH

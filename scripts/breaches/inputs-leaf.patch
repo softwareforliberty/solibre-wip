@@ -1,6 +1,6 @@
 Rule: the inputs recorder never names the store
 Fails with: ==> the inputs recorder never names the store failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/tools/inputtrace/breach_leaf.py b/tools/inputtrace/breach_leaf.py
 new file mode 100644
 index 00000000..8c064a6f

@@ -1,6 +1,6 @@
 Rule: sys/internal.h is for the stored variant and its test alone
 Fails with: ==> only the core stored variant names the config library failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/services/org.solibre.display/display-core/sys/breach.cc b/src/services/org.solibre.display/display-core/sys/breach.cc
 new file mode 100644
 index 0000000..1111111

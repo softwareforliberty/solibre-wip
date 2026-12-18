@@ -1,6 +1,6 @@
 Rule: a bundle links a private library only if its linkers name the bundle
 Fails with: ==> library visibility failed (
-Reads: scripts/check-bundles.sh scripts/lib/kind-map.bash scripts/lib/make-reader.bash config/kind-map.txt
+Reads: scripts/on-commit/1-rules/lib/check-bundles.sh scripts/lib/kind-map.bash scripts/lib/make-reader.bash config/kind-map.txt
 diff --git a/Makefile b/Makefile
 index 242f11f8..a546ed6b 100644
 --- a/Makefile

@@ -3,7 +3,7 @@
 When:    the audit's C mutation tests, once per program, and its check of
          the equivalent-mutant list.
 How:     run with the dev image's Python, in the dev container.
-Started: on-audit/mutation/steps-and-settings.sh, scripts/audit.
+Started: on-audit/mutation/steps-and-settings.sh, scripts/on-audit/audit.bash.
 
 Usage:
   score-mull-report.py score REPORT PROGRAM LIST MINIMUM SOURCES

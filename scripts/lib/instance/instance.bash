@@ -175,7 +175,7 @@ _instance::enter() {
 #   run [--audit]       a run of the gate or the audit, which holds and empties
 #                       its folders (--audit: the audit's too).
 #   command [--if-running]
-#                       any other command: make targets, scripts/test-one, ...
+#                       any other command: make targets, scripts/by-hand/run-named-tests.bash, ...
 #   shared              the shared instance alone.
 #
 # Opening a run or command in a shell that already opened the shared

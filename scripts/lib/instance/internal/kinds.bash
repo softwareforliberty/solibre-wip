@@ -7,7 +7,7 @@
 #
 # Guides: languages/BASH
 
-# The nine capabilities the read-only containers keep (scripts/audit's
+# The nine capabilities the read-only containers keep (scripts/on-audit/audit.bash's
 # KEPT_CAPS), as the sandbox spells a list.
 readonly _INSTANCE_KEPT_CAPS='chown,setuid,setgid,dac_override,fowner,net_admin,mknod,setpcap,kill'
 

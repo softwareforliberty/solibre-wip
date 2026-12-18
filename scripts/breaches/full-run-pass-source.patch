@@ -1,6 +1,6 @@
-Rule: only scripts/check and scripts/audit source passed-full-run-record.sh
-Fails with: ==> only scripts/check and scripts/audit source passed-full-run-record.sh failed (
-Check: only scripts/check and scripts/audit source passed-full-run-record.sh
+Rule: only scripts/on-commit/gate.bash and scripts/on-audit/audit.bash source passed-full-run-record.sh
+Fails with: ==> only scripts/on-commit/gate.bash and scripts/on-audit/audit.bash source passed-full-run-record.sh failed (
+Check: only scripts/on-commit/gate.bash and scripts/on-audit/audit.bash source passed-full-run-record.sh
 diff --git a/scripts/breach-full-run-pass.txt b/scripts/breach-full-run-pass.txt
 new file mode 100644
 index 0000000..f4a71c4

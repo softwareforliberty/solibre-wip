@@ -1,6 +1,6 @@
 Rule: the Makefile reader reads only the line forms it accepts
 Fails with: ==> library visibility failed (
-Reads: scripts/check-bundles.sh scripts/lib/kind-map.bash scripts/lib/make-reader.bash config/kind-map.txt
+Reads: scripts/on-commit/1-rules/lib/check-bundles.sh scripts/lib/kind-map.bash scripts/lib/make-reader.bash config/kind-map.txt
 diff --git a/Makefile b/Makefile
 index 57ea7263..64b48b17 100644
 --- a/Makefile

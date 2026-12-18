@@ -27,8 +27,8 @@
 
 set -euo pipefail
 
-# shellcheck source=scripts/audit
-source "${BASH_SOURCE[0]%/*}/../audit"
+# shellcheck source=scripts/on-audit/audit.bash
+source "${BASH_SOURCE[0]%/*}/../on-audit/audit.bash"
 
 readonly MUTATION_USAGE='usage: scripts/by-hand/run-mutation-tests.sh'
 

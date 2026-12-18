@@ -31,6 +31,6 @@ main() {
 }
 
 # shellcheck source=scripts/lib/script-log.sh
-. "$(dirname -- "$0")/lib/script-log.sh"
+. "$(dirname -- "$0")/../../../lib/script-log.sh"
 script_log_start "$@"
 main "$@"

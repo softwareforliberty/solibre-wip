@@ -2,7 +2,7 @@
 #
 # The Makefile reader (source-layout design, Makefile reader): the Makefile's
 # facts for the host checks, read from its text and every bundle's build.mk,
-# without make. Only scripts/check-bundles.sh sources this file, and it uses
+# without make. Only scripts/on-commit/1-rules/lib/check-bundles.sh sources this file, and it uses
 # only make_reader::load, ::value, ::edition, ::rules and ::links.
 #
 # Source it from Bash 4.4 or later, from the repository's root. A line form,

@@ -9,7 +9,7 @@
 #
 # When:    whenever a script below needs it; never run alone by a person.
 # How:     sourced.
-# Used by: scripts/audit.
+# Used by: scripts/on-audit/audit.bash.
 #
 # A folder holds `requests`, the FIFO the runner reads, `runner.pid`, and one
 # numbered folder for each request, with `request` (the caller's folder,

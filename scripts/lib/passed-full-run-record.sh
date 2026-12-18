@@ -7,8 +7,8 @@
 #
 # When:    whenever a script below needs it; never run alone by a person.
 # How:     sourced.
-# Used by: scripts/check (writes the pass after a clean --all) and
-#          scripts/audit (skips its gate step when one exists).
+# Used by: scripts/on-commit/gate.bash (writes the pass after a clean --all) and
+#          scripts/on-audit/audit.bash (skips its gate step when one exists).
 #
 # Needs Instance's library sourced, and VENV and STORE set to the step's
 # Python folder and the store's path in a step.

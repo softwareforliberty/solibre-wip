@@ -1,6 +1,6 @@
 Rule: the scope tool core imports only pure modules
 Fails with: ==> the scope tool core imports only pure modules failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/tools/mutationscope/scope.py b/tools/mutationscope/scope.py
 --- a/tools/mutationscope/scope.py
 +++ b/tools/mutationscope/scope.py

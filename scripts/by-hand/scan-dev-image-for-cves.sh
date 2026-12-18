@@ -28,7 +28,7 @@
 set -euo pipefail
 
 # shellcheck source=/dev/null # The audit's functions, checked with it.
-source "$(dirname -- "${BASH_SOURCE[0]}")/../audit"
+source "$(dirname -- "${BASH_SOURCE[0]}")/../on-audit/audit.bash"
 
 # Where the shared container keeps the scanners' databases, which stay there
 # until the container is replaced.

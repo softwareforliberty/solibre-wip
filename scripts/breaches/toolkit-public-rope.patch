@@ -1,6 +1,6 @@
 Rule: a toolkit public header never names the rope
 Fails with: ==> toolkit public headers are self-contained failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/libraries/org.solibre.toolkit/include/solibre/toolkit/breach.h b/src/libraries/org.solibre.toolkit/include/solibre/toolkit/breach.h
 new file mode 100644
 index 00000000..8cc35d77

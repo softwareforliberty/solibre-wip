@@ -1,6 +1,6 @@
 Rule: the toolkit api layer never names scene/text_rope.h
 Fails with: ==> toolkit layers include only what their layer allows failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/libraries/org.solibre.toolkit/api/breach.h b/src/libraries/org.solibre.toolkit/api/breach.h
 new file mode 100644
 index 00000000..ce0b4d61

@@ -13,8 +13,8 @@ SHELL := /bin/sh
 # the goals that rewrite references and seeds all build in (shared-store
 # R25): the same in every checkout, the main one included, so the coverage
 # objects, which name their folder, can come from the compiler cache another
-# checkout filled (gate-speed R10, two-instances R44). scripts/check and
-# scripts/audit name it too.
+# checkout filled (gate-speed R10, two-instances R44). scripts/on-commit/gate.bash and
+# scripts/on-audit/audit.bash name it too.
 GATE_FOLDER := build/obj/tests/gate
 
 # Every vendor package is a directory holding a get.sh. Each one's src/ is a
@@ -1617,7 +1617,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     # TEST_OBJ/.built says every key file was made by this build, whatever
     # its tests then do: a gate copy that keeps its view reads it
-    # (scripts/check's gate_view_holds).
+    # (scripts/on-commit/gate.bash's gate_view_holds).
     .PHONY: _c-test-build
     _c-test-build: | _prune-tests _references $(TEST_OBJ)/test-data.sum
 	rm -f $(TEST_OBJ)/.built
@@ -1682,13 +1682,13 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	@:
 
     # The test programs that compile any of the sources in SRC, one a line,
-    # for scripts/test-one (gate-speed R9).
+    # for scripts/by-hand/run-named-tests.bash (gate-speed R9).
     .PHONY: _print-test-programs-of
     _print-test-programs-of:
 	$(foreach p,$(ALL_TEST_PROGRAMS),$(if $(filter $(SRC),$(call test_sources,$(p))),$(info $(p))))
 	@:
 
-    # Builds the test programs in T, in TEST_OBJ, for scripts/test-one: no
+    # Builds the test programs in T, in TEST_OBJ, for scripts/by-hand/run-named-tests.bash: no
     # pruning, pass marker or coverage report (R9). It is a goal of its own
     # so test-one can tell a build that failed from a test that failed.
     .PHONY: _test-one-build
@@ -1701,7 +1701,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	. scripts/lib/remove-what-a-run-made.sh && cleanup_init && for t in $(T); do GCOV_PREFIX="$$CLEANUP_DIR" GCOV_PREFIX_STRIP=$(COUNTERS_STRIP) $(TEST_OBJ)/$$t $(TESTDIR) || exit 1; echo "passed: $$t"; done
 
     # The tools' Python tests run unless PYTHON_TESTS is empty, as the gate
-    # makes it for a change that touches none of their inputs (scripts/check's
+    # makes it for a change that touches none of their inputs (scripts/on-commit/gate.bash's
     # PYTHON_TEST_INPUTS).
     PYTHON_TESTS ?= 1
     .PHONY: _test
@@ -1781,7 +1781,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     .PHONY: _step-imports
     _step-imports: $(BUILD_OBJS)
-	scripts/check-step-imports.sh $(CROSS_COMPILE)nm '$(STEP_LIBC)' \
+	scripts/on-commit/4-compile/lib/check-step-imports.sh $(CROSS_COMPILE)nm '$(STEP_LIBC)' \
 		$$($(STORE_TOOL) objects $(STEP_OBJS)) -- $$($(STORE_TOOL) objects $(BUILD_LIB))
 
     # ── Initramfs ─────────────────────────────────────────────────────────────
@@ -1946,7 +1946,7 @@ cc=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=; 
     # symbols (R15), checked on the objects the build made.
     .PHONY: _sandbox-imports
     _sandbox-imports: $(SANDBOX_LIB_KEY)
-	scripts/check-sandbox-imports.sh $(CROSS_COMPILE)nm \
+	scripts/on-commit/4-compile/lib/check-sandbox-imports.sh $(CROSS_COMPILE)nm \
 		$$($(STORE_TOOL) objects $(SANDBOX_CORE_OBJ) | paste -sd, -) \
 		$$($(STORE_TOOL) objects $(SANDBOX_EDGE_OBJ) | paste -sd, -) $(SANDBOX_LIB)
 
@@ -2523,7 +2523,7 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     # to compile, with a diagnostic that names what its `expect:` line says.
     .PHONY: _compile-fail
     _compile-fail: $(NATIVE_CXX_DEPS) $(PATHS_H)
-	sh scripts/check-compile-fail.sh $(CONFIG_SRC_DIR)/tests/compile-fail \
+	sh scripts/on-commit/4-compile/lib/check-compile-fail.sh $(CONFIG_SRC_DIR)/tests/compile-fail \
 		$(TEST_CXX) $(TEST_CXXFLAGS) -I$(CONFIG_SRC_DIR)
 
     .PHONY: _libcxx
@@ -2611,7 +2611,7 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     # The library imports only what it may (R17): it prints and exits nothing.
     .PHONY: _udev-imports
     _udev-imports: $(UDEV_FILE)
-	scripts/check-udev-imports.sh $(CROSS_COMPILE)nm $(UDEV_FILE)
+	scripts/on-audit/imports/check-udev-imports.sh $(CROSS_COMPILE)nm $(UDEV_FILE)
 
     # ── Our KDL parser (R55) ──────────────────────────────────────────────────
     # The parser's sources, compiled with the target's C++ flags and archived
@@ -2918,7 +2918,7 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     # the build made.
     .PHONY: _$(1)-imports
     _$(1)-imports: $$($(2)_FILE)
-	scripts/check-helper-imports.sh $(7) $$(CROSS_COMPILE)nm $$($(2)_FILE)
+	scripts/on-audit/imports/check-helper-imports.sh $(7) $$(CROSS_COMPILE)nm $$($(2)_FILE)
     endef
 
     # The device helper links the sandbox's archive for musl, which it enters
@@ -4763,7 +4763,7 @@ $(STARTUP_SOURCE) $(patsubst /%,%,$(DISPLAY_SETTINGS_FOLDER))/startup.kdl
 
     # The seed tree's recipe (two-instances R9, R10), run by the shared
     # instance on a commit's files, offline: everything `make build` and
-    # `scripts/check --all` build before they run a test, so a checkout seeded
+    # `scripts/on-commit/gate.bash --all` build before they run a test, so a checkout seeded
     # from it builds nothing more. That is the build's own targets, the gate's
     # prerequisites (the native libraries, headers and generated sources that
     # `c++ lint`, `_compile-fail` and `_step-imports` make) and the gate's test

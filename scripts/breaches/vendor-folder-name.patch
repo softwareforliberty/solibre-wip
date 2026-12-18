@@ -1,6 +1,6 @@
 Rule: no file spells a vendor folder mount
 Fails with: ==> no file spells a vendor folder mount failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/scripts/breach-vendor-mount.sh b/scripts/breach-vendor-mount.sh
 new file mode 100644
 index 00000000..c2c0331f

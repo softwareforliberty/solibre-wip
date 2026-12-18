@@ -1,0 +1,139 @@
+# shellcheck shell=bash
+#
+# Task: reads the gate's mode and says which checks a run runs
+#
+# The gate's modes (commit, --all, --static) and --only <name>, and the
+# questions each check asks of them: whether it runs, whether the change is
+# only documents, whether the unit tests run.
+#
+# When:    on every commit, and in --all and --static runs.
+# How:     sourced by scripts/on-commit/gate.bash, which runs it.
+# Used by: scripts/on-commit/gate.bash.
+#
+# Guides: languages/BASH
+
+# Sets the run's mode and the check named from the arguments, or prints the
+# usage and fails with status 2. The forms are none, --all, --static,
+# --only <name>, and --all and --only <name> in either order (R5): --only
+# keeps the mode it was given with.
+# Globals:
+#   GATE_MODE, ONLY_CHECK, ONLY_RAN (set)
+read_mode() {
+  GATE_MODE=commit
+  ONLY_CHECK=''
+  ONLY_RAN=''
+  case "$#:${1:-}" in
+    0:) ;;
+    1:--all) GATE_MODE=all ;;
+    1:--static) GATE_MODE=static ;;
+    2:--only) read_only_name "$2" || return ;;
+    3:--only)
+      [[ "$3" == --all ]] || {
+        read_mode_usage
+        return
+      }
+      read_only_name "$2" || return
+      GATE_MODE=all
+      ;;
+    3:--all)
+      [[ "$2" == --only ]] || {
+        read_mode_usage
+        return
+      }
+      read_only_name "$3" || return
+      GATE_MODE=all
+      ;;
+    *)
+      read_mode_usage
+      return
+      ;;
+  esac
+}
+
+# Sets the check --only names, or prints the usage and fails when the name is
+# empty or is one of the options.
+# Arguments:
+#   The name.
+# Globals:
+#   ONLY_CHECK (set)
+read_only_name() {
+  if [[ -z "$1" || "$1" == --all || "$1" == --static || "$1" == --only ]]; then
+    read_mode_usage
+    return
+  fi
+  ONLY_CHECK="$1"
+}
+
+# Prints the usage and fails with status 2.
+read_mode_usage() {
+  printf 'usage: scripts/on-commit/gate.bash [--all | --static | [--all] --only <name>]\n' >&2
+  script_log_reason 'the arguments do not match the usage'
+  return 2
+}
+
+# Succeeds when no --only was given or it names the check: the guard of the
+# work only that check needs. It marks nothing as run.
+# Globals:
+#   ONLY_CHECK
+wants() {
+  [[ -z "${ONLY_CHECK}" || "$1" == "${ONLY_CHECK}" ]]
+}
+
+# Succeeds when this run runs the check named: every check does, or with
+# --only the one named, which is then recorded as run.
+# Globals:
+#   ONLY_CHECK, ONLY_RAN (set)
+runs_check() {
+  wants "$1" || return 1
+  [[ -z "${ONLY_CHECK}" ]] || ONLY_RAN=1
+}
+
+# With --only, fails with status 2 when no check had the name, which tells
+# vibes' rules-bite to run every check instead (R8).
+# Globals:
+#   ONLY_CHECK, ONLY_RAN
+only_check_ran() {
+  if [[ -n "${ONLY_CHECK}" && -z "${ONLY_RAN}" ]]; then
+    printf 'no check named %s\n' "${ONLY_CHECK}" >&2
+    return 2
+  fi
+}
+
+# Succeeds when a commit or --static run changes or deletes Markdown files,
+# or the Claude Code settings in .claude/, and nothing else, as vibes' gate
+# does for a commit of documents, which it checks with --static. Markdown in a
+# tests/ folder may be test data, so it counts as code. Of the checks, only
+# the secrets scan and the host checks, the boundary rules among them, read
+# these files; the container checks' tools, opengrep's rules, jscpd's formats,
+# the build and the tests' inputs leave them out.
+# Globals:
+#   GATE_MODE
+docs_only() {
+  local file found='' other=''
+  [[ "${GATE_MODE}" != all ]] || return 1
+  # Reads the whole list, as leaving it at the first other file broke the
+  # pipe of changed_files, which then printed a write error in the gate.
+  while IFS= read -r file; do
+    [[ ("${file}" == *.md && "/${file}" != */tests/*) ||
+      "${file}" == .claude/* ]] || other=1
+    found=1
+  done < <(
+    changed_files
+    deleted_files
+  )
+  [[ -n "${found}" && -z "${other}" ]]
+}
+
+# Succeeds when a docs-only commit run leaves out the check named: every
+# container check but the secrets scan, unless --only names it.
+# Globals:
+#   DOCS_ONLY, ONLY_CHECK
+skipped_for_docs() {
+  [[ -n "${DOCS_ONLY}" && -z "${ONLY_CHECK}" && "$1" != secrets ]]
+}
+
+# Succeeds when this run runs the unit test programs: every run but a
+# --static one (gate-speed-2 R2).
+runs_unit_tests() {
+  [[ "${GATE_MODE}" != static ]]
+}

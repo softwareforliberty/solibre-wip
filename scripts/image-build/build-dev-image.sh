@@ -12,7 +12,7 @@
 # When:    whenever a command needs the dev image and the Dockerfile or docker/
 #          changed.
 # How:     run (sh) on the Mac.
-# Started: the Makefile, scripts/check's first step, lib/instance.
+# Started: the Makefile, scripts/on-commit/gate.bash's first step, lib/instance.
 #
 # The inputs are the tracked files only, with their working-tree content,
 # copied into a scratch folder that is the build's context, so an untracked

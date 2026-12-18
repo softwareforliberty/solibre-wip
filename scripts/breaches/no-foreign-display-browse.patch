@@ -1,6 +1,6 @@
 Rule: browse names no Wayland, X11 or xcb header
 Fails with: ==> the toolkit and the apps include no Wayland, X11 or xcb header failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/applications/org.solibre.files/browse/breach.h b/src/applications/org.solibre.files/browse/breach.h
 new file mode 100644
 index 0000000..1111111

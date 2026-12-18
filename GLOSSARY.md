@@ -334,7 +334,7 @@ test data and the image's id, with the coverage file a coverage build keeps in
 it.
 
 **Full-run pass:**
-The store's entry recording that `scripts/check --all` passed every check
+The store's entry recording that `scripts/on-commit/gate.bash --all` passed every check
 on a clean checkout of one tree, which lets the audit skip its `gate` step
 on that tree in any checkout.
 _Avoid:_ check-all pass

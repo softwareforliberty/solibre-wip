@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 #
-# What each run of scripts/check, scripts/test-one and scripts/check-file is
+# What each run of scripts/on-commit/gate.bash, scripts/by-hand/run-named-tests.bash and scripts/on-file-write/check-one-file.bash is
 # doing, in a file of the checkout's build/activity/ named by the run's
 # process id. Its steps run in the instance's container, where the host's
 # process list and the checkout see nothing of them, so without this file a
@@ -9,14 +9,14 @@
 #
 # When:    whenever a script below needs it; never run alone by a person.
 # How:     sourced.
-# Used by: scripts/check (and so check-file and test-one); lib/step-timing-and-
+# Used by: scripts/on-commit/gate.bash (and so check-file and test-one); lib/step-timing-and-
 #          reports.sh updates the step.
 #
 # The file holds four lines: the command, when it started, the run's start
 # time as `ps -o lstart=` prints it (to tell a reused process id from the
 # run), and the step it started last, with that step's start time:
 #
-#   command: scripts/check --only c++ lint
+#   command: scripts/on-commit/gate.bash --only c++ lint
 #   started: 2026-12-17 06:28:33
 #   owner-start: Thu Dec 17 06:28:33 2026
 #   step: 2026-12-17 06:44:06 env SOURCES=src/applications/...

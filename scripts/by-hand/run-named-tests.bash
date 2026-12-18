@@ -7,7 +7,7 @@
 # checkout's instance, as the gate's tests run. The gate runs every test
 # before each commit (gate-speed R9).
 #
-# Usage: scripts/test-one <test>...
+# Usage: scripts/by-hand/run-named-tests.bash <test>...
 #
 # A test is one of:
 #   a Python test file, or a folder of them, such as tools/pathgen/tests;
@@ -31,9 +31,9 @@
 set -euo pipefail
 
 # shellcheck source=/dev/null # The gate's functions, checked with it.
-source "$(dirname -- "${BASH_SOURCE[0]}")/check"
+source "$(dirname -- "${BASH_SOURCE[0]}")/../on-commit/gate.bash"
 
-readonly TEST_ONE_USAGE='usage: scripts/test-one <test>...'
+readonly TEST_ONE_USAGE='usage: scripts/by-hand/run-named-tests.bash <test>...'
 
 die() {
   printf 'test-one: %s\n' "$1" >&2
@@ -131,7 +131,7 @@ main() {
         [[ -f "${test}" ]] || die "no file ${test}"
         mapfile -t found < <(programs_of "${test}")
         if ((${#found[@]} == 0)); then
-          [[ "${test}" != *.h ]] || die "no test program includes ${test} in the gate's last build; run scripts/check once, or name a source"
+          [[ "${test}" != *.h ]] || die "no test program includes ${test} in the gate's last build; run scripts/on-commit/gate.bash once, or name a source"
           die "no test program compiles ${test}"
         fi
         programs+=("${found[@]}")
@@ -141,7 +141,7 @@ main() {
         python+=("${test}")
         ;;
       */*)
-        [[ "${known}" == *" ${test} "* ]] || die "no test program ${test}; scripts/test-one lists them"
+        [[ "${known}" == *" ${test} "* ]] || die "no test program ${test}; scripts/by-hand/run-named-tests.bash lists them"
         programs+=("${test}")
         ;;
       *)
@@ -175,7 +175,7 @@ main() {
 # Runs only when executed, so the tests can source the functions.
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   # shellcheck source=scripts/lib/script-log.sh
-  . "$(dirname -- "$0")/lib/script-log.sh"
+  . "$(dirname -- "$0")/../lib/script-log.sh"
   script_log_start --top "$@"
   main "$@"
 fi

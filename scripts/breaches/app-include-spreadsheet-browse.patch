@@ -1,6 +1,6 @@
 Rule: Spreadsheet's views other than file_chooser name no Files browse/ header
 Fails with: ==> the apps use only the public toolkit API failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/applications/org.solibre.spreadsheet/breach_view.h b/src/applications/org.solibre.spreadsheet/breach_view.h
 new file mode 100644
 index 0000000..1111111

@@ -1,6 +1,6 @@
 Rule: Files' sys names the config driver in windows_config.cc alone
 Fails with: ==> the apps use only the public toolkit API failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/applications/org.solibre.files/sys/breach.cc b/src/applications/org.solibre.files/sys/breach.cc
 new file mode 100644
 index 00000000..268b9b83

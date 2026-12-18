@@ -82,9 +82,9 @@ readonly LIBC_NAMES
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 readonly HERE
 # shellcheck source=scripts/lib/import-check.sh disable=SC1091
-source "${HERE}/lib/import-check.sh"
+source "${HERE}/../../lib/import-check.sh"
 
 # shellcheck source=scripts/lib/script-log.sh
-. "$(dirname -- "$0")/lib/script-log.sh"
+. "$(dirname -- "$0")/../../lib/script-log.sh"
 script_log_start "$@"
 check_imports '<program>' "$@"

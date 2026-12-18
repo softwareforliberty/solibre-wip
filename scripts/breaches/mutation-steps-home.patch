@@ -1,6 +1,6 @@
 Rule: only scripts/on-audit/mutation/steps-and-settings.sh sets the mutation settings
 Fails with: ==> only scripts/on-audit/mutation/steps-and-settings.sh sets the mutation settings failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/scripts/breach-mutation-steps-home.sh b/scripts/breach-mutation-steps-home.sh
 new file mode 100644
 index 00000000..8d313239

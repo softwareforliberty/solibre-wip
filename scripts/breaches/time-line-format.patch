@@ -1,6 +1,6 @@
 Rule: only the time line libraries and the Step sandbox print a time line
 Fails with: ==> only the time line libraries and the Step sandbox print a time line failed (
-Reads: scripts/check-lines.sh
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/scripts/lib/instance/internal/breach-time-line.bash b/scripts/lib/instance/internal/breach-time-line.bash
 new file mode 100644
 index 00000000..18d7a746
