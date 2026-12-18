@@ -64,7 +64,7 @@ base_version() {
 
 # Prints "<name> <candidate>" for each package the archives offer, from the
 # helper the shared instance runs in a shared scratch folder, with the
-# network. Exits 1 at once when the shared instance runs another release than
+# network, with the log library it sources. Exits 1 at once when the shared instance runs another release than
 # the version given, the helper having printed its line; dies when the step or
 # apt fails.
 # Arguments:
@@ -72,7 +72,8 @@ base_version() {
 candidates() {
   local version="$1" status=0 offered
   shift
-  offered="$(instance::shared scripts/image-build/print-apt-archive-versions.sh -- \
+  offered="$(instance::shared scripts/image-build/print-apt-archive-versions.sh \
+    scripts/lib/script-log.sh -- \
     sh scripts/image-build/print-apt-archive-versions.sh "${version}" "$@")" || status=$?
   case "${status}" in
     0) printf '%s\n' "${offered}" ;;

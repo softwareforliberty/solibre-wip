@@ -17,9 +17,13 @@ RUN npm install --global --no-fund --no-audit jscpd@5.4.2
 # The Go tools publish no release built with a patched Go toolchain or with
 # patched dependencies, so each is built from its pinned tag with a current
 # toolchain, and the dependencies with a fixed release are raised to it. Every
-# module is fetched through the Go checksum database.
-FROM golang:1.27.3-bookworm@sha256:dc0963f32053e4bc451d24d87e3892d42d01021b61f093e98eb95c0352bb84b0 AS gotools
-ENV CGO_ENABLED=0
+# module is fetched through the Go checksum database. Go cross-compiles
+# without cgo, so the stage runs at the builder's own architecture, never
+# emulated, and builds for the image's.
+FROM --platform=$BUILDPLATFORM golang:1.27.3-bookworm@sha256:dc0963f32053e4bc451d24d87e3892d42d01021b61f093e98eb95c0352bb84b0 AS gotools
+ARG TARGETOS
+ARG TARGETARCH
+ENV CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH}
 # Every module is pinned in the build calls, which hadolint can't see into.
 # hadolint ignore=DL3062
 RUN <<EOT
@@ -49,16 +53,29 @@ EOT
 
 FROM ubuntu:24.04@sha256:2198e4c65076e9cb0b3d695219df667c0e3b0072da64ca3c2648aca17dcecaf5 AS dev
 ENV DEBIAN_FRONTEND=noninteractive
-# Every package is pinned, the cross toolchain's inside ${cross}.
+# Every package of the archive the image takes is pinned, in this one layer,
+# the cross toolchain's inside ${cross}. apt's package lists and downloads sit
+# in build cache mounts, not in the layer, so a layer made again for a changed
+# pin downloads only what changed. Ubuntu's image deletes each download after
+# it is installed; that setting goes first. Among them: Clang 18 and the
+# sanitizer runtimes the tests link, for Mull's plugin below; the tools that
+# build the disk image; the rasteriser of the icons (desktop R44), librsvg
+# 2.58.0; and the step sandbox's bubblewrap, with setpriv of util-linux to set
+# a step's capabilities and user (record 0007).
 # hadolint ignore=DL3008
-RUN <<EOT
+RUN --mount=type=cache,id=solibre-apt-archives,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,id=solibre-apt-lists,target=/var/lib/apt/lists,sharing=locked \
+    <<EOT
 set -eu
+rm -f /etc/apt/apt.conf.d/docker-clean
+echo 'Binary::apt::APT::Keep-Downloaded-Packages "true";' \
+    >/etc/apt/apt.conf.d/keep-downloads
 if [ "$(dpkg --print-architecture)" = amd64 ]; then
-    cross="gcc=4:13.2.0-7ubuntu1 binutils=2.42-4ubuntu2.11"
+    cross="gcc=4:13.2.0-7ubuntu1 binutils=2.42-4ubuntu2.12"
     cross="${cross} libc6-dev=2.39-0ubuntu8.13"
 else
     cross="gcc-x86-64-linux-gnu=4:13.2.0-7ubuntu1"
-    cross="${cross} binutils-x86-64-linux-gnu=2.42-4ubuntu2.11"
+    cross="${cross} binutils-x86-64-linux-gnu=2.42-4ubuntu2.12"
     cross="${cross} libc6-dev-amd64-cross=2.39-0ubuntu8cross1"
 fi
 apt-get update
@@ -68,49 +85,56 @@ apt-get install -y --no-install-recommends \
     apt=2.8.4ubuntu0.1 \
     bc=1.07.1-3ubuntu4 \
     bison=2:3.8.2+dfsg-1ubuntu0.24.04.1 \
+    btrfs-progs=6.6.3-1.1build2 \
+    bubblewrap=0.9.0-1ubuntu0.3 \
     build-essential=12.10ubuntu1 \
     ca-certificates=20261130ubuntu0.24.04.1 \
-    ccache=4.9.1-1 \
+    clang-18=1:18.1.3-1ubuntu1 \
     clang-format-18=1:18.1.3-1ubuntu1 \
     clang-tidy-18=1:18.1.3-1ubuntu1 \
     cmake=3.28.3-1build7 \
-    cppcheck=2.13.0-2ubuntu3 \
     cpio=2.15+dfsg-1ubuntu2.1 \
-    curl=8.5.0-2ubuntu10.16 \
+    cppcheck=2.13.0-2ubuntu3 \
+    curl=8.5.0-2ubuntu10.17 \
+    dosfstools=4.2-1.1build1 \
     doxygen=1.9.8+ds-2ubuntu0.1 \
+    erofs-utils=1.7.1-1build2 \
+    fdisk=2.39.3-9ubuntu6.7 \
     file=1:5.45-3build1 \
     flawfinder=2.0.19-1.1 \
     flex=2.6.4-8.2build1 \
     gcovr=7.0-1 \
     git=1:2.43.0-1ubuntu7.5 \
-    gnupg=2.4.4-2ubuntu17.7 \
+    gpg=2.4.4-2ubuntu17.7 \
+    gpg-agent=2.4.4-2ubuntu17.7 \
     gpgv=2.4.4-2ubuntu17.7 \
-    libpcre2-8-0=10.42-4ubuntu2.2 \
-    kmod=31+20240202-2ubuntu7.2 \
+    libclang-rt-18-dev=1:18.1.3-1ubuntu1 \
     libelf-dev=0.190-1.1ubuntu0.2 \
+    libpcre2-8-0=10.42-4ubuntu2.2 \
+    librsvg2-bin=2.58.0+dfsg-1ubuntu0.1 \
     libssl-dev=3.0.13-0ubuntu3.18 \
     llvm-18=1:18.1.3-1ubuntu1 \
+    mtools=4.0.43-1build1 \
     ninja-build=1.11.1-2 \
     pkgconf=1.8.1-2build1 \
     python3=3.12.3-0ubuntu2.1 \
+    python3-pefile=2023.2.7-3 \
     python3-venv=3.12.3-0ubuntu2.1 \
-    rsync=3.2.8-0ubuntu0.24.04.1 \
+    rsync=3.2.8-0ubuntu0.24.04.2 \
+    systemd-ukify=255.4-1ubuntu8.19 \
     unzip=6.0-28ubuntu4.1 \
+    util-linux=2.39.3-9ubuntu6.7 \
     xz-utils=5.6.1+really5.4.5-1ubuntu0.4 \
     yamllint=1.33.0-1
-rm -rf /var/lib/apt/lists/*
 EOT
 
 # Mull publishes a core .deb and a plugin .deb per architecture, checked against
-# their release checksums. It is a plugin for Clang 18, which needs the
-# sanitizer runtimes the tests link.
+# their release checksums. It is a plugin for Clang 18, installed above; apt
+# installs the two against the cached package lists.
 # hadolint ignore=DL3008
-RUN <<EOT
+RUN --mount=type=cache,id=solibre-apt-lists,target=/var/lib/apt/lists,sharing=locked \
+    <<EOT
 set -eu
-apt-get update
-apt-get install -y --no-install-recommends \
-    clang-18=1:18.1.3-1ubuntu1 \
-    libclang-rt-18-dev=1:18.1.3-1ubuntu1
 if [ "$(dpkg --print-architecture)" = amd64 ]; then
     arch=amd64
     mu=dab4e04a1342cb4fdc034bf80d9282a458d31a82d8ba01494cb1f6de9d6d102b
@@ -129,8 +153,9 @@ sha256sum -c - <<SUM
 ${mu}  /tmp/${plugin}
 ${base}  /tmp/${core}
 SUM
+apt-get update
 apt-get install -y --no-install-recommends "/tmp/${core}" "/tmp/${plugin}"
-rm -rf /var/lib/apt/lists/* "/tmp/${plugin}" "/tmp/${core}"
+rm -f "/tmp/${plugin}" "/tmp/${core}"
 EOT
 
 # Opengrep publishes release binaries but no images, so it is downloaded for
@@ -170,22 +195,11 @@ chmod 0755 /usr/local/bin/taplo
 rm /tmp/taplo.gz
 EOT
 
-# The tools that build the disk image. Ubuntu's arm64 systemd-boot-efi ships
-# only aa64 binaries, so on both architectures the x86_64 systemd-boot and
-# UKI stub come from the amd64 package.
-# hadolint ignore=DL3008
+# The disk image's boot loader. Ubuntu's arm64 systemd-boot-efi ships only aa64
+# binaries, so on both architectures the x86_64 systemd-boot and UKI stub come
+# from the amd64 package.
 RUN <<EOT
 set -eu
-apt-get update
-apt-get install -y --no-install-recommends \
-    btrfs-progs=6.6.3-1.1build2 \
-    dosfstools=4.2-1.1build1 \
-    erofs-utils=1.7.1-1build2 \
-    fdisk=2.39.3-9ubuntu6.7 \
-    mtools=4.0.43-1build1 \
-    python3-pefile=2023.2.7-3 \
-    systemd-ukify=255.4-1ubuntu8.19
-rm -rf /var/lib/apt/lists/*
 deb=systemd-boot-efi_255.4-1ubuntu8.19_amd64.deb
 base=https://archive.ubuntu.com/ubuntu/pool/universe/s/systemd
 curl -fsSLo "/tmp/${deb}" "${base}/${deb}"
@@ -245,30 +259,8 @@ ln -s /usr/bin/clang-format-18 /usr/local/bin/clang-format
 git config --system --add safe.directory /os
 EOT
 
-# The rasteriser of the icons (desktop R44): librsvg 2.58.0 of Ubuntu 24.04,
-# in a layer of its own so that the layers above are not made again.
-# hadolint ignore=DL3008
-RUN <<EOT
-set -eu
-apt-get update
-apt-get install -y --no-install-recommends librsvg2-bin=2.58.0+dfsg-1ubuntu0.1
-rm -rf /var/lib/apt/lists/*
-EOT
-
-# The step sandbox (record 0007): bubblewrap runs each step of an instance,
-# with setpriv, of util-linux, to set its capabilities and user. Its code and
-# the instance's profile and capabilities are image files, so they take part in
-# the image's hash.
-# hadolint ignore=DL3008
-RUN <<EOT
-set -eu
-apt-get update
-apt-get install -y --no-install-recommends \
-    bubblewrap=0.9.0-1ubuntu0.3 \
-    util-linux=2.39.3-9ubuntu6.7
-rm -rf /var/lib/apt/lists/*
-EOT
-
+# The step sandbox's code and the instance's profile and capabilities are
+# image files, so they take part in the image's hash.
 COPY docker/step-sandbox/step-sandbox /usr/local/libexec/solibre/step-sandbox
 COPY docker/instance/ /usr/local/share/solibre/instance/
 

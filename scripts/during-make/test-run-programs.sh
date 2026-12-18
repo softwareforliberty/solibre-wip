@@ -83,7 +83,10 @@ run_one() {
 
 #######################################
 # Writes the coverage file of the counters folder given, beside it, from
-# under the root, printing gcovr's errors only when it fails.
+# under the root, printing gcovr's errors only when it fails. gcovr runs gcov
+# in the root, where gcov writes and gcovr then deletes a <source>.gcov file
+# for each source; two programs of the same sources would take each other's
+# files, so one gcovr runs at a time, under the run's coverage lock.
 #######################################
 write_coverage() {
   set -- "$1" --root . --fail-under-branch 0 --json "$1.cov/cov.json"
@@ -94,8 +97,8 @@ write_coverage() {
   _write_coverage_err="$1.cov/err"
   _write_coverage_counters="$1"
   shift
-  gcovr "$@" "${_write_coverage_counters}" >/dev/null \
-    2>"${_write_coverage_err}" && return 0
+  flock "${TESTDIR}/coverage.lock" gcovr "$@" "${_write_coverage_counters}" \
+    >/dev/null 2>"${_write_coverage_err}" && return 0
   cat -- "${_write_coverage_err}"
   return 1
 }
