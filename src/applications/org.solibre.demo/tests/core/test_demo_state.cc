@@ -1,9 +1,10 @@
-// Covers: toolkit-demo R58
+// Covers: toolkit-demo R58, toolkit-parts R57, R62
 //
 // What the demo decides, apart from the toolkit: the count its button adds to,
 // the text its echo shows, and the digits its digits field keeps.
 #include "core/demo_state.h"
 
+#include <optional>
 #include <string>
 
 #include "../../../../../tests/support/check.h"
@@ -63,9 +64,42 @@ void TestDigitsDropsDigitsOfOtherScripts() {
   Expect(DemoState::Digits("/:").empty());
 }
 
+// Covers: toolkit-parts R62: the status says none until something answers.
+void TestTheStatusSaysNoneAndNoSearchAtFirst() {
+  const DemoState state;
+  Expect(state.Status() == "Answer: none, search: ");
+}
+
+// Covers: toolkit-parts R62: an answer is the picked item's title, and nothing
+// chosen is none again.
+void TestTheStatusHoldsTheLastAnswerAndSearch() {
+  DemoState state;
+  state.Answer("Second");
+  state.Search("abc");
+  Expect(state.Status() == "Answer: Second, search: abc");
+
+  state.Answer(std::nullopt);
+  Expect(state.Status() == "Answer: none, search: abc");
+  state.Answer("Delete");
+  state.Search("");
+  Expect(state.Status() == "Answer: Delete, search: ");
+}
+
+// Covers: toolkit-parts R57: the count can be set back.
+void TestTheCountCanBeSetBack() {
+  DemoState state;
+  state.Click();
+  state.Click();
+  state.SetCount(1);
+  Expect(state.Count() == 1);
+}
+
 }  // namespace
 
 int main() {
+  TestTheStatusSaysNoneAndNoSearchAtFirst();
+  TestTheStatusHoldsTheLastAnswerAndSearch();
+  TestTheCountCanBeSetBack();
   TestTheCountStartsAtZeroAndEachClickAddsOne();
   TestEachStateHasItsOwnCount();
   TestTheEchoIsTheTextAfterItsPrefix();

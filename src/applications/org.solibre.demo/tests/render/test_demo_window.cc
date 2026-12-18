@@ -5,6 +5,7 @@
 // behaviour of R58: the count, the echo, the digits amended with the edit's
 // serial, the freeze through `Sleep` for 10 seconds, the rows the worker
 // wants, and the close that no longer ends `Run` (desktop R46, R58).
+// jscpd:ignore-start (a test names the headers it uses)
 #include "demo_window.h"
 
 #include <chrono>
@@ -18,10 +19,13 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/api/harness.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/fake_platform.h"
+#include "demo_probes.h"
 #include "protocol/app.h"
 #include "run_demo.h"
 #include "solibre/toolkit/application.h"
 #include "solibre/toolkit/error.h"
+
+// jscpd:ignore-end
 
 // The numbers are ids, serials and the spec's sizes.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -30,6 +34,12 @@ namespace {
 namespace app = solibre::display::protocol::app;
 using solibre::demo::DemoWindow;
 using solibre::demo::RunDemo;
+using solibre::demo::testing::ButtonWith;
+using solibre::demo::testing::CardOf;
+using solibre::demo::testing::ChildrenOf;
+using solibre::demo::testing::FieldNode;
+using solibre::demo::testing::ParentOf;
+using solibre::demo::testing::TextNode;
 using solibre::testing::Expect;
 using solibre::toolkit::Application;
 using solibre::toolkit::Error;
@@ -42,9 +52,8 @@ using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
 using std::chrono::seconds;
 
-// The window's id, and the card's node.
+// The window's id.
 constexpr std::uint32_t kWindow = 1;
-constexpr std::uint32_t kCard = 1;
 
 // The paragraph the spec gives, its Hebrew and Arabic words in UTF-8.
 constexpr const char *kParagraph =
@@ -52,55 +61,6 @@ constexpr const char *kParagraph =
     "keeps working when the app is busy. Resize it to see this text reflow. "
     "Hebrew \xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D and Arabic "
     "\xD9\x85\xD8\xB1\xD8\xAD\xD8\xA8\xD8\xA7 read right to left.";
-
-// The node whose `set-text` holds `text`; 0, the root, when none does.
-std::uint32_t TextNode(const FakePlatform &platform, const std::string &text) {
-  for (const auto &set : SentOf<app::SetText>(platform)) {
-    if (set.text == text) {
-      return set.node;
-    }
-  }
-  return 0;
-}
-
-// The node whose `set-field` holds the placeholder.
-std::uint32_t FieldNode(const FakePlatform &platform,
-                        const std::string &placeholder) {
-  for (const auto &set : SentOf<app::SetField>(platform)) {
-    if (set.placeholder == placeholder) {
-      return set.node;
-    }
-  }
-  return 0;
-}
-
-// The parent the worker was told a node has.
-std::uint32_t ParentOf(const FakePlatform &platform, std::uint32_t node) {
-  for (const auto &add : SentOf<app::NodeAdd>(platform)) {
-    if (add.node == node) {
-      return add.parent;
-    }
-  }
-  return 0;
-}
-
-// The nodes added under a parent, in the order they were.
-std::vector<std::uint32_t> ChildrenOf(const FakePlatform &platform,
-                                      std::uint32_t parent) {
-  std::vector<std::uint32_t> children;
-  for (const auto &add : SentOf<app::NodeAdd>(platform)) {
-    if (add.parent == parent) {
-      children.push_back(add.node);
-    }
-  }
-  return children;
-}
-
-// The button that holds the text, and the text's own node.
-std::uint32_t ButtonWith(const FakePlatform &platform,
-                         const std::string &text) {
-  return ParentOf(platform, TextNode(platform, text));
-}
 
 // An application with the demo's window made, and the sleeps the freeze made.
 // The tests read what the fixture keeps.
@@ -135,12 +95,33 @@ void TestTheWindowIsDemoSizedAndResizable() {
   Expect(creates.at(0).resizable);
 }
 
+// Covers: toolkit-parts R62: the window's root is a tab view whose strip has
+// the `Basics` and `Parts` tabs, and the old card is the `Basics` tab.
+void TestTheRootIsATabViewOfBasicsAndParts() {
+  Demo demo;
+
+  Expect(demo.harness.Run() == 1);
+
+  const FakePlatform &platform = demo.harness.Platform();
+  const std::uint32_t basics = ButtonWith(platform, "Basics");
+  const std::uint32_t parts = ButtonWith(platform, "Parts");
+  Expect(basics != 0 && parts != 0);
+  // Each tab's button is in a cell of its own, the cells in one strip.
+  const std::uint32_t strip = ParentOf(platform, ParentOf(platform, basics));
+  Expect(strip != 0 && strip == ParentOf(platform, ParentOf(platform, parts)));
+  Expect(CardOf(platform) != 1);
+  // The strip's first tab is selected: the `Basics` card is shown.
+  Expect(LastFor<app::SetBox>(platform, CardOf(platform)).container.fill ==
+         "card.fill");
+}
+
 void TestTheRootIsAColumnOfTheCardsPaddingGapAndFill() {
   Demo demo;
 
   Expect(demo.harness.Run() == 1);
 
-  const auto card = LastFor<app::SetBox>(demo.harness.Platform(), kCard);
+  const auto card = LastFor<app::SetBox>(demo.harness.Platform(),
+                                         CardOf(demo.harness.Platform()));
   Expect(card.direction == app::Direction::kColumn);
   Expect(card.container.fill == "card.fill");
   Expect(card.container.padding_top == "card.padding" &&
@@ -165,8 +146,8 @@ void TestTheHeadingAndTheParagraphAreTheSpecsTexts() {
   Expect(paragraph.text == kParagraph);
   Expect(paragraph.wrap == app::TextWrap::kWords);
   Expect(paragraph.colour == "text.secondary");
-  Expect(ParentOf(platform, paragraph.node) == kCard);
-  Expect(ChildrenOf(platform, kCard).size() == 9);
+  Expect(ParentOf(platform, paragraph.node) == CardOf(platform));
+  Expect(ChildrenOf(platform, CardOf(platform)).size() == 9);
 }
 
 void TestTheFieldsAndTheEchoAreAsTheSpecSays() {
@@ -188,7 +169,7 @@ void TestTheFieldsAndTheEchoAreAsTheSpecSays() {
   Expect(echo_text.overflow == app::Overflow::kEllipsis);
   Expect(echo_text.wrap == app::TextWrap::kNone);
   // In the card's order: the field, its echo, then the digits.
-  const auto children = ChildrenOf(platform, kCard);
+  const auto children = ChildrenOf(platform, CardOf(platform));
   Expect(children.at(2) == field && children.at(3) == echo &&
          children.at(4) == digits);
 }
@@ -225,7 +206,7 @@ void TestTheFreezeRowHoldsOneButtonThatDoesNotShrink() {
   const std::uint32_t freeze = ButtonWith(platform, "Freeze for 10 seconds");
   Expect(freeze != 0);
   const std::uint32_t row = ParentOf(platform, freeze);
-  Expect(row != 0 && row != kCard);
+  Expect(row != 0 && row != CardOf(platform));
   Expect(ChildrenOf(platform, row) == std::vector<std::uint32_t>{freeze});
   Expect(LastFor<app::SetBox>(platform, row).direction == app::Direction::kRow);
   Expect(LastFor<app::SetButton>(platform, freeze).item.shrink == 0);
@@ -241,7 +222,7 @@ void TestTheProgressBarAndTheListTakeTheRestOfTheCard() {
   Expect(lists.size() == 1);
   Expect(lists.at(0).rows == 1000 && lists.at(0).row_height == 28);
   Expect(lists.at(0).item.grow == 1);
-  Expect(ParentOf(platform, lists.at(0).node) == kCard);
+  Expect(ParentOf(platform, lists.at(0).node) == CardOf(platform));
   const auto animates = SentOf<app::Animate>(platform);
   Expect(animates.size() == 1);
   Expect(animates.at(0).from == "0% 0" && animates.at(0).to == "70% 0");
@@ -251,7 +232,7 @@ void TestTheProgressBarAndTheListTakeTheRestOfTheCard() {
     if (box.container.fill == "progress.track") {
       found = true;
       Expect(box.item.height == 6);
-      Expect(ParentOf(platform, box.node) == kCard);
+      Expect(ParentOf(platform, box.node) == CardOf(platform));
     }
   }
   Expect(found);
@@ -302,8 +283,9 @@ void TestTheEchoFollowsTheFieldsText() {
   }
   Expect(shown == (std::vector<std::string>{"You typed: ", "You typed: he",
                                             "You typed: hello"}));
-  // The field itself is left as the user made it.
-  Expect(SentOf<app::SetField>(second.harness.Platform()).size() == 2);
+  // The field itself is left as the user made it: each of the three fields,
+  // the Parts tab's search field too, is sent once.
+  Expect(SentOf<app::SetField>(second.harness.Platform()).size() == 3);
 }
 
 void TestTheDigitsFieldIsAmendedToItsDigitsWithTheEditsSerial() {
@@ -475,6 +457,25 @@ void RunTheDemoQuietly(
   Expect(outcome.status == 1 && outcome.lines.empty());
 }
 
+// Covers: toolkit-parts R57, R50: the demo's menus are its Edit menu after the
+// app menu, holding the ready-made Undo and Redo, and reopening adds no second.
+void TestTheDemoHasOneEditMenuOfUndoAndRedo() {
+  Harness harness;
+  RunTheDemoQuietly(harness, {Messages(app::Close{kWindow}),
+                              Messages(app::Reopen{}), Messages()});
+
+  const auto sets = SentOf<app::SetMenu>(harness.Platform());
+  Expect(!sets.empty());
+  if (sets.empty()) {
+    return;
+  }
+  const auto &items = sets.back().items;
+  Expect(items.size() == 2);
+  Expect(items.size() == 2 && items.at(0).title == "Undo");
+  Expect(items.size() == 2 && items.at(1).title == "Redo");
+  Expect(sets.back().title == "Edit");
+}
+
 // Covers: desktop R58, toolkit-demo R58: on `reopen` the demo opens its window
 // again, titled `Toolkit Demo`, in its initial state: the two clicks made in
 // the first window are not in the second.
@@ -522,6 +523,7 @@ void TestReopenWithNoRoomForAWindowSaysNothing() {
 
 int main() {
   TestTheWindowIsDemoSizedAndResizable();
+  TestTheRootIsATabViewOfBasicsAndParts();
   TestTheRootIsAColumnOfTheCardsPaddingGapAndFill();
   TestTheHeadingAndTheParagraphAreTheSpecsTexts();
   TestTheFieldsAndTheEchoAreAsTheSpecSays();
@@ -540,6 +542,7 @@ int main() {
   TestTheDemoSaysWhyTheConnectionFailed();
   TestTheDemoSaysNothingWhenTheConnectionEndsInOrder();
   TestClosingTheDemoWindowDoesNotExitItAndSaysNothing();
+  TestTheDemoHasOneEditMenuOfUndoAndRedo();
   TestReopenOpensTheWindowAgainInItsInitialState();
   TestReopenWithNoRoomForAWindowSaysNothing();
   return check_status();

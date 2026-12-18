@@ -423,6 +423,7 @@ class Loopback final : public detail::Platform,
            std::holds_alternative<app::QuitApp>(message) ||
            std::holds_alternative<app::OpenSettings>(message) ||
            std::holds_alternative<app::OpenAbout>(message) ||
+           std::holds_alternative<app::OpenPopUp>(message) ||
            std::holds_alternative<app::Pick>(message) ||
            std::holds_alternative<app::RaiseWindow>(message) ||
            std::holds_alternative<app::OpenDocument>(message) ||

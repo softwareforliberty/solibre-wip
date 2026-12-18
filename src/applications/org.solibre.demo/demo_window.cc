@@ -1,7 +1,6 @@
 #include "demo_window.h"
 
 #include <chrono>
-#include <concepts>
 #include <cstdint>
 #include <expected>
 #include <functional>
@@ -22,12 +21,16 @@
 #include <solibre/toolkit/list.h>
 #include <solibre/toolkit/progress_bar.h>
 #include <solibre/toolkit/row.h>
+#include <solibre/toolkit/tab_view.h>
 #include <solibre/toolkit/text_field.h>
 #include <solibre/toolkit/types.h>
+#include <solibre/toolkit/undo_stack.h>
 #include <solibre/toolkit/widget.h>
 // jscpd:ignore-end
 
+#include "build_steps.h"
 #include "core/demo_state.h"
+#include "parts_page.h"
 
 // The numbers and texts are the demo window's own, as the spec gives them, in
 // logical units.
@@ -52,8 +55,10 @@ using toolkit::TextField;
 using toolkit::Widget;
 using toolkit::Wrap;
 
-template <typename T>
-using Result = std::expected<T, Error>;
+using build::AddTo;
+using build::All;
+using build::FirstError;
+using build::Result;
 
 constexpr Size kWindowSize{560, 640};
 constexpr Size kWindowMinimum{360, 480};
@@ -70,35 +75,6 @@ constexpr const char *kParagraph =
     "keeps working when the app is busy. Resize it to see this text reflow. "
     "Hebrew \xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D and Arabic "
     "\xD9\x85\xD8\xB1\xD8\xAD\xD8\xA8\xD8\xA7 read right to left.";
-
-// The first step that failed, or success.
-Result<void> All(std::initializer_list<Result<void>> steps) {
-  for (const Result<void> &step : steps) {
-    if (!step) {
-      return step;
-    }
-  }
-  return {};
-}
-
-// The error of the first of the results that failed.
-template <typename... Results>
-Error FirstError(const Results &...results) {
-  Error first = Error::kOutOfRange;
-  [[maybe_unused]] const bool failed =
-      ((results ? false : (first = results.error(), true)) || ...);
-  return first;
-}
-
-// Adds `child` to `parent`, and gives a pointer to it, which the parent owns.
-template <std::derived_from<Widget> W>
-Result<W *> AddTo(Container &parent, std::unique_ptr<W> child) {
-  auto added = parent.Add(std::move(child));
-  if (!added) {
-    return std::unexpected(added.error());
-  }
-  return &added->get();
-}
 
 std::string ClicksText(int count) { return "Clicks: " + std::to_string(count); }
 
@@ -143,28 +119,26 @@ Result<void> AddInputs(Container &root) {
               (*digits)->SetWidth(Length::Units(kFieldWidth))});
 }
 
-// The row of the count button, its count and a button that is disabled.
-Result<void> AddButtons(Container &root, DemoState &state) {
+// The row of the count button, its count and a button that is disabled; the
+// button's handler is `on_count`, and the label of the count is `clicks`.
+Result<void> AddButtons(Container &root, const DemoState &state,
+                        std::function<void()> on_count, Label *&clicks) {
   const auto row = AddTo(root, std::make_unique<Row>());
   if (!row) {
     return std::unexpected(row.error());
   }
   const auto count = AddTo(**row, std::make_unique<Button>("Count"));
-  const auto clicks =
+  const auto shown =
       AddTo(**row, std::make_unique<Label>(ClicksText(state.Count())));
   const auto disabled = AddTo(**row, std::make_unique<Button>("Disabled"));
-  if (!count || !clicks || !disabled) {
-    return std::unexpected(FirstError(count, clicks, disabled));
+  if (!count || !shown || !disabled) {
+    return std::unexpected(FirstError(count, shown, disabled));
   }
-  Label *const clicks_label = *clicks;
-  (*count)->OnClicked([&state, clicks_label] {
-    state.Click();
-    [[maybe_unused]] const auto set =
-        clicks_label->SetText(ClicksText(state.Count()));
-  });
+  clicks = *shown;
+  (*count)->OnClicked(std::move(on_count));
   return All({(**row).SetGap(Metric::Role("card.gap")),
               (**row).SetAlign(Align::kCentre), (*count)->SetShrink(0),
-              (*clicks)->SetShrink(0), (*disabled)->SetShrink(0),
+              (*shown)->SetShrink(0), (*disabled)->SetShrink(0),
               (*disabled)->SetEnabled(false)});
 }
 
@@ -210,25 +184,65 @@ std::expected<std::unique_ptr<DemoWindow>, Error> DemoWindow::Make(
 }
 
 Result<void> DemoWindow::Build(toolkit::Application &application) {
-  const auto window = application.CreateWindow("Toolkit Demo", kWindowSize,
-                                               {.minimum = kWindowMinimum});
-  if (!window) {
-    return std::unexpected(window.error());
+  const auto made = application.CreateWindow("Toolkit Demo", kWindowSize,
+                                             {.minimum = kWindowMinimum});
+  if (!made) {
+    return std::unexpected(made.error());
   }
-  const auto content = window->get().SetContent(std::make_unique<Column>());
+  window_ = &made->get();
+  // The window's own stack, which its fields join before they are made.
+  static_cast<void>(window_->UndoStack());
+  const auto content =
+      window_->SetContent(std::make_unique<toolkit::TabView>());
   if (!content) {
     return std::unexpected(content.error());
   }
-  Column &root = content->get();
-  if (const auto styled = All({root.SetFill("card.fill"),
+  toolkit::TabView &tabs = content->get();
+  const auto basics = tabs.AddTab("Basics", std::make_unique<Column>());
+  if (!basics) {
+    return std::unexpected(basics.error());
+  }
+  if (const auto built = BuildBasics(basics->get()); !built) {
+    return built;
+  }
+  auto parts = PartsPage::Add(application, *window_, tabs, state_);
+  if (!parts) {
+    return std::unexpected(parts.error());
+  }
+  parts_ = std::move(*parts);
+  return {};
+}
+
+// The `Basics` tab: the card the demo's window was before it had tabs.
+Result<void> DemoWindow::BuildBasics(Column &root) {
+  if (const auto styled = All({root.SetFill("card.fill"), root.SetGrow(1),
                                root.SetPadding(Metric::Role("card.padding")),
                                root.SetGap(Metric::Role("card.gap")),
                                root.SetAlign(Align::kStretch)});
       !styled) {
     return styled;
   }
-  return All({AddHeadings(root), AddInputs(root), AddButtons(root, state_),
-              AddFreeze(root, sleep_), AddProgressAndList(root)});
+  return All(
+      {AddHeadings(root), AddInputs(root),
+       AddButtons(
+           root, state_, [this] { ChangeCount(state_.Count() + 1); }, clicks_),
+       AddFreeze(root, sleep_), AddProgressAndList(root)});
+}
+
+void DemoWindow::ChangeCount(int to) {
+  const int before = state_.Count();
+  const auto kept = window_->UndoStack().Register("Count", [this, before] {
+    ChangeCount(before);
+    return toolkit::UndoResult::kChanged;
+  });
+  if (!kept) {
+    return;
+  }
+  state_.SetCount(to);
+  [[maybe_unused]] const auto set = clicks_->SetText(ClicksText(to));
+  if (parts_) {
+    parts_->CountChanged();
+  }
 }
 
 }  // namespace solibre::demo

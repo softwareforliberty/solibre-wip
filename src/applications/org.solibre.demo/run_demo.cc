@@ -6,6 +6,7 @@
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/run.h>
+#include <solibre/toolkit/undo_stack.h>
 
 #include "demo_window.h"
 
@@ -18,6 +19,11 @@ int RunDemo(toolkit::Application &application, DemoWindow::Sleep sleep,
   return toolkit::RunApplication(
       application, "demo",
       [&application, &sleep, &windows] {
+        // The menus are the app's own, then `Edit`, once for every window.
+        if (auto edit = application.AddMenu("Edit")) {
+          [[maybe_unused]] const auto items =
+              toolkit::UndoStack::AddMenuItems(application, edit->get());
+        }
         auto demo = DemoWindow::Make(application, sleep);
         if (!demo) {
           return false;

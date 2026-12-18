@@ -789,7 +789,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LIBS_toolkit-worker   = $(CXX_LIBS_demo-render)
     CXX_DEPS_toolkit-worker   = $(CXX_DEPS_demo-render)
     CXX_ALSO_demo-render      = $(DEMO_SRC_DIR)/demo_window.cc \
-        $(DEMO_SRC_DIR)/run_demo.cc $(CXX_ALSO_RENDER)
+        $(DEMO_SRC_DIR)/parts_page.cc $(DEMO_SRC_DIR)/run_demo.cc \
+        $(CXX_ALSO_RENDER)
     CXX_LIBS_demo-render      = $(NATIVE_TEXT_LIBS) $(NATIVE_UNICODE_LIBS)
     CXX_DEPS_demo-render      = $(CXX_DEPS_display-text) $(CXX_DEPS_unicode)
     # The desktop's views, its run and its system layer, over the same.
@@ -1114,11 +1115,17 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     TEST_SUBJECT_toolkit-api/test_document_files := \
         $(TOOLKIT_SRC_DIR)/api/document_files.cc
     TEST_SUBJECT_toolkit-api/test_run := $(TOOLKIT_SRC_DIR)/api/run.cc
+    TEST_SUBJECT_toolkit-core/test_undo_steps_drops := \
+        $(TOOLKIT_SRC_DIR)/core/undo_steps.cc
+    TEST_SUBJECT_display-core/test_windows_owned := \
+        $(DISPLAY_SRC_DIR)/display-core/core/windows.cc
     TEST_SUBJECT_toolkit-api/test_dialogs := $(TOOLKIT_SRC_DIR)/api/dialog.cc
     TEST_SUBJECT_toolkit-api/test_documents := $(call joined_sources, \
         $(TOOLKIT_SRC_DIR)/api,document.cc document_effects.cc)
     TEST_SUBJECT_demo-render/test_demo_window := $(call joined_sources, \
-        $(DEMO_SRC_DIR),demo_window.cc run_demo.cc)
+        $(DEMO_SRC_DIR),demo_window.cc parts_page.cc run_demo.cc)
+    TEST_SUBJECT_demo-render/test_demo_parts := $(call joined_sources, \
+        $(DEMO_SRC_DIR),demo_window.cc parts_page.cc)
     TEST_SUBJECT_desktop-render/test_desktop_views := $(call joined_sources, \
         $(DESKTOP_SRC_DIR),about_view.cc bar_view.cc desktop_views.cc \
         dock_view.cc menu_view.cc view_support.cc)

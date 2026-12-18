@@ -10,9 +10,13 @@
 #include <utility>
 
 #include <solibre/toolkit/application.h>
+#include <solibre/toolkit/column.h>
 #include <solibre/toolkit/error.h>
+#include <solibre/toolkit/label.h>
+#include <solibre/toolkit/window.h>
 
 #include "core/demo_state.h"
+#include "parts_page.h"
 
 namespace solibre::demo {
 
@@ -42,9 +46,17 @@ class DemoWindow {
 
   [[nodiscard]] std::expected<void, toolkit::Error> Build(
       toolkit::Application &application);
+  [[nodiscard]] std::expected<void, toolkit::Error> BuildBasics(
+      toolkit::Column &root);
+  // Sets the count to `to` and keeps a `Count` step of the window's undo stack
+  // that sets it back; nothing changes when the stack can't hold the step.
+  void ChangeCount(int to);
 
   DemoState state_;
   Sleep sleep_;
+  toolkit::Window *window_ = nullptr;
+  toolkit::Label *clicks_ = nullptr;
+  std::unique_ptr<PartsPage> parts_;
 };
 
 }  // namespace solibre::demo

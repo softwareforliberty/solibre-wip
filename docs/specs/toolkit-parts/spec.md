@@ -824,7 +824,7 @@ Undo and Redo (R50).
 
 | Case | Draws |
 | --- | --- |
-| `parts` | the demo's window, `Parts` selected, the search field holding `abc` |
+| `parts` | the demo's window, `Parts` selected, drawn from the app's tree (the search field as the app made it) |
 | `parts narrow` | the same at the window's minimum, 360 × 480 |
 | `pop-up menu` | the `Parts` tab's pop-up menu open, `Second` hovered |
 | `about window` | the demo's About window, and one with every optional value |
@@ -1035,3 +1035,4 @@ None.
 | 2026-12-16 | R56 | Edited follows the clean mark, retyped saved text staying edited | project-docs-reviewer 6 (spike-1, carried from design-2); built with batch 8, Text Editor |
 | 2026-12-18 | R75, Toolkit API | `RunApplication` and `ShowDocumentWindow` are the toolkit's, so Text Editor, Spreadsheet and the demo each stop keeping a copy of the run's connect, start, loop and failure lines and of the document window's make-and-close | builder (batch 9): batch 8's jscpd ignore blocks hid the copies |
 | 2026-12-18 | R62, Toolkit API | The demo's `Parts` tab shows the app icon and icon tile as the Demo window says; `files::FolderChooser` stays in Files' `browse/` (the design's entry headers), moving it needs the folder source and pins that shared-file-parts moves | main agent, batch 9, unattended |
+| 2026-12-18 | Reference cases | `parts` is drawn from the app's tree, the search field empty: the text typed into a field is the worker's, which a tree image cannot show; the status text that follows the search is a test of its own | builder (batch 9): R62, R64 |

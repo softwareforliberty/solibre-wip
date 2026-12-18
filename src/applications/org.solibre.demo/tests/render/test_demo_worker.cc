@@ -248,11 +248,16 @@ std::string BoxLines(DemoJoined &joined, SizeD size, const std::string &prefix,
   return lines.str();
 }
 
-// The two sets of boxes in one text. The `resized-` set holds the freeze
-// button too, as the spec lists it.
+// The boxes of the `Parts` tab shown, which the smoke test clicks, as
+// `BoxLines` gives them (toolkit-parts R65).
+std::string PartsBoxLines();
+
+// The two sets of boxes in one text, then the `Parts` tab's. The `resized-` set
+// holds the freeze button too, as the spec lists it.
 std::string AllBoxLines(DemoJoined &joined) {
   return BoxLines(joined, {560, 640}, "", false, true) +
-         BoxLines(joined, {360, 540}, "resized-", true, false);
+         BoxLines(joined, {360, 540}, "resized-", true, false) +
+         PartsBoxLines();
 }
 
 void TestTheDemosBoxesAreThoseTheSmokeTestClicks() {
@@ -475,6 +480,127 @@ void TestTwentyLettersAndTwoLeftsWithinOneFrameIntervalKeepTheirOrder() {
          "abcdefghijklmnopqrxst");
 }
 
+// A frame's time, in microseconds, and a little over.
+constexpr std::int64_t kFrameGap = 40000;
+
+// The `Parts` tab selected by a click on its tab, in a first turn; `then` runs
+// in the turn after, when the tab is shown.
+void SelectParts(DemoJoined &joined, std::function<void()> then) {
+  Stage &stage = joined.stage;
+  joined.loop->Then([&joined, &stage, then = std::move(then)] {
+    const std::uint32_t tab = ButtonWith(*joined.loop, "Parts");
+    Expect(tab != 0);
+    Expect(stage.Core().OnCore(worker_if::Focus{kWindow, true}).has_value());
+    Click(stage, BoxOf(DemoLayout(joined, {560, 640}), tab));
+    joined.loop->Then([&joined, &stage, then] {
+      // The worker shows the page at its next frame.
+      stage.Output().Advance(kFrameGap);
+      stage.Core().OnTime();
+      joined.loop->Then(then);
+    });
+  });
+}
+
+std::string PartsBoxLines() {
+  DemoJoined joined(2);
+  std::ostringstream lines;
+  SelectParts(joined, [&joined, &lines] {
+    const Layout layout = DemoLayout(joined, {560, 640});
+    const auto line = [&](const std::string &name, std::uint32_t node) {
+      const auto box = DeviceBounds(BoxOf(layout, node), 2);
+      Expect(node != 0 && box.width > 0 && box.height > 0);
+      lines << name << " " << box.x << " " << box.y << " " << box.width << " "
+            << box.height << "\n";
+    };
+    line("tab-basics", ButtonWith(*joined.loop, "Basics"));
+    line("tab-parts", ButtonWith(*joined.loop, "Parts"));
+    line("show-dialog", ButtonWith(*joined.loop, "Show Dialog"));
+    line("show-inspector", ButtonWith(*joined.loop, "Show Inspector"));
+    // The toolbar holding the pop-up button: a click on it opens no window.
+    line("toolbar", ParentOf(*joined.loop, ButtonWith(*joined.loop, "Pop-up")));
+  });
+  RunAccepted(joined);
+  return lines.str();
+}
+
+// The demo's window with the `Parts` tab shown, drawn from its tree in a
+// content box of `size` units at scale 1.
+Image PartsImage(SizeD size) {
+  DemoJoined joined(1);
+  SelectParts(joined, [] {});
+  RunAccepted(joined);
+  return joined.stage.Drawn(joined.loop->Mirror().Committed(kWindow)->tree,
+                            size, Variant::kLight);
+}
+
+// Covers: toolkit-parts R62, R64: the `Parts` tab at 560 by 640 units, and at
+// the window's least size, 360 by 480.
+void TestThePartsTabMatchesItsReferences() {
+  const Image wide = PartsImage({560, 640});
+  Expect(wide.width == 560 && wide.height == 640);
+  Expect(MatchesReference("parts", wide));
+  const Image narrow = PartsImage({360, 480});
+  Expect(narrow.width == 360 && narrow.height == 480);
+  Expect(MatchesReference("parts-narrow", narrow));
+}
+
+// The window the dialog is.
+constexpr std::uint32_t kDialog = 2;
+
+// The window `window` of the demo as the worker drew it, after `act` ran on
+// the `Parts` tab.
+Image WindowAfter(std::uint32_t window,
+                  const std::function<void(DemoJoined &)> &act) {
+  DemoJoined joined(1);
+  joined.stage.KeepFrames();
+  SelectParts(joined, [&joined, &act] { act(joined); });
+  RunAccepted(joined);
+  return joined.stage.Frame(window);
+}
+
+// The pop-up the app asked the worker to open: its id.
+std::uint32_t OpenedPopUp(const Loopback &loop) {
+  for (const detail::Message &message : loop.Sent()) {
+    if (const auto *open = std::get_if<app::OpenPopUp>(&message)) {
+      return open->pop_up;
+    }
+  }
+  return 0;
+}
+
+// Covers: toolkit-parts R62, R64: the pop-up menu the `Pop-up` button opens,
+// with the pointer over its second item, and the dialog `Show Dialog` opens,
+// as the worker drew them.
+void TestThePopUpMenuAndTheDialogMatchTheirReferences() {
+  constexpr std::int32_t kOverSecond = 40 * 256;
+  const Image menu = [] {
+    DemoJoined joined(1);
+    joined.stage.KeepFrames();
+    std::uint32_t popup = 0;
+    SelectParts(joined, [&joined, &popup] {
+      Click(joined.stage, BoxOf(DemoLayout(joined, {560, 640}),
+                                ButtonWith(*joined.loop, "Pop-up")));
+      joined.loop->Then([&joined, &popup] {
+        popup = OpenedPopUp(*joined.loop);
+        Expect(popup != 0);
+        Expect(joined.stage.Core()
+                   .OnCore(worker_if::Pointer{
+                       popup, worker_if::PointerKind::kMotion,
+                       worker_if::Button::kLeft, 24 * 256, kOverSecond, 0})
+                   .has_value());
+      });
+    });
+    RunAccepted(joined);
+    return joined.stage.Frame(popup);
+  }();
+  Expect(MatchesReference("pop-up-menu", menu));
+  const Image dialog = WindowAfter(kDialog, [](DemoJoined &joined) {
+    Click(joined.stage, BoxOf(DemoLayout(joined, {560, 640}),
+                              ButtonWith(*joined.loop, "Show Dialog")));
+  });
+  Expect(MatchesReference("destructive-dialog", dialog));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -490,5 +616,7 @@ int main() {
   TestTheDemoLightAndDarkMatchTheirReferences();
   TestTheDemoAtScaleTwoMatchesItsReference();
   TestTheNarrowDemoMatchesItsReferenceAndKeepsEachPartInItsBox();
+  TestThePartsTabMatchesItsReferences();
+  TestThePopUpMenuAndTheDialogMatchTheirReferences();
   return check_status();
 }
