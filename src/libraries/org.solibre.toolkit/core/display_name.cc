@@ -4,8 +4,8 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
-// jscpd:ignore-start (a copy of Text Editor's code, until the shared-file-parts
-// adoption run makes Text Editor use this one)
+// jscpd:ignore-start (Files' `listing.cc` keeps the same two functions, until
+// the shared-file-parts adoption makes Files use these)
 
 // The byte ranges are Unicode's table of well-formed UTF-8 (Table 3-7).
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

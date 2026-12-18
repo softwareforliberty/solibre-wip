@@ -16,8 +16,6 @@
 #include <vector>
 
 #include <solibre/toolkit/types.h>
-// jscpd:ignore-start (a copy of Text Editor's code, until the shared-file-parts
-// adoption run makes Text Editor use this one)
 
 namespace solibre::toolkit::detail {
 
@@ -278,6 +276,10 @@ class DocumentState {
   Effects QuitNow();
   /// Starts `action` of `doc`: its `kSettle`.
   Effect BeginWait(DocId doc, Wait::Action action);
+  // What closing or saving a document as a new name does first: nothing for a
+  // document that is gone or waits, the raise of the dialog it shows, or the
+  // wait for `action`.
+  [[nodiscard]] Effects BeginWhenFree(DocId doc, Wait::Action action);
   [[nodiscard]] bool Waiting(DocId doc) const;
   /// Runs the quit held during a wait, once no wait is left.
   Effects ReleaseHeldQuit();
@@ -325,5 +327,4 @@ class DocumentState {
 
 }  // namespace solibre::toolkit::detail
 
-// jscpd:ignore-end
 #endif  // SOLIBRE_TOOLKIT_CORE_DOCUMENT_STATE_H_

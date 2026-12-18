@@ -5,8 +5,6 @@
 #include <string_view>
 
 #include "display_name.h"
-// jscpd:ignore-start (a copy of Text Editor's code, until the shared-file-parts
-// adoption run makes Text Editor use this one)
 
 namespace solibre::toolkit::detail {
 
@@ -37,4 +35,3 @@ bool SaveEnabled(std::string_view name) {
 }
 
 }  // namespace solibre::toolkit::detail
-// jscpd:ignore-end

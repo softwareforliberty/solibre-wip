@@ -11,8 +11,6 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
-// jscpd:ignore-start (a copy of Text Editor's code, until the shared-file-parts
-// adoption run makes Text Editor use this one)
 
 // The sizes are the spec's own: a name over 128 bytes is cut at 125.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -84,4 +82,3 @@ int main() {
   TestRepeatsAndNumbersBelowOneAreIgnored();
   return check_status();
 }
-// jscpd:ignore-end

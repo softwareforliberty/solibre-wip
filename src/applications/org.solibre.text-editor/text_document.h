@@ -49,6 +49,10 @@ class TextDocument final : public toolkit::Document {
   void Settle(std::function<void(bool done)> done) override;
 
  private:
+  // The window's content: the text area, holding what `Read` staged.
+  [[nodiscard]] std::expected<void, toolkit::Error> Fill(
+      toolkit::Window &window);
+
   toolkit::Application *application_;
   std::optional<toolkit::FileBytes> staged_;
   std::size_t staged_size_ = 0;

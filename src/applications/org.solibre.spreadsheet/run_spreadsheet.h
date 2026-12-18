@@ -5,19 +5,19 @@
 #ifndef SOLIBRE_SPREADSHEET_RUN_SPREADSHEET_H_
 #define SOLIBRE_SPREADSHEET_RUN_SPREADSHEET_H_
 
+// jscpd:ignore-start (a header names the headers it uses)
 #include <functional>
 #include <string>
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/document_files.h>
 #include <solibre/toolkit/memory.h>
+#include <solibre/toolkit/run.h>
 
 #include "browse/core/files_ports.h"
+// jscpd:ignore-end
 
 namespace solibre::spreadsheet {
-
-/// Where Spreadsheet says why it failed: one line, with no newline.
-using Say = std::function<void(const std::string &)>;
 
 /// Connects `application` to the display (one that is connected already runs
 /// as it is), starts Spreadsheet's documents over `files` and `folders`,
@@ -32,7 +32,8 @@ using Say = std::function<void(const std::string &)>;
                                  files::FolderSource &folders,
                                  const std::string &home,
                                  const std::string &icons,
-                                 toolkit::MemoryPort &memory, const Say &say);
+                                 toolkit::MemoryPort &memory,
+                                 const toolkit::Say &say);
 
 }  // namespace solibre::spreadsheet
 

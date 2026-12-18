@@ -73,8 +73,6 @@ bool PropertiesWindow::Open() {
   }
   window_ = &made->get();
   WireWindow();
-  // jscpd:ignore-start (the card of Text Editor's window_parts.h: the apps
-  // share no source)
   const auto content = window_->SetContent(std::make_unique<toolkit::Column>());
   if (!content) {
     // The window that was made must not stay on screen without its owner.
@@ -87,7 +85,6 @@ bool PropertiesWindow::Open() {
   Ignore(column.SetPadding(toolkit::Metric::Role("card.padding")));
   Ignore(column.SetGap(toolkit::Metric::Role("card.gap")));
   Ignore(column.SetAlign(toolkit::Align::kStretch));
-  // jscpd:ignore-end
   for (const PropertyRow &row : rows_) {
     AddRow(column, row);
   }

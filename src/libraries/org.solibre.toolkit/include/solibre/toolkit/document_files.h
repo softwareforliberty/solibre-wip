@@ -16,8 +16,6 @@
 
 #include <solibre/toolkit/export.h>
 #include <solibre/toolkit/types.h>
-// jscpd:ignore-start (a copy of Text Editor's code, until the shared-file-parts
-// adoption run makes Text Editor use this one)
 
 namespace solibre::toolkit {
 
@@ -111,5 +109,4 @@ class SOLIBRE_TOOLKIT_EXPORT SystemDocumentFiles final : public DocumentFiles {
 
 }  // namespace solibre::toolkit
 
-// jscpd:ignore-end
 #endif  // SOLIBRE_TOOLKIT_DOCUMENT_FILES_H_

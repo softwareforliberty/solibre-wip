@@ -10,8 +10,6 @@
 
 #include <solibre/toolkit/types.h>
 #include "document_titles.h"
-// jscpd:ignore-start (a copy of Text Editor's code, until the shared-file-parts
-// adoption run makes Text Editor use this one)
 
 namespace solibre::toolkit::detail {
 
@@ -272,4 +270,3 @@ void DocumentState::Remove(DocId doc) {
 }
 
 }  // namespace solibre::toolkit::detail
-// jscpd:ignore-end

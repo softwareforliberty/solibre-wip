@@ -107,6 +107,17 @@ struct DocumentOptions {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
+/// Makes the window of a document (R75): a window of `application` titled
+/// `title`, `size` units with the least size `minimum`, holding what `build`
+/// puts in it, and gives it. When `build` gives an error the window is closed
+/// and that error is given, as is the display's refusal of the window.
+[[nodiscard]] SOLIBRE_TOOLKIT_EXPORT
+    std::expected<std::reference_wrapper<Window>, Error>
+    ShowDocumentWindow(
+        Application &application, const std::string &title, Size size,
+        Size minimum,
+        const std::function<std::expected<void, Error>(Window &)> &build);
+
 /// An app's open documents, over its application: the `File` menu, saving,
 /// closing and quitting.
 class SOLIBRE_TOOLKIT_EXPORT DocumentController {

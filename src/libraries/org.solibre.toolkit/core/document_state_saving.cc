@@ -9,8 +9,6 @@
 #include <solibre/toolkit/types.h>
 #include "document_save_name.h"
 #include "document_titles.h"
-// jscpd:ignore-start (a copy of Text Editor's code, until the shared-file-parts
-// adoption run makes Text Editor use this one)
 
 namespace solibre::toolkit::detail {
 
@@ -50,13 +48,7 @@ std::string DocumentState::SavedName(const std::string &name) const {
 }
 
 Effects DocumentState::SaveAs(DocId doc) {
-  if (Find(doc) == nullptr || Waiting(doc)) {
-    return {};
-  }
-  if (const auto shown = DialogOf(doc)) {
-    return {RaiseDialog(*shown)};
-  }
-  return {BeginWait(doc, Wait::Action::kSaveAs)};
+  return BeginWhenFree(doc, Wait::Action::kSaveAs);
 }
 
 Effects DocumentState::SaveAsNow(DocId doc) {
@@ -186,4 +178,3 @@ Effect DocumentState::WriteTo(const OpenDocument &document, std::string path,
 }
 
 }  // namespace solibre::toolkit::detail
-// jscpd:ignore-end

@@ -6,8 +6,6 @@
 #include <string_view>
 
 #include "display_name.h"
-// jscpd:ignore-start (a copy of Text Editor's code, until the shared-file-parts
-// adoption run makes Text Editor use this one)
 
 namespace solibre::toolkit::detail {
 
@@ -52,4 +50,3 @@ int LowestFreeUntitled(std::span<const int> taken) {
 }
 
 }  // namespace solibre::toolkit::detail
-// jscpd:ignore-end

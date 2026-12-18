@@ -48,19 +48,18 @@ std::expected<void, toolkit::Refusal> TextDocument::Read(
   return {};
 }
 
-// jscpd:ignore-start (a document makes its window as a spreadsheet does)
 std::expected<std::reference_wrapper<toolkit::Window>, toolkit::Error>
 TextDocument::Show(const std::string &title) {
-  auto made = application_->CreateWindow(title, kWindowSize,
-                                         {.minimum = kWindowMinimum});
-  if (!made) {
-    return std::unexpected(made.error());
-  }
-  toolkit::Window &window = made->get();
+  return toolkit::ShowDocumentWindow(
+      *application_, title, kWindowSize, kWindowMinimum,
+      [this](toolkit::Window &window) { return Fill(window); });
+}
+
+std::expected<void, toolkit::Error> TextDocument::Fill(
+    toolkit::Window &window) {
   const auto content =
       window.SetContent(std::make_unique<toolkit::TextArea>(*application_));
   if (!content) {
-    window.Close();
     return std::unexpected(content.error());
   }
   toolkit::TextArea &area = content->get();
@@ -75,14 +74,11 @@ TextDocument::Show(const std::string &title) {
   const auto set = area.SetText(text);
   staged_.reset();
   if (!set) {
-    window.Close();
     return std::unexpected(set.error());
   }
   area_ = area;
-  return std::ref(window);
+  return {};
 }
-
-// jscpd:ignore-end
 
 toolkit::TextChunks TextDocument::Write() {
   toolkit::AreaText text = area_ ? area_->get().Text() : toolkit::AreaText();

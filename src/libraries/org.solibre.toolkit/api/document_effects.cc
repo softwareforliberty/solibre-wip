@@ -26,8 +26,6 @@
 #include "document_impl.h"
 #include "window_node.h"
 // jscpd:ignore-end
-// jscpd:ignore-start (a copy of Text Editor's code, until the shared-file-parts
-// adoption run makes Text Editor use this one)
 
 namespace solibre::toolkit {
 
@@ -409,4 +407,3 @@ void DocumentController::Impl::ChooserLink::SaveAnswered(
 }
 
 }  // namespace solibre::toolkit
-// jscpd:ignore-end

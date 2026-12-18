@@ -38,8 +38,6 @@ using solibre::toolkit::detail::testing::Kind;
 using solibre::toolkit::detail::testing::OpenFile;
 using solibre::toolkit::detail::testing::Through;
 // jscpd:ignore-end
-// jscpd:ignore-start (a copy of Text Editor's code, until the shared-file-parts
-// adoption run makes Text Editor use this one)
 
 const std::string kFolder = "/users/user/documents";
 
@@ -568,4 +566,3 @@ int main() {
   TestASaveWindowThatIsNotWaitedOnClosingKeepsTheQuitGoing();
   return check_status();
 }
-// jscpd:ignore-end

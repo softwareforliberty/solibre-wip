@@ -2,11 +2,11 @@ Rule: Text Editor's main.cc names no config driver
 Fails with: ==> the apps use only the public toolkit API failed (
 Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/applications/org.solibre.text-editor/main.cc b/src/applications/org.solibre.text-editor/main.cc
-index 53629145..31857f03 100644
+index ed2cd3f0..75ebd8ce 100644
 --- a/src/applications/org.solibre.text-editor/main.cc
 +++ b/src/applications/org.solibre.text-editor/main.cc
-@@ -29,3 +29,4 @@ int main() {
-       });
+@@ -22,3 +22,4 @@ int main() {
+       solibre::files::HomeFolder(), solibre::files::FilesBundleFolder(),
+       solibre::toolkit::HeapMemory(), solibre::toolkit::SayOnStandardError);
  }
- // jscpd:ignore-end
 +#include "browse/sys/config_driver.h"

@@ -5,6 +5,7 @@
 #ifndef TESTS_ORG_SOLIBRE_TOOLKIT_API_RUN_CASES_H_
 #define TESTS_ORG_SOLIBRE_TOOLKIT_API_RUN_CASES_H_
 
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -18,10 +19,17 @@
 namespace solibre::toolkit::testing {
 
 /// What an app's run did: its status and the lines it said.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 struct RunOutcome {
   int status = 0;
   std::vector<std::string> lines;
+
+  /// Where the run says its lines: they are kept in `lines`.
+  [[nodiscard]] std::function<void(const std::string &)> Sink() {
+    return [this](const std::string &line) { lines.push_back(line); };
+  }
 };
+// NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
 /// Checks that the run exited 1 and said just `line`.
 inline void ExpectExitedSaying(const RunOutcome &outcome,

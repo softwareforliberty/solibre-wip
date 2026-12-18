@@ -345,6 +345,18 @@ widgets](#stock-widgets) says.
 - **R74:** The worker's cursor shapes gain `pointer`, beside `arrow` and
   `text`, and the core draws it as a pointing hand as [Cursors](#cursors)
   says; the worker asks for it while the pointer is over an enabled link.
+- **R75:** The toolkit runs what the document apps and the demo each did
+  alike: `RunApplication(application, name, start, say)` connects (a
+  connection made already runs as it is), calls `start`, which gives
+  whether the app's first windows were made, and runs the loop. Each
+  failure is one line to `say`: `<name>: cannot connect to the display`,
+  `<name>: cannot make the window`, or, when `Run` gave a status other than
+  0 for a cause, `<name>: <cause>`. The status is what `Run` gave, and 1
+  for each failure above. `ShowDocumentWindow(application, title, size,
+  minimum, build)` makes a document's window and its content as `build`
+  gives it, closing the window when `build` fails, and gives the error
+  `build` gave. Text Editor, Spreadsheet and the demo run and show their
+  windows through them.
 
 ### About window
 
@@ -626,7 +638,7 @@ widgets](#stock-widgets) says.
 
 ### Tests, docs and build
 
-- **R63:** Native tests cover R3 to R62 and R70 to R74 against the toolkit's fake worker,
+- **R63:** Native tests cover R3 to R62 and R70 to R75 against the toolkit's fake worker,
   the worker's scene tests and the core's stacking tests, with fakes of the
   file system, clock and memory: every protocol error of R14, each answer
   of nothing chosen, failing allocations in turn for R49 and R58, and
@@ -1021,3 +1033,5 @@ None.
 | 2026-12-17 | R39 | A dialog gives a `DialogHandle` (weak) whose `Raise`, `Close` and `IsOpen` do nothing once the dialog is gone; Files keeps one, not a raw pointer (unattended: Empty Trash picked between the dialog window closing and its answer would raise a dead dialog) | main agent, batch 8 |
 | 2026-12-17 | R50, R53, R56 | The document layer's Edit menu is the ready-made items (`UndoStack::AddMenuItems`), reading `Undo <name>` and `Redo <name>` of the focused document's stack; the stack's `OnAsked` gives a document's own `Undo` and `Redo` the asks, so an override (Spreadsheet's, with an edit open) still applies (batch 4 carry-over, design: the Edit menu from `AddMenuItems`) | builder (batch 8) |
 | 2026-12-16 | R56 | Edited follows the clean mark, retyped saved text staying edited | project-docs-reviewer 6 (spike-1, carried from design-2); built with batch 8, Text Editor |
+| 2026-12-18 | R75, Toolkit API | `RunApplication` and `ShowDocumentWindow` are the toolkit's, so Text Editor, Spreadsheet and the demo each stop keeping a copy of the run's connect, start, loop and failure lines and of the document window's make-and-close | builder (batch 9): batch 8's jscpd ignore blocks hid the copies |
+| 2026-12-18 | R62, Toolkit API | The demo's `Parts` tab shows the app icon and icon tile as the Demo window says; `files::FolderChooser` stays in Files' `browse/` (the design's entry headers), moving it needs the folder source and pins that shared-file-parts moves | main agent, batch 9, unattended |

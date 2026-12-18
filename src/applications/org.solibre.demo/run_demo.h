@@ -4,17 +4,12 @@
 #ifndef SOLIBRE_DEMO_RUN_DEMO_H_
 #define SOLIBRE_DEMO_RUN_DEMO_H_
 
-#include <functional>
-#include <string>
-
 #include <solibre/toolkit/application.h>
+#include <solibre/toolkit/run.h>
 
 #include "demo_window.h"
 
 namespace solibre::demo {
-
-/// Where the demo says why it failed: one line, with no newline.
-using Say = std::function<void(const std::string &)>;
 
 /// Connects `application` to the display (one that is connected already runs
 /// as it is), makes the demo's window with `sleep` for the freeze button,
@@ -24,7 +19,7 @@ using Say = std::function<void(const std::string &)>;
 /// for a cause, `demo: <cause>`. The exit status: what `Run` gave, which
 /// closing the window no longer ends (desktop R46); 1 for each failure above.
 [[nodiscard]] int RunDemo(toolkit::Application &application,
-                          DemoWindow::Sleep sleep, const Say &say);
+                          DemoWindow::Sleep sleep, const toolkit::Say &say);
 
 }  // namespace solibre::demo
 

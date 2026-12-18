@@ -7,8 +7,6 @@
 
 #include "document_save_name.h"
 #include "document_titles.h"
-// jscpd:ignore-start (a copy of Text Editor's code, until the shared-file-parts
-// adoption run makes Text Editor use this one)
 
 namespace solibre::toolkit::detail {
 
@@ -19,13 +17,17 @@ using Kind = Effect::Kind;
 }  // namespace
 
 Effects DocumentState::Close(DocId doc) {
+  return BeginWhenFree(doc, Wait::Action::kClose);
+}
+
+Effects DocumentState::BeginWhenFree(DocId doc, Wait::Action action) {
   if (Find(doc) == nullptr || Waiting(doc)) {
     return {};
   }
   if (const auto shown = DialogOf(doc)) {
     return {RaiseDialog(*shown)};
   }
-  return {BeginWait(doc, Wait::Action::kClose)};
+  return {BeginWait(doc, action)};
 }
 
 Effects DocumentState::CloseNow(DocId doc) {
@@ -210,4 +212,3 @@ Effects DocumentState::Escaped(DialogId dialog) {
 }
 
 }  // namespace solibre::toolkit::detail
-// jscpd:ignore-end

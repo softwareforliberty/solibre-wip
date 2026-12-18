@@ -13,6 +13,7 @@
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/column.h>
+#include <solibre/toolkit/document.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/grid.h>
 #include <solibre/toolkit/label.h>
@@ -107,15 +108,16 @@ SheetWindow::~SheetWindow() {
 
 std::expected<std::reference_wrapper<toolkit::Window>, toolkit::Error>
 SheetWindow::Show(const std::string &title) {
-  auto made = application_->CreateWindow(title, kWindowSize,
-                                         {.minimum = kWindowMinimum});
-  if (!made) {
-    return std::unexpected(made.error());
-  }
-  toolkit::Window &window = made->get();
-  if (!Build(window)) {
-    window.Close();
-    return std::unexpected(toolkit::Error::kNoMemory);
+  auto shown = toolkit::ShowDocumentWindow(
+      *application_, title, kWindowSize, kWindowMinimum,
+      [this](toolkit::Window &window) -> std::expected<void, toolkit::Error> {
+        if (!Build(window)) {
+          return std::unexpected(toolkit::Error::kNoMemory);
+        }
+        return {};
+      });
+  if (!shown) {
+    return shown;
   }
   WatchGrid();
   session_->Attach(*this);
@@ -124,7 +126,7 @@ SheetWindow::Show(const std::string &title) {
   cells_set_ = 0;
   session_->SetAllCells();
   first_ = cells_set_ > 0;
-  return std::ref(window);
+  return shown;
 }
 
 // The window's column: the address box and the formula bar, then the grid,

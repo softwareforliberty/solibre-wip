@@ -363,9 +363,13 @@ finding:
 ### Toolkit: `<K>/`
 
 - **Job:** every toolkit row of the spec's Toolkit API; R3 to R12 and R14's
-  app side, R17 to R30, R33, R36 to R53, R58, R59, R70, R72, R73.
+  app side, R17 to R30, R33, R36 to R53, R58, R59, R70, R72, R73, R75.
 - **Depends on:** as now; nothing of an app's or of Files'.
 - **Interface, public (new headers):**
+  - `run.h`: `using Say = std::function<void(const std::string &)>`;
+    `RunApplication(Application &, name, start, Say)` (R75), over
+    `Application::Connect`, `Run` and `LastFailure`. `document.h` gains
+    `ShowDocumentWindow` (R75).
   - `modifiers.h`: `enum class Modifier {kSuper, kShift, kAlt, kCtrl}`,
     `Modifiers` (`Has`, `With`, `None()`); `types.h`'s `Key` gains
     `modifiers`; `Click {count, modifiers}`; `Button::OnClicked(
@@ -515,8 +519,10 @@ finding:
   and writing by `core/document_text`, its window a text area that joins
   the document's stack. `run_text_editor`: a `DocumentController` with
   `DocumentOptions` from text-editor's texts and `edit_menu`.
-  `editor_file_chooser` (from `file_dialog`): `FileChoosers` over Files'
-  `browse/`, on the list's keys and `Key::modifiers`. `titles`,
+  `folder_chooser` is Files' `files::FolderChooser`, which replaces
+  `file_dialog` (build batch 8); it stays in Files' `browse/` until the
+  shared-file-parts plan moves the folder listing. `run_text_editor` runs
+  through `RunApplication`. `titles`,
   `save_name`, `sys/`, `editor_state`, `editor_ports`, `alert_window`,
   `document_model`, `editor_menu`, `editor_main`, `window_parts`,
   `ignore.h` go. The batch's first entry runs text-editor R19 to R28's
@@ -818,6 +824,7 @@ None new. Guides: the brief's; KDL, SVG and PAM have none.
 | R72 | Toolkit (`link`), Scene rules, Drawing and themes |
 | R73 | Toolkit (`link`) |
 | R74 | Display core (`cursors`), Drawing and themes (`path_flatten`), Scene worker core |
+| R75 | Toolkit (`run.h`, `document.h`), Text Editor, Spreadsheet, Demo |
 | Q1 | Gates and tests |
 | Q2 | Gates and tests |
 | Q3 | Gates and tests (reference cases) |
@@ -886,3 +893,4 @@ and seen to fail on a planted breach, before the code it covers.
 | 2026-12-17 | Toolkit, Documents | ADR 0020 marked amended by 0025 and 0026, each undo step keeping what its change displaced; `Document` takes the `Application` and makes its stack, the controller sets the stack on the window and the clean mark on a save; `UndoStack::RemoveAll`; a window never reaches a stack that went before it | builder (batch 4, entry 4.8): R53, R54 |
 | 2026-12-17 | Spreadsheet | `document_sheet`, `sheet_undo` and `saved` go (`document_sheet` had nothing left but the sheet); `sheet_session` owns the `Sheet` and keeps each change through a `StepSink` that `sheet_document` is; Undo and Redo do nothing while an edit is open or pending, but the Edit items are no longer disabled by it | builder (batch 4, entry 4.8): R23, R54 |
 | 2026-12-16 | Text Editor | Edited follows the clean mark, decided | project-docs-reviewer 6 (spike-1, carried from design-2); built with batch 8, Text Editor |
+| 2026-12-18 | Toolkit, Text Editor, Spreadsheet, Demo | `run.h` (`RunApplication`) and `ShowDocumentWindow`; `editor_file_chooser` is `files::FolderChooser`, staying in Files' `browse/` | builder (batch 9): R75; batch 8's duplicated run and window code |

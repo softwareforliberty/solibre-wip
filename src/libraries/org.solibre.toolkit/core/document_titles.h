@@ -7,8 +7,6 @@
 #include <span>
 #include <string>
 #include <string_view>
-// jscpd:ignore-start (a copy of Text Editor's code, until the shared-file-parts
-// adoption run makes Text Editor use this one)
 
 namespace solibre::toolkit::detail {
 
@@ -27,5 +25,4 @@ namespace solibre::toolkit::detail {
 
 }  // namespace solibre::toolkit::detail
 
-// jscpd:ignore-end
 #endif  // SOLIBRE_TOOLKIT_CORE_DOCUMENT_TITLES_H_

@@ -152,8 +152,6 @@ display::RectF GridCellBox(Rig &rig, std::uint32_t window,
   return {grid.x + cell.x, grid.y + cell.y, cell.width, cell.height};
 }
 
-// jscpd:ignore-start (a copy of Text Editor's test helpers, until the
-// shared-file-parts adoption run makes Text Editor use these)
 /// The titles of the windows the app made, in order.
 template <typename Rig>
 std::vector<std::string> WindowTitles(const Rig &rig) {
@@ -178,7 +176,6 @@ std::string TitleOf(const Rig &rig, std::uint32_t window) {
   return title;
 }
 
-// jscpd:ignore-end
 /// How many windows the app destroyed.
 template <typename Rig>
 std::size_t WindowsDestroyed(const Rig &rig) {

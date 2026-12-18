@@ -34,8 +34,6 @@ using solibre::toolkit::detail::DocumentState;
 using solibre::toolkit::detail::Effects;
 using solibre::toolkit::detail::OpenResult;
 // jscpd:ignore-end
-// jscpd:ignore-start (a copy of Text Editor's code, until the shared-file-parts
-// adoption run makes Text Editor use this one)
 using solibre::toolkit::ReadFailure;
 
 using solibre::toolkit::detail::testing::ExpectKinds;
@@ -416,4 +414,3 @@ int main() {
   TestARefusedSetForgetsOnlyItsOwnPendingWrite();
   return check_status();
 }
-// jscpd:ignore-end

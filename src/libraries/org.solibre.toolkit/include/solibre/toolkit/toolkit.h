@@ -30,6 +30,7 @@
 #include <solibre/toolkit/pop_up_menu.h>
 #include <solibre/toolkit/progress_bar.h>
 #include <solibre/toolkit/row.h>
+#include <solibre/toolkit/run.h>
 #include <solibre/toolkit/scroll_view.h>
 #include <solibre/toolkit/search_field.h>
 #include <solibre/toolkit/separator.h>

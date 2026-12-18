@@ -6,6 +6,8 @@
 // first that each waits on, and the `File` and `Edit` menus.
 #include <cerrno>
 #include <cstdint>
+#include <expected>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -18,7 +20,9 @@
 #include "protocol/app.h"
 #include "solibre/toolkit/document.h"
 #include "solibre/toolkit/error.h"
+#include "solibre/toolkit/label.h"
 #include "solibre/toolkit/types.h"
+#include "solibre/toolkit/window.h"
 
 // The numbers are ids and inodes.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -28,11 +32,15 @@ namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
 using solibre::toolkit::DocumentOptions;
 using solibre::toolkit::Error;
+using solibre::toolkit::Label;
 using solibre::toolkit::ReadFailure;
+using solibre::toolkit::ShowDocumentWindow;
+using solibre::toolkit::Window;
 // jscpd:ignore-start (each test names the symbols it uses)
 using solibre::toolkit::testing::DocumentLog;
 using solibre::toolkit::testing::DocumentRig;
 using solibre::toolkit::testing::FakeChooser;
+using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::SentOf;
 // jscpd:ignore-end
@@ -547,10 +555,70 @@ void TestAWindowTheDisplayEndsIsForgottenAndItsDocumentGoes() {
   Expect(rig.log.destroyed == 1);
 }
 
+// Covers: toolkit-parts R75: a document's window is made with the title, size
+// and least size, and holds what the build put in it.
+void TestADocumentWindowHoldsWhatTheBuildMade() {
+  Harness harness;
+  const auto shown = ShowDocumentWindow(
+      harness.App(), "Notes", {640, 480}, {320, 200},
+      [](Window &window) -> std::expected<void, Error> {
+        const auto content = window.SetContent(std::make_unique<Label>("Hi"));
+        return content ? std::expected<void, Error>()
+                       : std::unexpected(content.error());
+      });
+  Expect(shown.has_value());
+
+  Expect(harness.Run() == 1);
+
+  const auto created = SentOf<app::CreateWindow>(harness.Platform());
+  Expect(created.size() == 1);
+  Expect(!created.empty() && created.front().title == "Notes");
+  Expect(!created.empty() && created.front().min_width == 320 &&
+         created.front().min_height == 200);
+  Expect(harness.Platform().Count<app::DestroyWindow>() == 0);
+  Expect(!SentOf<app::SetText>(harness.Platform()).empty());
+}
+
+// Covers: toolkit-parts R75: a build that fails closes the window and its
+// error is the one given.
+void TestABuildThatFailsClosesTheWindowAndGivesItsError() {
+  Harness harness;
+  const auto shown =
+      ShowDocumentWindow(harness.App(), "Notes", {640, 480}, {320, 200},
+                         [](Window &) -> std::expected<void, Error> {
+                           return std::unexpected(Error::kNoMemory);
+                         });
+  Expect(Is(shown, Error::kNoMemory));
+
+  Expect(harness.Run() == 1);
+
+  // The window closed before its creation was sent, so none is left.
+  Expect(harness.Platform().Count<app::CreateWindow>() ==
+         harness.Platform().Count<app::DestroyWindow>());
+}
+
+// Covers: toolkit-parts R75: a window the display refuses gives that error and
+// never calls the build.
+void TestARefusedWindowGivesTheErrorAndNeverBuilds() {
+  Harness harness;
+  bool built = false;
+  const auto shown =
+      ShowDocumentWindow(harness.App(), "Notes", {640, 480}, {700, 200},
+                         [&built](Window &) -> std::expected<void, Error> {
+                           built = true;
+                           return {};
+                         });
+  Expect(!shown.has_value());
+  Expect(!built);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestADocumentWindowHoldsWhatTheBuildMade();
+  TestABuildThatFailsClosesTheWindowAndGivesItsError();
+  TestARefusedWindowGivesTheErrorAndNeverBuilds();
   TestStartMakesOneUntitledWindowAndTheFileMenuFirst();
   TestAFirstWindowTheDisplayRefusesFailsTheStart();
   TestAFirstWindowThatCantBeHeldShowsNoMemoryAndStartGoesOn();

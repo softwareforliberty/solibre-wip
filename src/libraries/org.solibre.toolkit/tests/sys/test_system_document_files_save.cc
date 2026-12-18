@@ -1,6 +1,4 @@
 // Covers: text-editor R24, R25
-// jscpd:ignore-start (a copy of Text Editor's code, until the shared-file-parts
-// adoption run makes Text Editor use this one)
 //
 // Saving a document to a real folder: a new file of mode 0600, a replaced
 // file keeping its mode, a temporary file named for the target with six
@@ -560,4 +558,3 @@ int main(int argc, char **argv) {
                 TestATemporaryFileAtDescriptor0IsUsed});
   return check_status();
 }
-// jscpd:ignore-end

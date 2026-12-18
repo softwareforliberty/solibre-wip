@@ -5,8 +5,6 @@
 #ifndef SOLIBRE_TOOLKIT_SYS_SYSTEM_FILE_CALLS_H_
 #define SOLIBRE_TOOLKIT_SYS_SYSTEM_FILE_CALLS_H_
 
-// jscpd:ignore-start (a copy of Text Editor's code, until the shared-file-parts
-// adoption run makes Text Editor use this one)
 #include <fcntl.h>
 #include <sys/random.h>
 #include <sys/stat.h>
@@ -39,5 +37,4 @@ struct FileCalls {
 
 }  // namespace solibre::toolkit::detail
 
-// jscpd:ignore-end
 #endif  // SOLIBRE_TOOLKIT_SYS_SYSTEM_FILE_CALLS_H_

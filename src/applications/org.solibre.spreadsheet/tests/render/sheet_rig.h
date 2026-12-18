@@ -3,15 +3,14 @@
 #ifndef TESTS_ORG_SOLIBRE_SPREADSHEET_RENDER_SHEET_RIG_H_
 #define TESTS_ORG_SOLIBRE_SPREADSHEET_RENDER_SHEET_RIG_H_
 
+#include <cstdint>
+#include <functional>
 #include <string>
-#include <vector>
 
 #include <solibre/toolkit/memory.h>
 
-#include "../../../../../tests/support/cxx/expect.h"
-#include "app_rig.h"
+#include "document_app_rig.h"
 #include "fakes.h"
-#include "loopback_platform.h"
 #include "run_spreadsheet.h"
 #include "sheet_fakes.h"
 
@@ -27,45 +26,30 @@ inline constexpr std::uint32_t kUpKey = 0xff52;
 inline constexpr std::uint32_t kF2Key = 0xffbf;
 
 /// Spreadsheet over a worker, fake files and folders, with the lines it says.
-// The numbers are the icons' sizes and colors.
-// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
-struct SheetRig : solibre::toolkit::testing::JoinedRig {
+struct SheetRig : solibre::files::testing::DocumentAppRig {
   explicit SheetRig(toolkit::MemoryPort &sheet_memory = toolkit::HeapMemory(),
                     double scale = 1)
-      : JoinedRig(solibre::toolkit::testing::AppStage(kBundle, scale)),
-        memory(&sheet_memory) {
-    auto &icons = joined.loop->IconFiles();
-    icons.AddIcon(kIcons, "folder", 16, 0xFF3B95E6);
-    icons.AddIcon(kIcons, "document", 16, 0xFF9AA0A6);
-    folders.Set(solibre::files::testing::kHome, {});
-    solibre::toolkit::testing::KeepFrames(*this);
-  }
-
-  /// Runs Spreadsheet to the end of the connection, and gives its status.
-  int Go() {
-    status = RunSpreadsheet(
-        joined.application, files, folders, solibre::files::testing::kHome,
-        kIcons, *memory,
-        [this](const std::string &line) { said.push_back(line); });
-    return status;
-  }
+      : DocumentAppRig(kBundle, scale), memory_(&sheet_memory) {}
 
   /// Runs it, expecting the run to end with `wanted` (1 when the connection
   /// ends in order, 0 after a quit), nothing the worker rejected, and no line
   /// said.
-  void GoCleanly(int wanted = 1) {
-    solibre::testing::Expect(Go() == wanted);
-    solibre::testing::Expect(Loop().Rejected().empty());
-    solibre::testing::Expect(said.empty());
-  }
+  void GoCleanly(int wanted = 1) { GoCleanlyWith(Starter(), wanted); }
 
-  FakeFiles files;
-  solibre::files::testing::FakeFolders folders;
-  toolkit::MemoryPort *memory;
-  std::vector<std::string> said;
-  int status = 0;
+ private:
+  // jscpd:ignore-start (each app's run takes the rig's fakes as its own
+  // arguments, so the two starters read alike)
+  std::function<int(const solibre::toolkit::Say &)> Starter() {
+    return [this](const solibre::toolkit::Say &say) {
+      return RunSpreadsheet(joined.application, files, folders,
+                            solibre::files::testing::kHome, kIcons, *memory_,
+                            say);
+    };
+  }
+  // jscpd:ignore-end
+
+  toolkit::MemoryPort *memory_;
 };
-// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
 }  // namespace solibre::spreadsheet::testing
 

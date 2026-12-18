@@ -1,6 +1,4 @@
 #include "system_document_files.h"
-// jscpd:ignore-start (a copy of Text Editor's code, until the shared-file-parts
-// adoption run makes Text Editor use this one)
 
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -211,4 +209,3 @@ bool SysDocumentFiles::Exists(const std::string &folder,
 }
 
 }  // namespace solibre::toolkit::detail
-// jscpd:ignore-end

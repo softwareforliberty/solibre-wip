@@ -4,20 +4,19 @@
 #ifndef SOLIBRE_TEXT_EDITOR_RUN_TEXT_EDITOR_H_
 #define SOLIBRE_TEXT_EDITOR_RUN_TEXT_EDITOR_H_
 
-// jscpd:ignore-start (the document apps are run alike)
+// jscpd:ignore-start (a header names the headers it uses)
 #include <functional>
 #include <string>
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/document_files.h>
 #include <solibre/toolkit/memory.h>
+#include <solibre/toolkit/run.h>
 
 #include "browse/core/files_ports.h"
+// jscpd:ignore-end
 
 namespace solibre::texteditor {
-
-/// Where Text Editor says why it failed: one line, with no newline.
-using Say = std::function<void(const std::string &)>;
 
 /// Connects `application` to the display (one that is connected already runs
 /// as it is), starts Text Editor over `files` and `folders`,
@@ -33,9 +32,8 @@ using Say = std::function<void(const std::string &)>;
     toolkit::Application &application, toolkit::DocumentFiles &files,
     files::FolderSource &folders, files::PinStore &pins,
     const std::function<void()> &pump, const std::string &home,
-    const std::string &icons, toolkit::MemoryPort &memory, const Say &say);
-
-// jscpd:ignore-end
+    const std::string &icons, toolkit::MemoryPort &memory,
+    const toolkit::Say &say);
 
 }  // namespace solibre::texteditor
 

@@ -6,8 +6,6 @@
 #include <vector>
 
 #include "document_state.h"
-// jscpd:ignore-start (a copy of Text Editor's code, until the shared-file-parts
-// adoption run makes Text Editor use this one)
 
 namespace solibre::toolkit::detail {
 
@@ -69,4 +67,3 @@ std::string ButtonText(AlertButton button) {
 }
 
 }  // namespace solibre::toolkit::detail
-// jscpd:ignore-end

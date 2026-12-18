@@ -7,8 +7,8 @@
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/document.h>
 #include <solibre/toolkit/document_files.h>
-#include <solibre/toolkit/error.h>
 #include <solibre/toolkit/memory.h>
+#include <solibre/toolkit/run.h>
 
 #include "browse/core/files_ports.h"
 #include "browse/folder_chooser.h"
@@ -38,12 +38,7 @@ toolkit::DocumentOptions SpreadsheetOptions() {
 int RunSpreadsheet(toolkit::Application &application,
                    toolkit::DocumentFiles &files, files::FolderSource &folders,
                    const std::string &home, const std::string &icons,
-                   toolkit::MemoryPort &memory, const Say &say) {
-  const auto connected = application.Connect();
-  if (!connected && connected.error() != toolkit::Error::kAlreadyConnected) {
-    say("spreadsheet: cannot connect to the display");
-    return 1;
-  }
+                   toolkit::MemoryPort &memory, const toolkit::Say &say) {
   files::FolderChooser choosers(application, folders, home, icons);
   toolkit::DocumentController controller(
       application, files, choosers,
@@ -51,18 +46,9 @@ int RunSpreadsheet(toolkit::Application &application,
         return std::make_unique<SheetDocument>(application, memory);
       },
       SpreadsheetOptions());
-  if (!controller.Start()) {
-    say("spreadsheet: cannot make the window");
-    return 1;
-  }
-  const int status = application.Run();
-  if (status != 0) {
-    const std::string failure = application.LastFailure();
-    if (!failure.empty()) {
-      say("spreadsheet: " + failure);
-    }
-  }
-  return status;
+  return toolkit::RunApplication(
+      application, "spreadsheet",
+      [&controller] { return controller.Start().has_value(); }, say);
 }
 
 }  // namespace solibre::spreadsheet

@@ -1,6 +1,4 @@
 // Covers: spreadsheet R26, R52, text-editor R22
-// jscpd:ignore-start (a copy of Text Editor's code, until the shared-file-parts
-// adoption run makes Text Editor use this one)
 //
 // Reading a document from a real folder: a regular file's bytes and identity,
 // a symlink, a FIFO, a directory and a device as not a file, a file too large
@@ -408,4 +406,3 @@ int main(int argc, char **argv) {
                 TestAFileOpenedAtDescriptor0IsRead});
   return check_status();
 }
-// jscpd:ignore-end

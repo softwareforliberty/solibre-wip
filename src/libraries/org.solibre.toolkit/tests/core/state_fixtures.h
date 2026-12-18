@@ -10,8 +10,6 @@
 #include <solibre/toolkit/types.h>
 #include "../../../../../tests/support/cxx/expect.h"
 #include "core/document_state.h"
-// jscpd:ignore-start (a copy of Text Editor's code, until the shared-file-parts
-// adoption run makes Text Editor use this one)
 
 namespace solibre::toolkit::detail::testing {
 
@@ -65,5 +63,4 @@ inline DocId OpenFile(DocumentState &state, const std::string &path,
 
 }  // namespace solibre::toolkit::detail::testing
 
-// jscpd:ignore-end
 #endif  // TESTS_ORG_SOLIBRE_TOOLKIT_CORE_STATE_FIXTURES_H_

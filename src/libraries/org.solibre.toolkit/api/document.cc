@@ -14,13 +14,12 @@
 #include <solibre/toolkit/file_chooser.h>
 #include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/menu.h>
+#include <solibre/toolkit/types.h>
 #include <solibre/toolkit/undo_stack.h>
 #include <solibre/toolkit/window.h>
 
 #include "core/document_state.h"
 #include "document_impl.h"
-// jscpd:ignore-start (a copy of Text Editor's code, until the shared-file-parts
-// adoption run makes Text Editor use this one)
 
 namespace solibre::toolkit {
 
@@ -208,5 +207,19 @@ std::expected<void, Error> DocumentController::Start() {
   return impl_->Start();
 }
 
+std::expected<std::reference_wrapper<Window>, Error> ShowDocumentWindow(
+    Application &application, const std::string &title, Size size, Size minimum,
+    const std::function<std::expected<void, Error>(Window &)> &build) {
+  auto made = application.CreateWindow(title, size, {.minimum = minimum});
+  if (!made) {
+    return std::unexpected(made.error());
+  }
+  Window &window = made->get();
+  if (const auto built = build(window); !built) {
+    window.Close();
+    return std::unexpected(built.error());
+  }
+  return std::ref(window);
+}
+
 }  // namespace solibre::toolkit
-// jscpd:ignore-end
