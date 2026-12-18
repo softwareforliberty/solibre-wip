@@ -7,6 +7,10 @@
 # merging a task the audit took up few programs for, or to check the whole
 # tree.
 #
+# When:    by hand, to mutation-test every C test program as the audit does.
+# How:     run (bash).
+# Started: a person or agent.
+#
 # It runs `make vendor` first, which fetches only what the store lacks, since
 # the check's steps need the vendor folders and nothing else of an earlier
 # audit (R17). It prints as the audit does, at its lower priority, in a run of
@@ -14,7 +18,7 @@
 # other run that holds them. `MUTATION_PROGRAMS` names the programs to mutate,
 # space separated, as for the audit.
 #
-# Usage: scripts/mutation
+# Usage: scripts/by-hand/run-mutation-tests.sh
 # Exit status: 0 when every check passed, 1 when one failed, 2 on an argument.
 #
 # Guides: languages/BASH
@@ -22,9 +26,9 @@
 set -euo pipefail
 
 # shellcheck source=scripts/audit
-source "${BASH_SOURCE[0]%/*}/audit"
+source "${BASH_SOURCE[0]%/*}/../audit"
 
-readonly MUTATION_USAGE='usage: scripts/mutation'
+readonly MUTATION_USAGE='usage: scripts/by-hand/run-mutation-tests.sh'
 
 # The checks of the command: the vendor folders, then the C mutation check
 # over every program.

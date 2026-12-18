@@ -6,7 +6,11 @@
 # makes Doxygen fail on a warning, so an undocumented public declaration fails
 # this script. It prints nothing when every page builds.
 #
-# Usage: docs.sh
+# When:    during make docs, and the commit gate's api docs check.
+# How:     run (sh) in the dev container.
+# Started: the Makefile's docs goal, scripts/check (api docs).
+#
+# Usage: docs-build-api-pages-doxygen.sh
 
 set -eu
 

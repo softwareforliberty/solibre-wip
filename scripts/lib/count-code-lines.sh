@@ -5,6 +5,10 @@
 # lines and lines of closing braces count. A line with code and a trailing
 # comment counts once.
 #
+# When:    in the commit gate's line count check (display-core Q4).
+# How:     run (sh).
+# Started: scripts/check.
+#
 # Usage: count-code-lines.sh [<file>...]
 #
 # Exit status: 0, or 2 when a file can't be read.

@@ -4,7 +4,13 @@
 # FAT32 boot partition (mtools), a btrfs main partition (mkfs.btrfs --rootdir)
 # and the partition table (sfdisk).
 #
-# Usage: mkdisk.sh <out> <boot-partname> <main-partname> <esp-file-map>
+# When:    during make, when the disk image's inputs changed.
+# How:     run (sh) in the dev container.
+# Started: the Makefile's disk image goal (make disk, make run, the audit's
+#          boot).
+#
+# Usage: disk-build-gpt-image.sh <out> <boot-partname> <main-partname>
+# <esp-file-map>
 #                  <main-file-map> <edition-image> <edition-dest> <dir>...
 #
 # Each file map has a "<source> <destination>" line per file of its partition:
@@ -20,7 +26,7 @@ HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 readonly HERE
 
 # shellcheck source=scripts/lib/remove-what-a-run-made.sh
-. "${HERE}/lib/remove-what-a-run-made.sh"
+. "${HERE}/../lib/remove-what-a-run-made.sh"
 
 # The layout of the disk (see the spec's Disk image section). The ids are
 # fixed, so the layout alone decides them.

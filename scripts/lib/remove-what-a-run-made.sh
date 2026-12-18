@@ -32,9 +32,9 @@
 # temporary file of the run goes under, and exports it. A second call keeps the
 # one trap and the one folder, so a script sourced by another shares them.
 # A KILL runs no trap, so the folder says whose it is for a later sweep
-# (scripts/prune-checkouts.sh): its name is solibre-run.<pid>.<random>, and
-# its file .owner-start holds the start time ps gives for that pid in the C
-# locale, which tells a reused pid apart.
+# (scripts/by-hand/prune-gone-checkout-instances.sh): its name is
+# solibre-run.<pid>.<random>, and its file .owner-start holds the start time ps
+# gives for that pid in the C locale, which tells a reused pid apart.
 # Globals:
 #   CLEANUP_DIR (set, exported)
 # Returns:

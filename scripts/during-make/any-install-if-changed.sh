@@ -3,7 +3,12 @@
 # Install <src> as <dst> only when the content differs, so make sees an
 # unchanged file as unchanged.
 #
-# Usage: install-if-changed.sh <src> <dst>
+# When:    during make, in any recipe that writes a file only when its content
+#          changes.
+# How:     run (sh).
+# Started: Makefile recipes (INSTALL_TO, the kernel's bzImage).
+#
+# Usage: any-install-if-changed.sh <src> <dst>
 
 set -eu
 
@@ -11,7 +16,7 @@ HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 readonly HERE
 
 # shellcheck source=scripts/lib/remove-what-a-run-made.sh
-. "${HERE}/lib/remove-what-a-run-made.sh"
+. "${HERE}/../lib/remove-what-a-run-made.sh"
 
 main() {
   if [ -f "$2" ] && cmp -s "$1" "$2"; then

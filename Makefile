@@ -11,10 +11,10 @@ SHELL := /bin/sh
 
 # The checkout's suffix: empty for the main checkout, "-<name>-<hash6>" for a
 # linked worktree. Docker names no longer use it (scripts/lib/docker-names.sh
-# forms them); only scripts/lib/gate-test-folder.sh is given it. A goal that starts
-# with _ runs in the container, which has no Docker and no .git, so there the
-# helper never runs. Make 3.81 has no .SHELLSTATUS, so a failed helper shows
-# as a "!", which no suffix holds.
+# forms them); only scripts/lib/gate-test-folder.sh is given it. A goal that
+# starts with _ runs in the container, which has no Docker and no .git, so
+# there the helper never runs. Make 3.81 has no .SHELLSTATUS, so a failed
+# helper shows as a "!", which no suffix holds.
 ifeq ($(filter _%,$(MAKECMDGOALS)),)
     CHECKOUT_SUFFIX := $(shell sh scripts/lib/checkout-suffix.sh || echo !)
     ifneq ($(findstring !,$(CHECKOUT_SUFFIX)),)
@@ -68,14 +68,14 @@ WINDOW_TITLE_Q := $(subst ','\'',$(WINDOW_TITLE))
 # Build in Docker, then boot the disk image under UEFI in a native QEMU window.
 .PHONY: run
 run: build
-	scripts/qemu.sh uefi "$(CURDIR)/build/solibre.img" \
+	scripts/during-make/run-boot-qemu.sh uefi "$(CURDIR)/build/solibre.img" \
 		--vars "$(CURDIR)/build/edk2-vars.fd" --title '$(WINDOW_TITLE_Q)'
 
 # Boot the kernel and initramfs directly, skipping the firmware and the boot
 # loader, for kernel work.
 .PHONY: run-direct
 run-direct: build
-	scripts/qemu.sh direct "$(CURDIR)/build/solibre.img" \
+	scripts/during-make/run-boot-qemu.sh direct "$(CURDIR)/build/solibre.img" \
 		--kernel "$(CURDIR)/build/bzImage" \
 		--initrd "$(CURDIR)/build/initramfs.cpio" \
 		--cmdline-file config/boot.cmdline --title '$(WINDOW_TITLE_Q)'
@@ -86,7 +86,7 @@ run-direct: build
 ere_quote = $(shell printf '%s' '$(subst ','\'',$(1))' \
 	| sed 's/[][\.*^$$(){}+?|]/\\&/g')
 
-# The disk as qemu.sh hands it to QEMU, with each comma doubled, as an
+# The disk as run-boot-qemu.sh hands it to QEMU, with each comma doubled, as an
 # extended regular expression that matches it literally.
 COMMA := ,
 STOP_PATH := $(subst $(COMMA),$(COMMA)$(COMMA),$(CURDIR))/build/solibre.img
@@ -113,7 +113,7 @@ build: docker-image vendor
 # depends on it (R47).
 .PHONY: vendor
 vendor: docker-image
-	sh scripts/fill-vendor.sh
+	sh scripts/during-make/vendor-fill-missing-folders.sh
 
 # Boot headless and check that init comes up.
 .PHONY: smoke-test
@@ -141,7 +141,7 @@ update-fuzz-seeds: build
 # no doc comment (config-service R77).
 .PHONY: docs
 docs: docker-image vendor
-	$(DOCKER) sh -c 'cd /os && exec sh scripts/docs.sh'
+	$(DOCKER) sh -c 'cd /os && exec sh scripts/during-make/docs-build-api-pages-doxygen.sh'
 
 # The project's tests: for now, the headless boot.
 .PHONY: check
@@ -151,13 +151,13 @@ check: smoke-test
 # is warm. Every target that runs the container depends on it.
 .PHONY: docker-image
 docker-image:
-	sh scripts/disk-floor.sh
-	sh scripts/build-image.sh --quiet >/dev/null
+	sh scripts/during-make/any-refuse-when-disk-nearly-full.sh
+	sh scripts/image-build/build-dev-image.sh --quiet >/dev/null
 
 .PHONY: docker-build
 docker-build:
-	sh scripts/disk-floor.sh
-	sh scripts/build-image.sh >/dev/null
+	sh scripts/during-make/any-refuse-when-disk-nearly-full.sh
+	sh scripts/image-build/build-dev-image.sh >/dev/null
 
 # Interactive shell inside the build container, with the vendor folders mounted
 # read-only.
@@ -182,7 +182,7 @@ clean:
 # also removes the scratch folders under $TMPDIR of runs a KILL ended.
 .PHONY: prune-checkouts
 prune-checkouts:
-	DRY_RUN='$(DRY_RUN)' sh scripts/prune-checkouts.sh
+	DRY_RUN='$(DRY_RUN)' sh scripts/by-hand/prune-gone-checkout-instances.sh
 
 # Trims the store to its cap now (R33, R34) and prints its size. It opens only
 # the shared instance (two-instances flow 14), so it makes no checkout instance,
@@ -1816,7 +1816,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # which the next run overwrites.
     # Deferred (=) because $@ is the target of the rule that uses it, which is
     # only known when its recipe runs.
-    INSTALL_TO = sh scripts/install-if-changed.sh $(1).new $(1) \
+    INSTALL_TO = sh scripts/during-make/any-install-if-changed.sh $(1).new $(1) \
         && rm -f $(1).new || { rm -f $(1).new; exit 1; }
     INSTALL_NEW = $(call INSTALL_TO,$@)
 
@@ -1844,21 +1844,21 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # The arguments are the kernel's make command, which the script runs with
     # the build tree and each target.
     define KERNEL_SCRIPT
-here=$$(pwd); out="$$DESTDIR$$STORE_PREFIX"; "$$@" O="$$STORE_BUILD" x86_64_defconfig kvm_guest.config && (cd "$$STORE_BUILD" && ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) "$$here/$(KSRC)/scripts/kconfig/merge_config.sh" -m -O . .config "$$here/config/kernel.config") && "$$@" O="$$STORE_BUILD" olddefconfig && sh scripts/check-kconfig.sh config/kernel.config "$$STORE_BUILD/.config" && "$$@" O="$$STORE_BUILD" bzImage && mkdir -p "$$out" && cp "$$STORE_BUILD/arch/x86/boot/bzImage" "$$STORE_BUILD/usr/gen_init_cpio" "$$out/" && cp "$$STORE_BUILD/.config" "$$out/config"
+here=$$(pwd); out="$$DESTDIR$$STORE_PREFIX"; "$$@" O="$$STORE_BUILD" x86_64_defconfig kvm_guest.config && (cd "$$STORE_BUILD" && ARCH=$(ARCH) CROSS_COMPILE=$(CROSS_COMPILE) "$$here/$(KSRC)/scripts/kconfig/merge_config.sh" -m -O . .config "$$here/config/kernel.config") && "$$@" O="$$STORE_BUILD" olddefconfig && sh scripts/during-make/kernel-check-config-fragment.sh config/kernel.config "$$STORE_BUILD/.config" && "$$@" O="$$STORE_BUILD" bzImage && mkdir -p "$$out" && cp "$$STORE_BUILD/arch/x86/boot/bzImage" "$$STORE_BUILD/usr/gen_init_cpio" "$$out/" && cp "$$STORE_BUILD/.config" "$$out/config"
     endef
 
     $(call stamped,kernel): $(KSRC)/.get-version config/kernel.config \
-        scripts/check-kconfig.sh $(call missing,$(KERNEL_PREFIX)/bzImage)
+        scripts/during-make/kernel-check-config-fragment.sh $(call missing,$(KERNEL_PREFIX)/bzImage)
 	mkdir -p $(KOBJ) $(dir $@)
 	$(call target_build,kernel,$(call pin_of,$(KSRC)) config/kernel.config \
-		scripts/check-kconfig.sh,$(CC) $(CROSS_COMPILE)ld gcc make flex bison bc \
+		scripts/during-make/kernel-check-config-fragment.sh,$(CC) $(CROSS_COMPILE)ld gcc make flex bison bc \
 		perl,,$(KERNEL_PREFIX)) sh -c '$(KERNEL_SCRIPT)' sh $(KMAKE)
 
     # Copied only when its content changed, so relinking the kernel from the same
     # inputs leaves everything built from it alone (R20, R45).
     build/bzImage: $(call stamped,kernel)
 	mkdir -p build
-	sh scripts/install-if-changed.sh $(KERNEL_PREFIX)/bzImage $@
+	sh scripts/during-make/any-install-if-changed.sh $(KERNEL_PREFIX)/bzImage $@
 
     .PHONY: _kernel
     _kernel: build/bzImage
@@ -4689,9 +4689,10 @@ timeout 0
     # ── The disk image ────────────────────────────────────────────────────────
     # build/solibre.img is rebuilt only when the content of an input changed, so
     # the data that earlier boots wrote to it survives (R20). The manifest lists
-    # the hash of every input and the mkdisk.sh arguments; it is rewritten only
-    # when it changes, and the disk depends on it. The UKI depends on the stub and
-    # on the ukify arguments, so hashing it covers both.
+    # the hash of every input and the disk-build-gpt-image.sh arguments; it is
+    # rewritten only when it changes, and the disk depends on it. The UKI
+    # depends on the stub and on the ukify arguments, so hashing it covers
+    # both.
     DISK_IMG     := build/solibre.img
     ESP_FILE_MAP := $(BOOT_OBJ)/esp.map
     MANIFEST     := $(OBJ)/solibre-img.sha256
@@ -4751,7 +4752,7 @@ $(STARTUP_SOURCE) $(patsubst /%,%,$(DISPLAY_SETTINGS_FOLDER))/startup.kdl
         $(BOOT_OBJ)/os-release \
         $(BOOT_OBJ)/cmdline \
         config/paths.kdl \
-        scripts/mkdisk.sh \
+        scripts/during-make/disk-build-gpt-image.sh \
         $(UKI) \
         $(ESP_FILE_MAP) \
         $(MAIN_FILE_MAP) \
@@ -4776,7 +4777,7 @@ $(STARTUP_SOURCE) $(patsubst /%,%,$(DISPLAY_SETTINGS_FOLDER))/startup.kdl
 	$(call INSTALL_TO,$(MANIFEST)) && touch $@
 
     $(DISK_IMG): $(MANIFEST) | $(EDITION_IMG) $(UKI) $(ESP_FILE_MAP) $(MAIN_FILE_MAP)
-	sh scripts/mkdisk.sh $(MKDISK_ARGS)
+	sh scripts/during-make/disk-build-gpt-image.sh $(MKDISK_ARGS)
 
     .PHONY: _compile
     _compile: build/bzImage build/initramfs.cpio $(DISK_IMG) $(IDENTITIES_H) _fonts \

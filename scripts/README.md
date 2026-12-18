@@ -7,6 +7,9 @@ does, when it runs, how (run or sourced) and what starts it.
 | Folder | When it runs | Started by |
 |---|---|---|
 | `lib/` | Whenever a script needs it: never on its own | The scripts and Makefile recipes that source or run it |
+| `during-make/` | During a `make` goal: the build, the disk image, the boot, the docs | Makefile recipes (the name starts with the goal, or `any-`) |
+| `image-build/` | When the dev image must be built, or its apt pins updated | The Makefile, `scripts/check` and the instance; the pins by hand |
+| `by-hand/` | Only when a person or an agent asks | A person or an agent |
 | top level | See below | vibes, by fixed name |
 
 ## Top level
@@ -23,8 +26,8 @@ the names from the project:
 | `check-cleanup` | As a gate copy or a worktree is removed |
 
 The other scripts at the top level are moving into folders that say when
-they run (`on-commit/`, `on-audit/`, `during-make/`, `image-build/`,
-`by-hand/`).
+they run: the commit gate's steps to `on-commit/`, the audit's to
+`on-audit/`.
 
 ## Pinned
 

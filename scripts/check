@@ -173,8 +173,8 @@ readonly BUNDLE_LABEL='[a-z0-9]+(-[a-z0-9]+)*'
 # the store's tidy-cache/ folder, which every checkout shares, as a key holds
 # in any checkout (shared-tidy-cache R1, shared-store R48). Each checkout, its
 # owner, lists the keys its last full lint used, so scripts/check-cleanup and
-# scripts/prune-checkouts.sh can remove a gone worktree's part. The tests name
-# their own folder.
+# scripts/by-hand/prune-gone-checkout-instances.sh can remove a gone worktree's
+# part. The tests name their own folder.
 readonly TIDY_CACHE="${TIDY_CACHE:-/tidy-cache}"
 
 # The shell files ShellCheck found clean, by the hash of their inputs, in a
@@ -184,7 +184,8 @@ readonly TIDY_CACHE="${TIDY_CACHE:-/tidy-cache}"
 readonly SHELLCHECK_CACHE="${SHELLCHECK_CACHE:-${TIDY_CACHE}/shellcheck}"
 
 # The owner whose list a full lint replaces, which main sets; empty for a
-# lint of some sources only, such as scripts/tidy-one's, which lists nothing.
+# lint of some sources only, such as
+# scripts/by-hand/run-clang-tidy-on-files.sh's, which lists nothing.
 TIDY_OWNER=''
 
 # Where cppcheck keeps what it found in each file, in the ignored build/
@@ -541,8 +542,8 @@ sourced_closure_line() {
 # Lints the given shell files with ShellCheck, which reads the files each
 # sources (-x), so its result for a file is the full run's (lint-test-caches
 # R15); none passes. Each file is linted on its own, several at once, through
-# scripts/lib/shellcheck-with-cache.sh, which skips one found clean before with the
-# same contents, sourced files and settings.
+# scripts/lib/shellcheck-with-cache.sh, which skips one found clean before with
+# the same contents, sourced files and settings.
 # Globals:
 #   SHELLCHECK_CACHE
 shell_lint() {
@@ -733,7 +734,7 @@ set_names() {
 # Globals:
 #   SCRIPTS_DIR
 disk_floor() {
-  sh "${SCRIPTS_DIR}/disk-floor.sh"
+  sh "${SCRIPTS_DIR}/during-make/any-refuse-when-disk-nearly-full.sh"
 }
 
 # Fails, saying so, when no step may run yet: a step that skips open_run is a
@@ -935,7 +936,7 @@ gate_keys_hold() {
 # Globals:
 #   SCRIPTS_DIR
 build_check() {
-  sh "${SCRIPTS_DIR}/build-image.sh" --check
+  sh "${SCRIPTS_DIR}/image-build/build-dev-image.sh" --check
 }
 
 # Lists the project's own files matching the given pathspecs, tracked or
@@ -1061,8 +1062,8 @@ cxx_host_sources() {
 readonly HELPER_MAX_LINES=2000
 
 # Fails when a helper's sources hold more than HELPER_MAX_LINES lines of code,
-# counted by scripts/count-code-lines.sh, naming the helper, its count and its
-# limit. $1 is `device` or `process`.
+# counted by scripts/lib/count-code-lines.sh, naming the helper, its count and
+# its limit. $1 is `device` or `process`.
 helper_size() {
   local kind="$1" sources lines unit
   local excludes=()
@@ -1072,7 +1073,7 @@ helper_size() {
   done
   mapfile -t sources < <(files "${DISPLAY_DIR}/${kind}-helper/*" \
     "${COMMON_DIR}/*" "${DISPLAY_DIR}/shared/*" "${excludes[@]}")
-  lines="$(scripts/count-code-lines.sh "${sources[@]}")"
+  lines="$(scripts/lib/count-code-lines.sh "${sources[@]}")"
   if ((lines > HELPER_MAX_LINES)); then
     printf 'the %s helper is %d lines of code, over %d\n' "${kind}" \
       "${lines}" "${HELPER_MAX_LINES}"
@@ -1289,8 +1290,9 @@ readonly PYTHON_TEST_INPUTS=(
 # Runs clang-tidy over the files after the "--", with the flags before it and
 # the program's folder, when there is one, as one more include folder. One
 # clang-tidy per file, as many at once as the container has processors, each
-# through scripts/lib/clang-tidy-with-cache.sh, which skips a file that was clean before with
-# the same inputs, by content, in every run (lint-test-caches R1).
+# through scripts/lib/clang-tidy-with-cache.sh, which skips a file that was
+# clean before with the same inputs, by content, in every run (lint-test-caches
+# R1).
 cxx_lint_group() {
   local program="$1" flags=() sources
   shift
@@ -1378,8 +1380,9 @@ core_includes() {
   fi
 }
 
-# Builds every bundle's API pages with scripts/docs.sh, which fails on a
-# public declaration that has no doc comment (config-service R77), when one of
+# Builds every bundle's API pages with
+# scripts/during-make/docs-build-api-pages-doxygen.sh, which fails on a public
+# declaration that has no doc comment (config-service R77), when one of
 # the given changed files is a bundle's public header or its Doxyfile.
 docs_pages() {
   local file
@@ -1387,7 +1390,7 @@ docs_pages() {
     case "${file}" in
       src/*/*/tests/*) ;;
       src/*/*/*.h | src/*/*/docs/Doxyfile)
-        dev sh scripts/docs.sh
+        dev sh scripts/during-make/docs-build-api-pages-doxygen.sh
         return
         ;;
       *) ;;
@@ -1474,12 +1477,12 @@ boundary_rules() {
   mapfile -t log_entry_files < <(files Makefile 'scripts/*' 'docker/*' \
     'tests/*' 'tools/*/tests/*' 'src/*/*/tests/*' ':!scripts/breaches/*' \
     ':!scripts/check-lines.sh')
-  host_check 'only scripts/step-log runs the summariser' \
+  host_check 'only scripts/by-hand/show-step-log.sh runs the summariser' \
     scripts/check-lines.sh step-log-entry "${log_entry_files[@]}"
   # gate-speed-3: only the Step sandbox writes a cgroup's CPU weight, only
-  # scripts/lib/passed-full-run-record.sh spells the pass's tag, only the audit and the
-  # recorder's own tests run the recorder, and its core imports only pure
-  # modules. The rules' file spells the patterns.
+  # scripts/lib/passed-full-run-record.sh spells the pass's tag, only the audit
+  # and the recorder's own tests run the recorder, and its core imports only
+  # pure modules. The rules' file spells the patterns.
   mapfile -t cpu_files < <(files Makefile 'scripts/*' 'docker/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
     ':!docker/step-sandbox/*')
@@ -1515,9 +1518,10 @@ boundary_rules() {
     ':!scripts/breaches/*' ':!scripts/check-lines.sh' ':!scripts/check')
   host_check 'only the audit sources scripts/mutation-steps.sh' \
     scripts/check-lines.sh mutation-steps-entry "${steps_entry_files[@]}"
-  # Only scripts/check and scripts/audit source passed-full-run-record.sh (gate-speed-3
-  # R18); every native prefix the Makefile sets lies inside the checkout
-  # (gate-speed-3 R30). The gate's own file spells the name to find it.
+  # Only scripts/check and scripts/audit source passed-full-run-record.sh
+  # (gate-speed-3 R18); every native prefix the Makefile sets lies inside the
+  # checkout (gate-speed-3 R30). The gate's own file spells the name to find
+  # it.
   mapfile -t pass_source_files < <(files Makefile 'scripts/*' 'tools/*' \
     'tests/*' 'src/*/*/tests/*' 'docker/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
     ':!scripts/check' ':!scripts/audit')
@@ -1815,7 +1819,7 @@ main() {
   cxx_edge_files+=("${udev_upper_files[@]}" "${display_top_files[@]}"
     "${config_top_files[@]}" "${foreign_files[@]}")
   mapfile -t udev_files < <(source_files "${UDEV_DIR}/*")
-  mapfile -t make_files < <(source_files Makefile scripts/mkdisk.sh 'src/*/*/build.mk')
+  mapfile -t make_files < <(source_files Makefile scripts/during-make/disk-build-gpt-image.sh 'src/*/*/build.mk')
   # A library's manifest holds its library node, which the app check refuses
   # (source-layout R30).
   mapfile -t manifest_files < <(source_files 'src/*/*/manifest.kdl' \
@@ -1901,7 +1905,7 @@ main() {
     ':!scripts/breaches/*' ':!scripts/check-lines.sh')
   host_check 'only remove-what-a-run-made.sh sets a trap' \
     scripts/check-lines.sh cleanup-trap "${cleanup_files[@]}"
-  host_check 'only build-image.sh builds an image with a tag' \
+  host_check 'only build-dev-image.sh builds an image with a tag' \
     scripts/check-lines.sh image-build-tag "${cleanup_files[@]}"
   host_check 'only tools/store writes the store' \
     scripts/check-lines.sh store-writes "${cleanup_files[@]}"

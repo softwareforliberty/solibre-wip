@@ -5,14 +5,14 @@
 #
 # When:    whenever a script below needs it; never run alone by a person.
 # How:     sourced (POSIX sh).
-# Used by: scripts/build-image.sh, scripts/prune-checkouts.sh.
+# Used by: scripts/image-build/build-dev-image.sh, scripts/prune-checkouts.sh.
 #
 #   [2026-12-02 02:34:05] start: prune-checkouts
 #   [2026-12-02 02:34:09] ok: prune-checkouts (4 s)
 #
 # run_timed times a script's whole run: the script sources this file and ends
 # with run_timed <name> main "$@". step_timed times one command inside a
-# script and returns its status, as build-image.sh times each docker build.
+# script and returns its status, as build-dev-image.sh times each docker build.
 #
 # Guides: languages/SH
 

@@ -1,6 +1,11 @@
 #!/bin/sh
 # shellcheck disable=SC2329 # run_timed runs main, which ShellCheck can't see.
 #
+# When:    by hand, or make prune, to remove instances of checkouts that are
+#          gone.
+# How:     run (sh) on the Mac.
+# Started: a person or agent (make prune-checkouts).
+#
 # Remove the Docker containers and volumes of checkout instances whose
 # checkout is gone (two-instances R31), and what only they kept in the store.
 #
@@ -31,7 +36,7 @@
 # remove names as in use. A name that can't be removed is reported by
 # scripts/instance, and the exit status is 1 at the end, after the others.
 #
-# Usage: DRY_RUN=<any> prune-checkouts.sh
+# Usage: DRY_RUN=<any> prune-gone-checkout-instances.sh
 #
 # Guides: languages/SH
 
@@ -40,18 +45,18 @@ set -eu
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 readonly HERE
 # Instance's command line, the one way to Docker; a seam for the tests.
-readonly INSTANCE_CLI="${INSTANCE_CLI:-${HERE}/instance}"
+readonly INSTANCE_CLI="${INSTANCE_CLI:-${HERE}/../instance}"
 # Where the shared instance mounts the store, and its Python.
 readonly STORE='/store'
 readonly PYTHON='/opt/solibre-python/bin/python'
 
-INSTANCE_SCRIPTS=${HERE}
+INSTANCE_SCRIPTS=${HERE}/..
 # shellcheck source=scripts/lib/docker-names.sh
-. "${HERE}/lib/docker-names.sh"
+. "${HERE}/../lib/docker-names.sh"
 # shellcheck source=scripts/lib/time-lines-for-sh.sh
-. "${HERE}/lib/time-lines-for-sh.sh"
+. "${HERE}/../lib/time-lines-for-sh.sh"
 # shellcheck source=scripts/lib/remove-what-a-run-made.sh
-. "${HERE}/lib/remove-what-a-run-made.sh"
+. "${HERE}/../lib/remove-what-a-run-made.sh"
 
 die() {
   printf 'prune-checkouts: %s\n' "$1" >&2
@@ -155,7 +160,7 @@ live_pins() {
     [ -n "${_pins_path}" ] || continue
     for _pins_get in "${_pins_path}"/vendor/*/*/get.sh; do
       [ -f "${_pins_get}" ] || continue
-      if ! _pins_line=$(sh "${HERE}/lib/vendor-folder-names.sh" "${_pins_get%/get.sh}" 2>/dev/null); then
+      if ! _pins_line=$(sh "${HERE}/../lib/vendor-folder-names.sh" "${_pins_get%/get.sh}" 2>/dev/null); then
         printf 'prune-checkouts: cannot read the pins of %s, so no vendor folder is removed\n' \
           "${_pins_path}" >&2
         _pins_unreadable=true

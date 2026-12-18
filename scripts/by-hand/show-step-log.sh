@@ -6,7 +6,11 @@
 # timed items with no end line, the ten slowest, the commands that took the
 # most time in all, and what waited longest. A file of - is standard input.
 #
-# Usage: scripts/step-log [--run <id>] [<file>...]
+# When:    by hand, to see where a run's time went.
+# How:     run (bash).
+# Started: a person or agent.
+#
+# Usage: scripts/by-hand/show-step-log.sh [--run <id>] [<file>...]
 #
 # Exit status: 0; 1 when a file can't be read; 2 on a usage error; the status
 # of scripts/instance log when that fails.
@@ -15,7 +19,7 @@
 
 set -euo pipefail
 
-SCRIPTS_DIR="$(cd -- "$(dirname -- "$0")" && pwd)"
+SCRIPTS_DIR="$(cd -- "$(dirname -- "$0")/.." && pwd)"
 readonly SCRIPTS_DIR
 INSTANCE_CLI="${INSTANCE_CLI:-${SCRIPTS_DIR}/instance}"
 readonly INSTANCE_CLI

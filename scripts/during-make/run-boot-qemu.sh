@@ -3,9 +3,14 @@
 # Build and run the QEMU command line for every way of booting Solibre: make
 # run, make run-direct and the smoke test.
 #
+# When:    during make run and make run-direct, and the audit's boot smoke
+#          test.
+# How:     run on the Mac (QEMU runs natively).
+# Started: the Makefile's run goals, scripts/smoke-test.sh.
+#
 # Usage:
-#   qemu.sh firmware
-#   qemu.sh uefi|direct <disk> [--vars <file>] [--serial <file>]
+#   run-boot-qemu.sh firmware
+#   run-boot-qemu.sh uefi|direct <disk> [--vars <file>] [--serial <file>]
 #       [--serial-pipe <base>] [--screen <width>x<height>] [--qmp <base>]
 #       [--title <text>] [--kernel <file> --initrd <file> --cmdline-file <file>
 #        [--append <words>]]
@@ -31,7 +36,7 @@ fi
 
 readonly FIRMWARE_FILE="share/qemu/edk2-x86_64-code.fd"
 readonly VARS_TEMPLATE="share/qemu/edk2-i386-vars.fd"
-readonly USAGE="usage: qemu.sh firmware | qemu.sh uefi|direct <disk> \
+readonly USAGE="usage: run-boot-qemu.sh firmware | run-boot-qemu.sh uefi|direct <disk> \
 [--vars <file>] [--serial <file>] [--serial-pipe <base>] \
 [--screen <width>x<height>] [--qmp <base>] [--title <text>] \
 [--kernel <file> --initrd <file> --cmdline-file <file> [--append <words>]]"

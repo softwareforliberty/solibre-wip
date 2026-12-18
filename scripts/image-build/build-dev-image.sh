@@ -7,6 +7,11 @@
 # inputs match share one image, and a build that finds the tag already there
 # does nothing.
 #
+# When:    whenever a command needs the dev image and the Dockerfile or docker/
+#          changed.
+# How:     run (sh) on the Mac.
+# Started: the Makefile, scripts/check's first step, lib/instance.
+#
 # The inputs are the tracked files only, with their working-tree content,
 # copied into a scratch folder that is the build's context, so an untracked
 # file neither changes <h> nor reaches the image. With --master the scratch
@@ -33,10 +38,10 @@
 # Dockerfile, whether or not --quiet is given. A build it skips, and
 # --print-tag, print none.
 #
-# Usage: build-image.sh [--master] [--amd64] [--quiet]
-#        build-image.sh [--master] --amd64-rootfs
-#        build-image.sh [--master] --print-tag
-#        build-image.sh [--master] --check
+# Usage: build-dev-image.sh [--master] [--amd64] [--quiet]
+#        build-dev-image.sh [--master] --amd64-rootfs
+#        build-dev-image.sh [--master] --print-tag
+#        build-dev-image.sh [--master] --check
 #
 # Guides: languages/SH
 
@@ -44,17 +49,17 @@ set -eu
 
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 readonly HERE
-readonly ROOT="${HERE}/.."
-readonly USAGE='usage: build-image.sh [--master] [--amd64] [--quiet] | [--master] --amd64-rootfs | [--master] --print-tag | [--master] --check'
+readonly ROOT="${HERE}/../.."
+readonly USAGE='usage: build-dev-image.sh [--master] [--amd64] [--quiet] | [--master] --amd64-rootfs | [--master] --print-tag | [--master] --check'
 # The files the image is built from, as git names them.
 readonly INPUTS='Dockerfile docker'
-INSTANCE_SCRIPTS="${HERE}"
+INSTANCE_SCRIPTS="${HERE}/.."
 # shellcheck source=scripts/lib/docker-names.sh
-. "${HERE}/lib/docker-names.sh"
+. "${HERE}/../lib/docker-names.sh"
 # shellcheck source=scripts/lib/remove-what-a-run-made.sh
-. "${HERE}/lib/remove-what-a-run-made.sh"
+. "${HERE}/../lib/remove-what-a-run-made.sh"
 # shellcheck source=scripts/lib/time-lines-for-sh.sh
-. "${HERE}/lib/time-lines-for-sh.sh"
+. "${HERE}/../lib/time-lines-for-sh.sh"
 
 # Prints the SHA-256 of the file on stdin, as 64 hex digits.
 sha256_of() {

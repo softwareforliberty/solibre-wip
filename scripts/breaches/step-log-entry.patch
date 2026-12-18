@@ -1,5 +1,5 @@
-Rule: only scripts/step-log runs the summariser
-Fails with: ==> only scripts/step-log runs the summariser failed (
+Rule: only scripts/by-hand/show-step-log.sh runs the summariser
+Fails with: ==> only scripts/by-hand/show-step-log.sh runs the summariser failed (
 Reads: scripts/check-lines.sh
 diff --git a/scripts/breach-step-log-entry.sh b/scripts/breach-step-log-entry.sh
 new file mode 100644

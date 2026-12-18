@@ -7,16 +7,20 @@
 # sources a change touched before committing, so a finding shows in seconds
 # rather than at the end of a gate run. The gate still lints every source.
 #
-# Usage: scripts/tidy-one <file.cc>...
+# When:    by hand, to lint C++ files as the gate's c++ lint does.
+# How:     run (bash).
+# Started: a person or agent while working.
+#
+# Usage: scripts/by-hand/run-clang-tidy-on-files.sh <file.cc>...
 #
 # Guides: languages/BASH
 
 set -euo pipefail
 
 # shellcheck source=/dev/null # The gate's functions, checked with it.
-source "$(dirname -- "${BASH_SOURCE[0]}")/check"
+source "$(dirname -- "${BASH_SOURCE[0]}")/../check"
 
-readonly TIDY_ONE_USAGE='usage: scripts/tidy-one <file.cc>...'
+readonly TIDY_ONE_USAGE='usage: scripts/by-hand/run-clang-tidy-on-files.sh <file.cc>...'
 
 die() {
   printf 'tidy-one: %s\n' "$1" >&2

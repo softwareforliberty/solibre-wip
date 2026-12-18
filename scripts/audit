@@ -2,11 +2,11 @@
 #
 # Run the slow checks: the full kernel build and QEMU smoke test, secrets in
 # the git history and mutation testing of the C test programs the branch
-# changed, which scripts/mutation mutates all of. Its gate step runs
-# scripts/check --all, which includes duplication, complexity and dead Python
-# code. It runs no vulnerability (CVE) check: their verdict changes
-# without any change to the code, so scripts/scan-dev-image runs them on
-# request, as when a package is imported.
+# changed, which scripts/by-hand/run-mutation-tests.sh mutates all of. Its gate
+# step runs scripts/check --all, which includes duplication, complexity and
+# dead Python code. It runs no vulnerability (CVE) check: their verdict changes
+# without any change to the code, so scripts/by-hand/scan-dev-image-for-cves.sh
+# runs them on request, as when a package is imported.
 #
 # The audit skips its gate step when a full-run pass for its tree is in the
 # store, and runs at lower priority: its processes at a niceness 10 above its
@@ -81,10 +81,10 @@ check() {
   sed -e 's/^/  /' "${RESULTS}"
 }
 
-# Runs scripts/build-image.sh, the one thing that builds an image; a seam for
-# the tests.
+# Runs scripts/image-build/build-dev-image.sh, the one thing that builds an
+# image; a seam for the tests.
 image_builder() {
-  sh "${SCRIPTS_DIR}/build-image.sh" "$@"
+  sh "${SCRIPTS_DIR}/image-build/build-dev-image.sh" "$@"
 }
 
 # Refuses to go on when the host disk is under the floor, before anything
@@ -93,7 +93,7 @@ image_builder() {
 # Globals:
 #   SCRIPTS_DIR
 disk_floor() {
-  sh "${SCRIPTS_DIR}/disk-floor.sh"
+  sh "${SCRIPTS_DIR}/during-make/any-refuse-when-disk-nearly-full.sh"
 }
 
 # Starts a run of the audit or a command of scan-dev-image: the floor, then
@@ -122,7 +122,8 @@ dev() {
 }
 
 # Prints the folder, in the build tree, of the gate's test programs, as the
-# step sees it, which scripts/lib/gate-test-folder.sh names, as scripts/check does.
+# step sees it, which scripts/lib/gate-test-folder.sh names, as scripts/check
+# does.
 gate_folder() {
   printf '/os/%s\n' "$(sh scripts/lib/gate-test-folder.sh '')"
 }
@@ -261,7 +262,7 @@ disk_manifest() {
   local before
   before="$(sha256sum build/solibre.img)"
   touch build/bzImage build/initramfs.cpio config/paths.kdl \
-    config/boot.cmdline scripts/mkdisk.sh
+    config/boot.cmdline scripts/during-make/disk-build-gpt-image.sh
   make build >/dev/null
   if [[ "$(sha256sum build/solibre.img)" != "${before}" ]]; then
     echo "build/solibre.img changed after touching its inputs"
@@ -654,7 +655,8 @@ changed_programs() {
   scope_lines+=("left out $((total - ${#programs[@]})) of ${total} programs, unchanged on this branch")
 }
 
-# The selector of scripts/mutation (R13): every program, and no line.
+# The selector of scripts/by-hand/run-mutation-tests.sh (R13): every program,
+# and no line.
 every_program() {
   :
 }
@@ -898,10 +900,11 @@ audit_checks() {
   check 'process helper tests' process_helper_tests
 }
 
-# What the audit and scripts/mutation share, which the calling script's main
-# runs. Without the body's word, the front: starts the calling script (`$0`)
-# as the body at a niceness above this one, with the CPU weight of the audit's
-# runs, and ends with its status (gate-speed-3 R21, R22). With it, the body:
+# What the audit and scripts/by-hand/run-mutation-tests.sh share, which the
+# calling script's main runs. Without the body's word, the front: starts the
+# calling script (`$0`) as the body at a niceness above this one, with the CPU
+# weight of the audit's runs, and ends with its status (gate-speed-3 R21, R22).
+# With it, the body:
 # opens a run, runs the checks, prints the slowest steps and exits 1 when a
 # check failed.
 # Arguments:

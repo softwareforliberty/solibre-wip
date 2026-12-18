@@ -1,5 +1,5 @@
 Rule: only the image builder builds an image with a tag
-Fails with: ==> only build-image.sh builds an image with a tag failed (
+Fails with: ==> only build-dev-image.sh builds an image with a tag failed (
 diff --git a/scripts/breach-build.sh b/scripts/breach-build.sh
 new file mode 100644
 index 00000000..3ff46d82

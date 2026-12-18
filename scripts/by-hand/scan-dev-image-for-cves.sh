@@ -6,23 +6,27 @@
 # package is imported into the project, or when a check across the project
 # is asked for. It needs the network, for the scanners' databases.
 #
+# When:    by hand, on a new package import or when asked; never in the gate.
+# How:     run (bash).
+# Started: a person or agent.
+#
 # - The development image, the compilers, linters and tools the build runs
 #   in, none of which ships in solibre.img: its file system with Trivy
 #   (trivy.yaml, .trivyignore) and its Python tools with pip-audit, for
 #   vulnerabilities that have a fixed version. They're fixed by bumping
-#   the image's pins (scripts/apt-pin-versions).
+#   the image's pins (scripts/image-build/print-apt-pins.sh).
 # - What ships: the parts list of the vendored packages, from their pins,
 #   with Grype (.grype.yaml), and the kernel, which must be the latest
 #   release of its series (vendor-sbom). They're fixed by bumping a get.sh.
 #
-# Usage: scripts/scan-dev-image
+# Usage: scripts/by-hand/scan-dev-image-for-cves.sh
 #
 # Guides: languages/BASH
 
 set -euo pipefail
 
 # shellcheck source=/dev/null # The audit's functions, checked with it.
-source "$(dirname -- "${BASH_SOURCE[0]}")/audit"
+source "$(dirname -- "${BASH_SOURCE[0]}")/../audit"
 
 # Where the shared container keeps the scanners' databases, which stay there
 # until the container is replaced.

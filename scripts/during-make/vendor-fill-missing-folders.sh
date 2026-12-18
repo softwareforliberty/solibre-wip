@@ -6,7 +6,11 @@
 # written again, and in a checkout whose folders are all in the store nothing
 # is downloaded or written.
 #
-# Usage: fill-vendor.sh
+# When:    during make, before a build needs a vendor package's sources.
+# How:     run (sh).
+# Started: the Makefile's vendor goal.
+#
+# Usage: vendor-fill-missing-folders.sh
 #
 # Instance does the work, as it does before any step that sees the vendor
 # folders: a `vendor` step opens the checkout's instance, asks the store which
@@ -22,14 +26,14 @@ set -eu
 
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 readonly HERE
-readonly USAGE='usage: fill-vendor.sh'
+readonly USAGE='usage: vendor-fill-missing-folders.sh'
 
 main() {
   if [ "$#" -ne 0 ]; then
     printf '%s\n' "${USAGE}" >&2
     exit 2
   fi
-  exec "${HERE}/instance" step vendor -- true
+  exec "${HERE}/../instance" step vendor -- true
 }
 
 main "$@"

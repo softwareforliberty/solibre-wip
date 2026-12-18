@@ -1,9 +1,13 @@
 #!/bin/sh
 #
 # Print the version each Ubuntu archive offers for the packages given, for
-# scripts/apt-pin-versions (two-instances R45), as "<name> <candidate>", the
-# newest of the arm64 archive's and the amd64 archives', by dpkg's order, and
-# nothing for a package neither has:
+# scripts/image-build/print-apt-pins.sh (two-instances R45), as "<name>
+# <candidate>", the newest of the arm64 archive's and the amd64 archives', by
+# dpkg's order, and nothing for a package neither has:
+#
+# When:    when image-build/print-apt-pins.sh asks.
+# How:     run (sh) in the shared instance.
+# Started: image-build/print-apt-pins.sh.
 #
 #   curl 8.5.0-2ubuntu10.17
 #
@@ -13,7 +17,7 @@
 # configured changes the answer. The suites are the release's own, its
 # codename's, with -updates and -security, and all four components.
 #
-# Usage: apt-archive-versions.sh <version> <package>...
+# Usage: print-apt-archive-versions.sh <version> <package>...
 #
 # <version> is the Ubuntu release the Dockerfile's base names. When the shared
 # instance runs another, it prints the line apt-pin-versions says and exits 3.
@@ -25,7 +29,7 @@
 
 set -eu
 
-readonly USAGE='usage: apt-archive-versions.sh <version> <package>...'
+readonly USAGE='usage: print-apt-archive-versions.sh <version> <package>...'
 readonly KEYRING=/usr/share/keyrings/ubuntu-archive-keyring.gpg
 readonly COMPONENTS='main restricted universe multiverse'
 

@@ -4,24 +4,29 @@
 # image's archive offers now, so bumping the pins needs no lookups by hand
 # (dev-image-scan R5):
 #
+# When:    by hand, when updating the Dockerfile's apt pins.
+# How:     run (bash) on the Mac; reads the shared instance.
+# Started: a person or agent updating pins.
+#
 #   curl 8.5.0-2ubuntu10.16 8.5.0-2ubuntu10.17
 #
 # name, pinned, current; current is "-" when neither architecture's archive
 # (arm64's or amd64's) has such a package, as for a cross compiler's. It
 # reads the archives once, in a step of the shared instance, which has the
-# network (scripts/apt-archive-versions.sh): current is the newest version
-# either offers. When the shared instance runs another Ubuntu release than the
-# Dockerfile's "FROM ubuntu:" line names, the helper's line says so and this
+# network (scripts/image-build/print-apt-archive-versions.sh): current is the
+# newest version either offers. When the shared instance runs another Ubuntu
+# release than the Dockerfile's "FROM ubuntu:" line names, the helper's line
+# says so and this
 # exits 1 (two-instances R45).
 #
-# Usage: scripts/apt-pin-versions [<Dockerfile>]
+# Usage: scripts/image-build/print-apt-pins.sh [<Dockerfile>]
 #
 # Guides: languages/BASH
 
 set -euo pipefail
 
 # shellcheck source=scripts/lib/instance/instance.bash
-source "${BASH_SOURCE[0]%/*}/lib/instance/instance.bash"
+source "${BASH_SOURCE[0]%/*}/../lib/instance/instance.bash"
 
 die() {
   printf 'apt-pin-versions: %s\n' "$1" >&2
@@ -64,8 +69,8 @@ base_version() {
 candidates() {
   local version="$1" status=0 offered
   shift
-  offered="$(instance::shared scripts/apt-archive-versions.sh -- \
-    sh scripts/apt-archive-versions.sh "${version}" "$@")" || status=$?
+  offered="$(instance::shared scripts/image-build/print-apt-archive-versions.sh -- \
+    sh scripts/image-build/print-apt-archive-versions.sh "${version}" "$@")" || status=$?
   case "${status}" in
     0) printf '%s\n' "${offered}" ;;
     3) exit 1 ;;

@@ -23,7 +23,7 @@ readonly BUILD_DIR="${BUILD_DIR:-build}"
 readonly TIMEOUT="${TIMEOUT:-120}"
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 readonly HERE
-readonly QEMU_SH="${HERE}/qemu.sh"
+readonly QEMU_SH="${HERE}/during-make/run-boot-qemu.sh"
 # shellcheck source=scripts/lib/remove-what-a-run-made.sh disable=SC1091
 source "${HERE}/lib/remove-what-a-run-made.sh"
 # shellcheck source=serial-session.sh disable=SC1091
@@ -397,7 +397,7 @@ complete_lines() {
 #   exited_on_own
 #   qemu_pid
 # Arguments:
-#   The log to write, the stop pattern, and the qemu.sh arguments.
+#   The log to write, the stop pattern, and the run-boot-qemu.sh arguments.
 #######################################
 boot() {
   local log="$1" stop="$2" deadline
@@ -969,7 +969,7 @@ print_log() {
 main() {
   # The host disk alone: the smoke test starts no step before its comparisons
   # (shared-store R1).
-  sh "${HERE}/disk-floor.sh" || exit
+  sh "${HERE}/during-make/any-refuse-when-disk-nearly-full.sh" || exit
   read_stop_point
   require_artifacts
   "${QEMU_SH}" firmware >/dev/null || exit 1

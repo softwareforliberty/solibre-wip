@@ -181,7 +181,7 @@ rule_regex() {
     # image: the expensive steps, a compile, and the components' work
     # folders (the slash keeps build/obj/toybox-applets out).
     build-steps)
-      printf 'gen_init_cpio -t|ukify build|sha256sum|mkdisk.sh|mkfs.erofs| -c -o '
+      printf 'gen_init_cpio -t|ukify build|sha256sum|disk-build-gpt-image.sh|mkfs.erofs| -c -o '
       printf '|build/obj/(musl|bash|toybox|kernel-headers|sandbox)/'
       printf '|build/obj/(toolchain|libcxx|libcxx-native|freetype|harfbuzz)/'
       printf '|build/obj/(libevdev|mtdev|udev|libinput|xkbcommon)/'
@@ -358,14 +358,14 @@ rule_regex() {
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"][^>"]*'
       printf '([Ww]ayland|X11|xcb)'
       ;;
-    # Only scripts/lib/remove-what-a-run-made.sh sets a trap (shared-store R4): a command that
-    # starts a line or follows a list operator, a then or a do.
+    # Only scripts/lib/remove-what-a-run-made.sh sets a trap (shared-store R4):
+    # a command that starts a line or follows a list operator, a then or a do.
     cleanup-trap)
       printf '(^|[;&|({]|[[:space:]](then|do))[[:space:]]*'
       printf 'trap[[:space:]]'
       ;;
-    # Only scripts/build-image.sh builds an image with a tag (shared-store
-    # R7), so every replaced image is removed.
+    # Only scripts/image-build/build-dev-image.sh builds an image with a tag
+    # (shared-store R7), so every replaced image is removed.
     image-build-tag)
       printf '(^|[;&|({[:space:]])docker[[:space:]]+build[[:space:]]'
       printf '(.*[[:space:]])?(--tag|-t)([[:space:]=]|$)'
@@ -382,9 +382,9 @@ rule_regex() {
     # nothing else names one of its modules or files.
     store-entry) printf 'tools[./]store[./][A-Za-z_]' ;;
     # No script spells a Subpath mount, as Instance gives the steps their vendor
-    # folders (two-instances R11), and only scripts/lib/vendor-folder-names.sh forms a
-    # folder's name (shared-store R10); no file spells the start of a vendor
-    # volume's name, which no checkout keeps now.
+    # folders (two-instances R11), and only scripts/lib/vendor-folder-names.sh
+    # forms a folder's name (shared-store R10); no file spells the start of a
+    # vendor volume's name, which no checkout keeps now.
     vendor-folder-name) printf 'volume-subpath=|myfoss-os-vendor-' ;;
     # tools/store/key.py is pure (shared-store R17): it imports only what
     # hashes and describes types, so a key can't depend on the machine.
@@ -438,12 +438,12 @@ rule_regex() {
     # printf (step-log R12): a printf line holding a start line's or a failed
     # end line's text.
     time-line-format) printf 'printf.*(\] start: |failed \(%%)' ;;
-    # Only scripts/step-log spells the summariser's awk program.
+    # Only scripts/by-hand/show-step-log.sh spells the summariser's awk program.
     step-log-entry) printf 'summary[.]awk' ;;
     # Only the Step sandbox writes a cgroup's CPU weight (gate-speed-3 R22),
-    # only scripts/lib/passed-full-run-record.sh spells the pass's tag (R18), only the
-    # audit and the recorder's own tests run the recorder (R27), and the
-    # recorder's core imports only pure modules (R30).
+    # only scripts/lib/passed-full-run-record.sh spells the pass's tag (R18),
+    # only the audit and the recorder's own tests run the recorder (R27), and
+    # the recorder's core imports only pure modules (R30).
     cpu-weight) printf 'cpu[.]weight' ;;
     pass-tag) printf 'full-run-pass([^.]|$)' ;;
     inputs-entry)
@@ -678,8 +678,8 @@ rule_allowed() {
       printf 'include[[:space:]]+"(core|file|service/core|service/sys|kit)/[^"/]*"'
       ;;
     kit-escape) printf 'include[[:space:]]+"kit/[^"/]*"' ;;
-    # Every line of the cleanup library and of clang-tidy-with-cache.sh, which gate-speed
-    # R5 keeps from sourcing anything.
+    # Every line of the cleanup library and of clang-tidy-with-cache.sh, which
+    # gate-speed R5 keeps from sourcing anything.
     cleanup-trap)
       case "$2" in
         */remove-what-a-run-made.sh | */clang-tidy-with-cache.sh) printf '.' ;;
@@ -689,7 +689,7 @@ rule_allowed() {
     # Every line of the image builder, and a comment anywhere else.
     image-build-tag)
       case "$2" in
-        */build-image.sh) printf '.' ;;
+        */build-dev-image.sh) printf '.' ;;
         *) printf '^[^:]*:[0-9]+:[[:space:]]*#' ;;
       esac
       ;;
@@ -730,7 +730,7 @@ rule_allowed() {
     docker-call)
       case "$2" in
         scripts/lib/instance/internal/* | */scripts/lib/instance/internal/* | \
-          scripts/build-image.sh | */scripts/build-image.sh) printf '.' ;;
+          scripts/image-build/build-dev-image.sh | */scripts/image-build/build-dev-image.sh) printf '.' ;;
         *) printf '%s' "${COMMENT_LINE}" ;;
       esac
       ;;
@@ -777,7 +777,7 @@ rule_allowed() {
     # The image builder's lines, and a comment elsewhere.
     rootfs-export)
       case "$2" in
-        scripts/build-image.sh | */scripts/build-image.sh) printf '.' ;;
+        scripts/image-build/build-dev-image.sh | */scripts/image-build/build-dev-image.sh) printf '.' ;;
         *) printf '%s' "${COMMENT_LINE}" ;;
       esac
       ;;
@@ -931,7 +931,7 @@ rule_allowed() {
     # The summariser's own command and folder, and every comment.
     step-log-entry)
       case "$2" in
-        scripts/step-log | */scripts/step-log | scripts/lib/step-log/* | \
+        scripts/by-hand/show-step-log.sh | */scripts/by-hand/show-step-log.sh | scripts/lib/step-log/* | \
           */scripts/lib/step-log/*) printf '.' ;;
         *) printf '%s' "${COMMENT_LINE}" ;;
       esac

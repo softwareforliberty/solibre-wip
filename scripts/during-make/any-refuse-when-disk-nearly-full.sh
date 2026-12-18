@@ -5,6 +5,10 @@
 # anything else that starts a step. Prints the Refusal on stderr and exits 1
 # when either has less free space than the floor, in whole GB.
 #
+# When:    at the start of make's build targets, before anything is written.
+# How:     run (sh).
+# Started: the Makefile's build, run and vendor goals.
+#
 # The floor is 60 GB. SOLIBRE_DISK_FLOOR_GB, in the environment, sets it in
 # whole GB, and 0 turns the check off. Any other value exits 2.
 #
@@ -13,7 +17,7 @@
 # running only the host disk counts. Any other failure to measure it is a
 # refusal.
 #
-# Usage: disk-floor.sh
+# Usage: any-refuse-when-disk-nearly-full.sh
 #
 # Guides: languages/SH
 
@@ -45,7 +49,7 @@ free_gb() {
 
 # Prints the free GB of the disk holding the checkout.
 host_free_gb() {
-  df -Pk -- "${HERE}/.." | free_gb
+  df -Pk -- "${HERE}/../.." | free_gb
 }
 
 # Prints the free GB of Docker's disk: the root of a running instance's
@@ -53,7 +57,7 @@ host_free_gb() {
 # other status fails.
 docker_free_gb() {
   _docker_status=0
-  _docker_df=$("${HERE}/instance" floor-df 2>/dev/null) || _docker_status=$?
+  _docker_df=$("${HERE}/../instance" floor-df 2>/dev/null) || _docker_status=$?
   case "${_docker_status}" in
     0) printf '%s\n' "${_docker_df}" | free_gb ;;
     3) ;;

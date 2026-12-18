@@ -153,7 +153,7 @@ vibes hook runs it on each file an agent writes. What needs the whole
 project, such as compiling, clang-tidy, cppcheck, mypy, the boundary rules
 and the tests, is left to `scripts/check`.
 
-`scripts/tidy-one <file.cc>...` runs clang-tidy on the C++ sources you name
+`scripts/by-hand/run-clang-tidy-on-files.sh <file.cc>...` runs clang-tidy on the C++ sources you name
 as the gate's `c++ lint` does: with each source's program's flags, skipping
 one that was clean before with the same inputs. Run it on the sources you
 changed before committing, so a finding shows in about 25 seconds rather
@@ -214,14 +214,14 @@ own and its runs' CPU weight 10, so a commit's gate in the same instance gets
 about ten times its share. Its timed checks, `text area speed` and `smoke
 test`, run at the default priority so contention doesn't fail them.
 
-Run `scripts/mutation` before merging a task the audit took up few programs
+Run `scripts/by-hand/run-mutation-tests.sh` before merging a task the audit took up few programs
 for, or to check the whole tree. It mutation-tests every C test program, as
 the audit's check did before it took up only the changed ones, and takes no
 argument.
 
 While Solibre is in early development, no vulnerability (CVE) check runs
 in the commit gate or the audit: their verdict changes whenever a CVE is
-published, with no change to the code. Run `scripts/scan-dev-image` when
+published, with no change to the code. Run `scripts/by-hand/scan-dev-image-for-cves.sh` when
 you import a package into the project, or to check the whole project. It
 needs the network.
 
@@ -231,14 +231,14 @@ vulnerabilities that have a fixed version: its file system with Trivy
 these tools ships in `solibre.img`; fix what it finds by bumping the
 image's pins.
 
-To bump the pins, run `scripts/apt-pin-versions`. It prints each apt
+To bump the pins, run `scripts/image-build/print-apt-pins.sh`. It prints each apt
 package the Dockerfile pins with its pinned version and the version the
 base image's archive offers now, in a few seconds, with the network.
 Change each pin whose two versions differ, rebuild, and commit through the
 gate. A `-` means this architecture's archive has no such package, as for
 the other architecture's cross compilers.
 
-`scripts/scan-dev-image` also scans what ships. `python -m tools.sbom`
+`scripts/by-hand/scan-dev-image-for-cves.sh` also scans what ships. `python -m tools.sbom`
 writes a parts list of the image, `build/sbom.cdx.json` in CycloneDX,
 from each `vendor/*/*/get.sh`'s pin and the CPE name its `CPE` line gives
 (a package NVD has no CPE for says so on a `# No CPE:` line instead).
@@ -341,7 +341,7 @@ every checkout.
   linked programs across the checkouts) aren't trimmed away before the next
   gate needs them. The gate's tests,
   `scripts/test-one`'s programs, the audit's mutation tests,
-  `scripts/mutation` and `make trim-store` trim an over-full store to
+  `scripts/by-hand/run-mutation-tests.sh` and `make trim-store` trim an over-full store to
   90% of its cap, oldest use first, never an entry used in the last hour and
   never a pass record (the audit's and the gate's records of what passed): a
   pass record goes once it has gone unused for 14 days. A mutation run's trim
@@ -376,7 +376,7 @@ every checkout.
   `could not compare the programs' build descriptions: every program taken up`
   says every program was taken up. The next-to-last result line, `left out
   <l> of <t> programs, unchanged on this branch`, says how many it left out.
-  `scripts/mutation` runs the check over every program by hand, with the same
+  `scripts/by-hand/run-mutation-tests.sh` runs the check over every program by hand, with the same
   reuse, minimum and result lines: whole-tree C mutation moved there and was
   not removed. The check ends with its last result lines. A program whose build inputs are unchanged
   since an audit built it, in any checkout, is taken from the store and not
@@ -392,7 +392,7 @@ every checkout.
   Lines are written only while the instance's container runs. A step still
   running after 5 seconds prints its start and end lines on stderr, named by
   its command (not for `make shell`). `scripts/instance log` prints the log,
-  and `scripts/step-log [--run <id>] [<file>...]` summarises it, or any saved
+  and `scripts/by-hand/show-step-log.sh [--run <id>] [<file>...]` summarises it, or any saved
   gate or audit output: the items with no end, the ten slowest, the commands
   that took the most time and what waited longest.
 - **What is running.** Each run of `scripts/check`, `scripts/test-one` and

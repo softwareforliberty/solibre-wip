@@ -1,8 +1,8 @@
 ---
 # Grype's settings for the scan of the shipped packages' parts list
-# (scripts/scan-dev-image, vendor-sbom R3). Matched by CPE against NVD, a
-# finding has no fixed version, so the scan fails on every finding of any
-# severity that a rule below doesn't ignore. Each rule names the
+# (scripts/by-hand/scan-dev-image-for-cves.sh, vendor-sbom R3). Matched by CPE
+# against NVD, a finding has no fixed version, so the scan fails on every
+# finding of any severity that a rule below doesn't ignore. Each rule names the
 # vulnerability and the package, with a comment saying why it is ignored
 # and the date to look again, such as:
 #
