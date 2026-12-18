@@ -21,11 +21,11 @@
 # Globals:
 #   GATE_MODE, JOBS (optional)
 unit_tests() {
-  local image_id python=1 all=''
+  local image_id python all=''
   image_id="$(instance::image_id)" || return
   [[ "${GATE_MODE}" != all ]] || all=1
-  if ! change_touches "${PYTHON_TEST_INPUTS[@]}"; then
-    python=''
+  python="$(python_test_folders)"
+  if [[ -z "${python}" ]]; then
     printf 'skipped: the change touches no input of the Python tests\n'
   fi
   # shellcheck disable=SC2016 # The container's shell expands these.
@@ -39,15 +39,60 @@ unit_tests() {
 # (2026-12-18): the tools and their shared test support, pytest's and
 # coverage's settings, the KDL files the generators' tests parse, the bundle
 # manifests, the vendor folders' get.sh, the Makefile the store's tests read
-# a variable of, the image, and these scripts.
-readonly PYTHON_TEST_INPUTS=(
-  'tools/*' 'tests/support/*' 'pyproject.toml' 'config/*' 'src/*/*/manifest.kdl'
+# a variable of, the image, and these scripts. All but the tools themselves
+# are read by every tool's tests, as far as this list knows.
+readonly PYTHON_SHARED_TEST_INPUTS=(
+  'tests/support/*' 'pyproject.toml' 'config/*' 'src/*/*/manifest.kdl'
   'vendor/*/*/get.sh' 'Makefile' 'Dockerfile' 'docker/*' 'scripts/on-commit/lib/*'
   'scripts/on-commit/5-test/*'
 )
 
+# Prints the test folders of the tools whose tests the change can affect, on
+# one line: every tool's when it touches a shared input, else those of the
+# tools it touches and of every tool that names one of them, as an import or
+# a module it runs, over and over; none when it touches neither. Each tool's
+# tests cover it by over 90%, so a few of them alone stay above the floor.
+python_test_folders() {
+  local file name tool changed
+  local -A run=()
+  local -a folders=()
+  if change_touches "${PYTHON_SHARED_TEST_INPUTS[@]}"; then
+    folders=(tools/*/tests)
+    printf '%s\n' "${folders[*]}"
+    return 0
+  fi
+  while IFS= read -r file; do
+    [[ "${file}" == tools/*/* ]] || continue
+    name="${file#tools/}"
+    run[${name%%/*}]=1
+  done < <(
+    changed_files
+    deleted_files
+  )
+  changed=1
+  while ((changed == 1)) && ((${#run[@]} > 0)); do
+    changed=0
+    for tool in tools/*/; do
+      name="${tool#tools/}"
+      name="${name%/}"
+      [[ -z "${run[${name}]+set}" ]] || continue
+      if grep -rqE --include='*.py' \
+        "tools[./]($(IFS='|' && printf '%s' "${!run[*]}"))([^a-z_]|\$)" \
+        -- "${tool}"; then
+        run[${name}]=1
+        changed=1
+      fi
+    done
+  done
+  for tool in tools/*/tests; do
+    name="${tool#tools/}"
+    [[ -z "${run[${name%/tests}]+set}" ]] || folders+=("${tool}")
+  done
+  ((${#folders[@]} == 0)) || printf '%s\n' "${folders[*]}"
+}
+
 # Runs the unit tests, in every run but a --static one; the test programs' pass
-# records and PYTHON_TEST_INPUTS skip what the change can't affect.
+# records and python_test_folders skip what the change can't affect.
 check_unit_tests() {
   runs_unit_tests || return 0
   check 'tests' unit_tests

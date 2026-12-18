@@ -1710,17 +1710,22 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	printf '$(TEST_OBJ)/%s\n' $(T) | COUNTERS_INTO="$$CLEANUP_DIR" PASSED_LINES=1 \
 	  RUN_ALONE='$(strip $(call timed_tests,$(T)))' $(TEST_RUNNER)
 
-    # The tools' Python tests run unless PYTHON_TESTS is empty, as the gate
-    # makes it for a change that touches none of their inputs (scripts/on-commit/gate.bash's
-    # PYTHON_TEST_INPUTS).
-    PYTHON_TESTS ?= 1
+    # The test folders of the tools whose Python tests run, under coverage of
+    # those tools alone: every tool's by default. The gate names those of the
+    # tools a change can affect, or none (scripts/on-commit/5-test/
+    # unit-tests-make.bash's python_test_folders).
+    PYTHON_TESTS ?= $(wildcard tools/*/tests)
+    python_sources = $(subst $(space),$(comma),$(strip \
+        $(patsubst %/tests,%,$(PYTHON_TESTS))))
+    PYTHON_TEST_RUN = $(PYBIN)/coverage run --source=$(python_sources) -m pytest -p no:cacheprovider
+    # The folders come after the options, which are the run's own.
+    PYTHON_TEST_RUN += $(PYTHON_TESTS)
     .PHONY: _test
     _test: _c-tests
 	mkdir -p $(TESTDIR) && $(mark_stamps)
-	$(if $(PYTHON_TESTS),began=$$(date +%s) && \
-	$(PYBIN)/coverage run -m pytest -p no:cacheprovider $(wildcard tools/*/tests) && \
+	$(if $(strip $(PYTHON_TESTS)),began=$$(date +%s) && $(PYTHON_TEST_RUN) && \
 	$(time_line) pytest $$(($$(date +%s) - began)))
-	$(if $(PYTHON_TESTS),$(PYBIN)/coverage report)
+	$(if $(strip $(PYTHON_TESTS)),$(PYBIN)/coverage report)
 
     # The compile flags the gate's C checks share with the build.
     .PHONY: _print-init-flags
