@@ -425,8 +425,9 @@ rule_regex() {
     docker-name) printf 'softwareforliberty-solibre-os' ;;
     old-names) printf 'myfoss-os' ;;
     # Only Instance's own seed and root file system calls let a command write
-    # the store's seed trees and amd64 roots (two-instances R20).
-    store-writer) printf -- '--store-writer' ;;
+    # the store's seed trees and amd64 roots (two-instances R20), and only its
+    # vendor fill and prune the vendor folders.
+    store-writer) printf -- '--store-writer|--vendor-writer' ;;
     # The options that run, replay or merge a fuzz corpus (fuzz-memory R10,
     # R11, R16).
     fuzz-run) printf -- '-max_total_time|-runs=0|-merge=1' ;;

@@ -1,6 +1,12 @@
 ---
 # Fail the run on any finding.
 exit-code: 1
+# The vendor sources are the pinned releases, which no check of ours reads,
+# and build/ is generated.
+scan:
+  skip-dirs:
+    - vendor/*/*/src
+    - build
 vulnerability:
   # Report only vulnerabilities that have a fixed version to upgrade to.
   ignore-unfixed: true

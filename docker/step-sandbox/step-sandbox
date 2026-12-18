@@ -506,14 +506,17 @@ extra_binds() {
 }
 
 # Prints the bind options of the store, of the tidy cache and of nothing else
-# of the checkout.
+# of the checkout. A step that writes the store still only reads its vendor
+# folders: the shared instance's fill and prune alone write them (drop
+# --vendor-writer), and nothing else ever changes a vendor source.
 store_binds() {
   case "${store}" in
     rw)
-      [ -n "${dry}" ] || mkdir -p "${STORE}/seed" "${STORE}/amd64"
+      [ -n "${dry}" ] || mkdir -p "${STORE}/seed" "${STORE}/amd64" "${STORE}/vendor"
       printf '%s\n' --bind "${STORE}" /store \
         --ro-bind "${STORE}/seed" /store/seed \
-        --ro-bind "${STORE}/amd64" /store/amd64
+        --ro-bind "${STORE}/amd64" /store/amd64 \
+        --ro-bind "${STORE}/vendor" /store/vendor
       ;;
     ro) printf '%s\n' --ro-bind "${STORE}" /store ;;
     *) ;;
@@ -930,12 +933,13 @@ check_mode_allows() {
 
 # Runs a command with Docker's default capability set and no namespace or mount
 # of its own but, unless it is the store's writer, a read-only view of the
-# store's seed trees and root file systems (R20). It joins a cgroup of the
-# run's, so end-run ends it. For the shared instance's steps that are not
-# sandboxed. Arguments: --run, the run, optionally --store-writer, then -- and
-# the command.
+# store's seed trees and root file systems (R20), and, unless it is the vendor
+# folders' writer (their fill and prune), of the vendor folders. It joins a
+# cgroup of the run's, so end-run ends it. For the shared instance's steps
+# that are not sandboxed. Arguments: --run, the run, optionally
+# --store-writer or --vendor-writer, then -- and the command.
 cmd_drop() {
-  _drop_usage='usage: drop --run <id> [--weight <n>] [--store-writer] -- <command>...'
+  _drop_usage='usage: drop --run <id> [--weight <n>] [--store-writer | --vendor-writer] -- <command>...'
   [ "${1:-}" = --run ] && [ "$#" -ge 2 ] || die "${_drop_usage}"
   check_name "$2"
   _drop_run=$2
@@ -948,10 +952,18 @@ cmd_drop() {
     shift 2
   fi
   _drop_writer=''
-  if [ "${1:-}" = --store-writer ]; then
-    _drop_writer=1
-    shift
-  fi
+  _drop_vendor_writer=''
+  case "${1:-}" in
+    --store-writer)
+      _drop_writer=1
+      shift
+      ;;
+    --vendor-writer)
+      _drop_vendor_writer=1
+      shift
+      ;;
+    *) ;;
+  esac
   [ "${1:-}" = -- ] && [ "$#" -ge 2 ] || die "${_drop_usage}"
   shift
   [ "$(mode)" = shared ] || die 'drop is for the shared instance'
@@ -961,17 +973,18 @@ cmd_drop() {
   printf '%s\n' "$$" >"${_drop_cg}/cgroup.procs" \
     || die "cannot make the cgroup of run ${_drop_run}"
   _drop_bounding="$(bounding_set default)" || exit "$?"
-  export DROP_WRITER="${_drop_writer}" STORE
+  export DROP_WRITER="${_drop_writer}" DROP_VENDOR_WRITER="${_drop_vendor_writer}" STORE
   # shellcheck disable=SC2016 # The wrapper's own shell expands the variables.
   exec unshare --mount --propagation private -- sh -c '
-    if [ -z "${DROP_WRITER}" ]; then
-      mkdir -p "${STORE}/seed" "${STORE}/amd64"
-      for _drop_dir in seed amd64; do
-        mount --bind "${STORE}/${_drop_dir}" "${STORE}/${_drop_dir}" \
-          && mount -o remount,bind,ro "${STORE}/${_drop_dir}" \
-          || exit 125
-      done
-    fi
+    _drop_ro=""
+    [ -n "${DROP_WRITER}" ] || _drop_ro="seed amd64"
+    [ -n "${DROP_VENDOR_WRITER}" ] || _drop_ro="${_drop_ro} vendor"
+    for _drop_dir in ${_drop_ro}; do
+      mkdir -p "${STORE}/${_drop_dir}" \
+        && mount --bind "${STORE}/${_drop_dir}" "${STORE}/${_drop_dir}" \
+        && mount -o remount,bind,ro "${STORE}/${_drop_dir}" \
+        || exit 125
+    done
     exec "$@"' sh \
     setpriv --bounding-set "${_drop_bounding}" --inh-caps -all \
     --ambient-caps -all -- "$@"

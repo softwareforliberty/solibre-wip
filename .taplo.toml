@@ -1,4 +1,6 @@
 include = ["**/*.toml"]
+# The vendor sources are the pinned releases, which no check of ours reads.
+exclude = ["vendor/*/*/src/**", "build/**"]
 
 [formatting]
 align_comments = false

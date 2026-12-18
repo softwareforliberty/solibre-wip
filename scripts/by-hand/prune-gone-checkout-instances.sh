@@ -182,15 +182,9 @@ running_folders() {
   done
 }
 
-# Runs the store's tool in the shared instance, which has the store writable.
-# The arguments are the tool's.
-store_tool() {
-  "${INSTANCE_CLI}" shared tools -- \
-    "${PYTHON}" -m tools.store --store "${STORE}" "$@"
-}
-
 # Removes the vendor folders no live checkout of any clone pins and no
-# running step sees, through the store's tool, which removes each under the
+# running step sees, through Instance's prune-vendor, the store's tool that
+# alone may write them besides their fill, which removes each under the
 # lock a fill of it takes; with DRY_RUN, it only prints them. Without the pins
 # of every live checkout and the folders of the running steps it removes none,
 # which it says on stderr, and fails.
@@ -201,7 +195,7 @@ prune_vendor() {
     printf "prune-checkouts: cannot list the running steps' vendor folders, so no vendor folder is removed\n" >&2
     return 1
   }
-  set -- vendor prune
+  set -- prune-vendor
   [ -z "${DRY_RUN:-}" ] || set -- "$@" --dry-run
   _vendor_names=$(printf '%s\n%s\n' "${_vendor_keep}" "${_vendor_running}" | sed '/^$/d' | LC_ALL=C sort -u)
   if [ -n "${_vendor_names}" ]; then
@@ -212,7 +206,7 @@ prune_vendor() {
 ${_vendor_names}
 EOF
   fi
-  store_tool "$@"
+  "${INSTANCE_CLI}" "$@"
 }
 
 # Drops, from the clang-tidy cache every checkout shares, the store's

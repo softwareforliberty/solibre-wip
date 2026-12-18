@@ -22,7 +22,9 @@ readonly OPENGREP_INPUTS=('.opengrep/*' "${OPENGREP_SOURCES[@]}")
 
 # Scans with the project's rules: the whole tree in a full run, or when the
 # change touches the rules, this file or the gate's machinery; else only the
-# files of the change, as each rule reads one file at a time.
+# files of the change, as each rule reads one file at a time. The vendor
+# sources are left out, as git leaves them out: they are the pinned releases,
+# which no check of ours reads, and a tree may hold them when git doesn't say.
 check_opengrep() {
   local -a targets=(.)
   if ! change_touches '.opengrep/*' "${GATE_INPUTS[@]}" \
@@ -32,5 +34,6 @@ check_opengrep() {
   # A change of deleted files only has none left to scan.
   ((${#targets[@]} > 0)) || targets=(.)
   on_change 'opengrep' check OPENGREP_INPUTS -- \
-    dev opengrep scan --config .opengrep/ --error --quiet "${targets[@]}"
+    dev opengrep scan --config .opengrep/ --error --quiet \
+    --exclude 'vendor/*/*/src' "${targets[@]}"
 }

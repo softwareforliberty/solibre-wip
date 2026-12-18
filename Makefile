@@ -3033,11 +3033,14 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     # The Meson run of a library, in the store's stage (R42): its arguments are
     # the sources' folder, the cross file, PKG_CONFIG_LIBDIR with the prefixes of
     # its Links, Meson, the folder the library installs to when that is outside
-    # the prefix (or an empty word) and the options. The install goes under the
-    # DESTDIR the store gives, and a folder outside the prefix is moved into it,
-    # as `libdir`.
+    # the prefix (or an empty word), the targets to build (or an empty word, for
+    # all) and the options. A library whose build has no option to leave its
+    # test programs out names its own targets (<ID>_TARGETS), so only they
+    # build and the install builds nothing more: no vendor package's tests are
+    # built or run here. The install goes under the DESTDIR the store gives,
+    # and a folder outside the prefix is moved into it, as `libdir`.
     define MESON_CROSS_SCRIPT
-src=$$1 cross=$$2 pc=$$3 meson=$$4 libdir=$$5; shift 5; env "$$pc" "$$meson" setup "$$STORE_BUILD/build" "$$src" --cross-file "$$cross" --buildtype=release --prefix="$$STORE_PREFIX" --default-library=shared "$$@" >/dev/null && "$$meson" compile -C "$$STORE_BUILD/build" >/dev/null && "$$meson" install -C "$$STORE_BUILD/build" --strip --quiet --destdir "$$DESTDIR" && { test -z "$$libdir" || mv "$$DESTDIR$$libdir" "$$DESTDIR$$STORE_PREFIX/libdir"; }
+src=$$1 cross=$$2 pc=$$3 meson=$$4 libdir=$$5 targets=$$6; shift 6; env "$$pc" "$$meson" setup "$$STORE_BUILD/build" "$$src" --cross-file "$$cross" --buildtype=release --prefix="$$STORE_PREFIX" --default-library=shared "$$@" >/dev/null && "$$meson" compile -C "$$STORE_BUILD/build" $$targets >/dev/null && "$$meson" install -C "$$STORE_BUILD/build" $${targets:+--no-rebuild} --strip --quiet --destdir "$$DESTDIR" && { test -z "$$libdir" || mv "$$DESTDIR$$libdir" "$$DESTDIR$$STORE_PREFIX/libdir"; }
     endef
 
     # $(call meson_library,<ID>)
@@ -3056,7 +3059,7 @@ src=$$1 cross=$$2 pc=$$3 meson=$$4 libdir=$$5; shift 5; env "$$pc" "$$meson" set
 		ninja pkg-config) sh -c '$$(MESON_CROSS_SCRIPT)' sh $$($(1)_SRC) \
 		$$(SETTINGS)/meson-cross.ini \
 		PKG_CONFIG_LIBDIR=$$(call link_pkgconfig,$$($(1)_LINKS)) $$(MESON) \
-		'$$($(1)_LIBDIR)' $$($(1)_LIBFLAG) \
+		'$$($(1)_LIBDIR)' '$$($(1)_TARGETS)' $$($(1)_LIBFLAG) \
 		-Dc_link_args="$$(call library_ldflags,$$($(1)_LINKS),$$($(1)_LINK_ONLY))" \
 		-Dcpp_link_args="$$(call library_ldflags,$$($(1)_LINKS),$$($(1)_LINK_ONLY)) $$($(1)_CPP_LDFLAGS)" \
 		$$($(1)_OPTIONS)
@@ -3131,8 +3134,11 @@ src=$$1 native=$$2 pc=$$3 meson=$$4; shift 4; env "$$pc" "$$meson" setup "$$STOR
     MTDEV_SETTINGS = $(MTDEV_CONFIGURE_ARGS) $(call library_ldflags,$(MTDEV_LINKS))
     $(eval $(call library_common,MTDEV))
 
+    # Only the library's own folder is built: SUBDIRS=src keeps make out of a
+    # package's test programs (mtdev's test/), which nothing runs, as no
+    # vendor package's tests are built or run here.
     define CONFIGURE_SCRIPT
-here=$$(pwd) src=$$1; shift; cd "$$STORE_BUILD" && "$$here/$$src/configure" "$$@" >/dev/null && $(MAKE) install-strip DESTDIR="$$DESTDIR" >/dev/null
+here=$$(pwd) src=$$1; shift; cd "$$STORE_BUILD" && "$$here/$$src/configure" "$$@" >/dev/null && $(MAKE) install-strip SUBDIRS=src DESTDIR="$$DESTDIR" >/dev/null
     endef
 
     $(call stamped,mtdev): $(call library_inputs,MTDEV)

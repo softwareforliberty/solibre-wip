@@ -7,7 +7,7 @@
 # scripts/lib/instance/instance.bash, but for those that need no instance to
 # run, which open nothing: remove, empty-view, vendor-in-use, floor-df,
 # project-names and remove-checkout. Listing and removing create none.
-# prune-seeds and collect-images open the shared instance alone.
+# prune-seeds, prune-vendor and collect-images open the shared instance alone.
 #
 # Usage: scripts/instance step <kind> [--tty] [--stdin] [--env <k>=<v>]...
 #          [--tmp <bytes>[,exec]] -- <command>...
@@ -23,6 +23,7 @@
 #        scripts/instance log
 #        scripts/instance project-names
 #        scripts/instance prune-seeds [--dry-run]
+#        scripts/instance prune-vendor [--dry-run] [--keep <folder>...]
 #        scripts/instance collect-images
 #        scripts/instance remove-checkout <checkout name>
 #
@@ -41,7 +42,7 @@ source "${SCRIPTS_DIR}/lib/instance/instance.bash"
 # Prints the usage on stderr.
 usage() {
   printf 'usage: instance %s\n' \
-    'step|shared|publish-rootfs|scan-image|ensure|remove|empty-view|vendor-in-use|floor-df|log|project-names|prune-seeds|collect-images|remove-checkout' \
+    'step|shared|publish-rootfs|scan-image|ensure|remove|empty-view|vendor-in-use|floor-df|log|project-names|prune-seeds|prune-vendor|collect-images|remove-checkout' \
     >&2
   script_log_reason 'the arguments do not match the usage'
 }
@@ -68,6 +69,7 @@ main() {
     log) instance::log ;;
     project-names) instance::project_names ;;
     prune-seeds) instance::prune_seeds "$@" ;;
+    prune-vendor) instance::prune_vendor "$@" ;;
     collect-images) instance::collect_images ;;
     remove-checkout)
       if (($# != 1)); then

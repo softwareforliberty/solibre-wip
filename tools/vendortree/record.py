@@ -1,12 +1,10 @@
-"""The release record's format and the pristine comparison (R2, R3, R7)."""
+"""The release record's format (R2, R3)."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
 KINDS = ("f", "d", "l")
-REMEDY_DIRTY = "{src}: not pristine; run 'make distclean' then 'make vendor'"
-REMEDY_MISSING = "{src}: no release record; run 'make vendor'"
 
 
 @dataclass(frozen=True)
@@ -58,26 +56,3 @@ def parse_record(text: str) -> list[Entry]:
     if lines[-1] == "":
         lines.pop()
     return [_parse_line(line) for line in lines]
-
-
-def compare(src: str, recorded: list[Entry] | None, actual: list[Entry]) -> list[str]:
-    """Return the pristine check's lines for one tree, empty when pristine.
-
-    A tree with no record gives only the missing-record line. Otherwise each
-    difference gets a line in path byte order, then the remedy.
-    """
-    if recorded is None:
-        return [REMEDY_MISSING.format(src=src)]
-    want = {entry.path: entry for entry in recorded}
-    have = {entry.path: entry for entry in actual}
-    lines = []
-    for path in sorted(want.keys() | have.keys(), key=_path_bytes):
-        if path not in have:
-            lines.append(f"{src}/{path}: removed")
-        elif path not in want:
-            lines.append(f"{src}/{path}: added")
-        elif want[path] != have[path]:
-            lines.append(f"{src}/{path}: changed")
-    if lines:
-        lines.append(REMEDY_DIRTY.format(src=src))
-    return lines

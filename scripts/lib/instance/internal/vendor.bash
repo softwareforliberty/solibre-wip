@@ -59,7 +59,7 @@ _instance::vendor_fill() {
     source=(--commit "$2")
     shift 2
   fi
-  local script
+  local script _INSTANCE_VENDOR_WRITER=1
   # shellcheck disable=SC2016 # The container's shell expands these.
   script='for pair; do "${PYTHON}" -m tools.store --store "${STORE}" vendor fill "${pair#*=}" -- sh "${pair%%=*}/get.sh" || exit 1; done'
   script="export PYTHON=${_INSTANCE_PYTHON}; STORE=${STORE}; ${script}"

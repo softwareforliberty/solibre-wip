@@ -28,11 +28,13 @@ _INSTANCE_SHARED_USED=''
 # What the call in hand was asked for: the commit whose files it streams, the
 # untracked files and the paths it streams, whether its command reads the
 # caller's input, whether it may write the store's seed trees and root file
-# systems, and the image it saves.
+# systems, whether it may write the store's vendor folders, and the image it
+# saves.
 _INSTANCE_CALL_COMMIT=''
 declare -a _INSTANCE_CALL_WITH=() _INSTANCE_CALL_PATHS=()
 _INSTANCE_CALL_STDIN=''
 _INSTANCE_CALL_WRITER=''
+_INSTANCE_CALL_VENDOR_WRITER=''
 _INSTANCE_CALL_IMAGE=''
 # How many arguments of a call come before its command.
 _INSTANCE_CALL_SHIFT=0
@@ -58,7 +60,8 @@ _instance::use_shared() {
 # Globals:
 #   INSTANCE_HOLD_ID, _INSTANCE_SHARED_USED (set)
 # Arguments:
-#   [-i] [-e <k>=<v>]... [--store-writer], then --, then the command.
+#   [-i] [-e <k>=<v>]... [--store-writer | --vendor-writer], then --, then
+#   the command.
 # Returns:
 #   The command's status; 2 for an option it does not know.
 #######################################
@@ -71,7 +74,7 @@ _instance::drop() {
         flags+=(-e "$2")
         shift
         ;;
-      --store-writer) writer=(--store-writer) ;;
+      --store-writer | --vendor-writer) writer=("$1") ;;
       --)
         shift
         break
@@ -175,6 +178,7 @@ _instance::call_run() {
     [[ -z "${_INSTANCE_CALL_IMAGE}" ]] \
       || flags+=(-e "SOLIBRE_IMAGE_ARCHIVE=${INSTANCE_SHARED_DIR}/image.tar")
     [[ -z "${_INSTANCE_CALL_WRITER}" ]] || flags+=(--store-writer)
+    [[ -z "${_INSTANCE_CALL_VENDOR_WRITER}" ]] || flags+=(--vendor-writer)
     _instance::log_name step shared "$@"
     _instance::item_begin "${_INSTANCE_LOG_NAME}"
     _instance::timer_open '' "$@"
@@ -203,6 +207,7 @@ _instance::call_parse() {
   local words=0
   _INSTANCE_CALL_COMMIT='' _INSTANCE_CALL_STDIN=''
   _INSTANCE_CALL_WRITER="${_INSTANCE_STORE_WRITER:-}"
+  _INSTANCE_CALL_VENDOR_WRITER="${_INSTANCE_VENDOR_WRITER:-}"
   _INSTANCE_CALL_IMAGE=''
   _INSTANCE_CALL_WITH=() _INSTANCE_CALL_PATHS=()
   while (($# > 0)); do
@@ -249,9 +254,10 @@ _instance::call_parse() {
 #   --with <file>       one untracked file of the tree, besides.
 #   --stdin             the command reads the caller's input.
 #
-# No option lets a command write the store's seed trees and root file systems:
-# only Instance's own Store calls do (_INSTANCE_STORE_WRITER, set by
-# _instance::store --writer).
+# No option lets a command write the store's seed trees and root file systems,
+# or its vendor folders: only Instance's own Store calls do
+# (_INSTANCE_STORE_WRITER, set by _instance::store --writer) and its vendor
+# fill and prune (_INSTANCE_VENDOR_WRITER).
 # Globals:
 #   INSTANCE_SHARED_DIR (set to the folder the call made)
 # Arguments:

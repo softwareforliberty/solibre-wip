@@ -29,6 +29,10 @@ XKBCOMMON_OPTIONS = \
     -Denable-docs=false \
     -Denable-bash-completion=false
 
+# Its build has no option to leave its test programs out, so only the library
+# is built (meson_library's <ID>_TARGETS); the install builds nothing more.
+XKBCOMMON_TARGETS := xkbcommon
+
 # <path in src>:<name in the bundle>. xkeyboard-config's COPYING is added as
 # xkb/COPYING by its own rule.
 XKBCOMMON_LICENCES := LICENSE:LICENSE

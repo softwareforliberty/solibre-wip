@@ -19,19 +19,22 @@ declare -a _INSTANCE_COMMIT_VENDOR=()
 
 #######################################
 # Runs a Store command in the shared instance (tools.store, streamed with the
-# tree's tools/ folder).
+# tree's tools/ folder). --writer lets it write the seed trees and root file
+# systems, --vendor-writer the vendor folders.
 # Arguments:
-#   [--writer] [--stdin], then the Store's command and its arguments.
+#   [--writer] [--vendor-writer] [--stdin], then the Store's command and its
+#   arguments.
 #######################################
 _instance::store() {
   local -a options=()
-  local _INSTANCE_STORE_WRITER=''
-  while [[ "${1:-}" == --writer || "${1:-}" == --stdin ]]; do
-    if [[ "$1" == --writer ]]; then
-      _INSTANCE_STORE_WRITER=1
-    else
-      options+=(--stdin)
-    fi
+  local _INSTANCE_STORE_WRITER='' _INSTANCE_VENDOR_WRITER=''
+  while [[ "${1:-}" == --writer || "${1:-}" == --vendor-writer ||
+    "${1:-}" == --stdin ]]; do
+    case "$1" in
+      --writer) _INSTANCE_STORE_WRITER=1 ;;
+      --vendor-writer) _INSTANCE_VENDOR_WRITER=1 ;;
+      *) options+=(--stdin) ;;
+    esac
     shift
   done
   instance::shared ${options[@]+"${options[@]}"} tools -- \

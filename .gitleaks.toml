@@ -3,10 +3,12 @@
 # build/ holds generated output (the kernel tree, the objects and the disk
 # image), which is ignored by git and large. Scanning it dominated the
 # gate's time, and the secrets that matter are in the files git tracks.
+# The vendor sources (vendor/<group>/<package>/src) are the releases a get.sh
+# pins, which no check of ours reads: a finding there is no secret of ours.
 
 [extend]
 useDefault = true
 
 [allowlist]
-description = "Generated build output, ignored by git"
-paths = ['''^build/''']
+description = "Generated build output and vendor sources, ignored by git"
+paths = ['''^build/''', '''^vendor/[^/]+/[^/]+/src/''']

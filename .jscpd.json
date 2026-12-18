@@ -13,7 +13,12 @@
   "exitCode": 1,
   "reporters": ["console"],
   "gitignore": true,
-  "ignore": ["**/build/**", "**/dist/**", "**/node_modules/**"],
+  "ignore": [
+    "**/build/**",
+    "**/dist/**",
+    "**/node_modules/**",
+    "vendor/*/*/src/**"
+  ],
   "formatsExts": {
     "c": ["h"],
     "cpp": ["cc", "h"]

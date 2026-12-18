@@ -56,9 +56,6 @@ cleanup_init
 readonly VENV="/opt/solibre-python/bin"
 # Where every step that sees the store mounts it.
 readonly STORE='/store'
-# Where the vendor check keeps the trees that passed (W25): the tidy cache,
-# which outlives the audit's view, emptied at each audit's start.
-readonly VENDOR_PASSES='/tidy-cache/vendor-pristine'
 readonly BASE_BRANCH="master"
 
 # The audit runs its body at a niceness this far above its own and its runs at
@@ -224,21 +221,6 @@ at_start_priority() {
   start_priority::run "$@" || status=$?
   instance::run_weight "${AUDIT_CPU_WEIGHT}" || ((status != 0)) || status=1
   return "${status}"
-}
-
-# R7: every vendor source is still the pinned release, after a full build. A
-# tree that passed before and whose files' stats haven't changed since is
-# not hashed again (W25): its pass is a file named by the tree's stat key in
-# the tidy cache's vendor-pristine/, which a make step writes. The vendor
-# folders are the store's, read-only, so a key holds across audits and
-# checkouts until a folder is filled again.
-vendor_pristine() {
-  local sources=() get
-  for get in vendor/*/*/get.sh; do
-    sources+=("${get%/get.sh}/src")
-  done
-  instance::step make --tidy -- "${VENV}/python" -m tools.vendortree check \
-    --passes "${VENDOR_PASSES}" "${sources[@]}"
 }
 
 # R13: a second build, with nothing changed, runs no step of musl, Bash,
@@ -920,7 +902,6 @@ smoke_test() {
 audit_checks() {
   gate_step
   check 'build' make build
-  check 'vendor sources pristine' vendor_pristine
   check 'no-change build' no_change_build
   check 'smoke test' smoke_test
   check 'udev imports' udev_imports

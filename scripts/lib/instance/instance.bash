@@ -337,6 +337,18 @@ instance::prune_seeds() {
   esac
 }
 
+# Removes the store's vendor folders that no name given with --keep is, printing
+# `vendor <folder>` for each, or with --dry-run for each that would go (the
+# Store's vendor prune). The only command but the fill that may write the
+# vendor folders. Opens the shared instance when this shell has not. It is for
+# prune.
+# Arguments:
+#   [--dry-run] [--keep <folder>...]
+instance::prune_vendor() {
+  _instance::use_shared || return 1
+  _instance::store --vendor-writer vendor prune "$@"
+}
+
 # Removes each dev image no container uses, with its amd64 image and its root
 # file system in the store (R6), under the image hold. Opens the shared
 # instance when this shell has not. It is for prune, after it removed
