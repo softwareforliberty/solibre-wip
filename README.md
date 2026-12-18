@@ -125,12 +125,14 @@ could affect, so a typical commit's run takes minutes:
   nothing that another checkout compiled. A linked worktree's gate tests are
   built in `build/obj/tests/gate`, named the same in each, so even the
   coverage objects, which name their folder, are the same entries. The gate
-  ends by trimming the store to its cap. vibes' gate copy keeps its test key
-  files from one run to the next when the run before built every test
-  program, whether its tests then passed or not (`build/gate-copy-keys`
-  marks it), so make keys again only the units whose sources changed; after
-  a run killed or failed before its build ended, the next one keys every
-  unit again.
+  ends by trimming the store to its cap. vibes' gate copy keeps what it
+  built in its view from one run to the next when the run before ended
+  having built every test program, whether its tests then passed or not
+  (`build/gate-copy-view` marks it), so make builds again only what changed
+  since; after a run killed or failed before its build ended, the next one
+  starts from the checkout's own build. `scripts/check --only` and vibes'
+  rules-bite, whose copies hold a breach, use a view of their own instead,
+  so what they build never reaches the gate's.
 - **The secrets scan** reads the changed files, and **ShellCheck** checks the
   changed shell files and the shell files that source them, through any
   number of files, reading the files each sources; a full run checks every
@@ -279,7 +281,7 @@ A checkout's build tree is an overlay of a seed tree (a build of `master`'s
 head, made once in the store) over the work volume's `obj/`, so a new checkout
 compiles nothing the store has. The work volume has fixed folders that a run
 empties when it starts and holds until it ends: `obj/`, `scratch/`,
-`mutants/`, `reports/`, `gate/`, `audit/`, `check-all/` and
+`mutants/`, `reports/`, `gate/`, `only/`, `audit/`, `check-all/` and
 `cppcheck/`. Two runs that need the same folder, or a container another is
 replacing, print `waiting for <what>: in use by <script> (pid <n>)` and go on
 when the other ends.
@@ -287,7 +289,9 @@ when the other ends.
 A **gate copy**, the throwaway copy of the staged files that the vibes gate
 checks, runs its steps in its checkout's instance: it sees its own files and
 the checkout's build tree through an overlay whose upper layer is the work
-volume's `gate/` folder. A **child worktree**, a folder named
+volume's `gate/` folder, which the next gate copy reuses when the last one
+built all it had to. `scripts/check --only` and vibes' rules-bite, in a gate
+copy, use `only/` instead. A **child worktree**, a folder named
 `<checkout>/.vibes/<name>/audit` or `<checkout>/.vibes/<name>/check-all`,
 uses its parent checkout's instance the same way, with the `audit/` or
 `check-all/` folder. Do not run gates or steps in the parent checkout while an
@@ -295,6 +299,13 @@ audit or check-all child runs: the child's view of the parent's `obj/` goes
 stale when that changes underneath it. Any other worktree, such as
 `.vibes/workers/<k>`, is a checkout with an instance of its own. Every checkout's gate test folder is
 `build/obj/tests/gate`.
+
+A checkout's container may use every CPU of Docker's machine. To keep some for
+the desktop and QEMU, name the CPUs it may use in the checkout's
+`build/instance-cpus`, as `0-2`: the container is then made on those alone,
+at a low CPU share, and `make` runs as many jobs as they are. The file is read
+when the container is made; for one already running, also run
+`docker update --cpuset-cpus 0-2 --cpu-shares 128 <container>`.
 
 Docker's layer cache, and the Docker daemon's CPU and memory, are still shared by
 every checkout.

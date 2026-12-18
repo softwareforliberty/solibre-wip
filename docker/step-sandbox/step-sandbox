@@ -267,7 +267,7 @@ read_option() {
       tree=$2
       ;;
     --view)
-      check_choice --view "$2" none gate audit check-all
+      check_choice --view "$2" none gate only audit check-all
       view=$2
       ;;
     --os)
@@ -764,54 +764,45 @@ cmd_init() {
 # R14). obj/ is the upper of the mounted checkout overlay, which the kernel
 # warns about and allows. With --keep a view that is mounted stays as it is,
 # for a command that is not a run, which only needs one to look through.
-# With --keep-tests the upper's tests/ folder, the test programs' key files,
-# outlives the emptying, for a gate copy whose last run built every key from
-# the content the copy's times are taken against (scripts/check's
-# take_checkout_times): make then builds only what changed since.
-# Arguments: --keep, --keep-tests or nothing, then the view, gate, audit or
+# With --reuse the upper keeps what the last run built, for a gate copy whose
+# last run ended having built from the content the copy's times are taken
+# against (scripts/check's take_checkout_times): make then builds only what
+# changed since. The view `only` is for the commands of a gate copy that are
+# not its run (scripts/check --only, vibes' rules-bite), so what a breach
+# builds never reaches the gate's view.
+# Arguments: --keep, --reuse or nothing, then the view: gate, only, audit or
 # check-all.
 cmd_open_view() {
   [ "$(mode)" = checkout ] || die 'no views in the shared instance'
   _ov_keep=''
-  _ov_tests=''
+  _ov_reuse=''
   case "${1:-}" in
     --keep) _ov_keep=1 ;;
-    --keep-tests) _ov_tests=1 ;;
+    --reuse) _ov_reuse=1 ;;
     *) set -- '' "$@" ;;
   esac
   shift
   case "${1:-}" in
-    gate | audit | check-all) ;;
+    gate | only | audit | check-all) ;;
     *) die "no view ${1:-}" ;;
   esac
   if mountpoint -q "${RUN_DIR}/$1"; then
     [ -z "${_ov_keep}" ] || return 0
     umount -l "${RUN_DIR}/$1"
   fi
-  rm -rf "${STATE:?}/$1-tests"
-  if [ -n "${_ov_tests}" ] && [ -d "${WORK}/$1/tests" ]; then
-    mv "${WORK}/$1/tests" "${STATE}/$1-tests"
+  if [ -z "${_ov_reuse}" ]; then
+    rm -rf "${WORK:?}/$1"
   fi
-  rm -rf "${WORK:?}/$1" "${STATE}/$1-work"
+  rm -rf "${STATE:?}/$1-work"
   mkdir -p "${WORK}/$1" "${STATE}/$1-work" "${RUN_DIR}/$1"
-  if [ -d "${STATE}/$1-tests" ]; then
-    mv "${STATE}/$1-tests" "${WORK}/$1/tests"
-  fi
   mount -t overlay overlay -o \
     "lowerdir=${WORK}/obj:$(seed_lower),upperdir=${WORK}/$1,workdir=${STATE}/$1-work,redirect_dir=on" \
     "${RUN_DIR}/$1" || die "cannot mount the $1 view"
 }
 
 # Empties a folder of the work volume, never the build tree or the sandbox's
-# own state. With --keep-tests a view's tests/ folder, its test programs' key
-# files, stays, as open-view --keep-tests keeps it. Arguments: --keep-tests or
-# nothing, then the folder.
+# own state. Arguments: the folder.
 cmd_empty() {
-  _empty_tests=''
-  if [ "${1:-}" = --keep-tests ]; then
-    _empty_tests=1
-    shift
-  fi
   check_under "$1" "${WORK}"
   case "$1" in
     */. | */./* | *//*) die "refused path: $1" ;;
@@ -822,16 +813,8 @@ cmd_empty() {
       ;;
     *) ;;
   esac
-  _empty_kept="${STATE}/empty-tests"
-  rm -rf "${_empty_kept}"
-  if [ -n "${_empty_tests}" ] && [ -d "$1/tests" ]; then
-    mv "$1/tests" "${_empty_kept}"
-  fi
   rm -rf "$1"
   mkdir -p "$1"
-  if [ -d "${_empty_kept}" ]; then
-    mv "${_empty_kept}" "$1/tests"
-  fi
 }
 
 # Succeeds when a step of the run still has its setup running: its record, named

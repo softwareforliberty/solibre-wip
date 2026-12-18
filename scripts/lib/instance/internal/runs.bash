@@ -81,7 +81,13 @@ _instance::set_context() {
   INSTANCE_TREE_DIR="${INSTANCE_TREE}"
   INSTANCE_RUN_DIR="${CLEANUP_DIR:-}"
   case "${INSTANCE_KIND}" in
-    gate) INSTANCE_VIEW=gate ;;
+    # A gate copy's commands that are not its run see a view of their own
+    # (scripts/check exports INSTANCE_SIDE_RUN for --only and rules-bite), so
+    # nothing they build reaches the view the next run may reuse.
+    gate)
+      INSTANCE_VIEW=gate
+      [[ -z "${INSTANCE_SIDE_RUN:-}" ]] || INSTANCE_VIEW=only
+      ;;
     audit | check-all)
       INSTANCE_VIEW="${INSTANCE_KIND}"
       INSTANCE_TREE_ARG="child:${INSTANCE_TREE}"
@@ -129,10 +135,10 @@ _instance::empty_folder() {
 # Takes the holds of a run, exclusively, and empties each folder it uses, but
 # for the build tree, which is never emptied or held, and cppcheck/, which is
 # kept (R26). In a gate copy or child worktree the view is mounted afresh,
-# with its folder emptied by it, but for its test key files when
-# INSTANCE_KEEP_TESTS is set.
+# with its folder emptied by it, but kept as the last run left it when
+# INSTANCE_KEEP_VIEW is set (scripts/check's take_checkout_times).
 # Globals:
-#   INSTANCE_VIEW, INSTANCE_KEEP_TESTS (optional)
+#   INSTANCE_VIEW, INSTANCE_KEEP_VIEW (optional)
 # Arguments:
 #   audit, for the audit's folders too, or nothing.
 #######################################
@@ -144,15 +150,13 @@ _instance::open_folders() {
   done < <(_instance::run_holds "$@")
   while read -r name; do
     case "${name}" in
-      gate | audit | check-all) ;;
+      gate | only | audit | check-all) ;;
       *) _instance::empty_folder "$(_instance::hold_folder "${name}")" || return 1 ;;
     esac
   done < <(_instance::run_holds "$@")
-  # A gate copy keeps its test key files when the run says they hold
-  # (scripts/check's take_checkout_times sets INSTANCE_KEEP_TESTS).
   [[ -z "${INSTANCE_VIEW}" ]] \
     || _instance::setup open-view \
-      ${INSTANCE_KEEP_TESTS:+--keep-tests} "${INSTANCE_VIEW}"
+      ${INSTANCE_KEEP_VIEW:+--reuse} "${INSTANCE_VIEW}"
 }
 
 #######################################
@@ -374,21 +378,17 @@ _instance::remove() {
 # Empties the context's view in its checkout's work volume, when the container
 # runs, once no run or command uses it: it takes the view's hold exclusively
 # first, with R16's wait line, so it never empties the upper of a view another
-# gate copy's run has mounted. The gate view keeps its tests/ folder, the test
-# key files the next gate copy's run may keep (scripts/check's
+# gate copy's run has mounted. The gate view is left as it is: the next gate
+# copy's run reuses it, or empties it as it opens it (scripts/check's
 # take_checkout_times). Arguments: none.
 _instance::empty_view() {
   local status=0
-  [[ -n "${INSTANCE_VIEW}" ]] || return 0
+  [[ -n "${INSTANCE_VIEW}" && "${INSTANCE_VIEW}" != gate ]] || return 0
   [[ "$(_instance::container_state "${INSTANCE_CONTAINER}")" == true* ]] \
     || return 0
   _instance::hold "${INSTANCE_VIEW}" exclusive "/work/${INSTANCE_VIEW}" \
     || return 1
-  if [[ "${INSTANCE_VIEW}" == gate ]]; then
-    _instance::setup empty --keep-tests "/work/gate" || status=$?
-  else
-    _instance::empty_folder "${INSTANCE_VIEW}" || status=$?
-  fi
+  _instance::empty_folder "${INSTANCE_VIEW}" || status=$?
   _instance::unhold "${INSTANCE_VIEW}" exclusive
   return "${status}"
 }

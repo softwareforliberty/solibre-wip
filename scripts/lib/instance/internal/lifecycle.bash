@@ -18,6 +18,9 @@ _INSTANCE_SHARED_FOR_ENSURE=''
 # checkout they belong to, and the work volume's that names its seed.
 readonly _INSTANCE_ROOT_LABEL=org.solibre.root
 readonly _INSTANCE_SEED_LABEL=org.solibre.seed
+# The CPU share of a checkout's container that build/instance-cpus limits, an
+# eighth of the default 1024, so the other containers come first.
+readonly _INSTANCE_LIMITED_SHARES=128
 # The label of an image whose value 1 says its step sandbox takes
 # --log-*, log and log-read (the step-log design, Sandbox label).
 readonly _INSTANCE_SANDBOX_LABEL=org.solibre.step-log
@@ -263,6 +266,11 @@ _instance::ensure_container() {
 #######################################
 # Prints the checkout's own options of docker create: no network, the label
 # naming its folder, and its folder, work volume and the store as mounts.
+# When the checkout's build/instance-cpus names CPUs, as 0-2 or 0,2, the
+# container runs on those alone, at a low share, so its builds leave the
+# machine's other CPUs to the desktop and QEMU; make's -j$(nproc) follows the
+# set, as it would not follow --cpus. A container keeps the setting until it
+# is replaced.
 # Globals:
 #   INSTANCE_CONTAINER, INSTANCE_ROOT
 #######################################
@@ -270,6 +278,26 @@ _instance::checkout_create_options() {
   printf '%s\n' --network none --label "${_INSTANCE_ROOT_LABEL}=${INSTANCE_ROOT}" \
     -v "${INSTANCE_ROOT}:/checkout" -v "${INSTANCE_CONTAINER}:/work" \
     -v "${STORE_VOLUME}:/store"
+  _instance::cpu_options "${INSTANCE_ROOT}/build/instance-cpus"
+}
+
+#######################################
+# Prints the docker create options of a CPU set file, or nothing when there is
+# none. A file that names no CPU set is refused, so a mistyped one is seen.
+# Arguments:
+#   The file.
+# Returns:
+#   1 when the file holds anything but a CPU set.
+#######################################
+_instance::cpu_options() {
+  local cpus
+  [[ -f "$1" ]] || return 0
+  cpus="$(tr -d '[:space:]' <"$1")"
+  if [[ ! "${cpus}" =~ ^[0-9]+(-[0-9]+)?(,[0-9]+(-[0-9]+)?)*$ ]]; then
+    instance::err "$1 names no CPU set, as 0-2: ${cpus}"
+    return 1
+  fi
+  printf '%s\n' --cpuset-cpus "${cpus}" --cpu-shares "${_INSTANCE_LIMITED_SHARES}"
 }
 
 # The checkout profile's functions, which _instance::make_container calls.
@@ -344,11 +372,12 @@ _instance::check_belongs() {
 #   INSTANCE_CONTAINER
 #######################################
 _instance::ensure_checkout() {
-  local tag status=0
+  local tag status=0 listed
   local -a options
   _instance::check_belongs || return 1
   tag="$(_instance::build_image --print-tag)" || return 1
-  mapfile -t options < <(_instance::checkout_create_options)
+  listed="$(_instance::checkout_create_options)" || return 1
+  mapfile -t options <<<"${listed}"
   _INSTANCE_SHARED_FOR_ENSURE=''
   _instance::ensure_container _instance::checkout container \
     "${INSTANCE_CONTAINER}" "${INSTANCE_CONTAINER}" "${tag}" yes \

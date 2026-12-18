@@ -5,9 +5,8 @@
 # copy, and bin/remove-worktree in each worktree the skills remove.
 #
 # In a gate copy (VIBES_GATE_CHECKOUT set) or a child worktree it empties the
-# folder its run used in the checkout's work volume, but for the gate view's
-# test key files, which the next gate copy may keep, and removes nothing on
-# Docker; the instance is the checkout's, which stays. In a linked worktree that
+# folder its run used in the checkout's work volume, but for the gate view,
+# which the next gate copy may reuse, and removes nothing on Docker; the instance is the checkout's, which stays. In a linked worktree that
 # is neither it drops the worktree's list from the clang-tidy cache and removes
 # its instance, container and volume. In the main checkout, whose suffix is
 # empty, or a copy that names itself as its checkout, it removes nothing. Docker
@@ -69,7 +68,10 @@ main() {
     checkout="$(sh scripts/lib/checkout-suffix.sh "${VIBES_GATE_CHECKOUT}")"
     [[ "${own}" != "${checkout}" ]] || return 0
     # A gate's copy lints for its checkout, so it has no list of its own.
-    instance_command empty-view
+    # The gate view is kept for the next copy; what --only and rules-bite's
+    # copies built, in a view of their own (scripts/check's
+    # take_checkout_times), is emptied.
+    INSTANCE_SIDE_RUN=1 instance_command empty-view
     return
   fi
   drop_tidy_owner "${own}"

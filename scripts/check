@@ -841,28 +841,37 @@ gate_test_folder() {
 # content can be newer than the checkout's next edit of the source, and make
 # would then keep it. Each run records its files' content hashes in the
 # checkout's build/gate-copy-sources for the next.
-# The copy's test key files outlive the run, in the gate view, when the run
-# before built every one of them from the content recorded: its tests step
-# built every key, whether its tests then passed or not, which
-# build/gate-copy-keys marks (gate_keys_hold). Then the keys are as the
-# checkout's own, and make builds only what changed since; a run killed or
-# failed before its build ended leaves them part built, so the next empties
-# them. The mark is taken away here, as the record changes.
+# What the copy's run builds in the gate view outlives it, when the run
+# before ended having built from the content recorded: its tests step built
+# every test key, whether its tests then passed or not, which
+# build/gate-copy-view marks (gate_view_holds). Then the view is as the
+# checkout's own build, and make builds only what changed since; a run killed
+# or failed before its build ended leaves it part built, so the next empties
+# it. The mark is taken away here, as the record changes. A step that skips
+# itself does so because none of its inputs changed, so what it built before
+# still holds.
+# A copy's commands that are not its run (--only, and vibes' rules-bite,
+# whose copies hold a breach) see a view of their own, which is emptied after
+# each: INSTANCE_SIDE_RUN.
 # Globals:
-#   VIBES_GATE_CHECKOUT (optional), ONLY_CHECK, INSTANCE_KEEP_TESTS (set,
-#   exported)
+#   VIBES_GATE_CHECKOUT (optional), ONLY_CHECK, INSTANCE_KEEP_VIEW and
+#   INSTANCE_SIDE_RUN (set, exported)
 take_checkout_times() {
   local checkout="${VIBES_GATE_CHECKOUT:-}" path hash entry
   [[ -n "${checkout}" ]] || return 0
   # vibes' rules-bite runs --only copies with altered files beside the gate
   # (VIBES_RULES_BITE, vibes 0.10.6), which must leave the gate's record and
   # mark alone.
-  [[ -z "${ONLY_CHECK}" && -z "${VIBES_RULES_BITE:-}" ]] || return 0
-  local record="${checkout}/build/gate-copy-sources"
-  if [[ -f "${checkout}/build/gate-copy-keys" ]]; then
-    export INSTANCE_KEEP_TESTS=1
+  if [[ -n "${ONLY_CHECK}" || -n "${VIBES_RULES_BITE:-}" ]]; then
+    export INSTANCE_SIDE_RUN=1
+    return 0
   fi
-  rm -f -- "${checkout}/build/gate-copy-keys" || return 1
+  local record="${checkout}/build/gate-copy-sources"
+  if [[ -f "${checkout}/build/gate-copy-view" ]]; then
+    export INSTANCE_KEEP_VIEW=1
+  fi
+  rm -f -- "${checkout}/build/gate-copy-view" "${checkout}/build/gate-copy-keys" \
+    || return 1
   local -A changed=() built=()
   while IFS= read -r -d '' path; do
     changed[${path}]=1
@@ -906,28 +915,23 @@ unit_tests() {
     'make "${1:--j$(nproc)}" _test TESTDIR="$(mktemp -d)" TEST_OBJ="$2" \
       SOLIBRE_IMAGE_ID="$3" PYTHON_TESTS="$4"' \
     sh "${JOBS:+-j${JOBS}}" "$(gate_test_folder)" "${image_id}" "${python}"
-  local status=$?
-  gate_keys_hold "${status}"
-  return "${status}"
 }
 
-# Marks, in a gate copy, that the copy's test key files hold: every key was
-# built from the content take_checkout_times recorded, and the next copy's
-# run may keep them. They hold when the tests step passed, or when it failed
-# after the build made every key (the Makefile's TEST_OBJ/.built), as when a
-# test failed.
+# Marks, in a gate copy, once every step has ended, that what the run built
+# in the gate view holds: it was built from the content take_checkout_times
+# recorded, and the next copy's run may reuse it. It holds when the run's
+# tests step built every test key (the Makefile's TEST_OBJ/.built, which the
+# build takes away as it starts), whether the tests then passed or not. A run
+# with no tests step, as --static, marks nothing.
 # Globals:
 #   VIBES_GATE_CHECKOUT, VIBES_RULES_BITE (optional), ONLY_CHECK
-# Arguments:
-#   The tests step's status.
-gate_keys_hold() {
+gate_view_holds() {
   [[ -n "${VIBES_GATE_CHECKOUT:-}" && -z "${ONLY_CHECK}" &&
     -z "${VIBES_RULES_BITE:-}" ]] || return 0
-  if (($1 != 0)); then
-    dev_obj test -e "$(gate_test_folder)/.built" 2>/dev/null || return 0
-  fi
-  : >"${VIBES_GATE_CHECKOUT}/build/gate-copy-keys" \
-    || echo 'could not mark the gate copy'"'"'s test keys' >&2
+  runs_unit_tests || return 0
+  dev_obj test -e "$(gate_test_folder)/.built" 2>/dev/null || return 0
+  : >"${VIBES_GATE_CHECKOUT}/build/gate-copy-view" \
+    || echo 'could not mark the gate copy'"'"'s view' >&2
   return 0
 }
 
@@ -1269,10 +1273,12 @@ change_touches() {
 # What c++ lint reads: the C++ sources and headers, those the build generates
 # from the KDL files, the generators and the store tool that keys the cached
 # results, the build's flags and clang-tidy's configs, the vendor libraries'
-# headers, the image, and these scripts.
+# headers, the image, and the scripts that run it and key its cache.
 readonly CXX_LINT_INPUTS=(
   'src/*' 'vendor/*' 'config/*' 'tests/support/*' 'Makefile' '.clang-tidy'
-  '.clang-format' 'Dockerfile' 'docker/*' 'scripts/*' 'tools/kdlnodes/*'
+  '.clang-format' 'Dockerfile' 'docker/*' 'scripts/check'
+  'scripts/lib/clang-tidy-with-cache.sh' 'scripts/lib/clang-tidy-cache-owners.sh'
+  'scripts/lib/instance/*' 'tools/kdlnodes/*'
   'tools/pathgen/*' 'tools/identgen/*' 'tools/protogen/*' 'tools/icongen/*'
   'tools/store/*' 'tools/inputtrace/*'
 )
@@ -2033,6 +2039,7 @@ main() {
     check 'tests' unit_tests
   fi
   finish_background
+  gate_view_holds
   only_check_ran || exit
   step::print_slowest
   leave_full_run_pass "${start_tree}"

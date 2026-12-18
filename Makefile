@@ -1646,8 +1646,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     endef
 
     # TEST_OBJ/.built says every key file was made by this build, whatever
-    # its tests then do: a gate copy that keeps its keys reads it
-    # (scripts/check's gate_keys_hold).
+    # its tests then do: a gate copy that keeps its view reads it
+    # (scripts/check's gate_view_holds).
     .PHONY: _c-test-build
     _c-test-build: | _prune-tests _references $(TEST_OBJ)/test-data.sum
 	rm -f $(TEST_OBJ)/.built
