@@ -51,16 +51,16 @@
 
 set -euo pipefail
 
-# shellcheck source=scripts/step-times.sh
-source "${BASH_SOURCE[0]%/*}/step-times.sh"
-# shellcheck source=scripts/cleanup.sh
-source "${BASH_SOURCE[0]%/*}/cleanup.sh"
-# shellcheck source=scripts/activity.sh
-source "${BASH_SOURCE[0]%/*}/activity.sh"
+# shellcheck source=scripts/lib/step-timing-and-reports.sh
+source "${BASH_SOURCE[0]%/*}/lib/step-timing-and-reports.sh"
+# shellcheck source=scripts/lib/remove-what-a-run-made.sh
+source "${BASH_SOURCE[0]%/*}/lib/remove-what-a-run-made.sh"
+# shellcheck source=scripts/lib/show-what-is-running.sh
+source "${BASH_SOURCE[0]%/*}/lib/show-what-is-running.sh"
 # shellcheck source=scripts/lib/instance/instance.bash
 source "${BASH_SOURCE[0]%/*}/lib/instance/instance.bash"
-# shellcheck source=scripts/full-run-pass.sh
-source "${BASH_SOURCE[0]%/*}/full-run-pass.sh"
+# shellcheck source=scripts/lib/passed-full-run-record.sh
+source "${BASH_SOURCE[0]%/*}/lib/passed-full-run-record.sh"
 # shellcheck source=scripts/lib/kind-map.bash
 source "${BASH_SOURCE[0]%/*}/lib/kind-map.bash"
 
@@ -541,7 +541,7 @@ sourced_closure_line() {
 # Lints the given shell files with ShellCheck, which reads the files each
 # sources (-x), so its result for a file is the full run's (lint-test-caches
 # R15); none passes. Each file is linted on its own, several at once, through
-# scripts/shellcheck-cached.sh, which skips one found clean before with the
+# scripts/lib/shellcheck-with-cache.sh, which skips one found clean before with the
 # same contents, sourced files and settings.
 # Globals:
 #   SHELLCHECK_CACHE
@@ -556,7 +556,7 @@ shell_lint() {
   # xargs -L1 splits each line on blanks, which no shell file's path holds.
   # shellcheck disable=SC2016 # The step's shell expands these.
   dev_obj env SHELLCHECK_CACHE="${SHELLCHECK_CACHE}" sh -c '
-    printf "%s\n" "$@" | xargs -P "$(nproc)" -L 1 sh scripts/shellcheck-cached.sh' \
+    printf "%s\n" "$@" | xargs -P "$(nproc)" -L 1 sh scripts/lib/shellcheck-with-cache.sh' \
     sh "${lines[@]}"
 }
 
@@ -702,7 +702,7 @@ finish_background() {
   done
 }
 
-# Sets the checkout's suffix, which scripts/checkout-suffix.sh
+# Sets the checkout's suffix, which scripts/lib/checkout-suffix.sh
 # prints: empty for the main checkout. The suffix names the checkout as an
 # owner of the clang-tidy cache. Run it in the top of the checkout. The vibes
 # gate's copy (VIBES_GATE_CHECKOUT names its checkout), and an audit's or
@@ -717,12 +717,12 @@ set_names() {
   # shellcheck disable=SC2016 # The inner shell expands $1.
   context="$(
     env INSTANCE_SCRIPTS=scripts sh -c \
-      '. scripts/instance-name.sh && instance_context "$1"' sh "${PWD}"
+      '. scripts/lib/docker-names.sh && instance_context "$1"' sh "${PWD}"
   )"
   root="$(sed -n 1p <<<"${context}")"
   kind="$(sed -n 3p <<<"${context}")"
   [[ -n "${root}" ]] || return 1
-  suffix="$(sh scripts/checkout-suffix.sh "${root}")" || return
+  suffix="$(sh scripts/lib/checkout-suffix.sh "${root}")" || return
   declare -gr CHECKOUT_SUFFIX="${suffix}"
   declare -gr CHECKOUT_KIND="${kind}"
 }
@@ -823,11 +823,11 @@ tidy_owner() {
 }
 
 # Prints the folder, in the build tree, of the gate's test programs, as
-# scripts/gate-folder.sh names it: the same for every checkout (R44).
+# scripts/lib/gate-test-folder.sh names it: the same for every checkout (R44).
 # Globals:
 #   CHECKOUT_SUFFIX
 gate_test_folder() {
-  sh scripts/gate-folder.sh "${CHECKOUT_SUFFIX}"
+  sh scripts/lib/gate-test-folder.sh "${CHECKOUT_SUFFIX}"
 }
 
 # In the vibes gate's copy, gives each tracked file the time it has in the
@@ -1231,7 +1231,7 @@ cxx_lint() {
     fi
   done
   if [[ -n "${TIDY_OWNER}" ]]; then
-    dev_obj env TIDY_CACHE="${TIDY_CACHE}" sh scripts/tidy-cache-owners.sh \
+    dev_obj env TIDY_CACHE="${TIDY_CACHE}" sh scripts/lib/clang-tidy-cache-owners.sh \
       record "${TIDY_OWNER}" || status=1
   fi
   return "${status}"
@@ -1289,7 +1289,7 @@ readonly PYTHON_TEST_INPUTS=(
 # Runs clang-tidy over the files after the "--", with the flags before it and
 # the program's folder, when there is one, as one more include folder. One
 # clang-tidy per file, as many at once as the container has processors, each
-# through scripts/tidy-cached.sh, which skips a file that was clean before with
+# through scripts/lib/clang-tidy-with-cache.sh, which skips a file that was clean before with
 # the same inputs, by content, in every run (lint-test-caches R1).
 cxx_lint_group() {
   local program="$1" flags=() sources
@@ -1312,7 +1312,7 @@ cxx_lint_group() {
       sha256sum | cut -d " " -f 1)" || exit
     export SOLIBRE_IMAGE_ID
     printf "%s\n" ${SOURCES} |
-    xargs -P "$(nproc)" -I{} sh scripts/tidy-cached.sh {} "$@"'
+    xargs -P "$(nproc)" -I{} sh scripts/lib/clang-tidy-with-cache.sh {} "$@"'
   # A bundle's findings, which clang-tidy prints on stdout, are printed at
   # once as a failure of their own (step::report_now), so the gate's watch
   # hears of them while the other bundles are linted. tidy_used is
@@ -1477,7 +1477,7 @@ boundary_rules() {
   host_check 'only scripts/step-log runs the summariser' \
     scripts/check-lines.sh step-log-entry "${log_entry_files[@]}"
   # gate-speed-3: only the Step sandbox writes a cgroup's CPU weight, only
-  # scripts/full-run-pass.sh spells the pass's tag, only the audit and the
+  # scripts/lib/passed-full-run-record.sh spells the pass's tag, only the audit and the
   # recorder's own tests run the recorder, and its core imports only pure
   # modules. The rules' file spells the patterns.
   mapfile -t cpu_files < <(files Makefile 'scripts/*' 'docker/*' \
@@ -1488,8 +1488,8 @@ boundary_rules() {
   mapfile -t pass_files < <(files Makefile 'scripts/*' 'tools/*' \
     ':!tools/*/tests/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
-    ':!scripts/full-run-pass.sh')
-  host_check 'only full-run-pass.sh spells the full-run pass tag' \
+    ':!scripts/lib/passed-full-run-record.sh')
+  host_check 'only passed-full-run-record.sh spells the full-run pass tag' \
     scripts/check-lines.sh pass-tag "${pass_files[@]}"
   mapfile -t inputs_files < <(files Makefile 'scripts/*' 'tools/*' 'tests/*' 'src/*/*/tests/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
@@ -1515,13 +1515,13 @@ boundary_rules() {
     ':!scripts/breaches/*' ':!scripts/check-lines.sh' ':!scripts/check')
   host_check 'only the audit sources scripts/mutation-steps.sh' \
     scripts/check-lines.sh mutation-steps-entry "${steps_entry_files[@]}"
-  # Only scripts/check and scripts/audit source full-run-pass.sh (gate-speed-3
+  # Only scripts/check and scripts/audit source passed-full-run-record.sh (gate-speed-3
   # R18); every native prefix the Makefile sets lies inside the checkout
   # (gate-speed-3 R30). The gate's own file spells the name to find it.
   mapfile -t pass_source_files < <(files Makefile 'scripts/*' 'tools/*' \
     'tests/*' 'src/*/*/tests/*' 'docker/*' ':!scripts/breaches/*' ':!scripts/check-lines.sh' \
     ':!scripts/check' ':!scripts/audit')
-  host_check 'only scripts/check and scripts/audit source full-run-pass.sh' \
+  host_check 'only scripts/check and scripts/audit source passed-full-run-record.sh' \
     scripts/check-lines.sh pass-library-entry "${pass_source_files[@]}"
   host_check 'every native prefix the Makefile sets lies inside the checkout' \
     scripts/check-lines.sh native-prefix-in-checkout Makefile
@@ -1572,7 +1572,7 @@ boundary_rules() {
   mapfile -t name_files < <(files Makefile Dockerfile 'scripts/*' 'docker/*' \
     'tests/*' 'tools/*/tests/*' 'src/*/*/tests/*' ':!scripts/breaches/*' \
     ':!scripts/check-lines.sh' ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam')
-  host_check 'only instance-name.sh spells the project name' \
+  host_check 'only docker-names.sh spells the project name' \
     scripts/check-lines.sh docker-name "${name_files[@]}"
   mapfile -t name_files < <(files Makefile Dockerfile README.md 'scripts/*' 'docker/*' \
     'tests/*' 'tools/*/tests/*' 'src/*/*/tests/*' ':!scripts/breaches/*' \
@@ -1899,7 +1899,7 @@ main() {
   mapfile -t cleanup_files < <(files Makefile 'scripts/*' 'tools/*' \
     ':!tools/*/tests/*' \
     ':!scripts/breaches/*' ':!scripts/check-lines.sh')
-  host_check 'only cleanup.sh sets a trap' \
+  host_check 'only remove-what-a-run-made.sh sets a trap' \
     scripts/check-lines.sh cleanup-trap "${cleanup_files[@]}"
   host_check 'only build-image.sh builds an image with a tag' \
     scripts/check-lines.sh image-build-tag "${cleanup_files[@]}"

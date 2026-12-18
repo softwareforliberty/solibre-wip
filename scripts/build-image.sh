@@ -2,7 +2,7 @@
 #
 # Build the dev image (two-instances R6, R38): the one place that runs
 # `docker build --tag`, and the only `docker build --output`. The image is
-# tagged as instance-name.sh names the dev image, with <h> the first 12 hex
+# tagged as docker-names.sh names the dev image, with <h> the first 12 hex
 # digits of the SHA-256 of the Dockerfile and docker/, so checkouts whose
 # inputs match share one image, and a build that finds the tag already there
 # does nothing.
@@ -49,12 +49,12 @@ readonly USAGE='usage: build-image.sh [--master] [--amd64] [--quiet] | [--master
 # The files the image is built from, as git names them.
 readonly INPUTS='Dockerfile docker'
 INSTANCE_SCRIPTS="${HERE}"
-# shellcheck source=scripts/instance-name.sh
-. "${HERE}/instance-name.sh"
-# shellcheck source=scripts/cleanup.sh
-. "${HERE}/cleanup.sh"
-# shellcheck source=scripts/run-times.sh
-. "${HERE}/run-times.sh"
+# shellcheck source=scripts/lib/docker-names.sh
+. "${HERE}/lib/docker-names.sh"
+# shellcheck source=scripts/lib/remove-what-a-run-made.sh
+. "${HERE}/lib/remove-what-a-run-made.sh"
+# shellcheck source=scripts/lib/time-lines-for-sh.sh
+. "${HERE}/lib/time-lines-for-sh.sh"
 
 # Prints the SHA-256 of the file on stdin, as 64 hex digits.
 sha256_of() {

@@ -10,20 +10,20 @@ SHELL := /bin/sh
 .SHELLFLAGS := -eu -c
 
 # The checkout's suffix: empty for the main checkout, "-<name>-<hash6>" for a
-# linked worktree. Docker names no longer use it (scripts/instance-name.sh
-# forms them); only scripts/gate-folder.sh is given it. A goal that starts
+# linked worktree. Docker names no longer use it (scripts/lib/docker-names.sh
+# forms them); only scripts/lib/gate-test-folder.sh is given it. A goal that starts
 # with _ runs in the container, which has no Docker and no .git, so there the
 # helper never runs. Make 3.81 has no .SHELLSTATUS, so a failed helper shows
 # as a "!", which no suffix holds.
 ifeq ($(filter _%,$(MAKECMDGOALS)),)
-    CHECKOUT_SUFFIX := $(shell sh scripts/checkout-suffix.sh || echo !)
+    CHECKOUT_SUFFIX := $(shell sh scripts/lib/checkout-suffix.sh || echo !)
     ifneq ($(findstring !,$(CHECKOUT_SUFFIX)),)
-        $(error scripts/checkout-suffix.sh failed)
+        $(error scripts/lib/checkout-suffix.sh failed)
     endif
     # The folder of the checkout's test programs, which the gate, test-one and
     # the goals that rewrite references and seeds all build in (shared-store
     # R25). Only the host needs it: the container is told.
-    GATE_FOLDER = $(shell sh scripts/gate-folder.sh '$(CHECKOUT_SUFFIX)')
+    GATE_FOLDER = $(shell sh scripts/lib/gate-test-folder.sh '$(CHECKOUT_SUFFIX)')
 else
     CHECKOUT_SUFFIX :=
 endif
@@ -1600,7 +1600,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     .PHONY: _update-references
     _update-references: _libcxx-native _harfbuzz-native
-	. scripts/cleanup.sh && cleanup_init && cleanup_path $(REFERENCES_NEW) && rm -rf $(REFERENCES_NEW) && mkdir -p $(REFERENCES_NEW) $(TESTDIR) tests/smoke/references && \
+	. scripts/lib/remove-what-a-run-made.sh && cleanup_init && cleanup_path $(REFERENCES_NEW) && rm -rf $(REFERENCES_NEW) && mkdir -p $(REFERENCES_NEW) $(TESTDIR) tests/smoke/references && \
 	$(RECURSE) _c-test-programs 'TEST_PROGRAMS=$(REFERENCES_PROGRAMS)' PRUNE_BEFORE_BUILD= && \
 	for p in $(REFERENCES_PROGRAMS); do WRITE_REFERENCES=$(REFERENCES_NEW) $(TEST_OBJ)/$$p $(TESTDIR) || exit 1; done && \
 	for ppm in $(REFERENCES_NEW)/*.ppm; do $(PYBIN)/python -m tools.imagecmp encode $$ppm $(DISPLAY_SRC_DIR)/tests/references/$$(basename $$ppm .ppm).png || exit 1; done && \
@@ -1615,7 +1615,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     .PHONY: _update-fuzz-seeds
     _update-fuzz-seeds: _libcxx-native
-	. scripts/cleanup.sh && cleanup_init && cleanup_path $(SEEDS_NEW) && \
+	. scripts/lib/remove-what-a-run-made.sh && cleanup_init && cleanup_path $(SEEDS_NEW) && \
 	rm -rf $(SEEDS_NEW) && mkdir -p $(SEEDS_NEW) $(TESTDIR) && \
 	$(RECURSE) _c-test-programs TEST_PROGRAMS=$(SEEDS_PROGRAM) PRUNE_BEFORE_BUILD= && \
 	WRITE_SEEDS=$(SEEDS_NEW) $(TEST_OBJ)/$(SEEDS_PROGRAM) $(TESTDIR) && \
@@ -1722,7 +1722,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     .PHONY: _test-one
     _test-one: | _references
 	$(MAKE) -s _c-test-programs 'TEST_PROGRAMS=$(T)' PRUNE_BEFORE_BUILD=
-	. scripts/cleanup.sh && cleanup_init && for t in $(T); do GCOV_PREFIX="$$CLEANUP_DIR" GCOV_PREFIX_STRIP=$(COUNTERS_STRIP) $(TEST_OBJ)/$$t $(TESTDIR) || exit 1; echo "passed: $$t"; done
+	. scripts/lib/remove-what-a-run-made.sh && cleanup_init && for t in $(T); do GCOV_PREFIX="$$CLEANUP_DIR" GCOV_PREFIX_STRIP=$(COUNTERS_STRIP) $(TEST_OBJ)/$$t $(TESTDIR) || exit 1; echo "passed: $$t"; done
 
     # The tools' Python tests run unless PYTHON_TESTS is empty, as the gate
     # makes it for a change that touches none of their inputs (scripts/check's

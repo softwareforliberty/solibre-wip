@@ -277,7 +277,7 @@ the store. It fetches the vendor sources and builds the seed trees.
 **Checkout instance:**
 A checkout's own instance, offline: the container and work volume
 `softwareforliberty-solibre-os-main-<hash6>` for the main checkout, the
-hash of its folder's path as `scripts/checkout-suffix.sh` makes a linked
+hash of its folder's path as `scripts/lib/checkout-suffix.sh` makes a linked
 worktree's, and `softwareforliberty-solibre-os-<suffix>` for a linked
 worktree, with its suffix's leading `-` dropped.
 

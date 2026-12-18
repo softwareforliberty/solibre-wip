@@ -14,7 +14,7 @@ readonly _INSTANCE_VENDOR_MARKER=vendor-filled
 
 #######################################
 # Prints the vendor folders of the pins in a tree, one `<package dir>=<folder>`
-# a line, as scripts/vendor-folders.sh names them.
+# a line, as scripts/lib/vendor-folder-names.sh names them.
 # Arguments:
 #   The tree's folder.
 #######################################
@@ -29,7 +29,7 @@ _instance::vendor_pairs() {
   ((${#dirs[@]} > 0)) || return 0
   while read -r package folder; do
     printf '%s=%s\n' "${package}" "${folder}"
-  done < <(cd -- "${tree}" && sh "${INSTANCE_SCRIPTS}/vendor-folders.sh" "${dirs[@]}")
+  done < <(cd -- "${tree}" && sh "${INSTANCE_SCRIPTS}/lib/vendor-folder-names.sh" "${dirs[@]}")
 }
 
 #######################################

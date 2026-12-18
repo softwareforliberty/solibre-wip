@@ -10,8 +10,8 @@ set -eu
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 readonly HERE
 
-# shellcheck source=scripts/cleanup.sh
-. "${HERE}/cleanup.sh"
+# shellcheck source=scripts/lib/remove-what-a-run-made.sh
+. "${HERE}/lib/remove-what-a-run-made.sh"
 
 main() {
   if [ -f "$2" ] && cmp -s "$1" "$2"; then

@@ -7,17 +7,21 @@
 # output, each on its own stream, and its status. The front owns the body, the
 # runner and every served command, and ends them on every exit.
 #
+# When:    whenever a script below needs it; never run alone by a person.
+# How:     sourced.
+# Used by: scripts/audit.
+#
 # A folder holds `requests`, the FIFO the runner reads, `runner.pid`, and one
 # numbered folder for each request, with `request` (the caller's folder,
 # SOLIBRE_RUN and the command's words, NUL separated) and the FIFOs `stdout`,
 # `stderr` and `status`.
 #
-# Usage: . scripts/start-priority.sh
+# Usage: . scripts/lib/run-at-parent-priority.sh
 #
 # Guides: languages/BASH
 
-# shellcheck source=scripts/cleanup.sh
-source "${BASH_SOURCE[0]%/*}/cleanup.sh"
+# shellcheck source=scripts/lib/remove-what-a-run-made.sh
+source "${BASH_SOURCE[0]%/*}/remove-what-a-run-made.sh"
 
 # The count of requests this shell has made, for their folders' names.
 _START_PRIORITY_SEQ=0
@@ -34,7 +38,7 @@ _START_PRIORITY_JOB=0
 #######################################
 # The front: make the folder and its FIFO, start the runner, run the body at
 # a niceness above this shell's with the folder as its last argument, and
-# stop them all, through cleanup.sh, on every exit of the shell.
+# stop them all, through remove-what-a-run-made.sh, on every exit of the shell.
 # Arguments:
 #   The niceness the body adds, then --, then the body's words.
 # Returns:

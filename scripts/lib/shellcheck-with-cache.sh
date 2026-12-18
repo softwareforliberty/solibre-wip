@@ -11,7 +11,11 @@
 # run, one that exits 0 and prints nothing, is remembered, so a file with a
 # finding is checked every time.
 #
-# Usage: shellcheck-cached.sh <file> [<sourced file>...]
+# When:    whenever a script below needs it; never run alone by a person.
+# How:     run (sh) in the dev container, once per shell file.
+# Used by: scripts/check's shell lint.
+#
+# Usage: shellcheck-with-cache.sh <file> [<sourced file>...]
 #
 # SHELLCHECK_CACHE names the folder of remembered keys. When it is empty or
 # unset, every file is checked and nothing is remembered.
@@ -20,7 +24,7 @@
 
 set -eu
 
-readonly USAGE='usage: shellcheck-cached.sh <file> [<sourced file>...]'
+readonly USAGE='usage: shellcheck-with-cache.sh <file> [<sourced file>...]'
 
 # Prints a path and its contents, or that it is missing, as the key holds it.
 describe() {

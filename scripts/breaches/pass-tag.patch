@@ -1,5 +1,5 @@
-Rule: only full-run-pass.sh spells the full-run pass tag
-Fails with: ==> only full-run-pass.sh spells the full-run pass tag failed (
+Rule: only passed-full-run-record.sh spells the full-run pass tag
+Fails with: ==> only passed-full-run-record.sh spells the full-run pass tag failed (
 Reads: scripts/check-lines.sh
 diff --git a/scripts/breach-pass-tag.sh b/scripts/breach-pass-tag.sh
 new file mode 100644

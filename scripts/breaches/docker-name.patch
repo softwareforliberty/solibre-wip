@@ -1,5 +1,5 @@
-Rule: only instance-name.sh spells the project name
-Fails with: ==> only instance-name.sh spells the project name failed (
+Rule: only docker-names.sh spells the project name
+Fails with: ==> only docker-names.sh spells the project name failed (
 Reads: scripts/check-lines.sh
 diff --git a/scripts/breach-name.sh b/scripts/breach-name.sh
 new file mode 100644

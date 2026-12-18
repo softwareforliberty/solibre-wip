@@ -1,7 +1,11 @@
 # shellcheck shell=sh
 #
 # The start and end lines a POSIX sh script prints, on stderr, in the format
-# of the Bash scripts' step times (step-times.sh), in two ways:
+# of the Bash scripts' step times (step-timing-and-reports.sh), in two ways:
+#
+# When:    whenever a script below needs it; never run alone by a person.
+# How:     sourced (POSIX sh).
+# Used by: scripts/build-image.sh, scripts/prune-checkouts.sh.
 #
 #   [2026-12-02 02:34:05] start: prune-checkouts
 #   [2026-12-02 02:34:09] ok: prune-checkouts (4 s)

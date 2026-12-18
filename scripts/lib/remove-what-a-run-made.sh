@@ -6,6 +6,11 @@
 # all on every way the script can end, then ends the script with its own
 # status: the result it had, or 130 after INT, 143 after TERM, 129 after HUP.
 #
+# When:    whenever a script below needs it; never run alone by a person.
+# How:     sourced.
+# Used by: nearly every script and Makefile recipe that makes a temporary file,
+#          folder or process.
+#
 # No run makes a container or a volume of its own, so there are none to sweep:
 # what a run's steps leave in an instance, Instance's close ends (R34).
 #
@@ -16,7 +21,7 @@
 # Register from the script's own shell, not from a command substitution or a
 # pipeline, whose subshell would lose the registration.
 #
-# Usage: . scripts/cleanup.sh
+# Usage: . scripts/lib/remove-what-a-run-made.sh
 #        cleanup_init
 #        cleanup_path <path>
 #        cleanup_call <function>

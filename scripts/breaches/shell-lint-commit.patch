@@ -1,10 +1,10 @@
 Rule: a commit run lints the shell files it changes with ShellCheck
 Fails with: ==> shell lint failed (
-Reads: .shellcheckrc scripts/shellcheck-cached.sh Dockerfile
-diff --git a/scripts/tidy-cached.sh b/scripts/tidy-cached.sh
+Reads: .shellcheckrc scripts/lib/shellcheck-with-cache.sh Dockerfile
+diff --git a/scripts/lib/clang-tidy-with-cache.sh b/scripts/lib/clang-tidy-with-cache.sh
 index aa14f65f..d106ae04 100755
---- a/scripts/tidy-cached.sh
-+++ b/scripts/tidy-cached.sh
+--- a/scripts/lib/clang-tidy-with-cache.sh
++++ b/scripts/lib/clang-tidy-with-cache.sh
 @@ -103,6 +103,7 @@ remember() {
  }
  

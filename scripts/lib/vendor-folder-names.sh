@@ -6,6 +6,11 @@
 # gives each step its folders. A vendor package's sources at one pin are one
 # folder of the store:
 #
+# When:    whenever a script below needs it; never run alone by a person.
+# How:     run (sh), prints names.
+# Used by: lib/instance/internal/vendor.bash (every step that mounts vendor
+#          folders), scripts/prune-checkouts.sh.
+#
 #   vendor/<pkg>@<VERSION>-<hash>
 #
 # where <pkg> is the last part of the package dir (such as org.kernel.linux),
@@ -13,7 +18,7 @@
 # hex digits of the SHA-256 of that get.sh. Every checkout whose get.sh is
 # the same uses the same folder.
 #
-# Usage: vendor-folders.sh <package dir>...
+# Usage: vendor-folder-names.sh <package dir>...
 #
 # Prints "<package dir> <folder>" for each package dir, which is a folder
 # holding a get.sh: relative to the current folder, or the path of another
@@ -23,7 +28,7 @@
 
 set -eu
 
-readonly USAGE='usage: vendor-folders.sh <package dir>...'
+readonly USAGE='usage: vendor-folder-names.sh <package dir>...'
 
 # Prints the first 12 hex digits of the SHA-256 of a file.
 hash12() {

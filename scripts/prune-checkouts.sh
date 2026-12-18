@@ -19,7 +19,7 @@
 # remove no vendor folder, which it says, and the exit status is 1 at the
 # end. The clang-tidy cache every checkout shares loses the lists of owners
 # that are neither main nor a live worktree nor a live checkout of any
-# clone. Each run's scratch folder under TMPDIR (cleanup.sh's
+# clone. Each run's scratch folder under TMPDIR (remove-what-a-run-made.sh's
 # solibre-run.<pid>.*) whose run is gone, as a KILL leaves them, is removed,
 # printing "scratch <folder>". It reports, on stderr and removing none, each
 # container or volume of the project that is none of its names, and each
@@ -46,12 +46,12 @@ readonly STORE='/store'
 readonly PYTHON='/opt/solibre-python/bin/python'
 
 INSTANCE_SCRIPTS=${HERE}
-# shellcheck source=scripts/instance-name.sh
-. "${HERE}/instance-name.sh"
-# shellcheck source=scripts/run-times.sh
-. "${HERE}/run-times.sh"
-# shellcheck source=scripts/cleanup.sh
-. "${HERE}/cleanup.sh"
+# shellcheck source=scripts/lib/docker-names.sh
+. "${HERE}/lib/docker-names.sh"
+# shellcheck source=scripts/lib/time-lines-for-sh.sh
+. "${HERE}/lib/time-lines-for-sh.sh"
+# shellcheck source=scripts/lib/remove-what-a-run-made.sh
+. "${HERE}/lib/remove-what-a-run-made.sh"
 
 die() {
   printf 'prune-checkouts: %s\n' "$1" >&2
@@ -155,7 +155,7 @@ live_pins() {
     [ -n "${_pins_path}" ] || continue
     for _pins_get in "${_pins_path}"/vendor/*/*/get.sh; do
       [ -f "${_pins_get}" ] || continue
-      if ! _pins_line=$(sh "${HERE}/vendor-folders.sh" "${_pins_get%/get.sh}" 2>/dev/null); then
+      if ! _pins_line=$(sh "${HERE}/lib/vendor-folder-names.sh" "${_pins_get%/get.sh}" 2>/dev/null); then
         printf 'prune-checkouts: cannot read the pins of %s, so no vendor folder is removed\n' \
           "${_pins_path}" >&2
         _pins_unreadable=true
@@ -224,7 +224,7 @@ prune_tidy_cache() {
   # shellcheck disable=SC2086
   "${INSTANCE_CLI}" shared scripts -- \
     env "TIDY_CACHE=${STORE}/tidy-cache" "DRY_RUN=${DRY_RUN:-}" \
-    sh scripts/tidy-cache-owners.sh keep ${_tidy_owners}
+    sh scripts/lib/clang-tidy-cache-owners.sh keep ${_tidy_owners}
 }
 
 # Succeeds when the run that made a scratch folder still runs: its pid, from

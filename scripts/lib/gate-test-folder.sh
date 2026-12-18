@@ -6,14 +6,18 @@
 # cache another checkout filled (gate-speed R10, two-instances R44).
 # scripts/check and scripts/audit both name it from here.
 #
-# The suffix is what scripts/checkout-suffix.sh prints; the folder does not
+# When:    whenever a script below needs it; never run alone by a person.
+# How:     run (sh), prints a path.
+# Used by: the Makefile, scripts/check, scripts/audit.
+#
+# The suffix is what scripts/lib/checkout-suffix.sh prints; the folder does not
 # depend on it, and the argument stays so its callers need no change.
 #
-# Usage: gate-folder.sh <suffix>
+# Usage: gate-test-folder.sh <suffix>
 
 set -eu
 
-readonly USAGE='usage: gate-folder.sh <suffix>'
+readonly USAGE='usage: gate-test-folder.sh <suffix>'
 
 main() {
   if [ "$#" -ne 1 ]; then

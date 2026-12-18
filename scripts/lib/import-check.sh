@@ -6,6 +6,11 @@
 # array), CXX_ALLOWED and CXX_FORBIDDEN, sources this file, and calls
 # check_imports.
 #
+# When:    whenever a script below needs it; never run alone by a person.
+# How:     sourced.
+# Used by: scripts/check-helper-imports.sh and scripts/check-udev-imports.sh,
+#          during the commit gate's compile checks.
+#
 # Guides: languages/BASH
 
 # Prints the regex of the libc names allowed: the functions listed, and the

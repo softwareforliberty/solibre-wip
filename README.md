@@ -259,7 +259,7 @@ emulated on Apple Silicon.
 
 Every checkout has its own Docker instance and its own QEMU window, so
 sessions in parallel worktrees never clash. A checkout's name is its folder's
-name and a six-character hash of its path (`sh scripts/checkout-suffix.sh`
+name and a six-character hash of its path (`sh scripts/lib/checkout-suffix.sh`
 prints the suffix; the main checkout's is `main-<hash>`). The project has two
 kinds of instance, each one container and one volume, and no other
 container, volume or run-time Docker name ever exists. Every step, a check, a

@@ -29,14 +29,14 @@
 
 set -euo pipefail
 
-# shellcheck source=scripts/step-times.sh
-source "${BASH_SOURCE[0]%/*}/step-times.sh"
+# shellcheck source=scripts/lib/step-timing-and-reports.sh
+source "${BASH_SOURCE[0]%/*}/lib/step-timing-and-reports.sh"
 # shellcheck source=scripts/lib/instance/instance.bash
 source "${BASH_SOURCE[0]%/*}/lib/instance/instance.bash"
-# shellcheck source=scripts/full-run-pass.sh
-source "${BASH_SOURCE[0]%/*}/full-run-pass.sh"
-# shellcheck source=scripts/start-priority.sh
-source "${BASH_SOURCE[0]%/*}/start-priority.sh"
+# shellcheck source=scripts/lib/passed-full-run-record.sh
+source "${BASH_SOURCE[0]%/*}/lib/passed-full-run-record.sh"
+# shellcheck source=scripts/lib/run-at-parent-priority.sh
+source "${BASH_SOURCE[0]%/*}/lib/run-at-parent-priority.sh"
 # shellcheck source=scripts/mutation-steps.sh
 source "${BASH_SOURCE[0]%/*}/mutation-steps.sh"
 
@@ -122,9 +122,9 @@ dev() {
 }
 
 # Prints the folder, in the build tree, of the gate's test programs, as the
-# step sees it, which scripts/gate-folder.sh names, as scripts/check does.
+# step sees it, which scripts/lib/gate-test-folder.sh names, as scripts/check does.
 gate_folder() {
-  printf '/os/%s\n' "$(sh scripts/gate-folder.sh '')"
+  printf '/os/%s\n' "$(sh scripts/lib/gate-test-folder.sh '')"
 }
 
 # Runs a command in a read-only step, offline, with the repository at /os:

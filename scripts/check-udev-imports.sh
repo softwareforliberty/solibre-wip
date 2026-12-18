@@ -29,7 +29,7 @@ readonly CXX_FORBIDDEN='ostream|istream|ios_base|streambuf|filebuf|[0-9](cout|ce
 
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 readonly HERE
-# shellcheck source=imports-lib.sh disable=SC1091
-source "${HERE}/imports-lib.sh"
+# shellcheck source=scripts/lib/import-check.sh disable=SC1091
+source "${HERE}/lib/import-check.sh"
 
 check_imports '<libudev.so.1>' "$@"

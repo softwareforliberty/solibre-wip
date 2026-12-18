@@ -1,10 +1,10 @@
 Rule: only Instance execs into a container
 Fails with: ==> only Instance execs into a container failed (
 Reads: scripts/check-lines.sh
-diff --git a/scripts/gate-folder.sh b/scripts/gate-folder.sh
+diff --git a/scripts/lib/gate-test-folder.sh b/scripts/lib/gate-test-folder.sh
 index 2dc67ec1..85cd61b1 100755
---- a/scripts/gate-folder.sh
-+++ b/scripts/gate-folder.sh
+--- a/scripts/lib/gate-test-folder.sh
++++ b/scripts/lib/gate-test-folder.sh
 @@ -30,3 +30,4 @@ main() {
  }
  

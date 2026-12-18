@@ -19,8 +19,8 @@ set -eu
 HERE=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 readonly HERE
 
-# shellcheck source=scripts/cleanup.sh
-. "${HERE}/cleanup.sh"
+# shellcheck source=scripts/lib/remove-what-a-run-made.sh
+. "${HERE}/lib/remove-what-a-run-made.sh"
 
 # The layout of the disk (see the spec's Disk image section). The ids are
 # fixed, so the layout alone decides them.

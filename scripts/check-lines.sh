@@ -358,7 +358,7 @@ rule_regex() {
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"][^>"]*'
       printf '([Ww]ayland|X11|xcb)'
       ;;
-    # Only scripts/cleanup.sh sets a trap (shared-store R4): a command that
+    # Only scripts/lib/remove-what-a-run-made.sh sets a trap (shared-store R4): a command that
     # starts a line or follows a list operator, a then or a do.
     cleanup-trap)
       printf '(^|[;&|({]|[[:space:]](then|do))[[:space:]]*'
@@ -382,7 +382,7 @@ rule_regex() {
     # nothing else names one of its modules or files.
     store-entry) printf 'tools[./]store[./][A-Za-z_]' ;;
     # No script spells a Subpath mount, as Instance gives the steps their vendor
-    # folders (two-instances R11), and only scripts/vendor-folders.sh forms a
+    # folders (two-instances R11), and only scripts/lib/vendor-folder-names.sh forms a
     # folder's name (shared-store R10); no file spells the start of a vendor
     # volume's name, which no checkout keeps now.
     vendor-folder-name) printf 'volume-subpath=|myfoss-os-vendor-' ;;
@@ -441,7 +441,7 @@ rule_regex() {
     # Only scripts/step-log spells the summariser's awk program.
     step-log-entry) printf 'summary[.]awk' ;;
     # Only the Step sandbox writes a cgroup's CPU weight (gate-speed-3 R22),
-    # only scripts/full-run-pass.sh spells the pass's tag (R18), only the
+    # only scripts/lib/passed-full-run-record.sh spells the pass's tag (R18), only the
     # audit and the recorder's own tests run the recorder (R27), and the
     # recorder's core imports only pure modules (R30).
     cpu-weight) printf 'cpu[.]weight' ;;
@@ -490,10 +490,10 @@ rule_regex() {
     mutation-steps-entry)
       printf '(^|[;&|({[:space:]])(source|[.])[[:space:]]+[^#]*mutation-steps[.]sh'
       ;;
-    # Only scripts/check and scripts/audit source full-run-pass.sh
+    # Only scripts/check and scripts/audit source passed-full-run-record.sh
     # (gate-speed-3 R18).
     pass-library-entry)
-      printf '(^|[;&|({[:space:]])(source|[.])[[:space:]]+[^#]*full-run-pass[.]sh'
+      printf '(^|[;&|({[:space:]])(source|[.])[[:space:]]+[^#]*passed-full-run-record[.]sh'
       ;;
     # Every native prefix the Makefile sets names a folder inside the
     # checkout, so a library a test program loads counts in its key
@@ -678,11 +678,11 @@ rule_allowed() {
       printf 'include[[:space:]]+"(core|file|service/core|service/sys|kit)/[^"/]*"'
       ;;
     kit-escape) printf 'include[[:space:]]+"kit/[^"/]*"' ;;
-    # Every line of the cleanup library and of tidy-cached.sh, which gate-speed
+    # Every line of the cleanup library and of clang-tidy-with-cache.sh, which gate-speed
     # R5 keeps from sourcing anything.
     cleanup-trap)
       case "$2" in
-        */cleanup.sh | */tidy-cached.sh) printf '.' ;;
+        */remove-what-a-run-made.sh | */clang-tidy-with-cache.sh) printf '.' ;;
         *) ;;
       esac
       ;;
@@ -795,7 +795,7 @@ rule_allowed() {
     # The name's owner, and the Dockerfile's title label.
     docker-name)
       case "$2" in
-        scripts/instance-name.sh | */scripts/instance-name.sh) printf '.' ;;
+        scripts/lib/docker-names.sh | */scripts/lib/docker-names.sh) printf '.' ;;
         Dockerfile | */Dockerfile)
           printf '^[^:]*:[0-9]+:[[:space:]]*(LABEL[[:space:]]+)?'
           printf 'org\\.opencontainers\\.image\\.title='
@@ -837,11 +837,11 @@ rule_allowed() {
       ;;
     # The time line libraries and the Step sandbox, and every comment.
     # Out of step-log's scope, so disabled for smoke-test.sh alone. Fix:
-    # smoke-test.sh prints its boot lines through step-times.sh.
+    # smoke-test.sh prints its boot lines through step-timing-and-reports.sh.
     time-line-format)
       case "$2" in
-        scripts/step-times.sh | */scripts/step-times.sh | \
-          scripts/run-times.sh | */scripts/run-times.sh | \
+        scripts/lib/step-timing-and-reports.sh | */scripts/lib/step-timing-and-reports.sh | \
+          scripts/lib/time-lines-for-sh.sh | */scripts/lib/time-lines-for-sh.sh | \
           scripts/smoke-test.sh | */scripts/smoke-test.sh | \
           docker/step-sandbox/* | */docker/step-sandbox/*) printf '.' ;;
         *) printf '%s' "${COMMENT_LINE}" ;;

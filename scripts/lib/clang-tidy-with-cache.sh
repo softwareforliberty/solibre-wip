@@ -17,7 +17,12 @@
 # prints its findings on stdout; its count of the warnings it hid, on stderr,
 # is passed through and doesn't count.
 #
-# Usage: tidy-cached.sh <source> [<compiler argument>]...
+# When:    whenever a script below needs it; never run alone by a person.
+# How:     run (sh) in the dev container, once per C++ source.
+# Used by: scripts/check's c++ lint, and by-hand clang-tidy runs (scripts/tidy-
+#          one).
+#
+# Usage: clang-tidy-with-cache.sh <source> [<compiler argument>]...
 #
 # TIDY_CACHE names the folder of remembered keys. When it is empty or unset,
 # every source is analysed and nothing is remembered. TIDY_USED names the
@@ -33,7 +38,7 @@ set -eu
 readonly CLANG_TIDY="${CLANG_TIDY:-clang-tidy-18}"
 readonly CLANG_CXX="${CLANG_CXX:-clang++-18}"
 readonly STORE_PYTHON="${STORE_PYTHON:-/opt/solibre-python/bin/python}"
-readonly USAGE='usage: tidy-cached.sh <source> [<compiler argument>]...'
+readonly USAGE='usage: clang-tidy-with-cache.sh <source> [<compiler argument>]...'
 
 # Prints what the key holds besides the source's inputs: the source's path,
 # the arguments, the contents of any --config file among them, and

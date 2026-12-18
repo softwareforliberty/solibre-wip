@@ -7,6 +7,11 @@
 # watch on the checkout, such as vibes' stall watch, sees a long run as a
 # stall, and an agent can't tell that a run it started is still going.
 #
+# When:    whenever a script below needs it; never run alone by a person.
+# How:     sourced.
+# Used by: scripts/check (and so check-file and test-one); lib/step-timing-and-
+#          reports.sh updates the step.
+#
 # The file holds four lines: the command, when it started, the run's start
 # time as `ps -o lstart=` prints it (to tell a reused process id from the
 # run), and the step it started last, with that step's start time:
@@ -27,9 +32,9 @@
 # A gate's copy writes its file into the checkout it stands for
 # (VIBES_GATE_CHECKOUT) and waits for nothing.
 #
-# Usage: . scripts/activity.sh
+# Usage: . scripts/lib/show-what-is-running.sh
 #        activity::open <command words>...   (after cleanup_init)
-#        activity::step <time> <name>        (step-times.sh calls it)
+#        activity::step <time> <name>        (step-timing-and-reports.sh calls it)
 #
 # Guides: languages/BASH
 
@@ -188,7 +193,7 @@ activity::keep_touching() {
 }
 
 #######################################
-# Stops the toucher and removes the run's file: cleanup.sh calls it.
+# Stops the toucher and removes the run's file: remove-what-a-run-made.sh calls it.
 # Globals:
 #   ACTIVITY_FILE, _ACTIVITY_TOUCHER
 #######################################

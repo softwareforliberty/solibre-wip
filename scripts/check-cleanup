@@ -35,20 +35,20 @@ instance_command() {
 #   The worktree's suffix.
 drop_tidy_owner() {
   instance_command shared scripts -- \
-    env "TIDY_CACHE=${STORE}/tidy-cache" sh scripts/tidy-cache-owners.sh drop \
+    env "TIDY_CACHE=${STORE}/tidy-cache" sh scripts/lib/clang-tidy-cache-owners.sh drop \
     "${1#-}" >/dev/null
 }
 
 # Succeeds in a child worktree, whose instance is its parent checkout's:
-# instance-name.sh, which owns what maps a folder to an instance, says it is
+# docker-names.sh, which owns what maps a folder to an instance, says it is
 # an audit or check-all tree.
 is_child_worktree() {
   local kind
   # instance_context prints the root, the name, the kind, then the tree path.
   kind="$(
     INSTANCE_SCRIPTS=scripts
-    # shellcheck source=scripts/instance-name.sh
-    . scripts/instance-name.sh
+    # shellcheck source=scripts/lib/docker-names.sh
+    . scripts/lib/docker-names.sh
     instance_context "${PWD}" | sed -n 3p
   )"
   [[ "${kind}" == audit || "${kind}" == check-all ]]
@@ -57,7 +57,7 @@ is_child_worktree() {
 main() {
   cd -- "$(git rev-parse --show-toplevel)"
   local own checkout=''
-  own="$(sh scripts/checkout-suffix.sh)"
+  own="$(sh scripts/lib/checkout-suffix.sh)"
   [[ -n "${own}" ]] || return 0
   # A child worktree has no list or instance of its own to remove, and asking
   # the shared instance for one could build an image: it empties its view.
@@ -66,7 +66,7 @@ main() {
     return
   fi
   if [[ -n "${VIBES_GATE_CHECKOUT:-}" ]]; then
-    checkout="$(sh scripts/checkout-suffix.sh "${VIBES_GATE_CHECKOUT}")"
+    checkout="$(sh scripts/lib/checkout-suffix.sh "${VIBES_GATE_CHECKOUT}")"
     [[ "${own}" != "${checkout}" ]] || return 0
     # A gate's copy lints for its checkout, so it has no list of its own.
     instance_command empty-view

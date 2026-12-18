@@ -1,5 +1,5 @@
 Rule: only the cleanup library sets a trap
-Fails with: ==> only cleanup.sh sets a trap failed (
+Fails with: ==> only remove-what-a-run-made.sh sets a trap failed (
 diff --git a/scripts/breach-trap.sh b/scripts/breach-trap.sh
 new file mode 100644
 index 00000000..31149749

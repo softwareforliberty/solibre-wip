@@ -4,6 +4,11 @@
 # shows where its time went: the date and time a step starts, and the date
 # and time it ends with its seconds, whether it passed or failed:
 #
+# When:    whenever a script below needs it; never run alone by a person.
+# How:     sourced.
+# Used by: scripts/check, scripts/audit, lib/instance/instance.bash, lib/time-
+#          lines-for-sh.sh.
+#
 #   [2026-12-02 02:34:05] start: gate
 #   [2026-12-02 03:33:05] ok: gate (3540 s)
 #   [2026-12-02 03:33:05] ==> shell coverage failed (5070 s)
@@ -22,7 +27,7 @@ STEP_TIMES_LOADED=1
 # This file, by a path that holds from any folder, for the shells a script
 # starts, such as its parallel jobs', to source too.
 # shellcheck disable=SC2034 # The scripts that source this read it.
-STEP_TIMES_LIB="$(cd -- "${BASH_SOURCE[0]%/*}" && pwd)/step-times.sh"
+STEP_TIMES_LIB="$(cd -- "${BASH_SOURCE[0]%/*}" && pwd)/step-timing-and-reports.sh"
 # shellcheck disable=SC2034 # The same.
 readonly STEP_TIMES_LIB
 
@@ -53,7 +58,7 @@ step::start() {
 #######################################
 step::start_at() {
   printf '[%s] start: %s\n' "$1" "$2"
-  # The run's activity file names the step too (scripts/activity.sh).
+  # The run's activity file names the step too (scripts/lib/show-what-is-running.sh).
   if declare -F activity::step >/dev/null; then
     activity::step "$1" "$2"
   fi

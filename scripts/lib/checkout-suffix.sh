@@ -5,6 +5,11 @@
 # and "-<name>-<hash6>" for a linked git worktree (a folder whose .git is a
 # file), so that checkouts working at the same time never share a name.
 #
+# When:    whenever a script below needs it; never run alone by a person.
+# How:     run (sh), prints a value.
+# Used by: the Makefile, scripts/check, scripts/check-cleanup, lib/docker-
+#          names.sh, lib/gate-test-folder.sh.
+#
 # <name> is the last component of the resolved path, lowercased, with each run
 # of characters outside [a-z0-9] turned into one "-", cut to 20 characters.
 # <hash6> is the CRC that cksum prints for the resolved path and a newline,

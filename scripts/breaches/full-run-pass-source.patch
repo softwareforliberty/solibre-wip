@@ -1,10 +1,10 @@
-Rule: only scripts/check and scripts/audit source full-run-pass.sh
-Fails with: ==> only scripts/check and scripts/audit source full-run-pass.sh failed (
-Check: only scripts/check and scripts/audit source full-run-pass.sh
+Rule: only scripts/check and scripts/audit source passed-full-run-record.sh
+Fails with: ==> only scripts/check and scripts/audit source passed-full-run-record.sh failed (
+Check: only scripts/check and scripts/audit source passed-full-run-record.sh
 diff --git a/scripts/breach-full-run-pass.txt b/scripts/breach-full-run-pass.txt
 new file mode 100644
 index 0000000..f4a71c4
 --- /dev/null
 +++ b/scripts/breach-full-run-pass.txt
 @@ -0,0 +1 @@
-+source scripts/full-run-pass.sh
++source scripts/lib/passed-full-run-record.sh

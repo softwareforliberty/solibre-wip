@@ -24,8 +24,8 @@ readonly TIMEOUT="${TIMEOUT:-120}"
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 readonly HERE
 readonly QEMU_SH="${HERE}/qemu.sh"
-# shellcheck source=cleanup.sh disable=SC1091
-source "${HERE}/cleanup.sh"
+# shellcheck source=scripts/lib/remove-what-a-run-made.sh disable=SC1091
+source "${HERE}/lib/remove-what-a-run-made.sh"
 # shellcheck source=serial-session.sh disable=SC1091
 source "${HERE}/serial-session.sh"
 # shellcheck source=qmp-session.sh disable=SC1091

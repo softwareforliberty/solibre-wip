@@ -5,10 +5,15 @@
 # it and the audit looks it up, so this is the one place that knows a clean
 # tree, the pass's tag and the store steps.
 #
+# When:    whenever a script below needs it; never run alone by a person.
+# How:     sourced.
+# Used by: scripts/check (writes the pass after a clean --all) and
+#          scripts/audit (skips its gate step when one exists).
+#
 # Needs Instance's library sourced, and VENV and STORE set to the step's
 # Python folder and the store's path in a step.
 #
-# Usage: . scripts/full-run-pass.sh
+# Usage: . scripts/lib/passed-full-run-record.sh
 #
 # Guides: languages/BASH
 

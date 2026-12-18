@@ -5,6 +5,11 @@
 # instance. A script sources this file, with INSTANCE_SCRIPTS set to the
 # scripts folder. It runs no docker command.
 #
+# When:    whenever a script below needs it; never run alone by a person.
+# How:     sourced.
+# Used by: lib/instance/instance.bash, scripts/build-image.sh, scripts/check,
+#          scripts/check-cleanup, scripts/prune-checkouts.sh, the Makefile.
+#
 # Guides: languages/SH
 
 readonly NAME_PREFIX='softwareforliberty-solibre-os'
@@ -89,13 +94,13 @@ _name_common() {
 # path. Arguments: the resolved root.
 #######################################
 instance_checkout_name() {
-  _name_suffix=$(sh "${INSTANCE_SCRIPTS:?}/checkout-suffix.sh" "$1") \
+  _name_suffix=$(sh "${INSTANCE_SCRIPTS:?}/lib/checkout-suffix.sh" "$1") \
     || return 1
   if [ -n "${_name_suffix}" ]; then
     printf '%s\n' "${_name_suffix#-}"
     return 0
   fi
-  _name_hash=$(sh "${INSTANCE_SCRIPTS}/checkout-suffix.sh" --hash "$1") \
+  _name_hash=$(sh "${INSTANCE_SCRIPTS}/lib/checkout-suffix.sh" --hash "$1") \
     || return 1
   printf 'main-%s\n' "${_name_hash}"
 }

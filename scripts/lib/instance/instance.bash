@@ -16,12 +16,12 @@
 _INSTANCE_LIB="$(cd -- "${BASH_SOURCE[0]%/*}" && pwd)"
 INSTANCE_SCRIPTS="$(cd -- "${_INSTANCE_LIB}/../.." && pwd)"
 readonly _INSTANCE_LIB INSTANCE_SCRIPTS
-# shellcheck source=scripts/instance-name.sh
-source "${INSTANCE_SCRIPTS}/instance-name.sh"
-# shellcheck source=scripts/cleanup.sh
-source "${INSTANCE_SCRIPTS}/cleanup.sh"
-# shellcheck source=scripts/step-times.sh
-source "${INSTANCE_SCRIPTS}/step-times.sh"
+# shellcheck source=scripts/lib/docker-names.sh
+source "${INSTANCE_SCRIPTS}/lib/docker-names.sh"
+# shellcheck source=scripts/lib/remove-what-a-run-made.sh
+source "${INSTANCE_SCRIPTS}/lib/remove-what-a-run-made.sh"
+# shellcheck source=scripts/lib/step-timing-and-reports.sh
+source "${INSTANCE_SCRIPTS}/lib/step-timing-and-reports.sh"
 # shellcheck source=scripts/lib/instance/internal/kinds.bash
 source "${_INSTANCE_LIB}/internal/kinds.bash"
 # shellcheck source=scripts/lib/instance/internal/lifecycle.bash

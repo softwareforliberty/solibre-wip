@@ -8,5 +8,5 @@ index 00000000..18d7a746
 +++ b/scripts/lib/instance/internal/breach-time-line.bash
 @@ -0,0 +1,3 @@
 +#!/usr/bin/env bash
-+# A breach: Instance prints a time line itself, not through step-times.sh.
++# A breach: Instance prints a time line itself, not through step-timing-and-reports.sh.
 +printf '[%s] start: %s\n' "$(date '+%F %T')" x

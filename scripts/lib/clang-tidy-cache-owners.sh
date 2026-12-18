@@ -5,9 +5,14 @@
 # last full lint used in owners/<owner>; while a full lint runs, it adds them
 # to owners/<owner>.run.
 #
-# Usage: tidy-cache-owners.sh record <owner>
-#        tidy-cache-owners.sh drop <owner>...
-#        tidy-cache-owners.sh keep <owner>...
+# When:    whenever a script below needs it; never run alone by a person.
+# How:     run (sh) in the shared instance.
+# Used by: scripts/check (c++ lint), scripts/check-cleanup, scripts/prune-
+#          checkouts.sh.
+#
+# Usage: clang-tidy-cache-owners.sh record <owner>
+#        clang-tidy-cache-owners.sh drop <owner>...
+#        clang-tidy-cache-owners.sh keep <owner>...
 #
 # record ends a full lint: its running list becomes the owner's list. drop
 # removes the lists of the owners named, and keep those of every owner not
@@ -21,7 +26,7 @@
 
 set -eu
 
-readonly USAGE='usage: tidy-cache-owners.sh record <owner> | drop <owner>... | keep <owner>...'
+readonly USAGE='usage: clang-tidy-cache-owners.sh record <owner> | drop <owner>... | keep <owner>...'
 readonly CACHE="${TIDY_CACHE:-/tidy-cache}"
 
 usage() {

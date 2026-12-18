@@ -27,8 +27,8 @@ set -eu
 
 HERE=$(cd "$(dirname "$0")" && pwd)
 
-# shellcheck source=scripts/cleanup.sh
-. "${HERE}/cleanup.sh"
+# shellcheck source=scripts/lib/remove-what-a-run-made.sh
+. "${HERE}/lib/remove-what-a-run-made.sh"
 
 die() {
   printf 'error: %s\n' "$*" >&2
