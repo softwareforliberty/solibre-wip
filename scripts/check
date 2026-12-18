@@ -1120,17 +1120,24 @@ cxx_format() {
 # linted with that program's folder as an include folder, as the Makefile
 # compiles them, since both programs have a core/ and a sys/. So are the
 # config bundle's and the toolkit's (which also takes its include/ folder),
-# which name their layers from their own folder too.
+# which name their layers from their own folder too. The gate's step skips
+# itself when the change touches none of CXX_LINT_INPUTS.
 cxx_lint() {
+  if ! change_touches "${CXX_LINT_INPUTS[@]}"; then
+    printf 'skipped: the change touches no input of c++ lint\n'
+    return 0
+  fi
+  cxx_lint_files "$@"
+}
+
+# Lints the given C++ sources as cxx_lint does, whatever the change touches:
+# scripts/by-hand/run-clang-tidy-on-files.sh lints the files it is given.
+cxx_lint_files() {
   local sources=() file flags_line flags
   for file; do
     [[ "${file}" != *.cc ]] || sources+=("${file}")
   done
   ((${#sources[@]} > 0)) || return 0
-  if ! change_touches "${CXX_LINT_INPUTS[@]}"; then
-    printf 'skipped: the change touches no input of c++ lint\n'
-    return 0
-  fi
   dev_obj make -s _libcxx-native _headers _protogen >/dev/null || return 1
   flags_line="$(dev_obj make -s _print-cxx-flags)" || return 1
   read -ra flags <<<"${flags_line}"

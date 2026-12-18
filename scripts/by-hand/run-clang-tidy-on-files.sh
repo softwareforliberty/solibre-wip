@@ -45,7 +45,7 @@ main() {
   instance::open command || exit
   # shellcheck disable=SC2034 # The gate's dev_obj, sourced above, reads it.
   RUN_OPENED=1
-  cxx_lint "$@"
+  cxx_lint_files "$@"
 }
 
 # Runs only when executed, so the tests can source the functions.
