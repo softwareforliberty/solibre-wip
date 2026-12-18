@@ -78,31 +78,6 @@ own_file() {
       -- ":(literal)$1")" ]]
 }
 
-# Prints the files that the given shell files name in ShellCheck source
-# directives, and those that those name, and so on, each once and only when it
-# exists, leaving out those given. ShellCheck follows a source line only to a
-# file it was also given, as the gate gives it, so each file a file sources
-# through any number of others is needed.
-directive_sources() {
-  local file next=0
-  local -a queue=("$@")
-  local -A given=()
-  for file; do
-    given[${file}]=1
-  done
-  while ((next < ${#queue[@]})); do
-    while IFS= read -r file; do
-      [[ -z "${given[${file}]+set}" && -f "${file}" ]] || continue
-      given[${file}]=1
-      printf '%s\n' "${file}"
-      queue+=("${file}")
-      # The paths are the repository's, never an option; macOS sed takes no --.
-    done < <(sed -n 's/.*shellcheck[[:space:]]\{1,\}source=\([^[:space:]]\{1,\}\).*/\1/p' \
-      "${queue[next]}")
-    next=$((next + 1))
-  done
-}
-
 # Succeeds when a path is in one of the C++ folders.
 in_cxx_folder() {
   local folder
@@ -168,12 +143,10 @@ main() {
   quiet_check 'dockerfile lint' on_files hadolint -- "${dockerfiles[@]}"
   quiet_check 'make lint' on_files checkmake -- "${make_files[@]}"
   quiet_check 'shell format' on_files shfmt -w -- "${shell_files[@]}"
-  local lint_files=("${shell_files[@]}")
-  if ((${#shell_files[@]} > 0)); then
-    mapfile -t -O "${#lint_files[@]}" lint_files \
-      < <(directive_sources "${shell_files[@]}")
-  fi
-  quiet_check 'shell lint' on_files shellcheck -- "${lint_files[@]}"
+  # The gate's own shell lint, through its cache: each file written, with
+  # the files it sources read as ShellCheck's -x reads them, and skipped when
+  # it was clean before with the same inputs.
+  quiet_check 'shell lint' shell_lint "${shell_files[@]}"
   quiet_check 'c and c++ format' on_files clang-format -i -- \
     "${clang_files[@]}"
   quiet_check 'c risky functions' risky_functions "${risky_files[@]}"
