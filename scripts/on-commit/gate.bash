@@ -762,6 +762,7 @@ readonly HELPER_MAX_LINES=2000
 main() {
   read_mode "$@" || script_fail 'the arguments do not match the usage' 2
   cd -- "$(git rev-parse --show-toplevel)"
+  remember_changes || script_fail 'git cannot list the change' 1
   if docs_only; then
     DOCS_ONLY=1
     printf '%s\n' 'Only Markdown or .claude/ settings changed: the secrets scan' \

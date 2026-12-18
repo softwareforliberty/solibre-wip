@@ -26,6 +26,12 @@ TRIM_LOCK = "trim"
 # Touched by a trim that removes an entry, so a work folder can tell its key
 # files may name removed entries (marks.forget_gone).
 TRIMMED = "trimmed"
+# The sizes a trim measured, so the next measures only new entries: a line
+# per entry of its path in the store, its folder's inode and change time,
+# and its size, tab separated. An entry never changes once published, and a
+# folder made again under the same key is a new folder with a new change
+# time, so a line whose folder stats still match holds the entry's size.
+SIZES = "sizes"
 
 
 @dataclass(frozen=True)
@@ -104,22 +110,73 @@ def _last_use(store: Path, folder: Path) -> float:
         return folder.stat().st_mtime
 
 
-def _scan(store: Path) -> list[Entry]:
-    found = []
+# What a sizes line holds beside the path: the folder's inode and change
+# time, and the entry's size.
+_Measure = tuple[int, int, int]
+
+
+def _read_sizes(store: Path) -> dict[str, _Measure]:
+    """Return the sizes the last trim kept, by path; none that cannot be read."""
+    sizes: dict[str, _Measure] = {}
+    try:
+        text = (store / SIZES).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return sizes
+    for line in text.splitlines():
+        fields = line.split("\t")
+        if len(fields) != 4:
+            continue
+        try:
+            sizes[fields[0]] = (int(fields[1]), int(fields[2]), int(fields[3]))
+        except ValueError:
+            continue
+    return sizes
+
+
+def _write_sizes(store: Path, found: list[Entry], marks: dict[Path, _Measure]) -> None:
+    """Keep the sizes of the entries still there, for the next trim."""
+    lines = [
+        f"{entry.path.relative_to(store)}\t{marks[entry.path][0]}"
+        f"\t{marks[entry.path][1]}\t{entry.size}\n"
+        for entry in found
+        if entry.path.exists()
+    ]
+    entries.write_file(store / SIZES, "".join(lines))
+
+
+def _scan_measured(store: Path) -> tuple[list[Entry], dict[Path, _Measure]]:
+    """Return the entries, each measured unless the sizes file holds it.
+
+    Also returns each entry's folder stats and size, for the sizes file.
+    """
+    known = _read_sizes(store)
+    found: list[Entry] = []
+    marks: dict[Path, _Measure] = {}
     for folder in _entry_folders(store):
         try:
+            stat = folder.stat()
+            mark = known.get(str(folder.relative_to(store)))
+            if mark is not None and mark[:2] == (stat.st_ino, stat.st_ctime_ns):
+                measured = mark[2]
+            else:
+                measured = _folder_size(folder)
             found.append(
                 Entry(
                     path=folder,
                     key=folder.name,
                     kind=folder.parent.parent.name,
-                    size=_folder_size(folder),
+                    size=measured,
                     last_use=_last_use(store, folder),
                 )
             )
+            marks[folder] = (stat.st_ino, stat.st_ctime_ns, measured)
         except FileNotFoundError:
             continue
-    return found
+    return found, marks
+
+
+def _scan(store: Path) -> list[Entry]:
+    return _scan_measured(store)[0]
 
 
 def size(store: Path) -> int:
@@ -234,9 +291,10 @@ def trim(
         _remove_old(store / entries.STAGE, moment)
         _remove_old(store / entries.TRASH, moment)
         expired, expired_bytes = _expire_records(store, moment)
-        found = _scan(store)
+        found, marks = _scan_measured(store)
         total = sum(entry.size for entry in found)
         if total <= cap_gb * BYTES_PER_GB:
+            _write_sizes(store, found, marks)
             return Trimmed(
                 removed=expired,
                 freed=expired_bytes,
@@ -246,6 +304,7 @@ def trim(
         target = cap_gb * BYTES_PER_GB * TARGET_PERCENT // 100
         kept = moment if keep_since is None else keep_since
         done = _remove_entries(store, found, target, moment, kept)
+        _write_sizes(store, found, marks)
         if done.removed:
             (store / TRIMMED).touch()
         return Trimmed(

@@ -599,3 +599,54 @@ def test_a_unit_entry_unused_for_fourteen_days_is_not_expired_under_the_cap(
 
     assert result.removed == 0
     assert folder.is_dir()
+
+
+def _grow(folder: Path, key: str, gigabytes: int) -> None:
+    """Change an entry's file in place, which no store command does."""
+    with (folder / f"{key}.o").open("r+b") as handle:
+        handle.truncate(gigabytes * GB)
+
+
+def test_a_trim_measures_each_entry_once_and_reuses_its_size(tmp_path: Path) -> None:
+    folder = make_entry(tmp_path, key_of(1), 2)
+    trim.trim(tmp_path, cap_gb=100)
+    _grow(folder, key_of(1), 3)
+
+    assert trim.trim(tmp_path, cap_gb=100).size == 2 * GB
+
+
+def test_an_entry_made_again_after_it_went_is_measured_again(tmp_path: Path) -> None:
+    folder = make_entry(tmp_path, key_of(1), 2)
+    trim.trim(tmp_path, cap_gb=100)
+    entries.discard(tmp_path, folder)
+    make_entry(tmp_path, key_of(1), 3)
+
+    assert trim.trim(tmp_path, cap_gb=100).size == 3 * GB
+
+
+def test_the_sizes_keep_only_the_entries_still_there(tmp_path: Path) -> None:
+    make_entry(tmp_path, key_of(1), 2, used_ago=DAY)
+    make_entry(tmp_path, key_of(2), 2)
+    trim.trim(tmp_path, cap_gb=3)
+
+    kept = (tmp_path / trim.SIZES).read_text(encoding="utf-8")
+    assert key_of(1) not in kept
+    assert key_of(2) in kept
+
+
+@pytest.mark.parametrize("text", ["", "not a line\n", "objects/01/x\t1\t2\tbig\n"])
+def test_a_sizes_file_that_cannot_be_read_is_measured_afresh(
+    tmp_path: Path, text: str
+) -> None:
+    make_entry(tmp_path, key_of(1), 2)
+    (tmp_path / trim.SIZES).write_text(text, encoding="utf-8")
+
+    assert trim.trim(tmp_path, cap_gb=100).size == 2 * GB
+
+
+def test_the_size_command_reads_the_sizes_a_trim_kept(tmp_path: Path) -> None:
+    folder = make_entry(tmp_path, key_of(1), 2)
+    trim.trim(tmp_path, cap_gb=100)
+    _grow(folder, key_of(1), 3)
+
+    assert trim.size(tmp_path) == 2 * GB

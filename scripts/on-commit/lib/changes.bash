@@ -11,10 +11,32 @@
 #
 # Guides: languages/BASH
 
+# The change's lists, as remember_changes found them: set once a run has
+# them, so each check that asks reads them rather than asking git again.
+CHANGES_KNOWN=''
+CHANGED_LIST=''
+DELETED_LIST=''
+
+# Keeps the change's lists for the rest of the run: the tree a run checks
+# holds still while it runs. Run it in the top of the checkout.
+# Globals:
+#   CHANGES_KNOWN, CHANGED_LIST, DELETED_LIST (set)
+remember_changes() {
+  CHANGED_LIST="$(changed_files)" || return
+  DELETED_LIST="$(deleted_files)" || return
+  CHANGES_KNOWN=1
+}
+
 # Prints the files that differ from HEAD and still exist: staged, unstaged,
 # or untracked and not ignored.
+# Globals:
+#   CHANGES_KNOWN, CHANGED_LIST
 changed_files() {
   local file
+  if [[ -n "${CHANGES_KNOWN}" ]]; then
+    [[ -z "${CHANGED_LIST}" ]] || printf '%s\n' "${CHANGED_LIST}"
+    return 0
+  fi
   {
     git -c core.quotePath=false diff --name-only HEAD
     git -c core.quotePath=false ls-files --others --exclude-standard
@@ -25,7 +47,13 @@ changed_files() {
 
 # Prints the files deleted since HEAD, staged or not, a moved file's old path
 # included, unquoted as changed_files prints them.
+# Globals:
+#   CHANGES_KNOWN, DELETED_LIST
 deleted_files() {
+  if [[ -n "${CHANGES_KNOWN}" ]]; then
+    [[ -z "${DELETED_LIST}" ]] || printf '%s\n' "${DELETED_LIST}"
+    return 0
+  fi
   git -c core.quotePath=false diff --no-renames --name-only --diff-filter=D \
     HEAD
 }

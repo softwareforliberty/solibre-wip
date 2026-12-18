@@ -345,6 +345,24 @@ readonly HELPER_PROCESS_TESTS='folder="$1"
   done
   exit "${status}"'
 
+# Prints the C test programs and their sources, PRINT_PROGRAMS' listing,
+# made once a run and kept in the run's scratch folder: the tree an audit
+# checks holds still while it runs, and each check runs in a subshell of its
+# own, so a variable would not keep it.
+# Globals:
+#   CLEANUP_DIR
+test_program_listing() {
+  local listing_file="${CLEANUP_DIR}/test-programs"
+  if [[ ! -s "${listing_file}" ]]; then
+    if ! read_only sh -c "${PRINT_PROGRAMS}" >"${listing_file}.new"; then
+      rm -f -- "${listing_file}.new"
+      return 1
+    fi
+    mv -- "${listing_file}.new" "${listing_file}"
+  fi
+  cat -- "${listing_file}"
+}
+
 # Runs the test programs of the gate's build whose names match a pattern, in a
 # step of the kind given, which runs the script given with the gate's folder and
 # the programs. A failed listing fails the check and runs nothing, and so does
@@ -355,7 +373,7 @@ readonly HELPER_PROCESS_TESTS='folder="$1"
 run_programs() {
   local step_kind="$1" pattern="$2" label="$3" script="$4" listing program
   local -a programs=()
-  listing="$(read_only sh -c "${PRINT_PROGRAMS}")" || return 1
+  listing="$(test_program_listing)" || return 1
   while read -r program _; do
     # shellcheck disable=SC2053 # The pattern is a glob.
     [[ "${program}" != ${pattern} ]] || programs+=("${program}")
@@ -367,9 +385,12 @@ run_programs() {
   # The links in the gate's folder may name store entries that a trim has
   # removed since (the gate may have passed on an earlier run, and a trim
   # keeps the entries used last), so make the programs again: that finds or
-  # rebuilds them and marks them used, leaving the folder's others alone.
-  instance::step make -- make -s _c-test-programs PRUNE_BEFORE_BUILD= \
-    "TEST_PROGRAMS=${programs[*]}" || return 1
+  # rebuilds them and marks them used, leaving the folder's others alone,
+  # a job for each processor.
+  # shellcheck disable=SC2016 # The step's shell expands these.
+  instance::step make -- sh -c 'make -s -j "$(nproc)" "$@"' sh \
+    _c-test-programs PRUNE_BEFORE_BUILD= "TEST_PROGRAMS=${programs[*]}" \
+    || return 1
   instance::step "${step_kind}" -- sh -c "${script}" sh "$(gate_folder)" \
     "${programs[@]}"
 }
@@ -761,7 +782,7 @@ mutate_c_programs() {
   local index listing program source programs=() sources=() kept status=0
   local scorer reused=0 built=0 unknowns=() image scope_lines=()
   local -A planned=()
-  listing="$(read_only sh -c "${PRINT_PROGRAMS}")" || return 1
+  listing="$(test_program_listing)" || return 1
   while read -r program source; do
     [[ -n "${program}" && "${source}" != - ]] || continue
     programs+=("${program}")

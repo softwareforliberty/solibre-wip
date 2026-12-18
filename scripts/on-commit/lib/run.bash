@@ -60,19 +60,15 @@ check() {
 }
 
 # Runs a check that needs no container, as check does but never opening the
-# run, so --only of it touches no Docker (R9). A boundary rule, a
-# scripts/on-commit/1-rules/lib/check-lines.sh run, only reads the tree, so it runs in the
+# run, so --only of it touches no Docker (R9). A host check only reads the
+# tree, a boundary rule and a bundle check alike, so it runs in the
 # background, at most RULE_JOBS at once, beside the checks after it, the
 # tests included.
 host_check() {
   runs_check "$1" || return 0
-  if [[ "${2-}" == scripts/on-commit/1-rules/lib/check-lines.sh ]]; then
-    wait_for_rule_slot
-    start_background "$@"
-    rule_pids+=("$!")
-    return 0
-  fi
-  step::run "$@" || failed+=("$1")
+  wait_for_rule_slot
+  start_background "$@"
+  rule_pids+=("$!")
 }
 
 # Waits until fewer than RULE_JOBS boundary rules are running.
