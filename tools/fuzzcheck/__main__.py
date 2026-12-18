@@ -14,6 +14,7 @@ import signal
 import sys
 import tempfile
 from collections.abc import Callable, Iterator, Mapping, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
@@ -44,11 +45,13 @@ class Wiring:
         build: Builds them, given the file to list the built ones in.
         make_edges: Makes the flow's edges, given the store's folder and a
             scratch folder.
+        jobs: How many harnesses run at once.
     """
 
     harnesses: Callable[[], list[Harness]]
     build: Callable[[Path], set[str]]
     make_edges: Callable[[Path, Path], Edges]
+    jobs: int = 1
 
 
 class _Edges:
@@ -147,12 +150,21 @@ def _check(
     harnesses = wiring.harnesses()
     built = wiring.build(scratch / "built")
     edges = wiring.make_edges(options.store, scratch)
-    return run_check(settings, iso_week(today), options.commit, harnesses, built, edges)
+    with ThreadPoolExecutor(max_workers=wiring.jobs) as pool:
+        return run_check(
+            settings,
+            iso_week(today),
+            options.commit,
+            harnesses,
+            built,
+            edges,
+            map_each=pool.map,
+        )
 
 
 def main() -> int:
     """Run the fuzz check against the real Makefile, store and libFuzzer."""
-    wiring = Wiring(make.harnesses, make.build, _make_edges)
+    wiring = Wiring(make.harnesses, make.build, _make_edges, os.cpu_count() or 1)
     today = datetime.now(tz=timezone.utc).date()
     return run(sys.argv[1:], os.environ, today, wiring)
 

@@ -327,8 +327,7 @@ take_checkout_times() {
   if [[ -f "${checkout}/build/gate-copy-view" ]]; then
     export INSTANCE_KEEP_VIEW=1
   fi
-  rm -f -- "${checkout}/build/gate-copy-view" "${checkout}/build/gate-copy-keys" \
-    || return 1
+  rm -f -- "${checkout}/build/gate-copy-view" || return 1
   local -A changed=() built=()
   while IFS= read -r -d '' path; do
     changed[${path}]=1
@@ -340,6 +339,7 @@ take_checkout_times() {
   fi
   mkdir -p -- "${checkout}/build" || return 1
   : >"${record}.new" || return 1
+  local -a same=()
   # Each entry is "<mode> <hash> <stage>\t<path>".
   while IFS= read -r -d '' entry; do
     path="${entry#*$'\t'}"
@@ -348,9 +348,24 @@ take_checkout_times() {
     printf '%s %s\0' "${hash}" "${path}" >>"${record}.new"
     [[ -z "${changed[${path}]+set}" && -f "${checkout}/${path}" ]] || continue
     [[ "${built[${path}]:-${hash}}" == "${hash}" ]] || continue
-    touch -r "${checkout}/${path}" -- "${path}"
+    same+=("${path}")
   done < <(git ls-files -s -z)
+  copy_times "${checkout}" ${same[@]+"${same[@]}"} || return 1
   mv -- "${record}.new" "${record}"
+}
+
+# Gives each file named the access and change times of the file of the same
+# path in a folder, as touch -r does, but in one process: one touch a file
+# cost seconds over every tracked file. Arguments: the folder, then the paths.
+copy_times() {
+  local from="$1"
+  shift
+  (($# > 0)) || return 0
+  printf '%s\0' "$@" | FROM="${from}" perl -MTime::HiRes=stat,utime -0 -ne '
+    chomp;
+    my @from = stat("$ENV{FROM}/$_") or die "copy_times: $ENV{FROM}/$_: $!\n";
+    utime($from[8], $from[9], $_) or die "copy_times: $_: $!\n";
+  '
 }
 
 # Marks, in a gate copy, once every step has ended, that what the run built

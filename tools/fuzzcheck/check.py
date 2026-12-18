@@ -6,7 +6,7 @@ that does.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -130,16 +130,25 @@ def run_check(
     harnesses: Sequence[Harness],
     built: set[str],
     edges: Edges,
+    map_each: Callable[
+        [Callable[[Harness], Result], Sequence[Harness]], Iterable[Result]
+    ] = map,
 ) -> list[Result]:
-    """Explore or replay each harness, in order, and say how each went.
+    """Explore or replay each harness and say how each went.
+
+    Each harness runs as one process for its whole time, so a map_each that
+    runs several at once, one a processor, gives each the same time in less
+    of it.
 
     Args:
         settings: The check's settings.
         week: The ISO week, for the pass keys.
         commit: The commit audited, for the pass records.
-        harnesses: Every harness, in the order to run them.
+        harnesses: Every harness, in the order to start them.
         built: The names of those that were built.
         edges: The calls this makes of the world.
+        map_each: Maps the check of one harness over them all, in order; the
+            built-in map checks one at a time.
 
     Returns:
         One result for each harness, in order. A harness that fails or did not
@@ -153,8 +162,8 @@ def run_check(
     passed = {name: edges.passed_commit(key) for name, key in keys.items()}
     explored = {name for name, was in passed.items() if settings.explore_all or not was}
     time = seconds(settings, len(explored))
-    results = []
-    for harness in harnesses:
+
+    def check_one(harness: Harness) -> Result:
         log = None
         if harness.name not in built:
             harness_outcome = _outcome(built=False)
@@ -165,8 +174,9 @@ def run_check(
         else:
             harness_outcome, log = _replay(harness, passed[harness.name], edges)
         line = result_line(harness.name, harness_outcome)
-        results.append(Result(harness.name, harness_outcome, line, log))
-    return results
+        return Result(harness.name, harness_outcome, line, log)
+
+    return list(map_each(check_one, harnesses))
 
 
 def _outcome(

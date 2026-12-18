@@ -26,7 +26,6 @@ from tools.store.units import compile_unit, object_files
 from tools.store.vendor import fill, missing, prune
 
 _USAGE = "usage: --store <dir> <command>"
-_LOCK_USAGE = "usage: lock <name> -- <command>"
 _LINK_USAGE = (
     "usage: link --program <file>.key --exe <file> [--archive] [--lazy]"
     " [--key-text <text>]... -- <command>"
@@ -128,12 +127,6 @@ def _passing_not_found(work: Callable[[], int]) -> int:
     except CommandNotFoundError as err:
         print(f"store: {err}", file=sys.stderr)
         return entries.COMMAND_NOT_FOUND
-
-
-def _lock(store: Path, args: Sequence[str]) -> int:
-    if len(args) < 3 or args[1] != "--":
-        raise StoreError(_LOCK_USAGE)
-    return _passing_not_found(lambda: entries.lock(store, args[0], args[2:]))
 
 
 def _compile(store: Path, args: Sequence[str]) -> int:
@@ -593,14 +586,7 @@ def _size(store: Path, args: Sequence[str]) -> int:
     return 0
 
 
-def _init(store: Path, args: Sequence[str]) -> int:
-    if args:
-        raise StoreError("usage: init")
-    return 0
-
-
 _COMMANDS: dict[str, Callable[[Path, Sequence[str]], int]] = {
-    "lock": _lock,
     "compile": _compile,
     "inputs": _inputs,
     "link": _link,
@@ -618,7 +604,6 @@ _COMMANDS: dict[str, Callable[[Path, Sequence[str]], int]] = {
     "use": _use,
     "forget": _forget,
     "size": _size,
-    "init": _init,
 }
 
 

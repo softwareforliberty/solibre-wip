@@ -154,10 +154,12 @@ helper_imports() {
 # Lints the files of gui-check and of the display core that need the target's
 # libraries (Q1): the Makefile's goals run the C++ linter with the flags `make
 # build` compiles them with and Cppcheck with its include folders, in a make
-# step, whose vendor folders hold the libraries' headers. The gate can't
-# compile these files.
+# step, whose vendor folders hold the libraries' headers, with the tidy cache,
+# so a source found clean before with the same inputs is skipped. The gate
+# can't compile these files.
 cxx_edges() {
-  instance::step make -- make -s _lint-gui-check _lint-display
+  instance::step make --tidy --env TIDY_CACHE=/tidy-cache -- \
+    make -s _lint-gui-check _lint-display
 }
 
 # Runs the fuzz check (fuzz-memory): tools/fuzzcheck builds the Makefile's
@@ -185,6 +187,7 @@ fuzz() {
 # libraries' stamps read. It prints each figure and fails when one is over its
 # target, so its lines are the check's results.
 text_area_speed() {
+  build_for_timing _text-area-speed-build || return
   at_start_priority "${INSTANCE_CLI}" step make -- make -s _text-area-speed \
     >>"${RESULTS}"
 }
@@ -192,8 +195,18 @@ text_area_speed() {
 # Runs the sheet measurement (spreadsheet Q3), as the text area's: a native
 # program that prints each figure and fails when one is over its target.
 sheet_speed() {
+  build_for_timing _sheet-speed-build || return
   at_start_priority "${INSTANCE_CLI}" step make -- make -s _sheet-speed \
     >>"${RESULTS}"
+}
+
+# Builds a timed check's program with a job for each processor, at the
+# audit's own priority, so only its run takes the timed check's.
+# Arguments:
+#   The make goal that builds it.
+build_for_timing() {
+  # shellcheck disable=SC2016 # The step's shell expands it.
+  instance::step make -- sh -c 'make -s -j "$(nproc)" "$1"' sh "$1"
 }
 
 # Runs a command at the front's priority and the default CPU weight, for a

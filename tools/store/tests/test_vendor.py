@@ -260,8 +260,6 @@ def test_vendor_misuse_prints_the_message_and_returns_2(
 @pytest.mark.parametrize(
     "args",
     [
-        ["init"],
-        ["lock", "n", "--", "true"],
         ["vendor", "missing"],
         ["records", "key"],
     ],
@@ -283,7 +281,7 @@ def test_a_command_leaves_folders_that_are_there_as_they_are(tmp_path: Path) -> 
     (tmp_path / "tidy-cache").mkdir()
     (tmp_path / "tidy-cache" / "record").write_text("r", encoding="utf-8")
 
-    assert run_store(tmp_path, "init") == 0
+    assert run_store(tmp_path, "vendor", "missing") == 0
 
     assert (tmp_path / "vendor" / KERNEL / "file").is_file()
     assert (tmp_path / "tidy-cache" / "record").is_file()

@@ -11,9 +11,11 @@
 #
 # Guides: languages/BASH
 
-# Checks the Python files' types.
+# Checks the Python files' types, keeping mypy's cache in the tidy cache:
+# mypy checks each cached module against its source's hash and its own
+# version and options, so only what changed is checked again.
 check_python_types() {
   (($# > 0)) || return 0
   on_change 'python types' check PYTHON_INPUTS -- \
-    dev "${VENV}/mypy" --strict --cache-dir=/dev/null "$@"
+    dev_lint "${VENV}/mypy" --strict --cache-dir="${TIDY_CACHE}/mypy" "$@"
 }

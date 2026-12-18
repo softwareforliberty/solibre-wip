@@ -1147,15 +1147,16 @@ rule_denied() {
   esac
 }
 
-# Prints the lines of a file that match the regex and not the allowed regex
+# Prints the lines of the files that match the regex and not the allowed regex
 # (when there is one), and the lines that match the denied regex (when there
 # is one) whatever the allowed regex says, with grep's status of the first
 # search: 0 when a line remains, 1 when none does, 2 when it can't read the
 # file. The filters run only when the first search found lines, so their
 # status never hides an error.
 match_lines() {
-  local regex="$1" allowed="$2" denied="$3" file="$4" lines status=0
-  lines="$(LC_ALL=C grep -nHE -e "${regex}" -- "${file}" 2>/dev/null)" \
+  local regex="$1" allowed="$2" denied="$3" lines status=0
+  shift 3
+  lines="$(LC_ALL=C grep -nHE -e "${regex}" -- "$@" 2>/dev/null)" \
     || status=$?
   if ((status == 0)) && [[ -n "${allowed}" ]]; then
     lines="$(filter_lines "${allowed}" "${denied}" "${lines}")" || status=$?
@@ -1167,13 +1168,13 @@ match_lines() {
 }
 
 # Prints the lines that don't match the allowed regex, and those that match
-# the denied one, in line order. Fails when it prints none.
+# the denied one, in file and line order. Fails when it prints none.
 filter_lines() {
   local allowed="$1" denied="$2" lines="$3" kept status=0
   kept="$(LC_ALL=C grep -vE -e "${allowed}" <<<"${lines}")" || status=$?
   if [[ -n "${denied}" ]]; then
     kept+=$'\n'"$(LC_ALL=C grep -E -e "${denied}" <<<"${lines}" || true)"
-    kept="$(sed '/^$/d' <<<"${kept}" | sort -t: -k2,2n -u)"
+    kept="$(sed '/^$/d' <<<"${kept}" | sort -t: -k1,1 -k2,2n -u)"
     status=0
     [[ -n "${kept}" ]] || status=1
   fi
@@ -1181,16 +1182,65 @@ filter_lines() {
   printf '%s\n' "${kept}"
 }
 
-# Prints the lines of one file that break a rule, with the status of
-# match_lines: 0 when a line does, 1 when none does, 2 when the file can't be
-# read.
-scan_file() {
-  local rule="$1" file="$2" regex allowed denied
-  [[ -f "${file}" ]] || return 2
-  regex="$(rule_regex "${rule}" "${file}")"
-  allowed="$(rule_allowed "${rule}" "${file}")"
-  denied="$(rule_denied "${rule}" "${file}")"
-  match_lines "${regex}" "${allowed}" "${denied}" "${file}"
+# Prints the patterns a rule holds each file given to, one line a file:
+# `<regex> <allowed> <denied>`, separated by the unit separator, which no
+# pattern holds. All in the one shell, since a subshell for each pattern of
+# each file cost most of a run.
+rule_patterns() {
+  local rule="$1" file
+  shift
+  for file; do
+    rule_regex "${rule}" "${file}"
+    printf '\037'
+    rule_allowed "${rule}" "${file}"
+    printf '\037'
+    rule_denied "${rule}" "${file}"
+    printf '\n'
+  done
+}
+
+# Prints the lines of the files that break a rule, one grep for each set of
+# files the rule holds to the same patterns, and fails with 1 when none
+# does or 2 when a file can't be read, after naming it.
+scan_files() {
+  local rule="$1" file key i status matched=0 failed=0
+  shift
+  local -a patterns keys=() group fields
+  local -A files_of=()
+  mapfile -t patterns < <(rule_patterns "${rule}" "$@")
+  if ((${#patterns[@]} != $#)); then
+    printf '%s: no patterns for some files of %s\n' "${0##*/}" "${rule}" >&2
+    return 2
+  fi
+  i=0
+  for file; do
+    key="${patterns[i]}"
+    i=$((i + 1))
+    if [[ ! -f "${file}" || ! -r "${file}" ]]; then
+      printf '%s: cannot read %s\n' "${0##*/}" "${file}" >&2
+      failed=1
+      continue
+    fi
+    [[ -n "${files_of[${key}]+set}" ]] || keys+=("${key}")
+    files_of[${key}]+="${file}"$'\n'
+  done
+  for key in ${keys[@]+"${keys[@]}"}; do
+    mapfile -t group <<<"${files_of[${key}]%$'\n'}"
+    IFS=$'\037' read -r -a fields <<<"${key}"$'\037'
+    status=0
+    match_lines "${fields[0]}" "${fields[1]:-}" "${fields[2]:-}" \
+      "${group[@]}" || status=$?
+    case "${status}" in
+      0) matched=1 ;;
+      1) ;;
+      *)
+        printf '%s: cannot read one of %s\n' "${0##*/}" "${group[*]}" >&2
+        failed=1
+        ;;
+    esac
+  done
+  ((failed == 0)) || return 2
+  ((matched == 1)) || return 1
 }
 
 # Prints each given path that names server or daemon, as `<path>: names
@@ -1257,21 +1307,10 @@ main() {
     return
   fi
 
-  local file matched=0 failed=0 status
-  for file in "$@"; do
-    status=0
-    scan_file "${rule}" "${file}" || status=$?
-    case "${status}" in
-      0) matched=1 ;;
-      1) ;;
-      *)
-        printf '%s: cannot read %s\n' "${0##*/}" "${file}" >&2
-        failed=1
-        ;;
-    esac
-  done
-  ((failed == 0)) || script_fail 'a file could not be read: see above' 2
-  ((matched == 0)) \
+  local status=0
+  (($# == 0)) || scan_files "${rule}" "$@" || status=$?
+  ((status != 2)) || script_fail 'a file could not be read: see above' 2
+  ((status != 0)) \
     || script_fail "lines of the files given match the rule ${rule}" 1
   return 0
 }

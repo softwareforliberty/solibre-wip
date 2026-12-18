@@ -68,23 +68,41 @@ source_files() {
 # Globals:
 #   GATE_MODE, ONLY_CHECK
 change_touches() {
-  local file pattern touched=1
+  local file touched=1
   [[ "${GATE_MODE}" != all && -z "${ONLY_CHECK}" ]] || return 0
   # Reads the whole list, so changed_files' pipe never breaks.
   while IFS= read -r file; do
-    for pattern; do
-      # shellcheck disable=SC2053 # The patterns are patterns.
-      if [[ "${pattern}" == :shell ]]; then
-        ! is_shell_path "${file}" || touched=0
-      elif [[ "${file}" == ${pattern} ]]; then
-        touched=0
-      fi
-    done
+    ! path_matches "${file}" "$@" || touched=0
   done < <(
     changed_files
     deleted_files
   )
   return "${touched}"
+}
+
+# Prints the files the change touches that still exist and match one of the
+# patterns, as change_touches matches them. Arguments: the patterns.
+changed_matching() {
+  local file
+  while IFS= read -r file; do
+    ! path_matches "${file}" "$@" || printf '%s\n' "${file}"
+  done < <(changed_files)
+}
+
+# Succeeds when a path matches one of the patterns change_touches takes.
+# Arguments: the path, then the patterns.
+path_matches() {
+  local file="$1" pattern
+  shift
+  for pattern; do
+    # shellcheck disable=SC2053 # The patterns are patterns.
+    if [[ "${pattern}" == :shell ]]; then
+      ! is_shell_path "${file}" || return 0
+    elif [[ "${file}" == ${pattern} ]]; then
+      return 0
+    fi
+  done
+  return 1
 }
 
 # Succeeds when a path may be a shell file, as shfmt -f finds them: it is

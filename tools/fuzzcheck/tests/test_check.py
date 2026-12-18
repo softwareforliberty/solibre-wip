@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Sequence
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from tools.fuzzcheck import core
@@ -397,3 +399,33 @@ def test_a_replay_with_a_find_is_marked_failed() -> None:
     edges.passed["key-a"] = "0123456789ab"
     edges.runs["a"] = Run(status=77, find="leak-1", log=Path("/l"), inputs=None)
     assert _results(edges, ["a"])[0].failed is True
+
+
+class _MeetingEdges(FakeEdges):
+    """Edges whose runs each wait for the other, which only overlap can end."""
+
+    def __init__(self, parties: int) -> None:
+        super().__init__()
+        self.meeting = threading.Barrier(parties, timeout=5)
+
+    def explore(
+        self, harness: Harness, seconds: int, folders: Sequence[Path], finds: Path
+    ) -> Run:
+        self.meeting.wait()
+        return super().explore(harness, seconds, folders, finds)
+
+
+def test_harnesses_run_at_once_with_their_results_in_order() -> None:
+    edges = _MeetingEdges(2)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = run_check(
+            _settings(),
+            _WEEK,
+            _COMMIT,
+            [_harness("a"), _harness("b")],
+            {"a", "b"},
+            edges,
+            map_each=pool.map,
+        )
+    assert [result.harness for result in results] == ["a", "b"]
+    assert sorted(edges.names("explore")) == ["a", "b"]

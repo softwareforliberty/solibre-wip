@@ -1152,9 +1152,6 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(filter-out $(CXX_SANITIZE),$(TEST_CXXFLAGS)),$(TEST_CXXFLAGS))
     test_compile = $(if $(call is_cxx,$(1)),$(TEST_CXX) $(call test_cxxflags,$(1)), \
         $(TEST_CC) $(TEST_CFLAGS))
-    # A C++ object lists the headers it read in its .d file, next to it, so a
-    # header's change recompiles only the objects that include it.
-    test_dep_flags = $(if $(call is_cxx,$(1)),-MMD -MP)
     test_compiler_id = $(if $(call is_cxx,$(1)),$(TEST_CXX_ID),$(TEST_CC_ID))
 
     .SECONDEXPANSION:
@@ -1525,7 +1522,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	todo="$$($(call to_run,$(1),$(2)))" || exit 1; \
 	set -- $$todo; \
 	$(time_line) "tests $$# run, $$(($(words $(1)) - $$#)) passed before" 0; \
-	printf '%s\n' $$todo | COUNTERS_INTO='$(RUN_FOLDER)' NOTES=1 \
+	printf '%s\n' $$todo | COUNTERS_INTO='$(RUN_FOLDER)' NOTES=$(if $(2),1) \
 	  RUN_ALONE='$(strip $(call timed_tests,$(patsubst $(TEST_OBJ)/%,%,$(1))))' \
 	  GCOVR=$(if $(2),1) GCOV_TOOL='$(filter-out gcov,$(2))' \
 	  SOLIBRE_IMAGE_ID='$(SOLIBRE_IMAGE_ID)' TEST_DATA_SUM='$(TEST_DATA_SUM)' \
@@ -2247,13 +2244,6 @@ src=$$1 config=$$2; shift 2; here=$$(pwd); cp -a "$$src/." "$$STORE_BUILD/" && c
     LOADER := $(call library_bundle,$(MUSL_BUNDLE),$(MUSL_ABI_MAJOR))/ld-musl-$(ARCH).so.1
     TARGET_LDFLAGS := --ld-path=$(BINUTILS_LD) -Wl,--dynamic-linker=$(LOADER) \
         -static-libgcc -Wl,--enable-new-dtags -Wl,--as-needed
-    # The link flags a program of ours gets: the runtime's bundle folder is its
-    # runpath. Read from here by the tests of the toolchain.
-    .PHONY: _print-target-link-flags
-    _print-target-link-flags:
-	$(info $(TARGET_LDFLAGS) $(call runpath_flags,$(LIBCXX_BUNDLE)))
-	@:
-
     # -Wl,-rpath of the library bundle folders of the given bundle ids, and
     # -Wl,-rpath-link of their build/obj/bundles folders, where the linker
     # reads what those libraries need. $(call runpath_flags,<bundle id>...)
@@ -3488,6 +3478,11 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
 	$(call program_link,$@,$(SPEED_OBJ)/text-area-speed) $(TEST_CXX) $(SPEED_FLAGS) \
 		$(SPEED_UNITS) $(NATIVE_UNICODE_LIBS) $(NATIVE_TEXT_LIBS) $(TEST_CXX_LINK)
 
+    # Builds the program alone, so the audit builds it with every processor
+    # before it runs it at the timed check's priority.
+    .PHONY: _text-area-speed-build
+    _text-area-speed-build: $(call stamped,speed-text-area-speed).key
+
     .PHONY: _text-area-speed
     _text-area-speed: $(call stamped,speed-text-area-speed).key
 	$(SPEED_OBJ)/text-area-speed
@@ -3501,6 +3496,9 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
         $(call missing,$(SPEED_OBJ)/sheet-speed)
 	$(call program_link,$@,$(SPEED_OBJ)/sheet-speed) $(TEST_CXX) $(SPEED_FLAGS) \
 		$(SHEET_SPEED_UNITS) $(NATIVE_UNICODE_LIBS) $(NATIVE_TEXT_LIBS) $(TEST_CXX_LINK)
+
+    .PHONY: _sheet-speed-build
+    _sheet-speed-build: $(call stamped,speed-sheet-speed).key
 
     .PHONY: _sheet-speed
     _sheet-speed: $(call stamped,speed-sheet-speed).key
@@ -3715,12 +3713,19 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
 	$(file >$@.new,$(CXX_TARGET) $(GUICHECK_CXXFLAGS))
 	$(INSTALL_NEW)
 
+    # Lints each source given with clang-tidy, one a processor, through the
+    # gate's cache script, which skips a source found clean before with the
+    # same inputs when TIDY_CACHE names the cache. The compiler's arguments
+    # follow the call. A function of $(call), so expanded when called.
+    edge_tidy = printf '%s\n' $(1) | xargs -P "$$(nproc)" -I{} \
+        sh scripts/lib/clang-tidy-with-cache.sh {}
+
     # The audit's lint of gui-check's edges, every source outside core/, which
     # read the libraries' headers and which the gate cannot compile natively:
     # clang-tidy with the flags every object gets and the target's config,
     # and Cppcheck with the include folders. The core is linted by the gate.
     GUICHECK_EDGE_SOURCES = $(filter-out $(GUICHECK_SRC_DIR)/core/%,$(GUICHECK_SOURCES))
-    GUICHECK_TIDY = clang-tidy-18 --quiet $(GUICHECK_EDGE_SOURCES) -- \
+    GUICHECK_TIDY = $(call edge_tidy,$(GUICHECK_EDGE_SOURCES)) \
         --config=$(CURDIR)/$(SETTINGS)/target-cxx.cfg $(CXX_LANGUAGE) \
         $(CXX_WARNINGS) -O2 $(GUICHECK_CXXFLAGS)
     GUICHECK_CPPCHECK = cppcheck --std=c++20 --language=c++ --quiet \
@@ -3817,7 +3822,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     # target's config, and Cppcheck with the include folders.
     DISPLAY_EDGE_SOURCES = $(DISPLAY_CORE_SRC_DIR)/main.cc $(DISPLAY_CORE_SRC_DIR)/display.cc \
         $(wildcard $(DISPLAY_CORE_SRC_DIR)/devices/*.cc)
-    DISPLAY_TIDY = clang-tidy-18 --quiet $(DISPLAY_EDGE_SOURCES) -- \
+    DISPLAY_TIDY = $(call edge_tidy,$(DISPLAY_EDGE_SOURCES)) \
         --config=$(CURDIR)/$(SETTINGS)/target-cxx.cfg $(CXX_LANGUAGE) \
         $(CXX_WARNINGS) -O2 $(DISPLAY_CXXFLAGS)
     # Cppcheck's check for functions nothing calls reads the whole program, which

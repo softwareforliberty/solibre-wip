@@ -7,15 +7,14 @@ import fcntl
 import os
 import shutil
 import signal
-import subprocess
 import tempfile
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
 from types import FrameType
 from typing import TextIO
 
-from tools.store.errors import CommandNotFoundError, StoreError
+from tools.store.errors import StoreError
 
 LOCKS = "locks"
 STAGE = "stage"
@@ -82,31 +81,6 @@ def try_locked(store: Path, name: str) -> Iterator[bool]:
             yield False
             return
         yield True
-
-
-def lock(store: Path, name: str, command: Sequence[str]) -> int:
-    """Run a command while holding the store's lock of that name.
-
-    A second process asking for the same lock waits until the first one's
-    command ends, so only one of them does the work behind the lock.
-
-    Args:
-        store: The store's folder.
-        name: The lock's name, one path component.
-        command: The command and its arguments.
-
-    Returns:
-        The command's exit status.
-
-    Raises:
-        StoreError: If the name is not one path component.
-        CommandNotFoundError: If the command cannot be started.
-    """
-    with locked(store, name):
-        try:
-            return subprocess.run(command, check=False).returncode  # noqa: S603
-        except FileNotFoundError as err:
-            raise CommandNotFoundError(f"cannot run {command[0]}") from err
 
 
 def entry_path(store: Path, kind: str, key: str) -> Path:

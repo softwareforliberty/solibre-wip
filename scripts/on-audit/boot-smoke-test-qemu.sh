@@ -1010,6 +1010,12 @@ main() {
     print_log UEFI "${scratch}/uefi.log"
     print_log 'scale 2' "${scratch}/scale2.log"
     print_log direct "${scratch}/direct.log"
+    # What QEMU said on stderr, such as why it would not start, which the
+    # serial logs can't show.
+    if [[ -s "${scratch}/qemu.err" ]]; then
+      printf -- '--- QEMU errors ---\n'
+      cat -- "${scratch}/qemu.err"
+    fi
     echo "SMOKE TEST FAILED"
     exit 1
   fi

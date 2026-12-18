@@ -6,6 +6,7 @@ the form of its listing.
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -35,7 +36,7 @@ def harnesses() -> list[Harness]:
 
 
 def build(list_file: Path) -> set[str]:
-    """Build every harness, going on past one that fails to build.
+    """Build every harness, a job for each processor, going on past a failure.
 
     Make's own output goes to stderr, where a failed check shows it.
 
@@ -50,7 +51,8 @@ def build(list_file: Path) -> set[str]:
         MakeError: If make cannot be run.
     """
     list_file.write_text("", encoding="utf-8")
-    _run(["make", "-k", "-s", "_fuzz-programs", f"FUZZ_BUILT={list_file}"])
+    jobs = f"-j{os.cpu_count() or 1}"
+    _run(["make", jobs, "-k", "-s", "_fuzz-programs", f"FUZZ_BUILT={list_file}"])
     return set(list_file.read_text(encoding="utf-8").split())
 
 
