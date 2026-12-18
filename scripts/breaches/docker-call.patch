@@ -4,8 +4,8 @@ Reads: scripts/check-lines.sh
 diff --git a/scripts/by-hand/prune-gone-checkout-instances.sh b/scripts/by-hand/prune-gone-checkout-instances.sh
 --- a/scripts/by-hand/prune-gone-checkout-instances.sh
 +++ b/scripts/by-hand/prune-gone-checkout-instances.sh
-@@ -364,3 +364,4 @@
+@@ -361,3 +361,4 @@
  . "$(dirname -- "$0")/../lib/script-log.sh"
  script_log_start "$@"
- run_timed prune-checkouts main "$@"
+ main "$@"
 +docker volume rm some-volume

@@ -1,18 +1,19 @@
 # shellcheck shell=sh
 #
-# The start and end lines a POSIX sh script prints, on stderr, in the format
-# of the Bash scripts' step times (step-timing-and-reports.sh), in two ways:
+# The start and end lines a POSIX sh script prints, on stderr, around one of
+# its steps, in the format of the gate's step times
+# (step-timing-and-reports.sh):
 #
 # When:    whenever a script below needs it; never run alone by a person.
 # How:     sourced (POSIX sh).
-# Used by: scripts/image-build/build-dev-image.sh, scripts/prune-checkouts.sh.
+# Used by: scripts/image-build/build-dev-image.sh.
 #
-#   [2026-12-02 02:34:05] start: prune-checkouts
-#   [2026-12-02 02:34:09] ok: prune-checkouts (4 s)
+#   [2026-12-02 02:34:05] start: docker build
+#   [2026-12-02 02:34:09] ok: docker build (4 s)
 #
-# run_timed times a script's whole run: the script sources this file and ends
-# with run_timed <name> main "$@". step_timed times one command inside a
-# script and returns its status, as build-dev-image.sh times each docker build.
+# step_timed times one command inside a script and returns its status, as
+# build-dev-image.sh times each docker build. A script's whole run gets its
+# start and end lines from script-log.sh.
 #
 # Guides: languages/SH
 
@@ -48,23 +49,4 @@ step_timed() {
   "$@" || _step_status=$?
   _timed_end "${_step_name}" "${_step_status}" "${_step_started}"
   return "${_step_status}"
-}
-
-# Runs a command in a subshell, between its start and end lines on stderr,
-# and exits with its status. The subshell sets errexit itself: in an "if" or
-# "||" the shell would turn it off for the command.
-run_timed() {
-  _timed_name=$1
-  shift
-  _timed_started=$(date +%s)
-  _timed_start "${_timed_name}"
-  set +e
-  (
-    set -e
-    "$@"
-  )
-  _timed_status=$?
-  set -e
-  _timed_end "${_timed_name}" "${_timed_status}" "${_timed_started}"
-  exit "${_timed_status}"
 }

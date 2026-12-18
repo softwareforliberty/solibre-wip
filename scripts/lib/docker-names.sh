@@ -8,8 +8,8 @@
 # When:    whenever a script below needs it; never run alone by a person.
 # How:     sourced.
 # Used by: lib/instance/instance.bash, scripts/image-build/build-dev-image.sh,
-# scripts/check,
-#          scripts/check-cleanup, scripts/by-hand/prune-gone-checkout-instances.sh, the Makefile.
+#          scripts/check, scripts/check-cleanup,
+#          scripts/by-hand/prune-gone-checkout-instances.sh.
 #
 # Guides: languages/SH
 

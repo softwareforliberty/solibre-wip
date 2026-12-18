@@ -11,7 +11,7 @@
 # When:    whenever a script below needs it; never run alone by a person.
 # How:     run (sh), prints names.
 # Used by: lib/instance/internal/vendor.bash (every step that mounts vendor
-#          folders), scripts/prune-checkouts.sh.
+#          folders), scripts/by-hand/prune-gone-checkout-instances.sh.
 #
 #   vendor/<pkg>@<VERSION>-<hash>
 #

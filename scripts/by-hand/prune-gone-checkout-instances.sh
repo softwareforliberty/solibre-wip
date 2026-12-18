@@ -1,5 +1,4 @@
 #!/bin/sh
-# shellcheck disable=SC2329 # run_timed runs main, which ShellCheck can't see.
 #
 # Task: removes the Docker instances of checkouts that no longer exist
 #
@@ -55,8 +54,6 @@ readonly PYTHON='/opt/solibre-python/bin/python'
 INSTANCE_SCRIPTS=${HERE}/..
 # shellcheck source=scripts/lib/docker-names.sh
 . "${HERE}/../lib/docker-names.sh"
-# shellcheck source=scripts/lib/time-lines-for-sh.sh
-. "${HERE}/../lib/time-lines-for-sh.sh"
 # shellcheck source=scripts/lib/remove-what-a-run-made.sh
 . "${HERE}/../lib/remove-what-a-run-made.sh"
 
@@ -357,10 +354,10 @@ main() {
     || script_fail 'something could not be removed: see the lines above'
 }
 
-# The cleanup is this shell's, not the subshell of run_timed's, so an end of
-# the script by a signal removes the scratch folder.
+# The cleanup's trap prints the script's end line too, and removes the scratch
+# folder however the script ends.
 cleanup_init
 # shellcheck source=scripts/lib/script-log.sh
 . "$(dirname -- "$0")/../lib/script-log.sh"
 script_log_start "$@"
-run_timed prune-checkouts main "$@"
+main "$@"
