@@ -8,7 +8,7 @@
 # written again, and in a checkout whose folders are all in the store nothing
 # is downloaded or written.
 #
-# When:    during make, before a build needs a vendor package's sources.
+# When:    by hand, through make vendor; a build's own step fills them too.
 # How:     run (sh).
 # Started: the Makefile's vendor goal.
 #

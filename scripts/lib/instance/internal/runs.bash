@@ -404,7 +404,10 @@ _instance::remove() {
 # first, with R16's wait line, so it never empties the upper of a view another
 # gate copy's run has mounted. The gate view is left as it is: the next gate
 # copy's run reuses it, or empties it as it opens it (scripts/on-commit/gate.bash's
-# take_checkout_times). Arguments: none.
+# take_checkout_times). It mounts the view afresh, which empties its upper
+# and work folders, rather than empty the upper under a view that stays
+# mounted: through such a view, which the next command keeps (open-view
+# --keep), every write that copies a folder up fails with EIO. Arguments: none.
 _instance::empty_view() {
   local status=0
   [[ -n "${INSTANCE_VIEW}" && "${INSTANCE_VIEW}" != gate ]] || return 0
@@ -412,7 +415,7 @@ _instance::empty_view() {
     || return 0
   _instance::hold "${INSTANCE_VIEW}" exclusive "/work/${INSTANCE_VIEW}" \
     || return 1
-  _instance::empty_folder "${INSTANCE_VIEW}" || status=$?
+  _instance::setup open-view "${INSTANCE_VIEW}" || status=$?
   _instance::unhold "${INSTANCE_VIEW}" exclusive
   return "${status}"
 }

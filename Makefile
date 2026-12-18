@@ -93,13 +93,14 @@ all: build
 
 # Compile inside the container; artifacts land in build/ via the bind mount.
 .PHONY: build
-build: docker-image vendor
+build: docker-image
 	$(DOCKER) sh -c 'exec make -C /os -j$(or $(JOBS),"$$(nproc)") _compile'
 
 # Fetch the vendor packages whose folder the store lacks; with every folder in
 # the store, as when another checkout has fetched the same pins, nothing is
-# downloaded or written (R11). Every target whose container mounts the folders
-# depends on it (R47).
+# downloaded or written (R11). A target whose container mounts the folders
+# needs no `vendor` first: its step fills them as it opens, once a run (R47),
+# and a second step would only open the instance and ask the store again.
 .PHONY: vendor
 vendor: docker-image
 	sh scripts/during-make/vendor-fill-missing-folders.sh
@@ -129,7 +130,7 @@ update-fuzz-seeds: build
 # into build/docs/<bundle-id>/html/. It fails on a public declaration that has
 # no doc comment (config-service R77).
 .PHONY: docs
-docs: docker-image vendor
+docs: docker-image
 	$(DOCKER) sh -c 'cd /os && exec sh scripts/during-make/docs-build-api-pages-doxygen.sh'
 
 # The project's tests: for now, the headless boot.
@@ -151,7 +152,7 @@ docker-build:
 # Interactive shell inside the build container, with the vendor folders mounted
 # read-only.
 .PHONY: shell
-shell: docker-image vendor
+shell: docker-image
 	$(DOCKER_IT) /bin/bash
 
 # Removes the checkout's instance, its container and work volume, then build/;
@@ -961,10 +962,21 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     .PHONY: _paths
     _paths: $(PATHS_H) $(PATHS_MK)
 
-    $(PATHS_H) $(PATHS_MK) &: $(PATHS_INPUTS)
-	mkdir -p $(dir $(PATHS_H))
+    # Each output is installed only when its bytes change, as the identities'
+    # header is, so an edit of the file that leaves the paths as they were (a
+    # comment, a touch) rebuilds nothing that includes them. The stamp is
+    # spelled out: stamped and missing are defined further on, too late for a
+    # target here.
+    $(PATHS_H) $(PATHS_MK): $(OBJ)/stamps/paths
+	$(NO_COMMAND)
+
+    # FORCE while either output is gone, so a deleted one is made again.
+    PATHS_GONE := $(if $(wildcard $(PATHS_H)),$(if $(wildcard $(PATHS_MK)),,FORCE),FORCE)
+    $(OBJ)/stamps/paths: $(PATHS_INPUTS) $(PATHS_GONE)
+	mkdir -p $(dir $(PATHS_H)) $(dir $@)
 	$(PYBIN)/python -m tools.pathgen config/paths.kdl \
-		$(PATHS_H) $(PATHS_MK)
+		$(PATHS_H).new $(PATHS_MK).new
+	$(call INSTALL_TO,$(PATHS_H)) && $(call INSTALL_TO,$(PATHS_MK)) && touch $@
 
     # ── Tests ─────────────────────────────────────────────────────────────────
     # The init's C tests, then the generator's under coverage. There is no public
