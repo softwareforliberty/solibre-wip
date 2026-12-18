@@ -208,18 +208,95 @@ that should come to the front when its document is already open calls
 ## Show a dialog
 
 ```cpp
-auto asked = PromptDialog::Show(application, &window, "Delete",
-                                "Delete this item?", {"Cancel", "Delete"}, 0);
+auto asked = PromptDialog<bool>::Show(
+    application, std::ref(window), "Delete", "Delete this item?",
+    {{.title = "Cancel", .role = ButtonRole::kCancel, .value = std::nullopt},
+     {.title = "Delete", .role = ButtonRole::kDestructive, .value = true}});
 if (asked) {
-  asked->get().OnAnswered([&](std::size_t index) { if (index == 1) Delete(); });
+  handle = asked->get().Handle();
+  asked->get().OnAnswer([&](const std::optional<bool> &answer) {
+    if (answer) Delete();
+  });
 }
 ```
 
-The dialog is the window's: it closes when `window` closes, and when the user
-answers, after which `OnAnswered` runs in a later turn. `MessageDialog::Show`
-tells something with one button. A refused dialog (`kNotConnected`, or the
-display's error) is never shown and calls no handler, so treat it as the
-dialog's cancel.
+The dialog is the window's: it is kept above it and closes when `window`
+closes, and when the user answers, after which `OnAnswer` runs in a later
+turn with the value of the button pressed, or none for the cancel button and
+for Escape. `MessageDialog::Show` tells something with one button. A refused
+dialog (`kNotConnected`, or the display's error) is never shown and calls no
+handler. Keep the `Handle()` rather than a reference: `handle.Raise()` brings
+the dialog back to the front while it is open, and does nothing once it has
+gone.
+
+## Undo and redo
+
+```cpp
+UndoStack &stack = window.UndoStack();       // the window's own, made now
+auto edit = application.AddMenu("Edit");
+UndoStack::AddMenuItems(application, edit->get());   // Undo and Redo
+
+void Change(int to) {
+  const int before = count;
+  // Register first: nothing changes when the stack can't hold the step.
+  if (!window.UndoStack().Register("Count", [this, before] {
+        Change(before);                      // registers the step that redoes it
+        return UndoResult::kChanged;
+      })) {
+    return;
+  }
+  count = to;
+}
+```
+
+A step is a callable that reverses one change and gives `UndoResult::kChanged`,
+or `kNothing` when it found nothing to reverse, which drops the step. While
+Undo or Redo runs, the reversal registers the step that reverses it. The
+fields and text areas of a window with a stack join it by themselves, each run
+of typing one step. Group several changes into one step with `BeginGroup` and
+`EndGroup`, merge the steps of a repeated change with a `merge_id`, and bound
+the history with `SetLimit`. A document's stack is `Document::UndoStack()`:
+the document is edited exactly while the stack is not at its clean mark.
+
+## Choose the kind of a window
+
+```cpp
+// A window with the close button only, which can't be resized.
+WindowOptions options;
+options.resizable = false;
+options.minimum = {320, 160};
+auto options_window = application.CreateWindow("Options", {320, 160}, options);
+
+// A panel window: above its owner's app, hidden while the app is behind.
+auto inspector = application.CreatePanelWindow(std::ref(window), "Inspector",
+                                               {240, 200});
+inspector->get().OnClose([&] { inspector_open = false; return true; });
+```
+
+An ordinary window takes `WindowOptions`: its title-bar buttons, whether it
+resizes, and its least size. A panel window floats above all of its app's
+windows while the app is the focused app, hides while the app is in the
+background, closes with its owner, and closes on Escape or its close button
+(through `OnClose`, if one is set). A dialog is neither: it is an ordinary
+window kept above its owner. Ask a window already open for `Raise()` rather
+than making a second.
+
+## Run an app
+
+```cpp
+int main() {
+  Application application;
+  return RunApplication(application, "notes",
+                        [&] { return controller.Start().has_value(); },
+                        SayOnStandardError);
+}
+```
+
+`RunApplication` connects, calls the function that makes the first windows,
+and runs the loop, saying `notes: cannot connect to the display`,
+`notes: cannot make the window` or `notes: <cause>` on a failure. Make a
+document's window with `ShowDocumentWindow(application, title, size, minimum,
+build)`, which closes the window when `build` fails.
 
 ## Make a document app
 

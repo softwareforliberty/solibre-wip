@@ -77,3 +77,14 @@ which draws the sidebar and the list over a `Browser` and tells its owner when a
 document is activated. Text Editor's and Spreadsheet's Save and Open windows show the same folder list,
 so all three link `browse/` instead of copying it, and each names only its entry headers.
 Files' window is the toolbar, the status bar and the fields around a `FolderView`.
+
+## What the toolkit gives it
+
+Files keeps no modifier tracking of its own: a key and a click carry the modifier
+keys held at the time (`Key::modifiers`, `Click`), which the list's selection rules
+and the shortcuts read. The list's Home, End, Page Up and Page Down keys are the
+toolkit list's, paged by its visible height; type-ahead is opted into with
+`List::SetTypeAhead`. The toolbar, the path as a breadcrumb bar, the search field
+and the status bar are the toolkit's, and Empty Trash is a prompt dialog whose
+`DialogHandle` Files keeps, so a click that arrives as the dialog goes raises
+nothing dead.

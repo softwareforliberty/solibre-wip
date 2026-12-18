@@ -33,7 +33,8 @@ The close button and Super+W on an alert are Escape.
 
 ## Undo and redo
 
-Super+Z undoes and Super+Shift+Z redoes, up to 100 steps for each window. Letters
+Super+Z undoes and Super+Shift+Z redoes, up to 100 steps for each window, and the
+Edit menu's `Undo` and `Redo` do the same, naming the step. Letters
 typed one after another with no other key and no pause of a second are one step.
 
 ## Work in many windows

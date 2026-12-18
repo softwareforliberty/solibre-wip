@@ -587,6 +587,64 @@ step_app_about() {
     about-demo
 }
 
+# R62, R65: a click on the demo's `Parts` tab shows its parts.
+step_demo_parts() {
+  local deadline
+  smoke::windows || return 1
+  smoke::click_demo_box tab-parts || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::desktop_matches demo-parts "$(smoke::left "${deadline}")"
+}
+
+# R12, R65: `Show Dialog` opens a dialog, and a click on the `Parts` tab's
+# toolbar leaves it above the demo's window.
+step_dialog_above() {
+  local deadline
+  smoke::click_demo_box show-dialog || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::await_title "Delete Sample" "$(smoke::left "${deadline}")" || return 1
+  smoke::click_demo_box toolbar || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::desktop_matches dialog-above "$(smoke::left "${deadline}")"
+}
+
+# R11, R65: Escape closes the dialog; `Show Inspector` opens a panel window,
+# which shows while the demo is focused, goes from the screen when Files is
+# focused and shows again with the demo.
+step_panel_hides() {
+  local deadline
+  qmp::key esc || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::await_state "Delete Sample" gone "$(smoke::left "${deadline}")" \
+    || return 1
+  smoke::click_demo_box show-inspector || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::await_title Inspector "$(smoke::left "${deadline}")" \
+    && smoke::desktop_matches panel-shown "$(smoke::left "${deadline}")" \
+    || return 1
+  smoke::click_desktop tile-files || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::desktop_matches panel-hidden "$(smoke::left "${deadline}")" \
+    || return 1
+  smoke::click_desktop tile-demo || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::desktop_matches panel-shown "$(smoke::left "${deadline}")"
+}
+
+# R57, R65: a click on `Count`, then Super+Z, undoes it: the count label
+# reads as before.
+step_demo_undo() {
+  local deadline x y
+  smoke::click_demo_box tab-basics || return 1
+  smoke::windows || return 1
+  read -r x y < <(smoke::demo_middle count) || return 1
+  smoke::click_at "${x}" "${y}" || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::desktop_matches demo-counted "$(smoke::left "${deadline}")" || return 1
+  smoke::super z || return 1
+  smoke::desktop_matches demo-undone "$(smoke::left "${deadline}")"
+}
+
 #######################################
 # Read the place of the topmost window of Files: the last in the record, which
 # lists windows from the bottom to the top, titled Home, Documents or

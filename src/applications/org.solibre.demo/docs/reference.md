@@ -3,8 +3,14 @@
 ## The window
 
 Titled `Toolkit Demo`, 560 by 640 units, at least 360 by 480, resizable. The root
-is a column with the card's padding and gap. The app's manifest is
-`app id="org.solibre.demo" name="Toolkit Demo" entry="demo" icon="demo"`.
+is a tab view with no padding, of two tabs, `Basics` (selected first) and `Parts`.
+The app's manifest is
+`app id="org.solibre.demo" name="Toolkit Demo" entry="demo" icon="demo"`, with the
+About values the toolkit's About window shows.
+
+### `Basics`
+
+A column with the card's padding and gap:
 
 | Part | Content |
 | --- | --- |
@@ -17,6 +23,26 @@ is a column with the card's padding and gap. The app's manifest is
 | Freeze | `Freeze for 10 seconds` |
 | Progress | an indeterminate progress bar |
 | List | 1,000 rows, `Row 1` to `Row 1000`, each 28 units high |
+
+### `Parts`
+
+A column with no gap: a toolbar, a body that takes the rest, and a status bar.
+
+| Part | Content |
+| --- | --- |
+| Toolbar | a `Pop-up` button, which opens a pop-up menu of `First`, `Second`, a separator and a disabled `Third`; a search field that takes the rest; an edge line below |
+| Breadcrumb bar | `Home`, `Documents`, `Projects`, `Solibre`, `Notes`, at most 4 shown |
+| Separator | a line |
+| Icons | the demo's app icon, 48 units, and an icon tile of it, filled `dock.running`, which a click leaves as it is |
+| Windows | `Show Inspector` (a panel window, 240 by 200, holding `Count: <n>`), `Show Dialog` (a prompt, `Delete the sample item?`, with `Cancel` and a destructive `Delete`) |
+| Options | `Show Options Window`: a 320 by 160 window with the close button only, which can't be resized |
+| Link | `solibre.example`, which tracks being visited and does nothing else |
+| Status bar | `Answer: <answer>, search: <text>`: the pop-up menu's or the dialog's last answer (`none` when nothing is chosen) and the search field's text |
+
+A `Show` button whose window is open raises that window instead of making
+another. `Count` registers an undo step `Count`, and the fields of `Basics` join
+the window's undo stack; the app's `Edit` menu holds the ready-made `Undo` and
+`Redo`.
 
 ## Keys
 

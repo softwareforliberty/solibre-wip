@@ -8,7 +8,11 @@ shaping, with right-to-left scripts), the buttons and fields react while the
 app is frozen (they are the worker's), the list builds only the rows in view,
 the progress bar moves without the app, and the not-responding mark and the
 dimmed window show how the display treats an app that stops answering or is
-gone.
+gone. The `Parts` tab shows the parts every app gets from the toolkit, and the
+windows they open: a panel window that floats above its app's windows and hides
+while another app is in front, a dialog kept above its owner, and a window with
+only the title-bar buttons it asks for. It is a tab view rather than a scrolling
+page because the `Basics` list already grows to the window's height.
 
 ## Why the freeze is a button
 

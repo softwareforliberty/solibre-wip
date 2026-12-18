@@ -491,12 +491,17 @@ desktop and later GUI tasks, and the developer through `make run` and
   windows close as scene-workers R40 and R41 say.
   Now: text-editor R11: the text area's behaviours of R2 to R10 and R45
   also go on.
+  Now: toolkit-parts R11, R12: its panel windows and dialogs stay where the
+  display holds them, and a panel window stays hidden while the app is not
+  the focused app.
 - **R50:** The cursor is the arrow, but over a resize area the core draws
   the two-headed arrow of [Cursors](#cursors) for its edge or corner, kept
   during the resize, and over an enabled field the worker's `cursor` `text`
   makes it the I-beam.
   Now: text-editor R4: also over an enabled text area but for its scroll
   bar.
+  Now: toolkit-parts R74: over an enabled link the worker's `cursor`
+  `pointer` makes it the pointing hand of [Cursors](#cursors).
 
 ### Toolkit
 
@@ -553,6 +558,9 @@ desktop and later GUI tasks, and the developer through `make run` and
   character (R35); its freeze button blocks the event loop for
   10 seconds; it supplies the list rows the worker wants; and closing the
   window exits 0.
+  Now: toolkit-parts R57, R62, R75: it runs through `RunApplication`; its
+  count button registers the undo step `Count`; the `Parts` tab and its
+  windows are [Demo window](#demo-window)'s.
   Now: desktop R46, R58: closing the window no longer exits the demo; on
   `reopen` it opens its window again in its initial state.
 - **R59:** The demo uses only the toolkit's public API.
@@ -858,6 +866,7 @@ Now: desktop R67: also `menu-bar`, `menu`, `menu-item` and `toolbar`.
 
 Now: text-editor (Accessibility roles): also `text-area`.
 Now: system-settings R14: also `switch`.
+Now: toolkit-parts R72: also `link`.
 
 Now: spreadsheet R35: also `grid`.
 
@@ -917,6 +926,9 @@ Damage gains: a resize damages the frame before and after; the mark, the
 title bar.
 
 ### Cursors
+
+Now: toolkit-parts R74 (Cursors): also the pointing hand, a smooth curved
+shape in `cursor.fill` with a `cursor.border`, over an enabled link.
 
 Drawn as the arrow is, `cursor.fill` with a 1-unit `cursor.border`,
 centred on the hotspot: the horizontal, vertical and two diagonal
@@ -983,6 +995,12 @@ the content `grow` 1, which the app may change.
 ### Demo window
 
 Now: desktop R57: titled `Toolkit Demo`.
+
+Now: toolkit-parts R62, R57 (Demo window): the root is a tab view, with no
+padding, of `Basics`, the column below, and `Parts`, which shows the parts
+every app shares and opens a panel window, a dialog and a window with the
+title-bar options; `Count` registers an undo step and the Edit menu holds
+Undo and Redo.
 
 Titled `Demo`, 560 × 640 units, minimum 360 × 480, resizable. The root is a
 column with padding `card.padding`, gap `card.gap`, fill `card.fill`:
@@ -1080,7 +1098,16 @@ As scene-workers', at scale 1 unless the row says.
 | `demo narrow` | the demo's window resized to 360 × 480 |
 | `demo scale 2` | the demo's window at scale 2; it also writes `demo-boxes.txt` from its layouts at 560 × 640 and 360 × 540 ([Smoke test](#smoke-test)) |
 
+Now: toolkit-parts R62, R64 (Reference cases): `demo light`, `demo dark`,
+`demo narrow` and `demo scale 2` are retaken with the tab strip, `Basics`
+selected, and `demo-boxes.txt` is rewritten from it; `parts`, `parts narrow`,
+`pop-up menu`, `about window`, `destructive dialog` and `empty trash` are new.
+
 ### Smoke test
+
+Now: toolkit-parts R65 (Smoke test): the demo's references are retaken below
+the tab strip, and four rows follow `app about`: `demo parts`, `dialog above`,
+`panel hides` and `demo undo`.
 
 Boot 2's rows, after `frame time at scale 2`, which now clicks the demo's
 `Count` button where it clicked the window on top, and checks the record's
@@ -1343,3 +1370,4 @@ None.
 | 2026-12-17 | Theme additions | A `Now: toolkit-parts` line: seven more required colour roles, and the tokens `danger`, `danger-hover`, `danger-press`, `link`, `link-visited` | toolkit-parts R28, R38, R72 (build batch 5, entry 5.7). Unattended decision: the hover and pressed fills are tokens of their own, as `accent-hover` is, not a computed mix; not chosen: a role syntax with a shade. |
 | 2026-12-17 | Toolkit API | `Now: toolkit-parts` notes: the helpers (R36), `Label::Body` and `Styled` (R18), and the optionals audit (R37): `Container::Remove`, `DocumentController::Start`, `BundleFolder`, `Environment::bundle`, `FoundAppInfo::icon` and `MenuItemInfo::title` | toolkit-parts R18, R36, R37 (build batch 5) |
 | 2026-12-17 | Toolkit API | `Now: toolkit-parts` notes: `List` gains a selected row, `OnSelected`, keys and type-ahead (R6 to R8), and `Application::Watch` (R17) | toolkit-parts R6, R7, R8, R17 (build batch 5) |
+| 2026-12-18 | R49, R50, R58, Accessibility roles, Cursors, Demo window, Reference cases, Smoke test | `Now: toolkit-parts` lines: panel windows and dialogs, the pointing hand, the `link` role, the demo's tab view, undo and run, the new and retaken reference cases and the four smoke rows | builder (batch 9): toolkit-parts R2 |

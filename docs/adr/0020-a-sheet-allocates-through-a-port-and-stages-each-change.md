@@ -1,6 +1,6 @@
 # 20. A sheet allocates through a port and stages each change
 
-Status: amended by 0025 (each undo step keeps what its change displaced)
+Status: amended by 0025 (each undo step keeps what its change displaced) and 0026 (the port and containers are the toolkit's)
 and 0026 (the port and containers are the toolkit's)
 
 A commit, clear, undo or redo Spreadsheet can't hold must leave every

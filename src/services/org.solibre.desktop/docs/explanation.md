@@ -55,3 +55,13 @@ in every app; that is left for a later task.
 Minimising, hiding, arranging or pinning tiles, notifications, a clock and status
 items, keyboard navigation of the menus and submenus are not part of this desktop.
 The [spec](../../../../docs/specs/desktop/spec.md) lists them.
+
+## Panel windows and dialogs
+
+An app's panel windows (an inspector, a tool palette) float above all of its own
+app's windows while the app is the focused app, and the desktop hides them, in
+place, while another app is focused; the bar, the dock and the menus stay above
+them. A dialog is an ordinary window the display keeps directly above its owner,
+so it never ends up behind it, and it takes part in the stack as any window does.
+The dock's tiles are the toolkit's `IconTile`, the same icon the About window
+shows through `AppIcon`.

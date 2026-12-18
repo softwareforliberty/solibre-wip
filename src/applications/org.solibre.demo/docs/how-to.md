@@ -30,3 +30,12 @@ areas. The window is resizable down to 360 by 480 units.
 `UPDATE_REFERENCES=1 make smoke-test` writes the smoke test's demo references
 again. Read each image before you commit it: a pass line does not prove the
 screen.
+
+## Try the panel window, the dialog and undo
+
+Open the `Parts` tab. `Show Inspector` opens a panel window with the count;
+click another app's tile and the panel hides, and it comes back with the demo.
+`Show Dialog` opens a dialog above the demo's window, which its owner can't be
+raised over; `Cancel` and Escape answer `none`, `Delete` answers `Delete`, and
+the status bar says which. In `Basics`, `Count` and then Super+Z (or `Edit`,
+`Undo Count`) counts back.

@@ -1005,6 +1005,10 @@ toolkit-demo's Component docs say.
 
 ### Reference cases
 
+Now: toolkit-parts R64 (Reference cases): `about` shows About Solibre only, and
+the cases of toolkit-parts' Reference cases are new; every other case keeps
+its look.
+
 | Case | Draws |
 | --- | --- |
 | `menu bar` | 1280 × 200: the bar with the demo focused and its app menu open |
@@ -1016,6 +1020,12 @@ toolkit-demo's Component docs say.
 | `desktop scale 2` | 1280 × 800 units, the smoke boot's screen, at scale 2: the bar, the dock and Files' window; writes `desktop-boxes.txt`, each tile, bar title and menu item by name. Now: text-editor R40: the dock has three tiles, Files, Text Editor and the demo in dock order, and the boxes file names `tile-text-editor` too. Now: system-settings R29: four tiles, Files, System Settings, Text Editor and the demo, and the boxes file names `tile-system-settings` too. Now: spreadsheet R43: five tiles, Files, Spreadsheet, System Settings, Text Editor and the demo, and the boxes file names `tile-spreadsheet` too |
 
 ### Smoke test
+
+Now: toolkit-parts R65 (Smoke test): `about-demo` is the demo's own window, and
+every reference showing the bar while the demo is focused, `focus-demo`,
+`app-menu`, `hung-menu` and `frozen-menu`, reads `Toolkit Demo  Edit`;
+`desktop-boxes.txt` is unchanged. Four rows follow `app about`: `demo parts`,
+`dialog above`, `panel hides` and `demo undo`.
 
 Now: text-editor R41: before boot 2's rows the smoke test writes `notes.txt` in the user's downloads, and after `app about` boot 2 has Text Editor's rows `editor open`, `editor typing`, `editor hung typing`, `editor save` and `editor quit`; every reference showing the dock shows its third tile.
 
@@ -1333,3 +1343,4 @@ None.
 | 2026-12-17 | R45, Dock | `Now: toolkit-parts R29, R30` lines: the dock's tiles are `IconTile`s over `AppIcon`, and the generic `app` icon is the toolkit's | toolkit-parts R29, R30 (build batch 7, entry 7.2) |
 | 2026-12-17 | R39, About windows, Reference cases, Toolkit API | `Now: toolkit-parts R32, R34` lines: only About Solibre is the desktop's window, an app's `About <name>` is `Desktop::ShowAbout(app)` and disabled while the app is gone, the `about` case shows About Solibre alone | toolkit-parts R32, R33, R34 (build batch 7, entry 7.3) |
 | 2026-12-17 | Edition layout | `Now: toolkit-parts R29` line: the generic app icon's two rasters move from the desktop's `icons/` to the toolkit's bundle | toolkit-parts R29 (build batch 6, entry 6.7) |
+| 2026-12-18 | Reference cases, Smoke test | `Now: toolkit-parts` lines for the retaken demo references, the four new boot 2 rows and `about` | builder (batch 9): toolkit-parts R2 |

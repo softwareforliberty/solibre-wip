@@ -25,6 +25,15 @@ is one for Text Editor. Asking for one that is shown raises it.
 Close Window, Save and Save As are disabled while no document window has had the
 focus.
 
+## The Edit menu
+
+| Item | Key | Does |
+| --- | --- | --- |
+| Undo | Super+Z | undoes the last step of the document that last had the focus; `Undo <step>` names it |
+| Redo | Super+Shift+Z | redoes it |
+
+Both are disabled while there is no step to undo or redo.
+
 ## Keys
 
 | Key | Does |
@@ -71,7 +80,7 @@ A press puts the caret there, two presses select a word and three a paragraph.
 | --- | --- |
 | A text | none but memory |
 | Text areas in a window | 4 |
-| Undo steps | 100 |
+| Undo steps | 100 for each window, kept by the worker's text history |
 | Windows | the display's 256, and its 64 MiB of window pixels |
 
 ## Messages

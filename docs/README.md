@@ -84,6 +84,11 @@ Why the system is built as it is, one record for each decision, in `adr/`:
 - [0020 A sheet allocates through a port and stages each change](adr/0020-a-sheet-allocates-through-a-port-and-stages-each-change.md)
 - [0021 UI parts apps share go in the toolkit](adr/0021-ui-parts-apps-share-go-in-the-toolkit.md)
 - [0022 Documents are a toolkit layer modeled on AppKit](adr/0022-documents-are-a-toolkit-layer-modeled-on-appkit.md)
+- [0023 A value that may be absent is an optional](adr/0023-a-value-that-may-be-absent-is-an-optional.md)
+- [0024 The core stacks windows in layers, with owned windows above their owner](adr/0024-the-core-stacks-windows-in-layers-with-owned-windows-above-their-owner.md)
+- [0025 Undo is a toolkit stack; text history stays in the worker](adr/0025-undo-is-a-toolkit-stack-text-history-stays-in-the-worker.md)
+- [0026 The memory port and the owned descriptor are toolkit headers](adr/0026-the-memory-port-and-owned-descriptor-are-toolkit-headers.md)
+- [0027 The scene worker builds pop-up menus from their items](adr/0027-the-scene-worker-builds-pop-up-menus-from-their-items.md)
 
 ## Specs
 
@@ -124,5 +129,6 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [spreadsheet](specs/spreadsheet/)
 - [text-editor](specs/text-editor/)
 - [toolkit-demo](specs/toolkit-demo/)
+- [toolkit-parts](specs/toolkit-parts/)
 - [two-instances](specs/two-instances/)
 - [vendor-sbom](specs/vendor-sbom/)

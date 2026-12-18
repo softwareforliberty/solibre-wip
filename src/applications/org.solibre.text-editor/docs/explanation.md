@@ -2,12 +2,19 @@
 
 ## What it is
 
-Text Editor is a small app over the toolkit. It holds no text itself: a document's
-text lives in a `TextArea`, and the display's scene worker edits it, so typing goes
-on while Text Editor itself is busy or even stopped. Text Editor hears of each edit
-afterwards, compares the text with the text last saved, and puts ` — Edited` in the
-title when they differ. Typing a letter and deleting it again leaves the document
-unedited.
+Text Editor is a small app over the toolkit's document layer. It holds no text
+itself: a document's text lives in a `TextArea`, and the display's scene worker
+edits it, so typing goes on while Text Editor itself is busy or even stopped.
+Each document is a `TextDocument`, a `toolkit::Document` that reads and writes
+the text and shows it in a window holding the text area; the toolkit's
+`DocumentController` owns the windows, the File menu, saving, closing and
+quitting, and `run_text_editor` is the few lines that start it.
+
+The text area's edits join the document's undo stack, and the document is
+edited exactly while that stack is not at its clean mark, which a save sets:
+` — Edited` shows in the title after an edit that is not undone. Typing a letter
+and undoing it leaves the document unedited, but typing it and deleting it again
+is two steps, and leaves ` — Edited`, as it does for any Solibre document.
 
 ## A huge text
 
@@ -23,8 +30,8 @@ whole paragraph.
 
 ## Reading a file
 
-The core of Text Editor decides what a read means; a small system layer does the
-reading. It opens without following a link and without waiting on a pipe, refuses
+The core of Text Editor decides what a read means (`core/document_text`); the
+toolkit's `SystemDocumentFiles` does the reading. It opens without following a link and without waiting on a pipe, refuses
 anything that is not a regular file, and reads into one block that it grows as
 needed, so a file larger than memory is an alert, not a crash. The bytes are
 decoded in place: a CR LF or lone CR becomes one line feed, and the first line
@@ -39,8 +46,9 @@ is mode 0600, as the home folder's folders are 0700; a replaced file keeps its m
 
 ## The Save and Open windows
 
-They show Files' list of folders, from Files' `browse/` library, so a folder looks
-the same in both. The windows reach only the home folder and below.
+They are Files' `FolderChooser`, from Files' `browse/` library, which Spreadsheet
+uses too, so a folder looks the same in all three. The windows reach only the home
+folder and below.
 
 They also show the folders pinned in Files' sidebar after the places, a path bar
 above the list and Files' sort, without the Trash place or the Modified column. The
@@ -52,7 +60,6 @@ granted this config, or the pins moved to a shared app id, or it loses the pins.
 
 ## What it leaves out
 
-The clipboard (cut, copy and paste) and an Edit menu come in a task of their own, as
-do find and replace, line numbers, printing, autosave, reloading a file changed on
+The clipboard (cut, copy and paste) comes in a task of its own, as do find and replace, line numbers, printing, autosave, reloading a file changed on
 disk, other encodings and syntax colouring. Super+A does select all, since it needs
 no clipboard.
