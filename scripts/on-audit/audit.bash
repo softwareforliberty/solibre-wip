@@ -204,7 +204,7 @@ sheet_speed() {
 #   The make goal that builds it.
 build_for_timing() {
   # shellcheck disable=SC2016 # The step's shell expands it.
-  instance::step make -- sh -c 'make -s -j "$(nproc)" "$1"' sh "$1"
+  instance::step make -- sh -c 'make -s -j "$(sh scripts/lib/jobs-by-memory.sh compile)" "$1"' sh "$1"
 }
 
 # Runs a command at the front's priority and the default CPU weight, for a
@@ -389,7 +389,7 @@ run_programs() {
   # rebuilds them and marks them used, leaving the folder's others alone,
   # a job for each processor.
   # shellcheck disable=SC2016 # The step's shell expands these.
-  instance::step make -- sh -c 'make -s -j "$(nproc)" "$@"' sh \
+  instance::step make -- sh -c 'make -s -j "$(sh scripts/lib/jobs-by-memory.sh compile)" "$@"' sh \
     _c-test-programs PRUNE_BEFORE_BUILD= "TEST_PROGRAMS=${programs[*]}" \
     || return 1
   instance::step "${step_kind}" -- sh -c "${script}" sh "$(gate_folder)" \

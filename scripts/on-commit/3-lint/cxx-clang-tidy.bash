@@ -192,7 +192,8 @@ readonly CXX_LINT_INPUTS=(
 
 # Runs clang-tidy over the files after the "--", with the flags before it and
 # the program's folder, when there is one, as one more include folder. One
-# clang-tidy per file, as many at once as the container has processors, each
+# clang-tidy per file, as many at once as the processors and the free memory
+# allow (scripts/lib/jobs-by-memory.sh), each
 # through scripts/lib/clang-tidy-with-cache.sh, which skips a file that was
 # clean before with the same inputs, by content, in every run (lint-test-caches
 # R1).
@@ -217,7 +218,8 @@ cxx_lint_group() {
       sha256sum | cut -d " " -f 1)" || exit
     export SOLIBRE_IMAGE_ID
     printf "%s\n" ${SOURCES} |
-    xargs -P "$(nproc)" -I{} sh scripts/lib/clang-tidy-with-cache.sh {} "$@"'
+    xargs -P "$(sh scripts/lib/jobs-by-memory.sh tidy)" -I{} \
+      sh scripts/lib/clang-tidy-with-cache.sh {} "$@"'
   # A bundle's findings, which clang-tidy prints on stdout, are printed at
   # once as a failure of their own (step::report_now), so the gate's watch
   # hears of them while the other bundles are linted. tidy_used is

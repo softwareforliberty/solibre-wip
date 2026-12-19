@@ -144,7 +144,7 @@ main() {
     esac
     printf '%s\n' "${key}" >>"${TESTDIR}/${list}"
   done
-  xargs -r -P "${TEST_JOBS:-$(nproc)}" -I '{}' sh "$0" --one '{}' \
+  xargs -r -P "${TEST_JOBS:-$(sh "${0%/*}/../lib/jobs-by-memory.sh" test)}" -I '{}' sh "$0" --one '{}' \
     <"${TESTDIR}/together"
   # The timed ones last, with none of the run's other programs beside them.
   while IFS= read -r key; do

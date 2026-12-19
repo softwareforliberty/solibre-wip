@@ -232,9 +232,11 @@ Now: mutation-scope R36.
   the environment. Each host target that runs the container's make with
   `-j` (today `build`) passes `-j<JOBS>`; with `JOBS` unset or empty, the
   container's processor count (`nproc`), as today.
+  Now: memory-budget R1 (no more jobs than the free memory holds).
 - **R25:** The gate's `tests` check runs `make -j<JOBS> _test`, and every
   `make build` the audit runs builds with `JOBS` jobs; unset or empty, as
   today.
+  Now: memory-budget R1.
 
 Acceptance for R24 and R25: `make_jobs.bats` shows `-j4` with `JOBS=4`
 and `nproc` without it; stubbed-docker runs of the gate and the audit
@@ -357,3 +359,4 @@ None.
 | 2026-11-15 | R18, R21 | R18 also covers a helper failure for a listed folder that exists; R21 doubles the commas of the variable store's and the firmware code's paths in `-drive` as well as the disk's. | spec-reviewer 2 and 4, bug-reviewer 1 (rebuild-2): `make run` still broke on a comma in the path, through the variable store. |
 | 2026-12-05 | R5, R6, R15, R16, R17 | R5's suffix-free names in the main checkout and R6's names with S are replaced by two-instances R2 and R42; R15 and R16 by R30; R17's orphaned volumes and images by R31; its out-of-scope line keeping `scripts/checkout-id.sh` and its test folders unchanged by R44 (its Assumption's `<hash6>` still hashes the path as `checkout-suffix.sh` does). | two-instances R43. |
 | 2026-12-13 | R1–R4, R6, R20–R25 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
+| 2026-12-19 | R24, R25 | Each gains `Now: memory-budget R1.` (with `JOBS` unset, the job count is the processors or what the free memory holds, whichever is less) | memory-budget R4 |

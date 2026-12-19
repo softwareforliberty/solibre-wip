@@ -111,6 +111,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [gate-speed-3](specs/gate-speed-3/)
 - [gui-toolchain](specs/gui-toolchain/)
 - [lint-test-caches](specs/lint-test-caches/)
+- [memory-budget](specs/memory-budget/)
 - [mutation-build-reuse](specs/mutation-build-reuse/)
 - [mutation-scope](specs/mutation-scope/)
 - [mutation-scope-narrow](specs/mutation-scope-narrow/)

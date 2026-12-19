@@ -94,7 +94,7 @@ all: build
 # Compile inside the container; artifacts land in build/ via the bind mount.
 .PHONY: build
 build: docker-image
-	$(DOCKER) sh -c 'exec make -C /os -j$(or $(JOBS),"$$(nproc)") _compile'
+	$(DOCKER) sh -c 'exec make -C /os -j$(or $(JOBS),"$$(sh /os/scripts/lib/jobs-by-memory.sh compile)") _compile'
 
 # Fetch the vendor packages whose folder the store lacks; with every folder in
 # the store, as when another checkout has fetched the same pins, nothing is
@@ -3775,11 +3775,12 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
 	$(file >$@.new,$(CXX_TARGET) $(GUICHECK_CXXFLAGS))
 	$(INSTALL_NEW)
 
-    # Lints each source given with clang-tidy, one a processor, through the
+    # Lints each source given with clang-tidy, as many at once as the
+    # processors and the free memory allow (scripts/lib/jobs-by-memory.sh), through the
     # gate's cache script, which skips a source found clean before with the
     # same inputs when TIDY_CACHE names the cache. The compiler's arguments
     # follow the call. A function of $(call), so expanded when called.
-    edge_tidy = printf '%s\n' $(1) | xargs -P "$$(nproc)" -I{} \
+    edge_tidy = printf '%s\n' $(1) | xargs -P "$$(sh scripts/lib/jobs-by-memory.sh tidy)" -I{} \
         sh scripts/lib/clang-tidy-with-cache.sh {}
 
     # The audit's lint of gui-check's edges, every source outside core/, which

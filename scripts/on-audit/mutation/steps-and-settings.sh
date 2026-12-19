@@ -115,7 +115,9 @@ readonly MULL_PROGRAM="${MULL_KEY}"'set -eu
     built="${planned}"
   else
     echo built
-    make -C /os -s -j "${workers}" _c-test-programs TESTDIR="${work}" \
+    jobs="$(sh /os/scripts/lib/jobs-by-memory.sh compile)"
+    [ "${jobs}" -le "${workers}" ] || jobs="${workers}"
+    make -C /os -s -j "${jobs}" _c-test-programs TESTDIR="${work}" \
       TEST_OBJ="${obj}" PRUNE_BEFORE_BUILD= TEST_PROGRAMS="${program}" \
       TEST_CC="${cc}" TEST_CXX="${cc}" TEST_CC_KEY="${key}" \
       UNIT_RECORDS_IMAGE="${image}" _references >&2
