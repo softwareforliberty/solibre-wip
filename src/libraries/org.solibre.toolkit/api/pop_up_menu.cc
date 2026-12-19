@@ -83,7 +83,8 @@ bool InAHiddenBox(const Widget &widget) {
 std::expected<void, Error> PopUpMenuCore::Show(const Widget &anchor) {
   const detail::WindowModel *home = detail::CoreAccess::WindowOf(anchor);
   if (home == nullptr || home->Kind() != detail::WindowKind::kNormal ||
-      !home->Created() || InAHiddenBox(anchor)) {
+      !home->Created() || InAHiddenBox(anchor) ||
+      detail::CoreAccess::IsClosing(*application_, home->Id())) {
     return std::unexpected(Error::kOutOfRange);
   }
   return Open(home->Id(), static_cast<int>(detail::CoreAccess::NodeId(anchor)),
@@ -91,7 +92,9 @@ std::expected<void, Error> PopUpMenuCore::Show(const Widget &anchor) {
 }
 
 std::expected<void, Error> PopUpMenuCore::Show(Window &window, Point at) {
-  if (!detail::CoreAccess::OwnsShownNormalWindow(*application_, window)) {
+  if (!detail::CoreAccess::OwnsShownNormalWindow(*application_, window) ||
+      detail::CoreAccess::IsClosing(*application_,
+                                    detail::CoreAccess::WindowId(window))) {
     return std::unexpected(Error::kOutOfRange);
   }
   const auto size = detail::CoreAccess::NodeOf(window).Model().CurrentSize();

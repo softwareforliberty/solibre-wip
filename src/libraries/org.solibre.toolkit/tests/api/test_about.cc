@@ -31,6 +31,7 @@ namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
 using solibre::toolkit::AboutOptions;
 using solibre::toolkit::Error;
+using solibre::toolkit::Size;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::Is;
@@ -142,6 +143,29 @@ void TestAQuitClosesTheOpenAboutWindow() {
   Expect(harness.Platform().Count<app::DestroyWindow>() == 1);
 }
 
+// Covers: toolkit-parts R33: the About window counts toward the app's 256
+// windows, so with 255 others it is the last, and the next window is refused
+// with no create sent for it.
+void TestTheAboutWindowCountsTowardTheMostWindows() {
+  Harness harness;
+  for (int each = 0; each < 255; ++each) {
+    (void)harness.MakeWindow(Size{64, 64}, Size{64, 64});
+  }
+
+  InTurns(harness,
+          {[] {},
+           [&] {
+             Expect(harness.App().ShowAbout().has_value());
+             Expect(Is(harness.App().CreateWindow("More", Size{64, 64}, {}),
+                       Error::kTooManyWindows));
+           }},
+          {Messages(DemoEnvironment())});
+
+  Expect(harness.Platform().Count<app::CreateWindow>() == 256);
+  const auto created = SentOf<app::CreateWindow>(harness.Platform());
+  Expect(!created.empty() && created.back().title == "About Demo");
+}
+
 void TestShowAboutFromCodeUsesTheOptionsOverTheManifest() {
   Harness harness;
   AboutOptions options;
@@ -185,6 +209,7 @@ int main() {
   TestAskingAgainRaisesTheOpenWindowAndMakesNoSecond();
   TestAClosedWindowIsMadeAnew();
   TestAQuitClosesTheOpenAboutWindow();
+  TestTheAboutWindowCountsTowardTheMostWindows();
   TestShowAboutFromCodeUsesTheOptionsOverTheManifest();
   TestAnOptionOutsideItsRangeIsRefusedAndChangesNothing();
   TestShowAboutBeforeConnectIsNotConnected();

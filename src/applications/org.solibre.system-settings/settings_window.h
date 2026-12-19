@@ -17,8 +17,8 @@ namespace solibre::systemsettings {
 /// Where System Settings says why it failed: one line, with no newline.
 using Say = std::function<void(const std::string &)>;
 
-/// What each line System Settings says begins with.
-inline constexpr std::string_view kLinePrefix = "system-settings: ";
+/// The name System Settings' lines begin with, followed by a colon and a space.
+inline constexpr std::string_view kName = "system-settings";
 
 /// System Settings' one window, with its `Dark mode` switch.
 class SettingsWindow {

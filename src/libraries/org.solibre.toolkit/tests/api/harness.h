@@ -4,6 +4,8 @@
 #define TESTS_ORG_SOLIBRE_TOOLKIT_API_HARNESS_H_
 
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
 #include <memory>
 #include <string>
 #include <utility>
@@ -79,10 +81,17 @@ class Harness {
   [[nodiscard]] FakePlatform &Platform() { return *platform_; }
 
   /// A window, from the application, that is resizable, 560 by 640 with a
-  /// minimum of 360 by 480 unless it is given other sizes.
+  /// minimum of 360 by 480 unless it is given other sizes. The test stops if
+  /// the application refuses it.
   [[nodiscard]] Window &MakeWindow(Size size = kSize, Size minimum = kMinimum) {
     auto window = app_.CreateWindow("Demo", size, {.minimum = minimum});
-    solibre::testing::Expect(window.has_value());
+    if (!window.has_value()) {
+      // A refusal would be dereferenced next, which the hardened library ends
+      // with a trap that names nothing: say it, and stop the test.
+      std::fputs("Harness::MakeWindow: the application refused the window\n",
+                 stderr);
+      std::abort();
+    }
     return window->get();
   }
 

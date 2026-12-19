@@ -92,6 +92,10 @@ class CoreAccess {
   /// earlier turn sent, which a dialog or a panel window may belong to.
   [[nodiscard]] static bool OwnsShownNormalWindow(
       const Application &application, const Window &window);
+  /// Whether the window with the id is to be destroyed at the end of this
+  /// turn.
+  [[nodiscard]] static bool IsClosing(const Application &application,
+                                      std::uint32_t window);
   /// The id the worker knows the window by.
   [[nodiscard]] static std::uint32_t WindowId(const Window &window);
   /// The kind of the window.

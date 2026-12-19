@@ -106,7 +106,7 @@ void SettingsWindow::Flipped(bool on) {
     return;
   }
   if (asked.error() == toolkit::Error::kNotPermitted) {
-    say_(std::string(kLinePrefix) + std::string(kNotPermitted));
+    say_(std::string(kName) + ": " + std::string(kNotPermitted));
   }
   ShowCurrentVariant();
 }

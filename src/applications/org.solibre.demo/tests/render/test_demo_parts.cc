@@ -267,6 +267,24 @@ void TestShowOptionsWindowAfterItWasClosedOpensANewOne() {
   Expect(SentOf<app::RaiseWindow>(platform).empty());
 }
 
+// jscpd:ignore-start (a case's setup, as its neighbors' is)
+// The panel window that was closed is forgotten: the button makes a new one,
+// and a click on Count updates the new one's label alone.
+void TestShowInspectorAfterItWasClosedOpensANewOneThatTheCountReaches() {
+  const app::Region show = Demo::Click("Show Inspector");
+  const app::Region count = Demo::Click("Count");
+
+  Demo demo;
+  Expect(demo.harness.Run({Messages(show), Messages(app::Close{2}), Messages(),
+                           Messages(show), Messages(count)}) == 1);
+
+  const FakePlatform &platform = demo.harness.Platform();
+  Expect(SentOf<app::CreateWindow>(platform).size() == 3);
+  Expect(TextNode(platform, "Count: 1", 3) != 0);
+  Expect(TextNode(platform, "Count: 1", 2) == 0);
+}
+// jscpd:ignore-end
+
 void TestTheCountIsAStepTheEditMenuUndoes() {
   const app::Region count = Demo::Click("Count");
 
@@ -300,6 +318,7 @@ int main() {
   TestShowInspectorOpensAPanelHoldingTheCountOnce();
   TestShowOptionsWindowOpensAFixedSizeWindowWithTheCloseButtonOnly();
   TestShowOptionsWindowAfterItWasClosedOpensANewOne();
+  TestShowInspectorAfterItWasClosedOpensANewOneThatTheCountReaches();
   TestTheCountIsAStepTheEditMenuUndoes();
   return check_status();
 }

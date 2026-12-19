@@ -517,6 +517,11 @@ Application::CreatePanelWindow(
   return made;
 }
 
+bool detail::CoreAccess::IsClosing(const Application &application,
+                                   std::uint32_t window) {
+  return application.impl_->core && application.impl_->core->IsClosing(window);
+}
+
 bool Application::OwnsShownNormalWindow(const Window &window) const {
   const auto found = impl_->windows.find(detail::CoreAccess::WindowId(window));
   return found != impl_->windows.end() && found->second.get() == &window &&

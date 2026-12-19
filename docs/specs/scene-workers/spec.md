@@ -1408,3 +1408,4 @@ None.
 | 2026-12-13 | Scope, R1, R21, R56, R57, R62, Q4, Constraints | Paths moved by source-layout. | source-layout R14. |
 | 2026-12-14 | R6 | `Now: spreadsheet R34.` lines: a full connection keeps a grid's events and cell answers | spreadsheet R34 (build batch 2). |
 | 2026-12-16 | Interfaces and messages | A `Now: toolkit-parts R14` line: `app` version 8 and `worker` version 7 | toolkit-parts R14, R2 (build batch 2). |
+| 2026-12-18 | R39, Window record | `Now: toolkit-parts` lines for the panel window and the pop-up fields | toolkit-parts R2 (rebuild-1 project-docs-reviewer) |

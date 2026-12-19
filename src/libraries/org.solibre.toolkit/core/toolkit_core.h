@@ -62,6 +62,10 @@ class ToolkitCore {
   void Unregister(std::uint32_t window);
   /// Asks for the window to be destroyed at the end of this turn.
   void CloseWindow(std::uint32_t window);
+  /// Whether the window is to be destroyed at the end of this turn.
+  [[nodiscard]] bool IsClosing(std::uint32_t window) const {
+    return closing_.contains(window);
+  }
 
   /// Which undo stack each window has, and which is active (toolkit-parts
   /// R50).
@@ -156,6 +160,9 @@ class ToolkitCore {
   void RunTimers();
   void RunWatches(const std::vector<int> &ready);
   void Flush();
+  void AnswerGonePopUps(std::vector<Outbound> &requests);
+  [[nodiscard]] bool PopUpCanOpen(
+      const display::protocol::app::OpenPopUp &open) const;
   void Fail(const std::string &cause);
   void DestroyClosed();
   [[nodiscard]] bool Send(const Outbound &outbound);

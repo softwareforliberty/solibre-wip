@@ -284,7 +284,8 @@ widgets](#stock-widgets) says.
   widget's or the point's, and one shown while that window hasn't keyboard
   focus closes at once, answering none. A title outside 1 to 64 bytes of
   display text, a shortcut text over 16 bytes, no items or more than 32, a
-  widget in no shown window, and a point outside its window's content give
+  widget in no shown window or in a hidden box (R70), a window that is
+  closing in this turn, and a point outside its window's content give
   `kOutOfRange`, showing nothing. A shortcut text binds no key.
 - **R27:** The desktop's menus are pop-up menus anchored to the bar's
   titles, shown as its `menu` desktop windows (desktop R35, at most 2 as
@@ -942,6 +943,15 @@ The toolkit's bundle gains `libraries/org.solibre.toolkit/0/icons/` (dir
   in it, desktop R51), so an anchor made in that turn has been committed
   when the worker reads the request. Not chosen: making the worker queue the
   request, which changes the worker's protocol rules for one app mistake.
+- Unattended decision (fix round 2): a pop-up menu shown in a turn in which
+  its owner then closes, or its anchor is then removed or hidden, is never
+  sent: the worker checks owner and anchor against what it has committed, which
+  the turn's transaction has changed, and ends an app for a request that
+  fails. The toolkit answers such a menu with none, in a later turn, as the
+  worker answers a menu for a window without keyboard focus (R26). Not chosen:
+  sending the request before the transaction, which fails the anchor made in
+  the same turn (round 1), and a worker that refuses with an answer, a protocol
+  change for one app mistake.
 - Unattended decision: the rows a list's Page Up and Page Down move by
   (R7) are taken from the rows the worker wants held, a third of them (it
   wants from a box above the shown rows to a box below), at least 1, since
@@ -1073,3 +1083,4 @@ None.
 | 2026-12-18 | R75, Toolkit API | `RunApplication` also runs Files, System Settings and the desktop, the failure line's `made` noun defaulting to `window` and the desktop naming its `menu bar`, so the four copies of the failure-line rule go | architecture-reviewer (rebuild-1) |
 | 2026-12-18 | Demo window, R26, Assumptions | `Show Inspector` while open sends no raise; `Show(anchor)` refuses an anchor in a hidden box; an `open-pop-up` goes after the turn's transaction | bug-reviewer, test-reviewer (rebuild-1), unattended |
 | 2026-12-18 | Assumptions | The socket drains what the worker sent before it closes (the boot 2 flake's cause and fix) | boot 2 `frame time at scale 2` failed 1 run in 12 |
+| 2026-12-19 | R26, Assumptions | R26's refusals name a widget in a hidden box and a window closing in the turn; a show whose owner closes or whose anchor goes in the turn is answered none and never sent | bug-reviewer, spec-reviewer (rebuild-2), unattended |

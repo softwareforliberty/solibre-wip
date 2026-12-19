@@ -99,8 +99,8 @@ class FallibleVector {
 
   /// Makes room for `count` values in all, growing to twice the room it has
   /// when that is more, so that a caller reserving one more each time costs
-  /// the allocations of a doubling; false, changing nothing, when there is
-  /// none.
+  /// the allocations of a doubling, and to `count` alone when the doubling is
+  /// more than there is; false, changing nothing, when there is none.
   [[nodiscard]] bool Reserve(std::size_t count) {
     if (count <= capacity_) {
       return true;
@@ -110,8 +110,13 @@ class FallibleVector {
     if (count > most) {
       return false;
     }
-    const std::size_t room = std::max(count, std::min(capacity_ * 2, most));
-    const std::optional<void *> block = memory_->Allocate(room * sizeof(T));
+    std::size_t room = std::max(count, std::min(capacity_ * 2, most));
+    std::optional<void *> block = memory_->Allocate(room * sizeof(T));
+    if (!block.has_value() && room > count) {
+      // Only the doubling was too much: what was asked for may still be there.
+      room = count;
+      block = memory_->Allocate(room * sizeof(T));
+    }
     if (!block.has_value()) {
       return false;
     }

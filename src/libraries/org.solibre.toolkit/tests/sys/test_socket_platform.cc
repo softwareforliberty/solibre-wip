@@ -9,6 +9,7 @@
 
 #include <fcntl.h>
 #include <poll.h>
+#include <pthread.h>
 #include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -16,6 +17,7 @@
 
 #include <array>
 #include <chrono>
+#include <csignal>
 #include <cstddef>
 #include <optional>
 #include <span>
@@ -76,6 +78,22 @@ std::vector<std::uint32_t> Serials(const Received &received) {
   return serials;
 }
 
+// Closes the worker's end at the end of its scope, so a platform declared
+// before it finds the end of file at once as it drains and no test waits out
+// the drain's bound for a peer that is there.
+class ClosesWorkerEnd {
+ public:
+  explicit ClosesWorkerEnd(Ends &ends) : ends_(&ends) {}
+  ClosesWorkerEnd(const ClosesWorkerEnd &) = delete;
+  ClosesWorkerEnd &operator=(const ClosesWorkerEnd &) = delete;
+  ClosesWorkerEnd(ClosesWorkerEnd &&) = delete;
+  ClosesWorkerEnd &operator=(ClosesWorkerEnd &&) = delete;
+  ~ClosesWorkerEnd() { ends_->worker_end.Reset(); }
+
+ private:
+  Ends *ends_;
+};
+
 milliseconds Since(steady_clock::time_point start) {
   return std::chrono::duration_cast<milliseconds>(steady_clock::now() - start);
 }
@@ -83,6 +101,7 @@ milliseconds Since(steady_clock::time_point start) {
 void TestAMessageEndsTheWait() {
   Ends ends = MakeEnds();
   SocketPlatform platform(std::move(ends.app_end));
+  const ClosesWorkerEnd closes(ends);
   SendPing(ends.worker_end.Get(), 3);
 
   const Received received =
@@ -94,6 +113,7 @@ void TestAMessageEndsTheWait() {
 void TestEveryWholeMessageThatCameIsRead() {
   Ends ends = MakeEnds();
   SocketPlatform platform(std::move(ends.app_end));
+  const ClosesWorkerEnd closes(ends);
   SendPing(ends.worker_end.Get(), 1);
   SendPing(ends.worker_end.Get(), 2);
   SendPing(ends.worker_end.Get(), 3);
@@ -111,6 +131,7 @@ void TestEveryWholeMessageThatCameIsRead() {
 void TestAReadableWatchedDescriptorEndsTheWaitAndIsNamed() {
   Ends ends = MakeEnds();
   SocketPlatform platform(std::move(ends.app_end));
+  const ClosesWorkerEnd closes(ends);
   std::array<int, 2> raw{-1, -1};
   Expect(::pipe(raw.data()) == 0);
   const solibre::kit::UniqueFd readable(raw.at(0));
@@ -137,6 +158,7 @@ void TestAReadableWatchedDescriptorEndsTheWaitAndIsNamed() {
 void TestAWakeFromAnotherThreadEndsTheWait() {
   Ends ends = MakeEnds();
   SocketPlatform platform(std::move(ends.app_end));
+  const ClosesWorkerEnd closes(ends);
   const auto start = steady_clock::now();
   std::thread waker([&] {
     std::this_thread::sleep_for(milliseconds{50});
@@ -154,6 +176,7 @@ void TestAWakeFromAnotherThreadEndsTheWait() {
 void TestAWakeBeforeTheWaitEndsItAtOnceAndIsUsedUp() {
   Ends ends = MakeEnds();
   SocketPlatform platform(std::move(ends.app_end));
+  const ClosesWorkerEnd closes(ends);
   platform.Wakeup().Wake();
   platform.Wakeup().Wake();
 
@@ -169,6 +192,7 @@ void TestAWakeBeforeTheWaitEndsItAtOnceAndIsUsedUp() {
 void TestTheDeadlineEndsTheWaitAndNeverBeforeIt() {
   Ends ends = MakeEnds();
   SocketPlatform platform(std::move(ends.app_end));
+  const ClosesWorkerEnd closes(ends);
   SteadyClock clock;
   for (const auto delay :
        {std::chrono::microseconds{80000}, std::chrono::microseconds{1500},
@@ -183,6 +207,7 @@ void TestTheDeadlineEndsTheWaitAndNeverBeforeIt() {
 void TestADeadlineThatHasPassedReturnsAtOnce() {
   Ends ends = MakeEnds();
   SocketPlatform platform(std::move(ends.app_end));
+  const ClosesWorkerEnd closes(ends);
 
   const auto start = steady_clock::now();
   const Received received = platform.Wait(start - milliseconds{500}, {});
@@ -193,6 +218,7 @@ void TestADeadlineThatHasPassedReturnsAtOnce() {
 void TestWithNoDeadlineTheWaitLastsUntilAMessage() {
   Ends ends = MakeEnds();
   SocketPlatform platform(std::move(ends.app_end));
+  const ClosesWorkerEnd closes(ends);
   const int worker_end = ends.worker_end.Get();
   std::thread sender([&] {
     std::this_thread::sleep_for(milliseconds{50});
@@ -207,6 +233,7 @@ void TestWithNoDeadlineTheWaitLastsUntilAMessage() {
 void TestAClosedConnectionHasEnded() {
   Ends ends = MakeEnds();
   SocketPlatform platform(std::move(ends.app_end));
+  const ClosesWorkerEnd closes(ends);
   ends.worker_end.Reset();
 
   const Received received = platform.Wait(std::nullopt, {});
@@ -219,6 +246,7 @@ void TestAClosedConnectionHasEnded() {
 void TestMessagesSentBeforeTheCloseAreStillRead() {
   Ends ends = MakeEnds();
   SocketPlatform platform(std::move(ends.app_end));
+  const ClosesWorkerEnd closes(ends);
   SendPing(ends.worker_end.Get(), 8);
   ends.worker_end.Reset();
 
@@ -238,17 +266,76 @@ void TestWhatTheAppSentIsReadAfterItEndsWithAPingUnread() {
     SocketPlatform platform(std::move(ends.app_end));
     SendPing(ends.worker_end.Get(), 7);
     Expect(platform.Out().Send(app::Commit{}, nullptr));
+    // The worker is done sending: the drain then ends at its end of file, and
+    // the worker's end still reads what the app sent.
+    Expect(::shutdown(ends.worker_end.Get(), SHUT_WR) == 0);
   }
 
-  const auto packet = solibre::display::Receive(ends.worker_end.Get(),
-                                                app::kMaxSize, MSG_DONTWAIT);
-  Expect(packet.has_value());
+  auto packet = solibre::display::Receive(ends.worker_end.Get(), app::kMaxSize,
+                                          MSG_DONTWAIT);
   Expect(packet.has_value() && packet->has_value());
+  if (!packet.has_value() || !packet->has_value()) {
+    return;
+  }
+  // The early return above is the check of both optionals.
+  // NOLINTNEXTLINE(bugprone-unchecked-optional-access)
+  const auto message = app::DecodeFromApp(*std::move(*packet));
+  Expect(message.has_value() && std::holds_alternative<app::Commit>(*message));
+}
+
+// Covers: toolkit-parts R14: the drain ends at its bound, 300 ms, whatever the
+// worker sends meanwhile.
+void TestTheDrainEndsAtItsBoundWhileTheWorkerKeepsSending() {
+  Ends ends = MakeEnds();
+  const auto limit = steady_clock::now() + milliseconds{1500};
+  std::thread worker([&ends, limit] {
+    while (steady_clock::now() < limit) {
+      const auto packet = app::Encode(app::Ping{1});
+      if (packet) {
+        [[maybe_unused]] const auto sent =
+            solibre::display::Send(ends.worker_end.Get(), *packet);
+      }
+    }
+  });
+  const auto start = steady_clock::now();
+  { const SocketPlatform platform(std::move(ends.app_end)); }
+  const milliseconds took = Since(start);
+  worker.join();
+
+  Expect(took < milliseconds{1000});
+}
+
+void IgnoreTheSignal(int /*signal*/) {}
+
+// Covers: toolkit-parts R14: a signal that comes during the drain does not
+// end it before the worker has closed.
+void TestASignalDuringTheDrainDoesNotEndIt() {
+  Ends ends = MakeEnds();
+  struct sigaction handler {};
+  handler.sa_handler = IgnoreTheSignal;
+  ::sigemptyset(&handler.sa_mask);
+  struct sigaction before {};
+  Expect(::sigaction(SIGUSR1, &handler, &before) == 0);
+  const pthread_t drained = ::pthread_self();
+  std::thread worker([&ends, drained] {
+    std::this_thread::sleep_for(milliseconds{20});
+    ::pthread_kill(drained, SIGUSR1);
+    std::this_thread::sleep_for(milliseconds{80});
+    ends.worker_end.Reset();
+  });
+  const auto start = steady_clock::now();
+  { const SocketPlatform platform(std::move(ends.app_end)); }
+  const milliseconds took = Since(start);
+  worker.join();
+  Expect(::sigaction(SIGUSR1, &before, nullptr) == 0);
+
+  Expect(took >= milliseconds{90});
 }
 
 void TestAPacketThatIsNoMessageEndsTheConnection() {
   Ends ends = MakeEnds();
   SocketPlatform platform(std::move(ends.app_end));
+  const ClosesWorkerEnd closes(ends);
   solibre::display::Outgoing garbage;
   garbage.bytes.assign(1, static_cast<std::byte>(0xFF));
   Expect(solibre::display::Send(ends.worker_end.Get(), garbage).has_value());
@@ -262,6 +349,7 @@ void TestAPacketThatIsNoMessageEndsTheConnection() {
 void TestThePlatformOwnsItsPartsAndSendsOverItsSocket() {
   Ends ends = MakeEnds();
   SocketPlatform platform(std::move(ends.app_end));
+  const ClosesWorkerEnd closes(ends);
 
   Expect(platform.Out().Send(solibre::toolkit::detail::Message{app::Pong{4}},
                              nullptr));
@@ -587,6 +675,8 @@ int main(int argc, char **argv) {
   TestAClosedConnectionHasEnded();
   TestMessagesSentBeforeTheCloseAreStillRead();
   TestWhatTheAppSentIsReadAfterItEndsWithAPingUnread();
+  TestTheDrainEndsAtItsBoundWhileTheWorkerKeepsSending();
+  TestASignalDuringTheDrainDoesNotEndIt();
   TestAPacketThatIsNoMessageEndsTheConnection();
   TestThePlatformOwnsItsPartsAndSendsOverItsSocket();
   TestAConnectionToNothingIsNotConnected();

@@ -8,6 +8,7 @@
 // jscpd:ignore-start (each file names the headers it uses, as the include check
 // asks)
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -30,7 +31,7 @@
 
 // The numbers are ids and the ranges of R26: the window is 1, its button is
 // node 1 and a pop-up menu is the window made next, 2.
-// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes,cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
 namespace {
 
 // jscpd:ignore-start (each test file names the names it uses)
@@ -73,6 +74,26 @@ Button &WindowWithButton(Harness &harness) {
   Expect(content.has_value());
   return content->get();
 }
+
+// A tab view of two pages, the first selected, with a button in each.
+struct TwoTabs {
+  explicit TwoTabs(Harness &harness) {
+    auto content = harness.MakeWindow().SetContent(std::make_unique<TabView>());
+    Expect(content.has_value());
+    view = &content->get();
+    auto first = view->AddTab("First", std::make_unique<Column>());
+    auto second = view->AddTab("Second", std::make_unique<Column>());
+    Expect(first.has_value() && second.has_value());
+    auto one = first->get().Add(std::make_unique<Button>("One"));
+    auto two = second->get().Add(std::make_unique<Button>("Two"));
+    Expect(one.has_value() && two.has_value());
+    first_button = &one->get();
+    second_button = &two->get();
+  }
+  TabView *view = nullptr;
+  Button *first_button = nullptr;
+  Button *second_button = nullptr;
+};
 
 void TestShowBelowAWidgetSendsTheItemsOnce() {
   Harness harness;
@@ -206,19 +227,15 @@ void TestTheDesktopsConnectionMakesNoPopUpMenu() {
 // worker, which would end the app for it, is sent nothing.
 void TestAnAnchorInAnUnselectedTabPageIsRefused() {
   Harness harness;
-  auto tabs = harness.MakeWindow().SetContent(std::make_unique<TabView>());
-  Expect(tabs.has_value());
-  auto first = tabs->get().AddTab("First", std::make_unique<Column>());
-  auto second = tabs->get().AddTab("Second", std::make_unique<Column>());
-  Expect(first.has_value() && second.has_value());
-  auto hidden = second->get().Add(std::make_unique<Button>("Hidden"));
-  Expect(hidden.has_value());
+  TwoTabs tabs(harness);
   PopUpMenu<int> menu(harness.App());
   Fill(menu);
 
   InTurns(harness,
           {[] {},
-           [&] { Expect(Is(menu.Show(hidden->get()), Error::kOutOfRange)); }});
+           [&] {
+             Expect(Is(menu.Show(*tabs.second_button), Error::kOutOfRange));
+           }});
 
   Expect(SentOf<app::OpenPopUp>(harness.Platform()).empty());
 }
@@ -251,8 +268,100 @@ void TestAnAnchorMadeInTheTurnOfTheShowIsCommittedFirst() {
   Expect(at > 0 && std::holds_alternative<app::Commit>(sent[at - 1]));
 }
 
+// R14, R26: a show whose owner closes, or whose anchor is removed or hidden,
+// in the same turn is answered with none and never sent, since the worker,
+// which checks both against its committed tree, would end the app for it.
+void ExpectTurnAnswersNoneAndSendsNothing(
+    Harness &harness, PopUpMenu<int> &menu,
+    const std::function<void()> &breaks_it) {
+  std::vector<std::optional<int>> answers;
+  menu.OnAnswer(
+      [&answers](std::optional<int> value) { answers.push_back(value); });
+
+  InTurns(harness, {[] {}, breaks_it, [] {}});
+
+  Expect(SentOf<app::OpenPopUp>(harness.Platform()).empty());
+  Expect(answers == (std::vector<std::optional<int>>{std::nullopt}));
+}
+
+// A window whose content is a column that holds a button, and a menu of Fill.
+struct Shown {
+  explicit Shown(Harness &harness)
+      : window(harness.MakeWindow()), menu(harness.App()) {
+    auto content = window.SetContent(std::make_unique<Column>());
+    Expect(content.has_value());
+    column = &content->get();
+    auto added = column->Add(std::make_unique<Button>("Anchor"));
+    Expect(added.has_value());
+    anchor = &added->get();
+    Fill(menu);
+  }
+  Window &window;
+  Column *column = nullptr;
+  Button *anchor = nullptr;
+  PopUpMenu<int> menu;
+};
+
+void TestAShowThenCloseOfTheOwnerInOneTurnIsAnsweredNone() {
+  Harness harness;
+  Shown shown(harness);
+
+  ExpectTurnAnswersNoneAndSendsNothing(harness, shown.menu, [&] {
+    Expect(shown.menu.Show(*shown.anchor).has_value());
+    shown.window.Close();
+  });
+}
+
+void TestAShowAtAPointThenCloseOfTheOwnerInOneTurnIsAnsweredNone() {
+  Harness harness;
+  Shown shown(harness);
+
+  ExpectTurnAnswersNoneAndSendsNothing(harness, shown.menu, [&] {
+    Expect(shown.menu.Show(shown.window, Point{1, 1}).has_value());
+    shown.window.Close();
+  });
+}
+
+void TestAShowOfAnOwnerThatIsClosingIsRefused() {
+  Harness harness;
+  Shown shown(harness);
+
+  InTurns(harness,
+          {[] {},
+           [&] {
+             shown.window.Close();
+             Expect(Is(shown.menu.Show(*shown.anchor), Error::kOutOfRange));
+             Expect(Is(shown.menu.Show(shown.window, Point{1, 1}),
+                       Error::kOutOfRange));
+           }});
+
+  Expect(SentOf<app::OpenPopUp>(harness.Platform()).empty());
+}
+
+void TestAShowThenRemovalOfTheAnchorInOneTurnIsAnsweredNone() {
+  Harness harness;
+  Shown shown(harness);
+
+  ExpectTurnAnswersNoneAndSendsNothing(harness, shown.menu, [&] {
+    Expect(shown.menu.Show(*shown.anchor).has_value());
+    Expect(shown.column->Remove(*shown.anchor).has_value());
+  });
+}
+
+void TestAShowThenAnotherTabInOneTurnIsAnsweredNone() {
+  Harness harness;
+  TwoTabs tabs(harness);
+  PopUpMenu<int> menu(harness.App());
+  Fill(menu);
+
+  ExpectTurnAnswersNoneAndSendsNothing(harness, menu, [&] {
+    Expect(menu.Show(*tabs.first_button).has_value());
+    Expect(tabs.view->SetSelected(1).has_value());
+  });
+}
+
 }  // namespace
-// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
+// NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes,cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
 
 int main() {
   TestShowBelowAWidgetSendsTheItemsOnce();
@@ -264,5 +373,10 @@ int main() {
   TestTheDesktopsConnectionMakesNoPopUpMenu();
   TestAnAnchorInAnUnselectedTabPageIsRefused();
   TestAnAnchorMadeInTheTurnOfTheShowIsCommittedFirst();
+  TestAShowThenCloseOfTheOwnerInOneTurnIsAnsweredNone();
+  TestAShowAtAPointThenCloseOfTheOwnerInOneTurnIsAnsweredNone();
+  TestAShowOfAnOwnerThatIsClosingIsRefused();
+  TestAShowThenRemovalOfTheAnchorInOneTurnIsAnsweredNone();
+  TestAShowThenAnotherTabInOneTurnIsAnsweredNone();
   return check_status();
 }

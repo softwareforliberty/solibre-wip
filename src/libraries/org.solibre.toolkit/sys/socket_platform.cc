@@ -93,9 +93,16 @@ SocketPlatform::~SocketPlatform() {
   }
   ::shutdown(socket_.Get(), SHUT_WR);
   const TimePoint end = clock_.Now() + kDrainMost;
-  while (true) {
+  // The bound is the clock's, not `poll`'s: a worker that keeps sending
+  // would otherwise keep it ready for ever.
+  while (clock_.Now() < end) {
     pollfd waiting{.fd = socket_.Get(), .events = POLLIN, .revents = 0};
-    if (::poll(&waiting, 1, Timeout(end, clock_.Now())) <= 0) {
+    const int ready = ::poll(&waiting, 1, Timeout(end, clock_.Now()));
+    if (ready < 0 && errno == EINTR) {
+      // A signal is no end: the drain goes on to its bound.
+      continue;
+    }
+    if (ready <= 0) {
       return;
     }
     const auto packet =

@@ -292,6 +292,8 @@ developer through `make run` and `make smoke-test`.
   further menus' titles in order, as [Menu bar](#menu-bar) draws them.
 - **R24:** The System menu, titled `Solibre`, holds one item,
   `About Solibre`, which shows that [About window](#about-windows).
+  Now: toolkit-parts R27: the System menu is a toolkit `PopUpMenu` of the
+  bar.
 - **R25:** The app menu holds `About <name>`, a separator, `Settings…`
   (Super+,), a separator, and `Quit <name>` (Super+Q), which reads
   `Force Quit <name>` while the app is not responding. About shows the
@@ -643,7 +645,8 @@ developer through `make run` and `make smoke-test`.
   reaches the app as two `clicked`, counts 1 then 2, however long the app
   takes to handle the first. A toolkit program gets the count from
   `Button`'s `OnClicked` ([Toolkit API](#toolkit-api)); Files opens a folder
-  on a click of count 2 (R55).
+  on a click of count 2 (R55). Now: toolkit-parts R4: the count arrives in
+  the `Click` the handler is given, with the modifiers.
 
 ## Interfaces
 
@@ -1363,3 +1366,4 @@ None.
 | 2026-12-17 | R39, About windows, Reference cases, Toolkit API | `Now: toolkit-parts R32, R34` lines: only About Solibre is the desktop's window, an app's `About <name>` is `Desktop::ShowAbout(app)` and disabled while the app is gone, the `about` case shows About Solibre alone | toolkit-parts R32, R33, R34 (build batch 7, entry 7.3) |
 | 2026-12-17 | Edition layout | `Now: toolkit-parts R29` line: the generic app icon's two rasters move from the desktop's `icons/` to the toolkit's bundle | toolkit-parts R29 (build batch 6, entry 6.7) |
 | 2026-12-18 | Reference cases, Smoke test | `Now: toolkit-parts` lines for the retaken demo references, the four new boot 2 rows and `about` | builder (batch 9): toolkit-parts R2 |
+| 2026-12-18 | R24, R73, R25, R28, R33, R35, R37, App interface, Limits | `Now: toolkit-parts` lines: the System menu is a `PopUpMenu`, the click count arrives in a `Click`, and the earlier lines of this round | toolkit-parts R2 (rebuild-1 and rebuild-2 project-docs-reviewer) |

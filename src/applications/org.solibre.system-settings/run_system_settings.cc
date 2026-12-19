@@ -1,6 +1,7 @@
 #include "run_system_settings.h"
 
 #include <optional>
+#include <string>
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/error.h>
@@ -15,7 +16,7 @@ using toolkit::Ignore;
 int RunSystemSettings(toolkit::Application &application, const Say &say) {
   std::optional<SettingsWindow> window;
   const int status = toolkit::RunApplication(
-      application, "system-settings",
+      application, std::string(kName),
       [&] {
         window.emplace(application, say);
         if (!window->Show()) {

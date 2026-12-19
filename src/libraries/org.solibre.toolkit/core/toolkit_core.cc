@@ -359,7 +359,9 @@ void ToolkitCore::Flush() {
   }
   std::ranges::move(app_->FlushMenus(), std::back_inserter(transaction));
   std::vector<Outbound> after;
-  SortRequests(requests_.Flush(), transaction, after);
+  std::vector<Outbound> requests = requests_.Flush();
+  AnswerGonePopUps(requests);
+  SortRequests(std::move(requests), transaction, after);
   for (const std::uint32_t id : closing_) {
     const auto found = windows_.find(id);
     if (found != windows_.end() && found->second->Created()) {
@@ -374,6 +376,42 @@ void ToolkitCore::Flush() {
   AppendTransactions(std::move(after), sending);
   [[maybe_unused]] const bool sent = SendAll(sending);
   changes_.Reset();
+}
+
+// Whether the worker, which checks a pop-up's owner and anchor against what it
+// has committed, will find them there once this turn's transaction is in: the
+// owner is not closing, and the anchor, if there is one, is in the owner and
+// not in a hidden box.
+bool ToolkitCore::PopUpCanOpen(const app::OpenPopUp &open) const {
+  const auto owner = windows_.find(open.owner);
+  if (owner == windows_.end() || closing_.contains(open.owner)) {
+    return false;
+  }
+  if (open.anchor < 0) {
+    return true;
+  }
+  const NodeState *anchor =
+      owner->second->Find(static_cast<std::uint32_t>(open.anchor));
+  for (const NodeState *node = anchor; node != nullptr; node = node->Parent()) {
+    if (node->Props().hidden) {
+      return false;
+    }
+  }
+  return anchor != nullptr;
+}
+
+// A pop-up that cannot open is answered with none, as the worker would answer
+// one for an owner that has no focus, in a later turn so the app's handler
+// never runs in the middle of this one's flush (R14, R26).
+void ToolkitCore::AnswerGonePopUps(std::vector<Outbound> &requests) {
+  std::erase_if(requests, [this](const Outbound &request) {
+    const auto *open = std::get_if<app::OpenPopUp>(&request.message);
+    if (open == nullptr || PopUpCanOpen(*open)) {
+      return false;
+    }
+    posts_.Post([this, id = open->pop_up] { pop_ups_.Answer(id, 0); });
+    return true;
+  });
 }
 
 void ToolkitCore::DestroyClosed() {

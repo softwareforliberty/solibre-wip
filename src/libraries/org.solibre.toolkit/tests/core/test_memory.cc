@@ -9,7 +9,9 @@
 
 #include <csignal>
 #include <cstddef>
+#include <cstdint>
 #include <memory>
+#include <optional>
 #include <string_view>
 
 #include "../../../../../tests/support/check.h"
@@ -50,6 +52,33 @@ void TestReservingOneMoreEachTimeGrowsByDoubling() {
   }
   Expect(values.size() == 1000 && values[999] == 999);
   Expect(memory.count() <= 16);
+}
+
+// The heap, refusing a block over a size that the test sets.
+class LimitedMemory final : public solibre::toolkit::MemoryPort {
+ public:
+  std::optional<void *> Allocate(std::size_t bytes) override {
+    if (bytes > most) {
+      return std::nullopt;
+    }
+    return solibre::toolkit::HeapMemory().Allocate(bytes);
+  }
+  void Free(void *memory, std::size_t bytes) override {
+    solibre::toolkit::HeapMemory().Free(memory, bytes);
+  }
+  std::size_t most = SIZE_MAX;
+};
+
+// A reserve for a little more than it holds is given when only the doubling
+// of the room is more than the memory has (spreadsheet R49).
+void TestAReserveThatDoublingCannotFillIsGivenExactly() {
+  LimitedMemory memory;
+  FallibleVector<int> values(memory);
+  Expect(values.Reserve(100));
+  memory.most = 150 * sizeof(int);
+
+  Expect(values.Reserve(101));
+  Expect(!values.Reserve(151));
 }
 
 void TestAVectorThatCannotGrowChangesNothing() {
@@ -249,6 +278,7 @@ int main() {
   TestAVectorFreesWhatItTook();
   TestPoppingAnEmptyVectorDoesNothing();
   TestAVectorOfValuesThatMoveKeepsThemWhileItGrowsAndDestroysEach();
+  TestAReserveThatDoublingCannotFillIsGivenExactly();
   TestAVectorInsertsAndErasesInPlaceInRoomItReserved();
   TestAnIndexPastTheEndStopsTheProgram();
   TestATextKeepsItsOldBytesWhenACopyFails();

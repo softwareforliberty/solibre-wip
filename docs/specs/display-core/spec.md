@@ -1067,3 +1067,4 @@ None.
 | 2026-12-13 | Reference cases, Smoke test | `Now: system-settings` lines: `background light` and `background dark` replace `scene light` and `scene dark`, `scene-boxes.txt` is gone, and the first boot's steps aim at `Two`'s field, System Settings' switch and the background | system-settings R29, R30, R27 (build batch 6). |
 | 2026-12-13 | Scope, R50, R51, R57, R58, Q4, Constraints | Paths moved by source-layout. Renamed by source-layout. | source-layout R14, R36. |
 | 2026-12-16 | R16, The scene | Each gains a `Now: toolkit-parts R74` line: the cursor is also the pointing hand | toolkit-parts R2, R74. |
+| 2026-12-18 | R16 | The curved outline reworded, with a `Now: toolkit-parts` line | toolkit-parts R2 (rebuild-1 project-docs-reviewer) |
