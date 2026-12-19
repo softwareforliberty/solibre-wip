@@ -1536,7 +1536,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	$(time_line) "tests $$# run, $$(($(words $(1)) - $$#)) passed before" 0; \
 	printf '%s\n' $$todo | COUNTERS_INTO='$(RUN_FOLDER)' NOTES=$(if $(2),1) \
 	  RUN_ALONE='$(strip $(call timed_tests,$(patsubst $(TEST_OBJ)/%,%,$(1))))' \
-	  GCOVR=$(if $(2),1) GCOV_TOOL='$(filter-out gcov,$(2))' \
+	  GCOVR=$(if $(2),1) GCOV_TOOL='$(if $(filter-out gcov,$(2)),$(2))' \
 	  SOLIBRE_IMAGE_ID='$(SOLIBRE_IMAGE_ID)' TEST_DATA_SUM='$(TEST_DATA_SUM)' \
 	  STORE_TOOL='$(STORE_TOOL)' $(TEST_RUNNER)
     endef
