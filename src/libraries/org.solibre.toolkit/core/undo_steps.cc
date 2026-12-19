@@ -71,15 +71,6 @@ std::expected<void, Error> UndoSteps::RegisterErased(
 }
 
 ReversalNode *UndoSteps::TakeBlock(std::size_t bytes) {
-  // A block held for a running reversal's registrations, when one fits.
-  for (ReversalNode **at = &pool_; *at != nullptr; at = &(*at)->next) {
-    if ((*at)->bytes >= bytes) {
-      ReversalNode *found = *at;
-      *at = found->next;
-      found->next = nullptr;
-      return found;
-    }
-  }
   const std::optional<void *> raw = memory_->Allocate(bytes);
   if (!raw.has_value()) {
     return nullptr;

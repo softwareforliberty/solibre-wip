@@ -7,6 +7,7 @@
 // asks)
 #include "core/about_lines.h"
 
+#include <cstddef>
 #include <optional>
 #include <string>
 #include <vector>
@@ -159,6 +160,69 @@ void TestTheOptionsAreRangedAsTheManifestsValuesAre() {
       [](AboutOptions &o) { o.support = "https://" + std::string(248, 'a'); }));
 }
 
+void TestALinkIsValidAtEachEndOfItsLengthRange() {
+  AboutOptions shortest;
+  shortest.website = "https://a";
+  AboutOptions longest;
+  longest.website = "https://" + std::string(247, 'a');
+
+  Expect(AboutOptionsAreValid(shortest));
+  Expect(AboutOptionsAreValid(longest));
+}
+
+// Values with a name and the id, and two lines of 30 characters, which a line
+// holds: 186 units, and 64 for the two lines.
+AboutValues WithTwoFullLines() {
+  AboutValues values = Demo();
+  values.summary = std::string(30, 'a');
+  values.copyright = std::string(30, 'a');
+  return values;
+}
+
+void TestALineOfTextTakesAHeightPerStartedThirtyCharacters() {
+  constexpr int kBase = 250;
+  // "Credits: " takes nine of the characters.
+  const auto height = [](std::size_t credits) {
+    AboutValues values = WithTwoFullLines();
+    values.credits = std::string(credits, 'a');
+    return MakeAboutLines(values, {}).height;
+  };
+
+  Expect(height(21) == kBase + 32);
+  Expect(height(22) == kBase + 52);
+  Expect(height(51) == kBase + 52);
+  Expect(height(52) == kBase + 72);
+}
+
+void TestALinksTextAndUrlWrapTogetherUnlessTheyAreStacked() {
+  constexpr int kBase = 250;
+  const auto height = [](const std::string &url) {
+    AboutValues values = WithTwoFullLines();
+    values.website = url;
+    return MakeAboutLines(values, {}).height;
+  };
+
+  // "Website:", a space and the URL: 21 characters, 30 and 31.
+  Expect(height("https://" + std::string(4, 'a')) == kBase + 32);
+  Expect(height("https://" + std::string(13, 'a')) == kBase + 32);
+  Expect(height("https://" + std::string(14, 'a')) == kBase + 52);
+  // 40 characters is the most on one line, and 41 stacks the URL, which takes
+  // a line of its own.
+  Expect(height("https://" + std::string(23, 'a')) == kBase + 52);
+  Expect(height("https://" + std::string(24, 'a')) == kBase + 52);
+}
+
+void TestALinkStacksOnceItsLineIsOverFortyCharacters() {
+  AboutValues values = Demo();
+  values.website = "https://" + std::string(23, 'a');
+  values.support = "https://" + std::string(24, 'a');
+
+  const AboutLines lines = MakeAboutLines(values, {});
+
+  Expect(!lines.lines.at(1).stacked);
+  Expect(lines.lines.at(2).stacked);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -170,5 +234,9 @@ int main() {
   TestAnAppWithNoNameIsTitledAbout();
   TestTheHeightIsAtLeastTheLeastAndGrowsWithTheContent();
   TestTheOptionsAreRangedAsTheManifestsValuesAre();
+  TestALinkIsValidAtEachEndOfItsLengthRange();
+  TestALineOfTextTakesAHeightPerStartedThirtyCharacters();
+  TestALinksTextAndUrlWrapTogetherUnlessTheyAreStacked();
+  TestALinkStacksOnceItsLineIsOverFortyCharacters();
   return check_status();
 }

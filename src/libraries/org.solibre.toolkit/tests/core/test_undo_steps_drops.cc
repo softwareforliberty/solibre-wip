@@ -26,14 +26,31 @@ namespace {
 using solibre::testing::Expect;
 using solibre::testing::FailingMemory;
 using solibre::toolkit::Error;
-using solibre::toolkit::detail::StepKey;
 using solibre::toolkit::detail::StepOptions;
 using solibre::toolkit::detail::UndoOutcome;
 using solibre::toolkit::detail::UndoRan;
 using solibre::toolkit::detail::UndoSteps;
 using solibre::toolkit::detail::testing::Doc;
-
-constexpr StepOptions kKeyed{.key = StepKey{5, 1}};
+using solibre::toolkit::detail::testing::ExpectAStepOfNoOwnerIsNeverOffered;
+using solibre::toolkit::detail::testing::
+    ExpectATypingStepJoinsAtOnceUnlessAGroupIsOpen;
+using solibre::toolkit::detail::testing::
+    ExpectDroppingARedoStepBetweenThePlaceAndTheMarkLosesIt;
+using solibre::toolkit::detail::testing::
+    ExpectDroppingAStepAboveTheMarkInTheRedoListKeepsIt;
+using solibre::toolkit::detail::testing::ExpectDroppingAStepBelowTheMarkKeepsIt;
+using solibre::toolkit::detail::testing::
+    ExpectDroppingAStepBetweenThePlaceAndTheMarkLosesIt;
+using solibre::toolkit::detail::testing::
+    ExpectDroppingTheStepAtThePlaceKeepsAMarkAboveIt;
+using solibre::toolkit::detail::testing::ExpectRemoveAllNeedsNoOpenGroup;
+using solibre::toolkit::detail::testing::ExpectTakeChangedReportsOncePerChange;
+using solibre::toolkit::detail::testing::
+    ExpectTheLimitIsAtMostAThousandAndKeepsThatMany;
+using solibre::toolkit::detail::testing::
+    ExpectTheMarkSurvivesTheLimitDroppingAnotherStep;
+using solibre::toolkit::detail::testing::ExpectTheNamesAStepMayHave;
+using solibre::toolkit::detail::testing::ExpectTwoStepsAreNotTheEmptyPlace;
 
 void TestTheStackIsCleanExactlyWhileAtTheMark() {
   FailingMemory memory;
@@ -107,69 +124,6 @@ void TestARegistrationDroppingTheRedoStepAtTheMarkLosesIt() {
   Expect(steps.Undo().has_value() && !steps.IsClean());
 }
 
-void TestDroppingAStepBetweenThePlaceAndTheMarkLosesIt() {
-  for (const bool undone : {false, true}) {
-    FailingMemory memory;
-    UndoSteps steps(memory);
-    Doc doc(&steps);
-    Expect(doc.Set(1));
-    steps.EndTurn();
-    Expect(steps.SetClean().has_value());
-    Expect(doc.Set(2, kKeyed));
-    steps.EndTurn();
-    if (undone) {
-      // The mark is below the place; the keyed step is above the mark.
-      Expect(steps.Undo().has_value() && steps.IsClean());
-      Expect(steps.Redo().has_value());
-    }
-    steps.DropIf([](const StepKey &key) { return key.owner == 5; });
-    Expect(!steps.IsClean());
-    Expect(steps.SetClean().has_value() && steps.IsClean());
-  }
-}
-
-void TestDroppingARedoStepBetweenThePlaceAndTheMarkLosesIt() {
-  FailingMemory memory;
-  UndoSteps steps(memory);
-  Doc doc(&steps);
-  Expect(doc.Set(1, kKeyed));
-  steps.EndTurn();
-  Expect(doc.Set(2));
-  steps.EndTurn();
-  Expect(steps.SetClean().has_value());
-  Expect(steps.Undo().has_value() && steps.Undo().has_value());
-  // The mark is two redos ahead, and the step between is dropped.
-  steps.DropIf([](const StepKey &key) { return key.owner == 5; });
-  Expect(steps.Redo().has_value() && !steps.IsClean());
-}
-
-void TestDroppingAStepBelowTheMarkKeepsIt() {
-  FailingMemory memory;
-  UndoSteps steps(memory);
-  Doc doc(&steps);
-  Expect(doc.Set(1, kKeyed));
-  steps.EndTurn();
-  Expect(doc.Set(2));
-  steps.EndTurn();
-  Expect(steps.SetClean().has_value());
-  steps.DropIf([](const StepKey &key) { return key.owner == 5; });
-  Expect(steps.IsClean());
-}
-
-void TestDroppingAStepAboveTheMarkInTheRedoListKeepsIt() {
-  FailingMemory memory;
-  UndoSteps steps(memory);
-  Doc doc(&steps);
-  Expect(doc.Set(1));
-  steps.EndTurn();
-  Expect(steps.SetClean().has_value());
-  Expect(doc.Set(2, kKeyed));
-  steps.EndTurn();
-  Expect(steps.Undo().has_value() && steps.IsClean());
-  steps.DropIf([](const StepKey &key) { return key.owner == 5; });
-  Expect(steps.IsClean());
-}
-
 void TestMarkDirtyLosesTheMarkOnlyAtTheStacksPlace() {
   FailingMemory memory;
   UndoSteps steps(memory);
@@ -193,21 +147,6 @@ void TestAChangeWithNoStepLosesTheMarkUntilTheNextSave() {
   steps.LoseClean();
   Expect(!steps.IsClean());
   Expect(steps.SetClean().has_value() && steps.IsClean());
-}
-
-void TestTakeChangedReportsOncePerChange() {
-  FailingMemory memory;
-  UndoSteps steps(memory);
-  Doc doc(&steps);
-  Expect(steps.TakeChanged());
-  Expect(!steps.TakeChanged());
-  Expect(doc.Set(1));
-  steps.EndTurn();
-  Expect(steps.TakeChanged() && !steps.TakeChanged());
-  Expect(steps.SetClean().has_value());
-  Expect(steps.TakeChanged() && !steps.TakeChanged());
-  Expect(steps.Undo().has_value());
-  Expect(steps.TakeChanged() && !steps.TakeChanged());
 }
 
 // R48. A step of two reversals, each given what it reports.
@@ -541,13 +480,18 @@ int main() {
   TestTheMarkIsLostWhenTheLimitDropsItsStep();
   TestTheMarkOnTheEmptyStackIsLostWhenTheOldestStepGoes();
   TestARegistrationDroppingTheRedoStepAtTheMarkLosesIt();
-  TestDroppingAStepBetweenThePlaceAndTheMarkLosesIt();
-  TestDroppingARedoStepBetweenThePlaceAndTheMarkLosesIt();
-  TestDroppingAStepBelowTheMarkKeepsIt();
-  TestDroppingAStepAboveTheMarkInTheRedoListKeepsIt();
+  ExpectDroppingAStepBetweenThePlaceAndTheMarkLosesIt();
+  ExpectDroppingARedoStepBetweenThePlaceAndTheMarkLosesIt();
+  ExpectDroppingAStepBelowTheMarkKeepsIt();
+  ExpectDroppingAStepAboveTheMarkInTheRedoListKeepsIt();
+  ExpectDroppingAStepBetweenThePlaceAndTheMarkLosesIt();
+  ExpectDroppingARedoStepBetweenThePlaceAndTheMarkLosesIt();
+  ExpectDroppingAStepBelowTheMarkKeepsIt();
+  ExpectDroppingAStepAboveTheMarkInTheRedoListKeepsIt();
   TestMarkDirtyLosesTheMarkOnlyAtTheStacksPlace();
   TestAChangeWithNoStepLosesTheMarkUntilTheNextSave();
-  TestTakeChangedReportsOncePerChange();
+  ExpectTakeChangedReportsOncePerChange();
+  ExpectTakeChangedReportsOncePerChange();
   TestAReversalThatChangedNothingDropsItsStepAndStops();
   TestAStepStoppedPartWayKeepsWhatRanAsItsRedo();
   TestAStepWhoseFirstReversalReportsNothingKeepsNoRedo();
@@ -561,5 +505,13 @@ int main() {
   TestARedoThatCannotHoldItsRoomKeepsTheStep();
   TestEveryAllocationFailingInTurnLeavesTheAppAndTheStackConsistent();
   TestEveryAllocationOfATypingStepFailingInTurnLeavesNoLeak();
+  ExpectTheNamesAStepMayHave();
+  ExpectTheLimitIsAtMostAThousandAndKeepsThatMany();
+  ExpectRemoveAllNeedsNoOpenGroup();
+  ExpectTheMarkSurvivesTheLimitDroppingAnotherStep();
+  ExpectTwoStepsAreNotTheEmptyPlace();
+  ExpectDroppingTheStepAtThePlaceKeepsAMarkAboveIt();
+  ExpectAStepOfNoOwnerIsNeverOffered();
+  ExpectATypingStepJoinsAtOnceUnlessAGroupIsOpen();
   return check_status();
 }

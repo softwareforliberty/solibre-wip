@@ -29,6 +29,26 @@ using solibre::toolkit::detail::UndoOutcome;
 using solibre::toolkit::detail::UndoRan;
 using solibre::toolkit::detail::UndoSteps;
 using solibre::toolkit::detail::testing::Doc;
+using solibre::toolkit::detail::testing::ExpectAStepOfNoOwnerIsNeverOffered;
+using solibre::toolkit::detail::testing::
+    ExpectATypingStepJoinsAtOnceUnlessAGroupIsOpen;
+using solibre::toolkit::detail::testing::
+    ExpectDroppingARedoStepBetweenThePlaceAndTheMarkLosesIt;
+using solibre::toolkit::detail::testing::
+    ExpectDroppingAStepAboveTheMarkInTheRedoListKeepsIt;
+using solibre::toolkit::detail::testing::ExpectDroppingAStepBelowTheMarkKeepsIt;
+using solibre::toolkit::detail::testing::
+    ExpectDroppingAStepBetweenThePlaceAndTheMarkLosesIt;
+using solibre::toolkit::detail::testing::
+    ExpectDroppingTheStepAtThePlaceKeepsAMarkAboveIt;
+using solibre::toolkit::detail::testing::ExpectRemoveAllNeedsNoOpenGroup;
+using solibre::toolkit::detail::testing::ExpectTakeChangedReportsOncePerChange;
+using solibre::toolkit::detail::testing::
+    ExpectTheLimitIsAtMostAThousandAndKeepsThatMany;
+using solibre::toolkit::detail::testing::
+    ExpectTheMarkSurvivesTheLimitDroppingAnotherStep;
+using solibre::toolkit::detail::testing::ExpectTheNamesAStepMayHave;
+using solibre::toolkit::detail::testing::ExpectTwoStepsAreNotTheEmptyPlace;
 
 void TestUndoRunsTheReversalAndRedoRunsWhatItRegistered() {
   FailingMemory memory;
@@ -392,5 +412,18 @@ int main() {
   TestATypingStepDropsTheRedoSteps();
   TestATypingStepNeverMerges();
   TestATypingStepThatCannotBeHeldIsNoMemoryAndChangesNothing();
+  ExpectTheNamesAStepMayHave();
+  ExpectTheLimitIsAtMostAThousandAndKeepsThatMany();
+  ExpectRemoveAllNeedsNoOpenGroup();
+  ExpectTheMarkSurvivesTheLimitDroppingAnotherStep();
+  ExpectTwoStepsAreNotTheEmptyPlace();
+  ExpectDroppingTheStepAtThePlaceKeepsAMarkAboveIt();
+  ExpectAStepOfNoOwnerIsNeverOffered();
+  ExpectATypingStepJoinsAtOnceUnlessAGroupIsOpen();
+  ExpectDroppingAStepBetweenThePlaceAndTheMarkLosesIt();
+  ExpectDroppingARedoStepBetweenThePlaceAndTheMarkLosesIt();
+  ExpectDroppingAStepBelowTheMarkKeepsIt();
+  ExpectDroppingAStepAboveTheMarkInTheRedoListKeepsIt();
+  ExpectTakeChangedReportsOncePerChange();
   return check_status();
 }

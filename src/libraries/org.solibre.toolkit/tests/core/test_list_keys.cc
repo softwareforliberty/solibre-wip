@@ -173,6 +173,61 @@ void TestANonAsciiLetterMatchesOnlyItself() {
   Expect(result.taken && !result.select.has_value());
 }
 
+// Rows that start with the ends of the ASCII letters and with a space.
+std::string EdgeText(std::uint32_t row) {
+  static const std::vector<std::string> kNames{"Alpha", "ab", " space", "Zulu",
+                                               "zz"};
+  return kNames.at(row);
+}
+
+void TestTheFirstAndTheLastLetterOfTheAlphabetMatchEitherCase() {
+  ListKeys keys;
+  keys.SetTypeAhead(EdgeText);
+  Expect(Do(keys, Press(0x61, "a"), 5).select ==
+         std::optional<std::uint32_t>(0));
+  ListKeys upper_a;
+  upper_a.SetTypeAhead(EdgeText);
+  Expect(Do(upper_a, Press(0x41, "A"), 5).select ==
+         std::optional<std::uint32_t>(0));
+  ListKeys lower_z;
+  lower_z.SetTypeAhead(EdgeText);
+  Expect(Do(lower_z, Press(0x7a, "z"), 5).select ==
+         std::optional<std::uint32_t>(3));
+  ListKeys upper_z;
+  upper_z.SetTypeAhead(EdgeText);
+  Expect(Do(upper_z, Press(0x5a, "Z"), 5).select ==
+         std::optional<std::uint32_t>(3));
+}
+
+void TestARowTheSizeOfTheSearchMatches() {
+  ListKeys keys;
+  keys.SetTypeAhead(EdgeText);
+  Expect(Do(keys, Press(0x61, "ab"), 5).select ==
+         std::optional<std::uint32_t>(1));
+  // One more character than the row has matches nothing.
+  ListKeys longer;
+  longer.SetTypeAhead(EdgeText);
+  const auto none = Do(longer, Press(0x61, "abc"), 5);
+  Expect(none.taken && !none.select.has_value());
+}
+
+void TestASpaceIsTextToSearchBy() {
+  ListKeys keys;
+  keys.SetTypeAhead(EdgeText);
+  const auto result = Do(keys, Press(0x20, " "), 5);
+  Expect(result.taken && result.select == std::optional<std::uint32_t>(2));
+}
+
+void TestAPageDownWithMoreRowsShownThanThereAreTakesTheLastRow() {
+  ListKeys keys;
+  Expect(Do(keys, Press(kPageDown), 5, 0, 10).select ==
+         std::optional<std::uint32_t>(4));
+  Expect(Do(keys, Press(kPageDown), 5, 0, 4).select ==
+         std::optional<std::uint32_t>(4));
+  Expect(Do(keys, Press(kPageDown), 5, 0, 3).select ==
+         std::optional<std::uint32_t>(3));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -188,5 +243,9 @@ int main() {
   TestOnlyTextThatIsNotAControlCharacterSearches();
   TestTextIsNotTakenWithNoTypeAhead();
   TestANonAsciiLetterMatchesOnlyItself();
+  TestTheFirstAndTheLastLetterOfTheAlphabetMatchEitherCase();
+  TestARowTheSizeOfTheSearchMatches();
+  TestASpaceIsTextToSearchBy();
+  TestAPageDownWithMoreRowsShownThanThereAreTakesTheLastRow();
   return check_status();
 }
