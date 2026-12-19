@@ -38,6 +38,10 @@ readonly HERE
 readonly QEMU_SH="${HERE}/../during-make/run-boot-qemu.sh"
 # shellcheck source=scripts/lib/remove-what-a-run-made.sh disable=SC1091
 source "${HERE}/../lib/remove-what-a-run-made.sh"
+# shellcheck source=scripts/lib/step-timing-and-reports.sh disable=SC1091
+source "${HERE}/../lib/step-timing-and-reports.sh"
+# shellcheck source=scripts/lib/show-what-is-running.sh disable=SC1091
+source "${HERE}/../lib/show-what-is-running.sh"
 # shellcheck source=scripts/on-audit/boot-smoke/serial-session.sh disable=SC1091
 source "${HERE}/boot-smoke/serial-session.sh"
 # shellcheck source=scripts/on-audit/boot-smoke/qmp-session.sh disable=SC1091
@@ -1039,6 +1043,11 @@ main() {
   cleanup_init
   cleanup_call cleanup
   cleanup_call stop_part
+  # The run's file in build/activity/, so a watch and the other runs of the
+  # checkout see a smoke test, which runs its boots outside the container. A
+  # second whole run waits for the first, as both empty build/smoke/scratch;
+  # each part is a command of its own.
+  activity::open "${0#./}" ${SMOKE_PART:+"part ${SMOKE_PART}"} "$@"
   # The tree's build/smoke/scratch, which the compare steps see at /scratch
   # (two-instances R36), emptied first and again at the end; a part's is a
   # folder in it.
@@ -1055,16 +1064,19 @@ main() {
 
   if runs_boot uefi; then
     echo "=== smoke test: UEFI boot ==="
+    activity::step "$(step::now)" 'UEFI boot'
     uefi_boot uefi 1 "${SESSION_STEPS[@]}"
   fi
 
   if runs_boot scale2 && [[ -z "${part_output}" ]]; then
     echo "=== smoke test: UEFI boot at scale 2 ==="
+    activity::step "$(step::now)" 'UEFI boot at scale 2'
     uefi_boot scale2 2 "${SCALE2_STEPS[@]}"
   fi
 
   if runs_boot direct; then
     echo "=== smoke test: direct boot ==="
+    activity::step "$(step::now)" 'direct boot'
     direct_boot
   fi
   finish_part
