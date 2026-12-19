@@ -129,6 +129,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [test-scaffolding](specs/test-scaffolding/)
 - [spreadsheet](specs/spreadsheet/)
 - [text-editor](specs/text-editor/)
+- [timed-checks](specs/timed-checks/)
 - [toolkit-demo](specs/toolkit-demo/)
 - [toolkit-parts](specs/toolkit-parts/)
 - [two-instances](specs/two-instances/)

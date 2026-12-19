@@ -186,16 +186,56 @@ fuzz() {
 # target, so its lines are the check's results.
 text_area_speed() {
   build_for_timing _text-area-speed-build || return
-  at_start_priority "${INSTANCE_CLI}" step make -- make -s _text-area-speed \
-    >>"${RESULTS}"
+  timed_run _text-area-speed
 }
 
 # Runs the sheet measurement (spreadsheet Q3), as the text area's: a native
 # program that prints each figure and fails when one is over its target.
 sheet_speed() {
   build_for_timing _sheet-speed-build || return
-  at_start_priority "${INSTANCE_CLI}" step make -- make -s _sheet-speed \
-    >>"${RESULTS}"
+  timed_run _sheet-speed
+}
+
+# Runs a timed check's make goal at the front's priority, its lines going to
+# the results. A figure over its target comes from another run's load as
+# often as from a slow change, so a failed run is run again once the engine
+# is quiet, and the second run decides; the first run's lines and the
+# engine's load at its end stay in the results (timed-checks R1, R2).
+# Arguments:
+#   The make goal.
+timed_run() {
+  local status=0
+  at_start_priority "${INSTANCE_CLI}" step make -- make -s "$1" \
+    >>"${RESULTS}" || status=$?
+  ((status != 0)) || return 0
+  printf '%s failed at an engine load of %s; run again once it is quiet\n' \
+    "$1" "$(engine_load)" >>"${RESULTS}"
+  wait_for_quiet
+  at_start_priority "${INSTANCE_CLI}" step make -- make -s "$1" >>"${RESULTS}"
+}
+
+# Prints the engine's load: its one-minute load average and its processors,
+# as `<load>/<processors>`. Every container shares the engine's
+# /proc/loadavg, so it counts every checkout's runs.
+engine_load() {
+  # shellcheck disable=SC2016 # The step's shell expands these.
+  read_only sh -c 'printf "%s/%s" "$(cut -d" " -f1 /proc/loadavg)" \
+    "$(grep -c ^processor /proc/cpuinfo)"' || printf 'unknown'
+}
+
+# Waits until the engine's one-minute load is under half its processors,
+# checking every 15 s, for at most QUIET_WAIT_SECONDS (600): past that it
+# goes on, as a check that waits forever is worse than one that runs under
+# load (timed-checks R2).
+wait_for_quiet() {
+  # shellcheck disable=SC2016 # The step's shell expands these.
+  read_only sh -c 'end=$(($(date +%s) + $1))
+    half=$(($(grep -c ^processor /proc/cpuinfo) / 2))
+    while [ "$(date +%s)" -lt "${end}" ]; do
+      load=$(cut -d" " -f1 /proc/loadavg)
+      [ "${load%%.*}" -ge "${half}" ] || exit 0
+      sleep 15
+    done' sh "${QUIET_WAIT_SECONDS:-600}" || true
 }
 
 # Builds a timed check's program with a job for each processor, at the
