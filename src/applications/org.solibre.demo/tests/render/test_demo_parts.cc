@@ -128,11 +128,14 @@ void TestTheStatusFollowsTheSearchFieldsText() {
   Expect(Said(demo.harness.Platform(), "Answer: none, search: abc"));
 }
 
+// The click on the `Parts` tab, which shows the page its pop-up button is on.
+app::Region SelectParts() { return Demo::Click("Parts"); }
+
 void TestThePopUpMenuHoldsFirstSecondASeparatorAndADisabledThird() {
   const app::Region click = Demo::Click("Pop-up");
 
   Demo demo;
-  Expect(demo.harness.Run({Messages(click)}) == 1);
+  Expect(demo.harness.Run({Messages(SelectParts()), Messages(click)}) == 1);
 
   const auto opens = SentOf<app::OpenPopUp>(demo.harness.Platform());
   Expect(opens.size() == 1);
@@ -150,11 +153,11 @@ void TestAPickedItemIsTheAnswerTheStatusShows() {
   const app::Region click = Demo::Click("Pop-up");
 
   Demo picked;
-  Expect(picked.harness.Run(
-             {Messages(click), Messages(app::PopUpAnswer{2, 2})}) == 1);
+  Expect(picked.harness.Run({Messages(SelectParts()), Messages(click),
+                             Messages(app::PopUpAnswer{2, 2})}) == 1);
   Demo nothing;
-  Expect(nothing.harness.Run(
-             {Messages(click), Messages(app::PopUpAnswer{2, 0})}) == 1);
+  Expect(nothing.harness.Run({Messages(SelectParts()), Messages(click),
+                              Messages(app::PopUpAnswer{2, 0})}) == 1);
 
   Expect(Said(picked.harness.Platform(), "Answer: Second, search: "));
   Expect(!Said(nothing.harness.Platform(), "Answer: Second, search: "));
@@ -173,6 +176,9 @@ void TestShowDialogOpensTheDestructiveDialogOnceAndAnswersTheStatus() {
     return;
   }
   Expect(other->owner == 1);
+  // The second click raised it.
+  const auto raises = SentOf<app::RaiseWindow>(platform);
+  Expect(raises.size() == 1 && raises.front().window == 2);
   Expect(other->title == "Delete Sample");
   Expect(TextNode(platform, "Delete the sample item?", 2) != 0);
   Expect(ButtonWith(platform, "Cancel", 2) != 0);
@@ -208,12 +214,13 @@ void TestShowInspectorOpensAPanelHoldingTheCountOnce() {
          1);
 
   const FakePlatform &platform = demo.harness.Platform();
-  // The window and one more: a second click raised it instead of making
-  // another.
+  // The window and one more: a second click made no other. A panel window
+  // stays above the demo's windows, so it is sent no raise either (R14).
   const auto other = SecondWindow(platform);
   if (!other) {
     return;
   }
+  Expect(SentOf<app::RaiseWindow>(platform).empty());
   Expect(other->kind == app::WindowKind::kPanel);
   Expect(other->title == "Inspector");
   Expect(other->width == 240 && other->height == 200);
@@ -237,11 +244,27 @@ void TestShowOptionsWindowOpensAFixedSizeWindowWithTheCloseButtonOnly() {
   if (!other) {
     return;
   }
+  const auto raises = SentOf<app::RaiseWindow>(platform);
+  Expect(raises.size() == 1 && raises.front().window == 2);
   Expect(other->title == "Options");
   Expect(other->width == 320 && other->height == 160);
   Expect(!other->resizable && other->buttons == 1);
   Expect(other->kind == app::WindowKind::kNormal);
   Expect(TextNode(platform, "Close button only, fixed size", 2) != 0);
+}
+
+// A closed window is not raised: the button makes a new one, the first not
+// held any more.
+void TestShowOptionsWindowAfterItWasClosedOpensANewOne() {
+  const app::Region show = Demo::Click("Show Options Window");
+
+  Demo demo;
+  Expect(demo.harness.Run({Messages(show), Messages(app::Close{2}), Messages(),
+                           Messages(show)}) == 1);
+
+  const FakePlatform &platform = demo.harness.Platform();
+  Expect(SentOf<app::CreateWindow>(platform).size() == 3);
+  Expect(SentOf<app::RaiseWindow>(platform).empty());
 }
 
 void TestTheCountIsAStepTheEditMenuUndoes() {
@@ -276,6 +299,7 @@ int main() {
   TestPressingDeleteAnswersDeleteAndCancelAnswersNone();
   TestShowInspectorOpensAPanelHoldingTheCountOnce();
   TestShowOptionsWindowOpensAFixedSizeWindowWithTheCloseButtonOnly();
+  TestShowOptionsWindowAfterItWasClosedOpensANewOne();
   TestTheCountIsAStepTheEditMenuUndoes();
   return check_status();
 }

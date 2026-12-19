@@ -109,7 +109,12 @@ void TestTheKeysSelectScrollAndReachNoKeyHandlerWhileOn() {
   // Only the Ctrl+Home reached the handler.
   Expect(reached.size() == 1 && reached.front().keysym == kHome);
   const auto scrolls = SentOf<app::ScrollToRow>(harness.Platform());
-  Expect(!scrolls.empty());
+  std::vector<std::uint32_t> rows;
+  rows.reserve(scrolls.size());
+  for (const auto &scroll : scrolls) {
+    rows.push_back(scroll.row);
+  }
+  Expect((rows == std::vector<std::uint32_t>{0, 10, 99, 0}));
 }
 
 void TestOnlyOneListOfAWindowHasItsKeysOn() {

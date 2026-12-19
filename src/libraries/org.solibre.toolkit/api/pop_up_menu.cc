@@ -19,6 +19,7 @@
 // jscpd:ignore-end
 
 #include "core/desktop_port.h"
+#include "core/node_state.h"
 #include "core/pop_up_answers.h"
 #include "core/pop_up_items.h"
 #include "core/window_model.h"
@@ -63,10 +64,26 @@ void PopUpMenuCore::OnPicked(
   state_->handler = std::move(handler);
 }
 
+namespace {
+
+// Whether the widget, or a box it is in, is hidden (R70): it has no box to
+// anchor a menu at, which the worker answers by ending the app.
+bool InAHiddenBox(const Widget &widget) {
+  for (const detail::NodeState *node = &detail::CoreAccess::StateOf(widget);
+       node != nullptr; node = node->Parent()) {
+    if (node->Props().hidden) {
+      return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
 std::expected<void, Error> PopUpMenuCore::Show(const Widget &anchor) {
   const detail::WindowModel *home = detail::CoreAccess::WindowOf(anchor);
   if (home == nullptr || home->Kind() != detail::WindowKind::kNormal ||
-      !home->Created()) {
+      !home->Created() || InAHiddenBox(anchor)) {
     return std::unexpected(Error::kOutOfRange);
   }
   return Open(home->Id(), static_cast<int>(detail::CoreAccess::NodeId(anchor)),

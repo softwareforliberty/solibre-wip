@@ -125,6 +125,7 @@ void TestADisabledLinkIsSecondaryAndTakesNoActivation() {
          "text.secondary");
   Expect(LastFor<app::SetBox>(harness.Platform(), kLine).container.fill ==
          "text.secondary");
+  // The worker takes no press on a disabled button, so none reaches the app.
   Expect(clicks == 0);
 }
 

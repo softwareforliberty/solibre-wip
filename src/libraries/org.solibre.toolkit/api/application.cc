@@ -443,22 +443,24 @@ std::expected<std::reference_wrapper<Menu>, Error> Application::AddMenu(
   return std::ref(*impl_->menu_objects.back());
 }
 
+// `impl_` is null while the application is being destroyed (the unique pointer
+// clears it before it deletes), when a window going can still post.
 void Application::Post(std::function<void()> function) {
-  if (impl_->core) {
+  if (impl_ && impl_->core) {
     impl_->core->Post(std::move(function));
   }
 }
 
 void Application::After(std::chrono::milliseconds delay,
                         std::function<void()> function) {
-  if (impl_->core) {
+  if (impl_ && impl_->core) {
     impl_->core->After(delay, std::move(function));
   }
 }
 
 std::expected<DescriptorWatch, Error> Application::Watch(
     const OwnedFd &descriptor, std::function<void()> on_readable) {
-  if (!impl_->core) {
+  if (!impl_ || !impl_->core) {
     return std::unexpected(Error::kNotConnected);
   }
   const std::shared_ptr<detail::Watches> &watches = impl_->core->Watched();

@@ -381,9 +381,10 @@ finding:
     as a field's removal does, and sends each joined field `text-break`.
     A field or text area is sent as joining (`joins-undo`) only while its
     window has a stack and the app hasn't kept it out (`SetJoinsUndo`).
-    `panel_window.h`: `using PanelWindow = Window;`, a panel window's kind
-    being data in `detail::WindowSpec` and the window's node, as every
-    other kind is; `Application` owns and destroys it as any window.
+    There is no `panel_window.h` (built so, not as first designed): a
+    panel window is a `Window`, its kind being data in `detail::WindowSpec`
+    and the window's node, as every other kind is, and `CreatePanelWindow`
+    gives a `Window &`; `Application` owns and destroys it as any window.
   - `application.h`: `CreateWindow(title, size, WindowOptions)`;
     `CreatePanelWindow(owner, title, size, WindowOptions)` with `owner` an
     optional window; `Watch(const OwnedFd &, handler) ->
@@ -485,14 +486,18 @@ finding:
   `BreadcrumbBar`, a `SearchField`), the list with keys and type-ahead on,
   a `StatusBar`; keys from `Key::modifiers`. `browse/path_bar` becomes a
   function filling a `BreadcrumbBar` with folders; `browse/core/list_keys`,
-  `core/keys`' modifier tracking, `small_window`, `sys/descriptors.h`,
-  `BodyLabel`, `Ignore` and `Units` go. Empty Trash a `PromptDialog<
+  `core/keys`' modifier tracking, `small_window`, `BodyLabel`, `Ignore` and
+  `Units` go; `sys/descriptors.h` stays for the folder walk, which holds
+  `toolkit::OwnedFd`, its own descriptor class gone. Empty Trash a `PromptDialog<
   EmptyTrash>` (one value, `kEmpty`). Properties a window of
   `WindowOptions{close, not resizable}`. `core/operations` keeps the
   operations, each giving its reversal (its `UndoStep`) as Spreadsheet's
   `document_sheet` does, and a pure `Reverse(step) -> Outcome`;
-  `Operations`' `step_`, `Undo`, `UndoTitle` and `CanUndo` go. The window
-  registers each reversal on the app's stack (limit 1), named `New
+  `Operations`' `step_`, `Undo`, `UndoTitle` and `CanUndo` go. `AppUndo`
+  registers each reversal on a stack of its own, limit 1 (built so, not as
+  first designed: the app's own stack is the toolkit's fallback for the
+  Edit menu's ready-made items, which Files doesn't use, and one private
+  stack keeps Files' one Undo item from ever reading another), named `New
   Folder`, `Rename`, `Move to Trash` or `Duplicate` as files-app R12
   titles them; a reversal registers no redo. Fields kept out. Files keeps
   its one Undo item, not `AddMenuItems`: titled from the stack's
@@ -505,7 +510,10 @@ finding:
 
 - **Job:** R27 to R30, R34, R36's desktop side, R32's item.
 - **Interface:** `bar_view`: each menu a `PopUpMenu<std::uint32_t>`
-  anchored to its title; the bottom line a `Separator`. `menu_view` goes.
+  anchored to its title; the bottom line a `Separator`. `menu_view` stays
+  (built so, not as first designed) as the adapter that cuts an app's item
+  titles and shortcut texts to the scene's limits before they reach the
+  `PopUpMenu`.
   `dock_view`: `IconTile`s over `AppIcon`. `about_view` and
   `core/about_content` keep About Solibre alone. `core/menu_content`:
   `About <name>` picks `Desktop::ShowAbout(app)` (new, sending
@@ -856,6 +864,12 @@ and seen to fail on a planted breach, before the code it covers.
   (`UniqueFd`, `OwnedFd`, `Descriptor`); breach: a `<F>/sys/` copy.
 - **No modifier tracking in apps** (`app-modifiers`, new): no app file
   names `Super_L`'s keysym `0xffeb` or `ModifierKeys`.
+- **The cross tests are built in one place** (`cross-tests`, new): the
+  worker core's tests name no toolkit path, Spreadsheet's core tests name
+  only the toolkit's `include/`, and only the toolkit's worker tests and
+  the render kinds name both the toolkit's and the display's folders, so
+  a test of one side never reaches into the other; breaches in
+  `scripts/breaches/cross-tests-*.patch`.
 - **Links** (audit, `check-bundles.sh`): every app's `NEEDED` unchanged;
   `display-core` and the helpers gain none (R68).
 - **The worker opens no path** (R68): its allow-list unchanged.
@@ -894,3 +908,5 @@ and seen to fail on a planted breach, before the code it covers.
 | 2026-12-17 | Spreadsheet | `document_sheet`, `sheet_undo` and `saved` go (`document_sheet` had nothing left but the sheet); `sheet_session` owns the `Sheet` and keeps each change through a `StepSink` that `sheet_document` is; Undo and Redo do nothing while an edit is open or pending, but the Edit items are no longer disabled by it | builder (batch 4, entry 4.8): R23, R54 |
 | 2026-12-16 | Text Editor | Edited follows the clean mark, decided | project-docs-reviewer 6 (spike-1, carried from design-2); built with batch 8, Text Editor |
 | 2026-12-18 | Toolkit, Text Editor, Spreadsheet, Demo | `run.h` (`RunApplication`) and `ShowDocumentWindow`; `editor_file_chooser` is `files::FolderChooser`, staying in Files' `browse/` | builder (batch 9): R75; batch 8's duplicated run and window code |
+| 2026-12-18 | Toolkit, Files, Desktop, Boundary rules | Recorded what was built: no `panel_window.h`; Files' `sys/descriptors.h` stays for the folder walk; `AppUndo` keeps a private stack of limit 1; the desktop's `menu_view` stays as the limits' adapter; the `cross-tests` rule is a boundary | architecture-reviewer (rebuild-1) |
+| 2026-12-18 | Toolkit, Files, System Settings, Desktop | `RunApplication` also runs Files, System Settings and the desktop (its `made` noun), so no app keeps the connect, start and failure lines | architecture-reviewer (rebuild-1) |

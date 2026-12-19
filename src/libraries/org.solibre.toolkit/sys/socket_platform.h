@@ -28,6 +28,17 @@ class SocketPlatform final : public Platform {
  public:
   /// A platform that owns `socket`, a connected `SOCK_SEQPACKET` socket.
   explicit SocketPlatform(kit::UniqueFd socket);
+  /// Ends the connection so that the worker finds everything the app sent: the
+  /// app's end is shut for writing and what the worker still sends is read
+  /// away until the worker has closed its end, for at most a third of a
+  /// second. A close with a packet unread would reset the worker's end, whose
+  /// next read fails before it finds the app's last messages, a window's
+  /// destroy among them, which then stays on the screen, unresponsive.
+  ~SocketPlatform() override;
+  SocketPlatform(const SocketPlatform &) = delete;
+  SocketPlatform &operator=(const SocketPlatform &) = delete;
+  SocketPlatform(SocketPlatform &&) = delete;
+  SocketPlatform &operator=(SocketPlatform &&) = delete;
 
   [[nodiscard]] Transport &Out() override { return transport_; }
   [[nodiscard]] Clock &Time() override { return clock_; }

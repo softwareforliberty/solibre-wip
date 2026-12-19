@@ -158,7 +158,8 @@ isn't the glossary's bundle Kind.
   refuses, with its status message, when that path's folder is gone or its
   name is taken.
 - **R10:** Empty Trash…, enabled while the Trash holds an entry and Files has
-  a window, shows [Empty Trash window](#empty-trash-window); its `Empty Trash` deletes
+  a window (Now: toolkit-parts R15, R33: an About window is not one, and Empty
+  Trash… shows a toolkit prompt dialog owned by the target window), shows [Empty Trash window](#empty-trash-window); its `Empty Trash` deletes
   every Trash entry, folders with their contents and links as links, and
   the Trash records of the entries it deletes, then an own refresh. Trash
   entries it can't delete stay, with their records, and a status message
@@ -282,7 +283,8 @@ isn't the glossary's bundle Kind.
 - **R28:** Properties (Super+I) on the selected entry, else the shown
   folder, shows [Properties window](#properties-window); asking again for an entry with
   one open raises it. It isn't updated after it opens, and Escape or its
-  close button closes it.
+  close button closes it. Now: toolkit-parts R16: it is an ordinary window
+  with the close button only, not resizable.
 - **R29:** At its start Files opens a window for each remembered window
   ([Files config](#files-config)), in order, each on its folder, sort and
   hidden setting, a folder that isn't the home folder or below it, or isn't

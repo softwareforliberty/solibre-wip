@@ -50,6 +50,9 @@ int Timeout(std::optional<TimePoint> deadline, TimePoint now) {
   return static_cast<int>(std::clamp<std::int64_t>(left, 0, INT_MAX));
 }
 
+// The most a closing connection waits for the worker to close its own end.
+constexpr std::chrono::milliseconds kDrainMost{300};
+
 // Reads the packets that wait, each decoded as a message of the worker, into
 // `received`, until none waits or the connection has ended.
 void ReadMessages(int socket, Received &received) {
@@ -83,6 +86,31 @@ void ReadMessages(int socket, Received &received) {
 
 SocketPlatform::SocketPlatform(kit::UniqueFd socket)
     : socket_(std::move(socket)), transport_(socket_.Get()) {}
+
+SocketPlatform::~SocketPlatform() {
+  if (!socket_.Valid()) {
+    return;
+  }
+  ::shutdown(socket_.Get(), SHUT_WR);
+  const TimePoint end = clock_.Now() + kDrainMost;
+  while (true) {
+    pollfd waiting{.fd = socket_.Get(), .events = POLLIN, .revents = 0};
+    if (::poll(&waiting, 1, Timeout(end, clock_.Now())) <= 0) {
+      return;
+    }
+    const auto packet =
+        display::Receive(socket_.Get(), app::kMaxSize, MSG_DONTWAIT);
+    if (!packet) {
+      if (packet.error() == EAGAIN || packet.error() == EINTR) {
+        continue;
+      }
+      return;
+    }
+    if (!packet->has_value()) {
+      return;
+    }
+  }
+}
 
 Received SocketPlatform::Wait(std::optional<TimePoint> deadline,
                               const std::vector<int> &watched) {

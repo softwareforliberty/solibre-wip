@@ -14,6 +14,7 @@
 #include <solibre/toolkit/breadcrumb_bar.h>
 #include <solibre/toolkit/button.h>
 #include <solibre/toolkit/column.h>
+#include <solibre/toolkit/container.h>
 #include <solibre/toolkit/dialog.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/label.h>
@@ -28,7 +29,6 @@
 #include <solibre/toolkit/widget.h>
 #include <solibre/toolkit/window.h>
 
-#include "build_steps.h"
 #include "core/demo_state.h"
 
 // The numbers and texts are the demo window's own, as the spec gives them, in
@@ -47,11 +47,12 @@ using toolkit::Row;
 using toolkit::Size;
 using toolkit::Window;
 
-using build::AddTo;
-using build::All;
-using build::FirstError;
-using build::Result;
-using build::Succeeded;
+using toolkit::AddTo;
+using toolkit::All;
+using toolkit::FirstError;
+
+template <typename T>
+using Result = std::expected<T, Error>;
 
 constexpr const char *kIcon = "demo";
 constexpr int kBreadcrumbMost = 3;
@@ -59,33 +60,31 @@ constexpr Size kInspectorSize{240, 200};
 constexpr Size kOptionsSize{320, 160};
 
 // A row added to `parent`, its gap the card's.
-Result<Row *> AddRow(Column &parent) {
+Result<std::reference_wrapper<Row>> AddRow(Column &parent) {
   const auto row = AddTo(parent, std::make_unique<Row>());
   if (!row) {
     return std::unexpected(row.error());
   }
-  if (const auto set = (*row)->SetGap(Metric::Role("card.gap")); !set) {
+  if (const auto set = row->get().SetGap(Metric::Role("card.gap")); !set) {
     return std::unexpected(set.error());
   }
   return *row;
 }
 
 // A button in `row` that does `act` when it is clicked, and does not shrink.
-Result<Button *> AddButton(Row &row, const std::string &title,
-                           std::function<void()> act) {
+Result<void> AddButton(Row &row, const std::string &title,
+                       std::function<void()> act) {
   const auto button = AddTo(row, std::make_unique<Button>(title));
   if (!button) {
     return std::unexpected(button.error());
   }
-  (*button)->OnClicked(std::move(act));
-  if (const auto set = (*button)->SetShrink(0); !set) {
-    return std::unexpected(set.error());
-  }
-  return *button;
+  button->get().OnClicked(std::move(act));
+  return button->get().SetShrink(0);
 }
 
 // A window's content: a column padded as a card, holding one body label.
-Result<Label *> FillWithLabel(Window &window, const std::string &text) {
+Result<std::reference_wrapper<Label>> FillWithLabel(Window &window,
+                                                    const std::string &text) {
   const auto column = window.SetContent(std::make_unique<Column>());
   if (!column) {
     return std::unexpected(column.error());
@@ -127,37 +126,38 @@ Result<void> PartsPage::Build(toolkit::TabView &tabs) {
   const auto body = AddTo(column, std::make_unique<Column>());
   const auto status =
       AddTo(column, std::make_unique<toolkit::StatusBar>(*application_));
-  if (!toolbar || !body || !status) {
-    return std::unexpected(FirstError(toolbar, body, status));
+  if (const auto failed = FirstError(toolbar, body, status)) {
+    return std::unexpected(*failed);
   }
-  status_ = *status;
+  status_ = &status->get();
   window_->OnClose([this] {
     open_ = false;
     return true;
   });
-  return All(
-      {column.SetGap(Metric::Units(0)), column.SetGrow(1),
-       column.SetAlign(toolkit::Align::kStretch), (*toolbar)->SetEdgeLine(true),
-       AddToolbarParts(**toolbar), (*body)->SetGrow(1), AddBodyParts(**body),
-       (*status)->SetEdgeLine(true), (*status)->SetText(state_->Status())});
+  return All({column.SetGap(Metric::Units(0)), column.SetGrow(1),
+              column.SetAlign(toolkit::Align::kStretch),
+              toolbar->get().SetEdgeLine(true), AddToolbarParts(toolbar->get()),
+              body->get().SetGrow(1), AddBodyParts(body->get()),
+              status->get().SetEdgeLine(true),
+              status->get().SetText(state_->Status())});
 }
 
 // The `Pop-up` button, which opens the menu, and the search field, which takes
 // the rest of the toolbar.
 Result<void> PartsPage::AddToolbarParts(toolkit::Toolbar &toolbar) {
-  const auto pop_up = AddTo(toolbar, std::make_unique<Button>("Pop-up"));
-  const auto search = AddTo(toolbar, std::make_unique<toolkit::SearchField>());
-  if (!pop_up || !search) {
-    return std::unexpected(FirstError(pop_up, search));
+  const auto pop_up = toolbar.Add(std::make_unique<Button>("Pop-up"));
+  const auto search = toolbar.Add(std::make_unique<toolkit::SearchField>());
+  if (const auto failed = FirstError(pop_up, search)) {
+    return std::unexpected(*failed);
   }
-  Button *const anchor = *pop_up;
-  (*pop_up)->OnClicked([this, anchor] {
+  Button *const anchor = &pop_up->get();
+  anchor->OnClicked([this, anchor] {
     [[maybe_unused]] const auto shown = menu_.Show(*anchor);
   });
   menu_.OnAnswer([this](std::optional<std::string> picked) {
     Answered(picked ? std::optional<std::string_view>(*picked) : std::nullopt);
   });
-  (*search)->OnEdited(
+  search->get().OnEdited(
       [this](const std::string &text) -> std::optional<std::string> {
         state_->Search(text);
         ShowStatus();
@@ -166,7 +166,7 @@ Result<void> PartsPage::AddToolbarParts(toolkit::Toolbar &toolbar) {
   return All({menu_.AddItem("First", "", "First"),
               menu_.AddItem("Second", "", "Second"), menu_.AddSeparator(),
               menu_.AddItem("Third", "", "Third"), menu_.SetEnabled(3, false),
-              (*pop_up)->SetShrink(0), (*search)->SetGrow(1)});
+              pop_up->get().SetShrink(0), search->get().SetGrow(1)});
 }
 
 // The column of the tab: the breadcrumb bar, a separator, the app icon and its
@@ -180,22 +180,21 @@ Result<void> PartsPage::AddBodyParts(Column &body) {
   const auto link =
       AddTo(body, std::make_unique<toolkit::Link>("solibre.example",
                                                   "https://solibre.example/"));
-  if (!crumbs || !rule || !icons || !windows || !options || !link) {
-    return std::unexpected(
-        FirstError(crumbs, rule, icons, windows, options, link));
+  if (const auto failed =
+          FirstError(crumbs, rule, icons, windows, options, link)) {
+    return std::unexpected(*failed);
   }
-  (*link)->SetTracksVisited(true);
+  link->get().SetTracksVisited(true);
   return All(
       {body.SetPadding(Metric::Role("card.padding")),
        body.SetGap(Metric::Role("card.gap")),
-       (*crumbs)->SetSegments(
+       crumbs->get().SetSegments(
            {"Home", "Documents", "Projects", "Solibre", "Notes"}),
-       (*crumbs)->SetMostShown(kBreadcrumbMost), AddIcons(**icons),
-       Succeeded(
-           AddButton(**windows, "Show Inspector", [this] { ShowInspector(); })),
-       Succeeded(AddButton(**windows, "Show Dialog", [this] { ShowDialog(); })),
-       Succeeded(AddButton(**options, "Show Options Window",
-                           [this] { ShowOptions(); }))});
+       crumbs->get().SetMostShown(kBreadcrumbMost), AddIcons(icons->get()),
+       AddButton(windows->get(), "Show Inspector", [this] { ShowInspector(); }),
+       AddButton(windows->get(), "Show Dialog", [this] { ShowDialog(); }),
+       AddButton(options->get(), "Show Options Window",
+                 [this] { ShowOptions(); })});
 }
 
 // The app icon of the demo, and a tile of it that a click leaves as it is.
@@ -206,11 +205,11 @@ Result<void> PartsPage::AddIcons(Row &row) {
   const auto tile =
       AddTo(row, std::make_unique<toolkit::IconTile>(*application_, bundle,
                                                      kIcon, "Toolkit Demo"));
-  if (!icon || !tile) {
-    return std::unexpected(FirstError(icon, tile));
+  if (const auto failed = FirstError(icon, tile)) {
+    return std::unexpected(*failed);
   }
-  return All({(*icon)->SetShrink(0), (*tile)->SetShrink(0),
-              (*tile)->SetFill("dock.running")});
+  return All({icon->get().SetShrink(0), tile->get().SetShrink(0),
+              tile->get().SetFill("dock.running")});
 }
 
 // `Show Dialog`: a prompt owned by the demo's window, raised when it is open.
@@ -254,7 +253,7 @@ void PartsPage::ShowInspector() {
     return;
   }
   inspector_ = &made->get();
-  inspector_count_ = *count;
+  inspector_count_ = &count->get();
   inspector_->OnClose([this] {
     inspector_ = nullptr;
     inspector_count_ = nullptr;

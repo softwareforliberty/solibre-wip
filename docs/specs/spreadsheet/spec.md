@@ -473,7 +473,7 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   Replace and Save changes prompt dialogs, the others message dialogs.
   Now: toolkit-parts R42: Save changes has `Don't Save` (plain), `Cancel`
   (cancel) and `Save` (default), and Replace `Cancel` (cancel) and
-  `Replace` (destructive).
+  `Replace` (default).
 - **R52:** The toolkit gains a document layer ([Toolkit API](#toolkit-api):
   `Document`, `DocumentController`, `DocumentFiles`), modeled on AppKit's
   `NSDocument` and `NSDocumentController` (ADR 0022). For any app, over
@@ -889,11 +889,16 @@ CR LF `=SUM(A1:A2)` CR LF. These rows follow `editor quit`:
 - A dialog's owner ties only its lifetime: it stacks as an ordinary
   window, as Text Editor's alerts do; keeping a window above its owner is
   the display work of the shared-file-parts runs' `PanelWindow`.
+  Now: toolkit-parts R12, R37: a dialog is kept directly above its owner,
+  raised with it.
 - Unattended decision (design): the toolkit gains no undo stack yet; its
   `Edit` menu acts through `Document`'s undo calls, and Spreadsheet keeps
   its own undo steps (R23, ADR 0022). Not chosen: a toolkit `UndoStack`
   under Spreadsheet's steps, which would allocate outside the sheet's
   memory port (ADR 0020) and can't give R27's edited.
+  Now: toolkit-parts R54, R58: Spreadsheet's steps are on a toolkit
+  `UndoStack`, allocating through the toolkit's `MemoryPort` (ADR 0026),
+  and `SheetUndo` is gone.
 - Unattended decision: a commit Spreadsheet can't hold leaves the sheet
   as it was and its cell's shown text set again; Spreadsheet first
   handles every event already sent, and reopens the edit only when no

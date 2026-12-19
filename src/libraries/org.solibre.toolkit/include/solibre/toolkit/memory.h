@@ -70,6 +70,10 @@ class FallibleVector {
   static_assert(alignof(T) <= alignof(std::max_align_t));
 
  public:
+  /// The room the first `PushBack` makes: a few values, so that a vector of
+  /// a handful never grows twice.
+  static constexpr std::size_t kFirstRoom = 4;
+
   /// An empty vector that takes its memory from `memory`, which outlives it.
   explicit FallibleVector(MemoryPort &memory) : memory_(&memory) {}
   FallibleVector(const FallibleVector &) = delete;
@@ -93,16 +97,21 @@ class FallibleVector {
   }
   ~FallibleVector() { Release(); }
 
-  /// Makes room for `count` values in all; false, changing nothing, when
-  /// there is none.
+  /// Makes room for `count` values in all, growing to twice the room it has
+  /// when that is more, so that a caller reserving one more each time costs
+  /// the allocations of a doubling; false, changing nothing, when there is
+  /// none.
   [[nodiscard]] bool Reserve(std::size_t count) {
     if (count <= capacity_) {
       return true;
     }
-    if (count > std::numeric_limits<std::size_t>::max() / sizeof(T)) {
+    const std::size_t most =
+        std::numeric_limits<std::size_t>::max() / sizeof(T);
+    if (count > most) {
       return false;
     }
-    const std::optional<void *> block = memory_->Allocate(count * sizeof(T));
+    const std::size_t room = std::max(count, std::min(capacity_ * 2, most));
+    const std::optional<void *> block = memory_->Allocate(room * sizeof(T));
     if (!block.has_value()) {
       return false;
     }
@@ -113,14 +122,13 @@ class FallibleVector {
     }
     FreeBlock();
     data_ = grown;
-    capacity_ = count;
+    capacity_ = room;
     return true;
   }
   /// Adds `value` at the end; false, changing nothing, when there is no room
   /// for it.
   [[nodiscard]] bool PushBack(T value) {
-    if (size_ == capacity_ &&
-        !Reserve(std::max<std::size_t>(4, capacity_ * 2))) {
+    if (size_ == capacity_ && !Reserve(std::max(kFirstRoom, capacity_ * 2))) {
       return false;
     }
     std::construct_at(data_ + size_, std::move(value));

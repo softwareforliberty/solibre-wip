@@ -93,7 +93,7 @@ void TestEscapeClosesAPanelWindowAndReachesNoKeyHandler() {
   std::vector<Key> keys;
   panel.OnKey([&keys](const Key &key) { keys.push_back(key); });
 
-  // Window 1 is the panel: the first made.
+  // Window 1 is the panel window: the first made.
   Expect(harness.Run({Messages(app::Key{1, kLetterA, "a", true, false}),
                       Messages(app::Key{1, kEscape, "", false, false}),
                       Messages(app::Key{1, kEscape, "", true, false})}) == 1);

@@ -66,7 +66,7 @@ class SOLIBRE_TOOLKIT_EXPORT Link final : public Widget {
 
  private:
   // Draws the text and the line in the colour the state says.
-  void Colour();
+  void ApplyColor();
 
   std::function<void()> on_clicked_;
   std::optional<std::string> url_;

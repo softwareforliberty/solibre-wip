@@ -1,4 +1,4 @@
-// Covers: toolkit-demo R4, R58, R59
+// Covers: toolkit-demo R4, R58, R59; toolkit-parts R57
 //
 // The demo's window through the toolkit's public API over a fake platform:
 // each part of the spec's Demo window as the messages it sends, and each
@@ -518,10 +518,31 @@ void TestReopenWithNoRoomForAWindowSaysNothing() {
   Expect(SentOf<app::CreateWindow>(harness.Platform()).size() == 256);
 }
 
+// Covers: toolkit-parts R57: the demo's fields join its window's undo stack.
+void TestTheDemosFieldsJoinItsWindowsStack() {
+  Demo demo;
+
+  Expect(demo.harness.Run() == 1);
+
+  const FakePlatform &platform = demo.harness.Platform();
+  for (const char *placeholder : {"Type something", "Digits only"}) {
+    const std::uint32_t node = FieldNode(platform, placeholder);
+    Expect(node != 0);
+    bool joins = false;
+    for (const auto &set : SentOf<app::SetField>(platform)) {
+      if (set.node == node) {
+        joins = set.joins_undo;
+      }
+    }
+    Expect(joins);
+  }
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestTheDemosFieldsJoinItsWindowsStack();
   TestTheWindowIsDemoSizedAndResizable();
   TestTheRootIsATabViewOfBasicsAndParts();
   TestTheRootIsAColumnOfTheCardsPaddingGapAndFill();

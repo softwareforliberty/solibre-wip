@@ -111,27 +111,27 @@ void TestEveryWholeMessageThatCameIsRead() {
 void TestAReadableWatchedDescriptorEndsTheWaitAndIsNamed() {
   Ends ends = MakeEnds();
   SocketPlatform platform(std::move(ends.app_end));
-  std::array<int, 2> pipe_ends{-1, -1};
-  Expect(::pipe(pipe_ends.data()) == 0);
-  std::array<int, 2> quiet_ends{-1, -1};
-  Expect(::pipe(quiet_ends.data()) == 0);
-  Expect(::write(pipe_ends.at(1), "x", 1) == 1);
+  std::array<int, 2> raw{-1, -1};
+  Expect(::pipe(raw.data()) == 0);
+  const solibre::kit::UniqueFd readable(raw.at(0));
+  solibre::kit::UniqueFd readable_writer(raw.at(1));
+  Expect(::pipe(raw.data()) == 0);
+  const solibre::kit::UniqueFd quiet(raw.at(0));
+  solibre::kit::UniqueFd quiet_writer(raw.at(1));
+  Expect(::write(readable_writer.Get(), "x", 1) == 1);
 
-  const Received received =
-      platform.Wait(steady_clock::now() + milliseconds{10000},
-                    {quiet_ends.at(0), pipe_ends.at(0)});
+  const Received received = platform.Wait(
+      steady_clock::now() + milliseconds{10000}, {quiet.Get(), readable.Get()});
 
-  Expect((received.ready == std::vector<int>{pipe_ends.at(0)}));
+  Expect((received.ready == std::vector<int>{readable.Get()}));
   Expect(received.messages.empty() && !received.ended);
   // A descriptor at end of file is ready too.
-  ::close(pipe_ends.at(1));
-  ::close(quiet_ends.at(1));
+  readable_writer.Reset();
+  quiet_writer.Reset();
   char byte = 0;
-  Expect(::read(pipe_ends.at(0), &byte, 1) == 1);
-  const Received eof = platform.Wait(std::nullopt, {pipe_ends.at(0)});
-  Expect((eof.ready == std::vector<int>{pipe_ends.at(0)}));
-  ::close(pipe_ends.at(0));
-  ::close(quiet_ends.at(0));
+  Expect(::read(readable.Get(), &byte, 1) == 1);
+  const Received eof = platform.Wait(std::nullopt, {readable.Get()});
+  Expect((eof.ready == std::vector<int>{readable.Get()}));
 }
 
 void TestAWakeFromAnotherThreadEndsTheWait() {
@@ -225,6 +225,25 @@ void TestMessagesSentBeforeTheCloseAreStillRead() {
   const Received received = platform.Wait(std::nullopt, {});
   Expect((Serials(received) == std::vector<std::uint32_t>{8}));
   Expect(received.ended);
+}
+
+// Covers: toolkit-parts R14: what the app sent before it ended reaches the
+// worker even when the worker's ping came too late to be read. A close with a
+// packet unread resets the worker's end, whose next read then fails before it
+// finds what was sent, so the app's last messages (its windows' destroys) would
+// be lost.
+void TestWhatTheAppSentIsReadAfterItEndsWithAPingUnread() {
+  Ends ends = MakeEnds();
+  {
+    SocketPlatform platform(std::move(ends.app_end));
+    SendPing(ends.worker_end.Get(), 7);
+    Expect(platform.Out().Send(app::Commit{}, nullptr));
+  }
+
+  const auto packet = solibre::display::Receive(ends.worker_end.Get(),
+                                                app::kMaxSize, MSG_DONTWAIT);
+  Expect(packet.has_value());
+  Expect(packet.has_value() && packet->has_value());
 }
 
 void TestAPacketThatIsNoMessageEndsTheConnection() {
@@ -567,6 +586,7 @@ int main(int argc, char **argv) {
   TestWithNoDeadlineTheWaitLastsUntilAMessage();
   TestAClosedConnectionHasEnded();
   TestMessagesSentBeforeTheCloseAreStillRead();
+  TestWhatTheAppSentIsReadAfterItEndsWithAPingUnread();
   TestAPacketThatIsNoMessageEndsTheConnection();
   TestThePlatformOwnsItsPartsAndSendsOverItsSocket();
   TestAConnectionToNothingIsNotConnected();

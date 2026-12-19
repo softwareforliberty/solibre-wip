@@ -161,12 +161,16 @@ bool SheetWindow::Build(toolkit::Window &window) {
   address_ = &address->get();
   Ignore(address_->SetWidth(toolkit::Length::Units(kAddressWidth)));
   bar_ = &bar->get();
+  // The sheet's own steps are on the window's stack (R54): what is typed in
+  // the bar or the edit field joins none (R51).
+  bar_->SetJoinsUndo(false);
   Ignore(bar_->SetGrow(1));
   grid_ = &grid->get();
   Ignore(grid_->SetGrow(1));
   Ignore(grid_->SetSize(kRows, kColumns));
   Ignore(grid_->SetFormulaBar(*bar_));
   edit_ = &edit->get();
+  edit_->SetJoinsUndo(false);
   Ignore(edit_->SetHeight(toolkit::Length::Units(0)));
   return true;
 }

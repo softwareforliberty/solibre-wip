@@ -153,7 +153,7 @@ void TabView::Show() {
   for (std::size_t index = 0; index < tabs_.size(); ++index) {
     const Tab &tab = *tabs_.at(index);
     const bool on = index == selected_;
-    [[maybe_unused]] const auto colour =
+    [[maybe_unused]] const auto color =
         tab.title->SetColour(on ? "text.title" : "text.secondary");
     [[maybe_unused]] const auto fill = tab.line->SetFill(on ? "accent" : "");
     [[maybe_unused]] const auto hidden = detail::Parts::Hide(*tab.page, !on);

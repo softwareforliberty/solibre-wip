@@ -1,7 +1,7 @@
 // Documents' files over a map, for the render tests of every app that edits
 // documents.
-#ifndef SOLIBRE_TOOLKIT_TESTS_FAKE_DOCUMENT_FILES_H_
-#define SOLIBRE_TOOLKIT_TESTS_FAKE_DOCUMENT_FILES_H_
+#ifndef TESTS_ORG_SOLIBRE_TOOLKIT_FAKE_DOCUMENT_FILES_H_
+#define TESTS_ORG_SOLIBRE_TOOLKIT_FAKE_DOCUMENT_FILES_H_
 
 #include <cstddef>
 #include <cstdlib>
@@ -82,4 +82,4 @@ class FakeFiles final : public DocumentFiles {
 }  // namespace solibre::toolkit::testing
 // NOLINTEND(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory,bugprone-not-null-terminated-result,misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
-#endif  // SOLIBRE_TOOLKIT_TESTS_FAKE_DOCUMENT_FILES_H_
+#endif  // TESTS_ORG_SOLIBRE_TOOLKIT_FAKE_DOCUMENT_FILES_H_

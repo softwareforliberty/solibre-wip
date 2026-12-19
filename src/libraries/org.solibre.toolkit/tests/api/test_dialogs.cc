@@ -516,6 +516,22 @@ void TestTheDisplaysRefusalShowsNothingAndCallsNoHandler() {
   Expect(harness.Platform().Count<app::CreateWindow>() == 256);
 }
 
+// A connection that ends leaves its windows to the application's destructor,
+// which frees the owner of a dialog before the dialog (the map's order); the
+// owner's closing answers the dialog none, which posts to an application that
+// is half gone, and that must end quietly.
+void TestAnApplicationThatEndsWithADialogOpenGoesQuietly() {
+  Harness harness;
+  Window &owner = harness.MakeWindow();
+  (void)harness.MakeWindow();
+  Asked asked;
+  AskOwnedLater(harness, owner, asked);
+
+  Expect(harness.Run() == 1);
+
+  Expect(asked.dialog != nullptr);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -549,5 +565,6 @@ int main() {
   TestAShowThatBreaksARuleGivesItsErrorAndShowsNothing();
   TestAShowBeforeConnectIsNotConnected();
   TestTheDisplaysRefusalShowsNothingAndCallsNoHandler();
+  TestAnApplicationThatEndsWithADialogOpenGoesQuietly();
   return check_status();
 }

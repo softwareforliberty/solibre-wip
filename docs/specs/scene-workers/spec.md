@@ -475,6 +475,9 @@ the developer through `make run` and `make smoke-test`.
   card, and the desktop is told.
   Now: system-settings R10: with no window focused, a key that desktop R29
   doesn't take goes to no worker.
+  Now: toolkit-parts R12, R13: a press over a dialog raises it and its owner
+  just below it, and over an owner raises its dialogs with it; a press over a
+  panel window raises it within the panel layer, above every normal window.
 - **R40:** A left press and release over a window's close button sends its
   worker `close`, each time, the 3 seconds of R41 running from the first; a left press over its title bar elsewhere, then motion,
   moves the window by the pointer's motion until the left release, keeping
@@ -980,6 +983,11 @@ line per window, bottom to top:
 ```text
 <worker pid> <window id> <x> <y> <width> <height> <focused> <state> <title>
 ```
+
+Now: toolkit-parts R71: a dialog is a line directly above its owner, a
+panel window a line while it is shown and none while it is hidden, and an
+open pop-up menu has none, `focused` being `0` on every line while one is
+open.
 
 `<worker pid>` is that of the app's current worker, 0 while it has no pid
 from the helper (after a crash, until the new worker's `ok`).

@@ -28,7 +28,6 @@
 #include <solibre/toolkit/widget.h>
 // jscpd:ignore-end
 
-#include "build_steps.h"
 #include "core/demo_state.h"
 #include "parts_page.h"
 
@@ -55,10 +54,12 @@ using toolkit::TextField;
 using toolkit::Widget;
 using toolkit::Wrap;
 
-using build::AddTo;
-using build::All;
-using build::FirstError;
-using build::Result;
+using toolkit::AddTo;
+using toolkit::All;
+using toolkit::FirstError;
+
+template <typename T>
+using Result = std::expected<T, Error>;
 
 constexpr Size kWindowSize{560, 640};
 constexpr Size kWindowMinimum{360, 480};
@@ -82,13 +83,13 @@ std::string ClicksText(int count) { return "Clicks: " + std::to_string(count); }
 Result<void> AddHeadings(Container &root) {
   const auto heading = AddTo(root, std::make_unique<Label>("Toolkit demo"));
   const auto paragraph = AddTo(root, std::make_unique<Label>(kParagraph));
-  if (!heading || !paragraph) {
-    return std::unexpected(FirstError(heading, paragraph));
+  if (const auto failed = FirstError(heading, paragraph)) {
+    return std::unexpected(*failed);
   }
-  return All({(*heading)->SetFont("font.title"),
-              (*heading)->SetColour("text.title"),
-              (*paragraph)->SetColour("text.secondary"),
-              (*paragraph)->SetWrap(Wrap::kWords)});
+  return All({heading->get().SetFont("font.title"),
+              heading->get().SetColour("text.title"),
+              paragraph->get().SetColour("text.secondary"),
+              paragraph->get().SetWrap(Wrap::kWords)});
 }
 
 // The field and its echo, then the digits field.
@@ -96,11 +97,11 @@ Result<void> AddInputs(Container &root) {
   const auto field = AddTo(root, std::make_unique<TextField>());
   const auto echo = AddTo(root, std::make_unique<Label>(DemoState::Echo("")));
   const auto digits = AddTo(root, std::make_unique<TextField>());
-  if (!field || !echo || !digits) {
-    return std::unexpected(FirstError(field, echo, digits));
+  if (const auto failed = FirstError(field, echo, digits)) {
+    return std::unexpected(*failed);
   }
-  Label *const echo_label = *echo;
-  (*field)->OnEdited(
+  Label *const echo_label = &echo->get();
+  field->get().OnEdited(
       [echo_label](const std::string &text) -> std::optional<std::string> {
         [[maybe_unused]] const auto set =
             echo_label->SetText(DemoState::Echo(text));
@@ -108,15 +109,16 @@ Result<void> AddInputs(Container &root) {
       });
   // The edit becomes the digits it holds: the field is set to them, which the
   // toolkit sends with the edit's serial.
-  (*digits)->OnEdited(
+  digits->get().OnEdited(
       [](const std::string &text) -> std::optional<std::string> {
         return DemoState::Digits(text);
       });
-  return All({(*field)->SetPlaceholder("Type something"),
-              (*echo)->SetColour("text.secondary"), (*echo)->SetMaxLines(1),
-              (*echo)->SetOverflow(Overflow::kEllipsis),
-              (*digits)->SetPlaceholder("Digits only"),
-              (*digits)->SetWidth(Length::Units(kFieldWidth))});
+  return All({field->get().SetPlaceholder("Type something"),
+              echo_label->SetColour("text.secondary"),
+              echo_label->SetMaxLines(1),
+              echo_label->SetOverflow(Overflow::kEllipsis),
+              digits->get().SetPlaceholder("Digits only"),
+              digits->get().SetWidth(Length::Units(kFieldWidth))});
 }
 
 // The row of the count button, its count and a button that is disabled; the
@@ -127,19 +129,20 @@ Result<void> AddButtons(Container &root, const DemoState &state,
   if (!row) {
     return std::unexpected(row.error());
   }
-  const auto count = AddTo(**row, std::make_unique<Button>("Count"));
+  Row &buttons = row->get();
+  const auto count = AddTo(buttons, std::make_unique<Button>("Count"));
   const auto shown =
-      AddTo(**row, std::make_unique<Label>(ClicksText(state.Count())));
-  const auto disabled = AddTo(**row, std::make_unique<Button>("Disabled"));
-  if (!count || !shown || !disabled) {
-    return std::unexpected(FirstError(count, shown, disabled));
+      AddTo(buttons, std::make_unique<Label>(ClicksText(state.Count())));
+  const auto disabled = AddTo(buttons, std::make_unique<Button>("Disabled"));
+  if (const auto failed = FirstError(count, shown, disabled)) {
+    return std::unexpected(*failed);
   }
-  clicks = *shown;
-  (*count)->OnClicked(std::move(on_count));
-  return All({(**row).SetGap(Metric::Role("card.gap")),
-              (**row).SetAlign(Align::kCentre), (*count)->SetShrink(0),
-              (*shown)->SetShrink(0), (*disabled)->SetShrink(0),
-              (*disabled)->SetEnabled(false)});
+  clicks = &shown->get();
+  count->get().OnClicked(std::move(on_count));
+  return All({buttons.SetGap(Metric::Role("card.gap")),
+              buttons.SetAlign(Align::kCentre), count->get().SetShrink(0),
+              shown->get().SetShrink(0), disabled->get().SetShrink(0),
+              disabled->get().SetEnabled(false)});
 }
 
 // The row of the button that blocks the event loop.
@@ -148,27 +151,27 @@ Result<void> AddFreeze(Container &root, const DemoWindow::Sleep &sleep) {
   if (!row) {
     return std::unexpected(row.error());
   }
-  const auto freeze = AddTo(**row, std::make_unique<Button>(kFreezeLabel));
+  const auto freeze = AddTo(row->get(), std::make_unique<Button>(kFreezeLabel));
   if (!freeze) {
     return std::unexpected(freeze.error());
   }
-  (*freeze)->OnClicked([sleep] { sleep(kFreeze); });
-  return (*freeze)->SetShrink(0);
+  freeze->get().OnClicked([sleep] { sleep(kFreeze); });
+  return freeze->get().SetShrink(0);
 }
 
 // The progress bar, and the list of a thousand rows that takes the rest.
 Result<void> AddProgressAndList(Container &root) {
   const auto progress = AddTo(root, std::make_unique<ProgressBar>());
   const auto list = AddTo(root, std::make_unique<List>());
-  if (!progress || !list) {
-    return std::unexpected(FirstError(progress, list));
+  if (const auto failed = FirstError(progress, list)) {
+    return std::unexpected(*failed);
   }
-  (*list)->SetRowBuilder([](std::uint32_t row) -> std::unique_ptr<Widget> {
+  list->get().SetRowBuilder([](std::uint32_t row) -> std::unique_ptr<Widget> {
     return std::make_unique<Label>("Row " + std::to_string(row + 1));
   });
-  return All({(*progress)->SetHeight(Length::Units(kProgressHeight)),
-              (*list)->SetRowCount(kRowCount),
-              (*list)->SetRowHeight(kRowHeight), (*list)->SetGrow(1)});
+  return All({progress->get().SetHeight(Length::Units(kProgressHeight)),
+              list->get().SetRowCount(kRowCount),
+              list->get().SetRowHeight(kRowHeight), list->get().SetGrow(1)});
 }
 
 }  // namespace

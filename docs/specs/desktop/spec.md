@@ -298,6 +298,10 @@ developer through `make run` and `make smoke-test`.
   app's [About window](#about-windows), needing nothing from the app;
   Settings, enabled only while the app's `set-app` says it handles
   Settings, sends it `settings`; Quit quits it (R19).
+  Now: toolkit-parts R32, R33: About asks the app, which shows its own
+  [About window](#about-windows) from what it knows of itself (the manifest's
+  About values), so it needs the app to be running; the item is disabled
+  while the app is gone.
 - **R26:** A left click on a menu title opens that menu below it, as
   [Menus](#menus) draws it, closing any other, and a click on the open
   menu's title closes it. While one is open, the pointer moving onto
@@ -321,6 +325,9 @@ developer through `make run` and `make smoke-test`.
   a later pick is dropped, as is a second of the others.
   Now: text-editor R15: a busy or hung app also keeps up to 8 `open`s, in
   order, a later one being dropped.
+  Now: toolkit-parts R32: About acts through the app, so a busy or hung app
+  also keeps one `about`, a second being dropped; About Solibre still acts
+  at once.
 - **R29:** The core takes each of these key presses, with its repeats and
   release, before the focused window would get it, so they act on an app
   that is not responding: Super+Q, quitting the focused app; Super+W,
@@ -354,7 +361,9 @@ developer through `make run` and `make smoke-test`.
   scene-workers R20 says; the shipped `startup.kdl` holds only `desktop`.
 - **R33:** When the desktop's connection ends, the core removes all the
   desktop's windows at once, About windows included, ends their worker,
-  and has the helper send the desktop `SIGKILL` if it still runs. When the
+  and has the helper send the desktop `SIGKILL` if it still runs. Now:
+  toolkit-parts R33, R34: the About windows of the apps are the apps' own,
+  closing when their app quits, so only About Solibre is among them. When the
   desktop ends, a failed `start-desktop` (R13) included, the core starts it
   again after 1 second;
   a fourth end within 60 seconds of the first of three prints
@@ -381,6 +390,10 @@ developer through `make run` and `make smoke-test`.
   app, but a press on the `dock` while a `menu` window is shown goes to no
   worker (R26); an open menu takes keyboard focus (R26). Desktop windows aren't in
   the record.
+  Now: toolkit-parts R11, R13, R25: an app's panel windows and its open
+  pop-up menu stack as toolkit-parts R13 says: panel windows below the
+  `bar` and `dock`, a pop-up menu with the `menu` windows at the top, one
+  open per app; a pop-up menu is in no record.
 - **R36:** The menu bar and the dock are drawn as [Menu bar](#menu-bar) and
   [Dock](#dock) say, in both variants, at every scale; when the screen's
   size changes, the desktop makes both again for it, closing an open menu
@@ -391,7 +404,8 @@ developer through `make run` and `make smoke-test`.
   `desktop.background`.
 - **R37:** The dock shows a tile for each found app, in dock order, with
   the icon its manifest names, or the desktop's own `app` icon when it
-  names none or the files can't be read. A tile's background is
+  names none or the files can't be read (Now: toolkit-parts R29: the
+  generic `app` icon is the toolkit's). A tile's background is
   `dock.active` while its app is the focused app, `dock.running` while it
   is unfocused and its `app-state` isn't `stopped` (a pending start
   included), and none otherwise.
@@ -707,6 +721,11 @@ The desktop's messages, which only its connection sends or gets (R34):
 | `pick` | desktop | `app`; `item` |
 | `raise-window` | desktop | `window`, a `normal` window of the desktop's own (else a protocol error): raised above every other normal window and focused, as R15 says (R39). Now: text-editor R16: any app's connection may send it, for its own `normal` window |
 
+Now: toolkit-parts R14, App interface: the `app` interface is version 8 and
+`worker` version 7: `create-window` gains `buttons`, `owner` and kind `panel`;
+the app opens a pop-up menu and gets its answer; the worker sends `about`
+(R32) for the desktop's `open-about`.
+
 The `worker` interface's version 3 carries these between the worker and
 the core, and each app's menus and `set-app` to the core; the design names
 its messages. Its `pointer` also gains `time` (a `u64`, the input event's
@@ -928,7 +947,7 @@ Accessibility roles gain `menu-bar`, `menu`, `menu-item` and `toolbar`.
 | Found apps | 16 |
 | Unidentified connections | 8 of the core's 16 app connections (R8) |
 | The desktop's connection, worker and process | one each, counted in none of scene-workers' 16s, so the core holds 16 app connections and the helper 16 workers and 16 apps besides them (R7) |
-| About windows | one open (R39) |
+| About windows | one open (R39); Now: toolkit-parts R33: each app's own About window is one of the app's 256 windows |
 | Messages kept for a busy or hung app (R28) | one each of `quit`, `reopen` and `settings`, and up to 32 `picked`; a later `picked`, or a second of the others, is dropped |
 
 ### Messages

@@ -130,6 +130,18 @@ void TestAClosedWindowIsMadeAnew() {
   Expect(harness.Platform().Count<app::RaiseWindow>() == 0);
 }
 
+// Covers: toolkit-parts R33: a quit closes the open About window with the
+// app's others.
+void TestAQuitClosesTheOpenAboutWindow() {
+  Harness harness;
+
+  Expect(harness.Run({Messages(DemoEnvironment()), Messages(app::About{}),
+                      Messages(app::Quit{})}) == 0);
+
+  Expect(harness.Platform().Count<app::CreateWindow>() == 1);
+  Expect(harness.Platform().Count<app::DestroyWindow>() == 1);
+}
+
 void TestShowAboutFromCodeUsesTheOptionsOverTheManifest() {
   Harness harness;
   AboutOptions options;
@@ -172,6 +184,7 @@ int main() {
   TestOnAboutRunsInPlaceOfTheWindow();
   TestAskingAgainRaisesTheOpenWindowAndMakesNoSecond();
   TestAClosedWindowIsMadeAnew();
+  TestAQuitClosesTheOpenAboutWindow();
   TestShowAboutFromCodeUsesTheOptionsOverTheManifest();
   TestAnOptionOutsideItsRangeIsRefusedAndChangesNothing();
   TestShowAboutBeforeConnectIsNotConnected();

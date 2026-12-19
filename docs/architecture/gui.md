@@ -27,7 +27,7 @@ From the hardware up:
 | Linux | kernel | DRM/KMS for display output, evdev for input |
 | Display core | `org.solibre.display`, one process | Owns the screen and input; composites; draws the cursor and window decorations; routes input between windows; runs window-level animations; broadcasts the theme; watches the workers |
 | Scene workers | `org.solibre.display`, one sandboxed process per app connection | Holds one app's scene; does its layout, text, theme resolving and service-side behaviours; draws its windows into shared buffers |
-| Toolkit | `org.solibre.toolkit`, a library in each app | Gives apps window kinds (normal, panel, About and pop-up), the stock widgets, the pop-up menu, dialogs, the document layer (open documents, the `File` and `Edit` menus, saving), the undo stack and every UI part more than one app could use (ADR 0020, ADR 0021), and turns them into scene descriptions and protocol messages |
+| Toolkit | `org.solibre.toolkit`, a library in each app | Gives apps window kinds (normal, panel window, About and pop-up), the stock widgets, the pop-up menu, dialogs, the document layer (open documents, the `File` and `Edit` menus, saving), the undo stack and every UI part more than one app could use (ADR 0021), and turns them into scene descriptions and protocol messages |
 | Apps | one process each | App logic: what a click does, what text means |
 | Desktop | `org.solibre.desktop`, one client with extra rights | The menu bar and the dock, drawn from what the core tells it of the apps and the focused app's menus |
 

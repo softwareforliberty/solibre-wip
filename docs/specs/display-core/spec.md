@@ -218,7 +218,7 @@ tasks, and the developer through `make run` and `make smoke-test`.
   Now: system-settings R9: with no button drawn, no button's state is left
   to damage; only the cursor's frames remain.
   Now: toolkit-parts R74 (Cursors): the cursor's shape is also a pointing
-  hand, a polygon with three knuckle marks drawn over it, its bounds the
+  hand, a curved outline sampled to a polygon with three knuckle strokes, its bounds the
   outline grown by the border; a change to or from it damages both shapes'
   bounds as any shape does.
 - **R17:** At start the core loads `themes/solibre.kdl` from the display

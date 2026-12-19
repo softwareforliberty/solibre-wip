@@ -62,7 +62,7 @@ Link::Link(const std::string &text, std::optional<std::string> url)
   Node().OnClicked([this] {
     if (tracks_) {
       visited_ = true;
-      Colour();
+      ApplyColor();
     }
     const auto handler = on_clicked_;
     if (handler) {
@@ -98,7 +98,7 @@ std::expected<void, Error> Link::SetEnabled(bool enabled) {
     return set;
   }
   enabled_ = enabled;
-  Colour();
+  ApplyColor();
   return {};
 }
 
@@ -110,16 +110,16 @@ void Link::SetTracksVisited(bool tracks) { tracks_ = tracks; }
 
 void Link::SetVisited(bool visited) {
   visited_ = visited;
-  Colour();
+  ApplyColor();
 }
 
-void Link::Colour() {
-  const char *colour = visited_ ? "link.visited" : "link.text";
+void Link::ApplyColor() {
+  const char *color = visited_ ? "link.visited" : "link.text";
   if (!enabled_) {
-    colour = "text.secondary";
+    color = "text.secondary";
   }
-  [[maybe_unused]] const auto text = text_->SetColour(colour);
-  [[maybe_unused]] const auto line = line_->SetFill(colour);
+  [[maybe_unused]] const auto text = text_->SetColour(color);
+  [[maybe_unused]] const auto line = line_->SetFill(color);
 }
 
 }  // namespace solibre::toolkit

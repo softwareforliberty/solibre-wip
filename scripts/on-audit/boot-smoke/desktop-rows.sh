@@ -610,9 +610,9 @@ step_dialog_above() {
 
 # R11, R12, R65: a click on the dialog's title bar gives it the keyboard (the
 # click on the owner's toolbar left it with the owner, R12), then Escape closes
-# it; `Show Inspector` opens a panel window,
-# which shows while the demo is focused, goes from the screen when Files is
-# focused and shows again with the demo.
+# it; `Show Inspector` opens a panel window, which shows while the demo is
+# focused, goes from the screen when Files is focused and shows again with the
+# demo.
 step_panel_hides() {
   local deadline
   smoke::click_window "Delete Sample" title || return 1

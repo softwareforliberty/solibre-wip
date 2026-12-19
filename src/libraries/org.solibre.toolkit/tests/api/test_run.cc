@@ -36,16 +36,30 @@ using solibre::toolkit::testing::ExpectSaysWhyTheConnectionFailed;
 using solibre::toolkit::testing::RunOutcome;
 // jscpd:ignore-end
 
-// The run of an app named `Named`, whose start makes one window.
-RunOutcome RunNamed(Application &application) {
+// The run of an app named `Named`, whose start makes one window, the first
+// windows of which are `made` in the failure line.
+RunOutcome RunNamedMaking(Application &application, const std::string &made) {
   RunOutcome outcome;
   outcome.status = RunApplication(
       application, "named",
       [&application] {
         return application.CreateWindow("Named", Size{200, 100}).has_value();
       },
-      outcome.Sink());
+      outcome.Sink(), made);
   return outcome;
+}
+
+RunOutcome RunNamed(Application &application) {
+  return RunNamedMaking(application, "window");
+}
+
+RunOutcome RunNamedMenuBar(Application &application) {
+  return RunNamedMaking(application, "menu bar");
+}
+
+void TestItSaysWhatTheAppsFirstWindowsAreWhenStartCannotMakeThem() {
+  ExpectSaysWhenItCannotMakeTheWindow(RunNamedMenuBar,
+                                      "named: cannot make the menu bar");
 }
 
 void TestItSaysWhenThereIsNoDisplayToConnectTo() {
@@ -97,6 +111,7 @@ int main() {
   TestALineIsSaidToStandardErrorWithANewline();
   TestItSaysWhenThereIsNoDisplayToConnectTo();
   TestItSaysWhenStartCannotMakeTheWindow();
+  TestItSaysWhatTheAppsFirstWindowsAreWhenStartCannotMakeThem();
   TestItSaysWhyTheConnectionFailed();
   TestItStartsOnceAndSaysNothingWhenTheConnectionEndsInOrder();
   return check_status();

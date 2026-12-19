@@ -34,7 +34,7 @@ screen.
 ## Try the panel window, the dialog and undo
 
 Open the `Parts` tab. `Show Inspector` opens a panel window with the count;
-click another app's tile and the panel hides, and it comes back with the demo.
+click another app's tile and the panel window hides, and it comes back with the demo.
 `Show Dialog` opens a dialog above the demo's window, which its owner can't be
 raised over; `Cancel` and Escape answer `none`, `Delete` answers `Delete`, and
 the status bar says which. In `Basics`, `Count` and then Super+Z (or `Edit`,

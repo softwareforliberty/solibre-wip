@@ -133,8 +133,8 @@ stack, Undo step, Typing step, Memory port.
 - **R7:** While its keys are on (`SetKeysEnabled(true)`; off by default), a
   list acts on each press its window gives the app (`Window::OnKey`'s keys)
   with no Super, Alt or Ctrl held: Home and End select the first and last
-  row; Page Up and Page Down move the selection by the rows wholly shown in
-  the list's box at its last layout, at least 1, stopping at the ends, Page
+  row; Page Up and Page Down move the selection by a page, which the
+  Assumptions below define, at least 1 row, stopping at the ends, Page
   Down with none selected taking the first row and Page Up the last. Each
   such selection scrolls to its row as `ScrollTo` does. With no rows the
   keys do nothing. A press the list takes reaches no `OnKey` handler. At
@@ -345,18 +345,20 @@ widgets](#stock-widgets) says.
 - **R74:** The worker's cursor shapes gain `pointer`, beside `arrow` and
   `text`, and the core draws it as a pointing hand as [Cursors](#cursors)
   says; the worker asks for it while the pointer is over an enabled link.
-- **R75:** The toolkit runs what the document apps and the demo each did
-  alike: `RunApplication(application, name, start, say)` connects (a
+- **R75:** The toolkit runs what every app, the desktop and the demo each
+  did alike: `RunApplication(application, name, start, say, made)` connects (a
   connection made already runs as it is), calls `start`, which gives
   whether the app's first windows were made, and runs the loop. Each
   failure is one line to `say`: `<name>: cannot connect to the display`,
-  `<name>: cannot make the window`, or, when `Run` gave a status other than
+  `<name>: cannot make the <made>` (`made` is `window` unless the caller
+  names what its first windows are, as the desktop's `menu bar`), or, when `Run` gave a status other than
   0 for a cause, `<name>: <cause>`. The status is what `Run` gave, and 1
   for each failure above. `ShowDocumentWindow(application, title, size,
   minimum, build)` makes a document's window and its content as `build`
   gives it, closing the window when `build` fails, and gives the error
-  `build` gave. Text Editor, Spreadsheet and the demo run and show their
-  windows through them.
+  `build` gave. Text Editor, Spreadsheet, the demo, Files, System Settings and
+  the desktop run through `RunApplication`, and the document apps and the
+  demo show their windows through `ShowDocumentWindow`.
 
 ### About window
 
@@ -646,7 +648,8 @@ widgets](#stock-widgets) says.
 - **R64:** The gate runs [Reference cases](#reference-cases); `make
   update-references` rewrites them.
 - **R65:** Boot 2 runs [Smoke test](#smoke-test)'s rows; the references
-  named there are retaken, and every other is unchanged.
+  named there, each with its cause, are retaken, and every other is
+  unchanged.
 - **R66:** The toolkit's docs cover every new part for app authors, with a
   how-to for undo and one for the window kinds; the display's the new
   messages and stacking; Files', the desktop's, Text Editor's,
@@ -815,7 +818,9 @@ panel window `Inspector`, 240 × 200, holding a body label `Count: <n>` of
 the count, padded `card.padding`. `Show Options Window` opens the window
 `Options`, 320 × 160, the close button only, not resizable, holding the
 body label `Close button only, fixed size`, padded `card.padding`. Each
-`Show` button, while its window is open, raises and focuses it instead.
+`Show` button, while its window is open, raises and focuses it instead; for
+`Show Inspector` that is nothing to do, since a panel window already stays
+above the demo's windows and the app can't raise one (R14).
 
 The demo's menus are its app menu, then `Edit`, holding the ready-made
 Undo and Redo (R50).
@@ -843,8 +848,18 @@ strip: toolkit-demo's `demo-*`, `frozen-*` and `killed-hover`, with
 `demo-boxes.txt`; and every reference showing the bar while the demo is
 focused, now titled `Toolkit Demo  Edit`: desktop's `focus-demo`,
 `app-menu`, `hung-menu` and `frozen-menu`. `desktop-boxes.txt` is
-unchanged, its case drawing Files focused. The rows and their regions are
-otherwise unchanged. New
+unchanged, its case drawing Files focused. Also retaken, because they show
+the demo's window behind or beside the window they test, which now has its
+tab strip, or place a window one cascade step further along (the windows the
+new rows open count toward the cascade): desktop's `about-solibre`,
+`dock-launched` and `system-menu`; Text Editor's `editor-hung`,
+`editor-notes`, `editor-saved` and `editor-typed`; Files'
+`files-documents`, `files-home`, `files-quit`, `files-trash` and
+`files-two`; System Settings' `settings-dark`, `settings-dark-focused`,
+`settings-hung` and `settings-light`; Spreadsheet's `sheet-edited`,
+`sheet-hung`, `sheet-resumed` and `sheet-sums`. No window of these is meant to
+look different; only its place or its neighbor changed. The rows and their
+regions are otherwise unchanged. New
 boot 2 rows after `app about`:
 
 | Label | Sends | Passes when |
@@ -914,6 +929,19 @@ The toolkit's bundle gains `libraries/org.solibre.toolkit/0/icons/` (dir
 - The list's Up and Down stay the apps' own; only Home, End, Page Up and
   Page Down move into the toolkit.
 - A click's modifiers are those held as it is made, its release or key.
+- Unattended decision (fix round 1): `Show Inspector`, clicked while the
+  Inspector is open, sends no raise: a panel window stays above its app's
+  normal windows (R11) and `Window::Raise` gives `kOutOfRange` for any kind
+  but normal, as the worker refuses a raise of any other (R14). Not chosen:
+  letting the worker accept a raise of a panel window, a protocol change
+  for a window that is on top already.
+- Unattended decision (fix round 1): a pop-up menu's `Show(anchor)` gives
+  `kOutOfRange` for an anchor in a hidden box (a tab view's page that is not
+  selected, R70), which has no box; and the toolkit sends an `open-pop-up`
+  after the transaction of the same turn (the desktop's other requests stay
+  in it, desktop R51), so an anchor made in that turn has been committed
+  when the worker reads the request. Not chosen: making the worker queue the
+  request, which changes the worker's protocol rules for one app mistake.
 - Unattended decision: the rows a list's Page Up and Page Down move by
   (R7) are taken from the rows the worker wants held, a third of them (it
   wants from a box above the shown rows to a box below), at least 1, since
@@ -991,6 +1019,7 @@ The toolkit's bundle gains `libraries/org.solibre.toolkit/0/icons/` (dir
   items gives `kNoMemory` (R49), nothing is shown and the step stays for a
   later try. Not chosen: an alert, which would itself need memory the app
   hasn't got; dropping the step, which R49 and Q4 rule out.
+- Unattended decision: the toolkit's socket, when the app ends, shuts down its sending side and reads what the worker sent until it ends or 300 ms pass, so the app's close never holds an unread packet. Linux resets the peer of a seqpacket socket closed with unread data, and the worker then loses the app's last packets (a `destroy-window` and its commit), so a window stayed `unresponsive` after a quit (the boot 2 flake). Not chosen: the worker re-reading after a reset (it cannot, the queue is dropped), and the worker sending nothing after `quit` (a ping the protocol wants).
 
 ## Open questions
 
@@ -1039,3 +1068,8 @@ None.
 | 2026-12-18 | Smoke test | `panel hides` clicks the dialog's title bar before Escape: the click on the owner's toolbar leaves the keyboard with the owner (R12), so Escape went to the demo | builder (batch 9, part 2) |
 | 2026-12-18 | Smoke test | `demo undo` first closes the Inspector (title-bar click, Escape): a panel window left open made the demo count two windows, failing `files quit` and `hung quit` | builder (batch 9, part 2) |
 | 2026-12-18 | Smoke test | The third check of `panel hides` has a reference of its own, `panel-shown-again`: the pointer and the focus differ from the first `panel-shown`, so one reference could not match both | builder (batch 9, part 2) |
+| 2026-12-18 | R7 | R7 says a page is what the Assumptions define (a third of the rows the worker wants held), as the code does | spec-reviewer (rebuild-1) |
+| 2026-12-18 | R65, Smoke test | Named each retaken boot 2 reference outside the demo's own, with its cause: the demo's window behind or beside them now has its tab strip, and the windows the new rows open move the cascade one step | spec-reviewer (rebuild-1) |
+| 2026-12-18 | R75, Toolkit API | `RunApplication` also runs Files, System Settings and the desktop, the failure line's `made` noun defaulting to `window` and the desktop naming its `menu bar`, so the four copies of the failure-line rule go | architecture-reviewer (rebuild-1) |
+| 2026-12-18 | Demo window, R26, Assumptions | `Show Inspector` while open sends no raise; `Show(anchor)` refuses an anchor in a hidden box; an `open-pop-up` goes after the turn's transaction | bug-reviewer, test-reviewer (rebuild-1), unattended |
+| 2026-12-18 | Assumptions | The socket drains what the worker sent before it closes (the boot 2 flake's cause and fix) | boot 2 `frame time at scale 2` failed 1 run in 12 |

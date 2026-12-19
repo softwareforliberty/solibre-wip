@@ -10,14 +10,15 @@
 namespace solibre::toolkit {
 
 int RunApplication(Application &application, const std::string &name,
-                   const std::function<bool()> &start, const Say &say) {
+                   const std::function<bool()> &start, const Say &say,
+                   const std::string &made) {
   const auto connected = application.Connect();
   if (!connected && connected.error() != Error::kAlreadyConnected) {
     say(name + ": cannot connect to the display");
     return 1;
   }
   if (!start()) {
-    say(name + ": cannot make the window");
+    say(name + ": cannot make the " + made);
     return 1;
   }
   const int status = application.Run();

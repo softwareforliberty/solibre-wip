@@ -39,6 +39,19 @@ void TestAVectorGrowsAndKeepsItsValues() {
   Expect(values[0] == 0 && values[99] == 99);
 }
 
+// A caller that reserves one more than it holds, as a grid copy does for each
+// cell, costs the allocations of a doubling, not one for each value.
+void TestReservingOneMoreEachTimeGrowsByDoubling() {
+  FailingMemory memory;
+  FallibleVector<int> values(memory);
+  for (int i = 0; i < 1000; ++i) {
+    Expect(values.Reserve(values.size() + 1));
+    Expect(values.PushBack(i));
+  }
+  Expect(values.size() == 1000 && values[999] == 999);
+  Expect(memory.count() <= 16);
+}
+
 void TestAVectorThatCannotGrowChangesNothing() {
   FailingMemory memory;
   FallibleVector<int> values(memory);
@@ -230,6 +243,7 @@ void TestEveryAllocationFailingInTurnLeaksNothing() {
 
 int main() {
   TestAVectorGrowsAndKeepsItsValues();
+  TestReservingOneMoreEachTimeGrowsByDoubling();
   TestAVectorThatCannotGrowChangesNothing();
   TestAVectorEraseMovesTheLastIntoThePlace();
   TestAVectorFreesWhatItTook();

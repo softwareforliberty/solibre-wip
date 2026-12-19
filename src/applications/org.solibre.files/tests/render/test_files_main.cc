@@ -477,6 +477,20 @@ void ExpectFieldsAndTitle(Rig &rig, std::size_t fields,
   });
 }
 
+// Whether the window was made as an ordinary window with the close button
+// only, that is not resizable, and no owner.
+bool WasMadeCloseOnlyFixedAndUnowned(const Rig &rig, std::uint32_t window) {
+  bool found = false;
+  for (const auto &message : rig.Loop().Sent()) {
+    const auto *made = std::get_if<app::CreateWindow>(&message);
+    if (made != nullptr && made->window == window) {
+      found = made->kind == app::WindowKind::kNormal && !made->resizable &&
+              made->buttons == 1 && made->owner == -1;
+    }
+  }
+  return found;
+}
+
 // Whether Files made one window besides its first, of that title.
 bool ShowsSmallWindow(const Rig &rig, const std::string &title) {
   return Made(rig) == std::vector<std::uint32_t>{1, 2} &&
@@ -620,14 +634,16 @@ void TestAddToSidebarPinsTheSelectedFolderAndRemoveUnpinsIt() {
   rig.RunWithNothingRejected();
 }
 
-// Covers: files-app R28: Properties shows a 400 by 220 window titled for the
-// entry, asking again raises it, and Escape closes it.
+// Covers: files-app R28, toolkit-parts R16: Properties shows a 400 by 220
+// window titled for the entry, with the close button only, not resizable and
+// ownerless, asking again raises it, and Escape closes it.
 void TestPropertiesShowsOneWindowPerEntryAndEscapeClosesIt() {
   Rig rig(ArrangeNotes);
   FocusAndSelectTheFirstRow(rig);
   rig.Loop().Then([&rig] { Pick(rig, "Properties"); });
   rig.Loop().Then([&rig] {
     Expect(ShowsSmallWindow(rig, "a.txt Properties"));
+    Expect(WasMadeCloseOnlyFixedAndUnowned(rig, 2));
     Expect(HasText(rig, 2, kHome + "/a.txt"));
     Focus(rig, 1);
     Pick(rig, "Properties");
@@ -700,6 +716,52 @@ void TestTheEmptyTrashDialogBelongsToItsWindowAndClosesWithIt() {
     Expect(Destroyed(rig, 1) == 1 && Destroyed(rig, 3) == 1);
     Expect(Destroyed(rig, 2) == 0);
     Expect(rig.disk.Has(kItems + "/x"));
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: toolkit-parts R15, files-app R10: the question's Cancel button, and
+// Escape, close it and empty nothing.
+void TestCancelAndEscapeCloseTheEmptyTrashQuestionAndEmptyNothing() {
+  Rig cancelled(ArrangeOneTrashed);
+  AskToEmptyTheTrash(cancelled);
+  cancelled.Loop().Then([&cancelled] {
+    ClickButtonHolding(cancelled, 2, "Cancel", SizeD{420, 160});
+  });
+  Wait(cancelled, 1);
+  cancelled.Loop().Then([&cancelled] {
+    Expect(cancelled.disk.Has(kItems + "/x"));
+    Expect(Destroyed(cancelled, 2) == 1);
+  });
+  cancelled.RunWithNothingRejected();
+
+  Rig escaped(ArrangeOneTrashed);
+  AskToEmptyTheTrash(escaped);
+  escaped.Loop().Then([&escaped] {
+    Focus(escaped, 2);
+    PressKey(escaped, 2, kEscape);
+  });
+  Wait(escaped, 1);
+  escaped.Loop().Then([&escaped] {
+    Expect(escaped.disk.Has(kItems + "/x"));
+    Expect(Destroyed(escaped, 2) == 1);
+  });
+  escaped.RunWithNothingRejected();
+}
+
+// Covers: toolkit-parts R15: Enter does nothing in the question, whose
+// destructive button is not the default.
+void TestEnterDoesNothingInTheEmptyTrashQuestion() {
+  Rig rig(ArrangeOneTrashed);
+  AskToEmptyTheTrash(rig);
+  rig.Loop().Then([&rig] {
+    Focus(rig, 2);
+    PressKey(rig, 2, kReturn);
+  });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] {
+    Expect(rig.disk.Has(kItems + "/x"));
+    Expect(Destroyed(rig, 2) == 0);
   });
   rig.RunWithNothingRejected();
 }
@@ -919,6 +981,25 @@ void TestWithNoWindowUndoAndEmptyTrashAreDisabled() {
   rig.Loop().Then([&rig] {
     Expect(!ItemEnabled(rig, "Undo Move to Trash"));
     Expect(!ItemEnabled(rig, "Empty Trash\xE2\x80\xA6"));
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: toolkit-parts R33, files-app R10, R32: Files' About window is no
+// window of Files' for the items that want one: with it the only window,
+// Empty Trash… and Close Window stay disabled.
+void TestAnAboutWindowAloneIsNoWindowForEmptyTrashAndCloseWindow() {
+  Rig rig(ArrangeOneTrashed);
+  rig.Loop().Then([&rig] { Pick(rig, "Close Window"); });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] {
+    Expect(rig.Worker().Core().OnCore(worker_if::About{}).has_value());
+  });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] {
+    Expect((Made(rig) == std::vector<std::uint32_t>{1, 2}));
+    Expect(!ItemEnabled(rig, "Empty Trash\xE2\x80\xA6"));
+    Expect(!ItemEnabled(rig, "Close Window"));
   });
   rig.RunWithNothingRejected();
 }
@@ -1246,6 +1327,8 @@ int main() {
   TestPropertiesShowsOneWindowPerEntryAndEscapeClosesIt();
   TestEmptyTrashAsksAndItsButtonEmptiesTheTrash();
   TestTheEmptyTrashDialogBelongsToItsWindowAndClosesWithIt();
+  TestCancelAndEscapeCloseTheEmptyTrashQuestionAndEmptyNothing();
+  TestEnterDoesNothingInTheEmptyTrashQuestion();
   TestRememberedWindowsOpenAndTheirChangesAreRecorded();
   TestOpenShowsTheSelectedFolderAndBackReturns();
   TestGoToFolderShowsTheFolderTypedAndRefusesAnotherOne();
@@ -1253,6 +1336,7 @@ int main() {
   TestAMenuPickClosesTheRenameFieldAndClearsTheMessage();
   TestTabClosesTheRenameAndGoToFieldsWithoutEffect();
   TestWithNoWindowUndoAndEmptyTrashAreDisabled();
+  TestAnAboutWindowAloneIsNoWindowForEmptyTrashAndCloseWindow();
   TestAClickElsewhereClosesTheRenameField();
   TestAClickElsewhereClosesTheGoToField();
   TestAChangeOfFolderClosesTheRenameAndGoToFields();

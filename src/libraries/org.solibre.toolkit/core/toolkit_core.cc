@@ -174,6 +174,19 @@ void AppendTransactions(std::vector<Outbound> messages,
   }
 }
 
+// The desktop's requests join the transaction (desktop R51); a pop-up's
+// opening follows it, since the worker checks the node it names against what
+// it has committed, which an app that adds a widget and shows a menu at it in
+// one turn needs this turn's commit to hold.
+void SortRequests(std::vector<Outbound> requests,
+                  std::vector<Outbound> &transaction,
+                  std::vector<Outbound> &after) {
+  for (Outbound &request : requests) {
+    const bool later = std::holds_alternative<app::OpenPopUp>(request.message);
+    (later ? after : transaction).push_back(std::move(request));
+  }
+}
+
 }  // namespace
 
 void ToolkitCore::OnSession(const app::Session &session) {
@@ -345,18 +358,20 @@ void ToolkitCore::Flush() {
     }
   }
   std::ranges::move(app_->FlushMenus(), std::back_inserter(transaction));
-  std::ranges::move(requests_.Flush(), std::back_inserter(transaction));
+  std::vector<Outbound> after;
+  SortRequests(requests_.Flush(), transaction, after);
   for (const std::uint32_t id : closing_) {
     const auto found = windows_.find(id);
     if (found != windows_.end() && found->second->Created()) {
       transaction.push_back({found->second->Destroy(), nullptr});
     }
   }
-  if (transaction.empty()) {
+  if (transaction.empty() && after.empty()) {
     return;
   }
   std::vector<Outbound> sending;
   AppendTransactions(std::move(transaction), sending);
+  AppendTransactions(std::move(after), sending);
   [[maybe_unused]] const bool sent = SendAll(sending);
   changes_.Reset();
 }

@@ -29,7 +29,7 @@ is gone.
 Centred along the bottom, 4 units above the edge, 64 units high and
 `8 + 56n + 4(n − 1)` units wide for `n` apps. One 56 by 56 tile for each found
 app, Files first, then the rest by name, with the icon of its manifest or the
-desktop's own when it has none.
+toolkit's generic app icon when it has none or it can't be read.
 
 | Tile background | Means |
 | --- | --- |

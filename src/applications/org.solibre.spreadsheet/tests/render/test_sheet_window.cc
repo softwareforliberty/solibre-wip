@@ -1,4 +1,5 @@
-// Covers: spreadsheet R13, R18, R19, R20, R21, Document window
+// Covers: spreadsheet R13, R18, R19, R20, R21, Document window; toolkit-parts
+// R54
 //
 // Spreadsheet's document window over the whole worker: its size and parts, the
 // address that follows the selection, the formula bar that shows the input of
@@ -6,6 +7,7 @@
 // the title that says Edited.
 // jscpd:ignore-start (each test names the symbols it uses)
 #include <cstdint>
+#include <optional>
 #include <string>
 
 #include "../../../../../tests/support/check.h"
@@ -152,6 +154,20 @@ void TestEscapeEndsAnEditWithNoChange() {
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)
 
+// Covers: toolkit-parts R54 (R51): the formula bar and the edit field are
+// kept out of the window's undo stack, which Spreadsheet's own steps fill.
+void TestTheFormulaBarAndTheEditFieldStayOutOfTheUndoStack() {
+  SheetRig rig;
+
+  rig.GoCleanly();
+
+  const auto fields = NodesOf(rig, app::NodeKind::kField, kWindow);
+  Expect(fields.size() == 2);
+  for (const std::uint32_t node : fields) {
+    Expect(FieldJoinsUndo(rig, node) == std::optional<bool>(false));
+  }
+}
+
 int main() {
   TestTheWindowIsAsTheSpecSays();
   TestTheAddressFollowsTheSelection();
@@ -159,5 +175,6 @@ int main() {
   TestTheEditFieldsTextFollowsIntoTheFormulaBar();
   TestTheFormulaBarsTextFollowsIntoTheEditField();
   TestEscapeEndsAnEditWithNoChange();
+  TestTheFormulaBarAndTheEditFieldStayOutOfTheUndoStack();
   return check_status();
 }
