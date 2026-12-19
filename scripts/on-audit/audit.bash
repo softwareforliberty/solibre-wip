@@ -256,6 +256,23 @@ restore_paths() {
     || cp -- "${PATHS_BACKUP}" config/paths.kdl
 }
 
+# Waits until the instance sees the config/paths.kdl the host has now. The
+# instance reads the checkout through a mount that caches what it knows of a
+# file for several seconds, so a make that follows an edit at once can see the
+# old file and skip the rebuild the check expects (found 2026-12-19: "was not
+# replaced", with make's output showing no change). Gives up after a minute.
+await_instance_paths() {
+  local want have tries
+  want="$(sha256sum config/paths.kdl)"
+  for ((tries = 0; tries < 60; tries++)); do
+    have="$(dev sha256sum /os/config/paths.kdl 2>/dev/null)" || have=''
+    [[ "${have%% *}" == "${want%% *}" ]] && return 0
+    sleep 1
+  done
+  echo "the instance still sees another config/paths.kdl than the host's"
+  return 1
+}
+
 # Checks R20: touching every input leaves the disk image byte-for-byte
 # unchanged, and changing the content of an input replaces it.
 disk_manifest() {
@@ -272,15 +289,13 @@ disk_manifest() {
   # including an interrupt (main registers restore_paths); the copy goes with
   # CLEANUP_DIR.
   cp config/paths.kdl "${PATHS_BACKUP}" || return 1
-  # The instance copies files with whole-second times, so an edit in the same
-  # second as the stamp the last build wrote looks no newer than it, and make
-  # skips the image (found 2026-12-19: the check failed on a fast run).
-  sleep 2
   printf '// audit\n' >>config/paths.kdl
+  await_instance_paths || return 1
   local log status=0
   log="$(mktemp "${CLEANUP_DIR}/build.XXXXXX")"
   make build >"${log}" 2>&1 || status=$?
   restore_paths
+  await_instance_paths || return 1
   if [[ "$(sha256sum build/solibre.img)" == "${before}" ]]; then
     echo "build/solibre.img was not replaced after an input changed" \
       "(make build exited ${status}; its output follows)"
