@@ -1,5 +1,5 @@
 // Covers: toolkit-demo R51, R52, R54, R55, R56, R57, desktop R46, R47, R48,
-// R51, R67, text-editor R14, R16
+// R51, R67, desktop R49, toolkit-parts R26, R33, R53, text-editor R14, R16
 //
 // The application and its windows through the public API, over a fake
 // platform: the connection, the one window factory and the errors it gives,
@@ -17,6 +17,7 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../fake_platform.h"
 #include "api/testing.h"
+#include "application_cases.h"
 #include "core/ports.h"
 #include "harness.h"
 #include "protocol/app.h"
@@ -44,6 +45,11 @@ using solibre::toolkit::Variant;
 using solibre::toolkit::Window;
 using solibre::toolkit::testing::FakePlatform;
 // jscpd:ignore-start (each test names the headers and symbols it uses)
+using solibre::toolkit::testing::ExpectAnAboutWithNoHandlerShowsTheAboutWindow;
+using solibre::toolkit::testing::
+    ExpectAWindowsUndoStackIsItsOwnUntilItIsGivenAnother;
+using solibre::toolkit::testing::ExpectOnlyAShownNormalWindowOwnsAPopUpMenu;
+using solibre::toolkit::testing::ExpectRemovingOneOfTwoMenusLeavesTheOtherValid;
 using solibre::toolkit::testing::FirstEnvironment;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Is;
@@ -651,31 +657,10 @@ void TestAWindowHearsItsKeysAndItsFocus() {
   Expect(focus == (std::vector<bool>{true, false}));
 }
 
-// Covers: desktop R49 (S24): a menu removed goes alone, and the app's other
-// menu is still its own.
-void TestRemovingOneOfTwoMenusLeavesTheOtherValid() {
-  Harness harness;
-  auto first = harness.App().AddMenu("First");
-  auto second = harness.App().AddMenu("Second");
-  Expect(first.has_value() && second.has_value());
-  harness.App().Post([&] {
-    harness.App().Post([&] {
-      second->get().Remove();
-      Expect(first->get().SetTitle("Same").has_value());
-    });
-  });
-
-  Expect(harness.Run({Messages(), Messages()}) == 1);
-
-  const auto removes = SentOf<app::RemoveMenu>(harness.Platform());
-  Expect(removes.size() == 1 && removes.at(0).menu == 1);
-}
-
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
-  TestRemovingOneOfTwoMenusLeavesTheOtherValid();
   TestAnApplicationWithNoDisplayIsNotConnected();
   TestRunsFailureIsTheCauseTheConnectionEndedWith();
   TestAnApplicationThatIsNotConnectedHasNoFailure();
@@ -715,5 +700,9 @@ int main() {
   TestANewSessionCreatesTheWindowAgainAtItsLatestSize();
   TestATitleIsSentInTheTurnAndAgainInANewSessionsCreation();
   TestAWindowHearsItsKeysAndItsFocus();
+  ExpectAnAboutWithNoHandlerShowsTheAboutWindow();
+  ExpectRemovingOneOfTwoMenusLeavesTheOtherValid();
+  ExpectOnlyAShownNormalWindowOwnsAPopUpMenu();
+  ExpectAWindowsUndoStackIsItsOwnUntilItIsGivenAnother();
   return check_status();
 }

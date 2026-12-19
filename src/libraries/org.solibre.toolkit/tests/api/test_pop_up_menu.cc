@@ -200,6 +200,26 @@ void TestARefusalGivesOutOfRangeAndSendsNothing() {
   Expect(SentOf<app::OpenPopUp>(harness.Platform()).empty());
 }
 
+// The point is within the owner's window: its top left corner and its last
+// point are in, and a point on the right or the bottom edge is out.
+void TestAPointOnTheWindowsEdgesIsInAndJustPastThemOut() {
+  const auto shown = [](Point at) {
+    Harness harness;
+    Window &window = harness.MakeWindow();
+    PopUpMenu<int> menu(harness.App());
+    Fill(menu);
+    bool accepted = false;
+    InTurns(harness,
+            {[] {}, [&] { accepted = menu.Show(window, at).has_value(); }});
+    return accepted;
+  };
+
+  Expect(shown(Point{0, 0}));
+  Expect(shown(Point{559, 639}));
+  Expect(!shown(Point{560, 0}));
+  Expect(!shown(Point{0, 640}));
+}
+
 void TestTheItemsRangesAreChecked() {
   Harness harness;
   PopUpMenu<int> menu(harness.App());
@@ -369,6 +389,7 @@ int main() {
   TestTheAnswerIsTheValueOfThePickedItemOnce();
   TestAMenuThatIsGoneHearsNoAnswer();
   TestARefusalGivesOutOfRangeAndSendsNothing();
+  TestAPointOnTheWindowsEdgesIsInAndJustPastThemOut();
   TestTheItemsRangesAreChecked();
   TestTheDesktopsConnectionMakesNoPopUpMenu();
   TestAnAnchorInAnUnselectedTabPageIsRefused();

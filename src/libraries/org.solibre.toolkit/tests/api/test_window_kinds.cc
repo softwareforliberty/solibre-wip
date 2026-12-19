@@ -1,4 +1,4 @@
-// Covers: toolkit-parts R10, R11, R14
+// Covers: toolkit-parts R10, R11, R14, R26, R33, R53; desktop R49
 //
 // The options a window is made with, and the panel window: each option sent as
 // the window's `create-window` says, Escape and the owner closing a panel
@@ -12,6 +12,7 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../fake_platform.h"
+#include "application_cases.h"
 #include "harness.h"
 #include "in_turns.h"
 #include "protocol/app.h"
@@ -31,6 +32,11 @@ using solibre::toolkit::Error;
 using solibre::toolkit::Key;
 using solibre::toolkit::Window;
 using solibre::toolkit::WindowOptions;
+using solibre::toolkit::testing::ExpectAnAboutWithNoHandlerShowsTheAboutWindow;
+using solibre::toolkit::testing::
+    ExpectAWindowsUndoStackIsItsOwnUntilItIsGivenAnother;
+using solibre::toolkit::testing::ExpectOnlyAShownNormalWindowOwnsAPopUpMenu;
+using solibre::toolkit::testing::ExpectRemovingOneOfTwoMenusLeavesTheOtherValid;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::Is;
@@ -194,6 +200,26 @@ void TestAnOwnerThatIsNotAShownNormalWindowIsRefused() {
   Expect(created.at(1).title == "Tools");
 }
 
+// A window of the other kinds has nothing to raise to: only a normal window
+// is raised.
+void TestOnlyANormalWindowIsRaised() {
+  Harness harness;
+  Window &normal = harness.MakeWindow();
+  Window *panel = nullptr;
+  InTurns(harness, {[&] {
+                      auto made = harness.App().CreatePanelWindow(
+                          std::nullopt, "Tools", {200, 300});
+                      Expect(made.has_value());
+                      panel = &made->get();
+                    },
+                    [&] {
+                      Expect(panel != nullptr);
+                      Expect(Is(panel->Raise(), Error::kOutOfRange));
+                      Expect(normal.Raise().has_value());
+                    }});
+  Expect(SentOf<app::RaiseWindow>(harness.Platform()).size() == 1);
+}
+
 void TestAPanelWindowOnTheDesktopsConnectionIsRefused() {
   Harness harness(true);
   // The first turn is after the handshake, whose environment says so.
@@ -218,6 +244,11 @@ int main() {
   TestAPanelWindowClosesWhenItsOwnerCloses();
   TestAPanelWindowsOwnerClosingByItsButtonClosesIt();
   TestAnOwnerThatIsNotAShownNormalWindowIsRefused();
+  TestOnlyANormalWindowIsRaised();
   TestAPanelWindowOnTheDesktopsConnectionIsRefused();
+  ExpectAnAboutWithNoHandlerShowsTheAboutWindow();
+  ExpectRemovingOneOfTwoMenusLeavesTheOtherValid();
+  ExpectOnlyAShownNormalWindowOwnsAPopUpMenu();
+  ExpectAWindowsUndoStackIsItsOwnUntilItIsGivenAnother();
   return check_status();
 }

@@ -143,6 +143,9 @@ void TestTheTextAndTheUrlAreRanged() {
   Expect(
       Is(link.SetUrl("https://" + std::string(248, 'a')), Error::kOutOfRange));
   Expect(link.Url() == std::optional<std::string>("https://a.example"));
+  // The shortest URL is a scheme and a character, the longest 255 bytes.
+  Expect(link.SetUrl("https://a").has_value());
+  Expect(link.SetUrl("https://" + std::string(247, 'a')).has_value());
   Expect(link.SetUrl("https://b.example").has_value());
   Expect(link.SetUrl(std::nullopt).has_value());
   Expect(!link.Url().has_value());

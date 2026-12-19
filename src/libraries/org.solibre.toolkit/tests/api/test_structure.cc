@@ -1,4 +1,5 @@
-// Covers: toolkit-demo R27, R42, R44, R56; files-app R38
+// Covers: toolkit-demo R27, R42, R44, R56; files-app R38; toolkit-parts R6, R7,
+// R8
 //
 // The scroll view, the list and the progress bar through the public API: the
 // one content a scroll view holds, the rows a list builds and drops only as
@@ -8,6 +9,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <variant>
@@ -19,6 +21,7 @@
 #include "harness.h"
 #include "protocol/app.h"
 #include "solibre/toolkit/application.h"
+#include "solibre/toolkit/column.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/label.h"
 #include "solibre/toolkit/list.h"
@@ -34,6 +37,7 @@ namespace {
 
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
+using solibre::toolkit::Column;
 using solibre::toolkit::Error;
 using solibre::toolkit::Label;
 using solibre::toolkit::List;
@@ -440,6 +444,61 @@ void TestAProgressBarIsATrackWithABarAndARestAndTheBarAnimated() {
   ExpectOffsetSweep(animates.at(0), 0);
 }
 
+// The selected row is a row of the list, and a smaller count that takes the
+// selected row away leaves none selected.
+void TestASelectedRowIsARowOfTheListAndGoesWithItsCount() {
+  Harness harness;
+  List &list = ContentOf<List>(harness);
+  Expect(list.SetRowCount(10).has_value());
+  Expect(list.SetSelected(9).has_value());
+  Expect(Is(list.SetSelected(10), Error::kOutOfRange));
+  Expect(Is(list.SetSelected(11), Error::kOutOfRange));
+  Expect(list.Selected() == std::optional<std::uint32_t>(9));
+  Expect(list.SetRowCount(10).has_value());
+  Expect(list.Selected() == std::optional<std::uint32_t>(9));
+  Expect(list.SetRowCount(9).has_value());
+  Expect(!list.Selected().has_value());
+  Expect(list.SetSelected(7).has_value());
+  Expect(list.SetRowCount(8).has_value());
+  Expect(list.Selected() == std::optional<std::uint32_t>(7));
+  Expect(list.SetRowCount(7).has_value());
+  Expect(!list.Selected().has_value());
+}
+
+// Only one list of a window has its keys on, and the one that has them on may
+// turn them on again.
+void TestOnlyOneListOfAWindowHasItsKeysOn() {
+  Harness harness;
+  auto &column = ContentOf<Column>(harness);
+  auto first = column.Add(std::make_unique<List>());
+  auto second = column.Add(std::make_unique<List>());
+  Expect(first.has_value() && second.has_value());
+  Expect(first->get().SetKeysEnabled(true).has_value());
+  Expect(Is(second->get().SetKeysEnabled(true), Error::kOutOfRange));
+  Expect(first->get().SetKeysEnabled(true).has_value());
+  Expect(first->get().SetKeysEnabled(false).has_value());
+  Expect(second->get().SetKeysEnabled(true).has_value());
+}
+
+// A page moves by a third of the rows the worker wants built, at least one.
+void TestAPageMovesByAThirdOfTheRowsTheWorkerWants() {
+  Harness harness;
+  List &list = ContentOf<List>(harness);
+  Expect(list.SetRowCount(100).has_value());
+  Expect(list.SetKeysEnabled(true).has_value());
+  std::vector<std::uint32_t> heard;
+  list.OnSelected([&heard](std::uint32_t row) { heard.push_back(row); });
+  constexpr std::uint32_t kPageDown = 0xff56;
+
+  // 30 rows wanted are three boxes of ten rows.
+  Expect(harness.Run({Messages(app::RowsWanted{1, 1, 0, 29}),
+                      Messages(app::Key{1, kPageDown, "", true, false, 0}),
+                      Messages(app::Key{1, kPageDown, "", true, false, 0})}) ==
+         1);
+
+  Expect((heard == std::vector<std::uint32_t>{0, 10}));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
 
@@ -462,5 +521,8 @@ int main() {
   TestRowsPastTheCountAreNotBuiltAndAListWithNoBuilderBuildsNone();
   TestABuilderThatBreaksARuleBuildsNoRow();
   TestAProgressBarIsATrackWithABarAndARestAndTheBarAnimated();
+  TestASelectedRowIsARowOfTheListAndGoesWithItsCount();
+  TestOnlyOneListOfAWindowHasItsKeysOn();
+  TestAPageMovesByAThirdOfTheRowsTheWorkerWants();
   return check_status();
 }

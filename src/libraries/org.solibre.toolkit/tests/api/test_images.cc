@@ -16,6 +16,7 @@
 #include "../fake_platform.h"
 #include "harness.h"
 #include "protocol/app.h"
+#include "solibre/toolkit/app_icon.h"
 #include "solibre/toolkit/application.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/image.h"
@@ -28,6 +29,7 @@ namespace {
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
 using solibre::toolkit::Alpha;
+using solibre::toolkit::AppIcon;
 using solibre::toolkit::Error;
 // jscpd:ignore-start (each test names the symbols it uses)
 using solibre::toolkit::Image;
@@ -237,6 +239,38 @@ void TestAnIconOfAnApplicationNotConnectedIsNotConnected() {
   Expect(Is(lonely.SetIcon("/b.app", "app", 16), Error::kNotConnected));
 }
 
+// Covers: desktop R37: an app icon shows the bundle's own icon, and the
+// toolkit's generic one when its name is empty or the bundle has no such icon.
+void TestAnAppIconFallsBackToTheGenericOneWhenItsOwnIsNotThere() {
+  constexpr std::uint32_t kOwn = 0xFF112233;
+  constexpr std::uint32_t kGeneric = 0xFF445566;
+  const auto shown = [](const std::string &icon) {
+    Harness harness;
+    harness.Platform().SealPixels(true);
+    harness.Platform().icons.AddIcon("/b.app", "own", 48, kOwn);
+    harness.Platform().icons.AddIcon("/toolkit", "app", 48, kGeneric);
+    (void)ContentOf<AppIcon>(harness, std::ref(harness.App()), "/b.app", icon,
+                             16);
+    Expect(harness.Run() == 1);
+    const auto &sealed = harness.Platform().Sealed();
+    return sealed.empty() ? 0U : sealed.back().at(0);
+  };
+
+  Expect(shown("own") == kOwn);
+  Expect(shown("missing") == kGeneric);
+  Expect(shown("") == kGeneric);
+}
+
+// Covers: desktop R37: an app icon of an application not connected shows
+// nothing, as an image does.
+void TestAnAppIconOfAnApplicationNotConnectedShowsNothing() {
+  solibre::toolkit::Application unconnected;
+  const AppIcon lonely(unconnected, "/b.app", "", 16);
+  const AppIcon named(unconnected, "/b.app", "app", 16);
+
+  Expect(lonely.Size() == 16 && named.Size() == 16);
+}
+
 // Covers: desktop R37 (D24): two images of one icon read its files once.
 void TestTwoImagesOfOneIconReadItsFilesOnce() {
   Harness harness;
@@ -302,6 +336,8 @@ int main() {
   TestAnIconIsShownFromTheScaleTheApplicationAlreadyHas();
   TestAnIconThatCannotBeReadChangesNothing();
   TestAnIconOfAnApplicationNotConnectedIsNotConnected();
+  TestAnAppIconFallsBackToTheGenericOneWhenItsOwnIsNotThere();
+  TestAnAppIconOfAnApplicationNotConnectedShowsNothing();
   TestTwoImagesOfOneIconReadItsFilesOnce();
   TestAnImageThatHasGoneIsNotShownAgain();
   TestAnEnvironmentHandlerMayMakeAnImageAtTheNewScale();

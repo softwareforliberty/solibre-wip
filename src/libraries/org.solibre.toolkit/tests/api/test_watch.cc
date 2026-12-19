@@ -1,4 +1,4 @@
-// Covers: toolkit-parts R17
+// Covers: toolkit-parts R17, R26, R33, R53; desktop R49
 //
 // A watch on a descriptor, over real pipes and the fake platform, which names
 // the watched descriptors that are ready as the system says: the handler runs
@@ -16,6 +16,7 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "application_cases.h"
 #include "harness.h"
 #include "in_turns.h"
 #include "solibre/toolkit/application.h"
@@ -33,6 +34,11 @@ using solibre::toolkit::Application;
 using solibre::toolkit::DescriptorWatch;
 using solibre::toolkit::Error;
 using solibre::toolkit::OwnedFd;
+using solibre::toolkit::testing::ExpectAnAboutWithNoHandlerShowsTheAboutWindow;
+using solibre::toolkit::testing::
+    ExpectAWindowsUndoStackIsItsOwnUntilItIsGivenAnother;
+using solibre::toolkit::testing::ExpectOnlyAShownNormalWindowOwnsAPopUpMenu;
+using solibre::toolkit::testing::ExpectRemovingOneOfTwoMenusLeavesTheOtherValid;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::Is;
@@ -159,6 +165,50 @@ void TestA65thWatchIsRefused() {
           }});
 }
 
+// A watch moved into another takes that one's place: the one it held ends.
+void TestAWatchMovedIntoAnotherTakesItsPlaceAndTheOldOneEnds() {
+  Harness harness;
+  const Pipe first;
+  const Pipe second;
+  int first_runs = 0;
+  int second_runs = 0;
+  std::unique_ptr<DescriptorWatch> kept;
+  InTurns(harness,
+          {[&] {
+             auto one = harness.App().Watch(first.read, [&] { ++first_runs; });
+             auto two =
+                 harness.App().Watch(second.read, [&] { ++second_runs; });
+             Expect(one.has_value() && two.has_value());
+             kept = std::make_unique<DescriptorWatch>(*std::move(one));
+             *kept = *std::move(two);
+           },
+           [&] {
+             first.Put();
+             second.Put();
+           },
+           [] {}, [] {}, [] {}, [] {}});
+  Expect(first_runs == 0);
+  Expect(second_runs >= 1);
+}
+
+// A watch moved into itself stays what it was.
+void TestAWatchMovedIntoItselfStaysWatching() {
+  Harness harness;
+  const Pipe pipe;
+  int runs = 0;
+  std::unique_ptr<DescriptorWatch> kept;
+  InTurns(harness,
+          {[&] {
+             auto made = harness.App().Watch(pipe.read, [&] { ++runs; });
+             Expect(made.has_value());
+             kept = std::make_unique<DescriptorWatch>(*std::move(made));
+             DescriptorWatch &same = *kept;
+             *kept = std::move(same);
+           },
+           [&] { pipe.Put(); }, [] {}, [] {}, [] {}, [] {}});
+  Expect(runs >= 1);
+}
+
 void TestAWatchThatOutlivesTheApplicationEndsQuietly() {
   std::optional<DescriptorWatch> watch;
   const Pipe pipe;
@@ -202,7 +252,13 @@ int main() {
   TestAHandlerMayDestroyItsOwnWatch();
   TestARefusedWatchWatchesNothing();
   TestA65thWatchIsRefused();
+  TestAWatchMovedIntoAnotherTakesItsPlaceAndTheOldOneEnds();
+  TestAWatchMovedIntoItselfStaysWatching();
   TestAWatchThatOutlivesTheApplicationEndsQuietly();
   TestAWatchAddsNoTimer();
+  ExpectAnAboutWithNoHandlerShowsTheAboutWindow();
+  ExpectRemovingOneOfTwoMenusLeavesTheOtherValid();
+  ExpectOnlyAShownNormalWindowOwnsAPopUpMenu();
+  ExpectAWindowsUndoStackIsItsOwnUntilItIsGivenAnother();
   return check_status();
 }

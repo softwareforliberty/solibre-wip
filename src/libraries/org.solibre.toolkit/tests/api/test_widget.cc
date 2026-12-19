@@ -1,4 +1,4 @@
-// Covers: toolkit-demo R27, R43, R44, R51, R52, R56
+// Covers: toolkit-demo R27, R43, R44, R51, R52, R56; toolkit-parts R28
 //
 // What every widget offers, through a box: each item setter sends the value
 // the interface takes, and a value outside its range, or one that breaks a rule
@@ -15,6 +15,7 @@
 #include "protocol/app.h"
 #include "solibre/toolkit/box.h"
 #include "solibre/toolkit/error.h"
+#include "solibre/toolkit/separator.h"
 #include "solibre/toolkit/types.h"
 #include "solibre/toolkit/window.h"
 
@@ -33,8 +34,11 @@ using solibre::toolkit::Error;
 using solibre::toolkit::Keyframe;
 using solibre::toolkit::Length;
 using solibre::toolkit::Offset;
+using solibre::toolkit::Orientation;
 using solibre::toolkit::Property;
+using solibre::toolkit::Separator;
 using solibre::toolkit::Size;
+using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::ExpectOffsetSweep;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Is;
@@ -238,6 +242,36 @@ void TestMoreMotionsThanTheWindowAllowsAreRefused() {
   }
 }
 
+// jscpd:ignore-start (the separator tests check the same boxes; these two
+// are for the mutation of the looks)
+// The look of a widget that has a line along one axis: a separator's outer box
+// is one unit across, along its axis, and its line grows along the other.
+void TestAHorizontalSeparatorIsALineOneUnitHigh() {
+  Harness harness;
+  (void)ContentOf<Separator>(harness, Orientation::kHorizontal);
+
+  Expect(harness.Run() == 1);
+
+  const auto outer = LastFor<app::SetBox>(harness.Platform(), kBoxNode);
+  Expect(outer.direction == app::Direction::kRow);
+  Expect(outer.item.height == 1 && outer.item.width == -1);
+  const auto line = LastFor<app::SetBox>(harness.Platform(), 2);
+  Expect(line.item.grow == 1 && line.item.width == 0 && line.item.height == -1);
+}
+
+void TestAVerticalSeparatorIsALineOneUnitWide() {
+  Harness harness;
+  (void)ContentOf<Separator>(harness, Orientation::kVertical);
+
+  Expect(harness.Run() == 1);
+
+  const auto outer = LastFor<app::SetBox>(harness.Platform(), kBoxNode);
+  Expect(outer.direction == app::Direction::kColumn);
+  Expect(outer.item.width == 1 && outer.item.height == -1);
+  const auto line = LastFor<app::SetBox>(harness.Platform(), 2);
+  Expect(line.item.grow == 1 && line.item.height == 0 && line.item.width == -1);
+}
+// jscpd:ignore-end
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -250,5 +284,7 @@ int main() {
   TestARefusedMotionSendsNothing();
   TestAnAnimationIsSentAndStopped();
   TestMoreMotionsThanTheWindowAllowsAreRefused();
+  TestAHorizontalSeparatorIsALineOneUnitHigh();
+  TestAVerticalSeparatorIsALineOneUnitWide();
   return check_status();
 }
