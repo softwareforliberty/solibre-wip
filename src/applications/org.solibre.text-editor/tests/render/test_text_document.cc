@@ -4,14 +4,19 @@
 // layer, with fake files: a text file opened, edited, saved with its own line
 // ending, undone and redone, and a file that is not text.
 // jscpd:ignore-start (each test names the symbols it uses)
+#include <algorithm>
 #include <cstddef>
+#include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../libraries/org.solibre.toolkit/tests/api/harness.h"
 #include "../../../../services/org.solibre.display/tests/render/reference.h"
 #include "app_rig.h"
+#include "text_document.h"
 #include "text_rig.h"
 // jscpd:ignore-end
 
@@ -140,6 +145,88 @@ void TestAFileThatIsNotTextShowsItsAlert() {
   rig.GoCleanly();
 }
 
+// The text editor's document controller over the toolkit's fake platform,
+// started, and run over the turns given.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
+struct Controlled {
+  // No Save or Open window is asked for.
+  class NoChoosers final : public solibre::toolkit::FileChoosers {
+   public:
+    [[nodiscard]] std::unique_ptr<solibre::toolkit::FileChooser> Make(
+        solibre::toolkit::ChooserAnswers & /*answers*/) override {
+      return nullptr;
+    }
+  };
+
+  Controlled()
+      : controller(
+            harness.App(), files, choosers,
+            [this] {
+              return std::unique_ptr<solibre::toolkit::Document>(
+                  std::make_unique<solibre::texteditor::TextDocument>(
+                      harness.App(), solibre::toolkit::HeapMemory()));
+            },
+            Options()) {
+    Expect(controller.Start().has_value());
+  }
+
+  static solibre::toolkit::DocumentOptions Options() {
+    solibre::toolkit::DocumentOptions options;
+    options.alert_title = "Text Editor";
+    options.untitled_name = "Untitled.txt";
+    return options;
+  }
+
+  solibre::toolkit::testing::Harness harness;
+  solibre::toolkit::testing::FakeFiles files;
+  NoChoosers choosers;
+  solibre::toolkit::DocumentController controller;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
+
+// Whether the untitled document's window, once its text area is refused for
+// `reason`, said that it could not be opened for want of memory.
+bool SaysNoMemoryAfterARefusalFor(
+    solibre::display::protocol::app::AreaRefusal reason) {
+  namespace app = solibre::display::protocol::app;
+  std::uint32_t window = 0;
+  std::uint32_t node = 0;
+  {
+    // The ids of the text area are those of a first run.
+    Controlled first;
+    Expect(first.harness.Run() == 1);
+    const auto areas = solibre::toolkit::testing::SentOf<app::SetTextArea>(
+        first.harness.Platform());
+    Expect(areas.size() == 1);
+    window = areas.front().window;
+    node = areas.front().node;
+  }
+  Controlled controlled;
+  Expect(controlled.harness.Run({solibre::toolkit::testing::Messages(
+                                     app::AreaRefused{window, node, reason}),
+                                 solibre::toolkit::testing::Messages()}) == 1);
+  const auto texts = solibre::toolkit::testing::SentOf<app::SetText>(
+      controlled.harness.Platform());
+  return std::ranges::any_of(texts, [](const auto &set) {
+    return set.text.find("because there isn't enough memory") !=
+           std::string::npos;
+  });
+}
+
+// Covers: toolkit-parts R60: a text the worker had no memory for closes the
+// document's window with the no-memory alert.
+void TestATextTheWorkerHadNoMemoryForShowsItsAlert() {
+  Expect(SaysNoMemoryAfterARefusalFor(
+      solibre::display::protocol::app::AreaRefusal::kMemory));
+}
+
+// Covers: toolkit-parts R60: a text the worker refused as stale, after an edit
+// of its own, is no alert: the window stays.
+void TestAStaleTextShowsNoAlert() {
+  Expect(!SaysNoMemoryAfterARefusalFor(
+      solibre::display::protocol::app::AreaRefusal::kStale));
+}
+
 // The two images of one height, `left` then `right`, as one.
 Image SideBySide(const Image &left, const Image &right) {
   Image both(left.width + right.width, left.height, 0);
@@ -205,6 +292,8 @@ int main() {
   TestUndoTakesAnEditBackAndRedoRepeatsIt();
   TestRetypingTheSavedTextLeavesTheTitleEdited();
   TestAFileThatIsNotTextShowsItsAlert();
+  TestATextTheWorkerHadNoMemoryForShowsItsAlert();
+  TestAStaleTextShowsNoAlert();
   TestAnEditedDocumentWindowMatchesItsReference();
   TestTheAlertsMatchTheirReference();
   return check_status();

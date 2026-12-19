@@ -1117,8 +1117,6 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     TEST_SUBJECT_toolkit-api/test_run := $(TOOLKIT_SRC_DIR)/api/run.cc
     TEST_SUBJECT_toolkit-core/test_undo_steps_drops := \
         $(TOOLKIT_SRC_DIR)/core/undo_steps.cc
-    TEST_SUBJECT_display-core/test_windows_owned := \
-        $(DISPLAY_SRC_DIR)/display-core/core/windows.cc
     TEST_SUBJECT_toolkit-api/test_dialogs := $(TOOLKIT_SRC_DIR)/api/dialog.cc
     TEST_SUBJECT_toolkit-api/test_documents := $(call joined_sources, \
         $(TOOLKIT_SRC_DIR)/api,document.cc document_effects.cc)

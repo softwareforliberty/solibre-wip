@@ -1105,6 +1105,46 @@ void TestARowClickTakesTheFocusOffTheFilter() {
   rig.RunWithNothingRejected();
 }
 
+// jscpd:ignore-start (a case's keys, as its neighbors')
+// Covers: files-app R30: Escape in the filter empties it and takes its focus,
+// so the next typing is the list's own and not the filter's.
+void TestEscapeTakesTheFocusOffTheFilter() {
+  Rig rig;
+  FocusTheFilter(rig);
+  rig.Loop().Then([&rig] { PressText(rig, "NOTES"); });
+  rig.Loop().Then([&rig] { Press(rig, kEscape); });
+  rig.Loop().Then([&rig] { PressText(rig, "m"); });
+  rig.Loop().Then([&rig] { Expect(FieldsOf(rig).at(0).text.empty()); });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: files-app R30: clearing the filter, as a command that changes the
+// folder does, empties it, lists every row again and takes its focus.
+void TestClearingTheFilterEmptiesItAndTakesItsFocus() {
+  Rig rig;
+  FocusTheFilter(rig);
+  rig.Loop().Then([&rig] { PressText(rig, "NOTES"); });
+  rig.Loop().Then([&rig] {
+    Expect(TextsOf(rig.Scene(), "1 item, 1.5 KB").size() == 1);
+    rig.joined.application.Post([&rig] { rig.window->ClearFilter(); });
+  });
+  rig.Loop().Then([] {});
+  rig.Loop().Then([&rig] {
+    Expect(TextsOf(rig.Scene(), "9 items, 1.0 MB").size() == 1);
+    PressText(rig, "m");
+  });
+  rig.Loop().Then([&rig] { Expect(FieldsOf(rig).at(0).text.empty()); });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: desktop R52: a window is its dialogs' owner once it is open.
+void TestAnOpenWindowIsItsDialogsOwner() {
+  Rig rig;
+  rig.Loop().Then([&rig] { Expect(rig.window->AsOwner().has_value()); });
+  rig.RunWithNothingRejected();
+}
+
+// jscpd:ignore-end
 // Covers: files-app R30: a change of folder empties the filter field.
 void TestAChangeOfFolderEmptiesTheFilterField() {
   Rig rig;
@@ -1270,6 +1310,9 @@ int main() {
   TestTypingSelectsTheFirstRowThatStartsWithIt();
   TestTheSelectionKindIsNoneFolderOrDocumentAndTheWindowRaises();
   TestARowClickTakesTheFocusOffTheFilter();
+  TestEscapeTakesTheFocusOffTheFilter();
+  TestClearingTheFilterEmptiesItAndTakesItsFocus();
+  TestAnOpenWindowIsItsDialogsOwner();
   TestAChangeOfFolderEmptiesTheFilterField();
   TestTheRenameFieldOpensIsCheckedAndCommitted();
   TestGoToFolderTakesThePathBarsPlaceAndGivesItBack();

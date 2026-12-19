@@ -263,6 +263,44 @@ void TestEachClickOnTheCountButtonShowsTheCount() {
   Expect(second.slept.empty());
 }
 
+// jscpd:ignore-start (a case's setup, as its neighbors')
+// The click of the button with `text`, found by a first run, in the demo's
+// window.
+app::Region ClickOn(const std::string &text) {
+  Demo first;
+  Expect(first.harness.Run() == 1);
+  return app::Region{kWindow, ButtonWith(first.harness.Platform(), text),
+                     app::RegionKind::kClicked, 1};
+}
+
+// Covers: toolkit-demo R4: a second `Show Inspector` makes no second panel
+// window, and a panel window needs no raise.
+void TestASecondShowInspectorMakesNoSecondWindow() {
+  const app::Region show = ClickOn("Show Inspector");
+
+  Demo demo;
+  Expect(demo.harness.Run({Messages(show), Messages(show)}) == 1);
+
+  const FakePlatform &platform = demo.harness.Platform();
+  Expect(SentOf<app::CreateWindow>(platform).size() == 2);
+  Expect(SentOf<app::RaiseWindow>(platform).empty());
+}
+
+// Covers: toolkit-demo R4: a second `Show Options Window` raises the window
+// it made, and makes no other.
+void TestASecondShowOptionsWindowRaisesTheFirst() {
+  const app::Region show = ClickOn("Show Options Window");
+
+  Demo demo;
+  Expect(demo.harness.Run({Messages(show), Messages(show)}) == 1);
+
+  const FakePlatform &platform = demo.harness.Platform();
+  Expect(SentOf<app::CreateWindow>(platform).size() == 2);
+  const auto raises = SentOf<app::RaiseWindow>(platform);
+  Expect(raises.size() == 1 && raises.front().window == 2);
+}
+
+// jscpd:ignore-end
 void TestTheEchoFollowsTheFieldsText() {
   Demo demo;
   Expect(demo.harness.Run() == 1);
@@ -553,6 +591,8 @@ int main() {
   TestTheProgressBarAndTheListTakeTheRestOfTheCard();
   TestEachClickOnTheCountButtonShowsTheCount();
   TestTheEchoFollowsTheFieldsText();
+  TestASecondShowInspectorMakesNoSecondWindow();
+  TestASecondShowOptionsWindowRaisesTheFirst();
   TestTheDigitsFieldIsAmendedToItsDigitsWithTheEditsSerial();
   TestTheFreezeButtonSleepsTenSecondsOnceForEachClick();
   TestTheListRowsAreTheLabelsTheWorkerWants();

@@ -6,6 +6,7 @@
 // that waits for the edited sheet, and a Save whose commit can't be held.
 // jscpd:ignore-start (each test names the symbols it uses)
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -13,6 +14,7 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../../tests/support/cxx/failing_memory.h"
 #include "app_rig.h"
+#include "sheet_document.h"
 #include "sheet_rig.h"
 // jscpd:ignore-end
 
@@ -22,12 +24,16 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)
 namespace {
 
+// jscpd:ignore-start (the usings of a test program)
+using solibre::spreadsheet::SheetDocument;
 using solibre::spreadsheet::testing::kSums;
+using solibre::spreadsheet::testing::kUpKey;
 using solibre::spreadsheet::testing::SheetRig;
 using solibre::testing::Expect;
 using solibre::testing::FailingMemory;
 using solibre::toolkit::testing::AskToOpen;
 using solibre::toolkit::testing::AskToQuit;
+using solibre::toolkit::testing::kBackSpaceKey;
 using solibre::toolkit::testing::PickMenuItem;
 using solibre::toolkit::testing::PressCloseButton;
 using solibre::toolkit::testing::PressKey;
@@ -36,6 +42,7 @@ using solibre::toolkit::testing::TitleOf;
 using solibre::toolkit::testing::TypeInto;
 using solibre::toolkit::testing::WindowsDestroyed;
 using solibre::toolkit::testing::WindowTitles;
+// jscpd:ignore-end
 
 constexpr std::uint32_t kReturnKey = 0xff0d;
 const std::string kEdited = " \xE2\x80\x94 Edited";
@@ -85,6 +92,41 @@ void TestUndoTakesAnEditBack() {
 
   rig.GoCleanly();
 }
+
+// jscpd:ignore-start (the document of the steps test, made as it makes it)
+// Covers: spreadsheet R23: a step is named by what made it, Typing for a cell
+// given text and Clear for one emptied.
+void TestAStepIsNamedTypingOrClear() {
+  FailingMemory memory;
+  {
+    SheetRig rig(memory);
+    std::unique_ptr<SheetDocument> doc;
+    rig.Loop().Then([&] {
+      rig.joined.application.Post([&] {
+        doc = std::make_unique<SheetDocument>(rig.joined.application, memory);
+        Expect(doc->Show("Sheet").has_value());
+      });
+    });
+    rig.Loop().Then([] {});
+    rig.Loop().Then([] {});
+    rig.Loop().Then([] {});
+    rig.Loop().Then([&rig] { TypeInto(rig, 2, "5"); });
+    rig.Loop().Then([&rig] { PressKey(rig, 2, kReturnKey); });
+    rig.Loop().Then([&] { Expect(doc->UndoStack().UndoName() == "Typing"); });
+    rig.Loop().Then([&rig] { PressKey(rig, 2, kUpKey); });
+    rig.Loop().Then([] {});
+    rig.Loop().Then([&rig] { PressKey(rig, 2, kBackSpaceKey); });
+    rig.Loop().Then([] {});
+    rig.Loop().Then([&] {
+      Expect(doc->UndoStack().UndoName() == "Clear");
+      doc.reset();
+    });
+    rig.Loop().Then([] {});
+    rig.GoCleanly();
+  }
+  Expect(memory.live() == 0);
+}
+// jscpd:ignore-end
 
 // Covers: spreadsheet R26: a file that isn't UTF-8 text shows its alert,
 // titled Spreadsheet, and no window.
@@ -224,6 +266,7 @@ void TestASaveOrCloseWhoseCommitCannotBeHeldDoesNotGoOn() {
 int main() {
   TestAnOpenedCsvIsEditedAndSavedAgain();
   TestUndoTakesAnEditBack();
+  TestAStepIsNamedTypingOrClear();
   TestAFileThatIsNotTextShowsItsAlert();
   TestAFileThatIsNotTextAndTooBigShowsNotText();
   TestSaveOnAnUntitledSheetSuggestsUntitledCsv();

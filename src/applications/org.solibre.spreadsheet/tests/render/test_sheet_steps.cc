@@ -25,9 +25,12 @@ namespace {
 
 using solibre::spreadsheet::SheetDocument;
 using solibre::spreadsheet::testing::kSums;
+using solibre::spreadsheet::testing::kUpKey;
 using solibre::spreadsheet::testing::SheetRig;
 using solibre::testing::Expect;
 using solibre::testing::FailingMemory;
+using solibre::toolkit::Refusal;
+using solibre::toolkit::testing::kBackSpaceKey;
 using solibre::toolkit::testing::kReturnKey;
 using solibre::toolkit::testing::PickMenuItem;
 using solibre::toolkit::testing::PressKey;
@@ -158,6 +161,71 @@ void TestAReplacedSheetEmptiesItsStack() {
   Expect(memory.live() == 0);
 }
 
+// jscpd:ignore-start (the document made as its neighbors' are)
+// Covers: spreadsheet R23: a step is named by what made it, Typing for a
+// cell given text and Clear for one emptied, which Undo and Redo then name.
+void TestAStepIsNamedTypingOrClear() {
+  FailingMemory memory;
+  {
+    SheetRig rig(memory);
+    std::unique_ptr<SheetDocument> doc;
+    rig.Loop().Then([&] {
+      rig.joined.application.Post([&] {
+        doc = std::make_unique<SheetDocument>(rig.joined.application, memory);
+        Expect(doc->Show("Sheet").has_value());
+      });
+    });
+    rig.Loop().Then([] {});
+    rig.Loop().Then([] {});
+    rig.Loop().Then([] {});
+    Commit(rig, 2, "5");
+    rig.Loop().Then([&] { Expect(doc->UndoStack().UndoName() == "Typing"); });
+    // The cell below is the selected one now: back up to the typed cell and
+    // clear it.
+    rig.Loop().Then([&rig] { PressKey(rig, 2, kUpKey); });
+    rig.Loop().Then([] {});
+    rig.Loop().Then([&rig] { PressKey(rig, 2, kBackSpaceKey); });
+    rig.Loop().Then([] {});
+    rig.Loop().Then([&] {
+      Expect(doc->UndoStack().UndoName() == "Clear");
+      Expect(doc->UndoStack().RedoName().empty());
+      doc.reset();
+    });
+    rig.Loop().Then([] {});
+    rig.GoCleanly();
+  }
+  Expect(memory.live() == 0);
+}
+
+// Covers: spreadsheet R29: a file of more than 26 columns is refused as too
+// big, a file of text the memory cannot hold as no memory.
+void TestAFileOfTooManyColumnsIsRefusedAsTooBig() {
+  FailingMemory memory;
+  {
+    SheetRig rig(memory);
+    std::string row;
+    for (int column = 0; column < 27; ++column) {
+      row += column == 0 ? "1" : ",1";
+    }
+    rig.files.Put(kSums, row + "\r\n");
+    std::unique_ptr<SheetDocument> doc;
+    rig.Loop().Then([&] {
+      rig.joined.application.Post([&] {
+        doc = std::make_unique<SheetDocument>(rig.joined.application, memory);
+        auto bytes = rig.files.Read(kSums);
+        Expect(bytes.has_value());
+        const auto read = doc->Read(std::move(*bytes));
+        Expect(!read.has_value() && read.error() == Refusal::kTooBig);
+      });
+    });
+    rig.Loop().Then([&doc] { doc.reset(); });
+    rig.Loop().Then([] {});
+    rig.GoCleanly();
+  }
+  Expect(memory.live() == 0);
+}
+
+// jscpd:ignore-end
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner,bugprone-unchecked-optional-access,google-runtime-int)
 
@@ -165,5 +233,7 @@ int main() {
   TestAnUndoUnderEveryFailingAllocationLosesNoStep();
   TestADocumentDestroyedWithStepsHeldLeavesNothing();
   TestAReplacedSheetEmptiesItsStack();
+  TestAStepIsNamedTypingOrClear();
+  TestAFileOfTooManyColumnsIsRefusedAsTooBig();
   return check_status();
 }

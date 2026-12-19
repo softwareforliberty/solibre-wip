@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <numbers>
 #include <vector>
 
 #include "../../../../../tests/support/check.h"
@@ -46,6 +47,35 @@ double FromSegment(const PointF &point, const PointF &from, const PointF &to) {
                 ((point.x - from.x) * dx + (point.y - from.y) * dy) / length,
                 0.0, 1.0);
   return Distance(point, {from.x + along * dx, from.y + along * dy});
+}
+
+// The point of the ellipse about `center`, with the radii, turned by
+// `rotation` degrees, at the parameter angle `theta` degrees.
+PointF OnEllipse(const PointF &center, double rx, double ry, double rotation,
+                 double theta) {
+  const double turn = rotation * std::numbers::pi / 180;
+  const double angle = theta * std::numbers::pi / 180;
+  const double x = rx * std::cos(angle);
+  const double y = ry * std::sin(angle);
+  return {center.x + x * std::cos(turn) - y * std::sin(turn),
+          center.y + x * std::sin(turn) + y * std::cos(turn)};
+}
+
+// Whether the flattened arc has `segments` steps, each on the ellipse, from
+// the parameter angle `from` through `sweep` degrees.
+bool FollowsEllipse(const std::vector<PointF> &points, const PointF &center,
+                    double rx, double ry, double rotation, double from,
+                    double sweep, double within = 1e-9) {
+  const int segments = static_cast<int>(points.size()) - 1;
+  for (int step = 0; step <= segments; ++step) {
+    const PointF want =
+        OnEllipse(center, rx, ry, rotation, from + (sweep * step / segments));
+    if (!Near(points.at(static_cast<std::size_t>(step)), want.x, want.y,
+              within)) {
+      return false;
+    }
+  }
+  return true;
 }
 
 void TestALineIsItsEndpoints() {
@@ -151,6 +181,70 @@ void TestAnEllipticArcFollowsItsRadii() {
   CHECK(Near(points.at(4), 0, -2, 1e-9));
 }
 
+// A turned ellipse off the origin: radii 4 and 2, turned 30 degrees, about
+// (5, 3), the arc from 20 to 110 degrees of its parameter.
+void TestATurnedEllipticArcFollowsItsEllipse() {
+  const PointF center{5, 3};
+  const PointF from = OnEllipse(center, 4, 2, 30, 20);
+  const PointF to = OnEllipse(center, 4, 2, 30, 110);
+  const std::vector<PathStep> positive{MoveTo{from},
+                                       ArcTo{4, 2, 30, false, true, to}};
+  const std::vector<PathStep> negative{MoveTo{from},
+                                       ArcTo{4, 2, 30, true, false, to}};
+  CHECK(FollowsEllipse(FlattenPath(positive, 6), center, 4, 2, 30, 20, 90));
+  CHECK(FollowsEllipse(FlattenPath(negative, 6), center, 4, 2, 30, 20, -270));
+}
+
+void TestANegativeRadiusIsItsMagnitude() {
+  const PointF center{5, 3};
+  const PointF from = OnEllipse(center, 4, 2, 30, 20);
+  const PointF to = OnEllipse(center, 4, 2, 30, 110);
+  const std::vector<PathStep> path{MoveTo{from},
+                                   ArcTo{-4, -2, 30, false, true, to}};
+  CHECK(FollowsEllipse(FlattenPath(path, 6), center, 4, 2, 30, 20, 90));
+}
+
+void TestATurnedArcTooSmallForItsEndsIsScaledToThemKeepingItsShape() {
+  const PointF center{-3, 7};
+  const PointF from = OnEllipse(center, 6, 3, 40, 15);
+  const PointF to = OnEllipse(center, 6, 3, 40, 195);
+  const std::vector<PathStep> path{MoveTo{from},
+                                   ArcTo{3, 1.5, 40, false, true, to}};
+  // The radii are scaled to the ends exactly, up to the rounding of a square
+  // root of nearly 0.
+  CHECK(FollowsEllipse(FlattenPath(path, 10), center, 6, 3, 40, 15, 180, 1e-6));
+}
+
+void TestAnArcBetweenPointsOnAVerticalLineIsStillAnArc() {
+  const std::vector<PathStep> path{MoveTo{{2, -2}},
+                                   ArcTo{2, 2, 0, false, true, {2, 2}}};
+  const std::vector<PointF> points = FlattenPath(path, 4);
+  CHECK(points.size() == 5);
+  CHECK(Near(points.at(2), 4, 0, 1e-9));
+}
+
+void TestAnArcBetweenPointsOnAHorizontalLineIsStillAnArc() {
+  const std::vector<PathStep> path{MoveTo{{-2, 2}},
+                                   ArcTo{2, 2, 0, false, true, {2, 2}}};
+  CHECK(FlattenPath(path, 4).size() == 5);
+}
+
+void TestAnArcToItsOwnStartAddsNothing() {
+  const std::vector<PathStep> path{MoveTo{{2, 2}},
+                                   ArcTo{2, 2, 0, false, true, {2, 2}}};
+  CHECK(FlattenPath(path, 4).size() == 1);
+}
+
+void TestAnArcOfNoRadiusIsALine() {
+  const std::vector<PathStep> path{MoveTo{{0, 0}},
+                                   ArcTo{0, 2, 0, false, true, {3, 1}},
+                                   ArcTo{2, 0, 0, false, true, {5, 5}}};
+  const std::vector<PointF> points = FlattenPath(path, 4);
+  CHECK(points.size() == 3);
+  CHECK(Near(points.at(1), 3, 1));
+  CHECK(Near(points.at(2), 5, 5));
+}
+
 void TestAnEmptyPathGivesNoPoints() { CHECK(FlattenPath({}, 8).empty()); }
 
 void TestACapsuleIsTwoRoundCapsAndTheSidesBetween() {
@@ -183,6 +277,15 @@ void TestACapsuleOfNoLengthIsACircle() {
   }
 }
 
+void TestACapsuleFromAwayFromTheOriginFollowsItsSegment() {
+  const std::vector<PointF> shape = Capsule({1, 2}, {4, 6}, 2, 6);
+  for (const PointF &point : shape) {
+    CHECK(std::abs(FromSegment(point, {1, 2}, {4, 6}) - 1) < 1e-9);
+  }
+  // The first point is a side of the stroke at the far end.
+  CHECK(Near(shape.front(), 4 + 0.8, 6 - 0.6, 1e-9));
+}
+
 void TestACapsuleFollowsADiagonal() {
   const std::vector<PointF> shape = Capsule({0, 0}, {3, 4}, 2, 6);
   for (const PointF &point : shape) {
@@ -202,9 +305,17 @@ int main() {
   TestTheLargeArcFlagTakesTheLongWay();
   TestAnArcTooSmallForItsEndsIsScaledUp();
   TestAnEllipticArcFollowsItsRadii();
+  TestATurnedEllipticArcFollowsItsEllipse();
+  TestANegativeRadiusIsItsMagnitude();
+  TestATurnedArcTooSmallForItsEndsIsScaledToThemKeepingItsShape();
+  TestAnArcBetweenPointsOnAVerticalLineIsStillAnArc();
+  TestAnArcBetweenPointsOnAHorizontalLineIsStillAnArc();
+  TestAnArcToItsOwnStartAddsNothing();
+  TestAnArcOfNoRadiusIsALine();
   TestAnEmptyPathGivesNoPoints();
   TestACapsuleIsTwoRoundCapsAndTheSidesBetween();
   TestACapsuleOfNoLengthIsACircle();
+  TestACapsuleFromAwayFromTheOriginFollowsItsSegment();
   TestACapsuleFollowsADiagonal();
   return check_status();
 }
