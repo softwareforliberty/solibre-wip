@@ -17,7 +17,8 @@
 #          Makefile's compile, edge lint and test runs,
 #          scripts/on-commit/5-test/unit-tests-make.bash,
 #          scripts/by-hand/run-named-tests.bash, scripts/on-audit/audit.bash
-#          (its builds) and scripts/on-audit/mutation/steps-and-settings.sh
+#          (its builds, and how many programs it mutates at once) and
+#          scripts/on-audit/mutation/steps-and-settings.sh
 #          (each program's mutation build).
 #
 # Usage: jobs-by-memory.sh <kind>

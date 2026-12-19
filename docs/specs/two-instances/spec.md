@@ -400,6 +400,7 @@ migrated.
   overwriting the last in `mutants/`, with `mull-runner --workers` set to
   the step's processors (R23). `MULL_JOBS` is no longer read. Each
   program's result lines and pass record are byte for byte as today.
+  Now: mutation-speed R3 (up to two programs at once).
 - **R28:** The Python mutation tests keep mutmut's copies in the work
   volume's `mutants/`, never in the checkout's folder, and see the checkout
   read-only, so a mutant of a tool that deletes files can't delete the

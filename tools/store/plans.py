@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Iterable, Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from itertools import islice
 from pathlib import Path
@@ -109,6 +109,52 @@ def parse_builds(data: bytes) -> list[ProgramBuild]:
     return builds
 
 
+@dataclass(frozen=True)
+class ProgramKeys:
+    """The key texts of one program's units.
+
+    Attributes:
+        own: The program's key text, which its mutated sources' objects
+            cover, and every unit's when there is no shared text.
+        shared: The text that covers every other unit, which is the same for
+            each program built with the same tools (mutation-speed R1), or
+            empty.
+        mutated: The sources whose objects the program's own text covers.
+    """
+
+    own: str
+    shared: str = ""
+    mutated: frozenset[str] = frozenset()
+
+    def for_unit(self, unit: UnitCommand) -> list[str]:
+        """Return the key text the unit's object is covered by, as a list."""
+        if self.shared and unit.argv[-1] not in self.mutated:
+            return [self.shared]
+        return [self.own] if self.own else []
+
+
+def parse_shared(text: str) -> dict[str, tuple[str, frozenset[str]]]:
+    """Read the shared-keys file: a program, its mutated sources, the text.
+
+    Each line is a program, a space, its mutated sources joined by commas, a
+    space, and the rest of the line, the shared key text.
+
+    Args:
+        text: The file's content.
+
+    Returns:
+        Each program's shared key text, which may be empty, and its mutated
+        sources.
+    """
+    shared: dict[str, tuple[str, frozenset[str]]] = {}
+    for line in text.splitlines():
+        name, _, rest = line.partition(" ")
+        sources, _, key_text = rest.partition(" ")
+        if name:
+            shared[name] = (key_text, frozenset(filter(None, sources.split(","))))
+    return shared
+
+
 def parse_keys(text: str) -> dict[str, str]:
     """Read the keys file: lines of a program, a space and its key text.
 
@@ -130,7 +176,7 @@ def _reused_key(
     store: Path,
     root: Path,
     image: str,
-    key_text: Sequence[str],
+    keys: ProgramKeys,
     build: ProgramBuild,
     values: unit_records.Values,
 ) -> str | None:
@@ -138,7 +184,7 @@ def _reused_key(
     object_keys: dict[Path, str] = {}
     for unit in build.units:
         found = unit_records.find(
-            store, unit, root, image, os.environ, key_text, values
+            store, unit, root, image, os.environ, keys.for_unit(unit), values
         )
         if found.object_key is None:
             return None
@@ -155,7 +201,7 @@ def plan(
     store: Path,
     root: Path,
     image: str,
-    keys: Mapping[str, str],
+    keys: Mapping[str, ProgramKeys],
     builds: Iterable[ProgramBuild],
 ) -> list[tuple[str, str | None]]:
     """Decide which programs the store can hand over as they were built.
@@ -169,7 +215,7 @@ def plan(
         store: The store's folder.
         root: The checkout's root.
         image: The id of the image the builds run in.
-        keys: Each program's key text, which its objects' keys cover.
+        keys: Each program's key texts, which its objects' keys cover.
         builds: The programs' build commands.
 
     Returns:
@@ -179,10 +225,9 @@ def plan(
     values = unit_records.Values()
     planned: list[tuple[str, str | None]] = []
     for build in builds:
-        text = keys.get(build.name)
-        key_text = [text] if text else []
+        program_keys = keys.get(build.name, ProgramKeys(""))
         try:
-            key = _reused_key(store, root, image, key_text, build, values)
+            key = _reused_key(store, root, image, program_keys, build, values)
         except (StoreError, OSError):
             key = None
         planned.append((build.name, key))

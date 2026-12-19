@@ -35,7 +35,10 @@ readonly MULL_TIMEOUT_MS=30000
 # `mull_tools <plugin>` prints the runner's version and the plugin's checksum,
 # and `mull_key <source> <work> <tools text>` writes the config of the source
 # (or the sources joined by commas) to <work>/mull.yml and prints TEST_CC_KEY:
-# the hash of that config and of the tools' text. It runs in the checkout.
+# the hash of that config and of the tools' text. `mull_shared_key <tools
+# text>` prints TEST_CC_KEY_SHARED: the hash of the config without the
+# sources and of the tools' text, which keys the units no program mutates
+# (mutation-speed R1). They run in the checkout.
 # shellcheck disable=SC2016 # The step's shell expands these.
 readonly MULL_KEY='mull_plugin() {
   printf "%s" "$1" | sed -n "s/.*-fpass-plugin=\([^ ]*\).*/\1/p"
@@ -49,6 +52,9 @@ mull_key() {
     printf "%s\n" "$1" | tr "," "\n" | sed "s/\./\\\\./g; s/^/  - /"; } \
     >"$2/mull.yml"
   { cat "$2/mull.yml"; printf "%s\n" "$3"; } | sha256sum | cut -d" " -f1
+}
+mull_shared_key() {
+  { cat mull.yml; printf "%s\n" "$1"; } | sha256sum | cut -d" " -f1
 }
 '
 
@@ -103,7 +109,9 @@ readonly MULL_PROGRAM="${MULL_KEY}"'set -eu
   store() { "${VENV}/python" -m tools.store --store "${STORE}" "$@"; }
   work="$(mktemp -d)"
   plugin="$(mull_plugin "${cc}")"
-  key="$(mull_key "${source}" "${work}" "$(mull_tools "${plugin}")")"
+  tools="$(mull_tools "${plugin}")"
+  key="$(mull_key "${source}" "${work}" "${tools}")"
+  shared="$(mull_shared_key "${tools}")"
   export MULL_CONFIG="${work}/mull.yml"
   obj="/os/build/obj/tests/mull"
   workers="$(nproc)"
@@ -117,10 +125,17 @@ readonly MULL_PROGRAM="${MULL_KEY}"'set -eu
     echo built
     jobs="$(sh /os/scripts/lib/jobs-by-memory.sh compile)"
     [ "${jobs}" -le "${workers}" ] || jobs="${workers}"
-    make -C /os -s -j "${jobs}" _c-test-programs TESTDIR="${work}" \
-      TEST_OBJ="${obj}" PRUNE_BEFORE_BUILD= TEST_PROGRAMS="${program}" \
-      TEST_CC="${cc}" TEST_CXX="${cc}" TEST_CC_KEY="${key}" \
-      UNIT_RECORDS_IMAGE="${image}" _references >&2
+    # One build at a time in the obj folder of the checkout: every make
+    # rewrites the settings files there through the same .new names, so a
+    # build in the other lane at once could take a file from under this one
+    # (mutation-speed R3). The mutants of both lanes still run at once.
+    flock /os/build/obj/.mutation-build.lock \
+      make -C /os -s -j "${jobs}" _c-test-programs TESTDIR="${work}" \
+        TEST_OBJ="${obj}" PRUNE_BEFORE_BUILD= TEST_PROGRAMS="${program}" \
+        TEST_CC="${cc}" TEST_CXX="${cc}" TEST_CC_KEY="${key}" \
+        TEST_CC_KEY_SHARED="${shared}" \
+        TEST_MUTATED_SOURCES="$(printf "%s" "${source}" | tr "," " ")" \
+        UNIT_RECORDS_IMAGE="${image}" _references >&2
     built="$(cat "${obj}/${program}.key")"
   fi
   recorded=0
@@ -176,6 +191,7 @@ readonly PLAN_BUILDS="${MULL_KEY}"'set -eu
   obj="/os/build/obj/tests/mull"
   work="$(mktemp -d)"
   : >"${work}/keys"
+  : >"${work}/shared"
   : >"${work}/builds"
   tools_cc="$(mull_tools "$(mull_plugin "${cc}")")"
   tools_cxx="$(mull_tools "$(mull_plugin "${cxx}")")"
@@ -192,6 +208,7 @@ readonly PLAN_BUILDS="${MULL_KEY}"'set -eu
         ;;
     esac
     printf "%s %s\n" "$1" "$(mull_key "$2" "${work}" "${tools}")" >>"${work}/keys"
+    printf "%s %s %s\n" "$1" "$2" "$(mull_shared_key "${tools}")" >>"${work}/shared"
     shift 2
   done
   describe() {
@@ -202,7 +219,8 @@ readonly PLAN_BUILDS="${MULL_KEY}"'set -eu
   describe "${cc}" "${c_programs}"
   describe "${cxx}" "${cxx_programs}"
   "${VENV}/python" -m tools.store --store "${STORE}" plan --image "${image}" \
-    --root /os --keys "${work}/keys" --builds "${work}/builds"'
+    --root /os --keys "${work}/keys" --shared "${work}/shared" \
+    --builds "${work}/builds"'
 
 # Runs in a scorer step, with a program, the equivalent-mutant list, the
 # minimum score, the source and the key MULL_PROGRAM printed: scores the

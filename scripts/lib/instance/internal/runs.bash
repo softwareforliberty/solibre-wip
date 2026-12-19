@@ -109,7 +109,7 @@ _instance::hold_folder() {
 
 # Prints, one a line, the holds a run of this context takes (R26), exclusively:
 # its own folders and its kind's scratch folder, and with --audit also the
-# audit's mutants/ and reports/. A gate copy's cppcheck/ goes with
+# audit's mutants/, mutants-2/ and reports/. A gate copy's cppcheck/ goes with
 # its gate/. A side run (--only, rules-bite) holds the only/ view too, for the
 # whole run: its steps join the run and take no hold of their own, so without
 # it a gate copy's cleanup (empty-view) could empty the view under a build.
@@ -123,7 +123,7 @@ _instance::run_holds() {
     *) printf '%s\n' "${INSTANCE_KIND}" "scratch-${INSTANCE_KIND}" ;;
   esac
   [[ "${INSTANCE_VIEW}" != only ]] || printf '%s\n' only
-  [[ "${1:-}" != audit ]] || printf '%s\n' mutants reports
+  [[ "${1:-}" != audit ]] || printf '%s\n' mutants mutants-2 reports
 }
 
 # Runs a command of the sandbox's setup in the checkout's container. Arguments:
@@ -348,10 +348,12 @@ _instance::step() {
   fi
   [[ -z "${SCRIPT_LOG:-}" ]] || env+=(-e "SCRIPT_LOG=${SCRIPT_LOG}")
   _instance::timer_open "${tty}" "$@"
+  # mutation-2, the second lane's kind, is a mutation step to the sandbox,
+  # with a work folder of its own (mutation-speed R3).
   docker exec ${exec_flags[@]+"${exec_flags[@]}"} ${env[@]+"${env[@]}"} \
     "${INSTANCE_CONTAINER}" "${_INSTANCE_SANDBOX}" run \
     --run "${INSTANCE_RUN}" ${_INSTANCE_WEIGHT[@]+"${_INSTANCE_WEIGHT[@]}"} \
-    --kind "${kind}" --tree "${INSTANCE_TREE_ARG}" \
+    --kind "${kind%-2}" --tree "${INSTANCE_TREE_ARG}" \
     "${words[@]}" ${options[@]+"${options[@]}"} \
     ${log_words[@]+"${log_words[@]}"} -- "$@" || status=$?
   _instance::timer_close "${status}"

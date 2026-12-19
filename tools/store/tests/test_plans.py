@@ -1,6 +1,6 @@
 """The store's plan command: which programs it can hand over as built."""
 
-# Covers: mutation-build-reuse R1, R2, R9, R10
+# Covers: mutation-build-reuse R1, R2, R9, R10; mutation-speed R1, R2
 from __future__ import annotations
 
 import os
@@ -41,6 +41,9 @@ class Tree:
         self.units = {"one": ["a", "main"], "two": ["b", "other"]}
         self.key_text = {"one": "mull one", "two": "mull two"}
         self.extra: dict[str, list[str]] = {"one": [], "two": []}
+        # A program's shared key text and its mutated sources: its other
+        # units are keyed by the shared text (mutation-speed R1).
+        self.shared: dict[str, tuple[str, frozenset[str]]] = {}
         monkeypatch.chdir(tmp_path)
 
     def write(self, name: str, text: str) -> None:
@@ -63,6 +66,17 @@ class Tree:
         output = ["-o", str(self.work / f"{program}.exe")]
         return [str(self.compiler), *output, *keys, *self.extra[program]]
 
+    def text_for(self, program: str, unit: str) -> str:
+        """The key text a build gives the program's unit."""
+        shared, mutated = self.shared.get(program, ("", frozenset()))
+        if shared and str(self.root / f"{unit}.c") not in mutated:
+            return shared
+        return self.key_text[program]
+
+    def program_keys(self, program: str) -> plans.ProgramKeys:
+        shared, mutated = self.shared.get(program, ("", frozenset()))
+        return plans.ProgramKeys(self.key_text[program], shared, mutated)
+
     def run(self, args: list[str]) -> int:
         return main(["--store", str(self.store), *args])
 
@@ -73,7 +87,7 @@ class Tree:
             key_file = self.key_file(unit, program)
             command = ["compile", "--unit", str(key_file)]
             command += ["--deps", str(key_file.with_suffix(".d"))]
-            command += ["--key-text", self.key_text[program], *options, "--"]
+            command += ["--key-text", self.text_for(program, unit), *options, "--"]
             assert self.run([*command, *self.unit_argv(unit)]) == 0
         link = ["link", "--program", str(self.work / f"{program}.key")]
         link += ["--exe", str(self.work / f"{program}.exe"), "--"]
@@ -102,7 +116,8 @@ class Tree:
 
     def plan(self, *builds: plans.ProgramBuild) -> dict[str, str | None]:
         wanted = builds or tuple(self.description(name) for name in self.units)
-        return dict(plans.plan(self.store, self.root, IMAGE, self.key_text, wanted))
+        keys = {name: self.program_keys(name) for name in self.key_text}
+        return dict(plans.plan(self.store, self.root, IMAGE, keys, wanted))
 
     def used(self, key: str) -> float:
         return (self.store / entries.USED / key).stat().st_mtime
@@ -147,6 +162,48 @@ def test_other_key_text_of_a_program_builds_it(tree: Tree) -> None:
     tree.key_text["one"] = "mull changed"
 
     assert tree.plan() == {"one": None, "two": tree.program_key("two")}
+
+
+def _share(tree: Tree, program: str, mutated: str) -> None:
+    tree.shared[program] = ("mull shared", frozenset({str(tree.root / mutated)}))
+
+
+def test_units_other_than_the_mutated_source_are_found_by_the_shared_key(
+    fresh: Tree,
+) -> None:
+    _share(fresh, "one", "main.c")
+    fresh.build("one")
+
+    assert fresh.plan()["one"] == fresh.program_key("one")
+
+
+def test_a_program_planned_without_the_shared_key_misses_its_shared_units(
+    fresh: Tree,
+) -> None:
+    _share(fresh, "one", "main.c")
+    fresh.build("one")
+    del fresh.shared["one"]
+
+    assert fresh.plan()["one"] is None
+
+
+def test_another_programs_key_text_still_finds_the_shared_units(fresh: Tree) -> None:
+    _share(fresh, "one", "main.c")
+    fresh.build("one")
+    shared_object = fresh.unit_object("a", "one")
+    fresh.key_text["one"] = "mull another program"
+    fresh.build("one")
+
+    assert fresh.unit_object("a", "one") == shared_object
+    assert fresh.plan()["one"] == fresh.program_key("one")
+
+
+def test_the_mutated_source_is_keyed_by_the_programs_own_text(fresh: Tree) -> None:
+    _share(fresh, "one", "main.c")
+    fresh.build("one")
+    fresh.key_text["one"] = "mull changed"
+
+    assert fresh.plan()["one"] is None
 
 
 def test_a_unit_added_to_a_program_builds_it(tree: Tree) -> None:
@@ -294,6 +351,15 @@ def test_keys_are_a_program_and_the_rest_of_its_line() -> None:
     }
 
 
+def test_shared_keys_are_a_program_its_mutated_sources_and_the_shared_text() -> None:
+    text = "one a.c,b.c shared text\ntwo c.c\n\n"
+
+    assert plans.parse_shared(text) == {
+        "one": ("shared text", frozenset({"a.c", "b.c"})),
+        "two": ("", frozenset({"c.c"})),
+    }
+
+
 def _plan_command(tree: Tree, tmp_path: Path) -> list[str]:
     builds = tmp_path / "builds"
     builds.write_bytes(_encode([tree.description("one"), tree.description("two")]))
@@ -328,6 +394,24 @@ def test_the_command_takes_each_programs_key_text_from_the_keys_file(
     assert tree.run(command) == 0
 
     assert capsys.readouterr().out == f"one -\ntwo {tree.program_key('two')}\n"
+
+
+def test_the_command_keys_other_units_by_the_shared_file(
+    fresh: Tree, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _share(fresh, "one", "main.c")
+    fresh.build("one")
+    fresh.build("two")
+    command = _plan_command(fresh, tmp_path)
+    shared = tmp_path / "shared"
+    shared.write_text(f"one {fresh.root / 'main.c'} mull shared\n", encoding="utf-8")
+    capsys.readouterr()
+
+    assert fresh.run([*command, "--shared", str(shared)]) == 0
+
+    assert capsys.readouterr().out == (
+        f"one {fresh.program_key('one')}\ntwo {fresh.program_key('two')}\n"
+    )
 
 
 def test_a_malformed_description_is_status_2_and_prints_nothing(

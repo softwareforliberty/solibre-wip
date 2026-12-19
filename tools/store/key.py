@@ -265,3 +265,13 @@ def unit_object_key(record_key: str, texts: Sequence[str]) -> str:
         The 64-digit key.
     """
     return _digest("unit-object", _text(record_key), _text(*texts))
+
+
+def python_key(tree: str) -> str:
+    """Key a Python source by what it does (mutation-speed R2).
+
+    Args:
+        tree: The source's syntax tree as ``tools.store.code_tree`` gives
+            it: without comments, layout or docstrings.
+    """
+    return _digest("python", _text(tree))

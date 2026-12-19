@@ -277,12 +277,12 @@ instance::floor_df() {
 
 # Empties a folder of the work volume that this run holds (R26).
 # Arguments:
-#   mutants or reports.
+#   mutants, mutants-2 or reports.
 instance::empty() {
   case "${1:-}" in
-    mutants | reports) _instance::empty_folder "$1" ;;
+    mutants | mutants-2 | reports) _instance::empty_folder "$1" ;;
     *)
-      instance::err 'empty: mutants or reports'
+      instance::err 'empty: mutants, mutants-2 or reports'
       return 2
       ;;
   esac

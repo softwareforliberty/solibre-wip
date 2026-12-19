@@ -1223,6 +1223,15 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # What else decides how the Mull plugin instruments a program (its config,
     # its version), set by the audit; empty for the gate.
     TEST_CC_KEY ?=
+    # A unit whose source is not one of TEST_MUTATED_SOURCES is keyed by
+    # TEST_CC_KEY_SHARED instead, when the audit sets it: the Mull settings
+    # without the program's sources, the same for every program built with
+    # the same tools. The plugin leaves such a unit's object as it would for
+    # any program, so the store hands it to each (mutation-speed R1).
+    TEST_CC_KEY_SHARED ?=
+    TEST_MUTATED_SOURCES ?=
+    unit_key_text = $(if $(and $(TEST_CC_KEY_SHARED),$(filter-out \
+        $(TEST_MUTATED_SOURCES),$(1))),$(TEST_CC_KEY_SHARED),$(TEST_CC_KEY))
     # What the compiler says about itself, so a new build of it compiles
     # again what the old one compiled even when its command stays the same.
     TEST_CC_ID := $(shell $(firstword $(TEST_CC)) --version 2>&1)
@@ -1354,7 +1363,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     lazy_option = $(if $(STORE_LAZY),--lazy)
     unit_record_options = $(if $(UNIT_RECORDS_IMAGE),--image '$(UNIT_RECORDS_IMAGE)' --root $(CURDIR))
     $(ALL_UNITS): $(TEST_OBJ)/%.key: $$(call unit_prereqs,$$*) | $(UNIT_ORDER_DEPS)
-	@$(STORE_TOOL) compile --unit $@ --deps $(@:.key=.d) $(if $(TEST_CC_KEY),--key-text '$(TEST_CC_KEY)') $(unit_record_options) $(lazy_option) -- $(call test_unit_command,$(call unit_kind,$*),$<,$@)
+	@$(STORE_TOOL) compile --unit $@ --deps $(@:.key=.d) $(if $(call unit_key_text,$<),--key-text '$(call unit_key_text,$<)') $(unit_record_options) $(lazy_option) -- $(call test_unit_command,$(call unit_kind,$*),$<,$@)
 
     PROGRAM_KEYS := $(addsuffix .key,$(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)))
     $(PROGRAM_KEYS): $(TEST_OBJ)/%.key: $$(call test_units,$$*) $(TEST_OBJ)/%.link

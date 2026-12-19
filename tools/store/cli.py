@@ -10,9 +10,18 @@ from pathlib import Path
 
 from tools.store import corpora, entries, seeds, trim, unit_records
 from tools.store.builds import Build, build_entry
+from tools.store.code_tree import code_tree
 from tools.store.errors import CommandNotFoundError, CorpusError, StoreError
+from tools.store.key import python_key
 from tools.store.marks import forget_gone, mark_used
-from tools.store.plans import parse_builds, parse_keys, plan, take
+from tools.store.plans import (
+    ProgramKeys,
+    parse_builds,
+    parse_keys,
+    parse_shared,
+    plan,
+    take,
+)
 from tools.store.programs import link_notes, link_program
 from tools.store.records import (
     pass_key,
@@ -70,7 +79,10 @@ _USE_USAGE = "usage: use [--skip <folder name>]... <folder or file>..."
 _NOT_SWEPT_STATUS = 3
 _FORGET_USAGE = "usage: forget [--skip <folder name>]... <folder or file>..."
 _TAKE_USAGE = "usage: take --program-key <key> --exe <file>"
-_PLAN_USAGE = "usage: plan --image <id> --root <dir> --keys <file> --builds <file>"
+_PLAN_USAGE = (
+    "usage: plan --image <id> --root <dir> --keys <file> --builds <file>"
+    " [--shared <file>]"
+)
 _NOTES_USAGE = "usage: notes --program <file>.key --into <folder>"
 _OBJECTS_USAGE = "usage: objects <unit>.key..."
 _INPUTS_USAGE = "usage: inputs --image <id> --root <dir> -- <command>"
@@ -182,7 +194,7 @@ def _read(path: Path) -> bytes:
 
 
 def _plan(store: Path, args: Sequence[str]) -> int:
-    names = frozenset({"--image", "--root", "--keys", "--builds"})
+    names = frozenset({"--image", "--root", "--keys", "--builds", "--shared"})
     options, rest = _split(args, names, _PLAN_USAGE)
     if rest:
         raise StoreError(_PLAN_USAGE)
@@ -193,8 +205,16 @@ def _plan(store: Path, args: Sequence[str]) -> int:
     keys = Path(_one(options, "--keys", _PLAN_USAGE))
     builds = Path(_one(options, "--builds", _PLAN_USAGE))
     wanted = parse_builds(_read(builds))
-    key_text = parse_keys(_read(keys).decode("utf-8", "surrogateescape"))
-    for name, key in plan(store, Path(root), image, key_text, wanted):
+    own = parse_keys(_read(keys).decode("utf-8", "surrogateescape"))
+    shared = {}
+    if options.get("--shared"):
+        shared_file = Path(_one(options, "--shared", _PLAN_USAGE))
+        shared = parse_shared(_read(shared_file).decode("utf-8", "surrogateescape"))
+    program_keys = {
+        name: ProgramKeys(text, *shared.get(name, ("", frozenset())))
+        for name, text in own.items()
+    }
+    for name, key in plan(store, Path(root), image, program_keys, wanted):
         print(name, key if key is not None else "-")
     return 0
 
@@ -586,6 +606,21 @@ def _size(store: Path, args: Sequence[str]) -> int:
     return 0
 
 
+_PYTHON_KEY_USAGE = "usage: python-key <file>"
+
+
+def _python_key(_store: Path, args: Sequence[str]) -> int:
+    """Print the key of a Python file's code (mutation-speed R2)."""
+    if len(args) != 1:
+        raise StoreError(_PYTHON_KEY_USAGE)
+    text = _read(Path(args[0])).decode("utf-8", "surrogateescape")
+    try:
+        print(python_key(code_tree(text)))
+    except SyntaxError as err:
+        raise StoreError(f"{args[0]} does not parse: {err.msg}") from err
+    return 0
+
+
 _COMMANDS: dict[str, Callable[[Path, Sequence[str]], int]] = {
     "compile": _compile,
     "inputs": _inputs,
@@ -604,6 +639,7 @@ _COMMANDS: dict[str, Callable[[Path, Sequence[str]], int]] = {
     "use": _use,
     "forget": _forget,
     "size": _size,
+    "python-key": _python_key,
 }
 
 

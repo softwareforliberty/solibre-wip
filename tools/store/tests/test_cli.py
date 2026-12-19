@@ -3,6 +3,7 @@
 # Covers: shared-store R12
 from __future__ import annotations
 
+import re
 import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
@@ -157,3 +158,30 @@ def test_fuzz_merge_prints_over_1_for_a_corpus_still_over_the_cap(
 
     assert status == 0
     assert capsys.readouterr().out == "added 1 inputs 1 over 1\n"
+
+
+def test_python_key_prints_the_key_of_the_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = tmp_path / "tool.py"
+    source.write_text("x = 1  # one\n", encoding="utf-8")
+    capsys.readouterr()
+
+    assert run_main(tmp_path / "store", "python-key", str(source)) == 0
+
+    printed = capsys.readouterr().out.strip()
+    assert re.fullmatch(r"[0-9a-f]{64}", printed)
+    source.write_text("x = 1\n", encoding="utf-8")
+    assert run_main(tmp_path / "store", "python-key", str(source)) == 0
+    assert capsys.readouterr().out.strip() == printed
+
+
+def test_python_key_of_a_file_that_does_not_parse_returns_2(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    source = tmp_path / "tool.py"
+    source.write_text("def (\n", encoding="utf-8")
+
+    assert run_main(tmp_path / "store", "python-key", str(source)) == 2
+
+    assert capsys.readouterr().err.startswith("store: ")

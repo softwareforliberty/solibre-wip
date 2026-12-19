@@ -43,9 +43,13 @@ _instance::kind_options() {
       printf '%s\n' --os ro --obj rw --store rw --work-bind reports=/report \
         --caps "${_INSTANCE_KEPT_CAPS}" --no-new-privs
       ;;
-    mutation)
+    mutation | mutation-2)
+      # The second lane's program builds in a folder of its own
+      # (mutation-speed R3).
+      local mutants=mutants
+      [[ "$1" != mutation-2 ]] || mutants='mutants-2'
       printf '%s\n' --os ro --obj rw --store rw --work-bind reports=/report \
-        --work-bind mutants=/os/build/obj/tests/mull \
+        --work-bind "${mutants}=/os/build/obj/tests/mull" \
         --caps "${_INSTANCE_KEPT_CAPS}" --no-new-privs \
         --pids "${_INSTANCE_MUTATION_PIDS}" --cpus "${_INSTANCE_MUTATION_CPUS}"
       ;;
@@ -74,7 +78,7 @@ _instance::kind_options() {
 #   The kind.
 _instance::kind_has_vendor() {
   case "$1" in
-    obj | make | vendor | read-only | scorer | mutation) return 0 ;;
+    obj | make | vendor | read-only | scorer | mutation | mutation-2) return 0 ;;
     *) return 1 ;;
   esac
 }

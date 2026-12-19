@@ -826,14 +826,17 @@ mutate_c_programs() {
     "${sources[@]}")" || return 1
   select_programs "$1" || return 1
   if ((${#programs[@]} > 0)); then
-    scorer="$(git hash-object scripts/on-audit/mutation/score-mull-report.py)" || return 1
+    # The scorer's code, not its comments or docstrings, keys each pass
+    # record (mutation-speed R2); the command reads no store, so a folder of
+    # the step's own stands for one.
+    # shellcheck disable=SC2016 # The step's shell expands these.
+    scorer="$(read_only sh -c '"$1" -m tools.store --store "$(mktemp -d)" \
+      python-key scripts/on-audit/mutation/score-mull-report.py' sh "${VENV}/python")" \
+      || return 1
     image="$(instance::image_id)" || return 1
     plan_builds
   fi
-  for index in "${!programs[@]}"; do
-    step::timed "mutating ${programs[index]}" mutate_program \
-      "${programs[index]}" "${sources[index]}" "${scorer}" || status=1
-  done
+  mutate_in_lanes "${scorer}" || status=1
   [[ -z "${kept}" ]] || printf '%s\n' "${kept}" >>"${RESULTS}"
   # Which programs were left out, and why every program wasn't (R6, R11).
   ((${#scope_lines[@]} == 0)) || printf '%s\n' "${scope_lines[@]}" >>"${RESULTS}"
@@ -851,27 +854,93 @@ mutate_c_programs() {
   return "${status}"
 }
 
-# Mutation-tests one C test program in a mutation step and scores it in a
-# scorer step, appending its result lines to RESULTS; a program unchanged since
-# it passed keeps the result lines it had then, unscored, and counts in the
-# caller's `reused`; a program whose step built it, even when that failed,
-# counts in the caller's `built`.
+# Prints how many programs to mutate at once: MUTATION_LANES when it is set,
+# otherwise two when the free memory holds two mutation steps, else one
+# (mutation-speed R3).
+mutation_lanes() {
+  local lanes="${MUTATION_LANES:-}"
+  if [[ -z "${lanes}" ]]; then
+    lanes="$(read_only sh scripts/lib/jobs-by-memory.sh mutation)" || lanes=1
+  fi
+  ((lanes >= 1)) || lanes=1
+  ((lanes <= 2)) || lanes=2
+  printf '%s\n' "${lanes}"
+}
+
+# Mutation-tests the caller's programs in up to two lanes at once, each lane
+# taking every other program in order, in a mutation step and work folder of
+# its own (mutation-speed R3). Each program's result lines and counts go to
+# files of their own, which are then added to RESULTS and to the caller's
+# counts in the programs' order, so the results read as when one program
+# runs at a time.
 # Globals:
-#   image and planned (read); built, reused, unknowns and RESULTS (changed)
+#   programs, sources (read); built, reused, unknowns, RESULTS (changed)
 # Arguments:
-#   The program, its source and the scorer's hash.
+#   The scorer's hash.
+mutate_in_lanes() {
+  local scorer="$1" lanes lane dir index status=0 pids=() pid
+  lanes="$(mutation_lanes)"
+  dir="$(mktemp -d "${CLEANUP_DIR}/lanes.XXXXXX")" || return 1
+  for ((lane = 0; lane < lanes; lane++)); do
+    mutate_lane "${lane}" "${lanes}" "${dir}" "${scorer}" &
+    pids+=("$!")
+  done
+  for pid in "${pids[@]}"; do
+    wait "${pid}" || status=1
+  done
+  for index in "${!programs[@]}"; do
+    [[ ! -e "${dir}/${index}.results" ]] || cat -- "${dir}/${index}.results" >>"${RESULTS}"
+    [[ ! -e "${dir}/${index}.built" ]] || built=$((built + 1))
+    [[ ! -e "${dir}/${index}.reused" ]] || reused=$((reused + 1))
+    [[ ! -e "${dir}/${index}.unknown" ]] || unknowns+=("$(<"${dir}/${index}.unknown")")
+    [[ ! -e "${dir}/${index}.failed" ]] || status=1
+  done
+  return "${status}"
+}
+
+# Mutates the programs of one lane, one after another: those whose index
+# leaves the lane's number when divided by the number of lanes.
+# Arguments:
+#   The lane (0 or 1), the number of lanes, the folder of the programs'
+#   files and the scorer's hash.
+mutate_lane() {
+  local lane="$1" lanes="$2" dir="$3" scorer="$4" index
+  for index in "${!programs[@]}"; do
+    ((index % lanes == lane)) || continue
+    step::timed "mutating ${programs[index]}" mutate_program \
+      "${programs[index]}" "${sources[index]}" "${scorer}" "${dir}/${index}" \
+      "${lane}" || : >"${dir}/${index}.failed"
+  done
+}
+
+# Mutation-tests one C test program in a mutation step and scores it in a
+# scorer step, writing its result lines to <stem>.results; a program
+# unchanged since it passed keeps the result lines it had then, unscored, and
+# leaves <stem>.reused; a program whose step built it, even when that
+# failed, leaves <stem>.built; one whose inputs are unknown leaves its line
+# in <stem>.unknown.
+# Globals:
+#   image and planned (read)
+# Arguments:
+#   The program, its source, the scorer's hash, the stem of its files'
+#   names, and its lane (0 or 1), which names its step's kind and folder.
 mutate_program() {
-  local program="$1" source="$2" compiler="${MULL_CC}" out
+  local program="$1" source="$2" stem="$4" compiler="${MULL_CC}" out
+  local kind=mutation mutants=mutants
+  if [[ "$5" == 1 ]]; then
+    kind=mutation-2
+    mutants='mutants-2'
+  fi
   [[ "${source}" != *.cc ]] || compiler="${MULL_CXX}"
-  instance::empty mutants || return 1
+  instance::empty "${mutants}" || return 1
   local step_status=0 reason=
-  out="$(instance::step mutation -- env VENV="${VENV}" sh -c \
+  out="$(instance::step "${kind}" -- env VENV="${VENV}" sh -c \
     "${MULL_PROGRAM}" sh "${program}" "${source}" "${compiler}" \
     "${MULL_TIMEOUT_MS}" "${MUTATION_MIN}" "${EQUIVALENT_MUTANTS}" \
     "$3" "${image}" "${planned[${program}]:--}")" || step_status=$?
   # The step's first line says whether it built the program or reused a build,
   # and a failed build counts as built (mutation-build-reuse R13).
-  [[ "${out%%$'\n'*}" != built ]] || built=$((built + 1))
+  [[ "${out%%$'\n'*}" != built ]] || : >"${stem}.built"
   if [[ "${out}" == *$'\n'* ]]; then
     out="${out#*$'\n'}"
   else
@@ -880,20 +949,20 @@ mutate_program() {
   # The reason is kept even when the step fails afterwards (R3).
   if [[ "${out}" == *$'\nunknown '* ]]; then
     reason="${out##*$'\n'unknown }"
-    unknowns+=("inputs unknown: ${program}: ${reason%%$'\n'*}")
+    printf 'inputs unknown: %s: %s\n' "${program}" "${reason%%$'\n'*}" >"${stem}.unknown"
     out="${out%%$'\n'unknown *}"
   fi
   ((step_status == 0)) || return 1
   if [[ "${out}" == unchanged$'\n'* ]]; then
     # The same result lines as when it passed (R29).
     printf 'not mutating %s: unchanged since it passed\n' "${program}" >&2
-    reused=$((reused + 1))
-    printf '%s\n' "${out#unchanged$'\n'}" >>"${RESULTS}"
+    : >"${stem}.reused"
+    printf '%s\n' "${out#unchanged$'\n'}" >"${stem}.results"
     return 0
   fi
   instance::step scorer -- env VENV="${VENV}" sh -c "${MULL_SCORE}" sh \
     "${program}" "${EQUIVALENT_MUTANTS}" "${MUTATION_MIN}" "${source}" \
-    "${out#key }" >>"${RESULTS}"
+    "${out#key }" >"${stem}.results"
 }
 
 # Succeeds when scripts/on-commit/gate.bash --all already passed on these files: the

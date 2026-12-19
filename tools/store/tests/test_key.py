@@ -2,6 +2,7 @@
 
 # Covers: shared-store R17, R18, R19
 # Covers: mutation-build-reuse R2, R6
+# Covers: mutation-speed R2
 from __future__ import annotations
 
 import re
@@ -10,6 +11,7 @@ import pytest
 
 from tools.store import build_key, key_args, object_key, program_key, record_key
 from tools.store.key import (
+    python_key,
     unit_object_key,
     unit_record_child_key,
     unit_record_key,
@@ -272,3 +274,8 @@ def test_without_outputs_drops_what_names_an_output() -> None:
     args = ["-O2", "-o", "x.o", "-MF", "x.d", "-MD", "-Ia", "-ox", "-MTy", "f.c"]
 
     assert without_outputs(args) == ["-O2", "-Ia", "f.c"]
+
+
+def test_a_python_key_follows_the_tree_text() -> None:
+    assert python_key("Module(body=[])") != python_key("Module(body=[Pass()])")
+    assert re.fullmatch("[0-9a-f]{64}", python_key("Module(body=[])"))
