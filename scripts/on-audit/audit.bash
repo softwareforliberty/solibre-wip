@@ -272,6 +272,10 @@ disk_manifest() {
   # including an interrupt (main registers restore_paths); the copy goes with
   # CLEANUP_DIR.
   cp config/paths.kdl "${PATHS_BACKUP}" || return 1
+  # The instance copies files with whole-second times, so an edit in the same
+  # second as the stamp the last build wrote looks no newer than it, and make
+  # skips the image (found 2026-12-19: the check failed on a fast run).
+  sleep 2
   printf '// audit\n' >>config/paths.kdl
   local log status=0
   log="$(mktemp "${CLEANUP_DIR}/build.XXXXXX")"

@@ -3071,8 +3071,11 @@ void TestALongRunWhileTheAppIsBusyKeepsAtMost4096TextSteps() {
   Rig rig;
   FocusedArea(rig);
   rig.output.SetAppRoom(0);
-  for (int i = 0; i < 5000; ++i) {
+  // A letter and its Backspace, so the field stays one letter long and a key
+  // costs the same at the end as at the start.
+  for (int i = 0; i < 2500; ++i) {
     Expect(rig.worker.OnCore(worker::Key{1, 0x78, "x", true}).has_value());
+    Expect(rig.worker.OnCore(worker::Key{1, 0xff08, "", true}).has_value());
   }
   rig.output.SetAppRoom(-1);
   rig.output.ForgetLog();
