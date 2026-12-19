@@ -30,6 +30,7 @@
 #include <solibre/toolkit/window.h>
 
 #include "core/demo_state.h"
+#include "demo_result.h"
 
 // The numbers and texts are the demo window's own, as the spec gives them, in
 // logical units.
@@ -50,9 +51,6 @@ using toolkit::Window;
 using toolkit::AddTo;
 using toolkit::All;
 using toolkit::FirstError;
-
-template <typename T>
-using Result = std::expected<T, Error>;
 
 constexpr const char *kIcon = "demo";
 constexpr int kBreadcrumbMost = 3;

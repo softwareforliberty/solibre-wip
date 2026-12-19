@@ -1029,7 +1029,14 @@ The toolkit's bundle gains `libraries/org.solibre.toolkit/0/icons/` (dir
   items gives `kNoMemory` (R49), nothing is shown and the step stays for a
   later try. Not chosen: an alert, which would itself need memory the app
   hasn't got; dropping the step, which R49 and Q4 rule out.
-- Unattended decision: the toolkit's socket, when the app ends, shuts down its sending side and reads what the worker sent until it ends or 300 ms pass, so the app's close never holds an unread packet. Linux resets the peer of a seqpacket socket closed with unread data, and the worker then loses the app's last packets (a `destroy-window` and its commit), so a window stayed `unresponsive` after a quit (the boot 2 flake). Not chosen: the worker re-reading after a reset (it cannot, the queue is dropped), and the worker sending nothing after `quit` (a ping the protocol wants).
+- Unattended decision: the toolkit's socket, when the app ends, shuts down its
+  sending side and reads what the worker sent until it ends or 300 ms pass, so
+  the app's close never holds an unread packet. Linux resets the peer of a
+  seqpacket socket closed with unread data, and the worker then loses the
+  app's last packets (a `destroy-window` and its commit), so a window stayed
+  `unresponsive` after a quit (the boot 2 flake). Not chosen: the worker re-
+  reading after a reset (it cannot, the queue is dropped), and the worker
+  sending nothing after `quit` (a ping the protocol wants).
 
 ## Open questions
 

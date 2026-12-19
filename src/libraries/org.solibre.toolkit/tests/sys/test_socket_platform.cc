@@ -16,6 +16,7 @@
 #include <unistd.h>
 
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <csignal>
 #include <cstddef>
@@ -288,8 +289,9 @@ void TestWhatTheAppSentIsReadAfterItEndsWithAPingUnread() {
 void TestTheDrainEndsAtItsBoundWhileTheWorkerKeepsSending() {
   Ends ends = MakeEnds();
   const auto limit = steady_clock::now() + milliseconds{1500};
-  std::thread worker([&ends, limit] {
-    while (steady_clock::now() < limit) {
+  std::atomic<bool> stop{false};
+  std::thread worker([&ends, &stop, limit] {
+    while (!stop.load() && steady_clock::now() < limit) {
       const auto packet = app::Encode(app::Ping{1});
       if (packet) {
         [[maybe_unused]] const auto sent =
@@ -300,6 +302,7 @@ void TestTheDrainEndsAtItsBoundWhileTheWorkerKeepsSending() {
   const auto start = steady_clock::now();
   { const SocketPlatform platform(std::move(ends.app_end)); }
   const milliseconds took = Since(start);
+  stop.store(true);
   worker.join();
 
   Expect(took < milliseconds{1000});

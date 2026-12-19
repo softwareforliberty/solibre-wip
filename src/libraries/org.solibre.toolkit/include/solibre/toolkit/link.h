@@ -65,7 +65,7 @@ class SOLIBRE_TOOLKIT_EXPORT Link final : public Widget {
   [[nodiscard]] bool Visited() const { return visited_; }
 
  private:
-  // Draws the text and the line in the colour the state says.
+  // Draws the text and the line in the color the state says.
   void ApplyColor();
 
   std::function<void()> on_clicked_;

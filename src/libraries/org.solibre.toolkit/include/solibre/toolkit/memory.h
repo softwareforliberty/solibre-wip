@@ -133,7 +133,7 @@ class FallibleVector {
   /// Adds `value` at the end; false, changing nothing, when there is no room
   /// for it.
   [[nodiscard]] bool PushBack(T value) {
-    if (size_ == capacity_ && !Reserve(std::max(kFirstRoom, capacity_ * 2))) {
+    if (size_ == capacity_ && !Reserve(std::max(kFirstRoom, size_ + 1))) {
       return false;
     }
     std::construct_at(data_ + size_, std::move(value));

@@ -69,13 +69,7 @@ namespace {
 // Whether the widget, or a box it is in, is hidden (R70): it has no box to
 // anchor a menu at, which the worker answers by ending the app.
 bool InAHiddenBox(const Widget &widget) {
-  for (const detail::NodeState *node = &detail::CoreAccess::StateOf(widget);
-       node != nullptr; node = node->Parent()) {
-    if (node->Props().hidden) {
-      return true;
-    }
-  }
-  return false;
+  return detail::CoreAccess::StateOf(widget).InHiddenBox();
 }
 
 }  // namespace

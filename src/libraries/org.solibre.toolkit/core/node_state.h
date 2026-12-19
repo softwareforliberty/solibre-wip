@@ -175,6 +175,15 @@ class NodeState {
   [[nodiscard]] WindowModel *Window() const { return window_; }
   /// The node's parent, or null.
   [[nodiscard]] NodeState *Parent() const { return parent_; }
+  /// Whether the node, or a box it is in, is hidden (R70).
+  [[nodiscard]] bool InHiddenBox() const {
+    for (const NodeState *node = this; node != nullptr; node = node->Parent()) {
+      if (node->Props().hidden) {
+        return true;
+      }
+    }
+    return false;
+  }
   /// The node's children, in order.
   [[nodiscard]] const std::vector<NodeState *> &Children() const {
     return children_;

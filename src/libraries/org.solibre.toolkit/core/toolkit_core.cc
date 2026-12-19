@@ -392,26 +392,23 @@ bool ToolkitCore::PopUpCanOpen(const app::OpenPopUp &open) const {
   }
   const NodeState *anchor =
       owner->second->Find(static_cast<std::uint32_t>(open.anchor));
-  for (const NodeState *node = anchor; node != nullptr; node = node->Parent()) {
-    if (node->Props().hidden) {
-      return false;
-    }
-  }
-  return anchor != nullptr;
+  return anchor != nullptr && !anchor->InHiddenBox();
 }
 
 // A pop-up that cannot open is answered with none, as the worker would answer
 // one for an owner that has no focus, in a later turn so the app's handler
 // never runs in the middle of this one's flush (R14, R26).
 void ToolkitCore::AnswerGonePopUps(std::vector<Outbound> &requests) {
-  std::erase_if(requests, [this](const Outbound &request) {
+  std::vector<Outbound> kept;
+  for (Outbound &request : requests) {
     const auto *open = std::get_if<app::OpenPopUp>(&request.message);
     if (open == nullptr || PopUpCanOpen(*open)) {
-      return false;
+      kept.push_back(std::move(request));
+      continue;
     }
     posts_.Post([this, id = open->pop_up] { pop_ups_.Answer(id, 0); });
-    return true;
-  });
+  }
+  requests = std::move(kept);
 }
 
 void ToolkitCore::DestroyClosed() {

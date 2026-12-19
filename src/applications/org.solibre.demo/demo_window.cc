@@ -29,6 +29,7 @@
 // jscpd:ignore-end
 
 #include "core/demo_state.h"
+#include "demo_result.h"
 #include "parts_page.h"
 
 // The numbers and texts are the demo window's own, as the spec gives them, in
@@ -57,9 +58,6 @@ using toolkit::Wrap;
 using toolkit::AddTo;
 using toolkit::All;
 using toolkit::FirstError;
-
-template <typename T>
-using Result = std::expected<T, Error>;
 
 constexpr Size kWindowSize{560, 640};
 constexpr Size kWindowMinimum{360, 480};

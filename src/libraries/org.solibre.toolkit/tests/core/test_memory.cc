@@ -81,6 +81,21 @@ void TestAReserveThatDoublingCannotFillIsGivenExactly() {
   Expect(!values.Reserve(151));
 }
 
+// A push to a full vector is given the one more value when only the doubling
+// is more than the memory has (spreadsheet R49).
+void TestAPushThatDoublingCannotFillIsGivenOneMore() {
+  LimitedMemory memory;
+  FallibleVector<int> values(memory);
+  Expect(values.Reserve(100));
+  for (int i = 0; i < 100; ++i) {
+    Expect(values.PushBack(i));
+  }
+  memory.most = 150 * sizeof(int);
+
+  Expect(values.PushBack(100));
+  Expect(values.size() == 101 && values[100] == 100);
+}
+
 void TestAVectorThatCannotGrowChangesNothing() {
   FailingMemory memory;
   FallibleVector<int> values(memory);
@@ -279,6 +294,7 @@ int main() {
   TestPoppingAnEmptyVectorDoesNothing();
   TestAVectorOfValuesThatMoveKeepsThemWhileItGrowsAndDestroysEach();
   TestAReserveThatDoublingCannotFillIsGivenExactly();
+  TestAPushThatDoublingCannotFillIsGivenOneMore();
   TestAVectorInsertsAndErasesInPlaceInRoomItReserved();
   TestAnIndexPastTheEndStopsTheProgram();
   TestATextKeepsItsOldBytesWhenACopyFails();
