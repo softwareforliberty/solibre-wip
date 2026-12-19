@@ -155,13 +155,18 @@ vibes hook runs it on each file an agent writes. What needs the whole
 project, such as compiling, clang-tidy, cppcheck, mypy, the boundary rules
 and the tests, is left to `scripts/on-commit/gate.bash`.
 
-`scripts/by-hand/run-clang-tidy-on-files.sh <file.cc>...` runs clang-tidy on the C++ sources you name
-as the gate's `c++ lint` does: with each source's program's flags, skipping
-one that was clean before with the same inputs. Run it on the sources you
-changed before committing, so a finding shows in about 25 seconds rather
-than at the end of a gate run. It took 8 s on `button.cc` when the cache
-had it, and 23 s when it didn't (2026-12-02), too slow for the file check
-(`scripts/on-file-write/check-one-file.bash`).
+`scripts/by-hand/run-clang-tidy-on-files.sh [<file.cc|file.h>...]` runs clang-tidy on C++
+files as the gate's `c++ lint` does: with each source's program's flags,
+skipping one that was clean before with the same inputs. A header stands for
+the sources the last build compiled with it, read from the build's `.d`
+files, since clang-tidy reports a header's findings only through a source
+that includes it. With no file named, it lints the C++ files changed since
+`HEAD`, staged, unstaged or new. Run it before committing, so a finding shows
+in about a minute rather than at the end of a gate run or of an 18-minute
+`scripts/on-commit/gate.bash --only "c++ lint"`. It took 8 s on `button.cc`
+when the cache had it, and 23 s when it didn't (2026-12-02), too slow for the
+file check (`scripts/on-file-write/check-one-file.bash`); `dialog.h`, which
+4 sources include, took 53 s (2026-12-19).
 
 The vibes gate runs `scripts/on-commit/gate.bash` in a throwaway copy of what's staged
 (its `# Gate: copy` line), so you can keep working while a commit's checks
