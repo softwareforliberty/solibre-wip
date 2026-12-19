@@ -110,7 +110,11 @@ _instance::hold_folder() {
 # Prints, one a line, the holds a run of this context takes (R26), exclusively:
 # its own folders and its kind's scratch folder, and with --audit also the
 # audit's mutants/ and reports/. A gate copy's cppcheck/ goes with
-# its gate/.
+# its gate/. A side run (--only, rules-bite) holds the only/ view too, for the
+# whole run: its steps join the run and take no hold of their own, so without
+# it a gate copy's cleanup (empty-view) could empty the view under a build.
+# Globals:
+#   INSTANCE_KIND, INSTANCE_VIEW
 # Arguments:
 #   audit, to hold the audit's folders too, or nothing.
 _instance::run_holds() {
@@ -118,6 +122,7 @@ _instance::run_holds() {
     checkout) printf '%s\n' scratch-checkout ;;
     *) printf '%s\n' "${INSTANCE_KIND}" "scratch-${INSTANCE_KIND}" ;;
   esac
+  [[ "${INSTANCE_VIEW}" != only ]] || printf '%s\n' only
   [[ "${1:-}" != audit ]] || printf '%s\n' mutants reports
 }
 
