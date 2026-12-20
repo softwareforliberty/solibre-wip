@@ -5,25 +5,24 @@
 Make the config library usable from a toolkit app with no adapter. The
 library gains, as public API with no toolkit dependency, the wait every
 client writes by hand (dispatch until synced or a deadline), an open that
-never fails and falls back to an In-memory Config, and a way to open at a
-given socket for tests. Files and Text Editor watch each Config's
-descriptor with `Application::Watch` instead of dispatching on
-`Application::After` timers; Files' `ConfigDriver` is deleted; the display
-core's `StoredVariant` keeps only its schema mapping. The one change users
-see: Files' sidebar, and an open Save or Open window of Text Editor,
-follow the pinned folders as soon as they change elsewhere. Users of the
-result are app and service authors, Files and Text Editor users, and the
-library's own tests and probe.
+never fails and falls back to an In-memory Config, a way to open at a
+given socket for tests, and a helper that watches Configs on any event
+loop offering a descriptor watch. Files and Text Editor watch each
+Config's descriptor with `Application::Watch` through that helper instead
+of dispatching on `Application::After` timers; Files' `ConfigDriver` is
+deleted; the display core's `StoredVariant` keeps only its schema mapping.
+Users see no change. Users of the result are app and service authors,
+Files and Text Editor users, and the library's own tests and probe.
 
 ## Scope
 
 **In scope:**
 
 - The config library (`src/services/org.solibre.config/`): the synced
-  wait, the fallback open, the socket seam, its tests, probe and docs.
+  wait, the fallback open, the socket seam, the loop watch helper, its
+  tests, probe and docs.
 - Files, Text Editor and the display core's `StoredVariant` moving onto
   them; Files' and Text Editor's configs on the toolkit's loop.
-- The live pins update (R14, R15).
 - The boundary rules and breach patches the change touches, and `Now:`
   lines in the specs it changes.
 
@@ -40,6 +39,12 @@ library's own tests and probe.
 - The system-wide `EINTR` retry cleanup (gate-work), and Image Editor.
 - A live update of remembered windows: the `windows` config matters only
   at Files' start.
+- A live update of the pinned folders, and any change to who reads them:
+  Files and Text Editor keep opening Files' `sidebar` config as now, and
+  Files' sidebar keeps the pins it read at start. The later pinned-folders
+  service vibe (after this one, before shared-file-parts step 3) gives the
+  pins a service of their own, which brings the live update, since no app
+  or service may read or edit another's config (user, 2026-12-20).
 
 ## Definitions
 
@@ -48,14 +53,11 @@ library's own tests and probe.
 - **Fallback open:** the library's open of R3, which gives an In-memory
   Config (glossary) when Open refuses.
 - **Socket seam:** R5's public way to open at a given socket path.
+- **Loop watch helper:** R20's library helper that watches Configs'
+  descriptors on an event loop.
 - **Config edge:** a client's class that holds a Config and its schema
   mapping: Files' `ConfigPins` (`sidebar`) and `ConfigWindows`
   (`windows`), and the display core's `StoredVariant` (`variant`).
-- **Change from elsewhere:** a change event of config-service R13 on a
-  Config: another client's write, a hand edit, values arriving after the
-  open or a reconnect, a rejected key or a read that succeeds after failing.
-- **Pins:** the `pinned` list of `org.solibre.files`'s `sidebar` config
-  (files-app's Files config).
 
 ## Requirements
 
@@ -107,10 +109,23 @@ library's own tests and probe.
   on Dispatch until a deadline or synced, or keeps a second copy of a
   Config's values for a refused open.
 
+### The loop watch helper
+
+- **R20:** The library gives a loop watch helper, naming no toolkit
+  header, that works with any event loop type offering a watch of a
+  descriptor with a handler. Given an app name, a list of configs (each a
+  name, a descriptor and a dispatch) and a way to say a line, it watches
+  each descriptor and calls that config's dispatch in every loop turn in
+  which the descriptor is readable. It skips an In-memory Config, which
+  has no descriptor, with no line and no watch made (R9); when the loop
+  refuses a watch it says `<app>: cannot watch the <name> config` and
+  watches the rest (R10). Destroying it ends every watch it made.
+
 ### Apps on the toolkit's loop
 
 - **R8:** Files watches its `sidebar` and `windows` Configs, and Text
-  Editor its `sidebar` Config, with `Application::Watch` from just after
+  Editor its `sidebar` Config, with `Application::Watch` through the loop
+  watch helper (R20) from just after
   `Connect` until `Run` returns, and dispatches each in every event-loop
   turn in which its descriptor is readable. No `Application::After` timer
   drives a config dispatch: `FilesMain`'s `Edited` and `Dispatch`, the
@@ -153,59 +168,46 @@ library's own tests and probe.
   system-settings' Constraints: no exception; the core opens at a test
   socket through `config.h`'s public seam (config R6, R13).
 
-### Pinned folders follow changes from elsewhere
+### Pinned folders
 
-- **R14:** While Files runs, each change from elsewhere (Definitions) to
-  the pins makes every Files window's sidebar
-  show the pins as the Config then holds them, in its order, before the
-  event-loop turn that dispatched it ends. Add to Sidebar and Remove from
-  Sidebar are enabled by files-app R19's rules on the new list, and Files'
-  next pins edit starts from it. Each window's shown folder, list,
-  selection, filter and history stay as they were, a window showing a
-  folder no longer pinned included. Pins from elsewhere are shown as at
-  Files' start, unfiltered by R19's rules. Now: files-app R19: every Files
-  window's sidebar also follows a change made elsewhere at once (config
-  R14).
-- **R15:** While a Text Editor Save or Open window is open, each change
-  from elsewhere to the pins makes its sidebar show the pins as R14 says,
-  its shown folder, list, selection and name field staying as they were.
-  A window opened later shows the pins the Config holds when it opens.
-  Now: files-app R31: an open window's pinned folders follow a change
-  made elsewhere at once (config R15).
-- **R16:** A native test covers R14 and R15 with two Configs of `sidebar`
-  at one config service, scripted or real: a pin added and a pin removed
-  through one reach Files' sidebars, and an open Save or Open window's,
-  through the other. The smoke test gains no step for it, and no
-  reference is retaken (user, 2026-12-20).
+- **R14:** Removed: the pinned folders live update moves to the later
+  pinned-folders service vibe (user, 2026-12-20; Out of scope).
+- **R15:** Removed: as R14.
+- **R16:** Removed: as R14.
 
 ### Rules, docs and other specs
 
-- **R17:** The boundary rules in
-  `scripts/on-commit/1-rules/lib/check-lines.sh` lose `internal` from
-  `display-config-include` and `files-config-include`, the allowed
-  includes of `*/browse/sys/config_driver.h`, and `windows_config.cc`'s
-  allowance of the driver's header; Files' rule lets `config.h` into the
+- **R17:** In `scripts/on-commit/1-rules/lib/check-lines.sh`, the rules
+  `display-config-include` and `files-config-include` keep matching
+  `internal.h`, and the files allowed to include it lose that allowance,
+  so it is refused in every file they check. The rules also lose the
+  allowed includes of `*/browse/sys/config_driver.h` and
+  `windows_config.cc`'s allowance of the driver's header; Files' rule lets `config.h` into the
   files the design names and no others. Every breach patch in
   `scripts/breaches/` that names `sys/internal.h` outside the library or
   `config_driver.h` is updated or removed, and each rule this changes has
   a breach patch it refuses, so it still bites.
 - **R18:** The library's docs (`src/services/org.solibre.config/docs/`:
   README, tutorial, how-to, reference, explanation) show an app wiring a
-  Config to the toolkit's loop with `Application::Watch` and Dispatch, the
-  synced wait at start and exit, the fallback open, and a test opening at
-  a socket; the reference lists R1, R3 and R5's API. Files' and Text
-  Editor's docs say the pinned folders follow changes from elsewhere at
-  once.
+  Config to the toolkit's loop with the loop watch helper over
+  `Application::Watch`, the synced wait at start and exit, the fallback
+  open, and a test opening at a socket; the reference lists R1, R3, R5
+  and R20's API. `docs/README.md` lists the task's decision record under
+  Decisions and `config` under Specs.
 - **R19:** Each requirement this spec changes elsewhere gains its `Now:`
   line, as written above, and a change log row in that spec:
-  config-service R14, R15 and R74, files-app R19 and R31, system-settings'
-  Constraints, and any other the
-  design changes, such as toolkit-parts R17 if `Watch` gains a form. The
-  designs that name `sys/internal.h` outside the library, `OpenAt` or
-  `ConfigDriver` gain a `Now:` line where they do: config-service
-  design's `sys/internal.h` section and its `Now:` lines on the `OpenAt`
-  seams, and files-app design's `ConfigDriver`, `pump` and boundary-rule
-  sections.
+  config-service R14, R15 and R74 and its C++ API section (R1, R3, R5 and
+  R20's additions), system-settings' Constraints and its Assumptions on
+  the `OpenAt` seam through `sys/internal.h` and on `AwaitFirst`'s
+  millisecond deadline, toolkit-parts R17 (the borrowed `int` form of
+  `Watch`), and any other the design changes. The designs that name
+  `sys/internal.h` outside the library, `OpenAt`, `ConfigDriver` or the
+  library's public surface gain a `Now:` line where they do:
+  config-service design's interface ("no test hook": the socket seam is
+  now its one public test seam), its `sys/internal.h` section and its
+  `Now:` lines on the `OpenAt` seams; files-app design's `ConfigDriver`,
+  `pump` and boundary-rule sections; and system-settings design's display
+  core edge, display tests and boundary-rule entries.
 
 ## Interfaces
 
@@ -216,6 +218,7 @@ library's own tests and probe.
 | The synced wait, on a Config, with a deadline | R1, R2 |
 | The fallback open, with a lead text | R3, R4 |
 | The socket seam, for Open and the fallback open | R5 |
+| The loop watch helper, generic over the event loop | R20 |
 
 **Messages** (each one line on standard error):
 
@@ -223,7 +226,7 @@ library's own tests and probe.
 | --- | --- |
 | `files: cannot keep the <name> config: <message>` | R11, Files' or Text Editor's open refused (unchanged) |
 | `display-core: cannot keep the variant: <message>` | R13, the core's open refused (unchanged; system-settings Messages) |
-| `<app>: cannot watch the <name> config` | R10 |
+| `<app>: cannot watch the <name> config` | R10, R20 |
 
 `<message>` is the refusal's message (config-service's `Error::message`).
 
@@ -234,12 +237,13 @@ library's own tests and probe.
 - **Q2:** An idle Files or Text Editor whose Configs are synced and to
   which the service sends nothing makes no config dispatch: over 5
   seconds, 0 Dispatch calls.
-- **Q3:** With the service running, a pin added or removed through another
-  Config shows in Files' sidebars and an open Save or Open window's
-  within 1 second of that write.
+- **Q3:** Removed: as R14.
 - **Q4:** Every existing test and smoke reference passes unchanged, except
-  the tests R12 and R13 delete or move to R5's seam, and the library's
-  tests and the probe moved to it by R6.
+  the tests R12 and R13 delete or move to R5's seam, the library's
+  tests and the probe moved to it by R6, and the calls R8's removed `pump`
+  parameter changes: `test_files_main.cc`, `test_run_files.cc` and
+  `test_run_text_editor.cc` drop the argument, and `test_files_main.cc`'s
+  pump test is removed.
 
 ## Constraints
 
@@ -250,8 +254,10 @@ library's own tests and probe.
   owned-descriptor classes may exist, the toolkit's `OwnedFd` and
   service-kit's internal `kit/unique_fd.h`, and a gate rule refuses a
   third (ADR 0026).
-- `Application::Watch` takes `const OwnedFd &` and refuses an unopened or
-  already-watched descriptor (toolkit-parts R17).
+- `Application::Watch` takes a descriptor, owned as an `OwnedFd` or
+  borrowed as an `int` that outlives the watch (the `int` form new in this
+  task, ADR 0028), and refuses an unopened or already-watched descriptor
+  (toolkit-parts R17).
 - Boundary rules are enforced by `check-lines.sh` with a breach patch per
   rule; tests name ids as `Covers: config Rn`.
 - Component docs live in the bundle's `docs/`; American spelling;
@@ -266,13 +272,6 @@ library's own tests and probe.
 - A socket path the library can't connect to counts as an unreachable
   service, as `Engine::Connect` (`sys/engine.cc`) treats any connect
   failure today.
-- The brief's example of a folder "pinned in Text Editor's Open window"
-  can't happen: Text Editor's windows only read the pins and Files is
-  their only writer (files-app design). R14 and R15 cover the cases that
-  can: Files following hand edits, other writers and late values, and
-  Text Editor's open windows following Files.
-- Today Files reads the pins once at start, so late values never reached
-  its sidebar and its next pins edit overwrote them; R14 ends that.
 - The Files and display waits keep today's 1-second deadlines.
 
 ## Open questions
@@ -283,3 +282,11 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-20 | R17 | The rules keep matching `internal.h`; only the files allowed to include it lose that allowance | As first worded, dropping `internal` from the patterns would refuse it nowhere, against R6 (design) |
+| 2026-12-20 | Q4 | Names the test changes R8's removed `pump` parameter forces as exceptions | R8 removes the parameter those tests pass, so they can't stay unchanged (design) |
+| 2026-12-20 | R14, R15, R16, Q3, R18, R19, Summary, Scope, Definitions, Assumptions | Pinned folders live update removed, with its definitions, docs line, `Now:` lines on files-app R19 and R31 and assumptions; Out of scope names the later pinned-folders service vibe | User, 2026-12-20: no app or service reads or edits another's config, so the pins get their own service, which brings the live update |
+| 2026-12-20 | R20, R8, R18, Summary, Interfaces | New: the library's loop watch helper, generic over the event loop, which Files and Text Editor use for R8 to R10 | User, 2026-12-20: the helper belongs in the config library below the toolkit, not in Files' `browse/` (design-1 architecture-reviewer 1) |
+| 2026-12-20 | Constraints | `Application::Watch` takes an owned or a borrowed descriptor | The design adds the `int` form R9 and R19 allow (design-1 architecture-reviewer 3) |
+| 2026-12-20 | R19 | Adds config-service spec's C++ API section and design's "no test hook", and system-settings spec's Assumptions and design entries, to the `Now:` lines | Those documents fix the API and seams this task changes (design-1 project-docs-reviewer 1, 2) |
+| 2026-12-20 | R18 | `docs/README.md` lists ADR 0028 and the `config` specs | It indexes every record and spec (design-1 project-docs-reviewer 3) |
+| 2026-12-20 | R19, Constraints | R19 names toolkit-parts R17's `Now:` line outright; Constraints say the `int` form of `Watch` is new in this task | The form is decided, so the line isn't optional (spec-4 spec-reviewer 1) |
