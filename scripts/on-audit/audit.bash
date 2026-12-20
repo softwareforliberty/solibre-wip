@@ -39,6 +39,8 @@ source "${BASH_SOURCE[0]%/*}/../lib/instance/instance.bash"
 source "${BASH_SOURCE[0]%/*}/../lib/passed-full-run-record.sh"
 # shellcheck source=scripts/lib/run-at-parent-priority.sh
 source "${BASH_SOURCE[0]%/*}/../lib/run-at-parent-priority.sh"
+# shellcheck source=scripts/lib/heavy-turn.sh
+source "${BASH_SOURCE[0]%/*}/../lib/heavy-turn.sh"
 # shellcheck source=scripts/on-audit/mutation/steps-and-settings.sh
 source "${BASH_SOURCE[0]%/*}/../on-audit/mutation/steps-and-settings.sh"
 
@@ -76,6 +78,8 @@ failed=()
 # after its end line, its result lines (the lines it appended to RESULTS),
 # indented. It keeps its seconds in step_seconds.
 check() {
+  # Other checkouts' gates take a turn between checks (heavy-turns R2).
+  heavy_turn::maybe audit
   : >"${RESULTS}"
   step::run "$@" || failed+=("$1")
   sed -e 's/^/  /' "${RESULTS}"
@@ -885,6 +889,8 @@ mutate_in_lanes() {
     mutate_lane "${lane}" "${lanes}" "${dir}" "${scorer}" &
     pids+=("$!")
   done
+  # Other checkouts' gates take a turn between programs (heavy-turns R3).
+  heavy_turn::between_lanes "${dir}" 'c mutation tests' "${pids[@]}"
   for pid in "${pids[@]}"; do
     wait "${pid}" || status=1
   done
@@ -900,6 +906,7 @@ mutate_in_lanes() {
 
 # Mutates the programs of one lane, one after another: those whose index
 # leaves the lane's number when divided by the number of lanes.
+# Before each, it parks while the audit gives a heavy turn (heavy-turns R3).
 # Arguments:
 #   The lane (0 or 1), the number of lanes, the folder of the programs'
 #   files and the scorer's hash.
@@ -907,6 +914,7 @@ mutate_lane() {
   local lane="$1" lanes="$2" dir="$3" scorer="$4" index
   for index in "${!programs[@]}"; do
     ((index % lanes == lane)) || continue
+    heavy_turn::park "${dir}" "${lane}"
     step::timed "mutating ${programs[index]}" mutate_program \
       "${programs[index]}" "${sources[index]}" "${scorer}" "${dir}/${index}" \
       "${lane}" || : >"${dir}/${index}.failed"
