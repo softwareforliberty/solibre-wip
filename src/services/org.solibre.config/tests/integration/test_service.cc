@@ -61,7 +61,6 @@
 #include "service/sys/socket.h"
 #include "service/sys/tree.h"
 #include "service/sys/watcher.h"
-#include "sys/internal.h"
 
 // The ids, times and counts below are the spec's own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -405,9 +404,11 @@ std::optional<Config<T>> TryOpen(const Harness &h, const Schema<T> &schema,
                                  const char *app = kApp,
                                  const char *name = "settings",
                                  bool autosave = true) {
-  auto opened = detail::Internal::Open(
-      Options{.app = app, .name = name, .autosave = autosave}, schema,
-      h.Socket());
+  auto opened = Config<T>::Open(Options{.app = app,
+                                        .name = name,
+                                        .autosave = autosave,
+                                        .socket_path = h.Socket()},
+                                schema);
   if (!opened.has_value()) {
     return std::nullopt;
   }
@@ -749,8 +750,9 @@ Opened OpenAs(const Harness &h, uid_t uid, const char *app) {
   if (child == 0) {
     CHECK(::setgid(uid) == 0);
     CHECK(::setuid(uid) == 0);
-    auto opened = detail::Internal::Open(Options{.app = app, .name = "access"},
-                                         SchemaV1(), h.Socket());
+    auto opened = Config<SettingsV1>::Open(
+        Options{.app = app, .name = "access", .socket_path = h.Socket()},
+        SchemaV1());
     if (opened.has_value()) {
       ::_exit(0);
     }

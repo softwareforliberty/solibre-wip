@@ -475,7 +475,8 @@ check_rules() {
     "${CONFIG_DIR}/probe/*")
   mapfile -t config_lib_folders < <(source_files "${CONFIG_DIR}/core/*" \
     "${CONFIG_DIR}/sys/*")
-  mapfile -t config_header < <(source_files "${CONFIG_DIR}/config.h")
+  mapfile -t config_header < <(source_files "${CONFIG_DIR}/config.h" \
+    "${CONFIG_DIR}/config_watch.h")
   mapfile -t config_top_files < <(source_files "${CONFIG_DIR}/service/main.cc" \
     "${CONFIG_DIR}/probe/main.cc")
   mapfile -t kit_files < <(source_files "${KIT_DIR}/*")

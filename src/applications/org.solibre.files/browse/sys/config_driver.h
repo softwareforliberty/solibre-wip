@@ -3,11 +3,8 @@
 // open, the wait for the first values, the dispatches and the flush at the end
 // are written once here, and each config edge keeps only its schema's mapping.
 //
-// This is the only file of Files that names the config library, and the one
-// place that opens it through `detail::Internal`, behind `OpenAt`, which the
-// tests use to reach a scripted service. The way out is a public test seam in
-// `config.h` that opens the library at a given socket, after which
-// `sys/internal.h` leaves this file.
+// This is the only file of Files that names the config library; `OpenAt`,
+// which the tests use to reach a scripted service, sets `Options::socket_path`.
 #ifndef SOLIBRE_FILES_SYS_CONFIG_DRIVER_H_
 #define SOLIBRE_FILES_SYS_CONFIG_DRIVER_H_
 
@@ -23,7 +20,6 @@
 #include <utility>
 
 #include "config.h"  // IWYU pragma: export
-#include "sys/internal.h"
 
 namespace solibre::files {
 
@@ -50,8 +46,9 @@ class ConfigDriver {
   [[nodiscard]] static ConfigDriver OpenAt(std::string_view name,
                                            const config::Schema<T> &schema,
                                            const std::string &socket_path) {
-    return ConfigDriver(name, config::detail::Internal::Open(
-                                  Options(name), schema, socket_path));
+    config::Options options = Options(name);
+    options.socket_path = socket_path;
+    return ConfigDriver(name, config::Config<T>::Open(options, schema));
   }
 
   /// The time `AwaitFirst` and `Flush` take their deadlines in: milliseconds

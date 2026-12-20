@@ -165,12 +165,9 @@ Session &Session::operator=(Session &&) noexcept = default;
 
 std::expected<Session, Error> Session::Open(
     const std::shared_ptr<const SchemaData> &schema, const Options &options) {
-  return OpenAt(schema, options, DefaultSocketPath());
-}
-
-std::expected<Session, Error> Session::OpenAt(
-    const std::shared_ptr<const SchemaData> &schema, const Options &options,
-    const std::string &socket_path) {
+  const std::string socket_path = options.socket_path.empty()
+                                      ? DefaultSocketPath()
+                                      : std::string(options.socket_path);
   auto engine = Engine::Open(schema->tree, options, socket_path);
   if (!engine.has_value()) {
     return std::unexpected(engine.error());

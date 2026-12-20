@@ -14,7 +14,6 @@
 #include "drawing/theme.h"
 #include "kit/clock.h"
 #include "output.h"
-#include "sys/internal.h"
 
 namespace solibre::display {
 
@@ -86,8 +85,10 @@ StoredVariant StoredVariant::Open() {
 
 StoredVariant StoredVariant::OpenAt(const std::string &socket_path) {
   auto impl = std::make_unique<Impl>();
+  cfg::Options options = kOptions;
+  options.socket_path = socket_path;
   impl->config =
-      Kept(cfg::detail::Internal::Open(kOptions, VariantSchema(), socket_path));
+      Kept(cfg::Config<VariantConfig>::Open(options, VariantSchema()));
   return StoredVariant(std::move(impl));
 }
 

@@ -20,18 +20,6 @@ namespace solibre::config::detail {
 SchemaTree TreeOf(const SchemaData &data);
 
 struct Internal {
-  /// Opens a Config that connects to `socket_path`.
-  template <class T>
-  static std::expected<Config<T>, Error> Open(const Options &options,
-                                              const Schema<T> &schema,
-                                              const std::string &socket_path) {
-    auto session = Session::OpenAt(schema.data_, options, socket_path);
-    if (!session.has_value()) {
-      return std::unexpected(session.error());
-    }
-    return Config<T>(std::move(*session), schema.bindings_);
-  }
-
   /// The untyped schema of `schema`.
   template <class T>
   static SchemaTree Tree(const Schema<T> &schema) {

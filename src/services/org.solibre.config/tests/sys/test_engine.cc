@@ -41,7 +41,6 @@
 #include "kit/clock.h"
 #include "kit/seqpacket.h"
 #include "kit/unique_fd.h"
-#include "sys/internal.h"
 
 // The numbers below are the spec's: waits in milliseconds and sizes.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -64,7 +63,6 @@ using solibre::config::Value;
 using solibre::config::Values;
 using solibre::config::WireRefusal;
 using solibre::config::Write;
-using solibre::config::detail::Internal;
 using solibre::testing::Expect;
 using solibre::testing::RunInChild;
 using solibre::testing::ScratchTree;
@@ -311,7 +309,8 @@ std::string SocketIn(const ScratchTree &tree) {
 
 std::expected<SettingsConfig, Error> OpenAt(const std::string &path,
                                             Options options = kOptions) {
-  return Internal::Open(options, SettingsSchema(), path);
+  options.socket_path = path;
+  return SettingsConfig::Open(options, SettingsSchema());
 }
 
 // Whether a Config opened, which every test needs to go on.
@@ -686,7 +685,10 @@ void TestResetSendsOneWriteOfTheKeysThatDifferFromTheirDefaults() {
                            [](auto &g) { g.Key("deep", &Nested::Inner::deep); })
                     .Build();
   CHECK(schema.has_value());
-  auto config = Internal::Open(kOptions, *schema, SocketIn(tree));
+  Options options = kOptions;
+  const std::string path = SocketIn(tree);
+  options.socket_path = path;
+  auto config = Config<Nested>::Open(options, *schema);
   if (!Opened(config)) {
     return;
   }
@@ -736,9 +738,12 @@ Schema<Blobs> BlobSchema() {
 
 // A Config of the blobs that sends only when it is saved.
 std::expected<Config<Blobs>, Error> OpenBlobs(const ScratchTree &tree) {
-  const Options options{
-      .app = "org.solibre.x", .name = "blobs", .autosave = false};
-  return Internal::Open(options, BlobSchema(), SocketIn(tree));
+  const std::string path = SocketIn(tree);
+  const Options options{.app = "org.solibre.x",
+                        .name = "blobs",
+                        .autosave = false,
+                        .socket_path = path};
+  return Config<Blobs>::Open(options, BlobSchema());
 }
 
 // Edits every blob to `fill` and sends the Edit with Save.

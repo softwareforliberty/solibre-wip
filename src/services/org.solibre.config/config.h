@@ -44,6 +44,11 @@ struct Options {
   /// Whether Edit sends at once (merged, at most every 50 ms), or waits for
   /// Save.
   bool autosave = true;
+  // Written out so that an Options built with fewer fields still compiles
+  // clean of -Wmissing-field-initializers.
+  /// The socket to connect to, for tests: empty is the service's own.
+  // NOLINTNEXTLINE(readability-redundant-string-init)
+  std::string_view socket_path = "";
 };
 
 /// The keys one change event is for, in schema order.
@@ -131,7 +136,7 @@ namespace detail {
 /// The untyped schema; defined in the library.
 struct SchemaData;
 
-/// A friend of `Schema`, `Config` and `Session` for the probe and the tests.
+/// A friend of `Schema` for the probe and the tests.
 /// Declared here and defined only in `sys/internal.h`.
 struct Internal;
 
@@ -207,12 +212,6 @@ class Session {
   void Save();
 
  private:
-  friend struct Internal;
-  /// Opens at `socket_path`, which only `Internal` names.
-  static std::expected<Session, Error> OpenAt(
-      const std::shared_ptr<const SchemaData> &schema, const Options &options,
-      const std::string &socket_path);
-
   struct Impl;
   explicit Session(std::unique_ptr<Impl> impl);
   std::unique_ptr<Impl> impl_;
@@ -683,8 +682,6 @@ class Config {
   }
 
  private:
-  friend struct detail::Internal;
-
   Config(detail::Session session,
          std::shared_ptr<const std::vector<detail::Binding<T>>> bindings)
       : session_(std::move(session)), bindings_(std::move(bindings)) {

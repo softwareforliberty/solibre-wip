@@ -659,6 +659,7 @@ struct Options {
   std::string_view name;    // config name
   Scope scope = Scope::kEdition;
   bool autosave = true;
+  std::string_view socket_path;  // empty: the service's own socket (config R5)
 };
 
 // Schema<T>::Builder(int version)
@@ -685,6 +686,9 @@ template <class T> class Config {      // movable, not copyable
 };
 }  // namespace solibre::config
 ```
+
+Now: config R5: `Options` gains `socket_path`, which Open connects to when it
+is not empty; tests reach a scripted service through it.
 
 The paint example: `struct PaintSettings { std::string foo = "bar";
 struct InitialStates { Tool initial_tool = Tool::kBrush; Colour
@@ -1140,3 +1144,4 @@ None.
 | 2026-12-13 | R63, R64 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | R61 | Gains `Now: smoke-speed R2.` (the config rows run between the kill rows) | smoke-speed smoke-speed R15. |
 | 2026-12-13 | Scope, R57, R58, R59, R65, R70, R73, R77, R78, Constraints, Assumptions, Change log | Paths moved by source-layout. Renamed by source-layout. The Config file section says the first line names the config service, and a file with the old line is read as before and gets the new line at its next write. | source-layout R14, R22, R25, R36. |
+| 2026-12-20 | C++ API | `Options::socket_path`, the public way to open at a given socket | config R5, R6 |

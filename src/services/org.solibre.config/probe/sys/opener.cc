@@ -143,10 +143,9 @@ std::unique_ptr<ProbeConfig> OpenProbe(std::expected<Schema<T>, Error> schema,
   if (!schema.has_value()) {
     return nullptr;
   }
-  const Options options{.app = kProbeApp, .name = kProbeName};
-  auto opened = socket_path.empty()
-                    ? Config<T>::Open(options, *schema)
-                    : detail::Internal::Open(options, *schema, socket_path);
+  const Options options{
+      .app = kProbeApp, .name = kProbeName, .socket_path = socket_path};
+  auto opened = Config<T>::Open(options, *schema);
   if (!opened.has_value()) {
     return nullptr;
   }

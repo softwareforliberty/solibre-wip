@@ -320,20 +320,18 @@ root: `"core/…"`, `"file/…"`, `"service/core/…"`, `"service/sys/…"`,
     - Concepts give R2's compile errors: a `ConfigMember` per type, a
       constraint that fits it, enums needing `OneOf`, vectors needing
       `MaxCount`, and the `Edit` and `OnChange` callables.
-    - Nothing else is public: no test hook, no access to keys by index,
-      and no global state. `Schema<T>`, `Config<T>` and `detail::Session`
-      (for its private `OpenAt`) name `detail::Internal` as a friend, which `config.h` declares and never
-      defines. `sys/internal.h` defines it, for the probe and the tests
-      only: `Open(options, schema, socket path)`, each key's `KeySpec` by `KeyId`,
+    - Nothing else is public: no access to keys by index, and no global
+      state. `Schema<T>` names `detail::Internal` as a friend, which
+      `config.h` declares and never defines. `sys/internal.h` defines it,
+      for the probe and the tests only: each key's `KeySpec` by `KeyId`,
       and each key's `Value` read from or written to a `T` by `KeyId`.
-      Now: system-settings: display-core's `sys/stored_variant.cc` also opens
-      the library through `detail::Internal`, in its `OpenAt` seam that
-      `test_stored_variant` calls, so `sys/internal.h` is for the probe, the
-      tests of the config server and that seam of the display core.
-      Now: files-app: Files' `browse/sys/config_driver.h` also opens the
-      library through `detail::Internal`, behind its `OpenAt` seam, until a
-      public test seam in `config.h`, opening the library at a given socket,
-      replaces it.
+      Now: config: `Options::socket_path` is the one public test seam, and
+      `Open` reads it; `detail::Internal` gives no open, and no file outside
+      the library includes `sys/internal.h` (config R5, R6). This replaces
+      "no test hook" and the `OpenAt` seams of display-core's
+      `sys/stored_variant.cc` and Files' `browse/sys/config_driver.h`, which
+      earlier `Now:` lines (system-settings, files-app) let open through
+      `detail::Internal`.
     - The facade, non-template, declared here and defined in
       `sys/facade.cc`:
       - `detail::SchemaBuilder` adds keys (path, `Kind`, constraints,
@@ -381,7 +379,8 @@ root: `"core/…"`, `"file/…"`, `"service/core/…"`, `"service/sys/…"`,
       connects with `kit::Connect`, and sends `hello` and `open`. It then
       polls the socket until the session's `OpenOutcome()` or 1 second
       (R5). The socket's path is the real one, or the one
-      `sys/internal.h`'s `Open` passes.
+      `Options::socket_path` names (Now: config R5; it was `sys/internal.h`'s
+      `Open`).
     - `Dispatch()` takes `epoll_wait` with a zero timeout, then reads the
       socket, fires the timer, connects, and sends until `EAGAIN`, whose
       bytes it keeps for `EPOLLOUT`. Past 256 KiB kept, it drops the
@@ -1475,3 +1474,4 @@ whose name has a folder.
 | 2026-12-09 | Library, Boundary rules | A `Now: system-settings` line on `sys/internal.h`: display-core's `sys/stored_variant.cc` (its `OpenAt` seam, which `test_stored_variant` calls) also opens the library through `detail::Internal` | system-settings R27, design Boundary rules. |
 | 2026-12-13 | Approach, Components, KDL writer: `src/internal/org.solibre.kdl/`, Init: `src/commands/org.solibre.init/`, Build: the Makefile, `config/`, Documents, Boundary rules, Change log | Paths moved by source-layout. Renamed by source-layout. | source-layout R14, R25, R36. |
 | 2026-12-14 | Library, Boundary rules | A `Now: files-app` line on `sys/internal.h`: Files' `browse/sys/config_driver.h` (one driver for Files' two configs and Text Editor's) also opens the library through `detail::Internal`, behind its `OpenAt` seam, until a public test seam in `config.h` replaces it | files-app R19, R29, design Documents and Boundary rules. |
+| 2026-12-20 | Library, Boundary rules | `Options::socket_path` is the public socket seam; `detail::Internal` loses `Open`, and `detail::Session::OpenAt` goes; `sys/internal.h` is for the probe and the library tests alone | config R5, R6, R17 |

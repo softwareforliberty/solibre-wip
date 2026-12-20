@@ -1,0 +1,10 @@
+Rule: config_watch.h is for the apps' run files, main.cc and their tests alone
+Fails with: ==> only the config driver and its edges name the config library failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/applications/org.solibre.files/breach.cc b/src/applications/org.solibre.files/breach.cc
+new file mode 100644
+index 00000000..1ac2545d
+--- /dev/null
++++ b/src/applications/org.solibre.files/breach.cc
+@@ -0,0 +1 @@
++#include "config_watch.h"

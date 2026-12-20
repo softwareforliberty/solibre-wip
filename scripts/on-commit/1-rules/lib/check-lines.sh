@@ -324,15 +324,13 @@ rule_regex() {
       printf '|"(main\\.(cc|h)|files_(window|main)\\.h)")'
       ;;
     # Only the config driver names the config library (files-app R33): an
-    # include of config.h or sys/internal.h, or of the driver's header,
-    # which rule_allowed takes out for the files that may.
-    #
-    # The way out of the driver's use of sys/internal.h is a public test seam
-    # in config.h, opening the library at a given socket: once it exists the
-    # driver names config.h alone, and the rule's internal alternative goes.
+    # include of config.h or sys/internal.h, of the driver's header or of the
+    # loop watch helper's, which rule_allowed takes out for the files that may.
+    # sys/internal.h is allowed in none: the tests reach a scripted service
+    # through Options::socket_path in config.h (config R5, R6).
     files-config-include)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"]'
-      printf '([^>"]*/)?(config|internal|config_driver)\\.h[>"]'
+      printf '([^>"]*/)?(config|internal|config_driver|config_watch)\\.h[>"]'
       ;;
     # Only the record edge names the KDL parser (files-app R33).
     files-kdl-include)
@@ -563,13 +561,13 @@ rule_regex() {
 # look at where the file is.
 rule_allowed() {
   case "$1" in
-    # The core's stored variant and its test name config.h and the library's
-    # internal header, which is the socket-path seam of `OpenAt`.
+    # The core's stored variant and its test name config.h alone: the
+    # library's internal header is refused everywhere (config R6, R17).
     display-config-include)
       case "$2" in
         */display-core/sys/stored_variant.cc | \
           */display-core/sys/test_stored_variant.cc)
-          printf 'include[[:space:]]+[<"]([^>"]*/)?(config|internal)\\.h[>"]'
+          printf 'include[[:space:]]+[<"]([^>"]*/)?config\\.h[>"]'
           ;;
         *) ;;
       esac
@@ -579,11 +577,20 @@ rule_allowed() {
     files-config-include)
       case "$2" in
         */browse/sys/config_driver.h)
-          printf 'include[[:space:]]+[<"]([^>"]*/)?(config|internal)\\.h[>"]'
+          printf 'include[[:space:]]+[<"]([^>"]*/)?config\\.h[>"]'
           ;;
         */browse/sys/pins_config.cc | */sys/windows_config.cc | \
           */tests/*/test_config_driver.cc)
           printf 'include[[:space:]]+[<"]([^>"]*/)?config_driver\\.h[>"]'
+          ;;
+        # The loop watch helper's header: the two apps' run files and main.cc,
+        # and the tests of the run files and of the helper.
+        */org.solibre.files/run_files.* | */org.solibre.files/main.cc | \
+          */org.solibre.text-editor/run_text_editor.* | \
+          */org.solibre.text-editor/main.cc | \
+          */tests/*/test_run_files.cc | */tests/*/test_run_text_editor.cc | \
+          */tests/*/test_config_watch.cc)
+          printf 'include[[:space:]]+[<"]([^>"]*/)?config_watch\\.h[>"]'
           ;;
         *) ;;
       esac
@@ -1084,12 +1091,9 @@ app_allowed() {
       printf ')'
       ;;
     */browse/sys/config_driver.h)
-      # The config library's sys/internal.h, until config.h has the public
-      # test seam files-config-include's comment names.
       printf 'include[[:space:]]+(%s|%s|<solibre/paths\\.h>|"core/[^"/]*"' \
         "${std}" "${own}"
-      printf '|%s|"sys/internal\\.h"|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>)' \
-        "${folders}"
+      printf '|%s|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>)' "${folders}"
       ;;
     */sys/*)
       printf 'include[[:space:]]+(%s|%s|<solibre/paths\\.h>|"core/[^"/]*"' \
