@@ -217,6 +217,13 @@ What code allocates through when it must hear that memory ran out rather
 than abort, with the small containers over it that report the same.
 _Avoid:_ allocator (for the port), arena
 
+**In-memory Config:**
+The config library's Config when Open refused it:
+it serves the defaults and the app's own edits from memory, is always
+synced, has no descriptor and stores nothing, so an app needs no case of
+its own for a refused open.
+_Avoid:_ offline config, dummy config
+
 **System Settings:**
 The app `org.solibre.system-settings`, the one place the system's own
 settings are changed, such as the variant; not an app's own `Settings…`
