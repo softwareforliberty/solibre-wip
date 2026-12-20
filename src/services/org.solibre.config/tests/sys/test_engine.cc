@@ -482,7 +482,12 @@ double MillisSince(Clock::time_point start) {
       .count();
 }
 
-void DoNothing(int /*signal*/) {}
+// Set by the handler, so the test can tell the signal really arrived.
+// A signal handler can only reach a global.
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
+volatile std::sig_atomic_t g_alarm_arrived = 0;
+
+void NoteAlarm(int /*signal*/) { g_alarm_arrived = 1; }
 
 // An Engine open on the service at `tree`'s socket.
 std::unique_ptr<solibre::config::Engine> OpenEngine(const ScratchTree &tree) {
@@ -525,8 +530,9 @@ void TestASignalDoesNotEndBlockBeforeTheDescriptorIsReadable() {
     return;
   }
   struct sigaction action {};
-  action.sa_handler = DoNothing;
+  action.sa_handler = NoteAlarm;
   struct sigaction before {};
+  g_alarm_arrived = 0;
   Holds(::sigaction(SIGALRM, &action, &before) == 0);
   const itimerval alarm{.it_interval = {},
                         .it_value = {.tv_sec = 0, .tv_usec = 100'000}};
@@ -534,13 +540,19 @@ void TestASignalDoesNotEndBlockBeforeTheDescriptorIsReadable() {
   Holds(::setitimer(ITIMER_REAL, &alarm, nullptr) == 0);
   Holds(engine->Block(start + std::chrono::seconds(3)));
   Holds(MillisSince(start) >= 400);
+  Holds(g_alarm_arrived == 1);
+  // Cancelled first, so a Block that ended early can't leave an alarm for
+  // the default handler to kill the binary with.
+  const itimerval cancel{};
+  Holds(::setitimer(ITIMER_REAL, &cancel, nullptr) == 0);
   Holds(::sigaction(SIGALRM, &before, nullptr) == 0);
   engine.reset();
   Holds(service.Finished());
 }
 
-// A poll that ends at its timeout is no signal, whatever errno held before.
-void TestBlockEndsAtTheDeadlineWhateverErrnoHeldBefore() {
+// Runs `body` on an Engine open on a service that only waits to be closed.
+template <typename Body>
+void WithIdleEngine(Body body) {
   const ScratchTree tree(Scratch());
   ScriptedService service(
       SocketIn(tree), WithPeer([](Peer &peer) { return peer.Closed(3000); }));
@@ -548,13 +560,26 @@ void TestBlockEndsAtTheDeadlineWhateverErrnoHeldBefore() {
   if (engine == nullptr) {
     return;
   }
-  const Clock::time_point start = Clock::now();
-  errno = EINTR;
-  Holds(engine->Block(start + std::chrono::milliseconds(150)));
-  Holds(MillisSince(start) >= 100);
-  Holds(!engine->Block(start + std::chrono::milliseconds(150)));
+  body(*engine);
   engine.reset();
   Holds(service.Finished());
+}
+
+// A poll that ends at its timeout is no signal, whatever errno held before.
+void TestBlockEndsAtTheDeadlineWhateverErrnoHeldBefore() {
+  WithIdleEngine([](solibre::config::Engine &engine) {
+    const Clock::time_point start = Clock::now();
+    errno = EINTR;
+    Holds(engine.Block(start + std::chrono::milliseconds(150)));
+    Holds(MillisSince(start) >= 100);
+  });
+}
+
+// Block says so when the deadline has already passed (R1).
+void TestBlockReturnsFalseWhenTheDeadlineHasPassed() {
+  WithIdleEngine([](solibre::config::Engine &engine) {
+    Holds(!engine.Block(Clock::now() - std::chrono::milliseconds(1)));
+  });
 }
 
 // ── Sends ───────────────────────────────────────────────────────────────────
@@ -1080,6 +1105,7 @@ int main() {
   TestBlockEndsWhenTheDescriptorIsReadableBeforeTheDeadline();
   TestASignalDoesNotEndBlockBeforeTheDescriptorIsReadable();
   TestBlockEndsAtTheDeadlineWhateverErrnoHeldBefore();
+  TestBlockReturnsFalseWhenTheDeadlineHasPassed();
   TestEditsAreSentAndDestroyingAConfigSendsTheMergedOnesAndCloses();
   TestADestroyedConfigWithAnUnreadServiceMessageStillDeliversItsWrites();
   TestTwoChangesInOneDispatchEachShowTheEditsMadeBeforeIt();
