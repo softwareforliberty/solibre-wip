@@ -9,11 +9,13 @@
 #include <signal.h>  // NOLINT(modernize-deprecated-headers): kill is POSIX.
 #include <sys/resource.h>
 #include <sys/socket.h>
+#include <sys/time.h>
 #include <sys/wait.h>
 #include <unistd.h>
 
 #include <algorithm>
 #include <array>
+#include <cerrno>
 #include <chrono>
 #include <csignal>
 #include <cstddef>
@@ -23,7 +25,9 @@
 #include <expected>
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <optional>
+#include <ratio>
 #include <string>
 #include <thread>
 #include <utility>
@@ -41,6 +45,8 @@
 #include "kit/clock.h"
 #include "kit/seqpacket.h"
 #include "kit/unique_fd.h"
+#include "sys/engine.h"
+#include "sys/internal.h"
 
 // The numbers below are the spec's: waits in milliseconds and sizes.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -63,6 +69,7 @@ using solibre::config::Value;
 using solibre::config::Values;
 using solibre::config::WireRefusal;
 using solibre::config::Write;
+using solibre::config::detail::Internal;
 using solibre::testing::Expect;
 using solibre::testing::RunInChild;
 using solibre::testing::ScratchTree;
@@ -463,6 +470,90 @@ void TestEventFdIsReadableWhileDispatchHasWork() {
   Holds(!Readable(event_fd, 0));
   Holds(config->EventFd() == event_fd);
   config = std::unexpected(Error{});
+  Holds(service.Finished());
+}
+
+// ── Block (config R1) ───────────────────────────────────────────────────────
+
+using Clock = std::chrono::steady_clock;
+
+double MillisSince(Clock::time_point start) {
+  return std::chrono::duration<double, std::milli>(Clock::now() - start)
+      .count();
+}
+
+void DoNothing(int /*signal*/) {}
+
+// An Engine open on the service at `tree`'s socket.
+std::unique_ptr<solibre::config::Engine> OpenEngine(const ScratchTree &tree) {
+  auto engine = solibre::config::Engine::Open(Internal::Tree(SettingsSchema()),
+                                              kOptions, SocketIn(tree));
+  Expect(engine.has_value(), "Open succeeds");
+  return engine.has_value() ? std::move(*engine) : nullptr;
+}
+
+ScriptedService::Script ChangesAfter(int delay_ms) {
+  return WithPeer([delay_ms](Peer &peer) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(delay_ms));
+    SendChanged(peer, {KeyValue{"a", Value::Int(11)}});
+    return peer.Closed(3000);
+  });
+}
+
+// Block waits for the descriptor to be readable, and says so (R1).
+void TestBlockEndsWhenTheDescriptorIsReadableBeforeTheDeadline() {
+  const ScratchTree tree(Scratch());
+  ScriptedService service(SocketIn(tree), ChangesAfter(300));
+  auto engine = OpenEngine(tree);
+  if (engine == nullptr) {
+    return;
+  }
+  const Clock::time_point start = Clock::now();
+  Holds(engine->Block(start + std::chrono::seconds(3)));
+  Holds(MillisSince(start) >= 200);
+  Holds(MillisSince(start) < 2000);
+  engine.reset();
+  Holds(service.Finished());
+}
+
+// A signal doesn't end Block: the time left is worked out again (R1).
+void TestASignalDoesNotEndBlockBeforeTheDescriptorIsReadable() {
+  const ScratchTree tree(Scratch());
+  ScriptedService service(SocketIn(tree), ChangesAfter(600));
+  auto engine = OpenEngine(tree);
+  if (engine == nullptr) {
+    return;
+  }
+  struct sigaction action {};
+  action.sa_handler = DoNothing;
+  struct sigaction before {};
+  Holds(::sigaction(SIGALRM, &action, &before) == 0);
+  const itimerval alarm{.it_interval = {},
+                        .it_value = {.tv_sec = 0, .tv_usec = 100'000}};
+  const Clock::time_point start = Clock::now();
+  Holds(::setitimer(ITIMER_REAL, &alarm, nullptr) == 0);
+  Holds(engine->Block(start + std::chrono::seconds(3)));
+  Holds(MillisSince(start) >= 400);
+  Holds(::sigaction(SIGALRM, &before, nullptr) == 0);
+  engine.reset();
+  Holds(service.Finished());
+}
+
+// A poll that ends at its timeout is no signal, whatever errno held before.
+void TestBlockEndsAtTheDeadlineWhateverErrnoHeldBefore() {
+  const ScratchTree tree(Scratch());
+  ScriptedService service(
+      SocketIn(tree), WithPeer([](Peer &peer) { return peer.Closed(3000); }));
+  auto engine = OpenEngine(tree);
+  if (engine == nullptr) {
+    return;
+  }
+  const Clock::time_point start = Clock::now();
+  errno = EINTR;
+  Holds(engine->Block(start + std::chrono::milliseconds(150)));
+  Holds(MillisSince(start) >= 100);
+  Holds(!engine->Block(start + std::chrono::milliseconds(150)));
+  engine.reset();
   Holds(service.Finished());
 }
 
@@ -986,6 +1077,9 @@ int main() {
   TestOpenReturnsWhenTheServicesValuesArrive();
   TestOpenReturnsAfterASecondWithNoAnswerAndTheValuesComeLater();
   TestEventFdIsReadableWhileDispatchHasWork();
+  TestBlockEndsWhenTheDescriptorIsReadableBeforeTheDeadline();
+  TestASignalDoesNotEndBlockBeforeTheDescriptorIsReadable();
+  TestBlockEndsAtTheDeadlineWhateverErrnoHeldBefore();
   TestEditsAreSentAndDestroyingAConfigSendsTheMergedOnesAndCloses();
   TestADestroyedConfigWithAnUnreadServiceMessageStillDeliversItsWrites();
   TestTwoChangesInOneDispatchEachShowTheEditsMadeBeforeIt();

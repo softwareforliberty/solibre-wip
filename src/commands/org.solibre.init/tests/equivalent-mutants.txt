@@ -72,9 +72,9 @@ src/services/org.solibre.config/service/sys/watcher.cc:86:10: cxx_lt_to_le: grou
 src/services/org.solibre.config/service/sys/watcher.cc:151:13: cxx_le_to_lt: ground (d): read on the non-blocking inotify descriptor gives a positive count or -1 with EAGAIN, never 0, so `got <= 0` and `got < 0` agree
 src/services/org.solibre.config/service/sys/tree.cc:188:19: cxx_gt_to_ge: ground (d): a text of exactly limit + 1 bytes is resized to limit + 1, which changes nothing
 src/services/org.solibre.config/service/core/configs.cc:232:52: cxx_lt_to_le: ground (d): two due times that are equal are the same value, so replacing one by the other changes nothing
-src/services/org.solibre.config/sys/engine.cc:278:56: cxx_ne_to_eq: ground (d): Pump ends with a Flush that sends what waits whether or not the descriptor said the socket could take more, so the Flush before it only sends sooner
-src/services/org.solibre.config/sys/engine.cc:300:14: cxx_le_to_lt: ground (d): a left time of exactly 0 ms makes the loop poll for 1 ms and come round to the same check with a negative one
-src/services/org.solibre.config/sys/engine.cc:304:54: cxx_gt_to_ge: ground (d): a poll that timed out makes ReadMessages find the socket empty and return, as no call does
+src/services/org.solibre.config/sys/engine.cc:289:56: cxx_ne_to_eq: ground (d): Pump ends with a Flush that sends what waits whether or not the descriptor said the socket could take more, so the Flush before it only sends sooner
+src/services/org.solibre.config/sys/engine.cc:311:14: cxx_le_to_lt: ground (d): a left time of exactly 0 ms makes the loop poll for 1 ms and come round to the same check with a negative one
+src/services/org.solibre.config/sys/engine.cc:315:54: cxx_gt_to_ge: ground (d): a poll that timed out makes ReadMessages find the socket empty and return, as no call does
 src/libraries/org.solibre.toolkit/core/toolkit_core.cc:289:28: cxx_gt_to_ge: ground (d): `closing_` only holds ids of windows that `windows_` holds (`CloseWindow` and `Dispatch::On` check for the window, and `Unregister` erases both), so `erase` returns 1 for every id and `> 0` and `>= 0` agree
 src/libraries/org.solibre.toolkit/sys/socket_platform.cc:63:54: cxx_ne_to_eq: ground (d): the read is `MSG_DONTWAIT`, which never fails with EINTR, so only the EAGAIN half of the test is ever decided
 src/libraries/org.solibre.toolkit/sys/socket_platform.cc:134:13: cxx_le_to_lt: ground (d): a `poll` that gives 0 left every `revents` at 0, so the two reads that follow do nothing and the same `received` is returned
