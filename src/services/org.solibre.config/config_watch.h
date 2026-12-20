@@ -62,7 +62,8 @@ class ConfigWatches {
   }
 
   ~ConfigWatches() = default;
-  ConfigWatches(ConfigWatches &&) noexcept = default;
+  /// Takes over the watches of `other`, which has none after.
+  ConfigWatches(ConfigWatches &&other) noexcept = default;
   ConfigWatches &operator=(ConfigWatches &&) = delete;
   ConfigWatches(const ConfigWatches &) = delete;
   ConfigWatches &operator=(const ConfigWatches &) = delete;

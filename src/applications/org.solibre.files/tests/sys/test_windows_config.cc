@@ -7,6 +7,7 @@
 // and a plain read of what was last heard or stored.
 #include "sys/windows_config.h"
 
+#include <chrono>
 #include <filesystem>
 #include <map>
 #include <string>
@@ -29,6 +30,15 @@
 namespace {
 
 namespace cfg = solibre::config;
+// jscpd:ignore-start (the clock aliases of a test with a deadline)
+using Clock = std::chrono::steady_clock;
+using std::chrono::milliseconds;
+
+// The deadline `wait_ms` from now.
+Clock::time_point Soon(int wait_ms) {
+  return Clock::now() + milliseconds(wait_ms);
+}
+// jscpd:ignore-end
 using solibre::files::Column;
 using solibre::files::ConfigWindows;
 using solibre::files::WindowRecord;
@@ -36,6 +46,7 @@ using solibre::files::WindowRecord;
 using solibre::testing::Expect;
 using solibre::testing::ScratchTree;
 using solibre::testing::config_service::AcceptWithin;
+using solibre::testing::config_service::CapturedError;
 // jscpd:ignore-end
 using solibre::testing::config_service::Handshake;
 using solibre::testing::config_service::ScriptedService;
@@ -133,7 +144,7 @@ void TestTheServiceIsOpenedWithTheWindowsSchemaOfFilesApp() {
   });
   {
     ConfigWindows windows = ConfigWindows::OpenAt(SocketIn(tree));
-    windows.AwaitFirst(ConfigWindows::NowMs() + 1000);
+    windows.AwaitSynced(Soon(1000));
     Expect(windows.Load().empty());
   }
   Expect(service.Finished());
@@ -151,7 +162,7 @@ void TestTheRecordsTheServiceHoldsAreLoadedInOrder() {
   });
   {
     ConfigWindows windows = ConfigWindows::OpenAt(SocketIn(tree));
-    windows.AwaitFirst(ConfigWindows::NowMs() + 1000);
+    windows.AwaitSynced(Soon(1000));
 
     const Records loaded = windows.Load();
 
@@ -182,7 +193,7 @@ void TestListsOfUnequalLengthAreCutToTheShortest() {
   });
   {
     ConfigWindows windows = ConfigWindows::OpenAt(SocketIn(tree));
-    windows.AwaitFirst(ConfigWindows::NowMs() + 1000);
+    windows.AwaitSynced(Soon(1000));
 
     const Records loaded = windows.Load();
 
@@ -235,12 +246,12 @@ void TestStoreWritesTheFourListsAndLoadReadsThemAtOnce() {
   });
   {
     ConfigWindows windows = ConfigWindows::OpenAt(SocketIn(tree));
-    windows.AwaitFirst(ConfigWindows::NowMs() + 1000);
+    windows.AwaitSynced(Soon(1000));
 
     windows.Store(stored);
 
     Expect(windows.Load() == stored);
-    windows.Flush(ConfigWindows::NowMs() + 2000);
+    windows.AwaitSynced(Soon(2000));
     Expect(windows.Synced());
   }
   Expect(service.Finished());
@@ -248,7 +259,7 @@ void TestStoreWritesTheFourListsAndLoadReadsThemAtOnce() {
 
 void TestWithNoServiceTheRecordsAreKeptInMemoryAndNothingBlocks() {
   const ScratchTree tree(std::filesystem::temp_directory_path().string());
-  const double start = ConfigWindows::NowMs();
+  const auto start = Clock::now();
   const Records stored = {{.folder = "/users/user/kept",
                            .column = Column::kName,
                            .descending = false,
@@ -258,10 +269,49 @@ void TestWithNoServiceTheRecordsAreKeptInMemoryAndNothingBlocks() {
   windows.Store(stored);
   windows.Dispatch();
 
-  Expect(ConfigWindows::NowMs() - start < 900);
+  Expect(Clock::now() - start < milliseconds(900));
   Expect(windows.Load() == stored);
   Expect(!windows.Synced());
 }
+
+// jscpd:ignore-start (a scripted service's script, as the config's own tests
+// have it)
+void TestARefusedOpenKeepsTheRecordsInMemoryAndSaysSo() {
+  const ScratchTree tree(std::filesystem::temp_directory_path().string());
+  ScriptedService service(SocketIn(tree), [](int listener) {
+    auto peer = AcceptWithin(listener, 3000);
+    if (!peer.has_value() || !peer->Next(3000).has_value()) {
+      return false;
+    }
+    peer->Send(cfg::ServiceMessage(cfg::Welcome{1}));
+    if (!peer->Next(3000).has_value()) {
+      return false;
+    }
+    peer->Send(
+        cfg::ServiceMessage(cfg::Refused{cfg::WireRefusal::kNotPermitted}));
+    // Nothing is stored: the client sends nothing more before it closes.
+    return peer->Closed(2000);
+  });
+  CapturedError captured;
+  {
+    ConfigWindows windows = ConfigWindows::OpenAt(SocketIn(tree));
+    windows.AwaitSynced(Soon(1000));
+    Expect(windows.Synced());
+    Expect(windows.EventFd() == -1);
+    windows.Store({{.folder = "/users/user",
+                    .column = Column::kSize,
+                    .descending = true,
+                    .hidden = false}});
+    windows.Dispatch();
+    Expect(windows.Load().size() == 1);
+    Expect(windows.Load().at(0).column == Column::kSize);
+  }
+  const std::string line = captured.Text();
+  Expect(line.starts_with("files: cannot keep the windows config: "));
+  Expect(line.ends_with("\n"));
+  Expect(service.Finished());
+}
+// jscpd:ignore-end
 
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -272,5 +322,6 @@ int main() {
   TestListsOfUnequalLengthAreCutToTheShortest();
   TestStoreWritesTheFourListsAndLoadReadsThemAtOnce();
   TestWithNoServiceTheRecordsAreKeptInMemoryAndNothingBlocks();
+  TestARefusedOpenKeepsTheRecordsInMemoryAndSaysSo();
   return check_status();
 }

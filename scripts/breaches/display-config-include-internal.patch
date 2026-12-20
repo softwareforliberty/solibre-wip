@@ -2,13 +2,12 @@ Rule: sys/internal.h is refused in the stored variant too
 Fails with: ==> only the core stored variant names the config library failed (
 Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/services/org.solibre.display/display-core/sys/stored_variant.cc b/src/services/org.solibre.display/display-core/sys/stored_variant.cc
-index 04e4f37d..40708f4d 100644
 --- a/src/services/org.solibre.display/display-core/sys/stored_variant.cc
 +++ b/src/services/org.solibre.display/display-core/sys/stored_variant.cc
-@@ -14,6 +14,7 @@
+@@ -9,6 +9,7 @@
+ #include "config.h"
+ #include "core/messages.h"
  #include "drawing/theme.h"
- #include "kit/clock.h"
- #include "output.h"
 +#include "sys/internal.h"
  
  namespace solibre::display {

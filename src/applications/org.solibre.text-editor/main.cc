@@ -15,10 +15,13 @@ int main() {
   solibre::toolkit::SystemDocumentFiles files;
   solibre::files::SysFolders folders;
   // The pinned folders of the sidebar config, which this app never waits for
-  // and only reads: each Save or Open window pumps it first.
+  // and only reads: the loop watches its descriptor.
   solibre::files::ConfigPins pins = solibre::files::ConfigPins::Open();
   return solibre::texteditor::RunTextEditor(
-      application, files, folders, pins, [&pins] { pins.Dispatch(); },
+      application, files, folders, pins,
+      {.name = "sidebar",
+       .descriptor = pins.EventFd(),
+       .dispatch = [&pins] { pins.Dispatch(); }},
       solibre::files::HomeFolder(), solibre::files::FilesBundleFolder(),
       solibre::toolkit::HeapMemory(), solibre::toolkit::SayOnStandardError);
 }

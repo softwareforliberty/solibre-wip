@@ -6,6 +6,7 @@
 // new list, and a plain read of what was last heard or stored.
 #include "browse/sys/pins_config.h"
 
+#include <chrono>
 #include <filesystem>
 #include <string>
 #include <utility>
@@ -25,10 +26,20 @@
 namespace {
 
 namespace cfg = solibre::config;
+// jscpd:ignore-start (the clock aliases of a test with a deadline)
+using Clock = std::chrono::steady_clock;
+using std::chrono::milliseconds;
+
+// The deadline `wait_ms` from now.
+Clock::time_point Soon(int wait_ms) {
+  return Clock::now() + milliseconds(wait_ms);
+}
+// jscpd:ignore-end
 using solibre::files::ConfigPins;
 using solibre::testing::Expect;
 using solibre::testing::ScratchTree;
 using solibre::testing::config_service::AcceptWithin;
+using solibre::testing::config_service::CapturedError;
 using solibre::testing::config_service::Handshake;
 using solibre::testing::config_service::ScriptedService;
 
@@ -89,7 +100,7 @@ void TestTheServiceIsOpenedWithTheSidebarSchemaOfFilesApp() {
   });
   {
     ConfigPins pins = ConfigPins::OpenAt(SocketIn(tree));
-    pins.AwaitFirst(ConfigPins::NowMs() + 1000);
+    pins.AwaitSynced(Soon(1000));
     Expect(pins.Pinned().empty());
   }
   Expect(service.Finished());
@@ -105,7 +116,7 @@ void TestThePathsTheServiceHoldsArePinned() {
   });
   {
     ConfigPins pins = ConfigPins::OpenAt(SocketIn(tree));
-    pins.AwaitFirst(ConfigPins::NowMs() + 1000);
+    pins.AwaitSynced(Soon(1000));
     Expect(pins.Synced());
     Expect(pins.Pinned() == held);
   }
@@ -133,12 +144,12 @@ void TestStoreWritesTheListAndPinnedReadsItAtOnce() {
   });
   {
     ConfigPins pins = ConfigPins::OpenAt(SocketIn(tree));
-    pins.AwaitFirst(ConfigPins::NowMs() + 1000);
+    pins.AwaitSynced(Soon(1000));
 
     pins.Store(stored);
 
     Expect(pins.Pinned() == stored);
-    pins.Flush(ConfigPins::NowMs() + 2000);
+    pins.AwaitSynced(Soon(2000));
     Expect(pins.Synced());
   }
   Expect(service.Finished());
@@ -146,16 +157,73 @@ void TestStoreWritesTheListAndPinnedReadsItAtOnce() {
 
 void TestWithNoServiceTheStoredPathsAreKeptInMemoryAndNothingBlocks() {
   const ScratchTree tree(std::filesystem::temp_directory_path().string());
-  const double start = ConfigPins::NowMs();
+  const auto start = Clock::now();
 
   ConfigPins pins = ConfigPins::OpenAt(SocketIn(tree));
   pins.Store({"/users/user/kept"});
   pins.Dispatch();
 
-  Expect(ConfigPins::NowMs() - start < 900);
+  Expect(Clock::now() - start < milliseconds(900));
   Expect(pins.Pinned() == Paths{"/users/user/kept"});
   Expect(!pins.Synced());
 }
+
+void TestLateValuesComeAfterTheWait() {
+  const ScratchTree tree(std::filesystem::temp_directory_path().string());
+  const Paths held = {"/users/user/late"};
+  ScriptedService service(SocketIn(tree), [held](int listener) {
+    auto peer = AcceptWithin(listener, 3000);
+    return peer.has_value() &&
+           Handshake(*peer, cfg::Values{Listed(held)}, 1300) &&
+           peer->Closed(3000);
+  });
+  {
+    ConfigPins pins = ConfigPins::OpenAt(SocketIn(tree));
+    pins.AwaitSynced(Soon(100));
+    Expect(pins.Pinned().empty());
+    Expect(!pins.Synced());
+    pins.AwaitSynced(Soon(3000));
+    Expect(pins.Pinned() == held);
+  }
+  Expect(service.Finished());
+}
+
+// jscpd:ignore-start (a scripted service's script, as the config's own tests
+// have it)
+void TestARefusedOpenKeepsThePathsInMemoryAndSaysSo() {
+  const ScratchTree tree(std::filesystem::temp_directory_path().string());
+  ScriptedService service(SocketIn(tree), [](int listener) {
+    auto peer = AcceptWithin(listener, 3000);
+    if (!peer.has_value() || !peer->Next(3000).has_value()) {
+      return false;
+    }
+    peer->Send(cfg::ServiceMessage(cfg::Welcome{1}));
+    if (!peer->Next(3000).has_value()) {
+      return false;
+    }
+    peer->Send(
+        cfg::ServiceMessage(cfg::Refused{cfg::WireRefusal::kNotPermitted}));
+    // Nothing is stored: the client sends nothing more before it closes.
+    return peer->Closed(2000);
+  });
+  CapturedError captured;
+  {
+    ConfigPins pins = ConfigPins::OpenAt(SocketIn(tree));
+    const auto start = Clock::now();
+    pins.AwaitSynced(Soon(1000));
+    Expect(Clock::now() - start < milliseconds(900));
+    Expect(pins.Synced());
+    Expect(pins.EventFd() == -1);
+    pins.Store({"/users/user/memory"});
+    pins.Dispatch();
+    Expect(pins.Pinned() == Paths{"/users/user/memory"});
+  }
+  const std::string line = captured.Text();
+  Expect(line.starts_with("files: cannot keep the sidebar config: "));
+  Expect(line.ends_with("\n"));
+  Expect(service.Finished());
+}
+// jscpd:ignore-end
 
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -165,5 +233,7 @@ int main() {
   TestThePathsTheServiceHoldsArePinned();
   TestStoreWritesTheListAndPinnedReadsItAtOnce();
   TestWithNoServiceTheStoredPathsAreKeptInMemoryAndNothingBlocks();
+  TestLateValuesComeAfterTheWait();
+  TestARefusedOpenKeepsThePathsInMemoryAndSaysSo();
   return check_status();
 }

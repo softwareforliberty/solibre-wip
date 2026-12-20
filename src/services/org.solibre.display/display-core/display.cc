@@ -5,6 +5,7 @@
 #include <solibre/paths.h>
 
 #include <cerrno>
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <expected>
@@ -61,7 +62,7 @@ namespace {
 constexpr std::size_t kFileLimit = 65536;
 // How long after it opened the config the core waits for the stored variant
 // before it makes its model (system-settings R3).
-constexpr double kFirstVariantWaitMs = 1000;
+constexpr std::chrono::seconds kFirstVariantWait{1};
 constexpr std::string_view kCannotOpenResource = "cannot open resource";
 
 // Which helper a line is about (R15, R16).
@@ -711,12 +712,11 @@ struct RunInputs {
 
 // Sets the screen's mode, opens the keyboards and the loop, and runs the
 // model until the loop ends. The fatal message, or nothing for a SIGTERM.
-std::optional<std::string> RunOn(DeviceClient &devices,
-                                 ProcessClient &processes, KeptScreen &kept,
-                                 RunInputs &inputs, int app_listener,
-                                 Theme theme, Fonts &fonts,
-                                 StoredVariant &stored,
-                                 double first_variant_deadline) {
+std::optional<std::string> RunOn(
+    DeviceClient &devices, ProcessClient &processes, KeptScreen &kept,
+    RunInputs &inputs, int app_listener, Theme theme, Fonts &fonts,
+    StoredVariant &stored,
+    std::chrono::steady_clock::time_point first_variant_deadline) {
   Screen &screen = kept.Display();
   if (const auto started =
           screen.Start(inputs.choice.connector, inputs.choice.mode);
@@ -783,7 +783,8 @@ std::optional<std::string> RunDisplay() {
   // The config is opened first, so that the library's reconnects overlap the
   // start of the helpers; its values are awaited for 1 second from here, the
   // open included (R3).
-  const double first_variant_deadline = started_at + kFirstVariantWaitMs;
+  const auto first_variant_deadline =
+      std::chrono::steady_clock::now() + kFirstVariantWait;
   StoredVariant stored = StoredVariant::Open();
   RunInputs inputs;
   inputs.scale = RoundedScale(LoadScale());

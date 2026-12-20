@@ -5,10 +5,12 @@
 #define SOLIBRE_FILES_RUN_FILES_H_
 
 #include <functional>
+#include <span>
 #include <string>
 
 #include <solibre/toolkit/application.h>
 
+#include "config_watch.h"
 #include "files_main.h"
 
 namespace solibre::files {
@@ -17,14 +19,18 @@ namespace solibre::files {
 using Say = std::function<void(const std::string &)>;
 
 /// Connects `application` to the display (one that is connected already runs
-/// as it is), makes Files' windows on `ports`, whose config is dispatched by
-/// `pump` after each edit, and runs the loop. Each failure is one line to
+/// as it is), watches the descriptors of `configs` on the loop as soon as it
+/// is connected and until the run ends (config R8, R9, R10), makes Files'
+/// windows on `ports`, and runs the loop. Each failure is one line to
 /// `say`: `files: cannot connect to the display`, `files: cannot make the
-/// window`, or, when `Run` gave a status other than 0 for a cause, `files:
-/// <cause>`. A turn of 100 ms or more is said as `files: turn <n> ms` (Q2).
-/// The exit status is what `Run` gave, and 1 for each failure above.
+/// window`, `files: cannot watch the <name> config` for a refused watch, which
+/// leaves the app running, or, when `Run` gave a status other than 0 for a
+/// cause, `files: <cause>`. A turn of 100 ms or more is said as `files: turn
+/// <n> ms` (Q2). The exit status is what `Run` gave, and 1 for each failure
+/// above.
 [[nodiscard]] int RunFiles(toolkit::Application &application,
-                           const Ports &ports, const FilesMain::Pump &pump,
+                           const Ports &ports,
+                           std::span<const config::WatchedConfig> configs,
                            const Say &say);
 
 }  // namespace solibre::files

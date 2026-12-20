@@ -102,6 +102,11 @@ bool DispatchUntil(StoredVariant &stored, int wait_ms,
   return done();
 }
 
+// The deadline `wait_ms` from now.
+std::chrono::steady_clock::time_point Soon(int wait_ms) {
+  return std::chrono::steady_clock::now() + std::chrono::milliseconds(wait_ms);
+}
+
 // ── Cases ───────────────────────────────────────────────────────────────────
 
 // Covers: system-settings R3: values that come in time are the variant at
@@ -112,7 +117,7 @@ void TestValuesInTimeAreCurrentAtOnce() {
   {
     StoredVariant stored = StoredVariant::OpenAt(SocketIn(tree));
     const double start = kit::NowMs();
-    stored.AwaitFirst(start + 1000);
+    stored.AwaitFirst(Soon(1000));
     CHECK(kit::NowMs() - start < 900);
     CHECK(stored.Current() == Variant::kDark);
     CHECK(stored.EventFd() >= 0);
@@ -130,7 +135,7 @@ void TestLateValuesAreHeardAsAChange() {
     StoredVariant stored = StoredVariant::OpenAt(SocketIn(tree));
     // jscpd:ignore-start (a scripted config service, as the config library's
     // own tests have, and the scripts each case sets up)
-    stored.AwaitFirst(kit::NowMs() + 100);
+    stored.AwaitFirst(Soon(100));
     CHECK(stored.Current() == Variant::kLight);
     std::vector<Variant> heard;
     CHECK(DispatchUntil(
@@ -163,7 +168,7 @@ void TestAChangeFromElsewhereIsHeardOnce() {
     StoredVariant stored = StoredVariant::OpenAt(SocketIn(tree));
     // jscpd:ignore-start (a scripted config service, as the config library's
     // own tests have, and the scripts each case sets up)
-    stored.AwaitFirst(kit::NowMs() + 1000);
+    stored.AwaitFirst(Soon(1000));
     CHECK(stored.Current() == Variant::kLight);
     std::vector<Variant> heard;
     CHECK(DispatchUntil(
@@ -191,7 +196,7 @@ void TestValuesThatNeverComeLeaveLightAtTheDeadline() {
   {
     StoredVariant stored = StoredVariant::OpenAt(SocketIn(tree));
     const double start = kit::NowMs();
-    stored.AwaitFirst(start + 300);
+    stored.AwaitFirst(Soon(300));
     const double waited = kit::NowMs() - start;
     CHECK(waited >= 250);
     CHECK(stored.Current() == Variant::kLight);
@@ -206,7 +211,7 @@ void TestAnInvalidValueIsLight() {
   ScriptedService service(SocketIn(tree), Serves({.variant = "blue"}));
   {
     StoredVariant stored = StoredVariant::OpenAt(SocketIn(tree));
-    stored.AwaitFirst(kit::NowMs() + 1000);
+    stored.AwaitFirst(Soon(1000));
     CHECK(stored.Current() == Variant::kLight);
   }
   CHECK(service.Finished());
@@ -257,7 +262,7 @@ void TestStoreWritesTheKeyAndIsCurrentAtOnce() {
   });
   {
     StoredVariant stored = StoredVariant::OpenAt(SocketIn(tree));
-    stored.AwaitFirst(kit::NowMs() + 1000);
+    stored.AwaitFirst(Soon(1000));
     stored.Store(Variant::kDark);
     CHECK(stored.Current() == Variant::kDark);
     std::vector<Variant> heard;
@@ -293,7 +298,7 @@ void TestARefusedWriteLeavesTheVariantSwitchedAndHearsNothing() {
   {
     CapturedError captured;
     StoredVariant stored = StoredVariant::OpenAt(SocketIn(tree));
-    stored.AwaitFirst(kit::NowMs() + 1000);
+    stored.AwaitFirst(Soon(1000));
     stored.Store(Variant::kDark);
     std::vector<Variant> heard;
     static_cast<void>(DispatchUntil(
@@ -308,24 +313,24 @@ void TestARefusedWriteLeavesTheVariantSwitchedAndHearsNothing() {
 }
 
 // What a stored variant that was refused is: `light` at once, no descriptor,
-// nothing stored, nothing heard.
-void ExpectItKeepsNothing(StoredVariant &stored) {
+// in memory only, nothing heard.
+void ExpectItIsInMemory(StoredVariant &stored) {
   const double start = kit::NowMs();
-  stored.AwaitFirst(start + 1000);
+  stored.AwaitFirst(Soon(1000));
   CHECK(kit::NowMs() - start < 900);
   CHECK(stored.Current() == Variant::kLight);
   CHECK(stored.EventFd() == -1);
   stored.Store(Variant::kDark);
-  CHECK(stored.Current() == Variant::kLight);
+  CHECK(stored.Current() == Variant::kDark);
   bool called = false;
   stored.Dispatch([&called](Variant) { called = true; });
   CHECK(!called);
 }
 
 // Covers: system-settings R33: an `Open` the library refuses prints R33's
-// line and leaves a stored variant that is `light` at once, has no
-// descriptor and stores nothing.
-void TestARefusedOpenPrintsR33sLineAndStoresNothing() {
+// line and leaves an In-memory stored variant: `light` at once, no
+// descriptor, and what `Store` is given kept in memory only.
+void TestARefusedOpenPrintsR33sLineAndKeepsTheVariantInMemory() {
   // jscpd:ignore-start (a scripted config service, as the config library's own
   // tests have, and the scripts each case sets up)
   const ScratchTree tree(std::filesystem::temp_directory_path().string());
@@ -347,7 +352,7 @@ void TestARefusedOpenPrintsR33sLineAndStoresNothing() {
   CapturedError captured;
   {
     StoredVariant stored = StoredVariant::OpenAt(SocketIn(tree));
-    ExpectItKeepsNothing(stored);
+    ExpectItIsInMemory(stored);
   }
   const std::string line = captured.Text();
   CHECK(line.starts_with("display-core: cannot keep the variant: "));
@@ -367,6 +372,6 @@ int main() {
   TestAMissingSocketThenAServiceIsHeardAsAChange();
   TestStoreWritesTheKeyAndIsCurrentAtOnce();
   TestARefusedWriteLeavesTheVariantSwitchedAndHearsNothing();
-  TestARefusedOpenPrintsR33sLineAndStoresNothing();
+  TestARefusedOpenPrintsR33sLineAndKeepsTheVariantInMemory();
   return check_status();
 }

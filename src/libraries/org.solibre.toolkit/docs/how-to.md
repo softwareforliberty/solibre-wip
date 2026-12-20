@@ -165,6 +165,13 @@ Join the thread after `Run` returns, and before the `Application` goes: a
 `Post` is the one call that may be made from any thread. `After(delay, fn)`
 runs a function on the event loop once the delay has passed.
 
+## Watch a descriptor something else owns
+
+`Watch(descriptor, handler)` also takes a plain `int`, such as the config
+library's `EventFd()`: the descriptor stays open, and its owner closes it after
+the watch is destroyed. The handler runs once in each turn the descriptor is
+readable, and the app adds no timer.
+
 ## Decide whether a window closes
 
 ```cpp

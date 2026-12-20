@@ -458,6 +458,9 @@ files:
   `org.solibre.display` alone; the one exception is `StoredVariant::OpenAt`,
   the seam that opens the same schema at a test socket through
   `detail::Internal` (Unattended decision, Assumptions).
+  Now: config R5, R6, R13: the exception is gone; `StoredVariant::OpenAt`
+  sets `Options::socket_path`, in the library's public API, and the core
+  names no `sys/internal.h`.
 - The worker's allow-list gains no call.
 
 ## Assumptions
@@ -517,11 +520,17 @@ files:
   alone. Not chosen: the test opening a schema of its own, which would leave the
   production schema and key untested, or a header that names config types
   beside `stored_variant.h`.
+  Now: config R5, R6, R13: `stored_variant.cc` and its test include
+  `config.h` alone; `OpenAt` sets `Options::socket_path`, and the
+  `display-config-include` rule allows `internal.h` nowhere.
 - Unattended decision: `StoredVariant::AwaitFirst` takes an absolute deadline in
   milliseconds on the service kit's monotonic clock, and `Dispatch` calls its
   listener when `Current()` differs after the library's dispatch, so the core's
   own `Store` (current at once) is never heard back. Not chosen: a relative wait,
   or a config listener keyed on the key path.
+  Now: config R1, R13: `AwaitFirst` takes a `std::chrono::steady_clock`
+  time point and calls the Config's `AwaitSynced`; the millisecond deadline
+  and `kit::NowMs` are no longer its clock.
 - Unattended decision: batch 2's card removal also retakes `composite.png`,
   which drew the card and failed the gate's render test otherwise, and drops
   `scene-boxes` from `update-references`' boxes, which the render test no longer
@@ -644,3 +653,4 @@ None.
 | 2026-12-14 | R1, R27 | `Now: spreadsheet R1` notes: `spreadsheet` is task 9 and `terminal` row and task 10 | spreadsheet R1, R44 (build batch 1). |
 | 2026-12-15 | Edition layout | `Now: spreadsheet R43` line: Spreadsheet's tile is the dock's second, so this tile is the third | spreadsheet R43, R44 (build batch 5). |
 | 2026-12-15 | Reference cases | A `Now: spreadsheet R43` line: `desktop scale 2` has five tiles, Spreadsheet's second | spreadsheet R43, R44 (build batch 6). |
+| 2026-12-20 | Constraints, Assumptions | `Now: config R1, R5, R6, R13` lines: `OpenAt` sets `Options::socket_path` with no `sys/internal.h`; `AwaitFirst` takes a steady-clock time point | config R13, R19. |

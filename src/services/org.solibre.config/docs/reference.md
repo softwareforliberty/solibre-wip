@@ -67,6 +67,25 @@ that a callable isn't invocable): a member of a type the table below doesn't
 list, a constraint that doesn't fit the member, an enum without `OneOf`, a list
 without `MaxCount`, and a callback of the wrong signature.
 
+## The synced wait, the fallback open and the seam
+
+| Call | Does |
+| --- | --- |
+| `Config<T>::AwaitSynced(deadline)` | dispatches until `Synced()` or `deadline`, a `std::chrono::steady_clock::time_point`, blocking on the descriptor alone (R1, R2) |
+| `Config<T>::OpenOrInMemory(options, schema, lead)` | as `Open`, but a refusal is said on standard error as `lead`, the message and a newline, and gives an In-memory Config (R3, R4) |
+| `Options::socket_path` | the socket to connect to; empty is the service's own (R5) |
+
+An In-memory Config keeps its values in memory only, makes no connection, is
+always `Synced()`, has `EventFd()` of -1, and `Dispatch` calls no listener.
+
+## The loop watch helper (`config_watch.h`)
+
+| Name | Is |
+| --- | --- |
+| `WatchedConfig` | `{name, descriptor, dispatch}`: a config's name for its line, its `EventFd()` (-1 for none) and what calls its `Dispatch()` |
+| `EventLoop<L>` | a loop whose `Watch(int, std::function<void()>)` gives a result with `has_value()` and a move-constructible handle that ends the watch when destroyed |
+| `ConfigWatches<L>(loop, app, configs, say)` | watches each config with a descriptor, its handler calling `dispatch`; a refused watch says `<app>: cannot watch the <name> config`; move-only; destroying it ends every watch (R20) |
+
 ## Types and constraints
 
 | Type | Member | Constraints | In the file |

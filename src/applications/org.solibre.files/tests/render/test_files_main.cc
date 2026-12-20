@@ -98,10 +98,6 @@ struct Rig : JoinedRig {
                     .pins = pins,
                     .windows = windows,
                     .places = PlacesOf(kHome)},
-              [this] {
-                ++pumped;
-                return true;
-              },
               {}) {
     folders.Set(kHome, {});
     disk.AddFolders(kHome + "/library");
@@ -117,7 +113,6 @@ struct Rig : JoinedRig {
   fakes::TrashRecords records;
   FakePins pins;
   Remembered windows;
-  int pumped = 0;
   FilesMain files;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
@@ -767,7 +762,7 @@ void TestEnterDoesNothingInTheEmptyTrashQuestion() {
 }
 
 // Covers: files-app R29: Files opens a window for each remembered window, on
-// its folder, and the record follows a change, which the config is pumped for.
+// its folder, and the record follows a change.
 void TestRememberedWindowsOpenAndTheirChangesAreRecorded() {
   Rig rig(
       [](Rig &made) {
@@ -782,7 +777,6 @@ void TestRememberedWindowsOpenAndTheirChangesAreRecorded() {
   rig.Loop().Then([&rig] {
     Expect((Made(rig) == std::vector<std::uint32_t>{1, 2}));
     Expect(TitleOf(rig, 1) == "Documents" && TitleOf(rig, 2) == "Home");
-    Expect(rig.pumped == 0);
     Focus(rig, 1);
     Pick(rig, "Show Hidden Files");
   });
@@ -792,7 +786,6 @@ void TestRememberedWindowsOpenAndTheirChangesAreRecorded() {
     Expect(rig.windows.Records().size() == 2 &&
            rig.windows.Records().at(0).hidden);
     Expect(rig.windows.Records().at(0).descending);
-    Expect(rig.pumped >= 1);
   });
   rig.RunWithNothingRejected();
 }

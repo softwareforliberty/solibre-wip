@@ -1,14 +1,13 @@
 Rule: sys/internal.h is refused in the pinned folders edge
-Fails with: ==> only the config driver and its edges name the config library failed (
+Fails with: ==> only the config edges name the config library failed (
 Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/applications/org.solibre.files/browse/sys/pins_config.cc b/src/applications/org.solibre.files/browse/sys/pins_config.cc
-index 0c44b018..1fa66297 100644
 --- a/src/applications/org.solibre.files/browse/sys/pins_config.cc
 +++ b/src/applications/org.solibre.files/browse/sys/pins_config.cc
-@@ -8,6 +8,7 @@
- #include <vector>
+@@ -10,6 +10,7 @@
  
- #include "config_driver.h"
+ #include "config.h"
+ #include "core/files_ports.h"
 +#include "sys/internal.h"
  
  namespace solibre::files {

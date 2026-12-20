@@ -1,9 +1,10 @@
 // The remembered windows as the `windows` config of `org.solibre.files` keeps
-// them (files-app R29, Files config): the schema's mapping over the config
-// driver, which this header hides behind `Impl`.
+// them (files-app R29, Files config): the schema's mapping over a config
+// library `Config`, which this header hides behind `Impl`.
 #ifndef SOLIBRE_FILES_SYS_WINDOWS_CONFIG_H_
 #define SOLIBRE_FILES_SYS_WINDOWS_CONFIG_H_
 
+#include <chrono>
 #include <memory>
 #include <string>
 #include <vector>
@@ -17,7 +18,8 @@ namespace solibre::files {
 class ConfigWindows final : public WindowStore {
  public:
   /// Opens the config `windows` of `org.solibre.files`. When the library
-  /// refuses, says so on standard error and keeps the records in memory only.
+  /// refuses, says so on standard error in a `files: cannot keep the windows
+  /// config: ` line and keeps the records in memory only.
   [[nodiscard]] static ConfigWindows Open();
 
   /// As `Open`, to the config service at `socket_path`: the seam the tests use
@@ -29,10 +31,6 @@ class ConfigWindows final : public WindowStore {
   ConfigWindows &operator=(const ConfigWindows &) = delete;
   ConfigWindows(ConfigWindows &&) = delete;
   ConfigWindows &operator=(ConfigWindows &&) = delete;
-
-  /// The time `AwaitFirst` and `Flush` take their deadlines in: milliseconds
-  /// on the steady clock.
-  [[nodiscard]] static double NowMs();
 
   /// The records last heard from the service or stored, in order: a plain
   /// read, which does no I/O. The four lists, which have the same length when
@@ -46,13 +44,15 @@ class ConfigWindows final : public WindowStore {
 
   /// Does the work that is due, without blocking.
   void Dispatch();
-  /// Whether the service holds what the config holds.
+  /// Whether the service holds what the config holds. Always true for the
+  /// In-memory config of a refused open.
   [[nodiscard]] bool Synced() const;
-  /// Dispatches until the records have arrived, or until `deadline_ms` on the
-  /// clock of `NowMs`.
-  void AwaitFirst(double deadline_ms);
-  /// Dispatches until the service has every store, or until `deadline_ms`.
-  void Flush(double deadline_ms);
+  /// A descriptor that is readable while `Dispatch` has work; -1 for the
+  /// In-memory config of a refused open.
+  [[nodiscard]] int EventFd() const;
+  /// Dispatches until the service holds the config, the records that have
+  /// arrived and every store, or until `deadline`.
+  void AwaitSynced(std::chrono::steady_clock::time_point deadline);
 
  private:
   class Impl;

@@ -1,6 +1,7 @@
 #include "windows_config.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -9,8 +10,9 @@
 #include <utility>
 #include <vector>
 
+#include "browse/core/files_ports.h"
 #include "browse/core/listing.h"
-#include "browse/sys/config_driver.h"
+#include "config.h"
 #include "core/system_ports.h"
 
 namespace solibre::files {
@@ -33,11 +35,14 @@ struct WindowsConfig {
 
 constexpr int kSchemaVersion = 1;
 constexpr std::string_view kName = "windows";
+// The line a refused open says first, before the library's message.
+constexpr std::string_view kCannotKeepLead =
+    "files: cannot keep the windows config: ";
 // At most 8 windows, each folder's path of at most 1,024 bytes.
 constexpr std::uint32_t kMostWindows = 8;
 constexpr std::uint32_t kMostPathBytes = 1024;
 
-// The constraints come with config.h, which only the driver's header names.
+// The constraints come with config.h through its own headers.
 // NOLINTBEGIN(misc-include-cleaner)
 cfg::Schema<WindowsConfig> WindowsSchema() {
   const cfg::OneOf<SortName> sort_names{{SortName::kName, "name"},
@@ -91,13 +96,14 @@ Column ColumnOf(SortName name) {
 
 class ConfigWindows::Impl {
  public:
-  explicit Impl(ConfigDriver<WindowsConfig> opened)
-      : driver_(std::move(opened)) {}
+  explicit Impl(const cfg::Options &options)
+      : config_(cfg::Config<WindowsConfig>::OpenOrInMemory(
+            options, WindowsSchema(), kCannotKeepLead)) {}
 
-  [[nodiscard]] ConfigDriver<WindowsConfig> &Driver() { return driver_; }
+  [[nodiscard]] cfg::Config<WindowsConfig> &Held() { return config_; }
 
  private:
-  ConfigDriver<WindowsConfig> driver_;
+  cfg::Config<WindowsConfig> config_;
 };
 
 ConfigWindows::ConfigWindows(std::unique_ptr<Impl> impl)
@@ -106,20 +112,17 @@ ConfigWindows::ConfigWindows(std::unique_ptr<Impl> impl)
 ConfigWindows::~ConfigWindows() = default;
 
 ConfigWindows ConfigWindows::Open() {
-  return ConfigWindows(std::make_unique<Impl>(
-      ConfigDriver<WindowsConfig>::Open(kName, WindowsSchema())));
+  return ConfigWindows(
+      std::make_unique<Impl>(cfg::Options{.app = kFilesApp, .name = kName}));
 }
 
 ConfigWindows ConfigWindows::OpenAt(const std::string &socket_path) {
-  return ConfigWindows(
-      std::make_unique<Impl>(ConfigDriver<WindowsConfig>::OpenAt(
-          kName, WindowsSchema(), socket_path)));
+  return ConfigWindows(std::make_unique<Impl>(cfg::Options{
+      .app = kFilesApp, .name = kName, .socket_path = socket_path}));
 }
 
-double ConfigWindows::NowMs() { return ConfigDriver<WindowsConfig>::NowMs(); }
-
 std::vector<WindowRecord> ConfigWindows::Load() {
-  const WindowsConfig &held = impl_->Driver().Values();
+  const WindowsConfig &held = impl_->Held().Get();
   const std::size_t count =
       std::min({held.folders.size(), held.sorts.size(), held.descending.size(),
                 held.hidden.size()});
@@ -134,26 +137,26 @@ std::vector<WindowRecord> ConfigWindows::Load() {
 }
 
 void ConfigWindows::Store(std::vector<WindowRecord> records) {
-  WindowsConfig stored;
-  for (const WindowRecord &record : records) {
-    stored.folders.push_back(record.folder);
-    stored.sorts.push_back(SortNameOf(record.column));
-    stored.descending.push_back(record.descending);
-    stored.hidden.push_back(record.hidden);
-  }
-  impl_->Driver().Set(std::move(stored));
+  impl_->Held().Edit([&records](WindowsConfig &held) {
+    held = WindowsConfig{};
+    for (const WindowRecord &record : records) {
+      held.folders.push_back(record.folder);
+      held.sorts.push_back(SortNameOf(record.column));
+      held.descending.push_back(record.descending);
+      held.hidden.push_back(record.hidden);
+    }
+  });
 }
 
-void ConfigWindows::Dispatch() { impl_->Driver().Dispatch(); }
+void ConfigWindows::Dispatch() { impl_->Held().Dispatch(); }
 
-bool ConfigWindows::Synced() const { return impl_->Driver().Synced(); }
+bool ConfigWindows::Synced() const { return impl_->Held().Synced(); }
 
-void ConfigWindows::AwaitFirst(double deadline_ms) {
-  impl_->Driver().AwaitFirst(deadline_ms);
-}
+int ConfigWindows::EventFd() const { return impl_->Held().EventFd(); }
 
-void ConfigWindows::Flush(double deadline_ms) {
-  impl_->Driver().Flush(deadline_ms);
+void ConfigWindows::AwaitSynced(
+    std::chrono::steady_clock::time_point deadline) {
+  impl_->Held().AwaitSynced(deadline);
 }
 
 }  // namespace solibre::files

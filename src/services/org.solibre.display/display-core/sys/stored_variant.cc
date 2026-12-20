@@ -1,9 +1,6 @@
 #include "stored_variant.h"
 
-#include <poll.h>  // NOLINT(misc-include-cleaner): musl and glibc both have it.
-
-#include <algorithm>
-#include <cmath>
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <string>
@@ -12,8 +9,6 @@
 #include "config.h"
 #include "core/messages.h"
 #include "drawing/theme.h"
-#include "kit/clock.h"
-#include "output.h"
 
 namespace solibre::display {
 
@@ -41,34 +36,16 @@ cfg::Schema<VariantConfig> VariantSchema() {
   return *schema;
 }
 
-// Waits for `fd` to be readable for at most `wait_ms`.
-// NOLINTBEGIN(misc-include-cleaner)
-// poll.h is the header musl and glibc both have; the check wants glibc's
-// <sys/poll.h>.
-void WaitReadable(int fd, double wait_ms) {
-  pollfd wait{.fd = fd, .events = POLLIN, .revents = 0};
-  // Rounded up, so that less than a millisecond left does not spin.
-  const double rounded = std::ceil(std::max(wait_ms, 0.0));
-  static_cast<void>(::poll(&wait, 1, static_cast<int>(rounded)));
-}
-
-// The library's config for the variant when it opened, else nothing, after
-// printing why (R33).
-template <typename Opened>
-std::unique_ptr<cfg::Config<VariantConfig>> Kept(Opened opened) {
-  if (!opened.has_value()) {
-    PrintError(CannotKeepVariantMessage(opened.error().message));
-    return nullptr;
-  }
-  return std::make_unique<cfg::Config<VariantConfig>>(std::move(*opened));
-}
-// NOLINTEND(misc-include-cleaner)
-
 }  // namespace
 
 struct StoredVariant::Impl {
-  // Nothing after a refused `Open`.
-  std::unique_ptr<cfg::Config<VariantConfig>> config;
+  explicit Impl(const cfg::Options &options)
+      : config(cfg::Config<VariantConfig>::OpenOrInMemory(
+            options, VariantSchema(), CannotKeepVariantMessage({}))) {}
+
+  // The core's edge reads it directly; the struct is private to this file.
+  // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
+  cfg::Config<VariantConfig> config;
 };
 
 StoredVariant::StoredVariant(std::unique_ptr<Impl> impl)
@@ -77,60 +54,33 @@ StoredVariant::StoredVariant(std::unique_ptr<Impl> impl)
 StoredVariant::~StoredVariant() = default;
 
 StoredVariant StoredVariant::Open() {
-  auto impl = std::make_unique<Impl>();
-  impl->config =
-      Kept(cfg::Config<VariantConfig>::Open(kOptions, VariantSchema()));
-  return StoredVariant(std::move(impl));
+  return StoredVariant(std::make_unique<Impl>(kOptions));
 }
 
 StoredVariant StoredVariant::OpenAt(const std::string &socket_path) {
-  auto impl = std::make_unique<Impl>();
   cfg::Options options = kOptions;
   options.socket_path = socket_path;
-  impl->config =
-      Kept(cfg::Config<VariantConfig>::Open(options, VariantSchema()));
-  return StoredVariant(std::move(impl));
+  return StoredVariant(std::make_unique<Impl>(options));
 }
 
-void StoredVariant::AwaitFirst(double deadline_ms) {
-  if (!impl_->config) {
-    return;
-  }
-  cfg::Config<VariantConfig> &config = *impl_->config;
-  while (true) {
-    config.Dispatch();
-    const double left = deadline_ms - kit::NowMs();
-    if (config.Synced() || left <= 0) {
-      return;
-    }
-    WaitReadable(config.EventFd(), left);
-  }
+void StoredVariant::AwaitFirst(std::chrono::steady_clock::time_point deadline) {
+  impl_->config.AwaitSynced(deadline);
 }
 
-Variant StoredVariant::Current() const {
-  return impl_->config ? impl_->config->Get().variant : Variant::kLight;
-}
+Variant StoredVariant::Current() const { return impl_->config.Get().variant; }
 
-int StoredVariant::EventFd() const {
-  return impl_->config ? impl_->config->EventFd() : -1;
-}
+int StoredVariant::EventFd() const { return impl_->config.EventFd(); }
 
 void StoredVariant::Dispatch(const std::function<void(Variant)> &on_change) {
-  if (!impl_->config) {
-    return;
-  }
   const Variant before = Current();
-  impl_->config->Dispatch();
+  impl_->config.Dispatch();
   if (Current() != before) {
     on_change(Current());
   }
 }
 
 void StoredVariant::Store(Variant variant) {
-  if (!impl_->config) {
-    return;
-  }
-  impl_->config->Edit(
+  impl_->config.Edit(
       [variant](VariantConfig &values) { values.variant = variant; });
 }
 

@@ -59,7 +59,8 @@ nothing to lock. The cost is that you put the descriptor in your own event loop.
   all, or 48 counted for `app`.
 - When the service's socket answers, `Open` returns once your values have arrived,
   or after 1 second, whichever is first. When the socket is missing, it returns at
-  once and your values arrive later as a change event.
+  once and your values arrive later as a change event. `AwaitSynced` is the wait
+  an app makes on purpose, to a deadline it picks.
 - `Get()` cannot fail and does no I/O. Every bound key is valid.
 - While the service is down, `Open` and `Edit` still succeed. `Get()` serves the
   values you last received, or the defaults, with your edits applied. The library
@@ -86,3 +87,13 @@ comments or layout (R23 of the spec). Each file says so in its header comment.
   enforcement waits for apps to get identities of their own.
 - **Secrets never go in a config.** The files are readable by every app. A
   separate store will hold secrets.
+
+## Why the loop watch helper is in the library
+
+Every app that edits a Config must dispatch it when its descriptor is readable,
+and say so when it cannot. Written once in `config_watch.h`, over any loop that
+can watch a descriptor, the helper keeps that wiring out of each app, and out of
+the config edges, which may not name the toolkit. It names neither `config.h` nor
+the toolkit, so the library stays below the toolkit (ADR 0026). The toolkit's
+`Application` offers the borrowed form of `Watch` the helper needs, because the
+Config, not the loop, owns its descriptor (ADR 0028).

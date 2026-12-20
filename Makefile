@@ -800,7 +800,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(wildcard $(DESKTOP_SRC_DIR)/sys/*.cc)
     # Its `desktop scale 2` case also draws Files' window, so it also links
     # Files' views and core, whose headers it names from Files' folder.
-    CXX_INCLUDES_desktop-render = $(CXX_INCLUDES_demo-render) -I$(FILES_SRC_DIR)
+    CXX_INCLUDES_desktop-render = $(CXX_INCLUDES_demo-render) -I$(FILES_SRC_DIR) \
+        -I$(CONFIG_SRC_DIR)
     CXX_ALSO_desktop-render   = $(DESKTOP_VIEW_SOURCES) $(FILES_VIEW_SOURCES) \
         $(FILES_BROWSE_SOURCES) $(wildcard $(FILES_SRC_DIR)/core/*.cc) \
         $(CXX_ALSO_RENDER)
@@ -814,7 +815,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         files_window.cc files_menus.cc \
         properties_window.cc app_undo.cc turn_log.cc run_files.cc)
     CXX_INCLUDES_files-render = $(CXX_INCLUDES_demo-render) \
-        -I$(TOOLKIT_SRC_DIR)/tests -I$(TOOLKIT_SRC_DIR)/tests/api
+        -I$(TOOLKIT_SRC_DIR)/tests -I$(TOOLKIT_SRC_DIR)/tests/api \
+        -I$(CONFIG_SRC_DIR)
     CXX_ALSO_files-render     = $(FILES_VIEW_SOURCES) $(FILES_BROWSE_SOURCES) \
         $(CXX_ALSO_RENDER)
     CXX_LIBS_files-render     = $(CXX_LIBS_demo-render)
@@ -828,7 +830,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_INCLUDES_text-editor-render = $(CXX_INCLUDES_demo-render) \
         -I$(FILES_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/tests \
         -I$(TOOLKIT_SRC_DIR)/tests/api -I$(FILES_SRC_DIR)/tests/render \
-        -I$(DISPLAY_SRC_DIR)/tests/render
+        -I$(DISPLAY_SRC_DIR)/tests/render -I$(CONFIG_SRC_DIR)
     CXX_ALSO_text-editor-render = $(TEXT_EDITOR_VIEW_SOURCES) \
         $(FILES_BROWSE_SOURCES) $(CXX_ALSO_RENDER)
     CXX_LIBS_text-editor-render = $(CXX_LIBS_demo-render)

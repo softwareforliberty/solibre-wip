@@ -4,6 +4,7 @@
 #ifndef SOLIBRE_DISPLAY_DISPLAY_CORE_SYS_STORED_VARIANT_H_
 #define SOLIBRE_DISPLAY_DISPLAY_CORE_SYS_STORED_VARIANT_H_
 
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <string>
@@ -17,9 +18,8 @@ namespace solibre::display {
 class StoredVariant final : public VariantStore {
  public:
   /// Opens the config of the spec's Stored variant (R2). When the library
-  /// refuses, for any reason, prints R33's line and gives a stored variant
-  /// that is current at once in `light`, has no descriptor and stores
-  /// nothing.
+  /// refuses, for any reason, prints R33's line and gives an In-memory stored
+  /// variant: `light` at first, kept in memory only, with no descriptor.
   [[nodiscard]] static StoredVariant Open();
 
   /// As `Open`, to the config service at `socket_path`: the seam the tests use
@@ -33,9 +33,9 @@ class StoredVariant final : public VariantStore {
   StoredVariant &operator=(StoredVariant &&) = delete;
 
   /// Dispatches the config as its descriptor says until the values have
-  /// arrived from the service, or until `deadline_ms` on the monotonic clock
-  /// `kit::NowMs` reads: R3's wait. Returns at once when they have.
-  void AwaitFirst(double deadline_ms);
+  /// arrived from the service, or until `deadline`: R3's wait. Returns at once
+  /// when they have.
+  void AwaitFirst(std::chrono::steady_clock::time_point deadline);
 
   /// The variant the config holds now, `light` before any value has come.
   [[nodiscard]] Variant Current() const;
@@ -48,8 +48,8 @@ class StoredVariant final : public VariantStore {
   /// the variant for each change that did not come from `Store` (R6).
   void Dispatch(const std::function<void(Variant)> &on_change);
 
-  /// Keeps the variant in the config by an autosaved edit (R5); nothing after
-  /// a refused `Open`.
+  /// Keeps the variant in the config by an autosaved edit (R5); after a
+  /// refused `Open`, in memory only.
   void Store(Variant variant) override;
 
  private:

@@ -37,7 +37,7 @@ server reports calls the same switch with no requester and stores nothing
 the config library: it opens [Stored variant](spec.md#stored-variant-1)
 as the first step of `RunDisplay`, before the helpers are reached, so the
 library's reconnects overlap the core's start. Just before the model is
-made, `AwaitFirst` dispatches the config on its descriptor until
+made, `AwaitFirst` (Now: config R1: the Config's `AwaitSynced`) dispatches the config on its descriptor until
 `Synced()` (the values have arrived, R74 of config-service, as nothing has
 been edited yet) or until 1 second after the open, and the model is made
 in the variant it then holds. So the first frame and every first `theme`
@@ -206,7 +206,9 @@ Decisions, each with what wasn't chosen:
   that is current at once with `Current()` `light`, whose `Store` does
   nothing, has no descriptor to watch, and prints R33's line; `Session`
   alone then holds the variant in memory, as it always does);
-  `AwaitFirst(deadline)`; `Current() -> Variant`; `EventFd()`;
+  Now: config R3, R13: the refused `Open` gives an In-memory variant
+  from `Config::OpenOrInMemory`, which keeps what `Store` is given;
+  `AwaitFirst(std::chrono::steady_clock::time_point deadline)`; `Current() -> Variant`; `EventFd()`;
   `Dispatch(on_change)`, calling `on_change(Variant)` for each change from
   elsewhere; `Store` by an autosaved `Edit`. `display.cc` opens it first,
   awaits it before `RunOn` makes the model, and watches its descriptor.
@@ -382,6 +384,9 @@ Guides: the brief's; KDL, SVG and PAM have none (Q5).
     (`light`), a missing socket then a server, a refused write (the
     library's line, then no change heard), a refused `Open` (R33's line,
     `light`, `Store` changing nothing outside).
+    Now: config R5, R13: opened at the test socket through
+    `Options::socket_path`, not `detail::Internal`; a refused `Open` gives
+    an In-memory variant (`light`, then what `Store` kept) and R33's line.
   - `scene-rules`, `worker-core`: the rules; `scene_tree` (R13's `seen`),
     `interaction` (R12's click, Space, cancel, disabled, Tab, Enter not
     taken), `Animator` against a fake clock, `app_outbox` (newest
@@ -461,6 +466,8 @@ and seen to fail on a planted breach, before the code it covers.
   (spec Assumptions);
   `stored_variant.h` names none, so `core/` and `display.cc` see no
   config type.
+  Now: config R5, R6, R13: `sys/internal.h` is allowed in neither file;
+  both reach the library through `Options::socket_path` in `config.h`.
 - **The display core names two scene headers** (`display-escape`):
   unchanged.
 - **The toolkit's public headers are self-contained**
@@ -479,8 +486,7 @@ and seen to fail on a planted breach, before the code it covers.
 - **The helpers stay small** (Q4): `helper sizes` at 2,000, unchanged.
 - **No path literal:** the opengrep rule covers `<SS>`.
 - Outside each component, code and the component's tests use only its
-  entry points, as each component's Entry points line names; the one
-  exception is `test_stored_variant`'s `sys/internal.h`, above.
+  entry points, as each component's Entry points line names.
 
 ## Change log
 
@@ -491,3 +497,4 @@ and seen to fail on a planted breach, before the code it covers.
 | 2026-12-10 | Scene worker core | The worker keeps the variant its app was last told or asked for; a switch resolves its knob beside its track, and `Animator` gains `ShownPlace` | build batch 3: the design left how the knob moves and what R8 compares open |
 | 2026-12-10 | Toolkit | `NodeState::Flip` keeps a switch's state and serial, `Dispatch` tells the node only a changed state, `Environment` gains `theme`, and `ToolkitCore::Turn` skips each flip a later one of the node follows | build batch 4: the design left where R14's comparison and R32's skipping live open |
 | 2026-12-13 | Kind of software, Boundary rules | Paths moved by source-layout. Renamed by source-layout. | source-layout R14, R36. |
+| 2026-12-20 | Display core edge, Testing, Boundary rules | `Now: config R5, R13` lines: `OpenAt` sets `Options::socket_path`, no `sys/internal.h`; `AwaitFirst` takes a time point; a refused `Open` is an In-memory variant | config R13, R19. |

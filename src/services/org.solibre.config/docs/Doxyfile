@@ -6,6 +6,7 @@
 
 PROJECT_NAME           = "The config library"
 INPUT                  = src/services/org.solibre.config/config.h \
+                         src/services/org.solibre.config/config_watch.h \
                          src/services/org.solibre.config/core/types.h
 OUTPUT_DIRECTORY       = build/docs/org.solibre.config
 FILE_PATTERNS          = *.h

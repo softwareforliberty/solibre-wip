@@ -1,5 +1,6 @@
 #include "pins_config.h"
 
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -7,7 +8,8 @@
 #include <utility>
 #include <vector>
 
-#include "config_driver.h"
+#include "config.h"
+#include "core/files_ports.h"
 
 namespace solibre::files {
 
@@ -22,11 +24,14 @@ struct SidebarConfig {
 
 constexpr int kSchemaVersion = 1;
 constexpr std::string_view kName = "sidebar";
+// The line a refused open says first, before the library's message.
+constexpr std::string_view kCannotKeepLead =
+    "files: cannot keep the sidebar config: ";
 // At most 16 pinned folders, each path of at most 1,024 bytes (R19).
 constexpr std::uint32_t kMostPinned = 16;
 constexpr std::uint32_t kMostPathBytes = 1024;
 
-// The constraints come with config.h, which only the driver's header names.
+// The constraints come with config.h through its own headers.
 // NOLINTBEGIN(misc-include-cleaner)
 cfg::Schema<SidebarConfig> SidebarSchema() {
   auto schema =
@@ -43,13 +48,14 @@ cfg::Schema<SidebarConfig> SidebarSchema() {
 
 class ConfigPins::Impl {
  public:
-  explicit Impl(ConfigDriver<SidebarConfig> opened)
-      : driver_(std::move(opened)) {}
+  explicit Impl(const cfg::Options &options)
+      : config_(cfg::Config<SidebarConfig>::OpenOrInMemory(
+            options, SidebarSchema(), kCannotKeepLead)) {}
 
-  [[nodiscard]] ConfigDriver<SidebarConfig> &Driver() { return driver_; }
+  [[nodiscard]] cfg::Config<SidebarConfig> &Held() { return config_; }
 
  private:
-  ConfigDriver<SidebarConfig> driver_;
+  cfg::Config<SidebarConfig> config_;
 };
 
 ConfigPins::ConfigPins(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
@@ -57,35 +63,32 @@ ConfigPins::ConfigPins(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 ConfigPins::~ConfigPins() = default;
 
 ConfigPins ConfigPins::Open() {
-  return ConfigPins(std::make_unique<Impl>(
-      ConfigDriver<SidebarConfig>::Open(kName, SidebarSchema())));
+  return ConfigPins(
+      std::make_unique<Impl>(cfg::Options{.app = kFilesApp, .name = kName}));
 }
 
 ConfigPins ConfigPins::OpenAt(const std::string &socket_path) {
-  return ConfigPins(std::make_unique<Impl>(ConfigDriver<SidebarConfig>::OpenAt(
-      kName, SidebarSchema(), socket_path)));
+  return ConfigPins(std::make_unique<Impl>(cfg::Options{
+      .app = kFilesApp, .name = kName, .socket_path = socket_path}));
 }
 
-double ConfigPins::NowMs() { return ConfigDriver<SidebarConfig>::NowMs(); }
-
 std::vector<std::string> ConfigPins::Pinned() {
-  return impl_->Driver().Values().pinned;
+  return impl_->Held().Get().pinned;
 }
 
 void ConfigPins::Store(std::vector<std::string> paths) {
-  impl_->Driver().Set(SidebarConfig{.pinned = std::move(paths)});
+  impl_->Held().Edit(
+      [&paths](SidebarConfig &held) { held.pinned = std::move(paths); });
 }
 
-void ConfigPins::Dispatch() { impl_->Driver().Dispatch(); }
+void ConfigPins::Dispatch() { impl_->Held().Dispatch(); }
 
-bool ConfigPins::Synced() const { return impl_->Driver().Synced(); }
+bool ConfigPins::Synced() const { return impl_->Held().Synced(); }
 
-void ConfigPins::AwaitFirst(double deadline_ms) {
-  impl_->Driver().AwaitFirst(deadline_ms);
-}
+int ConfigPins::EventFd() const { return impl_->Held().EventFd(); }
 
-void ConfigPins::Flush(double deadline_ms) {
-  impl_->Driver().Flush(deadline_ms);
+void ConfigPins::AwaitSynced(std::chrono::steady_clock::time_point deadline) {
+  impl_->Held().AwaitSynced(deadline);
 }
 
 }  // namespace solibre::files

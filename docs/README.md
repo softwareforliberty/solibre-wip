@@ -89,6 +89,7 @@ Why the system is built as it is, one record for each decision, in `adr/`:
 - [0025 Undo is a toolkit stack; text history stays in the worker](adr/0025-undo-is-a-toolkit-stack-text-history-stays-in-the-worker.md)
 - [0026 The memory port and the owned descriptor are toolkit headers](adr/0026-the-memory-port-and-owned-descriptor-are-toolkit-headers.md)
 - [0027 The scene worker builds pop-up menus from their items](adr/0027-the-scene-worker-builds-pop-up-menus-from-their-items.md)
+- [0028 Application::Watch also borrows a plain descriptor](adr/0028-application-watch-also-borrows-a-plain-descriptor.md)
 
 ## Specs
 
@@ -96,6 +97,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 
 - [audit-fixes](specs/audit-fixes/)
 - [blockdev-failed-path](specs/blockdev-failed-path/)
+- [config](specs/config/)
 - [config-service](specs/config-service/)
 - [console-shell](specs/console-shell/)
 - [desktop](specs/desktop/)

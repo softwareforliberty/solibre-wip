@@ -55,17 +55,11 @@ struct Ports {
 
 class FilesMain : private FilesWindow::Owner {
  public:
-  /// Does the config's work that is due and gives whether the service holds
-  /// what the configs hold.
-  using Pump = std::function<bool()>;
   /// Runs at the start of each handler (Q2); may be empty.
   using Mark = std::function<void()>;
 
-  /// Files over a connected `application`, on `ports`. `pump` is called after
-  /// each edit of the pins or the windows, at 100 ms and then every doubling
-  /// to at most 5 seconds while it gives false (design: The config).
-  FilesMain(toolkit::Application &application, const Ports &ports, Pump pump,
-            Mark mark);
+  /// Files over a connected `application`, on `ports`.
+  FilesMain(toolkit::Application &application, const Ports &ports, Mark mark);
   FilesMain(const FilesMain &) = delete;
   FilesMain &operator=(const FilesMain &) = delete;
   FilesMain(FilesMain &&) = delete;
@@ -109,14 +103,11 @@ class FilesMain : private FilesWindow::Owner {
       const FilesWindow &window);
   [[nodiscard]] MenuFacts FactsOf(FilesWindow *target);
   void UpdateMenus();
-  void Edited();
-  void Dispatch();
   void Marked() const;
 
   toolkit::Application *application_;
   Ports ports_;
   Places places_;
-  Pump pump_;
   Mark mark_;
   AppUndo undo_;
   Operations operations_;
@@ -131,8 +122,6 @@ class FilesMain : private FilesWindow::Owner {
   // until it is answered.
   toolkit::DialogHandle empty_trash_;
   std::map<WindowId, WindowRecord> recorded_;
-  int dispatch_delay_ms_ = 0;
-  bool dispatch_due_ = false;
 };
 
 }  // namespace solibre::files

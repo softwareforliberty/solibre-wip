@@ -323,14 +323,14 @@ rule_regex() {
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+(<|"[^"]*/'
       printf '|"(main\\.(cc|h)|files_(window|main)\\.h)")'
       ;;
-    # Only the config driver names the config library (files-app R33): an
-    # include of config.h or sys/internal.h, of the driver's header or of the
-    # loop watch helper's, which rule_allowed takes out for the files that may.
+    # Only the config edges name the config library (files-app R33): an
+    # include of config.h or sys/internal.h, or of the loop watch helper's,
+    # which rule_allowed takes out for the files that may.
     # sys/internal.h is allowed in none: the tests reach a scripted service
     # through Options::socket_path in config.h (config R5, R6).
     files-config-include)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"]'
-      printf '([^>"]*/)?(config|internal|config_driver|config_watch)\\.h[>"]'
+      printf '([^>"]*/)?(config|internal|config_watch)\\.h[>"]'
       ;;
     # Only the record edge names the KDL parser (files-app R33).
     files-kdl-include)
@@ -572,16 +572,11 @@ rule_allowed() {
         *) ;;
       esac
       ;;
-    # config.h and sys/internal.h in the driver's header alone; the driver's
-    # header in the two config edges and the driver's test.
+    # config.h in the two config edges alone; sys/internal.h in none.
     files-config-include)
       case "$2" in
-        */browse/sys/config_driver.h)
+        */browse/sys/pins_config.cc | */sys/windows_config.cc)
           printf 'include[[:space:]]+[<"]([^>"]*/)?config\\.h[>"]'
-          ;;
-        */browse/sys/pins_config.cc | */sys/windows_config.cc | \
-          */tests/*/test_config_driver.cc)
-          printf 'include[[:space:]]+[<"]([^>"]*/)?config_driver\\.h[>"]'
           ;;
         # The loop watch helper's header: the two apps' run files and main.cc,
         # and the tests of the run files and of the helper.
@@ -1045,7 +1040,7 @@ toolkit_allowed() {
 # core/ names standard headers; one in sys/ also system headers,
 # <solibre/paths.h>, core/ and Files' browse/sys/folders.h (Files' own core and
 # Text Editor's core also Files' browse core entry headers, which are pure, and
-# Files' sys/ also in windows_config.cc alone browse/sys/config_driver.h);
+# Files' sys/ too);
 # main.cc the public API, core/, sys/, the browse entry headers and the
 # browse/sys entry headers; Files' browse/ folder list the public API and its
 # own core/; any other the public API, core/ and the browse entry headers. A
@@ -1084,16 +1079,7 @@ app_allowed() {
       printf '|<solibre/toolkit/owned_fd\\.h>'
       printf '|%s|%s|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>' \
         "${browse_core}" "${folders}"
-      case "$1" in
-        */sys/windows_config.cc) printf '|"browse/sys/config_driver\\.h"' ;;
-        *) ;;
-      esac
       printf ')'
-      ;;
-    */browse/sys/config_driver.h)
-      printf 'include[[:space:]]+(%s|%s|<solibre/paths\\.h>|"core/[^"/]*"' \
-        "${std}" "${own}"
-      printf '|%s|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>)' "${folders}"
       ;;
     */sys/*)
       printf 'include[[:space:]]+(%s|%s|<solibre/paths\\.h>|"core/[^"/]*"' \

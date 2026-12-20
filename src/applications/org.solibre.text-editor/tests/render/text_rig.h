@@ -35,7 +35,8 @@ struct TextRig : solibre::files::testing::DocumentAppRig {
   std::function<int(const solibre::toolkit::Say &)> Starter() {
     return [this](const solibre::toolkit::Say &say) {
       return RunTextEditor(
-          joined.application, files, folders, pins_, [] {},
+          joined.application, files, folders, pins_,
+          {.name = "sidebar", .descriptor = -1, .dispatch = {}},
           solibre::files::testing::kHome, kIcons,
           solibre::toolkit::HeapMemory(), say);
     };

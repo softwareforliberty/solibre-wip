@@ -1,7 +1,6 @@
 #include "files_main.h"
 
 #include <algorithm>
-#include <chrono>
 #include <cstddef>
 #include <memory>
 #include <optional>
@@ -28,21 +27,13 @@
 
 namespace solibre::files {
 
-namespace {
-
-// The config is dispatched this soon after an edit, then each time twice as
-// late while it isn't synced, to at most 5 seconds (design: The config).
-constexpr int kFirstDispatchMs = 100;
-constexpr int kMostDispatchMs = 5000;
-
-}  // namespace
+namespace {}  // namespace
 
 FilesMain::FilesMain(toolkit::Application &application, const Ports &ports,
-                     Pump pump, Mark mark)
+                     Mark mark)
     : application_(&application),
       ports_(ports),
       places_(ports.places),
-      pump_(std::move(pump)),
       mark_(std::move(mark)),
       undo_(application),
       operations_(ports.files, ports.records, ports.clock, places_, undo_),
@@ -128,7 +119,6 @@ void FilesMain::WindowClosed(FilesWindow &window) {
   app_.Closed(id);
   recorded_.erase(id);
   windows_.erase(id);
-  Edited();
   UpdateMenus();
 }
 
@@ -145,7 +135,6 @@ void FilesMain::WindowChanged(FilesWindow &window) {
   if (known == recorded_.end() || !(known->second == record)) {
     recorded_[window.Id()] = record;
     records_.Changed(window.Id(), record);
-    Edited();
   }
   if (&window == Target()) {
     UpdateMenus();
@@ -305,7 +294,6 @@ void FilesMain::PinsChanged() {
   for (const auto &[id, window] : windows_) {
     window->SetPins(pins_.List());
   }
-  Edited();
 }
 
 // What Add to Sidebar would pin and Remove from Sidebar unpin.
@@ -489,29 +477,6 @@ MenuFacts FilesMain::FactsOf(FilesWindow *target) {
 void FilesMain::UpdateMenus() {
   state_ = MenuStateOf(FactsOf(Target()));
   menus_.Apply(state_);
-}
-
-// A pin or a record changed: the config is dispatched soon (design: The
-// config), and again later while the service doesn't hold it.
-void FilesMain::Edited() {
-  if (dispatch_due_ || !pump_) {
-    return;
-  }
-  dispatch_due_ = true;
-  dispatch_delay_ms_ = kFirstDispatchMs;
-  application_->After(std::chrono::milliseconds(dispatch_delay_ms_),
-                      [this] { Dispatch(); });
-}
-
-void FilesMain::Dispatch() {
-  Marked();
-  if (pump_()) {
-    dispatch_due_ = false;
-    return;
-  }
-  dispatch_delay_ms_ = std::min(dispatch_delay_ms_ * 2, kMostDispatchMs);
-  application_->After(std::chrono::milliseconds(dispatch_delay_ms_),
-                      [this] { Dispatch(); });
 }
 
 }  // namespace solibre::files

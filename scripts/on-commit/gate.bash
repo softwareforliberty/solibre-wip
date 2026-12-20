@@ -497,9 +497,9 @@ check_rules() {
   mapfile -t files_app_files < <(source_files "${FILES_DIR}/*")
   mapfile -t text_editor_files < <(source_files "${TEXT_EDITOR_DIR}/*")
   mapfile -t system_settings_files < <(source_files "${SYSTEM_SETTINGS_DIR}/*")
-  # Files' and Text Editor's sources and tests, which only the config driver,
-  # its two edges and its test may let name the config library, and only the
-  # record edge and its test the KDL parser (files-app R33).
+  # Files' and Text Editor's sources and tests, which only the two config edges
+  # and the loop watch helper's users may let name the config library, and
+  # only the record edge and its test the KDL parser (files-app R33).
   files_config_files=("${files_app_files[@]}" "${text_editor_files[@]}")
   mapfile -t -O "${#files_config_files[@]}" files_config_files < <(
     files "${FILES_DIR}/tests/*.cc" "${FILES_DIR}/tests/*.h" \
@@ -671,7 +671,7 @@ check_rules() {
     scripts/on-commit/1-rules/lib/check-lines.sh window-kind-frame "${display_files[@]}"
   host_check 'the cross tests are built in one place' \
     scripts/on-commit/1-rules/lib/check-lines.sh cross-tests Makefile
-  host_check 'only the config driver and its edges name the config library' \
+  host_check 'only the config edges name the config library' \
     scripts/on-commit/1-rules/lib/check-lines.sh files-config-include "${files_config_files[@]}"
   host_check 'only the trash record edge names the KDL parser' \
     scripts/on-commit/1-rules/lib/check-lines.sh files-kdl-include "${files_config_files[@]}"

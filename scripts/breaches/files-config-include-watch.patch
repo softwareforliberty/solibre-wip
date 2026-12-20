@@ -1,5 +1,5 @@
 Rule: config_watch.h is for the apps' run files, main.cc and their tests alone
-Fails with: ==> only the config driver and its edges name the config library failed (
+Fails with: ==> only the config edges name the config library failed (
 Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/applications/org.solibre.files/breach.cc b/src/applications/org.solibre.files/breach.cc
 new file mode 100644

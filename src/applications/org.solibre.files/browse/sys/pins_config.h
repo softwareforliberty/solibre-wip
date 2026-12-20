@@ -1,10 +1,11 @@
 // The pinned folders as the `sidebar` config of `org.solibre.files` keeps them
-// (files-app R19, R20, Files config): the schema's mapping over the config
-// driver, which this header hides behind `Impl`. Files and Text Editor's Save
-// and Open windows both open it, with this one schema.
+// (files-app R19, R20, Files config): the schema's mapping over a config
+// library `Config`, which this header hides behind `Impl`. Files and Text
+// Editor's Save and Open windows both open it, with this one schema.
 #ifndef SOLIBRE_FILES_SYS_PINS_CONFIG_H_
 #define SOLIBRE_FILES_SYS_PINS_CONFIG_H_
 
+#include <chrono>
 #include <memory>
 #include <string>
 #include <vector>
@@ -18,7 +19,8 @@ namespace solibre::files {
 class ConfigPins final : public PinStore {
  public:
   /// Opens the config `sidebar` of `org.solibre.files`. When the library
-  /// refuses, says so on standard error and keeps the paths in memory only.
+  /// refuses, says so on standard error in a `files: cannot keep the sidebar
+  /// config: ` line and keeps the paths in memory only.
   [[nodiscard]] static ConfigPins Open();
 
   /// As `Open`, to the config service at `socket_path`: the seam the tests use
@@ -31,10 +33,6 @@ class ConfigPins final : public PinStore {
   ConfigPins(ConfigPins &&) = delete;
   ConfigPins &operator=(ConfigPins &&) = delete;
 
-  /// The time `AwaitFirst` and `Flush` take their deadlines in: milliseconds
-  /// on the steady clock.
-  [[nodiscard]] static double NowMs();
-
   /// The paths last heard from the service or stored, in order: a plain read,
   /// which does no I/O.
   [[nodiscard]] std::vector<std::string> Pinned() override;
@@ -46,13 +44,15 @@ class ConfigPins final : public PinStore {
 
   /// Does the work that is due, without blocking.
   void Dispatch();
-  /// Whether the service holds what the config holds.
+  /// Whether the service holds what the config holds. Always true for the
+  /// In-memory config of a refused open.
   [[nodiscard]] bool Synced() const;
-  /// Dispatches until the paths have arrived, or until `deadline_ms` on the
-  /// clock of `NowMs`.
-  void AwaitFirst(double deadline_ms);
-  /// Dispatches until the service has every store, or until `deadline_ms`.
-  void Flush(double deadline_ms);
+  /// A descriptor that is readable while `Dispatch` has work; -1 for the
+  /// In-memory config of a refused open.
+  [[nodiscard]] int EventFd() const;
+  /// Dispatches until the service holds the config, the paths that have
+  /// arrived and every store, or until `deadline`.
+  void AwaitSynced(std::chrono::steady_clock::time_point deadline);
 
  private:
   class Impl;

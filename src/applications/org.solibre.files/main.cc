@@ -2,6 +2,8 @@
 // It reads its two configs, connects through the toolkit, opens the windows
 // it remembers and runs the event loop until it quits, then writes what the
 // config service has not yet got.
+#include <array>
+#include <chrono>
 #include <cstdio>
 #include <string>
 
@@ -10,6 +12,7 @@
 #include "browse/core/places.h"
 #include "browse/sys/folders.h"
 #include "browse/sys/pins_config.h"
+#include "config_watch.h"
 #include "files_main.h"
 #include "run_files.h"
 #include "sys/file_system.h"
@@ -19,8 +22,8 @@
 namespace {
 
 // How long Files waits for its configs at its start, and for the service to
-// take what they hold after the loop ends, in milliseconds.
-constexpr double kAwaitMs = 1000;
+// take what they hold after the loop ends.
+constexpr std::chrono::seconds kAwait{1};
 
 }  // namespace
 
@@ -38,9 +41,9 @@ int main() {
   ConfigPins pins = ConfigPins::Open();
   ConfigWindows windows = ConfigWindows::Open();
   // Both configs wait for the one deadline, a second after they opened.
-  const double deadline = ConfigPins::NowMs() + kAwaitMs;
-  pins.AwaitFirst(deadline);
-  windows.AwaitFirst(deadline);
+  const auto deadline = std::chrono::steady_clock::now() + kAwait;
+  pins.AwaitSynced(deadline);
+  windows.AwaitSynced(deadline);
   const int status = solibre::files::RunFiles(
       application,
       solibre::files::Ports{.folders = folders,
@@ -50,16 +53,19 @@ int main() {
                             .pins = pins,
                             .windows = windows,
                             .places = places},
-      [&pins, &windows] {
-        pins.Dispatch();
-        windows.Dispatch();
-        return pins.Synced() && windows.Synced();
-      },
+      std::array<solibre::config::WatchedConfig, 2>{
+          {{.name = "sidebar",
+            .descriptor = pins.EventFd(),
+            .dispatch = [&pins] { pins.Dispatch(); }},
+           {.name = "windows",
+            .descriptor = windows.EventFd(),
+            .dispatch = [&windows] { windows.Dispatch(); }}}},
       [](const std::string &line) {
         std::fputs((line + "\n").c_str(), stderr);
       });
-  const double end = ConfigPins::NowMs() + kAwaitMs;
-  pins.Flush(end);
-  windows.Flush(end);
+  // The service takes what the configs hold, for at most a second more.
+  const auto end = std::chrono::steady_clock::now() + kAwait;
+  pins.AwaitSynced(end);
+  windows.AwaitSynced(end);
   return status;
 }

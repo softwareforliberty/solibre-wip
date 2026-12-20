@@ -6,20 +6,30 @@
 
 // jscpd:ignore-start (each test names the symbols it uses)
 #include <string>
+#include <vector>
 
 #include <solibre/toolkit/memory.h>
 
 #include "../../../../../tests/support/check.h"
+#include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../libraries/org.solibre.toolkit/tests/api/harness.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/api/run_cases.h"
+#include "../../../../libraries/org.solibre.toolkit/tests/fake_platform.h"
 #include "../../../org.solibre.files/tests/render/fakes.h"
+#include "config_watch.h"
 #include "fake_document_files.h"
+#include "protocol/app.h"
 #include "solibre/toolkit/application.h"
 
 namespace {
 
+using solibre::config::WatchedConfig;
+using solibre::display::protocol::app::CreateWindow;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::FakePins;
 using solibre::files::testing::kHome;
+using solibre::files::testing::Pipe;
+using solibre::testing::Expect;
 using solibre::texteditor::RunTextEditor;
 using solibre::toolkit::Application;
 using solibre::toolkit::HeapMemory;
@@ -29,18 +39,26 @@ using solibre::toolkit::testing::ExpectSaysWhenItCannotMakeTheWindow;
 using solibre::toolkit::testing::ExpectSaysWhenThereIsNoDisplay;
 using solibre::toolkit::testing::ExpectSaysWhyTheConnectionFailed;
 using solibre::toolkit::testing::FakeFiles;
+using solibre::toolkit::testing::Handshake;
+using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::RunOutcome;
+using solibre::toolkit::testing::SentOf;
 // jscpd:ignore-end
 
-RunOutcome RunTheEditor(Application &application) {
+RunOutcome RunTheEditorWatching(Application &application,
+                                const WatchedConfig &sidebar) {
   FakeFiles files;
   FakeFolders folders;
   FakePins pins;
   RunOutcome outcome;
-  outcome.status = RunTextEditor(
-      application, files, folders, pins, [] {}, kHome, "/icons", HeapMemory(),
-      [&outcome](const std::string &line) { outcome.lines.push_back(line); });
+  outcome.status = RunTextEditor(application, files, folders, pins, sidebar,
+                                 kHome, "/icons", HeapMemory(), outcome.Sink());
   return outcome;
+}
+
+RunOutcome RunTheEditor(Application &application) {
+  return RunTheEditorWatching(
+      application, {.name = "sidebar", .descriptor = -1, .dispatch = {}});
 }
 
 // Covers: text-editor R29, Messages: with no display to connect to Text Editor
@@ -72,6 +90,29 @@ void TestItOpensAnUntitledWindowAndSaysNothingWhenTheConnectionEndsInOrder() {
                                                                  "Untitled");
 }
 
+// Covers: text-editor R8, R10: a watch the loop refuses is said as one line,
+// the app opens its window and runs on, and nothing dispatches the config.
+void TestItSaysWhenItCannotWatchTheSidebarConfigAndRunsOn() {
+  Harness ended;
+  ended.Platform().script.push_back(Handshake());
+  // The loop refuses a descriptor that is watched already.
+  const Pipe taken;
+  auto held = ended.App().Watch(taken.Descriptor(), [] {});
+  Expect(held.has_value());
+  int dispatches = 0;
+
+  const RunOutcome outcome = RunTheEditorWatching(
+      ended.App(), {.name = "sidebar",
+                    .descriptor = taken.Descriptor(),
+                    .dispatch = [&dispatches] { ++dispatches; }});
+
+  Expect(outcome.status == 1);
+  Expect(outcome.lines == std::vector<std::string>{
+                              "text-editor: cannot watch the sidebar config"});
+  Expect(SentOf<CreateWindow>(ended.Platform()).size() == 1);
+  Expect(dispatches == 0);
+}
+
 }  // namespace
 
 int main() {
@@ -79,5 +120,6 @@ int main() {
   TestItSaysWhenItCannotMakeTheWindow();
   TestItSaysWhyTheConnectionFailed();
   TestItOpensAnUntitledWindowAndSaysNothingWhenTheConnectionEndsInOrder();
+  TestItSaysWhenItCannotWatchTheSidebarConfigAndRunsOn();
   return check_status();
 }

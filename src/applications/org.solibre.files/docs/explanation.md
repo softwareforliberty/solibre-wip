@@ -50,8 +50,8 @@ a click or a menu pick, closes the field and renames nothing.
 
 Files keeps your pinned folders in its `sidebar` config and its open windows, each with
 its folder, sort and hidden choice, in its `windows` config. The configs are sent to
-the config service a moment after a change, again with a wait while the service has
-not taken them, and once more as Files quits. Text Editor's Save and Open windows read
+the config service by the config library as soon as the loop is idle again, and once
+more as Files quits, for at most a second. Text Editor's Save and Open windows read
 the same `sidebar` config, so they show your pinned folders too.
 
 ## Why the list builds only the rows it shows

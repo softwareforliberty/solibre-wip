@@ -129,6 +129,38 @@ its current connection and the service has answered every write you sent. It is
 false before the values arrive, while the service can't be reached and while a
 merged send is due. Unsaved edits don't make it false.
 
+## Open a config that never fails
+
+`Config<T>::OpenOrInMemory(options, schema, lead)` gives a Config whatever
+happens. When `Open` would refuse, it writes `lead`, the refusal's message and a
+newline to standard error in one write, and gives an In-memory Config instead:
+it keeps its values and its own edits in memory, makes no connection, is always
+`Synced()`, has `EventFd()` of -1, and `Dispatch` calls no listener.
+
+```cpp
+auto config = Config<PaintSettings>::OpenOrInMemory(
+    {.app = "org.solibre.paint", .name = "settings"}, *schema,
+    "paint: cannot keep the settings config: ");
+```
+
+## Wait until the service holds your values
+
+`config->AwaitSynced(deadline)`, with a `std::chrono::steady_clock` time point,
+dispatches until `Synced()` or the deadline. It is for the start of a program, to
+wait for the first values, and for its end, to wait for the last edits to be
+answered. It never blocks past the deadline, and a signal does not end it early.
+
+## Test against a socket of your own
+
+Set `Options::socket_path` to the path of a socket, such as a scripted service
+in a test, and `Open` and `OpenOrInMemory` connect there instead of to the
+service's own. A path with no socket is an unreachable service.
+
+```cpp
+config::Options options{.app = "org.solibre.paint", .name = "settings"};
+options.socket_path = socket;
+```
+
 ## React to a hand edit
 
 The file is KDL v2 and people may edit it:

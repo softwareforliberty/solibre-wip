@@ -10,9 +10,14 @@
 #include <expected>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace solibre::files {
+
+/// The app id of Files' configs, which Text Editor's Save and Open windows
+/// open `sidebar` under too.
+inline constexpr std::string_view kFilesApp = "org.solibre.files";
 
 /// What an entry of a folder is, as Files tells it.
 enum class Kind : std::uint8_t { kFolder, kDocument, kLink, kOther };

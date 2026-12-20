@@ -81,8 +81,8 @@ Alternatives considered:
     std::function<void()> dispatch; }`: a config's name for the line, its
     descriptor (-1 for an In-memory Config), and its dispatch.
   - `concept EventLoop<L>`: `l.Watch(int, std::function<void()>)` gives a
-    result with `has_value()` whose value is a move-only handle that ends
-    the watch when destroyed (the toolkit's `Application` with
+    result with `has_value()` whose value is a move-constructible handle
+    that ends the watch when destroyed (the toolkit's `Application` with
     `std::expected<DescriptorWatch, Error>` is one).
   - `template <EventLoop L> class ConfigWatches`: `ConfigWatches(L &,
     std::string_view app, std::span<const WatchedConfig>,
@@ -357,4 +357,5 @@ In `scripts/on-commit/1-rules/lib/check-lines.sh`, each with a breach in
 | 2026-12-20 | Ports; Files' app; Text Editor; Save and Open windows | `PinStore::OnChanged`, `Pins::Reload`, `PinsHeard`, `FolderChooser::PinsChanged` and their tests removed | Spec R14 to R16 removed (user, 2026-12-20); also answers design-1 architecture-reviewer 2 |
 | 2026-12-20 | Config library; Config watches | `ConfigWatches` moves from Files' `browse/` into the library's `config_watch.h`, a template over the event loop; rules and tests follow | Spec R20 (user, 2026-12-20; design-1 architecture-reviewer 1) |
 | 2026-12-20 | Boundary rules | `Now:` lines added for config-service's C++ API and "no test hook", and system-settings' spec Assumptions and design entries; `docs/README.md` entries | design-1 project-docs-reviewer 1 to 3 |
+| 2026-12-20 | Config library; Config watches | `EventLoop` needs a move-constructible handle, not a movable one | Build batch 1: the toolkit's `DescriptorWatch` has no move assignment, and the helper needs only to move a handle into its list |
 | 2026-12-20 | Kind of software | "desktop apps" | Glossary's App entry (design-1 project-docs-reviewer 4) |

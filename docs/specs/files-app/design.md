@@ -67,11 +67,25 @@ enforce one app's configs per app (config-service R43): the task that adds
 that enforcement must grant Text Editor this config or move the pins to a
 shared app id; Text Editor's explanation page says so.
 
+Now: config R8, R9, R10: the pump is gone too. Files' `RunFiles` and Text
+Editor's `RunTextEditor` make a `config::ConfigWatches<toolkit::Application>`
+in their start callbacks, so each config's descriptor is watched on the
+loop; no `After` timer, no `Edited` and no backoff remain, and Text Editor
+reads the pins as they stand when a Save or Open window opens.
+
+Now: config R7, R11, R12, R17: `ConfigDriver` is gone. `ConfigPins` and
+`ConfigWindows` each hold a `Config<T>` opened with `OpenOrInMemory`,
+whose lead is `files: cannot keep the <name> config: `, and delegate
+`Dispatch`, `Synced`, `EventFd` and `AwaitSynced` to it; `main.cc` waits
+both to one deadline of `steady_clock::now() + 1s` before it connects, and
+to a new 1-second deadline after `RunFiles`. A refused open keeps its
+values in the Config, in memory (config R3, R4).
+
 **Pins reach views as values.** `PinStore::Pinned()` is a plain read.
 `Pins` in Files' core owns the list; `FilesMain` gives each window's
 `Browser` the list at its start and at each change (R19), and Text
-Editor's `editor_main` pumps the config, then gives the list to each Save
-or Open window as it opens. No view calls a port.
+Editor's `editor_main` gives the list to each Save or Open window as it
+opens. No view calls a port.
 
 **Fields and focus.** A row's button can't hold a field, so each built row
 is a `Row` holder whose one child is the row's button; a rename swaps that
@@ -133,6 +147,9 @@ Not chosen:
     through `detail::Internal`, behind `OpenAt` (Boundary rules), until a
     public test seam in `config.h`, opening the library at a given socket,
     replaces it.
+    Now: config R5, R6, R17: the public test seam, `Options::socket_path`,
+    has replaced it; `config_driver.h` and its `detail::Internal` use are
+    gone.
 
 ### Schemas: `<D>/protocol/`
 
@@ -223,24 +240,19 @@ Not chosen:
 
 ### Folder list edge: `<B>/sys/`
 
-- **Job:** the ports of `<B>/core` on the system; the `sidebar` config;
-  driving the config library for both apps.
-- **Depends on:** `<B>/core`, the system; `<CF>/config.h` and its
-  `sys/internal.h` in `config_driver.h` alone.
+- **Job:** the ports of `<B>/core` on the system; the `sidebar` config.
+- **Depends on:** `<B>/core`, the system; `<CF>/config.h` in
+  `pins_config.cc` alone.
 - **Interface:** `folders.h`: `SysFolders` gives `modified` and `mode` from
   the `fstatat` it makes, and `Count` from `getdents` with no `stat`;
   `SysClock`; `TrashFolder()` from `<solibre/paths.h>`.
-  `config_driver.h`: `ConfigDriver<T>`, the one holder of the library's
-  plumbing for a config of struct `T`: `Open(name, schema)` and
-  `OpenAt(name, schema, socket_path)` (the tests' seam, through
-  `detail::Internal`), a refused open holding the values in memory only;
-  `Values()`, `Set(T)`, `Dispatch()`, `Synced()`, `AwaitFirst(deadline)`,
-  `Flush(deadline)`. `pins_config.h`: `ConfigPins : PinStore`, the
-  `sidebar` schema's mapping over a driver behind its `Impl`: `Open()`,
-  `OpenAt(socket_path)`, `Pinned()` (a plain read), `Store`, and the
-  driver's `Dispatch()`, `Synced()`, `AwaitFirst`, `Flush`.
-- **Entry points:** `folders.h`, `pins_config.h`; `config_driver.h` for
-  `<F>/sys/windows_config.cc` alone.
+  `pins_config.h`: `ConfigPins : PinStore`, the `sidebar` schema's mapping
+  over a `Config<SidebarConfig>` behind its `Impl`: `Open()`,
+  `OpenAt(socket_path)` (the tests' seam, through `Options::socket_path`),
+  `Pinned()` (a plain read), `Store`, and the Config's `Dispatch()`,
+  `Synced()`, `EventFd()`, `AwaitSynced(deadline)`; a refused open keeps the
+  paths in memory (config R3).
+- **Entry points:** `folders.h`, `pins_config.h`.
 
 ### Folder list views: `<B>/`
 
@@ -337,15 +349,15 @@ Not chosen:
 
 - **Job:** the ports of `<F>/core` on the system; the `windows` config.
 - **Depends on:** `<F>/core`, `<B>/core`'s entry points, the system,
-  `<solibre/paths.h>`; `kdl.h` in `trash_records.cc` alone,
-  `browse/sys/config_driver.h` in `windows_config.cc` alone.
+  `<solibre/paths.h>`; `kdl.h` in `trash_records.cc` alone, `config.h` in
+  `windows_config.cc` alone.
 - **Interface:** `file_system.h`: `SysFileSystem` with `*at` calls, every
   one with `AT_SYMLINK_NOFOLLOW` or `O_NOFOLLOW` but `Resolve`
   (`realpath`), `Copy` with `copy_file_range`, `readlinkat` and
   `symlinkat`. `trash_records.h`: `SysTrashRecords`, reading at most 4 KiB
   and one byte more, writing mode 0600. `windows_config.h`:
   `ConfigWindows : WindowStore`, the `windows` schema's mapping over a
-  `ConfigDriver` behind its `Impl`, with `ConfigPins`' calls.
+  `Config<WindowsConfig>` behind its `Impl`, with `ConfigPins`' calls.
 - **Entry points:** the three headers, for `main.cc` and the tests.
 
 ### Files views: `<F>/`
@@ -354,9 +366,7 @@ Not chosen:
 - **Depends on:** the toolkit's public API, `<F>/core`, `<B>`'s and
   `<B>/core`'s entry points.
 - **Interface:**
-  - `files_main`: `FilesMain(application, Ports, pump)`, `pump` a
-    `std::function<bool()>` that dispatches both configs and gives whether
-    both are `Synced()`: the windows, the menus, `Operations`, `Pins`,
+  - `files_main`: `FilesMain(application, Ports, mark)`: the windows, the menus, `Operations`, `Pins`,
     `WindowRecords`; each pick and key
     closes the target's fields first (R6, R15), runs, and applies the
     `Outcome` as Approach says, its `Failure` shown through `texts`; a
@@ -376,7 +386,8 @@ Not chosen:
   - `properties_window`: the spec's window, an ordinary toolkit window; Empty
     Trash's question is a toolkit `PromptDialog` that `FilesMain` shows.
   - `turn_log`: `TurnLog(application, clock, say)`, `Mark()`.
-  - `run_files`: `RunFiles(application, Ports, pump, say)`; `Ports`
+  - `run_files`: `RunFiles(application, Ports, configs, say)`, `configs` a span of
+    `config::WatchedConfig`, watched on the loop from the start callback; `Ports`
     holds the seven port references and `Places`.
   - `main.cc`: wires `SysFolders`, `SysClock`, `SysFileSystem`,
     `SysTrashRecords`, `ConfigPins`, `ConfigWindows`, awaits and flushes
@@ -392,9 +403,9 @@ Not chosen:
   starting by Name each time, and in the Open window type-ahead and
   R17's scrolling; it takes the pins as a value as it opens.
   `editor_main`, `run_text_editor`: take a `PinStore &`, a `Clock &` and a
-  `pump` (`std::function<void()>`, the config's `Dispatch`);
-  `editor_main` calls `pump`, then `PinStore::Pinned()`, as it opens a
-  Save or Open window. `main.cc`: `ConfigPins::Open()` and `SysClock`.
+  `config::WatchedConfig sidebar` (the config's descriptor and `Dispatch`),
+  which `run_text_editor` watches on the loop; `editor_main` reads
+  `PinStore::Pinned()` as it opens a Save or Open window. `main.cc`: `ConfigPins::Open()` and `SysClock`.
 - **Entry points:** as now.
 
 ### Bundle files and icons
@@ -476,8 +487,9 @@ Not chosen:
 - **Start** (R29): `main.cc` → configs awaited → `RunFiles` →
   `WindowRecords::Start(file_system)`, each folder already checked → a
   `FilesWindow` for each, its `Browser` given `Pins::List()` → each change
-  → `Changed` → `Store` → the pump.
-- **Text Editor's Save or Open** (R31): `editor_main` → `pump` →
+  → `Changed` → `Store` → the config's descriptor, which the loop's watch
+  dispatches.
+- **Text Editor's Save or Open** (R31): `editor_main` →
   `PinStore::Pinned()` → `file_dialog` with the list → `Browser::SetPins`.
 
 ## State and concurrency
@@ -513,7 +525,7 @@ before.
 
 - **`files-browse`:** `Listing`, `Arrange`, kinds, dates, `Places`,
   `Browser` against a fake `FolderSource` and `Clock`; `SysFolders` against
-  a scratch folder; `ConfigDriver` and `ConfigPins` through `OpenAt` at a
+  a scratch folder; `ConfigPins` through `OpenAt` at a
   test socket served by the shared scripted service, the production
   schema included (Boundary rules).
 - **`files-core`:** every module against fakes of the three ports and the
@@ -599,23 +611,22 @@ rules stand. Each new or widened rule gets a breach patch in
   - Files' `core/` names standard headers, its own files and `<B>/core`'s
     entry headers; `<B>/core` names standard headers and its own files.
   - Files' `sys/` names standard and system headers, `<solibre/paths.h>`,
-    `core/`, `<B>/core`'s entry headers, `browse/sys/folders.h`, and in
-    `windows_config.cc` alone `browse/sys/config_driver.h`.
+    `core/`, `<B>/core`'s entry headers and `browse/sys/folders.h`.
+    Now: config R17: `windows_config.cc` no longer names a `browse/sys`
+    header.
   - Files' and Text Editor's views name the public API, their `core/`
     and `<B>`'s and `<B>/core`'s entry headers, and no `sys/`;
     `<B>`'s views no `browse/sys/`.
   - Files' `main.cc` adds `sys/` and `<B>/sys`'s entry headers; Text
     Editor's `main.cc` `<B>/sys`'s entry headers. Text Editor's core as
     now.
-- **Only the config driver names the config library**
+- **Only the config edges name the config library**
   (`files-config-include`, new): over `<F>` and `<TE>` and their tests,
-  `config.h` and `<CF>`'s `sys/internal.h` only in
-  `browse/sys/config_driver.h`, and `config_driver.h` only in
-  `browse/sys/pins_config.cc`, `sys/windows_config.cc` and the driver's
-  test; the tests reach the production schemas through `OpenAt`. The
-  rule's comment names the way out: a public test seam in `config.h`
-  opening the library at a given socket, after which `sys/internal.h`
-  leaves the driver.
+  `config.h` only in `browse/sys/pins_config.cc` and `sys/windows_config.cc`
+  and `sys/internal.h` in none; the tests reach the production schemas
+  through `OpenAt`, which sets `Options::socket_path`. Now: config R17:
+  `config_driver.h` is gone from the rule and `config_watch.h` is allowed
+  in the apps' run files and `main.cc` and their tests alone.
 - **Only the record edge names the KDL parser** (`files-kdl-include`,
   new): `kdl.h` only in `sys/trash_records.cc` and its test.
 - **System headers only in the edges** (`cxx-system-include`, widened):
@@ -630,8 +641,7 @@ rules stand. Each new or widened rule gets a breach patch in
 - **No path literal** (opengrep): covers `<F>/sys/`; the Trash folder comes
   from `<solibre/paths.h>`.
 - Outside each component, code and the component's tests use only its
-  entry points, as each Entry points line names; the one exception is
-  `config_driver.h`'s `sys/internal.h`, above, until the seam it names.
+  entry points, as each Entry points line names.
 
 ## Change log
 
@@ -649,3 +659,5 @@ rules stand. Each new or widened rule gets a breach patch in
 | 2026-12-17 | Folder list views | `PathBar` fills a toolkit `BreadcrumbBar`; `Browser::Crumbs` gives every folder, not the elided few; `KeyCommand::kClearFilter` goes with the filter becoming a `SearchField` | toolkit-parts R23, 7.6 |
 | 2026-12-17 | Files views | `small_window` and `empty_trash_window` go: Properties owns its window, Empty Trash is a `PromptDialog<EmptyTrash>` of `FilesMain` owned by the target window; `WindowKind::kEmptyTrash` and `FilesApp::OpenEmptyTrash` go | toolkit-parts R15, R16, 7.7 |
 | 2026-12-17 | Files core, Files views | `Operations` takes an `UndoPort` and keeps no step: `Undo`, `CanUndo` and `UndoTitle` go; `app_undo` (views) implements the port over a toolkit `UndoStack` of limit 1, and `FilesMain` runs and titles it | toolkit-parts R55, 7.8 |
+| 2026-12-20 | Folder list edge, Files edge, Boundary rules | `ConfigDriver` goes: `ConfigPins` and `ConfigWindows` hold a `Config<T>` from `OpenOrInMemory`, with `AwaitSynced`, and `files-config-include` names the two edges alone | config R7, R11, R12, R17. |
+| 2026-12-20 | Files views, Text Editor | The pump goes: `RunFiles` and `RunTextEditor` watch the configs' descriptors on the toolkit's loop with `ConfigWatches` | config R8, R9, R10. |
