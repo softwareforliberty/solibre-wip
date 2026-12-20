@@ -2295,12 +2295,37 @@ src=$$1 config=$$2; shift 2; here=$$(pwd); cp -a "$$src/." "$$STORE_BUILD/" && c
 	$(info $(CXX_LANGUAGE) $(CXX_WARNINGS))
 	@:
 
-    # The include folders of the native FreeType and HarfBuzz, which the gate's
-    # lint of the display core reads their headers from (R56).
-    .PHONY: _print-text-includes
-    _print-text-includes:
-	$(info $(NATIVE_TEXT_INCLUDES) $(NATIVE_UNICODE_INCLUDES))
-	@:
+    # The include folders and macros each C++ source is compiled with, for
+    # c++ lint (lint-flags R1): a group for each kind of test program, with
+    # its units' sources, for each fuzz harness, with the harness's own
+    # sources, and for the speed programs, with theirs; then, named
+    # build-<prefix>, for each program built with its own <prefix>_CXXFLAGS
+    # over <prefix>_SOURCES, which c++ lint takes only for a source no group
+    # before names, such as a program's main.cc (lint-flags R2). Each group
+    # is the words `group <name> <n> <n flags> <sources>... end`, each word ending
+    # in a NUL; the shell unquotes the flags as a recipe's does. One recipe
+    # line a group, so no line outgrows the kernel's limit on an argument.
+    LINT_KINDS = $(sort $(foreach u,$(ALL_UNITS),$(if $(call is_cxx,$(call \
+        unit_kind,$(u:$(TEST_OBJ)/%=%))),$(call unit_kind,$(u:$(TEST_OBJ)/%=%)))))
+    lint_kind_sources = $(foreach u,$(filter $(TEST_OBJ)/$(1).objs/%,$(ALL_UNITS)), \
+        $(call unit_source,$(patsubst $(TEST_OBJ)/%.key,%,$(u))))
+    define print_lint_group
+    @set -- $(2); printf '%s\0' group '$(1)' "$$#" "$$@" $(foreach s,$(3),'$(s)') end
+
+    endef
+    lint_only_in = $(foreach s,$(2),$(if $(findstring $(1),$(s)),$(s)))
+    lint_fuzz_sources = $(call lint_only_in,/fuzz/,$(patsubst \
+        $(FUZZ_OBJ)/$(1).objs/%.key,%.cc,$($(1)_UNITS)))
+    LINT_SPEED_SOURCES = $(call lint_only_in,/tests/speed/,$(SPEED_SOURCES) \
+        $(SHEET_SPEED_SOURCES))
+    LINT_BUILDS = $(sort $(foreach v,$(filter %_CXXFLAGS,$(.VARIABLES)),$(if \
+        $(filter-out undefined,$(origin $(v:_CXXFLAGS=_SOURCES))),$(v:_CXXFLAGS=))))
+    .PHONY: _print-lint-flags
+    _print-lint-flags:
+	$(foreach k,$(LINT_KINDS),$(call print_lint_group,$(k),$(call test_cppflags,$(k)),$(call lint_kind_sources,$(k))))
+	$(foreach h,$(FUZZ_HARNESSES),$(call print_lint_group,$(h),$($(h)_CPPFLAGS),$(call lint_fuzz_sources,$(h))))
+	$(call print_lint_group,speed,$(SPEED_CPPFLAGS),$(LINT_SPEED_SOURCES))
+	$(foreach b,$(LINT_BUILDS),$(call print_lint_group,build-$(b),$($(b)_CXXFLAGS),$(filter %.cc,$($(b)_SOURCES))))
 
     # The loader every program names as its interpreter, and the flags that
     # only a link takes, kept out of the config files so that no compile warns
@@ -3303,9 +3328,10 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     FUZZ_RUNTIME  = $(shell $(TEST_CXX) -print-resource-dir)/lib/linux/libclang_rt.fuzzer-$(FUZZ_ARCH).a
     FUZZ_STDCXX_ABI := 6
     FUZZ_STDCXX  := /usr/lib/$(FUZZ_ARCH)-linux-gnu/libstdc++.so.$(FUZZ_STDCXX_ABI)
+    FUZZ_CPPFLAGS = -I$(SERVICE_KIT_SRC_DIR)
     FUZZ_FLAGS    = --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg $(CXX_LANGUAGE) \
         $(CXX_WARNINGS) -g -fsanitize=fuzzer-no-link,address,undefined \
-        -fno-sanitize-recover=undefined -I$(SERVICE_KIT_SRC_DIR)
+        -fno-sanitize-recover=undefined $(FUZZ_CPPFLAGS)
 
     # fuzz_program <name>,<harness and sources>,<include folders>,<bundle of the
     # harness>,<headers it follows>,<pin files of the vendor libraries it links>
@@ -3315,6 +3341,7 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     $(1)_UNITS := $$(patsubst %.cc,$(FUZZ_OBJ)/$(1).objs/%.key,$$(filter %.cc,$(2)))
     $(1)_ARCHIVES := $$(filter-out %.cc,$(2))
     $(1)_PINS := $(6)
+    $(1)_CPPFLAGS = $$(FUZZ_CPPFLAGS) $(3)
 
     $(FUZZ_OBJ)/$(1).objs/%.key: %.cc $(5) $(NATIVE_CXX_DEPS)
 	$$(unit_compile) $(TEST_CXX) $(FUZZ_FLAGS) $(3) -c -o $$(@:.key=.o) $$<
@@ -3531,12 +3558,13 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
         $(CXX_DEPS_display-text)
     # The toolkit's folder is searched before the worker's: the program names
     # core/area_copy.h and core/scene_tree.h, which are in one each.
-    SPEED_FLAGS    = --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg $(CXX_LANGUAGE) \
-        $(CXX_WARNINGS) -O2 -g -DNDEBUG -I$(SERVICE_KIT_SRC_DIR) \
+    SPEED_CPPFLAGS = -I$(SERVICE_KIT_SRC_DIR) \
         -I$(DISPLAY_SRC_DIR) -I$(TOOLKIT_SRC_DIR) \
         -I$(TOOLKIT_SRC_DIR)/include -I$(DISPLAY_SRC_DIR)/display-worker \
         -I$(KDL_SRC_DIR) -I$(PROTOGEN_OUT) $(NATIVE_UNICODE_INCLUDES) \
         $(NATIVE_TEXT_INCLUDES) -I$(SPREADSHEET_SRC_DIR)
+    SPEED_FLAGS    = --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg $(CXX_LANGUAGE) \
+        $(CXX_WARNINGS) -O2 -g -DNDEBUG $(SPEED_CPPFLAGS)
 
     $(SPEED_OBJ)/units/%.key: %.cc $(SPEED_HEADERS) $(NATIVE_CXX_DEPS)
 	$(unit_compile) $(TEST_CXX) $(SPEED_FLAGS) -c -o $(@:.key=.o) $<

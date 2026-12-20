@@ -111,6 +111,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [gate-speed-3](specs/gate-speed-3/)
 - [gui-toolchain](specs/gui-toolchain/)
 - [heavy-turns](specs/heavy-turns/)
+- [lint-flags](specs/lint-flags/)
 - [lint-groups](specs/lint-groups/)
 - [lint-test-caches](specs/lint-test-caches/)
 - [memory-budget](specs/memory-budget/)
