@@ -32,6 +32,13 @@ TRIMMED = "trimmed"
 # folder made again under the same key is a new folder with a new change
 # time, so a line whose folder stats still match holds the entry's size.
 SIZES = "sizes"
+# When the last full trim ended and the entries' size it left, as two
+# numbers on a line: a run's trim (trim --unless-recent) skips the scan while
+# that trim is younger than RECENT_SECONDS and left more than a tenth of the
+# cap free (store-trim-interval R1).
+LAST_TRIM = "last-trim"
+RECENT_SECONDS = 600
+RECENT_ROOM_PERCENT = 10
 
 
 @dataclass(frozen=True)
@@ -256,6 +263,41 @@ def _remove_entries(
     return Trimmed(removed=removed, freed=freed, size=total, cap_gb=0)
 
 
+def trimmed_lately(store: Path, *, cap_gb: int, now: float | None = None) -> bool:
+    """Whether the last full trim is recent and left room under the cap.
+
+    Recent is less than RECENT_SECONDS before ``now``; room is more than
+    RECENT_ROOM_PERCENT of the cap free. A run's trim may then skip its scan
+    (store-trim-interval R1).
+    """
+    moment = time.time() if now is None else now
+    try:
+        fields = (store / LAST_TRIM).read_text(encoding="utf-8").split()
+        when, size_left = float(fields[0]), int(fields[1])
+    except (OSError, ValueError, IndexError):
+        return False
+    room = cap_gb * BYTES_PER_GB * RECENT_ROOM_PERCENT // 100
+    return (
+        0 <= moment - when < RECENT_SECONDS
+        and size_left <= cap_gb * BYTES_PER_GB - room
+    )
+
+
+def _remember(
+    store: Path,
+    found: list[Entry],
+    marks: dict[Path, _Measure],
+    now: float,
+    size_left: int,
+) -> None:
+    """Keep the entries' sizes, and when this full trim ended and the size it left."""
+    _write_sizes(store, found, marks)
+    path = store / LAST_TRIM
+    staged = path.with_name(f"{LAST_TRIM}.{os.getpid()}")
+    staged.write_text(f"{int(now)} {size_left}\n", encoding="utf-8")
+    staged.replace(path)
+
+
 def trim(
     store: Path,
     *,
@@ -294,7 +336,7 @@ def trim(
         found, marks = _scan_measured(store)
         total = sum(entry.size for entry in found)
         if total <= cap_gb * BYTES_PER_GB:
-            _write_sizes(store, found, marks)
+            _remember(store, found, marks, moment, total)
             return Trimmed(
                 removed=expired,
                 freed=expired_bytes,
@@ -304,7 +346,7 @@ def trim(
         target = cap_gb * BYTES_PER_GB * TARGET_PERCENT // 100
         kept = moment if keep_since is None else keep_since
         done = _remove_entries(store, found, target, moment, kept)
-        _write_sizes(store, found, marks)
+        _remember(store, found, marks, moment, done.size)
         if done.removed:
             (store / TRIMMED).touch()
         return Trimmed(

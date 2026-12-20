@@ -4,6 +4,7 @@
 # Covers: two-instances R9, R38
 # Covers: gate-speed-3 R33, R34
 # Covers: mutation-build-reuse R9
+# Covers: store-trim-interval R1, R2
 from __future__ import annotations
 
 import os
@@ -650,3 +651,45 @@ def test_the_size_command_reads_the_sizes_a_trim_kept(tmp_path: Path) -> None:
     _grow(folder, key_of(1), 3)
 
     assert trim.size(tmp_path) == 2 * GB
+
+
+def test_a_recent_trim_that_left_room_stands_in(tmp_path: Path) -> None:
+    trim.trim(tmp_path, cap_gb=10)
+
+    assert trim.trimmed_lately(tmp_path, cap_gb=10)
+
+
+def test_an_old_trim_does_not_stand_in(tmp_path: Path) -> None:
+    trim.trim(tmp_path, cap_gb=10, now=time.time() - trim.RECENT_SECONDS - 1)
+
+    assert not trim.trimmed_lately(tmp_path, cap_gb=10)
+
+
+def test_a_trim_that_left_little_room_does_not_stand_in(tmp_path: Path) -> None:
+    make_entry(tmp_path, key_of(1), 10, used_ago=None)
+    trim.trim(tmp_path, cap_gb=10)
+
+    assert not trim.trimmed_lately(tmp_path, cap_gb=10)
+
+
+@pytest.mark.parametrize("text", ["", "soon\n", "1 many\n"])
+def test_an_unreadable_last_trim_does_not_stand_in(tmp_path: Path, text: str) -> None:
+    (tmp_path / trim.LAST_TRIM).write_text(text, encoding="utf-8")
+
+    assert not trim.trimmed_lately(tmp_path, cap_gb=10)
+
+
+def test_the_trim_command_skips_after_a_recent_trim(tmp_path: Path) -> None:
+    trim.trim(tmp_path, cap_gb=10)
+    make_entry(tmp_path, key_of(1), 20, used_ago=DAY)
+
+    assert run_store(tmp_path, "trim", "--cap-gb", "10", "--unless-recent") == 0
+    assert entries.entry_path(tmp_path, "objects", key_of(1)).exists()
+
+
+def test_the_trim_command_without_the_option_always_trims(tmp_path: Path) -> None:
+    trim.trim(tmp_path, cap_gb=10)
+    make_entry(tmp_path, key_of(1), 20, used_ago=DAY)
+
+    assert run_store(tmp_path, "trim", "--cap-gb", "10") == 0
+    assert not entries.entry_path(tmp_path, "objects", key_of(1)).exists()

@@ -257,12 +257,15 @@ store_cap_option() {
 }
 
 # Trims the store to its cap (shared-store R33, R34), as a store step, which
-# has the store writable and carries the cap.
+# has the store writable and carries the cap. A trim that ended in the last
+# ten minutes and left a tenth of the cap free stands in for this one, so a
+# run of a few tests doesn't scan the whole store (store-trim-interval R2).
 trim_store() {
   local cap=()
   mapfile -t cap < <(store_cap_option)
   instance::step store ${cap[@]+"${cap[@]}"} -- \
-    /opt/solibre-python/bin/python -m tools.store --store "${STORE}" trim
+    /opt/solibre-python/bin/python -m tools.store --store "${STORE}" trim \
+    --unless-recent
 }
 
 # Runs a command, then trims the store whatever the command's status was, and

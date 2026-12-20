@@ -128,6 +128,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [smoke-until](specs/smoke-until/)
 - [source-layout](specs/source-layout/)
 - [step-log](specs/step-log/)
+- [store-trim-interval](specs/store-trim-interval/)
 - [system-settings](specs/system-settings/)
 - [test-scaffolding](specs/test-scaffolding/)
 - [spreadsheet](specs/spreadsheet/)

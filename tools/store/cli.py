@@ -71,7 +71,10 @@ _FUZZ_USAGE = (
     "       fuzz merge <harness> --inputs <dir> -- <command>"
 )
 _ROOTFS_USAGE = "usage: rootfs has|stage|commit|abandon|drop <name>"
-_TRIM_USAGE = "usage: trim [--cap-gb <n>] [--keep-since <seconds since the epoch>]"
+_TRIM_USAGE = (
+    "usage: trim [--cap-gb <n>] [--keep-since <seconds since the epoch>]"
+    " [--unless-recent]"
+)
 _SIZE_USAGE = "usage: size"
 _USE_USAGE = "usage: use [--skip <folder name>]... <folder or file>..."
 # forget's status when the store has no objects folder, so the caller
@@ -526,10 +529,13 @@ def _cap_gb(args: Sequence[str], usage: str) -> int:
     return trim.parse_cap(value)
 
 
-def _trim_options(args: Sequence[str]) -> tuple[int, float | None]:
-    """Return the cap and the time from which entries stay, from the options."""
+def _trim_options(args: Sequence[str]) -> tuple[int, float | None, bool]:
+    """Return the cap, the keep-since time and the --unless-recent flag."""
     options: dict[str, str] = {}
     rest = list(args)
+    unless_recent = "--unless-recent" in rest
+    if unless_recent:
+        rest.remove("--unless-recent")
     while rest:
         if len(rest) < 2 or rest[0] not in ("--cap-gb", "--keep-since"):
             raise StoreError(_TRIM_USAGE)
@@ -541,14 +547,16 @@ def _trim_options(args: Sequence[str]) -> tuple[int, float | None]:
     cap = _cap_gb(cap_args, _TRIM_USAGE)
     since = options.get("--keep-since")
     if since is None:
-        return cap, None
+        return cap, None, unless_recent
     if not since.isdecimal() or not since.isascii():
         raise StoreError(_TRIM_USAGE)
-    return cap, float(since)
+    return cap, float(since), unless_recent
 
 
 def _trim(store: Path, args: Sequence[str]) -> int:
-    cap, keep_since = _trim_options(args)
+    cap, keep_since, unless_recent = _trim_options(args)
+    if unless_recent and trim.trimmed_lately(store, cap_gb=cap):
+        return 0
     done = trim.trim(store, cap_gb=cap, keep_since=keep_since)
     if done.removed:
         print(
