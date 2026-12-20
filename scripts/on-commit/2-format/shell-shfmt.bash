@@ -11,6 +11,9 @@
 # Used by: scripts/on-commit/gate.bash.
 #
 # Guides: languages/BASH
+# Gate check: shell format
+# Gate check: shell lint
+# Gate check: shell files
 
 # The files this check reads besides the gate's own: the shell files, the Bash
 # profile, which has no #! line, and the settings of shfmt and ShellCheck.

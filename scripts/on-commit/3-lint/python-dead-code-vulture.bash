@@ -9,6 +9,7 @@
 # Used by: scripts/on-commit/gate.bash.
 #
 # Guides: languages/BASH
+# Gate check: python dead code
 
 # The files this check reads besides the gate's own: the Python sources and
 # pyproject.toml, which holds its settings.

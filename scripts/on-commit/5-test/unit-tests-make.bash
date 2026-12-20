@@ -10,6 +10,7 @@
 # Used by: scripts/on-commit/gate.bash.
 #
 # Guides: languages/BASH
+# Gate check: tests
 
 # Builds and runs the unit tests in an obj step. The job
 # count is an argument, never part of the script text: -j${JOBS} when JOBS is

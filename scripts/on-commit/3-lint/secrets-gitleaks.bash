@@ -9,6 +9,7 @@
 # Used by: scripts/on-commit/gate.bash.
 #
 # Guides: languages/BASH
+# Gate check: secrets
 
 # Scans for secrets: the whole tree in a full run, and otherwise the changed
 # files only, copied with their paths into a scratch folder, so the config's

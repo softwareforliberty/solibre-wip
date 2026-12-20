@@ -10,6 +10,7 @@
 # Used by: scripts/on-commit/gate.bash.
 #
 # Guides: languages/BASH
+# Gate check: python types
 
 # Checks the Python files' types, keeping mypy's cache in the tidy cache:
 # mypy checks each cached module against its source's hash and its own

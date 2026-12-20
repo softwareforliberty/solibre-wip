@@ -9,6 +9,9 @@
 # Used by: scripts/on-commit/gate.bash.
 #
 # Guides: languages/BASH
+# Gate check: python format
+# Gate check: python lint
+# Gate check: python types
 
 # The files this check reads besides the gate's own: the Python files and
 # pyproject.toml, which holds ruff's and mypy's settings. The lint and the type

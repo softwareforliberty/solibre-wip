@@ -9,6 +9,7 @@
 # Used by: scripts/on-commit/gate.bash.
 #
 # Guides: languages/BASH
+# Gate check: dockerfile build checks
 
 # Runs the Dockerfile's build checks, through the image builder, which makes no
 # image of it and is the one place that runs docker build.

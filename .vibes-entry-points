@@ -7,6 +7,9 @@
 # Left out: on-commit/1-rules/lib/, the rules' helpers, which the breaches
 # name on their Reads: lines, and scripts/lib/, whose helpers serve the
 # build and the instance too. The file check is part of the gate anyway.
+# Each step file names the checks it feeds in "# Gate check: <name>" header
+# lines (vibes 0.14.0), so a change to it re-proves only their breaches;
+# on-commit/lib/ has none, as every check reads it.
 gate        scripts/on-commit/gate.bash
 file-check  scripts/on-file-write/check-one-file.bash
 test-one    scripts/by-hand/run-named-tests.bash

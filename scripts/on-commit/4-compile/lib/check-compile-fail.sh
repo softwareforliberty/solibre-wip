@@ -6,6 +6,7 @@
 # names what the file's `// expect:` line says.
 #
 # Usage: check-compile-fail.sh <folder> <compiler> [<flag>...]
+# Gate check: config compile-fail cases
 
 set -eu
 

@@ -7,6 +7,8 @@
 # reaching Linux only through sys/.
 #
 # Usage: check-step-imports.sh <nm> <allowed-regex> <steps.o>... -- <lib.o>...
+# Gate check: step imports
+# Gate check: sandbox imports
 
 set -euo pipefail
 

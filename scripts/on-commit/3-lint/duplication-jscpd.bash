@@ -10,6 +10,7 @@
 # Used by: scripts/on-commit/gate.bash.
 #
 # Guides: languages/BASH
+# Gate check: duplication
 
 # The files this check reads besides the gate's own: its config and the files of
 # every format it reads.

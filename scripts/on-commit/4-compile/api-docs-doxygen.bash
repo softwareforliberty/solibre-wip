@@ -10,6 +10,7 @@
 # Used by: scripts/on-commit/gate.bash.
 #
 # Guides: languages/BASH
+# Gate check: api docs
 
 # Builds every bundle's API pages with
 # scripts/during-make/docs-build-api-pages-doxygen.sh, which fails on a public

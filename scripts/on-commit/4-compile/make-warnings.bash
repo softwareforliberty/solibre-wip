@@ -9,6 +9,7 @@
 # Used by: scripts/on-commit/gate.bash.
 #
 # Guides: languages/BASH
+# Gate check: make warnings
 
 # Fails when GNU Make reports an undefined variable, which it only warns
 # about.

@@ -10,6 +10,7 @@
 # Used by: scripts/on-commit/gate.bash, scripts/by-hand/run-clang-tidy-on-files.sh.
 #
 # Guides: languages/BASH
+# Gate check: c++ lint
 
 # Prints the name of this checkout as an owner of the shared clang-tidy
 # cache: its suffix without the leading "-", or main for a main checkout.

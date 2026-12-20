@@ -9,6 +9,7 @@
 # Used by: scripts/on-commit/gate.bash.
 #
 # Guides: languages/BASH
+# Gate check: yaml lint
 
 # The files this check reads besides the gate's own: the YAML files and
 # yamllint's config.

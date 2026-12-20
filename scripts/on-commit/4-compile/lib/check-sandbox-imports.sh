@@ -15,6 +15,7 @@
 # core's imports, and each edge to the edge's, which may call any core.
 #
 # Guides: languages/BASH
+# Gate check: sandbox imports
 
 set -euo pipefail
 

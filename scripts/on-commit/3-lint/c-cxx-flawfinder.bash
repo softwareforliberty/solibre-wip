@@ -9,6 +9,8 @@
 # Used by: scripts/on-commit/gate.bash.
 #
 # Guides: languages/BASH
+# Gate check: c risky functions
+# Gate check: c++ risky functions
 
 # Runs flawfinder over the given files, failing on a risky call of level 3 or
 # above.

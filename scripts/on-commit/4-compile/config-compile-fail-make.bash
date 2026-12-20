@@ -10,6 +10,7 @@
 # Used by: scripts/on-commit/gate.bash.
 #
 # Guides: languages/BASH
+# Gate check: config compile-fail cases
 
 # Runs the compile-fail cases, when the change touches what the C++ build reads.
 check_config_compile_fail() {

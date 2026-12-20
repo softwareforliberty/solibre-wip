@@ -10,6 +10,8 @@
 # Used by: scripts/on-commit/gate.bash.
 #
 # Guides: languages/BASH
+# Gate check: step imports
+# Gate check: sandbox imports
 
 # Checks the steps' imports, when the change touches what the C build reads.
 check_step_imports() {

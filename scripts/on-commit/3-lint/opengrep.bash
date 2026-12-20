@@ -10,6 +10,7 @@
 # Used by: scripts/on-commit/gate.bash.
 #
 # Guides: languages/BASH
+# Gate check: opengrep
 
 # The files of every language the rules cover.
 readonly OPENGREP_SOURCES=(':shell' '*.c' '*.h' '*.cc' '*Dockerfile' '*.py'

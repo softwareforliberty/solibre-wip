@@ -10,6 +10,8 @@
 # Used by: scripts/on-commit/gate.bash.
 #
 # Guides: languages/BASH
+# Gate check: c static analysis
+# Gate check: c++ static analysis
 
 # Prints the folder where cppcheck keeps what it found in each file, so a run
 # outside a full one analyses only the files that changed, and the

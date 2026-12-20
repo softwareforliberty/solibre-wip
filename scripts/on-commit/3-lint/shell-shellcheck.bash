@@ -11,6 +11,9 @@
 # Used by: scripts/on-commit/gate.bash, scripts/on-file-write/check-one-file.bash.
 #
 # Guides: languages/BASH
+# Gate check: shell lint
+# Gate check: shell format
+# Gate check: shell files
 
 # Prints where a source line of the file may mean its path: the top of the
 # checkout when the path exists there, else the file's folder, else both, so a

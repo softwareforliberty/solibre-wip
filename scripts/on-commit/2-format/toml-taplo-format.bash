@@ -9,6 +9,8 @@
 # Used by: scripts/on-commit/gate.bash.
 #
 # Guides: languages/BASH
+# Gate check: toml format
+# Gate check: toml lint
 
 # The files this check reads besides the gate's own: the TOML files and taplo's
 # config. The lint reads the same.

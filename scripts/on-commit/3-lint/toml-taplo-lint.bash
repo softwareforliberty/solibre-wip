@@ -10,6 +10,7 @@
 # Used by: scripts/on-commit/gate.bash.
 #
 # Guides: languages/BASH
+# Gate check: toml lint
 
 # Lints the TOML files.
 check_toml_lint() {

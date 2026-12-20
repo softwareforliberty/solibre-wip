@@ -9,6 +9,7 @@
 # Used by: scripts/on-commit/gate.bash.
 #
 # Guides: languages/BASH
+# Gate check: c++ format
 
 # Checks the format of the given C++ files, to the .clang-format beside them.
 cxx_format() {

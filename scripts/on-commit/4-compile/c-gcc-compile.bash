@@ -10,6 +10,7 @@
 # Used by: scripts/on-commit/gate.bash.
 #
 # Guides: languages/BASH
+# Gate check: c compile
 
 # Compiles each C file with every warning as an error, under GCC's static
 # analyzer.
