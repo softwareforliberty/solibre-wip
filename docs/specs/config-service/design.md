@@ -320,6 +320,9 @@ root: `"core/…"`, `"file/…"`, `"service/core/…"`, `"service/sys/…"`,
     - Concepts give R2's compile errors: a `ConfigMember` per type, a
       constraint that fits it, enums needing `OneOf`, vectors needing
       `MaxCount`, and the `Edit` and `OnChange` callables.
+    - Now: config R20: `config_watch.h` joins `config.h` as a public
+      header, `WatchedConfig` and `ConfigWatches<Loop>`, holding standard
+      headers alone.
     - Nothing else is public: no access to keys by index, and no global
       state. `Schema<T>` names `detail::Internal` as a friend, which
       `config.h` declares and never defines. `sys/internal.h` defines it,
@@ -1476,3 +1479,4 @@ whose name has a folder.
 | 2026-12-14 | Library, Boundary rules | A `Now: files-app` line on `sys/internal.h`: Files' `browse/sys/config_driver.h` (one driver for Files' two configs and Text Editor's) also opens the library through `detail::Internal`, behind its `OpenAt` seam, until a public test seam in `config.h` replaces it | files-app R19, R29, design Documents and Boundary rules. |
 | 2026-12-20 | Library, Boundary rules | `Options::socket_path` is the public socket seam; `detail::Internal` loses `Open`, and `detail::Session::OpenAt` goes; `sys/internal.h` is for the probe and the library tests alone | config R5, R6, R17 |
 | 2026-12-20 | Library | `Config<T>::AwaitSynced`, `Config<T>::OpenOrInMemory`, `Session::Block` and an engine-less `Session::Impl` for the In-memory Config; `Engine::Block` | config R1 to R4 |
+| 2026-12-20 | Library | `config_watch.h` joins `config.h` as a public header | config R20 |

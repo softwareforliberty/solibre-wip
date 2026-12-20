@@ -211,6 +211,9 @@ stack, Undo step, Typing step, Memory port.
   watched descriptor becomes ready. A descriptor that isn't open or is
   already watched gives `kOutOfRange`, a 65th watch `kLimit`, and before `Connect`
   `kNotConnected`; nothing is watched then.
+  Now: config R9: the descriptor may also be given as a plain `int` that
+  something else owns, which stays open until the watch is destroyed (ADR
+  0028); the refusals are the same.
 
 ### Body label
 
@@ -1091,3 +1094,4 @@ None.
 | 2026-12-18 | Demo window, R26, Assumptions | `Show Inspector` while open sends no raise; `Show(anchor)` refuses an anchor in a hidden box; an `open-pop-up` goes after the turn's transaction | bug-reviewer, test-reviewer (rebuild-1), unattended |
 | 2026-12-18 | Assumptions | The socket drains what the worker sent before it closes (the boot 2 flake's cause and fix) | boot 2 `frame time at scale 2` failed 1 run in 12 |
 | 2026-12-19 | R26, Assumptions | R26's refusals name a widget in a hidden box and a window closing in the turn; a show whose owner closes or whose anchor goes in the turn is answered none and never sent | bug-reviewer, spec-reviewer (rebuild-2), unattended |
+| 2026-12-20 | R17 | `Watch` also takes a borrowed `int` descriptor | config R9, ADR 0028 |

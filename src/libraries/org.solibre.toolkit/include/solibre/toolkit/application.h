@@ -161,6 +161,12 @@ class SOLIBRE_TOOLKIT_EXPORT Application {
   [[nodiscard]] std::expected<DescriptorWatch, Error> Watch(
       const OwnedFd &descriptor, std::function<void()> on_readable);
 
+  /// As above for a descriptor that something else owns, such as a config
+  /// library's: `descriptor` stays open, and its owner closes it, after the
+  /// watch is destroyed (ADR 0028).
+  [[nodiscard]] std::expected<DescriptorWatch, Error> Watch(
+      int descriptor, std::function<void()> on_readable);
+
   /// Runs `function` on the thread of `Run` once `delay` has passed.
   void After(std::chrono::milliseconds delay, std::function<void()> function);
 

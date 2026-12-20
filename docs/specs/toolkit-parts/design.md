@@ -389,7 +389,9 @@ finding:
     `CreatePanelWindow(owner, title, size, WindowOptions)` with `owner` an
     optional window; `Watch(const OwnedFd &, handler) ->
     std::expected<DescriptorWatch, Error>` (`DescriptorWatch` ends it when
-    destroyed; the `OwnedFd` must outlive its watch, as the header says);
+    destroyed; the `OwnedFd` must outlive its watch, as the header says;
+    Now: config: `Watch(int, handler)` also, for a descriptor another owns,
+    which `Watch(const OwnedFd &, ...)` calls);
     `OnAbout`, `ShowAbout`, `SetAboutOptions(AboutOptions)` (each value
     optional); `UndoStack()`.
   - `desktop.h`: `CreateMenuWindow(const Widget &anchor, PopUpMenu<T> &)`
@@ -910,3 +912,4 @@ and seen to fail on a planted breach, before the code it covers.
 | 2026-12-18 | Toolkit, Text Editor, Spreadsheet, Demo | `run.h` (`RunApplication`) and `ShowDocumentWindow`; `editor_file_chooser` is `files::FolderChooser`, staying in Files' `browse/` | builder (batch 9): R75; batch 8's duplicated run and window code |
 | 2026-12-18 | Toolkit, Files, Desktop, Boundary rules | Recorded what was built: no `panel_window.h`; Files' `sys/descriptors.h` stays for the folder walk; `AppUndo` keeps a private stack of limit 1; the desktop's `menu_view` stays as the limits' adapter; the `cross-tests` rule is a boundary | architecture-reviewer (rebuild-1) |
 | 2026-12-18 | Toolkit, Files, System Settings, Desktop | `RunApplication` also runs Files, System Settings and the desktop (its `made` noun), so no app keeps the connect, start and failure lines | architecture-reviewer (rebuild-1) |
+| 2026-12-20 | Toolkit | `Application::Watch(int, handler)` borrows a descriptor; the `OwnedFd` form calls it | config R9, ADR 0028 |

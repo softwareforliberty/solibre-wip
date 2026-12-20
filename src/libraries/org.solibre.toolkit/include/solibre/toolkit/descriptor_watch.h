@@ -18,8 +18,8 @@ class Watches;
 /// What `Application::Watch` gives: the watch lasts as long as this does.
 /// Destroying it, which a handler may do to its own watch, ends the watch; it
 /// does nothing once the application has gone. It never closes the descriptor,
-/// which the `OwnedFd` given to `Watch` still holds, and which must outlive
-/// the watch.
+/// which its owner still holds, and which must outlive the watch: the
+/// `OwnedFd` given to `Watch`, or whatever owns the `int` given to it.
 class SOLIBRE_TOOLKIT_EXPORT DescriptorWatch {
  public:
   DescriptorWatch(const DescriptorWatch &) = delete;

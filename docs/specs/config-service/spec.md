@@ -700,6 +700,10 @@ template <class T> class Config {      // movable, not copyable
 }  // namespace solibre::config
 ```
 
+Now: config R20: a second public header, `config_watch.h`, holds the loop
+watch helper (`WatchedConfig`, `ConfigWatches<Loop>`), which names neither
+`config.h` nor the toolkit.
+
 Now: config R5: `Options` gains `socket_path`, which Open connects to when it
 is not empty; tests reach a scripted service through it.
 
@@ -1159,3 +1163,4 @@ None.
 | 2026-12-13 | Scope, R57, R58, R59, R65, R70, R73, R77, R78, Constraints, Assumptions, Change log | Paths moved by source-layout. Renamed by source-layout. The Config file section says the first line names the config service, and a file with the old line is read as before and gets the new line at its next write. | source-layout R14, R22, R25, R36. |
 | 2026-12-20 | C++ API | `Options::socket_path`, the public way to open at a given socket | config R5, R6 |
 | 2026-12-20 | R14, R15, R74, C++ API | `Now:` lines and the `AwaitSynced` and `OpenOrInMemory` calls: the synced wait, the fallback open and the In-memory Config | config R1, R3, R4 |
+| 2026-12-20 | C++ API | `config_watch.h` joins `config.h` as public API | config R20 |

@@ -241,6 +241,59 @@ void TestAWatchAddsNoTimer() {
   Expect(harness.Platform().watched_lists.back().front() == pipe.read.Get());
 }
 
+// A descriptor given as a plain `int`, which something else owns, is watched
+// as the `OwnedFd` form is, and stays open when the watch ends (ADR 0028).
+void TestABorrowedDescriptorIsWatchedAndStaysOpenAfterTheWatch() {
+  Harness harness;
+  const Pipe pipe;
+  const int borrowed = pipe.read.Get();
+  int runs = 0;
+  std::optional<DescriptorWatch> watch;
+  InTurns(harness, {[&] {
+                      auto made =
+                          harness.App().Watch(borrowed, [&] { ++runs; });
+                      Expect(made.has_value());
+                      if (made.has_value()) {
+                        watch.emplace(*std::move(made));
+                      }
+                    },
+                    [&] { Expect(runs == 0); },
+                    [&] {
+                      pipe.Put();
+                      Expect(runs == 0);
+                    },
+                    [&] { Expect(runs == 0); },
+                    [&] {
+                      Expect(runs == 1);
+                      pipe.Take();
+                      watch.reset();
+                    }});
+  Expect(runs == 1);
+  // The descriptor is open still: the pipe takes a byte and gives it back.
+  pipe.Put();
+  pipe.Take();
+}
+
+// The `int` form refuses what the `OwnedFd` form does (R17).
+void TestABorrowedDescriptorThatIsNotOpenOrIsWatchedAlreadyIsRefused() {
+  Harness harness;
+  const Pipe pipe;
+  std::optional<DescriptorWatch> watch;
+  InTurns(
+      harness, {[&] {
+        Expect(Is(harness.App().Watch(-1, [] {}), Error::kOutOfRange));
+        auto first = harness.App().Watch(pipe.read.Get(), [] {});
+        Expect(first.has_value());
+        if (!first.has_value()) {
+          return;
+        }
+        watch.emplace(*std::move(first));
+        Expect(Is(harness.App().Watch(pipe.read.Get(), [] {}),
+                  Error::kOutOfRange));
+        Expect(Is(harness.App().Watch(pipe.read, [] {}), Error::kOutOfRange));
+      }});
+}
+
 // jscpd:ignore-end
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -256,6 +309,8 @@ int main() {
   TestAWatchMovedIntoItselfStaysWatching();
   TestAWatchThatOutlivesTheApplicationEndsQuietly();
   TestAWatchAddsNoTimer();
+  TestABorrowedDescriptorIsWatchedAndStaysOpenAfterTheWatch();
+  TestABorrowedDescriptorThatIsNotOpenOrIsWatchedAlreadyIsRefused();
   ExpectAnAboutWithNoHandlerShowsTheAboutWindow();
   ExpectRemovingOneOfTwoMenusLeavesTheOtherValid();
   ExpectOnlyAShownNormalWindowOwnsAPopUpMenu();

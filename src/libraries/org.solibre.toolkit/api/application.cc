@@ -460,11 +460,16 @@ void Application::After(std::chrono::milliseconds delay,
 
 std::expected<DescriptorWatch, Error> Application::Watch(
     const OwnedFd &descriptor, std::function<void()> on_readable) {
+  return Watch(descriptor.Get(), std::move(on_readable));
+}
+
+std::expected<DescriptorWatch, Error> Application::Watch(
+    int descriptor, std::function<void()> on_readable) {
   if (!impl_ || !impl_->core) {
     return std::unexpected(Error::kNotConnected);
   }
   const std::shared_ptr<detail::Watches> &watches = impl_->core->Watched();
-  const auto id = watches->Add(descriptor.Get(), std::move(on_readable));
+  const auto id = watches->Add(descriptor, std::move(on_readable));
   if (!id) {
     return std::unexpected(id.error());
   }

@@ -2,14 +2,14 @@ Rule: config_watch.h includes standard headers only, never the toolkit
 Fails with: ==> config.h includes only standard headers and the vocabulary failed (
 Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/services/org.solibre.config/config_watch.h b/src/services/org.solibre.config/config_watch.h
-index 809c0182..10d4c606 100644
+index a2f1703d..2b05abb9 100644
 --- a/src/services/org.solibre.config/config_watch.h
 +++ b/src/services/org.solibre.config/config_watch.h
-@@ -3,6 +3,7 @@
- // the toolkit, so the library stays below the toolkit (ADR 0026).
+@@ -4,6 +4,7 @@
  #ifndef SOLIBRE_CONFIG_CONFIG_WATCH_H_
  #define SOLIBRE_CONFIG_CONFIG_WATCH_H_
-+#include <solibre/toolkit/application.h>
  
- /// The config library: the values an app declares, reads, edits and hears of.
- namespace solibre::config {}  // namespace solibre::config
++#include <solibre/toolkit/application.h>
+ #include <concepts>
+ #include <functional>
+ #include <span>
