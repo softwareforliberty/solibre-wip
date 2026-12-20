@@ -55,7 +55,14 @@ cxx_lint_files() {
     dev_obj sh -c 'mkdir -p -- "${1%/*}" && : >"$1"' sh "${tidy_used}" \
       || return 1
   fi
-  local program group status=0
+  # The groups are linted side by side, each its own pool of clang-tidy jobs,
+  # sharing TIDY_JOBS slots, so one group's slow sources don't leave the
+  # processors idle while the next group waits (lint-groups R1).
+  local program group status=0 index
+  TIDY_JOBS="$(dev_obj sh scripts/lib/jobs-by-memory.sh tidy)" || return 1
+  TIDY_SLOTS="build/obj/.tidy-slots.$$"
+  lint_pids=()
+  lint_outs=()
   for program in '' "${DISPLAY_CORE_DIR}" "${DEVICE_DIR}" "${PROCESS_DIR}" \
     "${WORKER_DIR}" "${CLIENT_DIR}" "${CONFIG_DIR}" "${TOOLKIT_DIR}" \
     "${DEMO_DIR}" "${DESKTOP_DIR}" "${FILES_DIR}" "${TEXT_EDITOR_DIR}" \
@@ -82,11 +89,11 @@ cxx_lint_files() {
     if [[ "${program}" == "${DISPLAY_CORE_DIR}" ]]; then
       # The core's edge reads the config library's headers (system-settings
       # R2), and its tests the library's protocol.
-      cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" \
-        "-I${CONFIG_DIR}" -- "${group[@]}" || status=1
+      cxx_lint_start "${program}" "${flags[@]}" "${text_flags[@]}" \
+        "-I${CONFIG_DIR}" -- "${group[@]}"
     elif [[ -z "${program}" || "${program}" == "${WORKER_DIR}" ]]; then
-      cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" -- \
-        "${group[@]}" || status=1
+      cxx_lint_start "${program}" "${flags[@]}" "${text_flags[@]}" -- \
+        "${group[@]}"
     elif [[ "${program}" == "${TOOLKIT_DIR}" ]]; then
       # The integration tests run the toolkit under the worker's scene, so
       # they read the worker's folder, after the toolkit's, and the text flags.
@@ -100,13 +107,13 @@ cxx_lint_files() {
         fi
       done
       if ((${#toolkit_group[@]} > 0)); then
-        cxx_lint_group "${program}" "${flags[@]}" "-I${TOOLKIT_DIR}/include" -- \
-          "${toolkit_group[@]}" || status=1
+        cxx_lint_start "${program}" "${flags[@]}" "-I${TOOLKIT_DIR}/include" -- \
+          "${toolkit_group[@]}"
       fi
       if ((${#integration_group[@]} > 0)); then
-        cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" \
+        cxx_lint_start "${program}" "${flags[@]}" "${text_flags[@]}" \
           "-I${TOOLKIT_DIR}/include" "-I${TOOLKIT_DIR}" "-I${WORKER_DIR}" -- \
-          "${integration_group[@]}" || status=1
+          "${integration_group[@]}"
       fi
     elif [[ "${program}" == "${FILES_DIR}" ]] && {
       browse_group=()
@@ -125,17 +132,17 @@ cxx_lint_files() {
       # library's, the KDL library's and the service kit's headers, and of the
       # toolkit's only its public include/ folder (the owned descriptor), not
       # its own folder, whose core/ would hide the library's core/values.h.
-      cxx_lint_group "${program}" "${flags[@]}" "-I${FILES_DIR}" \
+      cxx_lint_start "${program}" "${flags[@]}" "-I${FILES_DIR}" \
         "-I${FILES_DIR}/browse" "-I${CONFIG_DIR}" "-I${KDL_DIR}" "-I${KIT_DIR}" \
         "-I${TOOLKIT_DIR}/include" -- \
-        "${browse_group[@]}" || status=1
+        "${browse_group[@]}"
       if ((${#rest_group[@]} > 0)); then
-        cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" \
+        cxx_lint_start "${program}" "${flags[@]}" "${text_flags[@]}" \
           "-I${TOOLKIT_DIR}/include" "-I${TOOLKIT_DIR}" "-I${WORKER_DIR}" \
           "-I${FILES_DIR}" "-I${TEXT_EDITOR_DIR}" "-I${SYSTEM_SETTINGS_DIR}" \
           "-I${FILES_DIR}/browse" "-I${TOOLKIT_DIR}/tests" \
           "-I${TOOLKIT_DIR}/tests/api" "-I${DISPLAY_DIR}/tests/render" \
-          -- "${rest_group[@]}" || status=1
+          -- "${rest_group[@]}"
       fi
     elif [[ "${program}" == "${DEMO_DIR}" || "${program}" == "${DESKTOP_DIR}" ||
       "${program}" == "${FILES_DIR}" || "${program}" == "${TEXT_EDITOR_DIR}" ||
@@ -145,35 +152,55 @@ cxx_lint_files() {
       # the whole worker, whose folder comes after the toolkit's as both have
       # a core/, and their programs include the toolkit's public headers. The
       # desktop's `desktop scale 2` case also draws Files' window.
-      cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" \
+      cxx_lint_start "${program}" "${flags[@]}" "${text_flags[@]}" \
         "-I${TOOLKIT_DIR}/include" "-I${TOOLKIT_DIR}" "-I${WORKER_DIR}" \
         "-I${FILES_DIR}" "-I${TEXT_EDITOR_DIR}" "-I${SYSTEM_SETTINGS_DIR}" \
         "-I${FILES_DIR}/browse" "-I${SPREADSHEET_DIR}" \
         "-I${TOOLKIT_DIR}/tests" "-I${TOOLKIT_DIR}/tests/api" \
         "-I${FILES_DIR}/tests/render" "-I${DISPLAY_DIR}/tests/render" -- \
-        "${group[@]}" || status=1
+        "${group[@]}"
     elif [[ "${program}" == "${SPREADSHEET_DIR}" ]]; then
       # Spreadsheet's views, run and render tests read the toolkit's public
       # headers and its test helpers (named without a folder), Files' folder
       # list and its fakes, and the display's reference helpers; its grid-loop
       # test reads the worker's grid editor.
-      cxx_lint_group "${program}" "${flags[@]}" "${text_flags[@]}" \
+      cxx_lint_start "${program}" "${flags[@]}" "${text_flags[@]}" \
         "-I${TOOLKIT_DIR}/include" "-I${TOOLKIT_DIR}" "-I${WORKER_DIR}" \
         "-I${FILES_DIR}" "-I${FILES_DIR}/browse" \
         "-I${FILES_DIR}/tests/render" "-I${TOOLKIT_DIR}/tests" \
         "-I${TOOLKIT_DIR}/tests/api" "-I${DISPLAY_DIR}/tests/render" \
         "-I${DISPLAY_DIR}" "-I${program}/tests/core" -- \
-        "${group[@]}" || status=1
+        "${group[@]}"
     else
-      cxx_lint_group "${program}" "${flags[@]}" -- "${group[@]}" \
-        || status=1
+      cxx_lint_start "${program}" "${flags[@]}" -- "${group[@]}"
     fi
   done
+  # Each group's findings are printed in the groups' order, once all ended.
+  for index in "${!lint_pids[@]}"; do
+    wait "${lint_pids[index]}" || status=1
+    cat -- "${lint_outs[index]}"
+    rm -f -- "${lint_outs[index]}"
+  done
+  dev_obj rm -rf -- "${TIDY_SLOTS}" || status=1
   if [[ -n "${TIDY_OWNER}" ]]; then
     dev_obj env TIDY_CACHE="${TIDY_CACHE}" sh scripts/lib/clang-tidy-cache-owners.sh \
-      record "${TIDY_OWNER}" || status=1
+      record "${TIDY_OWNER}"
   fi
   return "${status}"
+}
+
+# Starts linting one group in the background, its findings going to a file of
+# their own; cxx_lint_files waits for it and prints them.
+# Globals:
+#   lint_pids, lint_outs (changed), CLEANUP_DIR
+# Arguments:
+#   cxx_lint_group's.
+cxx_lint_start() {
+  local out
+  out="$(mktemp "${CLEANUP_DIR}/tidy-group.XXXXXX")" || return 1
+  cxx_lint_group "$@" >"${out}" &
+  lint_pids+=("$!")
+  lint_outs+=("${out}")
 }
 
 # What c++ lint reads: the C++ sources and headers, those the build generates
@@ -192,8 +219,9 @@ readonly CXX_LINT_INPUTS=(
 
 # Runs clang-tidy over the files after the "--", with the flags before it and
 # the program's folder, when there is one, as one more include folder. One
-# clang-tidy per file, as many at once as the processors and the free memory
-# allow (scripts/lib/jobs-by-memory.sh), each
+# clang-tidy per file, in one of the TIDY_JOBS slots that every group shares
+# (scripts/lib/run-in-a-job-slot.sh; cxx_lint_files counts them from the
+# processors and the free memory), each
 # through scripts/lib/clang-tidy-with-cache.sh, which skips a file that was
 # clean before with the same inputs, by content, in every run (lint-test-caches
 # R1).
@@ -218,7 +246,8 @@ cxx_lint_group() {
       sha256sum | cut -d " " -f 1)" || exit
     export SOLIBRE_IMAGE_ID
     printf "%s\n" ${SOURCES} |
-    xargs -P "$(sh scripts/lib/jobs-by-memory.sh tidy)" -I{} \
+    xargs -P "${TIDY_JOBS}" -I{} \
+      sh scripts/lib/run-in-a-job-slot.sh "${TIDY_SLOTS}" "${TIDY_JOBS}" \
       sh scripts/lib/clang-tidy-with-cache.sh {} "$@"'
   # A bundle's findings, which clang-tidy prints on stdout, are printed at
   # once as a failure of their own (step::report_now), so the gate's watch
@@ -227,7 +256,7 @@ cxx_lint_group() {
   local findings started="${SECONDS}" status=0
   findings="$(mktemp "${CLEANUP_DIR}/tidy.XXXXXX")" || return 1
   dev_obj env SOURCES="${sources[*]}" TIDY_CACHE="${TIDY_CACHE}" \
-    STORE="${STORE}" \
+    STORE="${STORE}" TIDY_JOBS="${TIDY_JOBS}" TIDY_SLOTS="${TIDY_SLOTS}" \
     TIDY_USED="${tidy_used:-}" sh -c "${tidy_all}" sh \
     --config="${NATIVE_CXX_CFG}" "${flags[@]}" "${CXX_INCLUDES[@]}" \
     >"${findings}" || status=$?
