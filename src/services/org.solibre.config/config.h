@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <bit>
+#include <chrono>
 #include <concepts>
 #include <cstddef>
 #include <cstdint>
@@ -191,6 +192,10 @@ class Session {
  public:
   static std::expected<Session, Error> Open(
       const std::shared_ptr<const SchemaData> &schema, const Options &options);
+  /// As `Open`; when it refuses, says so on standard error after `lead`, and
+  /// gives a session with no engine that keeps its values in memory.
+  static Session OpenOrInMemory(const std::shared_ptr<const SchemaData> &schema,
+                                const Options &options, std::string_view lead);
   ~Session();
   Session(Session &&) noexcept;
   Session &operator=(Session &&) noexcept;
@@ -210,6 +215,9 @@ class Session {
   [[nodiscard]] int EventFd() const;
   [[nodiscard]] bool Synced() const;
   void Save();
+  /// Blocks until the descriptor is readable or `deadline`; false once the
+  /// deadline has passed, or when there is no descriptor.
+  bool Block(std::chrono::steady_clock::time_point deadline);
 
  private:
   struct Impl;
@@ -620,6 +628,17 @@ class Config {
     return Config(std::move(*session), schema.bindings_);
   }
 
+  /// Opens the config as `Open` does and gives the Config it gives. When
+  /// `Open` would refuse, for any reason, writes `lead`, the refusal's
+  /// message and a newline to standard error in one write, and gives an
+  /// In-memory Config instead: it keeps its values in memory, makes no
+  /// connection and is always synced (R3, R4). Never fails.
+  static Config OpenOrInMemory(const Options &options, const Schema<T> &schema,
+                               std::string_view lead) {
+    return Config(detail::Session::OpenOrInMemory(schema.data_, options, lead),
+                  schema.bindings_);
+  }
+
   /// The current values, with every bound key valid. Does no I/O.
   [[nodiscard]] const T &Get() const { return value_; }
 
@@ -659,6 +678,15 @@ class Config {
     requires std::invocable<F, const T &, const ChangedKeys &>
   void OnChange(F &&listener) {
     listeners_.emplace_back(std::forward<F>(listener));
+  }
+
+  /// Dispatches until `Synced()` or `deadline`, blocking between dispatches on
+  /// the descriptor alone (R1, R2).
+  void AwaitSynced(std::chrono::steady_clock::time_point deadline) {
+    Dispatch();
+    while (!Synced() && session_.Block(deadline)) {
+      Dispatch();
+    }
   }
 
   /// A descriptor that is readable while `Dispatch` has work, for as long as

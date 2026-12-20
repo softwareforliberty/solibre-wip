@@ -1,9 +1,11 @@
 // The facade: `config.h`'s non-template classes, over the untyped schema and
 // the engine, which stay private to the library.
 #include <solibre/paths.h>
+#include <unistd.h>
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdio>
 #include <deque>
@@ -23,6 +25,7 @@
 #include "core/values.h"
 #include "engine.h"
 #include "internal.h"
+#include "kit/clock.h"
 
 namespace solibre::config::detail {
 
@@ -151,7 +154,10 @@ std::string DefaultSocketPath() {
 }  // namespace
 
 struct Session::Impl {
+  /// The engine of a Config that has a service to ask, else none.
   std::unique_ptr<Engine> engine;
+  /// The session of an In-memory Config, never connected, else none.
+  std::unique_ptr<ClientSession> memory;
   /// The change events the last `Dispatch` brought, not yet given out.
   std::deque<ChangeEvent> events;
   /// The values the last event given out leaves, which its `Event` points at.
@@ -177,6 +183,21 @@ std::expected<Session, Error> Session::Open(
   return Session(std::move(impl));
 }
 
+Session Session::OpenOrInMemory(const std::shared_ptr<const SchemaData> &schema,
+                                const Options &options, std::string_view lead) {
+  auto opened = Open(schema, options);
+  if (opened.has_value()) {
+    return std::move(*opened);
+  }
+  // One write, so that the line is not broken by another program's.
+  const std::string line = std::string(lead) + opened.error().message + '\n';
+  static_cast<void>(::write(STDERR_FILENO, line.data(), line.size()));
+  auto impl = std::make_unique<Impl>();
+  impl->memory =
+      std::make_unique<ClientSession>(schema->tree, SessionOptionsOf(options));
+  return Session(std::move(impl));
+}
+
 std::vector<std::string> Session::Edit(
     std::span<const std::pair<KeyId, Value>> changes) {
   std::vector<KeyChange> keys;
@@ -184,14 +205,20 @@ std::vector<std::string> Session::Edit(
   for (const auto &[key, value] : changes) {
     keys.push_back(KeyChange{.key = key, .value = value});
   }
+  if (impl_->memory) {
+    return impl_->memory->Edit(keys, kit::NowMs());
+  }
   return impl_->engine->Edit(keys);
 }
 
 std::span<const Value> Session::Current() const {
-  return impl_->engine->Current();
+  return impl_->memory ? impl_->memory->Current() : impl_->engine->Current();
 }
 
 void Session::Dispatch() {
+  if (impl_->memory) {
+    return;
+  }
   for (ChangeEvent &event : impl_->engine->Dispatch()) {
     impl_->events.push_back(std::move(event));
   }
@@ -207,10 +234,24 @@ std::optional<Event> Session::NextEvent() {
   return Event{.changed = ChangedKeys(event.paths), .values = impl_->shown};
 }
 
-int Session::EventFd() const { return impl_->engine->EventFd(); }
+int Session::EventFd() const {
+  return impl_->memory ? -1 : impl_->engine->EventFd();
+}
 
-bool Session::Synced() const { return impl_->engine->Synced(); }
+bool Session::Synced() const {
+  return impl_->memory ? true : impl_->engine->Synced();
+}
 
-void Session::Save() { impl_->engine->Save(); }
+void Session::Save() {
+  if (impl_->memory) {
+    impl_->memory->Save(kit::NowMs());
+    return;
+  }
+  impl_->engine->Save();
+}
+
+bool Session::Block(std::chrono::steady_clock::time_point deadline) {
+  return impl_->memory ? false : impl_->engine->Block(deadline);
+}
 
 }  // namespace solibre::config::detail

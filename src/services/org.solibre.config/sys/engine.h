@@ -4,6 +4,7 @@
 #ifndef SOLIBRE_CONFIG_SYS_ENGINE_H_
 #define SOLIBRE_CONFIG_SYS_ENGINE_H_
 
+#include <chrono>
 #include <cstddef>
 #include <deque>
 #include <expected>
@@ -20,6 +21,9 @@
 #include "kit/unique_fd.h"
 
 namespace solibre::config {
+
+/// The options of the session that serves `options`.
+SessionOptions SessionOptionsOf(const Options &options);
 
 class Engine {
  public:
@@ -52,6 +56,11 @@ class Engine {
   [[nodiscard]] Values Overlay(const ChangeEvent &event) const {
     return session_.Overlay(event);
   }
+
+  /// Blocks until the descriptor is readable or `deadline` has passed, on one
+  /// `poll` that a signal doesn't end early (R1); false when the deadline
+  /// had passed already.
+  bool Block(std::chrono::steady_clock::time_point deadline);
 
   /// The descriptor that is readable while `Dispatch` has work (R14).
   [[nodiscard]] int EventFd() const { return epoll_.Get(); }

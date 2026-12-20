@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -45,11 +46,13 @@ constexpr std::size_t kMaxUnsent = std::size_t{256} * 1024;
 
 constexpr std::int64_t kNanosecondsPerSecond = 1'000'000'000;
 
-SessionOptions SessionOptionsOf(const Options &options) {
-  return SessionOptions{.scope = options.scope,
-                        .app = std::string(options.app),
-                        .name = std::string(options.name),
-                        .autosave = options.autosave};
+// The milliseconds from now to `deadline`, rounded up so that less than a
+// millisecond left does not spin; zero or less once it has passed.
+std::int64_t MillisecondsUntil(std::chrono::steady_clock::time_point deadline) {
+  using std::chrono::ceil;
+  using std::chrono::milliseconds;
+  return ceil<milliseconds>(deadline - std::chrono::steady_clock::now())
+      .count();
 }
 
 epoll_event Interest(int fd, std::uint32_t events) {
@@ -67,6 +70,13 @@ bool Unusable(const std::expected<kit::Incoming, int> &incoming) {
 }
 
 }  // namespace
+
+SessionOptions SessionOptionsOf(const Options &options) {
+  return SessionOptions{.scope = options.scope,
+                        .app = std::string(options.app),
+                        .name = std::string(options.name),
+                        .autosave = options.autosave};
+}
 
 Engine::Engine(SchemaTree tree, SessionOptions options, std::string socket_path)
     : session_(std::move(tree), std::move(options)),
@@ -327,6 +337,22 @@ void Engine::Save() {
   Flush(now);
   Arm();
 }
+
+// NOLINTBEGIN(misc-include-cleaner)
+bool Engine::Block(std::chrono::steady_clock::time_point deadline) {
+  while (true) {
+    const std::int64_t left = MillisecondsUntil(deadline);
+    if (left <= 0) {
+      return false;
+    }
+    pollfd wait{.fd = epoll_.Get(), .events = POLLIN, .revents = 0};
+    // A signal ends the poll with EINTR: the time left is worked out again.
+    if (::poll(&wait, 1, static_cast<int>(left)) >= 0 || errno != EINTR) {
+      return true;
+    }
+  }
+}
+// NOLINTEND(misc-include-cleaner)
 
 std::vector<ChangeEvent> Engine::Dispatch() {
   Pump(kit::NowMs());

@@ -138,6 +138,8 @@ through `make smoke-test` and `make run`.
   write the Config sent. It is false before then, while the Config isn't
   connected, while a merged send is due (R9), and after R18's stop.
   Unsaved Edits (R10) don't make it false. It does no I/O.
+  Now: config R4: an In-memory Config, which makes no connection, is always
+  synced.
 
 ### Editing
 
@@ -189,6 +191,10 @@ through `make smoke-test` and `make run`.
   that is due without blocking, and returns. The library starts no thread,
   installs no signal handler and blocks only in Open (R5). A Config is
   used from one thread.
+  Now: config R1, R4: the library also blocks in the synced wait
+  (`AwaitSynced`), on the Config's descriptor alone and never past its
+  deadline; an In-memory Config has no descriptor (`EventFd()` gives -1)
+  and Dispatch does nothing for it.
 
 ### When the server can't be reached
 
@@ -196,6 +202,9 @@ through `make smoke-test` and `make run`.
   is restarting or ended the connection, Open and Edit still succeed, and
   Get serves the values the Config last received, or the defaults when it
   received none, with its own Edits applied.
+  Now: config R3, R4: an Open the server refuses is no longer left to the
+  caller: the fallback open (`OpenOrInMemory`) says so on standard error and
+  gives an In-memory Config, which keeps its values in memory.
 - **R16:** Dispatch reconnects: first 100 ms after the connection is lost
   or Open found no server, then after waits that double, up to 2 seconds,
   until it succeeds. The library itself drops the connection, with no
@@ -683,6 +692,10 @@ template <class T> class Config {      // movable, not copyable
   void OnChange(/* callable (const T&, const ChangedKeys&) */);
   int EventFd() const;
   void Dispatch();
+  // Now: config R1, R3: also
+  void AwaitSynced(std::chrono::steady_clock::time_point deadline);
+  static Config OpenOrInMemory(const Options&, const Schema<T>&,
+                               std::string_view lead);
 };
 }  // namespace solibre::config
 ```
@@ -1145,3 +1158,4 @@ None.
 | 2026-12-13 | R61 | Gains `Now: smoke-speed R2.` (the config rows run between the kill rows) | smoke-speed smoke-speed R15. |
 | 2026-12-13 | Scope, R57, R58, R59, R65, R70, R73, R77, R78, Constraints, Assumptions, Change log | Paths moved by source-layout. Renamed by source-layout. The Config file section says the first line names the config service, and a file with the old line is read as before and gets the new line at its next write. | source-layout R14, R22, R25, R36. |
 | 2026-12-20 | C++ API | `Options::socket_path`, the public way to open at a given socket | config R5, R6 |
+| 2026-12-20 | R14, R15, R74, C++ API | `Now:` lines and the `AwaitSynced` and `OpenOrInMemory` calls: the synced wait, the fallback open and the In-memory Config | config R1, R3, R4 |
