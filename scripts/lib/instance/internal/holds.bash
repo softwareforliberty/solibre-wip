@@ -245,9 +245,9 @@ _instance::release_holds() {
 #######################################
 _instance::reap_dead() {
   local name dir records
-  for name in container gate only audit check-all scratch-checkout scratch-gate \
-    scratch-audit scratch-check-all mutants mutants-2 reports shared seed-build \
-    seeds image; do
+  for name in container gate only audit check-all base scratch-checkout \
+    scratch-gate scratch-audit scratch-check-all scratch-base mutants mutants-2 \
+    reports shared seed-build seeds image; do
     dir="$(_instance::lock_dir "${name}")/${name}"
     records=("${dir}"/*)
     [[ -e "${records[0]}" ]] || continue

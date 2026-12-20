@@ -106,11 +106,12 @@ instance_checkout_name() {
   printf 'main-%s\n' "${_name_hash}"
 }
 
-# Succeeds when a path is a child worktree's: <P>/.vibes/<name>/audit or
-# check-all. Arguments: the path.
+# Succeeds when a path is a child worktree's: <P>/.vibes/<name>/audit,
+# check-all or base (a tree of the base commit, to compare a failure
+# against). Arguments: the path.
 _name_is_child() {
   case "$1" in
-    */.vibes/*/audit | */.vibes/*/check-all) return 0 ;;
+    */.vibes/*/audit | */.vibes/*/check-all | */.vibes/*/base) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -130,12 +131,12 @@ _name_is_parent() {
 
 #######################################
 # Prints the context of a folder, one field a line: the checkout root, the
-# checkout name, the tree kind (checkout, gate, audit or check-all) and the
+# checkout name, the tree kind (checkout, gate, audit, check-all or base) and the
 # tree path.
 #
 # A gate copy (VIBES_GATE_CHECKOUT set) has the checkout the variable names
 # as its root and the copy as its tree path. A child worktree, whose folder
-# is <P>/.vibes/<name>/audit or check-all with <P> a checkout of the same
+# is <P>/.vibes/<name>/audit, check-all or base with <P> a checkout of the same
 # repository (R13), has <P> as its root and its path under <P> as its tree
 # path. Anything else is a checkout of its own. Every path is resolved, the
 # top of its worktree first, so the name, the label and the hash agree.

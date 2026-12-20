@@ -42,7 +42,7 @@ drop_tidy_owner() {
 
 # Succeeds in a child worktree, whose instance is its parent checkout's:
 # docker-names.sh, which owns what maps a folder to an instance, says it is
-# an audit or check-all tree.
+# an audit, check-all or base tree.
 is_child_worktree() {
   local kind
   # instance_context prints the root, the name, the kind, then the tree path.
@@ -52,7 +52,7 @@ is_child_worktree() {
     . scripts/lib/docker-names.sh
     instance_context "${PWD}" | sed -n 3p
   )"
-  [[ "${kind}" == audit || "${kind}" == check-all ]]
+  [[ "${kind}" == audit || "${kind}" == check-all || "${kind}" == base ]]
 }
 
 main() {

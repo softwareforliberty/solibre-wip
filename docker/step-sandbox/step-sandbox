@@ -267,7 +267,7 @@ read_option() {
       tree=$2
       ;;
     --view)
-      check_choice --view "$2" none gate only audit check-all
+      check_choice --view "$2" none gate only audit check-all base
       view=$2
       ;;
     --os)
@@ -773,8 +773,8 @@ cmd_init() {
 # changed since. The view `only` is for the commands of a gate copy that are
 # not its run (the gate's --only, vibes' rules-bite), so what a breach
 # builds never reaches the gate's view.
-# Arguments: --keep, --reuse or nothing, then the view: gate, only, audit or
-# check-all.
+# Arguments: --keep, --reuse or nothing, then the view: gate, only, audit,
+# check-all or base.
 cmd_open_view() {
   [ "$(mode)" = checkout ] || die 'no views in the shared instance'
   _ov_keep=''
@@ -786,7 +786,7 @@ cmd_open_view() {
   esac
   shift
   case "${1:-}" in
-    gate | only | audit | check-all) ;;
+    gate | only | audit | check-all | base) ;;
     *) die "no view ${1:-}" ;;
   esac
   if mountpoint -q "${RUN_DIR}/$1"; then

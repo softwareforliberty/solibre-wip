@@ -90,7 +90,7 @@ _instance::set_context() {
       INSTANCE_VIEW=gate
       [[ -z "${INSTANCE_SIDE_RUN:-}" ]] || INSTANCE_VIEW=only
       ;;
-    audit | check-all)
+    audit | check-all | base)
       INSTANCE_VIEW="${INSTANCE_KIND}"
       INSTANCE_TREE_ARG="child:${INSTANCE_TREE}"
       INSTANCE_TREE_DIR="${INSTANCE_ROOT}/${INSTANCE_TREE}"
@@ -170,7 +170,7 @@ _instance::open_folders() {
   done < <(_instance::run_holds "$@")
   while read -r name; do
     case "${name}" in
-      gate | only | audit | check-all) ;;
+      gate | only | audit | check-all | base) ;;
       *) _instance::empty_folder "$(_instance::hold_folder "${name}")" || return 1 ;;
     esac
   done < <(_instance::run_holds "$@")
@@ -257,7 +257,8 @@ _instance::join() {
   INSTANCE_CONTAINER="$(instance_container "${INSTANCE_NAME}")"
   _INSTANCE_SANDBOX_LOGS_OF="${INSTANCE_CONTAINER}"
   INSTANCE_TREE_DIR="${INSTANCE_TREE}"
-  [[ "${INSTANCE_KIND}" != audit && "${INSTANCE_KIND}" != check-all ]] \
+  [[ "${INSTANCE_KIND}" != audit && "${INSTANCE_KIND}" != check-all &&
+    "${INSTANCE_KIND}" != base ]] \
     || INSTANCE_TREE_DIR="${INSTANCE_ROOT}/${INSTANCE_TREE}"
   INSTANCE_VENDOR=()
   while IFS= read -r -d "${_INSTANCE_ITEM}" item; do
@@ -401,7 +402,7 @@ _instance::remove() {
       _instance::check_belongs || return 1
       _instance::remove_checkout "${INSTANCE_NAME}"
       ;;
-    audit | check-all) _instance::empty_view ;;
+    audit | check-all | base) _instance::empty_view ;;
     *) ;;
   esac
 }

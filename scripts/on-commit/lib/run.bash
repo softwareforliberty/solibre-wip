@@ -159,8 +159,8 @@ finish_background() {
 # Sets the checkout's suffix, which scripts/lib/checkout-suffix.sh
 # prints: empty for the main checkout. The suffix names the checkout as an
 # owner of the clang-tidy cache. Run it in the top of the checkout. The vibes
-# gate's copy (VIBES_GATE_CHECKOUT names its checkout), and an audit's or
-# check-all's child worktree, are named for their checkout, whose instance
+# gate's copy (VIBES_GATE_CHECKOUT names its checkout), and an audit's,
+# check-all's or base child worktree, are named for their checkout, whose instance
 # runs their steps (two-instances R12, R13), so they leave no list of their
 # own in the cache (shared-tidy-cache R4).
 # Globals:

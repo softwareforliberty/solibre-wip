@@ -218,15 +218,16 @@ migrated.
   overlay whose upper layer is the work volume's `gate/` folder, emptied
   when a gate copy's run starts. Acceptance: shared-store R30's.
 - **R13:** A child worktree is one whose folder is
-  `<P>/.vibes/<name>/audit` or `<P>/.vibes/<name>/check-all`, where `<P>`
+  `<P>/.vibes/<name>/audit`, `<P>/.vibes/<name>/check-all` or
+  `<P>/.vibes/<name>/base` (a tree of the base commit, to compare a failure
+  against), where `<P>`
   is a checkout of the same repository (the same `git rev-parse
   --git-common-dir`) and not itself a child worktree. Its instance is its
   parent checkout's, `<P>`'s. Any other worktree, such as
-  `.vibes/workers/<k>` or `.vibes/<task>/base`, is a checkout with an
-  instance of its own.
+  `.vibes/workers/<k>`, is a checkout with an instance of its own.
 - **R14:** A child worktree's steps see its own files at `/os` and its
   parent's build tree through an overlay whose upper layer is the work
-  volume's `audit/` or `check-all/` folder, after its name, emptied when
+  volume's `audit/`, `check-all/` or `base/` folder, after its name, emptied when
   its run starts. Its runs never change the parent's `obj/`. The parent's
   build tree may change while a child's or a gate copy's overlay is
   mounted over it; as ADR 0005's consequence says, what the child or copy
@@ -374,13 +375,14 @@ migrated.
 ### Fixed folders
 
 - **R26:** A work volume holds only the folders `obj/`, `scratch/`,
-  `mutants/`, `coverage/`, `reports/`, `gate/`, `audit/`, `check-all/` and
-  `cppcheck/`, and the sandbox's own files. A run here is a `scripts/check` or
+  `mutants/`, `coverage/`, `reports/`, `gate/`, `audit/`, `check-all/`,
+  `base/` and `cppcheck/`, and the sandbox's own files. A run here is a `scripts/check` or
   `scripts/audit` run. Each kind of run uses its own folders:
   a run in the checkout itself `obj/` and `scratch/checkout/`; a gate copy
   `gate/`, `scratch/gate/` and `cppcheck/`, which its steps see as
   `/os/build/cppcheck`, cppcheck's cache (gate-speed R2); a check-all worktree `check-all/` and
-  `scratch/check-all/`; an audit worktree `audit/` and `scratch/audit/`;
+  `scratch/check-all/`; a base worktree `base/` and `scratch/base/`; an
+  audit worktree `audit/` and `scratch/audit/`;
   and an audit, wherever it runs, also `mutants/`, `coverage/` and
   `reports/`. A run empties each folder it uses but `obj/` and `cppcheck/`
   when it starts, and holds it (R16) until it ends; `obj/` is the
@@ -825,3 +827,4 @@ None.
 | 2026-12-13 | R25, R26, R28, R29 | Each gains a `Now:` line naming lint-test-caches. | lint-test-caches R24. |
 | 2026-12-13 | R36 | Gains `Now: smoke-speed R4.` (one long-lived compare step, the image comparer) | smoke-speed smoke-speed R15. |
 | 2026-12-14 | Names and citations | Renamed by source-layout. | source-layout R36. |
+| 2026-12-20 | R13, R14, R26 | `.vibes/<task>/base` is a child worktree, with the view `base/`, not a checkout of its own. | W53: a builder's base tree for a smoke comparison got a new container and volume and a cold image, kernel and rootfs build (690 MB, about 12 min). |
