@@ -202,7 +202,7 @@ through `make smoke-test` and `make run`.
   is restarting or ended the connection, Open and Edit still succeed, and
   Get serves the values the Config last received, or the defaults when it
   received none, with its own Edits applied.
-  Now: config R3, R4: an Open the server refuses is no longer left to the
+  Now: config R3, R4: an Open the service refuses is no longer left to the
   caller: the fallback open (`OpenOrInMemory`) says so on standard error and
   gives an In-memory Config, which keeps its values in memory.
 - **R16:** Dispatch reconnects: first 100 ms after the connection is lost

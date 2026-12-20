@@ -1,4 +1,4 @@
-// Covers: system-settings R2, R3, R5, R6, R28, R33
+// Covers: system-settings R2, R3, R5, R6, R28, R33, config R13
 //
 // The stored variant against a scripted config service in a child process,
 // reached through the config library's socket-path seam: values in time, late,

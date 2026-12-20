@@ -45,9 +45,9 @@ struct Options {
   /// Whether Edit sends at once (merged, at most every 50 ms), or waits for
   /// Save.
   bool autosave = true;
-  // Written out so that an Options built with fewer fields still compiles
-  // clean of -Wmissing-field-initializers.
-  /// The socket to connect to, for tests: empty is the service's own.
+  /// The socket to connect to, for tests: empty is the service's own. Written
+  /// out so that an Options built with fewer fields still compiles clean of
+  /// -Wmissing-field-initializers.
   // NOLINTNEXTLINE(readability-redundant-string-init)
   std::string_view socket_path = "";
 };

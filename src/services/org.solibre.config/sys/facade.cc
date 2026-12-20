@@ -1,7 +1,8 @@
 // The facade: `config.h`'s non-template classes, over the untyped schema and
 // the engine, which stay private to the library.
-#include <solibre/paths.h>
 #include <unistd.h>
+
+#include <solibre/paths.h>
 
 #include <algorithm>
 #include <array>
@@ -239,7 +240,7 @@ int Session::EventFd() const {
 }
 
 bool Session::Synced() const {
-  return impl_->memory ? true : impl_->engine->Synced();
+  return impl_->memory || impl_->engine->Synced();
 }
 
 void Session::Save() {

@@ -6,8 +6,10 @@
 
 // jscpd:ignore-start (each test names the symbols it uses)
 #include <array>
+#include <chrono>
 #include <span>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../../../../../tests/support/check.h"
@@ -20,6 +22,7 @@
 #include "config_watch.h"
 #include "fakes.h"
 #include "files_main.h"
+#include "pipe.h"
 #include "protocol/app.h"
 #include "solibre/toolkit/application.h"
 
@@ -129,6 +132,50 @@ void TestFilesSaysWhenItCannotWatchAConfigAndRunsOn() {
   Expect(dispatches == 0);
 }
 
+// A config as the waits see it: it notes each deadline it is asked to wait for.
+class WaitingConfig {
+ public:
+  WaitingConfig(std::string name, std::vector<std::string> &log,
+                std::vector<std::chrono::steady_clock::time_point> &deadlines)
+      : name_(std::move(name)), log_(&log), deadlines_(&deadlines) {}
+  void AwaitSynced(std::chrono::steady_clock::time_point deadline) const {
+    log_->push_back(name_);
+    deadlines_->push_back(deadline);
+  }
+
+ private:
+  std::string name_;
+  std::vector<std::string> *log_;
+  std::vector<std::chrono::steady_clock::time_point> *deadlines_;
+};
+
+// Covers: config R11: both configs wait for one deadline before the run and
+// for one new deadline after it, in that order, and the run's status is kept.
+void TestFilesWaitsForBothConfigsToOneDeadlineBeforeAndAfterTheRun() {
+  using Clock = std::chrono::steady_clock;
+  std::vector<std::string> log;
+  std::vector<Clock::time_point> deadlines;
+  const WaitingConfig sidebar("sidebar", log, deadlines);
+  const WaitingConfig windows("windows", log, deadlines);
+  constexpr std::chrono::milliseconds kWait{1000};
+  const Clock::time_point before = Clock::now();
+
+  const int status =
+      solibre::files::RunBetweenConfigWaits(sidebar, windows, kWait, [&] {
+        log.emplace_back("run");
+        return 3;
+      });
+
+  Expect(status == 3);
+  Expect(log == std::vector<std::string>{"sidebar", "windows", "run", "sidebar",
+                                         "windows"});
+  Expect(deadlines.size() == 4);
+  Expect(deadlines.at(0) == deadlines.at(1));
+  Expect(deadlines.at(2) == deadlines.at(3));
+  Expect(deadlines.at(0) >= before + kWait);
+  Expect(deadlines.at(2) >= deadlines.at(0));
+}
+
 }  // namespace
 
 int main() {
@@ -137,5 +184,6 @@ int main() {
   TestFilesSaysWhyTheConnectionFailed();
   TestFilesOpensItsWindowAndSaysNothingWhenTheConnectionEndsInOrder();
   TestFilesSaysWhenItCannotWatchAConfigAndRunsOn();
+  TestFilesWaitsForBothConfigsToOneDeadlineBeforeAndAfterTheRun();
   return check_status();
 }

@@ -16,6 +16,7 @@
 #include "../../../../libraries/org.solibre.toolkit/tests/api/run_cases.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/fake_platform.h"
 #include "../../../org.solibre.files/tests/render/fakes.h"
+#include "../../../org.solibre.files/tests/render/pipe.h"
 #include "config_watch.h"
 #include "fake_document_files.h"
 #include "protocol/app.h"
@@ -90,7 +91,7 @@ void TestItOpensAnUntitledWindowAndSaysNothingWhenTheConnectionEndsInOrder() {
                                                                  "Untitled");
 }
 
-// Covers: text-editor R8, R10: a watch the loop refuses is said as one line,
+// Covers: config R8, R10: a watch the loop refuses is said as one line,
 // the app opens its window and runs on, and nothing dispatches the config.
 void TestItSaysWhenItCannotWatchTheSidebarConfigAndRunsOn() {
   Harness ended;

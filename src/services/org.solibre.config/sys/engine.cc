@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <expected>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <span>
@@ -347,7 +348,10 @@ bool Engine::Block(std::chrono::steady_clock::time_point deadline) {
     }
     pollfd wait{.fd = epoll_.Get(), .events = POLLIN, .revents = 0};
     // A signal ends the poll with EINTR: the time left is worked out again.
-    if (::poll(&wait, 1, static_cast<int>(left)) >= 0 || errno != EINTR) {
+    // At most what a poll takes: a deadline far off is waited for in steps.
+    const int timeout = static_cast<int>(
+        std::min<std::int64_t>(left, std::numeric_limits<int>::max()));
+    if (::poll(&wait, 1, timeout) >= 0 || errno != EINTR) {
       return true;
     }
   }

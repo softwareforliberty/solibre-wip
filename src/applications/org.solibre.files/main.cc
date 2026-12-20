@@ -23,7 +23,7 @@ namespace {
 
 // How long Files waits for its configs at its start, and for the service to
 // take what they hold after the loop ends.
-constexpr std::chrono::seconds kAwait{1};
+constexpr std::chrono::milliseconds kAwait{1000};
 
 }  // namespace
 
@@ -40,32 +40,27 @@ int main() {
       solibre::files::TrashRecordsFolder(places));
   ConfigPins pins = ConfigPins::Open();
   ConfigWindows windows = ConfigWindows::Open();
-  // Both configs wait for the one deadline, a second after they opened.
-  const auto deadline = std::chrono::steady_clock::now() + kAwait;
-  pins.AwaitSynced(deadline);
-  windows.AwaitSynced(deadline);
-  const int status = solibre::files::RunFiles(
-      application,
-      solibre::files::Ports{.folders = folders,
-                            .clock = clock,
-                            .files = files,
-                            .records = records,
-                            .pins = pins,
-                            .windows = windows,
-                            .places = places},
-      std::array<solibre::config::WatchedConfig, 2>{
-          {{.name = "sidebar",
-            .descriptor = pins.EventFd(),
-            .dispatch = [&pins] { pins.Dispatch(); }},
-           {.name = "windows",
-            .descriptor = windows.EventFd(),
-            .dispatch = [&windows] { windows.Dispatch(); }}}},
-      [](const std::string &line) {
-        std::fputs((line + "\n").c_str(), stderr);
-      });
-  // The service takes what the configs hold, for at most a second more.
-  const auto end = std::chrono::steady_clock::now() + kAwait;
-  pins.AwaitSynced(end);
-  windows.AwaitSynced(end);
-  return status;
+  // Both configs wait for one deadline a second after they opened, and for
+  // another, after the loop ends, while the service takes what they hold.
+  return solibre::files::RunBetweenConfigWaits(pins, windows, kAwait, [&] {
+    return solibre::files::RunFiles(
+        application,
+        solibre::files::Ports{.folders = folders,
+                              .clock = clock,
+                              .files = files,
+                              .records = records,
+                              .pins = pins,
+                              .windows = windows,
+                              .places = places},
+        std::array<solibre::config::WatchedConfig, 2>{
+            {{.name = "sidebar",
+              .descriptor = pins.EventFd(),
+              .dispatch = [&pins] { pins.Dispatch(); }},
+             {.name = "windows",
+              .descriptor = windows.EventFd(),
+              .dispatch = [&windows] { windows.Dispatch(); }}}},
+        [](const std::string &line) {
+          std::fputs((line + "\n").c_str(), stderr);
+        });
+  });
 }

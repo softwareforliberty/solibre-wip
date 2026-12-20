@@ -1,4 +1,4 @@
-// Covers: files-app R19, R20
+// Covers: files-app R19, R20, config R11, R12
 //
 // The pinned folders as the `sidebar` config keeps them, with the production
 // schema, against a scripted config service in a child process reached through

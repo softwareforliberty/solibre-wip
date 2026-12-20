@@ -14,8 +14,8 @@ namespace solibre::files {
 
 int RunFiles(toolkit::Application &application, const Ports &ports,
              std::span<const config::WatchedConfig> configs, const Say &say) {
-  // Made once the display is connected, in `start`, and gone in this order:
-  // the watches end first.
+  // Made once the display is connected, in `start`: the watches first, so they
+  // end last, after Files and the turn log, and before the configs in `main`.
   std::optional<config::ConfigWatches<toolkit::Application>> watches;
   std::optional<TurnLog> log;
   std::optional<FilesMain> files;

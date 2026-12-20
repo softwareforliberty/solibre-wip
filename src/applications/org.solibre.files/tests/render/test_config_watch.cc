@@ -18,7 +18,7 @@
 #include "../../../../libraries/org.solibre.toolkit/tests/api/harness.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/api/in_turns.h"
 #include "config_watch.h"
-#include "fakes.h"
+#include "pipe.h"
 #include "solibre/toolkit/application.h"
 #include "solibre/toolkit/error.h"
 // jscpd:ignore-end

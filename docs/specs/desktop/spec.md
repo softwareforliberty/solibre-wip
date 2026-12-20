@@ -968,6 +968,7 @@ Accessibility roles gain `menu-bar`, `menu`, `menu-item` and `toolbar`.
 | files | `files: cannot make the window` | exit 1 |
 | files | `files: <cause>` (`Application::LastFailure()`, as the demo's) | exit 1, after `Run` |
 | files | `files: turn <n> ms`, for an event-loop turn of 100 ms or more (`Now: files-app Q2`) | carries on |
+| files | `files: cannot watch the <name> config` and `files: cannot keep the <name> config: <message>` (`Now: config R10, R11`) | carries on |
 | init | `init: cannot make <path> for the user: <strerror>` | carries on |
 
 ### Edition layout
@@ -1367,3 +1368,4 @@ None.
 | 2026-12-17 | Edition layout | `Now: toolkit-parts R29` line: the generic app icon's two rasters move from the desktop's `icons/` to the toolkit's bundle | toolkit-parts R29 (build batch 6, entry 6.7) |
 | 2026-12-18 | Reference cases, Smoke test | `Now: toolkit-parts` lines for the retaken demo references, the four new boot 2 rows and `about` | builder (batch 9): toolkit-parts R2 |
 | 2026-12-18 | R24, R73, R25, R28, R33, R35, R37, App interface, Limits | `Now: toolkit-parts` lines: the System menu is a `PopUpMenu`, the click count arrives in a `Click`, and the earlier lines of this round | toolkit-parts R2 (rebuild-1 and rebuild-2 project-docs-reviewer) |
+| 2026-12-20 | Messages | A `Now: config R10, R11` row for Files' two config lines | config R10, R11 (rebuild-1 project-docs-reviewer 2) |

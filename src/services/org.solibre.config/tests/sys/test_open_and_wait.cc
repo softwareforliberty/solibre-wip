@@ -222,7 +222,7 @@ void TestAWaitBegunSyncedOrLateDispatchesOnceAndReturns() {
       return;
     }
     Expect(config->Synced());
-    std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    Expect(Readable(config->EventFd(), 3000));
     const Clock::time_point start = Clock::now();
 
     config->AwaitSynced(start - std::chrono::seconds(1));
@@ -303,9 +303,9 @@ void TestTheWaitSendsAnUnansweredEditAndReturnsOnceItIsAnswered() {
   Expect(service.Finished());
 }
 
-// Both ends of the wait are within 10 ms of their cause, with a margin for the
+// The wait ends within 10 ms of the deadline (Q1), with a margin for the
 // test's own scheduling.
-void TestTheWaitEndsPromptlyAtSyncedAndAtTheDeadline() {
+void TestTheWaitEndsPromptlyAtTheDeadline() {
   const ScratchTree tree(Scratch());
   ScriptedService service(SocketIn(tree), Serves(Wire(5, "five"), 1400));
   {
@@ -318,10 +318,68 @@ void TestTheWaitEndsPromptlyAtSyncedAndAtTheDeadline() {
     const Clock::time_point start = Clock::now();
     config->AwaitSynced(start + std::chrono::milliseconds(100));
     Expect(MillisSince(start) <= 100 + 10 + 10);
+    Expect(!config->Synced());
+    // The service is let send its values before the Config closes.
     config->AwaitSynced(Clock::now() + std::chrono::seconds(3));
     Expect(config->Synced());
   }
   Expect(service.Finished());
+}
+
+// The wait ends within 10 ms of the values arriving (Q1): the service notes
+// the monotonic time, which its child process shares, just before it sends.
+void TestTheWaitEndsPromptlyAfterTheValuesCome() {
+  const ScratchTree tree(Scratch());
+  const std::string stamp = SocketIn(tree) + ".sent";
+  ScriptedService service(SocketIn(tree), [stamp](int listener) {
+    auto peer = AcceptWithin(listener, 3000);
+    if (!peer.has_value() || !peer->Next(3000).has_value()) {
+      return false;
+    }
+    peer->Send(cfg::ServiceMessage(cfg::Welcome{1}));
+    if (!peer->Next(3000).has_value()) {
+      return false;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(1300));
+    std::ofstream(stamp) << Clock::now().time_since_epoch().count();
+    peer->Send(cfg::ServiceMessage(cfg::Opened{1, Wire(5, "five")}));
+    return peer->Closed(3000);
+  });
+  {
+    auto config = cfg::Config<Settings>::Open(OptionsAt(SocketIn(tree)),
+                                              SettingsSchema());
+    Expect(config.has_value());
+    if (!config.has_value()) {
+      return;
+    }
+    config->AwaitSynced(Clock::now() + std::chrono::seconds(3));
+    const Clock::time_point returned = Clock::now();
+    Expect(config->Synced());
+    Clock::rep sent = 0;
+    std::ifstream(stamp) >> sent;
+    const auto late = std::chrono::duration_cast<std::chrono::milliseconds>(
+        returned - Clock::time_point(Clock::duration(sent)));
+    Expect(sent != 0 && late.count() >= 0 && late.count() <= 10 + 20);
+  }
+  Expect(service.Finished());
+}
+
+// A wait begun past its deadline, on a Config the service never answers,
+// returns at once and leaves it unsynced.
+void TestAWaitBegunPastItsDeadlineOnAnUnsyncedConfigReturnsAtOnce() {
+  const ScratchTree tree(Scratch());
+  auto config =
+      cfg::Config<Settings>::Open(OptionsAt(SocketIn(tree)), SettingsSchema());
+  Expect(config.has_value());
+  if (!config.has_value()) {
+    return;
+  }
+  const Clock::time_point start = Clock::now();
+
+  config->AwaitSynced(start - std::chrono::seconds(1));
+
+  Expect(MillisSince(start) < 50);
+  Expect(!config->Synced());
 }
 
 // A synced Config to which the service sends nothing has a descriptor that
@@ -463,7 +521,9 @@ int main() {
   TestAWaitBegunSyncedOrLateDispatchesOnceAndReturns();
   TestASignalDoesNotEndTheWaitEarly();
   TestTheWaitSendsAnUnansweredEditAndReturnsOnceItIsAnswered();
-  TestTheWaitEndsPromptlyAtSyncedAndAtTheDeadline();
+  TestTheWaitEndsPromptlyAtTheDeadline();
+  TestTheWaitEndsPromptlyAfterTheValuesCome();
+  TestAWaitBegunPastItsDeadlineOnAnUnsyncedConfigReturnsAtOnce();
   TestASyncedIdleConfigsDescriptorIsNotReadableOverFiveSeconds();
   TestAGrantedOpenGivesTheServicesConfigAndSaysNothing();
   TestARefusedOpenSaysTheLeadAndTheMessageInOneLineAndGivesAConfig();

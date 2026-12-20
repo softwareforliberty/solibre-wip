@@ -240,7 +240,8 @@ Files and Text Editor users, and the library's own tests and probe.
 - **Q3:** Removed: as R14.
 - **Q4:** Every existing test and smoke reference passes unchanged, except
   the tests R12 and R13 delete or move to R5's seam, the library's
-  tests and the probe moved to it by R6, and the calls R8's removed `pump`
+  tests and the probe moved to it by R6, `test_stored_variant.cc`'s
+  refused-open case, whose `Store` is now kept in memory (R4), and the calls R8's removed `pump`
   parameter changes: `test_files_main.cc`, `test_run_files.cc` and
   `test_run_text_editor.cc` drop the argument, and `test_files_main.cc`'s
   pump test is removed.
@@ -290,3 +291,4 @@ None.
 | 2026-12-20 | R19 | Adds config-service spec's C++ API section and design's "no test hook", and system-settings spec's Assumptions and design entries, to the `Now:` lines | Those documents fix the API and seams this task changes (design-1 project-docs-reviewer 1, 2) |
 | 2026-12-20 | R18 | `docs/README.md` lists ADR 0028 and the `config` specs | It indexes every record and spec (design-1 project-docs-reviewer 3) |
 | 2026-12-20 | R19, Constraints | R19 names toolkit-parts R17's `Now:` line outright; Constraints say the `int` form of `Watch` is new in this task | The form is decided, so the line isn't optional (spec-4 spec-reviewer 1) |
+| 2026-12-20 | Q4 | Names `test_stored_variant.cc`'s refused-open case, whose `Store` is now kept in memory, as an exception | R4's In-memory Config keeps Edits, so that assertion changes with R33 (rebuild-1 spec-reviewer 5) |

@@ -4,6 +4,7 @@
 #ifndef SOLIBRE_FILES_RUN_FILES_H_
 #define SOLIBRE_FILES_RUN_FILES_H_
 
+#include <chrono>
 #include <functional>
 #include <span>
 #include <string>
@@ -32,6 +33,24 @@ using Say = std::function<void(const std::string &)>;
                            const Ports &ports,
                            std::span<const config::WatchedConfig> configs,
                            const Say &say);
+
+/// Files' two waits on its configs (config R11): both `first` and `second`
+/// wait for the one deadline `wait` after the call, then `run` runs, then both
+/// wait for one new deadline `wait` after it ends so that the service takes
+/// what they hold. Gives what `run` gave.
+template <class First, class Second>
+[[nodiscard]] int RunBetweenConfigWaits(First &first, Second &second,
+                                        std::chrono::milliseconds wait,
+                                        const std::function<int()> &run) {
+  const auto start = std::chrono::steady_clock::now() + wait;
+  first.AwaitSynced(start);
+  second.AwaitSynced(start);
+  const int status = run();
+  const auto end = std::chrono::steady_clock::now() + wait;
+  first.AwaitSynced(end);
+  second.AwaitSynced(end);
+  return status;
+}
 
 }  // namespace solibre::files
 

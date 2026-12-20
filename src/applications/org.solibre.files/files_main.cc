@@ -27,8 +27,6 @@
 
 namespace solibre::files {
 
-namespace {}  // namespace
-
 FilesMain::FilesMain(toolkit::Application &application, const Ports &ports,
                      Mark mark)
     : application_(&application),

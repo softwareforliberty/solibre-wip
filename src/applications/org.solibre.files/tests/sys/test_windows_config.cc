@@ -1,4 +1,4 @@
-// Covers: files-app R29
+// Covers: files-app R29, config R11, R12
 //
 // The remembered windows as the `windows` config keeps them, with the
 // production schema, against a scripted config service in a child process
@@ -303,8 +303,9 @@ void TestARefusedOpenKeepsTheRecordsInMemoryAndSaysSo() {
                     .descending = true,
                     .hidden = false}});
     windows.Dispatch();
-    Expect(windows.Load().size() == 1);
-    Expect(windows.Load().at(0).column == Column::kSize);
+    const Records kept = windows.Load();
+    Expect(kept.size() == 1);
+    Expect(!kept.empty() && kept.front().column == Column::kSize);
   }
   const std::string line = captured.Text();
   Expect(line.starts_with("files: cannot keep the windows config: "));

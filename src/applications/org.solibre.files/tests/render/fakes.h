@@ -3,10 +3,7 @@
 #ifndef TESTS_ORG_SOLIBRE_FILES_RENDER_FAKES_H_
 #define TESTS_ORG_SOLIBRE_FILES_RENDER_FAKES_H_
 
-#include <unistd.h>
-
 #include <algorithm>
-#include <array>
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
@@ -137,40 +134,6 @@ class FakePins final : public PinStore {
   }
   return entries;
 }
-
-/// A pipe, which stands for a config's descriptor: its read end is readable
-/// while it holds a byte.
-class Pipe {
- public:
-  Pipe() {
-    std::array<int, 2> ends{-1, -1};
-    Expect(::pipe(ends.data()) == 0);
-    read_ = ends.at(0);
-    write_ = ends.at(1);
-  }
-  ~Pipe() {
-    ::close(read_);
-    ::close(write_);
-  }
-  Pipe(const Pipe &) = delete;
-  Pipe &operator=(const Pipe &) = delete;
-  Pipe(Pipe &&) = delete;
-  Pipe &operator=(Pipe &&) = delete;
-
-  /// The read end.
-  [[nodiscard]] int Descriptor() const { return read_; }
-  /// Makes the read end readable.
-  void Put() const { Expect(::write(write_, "x", 1) == 1); }
-  /// Empties it again.
-  void Take() const {
-    char byte = 0;
-    Expect(::read(read_, &byte, 1) == 1);
-  }
-
- private:
-  int read_ = -1;
-  int write_ = -1;
-};
 
 }  // namespace solibre::files::testing
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)

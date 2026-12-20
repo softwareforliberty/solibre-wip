@@ -41,7 +41,7 @@ cfg::Schema<VariantConfig> VariantSchema() {
 struct StoredVariant::Impl {
   explicit Impl(const cfg::Options &options)
       : config(cfg::Config<VariantConfig>::OpenOrInMemory(
-            options, VariantSchema(), CannotKeepVariantMessage({}))) {}
+            options, VariantSchema(), CannotKeepVariantLead())) {}
 
   // The core's edge reads it directly; the struct is private to this file.
   // NOLINTNEXTLINE(misc-non-private-member-variables-in-classes)
