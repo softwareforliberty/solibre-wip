@@ -159,10 +159,12 @@ void TestFilesWaitsForBothConfigsToOneDeadlineBeforeAndAfterTheRun() {
   const WaitingConfig windows("windows", log, deadlines);
   constexpr std::chrono::milliseconds kWait{1000};
   const Clock::time_point before = Clock::now();
+  Clock::time_point after_run;
 
   const int status =
       solibre::files::RunBetweenConfigWaits(sidebar, windows, kWait, [&] {
         log.emplace_back("run");
+        after_run = Clock::now();
         return 3;
       });
 
@@ -173,7 +175,7 @@ void TestFilesWaitsForBothConfigsToOneDeadlineBeforeAndAfterTheRun() {
   Expect(deadlines.at(0) == deadlines.at(1));
   Expect(deadlines.at(2) == deadlines.at(3));
   Expect(deadlines.at(0) >= before + kWait);
-  Expect(deadlines.at(2) >= deadlines.at(0));
+  Expect(deadlines.at(2) >= after_run + kWait);
 }
 
 }  // namespace
