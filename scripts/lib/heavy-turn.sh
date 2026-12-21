@@ -5,13 +5,18 @@
 # vibes' heavy slots (bin/heavy-slot, hooks/lib/heavy_slots.sh) let one heavy
 # run at a time have the machine, and an audit holds its slot from start to
 # end: hours, while every commit gate of every other checkout waits behind
-# it (heavy-turns R1). Between its parts, at most once every
-# HEAVY_TURN_SECONDS (default 600), the audit takes the line of its slot out
-# of the slots' holders file, waits long enough for a waiting run to see the
-# free slot and take it, and then takes a slot again the way vibes does,
-# waiting while all are held. A waiting gate thus runs between two of the
-# audit's parts, and when none waits, the audit has lost
-# HEAVY_TURN_GAP_SECONDS (default 7: vibes' waiters look every 5 s).
+# it (heavy-turns R1). Between its parts, at once when a commit gate waits
+# (R5) and otherwise at most once every HEAVY_TURN_SECONDS (default 600),
+# the audit takes the line of its slot out of the slots' holders file, waits
+# long enough for a waiting run to see the free slot and take it, and then
+# takes a slot again the way vibes does, waiting while all are held. A
+# waiting gate thus runs between two of the audit's parts, and when none
+# waits, the audit has lost HEAVY_TURN_GAP_SECONDS (default 7: vibes'
+# waiters look every 5 s).
+#
+# vibes' commit gate writes its live file (.vibes/commit-gate/live, its pid
+# on the first line) in the checkout before it waits for a slot, and removes
+# it when it ends; a live gate whose pid holds no slot is waiting.
 #
 # The holders file and its lock are vibes': one "<pid> <what> <checkout>" a
 # line, changed only while holding a lock made with mkdir. This changes them
@@ -27,6 +32,15 @@
 # long a turn lasts when nothing takes it.
 HEAVY_TURN_SECONDS="${HEAVY_TURN_SECONDS:-600}"
 HEAVY_TURN_GAP_SECONDS="${HEAVY_TURN_GAP_SECONDS:-7}"
+# How often, in seconds, the run looks for a waiting commit gate: as often as
+# vibes' waiters look for a slot.
+HEAVY_TURN_LOOK_SECONDS="${HEAVY_TURN_LOOK_SECONDS:-5}"
+# The least time, in seconds, between two turns given for a waiting gate, so
+# a live file a dead gate left, whose pid another process now has, costs at
+# most a turn's gap a minute.
+HEAVY_TURN_LEAST_SECONDS="${HEAVY_TURN_LEAST_SECONDS:-60}"
+# When the run last looked for a waiting gate.
+HEAVY_TURN_LOOKED=""
 # When the run last had its slot back (seconds since the shell began).
 HEAVY_TURN_LAST="${SECONDS}"
 
@@ -122,9 +136,31 @@ heavy_turn::give() {
   fi
 }
 
-# Returns 0 when this run has held its slot for HEAVY_TURN_SECONDS or more.
+# Returns 0 when a commit gate in a checkout of this repository is live and
+# holds no slot: it waits for one (heavy-turns R5).
+heavy_turn::gate_waits() {
+  local dir path pid
+  dir="$(heavy_turn::dir)" || return 1
+  while read -r path; do
+    [[ -f "${path}/.vibes/commit-gate/live" ]] || continue
+    read -r pid <"${path}/.vibes/commit-gate/live" || continue
+    [[ "${pid}" =~ ^[0-9]+$ ]] || continue
+    ps -p "${pid}" >/dev/null 2>&1 || continue
+    grep -q "^${pid} " "${dir}/holders" 2>/dev/null || return 0
+  done < <(git worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
+  return 1
+}
+
+# Returns 0 when this run has held its slot for HEAVY_TURN_SECONDS or more,
+# or HEAVY_TURN_LEAST_SECONDS and a commit gate waits for one, looked for at
+# most once every HEAVY_TURN_LOOK_SECONDS.
 heavy_turn::due() {
-  ((SECONDS - HEAVY_TURN_LAST >= HEAVY_TURN_SECONDS))
+  ((SECONDS - HEAVY_TURN_LAST >= HEAVY_TURN_SECONDS)) && return 0
+  ((SECONDS - HEAVY_TURN_LAST >= HEAVY_TURN_LEAST_SECONDS)) || return 1
+  [[ -z "${HEAVY_TURN_LOOKED}" ]] \
+    || ((SECONDS - HEAVY_TURN_LOOKED >= HEAVY_TURN_LOOK_SECONDS)) || return 1
+  HEAVY_TURN_LOOKED="${SECONDS}"
+  heavy_turn::gate_waits
 }
 
 # Gives a turn when one is due.

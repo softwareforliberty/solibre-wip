@@ -25,20 +25,32 @@ waiting gate runs then and the audit goes on after it.
   or ended; no lane starts a program during the turn.
 - **R4:** When other runs had the slot, the audit prints how long it waited
   to have it back.
+- **R5:** A turn is also due when a commit gate waits: one whose live file
+  (`.vibes/commit-gate/live`, its pid on the first line) is in a worktree of
+  the repository, whose pid runs and holds no slot. The run looks for one at
+  most once every `HEAVY_TURN_LOOK_SECONDS` (5 by default), and gives a turn
+  for one at most once every `HEAVY_TURN_LEAST_SECONDS` (60 by default)
+  after its last, so a live file whose pid another process took costs at
+  most a gap a minute.
 
 Acceptance: with one slot, a gate that waits behind an audit gets the slot
 at the audit's next turn and the audit goes on after the gate ends; two
 mutation lanes both stop between programs for the turn (2026-12-20, by a
-probe that used vibes' own heavy_slots.sh as the waiting gate).
+probe that used vibes' own heavy_slots.sh as the waiting gate). With R5, a
+gate that starts waiting 60 s or more after the audit's last turn has the
+slot within about 5 s of the end of the audit's part; one sooner waits for
+the 60 s (2026-12-21, by the same kind of probe: 5 s and 56 s).
 
 ## Out of scope
 
-- Changing vibes: waiters there leave no mark, so a turn is given on a timer,
-  not only when a run waits. A `heavy-slot` that recorded its waiters would
-  let the audit skip turns nobody takes.
+- Changing vibes: of its waiters only the commit gate leaves a mark (its live
+  file), so a `check-all` or audit that waits still has its turn on the
+  timer. A `heavy-slot` that recorded its waiters would let the audit skip
+  turns nobody takes.
 - Turns inside a check, such as the gate step's own `gate.bash --all`.
 
 ## Change log
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-21 | R5, Out of scope | A waiting commit gate makes a turn due, at most once a minute | The user: gates waited 514 to 745 s behind pinned-folders' audit (W69) |
