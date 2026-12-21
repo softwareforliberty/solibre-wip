@@ -48,11 +48,18 @@ a click or a menu pick, closes the field and renames nothing.
 
 ## What Files remembers
 
-Files keeps your pinned folders in its `sidebar` config and its open windows, each with
-its folder, sort and hidden choice, in its `windows` config. The configs are sent to
-the config service by the config library as soon as the loop is idle again, and once
-more as Files quits, for at most a second. Text Editor's Save and Open windows read
-the same `sidebar` config, so they show your pinned folders too.
+Files keeps your open windows, each with its folder, sort and hidden choice, in its
+`windows` config. The config is sent to the config service by the config library as
+soon as the loop is idle again, and once more as Files quits, for at most a second.
+
+Your pinned folders aren't Files' own: they come from the
+[pinned-places service](../../../services/org.solibre.pinned-places/docs/README.md)
+through its client library, which Files and Text Editor both use. A folder you add
+to the sidebar, in any window, shows at once in every other window, and so does a
+change made by another app, such as a pin from Text Editor's windows or a hand edit
+of the stored list. Rename a pinned folder or move it to the Trash and the service
+moves or drops the pin. Files waits up to a second for the service at its start and
+again as it quits, and with no service it keeps the pins in memory.
 
 ## Why the list builds only the rows it shows
 

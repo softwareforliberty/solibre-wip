@@ -68,5 +68,7 @@ menu is disabled.
 
 The app id is `org.solibre.files`, its bundle `applications/files.app/` in the
 image. The Trash is the folder `library/trash/` of your home folder, holding the
-entries under `items/` and a record of where each came from. The pinned folders and
-the windows are kept in the `sidebar` and `windows` configs of `org.solibre.files`.
+entries under `items/` and a record of where each came from. The windows are
+kept in the `windows` config of `org.solibre.files`; the pinned folders come from the
+[pinned-places service](../../../services/org.solibre.pinned-places/docs/reference.md)
+and follow every change live.

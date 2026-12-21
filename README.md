@@ -480,6 +480,12 @@ every checkout.
   `solibre::config`) and `config-probe`, the test client; its usage docs for app
   authors are in `src/services/org.solibre.config/docs/`. `src/internal/org.solibre.service-kit/`
   holds the edges the services share.
+- `src/services/org.solibre.pinned-places/` is the pinned-places service
+  (`pinned-places-service`, running as `pinned-places`, which alone owns the
+  pinned folders and sends every change to every client), the C++23 client
+  library apps link (`pinned_places.h`, namespace `solibre::pinned_places`) and
+  `pinned-places-probe`, the test client; its usage docs for app authors are in
+  `src/services/org.solibre.pinned-places/docs/`.
 - `src/libraries/org.solibre.toolkit/` is the app toolkit (C++23, namespace
   `solibre::toolkit`) that builds windows and widgets on the app interface, and
   `src/applications/org.solibre.demo/` is the demo app built on it, which the dock starts;

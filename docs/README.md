@@ -12,6 +12,11 @@ which span bundles, stay here.
   [how-to guides](../src/services/org.solibre.config/docs/how-to.md),
   [reference](../src/services/org.solibre.config/docs/reference.md) and
   [explanation](../src/services/org.solibre.config/docs/explanation.md).
+- [The pinned-places service](../src/services/org.solibre.pinned-places/docs/README.md), for app
+  and component authors: [tutorial](../src/services/org.solibre.pinned-places/docs/tutorial.md),
+  [how-to guides](../src/services/org.solibre.pinned-places/docs/how-to.md),
+  [reference](../src/services/org.solibre.pinned-places/docs/reference.md) and
+  [explanation](../src/services/org.solibre.pinned-places/docs/explanation.md).
 - [The toolkit](../src/libraries/org.solibre.toolkit/docs/README.md), for app authors:
   [tutorial](../src/libraries/org.solibre.toolkit/docs/tutorial.md),
   [how-to guides](../src/libraries/org.solibre.toolkit/docs/how-to.md),
@@ -90,6 +95,7 @@ Why the system is built as it is, one record for each decision, in `adr/`:
 - [0026 The memory port and the owned descriptor are toolkit headers](adr/0026-the-memory-port-and-owned-descriptor-are-toolkit-headers.md)
 - [0027 The scene worker builds pop-up menus from their items](adr/0027-the-scene-worker-builds-pop-up-menus-from-their-items.md)
 - [0028 Application::Watch also borrows a plain descriptor](adr/0028-application-watch-also-borrows-a-plain-descriptor.md)
+- [0029 A component keeps only its own configs; shared state gets a service](adr/0029-a-component-keeps-only-its-own-configs-shared-state-gets-a-service.md)
 
 ## Specs
 
@@ -123,6 +129,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [mutation-scope-narrow](specs/mutation-scope-narrow/)
 - [mutation-speed](specs/mutation-speed/)
 - [parallel-checkouts](specs/parallel-checkouts/)
+- [pinned-folders](specs/pinned-folders/)
 - [process-identities](specs/process-identities/)
 - [scene-workers](specs/scene-workers/)
 - [seat-helper-split](specs/seat-helper-split/)

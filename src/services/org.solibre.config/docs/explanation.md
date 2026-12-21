@@ -84,7 +84,11 @@ comments or layout (R23 of the spec). Each file says so in its header comment.
 
 - Every app runs as `app`, so any app can open any other app's configs, except
   those of a system component, whose app ids are refused. Real per-app
-  enforcement waits for apps to get identities of their own.
+  enforcement waits for apps to get identities of their own. Meanwhile an app
+  opens only its own app id, and the gate refuses a config open that names
+  another bundle's app id (see [ADR 0029](../../../../docs/adr/0029-a-component-keeps-only-its-own-configs-shared-state-gets-a-service.md));
+  state that several components share gets a service that owns it, such as the
+  [pinned-places service](../../org.solibre.pinned-places/docs/README.md).
 - **Secrets never go in a config.** The files are readable by every app. A
   separate store will hold secrets.
 
