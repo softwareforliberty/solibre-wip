@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 #
-# Task: runs the slow checks: kernel, QEMU smoke, history secrets, mutation
+# Task: runs the slow checks: kernel, QEMU smoke, history secrets
 #
-# Run the slow checks: the full kernel build and QEMU smoke test, secrets in
-# the git history and mutation testing of the C test programs the branch
-# changed, which scripts/by-hand/run-mutation-tests.sh mutates all of. Its gate
+# Run the slow checks: the full kernel build and QEMU smoke test, and secrets
+# in the git history. It runs no mutation tests: they took hours an audit, so
+# scripts/by-hand/run-mutation-tests.sh runs them only when the user asks
+# (mutation-on-request R1). The mutation check's functions stay here, as that
+# script runs them through this file's audit_run. Its gate
 # step runs scripts/on-commit/gate.bash --all, which includes duplication, complexity and
 # dead Python code. It runs no vulnerability (CVE) check: their verdict changes
 # without any change to the code, so scripts/by-hand/scan-dev-image-for-cves.sh
@@ -483,8 +485,8 @@ trim_store() {
 # start is taken five minutes early, in case the container's clock, which
 # stamps each use, is behind this one.
 # Arguments:
-#   The selector: changed_programs for the audit, every_program for
-#   scripts/by-hand/run-mutation-tests.sh.
+#   The selector: changed_programs for scripts/by-hand/run-mutation-tests.sh
+#   --changed, every_program for it without.
 c_mutation_tests() {
   local status=0 trim=0 began
   began=$(($(date +%s) - 300))
@@ -689,8 +691,9 @@ scope_input() {
   scope_tar "${folder}" "${files[@]}"
 }
 
-# The audit's selector (R1 to R7, R11): keeps, in the caller's arrays programs
-# and sources, the programs the branch changed, in the listing's order, and
+# The selector of scripts/by-hand/run-mutation-tests.sh --changed
+# (mutation-scope R1 to R7, R11; mutation-on-request R2): keeps, in the
+# caller's arrays programs and sources, the programs the branch changed, in the listing's order, and
 # adds the lines that go before the built line to the caller's scope_lines.
 # Globals:
 #   programs, sources and scope_lines (the caller's)
@@ -1038,7 +1041,6 @@ audit_checks() {
   check 'amd64 image' build_amd64_image
   check 'make targets' make_targets
   check 'secrets in history' dev gitleaks git --redact --no-banner .
-  check 'c mutation tests' c_mutation_tests changed_programs
   check 'udev tests as display' udev_tests_as_display
   check 'device folder tests' device_folder_tests
   check 'process helper tests' process_helper_tests

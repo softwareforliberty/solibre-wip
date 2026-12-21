@@ -184,8 +184,7 @@ neither it removes the worktree's instance. vibes runs it in rules-bite's
 copies and the gate's, just before removing each. In a main checkout it
 removes nothing.
 
-`scripts/on-commit/gate.bash --all` runs every check on every file, as the audit does, though
-the audit's C mutation takes up only the programs the branch changed. Every
+`scripts/on-commit/gate.bash --all` runs every check on every file, as the audit does. Every
 run of `scripts/on-commit/gate.bash`, the commit's too, runs four quick checks over the whole
 tree: `duplication`, `c complexity`, `python complexity` and `python dead
 code`, which the audit gets from its gate step. The boundary rules, the
@@ -222,10 +221,11 @@ own and its runs' CPU weight 10, so a commit's gate in the same instance gets
 about ten times its share. Its timed checks, `text area speed` and `smoke
 test`, run at the default priority so contention doesn't fail them.
 
-Run `scripts/by-hand/run-mutation-tests.sh` before merging a task the audit took up few programs
-for, or to check the whole tree. It mutation-tests every C test program, as
-the audit's check did before it took up only the changed ones, and takes no
-argument.
+No C mutation test runs in the commit gate, `check-all` or the audit, nor
+anywhere in a vibe: a first audit spent one to six hours in them. Run
+`scripts/by-hand/run-mutation-tests.sh` only when the user asks for mutation
+tests. It mutation-tests every C test program, or with `--changed` only those
+whose inputs the branch changed against `master`.
 
 While Solibre is in early development, no vulnerability (CVE) check runs
 in the commit gate or the audit: their verdict changes whenever a CVE is
@@ -357,7 +357,7 @@ every checkout.
   builds fits beside the gates', and a gate's test programs (~94 GB of
   linked programs across the checkouts) aren't trimmed away before the next
   gate needs them. The gate's tests,
-  `scripts/by-hand/run-named-tests.bash`'s programs, the audit's mutation tests,
+  `scripts/by-hand/run-named-tests.bash`'s programs,
   `scripts/by-hand/run-mutation-tests.sh` and `make trim-store` trim an over-full store to
   90% of its cap, oldest use first, never an entry used in the last hour and
   never a pass record (the audit's and the gate's records of what passed): a
@@ -381,8 +381,8 @@ every checkout.
   harness runs, and a run under 60 seconds records no pass. A failing input is
   saved in `build/fuzz-finds/`, in a folder for its harness that is emptied
   before the harness runs.
-- **The audit's mutation check.** The audit's `c mutation tests` check takes
-  up only the C test programs whose inputs the branch changed against `master`
+- **The mutation check.** `scripts/by-hand/run-mutation-tests.sh --changed`
+  runs the `c mutation tests` check over only the C test programs whose inputs the branch changed against `master`
   (a program's sources, the headers its units included, the data of its test
   bundle, and what the check's own scripts change for every program), and
   mutates only those. A `Makefile` change takes up only the programs whose
@@ -393,13 +393,12 @@ every checkout.
   `could not compare the programs' build descriptions: every program taken up`
   says every program was taken up. The next-to-last result line, `left out
   <l> of <t> programs, unchanged on this branch`, says how many it left out.
-  `scripts/by-hand/run-mutation-tests.sh` runs the check over every program by hand, with the same
-  reuse, minimum and result lines: whole-tree C mutation moved there and was
-  not removed. The check ends with its last result lines. A program whose build inputs are unchanged
-  since an audit built it, in any checkout, is taken from the store and not
+  Without `--changed`, it runs the check over every program, with the same
+  reuse, minimum and result lines. The check ends with its last result lines. A program whose build inputs are unchanged
+  since a mutation run built it, in any checkout, is taken from the store and not
   built again, and the first of those lines is `built <b> of <m> programs,
   the rest unchanged since they were built`. Then come each C test program
-  whose inputs are unknown, which is mutated on every audit, with the
+  whose inputs are unknown, which is mutated on every run, with the
   reason, then their count, then how many programs it reused, unchanged
   since they passed.
 - **The step log.** Each checkout instance keeps a log of its steps, hold

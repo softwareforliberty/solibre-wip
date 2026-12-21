@@ -116,6 +116,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [lint-test-caches](specs/lint-test-caches/)
 - [memory-budget](specs/memory-budget/)
 - [mutation-build-reuse](specs/mutation-build-reuse/)
+- [mutation-on-request](specs/mutation-on-request/)
 - [mutation-scope](specs/mutation-scope/)
 - [mutation-scope-narrow](specs/mutation-scope-narrow/)
 - [mutation-speed](specs/mutation-speed/)

@@ -220,16 +220,19 @@ sandbox's own bats tests under `docker/`, and `.editorconfig`'s
   against `master`, names R11's line, and says `scripts/mutation` runs
   the check over every program by hand, with the same reuse, minimum and
   result lines: whole-tree C mutation moved there and wasn't removed.
+  Now: mutation-on-request R1 to R3.
 - **R20:** `scripts/audit`'s opening comment says it mutation-tests the C
   test programs the branch changed, and that `scripts/mutation` mutates
   them all. `scripts/mutation`'s opening comment says what it runs and
   that the audit runs only the changed programs.
+  Now: mutation-on-request R1 to R3.
 - **R21:** The README's audit paragraph (after its `gate` step sentence)
   names `scripts/mutation` and when to run it: before merging a task the
   audit took up few programs for, or to check the whole tree. The store's
   cap bullet names `scripts/mutation` among what trims the store, and the
   sentence that `scripts/check --all` runs every check "as the audit
   does" adds that the audit's C mutation takes up only changed programs.
+  Now: mutation-on-request R1 to R3.
 - **R22:** `docs/README.md`'s Specs list gains `mutation-scope`.
 - **R23:** These gain a last line `Now: mutation-scope R<n>.`, joined to
   any `Now:` line they have, and each spec one change log row naming this
@@ -526,3 +529,4 @@ steps.)
 | 2026-12-13 | R18, R24, R26, R36 | Each gains a `Now:` line naming lint-test-caches. | lint-test-caches R24. |
 | 2026-12-13 | R4, Assumptions | R4 and the Assumption that a `Makefile` change reaches every program gain a `Now:` line naming mutation-scope-narrow R1. | mutation-scope-narrow R8. |
 | 2026-12-13 | Definitions, R1, R2, R3, R4, R5, Q2 | Paths moved by source-layout. | source-layout R14, R38. |
+| 2026-12-21 | R19, R20, R21 | Each gains a `Now:` line naming mutation-on-request: the audit runs no mutation tests. | mutation-on-request R1. |

@@ -19,3 +19,9 @@ first; each takes seconds to about a minute.
 
 Run them only while no gate of this checkout runs: they share its build
 folders.
+
+## Mutation tests
+
+Run `scripts/by-hand/run-mutation-tests.sh` only when the user asks for
+mutation tests by name: it takes hours. Nothing else runs them, and a vibe
+finishes without them.

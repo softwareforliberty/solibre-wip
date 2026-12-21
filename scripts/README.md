@@ -12,7 +12,7 @@ does, when it runs, how (run or sourced) and what starts it.
 | `by-hand/` | Only when a person or an agent asks | A person or an agent |
 | `on-commit/` | On every commit, as the vibes commit gate: `gate.bash`; `--all` at the end of each batch. `gate.bash` holds the order of the checks and the rules; its machinery and settings are in `lib/`, the rules' helpers in `1-rules/lib/`, and each other check in the folder of its phase: `2-format/`, `3-lint/`, `4-compile/`, `5-test/` | vibes' git hook, through `.vibes-entry-points` |
 | `on-file-write/` | After each file an agent writes: `check-one-file.bash` | vibes' file-check hook |
-| `on-audit/` | At the end of a vibe run, in the audit (`audit.bash`): the slow checks, the kernel build, the boot smoke test and the C mutation tests | vibes' audit; the smoke test also `make smoke` |
+| `on-audit/` | At the end of a vibe run, in the audit (`audit.bash`): the slow checks, the kernel build and the boot smoke test | vibes' audit; the smoke test also `make smoke` |
 | `on-worktree-removal/` | As a gate copy or a worktree is removed: `remove-instance-and-views.bash` | vibes |
 | top level | `fetch-release.sh`, which every vendor `get.sh` calls by this path (the vendor folders' names hash `get.sh`), and `instance`, the command scripts and recipes reach the checkout's instance through | The vendor fetches; the Makefile and the scripts |
 
