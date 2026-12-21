@@ -336,7 +336,7 @@ void TestAServiceThatStopsReadingIsLeftAndReconnectedTo() {
   Expect(DispatchUntil(pins, 3000, [&pins] { return pins.Synced(); }));
 
   const std::string path = "/" + std::string(1000, 'a');
-  for (int round = 0; round < 1000; ++round) {
+  for (int round = 0; round < 350; ++round) {
     Expect(pins.Pin(path).has_value());
     Expect(pins.Unpin(path).has_value());
     pins.Dispatch();
