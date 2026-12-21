@@ -35,6 +35,7 @@
 #
 # Guides: build/Make data/TOML data/YAML languages/BASH languages/C
 # Guides: languages/C++ languages/Python languages/SH tools/Docker
+# Guides: tools/Agent-instructions
 # No guide: config/boot.cmdline config/kernel.config docker/requirements.txt
 # No guide: docker/instance/capabilities docker/instance/step-log
 # No guide: *.bats *.kdl *.md *.txt *.asc src/commands/net.landley.toybox/config
