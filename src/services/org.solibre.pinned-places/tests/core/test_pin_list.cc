@@ -114,6 +114,31 @@ void TestAPinPathIsValidUtf8() {
   CHECK(!IsPinPath("/\xE0\x80\x80"));
 }
 
+void TestAPinPathTakesTheEdgesOfOneAndTwoByteSequences() {
+  CHECK(IsPinPath("/\x7F"));
+  CHECK(IsPinPath("/\xC2\x80"));
+  CHECK(IsPinPath("/\xDF\xBF"));
+}
+
+void TestAPinPathTakesTheEdgesOfThreeByteSequences() {
+  CHECK(IsPinPath("/\xE0\xA0\x80"));
+  CHECK(IsPinPath("/\xEC\xBF\xBF"));
+  CHECK(IsPinPath("/\xED\x9F\xBF"));
+  CHECK(IsPinPath("/\xEF\xBF\xBF"));
+}
+
+void TestAPinPathTakesTheEdgesOfFourByteSequences() {
+  CHECK(IsPinPath("/\xF0\x90\x80\x80"));
+  CHECK(IsPinPath("/\xF4\x8F\xBF\xBF"));
+  CHECK(!IsPinPath("/\xF5\x80\x80\x80"));
+}
+
+void TestAPinPathNeedsEveryContinuationOfASequence() {
+  CHECK(!IsPinPath("/\xE2\x82x"));
+  CHECK(!IsPinPath("/\xF0\x9F\x93x"));
+  CHECK(!IsPinPath("/\xE2\x82"));
+}
+
 void TestPinAppendsAPath() {
   const Outcome outcome = Pin("/c", {"/a", "/b"});
   CHECK(outcome.result == true);
@@ -217,6 +242,13 @@ void TestFollowRemovesAPinThatGrowsPast1024Bytes() {
   CHECK((outcome.list == List{to, "/other"}));
 }
 
+void TestFollowKeepsAPinThatGrowsToExactly1024Bytes() {
+  const std::string to = "/" + std::string(kMostPinBytes - 3, 'z');
+  const Outcome outcome = Follow("/a", to, {"/a/b"});
+  CHECK(outcome.result == true);
+  CHECK((outcome.list == List{to + "/b"}));
+}
+
 void TestFollowKeepsTheFirstOfPinsThatBecomeEqual() {
   const Outcome outcome = Follow("/a", "/b", {"/a", "/c", "/b", "/b/d"});
   CHECK(outcome.result == true);
@@ -280,6 +312,10 @@ int main() {
   TestAnEmptyOrDotComponentIsNotAPinPath();
   TestAPinPathHoldsAtMost1024Bytes();
   TestAPinPathIsValidUtf8();
+  TestAPinPathTakesTheEdgesOfOneAndTwoByteSequences();
+  TestAPinPathTakesTheEdgesOfThreeByteSequences();
+  TestAPinPathTakesTheEdgesOfFourByteSequences();
+  TestAPinPathNeedsEveryContinuationOfASequence();
   TestPinAppendsAPath();
   TestPinOfAPinnedPathChangesNothing();
   TestPinRefusesAnInvalidPathAndLeavesTheList();
@@ -296,6 +332,7 @@ int main() {
   TestFollowToTheSamePathChangesNothing();
   TestFollowRefusesAnInvalidOldOrNewPath();
   TestFollowRemovesAPinThatGrowsPast1024Bytes();
+  TestFollowKeepsAPinThatGrowsToExactly1024Bytes();
   TestFollowKeepsTheFirstOfPinsThatBecomeEqual();
   TestDropRemovesEachPinAtOrBelowThePath();
   TestDropWithNoPinAtOrBelowThePathChangesNothing();
