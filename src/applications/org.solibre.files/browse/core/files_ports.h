@@ -135,7 +135,9 @@ class PinStore {
   [[nodiscard]] virtual std::expected<bool, PinRefusal> Drop(
       const std::string &path) = 0;
   /// Adds a listener of the changes that don't come from this store's own
-  /// requests, called in the order added.
+  /// requests, called in the order added. A listener lasts as long as the
+  /// store, which may outlive its caller: one that captures anything shorter
+  /// lived must check that it is still there before it uses it.
   virtual void OnChanged(std::function<void()> listener) = 0;
 };
 

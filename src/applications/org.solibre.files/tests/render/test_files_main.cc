@@ -1173,6 +1173,15 @@ void TestAChangeAfterFilesIsGoneReachesNothingOfIt() {
   rig.RunWithNothingRejected();
 }
 
+// Covers: files-app R29, desktop R53: a `reopen` that arrives after Files is
+// gone opens nothing and touches nothing of it.
+void TestAReopenAfterFilesIsGoneReachesNothingOfIt() {
+  Rig rig;
+  rig.files.reset();
+  rig.Loop().Then([&rig] { Reopen(rig); });
+  rig.RunWithNothingRejected();
+}
+
 // Covers: files-app R20: renaming a pinned folder that another window shows
 // moves the pin and that window to the new name.
 void TestRenamingAPinnedFolderMovesItsPinAndTheOtherWindow() {
@@ -1375,6 +1384,7 @@ int main() {
   TestAChangeOfFolderClosesTheRenameAndGoToFields();
   TestAnotherClientsChangeReachesEveryWindowAndTheMenus();
   TestAChangeAfterFilesIsGoneReachesNothingOfIt();
+  TestAReopenAfterFilesIsGoneReachesNothingOfIt();
   TestRenamingAPinnedFolderMovesItsPinAndTheOtherWindow();
   TestTrashingAPinnedFolderUnpinsItAndSendsTheOtherWindowUp();
   TestNewFolderEmptiesTheFilterAndAnotherWindowShowsTheFolder();

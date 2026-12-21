@@ -64,7 +64,9 @@ class FilesMain : private FilesWindow::Owner {
   FilesMain &operator=(const FilesMain &) = delete;
   FilesMain(FilesMain &&) = delete;
   FilesMain &operator=(FilesMain &&) = delete;
-  ~FilesMain() override = default;
+  /// Leaves the application's `reopen` and `quit` handlers empty, as they
+  /// outlive Files.
+  ~FilesMain() override;
 
   /// Makes the menus and a window for each remembered window, and hears
   /// `reopen` and the quit; false when no window could be made.

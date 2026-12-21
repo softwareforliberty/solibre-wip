@@ -42,6 +42,11 @@ FilesMain::FilesMain(toolkit::Application &application, const Ports &ports,
         Execute(command, Target());
       }) {}
 
+FilesMain::~FilesMain() {
+  application_->OnReopen({});
+  application_->OnQuit({});
+}
+
 void FilesMain::Marked() const {
   if (mark_) {
     mark_();

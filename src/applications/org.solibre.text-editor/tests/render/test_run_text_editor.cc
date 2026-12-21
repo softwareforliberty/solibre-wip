@@ -5,6 +5,8 @@
 #include "run_text_editor.h"
 
 // jscpd:ignore-start (each test names the symbols it uses)
+#include <algorithm>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -24,8 +26,11 @@
 
 namespace {
 
+namespace app = solibre::display::protocol::app;
+
 using solibre::config::WatchedConfig;
 using solibre::display::protocol::app::CreateWindow;
+using solibre::display::protocol::app::SetText;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::FakePins;
 using solibre::files::testing::kHome;
@@ -40,8 +45,10 @@ using solibre::toolkit::testing::ExpectSaysWhenItCannotMakeTheWindow;
 using solibre::toolkit::testing::ExpectSaysWhenThereIsNoDisplay;
 using solibre::toolkit::testing::ExpectSaysWhyTheConnectionFailed;
 using solibre::toolkit::testing::FakeFiles;
+using solibre::toolkit::testing::FakePlatform;
 using solibre::toolkit::testing::Handshake;
 using solibre::toolkit::testing::Harness;
+using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::RunOutcome;
 using solibre::toolkit::testing::SentOf;
 // jscpd:ignore-end
@@ -122,21 +129,50 @@ void TestItSaysWhenItCannotWatchThePinnedPlacesConfigAndRunsOn() {
   Expect(dispatches == 0);
 }
 
+// The File menu's Open item, as the toolkit numbers the menus' items.
+constexpr std::uint32_t kOpenItem = 2;
+
+// Whether the application has sent a text that is `text`.
+bool SaidText(const FakePlatform &platform, const std::string &text) {
+  const auto sets = SentOf<SetText>(platform);
+  return std::ranges::any_of(
+      sets, [&text](const auto &set) { return set.text == text; });
+}
+
 // Covers: pinned-folders R39: Text Editor listens to its pin store for the
-// Save and Open windows while it runs, and waits for nothing; a change that
-// comes after the run ends, as the store outlives it, reaches nothing of it.
+// Save and Open windows while it runs: a change that comes while an Open
+// window is up shows in it, and waits for nothing; a change that comes after
+// the run ends, as the store outlives it, reaches nothing of it.
 void TestItListensToThePinsForItsSaveAndOpenWindows() {
   Harness ended;
-  ended.Platform().script.push_back(Handshake());
   FakePins pins;
+  // Readable throughout: the loop dispatches it in each wait.
+  const Pipe ready;
+  ready.Put();
+  bool changed = false;
+  auto &platform = ended.Platform();
+  platform.script.push_back(Handshake());
+  platform.script.push_back(Messages(app::Picked{kOpenItem}));
+  platform.script.push_back(Messages());
+  platform.script.push_back(Messages());
 
   const RunOutcome outcome = RunTheEditorOn(
       ended.App(), pins,
-      {.name = "pinned-places", .descriptor = -1, .dispatch = {}});
+      {.name = "pinned-places",
+       .descriptor = ready.Descriptor(),
+       .dispatch = [&] {
+         // Once the Open window is up, the pins change under it.
+         if (!changed && SentOf<CreateWindow>(platform).size() == 2) {
+           changed = true;
+           pins.Change({kHome + "/projects"});
+         }
+       }});
 
   Expect(outcome.status == 1);
+  Expect(changed);
   Expect(pins.listeners.size() == 1);
-  pins.Change({kHome + "/projects"});
+  Expect(SaidText(platform, "projects"));
+  pins.Change({kHome + "/other"});
 }
 
 }  // namespace
