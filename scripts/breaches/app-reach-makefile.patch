@@ -1,0 +1,15 @@
+Rule: a Makefile line names no other app's folder or variable
+Fails with: ==> no bundle reaches into another app folder failed (
+Reads: scripts/on-commit/1-rules/lib/check-bundles.sh scripts/on-commit/1-rules/lib/makefile-reach.awk config/kind-map.txt
+diff --git a/Makefile b/Makefile
+index 9dd19c35..e85a0456 100644
+--- a/Makefile
++++ b/Makefile
+@@ -857,6 +857,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
+         $(CXX_ALSO_RENDER)
+     CXX_LIBS_demo-render      = $(NATIVE_TEXT_LIBS) $(NATIVE_UNICODE_LIBS)
+     CXX_DEPS_demo-render      = $(CXX_DEPS_display-text) $(CXX_DEPS_unicode)
++    CXX_ALSO_demo-render     += $(FILES_SRC_DIR)/files_main.cc
+     # The desktop's views, its run and its system layer, over the same.
+     DESKTOP_VIEW_SOURCES      = $(addprefix $(DESKTOP_SRC_DIR)/,about_view.cc \
+         bar_view.cc desktop_views.cc dock_view.cc menu_view.cc run_desktop.cc \

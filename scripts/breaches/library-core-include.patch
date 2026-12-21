@@ -1,0 +1,10 @@
+Rule: the libraries pure cores include standard and pure headers only
+Fails with: ==> the libraries pure cores include standard and pure headers only failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/libraries/org.solibre.file-chooser/core/browser.cc b/src/libraries/org.solibre.file-chooser/core/browser.cc
+new file mode 100644
+index 00000000..95c17afa
+--- /dev/null
++++ b/src/libraries/org.solibre.file-chooser/core/browser.cc
+@@ -0,0 +1 @@
++#include <solibre/toolkit/list.h>

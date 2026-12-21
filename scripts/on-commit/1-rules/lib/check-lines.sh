@@ -39,7 +39,10 @@
 #            pinned-places-core-include|pinned-places-reach|
 #            pinned-places-include|config-app-id|
 #            pinned-places-public-include|pinned-places-client-escape|
-#            pinned-places-probe-include|pinned-places-service-escape
+#            pinned-places-probe-include|pinned-places-service-escape|
+#            file-operations-no-toolkit|file-chooser-no-services|
+#            library-core-include|file-chooser-views-include|
+#            library-public-include
 #            [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
@@ -82,6 +85,9 @@ USAGE+=$'pinned-places-core-include|pinned-places-reach|'
 USAGE+=$'\n\tpinned-places-include|config-app-id|'
 USAGE+=$'pinned-places-public-include|\n\tpinned-places-client-escape|'
 USAGE+=$'pinned-places-probe-include|pinned-places-service-escape'
+USAGE+=$'|\n\tfile-operations-no-toolkit|file-chooser-no-services|'
+USAGE+=$'library-core-include|file-chooser-views-include|'
+USAGE+=$'library-public-include'
 USAGE+=$' [<file>...]'
 readonly USAGE
 
@@ -596,6 +602,32 @@ rule_regex() {
     pinned-places-probe-include)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"'
       ;;
+    # The file-operations library names no toolkit header (file-libraries R2,
+    # R23): an include of one, by its public name or by a path into its folder.
+    file-operations-no-toolkit)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"][^>"]*'
+      printf '(solibre/toolkit/|org\\.solibre\\.toolkit/)'
+      ;;
+    # The file-chooser library names no config or pinned-places header
+    # (R4, R23): config.h, config_watch.h, pinned_places.h, or a path into
+    # either bundle.
+    file-chooser-no-services)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"]'
+      printf '([^>"]*/)?(config|config_watch|pinned_places)\\.h[>"]'
+      printf '|^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"][^>"]*'
+      printf 'org\\.solibre\\.(config|pinned-places)/'
+      ;;
+    # The libraries' layers include only what their layer allows (design,
+    # Boundary rules): any include, less what rule_allowed lets through.
+    library-core-include | file-chooser-views-include)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"]'
+      ;;
+    # An entry-point header includes what its layer allows, and none says
+    # IWYU pragma: export (R19).
+    library-public-include)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"]'
+      printf '|IWYU[[:space:]]+pragma:[[:space:]]*export'
+      ;;
     # The words the service naming check refuses, in any case and inside a
     # word. A path or line has `jobserver` and `NBD_SERVER` taken out first
     # (source-layout R24).
@@ -689,6 +721,29 @@ rule_allowed() {
     pinned-places-service-escape)
       printf 'include[[:space:]]+"(core|service/(core|sys|config)|kit)/[^"/]*"'
       ;;
+    # The libraries' pure cores: a bare standard name, a quoted name with no
+    # folder, their own core/, the pure entry points of file-operations
+    # (never system.h, which rule_denied takes out) and, in the file-chooser,
+    # its own core entry points.
+    library-core-include)
+      printf 'include[[:space:]]+(<[a-z0-9_]+>|"[^"/]*"|"core/[^"/]*"'
+      printf '|<solibre/file-operations/[a-z_]+\\.h>'
+      case "$2" in
+        */org.solibre.file-chooser/*)
+          printf '|<solibre/file-chooser/%s\\.h>' "${CHOOSER_CORE_HEADERS}"
+          ;;
+        *) ;;
+      esac
+      printf ')'
+      ;;
+    # The chooser's views: standard names, their own folders, the toolkit's
+    # public headers and both libraries' entry points but system.h.
+    file-chooser-views-include)
+      printf 'include[[:space:]]+(<[a-z0-9_]+>|"[^"/]*"|"(core|views)/[^"/]*"'
+      printf '|<solibre/toolkit/[^>]*>'
+      printf '|<solibre/(file-operations|file-chooser)/[a-z_]+\\.h>)'
+      ;;
+    library-public-include) library_public_allowed "$2" ;;
     # The one script that sources the Makefile reader.
     make-reader-entry)
       case "$2" in
@@ -767,7 +822,8 @@ rule_allowed() {
     cxx-system-include)
       case "$2" in
         */org.solibre.toolkit/sys/* | */org.solibre.desktop/sys/* | \
-          */org.solibre.files/browse/sys/* | */org.solibre.files/sys/*)
+          */org.solibre.files/browse/sys/* | */org.solibre.files/sys/* | \
+          */org.solibre.file-operations/sys/*)
           printf 'include[[:space:]]+<'
           ;;
         # The public owned descriptor closes with unistd.h, as its kit twin.
@@ -1313,6 +1369,38 @@ config_client_allowed() {
   printf 'include[[:space:]]+"(%s)"' "${names}"
 }
 
+# The file-chooser's entry headers of the pure core (design, File-chooser
+# core), which the library's pure layers and its entry headers may name.
+readonly CHOOSER_CORE_HEADERS='(pins_port|listing|sidebar|browser|go_to|navigation_keys)'
+
+# Prints the regex of the includes an entry-point header of the libraries
+# lets through (design, Boundary rules): a pure header, standard names and
+# pure entry headers; system.h, the same; a chooser view header, also the
+# toolkit's public headers and the chooser's other entry headers. rule_denied
+# takes system.h out of every list.
+library_public_allowed() {
+  local std='<[a-z0-9_]+>' operations='<solibre/file-operations/[a-z_]+\.h>'
+  local core="<solibre/file-chooser/${CHOOSER_CORE_HEADERS}\\.h>"
+  case "$1" in
+    */include/solibre/file-operations/*)
+      printf 'include[[:space:]]+(%s|%s)' "${std}" "${operations}"
+      ;;
+    */include/solibre/file-chooser/pins_port.h | \
+      */include/solibre/file-chooser/listing.h | \
+      */include/solibre/file-chooser/sidebar.h | \
+      */include/solibre/file-chooser/browser.h | \
+      */include/solibre/file-chooser/go_to.h | \
+      */include/solibre/file-chooser/navigation_keys.h)
+      printf 'include[[:space:]]+(%s|%s|%s)' "${std}" "${operations}" "${core}"
+      ;;
+    *)
+      printf 'include[[:space:]]+(%s|%s|<solibre/toolkit/[^>]*>' "${std}" \
+        "${operations}"
+      printf '|<solibre/file-chooser/[a-z_]+\\.h>)'
+      ;;
+  esac
+}
+
 # Prints the extended regex of the lines a rule fails whatever it lets
 # through, or nothing.
 rule_denied() {
@@ -1324,6 +1412,17 @@ rule_denied() {
       printf 'include[[:space:]]+"core/client_session\\.h"'
       ;;
     app-include) app_denied "$2" ;;
+    # system.h is no pure entry point: no core and no entry header names it.
+    library-core-include)
+      printf 'include[[:space:]]+<solibre/file-operations/system\\.h>'
+      ;;
+    file-chooser-views-include)
+      printf 'include[[:space:]]+<solibre/file-operations/system\\.h>'
+      ;;
+    library-public-include)
+      printf 'include[[:space:]]+<solibre/file-operations/system\\.h>'
+      printf '|IWYU[[:space:]]+pragma:[[:space:]]*export'
+      ;;
     *) ;;
   esac
 }

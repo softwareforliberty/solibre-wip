@@ -1,0 +1,10 @@
+Rule: the file-chooser library names no config or pinned-places header
+Fails with: ==> the file-chooser library names no config or pinned-places header failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/libraries/org.solibre.file-chooser/views/folder_chooser.cc b/src/libraries/org.solibre.file-chooser/views/folder_chooser.cc
+new file mode 100644
+index 00000000..2e172925
+--- /dev/null
++++ b/src/libraries/org.solibre.file-chooser/views/folder_chooser.cc
+@@ -0,0 +1 @@
++#include "pinned_places.h"

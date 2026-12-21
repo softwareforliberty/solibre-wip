@@ -1,0 +1,10 @@
+Rule: an include names no other app's folder
+Fails with: ==> no bundle reaches into another app folder failed (
+Reads: scripts/on-commit/1-rules/lib/check-bundles.sh scripts/on-commit/1-rules/lib/makefile-reach.awk config/kind-map.txt
+diff --git a/src/applications/org.solibre.text-editor/tests/render/breach_reach.cc b/src/applications/org.solibre.text-editor/tests/render/breach_reach.cc
+new file mode 100644
+index 00000000..c0e39874
+--- /dev/null
++++ b/src/applications/org.solibre.text-editor/tests/render/breach_reach.cc
+@@ -0,0 +1 @@
++#include "../../../org.solibre.files/tests/render/fakes.h"

@@ -9,7 +9,8 @@
 # map, the Makefile through its reader, the folders under src/ and the
 # manifests, and run no Docker.
 #
-# Usage: check-bundles.sh kinds|tests-in-image|visibility|app-links|links
+# Usage: check-bundles.sh kinds|tests-in-image|visibility|app-links|links|
+#            app-reach|library-reach
 #
 # Each problem is printed on its own line, in the spec's words. Exit status: 0
 # when there is none, 1 when there is one, 2 for a usage error or when the
@@ -24,7 +25,7 @@ source "${BASH_SOURCE[0]%/*}/../../../lib/kind-map.bash"
 # shellcheck source=scripts/lib/make-reader.bash
 source "${BASH_SOURCE[0]%/*}/../../../lib/make-reader.bash"
 
-readonly USAGE='usage: check-bundles.sh kinds|tests-in-image|visibility|app-links|links'
+readonly USAGE='usage: check-bundles.sh kinds|tests-in-image|visibility|app-links|links|app-reach|library-reach'
 readonly KINDS=' applications services commands libraries fonts internal '
 readonly COMMENT_OR_BLANK='^[[:space:]]*(//.*)?$'
 readonly LIBRARY_NODE='^library( [a-z]+="[^"]*")*$'
@@ -288,9 +289,10 @@ check_visibility() {
 }
 
 # The libraries the apps and the desktop link, which are all their programs
-# need (the desktop design's Links): the toolkit and the C++ runtime, which
-# bring libc.so with them.
-readonly APP_LIBRARIES=' org.solibre.toolkit org.llvm.libcxx '
+# need (the desktop design's Links): the toolkit, the C++ runtime, which
+# brings libc.so with it, and the file-operations and file-chooser libraries
+# (file-libraries R22).
+readonly APP_LIBRARIES=' org.solibre.toolkit org.llvm.libcxx org.solibre.file-operations org.solibre.file-chooser '
 
 # Prints each link of an application, or of the desktop, to a library other
 # than those the desktop design's Links allows them, so that its program
@@ -325,12 +327,22 @@ check_app_links() {
 
 # Prints the libraries a bundle may link, one a line, or nothing when the
 # bundle has no list of its own. Spreadsheet and Text Editor link the C++
-# runtime and the toolkit; the pinned-places service and probe link the C++
+# runtime, the toolkit and the two file libraries; the file-operations library
+# links the C++ runtime alone and the file-chooser library also the toolkit
+# and file-operations; the pinned-places service and probe link the C++
 # runtime alone (musl is the system's own, never a link).
 allowed_links() {
   case "$1" in
     org.solibre.spreadsheet | org.solibre.text-editor)
-      printf '%s\n' org.llvm.libcxx org.solibre.toolkit
+      printf '%s\n' org.llvm.libcxx org.solibre.toolkit \
+        org.solibre.file-operations org.solibre.file-chooser
+      ;;
+    org.solibre.file-operations)
+      printf '%s\n' org.llvm.libcxx
+      ;;
+    org.solibre.file-chooser)
+      printf '%s\n' org.llvm.libcxx org.solibre.toolkit \
+        org.solibre.file-operations
       ;;
     org.solibre.pinned-places)
       printf '%s\n' org.llvm.libcxx
@@ -363,6 +375,158 @@ links_problems() {
 check_links() {
   local problems
   problems="$(links_problems | sort -u)"
+  [[ -z "${problems}" ]] || {
+    printf '%s\n' "${problems}"
+    return 1
+  }
+}
+
+# The lines and includes that name another application's folder today, which
+# the batches that move the code onto the libraries end (file-libraries plan,
+# entries 2.3 to 5.2): a Makefile line by its variable's name, an include by
+# its file and a glob of its text. R20's lasting exception, the desktop's
+# render test naming Files' window_fakes.h, is not on these lists.
+readonly APP_REACH_LINES='CXX_INCLUDES_text-editor-render CXX_ALSO_text-editor-render CXX_INCLUDES_spreadsheet-render CXX_ALSO_spreadsheet-render TEXT_EDITOR_OBJECTS TEXT_EDITOR_CXXFLAGS SPREADSHEET_OBJECTS SPREADSHEET_CXXFLAGS'
+readonly TEXT_EDITOR_RUN_TEST='src/applications/org.solibre.text-editor/tests/render/test_run_text_editor.cc'
+readonly DESKTOP_VIEWS_TEST='src/services/org.solibre.desktop/tests/render/test_desktop_views.cc'
+
+# Prints the ids of the bundles of a kind, separated by spaces.
+bundle_ids_of() {
+  local kind id ids=''
+  while read -r kind id; do
+    [[ "${kind}" != "$1" ]] || ids+="${ids:+ }${id}"
+  done <<<"${KIND_ENTRIES}"
+  printf '%s\n' "${ids}"
+}
+
+# Lists the C and C++ files the reach rules read: every source and test.
+reach_sources() {
+  files 'src/*.c' 'src/*.cc' 'src/*.h' 'tests/*.cc' 'tests/*.h'
+}
+
+# Prints each include of a source or test file that names the folder of a
+# bundle whose id matches the regex, as `<file>:<line>:<text>`.
+named_includes() {
+  local -a sources=()
+  mapfile -t sources < <(reach_sources)
+  grep -nHE "^[[:space:]]*#[[:space:]]*include[[:space:]]+[<\"][^>\"]*$1/" \
+    -- "${sources[@]}" || true
+}
+
+# Prints the id of the bundle a file is in, or nothing for one outside
+# src/<kind>/<id>/.
+bundle_of_file() {
+  local rest="${1#src/}"
+  [[ "${rest}" != "$1" ]] || return 0
+  rest="${rest#*/}"
+  printf '%s\n' "${rest%%/*}"
+}
+
+# Succeeds when an include of an app's folder, `<file>:<line>:<text>`, is one
+# R20 lets through: the desktop's render test names Files' window_fakes.h for
+# good, and the files the transitional list names, until their entries end it.
+include_excused() {
+  local file="${1%%:*}"
+  case "${file}:$1" in
+    "${DESKTOP_VIEWS_TEST}":*tests/render/window_fakes.h*) return 0 ;;
+    "${DESKTOP_VIEWS_TEST}":*tests/render/fakes.h*) return 0 ;;
+    "${TEXT_EDITOR_RUN_TEST}":*tests/render/fakes.h*) return 0 ;;
+    "${TEXT_EDITOR_RUN_TEST}":*tests/render/pipe.h*) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# Prints each include of an app's folder from a file in another bundle.
+app_include_problems() {
+  local regex hit own named line
+  regex="($(bundle_ids_of applications))"
+  regex="${regex// /|}"
+  regex="${regex//./\\.}"
+  while IFS= read -r hit; do
+    [[ -n "${hit}" ]] || continue
+    own="$(bundle_of_file "${hit%%:*}")"
+    line="${hit#*:}"
+    [[ "${line#*:}" =~ (org\.solibre\.[a-z-]+)/ ]] || continue
+    named="${BASH_REMATCH[1]}"
+    [[ "${named}" != "${own}" ]] || continue
+    ! include_excused "${hit}" || continue
+    printf '%s:%s: names the folder of %s\n' "${hit%%:*}" "${line%%:*}" \
+      "${named}"
+  done < <(named_includes "${regex}")
+}
+
+# Prints each Makefile line that names a folder or variable of an app that
+# isn't its own bundle's, but the lines R20 and the transitional list let
+# through.
+app_makefile_problems() {
+  local -a builds=()
+  mapfile -t builds < <(files 'src/*/*/build.mk')
+  awk -v mode=app -v "appids=$(bundle_ids_of applications)" \
+    -v "libids=$(bundle_ids_of libraries)" -v "excuse=${APP_REACH_LINES}" \
+    -f "${BASH_SOURCE[0]%/*}/makefile-reach.awk" Makefile "${builds[@]}" \
+    || true
+}
+
+# R20: an include or a Makefile line in one bundle that names another app's
+# folder.
+check_app_reach() {
+  local problems
+  problems="$({
+    app_include_problems
+    app_makefile_problems
+  } | sort -u)"
+  [[ -z "${problems}" ]] || {
+    printf '%s\n' "${problems}"
+    return 1
+  }
+}
+
+# The two file libraries' ids.
+readonly REACH_LIBRARIES='org.solibre.file-operations org.solibre.file-chooser'
+
+# Prints each include of a library's folder from a file outside the library
+# and the toolkit that isn't an entry-point header, or from a test, a test
+# support file (R21).
+library_include_problems() {
+  local regex hit file own named line
+  regex="(${REACH_LIBRARIES})"
+  regex="${regex// /|}"
+  regex="${regex//./\\.}"
+  while IFS= read -r hit; do
+    [[ -n "${hit}" ]] || continue
+    file="${hit%%:*}"
+    own="$(bundle_of_file "${file}")"
+    line="${hit#*:}"
+    [[ "${line#*:}" =~ (org\.solibre\.file-[a-z]+)/ ]] || continue
+    named="${BASH_REMATCH[1]}"
+    [[ "${own}" != "${named}" && "${own}" != org.solibre.toolkit ]] \
+      || continue
+    if [[ "/${file}" == */tests/* && "${line#*:}" == *"${named}/tests/support/"* ]]; then
+      continue
+    fi
+    printf '%s:%s: names the folder of %s, not its entry points\n' \
+      "${file}" "${line%%:*}" "${named}"
+  done < <(named_includes "${regex}")
+}
+
+# Prints each Makefile line owned by another bundle that names a library's
+# folder but its include/.
+library_makefile_problems() {
+  local -a builds=()
+  mapfile -t builds < <(files 'src/*/*/build.mk')
+  awk -v mode=library -v "appids=$(bundle_ids_of applications)" \
+    -v "libids=${REACH_LIBRARIES}" -v 'excuse=' \
+    -f "${BASH_SOURCE[0]%/*}/makefile-reach.awk" Makefile "${builds[@]}" \
+    || true
+}
+
+# R21: an include or a Makefile line that reaches into a library's folder.
+check_library_reach() {
+  local problems
+  problems="$({
+    library_include_problems
+    library_makefile_problems
+  } | sort -u)"
   [[ -z "${problems}" ]] || {
     printf '%s\n' "${problems}"
     return 1
@@ -403,6 +567,8 @@ main() {
       LINKS="$(make_reader::links)" || return 2
       check_links
       ;;
+    app-reach) check_app_reach ;;
+    library-reach) check_library_reach ;;
     *)
       printf '%s\n' "${USAGE}" >&2
       script_log_reason 'the arguments do not match the usage'

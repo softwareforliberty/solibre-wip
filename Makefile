@@ -293,6 +293,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     KDL_BUNDLE        := org.solibre.kdl
     DISPLAY_BUNDLE    := org.solibre.display
     TOOLKIT_BUNDLE    := org.solibre.toolkit
+    FILE_OPERATIONS_BUNDLE := org.solibre.file-operations
+    FILE_CHOOSER_BUNDLE := org.solibre.file-chooser
     DEMO_BUNDLE       := org.solibre.demo
     DESKTOP_BUNDLE    := org.solibre.desktop
     FILES_BUNDLE      := org.solibre.files
@@ -322,6 +324,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     KDL_SRC_DIR        := $(call src_dir,$(KDL_BUNDLE))
     DISPLAY_SRC_DIR    := $(call src_dir,$(DISPLAY_BUNDLE))
     TOOLKIT_SRC_DIR    := $(call src_dir,$(TOOLKIT_BUNDLE))
+    FILE_OPERATIONS_SRC_DIR := $(call src_dir,$(FILE_OPERATIONS_BUNDLE))
+    FILE_CHOOSER_SRC_DIR := $(call src_dir,$(FILE_CHOOSER_BUNDLE))
     DEMO_SRC_DIR       := $(call src_dir,$(DEMO_BUNDLE))
     DESKTOP_SRC_DIR    := $(call src_dir,$(DESKTOP_BUNDLE))
     FILES_SRC_DIR      := $(call src_dir,$(FILES_BUNDLE))
@@ -4423,6 +4427,21 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
 		| sha256sum | cut -d' ' -f1 >$(DIGESTS)/toolkit.new
 	$(call INSTALL_TO,$(DIGESTS)/toolkit) && touch $@
 
+    # ── The file libraries (file-libraries R13, R14, R22) ─────────────────────
+    # Two shared libraries of our own, ABI 0 as the toolkit is. File-operations
+    # links the C++ runtime alone; the file-chooser links the toolkit,
+    # file-operations and the C++ runtime. Until their code moves in, each
+    # bundle holds its manifest alone.
+    FILE_OPERATIONS_ABI_MAJOR := 0
+    FILE_CHOOSER_ABI_MAJOR    := 0
+    FILE_OPERATIONS_LINKS     := $(LIBCXX_BUNDLE)
+    FILE_CHOOSER_LINKS        := $(TOOLKIT_BUNDLE) $(FILE_OPERATIONS_BUNDLE) \
+        $(LIBCXX_BUNDLE)
+    FILE_OPERATIONS_FILES     := manifest.kdl:0644
+    FILE_CHOOSER_FILES        := manifest.kdl:0644
+    $(FILE_OPERATIONS_BUNDLE)_ABI_MAJOR := $(FILE_OPERATIONS_ABI_MAJOR)
+    $(FILE_CHOOSER_BUNDLE)_ABI_MAJOR    := $(FILE_CHOOSER_ABI_MAJOR)
+
     # ── Icons (desktop R43, R44, R45, R61) ────────────────────────────────────
     # An icon is an SVG file in its bundle's icons/ folder. The build
     # rasterises it on the host, at 1x and 2x, with rsvg-convert to a PNG and
@@ -4838,6 +4857,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     EDITION_BUNDLES += libraries:LIBEVDEV libraries:XKBCOMMON libraries:MTDEV
     EDITION_BUNDLES += libraries:LIBINPUT libraries:LIBUNIBREAK
     EDITION_BUNDLES += libraries:SHEENBIDI
+    EDITION_BUNDLES += libraries:FILE_OPERATIONS libraries:FILE_CHOOSER
     EDITION_BUNDLES += services:DISPLAY services:DESKTOP services:CONFIG
     EDITION_BUNDLES += services:PINNED_PLACES
     EDITION_BUNDLES += applications:DEMO applications:FILES

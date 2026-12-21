@@ -40,6 +40,8 @@
 # No guide: docker/instance/capabilities docker/instance/step-log
 # No guide: *.bats *.kdl *.md *.txt *.asc src/commands/net.landley.toybox/config
 # No guide: libudev.map src/libraries/org.solibre.toolkit/toolkit.map *.quirks
+# No guide: src/libraries/org.solibre.file-operations/file-operations.map
+# No guide: src/libraries/org.solibre.file-chooser/file-chooser.map
 # No guide: .clang-tidy .clang-format
 # No guide: src/commands/org.gnu.bash/termcap src/commands/org.gnu.bash/profile
 # No guide: Doxyfile *.png *.ppm src/*/*/tests/*fuzz/corpus/*
@@ -390,6 +392,8 @@ check_rules() {
   local key_files pinned_core_files pinned_outside_files config_open_files
   local pinned_header pinned_client_files pinned_probe_files
   local pinned_service_files pinned_top_files
+  local fo_files fc_files fo_core_files fc_core_files fc_views_files
+  local fo_public_files fc_public_files fo_kdl_files
   # The sandbox core includes Linux headers by design, so only the init's is
   # held to the standard headers.
   mapfile -t core_files < <(source_files "${INIT_DIR}/core/*")
@@ -526,6 +530,21 @@ check_rules() {
       "${TEXT_EDITOR_DIR}/tests/*.cc" "${TEXT_EDITOR_DIR}/tests/*.h"
   )
   mapfile -t spreadsheet_files < <(source_files "${SPREADSHEET_DIR}/*")
+  # The two file libraries (file-libraries design, Boundary rules): every
+  # source, each pure layer, the views and the entry-point headers, by
+  # library.
+  mapfile -t fo_files < <(source_files "${FILE_OPERATIONS_DIR}/*.cc" \
+    "${FILE_OPERATIONS_DIR}/*.h")
+  mapfile -t fc_files < <(source_files "${FILE_CHOOSER_DIR}/*.cc" \
+    "${FILE_CHOOSER_DIR}/*.h")
+  mapfile -t fo_core_files < <(source_files "${FILE_OPERATIONS_DIR}/core/*")
+  mapfile -t fc_core_files < <(source_files "${FILE_CHOOSER_DIR}/core/*")
+  mapfile -t fc_views_files < <(source_files "${FILE_CHOOSER_DIR}/views/*")
+  mapfile -t fo_public_files < <(source_files \
+    "${FILE_OPERATIONS_DIR}/include/*")
+  mapfile -t fc_public_files < <(source_files "${FILE_CHOOSER_DIR}/include/*")
+  mapfile -t fo_kdl_files < <(files "${FILE_OPERATIONS_DIR}/*.cc" \
+    "${FILE_OPERATIONS_DIR}/*.h")
   foreign_files=("${toolkit_files[@]}" "${demo_files[@]}"
     "${desktop_files[@]}" "${files_app_files[@]}" "${text_editor_files[@]}"
     "${system_settings_files[@]}" "${spreadsheet_files[@]}")
@@ -546,7 +565,8 @@ check_rules() {
     "${UDEV_DIR}/api/*")
   mapfile -t cxx_edge_files < <(gui_check_top_files)
   cxx_edge_files+=("${udev_upper_files[@]}" "${display_top_files[@]}"
-    "${config_top_files[@]}" "${pinned_top_files[@]}" "${foreign_files[@]}")
+    "${config_top_files[@]}" "${pinned_top_files[@]}" "${foreign_files[@]}"
+    "${fo_files[@]}" "${fc_files[@]}")
   mapfile -t udev_files < <(source_files "${UDEV_DIR}/*")
   # What sits below the toolkit (the display, the service kit, libudev and
   # src/internal/), and every file that may hold a descriptor's owner (sources
@@ -570,6 +590,10 @@ check_rules() {
   host_check 'library visibility' scripts/on-commit/1-rules/lib/check-bundles.sh visibility
   host_check 'app links' scripts/on-commit/1-rules/lib/check-bundles.sh app-links
   host_check 'bundle links' scripts/on-commit/1-rules/lib/check-bundles.sh links
+  host_check 'no bundle reaches into another app folder' \
+    scripts/on-commit/1-rules/lib/check-bundles.sh app-reach
+  host_check 'each library is reached through its entry points' \
+    scripts/on-commit/1-rules/lib/check-bundles.sh library-reach
   host_check 'helper sizes' helper_sizes
   host_check 'core includes' core_includes "${core_files[@]}"
   host_check 'r9 makefile paths' scripts/on-commit/1-rules/lib/check-lines.sh r9 "${make_files[@]}"
@@ -694,7 +718,20 @@ check_rules() {
   host_check 'only the config edges name the config library' \
     scripts/on-commit/1-rules/lib/check-lines.sh files-config-include "${files_config_files[@]}"
   host_check 'only the trash record edge names the KDL parser' \
-    scripts/on-commit/1-rules/lib/check-lines.sh files-kdl-include "${files_config_files[@]}"
+    scripts/on-commit/1-rules/lib/check-lines.sh files-kdl-include "${files_config_files[@]}" \
+    "${fo_kdl_files[@]}"
+  host_check 'the file-operations library names no toolkit header' \
+    scripts/on-commit/1-rules/lib/check-lines.sh file-operations-no-toolkit "${fo_files[@]}"
+  host_check 'the file-chooser library names no config or pinned-places header' \
+    scripts/on-commit/1-rules/lib/check-lines.sh file-chooser-no-services "${fc_files[@]}"
+  host_check 'the libraries pure cores include standard and pure headers only' \
+    scripts/on-commit/1-rules/lib/check-lines.sh library-core-include \
+    "${fo_core_files[@]}" "${fc_core_files[@]}"
+  host_check 'the file-chooser views include the toolkit API and entry points only' \
+    scripts/on-commit/1-rules/lib/check-lines.sh file-chooser-views-include "${fc_views_files[@]}"
+  host_check 'the libraries entry points are self-contained' \
+    scripts/on-commit/1-rules/lib/check-lines.sh library-public-include \
+    "${fo_public_files[@]}" "${fc_public_files[@]}"
   host_check 'pinned-places pure layers include standard and own headers only' \
     scripts/on-commit/1-rules/lib/check-lines.sh pinned-places-core-include \
     "${pinned_core_files[@]}"

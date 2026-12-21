@@ -82,6 +82,11 @@ bundle_dir TEXT_EDITOR_DIR org.solibre.text-editor
 bundle_dir SPREADSHEET_DIR org.solibre.spreadsheet
 # System Settings' bundle, which has no core/ or sys/ (system-settings R16).
 bundle_dir SYSTEM_SETTINGS_DIR org.solibre.system-settings
+# The two file libraries (file-libraries R1, R3): file-operations has core/ and
+# sys/, file-chooser core/ and views/, each with entry-point headers in
+# include/solibre/<name>/.
+bundle_dir FILE_OPERATIONS_DIR org.solibre.file-operations
+bundle_dir FILE_CHOOSER_DIR org.solibre.file-chooser
 # The audit's measurements: a text area, over the worker's core and the
 # toolkit's copy of its text (text-editor Q3), and a sheet, over Spreadsheet's
 # core, the worker's grid and the toolkit's copy of its cells (spreadsheet Q3).
@@ -99,6 +104,7 @@ readonly CXX_FOLDERS=("${UDEV_DIR}" "${GUI_CHECK_DIR}" "${KDL_DIR}"
   "${TOOLKIT_DIR}" "${DEMO_DIR}"
   "${DESKTOP_DIR}" "${FILES_DIR}" "${TEXT_EDITOR_DIR}"
   "${SYSTEM_SETTINGS_DIR}" "${SPREADSHEET_DIR}"
+  "${FILE_OPERATIONS_DIR}" "${FILE_CHOOSER_DIR}"
   tests/support/cxx)
 
 # The native C++ runtime's config, which the build writes, and the folders the
