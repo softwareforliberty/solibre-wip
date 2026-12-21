@@ -68,8 +68,12 @@ the file portal.
 - **Test support:** a library's `tests/support/` folder of fakes and
   helpers, which other bundles' tests may include.
 - **Unchanged:** every existing test and smoke reference of the bundle
-  passes with its assertions as they are; only its includes, build lines
-  and `Covers:` comments change.
+  passes with its assertions as they are; only its includes, namespaces
+  and `using` lines, build lines and `Covers:` comments change, and the
+  set-up of its fakes where a port moved or R5 and R12 remove an argument
+  (such as kind icons held in the theme, not Files' bundle). A test of what
+  R5 or R12 removes, the icons folder a view is given or the bundle folder
+  `FilesBundleFolder` names, gives way to a test of R31.
 - **Go to Folder:** files-app R15's field, path rules, links resolved
   first, and refusals.
 - **The kind icons:** `folder`, `document`, `text`, `image`, `pdf`,
@@ -278,14 +282,16 @@ the file portal.
   docs that describe `browse/` link the libraries' docs instead.
   `docs/README.md` indexes the three bundles' docs, the new decision
   records and this spec; the README's layout section names the three
-  bundles. `docs/architecture/gui.md`'s Layers table gains the
+  bundles and its list of kinds gains `icons`. `docs/architecture/gui.md`'s Layers table gains the
   file-chooser library as a shared UI part outside the toolkit, citing ADR
   0030.
 - **R27:** Each of these gains a `Now: file-libraries Rn` line and a change
   log row: files-app R15 and R31 (R6), R25 and Kinds (R30), R33 (R1, R3);
   text-editor's and spreadsheet's Save and Open windows requirements (R6,
   R9), text-editor R18 and spreadsheet R25 and R53 (R9); pinned-folders
-  R36 and R39 (R4, R11); the desktop spec's Links (R22), R45, Icon files
+  R36 and R39 (R4, R11), R42 (R11: `file_chooser/pinned_places_store.h`
+  is the client library's second public header, which Files and Text
+  Editor may include) and R43 (R11: the bundle's docs cover it); the desktop spec's Links (R22), R45, Icon files
   and Edition layout (R12, R30); console-shell's Edition layout (R24); filesystem-hierarchy's
   Kinds and scopes and tree (R29); and each other the design finds.
 - **R28:** The libraries' tests are the moved tests of Files, with their
@@ -337,9 +343,12 @@ texts are unchanged.
 ## Quality requirements
 
 - **Q1:** `scripts/check` and the full `scripts/audit` pass with no floor
-  or limit lowered: Mull's 80% for each moved or new test program, the 80%
-  gcovr branch floor over each library and the toolkit, and every C++ test
-  program under AddressSanitizer and UndefinedBehaviorSanitizer.
+  or limit lowered: the 80% gcovr branch floor over each library and the
+  toolkit, and every C++ test program under AddressSanitizer and
+  UndefinedBehaviorSanitizer. Mull's 80% for each moved or new test
+  program holds when the user runs `scripts/by-hand/run-mutation-tests.sh`
+  (mutation-on-request R1): the mutation scope names both libraries, and
+  this run doesn't run it unasked.
 - **Q2:** The target build (`make build` in the instance) passes before
   the first review round, and each program's `NEEDED` list is as R2, R3
   and R22 say.
@@ -403,3 +412,7 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-21 | Definitions (Unchanged) | Moved tests may change namespaces and their fakes' set-up, and tests of the icons folder and bundle folder R5 and R12 remove give way to R31's | Design: the moved code changes namespace (Definitions' Namespaces), Go to Folder's lookup moves to the folder source the windows are made from (R5), and no icons folder is passed (R12), so those tests can't stay word for word |
+| 2026-12-21 | Q1 | Mull's floor holds when the user runs the by-hand mutation script, not in the audit | design-1 project-docs-reviewer 1: mutation-on-request R1 and CLAUDE.md keep mutation tests out of the audit and out of a vibe unless asked |
+| 2026-12-21 | R27 | pinned-folders R42 and R43 gain `Now:` lines: the adapter's header is the client library's second public header, and the bundle's docs cover it | design-1 project-docs-reviewer 2, 3: the adapter moves into the pinned-places bundle (R11), which R42's gate rule and R43's docs rule would otherwise forbid or leave out |
+| 2026-12-21 | R26 | The README's list of kinds gains `icons` | design-1 project-docs-reviewer 4: it would contradict the glossary's Kind and ADR 0031 |
