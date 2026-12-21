@@ -210,10 +210,13 @@ order added, inside `Dispatch` only (R29). Copying is deleted.
 
 - **Job:** R7, R11, R12, R16, R19 to R22.
 - **Depends on:** `core/`, `service/core/`, `kit/`, `config.h` (in
-  `stored_list.cc` only), libc, `<solibre/paths.h>`,
+  `service/config/config_list.cc` only), libc, `<solibre/paths.h>`,
   `<solibre/identities.h>`, and `<sandbox.h>` in `sandbox_rules.cc` only.
 - **Interface:**
-  - `stored_list.{h,cc}`: `ConfigList`, the `ListStore` over
+  - `stored_list.h`: `StoredList`, the port the loop takes (`Store`,
+    `Values()`, `OnChange(fn)`, `EventFd()`, `Dispatch()`, `Synced()`,
+    `AwaitSynced()`). `service/config/config_list.{h,cc}`: `ConfigList`, the
+    `StoredList` over
     `config::Config<PinnedConfig>` opened with `OpenOrInMemory`, app id
     `SOLIBRE_PINNED_PLACES_BUNDLE`, lead `pinned-places-service: cannot keep
     the pinned folders: `, schema as Stored config. `Values()`,
@@ -233,7 +236,7 @@ order added, inside `Dispatch` only (R29). Copying is deleted.
     on (R16). On `SIGTERM`: `AwaitSynced(now + 1 s)`, `unlinkat` the socket
     through the folder's descriptor, exit 0 (R21). The integration test runs
     it with a callable that enters nothing.
-  - `log.{h,cc}`: `StderrLog` and the fatal line.
+  - `log.{h,cc}`: `StderrLog`.
   - `sandbox_rules.cc`: `EnterSandbox()`: opens its own runtime folder and
     the config service's (`O_PATH | O_DIRECTORY`, paths from `paths.h`),
     `sandbox_restrict_paths` with `{own, SANDBOX_PATH_REMOVE}` and
@@ -453,7 +456,8 @@ holds no copy of the list: the Pins client is its one source.
 - **`pinned-places-service-core`:** `Keeper`, `Outbox` and `Hub` against
   fakes: R5, R6, R9, R10, R13 to R17 and every Limits row.
 - **`pinned-places-integration`:** forks `Service::Run` without the sandbox
-  against a temporary config service and sockets, clients in children set
+  against a stored list the test controls through a pipe (`S` first sync, `D`
+  loss, `U` return, `E` an edit from elsewhere) and temporary sockets, clients in children set
   to uids 0, 102 and another: R1 to R19, R21, R49, Q3 (a change reaches the
   other client's listener within 100 ms), Q4, and R8 across a restart.
   Left to init and QEMU: R20, R22 and R23's start.
@@ -468,7 +472,8 @@ holds no copy of the list: the Pins client is its one source.
   to R39); protogen's tests and goldens for `namespace`; `check_lines.bats`
   for each new rule and each breach (R42, R50).
 - **Left out of the floor (Q1):** `service/main.cc`,
-  `service/sandbox_rules.cc`, `probe/main.cc`; the smoke rows prove them.
+  `service/sandbox_rules.cc`, `service/config/config_list.cc`,
+  `probe/main.cc`; the smoke rows prove them.
 
 ## Traceability
 
@@ -476,9 +481,9 @@ holds no copy of the list: the Pins client is its one source.
 | --- | --- |
 | R1, R2, R3, R4 | Shared core (`pin_list`), Service core (`keeper`) |
 | R5, R6 | Service core (`hub`, `outbox`), Service edges (`service`) |
-| R7, R8 | Service core (`keeper`), Service edges (`stored_list`) |
+| R7, R8 | Service core (`keeper`), Service edges (`config_list`) |
 | R9, R10 | Shared core (`Clean`), Service core (`keeper`, `hub`, `messages`) |
-| R11 | Service edges (`service`, `stored_list`) |
+| R11 | Service edges (`service`, `config_list`) |
 | R12 | Service edges (`socket`, `service`) |
 | R13, R14, R15 | Service core (`hub`), Shared core (`wire`), Codec |
 | R16 | Service core (`outbox`, `hub`), Service edges (`service`) |
@@ -596,3 +601,4 @@ bundle's folders, unless it says otherwise.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-21 | Service edges, Testing | `StoredList` is a port in `service/sys/stored_list.h`, and `ConfigList` moves to `service/config/config_list.{h,cc}`, so the integration kind links neither the config library nor its files; its test double is a file and a pipe | The config bundle's `core/` and `sys/` file names (`backoff.h`, `engine.h`) are this bundle's too, so no test kind can compile both. The real library's reconnect, sync and edit events are proved by the smoke test's `pinned places reconnect` row (R20, R11). The service's rule on `service/` includes allows `service/config/` |

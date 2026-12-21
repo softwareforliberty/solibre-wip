@@ -678,7 +678,7 @@ rule_allowed() {
       ;;
     # The service's own layers, the shared core and the service kit.
     pinned-places-service-escape)
-      printf 'include[[:space:]]+"(core|service/core|service/sys|kit)/[^"/]*"'
+      printf 'include[[:space:]]+"(core|service/(core|sys|config)|kit)/[^"/]*"'
       ;;
     # The one script that sources the Makefile reader.
     make-reader-entry)

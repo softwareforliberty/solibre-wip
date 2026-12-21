@@ -354,6 +354,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     PROTOGEN_TEST_HEADER := $(PROTOGEN_DIR)/all_types.h
     CONFIG_SERVICE_COMMAND := config-service
     CONFIG_PROBE_COMMAND := config-probe
+    PINNED_PLACES_SERVICE_COMMAND := pinned-places-service
+    PINNED_PLACES_PROBE_COMMAND := pinned-places-probe
     ACCOUNTS_BUNDLE   := org.solibre.accounts
     DEVICE_HELPER_COMMAND := device-helper
     PROCESS_HELPER_COMMAND := process-helper
@@ -438,7 +440,11 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_config-integration := core file sys service/core service/sys \
         probe/core probe/sys integration
     CXX_LAYERS_pinned-places-core := core
+    CXX_LAYERS_pinned-places-sys := core sys
     CXX_LAYERS_pinned-places-service-core := core service/core
+    CXX_LAYERS_pinned-places-probe := core probe/core
+    CXX_LAYERS_pinned-places-integration := core sys service/core service/sys \
+        integration
     CXX_LAYERS_display-shared := shared
     CXX_LAYERS_display-protocol := shared protocol
     # The code both helpers run the same way (seat-helper-split): its tests link
@@ -567,7 +573,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_config-service-sys := $(CONFIG_BUNDLE)
     CXX_BUNDLE_config-integration := $(CONFIG_BUNDLE)
     CXX_BUNDLE_pinned-places-core := $(PINNED_PLACES_BUNDLE)
+    CXX_BUNDLE_pinned-places-sys := $(PINNED_PLACES_BUNDLE)
     CXX_BUNDLE_pinned-places-service-core := $(PINNED_PLACES_BUNDLE)
+    CXX_BUNDLE_pinned-places-probe := $(PINNED_PLACES_BUNDLE)
+    CXX_BUNDLE_pinned-places-integration := $(PINNED_PLACES_BUNDLE)
     CXX_BUNDLE_display-shared := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-protocol := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_helper-common-core := $(DISPLAY_BUNDLE)
@@ -621,7 +630,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         test-client-sys scene-rules toolkit-core toolkit-sys toolkit-api toolkit-worker \
         demo-core demo-render desktop-core desktop-render files-core files-browse \
         files-sys files-render
-    CXX_TEST_KINDS += pinned-places-core pinned-places-service-core
+    CXX_TEST_KINDS += pinned-places-core pinned-places-sys pinned-places-service-core \
+        pinned-places-probe pinned-places-integration
     CXX_TEST_KINDS += text-editor-core text-editor-render \
         spreadsheet-core spreadsheet-render spreadsheet-grid-loop \
         system-settings system-settings-render
@@ -740,7 +750,21 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # The helper's tests and the core's system tests link the generated
     # codecs; the shared transport comes with each kind's shared layer.
     CXX_ALSO_pinned-places-core = $(PROTOGEN_DIR)/pins.cc
+    # The library's edge names its service's socket from the bundle id, and
+    # links the service kit's files and the generated codec.
+    CXX_INCLUDES_pinned-places-sys := \
+        -DSOLIBRE_PINNED_PLACES_BUNDLE='"$(PINNED_PLACES_BUNDLE)"'
+    CXX_ALSO_pinned-places-sys = $(PROTOGEN_DIR)/pins.cc \
+        $(wildcard $(SERVICE_KIT_SRC_DIR)/kit/*.cc)
     CXX_ALSO_pinned-places-service-core = $(PROTOGEN_DIR)/pins.cc
+    CXX_ALSO_pinned-places-probe = $(PROTOGEN_DIR)/pins.cc
+    # The service's loop runs against a stored list the test controls, so the
+    # config library's files are not linked; its socket's folder comes from the
+    # bundle id.
+    CXX_INCLUDES_pinned-places-integration := \
+        -DSOLIBRE_PINNED_PLACES_BUNDLE='"$(PINNED_PLACES_BUNDLE)"'
+    CXX_ALSO_pinned-places-integration = $(PROTOGEN_DIR)/pins.cc \
+        $(wildcard $(SERVICE_KIT_SRC_DIR)/kit/*.cc)
     CXX_ALSO_device-helper-core = $(PROTOGEN_DIR)/devices.cc
     CXX_ALSO_device-helper-sys  = $(PROTOGEN_DIR)/devices.cc
     CXX_ALSO_device-helper-folder = $(PROTOGEN_DIR)/devices.cc
@@ -2851,6 +2875,48 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
 	$(CXX_TARGET_DRIVER) $(call library_ldflags,$(CONFIG_LINKS)) -o $@ \
 		$(CONFIG_APP_OBJ) $(CONFIG_LIB) $(KIT_LIB) $(CONFIG_LINK_LIBS)
 
+    # ── The pinned-places client library (pinned-folders R25, R46) ──────────────
+    # libpinnedplaces.a, the client side of its bundle: its core and sys layers
+    # and the generated codec, and no object of service/ or probe/. An app
+    # links it, then libservicekit.a. The flags go in a file installed only
+    # when they change, as the config library's do.
+    PINNED_PLACES_WORK    := $(OBJ)/pinned-places
+    PINNED_PLACES_LIB     := $(PINNED_PLACES_WORK)/libpinnedplaces.a
+    PINNED_PLACES_SOURCES := $(wildcard $(PINNED_PLACES_SRC_DIR)/core/*.cc \
+        $(PINNED_PLACES_SRC_DIR)/sys/*.cc)
+    PINNED_PLACES_OBJECTS := $(patsubst $(PINNED_PLACES_SRC_DIR)/%.cc,$(PINNED_PLACES_WORK)/%.key,\
+        $(PINNED_PLACES_SOURCES)) \
+        $(addprefix $(PINNED_PLACES_WORK)/protocol/,$(addsuffix .key,$(PINNED_PLACES_PROTOCOLS)))
+    PINNED_PLACES_CXXFLAGS := -I$(PINNED_PLACES_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) \
+        -I$(CONFIG_SRC_DIR) -I$(SANDBOX_SRC_DIR) -I$(OBJ)/include -I$(PROTOGEN_OUT) \
+        -DSOLIBRE_PINNED_PLACES_BUNDLE='"$(PINNED_PLACES_BUNDLE)"' \
+        -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"'
+    PINNED_PLACES_FLAGS_FILE := $(OBJ)/pinned-places-flags
+
+    $(PINNED_PLACES_FLAGS_FILE): FORCE
+	mkdir -p $(dir $@)
+	$(file >$@.new,$(CXX_TARGET) $(PINNED_PLACES_CXXFLAGS))
+	$(INSTALL_NEW)
+
+    PINNED_PLACES_OBJECT_DEPS := $(PINNED_PLACES_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
+    PINNED_PLACES_ORDER := $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
+
+    $(PINNED_PLACES_WORK)/protocol/%.key: $(PROTOGEN_DIR)/%.cc $(PINNED_PLACES_OBJECT_DEPS) | $(PINNED_PLACES_ORDER)
+	$(unit_compile) $(CXX_TARGET) $(PINNED_PLACES_CXXFLAGS) -c -o $(@:.key=.o) $<
+
+    $(PINNED_PLACES_WORK)/%.key: $(PINNED_PLACES_SRC_DIR)/%.cc $(PINNED_PLACES_OBJECT_DEPS) | $(PINNED_PLACES_ORDER)
+	$(unit_compile) $(CXX_TARGET) $(PINNED_PLACES_CXXFLAGS) -c -o $(@:.key=.o) $<
+
+    -include $(wildcard $(PINNED_PLACES_WORK)/*/*.d $(PINNED_PLACES_WORK)/*/*/*.d)
+
+    PINNED_PLACES_KEY := $(PINNED_PLACES_WORK)/libpinnedplaces.key
+
+    $(PINNED_PLACES_KEY): $(PINNED_PLACES_OBJECTS) $(call missing,$(PINNED_PLACES_LIB))
+	$(call program_link,$@,$(PINNED_PLACES_LIB),--archive) $(CROSS_COMPILE)ar rcsD $(PINNED_PLACES_OBJECTS)
+
+    .PHONY: _pinned-places-lib
+    _pinned-places-lib: $(PINNED_PLACES_KEY)
+
     # The service and the probe (R49 to R51, R60, R63). The service links the
     # core, the file layer and its own layers with the KDL parser, the kit and
     # the sandbox, and libc++ alone. The probe links the library and the kit as
@@ -2911,9 +2977,66 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
 
     CONFIG_FILES := $(CONFIG_SERVICE_COMMAND):0755 $(CONFIG_PROBE_COMMAND):0755 manifest.kdl:0644
 
-    # The pinned-places service's list of files. Its programs join it as they
-    # are built (pinned-folders R46); for now the bundle holds its manifest.
-    PINNED_PLACES_FILES := manifest.kdl:0644
+    # ── The pinned-places service and probe (pinned-folders R19, R20, R46, R52) ─
+    # The service links its layers, the library's core and generated codec, the
+    # config library, the kit and the sandbox, and libc++ alone. The probe links
+    # the library and the kit as an app does.
+    PINNED_PLACES_LINKS := $(LIBCXX_BUNDLE)
+    pinned_objects = $(patsubst $(PINNED_PLACES_SRC_DIR)/%.cc,$(PINNED_PLACES_WORK)/%.key,$(1))
+    PINNED_PLACES_SERVICE_OBJECTS := $(call pinned_objects,\
+        $(PINNED_PLACES_SRC_DIR)/service/main.cc \
+        $(PINNED_PLACES_SRC_DIR)/service/sandbox_rules.cc \
+        $(wildcard $(PINNED_PLACES_SRC_DIR)/service/core/*.cc \
+        $(PINNED_PLACES_SRC_DIR)/service/sys/*.cc \
+        $(PINNED_PLACES_SRC_DIR)/service/config/*.cc))
+    PINNED_PLACES_PROBE_OBJECTS := $(call pinned_objects,\
+        $(PINNED_PLACES_SRC_DIR)/probe/main.cc \
+        $(wildcard $(PINNED_PLACES_SRC_DIR)/probe/core/*.cc \
+        $(PINNED_PLACES_SRC_DIR)/probe/sys/*.cc))
+    PINNED_PLACES_SERVICE_FILE := $(BUNDLES)/$(PINNED_PLACES_BUNDLE)/$(PINNED_PLACES_SERVICE_COMMAND)
+    PINNED_PLACES_PROBE_FILE   := $(BUNDLES)/$(PINNED_PLACES_BUNDLE)/$(PINNED_PLACES_PROBE_COMMAND)
+    BUILD_PINNED_PLACES_SERVICE := $(PINNED_PLACES_WORK)/service/pinned-places-service
+    BUILD_PINNED_PLACES_PROBE   := $(PINNED_PLACES_WORK)/probe/pinned-places-probe
+
+    $(PINNED_PLACES_SERVICE_FILE): $(call stamped,pinned-places-service)
+	$(NO_COMMAND)
+
+    $(call stamped,pinned-places-service).key: $(PINNED_PLACES_SERVICE_OBJECTS) \
+        $(PINNED_PLACES_KEY) $(CONFIG_KEY) $(KIT_KEY) $(SANDBOX_LIB_KEY) \
+        $(call link_digests,$(PINNED_PLACES_LINKS)) $(call missing,$(BUILD_PINNED_PLACES_SERVICE))
+	$(call program_link,$@,$(BUILD_PINNED_PLACES_SERVICE),$(call digest_text,$(call link_digests,$(PINNED_PLACES_LINKS)))) \
+		$(CXX_TARGET_DRIVER) $(call library_ldflags,$(PINNED_PLACES_LINKS)) \
+		$(PINNED_PLACES_SERVICE_OBJECTS) $(PINNED_PLACES_LIB) $(CONFIG_LIB) \
+		$(KIT_LIB) $(SANDBOX_LIB) $(CONFIG_LINK_LIBS)
+
+    $(call stamped,pinned-places-service): $(call stamped,pinned-places-service).key $(call missing,$(PINNED_PLACES_SERVICE_FILE))
+	mkdir -p $(dir $(PINNED_PLACES_SERVICE_FILE)) $(dir $@)
+	cp -L $(BUILD_PINNED_PLACES_SERVICE) $(PINNED_PLACES_SERVICE_FILE).new
+	$(CROSS_COMPILE)strip --strip-unneeded $(PINNED_PLACES_SERVICE_FILE).new
+	$(call INSTALL_TO,$(PINNED_PLACES_SERVICE_FILE)) && touch $@
+
+    $(PINNED_PLACES_PROBE_FILE): $(call stamped,pinned-places-probe)
+	$(NO_COMMAND)
+
+    $(call stamped,pinned-places-probe).key: $(PINNED_PLACES_PROBE_OBJECTS) \
+        $(PINNED_PLACES_KEY) $(KIT_KEY) $(call link_digests,$(PINNED_PLACES_LINKS)) \
+        $(call missing,$(BUILD_PINNED_PLACES_PROBE))
+	$(call program_link,$@,$(BUILD_PINNED_PLACES_PROBE),$(call digest_text,$(call link_digests,$(PINNED_PLACES_LINKS)))) \
+		$(CXX_TARGET_DRIVER) $(call library_ldflags,$(PINNED_PLACES_LINKS)) \
+		$(PINNED_PLACES_PROBE_OBJECTS) $(PINNED_PLACES_LIB) $(KIT_LIB) \
+		$(CONFIG_LINK_LIBS)
+
+    $(call stamped,pinned-places-probe): $(call stamped,pinned-places-probe).key $(call missing,$(PINNED_PLACES_PROBE_FILE))
+	mkdir -p $(dir $(PINNED_PLACES_PROBE_FILE)) $(dir $@)
+	cp -L $(BUILD_PINNED_PLACES_PROBE) $(PINNED_PLACES_PROBE_FILE).new
+	$(CROSS_COMPILE)strip --strip-unneeded $(PINNED_PLACES_PROBE_FILE).new
+	$(call INSTALL_TO,$(PINNED_PLACES_PROBE_FILE)) && touch $@
+
+    # The pinned-places service's list of files (pinned-folders R46).
+    PINNED_PLACES_FILES := $(PINNED_PLACES_SERVICE_COMMAND):0755 $(PINNED_PLACES_PROBE_COMMAND):0755 manifest.kdl:0644
+
+    .PHONY: _pinned-places
+    _pinned-places: $(call bundle_inputs,$(PINNED_PLACES_BUNDLE),$(PINNED_PLACES_FILES))
 
     .PHONY: _config
     _config: $(call bundle_inputs,$(CONFIG_BUNDLE),$(CONFIG_FILES)) $(CONFIG_APP_KEY)
@@ -3787,7 +3910,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     # and programs as files; now they hold key files, header lists and links
     # (R29, R46).
     BUNDLE_WORKS = $(BUILD_INIT) $(BUILD_SANDBOX) $(SANDBOX_MUSL_WORK) $(UDEV_WORK) \
-        $(KDL_WORK) $(KIT_WORK) $(CONFIG_WORK) $(GUICHECK_WORK) $(DISPLAY_WORK) \
+        $(KDL_WORK) $(KIT_WORK) $(CONFIG_WORK) $(PINNED_PLACES_WORK) $(GUICHECK_WORK) $(DISPLAY_WORK) \
         $(GRAPHICS_WORK) $(WORKER_WORK) $(CLIENT_WORK) $(TOOLKIT_WORK) $(DEMO_WORK) \
         $(DESKTOP_WORK) $(FILES_WORK) $(TEXT_EDITOR_WORK) $(SPREADSHEET_WORK) $(SYSTEM_SETTINGS_WORK) $(OBJ)/device-helper $(OBJ)/process-helper \
         $(FUZZ_OBJ)

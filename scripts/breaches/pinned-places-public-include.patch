@@ -2,11 +2,11 @@ Rule: the public header names only the vocabulary
 Fails with: ==> the pinned-places public header names the vocabulary only failed (
 Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/services/org.solibre.pinned-places/pinned_places.h b/src/services/org.solibre.pinned-places/pinned_places.h
-index 6a1eee9d..f951969e 100644
+index 20a28d3e..873a7586 100644
 --- a/src/services/org.solibre.pinned-places/pinned_places.h
 +++ b/src/services/org.solibre.pinned-places/pinned_places.h
-@@ -6,3 +6,4 @@
- #include "core/pin_types.h"  // IWYU pragma: export
+@@ -86,3 +86,4 @@ class Pins {
+ }  // namespace solibre::pinned_places
  
  #endif  // SOLIBRE_PINNED_PLACES_PINNED_PLACES_H_
 +#include "sys/engine.h"
