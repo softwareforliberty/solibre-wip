@@ -285,8 +285,10 @@ readonly OLD_CHILDREN='olds="$(pidof_ display-worker) $(pidof_ test-client) $(pi
 readonly LEFT_CHILDREN='left=0; for p in $olds; do [ -e /virtual/processes/$p ] && left=$((left + 1)); done; echo "left $left";'
 # Guest text that prints a line for each process that runs as the display's
 # identities: the core (100), the workers (101), the apps (102) and the
-# desktop (105).
-readonly STRAY_PROCESSES='for p in /virtual/processes/[0-9]*; do while read -r k u _; do [ "$k" = Uid: ] && case "$u" in 100|101|102|105) echo "stray $p $u";; esac; done <$p/status 2>/dev/null; done;'
+# desktop (105). The guest has no /dev, so a process that ends before its
+# status is read has its error silenced by closing stderr, not by /dev/null:
+# a redirect to a missing file would skip every read.
+readonly STRAY_PROCESSES='for p in /virtual/processes/[0-9]*; do while read -r k u _; do [ "$k" = Uid: ] && case "$u" in 100|101|102|105) echo "stray $p $u";; esac; done 2>&- <$p/status; done;'
 # R35's line, which init prints when the display keeps failing.
 readonly FALLBACK_LINE='init: the display keeps failing; starting a shell on tty1'
 # The most `display falls back` may kill the core before R35's line appears,
