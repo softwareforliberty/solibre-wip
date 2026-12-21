@@ -326,6 +326,8 @@ boundary_rules() {
     scripts/on-commit/1-rules/lib/check-lines.sh bundle-folder "${make_text_files[@]}"
   host_check 'source globs leave out tests' \
     scripts/on-commit/1-rules/lib/check-lines.sh bundle-glob "${make_text_files[@]}"
+  host_check 'make filter patterns hold one percent sign' \
+    scripts/on-commit/1-rules/lib/check-lines.sh make-filter-pattern "${make_text_files[@]}"
   mapfile -t name_files < <(files Makefile Dockerfile 'scripts/*' 'docker/*' \
     'tests/*' 'tools/*/tests/*' 'src/*/*/tests/*' ':!scripts/breaches/*' \
     ':!scripts/on-commit/1-rules/lib/check-lines.sh' ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam')

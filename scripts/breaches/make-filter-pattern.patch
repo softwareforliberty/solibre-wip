@@ -1,0 +1,11 @@
+Rule: a make filter pattern holds one percent sign
+Fails with: ==> make filter patterns hold one percent sign failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/commands/org.solibre.sandbox/breach-filter.mk b/src/commands/org.solibre.sandbox/breach-filter.mk
+new file mode 100644
+index 00000000..889ae4aa
+--- /dev/null
++++ b/src/commands/org.solibre.sandbox/breach-filter.mk
+@@ -0,0 +1,2 @@
++# A breach: a filter pattern with two percent signs.
++BREACH_FLAGS = $(if $(filter %/a/%,$@),-DBREACH)

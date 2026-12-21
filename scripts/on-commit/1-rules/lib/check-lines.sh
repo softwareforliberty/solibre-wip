@@ -34,6 +34,7 @@
 #            scope-entry|pass-library-entry|native-prefix-in-checkout|
 #            compare-step|comparer-entry|kmsg-scan|mutation-describe-entry|
 #            kind-map-reader|kind-map-entry|bundle-folder|bundle-glob|
+#            make-filter-pattern|
 #            service-path|service-line|make-reader-entry|
 #            pinned-places-core-include|pinned-places-reach|
 #            pinned-places-include|config-app-id|
@@ -74,7 +75,8 @@ USAGE+=$'\n\tcpu-weight|pass-tag|inputs-entry|inputs-core-pure|inputs-leaf|'
 USAGE+=$'\n\tmutation-steps-home|mutation-steps-entry|scope-core-pure|scope-entry|'
 USAGE+=$'\n\tpass-library-entry|native-prefix-in-checkout|compare-step|'
 USAGE+='comparer-entry|kmsg-scan|mutation-describe-entry|'
-USAGE+=$'\n\tkind-map-reader|kind-map-entry|bundle-folder|bundle-glob'
+USAGE+=$'\n\tkind-map-reader|kind-map-entry|bundle-folder|bundle-glob|'
+USAGE+=$'make-filter-pattern'
 USAGE+=$'|\n\tservice-path|service-line|make-reader-entry|'
 USAGE+=$'pinned-places-core-include|pinned-places-reach|'
 USAGE+=$'\n\tpinned-places-include|config-app-id|'
@@ -520,6 +522,13 @@ rule_regex() {
     # leaves out tests with src_wildcard, which the reference then follows (R10).
     bundle-glob)
       printf '(^|[[:space:]])[$][(][A-Z_]*_SRC_DIR[)]/[*]/'
+      ;;
+    # GNU make's filter and filter-out honor one % in a pattern word, the
+    # first, so a word with two never matches what it reads as matching: a
+    # word with a second % after its first, in any word of the pattern list.
+    make-filter-pattern)
+      printf '[$][(]filter(-out)?[[:space:]]+([^,%%[:space:]]*%%?[^,%%[:space:]]*'
+      printf '[[:space:]]+)*[^,%%[:space:]]*%%[^,%%[:space:]]*%%'
       ;;
     # The recorder never names the store (mutation-build-reuse design).
     inputs-leaf) printf 'tools[./]store' ;;
@@ -1053,7 +1062,7 @@ rule_allowed() {
       printf '|^[^:]*:[0-9]+:[[:space:]]*src_dir[[:space:]]*=[[:space:]]*src/'
       ;;
     # Every comment.
-    bundle-glob) printf '%s' "${COMMENT_LINE}" ;;
+    bundle-glob | make-filter-pattern) printf '%s' "${COMMENT_LINE}" ;;
     # The audit's own file, and every comment.
     mutation-steps-entry)
       case "$2" in

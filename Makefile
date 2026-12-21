@@ -2918,8 +2918,8 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     # other file fails to compile (the config bundle holds files of the same
     # names).
     PINNED_PLACES_OWN_FLAGS = \
-        $(if $(filter %/service/config/%,$@),-I$(CONFIG_SRC_DIR)) \
-        $(if $(filter %/service/sandbox_rules.key,$@),-I$(SANDBOX_SRC_DIR))
+        $(if $(findstring /service/config/,$@),-I$(CONFIG_SRC_DIR)) \
+        $(if $(findstring /service/sandbox_rules.key,$@),-I$(SANDBOX_SRC_DIR))
     PINNED_PLACES_FLAGS_FILE := $(OBJ)/pinned-places-flags
 
     $(PINNED_PLACES_FLAGS_FILE): FORCE
