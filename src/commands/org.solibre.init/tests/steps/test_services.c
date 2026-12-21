@@ -1,5 +1,6 @@
 /* Covers: desktop R3, R11; display-core R1, R13, R33, R34, R35, R37, R46; config-service R49, R54, R55, R56, R57; scene-workers R52, R53, R54 */
 /* Covers: seat-helper-split R22, R23, R24 */
+/* Covers: pinned-folders R23 */
 #include <errno.h>
 #include <signal.h>
 #include <string.h>
@@ -49,6 +50,20 @@
 				       " " SOLIBRE_CONFIG_SERVICE_COMMAND \
 				       " " EDITION                        \
 				       " |  / 022 uid=104 gid=104 service\n"
+
+#define PINNED_RUNTIME_DIR \
+	SOLIBRE_PATH_VIRTUAL_RUNTIME_MACHINE "/" SOLIBRE_PINNED_PLACES_BUNDLE
+#define PINNED_IDS "uid=106 gid=106 "
+#define PINNED_KEEPS_FAILING "the pinned-places service keeps failing\n"
+
+/* The start of the pinned-places service: its runtime folder, made at 0755 for
+ * its user (R23), then the program with no argument but its name. */
+#define PINNED_FOLDER "make-folder " PINNED_RUNTIME_DIR " " PINNED_IDS "0755\n"
+#define PINNED_SPAWN                                                                    \
+	"spawn " KMSG " " SERVICES_DIR_OF(                                              \
+		SOLIBRE_PINNED_PLACES_BUNDLE) "/" SOLIBRE_PINNED_PLACES_SERVICE_COMMAND \
+					      " " SOLIBRE_PINNED_PLACES_SERVICE_COMMAND \
+					      " |  / 022 uid=106 gid=106 service\n"
 
 static struct pid1 pid1;
 static struct services svc;
@@ -248,7 +263,7 @@ static void leaves_tty1_alone_when_it_is_no_console(void)
 }
 
 static void
-starts_the_config_service_then_the_helpers_then_the_display_core(void)
+starts_config_then_pinned_places_then_the_helpers_then_the_core(void)
 {
 	size_t which = SERVICE_ROWS;
 	long long wait_ms = 0;
@@ -258,6 +273,9 @@ starts_the_config_service_then_the_helpers_then_the_display_core(void)
 	CHECK(services_next(&svc, 0, &which, &wait_ms) == SERVICES_START);
 	CHECK(which == SERVICE_CONFIG);
 	services_started(&svc, SERVICE_CONFIG, 66, 0);
+	CHECK(services_next(&svc, 0, &which, &wait_ms) == SERVICES_START);
+	CHECK(which == SERVICE_PINNED_PLACES);
+	services_started(&svc, SERVICE_PINNED_PLACES, 67, 0);
 	CHECK(services_next(&svc, 0, &which, &wait_ms) == SERVICES_START);
 	CHECK(which == SERVICE_DEVICE_HELPER);
 	services_started(&svc, SERVICE_DEVICE_HELPER, 77, 0);
@@ -380,8 +398,18 @@ static void copies_the_tables_rules_into_the_services(void)
 	fresh();
 
 	CHECK(svc.count == SERVICE_ROWS);
+	/* R23: the table's size is 5. */
+	CHECK(SERVICE_ROWS == 5);
+	CHECK(SERVICES_MAX >= SERVICE_ROWS);
 	CHECK(svc.rules[SERVICE_CONFIG].policy == SERVICE_BACKS_OFF);
 	CHECK(!svc.rules[SERVICE_CONFIG].sweeps);
+	/* R23: it starts only while the config service runs, backs off, and the
+	 * leftover sweep doesn't end it. */
+	CHECK(svc.rules[SERVICE_PINNED_PLACES].group == 0);
+	CHECK(svc.rules[SERVICE_PINNED_PLACES].needs ==
+	      SERVICE_NEEDS(SERVICE_CONFIG));
+	CHECK(svc.rules[SERVICE_PINNED_PLACES].policy == SERVICE_BACKS_OFF);
+	CHECK(!svc.rules[SERVICE_PINNED_PLACES].sweeps);
 	for (size_t row = SERVICE_DEVICE_HELPER; row < SERVICE_DISPLAY_CORE;
 	     row++) {
 		CHECK(svc.rules[row].group == SERVICE_GROUP_DISPLAY);
@@ -487,6 +515,49 @@ static void makes_the_runtime_folder_then_starts_the_config_service(void)
 	CHECK_STR(fake.said, "");
 }
 
+static void makes_the_runtime_folder_then_starts_the_pinned_places_service(void)
+{
+	fresh();
+
+	services_step_start(&pid1, &svc, SERVICE_PINNED_PLACES, 500, EDITION);
+
+	CHECK_STR(fake.events, PINNED_FOLDER PINNED_SPAWN);
+	CHECK(svc.procs[SERVICE_PINNED_PLACES].pid == FAKE_FIRST_PID);
+	CHECK_STR(fake.said, "");
+}
+
+static void
+a_pinned_places_runtime_folder_that_cannot_be_made_is_a_start_failure(void)
+{
+	fresh();
+	fake.folder_err = -EACCES;
+
+	services_step_start(&pid1, &svc, SERVICE_PINNED_PLACES, 0, EDITION);
+
+	CHECK_STR(fake.calls, PINNED_FOLDER);
+	CHECK_STR(
+		fake.said,
+		"cannot start the pinned-places service: Permission denied\n");
+	CHECK(svc.procs[SERVICE_PINNED_PLACES].pid == 0);
+}
+
+static void
+says_the_pinned_places_service_keeps_failing_at_the_third_quick_end(void)
+{
+	fresh();
+	services_started(&svc, SERVICE_PINNED_PLACES, 1, 0);
+	CHECK(services_step_ended(&pid1, &svc, 1, 0, 10));
+	services_started(&svc, SERVICE_PINNED_PLACES, 2, 1000);
+	CHECK(services_step_ended(&pid1, &svc, 2, 0, 1010));
+	CHECK_STR(fake.said, "");
+	services_started(&svc, SERVICE_PINNED_PLACES, 3, 3000);
+
+	CHECK(services_step_ended(&pid1, &svc, 3, 0, 3010));
+
+	CHECK_STR(fake.said, PINNED_KEEPS_FAILING);
+	CHECK(!svc.failed[0]);
+}
+
 static void a_runtime_folder_that_cannot_be_made_is_a_start_failure(void)
 {
 	fresh();
@@ -571,7 +642,7 @@ int main(void)
 	the_line_is_said_once_5_seconds_pass_with_some_left();
 	flushes_tty1_and_releases_its_shell_when_tty1_is_a_console();
 	leaves_tty1_alone_when_it_is_no_console();
-	starts_the_config_service_then_the_helpers_then_the_display_core();
+	starts_config_then_pinned_places_then_the_helpers_then_the_core();
 	writes_the_line_of_a_helper_ended_by_a_signal_to_the_kernel_log();
 	writes_the_line_of_a_core_ended_by_a_signal_to_the_kernel_log();
 	writes_no_line_for_an_exit_whatever_its_status();
@@ -589,6 +660,9 @@ int main(void)
 	a_runtime_folder_that_cannot_be_made_is_a_start_failure();
 	says_why_the_config_service_did_not_start_once_per_run();
 	says_the_config_service_keeps_failing_at_the_third_quick_end();
+	makes_the_runtime_folder_then_starts_the_pinned_places_service();
+	a_pinned_places_runtime_folder_that_cannot_be_made_is_a_start_failure();
+	says_the_pinned_places_service_keeps_failing_at_the_third_quick_end();
 	a_bundle_folder_of_exactly_the_buffers_size_is_cut_and_refused();
 	return check_status();
 }

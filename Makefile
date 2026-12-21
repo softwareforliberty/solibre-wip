@@ -381,6 +381,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
                      -DSOLIBRE_BUILT_IN_USER='"$(BUILT_IN_USER)"' \
                      -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"' \
                      -DSOLIBRE_CONFIG_SERVICE_COMMAND='"$(CONFIG_SERVICE_COMMAND)"' \
+                     -DSOLIBRE_PINNED_PLACES_BUNDLE='"$(PINNED_PLACES_BUNDLE)"' \
+                     -DSOLIBRE_PINNED_PLACES_SERVICE_COMMAND='"$(PINNED_PLACES_SERVICE_COMMAND)"' \
                      -DSOLIBRE_SHELL_PATH_BUNDLES='$(SHELL_PATH_INIT_LIST)'
 
     # The flags in a file, so that editing a constant recompiles every object

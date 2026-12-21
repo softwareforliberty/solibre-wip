@@ -249,6 +249,8 @@ session. The developer uses the result through `make run` and
   console but `tty1`, in the order R27 gives. The shell for `tty1` starts
   only after a display failure (the display-core spec's R35).
   Now: seat-helper-split R22.
+  Now: pinned-folders R23: the pinned-places service starts after the config
+  server's, while it runs.
 - **R26:** With `poweroff` on the command line, the edition init behaves
   as old R32 says: it prints `init: powering off`, syncs and powers off,
   starting no shell and creating no temp folder.
@@ -419,8 +421,13 @@ services/org.solibre.config/                    dir 0755
 services/org.solibre.config/config-service       file 0755
 services/org.solibre.config/config-probe        file 0755
 services/org.solibre.config/manifest.kdl        file 0644
+services/org.solibre.pinned-places/                dir 0755
+services/org.solibre.pinned-places/pinned-places-service file 0755
+services/org.solibre.pinned-places/pinned-places-probe file 0755
+services/org.solibre.pinned-places/manifest.kdl file 0644
 ```
 
+Now: pinned-folders R46 (the pinned-places service's entries).
 Now: toolkit-demo R7 and R61 (the libraries entry names libunibreak and SheenBidi; the toolkit's library and the demo's `applications/` folder are in the list).
 
 ### Console shell
@@ -585,12 +592,13 @@ control character, `↑` is `ESC [ A`.
 | `root listing after gui` | as `root listing`, after `gui` | as `root listing` (gui-toolchain R39, R41) |
 | `display at scale 1`, `scene shown`, `display identities`, `machine keys off`, `cursor follows`, `relative move`, `button hover`, `button click`, `typing`, `keyboard hotplug`, `frame time`, `idle core`, `display restarts`, `seat restarts`, `display falls back` | display-core's [Smoke test](../display-core/spec.md#smoke-test) rows of those labels, in that order, after `root listing after gui` | as those rows say (display-core R43) |
 | `config service`, `config fresh defaults`, `config survives restart`, `config heals`, `config hand edit`, `config migrates` | the config server's [Smoke test](../config-service/spec.md#smoke-test) rows of those labels, in that order, after `display falls back` (Now: smoke-speed R2) | as those rows say (config-service R61) |
+| `pinned places reconnect`, `pinned places service` | the pinned-places service's [Smoke test](../pinned-folders/spec.md#smoke-test) rows of those labels, in that order, after `config survives restart` (Now: pinned-folders R46) | as those rows say |
 | `root listing after display` | as `root listing`, after the display's rows | as `root listing` (display-core R49) |
 | `powers off` | `poweroff⏎` | a line ending in `init: powering off` (the next prompt may come first on that line), and QEMU exits on its own within 30 seconds |
 
 Over the whole UEFI log, five more checks: no line contains
 `init: error:`, `init: cannot start a shell`, `init: cannot start the`,
-`init: the config service keeps failing`, or `no job control`. The
+`init: the config service keeps failing`, `init: the pinned-places service keeps failing`, or `no job control`. The
 direct boot's `no shell` check passes when no prompt appears in its log. The
 smoke test makes a second UEFI boot at scale 2 for `frame time at scale 2`
 (display-core R43), and the same five checks run over its log too.
@@ -813,3 +821,4 @@ at scale 2` and before `powers off`).
 | 2026-12-13 | R13, R16, R39 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | Smoke test rows | The `orphans reaped` row gains `Now: smoke-speed R12.` and the config rows' row `Now: smoke-speed R2.` | smoke-speed smoke-speed R15. |
 | 2026-12-13 | Scope, R11, R14, R19, Constraints | Paths moved by source-layout. Renamed by source-layout. R19 gains `Now: source-layout R26.` (a library's manifest also holds its library node). | source-layout R14, R25, R36, R39. |
+| 2026-12-21 | R25, Edition layout, Smoke test | Init starts the pinned-places service after the config server's; the layout gains its bundle's entries; the smoke test gains its two rows after `config survives restart` and the whole-log check `init: the pinned-places service keeps failing`. | pinned-folders R23, R46. |

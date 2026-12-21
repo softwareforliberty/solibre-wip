@@ -97,6 +97,18 @@ config_identity_holds() {
   done
 }
 
+#######################################
+# Succeed when the step's `cpu <a> | <b>` line shows the same utime and stime
+# before and after the wait: the service used no CPU while idle.
+# Arguments:
+#   The step's output, with its carriage returns removed.
+#######################################
+smoke_cpu_idle() {
+  local -r cpu='^cpu ([0-9]+ [0-9]+) \| ([0-9]+ [0-9]+)$'
+  [[ "$(grep -E '^cpu ' <<<"$1")" =~ ${cpu} ]] \
+    && [[ "${BASH_REMATCH[1]}" == "${BASH_REMATCH[2]}" ]]
+}
+
 # R49 to R51, R53, R55: the service runs as `config` with no group, no
 # capability and the sandbox, owns its entries, and uses no CPU while idle.
 # shellcheck disable=SC2016 # The guest expands the variables.
@@ -120,9 +132,7 @@ step_config_service() {
     "owner 104:104 666 ${CONFIG_RUNTIME}/socket"; do
     grep -qxF -- "${entry}" <<<"${out}" || return 1
   done
-  local -r cpu='^cpu ([0-9]+ [0-9]+) \| ([0-9]+ [0-9]+)$'
-  [[ "$(grep -E '^cpu ' <<<"${out}")" =~ ${cpu} ]] \
-    && [[ "${BASH_REMATCH[1]}" == "${BASH_REMATCH[2]}" ]]
+  smoke_cpu_idle "${out}"
 }
 
 # R24, R25, R33: a fresh config is made from the defaults, owned by `config`.

@@ -12,7 +12,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 
-#define SERVICES_MAX 4		      // rows of a table
+#define SERVICES_MAX 5		      // rows of a table
 #define SERVICES_GROUPS 4	      // groups of a table
 #define SERVICES_RESTART_MS 1000      // R33, R56: the least between two starts
 #define SERVICES_BACKOFF_CAP_MS 60000 // R56: the longest wait it doubles to

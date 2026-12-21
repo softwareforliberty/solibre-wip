@@ -96,7 +96,7 @@ struct fake {
 	char said[2048];   // console lines, each ending in a newline
 	char logged[1024]; // kernel log lines: the device, a space, the text
 	char calls[2048];  // one line per call that changes the system
-	char events[4096]; // said, read, listed and called, in the order run
+	char events[8192]; // said, read, listed and called, in the order run
 	bool events_full;  // an event didn't fit in events
 	jmp_buf failed;
 };

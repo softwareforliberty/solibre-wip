@@ -56,6 +56,8 @@ source "${HERE}/boot-smoke/window-steps.sh"
 source "${HERE}/boot-smoke/desktop-rows.sh"
 # shellcheck source=scripts/on-audit/boot-smoke/config-service-steps.sh disable=SC1091
 source "${HERE}/boot-smoke/config-service-steps.sh"
+# shellcheck source=scripts/on-audit/boot-smoke/pinned-places-steps.sh disable=SC1091
+source "${HERE}/boot-smoke/pinned-places-steps.sh"
 readonly CMDLINE_FILE="${HERE}/../../config/boot.cmdline"
 
 # Each check is "label|needle". A needle that starts with "=" must be a whole
@@ -90,6 +92,7 @@ readonly UEFI_ABSENT=(
   "init: cannot start a shell"
   "init: cannot start the"
   "init: the config service keeps failing"
+  "init: the pinned-places service keeps failing"
   "no job control"
 )
 readonly DIRECT_STOP='init: error:|Kernel panic'
@@ -149,6 +152,8 @@ readonly SESSION_STEPS=(
   "config service|step_config_service"
   "config fresh defaults|step_config_fresh_defaults"
   "config survives restart|step_config_survives_restart"
+  "pinned places reconnect|step_pinned_places_reconnect"
+  "pinned places service|step_pinned_places_service"
   "device helper killed|step_device_helper_killed"
   "process helper killed|step_process_helper_killed"
   "window close|step_window_close"

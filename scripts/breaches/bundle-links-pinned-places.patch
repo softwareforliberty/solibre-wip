@@ -1,0 +1,15 @@
+Rule: the pinned-places service and probe link only the C++ runtime
+Fails with: ==> bundle links failed (
+Reads: scripts/on-commit/1-rules/lib/check-bundles.sh scripts/lib/kind-map.bash scripts/lib/make-reader.bash config/kind-map.txt
+diff --git a/Makefile b/Makefile
+--- a/Makefile
++++ b/Makefile
+@@ -2983,7 +2983,7 @@
+     # The service links its layers, the library's core and generated codec, the
+     # config library, the kit and the sandbox, and libc++ alone. The probe links
+     # the library and the kit as an app does.
+-    PINNED_PLACES_LINKS := $(LIBCXX_BUNDLE)
++    PINNED_PLACES_LINKS := $(LIBCXX_BUNDLE) $(TOOLKIT_BUNDLE)
+     pinned_objects = $(patsubst $(PINNED_PLACES_SRC_DIR)/%.cc,$(PINNED_PLACES_WORK)/%.key,$(1))
+     PINNED_PLACES_SERVICE_OBJECTS := $(call pinned_objects,\
+         $(PINNED_PLACES_SRC_DIR)/service/main.cc \

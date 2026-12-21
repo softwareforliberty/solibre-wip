@@ -325,11 +325,15 @@ check_app_links() {
 
 # Prints the libraries a bundle may link, one a line, or nothing when the
 # bundle has no list of its own. Spreadsheet and Text Editor link the C++
-# runtime and the toolkit.
+# runtime and the toolkit; the pinned-places service and probe link the C++
+# runtime alone (musl is the system's own, never a link).
 allowed_links() {
   case "$1" in
     org.solibre.spreadsheet | org.solibre.text-editor)
       printf '%s\n' org.llvm.libcxx org.solibre.toolkit
+      ;;
+    org.solibre.pinned-places)
+      printf '%s\n' org.llvm.libcxx
       ;;
     *) ;;
   esac

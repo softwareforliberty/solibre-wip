@@ -19,6 +19,7 @@
 /* The rows of the table, which is also the start order. */
 enum service_index {
 	SERVICE_CONFIG,
+	SERVICE_PINNED_PLACES,
 	SERVICE_DEVICE_HELPER,
 	SERVICE_PROCESS_HELPER,
 	SERVICE_DISPLAY_CORE,
