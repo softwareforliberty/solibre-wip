@@ -174,20 +174,30 @@ void ExpectEnded(Rig &rig, ConnId conn, const std::string &problem) {
   }
 }
 
+// `conn` was ended with no reply and the line says it was ended, whatever the
+// codec's words for the problem.
+void ExpectEndedAndLogged(Rig &rig, ConnId conn) {
+  CHECK((rig.hub.TakeEnded() == Ids{conn}));
+  CHECK(rig.hub.Front(conn) == nullptr);
+  CHECK(rig.log.lines.size() == 1);
+  if (!rig.log.lines.empty()) {
+    CHECK(rig.log.lines.back().starts_with(
+        "pinned-places-service: uid 1000: ended the connection: "));
+  }
+}
+
 void TestAPacketThatDoesNotDecodeEndsTheConnection() {
   Rig rig;
   Join(rig, 1);
   rig.hub.Received(1, Of(Packet{static_cast<std::byte>(99)}), 0);
-  CHECK(rig.hub.TakeEnded() == Ids{1});
-  CHECK(rig.log.lines.size() == 1);
+  ExpectEndedAndLogged(rig, 1);
 }
 
 void TestAMessageOfTheServicesKindEndsTheConnection() {
   Rig rig;
   Join(rig, 1);
   rig.hub.Received(1, Of(EncodeWelcome(1, {})), 0);
-  CHECK(rig.hub.TakeEnded() == Ids{1});
-  CHECK(rig.hub.Front(1) == nullptr);
+  ExpectEndedAndLogged(rig, 1);
 }
 
 void TestARequestBeforeHelloEndsTheConnection() {
@@ -209,8 +219,7 @@ void TestAPacketWithDescriptorsEndsTheConnection() {
   Rig rig;
   CHECK(rig.hub.Accepted(1, kApp, 0));
   rig.hub.Received(1, Of(EncodeHello(), true), 0);
-  CHECK(rig.hub.TakeEnded() == Ids{1});
-  CHECK(rig.hub.Front(1) == nullptr);
+  ExpectEndedAndLogged(rig, 1);
 }
 
 void TestATruncatedPacketEndsTheConnection() {

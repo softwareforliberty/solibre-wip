@@ -109,6 +109,9 @@ class FilesMain : private FilesWindow::Owner {
   Ports ports_;
   Places places_;
   Mark mark_;
+  // Held by the listener on the pins as a weak reference only: the store
+  // outlives Files, and a change heard after it is gone is ignored.
+  std::shared_ptr<const bool> alive_ = std::make_shared<const bool>(true);
   AppUndo undo_;
   Operations operations_;
   Pins pins_;

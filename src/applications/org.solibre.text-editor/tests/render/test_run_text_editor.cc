@@ -123,7 +123,8 @@ void TestItSaysWhenItCannotWatchThePinnedPlacesConfigAndRunsOn() {
 }
 
 // Covers: pinned-folders R39: Text Editor listens to its pin store for the
-// Save and Open windows while it runs, and waits for nothing.
+// Save and Open windows while it runs, and waits for nothing; a change that
+// comes after the run ends, as the store outlives it, reaches nothing of it.
 void TestItListensToThePinsForItsSaveAndOpenWindows() {
   Harness ended;
   ended.Platform().script.push_back(Handshake());
@@ -135,6 +136,7 @@ void TestItListensToThePinsForItsSaveAndOpenWindows() {
 
   Expect(outcome.status == 1);
   Expect(pins.listeners.size() == 1);
+  pins.Change({kHome + "/projects"});
 }
 
 }  // namespace

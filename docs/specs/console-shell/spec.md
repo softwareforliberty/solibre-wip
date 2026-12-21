@@ -250,7 +250,7 @@ session. The developer uses the result through `make run` and
   only after a display failure (the display-core spec's R35).
   Now: seat-helper-split R22.
   Now: pinned-folders R23: the pinned-places service starts after the config
-  server's, while it runs.
+  service's, while it runs.
 - **R26:** With `poweroff` on the command line, the edition init behaves
   as old R32 says: it prints `init: powering off`, syncs and powers off,
   starting no shell and creating no temp folder.
@@ -821,4 +821,4 @@ at scale 2` and before `powers off`).
 | 2026-12-13 | R13, R16, R39 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | Smoke test rows | The `orphans reaped` row gains `Now: smoke-speed R12.` and the config rows' row `Now: smoke-speed R2.` | smoke-speed smoke-speed R15. |
 | 2026-12-13 | Scope, R11, R14, R19, Constraints | Paths moved by source-layout. Renamed by source-layout. R19 gains `Now: source-layout R26.` (a library's manifest also holds its library node). | source-layout R14, R25, R36, R39. |
-| 2026-12-21 | R25, Edition layout, Smoke test | Init starts the pinned-places service after the config server's; the layout gains its bundle's entries; the smoke test gains its two rows after `config survives restart` and the whole-log check `init: the pinned-places service keeps failing`. | pinned-folders R23, R46. |
+| 2026-12-21 | R25, Edition layout, Smoke test | Init starts the pinned-places service after the config service's; the layout gains its bundle's entries; the smoke test gains its two rows after `config survives restart` and the whole-log check `init: the pinned-places service keeps failing`. | pinned-folders R23, R46. |

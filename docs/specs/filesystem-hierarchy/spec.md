@@ -494,7 +494,7 @@ fonts/{bundle}/      plugins/{host-bundle}/{bundle}/   drivers/{edition-id}/{bun
 /users/{user}/library/trash/           the Trash folder (files-app)
 /virtual/devices/  /virtual/processes/  /virtual/kernel/   devtmpfs, proc, sysfs
 /virtual/runtime/machine/{bundle}/     tmpfs
-/virtual/runtime/machine/{bundle}/socket   the config server's socket, and the pinned-places service's
+/virtual/runtime/machine/{bundle}/socket   each service's own socket: the config and pinned-places services'
 /virtual/runtime/users/{user}/{bundle}/
 /virtual/runtime/users/{user}/temp/
 /volumes/{volume}/                     mounted disks and removable media
@@ -509,7 +509,7 @@ fonts/{bundle}/      plugins/{host-bundle}/{bundle}/   drivers/{edition-id}/{bun
 | trash | no | yes | by the user |
 | runtime, temp | no | no (RAM) | cleared at boot |
 
-Now: pinned-folders R23: a machine runtime folder's `socket` may be the
+Now: pinned-folders R12: a machine runtime folder's `socket` may be the
 pinned-places service's.
 
 Now: files-app R1: the tree gains `/users/{user}/library/trash/`, the Trash
@@ -779,4 +779,4 @@ None.
 | 2026-12-13 | Scope, Definitions, R1, R2, R4, R8, R18, R20, The hierarchy standard, Change log | Paths moved by source-layout. | source-layout R14, R15. |
 | 2026-12-14 | Names and citations | Renamed by source-layout. | source-layout R36. |
 | 2026-12-14 | The tree, data kinds | Gain `/users/{user}/library/trash/` and a `trash` row in the data kinds, each with a `Now: files-app R1` line. | files-app R1. |
-| 2026-12-21 | The tree | The machine runtime folder's `socket` line names the pinned-places service's too, with a `Now: pinned-folders R23` line. | pinned-folders R23, R47. |
+| 2026-12-21 | The tree | The machine runtime folder's `socket` line names the pinned-places service's too, with a `Now: pinned-folders R12` line. | pinned-folders R12, R47. |

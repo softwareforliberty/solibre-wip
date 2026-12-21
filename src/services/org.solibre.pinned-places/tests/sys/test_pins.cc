@@ -223,7 +223,7 @@ void TestAnotherClientsChangesReachEachListenerInOrder() {
 
 // ── An unreachable service (R32, R33) ───────────────────────────────────────
 
-void TestAMissingSocketWritesTheLineOnceInOneWrite() {
+void TestAMissingSocketWritesTheLineOnce() {
   const ScratchTree tree(Scratch());
   CapturedError captured;
   {
@@ -263,14 +263,16 @@ void TestRequestsMadeWhileUnreachableAreReplayedAfterTheWelcome() {
 
 // ── An undecodable message (R34) ────────────────────────────────────────────
 
-void TestAnUndecodableMessageDropsTheConnectionWithNoLine() {
+// A service that sends `bad` after its first welcome: the client drops the
+// connection, writes no line and reconnects.
+void ExpectABadMessageDropsTheConnectionWithNoLine(const pp::Packet &bad) {
   const ScratchTree tree(Scratch());
-  ScriptedService service(SocketIn(tree), [](int listener) {
+  ScriptedService service(SocketIn(tree), [&bad](int listener) {
     auto first = AcceptWithin(listener, 3000);
     if (!first.has_value() || !Greet(*first, {"/a"})) {
       return false;
     }
-    first->Send(pp::Packet(3, std::byte{0xff}));
+    first->Send(bad);
     auto second = AcceptWithin(listener, 3000);
     return second.has_value() && Greet(*second, {"/b"}) && second->Closed(3000);
   });
@@ -281,6 +283,54 @@ void TestAnUndecodableMessageDropsTheConnectionWithNoLine() {
                        [&pins] { return pins.Pinned() == List{"/b"}; }));
 
   Expect(captured.Text().empty());
+  pins = OpenAt(SocketIn(tree));
+  Expect(service.Finished());
+}
+
+void TestAnUndecodableMessageDropsTheConnectionWithNoLine() {
+  ExpectABadMessageDropsTheConnectionWithNoLine(pp::Packet(3, std::byte{0xff}));
+}
+
+// Covers: pinned-folders R34: a message cut short by the limit is a message
+// that doesn't decode, so the connection drops with no line.
+void TestAMessageOverTheLimitDropsTheConnectionWithNoLine() {
+  ExpectABadMessageDropsTheConnectionWithNoLine(
+      pp::Packet(std::size_t{33} * 1024, std::byte{0}));
+}
+
+// Covers: pinned-folders R32, Limits: a client holding more than 256 KiB the
+// service hasn't taken drops the connection and reconnects.
+void TestAServiceThatStopsReadingIsLeftAndReconnectedTo() {
+  const ScratchTree tree(Scratch());
+  ScriptedService service(SocketIn(tree), [](int listener) {
+    auto first = AcceptWithin(listener, 3000);
+    if (!first.has_value() || !Greet(*first, {})) {
+      return false;
+    }
+    // It reads nothing more, so the client's requests pile up until it ends
+    // the connection.
+    auto second = AcceptWithin(listener, 5000);
+    return second.has_value();
+  });
+  CapturedError captured;
+  Pins pins = OpenAt(SocketIn(tree));
+  Expect(DispatchUntil(pins, 3000, [&pins] { return pins.Synced(); }));
+
+  const std::string path = "/" + std::string(1000, 'a');
+  for (int round = 0; round < 1000; ++round) {
+    Expect(pins.Pin(path).has_value());
+    Expect(pins.Unpin(path).has_value());
+    pins.Dispatch();
+  }
+  std::string said;
+  Expect(DispatchUntil(pins, 5000, [&captured, &said] {
+    said += captured.Text();
+    return !said.empty();
+  }));
+  // The wait of a first reconnect passes, and the service sees it.
+  static_cast<void>(DispatchUntil(pins, 500, [] { return false; }));
+
+  Expect(said == kLine);
   pins = OpenAt(SocketIn(tree));
   Expect(service.Finished());
 }
@@ -452,9 +502,11 @@ int main() {
   TestTheFirstListReachesTheListenersOnlyInsideDispatch();
   TestARequestAppliesAtOnceAndCallsNoListener();
   TestAnotherClientsChangesReachEachListenerInOrder();
-  TestAMissingSocketWritesTheLineOnceInOneWrite();
+  TestAMissingSocketWritesTheLineOnce();
   TestRequestsMadeWhileUnreachableAreReplayedAfterTheWelcome();
   TestAnUndecodableMessageDropsTheConnectionWithNoLine();
+  TestAMessageOverTheLimitDropsTheConnectionWithNoLine();
+  TestAServiceThatStopsReadingIsLeftAndReconnectedTo();
   TestTheWaitEndsOnTheListAndNotAtTheDeadline();
   TestTheWaitEndsAtItsDeadlineWithNoService();
   TestAWaitBegunSyncedOrPastItsDeadlineDispatchesOnce();

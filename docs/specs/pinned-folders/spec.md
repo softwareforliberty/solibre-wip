@@ -81,7 +81,8 @@ bundle's docs) and the later file-chooser library.
 - **R1:** `pin` with a path appends it to the list. It is refused
   `invalid-path` when the path isn't a pin path, and otherwise `full` when
   16 are pinned and the path isn't one of them. A path already pinned is no
-  change, answered `done`.
+  change, answered `done`. A path that is empty or over 1,024 bytes never
+  gets this far: the message doesn't decode (R15), for R2 to R4 as well.
 - **R2:** `unpin` with a path removes it, keeping the others' order;
   refused `invalid-path` when it isn't a pin path; a path not pinned is no
   change, answered `done`.
@@ -120,8 +121,8 @@ bundle's docs) and the later file-chooser library.
   R21's timing bounds what a crash loses).
 - **R9:** When the config's values break the list's rules, as a hand edit
   can, the service serves and stores the list with each element that
-  isn't a pin path and each later duplicate removed, order kept, and logs
-  how many it dropped.
+  isn't a pin path, each later duplicate and each element after the 16th
+  removed, order kept, and logs how many it dropped.
 - **R10:** A change event of its config (config-service R13), such as a
   hand edit, makes the service apply R9 and send `changed` to every
   welcomed connection when the list differs.
@@ -150,8 +151,9 @@ bundle's docs) and the later file-chooser library.
   highest both speak (1 for now) and the list, or `refused
   unsupported-version` and ends the connection.
 - **R15:** A message that doesn't decode (a message of the service's kind,
-  `welcome`, `done`, `refused` or `changed`, counts as one), a message
-  before `hello`, a
+  `welcome`, `done`, `refused` or `changed`, counts as one, and so does a
+  `pin`, `unpin`, `follow` or `drop` whose path is empty or over 1,024
+  bytes), a message before `hello`, a
   second `hello`, a message carrying descriptors, or no `hello` within 5
   seconds of the accept ends the connection without a reply, logged.
 - **R16:** The service never waits for a client. It holds what a
@@ -254,14 +256,17 @@ bundle's docs) and the later file-chooser library.
   the service unreachable it writes, in one write to standard error,
   `<lead>cannot reach the pinned-places service; keeping the pinned
   folders in memory` and a newline, and never again. It reconnects first
-  100 ms later, then after waits that double up to 2 seconds.
+  100 ms later, then after waits that double up to 2 seconds. A Pins client
+  that holds more than 256 KiB the service hasn't taken drops its
+  connection as one it found unreachable, and reconnects the same way.
 - **R33:** On each `welcome`, the Pins client sends its unanswered
   requests in order, those made while unreachable included, and the
   service's list with them applied becomes `Pinned()`.
 - **R34:** The Pins client drops its connection, with no line, when a
   service message doesn't decode (a message of the client's kind, `hello`,
-  `pin`, `unpin`, `follow` or `drop`, counts as one), and reconnects as
-  R32 says.
+  `pin`, `unpin`, `follow` or `drop`, counts as one), when a message is cut
+  short by the 32 KiB limit or carries descriptors, or when one comes out
+  of turn, such as an answer to no request, and reconnects as R32 says.
 - **R35:** Destroying a Pins client closes its connection without
   waiting; requests the service hasn't read are lost.
 
@@ -336,7 +341,7 @@ bundle's docs) and the later file-chooser library.
   config's first (step 3) and pinned-folders Out of scope lines, its
   Config edge definition (`ConfigPins`), R8, R10, R11, R12 and its
   `files: cannot keep the <name> config` Messages row (R38, R39, R41),
-  R17 (R42) and R20, which also watches a Pins client (R30);
+  R17 (R50) and R20, which also watches a Pins client (R30);
   config-service R43, R76, Access and its Limits row for `app`'s pool
   (R40); process-identities' Identities table, a `pinned-places` 106 106
   row (R24); seat-helper-split R36 and its Sandbox path rules (R51);
@@ -350,9 +355,11 @@ bundle's docs) and the later file-chooser library.
   `/virtual/runtime/machine/{bundle}/socket` is each service's own socket,
   the config and pinned-places services' (R12).
 - **R48:** The gate runs unit tests of the pure parts; an integration test
-  that runs the service against temporary sockets and a config service,
-  covering R1 to R22 and R49 but what the design names as needing init,
-  uids or QEMU; client library tests against a scripted service for R26
+  that runs the service against temporary sockets and a file-and-pipe
+  double of the config library's store, covering R1 to R22 and R49 but what
+  the design names as needing init, uids or QEMU, and but the service's
+  edge over the real config library (R7, R10, R11), which the smoke rows
+  cover; client library tests against a scripted service for R26
   to R35; the probe's tests for R52; the sandbox library's tests for R51;
   the config service's tests for R40 (`not-permitted` to `app`'s hello
   naming the app id, allowed for `pinned-places`); the identities
@@ -406,6 +413,7 @@ schema version 1: key `pinned`, a list of strings, `MaxCount{16}`, each
 | Connections at once | 64 | the new one is closed at once |
 | A message | 32 KiB | the connection is ended (R15) |
 | Held for one connection | 64 answers or 64 KiB | the connection is ended (R16) |
+| Unsent bytes of a Pins client | 256 KiB | the client drops the connection and reconnects (R32) |
 
 ### Messages
 
@@ -542,6 +550,11 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-21 | R9 | Elements after the 16th are removed and counted | rebuild-1 spec-reviewer 4: the code did it, the spec was silent |
+| 2026-12-21 | R1, R15 | A path that is empty or over 1,024 bytes doesn't decode | rebuild-1 spec-reviewer 5: the schema limits the path field, so the connection ends |
+| 2026-12-21 | R32, Limits | A Pins client drops the connection past 256 KiB unsent | rebuild-1 spec-reviewer 6: the code did it, the spec was silent |
+| 2026-12-21 | R34 | A message cut short, with descriptors or out of turn drops the connection with no line | rebuild-1 spec-reviewer 7, bug-reviewer 2 |
+| 2026-12-21 | R48 | The integration test names its file-and-pipe double | rebuild-1 spec-reviewer 3: the design's change log moved it, the spec was never changed |
 | 2026-12-21 | R30 | A Pins client that can't make its descriptor has none, says R32's line at once and never connects | Design: R26's open never fails, so this case needed an outcome |
 | 2026-12-21 | Probe | Exit 3 when a wait ends with the Pins client not synced, rather than with no list received | Design: the probe uses the public `Synced()`, so a request left unanswered is also no service |
 | 2026-12-21 | R30 | A client with no descriptor works as R27 and R28 say and its wait runs to its deadline, instead of "as R32 says" | design-1 spec-reviewer-spec-3 1: R32 also reconnects, which such a client never does |

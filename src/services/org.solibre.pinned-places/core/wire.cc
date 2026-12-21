@@ -102,7 +102,7 @@ std::expected<ServiceEvent, WireError> DecodeService(
   }
   return std::visit(
       [](auto &&message) -> std::expected<ServiceEvent, WireError> {
-        using Message = std::decay_t<decltype(message)>;
+        using Message = std::remove_cvref_t<decltype(message)>;
         if constexpr (std::is_same_v<Message, codec::Hello>) {
           // Only a client opens a conversation.
           return std::unexpected(WireError{.problem = "hello from service"});
@@ -121,7 +121,7 @@ std::expected<ClientEvent, WireError> DecodeClient(
   }
   return std::visit(
       [](auto &&message) -> ClientEvent {
-        using Message = std::decay_t<decltype(message)>;
+        using Message = std::remove_cvref_t<decltype(message)>;
         if constexpr (std::is_same_v<Message, codec::Hello>) {
           return Hello{.low = message.min_version, .high = message.max_version};
         } else if constexpr (std::is_same_v<Message, codec::Pin>) {
@@ -150,7 +150,7 @@ Packet EncodeHello(const Hello &hello) {
 Packet EncodeRequest(const Request &request) {
   return std::visit(
       [](const auto &concrete) -> Packet {
-        using Concrete = std::decay_t<decltype(concrete)>;
+        using Concrete = std::remove_cvref_t<decltype(concrete)>;
         if constexpr (std::is_same_v<Concrete, PinRequest>) {
           return BytesOf(codec::Encode(codec::Pin{.path = concrete.path}));
         } else if constexpr (std::is_same_v<Concrete, UnpinRequest>) {

@@ -178,7 +178,7 @@ Files and Text Editor users, and the library's own tests and probe.
   refused open kept in memory with its line) is covered by the library's
   tests or the two edges' tests. `kFilesApp` lives where both edges reach
   it without the driver.
-  Now: pinned-folders R42: `kFilesApp` is gone; the two edges name
+  Now: pinned-folders R50: `kFilesApp` is gone; the two edges name
   `"org.solibre.files"` as a literal, which the gate's `config-app-id` rule
   requires of a config open.
   Now: pinned-folders R41: `ConfigPins` is deleted with its schema and
@@ -212,7 +212,7 @@ Files and Text Editor users, and the library's own tests and probe.
   `scripts/breaches/` that names `sys/internal.h` outside the library or
   `config_driver.h` is updated or removed, and each rule this changes has
   a breach patch it refuses, so it still bites.
-  Now: pinned-folders R42: a rule `config-app-id` also requires each
+  Now: pinned-folders R50: a rule `config-app-id` also requires each
   config open's `.app` to be the file's own bundle id.
 - **R18:** The library's docs (`src/services/org.solibre.config/docs/`:
   README, tutorial, how-to, reference, explanation) show an app wiring a
@@ -319,5 +319,5 @@ None.
 | 2026-12-20 | R18 | `docs/README.md` lists ADR 0028 and the `config` specs | It indexes every record and spec (design-1 project-docs-reviewer 3) |
 | 2026-12-20 | R19, Constraints | R19 names toolkit-parts R17's `Now:` line outright; Constraints say the `int` form of `Watch` is new in this task | The form is decided, so the line isn't optional (spec-4 spec-reviewer 1) |
 | 2026-12-20 | Q4 | Names `test_stored_variant.cc`'s refused-open case, whose `Store` is now kept in memory, as an exception | R4's In-memory Config keeps Edits, so that assertion changes with R33 (rebuild-1 spec-reviewer 5) |
-| 2026-12-21 | R12, R17 | `Now:` lines for pinned-folders R42: `kFilesApp` is gone and a config open names its own bundle's app id | pinned-folders build 1 (R47) |
+| 2026-12-21 | R12, R17 | `Now:` lines for pinned-folders R50: `kFilesApp` is gone and a config open names its own bundle's app id | pinned-folders build 1 (R47) |
 | 2026-12-21 | Out of scope, Definitions, R8, R10, R11, R12, R20, Messages | `Now:` lines for pinned-folders R36 to R41: the pins move to the pinned-places service, `ConfigPins` and the `sidebar` config are deleted, and both apps watch a Pins client named `pinned-places` | pinned-folders build 3 (R47) |

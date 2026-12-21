@@ -245,14 +245,15 @@ class Running {
   void Start(bool synced) {
     std::array<int, 2> ends{};
     CHECK(::pipe2(ends.data(), O_CLOEXEC | O_NONBLOCK) == 0);
+    kit::UniqueFd read_end;
+    read_end.Reset(ends[0]);
+    commands_.Reset(ends[1]);
     child_ = ::fork();
     CHECK(child_ >= 0);
     if (child_ == 0) {
       ::signal(SIGHUP, SIG_IGN);
-      ::_exit(Serve(ends[0]));
+      ::_exit(Serve(read_end.Get()));
     }
-    ::close(ends[0]);
-    commands_.Reset(ends[1]);
     if (synced) {
       Command('S');
     }
@@ -480,7 +481,7 @@ void TestRequestsAreAnsweredAndRefusedEndToEnd() {
   Raw client(service.Socket());
   Expect(client.Hello().has_value());
 
-  // A path that is no folder is pinned and kept (R2).
+  // A path that is no folder is pinned and kept (R49).
   const auto pinned = client.Ask(PinOf("/no/such/folder"));
   Expect(pinned.has_value() && !pinned->refused.has_value() &&
          pinned->list == List{"/no/such/folder"});
@@ -500,6 +501,33 @@ void TestRequestsAreAnsweredAndRefusedEndToEnd() {
          unpinned->list.size() == 15);
   Expect(
       Eventually(3000, [&] { return Lines(service.Stored()).size() == 15; }));
+}
+
+// Covers: pinned-folders R3, R4: `follow` and `drop` reach the list and the
+// stored file.
+void TestFollowAndDropEndToEnd() {
+  const ScratchTree tree(Scratch());
+  Running service(tree);
+  service.StartServing();
+  Raw client(service.Socket());
+  Expect(client.Hello().has_value());
+  for (const char *path : {"/h/a", "/h/a/b", "/h/c"}) {
+    Expect(client.Ask(PinOf(path)).has_value());
+  }
+
+  const auto followed =
+      client.Ask(pp::Request{pp::FollowRequest{.from = "/h/a", .to = "/h/z"}});
+  Expect(followed.has_value() && !followed->refused.has_value() &&
+         followed->list == List({"/h/z", "/h/z/b", "/h/c"}));
+  Expect(Eventually(3000, [&] {
+    return Lines(service.Stored()) == List({"/h/z", "/h/z/b", "/h/c"});
+  }));
+
+  const auto dropped = client.Ask(pp::Request{pp::DropRequest{.path = "/h/z"}});
+  Expect(dropped.has_value() && !dropped->refused.has_value() &&
+         dropped->list == List{"/h/c"});
+  Expect(Eventually(3000,
+                    [&] { return Lines(service.Stored()) == List{"/h/c"}; }));
 }
 
 void TestAPinIsKeptAcrossARestart() {
@@ -659,7 +687,7 @@ void TestAConnectionThatStopsReadingIsEndedAndTheOthersAreServed() {
   Expect(other.Hello().has_value());
 }
 
-void TestAConnectionThatIsResetIsReadUntilItCloses() {
+void TestARequestSentJustBeforeACloseIsApplied() {
   const ScratchTree tree(Scratch());
   Running service(tree);
   service.StartServing();
@@ -762,6 +790,7 @@ int main() {
   TestNothingListensUntilTheConfigIsSynced();
   TestAStaleSocketIsReplacedAndAFolderIsRefused();
   TestRequestsAreAnsweredAndRefusedEndToEnd();
+  TestFollowAndDropEndToEnd();
   TestAPinIsKeptAcrossARestart();
   TestAHandEditReachesAClientAndIsCleaned();
   TestAConfigServiceRestartLeavesItServing();
@@ -770,7 +799,7 @@ int main() {
   TestOnlyUidsZeroAndTheAppAreServed();
   TestAConnectionThatSaysNothingIsEndedAfterFiveSeconds();
   TestAConnectionThatStopsReadingIsEndedAndTheOthersAreServed();
-  TestAConnectionThatIsResetIsReadUntilItCloses();
+  TestARequestSentJustBeforeACloseIsApplied();
   TestAConnectionThatStoppedReadingIsStillHeard();
   TestTheServiceListensAtItsOwnSocket();
   TestAChangeReachesTheOtherClientsListenerQuickly();

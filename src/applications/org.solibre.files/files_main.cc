@@ -67,7 +67,10 @@ bool FilesMain::Start() {
   });
   // Every window's sidebar and the menus follow another client's change at
   // once (pinned-folders R37).
-  pins_.OnChanged([this] {
+  pins_.OnChanged([this, alive = std::weak_ptr<const bool>(alive_)] {
+    if (alive.expired()) {
+      return;
+    }
     Marked();
     PinsChanged();
     UpdateMenus();

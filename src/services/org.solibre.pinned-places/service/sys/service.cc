@@ -80,7 +80,9 @@ int Service::Run() {
     config_.AwaitSynced(std::chrono::steady_clock::now() + kSyncedWait);
   }
   if (listening_.folder.Valid()) {
-    ::unlinkat(listening_.folder.Get(), listening_.name.c_str(), 0);
+    // The file may be gone already.
+    static_cast<void>(
+        ::unlinkat(listening_.folder.Get(), listening_.name.c_str(), 0));
   }
   return status;
 }

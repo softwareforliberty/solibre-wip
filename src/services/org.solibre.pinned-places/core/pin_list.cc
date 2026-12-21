@@ -229,7 +229,7 @@ std::expected<bool, Refusal> ApplyDrop(const DropRequest &request, List &list) {
 std::expected<bool, Refusal> Apply(const Request &request, List &list) {
   return std::visit(
       [&list](const auto &concrete) -> std::expected<bool, Refusal> {
-        using Concrete = std::decay_t<decltype(concrete)>;
+        using Concrete = std::remove_cvref_t<decltype(concrete)>;
         if constexpr (std::is_same_v<Concrete, PinRequest>) {
           return ApplyPin(concrete, list);
         } else if constexpr (std::is_same_v<Concrete, UnpinRequest>) {

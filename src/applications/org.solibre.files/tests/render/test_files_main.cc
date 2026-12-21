@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -91,21 +92,21 @@ struct Rig : JoinedRig {
       : JoinedRig(StageOptions{
             1, false, "/system/current/applications/files.app", 1280, 720}),
         windows(std::move(remembered)),
-        files(joined.application,
-              Ports{.folders = folders,
-                    .clock = clock,
-                    .files = disk,
-                    .records = records,
-                    .pins = pins,
-                    .windows = windows,
-                    .places = PlacesOf(kHome)},
-              {}) {
+        files(std::make_unique<FilesMain>(joined.application,
+                                          Ports{.folders = folders,
+                                                .clock = clock,
+                                                .files = disk,
+                                                .records = records,
+                                                .pins = pins,
+                                                .windows = windows,
+                                                .places = PlacesOf(kHome)},
+                                          FilesMain::Mark{})) {
     folders.Set(kHome, {});
     disk.AddFolders(kHome + "/library");
     if (arrange) {
       arrange(*this);
     }
-    Expect(files.Start());
+    Expect(files->Start());
   }
 
   FakeFolders folders;
@@ -114,7 +115,8 @@ struct Rig : JoinedRig {
   fakes::TrashRecords records;
   FakePins pins;
   Remembered windows;
-  FilesMain files;
+  // A pointer, so a test can end Files before the rig's own end.
+  std::unique_ptr<FilesMain> files;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
@@ -1162,6 +1164,15 @@ void TestAnotherClientsChangeReachesEveryWindowAndTheMenus() {
   rig.RunWithNothingRejected();
 }
 
+// Covers: pinned-folders R37, R38: a change that arrives after Files is gone,
+// in the wait that follows the run, reaches nothing of it.
+void TestAChangeAfterFilesIsGoneReachesNothingOfIt() {
+  Rig rig;
+  rig.files.reset();
+  rig.pins.Change({kHome + "/projects"});
+  rig.RunWithNothingRejected();
+}
+
 // Covers: files-app R20: renaming a pinned folder that another window shows
 // moves the pin and that window to the new name.
 void TestRenamingAPinnedFolderMovesItsPinAndTheOtherWindow() {
@@ -1363,6 +1374,7 @@ int main() {
   TestAClickElsewhereClosesTheGoToField();
   TestAChangeOfFolderClosesTheRenameAndGoToFields();
   TestAnotherClientsChangeReachesEveryWindowAndTheMenus();
+  TestAChangeAfterFilesIsGoneReachesNothingOfIt();
   TestRenamingAPinnedFolderMovesItsPinAndTheOtherWindow();
   TestTrashingAPinnedFolderUnpinsItAndSendsTheOtherWindowUp();
   TestNewFolderEmptiesTheFilterAndAnotherWindowShowsTheFolder();

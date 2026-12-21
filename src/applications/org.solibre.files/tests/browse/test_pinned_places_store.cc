@@ -88,7 +88,7 @@ void TestEachOfTheFourRequestsReachesTheService() {
   Expect(service.Finished());
 }
 
-void TestARefusalIsFilesOwnRefusalAndSendsNothing() {
+void TestARefusalIsFilesOwnRefusal() {
   const ScratchTree tree(Scratch());
   const CapturedError captured;
   PinnedPlacesStore store = OpenAt(tree);
@@ -126,7 +126,8 @@ void TestTheListAndAnotherClientsChangeReachTheListener() {
     }
 
     Expect(store.Pinned() == Paths({"/h/a", "/h/b"}));
-    Expect(heard >= 1);
+    // The welcome's list, then the other client's change.
+    Expect(heard == 2);
   }
   Expect(service.Finished());
 }
@@ -165,7 +166,7 @@ void TestTheSyncedWaitEndsOnTheListAndTheDescriptorIsMade() {
 
 int main() {
   TestEachOfTheFourRequestsReachesTheService();
-  TestARefusalIsFilesOwnRefusalAndSendsNothing();
+  TestARefusalIsFilesOwnRefusal();
   TestTheListAndAnotherClientsChangeReachTheListener();
   TestTheSyncedWaitEndsOnTheListAndTheDescriptorIsMade();
   return check_status();

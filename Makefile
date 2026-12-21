@@ -2892,24 +2892,31 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
         $(PINNED_PLACES_SOURCES)) \
         $(addprefix $(PINNED_PLACES_WORK)/protocol/,$(addsuffix .key,$(PINNED_PLACES_PROTOCOLS)))
     PINNED_PLACES_CXXFLAGS := -I$(PINNED_PLACES_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) \
-        -I$(CONFIG_SRC_DIR) -I$(SANDBOX_SRC_DIR) -I$(OBJ)/include -I$(PROTOGEN_OUT) \
+        -I$(OBJ)/include -I$(PROTOGEN_OUT) \
         -DSOLIBRE_PINNED_PLACES_BUNDLE='"$(PINNED_PLACES_BUNDLE)"' \
         -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"'
+    # Only the two files that name another bundle's header get its folder, so
+    # a stray include of the config library's `core/` or `sys/` header in any
+    # other file fails to compile (the config bundle holds files of the same
+    # names).
+    PINNED_PLACES_OWN_FLAGS = \
+        $(if $(filter %/service/config/%,$@),-I$(CONFIG_SRC_DIR)) \
+        $(if $(filter %/service/sandbox_rules.key,$@),-I$(SANDBOX_SRC_DIR))
     PINNED_PLACES_FLAGS_FILE := $(OBJ)/pinned-places-flags
 
     $(PINNED_PLACES_FLAGS_FILE): FORCE
 	mkdir -p $(dir $@)
-	$(file >$@.new,$(CXX_TARGET) $(PINNED_PLACES_CXXFLAGS))
+	$(file >$@.new,$(CXX_TARGET) $(PINNED_PLACES_CXXFLAGS) -I$(CONFIG_SRC_DIR) -I$(SANDBOX_SRC_DIR))
 	$(INSTALL_NEW)
 
     PINNED_PLACES_OBJECT_DEPS := $(PINNED_PLACES_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
     PINNED_PLACES_ORDER := $(PATHS_H) $(IDENTITIES_H) $(PROTOGEN_HEADERS)
 
     $(PINNED_PLACES_WORK)/protocol/%.key: $(PROTOGEN_DIR)/%.cc $(PINNED_PLACES_OBJECT_DEPS) | $(PINNED_PLACES_ORDER)
-	$(unit_compile) $(CXX_TARGET) $(PINNED_PLACES_CXXFLAGS) -c -o $(@:.key=.o) $<
+	$(unit_compile) $(CXX_TARGET) $(PINNED_PLACES_CXXFLAGS) $(PINNED_PLACES_OWN_FLAGS) -c -o $(@:.key=.o) $<
 
     $(PINNED_PLACES_WORK)/%.key: $(PINNED_PLACES_SRC_DIR)/%.cc $(PINNED_PLACES_OBJECT_DEPS) | $(PINNED_PLACES_ORDER)
-	$(unit_compile) $(CXX_TARGET) $(PINNED_PLACES_CXXFLAGS) -c -o $(@:.key=.o) $<
+	$(unit_compile) $(CXX_TARGET) $(PINNED_PLACES_CXXFLAGS) $(PINNED_PLACES_OWN_FLAGS) -c -o $(@:.key=.o) $<
 
     -include $(wildcard $(PINNED_PLACES_WORK)/*/*.d $(PINNED_PLACES_WORK)/*/*/*.d)
 

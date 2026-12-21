@@ -381,5 +381,5 @@ In `scripts/on-commit/1-rules/lib/check-lines.sh`, each with a breach in
 | 2026-12-20 | Boundary rules | `Now:` lines added for config-service's C++ API and "no test hook", and system-settings' spec Assumptions and design entries; `docs/README.md` entries | design-1 project-docs-reviewer 1 to 3 |
 | 2026-12-20 | Config library; Config watches | `EventLoop` needs a move-constructible handle, not a movable one | Build batch 1: the toolkit's `DescriptorWatch` has no move assignment, and the helper needs only to move a handle into its list |
 | 2026-12-20 | Kind of software | "desktop apps" | Glossary's App entry (design-1 project-docs-reviewer 4) |
-| 2026-12-21 | Ports | `kFilesApp` is gone (pinned-folders R42) | pinned-folders build 1 |
+| 2026-12-21 | Ports | `kFilesApp` is gone (pinned-folders R50) | pinned-folders build 1 |
 | 2026-12-21 | Config edges, Boundary rules | `Now:` lines for pinned-folders R41: `ConfigPins` is deleted, `files-config-include` allows `config.h` in `windows_config.cc` alone, and its breaches use `windows_config.cc` and `pinned_places_store.h` | pinned-folders build 3 (R47) |

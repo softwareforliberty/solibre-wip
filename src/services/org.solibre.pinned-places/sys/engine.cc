@@ -69,11 +69,11 @@ epoll_event Interest(int fd, std::uint32_t events) {
   return event;
 }
 
-// Whether what a receive gave is a lost connection, whatever the message:
-// nothing came, it was cut short, or it carried a descriptor.
+// Whether what a receive gave is a lost connection: nothing came or the
+// service closed it. A message cut short or with a descriptor is a message
+// that doesn't decode, which `DecodeService` refuses (R34).
 bool Unusable(const std::expected<kit::Incoming, int> &incoming) {
-  return !incoming.has_value() || incoming->closed || incoming->truncated ||
-         incoming->had_control;
+  return !incoming.has_value() || incoming->closed;
 }
 
 // jscpd:ignore-end
@@ -209,7 +209,8 @@ void Engine::ReadPackets(double now_ms, std::vector<List> &changes) {
     }
     // A message that doesn't decode or fit the conversation drops the
     // connection with no line (R34).
-    const auto event = DecodeService(incoming->bytes, incoming->had_control);
+    const auto event = DecodeService(
+        incoming->bytes, incoming->had_control || incoming->truncated);
     if (!event.has_value() || !session_.Received(*event, now_ms)) {
       Drop(now_ms, Loss::kBadMessage);
       return;

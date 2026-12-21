@@ -45,7 +45,14 @@ int RunTextEditor(toolkit::Application &application,
   // while it is open (pinned-folders R39).
   files::FolderChooser choosers(application, folders, home, icons,
                                 [&pins] { return pins.Pinned(); });
-  pins.OnChanged([&choosers] { choosers.PinsChanged(); });
+  // The store outlives this run and has no way to drop a listener, so the
+  // listener holds the choosers only while `alive` does.
+  const auto alive = std::make_shared<const bool>(true);
+  pins.OnChanged([&choosers, held = std::weak_ptr<const bool>(alive)] {
+    if (!held.expired()) {
+      choosers.PinsChanged();
+    }
+  });
   toolkit::DocumentController controller(
       application, files, choosers,
       [&application, &memory] {
