@@ -203,7 +203,7 @@ static int a_device_ioctl_is_refused_without_it(void)
 static int each_bad_list_changes_nothing(void)
 {
 	struct sandbox_path_rule none = { open_dir(), 0 };
-	struct sandbox_path_rule unknown = { open_dir(), 0x10u };
+	struct sandbox_path_rule unknown = { open_dir(), 0x20u };
 	struct sandbox_path_rule on_file = { open(file, O_PATH),
 					     SANDBOX_PATH_REMOVE };
 	struct sandbox_path_rule many[SANDBOX_MAX_PATH_RULES + 1];

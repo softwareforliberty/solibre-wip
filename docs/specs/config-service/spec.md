@@ -426,6 +426,9 @@ Each case here succeeds for the client, with the outcome it gives.
 - **R43:** Every app runs as `app`, so any app can open any app id's
   configs but a reserved one's (R76). Real per-app enforcement waits until apps get identities of
   their own; the explanation records the gap.
+  Now: pinned-folders R40, R50: Files and Text Editor no longer open another
+  app id's configs, and the gate refuses an open that names another bundle's
+  app id.
 - **R76:** A **reserved app id** belongs to a system component: each app
   id [Access](#access) maps to a system identity, now
   `org.solibre.display`, and `org.solibre.accounts`. An `app` caller's
@@ -433,6 +436,8 @@ Each case here succeeds for the client, with the outcome it gives.
   moves aside a reserved app id's app folder that `config` doesn't own,
   such as display-core R57's root-owned one; the server leaves it and its
   entries as they are, and a write that needs it fails as R40 says.
+  Now: pinned-folders R40: `org.solibre.pinned-places` is reserved too, and
+  maps to the system identity `pinned-places`.
 
 ### Protocol
 
@@ -820,6 +825,7 @@ Every connection has one app id, given in `hello`.
 | --- | --- |
 | 0 | any |
 | `display` (100) | `org.solibre.display` |
+| `pinned-places` (106) | `org.solibre.pinned-places` (pinned-folders R40) |
 | `app` (102) | any one but a reserved app id (R76), pledged in `hello` |
 | any other | none |
 
@@ -848,7 +854,7 @@ breaks its rule, so no path can leave its folder), `invalid-schema`,
 | Limit | Value | Past it |
 | --- | --- | --- |
 | Connections at once | 128 | the new one is closed at once |
-| Connections at once from `app` (102) and every uid [Access](#access) gives no app id, together | 96, so 32 stay for root and `display` | the new one is closed at once |
+| Connections at once from `app` (102) and every uid [Access](#access) gives no app id, together | 96, so 32 stay for root, `display` and `pinned-places` (pinned-folders R40) | the new one is closed at once |
 | Configs open on one connection | 16 | `open` refused `limit` |
 | Configs open for one app id, all connections | 64 | `open` refused `limit` |
 | Config names stored per app id, scope and version | 64 | `open` of a new name refused `limit` |
@@ -1164,3 +1170,4 @@ None.
 | 2026-12-20 | C++ API | `Options::socket_path`, the public way to open at a given socket | config R5, R6 |
 | 2026-12-20 | R14, R15, R74, C++ API | `Now:` lines and the `AwaitSynced` and `OpenOrInMemory` calls: the synced wait, the fallback open and the In-memory Config | config R1, R3, R4 |
 | 2026-12-20 | C++ API | `config_watch.h` joins `config.h` as public API | config R20 |
+| 2026-12-21 | R43, R76, Access, Limits | R43 and R76 gain `Now: pinned-folders` lines, the Access table gains `pinned-places` (106) and its one app id, and the `app` pool's row says its 32 reserved connections serve it too | pinned-folders R40 and R47. |

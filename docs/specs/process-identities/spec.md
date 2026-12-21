@@ -225,9 +225,13 @@ helper on the booted x86-64 system. The users are the coming GUI tasks
 | `display-sweeper` | 103 | 103 | the short-lived children that end every process of the other four (scene-workers R13, R52, R53), and nothing else |
 | `config` | 104 | 104 | the config server |
 | `desktop` | 105 | 105 | the desktop (desktop R11) |
+| `pinned-places` | 106 | 106 | the pinned-places service (pinned-folders R24) |
 
 Now: desktop R11: the table gains `desktop`, whose processes init's and the
 helper's sweeps also end.
+
+Now: pinned-folders R24: the table gains `pinned-places` 106 106, last, the
+pinned-places service.
 
 ### Identities file
 
@@ -443,3 +447,4 @@ None.
 | 2026-12-12 | Q1 | Q1 gains `Now: mutation-scope R24.` (the Python gates no longer include mutation testing) | mutation-scope R25 |
 | 2026-12-13 | R20, R23 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | Summary, Scope, R9, R21, R22 | Paths moved by source-layout. Renamed by source-layout. | source-layout R14, R36. |
+| 2026-12-21 | Identities | The table gains `pinned-places` 106 106, with a `Now: pinned-folders R24` line. | pinned-folders R24 and R47. |

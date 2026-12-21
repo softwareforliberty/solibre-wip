@@ -38,13 +38,16 @@ int Fatal(StderrLog &log, const std::string &what, int error) {
   return 1;
 }
 
-// What `app` and the display may use, and which ids are reserved (R42, R76).
+// What `app`, the display and the pinned-places service may use, and which ids
+// are reserved (R42, R76; pinned-folders R40).
 config::AccessPolicy Policy() {
   config::AccessPolicy policy;
-  policy.display_uid = SOLIBRE_IDENTITY_DISPLAY_UID;
   policy.app_uid = SOLIBRE_IDENTITY_APP_UID;
-  policy.display_bundle = SOLIBRE_DISPLAY_BUNDLE;
-  policy.reserved = {SOLIBRE_DISPLAY_BUNDLE, SOLIBRE_ACCOUNTS_BUNDLE};
+  policy.systems = {
+      {SOLIBRE_IDENTITY_DISPLAY_UID, SOLIBRE_DISPLAY_BUNDLE},
+      {SOLIBRE_IDENTITY_PINNED_PLACES_UID, SOLIBRE_PINNED_PLACES_BUNDLE}};
+  policy.reserved = {SOLIBRE_DISPLAY_BUNDLE, SOLIBRE_ACCOUNTS_BUNDLE,
+                     SOLIBRE_PINNED_PLACES_BUNDLE};
   return policy;
 }
 

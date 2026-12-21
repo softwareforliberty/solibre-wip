@@ -1,4 +1,4 @@
-// Covers: config-service R42, R43, R76
+// Covers: config-service R42, R43, R76; pinned-folders R40
 //
 // Who may use which app id: the spec's Access table, and the reserved app ids
 // that `app` is refused.
@@ -15,13 +15,13 @@ using solibre::config::AccessPolicy;
 using solibre::config::CapClass;
 
 constexpr const char *kDisplay = "org.solibre.display";
+constexpr const char *kPinned = "org.solibre.pinned-places";
 
 AccessPolicy MakePolicy() {
   return AccessPolicy{
-      .display_uid = 100,
       .app_uid = 102,
-      .display_bundle = kDisplay,
-      .reserved = {kDisplay, "org.solibre.accounts"},
+      .systems = {{100, kDisplay}, {106, kPinned}},
+      .reserved = {kDisplay, "org.solibre.accounts", kPinned},
   };
 }
 
@@ -39,6 +39,21 @@ void TestTheDisplayMayUseItsOwnBundleOnly() {
   CHECK(!policy.MayUse(100, "org.example"));
   CHECK(!policy.MayUse(100, "org.solibre.accounts"));
   CHECK(!policy.MayUse(100, "org.solibre.display.extra"));
+}
+
+void TestPinnedPlacesMayUseItsOwnBundleOnly() {
+  const AccessPolicy policy = MakePolicy();
+  CHECK(policy.MayUse(106, kPinned));
+  CHECK(!policy.MayUse(106, kDisplay));
+  CHECK(!policy.MayUse(106, "org.example"));
+  CHECK(!policy.MayUse(106, "org.solibre.pinned-places.extra"));
+  CHECK(!policy.MayUse(100, kPinned));
+}
+
+void TestAppMayNotUseTheReservedPinnedPlacesId() {
+  const AccessPolicy policy = MakePolicy();
+  CHECK(!policy.MayUse(102, kPinned));
+  CHECK(policy.MayUse(102, "org.solibre.pinned-places-other"));
 }
 
 void TestAppMayUseAnyAppIdButAReservedOne() {
@@ -67,8 +82,9 @@ void TestRootAndTheDisplayAreExemptAppIsAppAndEveryOtherUidIsOther() {
   const AccessPolicy policy = MakePolicy();
   CHECK(policy.ClassOf(0) == CapClass::kExempt);
   CHECK(policy.ClassOf(100) == CapClass::kExempt);
+  CHECK(policy.ClassOf(106) == CapClass::kExempt);
   CHECK(policy.ClassOf(102) == CapClass::kApp);
-  for (const unsigned uid : {1U, 101U, 103U, 4242U}) {
+  for (const unsigned uid : {1U, 101U, 103U, 105U, 4242U}) {
     CHECK(policy.ClassOf(uid) == CapClass::kOther);
   }
 }
@@ -79,6 +95,8 @@ void TestRootAndTheDisplayAreExemptAppIsAppAndEveryOtherUidIsOther() {
 int main() {
   TestRootMayUseAnyAppIdReservedOnesIncluded();
   TestTheDisplayMayUseItsOwnBundleOnly();
+  TestPinnedPlacesMayUseItsOwnBundleOnly();
+  TestAppMayNotUseTheReservedPinnedPlacesId();
   TestAppMayUseAnyAppIdButAReservedOne();
   TestAnyOtherUidMayUseNone();
   TestAPolicyWithNoReservedIdsRefusesAppNothing();

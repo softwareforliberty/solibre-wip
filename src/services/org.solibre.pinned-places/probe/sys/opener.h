@@ -1,0 +1,5 @@
+// The probe's edge over the client library (R52).
+#ifndef SOLIBRE_PINNED_PLACES_PROBE_SYS_OPENER_H_
+#define SOLIBRE_PINNED_PLACES_PROBE_SYS_OPENER_H_
+
+#endif  // SOLIBRE_PINNED_PLACES_PROBE_SYS_OPENER_H_

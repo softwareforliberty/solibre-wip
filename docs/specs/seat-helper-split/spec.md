@@ -164,6 +164,9 @@ developer, through `make run` and `make smoke-test`.
   sets `CONFIG_SECURITY_LANDLOCK=y` and a `CONFIG_LSM` that names
   `landlock`, so `scripts/check-kconfig.sh` fails the build if either
   doesn't take.
+  Now: pinned-folders R51: the rights gain `SANDBOX_PATH_CONNECT`, a
+  file's or a folder's, which an unknown bit no longer includes; on an ABI
+  below 9 it is accepted and has no effect.
 - **R37:** `sandbox-check` gains a seventh case, after process-identities'
   six, `path rules refuse what they leave out`. Its child opens
   `/virtual/processes/sys/kernel/core_pattern`,
@@ -520,6 +523,7 @@ Added to `sandbox.h` (R36), with `sandbox_restrict_paths` marked
 #define SANDBOX_PATH_WRITE  0x2U /* write files */
 #define SANDBOX_PATH_DEVICE 0x4U /* ioctl on device files */
 #define SANDBOX_PATH_REMOVE 0x8U /* remove a file from a folder */
+#define SANDBOX_PATH_CONNECT 0x10U /* connect to a pathname unix socket */
 
 struct sandbox_path_rule {
 	int fd;              /* an open descriptor of a folder or a file */
@@ -529,6 +533,8 @@ struct sandbox_path_rule {
 int sandbox_restrict_paths(const struct sandbox_path_rule *rules,
 			   size_t count);
 ```
+
+Now: pinned-folders R51: `SANDBOX_PATH_CONNECT` is added, as above.
 
 ### Requirement map
 
@@ -899,3 +905,4 @@ None.
 | 2026-12-13 | R28, R29 | Each gains `Now: mutation-scope R36.` (every bats test, and the checks that ran them, were removed) | mutation-scope R40 |
 | 2026-12-13 | Smoke test | The introduction gains `Now: smoke-speed R2.` | smoke-speed smoke-speed R15. |
 | 2026-12-13 | Scope, R6, R36, Q3, Constraints, Assumptions | Paths moved by source-layout. | source-layout R14. |
+| 2026-12-21 | R36, Sandbox path rules | R36 and the path rules gain `Now: pinned-folders R51` lines: `SANDBOX_PATH_CONNECT`, 0x10, Landlock's `RESOLVE_UNIX`. | pinned-folders R51 and R47. |

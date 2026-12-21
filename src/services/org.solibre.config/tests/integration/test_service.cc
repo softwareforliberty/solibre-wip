@@ -83,6 +83,7 @@ using solibre::kit::NowMs;
 constexpr uid_t kServiceUid = 4242;
 constexpr uid_t kDisplayUid = 100;
 constexpr uid_t kAppUid = 102;
+constexpr uid_t kPinnedUid = 106;
 constexpr uid_t kOtherUid = 4999;
 constexpr const char *kApp = "org.solibre.config-test";
 // R21's debounce, and how far under it a check still counts as early.
@@ -95,6 +96,7 @@ constexpr double kPastMergeSpacingMs = 70;
 constexpr int kMostUnsentRounds = 200;
 constexpr const char *kDisplay = "org.solibre.display";
 constexpr const char *kAccounts = "org.solibre.accounts";
+constexpr const char *kPinned = "org.solibre.pinned-places";
 
 enum class Tool { kBrush, kPen };
 
@@ -346,10 +348,9 @@ class Harness {
     StderrLog log;
     const Layout layout(ScopeRoots{edition_.string(), machine_.string()});
     AccessPolicy policy;
-    policy.display_uid = kDisplayUid;
     policy.app_uid = kAppUid;
-    policy.display_bundle = kDisplay;
-    policy.reserved = {kDisplay, kAccounts};
+    policy.systems = {{kDisplayUid, kDisplay}, {kPinnedUid, kPinned}};
+    policy.reserved = {kDisplay, kAccounts, kPinned};
     const Tree tree(
         layout, Owner{::geteuid(), ::getegid()},
         [&policy](std::string_view app) {
@@ -780,6 +781,12 @@ void TestEachUidMayUseOnlyTheAppIdsAccessGivesIt() {
   CHECK(OpenAs(h, kAppUid, kAccounts) == Opened::kNotPermitted);
   CHECK(OpenAs(h, kOtherUid, "org.example.any") == Opened::kNotPermitted);
   CHECK(OpenAs(h, kOtherUid, kDisplay) == Opened::kNotPermitted);
+  // pinned-folders R40: the pinned-places service may use its own app id
+  // alone, and `app` may not use it.
+  CHECK(OpenAs(h, kPinnedUid, kPinned) == Opened::kYes);
+  CHECK(OpenAs(h, kPinnedUid, "org.example.any") == Opened::kNotPermitted);
+  CHECK(OpenAs(h, kPinnedUid, kDisplay) == Opened::kNotPermitted);
+  CHECK(OpenAs(h, kAppUid, kPinned) == Opened::kNotPermitted);
   CHECK(h.Stop() == 0);
 }
 

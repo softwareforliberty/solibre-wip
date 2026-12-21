@@ -9,3 +9,4 @@ identity "app" uid=102 gid=102
 identity "display-sweeper" uid=103 gid=103
 identity "config" uid=104 gid=104
 identity "desktop" uid=105 gid=105
+identity "pinned-places" uid=106 gid=106

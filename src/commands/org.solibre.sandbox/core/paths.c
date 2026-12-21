@@ -21,7 +21,7 @@
 #define FS_RESOLVE_UNIX_ABI 9
 #define ALL_RIGHTS                                                      \
 	(SANDBOX_PATH_READ | SANDBOX_PATH_WRITE | SANDBOX_PATH_DEVICE | \
-	 SANDBOX_PATH_REMOVE)
+	 SANDBOX_PATH_REMOVE | SANDBOX_PATH_CONNECT)
 
 int sandbox_paths_handled(int abi, uint64_t *handled)
 {
@@ -49,7 +49,14 @@ uint64_t sandbox_paths_access(unsigned int rights, bool is_dir)
 		allowed |= FS_IOCTL_DEV;
 	if (rights & SANDBOX_PATH_REMOVE)
 		allowed |= FS_REMOVE_FILE;
+	if (rights & SANDBOX_PATH_CONNECT)
+		allowed |= FS_RESOLVE_UNIX;
 	return allowed;
+}
+
+uint64_t sandbox_paths_grant(unsigned int rights, bool is_dir, uint64_t handled)
+{
+	return sandbox_paths_access(rights, is_dir) & handled;
 }
 
 bool sandbox_paths_args_ok(const struct sandbox_path_rule *rules, size_t count)

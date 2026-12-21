@@ -96,10 +96,11 @@ int sandbox_enter_args(const struct sandbox_rule *rules, size_t count,
 		       size_t arg_count) SANDBOX_MUST_USE;
 
 #define SANDBOX_MAX_PATH_RULES 8
-#define SANDBOX_PATH_READ 0x1U	 /* read files; list folders */
-#define SANDBOX_PATH_WRITE 0x2U	 /* write files */
-#define SANDBOX_PATH_DEVICE 0x4U /* ioctl on device files */
-#define SANDBOX_PATH_REMOVE 0x8U /* remove a file from a folder */
+#define SANDBOX_PATH_READ 0x1U	   /* read files; list folders */
+#define SANDBOX_PATH_WRITE 0x2U	   /* write files */
+#define SANDBOX_PATH_DEVICE 0x4U   /* ioctl on device files */
+#define SANDBOX_PATH_REMOVE 0x8U   /* remove a file from a folder */
+#define SANDBOX_PATH_CONNECT 0x10U /* connect to a pathname unix socket */
 
 /**
  * struct sandbox_path_rule - What may be done to one file or folder.

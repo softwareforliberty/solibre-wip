@@ -58,9 +58,8 @@ constexpr std::uint32_t kOther = 4242;
 const char *const kDisplayApp = "org.solibre.display";
 
 AccessPolicy Policy() {
-  return AccessPolicy{.display_uid = kDisplay,
-                      .app_uid = kApp,
-                      .display_bundle = kDisplayApp,
+  return AccessPolicy{.app_uid = kApp,
+                      .systems = {{kDisplay, kDisplayApp}},
                       .reserved = {kDisplayApp, "org.solibre.accounts"}};
 }
 

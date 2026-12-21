@@ -1,4 +1,4 @@
-/* Covers: seat-helper-split R36, Q1 */
+/* Covers: seat-helper-split R36, Q1; pinned-folders R51 */
 #include <errno.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -66,12 +66,39 @@ static void rights_map_to_landlock(void)
 	CHECK(sandbox_paths_access(0, true) == 0);
 }
 
+static void the_connect_right_maps_to_resolving_a_unix_socket(void)
+{
+	CHECK(SANDBOX_PATH_CONNECT == 0x10U);
+	CHECK(sandbox_paths_access(SANDBOX_PATH_CONNECT, false) ==
+	      RESOLVE_UNIX);
+	CHECK(sandbox_paths_access(SANDBOX_PATH_CONNECT, true) == RESOLVE_UNIX);
+	CHECK(sandbox_paths_access(SANDBOX_PATH_CONNECT | SANDBOX_PATH_READ,
+				   true) ==
+	      (RESOLVE_UNIX | READ_FILE | READ_DIR));
+}
+
+static void a_ruleset_that_does_not_handle_the_right_drops_it(void)
+{
+	const unsigned int both = SANDBOX_PATH_CONNECT | SANDBOX_PATH_READ;
+
+	CHECK(sandbox_paths_grant(SANDBOX_PATH_CONNECT, true, handled(8)) == 0);
+	CHECK(sandbox_paths_grant(SANDBOX_PATH_CONNECT, false, handled(8)) ==
+	      0);
+	CHECK(sandbox_paths_grant(SANDBOX_PATH_CONNECT, true, handled(9)) ==
+	      RESOLVE_UNIX);
+	CHECK(sandbox_paths_grant(both, true, handled(8)) ==
+	      (READ_FILE | READ_DIR));
+	CHECK(sandbox_paths_grant(both, true, handled(11)) ==
+	      (RESOLVE_UNIX | READ_FILE | READ_DIR));
+}
+
 static void every_mapped_right_is_handled(void)
 {
 	uint64_t all = SANDBOX_PATH_READ | SANDBOX_PATH_WRITE |
-		       SANDBOX_PATH_DEVICE | SANDBOX_PATH_REMOVE;
+		       SANDBOX_PATH_DEVICE | SANDBOX_PATH_REMOVE |
+		       SANDBOX_PATH_CONNECT;
 
-	CHECK((sandbox_paths_access((unsigned int)all, true) & ~handled(5)) ==
+	CHECK((sandbox_paths_access((unsigned int)all, true) & ~handled(9)) ==
 	      0);
 }
 
@@ -95,9 +122,19 @@ static void a_folder_may_hold_every_right(void)
 	struct sandbox_path_rule rule = { 3, SANDBOX_PATH_READ |
 						     SANDBOX_PATH_WRITE |
 						     SANDBOX_PATH_DEVICE |
-						     SANDBOX_PATH_REMOVE };
+						     SANDBOX_PATH_REMOVE |
+						     SANDBOX_PATH_CONNECT };
 	bool folder = true;
 
+	CHECK(sandbox_paths_check(&rule, 1, &folder) == 0);
+}
+
+static void a_file_or_a_folder_may_hold_the_connect_right(void)
+{
+	struct sandbox_path_rule rule = { 3, SANDBOX_PATH_CONNECT };
+	bool file = false, folder = true;
+
+	CHECK(sandbox_paths_check(&rule, 1, &file) == 0);
 	CHECK(sandbox_paths_check(&rule, 1, &folder) == 0);
 }
 
@@ -137,9 +174,9 @@ static void rights_of_none_or_an_unknown_bit_are_refused(void)
 {
 	bool folder = true;
 	struct sandbox_path_rule none = { 3, 0 };
-	struct sandbox_path_rule unknown = { 3, 0x10u };
+	struct sandbox_path_rule unknown = { 3, 0x20u };
 	struct sandbox_path_rule high = { 3, 0x80000000u };
-	struct sandbox_path_rule mixed = { 3, SANDBOX_PATH_READ | 0x10u };
+	struct sandbox_path_rule mixed = { 3, SANDBOX_PATH_READ | 0x20u };
 
 	CHECK(sandbox_paths_check(&none, 1, &folder) == -EINVAL);
 	CHECK(sandbox_paths_check(&unknown, 1, &folder) == -EINVAL);
@@ -176,9 +213,12 @@ int main(void)
 	handled_set_follows_the_abi();
 	an_abi_below_5_is_not_supported();
 	rights_map_to_landlock();
+	the_connect_right_maps_to_resolving_a_unix_socket();
+	a_ruleset_that_does_not_handle_the_right_drops_it();
 	every_mapped_right_is_handled();
 	a_good_list_passes();
 	a_folder_may_hold_every_right();
+	a_file_or_a_folder_may_hold_the_connect_right();
 	a_list_is_taken_when_it_fits_and_has_its_pointer();
 	a_null_list_with_a_count_is_refused();
 	too_many_rules_are_refused();

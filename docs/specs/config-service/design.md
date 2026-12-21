@@ -454,8 +454,11 @@ root: `"core/…"`, `"file/…"`, `"service/core/…"`, `"service/sys/…"`,
   - `aside.h`: `AsideName(name, utc_seconds, taken)` gives the
     `.broken-YYYYMMDDTHHMMSSZ[-n]` name. `Prune(name, entries)` gives the
     copies past the newest 3, counting only names of exactly that shape.
-  - `access.h`: `AccessPolicy {display uid and bundle, app uid, reserved
-    ids}`, built in `main.cc` from `identities.h` and the bundle macros.
+  - `access.h`: `AccessPolicy {app uid, systems, reserved ids}`, built in
+    `main.cc` from `identities.h` and the bundle macros. Now: pinned-folders
+    R40: `systems` is a list of `SystemIdentity {uid, bundle}`, each limited
+    to its bundle alone (the display's and the pinned-places service's),
+    where `display_uid` and `display_bundle` stood.
     `MayUse(uid, app_id)` is the [Access](spec.md#access) table and R76,
     and `ClassOf(uid) -> CapClass` is R40's cap class, the one place the
     cap's identity rule is decided.
@@ -559,8 +562,8 @@ root: `"core/…"`, `"file/…"`, `"service/core/…"`, `"service/sys/…"`,
     client has it open or it holds unwritten changes, and is unwatched
     once no client has it open. `Configs` never sees a uid: `Open` takes
     the caller's `CapClass {app, exempt, other}`, which the `Hub` gets
-    from `AccessPolicy::ClassOf(uid)` (`exempt` being uid 0 and
-    `display`), and `Configs` keeps it with the client's `ClientRef` for
+    from `AccessPolicy::ClassOf(uid)` (`exempt` being uid 0 and each system
+    identity, `display` and `pinned-places`: pinned-folders R40), and `Configs` keeps it with the client's `ClientRef` for
     `Write`. Each `Entry` records the class of the last client write it
     holds unwritten, and a `last_write_failed` flag that a failed write
     sets and a successful one clears. `Entry::Failing()` (R40) is
@@ -1480,3 +1483,4 @@ whose name has a folder.
 | 2026-12-20 | Library, Boundary rules | `Options::socket_path` is the public socket seam; `detail::Internal` loses `Open`, and `detail::Session::OpenAt` goes; `sys/internal.h` is for the probe and the library tests alone | config R5, R6, R17 |
 | 2026-12-20 | Library | `Config<T>::AwaitSynced`, `Config<T>::OpenOrInMemory`, `Session::Block` and an engine-less `Session::Impl` for the In-memory Config; `Engine::Block` | config R1 to R4 |
 | 2026-12-20 | Library | `config_watch.h` joins `config.h` as a public header | config R20 |
+| 2026-12-21 | Server core: `access.h`, `Configs` | `AccessPolicy`'s `display_uid` and `display_bundle` become `systems`, a list of `SystemIdentity`, and `exempt` covers `pinned-places` | pinned-folders R40 |

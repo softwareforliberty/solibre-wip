@@ -29,7 +29,7 @@ class Hub {
   /// The limits of the spec's Limits table.
   static constexpr std::size_t kMaxConnections = 128;
   /// What `app` and the uids Access gives no app id may hold between them, so
-  /// that root and `display` keep the rest.
+  /// that root, `display` and `pinned-places` keep the rest.
   static constexpr std::size_t kMaxLimitedConnections = 96;
   static constexpr std::size_t kConfigsPerConnection = 16;
   static constexpr int kWritesPerSecond = 1000;

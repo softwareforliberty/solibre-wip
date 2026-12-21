@@ -30,6 +30,18 @@ int sandbox_paths_handled(int abi, uint64_t *handled);
 uint64_t sandbox_paths_access(unsigned int rights, bool is_dir);
 
 /**
+ * sandbox_paths_grant() - The Landlock rights one rule allows, less those a
+ * ruleset does not handle.
+ * @rights: The rule's SANDBOX_PATH_* bits.
+ * @is_dir: Whether the rule's descriptor is a folder.
+ * @handled: The rights the ruleset handles; the kernel refuses a rule that
+ *   allows one it does not, so on an ABI below 9 the connect right is
+ *   accepted and has no effect (R51).
+ */
+uint64_t sandbox_paths_grant(unsigned int rights, bool is_dir,
+			     uint64_t handled);
+
+/**
  * sandbox_paths_args_ok() - Whether a list's length and pointer are ones R36
  * takes.
  * @rules: The rules; may be NULL when @count is 0.

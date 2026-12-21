@@ -36,7 +36,9 @@
 #            kind-map-reader|kind-map-entry|bundle-folder|bundle-glob|
 #            service-path|service-line|make-reader-entry|
 #            pinned-places-core-include|pinned-places-reach|
-#            pinned-places-include|config-app-id
+#            pinned-places-include|config-app-id|
+#            pinned-places-public-include|pinned-places-client-escape|
+#            pinned-places-probe-include|pinned-places-service-escape
 #            [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
@@ -75,7 +77,9 @@ USAGE+='comparer-entry|kmsg-scan|mutation-describe-entry|'
 USAGE+=$'\n\tkind-map-reader|kind-map-entry|bundle-folder|bundle-glob'
 USAGE+=$'|\n\tservice-path|service-line|make-reader-entry|'
 USAGE+=$'pinned-places-core-include|pinned-places-reach|'
-USAGE+=$'\n\tpinned-places-include|config-app-id'
+USAGE+=$'\n\tpinned-places-include|config-app-id|'
+USAGE+=$'pinned-places-public-include|\n\tpinned-places-client-escape|'
+USAGE+=$'pinned-places-probe-include|pinned-places-service-escape'
 USAGE+=$' [<file>...]'
 readonly USAGE
 
@@ -569,6 +573,20 @@ rule_regex() {
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"]'
       printf '([^>"]*/)?pinned_places\\.h[>"]'
       ;;
+    # The public header names only standard headers and the vocabulary (R42):
+    # any include, less what rule_allowed lets through.
+    pinned-places-public-include)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"]'
+      ;;
+    # The client library, the probe's edge and the service name the folders of
+    # their own side only (R42): a quoted include with a folder, less what
+    # rule_allowed lets through. The probe's files name any quoted include.
+    pinned-places-client-escape | pinned-places-service-escape)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"[^"]*/'
+      ;;
+    pinned-places-probe-include)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"'
+      ;;
     # The words the service naming check refuses, in any case and inside a
     # word. A path or line has `jobserver` and `NBD_SERVER` taken out first
     # (source-layout R24).
@@ -644,6 +662,23 @@ rule_allowed() {
           ;;
         *) ;;
       esac
+      ;;
+    # The vocabulary header, and a standard name.
+    pinned-places-public-include)
+      printf 'include[[:space:]]+(<[a-z0-9_]+>|"core/pin_types\\.h")'
+      ;;
+    # The library's own core/ and sys/, and the service kit.
+    pinned-places-client-escape)
+      printf 'include[[:space:]]+"(core|sys|kit)/[^"/]*"'
+      ;;
+    # The front door, the vocabulary header and the probe's own layers.
+    pinned-places-probe-include)
+      printf 'include[[:space:]]+("pinned_places\\.h"|"core/pin_types\\.h"'
+      printf '|"probe/(core|sys)/[^"/]*")'
+      ;;
+    # The service's own layers, the shared core and the service kit.
+    pinned-places-service-escape)
+      printf 'include[[:space:]]+"(core|service/core|service/sys|kit)/[^"/]*"'
       ;;
     # The one script that sources the Makefile reader.
     make-reader-entry)
@@ -1275,6 +1310,10 @@ rule_denied() {
   case "$1" in
     # The service includes the core's files but the client's session.
     config-service-escape) printf 'include[[:space:]]+"core/client\\.h"' ;;
+    # The service never includes the client's session.
+    pinned-places-service-escape)
+      printf 'include[[:space:]]+"core/client_session\\.h"'
+      ;;
     app-include) app_denied "$2" ;;
     *) ;;
   esac

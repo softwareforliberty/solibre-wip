@@ -1,0 +1,10 @@
+Rule: the probe includes only the front door
+Fails with: ==> the pinned-places probe uses only the front door failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/services/org.solibre.pinned-places/probe/sys/breach.cc b/src/services/org.solibre.pinned-places/probe/sys/breach.cc
+new file mode 100644
+index 00000000..7a119bd0
+--- /dev/null
++++ b/src/services/org.solibre.pinned-places/probe/sys/breach.cc
+@@ -0,0 +1 @@
++#include "core/client_session.h"

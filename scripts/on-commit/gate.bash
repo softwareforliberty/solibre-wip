@@ -386,6 +386,8 @@ check_rules() {
   local spreadsheet_files cleanup_files manifest_files vendor_name_files
   local toolkit_below_files unique_fd_files
   local key_files pinned_core_files pinned_outside_files config_open_files
+  local pinned_header pinned_client_files pinned_probe_files
+  local pinned_service_files pinned_top_files
   # The sandbox core includes Linux headers by design, so only the init's is
   # held to the standard headers.
   mapfile -t core_files < <(source_files "${INIT_DIR}/core/*")
@@ -487,6 +489,14 @@ check_rules() {
     "${PINNED_DIR}/service/core/*" "${PINNED_DIR}/probe/core/*")
   mapfile -t pinned_outside_files < <(files 'src/*.c' 'src/*.cc' 'src/*.h' \
     ":(exclude)${PINNED_DIR}/*")
+  # Its public header, the library's edge, the probe's edge and the service.
+  mapfile -t pinned_header < <(source_files "${PINNED_DIR}/pinned_places.h")
+  mapfile -t pinned_client_files < <(source_files "${PINNED_DIR}/sys/*")
+  mapfile -t pinned_probe_files < <(source_files "${PINNED_DIR}/probe/sys/*" \
+    "${PINNED_DIR}/probe/main.cc")
+  mapfile -t pinned_service_files < <(source_files "${PINNED_DIR}/service/*")
+  mapfile -t pinned_top_files < <(source_files "${PINNED_DIR}/service/main.cc" \
+    "${PINNED_DIR}/probe/main.cc")
   mapfile -t config_open_files < <(list_config_open_files)
   # The scene rules, the files that may include the Unicode libraries'
   # headers (every file but the worker's Unicode edge), and the toolkit's and
@@ -534,7 +544,7 @@ check_rules() {
     "${UDEV_DIR}/api/*")
   mapfile -t cxx_edge_files < <(gui_check_top_files)
   cxx_edge_files+=("${udev_upper_files[@]}" "${display_top_files[@]}"
-    "${config_top_files[@]}" "${foreign_files[@]}")
+    "${config_top_files[@]}" "${pinned_top_files[@]}" "${foreign_files[@]}")
   mapfile -t udev_files < <(source_files "${UDEV_DIR}/*")
   # What sits below the toolkit (the display, the service kit, libudev and
   # src/internal/), and every file that may hold a descriptor's owner (sources
@@ -686,6 +696,18 @@ check_rules() {
   host_check 'pinned-places pure layers include standard and own headers only' \
     scripts/on-commit/1-rules/lib/check-lines.sh pinned-places-core-include \
     "${pinned_core_files[@]}"
+  host_check 'the pinned-places public header names the vocabulary only' \
+    scripts/on-commit/1-rules/lib/check-lines.sh pinned-places-public-include \
+    "${pinned_header[@]}"
+  host_check 'the pinned-places client library stays on its side' \
+    scripts/on-commit/1-rules/lib/check-lines.sh pinned-places-client-escape \
+    "${pinned_client_files[@]}"
+  host_check 'the pinned-places probe uses only the front door' \
+    scripts/on-commit/1-rules/lib/check-lines.sh pinned-places-probe-include \
+    "${pinned_probe_files[@]}"
+  host_check 'the pinned-places service never sees the client edges' \
+    scripts/on-commit/1-rules/lib/check-lines.sh pinned-places-service-escape \
+    "${pinned_service_files[@]}"
   host_check 'nothing outside the pinned-places bundle names it by path' \
     scripts/on-commit/1-rules/lib/check-lines.sh pinned-places-reach \
     "${pinned_outside_files[@]}"

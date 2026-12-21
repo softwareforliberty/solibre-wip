@@ -105,13 +105,14 @@ readonly CXX_FOLDERS=("${UDEV_DIR}" "${GUI_CHECK_DIR}" "${KDL_DIR}"
 # C++ includes name its headers from, and the generated headers' folder.
 readonly NATIVE_CXX_CFG="build/obj/settings/native-cxx.cfg"
 # The config service's main reads the sandbox's header, and the bundle ids the
-# Makefile gives it (CONFIG_BUNDLE, DISPLAY_BUNDLE and ACCOUNTS_BUNDLE).
+# Makefile gives it (CONFIG_BUNDLE, DISPLAY_BUNDLE, ACCOUNTS_BUNDLE and PINNED_PLACES_BUNDLE).
 readonly CXX_INCLUDES=("-I${UDEV_DIR}" "-I${GUI_CHECK_DIR}" "-I${KDL_DIR}"
   "-I${DISPLAY_DIR}" "-I${SANDBOX_DIR}" "-I${KIT_DIR}" -Ibuild/obj/include
   -Ibuild/obj/protogen
   '-DSOLIBRE_CONFIG_BUNDLE="org.solibre.config"'
   '-DSOLIBRE_DISPLAY_BUNDLE="org.solibre.display"'
   '-DSOLIBRE_ACCOUNTS_BUNDLE="org.solibre.accounts"'
+  '-DSOLIBRE_PINNED_PLACES_BUNDLE="org.solibre.pinned-places"'
   '-DSOLIBRE_BUILT_IN_USER="user"')
 readonly VENV="/opt/solibre-python/bin"
 

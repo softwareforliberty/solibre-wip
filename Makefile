@@ -2810,7 +2810,8 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
         -I$(SANDBOX_SRC_DIR) -I$(OBJ)/include \
         -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"' \
         -DSOLIBRE_DISPLAY_BUNDLE='"$(DISPLAY_BUNDLE)"' \
-        -DSOLIBRE_ACCOUNTS_BUNDLE='"$(ACCOUNTS_BUNDLE)"'
+        -DSOLIBRE_ACCOUNTS_BUNDLE='"$(ACCOUNTS_BUNDLE)"' \
+        -DSOLIBRE_PINNED_PLACES_BUNDLE='"$(PINNED_PLACES_BUNDLE)"'
     CONFIG_FLAGS_FILE := $(OBJ)/config-flags
     CONFIG_LINK_LIBS  ?= -nostdlib++ -lc++
 

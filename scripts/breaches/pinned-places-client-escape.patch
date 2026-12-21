@@ -1,0 +1,10 @@
+Rule: the client library never includes the service
+Fails with: ==> the pinned-places client library stays on its side failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/services/org.solibre.pinned-places/sys/breach.cc b/src/services/org.solibre.pinned-places/sys/breach.cc
+new file mode 100644
+index 00000000..8eb8ed7e
+--- /dev/null
++++ b/src/services/org.solibre.pinned-places/sys/breach.cc
+@@ -0,0 +1 @@
++#include "service/core/hub.h"

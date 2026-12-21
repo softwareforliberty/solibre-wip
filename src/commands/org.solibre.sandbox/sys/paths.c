@@ -108,13 +108,14 @@ static int is_folder(int fd, bool *is_dir)
 	return 0;
 }
 
-static int add_rules(int ruleset, const struct sandbox_path_rule *rules,
-		     size_t count, const bool *is_dir)
+static int add_rules(int ruleset, uint64_t handled,
+		     const struct sandbox_path_rule *rules, size_t count,
+		     const bool *is_dir)
 {
 	for (size_t i = 0; i < count; i++) {
 		struct path_beneath_attr rule = {
-			.allowed_access = sandbox_paths_access(rules[i].rights,
-							       is_dir[i]),
+			.allowed_access = sandbox_paths_grant(
+				rules[i].rights, is_dir[i], handled),
 			.parent_fd = rules[i].fd,
 		};
 
@@ -138,7 +139,8 @@ static int enter_ruleset(const struct ruleset_attr *attr,
 	ruleset = syscall(SYS_landlock_create_ruleset, attr, sizeof(*attr), 0);
 	if (ruleset < 0)
 		return -errno;
-	err = add_rules((int)ruleset, rules, count, is_dir);
+	err = add_rules((int)ruleset, attr->handled_access_fs, rules, count,
+			is_dir);
 	if (!err && syscall(SYS_landlock_restrict_self, (int)ruleset, 0) < 0)
 		err = -errno;
 	syscall(SYS_close, (int)ruleset);
