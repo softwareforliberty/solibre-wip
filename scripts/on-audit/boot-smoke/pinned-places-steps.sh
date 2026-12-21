@@ -41,12 +41,13 @@ pinned_identity_holds() {
 
 # R10, R20, R51: a pin made after the config service's restart reaches the
 # stored config, which the sandbox lets the service reconnect to, and a hand
-# edit of that file reaches the service's list.
+# edit of that file reaches the service's list. The guest has no /dev, so the
+# steps redirect nothing to a null device: `grep -s` mutes a missing file.
 # shellcheck disable=SC2016 # The guest expands the variables.
 step_pinned_places_reconnect() {
   local line="${PINNED_PROBE} pin /smoke/pinned; echo \"status \$?\";"
   line+=' for t in 1 2 3 4 5 6; do'
-  line+=" grep -q /smoke/pinned ${PINNED_FILE} 2>/dev/null &&"
+  line+=" grep -qs /smoke/pinned ${PINNED_FILE} &&"
   line+=' { echo found; break; }; sleep 0.5; done;'
   line+=" sed -i 's#/smoke/pinned#/smoke/edited#' ${PINNED_FILE};"
   line+=' for t in 1 2 3 4 5 6; do'
