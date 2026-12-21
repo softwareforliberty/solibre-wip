@@ -1,4 +1,7 @@
 #include "files_main.h"
+#include <solibre/file-operations/operations.h>
+#include <solibre/file-operations/path_text.h>
+#include <solibre/file-operations/trash.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -11,16 +14,12 @@
 #include <solibre/toolkit/dialog.h>
 
 #include "app_undo.h"
-#include "browse/core/places.h"
 #include "command.h"
 #include "core/files_app.h"
 #include "core/menu_state.h"
-#include "core/operations.h"
-#include "core/path_text.h"
 #include "core/properties.h"
 #include "core/system_ports.h"
 #include "core/texts.h"
-#include "core/trash.h"
 #include "files_menus.h"
 #include "files_window.h"
 #include "properties_window.h"
@@ -95,7 +94,6 @@ bool FilesMain::OpenWindow(const WindowRecord &record) {
       *application_,
       FilesWindow::Services{.folders = ports_.folders,
                             .clock = ports_.clock,
-                            .files = ports_.files,
                             .operations = operations_,
                             .places = places_,
                             .mark = mark_},
@@ -262,10 +260,10 @@ bool FilesMain::Modify(Command command, FilesWindow &target) {
       return true;
     case Command::kPutBack:
       // The menu state allows it only on a Trash entry (R9).
-      Apply(operations_.PutBack(BaseName(selected)), &target);
+      Apply(operations_.PutBack(fileoperations::BaseName(selected)), &target);
       return true;
     case Command::kUndo:
-      if (const std::optional<Outcome> undone = undo_.Undo()) {
+      if (const std::optional<fileoperations::Outcome> undone = undo_.Undo()) {
         Apply(*undone, &target);
       }
       return true;
@@ -277,7 +275,8 @@ bool FilesMain::Modify(Command command, FilesWindow &target) {
 // New Folder (R3): the folder is made and selected, and its name is put in a
 // field to rename (R4); a folder that couldn't be made starts no rename.
 void FilesMain::NewFolder(FilesWindow &target) {
-  const Outcome outcome = operations_.NewFolder(target.GetBrowser().Path());
+  const fileoperations::Outcome outcome =
+      operations_.NewFolder(target.GetBrowser().Path());
   Apply(outcome, &target);
   if (!outcome.failure) {
     target.StartRename();
@@ -292,8 +291,8 @@ void FilesMain::ChangePin(Command command, FilesWindow &target) {
     return;
   }
   if (command == Command::kAddToSidebar) {
-    if (const auto failure = pins_.Add(*path)) {
-      target.SetMessage(FailureLine(*failure));
+    if (const auto added = pins_.Add(*path); !added) {
+      target.SetMessage(PinTooLongLine(added.error()));
       return;
     }
   } else if (!pins_.Remove(*path)) {
@@ -321,7 +320,8 @@ std::optional<std::string> FilesMain::PinCandidate(const FilesWindow &window) {
 // One operation, one outcome): pins and windows follow a folder that was
 // renamed or moved to the Trash (R20), each window showing a folder it
 // changed reads it again, and the failure is the target's status message.
-void FilesMain::Apply(const Outcome &outcome, FilesWindow *target) {
+void FilesMain::Apply(const fileoperations::Outcome &outcome,
+                      FilesWindow *target) {
   ApplyMoves(outcome);
   for (const auto &[id, window] : windows_) {
     const auto &changed = outcome.changed;
@@ -339,7 +339,7 @@ void FilesMain::Apply(const Outcome &outcome, FilesWindow *target) {
 }
 
 // The pins and the windows' histories follow a folder that moved (R20).
-void FilesMain::ApplyMoves(const Outcome &outcome) {
+void FilesMain::ApplyMoves(const fileoperations::Outcome &outcome) {
   bool pins_moved = false;
   if (outcome.renamed) {
     pins_moved = pins_.Follow(outcome.renamed->from, outcome.renamed->to);
@@ -351,7 +351,7 @@ void FilesMain::ApplyMoves(const Outcome &outcome) {
     const std::string &path = *outcome.trashed_folder;
     pins_moved = pins_.RemoveBelow(path) || pins_moved;
     for (const auto &[id, window] : windows_) {
-      window->GetBrowser().Leave(path, Parent(path));
+      window->GetBrowser().Leave(path, fileoperations::Parent(path));
     }
   }
   if (pins_moved) {
@@ -472,12 +472,14 @@ MenuFacts FilesMain::FactsOf(FilesWindow *target) {
   const Browser &browser = target->GetBrowser();
   const std::optional<std::string> path = target->SelectedPath();
   facts.selection = target->SelectionKind();
-  facts.selection_protected = path && IsProtected(places_, *path);
+  facts.selection_protected =
+      path && fileoperations::IsProtected(places_, *path);
   facts.in_trash = browser.ShowsTrash();
   facts.readable = browser.Readable();
   // Only a Trash entry (R9): not what a trashed folder holds.
-  facts.can_put_back = facts.in_trash && path && IsTrashEntry(places_, *path) &&
-                       operations_.CanPutBack(BaseName(*path));
+  facts.can_put_back = facts.in_trash && path &&
+                       fileoperations::IsTrashEntry(places_, *path) &&
+                       operations_.CanPutBack(fileoperations::BaseName(*path));
   const std::optional<std::string> pin = PinCandidate(*target);
   facts.can_add_pin = pin && pins_.CanAdd(*pin);
   facts.can_remove_pin = pin && pins_.CanRemove(*pin);

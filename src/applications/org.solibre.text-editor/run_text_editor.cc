@@ -1,4 +1,5 @@
 #include "run_text_editor.h"
+#include <solibre/file-operations/ports.h>
 
 // jscpd:ignore-start (a source names the headers it uses, as its header does)
 #include <array>
@@ -35,8 +36,8 @@ toolkit::DocumentOptions TextEditorOptions() {
 
 // jscpd:ignore-start (a definition repeats its declaration)
 int RunTextEditor(toolkit::Application &application,
-                  toolkit::DocumentFiles &files, files::FolderSource &folders,
-                  files::PinStore &pins,
+                  toolkit::DocumentFiles &files,
+                  fileoperations::FolderSource &folders, files::PinStore &pins,
                   const config::WatchedConfig &pinned_places,
                   const std::string &home, const std::string &icons,
                   toolkit::MemoryPort &memory, const toolkit::Say &say) {

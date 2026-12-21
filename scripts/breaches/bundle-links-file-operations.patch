@@ -2,15 +2,15 @@ Rule: the file-operations library links the C++ runtime alone
 Fails with: ==> bundle links failed (
 Reads: scripts/on-commit/1-rules/lib/check-bundles.sh scripts/lib/kind-map.bash scripts/lib/make-reader.bash config/kind-map.txt
 diff --git a/Makefile b/Makefile
-index 9dd19c35..9b9f7871 100644
+index 066429a9..a8742fed 100644
 --- a/Makefile
 +++ b/Makefile
-@@ -4434,7 +4434,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
-     # bundle holds its manifest alone.
+@@ -4457,7 +4457,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
+     # file-chooser's bundle holds its manifest alone.
      FILE_OPERATIONS_ABI_MAJOR := 0
      FILE_CHOOSER_ABI_MAJOR    := 0
 -    FILE_OPERATIONS_LINKS     := $(LIBCXX_BUNDLE)
 +    FILE_OPERATIONS_LINKS     := $(LIBCXX_BUNDLE) $(TOOLKIT_BUNDLE)
      FILE_CHOOSER_LINKS        := $(TOOLKIT_BUNDLE) $(FILE_OPERATIONS_BUNDLE) \
          $(LIBCXX_BUNDLE)
-     FILE_OPERATIONS_FILES     := manifest.kdl:0644
+     FILE_OPERATIONS_WORK      := $(OBJ)/file-operations

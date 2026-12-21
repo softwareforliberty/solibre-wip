@@ -1,10 +1,14 @@
 #include "browser.h"
+// jscpd:ignore-start (a file names the headers it uses, as the include check
+// asks)
+#include <solibre/file-operations/entry_texts.h>
+#include <solibre/file-operations/path_text.h>
+#include <solibre/file-operations/places.h>
+#include <solibre/file-operations/ports.h>
 
-#include <algorithm>
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
-#include <filesystem>
 #include <map>
 #include <memory>
 #include <optional>
@@ -16,7 +20,8 @@
 
 #include "files_ports.h"
 #include "listing.h"
-#include "places.h"
+#include "sidebar.h"
+// jscpd:ignore-end
 
 namespace solibre::files {
 
@@ -26,23 +31,10 @@ namespace {
 // click.
 constexpr std::uint32_t kOpeningClick = 2;
 
-// The path of the folder called `name` in the folder `folder`.
-std::string Joined(const std::string &folder, std::string_view name) {
-  return (std::filesystem::path(folder) / name).string();
-}
-
-// Whether a segment of `path` is `.` or `..`, which would lead out of a folder
-// the path starts in.
-bool HasDotSegment(const std::string &path) {
-  const std::filesystem::path as_path(path);
-  return std::ranges::any_of(as_path, [](const std::filesystem::path &segment) {
-    return segment == "." || segment == "..";
-  });
-}
-
 }  // namespace
 
-Browser::Browser(Places places, FolderSource &source, RowSelection &selection)
+Browser::Browser(fileoperations::Places places,
+                 fileoperations::FolderSource &source, RowSelection &selection)
     : places_(std::move(places)),
       source_(&source),
       selection_(&selection),
@@ -55,22 +47,25 @@ std::string Browser::Title() const {
     return PlaceName(*place);
   }
   const std::string &path = Path();
-  if (path == TrashItems(places_)) {
+  if (path == fileoperations::TrashItems(places_)) {
     return "Trash";
   }
-  return DisplayName(std::string_view(path).substr(path.rfind('/') + 1));
+  return fileoperations::DisplayName(
+      std::string_view(path).substr(path.rfind('/') + 1));
 }
 
 std::optional<std::size_t> Browser::Place() const {
-  for (std::size_t each = 0; each < kPlaces; ++each) {
-    if (Path() == PlacePath(places_, each)) {
+  for (std::size_t each = 0; each < fileoperations::kPlaces; ++each) {
+    if (Path() == fileoperations::PlacePath(places_, each)) {
       return each;
     }
   }
   return std::nullopt;
 }
 
-bool Browser::ShowsTrash() const { return files::ShowsTrash(places_, Path()); }
+bool Browser::ShowsTrash() const {
+  return fileoperations::ShowsTrash(places_, Path());
+}
 
 // Reads the shown folder: its listing, or in its place the words for why not.
 void Browser::Load(const std::optional<std::string> &keep) {
@@ -112,10 +107,10 @@ std::size_t Browser::Selectable() const { return shown_->Count(); }
 
 bool Browser::ShowFolder(const std::string &path) {
   const bool below = path.starts_with(places_.home + '/');
-  if ((path != places_.home && !below) || HasDotSegment(path)) {
+  if ((path != places_.home && !below) || !fileoperations::IsPlain(path)) {
     return false;
   }
-  Show(TrashShown(places_, path));
+  Show(fileoperations::TrashShown(places_, path));
   return true;
 }
 
@@ -125,10 +120,11 @@ std::optional<std::string> Browser::SelectedDocument() const {
     return std::nullopt;
   }
   const Row &row = shown_->RowAt(*selected);
-  std::string path = Joined(Path(), row.name);
+  std::string path = fileoperations::Join(Path(), row.name);
   // The whole path is tested, since the folders above the name may not be
   // valid UTF-8 either.
-  if (row.kind != Kind::kDocument || Printable(path) != path) {
+  if (row.kind != fileoperations::Kind::kDocument ||
+      fileoperations::Printable(path) != path) {
     return std::nullopt;
   }
   return path;
@@ -148,8 +144,8 @@ Activation Browser::Enter() {
     return {};
   }
   const Row &row = shown_->RowAt(*selected);
-  std::string path = Joined(Path(), row.name);
-  if (row.kind == Kind::kFolder) {
+  std::string path = fileoperations::Join(Path(), row.name);
+  if (row.kind == fileoperations::Kind::kFolder) {
     Show(std::move(path));
     return {.kind = Activation::Kind::kFolderShown, .path = {}};
   }

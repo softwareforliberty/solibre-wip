@@ -7,10 +7,11 @@
 #include <string>
 #include <vector>
 
+#include <solibre/file-operations/operations.h>
+#include <solibre/file-operations/places.h>
+#include "../../../../libraries/org.solibre.file-operations/tests/support/fakes.h"
 #include "../core/fakes.h"
-#include "browse/core/places.h"
 #include "command.h"
-#include "core/operations.h"
 #include "fakes.h"
 #include "files_window.h"
 
@@ -25,16 +26,15 @@ struct WindowKit {
       : operations(files, records, clock, places, undo),
         services{.folders = folders,
                  .clock = clock,
-                 .files = files,
                  .operations = operations,
                  .places = places,
                  .mark = {}} {}
 
-  fakes::FileSystem files;
-  fakes::TrashRecords records;
-  Places places = PlacesOf(kHome);
-  fakes::OneStep undo;
-  Operations operations;
+  fileoperations::fakes::FileSystem files;
+  fileoperations::fakes::TrashRecords records;
+  fileoperations::Places places = fileoperations::PlacesOf(kHome);
+  fileoperations::fakes::OneStep undo;
+  fileoperations::Operations operations;
   FilesWindow::Services services;
 };
 

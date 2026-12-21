@@ -1,4 +1,5 @@
 #include "folder_view.h"
+#include <solibre/file-operations/ports.h>
 
 #include <array>
 #include <cstddef>
@@ -25,9 +26,8 @@
 // jscpd:ignore-end
 
 #include "core/browser.h"
-#include "core/files_ports.h"
 #include "core/listing.h"
-#include "core/places.h"
+#include "core/sidebar.h"
 #include "list_selection.h"
 
 // The sizes and names are the spec's Files window, in logical units.
@@ -430,7 +430,7 @@ void FolderView::StyleRow(const RowWidgets &widgets, bool selected) {
 std::string FolderView::SizeOf(const ListRecord &record,
                                std::uint32_t at) const {
   const Row &row = record.listing->RowAt(at);
-  if (row.kind == Kind::kFolder && !row.more &&
+  if (row.kind == fileoperations::Kind::kFolder && !row.more &&
       record.listing == browser_->Shown()) {
     return browser_->CountText(at);
   }

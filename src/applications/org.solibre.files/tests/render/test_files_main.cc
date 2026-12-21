@@ -3,6 +3,8 @@
 // Files as an app over the whole scene worker: its `File` menu, the windows it
 // opens at its start, on `New Window` and on `reopen`, up to 8, the window
 // `Close Window` closes, and the states of the two items.
+#include <solibre/file-operations/places.h>
+#include <solibre/file-operations/ports.h>
 #include "files_main.h"
 
 #include <cerrno>
@@ -18,12 +20,10 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../libraries/org.solibre.file-operations/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
 #include "../../../../services/org.solibre.display/tests/render/reference.h"
-#include "../core/fakes.h"
-#include "browse/core/files_ports.h"
 #include "browse/core/listing.h"
-#include "browse/core/places.h"
 #include "core/keysyms.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
@@ -40,16 +40,16 @@ namespace {
 
 namespace app = solibre::display::protocol::app;
 namespace worker_if = solibre::display::protocol::worker;
-namespace fakes = solibre::files::fakes;
+namespace fofakes = solibre::fileoperations::fakes;
 using solibre::display::FieldProps;
 using solibre::display::NodeId;
 using solibre::display::SizeD;
 using solibre::display::Tree;
 using solibre::display::Variant;
 using solibre::display::testing::MatchesReference;
+using solibre::fileoperations::Kind;
+using solibre::fileoperations::PlacesOf;
 using solibre::files::FilesMain;
-using solibre::files::Kind;
-using solibre::files::PlacesOf;
 using solibre::files::Ports;
 using solibre::files::WindowRecord;
 using solibre::files::testing::ButtonHolding;
@@ -111,8 +111,8 @@ struct Rig : JoinedRig {
 
   FakeFolders folders;
   FakeClock clock;
-  fakes::FileSystem disk;
-  fakes::TrashRecords records;
+  fofakes::FileSystem disk;
+  fofakes::TrashRecords records;
   FakePins pins;
   Remembered windows;
   // A pointer, so a test can end Files before the rig's own end.

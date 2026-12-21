@@ -10,19 +10,19 @@
 #include <string>
 #include <string_view>
 
+#include <solibre/file-operations/operations.h>
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/undo_stack.h>
 
-#include "core/operations.h"
-
 namespace solibre::files {
 
-class AppUndo final : public UndoPort {
+class AppUndo final : public fileoperations::UndoPort {
  public:
   /// A stack for the windows of `application`, which is connected.
   explicit AppUndo(toolkit::Application &application);
 
-  void Keep(std::string_view name, std::function<Outcome()> reverse) override;
+  void Keep(std::string_view name,
+            std::function<fileoperations::Outcome()> reverse) override;
   void Drop() override;
 
   /// Runs `handler` when the step, or whether there is one, may have changed.
@@ -35,12 +35,12 @@ class AppUndo final : public UndoPort {
   /// Reverses the last operation while the file system is as it left it, and
   /// gives what it did, or what refused it; the step is gone either way
   /// (R13). None with no step.
-  [[nodiscard]] std::optional<Outcome> Undo();
+  [[nodiscard]] std::optional<fileoperations::Outcome> Undo();
 
  private:
   toolkit::UndoStack stack_;
   // What the step that is running gave.
-  std::optional<Outcome> outcome_;
+  std::optional<fileoperations::Outcome> outcome_;
 };
 
 }  // namespace solibre::files

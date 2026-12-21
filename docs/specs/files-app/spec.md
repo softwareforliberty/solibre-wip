@@ -335,6 +335,9 @@ isn't the glossary's bundle Kind.
   of R3 to R13 go through a port of their own, the folder port also gives
   modified times, modes and folder counts, and the date and clock come
   through ports.
+  Now: file-libraries R1: the operations, their ports and the system edge
+  are the file-operations library's, which Files links; `browse/core`
+  reaches them through its entry headers.
 - **R34:** Native tests cover R3 to R32, R41, R45 and Q1 against fakes of
   the file system, the clock and the config, failing calls included; the gate runs Files'
   and the Open and Save windows' reference cases, retaken.
@@ -601,3 +604,4 @@ None.
 | 2026-12-17 | R10, R28, Empty Trash window, Properties window | `Now: toolkit-parts` lines: Empty Trash is a toolkit prompt dialog owned by the target window, Properties an ordinary window of the close button only; `FilesApp` no longer lists an Empty Trash window | toolkit-parts R15, R16 |
 | 2026-12-17 | R12 | `Now: toolkit-parts` line: the undo step is on the app's undo stack (limit 1, no redo, fields kept out); `Operations` keeps no step and gives it to an `UndoPort` | toolkit-parts R55 |
 | 2026-12-21 | R19, R20, R31, Files config | `Now:` lines for pinned-folders R36 to R41: the pinned folders come from the pinned-places service, send as requests and follow live, and the `sidebar` config is deleted | pinned-folders build 3 (R47) |
+| 2026-12-21 | R33 | A `Now: file-libraries R1` line: the ports, operations, Trash and system edge are the file-operations library's. | file-libraries R1, build batch 2. |

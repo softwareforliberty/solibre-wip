@@ -1,10 +1,10 @@
 Rule: the file-operations library names no toolkit header
 Fails with: ==> the file-operations library names no toolkit header failed (
 Reads: scripts/on-commit/1-rules/lib/check-lines.sh
-diff --git a/src/libraries/org.solibre.file-operations/core/operations.cc b/src/libraries/org.solibre.file-operations/core/operations.cc
+diff --git a/src/libraries/org.solibre.file-operations/core/breach_includes_toolkit.cc b/src/libraries/org.solibre.file-operations/core/breach_includes_toolkit.cc
 new file mode 100644
 index 00000000..95c17afa
 --- /dev/null
-+++ b/src/libraries/org.solibre.file-operations/core/operations.cc
++++ b/src/libraries/org.solibre.file-operations/core/breach_includes_toolkit.cc
 @@ -0,0 +1 @@
 +#include <solibre/toolkit/list.h>

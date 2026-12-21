@@ -14,6 +14,7 @@
 #include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/run.h>
 
+#include <solibre/file-operations/ports.h>
 #include "browse/core/files_ports.h"
 // jscpd:ignore-end
 
@@ -29,7 +30,7 @@ namespace solibre::spreadsheet {
 /// gave, and 1 for each failure above.
 [[nodiscard]] int RunSpreadsheet(toolkit::Application &application,
                                  toolkit::DocumentFiles &files,
-                                 files::FolderSource &folders,
+                                 fileoperations::FolderSource &folders,
                                  const std::string &home,
                                  const std::string &icons,
                                  toolkit::MemoryPort &memory,

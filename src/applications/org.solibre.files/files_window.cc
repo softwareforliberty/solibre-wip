@@ -1,4 +1,7 @@
 #include "files_window.h"
+#include <solibre/file-operations/entry_texts.h>
+#include <solibre/file-operations/path_text.h>
+#include <solibre/file-operations/ports.h>
 
 #include <chrono>
 #include <cstddef>
@@ -26,16 +29,13 @@
 // jscpd:ignore-end
 
 #include "browse/core/browser.h"
-#include "browse/core/files_ports.h"
 #include "browse/core/listing.h"
-#include "browse/core/places.h"
 #include "browse/folder_view.h"
 #include "command.h"
 #include "core/files_app.h"
 #include "core/go_to.h"
 #include "core/keys.h"
 #include "core/menu_state.h"
-#include "core/path_text.h"
 #include "core/system_ports.h"
 #include "core/texts.h"
 
@@ -442,7 +442,7 @@ std::string FilesWindow::StatusText() {
   std::uint64_t bytes = 0;
   for (std::size_t each = 0; each < shown->Count(); ++each) {
     const Row &row = shown->RowAt(each);
-    bytes += row.kind == Kind::kDocument ? row.size : 0;
+    bytes += row.kind == fileoperations::Kind::kDocument ? row.size : 0;
   }
   std::optional<StatusSelection> selected;
   if (const auto row = browser_.SelectedRow()) {
@@ -493,7 +493,7 @@ std::optional<std::string> FilesWindow::SelectedPath() const {
   if (!name) {
     return std::nullopt;
   }
-  return Join(browser_.Path(), *name);
+  return fileoperations::Join(browser_.Path(), *name);
 }
 
 Selection FilesWindow::SelectionKind() const {
@@ -502,11 +502,11 @@ Selection FilesWindow::SelectionKind() const {
     return Selection::kNone;
   }
   const Row &entry = browser_.Shown()->RowAt(*row);
-  if (entry.kind == Kind::kFolder) {
+  if (entry.kind == fileoperations::Kind::kFolder) {
     return Selection::kFolder;
   }
-  return entry.kind == Kind::kDocument ? Selection::kDocument
-                                       : Selection::kOther;
+  return entry.kind == fileoperations::Kind::kDocument ? Selection::kDocument
+                                                       : Selection::kOther;
 }
 
 void FilesWindow::SetPins(std::vector<std::string> pins) {
@@ -653,7 +653,7 @@ void FilesWindow::CheckRename(const std::string &text) {
   const auto rule =
       services_.operations.CheckName(renaming.folder, renaming.old_name, text);
   if (rule) {
-    SetMessage(RuleLine(*rule, DisplayName(text)));
+    SetMessage(RuleLine(*rule, fileoperations::DisplayName(text)));
   } else {
     ClearMessage();
   }
@@ -713,9 +713,9 @@ void FilesWindow::SubmitGoTo(std::uint64_t serial) {
   if (go_to_ == nullptr || serial != field_serial_) {
     return;
   }
-  const auto folder = GoTo(go_to_->Text(), services_.files, services_.places);
+  const auto folder = GoTo(go_to_->Text(), services_.folders, services_.places);
   if (!folder) {
-    SetMessage(FailureLine(folder.error()));
+    SetMessage(GoToLine(folder.error()));
     return;
   }
   CloseFields();

@@ -1197,11 +1197,12 @@ toolkit_allowed() {
 # (spreadsheet_allowed).
 app_allowed() {
   local std='<[a-z0-9_]+>' own='"[^"/]*"' toolkit='<solibre/toolkit/[^>]*>'
-  local browse='"browse/(core/(browser|listing|files_ports|places)'
+  local fo='<solibre/file-operations/[^>]*>'
+  local browse='"browse/(core/(browser|listing|files_ports|sidebar)'
   browse+='|folder_chooser|folder_view|list_selection|path_bar)\.h"'
-  local folders='"browse/sys/folders\.h"'
-  local browse_sys='"browse/sys/(folders|pinned_places_store)\.h"'
-  local browse_core='"browse/core/(browser|listing|files_ports|places)\.h"'
+  local folders='"browse/sys/bundle_folder\.h"'
+  local browse_sys='"browse/sys/(bundle_folder|pinned_places_store)\.h"'
+  local browse_core='"browse/core/(browser|listing|files_ports|sidebar)\.h"'
   case "$1" in
     */org.solibre.system-settings/*)
       case "$1" in
@@ -1214,7 +1215,11 @@ app_allowed() {
     */org.solibre.spreadsheet/*) spreadsheet_allowed "$1" ;;
     */tests/* | tests/*) printf 'include[[:space:]]+(<|")' ;;
     */org.solibre.files/core/*)
-      printf 'include[[:space:]]+(%s|%s|%s)' "${std}" "${own}" "${browse_core}"
+      printf 'include[[:space:]]+(%s|%s|%s|%s)' "${std}" "${own}" \
+        "${browse_core}" "${fo}"
+      ;;
+    */org.solibre.files/browse/core/*)
+      printf 'include[[:space:]]+(%s|%s|%s)' "${std}" "${own}" "${fo}"
       ;;
     */core/*) printf 'include[[:space:]]+(%s|%s)' "${std}" "${own}" ;;
     */org.solibre.files/sys/*)
@@ -1223,8 +1228,8 @@ app_allowed() {
       printf 'include[[:space:]]+(%s|%s|<solibre/paths\\.h>|"core/[^"/]*"' \
         "${std}" "${own}"
       printf '|<solibre/toolkit/owned_fd\\.h>'
-      printf '|%s|%s|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>' \
-        "${browse_core}" "${folders}"
+      printf '|%s|%s|%s|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>' \
+        "${browse_core}" "${folders}" "${fo}"
       printf ')'
       ;;
     */sys/*)
@@ -1233,17 +1238,17 @@ app_allowed() {
       printf '|%s|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>)' "${folders}"
       ;;
     */main.cc)
-      printf 'include[[:space:]]+(%s|%s|%s|"(core|sys)/[^"/]*"|%s|%s)' \
-        "${std}" "${own}" "${toolkit}" "${browse}" "${browse_sys}"
+      printf 'include[[:space:]]+(%s|%s|%s|"(core|sys)/[^"/]*"|%s|%s|%s)' \
+        "${std}" "${own}" "${toolkit}" "${browse}" "${browse_sys}" "${fo}"
       ;;
     */browse/*)
-      printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*")' \
-        "${std}" "${own}" "${toolkit}"
+      printf 'include[[:space:]]+(%s|%s|%s|%s|"core/[^"/]*")' \
+        "${std}" "${own}" "${toolkit}" "${fo}"
       ;;
     */org.solibre.text-editor/*)
       # Files' browse/ entry headers only in its run (R61) and main.cc.
-      printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*"' \
-        "${std}" "${own}" "${toolkit}"
+      printf 'include[[:space:]]+(%s|%s|%s|%s|"core/[^"/]*"' \
+        "${std}" "${own}" "${toolkit}" "${fo}"
       case "$1" in
         */run_text_editor.*)
           printf '|%s' "${browse}"
@@ -1253,8 +1258,8 @@ app_allowed() {
       printf ')'
       ;;
     *)
-      printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*"|%s)' \
-        "${std}" "${own}" "${toolkit}" "${browse}"
+      printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*"|%s|%s)' \
+        "${std}" "${own}" "${toolkit}" "${browse}" "${fo}"
       ;;
   esac
 }
@@ -1268,10 +1273,11 @@ app_allowed() {
 # scene/grid_geometry.h.
 spreadsheet_allowed() {
   local std='<[a-z0-9_]+>' own='"[^"/]*"' toolkit='<solibre/toolkit/[^>]*>'
+  local fo='<solibre/file-operations/[^>]*>'
   local core='"core/[^"/]*"'
-  local browse='"browse/(core/(browser|listing|files_ports|places)'
+  local browse='"browse/(core/(browser|listing|files_ports|sidebar)'
   browse+='|folder_chooser|folder_view|list_selection|path_bar)\.h"'
-  local folders='"browse/sys/folders\.h"'
+  local folders='"browse/sys/bundle_folder\.h"'
   local ports='"browse/core/files_ports\.h"'
   # The project's test harness, as every bundle's tests include it.
   local harness='"(\.\./)+tests/support/(check\.h|cxx/(expect|failing_memory)\.h)"'
@@ -1290,12 +1296,12 @@ spreadsheet_allowed() {
         "${std}" "${own}"
       ;;
     */run_spreadsheet.*)
-      printf 'include[[:space:]]+(%s|%s|%s|%s|%s)' "${std}" "${own}" \
-        "${toolkit}" "${core}" "${browse}"
+      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s)' "${std}" "${own}" \
+        "${toolkit}" "${core}" "${browse}" "${fo}"
       ;;
     */main.cc)
-      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s)' "${std}" "${own}" \
-        "${toolkit}" "${core}" "${browse}" "${folders}"
+      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s|%s)' "${std}" "${own}" \
+        "${toolkit}" "${core}" "${browse}" "${folders}" "${fo}"
       ;;
     *)
       printf 'include[[:space:]]+(%s|%s|%s|%s)' "${std}" "${own}" "${toolkit}" \

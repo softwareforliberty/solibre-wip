@@ -96,8 +96,8 @@ with `-fvisibility=hidden`.
     goes); `Clock`; `FileSystem` and `TrashRecords` as now.
   - `path_text.h`: `Parent`, `BaseName`, `Join`, `IsPlain`, `AtOrBelow`:
     the one definition of each (R15).
-  - `places.h`: `Places{home, trash}`, `PlacesOf`, `TrashItems`,
-    `TrashRecordsFolder`, `ShowsTrash`, `TrashShown`.
+  - `places.h`: `kPlaces`, `Places{home, trash}`, `PlacesOf`, `PlacePath`,
+    `TrashItems`, `TrashRecordsFolder`, `ShowsTrash`, `TrashShown`.
   - `entry_texts.h`: `kEllipsis`, `kDash`, `kHiddenHomeFolder`;
     `CountText(expected)`, the one count text (Files' `ItemsText` goes,
     R16); `SizeText`, `DateText`, `LongDateText`, `Printable`,
@@ -123,7 +123,8 @@ with `-fvisibility=hidden`.
   (`FolderSource`, `Resolve` by `realpath` then `fstatat`), `SysClock`,
   `SysFileSystem`, `SysTrashRecords`, `HomeFolder()`, `TrashFolder()`.
   `FilesBundleFolder()` goes (R12). Private: `descriptors.h`,
-  `file_tree.h`.
+  `file_tree.h`; the descriptors are `kit::UniqueFd`s of the service kit,
+  as the library names no toolkit header.
 - **Entry points:** `system.h`, for programs' `main.cc` and tests.
 
 ### File-operations library: `<FO>/` as a bundle
@@ -147,8 +148,8 @@ with `-fvisibility=hidden`.
   - `pins_port.h`: `PinRefusal`, `PinStore`, Files' port as now (R4).
   - `listing.h`: `Row` (its `icon` an `EntryKind`), `Listing`, `Column`,
     `ViewOptions`, `Arrangement`, `Arrange`.
-  - `sidebar.h`: `kPlaces`, `PlaceName`, `PlacePath`, `SidebarButton` (its
-    `Role` gives its icon), `SidebarButtons`.
+  - `sidebar.h`: `PlaceName`, `SidebarButton` (its `Role` gives its
+    icon), `SidebarButtons`.
   - `browser.h`: `Activation`, `Crumb`, `RowSelection`; `Reach
     {kWithTrash, kWithoutTrash}` and `Reaches(reach, places, path)`;
     `Browser(Places, FolderSource &, RowSelection &, Reach)`: today's
@@ -536,3 +537,5 @@ landing in the first batch, before the code it covers.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-21 | File-operations core, File-chooser core | `kPlaces` and `PlacePath` are file-operations' `places.h`, not the chooser's `sidebar.h`: the Trash's `IsProtected` names the place folders, and the library cannot take them from the chooser. `PlaceName`, `SidebarButton` and `SidebarButtons` stay with the sidebar. | file-libraries build batch 2, entry 2.1. |
+| 2026-12-21 | File-operations edge | The edge's descriptors are `kit::UniqueFd` of the service kit, not the toolkit's `OwnedFd`, which R2 keeps out of the library; the gate's one-descriptor-class rule allows no new class. | file-libraries R2, build batch 2, entry 2.3. |

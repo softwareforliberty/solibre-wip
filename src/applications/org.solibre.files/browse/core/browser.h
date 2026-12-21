@@ -12,9 +12,11 @@
 #include <string>
 #include <vector>
 
+#include <solibre/file-operations/places.h>
+#include <solibre/file-operations/ports.h>
 #include "files_ports.h"
 #include "listing.h"
-#include "places.h"
+#include "sidebar.h"
 
 namespace solibre::files {
 
@@ -51,7 +53,8 @@ class Browser {
   /// A browser on the home folder of `places`, which it never goes above,
   /// showing it as `source` reads it, and keeping the selected row in
   /// `selection`. The two outlive it.
-  Browser(Places places, FolderSource &source, RowSelection &selection);
+  Browser(fileoperations::Places places, fileoperations::FolderSource &source,
+          RowSelection &selection);
 
   /// The shown folder's path. For the Trash it is the Trash's `items/`.
   [[nodiscard]] const std::string &Path() const { return history_[at_]; }
@@ -162,8 +165,8 @@ class Browser {
   // The rows that can be selected: the entries, not the row of more items.
   [[nodiscard]] std::size_t Selectable() const;
 
-  Places places_;
-  FolderSource *source_;
+  fileoperations::Places places_;
+  fileoperations::FolderSource *source_;
   RowSelection *selection_;
   std::vector<std::string> history_;
   std::size_t at_ = 0;

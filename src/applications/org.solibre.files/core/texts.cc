@@ -1,5 +1,7 @@
 #include "texts.h"
 
+// jscpd:ignore-start (a file names the headers it uses, as the include check
+// asks)
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -9,11 +11,15 @@
 #include <system_error>
 #include <vector>
 
-#include "browse/core/files_ports.h"
-#include "browse/core/listing.h"
-#include "entry_names.h"
-#include "failure.h"
-#include "path_text.h"
+#include <solibre/file-operations/entry_names.h>
+#include <solibre/file-operations/entry_texts.h>
+#include <solibre/file-operations/failure.h>
+#include <solibre/file-operations/path_text.h>
+#include <solibre/file-operations/ports.h>
+
+#include "go_to.h"
+#include "pins.h"
+// jscpd:ignore-end
 
 namespace solibre::files {
 
@@ -23,7 +29,8 @@ namespace {
 std::string Cause(int error) { return std::generic_category().message(error); }
 
 // `Couldn't <verb> <name>: <cause>`.
-std::string Couldnt(const std::string &verb, const Failure &failure) {
+std::string Couldnt(const std::string &verb,
+                    const fileoperations::Failure &failure) {
   return "Couldn't " + verb + " " + failure.name + ": " + Cause(failure.error);
 }
 
@@ -42,43 +49,41 @@ std::string Letters(std::uint32_t bits) {
 
 // A failure that has a verb of its own and a cause or words of its own.
 struct Wording {
-  Reason reason;
+  fileoperations::Reason reason;
   std::string_view verb;
   std::string_view words;
 };
 
 // The failures worded `Couldn't <verb> <name>: <cause>`.
 constexpr std::array<Wording, 5> kCaused{{
-    {Reason::kMakeFolder, "make the folder", ""},
-    {Reason::kRename, "rename", ""},
-    {Reason::kMoveToTrash, "move to the Trash", ""},
-    {Reason::kPutBack, "put back", ""},
-    {Reason::kDuplicate, "duplicate", ""},
+    {fileoperations::Reason::kMakeFolder, "make the folder", ""},
+    {fileoperations::Reason::kRename, "rename", ""},
+    {fileoperations::Reason::kMoveToTrash, "move to the Trash", ""},
+    {fileoperations::Reason::kPutBack, "put back", ""},
+    {fileoperations::Reason::kDuplicate, "duplicate", ""},
 }};
 
 // The failures worded `Couldn't <verb> <name>: <words>`.
 constexpr std::array<Wording, 3> kPlain{{
-    {Reason::kPutBackNoFolder, "put back", "its folder is gone"},
-    {Reason::kTooBig, "duplicate", "it's over 64 MB or 1,000 items"},
-    {Reason::kSpecialFile, "duplicate", "it holds a special file"},
+    {fileoperations::Reason::kPutBackNoFolder, "put back",
+     "its folder is gone"},
+    {fileoperations::Reason::kTooBig, "duplicate",
+     "it's over 64 MB or 1,000 items"},
+    {fileoperations::Reason::kSpecialFile, "duplicate",
+     "it holds a special file"},
 }};
 
 // The failures that each have a wording of their own.
-std::string OtherFailureLine(const Failure &failure) {
+std::string OtherFailureLine(const fileoperations::Failure &failure) {
   const std::string &name = failure.name;
   switch (failure.reason) {
-    case Reason::kPutBackTaken:
+    case fileoperations::Reason::kPutBackTaken:
       return "Couldn't put back " + name + ": " + name + " is already there";
-    case Reason::kEmptyTrash:
-      return "Couldn't delete " + ItemsText(failure.count) + " in the Trash";
-    case Reason::kUndoChanged:
+    case fileoperations::Reason::kEmptyTrash:
+      return "Couldn't delete " + fileoperations::CountText(failure.count) +
+             " in the Trash";
+    case fileoperations::Reason::kUndoChanged:
       return "Couldn't undo: " + name + " has changed";
-    case Reason::kOutsideHome:
-      return "Files shows only folders in your home folder";
-    case Reason::kNoFolder:
-      return "There's no folder at " + name;
-    case Reason::kPinTooLong:
-      return "Couldn't add " + name + " to the sidebar: its path is too long";
     default:
       return "";
   }
@@ -86,23 +91,23 @@ std::string OtherFailureLine(const Failure &failure) {
 
 }  // namespace
 
-std::string RuleLine(NameRule rule, const std::string &name) {
+std::string RuleLine(fileoperations::NameRule rule, const std::string &name) {
   switch (rule) {
-    case NameRule::kEmpty:
+    case fileoperations::NameRule::kEmpty:
       return "A name can't be empty";
-    case NameRule::kSlash:
+    case fileoperations::NameRule::kSlash:
       return "A name can't contain /";
-    case NameRule::kDot:
+    case fileoperations::NameRule::kDot:
       return "A name can't be . or ..";
-    case NameRule::kTooLong:
+    case fileoperations::NameRule::kTooLong:
       return "A name can be at most 255 bytes";
-    case NameRule::kTaken:
+    case fileoperations::NameRule::kTaken:
       return name + " is already taken";
   }
   return "";
 }
 
-std::string FailureLine(const Failure &failure) {
+std::string FailureLine(const fileoperations::Failure &failure) {
   for (const Wording &caused : kCaused) {
     if (caused.reason == failure.reason) {
       return Couldnt(std::string(caused.verb), failure);
@@ -117,16 +122,28 @@ std::string FailureLine(const Failure &failure) {
   return OtherFailureLine(failure);
 }
 
-std::string ItemsText(std::size_t count) {
-  return std::to_string(count) + (count == 1 ? " item" : " items");
+std::string GoToLine(const GoToRefusal &refusal) {
+  switch (refusal.reason) {
+    case GoToReason::kOutsideHome:
+      return "Files shows only folders in your home folder";
+    case GoToReason::kNoFolder:
+      return "There's no folder at " + refusal.path;
+  }
+  return "";
+}
+
+std::string PinTooLongLine(const PinTooLong &refusal) {
+  return "Couldn't add " + refusal.name +
+         " to the sidebar: its path is too long";
 }
 
 std::string StatusText(std::size_t count, std::uint64_t bytes,
                        const std::optional<StatusSelection> &selected) {
-  std::string text = ItemsText(count) + ", " + SizeText(bytes);
+  std::string text =
+      fileoperations::CountText(count) + ", " + fileoperations::SizeText(bytes);
   if (selected) {
     text += " ";
-    text += kDash;
+    text += fileoperations::kDash;
     text += " " + selected->name + ", " + selected->size_text;
   }
   return text;
@@ -153,31 +170,34 @@ std::string PermissionsText(std::uint32_t mode) {
 }
 
 std::string PropertiesTitle(const std::string &path) {
-  return DisplayName(BaseName(path)) + " Properties";
+  return fileoperations::DisplayName(fileoperations::BaseName(path)) +
+         " Properties";
 }
 
 std::vector<PropertyRow> PropertiesRows(const std::string &path,
-                                        const Entry &entry,
+                                        const fileoperations::Entry &entry,
                                         const std::string &kind_text,
                                         const std::string &count_text) {
-  std::string size(kDash);
-  if (entry.kind == Kind::kDocument) {
-    size = SizeText(entry.size) + " (" + std::to_string(entry.size) + " bytes)";
-  } else if (entry.kind == Kind::kFolder) {
+  std::string size(fileoperations::kDash);
+  if (entry.kind == fileoperations::Kind::kDocument) {
+    size = fileoperations::SizeText(entry.size) + " (" +
+           std::to_string(entry.size) + " bytes)";
+  } else if (entry.kind == fileoperations::Kind::kFolder) {
     size = count_text;
   }
   return {
-      {"Path", Printable(path)},
+      {"Path", fileoperations::Printable(path)},
       {"Kind", kind_text},
       {"Size", size},
-      {"Modified",
-       entry.modified ? LongDateText(*entry.modified) : std::string(kDash)},
+      {"Modified", entry.modified
+                       ? fileoperations::LongDateText(*entry.modified)
+                       : std::string(fileoperations::kDash)},
       {"Permissions", PermissionsText(entry.mode)},
   };
 }
 
 std::string EmptyTrashText(std::size_t count) {
-  return "Delete the " + ItemsText(count) +
+  return "Delete the " + fileoperations::CountText(count) +
          " in the Trash for good? This can't be undone.";
 }
 

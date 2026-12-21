@@ -10,9 +10,11 @@
 #include <string>
 #include <vector>
 
+#include <expected>
+
+#include <solibre/file-operations/places.h>
+
 #include "browse/core/files_ports.h"
-#include "browse/core/places.h"
-#include "failure.h"
 
 namespace solibre::files {
 
@@ -20,12 +22,21 @@ namespace solibre::files {
 inline constexpr std::size_t kMostPins = 16;
 inline constexpr std::size_t kMostPinBytes = 1024;
 
+/// The refusal of a path over the most bytes, which the store gives: the
+/// display name of the folder, for the line that says so.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain value.
+struct PinTooLong {
+  std::string name;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
 /// The rules for the pinned folders, which a `PinStore` holds: it keeps no list
 /// of its own, and each change is a request to the store (pinned-folders R36).
 class Pins {
  public:
   /// The pins `store` holds. `store` outlives it.
-  Pins(PinStore &store, Places places);
+  Pins(PinStore &store, fileoperations::Places places);
 
   /// The pinned folders, in order.
   [[nodiscard]] const std::vector<std::string> &List() const;
@@ -37,9 +48,9 @@ class Pins {
   [[nodiscard]] bool CanAdd(const std::string &path) const;
 
   /// Sends `pin` of `path`, when `CanAdd`; the store's refusal of a path over
-  /// 1,024 bytes gives its failure. A path that can't be added, or another
+  /// 1,024 bytes gives its refusal. A path that can't be added, or another
   /// refusal, is no failure.
-  [[nodiscard]] std::optional<Failure> Add(const std::string &path);
+  [[nodiscard]] std::expected<void, PinTooLong> Add(const std::string &path);
 
   /// Whether `path` is pinned.
   [[nodiscard]] bool CanRemove(const std::string &path) const;
@@ -67,7 +78,7 @@ class Pins {
   [[nodiscard]] bool AnyAtOrBelow(const std::string &folder) const;
 
   PinStore *store_;
-  Places places_;
+  fileoperations::Places places_;
 };
 
 }  // namespace solibre::files

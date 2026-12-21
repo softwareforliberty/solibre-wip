@@ -1,4 +1,6 @@
 #include "folder_chooser.h"
+#include <solibre/file-operations/places.h>
+#include <solibre/file-operations/ports.h>
 
 // jscpd:ignore-start (a source names the headers it uses, as its header does)
 #include <cstddef>
@@ -23,8 +25,6 @@
 #include <solibre/toolkit/error.h>
 
 #include "core/browser.h"
-#include "core/files_ports.h"
-#include "core/places.h"
 #include "folder_view.h"
 #include "list_selection.h"
 #include "path_bar.h"
@@ -123,16 +123,17 @@ namespace {
 class ChooserWindow final : public toolkit::FileChooser,
                             public FolderChooser::OpenWindows::Window {
  public:
-  ChooserWindow(toolkit::Application &application, FolderSource &source,
-                std::string home, std::string icons,
-                toolkit::ChooserAnswers &answers, FolderChooser::PinsNow pins,
+  ChooserWindow(toolkit::Application &application,
+                fileoperations::FolderSource &source, std::string home,
+                std::string icons, toolkit::ChooserAnswers &answers,
+                FolderChooser::PinsNow pins,
                 std::shared_ptr<FolderChooser::OpenWindows> open)
       : application_(&application),
         answers_(&answers),
         pins_(std::move(pins)),
         open_(std::move(open)),
         home_(std::move(home)),
-        browser_(PlacesOf(home_), source, selection_),
+        browser_(fileoperations::PlacesOf(home_), source, selection_),
         view_(application, browser_, selection_, std::move(icons), {}, nullptr),
         bar_(application, browser_, [this] { view_.Refresh(); }) {}
 
@@ -298,8 +299,8 @@ class ChooserWindow final : public toolkit::FileChooser,
     if (folder_of.starts_with(home_ + '/') && browser_.ShowFolder(folder_of)) {
       return;
     }
-    static_cast<void>(
-        browser_.ShowFolder(PlacePath(PlacesOf(home_), kDocumentsPlace)));
+    static_cast<void>(browser_.ShowFolder(fileoperations::PlacePath(
+        fileoperations::PlacesOf(home_), kDocumentsPlace)));
   }
 
   void UpdateAction() {
@@ -368,8 +369,8 @@ class ChooserWindow final : public toolkit::FileChooser,
 }  // namespace
 
 FolderChooser::FolderChooser(toolkit::Application &application,
-                             FolderSource &source, std::string home,
-                             std::string icons, PinsNow pins)
+                             fileoperations::FolderSource &source,
+                             std::string home, std::string icons, PinsNow pins)
     : application_(&application),
       source_(&source),
       home_(std::move(home)),
@@ -378,8 +379,8 @@ FolderChooser::FolderChooser(toolkit::Application &application,
       open_(std::make_shared<OpenWindows>()) {}
 
 FolderChooser::FolderChooser(toolkit::Application &application,
-                             FolderSource &source, std::string home,
-                             std::string icons)
+                             fileoperations::FolderSource &source,
+                             std::string home, std::string icons)
     : FolderChooser(application, source, std::move(home), std::move(icons),
                     [] { return std::vector<std::string>(); }) {}
 

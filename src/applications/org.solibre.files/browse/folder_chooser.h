@@ -12,6 +12,7 @@
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/file_chooser.h>
 
+#include <solibre/file-operations/ports.h>
 #include "core/files_ports.h"
 
 namespace solibre::files {
@@ -29,11 +30,13 @@ class FolderChooser final : public toolkit::FileChoosers {
   /// of the folder `icons`, and the pinned folders `pins` gives. The two
   /// outlive it, and every chooser it makes. The pinned folders are none for
   /// an app that doesn't show them.
-  FolderChooser(toolkit::Application &application, FolderSource &source,
-                std::string home, std::string icons, PinsNow pins);
+  FolderChooser(toolkit::Application &application,
+                fileoperations::FolderSource &source, std::string home,
+                std::string icons, PinsNow pins);
   /// Choosers as above that show no pinned folders.
-  FolderChooser(toolkit::Application &application, FolderSource &source,
-                std::string home, std::string icons);
+  FolderChooser(toolkit::Application &application,
+                fileoperations::FolderSource &source, std::string home,
+                std::string icons);
 
   /// A chooser that tells `answers`.
   [[nodiscard]] std::unique_ptr<toolkit::FileChooser> Make(
@@ -48,7 +51,7 @@ class FolderChooser final : public toolkit::FileChoosers {
 
  private:
   toolkit::Application *application_;
-  FolderSource *source_;
+  fileoperations::FolderSource *source_;
   std::string home_;
   std::string icons_;
   PinsNow pins_;

@@ -1,0 +1,21 @@
+/*
+ * The version script of libsolibre-file-operations.so.0: the names it exports,
+ * which are the public names of solibre::fileoperations, and nothing else.
+ *
+ * The library keeps its names' default visibility and this script hides the
+ * rest: the `*` in `local:` hides the KDL parser it carries and every
+ * private name of its own.
+ */
+{
+  global:
+    # The virtual tables and type information of the exported classes, by
+    # their mangled names, which the demangled patterns below don't match.
+    _ZTVN7solibre14fileoperations*;
+    _ZTIN7solibre14fileoperations*;
+    _ZTSN7solibre14fileoperations*;
+    extern "C++" {
+      solibre::fileoperations::*;
+    };
+  local:
+    *;
+};

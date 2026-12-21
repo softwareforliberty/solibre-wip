@@ -9,14 +9,12 @@
 
 #include <solibre/toolkit/application.h>
 
-#include "browse/core/places.h"
-#include "browse/sys/folders.h"
+#include <solibre/file-operations/places.h>
+#include <solibre/file-operations/system.h>
 #include "browse/sys/pinned_places_store.h"
 #include "config_watch.h"
 #include "files_main.h"
 #include "run_files.h"
-#include "sys/file_system.h"
-#include "sys/trash_records.h"
 #include "sys/windows_config.h"
 
 namespace {
@@ -31,13 +29,14 @@ int main() {
   using solibre::files::ConfigWindows;
   using solibre::files::PinnedPlacesStore;
   solibre::toolkit::Application application;
-  solibre::files::SysFolders folders;
-  solibre::files::SysClock clock;
-  solibre::files::SysFileSystem files;
-  const solibre::files::Places places{solibre::files::HomeFolder(),
-                                      solibre::files::TrashFolder()};
-  solibre::files::SysTrashRecords records(
-      solibre::files::TrashRecordsFolder(places));
+  solibre::fileoperations::SysFolders folders;
+  solibre::fileoperations::SysClock clock;
+  solibre::fileoperations::SysFileSystem files;
+  const solibre::fileoperations::Places places{
+      solibre::fileoperations::HomeFolder(),
+      solibre::fileoperations::TrashFolder()};
+  solibre::fileoperations::SysTrashRecords records(
+      solibre::fileoperations::TrashRecordsFolder(places));
   PinnedPlacesStore pins = PinnedPlacesStore::Open("files: ");
   ConfigWindows windows = ConfigWindows::Open();
   // The pinned folders and the windows config wait for one deadline a second

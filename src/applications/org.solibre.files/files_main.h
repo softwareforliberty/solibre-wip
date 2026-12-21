@@ -16,13 +16,14 @@
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/dialog.h>
 
+#include <solibre/file-operations/operations.h>
+#include <solibre/file-operations/places.h>
+#include <solibre/file-operations/ports.h>
 #include "app_undo.h"
 #include "browse/core/files_ports.h"
-#include "browse/core/places.h"
 #include "command.h"
 #include "core/files_app.h"
 #include "core/menu_state.h"
-#include "core/operations.h"
 #include "core/pins.h"
 #include "core/system_ports.h"
 #include "core/window_records.h"
@@ -41,14 +42,14 @@ enum class EmptyTrash : std::uint8_t { kEmpty };
 // Plain references and a value that `main` gives.
 // NOLINTBEGIN(cppcoreguidelines-avoid-const-or-ref-data-members)
 struct Ports {
-  FolderSource &folders;
-  Clock &clock;
-  FileSystem &files;
-  TrashRecords &records;
+  fileoperations::FolderSource &folders;
+  fileoperations::Clock &clock;
+  fileoperations::FileSystem &files;
+  fileoperations::TrashRecords &records;
   PinStore &pins;
   WindowStore &windows;
   /// The home folder and the Trash folder, as the hierarchy standard has them.
-  Places places;
+  fileoperations::Places places;
 };
 // NOLINTEND(cppcoreguidelines-avoid-const-or-ref-data-members)
 // NOLINTEND(misc-non-private-member-variables-in-classes)
@@ -90,8 +91,8 @@ class FilesMain : private FilesWindow::Owner {
   void Operate(Command command, FilesWindow &target);
   static void Navigate(Command command, FilesWindow &target);
   bool Modify(Command command, FilesWindow &target);
-  void Apply(const Outcome &outcome, FilesWindow *target);
-  void ApplyMoves(const Outcome &outcome);
+  void Apply(const fileoperations::Outcome &outcome, FilesWindow *target);
+  void ApplyMoves(const fileoperations::Outcome &outcome);
   void PinsChanged();
   void NewFolder(FilesWindow &target);
   void ChangePin(Command command, FilesWindow &target);
@@ -109,13 +110,13 @@ class FilesMain : private FilesWindow::Owner {
 
   toolkit::Application *application_;
   Ports ports_;
-  Places places_;
+  fileoperations::Places places_;
   Mark mark_;
   // Held by the listener on the pins as a weak reference only: the store
   // outlives Files, and a change heard after it is gone is ignored.
   std::shared_ptr<const bool> alive_ = std::make_shared<const bool>(true);
   AppUndo undo_;
-  Operations operations_;
+  fileoperations::Operations operations_;
   Pins pins_;
   WindowRecords records_;
   FilesApp app_;

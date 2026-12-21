@@ -3,6 +3,8 @@
 // The rows a window shows of a listing: folders first in every sort, each
 // column's order with ties by name, reversing both parts, hidden entries left
 // out unless shown, the filter, and the row of more items.
+// jscpd:ignore-start (a file names the headers it uses, as the include check
+// asks)
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -11,21 +13,22 @@
 #include <utility>
 #include <vector>
 
+#include <solibre/file-operations/ports.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../render/fakes.h"
-#include "browse/core/files_ports.h"
 #include "browse/core/listing.h"
+// jscpd:ignore-end
 
 // The sizes and times are the spec's own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::fileoperations::Entry;
+using solibre::fileoperations::Kind;
 using solibre::files::Arrange;
 using solibre::files::Arrangement;
 using solibre::files::Column;
-using solibre::files::Entry;
-using solibre::files::Kind;
 using solibre::files::Listing;
 using solibre::files::ViewOptions;
 using solibre::files::testing::Numbered;

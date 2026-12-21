@@ -32,7 +32,7 @@
 
 #include "core/browser.h"
 #include "core/listing.h"
-#include "core/places.h"
+#include "core/sidebar.h"
 #include "list_selection.h"
 // jscpd:ignore-end
 

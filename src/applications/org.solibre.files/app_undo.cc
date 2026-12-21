@@ -1,4 +1,5 @@
 #include "app_undo.h"
+#include <solibre/file-operations/operations.h>
 
 #include <functional>
 #include <optional>
@@ -10,8 +11,6 @@
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/undo_stack.h>
 
-#include "core/operations.h"
-
 namespace solibre::files {
 
 AppUndo::AppUndo(toolkit::Application &application) : stack_(application) {
@@ -19,7 +18,8 @@ AppUndo::AppUndo(toolkit::Application &application) : stack_(application) {
   toolkit::Ignore(stack_.SetLimit(1));
 }
 
-void AppUndo::Keep(std::string_view name, std::function<Outcome()> reverse) {
+void AppUndo::Keep(std::string_view name,
+                   std::function<fileoperations::Outcome()> reverse) {
   toolkit::Ignore(stack_.Register(name, [this, reverse = std::move(reverse)] {
     outcome_ = reverse();
     return toolkit::UndoResult::kChanged;
@@ -39,7 +39,7 @@ std::string AppUndo::Title() const {
   return name.empty() ? "Undo" : "Undo " + name;
 }
 
-std::optional<Outcome> AppUndo::Undo() {
+std::optional<fileoperations::Outcome> AppUndo::Undo() {
   outcome_.reset();
   toolkit::Ignore(stack_.Undo());
   return std::exchange(outcome_, std::nullopt);

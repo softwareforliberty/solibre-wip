@@ -12,6 +12,7 @@
 #include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/run.h>
 
+#include <solibre/file-operations/ports.h>
 #include "browse/core/files_ports.h"
 #include "config_watch.h"
 // jscpd:ignore-end
@@ -33,7 +34,7 @@ namespace solibre::texteditor {
 /// gave, and 1 for each failure above.
 [[nodiscard]] int RunTextEditor(
     toolkit::Application &application, toolkit::DocumentFiles &files,
-    files::FolderSource &folders, files::PinStore &pins,
+    fileoperations::FolderSource &folders, files::PinStore &pins,
     const config::WatchedConfig &pinned_places, const std::string &home,
     const std::string &icons, toolkit::MemoryPort &memory,
     const toolkit::Say &say);

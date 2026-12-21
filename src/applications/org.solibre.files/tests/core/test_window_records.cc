@@ -3,6 +3,8 @@
 // The remembered windows: which records Files starts from and how their
 // folders are checked, the first 8 windows opened that are recorded, how the
 // record follows a window's changes, and that a quit leaves it as it is.
+#include <solibre/file-operations/places.h>
+#include <solibre/file-operations/ports.h>
 #include "core/window_records.h"
 
 #include <string>
@@ -10,9 +12,8 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
-#include "browse/core/files_ports.h"
+#include "../../../../libraries/org.solibre.file-operations/tests/support/fakes.h"
 #include "browse/core/listing.h"
-#include "browse/core/places.h"
 #include "core/files_app.h"
 #include "core/system_ports.h"
 #include "fakes.h"
@@ -21,19 +22,19 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::fileoperations::Kind;
+using solibre::fileoperations::PlacesOf;
+using solibre::fileoperations::fakes::FileSystem;
 using solibre::files::Column;
-using solibre::files::Kind;
-using solibre::files::PlacesOf;
 using solibre::files::WindowId;
 using solibre::files::WindowRecord;
 using solibre::files::WindowRecords;
-using solibre::files::fakes::FileSystem;
 using solibre::files::fakes::WindowStore;
 using solibre::testing::Expect;
 
 using Records = std::vector<WindowRecord>;
 
-const solibre::files::Places kPlaces = PlacesOf("/users/user");
+const solibre::fileoperations::Places kPlaces = PlacesOf("/users/user");
 const std::string kHome = "/users/user";
 
 WindowRecord At(const std::string &folder) {

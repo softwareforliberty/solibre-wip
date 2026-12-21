@@ -11,25 +11,26 @@
 #include <utility>
 #include <vector>
 
+#include <solibre/file-operations/places.h>
+#include <solibre/file-operations/ports.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../render/fakes.h"
 #include "browse/core/browser.h"
-#include "browse/core/files_ports.h"
 #include "browse/core/listing.h"
-#include "browse/core/places.h"
+#include "browse/core/sidebar.h"
 
 // The times, rows and counts are the spec's own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::fileoperations::Entry;
 using solibre::files::Browser;
 using solibre::files::Column;
 using solibre::files::Crumb;
-using solibre::files::Entry;
 // jscpd:ignore-start (the usings of a test program)
-using solibre::files::Kind;
-using solibre::files::PlacesOf;
+using solibre::fileoperations::Kind;
+using solibre::fileoperations::PlacesOf;
 using solibre::files::SidebarButton;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::FakeRowSelection;

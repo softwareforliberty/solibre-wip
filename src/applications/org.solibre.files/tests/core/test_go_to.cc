@@ -2,6 +2,8 @@
 //
 // Go to Folder: the text a folder is shown as, how typed text is parsed, and
 // the folder it gives once resolved, with each refusal.
+#include <solibre/file-operations/places.h>
+#include <solibre/file-operations/ports.h>
 #include "core/go_to.h"
 
 #include <cerrno>
@@ -10,27 +12,24 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
-#include "browse/core/files_ports.h"
-#include "browse/core/places.h"
-#include "core/failure.h"
-#include "fakes.h"
+#include "../../../../libraries/org.solibre.file-operations/tests/support/fakes.h"
 
 namespace {
 
-using solibre::files::Failure;
+using solibre::fileoperations::Kind;
+using solibre::fileoperations::PlacesOf;
 using solibre::files::GoTo;
-using solibre::files::Kind;
-using solibre::files::PlacesOf;
-using solibre::files::Reason;
+using solibre::files::GoToReason;
+using solibre::files::GoToRefusal;
 using solibre::files::ShownText;
-using solibre::files::fakes::FileSystem;
 using solibre::testing::Expect;
 
-const solibre::files::Places kPlaces = PlacesOf("/users/user");
+const solibre::fileoperations::Places kPlaces = PlacesOf("/users/user");
 
-void Fill(FileSystem &files) {
+void Fill(solibre::fileoperations::fakes::FileSystem &files) {
   files.AddFolders("/users/user/documents/projects");
   files.AddFolders("/users/user/library/trash/items");
+  files.AddFolders("/etc");
   files.Add("/users/user/notes.txt", Kind::kDocument);
   files.Add("/users/user/to-etc", Kind::kLink);
   files.resolved["/users/user/to-etc"] = "/etc";
@@ -38,15 +37,19 @@ void Fill(FileSystem &files) {
   files.resolved["/users/user/to-projects"] = "/users/user/documents/projects";
 }
 
-std::expected<std::string, Failure> Went(FileSystem &files,
-                                         const std::string &text) {
-  return GoTo(text, files, kPlaces);
+std::expected<std::string, GoToRefusal> Went(
+    solibre::fileoperations::fakes::FileSystem &files,
+    const std::string &text) {
+  solibre::fileoperations::fakes::FolderSource folders(files);
+  return GoTo(text, folders, kPlaces);
 }
 
-Failure Outside() { return {.reason = Reason::kOutsideHome, .name = {}}; }
+GoToRefusal Outside() {
+  return {.reason = GoToReason::kOutsideHome, .path = {}};
+}
 
-Failure NoFolder(const std::string &path) {
-  return {.reason = Reason::kNoFolder, .name = path};
+GoToRefusal NoFolder(const std::string &path) {
+  return {.reason = GoToReason::kNoFolder, .path = path};
 }
 
 void TestTheHomeFolderIsShownAsATilde() {
@@ -66,7 +69,7 @@ void TestTheTrashIsShownAsItsItemsFolder() {
 }
 
 void TestATildeIsTheHomeFolder() {
-  FileSystem files;
+  solibre::fileoperations::fakes::FileSystem files;
   Fill(files);
 
   const auto went = Went(files, "~");
@@ -76,7 +79,7 @@ void TestATildeIsTheHomeFolder() {
 }
 
 void TestATildePathIsBelowTheHomeFolder() {
-  FileSystem files;
+  solibre::fileoperations::fakes::FileSystem files;
   Fill(files);
 
   Expect(Went(files, "~/documents/projects") ==
@@ -84,7 +87,7 @@ void TestATildePathIsBelowTheHomeFolder() {
 }
 
 void TestAnAbsolutePathIsTakenAsItIs() {
-  FileSystem files;
+  solibre::fileoperations::fakes::FileSystem files;
   Fill(files);
 
   Expect(Went(files, "/users/user/documents") ==
@@ -92,7 +95,7 @@ void TestAnAbsolutePathIsTakenAsItIs() {
 }
 
 void TestATrailingSlashIsIgnored() {
-  FileSystem files;
+  solibre::fileoperations::fakes::FileSystem files;
   Fill(files);
 
   Expect(Went(files, "~/documents/") == std::string("/users/user/documents"));
@@ -101,7 +104,7 @@ void TestATrailingSlashIsIgnored() {
 }
 
 void TestTheTrashsItemsFolderCanBeGoneTo() {
-  FileSystem files;
+  solibre::fileoperations::fakes::FileSystem files;
   Fill(files);
 
   Expect(Went(files, "~/library/trash/items") ==
@@ -109,7 +112,7 @@ void TestTheTrashsItemsFolderCanBeGoneTo() {
 }
 
 void TestEmptyOrRelativeTextIsOutsideTheHomeFolder() {
-  FileSystem files;
+  solibre::fileoperations::fakes::FileSystem files;
   Fill(files);
 
   for (const std::string &text :
@@ -119,7 +122,7 @@ void TestEmptyOrRelativeTextIsOutsideTheHomeFolder() {
 }
 
 void TestAPathOutsideTheHomeFolderIsRefused() {
-  FileSystem files;
+  solibre::fileoperations::fakes::FileSystem files;
   Fill(files);
 
   Expect(Went(files, "/etc") == std::unexpected(Outside()));
@@ -128,7 +131,7 @@ void TestAPathOutsideTheHomeFolderIsRefused() {
 }
 
 void TestADotOrDotDotOrEmptySegmentIsRefused() {
-  FileSystem files;
+  solibre::fileoperations::fakes::FileSystem files;
   Fill(files);
 
   for (const std::string &text :
@@ -139,7 +142,7 @@ void TestADotOrDotDotOrEmptySegmentIsRefused() {
 }
 
 void TestAPathThatIsNotAFolderOrIsGoneIsNoFolder() {
-  FileSystem files;
+  solibre::fileoperations::fakes::FileSystem files;
   Fill(files);
 
   Expect(Went(files, "~/notes.txt") ==
@@ -149,7 +152,7 @@ void TestAPathThatIsNotAFolderOrIsGoneIsNoFolder() {
 }
 
 void TestALinkIsFollowedToTheFolderItLeadsTo() {
-  FileSystem files;
+  solibre::fileoperations::fakes::FileSystem files;
   Fill(files);
 
   Expect(Went(files, "~/to-projects") ==
@@ -157,29 +160,26 @@ void TestALinkIsFollowedToTheFolderItLeadsTo() {
 }
 
 void TestALinkThatLeadsOutsideTheHomeFolderIsRefused() {
-  FileSystem files;
+  solibre::fileoperations::fakes::FileSystem files;
   Fill(files);
 
   Expect(Went(files, "~/to-etc") == std::unexpected(Outside()));
 }
 
-void TestAPathThatCannotBeResolvedOrDescribedIsNoFolder() {
-  FileSystem files;
+void TestAPathThatCannotBeResolvedIsNoFolder() {
+  solibre::fileoperations::fakes::FileSystem files;
   Fill(files);
   files.failing["Resolve:/users/user/documents"] = EACCES;
-  Expect(Went(files, "~/documents") ==
-         std::unexpected(NoFolder("/users/user/documents")));
-
-  files.failing["Describe"] = EACCES;
   Expect(Went(files, "~/documents") ==
          std::unexpected(NoFolder("/users/user/documents")));
 }
 
 void TestAHomeFolderThatIsItselfAPathOfLinksStillContainsItsFolders() {
-  FileSystem files;
+  solibre::fileoperations::fakes::FileSystem files;
   Fill(files);
   files.resolved["/users/user"] = "/real/home";
   files.resolved["/users/user/documents"] = "/real/home/documents";
+  files.nodes["/real/home"] = files.nodes.at("/users/user");
   files.nodes["/real/home/documents"] = files.nodes.at("/users/user/documents");
 
   const auto went = Went(files, "~/documents");
@@ -189,7 +189,7 @@ void TestAHomeFolderThatIsItselfAPathOfLinksStillContainsItsFolders() {
 }
 
 void TestAHomeFolderThatCannotBeResolvedIsTakenAsItIs() {
-  FileSystem files;
+  solibre::fileoperations::fakes::FileSystem files;
   Fill(files);
   files.failing["Resolve:/users/user"] = EACCES;
 
@@ -213,7 +213,7 @@ int main() {
   TestAPathThatIsNotAFolderOrIsGoneIsNoFolder();
   TestALinkIsFollowedToTheFolderItLeadsTo();
   TestALinkThatLeadsOutsideTheHomeFolderIsRefused();
-  TestAPathThatCannotBeResolvedOrDescribedIsNoFolder();
+  TestAPathThatCannotBeResolvedIsNoFolder();
   TestAHomeFolderThatIsItselfAPathOfLinksStillContainsItsFolders();
   TestAHomeFolderThatCannotBeResolvedIsTakenAsItIs();
   return check_status();

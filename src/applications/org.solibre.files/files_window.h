@@ -26,9 +26,11 @@
 #include <solibre/toolkit/window.h>
 // jscpd:ignore-end
 
+#include <solibre/file-operations/operations.h>
+#include <solibre/file-operations/places.h>
+#include <solibre/file-operations/ports.h>
 #include "browse/core/browser.h"
 #include "browse/core/files_ports.h"
-#include "browse/core/places.h"
 #include "browse/folder_view.h"
 #include "browse/list_selection.h"
 #include "browse/path_bar.h"
@@ -36,7 +38,6 @@
 #include "core/files_app.h"
 #include "core/keys.h"
 #include "core/menu_state.h"
-#include "core/operations.h"
 #include "core/system_ports.h"
 
 namespace solibre::files {
@@ -75,11 +76,10 @@ class FilesWindow {
   // Plain references that the owner gives.
   // NOLINTBEGIN(cppcoreguidelines-avoid-const-or-ref-data-members)
   struct Services {
-    FolderSource &folders;
-    Clock &clock;
-    FileSystem &files;
-    Operations &operations;
-    Places places;
+    fileoperations::FolderSource &folders;
+    fileoperations::Clock &clock;
+    fileoperations::Operations &operations;
+    fileoperations::Places places;
     /// Runs at the start of each handler (Q2); may be empty.
     std::function<void()> mark;
   };

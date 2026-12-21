@@ -3,6 +3,7 @@
 // The path bar over a `Browser`: a button for each crumb with `›` between, the
 // folders left out as a label, and a click that shows the crumb's folder and
 // tells the owner.
+#include <solibre/file-operations/places.h>
 #include "browse/path_bar.h"
 
 // jscpd:ignore-start (each test names the symbols it uses)
@@ -16,7 +17,6 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
 #include "browse/core/browser.h"
-#include "browse/core/places.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
 #include "fakes.h"
@@ -30,9 +30,9 @@ namespace {
 using solibre::display::NodeId;
 using solibre::display::SizeD;
 using solibre::display::Tree;
+using solibre::fileoperations::PlacesOf;
 using solibre::files::Browser;
 using solibre::files::PathBar;
-using solibre::files::PlacesOf;
 using solibre::files::testing::ButtonHolding;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::FakeRowSelection;
@@ -163,8 +163,8 @@ void TestAClickOnACrumbShowsItsFolderAndTellsTheOwner() {
       [&rig] { ClickNode(rig, ButtonHolding(SceneOf(rig), "documents")); });
   rig.Loop().Then([&rig] {
     Expect(rig.navigated == 1);
-    const std::string trash =
-        solibre::files::TrashItems(solibre::files::PlacesOf(kHome));
+    const std::string trash = solibre::fileoperations::TrashItems(
+        solibre::fileoperations::PlacesOf(kHome));
     rig.folders.Set(trash, {});
     Expect(rig.browser.ShowFolder(trash));
     rig.bar.Refresh();

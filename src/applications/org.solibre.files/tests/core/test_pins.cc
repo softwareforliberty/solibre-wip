@@ -3,6 +3,8 @@
 // The pinned folders' rules: which folders may be pinned, the cap of 16 and of
 // 1,024 bytes a path, unpinning, and how the pins follow a folder that Files
 // renames or moves to the Trash, each sent to the store as a request.
+#include <solibre/file-operations/entry_texts.h>
+#include <solibre/file-operations/places.h>
 #include "core/pins.h"
 
 #include <functional>
@@ -12,25 +14,21 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "browse/core/files_ports.h"
-#include "browse/core/listing.h"
-#include "browse/core/places.h"
-#include "core/failure.h"
 #include "fakes.h"
 
 // The limits are the spec's own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,bugprone-unchecked-optional-access,readability-magic-numbers)
 namespace {
 
+using solibre::fileoperations::PlacesOf;
 using solibre::files::PinRefusal;
 using solibre::files::Pins;
-using solibre::files::PlacesOf;
-using solibre::files::Reason;
 using solibre::files::fakes::PinStore;
 using solibre::testing::Expect;
 
 using Paths = std::vector<std::string>;
 
-const solibre::files::Places kPlaces = PlacesOf("/users/user");
+const solibre::fileoperations::Places kPlaces = PlacesOf("/users/user");
 
 void TestThePinsStartAsTheStoreHoldsThem() {
   PinStore store;
@@ -89,11 +87,11 @@ void TestOnly16FoldersMayBePinned() {
   Pins pins(store, kPlaces);
   Expect(pins.CanAdd("/users/user/last"));
 
-  Expect(!pins.Add("/users/user/last"));
+  Expect(pins.Add("/users/user/last").has_value());
 
   Expect(pins.List().size() == 16);
   Expect(!pins.CanAdd("/users/user/more"));
-  Expect(!pins.Add("/users/user/more"));
+  Expect(pins.Add("/users/user/more").has_value());
   Expect(pins.List().size() == 16);
 }
 
@@ -104,7 +102,7 @@ void TestAddSendsPinAndTheFolderIsTheLast() {
 
   const auto failure = pins.Add("/users/user/b");
 
-  Expect(!failure);
+  Expect(failure.has_value());
   Expect(store.requests == Paths{"pin /users/user/b"});
   Expect(pins.List() == Paths{"/users/user/a", "/users/user/b"});
 }
@@ -115,7 +113,7 @@ void TestAddOfAFolderThatMayNotBePinnedSendsNothing() {
 
   const auto failure = pins.Add("/users/user/desktop");
 
-  Expect(!failure);
+  Expect(failure.has_value());
   Expect(pins.List().empty());
   Expect(store.requests.empty());
 }
@@ -128,13 +126,13 @@ void TestAnInvalidPathRefusalGivesTheOver1024BytesFailure() {
   Expect(pins.CanAdd(too_long));
   store.refusal = PinRefusal::kInvalidPath;
 
-  const auto failure = pins.Add(too_long);
+  const auto refused = pins.Add(too_long);
 
   Expect(pins.List().empty());
-  Expect(failure.has_value() && failure->reason == Reason::kPinTooLong);
-  Expect(failure.has_value() &&
-         failure->name == solibre::files::DisplayName(
-                              std::string(1024 - 12 - 1, 'a') + "bc"));
+  Expect(!refused.has_value());
+  Expect(!refused.has_value() &&
+         refused.error().name == solibre::fileoperations::DisplayName(
+                                     std::string(1024 - 12 - 1, 'a') + "bc"));
 }
 
 void TestAFullRefusalGivesNoFailure() {
@@ -142,7 +140,7 @@ void TestAFullRefusalGivesNoFailure() {
   Pins pins(store, kPlaces);
   store.refusal = PinRefusal::kFull;
 
-  Expect(!pins.Add("/users/user/a"));
+  Expect(pins.Add("/users/user/a").has_value());
   Expect(pins.List().empty());
 }
 

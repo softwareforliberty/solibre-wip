@@ -2,6 +2,8 @@
 //
 // What the Properties window shows of an entry: its title and rows, and a
 // folder's count read as the folder list reads it.
+#include <solibre/file-operations/places.h>
+#include <solibre/file-operations/ports.h>
 #include "core/properties.h"
 
 #include <optional>
@@ -10,18 +12,16 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../libraries/org.solibre.file-operations/tests/support/fakes.h"
 #include "../render/fakes.h"
-#include "browse/core/files_ports.h"
-#include "browse/core/places.h"
-#include "fakes.h"
 
 // The sizes and the errno are the cases' own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
-namespace fakes = solibre::files::fakes;
-using solibre::files::Kind;
-using solibre::files::PlacesOf;
+namespace fakes = solibre::fileoperations::fakes;
+using solibre::fileoperations::Kind;
+using solibre::fileoperations::PlacesOf;
 using solibre::files::PropertiesOf;
 using solibre::files::PropertiesView;
 using solibre::files::testing::Document;
@@ -107,7 +107,7 @@ void TestTheHomeFoldersCountAtTheCapAndWithNoLibraryRow() {
   fakes::FileSystem disk;
   FakeFolders folders;
   disk.AddFolders(kHome + "/library");
-  std::vector<solibre::files::Entry> entries = Numbered(9999);
+  std::vector<solibre::fileoperations::Entry> entries = Numbered(9999);
   entries.push_back(Folder("library"));
   folders.Set(kHome, entries);
 

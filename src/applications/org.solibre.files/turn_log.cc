@@ -1,12 +1,11 @@
 #include "turn_log.h"
+#include <solibre/file-operations/ports.h>
 
 #include <cstdint>
 #include <string>
 #include <utility>
 
 #include <solibre/toolkit/application.h>
-
-#include "browse/core/files_ports.h"
 
 namespace solibre::files {
 
@@ -17,7 +16,8 @@ constexpr std::uint64_t kSlowTurnMs = 100;
 
 }  // namespace
 
-TurnLog::TurnLog(toolkit::Application &application, Clock &clock, Say say)
+TurnLog::TurnLog(toolkit::Application &application,
+                 fileoperations::Clock &clock, Say say)
     : application_(&application), clock_(&clock), say_(std::move(say)) {}
 
 void TurnLog::Mark() {

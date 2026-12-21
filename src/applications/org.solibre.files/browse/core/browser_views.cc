@@ -2,6 +2,8 @@
 // and filter, its own refresh, the path bar's crumbs (every folder, the bar
 // eliding), the counts of folders and the pinned folders (files-app R14, R20 to
 // R22, R24, R27, R30). The folder, history and selection are in browser.cc.
+// jscpd:ignore-start (a file names the headers it uses, as the include check
+// asks)
 #include <algorithm>
 #include <cstddef>
 #include <filesystem>
@@ -11,10 +13,15 @@
 #include <utility>
 #include <vector>
 
+#include <solibre/file-operations/entry_texts.h>
+#include <solibre/file-operations/path_text.h>
+#include <solibre/file-operations/places.h>
+#include <solibre/file-operations/ports.h>
 #include "browser.h"
 #include "files_ports.h"
 #include "listing.h"
-#include "places.h"
+#include "sidebar.h"
+// jscpd:ignore-end
 
 namespace solibre::files {
 
@@ -55,16 +62,16 @@ void Browser::Reload(const std::optional<std::string> &select) {
 
 void Browser::Follow(const std::string &from, const std::string &to) {
   for (std::string &path : history_) {
-    if (AtOrBelow(path, from)) {
+    if (fileoperations::AtOrBelow(path, from)) {
       path = Moved(path, from, to);
     }
   }
 }
 
 void Browser::Leave(const std::string &folder, const std::string &to) {
-  const bool shown_left = AtOrBelow(Path(), folder);
+  const bool shown_left = fileoperations::AtOrBelow(Path(), folder);
   for (std::string &path : history_) {
-    if (AtOrBelow(path, folder)) {
+    if (fileoperations::AtOrBelow(path, folder)) {
       path = to;
     }
   }
@@ -75,7 +82,8 @@ void Browser::Leave(const std::string &folder, const std::string &to) {
 
 std::vector<Crumb> Browser::Crumbs() const {
   const bool trash = ShowsTrash();
-  const std::string root = trash ? TrashItems(places_) : places_.home;
+  const std::string root =
+      trash ? fileoperations::TrashItems(places_) : places_.home;
   std::vector<Crumb> crumbs{
       {.label = trash ? "Trash" : "Home", .folder = root}};
   std::string folder = root;
@@ -86,8 +94,9 @@ std::vector<Crumb> Browser::Crumbs() const {
   while (start < below.size()) {
     const std::size_t end = std::min(below.find('/', start), below.size());
     folder += '/' + below.substr(start, end - start);
-    crumbs.push_back({.label = DisplayName(below.substr(start, end - start)),
-                      .folder = folder});
+    crumbs.push_back(
+        {.label = fileoperations::DisplayName(below.substr(start, end - start)),
+         .folder = folder});
     start = end + 1;
   }
   return crumbs;
@@ -98,7 +107,7 @@ std::string Browser::CountText(std::size_t row) {
     return {};
   }
   const Row &entry = shown_->RowAt(row);
-  if (entry.kind != Kind::kFolder) {
+  if (entry.kind != fileoperations::Kind::kFolder) {
     return {};
   }
   const auto found = counts_.find(entry.name);
@@ -107,8 +116,8 @@ std::string Browser::CountText(std::size_t row) {
   }
   const auto counted =
       source_->Count((std::filesystem::path(Path()) / entry.name).string(),
-                     options_.hidden, kMostEntries);
-  std::string text = files::CountText(counted);
+                     options_.hidden, fileoperations::kMostEntries);
+  std::string text = fileoperations::CountText(counted);
   counts_.emplace(entry.name, text);
   return text;
 }

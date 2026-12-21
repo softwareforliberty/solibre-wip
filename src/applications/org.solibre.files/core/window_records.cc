@@ -1,4 +1,10 @@
 #include "window_records.h"
+// jscpd:ignore-start (a file names the headers it uses, as the include check
+// asks)
+#include <solibre/file-operations/entry_texts.h>
+#include <solibre/file-operations/path_text.h>
+#include <solibre/file-operations/places.h>
+#include <solibre/file-operations/ports.h>
 
 #include <algorithm>
 #include <cstddef>
@@ -6,25 +12,24 @@
 #include <utility>
 #include <vector>
 
-#include "browse/core/files_ports.h"
 #include "browse/core/listing.h"
-#include "browse/core/places.h"
 #include "files_app.h"
-#include "path_text.h"
 #include "system_ports.h"
+// jscpd:ignore-end
 
 namespace solibre::files {
 
-WindowRecords::WindowRecords(WindowStore &store, Places places)
+WindowRecords::WindowRecords(WindowStore &store, fileoperations::Places places)
     : store_(&store), places_(std::move(places)), kept_(store.Load()) {}
 
-bool WindowRecords::ShowsFolder(FileSystem &files,
+bool WindowRecords::ShowsFolder(fileoperations::FileSystem &files,
                                 const std::string &path) const {
-  if (!IsPlain(path) || !AtOrBelow(path, places_.home)) {
+  if (!fileoperations::IsPlain(path) ||
+      !fileoperations::AtOrBelow(path, places_.home)) {
     return false;
   }
   const auto described = files.Describe(path);
-  return described && described->entry.kind == Kind::kFolder;
+  return described && described->entry.kind == fileoperations::Kind::kFolder;
 }
 
 WindowRecord WindowRecords::Fresh() const {
@@ -34,7 +39,8 @@ WindowRecord WindowRecords::Fresh() const {
           .hidden = false};
 }
 
-std::vector<WindowRecord> WindowRecords::Start(FileSystem &files) {
+std::vector<WindowRecord> WindowRecords::Start(
+    fileoperations::FileSystem &files) {
   pending_ = kept_;
   pending_.resize(std::min(pending_.size(), kMostWindowRecords));
   for (WindowRecord &record : pending_) {
@@ -73,7 +79,7 @@ void WindowRecords::Changed(WindowId window, WindowRecord record) {
     return;
   }
   if (record.folder.size() > kMostRecordedBytes ||
-      Printable(record.folder) != record.folder) {
+      fileoperations::Printable(record.folder) != record.folder) {
     record.folder = places_.home;
   }
   found->second = std::move(record);

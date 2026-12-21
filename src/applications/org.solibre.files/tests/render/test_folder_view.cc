@@ -3,6 +3,9 @@
 // Files' folder list as a view of its own: a sidebar and a content column over
 // a `Browser`, which tells its owner of a document's activation, takes the
 // keys its owner hands it, and shows its icons from the folder it is given.
+#include <solibre/file-operations/places.h>
+#include <solibre/file-operations/ports.h>
+#include "browse/core/sidebar.h"
 #include "browse/folder_view.h"
 
 // jscpd:ignore-start (each test names the symbols it uses)
@@ -20,9 +23,7 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
 #include "browse/core/browser.h"
-#include "browse/core/files_ports.h"
 #include "browse/core/listing.h"
-#include "browse/core/places.h"
 #include "browse/list_selection.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
@@ -46,10 +47,10 @@ using solibre::display::NodeId;
 using solibre::display::SizeD;
 namespace app = solibre::display::protocol::app;
 using solibre::display::Tree;
+using solibre::fileoperations::PlacesOf;
 using solibre::files::Browser;
 using solibre::files::FolderView;
 using solibre::files::ListSelection;
-using solibre::files::PlacesOf;
 using solibre::files::testing::ButtonHolding;
 using solibre::files::testing::ButtonOf;
 using solibre::files::testing::Document;
@@ -256,7 +257,8 @@ void TestTheSidebarHoldsTheSevenPlacesAndFillsTheShownOne() {
   });
   rig.Loop().Then([&rig] {
     NodeId before = 0;
-    for (std::size_t place = 0; place < solibre::files::kPlaces; ++place) {
+    for (std::size_t place = 0; place < solibre::fileoperations::kPlaces;
+         ++place) {
       const std::string name = solibre::files::PlaceName(place);
       const NodeId button = ButtonHolding(SceneOf(rig), name);
       Expect(button > before);
@@ -350,7 +352,7 @@ void TestRowsShowTheModifiedColumnAndFolderCounts() {
   Rig rig(kIcons, {.modified_column = true});
   rig.Loop().Then([&rig] {
     rig.folders.Set(kHome + "/desktop", {Document("a", 1), Document("b", 2)});
-    auto entries = std::vector<solibre::files::Entry>{
+    auto entries = std::vector<solibre::fileoperations::Entry>{
         Folder("desktop"), Document("notes.txt", 1500)};
     entries.at(1).modified = 86400 + 9 * 3600 + 30 * 60;
     rig.folders.Set(kHome, entries);
@@ -375,10 +377,11 @@ void TestRowsShowTheModifiedColumnAndFolderCounts() {
 void TestTheMessagesTakeTheListsPlace() {
   Rig rig;
   rig.Loop().Then([&rig] {
-    rig.folders.Set(solibre::files::TrashItems(solibre::files::PlacesOf(kHome)),
+    rig.folders.Set(solibre::fileoperations::TrashItems(
+                        solibre::fileoperations::PlacesOf(kHome)),
                     {});
-    Expect(rig.browser.ShowFolder(
-        solibre::files::TrashItems(solibre::files::PlacesOf(kHome))));
+    Expect(rig.browser.ShowFolder(solibre::fileoperations::TrashItems(
+        solibre::fileoperations::PlacesOf(kHome))));
     rig.view.Refresh();
     rig.joined.application.Post([] {});
   });
@@ -415,8 +418,8 @@ bool InScrollView(const Tree &scene, NodeId node) {
 void TestTheSidebarHoldsPinsAndTheTrashInAScrollView() {
   Rig rig(kIcons, {.trash_place = true});
   rig.Loop().Then([&rig] {
-    const std::string trash =
-        solibre::files::TrashItems(solibre::files::PlacesOf(kHome));
+    const std::string trash = solibre::fileoperations::TrashItems(
+        solibre::fileoperations::PlacesOf(kHome));
     rig.folders.Set(trash, {});
     rig.folders.Set(kHome + "/projects", {Document("x", 1)});
     rig.browser.SetPins({kHome + "/projects"});

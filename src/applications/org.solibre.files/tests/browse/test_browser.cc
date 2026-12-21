@@ -3,7 +3,10 @@
 // One Files window's folder, history and selection: clicks with their counts,
 // keys, the sidebar's places, Back and Forward, the home folder as the top, and
 // what takes the list's place when a folder can't be read or is empty.
+#include <solibre/file-operations/places.h>
+#include <solibre/file-operations/ports.h>
 #include "browse/core/browser.h"
+#include "browse/core/sidebar.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -17,22 +20,20 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../render/fakes.h"
-#include "browse/core/files_ports.h"
 #include "browse/core/listing.h"
-#include "browse/core/places.h"
 
 // The times, rows and counts are the spec's own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::fileoperations::Entry;
+using solibre::fileoperations::Kind;
+using solibre::fileoperations::kPlaces;
+using solibre::fileoperations::PlacePath;
+using solibre::fileoperations::PlacesOf;
 using solibre::files::Activation;
 using solibre::files::Browser;
-using solibre::files::Entry;
-using solibre::files::Kind;
-using solibre::files::kPlaces;
 using solibre::files::PlaceName;
-using solibre::files::PlacePath;
-using solibre::files::PlacesOf;
 using solibre::files::Row;
 using solibre::files::testing::FakeFolders;
 using solibre::files::testing::FakeRowSelection;

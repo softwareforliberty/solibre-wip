@@ -7,30 +7,15 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <expected>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
-#include "files_ports.h"
+#include <solibre/file-operations/ports.h>
 
 namespace solibre::files {
-
-/// The `…` that cuts a name or leaves out crumbs, and the `—` of a size, a
-/// date or a count that can't be read.
-inline constexpr std::string_view kEllipsis = "\xE2\x80\xA6";
-inline constexpr std::string_view kDash = "\xE2\x80\x94";
-
-/// The folder of the home folder that is hidden whatever its name.
-inline constexpr std::string_view kHiddenHomeFolder = "library";
-
-/// A folder's entry count as the folder list and Properties show it: `1 item`,
-/// `<n> items`, `10,000+ items` over the cap, or `—` when it can't be read
-/// (R27).
-[[nodiscard]] std::string CountText(
-    const std::expected<std::size_t, int> &count);
 
 /// A row of the list.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
@@ -48,7 +33,7 @@ struct Row {
   std::string modified_text;
   /// The name of the row's icon: `folder`, `document` or one of the kinds'.
   std::string icon;
-  Kind kind = Kind::kOther;
+  fileoperations::Kind kind = fileoperations::Kind::kOther;
   std::uint64_t size = 0;
   std::optional<std::int64_t> modified = std::nullopt;
   /// Whether the entry is a hidden one: a name starting with a dot, or the
@@ -70,7 +55,7 @@ class Listing {
   /// order read, with its kind, icon and texts. An entry with no name is
   /// dropped. `home_folder` is whether the folder is the home folder, whose
   /// `library` is hidden.
-  Listing(std::vector<Entry> entries, bool home_folder);
+  Listing(std::vector<fileoperations::Entry> entries, bool home_folder);
 
   /// Every entry kept, in the order read.
   [[nodiscard]] const std::vector<Row> &Rows() const { return rows_; }
@@ -133,30 +118,6 @@ class Arrangement {
 /// reversed when descending. A cut listing ends with the row of more items.
 [[nodiscard]] Arrangement Arrange(std::shared_ptr<const Listing> listing,
                                   const ViewOptions &options);
-
-/// A size as Files writes it: `<n> bytes` (`1 byte`), or one decimal, rounded
-/// half up, of the first of KB, MB, GB and TB (powers of 1,000) that keeps it
-/// below `1000.0`, or of TB.
-[[nodiscard]] std::string SizeText(std::uint64_t bytes);
-
-/// A time of day, seconds since the epoch, as `YYYY-MM-DD HH:MM` in UTC.
-[[nodiscard]] std::string DateText(std::int64_t seconds);
-
-/// As `DateText`, with the seconds and the zone: `2026-12-14 09:30:05 UTC`.
-[[nodiscard]] std::string LongDateText(std::int64_t seconds);
-
-/// `name` as valid UTF-8: each byte that isn't part of a valid sequence is
-/// U+FFFD.
-[[nodiscard]] std::string Printable(std::string_view name);
-
-/// `name` as a title or a toolbar shows it: `Printable`, then, when that is
-/// over 128 bytes, cut at the last character boundary within 125 bytes and
-/// ended with `…`.
-[[nodiscard]] std::string DisplayName(std::string_view name);
-
-/// `text` with its ASCII letters lowered, which is how the search and the
-/// filter compare.
-std::string Lowered(std::string_view text);
 
 }  // namespace solibre::files
 

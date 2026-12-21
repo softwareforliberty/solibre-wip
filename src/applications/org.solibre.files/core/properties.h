@@ -8,8 +8,9 @@
 #include <string>
 #include <vector>
 
+#include <solibre/file-operations/places.h>
+#include <solibre/file-operations/ports.h>
 #include "browse/core/files_ports.h"
-#include "browse/core/places.h"
 #include "system_ports.h"
 #include "texts.h"
 
@@ -29,8 +30,8 @@ struct PropertiesView {
 /// when it shows it; `hidden` is the window's hidden setting, which a folder's
 /// count follows, the home folder's `library` included.
 [[nodiscard]] std::optional<PropertiesView> PropertiesOf(
-    const Places &places, FileSystem &files, FolderSource &folders,
-    const std::string &path, bool hidden,
+    const fileoperations::Places &places, fileoperations::FileSystem &files,
+    fileoperations::FolderSource &folders, const std::string &path, bool hidden,
     const std::optional<std::string> &row_kind_text);
 
 }  // namespace solibre::files

@@ -1,4 +1,5 @@
 #include "run_spreadsheet.h"
+#include <solibre/file-operations/ports.h>
 
 // jscpd:ignore-start (a source names the headers it uses, as its header does)
 #include <memory>
@@ -10,7 +11,6 @@
 #include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/run.h>
 
-#include "browse/core/files_ports.h"
 #include "browse/folder_chooser.h"
 #include "sheet_document.h"
 // jscpd:ignore-end
@@ -36,7 +36,8 @@ toolkit::DocumentOptions SpreadsheetOptions() {
 }  // namespace
 
 int RunSpreadsheet(toolkit::Application &application,
-                   toolkit::DocumentFiles &files, files::FolderSource &folders,
+                   toolkit::DocumentFiles &files,
+                   fileoperations::FolderSource &folders,
                    const std::string &home, const std::string &icons,
                    toolkit::MemoryPort &memory, const toolkit::Say &say) {
   files::FolderChooser choosers(application, folders, home, icons);

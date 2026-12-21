@@ -9,6 +9,7 @@
 
 #include <solibre/toolkit/application.h>
 
+#include <solibre/file-operations/ports.h>
 #include "browse/core/files_ports.h"
 
 namespace solibre::files {
@@ -20,7 +21,8 @@ class TurnLog {
 
   /// A turn of 100 ms or more is said as `files: turn <n> ms`. The three
   /// outlive it.
-  TurnLog(toolkit::Application &application, Clock &clock, Say say);
+  TurnLog(toolkit::Application &application, fileoperations::Clock &clock,
+          Say say);
   TurnLog(const TurnLog &) = delete;
   TurnLog &operator=(const TurnLog &) = delete;
   TurnLog(TurnLog &&) = delete;
@@ -35,7 +37,7 @@ class TurnLog {
   void End();
 
   toolkit::Application *application_;
-  Clock *clock_;
+  fileoperations::Clock *clock_;
   Say say_;
   bool started_ = false;
   std::uint64_t start_ms_ = 0;

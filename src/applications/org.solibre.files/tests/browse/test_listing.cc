@@ -3,45 +3,40 @@
 // What a folder's listing shows: the entries left out, their order, their kinds
 // and sizes as text, the 10,000 cap, and the names as Files shows them; and the
 // kinds, icons and dates of an entry.
+// jscpd:ignore-start (a file names the headers it uses, as the include check
+// asks)
 #include "../render/fakes.h"
 #include "browse/core/listing.h"
 
 #include <cstddef>
 #include <cstdint>
-#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include <solibre/file-operations/ports.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
-#include "browse/core/files_ports.h"
+// jscpd:ignore-end
 
 // The sizes, counts and byte values are the spec's own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::fileoperations::Entry;
+using solibre::fileoperations::Kind;
 using solibre::files::Arrange;
 using solibre::files::Arrangement;
-using solibre::files::DateText;
-using solibre::files::DisplayName;
-using solibre::files::Entry;
-using solibre::files::Kind;
 using solibre::files::Listing;
-using solibre::files::LongDateText;
-using solibre::files::Printable;
 using solibre::files::Row;
-using solibre::files::SizeText;
 using solibre::files::ViewOptions;
 using solibre::files::testing::Numbered;
 using solibre::testing::Expect;
 
 constexpr const char *kReplacement = "\xEF\xBF\xBD";
-constexpr const char *kEllipsis = "\xE2\x80\xA6";
 constexpr const char *kDash = "\xE2\x80\x94";
-constexpr const char *kEuro = "\xE2\x82\xAC";
 
 Entry Make(std::string name, Kind kind = Kind::kDocument,
            std::uint64_t size = 0) {
@@ -70,50 +65,6 @@ Names NamesOf(const Arrangement &shown) {
     names.push_back(shown.RowAt(at).name);
   }
   return names;
-}
-
-std::string Repeated(const std::string &text, std::size_t count) {
-  std::string result;
-  for (std::size_t each = 0; each < count; ++each) {
-    result += text;
-  }
-  return result;
-}
-
-void TestASizeBelow1000ReadsInBytes() {
-  Expect(SizeText(0) == "0 bytes");
-  Expect(SizeText(1) == "1 byte");
-  Expect(SizeText(2) == "2 bytes");
-  Expect(SizeText(999) == "999 bytes");
-}
-
-void TestASizeFrom1000IsOneDecimalOfTheFirstUnitBelow1000() {
-  Expect(SizeText(1000) == "1.0 KB");
-  Expect(SizeText(1500) == "1.5 KB");
-  Expect(SizeText(1000000) == "1.0 MB");
-  Expect(SizeText(2500000) == "2.5 MB");
-  Expect(SizeText(1000000000) == "1.0 GB");
-  Expect(SizeText(1000000000000) == "1.0 TB");
-}
-
-void TestARoundedSizeThatReaches1000MovesUpAUnit() {
-  Expect(SizeText(999949) == "999.9 KB");
-  Expect(SizeText(999950) == "1.0 MB");
-  Expect(SizeText(999999) == "1.0 MB");
-  Expect(SizeText(999999999) == "1.0 GB");
-}
-
-void TestATenthRoundsHalfUp() {
-  Expect(SizeText(1049) == "1.0 KB");
-  Expect(SizeText(1050) == "1.1 KB");
-  Expect(SizeText(1149) == "1.1 KB");
-  Expect(SizeText(1150) == "1.2 KB");
-}
-
-void TestTerabytesHaveNoUnitAboveThemEvenForTheLargestSize() {
-  Expect(SizeText(1000000000000000) == "1000.0 TB");
-  Expect(SizeText(std::numeric_limits<std::uint64_t>::max()) ==
-         "18446744.1 TB");
 }
 
 void TestDotNamesAreLeftOut() {
@@ -253,71 +204,6 @@ void TestARowsNameIsNotCutOnlyReplaced() {
   Expect(RowAt(listing, 0).shown == name);
 }
 
-void TestAValidNameIsShownAsItIs() {
-  const std::string name = std::string("\xC3\xA9") + kEuro + "\xF0\x9F\x98\x80";
-
-  Expect(Printable("plain.txt") == "plain.txt");
-  Expect(Printable(name) == name);
-  Expect(Printable("").empty());
-}
-
-void TestEachByteOutsideValidUtf8IsOneReplacement() {
-  const std::string one = kReplacement;
-
-  // A lone byte, a continuation with no start, and a start with none after it.
-  Expect(Printable("\xFF") == one);
-  Expect(Printable("\x80") == one);
-  Expect(Printable("a\xC3") == "a" + one);
-  // A cut three-byte character is two bad bytes.
-  Expect(Printable("\xE2\x82") == one + one);
-  // The overlong forms of NUL and of `/`.
-  Expect(Printable("\xC0\x80") == one + one);
-  Expect(Printable("\xC0\xAF") == one + one);
-  // A surrogate, and a code point past U+10FFFF.
-  Expect(Printable("\xED\xA0\x80") == Repeated(one, 3));
-  Expect(Printable("\xF4\x90\x80\x80") == Repeated(one, 4));
-  // A bad byte does not take the good character after it.
-  Expect(Printable("\xE2\xE2\x82\xAC") == one + kEuro);
-}
-
-void TestANameOf128BytesIsNotCut() {
-  const std::string name(128, 'a');
-
-  Expect(DisplayName(name) == name);
-}
-
-void TestANameOver128BytesIsCutWithin125BytesAndEndsInAnEllipsis() {
-  const std::string name(129, 'a');
-
-  Expect(DisplayName(name) == std::string(125, 'a') + kEllipsis);
-  Expect(DisplayName(name).size() == 128);
-}
-
-void TestTheCutIsAtACharacterBoundary() {
-  // A three-byte character over bytes 124 to 126 does not fit in 125 bytes.
-  const std::string over = std::string(124, 'a') + kEuro + "bbbb";
-  Expect(DisplayName(over) == std::string(124, 'a') + kEllipsis);
-  // One that ends at byte 125 stays whole.
-  const std::string fits = std::string(122, 'a') + kEuro + "bbbbbbb";
-  Expect(DisplayName(fits) == std::string(122, 'a') + kEuro + kEllipsis);
-}
-
-void TestANameThatBecomesOver128BytesAfterReplacementIsCutAfterIt() {
-  // 43 bad bytes are 43 bytes raw and 129 once each is U+FFFD: 41 of them
-  // fit in 125 bytes.
-  const std::string shown = DisplayName(std::string(43, '\xFF'));
-
-  Expect(shown == Repeated(kReplacement, 41) + kEllipsis);
-  Expect(shown.size() == 126);
-}
-
-void TestANameThatIs128BytesAfterReplacementIsNotCut() {
-  // 42 bad bytes are 126 bytes once replaced.
-  const std::string shown = DisplayName(std::string(42, '\xFF'));
-
-  Expect(shown == Repeated(kReplacement, 42));
-}
-
 // Kinds and icons by extension (R25), the Kinds table.
 std::string KindOfName(const std::string &name) {
   return RowAt(Arranged({Make(name)}), 0).kind_text;
@@ -372,18 +258,6 @@ void TestOnlyARegularFilesKindComesFromItsExtension() {
   Expect(RowAt(shown, 2).kind_text == "Other");
 }
 
-void TestADateIsInUtcToTheMinute() {
-  Expect(DateText(1797240605) == "2026-12-14 09:30");
-  Expect(DateText(0) == "1970-01-01 00:00");
-  Expect(DateText(1709251199) == "2024-02-29 23:59");
-  Expect(DateText(-1) == "1969-12-31 23:59");
-}
-
-void TestALongDateAddsSecondsAndUtc() {
-  Expect(LongDateText(1797240605) == "2026-12-14 09:30:05 UTC");
-  Expect(LongDateText(-1) == "1969-12-31 23:59:59 UTC");
-}
-
 void TestARowShowsItsModifiedTimeOrADashWhenItCantBeRead() {
   Entry read = Make("read");
   read.modified = 1797240605;
@@ -428,11 +302,6 @@ void TestAnEmptyNameIsNotKept() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
-  TestASizeBelow1000ReadsInBytes();
-  TestASizeFrom1000IsOneDecimalOfTheFirstUnitBelow1000();
-  TestARoundedSizeThatReaches1000MovesUpAUnit();
-  TestATenthRoundsHalfUp();
-  TestTerabytesHaveNoUnitAboveThemEvenForTheLargestSize();
   TestDotNamesAreLeftOut();
   TestAnEmptyNameIsLeftOut();
   TestFoldersComeFirstThenTheRestEachByName();
@@ -446,19 +315,10 @@ int main() {
   TestAFolderOfOnlyDotNamesBeyondTheCapShowsJustTheMoreRow();
   TestARowKeepsTheEntrysOwnNameAndShowsItAsValidUtf8();
   TestARowsNameIsNotCutOnlyReplaced();
-  TestAValidNameIsShownAsItIs();
-  TestEachByteOutsideValidUtf8IsOneReplacement();
-  TestANameOf128BytesIsNotCut();
-  TestANameOver128BytesIsCutWithin125BytesAndEndsInAnEllipsis();
-  TestTheCutIsAtACharacterBoundary();
-  TestANameThatBecomesOver128BytesAfterReplacementIsCutAfterIt();
-  TestANameThatIs128BytesAfterReplacementIsNotCut();
   TestARegularFilesKindAndIconComeFromItsExtension();
   TestExtensionsAreComparedWithoutCaseAndByTheLastDot();
   TestAFileWithNoListedExtensionStaysADocument();
   TestOnlyARegularFilesKindComesFromItsExtension();
-  TestADateIsInUtcToTheMinute();
-  TestALongDateAddsSecondsAndUtc();
   TestARowShowsItsModifiedTimeOrADashWhenItCantBeRead();
   TestAListingKeepsHiddenEntriesAndTellsThemApart();
   TestLibraryIsHiddenOnlyInTheHomeFolder();

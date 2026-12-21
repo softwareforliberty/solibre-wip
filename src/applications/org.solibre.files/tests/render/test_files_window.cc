@@ -6,6 +6,7 @@
 // a selection restyles two rows in place, a click of count 2 opens
 // a folder, and the home, empty and error cases match their references, each
 // drawn after the window has shown another folder and come back.
+#include <solibre/file-operations/ports.h>
 #include "files_window.h"
 
 #include <array>
@@ -25,7 +26,6 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
 #include "../../../../services/org.solibre.display/tests/render/reference.h"
-#include "browse/core/files_ports.h"
 #include "command.h"
 #include "core/layout.h"
 #include "core/menu_state.h"
@@ -57,7 +57,7 @@ using solibre::display::testing::BoxFileLine;
 using solibre::display::testing::FolderToWrite;
 using solibre::display::testing::Image;
 using solibre::display::testing::MatchesReference;
-using solibre::files::Entry;
+using solibre::fileoperations::Entry;
 // jscpd:ignore-start (each test names the symbols it uses)
 using solibre::files::Command;
 using solibre::files::FilesWindow;
@@ -1265,7 +1265,6 @@ void TestTheListsEndKeySelectsTheLastRowAndEndsTheMessage() {
 // names and ends the field.
 void TestGoToFolderShowsTheFolderItNames() {
   Rig rig;
-  rig.kit.files.AddFolders(kHome + "/music");
   OpenTheGoToField(rig);
   rig.Loop().Then([&rig] { PressText(rig, "/music"); });
   PressEnterAndWait(rig);

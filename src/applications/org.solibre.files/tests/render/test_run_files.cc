@@ -2,6 +2,7 @@
 //
 // Files' whole run over a fake platform: the line each failure says, the
 // window it opens, and the status, as the demo's run is tested.
+#include <solibre/file-operations/places.h>
 #include "run_files.h"
 
 // jscpd:ignore-start (each test names the symbols it uses)
@@ -14,11 +15,11 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../libraries/org.solibre.file-operations/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/api/harness.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/api/run_cases.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/fake_platform.h"
 #include "../core/fakes.h"
-#include "browse/core/places.h"
 #include "config_watch.h"
 #include "fakes.h"
 #include "files_main.h"
@@ -29,8 +30,9 @@
 namespace {
 
 namespace fakes = solibre::files::fakes;
+namespace fofakes = solibre::fileoperations::fakes;
 using solibre::display::protocol::app::CreateWindow;
-using solibre::files::PlacesOf;
+using solibre::fileoperations::PlacesOf;
 using solibre::files::Ports;
 using solibre::files::RunFiles;
 using solibre::files::testing::FakeClock;
@@ -56,8 +58,8 @@ RunOutcome RunTheFilesWatching(
     std::span<const solibre::config::WatchedConfig> configs) {
   FakeFolders folders;
   FakeClock clock;
-  fakes::FileSystem files;
-  fakes::TrashRecords records;
+  fofakes::FileSystem files;
+  fofakes::TrashRecords records;
   FakePins pins;
   fakes::WindowStore windows;
   RunOutcome outcome;

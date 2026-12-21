@@ -4,27 +4,37 @@
 #ifndef SOLIBRE_FILES_CORE_TEXTS_H_
 #define SOLIBRE_FILES_CORE_TEXTS_H_
 
+// jscpd:ignore-start (a file names the headers it uses, as the include check
+// asks)
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
 
-#include "browse/core/files_ports.h"
-#include "entry_names.h"
-#include "failure.h"
+#include <solibre/file-operations/entry_names.h>
+#include <solibre/file-operations/failure.h>
+#include <solibre/file-operations/ports.h>
+
+#include "go_to.h"
+#include "pins.h"
+// jscpd:ignore-end
 
 namespace solibre::files {
 
 /// The line of a rule a name breaks; `name` is the display name that
 /// `kTaken` names.
-[[nodiscard]] std::string RuleLine(NameRule rule, const std::string &name);
+[[nodiscard]] std::string RuleLine(fileoperations::NameRule rule,
+                                   const std::string &name);
 
 /// The line of a failure, with `<strerror>` as the system words the `errno`.
-[[nodiscard]] std::string FailureLine(const Failure &failure);
+[[nodiscard]] std::string FailureLine(const fileoperations::Failure &failure);
 
-/// `<n> items`, `1 item`.
-[[nodiscard]] std::string ItemsText(std::size_t count);
+/// The line of Go to Folder's refusal.
+[[nodiscard]] std::string GoToLine(const GoToRefusal &refusal);
+
+/// The line of the refusal of a pinned path over the most bytes.
+[[nodiscard]] std::string PinTooLongLine(const PinTooLong &refusal);
 
 /// The selected entry the status bar names.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
@@ -62,8 +72,8 @@ struct PropertyRow {
 /// `Kind` (as `kind_text`), `Size`, `Modified` and `Permissions`.
 /// `count_text` is a folder's count, as the folder list gives it.
 [[nodiscard]] std::vector<PropertyRow> PropertiesRows(
-    const std::string &path, const Entry &entry, const std::string &kind_text,
-    const std::string &count_text);
+    const std::string &path, const fileoperations::Entry &entry,
+    const std::string &kind_text, const std::string &count_text);
 
 /// The Empty Trash window's text (R10).
 [[nodiscard]] std::string EmptyTrashText(std::size_t count);

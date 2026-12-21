@@ -3,6 +3,8 @@
 // Each line of text Files' cores give: the rules and failures of Messages, the
 // status bar, the Properties window's title and rows, and the Empty Trash
 // window's text.
+// jscpd:ignore-start (a file names the headers it uses, as the include check
+// asks)
 #include "core/texts.h"
 
 #include <cerrno>
@@ -11,27 +13,33 @@
 #include <string>
 #include <vector>
 
+#include <solibre/file-operations/entry_names.h>
+#include <solibre/file-operations/failure.h>
+#include <solibre/file-operations/ports.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
-#include "browse/core/files_ports.h"
-#include "core/entry_names.h"
-#include "core/failure.h"
+#include "core/go_to.h"
+#include "core/pins.h"
+// jscpd:ignore-end
 
 // The sizes, times and modes are the spec's own examples.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::fileoperations::Entry;
+using solibre::fileoperations::Kind;
+using solibre::fileoperations::NameRule;
+using solibre::fileoperations::Reason;
 using solibre::files::EmptyTrashText;
-using solibre::files::Entry;
 using solibre::files::FailureLine;
-using solibre::files::ItemsText;
-using solibre::files::Kind;
-using solibre::files::NameRule;
+using solibre::files::GoToLine;
+using solibre::files::GoToReason;
 using solibre::files::PermissionsText;
+using solibre::files::PinTooLong;
+using solibre::files::PinTooLongLine;
 using solibre::files::PropertiesRows;
 using solibre::files::PropertiesTitle;
 using solibre::files::PropertyRow;
-using solibre::files::Reason;
 using solibre::files::RuleLine;
 using solibre::files::StatusSelection;
 using solibre::files::StatusText;
@@ -77,11 +85,17 @@ void TestTheRefusalsHaveTheirOwnLines() {
   Expect(Line(Reason::kSpecialFile, "a") ==
          "Couldn't duplicate a: it holds a special file");
   Expect(Line(Reason::kUndoChanged, "a") == "Couldn't undo: a has changed");
-  Expect(Line(Reason::kOutsideHome, "") ==
+}
+
+void TestGoToFolderRefusalsHaveTheirOwnLines() {
+  Expect(GoToLine({.reason = GoToReason::kOutsideHome, .path = ""}) ==
          "Files shows only folders in your home folder");
-  Expect(Line(Reason::kNoFolder, "/users/user/x") ==
+  Expect(GoToLine({.reason = GoToReason::kNoFolder, .path = "/users/user/x"}) ==
          "There's no folder at /users/user/x");
-  Expect(Line(Reason::kPinTooLong, "a") ==
+}
+
+void TestAPinPathThatIsTooLongNamesTheFolder() {
+  Expect(PinTooLongLine(PinTooLong{.name = "a"}) ==
          "Couldn't add a to the sidebar: its path is too long");
 }
 
@@ -90,12 +104,6 @@ void TestEmptyTrashCountsTheItemsItCouldNotDelete() {
          "Couldn't delete 1 item in the Trash");
   Expect(Line(Reason::kEmptyTrash, "", 0, 3) ==
          "Couldn't delete 3 items in the Trash");
-}
-
-void TestItemsAreCountedInTheSingularForOne() {
-  Expect(ItemsText(0) == "0 items");
-  Expect(ItemsText(1) == "1 item");
-  Expect(ItemsText(2) == "2 items");
 }
 
 void TestTheStatusBarGivesTheCountAndTheSizeOfTheDocuments() {
@@ -192,8 +200,9 @@ int main() {
   TestEachNameRuleHasItsLineInMessagesOrder();
   TestTheOperationsFailuresNameTheirVerbAndTheCause();
   TestTheRefusalsHaveTheirOwnLines();
+  TestGoToFolderRefusalsHaveTheirOwnLines();
+  TestAPinPathThatIsTooLongNamesTheFolder();
   TestEmptyTrashCountsTheItemsItCouldNotDelete();
-  TestItemsAreCountedInTheSingularForOne();
   TestTheStatusBarGivesTheCountAndTheSizeOfTheDocuments();
   TestTheStatusBarAddsTheSelectedEntry();
   TestTheModeIsGivenAsLettersAndOctal();

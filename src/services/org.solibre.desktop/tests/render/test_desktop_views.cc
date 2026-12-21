@@ -19,6 +19,7 @@
 #include <variant>
 #include <vector>
 
+#include <solibre/file-operations/ports.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../applications/org.solibre.files/tests/render/fakes.h"
@@ -26,7 +27,6 @@
 #include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
 #include "../../../org.solibre.display/tests/display-worker/core/fake_output.h"
 #include "../../../org.solibre.display/tests/render/reference.h"
-#include "browse/core/files_ports.h"
 #include "core/about_content.h"
 #include "core/frame.h"
 #include "core/layout.h"
@@ -61,7 +61,7 @@ using solibre::display::testing::FakeWorkerOutput;
 using solibre::display::testing::FolderToWrite;
 using solibre::display::testing::Image;
 using solibre::display::testing::MatchesReference;
-using solibre::files::Entry;
+using solibre::fileoperations::Entry;
 using solibre::files::FilesWindow;
 using solibre::testing::Expect;
 // jscpd:ignore-end
