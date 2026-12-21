@@ -7,19 +7,20 @@
 #include <solibre/toolkit/run.h>
 
 #include "browse/sys/folders.h"
-#include "browse/sys/pins_config.h"
+#include "browse/sys/pinned_places_store.h"
 #include "run_text_editor.h"
 
 int main() {
   solibre::toolkit::Application application;
   solibre::toolkit::SystemDocumentFiles files;
   solibre::files::SysFolders folders;
-  // The pinned folders of the sidebar config, which this app never waits for
-  // and only reads: the loop watches its descriptor.
-  solibre::files::ConfigPins pins = solibre::files::ConfigPins::Open();
+  // The pinned folders of the pinned-places service, which this app never waits
+  // for and only reads: the loop watches its descriptor.
+  solibre::files::PinnedPlacesStore pins =
+      solibre::files::PinnedPlacesStore::Open("text-editor: ");
   return solibre::texteditor::RunTextEditor(
       application, files, folders, pins,
-      {.name = "sidebar",
+      {.name = "pinned-places",
        .descriptor = pins.EventFd(),
        .dispatch = [&pins] { pins.Dispatch(); }},
       solibre::files::HomeFolder(), solibre::files::FilesBundleFolder(),

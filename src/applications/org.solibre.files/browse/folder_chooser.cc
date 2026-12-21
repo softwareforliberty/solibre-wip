@@ -86,20 +86,67 @@ toolkit::Row *AddButtonRow(toolkit::Container &column) {
   return &row;
 }
 
+}  // namespace
+
+// The windows open now, each of which asks to be told of a change in the
+// pinned folders while it is.
+class FolderChooser::OpenWindows {
+ public:
+  /// A window that is told of a change.
+  class Window {
+   public:
+    Window() = default;
+    Window(const Window &) = delete;
+    Window &operator=(const Window &) = delete;
+    Window(Window &&) = delete;
+    Window &operator=(Window &&) = delete;
+    virtual ~Window() = default;
+    virtual void PinsChanged() = 0;
+  };
+
+  void Add(Window &window) { windows_.push_back(&window); }
+  void Remove(const Window &window) { std::erase(windows_, &window); }
+  void PinsChanged() {
+    for (Window *window : windows_) {
+      window->PinsChanged();
+    }
+  }
+
+ private:
+  std::vector<Window *> windows_;
+};
+
+namespace {
+
 // One Save or Open window: Files' list of the shown folder, with the name
 // field of a Save and the button that answers it.
-class ChooserWindow final : public toolkit::FileChooser {
+class ChooserWindow final : public toolkit::FileChooser,
+                            public FolderChooser::OpenWindows::Window {
  public:
   ChooserWindow(toolkit::Application &application, FolderSource &source,
                 std::string home, std::string icons,
-                toolkit::ChooserAnswers &answers, FolderChooser::PinsNow pins)
+                toolkit::ChooserAnswers &answers, FolderChooser::PinsNow pins,
+                std::shared_ptr<FolderChooser::OpenWindows> open)
       : application_(&application),
         answers_(&answers),
         pins_(std::move(pins)),
+        open_(std::move(open)),
         home_(std::move(home)),
         browser_(PlacesOf(home_), source, selection_),
         view_(application, browser_, selection_, std::move(icons), {}, nullptr),
         bar_(application, browser_, [this] { view_.Refresh(); }) {}
+
+  ~ChooserWindow() override { open_->Remove(*this); }
+  ChooserWindow(const ChooserWindow &) = delete;
+  ChooserWindow &operator=(const ChooserWindow &) = delete;
+  ChooserWindow(ChooserWindow &&) = delete;
+  ChooserWindow &operator=(ChooserWindow &&) = delete;
+
+  // Shows the pinned folders as they are now.
+  void PinsChanged() override {
+    browser_.SetPins(pins_());
+    view_.RebuildSidebar();
+  }
 
   bool ShowSave(const std::string &name, const std::string &folder,
                 const std::string &path) override {
@@ -157,12 +204,14 @@ class ChooserWindow final : public toolkit::FileChooser {
     ShowStart(folder, path);
     view_.Refresh();
     UpdateAction();
+    open_->Add(*this);
     return true;
   }
 
   // A window that couldn't be built is closed with nothing answered: the
   // layer takes the false from `ShowSave` or `ShowOpen` as the window's escape.
   void Discard() {
+    open_->Remove(*this);
     window_->Close();
     window_ = nullptr;
     view_.Close();
@@ -286,6 +335,7 @@ class ChooserWindow final : public toolkit::FileChooser {
     if (window_ == nullptr) {
       return;
     }
+    open_->Remove(*this);
     window_->Close();
     window_ = nullptr;
     view_.Close();
@@ -303,6 +353,7 @@ class ChooserWindow final : public toolkit::FileChooser {
   toolkit::Application *application_;
   toolkit::ChooserAnswers *answers_;
   FolderChooser::PinsNow pins_;
+  std::shared_ptr<FolderChooser::OpenWindows> open_;
   std::string home_;
   ListSelection selection_;
   Browser browser_;
@@ -323,7 +374,8 @@ FolderChooser::FolderChooser(toolkit::Application &application,
       source_(&source),
       home_(std::move(home)),
       icons_(std::move(icons)),
-      pins_(std::move(pins)) {}
+      pins_(std::move(pins)),
+      open_(std::make_shared<OpenWindows>()) {}
 
 FolderChooser::FolderChooser(toolkit::Application &application,
                              FolderSource &source, std::string home,
@@ -334,8 +386,10 @@ FolderChooser::FolderChooser(toolkit::Application &application,
 std::unique_ptr<toolkit::FileChooser> FolderChooser::Make(
     toolkit::ChooserAnswers &answers) {
   return std::make_unique<ChooserWindow>(*application_, *source_, home_, icons_,
-                                         answers, pins_);
+                                         answers, pins_, open_);
 }
+
+void FolderChooser::PinsChanged() { open_->PinsChanged(); }
 
 }  // namespace solibre::files
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

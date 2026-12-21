@@ -643,12 +643,13 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # browse/'s sys layer names the built-in user's home folder from the user's
     # name, which the program takes from the same variable, and its files name
     # their own core/ from the folder browse/.
-    # It also opens the config library (files-app R19, R29), as the display
-    # core's edge does, so it takes the library's folder, its socket's name
-    # and, to link, the library's and the service kit's files.
+    # It also reaches the pinned-places service through the bundle's client
+    # library (pinned-folders R36), so it takes the library's folder, its
+    # socket's name and, to link, the library's, the generated codec's and the
+    # service kit's files.
     CXX_INCLUDES_files-browse := -I$(FILES_SRC_DIR)/browse \
-        -DSOLIBRE_BUILT_IN_USER='"$(BUILT_IN_USER)"' -I$(CONFIG_SRC_DIR) \
-        -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"'
+        -DSOLIBRE_BUILT_IN_USER='"$(BUILT_IN_USER)"' -I$(PINNED_PLACES_SRC_DIR) \
+        -DSOLIBRE_PINNED_PLACES_BUNDLE='"$(PINNED_PLACES_BUNDLE)"'
     # Files' system layer names its pure layer's files from Files' folder, and
     # the folder list's headers as browse/..., as the pure layer does; it opens
     # the config library for the remembered windows and reads the Trash's
@@ -790,7 +791,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(CXX_ALSO_KDL) $(wildcard $(SERVICE_KIT_SRC_DIR)/kit/*.cc) \
         $(wildcard $(CONFIG_SRC_DIR)/core/*.cc $(CONFIG_SRC_DIR)/sys/*.cc)
     CXX_ALSO_files-browse     := $(wildcard $(SERVICE_KIT_SRC_DIR)/kit/*.cc) \
-        $(wildcard $(CONFIG_SRC_DIR)/core/*.cc $(CONFIG_SRC_DIR)/sys/*.cc)
+        $(wildcard $(PINNED_PLACES_SRC_DIR)/core/*.cc \
+        $(PINNED_PLACES_SRC_DIR)/sys/*.cc) $(PROTOGEN_DIR)/pins.cc
     CXX_ALSO_display-drawing  := $(CXX_ALSO_KDL)
     CXX_ALSO_worker-core      = $(CXX_ALSO_KDL) \
         $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc
@@ -4566,7 +4568,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     FILES_OBJECTS     := $(patsubst $(FILES_SRC_DIR)/%.cc,$(FILES_WORK)/%.key,$(FILES_SOURCES))
     FILES_CXXFLAGS    := -I$(FILES_SRC_DIR) -I$(FILES_SRC_DIR)/browse -I$(TOOLKIT_SRC_DIR)/include \
         -I$(CONFIG_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) \
-        -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"' \
+        -I$(PINNED_PLACES_SRC_DIR) -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"' \
         -I$(OBJ)/include -DSOLIBRE_BUILT_IN_USER='"$(BUILT_IN_USER)"'
     FILES_FLAGS_FILE  := $(OBJ)/files-flags
     FILES_LINK_LIBS   ?= -nostdlib++ -lc++
@@ -4589,11 +4591,11 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     FILES_KEY := $(call stamped,files).key
     FILES_PROGRAM := $(FILES_WORK)/files
 
-    $(call stamped,files).key: $(FILES_OBJECTS) $(CONFIG_KEY) $(KDL_KEY) $(KIT_KEY) $(DIGESTS)/toolkit \
+    $(call stamped,files).key: $(FILES_OBJECTS) $(CONFIG_KEY) $(PINNED_PLACES_KEY) $(KDL_KEY) $(KIT_KEY) $(DIGESTS)/toolkit \
         $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(FILES_PROGRAM))
 	$(call program_link,$@,$(FILES_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
 		$(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
-		$(call library_ldflags,$(FILES_LINKS)) $(FILES_OBJECTS) $(CONFIG_LIB) $(KDL_LIB) $(KIT_LIB) \
+		$(call library_ldflags,$(FILES_LINKS)) $(FILES_OBJECTS) $(CONFIG_LIB) $(PINNED_PLACES_LIB) $(KDL_LIB) $(KIT_LIB) \
 		$(TOOLKIT_FILE) $(FILES_LINK_LIBS)
 
     $(call stamped,files): $(FILES_KEY) $(call missing,$(FILES_FILE))
@@ -4626,7 +4628,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     TEXT_EDITOR_CXXFLAGS := -I$(TEXT_EDITOR_SRC_DIR) -I$(FILES_SRC_DIR) \
         -I$(FILES_SRC_DIR)/browse -I$(TOOLKIT_SRC_DIR)/include \
         -I$(CONFIG_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) \
-        -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"' -I$(OBJ)/include
+        -I$(PINNED_PLACES_SRC_DIR) -I$(OBJ)/include
     TEXT_EDITOR_FLAGS_FILE := $(OBJ)/text-editor-flags
     TEXT_EDITOR_LINK_LIBS ?= -nostdlib++ -lc++
 
@@ -4648,11 +4650,11 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     TEXT_EDITOR_KEY := $(call stamped,text-editor).key
     TEXT_EDITOR_PROGRAM := $(TEXT_EDITOR_WORK)/text-editor
 
-    $(call stamped,text-editor).key: $(TEXT_EDITOR_OBJECTS) $(CONFIG_KEY) $(KIT_KEY) $(DIGESTS)/toolkit \
+    $(call stamped,text-editor).key: $(TEXT_EDITOR_OBJECTS) $(PINNED_PLACES_KEY) $(KIT_KEY) $(DIGESTS)/toolkit \
         $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(TEXT_EDITOR_PROGRAM))
 	$(call program_link,$@,$(TEXT_EDITOR_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
 		$(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
-		$(call library_ldflags,$(TEXT_EDITOR_LINKS)) $(TEXT_EDITOR_OBJECTS) $(CONFIG_LIB) $(KIT_LIB) \
+		$(call library_ldflags,$(TEXT_EDITOR_LINKS)) $(TEXT_EDITOR_OBJECTS) $(PINNED_PLACES_LIB) $(KIT_LIB) \
 		$(TOOLKIT_FILE) $(TEXT_EDITOR_LINK_LIBS)
 
     $(call stamped,text-editor): $(TEXT_EDITOR_KEY) $(call missing,$(TEXT_EDITOR_FILE))
@@ -4677,12 +4679,13 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     SPREADSHEET_LINKS    := $(TOOLKIT_BUNDLE) $(LIBCXX_BUNDLE)
     SPREADSHEET_SOURCES  := $(wildcard $(SPREADSHEET_SRC_DIR)/*.cc \
         $(SPREADSHEET_SRC_DIR)/core/*.cc $(SPREADSHEET_SRC_DIR)/sys/*.cc)
-    # Files' pins_config.cc reads the config service; Spreadsheet reads no
-    # pins, so it leaves that file out and links no config library.
+    # Files' pinned_places_store.cc reaches the pinned-places service;
+    # Spreadsheet shows no pins (pinned-folders R41), so it leaves that file out
+    # and links no client library.
     SPREADSHEET_OBJECTS  := $(patsubst $(SPREADSHEET_SRC_DIR)/%.cc,$(SPREADSHEET_WORK)/%.key,\
         $(SPREADSHEET_SOURCES)) \
         $(patsubst $(FILES_SRC_DIR)/%.cc,$(FILES_WORK)/%.key,$(filter-out \
-        %/pins_config.cc,$(wildcard \
+        %/pinned_places_store.cc,$(wildcard \
         $(FILES_SRC_DIR)/browse/*.cc $(FILES_SRC_DIR)/browse/core/*.cc \
         $(FILES_SRC_DIR)/browse/sys/*.cc)))
     SPREADSHEET_CXXFLAGS := -I$(SPREADSHEET_SRC_DIR) -I$(FILES_SRC_DIR) \

@@ -46,20 +46,26 @@ using solibre::toolkit::testing::RunOutcome;
 using solibre::toolkit::testing::SentOf;
 // jscpd:ignore-end
 
-RunOutcome RunTheEditorWatching(Application &application,
-                                const WatchedConfig &sidebar) {
+RunOutcome RunTheEditorOn(Application &application, FakePins &pins,
+                          const WatchedConfig &pinned_places) {
   FakeFiles files;
   FakeFolders folders;
-  FakePins pins;
   RunOutcome outcome;
-  outcome.status = RunTextEditor(application, files, folders, pins, sidebar,
-                                 kHome, "/icons", HeapMemory(), outcome.Sink());
+  outcome.status =
+      RunTextEditor(application, files, folders, pins, pinned_places, kHome,
+                    "/icons", HeapMemory(), outcome.Sink());
   return outcome;
+}
+
+RunOutcome RunTheEditorWatching(Application &application,
+                                const WatchedConfig &pinned_places) {
+  FakePins pins;
+  return RunTheEditorOn(application, pins, pinned_places);
 }
 
 RunOutcome RunTheEditor(Application &application) {
   return RunTheEditorWatching(
-      application, {.name = "sidebar", .descriptor = -1, .dispatch = {}});
+      application, {.name = "pinned-places", .descriptor = -1, .dispatch = {}});
 }
 
 // Covers: text-editor R29, Messages: with no display to connect to Text Editor
@@ -91,9 +97,10 @@ void TestItOpensAnUntitledWindowAndSaysNothingWhenTheConnectionEndsInOrder() {
                                                                  "Untitled");
 }
 
-// Covers: config R8, R10: a watch the loop refuses is said as one line,
-// the app opens its window and runs on, and nothing dispatches the config.
-void TestItSaysWhenItCannotWatchTheSidebarConfigAndRunsOn() {
+// Covers: config R8, R10, pinned-folders R39: a watch the loop refuses is said
+// as one line naming the `pinned-places` config, the app opens its window and
+// runs on, and nothing dispatches it.
+void TestItSaysWhenItCannotWatchThePinnedPlacesConfigAndRunsOn() {
   Harness ended;
   ended.Platform().script.push_back(Handshake());
   // The loop refuses a descriptor that is watched already.
@@ -103,15 +110,31 @@ void TestItSaysWhenItCannotWatchTheSidebarConfigAndRunsOn() {
   int dispatches = 0;
 
   const RunOutcome outcome = RunTheEditorWatching(
-      ended.App(), {.name = "sidebar",
+      ended.App(), {.name = "pinned-places",
                     .descriptor = taken.Descriptor(),
                     .dispatch = [&dispatches] { ++dispatches; }});
 
   Expect(outcome.status == 1);
-  Expect(outcome.lines == std::vector<std::string>{
-                              "text-editor: cannot watch the sidebar config"});
+  Expect(outcome.lines ==
+         std::vector<std::string>{
+             "text-editor: cannot watch the pinned-places config"});
   Expect(SentOf<CreateWindow>(ended.Platform()).size() == 1);
   Expect(dispatches == 0);
+}
+
+// Covers: pinned-folders R39: Text Editor listens to its pin store for the
+// Save and Open windows while it runs, and waits for nothing.
+void TestItListensToThePinsForItsSaveAndOpenWindows() {
+  Harness ended;
+  ended.Platform().script.push_back(Handshake());
+  FakePins pins;
+
+  const RunOutcome outcome = RunTheEditorOn(
+      ended.App(), pins,
+      {.name = "pinned-places", .descriptor = -1, .dispatch = {}});
+
+  Expect(outcome.status == 1);
+  Expect(pins.listeners.size() == 1);
 }
 
 }  // namespace
@@ -121,6 +144,7 @@ int main() {
   TestItSaysWhenItCannotMakeTheWindow();
   TestItSaysWhyTheConnectionFailed();
   TestItOpensAnUntitledWindowAndSaysNothingWhenTheConnectionEndsInOrder();
-  TestItSaysWhenItCannotWatchTheSidebarConfigAndRunsOn();
+  TestItSaysWhenItCannotWatchThePinnedPlacesConfigAndRunsOn();
+  TestItListensToThePinsForItsSaveAndOpenWindows();
   return check_status();
 }

@@ -8,7 +8,7 @@ diff --git a/src/applications/org.solibre.files/sys/windows_config.cc b/src/appl
  #include "browse/core/listing.h"
  #include "config.h"
  #include "core/system_ports.h"
-+#include "browse/sys/pins_config.h"
++#include "browse/sys/pinned_places_store.h"
  
  namespace solibre::files {
  

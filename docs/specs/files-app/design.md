@@ -243,6 +243,8 @@ Not chosen:
 - **Job:** the ports of `<B>/core` on the system; the `sidebar` config.
 - **Depends on:** `<B>/core`, the system; `<CF>/config.h` in
   `pins_config.cc` alone.
+  Now: pinned-folders R41: `pins_config.cc` is deleted; `config.h` is named in
+  `sys/windows_config.cc` alone.
 - **Interface:** `folders.h`: `SysFolders` gives `modified` and `mode` from
   the `fstatat` it makes, and `Count` from `getdents` with no `stat`;
   `SysClock`; `TrashFolder()` from `<solibre/paths.h>`.
@@ -252,7 +254,12 @@ Not chosen:
   `Pinned()` (a plain read), `Store`, and the Config's `Dispatch()`,
   `Synced()`, `EventFd()`, `AwaitSynced(deadline)`; a refused open keeps the
   paths in memory (config R3).
+  Now: pinned-folders R36: `browse/sys/pinned_places_store.{h,cc}`:
+  `PinnedPlacesStore : PinStore` over a `pinned_places::Pins` client, replaces
+  `ConfigPins`; the `PinStore` port is `Pinned()`, `Pin`, `Unpin`, `Follow`,
+  `Drop` and `OnChanged`, and `Pins` holds no list.
 - **Entry points:** `folders.h`, `pins_config.h`.
+  Now: pinned-folders R41: `folders.h`, `pinned_places_store.h`.
 
 ### Folder list views: `<B>/`
 
@@ -406,6 +413,8 @@ Not chosen:
   `config::WatchedConfig sidebar` (the config's descriptor and `Dispatch`),
   which `run_text_editor` watches on the loop; `editor_main` reads
   `PinStore::Pinned()` as it opens a Save or Open window. `main.cc`: `ConfigPins::Open()` and `SysClock`.
+  Now: pinned-folders R39: Text Editor opens `PinnedPlacesStore::Open("text-editor: ")`, links `libpinnedplaces.a` and not `libconfig.a`, and its Save and Open
+  windows follow `PinStore::OnChanged` while open (`FolderChooser::PinsChanged`).
 - **Entry points:** as now.
 
 ### Bundle files and icons
@@ -661,3 +670,4 @@ rules stand. Each new or widened rule gets a breach patch in
 | 2026-12-17 | Files core, Files views | `Operations` takes an `UndoPort` and keeps no step: `Undo`, `CanUndo` and `UndoTitle` go; `app_undo` (views) implements the port over a toolkit `UndoStack` of limit 1, and `FilesMain` runs and titles it | toolkit-parts R55, 7.8 |
 | 2026-12-20 | Folder list edge, Files edge, Boundary rules | `ConfigDriver` goes: `ConfigPins` and `ConfigWindows` hold a `Config<T>` from `OpenOrInMemory`, with `AwaitSynced`, and `files-config-include` names the two edges alone | config R7, R11, R12, R17. |
 | 2026-12-20 | Files views, Text Editor | The pump goes: `RunFiles` and `RunTextEditor` watch the configs' descriptors on the toolkit's loop with `ConfigWatches` | config R8, R9, R10. |
+| 2026-12-21 | Folder list edge, Files core, Text Editor | `Now:` lines for pinned-folders R36 to R41: `ConfigPins` and `pins_config` give way to `PinnedPlacesStore`, and Text Editor links `libpinnedplaces.a` | pinned-folders build 3 (R47) |

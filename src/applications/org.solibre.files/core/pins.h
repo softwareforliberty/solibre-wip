@@ -5,6 +5,7 @@
 #define SOLIBRE_FILES_CORE_PINS_H_
 
 #include <cstddef>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -19,15 +20,15 @@ namespace solibre::files {
 inline constexpr std::size_t kMostPins = 16;
 inline constexpr std::size_t kMostPinBytes = 1024;
 
-/// The pinned folders, in order, kept in a `PinStore`.
+/// The rules for the pinned folders, which a `PinStore` holds: it keeps no list
+/// of its own, and each change is a request to the store (pinned-folders R36).
 class Pins {
  public:
-  /// The pins `store` holds, which are kept in it as they change. `store`
-  /// outlives it.
+  /// The pins `store` holds. `store` outlives it.
   Pins(PinStore &store, Places places);
 
   /// The pinned folders, in order.
-  [[nodiscard]] const std::vector<std::string> &List() const { return paths_; }
+  [[nodiscard]] const std::vector<std::string> &List() const;
 
   /// Whether Add to Sidebar is enabled for `path`: not valid UTF-8 or not
   /// below the home folder, a place, the Trash or in it, already pinned, or
@@ -35,34 +36,38 @@ class Pins {
   /// refuses it.
   [[nodiscard]] bool CanAdd(const std::string &path) const;
 
-  /// Pins `path` as the last folder, when `CanAdd`; a path over 1,024 bytes
-  /// gives its failure. A path that can't be added is no failure.
+  /// Sends `pin` of `path`, when `CanAdd`; the store's refusal of a path over
+  /// 1,024 bytes gives its failure. A path that can't be added, or another
+  /// refusal, is no failure.
   [[nodiscard]] std::optional<Failure> Add(const std::string &path);
 
   /// Whether `path` is pinned.
   [[nodiscard]] bool CanRemove(const std::string &path) const;
 
-  /// Unpins `path`; whether it was pinned.
+  /// Sends `unpin` of `path` when it is pinned; whether the list changed.
   bool Remove(const std::string &path);
 
-  /// Moves each pin at or below `from` to the same place below `to`, the
-  /// folder having been renamed; a pin that would be over 1,024 bytes is
-  /// dropped. Whether any changed.
+  /// Sends `follow` when a pin is at or below `from`, the folder having been
+  /// renamed to `to`. Whether the list changed; a refusal changes nothing and
+  /// is no failure.
   bool Follow(const std::string &from, const std::string &to);
 
-  /// Unpins each pin at or below `path`, the folder having moved to the Trash.
-  /// Whether any was.
+  /// Sends `drop` when a pin is at or below `path`, the folder having moved to
+  /// the Trash. Whether the list changed.
   bool RemoveBelow(const std::string &path);
+
+  /// Adds `listener`, called when the list changes other than by this
+  /// object's own requests.
+  void OnChanged(std::function<void()> listener);
 
  private:
   // Whether `path` is one of the home folder's six place folders.
   [[nodiscard]] bool IsPlace(const std::string &path) const;
-  // Gives the store the list.
-  void Keep();
+  // Whether a pin is at or below `folder`.
+  [[nodiscard]] bool AnyAtOrBelow(const std::string &folder) const;
 
   PinStore *store_;
   Places places_;
-  std::vector<std::string> paths_;
 };
 
 }  // namespace solibre::files

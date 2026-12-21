@@ -704,6 +704,7 @@ and seen to fail on a planted breach, before the code it covers.
   name `browse/core/`'s entry headers and Files' `sys/` the same and
   `browse/sys/folders.h`; main.cc names `browse/sys/pins_config.h`;
   `cxx-system-include` also allows system headers in `<F>/sys/`.
+  Now: pinned-folders R39: main.cc names `browse/sys/pinned_places_store.h`.
 - **Each program speaks only its interfaces** (`program-protocol`):
   unchanged; Text Editor and `browse/` name no `protocol/` header.
 - **No Wayland or X11** (`no-foreign-display`): also over `<TE>`.
@@ -753,3 +754,4 @@ and seen to fail on a planted breach, before the code it covers.
 | 2026-12-13 | Kind of software | Paths moved by source-layout. | source-layout R14. |
 | 2026-12-14 | Boundary rules | `Now: files-app` lines for `app-include` and `cxx-system-include`: widened to Files' `core/` and `sys/` and the folder list's `places.h`, `path_bar.h` and `pins_config.h` | files-app R33. |
 | 2026-12-15 | Files (Entry points) | Files' `browse/` entry headers are also the entry points of Spreadsheet's `file_chooser` and its tests, compiled into Spreadsheet as into Text Editor; Text Editor's code is unchanged | spreadsheet R53, batch 5 |
+| 2026-12-21 | Boundary rules | `Now:` line for pinned-folders R39: main.cc names `browse/sys/pinned_places_store.h` | pinned-folders build 3 (R47) |

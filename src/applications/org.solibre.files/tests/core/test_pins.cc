@@ -1,15 +1,17 @@
-// Covers: files-app R19, R20
+// Covers: files-app R19, R20, pinned-folders R36
 //
 // The pinned folders' rules: which folders may be pinned, the cap of 16 and of
 // 1,024 bytes a path, unpinning, and how the pins follow a folder that Files
-// renames or moves to the Trash.
+// renames or moves to the Trash, each sent to the store as a request.
 #include "core/pins.h"
 
+#include <functional>
 #include <string>
 #include <vector>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "browse/core/files_ports.h"
 #include "browse/core/listing.h"
 #include "browse/core/places.h"
 #include "core/failure.h"
@@ -19,6 +21,7 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,bugprone-unchecked-optional-access,readability-magic-numbers)
 namespace {
 
+using solibre::files::PinRefusal;
 using solibre::files::Pins;
 using solibre::files::PlacesOf;
 using solibre::files::Reason;
@@ -36,6 +39,8 @@ void TestThePinsStartAsTheStoreHoldsThem() {
   const Pins pins(store, kPlaces);
 
   Expect(pins.List() == store.paths);
+  store.paths.emplace_back("/users/user/c");
+  Expect(pins.List().size() == 3);
 }
 
 void TestAFolderBelowTheHomeFolderMayBePinned() {
@@ -92,7 +97,7 @@ void TestOnly16FoldersMayBePinned() {
   Expect(pins.List().size() == 16);
 }
 
-void TestAddPinsAsTheLastFolderAndStoresTheList() {
+void TestAddSendsPinAndTheFolderIsTheLast() {
   PinStore store;
   store.paths = {"/users/user/a"};
   Pins pins(store, kPlaces);
@@ -100,12 +105,11 @@ void TestAddPinsAsTheLastFolderAndStoresTheList() {
   const auto failure = pins.Add("/users/user/b");
 
   Expect(!failure);
+  Expect(store.requests == Paths{"pin /users/user/b"});
   Expect(pins.List() == Paths{"/users/user/a", "/users/user/b"});
-  Expect(store.paths == pins.List());
-  Expect(store.stores == 1);
 }
 
-void TestAddOfAFolderThatMayNotBePinnedChangesNothing() {
+void TestAddOfAFolderThatMayNotBePinnedSendsNothing() {
   PinStore store;
   Pins pins(store, kPlaces);
 
@@ -113,29 +117,36 @@ void TestAddOfAFolderThatMayNotBePinnedChangesNothing() {
 
   Expect(!failure);
   Expect(pins.List().empty());
-  Expect(store.stores == 0);
+  Expect(store.requests.empty());
 }
 
-void TestAPathOver1024BytesGivesItsFailure() {
+void TestAnInvalidPathRefusalGivesTheOver1024BytesFailure() {
   PinStore store;
   Pins pins(store, kPlaces);
-  const std::string longest =
-      "/users/user/" + std::string(1024 - 12 - 1, 'a') + "b";
-  const std::string too_long = longest + "c";
-  Expect(longest.size() == 1024);
+  const std::string too_long =
+      "/users/user/" + std::string(1024 - 12 - 1, 'a') + "bc";
   Expect(pins.CanAdd(too_long));
+  store.refusal = PinRefusal::kInvalidPath;
 
-  Expect(!pins.Add(longest));
   const auto failure = pins.Add(too_long);
 
-  Expect(pins.List() == Paths{longest});
-  Expect(failure.has_value());
-  Expect(failure->reason == Reason::kPinTooLong);
-  Expect(failure->name ==
-         solibre::files::DisplayName(std::string(1024 - 12 - 1, 'a') + "bc"));
+  Expect(pins.List().empty());
+  Expect(failure.has_value() && failure->reason == Reason::kPinTooLong);
+  Expect(failure.has_value() &&
+         failure->name == solibre::files::DisplayName(
+                              std::string(1024 - 12 - 1, 'a') + "bc"));
 }
 
-void TestRemoveUnpinsAndStoresTheList() {
+void TestAFullRefusalGivesNoFailure() {
+  PinStore store;
+  Pins pins(store, kPlaces);
+  store.refusal = PinRefusal::kFull;
+
+  Expect(!pins.Add("/users/user/a"));
+  Expect(pins.List().empty());
+}
+
+void TestRemoveSendsUnpinOfAPinnedFolderOnly() {
   PinStore store;
   store.paths = {"/users/user/a", "/users/user/b"};
   Pins pins(store, kPlaces);
@@ -145,12 +156,12 @@ void TestRemoveUnpinsAndStoresTheList() {
   Expect(pins.Remove("/users/user/a"));
 
   Expect(pins.List() == Paths{"/users/user/b"});
-  Expect(store.paths == pins.List());
+  Expect(store.requests == Paths{"unpin /users/user/a"});
   Expect(!pins.Remove("/users/user/a"));
-  Expect(store.stores == 1);
+  Expect(store.requests.size() == 1);
 }
 
-void TestFollowMovesThePinsAtOrBelowTheRenamedFolder() {
+void TestFollowSendsTheRenameAndTheStoreMovesThePins() {
   PinStore store;
   store.paths = {"/users/user/old", "/users/user/old/deep", "/users/user/older",
                  "/users/user/other"};
@@ -159,32 +170,33 @@ void TestFollowMovesThePinsAtOrBelowTheRenamedFolder() {
   const bool changed = pins.Follow("/users/user/old", "/users/user/new");
 
   Expect(changed);
+  Expect(store.requests == Paths{"follow /users/user/old /users/user/new"});
   Expect(pins.List() == Paths{"/users/user/new", "/users/user/new/deep",
                               "/users/user/older", "/users/user/other"});
-  Expect(store.paths == pins.List());
 }
 
-void TestFollowOfAFolderNoPinIsAtOrBelowChangesNothing() {
+void TestFollowOfAFolderNoPinIsAtOrBelowSendsNothing() {
   PinStore store;
   store.paths = {"/users/user/a"};
   Pins pins(store, kPlaces);
 
   Expect(!pins.Follow("/users/user/b", "/users/user/c"));
-  Expect(store.stores == 0);
+  Expect(store.requests.empty());
 }
 
-void TestFollowDropsAPinThatWouldBeOver1024Bytes() {
+void TestARefusedFollowChangesNothingAndGivesNoFailure() {
   PinStore store;
-  store.paths = {"/users/user/old/" + std::string(1000, 'x'),
-                 "/users/user/old"};
+  store.paths = {"/users/user/old"};
   Pins pins(store, kPlaces);
+  store.refusal = PinRefusal::kInvalidPath;
 
-  Expect(pins.Follow("/users/user/old", "/users/user/" + std::string(30, 'n')));
+  Expect(
+      !pins.Follow("/users/user/old", "/users/user/" + std::string(2000, 'n')));
 
-  Expect(pins.List() == Paths{"/users/user/" + std::string(30, 'n')});
+  Expect(pins.List() == Paths{"/users/user/old"});
 }
 
-void TestRemoveBelowUnpinsTheFolderMovedToTheTrashAndThoseBelowIt() {
+void TestRemoveBelowSendsDropForTheTrashedFolder() {
   PinStore store;
   store.paths = {"/users/user/a", "/users/user/a/b", "/users/user/ab",
                  "/users/user/c"};
@@ -192,10 +204,24 @@ void TestRemoveBelowUnpinsTheFolderMovedToTheTrashAndThoseBelowIt() {
 
   Expect(pins.RemoveBelow("/users/user/a"));
 
+  Expect(store.requests == Paths{"drop /users/user/a"});
   Expect(pins.List() == Paths{"/users/user/ab", "/users/user/c"});
-  Expect(store.paths == pins.List());
   Expect(!pins.RemoveBelow("/users/user/zzz"));
-  Expect(store.stores == 1);
+  Expect(store.requests.size() == 1);
+}
+
+void TestOnChangedForwardsTheListenerToTheStore() {
+  PinStore store;
+  Pins pins(store, kPlaces);
+  int heard = 0;
+
+  pins.OnChanged([&heard] { ++heard; });
+
+  Expect(store.listeners.size() == 1);
+  for (const auto &listener : store.listeners) {
+    listener();
+  }
+  Expect(heard == 1);
 }
 
 }  // namespace
@@ -208,13 +234,15 @@ int main() {
   TestAPinnedFolderOrOneOutsideTheHomeFolderMayNotBePinned();
   TestAPathThatIsNotUtf8MayNotBePinned();
   TestOnly16FoldersMayBePinned();
-  TestAddPinsAsTheLastFolderAndStoresTheList();
-  TestAddOfAFolderThatMayNotBePinnedChangesNothing();
-  TestAPathOver1024BytesGivesItsFailure();
-  TestRemoveUnpinsAndStoresTheList();
-  TestFollowMovesThePinsAtOrBelowTheRenamedFolder();
-  TestFollowOfAFolderNoPinIsAtOrBelowChangesNothing();
-  TestFollowDropsAPinThatWouldBeOver1024Bytes();
-  TestRemoveBelowUnpinsTheFolderMovedToTheTrashAndThoseBelowIt();
+  TestAddSendsPinAndTheFolderIsTheLast();
+  TestAddOfAFolderThatMayNotBePinnedSendsNothing();
+  TestAnInvalidPathRefusalGivesTheOver1024BytesFailure();
+  TestAFullRefusalGivesNoFailure();
+  TestRemoveSendsUnpinOfAPinnedFolderOnly();
+  TestFollowSendsTheRenameAndTheStoreMovesThePins();
+  TestFollowOfAFolderNoPinIsAtOrBelowSendsNothing();
+  TestARefusedFollowChangesNothingAndGivesNoFailure();
+  TestRemoveBelowSendsDropForTheTrashedFolder();
+  TestOnChangedForwardsTheListenerToTheStore();
   return check_status();
 }

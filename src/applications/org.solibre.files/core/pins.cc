@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <functional>
 #include <optional>
 #include <string>
 #include <utility>
@@ -26,10 +27,12 @@ bool Pins::IsPlace(const std::string &path) const {
 }
 
 Pins::Pins(PinStore &store, Places places)
-    : store_(&store), places_(std::move(places)), paths_(store.Pinned()) {}
+    : store_(&store), places_(std::move(places)) {}
+
+const std::vector<std::string> &Pins::List() const { return store_->Pinned(); }
 
 bool Pins::CanAdd(const std::string &path) const {
-  return paths_.size() < kMostPins && Printable(path) == path &&
+  return List().size() < kMostPins && Printable(path) == path &&
          path.starts_with(places_.home + '/') && !ShowsTrash(places_, path) &&
          !CanRemove(path) && !IsPlace(path);
 }
@@ -38,57 +41,42 @@ std::optional<Failure> Pins::Add(const std::string &path) {
   if (!CanAdd(path)) {
     return std::nullopt;
   }
-  if (path.size() > kMostPinBytes) {
-    return Failure{.reason = Reason::kPinTooLong,
-                   .name = DisplayName(BaseName(path)),
-                   .error = 0,
-                   .count = 0};
+  const auto answer = store_->Pin(path);
+  // Only a path the service doesn't take as a pin path is told, and the one
+  // `CanAdd` leaves is over 1,024 bytes (R19); a full list `CanAdd` met.
+  if (answer.has_value() || answer.error() != PinRefusal::kInvalidPath) {
+    return std::nullopt;
   }
-  paths_.push_back(path);
-  Keep();
-  return std::nullopt;
+  return Failure{.reason = Reason::kPinTooLong,
+                 .name = DisplayName(BaseName(path)),
+                 .error = 0,
+                 .count = 0};
 }
 
 bool Pins::CanRemove(const std::string &path) const {
-  return std::ranges::find(paths_, path) != paths_.end();
+  return std::ranges::find(List(), path) != List().end();
 }
 
 bool Pins::Remove(const std::string &path) {
-  if (std::erase(paths_, path) == 0) {
-    return false;
-  }
-  Keep();
-  return true;
+  return CanRemove(path) && store_->Unpin(path).value_or(false);
 }
 
 bool Pins::Follow(const std::string &from, const std::string &to) {
-  bool changed = false;
-  for (std::string &pin : paths_) {
-    if (AtOrBelow(pin, from)) {
-      pin.replace(0, from.size(), to);
-      changed = true;
-    }
-  }
-  if (!changed) {
-    return false;
-  }
-  std::erase_if(paths_, [](const std::string &pin) {
-    return pin.size() > kMostPinBytes;
-  });
-  Keep();
-  return true;
+  return AnyAtOrBelow(from) && store_->Follow(from, to).value_or(false);
 }
 
 bool Pins::RemoveBelow(const std::string &path) {
-  const std::size_t removed = std::erase_if(
-      paths_, [&path](const std::string &pin) { return AtOrBelow(pin, path); });
-  if (removed == 0) {
-    return false;
-  }
-  Keep();
-  return true;
+  return AnyAtOrBelow(path) && store_->Drop(path).value_or(false);
 }
 
-void Pins::Keep() { store_->Store(paths_); }
+void Pins::OnChanged(std::function<void()> listener) {
+  store_->OnChanged(std::move(listener));
+}
+
+bool Pins::AnyAtOrBelow(const std::string &folder) const {
+  return std::ranges::any_of(List(), [&folder](const std::string &pin) {
+    return AtOrBelow(pin, folder);
+  });
+}
 
 }  // namespace solibre::files

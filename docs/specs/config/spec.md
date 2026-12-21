@@ -32,6 +32,9 @@ Files and Text Editor users, and the library's own tests and probe.
   `sidebar` schema into `org.solibre.file-chooser`, the file-operations
   library, `browse/` leaving Files, repointing Text Editor and
   Spreadsheet (whose windows keep showing no pinned folders).
+  Now: pinned-folders R41: `pins_config` and the `sidebar` schema are
+  deleted, so step 3 has no config edge for the pins to move; it moves
+  Files' `pinned_places_store` and its client of the pinned-places service.
 - Step 4 (adoption) and its sweep of every app.
 - System Settings and the desktop, which don't link the config library.
 - Config-service protocol, storage and reconnect changes; the probe beyond
@@ -45,6 +48,9 @@ Files and Text Editor users, and the library's own tests and probe.
   service vibe (after this one, before shared-file-parts step 3) gives the
   pins a service of their own, which brings the live update, since no app
   or service may read or edit another's config (user, 2026-12-20).
+  Now: pinned-folders R36 to R39: the pins have a service of their own, and
+  Files and Text Editor no longer open Files' `sidebar` config; the pinned
+  folders update live in both.
 
 ## Definitions
 
@@ -58,6 +64,8 @@ Files and Text Editor users, and the library's own tests and probe.
 - **Config edge:** a client's class that holds a Config and its schema
   mapping: Files' `ConfigPins` (`sidebar`) and `ConfigWindows`
   (`windows`), and the display core's `StoredVariant` (`variant`).
+  Now: pinned-folders R41: Files' `ConfigPins` is gone, so Files' config
+  edge is `ConfigWindows` alone.
 
 ## Requirements
 
@@ -120,6 +128,8 @@ Files and Text Editor users, and the library's own tests and probe.
   has no descriptor, with no line and no watch made (R9); when the loop
   refuses a watch it says `<app>: cannot watch the <name> config` and
   watches the rest (R10). Destroying it ends every watch it made.
+  Now: pinned-folders R30: the helper also watches a Pins client's
+  descriptor, unchanged.
 
 ### Apps on the toolkit's loop
 
@@ -132,6 +142,9 @@ Files and Text Editor users, and the library's own tests and probe.
   constants `kFirstDispatchMs` and `kMostDispatchMs`, and the `pump`
   parameters of `RunFiles`, `FilesMain` and `RunTextEditor` are gone. An
   edit therefore reaches the service by config-service R9's timing alone.
+  Now: pinned-folders R38, R39: Files watches `windows` and a Pins client
+  named `pinned-places`, and Text Editor a Pins client named
+  `pinned-places`, through the same helper; neither opens a `sidebar` Config.
 - **R9:** Watching a Config duplicates no descriptor, and no descriptor a
   Config owns is closed except by that Config; each watch is destroyed
   before its Config. An In-memory Config is watched with no error and no
@@ -143,12 +156,19 @@ Files and Text Editor users, and the library's own tests and probe.
   `text-editor` and `<name>` is `sidebar` or `windows`, and runs on. Files'
   Config is then dispatched only by its synced wait after `Run` returns
   (R11); Text Editor's is never dispatched again.
+  Now: pinned-folders R38, R39: `<name>` is `pinned-places` or `windows`; a
+  refused Pins client is dispatched in Files by its synced wait after `Run`
+  returns, and in Text Editor never again.
 - **R11:** Files opens `sidebar` and `windows` with the fallback open,
   lead text `files: cannot keep the <name> config: `, and before
   connecting runs the synced wait on both to one deadline 1 second after
   the opens; after `Run` returns it runs the synced wait on both to one
   deadline 1 second later. Text Editor opens `sidebar` with the fallback
   open and the same lead text, and runs no synced wait.
+  Now: pinned-folders R38, R39: Files opens `windows` as above and its Pins
+  client with lead `files: `, and runs the synced wait on both to the
+  same deadlines; Text Editor opens its Pins client with lead `text-editor: `
+  and runs no synced wait.
 - **R12:** `browse/sys/config_driver.h` and
   `tests/browse/test_config_driver.cc` are deleted. `ConfigPins` and
   `ConfigWindows` hold a Config and use R1, R3 and R5 directly, keeping
@@ -161,6 +181,8 @@ Files and Text Editor users, and the library's own tests and probe.
   Now: pinned-folders R42: `kFilesApp` is gone; the two edges name
   `"org.solibre.files"` as a literal, which the gate's `config-app-id` rule
   requires of a config open.
+  Now: pinned-folders R41: `ConfigPins` is deleted with its schema and
+  tests; `ConfigWindows` alone holds a Config.
 - **R13:** The display core's `StoredVariant` opens with the fallback
   open, lead text `display-core: cannot keep the variant: `, uses the
   synced wait for system-settings R3's first values, and keeps only its
@@ -229,7 +251,7 @@ Files and Text Editor users, and the library's own tests and probe.
 
 | Text | When |
 | --- | --- |
-| `files: cannot keep the <name> config: <message>` | R11, Files' or Text Editor's open refused (unchanged) |
+| `files: cannot keep the <name> config: <message>` | R11, Files' or Text Editor's open refused (unchanged). Now: pinned-folders R38, R39, R41: Files opens only `windows`, so `<name>` is `windows`, and Text Editor opens no config |
 | `display-core: cannot keep the variant: <message>` | R13, the core's open refused (unchanged; system-settings Messages) |
 | `<app>: cannot watch the <name> config` | R10, R20 |
 
@@ -298,3 +320,4 @@ None.
 | 2026-12-20 | R19, Constraints | R19 names toolkit-parts R17's `Now:` line outright; Constraints say the `int` form of `Watch` is new in this task | The form is decided, so the line isn't optional (spec-4 spec-reviewer 1) |
 | 2026-12-20 | Q4 | Names `test_stored_variant.cc`'s refused-open case, whose `Store` is now kept in memory, as an exception | R4's In-memory Config keeps Edits, so that assertion changes with R33 (rebuild-1 spec-reviewer 5) |
 | 2026-12-21 | R12, R17 | `Now:` lines for pinned-folders R42: `kFilesApp` is gone and a config open names its own bundle's app id | pinned-folders build 1 (R47) |
+| 2026-12-21 | Out of scope, Definitions, R8, R10, R11, R12, R20, Messages | `Now:` lines for pinned-folders R36 to R41: the pins move to the pinned-places service, `ConfigPins` and the `sidebar` config are deleted, and both apps watch a Pins client named `pinned-places` | pinned-folders build 3 (R47) |

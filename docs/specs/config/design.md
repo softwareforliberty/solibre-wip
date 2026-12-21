@@ -128,6 +128,10 @@ Alternatives considered:
   `AwaitSynced(std::chrono::steady_clock::time_point)`, each a one-line
   delegation. `NowMs`, `AwaitFirst` and `Flush` go.
 - **Entry points:** `browse/sys/pins_config.h`, `sys/windows_config.h`.
+  Now: pinned-folders R41: `ConfigPins` and `browse/sys/pins_config.*` are
+  deleted; the Files edge is `ConfigWindows` (`sys/windows_config.*`) alone,
+  and the pins are the `PinnedPlacesStore` edge over the pinned-places
+  client library (`browse/sys/pinned_places_store.*`).
 
 ### Ports (`browse/core/files_ports.h`)
 
@@ -136,6 +140,9 @@ Alternatives considered:
   `files_ports.h`. `PinStore` is unchanged.
   Now: pinned-folders design: `kFilesApp` is gone, and the two edges name
   `"org.solibre.files"` as a literal.
+  Now: pinned-folders R36, R39: `PinStore` becomes `Pinned()`, `Pin`,
+  `Unpin`, `Follow`, `Drop` and `OnChanged`, over `PinRefusal`, so
+  `FolderChooser::PinsChanged` comes back for the live Save and Open windows.
 - **Entry points:** as now.
 
 ### Files' app (`files_main.*`, `run_files.*`, `main.cc`)
@@ -150,6 +157,9 @@ Alternatives considered:
   (`steady_clock::now() + 1s`), passes `{"sidebar", pins.EventFd(),
   dispatch}` and `{"windows", ...}`, and after `RunFiles` waits both to a
   new 1-second deadline.
+  Now: pinned-folders R38: `main.cc` opens `PinnedPlacesStore::Open("files: ")`
+  and `ConfigWindows`, waits both as above, and passes `{"pinned-places",
+  pins.EventFd(), dispatch}` in place of `{"sidebar", ...}`.
 
 ### Text Editor (`run_text_editor.*`, `main.cc`)
 
@@ -160,6 +170,9 @@ Alternatives considered:
   the pins the Config holds when it opens, as now. Its start callback
   makes `ConfigWatches` for `sidebar`, with app `text-editor`. `main.cc`
   opens `ConfigPins::Open()` and runs no synced wait.
+  Now: pinned-folders R39: the parameter is `pinned_places`, `main.cc` opens
+  `PinnedPlacesStore::Open("text-editor: ")`, and `RunTextEditor` sets
+  `pins.OnChanged` to `choosers.PinsChanged()`; it still runs no synced wait.
 
 ### Display core's `StoredVariant` (`display-core/sys/stored_variant.*`)
 
@@ -317,6 +330,9 @@ In `scripts/on-commit/1-rules/lib/check-lines.sh`, each with a breach in
   "sys/internal.h"` in Text Editor's `main.cc`, which `app-include` lets
   through as a `sys/` header). The gate's check is renamed `only the
   config edges name the config library`.
+  Now: pinned-folders R41: `config.h` is allowed in `sys/windows_config.cc`
+  alone, and the breach `files-config-include-edge-internal.patch` adds
+  `#include "sys/internal.h"` to `windows_config.cc`.
 - **`app-include` (`app_allowed`):** the `*/browse/sys/config_driver.h`
   case and `windows_config.cc`'s allowance go (its quoted no-folder form
   already lets `"config_watch.h"` through, which
@@ -325,6 +341,10 @@ In `scripts/on-commit/1-rules/lib/check-lines.sh`, each with a breach in
   `app-include-files-sys-browse-sys.patch` (`windows_config.cc` including
   `"browse/sys/pins_config.h"`); `app-include-text-editor-main-config-driver.patch`
   is removed with the header.
+  Now: pinned-folders R41: the breach `app-include-files-sys-browse-sys.patch`
+  includes `"browse/sys/pinned_places_store.h"`, and
+  `files-config-include-text-editor-main.patch` names that header in its
+  context.
 - Nothing outside the config bundle includes `sys/internal.h`: within the
   display, Files and Text Editor by the two rules above; elsewhere no
   build includes the library's folder.
@@ -362,3 +382,4 @@ In `scripts/on-commit/1-rules/lib/check-lines.sh`, each with a breach in
 | 2026-12-20 | Config library; Config watches | `EventLoop` needs a move-constructible handle, not a movable one | Build batch 1: the toolkit's `DescriptorWatch` has no move assignment, and the helper needs only to move a handle into its list |
 | 2026-12-20 | Kind of software | "desktop apps" | Glossary's App entry (design-1 project-docs-reviewer 4) |
 | 2026-12-21 | Ports | `kFilesApp` is gone (pinned-folders R42) | pinned-folders build 1 |
+| 2026-12-21 | Config edges, Boundary rules | `Now:` lines for pinned-folders R41: `ConfigPins` is deleted, `files-config-include` allows `config.h` in `windows_config.cc` alone, and its breaches use `windows_config.cc` and `pinned_places_store.h` | pinned-folders build 3 (R47) |

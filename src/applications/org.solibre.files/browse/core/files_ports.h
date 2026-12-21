@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <optional>
 #include <string>
 #include <vector>
@@ -100,7 +101,18 @@ class RowSelection {
 };
 // jscpd:ignore-end
 
-/// What keeps the pinned folders' paths (R19, R20).
+/// Why the pinned folders' service refused a request (pinned-folders R1 to
+/// R4).
+enum class PinRefusal : std::uint8_t {
+  /// The path is not a pin path.
+  kInvalidPath,
+  /// 16 folders are pinned and the path is not one of them.
+  kFull,
+};
+
+/// What keeps the pinned folders (files-app R19, R20; pinned-folders R36):
+/// the four requests of the pinned-places service, the list it last gave and
+/// a listener of its changes.
 class PinStore {
  public:
   PinStore() = default;
@@ -110,10 +122,21 @@ class PinStore {
   PinStore &operator=(PinStore &&) = delete;
   virtual ~PinStore() = default;
 
-  /// The paths last heard or stored, in order: a plain read.
-  [[nodiscard]] virtual std::vector<std::string> Pinned() = 0;
-  /// Keeps `paths` as the pinned folders.
-  virtual void Store(std::vector<std::string> paths) = 0;
+  /// The pinned folders last heard or asked for, in order: a plain read.
+  [[nodiscard]] virtual const std::vector<std::string> &Pinned() const = 0;
+  /// Each of the four gives whether `Pinned()` changed, or the refusal; a
+  /// refusal sends nothing.
+  [[nodiscard]] virtual std::expected<bool, PinRefusal> Pin(
+      const std::string &path) = 0;
+  [[nodiscard]] virtual std::expected<bool, PinRefusal> Unpin(
+      const std::string &path) = 0;
+  [[nodiscard]] virtual std::expected<bool, PinRefusal> Follow(
+      const std::string &from, const std::string &to) = 0;
+  [[nodiscard]] virtual std::expected<bool, PinRefusal> Drop(
+      const std::string &path) = 0;
+  /// Adds a listener of the changes that don't come from this store's own
+  /// requests, called in the order added.
+  virtual void OnChanged(std::function<void()> listener) = 0;
 };
 
 }  // namespace solibre::files

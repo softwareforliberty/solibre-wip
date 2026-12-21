@@ -3,8 +3,8 @@
 // speaks the protocol with it and says by its exit status whether it found
 // what it expected. Also the capture of what the library writes to standard
 // error.
-#ifndef SOLIBRE_PINNED_PLACES_TESTS_SUPPORT_SCRIPTED_SERVICE_H_
-#define SOLIBRE_PINNED_PLACES_TESTS_SUPPORT_SCRIPTED_SERVICE_H_
+#ifndef SOLIBRE_TESTS_SUPPORT_CXX_PINNED_PLACES_SERVICE_H_
+#define SOLIBRE_TESTS_SUPPORT_CXX_PINNED_PLACES_SERVICE_H_
 
 // jscpd:ignore-start (the same includes as the config's scripted service)
 #include <fcntl.h>
@@ -23,10 +23,10 @@
 #include <variant>
 // jscpd:ignore-end
 
-#include "../../../../../tests/support/check.h"
-#include "../../../../../tests/support/cxx/expect.h"
+#include "../check.h"
 #include "core/pin_list.h"
 #include "core/wire.h"
+#include "expect.h"
 #include "kit/seqpacket.h"
 #include "kit/unique_fd.h"
 
@@ -79,6 +79,15 @@ class Peer {
            "the service sends a message");
   }
 
+  /// The service's `done` with `list`, its `welcome` of version 1 with `list`
+  /// and its `changed` with `list`: what a test outside the bundle sends
+  /// without naming the bundle's wire.
+  void Answer(const List &list) {
+    Send(EncodeAnswer({.refused = std::nullopt, .list = list}));
+  }
+  void Welcome(const List &list) { Send(EncodeWelcome(1, list)); }
+  void Changed(const List &list) { Send(EncodeChanged(list)); }
+
   /// Whether the client closes, whatever it sends before.
   bool Closed(int wait_ms) {
     while (Readable(fd_.Get(), wait_ms)) {
@@ -104,6 +113,25 @@ inline std::optional<Peer> AcceptWithin(int listener, int wait_ms) {
     return std::nullopt;
   }
   return Peer(std::move(accepted->fd));
+}
+
+/// What a message of the client is, as `pin /a` or `follow /a /b`, and `none`
+/// for no message or a `hello`.
+inline std::string Described(const std::optional<ClientEvent> &event) {
+  if (!event.has_value() || !std::holds_alternative<Request>(*event)) {
+    return "none";
+  }
+  const auto &request = std::get<Request>(*event);
+  if (const auto *pin = std::get_if<PinRequest>(&request)) {
+    return "pin " + pin->path;
+  }
+  if (const auto *unpin = std::get_if<UnpinRequest>(&request)) {
+    return "unpin " + unpin->path;
+  }
+  if (const auto *follow = std::get_if<FollowRequest>(&request)) {
+    return "follow " + follow->from + " " + follow->to;
+  }
+  return "drop " + std::get<DropRequest>(request).path;
 }
 
 /// Reads a `hello` and answers `welcome` with `list`. False when the client
@@ -213,4 +241,4 @@ class CapturedError {
 
 }  // namespace solibre::pinned_places::scripted
 
-#endif  // SOLIBRE_PINNED_PLACES_TESTS_SUPPORT_SCRIPTED_SERVICE_H_
+#endif  // SOLIBRE_TESTS_SUPPORT_CXX_PINNED_PLACES_SERVICE_H_

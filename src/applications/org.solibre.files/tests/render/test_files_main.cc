@@ -51,6 +51,7 @@ using solibre::files::Kind;
 using solibre::files::PlacesOf;
 using solibre::files::Ports;
 using solibre::files::WindowRecord;
+using solibre::files::testing::ButtonHolding;
 using solibre::files::testing::Document;
 using solibre::files::testing::FakeClock;
 using solibre::files::testing::FakeFolders;
@@ -619,13 +620,13 @@ void TestAddToSidebarPinsTheSelectedFolderAndRemoveUnpinsIt() {
   });
   Wait(rig, 1);
   rig.Loop().Then([&rig] {
-    Expect(rig.pins.pinned == std::vector<std::string>{kHome + "/docs"});
+    Expect(rig.pins.paths == std::vector<std::string>{kHome + "/docs"});
     Expect(!ItemEnabled(rig, "Add to Sidebar"));
     Expect(ItemEnabled(rig, "Remove from Sidebar"));
     Pick(rig, "Remove from Sidebar");
   });
   Wait(rig, 1);
-  rig.Loop().Then([&rig] { Expect(rig.pins.pinned.empty()); });
+  rig.Loop().Then([&rig] { Expect(rig.pins.paths.empty()); });
   rig.RunWithNothingRejected();
 }
 
@@ -1126,12 +1127,40 @@ void PinTheSelectedFolder(Rig &rig) {
   rig.Loop().Then([&rig] { Pick(rig, "Add to Sidebar"); });
   Wait(rig, 1);
   rig.Loop().Then([&rig] {
-    Expect(rig.pins.pinned == std::vector<std::string>{kHome + "/docs"});
+    Expect(rig.pins.paths == std::vector<std::string>{kHome + "/docs"});
   });
 }
 
 const std::vector<WindowRecord> kHomeAndDocs{{.folder = kHome},
                                              {.folder = kHome + "/docs"}};
+
+// Covers: pinned-folders R37: a change another client made reaches every
+// window's sidebar and the menus at once, and so does its undoing.
+void TestAnotherClientsChangeReachesEveryWindowAndTheMenus() {
+  Rig rig(ArrangePinnedDocs, kHomeAndDocs);
+  FocusAndSelectTheFirstRow(rig);
+  rig.Loop().Then([&rig] {
+    Expect(ItemEnabled(rig, "Add to Sidebar"));
+    Expect(ButtonHolding(SceneOf(rig, 1), "projects") == 0);
+    Expect(ButtonHolding(SceneOf(rig, 2), "projects") == 0);
+    rig.pins.Change({kHome + "/docs", kHome + "/projects"});
+  });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] {
+    Expect(ButtonHolding(SceneOf(rig, 1), "projects") != 0);
+    Expect(ButtonHolding(SceneOf(rig, 2), "projects") != 0);
+    Expect(!ItemEnabled(rig, "Add to Sidebar"));
+    Expect(ItemEnabled(rig, "Remove from Sidebar"));
+    rig.pins.Change({});
+  });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] {
+    Expect(ButtonHolding(SceneOf(rig, 1), "projects") == 0);
+    Expect(ButtonHolding(SceneOf(rig, 2), "projects") == 0);
+    Expect(ItemEnabled(rig, "Add to Sidebar"));
+  });
+  rig.RunWithNothingRejected();
+}
 
 // Covers: files-app R20: renaming a pinned folder that another window shows
 // moves the pin and that window to the new name.
@@ -1152,7 +1181,7 @@ void TestRenamingAPinnedFolderMovesItsPinAndTheOtherWindow() {
   Wait(rig, 100);
   rig.Loop().Then([&rig] {
     Expect(rig.disk.Has(kHome + "/docsx") && !rig.disk.Has(kHome + "/docs"));
-    Expect(rig.pins.pinned == std::vector<std::string>{kHome + "/docsx"});
+    Expect(rig.pins.paths == std::vector<std::string>{kHome + "/docsx"});
     Expect(TitleOf(rig, 2) == "docsx");
   });
   rig.RunWithNothingRejected();
@@ -1171,7 +1200,7 @@ void TestTrashingAPinnedFolderUnpinsItAndSendsTheOtherWindowUp() {
   Wait(rig, 1);
   rig.Loop().Then([&rig] {
     Expect(rig.disk.Has(kItems + "/docs") && !rig.disk.Has(kHome + "/docs"));
-    Expect(rig.pins.pinned.empty());
+    Expect(rig.pins.paths.empty());
     Expect(TitleOf(rig, 2) == "Home");
   });
   rig.RunWithNothingRejected();
@@ -1333,6 +1362,7 @@ int main() {
   TestAClickElsewhereClosesTheRenameField();
   TestAClickElsewhereClosesTheGoToField();
   TestAChangeOfFolderClosesTheRenameAndGoToFields();
+  TestAnotherClientsChangeReachesEveryWindowAndTheMenus();
   TestRenamingAPinnedFolderMovesItsPinAndTheOtherWindow();
   TestTrashingAPinnedFolderUnpinsItAndSendsTheOtherWindowUp();
   TestNewFolderEmptiesTheFilterAndAnotherWindowShowsTheFolder();

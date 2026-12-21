@@ -613,10 +613,10 @@ rule_allowed() {
         *) ;;
       esac
       ;;
-    # config.h in the two config edges alone; sys/internal.h in none.
+    # config.h in the windows config's edge alone; sys/internal.h in none.
     files-config-include)
       case "$2" in
-        */browse/sys/pins_config.cc | */sys/windows_config.cc)
+        */sys/windows_config.cc)
           printf 'include[[:space:]]+[<"]([^>"]*/)?config\\.h[>"]'
           ;;
         # The loop watch helper's header: the two apps' run files and main.cc,
@@ -1135,7 +1135,7 @@ app_allowed() {
   local browse='"browse/(core/(browser|listing|files_ports|places)'
   browse+='|folder_chooser|folder_view|list_selection|path_bar)\.h"'
   local folders='"browse/sys/folders\.h"'
-  local browse_sys='"browse/sys/(folders|pins_config)\.h"'
+  local browse_sys='"browse/sys/(folders|pinned_places_store)\.h"'
   local browse_core='"browse/core/(browser|listing|files_ports|places)\.h"'
   case "$1" in
     */org.solibre.system-settings/*)

@@ -623,7 +623,7 @@ Accessibility roles gain `text-area`. A `TextArea`'s label is empty unless
 | text-editor | `text-editor: cannot connect to the display` | exit 1 |
 | text-editor | `text-editor: cannot make the window`, when the display refuses the untitled window of a start that opens no document (R19); a refused document window ends nothing (R22) | exit 1 |
 | text-editor | `text-editor: <cause>` (`Application::LastFailure()`, such as `out of memory`, R12) | exit 1, after `Run` |
-| text-editor | `text-editor: cannot watch the sidebar config` (`Now: config R10`) | carries on |
+| text-editor | `text-editor: cannot watch the pinned-places config` (`Now: config R10`, `Now: pinned-folders R39`) | carries on |
 
 ### Edition layout
 
@@ -819,3 +819,4 @@ None.
 | 2026-12-17 | Save and Open windows | A `Now: toolkit-parts R5, R9` line: the Open window's type-ahead and keys are the toolkit list's, the window tracks no modifiers, and a page is the rows the list shows | toolkit-parts R5, R9 (build batch 7 entry 7.5). |
 | 2026-12-17 | Definitions, R8, R11, R12, R19 to R28, R44, File menu, Alerts, Save and Open windows, Toolkit API, Limits | `Now: toolkit-parts` lines: Text Editor is a `Document` under the toolkit's `DocumentController`, its alerts and file windows the toolkit's and Files' parts, an `Edit` menu of Undo and Redo, and edited follows the undo stack's clean mark (R56). The layer's state machine runs the cases of R19 to R28 and its tests hold them (the one Text Editor case with no layer twin, a file keeping its line ending, is `TextDocument`'s); each difference found is the layer's alert and option texts, which are as before | toolkit-parts R56, R60, R61 |
 | 2026-12-20 | Messages | A `Now: config R10` row: the line for a config watch the loop refuses | config R10 (rebuild-1 project-docs-reviewer 2) |
+| 2026-12-21 | Messages | The `cannot watch` row names the `pinned-places` config, not `sidebar`, with a `Now: pinned-folders R39` | pinned-folders build 3 (R47) |

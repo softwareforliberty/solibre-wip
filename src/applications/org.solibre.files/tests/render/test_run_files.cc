@@ -106,8 +106,9 @@ void TestFilesOpensItsWindowAndSaysNothingWhenTheConnectionEndsInOrder() {
                                                                  "Home");
 }
 
-// Covers: config R10: a watch the loop refuses is said as one line, Files
-// opens its window and runs on, and nothing dispatches that config.
+// Covers: config R10, pinned-folders R38: a watch the loop refuses is said as
+// one line naming the `pinned-places` config, Files opens its window and runs
+// on, and nothing dispatches it.
 void TestFilesSaysWhenItCannotWatchAConfigAndRunsOn() {
   Harness ended;
   ended.Platform().script.push_back(Handshake());
@@ -119,15 +120,15 @@ void TestFilesSaysWhenItCannotWatchAConfigAndRunsOn() {
   // jscpd:ignore-end
   int dispatches = 0;
   const std::array<solibre::config::WatchedConfig, 1> configs{
-      {{.name = "sidebar",
+      {{.name = "pinned-places",
         .descriptor = taken.Descriptor(),
         .dispatch = [&dispatches] { ++dispatches; }}}};
 
   const RunOutcome outcome = RunTheFilesWatching(ended.App(), configs);
 
   Expect(outcome.status == 1);
-  Expect(outcome.lines ==
-         std::vector<std::string>{"files: cannot watch the sidebar config"});
+  Expect(outcome.lines == std::vector<std::string>{
+                              "files: cannot watch the pinned-places config"});
   Expect(SentOf<CreateWindow>(ended.Platform()).size() == 1);
   Expect(dispatches == 0);
 }
@@ -155,22 +156,22 @@ void TestFilesWaitsForBothConfigsToOneDeadlineBeforeAndAfterTheRun() {
   using Clock = std::chrono::steady_clock;
   std::vector<std::string> log;
   std::vector<Clock::time_point> deadlines;
-  const WaitingConfig sidebar("sidebar", log, deadlines);
+  const WaitingConfig pins("pinned-places", log, deadlines);
   const WaitingConfig windows("windows", log, deadlines);
   constexpr std::chrono::milliseconds kWait{1000};
   const Clock::time_point before = Clock::now();
   Clock::time_point after_run;
 
   const int status =
-      solibre::files::RunBetweenConfigWaits(sidebar, windows, kWait, [&] {
+      solibre::files::RunBetweenConfigWaits(pins, windows, kWait, [&] {
         log.emplace_back("run");
         after_run = Clock::now();
         return 3;
       });
 
   Expect(status == 3);
-  Expect(log == std::vector<std::string>{"sidebar", "windows", "run", "sidebar",
-                                         "windows"});
+  Expect(log == std::vector<std::string>{"pinned-places", "windows", "run",
+                                         "pinned-places", "windows"});
   Expect(deadlines.size() == 4);
   Expect(deadlines.at(0) == deadlines.at(1));
   Expect(deadlines.at(2) == deadlines.at(3));

@@ -242,6 +242,11 @@ isn't the glossary's bundle Kind.
   isn't valid UTF-8, and with 16 pinned; a path over 1,024 bytes gives its
   status message. Remove from Sidebar unpins the same folder, enabled only
   when it is pinned. Every Files window's sidebar follows at once.
+  Now: pinned-folders R36, R37: Add to Sidebar and Remove from Sidebar send
+  `pin` and `unpin` to the pinned-places service, with these enabling rules
+  unchanged, and every Files window's sidebar follows each change at once,
+  Files' own and every other client's; a path the service refuses as too
+  long gives the status message.
 - **R20:** A pinned folder is a sidebar button with the `folder` icon and
   its folder's display name; a click shows it as a place does, the
   can't-open message showing for one that is gone. The pinned folders are
@@ -250,6 +255,9 @@ isn't the glossary's bundle Kind.
   a folder below it, follows it to its new path; when Files moves one to
   the Trash (R7, R13), those pins are removed, and those windows show the
   folder it was moved from. The sidebar scrolls when its places don't fit.
+  Now: pinned-folders R36: the pinned folders are kept by the pinned-places
+  service, not as Files config says, and a rename sends `follow` and a move
+  to the Trash `drop`; Files no longer rewrites the list itself.
 
 ### Seeing more
 
@@ -315,6 +323,9 @@ isn't the glossary's bundle Kind.
   window the type-ahead of R16 and R17's scrolling. They show no Modified column, status
   bar, filter or hidden entries, start each time sorted by Name, and do no
   operation; Enter there still activates a row as text-editor says.
+  Now: pinned-folders R39: Text Editor's Save and Open windows show the
+  pinned folders from the pinned-places service, when a window opens and
+  while it is open, and Spreadsheet's show none (R41).
 - **R32:** Files' menus are as [Menus](#menus) says; every item that acts
   on a selected entry is disabled while its rule doesn't hold.
 
@@ -512,6 +523,8 @@ record can't be put back.
 The config library's edition scope, app `org.solibre.files`, version 1:
 
 - `sidebar`: `pinned`, a list of at most 16 paths of at most 1,024 bytes.
+  Now: pinned-folders R41: this config is deleted; the pinned folders are
+  the pinned-places service's (R36).
 - `windows`: lists of at most 8, index for index: `folders` (paths of at
   most 1,024 bytes; a longer one is remembered as the home folder),
   `sorts` (`name`, `kind`, `size` or `modified`), `descending` and
@@ -587,3 +600,4 @@ None.
 | 2026-12-17 | R14, R26, R30, Window | `Now: toolkit-parts` lines: the window's toolbar, path bar, filter and status bar are the toolkit's `Toolbar`, `BreadcrumbBar`, `SearchField` and `StatusBar`; the browser gives a crumb for every folder and the bar elides | toolkit-parts R23 |
 | 2026-12-17 | R10, R28, Empty Trash window, Properties window | `Now: toolkit-parts` lines: Empty Trash is a toolkit prompt dialog owned by the target window, Properties an ordinary window of the close button only; `FilesApp` no longer lists an Empty Trash window | toolkit-parts R15, R16 |
 | 2026-12-17 | R12 | `Now: toolkit-parts` line: the undo step is on the app's undo stack (limit 1, no redo, fields kept out); `Operations` keeps no step and gives it to an `UndoPort` | toolkit-parts R55 |
+| 2026-12-21 | R19, R20, R31, Files config | `Now:` lines for pinned-folders R36 to R41: the pinned folders come from the pinned-places service, send as requests and follow live, and the `sidebar` config is deleted | pinned-folders build 3 (R47) |

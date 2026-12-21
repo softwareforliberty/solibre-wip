@@ -4,6 +4,7 @@
 #ifndef SOLIBRE_FILES_TESTS_CORE_FAKES_H_
 #define SOLIBRE_FILES_TESTS_CORE_FAKES_H_
 
+#include <algorithm>
 #include <cerrno>
 #include <cstddef>
 #include <cstdint>
@@ -365,16 +366,75 @@ class OneStep final : public files::UndoPort {
   std::function<Outcome()> reverse_;
 };
 
+/// A pin store that answers as the service does and records what it was
+/// asked: each request applies to `paths` and gives whether it changed, unless
+/// `refusal` is set, which refuses each request and sends nothing.
 class PinStore final : public files::PinStore {
  public:
-  std::vector<std::string> Pinned() override { return paths; }
-  void Store(std::vector<std::string> stored) override {
-    paths = std::move(stored);
-    ++stores;
+  [[nodiscard]] const std::vector<std::string> &Pinned() const override {
+    return paths;
+  }
+  [[nodiscard]] std::expected<bool, PinRefusal> Pin(
+      const std::string &path) override {
+    return Answer("pin " + path, [&] {
+      if (std::ranges::find(paths, path) != paths.end()) {
+        return false;
+      }
+      paths.push_back(path);
+      return true;
+    });
+  }
+  [[nodiscard]] std::expected<bool, PinRefusal> Unpin(
+      const std::string &path) override {
+    return Answer("unpin " + path, [&] { return std::erase(paths, path) > 0; });
+  }
+  [[nodiscard]] std::expected<bool, PinRefusal> Follow(
+      const std::string &from, const std::string &to) override {
+    return Answer("follow " + from + " " + to, [&] {
+      bool changed = false;
+      for (std::string &pin : paths) {
+        if (AtOrBelow(pin, from)) {
+          pin.replace(0, from.size(), to);
+          changed = true;
+        }
+      }
+      return changed;
+    });
+  }
+  [[nodiscard]] std::expected<bool, PinRefusal> Drop(
+      const std::string &path) override {
+    return Answer("drop " + path, [&] {
+      return std::erase_if(paths, [&path](const std::string &pin) {
+               return AtOrBelow(pin, path);
+             }) > 0;
+    });
+  }
+  void OnChanged(std::function<void()> listener) override {
+    listeners.push_back(std::move(listener));
+  }
+  /// Another client's change: the list is now `list`, and each listener hears.
+  void Change(std::vector<std::string> list) {
+    paths = std::move(list);
+    for (const auto &listener : listeners) {
+      listener();
+    }
   }
 
   std::vector<std::string> paths;
-  int stores = 0;
+  /// What was asked, as `pin /a`, `follow /a /b`, in order.
+  std::vector<std::string> requests;
+  std::optional<PinRefusal> refusal;
+  std::vector<std::function<void()>> listeners;
+
+ private:
+  std::expected<bool, PinRefusal> Answer(std::string request,
+                                         const std::function<bool()> &apply) {
+    if (refusal.has_value()) {
+      return std::unexpected(*refusal);
+    }
+    requests.push_back(std::move(request));
+    return apply();
+  }
 };
 
 /// A window store in memory.

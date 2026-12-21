@@ -90,8 +90,10 @@ struct Rig : JoinedRig {
   explicit Rig(std::vector<std::string> pinned = {})
       : JoinedRig(AppStage(kBundle)),
         pins(std::move(pinned)),
-        choosers(joined.application, folders, kHome, kIcons,
-                 [this] { return pins; }) {
+        choosers(joined.application, folders, kHome, kIcons, [this] {
+          ++pin_reads;
+          return pins;
+        }) {
     auto &icons = joined.loop->IconFiles();
     icons.AddIcon(kIcons, "folder", 16, 0xFF3B95E6);
     icons.AddIcon(kIcons, "document", 16, 0xFF9AA0A6);
@@ -112,6 +114,7 @@ struct Rig : JoinedRig {
   FakeFolders folders;
   Answers answers;
   std::vector<std::string> pins;
+  int pin_reads = 0;
   FolderChooser choosers;
   std::unique_ptr<solibre::toolkit::FileChooser> chooser;
 };
@@ -429,6 +432,42 @@ void TestTheWindowsShowThePathBarThePinsAndNoTrashOrModifiedColumn() {
   Expect(TextNode(rig.Loop(), "Name \xE2\x86\x91") != 0);
 }
 
+// A turn in which the worker draws what it is due to and the app's timers
+// that fell due run, so the next turn sees the change.
+void Settle(Rig &rig) {
+  rig.Loop().Then([&rig] {
+    rig.Worker().Output().Advance(1000);
+    for (int turn = 0; turn < 3 && rig.Worker().Settle(); ++turn) {
+    }
+    rig.joined.application.Post([] {});
+  });
+}
+
+// Covers: pinned-folders R39: an open window shows the pinned folders at once
+// when they change, and a window that is closed is asked for nothing.
+void TestAnOpenWindowFollowsAChangeAndAClosedOneIsForgotten() {
+  Rig rig({kHome + "/downloads"});
+  Expect(rig.chooser->ShowOpen("", ""));
+  rig.Loop().Then([&rig] {
+    Expect(ButtonWith(rig.Loop(), "projects") == 0);
+    rig.pins.push_back(kHome + "/projects");
+    rig.choosers.PinsChanged();
+  });
+  Settle(rig);
+  rig.Loop().Then([&rig] {
+    Expect(ButtonWith(rig.Loop(), "projects") != 0);
+    Expect(ButtonWith(rig.Loop(), "downloads") != 0);
+    rig.chooser->Close();
+  });
+  Settle(rig);
+  rig.Loop().Then([&rig] {
+    const int reads = rig.pin_reads;
+    rig.choosers.PinsChanged();
+    Expect(rig.pin_reads == reads);
+  });
+  rig.RunWithNothingRejected();
+}
+
 // Covers: files-app R31, R16, R17, R41: in the Open window a press of text
 // selects the first row that starts with it, and Home and End select the first
 // and last row; with Super held a press of text searches nothing, until the
@@ -518,6 +557,7 @@ int main() {
   TestClosingAnswersNoneOnceAfterward();
   TestADisplayThatRefusesTheWindowGivesFalse();
   TestTheWindowsShowThePathBarThePinsAndNoTrashOrModifiedColumn();
+  TestAnOpenWindowFollowsAChangeAndAClosedOneIsForgotten();
   TestTheOpenWindowSearchesAndJumpsByKey();
   TestTheWindowsMatchTheirReferences();
   return check_status();

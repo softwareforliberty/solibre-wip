@@ -36,8 +36,8 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../../tests/support/cxx/pinned_places_service.h"
 #include "../../../../../tests/support/cxx/scratch_tree.h"
-#include "../support/scripted_service.h"
 #include "core/pin_list.h"
 #include "core/pin_types.h"
 #include "core/wire.h"

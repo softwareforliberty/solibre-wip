@@ -33,8 +33,11 @@ class Pins {
   [[nodiscard]] static Pins Open(std::string_view lead,
                                  const Options &options = {});
 
-  Pins(Pins &&) noexcept;
-  Pins &operator=(Pins &&) noexcept;
+  /// Takes over the connection and the list of `other`, which is left empty
+  /// and unusable.
+  Pins(Pins &&other) noexcept;
+  /// Closes this connection as the destructor does, then takes over `other`.
+  Pins &operator=(Pins &&other) noexcept;
   Pins(const Pins &) = delete;
   Pins &operator=(const Pins &) = delete;
 
@@ -47,13 +50,17 @@ class Pins {
   /// order (R27). It does no I/O.
   [[nodiscard]] const std::vector<std::string> &Pinned() const;
 
-  /// R28: each applies to `Pinned()` at once and sends the request. Each
-  /// gives whether `Pinned()` changed, or the refusal R1 to R4 give, in which
-  /// case nothing is sent.
+  /// R28: applies to `Pinned()` at once and sends `pin` of `path`. Gives
+  /// whether `Pinned()` changed, or the refusal R1 gives, in which case
+  /// nothing is sent.
   [[nodiscard]] std::expected<bool, Refusal> Pin(std::string_view path);
+  /// As `Pin`, for `unpin` of `path` (R2).
   [[nodiscard]] std::expected<bool, Refusal> Unpin(std::string_view path);
+  /// As `Pin`, for `follow`: each pin at or below `from` moves to the same
+  /// place below `to` (R3).
   [[nodiscard]] std::expected<bool, Refusal> Follow(std::string_view from,
                                                     std::string_view to);
+  /// As `Pin`, for `drop`: each pin at or below `path` is removed (R4).
   [[nodiscard]] std::expected<bool, Refusal> Drop(std::string_view path);
 
   /// Adds a listener, called in the order added, inside `Dispatch` only, with

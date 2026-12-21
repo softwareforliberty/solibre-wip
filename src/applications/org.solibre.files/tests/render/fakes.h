@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../core/fakes.h"
 #include "browse/core/files_ports.h"
 
 // The fakes keep what the tests read and set.
@@ -103,18 +104,9 @@ class FakeRowSelection final : public RowSelection {
   int resets = 0;
 };
 
-/// A pin store in memory, which keeps what it is given.
-class FakePins final : public PinStore {
- public:
-  [[nodiscard]] std::vector<std::string> Pinned() override { return pinned; }
-  void Store(std::vector<std::string> paths) override {
-    pinned = std::move(paths);
-    ++stores;
-  }
-
-  std::vector<std::string> pinned;
-  int stores = 0;
-};
+/// The pin store that answers as the service does, which Files' pure layer's
+/// tests also use.
+using FakePins = fakes::PinStore;
 
 /// A folder entry that is a folder, and one that is a document of `size`.
 [[nodiscard]] inline Entry Folder(const std::string &name) {

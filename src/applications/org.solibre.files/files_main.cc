@@ -65,6 +65,13 @@ bool FilesMain::Start() {
     records_.Stop();
     return true;
   });
+  // Every window's sidebar and the menus follow another client's change at
+  // once (pinned-folders R37).
+  pins_.OnChanged([this] {
+    Marked();
+    PinsChanged();
+    UpdateMenus();
+  });
   bool opened = false;
   for (const WindowRecord &record : records_.Start(ports_.files)) {
     opened = OpenWindow(record) || opened;

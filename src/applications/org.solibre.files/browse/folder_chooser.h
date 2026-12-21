@@ -39,12 +39,21 @@ class FolderChooser final : public toolkit::FileChoosers {
   [[nodiscard]] std::unique_ptr<toolkit::FileChooser> Make(
       toolkit::ChooserAnswers &answers) override;
 
+  /// The windows open now, which a change of the pinned folders reaches.
+  class OpenWindows;
+
+  /// The pinned folders changed: each window open now shows the folders `pins`
+  /// gives, and a window closed since is forgotten (pinned-folders R39).
+  void PinsChanged();
+
  private:
   toolkit::Application *application_;
   FolderSource *source_;
   std::string home_;
   std::string icons_;
   PinsNow pins_;
+  // Shared with the windows, which may outlive this.
+  std::shared_ptr<OpenWindows> open_;
 };
 
 }  // namespace solibre::files

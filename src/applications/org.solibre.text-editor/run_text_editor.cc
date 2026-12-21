@@ -5,7 +5,6 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <vector>
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/document.h>
@@ -34,15 +33,19 @@ toolkit::DocumentOptions TextEditorOptions() {
 
 }  // namespace
 
+// jscpd:ignore-start (a definition repeats its declaration)
 int RunTextEditor(toolkit::Application &application,
                   toolkit::DocumentFiles &files, files::FolderSource &folders,
-                  files::PinStore &pins, const config::WatchedConfig &sidebar,
+                  files::PinStore &pins,
+                  const config::WatchedConfig &pinned_places,
                   const std::string &home, const std::string &icons,
                   toolkit::MemoryPort &memory, const toolkit::Say &say) {
-  // Each Save or Open window reads the pins, which the watch keeps current.
-  files::FolderChooser choosers(
-      application, folders, home, icons,
-      [&pins]() -> std::vector<std::string> { return pins.Pinned(); });
+  // jscpd:ignore-end
+  // Each Save or Open window reads the pins when it opens, and follows a change
+  // while it is open (pinned-folders R39).
+  files::FolderChooser choosers(application, folders, home, icons,
+                                [&pins] { return pins.Pinned(); });
+  pins.OnChanged([&choosers] { choosers.PinsChanged(); });
   toolkit::DocumentController controller(
       application, files, choosers,
       [&application, &memory] {
@@ -55,7 +58,8 @@ int RunTextEditor(toolkit::Application &application,
       application, "text-editor",
       [&] {
         watches.emplace(application, "text-editor",
-                        std::array<config::WatchedConfig, 1>{sidebar}, say);
+                        std::array<config::WatchedConfig, 1>{pinned_places},
+                        say);
         return controller.Start().has_value();
       },
       say);
