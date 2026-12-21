@@ -11,6 +11,8 @@
 
 namespace solibre::pinned_places::service {
 
+/// The packets waiting to be sent to one connection, in order, with the counts
+/// past which the connection is ended (R16).
 class Outbox {
  public:
   /// The most answers held (R16).

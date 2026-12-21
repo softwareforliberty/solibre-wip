@@ -20,6 +20,9 @@
 
 namespace solibre::pinned_places::service {
 
+/// The connections of the service: each one's hello, requests, welcome and
+/// end (R13 to R17), and the changes told to the others (R5, R6). It does no
+/// I/O: the packets in and out go through the ports.
 class Hub {
  public:
   /// The most connections at once (R17).

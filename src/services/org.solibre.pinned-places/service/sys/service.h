@@ -21,6 +21,8 @@
 
 namespace solibre::pinned_places::service {
 
+/// The service's run (R11, R12, R20, R21): waits for the config, makes the
+/// socket, enters the sandbox, and serves until `SIGTERM`.
 class Service {
  public:
   /// Enters the sandbox: the errno on a failure. `main.cc` gives the real

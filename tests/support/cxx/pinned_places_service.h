@@ -79,6 +79,12 @@ class Peer {
            "the service sends a message");
   }
 
+  /// Sends `packet` with `descriptor` attached, which a service never does.
+  void SendWithDescriptor(const Packet &packet, int descriptor) {
+    Expect(kit::Send(fd_.Get(), packet, descriptor).has_value(),
+           "the service sends a message with a descriptor");
+  }
+
   /// The service's `done` with `list`, its `welcome` of version 1 with `list`
   /// and its `changed` with `list`: what a test outside the bundle sends
   /// without naming the bundle's wire.

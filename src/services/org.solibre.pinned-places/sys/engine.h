@@ -21,6 +21,9 @@
 
 namespace solibre::pinned_places {
 
+/// The client's connection to the service (R26 to R35): the socket, the
+/// reconnects with their waits, and the packets in and out, over a
+/// `ClientSession`.
 class Engine {
  public:
   /// Makes the descriptors and tries the first connection without waiting.

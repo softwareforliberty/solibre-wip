@@ -13,6 +13,8 @@
 
 namespace solibre::pinned_places::service {
 
+/// The list as a config holds it, with the descriptor, dispatch and synced
+/// wait the service's loop needs.
 class StoredList : public ListStore {
  public:
   ~StoredList() override = default;

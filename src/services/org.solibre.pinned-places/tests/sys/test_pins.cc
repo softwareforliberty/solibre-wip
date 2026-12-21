@@ -12,6 +12,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
+#include <array>
 #include <chrono>
 #include <csignal>
 #include <cstddef>
@@ -263,16 +264,22 @@ void TestRequestsMadeWhileUnreachableAreReplayedAfterTheWelcome() {
 
 // ── An undecodable message (R34) ────────────────────────────────────────────
 
-// A service that sends `bad` after its first welcome: the client drops the
-// connection, writes no line and reconnects.
-void ExpectABadMessageDropsTheConnectionWithNoLine(const pp::Packet &bad) {
+// A service that sends `bad` after its first welcome, with `descriptor`
+// attached when it is given: the client drops the connection, writes no line
+// and reconnects.
+void ExpectABadMessageDropsTheConnectionWithNoLine(
+    const pp::Packet &bad, std::optional<int> descriptor = std::nullopt) {
   const ScratchTree tree(Scratch());
-  ScriptedService service(SocketIn(tree), [&bad](int listener) {
+  ScriptedService service(SocketIn(tree), [&bad, descriptor](int listener) {
     auto first = AcceptWithin(listener, 3000);
     if (!first.has_value() || !Greet(*first, {"/a"})) {
       return false;
     }
-    first->Send(bad);
+    if (descriptor.has_value()) {
+      first->SendWithDescriptor(bad, *descriptor);
+    } else {
+      first->Send(bad);
+    }
     auto second = AcceptWithin(listener, 3000);
     return second.has_value() && Greet(*second, {"/b"}) && second->Closed(3000);
   });
@@ -298,6 +305,18 @@ void TestAMessageOverTheLimitDropsTheConnectionWithNoLine() {
       pp::Packet(std::size_t{33} * 1024, std::byte{0}));
 }
 
+// Covers: pinned-folders R34: a message that carries a descriptor, though it
+// would decode without one, is a message that doesn't, so the connection
+// drops with no line.
+void TestAMessageWithADescriptorDropsTheConnectionWithNoLine() {
+  std::array<int, 2> ends{-1, -1};
+  Expect(::pipe(ends.data()) == 0);
+  const solibre::kit::UniqueFd read_end(ends.at(0));
+  const solibre::kit::UniqueFd write_end(ends.at(1));
+  ExpectABadMessageDropsTheConnectionWithNoLine(pp::EncodeChanged({"/a"}),
+                                                read_end.Get());
+}
+
 // Covers: pinned-folders R32, Limits: a client holding more than 256 KiB the
 // service hasn't taken drops the connection and reconnects.
 void TestAServiceThatStopsReadingIsLeftAndReconnectedTo() {
@@ -308,9 +327,9 @@ void TestAServiceThatStopsReadingIsLeftAndReconnectedTo() {
       return false;
     }
     // It reads nothing more, so the client's requests pile up until it ends
-    // the connection.
+    // the connection, and then the client connects again.
     auto second = AcceptWithin(listener, 5000);
-    return second.has_value();
+    return second.has_value() && Greet(*second, {"/b"});
   });
   CapturedError captured;
   Pins pins = OpenAt(SocketIn(tree));
@@ -327,8 +346,9 @@ void TestAServiceThatStopsReadingIsLeftAndReconnectedTo() {
     said += captured.Text();
     return !said.empty();
   }));
-  // The wait of a first reconnect passes, and the service sees it.
-  static_cast<void>(DispatchUntil(pins, 500, [] { return false; }));
+  // The client that was dropped connects again, and is welcomed.
+  Expect(DispatchUntil(pins, 3000,
+                       [&pins] { return pins.Pinned() == List{"/b"}; }));
 
   Expect(said == kLine);
   pins = OpenAt(SocketIn(tree));
@@ -506,6 +526,7 @@ int main() {
   TestRequestsMadeWhileUnreachableAreReplayedAfterTheWelcome();
   TestAnUndecodableMessageDropsTheConnectionWithNoLine();
   TestAMessageOverTheLimitDropsTheConnectionWithNoLine();
+  TestAMessageWithADescriptorDropsTheConnectionWithNoLine();
   TestAServiceThatStopsReadingIsLeftAndReconnectedTo();
   TestTheWaitEndsOnTheListAndNotAtTheDeadline();
   TestTheWaitEndsAtItsDeadlineWithNoService();

@@ -21,6 +21,8 @@ struct Applied {
   List list;
 };
 
+/// The pinned list and its rules (R1 to R4, R8, R9): applies each request to
+/// the list, stores the result and says whether it changed.
 class Keeper {
  public:
   Keeper(ListStore &store, Log &log);

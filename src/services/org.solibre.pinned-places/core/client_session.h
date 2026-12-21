@@ -30,6 +30,9 @@ enum class Loss : std::uint8_t {
   kBadMessage,
 };
 
+/// A client's conversation with the service (R27 to R34): the list it holds,
+/// the requests sent and not yet answered, and what each message from the
+/// service does to them. It does no I/O.
 class ClientSession {
  public:
   /// The first and the longest wait before a reconnect (R32), in
