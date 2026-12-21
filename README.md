@@ -426,7 +426,7 @@ every checkout.
 
 - `src/<kind>/<bundle-id>/` holds our own system components, one
   self-contained folder per bundle, under the kind (`applications`,
-  `services`, `commands`, `libraries` or `fonts`) it installs as in
+  `services`, `commands`, `libraries`, `fonts` or `icons`) it installs as in
   `/system/current/`, e.g. `src/commands/org.solibre.init/`.
   `src/internal/<bundle-id>/` holds our own source that is compiled into
   several of our programs at build time and is never installed.

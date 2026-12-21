@@ -20,6 +20,9 @@ dir "components" id="components" {
     dir "fonts" id="components-fonts" {
         dir "{bundle}" id="components-fonts-bundle"
     }
+    dir "icons" id="components-icons" {
+        dir "{bundle}" id="components-icons-bundle"
+    }
     dir "plugins" id="components-plugins" {
         dir "{host-bundle}" id="components-plugins-host-bundle" {
             dir "{bundle}" id="components-plugins-host-bundle-bundle"
@@ -83,6 +86,9 @@ dir "system" id="system" {
         dir "fonts" id="system-current-fonts" {
             dir "{bundle}" id="system-current-fonts-bundle"
         }
+        dir "icons" id="system-current-icons" {
+            dir "{bundle}" id="system-current-icons-bundle"
+        }
         dir "plugins" id="system-current-plugins" {
             dir "{host-bundle}" id="system-current-plugins-host-bundle" {
                 dir "{bundle}" id="system-current-plugins-host-bundle-bundle"
@@ -118,6 +124,9 @@ dir "users" id="users" {
             }
             dir "fonts" id="users-user-components-fonts" {
                 dir "{bundle}" id="users-user-components-fonts-bundle"
+            }
+            dir "icons" id="users-user-components-icons" {
+                dir "{bundle}" id="users-user-components-icons-bundle"
             }
             dir "plugins" id="users-user-components-plugins" {
                 dir "{host-bundle}" id="users-user-components-plugins-host-bundle" {

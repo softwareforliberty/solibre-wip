@@ -86,6 +86,7 @@ document `.vibes/ideas/source-layout.md` (decisions 1 to 15, settled).
 - **R2:** `src/` holds only the folders `applications`, `services`,
   `commands`, `libraries`, `fonts` and `internal`. A kind with no bundle
   has no folder.
+  Now: file-libraries R29: the folders also include `icons`.
 - **R3:** Every file of `tests/<id>/` is at
   `src/<kind>/<id>/tests/` (or `src/internal/<id>/tests/`)
   with the same path below it, the fuzz seed corpora and
@@ -283,6 +284,7 @@ document `.vibes/ideas/source-layout.md` (decisions 1 to 15, settled).
 | `commands` | `org.solibre.init`, `org.solibre.sandbox`, `org.solibre.gui-check`, `org.gnu.bash`, `net.landley.toybox` |
 | `libraries` | `org.solibre.toolkit`, `org.solibre.udev`, `org.libc.musl`, `org.llvm.libcxx`, `org.freetype`, `io.github.harfbuzz`, `io.github.tehreer.sheenbidi`, `io.github.adah1972.libunibreak`, `org.freedesktop.libinput`, `org.freedesktop.libevdev`, `org.bitmath.mtdev`, `org.xkbcommon` |
 | `fonts` | `me.rsms.inter`, `com.jetbrains.mono`, `io.github.notofonts.noto-sans`, `com.google.noto-color-emoji` |
+| `icons` | `org.solibre.icons` |
 | `internal` | `org.solibre.kdl`, `org.solibre.service-kit` |
 
 ### Library manifest
@@ -379,3 +381,4 @@ None.
 | 2026-12-13 | R24 | The Now line R24 gives test-scaffolding's Interfaces also says a path rule prints each matching path as `<path>: <message>`. | Spec review 3, spec-reviewer 1. |
 | 2026-12-14 | R28, Q3 | R28 names the `malformed node` case; the three checks that read the Makefile share one read of it in a gate run. | Rebuild review 1, spec-reviewer 1 and 6. |
 | 2026-12-14 | R6 | R6 excepts the 43 moved files whose history `git log --follow` doesn't find, listed in `measurements.md`. | The user's decision (2026-12-14): rewriting the history meant redoing the move and every later commit. |
+| 2026-12-21 | R2, Layout | R2 and the kinds table gain a `Now: file-libraries R29` line: the kind `icons`, holding `org.solibre.icons`. | file-libraries R29. |

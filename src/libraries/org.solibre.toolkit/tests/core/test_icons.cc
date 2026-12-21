@@ -1,4 +1,4 @@
-// Covers: desktop R37, R41, R42
+// Covers: desktop R37, R41, R42; file-libraries R31, R32
 //
 // The icon files of an app bundle: PAM rasters of straight RGBA read into the
 // pixels the scene takes, the raster a scale needs, and the cache that reads
@@ -15,6 +15,7 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../support.h"
 #include "solibre/toolkit/error.h"
+#include "solibre/toolkit/stock_icon.h"
 
 // The numbers are the icon files' limits and arbitrary values in them.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -22,12 +23,14 @@ namespace {
 
 using solibre::testing::Expect;
 using solibre::toolkit::Error;
+using solibre::toolkit::StockIcon;
 using solibre::toolkit::detail::DecodePam;
 using solibre::toolkit::detail::IconCache;
 using solibre::toolkit::detail::kMaxIconBytes;
 using solibre::toolkit::detail::kMaxIcons;
 using solibre::toolkit::detail::Premultiplied;
 using solibre::toolkit::detail::RasterIndexFor;
+using solibre::toolkit::detail::StockIconName;
 using solibre::toolkit::testing::FakeIconFiles;
 using solibre::toolkit::testing::PamBytes;
 
@@ -249,6 +252,97 @@ void TestTheLeastRecentlyUsedIconIsDroppedPast64() {
   Expect(files.reads.size() == 2);
 }
 
+// Covers: file-libraries R31: each stock icon is the file name of its kind in
+// the theme.
+void TestEachStockIconNamesItsFile() {
+  Expect(StockIconName(StockIcon::kFolder) == "folder");
+  Expect(StockIconName(StockIcon::kDocument) == "document");
+  Expect(StockIconName(StockIcon::kText) == "text");
+  Expect(StockIconName(StockIcon::kImage) == "image");
+  Expect(StockIconName(StockIcon::kPdf) == "pdf");
+  Expect(StockIconName(StockIcon::kAudio) == "audio");
+  Expect(StockIconName(StockIcon::kVideo) == "video");
+  Expect(StockIconName(StockIcon::kArchive) == "archive");
+  Expect(StockIconName(StockIcon::kTrash) == "trash");
+}
+
+// Covers: file-libraries R31: a stock icon is both rasters of its file in the
+// theme's folder, at the sizes its size says.
+void TestAStockIconIsBothRastersOfTheThemesFile() {
+  FakeIconFiles files;
+  files.AddThemeIcon("/theme", "folder", 16);
+  IconCache cache;
+
+  const auto icon = cache.LoadStock(files, StockIcon::kFolder, 16);
+
+  Expect(icon.has_value());
+  if (icon) {
+    Expect((*icon)->size == 16);
+    Expect((*icon)->rasters.at(0).size() == Square(16));
+    Expect((*icon)->rasters.at(1).size() == Square(32));
+  }
+  Expect((files.reads == std::vector<std::string>{"/theme/folder-1x.pam",
+                                                  "/theme/folder-2x.pam"}));
+}
+
+// Covers: file-libraries R31, R32: a theme that lacks either raster of a stock
+// icon gives the default theme's, and the icon the theme has is its own.
+void TestAThemeThatLacksAStockIconFallsBackToTheDefaultTheme() {
+  FakeIconFiles files;
+  files.AddThemeIcon("/default-theme", "folder", 16, 0xFF00FF00U);
+  files.AddThemeIcon("/theme", "text", 16, 0xFF0000FFU);
+  files.files["/theme/pdf-1x.pam"] = PamBytes(16, 16);
+  files.AddThemeIcon("/default-theme", "pdf", 16, 0xFF00FF00U);
+  IconCache cache;
+
+  const auto lacking = cache.LoadStock(files, StockIcon::kFolder, 16);
+  const auto half = cache.LoadStock(files, StockIcon::kPdf, 16);
+  const auto own = cache.LoadStock(files, StockIcon::kText, 16);
+
+  Expect(lacking.has_value() && half.has_value() && own.has_value());
+  if (lacking && half && own) {
+    Expect((*lacking)->rasters.at(0).front() == 0xFF00FF00U);
+    Expect((*half)->rasters.at(0).front() == 0xFF00FF00U);
+    Expect((*own)->rasters.at(0).front() == 0xFF0000FFU);
+  }
+}
+
+// Covers: file-libraries R31, R32: with the theme the default theme, a file
+// it lacks is read once, not twice.
+void TestTheDefaultThemeIsNotReadTwiceWhenItIsTheTheme() {
+  FakeIconFiles files;
+  files.theme = files.default_theme;
+  IconCache cache;
+
+  const auto icon = cache.LoadStock(files, StockIcon::kFolder, 16);
+
+  Expect(!icon.has_value() && icon.error() == Error::kIconUnreadable);
+  Expect(files.reads.size() == 1);
+}
+
+// Covers: file-libraries R31: with neither theme holding the icon, or a size
+// outside 1 to 48, the icon is unreadable and nothing is kept; one found is
+// read once, whichever theme it came from.
+void TestAStockIconThatNeitherThemeHasIsUnreadableAndOneFoundIsKept() {
+  FakeIconFiles files;
+  files.AddThemeIcon("/default-theme", "trash", 16);
+  IconCache cache;
+  const auto unreadable = [&](StockIcon icon, int size) {
+    const auto loaded = cache.LoadStock(files, icon, size);
+    return !loaded.has_value() && loaded.error() == Error::kIconUnreadable;
+  };
+
+  Expect(unreadable(StockIcon::kFolder, 16));
+  Expect(unreadable(StockIcon::kTrash, 0));
+  Expect(unreadable(StockIcon::kTrash, 49));
+  Expect(unreadable(StockIcon::kTrash, 15));
+  files.reads.clear();
+  Expect(cache.LoadStock(files, StockIcon::kTrash, 16).has_value());
+  files.reads.clear();
+  Expect(cache.LoadStock(files, StockIcon::kTrash, 16).has_value());
+  Expect((files.reads == std::vector<std::string>{"/theme/trash-1x.pam"}));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -261,5 +355,10 @@ int main() {
   TestAnIconThatCannotBeReadIsUnreadableAndNotKept();
   TestAnIconIsReadOnceByItsFolderNameAndSize();
   TestTheLeastRecentlyUsedIconIsDroppedPast64();
+  TestEachStockIconNamesItsFile();
+  TestAStockIconIsBothRastersOfTheThemesFile();
+  TestAThemeThatLacksAStockIconFallsBackToTheDefaultTheme();
+  TestTheDefaultThemeIsNotReadTwiceWhenItIsTheTheme();
+  TestAStockIconThatNeitherThemeHasIsUnreadableAndOneFoundIsKept();
   return check_status();
 }

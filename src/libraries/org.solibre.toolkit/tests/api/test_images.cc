@@ -1,4 +1,5 @@
-// Covers: desktop R37, R41, R42, R51, toolkit-demo R51, R54
+// Covers: desktop R37, R41, R42, R51, toolkit-demo R51, R54; file-libraries
+// R31, R32
 //
 // An image with pixels of an alpha mode, and an image of an icon of the app's
 // bundle, shown from the raster the scale needs and again at each change of
@@ -20,6 +21,7 @@
 #include "solibre/toolkit/application.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/image.h"
+#include "solibre/toolkit/stock_icon.h"
 #include "solibre/toolkit/types.h"
 
 // The numbers are the icon sizes and arbitrary values in them.
@@ -33,6 +35,7 @@ using solibre::toolkit::AppIcon;
 using solibre::toolkit::Error;
 // jscpd:ignore-start (each test names the symbols it uses)
 using solibre::toolkit::Image;
+using solibre::toolkit::StockIcon;
 using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Is;
@@ -321,6 +324,49 @@ void TestAnEnvironmentHandlerMayMakeAnImageAtTheNewScale() {
   Expect(harness.Platform().Sealed().back().size() == Square(32));
 }
 
+// Covers: file-libraries R31: a stock icon shows the theme's raster for the
+// scale, `size` units across, and again at each change of scale.
+void TestAStockIconIsShownFromTheThemeAndAgainAtEachScale() {
+  Harness harness;
+  harness.Platform().icons.AddThemeIcon("/theme", "folder", 16);
+  Image &image = PixelImage(harness);
+
+  Expect(image.SetStockIcon(StockIcon::kFolder, 16).has_value());
+  Expect(harness.Run({Messages(At(384))}) == 1);
+
+  const auto drawn = SentOf<app::SetSurfaceOut>(harness.Platform());
+  Expect(drawn.size() == 2);
+  if (drawn.size() == 2) {
+    Expect(drawn.at(0).pixel_width == 16 && drawn.at(0).alpha);
+    Expect(drawn.at(0).item.width == 16);
+    Expect(drawn.at(1).pixel_width == 32);
+  }
+  Expect(harness.Platform().Sealed().at(0).at(0) == kPremultipliedPixel);
+}
+
+// Covers: file-libraries R31, R32: an icon the theme lacks comes from the
+// default theme; one neither has is unreadable and changes nothing.
+void TestAStockIconFallsBackToTheDefaultThemeAndMayBeUnreadable() {
+  Harness harness;
+  harness.Platform().icons.AddThemeIcon("/default-theme", "trash", 16);
+  Image &image = PixelImage(harness);
+
+  Expect(image.SetStockIcon(StockIcon::kTrash, 16).has_value());
+  const std::size_t sealed = harness.Platform().Sealed().size();
+  Expect(Is(image.SetStockIcon(StockIcon::kPdf, 16), Error::kIconUnreadable));
+  Expect(Is(image.SetStockIcon(StockIcon::kTrash, 49), Error::kIconUnreadable));
+
+  Expect(harness.Platform().Sealed().size() == sealed);
+}
+
+// Covers: file-libraries R31: a stock icon needs a connected application.
+void TestAStockIconOfAnApplicationNotConnectedIsNotConnected() {
+  solibre::toolkit::Application unconnected;
+  Image lonely(unconnected);
+
+  Expect(Is(lonely.SetStockIcon(StockIcon::kFolder, 16), Error::kNotConnected));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
 
@@ -341,5 +387,8 @@ int main() {
   TestTwoImagesOfOneIconReadItsFilesOnce();
   TestAnImageThatHasGoneIsNotShownAgain();
   TestAnEnvironmentHandlerMayMakeAnImageAtTheNewScale();
+  TestAStockIconIsShownFromTheThemeAndAgainAtEachScale();
+  TestAStockIconFallsBackToTheDefaultThemeAndMayBeUnreadable();
+  TestAStockIconOfAnApplicationNotConnectedIsNotConnected();
   return check_status();
 }

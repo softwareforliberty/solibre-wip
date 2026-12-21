@@ -1164,7 +1164,7 @@ rule_allowed() {
 # file in no layer may make none.
 toolkit_allowed() {
   local core='"scene/[^"/]*"|"protocol/app\.h"'
-  core+='|<solibre/toolkit/(error|memory|modifiers|types)\.h>'
+  core+='|<solibre/toolkit/(error|memory|modifiers|stock_icon|types)\.h>'
   case "$1" in
     */core/*) printf 'include[[:space:]]+(%s)' "${core}" ;;
     */api/*)

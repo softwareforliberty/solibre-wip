@@ -35,6 +35,7 @@
 #include <solibre/toolkit/search_field.h>
 #include <solibre/toolkit/separator.h>
 #include <solibre/toolkit/status_bar.h>
+#include <solibre/toolkit/stock_icon.h>
 #include <solibre/toolkit/switch.h>
 #include <solibre/toolkit/tab_view.h>
 #include <solibre/toolkit/text_area.h>

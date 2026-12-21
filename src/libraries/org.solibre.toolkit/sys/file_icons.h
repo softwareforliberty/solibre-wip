@@ -23,6 +23,11 @@ class FileIcons final : public IconFiles {
 
   /// The toolkit's bundle folder in the running system.
   [[nodiscard]] std::string GenericFolder() override;
+
+  /// The default theme's folder in the running system, which is the theme's
+  /// too for now.
+  [[nodiscard]] std::string ThemeFolder() override;
+  [[nodiscard]] std::string DefaultThemeFolder() override;
 };
 
 }  // namespace solibre::toolkit::detail

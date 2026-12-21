@@ -97,6 +97,19 @@ Save and Open windows look like. The document state that decides what each
 action does has no windows or files in it; the toolkit's controller carries
 out its steps, so a rule that changes changes in one place (ADR 0021, 0022).
 
+## Stock icons come from a theme, not from the app
+
+The icons of the entry kinds (a folder, a text file, the Trash) are the same
+in every app's Save and Open windows, so they are not in any app's bundle.
+They are in an icon theme, a bundle of the kind `icons` (ADR 0031), and an app
+names one by a `StockIcon` value, so a misspelled icon is a compile error and
+no app names a folder or a file. The toolkit reads the rasters in its own
+process, with no service, as it reads an app's icon files: no link followed,
+no wait, regular files of at most 40 KiB. For now it reads only the edition's
+default theme, `org.solibre.icons`; when it later reads a chosen theme, an
+icon that theme lacks comes from the default theme, which is the lookup it
+already has.
+
 ## Not done yet
 
 The text clipboard, a toolkit manifest format, wrapping containers and grids,

@@ -223,6 +223,14 @@ class IconFiles {
   /// The folder of the toolkit's own bundle, whose `icons/` folder holds the
   /// generic app icon (toolkit-parts R29).
   [[nodiscard]] virtual std::string GenericFolder() = 0;
+
+  /// The folder of the icon theme, whose files `<name>-1x.pam` and
+  /// `<name>-2x.pam` are the stock icons (file-libraries R31, R32).
+  [[nodiscard]] virtual std::string ThemeFolder() = 0;
+
+  /// The folder of the default icon theme, which a stock icon the theme lacks
+  /// is read from.
+  [[nodiscard]] virtual std::string DefaultThemeFolder() = 0;
 };
 
 /// The six ports, and the wait that joins them.

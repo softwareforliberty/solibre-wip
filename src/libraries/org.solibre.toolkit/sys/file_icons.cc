@@ -29,6 +29,9 @@ namespace {
 constexpr std::string_view kToolkitBundle = "org.solibre.toolkit";
 constexpr std::string_view kToolkitAbiMajor = "0";
 
+// The default icon theme's bundle, the Makefile's ICONS_BUNDLE.
+constexpr std::string_view kDefaultIconTheme = "org.solibre.icons";
+
 // `format` with each `%s` filled by the next of `names`, as the generated
 // paths' formats are.
 std::string Format(std::string_view format,
@@ -97,6 +100,15 @@ std::string FileIcons::GenericFolder() {
   // TOOLKIT_ABI_MAJOR and its soname hold too.
   return Format(SOLIBRE_PATH_SYSTEM_CURRENT_LIBRARIES_BUNDLE_ABI_MAJOR_FMT,
                 std::array{kToolkitBundle, kToolkitAbiMajor});
+}
+
+std::string FileIcons::ThemeFolder() { return DefaultThemeFolder(); }
+
+std::string FileIcons::DefaultThemeFolder() {
+  // The edition's default icon theme, the only one read for now (file-libraries
+  // R32).
+  return Format(SOLIBRE_PATH_SYSTEM_CURRENT_ICONS_BUNDLE_FMT,
+                std::array{kDefaultIconTheme});
 }
 
 }  // namespace solibre::toolkit::detail

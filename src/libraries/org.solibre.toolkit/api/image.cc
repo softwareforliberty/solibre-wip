@@ -11,6 +11,7 @@
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/error.h>
+#include <solibre/toolkit/stock_icon.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/widget.h>
 
@@ -94,15 +95,30 @@ std::expected<void, Error> Image::SetIcon(const std::string &folder,
   return ShowIcon(folder, name, size, size);
 }
 
+std::expected<void, Error> Image::SetStockIcon(StockIcon icon, int size) {
+  return ShowFrom(
+      [&](detail::IconFiles &files, detail::IconCache &cache) {
+        return cache.LoadStock(files, icon, size);
+      },
+      size);
+}
+
 std::expected<void, Error> Image::ShowIcon(const std::string &folder,
                                            const std::string &name, int size,
                                            int shown) {
+  return ShowFrom(
+      [&](detail::IconFiles &files, detail::IconCache &cache) {
+        return cache.Load(files, folder, name, size);
+      },
+      shown);
+}
+
+std::expected<void, Error> Image::ShowFrom(const IconLoader &load, int shown) {
   detail::IconFiles *files = detail::CoreAccess::Files(*application_);
   if (files == nullptr) {
     return std::unexpected(Error::kNotConnected);
   }
-  auto icon =
-      detail::CoreAccess::Icons(*application_).Load(*files, folder, name, size);
+  auto icon = load(*files, detail::CoreAccess::Icons(*application_));
   if (!icon) {
     return std::unexpected(icon.error());
   }

@@ -188,6 +188,18 @@ class FakeIconFiles final : public detail::IconFiles {
   }
 
   [[nodiscard]] std::string GenericFolder() override { return generic; }
+  [[nodiscard]] std::string ThemeFolder() override { return theme; }
+  [[nodiscard]] std::string DefaultThemeFolder() override {
+    return default_theme;
+  }
+
+  /// Both rasters of the stock icon file `name` in the theme folder `folder`,
+  /// for `size` units.
+  void AddThemeIcon(const std::string &folder, const std::string &name,
+                    int size, std::uint32_t argb = kIconColour) {
+    files[folder + "/" + name + "-1x.pam"] = PamBytes(size, size, argb);
+    files[folder + "/" + name + "-2x.pam"] = PamBytes(size * 2, size * 2, argb);
+  }
 
   /// Both rasters of the icon `name` of `folder`, for `size` units.
   void AddIcon(const std::string &folder, const std::string &name, int size,
@@ -199,6 +211,10 @@ class FakeIconFiles final : public detail::IconFiles {
 
   /// The folder of the toolkit's own bundle.
   std::string generic = "/toolkit";
+  /// The theme's folder and the default theme's, which a test sets apart to
+  /// see a fall back.
+  std::string theme = "/theme";
+  std::string default_theme = "/default-theme";
   std::map<std::string, std::vector<std::uint8_t>> files;
   std::vector<std::string> reads;
 };

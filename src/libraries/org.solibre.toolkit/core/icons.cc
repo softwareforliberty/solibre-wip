@@ -16,6 +16,7 @@
 #include <vector>
 
 #include <solibre/toolkit/error.h>
+#include <solibre/toolkit/stock_icon.h>
 
 #include "ports.h"
 
@@ -149,6 +150,30 @@ std::vector<std::uint32_t> Premultiplied(
   return out;
 }
 
+std::string StockIconName(StockIcon icon) {
+  switch (icon) {
+    case StockIcon::kFolder:
+      return "folder";
+    case StockIcon::kDocument:
+      return "document";
+    case StockIcon::kText:
+      return "text";
+    case StockIcon::kImage:
+      return "image";
+    case StockIcon::kPdf:
+      return "pdf";
+    case StockIcon::kAudio:
+      return "audio";
+    case StockIcon::kVideo:
+      return "video";
+    case StockIcon::kArchive:
+      return "archive";
+    case StockIcon::kTrash:
+      return "trash";
+  }
+  return {};
+}
+
 std::size_t RasterIndexFor(double scale) { return scale > 1.0 ? 1 : 0; }
 
 std::expected<std::shared_ptr<const Icon>, Error> IconCache::Load(
@@ -157,8 +182,12 @@ std::expected<std::shared_ptr<const Icon>, Error> IconCache::Load(
   if (size < 1 || size > kLargestIcon || !IsFileName(name)) {
     return std::unexpected(Error::kIconUnreadable);
   }
-  const std::string path =
-      (std::filesystem::path(folder) / "icons" / name).string();
+  return LoadPath(
+      files, (std::filesystem::path(folder) / "icons" / name).string(), size);
+}
+
+std::expected<std::shared_ptr<const Icon>, Error> IconCache::LoadPath(
+    IconFiles &files, const std::string &path, int size) {
   const auto kept = std::ranges::find_if(entries_, [&](const Entry &entry) {
     return entry.size == size && entry.path == path;
   });
@@ -182,6 +211,23 @@ std::expected<std::shared_ptr<const Icon>, Error> IconCache::Load(
     entries_.pop_back();
   }
   return icon;
+}
+
+std::expected<std::shared_ptr<const Icon>, Error> IconCache::LoadStock(
+    IconFiles &files, StockIcon icon, int size) {
+  if (size < 1 || size > kLargestIcon) {
+    return std::unexpected(Error::kIconUnreadable);
+  }
+  const std::string name = StockIconName(icon);
+  const std::string theme = files.ThemeFolder();
+  auto own =
+      LoadPath(files, (std::filesystem::path(theme) / name).string(), size);
+  const std::string fallback = files.DefaultThemeFolder();
+  if (own || fallback == theme) {
+    return own;
+  }
+  return LoadPath(files, (std::filesystem::path(fallback) / name).string(),
+                  size);
 }
 
 }  // namespace solibre::toolkit::detail

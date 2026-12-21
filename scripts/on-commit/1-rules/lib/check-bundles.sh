@@ -26,7 +26,7 @@ source "${BASH_SOURCE[0]%/*}/../../../lib/kind-map.bash"
 source "${BASH_SOURCE[0]%/*}/../../../lib/make-reader.bash"
 
 readonly USAGE='usage: check-bundles.sh kinds|tests-in-image|visibility|app-links|links|app-reach|library-reach'
-readonly KINDS=' applications services commands libraries fonts internal '
+readonly KINDS=' applications services commands libraries fonts icons internal '
 readonly COMMENT_OR_BLANK='^[[:space:]]*(//.*)?$'
 readonly LIBRARY_NODE='^library( [a-z]+="[^"]*")*$'
 

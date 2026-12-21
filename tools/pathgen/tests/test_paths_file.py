@@ -27,6 +27,8 @@ EXPANDED_TREE = [
     "/components/services/{bundle}",
     "/components/fonts",
     "/components/fonts/{bundle}",
+    "/components/icons",
+    "/components/icons/{bundle}",
     "/components/plugins",
     "/components/plugins/{host-bundle}",
     "/components/plugins/{host-bundle}/{bundle}",
@@ -66,6 +68,8 @@ EXPANDED_TREE = [
     "/system/current/services/{bundle}",
     "/system/current/fonts",
     "/system/current/fonts/{bundle}",
+    "/system/current/icons",
+    "/system/current/icons/{bundle}",
     "/system/current/plugins",
     "/system/current/plugins/{host-bundle}",
     "/system/current/plugins/{host-bundle}/{bundle}",
@@ -91,6 +95,8 @@ EXPANDED_TREE = [
     "/users/{user}/components/services/{bundle}",
     "/users/{user}/components/fonts",
     "/users/{user}/components/fonts/{bundle}",
+    "/users/{user}/components/icons",
+    "/users/{user}/components/icons/{bundle}",
     "/users/{user}/components/plugins",
     "/users/{user}/components/plugins/{host-bundle}",
     "/users/{user}/components/plugins/{host-bundle}/{bundle}",
@@ -149,7 +155,7 @@ def files_of(nodes: Sequence[RawNode], parent: str) -> list[str]:
     return files
 
 
-# Covers: filesystem-hierarchy R3
+# Covers: filesystem-hierarchy R3; file-libraries R29
 def test_the_generated_make_values_are_exactly_the_tree(tmp_path: Path) -> None:
     status = cli.main(
         [str(PATHS_FILE), str(tmp_path / "paths.h"), str(tmp_path / "paths.mk")]

@@ -463,6 +463,12 @@ only what the requirements above say.
     names.
   - Bundle ids are reverse-domain.
 
+  Now: file-libraries R29: the kinds gain `icons`, and the components shape
+  gains `icons/{bundle}/`, so an icon theme is found at
+  `/system/current/icons/{bundle}/`, `/components/icons/{bundle}/` and
+  `/users/{user}/components/icons/{bundle}/`, looked up user, then machine,
+  then edition.
+
 #### The tree
 
 Every prefix of a listed path is a hierarchy path too, and so is `/`. The
@@ -471,7 +477,12 @@ Every prefix of a listed path is a hierarchy path too, and so is `/`. The
 ```
 commands/{bundle}/   libraries/{bundle}/{abi-major}/   services/{bundle}/
 fonts/{bundle}/      plugins/{host-bundle}/{bundle}/   drivers/{edition-id}/{bundle}/
+icons/{bundle}/
 ```
+
+Now: file-libraries R29: the components shape gains `icons/{bundle}/`, and the
+tree the six paths it adds under `/components`, `/system/current` and
+`/users/{user}/components`.
 
 ```
 /applications/{app-name}.app/          machine apps
@@ -780,3 +791,4 @@ None.
 | 2026-12-14 | Names and citations | Renamed by source-layout. | source-layout R36. |
 | 2026-12-14 | The tree, data kinds | Gain `/users/{user}/library/trash/` and a `trash` row in the data kinds, each with a `Now: files-app R1` line. | files-app R1. |
 | 2026-12-21 | The tree | The machine runtime folder's `socket` line names the pinned-places service's too, with a `Now: pinned-folders R12` line. | pinned-folders R12, R47. |
+| 2026-12-21 | Kinds and scopes, The tree | Each gains a `Now: file-libraries R29` line: the kind `icons`, and the components shape's `icons/{bundle}/`. | file-libraries R29. |

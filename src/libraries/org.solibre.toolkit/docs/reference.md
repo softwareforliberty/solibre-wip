@@ -26,7 +26,8 @@ Include `<solibre/toolkit/toolkit.h>` for all of them.
 | `ProgressBar` | an indeterminate bar animated by the scene worker |
 | `Menu` | `AddItem(title, shortcut) → MenuItem`, `AddSeparator`, `SetTitle`, `Remove` (this menu alone) |
 | `MenuItem` | `SetTitle`, `SetEnabled`, `SetShortcut`, `OnPicked` |
-| `Image` | `SetPixels(pixels, width, height, alpha)`; `SetIcon(folder, name, size)` |
+| `Image` | `SetPixels(pixels, width, height, alpha)`; `SetIcon(folder, name, size)`; `SetStockIcon(icon, size)` (`stock_icon.h`) |
+| `StockIcon` (`stock_icon.h`) | the kind icons of the icon theme: `kFolder`, `kDocument`, `kText`, `kImage`, `kPdf`, `kAudio`, `kVideo`, `kArchive`, `kTrash`; `Image::SetStockIcon(icon, size)` shows one, 1 to 48 units across, again at each change of scale, with `SetIcon`'s errors, `kIconUnreadable` also when neither the theme nor the default theme has it |
 | `Desktop` (`desktop.h`, the desktop's own) | made from a connected `Application`; `OnFoundApp`, `OnAppState`, `OnFocusedApp`, each first given what came before it was set, and `OnDismiss`; `Activate`, `QuitApp`, `OpenSettings`, `ShowAbout(app)`, `Pick`; `RaiseWindow(window)`; `CreateWindow(kind, at, size)` (the `bar` or the `dock`); `CreateMenuWindow(anchor, menu)` (a `PopUpMenu`'s `Core()`); every call gives `kNotDesktop` on another app's connection |
 | `PromptDialog`, `MessageDialog` (`dialog.h`; both a `Dialog`) | `PromptDialog::Show(application, owner, title, text, buttons, cancel)` (one to three buttons of 1 to 64 bytes, `cancel` the index Escape and the close button answer with; the window is 420 by 160 and not resizable; `kOutOfRange` for any other argument, `kNotConnected` before `Connect`, or the display's refusal, with nothing shown); `OnAnswered(index)` (Return answers with the last button); `MessageDialog::Show(application, owner, title, text, button)`; `OnDismissed`; `Dialog::Close()` (unanswered, at the end of the turn), `Dialog::Raise()`. A dialog closes unanswered when its owner closes |
 | `Document`, `DocumentOptions`, `DocumentController` (`document.h`) | an app subclasses `Document` (`Read(FileBytes)`, `Show(title) → Window`, `Write() → TextChunks`, `Saved()`, `Settle(done)`, and `CanUndo`, `CanRedo`, `Undo`, `Redo`) and calls `Refused`; `Document(application, memory)` makes its `UndoStack()`, which `CanUndo`, `CanRedo`, `Undo` and `Redo` default to and whose clean mark is its edited state; `DocumentController(application, files, choosers, make, options)` with `Start()` adds the `File` menu (New, Open…, Close Window, Save, Save As…), an `Edit` menu of Undo and Redo when `DocumentOptions::edit_menu` is set, and asks to save changes before a window closes or the app quits |
@@ -62,7 +63,7 @@ Every setter and `Add` gives `std::expected<T, Error>`. A call that gives an
 `kScrollHoldsOne`, `kRowOutOfRange`, `kRowHeld`,
 `kBeforeNotAChild`, `kBeforeUnderList`, `kMaximumBelowMinimum`,
 `kFieldTextTooLong`, `kTextTooLong`, `kWindowTextTooLong`, `kTooManyMotions`,
-the menus' `kTooManyMenus` and `kMenuTitleInvalid`, `Image::SetIcon`'s
+the menus' `kTooManyMenus` and `kMenuTitleInvalid`, `Image::SetIcon`'s and `Image::SetStockIcon`'s
 `kIconUnreadable`, a text area's `kTextInvalid`, `kNoMemory` and `kTooManyTextAreas`, a grid's `kTooLong` and `kLimit`, `kPathInvalid` for a document path, `kNotPermitted` for `SetVariant` without the theme right, the `Desktop`'s `kNotDesktop`, `kAnchorNotInBar` and
 `kTooManyDesktopWindows`, and the rest of `error.h`.
 

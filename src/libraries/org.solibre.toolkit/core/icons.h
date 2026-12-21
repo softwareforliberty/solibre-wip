@@ -15,6 +15,7 @@
 #include <vector>
 
 #include <solibre/toolkit/error.h>
+#include <solibre/toolkit/stock_icon.h>
 
 #include "ports.h"
 
@@ -58,6 +59,10 @@ struct Icon {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
+/// The file name of a stock icon in a theme, without its `-1x.pam` or
+/// `-2x.pam`.
+[[nodiscard]] std::string StockIconName(StockIcon icon);
+
 /// Reads a PAM of `P7`, `WIDTH`, `HEIGHT`, `DEPTH 4`, `MAXVAL 255` and
 /// `TUPLTYPE RGB_ALPHA`, then rows of straight RGBA, in at most 40 KiB;
 /// `Error::kIconUnreadable` for any other header, size or length.
@@ -85,7 +90,20 @@ class IconCache {
       IconFiles &files, const std::string &folder, const std::string &name,
       int size);
 
+  /// The stock icon `icon`, `size` units: both rasters, read from
+  /// `<theme>/<name>-1x.pam` and `-2x.pam`, or, when the theme lacks either
+  /// and is not the default theme, from the default theme's, unless it is
+  /// kept. `Error::kIconUnreadable`, keeping nothing, when `size` is not 1 to
+  /// 48, or neither theme has both rasters at that size.
+  [[nodiscard]] std::expected<std::shared_ptr<const Icon>, Error> LoadStock(
+      IconFiles &files, StockIcon icon, int size);
+
  private:
+  /// The icon whose rasters are `path`-1x.pam and `path`-2x.pam, kept or
+  /// read now and kept.
+  [[nodiscard]] std::expected<std::shared_ptr<const Icon>, Error> LoadPath(
+      IconFiles &files, const std::string &path, int size);
+
   struct Entry {
     std::string path;
     int size = 0;

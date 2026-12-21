@@ -6,12 +6,14 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <memory>
 #include <span>
 #include <string>
 
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/export.h>
+#include <solibre/toolkit/stock_icon.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/widget.h>
 
@@ -21,6 +23,8 @@ class Application;
 class AppIcon;
 
 namespace detail {
+class IconCache;
+class IconFiles;
 class ImageSet;
 struct Icon;
 }  // namespace detail
@@ -66,6 +70,13 @@ class SOLIBRE_TOOLKIT_EXPORT Image final : public Widget {
                                                    const std::string &name,
                                                    int size);
 
+  /// Shows the stock icon `icon`, `size` units across, as `SetIcon` shows an
+  /// icon: the icon theme's, or, when the theme lacks it, the default
+  /// theme's, again at each change of scale. The errors are `SetIcon`'s,
+  /// `Error::kIconUnreadable` also when neither theme has the icon.
+  [[nodiscard]] std::expected<void, Error> SetStockIcon(StockIcon icon,
+                                                        int size);
+
  private:
   friend class Application;
   friend class AppIcon;
@@ -83,6 +94,15 @@ class SOLIBRE_TOOLKIT_EXPORT Image final : public Widget {
   [[nodiscard]] std::expected<void, Error> ShowIcon(const std::string &folder,
                                                     const std::string &name,
                                                     int size, int shown);
+  /// What loads an icon from the application's icon files and cache.
+  using IconLoader =
+      std::function<std::expected<std::shared_ptr<const detail::Icon>, Error>(
+          detail::IconFiles &, detail::IconCache &)>;
+  /// Shows the icon `load` gives `shown` units across, and keeps it to show
+  /// again at each change of scale; `Error::kNotConnected` before the
+  /// application is connected.
+  [[nodiscard]] std::expected<void, Error> ShowFrom(const IconLoader &load,
+                                                    int shown);
   /// Seals and shows the pixels, whatever the image showed before.
   [[nodiscard]] std::expected<void, Error> Put(
       std::span<const std::uint32_t> pixels, int width, int height,

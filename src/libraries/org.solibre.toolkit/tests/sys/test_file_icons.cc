@@ -1,4 +1,4 @@
-// Covers: desktop R37
+// Covers: desktop R37; file-libraries R31, R32
 //
 // The icon files an app reads from its bundle: regular files only, opened
 // with no link followed and no wait, and at most 40 KiB.
@@ -105,6 +105,15 @@ void TestTheGenericFolderIsTheToolkitsBundleFolder() {
          "/system/current/libraries/org.solibre.toolkit/0");
 }
 
+// Covers: file-libraries R31, R32: the theme and the default theme are both
+// the default icon theme's folder of the running system.
+void TestTheThemeIsTheDefaultThemesFolder() {
+  FileIcons files;
+
+  Expect(files.ThemeFolder() == "/system/current/icons/org.solibre.icons");
+  Expect(files.DefaultThemeFolder() == files.ThemeFolder());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -116,5 +125,6 @@ int main(int argc, char **argv) {
   TestAStaleInterruptedErrnoIsNotAnInterruptedRead(scratch);
   TestAnythingButARegularFileIsRefusedWithoutWaiting(scratch);
   TestTheGenericFolderIsTheToolkitsBundleFolder();
+  TestTheThemeIsTheDefaultThemesFolder();
   return check_status();
 }
