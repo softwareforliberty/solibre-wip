@@ -240,7 +240,10 @@ bundle's docs) and the later file-chooser library.
   while Dispatch has work (a message, a reconnect due); Dispatch does all
   the work due without blocking. It starts no thread, installs no signal
   handler, and blocks only in R31's wait. It is used from one thread, and
-  config's loop watch helper (config R20) watches it unchanged.
+  config's loop watch helper (config R20) watches it unchanged. When it
+  can't make its descriptor, it has none (-1) for its whole life, writes
+  R32's line at once and never connects, `Pinned()` and the requests
+  working as R27 and R28 say, and R31's wait running to its deadline.
 - **R31:** The wait, given a deadline, dispatches until the Pins client
   holds a list received on its current connection and every request it
   sent is answered, or the deadline passes, blocking on its descriptor
@@ -338,6 +341,10 @@ bundle's docs) and the later file-chooser library.
   (R40); process-identities' Identities table, a `pinned-places` 106 106
   row (R24); seat-helper-split R36 and its Sandbox path rules (R51);
   text-editor's `cannot watch the sidebar config` Messages row (R39);
+  scene-workers' Schema files, whose top node gains an optional
+  `namespace` (default `display`, a hyphen written as an underscore in the
+  C++ namespace), and Q4 and R2, whose shared transport's codec types move
+  to the service kit (R18);
   console-shell R25 (R23), its Edition layout and Smoke test (R46);
   filesystem-hierarchy's tree, whose
   `/virtual/runtime/machine/{bundle}/socket` is each service's own socket,
@@ -442,7 +449,7 @@ deadline 5 seconds after opening, and again after its request.
 | `pinned-places-probe pin <path>`, `unpin <path>` | sends the request; on a refusal prints `refused <refusal>` and exits 1, otherwise exits 0 |
 
 Each exits 3, printing `pinned-places-probe: no service`, when a wait
-ends with no list received, and 2, printing
+ends with the Pins client not synced (R31), and 2, printing
 `usage: pinned-places-probe list|pin|unpin [<path>]`, for any other
 arguments.
 
@@ -535,3 +542,7 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-21 | R30 | A Pins client that can't make its descriptor has none, says R32's line at once and never connects | Design: R26's open never fails, so this case needed an outcome |
+| 2026-12-21 | Probe | Exit 3 when a wait ends with the Pins client not synced, rather than with no list received | Design: the probe uses the public `Synced()`, so a request left unanswered is also no service |
+| 2026-12-21 | R30 | A client with no descriptor works as R27 and R28 say and its wait runs to its deadline, instead of "as R32 says" | design-1 spec-reviewer-spec-3 1: R32 also reconnects, which such a client never does |
+| 2026-12-21 | R47 | Scene-workers' Schema files, Q4 and R2 gain `Now:` lines | design-1 project-docs-reviewer 1: the design adds the schema's `namespace` and moves the codec types to the service kit |
