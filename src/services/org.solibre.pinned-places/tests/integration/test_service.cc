@@ -8,6 +8,7 @@
 #include <fcntl.h>
 #include <poll.h>  // NOLINT(misc-include-cleaner): musl and glibc both have it.
 #include <signal.h>  // NOLINT(modernize-deprecated-headers): kill is POSIX.
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -49,6 +50,7 @@
 #include "service/core/keeper.h"
 #include "service/core/ports.h"
 #include "service/sys/service.h"
+#include "service/sys/socket.h"
 #include "service/sys/stored_list.h"
 
 // The ids, times and counts below are the spec's own.
@@ -331,6 +333,10 @@ class Raw {
   }
 
   [[nodiscard]] bool Connected() const { return fd_.Valid(); }
+
+  // Stops reading, as a client that has stopped listening does: what the
+  // service sends from now on fails, and what it is sent still arrives.
+  void StopReading() { ::shutdown(fd_.Get(), SHUT_RD); }
 
   bool Send(const pp::Packet &packet) {
     return kit::Send(fd_.Get(), packet, std::nullopt).has_value();
@@ -671,6 +677,30 @@ void TestAConnectionThatIsResetIsReadUntilItCloses() {
   Expect(other.Hello() == List{"/sent/then/gone"});
 }
 
+void TestAConnectionThatStoppedReadingIsStillHeard() {
+  const ScratchTree tree(Scratch());
+  Running service(tree);
+  service.StartServing();
+  Raw deaf(service.Socket());
+  Expect(deaf.Hello().has_value());
+  deaf.StopReading();
+
+  // The answer to the first goes nowhere; the second is still applied.
+  Expect(deaf.Send(pp::EncodeRequest(PinOf("/first"))));
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  Expect(deaf.Send(pp::EncodeRequest(PinOf("/second"))));
+
+  Expect(Eventually(3000, [&] {
+    return Lines(service.Stored()) == List{"/first", "/second"};
+  }));
+  Expect(service.LogText().empty());
+}
+
+void TestTheServiceListensAtItsOwnSocket() {
+  Expect(svc::OwnSocketPath() ==
+         "/virtual/runtime/machine/org.solibre.pinned-places/socket");
+}
+
 // jscpd:ignore-start (the same includes and helpers, and the same opening of
 // two clients, as the other tests)
 void TestAChangeReachesTheOtherClientsListenerQuickly() {
@@ -727,6 +757,8 @@ void TestTwoClientsPinningAtOnceEndWithTheSameList() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  // A service that has gone fails the write to it, not the whole test.
+  std::signal(SIGPIPE, SIG_IGN);
   TestNothingListensUntilTheConfigIsSynced();
   TestAStaleSocketIsReplacedAndAFolderIsRefused();
   TestRequestsAreAnsweredAndRefusedEndToEnd();
@@ -739,6 +771,8 @@ int main() {
   TestAConnectionThatSaysNothingIsEndedAfterFiveSeconds();
   TestAConnectionThatStopsReadingIsEndedAndTheOthersAreServed();
   TestAConnectionThatIsResetIsReadUntilItCloses();
+  TestAConnectionThatStoppedReadingIsStillHeard();
+  TestTheServiceListensAtItsOwnSocket();
   TestAChangeReachesTheOtherClientsListenerQuickly();
   TestTwoClientsPinningAtOnceEndWithTheSameList();
   return check_status();
