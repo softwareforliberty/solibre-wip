@@ -332,9 +332,17 @@ the sidebar's `Trash` place.
 _Avoid:_ recycle bin, wastebasket, deleted items
 
 **Pinned folder:**
-A folder the user added to Files' sidebar, below its seven places; Files
-keeps the list in the config service.
+A folder the user added to Files' sidebar, below its seven places, kept
+by the pinned-places service and shown in Files' sidebar and the Save
+and Open windows.
 _Avoid:_ favourite, bookmark, shortcut (a shortcut is a key combination)
+
+**Pinned-places service:**
+`org.solibre.pinned-places`, the service that alone keeps the pinned
+folders, in the config service under its own app id, and sends every
+change to every app connected to it; apps reach it through its client
+library.
+_Avoid:_ pins service, sidebar service
 
 ### Build
 
