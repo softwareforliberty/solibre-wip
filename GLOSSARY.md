@@ -28,7 +28,7 @@ _Avoid:_ package
 **Kind:**
 What a bundle installs as, the folder of `/system/current/` it installs
 under and of `src/` its source is in: `applications`, `services`,
-`commands`, `libraries` or `fonts`. The kind is never part of a bundle id.
+`commands`, `libraries`, `fonts` or `icons`. The kind is never part of a bundle id.
 _Avoid:_ category, type
 
 **Service:**
@@ -52,6 +52,38 @@ app may link it, a promise of a stable ABI.
 A library bundle whose manifest says `visibility="private"`: only the
 bundles its manifest names as linkers may link it.
 _Avoid:_ internal library
+
+**File-operations library:**
+`org.solibre.file-operations`, the private library apps read folders and
+change files through: entry kinds, numbered names, size and date texts,
+New Folder, rename, duplicate, copy and remove, and the Trash, each change
+giving an undo step the app keeps. It has no toolkit.
+_Avoid:_ file library, fileops
+
+**File-chooser library:**
+`org.solibre.file-chooser`, the private library over the toolkit and the
+file-operations library holding Files' folder list, path bar, sidebar, Go
+to Folder and the Save and Open windows; apps reach the windows through
+the toolkit's `FileChoosers`.
+_Avoid:_ browse library, file dialog library
+
+**Save and Open windows:**
+The windows an app shows to choose where to save a document or which to
+open; the toolkit's `FileChooser` is one of them, and the file-chooser
+library's are the ready-made ones.
+_Avoid:_ file dialog, file picker, save panel
+
+**Icon theme:**
+A bundle of the kind `icons` holding a set of icons, such as the default
+theme `org.solibre.icons` in the edition; an icon a theme lacks comes from
+the default theme.
+_Avoid:_ icon pack, icon set
+
+**Stock icon:**
+One of the toolkit's named icons, such as the folder or text icon, which an
+app asks for by name from a typed list and the toolkit finds in the icon
+theme; apps never name an icon file.
+_Avoid:_ standard icon, system icon
 
 **Manifest:**
 A bundle's `manifest.kdl`; an app's gives its id, name, entry program and
