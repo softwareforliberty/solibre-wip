@@ -240,14 +240,16 @@ order added, inside `Dispatch` only (R29). Copying is deleted.
   - `sandbox_rules.cc`: `EnterSandbox()`: opens its own runtime folder and
     the config service's (`O_PATH | O_DIRECTORY`, paths from `paths.h`),
     `sandbox_restrict_paths` with `{own, SANDBOX_PATH_REMOVE}` and
-    `{config's, SANDBOX_PATH_CONNECT}`, then `sandbox_enter` with: `read`,
+    `{config's, SANDBOX_PATH_CONNECT}`, then `sandbox_enter_args` with: `read`,
     `write`, `writev`, `close`, `unlinkat`, `epoll_wait` (where defined),
     `epoll_pwait`, `epoll_ctl`, `timerfd_settime`, `accept4`, `recvmsg`,
     `recvfrom`, `sendmsg`, `getsockopt`, `socket`, `connect`, `shutdown`,
     `poll` (where defined), `ppoll`, `fcntl`, `clock_gettime`, `mmap`,
     `munmap`, `mremap`, `brk`, `madvise`, `rt_sigprocmask`, `exit_group`,
-    and `ioctl` failing with `ENOTTY`. A call the smoke test finds missing
-    is added with its reason in a comment.
+    and `ioctl` failing with `ENOTTY`, entered with `sandbox_enter_args`
+    and an argument rule that allows `socket` only with `AF_UNIX` as its
+    first argument. A call the smoke test finds missing is added with its
+    reason in a comment.
   - `main.cc`: blocks `SIGTERM`, ignores `SIGHUP`; any argument prints the
     usage line and exits 1 (R19); builds the log, `ConfigList`, `Keeper`,
     `Hub` and loop, then `Service::Run`.
@@ -601,5 +603,6 @@ bundle's folders, unless it says otherwise.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-21 | Service edges | The sandbox's `socket` is limited to `AF_UNIX` by an argument rule | rebuild-1 security-reviewer 1 |
 | 2026-12-21 | Service edges, Testing | `StoredList` is a port in `service/sys/stored_list.h`, and `ConfigList` moves to `service/config/config_list.{h,cc}`, so the integration kind links neither the config library nor its files; its test double is a file and a pipe | The config bundle's `core/` and `sys/` file names (`backoff.h`, `engine.h`) are this bundle's too, so no test kind can compile both. The real library's reconnect, sync and edit events are proved by the smoke test's `pinned places reconnect` row (R20, R11). The service's rule on `service/` includes allows `service/config/` |
 | 2026-12-21 | ClientSession, Hub, Client engine | The code's interfaces differ from the lines above: `ClientSession::Received(ServiceEvent, now)` gives whether the message fit the conversation and `Lost(now)` takes a `Loss`; `Hub` has `Received(conn, const Inbound &, now)` and `SendFailed` where the design has `Packet`, `Flushed` and `HungUp`; the ports' packet type is `Inbound`. A truncated message or one with descriptors is a message that doesn't decode (R34). | rebuild-1 architecture-reviewer 3, bug-reviewer 2 |

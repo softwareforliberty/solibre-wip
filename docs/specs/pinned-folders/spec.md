@@ -178,10 +178,13 @@ bundle's docs) and the later file-chooser library.
   `sandbox_restrict_paths` to two rules: removing its socket from its own
   runtime folder, and R51's connect right on the config service's runtime
   folder, `/virtual/runtime/machine/org.solibre.config/`, so its config
-  can reconnect (source: research/landlock-unix-connect.md). It needs no
+  can reconnect (source: research/landlock-unix-connect.md). Its
+  `socket` call is allowed only for `AF_UNIX`. It needs no
   shared library besides musl's and the C++ runtime. Acceptance: the
   smoke test's `pinned places reconnect` row, run after the config
-  service's restart, finds a pin made then in the stored config.
+  service's restart, finds a pin made then in the stored config; its
+  `pinned places service` row finds the usage line of R19 and `SIGHUP`
+  ignored (R21).
 - **R21:** On `SIGTERM` the service runs the synced wait on its config
   (config R1, R2) to a deadline 1 second later, removes its socket and
   exits 0. It ignores `SIGHUP`. Any other fatal error is logged and exits
@@ -358,8 +361,10 @@ bundle's docs) and the later file-chooser library.
   that runs the service against temporary sockets and a file-and-pipe
   double of the config library's store, covering R1 to R22 and R49 but what
   the design names as needing init, uids or QEMU, and but the service's
-  edge over the real config library (R7, R10, R11), which the smoke rows
-  cover; client library tests against a scripted service for R26
+  edge over the real config library (R7, R10 and R11's reconnect), which
+  the smoke rows cover. No gate check covers R11's fallback open: its
+  line, `pinned-places-service: cannot keep the pinned folders: <message>`,
+  shows on the console only when the stored config can't be opened. Client library tests against a scripted service for R26
   to R35; the probe's tests for R52; the sandbox library's tests for R51;
   the config service's tests for R40 (`not-permitted` to `app`'s hello
   naming the app id, allowed for `pinned-places`); the identities
@@ -468,8 +473,8 @@ arguments.
 
 | Label | Sends | Passes when |
 | --- | --- | --- |
-| `pinned places reconnect` | `X pin /smoke/pinned`; a line waiting up to 3 seconds for `F` to hold `/smoke/pinned` and then printing `found`; `X unpin /smoke/pinned`; `X list` | status 0 with no `refused` line; `found`; status 0; no `/smoke/pinned` line (R20, R51) |
-| `pinned places service` | a shell line printing, for the process whose `comm` is `pinned-places-s` (the name's first 15 bytes), the `Uid`, `Gid`, `Groups`, `CapPrm`, `CapEff`, `CapAmb`, `NoNewPrivs` and `Seccomp` lines of its status; the owner, group and mode of each entry of [Owners and modes](#owners-and-modes); then its `utime` and `stime` twice, 3 seconds apart | uids and gids 106, no groups, capabilities 0, `NoNewPrivs` 1, `Seccomp` 2; the entries as the table says; both printings equal (R22) |
+| `pinned places reconnect` | `X pin /smoke/pinned`; a line waiting up to 3 seconds for `F` to hold `/smoke/pinned` and then printing `found`; a hand edit of `F` that changes `/smoke/pinned` to `/smoke/edited`; a line waiting up to 3 seconds for `X list` to name `/smoke/edited` and then printing `edited`; `X unpin /smoke/edited`; `X list` | status 0 with no `refused` line; `found`; `edited`; status 0; no `/smoke/pinned` or `/smoke/edited` line (R10, R20, R51) |
+| `pinned places service` | a shell line printing, for the process whose `comm` is `pinned-places-s` (the name's first 15 bytes), the `Uid`, `Gid`, `Groups`, `CapPrm`, `CapEff`, `CapAmb`, `NoNewPrivs`, `Seccomp` and `SigIgn` lines of its status; the owner, group and mode of each entry of [Owners and modes](#owners-and-modes); then its `utime` and `stime` twice, 3 seconds apart; and the service's file run with the argument `x`, then `status` and its status | uids and gids 106, no groups, capabilities 0, `NoNewPrivs` 1, `Seccomp` 2, `SigIgn` with the `SIGHUP` bit set (R21); the entries as the table says; both printings equal (R22); the line `pinned-places-service: usage: pinned-places-service` and `status 1` (R19) |
 
 ## Quality requirements
 
@@ -550,6 +555,10 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-21 | R19, R21, Smoke test | The `pinned places service` row runs the service with an argument and checks `SigIgn` | rebuild-2 spec-reviewer 2: the usage line, its status and the `SIGHUP` ignore had no evidence |
+| 2026-12-21 | R10, Smoke test | The `pinned places reconnect` row makes a hand edit of the stored list and lists it | rebuild-2 spec-reviewer 3: no check made the real config library's change event reach the service |
+| 2026-12-21 | R48 | R11's fallback open is named as covered by no gate check, and how its line shows | rebuild-2 spec-reviewer 3: R48 claimed smoke coverage that doesn't exist |
+| 2026-12-21 | R20 | The `socket` call is allowed only for `AF_UNIX` | rebuild-1 security-reviewer 1: the service takes untrusted packets and needs no network socket |
 | 2026-12-21 | R9 | Elements after the 16th are removed and counted | rebuild-1 spec-reviewer 4: the code did it, the spec was silent |
 | 2026-12-21 | R1, R15 | A path that is empty or over 1,024 bytes doesn't decode | rebuild-1 spec-reviewer 5: the schema limits the path field, so the connection ends |
 | 2026-12-21 | R32, Limits | A Pins client drops the connection past 256 KiB unsent | rebuild-1 spec-reviewer 6: the code did it, the spec was silent |

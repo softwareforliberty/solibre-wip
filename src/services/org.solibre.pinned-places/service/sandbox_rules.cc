@@ -3,6 +3,7 @@
 // with its reason.
 #include <fcntl.h>
 #include <solibre/paths.h>
+#include <sys/socket.h>
 #include <sys/syscall.h>
 
 #include <sandbox.h>
@@ -74,6 +75,18 @@ std::vector<sandbox_rule> Rules() {
 }
 // jscpd:ignore-end
 
+// `socket` makes only a unix socket, the family the config library connects
+// with, so a bug in the service can't open a network one.
+std::array<sandbox_arg_rule, 1> ArgRules() {
+  // The sandbox library's `values` are `unsigned long`.
+  // NOLINTNEXTLINE(google-runtime-int)
+  static constexpr std::array<unsigned long, 1> kUnixFamily{AF_UNIX};
+  return {{{.syscall = SYS_socket,
+            .arg = 0,
+            .count = kUnixFamily.size(),
+            .values = kUnixFamily.data()}}};
+}
+
 // A folder of the bundle `bundle`'s runtime, opened for a rule: the descriptor,
 // or the errno.
 std::expected<kit::UniqueFd, int> RuntimeFolder(const char *bundle) {
@@ -114,7 +127,9 @@ std::expected<void, int> EnterSandbox() {
     return std::unexpected(-restricted);
   }
   const std::vector<sandbox_rule> rules = Rules();
-  if (const int entered = sandbox_enter(rules.data(), rules.size());
+  const std::array<sandbox_arg_rule, 1> arg_rules = ArgRules();
+  if (const int entered = sandbox_enter_args(
+          rules.data(), rules.size(), arg_rules.data(), arg_rules.size());
       entered != 0) {
     return std::unexpected(-entered);
   }
