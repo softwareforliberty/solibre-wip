@@ -12,6 +12,7 @@ fonts/com.google.noto-color-emoji
 fonts/com.jetbrains.mono
 fonts/io.github.notofonts.noto-sans
 fonts/me.rsms.inter
+icons/org.solibre.icons
 internal/org.solibre.kdl
 internal/org.solibre.service-kit
 libraries/io.github.adah1972.libunibreak

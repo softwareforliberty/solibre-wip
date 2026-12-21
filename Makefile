@@ -295,6 +295,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     TOOLKIT_BUNDLE    := org.solibre.toolkit
     FILE_OPERATIONS_BUNDLE := org.solibre.file-operations
     FILE_CHOOSER_BUNDLE := org.solibre.file-chooser
+    ICONS_BUNDLE := org.solibre.icons
     DEMO_BUNDLE       := org.solibre.demo
     DESKTOP_BUNDLE    := org.solibre.desktop
     FILES_BUNDLE      := org.solibre.files
@@ -326,6 +327,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     TOOLKIT_SRC_DIR    := $(call src_dir,$(TOOLKIT_BUNDLE))
     FILE_OPERATIONS_SRC_DIR := $(call src_dir,$(FILE_OPERATIONS_BUNDLE))
     FILE_CHOOSER_SRC_DIR := $(call src_dir,$(FILE_CHOOSER_BUNDLE))
+    ICONS_SRC_DIR := $(call src_dir,$(ICONS_BUNDLE))
     DEMO_SRC_DIR       := $(call src_dir,$(DEMO_BUNDLE))
     DESKTOP_SRC_DIR    := $(call src_dir,$(DESKTOP_BUNDLE))
     FILES_SRC_DIR      := $(call src_dir,$(FILES_BUNDLE))
@@ -4456,28 +4458,42 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     icon_files = $(foreach i,$(1),icons/$(call icon_name,$(i))-1x.pam:0644 \
         icons/$(call icon_name,$(i))-2x.pam:0644)
 
+    # ICON_RASTER <bundle>,<name>,<1 or 2>,<pixels>,<folder in the bundle>,
+    # <folder of the SVG>: the raster of the SVG, in the bundle's own folder (an
+    # app's icons/, or the icon theme's root, as its layout says).
     define ICON_RASTER
-    $(BUNDLES)/$(1)/icons/$(2)-$(3)x.pam: $$(call stamped,icon-$(1)-$(2)-$(3)x)
+    $(BUNDLES)/$(1)/$(5)$(2)-$(3)x.pam: $$(call stamped,icon-$(1)-$(2)-$(3)x)
 	$$(NO_COMMAND)
 
-    $$(call stamped,icon-$(1)-$(2)-$(3)x): $(call src_dir,$(1))/icons/$(2).svg $$(ICONGEN_SRC) \
-        $$(call missing,$(BUNDLES)/$(1)/icons/$(2)-$(3)x.pam)
-	mkdir -p $(BUNDLES)/$(1)/icons $(OBJ)/icons/$(1) $$(dir $$@)
+    $$(call stamped,icon-$(1)-$(2)-$(3)x): $(6)/$(2).svg $$(ICONGEN_SRC) \
+        $$(call missing,$(BUNDLES)/$(1)/$(5)$(2)-$(3)x.pam)
+	mkdir -p $(BUNDLES)/$(1)/$(5) $(OBJ)/icons/$(1) $$(dir $$@)
 	rsvg-convert --width $(4) --height $(4) $$< -o $(OBJ)/icons/$(1)/$(2)-$(3)x.png
 	$(PYBIN)/python -m tools.icongen $(OBJ)/icons/$(1)/$(2)-$(3)x.png \
-		$(BUNDLES)/$(1)/icons/$(2)-$(3)x.pam.new \
-		|| { rm -f $(BUNDLES)/$(1)/icons/$(2)-$(3)x.pam.new; exit 1; }
-	$$(call INSTALL_TO,$(BUNDLES)/$(1)/icons/$(2)-$(3)x.pam) && touch $$@
+		$(BUNDLES)/$(1)/$(5)$(2)-$(3)x.pam.new \
+		|| { rm -f $(BUNDLES)/$(1)/$(5)$(2)-$(3)x.pam.new; exit 1; }
+	$$(call INSTALL_TO,$(BUNDLES)/$(1)/$(5)$(2)-$(3)x.pam) && touch $$@
+    endef
+
+    # ICON_RASTERS_OF <bundle>,<name:size>,<folder in the bundle>,<folder of
+    # the SVG>: both rasters of an icon. ICON_RASTERS <bundle>,<name:size> is an
+    # app's own, from and to its icons/ folder.
+    define ICON_RASTERS_OF
+    $(call ICON_RASTER,$(1),$(call icon_name,$(2)),1,$(call icon_size,$(2)),$(3),$(4))
+    $(call ICON_RASTER,$(1),$(call icon_name,$(2)),2,$(shell expr $(call icon_size,$(2)) \* 2),$(3),$(4))
     endef
 
     define ICON_RASTERS
-    $(call ICON_RASTER,$(1),$(call icon_name,$(2)),1,$(call icon_size,$(2)))
-    $(call ICON_RASTER,$(1),$(call icon_name,$(2)),2,$(shell expr $(call icon_size,$(2)) \* 2))
+    $(call ICON_RASTERS_OF,$(1),$(2),icons/,$(call src_dir,$(1))/icons)
     endef
 
     DEMO_ICONS    := demo:48
     TOOLKIT_ICONS := app:48
-    FILES_ICONS   := files:48 folder:16 document:16 text:16 image:16 pdf:16 audio:16 video:16 archive:16 trash:16
+    # The kind icons are the default icon theme's, at the root of its bundle
+    # (file-libraries R30). Files' bundle still holds its own rasters of them,
+    # made from the theme's SVGs, until Files draws them through the toolkit.
+    ICONS_ICONS   := folder:16 document:16 text:16 image:16 pdf:16 audio:16 video:16 archive:16 trash:16
+    FILES_ICONS   := files:48 $(ICONS_ICONS)
     $(foreach i,$(DEMO_ICONS),$(eval $(call ICON_RASTERS,$(DEMO_BUNDLE),$(i))))
     $(foreach i,$(TOOLKIT_ICONS),$(eval $(call ICON_RASTERS,$(TOOLKIT_BUNDLE),$(i))))
     # The toolkit's bundle holds the generic app icon (toolkit-parts R29).
@@ -4485,7 +4501,12 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     $(TOOLKIT_BUNDLE)_FILES := $(TOOLKIT_FILES)
     .PHONY: _toolkit
     _toolkit: $(DIGESTS)/toolkit $(TOOLKIT_FILE) $(BUNDLES)/$(TOOLKIT_BUNDLE)/manifest.kdl $(foreach i,$(TOOLKIT_ICONS),$(foreach x,1 2,$(BUNDLES)/$(TOOLKIT_BUNDLE)/icons/$(call icon_name,$(i))-$(x)x.pam))
-    $(foreach i,$(FILES_ICONS),$(eval $(call ICON_RASTERS,$(FILES_BUNDLE),$(i))))
+    $(foreach i,$(ICONS_ICONS),$(eval $(call ICON_RASTERS_OF,$(ICONS_BUNDLE),$(i),,$(ICONS_SRC_DIR))))
+    ICONS_FILES := manifest.kdl:0644 $(foreach i,$(ICONS_ICONS),$(call icon_name,$(i))-1x.pam:0644 $(call icon_name,$(i))-2x.pam:0644)
+    .PHONY: _icons
+    _icons: $(BUNDLES)/$(ICONS_BUNDLE)/manifest.kdl $(foreach i,$(ICONS_ICONS),$(foreach x,1 2,$(BUNDLES)/$(ICONS_BUNDLE)/$(call icon_name,$(i))-$(x)x.pam))
+    $(eval $(call ICON_RASTERS,$(FILES_BUNDLE),files:48))
+    $(foreach i,$(ICONS_ICONS),$(eval $(call ICON_RASTERS_OF,$(FILES_BUNDLE),$(i),icons/,$(ICONS_SRC_DIR))))
     TEXT_EDITOR_ICONS := text-editor:48
     $(foreach i,$(TEXT_EDITOR_ICONS),$(eval $(call ICON_RASTERS,$(TEXT_EDITOR_BUNDLE),$(i))))
     SPREADSHEET_ICONS := spreadsheet:48
@@ -4864,6 +4885,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     EDITION_BUNDLES += applications:TEXT_EDITOR applications:SYSTEM_SETTINGS
     EDITION_BUNDLES += applications:SPREADSHEET
     EDITION_BUNDLES += fonts:INTER fonts:NOTOSANS fonts:EMOJI fonts:MONO
+    EDITION_BUNDLES += icons:ICONS
     edition_kind = $(word 1,$(subst :, ,$(1)))
     edition_id   = $(word 2,$(subst :, ,$(1)))
 
@@ -4894,6 +4916,8 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     stage_libraries = $(call stage_edition_bundle,libraries,$(1))
     stage_services = $(call stage_edition_bundle,services,$(1))
     stage_applications = $(call stage_edition_bundle,applications,$(1))
+    edition_folder_icons = $(subst {bundle},$($(1)_BUNDLE),$(SOLIBRE_PATH_SYSTEM_CURRENT_ICONS_BUNDLE_FMT))
+    stage_icons = $(call stage_edition_bundle,icons,$(1))
     # The fonts: each bundle's list is its font files, as the fragment lists them
     # (so a name with brackets is quoted), and its manifest. The keymap data is
     # synced into the xkbcommon bundle's xkb folder with the modes of the image.

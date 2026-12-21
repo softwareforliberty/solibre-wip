@@ -1,0 +1,16 @@
+Rule: an icon theme is staged under the kind its folder is
+Fails with: ==> bundle kinds failed (
+Reads: scripts/on-commit/1-rules/lib/check-bundles.sh scripts/lib/kind-map.bash scripts/lib/make-reader.bash config/kind-map.txt
+diff --git a/Makefile b/Makefile
+index fcaf8f43..1ee92b86 100644
+--- a/Makefile
++++ b/Makefile
+@@ -4885,7 +4885,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
+     EDITION_BUNDLES += applications:TEXT_EDITOR applications:SYSTEM_SETTINGS
+     EDITION_BUNDLES += applications:SPREADSHEET
+     EDITION_BUNDLES += fonts:INTER fonts:NOTOSANS fonts:EMOJI fonts:MONO
+-    EDITION_BUNDLES += icons:ICONS
++    EDITION_BUNDLES += libraries:ICONS
+     edition_kind = $(word 1,$(subst :, ,$(1)))
+     edition_id   = $(word 2,$(subst :, ,$(1)))
+ 
