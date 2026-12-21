@@ -106,6 +106,17 @@ std::expected<kit::UniqueFd, int> RuntimeFolder(const char *bundle) {
 
 }  // namespace
 
+std::expected<void, int> EnterSyscallRules() {
+  const std::vector<sandbox_rule> rules = Rules();
+  const std::array<sandbox_arg_rule, 1> arg_rules = ArgRules();
+  if (const int entered = sandbox_enter_args(
+          rules.data(), rules.size(), arg_rules.data(), arg_rules.size());
+      entered != 0) {
+    return std::unexpected(-entered);
+  }
+  return {};
+}
+
 std::expected<void, int> EnterSandbox() {
   // The rule on the service's own folder removes its socket (R21); the one on
   // the config service's folder lets its config reconnect (R20, R51). A
@@ -126,14 +137,7 @@ std::expected<void, int> EnterSandbox() {
       restricted != 0) {
     return std::unexpected(-restricted);
   }
-  const std::vector<sandbox_rule> rules = Rules();
-  const std::array<sandbox_arg_rule, 1> arg_rules = ArgRules();
-  if (const int entered = sandbox_enter_args(
-          rules.data(), rules.size(), arg_rules.data(), arg_rules.size());
-      entered != 0) {
-    return std::unexpected(-entered);
-  }
-  return {};
+  return EnterSyscallRules();
 }
 
 }  // namespace solibre::pinned_places

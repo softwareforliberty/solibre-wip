@@ -129,11 +129,15 @@ bool Eventually(int wait_ms, const std::function<bool()> &done) {
 
 // The stored list over a file and a pipe of commands: `S` is the config
 // service's first sync, `D` the loss of it, `U` its return, which sends what
-// was kept meanwhile, and `E` an edit of the file from elsewhere.
+// was kept meanwhile, and `E` an edit of the file from elsewhere. Each command
+// applied is answered with a byte on the acknowledgement pipe, which the test
+// waits for instead of a sleep.
 class FileList final : public svc::StoredList {
  public:
-  FileList(std::string file, int commands)
-      : file_(std::move(file)), commands_(commands) {}
+  FileList(std::string file, int commands, int acknowledgements)
+      : file_(std::move(file)),
+        commands_(commands),
+        acknowledgements_(acknowledgements) {}
 
   void Store(const List &list) override {
     values_ = list;
@@ -157,6 +161,8 @@ class FileList final : public svc::StoredList {
       for (const char command :
            std::string_view(bytes.data(), static_cast<std::size_t>(count))) {
         Apply(command);
+        const char done = '.';
+        static_cast<void>(::write(acknowledgements_, &done, 1));
       }
     }
   }
@@ -199,6 +205,7 @@ class FileList final : public svc::StoredList {
 
   std::string file_;
   int commands_;
+  int acknowledgements_;
   List values_;
   std::vector<std::function<void(const List &)>> listeners_;
   bool synced_ = false;
@@ -248,11 +255,16 @@ class Running {
     kit::UniqueFd read_end;
     read_end.Reset(ends[0]);
     commands_.Reset(ends[1]);
+    std::array<int, 2> acks{};
+    CHECK(::pipe2(acks.data(), O_CLOEXEC) == 0);
+    acknowledged_.Reset(acks[0]);
+    kit::UniqueFd ack_write;
+    ack_write.Reset(acks[1]);
     child_ = ::fork();
     CHECK(child_ >= 0);
     if (child_ == 0) {
       ::signal(SIGHUP, SIG_IGN);
-      ::_exit(Serve(read_end.Get()));
+      ::_exit(Serve(read_end.Get(), ack_write.Get()));
     }
     if (synced) {
       Command('S');
@@ -265,8 +277,12 @@ class Running {
     Expect(Eventually(3000, [this] { return Listening(); }));
   }
 
+  // Sends a command and waits until the service has applied it.
   void Command(char command) {
     CHECK(::write(commands_.Get(), &command, 1) == 1);
+    Expect(Readable(acknowledged_.Get(), 3000));
+    char done = 0;
+    static_cast<void>(::read(acknowledged_.Get(), &done, 1));
   }
 
   void Signal(int number) const { ::kill(child_, number); }
@@ -300,8 +316,8 @@ class Running {
   }
 
  private:
-  int Serve(int commands) {
-    FileList list(stored_, commands);
+  int Serve(int commands, int acknowledgements) {
+    FileList list(stored_, commands, acknowledgements);
     FileLog log(log_);
     svc::Keeper keeper(list, log);
     svc::Hub hub(keeper, log, kAppUid);
@@ -319,6 +335,7 @@ class Running {
   std::string log_;
   pid_t child_ = -1;
   kit::UniqueFd commands_;
+  kit::UniqueFd acknowledged_;
 };
 
 // ── A client by hand ────────────────────────────────────────────────────────
@@ -576,7 +593,6 @@ void TestAConfigServiceRestartLeavesItServing() {
   Expect(client.Hello().has_value());
 
   service.Command('D');
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
   const auto answer = client.Ask(PinOf("/while/down"));
   Expect(answer.has_value() && answer->list == List{"/while/down"});
   Expect(!Exists(service.Stored()));
@@ -616,7 +632,6 @@ void TestSigtermThenSighupEndsWithinTwoSeconds() {
   service.StartServing();
   // The config service never comes back, so the wait runs its second.
   service.Command('D');
-  std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
   const Clock::time_point start = Clock::now();
   service.Signal(SIGTERM);

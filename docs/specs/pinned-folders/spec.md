@@ -181,7 +181,9 @@ bundle's docs) and the later file-chooser library.
   can reconnect (source: research/landlock-unix-connect.md). Its
   `socket` call is allowed only for `AF_UNIX`. It needs no
   shared library besides musl's and the C++ runtime. Acceptance: the
-  smoke test's `pinned places reconnect` row, run after the config
+  `pinned-places-sandboxed` test enters the service's syscall rules in a
+  child, where `socket(AF_UNIX)` works and `AF_INET` and `AF_INET6` end
+  the child with `SIGSYS`; and the smoke test's `pinned places reconnect` row, run after the config
   service's restart, finds a pin made then in the stored config; its
   `pinned places service` row finds the usage line of R19 and `SIGHUP`
   ignored (R21).
@@ -555,6 +557,7 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-21 | R20 | Acceptance names the `pinned-places-sandboxed` test of the `socket` rule | rebuild-3 spec-reviewer 1: the AF_UNIX clause had no evidence |
 | 2026-12-21 | R19, R21, Smoke test | The `pinned places service` row runs the service with an argument and checks `SigIgn` | rebuild-2 spec-reviewer 2: the usage line, its status and the `SIGHUP` ignore had no evidence |
 | 2026-12-21 | R10, Smoke test | The `pinned places reconnect` row makes a hand edit of the stored list and lists it | rebuild-2 spec-reviewer 3: no check made the real config library's change event reach the service |
 | 2026-12-21 | R48 | R11's fallback open is named as covered by no gate check, and how its line shows | rebuild-2 spec-reviewer 3: R48 claimed smoke coverage that doesn't exist |

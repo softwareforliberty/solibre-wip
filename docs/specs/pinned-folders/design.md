@@ -462,7 +462,11 @@ holds no copy of the list: the Pins client is its one source.
   loss, `U` return, `E` an edit from elsewhere) and temporary sockets, clients in children set
   to uids 0, 102 and another: R1 to R19, R21, R49, Q3 (a change reaches the
   other client's listener within 100 ms), Q4, and R8 across a restart.
-  Left to init and QEMU: R20, R22 and R23's start.
+  Left to init and QEMU: R22 and R23's start.
+- **`pinned-places-sandboxed`:** unsanitized, as the device helper's: links
+  `sandbox_rules.cc`, forks and enters `EnterSyscallRules()` (the syscall half
+  of `EnterSandbox()`), then checks `socket(AF_UNIX)` works and `AF_INET` and
+  `AF_INET6` end the child with `SIGSYS`: R20's `socket` rule.
 - **`pinned-places-probe`:** `RunProbe` with fakes: every line and status,
   usage with no open.
 - **Others:** the sandbox library's `test_paths` (R51's mapping and the
@@ -603,6 +607,7 @@ bundle's folders, unless it says otherwise.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-21 | Service edges, Testing | `EnterSyscallRules()` split from `EnterSandbox()`; the `pinned-places-sandboxed` kind tests the `socket` rule | rebuild-3 spec-reviewer 1 |
 | 2026-12-21 | Service edges | The sandbox's `socket` is limited to `AF_UNIX` by an argument rule | rebuild-1 security-reviewer 1 |
 | 2026-12-21 | Service edges, Testing | `StoredList` is a port in `service/sys/stored_list.h`, and `ConfigList` moves to `service/config/config_list.{h,cc}`, so the integration kind links neither the config library nor its files; its test double is a file and a pipe | The config bundle's `core/` and `sys/` file names (`backoff.h`, `engine.h`) are this bundle's too, so no test kind can compile both. The real library's reconnect, sync and edit events are proved by the smoke test's `pinned places reconnect` row (R20, R11). The service's rule on `service/` includes allows `service/config/` |
 | 2026-12-21 | ClientSession, Hub, Client engine | The code's interfaces differ from the lines above: `ClientSession::Received(ServiceEvent, now)` gives whether the message fit the conversation and `Lost(now)` takes a `Loss`; `Hub` has `Received(conn, const Inbound &, now)` and `SendFailed` where the design has `Packet`, `Flushed` and `HungUp`; the ports' packet type is `Inbound`. A truncated message or one with descriptors is a message that doesn't decode (R34). | rebuild-1 architecture-reviewer 3, bug-reviewer 2 |

@@ -447,6 +447,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_pinned-places-probe := core probe/core
     CXX_LAYERS_pinned-places-integration := core sys service/core service/sys \
         integration
+    # The service's sandbox rules entered for real in a child (R20), so a build
+    # without the sanitizers, as the device helper's sandboxed kind: the
+    # rules' file and the service kit's are linked alongside, and no layer of
+    # the service is.
+    CXX_LAYERS_pinned-places-sandboxed := sandboxed
+    CXX_TESTS_pinned-places-sandboxed := $(PINNED_PLACES_SRC_DIR)/tests/sandboxed
     CXX_LAYERS_display-shared := shared
     CXX_LAYERS_display-protocol := shared protocol
     # The code both helpers run the same way (seat-helper-split): its tests link
@@ -509,7 +515,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_worker-text    := $(CXX_LAYERS_worker-sys)
     CXX_TESTS_worker-text     := $(DISPLAY_SRC_DIR)/tests/display-worker/text
     CXX_TESTS_worker-sandboxed := $(DISPLAY_SRC_DIR)/tests/display-worker/sandboxed
-    CXX_UNSANITIZED_KINDS := worker-sandboxed device-helper-sandboxed
+    CXX_UNSANITIZED_KINDS := worker-sandboxed device-helper-sandboxed pinned-places-sandboxed
     CXX_LAYERS_test-client-core := shared test-client/core
     # The scene's pure rules, which read the app interface's generated codec.
     CXX_LAYERS_scene-rules    := shared scene
@@ -579,6 +585,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_pinned-places-service-core := $(PINNED_PLACES_BUNDLE)
     CXX_BUNDLE_pinned-places-probe := $(PINNED_PLACES_BUNDLE)
     CXX_BUNDLE_pinned-places-integration := $(PINNED_PLACES_BUNDLE)
+    CXX_BUNDLE_pinned-places-sandboxed := $(PINNED_PLACES_BUNDLE)
     CXX_BUNDLE_display-shared := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-protocol := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_helper-common-core := $(DISPLAY_BUNDLE)
@@ -633,7 +640,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         demo-core demo-render desktop-core desktop-render files-core files-browse \
         files-sys files-render
     CXX_TEST_KINDS += pinned-places-core pinned-places-sys pinned-places-service-core \
-        pinned-places-probe pinned-places-integration
+        pinned-places-probe pinned-places-integration pinned-places-sandboxed
     CXX_TEST_KINDS += text-editor-core text-editor-render \
         spreadsheet-core spreadsheet-render spreadsheet-grid-loop \
         system-settings system-settings-render
@@ -766,6 +773,17 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # bundle id.
     CXX_INCLUDES_pinned-places-integration := \
         -DSOLIBRE_PINNED_PLACES_BUNDLE='"$(PINNED_PLACES_BUNDLE)"'
+    # The sandbox rules name the config service's folder, and link the sandbox's
+    # native archive, bound at the start so that no symbol is resolved after
+    # the sandbox is entered.
+    CXX_INCLUDES_pinned-places-sandboxed = -I$(SANDBOX_SRC_DIR) \
+        -DSOLIBRE_PINNED_PLACES_BUNDLE='"$(PINNED_PLACES_BUNDLE)"' \
+        -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"'
+    CXX_ALSO_pinned-places-sandboxed = \
+        $(PINNED_PLACES_SRC_DIR)/service/sandbox_rules.cc \
+        $(wildcard $(SERVICE_KIT_SRC_DIR)/kit/*.cc)
+    CXX_LIBS_pinned-places-sandboxed = $(SANDBOX_NATIVE_LIB) -Wl,-z,now
+    CXX_DEPS_pinned-places-sandboxed = $(SANDBOX_NATIVE_STAMP)
     CXX_ALSO_pinned-places-integration = $(PROTOGEN_DIR)/pins.cc \
         $(wildcard $(SERVICE_KIT_SRC_DIR)/kit/*.cc)
     CXX_ALSO_device-helper-core = $(PROTOGEN_DIR)/devices.cc

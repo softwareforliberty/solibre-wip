@@ -12,6 +12,11 @@ namespace solibre::pinned_places {
 /// sandbox is not entered under the sanitizers. The errno on a failure.
 [[nodiscard]] std::expected<void, int> EnterSandbox();
 
+/// The syscall half of `EnterSandbox()`: the allow-list and the rule that
+/// `socket` makes only a unix socket (R20), with no path rule, so a test can
+/// enter it where the runtime folders are not. The errno on a failure.
+[[nodiscard]] std::expected<void, int> EnterSyscallRules();
+
 }  // namespace solibre::pinned_places
 
 #endif  // SOLIBRE_PINNED_PLACES_SERVICE_SYS_SANDBOX_H_
