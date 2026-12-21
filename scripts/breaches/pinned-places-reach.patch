@@ -1,0 +1,10 @@
+Rule: no file outside the pinned-places bundle names it by its folder
+Fails with: ==> nothing outside the pinned-places bundle names it by path failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/applications/org.solibre.spreadsheet/breach.cc b/src/applications/org.solibre.spreadsheet/breach.cc
+new file mode 100644
+index 00000000..321ee29b
+--- /dev/null
++++ b/src/applications/org.solibre.spreadsheet/breach.cc
+@@ -0,0 +1 @@
++#include "../../services/org.solibre.pinned-places/service/core/hub.h"

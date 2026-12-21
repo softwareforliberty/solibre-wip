@@ -29,3 +29,4 @@ libraries/org.xkbcommon
 services/org.solibre.config
 services/org.solibre.desktop
 services/org.solibre.display
+services/org.solibre.pinned-places

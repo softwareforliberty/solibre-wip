@@ -9,38 +9,19 @@
 #include <cstdint>
 #include <expected>
 #include <optional>
-#include <string>
 #include <string_view>
-#include <vector>
 
+#include "kit/codec_types.h"
 #include "kit/unique_fd.h"
 
 namespace solibre::display {
 
-/// One packet as received: its bytes, the descriptors that came with it, and
-/// what the kernel says was cut off or sent besides descriptors.
-struct Incoming {
-  std::vector<std::byte> bytes;
-  std::vector<kit::UniqueFd> fds;
-  bool truncated = false;
-  bool other_control = false;
-};
-
-/// One packet to send; the descriptors are borrowed until `Send` returns.
-struct Outgoing {
-  std::vector<std::byte> bytes;
-  std::vector<int> fds;
-};
-
-/// Why a decoder rejected a packet.
-struct DecodeError {
-  std::string problem;
-};
-
-/// Why an encoder refused a message.
-struct EncodeError {
-  std::string problem;
-};
+// The codecs' four types live in the service kit; the display names them
+// here.
+using DecodeError = kit::codec::DecodeError;
+using EncodeError = kit::codec::EncodeError;
+using Incoming = kit::codec::Incoming;
+using Outgoing = kit::codec::Outgoing;
 
 /// The most descriptors one packet carries.
 inline constexpr std::size_t kMaxDescriptors = 5;

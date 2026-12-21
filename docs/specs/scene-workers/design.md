@@ -187,6 +187,9 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
 - **Job:** R4, R5's agreement, R7; never committed or edited.
 - **Depends on:** the standard library, `shared/unique_fd.h` and
   `shared/transport.h`'s types.
+  Now: pinned-folders design: the generated header includes
+  `kit/codec_types.h` in place of `shared/transport.h`, and names its
+  codec `solibre::<namespace>::protocol::<interface>`.
 - **Interface,** per interface:
   - `kMinVersion`, `kMaxVersion`, `kMaxSize`; an `enum class` per enum; a
     struct per struct and per message. In a decoded message an `fd` field
@@ -210,6 +213,9 @@ layers as `"core/…"` and `"sys/…"`, and the rest as `"shared/…"`,
 ### Shared transport: `<D>/shared/transport.{h,cc}`
 
 - **Job:** R6's mechanics; outside Q4's count.
+  Now: pinned-folders design: `Incoming`, `Outgoing`, `DecodeError` and
+  `EncodeError` are the service kit's `kit/codec_types.h`, re-exported here
+  with `using` declarations.
 - **Depends on:** `unique_fd.h`. The `.cc` also uses libc and the kernel's
   headers; the header includes only standard headers.
 - **Interface:**
@@ -1264,3 +1270,4 @@ folders under their new paths.
 | 2026-11-19 | Seat helper (`process_ops`) | `EndDisplayProcesses` ends its rounds at a `steady_clock` deadline 5 seconds after it starts, in place of a count of 100 rounds. | Rebuild review 4 bug-reviewer 1. |
 | 2026-11-19 | Seat helper (`process_ops`) | `ProcessTable` takes the sweep's time (`kSweepTime`, 5 seconds, by default) as its last constructor argument, as it takes its pidfd opener and ender, so a test of the clock bound runs in under a second. | The audit's Mull warm-up of `test_process_ops` timed out after the clock-bound case took 6 seconds of a run that took 11. |
 | 2026-12-13 | Components, Sandbox for musl: `src/commands/org.solibre.sandbox`, Init: `src/commands/org.solibre.init/`, Gates and tests, Testing, Change log | Paths moved by source-layout. | source-layout R14. |
+| 2026-12-21 | Generated codecs, Shared transport | The codec types move to the service kit and the namespace is the schema's (pinned-folders R18) | pinned-folders build 1 |

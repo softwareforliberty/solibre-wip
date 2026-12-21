@@ -385,7 +385,7 @@ check_rules() {
   local desktop_files files_app_files text_editor_files system_settings_files
   local spreadsheet_files cleanup_files manifest_files vendor_name_files
   local toolkit_below_files unique_fd_files
-  local key_files
+  local key_files pinned_core_files pinned_outside_files config_open_files
   # The sandbox core includes Linux headers by design, so only the init's is
   # held to the standard headers.
   mapfile -t core_files < <(source_files "${INIT_DIR}/core/*")
@@ -480,6 +480,14 @@ check_rules() {
   mapfile -t config_top_files < <(source_files "${CONFIG_DIR}/service/main.cc" \
     "${CONFIG_DIR}/probe/main.cc")
   mapfile -t kit_files < <(source_files "${KIT_DIR}/*")
+  # The pinned-places bundle's pure layers, and every C and C++ file outside
+  # it (pinned-folders R42), and the files outside the config bundle that open
+  # its library, which may name only their own bundle's app id (R50).
+  mapfile -t pinned_core_files < <(source_files "${PINNED_DIR}/core/*" \
+    "${PINNED_DIR}/service/core/*" "${PINNED_DIR}/probe/core/*")
+  mapfile -t pinned_outside_files < <(files 'src/*.c' 'src/*.cc' 'src/*.h' \
+    ":(exclude)${PINNED_DIR}/*")
+  mapfile -t config_open_files < <(list_config_open_files)
   # The scene rules, the files that may include the Unicode libraries'
   # headers (every file but the worker's Unicode edge), and the toolkit's and
   # the demo's folders.
@@ -675,6 +683,17 @@ check_rules() {
     scripts/on-commit/1-rules/lib/check-lines.sh files-config-include "${files_config_files[@]}"
   host_check 'only the trash record edge names the KDL parser' \
     scripts/on-commit/1-rules/lib/check-lines.sh files-kdl-include "${files_config_files[@]}"
+  host_check 'pinned-places pure layers include standard and own headers only' \
+    scripts/on-commit/1-rules/lib/check-lines.sh pinned-places-core-include \
+    "${pinned_core_files[@]}"
+  host_check 'nothing outside the pinned-places bundle names it by path' \
+    scripts/on-commit/1-rules/lib/check-lines.sh pinned-places-reach \
+    "${pinned_outside_files[@]}"
+  host_check 'only the pins edge names the pinned-places library' \
+    scripts/on-commit/1-rules/lib/check-lines.sh pinned-places-include \
+    "${files_config_files[@]}"
+  host_check 'a config open names its own bundle'"'"'s app id' \
+    scripts/on-commit/1-rules/lib/check-lines.sh config-app-id "${config_open_files[@]}"
   host_check 'the toolkit and the apps include no Wayland, X11 or xcb header' \
     scripts/on-commit/1-rules/lib/check-lines.sh no-foreign-display "${foreign_files[@]}"
   host_check 'config service opens nothing by path' \
@@ -737,6 +756,19 @@ bundle_ids() {
     printf 'src/%s is not a bundle id\n' "${bad[@]}"
     return 1
   fi
+}
+
+# Prints the C and C++ files outside the config bundle that include config.h
+# or name solibre::config, a use of the library by an alias or an included
+# header too: the files config-app-id reads (pinned-folders R50).
+list_config_open_files() {
+  local all
+  mapfile -t all < <(files 'src/*.c' 'src/*.cc' 'src/*.h' \
+    ":(exclude)${CONFIG_DIR}/*")
+  ((${#all[@]} > 0)) || return 0
+  printf '%s\0' "${all[@]}" | xargs -0 grep -lE \
+    -e 'include[[:space:]]+[<"]([^>"]*/)?config\.h[>"]' \
+    -e 'solibre::config' -- || true
 }
 
 # Fails when a core file includes anything but a C standard header or

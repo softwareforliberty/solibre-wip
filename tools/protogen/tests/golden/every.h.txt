@@ -9,7 +9,7 @@
 #include <string>
 #include <variant>
 #include <vector>
-#include "shared/transport.h"
+#include "kit/codec_types.h"
 #include "kit/unique_fd.h"
 
 namespace solibre::display::protocol::every {
@@ -17,6 +17,11 @@ namespace solibre::display::protocol::every {
 inline constexpr std::uint16_t kMinVersion = 1;
 inline constexpr std::uint16_t kMaxVersion = 1;
 inline constexpr std::size_t kMaxSize = 1000;
+
+using kit::codec::DecodeError;
+using kit::codec::EncodeError;
+using kit::codec::Incoming;
+using kit::codec::Outgoing;
 
 /// A received memfd and the byte count its message stated.
 struct Memfd {

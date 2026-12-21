@@ -139,6 +139,10 @@ the developer through `make run` and `make smoke-test`.
   gui-toolchain's flags, with an encoder and a decoder for every message,
   and replaces each file only when its bytes change. The build runs it into
   `build/obj` for each schema; the output is never committed or edited.
+  Now: pinned-folders R18: the codec's `Incoming`, `Outgoing`,
+  `DecodeError` and `EncodeError` come from the service kit's
+  `kit/codec_types.h`, and the schema's optional `namespace` places the
+  codec in `solibre::<namespace>::protocol::<interface>`.
 - **R3:** A schema that breaks a rule of [Schema files](#schema-files)
   makes the generator print `<schema>: <where>: <problem>` to stderr, exit
   1 and leave its outputs as they were. A schema that can't be read, or
@@ -724,7 +728,9 @@ Now: seat-helper-split Runtime folder.
 ### Schema files
 
 KDL v2. The one top node is `interface "<name>" version=<n>
-max-size=<bytes>` holding two `side "<name>"` nodes, then any `enum`,
+max-size=<bytes>` (and, optionally, `namespace="<name>"`, `display` when
+absent, which names the C++ namespace `solibre::<namespace>` the codec goes
+in; a hyphen is written as an underscore. Now: pinned-folders R18) holding two `side "<name>"` nodes, then any `enum`,
 `struct` and `message` nodes:
 
 | Node | Rules |
@@ -1150,6 +1156,9 @@ passes only when no process then runs as `display`, `display-worker` or
   generated code and the shared message transport the sides' codecs use,
   `src/services/org.solibre.display/shared/transport.h` and `transport.cc`, and its
   sealed memory, `sealed.h` and `sealed.cc` there, don't count.
+  Now: pinned-folders R18: the four codec types of the shared transport
+  live in `kit/codec_types.h` of the service kit, which `transport.h`
+  re-exports.
   Now: seat-helper-split Q2, Q3.
 - **Q5:** `make smoke-test` still meets console-shell Q1.
 - **Q6:** Every new or changed file passes its guide's linters; the schemas
@@ -1409,3 +1418,4 @@ None.
 | 2026-12-14 | R6 | `Now: spreadsheet R34.` lines: a full connection keeps a grid's events and cell answers | spreadsheet R34 (build batch 2). |
 | 2026-12-16 | Interfaces and messages | A `Now: toolkit-parts R14` line: `app` version 8 and `worker` version 7 | toolkit-parts R14, R2 (build batch 2). |
 | 2026-12-18 | R39, Window record | `Now: toolkit-parts` lines for the panel window and the pop-up fields | toolkit-parts R2 (rebuild-1 project-docs-reviewer) |
+| 2026-12-21 | R2, Q4, Schema files | `Now:` lines for pinned-folders R18: the schema's optional `namespace` and the codec types in the service kit | pinned-folders build 1 (R47) |

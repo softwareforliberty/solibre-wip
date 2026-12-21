@@ -301,6 +301,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     SYSTEM_SETTINGS_BUNDLE := org.solibre.system-settings
     SERVICE_KIT_BUNDLE := org.solibre.service-kit
     CONFIG_BUNDLE     := org.solibre.config
+    PINNED_PLACES_BUNDLE := org.solibre.pinned-places
     # The fonts' bundles, which the font fragments' lists belong to.
     INTER_FONT_BUNDLE    := me.rsms.inter
     NOTOSANS_FONT_BUNDLE := io.github.notofonts.noto-sans
@@ -329,6 +330,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     SYSTEM_SETTINGS_SRC_DIR := $(call src_dir,$(SYSTEM_SETTINGS_BUNDLE))
     SERVICE_KIT_SRC_DIR := $(call src_dir,$(SERVICE_KIT_BUNDLE))
     CONFIG_SRC_DIR     := $(call src_dir,$(CONFIG_BUNDLE))
+    PINNED_PLACES_SRC_DIR := $(call src_dir,$(PINNED_PLACES_BUNDLE))
     INTER_FONT_SRC_DIR    := $(call src_dir,$(INTER_FONT_BUNDLE))
     NOTOSANS_FONT_SRC_DIR := $(call src_dir,$(NOTOSANS_FONT_BUNDLE))
     EMOJI_FONT_SRC_DIR    := $(call src_dir,$(EMOJI_FONT_BUNDLE))
@@ -342,7 +344,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     PROTOGEN_DIR := $(PROTOGEN_OUT)/protocol
     PROTOCOLS    := $(patsubst $(DISPLAY_SRC_DIR)/protocol/%.kdl,%,\
         $(wildcard $(DISPLAY_SRC_DIR)/protocol/*.kdl))
-    PROTOGEN_HEADERS := $(addprefix $(PROTOGEN_DIR)/,$(addsuffix .h,$(PROTOCOLS)))
+    # The pinned-places service's schema, whose codec goes in its own namespace
+    # (pinned-folders R18).
+    PINNED_PLACES_PROTOCOLS := $(patsubst $(PINNED_PLACES_SRC_DIR)/protocol/%.kdl,%,\
+        $(wildcard $(PINNED_PLACES_SRC_DIR)/protocol/*.kdl))
+    PROTOGEN_HEADERS := $(addprefix $(PROTOGEN_DIR)/,$(addsuffix .h,$(PROTOCOLS) \
+        $(PINNED_PLACES_PROTOCOLS)))
     PROTOGEN_TEST_SCHEMA := $(DISPLAY_SRC_DIR)/tests/protocol/all-types.kdl
     PROTOGEN_TEST_HEADER := $(PROTOGEN_DIR)/all_types.h
     CONFIG_SERVICE_COMMAND := config-service
@@ -430,6 +437,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_config-service-sys := core file service/core service/sys
     CXX_LAYERS_config-integration := core file sys service/core service/sys \
         probe/core probe/sys integration
+    CXX_LAYERS_pinned-places-core := core
+    CXX_LAYERS_pinned-places-service-core := core service/core
     CXX_LAYERS_display-shared := shared
     CXX_LAYERS_display-protocol := shared protocol
     # The code both helpers run the same way (seat-helper-split): its tests link
@@ -557,6 +566,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_config-service-core := $(CONFIG_BUNDLE)
     CXX_BUNDLE_config-service-sys := $(CONFIG_BUNDLE)
     CXX_BUNDLE_config-integration := $(CONFIG_BUNDLE)
+    CXX_BUNDLE_pinned-places-core := $(PINNED_PLACES_BUNDLE)
+    CXX_BUNDLE_pinned-places-service-core := $(PINNED_PLACES_BUNDLE)
     CXX_BUNDLE_display-shared := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_display-protocol := $(DISPLAY_BUNDLE)
     CXX_BUNDLE_helper-common-core := $(DISPLAY_BUNDLE)
@@ -610,6 +621,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         test-client-sys scene-rules toolkit-core toolkit-sys toolkit-api toolkit-worker \
         demo-core demo-render desktop-core desktop-render files-core files-browse \
         files-sys files-render
+    CXX_TEST_KINDS += pinned-places-core pinned-places-service-core
     CXX_TEST_KINDS += text-editor-core text-editor-render \
         spreadsheet-core spreadsheet-render spreadsheet-grid-loop \
         system-settings system-settings-render
@@ -727,6 +739,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(addprefix $(PROTOGEN_DIR)/,$(addsuffix .cc,$(PROTOCOLS)))
     # The helper's tests and the core's system tests link the generated
     # codecs; the shared transport comes with each kind's shared layer.
+    CXX_ALSO_pinned-places-core = $(PROTOGEN_DIR)/pins.cc
+    CXX_ALSO_pinned-places-service-core = $(PROTOGEN_DIR)/pins.cc
     CXX_ALSO_device-helper-core = $(PROTOGEN_DIR)/devices.cc
     CXX_ALSO_device-helper-sys  = $(PROTOGEN_DIR)/devices.cc
     CXX_ALSO_device-helper-folder = $(PROTOGEN_DIR)/devices.cc
@@ -1739,6 +1753,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	$(foreach f,$(PATHS_H) $(PATHS_MK),$(call print_generated,$(f),$(PATHS_INPUTS)))
 	$(call print_generated,$(IDENTITIES_H),$(IDENTITIES_INPUTS))
 	$(foreach p,$(PROTOCOLS),$(foreach e,h cc,$(call print_generated,$(PROTOGEN_DIR)/$(p).$(e),$(DISPLAY_SRC_DIR)/protocol/$(p).kdl $(PROTOGEN_SRC))))
+	$(foreach p,$(PINNED_PLACES_PROTOCOLS),$(foreach e,h cc,$(call print_generated,$(PROTOGEN_DIR)/$(p).$(e),$(PINNED_PLACES_SRC_DIR)/protocol/$(p).kdl $(PROTOGEN_SRC))))
 	$(foreach e,h cc,$(call print_generated,$(PROTOGEN_DIR)/all_types.$(e),$(PROTOGEN_TEST_SCHEMA) $(PROTOGEN_SRC)))
     endef
     .PHONY: _print-mutation-inputs
@@ -1944,6 +1959,10 @@ here=$$(pwd); out="$$DESTDIR$$STORE_PREFIX"; "$$@" O="$$STORE_BUILD" x86_64_defc
     endef
 
     $(PROTOGEN_DIR)/%.stamp: $(DISPLAY_SRC_DIR)/protocol/%.kdl $(PROTOGEN_SRC)
+	$(protogen_run)
+
+    # The pinned-places service's schema, whose codec goes in its own namespace.
+    $(PROTOGEN_DIR)/pins.stamp: $(PINNED_PLACES_SRC_DIR)/protocol/pins.kdl $(PROTOGEN_SRC)
 	$(protogen_run)
 
     # The generator's own test schema, whose file name has a hyphen where its
@@ -2891,6 +2910,10 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
 
     CONFIG_FILES := $(CONFIG_SERVICE_COMMAND):0755 $(CONFIG_PROBE_COMMAND):0755 manifest.kdl:0644
 
+    # The pinned-places service's list of files. Its programs join it as they
+    # are built (pinned-folders R46); for now the bundle holds its manifest.
+    PINNED_PLACES_FILES := manifest.kdl:0644
+
     .PHONY: _config
     _config: $(call bundle_inputs,$(CONFIG_BUNDLE),$(CONFIG_FILES)) $(CONFIG_APP_KEY)
 
@@ -3396,6 +3419,15 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
         $(KDL_BUNDLE),$(wildcard $(KDL_SRC_DIR)/*.h \
         $(KDL_SRC_DIR)/core/*.h $(KDL_SRC_DIR)/tests/equal.h)))
 
+    # The pinned-places service's decoder of what a client sends (pinned-folders
+    # Q2): the core's wire over the schema's generated codec.
+    $(eval $(call fuzz_program,fuzz_pins_from_client,\
+        $(PINNED_PLACES_SRC_DIR)/tests/fuzz/fuzz_pins_from_client.cc \
+        $(wildcard $(PINNED_PLACES_SRC_DIR)/core/*.cc) $(PROTOGEN_DIR)/pins.cc,\
+        -I$(PINNED_PLACES_SRC_DIR) -I$(PROTOGEN_OUT),\
+        $(PINNED_PLACES_BUNDLE),$(wildcard $(PINNED_PLACES_SRC_DIR)/core/*.h) \
+        $(PROTOGEN_DIR)/pins.h))
+
     $(eval $(call fuzz_program,fuzz_client_message,\
         $(CONFIG_SRC_DIR)/tests/fuzz/fuzz_client_message.cc \
         $(wildcard $(CONFIG_SRC_DIR)/core/*.cc),-I$(CONFIG_SRC_DIR),\
@@ -3508,7 +3540,7 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     FUZZ_HARNESSES := $(addprefix fuzz_,$(CODEC_FUZZERS)) fuzz_devices_open_path \
         fuzz_property_values fuzz_text_layout fuzz_text_area fuzz_document \
         fuzz_formula fuzz_csv fuzz_parse fuzz_kdl_round_trip \
-        fuzz_client_message fuzz_manifest fuzz_icon
+        fuzz_client_message fuzz_pins_from_client fuzz_manifest fuzz_icon
     FUZZ_BUILT   ?= $(FUZZ_OBJ)/built
 
     .PHONY: _fuzz-programs _print-fuzz-harnesses
@@ -4653,6 +4685,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     EDITION_BUNDLES += libraries:LIBINPUT libraries:LIBUNIBREAK
     EDITION_BUNDLES += libraries:SHEENBIDI
     EDITION_BUNDLES += services:DISPLAY services:DESKTOP services:CONFIG
+    EDITION_BUNDLES += services:PINNED_PLACES
     EDITION_BUNDLES += applications:DEMO applications:FILES
     EDITION_BUNDLES += applications:TEXT_EDITOR applications:SYSTEM_SETTINGS
     EDITION_BUNDLES += applications:SPREADSHEET

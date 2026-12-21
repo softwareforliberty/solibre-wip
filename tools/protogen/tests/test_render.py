@@ -44,7 +44,7 @@ interface "every" version=1 max-size=1000 {
 }
 """
 ALLOWED = re.compile(
-    r'#include (<[a-z_]+>|"(shared/transport|kit/unique_fd)\.h"|"every\.h")'
+    r'#include (<[a-z_]+>|"(kit/codec_types|kit/unique_fd)\.h"|"every\.h")'
 )
 
 
@@ -68,6 +68,32 @@ def test_the_rendered_files_are_the_golden_ones() -> None:
         if os.environ.get("WRITE_GOLDEN"):
             (GOLDEN / name).write_text(text)
         assert text == (GOLDEN / name).read_text(), name
+
+
+# Covers: pinned-folders R18
+def test_the_codec_types_come_from_the_service_kit() -> None:
+    interface = interface_of(EVERY)
+
+    header = render.render_header(interface)
+
+    assert '#include "kit/codec_types.h"' in header
+    assert "shared/transport.h" not in header
+    for name in ("DecodeError", "EncodeError", "Incoming", "Outgoing"):
+        assert f"using kit::codec::{name};" in header, name
+
+
+# Covers: pinned-folders R18
+def test_an_interface_names_the_namespace_of_its_codec() -> None:
+    named = EVERY.replace(
+        'interface "every" version=1',
+        'interface "every" namespace="pinned-places" version=1',
+    )
+    interface = interface_of(named)
+
+    for text in (render.render_header(interface), render.render_source(interface)):
+        assert "namespace solibre::pinned_places::protocol::every {" in text
+        assert "}  // namespace solibre::pinned_places::protocol::every" in text
+        assert "solibre::display" not in text
 
 
 # Covers: scene-workers R2

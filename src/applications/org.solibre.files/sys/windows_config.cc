@@ -10,7 +10,6 @@
 #include <utility>
 #include <vector>
 
-#include "browse/core/files_ports.h"
 #include "browse/core/listing.h"
 #include "config.h"
 #include "core/system_ports.h"
@@ -112,13 +111,13 @@ ConfigWindows::ConfigWindows(std::unique_ptr<Impl> impl)
 ConfigWindows::~ConfigWindows() = default;
 
 ConfigWindows ConfigWindows::Open() {
-  return ConfigWindows(
-      std::make_unique<Impl>(cfg::Options{.app = kFilesApp, .name = kName}));
+  return ConfigWindows(std::make_unique<Impl>(
+      cfg::Options{.app = "org.solibre.files", .name = kName}));
 }
 
 ConfigWindows ConfigWindows::OpenAt(const std::string &socket_path) {
   return ConfigWindows(std::make_unique<Impl>(cfg::Options{
-      .app = kFilesApp, .name = kName, .socket_path = socket_path}));
+      .app = "org.solibre.files", .name = kName, .socket_path = socket_path}));
 }
 
 std::vector<WindowRecord> ConfigWindows::Load() {

@@ -143,3 +143,6 @@ class Interface:
     enums: tuple[Enum, ...]
     structs: tuple[Struct, ...]
     messages: tuple[Message, ...]
+    # The name of the namespace under `solibre::` that holds the codec, a
+    # hyphen written as an underscore in C++.
+    namespace: str = "display"

@@ -39,6 +39,24 @@ def first_field(body: str) -> Field:
     return check(parse(schema(body))).messages[1].fields[0]
 
 
+# Covers: pinned-folders R18
+def test_the_namespace_is_display_unless_the_interface_names_one() -> None:
+    assert check(parse(schema(""))).namespace == "display"
+    named = 'interface "t" version=1 max-size=64 namespace="pinned-places" {\n'
+    named += '  side "a"\n  side "b"\n'
+
+    assert check(parse(schema("", named))).namespace == "pinned-places"
+
+
+# Covers: pinned-folders R18
+@pytest.mark.parametrize("value", ["3", "#true", '"Bad Name"', '"a--b"', '""'])
+def test_a_namespace_is_a_name(value: str) -> None:
+    head = f'interface "t" version=1 max-size=64 namespace={value} {{\n'
+    head += '  side "a"\n  side "b"\n'
+
+    assert problem(schema("", head))[1] in ("malformed node", "invalid name")
+
+
 # Covers: scene-workers R1, R3
 def test_a_good_schema_gains_hello() -> None:
     text = schema(

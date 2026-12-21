@@ -72,6 +72,7 @@ def check(nodes: Sequence[RawNode]) -> Interface:
         SchemaError: At the first node that breaks a rule.
     """
     top, name, version, max_size = _head(nodes)
+    namespace = _namespace(top, name)
     parts = _Parts(max_size)
     for index, node in enumerate(top.children, 1):
         _add(parts, node, f"node {index}")
@@ -85,6 +86,7 @@ def check(nodes: Sequence[RawNode]) -> Interface:
         tuple(parts.enums.values()),
         tuple(parts.structs.values()),
         tuple(parts.messages.values()),
+        namespace,
     )
 
 
@@ -94,12 +96,19 @@ def _head(nodes: Sequence[RawNode]) -> tuple[RawNode, str, int, int]:
         raise SchemaError("node 1" if nodes else "node 0", "malformed node")
     top = nodes[0]
     name = _name_arg(top, "node 1")
-    _only_props(top, ("version", "max-size"), name)
+    _only_props(top, ("version", "max-size", "namespace"), name)
     version = _int_prop(top, "version", name)
     max_size = _int_prop(top, "max-size", name)
     if not 1 <= version <= _U16_MAX or max_size < layout.largest_size(_HELLO, ()):
         raise SchemaError(name, "out of range")
     return top, name, version, max_size
+
+
+def _namespace(top: RawNode, where: str) -> str:
+    """The namespace the codec goes in, `display` unless the interface names one."""
+    if "namespace" not in top.props:
+        return "display"
+    return _valid_name(top.props["namespace"], where)
 
 
 def _add(parts: _Parts, node: RawNode, where: str) -> None:

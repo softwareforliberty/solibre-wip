@@ -1,0 +1,47 @@
+// The pins interface: a client and the pinned-places service
+// (pinned-folders R14, R18). A pin path is 1 to 1024 bytes; a list holds at
+// most 16 of them. A `hello` of either side is the generator's own.
+interface "pins" namespace="pinned-places" version=1 max-size=32768 {
+  side "client"
+  side "service"
+
+  enum "refusal" {
+    value "unsupported-version" 0
+    value "invalid-path" 1
+    value "full" 2
+  }
+
+  // One pinned path. It is not named `pin`, which is a message.
+  struct "place" {
+    field "path" "string" min=1 max=1024
+  }
+
+  message "welcome" id=1 from="service" {
+    field "version" "u16"
+    field "places" "list" of="place" max=16
+  }
+  message "done" id=2 from="service" {
+    field "places" "list" of="place" max=16
+  }
+  message "refused" id=3 from="service" {
+    field "why" "enum" of="refusal"
+    field "places" "list" of="place" max=16
+  }
+  message "changed" id=4 from="service" {
+    field "places" "list" of="place" max=16
+  }
+
+  message "pin" id=5 from="client" {
+    field "path" "string" min=1 max=1024
+  }
+  message "unpin" id=6 from="client" {
+    field "path" "string" min=1 max=1024
+  }
+  message "follow" id=7 from="client" {
+    field "from" "string" min=1 max=1024
+    field "to" "string" min=1 max=1024
+  }
+  message "drop" id=8 from="client" {
+    field "path" "string" min=1 max=1024
+  }
+}

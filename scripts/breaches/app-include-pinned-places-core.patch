@@ -1,0 +1,10 @@
+Rule: Files names no header of the pinned-places bundle but the library's
+Fails with: ==> the apps use only the public toolkit API failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/applications/org.solibre.files/breach_pin_list.cc b/src/applications/org.solibre.files/breach_pin_list.cc
+new file mode 100644
+index 00000000..1eb18ac2
+--- /dev/null
++++ b/src/applications/org.solibre.files/breach_pin_list.cc
+@@ -0,0 +1 @@
++#include "core/pin_list.h"

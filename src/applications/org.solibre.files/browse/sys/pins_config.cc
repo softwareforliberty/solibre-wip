@@ -9,7 +9,6 @@
 #include <vector>
 
 #include "config.h"
-#include "core/files_ports.h"
 
 namespace solibre::files {
 
@@ -63,13 +62,13 @@ ConfigPins::ConfigPins(std::unique_ptr<Impl> impl) : impl_(std::move(impl)) {}
 ConfigPins::~ConfigPins() = default;
 
 ConfigPins ConfigPins::Open() {
-  return ConfigPins(
-      std::make_unique<Impl>(cfg::Options{.app = kFilesApp, .name = kName}));
+  return ConfigPins(std::make_unique<Impl>(
+      cfg::Options{.app = "org.solibre.files", .name = kName}));
 }
 
 ConfigPins ConfigPins::OpenAt(const std::string &socket_path) {
   return ConfigPins(std::make_unique<Impl>(cfg::Options{
-      .app = kFilesApp, .name = kName, .socket_path = socket_path}));
+      .app = "org.solibre.files", .name = kName, .socket_path = socket_path}));
 }
 
 std::vector<std::string> ConfigPins::Pinned() {

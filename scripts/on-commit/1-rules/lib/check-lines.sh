@@ -34,7 +34,9 @@
 #            scope-entry|pass-library-entry|native-prefix-in-checkout|
 #            compare-step|comparer-entry|kmsg-scan|mutation-describe-entry|
 #            kind-map-reader|kind-map-entry|bundle-folder|bundle-glob|
-#            service-path|service-line|make-reader-entry
+#            service-path|service-line|make-reader-entry|
+#            pinned-places-core-include|pinned-places-reach|
+#            pinned-places-include|config-app-id
 #            [<file>...]
 #
 # Exit status: 0 when no line matches, 1 when a line does, 2 on a usage error
@@ -71,7 +73,9 @@ USAGE+=$'\n\tmutation-steps-home|mutation-steps-entry|scope-core-pure|scope-entr
 USAGE+=$'\n\tpass-library-entry|native-prefix-in-checkout|compare-step|'
 USAGE+='comparer-entry|kmsg-scan|mutation-describe-entry|'
 USAGE+=$'\n\tkind-map-reader|kind-map-entry|bundle-folder|bundle-glob'
-USAGE+=$'|\n\tservice-path|service-line|make-reader-entry'
+USAGE+=$'|\n\tservice-path|service-line|make-reader-entry|'
+USAGE+=$'pinned-places-core-include|pinned-places-reach|'
+USAGE+=$'\n\tpinned-places-include|config-app-id'
 USAGE+=$' [<file>...]'
 readonly USAGE
 
@@ -383,6 +387,9 @@ rule_regex() {
     # The Makefile's cross tests (toolkit-parts design, Boundary rules); the
     # rule reads logical lines, so main runs it apart from the others.
     cross-tests) printf 'CXX_(INCLUDES|ALSO)_' ;;
+    # A config library open names its own bundle's app id (R50, ADR 0029): a
+    # line that assigns an Options' app, or begins an Options.
+    config-app-id) printf '\\.app[[:space:]]*=|Options' ;;
     # No bundle that draws for itself names a Wayland, X11 or xcb header.
     no-foreign-display)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"][^>"]*'
@@ -546,6 +553,22 @@ rule_regex() {
       printf '<[[:space:]]*/virtual/devices/kmsg'
       printf '|cat[[:space:]][^|;#]*/virtual/devices/kmsg'
       ;;
+    # The pinned-places bundle's pure layers include a standard name or a
+    # header of their own folders (pinned-folders design, Boundary rules): any
+    # include, less what rule_allowed lets through.
+    pinned-places-core-include)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"]'
+      ;;
+    # No file outside the bundle names it by its folder (R42).
+    pinned-places-reach)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"][^>"]*'
+      printf 'org\\.solibre\\.pinned-places/'
+      ;;
+    # Only the pins edge of Files names the client library's header (R42).
+    pinned-places-include)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"]'
+      printf '([^>"]*/)?pinned_places\\.h[>"]'
+      ;;
     # The words the service naming check refuses, in any case and inside a
     # word. A path or line has `jobserver` and `NBD_SERVER` taken out first
     # (source-layout R24).
@@ -595,6 +618,29 @@ rule_allowed() {
       case "$2" in
         */sys/trash_records.cc | */tests/*/test_trash_records.cc)
           printf 'include[[:space:]]+[<"]([^>"]*/)?kdl\\.h[>"]'
+          ;;
+        *) ;;
+      esac
+      ;;
+    # A bare standard name, a quoted name with no folder, the bundle's core/
+    # (the probe's core only its vocabulary header), the folder's own, and the
+    # generated header of the protocol in wire.* alone.
+    pinned-places-core-include)
+      printf 'include[[:space:]]+(<[a-z0-9_]+>|"[^"/]*"'
+      case "$2" in
+        */service/core/*) printf '|"(core|service/core)/[^"/]*"' ;;
+        */probe/core/*) printf '|"core/pin_types\\.h"|"probe/core/[^"/]*"' ;;
+        */core/wire.*) printf '|"core/[^"/]*"|"protocol/pins\\.h"' ;;
+        *) printf '|"core/[^"/]*"' ;;
+      esac
+      printf ')'
+      ;;
+    # Files' pins edge and its test.
+    pinned-places-include)
+      case "$2" in
+        */browse/sys/pinned_places_store.cc | \
+          */tests/browse/test_pinned_places_store.cc)
+          printf 'include[[:space:]]+[<"]([^>"]*/)?pinned_places\\.h[>"]'
           ;;
         *) ;;
       esac
@@ -1171,6 +1217,12 @@ app_denied() {
     *) denied+='|"([^"]*/)?files_(window|main)\.h"' ;;
   esac
   case "$1" in
+    */org.solibre.files/* | */org.solibre.text-editor/*)
+      denied+="$(pinned_places_denied)"
+      ;;
+    *) ;;
+  esac
+  case "$1" in
     */org.solibre.spreadsheet/tests/grid-loop/*) denied+="$(worker_core_denied)" ;;
     */org.solibre.spreadsheet/*) denied+='|"core/grid_editor\.h"' ;;
     *) ;;
@@ -1188,6 +1240,20 @@ worker_core_denied() {
     | sed -e 's|.*/||' -e 's|[.]|\\.|g' | grep -vxF 'grid_editor\.h' \
     | paste -sd '|' - || true)"
   [[ -z "${names}" ]] || printf '|"core/(%s)"' "${names}"
+}
+
+# Prints, as a regex alternative, what Files and Text Editor may not include of
+# the pinned-places bundle (pinned-folders R42): every header of its service/
+# and probe/ folders, the generated protocol header, and each header of its
+# core/ and sys/ folders by name, listed from git as worker_core_denied lists
+# the worker's. Only pinned_places.h is the library's front door.
+pinned_places_denied() {
+  local names
+  printf '|"(service|probe)/[^"]*"|"protocol/pins\\.h"'
+  names="$(git ls-files 'src/services/org.solibre.pinned-places/core/*.h' \
+    'src/services/org.solibre.pinned-places/sys/*.h' \
+    | sed -e 's|.*/||' -e 's|[.]|\\.|g' | sort -u | paste -sd '|' - || true)"
+  [[ -z "${names}" ]] || printf '|"(core|sys)/(%s)"' "${names}"
 }
 
 # Prints the regex of the includes of a file of the config library or the
@@ -1450,6 +1516,83 @@ cross_tests() {
   ' "$@"
 }
 
+# Prints each config library open of the given files that names another
+# bundle's app id (pinned-folders R50, ADR 0029), as
+# `<file>:<line>:<line's text>`, and fails with status 1 when it prints one and
+# 0 when it prints none. The files are those outside the config bundle that
+# include config.h or name solibre::config, found by the gate. Two things are
+# read in them:
+#  - a line that assigns `.app` (`.app ==` never matches) must give the string
+#    literal of the file's own bundle id, taken from its path
+#    `src/<kind>/<bundle>/`, or the bundle's macro, SOLIBRE_ and the id after
+#    `org.solibre.` in capitals, with `-` as `_`, then _BUNDLE;
+#  - an `Options{` must have `.app` as its first designator, on that line or
+#    the next, since `app` is the first member of Options and a position
+#    would name it unseen.
+# Only those files and that member are read, so another use of a bundle id,
+# such as the desktop naming org.solibre.files to launch it, is never seen.
+# awk does it, once for all the files, as it must look at the next line.
+config_app_ids() {
+  local file
+  for file in "$@"; do
+    [[ -f "${file}" && -r "${file}" ]] || {
+      printf '%s: cannot read %s\n' "${0##*/}" "${file}" >&2
+      return 2
+    }
+  done
+  ((${#} > 0)) || return 0
+  LC_ALL=C awk '
+    function report() {
+      printf "%s:%d:%s\n", FILENAME, FNR, $0
+      found = 1
+    }
+    function designates_app(text) {
+      return text ~ /^[ \t]*\.app[ \t]*=([^=]|$)/
+    }
+    function value_of(text,   value) {
+      sub(/^.*\.app[ \t]*=[ \t]*/, "", text)
+      if (substr(text, 1, 1) == "\"") {
+        value = substr(text, 2)
+        sub(/".*$/, "", value)
+        return "\"" value "\""
+      }
+      sub(/[^A-Za-z0-9_].*$/, "", text)
+      return text
+    }
+    FNR == 1 {
+      pending = 0
+      bundle = ""
+      macro = "-"
+      if (match(FILENAME, /(^|\/)src\/[^\/]+\/[^\/]+\//)) {
+        bundle = substr(FILENAME, RSTART, RLENGTH)
+        sub(/\/$/, "", bundle)
+        sub(/^.*\//, "", bundle)
+        if (bundle ~ /^org\.solibre\./) {
+          macro = toupper(substr(bundle, 13))
+          gsub(/-/, "_", macro)
+          macro = "SOLIBRE_" macro "_BUNDLE"
+        }
+      }
+    }
+    {
+      if (pending) {
+        pending = 0
+        if (!designates_app($0)) report()
+      }
+      if ($0 ~ /\.app[ \t]*=([^=]|$)/) {
+        value = value_of($0)
+        if (value != "\"" bundle "\"" && value != macro) report()
+      }
+      if (match($0, /(^|[^A-Za-z0-9_])Options([ \t]+[A-Za-z_][A-Za-z0-9_]*)?[ \t]*\{/)) {
+        rest = substr($0, RSTART + RLENGTH)
+        if (rest ~ /^[ \t]*$/) pending = 1
+        else if (!designates_app(rest)) report()
+      }
+    }
+    END { exit found ? 1 : 0 }
+  ' "$@"
+}
+
 main() {
   if (($# < 1)) || ! rule_regex "$1" >/dev/null; then
     printf '%s\n' "${USAGE}" >&2
@@ -1464,6 +1607,10 @@ main() {
   fi
   if [[ "${rule}" == service-line ]]; then
     service_lines "$@"
+    return
+  fi
+  if [[ "${rule}" == config-app-id ]]; then
+    config_app_ids "$@"
     return
   fi
   if [[ "${rule}" == cross-tests ]]; then

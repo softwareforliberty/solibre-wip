@@ -1,0 +1,14 @@
+Rule: a config open builds its Options with the app id as its first designator
+Fails with: ==> a config open names its own bundle's app id failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/applications/org.solibre.files/sys/breach_app_id_position.cc b/src/applications/org.solibre.files/sys/breach_app_id_position.cc
+new file mode 100644
+index 00000000..41df8440
+--- /dev/null
++++ b/src/applications/org.solibre.files/sys/breach_app_id_position.cc
+@@ -0,0 +1,5 @@
++#include "config.h"
++
++namespace cfg = solibre::config;
++
++constexpr cfg::Options kBreach{"org.solibre.pinned-places", "sidebar"};

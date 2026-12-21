@@ -2,12 +2,13 @@ Rule: sys/internal.h is refused in the pinned folders edge
 Fails with: ==> only the config edges name the config library failed (
 Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/applications/org.solibre.files/browse/sys/pins_config.cc b/src/applications/org.solibre.files/browse/sys/pins_config.cc
+index d6d80ee7..891f2d9d 100644
 --- a/src/applications/org.solibre.files/browse/sys/pins_config.cc
 +++ b/src/applications/org.solibre.files/browse/sys/pins_config.cc
-@@ -10,6 +10,7 @@
+@@ -9,6 +9,7 @@
+ #include <vector>
  
  #include "config.h"
- #include "core/files_ports.h"
 +#include "sys/internal.h"
  
  namespace solibre::files {

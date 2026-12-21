@@ -134,6 +134,8 @@ Alternatives considered:
 - **Job:** R12.
 - **Interface:** `inline constexpr std::string_view kFilesApp` moves to
   `files_ports.h`. `PinStore` is unchanged.
+  Now: pinned-folders design: `kFilesApp` is gone, and the two edges name
+  `"org.solibre.files"` as a literal.
 - **Entry points:** as now.
 
 ### Files' app (`files_main.*`, `run_files.*`, `main.cc`)
@@ -359,3 +361,4 @@ In `scripts/on-commit/1-rules/lib/check-lines.sh`, each with a breach in
 | 2026-12-20 | Boundary rules | `Now:` lines added for config-service's C++ API and "no test hook", and system-settings' spec Assumptions and design entries; `docs/README.md` entries | design-1 project-docs-reviewer 1 to 3 |
 | 2026-12-20 | Config library; Config watches | `EventLoop` needs a move-constructible handle, not a movable one | Build batch 1: the toolkit's `DescriptorWatch` has no move assignment, and the helper needs only to move a handle into its list |
 | 2026-12-20 | Kind of software | "desktop apps" | Glossary's App entry (design-1 project-docs-reviewer 4) |
+| 2026-12-21 | Ports | `kFilesApp` is gone (pinned-folders R42) | pinned-folders build 1 |

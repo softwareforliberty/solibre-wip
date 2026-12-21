@@ -65,6 +65,8 @@ readonly CLIENT_DIR="${DISPLAY_DIR}/test-client"
 # folder with no folder, and another by its folder from the bundle's.
 bundle_dir CONFIG_DIR org.solibre.config
 bundle_dir KIT_DIR org.solibre.service-kit
+# The pinned-places service's bundle, which is laid out as the config's is.
+bundle_dir PINNED_DIR org.solibre.pinned-places
 # The toolkit's bundle and the apps': the toolkit's public headers are in
 # include/, and its layers core/, api/ and sys/; an app's core is core/, and
 # the desktop's, Files' and Text Editor's also have sys/. Files' folder list
@@ -93,7 +95,8 @@ readonly DISPLAY_EDGES=("${DISPLAY_CORE_DIR}/devices/*"
 # tests being in each bundle's tests/ folder. They
 # are formatted to their own .clang-format and kept out of the C checks.
 readonly CXX_FOLDERS=("${UDEV_DIR}" "${GUI_CHECK_DIR}" "${KDL_DIR}"
-  "${DISPLAY_DIR}" "${CONFIG_DIR}" "${KIT_DIR}" "${TOOLKIT_DIR}" "${DEMO_DIR}"
+  "${DISPLAY_DIR}" "${CONFIG_DIR}" "${PINNED_DIR}" "${KIT_DIR}"
+  "${TOOLKIT_DIR}" "${DEMO_DIR}"
   "${DESKTOP_DIR}" "${FILES_DIR}" "${TEXT_EDITOR_DIR}"
   "${SYSTEM_SETTINGS_DIR}" "${SPREADSHEET_DIR}"
   tests/support/cxx)

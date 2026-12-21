@@ -1,0 +1,13 @@
+Rule: a config open names its own bundle's app id, not another's
+Fails with: ==> a config open names its own bundle's app id failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/applications/org.solibre.files/sys/breach_app_id.cc b/src/applications/org.solibre.files/sys/breach_app_id.cc
+new file mode 100644
+index 00000000..950b5823
+--- /dev/null
++++ b/src/applications/org.solibre.files/sys/breach_app_id.cc
+@@ -0,0 +1,4 @@
++#include "config.h"
++
++constexpr solibre::config::Options kBreach{.app = "org.solibre.pinned-places",
++                                           .name = "sidebar"};
