@@ -117,6 +117,20 @@ class Scene {
     Expect(trees_.Apply(button).has_value());
   }
 
+  // A checkbox or a radio option of 100 by 20 at (x, y), in the state.
+  void Choice(std::uint32_t node, std::uint32_t parent, int y,
+              app::ChoiceShape shape, app::ChoiceState state,
+              bool enabled = true) {
+    if (!added_.contains(node)) {
+      Add(node, parent, NodeKind::kChoice);
+    }
+    auto choice = Placed<app::SetChoice>(node, 0, y, 100, 20);
+    choice.shape = shape;
+    choice.state = state;
+    choice.enabled = enabled;
+    Expect(trees_.Apply(choice).has_value());
+  }
+
   // A field of the fill role "field.fill" and the border "field.border".
   void Field(std::uint32_t node, std::uint32_t parent, int x, int y, int w,
              int h, bool enabled = true, bool first_focus = true) {
@@ -260,6 +274,169 @@ void TestEveryNodeBelowABoxWithAFocusStopNamesTheStop() {
   Expect(Node(frame, 3).tab_stop == 4);
   Expect(Node(frame, 4).tab_stop == 4);
   Expect(Node(frame, 5).tab_stop == -1);
+}
+
+// Covers: toolkit-showcase R22, R23: a choice names its shape and state, and a
+// radio group has one Tab stop, its option that is on, or the first enabled
+// one when none is; a checkbox is its own.
+void TestARadioGroupHasOneTabStopItsOptionThatIsOn() {
+  Scene scene;
+  scene.Box(1, 0, 0, 0, 100, 100);
+  scene.Choice(2, 1, 0, app::ChoiceShape::kRadio, app::ChoiceState::kOff);
+  scene.Choice(3, 1, 20, app::ChoiceShape::kRadio, app::ChoiceState::kOn);
+  scene.Choice(4, 1, 40, app::ChoiceShape::kRadio, app::ChoiceState::kOff);
+  scene.Choice(5, 1, 60, app::ChoiceShape::kBox, app::ChoiceState::kMixed);
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Node(frame, 3).choice_state == app::ChoiceState::kOn);
+  Expect(Node(frame, 3).choice_shape == app::ChoiceShape::kRadio);
+  Expect(Node(frame, 5).choice_state == app::ChoiceState::kMixed);
+  Expect(Node(frame, 5).choice_shape == app::ChoiceShape::kBox);
+  Expect(Node(frame, 2).tab_stop == 3);
+  Expect(Node(frame, 3).tab_stop == 3);
+  Expect(Node(frame, 4).tab_stop == 3);
+  Expect(Node(frame, 5).tab_stop == -1);
+}
+
+// Covers: toolkit-showcase R23: with no option on, the group's stop is its
+// first enabled option.
+void TestARadioGroupWithNoOptionOnStopsAtTheFirstEnabledOne() {
+  Scene scene;
+  scene.Box(1, 0, 0, 0, 100, 100);
+  scene.Choice(2, 1, 0, app::ChoiceShape::kRadio, app::ChoiceState::kOff,
+               false);
+  scene.Choice(3, 1, 20, app::ChoiceShape::kRadio, app::ChoiceState::kOff);
+  scene.Choice(4, 1, 40, app::ChoiceShape::kRadio, app::ChoiceState::kOff);
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Node(frame, 2).tab_stop == 3);
+  Expect(Node(frame, 3).tab_stop == 3);
+  Expect(Node(frame, 4).tab_stop == 3);
+}
+
+using solibre::display::ColourRole;
+using solibre::display::ControlStates;
+using solibre::display::testing::SampleColour;
+
+Colour Light(ColourRole role) { return SampleColour(role, Variant::kLight); }
+
+// The frame's node 2, a choice in the state at (0, 0) of 100 by 20 under a box,
+// resolved with the control states the case gives it.
+ResolvedFrame OneChoice(app::ChoiceShape shape, app::ChoiceState state,
+                        bool enabled = true,
+                        solibre::display::StatesOf states = {},
+                        double scale = 1) {
+  Scene scene(scale);
+  scene.Box(1, 0, 0, 0, 100, 100);
+  scene.Choice(2, 1, 0, shape, state, enabled);
+  scene.States(std::move(states));
+  return scene.Resolved();
+}
+
+// Covers: toolkit-showcase R22, R23: a choice's mark box is its leading 16 by
+// 16 units, centered on its height, with corners of 4 units for a box and 8
+// for a radio option, a unit being a device pixel at scale 1.
+void TestAChoicesMarkBoxIsItsLeading16UnitsCenteredOnItsHeight() {
+  const ResolvedFrame box =
+      OneChoice(app::ChoiceShape::kBox, app::ChoiceState::kOff);
+  Expect(Is(Node(box, 2).choice_box, {0, 2, 16, 16}));
+  Expect(Node(box, 2).choice_radius == 4);
+  Expect(Node(box, 2).choice_unit == 1);
+  const ResolvedFrame radio =
+      OneChoice(app::ChoiceShape::kRadio, app::ChoiceState::kOff);
+  Expect(Node(radio, 2).choice_radius == 8);
+  const ResolvedFrame twice =
+      OneChoice(app::ChoiceShape::kBox, app::ChoiceState::kOff, true, {}, 2);
+  Expect(Is(Node(twice, 2).choice_box, {0, 4, 32, 32}));
+  Expect(Node(twice, 2).choice_radius == 8);
+  Expect(Node(twice, 2).choice_unit == 2);
+}
+
+// Covers: toolkit-showcase R22: an unchecked box is the control's white with a
+// border; a checked one fills and borders in the accent with a check in
+// `on-accent`; a mixed one shows a dash; its own box has no fill.
+void TestACheckboxFillsAndBordersByItsState() {
+  const ResolvedNode off =
+      Node(OneChoice(app::ChoiceShape::kBox, app::ChoiceState::kOff), 2);
+  Expect(off.choice_fill == Light(ColourRole::kChoiceFill));
+  Expect(off.choice_border == Light(ColourRole::kChoiceBorder));
+  Expect(off.choice_mark == ResolvedNode::ChoiceMark::kNone);
+  Expect(off.fill.alpha == 0);
+  const ResolvedNode on =
+      Node(OneChoice(app::ChoiceShape::kBox, app::ChoiceState::kOn), 2);
+  Expect(on.choice_fill == Light(ColourRole::kChoiceFillOn));
+  Expect(on.choice_border == Light(ColourRole::kChoiceFillOn));
+  Expect(on.choice_mark_colour == Light(ColourRole::kChoiceMark));
+  Expect(on.choice_mark == ResolvedNode::ChoiceMark::kCheck);
+  Expect(on.fill.alpha == 0);
+  const ResolvedNode mixed =
+      Node(OneChoice(app::ChoiceShape::kBox, app::ChoiceState::kMixed), 2);
+  Expect(mixed.choice_mark == ResolvedNode::ChoiceMark::kDash);
+}
+
+// Covers: toolkit-showcase R23: a selected radio option keeps its white and
+// shows an accent dot and an accent border; an unselected one shows none.
+void TestARadioOptionKeepsItsWhiteAndShowsAnAccentDot() {
+  const ResolvedNode on =
+      Node(OneChoice(app::ChoiceShape::kRadio, app::ChoiceState::kOn), 2);
+  Expect(on.choice_fill == Light(ColourRole::kChoiceFill));
+  Expect(on.choice_border == Light(ColourRole::kChoiceFillOn));
+  Expect(on.choice_mark_colour == Light(ColourRole::kChoiceFillOn));
+  Expect(on.choice_mark == ResolvedNode::ChoiceMark::kDot);
+  const ResolvedNode off =
+      Node(OneChoice(app::ChoiceShape::kRadio, app::ChoiceState::kOff), 2);
+  Expect(off.choice_border == Light(ColourRole::kChoiceBorder));
+  Expect(off.choice_mark == ResolvedNode::ChoiceMark::kNone);
+}
+
+// Covers: toolkit-showcase R22, R23: hovered and pressed, a checked box takes
+// the accent's hover and pressed colors.
+void TestACheckedBoxFollowsItsHoverAndPressedStates() {
+  const auto fill = [](ControlStates states) {
+    return Node(OneChoice(app::ChoiceShape::kBox, app::ChoiceState::kOn, true,
+                          [states](std::uint32_t) { return states; }),
+                2)
+        .choice_fill;
+  };
+  Expect(fill({false, false, true, false}) ==
+         Light(ColourRole::kChoiceFillOnHover));
+  Expect(fill({false, true, true, false}) ==
+         Light(ColourRole::kChoiceFillOnPressed));
+}
+
+// Covers: toolkit-showcase R22, R23, Stock widgets: a disabled choice has no
+// fill but keeps its border; a disabled checked box fills `disabled` with its
+// check in `panel`; a disabled selected radio option shows its dot and border
+// in `disabled`.
+void TestDisabledChoicesDrawNoFillAndKeepTheirBorder() {
+  const ResolvedNode off =
+      Node(OneChoice(app::ChoiceShape::kBox, app::ChoiceState::kOff, false), 2);
+  Expect(off.choice_fill == Light(ColourRole::kChoiceFillDisabled));
+  Expect(off.choice_border == Light(ColourRole::kChoiceBorder));
+  const ResolvedNode on =
+      Node(OneChoice(app::ChoiceShape::kBox, app::ChoiceState::kOn, false), 2);
+  Expect(on.choice_fill == Light(ColourRole::kChoiceFillOnDisabled));
+  Expect(on.choice_mark_colour == Light(ColourRole::kChoiceMarkDisabled));
+  const ResolvedNode radio = Node(
+      OneChoice(app::ChoiceShape::kRadio, app::ChoiceState::kOn, false), 2);
+  Expect(radio.choice_fill == Light(ColourRole::kChoiceFillDisabled));
+  Expect(radio.choice_border == Light(ColourRole::kChoiceFillOnDisabled));
+  Expect(radio.choice_mark_colour == Light(ColourRole::kChoiceFillOnDisabled));
+  Expect(radio.choice_mark == ResolvedNode::ChoiceMark::kDot);
+}
+
+// Covers: toolkit-showcase R22, R23, Stock widgets: a focused choice's ring
+// goes round its mark box, 2 units out, in the mark's corners and the focus
+// color, not round its text.
+void TestAFocusedChoicesRingGoesRoundItsMarkBox() {
+  const ResolvedNode node =
+      Node(OneChoice(app::ChoiceShape::kBox, app::ChoiceState::kOff, true,
+                     [](std::uint32_t) {
+                       return ControlStates{false, false, false, true};
+                     }),
+           2);
+  // The ring is cut to the window's left edge, the clip.
+  Expect(Is(node.ring, {0, 0, 18, 20}));
+  Expect(node.ring_radius == 6);
+  Expect(node.ring_colour == Light(ColourRole::kFocusRing));
 }
 
 void TestTouchingBoxesNeitherOverlapNorLeaveAGapAtScaleTwo() {
@@ -853,12 +1030,6 @@ void TestListsNestedThirtyTwoDeepAtTheirHighestOffsetsResolveWithoutOverflow() {
   Expect(Node(frame, 32).visible.Empty());
 }
 
-using solibre::display::ColourRole;
-using solibre::display::ControlStates;
-using solibre::display::testing::SampleColour;
-
-Colour Light(ColourRole role) { return SampleColour(role, Variant::kLight); }
-
 void TestAButtonsFillFollowsItsStatesInR20sOrder() {
   Scene scene;
   scene.Button(1, 0, 10, 10, 40, 20);
@@ -1358,6 +1529,14 @@ void TestAChangedLineDamagesTheAreaAndASameFrameDoesNot() {
 
 int main() {
   TestEveryNodeBelowABoxWithAFocusStopNamesTheStop();
+  TestARadioGroupHasOneTabStopItsOptionThatIsOn();
+  TestARadioGroupWithNoOptionOnStopsAtTheFirstEnabledOne();
+  TestAChoicesMarkBoxIsItsLeading16UnitsCenteredOnItsHeight();
+  TestACheckboxFillsAndBordersByItsState();
+  TestARadioOptionKeepsItsWhiteAndShowsAnAccentDot();
+  TestACheckedBoxFollowsItsHoverAndPressedStates();
+  TestDisabledChoicesDrawNoFillAndKeepTheirBorder();
+  TestAFocusedChoicesRingGoesRoundItsMarkBox();
   TestAFieldsFrameNodeSaysWhetherItTakesTheFirstFocus();
   TestATextAreaIsABoxAlwaysClippedAndAControl();
   TestADisabledTextAreaIsDisabledInItsFrame();

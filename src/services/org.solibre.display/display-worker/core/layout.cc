@@ -55,6 +55,9 @@ const Flex *FlexOf(const Node &node) {
   if (const auto *button = std::get_if<ButtonProps>(&node.props)) {
     return &button->flex;
   }
+  if (const auto *choice = std::get_if<ChoiceProps>(&node.props)) {
+    return &choice->flex;
+  }
   return nullptr;
 }
 

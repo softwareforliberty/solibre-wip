@@ -583,5 +583,6 @@ code it covers; the earlier rules stand.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-22 | Stock widgets' looks, worker frame | `choice.fill` → `panel`, `choice.fill.disabled` → new token `clear`, `choice.border` → `ink-soft`; new token `focus` and `focus.ring` → `focus`; a choice's mark box uses motion slots 5 to 7 of its own (fill, border, mark), not the container's fill slot 0; the ring of a `choice` goes round its mark box; a radio on keeps the white fill with an `accent` dot and border | The shared slot 0 made the choice's own box show the mark's fill (box-wide background, solid blue when on); ring contrast and the macOS look were asked for after the guest try-out |
 | 2026-12-22 | Scene rules | The radio group rule is stated once in `scene/rules` | Spike review (architecture-reviewer 12): written in the worker and the toolkit's dispatch |
 | 2026-12-22 | Drawing and themes, Smoke test | `field.border.focus` joins `focus.ring` on the `focus` token, the one source of every focus color; focused references in every window retaken | Spike review (spec-reviewer 14): the user chose a system-wide orange ring from one place |

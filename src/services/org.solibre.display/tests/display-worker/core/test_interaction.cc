@@ -145,6 +145,17 @@ class Fixture {
     Add(set);
   }
 
+  // A checkbox or radio option under the root.
+  void SetChoice(std::uint32_t node, int x, app::ChoiceShape shape,
+                 app::ChoiceState state, bool enabled = true) {
+    Ensure(node, app::NodeKind::kChoice);
+    auto set = Placed<app::SetChoice>(node, x, 82, 25, 16);
+    set.shape = shape;
+    set.state = state;
+    set.enabled = enabled;
+    Add(set);
+  }
+
   void Remove(std::uint32_t node) { Add(app::NodeRemove{1, node}); }
 
   void MoveRegion(std::uint32_t node, const std::string &offset_x) {
@@ -2329,6 +2340,106 @@ void TestARemovedOrDisabledSwitchDoesNotFlipAtTheRelease() {
   }
 }
 
+// ----- Choices (toolkit-showcase R22, R23).
+
+// A checkbox 30, and a radio group of 31 (on), 32 and 33, in a row at the
+// bottom, 25 units each from x = 100.
+constexpr std::uint32_t kCheckbox = 30;
+constexpr std::uint32_t kFirstOption = 31;
+constexpr std::uint32_t kSecondOption = 32;
+constexpr std::uint32_t kThirdOption = 33;
+
+ResolvedFrame WithChoices(Fixture &fixture) {
+  fixture.SetChoice(kCheckbox, 0, app::ChoiceShape::kBox,
+                    app::ChoiceState::kOff);
+  fixture.SetChoice(kFirstOption, 100, app::ChoiceShape::kRadio,
+                    app::ChoiceState::kOn);
+  fixture.SetChoice(kSecondOption, 130, app::ChoiceShape::kRadio,
+                    app::ChoiceState::kOff);
+  fixture.SetChoice(kThirdOption, 160, app::ChoiceShape::kRadio,
+                    app::ChoiceState::kOff);
+  return fixture.Frame();
+}
+
+// The window's focus is the node, asked for by name.
+void FocusTheChoice(Interaction &interaction, const ResolvedFrame &frame,
+                    std::uint32_t node) {
+  Gain(interaction, frame);
+  (void)interaction.RequestFocus(node, frame);
+  Expect(interaction.Focused() == node);
+}
+
+// Covers: toolkit-showcase R22: a left click on a choice flips it, as a
+// switch's does, sending no region event.
+void TestALeftClickOnAChoiceFlipsIt() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithChoices(fixture);
+  Interaction interaction(1);
+  const Effects down =
+      interaction.OnPointer(At(worker::PointerKind::kPress, 5, 90), frame);
+  Expect(down.flips.empty() && down.events.empty());
+  Expect(interaction.States(kCheckbox).pressed);
+  const Effects up =
+      interaction.OnPointer(At(worker::PointerKind::kRelease, 5, 90), frame);
+  Expect(up.flips == Flips{kCheckbox});
+  Expect(up.events.empty());
+  Expect(!interaction.States(kCheckbox).pressed);
+}
+
+// Covers: toolkit-showcase R22: Space on a focused choice flips it at the
+// release.
+void TestSpaceOnAFocusedChoiceFlipsItAtTheRelease() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithChoices(fixture);
+  Interaction interaction(1);
+  FocusTheChoice(interaction, frame, kCheckbox);
+  const Effects down = interaction.OnKey(Key(keys::kSpace), frame);
+  Expect(down.taken && down.flips.empty() && down.events.empty());
+  const Effects up = interaction.OnKey(Key(keys::kSpace, false), frame);
+  Expect(up.taken && up.flips == Flips{kCheckbox} && up.events.empty());
+  const Effects enter = interaction.OnKey(Key(keys::kReturn), frame);
+  Expect(!enter.taken);
+}
+
+// Covers: toolkit-showcase R23: Down and Right select the next option of the
+// radio group, Up and Left the previous, each wrapping, and the focus goes
+// with the selection.
+void TestTheArrowsSelectTheNextAndPreviousRadioOptionAndWrap() {
+  Fixture fixture;
+  const ResolvedFrame frame = WithChoices(fixture);
+  Interaction interaction(1);
+  FocusTheChoice(interaction, frame, kFirstOption);
+  const Effects right = interaction.OnKey(Key(keys::kRight), frame);
+  Expect(right.taken && right.flips == Flips{kSecondOption});
+  Expect(interaction.Focused() == kSecondOption);
+  const Effects down = interaction.OnKey(Key(keys::kDown), frame);
+  Expect(down.flips == Flips{kThirdOption});
+  const Effects wrapped = interaction.OnKey(Key(keys::kDown), frame);
+  Expect(wrapped.flips == Flips{kFirstOption});
+  Expect(interaction.Focused() == kFirstOption);
+  const Effects left = interaction.OnKey(Key(keys::kLeft), frame);
+  Expect(left.flips == Flips{kThirdOption});
+  const Effects up = interaction.OnKey(Key(keys::kUp), frame);
+  Expect(up.flips == Flips{kSecondOption});
+}
+
+// Covers: toolkit-showcase R23: an arrow on a checkbox is not taken, and an
+// arrow skips a disabled option.
+void TestAnArrowOnACheckboxIsNotTakenAndSkipsADisabledOption() {
+  Fixture fixture;
+  ResolvedFrame frame = WithChoices(fixture);
+  Interaction interaction(1);
+  FocusTheChoice(interaction, frame, kCheckbox);
+  const Effects arrow = interaction.OnKey(Key(keys::kRight), frame);
+  Expect(!arrow.taken && arrow.flips.empty());
+  fixture.SetChoice(kSecondOption, 130, app::ChoiceShape::kRadio,
+                    app::ChoiceState::kOff, false);
+  frame = fixture.Frame();
+  Interaction other(1);
+  FocusTheChoice(other, frame, kFirstOption);
+  Expect(other.OnKey(Key(keys::kRight), frame).flips == Flips{kThirdOption});
+}
+
 // ---- A grid (spreadsheet R20, R21, R34) ----------------------------------
 
 using solibre::display::GridInput;
@@ -2741,6 +2852,10 @@ int main() {
   TestTheFocusLeavingBeforeTheReleaseDoesNotFlipTheSwitch();
   TestLosingKeyboardFocusBeforeTheReleaseDoesNotFlipTheSwitch();
   TestARemovedOrDisabledSwitchDoesNotFlipAtTheRelease();
+  TestALeftClickOnAChoiceFlipsIt();
+  TestSpaceOnAFocusedChoiceFlipsItAtTheRelease();
+  TestTheArrowsSelectTheNextAndPreviousRadioOptionAndWrap();
+  TestAnArrowOnACheckboxIsNotTakenAndSkipsADisabledOption();
   TestTheFirstFocusIsTheGrid();
   TestAFocusedGridsKeysGoToItsEditorAndAreTaken();
   TestModifiedKeysAndTextOfAFocusedGrid();

@@ -298,6 +298,13 @@ class Interaction {
   Effects PressKey(const KeyInput &key, const ResolvedFrame &frame);
   void PressFocused(const KeyInput &key, const ResolvedFrame &frame,
                     Effects &effects);
+  /// Selects the previous or next option of the focused radio option's group
+  /// when `key` is an arrow, wrapping, and whether it did (toolkit-showcase
+  /// R23). The selected option takes the focus and is flipped.
+  [[nodiscard]] bool SelectsRadioOption(const KeyInput &key,
+                                        const ResolvedNode &focused,
+                                        const ResolvedFrame &frame,
+                                        Effects &effects);
   /// Starts the press that `key` makes of the focused button or switch, and
   /// whether it did.
   [[nodiscard]] bool PressControl(const KeyInput &key, const ResolvedNode &node,

@@ -526,6 +526,14 @@ class FakeWorkerOutput final : public WorkerOutput {
              std::to_string(flipped->node) + " serial " +
              std::to_string(flipped->serial) + (flipped->on ? " on" : " off");
     }
+    if (const auto *chosen = std::get_if<app::Chosen>(&message)) {
+      static constexpr std::array<const char *, 3> kStates{" off", " on",
+                                                           " mixed"};
+      return "chosen " + std::to_string(chosen->window) + " " +
+             std::to_string(chosen->node) + " serial " +
+             std::to_string(chosen->serial) +
+             kStates.at(static_cast<std::size_t>(chosen->state));
+    }
     if (const auto *sized = std::get_if<app::BoxSized>(&message)) {
       return "box-sized " + std::to_string(sized->window) + " " +
              std::to_string(sized->node) + " " + std::to_string(sized->width) +

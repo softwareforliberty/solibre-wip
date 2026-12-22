@@ -59,8 +59,15 @@ struct GridPart {
 /// One node as it is shown. Every length is a plain value, and the text is a
 /// shared layout, so resolving a frame copies no string.
 struct ResolvedNode {
+  /// What a choice's mark box shows in it.
+  enum class ChoiceMark : std::uint8_t { kNone, kCheck, kDash, kDot };
   NodeId id = 0;
   protocol::app::NodeKind kind = protocol::app::NodeKind::kBox;
+  /// A choice's shape, state and mark (toolkit-showcase R22, R23), kept
+  /// beside the kind so they fill its padding.
+  protocol::app::ChoiceShape choice_shape = protocol::app::ChoiceShape::kBox;
+  protocol::app::ChoiceState choice_state = protocol::app::ChoiceState::kOff;
+  ChoiceMark choice_mark = ChoiceMark::kNone;
   /// Where the parent is among the nodes, which are in tree order.
   std::size_t parent = 0;
   /// The box in units from the content box's top-left, its offsets applied.
@@ -134,6 +141,27 @@ struct ResolvedNode {
   /// The control that is the one Tab stop of the nearest box above that names
   /// one, or -1 (toolkit-showcase R4).
   std::int64_t tab_stop = -1;
+  /// A choice's mark box in device pixels cut to the clip (empty when none
+  /// shows), the radius of its corners, a unit in device pixels, its fill,
+  /// border and mark colors, and the mark (toolkit-showcase R22, R23). The
+  /// choice's own box has no fill: only this box does.
+  PixelRect choice_box;
+  double choice_radius = 0;
+  double choice_unit = 1;
+  Colour choice_fill;
+  Colour choice_border;
+  Colour choice_mark_colour;
+  /// The box a focus ring goes round: a choice's mark box, not its text as
+  /// well, and any other node's box.
+  [[nodiscard]] const PixelRect &RingBox() const {
+    return kind == protocol::app::NodeKind::kChoice && !choice_box.Empty()
+               ? choice_box
+               : device;
+  }
+  /// The corner radius of that box.
+  [[nodiscard]] double RingBoxRadius() const {
+    return &RingBox() == &choice_box ? choice_radius : radius;
+  }
   /// A switch's knob in device pixels cut to the clip, its colour, and its
   /// radius (system-settings R11); the track is the node's fill and radius.
   PixelRect knob;

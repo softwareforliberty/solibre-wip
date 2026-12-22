@@ -129,6 +129,22 @@ class Fixture {
     Add(box);
   }
 
+  // A checkbox, which lays its children out as a box does.
+  void Choice(std::uint32_t node, std::uint32_t parent, const Look &look) {
+    Node(node, parent, app::NodeKind::kChoice);
+    app::SetChoice choice;
+    choice.window = 1;
+    choice.node = node;
+    choice.item = ItemOf(look);
+    choice.container = ContainerOf(look);
+    choice.direction = look.direction;
+    choice.justify = look.justify;
+    choice.align = look.align;
+    choice.gap = look.gap;
+    choice.enabled = true;
+    Add(choice);
+  }
+
   void Region(std::uint32_t node, std::uint32_t parent, const Look &look) {
     Node(node, parent, app::NodeKind::kRegion);
     Add(app::SetRegion{1, node, ItemOf(look)});
@@ -281,6 +297,22 @@ void TestAGrowingNoneChildTakesTheInnerWidthAndAStretchedOneTheInnerHeight() {
   Expect(Is(layout, 6, {7, 5, 90, 50}));
   Expect(Is(layout, 7, {5, 5, 90, 10}));
   Expect(Is(layout, 8, {5, 5, 10, 50}));
+}
+
+// Covers: toolkit-showcase R22: a choice is a flex container, so its text sits
+// after its mark's space by the gap, as in a row of a box.
+void TestAChoiceLaysItsChildrenOutAsARow() {
+  Fixture fixture;
+  Look choice = Fixed(100, 20);
+  choice.direction = app::Direction::kRow;
+  choice.gap = "4";
+  choice.padding = "2";
+  fixture.Choice(5, 0, choice);
+  fixture.Box(6, 5, Fixed(10, 10));
+  fixture.Box(7, 5, Fixed(20, 10));
+  const Layout layout = fixture.Laid();
+  Expect(Is(layout, 6, {2, 2, 10, 10}));
+  Expect(Is(layout, 7, {16, 2, 20, 10}));
 }
 
 void TestANoneBoxsAutoSizeIsItsChildrensFurthestEdgesPlusPadding() {
@@ -929,6 +961,7 @@ int main() {
   TestTheRootIsTheContentBoxWhateverItsOwnSize();
   TestANoneChildIsAtItsPlaceInsideItsParentsPaddingAtItsSize();
   TestAGrowingNoneChildTakesTheInnerWidthAndAStretchedOneTheInnerHeight();
+  TestAChoiceLaysItsChildrenOutAsARow();
   TestANoneBoxsAutoSizeIsItsChildrensFurthestEdgesPlusPadding();
   TestARegionIsZeroByZeroAndASurfaceItsPixelsInUnits();
   TestARowPlacesItsChildrenOneAfterAnotherWithTheGap();

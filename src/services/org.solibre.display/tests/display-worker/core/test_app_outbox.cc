@@ -619,6 +619,23 @@ void TestAFullConnectionKeepsTheNewestFlippedOfEachSwitch() {
               "app flipped 2 5 serial 1 on"}));
 }
 
+// Covers: toolkit-showcase R22: a `chosen` goes at once, and while the
+// connection is full only the newest of each choice is kept, in the order
+// kept.
+void TestAFullConnectionKeepsTheNewestChosenOfEachChoice() {
+  FakeWorkerOutput output;
+  AppOutbox taken(output);
+  taken.Send(app::Chosen{1, 5, 1, app::ChoiceState::kOn});
+  Expect(output.Log() == Log{"app chosen 1 5 serial 1 on"});
+  FullConnection full;
+  full.outbox.Send(app::Chosen{1, 5, 1, app::ChoiceState::kOn});
+  full.outbox.Send(app::Chosen{1, 6, 1, app::ChoiceState::kOn});
+  full.outbox.Send(app::Chosen{1, 5, 2, app::ChoiceState::kOff});
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log() ==
+         (Log{"app chosen 1 6 serial 1 on", "app chosen 1 5 serial 2 off"}));
+}
+
 // Covers: toolkit-showcase R21: while the connection is full only the newest
 // `box-sized` of each box is kept.
 void TestAFullConnectionKeepsTheNewestBoxSizedOfEachBox() {
@@ -782,6 +799,7 @@ int main() {
   TestOneAboutIsKeptForAConnectionThatIsFull();
   TestAnUndoAskedIsKeptInOrderWithThePicked();
   TestAFullConnectionKeepsTheNewestFlippedOfEachSwitch();
+  TestAFullConnectionKeepsTheNewestChosenOfEachChoice();
   TestAFullConnectionKeepsTheNewestBoxSizedOfEachBox();
   TestAFullConnectionKeepsTheNewestFieldFocusOfEachField();
   TestAFullConnectionKeepsTheNewestVariant();

@@ -65,6 +65,9 @@ bool OwnEnabled(const Node &node) {
   if (const auto *flipper = std::get_if<SwitchProps>(&node.props)) {
     return flipper->enabled;
   }
+  if (const auto *choice = std::get_if<ChoiceProps>(&node.props)) {
+    return choice->enabled;
+  }
   if (const auto *grid = std::get_if<GridProps>(&node.props)) {
     return grid->enabled;
   }

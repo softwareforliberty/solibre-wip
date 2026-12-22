@@ -135,9 +135,9 @@ void DrawCaret(DrawList &list, const ResolvedNode &node) {
 // The ring of the focused control, 2 units wide around its box (R24).
 void DrawRing(DrawList &list, const ResolvedNode &node, double scale) {
   const double grow = kRingUnits * scale;
-  const RectF outer{node.device.x - grow, node.device.y - grow,
-                    node.device.width + 2 * grow,
-                    node.device.height + 2 * grow};
+  const PixelRect &base = node.RingBox();
+  const RectF outer{base.x - grow, base.y - grow, base.width + 2 * grow,
+                    base.height + 2 * grow};
   list.emplace_back(StrokeRoundedRect{outer, node.ring_radius, grow,
                                       node.ring_colour, node.clip});
 }
@@ -188,6 +188,66 @@ void DrawGrid(DrawList &list, const ResolvedNode &node) {
   }
 }
 
+// A choice's mark inside its box, `unit` device pixels to a unit: a check of
+// two strokes (a polygon is closed, so each is a two-point one), a dash or a
+// dot (toolkit-showcase R22, R23).
+// The numbers are the mark's drawing in the 16-unit box (Stock widgets).
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+void DrawChoiceMark(DrawList &list, const ResolvedNode &node) {
+  const RectF box = AsRect(node.choice_box);
+  const double unit = node.choice_unit;
+  const auto at = [&](double x, double y) {
+    return PointF{box.x + x * unit, box.y + y * unit};
+  };
+  switch (node.choice_mark) {
+    case ResolvedNode::ChoiceMark::kCheck:
+      list.emplace_back(StrokePolygon{{at(4, 8.5), at(7, 11.5)},
+                                      2 * unit,
+                                      node.choice_mark_colour,
+                                      node.clip});
+      list.emplace_back(StrokePolygon{{at(7, 11.5), at(12, 5)},
+                                      2 * unit,
+                                      node.choice_mark_colour,
+                                      node.clip});
+      break;
+    case ResolvedNode::ChoiceMark::kDash:
+      list.emplace_back(
+          FillRect{{box.x + 4 * unit, box.y + 7 * unit, 8 * unit, 2 * unit},
+                   node.choice_mark_colour,
+                   node.clip});
+      break;
+    case ResolvedNode::ChoiceMark::kDot:
+      list.emplace_back(FillRoundedRect{
+          {box.x + 5 * unit, box.y + 5 * unit, 6 * unit, 6 * unit},
+          3 * unit,
+          node.choice_mark_colour,
+          node.clip});
+      break;
+    case ResolvedNode::ChoiceMark::kNone:
+      break;
+  }
+}
+
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+// A choice's mark box, filled (a clear fill draws none) and bordered 1 unit
+// always, then its mark. The choice's own box is drawn by `DrawBox`, whose
+// fill is the app's, none for the toolkit's (toolkit-showcase R22).
+void DrawChoice(DrawList &list, const ResolvedNode &node) {
+  DrawBox(list, node);
+  if (node.choice_box.Empty()) {
+    return;
+  }
+  const RectF box = AsRect(node.choice_box);
+  if (node.choice_fill.alpha > 0) {
+    list.emplace_back(
+        FillRoundedRect{box, node.choice_radius, node.choice_fill, node.clip});
+  }
+  list.emplace_back(StrokeRoundedRect{box, node.choice_radius, node.choice_unit,
+                                      node.choice_border, node.clip});
+  DrawChoiceMark(list, node);
+}
+
 void DrawNode(DrawList &list, const ResolvedNode &node) {
   switch (node.kind) {
     case NodeKind::kText:
@@ -217,6 +277,9 @@ void DrawNode(DrawList &list, const ResolvedNode &node) {
     case NodeKind::kSwitch:
       DrawBox(list, node);
       DrawKnob(list, node);
+      break;
+    case NodeKind::kChoice:
+      DrawChoice(list, node);
       break;
     case NodeKind::kGrid:
       DrawGrid(list, node);

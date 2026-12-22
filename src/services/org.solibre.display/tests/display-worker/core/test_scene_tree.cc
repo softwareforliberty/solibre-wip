@@ -1645,6 +1645,159 @@ void TestASwitchTakesTheCommonRules() {
   Expect(!Takes(trees, broken));
 }
 
+// ----- Choices (toolkit-showcase R22, R23).
+
+using solibre::display::ChoiceChange;
+using solibre::display::ChoiceProps;
+using ChoiceShape = solibre::display::protocol::app::ChoiceShape;
+using ChoiceState = solibre::display::protocol::app::ChoiceState;
+
+app::SetChoice Choice(std::uint32_t node, ChoiceShape shape, ChoiceState state,
+                      std::uint32_t seen = 0, bool enabled = true) {
+  app::SetChoice message;
+  message.window = 1;
+  message.node = node;
+  message.shape = shape;
+  message.state = state;
+  message.enabled = enabled;
+  message.seen = seen;
+  return message;
+}
+
+// Covers: toolkit-showcase R22, R23: a choice keeps its shape, state and
+// enabled from the commit.
+void TestAChoiceKeepsItsShapeStateAndEnabledFromTheCommit() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kChoice)));
+  Expect(Takes(trees, Choice(5, ChoiceShape::kRadio, ChoiceState::kOn, 0)));
+  Expect(PropsOf<ChoiceProps>(trees, 1, 5).state == ChoiceState::kOff);
+  (void)trees.Commit();
+  const auto props = PropsOf<ChoiceProps>(trees, 1, 5);
+  Expect(props.shape == ChoiceShape::kRadio);
+  Expect(props.state == ChoiceState::kOn);
+  Expect(props.enabled);
+  Expect(Shown(trees, 1, 5).kind == NodeKind::kChoice);
+}
+
+// Window 1, shown, with a checkbox 5 in the given state, committed.
+SceneTrees WithACheckbox(ChoiceState state) {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kChoice)));
+  Expect(Takes(trees, Choice(5, ChoiceShape::kBox, state)));
+  (void)trees.Commit();
+  return trees;
+}
+
+// Covers: toolkit-showcase R22: a checkbox goes off to on, on to off and
+// mixed to on, each with the next serial from 1, and the commit keeps it.
+void TestACheckboxFlipsOffOnAndMixedToOn() {
+  SceneTrees trees = WithACheckbox(ChoiceState::kOff);
+  Expect(trees.Choose(1, 5) == (ChoiceChange{1, ChoiceState::kOn}));
+  Expect(trees.Choose(1, 5) == (ChoiceChange{2, ChoiceState::kOff}));
+  Expect(PropsOf<ChoiceProps>(trees, 1, 5).state == ChoiceState::kOff);
+  (void)trees.Commit();
+  Expect(PropsOf<ChoiceProps>(trees, 1, 5).serial == 2U);
+  SceneTrees mixed = WithACheckbox(ChoiceState::kMixed);
+  Expect(mixed.Choose(1, 5) == (ChoiceChange{1, ChoiceState::kOn}));
+}
+
+// Covers: toolkit-showcase R22: only an enabled choice that is shown changes.
+void TestOnlyAnEnabledShownChoiceChanges() {
+  SceneTrees trees = WithACheckbox(ChoiceState::kOff);
+  Expect(
+      Takes(trees, Choice(5, ChoiceShape::kBox, ChoiceState::kOff, 0, false)));
+  (void)trees.Commit();
+  Expect(trees.Choose(1, 5) == std::nullopt);
+  Expect(trees.Choose(1, 9) == std::nullopt);
+  Expect(trees.Choose(2, 5) == std::nullopt);
+}
+
+// Covers: toolkit-showcase R22: a change is in the pending copy too, so the
+// app's next set of other properties never undoes it.
+void TestAChoiceChangeIsInThePendingCopyToo() {
+  SceneTrees trees = WithACheckbox(ChoiceState::kOff);
+  Expect(
+      Takes(trees, Choice(5, ChoiceShape::kBox, ChoiceState::kOff, 0, false)));
+  Expect(trees.Choose(1, 5) == (ChoiceChange{1, ChoiceState::kOn}));
+  const CommitResult result = trees.Commit();
+  Expect(PropsOf<ChoiceProps>(trees, 1, 5).state == ChoiceState::kOn);
+  Expect(!PropsOf<ChoiceProps>(trees, 1, 5).enabled);
+  Expect(NodeOf(result, 1, 5) != nullptr);
+}
+
+// Covers: toolkit-showcase R22, R23: a set whose `seen` is the latest serial
+// sets the state, an older one keeps the worker's, a newer one is refused.
+void TestASeenOlderThanTheLatestChangeKeepsTheWorkersState() {
+  SceneTrees trees = WithACheckbox(ChoiceState::kOff);
+  Expect(trees.Choose(1, 5).has_value());
+  Expect(Takes(trees, Choice(5, ChoiceShape::kBox, ChoiceState::kOff, 0)));
+  (void)trees.Commit();
+  Expect(PropsOf<ChoiceProps>(trees, 1, 5).state == ChoiceState::kOn);
+  Expect(Takes(trees, Choice(5, ChoiceShape::kBox, ChoiceState::kOff, 1)));
+  (void)trees.Commit();
+  Expect(PropsOf<ChoiceProps>(trees, 1, 5).state == ChoiceState::kOff);
+  Expect(!Takes(trees, Choice(5, ChoiceShape::kBox, ChoiceState::kOn, 2)));
+}
+
+// Window 1, shown, with a box 4 holding radio options 5 (on), 6 and 7 (off),
+// and a checkbox 8, committed.
+SceneTrees WithARadioGroup() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 4, 0)));
+  for (std::uint32_t node = 5; node <= 8; ++node) {
+    Expect(Takes(trees, Add(1, node, 4, NodeKind::kChoice)));
+    const bool box = node == 8;
+    Expect(
+        Takes(trees, Choice(node, box ? ChoiceShape::kBox : ChoiceShape::kRadio,
+                            node == 5 ? ChoiceState::kOn : ChoiceState::kOff)));
+  }
+  (void)trees.Commit();
+  return trees;
+}
+
+// Covers: toolkit-showcase R23: choosing a radio option turns its siblings
+// off, the group sharing one serial, and a checkbox beside them is not in it.
+void TestChoosingARadioOptionTurnsItsGroupOff() {
+  SceneTrees trees = WithARadioGroup();
+  Expect(trees.Choose(1, 8) == (ChoiceChange{1, ChoiceState::kOn}));
+  Expect(trees.Choose(1, 6) == (ChoiceChange{1, ChoiceState::kOn}));
+  Expect(PropsOf<ChoiceProps>(trees, 1, 5).state == ChoiceState::kOff);
+  Expect(PropsOf<ChoiceProps>(trees, 1, 5).serial == 1U);
+  Expect(PropsOf<ChoiceProps>(trees, 1, 6).state == ChoiceState::kOn);
+  Expect(PropsOf<ChoiceProps>(trees, 1, 7).serial == 1U);
+  Expect(PropsOf<ChoiceProps>(trees, 1, 8).state == ChoiceState::kOn);
+  Expect(trees.Choose(1, 7) == (ChoiceChange{2, ChoiceState::kOn}));
+  Expect(PropsOf<ChoiceProps>(trees, 1, 6).serial == 2U);
+  Expect(PropsOf<ChoiceProps>(trees, 1, 8).serial == 1U);
+}
+
+// Covers: toolkit-showcase R23: a radio option that is on stays on, with no
+// change to report.
+void TestAnOptionThatIsOnAlreadyChangesNothing() {
+  SceneTrees trees = WithARadioGroup();
+  Expect(trees.Choose(1, 5) == std::nullopt);
+  Expect(PropsOf<ChoiceProps>(trees, 1, 5).serial == 0U);
+}
+
+// Covers: toolkit-showcase R23: the group is in the pending copy too.
+void TestTheGroupsChangeIsInThePendingCopyToo() {
+  SceneTrees trees = WithARadioGroup();
+  Expect(Takes(trees,
+               Choice(7, ChoiceShape::kRadio, ChoiceState::kOff, 0, false)));
+  Expect(trees.Choose(1, 6).has_value());
+  (void)trees.Commit();
+  Expect(PropsOf<ChoiceProps>(trees, 1, 6).state == ChoiceState::kOn);
+  Expect(PropsOf<ChoiceProps>(trees, 1, 5).state == ChoiceState::kOff);
+}
+
+// Covers: toolkit-showcase R23: a radio option is never mixed.
+void TestARadioOptionIsNeverMixed() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kChoice)));
+  Expect(!Takes(trees, Choice(5, ChoiceShape::kRadio, ChoiceState::kMixed)));
+  Expect(Takes(trees, Choice(5, ChoiceShape::kBox, ChoiceState::kMixed)));
+}
+
 // ----- Text areas (text-editor R2, R4).
 
 app::SetTextArea Area(std::uint32_t node, std::string font = "mono",
@@ -2805,6 +2958,15 @@ int main() {
   TestAFlipIsInThePendingCopyToo();
   TestAChangedSwitchIsReportedAsPaintAlone();
   TestASwitchTakesTheCommonRules();
+  TestAChoiceKeepsItsShapeStateAndEnabledFromTheCommit();
+  TestACheckboxFlipsOffOnAndMixedToOn();
+  TestOnlyAnEnabledShownChoiceChanges();
+  TestAChoiceChangeIsInThePendingCopyToo();
+  TestASeenOlderThanTheLatestChangeKeepsTheWorkersState();
+  TestChoosingARadioOptionTurnsItsGroupOff();
+  TestAnOptionThatIsOnAlreadyChangesNothing();
+  TestTheGroupsChangeIsInThePendingCopyToo();
+  TestARadioOptionIsNeverMixed();
   TestATextAreaKeepsItsPropertiesAndAnEmptyTextFromTheCommit();
   TestOnlyATextAreaHasAText();
   TestATextAreaFollowsTheTreeRulesOfAField();

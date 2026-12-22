@@ -53,7 +53,7 @@ std::string Number(std::uint32_t value) { return std::to_string(value); }
 
 // The scene rules' name for a kind of node.
 scene::Kind RuleKind(NodeKind kind) {
-  static constexpr std::array<std::pair<NodeKind, scene::Kind>, 10> kKinds{{
+  static constexpr std::array<std::pair<NodeKind, scene::Kind>, 11> kKinds{{
       {NodeKind::kText, scene::Kind::kText},
       {NodeKind::kSurface, scene::Kind::kSurface},
       {NodeKind::kRegion, scene::Kind::kRegion},
@@ -63,6 +63,7 @@ scene::Kind RuleKind(NodeKind kind) {
       {NodeKind::kList, scene::Kind::kList},
       {NodeKind::kTextArea, scene::Kind::kTextArea},
       {NodeKind::kSwitch, scene::Kind::kSwitch},
+      {NodeKind::kChoice, scene::Kind::kChoice},
       {NodeKind::kGrid, scene::Kind::kGrid},
   }};
   const auto *found =
@@ -92,6 +93,8 @@ Props StartingControl(NodeKind kind, scene::RopeAllocator &allocator) {
       return AreaProps{};
     case NodeKind::kSwitch:
       return SwitchProps{};
+    case NodeKind::kChoice:
+      return ChoiceProps{};
     case NodeKind::kGrid:
       return StartingGrid(allocator);
     default:  // A box.
@@ -1048,6 +1051,31 @@ std::expected<void, std::string> SceneTrees::Handle(
 }
 
 std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::SetChoice &m) {
+  auto target = Target(m.window, m.node, NodeKind::kChoice);
+  if (!target) {
+    return Problem(target.error());
+  }
+  if (const auto state =
+          scene::CheckChoice(static_cast<scene::ChoiceShape>(m.shape),
+                             static_cast<scene::ChoiceState>(m.state));
+      !state) {
+    return Broke(state.error());
+  }
+  const ChoiceProps was = std::get<ChoiceProps>((*target)->props);
+  if (m.seen > was.serial) {
+    return Problem("seen is newer than the choice's latest change");
+  }
+  // An older `seen` keeps the state: the app hasn't seen the changes since.
+  const protocol::app::ChoiceState state =
+      m.seen == was.serial ? m.state : was.state;
+  return SetFlexNode(**target, m, [&](Container container, const Flex &flex) {
+    return ChoiceProps{
+        std::move(container), flex, m.shape, state, m.enabled, was.serial};
+  });
+}
+
+std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::SetTextArea &m) {
   auto target = Target(m.window, m.node, NodeKind::kTextArea);
   if (!target) {
@@ -1636,6 +1664,113 @@ std::optional<std::uint32_t> SceneTrees::ApplyEdit(WindowId window, NodeId node,
   return serial;
 }
 
+std::vector<NodeId> RadioGroupOf(const Tree &tree, NodeId id) {
+  const Node *node = tree.Find(id);
+  const Node *parent = node == nullptr ? nullptr : tree.Find(node->parent);
+  if (parent == nullptr || id == 0) {
+    return {};
+  }
+  std::vector<scene::Sibling> siblings;
+  std::size_t index = 0;
+  for (const NodeId child : parent->children) {
+    const Node *found = tree.Find(child);
+    const auto *props = std::get_if<ChoiceProps>(&found->props);
+    siblings.push_back({RuleKind(found->kind),
+                        props != nullptr
+                            ? static_cast<scene::ChoiceShape>(props->shape)
+                            : scene::ChoiceShape::kBox});
+    if (child == id) {
+      index = siblings.size() - 1;
+    }
+  }
+  std::vector<NodeId> group;
+  for (const std::size_t at : scene::RadioGroup(siblings, index)) {
+    group.push_back(parent->children.at(at));
+  }
+  return group;
+}
+
+namespace {
+
+// The state a choice goes to when it is pressed: a radio option on, a box
+// turned over, mixed going on.
+protocol::app::ChoiceState NextState(const ChoiceProps &choice) {
+  using protocol::app::ChoiceState;
+  if (choice.shape == protocol::app::ChoiceShape::kRadio) {
+    return ChoiceState::kOn;
+  }
+  return choice.state == ChoiceState::kOn ? ChoiceState::kOff
+                                          : ChoiceState::kOn;
+}
+
+// The choice a press changes, or null: an enabled one, and not a radio option
+// that is on already.
+const ChoiceProps *Changeable(const Tree &tree, NodeId id) {
+  const Node *found = tree.Find(id);
+  const auto *choice =
+      found == nullptr ? nullptr : std::get_if<ChoiceProps>(&found->props);
+  const bool is_on_radio =
+      choice != nullptr &&
+      choice->shape == protocol::app::ChoiceShape::kRadio &&
+      choice->state == protocol::app::ChoiceState::kOn;
+  return choice == nullptr || !choice->enabled || is_on_radio ? nullptr
+                                                              : choice;
+}
+
+// The newest serial among a choice and its radio group's options.
+std::uint32_t LatestSerial(const Tree &tree, const ChoiceProps &choice,
+                           const std::vector<NodeId> &group) {
+  std::uint32_t latest = choice.serial;
+  for (const NodeId member : group) {
+    latest = std::max(latest,
+                      std::get<ChoiceProps>(tree.Find(member)->props).serial);
+  }
+  return latest;
+}
+
+}  // namespace
+
+std::optional<ChoiceChange> SceneTrees::Choose(WindowId window, NodeId node) {
+  const auto shown = committed_.find(window);
+  if (shown == committed_.end()) {
+    return std::nullopt;
+  }
+  Tree &tree = shown->second.tree;
+  const ChoiceProps *choice = Changeable(tree, node);
+  if (choice == nullptr) {
+    return std::nullopt;
+  }
+  // The nodes the change reaches: the option alone, or its radio group, which
+  // shares one serial.
+  const std::vector<NodeId> group = RadioGroupOf(tree, node);
+  const ChoiceChange change{LatestSerial(tree, *choice, group) + 1,
+                            NextState(*choice)};
+  // The new serial and state in a tree, the group's other options off.
+  const auto apply = [&](Tree &copy) {
+    const auto set = [&](NodeId id, protocol::app::ChoiceState state) {
+      Node *member = copy.Mutable(id);
+      auto *props = member == nullptr
+                        ? nullptr
+                        : std::get_if<ChoiceProps>(&member->props);
+      if (props != nullptr) {
+        props->serial = change.serial;
+        props->state = state;
+      }
+    };
+    set(node, change.state);
+    for (const NodeId other : group) {
+      if (other != node) {
+        set(other, protocol::app::ChoiceState::kOff);
+      }
+    }
+  };
+  apply(tree);
+  if (const auto pending = pending_.find(window); pending != pending_.end()) {
+    apply(pending->second.window.tree);
+  }
+  return change;
+}
+
 std::optional<std::uint32_t> SceneTrees::Flip(WindowId window, NodeId node) {
   // The switch a tree's node is, when it is one.
   const auto switch_of = [](Tree &tree, NodeId id) -> SwitchProps * {
@@ -1696,6 +1831,9 @@ struct PaintKey {
   bool enabled = false;
   bool on = false;
   bool hover_events = false;
+  /// A choice's look and state.
+  protocol::app::ChoiceShape shape = protocol::app::ChoiceShape::kBox;
+  protocol::app::ChoiceState state = protocol::app::ChoiceState::kOff;
   std::string colour;
   protocol::app::TextAlign align = protocol::app::TextAlign::kStart;
   SurfacePixels pixels;
@@ -1719,16 +1857,19 @@ struct Keys {
   TextKey text;
 };
 
+// What a flex container's properties add to its node's keys.
+void AddFlexProps(Keys &keys, const Container &container, const Flex &flex) {
+  keys.layout.padding = container.padding;
+  keys.layout.flex = flex;
+  keys.paint.container = container;
+}
+
 // What a kind's properties add to a node's keys.
 void AddProps(Keys &keys, const BoxProps &p) {
-  keys.layout.padding = p.container.padding;
-  keys.layout.flex = p.flex;
-  keys.paint.container = p.container;
+  AddFlexProps(keys, p.container, p.flex);
 }
 void AddProps(Keys &keys, const ButtonProps &p) {
-  keys.layout.padding = p.container.padding;
-  keys.layout.flex = p.flex;
-  keys.paint.container = p.container;
+  AddFlexProps(keys, p.container, p.flex);
   keys.paint.enabled = p.enabled;
   keys.paint.hover_events = p.hover_events;
 }
@@ -1769,6 +1910,12 @@ void AddProps(Keys &keys, const AreaProps &p) {
 void AddProps(Keys &keys, const SwitchProps &p) {
   keys.paint.enabled = p.enabled;
   keys.paint.on = p.on;
+}
+void AddProps(Keys &keys, const ChoiceProps &p) {
+  AddFlexProps(keys, p.container, p.flex);
+  keys.paint.enabled = p.enabled;
+  keys.paint.shape = p.shape;
+  keys.paint.state = p.state;
 }
 void AddProps(Keys &keys, const GridProps &p) {
   keys.layout.padding = p.container.padding;

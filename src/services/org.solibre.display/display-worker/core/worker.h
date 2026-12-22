@@ -210,7 +210,8 @@ class Worker {
   /// Tells the app each `box-sized` the scene's last layout made due.
   void SendBoxSizes(WindowScene &scene);
   /// Flips the switches the scene's events flipped in the trees and tells the
-  /// app each new `on` with the flip's serial (system-settings R12).
+  /// app each new `on` with the flip's serial (system-settings R12); likewise
+  /// the choices, whose `chosen` has the new state (toolkit-showcase R22).
   void SendFlips(WindowId window, WindowScene &scene);
   /// Writes the area edits the scene made into the trees and sends them.
   void SendAreaChanges(WindowId window, WindowScene &scene);

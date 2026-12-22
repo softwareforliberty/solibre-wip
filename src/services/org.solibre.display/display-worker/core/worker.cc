@@ -571,6 +571,12 @@ void Worker::SendBoxSizes(WindowScene &scene) {
 
 void Worker::SendFlips(WindowId window, WindowScene &scene) {
   for (const NodeId node : scene.TakeFlips()) {
+    if (const auto change = trees_.Choose(window, node)) {
+      if (!app_gone_) {
+        ToApp(app::Chosen{window, node, change->serial, change->state});
+      }
+      continue;
+    }
     const auto serial = trees_.Flip(window, node);
     if (!serial || app_gone_) {
       continue;

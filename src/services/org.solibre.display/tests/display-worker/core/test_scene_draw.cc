@@ -51,6 +51,7 @@ using solibre::display::Region;
 using solibre::display::ResolvedFrame;
 using solibre::display::ResolvedNode;
 using solibre::display::SceneTrees;
+using solibre::display::StrokePolygon;
 using solibre::display::StrokeRoundedRect;
 using solibre::display::TextLayouter;
 using solibre::display::Theme;
@@ -568,6 +569,111 @@ void TestAFocusRingIsAStrokeTwoUnitsWideOutsideTheBoxDrawnAfterIt() {
   Expect(ring.clip == frame.content);
 }
 
+// ----- Choices (toolkit-showcase R22, R23).
+
+// A frame of a 100 by 80 window holding a choice at (10, 10) of 80 by 20 whose
+// mark box is (10, 12) of 16 by 16, with the mark and the fill given.
+ResolvedFrame FrameWithAChoice(ResolvedNode::ChoiceMark mark, Colour fill) {
+  ResolvedFrame frame;
+  frame.content = {0, 0, 100, 80};
+  ResolvedNode choice;
+  choice.id = 1;
+  choice.kind = NodeKind::kChoice;
+  choice.device = {10, 10, 80, 20};
+  choice.clip = frame.content;
+  choice.visible = choice.device;
+  choice.fill = Colour{0, 0, 0, 0};
+  choice.choice_box = {10, 12, 16, 16};
+  choice.choice_radius = 4;
+  choice.choice_unit = 1;
+  choice.choice_fill = fill;
+  choice.choice_border = LightToken(4);
+  choice.choice_mark_colour = LightToken(5);
+  choice.choice_mark = mark;
+  frame.nodes = {choice};
+  return frame;
+}
+
+DrawList DrawAChoice(const ResolvedFrame &frame) {
+  DrawList list;
+  DrawFrame(list, frame, Region(frame.content));
+  return list;
+}
+
+// Covers: toolkit-showcase R22: a choice draws only its mark box, a fill and
+// then a 1-unit border always, and no fill of its own over its text.
+void TestAChoiceDrawsItsMarkBoxFilledAndBorderedAndNothingElse() {
+  const DrawList list = DrawAChoice(
+      FrameWithAChoice(ResolvedNode::ChoiceMark::kNone, LightToken(3)));
+  Expect(list.size() == 3);
+  const auto &fill = At<FillRoundedRect>(list, 1);
+  Expect(fill.rect.x == 10 && fill.rect.y == 12);
+  Expect(fill.rect.width == 16 && fill.rect.height == 16);
+  Expect(fill.radius == 4 && fill.colour == LightToken(3));
+  const auto &border = At<StrokeRoundedRect>(list, 2);
+  Expect(border.rect.x == 10 && border.rect.width == 16);
+  Expect(border.width == 1 && border.colour == LightToken(4));
+}
+
+// Covers: toolkit-showcase R22, Stock widgets: a clear fill (a disabled
+// choice) draws no fill, and its border stays.
+void TestAClearFillIsNotDrawnAndTheBorderStays() {
+  const DrawList list = DrawAChoice(
+      FrameWithAChoice(ResolvedNode::ChoiceMark::kNone, Colour{0, 0, 0, 0}));
+  Expect(list.size() == 2);
+  Expect(At<StrokeRoundedRect>(list, 1).colour == LightToken(4));
+}
+
+// Covers: toolkit-showcase R22: a check is two 2-unit strokes of two points,
+// not a closed polygon; a dash a 8 by 2 box; a dot 6 units across.
+void TestTheMarksAreTwoStrokesADashAndADot() {
+  const DrawList check = DrawAChoice(
+      FrameWithAChoice(ResolvedNode::ChoiceMark::kCheck, LightToken(3)));
+  Expect(check.size() == 5);
+  const auto &short_stroke = At<StrokePolygon>(check, 3);
+  Expect(short_stroke.points.size() == 2);
+  const auto at = [](const StrokePolygon &stroke, std::size_t index) {
+    return index < stroke.points.size() ? stroke.points[index]
+                                        : solibre::display::PointF{-1, -1};
+  };
+  Expect(at(short_stroke, 0).x == 14 && at(short_stroke, 0).y == 20.5);
+  Expect(at(short_stroke, 1).x == 17 && at(short_stroke, 1).y == 23.5);
+  Expect(short_stroke.width == 2 && short_stroke.colour == LightToken(5));
+  const auto &long_stroke = At<StrokePolygon>(check, 4);
+  Expect(long_stroke.points.size() == 2);
+  Expect(at(long_stroke, 0).x == 17 && at(long_stroke, 1).x == 22);
+  const DrawList dash = DrawAChoice(
+      FrameWithAChoice(ResolvedNode::ChoiceMark::kDash, LightToken(3)));
+  Expect(dash.size() == 4);
+  const auto &bar = At<FillRect>(dash, 3);
+  Expect(bar.rect.x == 14 && bar.rect.y == 19);
+  Expect(bar.rect.width == 8 && bar.rect.height == 2);
+  Expect(bar.colour == LightToken(5));
+  const DrawList dot = DrawAChoice(
+      FrameWithAChoice(ResolvedNode::ChoiceMark::kDot, LightToken(3)));
+  Expect(dot.size() == 4);
+  const auto &disc = At<FillRoundedRect>(dot, 3);
+  Expect(disc.rect.x == 15 && disc.rect.y == 17);
+  Expect(disc.rect.width == 6 && disc.rect.height == 6 && disc.radius == 3);
+  Expect(disc.colour == LightToken(5));
+}
+
+// Covers: toolkit-showcase R22: a choice's ring goes round its mark box.
+void TestAChoicesRingGoesRoundItsMarkBox() {
+  ResolvedFrame frame =
+      FrameWithAChoice(ResolvedNode::ChoiceMark::kNone, LightToken(3));
+  ResolvedNode &choice = frame.nodes.at(0);
+  choice.ring = {8, 10, 20, 20};
+  choice.ring_colour = LightToken(7);
+  choice.ring_radius = 6;
+  const DrawList list = DrawAChoice(frame);
+  Expect(list.size() == 4);
+  const auto &ring = At<StrokeRoundedRect>(list, 3);
+  Expect(ring.rect.x == 8 && ring.rect.y == 10);
+  Expect(ring.rect.width == 20 && ring.rect.height == 20);
+  Expect(ring.radius == 6 && ring.width == 2);
+}
+
 void TestARingOutsideTheBoxIsDrawnWhenOnlyItMeetsTheDamage() {
   const ResolvedFrame frame = FrameWithARing(1);
   DrawList list;
@@ -991,6 +1097,10 @@ int main() {
   TestTheDeviceBoundsOfABoxAreItsScaledBoxRoundedOut();
   TestOnlyTheNodesThatMeetTheDamageAreDrawn();
   TestAFocusRingIsAStrokeTwoUnitsWideOutsideTheBoxDrawnAfterIt();
+  TestAChoiceDrawsItsMarkBoxFilledAndBorderedAndNothingElse();
+  TestAClearFillIsNotDrawnAndTheBorderStays();
+  TestTheMarksAreTwoStrokesADashAndADot();
+  TestAChoicesRingGoesRoundItsMarkBox();
   TestARingOutsideTheBoxIsDrawnWhenOnlyItMeetsTheDamage();
   TestANodeWithNoRingDrawsNoStroke();
   TestAnIndicatorIsDrawnAfterTheContentOfItsScroll();

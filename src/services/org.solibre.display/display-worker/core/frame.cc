@@ -106,7 +106,8 @@ bool AlwaysClips(const Node &node) {
 bool IsControl(const Node &node) {
   return node.kind == NodeKind::kButton || node.kind == NodeKind::kField ||
          node.kind == NodeKind::kTextArea || node.kind == NodeKind::kList ||
-         node.kind == NodeKind::kSwitch || node.kind == NodeKind::kGrid;
+         node.kind == NodeKind::kSwitch || node.kind == NodeKind::kChoice ||
+         node.kind == NodeKind::kGrid;
 }
 
 // How a node's colours follow the innermost control it is or lies inside:
@@ -141,6 +142,12 @@ constexpr int kThumbSlot = 3;
 constexpr double kKnobLess = 4.0;
 constexpr double kKnobInset = 2.0;
 constexpr int kKnobSlot = 4;
+
+// A choice's mark box colors are the sixth to eighth of a node's slots, apart
+// from the fill of the choice's own box (slot 0).
+constexpr int kChoiceFillSlot = 5;
+constexpr int kChoiceBorderSlot = 6;
+constexpr int kChoiceMarkSlot = 7;
 
 bool Scrolls(const Node &node) {
   return node.kind == NodeKind::kScroll || node.kind == NodeKind::kList ||
@@ -232,9 +239,7 @@ class Resolver {
     if (const Container *container = ContainerOf(node)) {
       ResolveContainer(*container, node, out);
     }
-    if (const auto *flipper = std::get_if<SwitchProps>(&node.props)) {
-      ResolveSwitch(*flipper, out);
-    }
+    ResolveMarks(node, out);
     SetEnabled(node, out);
     if (out.visible.Empty()) {
       return;
@@ -259,6 +264,29 @@ class Resolver {
     }
     stops_.at(index) = stop;
     out.tab_stop = stop;
+    if (const auto *choice = std::get_if<ChoiceProps>(&node.props);
+        choice != nullptr &&
+        choice->shape == protocol::app::ChoiceShape::kRadio) {
+      out.tab_stop = RadioStop(entry.id).value_or(stop);
+    }
+  }
+
+  // A radio group is one Tab stop: its option that is on, or when none is
+  // (or it is disabled), its first enabled option (toolkit-showcase R23).
+  [[nodiscard]] std::optional<std::int64_t> RadioStop(NodeId id) const {
+    std::optional<NodeId> first;
+    for (const NodeId member : RadioGroupOf(*inputs_->tree, id)) {
+      const auto &props =
+          std::get<ChoiceProps>(inputs_->tree->Find(member)->props);
+      if (!props.enabled) {
+        continue;
+      }
+      if (props.state == protocol::app::ChoiceState::kOn) {
+        return member;
+      }
+      first = first.value_or(member);
+    }
+    return first;
   }
 
   static void SetEnabled(const Node &node, ResolvedNode &out) {
@@ -267,6 +295,10 @@ class Resolver {
     }
     if (const auto *field = std::get_if<FieldProps>(&node.props)) {
       out.first_focus = field->first_focus;
+    }
+    if (const auto *choice = std::get_if<ChoiceProps>(&node.props)) {
+      out.choice_shape = choice->shape;
+      out.choice_state = choice->state;
     }
     out.link = node.item.role == "link";
   }
@@ -607,20 +639,75 @@ class Resolver {
                                         state_ms_);
   }
 
-  // The focused control's ring: 2 units outside its box, cut to its clip.
+  // The focused control's ring: 2 units outside its box, cut to its clip; a
+  // choice's goes round its mark box, not its text as well (toolkit-showcase
+  // R22).
   void ResolveRing(ResolvedNode &out) const {
     const double grow = kRingUnits * scale_;
-    const RectF outer{out.device.x - grow, out.device.y - grow,
-                      out.device.width + 2 * grow,
-                      out.device.height + 2 * grow};
+    const PixelRect &base = out.RingBox();
+    const RectF outer{base.x - grow, base.y - grow, base.width + 2 * grow,
+                      base.height + 2 * grow};
     out.ring =
         Intersect(PixelRect{Saturate(outer.x), Saturate(outer.y),
                             Saturate(outer.width), Saturate(outer.height)},
                   out.clip);
-    out.ring_radius = out.radius + grow;
+    out.ring_radius = out.RingBoxRadius() + grow;
     out.ring_colour = WithOpacity(
         ResolveColour(*inputs_->theme, inputs_->variant, "focus.ring"),
         out.opacity);
+  }
+
+  // The parts a switch or a choice draws apart from its own box.
+  void ResolveMarks(const Node &node, ResolvedNode &out) const {
+    if (const auto *flipper = std::get_if<SwitchProps>(&node.props)) {
+      ResolveSwitch(*flipper, out);
+    }
+    if (const auto *choice = std::get_if<ChoiceProps>(&node.props)) {
+      ResolveChoice(*choice, out);
+    }
+  }
+
+  // A choice's mark box in its leading 16 by 16 units, centered on its
+  // height: a rounded square, or a circle for a radio option, filled and
+  // bordered by its state, with a check, a dash or a dot in it
+  // (toolkit-showcase R22, R23). A box fills with the accent as it is
+  // checked; a radio option keeps its white and shows an accent dot and
+  // border. The mark box has motion slots of its own, so the choice's own box
+  // (which has no fill) does not follow them.
+  void ResolveChoice(const ChoiceProps &props, ResolvedNode &out) const {
+    using protocol::app::ChoiceShape;
+    using protocol::app::ChoiceState;
+    constexpr double kSide = 16;
+    constexpr double kBoxRadius = 4;
+    const bool radio = props.shape == ChoiceShape::kRadio;
+    const bool on = props.state != ChoiceState::kOff;
+    const double top = out.box.y + std::max(0.0, (out.box.height - kSide) / 2);
+    out.choice_box =
+        Intersect(DeviceOf({out.box.x, top, kSide, kSide}, scale_), out.clip);
+    out.choice_radius = (radio ? kSide / 2 : kBoxRadius) * scale_;
+    out.choice_unit = scale_;
+    constexpr std::string_view kAccent = "choice.fill.on";
+    out.choice_fill =
+        WithOpacity(ColourOf(out.id, Property::kFill, kChoiceFillSlot,
+                             on && !radio ? kAccent : "choice.fill"),
+                    out.opacity);
+    out.choice_border =
+        WithOpacity(ColourOf(out.id, Property::kBorder, kChoiceBorderSlot,
+                             on ? kAccent : "choice.border"),
+                    out.opacity);
+    out.choice_mark_colour =
+        WithOpacity(ColourOf(out.id, Property::kColour, kChoiceMarkSlot,
+                             radio ? kAccent : "choice.mark"),
+                    out.opacity);
+    using Mark = ResolvedNode::ChoiceMark;
+    if (!on) {
+      out.choice_mark = Mark::kNone;
+    } else if (radio) {
+      out.choice_mark = Mark::kDot;
+    } else {
+      out.choice_mark =
+          props.state == ChoiceState::kMixed ? Mark::kDash : Mark::kCheck;
+    }
   }
 
   // A switch's track, as a rounded box of half its height, and its knob, which

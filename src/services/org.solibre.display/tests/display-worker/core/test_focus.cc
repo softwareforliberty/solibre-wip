@@ -59,6 +59,16 @@ void TestOnlyAnEnabledButtonOrFieldIsFocusable() {
   Expect(!Focusable(frame.nodes.at(6)));
 }
 
+// Covers: toolkit-showcase R22
+void TestAnEnabledChoiceIsFocusableAndADisabledOneIsNot() {
+  ResolvedFrame frame;
+  frame.nodes = {Node(0, NodeKind::kBox), Node(1, NodeKind::kChoice),
+                 Node(2, NodeKind::kChoice, false)};
+  Expect(Focusable(frame.nodes.at(1)));
+  Expect(!Focusable(frame.nodes.at(2)));
+  Expect(NextFocusable(frame, std::nullopt) == 1);
+}
+
 // Covers: toolkit-showcase R4
 void TestAControlInABoxWithAFocusStopIsFocusableOnlyAsTheStop() {
   ResolvedFrame frame = Frame();
@@ -178,6 +188,7 @@ void TestAGridsHiddenEditFieldTakesNoTraversalFocus() {
 
 int main() {
   TestOnlyAnEnabledButtonOrFieldIsFocusable();
+  TestAnEnabledChoiceIsFocusableAndADisabledOneIsNot();
   TestAControlInABoxWithAFocusStopIsFocusableOnlyAsTheStop();
   TestNextGoesToTheNextFocusableInTreeOrderAndWraps();
   TestPreviousGoesToThePreviousFocusableAndWraps();

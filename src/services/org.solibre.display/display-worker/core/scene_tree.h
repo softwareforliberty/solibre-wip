@@ -201,6 +201,18 @@ struct SwitchProps {
   std::uint32_t serial = 0;
   friend bool operator==(const SwitchProps &, const SwitchProps &) = default;
 };
+/// A checkbox or a radio option: a container with its text, its look, its
+/// state, whether it takes input, and the serial of its latest change, 0
+/// before any (toolkit-showcase R22, R23).
+struct ChoiceProps {
+  Container container;
+  Flex flex;
+  protocol::app::ChoiceShape shape = protocol::app::ChoiceShape::kBox;
+  protocol::app::ChoiceState state = protocol::app::ChoiceState::kOff;
+  bool enabled = false;
+  std::uint32_t serial = 0;
+  friend bool operator==(const ChoiceProps &, const ChoiceProps &) = default;
+};
 /// One of the app's grid calls on a node, kept until the commit and given to
 /// the window in the order the app made them (R34).
 struct GridCall {
@@ -256,7 +268,7 @@ struct RegionProps {
 /// The properties of a node's kind.
 using Props = std::variant<BoxProps, ButtonProps, ScrollProps, ListProps,
                            TextProps, FieldProps, AreaProps, SwitchProps,
-                           GridProps, SurfaceProps, RegionProps>;
+                           ChoiceProps, GridProps, SurfaceProps, RegionProps>;
 
 /// A transition of one property (`set-transition`): its duration and easing.
 struct Transition {
@@ -382,6 +394,10 @@ struct NodeChange {
 /// The container a node draws and pads, if its kind is one.
 [[nodiscard]] const Container *ContainerOf(const Node &node);
 
+/// The radio group of a node (toolkit-showcase R23): its parent's radio
+/// `choice` children in order, or nothing when the node is no radio option.
+[[nodiscard]] std::vector<NodeId> RadioGroupOf(const Tree &tree, NodeId id);
+
 /// Whether the node is a container's frame: node 0, a scroll or a list, from
 /// whose top-left its children's boxes are.
 [[nodiscard]] bool IsFrame(NodeId id, const Node &node);
@@ -440,6 +456,13 @@ struct GridAnswer {
   std::optional<GridSet> set;
   std::vector<scene::CellPos> cells;
   std::vector<GridCall> calls;
+};
+
+/// A choice's change by the worker: its serial and new state.
+struct ChoiceChange {
+  std::uint32_t serial = 0;
+  protocol::app::ChoiceState state = protocol::app::ChoiceState::kOff;
+  friend bool operator==(const ChoiceChange &, const ChoiceChange &) = default;
 };
 
 /// What `Commit` made visible, by ascending window id. A window destroyed and
@@ -554,6 +577,14 @@ class SceneTrees {
   /// gives the flip's serial, numbered from 1, or nothing when the window or
   /// node isn't a switch.
   [[nodiscard]] std::optional<std::uint32_t> Flip(WindowId window, NodeId node);
+  /// The worker's change of a checkbox or radio option at once
+  /// (toolkit-showcase R22, R23): a box goes off or mixed to on and on to
+  /// off; a radio option goes on and turns the others of its group off, the
+  /// group sharing one serial. Both copies change. It gives the new serial
+  /// and state, or nothing when the node isn't an enabled choice, or is a
+  /// radio option that is on already.
+  [[nodiscard]] std::optional<ChoiceChange> Choose(WindowId window,
+                                                   NodeId node);
 
   /// The worker's edit of a field's text (R35), written into the pending and
   /// committed copies so a commit never loses it. It gives the edit's serial,
@@ -613,6 +644,8 @@ class SceneTrees {
   std::expected<void, std::string> Handle(const protocol::app::SetBox &message);
   std::expected<void, std::string> Handle(
       const protocol::app::SetButton &message);
+  std::expected<void, std::string> Handle(
+      const protocol::app::SetChoice &message);
   std::expected<void, std::string> Handle(
       const protocol::app::SetScroll &message);
   std::expected<void, std::string> Handle(

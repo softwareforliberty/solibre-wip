@@ -20,6 +20,7 @@
 #include "keysyms.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
+#include "scene/rules.h"
 #include "scene_tree.h"
 #include "text_keys.h"
 #include "tokens.h"
@@ -36,11 +37,17 @@ bool Holds(const PixelRect &rect, double x, double y) {
   return x >= rect.x && x < rect.Right() && y >= rect.y && y < rect.Bottom();
 }
 
+// Whether the kind flips by the worker alone: a press that ends on it is a
+// flip, not a click.
+bool Flips(NodeKind kind) {
+  return kind == NodeKind::kSwitch || kind == NodeKind::kChoice;
+}
+
 bool Takes(const ResolvedNode &node) {
   return !node.hidden &&
          (node.kind == NodeKind::kRegion || node.kind == NodeKind::kButton ||
           node.kind == NodeKind::kField || node.kind == NodeKind::kTextArea ||
-          node.kind == NodeKind::kSwitch || node.kind == NodeKind::kGrid);
+          Flips(node.kind) || node.kind == NodeKind::kGrid);
 }
 
 // Whether a node sends region events: a field takes the press and sends none.
@@ -253,7 +260,7 @@ ControlStates Interaction::States(NodeId node) const {
 void Interaction::EndKeyPresses(const ResolvedFrame &frame, Effects &effects) {
   for (const auto &[key, node] : key_presses_) {
     const ResolvedNode *held = FindEnabled(frame, node);
-    if (held != nullptr && held->kind != NodeKind::kSwitch) {
+    if (held != nullptr && !Flips(held->kind)) {
       effects.events.push_back({window_, node, RegionKind::kReleased, 0});
     }
   }
@@ -396,7 +403,7 @@ Effects Interaction::Release(const ResolvedFrame &frame, double x, double y) {
     edit.node = id;
     effects.area_edits.push_back(edit);
   }
-  if (node != nullptr && node->kind == NodeKind::kSwitch) {
+  if (node != nullptr && Flips(node->kind)) {
     if (Holds(node->visible, x, y)) {
       effects.flips.push_back(id);
     }
@@ -806,6 +813,10 @@ void Interaction::PressFocused(const KeyInput &key, const ResolvedFrame &frame,
   if (focused == nullptr) {
     return;
   }
+  if (SelectsRadioOption(key, *focused, frame, effects)) {
+    effects.taken = true;
+    return;
+  }
   if (!PressControl(key, *focused, effects)) {
     if (focused->kind == NodeKind::kField && IsEnter(key.keysym)) {
       effects.submitted.push_back({window_, focused->id});
@@ -816,12 +827,86 @@ void Interaction::PressFocused(const KeyInput &key, const ResolvedFrame &frame,
   effects.taken = true;
 }
 
+namespace {
+
+// How far an arrow key moves a radio selection: 1 for Down and Right, -1 for
+// Up and Left, else 0.
+int RadioStep(std::uint32_t keysym) {
+  if (keysym == keysym::kDown || keysym == keysym::kRight) {
+    return 1;
+  }
+  return keysym == keysym::kUp || keysym == keysym::kLeft ? -1 : 0;
+}
+
+// The options of a radio option's group in the frame, in order: the radio
+// choices among its siblings, by the rule the toolkit shares (R23).
+std::vector<const ResolvedNode *> RadioGroupIn(const ResolvedFrame &frame,
+                                               const ResolvedNode &option) {
+  std::vector<const ResolvedNode *> siblings;
+  std::vector<scene::Sibling> kinds;
+  std::size_t index = 0;
+  for (const ResolvedNode &node : frame.nodes) {
+    if (node.id == 0 || node.parent != option.parent) {
+      continue;
+    }
+    if (node.id == option.id) {
+      index = siblings.size();
+    }
+    siblings.push_back(&node);
+    kinds.push_back({node.kind == NodeKind::kChoice ? scene::Kind::kChoice
+                                                    : scene::Kind::kBox,
+                     static_cast<scene::ChoiceShape>(node.choice_shape)});
+  }
+  std::vector<const ResolvedNode *> group;
+  for (const std::size_t at : scene::RadioGroup(kinds, index)) {
+    group.push_back(siblings.at(at));
+  }
+  return group;
+}
+
+// The enabled shown option `step` places after `option` in its group,
+// wrapping round, or null when no other is.
+const ResolvedNode *RadioOptionAfter(const ResolvedFrame &frame,
+                                     const ResolvedNode &option, int step) {
+  const std::vector<const ResolvedNode *> group = RadioGroupIn(frame, option);
+  const auto self = std::ranges::find(group, &option);
+  const auto count = static_cast<std::ptrdiff_t>(group.size());
+  for (std::ptrdiff_t moved = 1; self != group.end() && moved < count;
+       ++moved) {
+    const std::ptrdiff_t at =
+        ((self - group.begin()) + step * moved % count + count) % count;
+    const ResolvedNode *candidate = group.at(static_cast<std::size_t>(at));
+    if (candidate->enabled && !candidate->hidden) {
+      return candidate;
+    }
+  }
+  return nullptr;
+}
+
+}  // namespace
+
+bool Interaction::SelectsRadioOption(const KeyInput &key,
+                                     const ResolvedNode &focused,
+                                     const ResolvedFrame &frame,
+                                     Effects &effects) {
+  const int step = RadioStep(key.keysym);
+  if (step == 0 || focused.kind != NodeKind::kChoice ||
+      focused.choice_shape != protocol::app::ChoiceShape::kRadio) {
+    return false;
+  }
+  if (const ResolvedNode *option = RadioOptionAfter(frame, focused, step)) {
+    MoveFocus(option->id, frame, effects);
+    effects.flips.push_back(option->id);
+  }
+  return true;
+}
+
 bool Interaction::PressControl(const KeyInput &key, const ResolvedNode &node,
                                Effects &effects) {
   const bool space = key.keysym == keysym::kSpace;
   const bool presses = node.kind == NodeKind::kButton
                            ? space || IsEnter(key.keysym)
-                           : node.kind == NodeKind::kSwitch && space;
+                           : Flips(node.kind) && space;
   if (!presses) {
     return false;
   }
@@ -864,7 +949,7 @@ Effects Interaction::ReleaseKey(const KeyInput &key,
   key_presses_.erase(held);
   effects.redraw = true;
   const ResolvedNode *released = FindEnabled(frame, node);
-  if (released != nullptr && released->kind == NodeKind::kSwitch) {
+  if (released != nullptr && Flips(released->kind)) {
     effects.flips.push_back(node);
   } else if (released != nullptr) {
     effects.events.push_back({window_, node, RegionKind::kReleased, 0});
@@ -912,7 +997,6 @@ Effects Interaction::RequestFocus(NodeId node, const ResolvedFrame &frame) {
     return effects;
   }
   requested_.reset();
-  // Any enabled control that takes the focus (toolkit-showcase R4).
   // Any enabled control that takes the focus (toolkit-showcase R4).
   if (FindEnabled(frame, node) != nullptr && StillFocusable(frame, node)) {
     MoveFocus(node, frame, effects);

@@ -21,7 +21,7 @@ using protocol::app::NodeKind;
 bool TakesFocus(const ResolvedNode &node) {
   return (node.kind == NodeKind::kButton || node.kind == NodeKind::kField ||
           node.kind == NodeKind::kTextArea || node.kind == NodeKind::kSwitch ||
-          node.kind == NodeKind::kGrid) &&
+          node.kind == NodeKind::kChoice || node.kind == NodeKind::kGrid) &&
          node.enabled;
 }
 

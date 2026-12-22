@@ -12,6 +12,7 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -1237,6 +1238,75 @@ void TestASetOfASwitchThatHasNotSeenTheFlipLeavesItsOn() {
   rig.output.ForgetLog();
   ClickTheSwitch(rig);
   Expect(rig.output.Count("app flipped 1 5 serial 3 off") == 1);
+}
+
+// A window with an enabled checkbox 5 at (10, 10) of 40 by 24 and radio
+// options 6 (on) and 7 at (10, 40) and (60, 40) of 40 by 24.
+void AddChoices(Rig &rig) {
+  MakeWindow(rig.worker);
+  const std::array<std::pair<std::uint32_t, int>, 3> places{
+      {{5, 10}, {6, 10}, {7, 60}}};
+  for (const auto &[node, x] : places) {
+    Apply(rig.worker, Added(node, app::NodeKind::kChoice));
+    auto set = Placed<app::SetChoice>(node, x, node == 5 ? 10 : 40, 40, 24);
+    set.enabled = true;
+    set.shape = node == 5 ? app::ChoiceShape::kBox : app::ChoiceShape::kRadio;
+    set.state = node == 6 ? app::ChoiceState::kOn : app::ChoiceState::kOff;
+    Apply(rig.worker, set);
+  }
+  Apply(rig.worker, app::Commit{});
+  LetTheBuffersGo(rig);
+}
+
+// A left click on (x, y), and nothing more.
+void ClickAt(Rig &rig, int x, int y) {
+  for (const auto kind :
+       {worker::PointerKind::kPress, worker::PointerKind::kRelease}) {
+    Expect(rig.worker
+               .OnCore(worker::Pointer{1, kind, worker::Button::kLeft, x * 256,
+                                       y * 256})
+               .has_value());
+  }
+}
+
+// Covers: toolkit-showcase R22, R23: a click turns a checkbox over at once
+// and sends `chosen` with the state and serial; a click on a radio option
+// turns it on and its group's other option off with one serial; a click on an
+// option that is on sends nothing.
+void TestAClickChoosesAndTellsTheApp() {
+  Rig rig;
+  AddChoices(rig);
+  ClickAt(rig, 20, 20);
+  Expect(rig.output.Count("app chosen 1 5 serial 1 on") == 1);
+  Expect(rig.output.Count("app region") == 0);
+  LetTheFramesGo(rig);
+  rig.output.ForgetLog();
+  ClickAt(rig, 70, 50);
+  Expect(rig.output.Count("app chosen 1 7 serial 1 on") == 1);
+  LetTheFramesGo(rig);
+  rig.output.ForgetLog();
+  ClickAt(rig, 70, 50);
+  Expect(rig.output.Count("app chosen") == 0);
+  ClickAt(rig, 20, 50);
+  Expect(rig.output.Count("app chosen 1 6 serial 2 on") == 1);
+}
+
+// Covers: toolkit-showcase R22, R23: the app's set of a choice that has not
+// seen the latest change keeps the worker's state.
+void TestASetOfAChoiceThatHasNotSeenTheChangeKeepsItsState() {
+  Rig rig;
+  AddChoices(rig);
+  ClickAt(rig, 20, 20);
+  LetTheFramesGo(rig);
+  auto set = Placed<app::SetChoice>(5, 10, 10, 40, 24);
+  set.enabled = true;
+  set.state = app::ChoiceState::kOff;
+  set.seen = 0;
+  Apply(rig.worker, set);
+  Apply(rig.worker, app::Commit{});
+  rig.output.ForgetLog();
+  ClickAt(rig, 20, 20);
+  Expect(rig.output.Count("app chosen 1 5 serial 2 off") == 1);
 }
 
 // A newer `seen` than the switch's latest flip is the app's protocol error.
@@ -3469,6 +3539,8 @@ int main() {
   TestACommitsScrollToRowIsShownInAFrame();
   TestAClickFlipsASwitchAndTellsTheApp();
   TestASetOfASwitchThatHasNotSeenTheFlipLeavesItsOn();
+  TestAClickChoosesAndTellsTheApp();
+  TestASetOfAChoiceThatHasNotSeenTheChangeKeepsItsState();
   TestASetSwitchOfANewerSeenIsAProblemOfTheApp();
   TestFlipsGoOnWhileTheAppCannotTakeMessages();
   TestWhileTheAppCannotTakeEditsOnlyTheNewestIsKeptAndSentLater();
