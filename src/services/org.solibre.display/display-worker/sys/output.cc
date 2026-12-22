@@ -62,9 +62,10 @@ class NoText final : public TextShaper {
 };
 
 // Encodes any message and gives the packet; an encoder's refusal of a message
-// our own code built is a bug, so the message is dropped. A message holding a
-// descriptor of its own, which its receive form can't lend, has no packet from
-// that form: it is sent in its `Out` form.
+// our own code built is a bug, so the message is dropped. Only the core side
+// says it (`ToCore`): the app's messages are dropped silently. A message
+// holding a descriptor of its own, which its receive form can't lend, has no
+// packet from that form: it is sent in its `Out` form.
 template <typename Message>
 std::optional<Outgoing> Packet(const Message &message) {
   if constexpr (requires { Encode(message); }) {

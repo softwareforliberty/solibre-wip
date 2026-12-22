@@ -91,11 +91,15 @@ never told about, and the core kills the worker. The diagnosis is in
   pop-up menu, the worker answers the app at once that none was picked, as
   for a pop-up menu that is dismissed. Acceptance: a pop-up menu whose
   window message is refused gives R6's line, no buffer for its window, and
-  the app's answer of none, and the worker is not killed.
+  the app's answer of none, and the worker is not killed. This holds when
+  the window is shown again on a new core channel. A refused window that is
+  not a pop-up menu is forgotten and the app is told nothing: no message
+  reaches that case today.
 - **R8:** When the encoder refuses a message of a menu set, the worker
   writes R6's line once and doesn't send that menu set again until the
   app's menus change. A full channel still sends the set again 16 ms later,
-  as desktop's design says. Acceptance: a menu set with one refused message
+  as desktop's design says. A new core channel is sent the set again, as
+  its first. Acceptance: a menu set with one refused message
   gives R6's line once in 1 second, and the menu set is not sent again in that time.
 
 ## Interfaces
@@ -135,3 +139,4 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-22 | R7, R8 | A refused window is also forgotten when shown again on a new channel; R8 says a new channel is sent the set again | Review round 1 |

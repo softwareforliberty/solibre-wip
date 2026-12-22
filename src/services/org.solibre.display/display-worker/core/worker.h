@@ -229,6 +229,11 @@ class Worker {
   void OnClose(const protocol::worker::Close &close);
   void ToApp(const protocol::app::FromWorker &message);
   void Reshow(bool rescale);
+  bool ReshowWindow(WindowId id, Shown &shown, bool rescale);
+  void ForgetRefused(WindowId id);
+  /// Sends a message of our own to the core. A refusal of it is said by the
+  /// port and has no other answer, so it is not handled here.
+  void SendToCore(const ToCoreMessage &message);
   void Restyle();
   void SetVariant(Variant variant);
   [[nodiscard]] Styling Styled();

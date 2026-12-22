@@ -133,9 +133,8 @@ Worker::Worker(WorkerOutput &output, UnicodeText &text)
       outbox_(output),
       trees_(1),
       core_(std::make_unique<CoreSession>(output, true)) {
-  // A refusal of our own message is said by the port and has no other answer.
   trees_.SetRole(role_);
-  std::ignore = output_->ToCore(OurHello());
+  SendToCore(OurHello());
 }
 
 // ----- The core's side.
@@ -732,7 +731,7 @@ void Worker::OnChannelLost() {
 
 void Worker::OnReconnected() {
   core_ = std::make_unique<CoreSession>(*output_, false);
-  std::ignore = output_->ToCore(OurHello());
+  SendToCore(OurHello());
 }
 
 // ----- The app's side.
@@ -938,6 +937,10 @@ void Worker::SendMenus() {
       return;
     }
   }
+}
+
+void Worker::SendToCore(const ToCoreMessage &message) {
+  std::ignore = output_->ToCore(message);
 }
 
 bool Worker::Handshaking() const { return ready_ && core_ != nullptr; }
@@ -1166,7 +1169,7 @@ bool Worker::Draw(WindowId id, Shown &shown) {
   }
   frame.draw_time = DrawTime(started - shown.resolve_cost, output_->Now());
   shown.resolve_cost = 0;
-  std::ignore = output_->ToCore(frame);
+  SendToCore(frame);
   shown.buffers.Held(*slot);
   return true;
 }
@@ -1184,7 +1187,7 @@ void Worker::Flush() {
     }
   }
   if (sync_ && !waiting) {
-    std::ignore = output_->ToCore(worker::Synced{*sync_});
+    SendToCore(worker::Synced{*sync_});
     sync_.reset();
   }
 }
@@ -1251,32 +1254,60 @@ void Worker::SetVariant(Variant variant) {
   }
 }
 
+// Forgets a window whose message the encoder refused: it is not shown, the
+// core never hears of it, and a pop-up menu's app is answered none.
+void Worker::ForgetRefused(WindowId id) {
+  shown_.erase(id);
+  trees_.Discard(id);
+  if (pop_up_ == id) {
+    pop_up_.reset();
+    ToApp(app::PopUpAnswer{id, 0});
+  }
+}
+
+// Tells the core of one window again, with its buffers and a full frame.
+// False when the encoder refused the window message.
+bool Worker::ReshowWindow(WindowId id, Shown &shown, bool rescale) {
+  const Window &window = *trees_.Committed(id);
+  if (rescale) {
+    DropBuffers(shown);
+    shown.buffers = WindowBuffers(DeviceSize(shown));
+    shown.dirty = false;
+    shown.resolve_cost = 0;
+  } else {
+    DropAll(shown.buffers.ReleaseAll());
+  }
+  if (!Announce(Described(id, window, shown.width, shown.height))) {
+    if (rescale) {
+      DropBuffers(shown);
+    }
+    return false;
+  }
+  shown.scene.ForgetCursor();
+  SendCursor(id, shown.scene);
+  if (rescale && !MakeBuffers(id, shown)) {
+    return true;
+  }
+  if (!rescale) {
+    for (std::size_t slot = 0; slot < WindowBuffers::kSlots; ++slot) {
+      AnnounceBuffer(shown.buffers.IdOf(slot), id);
+    }
+  }
+  shown.buffers.Damage(Region(shown.buffers.Size()));
+  shown.dirty = !Draw(id, shown);
+  return true;
+}
+
 // A new core channel's handshake is done: every buffer is released, remade
 // when the scale changed, and every window is told again with a full frame.
 void Worker::Reshow(bool rescale) {
-  for (auto &[id, shown] : shown_) {
-    const Window &window = *trees_.Committed(id);
-    if (rescale) {
-      DropBuffers(shown);
-      shown.buffers = WindowBuffers(DeviceSize(shown));
-      shown.dirty = false;
-      shown.resolve_cost = 0;
-    } else {
-      DropAll(shown.buffers.ReleaseAll());
+  for (auto next = shown_.begin(); next != shown_.end();) {
+    auto current = next++;
+    if (!ReshowWindow(current->first, current->second, rescale)) {
+      // The encoder refuses the window, as `Show` does when it can tell: it is
+      // forgotten and the core never hears of it (debug-popup-kills-worker R7).
+      ForgetRefused(current->first);
     }
-    Announce(Described(id, window, shown.width, shown.height));
-    shown.scene.ForgetCursor();
-    SendCursor(id, shown.scene);
-    if (rescale && !MakeBuffers(id, shown)) {
-      return;
-    }
-    if (!rescale) {
-      for (std::size_t slot = 0; slot < WindowBuffers::kSlots; ++slot) {
-        AnnounceBuffer(shown.buffers.IdOf(slot), id);
-      }
-    }
-    shown.buffers.Damage(Region(shown.buffers.Size()));
-    shown.dirty = !Draw(id, shown);
   }
   if (app_gone_) {
     Announce(worker::AppGone{});

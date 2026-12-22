@@ -2737,18 +2737,33 @@ bool EveryWindowEncodes(const FakeWorkerOutput &output) {
       [](const worker::Window &window) { return Encode(window).has_value(); });
 }
 
-// Covers: debug-popup-kills-worker R1, R3: a pop-up's window message is one
-// the encoder takes, and its size is the one its items need, not the
-// protocol's least.
+// Covers: debug-popup-kills-worker R1: a pop-up's window message is one the
+// encoder takes.
 void TestAPopUpsWindowMessageIsOneTheEncoderTakes() {
   Rig rig;
   FocusedOwner(rig);
   Apply(rig.worker, app::OpenPopUp{5, 1, -1, 12, 34, {{7, "Copy", true, ""}}});
   Expect(LoggedPart(rig.output, "core window 5 \"\" "));
   Expect(EveryWindowEncodes(rig.output));
-  const worker::Window &popup = rig.output.SentWindows().back();
-  Expect(popup.window == 5);
-  Expect(popup.height < 64);
+}
+
+// The protocol's least window height; a pop-up of one item is less.
+constexpr int kLeastWindowHeight = 64;
+
+// Covers: debug-popup-kills-worker R3: a pop-up smaller than the protocol's
+// least keeps the size its items need.
+void TestAPopUpSmallerThanTheMinimumKeepsTheSizeItsItemsNeed() {
+  Rig rig;
+  FocusedOwner(rig);
+  Apply(rig.worker, app::OpenPopUp{5, 1, -1, 12, 34, {{7, "Copy", true, ""}}});
+  const auto &windows = rig.output.SentWindows();
+  Expect(!windows.empty());
+  if (windows.empty()) {
+    return;
+  }
+  const worker::Window &pop_up = windows.back();
+  Expect(pop_up.window == 5);
+  Expect(pop_up.height > 0 && pop_up.height < kLeastWindowHeight);
 }
 
 // Covers: debug-popup-kills-worker R2: a pop-up below a button is one the
@@ -2776,21 +2791,52 @@ void TestAPopUpOpenedAndClosedFiveTimesKeepsTheWorker() {
   Expect(EveryWindowEncodes(rig.output));
 }
 
+// A button, node 8, at (x, y) of 30 by 20, and a pop-up below it, with the log
+// forgotten before.
+void OpenPopUpBelowAButtonAt(Rig &rig, int x, int y) {
+  Apply(rig.worker, Added(8, app::NodeKind::kButton));
+  auto button = Placed<app::SetButton>(8, x, y, 30, 20);
+  button.enabled = true;
+  Apply(rig.worker, button);
+  Apply(rig.worker, app::Commit{});
+  rig.output.ForgetLog();
+  Apply(rig.worker, PopUpBelow(5, 1, 8));
+}
+
 // Covers: debug-popup-kills-worker R4: a pop-up below a widget above the
 // window's top opens at the top, and its window message is one the encoder
 // takes.
 void TestAPopUpBelowAWidgetAboveTheTopOpensAtTheTop() {
   Rig rig;
   FocusedOwner(rig);
-  Apply(rig.worker, Added(8, app::NodeKind::kButton));
-  auto button = Placed<app::SetButton>(8, 12, -40, 30, 20);
-  button.enabled = true;
-  Apply(rig.worker, button);
-  Apply(rig.worker, app::Commit{});
-  rig.output.ForgetLog();
-  Apply(rig.worker, PopUpBelow(5, 1, 8));
+  OpenPopUpBelowAButtonAt(rig, 12, -40);
   Expect(LoggedPart(rig.output, " pop-up at 12,0 buttons 0 owner 1"));
   Expect(EveryWindowEncodes(rig.output));
+}
+
+// Covers: debug-popup-kills-worker R4: a pop-up below a widget left of the
+// window's content opens at the left, and its window message is one the
+// encoder takes.
+void TestAPopUpBelowAWidgetLeftOfTheWindowOpensAtTheLeft() {
+  Rig rig;
+  FocusedOwner(rig);
+  OpenPopUpBelowAButtonAt(rig, -40, 10);
+  Expect(LoggedPart(rig.output, " pop-up at 0,30 buttons 0 owner 1"));
+  Expect(EveryWindowEncodes(rig.output));
+}
+
+// The encoder refuses every window message from now on.
+void RefuseWindowMessages(Rig &rig) {
+  rig.output.RefuseWindows("window: min-width out of range");
+}
+
+// Pop-up 5 was never shown to the core, the app was answered none, and the
+// worker is still running.
+void ExpectPopUpFiveForgotten(const Rig &rig) {
+  Expect(rig.output.Count("core window 5") == 0);
+  Expect(rig.output.Count("core frame 5") == 0);
+  Expect(rig.output.Count("app pop-up-answer 5 0") == 1);
+  Expect(rig.output.Count("exit") == 0);
 }
 
 // Covers: debug-popup-kills-worker R7: a pop-up whose window message the
@@ -2799,14 +2845,35 @@ void TestAPopUpBelowAWidgetAboveTheTopOpensAtTheTop() {
 void TestAPopUpWhoseWindowIsRefusedIsForgottenAndAnsweredNone() {
   Rig rig;
   FocusedOwner(rig);
-  rig.output.RefuseWindows("window: min-width out of range");
+  RefuseWindowMessages(rig);
   Apply(rig.worker, PopUpBelow(5, 1, 6));
-  Expect(rig.output.Count("core window 5") == 0);
   Expect(rig.output.Count("buffer ") == 0);
-  Expect(rig.output.Count("core frame 5") == 0);
-  Expect(rig.output.Count("app pop-up-answer 5 0") == 1);
-  Expect(rig.output.Count("exit") == 0);
-  // The worker takes the next pop-up when its window is accepted.
+  ExpectPopUpFiveForgotten(rig);
+}
+
+// Covers: debug-popup-kills-worker R7: a pop-up whose window message the
+// encoder refuses when the window is shown again on a new channel is
+// forgotten there too: no buffer or frame for it, and the app is answered
+// none.
+void TestAPopUpRefusedWhenShownAgainOnANewChannelIsForgotten() {
+  Rig rig;
+  FocusedOwner(rig);
+  Apply(rig.worker, PopUpBelow(5, 1, 6));
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  rig.output.ForgetLog();
+  RefuseWindowMessages(rig);
+  Handshake(rig.worker, false);
+  ExpectPopUpFiveForgotten(rig);
+}
+
+// Covers: debug-popup-kills-worker R7: after a refused pop-up the worker
+// takes the next one whose window is accepted.
+void TestAPopUpAfterARefusedOneIsShown() {
+  Rig rig;
+  FocusedOwner(rig);
+  RefuseWindowMessages(rig);
+  Apply(rig.worker, PopUpBelow(5, 1, 6));
   rig.output.RefuseWindows("");
   Apply(rig.worker, PopUpBelow(7, 1, 6));
   Expect(rig.output.Count("core window 7") == 1);
@@ -3213,11 +3280,15 @@ int main() {
   TestAPopUpIsPlacedBelowItsAnchorAndOwnedByItsWindow();
   TestAPopUpAtAPointIsAtThePoint();
   TestAPopUpsWindowMessageIsOneTheEncoderTakes();
-  TestAPopUpWhoseWindowIsRefusedIsForgottenAndAnsweredNone();
-  TestARefusedMenuSetIsNotSentAgainUntilTheMenusChange();
+  TestAPopUpSmallerThanTheMinimumKeepsTheSizeItsItemsNeed();
   TestAPopUpBelowAButtonIsOneTheEncoderTakes();
   TestAPopUpOpenedAndClosedFiveTimesKeepsTheWorker();
   TestAPopUpBelowAWidgetAboveTheTopOpensAtTheTop();
+  TestAPopUpBelowAWidgetLeftOfTheWindowOpensAtTheLeft();
+  TestAPopUpWhoseWindowIsRefusedIsForgottenAndAnsweredNone();
+  TestAPopUpRefusedWhenShownAgainOnANewChannelIsForgotten();
+  TestAPopUpAfterARefusedOneIsShown();
+  TestARefusedMenuSetIsNotSentAgainUntilTheMenusChange();
   TestAPopUpOfAWindowWithoutTheFocusAnswersNoneAtOnce();
   TestASecondPopUpClosesTheFirstAnsweringNone();
   TestAClickOnAnItemAnswersItAndClosesThePopUp();

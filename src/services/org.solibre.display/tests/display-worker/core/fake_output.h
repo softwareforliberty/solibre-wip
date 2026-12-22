@@ -102,15 +102,16 @@ class FakeWorkerOutput final : public WorkerOutput {
       const {
     return windows_;
   }
-  /// The encoder refuses every `window` message from now on, with the
-  /// problem, as the real port does: it is not sent or logged.
+  /// Makes the encoder refuse every `window` message from now on, with the
+  /// problem, as the real port does; a refused message is not recorded.
   void RefuseWindows(std::string problem) {
     window_refusal_ = std::move(problem);
   }
-  /// The same for every message of a menu set; how many were refused.
+  /// Makes the encoder refuse every message of a menu set, with the problem.
   void RefuseMenuMessages(std::string problem) {
     menu_refusal_ = std::move(problem);
   }
+  /// How many menu messages were refused.
   [[nodiscard]] int MenuRefusals() const { return menu_refusals_; }
   /// The core channel takes this many more menu messages, then is full: -1
   /// for as many as are sent. Every other message is taken.
