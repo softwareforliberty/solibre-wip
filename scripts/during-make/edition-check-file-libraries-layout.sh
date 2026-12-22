@@ -16,7 +16,7 @@
 # How:     run (sh).
 # Started: the Makefile's edition image rule.
 #
-# Usage: check-edition-layout.sh <spec> <stage> <nm>
+# Usage: edition-check-file-libraries-layout.sh <spec> <stage> <nm>
 #   <spec>   docs/specs/file-libraries/spec.md
 #   <stage>  the staged edition's root, such as build/obj/edition
 #   <nm>     the nm that reads the stage's libraries
@@ -25,7 +25,7 @@
 
 set -eu
 
-readonly USAGE='usage: check-edition-layout.sh <spec> <stage> <nm>'
+readonly USAGE='usage: edition-check-file-libraries-layout.sh <spec> <stage> <nm>'
 readonly ICON_THEME='icons/org.solibre.icons'
 readonly FILES_ICONS='applications/files.app/icons'
 
@@ -142,7 +142,11 @@ check_symbols() {
     fail "$2 is missing"
     return
   fi
-  _symbols_outside=$("$3" -D --defined-only "${_symbols_library}" \
+  if ! _symbols_table=$("$3" -D --defined-only "${_symbols_library}"); then
+    fail "$3 can't read $2"
+    return
+  fi
+  _symbols_outside=$(printf '%s\n' "${_symbols_table}" \
     | awk -v namespace="$4" 'index($3, namespace) == 0 { print $3 }')
   if [ -n "${_symbols_outside}" ]; then
     fail "$2 defines names outside its namespace: $(printf '%s' \

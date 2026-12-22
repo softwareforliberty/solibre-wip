@@ -5103,6 +5103,8 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
         $(call bundle_inputs,$($(call edition_id,$(1))_BUNDLE),\
         $($(call edition_id,$(1))_FILES)))
     EDITION_INPUTS = $(PATHS_MK) $(TOYBOX_APPLETS) $(DIGESTS)/xkb-data \
+        scripts/during-make/edition-check-file-libraries-layout.sh \
+        docs/specs/file-libraries/spec.md \
         $(foreach w,$(EDITION_BUNDLES),$(call edition_inputs,$(w)))
 
     # Each bundle is staged at its place in the hierarchy from its list of
@@ -5147,7 +5149,7 @@ $(foreach w,$(EDITION_BUNDLES),$(call stage_$(call edition_kind,$(w)),$(call edi
 ln -s libc.so $(MUSL_STAGE)/ld-musl-$(ARCH).so.1
 while read -r applet; do ln -s toybox $(TOYBOX_STAGE)/$$applet; done <$(TOYBOX_APPLETS)
 rsync -r --chmod=D0755,F0644 $(XKBDATA_TREE)/ $(XKB_STAGE)/
-sh scripts/during-make/check-edition-layout.sh docs/specs/file-libraries/spec.md $(EDITION_STAGE) $(CROSS_COMPILE)nm
+sh scripts/during-make/edition-check-file-libraries-layout.sh docs/specs/file-libraries/spec.md $(EDITION_STAGE) $(CROSS_COMPILE)nm
     endef
 
     $(EDITION_IMG): $(EDITION_INPUTS)
