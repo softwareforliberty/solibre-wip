@@ -131,8 +131,62 @@ _Avoid:_ text view, text box, multi-line field
 **Switch:**
 An on/off control in a window, which the scene worker draws, animates and
 flips at once on a click, telling the app, as it does a field's edits;
-what a flip does waits for the app. The toolkit's `Switch`.
-_Avoid:_ toggle, checkbox
+what a flip does waits for the app. The toolkit's `Switch`. For a setting
+that applies at once; a checkbox is for options that apply together.
+_Avoid:_ toggle
+
+**Checkbox:**
+A box and a text in a window that is off, on or mixed (a dash, for a
+"select all" over a partly ticked list), which the scene worker flips at
+once on a click on either, telling the app; for options in a form or
+dialog that apply together. The toolkit's `Checkbox`.
+_Avoid:_ check box, tick box, switch (a Switch applies at once)
+
+**Radio group:**
+A group of options in a window of which exactly one is selected, the
+arrow keys moving the selection within it; the group is one widget, so
+"only one" can't be broken. The toolkit's `RadioGroup`.
+_Avoid:_ radio buttons (for the whole), option group
+
+**Select:**
+A button showing its chosen option, which opens a pop-up menu of the
+options with the chosen one checked; picking one chooses it. The
+toolkit's `Select`.
+_Avoid:_ dropdown, combo box, pop-up button
+
+**Sidebar list:**
+The column along a window's leading side listing places or pages as rows
+of an icon and a title, one selected, scrolling when it overflows; a
+`List` in sidebar style. Files' and the Save and Open windows' sidebars
+are flat; a stack sidebar's can have headers, nested rows, footer rows,
+search and a compact strip. Its entries are rows (page rows, child rows,
+footer rows), never items: an Item is a menu's.
+_Avoid:_ source list, navigation pane, side panel, sidebar item
+
+**Split view:**
+Two panes side by side, a sidebar pane and a content pane, with a divider
+the user drags to set the sidebar's width, the sidebar pane able to
+collapse; the toolkit's `SplitView`.
+_Avoid:_ splitter (the divider alone), paned
+
+**Page stack:**
+A set of pages of which one is shown at a time, the others hidden but
+kept; the toolkit's `PageStack`.
+_Avoid:_ stacked widget, card stack, deck
+
+**Stack sidebar:**
+A sidebar the toolkit builds from a page stack's pages and keeps in step
+with it, in a split view, with its modes: full, compact (an icon strip)
+and hidden (behind a menu button), or auto, which picks one by width; the
+toolkit's `StackSidebar`.
+_Avoid:_ navigation view
+
+**Tooltip:**
+A short text an app gives a widget, which the scene worker shows in a
+small box near it once the pointer has rested on it for a moment, also
+while the app is busy; a widget has none unless the app sets one, and a
+compact strip's rows show their titles as theirs.
+_Avoid:_ hint, balloon, info tip
 
 **Dialog:**
 A short exchange with the user in a small window an app's window, or the
@@ -174,8 +228,8 @@ _Avoid:_ about box, about dialog, credits
 
 **Pop-up menu:**
 A menu an app opens at a widget or a point, such as for a context menu,
-answering with the item picked or none; the desktop's menus are pop-up
-menus too.
+answering with the item picked or none, an item able to show a check
+mark; the desktop's menus are pop-up menus too.
 _Avoid:_ popup, context menu (one use of it), dropdown
 
 **Separator:**

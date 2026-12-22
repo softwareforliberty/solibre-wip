@@ -1,0 +1,595 @@
+# Spec: toolkit-showcase
+
+## Summary
+
+The toolkit demo (`org.solibre.demo`) becomes a showcase of every public
+toolkit widget: its two tabs give way to a sidebar of eight pages, each
+laid out by one set of rules. The toolkit gains the parts that sidebar is
+made of, as macOS, GTK and Qt split it: a `List` in sidebar style, a
+`SplitView`, a `PageStack`, and a thin `StackSidebar` that builds a sidebar
+from a page stack's pages, with compact and auto modes, headers, footer
+rows, search and nested rows. It also gains three form controls, `Checkbox`
+(with a mixed state), `RadioGroup` and `Select`, and a tooltip any widget
+can show. A test keeps the coverage:
+a public widget shown on no page fails it. The file-chooser library's
+sidebar, in Files and the Save and Open windows, moves onto the sidebar
+list with no visible change. The users are app authors, who learn the
+toolkit from the demo, and Files, Text Editor and Spreadsheet users.
+
+## Scope
+
+**In scope:**
+
+- The toolkit (`src/libraries/org.solibre.toolkit/`): the new widgets,
+  tooltips, the pop-up menu's checked item, `ScrollView` scrolling to a widget, and their
+  docs; the display's worker and core, and the `app` and `worker`
+  interfaces, as far as the new widgets need them.
+- The demo: its window, pages, eight page icons, manifest, docs and tests.
+- The file-chooser library's sidebar (`views/folder_view.cc` and its
+  `SidebarButton` core), with its tests.
+- The icon theme `org.solibre.icons` (R40), the theme file, gui.md,
+  `GLOSSARY.md`, the earlier specs R45 names, `docs/README.md`, the
+  reference cases and the smoke test.
+
+**Out of scope:**
+
+- Any app but the demo using compact or auto mode, headers, footer rows,
+  search, nesting or a split view: the first app that needs one adopts it
+  then. Files' sidebar stays flat and 168 units wide, with no divider.
+- A Color page and its widgets (ColorWell, Palette, ColorPicker), which
+  come with the Image Editor work; no placeholder now.
+- Checked items in the menu bar's menus, submenus, and keyboard navigation
+  of menus, which stay in gui.md's Deferred.
+- Nesting deeper than one level; dragging rows to reorder them.
+- A declarative layer and shared value models for widgets.
+- The portal-based file chooser, which doesn't exist yet (phase C of the
+  file work): the demo's File chooser section shows the in-app Save and
+  Open windows only, which work on raw paths. The demo gains the portal
+  chooser beside them when the portal lands.
+
+## Definitions
+
+Glossary terms are as `GLOSSARY.md` says, with this task's additions:
+Sidebar list, Split view, Page stack, Stack sidebar, Checkbox, Radio group,
+Select and Tooltip. toolkit-demo, toolkit-parts, files-app, file-libraries and
+pinned-folders are the specs in `docs/specs/<name>/spec.md`.
+
+- **Row kinds:** a sidebar list's rows are **page rows**, which can be
+  selected; **child rows**, one level under a page row, its **parent**;
+  **headers**, which can't be selected; and, in a stack sidebar, **footer
+  rows**, pinned below the scrolling rows.
+- **Modes:** a stack sidebar is **full** (icons and titles), **compact**
+  (the strip of R17) or **hidden** (R19). In **auto mode** the split view's
+  width picks the mode: at or above the app's **wide** threshold full,
+  below it and at or above the **narrow** threshold compact, below that
+  hidden.
+- **Overlay:** the stack sidebar, full, drawn over the content pane's
+  leading side, which R18 and R19 open.
+- **Match:** a row matches the search text when its title or one of its
+  keywords contains the text, ASCII letters compared without case and
+  other bytes exactly.
+- **Waits for the app:** happens when the app next handles the input, as a
+  button's click and a tab view's switch do (toolkit-parts R70), while
+  hover and pressed states show at once.
+- **Flips at once:** the scene worker changes the control's state and draws
+  it without the app, then tells the app, which may set it again, as a
+  switch does (gui.md's Service-side behaviours).
+- **Unchanged look:** a window's reference cases and smoke references match
+  those of the base commit, 674ce2aa, within the comparers' tolerances,
+  without being retaken.
+- **Section:** a part of a demo page: a heading in `font.heading` and
+  `text.title`, one line in `font.body` and `text.secondary` saying what it
+  shows, then its widget, and a **caption** line under the widget for its
+  output, `text.secondary`.
+- **Now line:** a line `Now: toolkit-showcase R<n>: <the change>` under an
+  earlier spec's requirement or section, with a change log row there.
+
+## Requirements
+
+### Sidebar list
+
+- **R1:** A `List` set to sidebar style shows rows of an optional icon (a
+  stock icon or an icon of the app's bundle, 16 units) and a title, filled
+  `sidebar.fill`, the selected row in `sidebar.item.fill.selected`, and
+  scrolls when its rows overflow it. At most one row is selected, or none;
+  `SetSelected` of a header or a row it doesn't have gives `kOutOfRange`,
+  the selection staying.
+- **R2:** A click on a page or child row selects it and calls the app's
+  selection handler with it, also when it is selected already; the
+  selection and what it shows wait for the app. A click on a header does
+  nothing. `SetSelected` calls nothing.
+- **R3:** A header is drawn as [Stock widgets](#stock-widgets) says, can't
+  be selected, and is skipped by the keys of R4.
+- **R4:** The sidebar list is one stop in its window's Tab order and shows
+  the focus ring on its selected row, or its first page row with none.
+  While it has focus, Down moves to the next shown page or child row and
+  Up to the previous, Home and End to the first and last, stopping at the
+  ends; with none selected, Down moves to the first and Up to the last.
+  The row moved to is selected, calling the handler as R2 does, except a
+  parent in only-expands mode (R6), which takes the focus ring only.
+  Right expands a collapsed parent and Left collapses an expanded one, or
+  on a child row moves to its parent. A sidebar list's keys act only while
+  it has focus, don't count toward `SetKeysEnabled`'s one list per window,
+  and a press it takes reaches no other list of the window.
+- **R5:** A page row with children shows a disclosure arrow at its start,
+  pointing right while collapsed and down while expanded, its children
+  indented 16 units under it while expanded. Rows start collapsed. A click
+  on the arrow expands or collapses the parent and selects nothing.
+  Collapsing a parent whose child is selected, in any way, keeps the
+  selection and the shown page, draws the parent filled
+  `sidebar.item.fill.selected` while the child is hidden, and moves the
+  focus ring to the parent.
+- **R6:** The app sets, per list, what a click on a parent's title does:
+  **shows its page** (selects it, R2) or **only expands** (expands or
+  collapses it, selecting nothing; Enter and Space on it do the same).
+  Changing it keeps the selection. Selecting a child expands its parent.
+- **R7:** While the list's search text is not empty, only rows that match,
+  each parent of a matching child (expanded), and each header with a shown
+  row under it are shown; with none shown the list shows `No matches` in
+  `text.secondary`. An empty text shows every row again, with the
+  expansion it had. The selection stays while its row is hidden.
+- **R8:** Every change to the rows (added, removed, retitled, given another
+  icon) shows at the end of the app's turn, the row of the same value
+  staying selected if it is still there, else none; a list rebuilt after a
+  pin change in Files is one.
+
+### Split view and page stack
+
+- **R9:** A `SplitView` shows a sidebar pane and a content pane side by
+  side, with a 1-unit `separator` divider between them. Dragging the
+  divider sets the sidebar pane's width, kept within the app's minimum and
+  maximum (by default 160 and 320 units, the pane 200 wide), the divider
+  following the pointer while the app is busy: the scene worker moves it
+  and tells the app the new width, as it does a window's resize. The divider shows the
+  left-right resize cursor while the pointer is within 3 units of it;
+  while the stack sidebar is compact it can't be dragged and shows no
+  resize cursor. Widths are refused as [Limits](#limits) says.
+- **R10:** The app can collapse the sidebar pane, which then takes no width
+  and shows no divider, and expand it again at its last width.
+- **R11:** A `PageStack` holds 1 to 64 pages and shows one, the first unless
+  set; the others are hidden as a tab view's unselected tabs are
+  (toolkit-parts R70): drawn nowhere, taking no focus, a field in one
+  keeping its text, caret and history, and a focused control in a page
+  that is hidden losing the focus. `SetShown` of a page it doesn't have
+  gives `kOutOfRange`.
+- **R12:** `ScrollView` gains scrolling to a widget inside it, at the end of
+  the app's turn after layout: the widget's top at the view's top, or as
+  far as the content's end allows; a widget not in it gives `kOutOfRange`.
+  A wheel over a widget that scrolls itself (a list, grid, text area or
+  scroll view) inside a scroll view scrolls that widget only, and at its
+  end scrolls nothing; elsewhere in the view it scrolls the view.
+
+### Stack sidebar
+
+- **R13:** A `StackSidebar` over a page stack and a split view puts, in the
+  split view's sidebar pane, from the top: the mode button (R18), the
+  search field when the app turns search on, the sidebar list of the
+  stack's pages, then a separator and the footer rows when it has any. It
+  keeps the list's selection and the stack's shown page in step both ways:
+  selecting a page row shows its page; selecting a child row shows its
+  parent's page scrolled to the widget the app gave that child (R12).
+- **R14:** The app gives each page row its title, icon, optional header
+  (a page row added under a header the stack sidebar hasn't shown yet
+  starts that header), keywords, and children, each child a title,
+  keywords and the widget to scroll to.
+- **R15:** A footer row is a page row of the stack or an action row; a
+  click on an action row calls the app's handler and changes no selection.
+  Footer rows are not filtered by search, and don't scroll. They are one
+  more Tab stop after the list, Up, Down, Home and End moving among them
+  as R4 says, with Enter or Space acting on the focused row as a click
+  does. The stack sidebar has one selection: selecting a footer page row
+  clears the list's selection, and selecting a list row clears the
+  footer's.
+- **R16:** The search field filters the list as R7 says on each edit. Enter
+  in it selects the first shown matching page or child row, in list order,
+  as a click does; with none, nothing. Escape in it empties it when it
+  has text (toolkit-parts R22), and otherwise closes an open overlay.
+- **R17:** In compact mode the sidebar pane is 48 units wide and shows, from
+  the top: the mode button; a search button, when search is on; each page row
+  as its icon only, the selected one filled `sidebar.item.fill.selected`,
+  child rows not shown; each header as a separator; the footer rows as
+  icons. Each row of the strip has its title as its tooltip (R47), shown
+  beside the strip. A click on a page row with
+  children opens a pop-up menu beside the strip of its children's titles,
+  after the parent's own title and a separator when the parent shows its
+  page (R6); picking one selects it.
+- **R18:** The mode button at the top of the stack sidebar shows the other
+  of full and compact: in place, the content pane changing width, unless
+  the stack sidebar is in auto mode at a medium width, where it opens the
+  overlay. In full or compact mode it also switches the mode the app set
+  and calls the app's mode handler with it; in auto mode the set mode
+  stays auto and the handler isn't called. Inside an overlay it closes the
+  overlay. The search button opens the stack sidebar full the same way,
+  with the search field focused.
+- **R19:** In hidden mode the split view's sidebar pane is collapsed (R10)
+  and a strip 40 units high above the content pane holds a 32 × 32 menu
+  button at its start; a click on it opens the overlay.
+- **R20:** An overlay is as wide as the pane's last full width, with a
+  1-unit `separator` line along its trailing edge. Selecting a row, a
+  click on an action row, Escape (R16), a click outside it in the window,
+  and the split view widening to the wide threshold close it. Opening it
+  focuses its list, or its search field from the search button; closing
+  it gives the focus back to the button that opened it.
+- **R21:** The app sets the mode: full, compact, hidden, or auto with its
+  narrow and wide thresholds, narrow below wide, each 0 to 4,096 units,
+  else `kOutOfRange`. In auto mode the mode follows each change of the
+  split view's width, which waits for the app; a mode the mode button
+  showed, or an overlay opened, at one width goes when the width crosses
+  a threshold. In hidden mode there is no mode button.
+
+### Form controls
+
+- **R22:** A `Checkbox` is a 16 × 16 box and a text, of at most 4,096 bytes,
+  beside it; a click on either, or Space while it has focus, flips it at
+  once: off to on, on to off, mixed to on. The app sets any of off, on and
+  mixed (a dash), and is told each flip with the new state. It takes focus
+  and Tab as a switch does, and can be disabled.
+- **R23:** A `RadioGroup` holds 2 to 16 options, each a text of 1 to 255
+  bytes, one per line, exactly one selected (the first unless set); a
+  click on an option or its text selects it at once, telling the app. The
+  group is one Tab stop, focusing its selected option; Down and Right
+  select the next option, Up and Left the previous, wrapping at the ends.
+  The whole group can be disabled. `SetSelected` of an option it doesn't
+  have gives `kOutOfRange`.
+- **R24:** A `Select` is a button showing its selected option's title and a
+  down chevron. A click, or Space or Enter while it has focus, opens a
+  pop-up menu of its options below it, the selected one checked (R25);
+  picking one selects it, retitles the button and tells the app; nothing
+  chosen changes nothing. Both wait for the app, as a pop-up menu's answer
+  does. Its options are 1 to 32 titles and separators as a pop-up menu's
+  items, each enabled or not, each with the app's value; it can be
+  disabled. The first option added is selected unless set; with no option
+  the button shows only its chevron and a click opens nothing.
+  `SetSelected` of a value it doesn't have or of a disabled option, and
+  `SetEnabled` of an index past the end or of a separator, give
+  `kOutOfRange`, the selection staying; disabling the selected option
+  keeps it selected. Up and Down on a focused, closed select select the
+  previous and next enabled option, stopping at the ends, telling the app
+  as a pick does. `PopUpMenu` stays the action menu, with no value of its
+  own.
+- **R25:** A pop-up menu item can be checked: a menu with a checked item
+  leaves a 16-unit column before every title and draws `✓` in it on each
+  checked item, in the item's text color. Menus with no checked item look
+  as before.
+
+### Tooltip
+
+- **R47:** Every widget can be given a tooltip text, 1 to 255 bytes of
+  display text; an empty text removes it, and a widget has none unless the
+  app sets one (a compact strip's rows always have theirs, R17). Once the
+  pointer has rested on a widget with a tooltip for 500 ms, the scene
+  worker shows the tooltip inside the window, also while the app is busy:
+  below the widget, 4 units under it, its leading edge at the widget's,
+  moved to stay inside the window, above the widget when there is no room
+  below; one line, cut with an ellipsis at the window's width. It goes when
+  the pointer leaves the widget, on a press or a key, and when the widget
+  is hidden; a disabled widget shows its tooltip too. Moving to another
+  widget with a tooltip while one shows shows the new one at once.
+- **R48:** The Controls page's Tooltip section shows a button `Hover me`
+  with the tooltip `Tooltips show after a short pause.`, and the line under
+  its heading says any widget can have one and that none shows unless the
+  app sets it.
+
+### Icons
+
+- **R26:** The demo's bundle gains eight page icons, `text`, `controls`,
+  `collections`, `layout`, `window-parts`, `windows`, `icons` and
+  `behavior`, drawn as SVGs in the style of `icons/demo.svg` and built
+  into 1x and 2x rasters as the demo's app icon is (ADR 0002).
+- **R27:** The stock icons gain `sidebar` (the mode button), `menu` (the menu
+  button), `search`, `chevron-right` and `chevron-down`, in
+  `org.solibre.icons`, built as the kind icons are (ADR 0031).
+
+### The demo
+
+- **R28:** The demo's window is titled `Toolkit Demo`, 900 × 640 units,
+  minimum 360 × 480: a split view whose sidebar is a stack sidebar of
+  [Demo window](#demo-window)'s pages over a page stack, in auto mode with
+  thresholds 520 and 720, search on, and the footer row `About`, an action
+  row that opens the About window. Its menus stay its app menu and `Edit`.
+- **R29:** Each page is a scroll view of a column: the page's title in
+  `font.title` and `text.title`, then its sections, a separator between
+  each two. One example per line; widgets share a line only when they are
+  variants of one thing, such as a normal and a disabled button; a
+  widget's output is its section's caption, on its own line under it.
+- **R30:** Each page row has one child per section of its page, titled as
+  the section's heading, keyed by the class names it shows, so a search of
+  `Switch` or `RadioGroup` finds its child under `Controls`.
+- **R31:** At launch the `Text` page is shown, its row selected, and its
+  `Type something` field takes the focus first (toolkit-demo R23), not the
+  search field.
+- **R32:** The Window parts page's Sidebar section has the switch `Selecting
+  a page shows it`, on, which sets R6's option live, and the select
+  `Sidebar mode` of `Automatic`, `Full`, `Compact` and `Hidden`, set to
+  `Automatic`, which sets R21's mode live.
+- **R33:** Every part stays usable at the minimum size: each line's children
+  may shrink, or the line wraps, so no widget is cut off at 360 units wide.
+
+### Coverage check
+
+- **R34:** A native test fails, naming each class, when a **public widget
+  class** shows on no demo page: every concrete class or class template in
+  the toolkit's `include/` that derives from `Widget` or `Dialog`, and
+  `PopUpMenu`, `Menu`, `MenuItem` and `FileChooser`. A class shows on a
+  page when the page's built tree holds one, or for a window class when a
+  button of the page opens one; `SplitView`, `PageStack` and
+  `StackSidebar` count when the demo's window holds them, and `Menu` and
+  `MenuItem` when the demo's menu bar holds them. Adding such a class to `include/`
+  without a page showing it, or dropping a page's section, makes it fail
+  with `<class> appears on no page`. It also fails with `tooltip appears on
+  no page` when no widget of a page's built tree has a tooltip (R47).
+
+### The file chooser's sidebar
+
+- **R35:** The sidebar of Files and of the Save and Open windows is a flat
+  sidebar list, 168 units wide, of the places, the pinned folders, then
+  `Trash` where the window shows the Trash, each with its stock icon by
+  role: no headers, footer, search, nesting, split view or compact mode.
+  Its selected row is the shown folder's as today: the Trash's while the
+  Trash is shown, else the first row whose folder it is, else none.
+- **R36:** A click on a row, or its selection by R4's keys, shows its folder as a click on its button does
+  today (files-app R6, R8, R14, R15, R20; file-libraries R6), the
+  selected row included.
+- **R37:** A pin added, removed, followed or dropped by any client changes
+  every open Files window's and Save or Open window's sidebar at once
+  (pinned-folders R36), the shown folder's row selected (R8).
+- **R38:** Files and the Save and Open windows keep an unchanged look,
+  hover and pressed states included; only their keyboard path through the
+  sidebar changes, as R4 says. files-app's sidebar requirements hold
+  with "sidebar button" read as a row of the sidebar list.
+
+### Docs, records and earlier specs
+
+- **R39:** gui.md: the Task sequence gains row 12 `toolkit-showcase` (large:
+  the sidebar list, split view, page stack and stack sidebar, checkbox,
+  radio group and select, tooltips, the demo as a showcase of every widget,
+  and the file chooser's sidebar on the sidebar list), `terminal` becoming
+  row 13; the Layers table's toolkit row names the new widgets and
+  tooltips; Service-side behaviours says checkboxes and radio groups flip
+  at once, the worker moves the split view's divider (R9) and shows
+  tooltips (R47);
+  Deferred's "checked items" becomes "checked items in the menu bar's
+  menus".
+- **R40:** The toolkit's `docs/` covers every new widget and R12, R25 and
+  R47 in its reference, a how-to for giving a widget a tooltip, a tutorial step or how-to that builds a window with a
+  stack sidebar, and the explanation of the parts split (R1, R9, R11,
+  R13). The demo's docs describe the pages, the sidebar's features and how
+  to try the freeze. The file-chooser library's and the icon theme's docs
+  name R35's list and R27's icons. The `Doxyfile` covers the new headers.
+  `docs/README.md` links this spec's folder.
+- **R41:** The file-chooser library's manifest names `org.solibre.demo` as a
+  linker, and the file-operations library's too if the demo links it, so
+  the demo's File chooser section shows the ready-made Open and Save
+  windows (file-libraries R14).
+- **R42:** Native tests cover R1 to R38, R47 and R48 against the toolkit's fake worker,
+  the worker's scene tests and the core's tests: each refusal, each key of
+  R4, R15, R16, R23 and R24, each mode change of R21 at both thresholds, and R7's
+  shown rows for a search matching a child, a parent, a header's rows and
+  nothing; and R47's delay, placement at each window edge and each way a
+  tooltip goes.
+- **R43:** The gate runs [Reference cases](#reference-cases); `make
+  update-references` rewrites them.
+- **R44:** Boot 2 runs [Smoke test](#smoke-test)'s rows; the references it
+  names are retaken, and every other is unchanged.
+- **R45:** Each earlier spec part this task changes gains a Now line:
+  toolkit-demo R23, R26 (the keys taken on a focused checkbox, radio
+  group, sidebar list and select), Demo window, Accessibility roles,
+  Reference cases and Smoke test; toolkit-parts R62, Demo window,
+  Reference cases and Smoke test; files-app R20 and Window (the sidebar
+  list; R38's reading of "sidebar button" is recorded once there, for
+  every files-app requirement that says it); file-libraries R14
+  (R41); desktop's Smoke test references the design finds retaken; and
+  each other the design finds.
+- **R46:** `make run` ends showing the desktop with every behavior of R1 to
+  R38, R47 and R48 working under the host's mouse and keyboard.
+
+## Interfaces
+
+### Toolkit API
+
+| Class | Calls |
+| --- | --- |
+| `List` | sidebar style; rows of title, optional icon (stock or bundle), kind, value and children; `SetSelected`, `Selected`, `OnSelected`; expand and collapse; R6's parent option; search text |
+| `SplitView` | `SetSidebar`, `SetContent`, sidebar width with minimum and maximum, `SetCollapsed` |
+| `PageStack` | `AddPage(content)`, `SetShown`, `Shown`, `OnShown` |
+| `StackSidebar` | made over a `PageStack` and a `SplitView`; page rows with header, icon, keywords and children; footer rows; search on or off; mode and thresholds, `OnModeChanged(handler(mode))` (R18); R6's parent option |
+| `Checkbox` | `Checkbox(text)`, `SetText`, `SetState(off, on, mixed)`, `State`, `SetEnabled`, `OnToggled(handler(state))` |
+| `RadioGroup` | `RadioGroup(texts)`, `SetSelected`, `Selected`, `SetEnabled`, `OnSelected(handler(index))` |
+| `Select<T>` | `AddOption(title, value)`, `AddSeparator`, `SetEnabled(index, bool)`, `SetSelected`, `Selected`, `SetEnabled(bool)`, `OnChanged(handler(value))` |
+| `PopUpMenu` | `SetChecked(index, bool)` (R25) |
+| `ScrollView` | `ScrollTo(widget)` (R12) |
+| `Widget` | `SetTooltip(text)`, `Tooltip` (R47) |
+
+The design gives the exact names; toolkit-parts R37 (optionals) holds for
+each.
+
+### Stock widgets
+
+| Part | Look |
+| --- | --- |
+| Sidebar list row | as Files' sidebar buttons draw today: 28 high, radius 6, padding 0 8, icon 16 and gap 8, title in `font.body` ending in an ellipsis |
+| Header | 28 high, padding 12 8 4, its title in `font.window-title`, `text.secondary` |
+| Compact row | 40 × 32, its icon centered; the strip padding 4 |
+| Footer | a separator, then the footer rows, padding 8 |
+| Tooltip | `font.menu`, `menu.text` on `menu.fill`, 1-unit `menu.border`, radius 4, padding 4 8; placed as R47 says, or for a compact row its leading edge 4 units right of the strip, centered on the row |
+| Checkbox | box 16 × 16, radius 4, 1-unit `field.border`; on and mixed filled `accent` with a `✓` or a 2-unit dash in `on-accent`; gap 8 to its text in `font.body` |
+| Radio option | circle 16 across, 1-unit `field.border`; selected filled `accent` with a 6-unit `on-accent` dot; gap 8 to its text; options 8 apart |
+| Select | a button padding 0 8, its title in `font.body` and `chevron-down` 16 after it, gap 8 |
+
+Disabled controls draw as a disabled button does; focus rings as a
+button's. The theme gains font `heading` (Inter, 18, weight 600) and color
+roles each mapped to an existing token; the design names them.
+
+### Accessibility roles
+
+The roles gain `checkbox` (labelled by its text, with its state),
+`radio-group`, `radio`, `select` (labelled by its selected title),
+`separator` for the split view's divider, and `heading` for a header. A
+widget's tooltip is its accessible description.
+
+### App interface
+
+Each interface whose messages change goes up one version, keeping the
+earlier version's messages, as toolkit-parts R14 did: at least a checked
+pop-up menu item (R25), the roles above, a node's tooltip text (R47), and
+the node kinds the design adds for the controls that flip at once (R22,
+R23) and the divider (R9).
+
+### Demo window
+
+Sidebar order and headers: **Widgets**: Text, Controls, Collections, Icons
+& images; **Structure**: Layout, Window parts, Windows & dialogs;
+**Toolkit**: Behavior; then the footer row `About`. Sections, in order
+(each a child row):
+
+| Page | Sections: what each shows |
+| --- | --- |
+| Text | Label: `Title font` in `font.title`; a wrapping paragraph; a line cut with an ellipsis; `Hebrew שלום and Arabic مرحبا read right to left.` · Link: `solibre.example`, tracking visited · Text field: placeholder `Type something`, caption `You typed: <text>` · Digits field: placeholder `Digits only`, 160 wide · Search field: caption `Searching: <text>` · Text area: 120 high |
+| Controls | Button: `Normal` and a disabled `Disabled`; `Delete` in `button.destructive.fill` · Switch: `Switch` and a disabled one, caption `Switch: on` or `off` · Checkbox: `Checkbox` and a disabled one; `All fruit`, mixed while some of `Apples`, `Pears`, `Plums` (indented 24) are ticked, its click ticking or clearing all three; caption `Ticked: <names>` or `none` · Radio group: `Small`, `Medium`, `Large`, `Medium` selected, beside a disabled group `On`, `Off`; caption `Size: <option>` · Select: `Red`, `Green`, `Blue`, a separator, a disabled `Purple`, `Blue` selected, beside a disabled select; caption `Color: <title>` · Pop-up menu: `Pop-up` opening `First`, `Second`, a separator, a disabled `Third`; caption `Answer: <title>` or `none` · Progress bar: 6 high · Tooltip: R48 |
+| Collections | List: 1,000 rows `Row <n>`, 28 high, 240 high · Grid: 8 columns × 50 rows, 240 high · Scroll view: 20 labels `Line <n>`, 160 high |
+| Icons & images | App icon: the demo's, 48 · Icon tile: the demo's, fill `dock.running`, which a click leaves as it is · Image: the stock `folder` icon and the demo's `controls` icon, 32 each |
+| Layout | Row · Column · Box (fill, border, radius, padding) · Separator (horizontal, and vertical between two labels) · Card layout: `Show Card Window` opens a card window of a text and an `OK` button · Gap: rows of gap 0, 8, 16 · Align: start, center, end, stretch · Grow and shrink: a growing box beside a fixed one |
+| Window parts | Toolbar and status bar: a bordered column 160 high of a toolbar (a button `Action` and a search field growing to the rest), then a status bar reading `Search: <text>` · Breadcrumb bar: `Home`, `Documents`, `Projects`, `Solibre`, `Notes`, most shown 4 · Menu bar: a line saying the app menu and `Edit` are its `Menu`s of `MenuItem`s · Tab view: tabs `First` and `Second`, 120 high · Sidebar: R32's switch and select |
+| Windows & dialogs | Inspector: `Show Inspector`, the panel window of toolkit-parts' Demo window · Options window: `Show Options Window`, as there · Prompt dialog: `Show Dialog`, as there, caption `Answer: none` or `Delete` · Message dialog: `Show Message`, `The sample item was saved.` with `OK` · File chooser: `Open…` and `Save…`, captions `Opened: <path>` and `Save to: <folder>/<name>`, or `none` · About window: `Show About` |
+| Behavior | Freeze: `Freeze for 10 seconds`, saying hover, scrolling and typing on this page go on while the app is frozen · Count: `Count`, caption `Clicks: <n>`, saying Super+Z undoes it and Super+Shift+Z redoes it · Reflow: the paragraph of toolkit-demo's Demo window, wrapping |
+
+### Reference cases
+
+| Case | Draws |
+| --- | --- |
+| `demo <page>` | the window at 900 × 640, light, that page shown, one per page (eight) |
+| `demo dark` | the Text page, dark |
+| `demo compact` | the window at 640 × 640, compact, a tooltip shown |
+| `demo compact pop-up` | the same, the Controls row's pop-up menu open |
+| `demo narrow` | 360 × 480, hidden, the menu button; and with the overlay open |
+| `demo search` | `Switch` searched |
+| `demo nested` | Controls expanded, `Switch` selected, the page scrolled to it |
+| `controls 2` | a checkbox off, on, mixed, hovered, focused and disabled; radio groups normal, focused and disabled; a select closed and its menu open with `Blue` checked |
+| `split view` | a split view with the divider hovered |
+| `tooltip` | the Controls page with `Hover me`'s tooltip shown, and a widget at the window's bottom edge with its tooltip shown above it |
+| `demo scale 2` | retaken at 900 × 640, with `demo-boxes.txt` rewritten |
+
+`demo light`, `parts` and `parts narrow` go; `pop-up menu`, `about
+window` and `destructive dialog` are retaken from the new pages. Every
+reference case of Files and the Save and Open windows keeps an unchanged
+look.
+
+### Smoke test
+
+Every boot 2 row of the demo keeps its sends' purpose and its checks,
+acting on its widget on the page that holds it: a row first clicks that
+page's row in the sidebar when another page is shown. `demo frozen`
+stops the demo on Behavior for `Count`'s press, `not-responding` and
+`frozen-marked`, then, for `frozen-typed` and `frozen-scrolled`, continues
+it, selects the Text and then the Collections page, and stops it again
+before typing and before scrolling. `demo-boxes.txt` gives each box with
+its page. Every reference of the demo's window is retaken, and each other
+reference the larger window or the new rows change, each named by the
+design with its cause. New rows after `demo undo`:
+
+| Label | Sends | Passes when |
+| --- | --- | --- |
+| `demo sidebar` | a click on the `Controls` row | `demo-controls` within 5 seconds |
+| `demo search` | a click in the search field, `Switch`, Enter | `demo-search`: Controls shown at its Switch section, within 5 seconds |
+| `demo overlay` | a resize to the minimum size; a click on the menu button; Escape | `demo-hidden`, `demo-overlay`, then `demo-hidden` again, within 5 seconds each |
+
+### Limits
+
+| Limit | Value |
+| --- | --- |
+| Sidebar list rows | 512, titles 1 to 255 bytes of display text (a longer one shown ending in an ellipsis), 16 keywords of 1 to 64 bytes each |
+| Split view widths | minimum and maximum 0 to 4,096 units, minimum not above maximum; a set width within them |
+| Nesting | one level |
+| Pages | 1 to 64 per page stack |
+| Radio options | 2 to 16, texts 1 to 255 bytes |
+| Select options | as a pop-up menu's items (toolkit-parts R24) |
+| Checkbox text | 4,096 bytes |
+| Tooltip text | 1 to 255 bytes of display text, or empty to remove |
+| Thresholds | 0 to 4,096 units, narrow below wide |
+
+Each outside its range gives `kOutOfRange`, changing nothing.
+
+### Edition layout
+
+`applications/demo.app/icons/` gains `<page>-1x.pam` and `<page>-2x.pam`
+(file 0644) for each page icon of R26; `icons/org.solibre.icons/` gains
+the same for each stock icon of R27.
+
+## Quality requirements
+
+- **Q1:** `scripts/check` and the full `scripts/audit` pass with no floor or
+  limit lowered: the 80% gcovr branch floor over the toolkit, the
+  file-chooser library and the display, and every C++ test program under
+  AddressSanitizer and UndefinedBehaviorSanitizer. Mutation tests run only
+  when the user runs `scripts/by-hand/run-mutation-tests.sh`.
+- **Q2:** The audit's harnesses cover every message R25 and [App
+  interface](#app-interface) add or change.
+- **Q3:** Files and the Save and Open windows keep an unchanged look (R38),
+  and every window not named in [Reference cases](#reference-cases) or
+  [Smoke test](#smoke-test) too.
+- **Q4:** `make smoke-test` passes under console-shell Q1's 420 seconds as
+  desktop Q5 changed it, and every frame-time bar of earlier specs holds.
+- **Q5:** A search edit or mode change of a sidebar of 512 rows shows in the
+  same turn's commit; selecting a page shows it in the next frame after
+  the app's turn.
+
+## Constraints
+
+- C++23 on musl, Clang 18, `-fno-exceptions`, no RTTI, errors as
+  `std::expected`; no third-party library; vendor sources untouched.
+- The toolkit's public API only, in apps and libraries; the toolkit names
+  no library above it (ADR 0021); the file chooser stays a library (ADR
+  0030); icons as ADRs 0002 and 0031 say; config as ADR 0029.
+- gui.md holds: no Wayland or X11 path, no new library in the core or the
+  helpers, and the worker's allow-list gains no call that opens a path.
+- American spelling; "service", never server or daemon; each bundle's docs
+  in its `docs/`; tests name `Covers: toolkit-showcase Rn`.
+
+## Assumptions
+
+- User decisions (2026-12-21), the brief's "Decided with the user": the
+  sidebar in Files' style; the toolkit parts of R1, R9, R11 and R13; every
+  navigation feature in the demo; the eight pages, headers, footer,
+  nesting, search and coverage check; the layout rules; the three form
+  controls; the page icons; 900 × 640; the file chooser's sidebar now,
+  flat; no Color page.
+- User decisions (2026-12-22): a sidebar's entries are "rows" (page row,
+  child row, footer row), as AppKit and GTK say at the view level, so they
+  don't clash with a menu's Item; the sidebar list is one Tab stop in Files
+  and the Save and Open windows too (R4); a general tooltip any widget can
+  have (R47), not one for the compact strip only; the worker moves the
+  split view's divider (R9); R27's icons are stock icons; the `Sidebar
+  mode` select (R32); the assumptions below stand.
+- `SplitView`, `PageStack` and `StackSidebar` are common descriptive
+  words with no vendor prefix, as `TabView` is, so they keep to ADR 0003.
+- The 500 ms tooltip delay, the tooltip below its widget, and tooltips on
+  disabled widgets follow macOS and GTK; a tooltip shows nothing on
+  keyboard focus.
+- The sidebar lists Icons & images fourth, under Widgets with pages 1 to 3,
+  since the brief's headers group page 7 there; the page numbers are the
+  brief's table's.
+- The sidebar's selection and page switch wait for the app, as a tab
+  view's do (toolkit-parts R70); checkboxes and radio groups flip at once,
+  as switches do. Not chosen: a worker-side page switch, which would need
+  the worker to hold the sidebar's rows and search.
+- Auto mode's thresholds are 520 and 720 in the demo, so 900 × 640 shows
+  the full sidebar, `demo resize`'s 700 units compact, and the minimum
+  hidden.
+- The brief's "Button roles" are shown as the destructive look a dialog's
+  destructive role draws (toolkit-parts R38), since `Button` has no role.
+- Menu/MenuItem are shown by the demo's own menus, which its Window parts
+  page names; the demo gains no menu.
+- The frozen smoke row is split across pages rather than the Behavior page
+  holding copies of a field and a list, so every widget shows once.
+- A mixed checkbox clicked becomes on; the user never makes it mixed.
+- Rows start collapsed, and the page scrolled to a child's section doesn't
+  move the selection when the user scrolls on.
+
+## Open questions
+
+None.
+
+## Change log
+
+| Date | Ids | Change | Why |
+| --- | --- | --- | --- |
