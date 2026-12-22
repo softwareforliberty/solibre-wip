@@ -1,0 +1,15 @@
+Rule: the pinned-places file-chooser adapter names its own, the front door, the vocabulary and the port only
+Fails with: ==> the pinned-places file-chooser adapter includes only its own and the front door failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/services/org.solibre.pinned-places/file_chooser/pinned_places_store.h b/src/services/org.solibre.pinned-places/file_chooser/pinned_places_store.h
+index 0dd84c31..7ffbd2f4 100644
+--- a/src/services/org.solibre.pinned-places/file_chooser/pinned_places_store.h
++++ b/src/services/org.solibre.pinned-places/file_chooser/pinned_places_store.h
+@@ -15,6 +15,7 @@
+ #include <vector>
+ 
+ #include <solibre/file-chooser/pins_port.h>
++#include "sys/engine.h"
+ 
+ namespace solibre::pinned_places {
+ 

@@ -498,6 +498,7 @@ check_rules() {
   # Its public header, the library's edge, the probe's edge and the service.
   mapfile -t pinned_header < <(source_files "${PINNED_DIR}/pinned_places.h")
   mapfile -t pinned_client_files < <(source_files "${PINNED_DIR}/sys/*")
+  mapfile -t pinned_chooser_files < <(source_files "${PINNED_DIR}/file_chooser/*")
   mapfile -t pinned_probe_files < <(source_files "${PINNED_DIR}/probe/sys/*" \
     "${PINNED_DIR}/probe/main.cc")
   mapfile -t pinned_service_files < <(source_files "${PINNED_DIR}/service/*")
@@ -741,6 +742,9 @@ check_rules() {
   host_check 'the pinned-places client library stays on its side' \
     scripts/on-commit/1-rules/lib/check-lines.sh pinned-places-client-escape \
     "${pinned_client_files[@]}"
+  host_check 'the pinned-places file-chooser adapter includes only its own and the front door' \
+    scripts/on-commit/1-rules/lib/check-lines.sh pinned-places-chooser-include \
+    "${pinned_chooser_files[@]}"
   host_check 'the pinned-places probe uses only the front door' \
     scripts/on-commit/1-rules/lib/check-lines.sh pinned-places-probe-include \
     "${pinned_probe_files[@]}"
@@ -750,7 +754,7 @@ check_rules() {
   host_check 'nothing outside the pinned-places bundle names it by path' \
     scripts/on-commit/1-rules/lib/check-lines.sh pinned-places-reach \
     "${pinned_outside_files[@]}"
-  host_check 'only the pins edge names the pinned-places library' \
+  host_check 'no app names the pinned-places library header' \
     scripts/on-commit/1-rules/lib/check-lines.sh pinned-places-include \
     "${files_config_files[@]}"
   host_check 'a config open names its own bundle'"'"'s app id' \

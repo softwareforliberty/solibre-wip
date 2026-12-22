@@ -1,12 +1,13 @@
 # The API pages of the pinned-places client library, built by `make docs` from
-# the checkout's top folder: every public declaration of pinned_places.h and
-# core/pin_types.h. Doxygen fails on a warning, so a public declaration with no
+# the checkout's top folder: every public declaration of pinned_places.h,
+# core/pin_types.h and file_chooser/pinned_places_store.h. Doxygen fails on a warning, so a public declaration with no
 # doc comment fails the build (config-service R77, pinned-folders R43). Only the
 # settings that differ from Doxygen's defaults are here.
 
 PROJECT_NAME           = "The pinned-places client library"
 INPUT                  = src/services/org.solibre.pinned-places/pinned_places.h \
-                         src/services/org.solibre.pinned-places/core/pin_types.h
+                         src/services/org.solibre.pinned-places/core/pin_types.h \
+                         src/services/org.solibre.pinned-places/file_chooser/pinned_places_store.h
 OUTPUT_DIRECTORY       = build/docs/org.solibre.pinned-places
 FILE_PATTERNS          = *.h
 JAVADOC_AUTOBRIEF      = YES

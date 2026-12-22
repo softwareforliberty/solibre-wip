@@ -2,13 +2,13 @@ Rule: Text Editor's main.cc names no sys/internal.h
 Fails with: ==> only the config edges name the config library failed (
 Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/applications/org.solibre.text-editor/main.cc b/src/applications/org.solibre.text-editor/main.cc
-index 5cc6e92b..87708075 100644
+index 305601b6..17a99930 100644
 --- a/src/applications/org.solibre.text-editor/main.cc
 +++ b/src/applications/org.solibre.text-editor/main.cc
 @@ -11,6 +11,7 @@
  #include <solibre/file-operations/system.h>
  #include "browse/sys/bundle_folder.h"
- #include "browse/sys/pinned_places_store.h"
+ #include "file_chooser/pinned_places_store.h"
 +#include "sys/internal.h"
  #include "run_text_editor.h"
  // jscpd:ignore-end

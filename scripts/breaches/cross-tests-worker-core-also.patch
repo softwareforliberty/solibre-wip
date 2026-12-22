@@ -2,11 +2,11 @@ Rule: The worker's core links no toolkit source
 Fails with: ==> the cross tests are built in one place failed (
 Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/Makefile b/Makefile
-index c69ab0c6..0eb579d6 100644
+index 4b6f7408..89e700d1 100644
 --- a/Makefile
 +++ b/Makefile
-@@ -795,7 +795,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
-         $(PINNED_PLACES_SRC_DIR)/sys/*.cc) $(PROTOGEN_DIR)/pins.cc
+@@ -854,7 +854,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
+         $(wildcard $(CONFIG_SRC_DIR)/core/*.cc $(CONFIG_SRC_DIR)/sys/*.cc)
      CXX_ALSO_display-drawing  := $(CXX_ALSO_KDL)
      CXX_ALSO_worker-core      = $(CXX_ALSO_KDL) \
 -        $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc

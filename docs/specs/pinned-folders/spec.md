@@ -282,6 +282,9 @@ bundle's docs) and the later file-chooser library.
   `unpin`, with files-app R19's enabling rules unchanged; a rename sends
   `follow` and a move to the Trash `drop` (files-app R20), and Files no
   longer rewrites the list itself.
+  Now: file-libraries R4, R11: the port is the file-chooser library's
+  `PinStore`, and the adapter that backs it is `PinnedPlacesStore`, in
+  `file_chooser/pinned_places_store.{h,cc}` of this bundle, not Files'.
 - **R37:** Every Files window's sidebar shows `Pinned()` and follows each
   change at once, Files' own and every other client's.
 - **R38:** Files watches the Pins client with config's loop watch helper,
@@ -289,7 +292,9 @@ bundle's docs) and the later file-chooser library.
   R31's wait with its `windows` synced wait to one deadline 1 second
   after opening, and again after `Run` returns, as config R11 says.
 - **R39:** Text Editor opens a Pins client with lead `text-editor: `,
-  watches it as R38 says and runs no wait. Each Save and Open window shows
+  watches it as R38 says and runs no wait.
+  Now: file-libraries R11: it opens the adapter of R36's note.
+  Each Save and Open window shows
   `Pinned()` when it opens and its sidebar follows each change while it is
   open.
 - **R40:** The config service lets `pinned-places`' uid use only the app
@@ -309,6 +314,10 @@ bundle's docs) and the later file-chooser library.
   an app of any file of the bundle but the client library's public
   header. Each rule has a breach patch in `scripts/breaches/` that it
   refuses.
+  Now: file-libraries R11: the client library has a second public header,
+  `file_chooser/pinned_places_store.h`, which Files and Text Editor may
+  include and which names only the header, the vocabulary and the
+  file-chooser library's port; an app names `pinned_places.h` nowhere.
 - **R50:** A gate rule refuses a config library open, in any source
   outside the config bundle, whose app id is another bundle's, telling a
   config open's app id from other uses of a bundle id (such as the
@@ -325,6 +334,9 @@ bundle's docs) and the later file-chooser library.
   update, the in-memory fallback, the ordering of R5, and that gone
   folders' pins and reordering wait for a later task. A `Doxyfile` builds
   the public header's API pages as config-service R77 says.
+  Now: file-libraries R11: `reference.md` also has `PinnedPlacesStore`'s
+  calls, `how-to.md` hands it to `FolderChooser`, and the `Doxyfile` builds
+  `file_chooser/pinned_places_store.h` too.
 - **R44:** `docs/adr/0029-*.md` records that a component reads and edits
   only its own app id's configs, and that state several components share
   gets a service that owns it; it cites config-service R43 as the gap,
@@ -571,3 +583,4 @@ None.
 | 2026-12-21 | Probe | Exit 3 when a wait ends with the Pins client not synced, rather than with no list received | Design: the probe uses the public `Synced()`, so a request left unanswered is also no service |
 | 2026-12-21 | R30 | A client with no descriptor works as R27 and R28 say and its wait runs to its deadline, instead of "as R32 says" | design-1 spec-reviewer-spec-3 1: R32 also reconnects, which such a client never does |
 | 2026-12-21 | R47 | Scene-workers' Schema files, Q4 and R2 gain `Now:` lines | design-1 project-docs-reviewer 1: the design adds the schema's `namespace` and moves the codec types to the service kit |
+| 2026-12-22 | R36, R39, R42, R43 | `Now: file-libraries` lines: the adapter is the bundle's `file_chooser/pinned_places_store.h`, a second public header apps may include; the docs cover it | file-libraries R11, build batch 3. |

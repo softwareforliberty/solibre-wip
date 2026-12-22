@@ -5,7 +5,7 @@
 // through `OpenAt`: the four requests that reach it, the refusals that map to
 // Files' own, the list and the listener of another client's change, and the
 // synced wait.
-#include "browse/sys/pinned_places_store.h"
+#include "file_chooser/pinned_places_store.h"
 
 #include <chrono>
 #include <filesystem>
@@ -30,7 +30,7 @@ using scripted::Described;
 using scripted::Greet;
 using scripted::ScriptedService;
 using solibre::filechooser::PinRefusal;
-using solibre::files::PinnedPlacesStore;
+using solibre::pinned_places::PinnedPlacesStore;
 using solibre::testing::Expect;
 using solibre::testing::ScratchTree;
 

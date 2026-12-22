@@ -1,5 +1,5 @@
-Rule: only the pins edge of Files names the pinned-places library header
-Fails with: ==> only the pins edge names the pinned-places library failed (
+Rule: no app file names the pinned-places library header
+Fails with: ==> no app names the pinned-places library header failed (
 Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/applications/org.solibre.text-editor/breach.cc b/src/applications/org.solibre.text-editor/breach.cc
 new file mode 100644

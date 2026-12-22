@@ -46,6 +46,27 @@ for an answer that differs from what you applied. It isn't called for your own
 `Pin`, `Unpin`, `Follow` or `Drop`: the call's result tells you the list changed,
 and `Pinned()` already shows it, so update your windows yourself.
 
+## Hand the list to the file chooser
+
+An app that shows the file chooser's sidebar opens a `PinnedPlacesStore`, the
+file-chooser library's `PinStore` over a `Pins` client, and hands it to
+`FolderChooser` and its windows, which read the list, show it and send each
+request through it. The store's listeners run inside `Dispatch()`, so the app
+watches `EventFd()` as above:
+
+```cpp
+#include "file_chooser/pinned_places_store.h"
+
+using solibre::pinned_places::PinnedPlacesStore;
+
+PinnedPlacesStore pins = PinnedPlacesStore::Open("notes: ");
+pins.AwaitSynced(std::chrono::steady_clock::now() + std::chrono::seconds(1));
+RunNotes(pins);   // takes the file chooser's PinStore &
+```
+
+The window code never names `Pins`: `Pin`, `Unpin`, `Follow` and `Drop` come
+back as `PinRefusal`, the chooser's own refusal.
+
 ## Wait at the start and at the exit
 
 An app that changes pins waits for the service at its start, so the first window

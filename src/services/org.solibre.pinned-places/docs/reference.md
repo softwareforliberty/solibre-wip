@@ -30,6 +30,28 @@ A `Pins` is move-only. Destroying it closes the connection without waiting;
 requests the service hasn't read are lost. It starts no thread and installs no
 signal handler.
 
+## PinnedPlacesStore
+
+The client library's second public header, for the apps that show a sidebar
+through the file-chooser library: Files and Text Editor.
+
+```cpp
+#include "file_chooser/pinned_places_store.h"   // namespace solibre::pinned_places
+```
+
+A `PinnedPlacesStore` is the file-chooser library's `PinStore` (its pins port)
+over a `Pins` client. It can't be copied or moved and is used from the thread of the event
+loop alone.
+
+| Call | Does |
+| --- | --- |
+| `PinnedPlacesStore::Open(lead)` | opens a client without waiting; never fails. `lead` begins the one line the client writes the first time the service is unreachable |
+| `PinnedPlacesStore::OpenAt(socket_path, lead)` | as `Open`, to the service at `socket_path`: the seam a test uses for a scripted service |
+| `Pinned()` | the list last received or asked for, in order: a plain read |
+| `Pin(path)`, `Unpin(path)`, `Follow(from, to)`, `Drop(path)` | as `Pins`', each giving `std::expected<bool, PinRefusal>`: `kFull` is `Refusal::kFull` and `kInvalidPath` is `Refusal::kInvalidPath` |
+| `OnChanged(listener)` | adds a listener, called in the order added, inside `Dispatch` only, with no argument, each time the list changes other than by this store's own request, as `Pins::OnChange` |
+| `Dispatch()`, `Synced()`, `EventFd()`, `AwaitSynced(deadline)` | as `Pins`' |
+
 ## Requests
 
 | Request | Takes | Does | Refused |

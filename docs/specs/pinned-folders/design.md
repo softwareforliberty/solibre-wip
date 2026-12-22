@@ -314,6 +314,10 @@ across config service restarts; a socket beneath it is covered at connect.
   - `browse/sys/pinned_places_store.{h,cc}`: `PinnedPlacesStore final : PinStore`, over
     `pinned_places::Pins`: `Open(lead)`, `OpenAt(socket_path, lead)`,
     `Dispatch()`, `Synced()`, `EventFd()`, `AwaitSynced()`.
+    Now: file-libraries R11: it is `solibre::pinned_places::PinnedPlacesStore`
+    in `<P>/file_chooser/pinned_places_store.{h,cc}`, a `filechooser::PinStore`,
+    built into `libpinnedplaces.a`, and its test is
+    `<P>/tests/file_chooser/test_pinned_places_store.cc`.
   - `files_main.cc`: `Start` sets `pins_.OnChanged` to `PinsChanged()` then
     `UpdateMenus()` (R37). `main.cc` opens `PinnedPlacesStore::Open("files: ")`,
     passes it to `RunBetweenConfigWaits` with the windows config (R38), and
@@ -567,6 +571,10 @@ bundle's folders, unless it says otherwise.
   over Files' and Text Editor's files: `pinned_places.h` only in
   `browse/sys/pinned_places_store.cc` and `tests/browse/test_pinned_places_store.cc`.
   Breach: `"pinned_places.h"` in Text Editor's `main.cc`.
+  Now: file-libraries R11: `pinned_places.h` in no app file; the adapter
+  `<P>/file_chooser/` is checked by `pinned-places-chooser-include`, and
+  `app_denied`'s pinned-places list lets Files and Text Editor name
+  `"file_chooser/pinned_places_store.h"` alone.
 - **A config open names its own app id (R50, ADR 0029):** `config-app-id`
   over every C and C++ file under `src/` outside the config bundle that
   includes `config.h` or names `solibre::config` (as every alias, `using`
@@ -611,3 +619,4 @@ bundle's folders, unless it says otherwise.
 | 2026-12-21 | Service edges | The sandbox's `socket` is limited to `AF_UNIX` by an argument rule | rebuild-1 security-reviewer 1 |
 | 2026-12-21 | Service edges, Testing | `StoredList` is a port in `service/sys/stored_list.h`, and `ConfigList` moves to `service/config/config_list.{h,cc}`, so the integration kind links neither the config library nor its files; its test double is a file and a pipe | The config bundle's `core/` and `sys/` file names (`backoff.h`, `engine.h`) are this bundle's too, so no test kind can compile both. The real library's reconnect, sync and edit events are proved by the smoke test's `pinned places reconnect` row (R20, R11). The service's rule on `service/` includes allows `service/config/` |
 | 2026-12-21 | ClientSession, Hub, Client engine | The code's interfaces differ from the lines above: `ClientSession::Received(ServiceEvent, now)` gives whether the message fit the conversation and `Lost(now)` takes a `Loss`; `Hub` has `Received(conn, const Inbound &, now)` and `SendFailed` where the design has `Packet`, `Flushed` and `HungUp`; the ports' packet type is `Inbound`. A truncated message or one with descriptors is a message that doesn't decode (R34). | rebuild-1 architecture-reviewer 3, bug-reviewer 2 |
+| 2026-12-22 | Files and Text Editor wiring, Boundary rules | `Now:` lines: `PinnedPlacesStore` lives in `<P>/file_chooser/`; no app names `pinned_places.h`; the chooser adapter has its own include rule | file-libraries R11, build batch 3. |

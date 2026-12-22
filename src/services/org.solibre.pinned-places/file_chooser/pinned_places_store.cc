@@ -1,4 +1,4 @@
-#include "pinned_places_store.h"
+#include "file_chooser/pinned_places_store.h"
 
 #include <chrono>
 #include <expected>
@@ -12,19 +12,17 @@
 #include <solibre/file-chooser/pins_port.h>
 #include "pinned_places.h"
 
-namespace solibre::files {
-
-namespace pp = solibre::pinned_places;
+namespace solibre::pinned_places {
 
 namespace {
 
 // The library's refusal as Files' own.
 std::expected<bool, filechooser::PinRefusal> Mapped(
-    const std::expected<bool, pp::Refusal> &answer) {
+    const std::expected<bool, Refusal> &answer) {
   if (answer.has_value()) {
     return *answer;
   }
-  return std::unexpected(answer.error() == pp::Refusal::kFull
+  return std::unexpected(answer.error() == Refusal::kFull
                              ? filechooser::PinRefusal::kFull
                              : filechooser::PinRefusal::kInvalidPath);
 }
@@ -33,14 +31,14 @@ std::expected<bool, filechooser::PinRefusal> Mapped(
 
 class PinnedPlacesStore::Impl {
  public:
-  Impl(std::string_view lead, const pp::Options &options)
-      : pins_(pp::Pins::Open(lead, options)) {}
+  Impl(std::string_view lead, const Options &options)
+      : pins_(Pins::Open(lead, options)) {}
 
-  [[nodiscard]] pp::Pins &Held() { return pins_; }
-  [[nodiscard]] const pp::Pins &Held() const { return pins_; }
+  [[nodiscard]] Pins &Held() { return pins_; }
+  [[nodiscard]] const Pins &Held() const { return pins_; }
 
  private:
-  pp::Pins pins_;
+  Pins pins_;
 };
 
 PinnedPlacesStore::PinnedPlacesStore(std::unique_ptr<Impl> impl)
@@ -49,13 +47,13 @@ PinnedPlacesStore::PinnedPlacesStore(std::unique_ptr<Impl> impl)
 PinnedPlacesStore::~PinnedPlacesStore() = default;
 
 PinnedPlacesStore PinnedPlacesStore::Open(std::string_view lead) {
-  return PinnedPlacesStore(std::make_unique<Impl>(lead, pp::Options{}));
+  return PinnedPlacesStore(std::make_unique<Impl>(lead, Options{}));
 }
 
 PinnedPlacesStore PinnedPlacesStore::OpenAt(std::string_view socket_path,
                                             std::string_view lead) {
   return PinnedPlacesStore(
-      std::make_unique<Impl>(lead, pp::Options{.socket_path = socket_path}));
+      std::make_unique<Impl>(lead, Options{.socket_path = socket_path}));
 }
 
 const std::vector<std::string> &PinnedPlacesStore::Pinned() const {
@@ -98,4 +96,4 @@ void PinnedPlacesStore::AwaitSynced(
   impl_->Held().AwaitSynced(deadline);
 }
 
-}  // namespace solibre::files
+}  // namespace solibre::pinned_places

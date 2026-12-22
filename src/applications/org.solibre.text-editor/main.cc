@@ -10,7 +10,7 @@
 
 #include <solibre/file-operations/system.h>
 #include "browse/sys/bundle_folder.h"
-#include "browse/sys/pinned_places_store.h"
+#include "file_chooser/pinned_places_store.h"
 #include "run_text_editor.h"
 // jscpd:ignore-end
 
@@ -20,8 +20,8 @@ int main() {
   solibre::fileoperations::SysFolders folders;
   // The pinned folders of the pinned-places service, which this app never waits
   // for and only reads: the loop watches its descriptor.
-  solibre::files::PinnedPlacesStore pins =
-      solibre::files::PinnedPlacesStore::Open("text-editor: ");
+  solibre::pinned_places::PinnedPlacesStore pins =
+      solibre::pinned_places::PinnedPlacesStore::Open("text-editor: ");
   return solibre::texteditor::RunTextEditor(
       application, files, folders, pins,
       {.name = "pinned-places",

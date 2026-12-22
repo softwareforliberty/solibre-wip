@@ -40,6 +40,7 @@
 #            pinned-places-include|config-app-id|
 #            pinned-places-public-include|pinned-places-client-escape|
 #            pinned-places-probe-include|pinned-places-service-escape|
+#            pinned-places-chooser-include|
 #            file-operations-no-toolkit|file-chooser-no-services|
 #            library-core-include|file-chooser-views-include|
 #            library-public-include
@@ -84,7 +85,8 @@ USAGE+=$'|\n\tservice-path|service-line|make-reader-entry|'
 USAGE+=$'pinned-places-core-include|pinned-places-reach|'
 USAGE+=$'\n\tpinned-places-include|config-app-id|'
 USAGE+=$'pinned-places-public-include|\n\tpinned-places-client-escape|'
-USAGE+=$'pinned-places-probe-include|pinned-places-service-escape'
+USAGE+=$'pinned-places-probe-include|pinned-places-service-escape|'
+USAGE+=$'\n\tpinned-places-chooser-include'
 USAGE+=$'|\n\tfile-operations-no-toolkit|file-chooser-no-services|'
 USAGE+=$'library-core-include|file-chooser-views-include|'
 USAGE+=$'library-public-include'
@@ -583,7 +585,8 @@ rule_regex() {
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"][^>"]*'
       printf 'org\\.solibre\\.pinned-places/'
       ;;
-    # Only the pins edge of Files names the client library's header (R42).
+    # No app file names the client library's header: the adapter in
+    # file_chooser/ is the apps' door (R42, file-libraries R11).
     pinned-places-include)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"]'
       printf '([^>"]*/)?pinned_places\\.h[>"]'
@@ -601,6 +604,12 @@ rule_regex() {
       ;;
     pinned-places-probe-include)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"'
+      ;;
+    # The file-chooser adapter names standard headers, its own folder's, the
+    # front door, the vocabulary and the library's port (file-libraries R11):
+    # any include, less what rule_allowed lets through.
+    pinned-places-chooser-include)
+      printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"]'
       ;;
     # The file-operations library names no toolkit header (file-libraries R2,
     # R23): an include of one, by its public name or by a path into its folder.
@@ -694,15 +703,11 @@ rule_allowed() {
       esac
       printf ')'
       ;;
-    # Files' pins edge and its test.
-    pinned-places-include)
-      case "$2" in
-        */browse/sys/pinned_places_store.cc | \
-          */tests/browse/test_pinned_places_store.cc)
-          printf 'include[[:space:]]+[<"]([^>"]*/)?pinned_places\\.h[>"]'
-          ;;
-        *) ;;
-      esac
+    # The front door and the vocabulary header, the library's port, the
+    # bundle's own file_chooser/ and a standard name.
+    pinned-places-chooser-include)
+      printf 'include[[:space:]]+(<[a-z0-9_]+>|"[^"/]*"|"core/pin_types\\.h"'
+      printf '|"file_chooser/[^"/]*"|<solibre/file-chooser/pins_port\\.h>)'
       ;;
     # The vocabulary header, and a standard name.
     pinned-places-public-include)
@@ -1199,7 +1204,7 @@ app_allowed() {
   local fo='<solibre/file-operations/[^>]*>' fc='<solibre/file-chooser/[^>]*>'
   local browse='"browse/(folder_chooser|folder_view|list_selection|path_bar)\.h"'
   local folders='"browse/sys/bundle_folder\.h"'
-  local browse_sys='"browse/sys/(bundle_folder|pinned_places_store)\.h"'
+  local browse_sys='"(browse/sys/bundle_folder|file_chooser/pinned_places_store)\.h"'
   case "$1" in
     */org.solibre.system-settings/*)
       case "$1" in
@@ -1354,7 +1359,8 @@ worker_core_denied() {
 # the pinned-places bundle (pinned-folders R42): every header of its service/
 # and probe/ folders, the generated protocol header, and each header of its
 # core/ and sys/ folders by name, listed from git as worker_core_denied lists
-# the worker's. Only pinned_places.h is the library's front door.
+# the worker's. Only pinned_places.h and file_chooser/pinned_places_store.h are
+# the library's doors, and apps name the second alone.
 pinned_places_denied() {
   local names
   printf '|"(service|probe)/[^"]*"|"protocol/pins\\.h"'
@@ -1362,6 +1368,12 @@ pinned_places_denied() {
     'src/services/org.solibre.pinned-places/sys/*.h' \
     | sed -e 's|.*/||' -e 's|[.]|\\.|g' | sort -u | paste -sd '|' - || true)"
   [[ -z "${names}" ]] || printf '|"(core|sys)/(%s)"' "${names}"
+  # The client library's second public header is the adapter's; no other
+  # header of file_chooser/ is public (file-libraries R11).
+  names="$(git ls-files 'src/services/org.solibre.pinned-places/file_chooser/*.h' \
+    | sed -e 's|.*/||' -e 's|[.]|\\.|g' | grep -vxF 'pinned_places_store\.h' \
+    | sort -u | paste -sd '|' - || true)"
+  [[ -z "${names}" ]] || printf '|"file_chooser/(%s)"' "${names}"
 }
 
 # Prints the regex of the includes of a file of the config library or the

@@ -11,8 +11,8 @@
 
 #include <solibre/file-operations/places.h>
 #include <solibre/file-operations/system.h>
-#include "browse/sys/pinned_places_store.h"
 #include "config_watch.h"
+#include "file_chooser/pinned_places_store.h"
 #include "files_main.h"
 #include "run_files.h"
 #include "sys/windows_config.h"
@@ -27,7 +27,7 @@ constexpr std::chrono::milliseconds kAwait{1000};
 
 int main() {
   using solibre::files::ConfigWindows;
-  using solibre::files::PinnedPlacesStore;
+  using solibre::pinned_places::PinnedPlacesStore;
   solibre::toolkit::Application application;
   solibre::fileoperations::SysFolders folders;
   solibre::fileoperations::SysClock clock;

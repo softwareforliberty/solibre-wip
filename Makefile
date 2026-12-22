@@ -453,6 +453,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         probe/core probe/sys integration
     CXX_LAYERS_pinned-places-core := core
     CXX_LAYERS_pinned-places-sys := core sys
+    # The file-chooser adapter over the library, tested from
+    # <bundle>/tests/file_chooser/ (file-libraries R11).
+    CXX_LAYERS_pinned-places-file-chooser := core sys file_chooser
     CXX_LAYERS_pinned-places-service-core := core service/core
     CXX_LAYERS_pinned-places-probe := core probe/core
     CXX_LAYERS_pinned-places-integration := core sys service/core service/sys \
@@ -599,6 +602,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_config-integration := $(CONFIG_BUNDLE)
     CXX_BUNDLE_pinned-places-core := $(PINNED_PLACES_BUNDLE)
     CXX_BUNDLE_pinned-places-sys := $(PINNED_PLACES_BUNDLE)
+    CXX_BUNDLE_pinned-places-file-chooser := $(PINNED_PLACES_BUNDLE)
     CXX_BUNDLE_pinned-places-service-core := $(PINNED_PLACES_BUNDLE)
     CXX_BUNDLE_pinned-places-probe := $(PINNED_PLACES_BUNDLE)
     CXX_BUNDLE_pinned-places-integration := $(PINNED_PLACES_BUNDLE)
@@ -661,7 +665,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         file-operations-core file-operations-sys file-chooser-core \
         files-core files-browse \
         files-sys files-render
-    CXX_TEST_KINDS += pinned-places-core pinned-places-sys pinned-places-service-core \
+    CXX_TEST_KINDS += pinned-places-core pinned-places-sys pinned-places-file-chooser \
+        pinned-places-service-core \
         pinned-places-probe pinned-places-integration pinned-places-sandboxed
     CXX_TEST_KINDS += text-editor-core text-editor-render \
         spreadsheet-core spreadsheet-render spreadsheet-grid-loop \
@@ -677,9 +682,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # socket's name and, to link, the library's, the generated codec's and the
     # service kit's files.
     CXX_INCLUDES_files-browse := -I$(FILES_SRC_DIR)/browse \
-        $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) \
-        -I$(PINNED_PLACES_SRC_DIR) \
-        -DSOLIBRE_PINNED_PLACES_BUNDLE='"$(PINNED_PLACES_BUNDLE)"'
+        $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES)
     CXX_LIBS_files-browse     = $(FILE_CHOOSER_NATIVE_LIBS)
     CXX_DEPS_files-browse     = $(FILE_CHOOSER_NATIVE_DEPS)
     # Files' system layer names its pure layer's files from Files' folder, and
@@ -803,6 +806,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         -DSOLIBRE_PINNED_PLACES_BUNDLE='"$(PINNED_PLACES_BUNDLE)"'
     CXX_ALSO_pinned-places-sys = $(PROTOGEN_DIR)/pins.cc \
         $(wildcard $(SERVICE_KIT_SRC_DIR)/kit/*.cc)
+    # The adapter implements the file-chooser library's pin port.
+    CXX_INCLUDES_pinned-places-file-chooser := \
+        $(CXX_INCLUDES_pinned-places-sys) $(FILE_CHOOSER_INCLUDES)
+    CXX_ALSO_pinned-places-file-chooser = $(CXX_ALSO_pinned-places-sys)
     CXX_ALSO_pinned-places-service-core = $(PROTOGEN_DIR)/pins.cc
     CXX_ALSO_pinned-places-probe = $(PROTOGEN_DIR)/pins.cc
     # The service's loop runs against a stored list the test controls, so the
@@ -845,9 +852,6 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_ALSO_file-operations-sys := $(CXX_ALSO_KDL)
     CXX_ALSO_files-sys        := $(CXX_ALSO_KDL) $(wildcard $(SERVICE_KIT_SRC_DIR)/kit/*.cc) \
         $(wildcard $(CONFIG_SRC_DIR)/core/*.cc $(CONFIG_SRC_DIR)/sys/*.cc)
-    CXX_ALSO_files-browse     := $(wildcard $(SERVICE_KIT_SRC_DIR)/kit/*.cc) \
-        $(wildcard $(PINNED_PLACES_SRC_DIR)/core/*.cc \
-        $(PINNED_PLACES_SRC_DIR)/sys/*.cc) $(PROTOGEN_DIR)/pins.cc
     CXX_ALSO_display-drawing  := $(CXX_ALSO_KDL)
     CXX_ALSO_worker-core      = $(CXX_ALSO_KDL) \
         $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc
@@ -2943,11 +2947,13 @@ src=$$1 cc=$$2 cxx=$$3; shift 3; cmake -G Ninja -S "$$src/runtimes" -B "$$STORE_
     PINNED_PLACES_WORK    := $(OBJ)/pinned-places
     PINNED_PLACES_LIB     := $(PINNED_PLACES_WORK)/libpinnedplaces.a
     PINNED_PLACES_SOURCES := $(wildcard $(PINNED_PLACES_SRC_DIR)/core/*.cc \
-        $(PINNED_PLACES_SRC_DIR)/sys/*.cc)
+        $(PINNED_PLACES_SRC_DIR)/sys/*.cc \
+        $(PINNED_PLACES_SRC_DIR)/file_chooser/*.cc)
     PINNED_PLACES_OBJECTS := $(patsubst $(PINNED_PLACES_SRC_DIR)/%.cc,$(PINNED_PLACES_WORK)/%.key,\
         $(PINNED_PLACES_SOURCES)) \
         $(addprefix $(PINNED_PLACES_WORK)/protocol/,$(addsuffix .key,$(PINNED_PLACES_PROTOCOLS)))
     PINNED_PLACES_CXXFLAGS := -I$(PINNED_PLACES_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) \
+        $(FILE_CHOOSER_INCLUDES) $(FILE_OPERATIONS_INCLUDES) \
         -I$(OBJ)/include -I$(PROTOGEN_OUT) \
         -DSOLIBRE_PINNED_PLACES_BUNDLE='"$(PINNED_PLACES_BUNDLE)"' \
         -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"'
@@ -4967,15 +4973,13 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
         $(FILE_CHOOSER_BUNDLE) $(LIBCXX_BUNDLE)
     SPREADSHEET_SOURCES  := $(wildcard $(SPREADSHEET_SRC_DIR)/*.cc \
         $(SPREADSHEET_SRC_DIR)/core/*.cc $(SPREADSHEET_SRC_DIR)/sys/*.cc)
-    # Files' pinned_places_store.cc reaches the pinned-places service;
-    # Spreadsheet shows no pins (pinned-folders R41), so it leaves that file out
-    # and links no client library.
+    # Spreadsheet shows no pins (pinned-folders R41), so it links no client
+    # library.
     SPREADSHEET_OBJECTS  := $(patsubst $(SPREADSHEET_SRC_DIR)/%.cc,$(SPREADSHEET_WORK)/%.key,\
         $(SPREADSHEET_SOURCES)) \
-        $(patsubst $(FILES_SRC_DIR)/%.cc,$(FILES_WORK)/%.key,$(filter-out \
-        %/pinned_places_store.cc,$(wildcard \
+        $(patsubst $(FILES_SRC_DIR)/%.cc,$(FILES_WORK)/%.key,$(wildcard \
         $(FILES_SRC_DIR)/browse/*.cc \
-        $(FILES_SRC_DIR)/browse/sys/*.cc)))
+        $(FILES_SRC_DIR)/browse/sys/*.cc))
     SPREADSHEET_CXXFLAGS := -I$(SPREADSHEET_SRC_DIR) -I$(FILES_SRC_DIR) \
         -I$(FILES_SRC_DIR)/browse -I$(TOOLKIT_SRC_DIR)/include \
         $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) -I$(OBJ)/include
