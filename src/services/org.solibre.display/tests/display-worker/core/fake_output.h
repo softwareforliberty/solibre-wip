@@ -96,12 +96,21 @@ class FakeWorkerOutput final : public WorkerOutput {
     return fake_shaper_.RunCalls().size();
   }
 
+  /// Every `window` message the core channel took, in order, as sent, which
+  /// a test gives to the encoder as the real port does.
+  [[nodiscard]] const std::vector<protocol::worker::Window> &SentWindows()
+      const {
+    return windows_;
+  }
   /// The core channel takes this many more menu messages, then is full: -1
   /// for as many as are sent. Every other message is taken.
   void SetCoreRoom(int messages) { core_room_ = messages; }
   bool ToCore(const ToCoreMessage &message) override {
     if (const auto *frame = std::get_if<protocol::worker::Frame>(&message)) {
       last_draw_time_ = frame->draw_time;
+    }
+    if (const auto *window = std::get_if<protocol::worker::Window>(&message)) {
+      windows_.push_back(*window);
     }
     if (IsMenuMessage(message)) {
       if (core_room_ == 0) {
@@ -632,6 +641,7 @@ class FakeWorkerOutput final : public WorkerOutput {
   }
 
   std::vector<std::string> log_;
+  std::vector<protocol::worker::Window> windows_;
   std::string text_ = SampleThemeText();
   std::shared_ptr<const std::string> area_text_ =
       std::make_shared<const std::string>();

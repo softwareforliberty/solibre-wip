@@ -1985,9 +1985,20 @@ std::expected<void, std::string> SceneTrees::CreatePopUp(WindowId id,
   if (const auto room = scene::CheckWindowCount(pending_.size()); !room) {
     return Broke(room.error());
   }
-  Window window{
-      "", Tree(0, 0), 0,  0, false, protocol::app::WindowKind::kNormal,
-      x,  y,          -1, 0, owner};
+  // The worker protocol's least minimum, which the encoder takes; the core
+  // keeps a pop-up at its own size, so a menu smaller than this is still shown
+  // at the size its items need.
+  Window window{"",
+                Tree(0, 0),
+                scene::kMinWindowSide,
+                scene::kMinWindowSide,
+                false,
+                protocol::app::WindowKind::kNormal,
+                x,
+                y,
+                -1,
+                0,
+                owner};
   window.pop_up = true;
   window.built = true;
   pending_.emplace(id, Pending{std::move(window), false, {}, {}, {}, {}, {}});

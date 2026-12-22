@@ -2729,6 +2729,70 @@ void TestAPopUpAtAPointIsAtThePoint() {
   Expect(LoggedPart(rig.output, " pop-up at 12,34 buttons 0 owner 1"));
 }
 
+// Whether the encoder takes every `window` message the core channel took, as
+// the real port sends only those on.
+bool EveryWindowEncodes(const FakeWorkerOutput &output) {
+  return std::ranges::all_of(
+      output.SentWindows(),
+      [](const worker::Window &window) { return Encode(window).has_value(); });
+}
+
+// Covers: debug-popup-kills-worker R1, R3: a pop-up's window message is one
+// the encoder takes, and its size is the one its items need, not the
+// protocol's least.
+void TestAPopUpsWindowMessageIsOneTheEncoderTakes() {
+  Rig rig;
+  FocusedOwner(rig);
+  Apply(rig.worker, app::OpenPopUp{5, 1, -1, 12, 34, {{7, "Copy", true, ""}}});
+  Expect(LoggedPart(rig.output, "core window 5 \"\" "));
+  Expect(EveryWindowEncodes(rig.output));
+  const worker::Window &popup = rig.output.SentWindows().back();
+  Expect(popup.window == 5);
+  Expect(popup.height < 64);
+}
+
+// Covers: debug-popup-kills-worker R2: a pop-up below a button is one the
+// encoder takes too.
+void TestAPopUpBelowAButtonIsOneTheEncoderTakes() {
+  Rig rig;
+  FocusedOwner(rig);
+  Apply(rig.worker, PopUpBelow(5, 1, 6));
+  Expect(rig.output.Count("core window 5") == 1);
+  Expect(EveryWindowEncodes(rig.output));
+}
+
+// Covers: debug-popup-kills-worker R5: a pop-up opened and closed 5 times
+// keeps the worker, and each of its windows is one the encoder takes.
+void TestAPopUpOpenedAndClosedFiveTimesKeepsTheWorker() {
+  Rig rig;
+  FocusedOwner(rig);
+  for (std::uint32_t pop_up = 5; pop_up < 10; ++pop_up) {
+    Apply(rig.worker, PopUpBelow(pop_up, 1, 6));
+    Expect(rig.worker.OnCore(worker::Close{pop_up}).has_value());
+  }
+  Expect(rig.output.Count("core window ") == 5);
+  Expect(rig.output.Count("core window-gone ") == 5);
+  Expect(rig.output.Count("exit") == 0);
+  Expect(EveryWindowEncodes(rig.output));
+}
+
+// Covers: debug-popup-kills-worker R4: a pop-up below a widget above the
+// window's top opens at the top, and its window message is one the encoder
+// takes.
+void TestAPopUpBelowAWidgetAboveTheTopOpensAtTheTop() {
+  Rig rig;
+  FocusedOwner(rig);
+  Apply(rig.worker, Added(8, app::NodeKind::kButton));
+  auto button = Placed<app::SetButton>(8, 12, -40, 30, 20);
+  button.enabled = true;
+  Apply(rig.worker, button);
+  Apply(rig.worker, app::Commit{});
+  rig.output.ForgetLog();
+  Apply(rig.worker, PopUpBelow(5, 1, 8));
+  Expect(LoggedPart(rig.output, " pop-up at 12,0 buttons 0 owner 1"));
+  Expect(EveryWindowEncodes(rig.output));
+}
+
 // Covers: toolkit-parts R26: a pop-up shown while its owner has not the
 // keyboard focus is closed at once, answering none, and shows nothing.
 void TestAPopUpOfAWindowWithoutTheFocusAnswersNoneAtOnce() {
@@ -3111,6 +3175,10 @@ int main() {
   TestAnUndoTextOrTextBreakOfNoFieldIsAProtocolError();
   TestAPopUpIsPlacedBelowItsAnchorAndOwnedByItsWindow();
   TestAPopUpAtAPointIsAtThePoint();
+  TestAPopUpsWindowMessageIsOneTheEncoderTakes();
+  TestAPopUpBelowAButtonIsOneTheEncoderTakes();
+  TestAPopUpOpenedAndClosedFiveTimesKeepsTheWorker();
+  TestAPopUpBelowAWidgetAboveTheTopOpensAtTheTop();
   TestAPopUpOfAWindowWithoutTheFocusAnswersNoneAtOnce();
   TestASecondPopUpClosesTheFirstAnsweringNone();
   TestAClickOnAnItemAnswersItAndClosesThePopUp();

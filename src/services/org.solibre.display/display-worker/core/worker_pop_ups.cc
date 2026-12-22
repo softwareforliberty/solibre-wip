@@ -1,6 +1,7 @@
 // The worker's pop-up menus (toolkit-parts R24 to R27): an app's pop-up, which
 // the worker builds, answers and closes, and the picks and Escape of the
 // desktop's `menu` windows, which it only reports.
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <expected>
@@ -98,8 +99,11 @@ std::expected<std::pair<int, int>, std::string> Worker::AnchorPlace(
   if (const auto fits = scene::CheckAnchor(box.has_value()); !fits || !box) {
     return Refused(scene::Rule::kAnchorNotANode);
   }
-  return std::pair{static_cast<int>(std::lround(box->x)),
-                   static_cast<int>(std::lround(box->y + box->height))};
+  // A widget above or left of the window's content, such as one scrolled out
+  // of view, puts the pop-up at that edge: the protocol has no place below 0.
+  return std::pair{
+      std::max(static_cast<int>(std::lround(box->x)), 0),
+      std::max(static_cast<int>(std::lround(box->y + box->height)), 0)};
 }
 
 // Closes the app's pop-up, which is open, and answers `answer` when given
