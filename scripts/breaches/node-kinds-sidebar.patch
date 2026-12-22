@@ -1,0 +1,15 @@
+Rule: the worker's node kinds are the thirteen, box to grid, choice and divider
+Fails with: ==> the worker has the thirteen node kinds and no other failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/services/org.solibre.display/protocol/app.kdl b/src/services/org.solibre.display/protocol/app.kdl
+index 1b4dc1e5..4d964b6e 100644
+--- a/src/services/org.solibre.display/protocol/app.kdl
++++ b/src/services/org.solibre.display/protocol/app.kdl
+@@ -15,6 +15,7 @@ interface "app" version=8 max-size=16384 {
+     value "text-area" 8
+     value "switch" 9
+     value "grid" 10
++    value "sidebar" 13
+   }
+   enum "cell-kind" {
+     value "start" 0

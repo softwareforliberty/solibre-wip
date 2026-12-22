@@ -716,6 +716,9 @@ check_rules() {
     scripts/on-commit/1-rules/lib/check-lines.sh unicode-include "${unicode_files[@]}"
   host_check 'toolkit public headers are self-contained' \
     scripts/on-commit/1-rules/lib/check-lines.sh toolkit-public-include "${toolkit_public_files[@]}"
+  host_check 'the worker has the thirteen node kinds and no other' \
+    scripts/on-commit/1-rules/lib/check-lines.sh node-kinds \
+    "${DISPLAY_DIR}/protocol/app.kdl"
   host_check 'toolkit layers include only what their layer allows' \
     scripts/on-commit/1-rules/lib/check-lines.sh toolkit-escape "${toolkit_layer_files[@]}"
   host_check 'the apps use only the public toolkit API' \

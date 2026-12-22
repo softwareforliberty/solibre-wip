@@ -326,14 +326,14 @@ check_app_links() {
 }
 
 # Prints the libraries a bundle may link, one a line, or nothing when the
-# bundle has no list of its own. Spreadsheet and Text Editor link the C++
-# runtime, the toolkit and the two file libraries; the file-operations library
-# links the C++ runtime alone and the file-chooser library also the toolkit
-# and file-operations; the pinned-places service and probe link the C++
-# runtime alone (musl is the system's own, never a link).
+# bundle has no list of its own. The demo, Spreadsheet and Text Editor link
+# the C++ runtime, the toolkit and the two file libraries; the
+# file-operations library links the C++ runtime alone and the file-chooser
+# library also the toolkit and file-operations; the pinned-places service and
+# probe link the C++ runtime alone (musl is the system's own, never a link).
 allowed_links() {
   case "$1" in
-    org.solibre.spreadsheet | org.solibre.text-editor)
+    org.solibre.demo | org.solibre.spreadsheet | org.solibre.text-editor)
       printf '%s\n' org.llvm.libcxx org.solibre.toolkit \
         org.solibre.file-operations org.solibre.file-chooser
       ;;

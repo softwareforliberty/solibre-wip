@@ -19,7 +19,7 @@
 #            config-public-include|config-client-escape|config-registry-wire|
 #            config-service-escape|kit-escape|config-path-io|config-lib-kdl|
 #            config-client-files|scene-include|unicode-include|
-#            toolkit-public-include|toolkit-escape|app-include|
+#            toolkit-public-include|toolkit-escape|app-include|node-kinds|
 #            toolkit-below|unique-fd-copies|app-modifiers|
 #            window-kind-frame|cross-tests|
 #            files-config-include|files-kdl-include|
@@ -67,7 +67,8 @@ USAGE+=$'config-service-core-include|config-public-include|\n\t'
 USAGE+=$'config-client-escape|config-registry-wire|config-service-escape|'
 USAGE+=$'kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|'
 USAGE+=$'\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|'
-USAGE+=$'\n\ttoolkit-below|unique-fd-copies|app-modifiers|window-kind-frame|'
+USAGE+=$'node-kinds|\n\ttoolkit-below|unique-fd-copies|app-modifiers|'
+USAGE+=$'window-kind-frame|'
 USAGE+=$'cross-tests|'
 USAGE+=$'\n\tfiles-config-include|files-kdl-include|'
 USAGE+=$'\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure'
@@ -354,6 +355,13 @@ rule_regex() {
     files-kdl-include)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"]'
       printf '([^>"]*/)?kdl\\.h[>"]'
+      ;;
+    # The worker's node kinds are the thirteen (toolkit-showcase, ADR 0032):
+    # the names a `value` of the `node-kind` enum may hold, which node_kinds
+    # reads.
+    node-kinds)
+      printf 'box|text|surface|region|button|field|scroll|list|text-area'
+      printf '|switch|grid|choice|divider'
       ;;
     # Only the worker's Unicode edge includes the headers of libunibreak and
     # SheenBidi, in a path or not.
@@ -1170,6 +1178,12 @@ toolkit_allowed() {
   local core='"scene/[^"/]*"|"protocol/app\.h"'
   core+='|<solibre/toolkit/(error|memory|modifiers|stock_icon|types)\.h>'
   case "$1" in
+    # The sidebar's cores are pure (toolkit-showcase design, Boundary rules):
+    # standard headers and core/ alone, not the scene and protocol headers
+    # the rest of core/ may name.
+    */core/sidebar_rows* | */core/sidebar_modes*)
+      printf 'include[[:space:]]+("core/[^"/]*")'
+      ;;
     */core/*) printf 'include[[:space:]]+(%s)' "${core}" ;;
     */api/*)
       printf 'include[[:space:]]+("core/[^"/]*"|<solibre/toolkit/[^>/]*>)'
@@ -1239,6 +1253,23 @@ app_allowed() {
     */main.cc)
       printf 'include[[:space:]]+(%s|%s|%s|"(core|sys)/[^"/]*"|%s|%s|%s)' \
         "${std}" "${own}" "${toolkit}" "${pins_store}" "${fo}" "${fc}"
+      ;;
+    */org.solibre.demo/*)
+      # The demo's other files name the toolkit's public headers and core/;
+      # its window and pages also pages/; its run alone the two libraries'
+      # entry headers it opens a chooser and a file operation with
+      # (toolkit-showcase design, Boundary rules).
+      printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*"' "${std}" "${own}" \
+        "${toolkit}"
+      case "$1" in
+        */demo_window.* | */pages/*) printf '|"pages/[^"/]*"' ;;
+        */run_demo.*)
+          printf '|<solibre/file-chooser/folder_chooser\\.h>'
+          printf '|<solibre/file-operations/ports\\.h>'
+          ;;
+        *) ;;
+      esac
+      printf ')'
       ;;
     */org.solibre.text-editor/*)
       # The libraries' entry headers only in its run (R61).
@@ -1576,6 +1607,36 @@ service_lines() {
   ' "$@"
 }
 
+# Prints each `value` of an enum "node-kind" block in the given KDL files whose
+# name is none of the thirteen kinds, as `<file>:<line>:<text>`, and fails with
+# status 1 when it prints one and 0 when it prints none (toolkit-showcase
+# design, Boundary rules). Other enums' values are not read.
+node_kinds() {
+  local file
+  for file in "$@"; do
+    [[ -f "${file}" && -r "${file}" ]] || {
+      printf '%s: cannot read %s\n' "${0##*/}" "${file}" >&2
+      return 2
+    }
+  done
+  ((${#} > 0)) || return 0
+  LC_ALL=C awk -v kinds="^($(rule_regex node-kinds))$" '
+    FNR == 1 { inside = 0 }
+    /^[[:space:]]*enum[[:space:]]+"node-kind"/ { inside = 1; next }
+    inside && /^[[:space:]]*}/ { inside = 0; next }
+    inside && match($0, /^[[:space:]]*value[[:space:]]+"[^"]*"/) {
+      name = substr($0, RSTART, RLENGTH)
+      sub(/^[[:space:]]*value[[:space:]]+"/, "", name)
+      sub(/"$/, "", name)
+      if (name !~ kinds) {
+        printf "%s:%d:%s\n", FILENAME, FNR, $0
+        found = 1
+      }
+    }
+    END { exit found ? 1 : 0 }
+  ' "$@"
+}
+
 # Prints each flag assignment of the given Makefiles that breaks the cross
 # tests' rule (toolkit-parts design, Boundary rules), as
 # `<file>:<line>:<assignment's text>`, and fails with status 1 when it prints
@@ -1764,6 +1825,10 @@ main() {
   fi
   if [[ "${rule}" == config-app-id ]]; then
     config_app_ids "$@"
+    return
+  fi
+  if [[ "${rule}" == node-kinds ]]; then
+    node_kinds "$@"
     return
   fi
   if [[ "${rule}" == cross-tests ]]; then
