@@ -209,6 +209,33 @@ class FakeRowSelection final : public RowSelection {
   int resets = 0;
 };
 
+/// The side of a kind icon in the tests, in units, and the colour of a name
+/// no test colours.
+inline constexpr int kKindIconSide = 16;
+inline constexpr std::uint32_t kPlainBlack = 0xFF000000;
+
+/// The colour a test's kind icon has, by its name (`folder`, `document`,
+/// `text`, `image`, `pdf`, `audio`, `video`, `archive` or `trash`), so a test
+/// can tell one icon from another in the picture.
+[[nodiscard]] inline std::uint32_t KindIconColour(const std::string &name) {
+  static const std::map<std::string, std::uint32_t> kColours{
+      {"folder", 0xFF3B95E6}, {"document", 0xFF9AA0A6}, {"text", 0xFF5B6573},
+      {"image", 0xFF4CAF7A},  {"pdf", 0xFFD9534F},      {"audio", 0xFF7B61C9},
+      {"video", 0xFFB85BA8},  {"archive", 0xFFC9A227},  {"trash", 0xFF7B8494},
+  };
+  const auto found = kColours.find(name);
+  return found == kColours.end() ? kPlainBlack : found->second;
+}
+
+/// Puts the kind icon `name`, 16 units, in the default theme of `icons`, the
+/// toolkit's fake icon files, where the chooser's views find it (R12, R31): a
+/// test names the icons its picture shows.
+template <typename FakeIconFiles>
+void AddKindIcon(FakeIconFiles &icons, const std::string &name) {
+  icons.AddThemeIcon(icons.default_theme, name, kKindIconSide,
+                     KindIconColour(name));
+}
+
 }  // namespace solibre::filechooser::testing
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 

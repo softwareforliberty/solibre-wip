@@ -29,10 +29,10 @@
 // jscpd:ignore-end
 
 #include <solibre/file-chooser/browser.h>
+#include <solibre/file-chooser/folder_view.h>
 #include <solibre/file-chooser/go_to.h>
 #include <solibre/file-chooser/listing.h>
 #include <solibre/file-chooser/navigation_keys.h>
-#include "browse/folder_view.h"
 #include "command.h"
 #include "core/files_app.h"
 #include "core/keys.h"
@@ -91,8 +91,7 @@ FilesWindow::FilesWindow(toolkit::Application &application,
       id_(id),
       browser_(services.places, services.folders, selection_,
                filechooser::Reach::kWithTrash),
-      view_(application, browser_, selection_,
-            application.BundleFolder().value_or(""), {.modified_column = true},
+      view_(application, browser_, selection_, {.modified_column = true},
             [this] { ViewMark(); }),
       path_bar_(application, browser_, [this] {
         ViewMark();

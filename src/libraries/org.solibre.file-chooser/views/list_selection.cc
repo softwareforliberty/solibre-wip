@@ -1,4 +1,4 @@
-#include "list_selection.h"
+#include <solibre/file-chooser/list_selection.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -6,7 +6,7 @@
 
 #include <solibre/toolkit/list.h>
 
-namespace solibre::files {
+namespace solibre::filechooser {
 
 namespace {
 
@@ -53,4 +53,4 @@ void ListSelection::Detach() {
   }
 }
 
-}  // namespace solibre::files
+}  // namespace solibre::filechooser

@@ -764,8 +764,8 @@ Image FilesWindowAtScaleTwo() {
   const std::string bundle = "/system/current/applications/files.app";
   solibre::toolkit::testing::Joined joined(
       StageOptions{kScaleTwo, false, bundle, kScreenWidth, kScreenHeight});
-  joined.loop->IconFiles().AddIcon(bundle, "folder", 16, 0xFF3B95E6);
-  joined.loop->IconFiles().AddIcon(bundle, "document", 16, 0xFF9AA0A6);
+  solibre::files::testing::AddKindIcon(joined.loop->IconFiles(), "folder");
+  solibre::files::testing::AddKindIcon(joined.loop->IconFiles(), "document");
   joined.loop->WhenIdle([&joined] { return joined.stage.Settle(); });
   solibre::files::testing::FakeFolders folders;
   solibre::files::testing::FakeClock clock;

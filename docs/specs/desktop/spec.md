@@ -692,6 +692,10 @@ size (`SetIcon`'s `size`) or length, or a path that isn't a regular file
 (a FIFO included, which the toolkit never waits on), makes the file
 unreadable (R37).
 
+Now: file-libraries R12, R30: Files' `folder` and `document`, and the other
+kind icons, are the default icon theme's, `org.solibre.icons`, reached as the
+toolkit's stock icons, read from the theme's folder in the same way (R31).
+
 ### App interface
 
 `app`, version 3. Version 2's messages stay, with these changes:
@@ -1011,6 +1015,10 @@ Files and Text Editor, by dock order.
 
 Now: files-app R8, R25: Files' `icons/` also holds the `<icon>-<1x|2x>.pam` of text,
 image, pdf, audio, video, archive and trash (file 0644).
+
+Now: file-libraries R30: Files' `icons/` holds `files-1x.pam` and
+`files-2x.pam` alone; the kind icons' rasters are the default icon theme's,
+`icons/org.solibre.icons/<icon>-<1x|2x>.pam` (file 0644).
 
 Now: spreadsheet R43: the edition also holds `applications/spreadsheet.app/`
 (dir 0755) with `spreadsheet` (file 0755), `manifest.kdl` (file 0644) and
@@ -1369,3 +1377,4 @@ None.
 | 2026-12-18 | Reference cases, Smoke test | `Now: toolkit-parts` lines for the retaken demo references, the four new boot 2 rows and `about` | builder (batch 9): toolkit-parts R2 |
 | 2026-12-18 | R24, R73, R25, R28, R33, R35, R37, App interface, Limits | `Now: toolkit-parts` lines: the System menu is a `PopUpMenu`, the click count arrives in a `Click`, and the earlier lines of this round | toolkit-parts R2 (rebuild-1 and rebuild-2 project-docs-reviewer) |
 | 2026-12-20 | Messages | A `Now: config R10, R11` row for Files' two config lines | config R10, R11 (rebuild-1 project-docs-reviewer 2) |
+| 2026-12-22 | Icon files, Edition layout | `Now: file-libraries R12, R30` lines: the kind icons are the default icon theme's, reached as stock icons, and Files' bundle holds its own icon alone | file-libraries R12, R30, build batch 4. |

@@ -552,11 +552,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_desktop-core   := core
     # Its views over the toolkit and the whole worker, as the demo's window.
     CXX_LAYERS_desktop-render := core
-    # Files' pure layer, and its folder list (browse/), which Text Editor also
-    # links: its pure layer and its system layer over a real folder, tested
-    # together from <bundle>/tests/browse/.
+    # Files' pure layer.
     CXX_LAYERS_files-core     := core
-    CXX_LAYERS_files-browse   := browse/sys
     # The file-operations library's pure layer, and its system edge over it,
     # tested from <bundle>/tests/core/ and tests/sys/ (file-libraries R28).
     CXX_LAYERS_file-operations-core := core
@@ -564,7 +561,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_TESTS_file-operations-sys   := $(FILE_OPERATIONS_SRC_DIR)/tests/sys
     # The file-chooser library's pure layer, tested from <bundle>/tests/core/.
     CXX_LAYERS_file-chooser-core    := core
-    CXX_TESTS_files-browse    := $(FILES_SRC_DIR)/tests/browse
+    # Its views over the toolkit and the whole worker, as Files' (core and
+    # views, tested from <bundle>/tests/render/).
+    CXX_LAYERS_file-chooser-render  := core views
+    CXX_TESTS_file-chooser-render   := $(FILE_CHOOSER_SRC_DIR)/tests/render
     # Files' system layer, over its pure layer: its file system, its Trash's
     # records and its remembered windows, tested from <bundle>/tests/sys/.
     CXX_LAYERS_files-sys      := sys core
@@ -636,8 +636,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_file-operations-core := $(FILE_OPERATIONS_BUNDLE)
     CXX_BUNDLE_file-operations-sys := $(FILE_OPERATIONS_BUNDLE)
     CXX_BUNDLE_file-chooser-core := $(FILE_CHOOSER_BUNDLE)
+    CXX_BUNDLE_file-chooser-render := $(FILE_CHOOSER_BUNDLE)
     CXX_BUNDLE_files-core     := $(FILES_BUNDLE)
-    CXX_BUNDLE_files-browse   := $(FILES_BUNDLE)
     CXX_BUNDLE_files-sys      := $(FILES_BUNDLE)
     CXX_BUNDLE_files-render   := $(FILES_BUNDLE)
     CXX_BUNDLE_text-editor-core := $(TEXT_EDITOR_BUNDLE)
@@ -663,8 +663,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         test-client-sys scene-rules toolkit-core toolkit-sys toolkit-api toolkit-worker \
         demo-core demo-render desktop-core desktop-render \
         file-operations-core file-operations-sys file-chooser-core \
-        files-core files-browse \
-        files-sys files-render
+        file-chooser-render \
+        files-core files-sys files-render
     CXX_TEST_KINDS += pinned-places-core pinned-places-sys pinned-places-file-chooser \
         pinned-places-service-core \
         pinned-places-probe pinned-places-integration pinned-places-sandboxed
@@ -674,17 +674,6 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_config-file  := -I$(KDL_SRC_DIR)
-    # browse/'s sys layer names the built-in user's home folder from the user's
-    # name, which the program takes from the same variable, and its files name
-    # their own core/ from the folder browse/.
-    # It also reaches the pinned-places service through the bundle's client
-    # library (pinned-folders R36), so it takes the library's folder, its
-    # socket's name and, to link, the library's, the generated codec's and the
-    # service kit's files.
-    CXX_INCLUDES_files-browse := -I$(FILES_SRC_DIR)/browse \
-        $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES)
-    CXX_LIBS_files-browse     = $(FILE_CHOOSER_NATIVE_LIBS)
-    CXX_DEPS_files-browse     = $(FILE_CHOOSER_NATIVE_DEPS)
     # Files' system layer names its pure layer's files from Files' folder, and
     # the folder list's headers as browse/..., as the pure layer does; it opens
     # the config library for the remembered windows.
@@ -908,6 +897,18 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(CXX_ALSO_RENDER)
     CXX_LIBS_desktop-render   = $(CXX_LIBS_demo-render) $(FILE_CHOOSER_NATIVE_LIBS)
     CXX_DEPS_desktop-render   = $(CXX_DEPS_demo-render) $(FILE_CHOOSER_NATIVE_DEPS)
+    # The file-chooser library's views, over the same, with the toolkit's test
+    # helpers its tests name, and file-operations' native archive. The library's
+    # folder comes last: its views/ names are its own.
+    CXX_INCLUDES_file-chooser-render = $(CXX_INCLUDES_demo-render) \
+        -I$(TOOLKIT_SRC_DIR)/tests -I$(TOOLKIT_SRC_DIR)/tests/api \
+        $(FILE_CHOOSER_INCLUDES) $(FILE_OPERATIONS_INCLUDES) \
+        -I$(FILE_CHOOSER_SRC_DIR)
+    CXX_ALSO_file-chooser-render = $(CXX_ALSO_RENDER)
+    CXX_LIBS_file-chooser-render = $(CXX_LIBS_demo-render) \
+        $(FILE_OPERATIONS_NATIVE_LIBS)
+    CXX_DEPS_file-chooser-render = $(CXX_DEPS_demo-render) \
+        $(FILE_OPERATIONS_NATIVE_STAMP)
     # Files' folder list, which Files and the desktop's render tests link.
     FILES_BROWSE_SOURCES      = $(wildcard $(FILES_SRC_DIR)/browse/*.cc)
     # Files' views and its run, over the same.
@@ -1244,10 +1245,6 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(FILES_SRC_DIR)/turn_log.cc
     TEST_SUBJECT_files-render/test_folder_chooser := \
         $(FILES_SRC_DIR)/browse/folder_chooser.cc
-    TEST_SUBJECT_files-render/test_folder_view := \
-        $(FILES_SRC_DIR)/browse/folder_view.cc
-    TEST_SUBJECT_files-render/test_path_bar := \
-        $(FILES_SRC_DIR)/browse/path_bar.cc
     TEST_SUBJECT_files-render/test_run_files := \
         $(FILES_SRC_DIR)/run_files.cc
     TEST_SUBJECT_text-editor-render/test_text_document := \
@@ -4714,10 +4711,10 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     DEMO_ICONS    := demo:48
     TOOLKIT_ICONS := app:48
     # The kind icons are the default icon theme's, at the root of its bundle
-    # (file-libraries R30). Files' bundle still holds its own rasters of them,
-    # made from the theme's SVGs, until Files draws them through the toolkit.
+    # (file-libraries R30), which apps reach through the toolkit's stock icons
+    # (R31): Files' bundle holds its app icon alone.
     ICONS_ICONS   := folder:16 document:16 text:16 image:16 pdf:16 audio:16 video:16 archive:16 trash:16
-    FILES_ICONS   := files:48 $(ICONS_ICONS)
+    FILES_ICONS   := files:48
     $(foreach i,$(DEMO_ICONS),$(eval $(call ICON_RASTERS,$(DEMO_BUNDLE),$(i))))
     $(foreach i,$(TOOLKIT_ICONS),$(eval $(call ICON_RASTERS,$(TOOLKIT_BUNDLE),$(i))))
     # The toolkit's bundle holds the generic app icon (toolkit-parts R29).
@@ -4730,7 +4727,6 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     .PHONY: _icons
     _icons: $(BUNDLES)/$(ICONS_BUNDLE)/manifest.kdl $(foreach i,$(ICONS_ICONS),$(foreach x,1 2,$(BUNDLES)/$(ICONS_BUNDLE)/$(call icon_name,$(i))-$(x)x.pam))
     $(eval $(call ICON_RASTERS,$(FILES_BUNDLE),files:48))
-    $(foreach i,$(ICONS_ICONS),$(eval $(call ICON_RASTERS_OF,$(FILES_BUNDLE),$(i),icons/,$(ICONS_SRC_DIR))))
     TEXT_EDITOR_ICONS := text-editor:48
     $(foreach i,$(TEXT_EDITOR_ICONS),$(eval $(call ICON_RASTERS,$(TEXT_EDITOR_BUNDLE),$(i))))
     SPREADSHEET_ICONS := spreadsheet:48
@@ -4853,8 +4849,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     FILES_LINKS       := $(TOOLKIT_BUNDLE) $(FILE_OPERATIONS_BUNDLE) \
         $(FILE_CHOOSER_BUNDLE) $(LIBCXX_BUNDLE)
     FILES_SOURCES     := $(wildcard $(FILES_SRC_DIR)/*.cc $(FILES_SRC_DIR)/core/*.cc \
-        $(FILES_SRC_DIR)/browse/*.cc \
-        $(FILES_SRC_DIR)/browse/sys/*.cc $(FILES_SRC_DIR)/sys/*.cc)
+        $(FILES_SRC_DIR)/browse/*.cc $(FILES_SRC_DIR)/sys/*.cc)
     FILES_OBJECTS     := $(patsubst $(FILES_SRC_DIR)/%.cc,$(FILES_WORK)/%.key,$(FILES_SOURCES))
     FILES_CXXFLAGS    := -I$(FILES_SRC_DIR) -I$(FILES_SRC_DIR)/browse -I$(TOOLKIT_SRC_DIR)/include \
         $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) \
@@ -4915,8 +4910,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     TEXT_EDITOR_OBJECTS  := $(patsubst $(TEXT_EDITOR_SRC_DIR)/%.cc,$(TEXT_EDITOR_WORK)/%.key,\
         $(TEXT_EDITOR_SOURCES)) \
         $(patsubst $(FILES_SRC_DIR)/%.cc,$(FILES_WORK)/%.key,$(wildcard \
-        $(FILES_SRC_DIR)/browse/*.cc \
-        $(FILES_SRC_DIR)/browse/sys/*.cc))
+        $(FILES_SRC_DIR)/browse/*.cc))
     TEXT_EDITOR_CXXFLAGS := -I$(TEXT_EDITOR_SRC_DIR) -I$(FILES_SRC_DIR) \
         -I$(FILES_SRC_DIR)/browse -I$(TOOLKIT_SRC_DIR)/include \
         $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) \
@@ -4978,8 +4972,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     SPREADSHEET_OBJECTS  := $(patsubst $(SPREADSHEET_SRC_DIR)/%.cc,$(SPREADSHEET_WORK)/%.key,\
         $(SPREADSHEET_SOURCES)) \
         $(patsubst $(FILES_SRC_DIR)/%.cc,$(FILES_WORK)/%.key,$(wildcard \
-        $(FILES_SRC_DIR)/browse/*.cc \
-        $(FILES_SRC_DIR)/browse/sys/*.cc))
+        $(FILES_SRC_DIR)/browse/*.cc))
     SPREADSHEET_CXXFLAGS := -I$(SPREADSHEET_SRC_DIR) -I$(FILES_SRC_DIR) \
         -I$(FILES_SRC_DIR)/browse -I$(TOOLKIT_SRC_DIR)/include \
         $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) -I$(OBJ)/include

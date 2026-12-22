@@ -18,7 +18,6 @@ namespace solibre::spreadsheet::testing {
 
 inline const std::string kBundle =
     "/system/current/applications/spreadsheet.app";
-inline const std::string kIcons = "/system/current/applications/files.app";
 inline const std::string kSums =
     solibre::files::testing::kHome + "/downloads/sums.csv";
 inline constexpr std::uint32_t kDownKey = 0xff54;
@@ -42,8 +41,7 @@ struct SheetRig : solibre::files::testing::DocumentAppRig {
   std::function<int(const solibre::toolkit::Say &)> Starter() {
     return [this](const solibre::toolkit::Say &say) {
       return RunSpreadsheet(joined.application, files, folders,
-                            solibre::files::testing::kHome, kIcons, *memory_,
-                            say);
+                            solibre::files::testing::kHome, *memory_, say);
     };
   }
   // jscpd:ignore-end

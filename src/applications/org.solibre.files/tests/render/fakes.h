@@ -20,6 +20,7 @@ using solibre::testing::Expect;
 
 // The folder source, the pin store and the entries of the file-chooser
 // library's test support, under the names Files' tests use.
+using filechooser::testing::AddKindIcon;
 using filechooser::testing::Document;
 using filechooser::testing::FakeFolders;
 using filechooser::testing::FakePins;

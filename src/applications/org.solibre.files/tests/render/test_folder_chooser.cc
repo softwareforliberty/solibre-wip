@@ -40,6 +40,7 @@ namespace {
 using solibre::display::ButtonProps;
 using solibre::display::SizeD;
 using solibre::display::testing::MatchesReference;
+using solibre::filechooser::testing::AddKindIcon;
 using solibre::filechooser::testing::Document;
 using solibre::filechooser::testing::FakeFolders;
 using solibre::filechooser::testing::Folder;
@@ -65,7 +66,6 @@ using solibre::toolkit::testing::TheCreatedWindow;
 constexpr std::uint32_t kWindow = 1;
 constexpr std::uint64_t kSecondClick = 100000;
 const std::string kBundle = "/system/current/applications/spreadsheet.app";
-const std::string kIcons = "/system/current/applications/files.app";
 
 // What the chooser told the layer.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
@@ -90,13 +90,13 @@ struct Rig : JoinedRig {
   explicit Rig(std::vector<std::string> pinned = {})
       : JoinedRig(AppStage(kBundle)),
         pins(std::move(pinned)),
-        choosers(joined.application, folders, kHome, kIcons, [this] {
+        choosers(joined.application, folders, kHome, [this] {
           ++pin_reads;
           return pins;
         }) {
     auto &icons = joined.loop->IconFiles();
-    icons.AddIcon(kIcons, "folder", 16, 0xFF3B95E6);
-    icons.AddIcon(kIcons, "document", 16, 0xFF9AA0A6);
+    AddKindIcon(icons, "folder");
+    AddKindIcon(icons, "document");
     folders.Set(kHome, {Folder("documents"), Folder("downloads")});
     folders.Set(kHome + "/documents", {Folder("sub"), Document("notes.csv", 12),
                                        Document("todo.csv", 40)});
@@ -516,7 +516,7 @@ void TestTheOpenWindowSearchesAndJumpsByKey() {
 // Gives `rig` the folders and icons of Text Editor's documents, which the
 // references show.
 void PutTextFiles(Rig &rig) {
-  rig.Loop().IconFiles().AddIcon(kIcons, "text", 16, 0xFF5B6573);
+  AddKindIcon(rig.Loop().IconFiles(), "text");
   rig.folders.Set(
       kHome + "/documents",
       {Folder("sub"), Document("notes.txt", 12), Document("todo.md", 40)});

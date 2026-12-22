@@ -283,6 +283,8 @@ isn't the glossary's bundle Kind.
 - **R25:** A regular file's kind text and icon come from its extension,
   as [Kinds](#kinds) says; one with no listed extension stays `Document`
   with the `document` icon.
+  Now: file-libraries R12: the file-chooser library maps each kind to a
+  stock icon of the toolkit, and Files passes no icons folder.
 - **R26:** A status bar, 24 high, ends the content column: `<n> items,
   <size>` (`1 item`; `<n>` the shown rows' count; `<size>` the size text
   of their documents' total), then, with a selected entry, ` — <name>,
@@ -486,6 +488,10 @@ Extensions compared without case:
 
 The icons, and `trash`, are build-time SVG icons in the bundle (ADR 0002).
 
+Now: file-libraries R30: they are the default icon theme's,
+`org.solibre.icons`, drawn through the toolkit's stock icons; Files' bundle
+holds its own icon, `files`, alone.
+
 ### Properties window
 
 An ordinary window of Files, 400 × 220, not resizable, titled
@@ -610,4 +616,5 @@ None.
 | 2026-12-17 | R12 | `Now: toolkit-parts` line: the undo step is on the app's undo stack (limit 1, no redo, fields kept out); `Operations` keeps no step and gives it to an `UndoPort` | toolkit-parts R55 |
 | 2026-12-21 | R19, R20, R31, Files config | `Now:` lines for pinned-folders R36 to R41: the pinned folders come from the pinned-places service, send as requests and follow live, and the `sidebar` config is deleted | pinned-folders build 3 (R47) |
 | 2026-12-21 | R33 | A `Now: file-libraries R1` line: the ports, operations, Trash and system edge are the file-operations library's. | file-libraries R1, build batch 2. |
+| 2026-12-22 | R25, Kinds | `Now: file-libraries R12, R30` lines: the kind icons are the default icon theme's, drawn as the toolkit's stock icons; Files' bundle holds `files` alone. | file-libraries R12, R30, build batch 4. |
 | 2026-12-22 | R15 | A `Now: file-libraries R6` line: Go to Folder's rule, the browser and the navigation keys are the file-chooser library's, with the Trash's reach in Files. | file-libraries R6, R17, build batch 3. |

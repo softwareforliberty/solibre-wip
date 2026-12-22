@@ -1,12 +1,12 @@
-// Covers: text-editor R17, R40
+// Covers: text-editor R17, R40; file-libraries R12
 //
-// Files' folder list as a view of its own: a sidebar and a content column over
-// a `Browser`, which tells its owner of a document's activation, takes the
-// keys its owner hands it, and shows its icons from the folder it is given.
+// The folder list as a view of its own: a sidebar and a content column over a
+// `Browser`, which tells its owner of a document's activation, takes the keys
+// its owner hands it, and shows its stock icons from the icon theme.
+#include <solibre/file-chooser/folder_view.h>
 #include <solibre/file-chooser/sidebar.h>
 #include <solibre/file-operations/places.h>
 #include <solibre/file-operations/ports.h>
-#include "browse/folder_view.h"
 
 // jscpd:ignore-start (each test names the symbols it uses)
 #include <algorithm>
@@ -20,19 +20,18 @@
 #include <vector>
 
 #include <solibre/file-chooser/browser.h>
+#include <solibre/file-chooser/list_selection.h>
 #include <solibre/file-chooser/listing.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
-#include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
-#include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
-#include "browse/list_selection.h"
+#include "../../../../../tests/support/cxx/scene_probes.h"
+#include "../../../org.solibre.toolkit/tests/loopback_platform.h"
+#include "../support/fakes.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
 #include "drawing/geometry.h"
-#include "fakes.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
-#include "scene_probes.h"
 #include "solibre/toolkit/application.h"
 #include "solibre/toolkit/label.h"
 #include "solibre/toolkit/row.h"
@@ -49,21 +48,22 @@ using solibre::display::SizeD;
 namespace app = solibre::display::protocol::app;
 using solibre::display::Tree;
 using solibre::filechooser::Browser;
+using solibre::filechooser::FolderView;
+using solibre::filechooser::ListSelection;
 using solibre::filechooser::Reach;
+using solibre::filechooser::testing::AddKindIcon;
 using solibre::filechooser::testing::Document;
 using solibre::filechooser::testing::FakeFolders;
 using solibre::filechooser::testing::Folder;
 using solibre::filechooser::testing::kHome;
 using solibre::fileoperations::PlacesOf;
-using solibre::files::FolderView;
-using solibre::files::ListSelection;
-using solibre::files::testing::ButtonHolding;
-using solibre::files::testing::ButtonOf;
-using solibre::files::testing::ListOf;
-using solibre::files::testing::NameColour;
-using solibre::files::testing::RowButton;
-using solibre::files::testing::RowTexts;
+using solibre::testing::ButtonHolding;
+using solibre::testing::ButtonOf;
 using solibre::testing::Expect;
+using solibre::testing::ListOf;
+using solibre::testing::NameColour;
+using solibre::testing::RowButton;
+using solibre::testing::RowTexts;
 using solibre::toolkit::Key;
 using solibre::toolkit::testing::BoxOf;
 using solibre::toolkit::testing::Click;
@@ -77,25 +77,22 @@ using solibre::toolkit::testing::StageOptions;
 constexpr std::uint32_t kWindow = 1;
 constexpr std::uint32_t kDown = 0xff54;
 constexpr std::uint32_t kReturn = 0xff0d;
-// A folder of icons that is neither the application's bundle folder nor
-// Files'.
-const std::string kIcons = "/elsewhere/icons";
+// The folder of the application's own bundle, which holds no kind icons.
 const std::string kBundle = "/system/current/applications/other.app";
 
 // A window of a row holding a folder view over a fake home folder, with the
-// icons only in `kIcons`.
+// kind icons in the default theme alone.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 struct Rig : JoinedRig {
-  explicit Rig(const std::string &icon_folder = kIcons,
-               FolderView::Features features = {},
+  explicit Rig(FolderView::Features features = {},
                Reach reach = Reach::kWithoutTrash)
       : JoinedRig(StageOptions{1, false, kBundle, 1280, 720}),
         browser(PlacesOf(kHome), folders, selection, reach),
-        view(joined.application, browser, selection, icon_folder, features,
+        view(joined.application, browser, selection, features,
              [this] { ++turns; }) {
     auto &icons = joined.loop->IconFiles();
-    icons.AddIcon(kIcons, "folder", 16, 0xFF3B95E6);
-    icons.AddIcon(kIcons, "document", 16, 0xFF9AA0A6);
+    AddKindIcon(icons, "folder");
+    AddKindIcon(icons, "document");
     folders.Set(kHome,
                 {Folder("desktop"), Document("notes.txt", 1500),
                  Document("bad-\xFF-name", 12), Document("photo.PNG", 90000)});
@@ -132,17 +129,22 @@ struct Rig : JoinedRig {
 bool Read(const Rig &rig, const std::string &folder) {
   const auto &reads = rig.joined.loop->IconFiles().reads;
   return std::ranges::any_of(reads, [&folder](const std::string &path) {
-    return path.starts_with(folder + "/icons/");
+    return path.starts_with(folder + "/");
   });
 }
 
-// Whether the view asked for the icon `name` in the folder.
+// Whether the view asked for the stock icon `name` in the folder.
 bool ReadIcon(const Rig &rig, const std::string &folder,
               const std::string &name) {
   const auto &reads = rig.joined.loop->IconFiles().reads;
   return std::ranges::any_of(reads, [&](const std::string &path) {
-    return path.starts_with(folder + "/icons/" + name + "-");
+    return path.starts_with(folder + "/" + name + "-");
   });
+}
+
+// The folder of the default theme, where the rig keeps the kind icons.
+const std::string &DefaultTheme(const Rig &rig) {
+  return rig.joined.loop->IconFiles().default_theme;
 }
 
 Key Press(std::uint32_t keysym) {
@@ -152,22 +154,17 @@ Key Press(std::uint32_t keysym) {
   return key;
 }
 
-// Covers: text-editor R17: the sidebar's seven icons come from the folder the
-// view is given.
-void TestTheIconsComeFromTheFolderTheViewIsGiven() {
+// Covers: file-libraries R12, R31: the view is given no icons folder: its icons
+// are stock icons, which the toolkit reads from the theme and then from the
+// default theme, and never from the application's own bundle.
+void TestTheIconsComeFromTheTheme() {
   Rig rig;
   rig.Loop().Then([&rig] {
-    Expect(Read(rig, kIcons));
+    Expect(Read(rig, rig.joined.loop->IconFiles().theme));
+    Expect(Read(rig, DefaultTheme(rig)));
     Expect(!Read(rig, kBundle));
   });
   rig.RunWithNothingRejected();
-
-  Rig other("/no/icons/here");
-  other.Loop().Then([&other] {
-    Expect(Read(other, "/no/icons/here"));
-    Expect(!Read(other, kIcons));
-  });
-  other.RunWithNothingRejected();
 }
 
 // Covers: text-editor R17: Enter on a selected document tells the owner its
@@ -275,16 +272,16 @@ void TestTheSidebarHoldsTheSevenPlacesAndFillsTheShownOne() {
 
 // Covers: files-app R25: a row shows the icon of its kind: a text file the
 // `text` icon, an image the `image` icon, a file of no listed extension and a
-// folder their own, from the folder the view is given.
+// folder their own, from the default theme.
 void TestARowShowsTheIconOfItsKind() {
   Rig rig;
   rig.Loop().Then([] {});
   rig.Loop().Then([&rig] {
-    Expect(ReadIcon(rig, kIcons, "folder"));
-    Expect(ReadIcon(rig, kIcons, "text"));
-    Expect(ReadIcon(rig, kIcons, "image"));
-    Expect(ReadIcon(rig, kIcons, "document"));
-    Expect(!ReadIcon(rig, kIcons, "pdf"));
+    Expect(ReadIcon(rig, DefaultTheme(rig), "folder"));
+    Expect(ReadIcon(rig, DefaultTheme(rig), "text"));
+    Expect(ReadIcon(rig, DefaultTheme(rig), "image"));
+    Expect(ReadIcon(rig, DefaultTheme(rig), "document"));
+    Expect(!ReadIcon(rig, DefaultTheme(rig), "pdf"));
   });
   rig.RunWithNothingRejected();
 }
@@ -300,9 +297,9 @@ void ClickNode(Rig &rig, NodeId node) {
 std::vector<std::string> HeaderTexts(const Tree &scene) {
   std::vector<std::string> texts;
   for (const NodeId id : scene.Ids()) {
-    const auto *text = solibre::files::testing::TextOf(*scene.Find(id));
-    if (text != nullptr && !solibre::files::testing::InList(scene, id) &&
-        solibre::files::testing::ButtonAbove(scene, id) != 0 &&
+    const auto *text = solibre::testing::TextOf(*scene.Find(id));
+    if (text != nullptr && !solibre::testing::InList(scene, id) &&
+        solibre::testing::ButtonAbove(scene, id) != 0 &&
         (text->text.starts_with("Name") || text->text.starts_with("Kind") ||
          text->text.starts_with("Size") ||
          text->text.starts_with("Modified"))) {
@@ -326,7 +323,7 @@ void TestTheHeaderButtonsSortAndShowTheSortedColumn() {
   });
   plain.RunWithNothingRejected();
 
-  Rig rig(kIcons, {.modified_column = true});
+  Rig rig({.modified_column = true});
   rig.Loop().Then([&rig, &up] {
     Expect(HeaderTexts(SceneOf(rig)) ==
            std::vector<std::string>{"Name" + up, "Kind", "Size", "Modified"});
@@ -352,7 +349,7 @@ void TestTheHeaderButtonsSortAndShowTheSortedColumn() {
 // entry's own modified time, and `\u2014` when it can't be read; a folder's
 // Size is its count of items, read when its row is built.
 void TestRowsShowTheModifiedColumnAndFolderCounts() {
-  Rig rig(kIcons, {.modified_column = true});
+  Rig rig({.modified_column = true});
   rig.Loop().Then([&rig] {
     rig.folders.Set(kHome + "/desktop", {Document("a", 1), Document("b", 2)});
     auto entries = std::vector<solibre::fileoperations::Entry>{
@@ -378,7 +375,7 @@ void TestRowsShowTheModifiedColumnAndFolderCounts() {
 // Covers: files-app R8, R30: an empty Trash and a filter nothing matches show
 // their words in the list's place.
 void TestTheMessagesTakeTheListsPlace() {
-  Rig rig(kIcons, {}, Reach::kWithTrash);
+  Rig rig({}, Reach::kWithTrash);
   rig.Loop().Then([&rig] {
     rig.folders.Set(solibre::fileoperations::TrashItems(
                         solibre::fileoperations::PlacesOf(kHome)),
@@ -389,8 +386,9 @@ void TestTheMessagesTakeTheListsPlace() {
     rig.joined.application.Post([] {});
   });
   rig.Loop().Then([&rig] {
-    Expect(solibre::files::testing::TextsOf(SceneOf(rig), "The Trash is empty")
-               .size() == 1);
+    Expect(
+        solibre::testing::TextsOf(SceneOf(rig), "The Trash is empty").size() ==
+        1);
     Expect(ListOf(SceneOf(rig)) == 0);
     Expect(rig.browser.ShowFolder(kHome));
     rig.browser.SetFilter("zzz");
@@ -398,8 +396,8 @@ void TestTheMessagesTakeTheListsPlace() {
     rig.joined.application.Post([] {});
   });
   rig.Loop().Then([&rig] {
-    Expect(solibre::files::testing::TextsOf(SceneOf(rig), "No items match")
-               .size() == 1);
+    Expect(solibre::testing::TextsOf(SceneOf(rig), "No items match").size() ==
+           1);
   });
   rig.RunWithNothingRejected();
 }
@@ -419,7 +417,7 @@ bool InScrollView(const Tree &scene, NodeId node) {
 // pinned folders, then the Trash when asked, in a scroll view; a click on a
 // pinned folder or the Trash shows it, and its button takes the fill.
 void TestTheSidebarHoldsPinsAndTheTrashInAScrollView() {
-  Rig rig(kIcons, {}, Reach::kWithTrash);
+  Rig rig({}, Reach::kWithTrash);
   rig.Loop().Then([&rig] {
     const std::string trash = solibre::fileoperations::TrashItems(
         solibre::fileoperations::PlacesOf(kHome));
@@ -438,7 +436,7 @@ void TestTheSidebarHoldsPinsAndTheTrashInAScrollView() {
       Expect(InScrollView(scene, button));
       before = button;
     }
-    Expect(ReadIcon(rig, kIcons, "trash"));
+    Expect(ReadIcon(rig, DefaultTheme(rig), "trash"));
     ClickNode(rig, ButtonHolding(scene, "projects"));
   });
   rig.Loop().Then([&rig] {
@@ -480,7 +478,7 @@ void ClickRow(Rig &rig, std::uint32_t row, std::uint64_t time_ms = 0) {
 
 // Fills the home folder with `count` documents named f0, f1 and on.
 void FillHome(Rig &rig, std::size_t count) {
-  rig.folders.Set(kHome, solibre::files::testing::Numbered(count));
+  rig.folders.Set(kHome, solibre::filechooser::testing::Numbered(count));
   rig.browser.Reload();
   rig.view.Refresh();
   rig.joined.application.Post([] {});
@@ -709,7 +707,7 @@ void TestTheContentColumnKeepsItsPlaceAtEachRefresh() {
   rig.Loop().Then([&rig] {
     const Tree &scene = SceneOf(rig);
     const auto layout = rig.Worker().Laid(scene, SizeD{480, 320});
-    const auto status = solibre::files::testing::TextsOf(scene, "Status bar");
+    const auto status = solibre::testing::TextsOf(scene, "Status bar");
     Expect(status.size() == 1);
     Expect(BoxOf(layout, status.front()).y >=
            BoxOf(layout, ListOf(scene)).y +
@@ -790,7 +788,7 @@ int main() {
   TestTheSidebarHoldsTheSevenPlacesAndFillsTheShownOne();
   TestARowShowsItsPartsAndASelectionRestylesTwoRows();
   TestARowShowsTheIconOfItsKind();
-  TestTheIconsComeFromTheFolderTheViewIsGiven();
+  TestTheIconsComeFromTheTheme();
   TestEnterOnADocumentTellsTheOwnerItsPath();
   TestABadNameAndOtherKeysTellNobody();
   TestDownMovesTheSelection();

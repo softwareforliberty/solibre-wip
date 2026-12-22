@@ -18,10 +18,6 @@
 
 namespace solibre::files::testing {
 
-/// The bundle whose icons the Save and Open windows show.
-inline const std::string kIconsBundle =
-    "/system/current/applications/files.app";
-
 /// A document app over a worker, fake files and folders, with the lines it
 /// says.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
@@ -30,8 +26,8 @@ struct DocumentAppRig : solibre::toolkit::testing::JoinedRig {
   explicit DocumentAppRig(const std::string &bundle, double scale = 1)
       : JoinedRig(solibre::toolkit::testing::AppStage(bundle, scale)) {
     auto &icons = joined.loop->IconFiles();
-    icons.AddIcon(kIconsBundle, "folder", 16, 0xFF3B95E6);
-    icons.AddIcon(kIconsBundle, "document", 16, 0xFF9AA0A6);
+    AddKindIcon(icons, "folder");
+    AddKindIcon(icons, "document");
     folders.Set(kHome, {});
     solibre::toolkit::testing::KeepFrames(*this);
   }

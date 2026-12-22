@@ -40,12 +40,12 @@ int RunTextEditor(toolkit::Application &application,
                   fileoperations::FolderSource &folders,
                   filechooser::PinStore &pins,
                   const config::WatchedConfig &pinned_places,
-                  const std::string &home, const std::string &icons,
-                  toolkit::MemoryPort &memory, const toolkit::Say &say) {
+                  const std::string &home, toolkit::MemoryPort &memory,
+                  const toolkit::Say &say) {
   // jscpd:ignore-end
   // Each Save or Open window reads the pins when it opens, and follows a change
   // while it is open (pinned-folders R39).
-  files::FolderChooser choosers(application, folders, home, icons,
+  files::FolderChooser choosers(application, folders, home,
                                 [&pins] { return pins.Pinned(); });
   // The store outlives this run and has no way to drop a listener, so the
   // listener holds the choosers only while `alive` does.

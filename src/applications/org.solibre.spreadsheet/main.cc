@@ -9,7 +9,6 @@
 #include <solibre/toolkit/run.h>
 
 #include <solibre/file-operations/system.h>
-#include "browse/sys/bundle_folder.h"
 #include "run_spreadsheet.h"
 // jscpd:ignore-end
 
@@ -19,6 +18,5 @@ int main() {
   solibre::fileoperations::SysFolders folders;
   return solibre::spreadsheet::RunSpreadsheet(
       application, files, folders, solibre::fileoperations::HomeFolder(),
-      solibre::files::FilesBundleFolder(), solibre::toolkit::HeapMemory(),
-      solibre::toolkit::SayOnStandardError);
+      solibre::toolkit::HeapMemory(), solibre::toolkit::SayOnStandardError);
 }

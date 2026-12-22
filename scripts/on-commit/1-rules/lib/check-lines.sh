@@ -1189,11 +1189,11 @@ toolkit_allowed() {
 # Files, Text Editor or Spreadsheet) may make, by where it is. A test names
 # anything its bundle may, and app_denied takes out main.cc. A source file in
 # core/ names standard headers; one in sys/ also system headers,
-# <solibre/paths.h>, core/ and Files' browse/sys/folders.h (Files' own core and
-# sys/ also the file-operations and file-chooser libraries' entry headers);
-# main.cc the public API, core/, sys/, the browse entry headers and the
-# browse/sys entry headers; Files' browse/ folder list the public API and the
-# libraries' entry headers; any other the public API, core/ and the browse entry headers. A
+# <solibre/paths.h> and core/ (Files' own core and sys/ also the
+# file-operations and file-chooser libraries' entry headers); main.cc the
+# public API, core/, sys/, the browse entry headers and the pin store's; Files'
+# browse/ the public API and the libraries' entry headers; any other the public
+# API, core/ and the browse entry headers. A
 # quoted name with no folder is the bundle's own. System Settings has no core/
 # or sys/ (system-settings R16): its files name standard headers, their own
 # files and the public API, and its tests name anything but core/, sys/ and
@@ -1202,9 +1202,8 @@ toolkit_allowed() {
 app_allowed() {
   local std='<[a-z0-9_]+>' own='"[^"/]*"' toolkit='<solibre/toolkit/[^>]*>'
   local fo='<solibre/file-operations/[^>]*>' fc='<solibre/file-chooser/[^>]*>'
-  local browse='"browse/(folder_chooser|folder_view|list_selection|path_bar)\.h"'
-  local folders='"browse/sys/bundle_folder\.h"'
-  local browse_sys='"(browse/sys/bundle_folder|file_chooser/pinned_places_store)\.h"'
+  local browse='"browse/folder_chooser\.h"'
+  local browse_sys='"file_chooser/pinned_places_store\.h"'
   case "$1" in
     */org.solibre.system-settings/*)
       case "$1" in
@@ -1227,21 +1226,19 @@ app_allowed() {
       printf 'include[[:space:]]+(%s|%s|<solibre/paths\\.h>|"core/[^"/]*"' \
         "${std}" "${own}"
       printf '|<solibre/toolkit/owned_fd\\.h>'
-      printf '|%s|%s|%s|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>' \
-        "${folders}" "${fo}" "${fc}"
+      printf '|%s|%s|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>' "${fo}" "${fc}"
       printf ')'
       ;;
     */org.solibre.files/browse/sys/*)
       # The pin store implements the chooser library's port.
       printf 'include[[:space:]]+(%s|%s|<solibre/paths\\.h>|"core/[^"/]*"' \
         "${std}" "${own}"
-      printf '|%s|%s|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>)' "${folders}" \
-        "${fc}"
+      printf '|%s|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>)' "${fc}"
       ;;
     */sys/*)
       printf 'include[[:space:]]+(%s|%s|<solibre/paths\\.h>|"core/[^"/]*"' \
         "${std}" "${own}"
-      printf '|%s|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>)' "${folders}"
+      printf '|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>)'
       ;;
     */main.cc)
       printf 'include[[:space:]]+(%s|%s|%s|"(core|sys)/[^"/]*"|%s|%s|%s|%s)' \
@@ -1274,7 +1271,7 @@ app_allowed() {
 # Prints the regex of the includes of a file of Spreadsheet (design, Boundary
 # rules): its core names standard headers and its own; its views and main.cc
 # also the toolkit's public headers and core/; only run_spreadsheet also Files'
-# browse/ entry headers, and main.cc those and browse/sys/folders.h; its tests
+# browse/ entry headers, and main.cc those; its tests
 # also the shared test helpers. Its sources have no
 # sys/. Only tests/grid-loop/ also names the worker's core/grid_editor.h and
 # scene/grid_geometry.h.
@@ -1282,8 +1279,7 @@ spreadsheet_allowed() {
   local std='<[a-z0-9_]+>' own='"[^"/]*"' toolkit='<solibre/toolkit/[^>]*>'
   local fo='<solibre/file-operations/[^>]*>' fc='<solibre/file-chooser/[^>]*>'
   local core='"core/[^"/]*"'
-  local browse='"browse/(folder_chooser|folder_view|list_selection|path_bar)\.h"'
-  local folders='"browse/sys/bundle_folder\.h"'
+  local browse='"browse/folder_chooser\.h"'
   # The project's test harness, as every bundle's tests include it.
   local harness='"(\.\./)+tests/support/(check\.h|cxx/(expect|failing_memory)\.h)"'
   # The file-chooser library's fakes, which the run's test shares.
@@ -1307,8 +1303,8 @@ spreadsheet_allowed() {
         "${toolkit}" "${core}" "${browse}" "${fo}" "${fc}"
       ;;
     */main.cc)
-      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s|%s)' "${std}" "${own}" \
-        "${toolkit}" "${core}" "${browse}" "${folders}" "${fo}"
+      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s)' "${std}" "${own}" \
+        "${toolkit}" "${core}" "${browse}" "${fo}"
       ;;
     *)
       printf 'include[[:space:]]+(%s|%s|%s|%s)' "${std}" "${own}" "${toolkit}" \

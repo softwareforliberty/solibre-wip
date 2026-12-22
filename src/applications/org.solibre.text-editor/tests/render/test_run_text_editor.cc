@@ -60,7 +60,7 @@ RunOutcome RunTheEditorOn(Application &application, FakePins &pins,
   RunOutcome outcome;
   outcome.status =
       RunTextEditor(application, files, folders, pins, pinned_places, kHome,
-                    "/icons", HeapMemory(), outcome.Sink());
+                    HeapMemory(), outcome.Sink());
   return outcome;
 }
 

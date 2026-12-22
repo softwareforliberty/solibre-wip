@@ -21,6 +21,7 @@
 #include <solibre/file-chooser/listing.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../../tests/support/cxx/scene_probes.h"
 #include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.file-operations/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
@@ -33,7 +34,6 @@
 #include "fakes.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
-#include "scene_probes.h"
 
 // The numbers are window ids and counts.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -58,11 +58,11 @@ using solibre::fileoperations::PlacesOf;
 using solibre::files::FilesMain;
 using solibre::files::Ports;
 using solibre::files::WindowRecord;
-using solibre::files::testing::ButtonHolding;
 using solibre::files::testing::FakeClock;
-using solibre::files::testing::InList;
-using solibre::files::testing::ListOf;
+using solibre::testing::ButtonHolding;
 using solibre::testing::Expect;
+using solibre::testing::InList;
+using solibre::testing::ListOf;
 using solibre::toolkit::testing::JoinedRig;
 using solibre::toolkit::testing::StageOptions;
 

@@ -16,7 +16,6 @@ namespace solibre::texteditor::testing {
 
 inline const std::string kBundle =
     "/system/current/applications/text-editor.app";
-inline const std::string kIcons = "/system/current/applications/files.app";
 inline const std::string kNotes =
     solibre::files::testing::kHome + "/documents/notes.txt";
 
@@ -37,8 +36,7 @@ struct TextRig : solibre::files::testing::DocumentAppRig {
       return RunTextEditor(
           joined.application, files, folders, pins_,
           {.name = "sidebar", .descriptor = -1, .dispatch = {}},
-          solibre::files::testing::kHome, kIcons,
-          solibre::toolkit::HeapMemory(), say);
+          solibre::files::testing::kHome, solibre::toolkit::HeapMemory(), say);
     };
   }
   // jscpd:ignore-end

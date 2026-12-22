@@ -24,6 +24,7 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../../tests/support/cxx/scene_probes.h"
 #include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
 #include "../../../../services/org.solibre.display/tests/render/reference.h"
@@ -38,7 +39,6 @@
 #include "fakes.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
-#include "scene_probes.h"
 #include "window_fakes.h"
 
 // The numbers are ids, sizes, times and the spec's boxes.
@@ -68,19 +68,20 @@ using solibre::files::Command;
 using solibre::files::FilesWindow;
 using solibre::files::Selection;
 using solibre::files::WindowRecord;
-using solibre::files::testing::ButtonAbove;
-using solibre::files::testing::ButtonHolding;
-using solibre::files::testing::ButtonOf;
+using solibre::files::testing::AddKindIcon;
 using solibre::files::testing::FakeClock;
-using solibre::files::testing::InList;
 using solibre::files::testing::KeepingOwner;
-using solibre::files::testing::ListOf;
-using solibre::files::testing::NameColour;
-using solibre::files::testing::RowButton;
-using solibre::files::testing::RowTexts;
-using solibre::files::testing::TextsOf;
 using solibre::files::testing::WindowKit;
+using solibre::testing::ButtonAbove;
+using solibre::testing::ButtonHolding;
+using solibre::testing::ButtonOf;
 using solibre::testing::Expect;
+using solibre::testing::InList;
+using solibre::testing::ListOf;
+using solibre::testing::NameColour;
+using solibre::testing::RowButton;
+using solibre::testing::RowTexts;
+using solibre::testing::TextsOf;
 using solibre::toolkit::testing::BoxOf;
 // jscpd:ignore-end
 using solibre::toolkit::testing::Click;
@@ -119,11 +120,9 @@ struct Rig : JoinedRig {
   explicit Rig(Home shown = Home::kListed)
       : JoinedRig(StageOptions{1, false, kBundle, 1280, 720}) {
     auto &icons = joined.loop->IconFiles();
-    icons.AddIcon(kBundle, "folder", 16, 0xFF3B95E6);
-    icons.AddIcon(kBundle, "document", 16, 0xFF9AA0A6);
-    icons.AddIcon(kBundle, "text", 16, 0xFF5B6573);
-    icons.AddIcon(kBundle, "audio", 16, 0xFF7B61C9);
-    icons.AddIcon(kBundle, "trash", 16, 0xFF7B8494);
+    for (const char *icon : {"folder", "document", "text", "audio", "trash"}) {
+      AddKindIcon(icons, icon);
+    }
     std::vector<Entry> home;
     for (const char *place :
          {"desktop", "documents", "downloads", "music", "pictures", "videos"}) {
@@ -244,7 +243,7 @@ void GiveFocus(Rig &rig) {
 
 // Whether the text node is the status bar's, which follows the selection.
 bool IsStatusText(const Rig &rig, std::uint32_t text) {
-  const auto *props = solibre::files::testing::TextOf(*rig.Scene().Find(text));
+  const auto *props = solibre::testing::TextOf(*rig.Scene().Find(text));
   return props != nullptr && props->text.find(" item") != std::string::npos;
 }
 
@@ -1249,15 +1248,14 @@ void TestTheListsEndKeySelectsTheLastRowAndEndsTheMessage() {
     rig.window->SetMessage("A message");
   });
   rig.Loop().Then([&rig] {
-    Expect(solibre::files::testing::TextsOf(rig.Scene(), "A message").size() ==
-           1);
+    Expect(solibre::testing::TextsOf(rig.Scene(), "A message").size() == 1);
     Press(rig, kEnd);
   });
   rig.Loop().Then([&rig] {
     const solibre::filechooser::Browser &browser = rig.window->GetBrowser();
     Expect(browser.SelectedRow() ==
            std::optional<std::size_t>(browser.Shown()->Count() - 1));
-    Expect(solibre::files::testing::TextsOf(rig.Scene(), "A message").empty());
+    Expect(solibre::testing::TextsOf(rig.Scene(), "A message").empty());
   });
   rig.RunWithNothingRejected();
 }

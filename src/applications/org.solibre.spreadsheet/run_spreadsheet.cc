@@ -38,9 +38,9 @@ toolkit::DocumentOptions SpreadsheetOptions() {
 int RunSpreadsheet(toolkit::Application &application,
                    toolkit::DocumentFiles &files,
                    fileoperations::FolderSource &folders,
-                   const std::string &home, const std::string &icons,
-                   toolkit::MemoryPort &memory, const toolkit::Say &say) {
-  files::FolderChooser choosers(application, folders, home, icons);
+                   const std::string &home, toolkit::MemoryPort &memory,
+                   const toolkit::Say &say) {
+  files::FolderChooser choosers(application, folders, home);
   toolkit::DocumentController controller(
       application, files, choosers,
       [&application, &memory] {

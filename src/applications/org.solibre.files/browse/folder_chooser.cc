@@ -25,9 +25,9 @@
 #include <solibre/toolkit/error.h>
 
 #include <solibre/file-chooser/browser.h>
-#include "folder_view.h"
-#include "list_selection.h"
-#include "path_bar.h"
+#include <solibre/file-chooser/folder_view.h>
+#include <solibre/file-chooser/list_selection.h>
+#include <solibre/file-chooser/path_bar.h>
 
 // The sizes and names are the spec's Save and Open windows, in logical units.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -125,8 +125,7 @@ class ChooserWindow final : public toolkit::FileChooser,
  public:
   ChooserWindow(toolkit::Application &application,
                 fileoperations::FolderSource &source, std::string home,
-                std::string icons, toolkit::ChooserAnswers &answers,
-                FolderChooser::PinsNow pins,
+                toolkit::ChooserAnswers &answers, FolderChooser::PinsNow pins,
                 std::shared_ptr<FolderChooser::OpenWindows> open)
       : application_(&application),
         answers_(&answers),
@@ -135,7 +134,7 @@ class ChooserWindow final : public toolkit::FileChooser,
         home_(std::move(home)),
         browser_(fileoperations::PlacesOf(home_), source, selection_,
                  filechooser::Reach::kWithoutTrash),
-        view_(application, browser_, selection_, std::move(icons), {}, nullptr),
+        view_(application, browser_, selection_, {}, nullptr),
         bar_(application, browser_, [this] { view_.Refresh(); }) {}
 
   ~ChooserWindow() override { open_->Remove(*this); }
@@ -357,10 +356,10 @@ class ChooserWindow final : public toolkit::FileChooser,
   FolderChooser::PinsNow pins_;
   std::shared_ptr<FolderChooser::OpenWindows> open_;
   std::string home_;
-  ListSelection selection_;
+  filechooser::ListSelection selection_;
   filechooser::Browser browser_;
-  FolderView view_;
-  PathBar bar_;
+  filechooser::FolderView view_;
+  filechooser::PathBar bar_;
   toolkit::Window *window_ = nullptr;
   toolkit::TextField *field_ = nullptr;
   toolkit::Button *action_ = nullptr;
@@ -371,23 +370,22 @@ class ChooserWindow final : public toolkit::FileChooser,
 
 FolderChooser::FolderChooser(toolkit::Application &application,
                              fileoperations::FolderSource &source,
-                             std::string home, std::string icons, PinsNow pins)
+                             std::string home, PinsNow pins)
     : application_(&application),
       source_(&source),
       home_(std::move(home)),
-      icons_(std::move(icons)),
       pins_(std::move(pins)),
       open_(std::make_shared<OpenWindows>()) {}
 
 FolderChooser::FolderChooser(toolkit::Application &application,
                              fileoperations::FolderSource &source,
-                             std::string home, std::string icons)
-    : FolderChooser(application, source, std::move(home), std::move(icons),
+                             std::string home)
+    : FolderChooser(application, source, std::move(home),
                     [] { return std::vector<std::string>(); }) {}
 
 std::unique_ptr<toolkit::FileChooser> FolderChooser::Make(
     toolkit::ChooserAnswers &answers) {
-  return std::make_unique<ChooserWindow>(*application_, *source_, home_, icons_,
+  return std::make_unique<ChooserWindow>(*application_, *source_, home_,
                                          answers, pins_, open_);
 }
 

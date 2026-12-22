@@ -27,12 +27,12 @@
 // jscpd:ignore-end
 
 #include <solibre/file-chooser/browser.h>
+#include <solibre/file-chooser/folder_view.h>
+#include <solibre/file-chooser/list_selection.h>
+#include <solibre/file-chooser/path_bar.h>
 #include <solibre/file-operations/operations.h>
 #include <solibre/file-operations/places.h>
 #include <solibre/file-operations/ports.h>
-#include "browse/folder_view.h"
-#include "browse/list_selection.h"
-#include "browse/path_bar.h"
 #include "command.h"
 #include "core/files_app.h"
 #include "core/keys.h"
@@ -196,10 +196,10 @@ class FilesWindow {
   Owner *owner_;
   WindowId id_;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
-  ListSelection selection_;
+  filechooser::ListSelection selection_;
   filechooser::Browser browser_;
-  FolderView view_;
-  PathBar path_bar_;
+  filechooser::FolderView view_;
+  filechooser::PathBar path_bar_;
   toolkit::Window *window_ = nullptr;
   toolkit::Button *back_ = nullptr;
   toolkit::Button *forward_ = nullptr;

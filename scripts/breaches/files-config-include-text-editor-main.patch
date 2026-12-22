@@ -5,9 +5,9 @@ diff --git a/src/applications/org.solibre.text-editor/main.cc b/src/applications
 index 305601b6..17a99930 100644
 --- a/src/applications/org.solibre.text-editor/main.cc
 +++ b/src/applications/org.solibre.text-editor/main.cc
-@@ -11,6 +11,7 @@
+@@ -10,6 +10,7 @@
+ 
  #include <solibre/file-operations/system.h>
- #include "browse/sys/bundle_folder.h"
  #include "file_chooser/pinned_places_store.h"
 +#include "sys/internal.h"
  #include "run_text_editor.h"

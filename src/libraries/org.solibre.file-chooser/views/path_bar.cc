@@ -1,4 +1,4 @@
-#include "path_bar.h"
+#include <solibre/file-chooser/path_bar.h>
 
 #include <cstddef>
 #include <memory>
@@ -20,7 +20,7 @@
 
 // The sizes are the spec's path bar, in logical units.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
-namespace solibre::files {
+namespace solibre::filechooser {
 
 using toolkit::Ignore;
 
@@ -31,8 +31,8 @@ constexpr int kBarPadding = 8;
 
 }  // namespace
 
-PathBar::PathBar(toolkit::Application &application,
-                 filechooser::Browser &browser, Navigated on_navigated)
+PathBar::PathBar(toolkit::Application &application, Browser &browser,
+                 Navigated on_navigated)
     : application_(&application),
       browser_(&browser),
       on_navigated_(std::move(on_navigated)) {}
@@ -67,7 +67,7 @@ void PathBar::Refresh() {
   crumbs_ = browser_->Crumbs();
   std::vector<std::string> texts;
   texts.reserve(crumbs_.size());
-  for (const filechooser::Crumb &crumb : crumbs_) {
+  for (const Crumb &crumb : crumbs_) {
     texts.push_back(crumb.label);
   }
   Ignore(bar_->SetSegments(std::move(texts)));
@@ -86,5 +86,5 @@ void PathBar::Clicked(std::size_t index) {
   });
 }
 
-}  // namespace solibre::files
+}  // namespace solibre::filechooser
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

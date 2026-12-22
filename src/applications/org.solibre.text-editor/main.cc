@@ -9,7 +9,6 @@
 #include <solibre/toolkit/run.h>
 
 #include <solibre/file-operations/system.h>
-#include "browse/sys/bundle_folder.h"
 #include "file_chooser/pinned_places_store.h"
 #include "run_text_editor.h"
 // jscpd:ignore-end
@@ -27,7 +26,6 @@ int main() {
       {.name = "pinned-places",
        .descriptor = pins.EventFd(),
        .dispatch = [&pins] { pins.Dispatch(); }},
-      solibre::fileoperations::HomeFolder(),
-      solibre::files::FilesBundleFolder(), solibre::toolkit::HeapMemory(),
+      solibre::fileoperations::HomeFolder(), solibre::toolkit::HeapMemory(),
       solibre::toolkit::SayOnStandardError);
 }

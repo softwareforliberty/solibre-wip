@@ -3,7 +3,7 @@
 // The folder list's selection: held by the toolkit's list while it is
 // attached, and held for the next list between a new arrangement and the list
 // built for it.
-#include "browse/list_selection.h"
+#include <solibre/file-chooser/list_selection.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -15,7 +15,7 @@
 
 namespace {
 
-using solibre::files::ListSelection;
+using solibre::filechooser::ListSelection;
 using solibre::testing::Expect;
 using Row = std::optional<std::size_t>;
 

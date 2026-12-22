@@ -21,8 +21,8 @@ namespace solibre::spreadsheet {
 
 /// Connects `application` to the display (one that is connected already runs
 /// as it is), starts Spreadsheet's documents over `files` and `folders`,
-/// whose Save and Open windows show the folders below `home` with the icons of
-/// the folder `icons`, every sheet built in `memory`, and runs the loop. Each
+/// whose Save and Open windows show the folders below `home`, every sheet
+/// built in `memory`, and runs the loop. Each
 /// failure is one line to `say`: `spreadsheet: cannot connect to the display`,
 /// `spreadsheet: cannot make the window`, or, when `Run` gave a status other
 /// than 0 for a cause, `spreadsheet: <cause>`. The exit status is what `Run`
@@ -31,7 +31,6 @@ namespace solibre::spreadsheet {
                                  toolkit::DocumentFiles &files,
                                  fileoperations::FolderSource &folders,
                                  const std::string &home,
-                                 const std::string &icons,
                                  toolkit::MemoryPort &memory,
                                  const toolkit::Say &say);
 

@@ -3,8 +3,8 @@
 // The path bar over a `Browser`: a button for each crumb with `›` between, the
 // folders left out as a label, and a click that shows the crumb's folder and
 // tells the owner.
+#include <solibre/file-chooser/path_bar.h>
 #include <solibre/file-operations/places.h>
-#include "browse/path_bar.h"
 
 // jscpd:ignore-start (each test names the symbols it uses)
 #include <cstddef>
@@ -16,11 +16,11 @@
 #include <solibre/file-chooser/browser.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
-#include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
-#include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
+#include "../../../../../tests/support/cxx/scene_probes.h"
+#include "../../../org.solibre.toolkit/tests/loopback_platform.h"
+#include "../support/fakes.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
-#include "scene_probes.h"
 #include "solibre/toolkit/row.h"
 #include "solibre/toolkit/window.h"
 
@@ -31,15 +31,15 @@ using solibre::display::NodeId;
 using solibre::display::SizeD;
 using solibre::display::Tree;
 using solibre::filechooser::Browser;
+using solibre::filechooser::PathBar;
 using solibre::filechooser::Reach;
 using solibre::filechooser::testing::FakeFolders;
 using solibre::filechooser::testing::FakeRowSelection;
 using solibre::filechooser::testing::kHome;
 using solibre::fileoperations::PlacesOf;
-using solibre::files::PathBar;
-using solibre::files::testing::ButtonHolding;
-using solibre::files::testing::TextsOf;
+using solibre::testing::ButtonHolding;
 using solibre::testing::Expect;
+using solibre::testing::TextsOf;
 using solibre::toolkit::testing::BoxOf;
 using solibre::toolkit::testing::Click;
 using solibre::toolkit::testing::JoinedRig;
@@ -135,7 +135,7 @@ void TestAFarFolderLeavesOutTheMiddleAsALabel() {
     }
     const auto ellipsis = TextsOf(scene, "\xE2\x80\xA6");
     Expect(ellipsis.size() == 1);
-    Expect(solibre::files::testing::ButtonAbove(scene, ellipsis.front()) == 0);
+    Expect(solibre::testing::ButtonAbove(scene, ellipsis.front()) == 0);
     Expect(TextsOf(scene, "\xE2\x80\xBA").size() == 4);
   });
   rig.RunWithNothingRejected();

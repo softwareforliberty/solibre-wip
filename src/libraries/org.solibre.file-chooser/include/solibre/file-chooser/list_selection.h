@@ -1,7 +1,7 @@
 // The selected row of Files' folder list, held by the toolkit's list
 // (toolkit-parts R6, R9) and read and set by the browser through its port.
-#ifndef SOLIBRE_FILES_BROWSE_LIST_SELECTION_H_
-#define SOLIBRE_FILES_BROWSE_LIST_SELECTION_H_
+#ifndef SOLIBRE_FILE_CHOOSER_LIST_SELECTION_H_
+#define SOLIBRE_FILE_CHOOSER_LIST_SELECTION_H_
 
 #include <cstddef>
 #include <optional>
@@ -10,13 +10,13 @@
 
 #include <solibre/file-chooser/browser.h>
 
-namespace solibre::files {
+namespace solibre::filechooser {
 
 /// The selection of the list the folder view has built for the rows shown.
 /// While no list is attached, as between a new arrangement and the list built
 /// for it, it holds the row the browser chose, and gives it to the list at
 /// `Attach`.
-class ListSelection final : public filechooser::RowSelection {
+class ListSelection final : public RowSelection {
  public:
   [[nodiscard]] std::optional<std::size_t> Selected() const override;
   void Select(std::optional<std::size_t> row) override;
@@ -34,6 +34,6 @@ class ListSelection final : public filechooser::RowSelection {
   std::optional<std::size_t> held_;
 };
 
-}  // namespace solibre::files
+}  // namespace solibre::filechooser
 
-#endif  // SOLIBRE_FILES_BROWSE_LIST_SELECTION_H_
+#endif  // SOLIBRE_FILE_CHOOSER_LIST_SELECTION_H_

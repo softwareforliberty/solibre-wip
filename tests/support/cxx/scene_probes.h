@@ -1,17 +1,17 @@
-// What Files' render tests share to read the scene the toolkit committed: the
-// texts, the buttons, the list and its rows.
-#ifndef TESTS_ORG_SOLIBRE_FILES_RENDER_SCENE_PROBES_H_
-#define TESTS_ORG_SOLIBRE_FILES_RENDER_SCENE_PROBES_H_
+// What the render tests of the apps and the libraries share to read the scene
+// the toolkit committed: the texts, the buttons, the list and its rows.
+#ifndef SOLIBRE_TESTS_SUPPORT_SCENE_PROBES_H_
+#define SOLIBRE_TESTS_SUPPORT_SCENE_PROBES_H_
 
 #include <cstdint>
 #include <string>
 #include <variant>
 #include <vector>
 
-#include "../../../../../tests/support/cxx/expect.h"
 #include "core/scene_tree.h"
+#include "expect.h"
 
-namespace solibre::files::testing {
+namespace solibre::testing {
 
 /// The text properties of a node, or null for a node that is not a text.
 [[nodiscard]] inline const display::TextProps *TextOf(
@@ -129,6 +129,6 @@ namespace solibre::files::testing {
   return {};
 }
 
-}  // namespace solibre::files::testing
+}  // namespace solibre::testing
 
-#endif  // TESTS_ORG_SOLIBRE_FILES_RENDER_SCENE_PROBES_H_
+#endif  // SOLIBRE_TESTS_SUPPORT_SCENE_PROBES_H_

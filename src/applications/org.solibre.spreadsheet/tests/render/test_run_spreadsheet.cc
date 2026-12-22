@@ -37,7 +37,7 @@ RunOutcome RunTheSheet(Application &application) {
   FakeFolders folders;
   RunOutcome outcome;
   outcome.status = RunSpreadsheet(
-      application, files, folders, kHome, "/icons", HeapMemory(),
+      application, files, folders, kHome, HeapMemory(),
       [&outcome](const std::string &line) { outcome.lines.push_back(line); });
   return outcome;
 }

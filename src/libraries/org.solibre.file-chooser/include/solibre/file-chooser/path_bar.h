@@ -1,8 +1,8 @@
 // The path bar (files-app R14): a toolkit breadcrumb bar of the shown folder's
 // path over a `Browser`. Files' window and Text Editor's Save and Open windows
 // both show it above the list.
-#ifndef SOLIBRE_FILES_BROWSE_PATH_BAR_H_
-#define SOLIBRE_FILES_BROWSE_PATH_BAR_H_
+#ifndef SOLIBRE_FILE_CHOOSER_PATH_BAR_H_
+#define SOLIBRE_FILE_CHOOSER_PATH_BAR_H_
 
 #include <cstddef>
 #include <functional>
@@ -14,7 +14,7 @@
 
 #include <solibre/file-chooser/browser.h>
 
-namespace solibre::files {
+namespace solibre::filechooser {
 
 class PathBar {
  public:
@@ -24,7 +24,7 @@ class PathBar {
 
   /// A bar of `browser`, in the windows of `application`, which is
   /// connected. The two outlive the bar.
-  PathBar(toolkit::Application &application, filechooser::Browser &browser,
+  PathBar(toolkit::Application &application, Browser &browser,
           Navigated on_navigated);
   PathBar(const PathBar &) = delete;
   PathBar &operator=(const PathBar &) = delete;
@@ -40,14 +40,14 @@ class PathBar {
 
  private:
   toolkit::Application *application_;
-  filechooser::Browser *browser_;
+  Browser *browser_;
   Navigated on_navigated_;
   void Clicked(std::size_t index);
 
   toolkit::BreadcrumbBar *bar_ = nullptr;
-  std::vector<filechooser::Crumb> crumbs_;
+  std::vector<Crumb> crumbs_;
 };
 
-}  // namespace solibre::files
+}  // namespace solibre::filechooser
 
-#endif  // SOLIBRE_FILES_BROWSE_PATH_BAR_H_
+#endif  // SOLIBRE_FILE_CHOOSER_PATH_BAR_H_

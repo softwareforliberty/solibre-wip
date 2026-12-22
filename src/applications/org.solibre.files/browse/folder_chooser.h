@@ -25,17 +25,15 @@ class FolderChooser final : public toolkit::FileChoosers {
   using PinsNow = std::function<std::vector<std::string>()>;
 
   /// Choosers in the windows of `application`, which is connected, showing
-  /// the folders below `home` as `source` reads them, their icons those
-  /// of the folder `icons`, and the pinned folders `pins` gives. The two
-  /// outlive it, and every chooser it makes. The pinned folders are none for
-  /// an app that doesn't show them.
+  /// the folders below `home` as `source` reads them, and the pinned folders
+  /// `pins` gives. The two outlive it, and every chooser it makes. The pinned
+  /// folders are none for an app that doesn't show them.
   FolderChooser(toolkit::Application &application,
                 fileoperations::FolderSource &source, std::string home,
-                std::string icons, PinsNow pins);
+                PinsNow pins);
   /// Choosers as above that show no pinned folders.
   FolderChooser(toolkit::Application &application,
-                fileoperations::FolderSource &source, std::string home,
-                std::string icons);
+                fileoperations::FolderSource &source, std::string home);
 
   /// A chooser that tells `answers`.
   [[nodiscard]] std::unique_ptr<toolkit::FileChooser> Make(
@@ -52,7 +50,6 @@ class FolderChooser final : public toolkit::FileChoosers {
   toolkit::Application *application_;
   fileoperations::FolderSource *source_;
   std::string home_;
-  std::string icons_;
   PinsNow pins_;
   // Shared with the windows, which may outlive this.
   std::shared_ptr<OpenWindows> open_;
