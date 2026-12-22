@@ -346,9 +346,9 @@ isn't the glossary's bundle Kind.
   of R3 to R13 go through a port of their own, the folder port also gives
   modified times, modes and folder counts, and the date and clock come
   through ports.
-  Now: file-libraries R1: the operations, their ports and the system edge
-  are the file-operations library's, which Files links; `browse/core`
-  reaches them through its entry headers.
+  Now: file-libraries R1, R3: the operations, their ports and the system edge
+  are the file-operations library's, which Files links; the file-chooser
+  library's core reaches them through its entry headers.
 - **R34:** Native tests cover R3 to R32, R41, R45 and Q1 against fakes of
   the file system, the clock and the config, failing calls included; the gate runs Files'
   and the Open and Save windows' reference cases, retaken.

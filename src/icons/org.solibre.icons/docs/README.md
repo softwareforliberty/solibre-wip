@@ -24,6 +24,8 @@ The docs are in four kinds. Pick the one that matches what you need now.
 
 - [The spec](../../../../docs/specs/file-libraries/spec.md) (R29 to R32) says what
   the theme and the stock icons do.
+- [The design](../../../../docs/specs/file-libraries/design.md) gives the
+  theme's place in the build.
 - [ADR 0031](../../../../docs/adr/0031-icon-themes-are-a-kind-of-their-own.md)
   records why icon themes are a kind of their own.
 - [The toolkit's docs](../../../libraries/org.solibre.toolkit/docs/README.md)

@@ -356,6 +356,8 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   `app id="org.solibre.spreadsheet" name="Spreadsheet" entry="spreadsheet" icon="spreadsheet" opens="csv"`
   (R31). It doesn't handle Settings. It keeps its sheet's cells, values
   and dependencies in its own core; `Grid` takes only shown texts by cell.
+  Now: file-libraries R9: the run file includes the file-chooser library's
+  entry headers and links both libraries; there is no `browse/`.
 - **R26:** Spreadsheet starts, reopens, titles its windows, and acts on its
   `File` menu, through the document layer (R52), as text-editor R19 to R21
   say of Text Editor, with

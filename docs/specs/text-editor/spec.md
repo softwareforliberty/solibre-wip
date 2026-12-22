@@ -291,6 +291,8 @@ task 11.
   R40. Its manifest is
   `app id="org.solibre.text-editor" name="Text Editor" entry="text-editor" icon="text-editor" opens="text"`.
   It doesn't handle Settings.
+  Now: file-libraries R9: the run file includes the file-chooser library's
+  entry headers and links both libraries; there is no `browse/`.
 - **R19:** Started with `opening` false, Text Editor opens one untitled
   document window; started with it true, only the windows of the documents
   it is asked to open. On `reopen` it opens an untitled one.
