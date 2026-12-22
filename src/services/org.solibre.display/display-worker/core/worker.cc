@@ -133,8 +133,9 @@ Worker::Worker(WorkerOutput &output, UnicodeText &text)
       outbox_(output),
       trees_(1),
       core_(std::make_unique<CoreSession>(output, true)) {
+  // A refusal of our own message is said by the port and has no other answer.
   trees_.SetRole(role_);
-  output_->ToCore(OurHello());
+  std::ignore = output_->ToCore(OurHello());
 }
 
 // ----- The core's side.
@@ -731,7 +732,7 @@ void Worker::OnChannelLost() {
 
 void Worker::OnReconnected() {
   core_ = std::make_unique<CoreSession>(*output_, false);
-  output_->ToCore(OurHello());
+  std::ignore = output_->ToCore(OurHello());
 }
 
 // ----- The app's side.
@@ -926,7 +927,13 @@ void Worker::SendMenus() {
     return;
   }
   for (const ToCoreMessage &message : MenuSet(trees_.Menus())) {
-    if (!output_->ToCore(message)) {
+    const auto sent = output_->ToCore(message);
+    // A refused message is refused again, so the set waits for new menus
+    // (debug-popup-kills-worker R8).
+    if (!sent) {
+      return;
+    }
+    if (!*sent) {
       menus_due_ = output_->Now() + kMenuRetry;
       return;
     }
@@ -935,10 +942,8 @@ void Worker::SendMenus() {
 
 bool Worker::Handshaking() const { return ready_ && core_ != nullptr; }
 
-void Worker::Announce(const ToCoreMessage &message) {
-  if (!Handshaking()) {
-    output_->ToCore(message);
-  }
+bool Worker::Announce(const ToCoreMessage &message) {
+  return Handshaking() || output_->ToCore(message).has_value();
 }
 
 void Worker::AnnounceBuffer(BufferId buffer, WindowId window) {
@@ -1021,14 +1026,20 @@ void Worker::PlaceBelowAnchor(const Window &window, PixelRect &place) {
   }
 }
 
-void Worker::Show(WindowId id, const Window &window) {
+bool Worker::Show(WindowId id, const Window &window) {
   const PixelRect place = FitAndPlace(id, window);
-  Announce(worker::Window{id, window.title, place.width, place.height,
-                          window.min_width, window.min_height, window.resizable,
-                          window.pop_up
-                              ? worker::WindowKind::kPopUp
-                              : static_cast<worker::WindowKind>(window.kind),
-                          place.x, place.y, window.buttons, window.owner});
+  const bool announced = Announce(worker::Window{
+      id, window.title, place.width, place.height, window.min_width,
+      window.min_height, window.resizable,
+      window.pop_up ? worker::WindowKind::kPopUp
+                    : static_cast<worker::WindowKind>(window.kind),
+      place.x, place.y, window.buttons, window.owner});
+  // A window the encoder refused is forgotten: the core never hears of it, so
+  // no buffer is sent for it (debug-popup-kills-worker R7).
+  if (!announced) {
+    trees_.Discard(id);
+    return false;
+  }
   Shown &shown =
       shown_
           .emplace(id,
@@ -1041,6 +1052,7 @@ void Worker::Show(WindowId id, const Window &window) {
   if (MakeBuffers(id, shown)) {
     shown.dirty = true;
   }
+  return true;
 }
 
 void Worker::DropAll(const std::vector<BufferId> &buffers) {
@@ -1154,7 +1166,7 @@ bool Worker::Draw(WindowId id, Shown &shown) {
   }
   frame.draw_time = DrawTime(started - shown.resolve_cost, output_->Now());
   shown.resolve_cost = 0;
-  output_->ToCore(frame);
+  std::ignore = output_->ToCore(frame);
   shown.buffers.Held(*slot);
   return true;
 }
@@ -1172,7 +1184,7 @@ void Worker::Flush() {
     }
   }
   if (sync_ && !waiting) {
-    output_->ToCore(worker::Synced{*sync_});
+    std::ignore = output_->ToCore(worker::Synced{*sync_});
     sync_.reset();
   }
 }

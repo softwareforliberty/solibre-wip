@@ -56,7 +56,11 @@ std::expected<void, std::string> Worker::OnOpenPopUp(
     return made;
   }
   pop_up_ = open.pop_up;
-  Show(open.pop_up, *trees_.Committed(open.pop_up));
+  if (!Show(open.pop_up, *trees_.Committed(open.pop_up))) {
+    // Its window was refused, so none was picked (debug-popup-kills-worker R7).
+    pop_up_.reset();
+    ToApp(app::PopUpAnswer{open.pop_up, 0});
+  }
   Flush();
   return {};
 }

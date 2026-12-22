@@ -102,12 +102,31 @@ class FakeWorkerOutput final : public WorkerOutput {
       const {
     return windows_;
   }
+  /// The encoder refuses every `window` message from now on, with the
+  /// problem, as the real port does: it is not sent or logged.
+  void RefuseWindows(std::string problem) {
+    window_refusal_ = std::move(problem);
+  }
+  /// The same for every message of a menu set; how many were refused.
+  void RefuseMenuMessages(std::string problem) {
+    menu_refusal_ = std::move(problem);
+  }
+  [[nodiscard]] int MenuRefusals() const { return menu_refusals_; }
   /// The core channel takes this many more menu messages, then is full: -1
   /// for as many as are sent. Every other message is taken.
   void SetCoreRoom(int messages) { core_room_ = messages; }
-  bool ToCore(const ToCoreMessage &message) override {
+  std::expected<bool, std::string> ToCore(
+      const ToCoreMessage &message) override {
     if (const auto *frame = std::get_if<protocol::worker::Frame>(&message)) {
       last_draw_time_ = frame->draw_time;
+    }
+    if (std::holds_alternative<protocol::worker::Window>(message) &&
+        !window_refusal_.empty()) {
+      return std::unexpected(window_refusal_);
+    }
+    if (IsMenuMessage(message) && !menu_refusal_.empty()) {
+      ++menu_refusals_;
+      return std::unexpected(menu_refusal_);
     }
     if (const auto *window = std::get_if<protocol::worker::Window>(&message)) {
       windows_.push_back(*window);
@@ -642,6 +661,9 @@ class FakeWorkerOutput final : public WorkerOutput {
 
   std::vector<std::string> log_;
   std::vector<protocol::worker::Window> windows_;
+  std::string window_refusal_;
+  std::string menu_refusal_;
+  int menu_refusals_ = 0;
   std::string text_ = SampleThemeText();
   std::shared_ptr<const std::string> area_text_ =
       std::make_shared<const std::string>();

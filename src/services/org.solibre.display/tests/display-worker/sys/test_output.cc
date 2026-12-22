@@ -333,7 +333,7 @@ void TestWithNoThemeTheShaperGivesNothing() {
 // message, and a full one is `EAGAIN`, not waited for.
 void TestMessagesGoToTheCoreAndTheAppAndAFullAppIsNotTaken() {
   Rig rig;
-  rig.output.ToCore(worker::Hello{7, 7});
+  Expect(rig.output.ToCore(worker::Hello{7, 7}) == true);
   Expect(Is<worker::Hello>(NextToCore(rig.core.peer.Get())));
   Expect(rig.output.ToApp(app::Close{4}));
   Expect(Is<app::Close>(NextToApp(rig.app.peer.Get())));
@@ -403,15 +403,36 @@ void TestABufferIsMadeSentAndDrawnIntoOnlyWhileItIsHeld() {
 // and not waited for, and every other message is taken.
 void TestAMenuMessageToAFullCoreChannelIsNotTaken() {
   Rig rig;
-  Expect(rig.output.ToCore(worker::MenusBegin{}));
+  Expect(rig.output.ToCore(worker::MenusBegin{}) == true);
   Expect(Is<worker::MenusBegin>(NextToCore(rig.core.peer.Get())));
   // The core never reads: its queue fills.
   bool taken = true;
   for (int i = 0; i < 2000 && taken; ++i) {
-    taken = rig.output.ToCore(worker::MenusEnd{false, 0});
+    taken = rig.output.ToCore(worker::MenusEnd{false, 0}) == true;
   }
   Expect(!taken);
-  Expect(!rig.output.ToCore(worker::MenusBegin{}));
+  Expect(rig.output.ToCore(worker::MenusBegin{}) == false);
+}
+
+// Covers: debug-popup-kills-worker R6: a message the encoder refuses is
+// written to standard error with the encoder's problem, and sends nothing.
+void TestAMessageTheEncoderRefusesIsWrittenAndNotSent() {
+  Rig rig;
+  worker::Window window;
+  window.window = 5;
+  window.width = 100;
+  window.height = 80;
+  window.min_width = 0;
+  window.min_height = 0;
+  std::expected<bool, std::string> sent = true;
+  const std::string written = solibre::display::testing::WrittenToStandardError(
+      [&] { sent = rig.output.ToCore(window); });
+  Expect(written ==
+         "display-worker: cannot send window: min-width out of range\n");
+  Expect(!sent.has_value());
+  // Nothing was sent: the next message the core reads is the one after.
+  Expect(rig.output.ToCore(worker::Hello{7, 7}) == true);
+  Expect(Is<worker::Hello>(NextToCore(rig.core.peer.Get())));
 }
 
 }  // namespace
@@ -433,6 +454,7 @@ int main() {
   TestWithNoThemeTheShaperGivesNothing();
   TestMessagesGoToTheCoreAndTheAppAndAFullAppIsNotTaken();
   TestAMenuMessageToAFullCoreChannelIsNotTaken();
+  TestAMessageTheEncoderRefusesIsWrittenAndNotSent();
   TestAMessageToAnAppThatIsGoneIsDroppedAndItsDescriptorClosed();
   TestTheClockNeverGoesBack();
   TestABufferThatCannotBeMadeSaysSoOnTheKernelLog();

@@ -136,7 +136,9 @@ class Worker {
   /// the first message the channel refuses and tries the whole set again
   /// 16 ms later (desktop R22).
   void SendMenus();
-  void Show(WindowId id, const Window &window);
+  /// Announces the window and makes its buffers; false, with the window
+  /// forgotten, when the encoder refused its `window` message.
+  bool Show(WindowId id, const Window &window);
   /// A window of no size takes the size of its content, and an anchored menu
   /// is placed below its anchor in the bar: both once, as it is shown
   /// (desktop R35, Menus). The window's place, after it is fitted.
@@ -166,7 +168,8 @@ class Worker {
   /// The one way to send a message or a buffer on the core channel outside
   /// the handshake: it is dropped while `Handshaking()`, and `Reshow` sends
   /// the held state when the handshake is done.
-  void Announce(const ToCoreMessage &message);
+  /// False only when the encoder refused the message.
+  bool Announce(const ToCoreMessage &message);
   void AnnounceBuffer(BufferId buffer, WindowId window);
   bool MakeBuffers(WindowId id, Shown &shown);
   void DropBuffers(const Shown &shown);

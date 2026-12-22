@@ -29,7 +29,8 @@ class Output final : public WorkerOutput {
   Output(kit::UniqueFd app, CoreChannel &core, Buffers &buffers)
       : app_(std::move(app)), core_(&core), buffers_(&buffers) {}
 
-  bool ToCore(const ToCoreMessage &message) override;
+  std::expected<bool, std::string> ToCore(
+      const ToCoreMessage &message) override;
   [[nodiscard]] bool ToApp(const protocol::app::FromWorker &message) override;
   [[nodiscard]] bool ToApp(
       const protocol::app::AreaEditedOut &message) override;

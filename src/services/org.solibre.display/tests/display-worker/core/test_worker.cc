@@ -2793,6 +2793,43 @@ void TestAPopUpBelowAWidgetAboveTheTopOpensAtTheTop() {
   Expect(EveryWindowEncodes(rig.output));
 }
 
+// Covers: debug-popup-kills-worker R7: a pop-up whose window message the
+// encoder refuses is forgotten: no buffer for it, the app is answered none at
+// once, and the worker goes on.
+void TestAPopUpWhoseWindowIsRefusedIsForgottenAndAnsweredNone() {
+  Rig rig;
+  FocusedOwner(rig);
+  rig.output.RefuseWindows("window: min-width out of range");
+  Apply(rig.worker, PopUpBelow(5, 1, 6));
+  Expect(rig.output.Count("core window 5") == 0);
+  Expect(rig.output.Count("buffer ") == 0);
+  Expect(rig.output.Count("core frame 5") == 0);
+  Expect(rig.output.Count("app pop-up-answer 5 0") == 1);
+  Expect(rig.output.Count("exit") == 0);
+  // The worker takes the next pop-up when its window is accepted.
+  rig.output.RefuseWindows("");
+  Apply(rig.worker, PopUpBelow(7, 1, 6));
+  Expect(rig.output.Count("core window 7") == 1);
+}
+
+// Covers: debug-popup-kills-worker R8: a menu set the encoder refuses is not
+// sent again until the menus change.
+void TestARefusedMenuSetIsNotSentAgainUntilTheMenusChange() {
+  Rig rig;
+  rig.output.RefuseMenuMessages("menu: title out of range");
+  Apply(rig.worker, MenuOf(0, 1));
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.MenuRefusals() == 1);
+  Expect(!rig.worker.NextDeadline().has_value());
+  rig.output.Advance(1000000);
+  rig.worker.OnTime();
+  Expect(rig.output.MenuRefusals() == 1);
+  rig.output.RefuseMenuMessages("");
+  Apply(rig.worker, MenuOf(0, 1, "Other"));
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("core menus-begin") == 1);
+}
+
 // Covers: toolkit-parts R26: a pop-up shown while its owner has not the
 // keyboard focus is closed at once, answering none, and shows nothing.
 void TestAPopUpOfAWindowWithoutTheFocusAnswersNoneAtOnce() {
@@ -3176,6 +3213,8 @@ int main() {
   TestAPopUpIsPlacedBelowItsAnchorAndOwnedByItsWindow();
   TestAPopUpAtAPointIsAtThePoint();
   TestAPopUpsWindowMessageIsOneTheEncoderTakes();
+  TestAPopUpWhoseWindowIsRefusedIsForgottenAndAnsweredNone();
+  TestARefusedMenuSetIsNotSentAgainUntilTheMenusChange();
   TestAPopUpBelowAButtonIsOneTheEncoderTakes();
   TestAPopUpOpenedAndClosedFiveTimesKeepsTheWorker();
   TestAPopUpBelowAWidgetAboveTheTopOpensAtTheTop();

@@ -88,12 +88,15 @@ inline constexpr bool kIsMenuMessage =
 
 }  // namespace
 
-bool Output::ToCore(const ToCoreMessage &message) {
+std::expected<bool, std::string> Output::ToCore(const ToCoreMessage &message) {
   return std::visit(
-      [this](const auto &concrete) {
-        const auto packet = Packet(concrete);
+      [this](const auto &concrete) -> std::expected<bool, std::string> {
+        const auto packet = Encode(concrete);
         if (!packet) {
-          return true;
+          // A refusal is a bug in our own message: it is said once, and the
+          // worker never sends it again (debug-popup-kills-worker R6).
+          PrintLine("display-worker: cannot send " + packet.error().problem);
+          return std::unexpected(packet.error().problem);
         }
         // A menu set is the one thing the worker sends again, so it is
         // not waited for (desktop R22); everything else waits (R6).
