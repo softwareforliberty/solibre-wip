@@ -48,6 +48,7 @@
 # No guide: src/commands/org.gnu.bash/termcap src/commands/org.gnu.bash/profile
 # No guide: Doxyfile *.png *.ppm src/*/*/tests/*fuzz/corpus/*
 # No guide: *.svg *.pam *.awk *.csv
+# No guide: scripts/during-make/firmware/*.fd.bz2
 # (The profile is still linted and formatted as Bash: gate_shell_files
 # adds it.)
 #

@@ -17,9 +17,10 @@
 #       [--title <text>] [--kernel <file> --initrd <file> --cmdline-file <file>
 #        [--append <words>]]
 #
-# `firmware` prints the UEFI firmware code file (and checks the variable
-# template is there), or the one-line error and exit
-# status 1. A wrong mode or a `direct` boot without its three files prints the
+# `firmware` prints the UEFI firmware code file, or the one-line error and
+# exit status 1. A missing variable store is copied from Homebrew QEMU's
+# template, or, from QEMU 11.2 on, which no longer ships it, from the copy of
+# QEMU 11.1's kept in firmware/ next to this script. A wrong mode or a `direct` boot without its three files prints the
 # usage and exits 2. The other modes `exec` QEMU, with a window and the serial
 # port on the terminal, or headless with the serial port in a file when
 # --serial is given, or with the serial port on two FIFOs the caller made,
@@ -38,6 +39,10 @@ fi
 
 readonly FIRMWARE_FILE="share/qemu/edk2-x86_64-code.fd"
 readonly VARS_TEMPLATE="share/qemu/edk2-i386-vars.fd"
+# QEMU 11.1's pc-bios/edk2-i386-vars.fd.bz2, SHA-256
+# 83470f393b9a200838b2292a65ca5708a109005d65a6422f3fa23cb21c8179b9.
+KEPT_TEMPLATE="$(dirname -- "$0")/firmware/edk2-i386-vars.fd.bz2"
+readonly KEPT_TEMPLATE
 readonly USAGE="usage: run-boot-qemu.sh firmware | run-boot-qemu.sh uefi|direct <disk> \
 [--vars <file>] [--serial <file>] [--serial-pipe <base>] \
 [--screen <width>x<height>] [--qmp <base>] [--title <text>] \
@@ -75,40 +80,50 @@ qemu_prefix() {
 }
 
 #######################################
-# Print the path of the UEFI firmware code file, or the error and exit 1. The
-# variable template must be there too, so a missing one stops the caller
-# before QEMU starts.
+# Print the path of the UEFI firmware code file, or the error and exit 1.
 #######################################
 firmware() {
-  local prefix path file
-  prefix="$(qemu_prefix)" || exit 1
-  path="${prefix}/${FIRMWARE_FILE}"
-  for file in "${path}" "${prefix}/${VARS_TEMPLATE}"; do
-    if [[ ! -f "${file}" ]]; then
-      echo "error: UEFI firmware not found: looked for ${file}" >&2
-      exit 1
-    fi
-  done
+  local path
+  path="$(qemu_prefix)/${FIRMWARE_FILE}" || exit 1
+  if [[ ! -f "${path}" ]]; then
+    echo "error: UEFI firmware not found: looked for ${path}" >&2
+    exit 1
+  fi
   printf '%s\n' "${path}"
 }
 
 #######################################
+# Write a fresh variable store: a copy of Homebrew QEMU's template, or, when
+# it ships none (QEMU 11.2 on), of the kept one. Exits 1 when neither works.
+# Arguments:
+#   Path of the variable store.
+#######################################
+new_vars() {
+  local vars="$1" template
+  template="$(qemu_prefix)/${VARS_TEMPLATE}" || exit 1
+  mkdir -p -- "$(dirname -- "${vars}")" || exit 1
+  if [[ -f "${template}" ]]; then
+    cp -- "${template}" "${vars}" && return 0
+  elif bunzip2 -c -- "${KEPT_TEMPLATE}" >"${vars}"; then
+    return 0
+  fi
+  rm -f -- "${vars}"
+  echo "error: cannot write the UEFI variable store ${vars}" >&2
+  exit 1
+}
+
+#######################################
 # Print the QEMU arguments the UEFI boot adds: the read-only firmware code
-# and the writable variable store, which is copied from the firmware's
-# template when it is missing.
+# and the writable variable store, which is made from a template when it is
+# missing.
 # Arguments:
 #   Path of the variable store.
 #######################################
 uefi_args() {
-  local vars="$1" code template
+  local vars="$1" code
   code="$(firmware)" || exit 1
   if [[ ! -f "${vars}" ]]; then
-    mkdir -p -- "$(dirname -- "${vars}")" || exit 1
-    template="$(qemu_prefix)/${VARS_TEMPLATE}"
-    cp -- "${template}" "${vars}" || {
-      echo "error: cannot copy the UEFI variable template ${VARS_TEMPLATE}" >&2
-      exit 1
-    }
+    new_vars "${vars}"
   fi
   printf '%s\n' \
     -drive "if=pflash,format=raw,unit=0,readonly=on,file=$(qemu_escape "${code}")" \
