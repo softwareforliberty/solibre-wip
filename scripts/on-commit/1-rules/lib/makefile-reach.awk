@@ -110,8 +110,14 @@ function scan(i, name, owner, text,   rest, tn, p, after) {
       if (name ~ /desktop-render$/) continue
       report(i, name, "$(" tn ")")
     } else {
-      if (!(pfx2id[p] in libs) || tn != p "_SRC_DIR") continue
+      if (!(pfx2id[p] in libs)) continue
       if (pfx2id[owner] == "org.solibre.toolkit") continue
+      # The library's source files by another variable name them too.
+      if (tn == p "_SOURCES" || tn == p "_NATIVE_INPUTS") {
+        report(i, name, "$(" tn ")")
+        continue
+      }
+      if (tn != p "_SRC_DIR") continue
       if (after ~ /^\/include([^A-Za-z0-9_.-]|\/|$)/) continue
       report(i, name, "$(" tn ")" substr(after, 1, 12))
     }

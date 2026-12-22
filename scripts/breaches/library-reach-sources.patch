@@ -1,0 +1,14 @@
+Rule: a Makefile line names no source list of a library, whatever its variable
+Fails with: ==> each library is reached through its entry points failed (
+Reads: scripts/on-commit/1-rules/lib/check-bundles.sh scripts/on-commit/1-rules/lib/makefile-reach.awk config/kind-map.txt
+diff --git a/Makefile b/Makefile
+--- a/Makefile
++++ b/Makefile
+@@ -706,6 +706,7 @@
+     CXX_INCLUDES_udev-device  := $(CXX_INCLUDES_udev-sys)
+     CXX_INCLUDES_udev-api     := $(CXX_INCLUDES_udev-sys)
+     CXX_INCLUDES_files-core   := $(FILES_INCLUDES)
++    CXX_ALSO_files-core       := $(FILE_CHOOSER_SOURCES)
+     CXX_LIBS_files-core       = $(FILE_CHOOSER_NATIVE_LIBS)
+     CXX_DEPS_files-core       = $(FILE_CHOOSER_NATIVE_DEPS)
+     # The library's sys layer names its service's socket from the bundle id, so

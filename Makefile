@@ -4641,7 +4641,8 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     FILE_CHOOSER_NATIVE_INPUTS  = $(FILE_CHOOSER_SOURCES) \
         $(wildcard $(FILE_CHOOSER_SRC_DIR)/include/solibre/file-chooser/*.h \
         $(FILE_CHOOSER_SRC_DIR)/core/*.h $(FILE_CHOOSER_SRC_DIR)/views/*.h \
-        $(FILE_OPERATIONS_SRC_DIR)/include/solibre/file-operations/*.h)
+        $(FILE_OPERATIONS_SRC_DIR)/include/solibre/file-operations/*.h \
+        $(TOOLKIT_SRC_DIR)/include/solibre/toolkit/*.h)
 
     define FILE_CHOOSER_NATIVE_SCRIPT
 cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=; for f in "$$@"; do o="$$STORE_BUILD/$$(echo "$$f" | tr / _).o"; "$$cxx" --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg $(CXX_LANGUAGE) $(CXX_WARNINGS) $(CXX_TEST_DEBUG) $(CXX_SANITIZE) -I$(FILE_CHOOSER_SRC_DIR) $(FILE_CHOOSER_INCLUDES) $(FILE_OPERATIONS_INCLUDES) -I$(TOOLKIT_SRC_DIR)/include -I$(OBJ)/include -c -o "$$o" "$$f" || exit 1; objs="$$objs $$o"; done; ar rcsD "$$DESTDIR$$STORE_PREFIX/lib/libfilechooser.a" $$objs
@@ -5146,6 +5147,7 @@ $(foreach w,$(EDITION_BUNDLES),$(call stage_$(call edition_kind,$(w)),$(call edi
 ln -s libc.so $(MUSL_STAGE)/ld-musl-$(ARCH).so.1
 while read -r applet; do ln -s toybox $(TOYBOX_STAGE)/$$applet; done <$(TOYBOX_APPLETS)
 rsync -r --chmod=D0755,F0644 $(XKBDATA_TREE)/ $(XKB_STAGE)/
+sh scripts/during-make/check-edition-layout.sh docs/specs/file-libraries/spec.md $(EDITION_STAGE) $(CROSS_COMPILE)nm
     endef
 
     $(EDITION_IMG): $(EDITION_INPUTS)

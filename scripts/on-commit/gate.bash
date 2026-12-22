@@ -391,7 +391,7 @@ check_rules() {
   local toolkit_below_files unique_fd_files
   local key_files pinned_core_files pinned_outside_files config_open_files
   local pinned_header pinned_client_files pinned_probe_files
-  local pinned_service_files pinned_top_files
+  local pinned_service_files pinned_top_files pinned_chooser_files
   local fo_files fc_files fo_core_files fc_core_files fc_views_files
   local fo_public_files fc_public_files fo_kdl_files
   # The sandbox core includes Linux headers by design, so only the init's is
