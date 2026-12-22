@@ -5,7 +5,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string_view>
+#include <vector>
 
 // Our own header, which is not the C library's.
 #include "limits.h"  // NOLINT(modernize-deprecated-headers)
@@ -21,13 +23,7 @@ Check Require(bool holds, Rule rule) { return holds ? Check() : Broken(rule); }
 
 bool IsContainer(Kind kind) {
   return kind == Kind::kBox || kind == Kind::kButton || kind == Kind::kScroll ||
-         kind == Kind::kList;
-}
-
-bool IsControl(Kind kind) {
-  return kind == Kind::kButton || kind == Kind::kField ||
-         kind == Kind::kTextArea || kind == Kind::kSwitch ||
-         kind == Kind::kGrid || kind == Kind::kList;
+         kind == Kind::kList || kind == Kind::kChoice;
 }
 
 // Whether a `max-` that is set is below its `min-`.
@@ -39,16 +35,17 @@ bool BelowMinimum(int minimum, int maximum) {
 constexpr std::uint8_t kContinuationMask = 0xC0;
 constexpr std::uint8_t kContinuationTag = 0x80;
 
-constexpr std::array<std::string_view, 17> kRoles = {
-    "window",    "group",     "button",   "text-field", "label", "list",
-    "list-item", "image",     "progress", "menu-bar",   "menu",  "menu-item",
-    "toolbar",   "text-area", "switch",   "grid",       "link"};
+constexpr std::array<std::string_view, 23> kRoles = {
+    "window",      "group",     "button",   "text-field", "label",  "list",
+    "list-item",   "image",     "progress", "menu-bar",   "menu",   "menu-item",
+    "toolbar",     "text-area", "switch",   "grid",       "link",   "checkbox",
+    "radio-group", "radio",     "select",   "separator",  "heading"};
 
 struct Described {
   Rule rule;
   std::string_view text;
 };
-constexpr std::array<Described, 40> kDescribed{{
+constexpr std::array<Described, 46> kDescribed{{
     {Rule::kTooManyChanges, "more than 4096 changes before a commit"},
     {Rule::kTooManyWindows, "more than 256 windows"},
     {Rule::kWindowTooWide, "window is more than 8192 device pixels across"},
@@ -98,6 +95,13 @@ constexpr std::array<Described, 40> kDescribed{{
     {Rule::kMenuHasNoItems, "a menu has no items"},
     {Rule::kItemsOnlyForMenu, "items are for a menu window alone"},
     {Rule::kTabTitleInvalid, "tab title is not 1 to 32 bytes of display text"},
+    {Rule::kTooltipInvalid,
+     "tooltip is not empty or 1 to 255 bytes of display text"},
+    {Rule::kDividerPaneNotASibling, "divider's pane is not a sibling box"},
+    {Rule::kDividerRangeInverted, "divider's minimum is above its maximum"},
+    {Rule::kFocusStopOutsideBox, "focus stop is not a node inside its box"},
+    {Rule::kRadioMixed, "a radio option is mixed"},
+    {Rule::kCheckedOutsidePopUp, "an item is checked outside a pop-up menu"},
 }};
 static_assert(kDescribed.size() == static_cast<std::size_t>(Rule::kCount),
               "a rule of the scene has no description");
@@ -194,6 +198,44 @@ Check CheckChild(Kind parent, Kind child, std::size_t parent_children) {
                  Rule::kScrollHoldsOne);
 }
 
+Check CheckTooltip(std::string_view text) {
+  return Require(text.size() <= kMaxTooltipBytes && IsDisplayText(text),
+                 Rule::kTooltipInvalid);
+}
+
+Check CheckDivider(bool pane_is_a_sibling_box, int min_width, int max_width) {
+  if (!pane_is_a_sibling_box) {
+    return Broken(Rule::kDividerPaneNotASibling);
+  }
+  return Require(min_width <= max_width, Rule::kDividerRangeInverted);
+}
+
+Check CheckFocusStop(std::int32_t node, bool is_inside_the_box) {
+  return Require(node == -1 || is_inside_the_box, Rule::kFocusStopOutsideBox);
+}
+
+Check CheckChoice(ChoiceShape shape, ChoiceState state) {
+  return Require(shape != ChoiceShape::kRadio || state != ChoiceState::kMixed,
+                 Rule::kRadioMixed);
+}
+
+std::vector<std::size_t> RadioGroup(std::span<const Sibling> children,
+                                    std::size_t index) {
+  const auto is_radio = [](const Sibling &child) {
+    return child.kind == Kind::kChoice && child.shape == ChoiceShape::kRadio;
+  };
+  std::vector<std::size_t> group;
+  if (index >= children.size() || !is_radio(children[index])) {
+    return group;
+  }
+  for (std::size_t at = 0; at < children.size(); ++at) {
+    if (is_radio(children[at])) {
+      group.push_back(at);
+    }
+  }
+  return group;
+}
+
 Check CheckRow(std::uint32_t row, std::uint32_t rows, bool held) {
   if (row >= rows) {
     return Broken(Rule::kRowOutOfRange);
@@ -234,6 +276,12 @@ Check CheckFieldText(std::string_view text, std::size_t max_length) {
 
 Check CheckRole(std::string_view role) {
   return Require(role.empty() || IsAccessibilityRole(role), Rule::kUnknownRole);
+}
+
+bool IsControl(Kind kind) {
+  return kind == Kind::kButton || kind == Kind::kField ||
+         kind == Kind::kTextArea || kind == Kind::kSwitch ||
+         kind == Kind::kChoice || kind == Kind::kGrid || kind == Kind::kList;
 }
 
 bool IsGridField(Kind kind) { return kind == Kind::kField; }

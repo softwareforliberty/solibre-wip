@@ -136,6 +136,9 @@ Check CheckItem(const MenuItemSpec &item, std::set<std::uint32_t> &ids,
   if (const Check shape = CheckItemShape(item, ids, false); !shape) {
     return shape;
   }
+  if (item.checked) {
+    return Broken(Rule::kCheckedOutsidePopUp);
+  }
   if (item.shortcut.empty()) {
     return {};
   }

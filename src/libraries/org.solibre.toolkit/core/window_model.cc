@@ -270,61 +270,71 @@ bool InBounds(const Bounds &bounds, int value) {
   return value >= bounds.min && value <= bounds.max;
 }
 
+// What the toolkit answers for each rule of the scene a call breaks.
+struct Mapping {
+  scene::Rule rule;
+  Error error;
+};
+
+constexpr std::array<Mapping, 46> kMappings{{
+    {scene::Rule::kTooManyChanges, Error::kTooManyChanges},
+    {scene::Rule::kTooManyWindows, Error::kTooManyWindows},
+    {scene::Rule::kWindowTooWide, Error::kWindowTooWide},
+    {scene::Rule::kTooManyDevicePixels, Error::kTooManyDevicePixels},
+    {scene::Rule::kMinimumOutOfRange, Error::kMinimumOutOfRange},
+    {scene::Rule::kTooManyNodes, Error::kTooManyNodes},
+    {scene::Rule::kTooDeep, Error::kTooDeep},
+    {scene::Rule::kParentHoldsNothing, Error::kParentHoldsNothing},
+    {scene::Rule::kControlUnderButton, Error::kControlUnderButton},
+    {scene::Rule::kScrollHoldsOne, Error::kScrollHoldsOne},
+    {scene::Rule::kRowOutOfRange, Error::kRowOutOfRange},
+    {scene::Rule::kRowHeld, Error::kRowHeld},
+    {scene::Rule::kRowsBelowChild, Error::kRowsBelowChild},
+    {scene::Rule::kBeforeNotAChild, Error::kBeforeNotAChild},
+    {scene::Rule::kBeforeUnderList, Error::kBeforeUnderList},
+    {scene::Rule::kMaximumBelowMinimum, Error::kMaximumBelowMinimum},
+    {scene::Rule::kFieldTextTooLong, Error::kFieldTextTooLong},
+    {scene::Rule::kTextTooLong, Error::kTextTooLong},
+    {scene::Rule::kWindowTextTooLong, Error::kWindowTextTooLong},
+    {scene::Rule::kTooManyMotions, Error::kTooManyMotions},
+    {scene::Rule::kTooManyTextAreas, Error::kTooManyTextAreas},
+    {scene::Rule::kUnknownRole, Error::kUnknownRole},
+    {scene::Rule::kTooManyMenus, Error::kTooManyMenus},
+    {scene::Rule::kMenuTitleInvalid, Error::kMenuTitleInvalid},
+    {scene::Rule::kTooManyMenuItems, Error::kTooManyMenuItems},
+    {scene::Rule::kMenuItemInvalid, Error::kMenuItemInvalid},
+    {scene::Rule::kMenuItemRepeated, Error::kMenuItemRepeated},
+    {scene::Rule::kShortcutInvalid, Error::kShortcutInvalid},
+    {scene::Rule::kShortcutRepeated, Error::kShortcutRepeated},
+    {scene::Rule::kWindowTooSmall, Error::kWindowTooSmall},
+    {scene::Rule::kTooManyGrids, Error::kLimit},
+    // The toolkit's own calls never break these: a window kind, an owner, an
+    // anchor or a pop-up it builds right. They answer as a range does
+    // (toolkit-parts, Errors).
+    {scene::Rule::kPanelFromDesktop, Error::kOutOfRange},
+    {scene::Rule::kPopUpFromDesktop, Error::kOutOfRange},
+    {scene::Rule::kOwnerFromDesktop, Error::kOutOfRange},
+    {scene::Rule::kOwnerNotAWindow, Error::kOutOfRange},
+    {scene::Rule::kAnchorNotANode, Error::kOutOfRange},
+    {scene::Rule::kPopUpTreeMessage, Error::kOutOfRange},
+    {scene::Rule::kMenuHasNoItems, Error::kOutOfRange},
+    {scene::Rule::kItemsOnlyForMenu, Error::kOutOfRange},
+    {scene::Rule::kTabTitleInvalid, Error::kOutOfRange},
+    // The showcase's widgets answer each as a range does (Limits: each
+    // outside its range gives `kOutOfRange`).
+    {scene::Rule::kTooltipInvalid, Error::kOutOfRange},
+    {scene::Rule::kDividerPaneNotASibling, Error::kOutOfRange},
+    {scene::Rule::kDividerRangeInverted, Error::kOutOfRange},
+    {scene::Rule::kFocusStopOutsideBox, Error::kOutOfRange},
+    {scene::Rule::kRadioMixed, Error::kOutOfRange},
+    {scene::Rule::kCheckedOutsidePopUp, Error::kOutOfRange},
+}};
+static_assert(kMappings.size() == static_cast<std::size_t>(scene::Rule::kCount),
+              "a rule of the scene has no error of the toolkit's");
+
 }  // namespace
 
 Error ErrorFor(scene::Rule rule) {
-  struct Mapping {
-    scene::Rule rule;
-    Error error;
-  };
-  static constexpr std::array<Mapping, 40> kMappings{{
-      {scene::Rule::kTooManyChanges, Error::kTooManyChanges},
-      {scene::Rule::kTooManyWindows, Error::kTooManyWindows},
-      {scene::Rule::kWindowTooWide, Error::kWindowTooWide},
-      {scene::Rule::kTooManyDevicePixels, Error::kTooManyDevicePixels},
-      {scene::Rule::kMinimumOutOfRange, Error::kMinimumOutOfRange},
-      {scene::Rule::kTooManyNodes, Error::kTooManyNodes},
-      {scene::Rule::kTooDeep, Error::kTooDeep},
-      {scene::Rule::kParentHoldsNothing, Error::kParentHoldsNothing},
-      {scene::Rule::kControlUnderButton, Error::kControlUnderButton},
-      {scene::Rule::kScrollHoldsOne, Error::kScrollHoldsOne},
-      {scene::Rule::kRowOutOfRange, Error::kRowOutOfRange},
-      {scene::Rule::kRowHeld, Error::kRowHeld},
-      {scene::Rule::kRowsBelowChild, Error::kRowsBelowChild},
-      {scene::Rule::kBeforeNotAChild, Error::kBeforeNotAChild},
-      {scene::Rule::kBeforeUnderList, Error::kBeforeUnderList},
-      {scene::Rule::kMaximumBelowMinimum, Error::kMaximumBelowMinimum},
-      {scene::Rule::kFieldTextTooLong, Error::kFieldTextTooLong},
-      {scene::Rule::kTextTooLong, Error::kTextTooLong},
-      {scene::Rule::kWindowTextTooLong, Error::kWindowTextTooLong},
-      {scene::Rule::kTooManyMotions, Error::kTooManyMotions},
-      {scene::Rule::kTooManyTextAreas, Error::kTooManyTextAreas},
-      {scene::Rule::kUnknownRole, Error::kUnknownRole},
-      {scene::Rule::kTooManyMenus, Error::kTooManyMenus},
-      {scene::Rule::kMenuTitleInvalid, Error::kMenuTitleInvalid},
-      {scene::Rule::kTooManyMenuItems, Error::kTooManyMenuItems},
-      {scene::Rule::kMenuItemInvalid, Error::kMenuItemInvalid},
-      {scene::Rule::kMenuItemRepeated, Error::kMenuItemRepeated},
-      {scene::Rule::kShortcutInvalid, Error::kShortcutInvalid},
-      {scene::Rule::kShortcutRepeated, Error::kShortcutRepeated},
-      {scene::Rule::kWindowTooSmall, Error::kWindowTooSmall},
-      {scene::Rule::kTooManyGrids, Error::kLimit},
-      // The toolkit's own calls never break these: a window kind, an owner, an
-      // anchor or a pop-up it builds right. They answer as a range does
-      // (toolkit-parts, Errors).
-      {scene::Rule::kPanelFromDesktop, Error::kOutOfRange},
-      {scene::Rule::kPopUpFromDesktop, Error::kOutOfRange},
-      {scene::Rule::kOwnerFromDesktop, Error::kOutOfRange},
-      {scene::Rule::kOwnerNotAWindow, Error::kOutOfRange},
-      {scene::Rule::kAnchorNotANode, Error::kOutOfRange},
-      {scene::Rule::kPopUpTreeMessage, Error::kOutOfRange},
-      {scene::Rule::kMenuHasNoItems, Error::kOutOfRange},
-      {scene::Rule::kItemsOnlyForMenu, Error::kOutOfRange},
-      {scene::Rule::kTabTitleInvalid, Error::kOutOfRange},
-  }};
-  static_assert(
-      kMappings.size() == static_cast<std::size_t>(scene::Rule::kCount),
-      "a rule of the scene has no error of the toolkit's");
   const auto *const found = std::ranges::find(kMappings, rule, &Mapping::rule);
   return found == kMappings.end() ? Error::kOutOfRange : found->error;
 }

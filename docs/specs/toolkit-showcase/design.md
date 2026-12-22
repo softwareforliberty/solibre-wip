@@ -156,7 +156,8 @@ The spike builds these, each to a passing test or a finding:
   `select`, `separator`, `heading`; a tooltip is empty or 1 to 255 bytes
   of display text; a divider's `pane` is a sibling box, `min` ≤ `max`; a
   `focus-stop` names a node inside its box; a radio `choice` is never
-  `mixed`. `menus.h`: `CheckPopUpItems` allows `checked`, and a `set-menu`,
+  `mixed`; a radio group is the radio choices under one parent, the one
+  statement of it the worker and the toolkit's dispatch both use. `menus.h`: `CheckPopUpItems` allows `checked`, and a `set-menu`,
   `focused-menu` or `menu` window item that is checked is a rule broken;
   the look's check column (16). `limits.h`: sidebar list rows 512,
   keywords 16 of 64 bytes, radio options 2 to 16, pages 64, thresholds
@@ -576,3 +577,4 @@ code it covers; the earlier rules stand.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-22 | Scene rules | The radio group rule is stated once in `scene/rules` | Spike review (architecture-reviewer 12): written in the worker and the toolkit's dispatch |

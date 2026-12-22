@@ -361,11 +361,29 @@ void TestTheMenuLooksSizesGiveTheLargestPopUp() {
   Expect(scene::kMaxPopUpHeight == 32 * 24 + 2 * 4);
 }
 
+// Covers: toolkit-showcase R25: only a pop-up's items may be checked, in the
+// menu bar's, a focused menu's and a menu window's a rule is broken.
+void TestOnlyAPopUpsItemsMayBeChecked() {
+  MenuItemSpec checked = Item(1);
+  checked.checked = true;
+  Expect(scene::CheckPopUpItems({checked, Item(2)}).has_value());
+  AppMenus menus;
+  Expect(menus.Set(0, Menu("A", {Item(5), checked})));
+  Expect(Fails(menus, Rule::kCheckedOutsidePopUp));
+  AppMenus plain;
+  Expect(plain.Set(0, Menu("A", {Item(5), Item(6)})));
+  Expect(Passes(plain));
+}
+
+// Covers: toolkit-showcase R25: the look's check column is 16 units.
+void TestTheCheckColumnIs16Units() { Expect(scene::kMenuCheckColumn == 16); }
+
 void TestEveryMenuRuleHasAProblemText() {
   for (const Rule rule :
        {Rule::kTooManyMenus, Rule::kMenuTitleInvalid, Rule::kTooManyMenuItems,
         Rule::kMenuItemInvalid, Rule::kMenuItemRepeated, Rule::kShortcutInvalid,
-        Rule::kShortcutRepeated, Rule::kMenuHasNoItems}) {
+        Rule::kShortcutRepeated, Rule::kMenuHasNoItems,
+        Rule::kCheckedOutsidePopUp}) {
     Expect(!scene::Describe(rule).empty());
   }
 }
@@ -396,6 +414,8 @@ int main() {
   TestAPopUpItemsTitleIs1To64BytesOfDisplayTextAndASeparatorsIsEmpty();
   TestAPopUpItemsShortcutTextIsAtMost16BytesOfDisplayText();
   TestTheMenuLooksSizesGiveTheLargestPopUp();
+  TestOnlyAPopUpsItemsMayBeChecked();
+  TestTheCheckColumnIs16Units();
   TestEveryMenuRuleHasAProblemText();
   return check_status();
 }

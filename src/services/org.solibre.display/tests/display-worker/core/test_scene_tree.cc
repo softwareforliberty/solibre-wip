@@ -1276,7 +1276,7 @@ void TestARoleIsAnAccessibilityRoleOrEmpty() {
   app::SetBox box = Box(1, 5, 0, 0, 1, 1);
   box.item.role = "group";
   Expect(Takes(trees, box));
-  box.item.role = "checkbox";
+  box.item.role = "Checkbox";
   Expect(Says(trees, box) == "role is not an accessibility role");
   box.item.role.clear();
   Expect(Takes(trees, box));

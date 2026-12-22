@@ -760,6 +760,12 @@ and `environment` gain `about`; `key` and `region` gain `modifiers`;
 `cursor-shape` gains `pointer`; the messages `open-pop-up`, `pop-up-answer`,
 `about`, `open-about`, `undo-text`, `text-break`, `text-step` and
 `undo-asked` are new; the versions' other messages stay).
+Now: toolkit-showcase (the `app` interface is version 9 and `worker` version
+8: the node kinds `choice` and `divider`; `menu-item` gains `checked`;
+`set-box` gains `focus-stop` and `report-size`; `key` gains `focus`;
+`open-pop-up` gains `beside`; `cursor-shape` gains `across`; the messages
+`set-choice`, `chosen`, `set-divider`, `divided`, `set-tooltip`, `scroll-to`
+and `box-sized` are new; the versions' other messages stay).
 
 Lengths are in logical units, points in 1/256 logical units, as `i32`.
 Windows' and nodes' positions and sizes are lengths; `pointer`'s `x` and
@@ -1419,3 +1425,4 @@ None.
 | 2026-12-16 | Interfaces and messages | A `Now: toolkit-parts R14` line: `app` version 8 and `worker` version 7 | toolkit-parts R14, R2 (build batch 2). |
 | 2026-12-18 | R39, Window record | `Now: toolkit-parts` lines for the panel window and the pop-up fields | toolkit-parts R2 (rebuild-1 project-docs-reviewer) |
 | 2026-12-21 | R2, Q4, Schema files | `Now:` lines for pinned-folders R18: the schema's optional `namespace` and the codec types in the service kit | pinned-folders build 1 (R47) |
+| 2026-12-22 | Interfaces and messages | A `Now: toolkit-showcase` line: the `app` interface is version 9 and `worker` version 8, with the new node kinds, fields and messages | toolkit-showcase Q2, R9, R12, R17, R22 to R25, R47 (build batch 1, entry 1.2) |

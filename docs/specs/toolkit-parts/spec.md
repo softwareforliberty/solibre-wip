@@ -195,6 +195,9 @@ stack, Undo step, Typing step, Memory port.
   for each before sending. An open pop-up menu message while the app's
   pop-up menu is open closes that one first, answering none (R25).
 
+  Now: toolkit-showcase Q2: the `app` interface becomes version 9 and
+  `worker` version 8, each keeping version 8's and 7's messages.
+
 ### Files onto the dialogs and window kinds
 
 - **R15:** Empty Trash… shows a prompt dialog owned by the target window,
@@ -1103,3 +1106,4 @@ None.
 | 2026-12-19 | R26, Assumptions | R26's refusals name a widget in a hidden box and a window closing in the turn; a show whose owner closes or whose anchor goes in the turn is answered none and never sent | bug-reviewer, spec-reviewer (rebuild-2), unattended |
 | 2026-12-20 | R17 | `Watch` also takes a borrowed `int` descriptor | config R9, ADR 0028 |
 | 2026-12-22 | Out of scope, R9, R62 | A `Now: file-libraries R8, R9, R5` line: Files' `browse/` is the file-operations and file-chooser libraries | file-libraries R27 (build batch 5, entry 5.4) |
+| 2026-12-22 | R14 | A `Now: toolkit-showcase Q2` line: the `app` interface is version 9 and `worker` version 8 | toolkit-showcase Q2 (build batch 1, entry 1.2) |

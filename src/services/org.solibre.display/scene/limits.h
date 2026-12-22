@@ -99,6 +99,19 @@ inline constexpr std::size_t kMaxWatches = 64;
 /// A tab view's tabs, and a tab's title in bytes of display text (R70).
 inline constexpr std::size_t kMaxTabs = 16;
 inline constexpr std::size_t kMaxTabTitleBytes = 32;
+/// A tooltip's text, in bytes of display text (toolkit-showcase R47).
+inline constexpr std::size_t kMaxTooltipBytes = 255;
+/// A sidebar list's rows, a row's keywords and a keyword's bytes (R1).
+inline constexpr std::size_t kMaxSidebarRows = 512;
+inline constexpr std::size_t kMaxSidebarKeywords = 16;
+inline constexpr std::size_t kMaxSidebarKeywordBytes = 64;
+/// A radio group's options (R23).
+inline constexpr std::size_t kMinRadioOptions = 2;
+inline constexpr std::size_t kMaxRadioOptions = 16;
+/// A page stack's pages (R16).
+inline constexpr std::size_t kMaxPages = 64;
+/// A divider's widths and a sidebar's thresholds, in units (R9, R21).
+inline constexpr int kMaxDividerUnits = 4096;
 /// An undo step's name, in bytes of display text (R50), and the most a stack's
 /// set limit may be (R45).
 inline constexpr std::size_t kMaxUndoNameBytes = 59;

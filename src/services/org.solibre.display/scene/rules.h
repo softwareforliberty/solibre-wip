@@ -9,7 +9,9 @@
 #include <cstdint>
 #include <expected>
 #include <optional>
+#include <span>
 #include <string_view>
+#include <vector>
 
 namespace solibre::display::scene {
 
@@ -23,6 +25,8 @@ enum class Kind : std::uint8_t {
   kField,
   kTextArea,
   kSwitch,
+  kChoice,
+  kDivider,
   kGrid,
   kSurface,
   kRegion,
@@ -70,8 +74,37 @@ enum class Rule : std::uint8_t {
   kMenuHasNoItems,
   kItemsOnlyForMenu,
   kTabTitleInvalid,
+  kTooltipInvalid,
+  kDividerPaneNotASibling,
+  kDividerRangeInverted,
+  kFocusStopOutsideBox,
+  kRadioMixed,
+  kCheckedOutsidePopUp,
   kCount,  ///< Not a rule: how many there are.
 };
+
+/// How a `choice` looks and behaves: a check box, or an option of a radio
+/// group.
+enum class ChoiceShape : std::uint8_t {
+  kBox,
+  kRadio,
+};
+
+/// A `choice`'s state.
+enum class ChoiceState : std::uint8_t {
+  kOff,
+  kOn,
+  kMixed,
+};
+
+/// A node as the radio group rule sees one of a parent's children.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain value that callers fill and the rule reads.
+struct Sibling {
+  Kind kind = Kind::kBox;
+  ChoiceShape shape = ChoiceShape::kBox;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
 
 /// The worker's wording of a rule's problem, which names no window or node.
 [[nodiscard]] std::string_view Describe(Rule rule);
@@ -131,6 +164,27 @@ enum class WindowKind : std::uint8_t {
 /// button, and a scroll holds one.
 [[nodiscard]] Check CheckChild(Kind parent, Kind child,
                                std::size_t parent_children);
+/// Whether a node of this kind is a control: one that takes focus, which
+/// `focus-field` may name and a button holds none of.
+[[nodiscard]] bool IsControl(Kind kind);
+/// A node's tooltip (R47): empty, which removes it, or 1 to 255 bytes of
+/// display text.
+[[nodiscard]] Check CheckTooltip(std::string_view text);
+/// A divider (R9): its `pane` is a sibling box of the divider, which the
+/// caller finds, and its `min` is not above its `max`.
+[[nodiscard]] Check CheckDivider(bool pane_is_a_sibling_box, int min_width,
+                                 int max_width);
+/// A box's `focus-stop` (R4): -1, or a node inside the box, which the caller
+/// finds.
+[[nodiscard]] Check CheckFocusStop(std::int32_t node, bool is_inside_the_box);
+/// A `choice`'s state (R23): a radio option is never `mixed`.
+[[nodiscard]] Check CheckChoice(ChoiceShape shape, ChoiceState state);
+/// The radio group of the child at `index` among its parent's `children`: the
+/// positions of every radio `choice` among them, in order, the one statement
+/// of the group that the worker and the toolkit both use. Empty when that
+/// child is no radio `choice`, or `index` is past the children.
+[[nodiscard]] std::vector<std::size_t> RadioGroup(
+    std::span<const Sibling> children, std::size_t index);
 /// A list's row: below its `rows`, and not held by another child.
 [[nodiscard]] Check CheckRow(std::uint32_t row, std::uint32_t rows, bool held);
 /// A list's `rows` against the highest row a child holds.

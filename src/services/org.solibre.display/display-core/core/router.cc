@@ -197,6 +197,8 @@ CursorShape InputRouter::CursorFor(const std::optional<Hit> &hit,
       return CursorShape::kIBeam;
     case protocol::worker::CursorShape::kPointer:
       return CursorShape::kPointer;
+    case protocol::worker::CursorShape::kAcross:
+      return CursorShape::kHorizontal;
     case protocol::worker::CursorShape::kArrow:
       break;
   }

@@ -238,8 +238,8 @@ void TestInterfaceVersionsAndSizes() {
   EXPECT(devices::kMaxSize == 512);
   EXPECT(processes::kMinVersion == 3 && processes::kMaxVersion == 3);
   EXPECT(processes::kMaxSize == 1024);
-  EXPECT(worker::kMinVersion == 7 && worker::kMaxVersion == 7);
-  EXPECT(app::kMinVersion == 8 && app::kMaxVersion == 8);
+  EXPECT(worker::kMinVersion == 8 && worker::kMaxVersion == 8);
+  EXPECT(app::kMinVersion == 9 && app::kMaxVersion == 9);
   EXPECT(app::kMaxSize == 16384);
 }
 
@@ -409,7 +409,7 @@ struct Worker {
   static constexpr const char *kName = "worker";
   using Hello = worker::Hello;
   static constexpr std::size_t kMaxSize = worker::kMaxSize;
-  static constexpr int kVersion = 7;
+  static constexpr int kVersion = 8;
   static auto DecodeFirst(Incoming &&incoming) {
     return worker::DecodeFromCore(std::move(incoming));
   }
@@ -426,7 +426,7 @@ struct Worker {
     using worker::PointerKind;
     using worker::ThemeVariant;
     std::vector<Sample> all;
-    all.push_back(Make(0, worker::Hello{7, 7}));
+    all.push_back(Make(0, worker::Hello{8, 8}));
     all.push_back(Make(0, worker::Start{0xFFFFFFF3U, false, ""}));
     all.push_back(Make(
         0, worker::Start{0xFFFFFFF3U, true, "/bundles/org.solibre.files"}));
@@ -476,7 +476,7 @@ struct Worker {
     all.push_back(Make(0, worker::Start{0xFFFFFFF3U, false, "/bundles/x", false,
                                         false, SampleWorkerAbout()}));
     all.push_back(Make(0, worker::About{}));
-    all.push_back(Make(1, worker::Hello{7, 7}));
+    all.push_back(Make(1, worker::Hello{8, 8}));
     all.push_back(Make(1, worker::Synced{0xDEADBEEFU}));
     all.push_back(
         Make(1, worker::Window{0x7FFFFF02U, "Title", 320, 200, 100, 80, true}));
@@ -785,7 +785,7 @@ app::Container SampleContainer() {
 app::AboutValues SampleAbout() { return SampleAboutOf<app::AboutValues>(); }
 
 std::vector<app::MenuItem> SampleMenuItems() {
-  return {app::MenuItem{2147483647, "Open", true, "Super+O"},
+  return {app::MenuItem{2147483647, "Open", true, "Super+O", true},
           app::MenuItem{0, "", false, ""}};
 }
 
@@ -793,7 +793,7 @@ struct App {
   static constexpr const char *kName = "app";
   using Hello = app::Hello;
   static constexpr std::size_t kMaxSize = app::kMaxSize;
-  static constexpr int kVersion = 8;
+  static constexpr int kVersion = 9;
   static auto DecodeFirst(Incoming &&incoming) {
     return app::DecodeFromApp(std::move(incoming));
   }
@@ -807,7 +807,7 @@ struct App {
 
   static std::vector<Sample> Samples(Descriptors *fds) {
     std::vector<Sample> all;
-    all.push_back(Make(0, app::Hello{8, 8}));
+    all.push_back(Make(0, app::Hello{9, 9}));
     all.push_back(Make(0, app::Join{0xFFFFFFF3U}));
     all.push_back(
         Make(0, app::CreateWindow{2, "Title", 320, 200, 64, 64, true}));
@@ -833,7 +833,7 @@ struct App {
     all.push_back(Make(0, app::SetRegion{2, 3, SampleItem()}));
     all.push_back(Make(0, app::NodeRemove{2, 3}));
     all.push_back(Make(0, app::Commit{}));
-    all.push_back(Make(1, app::Hello{8, 8}));
+    all.push_back(Make(1, app::Hello{9, 9}));
     all.push_back(Make(1, app::Session{0xFFFFFFF3U}));
     all.push_back(
         Make(1, app::Region{2, 0x7FFFFF03U, app::RegionKind::kClicked, 2}));
@@ -996,6 +996,28 @@ struct App {
       all.push_back(Make(1, app::TextStep{2, 8, 4, change}));
     }
     all.push_back(Make(1, app::UndoAsked{2, true}));
+    // Version 9: the choice, divider, tooltip, scroll-to and box-size
+    // messages, and the fields the earlier ones gained.
+    all.push_back(Make(
+        0, app::SetChoice{2, 11, SampleItem(), SampleContainer(),
+                          app::Direction::kRow, app::Justify::kStart,
+                          app::Align::kCentre, "gap", app::ChoiceShape::kRadio,
+                          app::ChoiceState::kMixed, true, 4}));
+    all.push_back(Make(1, app::Chosen{2, 11, 5, app::ChoiceState::kOn}));
+    all.push_back(Make(
+        0, app::SetDivider{2, 12, SampleItem(), 7, 200, 160, 320, true, 3}));
+    all.push_back(Make(1, app::Divided{2, 12, 6, 4096}));
+    all.push_back(Make(0, app::SetTooltip{2, 4, "Hover me", -1}));
+    all.push_back(Make(0, app::SetTooltip{2, 4, "", 2147483647}));
+    all.push_back(Make(0, app::ScrollTo{2, 5, 9}));
+    all.push_back(Make(1, app::BoxSized{2, 5, 65536, 0}));
+    all.push_back(
+        Make(0, app::SetBox{2, 0, SampleItem(), SampleContainer(),
+                            app::Direction::kRow, app::Justify::kSpaceBetween,
+                            app::Align::kStretch, "gap", true, 7, true}));
+    all.push_back(Make(1, app::Key{2, 0x1000061, "a", true, false, 15, 9}));
+    all.push_back(Make(0, app::OpenPopUp{7, 2, -1, 8192, 8192,
+                                         SampleMenuItems(), 2147483647}));
     return all;
   }
 };

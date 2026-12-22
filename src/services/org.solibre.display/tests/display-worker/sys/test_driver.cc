@@ -210,7 +210,7 @@ struct Rig {
   }
 
   void Join() const {
-    SendTo(app.peer.Get(), app::Hello{8, 8});
+    SendTo(app.peer.Get(), app::Hello{9, 9});
     SendTo(app.peer.Get(), app::Join{3});
   }
 };

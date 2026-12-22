@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
@@ -103,9 +104,23 @@ void TestOnlyAContainerHoldsChildren() {
   }
 }
 
+// Covers: toolkit-showcase R22, R23, R9: a choice holds its text and its mark
+// and is a control; a divider holds nothing.
+void TestAChoiceIsAControlThatHoldsChildrenAndADividerHoldsNone() {
+  Expect(Passes(scene::CheckChild(Kind::kChoice, Kind::kText, 0)));
+  Expect(Passes(scene::CheckChild(Kind::kChoice, Kind::kBox, 3)));
+  Expect(Fails(scene::CheckChild(Kind::kDivider, Kind::kBox, 0),
+               Rule::kParentHoldsNothing));
+  Expect(scene::IsControl(Kind::kChoice));
+  Expect(scene::IsControl(Kind::kField));
+  Expect(!scene::IsControl(Kind::kBox));
+  Expect(!scene::IsControl(Kind::kText));
+  Expect(!scene::IsControl(Kind::kDivider));
+}
+
 void TestAControlIsNotUnderAButton() {
   for (const Kind control : {Kind::kButton, Kind::kField, Kind::kTextArea,
-                             Kind::kSwitch, Kind::kList}) {
+                             Kind::kSwitch, Kind::kChoice, Kind::kList}) {
     Expect(Fails(scene::CheckChild(Kind::kButton, control, 0),
                  Rule::kControlUnderButton));
     Expect(Passes(scene::CheckChild(Kind::kBox, control, 0)));
@@ -272,14 +287,17 @@ void TestAWindowHolds256KiBOfTextAnd256Motions() {
 // Covers: desktop R68, system-settings R11, R14, spreadsheet R35: the four
 // roles the desktop adds to toolkit-demo's nine, text-editor's `text-area`,
 // the `switch` and the `grid`.
-void TestTheAccessibilityRolesAreTheSpecsSeventeen() {
+// Covers: toolkit-showcase Accessibility roles: and the six the showcase adds.
+void TestTheAccessibilityRolesAreTheSpecsTwentyThree() {
   for (const char *role :
-       {"window", "group", "button", "text-field", "label", "list", "list-item",
-        "image", "progress", "menu-bar", "menu", "menu-item", "toolbar",
-        "text-area", "switch", "grid", "link"}) {
+       {"window", "group",     "button",   "text-field",  "label",
+        "list",   "list-item", "image",    "progress",    "menu-bar",
+        "menu",   "menu-item", "toolbar",  "text-area",   "switch",
+        "grid",   "link",      "checkbox", "radio-group", "radio",
+        "select", "separator", "heading"}) {
     Expect(scene::IsAccessibilityRole(role));
   }
-  for (const char *role : {"", "Window", "text", "checkbox", "button ",
+  for (const char *role : {"", "Window", "text", "Checkbox", "button ",
                            "list-items", "menubar", "Menu"}) {
     Expect(!scene::IsAccessibilityRole(role));
   }
@@ -291,9 +309,10 @@ void TestARoleIsAnAccessibilityRoleOrEmpty() {
   Expect(scene::CheckRole("progress").has_value());
   Expect(scene::CheckRole("list-item").has_value());
   Expect(scene::CheckRole("text-area").has_value());
-  const auto bad = scene::CheckRole("checkbox");
+  const auto bad = scene::CheckRole("Checkbox");
   Expect(!bad.has_value() && bad.error() == Rule::kUnknownRole);
   Expect(!scene::CheckRole("Window").has_value());
+  Expect(scene::CheckRole("radio-group").has_value());
 }
 
 // Covers: toolkit-parts R11, R14: a panel window is sized as a normal one.
@@ -366,6 +385,80 @@ void TestTheNewLimitsAreTheSpecs() {
   Expect(scene::kMaxKeptTextSteps == 4096);
 }
 
+// Covers: toolkit-showcase R47, Limits: a tooltip is empty or 1 to 255 bytes
+// of display text.
+void TestATooltipIsEmptyOr1To255BytesOfDisplayText() {
+  Expect(Passes(scene::CheckTooltip("")));
+  Expect(Passes(scene::CheckTooltip("Save")));
+  Expect(Passes(scene::CheckTooltip(std::string(255, 'a'))));
+  Expect(
+      Fails(scene::CheckTooltip(std::string(256, 'a')), Rule::kTooltipInvalid));
+  Expect(Fails(scene::CheckTooltip("a\nb"), Rule::kTooltipInvalid));
+  Expect(Fails(scene::CheckTooltip("\xC3"), Rule::kTooltipInvalid));
+}
+
+// Covers: toolkit-showcase R9, Limits: a divider's pane is a sibling box and
+// its minimum is not above its maximum.
+void TestADividersPaneIsASiblingBoxAndItsMinimumIsNotAboveItsMaximum() {
+  Expect(Passes(scene::CheckDivider(true, 160, 320)));
+  Expect(Passes(scene::CheckDivider(true, 200, 200)));
+  Expect(
+      Fails(scene::CheckDivider(true, 321, 320), Rule::kDividerRangeInverted));
+  Expect(Fails(scene::CheckDivider(false, 160, 320),
+               Rule::kDividerPaneNotASibling));
+  Expect(Fails(scene::CheckDivider(false, 321, 320),
+               Rule::kDividerPaneNotASibling));
+}
+
+// Covers: toolkit-showcase R4: a focus stop is -1 or a node inside its box.
+void TestAFocusStopIsNoneOrANodeInsideItsBox() {
+  Expect(Passes(scene::CheckFocusStop(-1, false)));
+  Expect(Passes(scene::CheckFocusStop(7, true)));
+  Expect(Fails(scene::CheckFocusStop(7, false), Rule::kFocusStopOutsideBox));
+}
+
+// Covers: toolkit-showcase R23: a radio option is never mixed.
+void TestARadioChoiceIsNeverMixed() {
+  using scene::ChoiceShape;
+  using scene::ChoiceState;
+  Expect(Passes(scene::CheckChoice(ChoiceShape::kBox, ChoiceState::kMixed)));
+  Expect(Passes(scene::CheckChoice(ChoiceShape::kRadio, ChoiceState::kOn)));
+  Expect(Passes(scene::CheckChoice(ChoiceShape::kRadio, ChoiceState::kOff)));
+  Expect(Fails(scene::CheckChoice(ChoiceShape::kRadio, ChoiceState::kMixed),
+               Rule::kRadioMixed));
+}
+
+// Covers: toolkit-showcase R23: a radio group is the radio choices under one
+// parent.
+void TestARadioGroupIsTheRadioChoicesUnderOneParent() {
+  using scene::ChoiceShape;
+  using scene::Sibling;
+  using Group = std::vector<std::size_t>;
+  const std::vector<Sibling> children = {
+      {Kind::kText, ChoiceShape::kBox},   {Kind::kChoice, ChoiceShape::kRadio},
+      {Kind::kChoice, ChoiceShape::kBox}, {Kind::kChoice, ChoiceShape::kRadio},
+      {Kind::kBox, ChoiceShape::kRadio},  {Kind::kChoice, ChoiceShape::kRadio}};
+  const Group group = {1, 3, 5};
+  Expect(scene::RadioGroup(children, 1) == group);
+  Expect(scene::RadioGroup(children, 5) == group);
+  Expect(scene::RadioGroup(children, 0).empty());
+  Expect(scene::RadioGroup(children, 2).empty());
+  Expect(scene::RadioGroup(children, 4).empty());
+  Expect(scene::RadioGroup(children, 6).empty());
+}
+
+// Covers: toolkit-showcase Limits
+void TestTheShowcaseLimitsAreTheSpecs() {
+  Expect(scene::kMaxTooltipBytes == 255);
+  Expect(scene::kMaxSidebarRows == 512);
+  Expect(scene::kMaxSidebarKeywords == 16);
+  Expect(scene::kMaxSidebarKeywordBytes == 64);
+  Expect(scene::kMinRadioOptions == 2);
+  Expect(scene::kMaxRadioOptions == 16);
+  Expect(scene::kMaxPages == 64);
+  Expect(scene::kMaxDividerUnits == 4096);
+}
+
 void TestEveryRuleHasAProblemText() {
   for (std::uint8_t at = 0; at < static_cast<std::uint8_t>(Rule::kCount);
        ++at) {
@@ -391,6 +484,7 @@ int main() {
   TestAWindowsMinimumIs64UpToItsSize();
   TestADesktopWindowIsAtLeastOneUnitAndANormalOneItsMinimum();
   TestOnlyAContainerHoldsChildren();
+  TestAChoiceIsAControlThatHoldsChildrenAndADividerHoldsNone();
   TestAControlIsNotUnderAButton();
   TestAScrollHoldsExactlyOneChild();
   TestARowIsBelowTheRowsAndNotHeld();
@@ -402,7 +496,7 @@ int main() {
   TestAWindowHoldsFourTextAreas();
   TestTheLimitsOfTextAreasAndOpensAreTheSpecs();
   TestAWindowHolds256KiBOfTextAnd256Motions();
-  TestTheAccessibilityRolesAreTheSpecsSeventeen();
+  TestTheAccessibilityRolesAreTheSpecsTwentyThree();
   TestARoleIsAnAccessibilityRoleOrEmpty();
   TestAPanelWindowIsAtLeastItsMinimumAsANormalOneIs();
   TestTheDesktopAsksForNoPanelPopUpOrOwner();
@@ -411,6 +505,12 @@ int main() {
   TestOnlyAMenuWindowCarriesItems();
   TestATabTitleIs1To32BytesOfDisplayText();
   TestTheNewLimitsAreTheSpecs();
+  TestATooltipIsEmptyOr1To255BytesOfDisplayText();
+  TestADividersPaneIsASiblingBoxAndItsMinimumIsNotAboveItsMaximum();
+  TestAFocusStopIsNoneOrANodeInsideItsBox();
+  TestARadioChoiceIsNeverMixed();
+  TestARadioGroupIsTheRadioChoicesUnderOneParent();
+  TestTheShowcaseLimitsAreTheSpecs();
   TestEveryRuleHasAProblemText();
   return check_status();
 }

@@ -414,6 +414,9 @@ void TestTheCursorIsTheIBeamOnlyOverTheContentOfAWindowThatAskedForIt() {
   Expect(InputRouter::CursorFor(content, Shape::kArrow) == CursorShape::kArrow);
   Expect(InputRouter::CursorFor(content, Shape::kPointer) ==
          CursorShape::kPointer);
+  // Covers: toolkit-showcase R9: a divider's `across` is the two-headed arrow.
+  Expect(InputRouter::CursorFor(content, Shape::kAcross) ==
+         CursorShape::kHorizontal);
   Expect(InputRouter::CursorFor(Hit{rig.first, Part::kTitleBar},
                                 Shape::kPointer) == CursorShape::kArrow);
   Expect(InputRouter::CursorFor(Hit{rig.first, Part::kTitleBar},

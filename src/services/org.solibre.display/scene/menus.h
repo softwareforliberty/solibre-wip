@@ -35,6 +35,9 @@ struct MenuItemSpec {
   bool enabled = true;
   /// Empty, or text `ParseShortcut` takes.
   std::string shortcut;
+  /// A pop-up's item drawn with a check mark (toolkit-showcase R25); a rule
+  /// broken in any other menu.
+  bool checked = false;
   friend bool operator==(const MenuItemSpec &, const MenuItemSpec &) = default;
 };
 
@@ -93,6 +96,9 @@ inline constexpr int kMenuSeparatorHeight = 9;
 inline constexpr int kMenuPadding = 4;
 inline constexpr int kMenuLeastWidth = 160;
 inline constexpr int kMenuMostWidth = 480;
+/// The column before every title of a pop-up that has a checked item, which
+/// holds the check mark (toolkit-showcase R25).
+inline constexpr int kMenuCheckColumn = 16;
 /// The most a pop-up's content box may be: 32 items of the item height, and
 /// the padding above and below them, high, and the most width, wide.
 inline constexpr int kMaxPopUpWidth = kMenuMostWidth;

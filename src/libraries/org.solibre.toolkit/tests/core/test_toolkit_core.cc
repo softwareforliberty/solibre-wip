@@ -229,7 +229,7 @@ void TestAVariantReachesTheAppInOrderWithTheEnvironments() {
 
 void TestAHelloNoVersionAgreesWithEndsTheLoop() {
   Loop loop;
-  const auto status = loop.core.Turn(Messages(app::Hello{9, 9}));
+  const auto status = loop.core.Turn(Messages(app::Hello{10, 10}));
 
   Expect(status == 1);
   Expect(loop.core.Failure() ==
