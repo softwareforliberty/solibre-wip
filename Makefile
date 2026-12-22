@@ -1592,6 +1592,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	$(LIST_TEST_DATA) | xargs -0 sha256sum >$@.new
 	$(INSTALL_NEW)
 
+    # The same check alone, for the gate's test data reads, which proves the
+    # rule's breach in seconds instead of a run of every test (W86).
+    .PHONY: _check-test-reads
+    _check-test-reads:
+	$(CHECK_TEST_READS)
+
     # What a run keeps of a program that passed is a record in the store
     # (shared-store R26), keyed by the program's entry, the test data's sum and
     # the build image's id (SOLIBRE_IMAGE_ID, which the gate passes). With no

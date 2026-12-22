@@ -81,6 +81,8 @@ source "${BASH_SOURCE[0]%/*}/lib/modes.bash"
 source "${BASH_SOURCE[0]%/*}/lib/run.bash"
 # shellcheck source=scripts/on-commit/lib/sources.bash
 source "${BASH_SOURCE[0]%/*}/lib/sources.bash"
+# shellcheck source=scripts/on-commit/1-rules/breaches-git-apply.bash
+source "${BASH_SOURCE[0]%/*}/1-rules/breaches-git-apply.bash"
 # shellcheck source=scripts/on-commit/2-format/c-clang-format.bash
 source "${BASH_SOURCE[0]%/*}/2-format/c-clang-format.bash"
 # shellcheck source=scripts/on-commit/2-format/cxx-clang-format.bash
@@ -137,6 +139,8 @@ source "${BASH_SOURCE[0]%/*}/4-compile/dockerfile-docker-build-check.bash"
 source "${BASH_SOURCE[0]%/*}/4-compile/imports-nm.bash"
 # shellcheck source=scripts/on-commit/4-compile/make-warnings.bash
 source "${BASH_SOURCE[0]%/*}/4-compile/make-warnings.bash"
+# shellcheck source=scripts/on-commit/5-test/test-data-reads-make.bash
+source "${BASH_SOURCE[0]%/*}/5-test/test-data-reads-make.bash"
 # shellcheck source=scripts/on-commit/5-test/unit-tests-make.bash
 source "${BASH_SOURCE[0]%/*}/5-test/unit-tests-make.bash"
 
@@ -898,6 +902,7 @@ main() {
   local cxx_host_files py_files toml_files docs_files
   list_check_files
 
+  check_breaches_apply
   check_secrets
   check_duplication
   check_c_complexity
@@ -930,6 +935,7 @@ main() {
   check_config_compile_fail
   check_step_imports
   check_sandbox_imports
+  check_test_data_reads
   check_unit_tests
   finish_background
   gate_view_holds

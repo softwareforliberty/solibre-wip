@@ -1,6 +1,6 @@
 Rule: no test reads a file the test data sum leaves out
 Fails with: a test names a file the test data sum leaves out
-Check: tests
+Check: test data reads
 Reads: Makefile
 diff --git a/src/libraries/org.solibre.udev/tests/sys/test_sysfs.cc b/src/libraries/org.solibre.udev/tests/sys/test_sysfs.cc
 --- a/src/libraries/org.solibre.udev/tests/sys/test_sysfs.cc
