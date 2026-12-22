@@ -185,7 +185,7 @@ with `-fvisibility=hidden`.
     FolderSource &, Hooks)`, `Hooks{shown, refused(GoToRefusal, path),
     closed(Closing), mark}`, `Closing {kEnter, kEscape, kFolderChanged,
     kFocusLost}`. `Build(slot)`, `Back()`, `Forward()`, `OpenGoTo()` (the
-    field holding `ShownText`, focused), `CloseGoTo()`, `GoToOpen()`.
+    field holding `ShownText`, focused), `CloseGoTo(Closing)`, `GoToOpen()`.
     Enter runs `GoTo`: shown, `ShowFolder` and `closed(kEnter)`, else
     `refused` with the field kept.
   - `folder_chooser.h`: `FolderChooser final : toolkit::FileChoosers`,
@@ -539,3 +539,4 @@ landing in the first batch, before the code it covers.
 | --- | --- | --- | --- |
 | 2026-12-21 | File-operations core, File-chooser core | `kPlaces` and `PlacePath` are file-operations' `places.h`, not the chooser's `sidebar.h`: the Trash's `IsProtected` names the place folders, and the library cannot take them from the chooser. `PlaceName`, `SidebarButton` and `SidebarButtons` stay with the sidebar. | file-libraries build batch 2, entry 2.1. |
 | 2026-12-21 | File-operations edge | The edge's descriptors are `kit::UniqueFd` of the service kit, not the toolkit's `OwnedFd`, which R2 keeps out of the library; the gate's one-descriptor-class rule allows no new class. | file-libraries R2, build batch 2, entry 2.3. |
+| 2026-12-22 | File-chooser views | `Navigation::CloseGoTo` takes the `Closing` that the owner tells (`kEscape`, `kFolderChanged`) and the view's own closings (`kEnter`, `kFocusLost`) share the one `closed(Closing)` hook, so no second closing path exists; `Navigation`'s hooks are `shown`, `refused(GoToRefusal)`, `closed(Closing)` and `mark`. | The owners of the field (Files, then the Save and Open windows) each need to tell Escape from a change of folder. |

@@ -32,6 +32,7 @@
 #include <solibre/file-chooser/folder_view.h>
 #include <solibre/file-chooser/go_to.h>
 #include <solibre/file-chooser/listing.h>
+#include <solibre/file-chooser/navigation.h>
 #include <solibre/file-chooser/navigation_keys.h>
 #include "command.h"
 #include "core/files_app.h"
@@ -93,10 +94,19 @@ FilesWindow::FilesWindow(toolkit::Application &application,
                filechooser::Reach::kWithTrash),
       view_(application, browser_, selection_, {.modified_column = true},
             [this] { ViewMark(); }),
-      path_bar_(application, browser_, [this] {
-        ViewMark();
-        view_.Refresh();
-      }) {
+      path_bar_(application, browser_,
+                [this] {
+                  ViewMark();
+                  view_.Refresh();
+                }),
+      navigation_(application, browser_, path_bar_, services.folders,
+                  {.shown = [this] { view_.RefreshAfter(); },
+                   .refused =
+                       [this](const filechooser::GoToRefusal &refusal) {
+                         SetMessage(GoToLine(refusal));
+                       },
+                   .closed = {},
+                   .mark = [this] { Mark(); }}) {
   ApplyRecord(start);
   WireView();
 }
@@ -273,11 +283,11 @@ void FilesWindow::BuildToolbar() {
     forward_ = &button->get();
   }
   if (const auto slot = bar.Add(std::make_unique<toolkit::Row>())) {
-    slot_ = &slot->get();
-    Ignore(slot_->SetGrow(1));
-    Ignore(slot_->SetAlign(Align::kCentre));
-    Ignore(slot_->SetMinSize({0, 0}));
-    static_cast<void>(path_bar_.Build(*slot_));
+    toolkit::Row &row = slot->get();
+    Ignore(row.SetGrow(1));
+    Ignore(row.SetAlign(Align::kCentre));
+    Ignore(row.SetMinSize({0, 0}));
+    static_cast<void>(navigation_.Build(row));
   }
   BuildFilter(bar);
 }
@@ -316,7 +326,7 @@ void FilesWindow::BuildStatusBar() {
 }
 
 bool FilesWindow::FieldOpen() const {
-  return renaming_.has_value() || go_to_ != nullptr;
+  return renaming_.has_value() || navigation_.GoToOpen();
 }
 
 bool FilesWindow::FilterFocused() const {
@@ -518,15 +528,9 @@ void FilesWindow::Reload(const std::optional<std::string> &select) {
 
 void FilesWindow::Refresh() { view_.Refresh(); }
 
-void FilesWindow::GoBack() {
-  browser_.Back();
-  view_.RefreshAfter();
-}
+void FilesWindow::GoBack() { navigation_.Back(); }
 
-void FilesWindow::GoForward() {
-  browser_.Forward();
-  view_.RefreshAfter();
-}
+void FilesWindow::GoForward() { navigation_.Forward(); }
 
 void FilesWindow::ToggleHidden() {
   browser_.SetHidden(!browser_.Options().hidden);
@@ -562,7 +566,7 @@ void FilesWindow::CloseFields() {
     view_.CloseField();
     ClearMessage();
   }
-  CloseGoTo();
+  navigation_.CloseGoTo(filechooser::Closing::kEscape);
 }
 
 // A refresh has destroyed the content, and with it the rename field.
@@ -572,16 +576,7 @@ void FilesWindow::ForgetFields() {
     renaming_.reset();
     ClearMessage();
   }
-  CloseGoTo();
-}
-
-void FilesWindow::CloseGoTo() {
-  if (go_to_ == nullptr || slot_ == nullptr) {
-    return;
-  }
-  go_to_ = nullptr;
-  slot_->Clear();
-  static_cast<void>(path_bar_.Build(*slot_));
+  navigation_.CloseGoTo(filechooser::Closing::kFolderChanged);
 }
 
 void FilesWindow::StartRename() {
@@ -675,50 +670,7 @@ void FilesWindow::CommitRename(std::uint64_t serial) {
 // (R15).
 void FilesWindow::OpenGoTo() {
   CloseFields();
-  if (slot_ == nullptr) {
-    return;
-  }
-  slot_->Clear();
-  auto field = std::make_unique<toolkit::TextField>();
-  field->SetJoinsUndo(false);
-  Ignore(field->SetText(
-      filechooser::ShownText(services_.places, browser_.Path())));
-  Ignore(field->SetGrow(1));
-  const std::uint64_t serial = field_serial_;
-  field->OnSubmitted([this, serial] {
-    Mark();
-    LaterIf(serial, [this, serial] { SubmitGoTo(serial); });
-  });
-  field->OnFocusChanged([this, serial](bool focused) {
-    Mark();
-    if (!focused) {
-      LaterIf(serial, [this] { CloseFields(); });
-    }
-  });
-  toolkit::TextField *const entry = field.get();
-  if (!slot_->Add(std::move(field))) {
-    static_cast<void>(path_bar_.Build(*slot_));
-    return;
-  }
-  go_to_ = entry;
-  entry->Focus();
-}
-
-// Enter in the Go to Folder field: the folder it names is shown, or the
-// refusal is the status message and the field stays.
-void FilesWindow::SubmitGoTo(std::uint64_t serial) {
-  if (go_to_ == nullptr || serial != field_serial_) {
-    return;
-  }
-  const auto folder = filechooser::GoTo(go_to_->Text(), services_.folders,
-                                        services_.places, browser_.GetReach());
-  if (!folder) {
-    SetMessage(GoToLine(folder.error()));
-    return;
-  }
-  CloseFields();
-  static_cast<void>(browser_.ShowFolder(*folder));
-  view_.Refresh();
+  navigation_.OpenGoTo();
 }
 
 }  // namespace solibre::files

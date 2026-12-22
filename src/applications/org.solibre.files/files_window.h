@@ -29,6 +29,7 @@
 #include <solibre/file-chooser/browser.h>
 #include <solibre/file-chooser/folder_view.h>
 #include <solibre/file-chooser/list_selection.h>
+#include <solibre/file-chooser/navigation.h>
 #include <solibre/file-chooser/path_bar.h>
 #include <solibre/file-operations/operations.h>
 #include <solibre/file-operations/places.h>
@@ -183,8 +184,6 @@ class FilesWindow {
   void WireRename(toolkit::TextField &field, std::uint64_t serial);
   void CheckRename(const std::string &text);
   void CommitRename(std::uint64_t serial);
-  void SubmitGoTo(std::uint64_t serial);
-  void CloseGoTo();
   void ForgetFields();
   // Runs `function` after the handler that asked, unless the window is closed
   // or its fields have changed since `serial`.
@@ -200,12 +199,11 @@ class FilesWindow {
   filechooser::Browser browser_;
   filechooser::FolderView view_;
   filechooser::PathBar path_bar_;
+  filechooser::Navigation navigation_;
   toolkit::Window *window_ = nullptr;
   toolkit::Button *back_ = nullptr;
   toolkit::Button *forward_ = nullptr;
-  toolkit::Row *slot_ = nullptr;
   toolkit::SearchField *filter_ = nullptr;
-  toolkit::TextField *go_to_ = nullptr;
   toolkit::StatusBar *status_ = nullptr;
   std::optional<Renaming> renaming_;
   std::string shown_folder_;
