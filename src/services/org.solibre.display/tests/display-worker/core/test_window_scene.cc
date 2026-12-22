@@ -1910,6 +1910,42 @@ void TestTheShapeFollowsAFieldThatIsDisabledAndIsGivenAgainAfterAReconnect() {
   Expect(rig.Scene().TakeCursor() == CursorShape::kArrow);
 }
 
+// What `TakeBoxSizes` gave, as `5:10x10 ` for node 5 sized 10 by 10 units.
+std::string Sized(Rig &rig) {
+  std::string told;
+  for (const auto &event : rig.Scene().TakeBoxSizes()) {
+    told += std::to_string(event.node) + ":" + std::to_string(event.width) +
+            "x" + std::to_string(event.height) + " ";
+  }
+  return told;
+}
+
+// A box 5 that reports its size, `width` by 10 units.
+void ReportingBox(Rig &rig, int width) {
+  rig.Box(5, 0, 0);
+  auto box = Placed<app::SetBox>(5, 0, 0, width, 10);
+  box.report_size = true;
+  Expect(rig.Trees().Apply(box).has_value());
+}
+
+// Covers: toolkit-showcase R21: a box that asked is told its size on its
+// first layout, and again only when it changes; a box that did not ask never
+// is.
+void TestABoxThatReportsSizeIsToldItOnceAndAgainOnlyWhenItChanges() {
+  Rig rig;
+  ReportingBox(rig, 10);
+  rig.Box(6, 20, 0);
+  rig.CommitAndFocus();
+  Expect(Sized(rig) == "5:10x10 ");
+  rig.Scene().Resize(SizeD{120, 90});
+  (void)rig.Frame();
+  Expect(Sized(rig).empty());
+  ReportingBox(rig, 30);
+  rig.Commit();
+  (void)rig.Frame();
+  Expect(Sized(rig) == "5:30x10 ");
+}
+
 // What `TakeHovered` gave, as `1:5+ ` for the pointer coming onto node 5 of
 // window 1 and `1:5- ` for it leaving.
 std::string Told(Rig &rig) {
@@ -2481,5 +2517,6 @@ int main() {
   TestTheShapeFollowsAFieldThatIsDisabledAndIsGivenAgainAfterAReconnect();
   TestHoveredGivesALeaveThenAnEnterAsThePointerCrossesTwoButtons();
   TestHoveredIsOnlyForButtonsThatAskedAndEndsWithTheButton();
+  TestABoxThatReportsSizeIsToldItOnceAndAgainOnlyWhenItChanges();
   return check_status();
 }

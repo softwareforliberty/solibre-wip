@@ -131,6 +131,9 @@ struct ResolvedNode {
   bool grid_edit = false;
   bool grid_bar = false;
   bool hidden = false;
+  /// The control that is the one Tab stop of the nearest box above that names
+  /// one, or -1 (toolkit-showcase R4).
+  std::int64_t tab_stop = -1;
   /// A switch's knob in device pixels cut to the clip, its colour, and its
   /// radius (system-settings R11); the track is the node's fill and radius.
   PixelRect knob;

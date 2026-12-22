@@ -619,6 +619,18 @@ void TestAFullConnectionKeepsTheNewestFlippedOfEachSwitch() {
               "app flipped 2 5 serial 1 on"}));
 }
 
+// Covers: toolkit-showcase R21: while the connection is full only the newest
+// `box-sized` of each box is kept.
+void TestAFullConnectionKeepsTheNewestBoxSizedOfEachBox() {
+  FullConnection full;
+  full.outbox.Send(app::BoxSized{1, 5, 10, 10});
+  full.outbox.Send(app::BoxSized{1, 6, 10, 10});
+  full.outbox.Send(app::BoxSized{1, 5, 20, 30});
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log() ==
+         (Log{"app box-sized 1 6 10x10", "app box-sized 1 5 20x30"}));
+}
+
 // Covers: files-app R44: a `field-focus` goes at once, and while the
 // connection is full only the newest of each field is kept, in the order kept.
 void TestAFullConnectionKeepsTheNewestFieldFocusOfEachField() {
@@ -770,6 +782,7 @@ int main() {
   TestOneAboutIsKeptForAConnectionThatIsFull();
   TestAnUndoAskedIsKeptInOrderWithThePicked();
   TestAFullConnectionKeepsTheNewestFlippedOfEachSwitch();
+  TestAFullConnectionKeepsTheNewestBoxSizedOfEachBox();
   TestAFullConnectionKeepsTheNewestFieldFocusOfEachField();
   TestAFullConnectionKeepsTheNewestVariant();
   TestAnAreaEditGoesAtOnceWhenTheConnectionTakesIt();

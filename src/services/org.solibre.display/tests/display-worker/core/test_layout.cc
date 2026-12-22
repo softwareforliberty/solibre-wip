@@ -260,6 +260,29 @@ void TestANoneChildIsAtItsPlaceInsideItsParentsPaddingAtItsSize() {
   Expect(Is(layout, 6, {19, 30, 20, 10}));
 }
 
+// Covers: toolkit-showcase R19, R20
+void TestAGrowingNoneChildTakesTheInnerWidthAndAStretchedOneTheInnerHeight() {
+  Fixture fixture;
+  Look outer = Fixed(100, 60);
+  outer.padding = "5";
+  fixture.Box(5, 0, outer);
+  Look layer = Fixed(10, 10);
+  layer.grow = 1;
+  layer.self = app::AlignSelf::kStretch;
+  layer.x = 2;
+  fixture.Box(6, 5, layer);
+  Look wide = Fixed(10, 10);
+  wide.grow = 1;
+  fixture.Box(7, 5, wide);
+  Look tall = Fixed(10, 10);
+  tall.self = app::AlignSelf::kStretch;
+  fixture.Box(8, 5, tall);
+  const Layout layout = fixture.Laid();
+  Expect(Is(layout, 6, {7, 5, 90, 50}));
+  Expect(Is(layout, 7, {5, 5, 90, 10}));
+  Expect(Is(layout, 8, {5, 5, 10, 50}));
+}
+
 void TestANoneBoxsAutoSizeIsItsChildrensFurthestEdgesPlusPadding() {
   Fixture fixture;
   Look box;
@@ -905,6 +928,7 @@ void TestADeepNestOfAutoRowsIsLaidOutInTimeLinearInItsDepth() {
 int main() {
   TestTheRootIsTheContentBoxWhateverItsOwnSize();
   TestANoneChildIsAtItsPlaceInsideItsParentsPaddingAtItsSize();
+  TestAGrowingNoneChildTakesTheInnerWidthAndAStretchedOneTheInnerHeight();
   TestANoneBoxsAutoSizeIsItsChildrensFurthestEdgesPlusPadding();
   TestARegionIsZeroByZeroAndASurfaceItsPixelsInUnits();
   TestARowPlacesItsChildrenOneAfterAnotherWithTheGap();

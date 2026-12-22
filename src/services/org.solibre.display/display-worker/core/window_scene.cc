@@ -1,6 +1,7 @@
 #include "window_scene.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -589,6 +590,46 @@ std::optional<protocol::worker::CursorShape> WindowScene::TakeCursor() {
   return shape;
 }
 
+std::vector<protocol::app::BoxSized> WindowScene::TakeBoxSizes() {
+  return std::exchange(box_sizes_, {});
+}
+
+// The boxes that ask for their size are those of the committed tree; a box
+// that still asks keeps what it was last told.
+void WindowScene::NoteSizeBoxes() {
+  std::map<NodeId, std::optional<std::pair<int, int>>> asking;
+  for (const NodeId id : tree_->Ids()) {
+    const auto *box = std::get_if<BoxProps>(&tree_->Find(id)->props);
+    if (box != nullptr && box->report_size) {
+      const auto found = sized_.find(id);
+      asking.emplace(id, found == sized_.end() ? std::nullopt : found->second);
+    }
+  }
+  sized_ = std::move(asking);
+}
+
+// Lays the committed tree out, and queues the box sizes it made due.
+void WindowScene::LayOutTree(const Styling &styling) {
+  layout_ = LayOut(*tree_, size_, *styling.theme, *styling.text);
+  ReportBoxSizes();
+}
+
+// Queues each asking box whose size, in units, is not the one last reported.
+void WindowScene::ReportBoxSizes() {
+  for (auto &[id, last] : sized_) {
+    const std::optional<RectF> box = layout_.Box(id);
+    if (!box) {
+      continue;
+    }
+    const std::pair<int, int> size{static_cast<int>(std::lround(box->width)),
+                                   static_cast<int>(std::lround(box->height))};
+    if (last != size) {
+      last = size;
+      box_sizes_.push_back({id_, id, size.first, size.second});
+    }
+  }
+}
+
 std::vector<protocol::app::Hovered> WindowScene::TakeHovered() {
   std::optional<NodeId> now = interaction_.Hovered();
   if (now) {
@@ -1113,6 +1154,7 @@ void WindowScene::OnCommit(const Tree &tree, const ChangedWindow &changed,
   NoteSetTexts(changed);
   TrackRows();
   TrackScrollers();
+  NoteSizeBoxes();
   NoteGrids(now);
   NoteAreas(changed, now);
   motion_.OnCommit(tree, changed, now, {styling.theme, variant_}, layout_);
@@ -1218,7 +1260,7 @@ std::optional<FieldShown> WindowScene::ShownField(NodeId id,
 }
 
 Region WindowScene::Frame(std::int64_t now, const Styling &styling) {
-  layout_ = LayOut(*tree_, size_, *styling.theme, *styling.text);
+  LayOutTree(styling);
   UpdateScrollers(now, styling);
   ApplyScrollRequests(now);
   const StatesOf states = [this](NodeId node) {

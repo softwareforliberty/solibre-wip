@@ -59,6 +59,22 @@ void TestOnlyAnEnabledButtonOrFieldIsFocusable() {
   Expect(!Focusable(frame.nodes.at(6)));
 }
 
+// Covers: toolkit-showcase R4
+void TestAControlInABoxWithAFocusStopIsFocusableOnlyAsTheStop() {
+  ResolvedFrame frame = Frame();
+  frame.nodes.at(2).tab_stop = 7;
+  frame.nodes.at(4).tab_stop = 7;
+  frame.nodes.at(7).tab_stop = 7;
+  Expect(!Focusable(frame.nodes.at(2)));
+  Expect(!Focusable(frame.nodes.at(4)));
+  Expect(Focusable(frame.nodes.at(7)));
+  Expect(NextFocusable(frame, std::nullopt) == 7);
+  // Focus inside the box follows the stop: Tab from a control in it goes on
+  // to the next stop, and a press has put the focus there.
+  Expect(NextFocusable(frame, 2) == 7);
+  Expect(PreviousFocusable(frame, 7) == 7);
+}
+
 void TestNextGoesToTheNextFocusableInTreeOrderAndWraps() {
   const ResolvedFrame frame = Frame();
   Expect(NextFocusable(frame, 2) == 4);
@@ -162,6 +178,7 @@ void TestAGridsHiddenEditFieldTakesNoTraversalFocus() {
 
 int main() {
   TestOnlyAnEnabledButtonOrFieldIsFocusable();
+  TestAControlInABoxWithAFocusStopIsFocusableOnlyAsTheStop();
   TestNextGoesToTheNextFocusableInTreeOrderAndWraps();
   TestPreviousGoesToThePreviousFocusableAndWraps();
   TestFromNoFocusTabGoesToTheFirstAndShiftTabToTheLast();

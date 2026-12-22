@@ -833,6 +833,32 @@ void TestTakenKeysDoNotReachTheAppButTheirRegionEventsDo() {
   Expect(rig.output.Count("app key") == 1);
 }
 
+// Covers: toolkit-showcase R4: a key no control takes goes to the app with
+// the control that had the focus, and with none when nothing had.
+void TestAKeyNotTakenCarriesTheFocusedControlToTheApp() {
+  Rig rig;
+  AddButtonAndField(rig);
+  FocusAndForget(rig);
+  SendKey(rig, kTab, true);
+  SendKey(rig, kTab, false);
+  rig.output.ForgetLog();
+  SendKey(rig, 0xffbe, true);
+  Expect(rig.output.Count("app key 1  down focus 6") == 1);
+}
+
+// Covers: toolkit-showcase R21: a box set `report-size` tells the app its
+// size in units when it is first laid out.
+void TestABoxThatReportsItsSizeTellsTheAppOnItsFirstFrame() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  Apply(rig.worker, Added(5, app::NodeKind::kBox));
+  auto box = Placed<app::SetBox>(5, 1, 1, 40, 30);
+  box.report_size = true;
+  Apply(rig.worker, box);
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("app box-sized 1 5 40x30") == 1);
+}
+
 void TestEnterOnTheFirstFieldIsSubmittedToTheApp() {
   Rig rig;
   AddButtonAndField(rig);
@@ -1107,15 +1133,16 @@ void TestACommitsFocusMessagesMoveTheFocusAndTheAppIsTold() {
   Expect(rig.output.Count("app field-focus 1 7 on") == 1);
 }
 
-// Covers: files-app R39: a `focus-field` for a node that is no field, and a
-// `clear-focus` for a window that isn't the app's, are the app's protocol
-// errors.
+// Covers: files-app R39; toolkit-showcase R4: a `focus-field` for a node that
+// is no control, and a `clear-focus` for a window that isn't the app's, are
+// the app's protocol errors.
 void TestAFocusMessageThatBreaksR39IsAProblemOfTheApp() {
   Rig rig;
   AddButtonAndField(rig);
-  const auto button = rig.worker.OnApp(app::FocusField{1, 6});
+  Apply(rig.worker, Added(8, app::NodeKind::kBox));
+  const auto button = rig.worker.OnApp(app::FocusField{1, 8});
   Expect(!button.has_value());
-  Expect(button.error() == "node 6 is of another kind");
+  Expect(button.error() == "node 8 is of another kind");
   const auto window = rig.worker.OnApp(app::ClearFocus{2});
   Expect(!window.has_value());
   Expect(window.error() == "window 2 is not in use");
@@ -3426,6 +3453,8 @@ int main() {
   TestAPointerEventForAWindowItDoesNotHaveIsIgnored();
   TestKeyFocusAndCloseGoToTheAppUnchanged();
   TestTakenKeysDoNotReachTheAppButTheirRegionEventsDo();
+  TestAKeyNotTakenCarriesTheFocusedControlToTheApp();
+  TestABoxThatReportsItsSizeTellsTheAppOnItsFirstFrame();
   TestEnterOnTheFirstFieldIsSubmittedToTheApp();
   TestTypedTextAndFieldKeysOnAFocusedFieldDoNotReachTheApp();
   TestAScrollIsAcceptedAndIsNotAnAppMessage();

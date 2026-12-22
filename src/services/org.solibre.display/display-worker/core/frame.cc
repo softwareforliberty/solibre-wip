@@ -203,6 +203,7 @@ class Resolver {
     frame.background = background;
     frame.nodes.resize(entries.size());
     looks_.assign(entries.size(), Look{});
+    stops_.assign(entries.size(), -1);
     for (std::size_t i = 0; i < entries.size(); ++i) {
       frame.nodes.at(i) = ResolvedNode{};
       ResolveOne(entries.at(i), i, frame, frame.nodes.at(i));
@@ -221,6 +222,7 @@ class Resolver {
       look_ = LookOf(entry.id, node);
     }
     looks_.at(index) = look_;
+    SetTabStop(entry, index, node, out);
     out.id = entry.id;
     out.kind = node.kind;
     out.parent = entry.parent;
@@ -244,6 +246,19 @@ class Resolver {
       ResolveScrollParts(entry.id, scroll, out);
     }
     ResolveContent(node, entry.id, scroll, out);
+  }
+
+  // The nearest box above that names a Tab stop is the node's, and a box that
+  // names one is the stop of what lies under it.
+  void SetTabStop(const Placement &entry, std::size_t index, const Node &node,
+                  ResolvedNode &out) {
+    std::int64_t stop = entry.id == 0 ? -1 : stops_.at(entry.parent);
+    if (const auto *box = std::get_if<BoxProps>(&node.props);
+        box != nullptr && box->focus_stop >= 0) {
+      stop = box->focus_stop;
+    }
+    stops_.at(index) = stop;
+    out.tab_stop = stop;
   }
 
   static void SetEnabled(const Node &node, ResolvedNode &out) {
@@ -882,6 +897,8 @@ class Resolver {
   /// being resolved.
   std::vector<Look> looks_;
   Look look_;
+  /// The Tab stop each node resolved so far lies under, by its place.
+  std::vector<std::int64_t> stops_;
   /// What each grid of the frame shows, by node, and where the open edit
   /// field is, while it is resolved over its cell.
   std::map<NodeId, GridPlace> places_;

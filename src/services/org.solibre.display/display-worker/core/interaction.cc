@@ -912,8 +912,9 @@ Effects Interaction::RequestFocus(NodeId node, const ResolvedFrame &frame) {
     return effects;
   }
   requested_.reset();
-  const ResolvedNode *field = FindEnabled(frame, node);
-  if (field != nullptr && field->kind == NodeKind::kField) {
+  // Any enabled control that takes the focus (toolkit-showcase R4).
+  // Any enabled control that takes the focus (toolkit-showcase R4).
+  if (FindEnabled(frame, node) != nullptr && StillFocusable(frame, node)) {
     MoveFocus(node, frame, effects);
   }
   return effects;

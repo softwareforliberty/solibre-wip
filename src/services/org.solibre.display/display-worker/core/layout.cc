@@ -337,7 +337,15 @@ class Placer {
                    const Edges &padding, const SizeD &inner) {
     for (const NodeId child_id : LiveChildrenOf(node)) {
       const Node &child = *tree_->Find(child_id);
-      const SizeD size = OwnSize(child_id, child);
+      SizeD size = OwnSize(child_id, child);
+      // A child that grows takes the box's inner width, and one that
+      // stretches its inner height (toolkit-showcase R19, R20).
+      if (child.item.grow > 0) {
+        size.width = inner.width;
+      }
+      if (child.item.align_self == AlignSelf::kStretch) {
+        size.height = inner.height;
+      }
       Arrange(child_id, index,
               {space.x + padding.left + child.item.x,
                space.y + padding.top + child.item.y, size.width, size.height},

@@ -1337,13 +1337,23 @@ void TestAFocusRequestTakesAFieldAtOnceWithKeyboardFocus() {
   Expect(again.field_focus.empty() && !again.redraw);
 }
 
-// Covers: files-app R37: a disabled field, a vanished one and a control that
-// is no field take no focus, and nothing else changes.
+// Covers: toolkit-showcase R4: a request takes any enabled control that takes
+// the focus, a button too.
+void TestAFocusRequestTakesAnEnabledButtonToo() {
+  FocusRig rig;
+  (void)rig.interaction.OnFocus(true, rig.frame);
+  (void)rig.interaction.RequestFocus(13, rig.frame);
+  (void)rig.interaction.RequestFocus(9, rig.frame);
+  Expect(rig.interaction.Focused() == 9);
+}
+
+// Covers: files-app R37: a disabled field, a vanished one and a node that
+// is no control take no focus, and nothing else changes.
 void TestAFocusRequestForAnotherNodeTakesNone() {
   FocusRig rig;
   (void)rig.interaction.OnFocus(true, rig.frame);
   (void)rig.interaction.RequestFocus(13, rig.frame);
-  for (const NodeId node : {14U, 99U, 9U, 5U}) {
+  for (const NodeId node : {14U, 99U, 5U}) {
     const Effects effects = rig.interaction.RequestFocus(node, rig.frame);
     Expect(rig.interaction.Focused() == 13);
     Expect(effects.field_focus.empty() && !effects.redraw);
@@ -2672,6 +2682,7 @@ int main() {
   TestAWindowWithNoFieldGainsKeyboardFocusWithNoFocusedControl();
   TestTheFirstFocusPassesOverAFieldThatStaysOut();
   TestAFocusRequestTakesAFieldAtOnceWithKeyboardFocus();
+  TestAFocusRequestTakesAnEnabledButtonToo();
   TestAFocusRequestForAnotherNodeTakesNone();
   TestAFocusRequestWaitsForKeyboardFocusInPlaceOfTheFirstField();
   TestAKeptFocusRequestForAFieldThatIsGoneTakesNoneAndNoFirstField();

@@ -110,6 +110,11 @@ class WindowScene {
   void OnGrid(const GridAnswer &answer, std::int64_t now,
               const Styling &styling);
 
+  /// The control that has the focus, if any (toolkit-showcase R4).
+  [[nodiscard]] std::optional<NodeId> FocusedControl() const {
+    return interaction_.Focused();
+  }
+
   /// The modifiers the window's worker holds, as the app's `key` and `region`
   /// carry them (toolkit-parts R3).
   [[nodiscard]] std::uint8_t HeldModifiers() const {
@@ -191,6 +196,11 @@ class WindowScene {
   /// came onto since the last call, in that order (desktop R26).
   [[nodiscard]] std::vector<protocol::app::Hovered> TakeHovered();
 
+  /// The `box-sized` reports due since the last call: each box set
+  /// `report-size` whose size, rounded to units, is not the one last reported,
+  /// and each on its first layout (toolkit-showcase R21).
+  [[nodiscard]] std::vector<protocol::app::BoxSized> TakeBoxSizes();
+
   /// The switches that a click or Space flipped since the last call, in
   /// order, which the owner flips in the trees (system-settings R12).
   [[nodiscard]] std::vector<NodeId> TakeFlips();
@@ -271,6 +281,11 @@ class WindowScene {
   /// Gives each scroll or list of the committed tree a scroller, and drops
   /// the scroller of one that is gone, and a finger gesture that moved it.
   void TrackScrollers();
+  /// Keeps the boxes that ask for their size, and queues the sizes due.
+  void NoteSizeBoxes();
+  void ReportBoxSizes();
+  /// Lays the tree out and queues the box sizes that made due.
+  void LayOutTree(const Styling &styling);
 
   /// Gives each scroller the extent the layout just gave its node and the
   /// theme's durations.
@@ -502,6 +517,10 @@ class WindowScene {
   std::vector<protocol::app::Region> events_;
   std::vector<protocol::app::Submitted> submitted_;
   std::vector<NodeId> flips_;
+  /// The boxes that ask for their size, each with the size last reported, and
+  /// the reports not yet taken (R21).
+  std::map<NodeId, std::optional<std::pair<int, int>>> sized_;
+  std::vector<protocol::app::BoxSized> box_sizes_;
   /// The focus request of the last commit not yet applied, whose node is empty
   /// for a clear, and the scrolls asked for, in order (files-app R37, R38).
   std::optional<std::optional<NodeId>> focus_request_;

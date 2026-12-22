@@ -207,6 +207,8 @@ class Worker {
   /// Gives each window the focus request and the scrolls of a commit
   /// (files-app R37, R38).
   void AskScenes(const CommitResult &result);
+  /// Tells the app each `box-sized` the scene's last layout made due.
+  void SendBoxSizes(WindowScene &scene);
   /// Flips the switches the scene's events flipped in the trees and tells the
   /// app each new `on` with the flip's serial (system-settings R12).
   void SendFlips(WindowId window, WindowScene &scene);

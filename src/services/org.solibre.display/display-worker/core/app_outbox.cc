@@ -204,17 +204,18 @@ std::optional<app::FromWorker> CopyOf(const app::FromWorker &message) {
 }
 
 bool AppOutbox::Keeps(const app::FromWorker &message) {
-  return HoldsAny<app::Edited, app::Flipped, app::FieldFocus, app::Variant,
-                  app::RowsWanted, app::Resized, app::AreaSet, app::AreaRefused,
-                  app::FoundApp, app::AppState, app::Dismiss, app::CellsSet,
-                  app::CellsRefused, app::GridEvent, app::TextStep>(message) ||
+  return HoldsAny<app::Edited, app::Flipped, app::FieldFocus, app::BoxSized,
+                  app::Variant, app::RowsWanted, app::Resized, app::AreaSet,
+                  app::AreaRefused, app::FoundApp, app::AppState, app::Dismiss,
+                  app::CellsSet, app::CellsRefused, app::GridEvent,
+                  app::TextStep>(message) ||
          InFocusedSet(message);
 }
 
 bool AppOutbox::Same(const app::FromWorker &kept,
                      const app::FromWorker &message) {
-  if (SameAnyNode<app::Edited, app::Flipped, app::FieldFocus, app::RowsWanted>(
-          kept, message)) {
+  if (SameAnyNode<app::Edited, app::Flipped, app::FieldFocus, app::BoxSized,
+                  app::RowsWanted>(kept, message)) {
     return true;
   }
   if (IsAnswer(message)) {

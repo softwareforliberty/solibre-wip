@@ -1270,6 +1270,26 @@ void TestAMaximumBelowItsMinimumIsAProblemOnEverySet() {
   Expect(!Takes(trees, region));  // node 0 is a box
 }
 
+// Covers: toolkit-showcase R4, R21
+void TestABoxKeepsItsFocusStopAndReportSizeAndAStopOutsideItIsAProblem() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0)));
+  Expect(Takes(trees, Add(1, 6, 5, NodeKind::kButton)));
+  Expect(Takes(trees, Add(1, 7, 0, NodeKind::kButton)));
+  app::SetBox box = Box(1, 5, 0, 0, 10, 10);
+  box.focus_stop = 6;
+  box.report_size = true;
+  Expect(Takes(trees, box));
+  (void)trees.Commit();
+  const auto props = PropsOf<BoxProps>(trees, 1, 5);
+  Expect(props.focus_stop == 6);
+  Expect(props.report_size);
+  box.focus_stop = 7;
+  Expect(Says(trees, box) == "focus stop is not a node inside its box");
+  box.focus_stop = -1;
+  Expect(Takes(trees, box));
+}
+
 void TestARoleIsAnAccessibilityRoleOrEmpty() {
   SceneTrees trees = Shown();
   Expect(Takes(trees, Add(1, 5, 0)));
@@ -1391,6 +1411,10 @@ void TestAFocusRequestNamesAFieldAndAClearAWindowInUse() {
   Expect(Takes(trees, Add(1, 5, 0, NodeKind::kField)));
   Expect(Takes(trees, Add(1, 6, 0, NodeKind::kBox)));
   Expect(Takes(trees, app::FocusField{1, 5}));
+  Expect(Takes(trees, Add(1, 7, 0, NodeKind::kButton)));
+  Expect(Takes(trees, Add(1, 8, 0, NodeKind::kSwitch)));
+  Expect(Takes(trees, app::FocusField{1, 7}));  // toolkit-showcase R4
+  Expect(Takes(trees, app::FocusField{1, 8}));
   Expect(Says(trees, app::FocusField{1, 6}) == "node 6 is of another kind");
   Expect(Says(trees, app::FocusField{1, 9}) == "node 9 is not in use");
   Expect(Says(trees, app::FocusField{2, 5}) == "window 2 is not in use");
@@ -2760,6 +2784,7 @@ int main() {
   TestBeforePlacesANodeAmongItsSiblings();
   TestBeforeIsNeverSetUnderAList();
   TestAMaximumBelowItsMinimumIsAProblemOnEverySet();
+  TestABoxKeepsItsFocusStopAndReportSizeAndAStopOutsideItIsAProblem();
   TestARoleIsAnAccessibilityRoleOrEmpty();
   TestEveryStringValueIsParsedOnceAndABadOneIsAProblem();
   TestAFieldsTextIsAtMostItsMaxLengthWhenSeenIsTheLatestSerial();

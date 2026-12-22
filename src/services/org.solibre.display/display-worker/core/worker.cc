@@ -561,6 +561,14 @@ void Worker::SendFieldFocus(WindowScene &scene) {
   }
 }
 
+void Worker::SendBoxSizes(WindowScene &scene) {
+  for (const app::BoxSized &sized : scene.TakeBoxSizes()) {
+    if (!app_gone_) {
+      ToApp(sized);
+    }
+  }
+}
+
 void Worker::SendFlips(WindowId window, WindowScene &scene) {
   for (const NodeId node : scene.TakeFlips()) {
     const auto serial = trees_.Flip(window, node);
@@ -629,6 +637,7 @@ void Worker::OnKey(const worker::Key &key) {
   const auto found = shown_.find(key.window);
   bool taken = false;
   std::uint8_t modifiers = 0;
+  std::int32_t focus = -1;
   if (found != shown_.end()) {
     found->second.scene.SetGridRoom(outbox_.GridRoomLeft());
     taken = found->second.scene.OnKey(key, output_->Now(), Styled());
@@ -636,12 +645,14 @@ void Worker::OnKey(const worker::Key &key) {
       taken_keys_.insert(key.keysym);
     }
     modifiers = found->second.scene.HeldModifiers();
+    focus = static_cast<std::int32_t>(
+        found->second.scene.FocusedControl().value_or(-1));
     SendSceneEvents(found->first, found->second.scene);
     Flush();
   }
   if (!taken && !app_gone_) {
     ToApp(app::Key{key.window, key.keysym, key.text, key.pressed, key.repeat,
-                   modifiers});
+                   modifiers, focus});
   }
   if (!key.pressed) {
     taken_keys_.erase(key.keysym);
@@ -1129,6 +1140,7 @@ void Worker::Prepare(WindowId id, Shown &shown) {
       shown.scene.Frame(started, Styled()).Intersect(shown.buffers.Size()));
   SendCursor(id, shown.scene);
   SendFieldFocus(shown.scene);
+  SendBoxSizes(shown.scene);
   // The outbox is closed once the app is gone, so this sends it nothing then.
   for (const app::RowsWanted &wanted : shown.scene.TakeRowsWanted()) {
     ToApp(wanted);

@@ -819,6 +819,19 @@ std::expected<void, std::string> SetItem(Node &target,
   return {};
 }
 
+// Whether `node` is in the tree and below `box`.
+bool IsBelow(const Tree &tree, NodeId node, NodeId box) {
+  const Node *found = tree.Find(node);
+  while (found != nullptr && node != 0) {
+    if (found->parent == box) {
+      return true;
+    }
+    node = found->parent;
+    found = tree.Find(node);
+  }
+  return false;
+}
+
 }  // namespace
 
 bool IsHidden(const Node &node) {
@@ -847,8 +860,16 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (!target) {
     return Problem(target.error());
   }
+  const Tree &tree = (*PendingOf(m.window))->window.tree;
+  if (const auto stop = scene::CheckFocusStop(
+          m.focus_stop,
+          IsBelow(tree, static_cast<NodeId>(m.focus_stop), m.node));
+      !stop) {
+    return Broke(stop.error());
+  }
   return SetFlexNode(**target, m, [&m](Container container, const Flex &flex) {
-    return BoxProps{std::move(container), flex, m.hidden};
+    return BoxProps{std::move(container), flex, m.hidden, m.focus_stop,
+                    m.report_size};
   });
 }
 
@@ -973,9 +994,12 @@ std::expected<void, std::string> SceneTrees::Handle(
 
 std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::FocusField &m) {
-  const auto target = Target(m.window, m.node, NodeKind::kField);
+  const auto target = TargetAny(m.window, m.node);
   if (!target) {
     return Problem(target.error());
+  }
+  if (!scene::IsControl(RuleKind((*target)->kind))) {
+    return Problem("node " + Number(m.node) + " is of another kind");
   }
   (*PendingOf(m.window))->focus = m.node;
   return {};

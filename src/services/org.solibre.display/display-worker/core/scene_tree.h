@@ -105,6 +105,11 @@ struct BoxProps {
   /// Whether the box and everything in it has no box, draws nothing and takes
   /// no press and no focus (R70).
   bool hidden = false;
+  /// A control inside the box that is the box's one Tab stop, or -1
+  /// (toolkit-showcase R4).
+  std::int32_t focus_stop = -1;
+  /// Whether the worker reports the box's size as `box-sized` (R21).
+  bool report_size = false;
   friend bool operator==(const BoxProps &, const BoxProps &) = default;
 };
 struct ButtonProps {

@@ -81,7 +81,10 @@ std::optional<NodeId> StepFocus(const ResolvedFrame &frame,
 }  // namespace
 
 bool Focusable(const ResolvedNode &node) {
-  return TakesFocus(node) && !node.hidden;
+  // A control inside a box with a focus stop is Tab's only as that stop.
+  const bool other_stop =
+      node.tab_stop >= 0 && static_cast<NodeId>(node.tab_stop) != node.id;
+  return TakesFocus(node) && !node.hidden && !other_stop;
 }
 
 std::optional<NodeId> NextFocusable(const ResolvedFrame &frame,

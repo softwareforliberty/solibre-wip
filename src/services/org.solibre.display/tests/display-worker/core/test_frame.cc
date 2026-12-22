@@ -244,6 +244,24 @@ void TestEveryNodeIsInTreeOrderWithItsBufferAndBackground() {
   Expect(frame.nodes.at(3).parent == 0);
 }
 
+// Covers: toolkit-showcase R4
+void TestEveryNodeBelowABoxWithAFocusStopNamesTheStop() {
+  Scene scene;
+  scene.Box(1, 0, 0, 0, 100, 50);
+  scene.Button(2, 1, 0, 0, 20, 20);
+  scene.Box(3, 1, 30, 0, 50, 20);
+  scene.Button(4, 3, 0, 0, 20, 20);
+  scene.Button(5, 0, 0, 60, 20, 20);
+  auto box = Placed<app::SetBox>(1, 0, 0, 100, 50);
+  box.focus_stop = 4;
+  Expect(scene.Trees().Apply(box).has_value());
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Node(frame, 2).tab_stop == 4);
+  Expect(Node(frame, 3).tab_stop == 4);
+  Expect(Node(frame, 4).tab_stop == 4);
+  Expect(Node(frame, 5).tab_stop == -1);
+}
+
 void TestTouchingBoxesNeitherOverlapNorLeaveAGapAtScaleTwo() {
   Scene scene(2);
   // Three growing boxes of 200/3 units: 133.33, 266.67 and 400 pixels.
@@ -1339,6 +1357,7 @@ void TestAChangedLineDamagesTheAreaAndASameFrameDoesNot() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestEveryNodeBelowABoxWithAFocusStopNamesTheStop();
   TestAFieldsFrameNodeSaysWhetherItTakesTheFirstFocus();
   TestATextAreaIsABoxAlwaysClippedAndAControl();
   TestADisabledTextAreaIsDisabledInItsFrame();

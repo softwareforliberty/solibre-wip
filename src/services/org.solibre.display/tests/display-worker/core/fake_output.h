@@ -526,6 +526,11 @@ class FakeWorkerOutput final : public WorkerOutput {
              std::to_string(flipped->node) + " serial " +
              std::to_string(flipped->serial) + (flipped->on ? " on" : " off");
     }
+    if (const auto *sized = std::get_if<app::BoxSized>(&message)) {
+      return "box-sized " + std::to_string(sized->window) + " " +
+             std::to_string(sized->node) + " " + std::to_string(sized->width) +
+             "x" + std::to_string(sized->height);
+    }
     if (const auto *variant = std::get_if<app::Variant>(&message)) {
       return std::string("variant ") +
              (variant->variant == app::ThemeVariant::kDark ? "dark" : "light");
@@ -551,7 +556,8 @@ class FakeWorkerOutput final : public WorkerOutput {
     if (const auto *key = std::get_if<app::Key>(&message)) {
       return "key " + std::to_string(key->window) + " " + key->text +
              (key->pressed ? " down" : " up") + (key->repeat ? " repeat" : "") +
-             Modifiers(key->modifiers);
+             Modifiers(key->modifiers) +
+             (key->focus >= 0 ? " focus " + std::to_string(key->focus) : "");
     }
     if (const auto *focus = std::get_if<app::Focus>(&message)) {
       return std::string("focus ") + (focus->focused ? "in" : "out");
