@@ -21,8 +21,10 @@ namespace solibre::filechooser {
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // Plain values that the view reads.
 struct SidebarButton {
+  /// What a button is.
   enum class Role : std::uint8_t { kPlace, kPinned, kTrash };
 
+  /// The text the button shows.
   std::string label;
   /// The folder a click shows.
   std::string folder;

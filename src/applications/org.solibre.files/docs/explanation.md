@@ -77,13 +77,17 @@ apps, and it needs no locale, which the OS does not have yet.
 
 ## Why the folder list is a library of its own
 
-Files' sidebar and list of a folder live in `browse/`, apart from the window around
-them: a `Browser` (the folder, the history and the selection), a `Listing` (the rows),
-the place and display names, `SysFolders` (reading a real folder), and `FolderView`,
-which draws the sidebar and the list over a `Browser` and tells its owner when a
-document is activated. Text Editor's and Spreadsheet's Save and Open windows show the same folder list,
-so all three link `browse/` instead of copying it, and each names only its entry headers.
-Files' window is the toolbar, the status bar and the fields around a `FolderView`.
+Files' sidebar and list of a folder live in the
+[file-chooser library](../../../libraries/org.solibre.file-chooser/docs/README.md), apart
+from the window around them: a `Browser` (the folder, the history and the selection),
+a `Listing` (the rows), the place names and `FolderView`, which draws the sidebar and
+the list over a `Browser` and tells its owner when a document is activated. Reading a
+folder, an entry's texts and the operations are the
+[file-operations library](../../../libraries/org.solibre.file-operations/docs/README.md).
+Text Editor's and Spreadsheet's Save and Open windows show the same folder list, so
+all three link the libraries instead of copying them, and each names only their entry
+headers. Files' window is the toolbar, the status bar and the fields around a
+`FolderView`.
 
 ## What the toolkit gives it
 

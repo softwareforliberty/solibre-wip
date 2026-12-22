@@ -31,7 +31,9 @@ inline constexpr std::size_t kMostCopyEntries = 1000;
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // Plain values that the owner reads.
 struct FolderMove {
+  /// The folder's path before.
   std::string from;
+  /// The folder's path after.
   std::string to;
 };
 
@@ -56,29 +58,39 @@ struct Outcome {
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // The steps are plain values that the operations make and read.
 struct MadeFolder {
+  /// The folder's path.
   std::string path;
+  /// Who the folder is, which says it is the one made.
   Identity identity;
 };
 
 /// The step that undoes a Rename: the entry under its new name, while it is
 /// the one renamed and its old name is free.
 struct Renamed {
+  /// The folder the entry is in.
   std::string folder;
+  /// The name it had.
   std::string old_name;
+  /// The name it was given.
   std::string new_name;
+  /// Who the entry is, which says it is the one renamed.
   Identity identity;
 };
 
 /// The step that undoes a Move to Trash: the Trash entry, while it is the one
 /// moved.
 struct Trashed {
+  /// The name of the entry in the Trash.
   std::string trash_name;
+  /// Who the entry is, which says it is the one moved.
   Identity identity;
 };
 
 /// The step that undoes a Duplicate: the copy, while it is the one made.
 struct Duplicated {
+  /// The copy's path.
   std::string path;
+  /// Who the copy is, which says it is the one made.
   Identity identity;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
@@ -103,6 +115,8 @@ class UndoPort {
   virtual void Drop() = 0;
 };
 
+/// The operations on the file system, each checking its rule and acting
+/// through the ports.
 class Operations {
  public:
   /// Operations on `places`' home folder and Trash, through `files` and

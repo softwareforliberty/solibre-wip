@@ -12,7 +12,9 @@ namespace solibre::filechooser {
 /// window's edge fills it from the key.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 struct HeldKeys {
+  /// Whether Super is held.
   bool super = false;
+  /// Whether Shift is held.
   bool shift = false;
   /// Alt or Ctrl.
   bool alt_or_ctrl = false;

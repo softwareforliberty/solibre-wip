@@ -26,8 +26,8 @@ than one sheet yet.
 - [The spec](../../../../docs/specs/spreadsheet/spec.md) says exactly what
   Spreadsheet does, and [the design](../../../../docs/specs/spreadsheet/design.md)
   how it is built.
-- [Files' docs](../../org.solibre.files/docs/README.md) cover the list its Save
-  and Open windows show, and [the toolkit's](../../../libraries/org.solibre.toolkit/docs/README.md)
+- [The file-chooser library's docs](../../../libraries/org.solibre.file-chooser/docs/README.md)
+  cover the list its Save and Open windows show, and [the toolkit's](../../../libraries/org.solibre.toolkit/docs/README.md)
   the `Grid` it is built on and the document layer that gives it its File and
   Edit menus, its alerts and its Save and Open flow.
 - [The docs index](../../../../docs/README.md) links the docs of every

@@ -497,12 +497,21 @@ every checkout.
   browser of your folders; both are built on the toolkit, and their usage docs
   are in `src/services/org.solibre.desktop/docs/` and `src/applications/org.solibre.files/docs/` (the
   desktop spec in `docs/specs/desktop/`, and `docs/adr/` for its decisions).
-  Their icons, and the demo's, are SVG files in `icons/`, which the build
+  Their app icons, and the demo's, are SVG files in `icons/`, which the build
   rasterises on the host with `rsvg-convert` and `tools/icongen/` into the PAM
   files the toolkit reads.
+- `src/libraries/org.solibre.file-operations/` (namespace
+  `solibre::fileoperations`, no toolkit) holds what works on files: reading a
+  folder, an entry's texts, numbered names, path rules and the operations with
+  the Trash, and `src/libraries/org.solibre.file-chooser/` (namespace
+  `solibre::filechooser`) the folder list, path bar, sidebar, Go to Folder and
+  the Save and Open windows over them and the toolkit; their usage docs are in
+  their `docs/` folders and ADR 0030 says why the chooser is not part of the
+  toolkit. `src/icons/org.solibre.icons/` is the default icon theme, the kind
+  icons the toolkit's stock icons show, with its docs in its `docs/`.
 - `src/applications/org.solibre.text-editor/` is Text Editor, which edits text files in
-  windows of the toolkit's multi-line text area and shows Files' folder list in
-  its Save and Open windows (the spec in `docs/specs/text-editor/`).
+  windows of the toolkit's multi-line text area and shows the file-chooser library's
+  folder list in its Save and Open windows (the spec in `docs/specs/text-editor/`).
 - `src/applications/org.solibre.spreadsheet/` is Spreadsheet, which edits CSV files in
   a grid of the toolkit and evaluates their formulas in its pure core; its usage
   docs are in `src/applications/org.solibre.spreadsheet/docs/` (the spec in

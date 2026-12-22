@@ -29,6 +29,7 @@ enum class Reason : std::uint8_t {
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // Plain values that a core gives and the app's texts read.
 struct Failure {
+  /// Which of Messages' lines it is.
   Reason reason = Reason::kMakeFolder;
   /// The display name the line names.
   std::string name;
@@ -38,6 +39,7 @@ struct Failure {
   /// For `kEmptyTrash`, how many entries could not be deleted.
   std::size_t count = 0;
 
+  /// Whether both name the same failure.
   bool operator==(const Failure &other) const = default;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)

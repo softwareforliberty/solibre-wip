@@ -22,9 +22,12 @@ enum class GoToReason : std::uint8_t { kOutsideHome, kNoFolder, kTrash };
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // A plain value.
 struct GoToRefusal {
+  /// Why the text was refused.
   GoToReason reason;
+  /// The path that was typed, for `kNoFolder`.
   std::string path;
 
+  /// Whether both name the same refusal.
   bool operator==(const GoToRefusal &other) const = default;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)

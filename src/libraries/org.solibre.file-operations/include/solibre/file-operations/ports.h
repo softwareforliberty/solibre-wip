@@ -22,8 +22,11 @@ enum class Kind : std::uint8_t { kFolder, kDocument, kLink, kOther };
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // Plain values that the port gives and the listing reads.
 struct Entry {
+  /// The entry's own name.
   std::string name;
+  /// What the entry is.
   Kind kind = Kind::kOther;
+  /// The entry's size in bytes.
   std::uint64_t size = 0;
   /// Its own modified time (a link's, not its target's), in seconds since the
   /// epoch, or none when it can't be read.
@@ -63,8 +66,8 @@ class FolderSource {
       const std::string &path) = 0;
 
   /// How many entries the folder at `path` holds, dot names counted only when
-  /// `dot_names` is true, `.` and `..` never, up to `limit + 1`; or the errno
-  /// of a folder that can't be read. It reads no entry's state.
+  /// `dot_names` is true, and never the dot entries, up to `limit + 1`; or the
+  /// errno of a folder that can't be read. It reads no entry's state.
   [[nodiscard]] virtual std::expected<std::size_t, int> Count(
       const std::string &path, bool dot_names, std::size_t limit) = 0;
 
@@ -96,16 +99,21 @@ class Clock {
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // Plain values that the port gives and the core compares.
 struct Identity {
+  /// The device number.
   std::uint64_t device = 0;
+  /// The inode number.
   std::uint64_t inode = 0;
 
+  /// Whether both name the same entry.
   bool operator==(const Identity &other) const = default;
 };
 
 /// An entry as `Describe` gives it: what the folder list reads of it, and who
 /// it is.
 struct Described {
+  /// What the folder list reads of the entry.
   Entry entry;
+  /// Who the entry is.
   Identity identity;
 };
 
@@ -145,8 +153,8 @@ class FileSystem {
       const std::string &path) = 0;
   /// Whether anything is at `path`, a broken link included.
   [[nodiscard]] virtual bool Exists(const std::string &path) = 0;
-  /// The names of the entries of the folder at `path`, `.` and `..` left out,
-  /// at most `limit` of them, in the file system's order; or the errno.
+  /// The names of the entries of the folder at `path`, the dot entries left
+  /// out, at most `limit` of them, in the file system's order; or the errno.
   [[nodiscard]] virtual std::expected<std::vector<std::string>, int> Names(
       const std::string &path, std::size_t limit) = 0;
   /// Makes the folder at `path`, whose parent exists; `EEXIST` when anything

@@ -63,7 +63,7 @@ class SysFileSystem final : public FileSystem {
   [[nodiscard]] bool Exists(const std::string &path) override;
 
   /// The names of the entries of the folder at `path` that `readdir` gives,
-  /// `.` and `..` left out, at most `limit`.
+  /// the dot entries left out, at most `limit`.
   [[nodiscard]] std::expected<std::vector<std::string>, int> Names(
       const std::string &path, std::size_t limit) override;
 

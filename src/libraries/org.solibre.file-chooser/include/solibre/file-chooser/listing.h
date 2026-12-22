@@ -28,14 +28,19 @@ struct Row {
   std::string shown;
   /// The name lowered, ASCII letters only: what names are ordered by.
   std::string key;
+  /// The entry's kind as text (`Folder`, `PDF`).
   std::string kind_text;
+  /// The entry's size as text, or `—`.
   std::string size_text;
   /// The entry's modified time as text, or `—` when it can't be read.
   std::string modified_text;
   /// The row's entry kind, which gives its icon (R12).
   fileoperations::EntryKind icon = fileoperations::EntryKind::kDocument;
+  /// What the entry is, as the file system tells it.
   fileoperations::Kind kind = fileoperations::Kind::kOther;
+  /// The entry's size in bytes.
   std::uint64_t size = 0;
+  /// The entry's modified time, seconds since the epoch, when it can be read.
   std::optional<std::int64_t> modified = std::nullopt;
   /// Whether the entry is a hidden one: a name starting with a dot, or the
   /// home folder's `library`.
@@ -76,8 +81,11 @@ enum class Column : std::uint8_t { kName, kKind, kSize, kModified };
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // Plain values that the window sets.
 struct ViewOptions {
+  /// The column the rows are sorted by.
   Column column = Column::kName;
+  /// Whether the sort is reversed.
   bool descending = false;
+  /// Whether hidden entries are shown.
   bool hidden = false;
   /// Shown names must contain it, ASCII letters compared without case.
   std::string filter;
@@ -90,6 +98,7 @@ struct ViewOptions {
 class Arrangement {
  public:
   Arrangement() = default;
+  /// The rows of `listing` at the indexes `order`, in that order.
   Arrangement(std::shared_ptr<const Listing> listing,
               std::vector<std::size_t> order);
 

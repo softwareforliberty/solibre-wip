@@ -17,7 +17,9 @@ inline constexpr std::size_t kPlaces = 7;
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // Plain values that the core and its views read.
 struct Places {
+  /// The home folder.
   std::string home;
+  /// The Trash folder.
   std::string trash;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)

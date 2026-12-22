@@ -34,6 +34,7 @@ Spreadsheet is a `toolkit::Document` like Text Editor: the toolkit's document la
 owns its windows, File and Edit menus, saving, closing and quitting, and its own
 undo stack holds a step for each commit or clear, so Undo and Redo take no memory
 (a step is kept in the memory port before the sheet changes). The Save and Open
-windows are Files' `FolderChooser`, with its path bar and list keys, and the run
+windows are the
+[file-chooser library's](../../../libraries/org.solibre.file-chooser/docs/README.md) `FolderChooser`, with its path bar and list keys, and the run
 and the window's creation are the toolkit's `RunApplication` and
 `ShowDocumentWindow`.

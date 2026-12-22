@@ -45,12 +45,14 @@ class RowSelection {
 /// What a click or Enter on a row did (desktop R55, text-editor R17).
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 struct Activation {
+  /// What the activation did.
   enum class Kind : std::uint8_t {
     kNone,         ///< Nothing but, at most, the selection.
     kFolderShown,  ///< A folder was opened: the listing is another.
     kDocument      ///< A document was asked for: `path` is its path.
   };
 
+  /// What the click or Enter did.
   Kind kind = Kind::kNone;
   /// The document's path, valid UTF-8, when `kind` is `kDocument`.
   std::string path;
@@ -64,6 +66,7 @@ struct Activation {
 /// shown one; the bar leaves out the middle ones of a long path.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 struct Crumb {
+  /// The text the segment shows.
   std::string label;
   /// The folder a click shows.
   std::string folder;
@@ -79,6 +82,8 @@ enum class Reach : std::uint8_t { kWithTrash, kWithoutTrash };
 [[nodiscard]] bool Reaches(Reach reach, const fileoperations::Places &places,
                            const std::string &path);
 
+/// One window's folder, history, rows and selection, over a port that reads
+/// folders.
 class Browser {
  public:
   /// A browser on the home folder of `places`, which it never goes above,
@@ -145,6 +150,7 @@ class Browser {
   /// row and Up the last, and each does nothing at its end. Whether the
   /// selection changed.
   bool Up();
+  /// As `Up`, one row down.
   bool Down();
   /// Shows the folder at `path`, adding it to the history, when it is the home
   /// folder or below it; whether it did. `..` and `.` segments are refused. A
@@ -156,8 +162,11 @@ class Browser {
   /// Back and Forward move through the history, each doing nothing at its
   /// end, and read the folder again.
   void Back();
+  /// As `Back`, one step forward in the history.
   void Forward();
+  /// Whether `Back` has a folder to go to.
   [[nodiscard]] bool CanGoBack() const { return at_ > 0; }
+  /// Whether `Forward` has a folder to go to.
   [[nodiscard]] bool CanGoForward() const { return at_ + 1 < history_.size(); }
 
   /// Reads the shown folder again, keeping the history and the options, and

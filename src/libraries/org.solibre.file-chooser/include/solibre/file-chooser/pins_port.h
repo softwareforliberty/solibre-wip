@@ -40,10 +40,14 @@ class PinStore {
   /// refusal sends nothing.
   [[nodiscard]] virtual std::expected<bool, PinRefusal> Pin(
       const std::string &path) = 0;
+  /// Asks that `path` no longer be pinned.
   [[nodiscard]] virtual std::expected<bool, PinRefusal> Unpin(
       const std::string &path) = 0;
+  /// Asks that the pin at `from` become the pin at `to`, as a renamed folder
+  /// is followed.
   [[nodiscard]] virtual std::expected<bool, PinRefusal> Follow(
       const std::string &from, const std::string &to) = 0;
+  /// Asks that the pin at `path` be dropped because its folder is gone.
   [[nodiscard]] virtual std::expected<bool, PinRefusal> Drop(
       const std::string &path) = 0;
   /// Adds a listener of the changes that don't come from this store's own

@@ -46,8 +46,9 @@ is mode 0600, as the home folder's folders are 0700; a replaced file keeps its m
 
 ## The Save and Open windows
 
-They are Files' `FolderChooser`, from Files' `browse/` library, which Spreadsheet
-uses too, so a folder looks the same in all three. The windows reach only the home
+They are the `FolderChooser` of the
+[file-chooser library](../../../libraries/org.solibre.file-chooser/docs/README.md), which
+Files and Spreadsheet use too, so a folder looks the same in all three. The windows reach only the home
 folder and below.
 
 They also show the folders pinned in Files' sidebar after the places, a path bar

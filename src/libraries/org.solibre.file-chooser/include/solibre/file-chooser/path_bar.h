@@ -16,6 +16,7 @@
 
 namespace solibre::filechooser {
 
+/// A breadcrumb bar of the shown folder's path, over a `Browser`.
 class PathBar {
  public:
   /// What runs, after the click's handler has returned, once a click on a

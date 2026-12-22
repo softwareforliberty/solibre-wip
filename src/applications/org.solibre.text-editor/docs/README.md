@@ -24,7 +24,7 @@ leaves it half written, and has no clipboard, no find and no menus beyond
   Editor does, and [the design](../../../../docs/specs/text-editor/design.md) how it
   is built; [the decision record](../../../../docs/adr/0011-text-area-text-is-a-persistent-chunk-tree.md)
   says why a text area's text is a tree of chunks.
-- [Files' docs](../../org.solibre.files/docs/README.md) cover the list its Save
-  and Open windows show, and [the toolkit's](../../../libraries/org.solibre.toolkit/docs/README.md)
+- [The file-chooser library's docs](../../../libraries/org.solibre.file-chooser/docs/README.md)
+  cover the list its Save and Open windows show, and [the toolkit's](../../../libraries/org.solibre.toolkit/docs/README.md)
   the `TextArea` it is built on.
 - [The docs index](../../../../docs/README.md) links the docs of every component.

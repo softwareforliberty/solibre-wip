@@ -22,6 +22,24 @@ which span bundles, stay here.
   [how-to guides](../src/libraries/org.solibre.toolkit/docs/how-to.md),
   [reference](../src/libraries/org.solibre.toolkit/docs/reference.md) and
   [explanation](../src/libraries/org.solibre.toolkit/docs/explanation.md).
+- [The file-operations library](../src/libraries/org.solibre.file-operations/docs/README.md), for app
+  and component authors:
+  [tutorial](../src/libraries/org.solibre.file-operations/docs/tutorial.md),
+  [how-to guides](../src/libraries/org.solibre.file-operations/docs/how-to.md),
+  [reference](../src/libraries/org.solibre.file-operations/docs/reference.md) and
+  [explanation](../src/libraries/org.solibre.file-operations/docs/explanation.md).
+- [The file-chooser library](../src/libraries/org.solibre.file-chooser/docs/README.md), for app
+  and component authors:
+  [tutorial](../src/libraries/org.solibre.file-chooser/docs/tutorial.md),
+  [how-to guides](../src/libraries/org.solibre.file-chooser/docs/how-to.md),
+  [reference](../src/libraries/org.solibre.file-chooser/docs/reference.md) and
+  [explanation](../src/libraries/org.solibre.file-chooser/docs/explanation.md).
+- [The default icon theme](../src/icons/org.solibre.icons/docs/README.md), for app and theme
+  authors:
+  [tutorial](../src/icons/org.solibre.icons/docs/tutorial.md),
+  [how-to guides](../src/icons/org.solibre.icons/docs/how-to.md),
+  [reference](../src/icons/org.solibre.icons/docs/reference.md) and
+  [explanation](../src/icons/org.solibre.icons/docs/explanation.md).
 - [The demo](../src/applications/org.solibre.demo/docs/README.md), for anyone running it:
   [tutorial](../src/applications/org.solibre.demo/docs/tutorial.md),
   [how-to guides](../src/applications/org.solibre.demo/docs/how-to.md),
@@ -96,6 +114,8 @@ Why the system is built as it is, one record for each decision, in `adr/`:
 - [0027 The scene worker builds pop-up menus from their items](adr/0027-the-scene-worker-builds-pop-up-menus-from-their-items.md)
 - [0028 Application::Watch also borrows a plain descriptor](adr/0028-application-watch-also-borrows-a-plain-descriptor.md)
 - [0029 A component keeps only its own configs; shared state gets a service](adr/0029-a-component-keeps-only-its-own-configs-shared-state-gets-a-service.md)
+- [0030 The file chooser is a library, not part of the toolkit](adr/0030-the-file-chooser-is-a-library-not-part-of-the-toolkit.md)
+- [0031 Icon themes are a kind of their own](adr/0031-icon-themes-are-a-kind-of-their-own.md)
 
 ## Specs
 
@@ -110,6 +130,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [dev-image-scan](specs/dev-image-scan/)
 - [display-core](specs/display-core/)
 - [fewer-audit-containers](specs/fewer-audit-containers/) (overtaken by two-instances)
+- [file-libraries](specs/file-libraries/)
 - [files-app](specs/files-app/)
 - [filesystem-hierarchy](specs/filesystem-hierarchy/)
 - [fuzz-explore](specs/fuzz-explore/)

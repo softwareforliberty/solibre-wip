@@ -89,6 +89,7 @@ class FolderView {
   /// selected one before it (R4).
   using ClickedRow = std::function<void(std::size_t row, std::uint32_t count,
                                         bool was_selected)>;
+  /// Sets what runs at a click on a row.
   void OnRowClicked(ClickedRow handler) { clicked_ = std::move(handler); }
   /// Sets what runs when the list drops the row that holds the field, as
   /// when it scrolls away from it: the field is gone, with its row's widgets

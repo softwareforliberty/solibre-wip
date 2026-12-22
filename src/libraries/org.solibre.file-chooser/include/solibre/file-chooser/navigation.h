@@ -31,6 +31,7 @@ enum class Closing : std::uint8_t {
   kFocusLost,
 };
 
+/// Go to Folder and Back and Forward over one browser, as one view.
 class Navigation {
  public:
   /// What the owner hears. Each may be empty.
@@ -67,6 +68,7 @@ class Navigation {
 
   /// Moves through the browser's history and tells `shown`.
   void Back();
+  /// Moves forward in the browser's history and tells `shown`.
   void Forward();
 
   /// Puts the field, holding the shown folder and focused, in the path bar's
