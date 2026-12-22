@@ -68,23 +68,23 @@ cxx_lint_files() {
   # The groups are linted side by side, each its own pool of clang-tidy jobs,
   # sharing TIDY_JOBS slots, so one group's slow sources don't leave the
   # processors idle while the next group waits (lint-groups R1).
-  local name group_flag_words status=0 index
+  local status=0 kills
+  kills="$(dev_obj sh scripts/lib/again-if-killed-for-memory.sh --count)" \
+    || return 1
   TIDY_JOBS="$(dev_obj sh scripts/lib/jobs-by-memory.sh tidy)" || return 1
   TIDY_SLOTS="build/obj/.tidy-slots.$$"
-  lint_pids=()
-  lint_outs=()
-  for name in $(printf '%s\n' "${!group_sources[@]}" | LC_ALL=C sort); do
-    IFS=$'\x1f' read -ra group_flag_words <<<"${group_flags[${name}]}"
-    # shellcheck disable=SC2086 # The group's sources are one word each.
-    cxx_lint_start "${name}" "${flags[@]}" "${group_flag_words[@]}" -- \
-      ${group_sources[${name}]}
-  done
-  # Each group's findings are printed in the groups' order, once all ended.
-  for index in "${!lint_pids[@]}"; do
-    wait "${lint_pids[index]}" || status=1
-    cat -- "${lint_outs[index]}"
-    rm -f -- "${lint_outs[index]}"
-  done
+  cxx_lint_groups "${flags[@]}" || status=1
+  # A clang-tidy the kernel killed for memory says nothing of the code: the
+  # groups run again, one clang-tidy at a time, the cache skipping each
+  # source found clean (W85).
+  if ((status != 0)) && (($(dev_obj sh \
+    scripts/lib/again-if-killed-for-memory.sh --count) > kills)); then
+    printf '%s\n' 'The kernel killed a clang-tidy for memory: linting again,' \
+      'one at a time.'
+    TIDY_JOBS=1
+    status=0
+    cxx_lint_groups "${flags[@]}" || status=1
+  fi
   dev_obj rm -rf -- "${TIDY_SLOTS}" || status=1
   if [[ -n "${TIDY_OWNER}" ]]; then
     dev_obj env TIDY_CACHE="${TIDY_CACHE}" sh scripts/lib/clang-tidy-cache-owners.sh \
@@ -171,8 +171,33 @@ lint_plan() {
   done
 }
 
+# Lints every group of the caller's group_flags and group_sources side by
+# side, with the flags given before each group's own, and prints each group's
+# findings in the groups' order once all ended. Fails when any group did.
+# Globals:
+#   group_flags, group_sources (the caller's), TIDY_JOBS, TIDY_SLOTS
+# Arguments:
+#   The flags every group takes.
+cxx_lint_groups() {
+  local name group_flag_words status=0 index
+  lint_pids=()
+  lint_outs=()
+  for name in $(printf '%s\n' "${!group_sources[@]}" | LC_ALL=C sort); do
+    IFS=$'\x1f' read -ra group_flag_words <<<"${group_flags[${name}]}"
+    # shellcheck disable=SC2086 # The group's sources are one word each.
+    cxx_lint_start "${name}" "$@" "${group_flag_words[@]}" -- \
+      ${group_sources[${name}]}
+  done
+  for index in "${!lint_pids[@]}"; do
+    wait "${lint_pids[index]}" || status=1
+    cat -- "${lint_outs[index]}"
+    rm -f -- "${lint_outs[index]}"
+  done
+  return "${status}"
+}
+
 # Starts linting one group in the background, its findings going to a file of
-# their own; cxx_lint_files waits for it and prints them.
+# their own; cxx_lint_groups waits for it and prints them.
 # Globals:
 #   lint_pids, lint_outs (changed), CLEANUP_DIR
 # Arguments:
@@ -200,13 +225,14 @@ readonly CXX_LINT_INPUTS=(
 )
 
 # Runs clang-tidy over the files after the "--", with the flags before it;
-# the first argument names the group in its report. One clang-tidy per file,
-# in one of the TIDY_JOBS slots that every group shares
+# the first argument names the group in its report. One
+# scripts/lib/clang-tidy-with-cache.sh per file, as many at once as the
+# processors, which skips a file that was clean before with the same inputs,
+# by content, in every run (lint-test-caches R1), and runs clang-tidy on the
+# rest in one of the TIDY_JOBS slots every group shares
 # (scripts/lib/run-in-a-job-slot.sh; cxx_lint_files counts them from the
-# processors and the free memory), each through
-# scripts/lib/clang-tidy-with-cache.sh, which skips a file that was clean
-# before with the same inputs, by content, in every run (lint-test-caches
-# R1). TIDY_IMAGE_ID, which cxx_lint_files sets, keys what the sources read
+# processors and the free memory), so a lint whose sources are clean isn't
+# held to the memory's count (W85). TIDY_IMAGE_ID, which cxx_lint_files sets, keys what the sources read
 # outside the checkout.
 cxx_lint_group() {
   local name="$1" flags=() sources
@@ -219,8 +245,7 @@ cxx_lint_group() {
   sources=("$@")
   # shellcheck disable=SC2016 # The container's shell expands these.
   local -r tidy_all='printf "%s\n" ${SOURCES} |
-    xargs -P "${TIDY_JOBS}" -I{} \
-      sh scripts/lib/run-in-a-job-slot.sh "${TIDY_SLOTS}" "${TIDY_JOBS}" \
+    xargs -P "$(nproc)" -I{} \
       sh scripts/lib/clang-tidy-with-cache.sh {} "$@"'
   # A group's findings, which clang-tidy prints on stdout, are printed at
   # once as a failure of their own (step::report_now), so the gate's watch

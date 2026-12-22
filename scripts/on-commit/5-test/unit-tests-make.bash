@@ -30,7 +30,8 @@ unit_tests() {
     printf 'skipped: the change touches no input of the Python tests\n'
   fi
   # shellcheck disable=SC2016 # The container's shell expands these.
-  trimmed_after dev_obj sh -c \
+  # A compile the kernel killed for memory runs again, one at a time (W85).
+  trimmed_after dev_obj sh scripts/lib/again-if-killed-for-memory.sh sh -c \
     'make "${1:--j$(sh scripts/lib/jobs-by-memory.sh compile)}" _test TESTDIR="$(mktemp -d)" TEST_OBJ="$2" \
       SOLIBRE_IMAGE_ID="$3" PYTHON_TESTS="$4" TEST_ALL="$5"' \
     sh "${JOBS:+-j${JOBS}}" "$(gate_test_folder)" "${image_id}" "${python}" "${all}"

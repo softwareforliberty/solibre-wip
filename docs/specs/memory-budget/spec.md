@@ -20,9 +20,16 @@ test program, `display-core/test_display_model`, 243 MB, most others
 
 - **R1:** `scripts/lib/jobs-by-memory.sh <kind>` prints how many jobs of a
   kind to run at once: the processors (`nproc`), or `(MemAvailable − the
-  reserve) / the kind's peak` when that is fewer, and never less than one.
-  The kinds and their peaks in MB: `tidy` 750, `compile` 1100, `test` 400,
-  `mutation` 2500. The reserve is `JOBS_RESERVE_MB`, 1024 by default. With
+  reserve − the growth) / the kind's peak` when that is fewer, and never
+  less than one. The growth is, for each clang-tidy, clang or cc1 process
+  running, its kind's peak less what it holds now (W85, 2026-12-22).
+  The kinds and their peaks in MB: `tidy` 1500, `compile` 1900 (both raised
+  from 750 and 1100 on 2026-12-22, when the kernel killed clang-tidy at
+  1.3–1.5 GB and test compiles at 1.7–1.8 GB: W85), `test` 400,
+  `mutation` 2500. With `JOBS_AFTER_OOM` set, `tidy` and `compile` print one:
+  `scripts/lib/again-if-killed-for-memory.sh` sets it to run the gate's tests
+  again after a kill for memory, and the gate's C++ lint runs again at one
+  job too. The reserve is `JOBS_RESERVE_MB`, 1024 by default. With
   no `MemAvailable` line in `/proc/meminfo` (or `MEMINFO`, for tests), it
   prints the processors.
 - **R2:** Each pool below takes its size from R1, unless a variable already

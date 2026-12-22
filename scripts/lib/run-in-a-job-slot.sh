@@ -12,7 +12,8 @@
 #
 # When:    whenever a script below runs a job; never run alone by a person.
 # How:     run (sh), in the container, once per job.
-# Used by: scripts/on-commit/3-lint/cxx-clang-tidy.bash (each clang-tidy).
+# Used by: scripts/lib/clang-tidy-with-cache.sh (each clang-tidy of the
+#          gate's c++ lint, scripts/on-commit/3-lint/cxx-clang-tidy.bash).
 #
 # Usage: run-in-a-job-slot.sh <folder> <count> <command> [<argument>]...
 #

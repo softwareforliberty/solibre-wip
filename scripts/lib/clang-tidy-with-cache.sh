@@ -31,7 +31,9 @@
 # running list of a full lint's keys. STORE names the store and
 # SOLIBRE_IMAGE_ID the image's id, for the inputs key. The tools are named by
 # CLANG_TIDY (default clang-tidy-18), CLANG_CXX (default clang++-18) and
-# STORE_PYTHON (default /opt/solibre-python/bin/python).
+# STORE_PYTHON (default /opt/solibre-python/bin/python). TIDY_SLOTS names
+# the folder of job slots, and TIDY_JOBS how many, that clang-tidy waits for
+# (scripts/lib/run-in-a-job-slot.sh); without TIDY_SLOTS it runs at once.
 #
 # Guides: languages/SH
 
@@ -127,7 +129,14 @@ main() {
     fi
   fi
   status=0
-  output="$("${CLANG_TIDY}" --quiet "${source_file}" -- "$@")" || status=$?
+  # Only clang-tidy itself, which takes up to 1.5 GB, waits for one of the
+  # TIDY_JOBS slots, when TIDY_SLOTS names them; the key above, which
+  # preprocesses alone, runs as soon as the pool starts it (W85).
+  set -- "${CLANG_TIDY}" --quiet "${source_file}" -- "$@"
+  if [ -n "${TIDY_SLOTS:-}" ]; then
+    set -- sh "${0%/*}/run-in-a-job-slot.sh" "${TIDY_SLOTS}" "${TIDY_JOBS:-1}" "$@"
+  fi
+  output="$("$@")" || status=$?
   if [ -n "${output}" ]; then
     printf '%s\n' "${output}"
   fi
