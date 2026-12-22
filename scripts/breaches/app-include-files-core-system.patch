@@ -1,10 +1,10 @@
-Rule: Files' core names standard headers, its own files and the folder list's core entry headers only
+Rule: Files' core names the file-operations library's pure entry headers only, never system.h
 Fails with: ==> the apps use only the public toolkit API failed (
 Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/applications/org.solibre.files/core/breach.h b/src/applications/org.solibre.files/core/breach.h
 new file mode 100644
-index 00000000..b7346359
+index 00000000..6d674bf0
 --- /dev/null
 +++ b/src/applications/org.solibre.files/core/breach.h
 @@ -0,0 +1 @@
-+#include "browse/sys/folders.h"
++#include <solibre/file-operations/system.h>

@@ -2,13 +2,12 @@ Rule: a Makefile line names no source of a library, only its include folder
 Fails with: ==> each library is reached through its entry points failed (
 Reads: scripts/on-commit/1-rules/lib/check-bundles.sh scripts/on-commit/1-rules/lib/makefile-reach.awk config/kind-map.txt
 diff --git a/Makefile b/Makefile
-index 1335d803..980806c7 100644
 --- a/Makefile
 +++ b/Makefile
-@@ -713,6 +713,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
+@@ -706,6 +706,7 @@
+     CXX_INCLUDES_udev-device  := $(CXX_INCLUDES_udev-sys)
      CXX_INCLUDES_udev-api     := $(CXX_INCLUDES_udev-sys)
-     CXX_INCLUDES_files-core   := -I$(FILES_SRC_DIR) $(FILE_OPERATIONS_INCLUDES) \
-         $(FILE_CHOOSER_INCLUDES)
+     CXX_INCLUDES_files-core   := $(FILES_INCLUDES)
 +    CXX_ALSO_files-core       := $(FILE_OPERATIONS_SRC_DIR)/core/operations.cc
      CXX_LIBS_files-core       = $(FILE_CHOOSER_NATIVE_LIBS)
      CXX_DEPS_files-core       = $(FILE_CHOOSER_NATIVE_DEPS)

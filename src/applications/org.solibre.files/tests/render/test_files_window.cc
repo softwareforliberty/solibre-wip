@@ -28,7 +28,7 @@
 #include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
 #include "../../../../services/org.solibre.display/tests/render/reference.h"
-#include "command.h"
+#include "core/command.h"
 #include "core/layout.h"
 #include "core/menu_state.h"
 #include "core/scene_draw.h"

@@ -11,7 +11,7 @@
 #include <solibre/file-operations/places.h>
 #include "../../../../libraries/org.solibre.file-operations/tests/support/fakes.h"
 #include "../core/fakes.h"
-#include "command.h"
+#include "core/command.h"
 #include "fakes.h"
 #include "files_window.h"
 

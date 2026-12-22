@@ -827,8 +827,7 @@ rule_allowed() {
     cxx-system-include)
       case "$2" in
         */org.solibre.toolkit/sys/* | */org.solibre.desktop/sys/* | \
-          */org.solibre.files/browse/sys/* | */org.solibre.files/sys/* | \
-          */org.solibre.file-operations/sys/*)
+          */org.solibre.files/sys/* | */org.solibre.file-operations/sys/*)
           printf 'include[[:space:]]+<'
           ;;
         # The public owned descriptor closes with unistd.h, as its kit twin.
@@ -1189,10 +1188,11 @@ toolkit_allowed() {
 # Files, Text Editor or Spreadsheet) may make, by where it is. A test names
 # anything its bundle may, and app_denied takes out main.cc. A source file in
 # core/ names standard headers; one in sys/ also system headers,
-# <solibre/paths.h> and core/ (Files' own core and sys/ also the
-# file-operations and file-chooser libraries' entry headers); main.cc the
+# <solibre/paths.h> and core/ (Files' own core also the file-operations and
+# file-chooser libraries' pure entry headers, its sys/ the same); main.cc the
 # public API, core/, sys/, the libraries' entry headers and the pin store's; any
-# other the public API, core/ and the libraries' entry headers. A
+# other the public API, core/ and the libraries' pure entry headers
+# (file-libraries design, Boundary rules): only main.cc names system.h. A
 # quoted name with no folder is the bundle's own. System Settings has no core/
 # or sys/ (system-settings R16): its files name standard headers, their own
 # files and the public API, and its tests name anything but core/, sys/ and
@@ -1201,7 +1201,10 @@ toolkit_allowed() {
 app_allowed() {
   local std='<[a-z0-9_]+>' own='"[^"/]*"' toolkit='<solibre/toolkit/[^>]*>'
   local fo='<solibre/file-operations/[^>]*>' fc='<solibre/file-chooser/[^>]*>'
-  local browse_sys='"file_chooser/pinned_places_store\.h"'
+  local pins_store='"file_chooser/pinned_places_store\.h"'
+  local fo_pure='<solibre/file-operations/(entry_names|entry_texts|failure|'
+  fo_pure+='operations|path_text|places|ports|trash)\.h>'
+  local fc_pure="<solibre/file-chooser/${CHOOSER_CORE_HEADERS}\\.h>"
   case "$1" in
     */org.solibre.system-settings/*)
       case "$1" in
@@ -1214,8 +1217,8 @@ app_allowed() {
     */org.solibre.spreadsheet/*) spreadsheet_allowed "$1" ;;
     */tests/* | tests/*) printf 'include[[:space:]]+(<|")' ;;
     */org.solibre.files/core/*)
-      printf 'include[[:space:]]+(%s|%s|%s|%s)' "${std}" "${own}" "${fo}" \
-        "${fc}"
+      printf 'include[[:space:]]+(%s|%s|%s|%s)' "${std}" "${own}" \
+        "${fo_pure}" "${fc_pure}"
       ;;
     */core/*) printf 'include[[:space:]]+(%s|%s)' "${std}" "${own}" ;;
     */org.solibre.files/sys/*)
@@ -1224,14 +1227,9 @@ app_allowed() {
       printf 'include[[:space:]]+(%s|%s|<solibre/paths\\.h>|"core/[^"/]*"' \
         "${std}" "${own}"
       printf '|<solibre/toolkit/owned_fd\\.h>'
-      printf '|%s|%s|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>' "${fo}" "${fc}"
+      printf '|%s|%s|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>' "${fo_pure}" \
+        "${fc_pure}"
       printf ')'
-      ;;
-    */org.solibre.files/browse/sys/*)
-      # The pin store implements the chooser library's port.
-      printf 'include[[:space:]]+(%s|%s|<solibre/paths\\.h>|"core/[^"/]*"' \
-        "${std}" "${own}"
-      printf '|%s|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>)' "${fc}"
       ;;
     */sys/*)
       printf 'include[[:space:]]+(%s|%s|<solibre/paths\\.h>|"core/[^"/]*"' \
@@ -1240,12 +1238,12 @@ app_allowed() {
       ;;
     */main.cc)
       printf 'include[[:space:]]+(%s|%s|%s|"(core|sys)/[^"/]*"|%s|%s|%s)' \
-        "${std}" "${own}" "${toolkit}" "${browse_sys}" "${fo}" "${fc}"
+        "${std}" "${own}" "${toolkit}" "${pins_store}" "${fo}" "${fc}"
       ;;
     */org.solibre.text-editor/*)
       # The libraries' entry headers only in its run (R61).
       printf 'include[[:space:]]+(%s|%s|%s|%s|"core/[^"/]*"' \
-        "${std}" "${own}" "${toolkit}" "${fo}"
+        "${std}" "${own}" "${toolkit}" "${fo_pure}"
       case "$1" in
         */run_text_editor.*)
           printf '|%s' "${fc}"
@@ -1256,7 +1254,7 @@ app_allowed() {
       ;;
     *)
       printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*"|%s|%s)' \
-        "${std}" "${own}" "${toolkit}" "${fo}" "${fc}"
+        "${std}" "${own}" "${toolkit}" "${fo_pure}" "${fc}"
       ;;
   esac
 }

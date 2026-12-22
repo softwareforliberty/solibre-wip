@@ -3,6 +3,7 @@
 // The state of each of Files' menu items from the facts about the target
 // window: which are enabled while their rule holds, and the two titles that
 // change.
+#include "core/command.h"
 #include "core/menu_state.h"
 
 #include <string>
@@ -12,6 +13,7 @@
 
 namespace {
 
+using solibre::files::Command;
 using solibre::files::MenuFacts;
 using solibre::files::MenuState;
 using solibre::files::MenuStateOf;
@@ -199,6 +201,37 @@ void TestBackAndForwardFollowTheHistoryEnds() {
   Expect(MenuStateOf(facts).forward);
 }
 
+void TestEnabledGivesTheStateOfEachCommandsItem() {
+  MenuFacts facts = Window();
+  facts.trash_holds = true;
+  facts.can_undo = true;
+  facts.can_add_pin = true;
+  facts.can_back = true;
+  const MenuState state = MenuStateOf(facts);
+
+  Expect(state.Enabled(Command::kNewWindow) == state.new_window);
+  Expect(state.Enabled(Command::kNewFolder) == state.new_folder);
+  Expect(state.Enabled(Command::kOpen) == state.open);
+  Expect(state.Enabled(Command::kCloseWindow) == state.close_window);
+  Expect(state.Enabled(Command::kProperties) == state.properties);
+  Expect(state.Enabled(Command::kRename) == state.rename);
+  Expect(state.Enabled(Command::kDuplicate) == state.duplicate);
+  Expect(state.Enabled(Command::kMoveToTrash) == state.move_to_trash);
+  Expect(state.Enabled(Command::kPutBack) == state.put_back);
+  Expect(state.Enabled(Command::kEmptyTrash) == state.empty_trash);
+  Expect(state.Enabled(Command::kAddToSidebar) == state.add_to_sidebar);
+  Expect(state.Enabled(Command::kRemoveFromSidebar) ==
+         state.remove_from_sidebar);
+  Expect(state.Enabled(Command::kUndo) == state.undo);
+  Expect(state.Enabled(Command::kToggleHidden) == state.toggle_hidden);
+  Expect(state.Enabled(Command::kFilter) == state.filter);
+  Expect(state.Enabled(Command::kBack) == state.back);
+  Expect(state.Enabled(Command::kForward) == state.forward);
+  Expect(state.Enabled(Command::kGoTo) == state.go_to);
+  Expect(state.Enabled(Command::kEmptyTrash));
+  Expect(!state.Enabled(Command::kForward));
+}
+
 }  // namespace
 
 int main() {
@@ -215,5 +248,6 @@ int main() {
   TestTheUndoItemTakesItsTitleAndStateFromTheStep();
   TestTheHiddenFilesItemsTitleFollowsTheWindow();
   TestBackAndForwardFollowTheHistoryEnds();
+  TestEnabledGivesTheStateOfEachCommandsItem();
   return check_status();
 }

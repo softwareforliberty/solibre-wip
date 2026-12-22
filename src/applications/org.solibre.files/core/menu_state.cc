@@ -1,6 +1,26 @@
 #include "menu_state.h"
 
+#include <array>
+#include <cstddef>
+
+#include "command.h"
+
 namespace solibre::files {
+
+bool MenuState::Enabled(Command command) const {
+  // The flags in the order of `Command`.
+  static constexpr std::array<bool MenuState::*, 18> kFlags{
+      &MenuState::new_window,     &MenuState::new_folder,
+      &MenuState::open,           &MenuState::close_window,
+      &MenuState::properties,     &MenuState::rename,
+      &MenuState::duplicate,      &MenuState::move_to_trash,
+      &MenuState::put_back,       &MenuState::empty_trash,
+      &MenuState::add_to_sidebar, &MenuState::remove_from_sidebar,
+      &MenuState::undo,           &MenuState::toggle_hidden,
+      &MenuState::filter,         &MenuState::back,
+      &MenuState::forward,        &MenuState::go_to};
+  return this->*kFlags.at(static_cast<std::size_t>(command));
+}
 
 MenuState MenuStateOf(const MenuFacts &facts) {
   const bool target = facts.target;

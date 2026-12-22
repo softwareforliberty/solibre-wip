@@ -1,7 +1,7 @@
 // What a Files menu item or key asks for (files-app Menus): one command for
 // each item of the menus. A view names it; `FilesMain` carries it out.
-#ifndef SOLIBRE_FILES_COMMAND_H_
-#define SOLIBRE_FILES_COMMAND_H_
+#ifndef SOLIBRE_FILES_CORE_COMMAND_H_
+#define SOLIBRE_FILES_CORE_COMMAND_H_
 
 #include <cstdint>
 
@@ -30,4 +30,4 @@ enum class Command : std::uint8_t {
 
 }  // namespace solibre::files
 
-#endif  // SOLIBRE_FILES_COMMAND_H_
+#endif  // SOLIBRE_FILES_CORE_COMMAND_H_

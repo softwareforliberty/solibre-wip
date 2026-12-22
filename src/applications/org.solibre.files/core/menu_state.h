@@ -7,6 +7,8 @@
 #include <cstdint>
 #include <string>
 
+#include "command.h"
+
 namespace solibre::files {
 
 /// What the target window's selected entry is, if it has one.
@@ -68,6 +70,9 @@ struct MenuState {
   std::string undo_title;
   /// `Show Hidden Files` or `Hide Hidden Files`.
   std::string hidden_title;
+
+  /// Whether the item of `command` is enabled.
+  [[nodiscard]] bool Enabled(Command command) const;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 

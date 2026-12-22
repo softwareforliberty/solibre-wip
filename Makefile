@@ -341,6 +341,13 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     SERVICE_KIT_SRC_DIR := $(call src_dir,$(SERVICE_KIT_BUNDLE))
     CONFIG_SRC_DIR     := $(call src_dir,$(CONFIG_BUNDLE))
     PINNED_PLACES_SRC_DIR := $(call src_dir,$(PINNED_PLACES_BUNDLE))
+    # The include folders of Files' program and of every test kind of Files,
+    # in the one order (file-libraries R19): Files' own first, then the
+    # toolkit's and the two libraries' entry points, then what its edge names.
+    FILES_INCLUDES := -I$(FILES_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include \
+        $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) \
+        -I$(CONFIG_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) \
+        -I$(PINNED_PLACES_SRC_DIR)
     INTER_FONT_SRC_DIR    := $(call src_dir,$(INTER_FONT_BUNDLE))
     NOTOSANS_FONT_SRC_DIR := $(call src_dir,$(NOTOSANS_FONT_BUNDLE))
     EMOJI_FONT_SRC_DIR    := $(call src_dir,$(EMOJI_FONT_BUNDLE))
@@ -676,11 +683,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_INCLUDES_config-file  := -I$(KDL_SRC_DIR)
     # Files' system layer names its pure layer's files from Files' folder; it
     # opens the config library for the remembered windows.
-    # The config library's folder comes first: its core/ names files Files' core/
-    # names too (core/names.h), which only the config's own are meant.
-    CXX_INCLUDES_files-sys    := -I$(CONFIG_SRC_DIR) -I$(FILES_SRC_DIR) \
-        -I$(KDL_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include $(FILE_OPERATIONS_INCLUDES) \
-        $(FILE_CHOOSER_INCLUDES) -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"'
+    CXX_INCLUDES_files-sys    := $(FILES_INCLUDES) \
+        -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"'
     CXX_LIBS_files-sys        = $(FILE_CHOOSER_NATIVE_LIBS)
     CXX_DEPS_files-sys        = $(FILE_CHOOSER_NATIVE_DEPS)
     # The library's own kinds name its entry points and its private headers
@@ -701,8 +705,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_INCLUDES_udev-sys     := -I$(SERVICE_KIT_SRC_DIR)
     CXX_INCLUDES_udev-device  := $(CXX_INCLUDES_udev-sys)
     CXX_INCLUDES_udev-api     := $(CXX_INCLUDES_udev-sys)
-    CXX_INCLUDES_files-core   := -I$(FILES_SRC_DIR) $(FILE_OPERATIONS_INCLUDES) \
-        $(FILE_CHOOSER_INCLUDES)
+    CXX_INCLUDES_files-core   := $(FILES_INCLUDES)
     CXX_LIBS_files-core       = $(FILE_CHOOSER_NATIVE_LIBS)
     CXX_DEPS_files-core       = $(FILE_CHOOSER_NATIVE_DEPS)
     # The library's sys layer names its service's socket from the bundle id, so
@@ -910,9 +913,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     FILES_VIEW_SOURCES        = $(addprefix $(FILES_SRC_DIR)/,files_main.cc \
         files_window.cc files_menus.cc \
         properties_window.cc app_undo.cc turn_log.cc run_files.cc)
-    CXX_INCLUDES_files-render = $(CXX_INCLUDES_demo-render) \
-        -I$(TOOLKIT_SRC_DIR)/tests -I$(TOOLKIT_SRC_DIR)/tests/api \
-        -I$(CONFIG_SRC_DIR) $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES)
+    CXX_INCLUDES_files-render = $(FILES_INCLUDES) $(CXX_INCLUDES_demo-render) \
+        -I$(TOOLKIT_SRC_DIR)/tests -I$(TOOLKIT_SRC_DIR)/tests/api
     CXX_ALSO_files-render     = $(FILES_VIEW_SOURCES) $(CXX_ALSO_RENDER)
     CXX_LIBS_files-render     = $(CXX_LIBS_demo-render) $(FILE_CHOOSER_NATIVE_LIBS)
     CXX_DEPS_files-render     = $(CXX_DEPS_demo-render) $(FILE_CHOOSER_NATIVE_DEPS)
@@ -4843,10 +4845,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     FILES_SOURCES     := $(wildcard $(FILES_SRC_DIR)/*.cc $(FILES_SRC_DIR)/core/*.cc \
         $(FILES_SRC_DIR)/sys/*.cc)
     FILES_OBJECTS     := $(patsubst $(FILES_SRC_DIR)/%.cc,$(FILES_WORK)/%.key,$(FILES_SOURCES))
-    FILES_CXXFLAGS    := -I$(FILES_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include \
-        $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) \
-        -I$(CONFIG_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) \
-        -I$(PINNED_PLACES_SRC_DIR) -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"' \
+    FILES_CXXFLAGS    := $(FILES_INCLUDES) -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"' \
         -I$(OBJ)/include -DSOLIBRE_BUILT_IN_USER='"$(BUILT_IN_USER)"'
     FILES_FLAGS_FILE  := $(OBJ)/files-flags
     FILES_LINK_LIBS   ?= -nostdlib++ -lc++

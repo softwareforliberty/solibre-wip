@@ -14,7 +14,7 @@
 #include <solibre/toolkit/dialog.h>
 
 #include "app_undo.h"
-#include "command.h"
+#include "core/command.h"
 #include "core/files_app.h"
 #include "core/menu_state.h"
 #include "core/properties.h"
@@ -177,7 +177,7 @@ void FilesMain::Execute(Command command, FilesWindow *target) {
     target->ClearMessage();
   }
   UpdateMenus();
-  if (!Enabled(state_, command)) {
+  if (!state_.Enabled(command)) {
     return;
   }
   if (command == Command::kNewWindow) {

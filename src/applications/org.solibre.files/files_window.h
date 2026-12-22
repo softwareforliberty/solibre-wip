@@ -34,7 +34,7 @@
 #include <solibre/file-operations/operations.h>
 #include <solibre/file-operations/places.h>
 #include <solibre/file-operations/ports.h>
-#include "command.h"
+#include "core/command.h"
 #include "core/files_app.h"
 #include "core/keys.h"
 #include "core/menu_state.h"

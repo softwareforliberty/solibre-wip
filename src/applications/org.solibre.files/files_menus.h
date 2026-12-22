@@ -10,13 +10,10 @@
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/menu.h>
 
-#include "command.h"
+#include "core/command.h"
 #include "core/menu_state.h"
 
 namespace solibre::files {
-
-/// Whether `state` enables the item of `command`.
-[[nodiscard]] bool Enabled(const MenuState &state, Command command);
 
 class FilesMenus {
  public:

@@ -1,10 +1,10 @@
-Rule: Text Editor names only browse's entry headers
+Rule: Text Editor names no private file of a library
 Fails with: ==> the apps use only the public toolkit API failed (
 Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/applications/org.solibre.text-editor/breach.h b/src/applications/org.solibre.text-editor/breach.h
 new file mode 100644
-index 0000000..1111111
+index 00000000..53420b24
 --- /dev/null
 +++ b/src/applications/org.solibre.text-editor/breach.h
 @@ -0,0 +1 @@
-+#include "browse/private.h"
++#include "views/messages.h"
