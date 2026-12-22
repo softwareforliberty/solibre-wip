@@ -4,7 +4,6 @@
 #include <fcntl.h>
 #include <stdlib.h>  // NOLINT(modernize-deprecated-headers): realpath
 #include <sys/stat.h>
-#include <unistd.h>
 
 #include <solibre/paths.h>
 
@@ -16,9 +15,12 @@
 #include <expected>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <solibre/file-operations/ports.h>
+#include "descriptors.h"
+#include "kit/unique_fd.h"
 
 namespace solibre::fileoperations {
 
@@ -58,22 +60,15 @@ Entry EntryOf(int folder, const std::string &name) {
 }
 
 // Opens the folder at `path` as a stream, never through a link.
-std::expected<DIR *, int> OpenStream(const std::string &path) {
+std::expected<UniqueDir, int> OpenStream(const std::string &path) {
   constexpr int kFlags = O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC;
   // open is variadic in its C declaration.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-  const int folder = ::open(path.c_str(), kFlags);
-  if (folder < 0) {
+  kit::UniqueFd folder(::open(path.c_str(), kFlags));
+  if (!folder.Valid()) {
     return std::unexpected(errno);
   }
-  // The stream owns the descriptor from here, and closes it.
-  DIR *const stream = ::fdopendir(folder);
-  if (stream == nullptr) {
-    const int error = errno;
-    ::close(folder);
-    return std::unexpected(error);
-  }
-  return stream;
+  return StreamOf(std::move(folder));
 }
 
 // Calls `visit(folder, name)` with the descriptor of the folder at `path` and
@@ -85,7 +80,7 @@ std::expected<void, int> EachName(const std::string &path, Visit visit) {
   if (!opened) {
     return std::unexpected(opened.error());
   }
-  DIR *const stream = *opened;
+  DIR *const stream = opened->get();
   const int folder = ::dirfd(stream);
   int error = 0;
   bool more = true;
@@ -102,7 +97,6 @@ std::expected<void, int> EachName(const std::string &path, Visit visit) {
       more = visit(folder, name);
     }
   }
-  ::closedir(stream);
   if (error != 0) {
     return std::unexpected(error);
   }

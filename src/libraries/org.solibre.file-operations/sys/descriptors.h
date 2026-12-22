@@ -4,12 +4,39 @@
 #ifndef SOLIBRE_FILE_OPERATIONS_SYS_DESCRIPTORS_H_
 #define SOLIBRE_FILE_OPERATIONS_SYS_DESCRIPTORS_H_
 
+#include <dirent.h>
+#include <unistd.h>
+
+#include <cerrno>
 #include <expected>
+#include <memory>
 #include <string>
+#include <utility>
 
 #include "kit/unique_fd.h"
 
 namespace solibre::fileoperations {
+
+/// Closes a folder stream, and with it the descriptor it owns.
+struct DirCloser {
+  void operator()(DIR *stream) const { ::closedir(stream); }
+};
+
+/// An owned folder stream.
+using UniqueDir = std::unique_ptr<DIR, DirCloser>;
+
+/// The stream of the folder `folder`, which it takes over; the errno of what
+/// fails, with `folder` closed.
+[[nodiscard]] inline std::expected<UniqueDir, int> StreamOf(
+    kit::UniqueFd folder) {
+  DIR *const stream = ::fdopendir(folder.Get());
+  if (stream == nullptr) {
+    return std::unexpected(errno);
+  }
+  // The stream owns the descriptor from here, and closes it.
+  static_cast<void>(folder.Release());
+  return UniqueDir(stream);
+}
 
 /// An entry as its folder and its name in it.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)

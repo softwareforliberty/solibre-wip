@@ -1,4 +1,4 @@
-// Covers: desktop R54, R56; files-app R23, R27, R33
+// Covers: desktop R54, R56; files-app R23, R27, R33; file-libraries R1
 //
 // The entries of a real folder, read with no symlink followed: each kind, the
 // modified time and mode of each, the stop after 10,001 entries counted before
@@ -337,9 +337,9 @@ void TestResolveFollowsLinksAndGivesTheRealPathOfAFolder(
 
   const auto resolved = folders.Resolve(tree.Root() + "/door");
 
-  Expect(resolved.has_value());
-  Expect(resolved->path == fs::canonical(tree.Root() + "/real").string());
-  Expect(resolved->folder);
+  Expect(resolved.has_value() &&
+         resolved->path == fs::canonical(tree.Root() + "/real").string() &&
+         resolved->folder);
 }
 
 void TestResolveTellsADocumentFromAFolder(const ScratchTree &tree) {
@@ -349,9 +349,9 @@ void TestResolveTellsADocumentFromAFolder(const ScratchTree &tree) {
 
   const auto document = folders.Resolve(tree.Root() + "/page");
 
-  Expect(document.has_value());
-  Expect(document->path == fs::canonical(tree.Root() + "/real/a").string());
-  Expect(!document->folder);
+  Expect(document.has_value() &&
+         document->path == fs::canonical(tree.Root() + "/real/a").string() &&
+         !document->folder);
 }
 
 void TestResolveOfAPathThatIsNotThereGivesItsErrno(const ScratchTree &tree) {

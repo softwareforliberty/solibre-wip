@@ -330,17 +330,16 @@ std::expected<std::vector<std::string>, int> ListNames(int folder,
                                                        std::size_t limit) {
   // openat is variadic in its C declaration.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-  const int listed = ::openat(folder, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-  if (listed < 0) {
+  const int fd = ::openat(folder, ".", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+  kit::UniqueFd listed(fd);
+  if (!listed.Valid()) {
     return std::unexpected(errno);
   }
-  // The stream owns the descriptor from here, and closes it.
-  DIR *const stream = ::fdopendir(listed);
-  if (stream == nullptr) {
-    const int error = errno;
-    ::close(listed);
-    return std::unexpected(error);
+  const auto opened = StreamOf(std::move(listed));
+  if (!opened) {
+    return std::unexpected(opened.error());
   }
+  DIR *const stream = opened->get();
   std::vector<std::string> names;
   int error = 0;
   while (names.size() < limit) {
@@ -356,7 +355,6 @@ std::expected<std::vector<std::string>, int> ListNames(int folder,
       names.push_back(std::move(name));
     }
   }
-  ::closedir(stream);
   if (error != 0) {
     return std::unexpected(error);
   }
