@@ -20,7 +20,7 @@
 #            config-service-escape|kit-escape|config-path-io|config-lib-kdl|
 #            config-client-files|scene-include|unicode-include|
 #            toolkit-public-include|toolkit-escape|app-include|node-kinds|
-#            toolkit-below|unique-fd-copies|app-modifiers|
+#            toolkit-below|unique-fd-copies|app-modifiers|focus-colour|
 #            window-kind-frame|cross-tests|
 #            files-config-include|files-kdl-include|
 #            no-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|
@@ -68,7 +68,7 @@ USAGE+=$'config-client-escape|config-registry-wire|config-service-escape|'
 USAGE+=$'kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|'
 USAGE+=$'\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|'
 USAGE+=$'node-kinds|\n\ttoolkit-below|unique-fd-copies|app-modifiers|'
-USAGE+=$'window-kind-frame|'
+USAGE+=$'focus-colour|window-kind-frame|'
 USAGE+=$'cross-tests|'
 USAGE+=$'\n\tfiles-config-include|files-kdl-include|'
 USAGE+=$'\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure'
@@ -399,6 +399,13 @@ rule_regex() {
     # No app tracks the modifier keys (toolkit-parts R5): the keysym of the
     # left Super key, and the tracker class.
     app-modifiers) printf '0x[fF][fF][eE][bB]|ModifierKeys' ;;
+    # One focus color (toolkit-showcase R45): no source line holds both a
+    # name with "focus" in it and a color literal, so a ring's or a focused
+    # border's color comes from the theme's `focus` token alone.
+    focus-colour)
+      local literal='Colour[{]|0x[0-9a-fA-F]{6}|"#[0-9a-fA-F]{6}'
+      printf '[Ff]ocus.*(%s)|(%s).*[Ff]ocus' "${literal}" "${literal}"
+      ;;
     # One frame predicate (toolkit-parts R10): a comparison of a window's
     # kind with the display core's `WindowKind::kNormal`, which the worker
     # protocol's own `worker::WindowKind` is not.

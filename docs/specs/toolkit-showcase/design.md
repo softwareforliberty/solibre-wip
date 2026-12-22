@@ -169,11 +169,14 @@ The spike builds these, each to a passing test or a finding:
 
 - **Job:** Stock widgets' looks.
 - **Interface:** `solibre.kdl` gains font `heading` (Inter, 18, 600) and
-  roles `font.heading` → `heading`, `choice.fill` → `input`,
-  `choice.border` → `line`, `choice.fill.on` → `accent`,
+  roles `font.heading` → `heading`, `choice.fill` → `panel`,
+  `choice.fill.disabled` → `clear`, `focus.ring` and `field.border.focus` →
+  `focus` (new tokens `focus` and `clear`; every focus ring and focused
+  field border in every window is drawn from these two roles, and no
+  widget, app or drawing code holds a focus color of its own), `choice.border` → `ink-soft`, `choice.fill.on` → `accent`,
   `choice.fill.on.hover` → `accent-hover`, `choice.fill.on.pressed` →
-  `accent-press`, `choice.mark` → `on-accent`, `choice.disabled` →
-  `disabled`; `theme`'s required roles gain them. The tooltip uses the
+  `accent-press`, `choice.fill.on.disabled` → `disabled`, `choice.mark` →
+  `on-accent`, `choice.mark.disabled` → `panel`; `theme`'s required roles gain them. The tooltip uses the
   `menu.*` roles, the divider `separator`, headers `text.secondary` and
   `font.window.title`.
 - **Entry points:** as now.
@@ -371,7 +374,10 @@ The spike builds these, each to a passing test or a finding:
 - **Interface:** each demo row clicks its page's sidebar row first; `demo
   frozen` split as the spec says; the three new rows after `demo undo`;
   `demo-boxes.txt` per page; every demo reference retaken, and
-  `focus-demo` and `about-demo` (the larger window behind). A builder who
+  `focus-demo` and `about-demo` (the larger window behind); `focus-click`,
+  `demo-focus`, `settings-dark-focused` and every other reference or
+  reference case showing a focus ring or focused field (the orange focus
+  color). A builder who
   finds another reference changed names it, with its cause, in a change
   log row.
 
@@ -578,3 +584,4 @@ code it covers; the earlier rules stand.
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-12-22 | Scene rules | The radio group rule is stated once in `scene/rules` | Spike review (architecture-reviewer 12): written in the worker and the toolkit's dispatch |
+| 2026-12-22 | Drawing and themes, Smoke test | `field.border.focus` joins `focus.ring` on the `focus` token, the one source of every focus color; focused references in every window retaken | Spike review (spec-reviewer 14): the user chose a system-wide orange ring from one place |

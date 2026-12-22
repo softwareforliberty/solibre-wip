@@ -1,0 +1,10 @@
+Rule: no source names a focus color of its own
+Fails with: ==> the focus color comes from the theme alone failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/libraries/org.solibre.toolkit/core/breach_focus_colour.h b/src/libraries/org.solibre.toolkit/core/breach_focus_colour.h
+new file mode 100644
+index 00000000..e0fa61b8
+--- /dev/null
++++ b/src/libraries/org.solibre.toolkit/core/breach_focus_colour.h
+@@ -0,0 +1 @@
++constexpr unsigned kFocusRing = 0xc85a00;

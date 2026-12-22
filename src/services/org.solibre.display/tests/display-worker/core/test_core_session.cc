@@ -122,9 +122,9 @@ void TestTheHandshakeGivesTheThemeTheVariantAndTheScale() {
   const CoreHandshake handed = Handshake(output, Theme(3, 384), sent);
   Expect(handed.variant == Variant::kDark);
   Expect(handed.scale == 1.5);
-  // The sample's title, body and window title, the desktop's two menu fonts
-  // and the mono one.
-  Expect(handed.theme.fonts.size() == 6);
+  // The sample's title, body and window title, the desktop's two menu fonts,
+  // the mono one and the heading.
+  Expect(handed.theme.fonts.size() == 7);
 }
 
 void TestTheHandshakeGivesTheFontsInTheOrderTheyCame() {

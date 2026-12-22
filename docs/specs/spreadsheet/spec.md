@@ -609,6 +609,9 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   included.
 - **R46:** The gate runs [Reference cases](#reference-cases) natively;
   `make update-references` rewrites them and the boxes files.
+
+  Now: toolkit-showcase R45, Reference cases: a focused field's border is the
+  orange `focus` token, so the `sheet-window` reference is retaken.
 - **R47:** Boot 2 runs [Smoke test](#smoke-test)'s rows; every reference
   showing the dock is retaken with its new tile.
 
@@ -1051,3 +1054,4 @@ None.
 | 2026-12-17 | R51, R53, Menus | `Now: toolkit-parts` lines: the dialogs' button roles, the Save and Open windows as Files' shared `FolderChooser` (the path bar and the Open window's list keys now show in Spreadsheet's), and the Edit items reading the step's name | toolkit-parts R41, R42, R50, R61 (batch 8) |
 | 2026-12-18 | Assumptions, R51 | `Now: toolkit-parts` lines in the Assumptions, and `Replace` as the default of R51 | toolkit-parts R2 (rebuild-1 project-docs-reviewer) |
 | 2026-12-22 | R25, R53 | A `Now: file-libraries R5, R6, R9` line: the Save and Open windows are the file-chooser library's; Files' `browse/` is gone. | file-libraries R5, R6, R9, build batch 4. |
+| 2026-12-22 | R46 | A `Now: toolkit-showcase R45` line: a focused field's border is the orange `focus` token; the `sheet-window` reference is retaken | toolkit-showcase R45 (build batch 1, entry 1.4) |

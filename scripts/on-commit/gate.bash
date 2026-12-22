@@ -729,6 +729,12 @@ check_rules() {
     scripts/on-commit/1-rules/lib/check-lines.sh unique-fd-copies "${unique_fd_files[@]}"
   host_check 'no app tracks the modifier keys' \
     scripts/on-commit/1-rules/lib/check-lines.sh app-modifiers "${app_files[@]}"
+  host_check 'the focus color comes from the theme alone' \
+    scripts/on-commit/1-rules/lib/check-lines.sh focus-colour \
+    "${drawing_files[@]}" "${display_files[@]}" "${worker_files[@]}" \
+    "${toolkit_files[@]}" "${demo_files[@]}" "${desktop_files[@]}" \
+    "${files_app_files[@]}" "${text_editor_files[@]}" \
+    "${system_settings_files[@]}" "${spreadsheet_files[@]}"
   host_check 'one frame predicate in the display core' \
     scripts/on-commit/1-rules/lib/check-lines.sh window-kind-frame "${display_files[@]}"
   host_check 'the cross tests are built in one place' \

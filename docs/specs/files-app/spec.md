@@ -557,6 +557,9 @@ its message, and the status bar.
 Now: toolkit-parts R23: the toolbar, path bar, filter and status bar are the
 toolkit's `Toolbar`, `BreadcrumbBar`, `SearchField` and `StatusBar`.
 
+Now: toolkit-showcase R45, Stock widgets: a focused control's ring and a
+focused field's border are orange, the `focus` token, in this window.
+
 ## Quality requirements
 
 - **Q1:** No operation follows a symbolic link, but Go to Folder's path
@@ -623,3 +626,4 @@ None.
 | 2026-12-22 | R25, Kinds | `Now: file-libraries R12, R30` lines: the kind icons are the default icon theme's, drawn as the toolkit's stock icons; Files' bundle holds `files` alone. | file-libraries R12, R30, build batch 4. |
 | 2026-12-22 | R15 | A `Now: file-libraries R6` line: Go to Folder's rule, the browser and the navigation keys are the file-chooser library's, with the Trash's reach in Files. | file-libraries R6, R17, build batch 3. |
 | 2026-12-22 | R31 | A `Now: file-libraries R5, R6` line: the Open and Save windows are the file-chooser library's, with Go to Folder and its refusal line. | file-libraries R5, R6, build batch 4. |
+| 2026-12-22 | Window | A `Now: toolkit-showcase R45` line: a focused control's ring and a focused field's border are the orange `focus` token | toolkit-showcase R45 (build batch 1, entry 1.4) |

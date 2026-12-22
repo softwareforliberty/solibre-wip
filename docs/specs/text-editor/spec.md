@@ -148,6 +148,9 @@ task 11.
   edit, and still scrolls. The pointer over an enabled text area, but for
   its scroll bar, is the I-beam, as toolkit-demo R50 says of a field; over
   its scroll bar, or over a disabled one, the arrow.
+
+  Now: toolkit-showcase R45, Reference cases: the focus ring is the orange
+  `focus` token, so the `text-area` and `text-area-2` references are retaken.
 - **R5:** A focused text area takes printable text, inserting it at the
   caret as toolkit-demo R30 does but with no length limit; Enter, inserting
   U+000A; Tab, inserting U+0009; and the keys of [Text keys](#text-keys)
@@ -827,3 +830,4 @@ None.
 | 2026-12-20 | Messages | A `Now: config R10` row: the line for a config watch the loop refuses | config R10 (rebuild-1 project-docs-reviewer 2) |
 | 2026-12-21 | Messages | The `cannot watch` row names the `pinned-places` config, not `sidebar`, with a `Now: pinned-folders R39` | pinned-folders build 3 (R47) |
 | 2026-12-22 | R18, R25, R26 | A `Now: file-libraries R5, R6, R9` line: the Save and Open windows are the file-chooser library's, Files' `browse/` is gone, and the windows take Go to Folder. | file-libraries R5, R6, R9, build batch 4. |
+| 2026-12-22 | R4 | A `Now: toolkit-showcase R45` line: the focus ring is the orange `focus` token; the `text-area` references are retaken | toolkit-showcase R45 (build batch 1, entry 1.4) |

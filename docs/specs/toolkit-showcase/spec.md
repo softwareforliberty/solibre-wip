@@ -76,7 +76,9 @@ pinned-folders are the specs in `docs/specs/<name>/spec.md`.
   switch does (gui.md's Service-side behaviours).
 - **Unchanged look:** a window's reference cases and smoke references match
   those of the base commit, 674ce2aa, within the comparers' tolerances,
-  without being retaken.
+  without being retaken, except where a control or field has focus: its
+  focus color changes as [Stock widgets](#stock-widgets) says, and those
+  references are retaken (R44).
 - **Section:** a part of a demo page: a heading in `font.heading` and
   `text.title`, one line in `font.body` and `text.secondary` saying what it
   shows, then its widget, and a **caption** line under the widget for its
@@ -376,14 +378,20 @@ pinned-folders are the specs in `docs/specs/<name>/spec.md`.
 - **R44:** Boot 2 runs [Smoke test](#smoke-test)'s rows; the references it
   names are retaken, and every other is unchanged.
 - **R45:** Each earlier spec part this task changes gains a Now line:
-  toolkit-demo R23, R26 (the keys taken on a focused checkbox, radio
+  toolkit-demo R23, R24 and its theme's color roles (the ring and a
+  focused field's border in the `focus` token, system-wide), R26 (the keys taken on a focused checkbox, radio
   group, sidebar list and select), Demo window, Accessibility roles,
-  Reference cases and Smoke test; toolkit-parts R62, Demo window,
+  Reference cases and Smoke test; system-settings' Smoke test
+  (`settings-dark-focused` retaken for the ring's color); files-app's and
+  file-libraries' Window (a focused control's ring and a focused field's
+  border are orange); toolkit-parts R62, Demo window,
   Reference cases and Smoke test; files-app R20 and Window (the sidebar
   list; R38's reading of "sidebar button" is recorded once there, for
   every files-app requirement that says it); file-libraries R14
   (R41); desktop's Smoke test references the design finds retaken; and
-  each other the design finds.
+  each other the design finds, including the Smoke test of each spec,
+  such as text-editor's or spreadsheet's, whose reference the design
+  retakes for the focus color.
 - **R46:** `make run` ends showing the desktop with every behavior of R1 to
   R38, R47 and R48 working under the host's mouse and keyboard.
 
@@ -420,9 +428,17 @@ each.
 | Radio option | circle 16 across, 1-unit `field.border`; selected filled `accent` with a 6-unit `on-accent` dot; gap 8 to its text; options 8 apart |
 | Select | a button padding 0 8, its title in `font.body` and `chevron-down` 16 after it, gap 8 |
 
-Disabled controls draw as a disabled button does; focus rings as a
-button's. The theme gains font `heading` (Inter, 18, weight 600) and color
-roles each mapped to an existing token; the design names them.
+Disabled controls draw as a disabled button does.
+Focus rings are 2 units wide and 2 outside the box in the new `focus` token
+(`#c85a00` light, 4.3 : 1 on white; `#f5a04a` dark, 7.4 : 1 on `panel`), the
+accent's complement picked from the theme's orange icon family; a choice's
+ring goes round its 16-unit mark, not its text. The orange is system-wide:
+every focus ring of every control in every window, and a focused field's
+border, takes its color from the one theme token `focus`, through the
+roles `focus.ring` and `field.border.focus`; no widget, app or drawing
+code names a focus color of its own. The theme gains the tokens `focus` and `clear`, font `heading` (Inter,
+18, weight 600) and color roles each mapped to a token; the design names
+them.
 
 ### Accessibility roles
 
@@ -487,7 +503,10 @@ stops the demo on Behavior for `Count`'s press, `not-responding` and
 `frozen-marked`, then, for `frozen-typed` and `frozen-scrolled`, continues
 it, selects the Text and then the Collections page, and stops it again
 before typing and before scrolling. `demo-boxes.txt` gives each box with
-its page. Every reference of the demo's window is retaken, and each other
+its page. Every reference of the demo's window is retaken; so is every
+reference showing a focus ring or a focused field, in any window, for the
+orange focus color (`demo-focus`, `focus-click`, `focus-demo`,
+`settings-dark-focused` and any other the design finds); and each other
 reference the larger window or the new rows change, each named by the
 design with its cause. New rows after `demo undo`:
 
@@ -600,3 +619,6 @@ None.
 | 2026-12-22 | R1, R34, Toolkit API | The sidebar list is its own class, `SidebarList`, not a `List` in sidebar style; R34 counts it when the demo's window holds one | The user's answer to the design's open question: its rows and calls share nothing with `List`'s |
 | 2026-12-22 | R10 | While a stack sidebar is attached, its mode alone collapses the pane; the app's collapse and `SetSidebar` give `kNotPermitted` | Design review (architecture-reviewer 1): two owners of the pane's state |
 | 2026-12-22 | R47, Limits | A tooltip is removed by setting none, not an empty text, which is now refused | Design review (project-docs-reviewer 1): ADR 0023 and toolkit-parts R37 |
+| 2026-12-22 | Definitions (Unchanged look), Stock widgets, R45, Smoke test | The orange `focus` ring is system-wide: every control's focus ring and a focused field's border in every window take their color from the one `focus` token; focused references in any window are retaken, and toolkit-demo, system-settings, files-app and file-libraries gain Now lines | Spike review (spec-reviewer 14): the spike changed the ring everywhere while R38 and Q3 promised unchanged looks; the user chose system-wide, one color from one place |
+| 2026-12-22 | Stock widgets | The theme gains the new tokens `focus` and `clear`; roles map to a token, not only an existing one | Spec review 5 (spec-reviewer 1): the text said every role maps to an existing token while adding two |
+| 2026-12-22 | R45 | Each spec whose Smoke test reference the design retakes for the focus color, such as text-editor's or spreadsheet's, gains a Now line | Spec review 5 (project-docs-reviewer 1): those specs' focused references could change with no Now line |

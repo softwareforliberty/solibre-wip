@@ -410,6 +410,9 @@ the third, between Spreadsheet and Text Editor, by the same dock order
 
 ### Smoke test
 
+Now: toolkit-showcase R45, Smoke test: `settings-dark-focused` is retaken for
+the focus ring's color, orange, and the other references keep their look.
+
 display-core's boot 1 steps that use the card keep their aim through other
 means: the cursor steps match over the background; `button hover` and
 `button click` go, the rows below covering the switch; and `typing` and
@@ -654,3 +657,4 @@ None.
 | 2026-12-15 | Edition layout | `Now: spreadsheet R43` line: Spreadsheet's tile is the dock's second, so this tile is the third | spreadsheet R43, R44 (build batch 5). |
 | 2026-12-15 | Reference cases | A `Now: spreadsheet R43` line: `desktop scale 2` has five tiles, Spreadsheet's second | spreadsheet R43, R44 (build batch 6). |
 | 2026-12-20 | Constraints, Assumptions | `Now: config R1, R5, R6, R13` lines: `OpenAt` sets `Options::socket_path` with no `sys/internal.h`; `AwaitFirst` takes a steady-clock time point | config R13, R19. |
+| 2026-12-22 | Smoke test | A `Now: toolkit-showcase R45` line: `settings-dark-focused` is retaken for the orange focus ring | toolkit-showcase R45 (build batch 1, entry 1.4) |

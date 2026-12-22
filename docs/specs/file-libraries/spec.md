@@ -132,6 +132,9 @@ the file portal.
   the control that had it when the field opened; when it closes by a click
   or Tab, focus goes where that click or Tab puts it. The windows have no
   Back or Forward, and Super+Left and Super+Right stay the name field's.
+  Now: toolkit-showcase R45, Stock widgets: in the windows a focused
+  control's ring and a focused field's border are orange, the `focus`
+  token.
   The windows never show a folder at or below the Trash folder, by any
   route: Go to Folder to such a path, such as `~/library/trash/items` or
   `~/library/trash/items/p`, is refused with its text of
@@ -416,3 +419,4 @@ None.
 | 2026-12-21 | Q1 | Mull's floor holds when the user runs the by-hand mutation script, not in the audit | design-1 project-docs-reviewer 1: mutation-on-request R1 and CLAUDE.md keep mutation tests out of the audit and out of a vibe unless asked |
 | 2026-12-21 | R27 | pinned-folders R42 and R43 gain `Now:` lines: the adapter's header is the client library's second public header, and the bundle's docs cover it | design-1 project-docs-reviewer 2, 3: the adapter moves into the pinned-places bundle (R11), which R42's gate rule and R43's docs rule would otherwise forbid or leave out |
 | 2026-12-21 | R26 | The README's list of kinds gains `icons` | design-1 project-docs-reviewer 4: it would contradict the glossary's Kind and ADR 0031 |
+| 2026-12-22 | R5 | A `Now: toolkit-showcase R45` line: the windows' focus ring and focused field border are the orange `focus` token | toolkit-showcase R45 (build batch 1, entry 1.4) |

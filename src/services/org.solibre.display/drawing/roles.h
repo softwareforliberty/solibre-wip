@@ -110,6 +110,17 @@ enum class ColourRole : std::size_t {
   kButtonDestructiveText,
   kLinkText,
   kLinkVisited,
+  // The choices' (checkbox and radio option): only the mark box has a fill
+  // (toolkit-showcase R22, R23).
+  kChoiceFill,
+  kChoiceFillDisabled,
+  kChoiceBorder,
+  kChoiceFillOn,
+  kChoiceFillOnHover,
+  kChoiceFillOnPressed,
+  kChoiceFillOnDisabled,
+  kChoiceMark,
+  kChoiceMarkDisabled,
 };
 
 enum class RadiusRole : std::size_t {
@@ -140,10 +151,12 @@ enum class FontRole : std::size_t {
   kMenuApp,
   // The text area's.
   kMono,
+  // The demo's headings (toolkit-showcase R29).
+  kHeading,
 };
 
 /// The role names, indexed by the role.
-inline constexpr std::array<std::string_view, 90> kColourRoleNames = {
+inline constexpr std::array<std::string_view, 99> kColourRoleNames = {
     "desktop.background",
     "card.fill",
     "card.border",
@@ -233,7 +246,16 @@ inline constexpr std::array<std::string_view, 90> kColourRoleNames = {
     "button.destructive.fill.pressed",
     "button.destructive.text",
     "link.text",
-    "link.visited"};
+    "link.visited",
+    "choice.fill",
+    "choice.fill.disabled",
+    "choice.border",
+    "choice.fill.on",
+    "choice.fill.on.hover",
+    "choice.fill.on.pressed",
+    "choice.fill.on.disabled",
+    "choice.mark",
+    "choice.mark.disabled"};
 inline constexpr std::array<std::string_view, 3> kRadiusRoleNames = {
     "card.radius", "field.radius", "button.radius"};
 inline constexpr std::array<std::string_view, 3> kSpacingRoleNames = {
@@ -246,9 +268,9 @@ inline constexpr std::array<std::string_view, 4> kDurationRoleNames = {
 /// order of toolkit-demo's table.
 inline constexpr std::size_t kSceneColourRoles = 23;
 inline constexpr std::size_t kSceneSpacingRoles = 2;
-inline constexpr std::array<std::string_view, 6> kFontRoleNames = {
-    "font.title", "font.body",     "font.window.title",
-    "font.menu",  "font.menu.app", "font.mono"};
+inline constexpr std::array<std::string_view, 7> kFontRoleNames = {
+    "font.title",    "font.body", "font.window.title", "font.menu",
+    "font.menu.app", "font.mono", "font.heading"};
 
 /// A role's place in its kind's array.
 template <typename Role>

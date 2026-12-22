@@ -1089,7 +1089,9 @@ void TestTheShippedThemeMapsTheGridRolesToTheirTokens() {
       {ColourRole::kGridHeaderFill, ColourRole::kCardFill},
       {ColourRole::kGridHeaderText, ColourRole::kTextSecondary},
       {ColourRole::kGridHeaderSelected, ColourRole::kFieldSelection},
-      {ColourRole::kGridSelection, ColourRole::kFocusRing},
+      // The selected cell's frame is the accent, as the focus ring was before
+      // the orange `focus` token (toolkit-showcase R45).
+      {ColourRole::kGridSelection, ColourRole::kButtonFill},
       {ColourRole::kGridFillDisabled, ColourRole::kFieldFillDisabled},
   }};
   for (const auto *variant : {&light, &dark}) {
@@ -1148,10 +1150,33 @@ void TestTheShippedThemeHasTheSeparatorDestructiveAndLinkRoles() {
          (Colour{0xce, 0x4b, 0x43, 255}));
 }
 
+// Covers: toolkit-showcase R45, Stock widgets: every focus ring and focused
+// field border resolves to the one token `focus`, orange in each variant.
+void TestTheShippedThemesFocusRingAndFocusedBorderAreTheFocusToken() {
+  // jscpd:ignore-start (each test loads the shipped theme)
+  const auto theme = LoadTheme(solibre::display::testing::ShippedThemeText());
+  Expect(theme.has_value());
+  if (!theme.has_value()) {
+    return;
+  }
+  const auto light = Resolve(*theme, Variant::kLight);
+  const auto dark = Resolve(*theme, Variant::kDark);
+  // jscpd:ignore-end
+  Expect(light.At(ColourRole::kFocusRing) == (Colour{0xc8, 0x5a, 0x00, 255}));
+  Expect(dark.At(ColourRole::kFocusRing) == (Colour{0xf5, 0xa0, 0x4a, 255}));
+  for (const auto *variant : {&light, &dark}) {
+    Expect(variant->At(ColourRole::kFieldBorderFocus) ==
+           variant->At(ColourRole::kFocusRing));
+    Expect(variant->At(ColourRole::kFocusRing) !=
+           variant->At(ColourRole::kButtonFill));
+  }
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestTheShippedThemesFocusRingAndFocusedBorderAreTheFocusToken();
   TestTheShippedThemeHasTheAdditions();
   TestTheShippedThemeHasTheDesktopsRoles();
   TestEachOfTheTextEditorsRolesIsRequired();

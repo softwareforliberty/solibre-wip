@@ -26,6 +26,18 @@ using solibre::display::RadiusRole;
 using solibre::display::SpacingRole;
 using solibre::testing::Expect;
 
+// The roles follow `last` one after another, each under its name.
+template <std::size_t N>
+void ExpectRolesFollow(
+    ColourRole last,
+    const std::array<std::pair<ColourRole, std::string_view>, N> &wanted) {
+  std::size_t index = IndexOf(last);
+  for (const auto &[role, name] : wanted) {
+    Expect(IndexOf(role) == ++index);
+    Expect(kColourRoleNames.at(IndexOf(role)) == name);
+  }
+}
+
 void TestEachEnumValueIndexesItsName() {
   CHECK(kColourRoleNames.at(IndexOf(ColourRole::kDesktopBackground)) ==
         "desktop.background");
@@ -65,13 +77,31 @@ void TestTheDecorationRolesFollowTheSceneRolesInTheSpecsOrder() {
 }
 
 void TestTheListsHoldEveryRoleOfTheScene() {
-  CHECK(kColourRoleNames.size() == 90);
+  CHECK(kColourRoleNames.size() == 99);
   CHECK(kRadiusRoleNames.size() == 3);
   CHECK(kSpacingRoleNames.size() == 3);
-  CHECK(kFontRoleNames.size() == 6);
+  CHECK(kFontRoleNames.size() == 7);
   CHECK(kDurationRoleNames.size() == 4);
   CHECK(IndexOf(ColourRole::kProgressBar) == 39);
-  CHECK(IndexOf(ColourRole::kLinkVisited) == kColourRoleNames.size() - 1);
+  CHECK(IndexOf(ColourRole::kLinkVisited) == kColourRoleNames.size() - 10);
+}
+
+// Covers: toolkit-showcase Stock widgets: the choice roles and the heading
+// font follow the link roles, in the order the design lists them.
+void TestTheChoiceRolesAndTheHeadingFontFollowTheLinkRoles() {
+  const std::array<std::pair<ColourRole, std::string_view>, 9> wanted = {{
+      {ColourRole::kChoiceFill, "choice.fill"},
+      {ColourRole::kChoiceFillDisabled, "choice.fill.disabled"},
+      {ColourRole::kChoiceBorder, "choice.border"},
+      {ColourRole::kChoiceFillOn, "choice.fill.on"},
+      {ColourRole::kChoiceFillOnHover, "choice.fill.on.hover"},
+      {ColourRole::kChoiceFillOnPressed, "choice.fill.on.pressed"},
+      {ColourRole::kChoiceFillOnDisabled, "choice.fill.on.disabled"},
+      {ColourRole::kChoiceMark, "choice.mark"},
+      {ColourRole::kChoiceMarkDisabled, "choice.mark.disabled"},
+  }};
+  ExpectRolesFollow(ColourRole::kLinkVisited, wanted);
+  Expect(kFontRoleNames.at(IndexOf(FontRole::kHeading)) == "font.heading");
 }
 
 // Covers: toolkit-demo R60
@@ -140,11 +170,7 @@ void TestTheDesktopsAdditionsFollowToolkitDemosInTheTablesOrder() {
       {ColourRole::kListRowFillSelected, "list.row.fill.selected"},
       {ColourRole::kListRowTextSelected, "list.row.text.selected"},
   }};
-  std::size_t index = IndexOf(ColourRole::kProgressBar);
-  for (const auto &[role, name] : wanted) {
-    Expect(IndexOf(role) == ++index);
-    Expect(kColourRoleNames.at(IndexOf(role)) == name);
-  }
+  ExpectRolesFollow(ColourRole::kProgressBar, wanted);
   Expect(kFontRoleNames.at(IndexOf(FontRole::kMenu)) == "font.menu");
   Expect(kFontRoleNames.at(IndexOf(FontRole::kMenuApp)) == "font.menu.app");
   Expect(IndexOf(FontRole::kMenu) == IndexOf(FontRole::kWindowTitle) + 1);
@@ -233,6 +259,7 @@ int main() {
   TestEachEnumValueIndexesItsName();
   TestTheDecorationRolesFollowTheSceneRolesInTheSpecsOrder();
   TestTheListsHoldEveryRoleOfTheScene();
+  TestTheChoiceRolesAndTheHeadingFontFollowTheLinkRoles();
   TestTheThemeAdditionsFollowTheSceneRolesInTheTablesOrder();
   TestTheDesktopsAdditionsFollowToolkitDemosInTheTablesOrder();
   TestTheTextEditorsAdditionsFollowTheDesktopsInTheTablesOrder();

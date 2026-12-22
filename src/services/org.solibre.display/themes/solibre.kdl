@@ -36,6 +36,8 @@ variant "light" {
     color "danger-press" "#bd392c"
     color "link" "#1f5bd6"
     color "link-visited" "#7a3fc4"
+    color "focus" "#c85a00"
+    color "clear" "#00000000"
 }
 variant "dark" {
     color "surface" "#13151a"
@@ -73,6 +75,8 @@ variant "dark" {
     color "danger-press" "#ce4b43"
     color "link" "#6fa0f5"
     color "link-visited" "#b48cf0"
+    color "focus" "#f5a04a"
+    color "clear" "#00000000"
 }
 radius "card" 12
 radius "control" 6
@@ -81,6 +85,7 @@ spacing "gap" 12
 spacing "bar" 12
 font "title" bundle="me.rsms.inter" file="InterVariable.ttf" size=28 weight=700
 font "body" bundle="me.rsms.inter" file="InterVariable.ttf" size=16 weight=400
+font "heading" bundle="me.rsms.inter" file="InterVariable.ttf" size=18 weight=600
 font "window-title" bundle="me.rsms.inter" file="InterVariable.ttf" size=13 weight=600
 font "menu" bundle="me.rsms.inter" file="InterVariable.ttf" size=13 weight=400
 font "menu-bold" bundle="me.rsms.inter" file="InterVariable.ttf" size=13 weight=700
@@ -127,11 +132,12 @@ role "window.close.fill.hover" "win-close-hover"
 role "window.border" "win-line"
 role "window.unresponsive.overlay" "win-overlay"
 role "font.window.title" "window-title"
+role "font.heading" "heading"
 
-role "focus.ring" "accent"
+role "focus.ring" "focus"
 role "button.fill.disabled" "disabled"
 role "button.text.disabled" "ink-soft"
-role "field.border.focus" "accent"
+role "field.border.focus" "focus"
 role "field.fill.disabled" "surface"
 role "field.caret" "ink"
 role "field.selection" "selection"
@@ -190,6 +196,15 @@ role "switch.track.disabled" "disabled"
 role "switch.track.on.disabled" "disabled"
 role "switch.knob" "on-accent"
 role "switch.knob.disabled" "panel"
+role "choice.fill" "panel"
+role "choice.fill.disabled" "clear"
+role "choice.border" "ink-soft"
+role "choice.fill.on" "accent"
+role "choice.fill.on.hover" "accent-hover"
+role "choice.fill.on.pressed" "accent-press"
+role "choice.fill.on.disabled" "disabled"
+role "choice.mark" "on-accent"
+role "choice.mark.disabled" "panel"
 role "grid.fill" "input"
 role "grid.fill.disabled" "surface"
 role "grid.line" "line"
