@@ -1,6 +1,7 @@
 #include "chooser_window.h"
 #include <solibre/file-operations/places.h>
 #include <solibre/file-operations/ports.h>
+#include "messages.h"
 
 // jscpd:ignore-start (a source names the headers it uses, as its header does)
 #include <cstddef>
@@ -17,6 +18,7 @@
 #include <solibre/toolkit/container.h>
 #include <solibre/toolkit/file_chooser.h>
 #include <solibre/toolkit/label.h>
+#include <solibre/toolkit/modifiers.h>
 #include <solibre/toolkit/row.h>
 #include <solibre/toolkit/text_field.h>
 #include <solibre/toolkit/types.h>
@@ -27,7 +29,10 @@
 #include <solibre/file-chooser/browser.h>
 #include <solibre/file-chooser/folder_chooser.h>
 #include <solibre/file-chooser/folder_view.h>
+#include <solibre/file-chooser/go_to.h>
 #include <solibre/file-chooser/list_selection.h>
+#include <solibre/file-chooser/navigation.h>
+#include <solibre/file-chooser/navigation_keys.h>
 #include <solibre/file-chooser/path_bar.h>
 #include <solibre/file-chooser/pins_port.h>
 
@@ -104,8 +109,16 @@ class ChooserWindow final : public toolkit::FileChooser,
         home_(std::move(home)),
         browser_(fileoperations::PlacesOf(home_), source, selection_,
                  Reach::kWithoutTrash),
-        view_(application, browser_, selection_, {}, nullptr),
-        bar_(application, browser_, [this] { view_.Refresh(); }) {}
+        view_(application, browser_, selection_, {}, [this] { ClearLine(); }),
+        bar_(application, browser_, [this] { view_.Refresh(); }),
+        navigation_(application, browser_, bar_, source,
+                    {.shown = [this] { view_.Refresh(); },
+                     .refused =
+                         [this](const GoToRefusal &refusal) {
+                           ShowLine(WindowGoToLine(refusal));
+                         },
+                     .closed = [this](Closing why) { FieldClosed(why); },
+                     .mark = [this] { ClearLine(); }}) {}
 
   ~ChooserWindow() override { open_->Remove(*this); }
   ChooserWindow(const ChooserWindow &) = delete;
@@ -170,13 +183,17 @@ class ChooserWindow final : public toolkit::FileChooser,
       return false;
     }
     BuildButtons(*column, save);
+    column_ = column;
     view_.OnActivated([this](const std::string &opened) {
       if (!save_) {
         Finish(opened, std::nullopt);
       }
     });
     view_.OnSelected([this] { UpdateAction(); });
-    view_.OnShown([this] { bar_.Refresh(); });
+    view_.OnShown([this] {
+      bar_.Refresh();
+      navigation_.CloseGoTo(Closing::kFolderChanged);
+    });
     ShowStart(folder, path);
     view_.Refresh();
     UpdateAction();
@@ -205,12 +222,79 @@ class ChooserWindow final : public toolkit::FileChooser,
       if (!key.pressed) {
         return;
       }
-      if (key.keysym == kEscape) {
-        Finish(std::nullopt, std::nullopt);
-        return;
-      }
-      view_.OnKey(key, true);
+      ClearLine();
+      OnPressed(key);
     });
+  }
+
+  // A press of a key, after the line of a refusal has gone. Super+Shift+G
+  // opens Go to Folder's field, and Super+Left and Super+Right are not the
+  // windows' (R6). While the field is open its keys are its own, but Escape,
+  // which closes it alone. Any other key is the list's.
+  void OnPressed(const toolkit::Key &key) {
+    if (navigation_.GoToOpen()) {
+      if (key.keysym == kEscape) {
+        navigation_.CloseGoTo(Closing::kEscape);
+      }
+      return;
+    }
+    if (key.keysym == kEscape) {
+      Finish(std::nullopt, std::nullopt);
+      return;
+    }
+    const toolkit::Modifiers held = key.modifiers;
+    const HeldKeys keys{.super = held.Has(toolkit::Modifier::kSuper),
+                        .shift = held.Has(toolkit::Modifier::kShift),
+                        .alt_or_ctrl = held.Has(toolkit::Modifier::kAlt) ||
+                                       held.Has(toolkit::Modifier::kCtrl)};
+    switch (NavigationKeyOf(key.keysym, keys)) {
+      case NavigationKey::kGoTo:
+        had_name_focus_ = field_ != nullptr && field_->HasFocus();
+        navigation_.OpenGoTo();
+        return;
+      case NavigationKey::kBack:
+      case NavigationKey::kForward:
+        return;
+      case NavigationKey::kNone:
+        break;
+    }
+    view_.OnKey(key, true);
+  }
+
+  // Go to Folder's field closed: focus goes back to the control that had it
+  // when the field opened, unless a click or Tab took it elsewhere (R6).
+  void FieldClosed(Closing why) {
+    ClearLine();
+    if (why == Closing::kFocusLost || window_ == nullptr) {
+      return;
+    }
+    if (had_name_focus_ && field_ != nullptr) {
+      field_->Focus();
+    } else {
+      window_->ClearFocus();
+    }
+  }
+
+  // Shows `text` as a line between the list and the buttons, which makes the
+  // list one line shorter.
+  void ShowLine(const std::string &text) {
+    ClearLine();
+    if (column_ == nullptr || buttons_ == nullptr) {
+      return;
+    }
+    if (const auto added = column_->Insert(
+            *buttons_, std::make_unique<toolkit::Label>(text))) {
+      line_ = &added->get();
+    }
+  }
+
+  // Takes the line away, when there is one.
+  void ClearLine() {
+    if (line_ == nullptr || column_ == nullptr) {
+      return;
+    }
+    Ignore(column_->Remove(*line_));
+    line_ = nullptr;
   }
 
   // The list of the folder's files, which grows to fill what the buttons leave.
@@ -221,8 +305,10 @@ class ChooserWindow final : public toolkit::FileChooser,
     }
     Ignore(list->get().SetAlign(toolkit::Align::kStretch));
     Ignore(list->get().SetGrow(1));
-    // The path bar is the content's first child, above the list.
-    return bar_.Build(view_.Main());
+    // The path bar is the content's first child, above the list, in the slot
+    // Go to Folder's field takes.
+    auto slot = view_.Main().Add(std::make_unique<toolkit::Row>());
+    return slot && navigation_.Build(slot->get());
   }
 
   // `Save as:` and the field holding the name, which is Save's to press.
@@ -254,6 +340,7 @@ class ChooserWindow final : public toolkit::FileChooser,
     if (buttons == nullptr) {
       return;
     }
+    buttons_ = buttons;
     auto cancel = std::make_unique<toolkit::Button>("Cancel");
     cancel->OnClicked([this] { Finish(std::nullopt, std::nullopt); });
     Ignore(buttons->Add(std::move(cancel)));
@@ -335,9 +422,14 @@ class ChooserWindow final : public toolkit::FileChooser,
   Browser browser_;
   FolderView view_;
   PathBar bar_;
+  Navigation navigation_;
   toolkit::Window *window_ = nullptr;
   toolkit::TextField *field_ = nullptr;
   toolkit::Button *action_ = nullptr;
+  toolkit::Column *column_ = nullptr;
+  toolkit::Row *buttons_ = nullptr;
+  toolkit::Label *line_ = nullptr;
+  bool had_name_focus_ = false;
   bool save_ = false;
 };
 

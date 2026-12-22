@@ -1378,3 +1378,4 @@ None.
 | 2026-12-18 | R24, R73, R25, R28, R33, R35, R37, App interface, Limits | `Now: toolkit-parts` lines: the System menu is a `PopUpMenu`, the click count arrives in a `Click`, and the earlier lines of this round | toolkit-parts R2 (rebuild-1 and rebuild-2 project-docs-reviewer) |
 | 2026-12-20 | Messages | A `Now: config R10, R11` row for Files' two config lines | config R10, R11 (rebuild-1 project-docs-reviewer 2) |
 | 2026-12-22 | Icon files, Edition layout | `Now: file-libraries R12, R30` lines: the kind icons are the default icon theme's, reached as stock icons, and Files' bundle holds its own icon alone | file-libraries R12, R30, build batch 4. |
+| 2026-12-22 | R22, R45 | Files' `browse/` folder is gone; the Save and Open windows and the app-reach list name the file-chooser library (file-libraries R8, R9). | file-libraries R8, R9, build batch 4. |

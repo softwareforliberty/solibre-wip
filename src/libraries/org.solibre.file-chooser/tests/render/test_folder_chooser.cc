@@ -88,9 +88,10 @@ class Answers final : public ChooserAnswers {
 // A chooser over a worker and a fake home folder.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 struct Rig : JoinedRig {
-  explicit Rig(std::vector<std::string> pinned = {})
+  explicit Rig(std::vector<std::string> pinned = {}, bool with_pins = true)
       : JoinedRig(AppStage(kBundle)),
-        choosers(joined.application, folders, kHome, &pins) {
+        choosers(joined.application, folders, kHome,
+                 with_pins ? &pins : nullptr) {
     pins.paths = std::move(pinned);
     auto &icons = joined.loop->IconFiles();
     AddKindIcon(icons, "folder");
@@ -100,6 +101,11 @@ struct Rig : JoinedRig {
                                        Document("todo.csv", 40)});
     folders.Set(kHome + "/documents/sub", {Document("deep.csv", 3)});
     folders.Set(kHome + "/downloads", {Document("fetched.csv", 9)});
+    folders.Set(kHome + "/library",
+                {Folder("trash"), Document("settings.csv", 5)});
+    folders.Set(kHome + "/library/trash", {Folder("items")});
+    folders.Set(kHome + "/library/trash/items", {Document("gone.csv", 1)});
+    folders.Set(kHome + "/.notes", {Document("a.csv", 2)});
     for (const char *place : {"desktop", "music", "pictures", "videos"}) {
       folders.Set(kHome + "/" + place, {});
     }
@@ -118,7 +124,24 @@ struct Rig : JoinedRig {
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
 const solibre::display::Tree &Scene(const Rig &rig) {
-  return rig.Loop().Mirror().Committed(kWindow)->tree;
+  // A window that is closed has no scene, which reads as an empty one.
+  static const solibre::display::Tree kNone(0, 0);
+  const auto *window = rig.Loop().Mirror().Committed(kWindow);
+  return window == nullptr ? kNone : window->tree;
+}
+
+// The first text node of the committed scene that starts with `prefix`, or 0.
+solibre::display::NodeId TextNodeStartingWith(const Rig &rig,
+                                              const std::string &prefix) {
+  for (const solibre::display::NodeId id : Scene(rig).Ids()) {
+    if (const auto *text = std::get_if<solibre::display::TextProps>(
+            &Scene(rig).Find(id)->props)) {
+      if (text->text.starts_with(prefix)) {
+        return id;
+      }
+    }
+  }
+  return 0;
 }
 
 // Whether the button holding `text` is enabled in the scene as committed.
@@ -430,10 +453,11 @@ void TestTheWindowsShowThePathBarThePinsAndNoTrashOrModifiedColumn() {
 }
 
 // A turn in which the worker draws what it is due to and the app's timers
-// that fell due run, so the next turn sees the change.
-void Settle(Rig &rig) {
-  rig.Loop().Then([&rig] {
-    rig.Worker().Output().Advance(1000);
+// that fell due run, after `microseconds` of the clock, so the next turn sees
+// the change.
+void Settle(Rig &rig, std::int64_t microseconds = 1000) {
+  rig.Loop().Then([&rig, microseconds] {
+    rig.Worker().Output().Advance(microseconds);
     for (int turn = 0; turn < 3 && rig.Worker().Settle(); ++turn) {
     }
     rig.joined.application.Post([] {});
@@ -505,6 +529,251 @@ void TestTheOpenWindowSearchesAndJumpsByKey() {
   save.RunWithNothingRejected();
 }
 
+// The fields of the committed scene, the texts they hold, in order.
+std::vector<std::string> FieldTexts(const Rig &rig) {
+  std::vector<std::string> texts;
+  for (const solibre::display::NodeId id : Scene(rig).Ids()) {
+    if (const auto *field = std::get_if<solibre::display::FieldProps>(
+            &Scene(rig).Find(id)->props)) {
+      texts.push_back(field->text);
+    }
+  }
+  return texts;
+}
+
+constexpr std::uint32_t kShiftKey = solibre::display::keysym::kShiftLeft;
+constexpr std::uint32_t kReturnKey = 0xff0d;
+constexpr std::uint32_t kBackSpaceKey = 0xff08;
+constexpr std::uint32_t kEscapeKey = 0xff1b;
+constexpr std::uint32_t kLeftKey = 0xff51;
+constexpr std::uint32_t kRightKey = 0xff53;
+constexpr std::uint32_t kDownKey = 0xff54;
+const std::string kNoFolderLine = "There's no folder at";
+const std::string kTrashLine = "The Trash can't be shown here";
+
+// The release of a key.
+void ReleaseKey(Rig &rig, std::uint32_t keysym) {
+  namespace worker_if = solibre::display::protocol::worker;
+  Expect(rig.Worker()
+             .Core()
+             .OnCore(worker_if::Key{kWindow, keysym, "", false})
+             .has_value());
+}
+
+// Super+Shift+G, as the keyboard sends it, in the focused window.
+void PressGoTo(Rig &rig) {
+  solibre::toolkit::testing::FocusWindow(rig, kWindow);
+  PressKey(rig, kWindow, kSuperKey);
+  PressKey(rig, kWindow, kShiftKey);
+  PressKey(rig, kWindow, 'G', "G");
+  ReleaseKey(rig, 'G');
+  ReleaseKey(rig, kShiftKey);
+  ReleaseKey(rig, kSuperKey);
+}
+
+// Types `text` and presses Enter in the field that has the focus.
+void TypeAndEnter(Rig &rig, const std::string &text) {
+  for (const char each : text) {
+    PressKey(rig, kWindow, static_cast<std::uint32_t>(each),
+             std::string(1, each));
+  }
+  PressKey(rig, kWindow, kReturnKey);
+}
+
+// Opens Go to Folder's field, types `text` after what it holds, or in place of
+// it when `replace`, presses Enter, and lets the turns that follow pass.
+void GoToText(Rig &rig, const std::string &text, bool replace = false) {
+  rig.Loop().Then([&rig] { PressGoTo(rig); });
+  Settle(rig, 100'000);
+  rig.Loop().Then([&rig, text, replace] {
+    for (int i = 0; replace && i < 16; ++i) {
+      PressKey(rig, kWindow, kBackSpaceKey);
+    }
+    TypeAndEnter(rig, text);
+  });
+  Settle(rig, 100'000);
+}
+
+// Covers: file-libraries R6: Super+Shift+G in the Open window puts Go to
+// Folder's field in the path bar's place, holding the shown folder, focused.
+void TestSuperShiftGOpensTheFieldInThePathBarsPlace() {
+  Rig rig;
+  Expect(rig.chooser->ShowOpen("", ""));
+  rig.Loop().Then([&rig] {
+    Expect(TextNodeStartingWith(rig, "documents") != 0);
+    PressGoTo(rig);
+  });
+  Settle(rig, 100'000);
+  rig.Loop().Then([&rig] {
+    Expect(FieldTexts(rig) == std::vector<std::string>{"~/documents"});
+    Expect(TextNodeStartingWith(rig, "documents") == 0);
+    PressKey(rig, kWindow, 'x', "x");
+  });
+  Settle(rig, 100'000);
+  rig.Loop().Then([&rig] {
+    Expect(FieldTexts(rig) == std::vector<std::string>{"~/documentsx"});
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: file-libraries R6: Enter in the field shows the folder it names and
+// never presses Open or Save: nothing is answered, and the path bar is back.
+void TestEnterShowsTheFolderAndNeverAnswers() {
+  for (const bool save : {false, true}) {
+    Rig rig;
+    Expect(save ? rig.chooser->ShowSave("a.csv", "", "")
+                : rig.chooser->ShowOpen("", ""));
+    GoToText(rig, "/sub");
+    rig.Loop().Then([&rig] {
+      Expect(LastRead(rig) == kHome + "/documents/sub");
+      Expect(rig.answers.opens.empty() && rig.answers.saves.empty());
+      Expect(ButtonWith(rig.Loop(), "sub") != 0);
+      Expect(FieldTexts(rig).size() <= 1);
+    });
+    rig.RunWithNothingRejected();
+  }
+}
+
+// Covers: file-libraries R6: Super+Shift+G works while the Save window's name
+// field has the focus, and focus returns to the name field after Enter and
+// after Escape, so the next key types in it.
+void TestTheFieldOpensFromTheNameFieldAndFocusReturnsToIt() {
+  Rig rig;
+  Expect(rig.chooser->ShowSave("a", "", ""));
+  rig.Loop().Then([&rig] { PressGoTo(rig); });
+  Settle(rig, 100'000);
+  rig.Loop().Then([&rig] {
+    Expect(FieldTexts(rig) == (std::vector<std::string>{"a", "~/documents"}));
+    PressKey(rig, kWindow, kEscapeKey);
+  });
+  rig.Loop().Then([&rig] {
+    Expect(FieldTexts(rig) == std::vector<std::string>{"a"});
+    Expect(rig.answers.saves.empty());
+    PressKey(rig, kWindow, 'b', "b");
+  });
+  rig.Loop().Then([&rig] {
+    Expect(FieldTexts(rig) == std::vector<std::string>{"ab"});
+    PressGoTo(rig);
+  });
+  rig.Loop().Then([&rig] { TypeAndEnter(rig, "/sub"); });
+  Settle(rig, 100'000);
+  rig.Loop().Then([&rig] { PressKey(rig, kWindow, 'c', "c"); });
+  rig.Loop().Then(
+      [&rig] { Expect(FieldTexts(rig) == std::vector<std::string>{"abc"}); });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: file-libraries R6: a refusal shows its line between the list and the
+// buttons, the field stays open, and Escape closes only the field, which also
+// ends the line; the window answers nothing.
+void TestARefusalShowsItsLineAndEscapeClosesOnlyTheField() {
+  Rig rig;
+  Expect(rig.chooser->ShowOpen("", ""));
+  GoToText(rig, "x");
+  rig.Loop().Then([&rig] {
+    Expect(FieldTexts(rig).size() == 1);
+    const auto line = TextNodeStartingWith(rig, kNoFolderLine);
+    Expect(line != 0);
+    Expect(rig.answers.opens.empty());
+    PressKey(rig, kWindow, kEscapeKey);
+  });
+  rig.Loop().Then([&rig] {
+    Expect(FieldTexts(rig).empty());
+    Expect(TextNodeStartingWith(rig, kNoFolderLine) == 0);
+    Expect(rig.answers.opens.empty());
+    Expect(solibre::toolkit::testing::WindowsDestroyed(rig) == 0);
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: file-libraries R6: the line goes at the window's next key, the field
+// staying open.
+void TestTheLineGoesAtTheNextKey() {
+  Rig rig;
+  Expect(rig.chooser->ShowOpen("", ""));
+  GoToText(rig, "x");
+  rig.Loop().Then([&rig] {
+    Expect(TextNodeStartingWith(rig, kNoFolderLine) != 0);
+    PressKey(rig, kWindow, kDownKey);
+  });
+  rig.Loop().Then([&rig] {
+    Expect(TextNodeStartingWith(rig, kNoFolderLine) == 0);
+    Expect(FieldTexts(rig).size() == 1);
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: file-libraries R6: the windows show no folder at or below the Trash
+// by any route: Go to Folder refuses it with its line, and the `trash` row of
+// the `library` folder is left out.
+void TestNoFolderAtOrBelowTheTrashIsShown() {
+  Rig rig;
+  Expect(rig.chooser->ShowOpen(kHome + "/library", ""));
+  rig.Loop().Then([&rig] {
+    Expect(TextNode(rig.Loop(), "settings.csv") != 0);
+    Expect(TextNode(rig.Loop(), "trash") == 0);
+  });
+  GoToText(rig, "~/library/trash/items", true);
+  rig.Loop().Then([&rig] {
+    Expect(TextNodeStartingWith(rig, kTrashLine) != 0);
+    Expect(LastRead(rig) != kHome + "/library/trash/items");
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: file-libraries R6: a hidden folder is shown, and the Save window
+// saves into it.
+void TestAHiddenFolderIsShownAndSavedInto() {
+  Rig rig;
+  Expect(rig.chooser->ShowSave("n.csv", "", ""));
+  GoToText(rig, "~/.notes", true);
+  rig.Loop().Then([&rig] {
+    Expect(TextNode(rig.Loop(), "a.csv") != 0);
+    // The window may be gone, if Enter pressed Save.
+    if (rig.Loop().Mirror().Committed(kWindow) != nullptr) {
+      ClickButton(rig, kWindow, SizeD{600, 440}, "Save");
+    }
+  });
+  rig.RunWithNothingRejected();
+  Expect(rig.answers.saves.size() == 1);
+  const std::optional<SaveTarget> saved =
+      rig.answers.saves.empty() ? std::nullopt : rig.answers.saves.front();
+  Expect(saved.has_value());
+  if (saved) {
+    Expect(saved->folder == kHome + "/.notes");
+  }
+}
+
+// Covers: file-libraries R5, R6: Super+Left and Super+Right stay the name
+// field's: they move nothing in the folders, and the windows have no Back or
+// Forward.
+void TestSuperLeftAndRightStayTheNameFields() {
+  Rig rig;
+  Expect(rig.chooser->ShowSave("abc", kHome + "/documents/sub", ""));
+  rig.Loop().Then([&rig] {
+    solibre::toolkit::testing::FocusWindow(rig, kWindow);
+    PressKey(rig, kWindow, kSuperKey);
+    PressKey(rig, kWindow, kLeftKey);
+    PressKey(rig, kWindow, kRightKey);
+    ReleaseKey(rig, kSuperKey);
+  });
+  rig.Loop().Then([&rig] {
+    Expect(FieldTexts(rig) == std::vector<std::string>{"abc"});
+    Expect(LastRead(rig) == kHome + "/documents/sub");
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: file-libraries R5: with no pins port the sidebar shows no pinned
+// folders.
+void TestNoPinsPortGivesNoPinnedFolders() {
+  Rig rig({kHome + "/projects"}, false);
+  Expect(rig.chooser->ShowOpen("", ""));
+  rig.RunWithNothingRejected();
+  Expect(ButtonWith(rig.Loop(), "Videos") != 0);
+  Expect(ButtonWith(rig.Loop(), "projects") == 0);
+}
+
 // Gives `rig` the folders and icons of Text Editor's documents, which the
 // references show.
 void PutTextFiles(Rig &rig) {
@@ -551,6 +820,15 @@ int main() {
   TestTheWindowsShowThePathBarThePinsAndNoTrashOrModifiedColumn();
   TestAnOpenWindowFollowsAChangeAndAClosedOneIsForgotten();
   TestTheOpenWindowSearchesAndJumpsByKey();
+  TestSuperShiftGOpensTheFieldInThePathBarsPlace();
+  TestEnterShowsTheFolderAndNeverAnswers();
+  TestTheFieldOpensFromTheNameFieldAndFocusReturnsToIt();
+  TestARefusalShowsItsLineAndEscapeClosesOnlyTheField();
+  TestTheLineGoesAtTheNextKey();
+  TestNoFolderAtOrBelowTheTrashIsShown();
+  TestAHiddenFolderIsShownAndSavedInto();
+  TestSuperLeftAndRightStayTheNameFields();
+  TestNoPinsPortGivesNoPinnedFolders();
   TestTheWindowsMatchTheirReferences();
   return check_status();
 }

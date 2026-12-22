@@ -755,3 +755,4 @@ and seen to fail on a planted breach, before the code it covers.
 | 2026-12-14 | Boundary rules | `Now: files-app` lines for `app-include` and `cxx-system-include`: widened to Files' `core/` and `sys/` and the folder list's `places.h`, `path_bar.h` and `pins_config.h` | files-app R33. |
 | 2026-12-15 | Files (Entry points) | Files' `browse/` entry headers are also the entry points of Spreadsheet's `file_chooser` and its tests, compiled into Spreadsheet as into Text Editor; Text Editor's code is unchanged | spreadsheet R53, batch 5 |
 | 2026-12-21 | Boundary rules | `Now:` line for pinned-folders R39: main.cc names `browse/sys/pinned_places_store.h` | pinned-folders build 3 (R47) |
+| 2026-12-22 | Files, Boundary rules | `Now: file-libraries R8, R9`: Files' `browse/` is the file-chooser library; Text Editor includes its entry headers, hands it its `PinStore`, and compiles no Files source. | file-libraries build batch 4 |

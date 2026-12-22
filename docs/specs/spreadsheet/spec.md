@@ -490,6 +490,9 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   built over Files' folder list (`browse/`) compiled into Spreadsheet as
   Text Editor's are, their name field as R32 says; the planned
   `org.solibre.file-chooser` replaces them later (Assumptions).
+  Now: file-libraries R5, R6, R9: they are the file-chooser library's
+  `FolderChooser` with no pins port, and Spreadsheet compiles no Files
+  source; Super+Shift+G opens Go to Folder in them.
   Now: toolkit-parts R41, R61: Spreadsheet's and Text Editor's windows are
   one `files::FolderChooser`, so Spreadsheet's also show the path bar, and
   the Open window's list searches and pages by key as Text Editor's do.
@@ -1045,3 +1048,4 @@ None.
 | 2026-12-17 | R23, R27, R49, Toolkit API, Assumptions | `Now: toolkit-parts` lines: the steps on the document's stack holding their changes, Edited as the stack's clean mark, and the toolkit's `Document` with a stack in place of `SetEdited` and `UndoChanged` | toolkit-parts R53, R54 (build batch 4) |
 | 2026-12-17 | R51, R53, Menus | `Now: toolkit-parts` lines: the dialogs' button roles, the Save and Open windows as Files' shared `FolderChooser` (the path bar and the Open window's list keys now show in Spreadsheet's), and the Edit items reading the step's name | toolkit-parts R41, R42, R50, R61 (batch 8) |
 | 2026-12-18 | Assumptions, R51 | `Now: toolkit-parts` lines in the Assumptions, and `Replace` as the default of R51 | toolkit-parts R2 (rebuild-1 project-docs-reviewer) |
+| 2026-12-22 | R25, R53 | A `Now: file-libraries R5, R6, R9` line: the Save and Open windows are the file-chooser library's; Files' `browse/` is gone. | file-libraries R5, R6, R9, build batch 4. |

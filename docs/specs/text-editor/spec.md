@@ -345,6 +345,10 @@ task 11.
   Now: toolkit-parts R60: the document layer's state machine does this, with the same alerts and file flow; the line ending stays in `TextDocument`.
 - **R26:** Open… shows the [Open window](#save-and-open-windows); its Open
   opens the selected document as R22 says.
+  Now: file-libraries R5, R6, R9: the Open and Save windows are the
+  file-chooser library's, which Text Editor includes through its entry
+  headers, handing it its `PinStore`; Super+Shift+G opens Go to Folder in
+  them. Text Editor compiles no Files source.
   Now: toolkit-parts R60: the document layer's state machine does this, with the same alerts and file flow; the line ending stays in `TextDocument`.
 - **R27:** Closing an edited document window (its close button, Super+W or
   Close Window) shows the Save changes alert instead: Save saves it as R24
@@ -820,3 +824,4 @@ None.
 | 2026-12-17 | Definitions, R8, R11, R12, R19 to R28, R44, File menu, Alerts, Save and Open windows, Toolkit API, Limits | `Now: toolkit-parts` lines: Text Editor is a `Document` under the toolkit's `DocumentController`, its alerts and file windows the toolkit's and Files' parts, an `Edit` menu of Undo and Redo, and edited follows the undo stack's clean mark (R56). The layer's state machine runs the cases of R19 to R28 and its tests hold them (the one Text Editor case with no layer twin, a file keeping its line ending, is `TextDocument`'s); each difference found is the layer's alert and option texts, which are as before | toolkit-parts R56, R60, R61 |
 | 2026-12-20 | Messages | A `Now: config R10` row: the line for a config watch the loop refuses | config R10 (rebuild-1 project-docs-reviewer 2) |
 | 2026-12-21 | Messages | The `cannot watch` row names the `pinned-places` config, not `sidebar`, with a `Now: pinned-folders R39` | pinned-folders build 3 (R47) |
+| 2026-12-22 | R18, R25, R26 | A `Now: file-libraries R5, R6, R9` line: the Save and Open windows are the file-chooser library's, Files' `browse/` is gone, and the windows take Go to Folder. | file-libraries R5, R6, R9, build batch 4. |

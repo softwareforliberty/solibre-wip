@@ -330,6 +330,10 @@ isn't the glossary's bundle Kind.
   window the type-ahead of R16 and R17's scrolling. They show no Modified column, status
   bar, filter or hidden entries, start each time sorted by Name, and do no
   operation; Enter there still activates a row as text-editor says.
+  Now: file-libraries R5, R6: the windows are the file-chooser library's
+  `FolderChooser`, made from an application, a folder source, the home
+  folder and optionally a pins port; Super+Shift+G opens Go to Folder in
+  them, and a refusal shows a line between the list and the buttons.
   Now: pinned-folders R39: Text Editor's Save and Open windows show the
   pinned folders from the pinned-places service, when a window opens and
   while it is open, and Spreadsheet's show none (R41).
@@ -618,3 +622,4 @@ None.
 | 2026-12-21 | R33 | A `Now: file-libraries R1` line: the ports, operations, Trash and system edge are the file-operations library's. | file-libraries R1, build batch 2. |
 | 2026-12-22 | R25, Kinds | `Now: file-libraries R12, R30` lines: the kind icons are the default icon theme's, drawn as the toolkit's stock icons; Files' bundle holds `files` alone. | file-libraries R12, R30, build batch 4. |
 | 2026-12-22 | R15 | A `Now: file-libraries R6` line: Go to Folder's rule, the browser and the navigation keys are the file-chooser library's, with the Trash's reach in Files. | file-libraries R6, R17, build batch 3. |
+| 2026-12-22 | R31 | A `Now: file-libraries R5, R6` line: the Open and Save windows are the file-chooser library's, with Go to Folder and its refusal line. | file-libraries R5, R6, build batch 4. |
