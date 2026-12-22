@@ -320,6 +320,36 @@ void TestTheAlphaSurfaceCaseMatchesItsReference() {
                           drawing.Whole(trees.Committed(1)->tree)));
 }
 
+// A text of one line in `colour` under `parent`, the child `parent + 100`.
+void AddLabel(SceneTrees &trees, std::uint32_t parent, const std::string &label,
+              const std::string &colour) {
+  Expect(trees.Apply(Added(parent + 100, app::NodeKind::kText, parent))
+             .has_value());
+  app::SetText text;
+  text.window = 1;
+  text.node = parent + 100;
+  text.text = label;
+  text.font = "font.body";
+  text.colour = colour;
+  text.wrap = app::TextWrap::kNone;
+  Expect(trees.Apply(text).has_value());
+}
+
+// The control states of a case: node `hover` hovered, `pressed` pressed, and
+// `focus` and `also` focused.
+solibre::display::StatesOf StatesOfCase(std::uint32_t hover,
+                                        std::uint32_t pressed,
+                                        std::uint32_t focus,
+                                        std::uint32_t also) {
+  return [hover, pressed, focus, also](solibre::display::NodeId node) {
+    solibre::display::ControlStates states;
+    states.hover = node == hover;
+    states.pressed = node == pressed;
+    states.focus = node == focus || node == also;
+    return states;
+  };
+}
+
 // A button of the toolkit's look at (x, y), 84 by 32, with its label.
 void AddButton(SceneTrees &trees, std::uint32_t node, int x, int y,
                const std::string &label, bool enabled) {
@@ -332,16 +362,7 @@ void AddButton(SceneTrees &trees, std::uint32_t node, int x, int y,
   button.align = app::Align::kCentre;
   button.enabled = enabled;
   Expect(trees.Apply(button).has_value());
-  Expect(
-      trees.Apply(Added(node + 100, app::NodeKind::kText, node)).has_value());
-  app::SetText text;
-  text.window = 1;
-  text.node = node + 100;
-  text.text = label;
-  text.font = "font.body";
-  text.colour = "button.text";
-  text.wrap = app::TextWrap::kNone;
-  Expect(trees.Apply(text).has_value());
+  AddLabel(trees, node, label, "button.text");
 }
 
 // A field of the toolkit's look at (x, y), 220 by 32.
@@ -369,7 +390,6 @@ void AddField(SceneTrees &trees, std::uint32_t node, int x, int y,
 // disabled, focused) and five fields (empty, focused with its caret, with a
 // selection, scrolled sideways, disabled).
 void TestTheControlsCaseMatchesItsReference() {
-  using solibre::display::ControlStates;
   using solibre::display::FieldEditor;
   using solibre::display::FieldShown;
   using solibre::display::FieldView;
@@ -394,13 +414,7 @@ void TestTheControlsCaseMatchesItsReference() {
   (void)trees.Commit();
   const auto &tree = trees.Committed(1)->tree;
   Drawing drawing(Variant::kLight, 1);
-  const solibre::display::StatesOf states = [](NodeId node) {
-    ControlStates states;
-    states.hover = node == 2;
-    states.pressed = node == 3;
-    states.focus = node == 5 || node == 12;
-    return states;
-  };
+  const solibre::display::StatesOf states = StatesOfCase(2, 3, 5, 12);
   const solibre::display::FieldsOf fields =
       [&](NodeId node, const TextLayout &layout,
           double inner) -> std::optional<FieldShown> {
@@ -423,6 +437,70 @@ void TestTheControlsCaseMatchesItsReference() {
   const Image image = drawing.Whole(tree, {&states, &fields});
   Expect(image.width == 480 && image.height == 320);
   Expect(MatchesReference("controls", image));
+}
+
+// A checkbox or a radio option at (x, y) under `parent`, 150 by 24, with its
+// label; the label is the child `node + 100`.
+void AddChoice(SceneTrees &trees, std::uint32_t node, std::uint32_t parent,
+               int x, int y, app::ChoiceShape shape, app::ChoiceState state,
+               const std::string &label, bool enabled = true) {
+  Expect(trees.Apply(Added(node, app::NodeKind::kChoice, parent)).has_value());
+  auto choice = Placed<app::SetChoice>(node, x, y, 150, 24);
+  choice.container.padding_left = "24";
+  choice.direction = app::Direction::kRow;
+  choice.align = app::Align::kCentre;
+  choice.shape = shape;
+  choice.state = state;
+  choice.enabled = enabled;
+  Expect(trees.Apply(choice).has_value());
+  AddLabel(trees, node, label, enabled ? "text.body" : "text.secondary");
+}
+
+// The choices in each state: checkboxes (off, on, mixed, hovered, focused,
+// disabled off and on) and a radio group of four options (off, on, focused,
+// disabled).
+void TestTheChoicesCaseMatchesItsReference() {
+  using app::ChoiceShape;
+  using app::ChoiceState;
+  SceneTrees trees(1);
+  Expect(
+      trees.Apply(app::CreateWindow{1, "controls 2", 480, 320, 64, 64, false})
+          .has_value());
+  struct Row {
+    ChoiceState state;
+    const char *label;
+    bool enabled;
+  };
+  const std::array<Row, 7> boxes{{{ChoiceState::kOff, "Off", true},
+                                  {ChoiceState::kOn, "On", true},
+                                  {ChoiceState::kMixed, "Mixed", true},
+                                  {ChoiceState::kOn, "Hovered", true},
+                                  {ChoiceState::kOn, "Focused", true},
+                                  {ChoiceState::kOff, "Disabled off", false},
+                                  {ChoiceState::kOn, "Disabled on", false}}};
+  for (std::uint32_t i = 0; i < boxes.size(); ++i) {
+    const Row &row = boxes.at(i);
+    AddChoice(trees, i + 1, 0, 16, 16 + (static_cast<int>(i) * 32),
+              ChoiceShape::kBox, row.state, row.label, row.enabled);
+  }
+  Expect(trees.Apply(Added(20, app::NodeKind::kBox)).has_value());
+  Expect(trees.Apply(Placed<app::SetBox>(20, 240, 16, 200, 140)).has_value());
+  const std::array<Row, 4> radios{{{ChoiceState::kOff, "First", true},
+                                   {ChoiceState::kOn, "Second", true},
+                                   {ChoiceState::kOff, "Third", true},
+                                   {ChoiceState::kOff, "Disabled", false}}};
+  for (std::uint32_t i = 0; i < radios.size(); ++i) {
+    const Row &row = radios.at(i);
+    AddChoice(trees, 21 + i, 20, 0, static_cast<int>(i) * 32,
+              ChoiceShape::kRadio, row.state, row.label, row.enabled);
+  }
+  (void)trees.Commit();
+  const auto &tree = trees.Committed(1)->tree;
+  Drawing drawing(Variant::kLight, 1);
+  const solibre::display::StatesOf states = StatesOfCase(4, 0, 5, 22);
+  const Image image = drawing.Whole(tree, {&states});
+  Expect(image.width == 480 && image.height == 320);
+  Expect(MatchesReference("controls-2", image));
 }
 
 // The switches of one panel at `x`, 120 by 160: five rows (normal, hovered,
@@ -708,6 +786,7 @@ int main() {
   TestTheTokensCaseMatchesItsReference();
   TestTheAlphaSurfaceCaseMatchesItsReference();
   TestTheControlsCaseMatchesItsReference();
+  TestTheChoicesCaseMatchesItsReference();
   TestTheSwitchCaseMatchesItsReferencesAtScalesOneAndTwo();
   TestTheListCaseMatchesItsReference();
   TestTheScrollBarCaseMatchesItsReference();
