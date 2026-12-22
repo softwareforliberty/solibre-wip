@@ -730,8 +730,7 @@ check_rules() {
   host_check 'no app tracks the modifier keys' \
     scripts/on-commit/1-rules/lib/check-lines.sh app-modifiers "${app_files[@]}"
   host_check 'the focus color comes from the theme alone' \
-    scripts/on-commit/1-rules/lib/check-lines.sh focus-colour \
-    "${drawing_files[@]}" "${display_files[@]}" "${worker_files[@]}" \
+    scripts/on-commit/1-rules/lib/check-lines.sh focus-color "${drawing_files[@]}" "${display_files[@]}" "${worker_files[@]}" \
     "${toolkit_files[@]}" "${demo_files[@]}" "${desktop_files[@]}" \
     "${files_app_files[@]}" "${text_editor_files[@]}" \
     "${system_settings_files[@]}" "${spreadsheet_files[@]}"
