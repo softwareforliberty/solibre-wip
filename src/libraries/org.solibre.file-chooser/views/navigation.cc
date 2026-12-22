@@ -60,6 +60,7 @@ void Navigation::OpenGoTo() {
   }
   ++serial_;
   field_ = nullptr;
+  path_bar_->Detach();
   slot_->Clear();
   auto field = std::make_unique<toolkit::TextField>();
   field->SetJoinsUndo(false);
@@ -91,6 +92,7 @@ void Navigation::CloseGoTo(Closing why) {
   }
   ++serial_;
   field_ = nullptr;
+  path_bar_->Detach();
   slot_->Clear();
   static_cast<void>(path_bar_->Build(*slot_));
   if (hooks_.closed) {

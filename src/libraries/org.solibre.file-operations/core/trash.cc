@@ -21,8 +21,7 @@ bool IsProtected(const Places &places, const std::string &path) {
 }
 
 bool ValidOrigin(const Places &places, const std::string &origin) {
-  return origin.size() <= kMostOriginBytes &&
-         origin.starts_with(places.home + '/') &&
+  return origin.size() <= kMostOriginBytes && Below(origin, places.home) &&
          !AtOrBelow(origin, places.trash) && IsPlain(origin);
 }
 

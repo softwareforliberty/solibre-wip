@@ -13,7 +13,6 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <system_error>
 #include <utility>
 #include <vector>
@@ -57,8 +56,7 @@ std::string Browser::Title() const {
   if (path == fileoperations::TrashItems(places_)) {
     return "Trash";
   }
-  return fileoperations::DisplayName(
-      std::string_view(path).substr(path.rfind('/') + 1));
+  return fileoperations::DisplayName(fileoperations::BaseName(path));
 }
 
 std::optional<std::size_t> Browser::Place() const {
@@ -81,13 +79,11 @@ void Browser::LeaveOutTheTrash(
   if (reach_ == Reach::kWithTrash) {
     return;
   }
-  const std::string_view trash = places_.trash;
-  const std::size_t slash = trash.rfind('/');
-  if (Path() != trash.substr(0, slash)) {
+  if (Path() != fileoperations::Parent(places_.trash)) {
     return;
   }
-  const std::string_view name = trash.substr(slash + 1);
-  std::erase_if(entries, [name](const fileoperations::Entry &entry) {
+  const std::string name = fileoperations::BaseName(places_.trash);
+  std::erase_if(entries, [&name](const fileoperations::Entry &entry) {
     return entry.name == name;
   });
 }
@@ -135,8 +131,8 @@ bool Browser::ShowFolder(const std::string &path) {
   if (!Reaches(reach_, places_, path)) {
     return false;
   }
-  const bool below = path.starts_with(places_.home + '/');
-  if ((path != places_.home && !below) || !fileoperations::IsPlain(path)) {
+  if (!fileoperations::AtOrBelow(path, places_.home) ||
+      !fileoperations::IsPlain(path)) {
     return false;
   }
   Show(fileoperations::TrashShown(places_, path));

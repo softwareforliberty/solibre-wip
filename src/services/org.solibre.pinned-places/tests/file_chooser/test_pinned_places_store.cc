@@ -1,4 +1,4 @@
-// Covers: pinned-folders R36, R38
+// Covers: pinned-folders R36, R38; file-libraries R4, R11
 //
 // The pinned folders as the pinned-places service keeps them, through the
 // client library, against a scripted service in a child process reached

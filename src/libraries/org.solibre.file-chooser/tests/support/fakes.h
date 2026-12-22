@@ -106,6 +106,7 @@ class FakeFolders : public fileoperations::FolderSource {
 class FakePins final : public filechooser::PinStore {
  public:
   [[nodiscard]] const std::vector<std::string> &Pinned() const override {
+    ++reads;
     return paths;
   }
   [[nodiscard]] std::expected<bool, PinRefusal> Pin(
@@ -155,6 +156,8 @@ class FakePins final : public filechooser::PinStore {
   }
 
   std::vector<std::string> paths;
+  /// How many times the pinned folders were read.
+  mutable std::size_t reads = 0;
   /// What was asked, as `pin /a`, `follow /a /b`, in order.
   std::vector<std::string> requests;
   std::optional<PinRefusal> refusal;

@@ -1,4 +1,4 @@
-// Covers: files-app R3, R7, R20
+// Covers: files-app R3, R7, R20; file-libraries R15
 //
 // The pieces of a path that Files' operations name: the folder it is in, its
 // own name, and a path made of the two.
@@ -11,6 +11,7 @@ namespace {
 
 using solibre::fileoperations::AtOrBelow;
 using solibre::fileoperations::BaseName;
+using solibre::fileoperations::Below;
 using solibre::fileoperations::IsPlain;
 using solibre::fileoperations::Join;
 using solibre::fileoperations::Parent;
@@ -43,6 +44,13 @@ void TestAtOrBelowTakesWholeSegmentsOnly() {
   Expect(AtOrBelow("/a", "/"));
 }
 
+void TestBelowIsAtOrBelowButNotTheFolderItself() {
+  Expect(Below("/a/b/c", "/a/b"));
+  Expect(!Below("/a/b", "/a/b"));
+  Expect(!Below("/a/bc", "/a/b"));
+  Expect(Below("/a", "/"));
+}
+
 void TestAPlainPathIsAbsoluteWithNoEmptyDotOrDotDotSegment() {
   Expect(IsPlain("/a"));
   Expect(IsPlain("/a/b c/..d/e."));
@@ -63,6 +71,7 @@ int main() {
   TestBaseNameIsTheLastSegment();
   TestJoinMakesTheEntrysPath();
   TestAtOrBelowTakesWholeSegmentsOnly();
+  TestBelowIsAtOrBelowButNotTheFolderItself();
   TestAPlainPathIsAbsoluteWithNoEmptyDotOrDotDotSegment();
   return check_status();
 }

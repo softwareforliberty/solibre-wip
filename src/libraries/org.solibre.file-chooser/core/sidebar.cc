@@ -7,6 +7,7 @@
 #include <vector>
 
 #include <solibre/file-operations/entry_texts.h>
+#include <solibre/file-operations/path_text.h>
 #include <solibre/file-operations/places.h>
 
 namespace solibre::filechooser {
@@ -16,11 +17,6 @@ namespace {
 // Each place's display name.
 constexpr std::array<std::string_view, fileoperations::kPlaces> kNames{
     "Home", "Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos"};
-
-// The last segment of a path.
-std::string_view LastSegment(const std::string &path) {
-  return std::string_view(path).substr(path.rfind('/') + 1);
-}
 
 }  // namespace
 
@@ -38,11 +34,12 @@ std::vector<SidebarButton> SidebarButtons(const fileoperations::Places &places,
                        .role = SidebarButton::Role::kPlace});
   }
   for (const std::string &pin : pins) {
-    if (pin.starts_with(places.home + '/') &&
+    if (fileoperations::Below(pin, places.home) &&
         fileoperations::Printable(pin) == pin) {
-      buttons.push_back({.label = fileoperations::DisplayName(LastSegment(pin)),
-                         .folder = pin,
-                         .role = SidebarButton::Role::kPinned});
+      buttons.push_back(
+          {.label = fileoperations::DisplayName(fileoperations::BaseName(pin)),
+           .folder = pin,
+           .role = SidebarButton::Role::kPinned});
     }
   }
   if (with_trash) {

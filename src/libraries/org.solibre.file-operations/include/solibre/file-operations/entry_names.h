@@ -1,8 +1,8 @@
-// The names Files makes and checks (files-app R3, R5, R7, R11, Messages): the
-// rules a name must keep, in Messages' order, the numbered names of New
-// Folder, Move to Trash and Duplicate, and the Trash's names. Pure.
-#ifndef SOLIBRE_FILE_OPERATIONS_NAMES_H_
-#define SOLIBRE_FILE_OPERATIONS_NAMES_H_
+// The entry names the library makes and checks (files-app R3, R5, R7, R11,
+// Messages): the rules a name must keep, in Messages' order, the numbered names
+// of New Folder, Move to Trash and Duplicate, and the Trash's names. Pure.
+#ifndef SOLIBRE_FILE_OPERATIONS_ENTRY_NAMES_H_
+#define SOLIBRE_FILE_OPERATIONS_ENTRY_NAMES_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -56,4 +56,4 @@ using NameTaken = std::function<bool(const std::string &)>;
 
 }  // namespace solibre::fileoperations
 
-#endif  // SOLIBRE_FILE_OPERATIONS_NAMES_H_
+#endif  // SOLIBRE_FILE_OPERATIONS_ENTRY_NAMES_H_

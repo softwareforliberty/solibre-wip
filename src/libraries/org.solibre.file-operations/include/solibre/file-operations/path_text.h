@@ -27,6 +27,10 @@ namespace solibre::fileoperations {
 /// Whether `path` is `folder` or below it, whole segments only.
 [[nodiscard]] bool AtOrBelow(std::string_view path, std::string_view folder);
 
+/// Whether `path` is below `folder`, and not `folder` itself, whole segments
+/// only.
+[[nodiscard]] bool Below(std::string_view path, std::string_view folder);
+
 }  // namespace solibre::fileoperations
 
 #endif  // SOLIBRE_FILE_OPERATIONS_PATH_TEXT_H_

@@ -105,7 +105,8 @@ struct Rig : JoinedRig {
                 {Folder("trash"), Document("settings.csv", 5)});
     folders.Set(kHome + "/library/trash", {Folder("items")});
     folders.Set(kHome + "/library/trash/items", {Document("gone.csv", 1)});
-    folders.Set(kHome + "/.notes", {Document("a.csv", 2)});
+    folders.Set(kHome + "/.notes",
+                {Document("a.csv", 2), Document(".hidden.csv", 1)});
     for (const char *place : {"desktop", "music", "pictures", "videos"}) {
       folders.Set(kHome + "/" + place, {});
     }
@@ -480,8 +481,13 @@ void TestAnOpenWindowFollowsAChangeAndAClosedOneIsForgotten() {
     rig.chooser->Close();
   });
   Settle(rig);
-  rig.Loop().Then([&rig] { rig.pins.Change({kHome + "/downloads"}); });
+  std::size_t reads = 0;
+  rig.Loop().Then([&rig, &reads] {
+    reads = rig.pins.reads;
+    rig.pins.Change({kHome + "/downloads"});
+  });
   rig.RunWithNothingRejected();
+  Expect(rig.pins.reads == reads);
 }
 
 // Covers: files-app R31, R16, R17, R41: in the Open window a press of text
@@ -624,11 +630,12 @@ void TestEnterShowsTheFolderAndNeverAnswers() {
     Expect(save ? rig.chooser->ShowSave("a.csv", "", "")
                 : rig.chooser->ShowOpen("", ""));
     GoToText(rig, "/sub");
-    rig.Loop().Then([&rig] {
+    rig.Loop().Then([&rig, save] {
       Expect(LastRead(rig) == kHome + "/documents/sub");
       Expect(rig.answers.opens.empty() && rig.answers.saves.empty());
       Expect(ButtonWith(rig.Loop(), "sub") != 0);
-      Expect(FieldTexts(rig).size() <= 1);
+      Expect(FieldTexts(rig) == (save ? std::vector<std::string>{"a.csv"}
+                                      : std::vector<std::string>{}));
     });
     rig.RunWithNothingRejected();
   }
@@ -703,6 +710,92 @@ void TestTheLineGoesAtTheNextKey() {
   rig.RunWithNothingRejected();
 }
 
+// The list of the committed scene, or 0.
+solibre::display::NodeId ListNode(const Rig &rig) {
+  for (const solibre::display::NodeId id : Scene(rig).Ids()) {
+    if (std::holds_alternative<solibre::display::ListProps>(
+            Scene(rig).Find(id)->props)) {
+      return id;
+    }
+  }
+  return 0;
+}
+
+// The height of the list, as laid out in the window.
+double ListHeight(Rig &rig) {
+  const auto layout = rig.Worker().Laid(Scene(rig), SizeD{600, 440});
+  return BoxOf(layout, ListNode(rig)).height;
+}
+
+// Covers: file-libraries R6: a refusal's line sits between the list and the
+// buttons, makes the list one line shorter, and goes at a click in the list,
+// which also closes the field; the list gets its height back.
+void TestTheLineSitsBelowTheListAndShortensIt() {
+  Rig rig;
+  Expect(rig.chooser->ShowOpen("", ""));
+  double plain = 0;
+  rig.Loop().Then([&rig, &plain] { plain = ListHeight(rig); });
+  GoToText(rig, "x");
+  rig.Loop().Then([&rig, &plain] {
+    const auto layout = rig.Worker().Laid(Scene(rig), SizeD{600, 440});
+    const auto list = BoxOf(layout, ListNode(rig));
+    const auto line = BoxOf(layout, TextNodeStartingWith(rig, kNoFolderLine));
+    const auto open = BoxOf(layout, ButtonWith(rig.Loop(), "Open"));
+    Expect(line.y >= list.y + list.height);
+    Expect(line.y + line.height <= open.y);
+    Expect(list.height < plain);
+    ClickOn(rig, "sub");
+  });
+  Settle(rig, 100'000);
+  rig.Loop().Then([&rig, &plain] {
+    Expect(TextNodeStartingWith(rig, kNoFolderLine) == 0);
+    Expect(FieldTexts(rig).empty());
+    Expect(ListHeight(rig) == plain);
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: file-libraries R6: a path outside the home folder is refused with the
+// windows' own line.
+void TestAPathOutsideTheHomeFolderIsRefusedWithTheWindowsLine() {
+  Rig rig;
+  Expect(rig.chooser->ShowOpen("", ""));
+  GoToText(rig, "/etc", true);
+  rig.Loop().Then([&rig] {
+    Expect(TextNode(rig.Loop(),
+                    "Only folders in your home folder can be shown") != 0);
+    Expect(FieldTexts(rig).size() == 1);
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: file-libraries R6: a click on a row or on a sidebar button closes
+// Go to Folder's field and brings the path bar back, as in Files.
+void TestAClickOnARowOrASidebarButtonClosesTheField() {
+  for (const bool row : {true, false}) {
+    Rig rig;
+    Expect(rig.chooser->ShowOpen("", ""));
+    rig.Loop().Then([&rig] { PressGoTo(rig); });
+    Settle(rig, 100'000);
+    rig.Loop().Then([&rig, row] {
+      Expect(FieldTexts(rig).size() == 1);
+      if (row) {
+        ClickOn(rig, "sub");
+      } else {
+        ClickButton(rig, kWindow, SizeD{600, 440}, "Videos");
+      }
+    });
+    Settle(rig, 100'000);
+    rig.Loop().Then([&rig, row] {
+      Expect(FieldTexts(rig).empty());
+      Expect(ButtonWith(rig.Loop(), "Home") != 0);
+      // A row click selects, and a sidebar click shows another folder.
+      Expect((LastRead(rig) == kHome + "/documents") == row);
+    });
+    rig.RunWithNothingRejected();
+  }
+}
+
 // Covers: file-libraries R6: the windows show no folder at or below the Trash
 // by any route: Go to Folder refuses it with its line, and the `trash` row of
 // the `library` folder is left out.
@@ -729,10 +822,11 @@ void TestAHiddenFolderIsShownAndSavedInto() {
   GoToText(rig, "~/.notes", true);
   rig.Loop().Then([&rig] {
     Expect(TextNode(rig.Loop(), "a.csv") != 0);
-    // The window may be gone, if Enter pressed Save.
-    if (rig.Loop().Mirror().Committed(kWindow) != nullptr) {
-      ClickButton(rig, kWindow, SizeD{600, 440}, "Save");
-    }
+    Expect(TextNode(rig.Loop(), ".hidden.csv") == 0);
+    // Enter answered nothing: the window is still there.
+    Expect(rig.Loop().Mirror().Committed(kWindow) != nullptr);
+    Expect(rig.answers.saves.empty());
+    ClickButton(rig, kWindow, SizeD{600, 440}, "Save");
   });
   rig.RunWithNothingRejected();
   Expect(rig.answers.saves.size() == 1);
@@ -762,6 +856,21 @@ void TestSuperLeftAndRightStayTheNameFields() {
     Expect(LastRead(rig) == kHome + "/documents/sub");
   });
   rig.RunWithNothingRejected();
+
+  // The Open window has a step of history to go back to, and does not.
+  Rig open;
+  Expect(open.chooser->ShowOpen("", ""));
+  open.Loop().Then([&open] { ClickOn(open, "sub", 2); });
+  open.Loop().Then([&open] {
+    Expect(LastRead(open) == kHome + "/documents/sub");
+    solibre::toolkit::testing::FocusWindow(open, kWindow);
+    PressKey(open, kWindow, kSuperKey);
+    PressKey(open, kWindow, kLeftKey);
+    ReleaseKey(open, kSuperKey);
+  });
+  open.Loop().Then(
+      [&open] { Expect(LastRead(open) == kHome + "/documents/sub"); });
+  open.RunWithNothingRejected();
 }
 
 // Covers: file-libraries R5: with no pins port the sidebar shows no pinned
@@ -825,6 +934,9 @@ int main() {
   TestTheFieldOpensFromTheNameFieldAndFocusReturnsToIt();
   TestARefusalShowsItsLineAndEscapeClosesOnlyTheField();
   TestTheLineGoesAtTheNextKey();
+  TestTheLineSitsBelowTheListAndShortensIt();
+  TestAPathOutsideTheHomeFolderIsRefusedWithTheWindowsLine();
+  TestAClickOnARowOrASidebarButtonClosesTheField();
   TestNoFolderAtOrBelowTheTrashIsShown();
   TestAHiddenFolderIsShownAndSavedInto();
   TestSuperLeftAndRightStayTheNameFields();

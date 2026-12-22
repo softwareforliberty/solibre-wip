@@ -1,4 +1,5 @@
-// Covers: files-app R3, R4, R7, R9, R10, R11, R12, R19, R24, R28, R32, R45
+// Covers: files-app R3, R4, R7, R9, R10, R11, R12, R19, R24, R28, R32, R45;
+// file-libraries R18
 //
 // The state of each of Files' menu items from the facts about the target
 // window: which are enabled while their rule holds, and the two titles that
@@ -7,6 +8,8 @@
 #include "core/menu_state.h"
 
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
@@ -201,35 +204,35 @@ void TestBackAndForwardFollowTheHistoryEnds() {
   Expect(MenuStateOf(facts).forward);
 }
 
+// Covers: file-libraries R18: each command is the state of its own item and no
+// other: with only one item enabled, only its command is.
 void TestEnabledGivesTheStateOfEachCommandsItem() {
-  MenuFacts facts = Window();
-  facts.trash_holds = true;
-  facts.can_undo = true;
-  facts.can_add_pin = true;
-  facts.can_back = true;
-  const MenuState state = MenuStateOf(facts);
-
-  Expect(state.Enabled(Command::kNewWindow) == state.new_window);
-  Expect(state.Enabled(Command::kNewFolder) == state.new_folder);
-  Expect(state.Enabled(Command::kOpen) == state.open);
-  Expect(state.Enabled(Command::kCloseWindow) == state.close_window);
-  Expect(state.Enabled(Command::kProperties) == state.properties);
-  Expect(state.Enabled(Command::kRename) == state.rename);
-  Expect(state.Enabled(Command::kDuplicate) == state.duplicate);
-  Expect(state.Enabled(Command::kMoveToTrash) == state.move_to_trash);
-  Expect(state.Enabled(Command::kPutBack) == state.put_back);
-  Expect(state.Enabled(Command::kEmptyTrash) == state.empty_trash);
-  Expect(state.Enabled(Command::kAddToSidebar) == state.add_to_sidebar);
-  Expect(state.Enabled(Command::kRemoveFromSidebar) ==
-         state.remove_from_sidebar);
-  Expect(state.Enabled(Command::kUndo) == state.undo);
-  Expect(state.Enabled(Command::kToggleHidden) == state.toggle_hidden);
-  Expect(state.Enabled(Command::kFilter) == state.filter);
-  Expect(state.Enabled(Command::kBack) == state.back);
-  Expect(state.Enabled(Command::kForward) == state.forward);
-  Expect(state.Enabled(Command::kGoTo) == state.go_to);
-  Expect(state.Enabled(Command::kEmptyTrash));
-  Expect(!state.Enabled(Command::kForward));
+  const std::vector<std::pair<Command, bool MenuState::*>> items = {
+      {Command::kNewWindow, &MenuState::new_window},
+      {Command::kNewFolder, &MenuState::new_folder},
+      {Command::kOpen, &MenuState::open},
+      {Command::kCloseWindow, &MenuState::close_window},
+      {Command::kProperties, &MenuState::properties},
+      {Command::kRename, &MenuState::rename},
+      {Command::kDuplicate, &MenuState::duplicate},
+      {Command::kMoveToTrash, &MenuState::move_to_trash},
+      {Command::kPutBack, &MenuState::put_back},
+      {Command::kEmptyTrash, &MenuState::empty_trash},
+      {Command::kAddToSidebar, &MenuState::add_to_sidebar},
+      {Command::kRemoveFromSidebar, &MenuState::remove_from_sidebar},
+      {Command::kUndo, &MenuState::undo},
+      {Command::kToggleHidden, &MenuState::toggle_hidden},
+      {Command::kFilter, &MenuState::filter},
+      {Command::kBack, &MenuState::back},
+      {Command::kForward, &MenuState::forward},
+      {Command::kGoTo, &MenuState::go_to}};
+  for (const auto &[enabled, field] : items) {
+    MenuState state;
+    state.*field = true;
+    for (const auto &[command, unused] : items) {
+      Expect(state.Enabled(command) == (command == enabled));
+    }
+  }
 }
 
 }  // namespace

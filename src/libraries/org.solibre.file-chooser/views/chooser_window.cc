@@ -1,4 +1,6 @@
 #include "chooser_window.h"
+#include <solibre/file-operations/entry_names.h>
+#include <solibre/file-operations/path_text.h>
 #include <solibre/file-operations/places.h>
 #include <solibre/file-operations/ports.h>
 #include "messages.h"
@@ -48,22 +50,13 @@ constexpr toolkit::Size kWindowSize{600, 440};
 constexpr std::uint32_t kEscape = 0xff1b;
 // The place `documents` is the third of the sidebar (desktop R54).
 constexpr std::size_t kDocumentsPlace = 2;
-constexpr std::size_t kLongestName = 255;
 
 toolkit::Metric Role(const char *role) { return toolkit::Metric::Role(role); }
 
-// The folder of `path`, which is empty when it has no folder.
-std::string FolderOf(const std::string &path) {
-  const std::size_t slash = path.rfind('/');
-  return slash == std::string::npos ? std::string() : path.substr(0, slash);
-}
-
-// Whether Save is enabled for `name`: 1 to 255 bytes, not `.` or `..`, with no
-// `/`, and not starting with `.`.
+// Whether Save is enabled for `name`: a name the library accepts that doesn't
+// start with `.`.
 bool SaveEnabled(const std::string &name) {
-  return !name.empty() && name.size() <= kLongestName && name != "." &&
-         name != ".." && !name.starts_with('.') &&
-         name.find('/') == std::string::npos;
+  return !fileoperations::ShapeRule(name) && !name.starts_with('.');
 }
 
 // Makes `window`'s content a column with a card's padding and gap, its
@@ -109,7 +102,11 @@ class ChooserWindow final : public toolkit::FileChooser,
         home_(std::move(home)),
         browser_(fileoperations::PlacesOf(home_), source, selection_,
                  Reach::kWithoutTrash),
-        view_(application, browser_, selection_, {}, [this] { ClearLine(); }),
+        view_(application, browser_, selection_, {},
+              [this] {
+                ClearLine();
+                navigation_.CloseGoTo(Closing::kFocusLost);
+              }),
         bar_(application, browser_, [this] { view_.Refresh(); }),
         navigation_(application, browser_, bar_, source,
                     {.shown = [this] { view_.Refresh(); },
@@ -191,8 +188,8 @@ class ChooserWindow final : public toolkit::FileChooser,
     });
     view_.OnSelected([this] { UpdateAction(); });
     view_.OnShown([this] {
-      bar_.Refresh();
       navigation_.CloseGoTo(Closing::kFolderChanged);
+      bar_.Refresh();
     });
     ShowStart(folder, path);
     view_.Refresh();
@@ -357,8 +354,9 @@ class ChooserWindow final : public toolkit::FileChooser,
     if (!folder.empty() && browser_.ShowFolder(folder)) {
       return;
     }
-    const std::string folder_of = FolderOf(path);
-    if (folder_of.starts_with(home_ + '/') && browser_.ShowFolder(folder_of)) {
+    const std::string folder_of = fileoperations::Parent(path);
+    if (fileoperations::Below(folder_of, home_) &&
+        browser_.ShowFolder(folder_of)) {
       return;
     }
     static_cast<void>(browser_.ShowFolder(fileoperations::PlacePath(

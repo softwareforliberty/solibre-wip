@@ -213,8 +213,7 @@ void TestAPathAtOrBelowTheTrashIsRefusedWithoutTheTrashReach() {
   for (const char *text : {"~/library/trash", "~/library/trash/items",
                            "~/library/trash/items/f", "~/to-trash"}) {
     const auto without = GoTo(text, folders, kPlaces, Reach::kWithoutTrash);
-    Expect(!without.has_value());
-    Expect(without.error() == trash);
+    Expect(!without.has_value() && without.error() == trash);
     Expect(GoTo(text, folders, kPlaces, Reach::kWithTrash).has_value());
   }
   Expect(GoTo("~/library", folders, kPlaces, Reach::kWithoutTrash).has_value());

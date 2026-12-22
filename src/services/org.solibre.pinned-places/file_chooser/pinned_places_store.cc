@@ -16,7 +16,7 @@ namespace solibre::pinned_places {
 
 namespace {
 
-// The library's refusal as Files' own.
+// The pinned-places library's refusal as the file chooser's `PinRefusal`.
 std::expected<bool, filechooser::PinRefusal> Mapped(
     const std::expected<bool, Refusal> &answer) {
   if (answer.has_value()) {

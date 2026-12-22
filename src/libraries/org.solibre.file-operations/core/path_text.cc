@@ -52,4 +52,8 @@ bool AtOrBelow(std::string_view path, std::string_view folder) {
          (path.starts_with(folder) && path.at(folder.size()) == '/');
 }
 
+bool Below(std::string_view path, std::string_view folder) {
+  return path != folder && AtOrBelow(path, folder);
+}
+
 }  // namespace solibre::fileoperations

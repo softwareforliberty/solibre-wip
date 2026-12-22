@@ -38,6 +38,9 @@ class PathBar {
   [[nodiscard]] bool Build(toolkit::Container &container);
   /// Shows the browser's crumbs again. Never from a crumb's own handler.
   void Refresh();
+  /// Forgets the bar, for its container is emptied: `Refresh` does nothing
+  /// until the next `Build`.
+  void Detach() { bar_ = nullptr; }
 
  private:
   toolkit::Application *application_;
