@@ -381,12 +381,7 @@ check_links() {
   }
 }
 
-# The lines and includes that name another application's folder today, which
-# the batches that move the code onto the libraries end (file-libraries plan,
-# entries 2.3 to 5.2): a Makefile line by its variable's name, an include by
-# its file and a glob of its text. R20's lasting exception, the desktop's
-# render test naming Files' window_fakes.h, is not on these lists.
-readonly APP_REACH_LINES=''
+# R20's one exception: the desktop's render test names Files' window_fakes.h.
 readonly DESKTOP_VIEWS_TEST='src/services/org.solibre.desktop/tests/render/test_desktop_views.cc'
 
 # Prints the ids of the bundles of a kind, separated by spaces.
@@ -422,13 +417,11 @@ bundle_of_file() {
 }
 
 # Succeeds when an include of an app's folder, `<file>:<line>:<text>`, is one
-# R20 lets through: the desktop's render test names Files' window_fakes.h for
-# good, and the files the transitional list names, until their entries end it.
+# R20 lets through: the desktop's render test names Files' window_fakes.h.
 include_excused() {
   local file="${1%%:*}"
   case "${file}:$1" in
     "${DESKTOP_VIEWS_TEST}":*tests/render/window_fakes.h*) return 0 ;;
-    "${DESKTOP_VIEWS_TEST}":*tests/render/fakes.h*) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -453,13 +446,12 @@ app_include_problems() {
 }
 
 # Prints each Makefile line that names a folder or variable of an app that
-# isn't its own bundle's, but the lines R20 and the transitional list let
-# through.
+# isn't its own bundle's.
 app_makefile_problems() {
   local -a builds=()
   mapfile -t builds < <(files 'src/*/*/build.mk')
   awk -v mode=app -v "appids=$(bundle_ids_of applications)" \
-    -v "libids=$(bundle_ids_of libraries)" -v "excuse=${APP_REACH_LINES}" \
+    -v "libids=$(bundle_ids_of libraries)" -v 'excuse=' \
     -f "${BASH_SOURCE[0]%/*}/makefile-reach.awk" Makefile "${builds[@]}" \
     || true
 }

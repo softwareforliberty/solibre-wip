@@ -22,8 +22,9 @@
 #include <solibre/file-operations/ports.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
-#include "../../../../applications/org.solibre.files/tests/render/fakes.h"
 #include "../../../../applications/org.solibre.files/tests/render/window_fakes.h"
+#include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
+#include "../../../../libraries/org.solibre.file-operations/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
 #include "../../../org.solibre.display/tests/display-worker/core/fake_output.h"
 #include "../../../org.solibre.display/tests/render/reference.h"
@@ -764,22 +765,27 @@ Image FilesWindowAtScaleTwo() {
   const std::string bundle = "/system/current/applications/files.app";
   solibre::toolkit::testing::Joined joined(
       StageOptions{kScaleTwo, false, bundle, kScreenWidth, kScreenHeight});
-  solibre::files::testing::AddKindIcon(joined.loop->IconFiles(), "folder");
-  solibre::files::testing::AddKindIcon(joined.loop->IconFiles(), "document");
+  solibre::filechooser::testing::AddKindIcon(joined.loop->IconFiles(),
+                                             "folder");
+  solibre::filechooser::testing::AddKindIcon(joined.loop->IconFiles(),
+                                             "document");
   joined.loop->WhenIdle([&joined] { return joined.stage.Settle(); });
-  solibre::files::testing::FakeFolders folders;
-  solibre::files::testing::FakeClock clock;
+  solibre::filechooser::testing::FakeFolders folders;
+  solibre::fileoperations::fakes::Clock clock;
+  // Files' tests start the steady time a second in, as the Files window's
+  // first click expects.
+  clock.steady = 1000;
   std::vector<Entry> entries;
   for (const char *name : {"desktop", "documents", "music", "pictures"}) {
-    entries.push_back(solibre::files::testing::Folder(name));
+    entries.push_back(solibre::filechooser::testing::Folder(name));
   }
-  entries.push_back(solibre::files::testing::Document("notes.txt", 1500));
-  folders.Set(solibre::files::testing::kHome, std::move(entries));
+  entries.push_back(solibre::filechooser::testing::Document("notes.txt", 1500));
+  folders.Set(solibre::filechooser::testing::kHome, std::move(entries));
   const solibre::files::testing::WindowKit kit(folders, clock);
   solibre::files::testing::KeepingOwner owner;
-  FilesWindow window(
-      joined.application, kit.services, owner, 1,
-      solibre::files::WindowRecord{.folder = solibre::files::testing::kHome});
+  FilesWindow window(joined.application, kit.services, owner, 1,
+                     solibre::files::WindowRecord{
+                         .folder = solibre::filechooser::testing::kHome});
   Expect(window.Open());
   Expect(joined.Run() == 1);
   return joined.stage.Drawn(joined.loop->Mirror().Committed(1)->tree,
