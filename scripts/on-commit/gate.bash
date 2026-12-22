@@ -548,7 +548,8 @@ check_rules() {
     "${FILE_OPERATIONS_DIR}/*.h")
   foreign_files=("${toolkit_files[@]}" "${demo_files[@]}"
     "${desktop_files[@]}" "${files_app_files[@]}" "${text_editor_files[@]}"
-    "${system_settings_files[@]}" "${spreadsheet_files[@]}")
+    "${system_settings_files[@]}" "${spreadsheet_files[@]}"
+    "${fo_files[@]}" "${fc_files[@]}")
   # The apps' sources and the tests of them (the sources of the tests only).
   mapfile -t app_files < <(files "${DEMO_DIR}/tests/*.cc" \
     "${DEMO_DIR}/tests/*.h" "${DESKTOP_DIR}/tests/*.cc" \
@@ -676,7 +677,8 @@ check_rules() {
     "${common_files[@]}" "${display_files[@]}" "${worker_files[@]}"
     "${client_files[@]}" "${toolkit_files[@]}" "${desktop_files[@]}"
     "${files_app_files[@]}" "${text_editor_files[@]}"
-    "${system_settings_files[@]}" "${spreadsheet_files[@]}")
+    "${system_settings_files[@]}" "${spreadsheet_files[@]}"
+    "${fo_files[@]}" "${fc_files[@]}")
   host_check 'each program names only its own interfaces' \
     scripts/on-commit/1-rules/lib/check-lines.sh program-protocol "${protocol_files[@]}"
   host_check 'only the worker'"'"'s and device helper'"'"'s sandbox files include the sandbox header' \

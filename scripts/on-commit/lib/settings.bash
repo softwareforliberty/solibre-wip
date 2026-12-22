@@ -69,8 +69,8 @@ bundle_dir KIT_DIR org.solibre.service-kit
 bundle_dir PINNED_DIR org.solibre.pinned-places
 # The toolkit's bundle and the apps': the toolkit's public headers are in
 # include/, and its layers core/, api/ and sys/; an app's core is core/, and
-# the desktop's, Files' and Text Editor's also have sys/. Files' folder list
-# is its browse/ (with its own core/ and sys/), which Text Editor also names.
+# the desktop's, Files' and Text Editor's also have sys/. The folder list is the
+# file-chooser library (file-libraries), which the apps name through its headers.
 bundle_dir TOOLKIT_DIR org.solibre.toolkit
 bundle_dir DEMO_DIR org.solibre.demo
 bundle_dir DESKTOP_DIR org.solibre.desktop

@@ -456,7 +456,8 @@ developer through `make run` and `make smoke-test`.
   (source: research/rsvg-convert.md).
 - **R45:** The icons are original SVGs drawn for this task: the desktop's
   `app`, Files' `files`, `folder` and `document`, and the demo's `demo`
-  (Now: toolkit-parts R29: `app` is the toolkit's, in its bundle).
+  (Now: toolkit-parts R29: `app` is the toolkit's, in its bundle; Now:
+  file-libraries R30: `folder` and `document` are the default icon theme's).
   They hold no text, so their rasters don't depend on the host's fonts
   (source: research/rsvg-convert.md).
 - **R71:** No check needs the build's icon rasters to be the same bytes on
@@ -907,6 +908,8 @@ document's path to the core, and Files' folder list is the `browse/`
 library, its `FolderView` the sidebar and the column beside it, which Text
 Editor's Save and Open windows show too; the window is the toolbar and the
 title around it.
+Now: file-libraries R8, R9: that folder list is the file-chooser library's,
+and Files' `browse/` folder is gone.
 
 ### Toolkit API
 

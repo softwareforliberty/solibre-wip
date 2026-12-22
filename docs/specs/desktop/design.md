@@ -1147,6 +1147,8 @@ fail on a planted breach, before the code it covers.
   Now: files-app: the check reads the Makefile's links, as `library
   visibility` does, since no `edition_image.bats` or audit check read the
   built programs.
+  Now: file-libraries R22: an app also links the file-operations and
+  file-chooser libraries, which `app-links` lets through.
 - **The helpers stay small** (Q6): `helper sizes` at 2,000, unchanged.
 - **No path literal:** the opengrep rule covers `<DT>` and `<F>`.
 - Outside each component, code and the component's tests use only its
@@ -1230,3 +1232,4 @@ fail on a planted breach, before the code it covers.
 | 2026-12-07 | Boundary rules (`app-include`) | `Now: text-editor` (design, Boundary rules): Text Editor is checked as Files is, and Text Editor's and Files' files and tests may name Files' `browse/` entry headers (`browse/sys/folders.h` from `sys/`, `main.cc` and tests only), a standing rule, not a named breach | text-editor design-1 project-docs-reviewer 2 |
 | 2026-12-14 | Boundary rules (Links) | The rule is the gate check `app-links` over the links the Makefile declares, with a breach patch; the named audit and `edition_image.bats` did not exist | files-app build 6: no check enforced the rule. |
 | 2026-12-15 | Boundary rules (`app-include`) | `Now: spreadsheet` (design, Boundary rules): the rule also runs over Spreadsheet's bundle, whose own list (`spreadsheet_allowed`) lets its core name standard headers and its own, its views the toolkit's public API and its `core/`, only `file_chooser` and `main.cc` Files' `browse/` entry headers, and its tests Files' ports header; only `tests/grid-loop/` names the worker's `core/grid_editor.h` | spreadsheet R44 (build batch 6). |
+| 2026-12-22 | Boundary rules (Links) | A `Now: file-libraries R22` line: an app also links the file-operations and file-chooser libraries | file-libraries R22 (build batch 5, entry 5.4) |

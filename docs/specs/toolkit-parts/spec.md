@@ -50,6 +50,13 @@ the demo showing every new part. App authors are the toolkit's users.
 - Renaming the toolkit's existing `Colour` calls; new calls say `color`.
 - Image Editor.
 
+  Now: file-libraries R8, R9, R5: Files' `browse/` folder is gone. Its code is
+  the file-operations and file-chooser libraries
+  (`src/libraries/org.solibre.file-operations/` and
+  `src/libraries/org.solibre.file-chooser/`), which Files, Text Editor and
+  Spreadsheet name through entry-point headers only; read each `browse/` below
+  as that library.
+
 ## Definitions
 
 Glossary terms are as `GLOSSARY.md` says, with this task's additions: Panel
@@ -1095,3 +1102,4 @@ None.
 | 2026-12-18 | Assumptions | The socket drains what the worker sent before it closes (the boot 2 flake's cause and fix) | boot 2 `frame time at scale 2` failed 1 run in 12 |
 | 2026-12-19 | R26, Assumptions | R26's refusals name a widget in a hidden box and a window closing in the turn; a show whose owner closes or whose anchor goes in the turn is answered none and never sent | bug-reviewer, spec-reviewer (rebuild-2), unattended |
 | 2026-12-20 | R17 | `Watch` also takes a borrowed `int` descriptor | config R9, ADR 0028 |
+| 2026-12-22 | Out of scope, R9, R62 | A `Now: file-libraries R8, R9, R5` line: Files' `browse/` is the file-operations and file-chooser libraries | file-libraries R27 (build batch 5, entry 5.4) |

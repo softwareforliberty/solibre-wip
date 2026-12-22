@@ -1,0 +1,10 @@
+Rule: The file-chooser library names no protocol header
+Fails with: ==> each program names only its own interfaces failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/libraries/org.solibre.file-chooser/views/breach_protocol.h b/src/libraries/org.solibre.file-chooser/views/breach_protocol.h
+new file mode 100644
+index 00000000..02bfa7cd
+--- /dev/null
++++ b/src/libraries/org.solibre.file-chooser/views/breach_protocol.h
+@@ -0,0 +1 @@
++#include "protocol/app.h"

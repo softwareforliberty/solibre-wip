@@ -508,6 +508,13 @@ finding:
 - **Entry points:** as now; `browse/` entry headers keep their names for
   `<TE>` and `<SP>`.
 
+  Now: file-libraries R8, R9, R5: Files' `browse/` folder is gone. Its code is
+  the file-operations and file-chooser libraries
+  (`src/libraries/org.solibre.file-operations/` and
+  `src/libraries/org.solibre.file-chooser/`), which Files, Text Editor and
+  Spreadsheet name through entry-point headers only; read each `browse/` below
+  as that library.
+
 ### Desktop: `<DT>/`
 
 - **Job:** R27 to R30, R34, R36's desktop side, R32's item.
@@ -913,3 +920,4 @@ and seen to fail on a planted breach, before the code it covers.
 | 2026-12-18 | Toolkit, Files, Desktop, Boundary rules | Recorded what was built: no `panel_window.h`; Files' `sys/descriptors.h` stays for the folder walk; `AppUndo` keeps a private stack of limit 1; the desktop's `menu_view` stays as the limits' adapter; the `cross-tests` rule is a boundary | architecture-reviewer (rebuild-1) |
 | 2026-12-18 | Toolkit, Files, System Settings, Desktop | `RunApplication` also runs Files, System Settings and the desktop (its `made` noun), so no app keeps the connect, start and failure lines | architecture-reviewer (rebuild-1) |
 | 2026-12-20 | Toolkit | `Application::Watch(int, handler)` borrows a descriptor; the `OwnedFd` form calls it | config R9, ADR 0028 |
+| 2026-12-22 | Files, Text Editor, Boundary rules | A `Now: file-libraries R8, R9, R5` line: Files' `browse/` is the file-operations and file-chooser libraries | file-libraries R27 (build batch 5, entry 5.4) |

@@ -98,6 +98,13 @@ Files' sidebar and list, so Files' `Listing`, `Browser`, places, names and
 move to `<F>/browse/`, a set of objects that Files and Text Editor both
 link. Text Editor names only its entry headers.
 
+Now: file-libraries R8, R9: Files' `browse/` folder is gone. Its code is the
+file-operations and file-chooser libraries
+(`src/libraries/org.solibre.file-operations/` and
+`src/libraries/org.solibre.file-chooser/`), which Files, Text Editor and
+Spreadsheet name through entry-point headers only; read each `browse/` below
+as that library.
+
 Unattended decisions, each with what wasn't chosen:
 
 - **Kept edits in groups.** `AreaEdits` coalesces only the edits kept since

@@ -49,6 +49,13 @@ Alternatives considered:
   `config.h`, which only the Config edges may; it takes the descriptor and
   a dispatch callable instead.
 
+  Now: file-libraries R8, R9: Files' `browse/` folder is gone. Its code is the
+  file-operations and file-chooser libraries
+  (`src/libraries/org.solibre.file-operations/` and
+  `src/libraries/org.solibre.file-chooser/`), which Files, Text Editor and
+  Spreadsheet name through entry-point headers only; read each `browse/` below
+  as that library.
+
 ## Components
 
 ### Config library (`src/services/org.solibre.config/`)
@@ -383,3 +390,4 @@ In `scripts/on-commit/1-rules/lib/check-lines.sh`, each with a breach in
 | 2026-12-20 | Kind of software | "desktop apps" | Glossary's App entry (design-1 project-docs-reviewer 4) |
 | 2026-12-21 | Ports | `kFilesApp` is gone (pinned-folders R50) | pinned-folders build 1 |
 | 2026-12-21 | Config edges, Boundary rules | `Now:` lines for pinned-folders R41: `ConfigPins` is deleted, `files-config-include` allows `config.h` in `windows_config.cc` alone, and its breaches use `windows_config.cc` and `pinned_places_store.h` | pinned-folders build 3 (R47) |
+| 2026-12-22 | The helper, Config edges, Ports, Boundary rules | A `Now: file-libraries R8, R9` line: Files' `browse/` is the file-operations and file-chooser libraries | file-libraries R27 (build batch 5, entry 5.4) |

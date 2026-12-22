@@ -17,6 +17,13 @@
 `src/libraries/org.solibre.toolkit`, `<D>` `src/services/org.solibre.display`,
 `<W>` its `display-worker/`, `<CF>` `src/services/org.solibre.config`.
 
+Now: file-libraries R8, R9, R3, R12: Files' `browse/` folder is gone. Its code
+is the file-operations and file-chooser libraries
+(`src/libraries/org.solibre.file-operations/` and
+`src/libraries/org.solibre.file-chooser/`), which Files, Text Editor and
+Spreadsheet name through entry-point headers only; read each `browse/` below
+as that library.
+
 ## Approach
 
 **Three pure layers, three edges.** `<B>/core` (shared with Text Editor)
@@ -671,3 +678,4 @@ rules stand. Each new or widened rule gets a breach patch in
 | 2026-12-20 | Folder list edge, Files edge, Boundary rules | `ConfigDriver` goes: `ConfigPins` and `ConfigWindows` hold a `Config<T>` from `OpenOrInMemory`, with `AwaitSynced`, and `files-config-include` names the two edges alone | config R7, R11, R12, R17. |
 | 2026-12-20 | Files views, Text Editor | The pump goes: `RunFiles` and `RunTextEditor` watch the configs' descriptors on the toolkit's loop with `ConfigWatches` | config R8, R9, R10. |
 | 2026-12-21 | Folder list edge, Files core, Text Editor | `Now:` lines for pinned-folders R36 to R41: `ConfigPins` and `pins_config` give way to `PinnedPlacesStore`, and Text Editor links `libpinnedplaces.a` | pinned-folders build 3 (R47) |
+| 2026-12-22 | Folder list, Files core, Bundle files and icons, Build | A `Now: file-libraries R8, R9, R3, R12` line: Files' `browse/` is the file-operations and file-chooser libraries | file-libraries R27 (build batch 5, entry 5.4) |

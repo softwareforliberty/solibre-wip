@@ -156,6 +156,13 @@ Save and Open windows come through the `FileChoosers` port: Spreadsheet's
 Spreadsheet as Text Editor's `file_dialog` is, until
 `org.solibre.file-chooser` fills it for every app.
 
+Now: file-libraries R8, R9: Files' `browse/` folder is gone. Its code is the
+file-operations and file-chooser libraries
+(`src/libraries/org.solibre.file-operations/` and
+`src/libraries/org.solibre.file-chooser/`), which Files, Text Editor and
+Spreadsheet name through entry-point headers only; read each `browse/` below
+as that library.
+
 Unattended decisions, each with what wasn't chosen:
 
 - **A commit says whether it follows the input.** `OnCommit` gives a

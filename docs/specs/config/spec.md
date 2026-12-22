@@ -52,6 +52,13 @@ Files and Text Editor users, and the library's own tests and probe.
   Files and Text Editor no longer open Files' `sidebar` config; the pinned
   folders update live in both.
 
+  Now: file-libraries R8, R9: Files' `browse/` folder is gone. Its code is the
+  file-operations and file-chooser libraries
+  (`src/libraries/org.solibre.file-operations/` and
+  `src/libraries/org.solibre.file-chooser/`), which Files, Text Editor and
+  Spreadsheet name through entry-point headers only; read each `browse/` below
+  as that library.
+
 ## Definitions
 
 - **Config:** one open config, as config-service's Definitions say.
@@ -321,3 +328,4 @@ None.
 | 2026-12-20 | Q4 | Names `test_stored_variant.cc`'s refused-open case, whose `Store` is now kept in memory, as an exception | R4's In-memory Config keeps Edits, so that assertion changes with R33 (rebuild-1 spec-reviewer 5) |
 | 2026-12-21 | R12, R17 | `Now:` lines for pinned-folders R50: `kFilesApp` is gone and a config open names its own bundle's app id | pinned-folders build 1 (R47) |
 | 2026-12-21 | Out of scope, Definitions, R8, R10, R11, R12, R20, Messages | `Now:` lines for pinned-folders R36 to R41: the pins move to the pinned-places service, `ConfigPins` and the `sidebar` config are deleted, and both apps watch a Pins client named `pinned-places` | pinned-folders build 3 (R47) |
+| 2026-12-22 | Summary, R12 | A `Now: file-libraries R8, R9` line: Files' `browse/` is the file-operations and file-chooser libraries | file-libraries R27 (build batch 5, entry 5.4) |

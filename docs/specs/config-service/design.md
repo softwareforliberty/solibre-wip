@@ -394,6 +394,13 @@ root: `"core/…"`, `"file/…"`, `"service/core/…"`, `"service/sys/…"`,
       server would lose the writes it hadn't read yet.
     - It uses the monotonic clock.
 
+  Now: file-libraries R8, R9: Files' `browse/` folder is gone. Its code is the
+  file-operations and file-chooser libraries
+  (`src/libraries/org.solibre.file-operations/` and
+  `src/libraries/org.solibre.file-chooser/`), which Files, Text Editor and
+  Spreadsheet name through entry-point headers only; read each `browse/` below
+  as that library.
+
 ### Server core: `<C>/service/core/` (pure)
 
 - **Job:** every decision the server makes: R21, R23 to R48 and R76's
@@ -1484,3 +1491,4 @@ whose name has a folder.
 | 2026-12-20 | Library | `Config<T>::AwaitSynced`, `Config<T>::OpenOrInMemory`, `Session::Block` and an engine-less `Session::Impl` for the In-memory Config; `Engine::Block` | config R1 to R4 |
 | 2026-12-20 | Library | `config_watch.h` joins `config.h` as a public header | config R20 |
 | 2026-12-21 | Server core: `access.h`, `Configs` | `AccessPolicy`'s `display_uid` and `display_bundle` become `systems`, a list of `SystemIdentity`, and `exempt` covers `pinned-places` | pinned-folders R40 |
+| 2026-12-22 | Library, Boundary rules | A `Now: file-libraries R8, R9` line: Files' `browse/` is the file-operations and file-chooser libraries | file-libraries R27 (build batch 5, entry 5.4) |
