@@ -15,6 +15,7 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../../tests/support/cxx/pipe.h"
 #include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.file-operations/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/api/harness.h"
@@ -24,7 +25,6 @@
 #include "config_watch.h"
 #include "fakes.h"
 #include "files_main.h"
-#include "pipe.h"
 #include "protocol/app.h"
 #include "solibre/toolkit/application.h"
 
@@ -40,8 +40,8 @@ using solibre::fileoperations::PlacesOf;
 using solibre::files::Ports;
 using solibre::files::RunFiles;
 using solibre::files::testing::FakeClock;
-using solibre::files::testing::Pipe;
 using solibre::testing::Expect;
+using solibre::testing::Pipe;
 using solibre::toolkit::Application;
 using solibre::toolkit::testing::
     ExpectOpensItsWindowAndSaysNothingWhenTheConnectionEndsInOrder;

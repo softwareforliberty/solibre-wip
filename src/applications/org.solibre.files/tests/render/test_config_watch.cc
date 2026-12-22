@@ -15,10 +15,10 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../../tests/support/cxx/pipe.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/api/harness.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/api/in_turns.h"
 #include "config_watch.h"
-#include "pipe.h"
 #include "solibre/toolkit/application.h"
 #include "solibre/toolkit/error.h"
 // jscpd:ignore-end
@@ -27,8 +27,8 @@ namespace {
 
 using solibre::config::ConfigWatches;
 using solibre::config::WatchedConfig;
-using solibre::files::testing::Pipe;
 using solibre::testing::Expect;
+using solibre::testing::Pipe;
 using solibre::toolkit::Application;
 using solibre::toolkit::Error;
 using solibre::toolkit::testing::Harness;

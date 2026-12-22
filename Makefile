@@ -674,14 +674,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # A kind whose sources name their layers as <layer>/<file>.h also takes the
     # folder of its program, which those includes start from.
     CXX_INCLUDES_config-file  := -I$(KDL_SRC_DIR)
-    # Files' system layer names its pure layer's files from Files' folder, and
-    # the folder list's headers as browse/..., as the pure layer does; it opens
-    # the config library for the remembered windows.
+    # Files' system layer names its pure layer's files from Files' folder; it
+    # opens the config library for the remembered windows.
     # The config library's folder comes first: its core/ names files Files' core/
     # names too (core/names.h), which only the config's own are meant.
     CXX_INCLUDES_files-sys    := -I$(CONFIG_SRC_DIR) -I$(FILES_SRC_DIR) \
-        -I$(FILES_SRC_DIR)/browse -I$(KDL_SRC_DIR) \
-        -I$(TOOLKIT_SRC_DIR)/include $(FILE_OPERATIONS_INCLUDES) \
+        -I$(KDL_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include $(FILE_OPERATIONS_INCLUDES) \
         $(FILE_CHOOSER_INCLUDES) -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"'
     CXX_LIBS_files-sys        = $(FILE_CHOOSER_NATIVE_LIBS)
     CXX_DEPS_files-sys        = $(FILE_CHOOSER_NATIVE_DEPS)
@@ -893,8 +891,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_INCLUDES_desktop-render = $(CXX_INCLUDES_demo-render) -I$(FILES_SRC_DIR) \
         -I$(CONFIG_SRC_DIR) $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES)
     CXX_ALSO_desktop-render   = $(DESKTOP_VIEW_SOURCES) $(FILES_VIEW_SOURCES) \
-        $(FILES_BROWSE_SOURCES) $(wildcard $(FILES_SRC_DIR)/core/*.cc) \
-        $(CXX_ALSO_RENDER)
+        $(wildcard $(FILES_SRC_DIR)/core/*.cc) $(CXX_ALSO_RENDER)
     CXX_LIBS_desktop-render   = $(CXX_LIBS_demo-render) $(FILE_CHOOSER_NATIVE_LIBS)
     CXX_DEPS_desktop-render   = $(CXX_DEPS_demo-render) $(FILE_CHOOSER_NATIVE_DEPS)
     # The file-chooser library's views, over the same, with the toolkit's test
@@ -909,8 +906,6 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(FILE_OPERATIONS_NATIVE_LIBS)
     CXX_DEPS_file-chooser-render = $(CXX_DEPS_demo-render) \
         $(FILE_OPERATIONS_NATIVE_STAMP)
-    # Files' folder list, which Files and the desktop's render tests link.
-    FILES_BROWSE_SOURCES      = $(wildcard $(FILES_SRC_DIR)/browse/*.cc)
     # Files' views and its run, over the same.
     FILES_VIEW_SOURCES        = $(addprefix $(FILES_SRC_DIR)/,files_main.cc \
         files_window.cc files_menus.cc \
@@ -918,38 +913,34 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_INCLUDES_files-render = $(CXX_INCLUDES_demo-render) \
         -I$(TOOLKIT_SRC_DIR)/tests -I$(TOOLKIT_SRC_DIR)/tests/api \
         -I$(CONFIG_SRC_DIR) $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES)
-    CXX_ALSO_files-render     = $(FILES_VIEW_SOURCES) $(FILES_BROWSE_SOURCES) \
-        $(CXX_ALSO_RENDER)
+    CXX_ALSO_files-render     = $(FILES_VIEW_SOURCES) $(CXX_ALSO_RENDER)
     CXX_LIBS_files-render     = $(CXX_LIBS_demo-render) $(FILE_CHOOSER_NATIVE_LIBS)
     CXX_DEPS_files-render     = $(CXX_DEPS_demo-render) $(FILE_CHOOSER_NATIVE_DEPS)
     # Text Editor's views and its run (not its main.cc) and its pure layer, over
-    # the same, with Files' folder list that its Save and Open windows show.
+    # the same; its Save and Open windows are the file-chooser library's.
     TEXT_EDITOR_VIEW_SOURCES  = $(filter-out %/main.cc,$(wildcard \
         $(TEXT_EDITOR_SRC_DIR)/*.cc))
     CXX_LAYERS_text-editor-render := core
     CXX_TESTS_text-editor-render := $(TEXT_EDITOR_SRC_DIR)/tests/render
     CXX_INCLUDES_text-editor-render = $(CXX_INCLUDES_demo-render) \
-        -I$(FILES_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/tests \
-        -I$(TOOLKIT_SRC_DIR)/tests/api -I$(FILES_SRC_DIR)/tests/render \
+        -I$(TOOLKIT_SRC_DIR)/tests \
+        -I$(TOOLKIT_SRC_DIR)/tests/api \
         -I$(DISPLAY_SRC_DIR)/tests/render -I$(CONFIG_SRC_DIR) \
         $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES)
-    CXX_ALSO_text-editor-render = $(TEXT_EDITOR_VIEW_SOURCES) \
-        $(FILES_BROWSE_SOURCES) $(CXX_ALSO_RENDER)
+    CXX_ALSO_text-editor-render = $(TEXT_EDITOR_VIEW_SOURCES) $(CXX_ALSO_RENDER)
     CXX_LIBS_text-editor-render = $(CXX_LIBS_demo-render) $(FILE_CHOOSER_NATIVE_LIBS)
     CXX_DEPS_text-editor-render = $(CXX_DEPS_demo-render) $(FILE_CHOOSER_NATIVE_DEPS)
-    # Spreadsheet's views and its run (not its main.cc) over the same, with
-    # Files' folder list that its Save and Open windows show, and the toolkit's
-    # test helpers, which its tests name without a folder.
+    # Spreadsheet's views and its run (not its main.cc) over the same, with the
+    # toolkit's test helpers, which its tests name without a folder.
     SPREADSHEET_VIEW_SOURCES  = $(filter-out %/main.cc,$(wildcard \
         $(SPREADSHEET_SRC_DIR)/*.cc))
     CXX_INCLUDES_spreadsheet-render = $(CXX_INCLUDES_demo-render) \
-        -I$(FILES_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/tests \
-        -I$(TOOLKIT_SRC_DIR)/tests/api -I$(FILES_SRC_DIR)/tests/render \
+        -I$(TOOLKIT_SRC_DIR)/tests \
+        -I$(TOOLKIT_SRC_DIR)/tests/api \
         -I$(DISPLAY_SRC_DIR)/tests/render \
         -I$(SPREADSHEET_SRC_DIR)/tests/core $(FILE_OPERATIONS_INCLUDES) \
         $(FILE_CHOOSER_INCLUDES)
-    CXX_ALSO_spreadsheet-render = $(SPREADSHEET_VIEW_SOURCES) \
-        $(FILES_BROWSE_SOURCES) $(CXX_ALSO_RENDER)
+    CXX_ALSO_spreadsheet-render = $(SPREADSHEET_VIEW_SOURCES) $(CXX_ALSO_RENDER)
     CXX_LIBS_spreadsheet-render = $(CXX_LIBS_demo-render) $(FILE_CHOOSER_NATIVE_LIBS)
     CXX_DEPS_spreadsheet-render = $(CXX_DEPS_demo-render) $(FILE_CHOOSER_NATIVE_DEPS)
     # The worker's grid editor against Spreadsheet's session, which names the
@@ -1243,8 +1234,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         properties_window.cc app_undo.cc)
     TEST_SUBJECT_files-render/test_turn_log := \
         $(FILES_SRC_DIR)/turn_log.cc
-    TEST_SUBJECT_files-render/test_folder_chooser := \
-        $(FILES_SRC_DIR)/browse/folder_chooser.cc
+    TEST_SUBJECT_file-chooser-render/test_folder_chooser := \
+        $(addprefix $(FILE_CHOOSER_SRC_DIR)/views/,chooser_window.cc \
+        folder_chooser.cc)
     TEST_SUBJECT_files-render/test_run_files := \
         $(FILES_SRC_DIR)/run_files.cc
     TEST_SUBJECT_text-editor-render/test_text_document := \
@@ -1731,7 +1723,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         desktop-render/test_desktop_views \
         files-render/test_files_window files-render/test_files_main \
         text-editor-render/test_text_document \
-        files-render/test_folder_chooser \
+        file-chooser-render/test_folder_chooser \
         system-settings-render/test_settings_reference \
         spreadsheet-render/test_sheet_reference
 
@@ -4849,9 +4841,9 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     FILES_LINKS       := $(TOOLKIT_BUNDLE) $(FILE_OPERATIONS_BUNDLE) \
         $(FILE_CHOOSER_BUNDLE) $(LIBCXX_BUNDLE)
     FILES_SOURCES     := $(wildcard $(FILES_SRC_DIR)/*.cc $(FILES_SRC_DIR)/core/*.cc \
-        $(FILES_SRC_DIR)/browse/*.cc $(FILES_SRC_DIR)/sys/*.cc)
+        $(FILES_SRC_DIR)/sys/*.cc)
     FILES_OBJECTS     := $(patsubst $(FILES_SRC_DIR)/%.cc,$(FILES_WORK)/%.key,$(FILES_SOURCES))
-    FILES_CXXFLAGS    := -I$(FILES_SRC_DIR) -I$(FILES_SRC_DIR)/browse -I$(TOOLKIT_SRC_DIR)/include \
+    FILES_CXXFLAGS    := -I$(FILES_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include \
         $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) \
         -I$(CONFIG_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) \
         -I$(PINNED_PLACES_SRC_DIR) -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"' \
@@ -4895,9 +4887,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
 
     # ── Text Editor (text-editor R18, R31, R32) ───────────────────────────────
     # An app of the built-in application bundle, built as Files is, linked to the
-    # toolkit by its bundle folder. It also links the objects of Files' folder
-    # list (browse/), which Files compiles, so an edit of the toolkit relinks it
-    # and an edit of neither rebuilds none of it.
+    # toolkit by its bundle folder.
     TEXT_EDITOR_WORK     := $(OBJ)/text-editor
     TEXT_EDITOR_COMMAND  := text-editor
     TEXT_EDITOR_FILE     := $(BUNDLES)/$(TEXT_EDITOR_BUNDLE)/$(TEXT_EDITOR_COMMAND)
@@ -4908,11 +4898,9 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     TEXT_EDITOR_SOURCES  := $(wildcard $(TEXT_EDITOR_SRC_DIR)/*.cc \
         $(TEXT_EDITOR_SRC_DIR)/core/*.cc)
     TEXT_EDITOR_OBJECTS  := $(patsubst $(TEXT_EDITOR_SRC_DIR)/%.cc,$(TEXT_EDITOR_WORK)/%.key,\
-        $(TEXT_EDITOR_SOURCES)) \
-        $(patsubst $(FILES_SRC_DIR)/%.cc,$(FILES_WORK)/%.key,$(wildcard \
-        $(FILES_SRC_DIR)/browse/*.cc))
-    TEXT_EDITOR_CXXFLAGS := -I$(TEXT_EDITOR_SRC_DIR) -I$(FILES_SRC_DIR) \
-        -I$(FILES_SRC_DIR)/browse -I$(TOOLKIT_SRC_DIR)/include \
+        $(TEXT_EDITOR_SOURCES))
+    TEXT_EDITOR_CXXFLAGS := -I$(TEXT_EDITOR_SRC_DIR) \
+        -I$(TOOLKIT_SRC_DIR)/include \
         $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) \
         -I$(CONFIG_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) \
         -I$(PINNED_PLACES_SRC_DIR) -I$(OBJ)/include
@@ -4955,9 +4943,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
 
     # ── Spreadsheet (spreadsheet R25, R43, Q4) ───────────────────────────────
     # An app of the built-in application bundle, built as Text Editor is, linked
-    # to the toolkit by its bundle folder. It also links the objects of Files'
-    # folder list (browse/), which Files compiles, so an edit of the toolkit
-    # relinks it and an edit of neither rebuilds none of it.
+    # to the toolkit by its bundle folder.
     SPREADSHEET_WORK     := $(OBJ)/spreadsheet
     SPREADSHEET_COMMAND  := spreadsheet
     SPREADSHEET_FILE     := $(BUNDLES)/$(SPREADSHEET_BUNDLE)/$(SPREADSHEET_COMMAND)
@@ -4970,11 +4956,9 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     # Spreadsheet shows no pins (pinned-folders R41), so it links no client
     # library.
     SPREADSHEET_OBJECTS  := $(patsubst $(SPREADSHEET_SRC_DIR)/%.cc,$(SPREADSHEET_WORK)/%.key,\
-        $(SPREADSHEET_SOURCES)) \
-        $(patsubst $(FILES_SRC_DIR)/%.cc,$(FILES_WORK)/%.key,$(wildcard \
-        $(FILES_SRC_DIR)/browse/*.cc))
-    SPREADSHEET_CXXFLAGS := -I$(SPREADSHEET_SRC_DIR) -I$(FILES_SRC_DIR) \
-        -I$(FILES_SRC_DIR)/browse -I$(TOOLKIT_SRC_DIR)/include \
+        $(SPREADSHEET_SOURCES))
+    SPREADSHEET_CXXFLAGS := -I$(SPREADSHEET_SRC_DIR) \
+        -I$(TOOLKIT_SRC_DIR)/include \
         $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) -I$(OBJ)/include
     SPREADSHEET_FLAGS_FILE := $(OBJ)/spreadsheet-flags
     SPREADSHEET_LINK_LIBS ?= -nostdlib++ -lc++

@@ -9,8 +9,8 @@
 
 #include <solibre/toolkit/memory.h>
 
-#include "document_app_rig.h"
-#include "fakes.h"
+#include "../../../../libraries/org.solibre.file-chooser/tests/support/chooser_rig.h"
+#include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
 #include "run_spreadsheet.h"
 #include "sheet_fakes.h"
 
@@ -19,16 +19,16 @@ namespace solibre::spreadsheet::testing {
 inline const std::string kBundle =
     "/system/current/applications/spreadsheet.app";
 inline const std::string kSums =
-    solibre::files::testing::kHome + "/downloads/sums.csv";
+    solibre::filechooser::testing::kHome + "/downloads/sums.csv";
 inline constexpr std::uint32_t kDownKey = 0xff54;
 inline constexpr std::uint32_t kUpKey = 0xff52;
 inline constexpr std::uint32_t kF2Key = 0xffbf;
 
 /// Spreadsheet over a worker, fake files and folders, with the lines it says.
-struct SheetRig : solibre::files::testing::DocumentAppRig {
+struct SheetRig : solibre::filechooser::testing::ChooserAppRig {
   explicit SheetRig(toolkit::MemoryPort &sheet_memory = toolkit::HeapMemory(),
                     double scale = 1)
-      : DocumentAppRig(kBundle, scale), memory_(&sheet_memory) {}
+      : ChooserAppRig(kBundle, scale), memory_(&sheet_memory) {}
 
   /// Runs it, expecting the run to end with `wanted` (1 when the connection
   /// ends in order, 0 after a quit), nothing the worker rejected, and no line
@@ -41,7 +41,8 @@ struct SheetRig : solibre::files::testing::DocumentAppRig {
   std::function<int(const solibre::toolkit::Say &)> Starter() {
     return [this](const solibre::toolkit::Say &say) {
       return RunSpreadsheet(joined.application, files, folders,
-                            solibre::files::testing::kHome, *memory_, say);
+                            solibre::filechooser::testing::kHome, *memory_,
+                            say);
     };
   }
   // jscpd:ignore-end

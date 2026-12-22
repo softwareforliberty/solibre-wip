@@ -1,8 +1,9 @@
 // What the whole-run tests of the document apps share (toolkit-parts R75): an
 // app over the real worker, with fake files and folders and the Save and Open
 // windows' icons, started as `main` starts it. An app's rig adds its own run.
-#ifndef TESTS_ORG_SOLIBRE_FILES_RENDER_DOCUMENT_APP_RIG_H_
-#define TESTS_ORG_SOLIBRE_FILES_RENDER_DOCUMENT_APP_RIG_H_
+// It is the chooser's set-up (file-libraries R10).
+#ifndef TESTS_ORG_SOLIBRE_FILE_CHOOSER_SUPPORT_CHOOSER_RIG_H_
+#define TESTS_ORG_SOLIBRE_FILE_CHOOSER_SUPPORT_CHOOSER_RIG_H_
 
 #include <functional>
 #include <string>
@@ -16,14 +17,14 @@
 #include "fakes.h"
 #include "loopback_platform.h"
 
-namespace solibre::files::testing {
+namespace solibre::filechooser::testing {
 
 /// A document app over a worker, fake files and folders, with the lines it
 /// says.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
-struct DocumentAppRig : solibre::toolkit::testing::JoinedRig {
+struct ChooserAppRig : solibre::toolkit::testing::JoinedRig {
   /// An app started from `bundle`, on a display of `scale`.
-  explicit DocumentAppRig(const std::string &bundle, double scale = 1)
+  explicit ChooserAppRig(const std::string &bundle, double scale = 1)
       : JoinedRig(solibre::toolkit::testing::AppStage(bundle, scale)) {
     auto &icons = joined.loop->IconFiles();
     AddKindIcon(icons, "folder");
@@ -57,6 +58,6 @@ struct DocumentAppRig : solibre::toolkit::testing::JoinedRig {
 };
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
-}  // namespace solibre::files::testing
+}  // namespace solibre::filechooser::testing
 
-#endif  // TESTS_ORG_SOLIBRE_FILES_RENDER_DOCUMENT_APP_RIG_H_
+#endif  // TESTS_ORG_SOLIBRE_FILE_CHOOSER_SUPPORT_CHOOSER_RIG_H_

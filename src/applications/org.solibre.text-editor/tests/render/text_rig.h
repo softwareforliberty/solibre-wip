@@ -8,8 +8,8 @@
 
 #include <solibre/toolkit/memory.h>
 
-#include "document_app_rig.h"
-#include "fakes.h"
+#include "../../../../libraries/org.solibre.file-chooser/tests/support/chooser_rig.h"
+#include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
 #include "run_text_editor.h"
 
 namespace solibre::texteditor::testing {
@@ -17,11 +17,11 @@ namespace solibre::texteditor::testing {
 inline const std::string kBundle =
     "/system/current/applications/text-editor.app";
 inline const std::string kNotes =
-    solibre::files::testing::kHome + "/documents/notes.txt";
+    solibre::filechooser::testing::kHome + "/documents/notes.txt";
 
 /// Text Editor over a worker, fake files and folders, with the lines it says.
-struct TextRig : solibre::files::testing::DocumentAppRig {
-  TextRig() : DocumentAppRig(kBundle) {}
+struct TextRig : solibre::filechooser::testing::ChooserAppRig {
+  TextRig() : ChooserAppRig(kBundle) {}
 
   /// Runs it, expecting the run to end with `wanted` (1 when the connection
   /// ends in order, 0 after a quit), nothing the worker rejected, and no line
@@ -36,12 +36,13 @@ struct TextRig : solibre::files::testing::DocumentAppRig {
       return RunTextEditor(
           joined.application, files, folders, pins_,
           {.name = "sidebar", .descriptor = -1, .dispatch = {}},
-          solibre::files::testing::kHome, solibre::toolkit::HeapMemory(), say);
+          solibre::filechooser::testing::kHome, solibre::toolkit::HeapMemory(),
+          say);
     };
   }
   // jscpd:ignore-end
 
-  solibre::files::testing::FakePins pins_;
+  solibre::filechooser::testing::FakePins pins_;
 };
 
 }  // namespace solibre::texteditor::testing

@@ -2,15 +2,13 @@ Rule: an entry-point header names no private header
 Fails with: ==> the libraries entry points are self-contained failed (
 Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/libraries/org.solibre.file-chooser/include/solibre/file-chooser/folder_chooser.h b/src/libraries/org.solibre.file-chooser/include/solibre/file-chooser/folder_chooser.h
-index a1aca8b8..a8eb460c 100644
 --- a/src/libraries/org.solibre.file-chooser/include/solibre/file-chooser/folder_chooser.h
 +++ b/src/libraries/org.solibre.file-chooser/include/solibre/file-chooser/folder_chooser.h
-@@ -3,6 +3,8 @@
- #ifndef SOLIBRE_FILE_CHOOSER_FOLDER_CHOOSER_H_
- #define SOLIBRE_FILE_CHOOSER_FOLDER_CHOOSER_H_
+@@ -11,6 +11,7 @@
+ #include <solibre/toolkit/file_chooser.h>
  
+ #include <solibre/file-chooser/pins_port.h>
 +#include "views/messages.h"
-+
- namespace solibre::filechooser {}  // namespace solibre::filechooser
+ #include <solibre/file-operations/ports.h>
  
- #endif  // SOLIBRE_FILE_CHOOSER_FOLDER_CHOOSER_H_
+ namespace solibre::filechooser {

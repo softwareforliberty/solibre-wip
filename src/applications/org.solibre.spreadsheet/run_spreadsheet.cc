@@ -11,7 +11,7 @@
 #include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/run.h>
 
-#include "browse/folder_chooser.h"
+#include <solibre/file-chooser/folder_chooser.h>
 #include "sheet_document.h"
 // jscpd:ignore-end
 
@@ -40,7 +40,7 @@ int RunSpreadsheet(toolkit::Application &application,
                    fileoperations::FolderSource &folders,
                    const std::string &home, toolkit::MemoryPort &memory,
                    const toolkit::Say &say) {
-  files::FolderChooser choosers(application, folders, home);
+  filechooser::FolderChooser choosers(application, folders, home);
   toolkit::DocumentController controller(
       application, files, choosers,
       [&application, &memory] {

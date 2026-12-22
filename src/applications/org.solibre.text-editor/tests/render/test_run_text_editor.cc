@@ -14,11 +14,11 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../../tests/support/cxx/pipe.h"
 #include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/api/harness.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/api/run_cases.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/fake_platform.h"
-#include "../../../org.solibre.files/tests/render/pipe.h"
 #include "config_watch.h"
 #include "fake_document_files.h"
 #include "protocol/app.h"
@@ -34,8 +34,8 @@ using solibre::display::protocol::app::SetText;
 using solibre::filechooser::testing::FakeFolders;
 using solibre::filechooser::testing::FakePins;
 using solibre::filechooser::testing::kHome;
-using solibre::files::testing::Pipe;
 using solibre::testing::Expect;
+using solibre::testing::Pipe;
 using solibre::texteditor::RunTextEditor;
 using solibre::toolkit::Application;
 using solibre::toolkit::HeapMemory;

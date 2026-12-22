@@ -386,8 +386,7 @@ check_links() {
 # entries 2.3 to 5.2): a Makefile line by its variable's name, an include by
 # its file and a glob of its text. R20's lasting exception, the desktop's
 # render test naming Files' window_fakes.h, is not on these lists.
-readonly APP_REACH_LINES='CXX_INCLUDES_text-editor-render CXX_ALSO_text-editor-render CXX_INCLUDES_spreadsheet-render CXX_ALSO_spreadsheet-render TEXT_EDITOR_OBJECTS TEXT_EDITOR_CXXFLAGS SPREADSHEET_OBJECTS SPREADSHEET_CXXFLAGS'
-readonly TEXT_EDITOR_RUN_TEST='src/applications/org.solibre.text-editor/tests/render/test_run_text_editor.cc'
+readonly APP_REACH_LINES=''
 readonly DESKTOP_VIEWS_TEST='src/services/org.solibre.desktop/tests/render/test_desktop_views.cc'
 
 # Prints the ids of the bundles of a kind, separated by spaces.
@@ -430,8 +429,6 @@ include_excused() {
   case "${file}:$1" in
     "${DESKTOP_VIEWS_TEST}":*tests/render/window_fakes.h*) return 0 ;;
     "${DESKTOP_VIEWS_TEST}":*tests/render/fakes.h*) return 0 ;;
-    "${TEXT_EDITOR_RUN_TEST}":*tests/render/fakes.h*) return 0 ;;
-    "${TEXT_EDITOR_RUN_TEST}":*tests/render/pipe.h*) return 0 ;;
     *) return 1 ;;
   esac
 }

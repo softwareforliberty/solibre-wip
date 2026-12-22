@@ -1,6 +1,6 @@
 // A pipe for the render tests, which stands for a config's descriptor.
-#ifndef TESTS_ORG_SOLIBRE_FILES_RENDER_PIPE_H_
-#define TESTS_ORG_SOLIBRE_FILES_RENDER_PIPE_H_
+#ifndef TESTS_SUPPORT_CXX_PIPE_H_
+#define TESTS_SUPPORT_CXX_PIPE_H_
 
 #include <unistd.h>
 
@@ -8,9 +8,9 @@
 
 #include <solibre/toolkit/owned_fd.h>
 
-#include "../../../../../tests/support/cxx/expect.h"
+#include "expect.h"
 
-namespace solibre::files::testing {
+namespace solibre::testing {
 
 using solibre::testing::Expect;
 
@@ -40,6 +40,6 @@ class Pipe {
   solibre::toolkit::OwnedFd write_;
 };
 
-}  // namespace solibre::files::testing
+}  // namespace solibre::testing
 
-#endif  // TESTS_ORG_SOLIBRE_FILES_RENDER_PIPE_H_
+#endif  // TESTS_SUPPORT_CXX_PIPE_H_

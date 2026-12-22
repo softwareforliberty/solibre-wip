@@ -13,8 +13,8 @@
 #include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/run.h>
 
+#include <solibre/file-chooser/folder_chooser.h>
 #include <solibre/file-chooser/pins_port.h>
-#include "browse/folder_chooser.h"
 #include "config_watch.h"
 #include "text_document.h"
 // jscpd:ignore-end
@@ -45,16 +45,7 @@ int RunTextEditor(toolkit::Application &application,
   // jscpd:ignore-end
   // Each Save or Open window reads the pins when it opens, and follows a change
   // while it is open (pinned-folders R39).
-  files::FolderChooser choosers(application, folders, home,
-                                [&pins] { return pins.Pinned(); });
-  // The store outlives this run and has no way to drop a listener, so the
-  // listener holds the choosers only while `alive` does.
-  const auto alive = std::make_shared<const bool>(true);
-  pins.OnChanged([&choosers, held = std::weak_ptr<const bool>(alive)] {
-    if (!held.expired()) {
-      choosers.PinsChanged();
-    }
-  });
+  filechooser::FolderChooser choosers(application, folders, home, &pins);
   toolkit::DocumentController controller(
       application, files, choosers,
       [&application, &memory] {

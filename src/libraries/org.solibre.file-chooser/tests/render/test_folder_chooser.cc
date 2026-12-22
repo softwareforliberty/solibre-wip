@@ -6,7 +6,7 @@
 // begins in, Save enabled by the name and Open by a selected document, Enter in
 // the name field, a click of count 2 on a document, Cancel, Escape and the
 // close button, the answer to a close, and a display that refuses the window.
-#include "browse/folder_chooser.h"
+#include <solibre/file-chooser/folder_chooser.h>
 
 // jscpd:ignore-start (each test names the symbols it uses)
 #include <cstddef>
@@ -20,8 +20,8 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
-#include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
 #include "../../../../services/org.solibre.display/tests/render/reference.h"
+#include "../support/fakes.h"
 #include "app_rig.h"
 #include "core/keysyms.h"
 #include "core/layout.h"
@@ -40,12 +40,13 @@ namespace {
 using solibre::display::ButtonProps;
 using solibre::display::SizeD;
 using solibre::display::testing::MatchesReference;
+using solibre::filechooser::FolderChooser;
 using solibre::filechooser::testing::AddKindIcon;
 using solibre::filechooser::testing::Document;
 using solibre::filechooser::testing::FakeFolders;
+using solibre::filechooser::testing::FakePins;
 using solibre::filechooser::testing::Folder;
 using solibre::filechooser::testing::kHome;
-using solibre::files::FolderChooser;
 using solibre::testing::Expect;
 using solibre::toolkit::ChooserAnswers;
 using solibre::toolkit::SaveTarget;
@@ -89,11 +90,8 @@ class Answers final : public ChooserAnswers {
 struct Rig : JoinedRig {
   explicit Rig(std::vector<std::string> pinned = {})
       : JoinedRig(AppStage(kBundle)),
-        pins(std::move(pinned)),
-        choosers(joined.application, folders, kHome, [this] {
-          ++pin_reads;
-          return pins;
-        }) {
+        choosers(joined.application, folders, kHome, &pins) {
+    pins.paths = std::move(pinned);
     auto &icons = joined.loop->IconFiles();
     AddKindIcon(icons, "folder");
     AddKindIcon(icons, "document");
@@ -113,8 +111,7 @@ struct Rig : JoinedRig {
 
   FakeFolders folders;
   Answers answers;
-  std::vector<std::string> pins;
-  int pin_reads = 0;
+  FakePins pins;
   FolderChooser choosers;
   std::unique_ptr<solibre::toolkit::FileChooser> chooser;
 };
@@ -444,14 +441,13 @@ void Settle(Rig &rig) {
 }
 
 // Covers: pinned-folders R39: an open window shows the pinned folders at once
-// when they change, and a window that is closed is asked for nothing.
+// when they change, and a window that is closed is left alone.
 void TestAnOpenWindowFollowsAChangeAndAClosedOneIsForgotten() {
   Rig rig({kHome + "/downloads"});
   Expect(rig.chooser->ShowOpen("", ""));
   rig.Loop().Then([&rig] {
     Expect(ButtonWith(rig.Loop(), "projects") == 0);
-    rig.pins.push_back(kHome + "/projects");
-    rig.choosers.PinsChanged();
+    rig.pins.Change({kHome + "/downloads", kHome + "/projects"});
   });
   Settle(rig);
   rig.Loop().Then([&rig] {
@@ -460,11 +456,7 @@ void TestAnOpenWindowFollowsAChangeAndAClosedOneIsForgotten() {
     rig.chooser->Close();
   });
   Settle(rig);
-  rig.Loop().Then([&rig] {
-    const int reads = rig.pin_reads;
-    rig.choosers.PinsChanged();
-    Expect(rig.pin_reads == reads);
-  });
+  rig.Loop().Then([&rig] { rig.pins.Change({kHome + "/downloads"}); });
   rig.RunWithNothingRejected();
 }
 

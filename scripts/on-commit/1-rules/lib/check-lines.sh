@@ -1191,9 +1191,8 @@ toolkit_allowed() {
 # core/ names standard headers; one in sys/ also system headers,
 # <solibre/paths.h> and core/ (Files' own core and sys/ also the
 # file-operations and file-chooser libraries' entry headers); main.cc the
-# public API, core/, sys/, the browse entry headers and the pin store's; Files'
-# browse/ the public API and the libraries' entry headers; any other the public
-# API, core/ and the browse entry headers. A
+# public API, core/, sys/, the libraries' entry headers and the pin store's; any
+# other the public API, core/ and the libraries' entry headers. A
 # quoted name with no folder is the bundle's own. System Settings has no core/
 # or sys/ (system-settings R16): its files name standard headers, their own
 # files and the public API, and its tests name anything but core/, sys/ and
@@ -1202,7 +1201,6 @@ toolkit_allowed() {
 app_allowed() {
   local std='<[a-z0-9_]+>' own='"[^"/]*"' toolkit='<solibre/toolkit/[^>]*>'
   local fo='<solibre/file-operations/[^>]*>' fc='<solibre/file-chooser/[^>]*>'
-  local browse='"browse/folder_chooser\.h"'
   local browse_sys='"file_chooser/pinned_places_store\.h"'
   case "$1" in
     */org.solibre.system-settings/*)
@@ -1241,37 +1239,32 @@ app_allowed() {
       printf '|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>)'
       ;;
     */main.cc)
-      printf 'include[[:space:]]+(%s|%s|%s|"(core|sys)/[^"/]*"|%s|%s|%s|%s)' \
-        "${std}" "${own}" "${toolkit}" "${browse}" "${browse_sys}" "${fo}" \
-        "${fc}"
-      ;;
-    */browse/*)
-      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|"core/[^"/]*")' \
-        "${std}" "${own}" "${toolkit}" "${fo}" "${fc}"
+      printf 'include[[:space:]]+(%s|%s|%s|"(core|sys)/[^"/]*"|%s|%s|%s)' \
+        "${std}" "${own}" "${toolkit}" "${browse_sys}" "${fo}" "${fc}"
       ;;
     */org.solibre.text-editor/*)
-      # Files' browse/ entry headers only in its run (R61) and main.cc.
+      # The libraries' entry headers only in its run (R61).
       printf 'include[[:space:]]+(%s|%s|%s|%s|"core/[^"/]*"' \
         "${std}" "${own}" "${toolkit}" "${fo}"
       case "$1" in
         */run_text_editor.*)
-          printf '|%s|%s' "${browse}" "${fc}"
+          printf '|%s' "${fc}"
           ;;
         *) ;;
       esac
       printf ')'
       ;;
     *)
-      printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*"|%s|%s|%s)' \
-        "${std}" "${own}" "${toolkit}" "${browse}" "${fo}" "${fc}"
+      printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*"|%s|%s)' \
+        "${std}" "${own}" "${toolkit}" "${fo}" "${fc}"
       ;;
   esac
 }
 
 # Prints the regex of the includes of a file of Spreadsheet (design, Boundary
 # rules): its core names standard headers and its own; its views and main.cc
-# also the toolkit's public headers and core/; only run_spreadsheet also Files'
-# browse/ entry headers, and main.cc those; its tests
+# also the toolkit's public headers and core/; only run_spreadsheet also the
+# libraries' entry headers; its tests
 # also the shared test helpers. Its sources have no
 # sys/. Only tests/grid-loop/ also names the worker's core/grid_editor.h and
 # scene/grid_geometry.h.
@@ -1279,11 +1272,10 @@ spreadsheet_allowed() {
   local std='<[a-z0-9_]+>' own='"[^"/]*"' toolkit='<solibre/toolkit/[^>]*>'
   local fo='<solibre/file-operations/[^>]*>' fc='<solibre/file-chooser/[^>]*>'
   local core='"core/[^"/]*"'
-  local browse='"browse/folder_chooser\.h"'
   # The project's test harness, as every bundle's tests include it.
   local harness='"(\.\./)+tests/support/(check\.h|cxx/(expect|failing_memory)\.h)"'
-  # The file-chooser library's fakes, which the run's test shares.
-  harness+='|"(\.\./)+libraries/org\.solibre\.file-chooser/tests/support/fakes\.h"'
+  # The file-chooser library's fakes and rig, which the run's test shares.
+  harness+='|"(\.\./)+libraries/org\.solibre\.file-chooser/tests/support/(fakes|chooser_rig)\.h"'
   case "$1" in
     */tests/grid-loop/*)
       printf 'include[[:space:]]+(%s|%s|%s|%s|%s' "${std}" "${own}" \
@@ -1299,12 +1291,12 @@ spreadsheet_allowed() {
         "${std}" "${own}"
       ;;
     */run_spreadsheet.*)
-      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s|%s)' "${std}" "${own}" \
-        "${toolkit}" "${core}" "${browse}" "${fo}" "${fc}"
+      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s)' "${std}" "${own}" \
+        "${toolkit}" "${core}" "${fo}" "${fc}"
       ;;
     */main.cc)
-      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s)' "${std}" "${own}" \
-        "${toolkit}" "${core}" "${browse}" "${fo}"
+      printf 'include[[:space:]]+(%s|%s|%s|%s|%s)' "${std}" "${own}" \
+        "${toolkit}" "${core}" "${fo}"
       ;;
     *)
       printf 'include[[:space:]]+(%s|%s|%s|%s)' "${std}" "${own}" "${toolkit}" \

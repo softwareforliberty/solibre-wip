@@ -263,7 +263,7 @@ void TestAnEditedDocumentWindowMatchesItsReference() {
 void TestTheAlertsMatchTheirReference() {
   TextRig rig;
   const std::string other =
-      solibre::files::testing::kHome + "/downloads/notes.txt";
+      solibre::filechooser::testing::kHome + "/downloads/notes.txt";
   OpenNotes(rig, "one", "one");
   rig.Loop().Then([&rig] { TypeInto(rig, 2, "x"); });
   rig.Loop().Then([&rig] { PressCloseButton(rig, 2); });

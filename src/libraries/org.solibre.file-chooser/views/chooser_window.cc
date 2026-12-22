@@ -1,4 +1,4 @@
-#include "folder_chooser.h"
+#include "chooser_window.h"
 #include <solibre/file-operations/places.h>
 #include <solibre/file-operations/ports.h>
 
@@ -25,13 +25,15 @@
 #include <solibre/toolkit/error.h>
 
 #include <solibre/file-chooser/browser.h>
+#include <solibre/file-chooser/folder_chooser.h>
 #include <solibre/file-chooser/folder_view.h>
 #include <solibre/file-chooser/list_selection.h>
 #include <solibre/file-chooser/path_bar.h>
+#include <solibre/file-chooser/pins_port.h>
 
 // The sizes and names are the spec's Save and Open windows, in logical units.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
-namespace solibre::files {
+namespace solibre::filechooser {
 
 namespace {
 
@@ -86,54 +88,22 @@ toolkit::Row *AddButtonRow(toolkit::Container &column) {
   return &row;
 }
 
-}  // namespace
-
-// The windows open now, each of which asks to be told of a change in the
-// pinned folders while it is.
-class FolderChooser::OpenWindows {
- public:
-  /// A window that is told of a change.
-  class Window {
-   public:
-    Window() = default;
-    Window(const Window &) = delete;
-    Window &operator=(const Window &) = delete;
-    Window(Window &&) = delete;
-    Window &operator=(Window &&) = delete;
-    virtual ~Window() = default;
-    virtual void PinsChanged() = 0;
-  };
-
-  void Add(Window &window) { windows_.push_back(&window); }
-  void Remove(const Window &window) { std::erase(windows_, &window); }
-  void PinsChanged() {
-    for (Window *window : windows_) {
-      window->PinsChanged();
-    }
-  }
-
- private:
-  std::vector<Window *> windows_;
-};
-
-namespace {
-
 // One Save or Open window: Files' list of the shown folder, with the name
 // field of a Save and the button that answers it.
 class ChooserWindow final : public toolkit::FileChooser,
-                            public FolderChooser::OpenWindows::Window {
+                            public OpenWindows::Window {
  public:
   ChooserWindow(toolkit::Application &application,
                 fileoperations::FolderSource &source, std::string home,
-                toolkit::ChooserAnswers &answers, FolderChooser::PinsNow pins,
-                std::shared_ptr<FolderChooser::OpenWindows> open)
+                toolkit::ChooserAnswers &answers, PinStore *pins,
+                std::shared_ptr<OpenWindows> open)
       : application_(&application),
         answers_(&answers),
-        pins_(std::move(pins)),
+        pins_(pins),
         open_(std::move(open)),
         home_(std::move(home)),
         browser_(fileoperations::PlacesOf(home_), source, selection_,
-                 filechooser::Reach::kWithoutTrash),
+                 Reach::kWithoutTrash),
         view_(application, browser_, selection_, {}, nullptr),
         bar_(application, browser_, [this] { view_.Refresh(); }) {}
 
@@ -143,9 +113,14 @@ class ChooserWindow final : public toolkit::FileChooser,
   ChooserWindow(ChooserWindow &&) = delete;
   ChooserWindow &operator=(ChooserWindow &&) = delete;
 
+  // The pinned folders as the store has them, none without a store.
+  [[nodiscard]] std::vector<std::string> PinsNow() const {
+    return pins_ == nullptr ? std::vector<std::string>() : pins_->Pinned();
+  }
+
   // Shows the pinned folders as they are now.
   void PinsChanged() override {
-    browser_.SetPins(pins_());
+    browser_.SetPins(PinsNow());
     view_.RebuildSidebar();
   }
 
@@ -173,7 +148,7 @@ class ChooserWindow final : public toolkit::FileChooser,
     // The Open window's list searches and pages (R9); the Save window's name
     // field takes the text.
     view_.SetListKeys(!save);
-    browser_.SetPins(pins_());
+    browser_.SetPins(PinsNow());
     auto made = application_->CreateWindow(
         save ? "Save" : "Open", kWindowSize,
         {.resizable = false, .minimum = kWindowSize});
@@ -353,13 +328,13 @@ class ChooserWindow final : public toolkit::FileChooser,
 
   toolkit::Application *application_;
   toolkit::ChooserAnswers *answers_;
-  FolderChooser::PinsNow pins_;
-  std::shared_ptr<FolderChooser::OpenWindows> open_;
+  PinStore *pins_;
+  std::shared_ptr<OpenWindows> open_;
   std::string home_;
-  filechooser::ListSelection selection_;
-  filechooser::Browser browser_;
-  filechooser::FolderView view_;
-  filechooser::PathBar bar_;
+  ListSelection selection_;
+  Browser browser_;
+  FolderView view_;
+  PathBar bar_;
   toolkit::Window *window_ = nullptr;
   toolkit::TextField *field_ = nullptr;
   toolkit::Button *action_ = nullptr;
@@ -368,29 +343,14 @@ class ChooserWindow final : public toolkit::FileChooser,
 
 }  // namespace
 
-FolderChooser::FolderChooser(toolkit::Application &application,
-                             fileoperations::FolderSource &source,
-                             std::string home, PinsNow pins)
-    : application_(&application),
-      source_(&source),
-      home_(std::move(home)),
-      pins_(std::move(pins)),
-      open_(std::make_shared<OpenWindows>()) {}
-
-FolderChooser::FolderChooser(toolkit::Application &application,
-                             fileoperations::FolderSource &source,
-                             std::string home)
-    : FolderChooser(application, source, std::move(home),
-                    [] { return std::vector<std::string>(); }) {}
-
-std::unique_ptr<toolkit::FileChooser> FolderChooser::Make(
-    toolkit::ChooserAnswers &answers) {
-  return std::make_unique<ChooserWindow>(*application_, *source_, home_,
-                                         answers, pins_, open_);
+std::unique_ptr<toolkit::FileChooser> MakeChooserWindow(
+    toolkit::Application &application, fileoperations::FolderSource &source,
+    std::string home, toolkit::ChooserAnswers &answers, PinStore *pins,
+    std::shared_ptr<OpenWindows> open) {
+  return std::make_unique<ChooserWindow>(application, source, std::move(home),
+                                         answers, pins, std::move(open));
 }
 
-void FolderChooser::PinsChanged() { open_->PinsChanged(); }
-
-}  // namespace solibre::files
+}  // namespace solibre::filechooser
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 // jscpd:ignore-end
