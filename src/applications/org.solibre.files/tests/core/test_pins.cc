@@ -11,17 +11,17 @@
 #include <string>
 #include <vector>
 
+#include <solibre/file-chooser/pins_port.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
-#include "browse/core/files_ports.h"
 #include "fakes.h"
 
 // The limits are the spec's own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,bugprone-unchecked-optional-access,readability-magic-numbers)
 namespace {
 
+using solibre::filechooser::PinRefusal;
 using solibre::fileoperations::PlacesOf;
-using solibre::files::PinRefusal;
 using solibre::files::Pins;
 using solibre::files::fakes::PinStore;
 using solibre::testing::Expect;

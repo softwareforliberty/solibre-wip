@@ -24,6 +24,7 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
 #include "../../../../services/org.solibre.display/tests/render/reference.h"
 #include "command.h"
@@ -59,6 +60,10 @@ using solibre::display::testing::Image;
 using solibre::display::testing::MatchesReference;
 using solibre::fileoperations::Entry;
 // jscpd:ignore-start (each test names the symbols it uses)
+using solibre::filechooser::testing::Document;
+using solibre::filechooser::testing::FakeFolders;
+using solibre::filechooser::testing::Folder;
+using solibre::filechooser::testing::kHome;
 using solibre::files::Command;
 using solibre::files::FilesWindow;
 using solibre::files::Selection;
@@ -66,13 +71,9 @@ using solibre::files::WindowRecord;
 using solibre::files::testing::ButtonAbove;
 using solibre::files::testing::ButtonHolding;
 using solibre::files::testing::ButtonOf;
-using solibre::files::testing::Document;
 using solibre::files::testing::FakeClock;
-using solibre::files::testing::FakeFolders;
-using solibre::files::testing::Folder;
 using solibre::files::testing::InList;
 using solibre::files::testing::KeepingOwner;
-using solibre::files::testing::kHome;
 using solibre::files::testing::ListOf;
 using solibre::files::testing::NameColour;
 using solibre::files::testing::RowButton;

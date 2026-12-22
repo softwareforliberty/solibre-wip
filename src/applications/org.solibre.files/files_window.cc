@@ -28,8 +28,8 @@
 #include <solibre/toolkit/window.h>
 // jscpd:ignore-end
 
+#include <solibre/file-chooser/listing.h>
 #include "browse/core/browser.h"
-#include "browse/core/listing.h"
 #include "browse/folder_view.h"
 #include "command.h"
 #include "core/files_app.h"
@@ -109,7 +109,7 @@ void FilesWindow::ApplyRecord(const WindowRecord &record) {
   if (record.folder != services_.places.home) {
     static_cast<void>(browser_.ShowFolder(record.folder));
   }
-  if (record.column != Column::kName) {
+  if (record.column != filechooser::Column::kName) {
     browser_.SortBy(record.column);
   }
   if (record.descending) {
@@ -441,12 +441,12 @@ std::string FilesWindow::StatusText() {
   const auto shown = browser_.Shown();
   std::uint64_t bytes = 0;
   for (std::size_t each = 0; each < shown->Count(); ++each) {
-    const Row &row = shown->RowAt(each);
+    const filechooser::Row &row = shown->RowAt(each);
     bytes += row.kind == fileoperations::Kind::kDocument ? row.size : 0;
   }
   std::optional<StatusSelection> selected;
   if (const auto row = browser_.SelectedRow()) {
-    const Row &entry = shown->RowAt(*row);
+    const filechooser::Row &entry = shown->RowAt(*row);
     selected =
         StatusSelection{.name = entry.shown, .size_text = entry.size_text};
   }
@@ -473,7 +473,7 @@ void FilesWindow::ClearMessage() {
 }
 
 WindowRecord FilesWindow::Record() const {
-  const ViewOptions &options = browser_.Options();
+  const filechooser::ViewOptions &options = browser_.Options();
   return {.folder = browser_.Path(),
           .column = options.column,
           .descending = options.descending,
@@ -501,7 +501,7 @@ Selection FilesWindow::SelectionKind() const {
   if (!row) {
     return Selection::kNone;
   }
-  const Row &entry = browser_.Shown()->RowAt(*row);
+  const filechooser::Row &entry = browser_.Shown()->RowAt(*row);
   if (entry.kind == fileoperations::Kind::kFolder) {
     return Selection::kFolder;
   }
@@ -607,7 +607,7 @@ void FilesWindow::TryRename(std::uint64_t serial, int attempt) {
   if (!row) {
     return;
   }
-  const Row &entry = browser_.Shown()->RowAt(*row);
+  const filechooser::Row &entry = browser_.Shown()->RowAt(*row);
   toolkit::TextField *const field = view_.OpenField(entry.shown);
   if (field == nullptr) {
     if (attempt < kRenameTries) {

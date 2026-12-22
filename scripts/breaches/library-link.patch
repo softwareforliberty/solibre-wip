@@ -2,15 +2,15 @@ Rule: a bundle links a private library only if its linkers name the bundle
 Fails with: ==> library visibility failed (
 Reads: scripts/on-commit/1-rules/lib/check-bundles.sh scripts/lib/kind-map.bash scripts/lib/make-reader.bash config/kind-map.txt
 diff --git a/Makefile b/Makefile
-index 066429a9..cfe90c05 100644
+index f572740b..7e3ec071 100644
 --- a/Makefile
 +++ b/Makefile
-@@ -4741,7 +4741,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
-     FILES_COMMAND     := files
+@@ -4848,7 +4848,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
      FILES_FILE        := $(BUNDLES)/$(FILES_BUNDLE)/$(FILES_COMMAND)
      FILES_FILES       := $(FILES_COMMAND):0755 manifest.kdl:0644 $(call icon_files,$(FILES_ICONS))
--    FILES_LINKS       := $(TOOLKIT_BUNDLE) $(FILE_OPERATIONS_BUNDLE) $(LIBCXX_BUNDLE)
-+    FILES_LINKS       := $(TOOLKIT_BUNDLE) $(FILE_OPERATIONS_BUNDLE) $(LIBCXX_BUNDLE) $(FREETYPE_BUNDLE)
+     FILES_LINKS       := $(TOOLKIT_BUNDLE) $(FILE_OPERATIONS_BUNDLE) \
+-        $(FILE_CHOOSER_BUNDLE) $(LIBCXX_BUNDLE)
++        $(FILE_CHOOSER_BUNDLE) $(LIBCXX_BUNDLE) $(FREETYPE_BUNDLE)
      FILES_SOURCES     := $(wildcard $(FILES_SRC_DIR)/*.cc $(FILES_SRC_DIR)/core/*.cc \
          $(FILES_SRC_DIR)/browse/*.cc $(FILES_SRC_DIR)/browse/core/*.cc \
          $(FILES_SRC_DIR)/browse/sys/*.cc $(FILES_SRC_DIR)/sys/*.cc)

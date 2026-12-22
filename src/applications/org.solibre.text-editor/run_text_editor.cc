@@ -13,7 +13,7 @@
 #include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/run.h>
 
-#include "browse/core/files_ports.h"
+#include <solibre/file-chooser/pins_port.h>
 #include "browse/folder_chooser.h"
 #include "config_watch.h"
 #include "text_document.h"
@@ -37,7 +37,8 @@ toolkit::DocumentOptions TextEditorOptions() {
 // jscpd:ignore-start (a definition repeats its declaration)
 int RunTextEditor(toolkit::Application &application,
                   toolkit::DocumentFiles &files,
-                  fileoperations::FolderSource &folders, files::PinStore &pins,
+                  fileoperations::FolderSource &folders,
+                  filechooser::PinStore &pins,
                   const config::WatchedConfig &pinned_places,
                   const std::string &home, const std::string &icons,
                   toolkit::MemoryPort &memory, const toolkit::Say &say) {

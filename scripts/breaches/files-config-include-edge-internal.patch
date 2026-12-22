@@ -2,13 +2,14 @@ Rule: sys/internal.h is refused in the windows config edge
 Fails with: ==> only the config edges name the config library failed (
 Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/applications/org.solibre.files/sys/windows_config.cc b/src/applications/org.solibre.files/sys/windows_config.cc
+index 6aab009b..3db750b1 100644
 --- a/src/applications/org.solibre.files/sys/windows_config.cc
 +++ b/src/applications/org.solibre.files/sys/windows_config.cc
-@@ -12,6 +12,7 @@
- 
- #include "browse/core/listing.h"
+@@ -13,6 +13,7 @@
+ #include <solibre/file-chooser/listing.h>
  #include "config.h"
-+#include "sys/internal.h"
  #include "core/system_ports.h"
++#include "sys/internal.h"
  
  namespace solibre::files {
+ 

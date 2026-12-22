@@ -1,4 +1,5 @@
 #include "folder_view.h"
+#include <solibre/file-operations/entry_texts.h>
 #include <solibre/file-operations/ports.h>
 
 #include <array>
@@ -25,9 +26,9 @@
 #include <solibre/toolkit/widget.h>
 // jscpd:ignore-end
 
+#include <solibre/file-chooser/listing.h>
+#include <solibre/file-chooser/sidebar.h>
 #include "core/browser.h"
-#include "core/listing.h"
-#include "core/sidebar.h"
 #include "list_selection.h"
 
 // The sizes and names are the spec's Files window, in logical units.
@@ -105,6 +106,23 @@ std::unique_ptr<toolkit::Image> MakeIcon(toolkit::Application &application,
   return image;
 }
 
+// The name of the icon of an entry's kind: `folder`, or one of the kinds', or
+// `document` for the rest. Until the toolkit's stock icons draw them (R12).
+const char *IconOf(fileoperations::EntryKind kind) {
+  // In the order of `EntryKind`.
+  static constexpr std::array<const char *, 10> kIcons{
+      "folder", "document", "document", "document", "text",
+      "image",  "pdf",      "audio",    "video",    "archive"};
+  return kIcons.at(static_cast<std::size_t>(kind));
+}
+
+// The name of the icon of a sidebar button: `trash` for the Trash, else
+// `folder`.
+const char *IconOf(const filechooser::SidebarButton &button) {
+  return button.role == filechooser::SidebarButton::Role::kTrash ? "trash"
+                                                                 : "folder";
+}
+
 // The row that is a button's content: its parts side by side, centred.
 std::unique_ptr<toolkit::Row> MakeContent() {
   auto content = std::make_unique<toolkit::Row>();
@@ -129,8 +147,8 @@ std::unique_ptr<toolkit::Button> MakeLine(const char *fill, int radius,
 
 // The header's text of a column: its name, and the arrow of the sort when it is
 // the sorted one (R21).
-std::string HeaderText(const char *name, Column column,
-                       const ViewOptions &options) {
+std::string HeaderText(const char *name, filechooser::Column column,
+                       const filechooser::ViewOptions &options) {
   if (options.column != column) {
     return name;
   }
@@ -206,10 +224,10 @@ void FolderView::BuildSidebar(toolkit::Container &root) {
 void FolderView::BuildPlaces() {
   places_ = browser_->Sidebar(features_.trash_place);
   place_buttons_.clear();
-  for (const SidebarButton &place : places_) {
+  for (const filechooser::SidebarButton &place : places_) {
     auto button = MakeLine(kPlaceFill, kPlaceRadius, kSidebarPadding);
     auto content = MakeContent();
-    Ignore(content->Add(MakeIcon(*application_, icons_, place.icon.c_str())));
+    Ignore(content->Add(MakeIcon(*application_, icons_, IconOf(place))));
     Ignore(content->Add(
         toolkit::Label::Body(place.label, kBody)
             .value_or(std::make_unique<toolkit::Label>(place.label))));
@@ -238,10 +256,11 @@ void FolderView::RebuildSidebar() {
 void FolderView::StyleSidebar() {
   bool found = false;
   for (std::size_t each = 0; each < places_.size(); ++each) {
-    const SidebarButton &place = places_.at(each);
-    const bool shown = !found && (place.role == SidebarButton::Role::kTrash
-                                      ? browser_->ShowsTrash()
-                                      : place.folder == browser_->Path());
+    const filechooser::SidebarButton &place = places_.at(each);
+    const bool shown =
+        !found && (place.role == filechooser::SidebarButton::Role::kTrash
+                       ? browser_->ShowsTrash()
+                       : place.folder == browser_->Path());
     found = found || shown;
     if (toolkit::Button *button = place_buttons_.at(each)) {
       Ignore(button->SetFill(shown ? kPlaceFillShown : kPlaceFill));
@@ -317,17 +336,18 @@ void FolderView::BuildHeader() {
   Ignore(header->SetAlign(Align::kCentre));
   struct Part {
     const char *name;
-    Column column;
+    filechooser::Column column;
     int width;  // 0 for the name, which takes the rest.
   };
-  const ViewOptions &options = browser_->Options();
+  const filechooser::ViewOptions &options = browser_->Options();
   const std::array<Part, 4> parts{
-      {{"Name", Column::kName, 0},
-       {"Kind", Column::kKind, kKindWidth},
-       {"Size", Column::kSize, kSizeWidth},
-       {"Modified", Column::kModified, kModifiedWidth}}};
+      {{"Name", filechooser::Column::kName, 0},
+       {"Kind", filechooser::Column::kKind, kKindWidth},
+       {"Size", filechooser::Column::kSize, kSizeWidth},
+       {"Modified", filechooser::Column::kModified, kModifiedWidth}}};
   for (const Part &part : parts) {
-    if (part.column == Column::kModified && !features_.modified_column) {
+    if (part.column == filechooser::Column::kModified &&
+        !features_.modified_column) {
       continue;
     }
     auto button = std::make_unique<toolkit::Button>("");
@@ -429,7 +449,7 @@ void FolderView::StyleRow(const RowWidgets &widgets, bool selected) {
 // is built (R27), unless the list is the one the folder has left.
 std::string FolderView::SizeOf(const ListRecord &record,
                                std::uint32_t at) const {
-  const Row &row = record.listing->RowAt(at);
+  const filechooser::Row &row = record.listing->RowAt(at);
   if (row.kind == fileoperations::Kind::kFolder && !row.more &&
       record.listing == browser_->Shown()) {
     return browser_->CountText(at);
@@ -442,11 +462,11 @@ std::string FolderView::SizeOf(const ListRecord &record,
 // given, which then holds the shown name. The labels are in the order of the
 // widgets' texts.
 std::array<toolkit::Label *, 4> FolderView::AddParts(
-    toolkit::Container &parent, const Row &row, const std::string &size,
-    const toolkit::TextField *field) {
+    toolkit::Container &parent, const filechooser::Row &row,
+    const std::string &size, const toolkit::TextField *field) {
   std::array<toolkit::Label *, 4> labels{};
   if (!row.more) {
-    Ignore(parent.Add(MakeIcon(*application_, icons_, row.icon.c_str())));
+    Ignore(parent.Add(MakeIcon(*application_, icons_, IconOf(row.icon))));
   }
   const std::array<std::pair<const std::string *, int>, 4> columns{
       {{&row.shown, 0},
@@ -475,7 +495,7 @@ std::array<toolkit::Label *, 4> FolderView::AddParts(
 // are kept in the record until the list drops the row.
 std::unique_ptr<toolkit::Button> FolderView::BuildLine(
     const std::shared_ptr<ListRecord> &record, std::uint32_t at) {
-  const Row &row = record->listing->RowAt(at);
+  const filechooser::Row &row = record->listing->RowAt(at);
   auto line = MakeLine(kRowFill, 0, kRowButtonPadding);
   Ignore(line->SetGrow(1));
   auto content = MakeContent();
@@ -624,7 +644,7 @@ toolkit::TextField *FolderView::OpenField(const std::string &text) {
     return nullptr;
   }
   toolkit::Row *holder = found->second.holder;
-  const Row &row = record_->listing->RowAt(at);
+  const filechooser::Row &row = record_->listing->RowAt(at);
   // The button, and the labels it holds, are destroyed here.
   const auto taken = holder->Remove(*found->second.line);
   record_->built.erase(found);
@@ -643,7 +663,7 @@ toolkit::TextField *FolderView::OpenField(const std::string &text) {
   Ignore(field->SetText(text));
   Ignore(field->SetGrow(1));
   toolkit::TextField *entry = field.get();
-  Ignore(frame->Add(MakeIcon(*application_, icons_, row.icon.c_str())));
+  Ignore(frame->Add(MakeIcon(*application_, icons_, IconOf(row.icon))));
   Ignore(frame->Add(std::move(field)));
   const auto labels = AddParts(*frame, row, SizeOf(*record_, at), entry);
   for (toolkit::Label *label : labels) {

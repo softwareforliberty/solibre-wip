@@ -16,11 +16,11 @@
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/dialog.h>
 
+#include <solibre/file-chooser/pins_port.h>
 #include <solibre/file-operations/operations.h>
 #include <solibre/file-operations/places.h>
 #include <solibre/file-operations/ports.h>
 #include "app_undo.h"
-#include "browse/core/files_ports.h"
 #include "command.h"
 #include "core/files_app.h"
 #include "core/menu_state.h"
@@ -46,7 +46,7 @@ struct Ports {
   fileoperations::Clock &clock;
   fileoperations::FileSystem &files;
   fileoperations::TrashRecords &records;
-  PinStore &pins;
+  filechooser::PinStore &pins;
   WindowStore &windows;
   /// The home folder and the Trash folder, as the hierarchy standard has them.
   fileoperations::Places places;

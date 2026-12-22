@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-#include "core/files_ports.h"
+#include <solibre/file-chooser/pins_port.h>
 #include "pinned_places.h"
 
 namespace solibre::files {
@@ -19,14 +19,14 @@ namespace pp = solibre::pinned_places;
 namespace {
 
 // The library's refusal as Files' own.
-std::expected<bool, PinRefusal> Mapped(
+std::expected<bool, filechooser::PinRefusal> Mapped(
     const std::expected<bool, pp::Refusal> &answer) {
   if (answer.has_value()) {
     return *answer;
   }
   return std::unexpected(answer.error() == pp::Refusal::kFull
-                             ? PinRefusal::kFull
-                             : PinRefusal::kInvalidPath);
+                             ? filechooser::PinRefusal::kFull
+                             : filechooser::PinRefusal::kInvalidPath);
 }
 
 }  // namespace
@@ -62,22 +62,22 @@ const std::vector<std::string> &PinnedPlacesStore::Pinned() const {
   return impl_->Held().Pinned();
 }
 
-std::expected<bool, PinRefusal> PinnedPlacesStore::Pin(
+std::expected<bool, filechooser::PinRefusal> PinnedPlacesStore::Pin(
     const std::string &path) {
   return Mapped(impl_->Held().Pin(path));
 }
 
-std::expected<bool, PinRefusal> PinnedPlacesStore::Unpin(
+std::expected<bool, filechooser::PinRefusal> PinnedPlacesStore::Unpin(
     const std::string &path) {
   return Mapped(impl_->Held().Unpin(path));
 }
 
-std::expected<bool, PinRefusal> PinnedPlacesStore::Follow(
+std::expected<bool, filechooser::PinRefusal> PinnedPlacesStore::Follow(
     const std::string &from, const std::string &to) {
   return Mapped(impl_->Held().Follow(from, to));
 }
 
-std::expected<bool, PinRefusal> PinnedPlacesStore::Drop(
+std::expected<bool, filechooser::PinRefusal> PinnedPlacesStore::Drop(
     const std::string &path) {
   return Mapped(impl_->Held().Drop(path));
 }

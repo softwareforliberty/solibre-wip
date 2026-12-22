@@ -5,8 +5,8 @@
 // kinds, icons and dates of an entry.
 // jscpd:ignore-start (a file names the headers it uses, as the include check
 // asks)
-#include "../render/fakes.h"
-#include "browse/core/listing.h"
+#include <solibre/file-chooser/listing.h>
+#include "../support/fakes.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include <solibre/file-operations/entry_texts.h>
 #include <solibre/file-operations/ports.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
@@ -25,14 +26,15 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::filechooser::Arrange;
+using solibre::filechooser::Arrangement;
+using solibre::filechooser::Listing;
+using solibre::filechooser::Row;
+using solibre::filechooser::ViewOptions;
+using solibre::filechooser::testing::Numbered;
 using solibre::fileoperations::Entry;
+using solibre::fileoperations::EntryKind;
 using solibre::fileoperations::Kind;
-using solibre::files::Arrange;
-using solibre::files::Arrangement;
-using solibre::files::Listing;
-using solibre::files::Row;
-using solibre::files::ViewOptions;
-using solibre::files::testing::Numbered;
 using solibre::testing::Expect;
 
 constexpr const char *kReplacement = "\xEF\xBF\xBD";
@@ -208,25 +210,25 @@ void TestARowsNameIsNotCutOnlyReplaced() {
 std::string KindOfName(const std::string &name) {
   return RowAt(Arranged({Make(name)}), 0).kind_text;
 }
-std::string IconOfName(const std::string &name) {
+EntryKind IconOfName(const std::string &name) {
   return RowAt(Arranged({Make(name)}), 0).icon;
 }
 
 void TestARegularFilesKindAndIconComeFromItsExtension() {
   Expect(KindOfName("a.txt") == "Text");
-  Expect(IconOfName("a.txt") == "text");
+  Expect(IconOfName("a.txt") == EntryKind::kText);
   Expect(KindOfName("main.cc") == "Text");
   Expect(KindOfName("run.sh") == "Text");
   Expect(KindOfName("a.png") == "Image");
-  Expect(IconOfName("a.png") == "image");
+  Expect(IconOfName("a.png") == EntryKind::kImage);
   Expect(KindOfName("a.pdf") == "PDF");
-  Expect(IconOfName("a.pdf") == "pdf");
+  Expect(IconOfName("a.pdf") == EntryKind::kPdf);
   Expect(KindOfName("a.flac") == "Audio");
-  Expect(IconOfName("a.flac") == "audio");
+  Expect(IconOfName("a.flac") == EntryKind::kAudio);
   Expect(KindOfName("a.webm") == "Video");
-  Expect(IconOfName("a.webm") == "video");
+  Expect(IconOfName("a.webm") == EntryKind::kVideo);
   Expect(KindOfName("a.7z") == "Archive");
-  Expect(IconOfName("a.7z") == "archive");
+  Expect(IconOfName("a.7z") == EntryKind::kArchive);
 }
 
 void TestExtensionsAreComparedWithoutCaseAndByTheLastDot() {
@@ -239,7 +241,7 @@ void TestExtensionsAreComparedWithoutCaseAndByTheLastDot() {
 void TestAFileWithNoListedExtensionStaysADocument() {
   for (const char *name : {"README", "a.", "a.unknown", "a.txtx"}) {
     Expect(KindOfName(name) == "Document");
-    Expect(IconOfName(name) == "document");
+    Expect(IconOfName(name) == EntryKind::kDocument);
   }
   // A name's first dot starts no extension.
   const Listing hidden({Make(".txt")}, false);
@@ -252,9 +254,9 @@ void TestOnlyARegularFilesKindComesFromItsExtension() {
                 Make("o.txt", Kind::kOther)});
 
   Expect(RowAt(shown, 0).kind_text == "Folder");
-  Expect(RowAt(shown, 0).icon == "folder");
+  Expect(RowAt(shown, 0).icon == EntryKind::kFolder);
   Expect(RowAt(shown, 1).kind_text == "Link");
-  Expect(RowAt(shown, 1).icon == "document");
+  Expect(RowAt(shown, 1).icon == EntryKind::kLink);
   Expect(RowAt(shown, 2).kind_text == "Other");
 }
 

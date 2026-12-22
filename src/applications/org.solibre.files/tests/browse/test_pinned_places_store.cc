@@ -13,11 +13,11 @@
 #include <thread>
 #include <vector>
 
+#include <solibre/file-chooser/pins_port.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../../tests/support/cxx/pinned_places_service.h"
 #include "../../../../../tests/support/cxx/scratch_tree.h"
-#include "browse/core/files_ports.h"
 
 // The numbers below are waits in milliseconds and the paths of a test list.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -29,8 +29,8 @@ using scripted::CapturedError;
 using scripted::Described;
 using scripted::Greet;
 using scripted::ScriptedService;
+using solibre::filechooser::PinRefusal;
 using solibre::files::PinnedPlacesStore;
-using solibre::files::PinRefusal;
 using solibre::testing::Expect;
 using solibre::testing::ScratchTree;
 

@@ -13,13 +13,13 @@
 #include <string_view>
 #include <vector>
 
-#include "core/files_ports.h"
+#include <solibre/file-chooser/pins_port.h>
 
 namespace solibre::files {
 
 /// The pinned folders in the pinned-places service. Used from the thread of the
 /// event loop alone.
-class PinnedPlacesStore final : public PinStore {
+class PinnedPlacesStore final : public filechooser::PinStore {
  public:
   /// Opens a client of the service, without waiting and never failing. `lead`
   /// begins the line it says the first time the service is unreachable, such
@@ -39,13 +39,13 @@ class PinnedPlacesStore final : public PinStore {
 
   /// The list last received or asked for, in order: a plain read.
   [[nodiscard]] const std::vector<std::string> &Pinned() const override;
-  [[nodiscard]] std::expected<bool, PinRefusal> Pin(
+  [[nodiscard]] std::expected<bool, filechooser::PinRefusal> Pin(
       const std::string &path) override;
-  [[nodiscard]] std::expected<bool, PinRefusal> Unpin(
+  [[nodiscard]] std::expected<bool, filechooser::PinRefusal> Unpin(
       const std::string &path) override;
-  [[nodiscard]] std::expected<bool, PinRefusal> Follow(
+  [[nodiscard]] std::expected<bool, filechooser::PinRefusal> Follow(
       const std::string &from, const std::string &to) override;
-  [[nodiscard]] std::expected<bool, PinRefusal> Drop(
+  [[nodiscard]] std::expected<bool, filechooser::PinRefusal> Drop(
       const std::string &path) override;
   void OnChanged(std::function<void()> listener) override;
 

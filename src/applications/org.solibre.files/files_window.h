@@ -30,7 +30,6 @@
 #include <solibre/file-operations/places.h>
 #include <solibre/file-operations/ports.h>
 #include "browse/core/browser.h"
-#include "browse/core/files_ports.h"
 #include "browse/folder_view.h"
 #include "browse/list_selection.h"
 #include "browse/path_bar.h"

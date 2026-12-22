@@ -14,7 +14,7 @@
 
 #include <solibre/file-operations/places.h>
 
-#include "browse/core/files_ports.h"
+#include <solibre/file-chooser/pins_port.h>
 
 namespace solibre::files {
 
@@ -36,7 +36,7 @@ struct PinTooLong {
 class Pins {
  public:
   /// The pins `store` holds. `store` outlives it.
-  Pins(PinStore &store, fileoperations::Places places);
+  Pins(filechooser::PinStore &store, fileoperations::Places places);
 
   /// The pinned folders, in order.
   [[nodiscard]] const std::vector<std::string> &List() const;
@@ -77,7 +77,7 @@ class Pins {
   // Whether a pin is at or below `folder`.
   [[nodiscard]] bool AnyAtOrBelow(const std::string &folder) const;
 
-  PinStore *store_;
+  filechooser::PinStore *store_;
   fileoperations::Places places_;
 };
 

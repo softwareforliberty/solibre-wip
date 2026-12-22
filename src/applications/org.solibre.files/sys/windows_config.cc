@@ -10,7 +10,7 @@
 #include <utility>
 #include <vector>
 
-#include "browse/core/listing.h"
+#include <solibre/file-chooser/listing.h>
 #include "config.h"
 #include "core/system_ports.h"
 
@@ -63,32 +63,32 @@ cfg::Schema<WindowsConfig> WindowsSchema() {
 }
 // NOLINTEND(misc-include-cleaner)
 
-SortName SortNameOf(Column column) {
+SortName SortNameOf(filechooser::Column column) {
   switch (column) {
-    case Column::kName:
+    case filechooser::Column::kName:
       return SortName::kName;
-    case Column::kKind:
+    case filechooser::Column::kKind:
       return SortName::kKind;
-    case Column::kSize:
+    case filechooser::Column::kSize:
       return SortName::kSize;
-    case Column::kModified:
+    case filechooser::Column::kModified:
       return SortName::kModified;
   }
   return SortName::kName;
 }
 
-Column ColumnOf(SortName name) {
+filechooser::Column ColumnOf(SortName name) {
   switch (name) {
     case SortName::kName:
-      return Column::kName;
+      return filechooser::Column::kName;
     case SortName::kKind:
-      return Column::kKind;
+      return filechooser::Column::kKind;
     case SortName::kSize:
-      return Column::kSize;
+      return filechooser::Column::kSize;
     case SortName::kModified:
-      return Column::kModified;
+      return filechooser::Column::kModified;
   }
-  return Column::kName;
+  return filechooser::Column::kName;
 }
 
 }  // namespace

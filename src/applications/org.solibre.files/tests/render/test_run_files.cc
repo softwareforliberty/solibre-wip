@@ -15,6 +15,7 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.file-operations/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/api/harness.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/api/run_cases.h"
@@ -32,13 +33,13 @@ namespace {
 namespace fakes = solibre::files::fakes;
 namespace fofakes = solibre::fileoperations::fakes;
 using solibre::display::protocol::app::CreateWindow;
+using solibre::filechooser::testing::FakeFolders;
+using solibre::filechooser::testing::FakePins;
+using solibre::filechooser::testing::kHome;
 using solibre::fileoperations::PlacesOf;
 using solibre::files::Ports;
 using solibre::files::RunFiles;
 using solibre::files::testing::FakeClock;
-using solibre::files::testing::FakeFolders;
-using solibre::files::testing::FakePins;
-using solibre::files::testing::kHome;
 using solibre::files::testing::Pipe;
 using solibre::testing::Expect;
 using solibre::toolkit::Application;

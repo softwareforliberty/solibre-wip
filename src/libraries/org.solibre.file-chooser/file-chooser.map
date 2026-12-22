@@ -1,0 +1,20 @@
+/*
+ * The version script of libsolibre-file-chooser.so.0: the names it exports,
+ * which are the public names of solibre::filechooser, and nothing else.
+ *
+ * The library keeps its names' default visibility and this script hides the
+ * rest: the `*` in `local:` hides every private name of its own.
+ */
+{
+  global:
+    # The virtual tables and type information of the exported classes, by
+    # their mangled names, which the demangled patterns below don't match.
+    _ZTVN7solibre11filechooser*;
+    _ZTIN7solibre11filechooser*;
+    _ZTSN7solibre11filechooser*;
+    extern "C++" {
+      solibre::filechooser::*;
+    };
+  local:
+    *;
+};

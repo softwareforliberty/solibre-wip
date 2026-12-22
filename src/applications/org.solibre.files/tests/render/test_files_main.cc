@@ -18,12 +18,13 @@
 #include <variant>
 #include <vector>
 
+#include <solibre/file-chooser/listing.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.file-operations/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
 #include "../../../../services/org.solibre.display/tests/render/reference.h"
-#include "browse/core/listing.h"
 #include "core/keysyms.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
@@ -47,19 +48,19 @@ using solibre::display::SizeD;
 using solibre::display::Tree;
 using solibre::display::Variant;
 using solibre::display::testing::MatchesReference;
+using solibre::filechooser::testing::Document;
+using solibre::filechooser::testing::FakeFolders;
+using solibre::filechooser::testing::FakePins;
+using solibre::filechooser::testing::Folder;
+using solibre::filechooser::testing::kHome;
 using solibre::fileoperations::Kind;
 using solibre::fileoperations::PlacesOf;
 using solibre::files::FilesMain;
 using solibre::files::Ports;
 using solibre::files::WindowRecord;
 using solibre::files::testing::ButtonHolding;
-using solibre::files::testing::Document;
 using solibre::files::testing::FakeClock;
-using solibre::files::testing::FakeFolders;
-using solibre::files::testing::FakePins;
-using solibre::files::testing::Folder;
 using solibre::files::testing::InList;
-using solibre::files::testing::kHome;
 using solibre::files::testing::ListOf;
 using solibre::testing::Expect;
 using solibre::toolkit::testing::JoinedRig;
@@ -773,7 +774,7 @@ void TestRememberedWindowsOpenAndTheirChangesAreRecorded() {
         made.folders.Set(kHome + "/documents", {});
       },
       {{.folder = kHome + "/documents",
-        .column = solibre::files::Column::kSize,
+        .column = solibre::filechooser::Column::kSize,
         .descending = true,
         .hidden = false},
        {.folder = kHome}});

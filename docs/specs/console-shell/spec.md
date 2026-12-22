@@ -410,6 +410,7 @@ libraries/                                      dir 0755
 libraries/<bundle>/<abi>/                       dir 0755 (gui-toolchain R45: the C++ runtime, FreeType, HarfBuzz, libevdev, mtdev, our libudev, libinput, xkbcommon, libunibreak and SheenBidi, each with its library file 0755, its licence files and manifest.kdl file 0644; libinput's quirks and xkbcommon's keymap data in folders)
 libraries/org.solibre.toolkit/0/libsolibre-toolkit.so.0 file 0755 (toolkit-demo R3, with its manifest.kdl file 0644)
 libraries/org.solibre.file-operations/0/libsolibre-file-operations.so.0 file 0755 (Now: file-libraries R24: with its manifest.kdl file 0644; it needs only musl and libc++)
+libraries/org.solibre.file-chooser/0/libsolibre-file-chooser.so.0 file 0755 (Now: file-libraries R24: with its manifest.kdl file 0644; it needs the toolkit, file-operations, musl and libc++)
 libraries/org.libc.musl/                        dir 0755
 libraries/org.libc.musl/1/                      dir 0755
 libraries/org.libc.musl/1/COPYRIGHT             file 0644
@@ -824,3 +825,4 @@ at scale 2` and before `powers off`).
 | 2026-12-13 | Scope, R11, R14, R19, Constraints | Paths moved by source-layout. Renamed by source-layout. R19 gains `Now: source-layout R26.` (a library's manifest also holds its library node). | source-layout R14, R25, R36, R39. |
 | 2026-12-21 | R25, Edition layout, Smoke test | Init starts the pinned-places service after the config service's; the layout gains its bundle's entries; the smoke test gains its two rows after `config survives restart` and the whole-log check `init: the pinned-places service keeps failing`. | pinned-folders R23, R46. |
 | 2026-12-21 | Edition layout | The layout gains the file-operations library's entry, with a `Now: file-libraries R24` line. | file-libraries R24. |
+| 2026-12-22 | Edition layout | The layout gains the file-chooser library's entry, with a `Now: file-libraries R24` line. | file-libraries R24. |

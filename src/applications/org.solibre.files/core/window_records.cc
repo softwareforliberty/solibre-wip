@@ -12,7 +12,7 @@
 #include <utility>
 #include <vector>
 
-#include "browse/core/listing.h"
+#include <solibre/file-chooser/listing.h>
 #include "files_app.h"
 #include "system_ports.h"
 // jscpd:ignore-end
@@ -34,7 +34,7 @@ bool WindowRecords::ShowsFolder(fileoperations::FileSystem &files,
 
 WindowRecord WindowRecords::Fresh() const {
   return {.folder = places_.home,
-          .column = Column::kName,
+          .column = filechooser::Column::kName,
           .descending = false,
           .hidden = false};
 }

@@ -11,30 +11,33 @@
 #include <utility>
 #include <vector>
 
+// jscpd:ignore-start (the same includes as the browser header it tests)
+#include <solibre/file-chooser/listing.h>
+#include <solibre/file-chooser/sidebar.h>
 #include <solibre/file-operations/places.h>
 #include <solibre/file-operations/ports.h>
+// jscpd:ignore-end
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
 #include "../render/fakes.h"
 #include "browse/core/browser.h"
-#include "browse/core/listing.h"
-#include "browse/core/sidebar.h"
 
 // The times, rows and counts are the spec's own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::filechooser::Column;
 using solibre::fileoperations::Entry;
 using solibre::files::Browser;
-using solibre::files::Column;
 using solibre::files::Crumb;
 // jscpd:ignore-start (the usings of a test program)
+using solibre::filechooser::SidebarButton;
+using solibre::filechooser::testing::FakeFolders;
+using solibre::filechooser::testing::Numbered;
 using solibre::fileoperations::Kind;
 using solibre::fileoperations::PlacesOf;
-using solibre::files::SidebarButton;
-using solibre::files::testing::FakeFolders;
 using solibre::files::testing::FakeRowSelection;
-using solibre::files::testing::Numbered;
 using solibre::testing::Expect;
 // jscpd:ignore-end
 

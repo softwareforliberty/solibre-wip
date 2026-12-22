@@ -3,10 +3,10 @@
 // One Files window's folder, history and selection: clicks with their counts,
 // keys, the sidebar's places, Back and Forward, the home folder as the top, and
 // what takes the list's place when a folder can't be read or is empty.
+#include <solibre/file-chooser/sidebar.h>
 #include <solibre/file-operations/places.h>
 #include <solibre/file-operations/ports.h>
 #include "browse/core/browser.h"
-#include "browse/core/sidebar.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -17,15 +17,20 @@
 #include <utility>
 #include <vector>
 
+#include <solibre/file-chooser/listing.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
 #include "../render/fakes.h"
-#include "browse/core/listing.h"
 
 // The times, rows and counts are the spec's own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::filechooser::PlaceName;
+using solibre::filechooser::Row;
+using solibre::filechooser::testing::FakeFolders;
+using solibre::filechooser::testing::Numbered;
 using solibre::fileoperations::Entry;
 using solibre::fileoperations::Kind;
 using solibre::fileoperations::kPlaces;
@@ -33,11 +38,7 @@ using solibre::fileoperations::PlacePath;
 using solibre::fileoperations::PlacesOf;
 using solibre::files::Activation;
 using solibre::files::Browser;
-using solibre::files::PlaceName;
-using solibre::files::Row;
-using solibre::files::testing::FakeFolders;
 using solibre::files::testing::FakeRowSelection;
-using solibre::files::testing::Numbered;
 using solibre::testing::Expect;
 
 const std::string kHome = "/users/user";

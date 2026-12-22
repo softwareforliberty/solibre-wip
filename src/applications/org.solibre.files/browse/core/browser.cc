@@ -18,9 +18,9 @@
 #include <utility>
 #include <vector>
 
+#include <solibre/file-chooser/listing.h>
+#include <solibre/file-chooser/sidebar.h>
 #include "files_ports.h"
-#include "listing.h"
-#include "sidebar.h"
 // jscpd:ignore-end
 
 namespace solibre::files {
@@ -44,7 +44,7 @@ Browser::Browser(fileoperations::Places places,
 
 std::string Browser::Title() const {
   if (const auto place = Place()) {
-    return PlaceName(*place);
+    return filechooser::PlaceName(*place);
   }
   const std::string &path = Path();
   if (path == fileoperations::TrashItems(places_)) {
@@ -73,13 +73,13 @@ void Browser::Load(const std::optional<std::string> &keep) {
   counts_.clear();
   auto read = source_->Read(Path());
   if (read) {
-    listing_ = std::make_shared<const Listing>(*std::move(read),
-                                               Path() == places_.home);
+    listing_ = std::make_shared<const filechooser::Listing>(
+        *std::move(read), Path() == places_.home);
   } else if (ShowsTrash() && read.error() == ENOENT) {
     // The Trash folder is made when an entry is first moved there (R8).
-    listing_ = std::make_shared<const Listing>();
+    listing_ = std::make_shared<const filechooser::Listing>();
   } else {
-    listing_ = std::make_shared<const Listing>();
+    listing_ = std::make_shared<const filechooser::Listing>();
     unreadable_ =
         "This folder can't be opened: " +
         std::error_code(read.error(), std::generic_category()).message();
@@ -119,7 +119,7 @@ std::optional<std::string> Browser::SelectedDocument() const {
   if (!selected) {
     return std::nullopt;
   }
-  const Row &row = shown_->RowAt(*selected);
+  const filechooser::Row &row = shown_->RowAt(*selected);
   std::string path = fileoperations::Join(Path(), row.name);
   // The whole path is tested, since the folders above the name may not be
   // valid UTF-8 either.
@@ -143,7 +143,7 @@ Activation Browser::Enter() {
   if (!selected) {
     return {};
   }
-  const Row &row = shown_->RowAt(*selected);
+  const filechooser::Row &row = shown_->RowAt(*selected);
   std::string path = fileoperations::Join(Path(), row.name);
   if (row.kind == fileoperations::Kind::kFolder) {
     Show(std::move(path));

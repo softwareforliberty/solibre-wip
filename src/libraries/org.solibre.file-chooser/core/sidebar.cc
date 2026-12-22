@@ -1,4 +1,4 @@
-#include "sidebar.h"
+#include <solibre/file-chooser/sidebar.h>
 
 #include <array>
 #include <cstddef>
@@ -9,7 +9,7 @@
 #include <solibre/file-operations/entry_texts.h>
 #include <solibre/file-operations/places.h>
 
-namespace solibre::files {
+namespace solibre::filechooser {
 
 namespace {
 
@@ -34,7 +34,6 @@ std::vector<SidebarButton> SidebarButtons(const fileoperations::Places &places,
   std::vector<SidebarButton> buttons;
   for (std::size_t place = 0; place < fileoperations::kPlaces; ++place) {
     buttons.push_back({.label = PlaceName(place),
-                       .icon = "folder",
                        .folder = fileoperations::PlacePath(places, place),
                        .role = SidebarButton::Role::kPlace});
   }
@@ -42,18 +41,16 @@ std::vector<SidebarButton> SidebarButtons(const fileoperations::Places &places,
     if (pin.starts_with(places.home + '/') &&
         fileoperations::Printable(pin) == pin) {
       buttons.push_back({.label = fileoperations::DisplayName(LastSegment(pin)),
-                         .icon = "folder",
                          .folder = pin,
                          .role = SidebarButton::Role::kPinned});
     }
   }
   if (with_trash) {
     buttons.push_back({.label = "Trash",
-                       .icon = "trash",
                        .folder = fileoperations::TrashItems(places),
                        .role = SidebarButton::Role::kTrash});
   }
   return buttons;
 }
 
-}  // namespace solibre::files
+}  // namespace solibre::filechooser

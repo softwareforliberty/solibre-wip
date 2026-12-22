@@ -1,0 +1,16 @@
+Rule: the file-chooser library links the toolkit, file-operations and the C++ runtime only
+Fails with: ==> bundle links failed (
+Reads: scripts/on-commit/1-rules/lib/check-bundles.sh scripts/lib/kind-map.bash scripts/lib/make-reader.bash config/kind-map.txt
+diff --git a/Makefile b/Makefile
+index f572740b..449ef74b 100644
+--- a/Makefile
++++ b/Makefile
+@@ -4472,7 +4472,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
+     FILE_CHOOSER_ABI_MAJOR    := 0
+     FILE_OPERATIONS_LINKS     := $(LIBCXX_BUNDLE)
+     FILE_CHOOSER_LINKS        := $(TOOLKIT_BUNDLE) $(FILE_OPERATIONS_BUNDLE) \
+-        $(LIBCXX_BUNDLE)
++        $(LIBCXX_BUNDLE) $(UDEV_BUNDLE)
+     FILE_OPERATIONS_WORK      := $(OBJ)/file-operations
+     FILE_OPERATIONS_LIB       := libsolibre-file-operations.so.$(FILE_OPERATIONS_ABI_MAJOR)
+     FILE_OPERATIONS_FILE      := $(BUNDLES)/$(FILE_OPERATIONS_BUNDLE)/$(FILE_OPERATIONS_LIB)

@@ -20,12 +20,12 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
 #include "../../../../services/org.solibre.display/tests/render/reference.h"
 #include "app_rig.h"
 #include "core/keysyms.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
-#include "fakes.h"
 #include "loopback_platform.h"
 #include "protocol/worker.h"
 
@@ -40,11 +40,11 @@ namespace {
 using solibre::display::ButtonProps;
 using solibre::display::SizeD;
 using solibre::display::testing::MatchesReference;
+using solibre::filechooser::testing::Document;
+using solibre::filechooser::testing::FakeFolders;
+using solibre::filechooser::testing::Folder;
+using solibre::filechooser::testing::kHome;
 using solibre::files::FolderChooser;
-using solibre::files::testing::Document;
-using solibre::files::testing::FakeFolders;
-using solibre::files::testing::Folder;
-using solibre::files::testing::kHome;
 using solibre::testing::Expect;
 using solibre::toolkit::ChooserAnswers;
 using solibre::toolkit::SaveTarget;

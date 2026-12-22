@@ -12,23 +12,23 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.file-operations/tests/support/fakes.h"
-#include "../render/fakes.h"
 
 // The sizes and the errno are the cases' own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
 namespace fakes = solibre::fileoperations::fakes;
+using solibre::filechooser::testing::Document;
+using solibre::filechooser::testing::FakeFolders;
+using solibre::filechooser::testing::Folder;
+using solibre::filechooser::testing::kHome;
+using solibre::filechooser::testing::Numbered;
 using solibre::fileoperations::Kind;
 using solibre::fileoperations::PlacesOf;
 using solibre::files::PropertiesOf;
 using solibre::files::PropertiesView;
-using solibre::files::testing::Document;
-using solibre::files::testing::FakeFolders;
-using solibre::files::testing::Folder;
-using solibre::files::testing::kHome;
-using solibre::files::testing::Numbered;
 using solibre::testing::Expect;
 
 // The properties of the entry at `path`, empty when it has none.

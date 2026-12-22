@@ -2,10 +2,11 @@ Rule: Files' sys names no browse/sys header, windows_config.cc included
 Fails with: ==> the apps use only the public toolkit API failed (
 Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/applications/org.solibre.files/sys/windows_config.cc b/src/applications/org.solibre.files/sys/windows_config.cc
+index 6aab009b..0e930034 100644
 --- a/src/applications/org.solibre.files/sys/windows_config.cc
 +++ b/src/applications/org.solibre.files/sys/windows_config.cc
-@@ -14,6 +14,7 @@
- #include "browse/core/listing.h"
+@@ -13,6 +13,7 @@
+ #include <solibre/file-chooser/listing.h>
  #include "config.h"
  #include "core/system_ports.h"
 +#include "browse/sys/pinned_places_store.h"

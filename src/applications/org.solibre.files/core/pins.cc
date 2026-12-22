@@ -14,7 +14,7 @@
 #include <solibre/file-operations/path_text.h>
 #include <solibre/file-operations/places.h>
 
-#include "browse/core/files_ports.h"
+#include <solibre/file-chooser/pins_port.h>
 // jscpd:ignore-end
 
 namespace solibre::files {
@@ -29,7 +29,7 @@ bool Pins::IsPlace(const std::string &path) const {
   return false;
 }
 
-Pins::Pins(PinStore &store, fileoperations::Places places)
+Pins::Pins(filechooser::PinStore &store, fileoperations::Places places)
     : store_(&store), places_(std::move(places)) {}
 
 const std::vector<std::string> &Pins::List() const { return store_->Pinned(); }
@@ -48,7 +48,8 @@ std::expected<void, PinTooLong> Pins::Add(const std::string &path) {
   const auto answer = store_->Pin(path);
   // Only a path the service doesn't take as a pin path is told, and the one
   // `CanAdd` leaves is over 1,024 bytes (R19); a full list `CanAdd` met.
-  if (answer.has_value() || answer.error() != PinRefusal::kInvalidPath) {
+  if (answer.has_value() ||
+      answer.error() != filechooser::PinRefusal::kInvalidPath) {
     return {};
   }
   return std::unexpected(PinTooLong{

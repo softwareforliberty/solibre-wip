@@ -15,11 +15,11 @@
 #include <variant>
 #include <vector>
 
+#include <solibre/file-chooser/listing.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/config_service.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../../tests/support/cxx/scratch_tree.h"
-#include "browse/core/listing.h"
 #include "core/protocol.h"
 #include "core/system_ports.h"
 #include "core/types.h"
@@ -39,7 +39,7 @@ Clock::time_point Soon(int wait_ms) {
   return Clock::now() + milliseconds(wait_ms);
 }
 // jscpd:ignore-end
-using solibre::files::Column;
+using solibre::filechooser::Column;
 using solibre::files::ConfigWindows;
 using solibre::files::WindowRecord;
 // jscpd:ignore-start (the usings of a test with a scripted service)

@@ -13,14 +13,14 @@
 #include <utility>
 #include <vector>
 
+#include <solibre/file-chooser/listing.h>
+#include <solibre/file-chooser/sidebar.h>
 #include <solibre/file-operations/entry_texts.h>
 #include <solibre/file-operations/path_text.h>
 #include <solibre/file-operations/places.h>
 #include <solibre/file-operations/ports.h>
 #include "browser.h"
 #include "files_ports.h"
-#include "listing.h"
-#include "sidebar.h"
 // jscpd:ignore-end
 
 namespace solibre::files {
@@ -35,7 +35,7 @@ std::string Moved(const std::string &path, const std::string &from,
 
 }  // namespace
 
-void Browser::SortBy(Column column) {
+void Browser::SortBy(filechooser::Column column) {
   const auto keep = SelectedName();
   options_.descending = options_.column == column && !options_.descending;
   options_.column = column;
@@ -106,7 +106,7 @@ std::string Browser::CountText(std::size_t row) {
   if (row >= shown_->Count()) {
     return {};
   }
-  const Row &entry = shown_->RowAt(row);
+  const filechooser::Row &entry = shown_->RowAt(row);
   if (entry.kind != fileoperations::Kind::kFolder) {
     return {};
   }
@@ -126,12 +126,14 @@ void Browser::SetPins(std::vector<std::string> pins) {
   pins_ = std::move(pins);
 }
 
-std::vector<SidebarButton> Browser::Sidebar(bool with_trash) const {
-  return SidebarButtons(places_, pins_, with_trash);
+std::vector<filechooser::SidebarButton> Browser::Sidebar(
+    bool with_trash) const {
+  return filechooser::SidebarButtons(places_, pins_, with_trash);
 }
 
 void Browser::Rearrange(const std::optional<std::string> &keep) {
-  shown_ = std::make_shared<const Arrangement>(Arrange(listing_, options_));
+  shown_ = std::make_shared<const filechooser::Arrangement>(
+      filechooser::Arrange(listing_, options_));
   std::optional<std::size_t> selected;
   if (keep) {
     for (std::size_t row = 0; row < shown_->Count(); ++row) {

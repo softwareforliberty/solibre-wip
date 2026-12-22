@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-#include "browse/core/listing.h"
+#include <solibre/file-chooser/listing.h>
 
 namespace solibre::files {
 
@@ -17,7 +17,7 @@ namespace solibre::files {
 // Plain values that the config edge keeps and a window reads.
 struct WindowRecord {
   std::string folder;
-  Column column = Column::kName;
+  filechooser::Column column = filechooser::Column::kName;
   bool descending = false;
   bool hidden = false;
 

@@ -3,9 +3,9 @@
 // Files' folder list as a view of its own: a sidebar and a content column over
 // a `Browser`, which tells its owner of a document's activation, takes the
 // keys its owner hands it, and shows its icons from the folder it is given.
+#include <solibre/file-chooser/sidebar.h>
 #include <solibre/file-operations/places.h>
 #include <solibre/file-operations/ports.h>
-#include "browse/core/sidebar.h"
 #include "browse/folder_view.h"
 
 // jscpd:ignore-start (each test names the symbols it uses)
@@ -19,11 +19,12 @@
 #include <variant>
 #include <vector>
 
+#include <solibre/file-chooser/listing.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
 #include "browse/core/browser.h"
-#include "browse/core/listing.h"
 #include "browse/list_selection.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
@@ -47,16 +48,16 @@ using solibre::display::NodeId;
 using solibre::display::SizeD;
 namespace app = solibre::display::protocol::app;
 using solibre::display::Tree;
+using solibre::filechooser::testing::Document;
+using solibre::filechooser::testing::FakeFolders;
+using solibre::filechooser::testing::Folder;
+using solibre::filechooser::testing::kHome;
 using solibre::fileoperations::PlacesOf;
 using solibre::files::Browser;
 using solibre::files::FolderView;
 using solibre::files::ListSelection;
 using solibre::files::testing::ButtonHolding;
 using solibre::files::testing::ButtonOf;
-using solibre::files::testing::Document;
-using solibre::files::testing::FakeFolders;
-using solibre::files::testing::Folder;
-using solibre::files::testing::kHome;
 using solibre::files::testing::ListOf;
 using solibre::files::testing::NameColour;
 using solibre::files::testing::RowButton;
@@ -259,7 +260,7 @@ void TestTheSidebarHoldsTheSevenPlacesAndFillsTheShownOne() {
     NodeId before = 0;
     for (std::size_t place = 0; place < solibre::fileoperations::kPlaces;
          ++place) {
-      const std::string name = solibre::files::PlaceName(place);
+      const std::string name = solibre::filechooser::PlaceName(place);
       const NodeId button = ButtonHolding(SceneOf(rig), name);
       Expect(button > before);
       before = button;
@@ -331,7 +332,7 @@ void TestTheHeaderButtonsSortAndShowTheSortedColumn() {
   });
   rig.Loop().Then([&rig, &up] {
     Expect(rig.turns > 0);
-    Expect(rig.browser.Options().column == solibre::files::Column::kSize);
+    Expect(rig.browser.Options().column == solibre::filechooser::Column::kSize);
     Expect(HeaderTexts(SceneOf(rig)) ==
            std::vector<std::string>{"Name", "Kind", "Size" + up, "Modified"});
     ClickNode(rig, ButtonHolding(SceneOf(rig), "Size" + up));

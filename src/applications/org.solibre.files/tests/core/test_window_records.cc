@@ -10,10 +10,10 @@
 #include <string>
 #include <vector>
 
+#include <solibre/file-chooser/listing.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../libraries/org.solibre.file-operations/tests/support/fakes.h"
-#include "browse/core/listing.h"
 #include "core/files_app.h"
 #include "core/system_ports.h"
 #include "fakes.h"
@@ -22,10 +22,10 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::filechooser::Column;
 using solibre::fileoperations::Kind;
 using solibre::fileoperations::PlacesOf;
 using solibre::fileoperations::fakes::FileSystem;
-using solibre::files::Column;
 using solibre::files::WindowId;
 using solibre::files::WindowRecord;
 using solibre::files::WindowRecords;

@@ -11,15 +11,15 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 
-#include "browse/core/sidebar.h"
+#include <solibre/file-chooser/sidebar.h>
 
 namespace {
 
+using solibre::filechooser::PlaceName;
+using solibre::filechooser::SidebarButton;
+using solibre::filechooser::SidebarButtons;
 using solibre::fileoperations::kPlaces;
 using solibre::fileoperations::PlacesOf;
-using solibre::files::PlaceName;
-using solibre::files::SidebarButton;
-using solibre::files::SidebarButtons;
 using solibre::testing::Expect;
 
 const std::string kHome = "/users/user";
@@ -37,14 +37,13 @@ void TestThePlacesAreNamedLikeTheirFolders() {
   Expect(PlaceName(kPlaces).empty());
 }
 
-void TestTheSidebarIsThePlacesWithTheirNamesAndTheFolderIcon() {
+void TestTheSidebarIsThePlacesWithTheirNamesAndTheirRole() {
   const std::vector<SidebarButton> buttons =
       SidebarButtons(PlacesOf(kHome), {}, false);
 
   Expect(buttons.size() == kPlaces);
   Expect(buttons.at(0).label == "Home");
   Expect(buttons.at(0).folder == kHome);
-  Expect(buttons.at(0).icon == "folder");
   Expect(buttons.at(0).role == SidebarButton::Role::kPlace);
   Expect(buttons.at(3).label == "Downloads");
   Expect(buttons.at(3).folder == kHome + "/downloads");
@@ -57,7 +56,6 @@ void TestPinnedFoldersFollowThePlacesByTheirDisplayNames() {
   Expect(buttons.size() == kPlaces + 2);
   Expect(buttons.at(kPlaces).label == "work");
   Expect(buttons.at(kPlaces).folder == kHome + "/work");
-  Expect(buttons.at(kPlaces).icon == "folder");
   Expect(buttons.at(kPlaces).role == SidebarButton::Role::kPinned);
   Expect(buttons.at(kPlaces + 1).label == "deep");
 }
@@ -83,13 +81,12 @@ void TestAPinnedFoldersLongNameIsCutLikeATitle() {
          std::string(kKeptBytes, 'n') + "\xE2\x80\xA6");
 }
 
-void TestTheTrashPlaceIsLastWhenAskedWithItsIcon() {
+void TestTheTrashPlaceIsLastWhenAskedWithItsRole() {
   const std::vector<SidebarButton> buttons =
       SidebarButtons(PlacesOf(kHome), Pins{kHome + "/work"}, true);
 
   Expect(buttons.size() == kPlaces + 2);
   Expect(buttons.back().label == "Trash");
-  Expect(buttons.back().icon == "trash");
   Expect(buttons.back().folder == kTrash + "/items");
   Expect(buttons.back().role == SidebarButton::Role::kTrash);
 }
@@ -98,10 +95,10 @@ void TestTheTrashPlaceIsLastWhenAskedWithItsIcon() {
 
 int main() {
   TestThePlacesAreNamedLikeTheirFolders();
-  TestTheSidebarIsThePlacesWithTheirNamesAndTheFolderIcon();
+  TestTheSidebarIsThePlacesWithTheirNamesAndTheirRole();
   TestPinnedFoldersFollowThePlacesByTheirDisplayNames();
   TestAPinThatIsNotValidUtf8OrNotBelowTheHomeFolderIsLeftOut();
   TestAPinnedFoldersLongNameIsCutLikeATitle();
-  TestTheTrashPlaceIsLastWhenAskedWithItsIcon();
+  TestTheTrashPlaceIsLastWhenAskedWithItsRole();
   return check_status();
 }

@@ -1197,12 +1197,12 @@ toolkit_allowed() {
 # (spreadsheet_allowed).
 app_allowed() {
   local std='<[a-z0-9_]+>' own='"[^"/]*"' toolkit='<solibre/toolkit/[^>]*>'
-  local fo='<solibre/file-operations/[^>]*>'
-  local browse='"browse/(core/(browser|listing|files_ports|sidebar)'
+  local fo='<solibre/file-operations/[^>]*>' fc='<solibre/file-chooser/[^>]*>'
+  local browse='"browse/(core/(browser|files_ports)'
   browse+='|folder_chooser|folder_view|list_selection|path_bar)\.h"'
   local folders='"browse/sys/bundle_folder\.h"'
   local browse_sys='"browse/sys/(bundle_folder|pinned_places_store)\.h"'
-  local browse_core='"browse/core/(browser|listing|files_ports|sidebar)\.h"'
+  local browse_core='"browse/core/(browser|files_ports)\.h"'
   case "$1" in
     */org.solibre.system-settings/*)
       case "$1" in
@@ -1215,11 +1215,12 @@ app_allowed() {
     */org.solibre.spreadsheet/*) spreadsheet_allowed "$1" ;;
     */tests/* | tests/*) printf 'include[[:space:]]+(<|")' ;;
     */org.solibre.files/core/*)
-      printf 'include[[:space:]]+(%s|%s|%s|%s)' "${std}" "${own}" \
-        "${browse_core}" "${fo}"
+      printf 'include[[:space:]]+(%s|%s|%s|%s|%s)' "${std}" "${own}" \
+        "${browse_core}" "${fo}" "${fc}"
       ;;
     */org.solibre.files/browse/core/*)
-      printf 'include[[:space:]]+(%s|%s|%s)' "${std}" "${own}" "${fo}"
+      printf 'include[[:space:]]+(%s|%s|%s|%s)' "${std}" "${own}" "${fo}" \
+        "${fc}"
       ;;
     */core/*) printf 'include[[:space:]]+(%s|%s)' "${std}" "${own}" ;;
     */org.solibre.files/sys/*)
@@ -1228,9 +1229,16 @@ app_allowed() {
       printf 'include[[:space:]]+(%s|%s|<solibre/paths\\.h>|"core/[^"/]*"' \
         "${std}" "${own}"
       printf '|<solibre/toolkit/owned_fd\\.h>'
-      printf '|%s|%s|%s|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>' \
-        "${browse_core}" "${folders}" "${fo}"
+      printf '|%s|%s|%s|%s|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>' \
+        "${browse_core}" "${folders}" "${fo}" "${fc}"
       printf ')'
+      ;;
+    */org.solibre.files/browse/sys/*)
+      # The pin store implements the chooser library's port.
+      printf 'include[[:space:]]+(%s|%s|<solibre/paths\\.h>|"core/[^"/]*"' \
+        "${std}" "${own}"
+      printf '|%s|%s|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>)' "${folders}" \
+        "${fc}"
       ;;
     */sys/*)
       printf 'include[[:space:]]+(%s|%s|<solibre/paths\\.h>|"core/[^"/]*"' \
@@ -1238,12 +1246,13 @@ app_allowed() {
       printf '|%s|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>)' "${folders}"
       ;;
     */main.cc)
-      printf 'include[[:space:]]+(%s|%s|%s|"(core|sys)/[^"/]*"|%s|%s|%s)' \
-        "${std}" "${own}" "${toolkit}" "${browse}" "${browse_sys}" "${fo}"
+      printf 'include[[:space:]]+(%s|%s|%s|"(core|sys)/[^"/]*"|%s|%s|%s|%s)' \
+        "${std}" "${own}" "${toolkit}" "${browse}" "${browse_sys}" "${fo}" \
+        "${fc}"
       ;;
     */browse/*)
-      printf 'include[[:space:]]+(%s|%s|%s|%s|"core/[^"/]*")' \
-        "${std}" "${own}" "${toolkit}" "${fo}"
+      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|"core/[^"/]*")' \
+        "${std}" "${own}" "${toolkit}" "${fo}" "${fc}"
       ;;
     */org.solibre.text-editor/*)
       # Files' browse/ entry headers only in its run (R61) and main.cc.
@@ -1251,15 +1260,15 @@ app_allowed() {
         "${std}" "${own}" "${toolkit}" "${fo}"
       case "$1" in
         */run_text_editor.*)
-          printf '|%s' "${browse}"
+          printf '|%s|%s' "${browse}" "${fc}"
           ;;
         *) ;;
       esac
       printf ')'
       ;;
     *)
-      printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*"|%s|%s)' \
-        "${std}" "${own}" "${toolkit}" "${browse}" "${fo}"
+      printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*"|%s|%s|%s)' \
+        "${std}" "${own}" "${toolkit}" "${browse}" "${fo}" "${fc}"
       ;;
   esac
 }
@@ -1273,14 +1282,16 @@ app_allowed() {
 # scene/grid_geometry.h.
 spreadsheet_allowed() {
   local std='<[a-z0-9_]+>' own='"[^"/]*"' toolkit='<solibre/toolkit/[^>]*>'
-  local fo='<solibre/file-operations/[^>]*>'
+  local fo='<solibre/file-operations/[^>]*>' fc='<solibre/file-chooser/[^>]*>'
   local core='"core/[^"/]*"'
-  local browse='"browse/(core/(browser|listing|files_ports|sidebar)'
+  local browse='"browse/(core/(browser|files_ports)'
   browse+='|folder_chooser|folder_view|list_selection|path_bar)\.h"'
   local folders='"browse/sys/bundle_folder\.h"'
   local ports='"browse/core/files_ports\.h"'
   # The project's test harness, as every bundle's tests include it.
   local harness='"(\.\./)+tests/support/(check\.h|cxx/(expect|failing_memory)\.h)"'
+  # The file-chooser library's fakes, which the run's test shares.
+  harness+='|"(\.\./)+libraries/org\.solibre\.file-chooser/tests/support/fakes\.h"'
   case "$1" in
     */tests/grid-loop/*)
       printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s' "${std}" "${own}" \
@@ -1296,8 +1307,8 @@ spreadsheet_allowed() {
         "${std}" "${own}"
       ;;
     */run_spreadsheet.*)
-      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s)' "${std}" "${own}" \
-        "${toolkit}" "${core}" "${browse}" "${fo}"
+      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s|%s)' "${std}" "${own}" \
+        "${toolkit}" "${core}" "${browse}" "${fo}" "${fc}"
       ;;
     */main.cc)
       printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s|%s)' "${std}" "${own}" \

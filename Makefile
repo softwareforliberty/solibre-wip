@@ -330,6 +330,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # What every bundle that names a library's entry points compiles with: the
     # entry-point headers alone (file-libraries R21).
     FILE_OPERATIONS_INCLUDES := -I$(FILE_OPERATIONS_SRC_DIR)/include
+    FILE_CHOOSER_INCLUDES := -I$(FILE_CHOOSER_SRC_DIR)/include
     ICONS_SRC_DIR := $(call src_dir,$(ICONS_BUNDLE))
     DEMO_SRC_DIR       := $(call src_dir,$(DEMO_BUNDLE))
     DESKTOP_SRC_DIR    := $(call src_dir,$(DESKTOP_BUNDLE))
@@ -558,6 +559,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_file-operations-core := core
     CXX_LAYERS_file-operations-sys  := sys core
     CXX_TESTS_file-operations-sys   := $(FILE_OPERATIONS_SRC_DIR)/tests/sys
+    # The file-chooser library's pure layer, tested from <bundle>/tests/core/.
+    CXX_LAYERS_file-chooser-core    := core
     CXX_TESTS_files-browse    := $(FILES_SRC_DIR)/tests/browse
     # Files' system layer, over its pure layer: its file system, its Trash's
     # records and its remembered windows, tested from <bundle>/tests/sys/.
@@ -628,6 +631,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_desktop-render := $(DESKTOP_BUNDLE)
     CXX_BUNDLE_file-operations-core := $(FILE_OPERATIONS_BUNDLE)
     CXX_BUNDLE_file-operations-sys := $(FILE_OPERATIONS_BUNDLE)
+    CXX_BUNDLE_file-chooser-core := $(FILE_CHOOSER_BUNDLE)
     CXX_BUNDLE_files-core     := $(FILES_BUNDLE)
     CXX_BUNDLE_files-browse   := $(FILES_BUNDLE)
     CXX_BUNDLE_files-sys      := $(FILES_BUNDLE)
@@ -654,7 +658,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         worker-core worker-render worker-sys worker-text worker-sandboxed test-client-core \
         test-client-sys scene-rules toolkit-core toolkit-sys toolkit-api toolkit-worker \
         demo-core demo-render desktop-core desktop-render \
-        file-operations-core file-operations-sys files-core files-browse \
+        file-operations-core file-operations-sys file-chooser-core \
+        files-core files-browse \
         files-sys files-render
     CXX_TEST_KINDS += pinned-places-core pinned-places-sys pinned-places-service-core \
         pinned-places-probe pinned-places-integration pinned-places-sandboxed
@@ -672,10 +677,11 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # socket's name and, to link, the library's, the generated codec's and the
     # service kit's files.
     CXX_INCLUDES_files-browse := -I$(FILES_SRC_DIR)/browse \
-        $(FILE_OPERATIONS_INCLUDES) -I$(PINNED_PLACES_SRC_DIR) \
+        $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) \
+        -I$(PINNED_PLACES_SRC_DIR) \
         -DSOLIBRE_PINNED_PLACES_BUNDLE='"$(PINNED_PLACES_BUNDLE)"'
-    CXX_LIBS_files-browse     = $(FILE_OPERATIONS_NATIVE_LIBS)
-    CXX_DEPS_files-browse     = $(FILE_OPERATIONS_NATIVE_STAMP)
+    CXX_LIBS_files-browse     = $(FILE_CHOOSER_NATIVE_LIBS)
+    CXX_DEPS_files-browse     = $(FILE_CHOOSER_NATIVE_DEPS)
     # Files' system layer names its pure layer's files from Files' folder, and
     # the folder list's headers as browse/..., as the pure layer does; it opens
     # the config library for the remembered windows.
@@ -684,25 +690,32 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_INCLUDES_files-sys    := -I$(CONFIG_SRC_DIR) -I$(FILES_SRC_DIR) \
         -I$(FILES_SRC_DIR)/browse -I$(KDL_SRC_DIR) \
         -I$(TOOLKIT_SRC_DIR)/include $(FILE_OPERATIONS_INCLUDES) \
-        -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"'
-    CXX_LIBS_files-sys        = $(FILE_OPERATIONS_NATIVE_LIBS)
-    CXX_DEPS_files-sys        = $(FILE_OPERATIONS_NATIVE_STAMP)
+        $(FILE_CHOOSER_INCLUDES) -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"'
+    CXX_LIBS_files-sys        = $(FILE_CHOOSER_NATIVE_LIBS)
+    CXX_DEPS_files-sys        = $(FILE_CHOOSER_NATIVE_DEPS)
     # The library's own kinds name its entry points and its private headers
     # from its folder; its edge also reads KDL and names the built-in user.
     CXX_INCLUDES_file-operations-core := -I$(FILE_OPERATIONS_SRC_DIR) \
         $(FILE_OPERATIONS_INCLUDES)
     CXX_INCLUDES_file-operations-sys := $(CXX_INCLUDES_file-operations-core) \
         -I$(KDL_SRC_DIR) -DSOLIBRE_BUILT_IN_USER='"$(BUILT_IN_USER)"'
+    # The file-chooser's pure layer names file-operations' entry points, and
+    # links its native archive.
+    CXX_INCLUDES_file-chooser-core := -I$(FILE_CHOOSER_SRC_DIR) \
+        $(FILE_CHOOSER_INCLUDES) $(FILE_OPERATIONS_INCLUDES)
+    CXX_LIBS_file-chooser-core = $(FILE_OPERATIONS_NATIVE_LIBS)
+    CXX_DEPS_file-chooser-core = $(FILE_OPERATIONS_NATIVE_STAMP)
     # Files' pure layer names the folder list's pure layer's entry headers as
     # browse/core/<file>.h from Files' folder, and links its files.
     # Udev's sys layer holds its descriptors in the service kit's owned one.
     CXX_INCLUDES_udev-sys     := -I$(SERVICE_KIT_SRC_DIR)
     CXX_INCLUDES_udev-device  := $(CXX_INCLUDES_udev-sys)
     CXX_INCLUDES_udev-api     := $(CXX_INCLUDES_udev-sys)
-    CXX_INCLUDES_files-core   := -I$(FILES_SRC_DIR) $(FILE_OPERATIONS_INCLUDES)
+    CXX_INCLUDES_files-core   := -I$(FILES_SRC_DIR) $(FILE_OPERATIONS_INCLUDES) \
+        $(FILE_CHOOSER_INCLUDES)
     CXX_ALSO_files-core       := $(wildcard $(FILES_SRC_DIR)/browse/core/*.cc)
-    CXX_LIBS_files-core       = $(FILE_OPERATIONS_NATIVE_LIBS)
-    CXX_DEPS_files-core       = $(FILE_OPERATIONS_NATIVE_STAMP)
+    CXX_LIBS_files-core       = $(FILE_CHOOSER_NATIVE_LIBS)
+    CXX_DEPS_files-core       = $(FILE_CHOOSER_NATIVE_DEPS)
     # The library's sys layer names its service's socket from the bundle id, so
     # this variable holds a preprocessor define as well as include flags.
     CXX_INCLUDES_config-sys   := -I$(SERVICE_KIT_SRC_DIR) \
@@ -887,12 +900,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # Its `desktop scale 2` case also draws Files' window, so it also links
     # Files' views and core, whose headers it names from Files' folder.
     CXX_INCLUDES_desktop-render = $(CXX_INCLUDES_demo-render) -I$(FILES_SRC_DIR) \
-        -I$(CONFIG_SRC_DIR) $(FILE_OPERATIONS_INCLUDES)
+        -I$(CONFIG_SRC_DIR) $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES)
     CXX_ALSO_desktop-render   = $(DESKTOP_VIEW_SOURCES) $(FILES_VIEW_SOURCES) \
         $(FILES_BROWSE_SOURCES) $(wildcard $(FILES_SRC_DIR)/core/*.cc) \
         $(CXX_ALSO_RENDER)
-    CXX_LIBS_desktop-render   = $(CXX_LIBS_demo-render) $(FILE_OPERATIONS_NATIVE_LIBS)
-    CXX_DEPS_desktop-render   = $(CXX_DEPS_demo-render) $(FILE_OPERATIONS_NATIVE_STAMP)
+    CXX_LIBS_desktop-render   = $(CXX_LIBS_demo-render) $(FILE_CHOOSER_NATIVE_LIBS)
+    CXX_DEPS_desktop-render   = $(CXX_DEPS_demo-render) $(FILE_CHOOSER_NATIVE_DEPS)
     # Files' folder list, which Files and the desktop's render tests link.
     FILES_BROWSE_SOURCES      = $(wildcard $(FILES_SRC_DIR)/browse/*.cc \
         $(FILES_SRC_DIR)/browse/core/*.cc)
@@ -902,11 +915,11 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         properties_window.cc app_undo.cc turn_log.cc run_files.cc)
     CXX_INCLUDES_files-render = $(CXX_INCLUDES_demo-render) \
         -I$(TOOLKIT_SRC_DIR)/tests -I$(TOOLKIT_SRC_DIR)/tests/api \
-        -I$(CONFIG_SRC_DIR) $(FILE_OPERATIONS_INCLUDES)
+        -I$(CONFIG_SRC_DIR) $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES)
     CXX_ALSO_files-render     = $(FILES_VIEW_SOURCES) $(FILES_BROWSE_SOURCES) \
         $(CXX_ALSO_RENDER)
-    CXX_LIBS_files-render     = $(CXX_LIBS_demo-render) $(FILE_OPERATIONS_NATIVE_LIBS)
-    CXX_DEPS_files-render     = $(CXX_DEPS_demo-render) $(FILE_OPERATIONS_NATIVE_STAMP)
+    CXX_LIBS_files-render     = $(CXX_LIBS_demo-render) $(FILE_CHOOSER_NATIVE_LIBS)
+    CXX_DEPS_files-render     = $(CXX_DEPS_demo-render) $(FILE_CHOOSER_NATIVE_DEPS)
     # Text Editor's views and its run (not its main.cc) and its pure layer, over
     # the same, with Files' folder list that its Save and Open windows show.
     TEXT_EDITOR_VIEW_SOURCES  = $(filter-out %/main.cc,$(wildcard \
@@ -917,11 +930,11 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         -I$(FILES_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/tests \
         -I$(TOOLKIT_SRC_DIR)/tests/api -I$(FILES_SRC_DIR)/tests/render \
         -I$(DISPLAY_SRC_DIR)/tests/render -I$(CONFIG_SRC_DIR) \
-        $(FILE_OPERATIONS_INCLUDES)
+        $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES)
     CXX_ALSO_text-editor-render = $(TEXT_EDITOR_VIEW_SOURCES) \
         $(FILES_BROWSE_SOURCES) $(CXX_ALSO_RENDER)
-    CXX_LIBS_text-editor-render = $(CXX_LIBS_demo-render) $(FILE_OPERATIONS_NATIVE_LIBS)
-    CXX_DEPS_text-editor-render = $(CXX_DEPS_demo-render) $(FILE_OPERATIONS_NATIVE_STAMP)
+    CXX_LIBS_text-editor-render = $(CXX_LIBS_demo-render) $(FILE_CHOOSER_NATIVE_LIBS)
+    CXX_DEPS_text-editor-render = $(CXX_DEPS_demo-render) $(FILE_CHOOSER_NATIVE_DEPS)
     # Spreadsheet's views and its run (not its main.cc) over the same, with
     # Files' folder list that its Save and Open windows show, and the toolkit's
     # test helpers, which its tests name without a folder.
@@ -931,11 +944,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         -I$(FILES_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/tests \
         -I$(TOOLKIT_SRC_DIR)/tests/api -I$(FILES_SRC_DIR)/tests/render \
         -I$(DISPLAY_SRC_DIR)/tests/render \
-        -I$(SPREADSHEET_SRC_DIR)/tests/core $(FILE_OPERATIONS_INCLUDES)
+        -I$(SPREADSHEET_SRC_DIR)/tests/core $(FILE_OPERATIONS_INCLUDES) \
+        $(FILE_CHOOSER_INCLUDES)
     CXX_ALSO_spreadsheet-render = $(SPREADSHEET_VIEW_SOURCES) \
         $(FILES_BROWSE_SOURCES) $(CXX_ALSO_RENDER)
-    CXX_LIBS_spreadsheet-render = $(CXX_LIBS_demo-render) $(FILE_OPERATIONS_NATIVE_LIBS)
-    CXX_DEPS_spreadsheet-render = $(CXX_DEPS_demo-render) $(FILE_OPERATIONS_NATIVE_STAMP)
+    CXX_LIBS_spreadsheet-render = $(CXX_LIBS_demo-render) $(FILE_CHOOSER_NATIVE_LIBS)
+    CXX_DEPS_spreadsheet-render = $(CXX_DEPS_demo-render) $(FILE_CHOOSER_NATIVE_DEPS)
     # The worker's grid editor against Spreadsheet's session, which names the
     # worker's core/grid_editor.h and scene/grid_geometry.h (design, Boundary
     # rules), and the core tests' fixtures.
@@ -4453,8 +4467,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     # ── The file libraries (file-libraries R13, R14, R22) ─────────────────────
     # Two shared libraries of our own, ABI 0 as the toolkit is. File-operations
     # links the C++ runtime alone; the file-chooser links the toolkit,
-    # file-operations and the C++ runtime. Until its code moves in, the
-    # file-chooser's bundle holds its manifest alone.
+    # file-operations and the C++ runtime.
     FILE_OPERATIONS_ABI_MAJOR := 0
     FILE_CHOOSER_ABI_MAJOR    := 0
     FILE_OPERATIONS_LINKS     := $(LIBCXX_BUNDLE)
@@ -4464,10 +4477,14 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     FILE_OPERATIONS_LIB       := libsolibre-file-operations.so.$(FILE_OPERATIONS_ABI_MAJOR)
     FILE_OPERATIONS_FILE      := $(BUNDLES)/$(FILE_OPERATIONS_BUNDLE)/$(FILE_OPERATIONS_LIB)
     FILE_OPERATIONS_FILES     := $(FILE_OPERATIONS_LIB):0755 manifest.kdl:0644
-    FILE_CHOOSER_FILES        := manifest.kdl:0644
+    FILE_CHOOSER_WORK         := $(OBJ)/file-chooser
+    FILE_CHOOSER_LIB          := libsolibre-file-chooser.so.$(FILE_CHOOSER_ABI_MAJOR)
+    FILE_CHOOSER_FILE         := $(BUNDLES)/$(FILE_CHOOSER_BUNDLE)/$(FILE_CHOOSER_LIB)
+    FILE_CHOOSER_FILES        := $(FILE_CHOOSER_LIB):0755 manifest.kdl:0644
     $(FILE_OPERATIONS_BUNDLE)_ABI_MAJOR := $(FILE_OPERATIONS_ABI_MAJOR)
     $(FILE_OPERATIONS_BUNDLE)_DIGEST    := $(DIGESTS)/file-operations
     $(FILE_CHOOSER_BUNDLE)_ABI_MAJOR    := $(FILE_CHOOSER_ABI_MAJOR)
+    $(FILE_CHOOSER_BUNDLE)_DIGEST       := $(DIGESTS)/file-chooser
 
     # The library's own units, and the KDL parser's, which its Trash records
     # read, all hidden by the version script but the names it exports. They read the
@@ -4558,6 +4575,95 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
 
     .PHONY: _file-operations-native
     _file-operations-native: $(FILE_OPERATIONS_NATIVE_STAMP)
+
+    # The file-chooser's own units, hidden by the version script but the names
+    # it exports. It links the toolkit and file-operations, which its views and
+    # its core name.
+    FILE_CHOOSER_SOURCES := $(wildcard $(FILE_CHOOSER_SRC_DIR)/core/*.cc \
+        $(FILE_CHOOSER_SRC_DIR)/views/*.cc)
+    FILE_CHOOSER_OBJECTS := $(patsubst $(FILE_CHOOSER_SRC_DIR)/%.cc,$(FILE_CHOOSER_WORK)/%.key,\
+        $(FILE_CHOOSER_SOURCES))
+    FILE_CHOOSER_CXXFLAGS := -fPIC -I$(FILE_CHOOSER_SRC_DIR) \
+        $(FILE_CHOOSER_INCLUDES) $(FILE_OPERATIONS_INCLUDES) \
+        -I$(TOOLKIT_SRC_DIR)/include -I$(OBJ)/include
+    FILE_CHOOSER_FLAGS_FILE := $(OBJ)/file-chooser-flags
+    FILE_CHOOSER_LINK_LIBS ?= -nostdlib++ -lc++
+
+    $(FILE_CHOOSER_FLAGS_FILE): FORCE
+	mkdir -p $(dir $@)
+	$(file >$@.new,$(CXX_TARGET) $(FILE_CHOOSER_CXXFLAGS))
+	$(INSTALL_NEW)
+
+    FILE_CHOOSER_OBJECT_DEPS := $(FILE_CHOOSER_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
+
+    $(FILE_CHOOSER_WORK)/%.key: $(FILE_CHOOSER_SRC_DIR)/%.cc $(FILE_CHOOSER_OBJECT_DEPS) | $(PATHS_H)
+	$(unit_compile) $(CXX_TARGET) $(FILE_CHOOSER_CXXFLAGS) -c -o $(@:.key=.o) $<
+
+    -include $(wildcard $(FILE_CHOOSER_WORK)/*/*.d)
+
+    $(DIGESTS)/file-chooser: $(call stamped,file-chooser)
+	$(NO_COMMAND)
+
+    $(FILE_CHOOSER_FILE): $(call stamped,file-chooser)
+	$(NO_COMMAND)
+
+    FILE_CHOOSER_KEY := $(call stamped,file-chooser).key
+    FILE_CHOOSER_PROGRAM := $(FILE_CHOOSER_WORK)/libsolibre-file-chooser
+
+    $(call stamped,file-chooser).key: $(FILE_CHOOSER_OBJECTS) $(FILE_CHOOSER_SRC_DIR)/file-chooser.map \
+        $(DIGESTS)/toolchain $(LIBCXX_DIGEST) $(DIGESTS)/toolkit $(DIGESTS)/file-operations \
+        $(call missing,$(FILE_CHOOSER_PROGRAM))
+	$(call program_link,$@,$(FILE_CHOOSER_PROGRAM),$(call digest_text,\
+		$(FILE_CHOOSER_SRC_DIR)/file-chooser.map $(DIGESTS)/toolchain $(LIBCXX_DIGEST) \
+		$(DIGESTS)/toolkit $(DIGESTS)/file-operations)) \
+		$(CXX_TARGET_DRIVER) -shared -Wl,-soname,$(FILE_CHOOSER_LIB) \
+		-Wl,--version-script=$(FILE_CHOOSER_SRC_DIR)/file-chooser.map $(TARGET_LDFLAGS) \
+		$(call runpath_flags,$(FILE_CHOOSER_LINKS)) $(FILE_CHOOSER_OBJECTS) \
+		$(TOOLKIT_FILE) $(FILE_OPERATIONS_FILE) $(FILE_CHOOSER_LINK_LIBS)
+
+    $(call stamped,file-chooser): $(FILE_CHOOSER_KEY) $(call missing,$(FILE_CHOOSER_FILE)) \
+        $(call missing,$(DIGESTS)/file-chooser)
+	mkdir -p $(BUNDLES)/$(FILE_CHOOSER_BUNDLE) $(DIGESTS) $(dir $@)
+	cp -L $(FILE_CHOOSER_PROGRAM) $(FILE_CHOOSER_FILE).new
+	$(CROSS_COMPILE)strip --strip-unneeded $(FILE_CHOOSER_FILE).new
+	$(call INSTALL_TO,$(FILE_CHOOSER_FILE))
+	{ sha256sum <$(FILE_CHOOSER_FILE); $(call tree_digest,$(FILE_CHOOSER_SRC_DIR),include); } \
+		| sha256sum | cut -d' ' -f1 >$(DIGESTS)/file-chooser.new
+	$(call INSTALL_TO,$(DIGESTS)/file-chooser) && touch $@
+
+    .PHONY: _file-chooser
+    _file-chooser: $(FILE_CHOOSER_FILE) $(BUNDLES)/$(FILE_CHOOSER_BUNDLE)/manifest.kdl
+
+    # The same sources as one archive for the tests of the programs that use
+    # the library, as file-operations' is (file-libraries R28): the sanitizers'
+    # flags, no coverage. The library calls file-operations, so a test links
+    # that archive after it.
+    FILE_CHOOSER_NATIVE_WORK   := $(OBJ)/file-chooser-native
+    FILE_CHOOSER_NATIVE_PREFIX := $(CURDIR)/$(FILE_CHOOSER_NATIVE_WORK)/prefix
+    FILE_CHOOSER_NATIVE_LIB    := $(FILE_CHOOSER_NATIVE_PREFIX)/lib/libfilechooser.a
+    FILE_CHOOSER_NATIVE_LIBS    = $(FILE_CHOOSER_NATIVE_LIB) $(FILE_OPERATIONS_NATIVE_LIBS)
+    FILE_CHOOSER_NATIVE_STAMP  := $(call stamped,file-chooser-native)
+    FILE_CHOOSER_NATIVE_DEPS    = $(FILE_CHOOSER_NATIVE_STAMP) $(FILE_OPERATIONS_NATIVE_STAMP)
+    FILE_CHOOSER_NATIVE_INPUTS  = $(FILE_CHOOSER_SOURCES) \
+        $(wildcard $(FILE_CHOOSER_SRC_DIR)/include/solibre/file-chooser/*.h \
+        $(FILE_CHOOSER_SRC_DIR)/core/*.h $(FILE_CHOOSER_SRC_DIR)/views/*.h \
+        $(FILE_OPERATIONS_SRC_DIR)/include/solibre/file-operations/*.h)
+
+    define FILE_CHOOSER_NATIVE_SCRIPT
+cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=; for f in "$$@"; do o="$$STORE_BUILD/$$(echo "$$f" | tr / _).o"; "$$cxx" --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg $(CXX_LANGUAGE) $(CXX_WARNINGS) $(CXX_TEST_DEBUG) $(CXX_SANITIZE) -I$(FILE_CHOOSER_SRC_DIR) $(FILE_CHOOSER_INCLUDES) $(FILE_OPERATIONS_INCLUDES) -I$(TOOLKIT_SRC_DIR)/include -I$(OBJ)/include -c -o "$$o" "$$f" || exit 1; objs="$$objs $$o"; done; ar rcsD "$$DESTDIR$$STORE_PREFIX/lib/libfilechooser.a" $$objs
+    endef
+
+    $(call stamped,file-chooser-native): $(FILE_CHOOSER_NATIVE_INPUTS) $(NATIVE_CXX_DEPS) \
+        $(call missing,$(FILE_CHOOSER_NATIVE_LIB)) | $(PATHS_H)
+	mkdir -p $(dir $@)
+	$(STORE_BUILD) --name file-chooser-native --prefix $(FILE_CHOOSER_NATIVE_PREFIX) --stamp $@ \
+		$(foreach f,$(FILE_CHOOSER_NATIVE_INPUTS) $(PATHS_H),--input $(f)) \
+		--input $(SETTINGS)/native-cxx.cfg --after $(call stamped,libcxx-native) \
+		--tool $(TEST_CXX) --tool ar -- sh -c '$(FILE_CHOOSER_NATIVE_SCRIPT)' sh \
+		$(TEST_CXX) $(FILE_CHOOSER_SOURCES)
+
+    .PHONY: _file-chooser-native
+    _file-chooser-native: $(FILE_CHOOSER_NATIVE_STAMP)
 
     # ── Icons (desktop R43, R44, R45, R61) ────────────────────────────────────
     # An icon is an SVG file in its bundle's icons/ folder. The build
@@ -4741,13 +4847,14 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     FILES_COMMAND     := files
     FILES_FILE        := $(BUNDLES)/$(FILES_BUNDLE)/$(FILES_COMMAND)
     FILES_FILES       := $(FILES_COMMAND):0755 manifest.kdl:0644 $(call icon_files,$(FILES_ICONS))
-    FILES_LINKS       := $(TOOLKIT_BUNDLE) $(FILE_OPERATIONS_BUNDLE) $(LIBCXX_BUNDLE)
+    FILES_LINKS       := $(TOOLKIT_BUNDLE) $(FILE_OPERATIONS_BUNDLE) \
+        $(FILE_CHOOSER_BUNDLE) $(LIBCXX_BUNDLE)
     FILES_SOURCES     := $(wildcard $(FILES_SRC_DIR)/*.cc $(FILES_SRC_DIR)/core/*.cc \
         $(FILES_SRC_DIR)/browse/*.cc $(FILES_SRC_DIR)/browse/core/*.cc \
         $(FILES_SRC_DIR)/browse/sys/*.cc $(FILES_SRC_DIR)/sys/*.cc)
     FILES_OBJECTS     := $(patsubst $(FILES_SRC_DIR)/%.cc,$(FILES_WORK)/%.key,$(FILES_SOURCES))
     FILES_CXXFLAGS    := -I$(FILES_SRC_DIR) -I$(FILES_SRC_DIR)/browse -I$(TOOLKIT_SRC_DIR)/include \
-        $(FILE_OPERATIONS_INCLUDES) \
+        $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) \
         -I$(CONFIG_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) \
         -I$(PINNED_PLACES_SRC_DIR) -DSOLIBRE_CONFIG_BUNDLE='"$(CONFIG_BUNDLE)"' \
         -I$(OBJ)/include -DSOLIBRE_BUILT_IN_USER='"$(BUILT_IN_USER)"'
@@ -4773,11 +4880,11 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     FILES_PROGRAM := $(FILES_WORK)/files
 
     $(call stamped,files).key: $(FILES_OBJECTS) $(CONFIG_KEY) $(PINNED_PLACES_KEY) $(KDL_KEY) $(KIT_KEY) $(DIGESTS)/toolkit \
-        $(DIGESTS)/file-operations $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(FILES_PROGRAM))
+        $(DIGESTS)/file-operations $(DIGESTS)/file-chooser $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(FILES_PROGRAM))
 	$(call program_link,$@,$(FILES_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
-		$(DIGESTS)/file-operations $(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
+		$(DIGESTS)/file-operations $(DIGESTS)/file-chooser $(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
 		$(call library_ldflags,$(FILES_LINKS)) $(FILES_OBJECTS) $(CONFIG_LIB) $(PINNED_PLACES_LIB) $(KDL_LIB) $(KIT_LIB) \
-		$(TOOLKIT_FILE) $(FILE_OPERATIONS_FILE) $(FILES_LINK_LIBS)
+		$(TOOLKIT_FILE) $(FILE_CHOOSER_FILE) $(FILE_OPERATIONS_FILE) $(FILES_LINK_LIBS)
 
     $(call stamped,files): $(FILES_KEY) $(call missing,$(FILES_FILE))
 	mkdir -p $(dir $(FILES_FILE)) $(dir $@)
@@ -4798,7 +4905,8 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     TEXT_EDITOR_FILE     := $(BUNDLES)/$(TEXT_EDITOR_BUNDLE)/$(TEXT_EDITOR_COMMAND)
     TEXT_EDITOR_FILES    := $(TEXT_EDITOR_COMMAND):0755 manifest.kdl:0644 \
         $(call icon_files,$(TEXT_EDITOR_ICONS))
-    TEXT_EDITOR_LINKS    := $(TOOLKIT_BUNDLE) $(FILE_OPERATIONS_BUNDLE) $(LIBCXX_BUNDLE)
+    TEXT_EDITOR_LINKS    := $(TOOLKIT_BUNDLE) $(FILE_OPERATIONS_BUNDLE) \
+        $(FILE_CHOOSER_BUNDLE) $(LIBCXX_BUNDLE)
     TEXT_EDITOR_SOURCES  := $(wildcard $(TEXT_EDITOR_SRC_DIR)/*.cc \
         $(TEXT_EDITOR_SRC_DIR)/core/*.cc)
     TEXT_EDITOR_OBJECTS  := $(patsubst $(TEXT_EDITOR_SRC_DIR)/%.cc,$(TEXT_EDITOR_WORK)/%.key,\
@@ -4808,7 +4916,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
         $(FILES_SRC_DIR)/browse/sys/*.cc))
     TEXT_EDITOR_CXXFLAGS := -I$(TEXT_EDITOR_SRC_DIR) -I$(FILES_SRC_DIR) \
         -I$(FILES_SRC_DIR)/browse -I$(TOOLKIT_SRC_DIR)/include \
-        $(FILE_OPERATIONS_INCLUDES) \
+        $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) \
         -I$(CONFIG_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) \
         -I$(PINNED_PLACES_SRC_DIR) -I$(OBJ)/include
     TEXT_EDITOR_FLAGS_FILE := $(OBJ)/text-editor-flags
@@ -4833,11 +4941,11 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     TEXT_EDITOR_PROGRAM := $(TEXT_EDITOR_WORK)/text-editor
 
     $(call stamped,text-editor).key: $(TEXT_EDITOR_OBJECTS) $(PINNED_PLACES_KEY) $(KIT_KEY) $(DIGESTS)/toolkit \
-        $(DIGESTS)/file-operations $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(TEXT_EDITOR_PROGRAM))
+        $(DIGESTS)/file-operations $(DIGESTS)/file-chooser $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(TEXT_EDITOR_PROGRAM))
 	$(call program_link,$@,$(TEXT_EDITOR_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
-		$(DIGESTS)/file-operations $(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
+		$(DIGESTS)/file-operations $(DIGESTS)/file-chooser $(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
 		$(call library_ldflags,$(TEXT_EDITOR_LINKS)) $(TEXT_EDITOR_OBJECTS) $(PINNED_PLACES_LIB) $(KIT_LIB) \
-		$(TOOLKIT_FILE) $(FILE_OPERATIONS_FILE) $(TEXT_EDITOR_LINK_LIBS)
+		$(TOOLKIT_FILE) $(FILE_CHOOSER_FILE) $(FILE_OPERATIONS_FILE) $(TEXT_EDITOR_LINK_LIBS)
 
     $(call stamped,text-editor): $(TEXT_EDITOR_KEY) $(call missing,$(TEXT_EDITOR_FILE))
 	mkdir -p $(dir $(TEXT_EDITOR_FILE)) $(dir $@)
@@ -4858,7 +4966,8 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     SPREADSHEET_FILE     := $(BUNDLES)/$(SPREADSHEET_BUNDLE)/$(SPREADSHEET_COMMAND)
     SPREADSHEET_FILES    := $(SPREADSHEET_COMMAND):0755 manifest.kdl:0644 \
         $(call icon_files,$(SPREADSHEET_ICONS))
-    SPREADSHEET_LINKS    := $(TOOLKIT_BUNDLE) $(FILE_OPERATIONS_BUNDLE) $(LIBCXX_BUNDLE)
+    SPREADSHEET_LINKS    := $(TOOLKIT_BUNDLE) $(FILE_OPERATIONS_BUNDLE) \
+        $(FILE_CHOOSER_BUNDLE) $(LIBCXX_BUNDLE)
     SPREADSHEET_SOURCES  := $(wildcard $(SPREADSHEET_SRC_DIR)/*.cc \
         $(SPREADSHEET_SRC_DIR)/core/*.cc $(SPREADSHEET_SRC_DIR)/sys/*.cc)
     # Files' pinned_places_store.cc reaches the pinned-places service;
@@ -4872,7 +4981,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
         $(FILES_SRC_DIR)/browse/sys/*.cc)))
     SPREADSHEET_CXXFLAGS := -I$(SPREADSHEET_SRC_DIR) -I$(FILES_SRC_DIR) \
         -I$(FILES_SRC_DIR)/browse -I$(TOOLKIT_SRC_DIR)/include \
-        $(FILE_OPERATIONS_INCLUDES) -I$(OBJ)/include
+        $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) -I$(OBJ)/include
     SPREADSHEET_FLAGS_FILE := $(OBJ)/spreadsheet-flags
     SPREADSHEET_LINK_LIBS ?= -nostdlib++ -lc++
 
@@ -4895,11 +5004,11 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     SPREADSHEET_PROGRAM := $(SPREADSHEET_WORK)/spreadsheet
 
     $(call stamped,spreadsheet).key: $(SPREADSHEET_OBJECTS) $(DIGESTS)/toolkit \
-        $(DIGESTS)/file-operations $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(SPREADSHEET_PROGRAM))
+        $(DIGESTS)/file-operations $(DIGESTS)/file-chooser $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(SPREADSHEET_PROGRAM))
 	$(call program_link,$@,$(SPREADSHEET_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
-		$(DIGESTS)/file-operations $(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
+		$(DIGESTS)/file-operations $(DIGESTS)/file-chooser $(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
 		$(call library_ldflags,$(SPREADSHEET_LINKS)) $(SPREADSHEET_OBJECTS) $(TOOLKIT_FILE) \
-		$(FILE_OPERATIONS_FILE) $(SPREADSHEET_LINK_LIBS)
+		$(FILE_CHOOSER_FILE) $(FILE_OPERATIONS_FILE) $(SPREADSHEET_LINK_LIBS)
 
     $(call stamped,spreadsheet): $(SPREADSHEET_KEY) $(call missing,$(SPREADSHEET_FILE))
 	mkdir -p $(dir $(SPREADSHEET_FILE)) $(dir $@)

@@ -12,11 +12,11 @@
 #include <string>
 #include <vector>
 
+#include <solibre/file-chooser/listing.h>
+#include <solibre/file-chooser/sidebar.h>
 #include <solibre/file-operations/places.h>
 #include <solibre/file-operations/ports.h>
 #include "files_ports.h"
-#include "listing.h"
-#include "sidebar.h"
 
 namespace solibre::files {
 
@@ -64,7 +64,7 @@ class Browser {
   /// The rows of the shown folder as the window's options show them, which
   /// stay valid, and unchanged, for as long as the caller holds them: a view
   /// keeps the ones its list was built for.
-  [[nodiscard]] std::shared_ptr<const Arrangement> Shown() const {
+  [[nodiscard]] std::shared_ptr<const filechooser::Arrangement> Shown() const {
     return shown_;
   }
   /// The text that takes the list's place, or empty.
@@ -81,11 +81,13 @@ class Browser {
   [[nodiscard]] bool ShowsTrash() const;
 
   /// The window's sort, hidden setting and filter.
-  [[nodiscard]] const ViewOptions &Options() const { return options_; }
+  [[nodiscard]] const filechooser::ViewOptions &Options() const {
+    return options_;
+  }
   /// A click on a header button (R21): sorts by `column` ascending, or
   /// reverses the sort when it is the sorted column. The selected entry stays
   /// selected.
-  void SortBy(Column column);
+  void SortBy(filechooser::Column column);
   /// Shows or leaves out hidden entries (R24). The selected entry stays
   /// selected while it is shown, else none is.
   void SetHidden(bool hidden);
@@ -146,7 +148,8 @@ class Browser {
   void SetPins(std::vector<std::string> pins);
   /// The sidebar's buttons: the places, the pinned folders, and the Trash
   /// when `with_trash`.
-  [[nodiscard]] std::vector<SidebarButton> Sidebar(bool with_trash) const;
+  [[nodiscard]] std::vector<filechooser::SidebarButton> Sidebar(
+      bool with_trash) const;
 
  private:
   void Show(std::string path);
@@ -170,9 +173,9 @@ class Browser {
   RowSelection *selection_;
   std::vector<std::string> history_;
   std::size_t at_ = 0;
-  ViewOptions options_;
-  std::shared_ptr<const Listing> listing_;
-  std::shared_ptr<const Arrangement> shown_;
+  filechooser::ViewOptions options_;
+  std::shared_ptr<const filechooser::Listing> listing_;
+  std::shared_ptr<const filechooser::Arrangement> shown_;
   // The words for a folder that can't be read, else empty.
   std::string unreadable_;
   std::string message_;

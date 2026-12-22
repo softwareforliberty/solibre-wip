@@ -30,9 +30,9 @@
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/widget.h>
 
+#include <solibre/file-chooser/listing.h>
+#include <solibre/file-chooser/sidebar.h>
 #include "core/browser.h"
-#include "core/listing.h"
-#include "core/sidebar.h"
 #include "list_selection.h"
 // jscpd:ignore-end
 
@@ -154,7 +154,7 @@ class FolderView {
   // and its `OnRowDropped` forgets a row's widgets.
   struct ListRecord {
     toolkit::List *list = nullptr;
-    std::shared_ptr<const Arrangement> listing;
+    std::shared_ptr<const filechooser::Arrangement> listing;
     std::map<std::uint32_t, RowWidgets> built;
     std::optional<std::size_t> styled;
   };
@@ -181,8 +181,8 @@ class FolderView {
   [[nodiscard]] std::unique_ptr<toolkit::Widget> BuildRow(
       const std::shared_ptr<ListRecord> &record, std::uint32_t at);
   [[nodiscard]] std::array<toolkit::Label *, 4> AddParts(
-      toolkit::Container &parent, const Row &row, const std::string &size,
-      const toolkit::TextField *field);
+      toolkit::Container &parent, const filechooser::Row &row,
+      const std::string &size, const toolkit::TextField *field);
   [[nodiscard]] std::unique_ptr<toolkit::Button> BuildLine(
       const std::shared_ptr<ListRecord> &record, std::uint32_t at);
   [[nodiscard]] std::string SizeOf(const ListRecord &record,
@@ -214,7 +214,7 @@ class FolderView {
   toolkit::Column *main_ = nullptr;
   // The sidebar's buttons, and the buttons that show them.
   toolkit::Column *places_column_ = nullptr;
-  std::vector<SidebarButton> places_;
+  std::vector<filechooser::SidebarButton> places_;
   std::vector<toolkit::Button *> place_buttons_;
   // The column of the header row and the list, or of the message, which is
   // replaced as a whole when the folder changes.

@@ -1,4 +1,4 @@
-#include "listing.h"
+#include <solibre/file-chooser/listing.h>
 
 #include <algorithm>
 #include <array>
@@ -13,21 +13,11 @@
 #include <solibre/file-operations/entry_texts.h>
 #include <solibre/file-operations/ports.h>
 
-namespace solibre::files {
+namespace solibre::filechooser {
 
 namespace {
 
 constexpr std::string_view kMore = "More items not shown";
-
-// The name of the icon of an entry's kind: `folder`, or one of the kinds', or
-// `document` for the rest.
-std::string IconOf(fileoperations::EntryKind kind) {
-  // In the order of `EntryKind`.
-  static constexpr std::array<std::string_view, 10> kIcons{
-      "folder", "document", "document", "document", "text",
-      "image",  "pdf",      "audio",    "video",    "archive"};
-  return std::string(kIcons.at(static_cast<std::size_t>(kind)));
-}
 
 // A hidden entry: a name that starts with a dot, and in the home folder
 // `library`.
@@ -42,7 +32,7 @@ Row RowOf(fileoperations::Entry entry, bool home_folder) {
   row.shown = fileoperations::Printable(entry.name);
   row.key = fileoperations::Lowered(entry.name);
   row.kind_text = fileoperations::KindText(kind);
-  row.icon = IconOf(kind);
+  row.icon = kind;
   row.size_text = entry.kind == fileoperations::Kind::kDocument
                       ? fileoperations::SizeText(entry.size)
                       : std::string(fileoperations::kDash);
@@ -148,4 +138,4 @@ Arrangement Arrange(std::shared_ptr<const Listing> listing,
   }
   return {std::move(listing), std::move(order)};
 }
-}  // namespace solibre::files
+}  // namespace solibre::filechooser

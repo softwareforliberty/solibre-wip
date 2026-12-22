@@ -2,15 +2,15 @@ Rule: Text Editor links only the C++ runtime and the toolkit
 Fails with: ==> bundle links failed (
 Reads: scripts/on-commit/1-rules/lib/check-bundles.sh scripts/lib/kind-map.bash scripts/lib/make-reader.bash config/kind-map.txt
 diff --git a/Makefile b/Makefile
-index 066429a9..342b2ef7 100644
+index f572740b..38cfb7a7 100644
 --- a/Makefile
 +++ b/Makefile
-@@ -4798,7 +4798,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
-     TEXT_EDITOR_FILE     := $(BUNDLES)/$(TEXT_EDITOR_BUNDLE)/$(TEXT_EDITOR_COMMAND)
+@@ -4906,7 +4906,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
      TEXT_EDITOR_FILES    := $(TEXT_EDITOR_COMMAND):0755 manifest.kdl:0644 \
          $(call icon_files,$(TEXT_EDITOR_ICONS))
--    TEXT_EDITOR_LINKS    := $(TOOLKIT_BUNDLE) $(FILE_OPERATIONS_BUNDLE) $(LIBCXX_BUNDLE)
-+    TEXT_EDITOR_LINKS    := $(TOOLKIT_BUNDLE) $(FILE_OPERATIONS_BUNDLE) $(FREETYPE_BUNDLE) $(LIBCXX_BUNDLE)
+     TEXT_EDITOR_LINKS    := $(TOOLKIT_BUNDLE) $(FILE_OPERATIONS_BUNDLE) \
+-        $(FILE_CHOOSER_BUNDLE) $(LIBCXX_BUNDLE)
++        $(FILE_CHOOSER_BUNDLE) $(FREETYPE_BUNDLE) $(LIBCXX_BUNDLE)
      TEXT_EDITOR_SOURCES  := $(wildcard $(TEXT_EDITOR_SRC_DIR)/*.cc \
          $(TEXT_EDITOR_SRC_DIR)/core/*.cc)
      TEXT_EDITOR_OBJECTS  := $(patsubst $(TEXT_EDITOR_SRC_DIR)/%.cc,$(TEXT_EDITOR_WORK)/%.key,\

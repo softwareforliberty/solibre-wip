@@ -13,25 +13,25 @@
 #include <utility>
 #include <vector>
 
+#include <solibre/file-chooser/listing.h>
 #include <solibre/file-operations/ports.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
-#include "../render/fakes.h"
-#include "browse/core/listing.h"
+#include "../support/fakes.h"
 // jscpd:ignore-end
 
 // The sizes and times are the spec's own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::filechooser::Arrange;
+using solibre::filechooser::Arrangement;
+using solibre::filechooser::Column;
+using solibre::filechooser::Listing;
+using solibre::filechooser::ViewOptions;
+using solibre::filechooser::testing::Numbered;
 using solibre::fileoperations::Entry;
 using solibre::fileoperations::Kind;
-using solibre::files::Arrange;
-using solibre::files::Arrangement;
-using solibre::files::Column;
-using solibre::files::Listing;
-using solibre::files::ViewOptions;
-using solibre::files::testing::Numbered;
 using solibre::testing::Expect;
 
 using Names = std::vector<std::string>;

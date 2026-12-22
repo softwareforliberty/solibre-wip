@@ -1,9 +1,9 @@
 // What a folder's list shows (desktop R54, Files window; files-app R21 to R25,
-// R30): every entry read with its kind, icon and texts, the rows a window
-// shows of them in its sort, hidden setting and filter, the cap, and the names
-// and dates as Files shows them. Pure.
-#ifndef SOLIBRE_FILES_CORE_LISTING_H_
-#define SOLIBRE_FILES_CORE_LISTING_H_
+// R30; file-libraries R3): every entry read with its kind and texts, the rows
+// a window shows of them in its sort, hidden setting and filter, the cap, and
+// the names and dates as Files shows them. Pure.
+#ifndef SOLIBRE_FILE_CHOOSER_LISTING_H_
+#define SOLIBRE_FILE_CHOOSER_LISTING_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -13,9 +13,10 @@
 #include <string_view>
 #include <vector>
 
+#include <solibre/file-operations/entry_texts.h>
 #include <solibre/file-operations/ports.h>
 
-namespace solibre::files {
+namespace solibre::filechooser {
 
 /// A row of the list.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
@@ -31,8 +32,8 @@ struct Row {
   std::string size_text;
   /// The entry's modified time as text, or `—` when it can't be read.
   std::string modified_text;
-  /// The name of the row's icon: `folder`, `document` or one of the kinds'.
-  std::string icon;
+  /// The row's entry kind, which gives its icon (R12).
+  fileoperations::EntryKind icon = fileoperations::EntryKind::kDocument;
   fileoperations::Kind kind = fileoperations::Kind::kOther;
   std::uint64_t size = 0;
   std::optional<std::int64_t> modified = std::nullopt;
@@ -119,6 +120,6 @@ class Arrangement {
 [[nodiscard]] Arrangement Arrange(std::shared_ptr<const Listing> listing,
                                   const ViewOptions &options);
 
-}  // namespace solibre::files
+}  // namespace solibre::filechooser
 
-#endif  // SOLIBRE_FILES_CORE_LISTING_H_
+#endif  // SOLIBRE_FILE_CHOOSER_LISTING_H_

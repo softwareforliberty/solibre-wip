@@ -15,6 +15,7 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
 #include "browse/core/browser.h"
 #include "core/layout.h"
@@ -30,13 +31,13 @@ namespace {
 using solibre::display::NodeId;
 using solibre::display::SizeD;
 using solibre::display::Tree;
+using solibre::filechooser::testing::FakeFolders;
+using solibre::filechooser::testing::kHome;
 using solibre::fileoperations::PlacesOf;
 using solibre::files::Browser;
 using solibre::files::PathBar;
 using solibre::files::testing::ButtonHolding;
-using solibre::files::testing::FakeFolders;
 using solibre::files::testing::FakeRowSelection;
-using solibre::files::testing::kHome;
 using solibre::files::testing::TextsOf;
 using solibre::testing::Expect;
 using solibre::toolkit::testing::BoxOf;

@@ -8,7 +8,7 @@
 #include <string>
 
 #include "../../../../../tests/support/check.h"
-#include "fakes.h"
+#include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
 #include "run_cases.h"
 
 #include <solibre/toolkit/application.h>
@@ -18,8 +18,8 @@
 
 namespace {
 
-using solibre::files::testing::FakeFolders;
-using solibre::files::testing::kHome;
+using solibre::filechooser::testing::FakeFolders;
+using solibre::filechooser::testing::kHome;
 using solibre::spreadsheet::RunSpreadsheet;
 using solibre::toolkit::Application;
 using solibre::toolkit::HeapMemory;
