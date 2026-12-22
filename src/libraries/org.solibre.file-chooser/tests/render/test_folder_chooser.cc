@@ -9,6 +9,7 @@
 #include <solibre/file-chooser/folder_chooser.h>
 
 // jscpd:ignore-start (each test names the symbols it uses)
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -641,14 +642,20 @@ void TestEnterShowsTheFolderAndNeverAnswers() {
   }
 }
 
+// Shows a Save window naming `a` and opens Go to Folder's field from the name
+// field.
+void ShowSaveWithTheFieldOpen(Rig &rig) {
+  Expect(rig.chooser->ShowSave("a", "", ""));
+  rig.Loop().Then([&rig] { PressGoTo(rig); });
+  Settle(rig, 100'000);
+}
+
 // Covers: file-libraries R6: Super+Shift+G works while the Save window's name
 // field has the focus, and focus returns to the name field after Enter and
 // after Escape, so the next key types in it.
 void TestTheFieldOpensFromTheNameFieldAndFocusReturnsToIt() {
   Rig rig;
-  Expect(rig.chooser->ShowSave("a", "", ""));
-  rig.Loop().Then([&rig] { PressGoTo(rig); });
-  Settle(rig, 100'000);
+  ShowSaveWithTheFieldOpen(rig);
   rig.Loop().Then([&rig] {
     Expect(FieldTexts(rig) == (std::vector<std::string>{"a", "~/documents"}));
     PressKey(rig, kWindow, kEscapeKey);
@@ -679,8 +686,9 @@ void TestARefusalShowsItsLineAndEscapeClosesOnlyTheField() {
   GoToText(rig, "x");
   rig.Loop().Then([&rig] {
     Expect(FieldTexts(rig).size() == 1);
-    const auto line = TextNodeStartingWith(rig, kNoFolderLine);
-    Expect(line != 0);
+    // The field held `~/documents`, so the text names `documentsx`.
+    Expect(TextNode(rig.Loop(), kNoFolderLine + " " + kHome + "/documentsx") !=
+           0);
     Expect(rig.answers.opens.empty());
     PressKey(rig, kWindow, kEscapeKey);
   });
@@ -743,7 +751,13 @@ void TestTheLineSitsBelowTheListAndShortensIt() {
     const auto open = BoxOf(layout, ButtonWith(rig.Loop(), "Open"));
     Expect(line.y >= list.y + list.height);
     Expect(line.y + line.height <= open.y);
-    Expect(list.height < plain);
+    // The line sits one column gap below the list and one above the buttons,
+    // and the list gave up the line and a gap of the column, no more.
+    const double gap = open.y - (line.y + line.height);
+    Expect(std::abs(line.y - (list.y + list.height) - gap) < 0.01);
+    const double shrink = plain - list.height;
+    Expect(shrink >= line.height + gap);
+    Expect(shrink <= line.height + 2 * gap);
     ClickOn(rig, "sub");
   });
   Settle(rig, 100'000);
@@ -792,6 +806,34 @@ void TestAClickOnARowOrASidebarButtonClosesTheField() {
       // A row click selects, and a sidebar click shows another folder.
       Expect((LastRead(rig) == kHome + "/documents") == row);
     });
+    rig.RunWithNothingRejected();
+  }
+}
+
+// Covers: file-libraries R6: in the Save window, a click on a row or Tab closes
+// the field and the window does not take the focus back to the name field: the
+// click or Tab puts it elsewhere, so the key typed after it doesn't reach the
+// name.
+void TestAClickOrTabClosingTheFieldDoesNotTakeTheFocusBack() {
+  for (const bool click : {true, false}) {
+    Rig rig;
+    ShowSaveWithTheFieldOpen(rig);
+    rig.Loop().Then([&rig, click] {
+      Expect(FieldTexts(rig).size() == 2);
+      if (click) {
+        ClickOn(rig, "sub");
+      } else {
+        PressKey(rig, kWindow, solibre::display::keysym::kTab);
+      }
+    });
+    Settle(rig, 100'000);
+    rig.Loop().Then([&rig] {
+      Expect(FieldTexts(rig) == std::vector<std::string>{"a"});
+      PressKey(rig, kWindow, 'b', "b");
+    });
+    Settle(rig, 100'000);
+    rig.Loop().Then(
+        [&rig] { Expect(FieldTexts(rig) == std::vector<std::string>{"a"}); });
     rig.RunWithNothingRejected();
   }
 }
@@ -937,6 +979,7 @@ int main() {
   TestTheLineSitsBelowTheListAndShortensIt();
   TestAPathOutsideTheHomeFolderIsRefusedWithTheWindowsLine();
   TestAClickOnARowOrASidebarButtonClosesTheField();
+  TestAClickOrTabClosingTheFieldDoesNotTakeTheFocusBack();
   TestNoFolderAtOrBelowTheTrashIsShown();
   TestAHiddenFolderIsShownAndSavedInto();
   TestSuperLeftAndRightStayTheNameFields();
