@@ -1,23 +1,30 @@
 # Solibre: notes for agents
 
+## Editing files
+
+Change the checkout's files with the Edit and Write tools, never with a
+script, `sed -i`, `perl -pi` or a heredoc in Bash. The file check that formats and lints each
+file runs only on Edit and Write: a change made from Bash skips it, and its
+finding waits for the commit gate, which costs a refused gate and a second
+run, 3 to 12 minutes. Of 1,232 such changes in one vibe, one Makefile lint
+finding alone cost a refused gate (2026-12-22).
+
 ## Before each commit
 
-The commit gate is the first check that runs clang-tidy and the
-duplication check: the file check on each file you write runs neither. A
-finding there costs a refused gate and a second run, 2 to 12 minutes, and
-longer while an audit holds the heavy slot. Run both checks below yourself
-first; each takes seconds to about a minute.
+The commit gate refuses a commit for any finding, and each refusal costs a
+full run, 3 to 12 minutes, longer while an audit holds the heavy slot.
+Most findings are in checks a static run finds in under two minutes.
 
-1. **Lint the changed C++:** run
-   `scripts/by-hand/run-clang-tidy-on-files.sh` from the checkout's root,
-   with no arguments. It lints the C++ files changed since `HEAD`, as the
-   gate's `c++ lint` does; `README.md` says how.
-2. **Check duplication:** run
-   `scripts/on-commit/gate.bash --only duplication`.
-3. **Fix what they report** and run them again. Done when both pass; then
+1. **Run the static checks:** run `scripts/on-commit/gate.bash --static`
+   from the checkout's root, after your last edit and before every commit,
+   a retry after a refused gate included. It runs every check but the unit
+   tests over everything that differs from `HEAD`, staged or not: format,
+   lint, clang-tidy, duplication, complexity, the rules and whether every
+   breach in `scripts/breaches/` still applies.
+2. **Fix what it reports** and run it again. Done when it passes; then
    commit.
 
-Run them only while no gate of this checkout runs: they share its build
+Run it only while no gate of this checkout runs: they share its build
 folders.
 
 ## Mutation tests
