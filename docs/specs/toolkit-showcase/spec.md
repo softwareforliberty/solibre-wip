@@ -5,7 +5,7 @@
 The toolkit demo (`org.solibre.demo`) becomes a showcase of every public
 toolkit widget: its two tabs give way to a sidebar of eight pages, each
 laid out by one set of rules. The toolkit gains the parts that sidebar is
-made of, as macOS, GTK and Qt split it: a `List` in sidebar style, a
+made of, as macOS, GTK and Qt split it: a `SidebarList`, a
 `SplitView`, a `PageStack`, and a thin `StackSidebar` that builds a sidebar
 from a page stack's pages, with compact and auto modes, headers, footer
 rows, search and nested rows. It also gains three form controls, `Checkbox`
@@ -88,8 +88,8 @@ pinned-folders are the specs in `docs/specs/<name>/spec.md`.
 
 ### Sidebar list
 
-- **R1:** A `List` set to sidebar style shows rows of an optional icon (a
-  stock icon or an icon of the app's bundle, 16 units) and a title, filled
+- **R1:** A `SidebarList`, a class of its own apart from `List`, shows
+  rows of an optional icon (a stock icon or an icon of the app's bundle, 16 units) and a title, filled
   `sidebar.fill`, the selected row in `sidebar.item.fill.selected`, and
   scrolls when its rows overflow it. At most one row is selected, or none;
   `SetSelected` of a header or a row it doesn't have gives `kOutOfRange`,
@@ -145,7 +145,10 @@ pinned-folders are the specs in `docs/specs/<name>/spec.md`.
   while the stack sidebar is compact it can't be dragged and shows no
   resize cursor. Widths are refused as [Limits](#limits) says.
 - **R10:** The app can collapse the sidebar pane, which then takes no width
-  and shows no divider, and expand it again at its last width.
+  and shows no divider, and expand it again at its last width. While a
+  stack sidebar is attached, its mode alone collapses and expands the
+  pane (R19): the app's collapse or expand (`SetCollapsed`, either way)
+  and setting another sidebar give `kNotPermitted`, changing nothing.
 - **R11:** A `PageStack` holds 1 to 64 pages and shows one, the first unless
   set; the others are hidden as a tab view's unselected tabs are
   (toolkit-parts R70): drawn nowhere, taking no focus, a field in one
@@ -255,7 +258,8 @@ pinned-folders are the specs in `docs/specs/<name>/spec.md`.
 ### Tooltip
 
 - **R47:** Every widget can be given a tooltip text, 1 to 255 bytes of
-  display text; an empty text removes it, and a widget has none unless the
+  display text; setting none removes it (toolkit-parts R37), an empty
+  text is refused as [Limits](#limits) says, and a widget has none unless the
   app sets one (a compact strip's rows always have theirs, R17). Once the
   pointer has rested on a widget with a tooltip for 500 ms, the scene
   worker shows the tooltip inside the window, also while the app is busy:
@@ -312,8 +316,8 @@ pinned-folders are the specs in `docs/specs/<name>/spec.md`.
   the toolkit's `include/` that derives from `Widget` or `Dialog`, and
   `PopUpMenu`, `Menu`, `MenuItem` and `FileChooser`. A class shows on a
   page when the page's built tree holds one, or for a window class when a
-  button of the page opens one; `SplitView`, `PageStack` and
-  `StackSidebar` count when the demo's window holds them, and `Menu` and
+  button of the page opens one; `SplitView`, `PageStack`,
+  `StackSidebar` and `SidebarList` count when the demo's window holds them, and `Menu` and
   `MenuItem` when the demo's menu bar holds them. Adding such a class to `include/`
   without a page showing it, or dropping a page's section, makes it fail
   with `<class> appears on no page`. It also fails with `tooltip appears on
@@ -389,7 +393,7 @@ pinned-folders are the specs in `docs/specs/<name>/spec.md`.
 
 | Class | Calls |
 | --- | --- |
-| `List` | sidebar style; rows of title, optional icon (stock or bundle), kind, value and children; `SetSelected`, `Selected`, `OnSelected`; expand and collapse; R6's parent option; search text |
+| `SidebarList` | its own class, not a `List` style; rows of title, optional icon (stock or bundle), kind, value and children; `SetSelected`, `Selected`, `OnSelected`; expand and collapse; R6's parent option; search text |
 | `SplitView` | `SetSidebar`, `SetContent`, sidebar width with minimum and maximum, `SetCollapsed` |
 | `PageStack` | `AddPage(content)`, `SetShown`, `Shown`, `OnShown` |
 | `StackSidebar` | made over a `PageStack` and a `SplitView`; page rows with header, icon, keywords and children; footer rows; search on or off; mode and thresholds, `OnModeChanged(handler(mode))` (R18); R6's parent option |
@@ -504,7 +508,7 @@ design with its cause. New rows after `demo undo`:
 | Radio options | 2 to 16, texts 1 to 255 bytes |
 | Select options | as a pop-up menu's items (toolkit-parts R24) |
 | Checkbox text | 4,096 bytes |
-| Tooltip text | 1 to 255 bytes of display text, or empty to remove |
+| Tooltip text | 1 to 255 bytes of display text, or none to remove |
 | Thresholds | 0 to 4,096 units, narrow below wide |
 
 Each outside its range gives `kOutOfRange`, changing nothing.
@@ -593,3 +597,6 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-22 | R1, R34, Toolkit API | The sidebar list is its own class, `SidebarList`, not a `List` in sidebar style; R34 counts it when the demo's window holds one | The user's answer to the design's open question: its rows and calls share nothing with `List`'s |
+| 2026-12-22 | R10 | While a stack sidebar is attached, its mode alone collapses the pane; the app's collapse and `SetSidebar` give `kNotPermitted` | Design review (architecture-reviewer 1): two owners of the pane's state |
+| 2026-12-22 | R47, Limits | A tooltip is removed by setting none, not an empty text, which is now refused | Design review (project-docs-reviewer 1): ADR 0023 and toolkit-parts R37 |

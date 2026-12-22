@@ -157,7 +157,7 @@ _Avoid:_ dropdown, combo box, pop-up button
 **Sidebar list:**
 The column along a window's leading side listing places or pages as rows
 of an icon and a title, one selected, scrolling when it overflows; a
-`List` in sidebar style. Files' and the Save and Open windows' sidebars
+`SidebarList`, a class apart from `List`. Files' and the Save and Open windows' sidebars
 are flat; a stack sidebar's can have headers, nested rows, footer rows,
 search and a compact strip. Its entries are rows (page rows, child rows,
 footer rows), never items: an Item is a menu's.
