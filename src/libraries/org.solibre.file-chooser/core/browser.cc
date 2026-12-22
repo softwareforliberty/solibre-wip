@@ -1,4 +1,4 @@
-#include "browser.h"
+#include <solibre/file-chooser/browser.h>
 // jscpd:ignore-start (a file names the headers it uses, as the include check
 // asks)
 #include <solibre/file-operations/entry_texts.h>
@@ -20,10 +20,9 @@
 
 #include <solibre/file-chooser/listing.h>
 #include <solibre/file-chooser/sidebar.h>
-#include "files_ports.h"
 // jscpd:ignore-end
 
-namespace solibre::files {
+namespace solibre::filechooser {
 
 namespace {
 
@@ -33,18 +32,26 @@ constexpr std::uint32_t kOpeningClick = 2;
 
 }  // namespace
 
+bool Reaches(Reach reach, const fileoperations::Places &places,
+             const std::string &path) {
+  return reach == Reach::kWithTrash ||
+         !fileoperations::AtOrBelow(path, places.trash);
+}
+
 Browser::Browser(fileoperations::Places places,
-                 fileoperations::FolderSource &source, RowSelection &selection)
+                 fileoperations::FolderSource &source, RowSelection &selection,
+                 Reach reach)
     : places_(std::move(places)),
       source_(&source),
       selection_(&selection),
+      reach_(reach),
       history_{places_.home} {
   Load();
 }
 
 std::string Browser::Title() const {
   if (const auto place = Place()) {
-    return filechooser::PlaceName(*place);
+    return PlaceName(*place);
   }
   const std::string &path = Path();
   if (path == fileoperations::TrashItems(places_)) {
@@ -67,19 +74,38 @@ bool Browser::ShowsTrash() const {
   return fileoperations::ShowsTrash(places_, Path());
 }
 
+// Without the Trash's reach the Trash folder's own entry, in the folder it is
+// in, is no row (file-libraries R6).
+void Browser::LeaveOutTheTrash(
+    std::vector<fileoperations::Entry> &entries) const {
+  if (reach_ == Reach::kWithTrash) {
+    return;
+  }
+  const std::string_view trash = places_.trash;
+  const std::size_t slash = trash.rfind('/');
+  if (Path() != trash.substr(0, slash)) {
+    return;
+  }
+  const std::string_view name = trash.substr(slash + 1);
+  std::erase_if(entries, [name](const fileoperations::Entry &entry) {
+    return entry.name == name;
+  });
+}
+
 // Reads the shown folder: its listing, or in its place the words for why not.
 void Browser::Load(const std::optional<std::string> &keep) {
   unreadable_.clear();
   counts_.clear();
   auto read = source_->Read(Path());
   if (read) {
-    listing_ = std::make_shared<const filechooser::Listing>(
-        *std::move(read), Path() == places_.home);
+    LeaveOutTheTrash(*read);
+    listing_ = std::make_shared<const Listing>(*std::move(read),
+                                               Path() == places_.home);
   } else if (ShowsTrash() && read.error() == ENOENT) {
     // The Trash folder is made when an entry is first moved there (R8).
-    listing_ = std::make_shared<const filechooser::Listing>();
+    listing_ = std::make_shared<const Listing>();
   } else {
-    listing_ = std::make_shared<const filechooser::Listing>();
+    listing_ = std::make_shared<const Listing>();
     unreadable_ =
         "This folder can't be opened: " +
         std::error_code(read.error(), std::generic_category()).message();
@@ -106,6 +132,9 @@ void Browser::Show(std::string path) {
 std::size_t Browser::Selectable() const { return shown_->Count(); }
 
 bool Browser::ShowFolder(const std::string &path) {
+  if (!Reaches(reach_, places_, path)) {
+    return false;
+  }
   const bool below = path.starts_with(places_.home + '/');
   if ((path != places_.home && !below) || !fileoperations::IsPlain(path)) {
     return false;
@@ -119,7 +148,7 @@ std::optional<std::string> Browser::SelectedDocument() const {
   if (!selected) {
     return std::nullopt;
   }
-  const filechooser::Row &row = shown_->RowAt(*selected);
+  const Row &row = shown_->RowAt(*selected);
   std::string path = fileoperations::Join(Path(), row.name);
   // The whole path is tested, since the folders above the name may not be
   // valid UTF-8 either.
@@ -143,7 +172,7 @@ Activation Browser::Enter() {
   if (!selected) {
     return {};
   }
-  const filechooser::Row &row = shown_->RowAt(*selected);
+  const Row &row = shown_->RowAt(*selected);
   std::string path = fileoperations::Join(Path(), row.name);
   if (row.kind == fileoperations::Kind::kFolder) {
     Show(std::move(path));
@@ -189,4 +218,4 @@ void Browser::Forward() {
   }
 }
 
-}  // namespace solibre::files
+}  // namespace solibre::filechooser

@@ -26,10 +26,10 @@
 #include <solibre/toolkit/window.h>
 // jscpd:ignore-end
 
+#include <solibre/file-chooser/browser.h>
 #include <solibre/file-operations/operations.h>
 #include <solibre/file-operations/places.h>
 #include <solibre/file-operations/ports.h>
-#include "browse/core/browser.h"
 #include "browse/folder_view.h"
 #include "browse/list_selection.h"
 #include "browse/path_bar.h"
@@ -107,8 +107,10 @@ class FilesWindow {
   AsOwner();
 
   [[nodiscard]] WindowId Id() const { return id_; }
-  [[nodiscard]] Browser &GetBrowser() { return browser_; }
-  [[nodiscard]] const Browser &GetBrowser() const { return browser_; }
+  [[nodiscard]] filechooser::Browser &GetBrowser() { return browser_; }
+  [[nodiscard]] const filechooser::Browser &GetBrowser() const {
+    return browser_;
+  }
   /// The folder, sort and hidden setting as a record keeps them (R29).
   [[nodiscard]] WindowRecord Record() const;
   /// The selected entry's path and own name, and what kind it is.
@@ -195,7 +197,7 @@ class FilesWindow {
   WindowId id_;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
   ListSelection selection_;
-  Browser browser_;
+  filechooser::Browser browser_;
   FolderView view_;
   PathBar path_bar_;
   toolkit::Window *window_ = nullptr;

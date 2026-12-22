@@ -11,7 +11,6 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
 #include "../core/fakes.h"
-#include "browse/core/files_ports.h"
 
 // The fakes keep what the tests read and set.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
@@ -24,6 +23,7 @@ using solibre::testing::Expect;
 using filechooser::testing::Document;
 using filechooser::testing::FakeFolders;
 using filechooser::testing::FakePins;
+using filechooser::testing::FakeRowSelection;
 using filechooser::testing::Folder;
 using filechooser::testing::kHome;
 using filechooser::testing::Numbered;
@@ -40,22 +40,6 @@ class FakeClock final : public fileoperations::Clock {
 
   std::uint64_t steady = kFirstSteadyMs;
   std::int64_t utc = 0;
-};
-
-/// A row selection held in a variable, as a list would hold it.
-class FakeRowSelection final : public RowSelection {
- public:
-  [[nodiscard]] std::optional<std::size_t> Selected() const override {
-    return row;
-  }
-  void Select(std::optional<std::size_t> selected) override { row = selected; }
-  void Reset(std::optional<std::size_t> selected) override {
-    row = selected;
-    ++resets;
-  }
-
-  std::optional<std::size_t> row;
-  int resets = 0;
 };
 
 }  // namespace solibre::files::testing

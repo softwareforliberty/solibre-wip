@@ -16,7 +16,7 @@
 #include <solibre/file-operations/failure.h>
 #include <solibre/file-operations/ports.h>
 
-#include "go_to.h"
+#include <solibre/file-chooser/go_to.h>
 #include "pins.h"
 // jscpd:ignore-end
 
@@ -31,7 +31,7 @@ namespace solibre::files {
 [[nodiscard]] std::string FailureLine(const fileoperations::Failure &failure);
 
 /// The line of Go to Folder's refusal.
-[[nodiscard]] std::string GoToLine(const GoToRefusal &refusal);
+[[nodiscard]] std::string GoToLine(const filechooser::GoToRefusal &refusal);
 
 /// The line of the refusal of a pinned path over the most bytes.
 [[nodiscard]] std::string PinTooLongLine(const PinTooLong &refusal);

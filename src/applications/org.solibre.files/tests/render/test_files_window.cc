@@ -1254,7 +1254,7 @@ void TestTheListsEndKeySelectsTheLastRowAndEndsTheMessage() {
     Press(rig, kEnd);
   });
   rig.Loop().Then([&rig] {
-    const solibre::files::Browser &browser = rig.window->GetBrowser();
+    const solibre::filechooser::Browser &browser = rig.window->GetBrowser();
     Expect(browser.SelectedRow() ==
            std::optional<std::size_t>(browser.Shown()->Count() - 1));
     Expect(solibre::files::testing::TextsOf(rig.Scene(), "A message").empty());

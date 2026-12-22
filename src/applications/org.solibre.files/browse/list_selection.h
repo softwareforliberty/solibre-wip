@@ -8,7 +8,7 @@
 
 #include <solibre/toolkit/list.h>
 
-#include "core/files_ports.h"
+#include <solibre/file-chooser/browser.h>
 
 namespace solibre::files {
 
@@ -16,7 +16,7 @@ namespace solibre::files {
 /// While no list is attached, as between a new arrangement and the list built
 /// for it, it holds the row the browser chose, and gives it to the list at
 /// `Attach`.
-class ListSelection final : public RowSelection {
+class ListSelection final : public filechooser::RowSelection {
  public:
   [[nodiscard]] std::optional<std::size_t> Selected() const override;
   void Select(std::optional<std::size_t> row) override;

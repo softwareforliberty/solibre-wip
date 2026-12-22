@@ -469,7 +469,7 @@ MenuFacts FilesMain::FactsOf(FilesWindow *target) {
   if (target == nullptr) {
     return facts;
   }
-  const Browser &browser = target->GetBrowser();
+  const filechooser::Browser &browser = target->GetBrowser();
   const std::optional<std::string> path = target->SelectedPath();
   facts.selection = target->SelectionKind();
   facts.selection_protected =

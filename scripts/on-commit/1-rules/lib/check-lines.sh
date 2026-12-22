@@ -1185,11 +1185,10 @@ toolkit_allowed() {
 # anything its bundle may, and app_denied takes out main.cc. A source file in
 # core/ names standard headers; one in sys/ also system headers,
 # <solibre/paths.h>, core/ and Files' browse/sys/folders.h (Files' own core and
-# Text Editor's core also Files' browse core entry headers, which are pure, and
-# Files' sys/ too);
+# sys/ also the file-operations and file-chooser libraries' entry headers);
 # main.cc the public API, core/, sys/, the browse entry headers and the
-# browse/sys entry headers; Files' browse/ folder list the public API and its
-# own core/; any other the public API, core/ and the browse entry headers. A
+# browse/sys entry headers; Files' browse/ folder list the public API and the
+# libraries' entry headers; any other the public API, core/ and the browse entry headers. A
 # quoted name with no folder is the bundle's own. System Settings has no core/
 # or sys/ (system-settings R16): its files name standard headers, their own
 # files and the public API, and its tests name anything but core/, sys/ and
@@ -1198,11 +1197,9 @@ toolkit_allowed() {
 app_allowed() {
   local std='<[a-z0-9_]+>' own='"[^"/]*"' toolkit='<solibre/toolkit/[^>]*>'
   local fo='<solibre/file-operations/[^>]*>' fc='<solibre/file-chooser/[^>]*>'
-  local browse='"browse/(core/(browser|files_ports)'
-  browse+='|folder_chooser|folder_view|list_selection|path_bar)\.h"'
+  local browse='"browse/(folder_chooser|folder_view|list_selection|path_bar)\.h"'
   local folders='"browse/sys/bundle_folder\.h"'
   local browse_sys='"browse/sys/(bundle_folder|pinned_places_store)\.h"'
-  local browse_core='"browse/core/(browser|files_ports)\.h"'
   case "$1" in
     */org.solibre.system-settings/*)
       case "$1" in
@@ -1215,10 +1212,6 @@ app_allowed() {
     */org.solibre.spreadsheet/*) spreadsheet_allowed "$1" ;;
     */tests/* | tests/*) printf 'include[[:space:]]+(<|")' ;;
     */org.solibre.files/core/*)
-      printf 'include[[:space:]]+(%s|%s|%s|%s|%s)' "${std}" "${own}" \
-        "${browse_core}" "${fo}" "${fc}"
-      ;;
-    */org.solibre.files/browse/core/*)
       printf 'include[[:space:]]+(%s|%s|%s|%s)' "${std}" "${own}" "${fo}" \
         "${fc}"
       ;;
@@ -1229,8 +1222,8 @@ app_allowed() {
       printf 'include[[:space:]]+(%s|%s|<solibre/paths\\.h>|"core/[^"/]*"' \
         "${std}" "${own}"
       printf '|<solibre/toolkit/owned_fd\\.h>'
-      printf '|%s|%s|%s|%s|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>' \
-        "${browse_core}" "${folders}" "${fo}" "${fc}"
+      printf '|%s|%s|%s|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>' \
+        "${folders}" "${fo}" "${fc}"
       printf ')'
       ;;
     */org.solibre.files/browse/sys/*)
@@ -1277,30 +1270,28 @@ app_allowed() {
 # rules): its core names standard headers and its own; its views and main.cc
 # also the toolkit's public headers and core/; only run_spreadsheet also Files'
 # browse/ entry headers, and main.cc those and browse/sys/folders.h; its tests
-# also Files' ports header and the shared test helpers. Its sources have no
+# also the shared test helpers. Its sources have no
 # sys/. Only tests/grid-loop/ also names the worker's core/grid_editor.h and
 # scene/grid_geometry.h.
 spreadsheet_allowed() {
   local std='<[a-z0-9_]+>' own='"[^"/]*"' toolkit='<solibre/toolkit/[^>]*>'
   local fo='<solibre/file-operations/[^>]*>' fc='<solibre/file-chooser/[^>]*>'
   local core='"core/[^"/]*"'
-  local browse='"browse/(core/(browser|files_ports)'
-  browse+='|folder_chooser|folder_view|list_selection|path_bar)\.h"'
+  local browse='"browse/(folder_chooser|folder_view|list_selection|path_bar)\.h"'
   local folders='"browse/sys/bundle_folder\.h"'
-  local ports='"browse/core/files_ports\.h"'
   # The project's test harness, as every bundle's tests include it.
   local harness='"(\.\./)+tests/support/(check\.h|cxx/(expect|failing_memory)\.h)"'
   # The file-chooser library's fakes, which the run's test shares.
   harness+='|"(\.\./)+libraries/org\.solibre\.file-chooser/tests/support/fakes\.h"'
   case "$1" in
     */tests/grid-loop/*)
-      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s' "${std}" "${own}" \
-        "${toolkit}" "${core}" "${ports}" "${harness}"
+      printf 'include[[:space:]]+(%s|%s|%s|%s|%s' "${std}" "${own}" \
+        "${toolkit}" "${core}" "${harness}"
       printf '|"scene/grid_geometry\\.h")'
       ;;
     */tests/*)
-      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s)' "${std}" "${own}" \
-        "${toolkit}" "${core}" "${ports}" "${harness}"
+      printf 'include[[:space:]]+(%s|%s|%s|%s|%s)' "${std}" "${own}" \
+        "${toolkit}" "${core}" "${harness}"
       ;;
     */core/*)
       printf 'include[[:space:]]+(%s|%s|<solibre/toolkit/memory\\.h>)' \

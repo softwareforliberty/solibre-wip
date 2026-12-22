@@ -2,15 +2,14 @@ Rule: a pure entry-point header names no view header
 Fails with: ==> the libraries entry points are self-contained failed (
 Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/libraries/org.solibre.file-chooser/include/solibre/file-chooser/browser.h b/src/libraries/org.solibre.file-chooser/include/solibre/file-chooser/browser.h
-index 7116b344..6779bcbd 100644
+index 62760479..4178d621 100644
 --- a/src/libraries/org.solibre.file-chooser/include/solibre/file-chooser/browser.h
 +++ b/src/libraries/org.solibre.file-chooser/include/solibre/file-chooser/browser.h
-@@ -3,6 +3,8 @@
- #ifndef SOLIBRE_FILE_CHOOSER_BROWSER_H_
- #define SOLIBRE_FILE_CHOOSER_BROWSER_H_
+@@ -14,6 +14,7 @@
  
+ #include <solibre/file-chooser/listing.h>
+ #include <solibre/file-chooser/sidebar.h>
 +#include <solibre/file-chooser/folder_view.h>
-+
- namespace solibre::filechooser {}  // namespace solibre::filechooser
+ #include <solibre/file-operations/places.h>
+ #include <solibre/file-operations/ports.h>
  
- #endif  // SOLIBRE_FILE_CHOOSER_BROWSER_H_

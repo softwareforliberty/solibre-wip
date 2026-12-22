@@ -17,7 +17,7 @@
 #include <solibre/file-operations/path_text.h>
 #include <solibre/file-operations/ports.h>
 
-#include "go_to.h"
+#include <solibre/file-chooser/go_to.h>
 #include "pins.h"
 // jscpd:ignore-end
 
@@ -122,12 +122,14 @@ std::string FailureLine(const fileoperations::Failure &failure) {
   return OtherFailureLine(failure);
 }
 
-std::string GoToLine(const GoToRefusal &refusal) {
+std::string GoToLine(const filechooser::GoToRefusal &refusal) {
   switch (refusal.reason) {
-    case GoToReason::kOutsideHome:
+    case filechooser::GoToReason::kOutsideHome:
       return "Files shows only folders in your home folder";
-    case GoToReason::kNoFolder:
+    case filechooser::GoToReason::kNoFolder:
       return "There's no folder at " + refusal.path;
+    case filechooser::GoToReason::kTrash:
+      return "The Trash can't be shown here";
   }
   return "";
 }

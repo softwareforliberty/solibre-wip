@@ -19,12 +19,12 @@
 #include <variant>
 #include <vector>
 
+#include <solibre/file-chooser/browser.h>
 #include <solibre/file-chooser/listing.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
-#include "browse/core/browser.h"
 #include "browse/list_selection.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
@@ -48,12 +48,13 @@ using solibre::display::NodeId;
 using solibre::display::SizeD;
 namespace app = solibre::display::protocol::app;
 using solibre::display::Tree;
+using solibre::filechooser::Browser;
+using solibre::filechooser::Reach;
 using solibre::filechooser::testing::Document;
 using solibre::filechooser::testing::FakeFolders;
 using solibre::filechooser::testing::Folder;
 using solibre::filechooser::testing::kHome;
 using solibre::fileoperations::PlacesOf;
-using solibre::files::Browser;
 using solibre::files::FolderView;
 using solibre::files::ListSelection;
 using solibre::files::testing::ButtonHolding;
@@ -86,9 +87,10 @@ const std::string kBundle = "/system/current/applications/other.app";
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 struct Rig : JoinedRig {
   explicit Rig(const std::string &icon_folder = kIcons,
-               FolderView::Features features = {})
+               FolderView::Features features = {},
+               Reach reach = Reach::kWithoutTrash)
       : JoinedRig(StageOptions{1, false, kBundle, 1280, 720}),
-        browser(PlacesOf(kHome), folders, selection),
+        browser(PlacesOf(kHome), folders, selection, reach),
         view(joined.application, browser, selection, icon_folder, features,
              [this] { ++turns; }) {
     auto &icons = joined.loop->IconFiles();
@@ -376,7 +378,7 @@ void TestRowsShowTheModifiedColumnAndFolderCounts() {
 // Covers: files-app R8, R30: an empty Trash and a filter nothing matches show
 // their words in the list's place.
 void TestTheMessagesTakeTheListsPlace() {
-  Rig rig;
+  Rig rig(kIcons, {}, Reach::kWithTrash);
   rig.Loop().Then([&rig] {
     rig.folders.Set(solibre::fileoperations::TrashItems(
                         solibre::fileoperations::PlacesOf(kHome)),
@@ -417,7 +419,7 @@ bool InScrollView(const Tree &scene, NodeId node) {
 // pinned folders, then the Trash when asked, in a scroll view; a click on a
 // pinned folder or the Trash shows it, and its button takes the fill.
 void TestTheSidebarHoldsPinsAndTheTrashInAScrollView() {
-  Rig rig(kIcons, {.trash_place = true});
+  Rig rig(kIcons, {}, Reach::kWithTrash);
   rig.Loop().Then([&rig] {
     const std::string trash = solibre::fileoperations::TrashItems(
         solibre::fileoperations::PlacesOf(kHome));
@@ -676,7 +678,7 @@ void TestARowDroppedWithAFieldTellsTheOwner() {
   rig.Loop().Then([&rig] { FillHome(rig, 200); });
   rig.Loop().Then([&rig] {
     Expect(rig.browser.Click(0, 1).kind ==
-           solibre::files::Activation::Kind::kNone);
+           solibre::filechooser::Activation::Kind::kNone);
     rig.view.ShowSelection();
     Expect(rig.view.OpenField("f0") != nullptr);
     // End selects the last row, which scrolls the list away from the field.

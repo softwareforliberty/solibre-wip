@@ -24,7 +24,7 @@
 
 #include <solibre/toolkit/error.h>
 
-#include "core/browser.h"
+#include <solibre/file-chooser/browser.h>
 #include "folder_view.h"
 #include "list_selection.h"
 #include "path_bar.h"
@@ -133,7 +133,8 @@ class ChooserWindow final : public toolkit::FileChooser,
         pins_(std::move(pins)),
         open_(std::move(open)),
         home_(std::move(home)),
-        browser_(fileoperations::PlacesOf(home_), source, selection_),
+        browser_(fileoperations::PlacesOf(home_), source, selection_,
+                 filechooser::Reach::kWithoutTrash),
         view_(application, browser_, selection_, std::move(icons), {}, nullptr),
         bar_(application, browser_, [this] { view_.Refresh(); }) {}
 
@@ -357,7 +358,7 @@ class ChooserWindow final : public toolkit::FileChooser,
   std::shared_ptr<FolderChooser::OpenWindows> open_;
   std::string home_;
   ListSelection selection_;
-  Browser browser_;
+  filechooser::Browser browser_;
   FolderView view_;
   PathBar bar_;
   toolkit::Window *window_ = nullptr;

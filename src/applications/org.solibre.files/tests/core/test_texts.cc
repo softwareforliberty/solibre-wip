@@ -1,4 +1,4 @@
-// Covers: files-app R5, R10, R26, R28, Messages
+// Covers: files-app R5, R10, R26, R28, Messages; file-libraries R6
 //
 // Each line of text Files' cores give: the rules and failures of Messages, the
 // status bar, the Properties window's title and rows, and the Empty Trash
@@ -13,12 +13,12 @@
 #include <string>
 #include <vector>
 
+#include <solibre/file-chooser/go_to.h>
 #include <solibre/file-operations/entry_names.h>
 #include <solibre/file-operations/failure.h>
 #include <solibre/file-operations/ports.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
-#include "core/go_to.h"
 #include "core/pins.h"
 // jscpd:ignore-end
 
@@ -26,6 +26,7 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::filechooser::GoToReason;
 using solibre::fileoperations::Entry;
 using solibre::fileoperations::Kind;
 using solibre::fileoperations::NameRule;
@@ -33,7 +34,6 @@ using solibre::fileoperations::Reason;
 using solibre::files::EmptyTrashText;
 using solibre::files::FailureLine;
 using solibre::files::GoToLine;
-using solibre::files::GoToReason;
 using solibre::files::PermissionsText;
 using solibre::files::PinTooLong;
 using solibre::files::PinTooLongLine;
@@ -92,6 +92,8 @@ void TestGoToFolderRefusalsHaveTheirOwnLines() {
          "Files shows only folders in your home folder");
   Expect(GoToLine({.reason = GoToReason::kNoFolder, .path = "/users/user/x"}) ==
          "There's no folder at /users/user/x");
+  Expect(GoToLine({.reason = GoToReason::kTrash, .path = ""}) ==
+         "The Trash can't be shown here");
 }
 
 void TestAPinPathThatIsTooLongNamesTheFolder() {

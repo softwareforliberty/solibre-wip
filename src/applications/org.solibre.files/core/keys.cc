@@ -1,4 +1,5 @@
 #include "keys.h"
+#include <solibre/file-chooser/navigation_keys.h>
 
 #include <algorithm>
 #include <array>
@@ -14,8 +15,6 @@ constexpr std::uint32_t kReturn = 0xff0d;
 constexpr std::uint32_t kKeypadEnter = 0xff8d;
 constexpr std::uint32_t kEscape = 0xff1b;
 constexpr std::uint32_t kF2 = 0xffbf;
-constexpr std::uint32_t kLeft = 0xff51;
-constexpr std::uint32_t kRight = 0xff53;
 constexpr std::uint32_t kPeriod = 0x2e;
 constexpr std::uint32_t kGreater = 0x3e;
 
@@ -39,11 +38,9 @@ constexpr std::array kBindings{
     Binding{kBackSpace, Needs::kSuperAlone, KeyCommand::kMoveToTrash},
     Binding{kPeriod, Needs::kSuperAndShift, KeyCommand::kToggleHidden},
     Binding{kGreater, Needs::kSuperAndShift, KeyCommand::kToggleHidden},
-    Binding{kLeft, Needs::kSuperAlone, KeyCommand::kBack},
-    Binding{kRight, Needs::kSuperAlone, KeyCommand::kForward},
 };
 
-bool Holds(Needs needs, HeldKeys held) {
+bool Holds(Needs needs, filechooser::HeldKeys held) {
   if (held.alt_or_ctrl) {
     return false;
   }
@@ -66,13 +63,22 @@ KeyCommand EscapeCommand(bool open_field) {
 
 }  // namespace
 
-KeyCommand KeyCommandOf(std::uint32_t keysym, HeldKeys held, bool open_field,
-                        bool filter_focused) {
+KeyCommand KeyCommandOf(std::uint32_t keysym, filechooser::HeldKeys held,
+                        bool open_field, bool filter_focused) {
   if (keysym == kEscape) {
     return EscapeCommand(open_field);
   }
   if (open_field || filter_focused) {
     return KeyCommand::kNone;
+  }
+  switch (filechooser::NavigationKeyOf(keysym, held)) {
+    case filechooser::NavigationKey::kBack:
+      return KeyCommand::kBack;
+    case filechooser::NavigationKey::kForward:
+      return KeyCommand::kForward;
+    case filechooser::NavigationKey::kGoTo:
+    case filechooser::NavigationKey::kNone:
+      break;
   }
   const auto *const binding =
       std::ranges::find(kBindings, keysym, &Binding::keysym);

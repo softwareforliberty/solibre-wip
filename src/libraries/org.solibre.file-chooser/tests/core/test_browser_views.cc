@@ -1,4 +1,5 @@
-// Covers: files-app R8, R14, R16, R17, R20, R21, R22, R24, R27, R30
+// Covers: files-app R8, R14, R16, R17, R20, R21, R22, R24, R27, R30;
+// file-libraries R6
 //
 // What a window's browser keeps beside its folder: its sort, hidden setting
 // and filter, its own refresh, type-ahead and paging, the path bar's crumbs,
@@ -17,27 +18,27 @@
 #include <solibre/file-operations/places.h>
 #include <solibre/file-operations/ports.h>
 // jscpd:ignore-end
+#include <solibre/file-chooser/browser.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
-#include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
-#include "../render/fakes.h"
-#include "browse/core/browser.h"
+#include "../support/fakes.h"
 
 // The times, rows and counts are the spec's own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+using solibre::filechooser::Browser;
 using solibre::filechooser::Column;
+using solibre::filechooser::Crumb;
+using solibre::filechooser::Reach;
 using solibre::fileoperations::Entry;
-using solibre::files::Browser;
-using solibre::files::Crumb;
 // jscpd:ignore-start (the usings of a test program)
 using solibre::filechooser::SidebarButton;
 using solibre::filechooser::testing::FakeFolders;
+using solibre::filechooser::testing::FakeRowSelection;
 using solibre::filechooser::testing::Numbered;
 using solibre::fileoperations::Kind;
 using solibre::fileoperations::PlacesOf;
-using solibre::files::testing::FakeRowSelection;
 using solibre::testing::Expect;
 // jscpd:ignore-end
 
@@ -83,7 +84,9 @@ constexpr std::size_t kAPng = 4;
 constexpr std::size_t kBTxt = 6;
 constexpr std::size_t kBanana = 7;
 
-Browser Open(Tree &tree) { return {PlacesOf(kHome), tree, tree.selection}; }
+Browser Open(Tree &tree) {
+  return {PlacesOf(kHome), tree, tree.selection, Reach::kWithTrash};
+}
 
 Names NamesOf(const Browser &browser) {
   Names names;
@@ -134,6 +137,29 @@ void TestAClickOnAHeaderSortsAndAnotherOnTheSameColumnReverses() {
   Expect(NamesOf(browser) == Names{"locked", "empty", "docs", "big",
                                    "banana.txt", "Apple.md", "a.png", "b.txt"});
   browser.SortBy(Column::kName);
+  Expect(browser.Options().column == Column::kName);
+  Expect(!browser.Options().descending);
+}
+
+// Covers: file-libraries R17: the sort column and direction are set outright,
+// whatever they were, and the selected entry stays selected.
+void TestSetSortSetsTheColumnAndTheDirectionOutright() {
+  Tree tree;
+  Browser browser = Open(tree);
+  browser.Click(kBanana, 1);
+
+  browser.SetSort(Column::kSize, true);
+  browser.SetSort(Column::kSize, true);
+
+  Expect(browser.Options().column == Column::kSize);
+  Expect(browser.Options().descending);
+  Expect(SelectedName(browser) == Selected("banana.txt"));
+  // The order two clicks on the header give.
+  Browser clicked = Open(tree);
+  clicked.SortBy(Column::kSize);
+  clicked.SortBy(Column::kSize);
+  Expect(NamesOf(browser) == NamesOf(clicked));
+  browser.SetSort(Column::kName, false);
   Expect(browser.Options().column == Column::kName);
   Expect(!browser.Options().descending);
 }
@@ -501,17 +527,60 @@ void TestLeaveDoesNothingToAWindowOutsideTheFolder() {
 
 // --- The sidebar and the Trash (R8, R19, R20) ---
 
-void TestTheSidebarHasThePlacesThePinsAndTheTrashWhenAsked() {
+void TestTheSidebarHasThePlacesThePinsAndTheTrashWithTheTrashReach() {
   Tree tree;
   Browser browser = Open(tree);
 
-  Expect(browser.Sidebar(false).size() == 7);
+  Expect(browser.Sidebar().size() == 7 + 1);
   browser.SetPins({kHome + "/docs", "/elsewhere"});
-  const std::vector<SidebarButton> buttons = browser.Sidebar(true);
+  const std::vector<SidebarButton> buttons = browser.Sidebar();
 
   Expect(buttons.size() == 9);
   Expect(buttons.at(7).label == "docs");
   Expect(buttons.at(8).label == "Trash");
+}
+
+// Covers: file-libraries R6: the Trash place is in the sidebar only with the
+// Trash reach.
+void TestTheSidebarHasNoTrashWithoutTheTrashReach() {
+  Tree tree;
+  Browser browser(PlacesOf(kHome), tree, tree.selection, Reach::kWithoutTrash);
+  browser.SetPins({kHome + "/docs"});
+
+  const std::vector<SidebarButton> buttons = browser.Sidebar();
+
+  Expect(buttons.size() == 8);
+  Expect(buttons.at(7).label == "docs");
+}
+
+// Covers: file-libraries R6: the Trash folder's own entry, `trash` in
+// `~/library`, is not a row without the Trash reach.
+void TestTheTrashFoldersEntryIsLeftOutOfItsParentWithoutTheTrash() {
+  Tree tree;
+  tree.Set(kHome + "/library", {Folder("config"), Folder("trash")});
+  Browser with = Open(tree);
+  Browser without(PlacesOf(kHome), tree, tree.selection, Reach::kWithoutTrash);
+
+  with.ShowFolder(kHome + "/library");
+  without.ShowFolder(kHome + "/library");
+
+  Expect(NamesOf(with) == Names{"config", "trash"});
+  Expect(NamesOf(without) == Names{"config"});
+}
+
+// Covers: file-libraries R6: a window without the Trash shows no path at or
+// below the Trash folder.
+void TestAWindowWithoutTheTrashRefusesEveryPathAtOrBelowTheTrash() {
+  Tree tree;
+  Browser browser(PlacesOf(kHome), tree, tree.selection, Reach::kWithoutTrash);
+
+  for (const std::string &path :
+       {kTrash, kTrash + "/items", kTrash + "/items/f", kTrash + "/records"}) {
+    Expect(!browser.ShowFolder(path));
+    Expect(browser.Path() == kHome);
+  }
+  Expect(!browser.ShowsTrash());
+  Expect(browser.ShowFolder(kHome + "/docs"));
 }
 
 void TestAPinnedFolderIsShownByShowFolder() {
@@ -519,7 +588,7 @@ void TestAPinnedFolderIsShownByShowFolder() {
   Browser browser = Open(tree);
   browser.SetPins({kHome + "/docs/deep"});
 
-  Expect(browser.ShowFolder(browser.Sidebar(false).at(7).folder));
+  Expect(browser.ShowFolder(browser.Sidebar().at(7).folder));
 
   Expect(browser.Path() == kHome + "/docs/deep");
   Expect(browser.Title() == "deep");
@@ -542,6 +611,7 @@ void TestAnEmptyTrashSaysSo() {
 int main() {
   TestANewBrowserShowsNoHiddenEntryAndSortsByNameAscending();
   TestAClickOnAHeaderSortsAndAnotherOnTheSameColumnReverses();
+  TestSetSortSetsTheColumnAndTheDirectionOutright();
   TestSortingKeepsTheSelectedEntrySelected();
   TestSortingReadsNothingAgain();
   TestShowingHiddenEntriesAddsThemAndKeepsTheSelection();
@@ -568,7 +638,10 @@ int main() {
   TestFollowLeavesAFolderThatOnlySharesAPrefixAlone();
   TestAFolderMovedToTheTrashSendsAWindowInItToTheFolderItWasIn();
   TestLeaveDoesNothingToAWindowOutsideTheFolder();
-  TestTheSidebarHasThePlacesThePinsAndTheTrashWhenAsked();
+  TestTheSidebarHasThePlacesThePinsAndTheTrashWithTheTrashReach();
+  TestTheSidebarHasNoTrashWithoutTheTrashReach();
+  TestTheTrashFoldersEntryIsLeftOutOfItsParentWithoutTheTrash();
+  TestAWindowWithoutTheTrashRefusesEveryPathAtOrBelowTheTrash();
   TestAPinnedFolderIsShownByShowFolder();
   TestAnEmptyTrashSaysSo();
   return check_status();

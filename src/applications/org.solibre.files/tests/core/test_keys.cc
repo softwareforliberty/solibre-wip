@@ -1,7 +1,9 @@
-// Covers: files-app R4, R6, R15, R18, R24, R30, R41; toolkit-parts R5
+// Covers: files-app R4, R6, R15, R18, R24, R30, R41; toolkit-parts R5;
+// file-libraries R6
 //
 // The command each key is, by the modifiers it carries, while no field takes
 // it.
+#include <solibre/file-chooser/navigation_keys.h>
 #include "core/keys.h"
 
 #include <cstdint>
@@ -13,7 +15,7 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
-using solibre::files::HeldKeys;
+using solibre::filechooser::HeldKeys;
 using solibre::files::KeyCommand;
 using solibre::files::KeyCommandOf;
 using solibre::testing::Expect;

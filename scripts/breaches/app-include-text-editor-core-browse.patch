@@ -7,4 +7,4 @@ index 00000000..b24b040e
 --- /dev/null
 +++ b/src/applications/org.solibre.text-editor/core/breach_listing.h
 @@ -0,0 +1 @@
-+#include "browse/core/listing.h"
++#include "browse/folder_view.h"

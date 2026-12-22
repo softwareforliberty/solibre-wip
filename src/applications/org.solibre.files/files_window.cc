@@ -28,12 +28,13 @@
 #include <solibre/toolkit/window.h>
 // jscpd:ignore-end
 
+#include <solibre/file-chooser/browser.h>
+#include <solibre/file-chooser/go_to.h>
 #include <solibre/file-chooser/listing.h>
-#include "browse/core/browser.h"
+#include <solibre/file-chooser/navigation_keys.h>
 #include "browse/folder_view.h"
 #include "command.h"
 #include "core/files_app.h"
-#include "core/go_to.h"
 #include "core/keys.h"
 #include "core/menu_state.h"
 #include "core/system_ports.h"
@@ -88,10 +89,10 @@ FilesWindow::FilesWindow(toolkit::Application &application,
       services_(services),
       owner_(&owner),
       id_(id),
-      browser_(services.places, services.folders, selection_),
+      browser_(services.places, services.folders, selection_,
+               filechooser::Reach::kWithTrash),
       view_(application, browser_, selection_,
-            application.BundleFolder().value_or(""),
-            {.modified_column = true, .trash_place = true},
+            application.BundleFolder().value_or(""), {.modified_column = true},
             [this] { ViewMark(); }),
       path_bar_(application, browser_, [this] {
         ViewMark();
@@ -103,18 +104,13 @@ FilesWindow::FilesWindow(toolkit::Application &application,
 
 FilesWindow::~FilesWindow() { *alive_ = false; }
 
-// The window's folder, sort and hidden setting as the record has them: a sort
-// is a click on its header, a second click reversing it.
+// The window's folder, sort and hidden setting as the record has them; the
+// sort is set outright (file-libraries R17).
 void FilesWindow::ApplyRecord(const WindowRecord &record) {
   if (record.folder != services_.places.home) {
     static_cast<void>(browser_.ShowFolder(record.folder));
   }
-  if (record.column != filechooser::Column::kName) {
-    browser_.SortBy(record.column);
-  }
-  if (record.descending) {
-    browser_.SortBy(record.column);
-  }
+  browser_.SetSort(record.column, record.descending);
   browser_.SetHidden(record.hidden);
 }
 
@@ -253,8 +249,8 @@ void FilesWindow::Raise() {
   }
 }
 
-// Back, Forward, the path bar's place and the filter field, in a toolbar above
-// the content.
+// Back, Forward, the path bar's place and the filter field, in a toolbar
+// above the content.
 void FilesWindow::BuildToolbar() {
   auto added = view_.Main().Add(std::make_unique<toolkit::Toolbar>());
   if (!added) {
@@ -339,10 +335,11 @@ void FilesWindow::HandleKey(const toolkit::Key &key) {
   ++activity_;
   ClearMessage();
   const toolkit::Modifiers held = key.modifiers;
-  const HeldKeys keys{.super = held.Has(toolkit::Modifier::kSuper),
-                      .shift = held.Has(toolkit::Modifier::kShift),
-                      .alt_or_ctrl = held.Has(toolkit::Modifier::kAlt) ||
-                                     held.Has(toolkit::Modifier::kCtrl)};
+  const filechooser::HeldKeys keys{
+      .super = held.Has(toolkit::Modifier::kSuper),
+      .shift = held.Has(toolkit::Modifier::kShift),
+      .alt_or_ctrl = held.Has(toolkit::Modifier::kAlt) ||
+                     held.Has(toolkit::Modifier::kCtrl)};
   Act(KeyCommandOf(key.keysym, keys, FieldOpen(), FilterFocused()), key);
 }
 
@@ -685,7 +682,8 @@ void FilesWindow::OpenGoTo() {
   slot_->Clear();
   auto field = std::make_unique<toolkit::TextField>();
   field->SetJoinsUndo(false);
-  Ignore(field->SetText(ShownText(services_.places, browser_.Path())));
+  Ignore(field->SetText(
+      filechooser::ShownText(services_.places, browser_.Path())));
   Ignore(field->SetGrow(1));
   const std::uint64_t serial = field_serial_;
   field->OnSubmitted([this, serial] {
@@ -713,7 +711,8 @@ void FilesWindow::SubmitGoTo(std::uint64_t serial) {
   if (go_to_ == nullptr || serial != field_serial_) {
     return;
   }
-  const auto folder = GoTo(go_to_->Text(), services_.folders, services_.places);
+  const auto folder = filechooser::GoTo(go_to_->Text(), services_.folders,
+                                        services_.places, browser_.GetReach());
   if (!folder) {
     SetMessage(GoToLine(folder.error()));
     return;

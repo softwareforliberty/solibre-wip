@@ -1,4 +1,5 @@
-#include "go_to.h"
+#include <solibre/file-chooser/browser.h>
+#include <solibre/file-chooser/go_to.h>
 
 #include <expected>
 #include <string>
@@ -8,7 +9,7 @@
 #include <solibre/file-operations/places.h>
 #include <solibre/file-operations/ports.h>
 
-namespace solibre::files {
+namespace solibre::filechooser {
 
 namespace {
 
@@ -49,7 +50,7 @@ std::string ShownText(const fileoperations::Places &places,
 
 std::expected<std::string, GoToRefusal> GoTo(
     const std::string &text, fileoperations::FolderSource &folders,
-    const fileoperations::Places &places) {
+    const fileoperations::Places &places, Reach reach) {
   const std::string path = Parsed(text, places);
   if (!fileoperations::IsPlain(path) ||
       !fileoperations::AtOrBelow(path, places.home)) {
@@ -71,7 +72,12 @@ std::expected<std::string, GoToRefusal> GoTo(
   if (!resolved->folder) {
     return NoFolder(path);
   }
-  return places.home + resolved->path.substr(real_home.size());
+  std::string folder = places.home + resolved->path.substr(real_home.size());
+  if (!Reaches(reach, places, folder)) {
+    return std::unexpected(
+        GoToRefusal{.reason = GoToReason::kTrash, .path = {}});
+  }
+  return folder;
 }
 
-}  // namespace solibre::files
+}  // namespace solibre::filechooser

@@ -2,16 +2,14 @@ Rule: a Makefile line names no source of a library, only its include folder
 Fails with: ==> each library is reached through its entry points failed (
 Reads: scripts/on-commit/1-rules/lib/check-bundles.sh scripts/on-commit/1-rules/lib/makefile-reach.awk config/kind-map.txt
 diff --git a/Makefile b/Makefile
-index f572740b..9017e08c 100644
+index 1335d803..980806c7 100644
 --- a/Makefile
 +++ b/Makefile
-@@ -713,7 +713,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
+@@ -713,6 +713,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
      CXX_INCLUDES_udev-api     := $(CXX_INCLUDES_udev-sys)
      CXX_INCLUDES_files-core   := -I$(FILES_SRC_DIR) $(FILE_OPERATIONS_INCLUDES) \
          $(FILE_CHOOSER_INCLUDES)
--    CXX_ALSO_files-core       := $(wildcard $(FILES_SRC_DIR)/browse/core/*.cc)
-+    CXX_ALSO_files-core       := $(wildcard $(FILES_SRC_DIR)/browse/core/*.cc) \
-+        $(FILE_OPERATIONS_SRC_DIR)/core/operations.cc
++    CXX_ALSO_files-core       := $(FILE_OPERATIONS_SRC_DIR)/core/operations.cc
      CXX_LIBS_files-core       = $(FILE_CHOOSER_NATIVE_LIBS)
      CXX_DEPS_files-core       = $(FILE_CHOOSER_NATIVE_DEPS)
      # The library's sys layer names its service's socket from the bundle id, so

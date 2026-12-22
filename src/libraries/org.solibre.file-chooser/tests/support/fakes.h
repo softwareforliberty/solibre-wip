@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include <solibre/file-chooser/browser.h>
 #include <solibre/file-chooser/pins_port.h>
 #include <solibre/file-operations/path_text.h>
 #include <solibre/file-operations/ports.h>
@@ -191,6 +192,22 @@ class FakePins final : public filechooser::PinStore {
   }
   return entries;
 }
+
+/// A row selection held in a variable, as a list would hold it.
+class FakeRowSelection final : public RowSelection {
+ public:
+  [[nodiscard]] std::optional<std::size_t> Selected() const override {
+    return row;
+  }
+  void Select(std::optional<std::size_t> selected) override { row = selected; }
+  void Reset(std::optional<std::size_t> selected) override {
+    row = selected;
+    ++resets;
+  }
+
+  std::optional<std::size_t> row;
+  int resets = 0;
+};
 
 }  // namespace solibre::filechooser::testing
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)

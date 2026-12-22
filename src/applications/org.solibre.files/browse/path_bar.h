@@ -12,7 +12,7 @@
 #include <solibre/toolkit/breadcrumb_bar.h>
 #include <solibre/toolkit/container.h>
 
-#include "core/browser.h"
+#include <solibre/file-chooser/browser.h>
 
 namespace solibre::files {
 
@@ -24,7 +24,7 @@ class PathBar {
 
   /// A bar of `browser`, in the windows of `application`, which is
   /// connected. The two outlive the bar.
-  PathBar(toolkit::Application &application, Browser &browser,
+  PathBar(toolkit::Application &application, filechooser::Browser &browser,
           Navigated on_navigated);
   PathBar(const PathBar &) = delete;
   PathBar &operator=(const PathBar &) = delete;
@@ -40,12 +40,12 @@ class PathBar {
 
  private:
   toolkit::Application *application_;
-  Browser *browser_;
+  filechooser::Browser *browser_;
   Navigated on_navigated_;
   void Clicked(std::size_t index);
 
   toolkit::BreadcrumbBar *bar_ = nullptr;
-  std::vector<Crumb> crumbs_;
+  std::vector<filechooser::Crumb> crumbs_;
 };
 
 }  // namespace solibre::files

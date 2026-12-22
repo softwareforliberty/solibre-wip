@@ -13,14 +13,13 @@
 #include <string>
 #include <vector>
 
+#include <solibre/file-chooser/browser.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
-#include "browse/core/browser.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
-#include "fakes.h"
 #include "scene_probes.h"
 #include "solibre/toolkit/row.h"
 #include "solibre/toolkit/window.h"
@@ -31,13 +30,14 @@ namespace {
 using solibre::display::NodeId;
 using solibre::display::SizeD;
 using solibre::display::Tree;
+using solibre::filechooser::Browser;
+using solibre::filechooser::Reach;
 using solibre::filechooser::testing::FakeFolders;
+using solibre::filechooser::testing::FakeRowSelection;
 using solibre::filechooser::testing::kHome;
 using solibre::fileoperations::PlacesOf;
-using solibre::files::Browser;
 using solibre::files::PathBar;
 using solibre::files::testing::ButtonHolding;
-using solibre::files::testing::FakeRowSelection;
 using solibre::files::testing::TextsOf;
 using solibre::testing::Expect;
 using solibre::toolkit::testing::BoxOf;
@@ -57,7 +57,7 @@ const std::string kDeep = "/documents/work/reports/2026/q4/drafts";
 struct Rig : JoinedRig {
   Rig()
       : JoinedRig(StageOptions{1, false, kBundle, 1280, 720}),
-        browser(PlacesOf(kHome), folders, selection),
+        browser(PlacesOf(kHome), folders, selection, Reach::kWithTrash),
         bar(joined.application, browser, [this] { ++navigated; }) {
     std::string path = kHome;
     folders.Set(path, {});

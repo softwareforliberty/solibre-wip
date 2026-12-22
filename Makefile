@@ -553,7 +553,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # links: its pure layer and its system layer over a real folder, tested
     # together from <bundle>/tests/browse/.
     CXX_LAYERS_files-core     := core
-    CXX_LAYERS_files-browse   := browse/sys browse/core
+    CXX_LAYERS_files-browse   := browse/sys
     # The file-operations library's pure layer, and its system edge over it,
     # tested from <bundle>/tests/core/ and tests/sys/ (file-libraries R28).
     CXX_LAYERS_file-operations-core := core
@@ -705,15 +705,14 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(FILE_CHOOSER_INCLUDES) $(FILE_OPERATIONS_INCLUDES)
     CXX_LIBS_file-chooser-core = $(FILE_OPERATIONS_NATIVE_LIBS)
     CXX_DEPS_file-chooser-core = $(FILE_OPERATIONS_NATIVE_STAMP)
-    # Files' pure layer names the folder list's pure layer's entry headers as
-    # browse/core/<file>.h from Files' folder, and links its files.
+    # Files' pure layer names the file-chooser library's entry headers, and
+    # links its native archive.
     # Udev's sys layer holds its descriptors in the service kit's owned one.
     CXX_INCLUDES_udev-sys     := -I$(SERVICE_KIT_SRC_DIR)
     CXX_INCLUDES_udev-device  := $(CXX_INCLUDES_udev-sys)
     CXX_INCLUDES_udev-api     := $(CXX_INCLUDES_udev-sys)
     CXX_INCLUDES_files-core   := -I$(FILES_SRC_DIR) $(FILE_OPERATIONS_INCLUDES) \
         $(FILE_CHOOSER_INCLUDES)
-    CXX_ALSO_files-core       := $(wildcard $(FILES_SRC_DIR)/browse/core/*.cc)
     CXX_LIBS_files-core       = $(FILE_CHOOSER_NATIVE_LIBS)
     CXX_DEPS_files-core       = $(FILE_CHOOSER_NATIVE_DEPS)
     # The library's sys layer names its service's socket from the bundle id, so
@@ -844,8 +843,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(wildcard $(SERVICE_KIT_SRC_DIR)/kit/*.cc) \
         $(wildcard $(CONFIG_SRC_DIR)/core/*.cc $(CONFIG_SRC_DIR)/sys/*.cc)
     CXX_ALSO_file-operations-sys := $(CXX_ALSO_KDL)
-    CXX_ALSO_files-sys        := $(wildcard $(FILES_SRC_DIR)/browse/core/*.cc) \
-        $(CXX_ALSO_KDL) $(wildcard $(SERVICE_KIT_SRC_DIR)/kit/*.cc) \
+    CXX_ALSO_files-sys        := $(CXX_ALSO_KDL) $(wildcard $(SERVICE_KIT_SRC_DIR)/kit/*.cc) \
         $(wildcard $(CONFIG_SRC_DIR)/core/*.cc $(CONFIG_SRC_DIR)/sys/*.cc)
     CXX_ALSO_files-browse     := $(wildcard $(SERVICE_KIT_SRC_DIR)/kit/*.cc) \
         $(wildcard $(PINNED_PLACES_SRC_DIR)/core/*.cc \
@@ -907,8 +905,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LIBS_desktop-render   = $(CXX_LIBS_demo-render) $(FILE_CHOOSER_NATIVE_LIBS)
     CXX_DEPS_desktop-render   = $(CXX_DEPS_demo-render) $(FILE_CHOOSER_NATIVE_DEPS)
     # Files' folder list, which Files and the desktop's render tests link.
-    FILES_BROWSE_SOURCES      = $(wildcard $(FILES_SRC_DIR)/browse/*.cc \
-        $(FILES_SRC_DIR)/browse/core/*.cc)
+    FILES_BROWSE_SOURCES      = $(wildcard $(FILES_SRC_DIR)/browse/*.cc)
     # Files' views and its run, over the same.
     FILES_VIEW_SOURCES        = $(addprefix $(FILES_SRC_DIR)/,files_main.cc \
         files_window.cc files_menus.cc \
@@ -4850,7 +4847,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     FILES_LINKS       := $(TOOLKIT_BUNDLE) $(FILE_OPERATIONS_BUNDLE) \
         $(FILE_CHOOSER_BUNDLE) $(LIBCXX_BUNDLE)
     FILES_SOURCES     := $(wildcard $(FILES_SRC_DIR)/*.cc $(FILES_SRC_DIR)/core/*.cc \
-        $(FILES_SRC_DIR)/browse/*.cc $(FILES_SRC_DIR)/browse/core/*.cc \
+        $(FILES_SRC_DIR)/browse/*.cc \
         $(FILES_SRC_DIR)/browse/sys/*.cc $(FILES_SRC_DIR)/sys/*.cc)
     FILES_OBJECTS     := $(patsubst $(FILES_SRC_DIR)/%.cc,$(FILES_WORK)/%.key,$(FILES_SOURCES))
     FILES_CXXFLAGS    := -I$(FILES_SRC_DIR) -I$(FILES_SRC_DIR)/browse -I$(TOOLKIT_SRC_DIR)/include \
@@ -4912,7 +4909,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     TEXT_EDITOR_OBJECTS  := $(patsubst $(TEXT_EDITOR_SRC_DIR)/%.cc,$(TEXT_EDITOR_WORK)/%.key,\
         $(TEXT_EDITOR_SOURCES)) \
         $(patsubst $(FILES_SRC_DIR)/%.cc,$(FILES_WORK)/%.key,$(wildcard \
-        $(FILES_SRC_DIR)/browse/*.cc $(FILES_SRC_DIR)/browse/core/*.cc \
+        $(FILES_SRC_DIR)/browse/*.cc \
         $(FILES_SRC_DIR)/browse/sys/*.cc))
     TEXT_EDITOR_CXXFLAGS := -I$(TEXT_EDITOR_SRC_DIR) -I$(FILES_SRC_DIR) \
         -I$(FILES_SRC_DIR)/browse -I$(TOOLKIT_SRC_DIR)/include \
@@ -4977,7 +4974,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
         $(SPREADSHEET_SOURCES)) \
         $(patsubst $(FILES_SRC_DIR)/%.cc,$(FILES_WORK)/%.key,$(filter-out \
         %/pinned_places_store.cc,$(wildcard \
-        $(FILES_SRC_DIR)/browse/*.cc $(FILES_SRC_DIR)/browse/core/*.cc \
+        $(FILES_SRC_DIR)/browse/*.cc \
         $(FILES_SRC_DIR)/browse/sys/*.cc)))
     SPREADSHEET_CXXFLAGS := -I$(SPREADSHEET_SRC_DIR) -I$(FILES_SRC_DIR) \
         -I$(FILES_SRC_DIR)/browse -I$(TOOLKIT_SRC_DIR)/include \

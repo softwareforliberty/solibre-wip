@@ -6,5 +6,5 @@ diff --git a/src/libraries/org.solibre.toolkit/api/window.cc b/src/libraries/org
 +++ b/src/libraries/org.solibre.toolkit/api/window.cc
 @@ -1,2 +1,3 @@
  #include <solibre/toolkit/window.h>
-+#include "browse/core/files_ports.h"
++#include "browse/path_bar.h"
  // jscpd:ignore-start (each file names the headers it uses)

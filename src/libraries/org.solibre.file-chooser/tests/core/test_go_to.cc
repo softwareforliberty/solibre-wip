@@ -1,10 +1,11 @@
-// Covers: files-app R15, Q1
+// Covers: files-app R15, Q1; file-libraries R6
 //
 // Go to Folder: the text a folder is shown as, how typed text is parsed, and
 // the folder it gives once resolved, with each refusal.
+#include <solibre/file-chooser/browser.h>
+#include <solibre/file-chooser/go_to.h>
 #include <solibre/file-operations/places.h>
 #include <solibre/file-operations/ports.h>
-#include "core/go_to.h"
 
 #include <cerrno>
 #include <expected>
@@ -12,16 +13,17 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
-#include "../../../../libraries/org.solibre.file-operations/tests/support/fakes.h"
+#include "../../../org.solibre.file-operations/tests/support/fakes.h"
 
 namespace {
 
+using solibre::filechooser::GoTo;
+using solibre::filechooser::GoToReason;
+using solibre::filechooser::GoToRefusal;
+using solibre::filechooser::Reach;
+using solibre::filechooser::ShownText;
 using solibre::fileoperations::Kind;
 using solibre::fileoperations::PlacesOf;
-using solibre::files::GoTo;
-using solibre::files::GoToReason;
-using solibre::files::GoToRefusal;
-using solibre::files::ShownText;
 using solibre::testing::Expect;
 
 const solibre::fileoperations::Places kPlaces = PlacesOf("/users/user");
@@ -41,7 +43,7 @@ std::expected<std::string, GoToRefusal> Went(
     solibre::fileoperations::fakes::FileSystem &files,
     const std::string &text) {
   solibre::fileoperations::fakes::FolderSource folders(files);
-  return GoTo(text, folders, kPlaces);
+  return GoTo(text, folders, kPlaces, Reach::kWithTrash);
 }
 
 GoToRefusal Outside() {
@@ -196,6 +198,28 @@ void TestAHomeFolderThatCannotBeResolvedIsTakenAsItIs() {
   Expect(Went(files, "~/documents") == std::string("/users/user/documents"));
 }
 
+// Covers: file-libraries R6: without the Trash reach a path at or below the
+// Trash folder, typed or reached through a link, is refused as the Trash; with
+// it, it is the folder.
+void TestAPathAtOrBelowTheTrashIsRefusedWithoutTheTrashReach() {
+  solibre::fileoperations::fakes::FileSystem files;
+  Fill(files);
+  files.AddFolders("/users/user/library/trash/items/f");
+  files.Add("/users/user/to-trash", Kind::kLink);
+  files.resolved["/users/user/to-trash"] = "/users/user/library/trash/items";
+  solibre::fileoperations::fakes::FolderSource folders(files);
+  const GoToRefusal trash{.reason = GoToReason::kTrash, .path = {}};
+
+  for (const char *text : {"~/library/trash", "~/library/trash/items",
+                           "~/library/trash/items/f", "~/to-trash"}) {
+    const auto without = GoTo(text, folders, kPlaces, Reach::kWithoutTrash);
+    Expect(!without.has_value());
+    Expect(without.error() == trash);
+    Expect(GoTo(text, folders, kPlaces, Reach::kWithTrash).has_value());
+  }
+  Expect(GoTo("~/library", folders, kPlaces, Reach::kWithoutTrash).has_value());
+}
+
 }  // namespace
 
 int main() {
@@ -216,5 +240,6 @@ int main() {
   TestAPathThatCannotBeResolvedIsNoFolder();
   TestAHomeFolderThatIsItselfAPathOfLinksStillContainsItsFolders();
   TestAHomeFolderThatCannotBeResolvedIsTakenAsItIs();
+  TestAPathAtOrBelowTheTrashIsRefusedWithoutTheTrashReach();
   return check_status();
 }

@@ -217,6 +217,11 @@ isn't the glossary's bundle Kind.
   pick, a change of folder, and the field losing its window's focused
   control (R44), as by Tab or a click on the filter field, close it, going
   nowhere.
+  Now: file-libraries R6: the rule, the browser it shows the folder in and
+  the keys Super+Left, Super+Right and Super+Shift+G are the file-chooser
+  library's, shared with the Save and Open windows, which refuse the Trash;
+  Files' browser has the Trash's reach, and its remembered sort is set
+  outright (file-libraries R17).
 - **R16:** A press with non-empty text, no Super, Alt or Ctrl held (R41),
   no rename or Go to Folder field open and the filter field without focus
   (R44), adds its text to the window's search, which starts
@@ -605,3 +610,4 @@ None.
 | 2026-12-17 | R12 | `Now: toolkit-parts` line: the undo step is on the app's undo stack (limit 1, no redo, fields kept out); `Operations` keeps no step and gives it to an `UndoPort` | toolkit-parts R55 |
 | 2026-12-21 | R19, R20, R31, Files config | `Now:` lines for pinned-folders R36 to R41: the pinned folders come from the pinned-places service, send as requests and follow live, and the `sidebar` config is deleted | pinned-folders build 3 (R47) |
 | 2026-12-21 | R33 | A `Now: file-libraries R1` line: the ports, operations, Trash and system edge are the file-operations library's. | file-libraries R1, build batch 2. |
+| 2026-12-22 | R15 | A `Now: file-libraries R6` line: Go to Folder's rule, the browser and the navigation keys are the file-chooser library's, with the Trash's reach in Files. | file-libraries R6, R17, build batch 3. |

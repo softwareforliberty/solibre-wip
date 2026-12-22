@@ -26,9 +26,9 @@
 #include <solibre/toolkit/widget.h>
 // jscpd:ignore-end
 
+#include <solibre/file-chooser/browser.h>
 #include <solibre/file-chooser/listing.h>
 #include <solibre/file-chooser/sidebar.h>
-#include "core/browser.h"
 #include "list_selection.h"
 
 // The sizes and names are the spec's Files window, in logical units.
@@ -157,9 +157,9 @@ std::string HeaderText(const char *name, filechooser::Column column,
 
 }  // namespace
 
-FolderView::FolderView(toolkit::Application &application, Browser &browser,
-                       ListSelection &selection, std::string icons,
-                       Features features, TurnMark mark)
+FolderView::FolderView(toolkit::Application &application,
+                       filechooser::Browser &browser, ListSelection &selection,
+                       std::string icons, Features features, TurnMark mark)
     : application_(&application),
       browser_(&browser),
       selection_(&selection),
@@ -222,7 +222,7 @@ void FolderView::BuildSidebar(toolkit::Container &root) {
 // A button for each of the browser's places, pinned folders and Trash, each of
 // the `folder` icon, or the button's own, and its name.
 void FolderView::BuildPlaces() {
-  places_ = browser_->Sidebar(features_.trash_place);
+  places_ = browser_->Sidebar();
   place_buttons_.clear();
   for (const filechooser::SidebarButton &place : places_) {
     auto button = MakeLine(kPlaceFill, kPlaceRadius, kSidebarPadding);
@@ -556,13 +556,14 @@ void FolderView::HandleRowClick(const std::shared_ptr<ListRecord> &record,
 
 // What an activation asks for: a new folder is shown after the handler that
 // asked has returned; the selection is styled, and a document told.
-void FolderView::Follow(const Activation &activation) {
+void FolderView::Follow(const filechooser::Activation &activation) {
   if (activation.Shown()) {
     RefreshAfter();
     return;
   }
   ShowSelection();
-  if (activation.kind == Activation::Kind::kDocument && activated_) {
+  if (activation.kind == filechooser::Activation::Kind::kDocument &&
+      activated_) {
     activated_(activation.path);
   }
 }

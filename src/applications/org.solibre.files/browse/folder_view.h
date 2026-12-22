@@ -30,9 +30,9 @@
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/widget.h>
 
+#include <solibre/file-chooser/browser.h>
 #include <solibre/file-chooser/listing.h>
 #include <solibre/file-chooser/sidebar.h>
-#include "core/browser.h"
 #include "list_selection.h"
 // jscpd:ignore-end
 
@@ -56,8 +56,6 @@ class FolderView {
   struct Features {
     /// The Modified column (R23).
     bool modified_column = false;
-    /// The sidebar's Trash place (R8).
-    bool trash_place = false;
   };
   // NOLINTEND(misc-non-private-member-variables-in-classes)
   /// What the view runs at the start of each handler it sets, so the owner
@@ -68,7 +66,7 @@ class FolderView {
   /// connected, whose `selection` is the one the browser was made with. The
   /// icons are those of the folder `icons`. The three outlive the view. `mark`
   /// may be empty.
-  FolderView(toolkit::Application &application, Browser &browser,
+  FolderView(toolkit::Application &application, filechooser::Browser &browser,
              ListSelection &selection, std::string icons, Features features,
              TurnMark mark);
   FolderView(const FolderView &) = delete;
@@ -195,10 +193,10 @@ class FolderView {
   // Runs the owner's turn mark, at the start of a handler.
   void Mark() const;
   // What an activation asks for: a new folder shown, or a document told.
-  void Follow(const Activation &activation);
+  void Follow(const filechooser::Activation &activation);
 
   toolkit::Application *application_;
-  Browser *browser_;
+  filechooser::Browser *browser_;
   ListSelection *selection_;
   std::string icons_;
   Features features_;
