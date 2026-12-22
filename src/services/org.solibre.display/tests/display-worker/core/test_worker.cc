@@ -2830,11 +2830,24 @@ void RefuseWindowMessages(Rig &rig) {
   rig.output.RefuseWindows("window: min-width out of range");
 }
 
+// The channel is lost and made again, with its log forgotten, and the handshake
+// at `scale` is made with the encoder refusing window messages or not.
+void ReshowOnANewChannel(Rig &rig, std::uint32_t scale, bool refuse) {
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  rig.output.ForgetLog();
+  if (refuse) {
+    RefuseWindowMessages(rig);
+  }
+  Handshake(rig.worker, false, scale);
+}
+
 // Pop-up 5 was never shown to the core, the app was answered none, and the
 // worker is still running.
 void ExpectPopUpFiveForgotten(const Rig &rig) {
   Expect(rig.output.Count("core window 5") == 0);
   Expect(rig.output.Count("core frame 5") == 0);
+  Expect(rig.output.Count("buffer ") == 0);
   Expect(rig.output.Count("app pop-up-answer 5 0") == 1);
   Expect(rig.output.Count("exit") == 0);
 }
@@ -2859,12 +2872,35 @@ void TestAPopUpRefusedWhenShownAgainOnANewChannelIsForgotten() {
   Rig rig;
   FocusedOwner(rig);
   Apply(rig.worker, PopUpBelow(5, 1, 6));
-  rig.worker.OnChannelLost();
-  rig.worker.OnReconnected();
-  rig.output.ForgetLog();
-  RefuseWindowMessages(rig);
-  Handshake(rig.worker, false);
+  ReshowOnANewChannel(rig, 256, true);
   ExpectPopUpFiveForgotten(rig);
+}
+
+// Covers: debug-popup-kills-worker R7: the same on a new channel with another
+// scale, where the buffers are made again: none is announced.
+void TestAPopUpRefusedWhenShownAgainAtANewScaleIsForgotten() {
+  Rig rig;
+  FocusedOwner(rig);
+  Apply(rig.worker, PopUpBelow(5, 1, 6));
+  ReshowOnANewChannel(rig, 512, true);
+  ExpectPopUpFiveForgotten(rig);
+}
+
+// Covers: debug-popup-kills-worker R7: a refused window that is not a pop-up
+// menu is forgotten and the app is told nothing.
+void TestARefusedWindowThatIsNotAPopUpIsForgottenAndTheAppToldNothing() {
+  // What the app hears of a handshake that refuses nothing.
+  Rig accepted;
+  MakeWindow(accepted.worker);
+  ReshowOnANewChannel(accepted, 256, false);
+
+  Rig rig;
+  MakeWindow(rig.worker);
+  ReshowOnANewChannel(rig, 256, true);
+  Expect(rig.output.Count("core window 1") == 0);
+  Expect(rig.output.Count("core frame 1") == 0);
+  Expect(rig.output.Count("app pop-up-answer") == 0);
+  Expect(rig.output.Count("app ") == accepted.output.Count("app "));
 }
 
 // Covers: debug-popup-kills-worker R7: after a refused pop-up the worker
@@ -3287,6 +3323,8 @@ int main() {
   TestAPopUpBelowAWidgetLeftOfTheWindowOpensAtTheLeft();
   TestAPopUpWhoseWindowIsRefusedIsForgottenAndAnsweredNone();
   TestAPopUpRefusedWhenShownAgainOnANewChannelIsForgotten();
+  TestAPopUpRefusedWhenShownAgainAtANewScaleIsForgotten();
+  TestARefusedWindowThatIsNotAPopUpIsForgottenAndTheAppToldNothing();
   TestAPopUpAfterARefusedOneIsShown();
   TestARefusedMenuSetIsNotSentAgainUntilTheMenusChange();
   TestAPopUpOfAWindowWithoutTheFocusAnswersNoneAtOnce();
