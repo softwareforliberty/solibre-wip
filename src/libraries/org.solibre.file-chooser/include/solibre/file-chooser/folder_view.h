@@ -26,6 +26,7 @@
 #include <solibre/toolkit/list.h>
 #include <solibre/toolkit/row.h>
 #include <solibre/toolkit/scroll_view.h>
+#include <solibre/toolkit/sidebar_list.h>
 #include <solibre/toolkit/text_field.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/widget.h>
@@ -209,10 +210,10 @@ class FolderView {
   bool open_ = true;
   bool list_keys_ = false;
   toolkit::Column *main_ = nullptr;
-  // The sidebar's buttons, and the buttons that show them.
-  toolkit::Column *places_column_ = nullptr;
+  // The sidebar's places, and the list that shows them, each row valued by
+  // its place's index.
+  toolkit::SidebarList<std::size_t> *places_list_ = nullptr;
   std::vector<SidebarButton> places_;
-  std::vector<toolkit::Button *> place_buttons_;
   // The column of the header row and the list, or of the message, which is
   // replaced as a whole when the folder changes.
   toolkit::Column *content_ = nullptr;

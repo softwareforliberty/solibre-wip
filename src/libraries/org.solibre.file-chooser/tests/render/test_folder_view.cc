@@ -76,6 +76,8 @@ using solibre::toolkit::testing::StageOptions;
 
 constexpr std::uint32_t kWindow = 1;
 constexpr std::uint32_t kDown = 0xff54;
+constexpr std::uint32_t kUp = 0xff52;
+constexpr std::uint32_t kTab = 0xff09;
 constexpr std::uint32_t kReturn = 0xff0d;
 // The folder of the application's own bundle, which holds no kind icons.
 const std::string kBundle = "/system/current/applications/other.app";
@@ -495,6 +497,71 @@ void PressOnWorker(Rig &rig, std::uint32_t keysym,
              .has_value());
 }
 
+// Covers: toolkit-showcase R35, R36: Down and Up in the sidebar select the next
+// and previous place and show its folder, as a click on it does.
+void TestTheSidebarsKeysShowThePlaceTheySelect() {
+  Rig rig;
+  const std::string documents = kHome + "/documents";
+  const std::string desktop = kHome + "/desktop";
+  rig.Loop().Then([&rig, &documents, &desktop] {
+    rig.folders.Set(documents, {});
+    rig.folders.Set(desktop, {});
+    Expect(rig.Worker()
+               .Core()
+               .OnCore(worker_if::Focus{kWindow, true})
+               .has_value());
+    ClickNode(rig, ButtonHolding(SceneOf(rig), "Desktop"));
+  });
+  rig.Loop().Then([&rig, &desktop] {
+    Expect(rig.browser.Path() == desktop);
+    // Tab takes the focus to the sidebar, the first stop of the window.
+    PressOnWorker(rig, kTab);
+  });
+  rig.Loop().Then([&rig] { PressOnWorker(rig, kDown); });
+  rig.Loop().Then([&rig, &documents] {
+    Expect(rig.browser.Path() == documents);
+    const Tree &scene = SceneOf(rig);
+    Expect(ButtonOf(scene, ButtonHolding(scene, "Documents")).container.fill ==
+           "sidebar.item.fill.selected");
+    PressOnWorker(rig, kUp);
+  });
+  rig.Loop().Then([&rig, &desktop] { Expect(rig.browser.Path() == desktop); });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: toolkit-showcase R37, R8: a pin removed above the shown folder
+// leaves the shown folder's row selected, and no other.
+void TestAPinRemovedAboveTheShownFolderKeepsItsRowSelected() {
+  Rig rig;
+  const std::string first = kHome + "/alpha";
+  const std::string second = kHome + "/beta";
+  const std::string third = kHome + "/gamma";
+  rig.Loop().Then([&rig, &first, &second, &third] {
+    for (const std::string &each : {first, second, third}) {
+      rig.folders.Set(each, {});
+    }
+    rig.browser.SetPins({first, second, third});
+    rig.view.RebuildSidebar();
+    Expect(rig.browser.ShowFolder(second));
+    rig.view.Refresh();
+    rig.joined.application.Post([] {});
+  });
+  rig.Loop().Then([&rig, &second, &third] {
+    rig.browser.SetPins({second, third});
+    rig.view.RebuildSidebar();
+    rig.joined.application.Post([] {});
+  });
+  rig.Loop().Then([&rig] {
+    const Tree &scene = SceneOf(rig);
+    Expect(ButtonOf(scene, ButtonHolding(scene, "beta")).container.fill ==
+           "sidebar.item.fill.selected");
+    Expect(ButtonOf(scene, ButtonHolding(scene, "gamma")).container.fill ==
+           "sidebar.item");
+    Expect(ButtonHolding(scene, "alpha") == 0);
+  });
+  rig.RunWithNothingRejected();
+}
+
 // Covers: files-app R38: Up and Down scroll the list to the selected row after
 // the commit and tell the owner.
 void TestSelectingScrollsToTheRowAndTellsTheOwner() {
@@ -773,6 +840,8 @@ void TestARowShowsItsPartsAndASelectionRestylesTwoRows() {
 // jscpd:ignore-end
 
 int main() {
+  TestTheSidebarsKeysShowThePlaceTheySelect();
+  TestAPinRemovedAboveTheShownFolderKeepsItsRowSelected();
   TestSelectingScrollsToTheRowAndTellsTheOwner();
   TestTheListsKeysSelectAndScrollAndTellTheOwner();
   TestTheListsKeysNeverSelectTheRowOfMoreItems();

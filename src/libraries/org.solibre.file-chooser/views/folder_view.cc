@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 // jscpd:ignore-start (each file names the toolkit headers it uses; toolkit.h
 // lists all)
@@ -20,6 +21,7 @@
 #include <solibre/toolkit/label.h>
 #include <solibre/toolkit/list.h>
 #include <solibre/toolkit/row.h>
+#include <solibre/toolkit/sidebar_list.h>
 #include <solibre/toolkit/stock_icon.h>
 #include <solibre/toolkit/text_field.h>
 #include <solibre/toolkit/types.h>
@@ -45,9 +47,7 @@ using toolkit::Length;
 using toolkit::TextAlign;
 
 constexpr int kSidebarWidth = 168;
-constexpr int kSidebarPadding = 8;
 constexpr int kPlaceHeight = 28;
-constexpr int kPlaceRadius = 6;
 constexpr int kRowHeight = 28;
 constexpr int kKindWidth = 96;
 constexpr int kSizeWidth = 88;
@@ -69,8 +69,6 @@ constexpr const char *kDownArrow = " \xE2\x86\x93";
 
 constexpr const char *kBody = "text.body";
 constexpr const char *kSecondary = "text.secondary";
-constexpr const char *kPlaceFill = "sidebar.item";
-constexpr const char *kPlaceFillShown = "sidebar.item.fill.selected";
 constexpr const char *kRowFill = "list.row.fill";
 constexpr const char *kRowFillSelected = "list.row.fill.selected";
 constexpr const char *kRowTextSelected = "list.row.text.selected";
@@ -173,8 +171,8 @@ bool FolderView::Build(toolkit::Container &root) {
   return true;
 }
 
-// The sidebar: a column of the places' buttons in a scroll view, which scrolls
-// when they don't fit (R19).
+// The sidebar: a sidebar list of the places, which scrolls when they don't fit
+// (R19; toolkit-showcase R35).
 void FolderView::BuildSidebar(toolkit::Container &root) {
   auto sidebar = root.Add(std::make_unique<toolkit::Column>());
   if (!sidebar) {
@@ -185,68 +183,62 @@ void FolderView::BuildSidebar(toolkit::Container &root) {
   Ignore(column.SetFill("sidebar.fill"));
   Ignore(column.SetShrink(0));
   Ignore(column.SetAlign(Align::kStretch));
-  const auto scroll = column.Add(std::make_unique<toolkit::ScrollView>());
-  if (!scroll) {
+  auto list = column.Add(
+      std::make_unique<toolkit::SidebarList<std::size_t>>(*application_));
+  if (!list) {
     return;
   }
-  Ignore(scroll->get().SetGrow(1));
-  const auto inner =
-      scroll->get().SetContent(std::make_unique<toolkit::Column>());
-  if (!inner) {
-    return;
-  }
-  places_column_ = &inner->get();
-  Ignore(places_column_->SetPadding(toolkit::Metric::Units(kSidebarPadding)));
-  Ignore(places_column_->SetAlign(Align::kStretch));
+  places_list_ = &list->get();
+  Ignore(places_list_->SetGrow(1));
+  Ignore(places_list_->SetAlignSelf(toolkit::AlignSelf::kStretch));
+  places_list_->OnSelected([this](std::size_t place) {
+    Mark();
+    static_cast<void>(browser_->ShowFolder(places_.at(place).folder));
+    RefreshAfter();
+  });
   BuildPlaces();
 }
 
-// A button for each of the browser's places, pinned folders and Trash, each of
-// the `folder` icon, or the button's own, and its name.
+// A row for each of the browser's places, pinned folders and Trash, each of
+// the `folder` icon, or the row's own, and its name, valued by its index.
 void FolderView::BuildPlaces() {
   places_ = browser_->Sidebar();
-  place_buttons_.clear();
+  std::vector<toolkit::SidebarEntry<std::size_t>> entries;
+  entries.reserve(places_.size());
   for (const SidebarButton &place : places_) {
-    auto button = MakeLine(kPlaceFill, kPlaceRadius, kSidebarPadding);
-    auto content = MakeContent();
-    Ignore(content->Add(MakeIcon(*application_, StockIconOf(place.role))));
-    Ignore(content->Add(
-        toolkit::Label::Body(place.label, kBody)
-            .value_or(std::make_unique<toolkit::Label>(place.label))));
-    Ignore(button->SetContent(std::move(content)));
-    button->OnClicked([this, folder = place.folder] {
-      Mark();
-      static_cast<void>(browser_->ShowFolder(folder));
-      RefreshAfter();
-    });
-    const auto added = places_column_->Add(std::move(button));
-    place_buttons_.push_back(added ? &added->get() : nullptr);
+    entries.emplace_back(toolkit::SidebarRow<std::size_t>{
+        place.label,
+        toolkit::RowIcon::Stock(StockIconOf(place.role)),
+        entries.size(),
+        {},
+        {}});
   }
+  Ignore(places_list_->SetRows(std::move(entries)));
 }
 
 void FolderView::RebuildSidebar() {
-  if (places_column_ == nullptr) {
+  if (places_list_ == nullptr) {
     return;
   }
-  places_column_->Clear();
   BuildPlaces();
+  // The list keeps the row of the same index, which a pin added or removed
+  // above the shown folder moves: select the shown folder's row as it is now.
   StyleSidebar();
 }
 
-// Fills the button of the shown folder: the Trash's when the Trash is shown,
+// Selects the row of the shown folder: the Trash's when the Trash is shown,
 // else the first whose folder it is.
 void FolderView::StyleSidebar() {
-  bool found = false;
-  for (std::size_t each = 0; each < places_.size(); ++each) {
+  std::optional<std::size_t> shown;
+  for (std::size_t each = 0; each < places_.size() && !shown; ++each) {
     const SidebarButton &place = places_.at(each);
-    const bool shown = !found && (place.role == SidebarButton::Role::kTrash
-                                      ? browser_->ShowsTrash()
-                                      : place.folder == browser_->Path());
-    found = found || shown;
-    if (toolkit::Button *button = place_buttons_.at(each)) {
-      Ignore(button->SetFill(shown ? kPlaceFillShown : kPlaceFill));
+    if (place.role == SidebarButton::Role::kTrash
+            ? browser_->ShowsTrash()
+            : place.folder == browser_->Path()) {
+      shown = each;
     }
   }
+  Ignore(places_list_->SetSelected(shown));
 }
 
 // Shows the browser as it is: the sidebar's shown place, and a new content

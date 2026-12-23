@@ -263,6 +263,11 @@ isn't the glossary's bundle Kind.
   Now: pinned-folders R36: the pinned folders are kept by the pinned-places
   service, not as Files config says, and a rename sends `follow` and a move
   to the Trash `drop`; Files no longer rewrites the list itself.
+  Now: toolkit-showcase R35, R37, R38: the sidebar is the toolkit's sidebar
+  list, and a pin added or removed leaves the shown folder's row selected.
+  Everywhere this spec says "sidebar button", read a row of that list: it
+  looks and acts as the button did, and the keys of toolkit-showcase R4
+  also move among its rows.
 
 ### Seeing more
 
@@ -560,6 +565,9 @@ toolkit's `Toolbar`, `BreadcrumbBar`, `SearchField` and `StatusBar`.
 Now: toolkit-showcase R45, Stock widgets: a focused control's ring and a
 focused field's border are orange, the `focus` token, in this window.
 
+Now: toolkit-showcase R35: the sidebar is a sidebar list, 168 units wide,
+valued by each place's index, with the look the buttons had.
+
 ## Quality requirements
 
 - **Q1:** No operation follows a symbolic link, but Go to Folder's path
@@ -627,3 +635,4 @@ None.
 | 2026-12-22 | R15 | A `Now: file-libraries R6` line: Go to Folder's rule, the browser and the navigation keys are the file-chooser library's, with the Trash's reach in Files. | file-libraries R6, R17, build batch 3. |
 | 2026-12-22 | R31 | A `Now: file-libraries R5, R6` line: the Open and Save windows are the file-chooser library's, with Go to Folder and its refusal line. | file-libraries R5, R6, build batch 4. |
 | 2026-12-22 | Window | A `Now: toolkit-showcase R45` line: a focused control's ring and a focused field's border are the orange `focus` token | toolkit-showcase R45 (build batch 1, entry 1.4) |
+| 2026-12-23 | R20, Window | `Now: toolkit-showcase R35, R37, R38` lines: the sidebar is a sidebar list; "sidebar button" reads as a row of it, everywhere this spec says it | toolkit-showcase R35 to R38 (build batch 6, entries 6.1, 6.2) |
