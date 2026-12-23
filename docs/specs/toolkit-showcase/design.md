@@ -262,8 +262,8 @@ The spike builds these, each to a passing test or a finding:
   - `split_view.h`: `SplitView`: `SetSidebar`, `SetContent`, each giving
     the placed widget; `SetSidebarWidth`, `SetSidebarLimits(min, max)`,
     `SidebarWidth()`, `OnSidebarWidth(handler(int))`; `SetCollapsed(bool)`.
-    Once a stack sidebar is attached, `SetSidebar` and `SetCollapsed` give
-    `kNotPermitted` and change nothing (R10). In `detail`, reached by the
+    Once a stack sidebar is attached, `SetSidebar`, `SetContent` and
+    `SetCollapsed` give `kNotPermitted` and change nothing (R10). In `detail`, reached by the
     stack sidebar alone (a friend): `SetContentBar` (an optional bar above
     the content pane, none by default), `SetDividerEnabled(bool)`,
     `SetOverlaid(bool)`, and the watchers `WatchWidth` (`box-sized` of its
@@ -277,7 +277,8 @@ The spike builds these, each to a passing test or a finding:
     std::optional<std::string> header, keywords, children}`,
     `SidebarSection {title, keywords, ScrollView
     &view, const Widget &target}`; `SidebarMode` (`Full()`, `Compact()`,
-    `Hidden()`, `Auto(narrow, wide)`); `StackSidebar::Attach(Application &,
+    `Hidden()`, `Auto(narrow, wide)`, whose `Narrow()` and `Wide()` give
+    `std::optional<int>`, set only for auto); `StackSidebar::Attach(Application &,
     SplitView &, PageStack &)` giving the stack sidebar it puts in the pane;
     `SetPage(index, SidebarPage)`, `AddFooterPage(index)`,
     `AddFooterAction(title, RowIcon, handler)`, `SetSearch(bool)`,
@@ -452,8 +453,8 @@ the rows, expansion, search and selection (`sidebar_rows`, one per list),
 the mode and overlay (`sidebar_modes`), the shown page, and a select's
 chosen value. After `StackSidebar::Attach`, the stack sidebar alone owns
 the pane's collapse, overlay, content bar and divider state, through the
-split view's `detail` calls; the app's `SetSidebar` and `SetCollapsed`
-are refused with `kNotPermitted`, and its `SetSidebarWidth` still sets
+split view's `detail` calls; the app's `SetSidebar`, `SetContent` and
+`SetCollapsed` are refused with `kNotPermitted`, and its `SetSidebarWidth` still sets
 the pane's full width. The shown page's one source is `PageStack`; the
 stack sidebar follows it through `WatchShown`. The stack sidebar's
 watchers are slots apart from the app's handlers, so neither overwrites
@@ -467,9 +468,10 @@ stack, both of which outlive it; its destructor calls neither.
   receipt, as now.
 - **Toolkit:** `Error::kOutOfRange` for every range of Limits, R1's,
   R11's, R12's, R21's, R23's and R24's refusals, each changing nothing and
-  sending nothing; `kNotPermitted` for `SetSidebar` and `SetCollapsed` on
-  a split view with a stack sidebar attached (R10); `kIconUnreadable`
-  from a row's icon, which the list shows without the icon.
+  sending nothing; `kNotPermitted` for `SetSidebar`, `SetContent` and
+  `SetCollapsed` on a split view with a stack sidebar attached (R10);
+  `kIconUnreadable` from a row's icon, which the list shows as an empty
+  image in the icon's place.
 - **Apps:** the demo and the file chooser drop the refusals that can't
   happen with their fixed values (`Ignore`), as today.
 
@@ -601,3 +603,4 @@ code it covers; the earlier rules stand.
 | 2026-12-23 | Approach, Toolkit (`stack_sidebar`) | The full list and the compact strip render from one row table with one page-row lookup; `Attach` takes the `Application` as well | Spike review (architecture-reviewer 2): two derivations drifted, the user's full/compact mismatch |
 | 2026-12-22 | Demo (`icons/`), Build | `about` and `placeholder` icons | Spike review (spec-reviewer 17): R26 |
 | 2026-12-23 | State and concurrency | The stack sidebar registers its watchers after `Attach` places it and clears them in its destructor; the split view clears its panes before its content | Spike review (resource-leak-reviewer 2): a failed `Attach` left watchers on freed memory |
+| 2026-12-23 | Toolkit (`split_view.h`, `stack_sidebar.h`), Errors | `SetContent` also gives `kNotPermitted` once a stack sidebar is attached; `SidebarMode::Narrow()` and `Wide()` give `std::optional<int>`; an unreadable row icon keeps its place as an empty image | Fix round 1 (bug-reviewer 2, project-docs-reviewer 1, spec-reviewer 3): a freed page stack, a sentinel 0, an unchanged look |

@@ -220,6 +220,96 @@ void TestEnterInTheSearchFieldSelectsTheFirstMatchingRow() {
   Expect(rig.stack->Shown() == 1);
 }
 
+// What a test sets up on `Build`'s rig before the run.
+using Prepare = std::function<void(const Rig &)>;
+
+// The node of the button labelled `label` in `Build`'s rig after `prepare`: a
+// run gives the same ids each time.
+std::uint32_t NodeIn(const Prepare &prepare, const std::string &label) {
+  Harness harness;
+  const Rig rig = Build(harness);
+  prepare(rig);
+  Expect(harness.Run() == 1);
+  return ButtonOf(harness, label).node;
+}
+
+// The node of the search field in `Build`'s rig after `prepare`.
+std::uint32_t FieldIn(const Prepare &prepare) {
+  Harness harness;
+  const Rig rig = Build(harness);
+  prepare(rig);
+  Expect(harness.Run() == 1);
+  const auto fields = SentOf<app::SetField>(harness.Platform());
+  Expect(!fields.empty());
+  return fields.empty() ? 0 : fields.front().node;
+}
+
+// Whether `node`, or a node above it, was last sent hidden.
+bool IsHidden(Harness &harness, std::uint32_t node) {
+  std::map<std::uint32_t, std::uint32_t> parents;
+  for (const auto &add : SentOf<app::NodeAdd>(harness.Platform())) {
+    parents[add.node] = add.parent;
+  }
+  for (std::uint32_t at = node; at != 0 && parents.contains(at);
+       at = parents.at(at)) {
+    if (LastFor<app::SetBox>(harness.Platform(), at).hidden) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A rig after `prepare`, in a harness of its own.
+// A plain fixture: its members are what the tests use.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct Prepared {
+  Harness harness;
+  Rig rig;
+
+  explicit Prepared(const Prepare &prepare) : rig(Build(harness)) {
+    prepare(rig);
+  }
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+// The search on, and the page Gamma shown.
+void SearchWithGammaShown(const Rig &rig) {
+  rig.sidebar->SetSearch(true);
+  Expect(rig.stack->SetShown(2).has_value());
+}
+
+// An edit of the search field of a rig `prepare` sets up to `text`, then Enter.
+std::vector<Batch> EditedThenSubmitted(const Prepare &prepare,
+                                       const std::string &text) {
+  const std::uint32_t field = FieldIn(prepare);
+  return {Messages(app::Edited{1, field, 1, text}),
+          Messages(app::Submitted{1, field})};
+}
+
+// Covers: R16: with no row matching, Enter changes nothing and the handler
+// hears nothing.
+void TestEnterWithNoMatchingRowChangesNothing() {
+  Prepared prepared(SearchWithGammaShown);
+  int heard = 0;
+  prepared.rig.stack->OnShown([&heard](std::size_t /*index*/) { ++heard; });
+
+  Expect(prepared.harness.Run(
+             EditedThenSubmitted(SearchWithGammaShown, "qqq")) == 1);
+
+  Expect(prepared.rig.stack->Shown() == 2 && heard == 0);
+  Expect(IsHidden(prepared.harness, ButtonOf(prepared.harness, "Alpha").node));
+}
+
+// Covers: R16: with rows matching in two pages, Enter shows the first.
+void TestEnterShowsTheFirstPageWhenTwoMatch() {
+  Prepared prepared(SearchWithGammaShown);
+
+  Expect(prepared.harness.Run(EditedThenSubmitted(SearchWithGammaShown, "a")) ==
+         1);
+
+  Expect(prepared.rig.stack->Shown() == 0);
+}
+
 // The nodes of the footer's three action rows of `Build`'s rig, by title.
 Rig BuildWithFooter(Harness &harness) {
   const Rig rig = Build(harness);
@@ -286,14 +376,99 @@ void TestTheFooterKeysMoveTheFocusAmongItsRowsAndTheTabStopFollows() {
 }
 
 // Covers: R10: the app's page stack keeps working once the sidebar is gone with
-// its split view, which lets the sidebar go before the pages.
+// its split view, which lets the sidebar go before the pages. The check is
+// AddressSanitizer's, which reports a stack that still holds the sidebar's
+// watcher.
 void TestTheSidebarGoesBeforeThePagesItWatches() {
-  {
-    Harness harness;
-    (void)Build(harness);
-    Expect(harness.Run() == 1);
-  }
-  Expect(true);
+  Harness harness;
+  const Rig rig = Build(harness);
+  Expect(harness.Run() == 1);
+
+  Expect(rig.stack->SetShown(1).has_value());
+  Expect(rig.stack->Shown() == 1);
+}
+
+// Covers: R7, R13: turning the search off while the field holds text shows
+// every row again.
+void TestTurningTheSearchOffShowsEveryRowAgain() {
+  const Prepare search_on = [](const Rig &rig) {
+    rig.sidebar->SetSearch(true);
+  };
+  const std::uint32_t field = FieldIn(search_on);
+  const std::uint32_t gamma = NodeIn(search_on, "Gamma");
+  Harness harness;
+  const Rig rig = Build(harness);
+  search_on(rig);
+  rig.stack->OnShown(
+      [&rig](std::size_t /*index*/) { rig.sidebar->SetSearch(false); });
+
+  Expect(harness.Run(
+             {Messages(app::Edited{1, field, 1, "gamma"}), Click(gamma)}) == 1);
+
+  Expect(!IsHidden(harness, ButtonOf(harness, "Alpha").node));
+  Expect(!IsHidden(harness, ButtonOf(harness, "Beta").node));
+}
+
+// Covers: R10: once a stack sidebar is attached, the content of its split view
+// cannot be replaced, which would destroy the page stack it watches.
+void TestTheContentOfASplitViewWithAStackSidebarCannotBeReplaced() {
+  Harness harness;
+  const Rig rig = Build(harness);
+
+  Expect(Is(rig.split->SetContent(std::make_unique<Label>("Other")),
+            Error::kNotPermitted));
+  Expect(harness.Run({Click(NodeOf("Gamma"))}) == 1);
+
+  Expect(rig.stack->Shown() == 2);
+}
+
+// The page Gamma moved to the footer.
+void GammaInTheFooter(const Rig &rig) {
+  Expect(rig.sidebar->AddFooterPage(2).has_value());
+}
+
+// Covers: R15, R13: a click on a footer page row shows its page and fills that
+// row, with no row of the list filled.
+void TestAClickOnAFooterPageRowShowsItsPageAndFillsItAlone() {
+  Prepared prepared(GammaInTheFooter);
+
+  Expect(prepared.harness.Run({Click(NodeIn(GammaInTheFooter, "Gamma"))}) == 1);
+
+  Expect(prepared.rig.stack->Shown() == 2);
+  Expect(ButtonOf(prepared.harness, "Gamma").container.fill == kFilled);
+  Expect(ButtonOf(prepared.harness, "Alpha").container.fill == kFill);
+  Expect(ButtonOf(prepared.harness, "Beta").container.fill == kFill);
+}
+
+// Covers: R15: a click on a list row after a footer page row clears the
+// footer's fill.
+void TestAClickOnAListRowClearsTheFooterRowsFill() {
+  Prepared prepared(GammaInTheFooter);
+
+  Expect(prepared.harness.Run({Click(NodeIn(GammaInTheFooter, "Gamma")),
+                               Click(NodeIn(GammaInTheFooter, "Alpha"))}) == 1);
+
+  Expect(prepared.rig.stack->Shown() == 0);
+  Expect(ButtonOf(prepared.harness, "Gamma").container.fill == kFill);
+  Expect(ButtonOf(prepared.harness, "Alpha").container.fill == kFilled);
+}
+
+// The search on, and the footer action `Help`.
+void SearchWithHelpInTheFooter(const Rig &rig) {
+  rig.sidebar->SetSearch(true);
+  Expect(rig.sidebar->AddFooterAction("Help", Icon(), [] {}).has_value());
+}
+
+// Covers: R15: a search that matches no row leaves the footer rows shown.
+void TestASearchThatMatchesNothingLeavesTheFooterRowsShown() {
+  Prepared prepared(SearchWithHelpInTheFooter);
+  const std::uint32_t field = FieldIn(SearchWithHelpInTheFooter);
+
+  Expect(prepared.harness.Run({Messages(app::Edited{1, field, 1, "qqq"})}) ==
+         1);
+
+  Expect(IsHidden(prepared.harness, ButtonOf(prepared.harness, "Alpha").node));
+  Expect(!IsHidden(prepared.harness, ButtonOf(prepared.harness, "Help").node));
 }
 
 }  // namespace
@@ -309,6 +484,13 @@ int main() {
   TestTheFooterRowsCallTheirActionOrShowTheirPage();
   TestAFooterPageLeavesTheListAndSelectsNoRowOfIt();
   TestEnterInTheSearchFieldSelectsTheFirstMatchingRow();
+  TestEnterWithNoMatchingRowChangesNothing();
+  TestEnterShowsTheFirstPageWhenTwoMatch();
+  TestTurningTheSearchOffShowsEveryRowAgain();
+  TestTheContentOfASplitViewWithAStackSidebarCannotBeReplaced();
+  TestAClickOnAFooterPageRowShowsItsPageAndFillsItAlone();
+  TestAClickOnAListRowClearsTheFooterRowsFill();
+  TestASearchThatMatchesNothingLeavesTheFooterRowsShown();
   TestTheFooterKeysMoveTheFocusAmongItsRowsAndTheTabStopFollows();
   TestTheSidebarGoesBeforeThePagesItWatches();
   return check_status();

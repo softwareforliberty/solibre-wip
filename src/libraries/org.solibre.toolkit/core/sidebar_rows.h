@@ -67,6 +67,10 @@ class SidebarRows {
   /// Collapsing a parent whose child has the focus ring moves it to the
   /// parent (R5).
   void SetExpanded(std::size_t row, bool expanded);
+  /// Flips the expansion of the parent at `row` that the app or the user left,
+  /// as a click on its arrow does; nothing while the search text is not empty,
+  /// when the text, not the user, decides what shows.
+  void Toggle(std::size_t row);
 
   /// Sets the text that filters the rows (R7); empty shows them all.
   void SetSearch(std::string text);

@@ -56,10 +56,14 @@ class SOLIBRE_TOOLKIT_EXPORT SplitView final : public Widget {
   }
   /// Sets the content pane's content, which the view owns, in place of any it
   /// had, and gives a reference to it. The error of a rule `content` breaks;
-  /// the content is destroyed then.
+  /// `Error::kNotPermitted` once a stack sidebar is attached, whose page stack
+  /// the content holds; the content is destroyed then.
   template <std::derived_from<Widget> W>
   [[nodiscard]] std::expected<std::reference_wrapper<W>, Error> SetContent(
       std::unique_ptr<W> content) {
+    if (attached_) {
+      return std::unexpected(Error::kNotPermitted);
+    }
     return detail::AsPlaced<W>(
         PlaceContent(std::unique_ptr<Widget>(std::move(content))));
   }

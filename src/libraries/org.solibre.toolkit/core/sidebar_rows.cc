@@ -101,6 +101,12 @@ void SidebarRows::SetExpanded(std::size_t row, bool expanded) {
   }
 }
 
+void SidebarRows::Toggle(std::size_t row) {
+  if (search_.empty()) {
+    SetExpanded(row, !ExpandedByUser(row));
+  }
+}
+
 void SidebarRows::SetSearch(std::string text) { search_ = std::move(text); }
 
 bool SidebarRows::RowShown(std::size_t row) const {
@@ -276,6 +282,11 @@ std::optional<std::size_t> SidebarRows::Move(SidebarKey key) {
 
 std::optional<std::size_t> SidebarRows::Fold(std::size_t from, bool left) {
   const bool parent = HasChildren(from);
+  if (parent && !search_.empty()) {
+    // The search text decides what shows, so the arrow keys leave the
+    // expansion the user left.
+    return std::nullopt;
+  }
   if (!left) {
     // Right expands a collapsed parent, and moves nothing.
     if (parent && !Expanded(from)) {

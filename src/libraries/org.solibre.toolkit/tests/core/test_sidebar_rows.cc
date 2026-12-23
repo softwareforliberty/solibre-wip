@@ -19,6 +19,7 @@
 namespace {
 
 using solibre::testing::Expect;
+using solibre::toolkit::detail::SidebarKey;
 using solibre::toolkit::detail::SidebarRowKind;
 using solibre::toolkit::detail::SidebarRows;
 using solibre::toolkit::detail::SidebarRowSpec;
@@ -75,6 +76,26 @@ void TestRowsStartCollapsedAndAParentShowsItsChildrenWhenExpanded() {
   Expect(!rows.Expanded(1));
   rows.SetExpanded(2, false);
   Expect(ShownRows(rows) == (Places{0, 1, 2, 5, 6}));
+}
+
+void TestToggleFlipsTheExpansionTheUserLeftAndNothingWhileSearching() {
+  SidebarRows rows = Demo();
+  rows.Toggle(2);
+  Expect(rows.ExpandedByUser(2));
+  rows.Toggle(2);
+  Expect(!rows.ExpandedByUser(2));
+  rows.Toggle(1);
+  Expect(!rows.ExpandedByUser(1));
+
+  rows.SetExpanded(2, true);
+  rows.SetSearch("check");
+  rows.Toggle(2);
+  Expect(rows.ExpandedByUser(2));
+  Expect(rows.Select(2));
+  Expect(!rows.Move(SidebarKey::kLeft));
+  Expect(rows.ExpandedByUser(2));
+  rows.SetSearch("");
+  Expect(ShownRows(rows) == (Places{0, 1, 2, 3, 4, 5, 6}));
 }
 
 void TestSettingRowsKeepsTheExpansionOfARowThatStays() {
@@ -198,8 +219,6 @@ void TestSettingTheRowsClearsTheSelection() {
   Expect(!rows.Selected());
   Expect(rows.Ring() == std::optional<std::size_t>(0));
 }
-
-using solibre::toolkit::detail::SidebarKey;
 
 void TestFromNoneDownGoesToTheFirstRowAndUpToTheLast() {
   SidebarRows rows = Demo();
@@ -327,6 +346,7 @@ int main() {
   TestAMatchIsTheTitleOrAKeywordWithoutAsciiCase();
   TestANonAsciiLetterMatchesOnlyItself();
   TestRowsStartCollapsedAndAParentShowsItsChildrenWhenExpanded();
+  TestToggleFlipsTheExpansionTheUserLeftAndNothingWhileSearching();
   TestSettingRowsKeepsTheExpansionOfARowThatStays();
   TestASearchShowsTheMatchingRowsTheirParentsAndTheirHeaders();
   TestASearchThatMatchesNothingShowsNoRow();

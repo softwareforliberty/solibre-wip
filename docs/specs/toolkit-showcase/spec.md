@@ -150,7 +150,9 @@ pinned-folders are the specs in `docs/specs/<name>/spec.md`.
   and shows no divider, and expand it again at its last width. While a
   stack sidebar is attached, its mode alone collapses and expands the
   pane (R19): the app's collapse or expand (`SetCollapsed`, either way)
-  and setting another sidebar give `kNotPermitted`, changing nothing.
+  setting another sidebar and replacing the split view's content, which
+  holds the page stack the sidebar watches, give `kNotPermitted`,
+  changing nothing.
 - **R11:** A `PageStack` holds 1 to 64 pages and shows one, the first unless
   set; the others are hidden as a tab view's unselected tabs are
   (toolkit-parts R70): drawn nowhere, taking no focus, a field in one
@@ -637,3 +639,4 @@ None.
 | 2026-12-23 | Smoke test | `demo overlay` ends on `demo-closed`, not `demo-hidden` again; after it the search is emptied and the Controls row collapsed; `demo resize` leaves the window 800 × 540 units; `demo keys` focuses Count with Tab then Shift+Tab; the references of the Now lines in toolkit-demo, toolkit-parts and desktop Smoke test are retaken: `demo-*`, `frozen-*` and `killed-hover` (the sidebar and the larger window), `focus-demo`, `app-menu`, `hung-menu` (the bar over the demo), `about-demo`, `about-solibre`, `dock-launched`, `system-menu`, `panel-*`, `dialog-above`, and Files', Text Editor's and Spreadsheet's that show the demo's window behind them | Build 5.7: the closed overlay's focus ring and the pointer differ from the hidden state before the click, so one name could not match both; the sidebar and the larger window change every reference showing the demo's window |
 | 2026-12-23 | R38, Reference cases, Stock widgets | A sidebar list row whose icon cannot be read keeps the icon's place, empty, as Files' sidebar buttons do, so `desktop-scale-2` keeps its base reference | Fix round 1 (spec-reviewer 3): R38 and Q3 promise an unchanged look |
 | 2026-12-23 | R38 | The windows also change their focus color, as Stock widgets says | Build 6.5: the spike's R38 said it, and the rebuild's had lost it |
+| 2026-12-23 | R10 | Replacing the split view's content (`SetContent`) also gives `kNotPermitted` while a stack sidebar is attached, as it holds the page stack the sidebar watches | Fix round 1 (bug-reviewer 2): the replaced stack was freed under the sidebar |

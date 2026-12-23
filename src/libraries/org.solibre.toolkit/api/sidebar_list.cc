@@ -300,7 +300,7 @@ void SidebarListCore::ClickRow(std::size_t place) {
 }
 
 void SidebarListCore::ToggleRow(std::size_t place) {
-  state_->rows.SetExpanded(place, !state_->rows.Expanded(place));
+  state_->rows.Toggle(place);
   Show();
 }
 

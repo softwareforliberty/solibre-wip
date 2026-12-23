@@ -88,10 +88,11 @@ class SOLIBRE_TOOLKIT_EXPORT SidebarMode {
 
   /// What the mode is.
   [[nodiscard]] Kind GetKind() const { return kind_; }
-  /// The width below which auto mode hides the pane.
-  [[nodiscard]] int Narrow() const { return narrow_; }
-  /// The width from which auto mode shows the pane full.
-  [[nodiscard]] int Wide() const { return wide_; }
+  /// The width below which auto mode hides the pane; none for any other mode.
+  [[nodiscard]] std::optional<int> Narrow() const { return narrow_; }
+  /// The width from which auto mode shows the pane full; none for any other
+  /// mode.
+  [[nodiscard]] std::optional<int> Wide() const { return wide_; }
   /// Whether both are the same mode with the same thresholds.
   bool operator==(const SidebarMode &) const = default;
 
@@ -99,8 +100,8 @@ class SOLIBRE_TOOLKIT_EXPORT SidebarMode {
   explicit SidebarMode(Kind kind) : kind_(kind) {}
 
   Kind kind_;
-  int narrow_ = 0;
-  int wide_ = 0;
+  std::optional<int> narrow_;
+  std::optional<int> wide_;
 };
 
 /// The sidebar of a split view that shows the pages of a page stack: page
@@ -110,9 +111,9 @@ class SOLIBRE_TOOLKIT_EXPORT StackSidebar final : public Widget {
  public:
   /// Puts a stack sidebar in the sidebar pane of `split`, over `stack`, and
   /// gives it. `application`, `split` and `stack` outlive it, and `stack`
-  /// stays in place. After this, `split` refuses `SetSidebar` and
-  /// `SetCollapsed` with `Error::kNotPermitted`. `Error::kNotPermitted` for a
-  /// split view that has one.
+  /// stays in place. After this, `split` refuses `SetSidebar`, `SetContent`
+  /// and `SetCollapsed` with `Error::kNotPermitted`. `Error::kNotPermitted`
+  /// for a split view that already has a sidebar.
   [[nodiscard]] static std::expected<std::reference_wrapper<StackSidebar>,
                                      Error>
   Attach(Application &application, SplitView &split, PageStack &stack);

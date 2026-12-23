@@ -340,7 +340,8 @@ the two, and a menu button below the narrow one; at a medium width the menu
 button opens the list as an overlay over the page. `SetSearch(true)` adds a
 search field, and `AddFooterAction` a row that calls a handler instead of
 showing a page. While a stack sidebar is attached, its mode alone collapses
-the pane: `SplitView::SetCollapsed` gives `kNotPermitted`.
+the pane: `SplitView::SetCollapsed` gives `kNotPermitted`, as does
+`SetContent`, which would replace the page stack the sidebar watches.
 
 ## Make a window with a plain sidebar list
 

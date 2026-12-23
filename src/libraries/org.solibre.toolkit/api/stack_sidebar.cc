@@ -109,7 +109,7 @@ detail::SidebarModeSetting SettingOf(const SidebarMode &mode) {
     case Kind::kAuto:
       break;
   }
-  return {Setting::kAuto, mode.Narrow(), mode.Wide()};
+  return {Setting::kAuto, mode.Narrow().value_or(0), mode.Wide().value_or(0)};
 }
 
 SidebarMode ModeOf(const detail::SidebarModeSetting &setting) {
@@ -728,7 +728,9 @@ bool StackSidebar::State::TakeFooterKey(const Key &key) {
 void StackSidebar::State::SetSearch(bool on) {
   search_on = on;
   if (!on) {
+    // `SetText` tells no handler, so the list is told here.
     Ignore(search->SetText(""));
+    list->SetSearchText("");
   }
   RebuildStrip();
   Sync();

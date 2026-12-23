@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
@@ -346,6 +347,17 @@ Sent Phased(const Setup &setup, const std::vector<Phase> &phases) {
     seen.push_back(run_to(count));
   }
   return run_to(phases.size());
+}
+
+// Covers: R21: only an auto mode has thresholds, and 0 is one of them.
+void TestOnlyAnAutoModeHasThresholds() {
+  const std::optional<int> none;
+  Expect(SidebarMode::Full().Narrow() == none);
+  Expect(SidebarMode::Full().Wide() == none);
+  Expect(SidebarMode::Compact().Narrow() == none);
+  Expect(SidebarMode::Hidden().Wide() == none);
+  Expect(SidebarMode::Auto(0, 720).Narrow() == std::optional<int>(0));
+  Expect(SidebarMode::Auto(0, 720).Wide() == std::optional<int>(720));
 }
 
 // Covers: R21: the thresholds of auto mode are 0 to 4,096 with the narrow
@@ -796,6 +808,7 @@ void TestTheSelectionStaysWhileTheOverlayOpensAndCloses() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestOnlyAnAutoModeHasThresholds();
   TestAutoThresholdsOutOfRangeOrNotNarrowBelowWideAreRefused();
   TestACompactSidebarShowsAnIconButtonForEachPageRowInPlaceOfTheList();
   TestEachHeaderOfACompactSidebarIsALineAsWideAsTheStrip();
