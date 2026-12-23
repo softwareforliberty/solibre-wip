@@ -8,6 +8,16 @@
 # syntax has no "but not", so each of the two is left out as every name it
 # isn't: one that differs from it at some letter, or stops short, or goes on
 # past it.
+#
+# Each alias whose target is also on is off, so the check runs and is named
+# once (clang-tidy 18's alias list); where the two differ, the target is the
+# stricter. google-readability-namespace-comments stays: its target,
+# llvm-namespace-comment, is off. Checks that cannot fire here are off too:
+# googletest's (no googletest), those for what C++17 and C++20 removed
+# (auto_ptr, the ios_base aliases, random_shuffle, uncaught_exception), and
+# those for throw and catch, which -fno-exceptions refuses. The test sources
+# are linted without the Static Analyzer and the magic numbers
+# (scripts/lib/clang-tidy-with-cache.sh).
 Checks: >-
   bugprone-*,
   clang-analyzer-*,
@@ -21,7 +31,27 @@ Checks: >-
   -google-readability-todo,
   -modernize-use-trailing-return-type,
   -performance-enum-size,
-  -readability-identifier-length
+  -readability-identifier-length,
+  -bugprone-narrowing-conversions,
+  -cppcoreguidelines-avoid-c-arrays,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -cppcoreguidelines-c-copy-assignment-signature,
+  -cppcoreguidelines-explicit-virtual-functions,
+  -cppcoreguidelines-macro-to-enum,
+  -cppcoreguidelines-noexcept-destructor,
+  -cppcoreguidelines-noexcept-move-operations,
+  -cppcoreguidelines-noexcept-swap,
+  -cppcoreguidelines-non-private-member-variables-in-classes,
+  -cppcoreguidelines-use-default-member-init,
+  -google-readability-braces-around-statements,
+  -google-readability-function-size,
+  -google-readability-avoid-underscore-in-googletest-name,
+  -google-upgrade-googletest-case,
+  -modernize-replace-auto-ptr,
+  -modernize-deprecated-ios-base-aliases,
+  -modernize-replace-random-shuffle,
+  -modernize-use-uncaught-exceptions,
+  -misc-throw-by-value-catch-by-reference
 WarningsAsErrors: "*"
 HeaderFilterRegex: .*/org\.solibre\.([^is/][^/]*|i|i[^n/][^/]*|in|in[^i/][^/]*|ini|ini[^t/][^/]*|init[^/]+|s|s[^a/][^/]*|sa|sa[^n/][^/]*|san|san[^d/][^/]*|sand|sand[^b/][^/]*|sandb|sandb[^o/][^/]*|sandbo|sandbo[^x/][^/]*|sandbox[^/]+)/.*
 CheckOptions:

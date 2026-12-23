@@ -44,9 +44,24 @@ readonly CLANG_CXX="${CLANG_CXX:-clang++-18}"
 readonly STORE_PYTHON="${STORE_PYTHON:-/opt/solibre-python/bin/python}"
 readonly USAGE='usage: clang-tidy-with-cache.sh <source> [<compiler argument>]...'
 
+# Sets checks to what clang-tidy's --checks adds to .clang-tidy's for the
+# source. For a test source it leaves out the Static Analyzer, which took up
+# to three quarters of a large test's lint and found two problems in every
+# kept gate log, neither in a test (W96), as the tests run under the
+# sanitizers; and the magic numbers, as a test's literals are the values it
+# expects, and 327 of 409 test files had switched the check off anyway.
+# Nothing for any other source.
+checks_for() {
+  case "$1" in
+    */tests/* | tests/*) checks='-clang-analyzer-*,-readability-magic-numbers' ;;
+    *) checks='' ;;
+  esac
+}
+
 # Prints what the key holds besides the source's inputs: the source's path,
 # the arguments, the contents of any --config file among them, and
-# clang-tidy's version and the configuration it uses for the source.
+# clang-tidy's version and the configuration it uses for the source, with
+# the source's checks.
 settings_of() {
   source_file="$1"
   shift
@@ -58,7 +73,8 @@ settings_of() {
     esac
   done
   "${CLANG_TIDY}" --version 2>&1 || true
-  "${CLANG_TIDY}" --dump-config "${source_file}" 2>&1 || true
+  "${CLANG_TIDY}" ${checks:+"--checks=${checks}"} --dump-config \
+    "${source_file}" 2>&1 || true
 }
 
 # Sets inputs to the key of the source's inputs from the store, run in the top
@@ -119,6 +135,7 @@ main() {
   fi
   source_file="$1"
   shift
+  checks_for "${source_file}"
   key=''
   if [ -n "${TIDY_CACHE:-}" ]; then
     make_key "$@"
@@ -133,7 +150,8 @@ main() {
   # names them; the key above, which preprocesses alone, runs as soon as the
   # pool starts it (W85). A slot holds a clang-tidy of up to 1.1 GB; one of a
   # render test, which peaks at up to 1.8 GB, holds two (W93).
-  set -- "${CLANG_TIDY}" --quiet "${source_file}" -- "$@"
+  set -- "${CLANG_TIDY}" --quiet ${checks:+"--checks=${checks}"} \
+    "${source_file}" -- "$@"
   if [ -n "${TIDY_SLOTS:-}" ]; then
     case "${source_file}" in
       */render/*) weight=2 ;;
