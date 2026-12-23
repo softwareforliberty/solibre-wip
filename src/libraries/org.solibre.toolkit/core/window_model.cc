@@ -764,9 +764,27 @@ void DescribeInput(std::uint32_t window, const NodeState &node, bool stacked,
 
 }  // namespace
 
+bool WindowModel::StopIsLate(const NodeState &node) {
+  const NodeState *stop = node.Props().focus_stop;
+  return stop != nullptr && !stop->announced_;
+}
+
+void WindowModel::EmitLateStops(std::vector<Outbound> &out) {
+  for (const NodeState *node : late_stops_) {
+    DescribeKind(*node, out);
+  }
+  late_stops_.clear();
+}
+
 void WindowModel::Describe(const NodeState &node,
                            std::vector<Outbound> &out) const {
+  const std::size_t first = out.size();
   DescribeKind(node, out);
+  if (StopIsLate(node) && first < out.size()) {
+    if (auto *box = std::get_if<app::SetBox>(&out.at(first).message)) {
+      box->focus_stop = -1;
+    }
+  }
   const Properties &p = node.Props();
   if (p.tooltip_ever) {
     app::SetTooltip tip;
@@ -827,6 +845,9 @@ void WindowModel::DescribeKind(const NodeState &node,
 void WindowModel::Emit(NodeState &node, std::vector<Outbound> &out) {
   if (node.announced_) {
     if (node.props_dirty_) {
+      if (StopIsLate(node)) {
+        late_stops_.push_back(&node);
+      }
       Describe(node, out);
     }
     EmitAreaSet(node, out);
@@ -840,6 +861,9 @@ void WindowModel::Emit(NodeState &node, std::vector<Outbound> &out) {
           {app::NodeAdd{id_, node.id_, node.Parent()->Id(),
                         NodeKindOf(node.NodeKind()), node.row_, BeforeOf(node)},
            nullptr});
+    }
+    if (StopIsLate(node)) {
+      late_stops_.push_back(&node);
     }
     EmitAll(node, out);
   }
@@ -968,6 +992,7 @@ std::vector<Outbound> WindowModel::Flush() {
         Emit(*node, out);
       }
     }
+    EmitLateStops(out);
   }
   dirty_.clear();
   EmitRequests(out);
@@ -1066,6 +1091,11 @@ std::vector<Outbound> WindowModel::Replay() {
   // included, so their ids go free.
   free_.insert(release_after_flush_.begin(), release_after_flush_.end());
   release_after_flush_.clear();
+  // The new worker holds no node yet, so a box's Tab stop is late until its
+  // own node is sent.
+  for (NodeState *node : Walk()) {
+    node->announced_ = false;
+  }
   for (NodeState *node : Walk()) {
     node->props_.seen = 0;
     if (!spec_.items.empty()) {
@@ -1076,10 +1106,14 @@ std::vector<Outbound> WindowModel::Replay() {
                                   NodeKindOf(node->NodeKind()), node->row_, 0},
                      nullptr});
     }
+    if (StopIsLate(*node)) {
+      late_stops_.push_back(node);
+    }
     EmitAll(*node, out);
     node->props_dirty_ = false;
     node->motions_out_.clear();
   }
+  EmitLateStops(out);
   // What the turn asked of focus and scrolling goes with the whole window.
   EmitRequests(out);
   return out;

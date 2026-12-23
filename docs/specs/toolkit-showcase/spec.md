@@ -280,7 +280,9 @@ pinned-folders are the specs in `docs/specs/<name>/spec.md`.
 - **R26:** The demo's bundle gains eight page icons, `text`, `controls`,
   `collections`, `layout`, `window-parts`, `windows`, `icons` and
   `behavior`, drawn as SVGs in the style of `icons/demo.svg` and built
-  into 1x and 2x rasters as the demo's app icon is (ADR 0002).
+  into 1x and 2x rasters as the demo's app icon is (ADR 0002); and two
+  more the same way: `about`, the `About` footer row's icon, and
+  `placeholder`, the Icons & images page's placeholder.
 - **R27:** The stock icons gain `sidebar` (the mode button), `menu` (the menu
   button), `search`, `chevron-right` and `chevron-down`, in
   `org.solibre.icons`, built as the kind icons are (ADR 0031).
@@ -470,7 +472,7 @@ Sidebar order and headers: **Widgets**: Text, Controls, Collections, Icons
 | Controls | Button: `Normal` and a disabled `Disabled`; `Delete` in `button.destructive.fill` · Switch: `Switch` and a disabled one, caption `Switch: on` or `off` · Checkbox: `Checkbox` and a disabled one; `All fruit`, mixed while some of `Apples`, `Pears`, `Plums` (indented 24) are ticked, its click ticking or clearing all three; caption `Ticked: <names>` or `none` · Radio group: `Small`, `Medium`, `Large`, `Medium` selected, 32 units from a disabled group `On`, `Off`, both aligned to the top; caption `Size: <option>` · Select: `Red`, `Green`, `Blue`, a separator, a disabled `Purple`, `Blue` selected, beside a disabled select; caption `Color: <title>` · Pop-up menu: `Pop-up` opening `First`, `Second`, a separator, a disabled `Third`; caption `Answer: <title>` or `none` · Progress bar: 6 high · Tooltip: R48 |
 | Collections | List: 1,000 rows `Row <n>`, 28 high, 240 high · Grid: 8 columns × 50 rows, 240 high · Scroll view: 20 labels `Line <n>`, 160 high |
 | Icons & images | App icon: the demo's, 48 · Icon tile: the demo's, fill `dock.running`, which a click leaves as it is · Image: the stock `folder` icon and the demo's `controls` icon, 16 each (an icon exists at the one size its rasters were made at, so a request of another size shows nothing); a placeholder: the demo's `placeholder` icon (a picture frame), 48, beside a switch `Placeholder icon` (on) that shows it or clears it to nothing |
-| Layout | Row · Column · Box (fill, border, radius, padding) · Separator (horizontal, and vertical between two labels) · Card layout: `Show Card Window` opens a card window of a text and an `OK` button · Gap: rows of gap 0, 8, 16 · Align: start, center, end, stretch · Grow and shrink: a growing box beside a fixed one |
+| Layout | Row · Column · Box (fill, border, radius, padding) · Separator (horizontal, and vertical between two labels) · Card layout: `Show Card Layout` opens a normal window titled `Card layout`, its content laid out by `CardLayout` (toolkit-parts R36): a text saying so and an `OK` button that closes it · Gap: rows of gap 0, 8, 16 · Align: start, center, end, stretch · Grow and shrink: a growing box beside a fixed one |
 | Window parts | Toolbar and status bar: a bordered column 160 high of a toolbar (a button `Action` and a search field growing to the rest), then a status bar reading `Search: <text>` · Breadcrumb bar: `Home`, `Documents`, `Projects`, `Solibre`, `Notes`, most shown 4 · Menu bar: a line saying the app menu and `Edit` are its `Menu`s of `MenuItem`s · Tab view: tabs `First` and `Second`, 120 high · Sidebar: R32's switch and select |
 | Windows & dialogs | Inspector: `Show Inspector`, the panel window of toolkit-parts' Demo window · Options window: `Show Options Window`, as there · Prompt dialog: `Show Dialog`, as there, caption `Answer: none` or `Delete` · Message dialog: `Show Message`, `The sample item was saved.` with `OK` · File chooser: `Open…` and `Save…`, captions `Opened: <path>` and `Save to: <folder>/<name>`, or `none` · About window: `Show About` |
 | Behavior | Freeze: `Freeze for 10 seconds`, saying hover, scrolling and typing on this page go on while the app is frozen · Count: `Count`, caption `Clicks: <n>`, saying Super+Z undoes it and Super+Shift+Z redoes it · Reflow: the paragraph of toolkit-demo's Demo window, wrapping |
@@ -536,8 +538,9 @@ Each outside its range gives `kOutOfRange`, changing nothing.
 
 ### Edition layout
 
-`applications/demo.app/icons/` gains `<page>-1x.pam` and `<page>-2x.pam`
-(file 0644) for each page icon of R26; `icons/org.solibre.icons/` gains
+`applications/demo.app/icons/` gains `<name>-1x.pam` and `<name>-2x.pam`
+(file 0644) for each of R26's icons, the eight pages', `about` and
+`placeholder`; `icons/org.solibre.icons/` gains
 the same for each stock icon of R27.
 
 ## Quality requirements
@@ -627,4 +630,6 @@ None.
 | 2026-12-22 | Stock widgets | The theme gains the new tokens `focus` and `clear`; roles map to a token, not only an existing one | Spec review 5 (spec-reviewer 1): the text said every role maps to an existing token while adding two |
 | 2026-12-22 | Stock widgets | A disabled selected radio option shows its dot and border in `disabled`; a disabled select draws as a disabled button does | Spec review 5 (spec-reviewer 2): the disabled radio's look was unstated though `controls 2` captures it |
 | 2026-12-22 | R45 | Each spec whose Smoke test reference the design retakes for the focus color, such as text-editor's or spreadsheet's, gains a Now line | Spec review 5 (project-docs-reviewer 1): those specs' focused references could change with no Now line |
+| 2026-12-22 | Demo window (Layout) | The card layout's button is `Show Card Layout`, opening a normal window titled `Card layout` laid out by `CardLayout`, not "a card window" | Spike review (spec-reviewer 20, project-docs-reviewer 5): no window kind is called card; the user asked what one is |
+| 2026-12-22 | R26, Edition layout | The demo's bundle also gains `about` (the About footer row) and `placeholder` (the Image section) | Spike review (spec-reviewer 17): the spike's two icons had no requirement |
 | 2026-12-23 | Stock widgets (Header) | The header's font role is `font.window.title` | Spike review (spec-reviewer 21): `window-title` is the font's name, not its role |

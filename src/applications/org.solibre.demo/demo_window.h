@@ -1,22 +1,27 @@
-// The demo's window (toolkit-demo R4, R58, R59): built from the toolkit's
-// public classes alone, and wired to what the demo decides.
+// The demo's window (toolkit-showcase R28 to R33): a split view of a stack
+// sidebar and a page stack of the eight pages, built from the toolkit's public
+// classes alone, and wired to what the demo decides.
 #ifndef SOLIBRE_DEMO_DEMO_WINDOW_H_
 #define SOLIBRE_DEMO_DEMO_WINDOW_H_
 
 #include <chrono>
+#include <cstddef>
 #include <expected>
 #include <functional>
 #include <memory>
-#include <utility>
+#include <vector>
 
 #include <solibre/toolkit/application.h>
-#include <solibre/toolkit/column.h>
 #include <solibre/toolkit/error.h>
-#include <solibre/toolkit/label.h>
+#include <solibre/toolkit/file_chooser.h>
+#include <solibre/toolkit/page_stack.h>
+#include <solibre/toolkit/scroll_view.h>
+#include <solibre/toolkit/split_view.h>
+#include <solibre/toolkit/widget.h>
 #include <solibre/toolkit/window.h>
 
-#include "core/demo_state.h"
-#include "parts_page.h"
+#include "pages/page_host.h"
+#include "pages/section.h"
 
 namespace solibre::demo {
 
@@ -26,14 +31,16 @@ class DemoWindow {
   /// test can pass a function that only records the time.
   using Sleep = std::function<void(std::chrono::seconds)>;
 
-  /// Makes the `Demo` window on `application`, which must be connected, and
-  /// wires its parts: the count button, the echo, the digits field, the
-  /// freeze button, the list's rows. The demo must outlive the application's
-  /// loop, as the callbacks it sets use it. The rule that was broken when a
-  /// call of the toolkit fails.
+  /// Makes the `Toolkit Demo` window on `application`, which must be
+  /// connected, and wires its pages, whose Open and Save buttons make their
+  /// windows with `choosers`. `choosers` must outlive the application's loop,
+  /// as the callbacks the pages set use it; the pages' own state lives as long
+  /// as any callback holds it. The rule that was broken when a call of the
+  /// toolkit fails.
   [[nodiscard]] static std::expected<std::unique_ptr<DemoWindow>,
                                      toolkit::Error>
-  Make(toolkit::Application &application, Sleep sleep);
+  Make(toolkit::Application &application, toolkit::FileChoosers &choosers,
+       Sleep sleep);
 
   DemoWindow(const DemoWindow &) = delete;
   DemoWindow &operator=(const DemoWindow &) = delete;
@@ -41,22 +48,36 @@ class DemoWindow {
   DemoWindow &operator=(DemoWindow &&) = delete;
   ~DemoWindow() = default;
 
+  /// The window's content, the split view that holds the sidebar and the
+  /// pages.
+  [[nodiscard]] const toolkit::Widget &Content() const;
+  /// How many pages the window has.
+  [[nodiscard]] std::size_t PageCount() const { return pages_.size(); }
+  /// The page at `index`, a scroll view, or none for an index past the pages.
+  [[nodiscard]] const toolkit::Widget *Page(std::size_t index) const;
+  /// Shows the page at `index`, as a click on its sidebar row does. The rule
+  /// that was broken for an index past the pages.
+  [[nodiscard]] std::expected<void, toolkit::Error> ShowPage(std::size_t index);
+
  private:
-  explicit DemoWindow(Sleep sleep) : sleep_(std::move(sleep)) {}
+  DemoWindow() = default;
 
   [[nodiscard]] std::expected<void, toolkit::Error> Build(
-      toolkit::Application &application);
-  [[nodiscard]] std::expected<void, toolkit::Error> BuildBasics(
-      toolkit::Column &root);
-  // Sets the count to `to` and keeps a `Count` step of the window's undo stack
-  // that sets it back; nothing changes when the stack can't hold the step.
-  void ChangeCount(int to);
+      toolkit::Application &application, toolkit::FileChoosers &choosers,
+      Sleep sleep);
+  // Attaches the stack sidebar to `split` over `stack`, whose pages `built`
+  // and `views` describe, and wires its footer, search, mode and the window's
+  // closing.
+  [[nodiscard]] std::expected<void, toolkit::Error> AttachSidebar(
+      toolkit::Application &application, toolkit::SplitView &split,
+      toolkit::PageStack &stack, std::vector<BuiltPage> &built,
+      const std::vector<toolkit::ScrollView *> &views);
 
-  DemoState state_;
-  Sleep sleep_;
+  std::shared_ptr<PageHost> host_;
   toolkit::Window *window_ = nullptr;
-  toolkit::Label *clicks_ = nullptr;
-  std::unique_ptr<PartsPage> parts_;
+  const toolkit::Widget *content_ = nullptr;
+  toolkit::PageStack *stack_ = nullptr;
+  std::vector<const toolkit::Widget *> pages_;
 };
 
 }  // namespace solibre::demo

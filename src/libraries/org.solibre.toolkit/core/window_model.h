@@ -256,6 +256,11 @@ class WindowModel {
   [[nodiscard]] static std::uint32_t BeforeOf(const NodeState &node);
   void Describe(const NodeState &node, std::vector<Outbound> &out) const;
   void DescribeKind(const NodeState &node, std::vector<Outbound> &out) const;
+  // Whether `node` is a box whose Tab stop the worker is not told of yet: it
+  // refuses a box that names a node it does not hold, so the box is described
+  // without the stop first, and again once the turn has announced every node.
+  [[nodiscard]] static bool StopIsLate(const NodeState &node);
+  void EmitLateStops(std::vector<Outbound> &out);
   // The message that makes the window, at the latest size.
   [[nodiscard]] display::protocol::app::CreateWindow Creation() const;
 
@@ -273,6 +278,9 @@ class WindowModel {
   std::uint32_t next_id_ = 1;
   // The nodes with something to send.
   std::set<std::uint32_t> dirty_;
+  // The boxes described this turn without a Tab stop the worker did not hold
+  // yet, which `EmitLateStops` describes again.
+  std::vector<const NodeState *> late_stops_;
   // The nodes the worker is to remove, and the ids that go free once it has
   // been told: those of every node of the removed subtrees it knew of.
   std::vector<std::uint32_t> removed_;

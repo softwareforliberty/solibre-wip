@@ -659,6 +659,8 @@ widgets](#stock-widgets) says.
   height, and a list in a scrolling page would scroll inside it. Every
   part stays usable at the window's minimum size. Its About window is the
   toolkit's.
+  Now: toolkit-showcase R28 to R33: the window is a split view of a stack
+  sidebar and eight pages, and the `Basics` and `Parts` tabs are gone.
 
 ### Tests, docs and build
 
@@ -812,6 +814,9 @@ issue: <issues>`, the URL in each a link (R72) to it, `License:
 <license>`, `Credits: <credits>`.
 
 ### Demo window
+
+Now: toolkit-showcase Demo window (R28 to R33): the root is a split view of a
+stack sidebar and a page stack of eight pages, in place of the tab view.
 
 toolkit-demo's Demo window keeps its title, sizes and minimum; its root is
 a tab view, with no padding, of two tabs:

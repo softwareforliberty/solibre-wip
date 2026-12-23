@@ -4,6 +4,7 @@
 #ifndef SOLIBRE_TOOLKIT_API_TESTING_H_
 #define SOLIBRE_TOOLKIT_API_TESTING_H_
 
+#include <algorithm>
 #include <expected>
 #include <memory>
 #include <set>
@@ -30,6 +31,15 @@ namespace solibre::toolkit::detail {
     }
   }
   return names;
+}
+
+/// Whether `widget`'s node or a node under it has a tooltip (toolkit-showcase
+/// R34, R47).
+[[nodiscard]] inline bool AnyTooltip(const Widget &widget) {
+  const auto nodes = CoreAccess::StateOf(widget).Subtree();
+  return std::ranges::any_of(nodes, [](const NodeState *node) {
+    return !node->Props().tooltip.empty();
+  });
 }
 
 /// The one way to connect an application to a platform that is not the

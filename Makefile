@@ -864,7 +864,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # worker's, whose core/ and sys/ names it shares.
     CXX_INCLUDES_demo-render  = $(CXX_INCLUDES_toolkit-core) \
         -I$(TOOLKIT_SRC_DIR) -I$(DISPLAY_SRC_DIR)/display-worker \
-        -I$(KDL_SRC_DIR) $(NATIVE_TEXT_INCLUDES) $(NATIVE_UNICODE_INCLUDES)
+        -I$(KDL_SRC_DIR) $(NATIVE_TEXT_INCLUDES) $(NATIVE_UNICODE_INCLUDES) \
+        -I$(CONFIG_SRC_DIR) $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES)
     CXX_ALSO_RENDER           = $(wildcard $(TOOLKIT_SRC_DIR)/core/*.cc \
         $(TOOLKIT_SRC_DIR)/api/*.cc $(TOOLKIT_SRC_DIR)/sys/*.cc) \
         $(CXX_ALSO_toolkit-core) $(CXX_ALSO_KDL) $(PROTOGEN_DIR)/worker.cc \
@@ -880,10 +881,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LIBS_toolkit-worker   = $(CXX_LIBS_demo-render)
     CXX_DEPS_toolkit-worker   = $(CXX_DEPS_demo-render)
     CXX_ALSO_demo-render      = $(DEMO_SRC_DIR)/demo_window.cc \
-        $(DEMO_SRC_DIR)/parts_page.cc $(DEMO_SRC_DIR)/run_demo.cc \
+        $(wildcard $(DEMO_SRC_DIR)/pages/*.cc) $(DEMO_SRC_DIR)/run_demo.cc \
         $(CXX_ALSO_RENDER)
-    CXX_LIBS_demo-render      = $(NATIVE_TEXT_LIBS) $(NATIVE_UNICODE_LIBS)
-    CXX_DEPS_demo-render      = $(CXX_DEPS_display-text) $(CXX_DEPS_unicode)
+    CXX_LIBS_demo-render      = $(NATIVE_TEXT_LIBS) $(NATIVE_UNICODE_LIBS) \
+        $(FILE_CHOOSER_NATIVE_LIBS)
+    CXX_DEPS_demo-render      = $(CXX_DEPS_display-text) $(CXX_DEPS_unicode) \
+        $(FILE_CHOOSER_NATIVE_DEPS)
     # The desktop's views, its run and its system layer, over the same.
     DESKTOP_VIEW_SOURCES      = $(addprefix $(DESKTOP_SRC_DIR)/,about_view.cc \
         bar_view.cc desktop_views.cc dock_view.cc menu_view.cc run_desktop.cc \
@@ -1225,9 +1228,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     TEST_SUBJECT_toolkit-api/test_documents := $(call joined_sources, \
         $(TOOLKIT_SRC_DIR)/api,document.cc document_effects.cc)
     TEST_SUBJECT_demo-render/test_demo_window := $(call joined_sources, \
-        $(DEMO_SRC_DIR),demo_window.cc parts_page.cc run_demo.cc)
-    TEST_SUBJECT_demo-render/test_demo_parts := $(call joined_sources, \
-        $(DEMO_SRC_DIR),demo_window.cc parts_page.cc)
+        $(DEMO_SRC_DIR),demo_window.cc run_demo.cc)
     TEST_SUBJECT_desktop-render/test_desktop_views := $(call joined_sources, \
         $(DESKTOP_SRC_DIR),about_view.cc bar_view.cc desktop_views.cc \
         dock_view.cc menu_view.cc view_support.cc)
@@ -4726,7 +4727,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     $(call ICON_RASTERS_OF,$(1),$(2),icons/,$(call src_dir,$(1))/icons)
     endef
 
-    DEMO_ICONS    := demo:48
+    DEMO_ICONS    := demo:48 about:16 text:16 controls:16 collections:16 layout:16 window-parts:16 windows:16 icons:16 behavior:16 placeholder:48
     TOOLKIT_ICONS := app:48
     # The kind icons are the default icon theme's, at the root of its bundle
     # (file-libraries R30), which apps reach through the toolkit's stock icons
@@ -4762,11 +4763,15 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     DEMO_COMMAND     := demo
     DEMO_FILE        := $(BUNDLES)/$(DEMO_BUNDLE)/$(DEMO_COMMAND)
     DEMO_FILES       := $(DEMO_COMMAND):0755 manifest.kdl:0644 $(call icon_files,$(DEMO_ICONS))
-    DEMO_LINKS       := $(TOOLKIT_BUNDLE) $(LIBCXX_BUNDLE)
-    DEMO_SOURCES     := $(wildcard $(DEMO_SRC_DIR)/*.cc $(DEMO_SRC_DIR)/core/*.cc)
+    DEMO_LINKS       := $(TOOLKIT_BUNDLE) $(FILE_OPERATIONS_BUNDLE) \
+        $(FILE_CHOOSER_BUNDLE) $(LIBCXX_BUNDLE)
+    DEMO_SOURCES     := $(wildcard $(DEMO_SRC_DIR)/*.cc $(DEMO_SRC_DIR)/core/*.cc \
+        $(DEMO_SRC_DIR)/pages/*.cc)
     DEMO_OBJECTS     := $(patsubst $(DEMO_SRC_DIR)/%.cc,$(DEMO_WORK)/%.key,$(DEMO_SOURCES))
     DEMO_CXXFLAGS    := -I$(DEMO_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include \
-        -I$(OBJ)/include
+        $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) \
+        -I$(CONFIG_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) \
+        -I$(PINNED_PLACES_SRC_DIR) -I$(OBJ)/include
     DEMO_FLAGS_FILE  := $(OBJ)/demo-flags
     DEMO_LINK_LIBS   ?= -nostdlib++ -lc++
 
@@ -4788,11 +4793,14 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     DEMO_KEY := $(call stamped,demo).key
     DEMO_PROGRAM := $(DEMO_WORK)/demo
 
-    $(call stamped,demo).key: $(DEMO_OBJECTS) $(DIGESTS)/toolkit \
+    $(call stamped,demo).key: $(DEMO_OBJECTS) $(PINNED_PLACES_KEY) $(KIT_KEY) \
+        $(DIGESTS)/toolkit $(DIGESTS)/file-operations $(DIGESTS)/file-chooser \
         $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(DEMO_PROGRAM))
 	$(call program_link,$@,$(DEMO_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
+		$(DIGESTS)/file-operations $(DIGESTS)/file-chooser \
 		$(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
-		$(call library_ldflags,$(DEMO_LINKS)) $(DEMO_OBJECTS) $(TOOLKIT_FILE) \
+		$(call library_ldflags,$(DEMO_LINKS)) $(DEMO_OBJECTS) $(PINNED_PLACES_LIB) \
+		$(KIT_LIB) $(TOOLKIT_FILE) $(FILE_CHOOSER_FILE) $(FILE_OPERATIONS_FILE) \
 		$(DEMO_LINK_LIBS)
 
     $(call stamped,demo): $(DEMO_KEY) $(call missing,$(DEMO_FILE))

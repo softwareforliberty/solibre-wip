@@ -1016,6 +1016,10 @@ the content `grow` 1, which the app may change.
 
 ### Demo window
 
+Now: toolkit-showcase Demo window (R28 to R33): the window is 900 × 640
+units, a split view of a stack sidebar and eight pages; what follows is
+replaced.
+
 Now: desktop R57: titled `Toolkit Demo`.
 
 Now: toolkit-parts R62, R57 (Demo window): the root is a tab view, with no

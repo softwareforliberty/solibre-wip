@@ -182,6 +182,8 @@ the file portal.
   `org.solibre.text-editor`, `org.solibre.spreadsheet` and
   `org.solibre.file-chooser`; file-chooser's are the three apps. The gate's
   visibility check holds them.
+  Now: toolkit-showcase R41: both libraries' linkers also name
+  `org.solibre.demo`, whose Windows & dialogs page opens the file windows.
 
 ### Duplication and deferred findings
 

@@ -13,6 +13,7 @@
 namespace {
 
 using solibre::demo::DemoState;
+using solibre::demo::Tick;
 using solibre::testing::Expect;
 
 void TestTheCountStartsAtZeroAndEachClickAddsOne() {
@@ -64,27 +65,6 @@ void TestDigitsDropsDigitsOfOtherScripts() {
   Expect(DemoState::Digits("/:").empty());
 }
 
-// Covers: toolkit-parts R62: the status says none until something answers.
-void TestTheStatusSaysNoneAndNoSearchAtFirst() {
-  const DemoState state;
-  Expect(state.Status() == "Answer: none, search: ");
-}
-
-// Covers: toolkit-parts R62: an answer is the picked item's title, and nothing
-// chosen is none again.
-void TestTheStatusHoldsTheLastAnswerAndSearch() {
-  DemoState state;
-  state.Answer("Second");
-  state.Search("abc");
-  Expect(state.Status() == "Answer: Second, search: abc");
-
-  state.Answer(std::nullopt);
-  Expect(state.Status() == "Answer: none, search: abc");
-  state.Answer("Delete");
-  state.Search("");
-  Expect(state.Status() == "Answer: Delete, search: ");
-}
-
 // Covers: toolkit-parts R57: the count can be set back.
 void TestTheCountCanBeSetBack() {
   DemoState state;
@@ -94,11 +74,84 @@ void TestTheCountCanBeSetBack() {
   Expect(state.Count() == 1);
 }
 
+// Covers: toolkit-showcase R30: `All fruit` is off, mixed or on by how many of
+// the three are ticked.
+void TestAllFruitIsMixedWhileSomeButNotAllAreTicked() {
+  DemoState state;
+  Expect(state.AllFruit() == Tick::kOff);
+
+  state.SetFruit(0, true);
+  Expect(state.AllFruit() == Tick::kMixed);
+  state.SetFruit(1, true);
+  Expect(state.AllFruit() == Tick::kMixed);
+  state.SetFruit(2, true);
+  Expect(state.AllFruit() == Tick::kOn);
+  state.SetFruit(1, false);
+  Expect(state.AllFruit() == Tick::kMixed);
+  state.SetFruit(0, false);
+  state.SetFruit(2, false);
+  Expect(state.AllFruit() == Tick::kOff);
+}
+
+// Covers: toolkit-showcase R30: the caption names the ticked fruit.
+void TestTheFruitCaptionNamesTheTickedFruitInOrder() {
+  DemoState state;
+  Expect(state.FruitCaption() == "Ticked: none");
+
+  state.SetFruit(2, true);
+  Expect(state.FruitCaption() == "Ticked: Plums");
+  state.SetFruit(0, true);
+  Expect(state.FruitCaption() == "Ticked: Apples, Plums");
+  state.SetFruit(1, true);
+  Expect(state.FruitCaption() == "Ticked: Apples, Pears, Plums");
+}
+
+// Covers: toolkit-showcase R30, Demo window: each widget's output is a caption
+// of its label and the value.
+void TestACaptionIsItsLabelAColonAndItsValue() {
+  Expect(DemoState::Caption("Size", "Medium") == "Size: Medium");
+  Expect(DemoState::Caption("Switch", "on") == "Switch: on");
+  Expect(DemoState::Caption("Color", "") == "Color: ");
+}
+
+// Covers: toolkit-showcase R30, Demo window: an answer that may be none says
+// `none`.
+void TestAnAnswerCaptionSaysNoneForNoValue() {
+  Expect(DemoState::Answered("Answer", "Second") == "Answer: Second");
+  Expect(DemoState::Answered("Answer", std::nullopt) == "Answer: none");
+  Expect(DemoState::Answered("Opened", "/home/a") == "Opened: /home/a");
+}
+
+// Covers: toolkit-showcase R30, Demo window: a save answer is the folder and
+// the name.
+void TestASavePathJoinsTheFolderAndTheName() {
+  Expect(DemoState::SavePath("/home/a", "Untitled.txt") ==
+         "/home/a/Untitled.txt");
+}
+
+// Covers: toolkit-showcase R30: each fruit is ticked on its own, and one past
+// the fruit changes nothing.
+void TestEachFruitIsTickedOnItsOwn() {
+  DemoState state;
+  state.SetFruit(1, true);
+
+  Expect(!state.Fruit(0));
+  Expect(state.Fruit(1));
+  Expect(!state.Fruit(2));
+  state.SetFruit(DemoState::kFruitCount, true);
+  Expect(!state.Fruit(DemoState::kFruitCount));
+  Expect(state.AllFruit() == Tick::kMixed);
+}
+
 }  // namespace
 
 int main() {
-  TestTheStatusSaysNoneAndNoSearchAtFirst();
-  TestTheStatusHoldsTheLastAnswerAndSearch();
+  TestEachFruitIsTickedOnItsOwn();
+  TestASavePathJoinsTheFolderAndTheName();
+  TestAnAnswerCaptionSaysNoneForNoValue();
+  TestACaptionIsItsLabelAColonAndItsValue();
+  TestTheFruitCaptionNamesTheTickedFruitInOrder();
+  TestAllFruitIsMixedWhileSomeButNotAllAreTicked();
   TestTheCountCanBeSetBack();
   TestTheCountStartsAtZeroAndEachClickAddsOne();
   TestEachStateHasItsOwnCount();

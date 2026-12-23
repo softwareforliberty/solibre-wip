@@ -7,12 +7,17 @@
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/run.h>
 
+#include <solibre/file-operations/system.h>
+
 #include "run_demo.h"
 
 int main() {
   solibre::toolkit::Application application;
+  // The folders its Save and Open windows list, below the home folder; the
+  // demo's windows show no pinned folder, so it has no pin store.
+  solibre::fileoperations::SysFolders folders;
   return solibre::demo::RunDemo(
-      application,
+      application, folders, solibre::fileoperations::HomeFolder(),
       [](std::chrono::seconds time) { std::this_thread::sleep_for(time); },
       solibre::toolkit::SayOnStandardError);
 }

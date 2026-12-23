@@ -1,38 +1,49 @@
 #include "run_demo.h"
 
 #include <memory>
+#include <string>
 #include <utility>
 #include <vector>
 
 #include <solibre/toolkit/application.h>
+#include <solibre/toolkit/error.h>
 #include <solibre/toolkit/run.h>
 #include <solibre/toolkit/undo_stack.h>
+
+#include <solibre/file-chooser/folder_chooser.h>
+#include <solibre/file-operations/ports.h>
 
 #include "demo_window.h"
 
 namespace solibre::demo {
 
-int RunDemo(toolkit::Application &application, DemoWindow::Sleep sleep,
-            const toolkit::Say &say) {
+void AddDemoMenus(toolkit::Application &application) {
+  // The menus are the app's own, then `Edit`, once for every window.
+  if (auto edit = application.AddMenu("Edit")) {
+    toolkit::Ignore(toolkit::UndoStack::AddMenuItems(application, edit->get()));
+  }
+}
+
+int RunDemo(toolkit::Application &application,
+            fileoperations::FolderSource &folders, const std::string &home,
+            DemoWindow::Sleep sleep, const toolkit::Say &say) {
+  // The Save and Open windows, which show no pinned folder here.
+  filechooser::FolderChooser choosers(application, folders, home);
   // Each window the demo makes, which its callbacks use until the loop ends.
   std::vector<std::unique_ptr<DemoWindow>> windows;
   return toolkit::RunApplication(
       application, "demo",
-      [&application, &sleep, &windows] {
-        // The menus are the app's own, then `Edit`, once for every window.
-        if (auto edit = application.AddMenu("Edit")) {
-          [[maybe_unused]] const auto items =
-              toolkit::UndoStack::AddMenuItems(application, edit->get());
-        }
-        auto demo = DemoWindow::Make(application, sleep);
+      [&application, &choosers, &sleep, &windows] {
+        AddDemoMenus(application);
+        auto demo = DemoWindow::Make(application, choosers, sleep);
         if (!demo) {
           return false;
         }
         windows.push_back(std::move(*demo));
         // On `reopen` it opens its window again in its initial state (desktop
         // R58); a window the toolkit refuses changes nothing and says nothing.
-        application.OnReopen([&application, &sleep, &windows] {
-          if (auto again = DemoWindow::Make(application, sleep)) {
+        application.OnReopen([&application, &choosers, &sleep, &windows] {
+          if (auto again = DemoWindow::Make(application, choosers, sleep)) {
             windows.push_back(std::move(*again));
           }
         });

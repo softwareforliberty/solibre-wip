@@ -4,12 +4,12 @@ Reads: scripts/on-commit/1-rules/lib/check-bundles.sh scripts/lib/kind-map.bash 
 diff --git a/Makefile b/Makefile
 --- a/Makefile
 +++ b/Makefile
-@@ -4745,7 +4745,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
-     DEMO_COMMAND     := demo
+@@ -4764,7 +4764,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
      DEMO_FILE        := $(BUNDLES)/$(DEMO_BUNDLE)/$(DEMO_COMMAND)
      DEMO_FILES       := $(DEMO_COMMAND):0755 manifest.kdl:0644 $(call icon_files,$(DEMO_ICONS))
--    DEMO_LINKS       := $(TOOLKIT_BUNDLE) $(LIBCXX_BUNDLE)
-+    DEMO_LINKS       := $(TOOLKIT_BUNDLE) $(FREETYPE_BUNDLE) $(LIBCXX_BUNDLE)
-     DEMO_SOURCES     := $(wildcard $(DEMO_SRC_DIR)/*.cc $(DEMO_SRC_DIR)/core/*.cc)
+     DEMO_LINKS       := $(TOOLKIT_BUNDLE) $(FILE_OPERATIONS_BUNDLE) \
+-        $(FILE_CHOOSER_BUNDLE) $(LIBCXX_BUNDLE)
++        $(FILE_CHOOSER_BUNDLE) $(FREETYPE_BUNDLE) $(LIBCXX_BUNDLE)
+     DEMO_SOURCES     := $(wildcard $(DEMO_SRC_DIR)/*.cc $(DEMO_SRC_DIR)/core/*.cc \
+         $(DEMO_SRC_DIR)/pages/*.cc)
      DEMO_OBJECTS     := $(patsubst $(DEMO_SRC_DIR)/%.cc,$(DEMO_WORK)/%.key,$(DEMO_SOURCES))
-     DEMO_CXXFLAGS    := -I$(DEMO_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include \

@@ -1,0 +1,178 @@
+#include "pages/text_page.h"
+
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+
+// jscpd:ignore-start (the pages share the toolkit headers they all use)
+#include <solibre/toolkit/column.h>
+#include <solibre/toolkit/container.h>
+#include <solibre/toolkit/error.h>
+#include <solibre/toolkit/label.h>
+#include <solibre/toolkit/link.h>
+#include <solibre/toolkit/search_field.h>
+#include <solibre/toolkit/text_area.h>
+#include <solibre/toolkit/text_field.h>
+#include <solibre/toolkit/types.h>
+// jscpd:ignore-end
+
+#include "core/demo_state.h"
+#include "demo_result.h"
+#include "pages/page_host.h"
+#include "pages/section.h"
+
+// The numbers and texts are the Text page's own, as the spec gives them.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace solibre::demo {
+namespace {
+
+using toolkit::AddTo;
+using toolkit::AlignSelf;
+using toolkit::All;
+using toolkit::Column;
+using toolkit::FirstError;
+using toolkit::Label;
+using toolkit::Length;
+using toolkit::Overflow;
+using toolkit::TextField;
+using toolkit::Wrap;
+
+constexpr int kDigitsWidth = 160;
+constexpr int kAreaHeight = 120;
+
+// The paragraph, whose Hebrew and Arabic words read right to left.
+constexpr const char *kParagraph =
+    "This window is laid out, drawn and animated by its scene worker, so it "
+    "keeps working when the app is busy. Resize it to see this text reflow.";
+constexpr const char *kBidirectional =
+    "Hebrew \xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D and Arabic "
+    "\xD9\x85\xD8\xB1\xD8\xAD\xD8\xA8\xD8\xA7 read right to left.";
+constexpr const char *kCut =
+    "A single line that is cut with an ellipsis where it does not fit the "
+    "width of the window.";
+
+// The Label section: the title font, a paragraph, a line cut with an
+// ellipsis, and the line of two scripts that read right to left.
+Result<void> AddLabels(Column &section) {
+  auto title = Label::Styled("Title font", "font.title", "text.title");
+  if (!title) {
+    return std::unexpected(title.error());
+  }
+  const auto titled = AddTo(section, std::move(*title));
+  const auto paragraph = AddParagraph(section, kParagraph);
+  const auto cut = AddParagraph(section, kCut);
+  const auto both = AddParagraph(section, kBidirectional);
+  if (const auto failed = FirstError(titled, paragraph, cut, both)) {
+    return std::unexpected(*failed);
+  }
+  return All({cut->get().SetWrap(Wrap::kNone), cut->get().SetMaxLines(1),
+              cut->get().SetOverflow(Overflow::kEllipsis)});
+}
+
+// The Link section: a link that tracks whether it was visited.
+Result<void> AddLink(Column &section) {
+  const auto link = AddTo(
+      section, std::make_unique<toolkit::Link>(
+                   "solibre.example", std::string("https://solibre.example/")));
+  if (!link) {
+    return std::unexpected(link.error());
+  }
+  link->get().SetTracksVisited(true);
+  return All(
+      {link->get().SetShrink(0), link->get().SetAlignSelf(AlignSelf::kStart)});
+}
+
+// The Text field section: a field and a caption of what was typed in it.
+Result<void> AddTextField(Column &section) {
+  const auto field = AddTo(section, std::make_unique<TextField>());
+  const auto caption = AddCaption(section, DemoState::Echo(""));
+  if (const auto failed = FirstError(field, caption)) {
+    return std::unexpected(*failed);
+  }
+  Label *const echo = &caption->get();
+  field->get().OnEdited(
+      [echo](const std::string &text) -> std::optional<std::string> {
+        [[maybe_unused]] const auto set = echo->SetText(DemoState::Echo(text));
+        return std::nullopt;
+      });
+  return field->get().SetPlaceholder("Type something");
+}
+
+// The Digits field section: a field 160 wide that keeps only digits.
+Result<void> AddDigitsField(Column &section) {
+  const auto field = AddTo(section, std::make_unique<TextField>());
+  if (!field) {
+    return std::unexpected(field.error());
+  }
+  field->get().OnEdited(
+      [](const std::string &text) -> std::optional<std::string> {
+        return DemoState::Digits(text);
+      });
+  field->get().SetFirstFocus(false);
+  return All({field->get().SetPlaceholder("Digits only"),
+              field->get().SetWidth(Length::Units(kDigitsWidth)),
+              field->get().SetAlignSelf(AlignSelf::kStart)});
+}
+
+// The Search field section: a field and a caption of what it searches.
+Result<void> AddSearchField(Column &section) {
+  const auto field = AddTo(section, std::make_unique<toolkit::SearchField>());
+  const auto caption = AddCaption(section, DemoState::Caption("Searching", ""));
+  if (const auto failed = FirstError(field, caption)) {
+    return std::unexpected(*failed);
+  }
+  field->get().SetFirstFocus(false);
+  Label *const searching = &caption->get();
+  field->get().OnEdited(
+      [searching](const std::string &text) -> std::optional<std::string> {
+        [[maybe_unused]] const auto set =
+            searching->SetText(DemoState::Caption("Searching", text));
+        return std::nullopt;
+      });
+  return {};
+}
+
+// The Text area section: an area 120 high, with two lines in it.
+Result<void> AddTextArea(PageHost &host, Column &section) {
+  const auto area =
+      AddTo(section, std::make_unique<toolkit::TextArea>(host.App()));
+  if (!area) {
+    return std::unexpected(area.error());
+  }
+  if (const auto set = area->get().SetHeight(Length::Units(kAreaHeight));
+      !set) {
+    return std::unexpected(set.error());
+  }
+  const auto text = area->get().SetText(
+      "A text area holds many lines.\nIt scrolls and edits.");
+  if (!text) {
+    return std::unexpected(text.error());
+  }
+  return {};
+}
+
+}  // namespace
+
+Result<BuiltPage> BuildTextPage(PageHost &host) {
+  auto page = PageBuilder::Make("Text");
+  if (!page) {
+    return std::unexpected(page.error());
+  }
+  if (const auto built = All({InSection(*page, "Label", AddLabels),
+                              InSection(*page, "Link", AddLink),
+                              InSection(*page, "Text field", AddTextField),
+                              InSection(*page, "Digits field", AddDigitsField),
+                              InSection(*page, "Search field", AddSearchField),
+                              InSection(*page, "Text area",
+                                        [&host](Column &section) {
+                                          return AddTextArea(host, section);
+                                        })});
+      !built) {
+    return std::unexpected(built.error());
+  }
+  return page->Finish();
+}
+
+}  // namespace solibre::demo
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

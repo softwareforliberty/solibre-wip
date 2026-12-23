@@ -14,6 +14,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include "../../../../../tests/support/check.h"
@@ -470,6 +471,28 @@ void TestTheListIsOneTabStopOnTheSelectedRow() {
   Expect(tree.TabStopIs("Sidebar"));
 }
 
+// Covers: toolkit-showcase R4: the worker refuses a box whose Tab stop it does
+// not hold yet, so the node message of the stop comes before the box names it.
+void TestTheTabStopIsAddedBeforeTheBoxNamesIt() {
+  Tree tree;
+
+  Expect(tree.harness.Run() == 1);
+
+  const std::int32_t stop = static_cast<std::int32_t>(tree.Node("Text"));
+  bool added = false;
+  bool named_before_added = false;
+  for (const auto &message : tree.harness.Platform().Sent()) {
+    if (const auto *add = std::get_if<app::NodeAdd>(&message)) {
+      added = added || static_cast<std::int32_t>(add->node) == stop;
+    } else if (const auto *box = std::get_if<app::SetBox>(&message)) {
+      named_before_added =
+          named_before_added || (box->focus_stop == stop && !added);
+    }
+  }
+  Expect(added);
+  Expect(!named_before_added);
+}
+
 void TestTheListIsOneTabStopOnTheFirstRowWhenNoneIsSelected() {
   Tree tree;
 
@@ -583,6 +606,7 @@ int main() {
   TestASearchThatMatchesNothingShowsNoMatches();
   TestEmptySearchTextShowsTheRowsAgainWithTheExpansionTheyHad();
   TestTheListIsOneTabStopOnTheSelectedRow();
+  TestTheTabStopIsAddedBeforeTheBoxNamesIt();
   TestTheListIsOneTabStopOnTheFirstRowWhenNoneIsSelected();
   TestDownAndUpSelectTheNextAndPreviousRowAndMoveTheFocus();
   TestHomeAndEndSelectTheFirstAndLastRowAndTheEndsStop();

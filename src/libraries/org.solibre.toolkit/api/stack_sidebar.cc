@@ -231,6 +231,8 @@ StackSidebar::State::State(StackSidebar &owner_in, Application &application_in,
   Ignore(detail::edit::SetFill(owner->Node().State(), kPaneFill));
   auto search_field = std::make_unique<SearchField>();
   Ignore(search_field->SetWidth(Length::Auto()));
+  // The sidebar's search never takes the window's first focus from its page.
+  search_field->SetFirstFocus(false);
   search_field->OnEdited(
       [this](const std::string &text) -> std::optional<std::string> {
         list->SetSearchText(text);

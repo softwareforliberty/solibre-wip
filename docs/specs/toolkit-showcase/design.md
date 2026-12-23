@@ -364,7 +364,7 @@ The spike builds these, each to a passing test or a finding:
     coverage test); `demo_state` gains the fruit checkboxes' rule
     (`All fruit` mixed, its click ticking or clearing all), the size,
     color, answer and chooser captions.
-  - `icons/`: the eight page SVGs (R26); `manifest.kdl` as R28's window.
+  - `icons/`: the eight page SVGs, `about.svg` and `placeholder.svg` (R26); `manifest.kdl` as R28's window.
 - **Entry points:** `run_demo.h` for `main.cc`; `demo_window.h` and the
   `core/` headers for the demo's tests; `pages/` is named by
   `demo_window` and the demo's tests alone.
@@ -373,7 +373,7 @@ The spike builds these, each to a passing test or a finding:
 
 - **Job:** R26, R27, R41, R43, Q1.
 - **Interface:** the toolkit's new sources and `toolkit.map`; `DEMO_ICONS`
-  gains the eight pages, `ICONS_ICONS` the five; the demo's `_LINKS` gain
+  gains R26's ten, `ICONS_ICONS` the five; the demo's `_LINKS` gain
   file-chooser and file-operations, both manifests naming
   `org.solibre.demo`; the demo's `pages/` in its sources and test kinds;
   `update-references` runs the new cases.
@@ -599,4 +599,5 @@ code it covers; the earlier rules stand.
 | 2026-12-22 | Drawing and themes, Smoke test | `field.border.focus` joins `focus.ring` on the `focus` token, the one source of every focus color; focused references in every window retaken | Spike review (spec-reviewer 14): the user chose a system-wide orange ring from one place |
 | 2026-12-23 | Approach, Toolkit (`sidebar_list.h`, `select.h`) | A parent row is a row of an arrow button beside its row button; `SidebarListCore` and `SelectCore` are exported in `solibre::toolkit`, their row and key calls private to friends; `RowIcon` holds a variant. The spike's other departures (tooltip as frame nodes, keyword coverage test, per-widget focus counting) revert to this design | Spike review (architecture-reviewer 7 and 9, project-docs-reviewer 2): `kControlUnderButton`; `toolkit.map` hides `detail::*`; ADR 0023 |
 | 2026-12-23 | Approach, Toolkit (`stack_sidebar`) | The full list and the compact strip render from one row table with one page-row lookup; `Attach` takes the `Application` as well | Spike review (architecture-reviewer 2): two derivations drifted, the user's full/compact mismatch |
+| 2026-12-22 | Demo (`icons/`), Build | `about` and `placeholder` icons | Spike review (spec-reviewer 17): R26 |
 | 2026-12-23 | State and concurrency | The stack sidebar registers its watchers after `Attach` places it and clears them in its destructor; the split view clears its panes before its content | Spike review (resource-leak-reviewer 2): a failed `Attach` left watchers on freed memory |

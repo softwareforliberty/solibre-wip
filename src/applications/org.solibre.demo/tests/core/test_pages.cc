@@ -1,0 +1,89 @@
+// Covers: toolkit-showcase R28, R30
+//
+// The demo's table of pages: eight pages in the spec's order, each with its
+// header and icon, and its sections with the class names a search finds.
+#include "core/pages.h"
+
+#include <string>
+#include <vector>
+
+#include "../../../../../tests/support/check.h"
+#include "../../../../../tests/support/cxx/expect.h"
+
+namespace {
+
+using solibre::demo::DemoPages;
+using solibre::demo::PageSpec;
+using solibre::testing::Expect;
+
+// The titles of `pages` that `pick` gives, in order.
+template <typename Pick>
+std::vector<std::string> Titles(const std::vector<PageSpec> &pages, Pick pick) {
+  std::vector<std::string> titles;
+  titles.reserve(pages.size());
+  for (const PageSpec &page : pages) {
+    titles.push_back(pick(page));
+  }
+  return titles;
+}
+
+// Covers: toolkit-showcase R28
+void TestThePagesAreTheSpecsEightInOrder() {
+  const std::vector<std::string> expected{
+      "Text",   "Controls",     "Collections",       "Icons & images",
+      "Layout", "Window parts", "Windows & dialogs", "Behavior"};
+
+  Expect(Titles(DemoPages(), [](const PageSpec &page) { return page.title; }) ==
+         expected);
+}
+
+// Covers: toolkit-showcase R28
+void TestTheHeadersGroupWidgetsStructureAndToolkit() {
+  const std::vector<std::string> expected{"Widgets",   "Widgets",   "Widgets",
+                                          "Widgets",   "Structure", "Structure",
+                                          "Structure", "Toolkit"};
+
+  Expect(Titles(DemoPages(),
+                [](const PageSpec &page) { return page.header; }) == expected);
+}
+
+// Covers: toolkit-showcase R26
+void TestEachPageHasTheIconOfItsName() {
+  const std::vector<std::string> expected{"text",    "controls", "collections",
+                                          "icons",   "layout",   "window-parts",
+                                          "windows", "behavior"};
+
+  Expect(Titles(DemoPages(), [](const PageSpec &page) { return page.icon; }) ==
+         expected);
+}
+
+// Covers: toolkit-showcase R30
+void TestEachSectionIsAChildRowKeyedByTheClassesItShows() {
+  const auto &pages = DemoPages();
+  const std::vector<std::string> controls{
+      "Button", "Switch",      "Checkbox",     "Radio group",
+      "Select", "Pop-up menu", "Progress bar", "Tooltip"};
+
+  std::vector<std::string> titles;
+  for (const auto &section : pages.at(1).sections) {
+    titles.push_back(section.title);
+  }
+  Expect(titles == controls);
+  // A search of `Switch` or `RadioGroup` finds its child under `Controls`.
+  Expect(pages.at(1).sections.at(1).keywords ==
+         std::vector<std::string>{"Switch"});
+  Expect(pages.at(1).sections.at(3).keywords ==
+         std::vector<std::string>{"RadioGroup"});
+  // The sidebar section names the four parts the demo's window holds.
+  Expect(pages.at(5).sections.at(4).keywords.size() == 4);
+}
+
+}  // namespace
+
+int main() {
+  TestThePagesAreTheSpecsEightInOrder();
+  TestTheHeadersGroupWidgetsStructureAndToolkit();
+  TestEachPageHasTheIconOfItsName();
+  TestEachSectionIsAChildRowKeyedByTheClassesItShows();
+  return check_status();
+}

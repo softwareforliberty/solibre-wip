@@ -588,6 +588,9 @@ finding:
   and `Parts` as spec Demo window; the inspector a `PanelWindow`; the
   options window; `Count` registering `Count`; the `Edit` menu from
   `AddMenuItems`; `core/demo_state` gains the answer and search texts.
+  Now: toolkit-showcase Demo (`pages/`, `core/pages`): the window is a split
+  view of a stack sidebar and eight pages, one file each, and `core/demo_state`
+  holds the count and the fruit.
 
 ### System Settings: `<SS>/`
 

@@ -1,190 +1,106 @@
 #include "demo_window.h"
 
-#include <chrono>
-#include <cstdint>
+#include <cstddef>
 #include <expected>
-#include <functional>
-#include <initializer_list>
 #include <memory>
-#include <optional>
-#include <string>
 #include <utility>
+#include <vector>
 
-// jscpd:ignore-start (the demo names the toolkit headers it uses; toolkit.h
-// lists all)
+// jscpd:ignore-start (the demo names the toolkit headers it uses)
 #include <solibre/toolkit/application.h>
-#include <solibre/toolkit/button.h>
-#include <solibre/toolkit/column.h>
-#include <solibre/toolkit/container.h>
 #include <solibre/toolkit/error.h>
-#include <solibre/toolkit/label.h>
-#include <solibre/toolkit/list.h>
-#include <solibre/toolkit/progress_bar.h>
-#include <solibre/toolkit/row.h>
-#include <solibre/toolkit/tab_view.h>
-#include <solibre/toolkit/text_field.h>
+#include <solibre/toolkit/file_chooser.h>
+#include <solibre/toolkit/page_stack.h>
+#include <solibre/toolkit/scroll_view.h>
+#include <solibre/toolkit/sidebar_list.h>
+#include <solibre/toolkit/split_view.h>
+#include <solibre/toolkit/stack_sidebar.h>
 #include <solibre/toolkit/types.h>
-#include <solibre/toolkit/undo_stack.h>
 #include <solibre/toolkit/widget.h>
+#include <solibre/toolkit/window.h>
 // jscpd:ignore-end
 
-#include "core/demo_state.h"
+#include "core/pages.h"
 #include "demo_result.h"
-#include "parts_page.h"
+#include "pages/behavior_page.h"
+#include "pages/collections_page.h"
+#include "pages/controls_page.h"
+#include "pages/icons_page.h"
+#include "pages/layout_page.h"
+#include "pages/page_host.h"
+#include "pages/section.h"
+#include "pages/text_page.h"
+#include "pages/window_parts_page.h"
+#include "pages/windows_page.h"
 
-// The numbers and texts are the demo window's own, as the spec gives them, in
-// logical units.
+// The numbers are the demo window's own, as the spec gives them.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace solibre::demo {
 namespace {
 
-using toolkit::Align;
-using toolkit::Button;
-using toolkit::Column;
-using toolkit::Container;
-using toolkit::Error;
-using toolkit::Label;
-using toolkit::Length;
-using toolkit::List;
-using toolkit::Metric;
-using toolkit::Overflow;
-using toolkit::ProgressBar;
-using toolkit::Row;
-using toolkit::Size;
-using toolkit::TextField;
-using toolkit::Widget;
-using toolkit::Wrap;
+constexpr toolkit::Size kWindowSize{900, 640};
+constexpr toolkit::Size kWindowMinimum{360, 480};
+constexpr int kNarrow = 520;
+constexpr int kWide = 720;
 
-using toolkit::AddTo;
-using toolkit::All;
-using toolkit::FirstError;
-
-constexpr Size kWindowSize{560, 640};
-constexpr Size kWindowMinimum{360, 480};
-constexpr int kFieldWidth = 160;
-constexpr int kProgressHeight = 6;
-constexpr int kRowHeight = 28;
-constexpr int kRowCount = 1000;
-constexpr std::chrono::seconds kFreeze{10};
-constexpr const char *kFreezeLabel = "Freeze for 10 seconds";
-
-// The text of the paragraph, whose Hebrew and Arabic words read right to left.
-constexpr const char *kParagraph =
-    "This window is laid out, drawn and animated by its scene worker, so it "
-    "keeps working when the app is busy. Resize it to see this text reflow. "
-    "Hebrew \xD7\xA9\xD7\x9C\xD7\x95\xD7\x9D and Arabic "
-    "\xD9\x85\xD8\xB1\xD8\xAD\xD8\xA8\xD8\xA7 read right to left.";
-
-std::string ClicksText(int count) { return "Clicks: " + std::to_string(count); }
-
-// The heading and the paragraph under it.
-Result<void> AddHeadings(Container &root) {
-  const auto heading = AddTo(root, std::make_unique<Label>("Toolkit demo"));
-  const auto paragraph = AddTo(root, std::make_unique<Label>(kParagraph));
-  if (const auto failed = FirstError(heading, paragraph)) {
-    return std::unexpected(*failed);
+// Builds the page at `index` of the table.
+Result<BuiltPage> BuildPage(std::size_t index,
+                            const std::shared_ptr<PageHost> &host,
+                            toolkit::FileChoosers &choosers) {
+  switch (index) {
+    case 0:
+      return BuildTextPage(*host);
+    case 1:
+      return BuildControlsPage(host);
+    case 2:
+      return BuildCollectionsPage(*host);
+    case 3:
+      return BuildIconsPage(*host);
+    case 4:
+      return BuildLayoutPage(*host);
+    case 5:
+      return BuildWindowPartsPage(host);
+    case 6:
+      return BuildWindowsPage(host, choosers);
+    default:
+      return BuildBehaviorPage(host);
   }
-  return All({heading->get().SetFont("font.title"),
-              heading->get().SetColour("text.title"),
-              paragraph->get().SetColour("text.secondary"),
-              paragraph->get().SetWrap(Wrap::kWords)});
 }
 
-// The field and its echo, then the digits field.
-Result<void> AddInputs(Container &root) {
-  const auto field = AddTo(root, std::make_unique<TextField>());
-  const auto echo = AddTo(root, std::make_unique<Label>(DemoState::Echo("")));
-  const auto digits = AddTo(root, std::make_unique<TextField>());
-  if (const auto failed = FirstError(field, echo, digits)) {
-    return std::unexpected(*failed);
+// The sidebar's row for page `index` of the table, with a child row for each
+// of its sections, which scrolls the page `view` to the section's heading.
+toolkit::SidebarPage SidebarPageOf(const PageSpec &spec, BuiltPage &built,
+                                   toolkit::ScrollView &view) {
+  toolkit::SidebarPage page{.title = spec.title,
+                            .icon = toolkit::RowIcon::Bundle(spec.icon),
+                            .header = spec.header,
+                            .keywords = {},
+                            .children = {}};
+  page.children.reserve(spec.sections.size());
+  for (std::size_t at = 0; at < spec.sections.size(); ++at) {
+    const SectionSpec &section = spec.sections.at(at);
+    page.children.push_back(toolkit::SidebarSection{
+        section.title, section.keywords, view, *built.targets.at(at)});
   }
-  Label *const echo_label = &echo->get();
-  field->get().OnEdited(
-      [echo_label](const std::string &text) -> std::optional<std::string> {
-        [[maybe_unused]] const auto set =
-            echo_label->SetText(DemoState::Echo(text));
-        return std::nullopt;
-      });
-  // The edit becomes the digits it holds: the field is set to them, which the
-  // toolkit sends with the edit's serial.
-  digits->get().OnEdited(
-      [](const std::string &text) -> std::optional<std::string> {
-        return DemoState::Digits(text);
-      });
-  return All({field->get().SetPlaceholder("Type something"),
-              echo_label->SetColour("text.secondary"),
-              echo_label->SetMaxLines(1),
-              echo_label->SetOverflow(Overflow::kEllipsis),
-              digits->get().SetPlaceholder("Digits only"),
-              digits->get().SetWidth(Length::Units(kFieldWidth))});
-}
-
-// The row of the count button, its count and a button that is disabled; the
-// button's handler is `on_count`, and the label of the count is `clicks`.
-Result<void> AddButtons(Container &root, const DemoState &state,
-                        std::function<void()> on_count, Label *&clicks) {
-  const auto row = AddTo(root, std::make_unique<Row>());
-  if (!row) {
-    return std::unexpected(row.error());
-  }
-  Row &buttons = row->get();
-  const auto count = AddTo(buttons, std::make_unique<Button>("Count"));
-  const auto shown =
-      AddTo(buttons, std::make_unique<Label>(ClicksText(state.Count())));
-  const auto disabled = AddTo(buttons, std::make_unique<Button>("Disabled"));
-  if (const auto failed = FirstError(count, shown, disabled)) {
-    return std::unexpected(*failed);
-  }
-  clicks = &shown->get();
-  count->get().OnClicked(std::move(on_count));
-  return All({buttons.SetGap(Metric::Role("card.gap")),
-              buttons.SetAlign(Align::kCentre), count->get().SetShrink(0),
-              shown->get().SetShrink(0), disabled->get().SetShrink(0),
-              disabled->get().SetEnabled(false)});
-}
-
-// The row of the button that blocks the event loop.
-Result<void> AddFreeze(Container &root, const DemoWindow::Sleep &sleep) {
-  const auto row = AddTo(root, std::make_unique<Row>());
-  if (!row) {
-    return std::unexpected(row.error());
-  }
-  const auto freeze = AddTo(row->get(), std::make_unique<Button>(kFreezeLabel));
-  if (!freeze) {
-    return std::unexpected(freeze.error());
-  }
-  freeze->get().OnClicked([sleep] { sleep(kFreeze); });
-  return freeze->get().SetShrink(0);
-}
-
-// The progress bar, and the list of a thousand rows that takes the rest.
-Result<void> AddProgressAndList(Container &root) {
-  const auto progress = AddTo(root, std::make_unique<ProgressBar>());
-  const auto list = AddTo(root, std::make_unique<List>());
-  if (const auto failed = FirstError(progress, list)) {
-    return std::unexpected(*failed);
-  }
-  list->get().SetRowBuilder([](std::uint32_t row) -> std::unique_ptr<Widget> {
-    return std::make_unique<Label>("Row " + std::to_string(row + 1));
-  });
-  return All({progress->get().SetHeight(Length::Units(kProgressHeight)),
-              list->get().SetRowCount(kRowCount),
-              list->get().SetRowHeight(kRowHeight), list->get().SetGrow(1)});
+  return page;
 }
 
 }  // namespace
 
-std::expected<std::unique_ptr<DemoWindow>, Error> DemoWindow::Make(
-    toolkit::Application &application, Sleep sleep) {
+std::expected<std::unique_ptr<DemoWindow>, toolkit::Error> DemoWindow::Make(
+    toolkit::Application &application, toolkit::FileChoosers &choosers,
+    Sleep sleep) {
   // The constructor is private, so make_unique cannot call it.
-  std::unique_ptr<DemoWindow> demo(new DemoWindow(std::move(sleep)));
-  if (const auto built = demo->Build(application); !built) {
+  std::unique_ptr<DemoWindow> demo(new DemoWindow());
+  if (const auto built = demo->Build(application, choosers, std::move(sleep));
+      !built) {
     return std::unexpected(built.error());
   }
   return demo;
 }
 
-Result<void> DemoWindow::Build(toolkit::Application &application) {
+Result<void> DemoWindow::Build(toolkit::Application &application,
+                               toolkit::FileChoosers &choosers, Sleep sleep) {
   const auto made = application.CreateWindow("Toolkit Demo", kWindowSize,
                                              {.minimum = kWindowMinimum});
   if (!made) {
@@ -193,57 +109,89 @@ Result<void> DemoWindow::Build(toolkit::Application &application) {
   window_ = &made->get();
   // The window's own stack, which its fields join before they are made.
   static_cast<void>(window_->UndoStack());
-  const auto content =
-      window_->SetContent(std::make_unique<toolkit::TabView>());
-  if (!content) {
-    return std::unexpected(content.error());
+  host_ = std::make_shared<PageHost>(application, *window_, std::move(sleep));
+  const auto split =
+      window_->SetContent(std::make_unique<toolkit::SplitView>());
+  if (!split) {
+    return std::unexpected(split.error());
   }
-  toolkit::TabView &tabs = content->get();
-  const auto basics = tabs.AddTab("Basics", std::make_unique<Column>());
-  if (!basics) {
-    return std::unexpected(basics.error());
+  content_ = &split->get();
+  const auto stack =
+      split->get().SetContent(std::make_unique<toolkit::PageStack>());
+  if (!stack) {
+    return std::unexpected(stack.error());
   }
-  if (const auto built = BuildBasics(basics->get()); !built) {
-    return built;
+  stack_ = &stack->get();
+  if (const auto set = toolkit::All(
+          {stack->get().SetGrow(1),
+           stack->get().SetAlignSelf(toolkit::AlignSelf::kStretch)});
+      !set) {
+    return std::unexpected(set.error());
   }
-  auto parts = PartsPage::Add(application, *window_, tabs, state_);
-  if (!parts) {
-    return std::unexpected(parts.error());
+  const std::vector<PageSpec> &table = DemoPages();
+  std::vector<BuiltPage> built;
+  std::vector<toolkit::ScrollView *> views;
+  built.reserve(table.size());
+  for (std::size_t index = 0; index < table.size(); ++index) {
+    auto page = BuildPage(index, host_, choosers);
+    if (!page) {
+      return std::unexpected(page.error());
+    }
+    const auto added = stack->get().AddPage(std::move(page->view));
+    if (!added) {
+      return std::unexpected(added.error());
+    }
+    pages_.push_back(&added->get());
+    views.push_back(&added->get());
+    built.push_back(std::move(*page));
   }
-  parts_ = std::move(*parts);
+  return AttachSidebar(application, split->get(), stack->get(), built, views);
+}
+
+Result<void> DemoWindow::AttachSidebar(
+    toolkit::Application &application, toolkit::SplitView &split,
+    toolkit::PageStack &stack, std::vector<BuiltPage> &built,
+    const std::vector<toolkit::ScrollView *> &views) {
+  const auto sidebar = toolkit::StackSidebar::Attach(application, split, stack);
+  if (!sidebar) {
+    return std::unexpected(sidebar.error());
+  }
+  const std::vector<PageSpec> &table = DemoPages();
+  for (std::size_t index = 0; index < table.size(); ++index) {
+    if (const auto set = sidebar->get().SetPage(
+            index,
+            SidebarPageOf(table.at(index), built.at(index), *views.at(index)));
+        !set) {
+      return std::unexpected(set.error());
+    }
+  }
+  toolkit::Application *const app = &application;
+  sidebar->get().SetSearch(true);
+  if (const auto set = toolkit::All(
+          {sidebar->get().AddFooterAction(
+               "About", toolkit::RowIcon::Bundle("about"),
+               [app] { toolkit::Ignore(app->ShowAbout()); }),
+           sidebar->get().SetMode(toolkit::SidebarMode::Auto(kNarrow, kWide))});
+      !set) {
+    return std::unexpected(set.error());
+  }
+  host_->SetSidebar(&sidebar->get());
+  const std::shared_ptr<PageHost> host = host_;
+  window_->OnClose([host] {
+    host->Closed();
+    return true;
+  });
   return {};
 }
 
-// The `Basics` tab: the card the demo's window was before it had tabs.
-Result<void> DemoWindow::BuildBasics(Column &root) {
-  if (const auto styled = All({root.SetFill("card.fill"), root.SetGrow(1),
-                               root.SetPadding(Metric::Role("card.padding")),
-                               root.SetGap(Metric::Role("card.gap")),
-                               root.SetAlign(Align::kStretch)});
-      !styled) {
-    return styled;
-  }
-  return All(
-      {AddHeadings(root), AddInputs(root),
-       AddButtons(
-           root, state_, [this] { ChangeCount(state_.Count() + 1); }, clicks_),
-       AddFreeze(root, sleep_), AddProgressAndList(root)});
+const toolkit::Widget &DemoWindow::Content() const { return *content_; }
+
+const toolkit::Widget *DemoWindow::Page(std::size_t index) const {
+  return index < pages_.size() ? pages_.at(index) : nullptr;
 }
 
-void DemoWindow::ChangeCount(int to) {
-  const int before = state_.Count();
-  const auto kept = window_->UndoStack().Register("Count", [this, before] {
-    ChangeCount(before);
-    return toolkit::UndoResult::kChanged;
-  });
-  if (!kept) {
-    return;
-  }
-  state_.SetCount(to);
-  [[maybe_unused]] const auto set = clicks_->SetText(ClicksText(to));
-  if (parts_) {
-    parts_->CountChanged();
-  }
+Result<void> DemoWindow::ShowPage(std::size_t index) {
+  return stack_->SetShown(index);
 }
 
 }  // namespace solibre::demo
