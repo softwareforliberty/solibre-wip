@@ -102,10 +102,10 @@ Result<void> AddColumn(Column &section) {
   return AddSwatches(column->get(), {"Above", "Below"});
 }
 
-// The Box section: a swatch with all four of its parts.
+// The Box section: a swatch with all four of its parts. A box places its child
+// at its own width, so the text is short enough for the least window.
 Result<void> AddBox(Column &section) {
-  return AddSwatches(section,
-                     {"A box with a fill, a border, a radius and padding"});
+  return AddSwatches(section, {"Fill, border, radius, padding"});
 }
 
 // The Separator section: a vertical rule between two labels.
