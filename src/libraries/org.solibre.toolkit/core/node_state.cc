@@ -317,7 +317,7 @@ Result NodeState::AddMotion(MotionMessage message) {
 }
 
 void NodeState::RequestFocus() {
-  if (window_ != nullptr && kind_ == Kind::kField) {
+  if (window_ != nullptr && (kind_ == Kind::kField || kind_ == Kind::kButton)) {
     window_->RequestFocus(*this);
   }
 }

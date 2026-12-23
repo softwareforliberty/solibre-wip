@@ -66,6 +66,9 @@ using Result = std::expected<void, Error>;
 /// Sets whether the worker reports a box's size as `box-sized`
 /// (toolkit-showcase R21).
 [[nodiscard]] Result SetReportSize(NodeState &node, bool report);
+/// Sets the control inside a box that is the box's one Tab stop, or none
+/// (toolkit-showcase R4). `kOutOfRange` for a node that is not under the box.
+[[nodiscard]] Result SetFocusStop(NodeState &node, const NodeState *stop);
 /// What a divider shows: its `pane`, a sibling box of the divider, its width,
 /// its limits and whether it can be dragged (toolkit-showcase R9).
 struct DividerShape {

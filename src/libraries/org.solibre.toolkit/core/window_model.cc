@@ -753,6 +753,9 @@ void DescribeInput(std::uint32_t window, const NodeState &node, bool stacked,
       TakeFlex(set, p);
       set.hidden = p.hidden;
       set.report_size = p.report_size;
+      set.focus_stop = p.focus_stop != nullptr
+                           ? static_cast<std::int32_t>(p.focus_stop->Id())
+                           : -1;
       out.push_back({std::move(set), nullptr});
       break;
     }

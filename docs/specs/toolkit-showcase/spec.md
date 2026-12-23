@@ -419,7 +419,7 @@ each.
 | Part | Look |
 | --- | --- |
 | Sidebar list row | as Files' sidebar buttons draw today: 28 high, radius 6, padding 0 8, icon 16 and gap 8, title in `font.body` ending in an ellipsis |
-| Header | 28 high, padding 12 8 4, its title in `font.window-title`, `text.secondary` |
+| Header | 28 high, padding 12 8 4, its title in `font.window.title`, `text.secondary` |
 | Compact row | 40 × 32, its icon centered; the strip padding 4 |
 | Footer | a separator, then the footer rows, padding 8 |
 | Tooltip | `font.menu`, `menu.text` on `menu.fill`, 1-unit `menu.border`, radius 4, padding 4 8; placed as R47 says, or for a compact row its leading edge 4 units right of the strip, centered on the row |
@@ -627,3 +627,4 @@ None.
 | 2026-12-22 | Stock widgets | The theme gains the new tokens `focus` and `clear`; roles map to a token, not only an existing one | Spec review 5 (spec-reviewer 1): the text said every role maps to an existing token while adding two |
 | 2026-12-22 | Stock widgets | A disabled selected radio option shows its dot and border in `disabled`; a disabled select draws as a disabled button does | Spec review 5 (spec-reviewer 2): the disabled radio's look was unstated though `controls 2` captures it |
 | 2026-12-22 | R45 | Each spec whose Smoke test reference the design retakes for the focus color, such as text-editor's or spreadsheet's, gains a Now line | Spec review 5 (project-docs-reviewer 1): those specs' focused references could change with no Now line |
+| 2026-12-23 | Stock widgets (Header) | The header's font role is `font.window.title` | Spike review (spec-reviewer 21): `window-title` is the font's name, not its role |

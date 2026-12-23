@@ -392,6 +392,22 @@ void TestOnlyAFieldInAWindowAsksItForTheFocus() {
   Expect(window.model.Dirty());
 }
 
+// Covers: toolkit-showcase R4: a button moves the focus when a key moves a
+// sidebar list's ring onto it.
+void TestAButtonInAWindowAsksItForTheFocusToo() {
+  NodeState free(Kind::kButton, Properties{}, nullptr);
+  free.RequestFocus();
+
+  Window window;
+  Node text = Add(window.model.Root(), Kind::kText);
+  Node button = Add(window.model.Root(), Kind::kButton);
+  window.Settle();
+  text->RequestFocus();
+  Expect(!window.model.Dirty());
+  button->RequestFocus();
+  Expect(window.model.Dirty());
+}
+
 // Covers: files-app R38: a scroll to a row of the list asks its window, and a
 // row past the list's end is refused.
 void TestAScrollToARowAsksTheWindowAndOneBeyondTheListIsRefused() {
@@ -420,6 +436,7 @@ void TestSettingTheFocusSaysWhetherItChanged() {
 }  // namespace
 
 int main() {
+  TestAButtonInAWindowAsksItForTheFocusToo();
   TestAFieldsTextAndPlaceholderAndALabelAreHeldToTheirLimitsExactly();
   TestTheBytesOfTextANodeHoldsDependOnItsKind();
   TestAChildGoesLastOrBeforeAChildOfTheSameParent();

@@ -311,6 +311,9 @@ desktop and later GUI tasks, and the developer through `make run` and
   (Shift with an arrow excepted), printable text, BackSpace, Delete, F2 and
   Escape are taken; on the fields of an open grid edit, Enter, Shift+Enter,
   Tab, Shift+Tab, Escape, Up and Down are taken, and go to the grid's editor.
+  Now: toolkit-showcase R4, R24: on a focused checkbox, radio group, sidebar
+  list or select, the keys those widgets take (Space, the arrows, Home and
+  End) are taken too, and go to that widget.
 - **R27:** Every node's `role` is one of [Accessibility roles](#accessibility-roles)
   or empty; another is a protocol error. The toolkit sets every widget's
   role and its label as that table says.

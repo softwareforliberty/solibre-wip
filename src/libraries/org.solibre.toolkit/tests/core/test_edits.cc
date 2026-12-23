@@ -26,6 +26,7 @@ using solibre::toolkit::detail::edit::FillParent;
 using solibre::toolkit::detail::edit::ReplaceChild;
 using solibre::toolkit::detail::edit::SetAreaText;
 using solibre::toolkit::detail::edit::SetDivider;
+using solibre::toolkit::detail::edit::SetFocusStop;
 using solibre::toolkit::detail::edit::SetReportSize;
 using solibre::toolkit::testing::FakeTextMemory;
 using Kind = scene::Kind;
@@ -132,6 +133,36 @@ void TestABoxReportsItsSizeOnlyWhenAskedTo() {
   Expect(box.Props().report_size);
 }
 
+// Covers: toolkit-showcase R4
+void TestABoxKeepsTheControlInsideItThatIsItsTabStop() {
+  NodeState box(Kind::kBox, Properties{}, nullptr);
+  const auto row = MakeNode(Kind::kBox);
+  const auto button = MakeNode(Kind::kButton);
+  Expect(box.Adopt(*row).has_value());
+  Expect(row->Adopt(*button).has_value());
+  Expect(box.Props().focus_stop == nullptr);
+
+  Expect(SetFocusStop(box, button.get()).has_value());
+  Expect(box.Props().focus_stop == button.get());
+  Expect(SetFocusStop(box, nullptr).has_value());
+  Expect(box.Props().focus_stop == nullptr);
+}
+
+// Covers: toolkit-showcase R4
+void TestATabStopOutsideTheBoxIsRefusedAndChangesNothing() {
+  NodeState box(Kind::kBox, Properties{}, nullptr);
+  const auto inside = MakeNode(Kind::kButton);
+  const auto outside = MakeNode(Kind::kButton);
+  Expect(box.Adopt(*inside).has_value());
+  Expect(SetFocusStop(box, inside.get()).has_value());
+
+  const auto refused = SetFocusStop(box, outside.get());
+  Expect(!refused.has_value() && refused.error() == Error::kOutOfRange);
+  const auto itself = SetFocusStop(box, &box);
+  Expect(!itself.has_value() && itself.error() == Error::kOutOfRange);
+  Expect(box.Props().focus_stop == inside.get());
+}
+
 // Covers: text-editor R12
 void TestTextSetInANodeThatIsNotATextAreaIsOutOfRange() {
   NodeState box(Kind::kBox, Properties{}, nullptr);
@@ -153,5 +184,7 @@ int main() {
   TestADividerKeepsItsPaneWidthLimitsAndEnabledState();
   TestADividerRefusesAPaneThatIsNotASiblingBoxAndLimitsTheWrongWayRound();
   TestABoxReportsItsSizeOnlyWhenAskedTo();
+  TestABoxKeepsTheControlInsideItThatIsItsTabStop();
+  TestATabStopOutsideTheBoxIsRefusedAndChangesNothing();
   return check_status();
 }

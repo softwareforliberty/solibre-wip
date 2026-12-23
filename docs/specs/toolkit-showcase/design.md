@@ -239,11 +239,15 @@ The spike builds these, each to a passing test or a finding:
 - **Depends on:** as now.
 - **Interface, public (new headers unless said):**
   - `sidebar_list.h`: `RowIcon` (`Stock(StockIcon)`, `Bundle(name)`, the
-    app's bundle icon); `SidebarRow<T> {title, std::optional<RowIcon>
-    icon, value, keywords, children}`, `SidebarChild<T> {title, value,
-    keywords}`; `ParentClick {kShowsPage, kOnlyExpands}`;
-    `SidebarList<T>` (a final header template over the untyped exported
-    `detail::SidebarListCore`): `SetRows(std::vector<SidebarEntry<T>>)`,
+    app's bundle icon), holding `std::variant<StockIcon, BundleIcon>`,
+    never a placeholder or an empty name (ADR 0023); `SidebarRow<T> {title,
+    std::optional<RowIcon> icon, value, keywords, children}`,
+    `SidebarChild<T> {title, value, keywords}`; `ParentClick {kShowsPage,
+    kOnlyExpands}`; `SidebarList<T>` (a final header template over the
+    untyped exported `SidebarListCore`, in `solibre::toolkit` as
+    `PopUpMenuCore` is, since `toolkit.map` hides `detail::*`; its row and
+    key calls private, reached by `SidebarList<T>` and the key taker as
+    friends): `SetRows(std::vector<SidebarEntry<T>>)`,
     an entry a header title or a row (R8: shown at the turn's end, the
     same value kept selected); `SetSelected(std::optional<T>)`, checked
     against the latest `SetRows` even before it shows,
@@ -276,8 +280,9 @@ The spike builds these, each to a passing test or a finding:
     `SetParentClick`. Its search field never takes the first focus (R31).
   - `checkbox.h`: `CheckState {kOff, kOn, kMixed}`; `Checkbox` as the spec
     gives it. `radio_group.h`: `RadioGroup`. `select.h`: `Select<T>`, a
-    final header template over the untyped exported `detail::SelectCore`
-    widget, its `Selected()` giving `std::optional<T>`.
+    final header template over the untyped exported `SelectCore` widget
+    (in `solibre::toolkit`, as `SidebarListCore` is), its `Selected()`
+    giving `std::optional<T>`.
   - `pop_up_menu.h`: `SetChecked(index, bool)`. `scroll_view.h`:
     `ScrollTo(const Widget &)`. `widget.h`:
     `SetTooltip(std::optional<std::string>)` (`std::nullopt` removes it;
@@ -587,3 +592,4 @@ code it covers; the earlier rules stand.
 | 2026-12-22 | Scene worker core (`layout`, `window_scene`) | A divider pane's width reaches the placer as an override, with no tree copy; the wheel keeps toolkit-demo R38 | Spike review (architecture-reviewer 10, performance-reviewer 1; spec-reviewer 8) |
 | 2026-12-22 | Scene rules | The radio group rule is stated once in `scene/rules` | Spike review (architecture-reviewer 12): written in the worker and the toolkit's dispatch |
 | 2026-12-22 | Drawing and themes, Smoke test | `field.border.focus` joins `focus.ring` on the `focus` token, the one source of every focus color; focused references in every window retaken | Spike review (spec-reviewer 14): the user chose a system-wide orange ring from one place |
+| 2026-12-23 | Approach, Toolkit (`sidebar_list.h`, `select.h`) | A parent row is a row of an arrow button beside its row button; `SidebarListCore` and `SelectCore` are exported in `solibre::toolkit`, their row and key calls private to friends; `RowIcon` holds a variant. The spike's other departures (tooltip as frame nodes, keyword coverage test, per-widget focus counting) revert to this design | Spike review (architecture-reviewer 7 and 9, project-docs-reviewer 2): `kControlUnderButton`; `toolkit.map` hides `detail::*`; ADR 0023 |

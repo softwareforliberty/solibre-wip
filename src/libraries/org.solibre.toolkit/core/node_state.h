@@ -79,6 +79,9 @@ struct Properties {
   /// Whether the worker reports a box's size as `box-sized`
   /// (toolkit-showcase R21).
   bool report_size = false;
+  /// The control inside a box that is the box's one Tab stop, or none
+  /// (toolkit-showcase R4).
+  const NodeState *focus_stop = nullptr;
   /// A divider's pane, a sibling box, its width and limits, and whether the
   /// user can drag it (toolkit-showcase R9).
   const NodeState *divider_pane = nullptr;
@@ -278,9 +281,10 @@ class NodeState {
   /// False when no set was outstanding.
   bool AnswerArea(std::optional<AreaRefusal> refusal);
 
-  /// Asks that the field take its window's keyboard focus at the end of the
-  /// turn, the last request of the turn winning (files-app R37). Nothing for
-  /// a node that is no field or is in no window.
+  /// Asks that the field or button take its window's keyboard focus at the
+  /// end of the turn, the last request of the turn winning (files-app R37,
+  /// toolkit-showcase R4). Nothing for a node that is neither or is in no
+  /// window.
   void RequestFocus();
 
   /// Asks that the list scroll to `row` at the end of the turn, the last

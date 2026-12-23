@@ -41,6 +41,18 @@ struct Parts {
                                                        bool hidden) {
     return edit::SetHidden(widget.Node().State(), hidden);
   }
+  /// Makes `stop`, a control inside the box `box`, the one Tab stop of the
+  /// box, or none for a null `stop`.
+  [[nodiscard]] static std::expected<void, Error> SetFocusStop(
+      const Widget &box, const Widget *stop) {
+    return edit::SetFocusStop(
+        box.Node().State(), stop == nullptr ? nullptr : &stop->Node().State());
+  }
+  /// Asks that the worker's keyboard focus go to `widget`, a button or a
+  /// field, at the end of the turn.
+  static void Focus(const Widget &widget) {
+    widget.Node().State().RequestFocus();
+  }
   /// Gives `widget`'s node the look, whatever it was.
   [[nodiscard]] static std::expected<void, Error> Style(
       const Widget &widget, const Properties &look) {

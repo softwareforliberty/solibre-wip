@@ -253,6 +253,30 @@ Result SetReportSize(NodeState &node, bool report) {
 
 namespace {
 
+// Whether `stop` is a node under `box`.
+bool IsUnder(const NodeState &box, const NodeState &stop) {
+  for (const NodeState *up = stop.Parent(); up != nullptr; up = up->Parent()) {
+    if (up == &box) {
+      return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace
+
+Result SetFocusStop(NodeState &node, const NodeState *stop) {
+  if (const auto inside = Mapped(scene::CheckFocusStop(
+          stop == nullptr ? -1 : static_cast<std::int32_t>(stop->Id()),
+          stop != nullptr && IsUnder(node, *stop)));
+      !inside) {
+    return inside;
+  }
+  return node.Edit([&](Properties &record) { record.focus_stop = stop; });
+}
+
+namespace {
+
 // Whether `pane` is a box among the children of `node`'s parent.
 bool IsSiblingBox(const NodeState &node, const NodeState *pane) {
   const NodeState *parent = node.Parent();

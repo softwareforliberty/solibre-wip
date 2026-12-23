@@ -38,6 +38,7 @@
 #include <solibre/toolkit/search_field.h>
 #include <solibre/toolkit/select.h>
 #include <solibre/toolkit/separator.h>
+#include <solibre/toolkit/sidebar_list.h>
 #include <solibre/toolkit/split_view.h>
 #include <solibre/toolkit/status_bar.h>
 #include <solibre/toolkit/stock_icon.h>
