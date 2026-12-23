@@ -69,9 +69,11 @@ struct Properties {
       display::protocol::app::ChoiceShape::kBox;
   display::protocol::app::ChoiceState choice_state =
       display::protocol::app::ChoiceState::kOff;
-  /// The node's tooltip text, and whether one was ever set, so that removing
-  /// it is told to the worker (toolkit-showcase R47).
+  /// The node's tooltip text, the node whose trailing edge it sits after or
+  /// none for below the node (R17), and whether one was ever set, so that
+  /// removing it is told to the worker (toolkit-showcase R47).
   std::string tooltip;
+  const NodeState *tooltip_beside = nullptr;
   bool tooltip_ever = false;
   /// Whether a box and all in it is hidden: drawn nowhere and taking no press
   /// or focus (R70).

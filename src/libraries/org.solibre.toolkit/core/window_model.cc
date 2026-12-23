@@ -773,6 +773,9 @@ void WindowModel::Describe(const NodeState &node,
     tip.window = id_;
     tip.node = node.Id();
     tip.text = p.tooltip;
+    tip.beside = p.tooltip_beside != nullptr
+                     ? static_cast<std::int32_t>(p.tooltip_beside->Id())
+                     : -1;
     out.push_back({std::move(tip), nullptr});
   }
 }

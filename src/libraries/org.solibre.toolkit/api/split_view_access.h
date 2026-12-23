@@ -8,6 +8,7 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <utility>
 
 #include <solibre/toolkit/error.h>
@@ -21,6 +22,33 @@ struct SplitViewAccess {
   [[nodiscard]] static std::expected<void, Error> SetContentBar(
       SplitView &split, std::unique_ptr<Widget> bar) {
     return split.SetContentBar(std::move(bar));
+  }
+  /// Shows the strip above the content pane, or hides it, whatever it holds.
+  static void ShowContentBar(SplitView &split, bool shown) {
+    split.ShowContentBar(shown);
+  }
+  /// Puts `sidebar` in the sidebar pane, which `SetSidebar` refuses once a
+  /// stack sidebar is attached.
+  [[nodiscard]] static std::expected<std::reference_wrapper<Widget>, Error>
+  PlaceSidebar(SplitView &split, std::unique_ptr<Widget> sidebar) {
+    return split.PlaceSidebar(std::move(sidebar));
+  }
+  /// Whether a stack sidebar is attached.
+  [[nodiscard]] static bool IsAttached(const SplitView &split) {
+    return split.attached_;
+  }
+  /// Marks that a stack sidebar is attached: the app's `SetSidebar` and
+  /// `SetCollapsed` are refused from then on.
+  static void MarkAttached(SplitView &split) { split.MarkAttached(); }
+  /// Collapses the pane or expands it, which `SetCollapsed` refuses once a
+  /// stack sidebar is attached.
+  static void Collapse(SplitView &split, bool collapsed) {
+    split.Collapse(collapsed);
+  }
+  /// Shows the pane at `width` units with its divider held there; its own
+  /// width again for none.
+  static void FixPaneWidth(SplitView &split, std::optional<int> width) {
+    split.FixPaneWidth(width);
   }
   /// Sets whether the user can drag the divider.
   static void SetDividerEnabled(SplitView &split, bool enabled) {

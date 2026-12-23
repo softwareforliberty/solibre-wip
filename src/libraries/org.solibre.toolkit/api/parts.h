@@ -5,6 +5,7 @@
 #define SOLIBRE_TOOLKIT_API_PARTS_H_
 
 #include <expected>
+#include <string>
 
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/widget.h>
@@ -52,6 +53,15 @@ struct Parts {
   /// field, at the end of the turn.
   static void Focus(const Widget &widget) {
     widget.Node().State().RequestFocus();
+  }
+  /// Sets `widget`'s tooltip, which a null `beside` shows below `widget` and
+  /// a widget of the same window shows after that widget's trailing edge.
+  [[nodiscard]] static std::expected<void, Error> Tooltip(
+      const Widget &widget, const std::string &text,
+      const Widget *beside = nullptr) {
+    return edit::SetTooltip(
+        widget.Node().State(), text,
+        beside != nullptr ? &beside->Node().State() : nullptr);
   }
   /// Gives `widget`'s node the look, whatever it was.
   [[nodiscard]] static std::expected<void, Error> Style(

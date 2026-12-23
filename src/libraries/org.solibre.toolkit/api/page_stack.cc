@@ -69,6 +69,17 @@ std::expected<void, Error> PageStack::SetShown(std::size_t index) {
   return {};
 }
 
+std::expected<void, Error> PageStack::ShowByUser(std::size_t index) {
+  if (const auto shown = SetShown(index); !shown) {
+    return shown;
+  }
+  // A copy: the handler may set another.
+  if (const auto handler = on_shown_) {
+    handler(index);
+  }
+  return {};
+}
+
 std::size_t PageStack::Shown() const { return shown_; }
 
 std::size_t PageStack::Size() const { return pages_.size(); }

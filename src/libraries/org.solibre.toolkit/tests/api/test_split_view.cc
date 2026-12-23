@@ -11,6 +11,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -336,6 +337,101 @@ void TestAClickOnTheScrimReachesTheDismissWatcher() {
   Expect(dismissed == 1);
 }
 
+// Covers: R10: once a stack sidebar is attached the app's collapse and its
+// setting another sidebar are refused, changing nothing.
+void TestOnceAttachedTheAppsSetCollapsedAndSetSidebarAreRefused() {
+  Harness harness;
+  auto &split = WithASidebar(harness);
+  SplitViewAccess::MarkAttached(split);
+
+  Expect(Is(split.SetCollapsed(true), Error::kNotPermitted));
+  Expect(Is(split.SetSidebar(std::make_unique<Label>("Other")),
+            Error::kNotPermitted));
+  Expect(harness.Run() == 1);
+
+  Expect(TheDivider(harness).width == 200);
+  Expect(ParentOfLabel(harness, "Side") == TheDivider(harness).pane);
+}
+
+// Covers: R10, R19: the stack sidebar alone collapses and expands the pane
+// through the access, while attached.
+void TestTheAccessCollapsesAndExpandsAnAttachedPane() {
+  Harness harness;
+  auto &split = WithASidebar(harness);
+  SplitViewAccess::MarkAttached(split);
+
+  SplitViewAccess::Collapse(split, true);
+  Expect(harness.Run() == 1);
+  Expect(TheDivider(harness).width == 0 && !TheDivider(harness).enabled);
+
+  Harness again;
+  auto &expanded = WithASidebar(again);
+  SplitViewAccess::MarkAttached(expanded);
+  SplitViewAccess::Collapse(expanded, true);
+  SplitViewAccess::Collapse(expanded, false);
+  Expect(again.Run() == 1);
+  Expect(TheDivider(again).width == 200 && TheDivider(again).enabled);
+}
+
+// Covers: R9, R17: a pane held at a width shows that width, with the divider
+// held there, while the width the app set stays its own.
+void TestAFixedPaneIsShownAtItsWidthWithTheDividerHeldAndTheFullWidthStays() {
+  Harness harness;
+  auto &split = WithASidebar(harness);
+
+  SplitViewAccess::FixPaneWidth(split, 48);
+  Expect(harness.Run() == 1);
+
+  const auto divider = TheDivider(harness);
+  Expect(divider.width == 48 && divider.min == 48 && divider.max == 48);
+  Expect(!divider.enabled && divider.item.width == 1);
+  Expect(LastFor<app::SetBox>(harness.Platform(), divider.pane).item.width ==
+         48);
+  Expect(split.SidebarWidth() == 200);
+
+  Harness freed;
+  auto &released = WithASidebar(freed);
+  SplitViewAccess::FixPaneWidth(released, 48);
+  SplitViewAccess::FixPaneWidth(released, std::nullopt);
+  Expect(freed.Run() == 1);
+  Expect(TheDivider(freed).width == 200 && TheDivider(freed).enabled);
+}
+
+// Covers: R19: the strip above the content is shown or hidden apart from what
+// it holds.
+void TestTheContentBarIsShownAndHiddenApartFromWhatItHolds() {
+  Harness harness;
+  auto &split = ContentOf<SplitView>(harness);
+  Expect(SplitViewAccess::SetContentBar(split, std::make_unique<Label>("Bar"))
+             .has_value());
+  SplitViewAccess::ShowContentBar(split, false);
+  Expect(harness.Run() == 1);
+  Expect(StripIsHidden(harness));
+
+  Harness again;
+  auto &shown = ContentOf<SplitView>(again);
+  Expect(SplitViewAccess::SetContentBar(shown, std::make_unique<Label>("Bar"))
+             .has_value());
+  SplitViewAccess::ShowContentBar(shown, false);
+  SplitViewAccess::ShowContentBar(shown, true);
+  Expect(again.Run() == 1);
+  Expect(!StripIsHidden(again));
+}
+
+// Covers: R10: the access places a sidebar while attached, which the app's
+// call may not.
+void TestTheAccessPlacesASidebarWhileAttached() {
+  Harness harness;
+  auto &split = WithASidebar(harness);
+  SplitViewAccess::MarkAttached(split);
+
+  Expect(SplitViewAccess::PlaceSidebar(split, std::make_unique<Label>("Mine"))
+             .has_value());
+  Expect(harness.Run() == 1);
+
+  Expect(ParentOfLabel(harness, "Mine") == TheDivider(harness).pane);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -358,5 +454,10 @@ int main() {
   TestAnOverlaidSidebarMovesIntoTheOverlayLayerAtThePanesWidth();
   TestAnOverlaidSidebarGoesBackIntoItsPane();
   TestAClickOnTheScrimReachesTheDismissWatcher();
+  TestOnceAttachedTheAppsSetCollapsedAndSetSidebarAreRefused();
+  TestTheAccessCollapsesAndExpandsAnAttachedPane();
+  TestAFixedPaneIsShownAtItsWidthWithTheDividerHeldAndTheFullWidthStays();
+  TestTheContentBarIsShownAndHiddenApartFromWhatItHolds();
+  TestTheAccessPlacesASidebarWhileAttached();
   return check_status();
 }

@@ -9,6 +9,7 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <utility>
 
 #include <solibre/toolkit/error.h>
@@ -40,12 +41,16 @@ class SOLIBRE_TOOLKIT_EXPORT SplitView final : public Widget {
 
   /// Sets the sidebar pane's content, which the view owns, in place of any it
   /// had, and gives a reference to it. The error of a rule `content` breaks;
-  /// the content is destroyed then.
+  /// `Error::kNotPermitted` once a stack sidebar is attached; the content is
+  /// destroyed then.
   // jscpd:ignore-start (a constrained template, so it is declared in each class
   // that takes content)
   template <std::derived_from<Widget> W>
   [[nodiscard]] std::expected<std::reference_wrapper<W>, Error> SetSidebar(
       std::unique_ptr<W> content) {
+    if (attached_) {
+      return std::unexpected(Error::kNotPermitted);
+    }
     return detail::AsPlaced<W>(
         PlaceSidebar(std::unique_ptr<Widget>(std::move(content))));
   }
@@ -74,6 +79,8 @@ class SOLIBRE_TOOLKIT_EXPORT SplitView final : public Widget {
   /// drags the pane to.
   void OnSidebarWidth(std::function<void(int)> handler);
   /// Collapses the sidebar pane, or expands it at its last width.
+  /// `Error::kNotPermitted` once a stack sidebar is attached, whose mode alone
+  /// collapses and expands it.
   [[nodiscard]] std::expected<void, Error> SetCollapsed(bool collapsed);
 
  private:
@@ -92,6 +99,17 @@ class SOLIBRE_TOOLKIT_EXPORT SplitView final : public Widget {
   // for a null `bar`.
   [[nodiscard]] std::expected<void, Error> SetContentBar(
       std::unique_ptr<Widget> bar);
+  // Shows the strip above the content pane or hides it, whatever it holds.
+  void ShowContentBar(bool shown);
+  // Marks that a stack sidebar is attached, which alone sets the pane's
+  // sidebar and collapse from then on (R10).
+  void MarkAttached();
+  // Collapses the pane or expands it, as the stack sidebar's mode says, which
+  // the app's `SetCollapsed` may not once a stack sidebar is attached.
+  void Collapse(bool collapsed);
+  // Shows the pane at `width` units, and holds its divider there, in place of
+  // its width; its width again for none.
+  void FixPaneWidth(std::optional<int> width);
   // Whether the user can drag the divider, which shows no resize cursor while
   // not.
   void SetDividerEnabled(bool enabled);
@@ -107,6 +125,7 @@ class SOLIBRE_TOOLKIT_EXPORT SplitView final : public Widget {
 
   std::unique_ptr<Layers> layers_;
   std::function<void(int)> on_width_;
+  bool attached_ = false;
 };
 
 }  // namespace solibre::toolkit

@@ -7,6 +7,7 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <utility>
 
 #include <solibre/toolkit/box.h>
@@ -74,6 +75,7 @@ struct SplitView::Layers {
   int width = kDefaultWidth;
   int least = kDefaultLeast;
   int most = kDefaultMost;
+  std::optional<int> fixed;
   bool collapsed = false;
   bool draggable = true;
   bool overlaid = false;
@@ -184,7 +186,13 @@ SplitView::SplitView()
   Apply();
 }
 
-SplitView::~SplitView() { LeaveParent(); }
+SplitView::~SplitView() {
+  // The panes go first, so a stack sidebar in one leaves the page stack in the
+  // content while it is still alive.
+  layers_->pane->Clear();
+  layers_->overlay_column->Clear();
+  LeaveParent();
+}
 
 std::expected<std::reference_wrapper<Widget>, Error> SplitView::PlaceSidebar(
     std::unique_ptr<Widget> content) {
@@ -242,8 +250,10 @@ void SplitView::OnSidebarWidth(std::function<void(int)> handler) {
 }
 
 std::expected<void, Error> SplitView::SetCollapsed(bool collapsed) {
-  layers_->collapsed = collapsed;
-  Apply();
+  if (attached_) {
+    return std::unexpected(Error::kNotPermitted);
+  }
+  Collapse(collapsed);
   return {};
 }
 
@@ -262,6 +272,22 @@ std::expected<void, Error> SplitView::SetContentBar(
     return std::unexpected(placed.error());
   }
   return {};
+}
+
+void SplitView::ShowContentBar(bool shown) {
+  [[maybe_unused]] const auto set = detail::Parts::Hide(*layers_->bar, !shown);
+}
+
+void SplitView::MarkAttached() { attached_ = true; }
+
+void SplitView::Collapse(bool collapsed) {
+  layers_->collapsed = collapsed;
+  Apply();
+}
+
+void SplitView::FixPaneWidth(std::optional<int> width) {
+  layers_->fixed = width;
+  Apply();
 }
 
 void SplitView::SetDividerEnabled(bool enabled) {
@@ -305,8 +331,9 @@ void SplitView::Apply() {
   const Layers &layers = *layers_;
   // A collapsed pane takes no width and shows no divider (R10). A divider
   // that can't be dragged is held at the width shown, by its limits.
-  const int shown = layers.collapsed ? 0 : layers.width;
-  const bool draggable = shown > 0 && layers.draggable;
+  const int shown = layers.collapsed ? 0 : layers.fixed.value_or(layers.width);
+  const bool draggable =
+      shown > 0 && layers.draggable && !layers.fixed.has_value();
   [[maybe_unused]] const auto pane_width =
       layers.pane->SetWidth(Length::Units(shown));
   [[maybe_unused]] const auto pane_hidden =

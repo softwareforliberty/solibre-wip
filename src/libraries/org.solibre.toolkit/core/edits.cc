@@ -385,10 +385,11 @@ ChoiceMark ChoiceMarkOf(const NodeState &node) {
   return ChoiceMark::kOff;
 }
 
-Result SetTooltip(NodeState &node, std::string text) {
+Result SetTooltip(NodeState &node, std::string text, const NodeState *beside) {
   return node.Edit([&](Properties &record) {
     record.tooltip = std::move(text);
     record.tooltip_ever = true;
+    record.tooltip_beside = beside;
   });
 }
 

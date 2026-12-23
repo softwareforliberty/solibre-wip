@@ -106,8 +106,11 @@ enum class ChoiceMark : unsigned char { kOff, kOn, kMixed };
 /// The mark of a choice node.
 [[nodiscard]] ChoiceMark ChoiceMarkOf(const NodeState &node);
 /// Sets a node's tooltip to `text`, or removes it with an empty text, which the
-/// worker is told once one has been set (toolkit-showcase R47).
-[[nodiscard]] Result SetTooltip(NodeState &node, std::string text);
+/// worker is told once one has been set (toolkit-showcase R47). With `beside`,
+/// a node of the window, the tooltip sits after that node's trailing edge
+/// (R17).
+[[nodiscard]] Result SetTooltip(NodeState &node, std::string text,
+                                const NodeState *beside = nullptr);
 /// Sets a button's label unless the app set it.
 [[nodiscard]] Result SetButtonLabel(NodeState &node, std::string_view text);
 /// Sets a button's or switch's label to `text` and then the text of its own

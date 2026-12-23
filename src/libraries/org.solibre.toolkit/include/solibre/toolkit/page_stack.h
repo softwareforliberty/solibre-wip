@@ -71,6 +71,9 @@ class SOLIBRE_TOOLKIT_EXPORT PageStack final : public Widget {
   void WatchShown(std::function<void(std::size_t)> watcher);
   // Hides every page but the shown one, and tells the watcher.
   void Show();
+  // Shows the page at `index` as the user chose it through a sidebar: as
+  // `SetShown` does, then tells the app's handler.
+  [[nodiscard]] std::expected<void, Error> ShowByUser(std::size_t index);
 
   std::vector<std::unique_ptr<Column>> held_;
   std::vector<Column *> pages_;

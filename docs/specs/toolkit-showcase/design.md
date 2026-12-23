@@ -49,7 +49,7 @@ hold two unrelated jobs. R34 counts `SidebarList` as it counts
 `StackSidebar`.
 
 **The stack sidebar is a widget in the split view's sidebar pane,**
-made by `StackSidebar::Attach(split, stack)`. It shows its full view or its
+made by `StackSidebar::Attach(application, split, stack)`. It shows its full view or its
 compact strip by its mode, asks the split view to collapse the pane (hidden
 mode), to set a content bar holding the menu button (R19), and to show the
 sidebar as the overlay: the split view's `detail` `SetOverlaid(true)` moves the sidebar
@@ -62,7 +62,12 @@ over a spacer, whose width the divider would have to set on two nodes.
 live in the pure `sidebar_rows`; mode, thresholds, the mode the button
 showed and the overlay in the pure `sidebar_modes`. The views are rebuilt
 from them, so R8, R21's crossing rule and R5's collapse rules are tested
-without a worker.
+without a worker. The stack sidebar derives one row table from its pages
+(the pure `sidebar_table`), with one page-row lookup, and its full list and
+its compact strip both render from it, so the two never differ in what rows
+they show. The stack sidebar registers its watchers after `Attach` places
+it and clears them in its destructor, and the split view clears its panes
+before its content, so the sidebar leaves the page stack while it is alive.
 
 **The tooltip is drawn by the worker inside the window,** after the tree
 and focus rings, from a node's tooltip text, so it shows while the app is
@@ -272,8 +277,8 @@ The spike builds these, each to a passing test or a finding:
     std::optional<std::string> header, keywords, children}`,
     `SidebarSection {title, keywords, ScrollView
     &view, const Widget &target}`; `SidebarMode` (`Full()`, `Compact()`,
-    `Hidden()`, `Auto(narrow, wide)`); `StackSidebar::Attach(SplitView &,
-    PageStack &)` giving the stack sidebar it puts in the pane;
+    `Hidden()`, `Auto(narrow, wide)`); `StackSidebar::Attach(Application &,
+    SplitView &, PageStack &)` giving the stack sidebar it puts in the pane;
     `SetPage(index, SidebarPage)`, `AddFooterPage(index)`,
     `AddFooterAction(title, RowIcon, handler)`, `SetSearch(bool)`,
     `SetMode(SidebarMode)`, `Mode()`, `OnModeChanged(handler(mode))`,
@@ -593,3 +598,5 @@ code it covers; the earlier rules stand.
 | 2026-12-22 | Scene rules | The radio group rule is stated once in `scene/rules` | Spike review (architecture-reviewer 12): written in the worker and the toolkit's dispatch |
 | 2026-12-22 | Drawing and themes, Smoke test | `field.border.focus` joins `focus.ring` on the `focus` token, the one source of every focus color; focused references in every window retaken | Spike review (spec-reviewer 14): the user chose a system-wide orange ring from one place |
 | 2026-12-23 | Approach, Toolkit (`sidebar_list.h`, `select.h`) | A parent row is a row of an arrow button beside its row button; `SidebarListCore` and `SelectCore` are exported in `solibre::toolkit`, their row and key calls private to friends; `RowIcon` holds a variant. The spike's other departures (tooltip as frame nodes, keyword coverage test, per-widget focus counting) revert to this design | Spike review (architecture-reviewer 7 and 9, project-docs-reviewer 2): `kControlUnderButton`; `toolkit.map` hides `detail::*`; ADR 0023 |
+| 2026-12-23 | Approach, Toolkit (`stack_sidebar`) | The full list and the compact strip render from one row table with one page-row lookup; `Attach` takes the `Application` as well | Spike review (architecture-reviewer 2): two derivations drifted, the user's full/compact mismatch |
+| 2026-12-23 | State and concurrency | The stack sidebar registers its watchers after `Attach` places it and clears them in its destructor; the split view clears its panes before its content | Spike review (resource-leak-reviewer 2): a failed `Attach` left watchers on freed memory |
