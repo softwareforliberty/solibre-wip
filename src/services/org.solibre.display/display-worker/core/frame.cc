@@ -218,6 +218,13 @@ class Resolver {
     if (!places_.empty()) {
       PlaceGridFields(entries, frame);
     }
+    frame.has_dividers =
+        std::ranges::any_of(frame.nodes, [](const ResolvedNode &node) {
+          return node.kind == NodeKind::kDivider;
+        });
+    frame.has_tooltips = std::ranges::any_of(
+        frame.nodes, [](const ResolvedNode &node) { return node.has_tooltip; });
+    frame.tooltip.reset();
   }
 
  private:
@@ -665,6 +672,28 @@ class Resolver {
     if (const auto *choice = std::get_if<ChoiceProps>(&node.props)) {
       ResolveChoice(*choice, out);
     }
+    if (const auto *divider = std::get_if<DividerProps>(&node.props)) {
+      ResolveDivider(*divider, node, out);
+    }
+    out.has_tooltip = node.tooltip.has_value();
+  }
+
+  // A divider is a line of the `separator` color, over whose box and 3 units
+  // each side the pointer grabs it; its pane's width and range are the
+  // frame's, for a drag to start from (toolkit-showcase R9).
+  void ResolveDivider(const DividerProps &props, const Node &node,
+                      ResolvedNode &out) const {
+    constexpr double kGrab = 3;
+    Container line;
+    line.fill = "separator";
+    ResolveContainer(line, node, out);
+    out.divider_width = props.width;
+    out.divider_min = props.min;
+    out.divider_max = props.max;
+    out.grab = Intersect(DeviceOf({out.box.x - kGrab, out.box.y,
+                                   out.box.width + (2 * kGrab), out.box.height},
+                                  scale_),
+                         out.clip);
   }
 
   // A choice's mark box in its leading 16 by 16 units, centered on its
@@ -1033,6 +1062,15 @@ Region Diff(const ResolvedFrame &previous, const ResolvedFrame &next) {
   for (std::size_t i = common; i < next.nodes.size(); ++i) {
     damage.Add(next.nodes.at(i).visible);
     damage.Add(next.nodes.at(i).ring);
+  }
+  if (previous.tooltip != next.tooltip) {
+    // The tooltip going, coming or changing damages where it was and is.
+    if (previous.tooltip) {
+      damage.Add(previous.tooltip->box);
+    }
+    if (next.tooltip) {
+      damage.Add(next.tooltip->box);
+    }
   }
   return damage;
 }

@@ -42,6 +42,7 @@
 #include "text_keys.h"
 #include "text_layout.h"
 #include "tokens.h"
+#include "tooltip.h"
 #include "undo_history.h"
 
 namespace solibre::display {
@@ -248,6 +249,9 @@ void WindowScene::Apply(const Effects &effects, std::int64_t now) {
     submitted_.push_back(submitted);
   }
   flips_.insert(flips_.end(), effects.flips.begin(), effects.flips.end());
+  dividers_.insert(dividers_.end(), effects.dividers.begin(),
+                   effects.dividers.end());
+  stale_ = stale_ || !effects.dividers.empty();
   field_focus_.insert(field_focus_.end(), effects.field_focus.begin(),
                       effects.field_focus.end());
   for (const BarCall &call : effects.bars) {
@@ -264,7 +268,9 @@ void WindowScene::OnPointer(const protocol::worker::Pointer &event,
   ApplyEdits(interaction_.OnPointer(event, shown_), now, styling);
   if (event.kind == protocol::worker::PointerKind::kPress) {
     StopGlides(now);
+    DismissTooltip();
   }
+  stale_ = UpdateTooltip(shown_, now) || stale_;
   NoteEvent(now, true);
 }
 
@@ -273,6 +279,9 @@ bool WindowScene::OnKey(const protocol::worker::Key &key, std::int64_t now,
   const Effects effects =
       interaction_.OnKey(KeyInput{key.keysym, key.text, key.pressed}, shown_);
   ApplyEdits(effects, now, styling);
+  if (key.pressed) {
+    DismissTooltip();
+  }
   NoteEvent(now, true);
   return effects.taken;
 }
@@ -350,7 +359,48 @@ void WindowScene::LiftFinger(const protocol::worker::Scroll &event,
   gesture_.reset();
 }
 
+// R47: the pointer's node with a tooltip, in `frame`, is what the rest of the
+// tooltip follows. The tooltip's clock is in milliseconds.
+bool WindowScene::UpdateTooltip(const ResolvedFrame &frame, std::int64_t now) {
+  constexpr std::int64_t kMicrosPerMs = 1000;
+  const std::optional<PointF> at = interaction_.PointerPlace();
+  const std::optional<NodeId> was = tooltip_.Shown();
+  tooltip_.Over(at ? TooltipUnder(frame, at->x, at->y) : std::nullopt,
+                now / kMicrosPerMs);
+  return tooltip_.Shown() != was;
+}
+
+// What ended is shown at its committed value from the next frame on.
+void WindowScene::NoteEnded(std::int64_t now) {
+  for (const EndedMotion &ended : motion_.Ended(now)) {
+    ended_.push_back(ended);
+  }
+  animating_ = motion_.Running(now) || ScrollersAnimating(now);
+}
+
+// The tooltip follows the frame about to show: a node hidden or gone under the
+// pointer takes its tooltip with it (R47).
+void WindowScene::ResolveShownTooltip(const Styling &styling,
+                                      std::int64_t now) {
+  UpdateTooltip(next_, now);
+  if (const auto shown = tooltip_.Shown()) {
+    next_.tooltip = ResolveTooltip(next_, *tree_, *shown, *styling.theme,
+                                   variant_, *styling.text);
+  }
+}
+
+// A press or a key hides the tooltip, and none shows for the node the pointer
+// is on until it has been over another.
+void WindowScene::DismissTooltip() {
+  stale_ = stale_ || tooltip_.Shown().has_value();
+  tooltip_.Dismiss();
+}
+
 void WindowScene::OnTime(std::int64_t now) {
+  constexpr std::int64_t kMicrosPerMs = 1000;
+  if (tooltip_.Tick(now / kMicrosPerMs)) {
+    stale_ = true;
+  }
   for (auto &entry : scrollers_) {
     entry.second.OnTime(now);
   }
@@ -487,6 +537,10 @@ std::optional<std::int64_t> WindowScene::NextDeadline(std::int64_t now) const {
   }
   for (const auto &entry : areas_) {
     next = Earlier(next, entry.second.editor.NextDeadline());
+  }
+  if (const auto due = tooltip_.Deadline()) {
+    constexpr std::int64_t kMicrosPerMs = 1000;
+    next = Earlier(next, *due * kMicrosPerMs);
   }
   return next;
 }
@@ -663,6 +717,10 @@ void WindowScene::ForgetCursor() {
 
 std::vector<NodeId> WindowScene::TakeFlips() {
   return std::exchange(flips_, {});
+}
+
+std::vector<DividerMove> WindowScene::TakeDividers() {
+  return std::exchange(dividers_, {});
 }
 
 std::vector<protocol::app::Submitted> WindowScene::TakeSubmitted() {
@@ -1175,6 +1233,28 @@ void WindowScene::ScrollToRow(NodeId list, std::uint32_t row) {
   stale_ = true;
 }
 
+void WindowScene::ScrollToNode(NodeId scroll, NodeId target) {
+  std::erase_if(scroll_to_nodes_,
+                [scroll](const auto &asked) { return asked.first == scroll; });
+  scroll_to_nodes_.emplace_back(scroll, target);
+  stale_ = true;
+}
+
+// R12: each scroll moves, at once, so that the node's top is at its own, as
+// far as its content allows. A scroll or a node that is gone, or a node that
+// is no longer inside the scroll, moves nothing. The node's box is from the
+// scroll's own top-left, the unscrolled content's.
+void WindowScene::ApplyScrollToNodes(std::int64_t now) {
+  for (const auto &[scroll, target] : std::exchange(scroll_to_nodes_, {})) {
+    const auto found = scrollers_.find(scroll);
+    const std::optional<RectF> box = layout_.Box(target);
+    if (found == scrollers_.end() || !box || !IsBelow(*tree_, target, scroll)) {
+      continue;
+    }
+    found->second.ScrollBy(box->y - found->second.Offset(now), now);
+  }
+}
+
 std::vector<protocol::app::FieldFocus> WindowScene::TakeFieldFocus() {
   std::vector<protocol::app::FieldFocus> told;
   for (const FieldFocus &change : std::exchange(field_focus_, {})) {
@@ -1266,6 +1346,7 @@ Region WindowScene::Frame(std::int64_t now, const Styling &styling) {
   LayOutTree(styling);
   UpdateScrollers(now, styling);
   ApplyScrollRequests(now);
+  ApplyScrollToNodes(now);
   const StatesOf states = [this](NodeId node) {
     return interaction_.States(node);
   };
@@ -1301,12 +1382,9 @@ Region WindowScene::Frame(std::int64_t now, const Styling &styling) {
       FrameInputs{tree_, &layout_, styling.theme, variant_, styling.text,
                   &motion_, now, &states, &fields, &scrolls, &areas, &grids},
       next_);
-  // What ended is shown at its committed value from the next frame on.
-  for (const EndedMotion &ended : motion_.Ended(now)) {
-    ended_.push_back(ended);
-  }
-  animating_ = motion_.Running(now) || ScrollersAnimating(now);
+  NoteEnded(now);
   FindWantedRows(now);
+  ResolveShownTooltip(styling, now);
   Region damage = Diff(shown_, next_);
   std::swap(shown_, next_);
   stale_ = false;

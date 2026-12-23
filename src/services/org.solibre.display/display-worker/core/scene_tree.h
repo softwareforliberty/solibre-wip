@@ -213,6 +213,19 @@ struct ChoiceProps {
   std::uint32_t serial = 0;
   friend bool operator==(const ChoiceProps &, const ChoiceProps &) = default;
 };
+/// The divider between a split view's panes (toolkit-showcase R9): the
+/// sibling box it sizes, that box's width in units and the range the width
+/// is held within, whether it takes input, and the serial of its latest
+/// change, 0 before any.
+struct DividerProps {
+  NodeId pane = 0;
+  int width = 0;
+  int min = 0;
+  int max = 0;
+  bool enabled = false;
+  std::uint32_t serial = 0;
+  friend bool operator==(const DividerProps &, const DividerProps &) = default;
+};
 /// One of the app's grid calls on a node, kept until the commit and given to
 /// the window in the order the app made them (R34).
 struct GridCall {
@@ -266,9 +279,10 @@ struct RegionProps {
 };
 
 /// The properties of a node's kind.
-using Props = std::variant<BoxProps, ButtonProps, ScrollProps, ListProps,
-                           TextProps, FieldProps, AreaProps, SwitchProps,
-                           ChoiceProps, GridProps, SurfaceProps, RegionProps>;
+using Props =
+    std::variant<BoxProps, ButtonProps, ScrollProps, ListProps, TextProps,
+                 FieldProps, AreaProps, SwitchProps, ChoiceProps, DividerProps,
+                 GridProps, SurfaceProps, RegionProps>;
 
 /// A transition of one property (`set-transition`): its duration and easing.
 struct Transition {
@@ -288,6 +302,14 @@ struct Animation {
   friend bool operator==(const Animation &, const Animation &) = default;
 };
 
+/// A node's tooltip (toolkit-showcase R47): its text, and `beside`, the node
+/// whose trailing edge the tooltip sits after, or -1 for below the node.
+struct TooltipText {
+  std::string text;
+  std::int32_t beside = -1;
+  friend bool operator==(const TooltipText &, const TooltipText &) = default;
+};
+
 /// A node of any kind: the common `Item`, the properties of its kind, and its
 /// place in the tree. Nothing laid out, and no worker state.
 struct Node {
@@ -297,6 +319,8 @@ struct Node {
   std::uint32_t row = 0;
   Item item;
   Props props;
+  /// The tooltip the app set, if any (toolkit-showcase R47).
+  std::optional<TooltipText> tooltip;
   /// A container's children, in drawing order.
   std::vector<NodeId> children;
   std::map<protocol::app::Property, Transition> transitions;
@@ -388,6 +412,9 @@ struct NodeChange {
 /// box, draws nothing and takes no press and no focus (R70).
 [[nodiscard]] bool IsHidden(const Node &node);
 
+/// Whether `node` is in the tree and below `box`, at any depth.
+[[nodiscard]] bool IsBelow(const Tree &tree, NodeId node, NodeId box);
+
 /// Whether the node, or any node above it, is hidden.
 [[nodiscard]] bool IsHiddenIn(const Tree &tree, NodeId id);
 
@@ -435,11 +462,14 @@ struct FocusRequest {
   friend bool operator==(const FocusRequest &, const FocusRequest &) = default;
 };
 
-/// A list's scroll request of the commit (files-app R38).
+/// A scroll request of the commit: a list's row (files-app R38), or a node
+/// inside a scroll to bring to its top (toolkit-showcase R12), when `target`
+/// is given.
 struct ScrollRequest {
   WindowId window = 0;
   NodeId node = 0;
   std::uint32_t row = 0;
+  std::optional<NodeId> target;
   friend bool operator==(const ScrollRequest &,
                          const ScrollRequest &) = default;
 };
@@ -463,6 +493,14 @@ struct ChoiceChange {
   std::uint32_t serial = 0;
   protocol::app::ChoiceState state = protocol::app::ChoiceState::kOff;
   friend bool operator==(const ChoiceChange &, const ChoiceChange &) = default;
+};
+
+/// A divider's change by the worker: its serial and new width in units.
+struct DividerChange {
+  std::uint32_t serial = 0;
+  int width = 0;
+  friend bool operator==(const DividerChange &,
+                         const DividerChange &) = default;
 };
 
 /// What `Commit` made visible, by ascending window id. A window destroyed and
@@ -585,6 +623,12 @@ class SceneTrees {
   /// radio option that is on already.
   [[nodiscard]] std::optional<ChoiceChange> Choose(WindowId window,
                                                    NodeId node);
+  /// The worker's move of a divider at once (toolkit-showcase R9): its pane's
+  /// width set to `width`, held within the divider's range, in the pending
+  /// and committed copies. It gives the new serial and width, or nothing when
+  /// the node isn't an enabled divider.
+  [[nodiscard]] std::optional<DividerChange> Divide(WindowId window,
+                                                    NodeId node, int width);
 
   /// The worker's edit of a field's text (R35), written into the pending and
   /// committed copies so a commit never loses it. It gives the edit's serial,
@@ -607,7 +651,7 @@ class SceneTrees {
     /// The window's last focus request since the last commit, whose node is
     /// empty for a clear, and each list's last scroll row (files-app R39).
     std::optional<std::optional<NodeId>> focus;
-    std::map<NodeId, std::uint32_t> scrolls;
+    std::map<NodeId, ScrollRequest> scrolls;
   };
 
   /// What each of the app's messages does to the pending trees.
@@ -710,6 +754,12 @@ class SceneTrees {
       const protocol::app::ClearFocus &message);
   std::expected<void, std::string> Handle(
       const protocol::app::ScrollToRow &message);
+  std::expected<void, std::string> Handle(
+      const protocol::app::ScrollTo &message);
+  std::expected<void, std::string> Handle(
+      const protocol::app::SetTooltip &message);
+  std::expected<void, std::string> Handle(
+      const protocol::app::SetDivider &message);
   template <typename Other>
   std::expected<void, std::string> Handle(const Other &message);
 

@@ -36,6 +36,7 @@
 #include "core/text_keys.h"
 #include "core/text_layout.h"
 #include "core/tokens.h"
+#include "core/tooltip.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
@@ -95,8 +96,9 @@ class Drawing {
         layouter_(fonts_, unicode_, scale) {}
 
   // The tree laid out and resolved as the worker shows it.
-  [[nodiscard]] ResolvedFrame Resolved(const solibre::display::Tree &tree,
-                                       const Inputs &inputs = {}) {
+  [[nodiscard]] ResolvedFrame Resolved(
+      const solibre::display::Tree &tree, const Inputs &inputs = {},
+      std::optional<solibre::display::NodeId> tooltip = std::nullopt) {
     const solibre::display::Layout layout = solibre::display::LayOut(
         tree,
         {static_cast<double>(tree.Width()), static_cast<double>(tree.Height())},
@@ -107,6 +109,10 @@ class Drawing {
                     inputs.states, inputs.fields, inputs.scrolls, nullptr,
                     inputs.grids},
         frame);
+    if (tooltip) {
+      frame.tooltip = solibre::display::ResolveTooltip(
+          frame, tree, *tooltip, theme_, variant_, layouter_);
+    }
     return frame;
   }
 
@@ -122,11 +128,12 @@ class Drawing {
   }
 
   // The tree drawn whole into a new image of the window's buffer size.
-  [[nodiscard]] Image Whole(const solibre::display::Tree &tree,
-                            const Inputs &inputs = {}) {
+  [[nodiscard]] Image Whole(
+      const solibre::display::Tree &tree, const Inputs &inputs = {},
+      std::optional<solibre::display::NodeId> tooltip = std::nullopt) {
     const PixelRect size = solibre::display::BufferSize(tree, scale_);
     Image image(size.width, size.height, 0);
-    Render(Resolved(tree, inputs), Region(size), image);
+    Render(Resolved(tree, inputs, tooltip), Region(size), image);
     return image;
   }
 
@@ -503,6 +510,72 @@ void TestTheChoicesCaseMatchesItsReference() {
   Expect(MatchesReference("controls-2", image));
 }
 
+// A split view (toolkit-showcase R9): a 200 wide pane, its divider hovered, and
+// the content beside them with a button.
+void TestTheSplitViewCaseMatchesItsReference() {
+  SceneTrees trees(1);
+  Expect(
+      trees.Apply(app::CreateWindow{1, "split view", 480, 200, 64, 64, false})
+          .has_value());
+  Expect(trees.Apply(Added(2, app::NodeKind::kBox)).has_value());
+  auto row = Placed<app::SetBox>(2, 0, 0, 480, 200);
+  row.direction = app::Direction::kRow;
+  Expect(trees.Apply(row).has_value());
+  Expect(trees.Apply(Added(3, app::NodeKind::kBox, 2)).has_value());
+  auto pane = Placed<app::SetBox>(3, 0, 0, 100, 200);
+  pane.container.fill = "menu.fill";
+  Expect(trees.Apply(pane).has_value());
+  Expect(trees.Apply(Added(4, app::NodeKind::kDivider, 2)).has_value());
+  auto divider = Placed<app::SetDivider>(4, 0, 0, 1, 200);
+  divider.pane = 3;
+  divider.width = 200;
+  divider.min = 120;
+  divider.max = 320;
+  divider.enabled = true;
+  Expect(trees.Apply(divider).has_value());
+  Expect(trees.Apply(Added(5, app::NodeKind::kBox, 2)).has_value());
+  auto content = Placed<app::SetBox>(5, 0, 0, 100, 200);
+  content.item.grow = 1;
+  Expect(trees.Apply(content).has_value());
+  AddLabel(trees, 5, "Content", "text.body");
+  (void)trees.Commit();
+  const auto &tree = trees.Committed(1)->tree;
+  Drawing drawing(Variant::kLight, 1);
+  const solibre::display::StatesOf states = StatesOfCase(4, 0, 0, 0);
+  const Image image = drawing.Whole(tree, {&states});
+  Expect(image.width == 480 && image.height == 200);
+  Expect(MatchesReference("split-view", image));
+}
+
+// A tooltip of a button (toolkit-showcase R47): below its button, and, for a
+// button at the window's bottom edge, above it.
+void TestTheTooltipCasesMatchTheirReferences() {
+  SceneTrees trees(1);
+  Expect(trees.Apply(app::CreateWindow{1, "tooltip", 320, 160, 64, 64, false})
+             .has_value());
+  AddButton(trees, 2, 20, 12, "Hover me", true);
+  AddButton(trees, 3, 200, 124, "At the edge", true);
+  Expect(trees.Apply(app::SetTooltip{1, 2, "A tooltip below", -1}).has_value());
+  Expect(trees
+             .Apply(app::SetTooltip{
+                 1, 3,
+                 "A tooltip above the button at the window's edge, which is "
+                 "too long to "
+                 "fit the window's width and ends in an ellipsis",
+                 -1})
+             .has_value());
+  (void)trees.Commit();
+  const auto &tree = trees.Committed(1)->tree;
+  Drawing drawing(Variant::kLight, 1);
+  const solibre::display::StatesOf states = StatesOfCase(2, 0, 0, 0);
+  const Image below = drawing.Whole(tree, {&states}, 2);
+  Expect(below.width == 320 && below.height == 160);
+  Expect(MatchesReference("tooltip", below));
+  const solibre::display::StatesOf other = StatesOfCase(3, 0, 0, 0);
+  const Image above = drawing.Whole(tree, {&other}, 3);
+  Expect(MatchesReference("tooltip-edge", above));
+}
+
 // The switches of one panel at `x`, 120 by 160: five rows (normal, hovered,
 // pressed, focused, disabled) of an off switch and an on one, node ids from
 // `first`.
@@ -787,6 +860,8 @@ int main() {
   TestTheAlphaSurfaceCaseMatchesItsReference();
   TestTheControlsCaseMatchesItsReference();
   TestTheChoicesCaseMatchesItsReference();
+  TestTheSplitViewCaseMatchesItsReference();
+  TestTheTooltipCasesMatchTheirReferences();
   TestTheSwitchCaseMatchesItsReferencesAtScalesOneAndTwo();
   TestTheListCaseMatchesItsReference();
   TestTheScrollBarCaseMatchesItsReference();

@@ -52,6 +52,7 @@ using solibre::display::ScrollRequest;
 using solibre::display::SurfacePixels;
 using solibre::display::SwitchProps;
 using solibre::display::TextProps;
+using solibre::display::TooltipText;
 using solibre::display::Window;
 using solibre::display::protocol::app::FromApp;
 using solibre::display::protocol::app::NodeKind;
@@ -1470,7 +1471,7 @@ void TestTheLastScrollOfEachListIsReported() {
   const auto has = [&](const ScrollRequest &want) {
     return std::ranges::find(result.scrolls, want) != result.scrolls.end();
   };
-  Expect(has({1, 3, 7}) && has({1, 4, 2}));
+  Expect(has({1, 3, 7, std::nullopt}) && has({1, 4, 2, std::nullopt}));
   Expect(trees.Commit().scrolls.empty());
 
   Expect(Takes(trees, Create(2)));
@@ -1478,6 +1479,45 @@ void TestTheLastScrollOfEachListIsReported() {
   Expect(Takes(trees, app::FocusField{2, 5}));
   const CommitResult fresh = trees.Commit();
   Expect(fresh.focus.size() == 1 && fresh.focus[0] == FocusRequest{2, 5});
+}
+
+// Window 1, shown, with a scroll 3 holding a box 4 holding a text 5, and a
+// text 6 outside it, committed.
+SceneTrees WithAScrollHoldingAText() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 3, 0, NodeKind::kScroll)));
+  Expect(Takes(trees, Add(1, 4, 3)));
+  Expect(Takes(trees, Add(1, 5, 4, NodeKind::kText)));
+  Expect(Takes(trees, Add(1, 6, 0, NodeKind::kText)));
+  (void)trees.Commit();
+  return trees;
+}
+
+// Covers: toolkit-showcase R12: a `scroll-to` names a scroll and a node
+// inside it, and refuses any other.
+void TestAScrollToNamesAScrollAndANodeInsideIt() {
+  SceneTrees trees = WithAScrollHoldingAText();
+  Expect(Takes(trees, app::ScrollTo{1, 3, 5}));
+  Expect(Takes(trees, app::ScrollTo{1, 3, 4}));
+  Expect(!Takes(trees, app::ScrollTo{1, 4, 5}));
+  Expect(!Takes(trees, app::ScrollTo{1, 3, 6}));
+  Expect(!Takes(trees, app::ScrollTo{1, 3, 3}));
+  Expect(!Takes(trees, app::ScrollTo{1, 3, 9}));
+  Expect(!Takes(trees, app::ScrollTo{1, 9, 5}));
+  Expect(!Takes(trees, app::ScrollTo{2, 3, 5}));
+}
+
+// Covers: toolkit-showcase R12: the last `scroll-to` of each scroll in a
+// commit is reported with its target, and the next commit reports none.
+void TestTheLastScrollToOfEachScrollIsReportedWithItsTarget() {
+  SceneTrees trees = WithAScrollHoldingAText();
+  Expect(Takes(trees, app::ScrollTo{1, 3, 4}));
+  Expect(Takes(trees, app::ScrollTo{1, 3, 5}));
+  const CommitResult result = trees.Commit();
+  Expect(result.scrolls.size() == 1);
+  Expect(result.scrolls.at(0).node == 3U);
+  Expect(result.scrolls.at(0).target == std::optional<std::uint32_t>(5U));
+  Expect(trees.Commit().scrolls.empty());
 }
 
 // Covers: files-app R39: dropping the pending changes drops the requests.
@@ -1796,6 +1836,149 @@ void TestARadioOptionIsNeverMixed() {
   Expect(Takes(trees, Add(1, 5, 0, NodeKind::kChoice)));
   Expect(!Takes(trees, Choice(5, ChoiceShape::kRadio, ChoiceState::kMixed)));
   Expect(Takes(trees, Choice(5, ChoiceShape::kBox, ChoiceState::kMixed)));
+}
+
+// ----- Dividers (toolkit-showcase R9).
+
+using solibre::display::DividerChange;
+using solibre::display::DividerProps;
+
+app::SetDivider Divider(std::uint32_t node, std::uint32_t pane, int width = 200,
+                        int minimum = 160, int maximum = 320,
+                        std::uint32_t seen = 0, bool enabled = true) {
+  app::SetDivider message;
+  message.window = 1;
+  message.node = node;
+  message.pane = pane;
+  message.width = width;
+  message.min = minimum;
+  message.max = maximum;
+  message.enabled = enabled;
+  message.seen = seen;
+  return message;
+}
+
+// Window 1, shown, with a row 4 holding a box 5 (the pane), a divider 6 whose
+// pane is 5 and a box 7, committed.
+SceneTrees WithADivider() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 4, 0)));
+  Expect(Takes(trees, Add(1, 5, 4)));
+  Expect(Takes(trees, Add(1, 6, 4, NodeKind::kDivider)));
+  Expect(Takes(trees, Add(1, 7, 4)));
+  Expect(Takes(trees, Divider(6, 5)));
+  (void)trees.Commit();
+  return trees;
+}
+
+// Covers: toolkit-showcase R9: a divider keeps its pane, width, range and
+// enabled from the commit.
+void TestADividerKeepsItsPropertiesFromTheCommit() {
+  const SceneTrees trees = WithADivider();
+  const auto props = PropsOf<DividerProps>(trees, 1, 6);
+  Expect(props.pane == 5U);
+  Expect(props.width == 200);
+  Expect(props.min == 160 && props.max == 320);
+  Expect(props.enabled);
+  Expect(props.serial == 0U);
+  Expect(Shown(trees, 1, 6).kind == NodeKind::kDivider);
+}
+
+// Covers: toolkit-showcase R9: a divider's pane is a sibling box, and its
+// minimum is not above its maximum.
+void TestADividerNeedsASiblingBoxPaneAndARange() {
+  SceneTrees trees = WithADivider();
+  Expect(!Takes(trees, Divider(6, 0)));
+  Expect(!Takes(trees, Divider(6, 99)));
+  Expect(!Takes(trees, Divider(6, 6)));
+  Expect(!Takes(trees, Divider(6, 4)));
+  Expect(Takes(trees, Add(1, 8, 0)));
+  Expect(!Takes(trees, Divider(6, 8)));
+  Expect(Takes(trees, Add(1, 9, 4, NodeKind::kText)));
+  Expect(!Takes(trees, Divider(6, 9)));
+  Expect(!Takes(trees, Divider(6, 5, 200, 320, 160)));
+  Expect(Takes(trees, Divider(6, 5, 200, 160, 160)));
+}
+
+// Covers: toolkit-showcase R9: the worker's divide sets the width in both
+// copies with the next serial from 1.
+void TestDivideSetsTheWidthInBothCopiesWithTheNextSerial() {
+  SceneTrees trees = WithADivider();
+  Expect(Takes(trees, Divider(6, 5, 200, 160, 320, 0, false)));
+  Expect(trees.Divide(1, 6, 250) == (DividerChange{1, 250}));
+  Expect(trees.Divide(1, 6, 180) == (DividerChange{2, 180}));
+  Expect(PropsOf<DividerProps>(trees, 1, 6).width == 180);
+  const CommitResult result = trees.Commit();
+  Expect(PropsOf<DividerProps>(trees, 1, 6).width == 180);
+  Expect(PropsOf<DividerProps>(trees, 1, 6).serial == 2U);
+  Expect(!PropsOf<DividerProps>(trees, 1, 6).enabled);
+  Expect(NodeOf(result, 1, 6) != nullptr);
+}
+
+// Covers: toolkit-showcase R9: only an enabled divider that is shown divides,
+// and its width is kept within its range.
+void TestOnlyAnEnabledShownDividerDividesWithinItsRange() {
+  SceneTrees trees = WithADivider();
+  Expect(trees.Divide(1, 5, 200) == std::nullopt);
+  Expect(trees.Divide(1, 99, 200) == std::nullopt);
+  Expect(trees.Divide(2, 6, 200) == std::nullopt);
+  Expect(trees.Divide(1, 6, 1000) == (DividerChange{1, 320}));
+  Expect(trees.Divide(1, 6, 0) == (DividerChange{2, 160}));
+  Expect(Takes(trees, Divider(6, 5, 200, 160, 320, 2, false)));
+  (void)trees.Commit();
+  Expect(trees.Divide(1, 6, 200) == std::nullopt);
+}
+
+// Covers: toolkit-showcase R9: a set whose `seen` is below the divider's
+// serial keeps the worker's width, one that has seen it sets the width, and
+// a newer one is refused.
+void TestASeenOlderThanTheLatestDivideKeepsTheWorkersWidth() {
+  SceneTrees trees = WithADivider();
+  Expect(trees.Divide(1, 6, 250).has_value());
+  Expect(Takes(trees, Divider(6, 5, 180, 160, 320, 0)));
+  (void)trees.Commit();
+  Expect(PropsOf<DividerProps>(trees, 1, 6).width == 250);
+  Expect(Takes(trees, Divider(6, 5, 180, 160, 320, 1)));
+  (void)trees.Commit();
+  Expect(PropsOf<DividerProps>(trees, 1, 6).width == 180);
+  Expect(!Takes(trees, Divider(6, 5, 180, 160, 320, 2)));
+}
+
+// ----- Tooltips (toolkit-showcase R47).
+
+// Covers: toolkit-showcase R47: any kind of node keeps a tooltip and its
+// `beside` from the commit, and none has one before.
+void TestAnyNodeKeepsATooltipFromTheCommit() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kButton)));
+  Expect(Takes(trees, Add(1, 6, 0, NodeKind::kText)));
+  Expect(Takes(trees, app::SetTooltip{1, 5, "Save", -1}));
+  Expect(Takes(trees, app::SetTooltip{1, 6, "Name", 5}));
+  Expect(!Shown(trees, 1, 5).tooltip.has_value());
+  (void)trees.Commit();
+  Expect(Shown(trees, 1, 5).tooltip.has_value());
+  const TooltipText save = Shown(trees, 1, 5).tooltip.value_or(TooltipText{});
+  Expect(save.text == "Save" && save.beside == -1);
+  const TooltipText name = Shown(trees, 1, 6).tooltip.value_or(TooltipText{});
+  Expect(name.text == "Name" && name.beside == 5);
+  Expect(!Shown(trees, 1, 0).tooltip.has_value());
+}
+
+// Covers: toolkit-showcase R47: an empty text removes the tooltip, and a text
+// that is not 1 to 255 bytes of display text is refused.
+void TestAnEmptyTextRemovesTheTooltipAndABadOneIsRefused() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kButton)));
+  Expect(Takes(trees, app::SetTooltip{1, 5, "Save", -1}));
+  (void)trees.Commit();
+  Expect(Takes(trees, app::SetTooltip{1, 5, "", -1}));
+  (void)trees.Commit();
+  Expect(!Shown(trees, 1, 5).tooltip.has_value());
+  Expect(Takes(trees, app::SetTooltip{1, 5, std::string(255, 'a'), -1}));
+  Expect(!Takes(trees, app::SetTooltip{1, 5, std::string(256, 'a'), -1}));
+  Expect(!Takes(trees, app::SetTooltip{1, 5, "a\nb", -1}));
+  Expect(!Takes(trees, app::SetTooltip{1, 9, "Save", -1}));
+  Expect(!Takes(trees, app::SetTooltip{2, 5, "Save", -1}));
 }
 
 // ----- Text areas (text-editor R2, R4).
@@ -2946,6 +3129,8 @@ int main() {
   TestAFieldMayStayOutOfFirstFocus();
   TestAFocusRequestNamesAFieldAndAClearAWindowInUse();
   TestAScrollNamesAListOfTheWindow();
+  TestAScrollToNamesAScrollAndANodeInsideIt();
+  TestTheLastScrollToOfEachScrollIsReportedWithItsTarget();
   TestTheLastFocusRequestOfACommitWins();
   TestTheLastScrollOfEachListIsReported();
   TestDroppingThePendingChangesDropsTheRequests();
@@ -2967,6 +3152,13 @@ int main() {
   TestAnOptionThatIsOnAlreadyChangesNothing();
   TestTheGroupsChangeIsInThePendingCopyToo();
   TestARadioOptionIsNeverMixed();
+  TestADividerKeepsItsPropertiesFromTheCommit();
+  TestADividerNeedsASiblingBoxPaneAndARange();
+  TestDivideSetsTheWidthInBothCopiesWithTheNextSerial();
+  TestOnlyAnEnabledShownDividerDividesWithinItsRange();
+  TestASeenOlderThanTheLatestDivideKeepsTheWorkersWidth();
+  TestAnyNodeKeepsATooltipFromTheCommit();
+  TestAnEmptyTextRemovesTheTooltipAndABadOneIsRefused();
   TestATextAreaKeepsItsPropertiesAndAnEmptyTextFromTheCommit();
   TestOnlyATextAreaHasAText();
   TestATextAreaFollowsTheTreeRulesOfAField();

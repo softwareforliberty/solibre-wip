@@ -160,9 +160,8 @@ pinned-folders are the specs in `docs/specs/<name>/spec.md`.
 - **R12:** `ScrollView` gains scrolling to a widget inside it, at the end of
   the app's turn after layout: the widget's top at the view's top, or as
   far as the content's end allows; a widget not in it gives `kOutOfRange`.
-  A wheel over a widget that scrolls itself (a list, grid, text area or
-  scroll view) inside a scroll view scrolls that widget only, and at its
-  end scrolls nothing; elsewhere in the view it scrolls the view.
+  A wheel inside a scroll view scrolls as toolkit-demo R38 says: the
+  innermost scrolling widget under the pointer that can move that way.
 
 ### Stack sidebar
 
@@ -622,6 +621,7 @@ None.
 | 2026-12-22 | R1, R34, Toolkit API | The sidebar list is its own class, `SidebarList`, not a `List` in sidebar style; R34 counts it when the demo's window holds one | The user's answer to the design's open question: its rows and calls share nothing with `List`'s |
 | 2026-12-22 | R10 | While a stack sidebar is attached, its mode alone collapses the pane; the app's collapse and `SetSidebar` give `kNotPermitted` | Design review (architecture-reviewer 1): two owners of the pane's state |
 | 2026-12-22 | R22, R23, R24, Interfaces, Icons & images, Controls | Choices draw no fill of their own: only the 16-unit mark box has a fill, in the control's white (`panel`), with a border always visible; a radio shows a dot in `accent` with white around it; focus rings use a new orange `focus` token round the mark; the two radio groups are top-aligned 32 apart; the Image section gains a toggled placeholder icon, and its icons ask for their rasters' size (16), not 32, which has no raster and showed nothing | Spike fix round 2 (user try-out): a box-wide fill showed on every choice and went solid blue when selected, hiding the label and the dot; the dark blue ring had no contrast; the image showed blank |
+| 2026-12-22 | R12 | A wheel scrolls as toolkit-demo R38 says, the innermost scroller that can move, no longer "at its end scrolls nothing" | Spike review (spec-reviewer 8): R12 contradicted toolkit-demo R38, which every window keeps (Q3) |
 | 2026-12-22 | R47, Limits | A tooltip is removed by setting none, not an empty text, which is now refused | Design review (project-docs-reviewer 1): ADR 0023 and toolkit-parts R37 |
 | 2026-12-22 | Definitions (Unchanged look), Stock widgets, R45, Smoke test | The orange `focus` ring is system-wide: every control's focus ring and a focused field's border in every window take their color from the one `focus` token; focused references in any window are retaken, and toolkit-demo, system-settings, files-app and file-libraries gain Now lines | Spike review (spec-reviewer 14): the spike changed the ring everywhere while R38 and Q3 promised unchanged looks; the user chose system-wide, one color from one place |
 | 2026-12-22 | Stock widgets | The theme gains the new tokens `focus` and `clear`; roles map to a token, not only an existing one | Spec review 5 (spec-reviewer 1): the text said every role maps to an existing token while adding two |

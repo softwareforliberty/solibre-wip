@@ -32,6 +32,7 @@
 #include "scene_tree.h"
 #include "scroller.h"
 #include "text_layout.h"
+#include "tooltip.h"
 #include "unicode.h"
 
 namespace solibre::display {
@@ -205,6 +206,10 @@ class WindowScene {
   /// order, which the owner flips in the trees (system-settings R12).
   [[nodiscard]] std::vector<NodeId> TakeFlips();
 
+  /// The dividers a drag moved since the last call, in order, which the owner
+  /// sets in the trees and tells the app (toolkit-showcase R9).
+  [[nodiscard]] std::vector<DividerMove> TakeDividers();
+
   /// The fields that Enter submitted since the last call (R25).
   [[nodiscard]] std::vector<protocol::app::Submitted> TakeSubmitted();
 
@@ -232,6 +237,12 @@ class WindowScene {
   /// row, or to its top when the row is higher than the list; a row at or
   /// past the list's row count is ignored.
   void ScrollToRow(NodeId list, std::uint32_t row);
+
+  /// The commit asked that `scroll` scroll to `target`, a node inside it
+  /// (toolkit-showcase R12): applied in the next frame, after its layout, the
+  /// target's top at the scroll's top as far as the content allows; a scroll
+  /// or target that is gone, or no longer inside it, moves nothing.
+  void ScrollToNode(NodeId scroll, NodeId target);
 
   /// The fields whose focused-control state changed since the last call, in
   /// order, as the app is told (files-app R44).
@@ -307,6 +318,16 @@ class WindowScene {
 
   /// Scrolls the lists the commit asked to, once laid out.
   void ApplyScrollRequests(std::int64_t now);
+  /// Brings each scroll's asked-for node to its top (R12).
+  void ApplyScrollToNodes(std::int64_t now);
+  /// The tooltip's node under the pointer in `frame` at `now` (microseconds);
+  /// says whether what shows changed.
+  bool UpdateTooltip(const ResolvedFrame &frame, std::int64_t now);
+  void DismissTooltip();
+  /// Takes the motions that ended by `now` and whether any still runs.
+  void NoteEnded(std::int64_t now);
+  /// Puts the tooltip that shows, if any, in the frame about to show.
+  void ResolveShownTooltip(const Styling &styling, std::int64_t now);
 
   /// Stops the glide of each scroll or list under the pointer (R39).
   void StopGlides(std::int64_t now);
@@ -517,6 +538,11 @@ class WindowScene {
   std::vector<protocol::app::Region> events_;
   std::vector<protocol::app::Submitted> submitted_;
   std::vector<NodeId> flips_;
+  std::vector<DividerMove> dividers_;
+  /// The scrolls asked to scroll to a node, the last of each (R12).
+  std::vector<std::pair<NodeId, NodeId>> scroll_to_nodes_;
+  /// When the tooltip of the node under the pointer shows and goes (R47).
+  Tooltip tooltip_;
   /// The boxes that ask for their size, each with the size last reported, and
   /// the reports not yet taken (R21).
   std::map<NodeId, std::optional<std::pair<int, int>>> sized_;

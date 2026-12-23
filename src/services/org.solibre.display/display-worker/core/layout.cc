@@ -277,9 +277,36 @@ class Placer {
         entries_(&entries),
         index_(&index) {}
 
-  void Run(SizeD size) { Arrange(0, 0, {0, 0, size.width, size.height}, size); }
+  void Run(SizeD size) {
+    FindPanes();
+    Arrange(0, 0, {0, 0, size.width, size.height}, size);
+  }
 
  private:
+  // R9: each divider's pane takes the divider's width, whatever its own item
+  // says, and neither grows nor shrinks. The override is the layout's alone:
+  // the tree is read, never copied or changed.
+  void FindPanes() {
+    for (const NodeId id : tree_->Ids()) {
+      const Node &node = *tree_->Find(id);
+      const auto *divider = std::get_if<DividerProps>(&node.props);
+      if (divider == nullptr || tree_->Find(divider->pane) == nullptr) {
+        continue;
+      }
+      Item item = tree_->Find(divider->pane)->item;
+      item.width = item.min_width = item.max_width = divider->width;
+      item.grow = 0;
+      item.shrink = 0;
+      panes_.insert_or_assign(divider->pane, std::move(item));
+    }
+  }
+
+  // The item a node is laid out by: its own, or its divider's pane override.
+  [[nodiscard]] const Item &ItemOf(NodeId id, const Node &node) const {
+    const auto found = panes_.find(id);
+    return found == panes_.end() ? node.item : found->second;
+  }
+
   // How tall a scroll or list's content is, before its child is known: its
   // padding, and for a list all its rows, built or not. A scroll's child makes
   // its own taller.
@@ -343,7 +370,7 @@ class Placer {
       SizeD size = OwnSize(child_id, child);
       // A child that grows takes the box's inner width, and one that
       // stretches its inner height (toolkit-showcase R19, R20).
-      if (child.item.grow > 0) {
+      if (ItemOf(child_id, child).grow > 0) {
         size.width = inner.width;
       }
       if (child.item.align_self == AlignSelf::kStretch) {
@@ -425,7 +452,7 @@ class Placer {
   // A node's own size: each length its own, `auto` the content size, each
   // held between its bounds.
   SizeD OwnSize(NodeId id, const Node &node) {
-    const Item &item = node.item;
+    const Item &item = ItemOf(id, node);
     const double width =
         Bounded(item.width >= 0 ? item.width : Content(id, kUnbounded).width,
                 item.min_width, item.max_width);
@@ -456,7 +483,7 @@ class Placer {
     std::vector<double> crosses;
     for (const NodeId child_id : LiveChildrenOf(node)) {
       const Node &child = *tree_->Find(child_id);
-      const Item &item = child.item;
+      const Item &item = ItemOf(child_id, child);
       const bool stretched =
           EffectiveAlign(item.align_self, flex.align) == Align::kStretch;
       // The cross length, which a column's items need to know their height.
@@ -497,7 +524,7 @@ class Placer {
   // for a row's items, which is the width they are given).
   double CrossSize(NodeId id, const Node &node, const Axis &axis,
                    bool stretched, double cross_space, double main) {
-    const Item &item = node.item;
+    const Item &item = ItemOf(id, node);
     double cross = 0;
     if (axis.CrossLength(item) >= 0) {
       cross = axis.CrossLength(item);
@@ -619,6 +646,7 @@ class Placer {
   TextLayouter *text_;
   std::vector<Placement> *entries_;
   std::map<NodeId, std::size_t> *index_;
+  std::map<NodeId, Item> panes_;
   std::map<std::pair<NodeId, double>, SizeD> content_;
 };
 // NOLINTEND(misc-no-recursion)

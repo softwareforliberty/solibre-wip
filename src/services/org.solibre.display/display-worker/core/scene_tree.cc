@@ -53,7 +53,8 @@ std::string Number(std::uint32_t value) { return std::to_string(value); }
 
 // The scene rules' name for a kind of node.
 scene::Kind RuleKind(NodeKind kind) {
-  static constexpr std::array<std::pair<NodeKind, scene::Kind>, 11> kKinds{{
+  static constexpr std::array<std::pair<NodeKind, scene::Kind>, 12> kKinds{{
+      {NodeKind::kDivider, scene::Kind::kDivider},
       {NodeKind::kText, scene::Kind::kText},
       {NodeKind::kSurface, scene::Kind::kSurface},
       {NodeKind::kRegion, scene::Kind::kRegion},
@@ -95,6 +96,8 @@ Props StartingControl(NodeKind kind, scene::RopeAllocator &allocator) {
       return SwitchProps{};
     case NodeKind::kChoice:
       return ChoiceProps{};
+    case NodeKind::kDivider:
+      return DividerProps{};
     case NodeKind::kGrid:
       return StartingGrid(allocator);
     default:  // A box.
@@ -822,7 +825,8 @@ std::expected<void, std::string> SetItem(Node &target,
   return {};
 }
 
-// Whether `node` is in the tree and below `box`.
+}  // namespace
+
 bool IsBelow(const Tree &tree, NodeId node, NodeId box) {
   const Node *found = tree.Find(node);
   while (found != nullptr && node != 0) {
@@ -834,8 +838,6 @@ bool IsBelow(const Tree &tree, NodeId node, NodeId box) {
   }
   return false;
 }
-
-}  // namespace
 
 bool IsHidden(const Node &node) {
   const auto *box = std::get_if<BoxProps>(&node.props);
@@ -1024,7 +1026,77 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (!target) {
     return Problem(target.error());
   }
-  (*PendingOf(m.window))->scrolls.insert_or_assign(m.node, m.row);
+  (*PendingOf(m.window))
+      ->scrolls.insert_or_assign(
+          m.node, ScrollRequest{m.window, m.node, m.row, std::nullopt});
+  return {};
+}
+
+// R12: a node inside a scroll to bring to its top; the last request of each
+// scroll in a commit stands.
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::ScrollTo &m) {
+  const auto target = Target(m.window, m.node, NodeKind::kScroll);
+  if (!target) {
+    return Problem(target.error());
+  }
+  Pending &pending = **PendingOf(m.window);
+  if (!IsBelow(pending.window.tree, m.target, m.node)) {
+    return Problem("node " + Number(m.target) + " is not inside the scroll");
+  }
+  pending.scrolls.insert_or_assign(
+      m.node, ScrollRequest{m.window, m.node, 0, m.target});
+  return {};
+}
+
+// R47: a node's tooltip of any kind of node; no text removes it.
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::SetTooltip &m) {
+  const auto target = TargetAny(m.window, m.node);
+  if (!target) {
+    return Problem(target.error());
+  }
+  if (const auto text = scene::CheckTooltip(m.text); !text) {
+    return Broke(text.error());
+  }
+  if (m.text.empty()) {
+    (*target)->tooltip.reset();
+  } else {
+    (*target)->tooltip = TooltipText{m.text, m.beside};
+  }
+  return {};
+}
+
+// R9: a divider and the pane beside it, a box of the same parent, whose width
+// it sets within its range. A set that hasn't seen the latest drag keeps the
+// worker's width.
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::SetDivider &m) {
+  auto target = Target(m.window, m.node, NodeKind::kDivider);
+  if (!target) {
+    return Problem(target.error());
+  }
+  auto item = ParseItem(m.item);
+  if (!item) {
+    return Problem(item.error());
+  }
+  const Tree &tree = (*PendingOf(m.window))->window.tree;
+  const Node *pane =
+      m.pane == 0 || m.pane == m.node ? nullptr : tree.Find(m.pane);
+  const bool sibling_box = pane != nullptr && pane->kind == NodeKind::kBox &&
+                           pane->parent == (*target)->parent;
+  if (const auto fits = scene::CheckDivider(sibling_box, m.min, m.max); !fits) {
+    return Broke(fits.error());
+  }
+  const DividerProps was = std::get<DividerProps>((*target)->props);
+  if (m.seen > was.serial) {
+    return Problem("seen is newer than the divider's latest change");
+  }
+  const int width = m.seen == was.serial ? m.width : was.width;
+  (*target)->item = *std::move(item);
+  (*target)->props = DividerProps{m.pane,    std::clamp(width, m.min, m.max),
+                                  m.min,     m.max,
+                                  m.enabled, was.serial};
   return {};
 }
 
@@ -1771,6 +1843,38 @@ std::optional<ChoiceChange> SceneTrees::Choose(WindowId window, NodeId node) {
   return change;
 }
 
+// R9: the worker's move of a divider, in the committed copy and the pending
+// one, so that a commit never loses it.
+std::optional<DividerChange> SceneTrees::Divide(WindowId window, NodeId node,
+                                                int width) {
+  const auto shown = committed_.find(window);
+  if (shown == committed_.end()) {
+    return std::nullopt;
+  }
+  Node *found = shown->second.tree.Mutable(node);
+  const auto *divider =
+      found == nullptr ? nullptr : std::get_if<DividerProps>(&found->props);
+  if (divider == nullptr || !divider->enabled) {
+    return std::nullopt;
+  }
+  const DividerChange change{divider->serial + 1,
+                             std::clamp(width, divider->min, divider->max)};
+  const auto apply = [&](Tree &tree) {
+    Node *copy = tree.Mutable(node);
+    auto *props =
+        copy == nullptr ? nullptr : std::get_if<DividerProps>(&copy->props);
+    if (props != nullptr) {
+      props->serial = change.serial;
+      props->width = change.width;
+    }
+  };
+  apply(shown->second.tree);
+  if (const auto pending = pending_.find(window); pending != pending_.end()) {
+    apply(pending->second.window.tree);
+  }
+  return change;
+}
+
 std::optional<std::uint32_t> SceneTrees::Flip(WindowId window, NodeId node) {
   // The switch a tree's node is, when it is one.
   const auto switch_of = [](Tree &tree, NodeId id) -> SwitchProps * {
@@ -1818,6 +1922,9 @@ struct LayoutKey {
   int row_height = 0;
   int pixel_width = 0;
   int pixel_height = 0;
+  /// A divider's pane and the width it gives it.
+  NodeId pane = 0;
+  int pane_width = 0;
   protocol::app::TextWrap wrap = protocol::app::TextWrap::kNone;
   std::uint16_t max_lines = 0;
   protocol::app::Overflow overflow = protocol::app::Overflow::kClip;
@@ -1916,6 +2023,11 @@ void AddProps(Keys &keys, const ChoiceProps &p) {
   keys.paint.enabled = p.enabled;
   keys.paint.shape = p.shape;
   keys.paint.state = p.state;
+}
+void AddProps(Keys &keys, const DividerProps &p) {
+  keys.layout.pane = p.pane;
+  keys.layout.pane_width = p.width;
+  keys.paint.enabled = p.enabled;
 }
 void AddProps(Keys &keys, const GridProps &p) {
   keys.layout.padding = p.container.padding;
@@ -2131,8 +2243,8 @@ CommitResult SceneTrees::Commit() {
     if (pending.focus) {
       result.focus.push_back({id, *pending.focus});
     }
-    for (const auto &[node, row] : pending.scrolls) {
-      result.scrolls.push_back({id, node, row});
+    for (const auto &[node, request] : pending.scrolls) {
+      result.scrolls.push_back(request);
     }
     pending.focus.reset();
     pending.scrolls.clear();

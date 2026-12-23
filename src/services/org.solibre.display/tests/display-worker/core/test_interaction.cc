@@ -10,8 +10,10 @@
 // release, and the hover.
 #include "core/interaction.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <optional>
 #include <set>
 #include <string>
@@ -78,9 +80,17 @@ namespace worker = solibre::display::protocol::worker;
 // 40 by 20 and an enabled button 15 at (170, 40) of 20 by 15.
 class Fixture {
  public:
-  Fixture()
+  // With `split`, the window holds a split view instead: a row 20 of a pane
+  // 21 (50 wide), a divider 22 (1 wide, within 20 and 120) and a box 23 with a
+  // button 24 at (4, 10) of 40 by 20.
+  explicit Fixture(bool split = false)
       : trees_(1), layouter_(shaper_, unicode_, 1), theme_(SampleTheme()) {
     Add(app::CreateWindow{1, "t", 200, 100, 64, 64, false});
+    if (split) {
+      AddSplit();
+      (void)trees_.Commit();
+      return;
+    }
     AddRegion(5, 0, 10, 10, 50, 50);
     AddRegion(6, 0, 40, 40, 50, 50);
     Box(7, 100, 10, 60, 60, false);
@@ -156,6 +166,17 @@ class Fixture {
     Add(set);
   }
 
+  // The split's divider again, enabled or not, at `width`.
+  void SetDivider(bool enabled, int width = 50) {
+    auto divider = Placed<app::SetDivider>(22, 0, 0, 1, 100);
+    divider.pane = 21;
+    divider.width = width;
+    divider.min = 20;
+    divider.max = 120;
+    divider.enabled = enabled;
+    Add(divider);
+  }
+
   void Remove(std::uint32_t node) { Add(app::NodeRemove{1, node}); }
 
   void MoveRegion(std::uint32_t node, const std::string &offset_x) {
@@ -176,6 +197,22 @@ class Fixture {
   template <typename Message>
   void Add(Message message) {
     Expect(trees_.Apply(std::move(message)).has_value());
+  }
+  void AddSplit() {
+    Add(Added(20, app::NodeKind::kBox));
+    auto row = Placed<app::SetBox>(20, 0, 0, 200, 100);
+    row.direction = app::Direction::kRow;
+    Add(row);
+    Add(Added(21, app::NodeKind::kBox, 20));
+    Add(Placed<app::SetBox>(21, 0, 0, 50, 100));
+    Add(Added(22, app::NodeKind::kDivider, 20));
+    SetDivider(true);
+    Add(Added(23, app::NodeKind::kBox, 20));
+    Add(Placed<app::SetBox>(23, 0, 0, 100, 100));
+    Add(Added(24, app::NodeKind::kButton, 23));
+    auto button = Placed<app::SetButton>(24, 4, 10, 40, 20);
+    button.enabled = true;
+    Add(button);
   }
   void Box(std::uint32_t node, int x, int y, int w, int h, bool clip) {
     Add(Added(node, app::NodeKind::kBox));
@@ -2440,6 +2477,123 @@ void TestAnArrowOnACheckboxIsNotTakenAndSkipsADisabledOption() {
   Expect(other.OnKey(Key(keys::kRight), frame).flips == Flips{kThirdOption});
 }
 
+// ---- A divider (toolkit-showcase R9) -------------------------------------
+
+using solibre::display::DividerMove;
+using Moves = std::vector<DividerMove>;
+
+constexpr std::uint32_t kDivider = 22;
+
+// The moves of a drag: a left press at `from`, then motion to each of `to`.
+Moves DragFrom(Interaction &interaction, const ResolvedFrame &frame, int from,
+               const std::vector<int> &to) {
+  Moves moves;
+  (void)interaction.OnPointer(At(worker::PointerKind::kPress, from, 50), frame);
+  for (const int x : to) {
+    const Effects effects =
+        interaction.OnPointer(At(worker::PointerKind::kMotion, x, 50), frame);
+    moves.insert(moves.end(), effects.dividers.begin(), effects.dividers.end());
+  }
+  return moves;
+}
+
+// Covers: toolkit-showcase R9: a left press within 3 units of an enabled
+// divider grabs it, and motion sets the width by the pointer's move.
+void TestADragOfTheDividerSetsTheWidthByThePointersMove() {
+  Fixture fixture(true);
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  const Moves moves = DragFrom(interaction, frame, 52, {62, 42});
+  Expect(moves == (Moves{{kDivider, 60}, {kDivider, 40}}));
+}
+
+// Covers: toolkit-showcase R9: the grab zone is 3 units each side of the
+// divider's 1-unit box: a press outside it grabs nothing.
+void TestAPressOutsideThreeUnitsOfTheDividerGrabsNothing() {
+  Fixture fixture(true);
+  const ResolvedFrame frame = fixture.Frame();
+  for (const int at : {46, 54}) {
+    Interaction interaction(1);
+    Expect(DragFrom(interaction, frame, at, {80}).empty());
+  }
+  for (const int at : {47, 53}) {
+    Interaction interaction(1);
+    Expect(DragFrom(interaction, frame, at, {80}).size() == 1);
+  }
+}
+
+// Covers: toolkit-showcase R9: the width is held within the divider's range,
+// and a move that leaves it where it is gives nothing.
+void TestTheDragHoldsTheWidthWithinTheRangeAndRepeatsNothing() {
+  Fixture fixture(true);
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  const Moves moves = DragFrom(interaction, frame, 52, {500, 600, -400, -500});
+  Expect(moves == (Moves{{kDivider, 120}, {kDivider, 20}}));
+}
+
+// Covers: toolkit-showcase R9: a huge pointer move is held within the range
+// before it is rounded, so it never overflows.
+void TestAHugeMoveIsHeldBeforeItIsRounded() {
+  Fixture fixture(true);
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  (void)interaction.OnPointer(At(worker::PointerKind::kPress, 52, 50), frame);
+  worker::Pointer far = At(worker::PointerKind::kMotion, 0, 50);
+  far.x = std::numeric_limits<std::int32_t>::max();
+  const Effects effects = interaction.OnPointer(far, frame);
+  Expect(effects.dividers == (Moves{{kDivider, 120}}));
+}
+
+// Covers: toolkit-showcase R9: the release ends the drag, and a disabled
+// divider is never grabbed.
+void TestTheReleaseEndsTheDragAndADisabledDividerIsNotGrabbed() {
+  Fixture fixture(true);
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  Expect(DragFrom(interaction, frame, 52, {60}).size() == 1);
+  (void)interaction.OnPointer(At(worker::PointerKind::kRelease, 60, 50), frame);
+  Expect(interaction.OnPointer(At(worker::PointerKind::kMotion, 90, 50), frame)
+             .dividers.empty());
+  fixture.SetDivider(false);
+  const ResolvedFrame off = fixture.Frame();
+  Interaction other(1);
+  Expect(DragFrom(other, off, 52, {80}).empty());
+}
+
+// Covers: toolkit-showcase R9: a drag starts from the width the divider has
+// when it is grabbed.
+void TestTheDragStartsFromTheWidthAtTheGrab() {
+  Fixture fixture(true);
+  fixture.SetDivider(true, 70);
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  Expect(DragFrom(interaction, frame, 72, {82}) == (Moves{{kDivider, 80}}));
+}
+
+// Covers: toolkit-showcase R9: the pointer within 3 units of an enabled
+// divider shows the left-right cursor, and a disabled one shows the arrow.
+void TestTheCursorOverADividerIsAcross() {
+  using Shape = solibre::display::protocol::worker::CursorShape;
+  Fixture fixture(true);
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  (void)interaction.OnPointer(At(worker::PointerKind::kMotion, 53, 50), frame);
+  Expect(interaction.Hovered() == kDivider);
+  const auto node = std::ranges::find(frame.nodes, kDivider,
+                                      &solibre::display::ResolvedNode::id);
+  Expect(node != frame.nodes.end());
+  Expect(solibre::display::CursorOver(&*node) == Shape::kAcross);
+  fixture.SetDivider(false);
+  const ResolvedFrame off = fixture.Frame();
+  const auto disabled = std::ranges::find(off.nodes, kDivider,
+                                          &solibre::display::ResolvedNode::id);
+  Expect(solibre::display::CursorOver(&*disabled) == Shape::kArrow);
+  Interaction other(1);
+  (void)other.OnPointer(At(worker::PointerKind::kMotion, 53, 50), off);
+  Expect(other.Hovered() == std::nullopt);
+}
+
 // ---- A grid (spreadsheet R20, R21, R34) ----------------------------------
 
 using solibre::display::GridInput;
@@ -2856,6 +3010,13 @@ int main() {
   TestSpaceOnAFocusedChoiceFlipsItAtTheRelease();
   TestTheArrowsSelectTheNextAndPreviousRadioOptionAndWrap();
   TestAnArrowOnACheckboxIsNotTakenAndSkipsADisabledOption();
+  TestADragOfTheDividerSetsTheWidthByThePointersMove();
+  TestAPressOutsideThreeUnitsOfTheDividerGrabsNothing();
+  TestTheDragHoldsTheWidthWithinTheRangeAndRepeatsNothing();
+  TestAHugeMoveIsHeldBeforeItIsRounded();
+  TestTheReleaseEndsTheDragAndADisabledDividerIsNotGrabbed();
+  TestTheDragStartsFromTheWidthAtTheGrab();
+  TestTheCursorOverADividerIsAcross();
   TestTheFirstFocusIsTheGrid();
   TestAFocusedGridsKeysGoToItsEditorAndAreTaken();
   TestModifiedKeysAndTextOfAFocusedGrid();

@@ -213,6 +213,9 @@ class Worker {
   /// app each new `on` with the flip's serial (system-settings R12); likewise
   /// the choices, whose `chosen` has the new state (toolkit-showcase R22).
   void SendFlips(WindowId window, WindowScene &scene);
+  /// Sets the widths the scene's dragged dividers took in the trees and tells
+  /// the app each as `divided` (toolkit-showcase R9).
+  void SendDividers(WindowId window, WindowScene &scene);
   /// Writes the area edits the scene made into the trees and sends them.
   void SendAreaChanges(WindowId window, WindowScene &scene);
   /// Writes the edits that one of the window's events made into the trees,

@@ -212,7 +212,8 @@ The spike builds these, each to a passing test or a finding:
     option; a box with a `focus-stop` is one stop, that node, and focus
     inside it follows the stop when the app moves it.
   - `layout`: a divider's pane takes the divider's width, whatever its own
-    item says; a child of a `none` box with `grow` above 0 takes the box's
+    item says, through pane widths handed to the placer, the tree left
+    read-only and uncopied; a child of a `none` box with `grow` above 0 takes the box's
     inner width, with `align-self: stretch` its inner height; each
     `report-size` box whose size changed since its last report, and on its
     first layout, gives a `box-sized`.
@@ -225,8 +226,7 @@ The spike builds these, each to a passing test or a finding:
     the loop's timers.
   - `pop_up_menu`: the check column when any item is checked (R25);
     `beside` placement.
-  - `window_scene`: a wheel goes to the innermost scroll target alone
-    (R12); `scroll-to` scrolls the target's top to the view's top after
+  - `window_scene`: a wheel as now (toolkit-demo R38, R12); `scroll-to` scrolls the target's top to the view's top after
     layout, as far as the content allows; `chosen`, `divided`,
     `box-sized` sent through `Worker::ToApp`.
   - `scene_draw`: the choice's mark in its leading 16 × 16 (the toolkit
@@ -584,5 +584,6 @@ code it covers; the earlier rules stand.
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-12-22 | Stock widgets' looks, worker frame | `choice.fill` → `panel`, `choice.fill.disabled` → new token `clear`, `choice.border` → `ink-soft`; new token `focus` and `focus.ring` → `focus`; a choice's mark box uses motion slots 5 to 7 of its own (fill, border, mark), not the container's fill slot 0; the ring of a `choice` goes round its mark box; a radio on keeps the white fill with an `accent` dot and border | The shared slot 0 made the choice's own box show the mark's fill (box-wide background, solid blue when on); ring contrast and the macOS look were asked for after the guest try-out |
+| 2026-12-22 | Scene worker core (`layout`, `window_scene`) | A divider pane's width reaches the placer as an override, with no tree copy; the wheel keeps toolkit-demo R38 | Spike review (architecture-reviewer 10, performance-reviewer 1; spec-reviewer 8) |
 | 2026-12-22 | Scene rules | The radio group rule is stated once in `scene/rules` | Spike review (architecture-reviewer 12): written in the worker and the toolkit's dispatch |
 | 2026-12-22 | Drawing and themes, Smoke test | `field.border.focus` joins `focus.ring` on the `focus` token, the one source of every focus color; focused references in every window retaken | Spike review (spec-reviewer 14): the user chose a system-wide orange ring from one place |

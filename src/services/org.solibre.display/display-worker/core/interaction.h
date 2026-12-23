@@ -137,6 +137,17 @@ struct FieldFocus {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
+/// A drag of a divider that sets its pane's width, in units, within the
+/// divider's range (toolkit-showcase R9).
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+// A plain value that the owner reads.
+struct DividerMove {
+  NodeId node = 0;
+  int width = 0;
+  friend bool operator==(const DividerMove &, const DividerMove &) = default;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
 /// What one event asks of the window's owner.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // A plain value that the owner reads.
@@ -151,6 +162,8 @@ struct Effects {
   std::vector<protocol::app::Submitted> submitted;
   /// The switches a click or Space flipped, in order (system-settings R12).
   std::vector<NodeId> flips;
+  /// The dividers a drag moved, in order (toolkit-showcase R9).
+  std::vector<DividerMove> dividers;
   /// Whether what is shown changed, so a frame is wanted.
   bool redraw = false;
   /// Whether a key was taken, so it does not go to the app (R26).
@@ -244,6 +257,9 @@ class Interaction {
     return thumb_hover_ == node && !bar_press_;
   }
 
+  /// Where the pointer is in device pixels, while it is over the window.
+  [[nodiscard]] std::optional<PointF> PointerPlace() const { return pointer_; }
+
   /// The region or button under the pointer, if any.
   [[nodiscard]] std::optional<NodeId> Hovered() const { return hovered_; }
 
@@ -273,6 +289,8 @@ class Interaction {
   Effects Press(const ResolvedFrame &frame, double x, double y,
                 std::uint64_t time);
   Effects Motion(const ResolvedFrame &frame, double x, double y);
+  void DragDivider(const ResolvedNode &node, double x, double scale,
+                   Effects &effects);
   Effects Leave(const ResolvedFrame &frame, double y);
   Effects PressAny(const protocol::worker::Pointer &event,
                    const ResolvedFrame &frame, double x, double y);
@@ -360,6 +378,14 @@ class Interaction {
   std::optional<PointF> pointer_;
   std::optional<NodeId> hovered_;
   std::optional<NodeId> pressed_;
+  /// A grabbed divider: the pointer's x at the grab in device pixels, the
+  /// pane's width then, and the width last sent, in units (R9).
+  struct DividerGrab {
+    double x = 0;
+    int width = 0;
+    int last = 0;
+  };
+  std::optional<DividerGrab> grab_;
   /// The input time, in microseconds, of the press that began `pressed_`.
   std::uint64_t press_time_ = 0;
   /// The last click: its node, the input time of its press, and its count.

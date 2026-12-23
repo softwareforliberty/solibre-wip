@@ -587,6 +587,17 @@ void Worker::SendFlips(WindowId window, WindowScene &scene) {
   }
 }
 
+// R9: a drag's width is written into the trees, which hold it within the
+// divider's range and give the serial, and the app is told as `divided`.
+void Worker::SendDividers(WindowId window, WindowScene &scene) {
+  for (const DividerMove &move : scene.TakeDividers()) {
+    const auto change = trees_.Divide(window, move.node, move.width);
+    if (change && !app_gone_) {
+      ToApp(app::Divided{window, move.node, change->serial, change->width});
+    }
+  }
+}
+
 // An area's edit is written into the trees, which give its serial, and then
 // sent in order, or kept in groups (R9).
 void Worker::SendAreaChanges(WindowId window, WindowScene &scene) {
@@ -609,6 +620,7 @@ void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
   SendTextSteps(window, scene.TakeFieldSteps());
   SendFieldFocus(scene);
   SendFlips(window, scene);
+  SendDividers(window, scene);
   SendAreaChanges(window, scene);
   SendTextSteps(window, scene.TakeAreaSteps());
   SendUndoAsked(window, scene);
@@ -912,7 +924,11 @@ void Worker::AskScenes(const CommitResult &result) {
   }
   for (const ScrollRequest &request : result.scrolls) {
     if (const auto found = shown_.find(request.window); found != shown_.end()) {
-      found->second.scene.ScrollToRow(request.node, request.row);
+      if (request.target) {
+        found->second.scene.ScrollToNode(request.node, *request.target);
+      } else {
+        found->second.scene.ScrollToRow(request.node, request.row);
+      }
     }
   }
 }

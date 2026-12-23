@@ -162,6 +162,15 @@ struct ResolvedNode {
   [[nodiscard]] double RingBoxRadius() const {
     return &RingBox() == &choice_box ? choice_radius : radius;
   }
+  /// A divider's grab zone, its box 3 units wider each side in device pixels
+  /// cut to the clip, which takes the pointer; and its pane's width and the
+  /// range of it, in units (toolkit-showcase R9).
+  PixelRect grab;
+  int divider_width = 0;
+  int divider_min = 0;
+  int divider_max = 0;
+  /// Whether the node has a tooltip (toolkit-showcase R47).
+  bool has_tooltip = false;
   /// A switch's knob in device pixels cut to the clip, its colour, and its
   /// radius (system-settings R11); the track is the node's fill and radius.
   PixelRect knob;
@@ -189,6 +198,28 @@ struct ResolvedNode {
   friend bool operator==(const ResolvedNode &, const ResolvedNode &) = default;
 };
 
+/// Whether the point, in device pixels, is in the rectangle's half-open box.
+[[nodiscard]] inline bool Holds(const PixelRect &rect, double x, double y) {
+  return x >= rect.x && x < rect.Right() && y >= rect.y && y < rect.Bottom();
+}
+
+/// The tooltip that shows (toolkit-showcase R47), a draw item of the frame
+/// and no node: its box in device pixels, the radius of its corners and its
+/// border's width, its colours, and its text laid out from `text_origin`.
+struct ResolvedTooltip {
+  PixelRect box;
+  double radius = 0;
+  double border_width = 0;
+  Colour fill;
+  Colour border;
+  Colour colour;
+  std::shared_ptr<const TextLayout> text;
+  PointF text_origin;
+
+  friend bool operator==(const ResolvedTooltip &,
+                         const ResolvedTooltip &) = default;
+};
+
 /// A window's nodes as they are shown, in tree order, and its background.
 struct ResolvedFrame {
   /// The window's buffer, and the device pixels in a logical unit.
@@ -196,6 +227,12 @@ struct ResolvedFrame {
   double scale = 1;
   Colour background;
   std::vector<ResolvedNode> nodes;
+  /// Whether any node is a divider, or has a tooltip, so the pointer scans
+  /// for none when none is (toolkit-showcase R9, R47).
+  bool has_dividers = false;
+  bool has_tooltips = false;
+  /// The tooltip that shows over the nodes, if one does.
+  std::optional<ResolvedTooltip> tooltip;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 

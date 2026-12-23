@@ -248,6 +248,31 @@ void DrawChoice(DrawList &list, const ResolvedNode &node) {
   DrawChoiceMark(list, node);
 }
 
+// The tooltip over the window, after every node (toolkit-showcase R47): its
+// box, its border and its one line of text, cut to the window.
+void DrawTooltip(DrawList &list, const ResolvedTooltip &tooltip,
+                 const PixelRect &window) {
+  const RectF box = AsRect(tooltip.box);
+  list.emplace_back(FillRoundedRect{box, tooltip.radius, tooltip.fill, window});
+  if (tooltip.border_width > 0 && tooltip.border.alpha > 0) {
+    list.emplace_back(StrokeRoundedRect{
+        box, tooltip.radius, tooltip.border_width, tooltip.border, window});
+  }
+  if (tooltip.text == nullptr || tooltip.colour.alpha == 0) {
+    return;
+  }
+  for (const TextLine &line : tooltip.text->lines) {
+    for (const PlacedRun &placed : line.runs) {
+      list.emplace_back(
+          DrawGlyphs{placed.run,
+                     {tooltip.text_origin.x + line.x + placed.x,
+                      tooltip.text_origin.y + line.top + line.ascender},
+                     tooltip.colour,
+                     tooltip.box});
+    }
+  }
+}
+
 void DrawNode(DrawList &list, const ResolvedNode &node) {
   switch (node.kind) {
     case NodeKind::kText:
@@ -303,6 +328,20 @@ bool BarDrawn(const ResolvedNode &node, const Region &damage) {
           (!node.band_x.Empty() && Meets(damage, node.band_x)));
 }
 
+// An indicator or a bar is over the whole of its node's content, as it is
+// drawn last.
+void DrawOverlays(DrawList &list, const ResolvedFrame &frame,
+                  const Region &damage) {
+  for (const ResolvedNode &node : frame.nodes) {
+    if (!node.indicator.Empty() && Meets(damage, node.indicator)) {
+      DrawIndicator(list, node);
+    }
+    if (BarDrawn(node, damage)) {
+      DrawBar(list, node);
+    }
+  }
+}
+
 }  // namespace
 
 void DrawFrame(DrawList &list, const ResolvedFrame &frame,
@@ -317,15 +356,10 @@ void DrawFrame(DrawList &list, const ResolvedFrame &frame,
       DrawRing(list, node, frame.scale);
     }
   }
-  // An indicator or a bar is over the whole of its node's content, as it is
-  // drawn last.
-  for (const ResolvedNode &node : frame.nodes) {
-    if (!node.indicator.Empty() && Meets(damage, node.indicator)) {
-      DrawIndicator(list, node);
-    }
-    if (BarDrawn(node, damage)) {
-      DrawBar(list, node);
-    }
+  DrawOverlays(list, frame, damage);
+  // The tooltip is over everything (toolkit-showcase R47).
+  if (frame.tooltip && Meets(damage, frame.tooltip->box)) {
+    DrawTooltip(list, *frame.tooltip, frame.content);
   }
 }
 

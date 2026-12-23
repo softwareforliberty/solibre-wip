@@ -636,6 +636,22 @@ void TestAFullConnectionKeepsTheNewestChosenOfEachChoice() {
          (Log{"app chosen 1 6 serial 1 on", "app chosen 1 5 serial 2 off"}));
 }
 
+// Covers: toolkit-showcase R9: a `divided` goes at once, and while the
+// connection is full only the newest of each divider is kept.
+void TestAFullConnectionKeepsTheNewestDividedOfEachDivider() {
+  FakeWorkerOutput output;
+  AppOutbox taken(output);
+  taken.Send(app::Divided{1, 5, 1, 60});
+  Expect(output.Log() == Log{"app divided 1 5 serial 1 width 60"});
+  FullConnection full;
+  full.outbox.Send(app::Divided{1, 5, 1, 60});
+  full.outbox.Send(app::Divided{1, 6, 1, 70});
+  full.outbox.Send(app::Divided{1, 5, 2, 80});
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log() == (Log{"app divided 1 6 serial 1 width 70",
+                                   "app divided 1 5 serial 2 width 80"}));
+}
+
 // Covers: toolkit-showcase R21: while the connection is full only the newest
 // `box-sized` of each box is kept.
 void TestAFullConnectionKeepsTheNewestBoxSizedOfEachBox() {
@@ -800,6 +816,7 @@ int main() {
   TestAnUndoAskedIsKeptInOrderWithThePicked();
   TestAFullConnectionKeepsTheNewestFlippedOfEachSwitch();
   TestAFullConnectionKeepsTheNewestChosenOfEachChoice();
+  TestAFullConnectionKeepsTheNewestDividedOfEachDivider();
   TestAFullConnectionKeepsTheNewestBoxSizedOfEachBox();
   TestAFullConnectionKeepsTheNewestFieldFocusOfEachField();
   TestAFullConnectionKeepsTheNewestVariant();

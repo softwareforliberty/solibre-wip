@@ -982,6 +982,210 @@ void TestAScrollToARowPastTheCountDoesNothing() {
   Expect(Resolved(rig, 10).box.y < -1000);
 }
 
+// ----- The tooltip (toolkit-showcase R47).
+
+// A button 1 at (10, 10) and a disabled button 2 at (60, 10), each 30 by 20
+// with a tooltip, committed and shown.
+void ButtonsWithTooltips(Rig &rig) {
+  rig.Button(1, 10, 10);
+  rig.Button(2, 60, 10, false);
+  Expect(rig.Trees().Apply(app::SetTooltip{1, 1, "Save", -1}).has_value());
+  Expect(rig.Trees().Apply(app::SetTooltip{1, 2, "Gone", -1}).has_value());
+  rig.Commit();
+  (void)rig.Frame();
+}
+
+using PointerKind = solibre::display::protocol::worker::PointerKind;
+
+// The pointer rests at (x, y) for 500 ms, and a frame shows what that brings.
+void RestAt(Rig &rig, int x, int y) {
+  Pointer(rig, PointerKind::kMotion, x, y, kNow);
+  rig.Scene().OnTime(kNow + 500 * kMs);
+  (void)rig.Frame(kNow + 500 * kMs);
+}
+
+// The tooltip the scene shows, or an empty one when it shows none.
+solibre::display::ResolvedTooltip ShownTooltip(Rig &rig) {
+  return rig.Scene().Shown().tooltip.value_or(
+      solibre::display::ResolvedTooltip{});
+}
+
+// Covers: toolkit-showcase R47: the pointer resting 500 ms on a widget with a
+// tooltip shows it, below the widget, 4 units under it and at its leading
+// edge, and the scene asks for the clock until then.
+void TestTheTooltipShowsAfterThePointerRestsFiveHundredMilliseconds() {
+  Rig rig;
+  ButtonsWithTooltips(rig);
+  Pointer(rig, PointerKind::kMotion, 15, 15, kNow);
+  (void)rig.Frame(kNow + 300 * kMs);
+  // The hover's state motion starts in the first frame and ends in the second.
+  (void)rig.Frame(kNow + 450 * kMs);
+  Expect(rig.Scene().NextDeadline(kNow) == kNow + 500 * kMs);
+  rig.Scene().OnTime(kNow + 499 * kMs);
+  Expect(!rig.Scene().WantsFrame(kNow + 499 * kMs));
+  rig.Scene().OnTime(kNow + 500 * kMs);
+  Expect(rig.Scene().WantsFrame(kNow + 500 * kMs));
+  (void)rig.Frame(kNow + 500 * kMs);
+  Expect(rig.Scene().Shown().tooltip.has_value());
+  const auto tooltip = ShownTooltip(rig);
+  Expect(tooltip.box.x == 10 && tooltip.box.y == 34);
+  Expect(tooltip.fill == solibre::display::testing::SampleColour(
+                             solibre::display::ColourRole::kMenuFill,
+                             solibre::display::Variant::kLight));
+  Expect(tooltip.text != nullptr);
+}
+
+// Covers: toolkit-showcase R47: the tooltip is padded 4 by 8 units round its
+// text.
+void TestTheTooltipIsPaddedAroundItsText() {
+  Rig rig;
+  ButtonsWithTooltips(rig);
+  RestAt(rig, 15, 15);
+  Expect(rig.Scene().Shown().tooltip.has_value());
+  const auto tooltip = ShownTooltip(rig);
+  // The rig's menu font shapes no glyphs, so the text is 0 wide and the box is
+  // the padding alone: 8 each side. The cut at the window's width is in the
+  // `tooltip edge` reference.
+  Expect(tooltip.text != nullptr && tooltip.text->width == 0);
+  Expect(tooltip.box.x == 10 && tooltip.box.width == 16);
+  Expect(tooltip.text_origin.x == 18 && tooltip.text_origin.y == 34 + 4);
+}
+
+// Covers: toolkit-showcase R47: the tooltip goes when the pointer leaves the
+// widget, on a press and on a key, and a disabled widget shows its tooltip.
+void TestTheTooltipGoesOnLeavingAPressAndAKey() {
+  Rig rig;
+  ButtonsWithTooltips(rig);
+  const auto shown_after = [&](auto go) {
+    RestAt(rig, 65, 15);
+    const bool before = rig.Scene().Shown().tooltip.has_value();
+    go();
+    (void)rig.Frame(kNow + 501 * kMs);
+    return std::pair{before, rig.Scene().Shown().tooltip.has_value()};
+  };
+  const auto left = shown_after(
+      [&] { Pointer(rig, PointerKind::kMotion, 90, 70, kNow + 501 * kMs); });
+  Expect(left.first && !left.second);
+  const auto pressed = shown_after(
+      [&] { Pointer(rig, PointerKind::kPress, 65, 15, kNow + 501 * kMs); });
+  Expect(pressed.first && !pressed.second);
+  Pointer(rig, PointerKind::kRelease, 65, 15, kNow + 502 * kMs);
+  Pointer(rig, PointerKind::kMotion, 90, 70, kNow + 503 * kMs);
+  const auto keyed =
+      shown_after([&] { (void)Key(rig, 0x61, true, kNow + 501 * kMs); });
+  Expect(keyed.first && !keyed.second);
+}
+
+// Covers: toolkit-showcase R47: moving to another widget with a tooltip while
+// one shows shows the new one at once.
+void TestMovingToAnotherWidgetShowsItsTooltipAtOnce() {
+  Rig rig;
+  ButtonsWithTooltips(rig);
+  RestAt(rig, 15, 15);
+  Pointer(rig, PointerKind::kMotion, 65, 15, kNow + 600 * kMs);
+  (void)rig.Frame(kNow + 600 * kMs);
+  Expect(rig.Scene().Shown().tooltip.has_value());
+  Expect(ShownTooltip(rig).box.x == 60);
+  Expect(!rig.Scene().NextDeadline(kNow + 600 * kMs).has_value());
+}
+
+// Covers: toolkit-showcase R47: the tooltip goes when its widget is hidden,
+// the pointer not having moved.
+void TestTheTooltipGoesWhenItsWidgetIsHidden() {
+  Rig rig;
+  ButtonsWithTooltips(rig);
+  RestAt(rig, 15, 15);
+  Expect(rig.Scene().Shown().tooltip.has_value());
+  Expect(rig.Trees().Apply(app::NodeRemove{1, 1}).has_value());
+  rig.Commit(kNow + 600 * kMs);
+  (void)rig.Frame(kNow + 600 * kMs);
+  Expect(!rig.Scene().Shown().tooltip.has_value());
+}
+
+// Covers: toolkit-showcase R47: a tooltip beside another node sits 4 units
+// after its trailing edge and is centered on the widget's height.
+void TestABesideTooltipSitsAfterTheOtherNodesTrailingEdge() {
+  Rig rig;
+  rig.Button(1, 10, 10);
+  rig.Button(2, 60, 10);
+  Expect(rig.Trees().Apply(app::SetTooltip{1, 2, "Save", 1}).has_value());
+  rig.Commit();
+  (void)rig.Frame();
+  RestAt(rig, 65, 15);
+  Expect(rig.Scene().Shown().tooltip.has_value());
+  const auto tooltip = ShownTooltip(rig);
+  Expect(tooltip.box.x == 44);
+  Expect(tooltip.box.y + (tooltip.box.height / 2) == 20);
+}
+
+// A scroll 1 of 100 by 60 holding a box 2 of 100 by 300, which holds boxes 3, 4
+// and 5 of 100 by 20 at 150, 280 and 0, committed and shown.
+void ScrollHoldingBoxes(Rig &rig) {
+  AddScrollNode(rig, 1, 0, 0, 0, 100, 60);
+  AddBoxNode(rig, 2, 1, 0, 0, 100, 300);
+  AddBoxNode(rig, 3, 2, 0, 150, 100, 20);
+  AddBoxNode(rig, 4, 2, 0, 280, 100, 20);
+  AddBoxNode(rig, 5, 2, 0, 0, 100, 20);
+  rig.Commit();
+  (void)rig.Frame();
+}
+
+// Covers: toolkit-showcase R12: a scroll to a node inside a scroll brings the
+// node's top to the scroll's top in the next frame.
+void TestAScrollToANodeBringsItsTopToTheScrollsTop() {
+  Rig rig;
+  ScrollHoldingBoxes(rig);
+  rig.Scene().ScrollToNode(1, 3);
+  Expect(rig.Scene().WantsFrame(kNow));
+  (void)rig.Frame(kNow + kMs);
+  Expect(Near(Resolved(rig, 3).box.y, 0));
+  rig.Scene().ScrollToNode(1, 5);
+  (void)rig.Frame(kNow + 2 * kMs);
+  Expect(Near(Resolved(rig, 5).box.y, 0));
+}
+
+// Covers: toolkit-showcase R12: a node near the end of the content is brought
+// as far up as the content allows.
+void TestAScrollToANodeNearTheEndStopsWhereTheContentEnds() {
+  Rig rig;
+  ScrollHoldingBoxes(rig);
+  rig.Scene().ScrollToNode(1, 4);
+  (void)rig.Frame(kNow + kMs);
+  // The content is 300 high and the scroll 60: at most 240 up.
+  Expect(Near(Resolved(rig, 4).box.y, 40));
+}
+
+// Covers: toolkit-showcase R12: a target that is gone, or no longer inside the
+// scroll, moves nothing.
+void TestAScrollToAGoneNodeMovesNothing() {
+  Rig rig;
+  ScrollHoldingBoxes(rig);
+  rig.Scene().ScrollToNode(1, 99);
+  rig.Scene().ScrollToNode(7, 3);
+  (void)rig.Frame(kNow + kMs);
+  Expect(Near(Resolved(rig, 3).box.y, 150));
+}
+
+// Covers: toolkit-showcase R12, toolkit-demo R38: a wheel moves the innermost
+// scroll under the pointer that can move that way, so one whose content fits
+// leaves the wheel to the scroll around it.
+void TestAWheelOverAScrollThatCannotMoveScrollsTheOneAroundIt() {
+  Rig rig;
+  AddScrollNode(rig, 1, 0, 0, 0, 100, 60);
+  AddBoxNode(rig, 2, 1, 0, 0, 100, 300);
+  AddScrollNode(rig, 3, 2, 0, 0, 100, 60);
+  AddBoxNode(rig, 4, 3, 0, 0, 100, 60);
+  AddBoxNode(rig, 5, 2, 0, 100, 100, 20);
+  rig.Commit();
+  (void)rig.Frame();
+  Pointer(rig, PointerKind::kMotion, 50, 30);
+  (void)rig.Frame();
+  ScrollBy(rig, ScrollSourceKind::kWheel, 120);
+  (void)rig.Frame(kNow + 400 * kMs);
+  Expect(Near(Resolved(rig, 5).box.y, 100 - 48));
+  Expect(Near(Resolved(rig, 4).box.y, -48));
+}
+
 // Covers: files-app R38: the user's scrolling afterwards moves the list as
 // before.
 void TestScrollingAfterAScrollToARowMovesTheListAsBefore() {
@@ -2470,6 +2674,16 @@ int main() {
   TestAScrollToARowHigherThanTheListBringsItsTopToTheListsTop();
   TestAScrollToARowPastTheCountDoesNothing();
   TestScrollingAfterAScrollToARowMovesTheListAsBefore();
+  TestTheTooltipShowsAfterThePointerRestsFiveHundredMilliseconds();
+  TestTheTooltipIsPaddedAroundItsText();
+  TestTheTooltipGoesOnLeavingAPressAndAKey();
+  TestMovingToAnotherWidgetShowsItsTooltipAtOnce();
+  TestTheTooltipGoesWhenItsWidgetIsHidden();
+  TestABesideTooltipSitsAfterTheOtherNodesTrailingEdge();
+  TestAScrollToANodeBringsItsTopToTheScrollsTop();
+  TestAScrollToANodeNearTheEndStopsWhereTheContentEnds();
+  TestAScrollToAGoneNodeMovesNothing();
+  TestAWheelOverAScrollThatCannotMoveScrollsTheOneAroundIt();
   TestTheFocusMovingIntoAHiddenFieldScrollsTheLeastThatShowsIt();
   TestTheFocusMovingIntoAFieldInNestedScrollsScrollsEachOfThem();
   TestTheIndicatorShowsWhileTheListMovesAndFadesAfterEightHundredMilliseconds();

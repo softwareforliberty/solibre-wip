@@ -145,6 +145,25 @@ class Fixture {
     Add(choice);
   }
 
+  // A divider 1 unit wide of `pane`, a sibling box, set to `width`.
+  void Divider(std::uint32_t node, std::uint32_t parent, std::uint32_t pane,
+               int width) {
+    Node(node, parent, app::NodeKind::kDivider);
+    app::SetDivider divider;
+    divider.window = 1;
+    divider.node = node;
+    Look thin;
+    thin.width = 1;
+    thin.height = 50;
+    divider.item = ItemOf(thin);
+    divider.pane = pane;
+    divider.width = width;
+    divider.min = 0;
+    divider.max = 400;
+    divider.enabled = true;
+    Add(divider);
+  }
+
   void Region(std::uint32_t node, std::uint32_t parent, const Look &look) {
     Node(node, parent, app::NodeKind::kRegion);
     Add(app::SetRegion{1, node, ItemOf(look)});
@@ -208,6 +227,11 @@ class Fixture {
   }
 
   [[nodiscard]] FakeShaper &Shaper() { return shaper_; }
+
+  // The committed node's item as the app set it.
+  [[nodiscard]] const solibre::display::Item &ItemAt(std::uint32_t node) const {
+    return trees_.Committed(1)->tree.Find(node)->item;
+  }
 
   template <typename Message>
   void Add(Message message) {
@@ -313,6 +337,56 @@ void TestAChoiceLaysItsChildrenOutAsARow() {
   const Layout layout = fixture.Laid();
   Expect(Is(layout, 6, {2, 2, 10, 10}));
   Expect(Is(layout, 7, {16, 2, 20, 10}));
+}
+
+// Covers: toolkit-showcase R9: a divider's pane takes the divider's width,
+// whatever its own item says, and the content beside it takes the rest.
+void TestADividersPaneTakesTheDividersWidthWhateverItsItemSays() {
+  Fixture fixture;
+  Look row = Fixed(200, 50);
+  row.direction = app::Direction::kRow;
+  fixture.Box(4, 0, row);
+  Look pane = Fixed(50, 50);
+  pane.min_width = 30;
+  pane.max_width = 60;
+  fixture.Box(5, 4, pane);
+  fixture.Divider(6, 4, 5, 120);
+  Look content = Fixed(-1, 50);
+  content.grow = 1;
+  fixture.Box(7, 4, content);
+  const Layout layout = fixture.Laid();
+  Expect(Is(layout, 5, {0, 0, 120, 50}));
+  Expect(Is(layout, 6, {120, 0, 1, 50}));
+  Expect(Is(layout, 7, {121, 0, 79, 50}));
+}
+
+// Covers: toolkit-showcase R9: the override is the layout's alone: the tree's
+// pane keeps its own item, and a pane that no divider names is as its item
+// says.
+void TestTheOverrideLeavesTheTreeAsItWas() {
+  Fixture fixture;
+  Look row = Fixed(200, 50);
+  row.direction = app::Direction::kRow;
+  fixture.Box(4, 0, row);
+  fixture.Box(5, 4, Fixed(50, 50));
+  fixture.Divider(6, 4, 5, 120);
+  fixture.Box(7, 4, Fixed(30, 50));
+  fixture.Box(8, 0, Fixed(40, 10));
+  const Layout layout = fixture.Laid();
+  Expect(Is(layout, 7, {121, 0, 30, 50}));
+  Expect(Is(layout, 8, {0, 0, 40, 10}));
+  Expect(fixture.ItemAt(5).width == 50);
+}
+
+// Covers: toolkit-showcase R9: a pane in a `none` box takes the divider's
+// width too.
+void TestAPaneOfANoneBoxTakesTheDividersWidth() {
+  Fixture fixture;
+  fixture.Box(4, 0, Fixed(200, 50));
+  fixture.Box(5, 4, Fixed(50, 50));
+  fixture.Divider(6, 4, 5, 90);
+  const Layout layout = fixture.Laid();
+  Expect(Is(layout, 5, {0, 0, 90, 50}));
 }
 
 void TestANoneBoxsAutoSizeIsItsChildrensFurthestEdgesPlusPadding() {
@@ -962,6 +1036,9 @@ int main() {
   TestANoneChildIsAtItsPlaceInsideItsParentsPaddingAtItsSize();
   TestAGrowingNoneChildTakesTheInnerWidthAndAStretchedOneTheInnerHeight();
   TestAChoiceLaysItsChildrenOutAsARow();
+  TestADividersPaneTakesTheDividersWidthWhateverItsItemSays();
+  TestTheOverrideLeavesTheTreeAsItWas();
+  TestAPaneOfANoneBoxTakesTheDividersWidth();
   TestANoneBoxsAutoSizeIsItsChildrensFurthestEdgesPlusPadding();
   TestARegionIsZeroByZeroAndASurfaceItsPixelsInUnits();
   TestARowPlacesItsChildrenOneAfterAnotherWithTheGap();

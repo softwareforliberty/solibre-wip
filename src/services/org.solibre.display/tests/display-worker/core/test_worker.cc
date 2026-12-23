@@ -131,6 +131,14 @@ struct Rig {
     output.ForgetLog();
   }
 
+  /// The frames made so far once the clock has moved `by` microseconds and
+  /// the worker's timer has fired.
+  std::size_t FramesAfter(std::int64_t by) {
+    output.Advance(by);
+    worker.OnTime();
+    return output.Count("core frame");
+  }
+
   FakeWorkerOutput output;
   FakeUnicode unicode;
   Worker worker;
@@ -314,12 +322,9 @@ void TestAMovingWindowsNextFrameIsDueSixteenMillisecondsAfterTheLast() {
   const auto deadline = rig.worker.NextDeadline();
   Expect(deadline.has_value());
   // Before it, a time that is not due makes no frame.
-  rig.output.Advance(5000);
-  rig.worker.OnTime();
-  Expect(rig.output.Count("core frame") == frames);
-  rig.output.Advance(deadline.value_or(0) - rig.output.Now() + 1);
-  rig.worker.OnTime();
-  Expect(rig.output.Count("core frame") == frames + 1);
+  Expect(rig.FramesAfter(5000) == frames);
+  Expect(rig.FramesAfter(deadline.value_or(0) - rig.output.Now() + 1) ==
+         frames + 1);
 }
 
 // An animation added with its window, in the transaction that creates it,
@@ -1307,6 +1312,101 @@ void TestASetOfAChoiceThatHasNotSeenTheChangeKeepsItsState() {
   rig.output.ForgetLog();
   ClickAt(rig, 20, 20);
   Expect(rig.output.Count("app chosen 1 5 serial 2 off") == 1);
+}
+
+// A window of a row 20 holding a pane 21 (30 wide), a divider 22 (1 wide, its
+// pane's width 30 within 10 and 60) and a box 23.
+void AddSplit(Rig &rig, int seen = 0, int width = 30) {
+  MakeWindow(rig.worker);
+  Apply(rig.worker, Added(20, app::NodeKind::kBox));
+  auto row = Placed<app::SetBox>(20, 0, 0, 100, 80);
+  row.direction = app::Direction::kRow;
+  Apply(rig.worker, row);
+  Apply(rig.worker, Added(21, app::NodeKind::kBox, 20));
+  Apply(rig.worker, Placed<app::SetBox>(21, 0, 0, 30, 80));
+  Apply(rig.worker, Added(22, app::NodeKind::kDivider, 20));
+  auto divider = Placed<app::SetDivider>(22, 0, 0, 1, 80);
+  divider.pane = 21;
+  divider.width = width;
+  divider.min = 10;
+  divider.max = 60;
+  divider.enabled = true;
+  divider.seen = static_cast<std::uint32_t>(seen);
+  Apply(rig.worker, divider);
+  Apply(rig.worker, Added(23, app::NodeKind::kBox, 20));
+  Apply(rig.worker, Placed<app::SetBox>(23, 0, 0, 40, 80));
+  Apply(rig.worker, app::Commit{});
+  LetTheBuffersGo(rig);
+}
+
+// A pointer event of window 1 at (x, 40) units.
+void PointerAt(Rig &rig, worker::PointerKind kind, int x) {
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, kind, worker::Button::kLeft, x * 256,
+                                     40 * 256})
+             .has_value());
+}
+
+// Covers: toolkit-showcase R9: a drag of the divider tells the app the new
+// width with the divider's serial, at once and with no region event.
+void TestADragOfTheDividerTellsTheAppItsWidth() {
+  Rig rig;
+  AddSplit(rig);
+  PointerAt(rig, worker::PointerKind::kPress, 32);
+  PointerAt(rig, worker::PointerKind::kMotion, 42);
+  Expect(rig.output.Count("app divided 1 22 serial 1 width 40") == 1);
+  PointerAt(rig, worker::PointerKind::kMotion, 52);
+  Expect(rig.output.Count("app divided 1 22 serial 2 width 50") == 1);
+  PointerAt(rig, worker::PointerKind::kRelease, 52);
+  Expect(rig.output.Count("app region") == 0);
+}
+
+// Covers: toolkit-showcase R9: the app's set of a divider that has not seen
+// the latest change keeps the worker's width, so a later drag goes on from it.
+void TestASetOfADividerThatHasNotSeenTheChangeKeepsItsWidth() {
+  Rig rig;
+  AddSplit(rig);
+  PointerAt(rig, worker::PointerKind::kPress, 32);
+  PointerAt(rig, worker::PointerKind::kMotion, 42);
+  PointerAt(rig, worker::PointerKind::kRelease, 42);
+  LetTheFramesGo(rig);
+  auto set = Placed<app::SetDivider>(22, 0, 0, 1, 80);
+  set.pane = 21;
+  set.width = 30;
+  set.min = 10;
+  set.max = 60;
+  set.enabled = true;
+  set.seen = 0;
+  Apply(rig.worker, set);
+  Apply(rig.worker, app::Commit{});
+  rig.output.ForgetLog();
+  PointerAt(rig, worker::PointerKind::kPress, 42);
+  PointerAt(rig, worker::PointerKind::kMotion, 47);
+  Expect(rig.output.Count("app divided 1 22 serial 2 width 45") == 1);
+}
+
+// Covers: toolkit-showcase R47: the pointer resting on a widget with a tooltip
+// has the worker's next frame due 500 ms later, with nothing sent to the app,
+// as when the app is stopped.
+void TestATooltipShowsWithNothingFromTheApp() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  Apply(rig.worker, Added(5, app::NodeKind::kButton));
+  auto button = Placed<app::SetButton>(5, 10, 30, 20, 20);
+  button.enabled = true;
+  Apply(rig.worker, button);
+  Apply(rig.worker, app::SetTooltip{1, 5, "Save", -1});
+  Apply(rig.worker, app::Commit{});
+  LetTheBuffersGo(rig);
+  PointerAt(rig, worker::PointerKind::kMotion, 15);
+  rig.output.ForgetLog();
+  const auto deadline = rig.worker.NextDeadline();
+  Expect(deadline.has_value());
+  const std::size_t frames = rig.output.Count("core frame");
+  Expect(rig.FramesAfter(400000) == frames);
+  Expect(rig.FramesAfter(deadline.value_or(0) - rig.output.Now() + 1) ==
+         frames + 1);
+  Expect(rig.output.Count("app ") == 0);
 }
 
 // A newer `seen` than the switch's latest flip is the app's protocol error.
@@ -3541,6 +3641,9 @@ int main() {
   TestASetOfASwitchThatHasNotSeenTheFlipLeavesItsOn();
   TestAClickChoosesAndTellsTheApp();
   TestASetOfAChoiceThatHasNotSeenTheChangeKeepsItsState();
+  TestADragOfTheDividerTellsTheAppItsWidth();
+  TestASetOfADividerThatHasNotSeenTheChangeKeepsItsWidth();
+  TestATooltipShowsWithNothingFromTheApp();
   TestASetSwitchOfANewerSeenIsAProblemOfTheApp();
   TestFlipsGoOnWhileTheAppCannotTakeMessages();
   TestWhileTheAppCannotTakeEditsOnlyTheNewestIsKeptAndSentLater();

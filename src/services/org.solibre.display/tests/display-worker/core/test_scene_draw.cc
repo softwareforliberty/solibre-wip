@@ -569,6 +569,59 @@ void TestAFocusRingIsAStrokeTwoUnitsWideOutsideTheBoxDrawnAfterIt() {
   Expect(ring.clip == frame.content);
 }
 
+// ----- The tooltip (toolkit-showcase R47).
+
+// A frame of a 100 by 80 window holding a box at (10, 10) of 30 by 20 filled
+// with a token, and no tooltip.
+ResolvedFrame FrameWithATooltipFreeNode() {
+  ResolvedFrame frame;
+  frame.content = {0, 0, 100, 80};
+  ResolvedNode box;
+  box.id = 1;
+  box.kind = NodeKind::kBox;
+  box.device = {10, 10, 30, 20};
+  box.clip = frame.content;
+  box.visible = box.device;
+  box.fill = LightToken(3);
+  frame.nodes = {box};
+  return frame;
+}
+
+// Covers: toolkit-showcase R47: the tooltip is a draw item of the frame, drawn
+// after every node and ring: its box with its fill, then its border, both cut
+// to the window.
+void TestTheTooltipIsDrawnLastAfterTheNodesAndRings() {
+  ResolvedFrame frame = FrameWithATooltipFreeNode();
+  frame.nodes.at(0).ring = {8, 8, 34, 24};
+  frame.nodes.at(0).ring_colour = LightToken(7);
+  solibre::display::ResolvedTooltip tooltip;
+  tooltip.box = {20, 40, 60, 24};
+  tooltip.radius = 4;
+  tooltip.border_width = 1;
+  tooltip.fill = LightToken(8);
+  tooltip.border = LightToken(9);
+  frame.tooltip = tooltip;
+  DrawList list;
+  DrawFrame(list, frame, Region(frame.content));
+  // The background, the node's fill, its ring, then the tooltip.
+  Expect(list.size() == 5);
+  const auto &fill = At<FillRoundedRect>(list, 3);
+  Expect(fill.rect.x == 20 && fill.rect.y == 40);
+  Expect(fill.rect.width == 60 && fill.rect.height == 24);
+  Expect(fill.radius == 4 && fill.colour == LightToken(8));
+  Expect(fill.clip == frame.content);
+  const auto &border = At<StrokeRoundedRect>(list, 4);
+  Expect(border.width == 1 && border.colour == LightToken(9));
+}
+
+// Covers: toolkit-showcase R47: a frame with no tooltip draws none.
+void TestAFrameWithNoTooltipDrawsNone() {
+  const ResolvedFrame frame = FrameWithATooltipFreeNode();
+  DrawList list;
+  DrawFrame(list, frame, Region(frame.content));
+  Expect(list.size() == 2);
+}
+
 // ----- Choices (toolkit-showcase R22, R23).
 
 // A frame of a 100 by 80 window holding a choice at (10, 10) of 80 by 20 whose
@@ -1101,6 +1154,8 @@ int main() {
   TestAClearFillIsNotDrawnAndTheBorderStays();
   TestTheMarksAreTwoStrokesADashAndADot();
   TestAChoicesRingGoesRoundItsMarkBox();
+  TestTheTooltipIsDrawnLastAfterTheNodesAndRings();
+  TestAFrameWithNoTooltipDrawsNone();
   TestARingOutsideTheBoxIsDrawnWhenOnlyItMeetsTheDamage();
   TestANodeWithNoRingDrawsNoStroke();
   TestAnIndicatorIsDrawnAfterTheContentOfItsScroll();

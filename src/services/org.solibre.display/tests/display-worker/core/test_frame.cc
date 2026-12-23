@@ -117,6 +117,22 @@ class Scene {
     Expect(trees_.Apply(button).has_value());
   }
 
+  // A divider 1 by 100 at (x, 0) of the box `pane`, set to `width` within 20
+  // and 120.
+  void Divider(std::uint32_t node, std::uint32_t parent, int x,
+               std::uint32_t pane, int width, bool enabled = true) {
+    if (!added_.contains(node)) {
+      Add(node, parent, NodeKind::kDivider);
+    }
+    auto divider = Placed<app::SetDivider>(node, x, 0, 1, 100);
+    divider.pane = pane;
+    divider.width = width;
+    divider.min = 20;
+    divider.max = 120;
+    divider.enabled = enabled;
+    Expect(trees_.Apply(divider).has_value());
+  }
+
   // A checkbox or a radio option of 100 by 20 at (x, y), in the state.
   void Choice(std::uint32_t node, std::uint32_t parent, int y,
               app::ChoiceShape shape, app::ChoiceState state,
@@ -437,6 +453,45 @@ void TestAFocusedChoicesRingGoesRoundItsMarkBox() {
   Expect(Is(node.ring, {0, 0, 18, 20}));
   Expect(node.ring_radius == 6);
   Expect(node.ring_colour == Light(ColourRole::kFocusRing));
+}
+
+// A frame of a box 1 holding a pane 2 and an enabled divider 3 of it, at the
+// scale.
+ResolvedFrame WithADivider(double scale = 1, bool enabled = true) {
+  Scene scene(scale);
+  scene.Box(1, 0, 0, 0, 200, 100);
+  scene.Box(2, 1, 0, 0, 50, 100);
+  scene.Divider(3, 1, 50, 2, 50, enabled);
+  return scene.Resolved();
+}
+
+// Covers: toolkit-showcase R9, Stock widgets: a divider is a 1-unit line in
+// the `separator` color, and its pane's width and range are in the frame.
+void TestADividerIsASeparatorLineWithItsPaneWidthAndRange() {
+  const ResolvedNode divider = Node(WithADivider(), 3);
+  Expect(divider.kind == NodeKind::kDivider);
+  Expect(Is(divider.device, {50, 0, 1, 100}));
+  Expect(divider.fill == Light(ColourRole::kSeparator));
+  Expect(divider.divider_width == 50);
+  Expect(divider.divider_min == 20 && divider.divider_max == 120);
+  Expect(divider.enabled);
+  Expect(!Node(WithADivider(1, false), 3).enabled);
+}
+
+// Covers: toolkit-showcase R9: a divider takes the pointer within 3 units of
+// it each side, a unit being a device pixel at scale 1, two at scale 2.
+void TestADividersGrabZoneIsThreeUnitsEachSide() {
+  Expect(Is(Node(WithADivider(), 3).grab, {47, 0, 7, 100}));
+  Expect(Is(Node(WithADivider(2), 3).grab, {94, 0, 14, 200}));
+}
+
+// Covers: toolkit-showcase R9: only a frame with a divider says it has one,
+// so the pointer scans for none otherwise.
+void TestAFrameSaysWhetherItHasADivider() {
+  Expect(WithADivider().has_dividers);
+  Scene scene;
+  scene.Box(1, 0, 0, 0, 200, 100);
+  Expect(!scene.Resolved().has_dividers);
 }
 
 void TestTouchingBoxesNeitherOverlapNorLeaveAGapAtScaleTwo() {
@@ -1533,6 +1588,9 @@ int main() {
   TestARadioGroupWithNoOptionOnStopsAtTheFirstEnabledOne();
   TestAChoicesMarkBoxIsItsLeading16UnitsCenteredOnItsHeight();
   TestACheckboxFillsAndBordersByItsState();
+  TestADividerIsASeparatorLineWithItsPaneWidthAndRange();
+  TestADividersGrabZoneIsThreeUnitsEachSide();
+  TestAFrameSaysWhetherItHasADivider();
   TestARadioOptionKeepsItsWhiteAndShowsAnAccentDot();
   TestACheckedBoxFollowsItsHoverAndPressedStates();
   TestDisabledChoicesDrawNoFillAndKeepTheirBorder();

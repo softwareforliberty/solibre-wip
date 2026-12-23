@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -32,22 +33,23 @@ using protocol::app::NodeKind;
 using protocol::app::RegionKind;
 namespace worker = protocol::worker;
 
-// Whether the point, in device pixels, is in the rectangle's half-open box.
-bool Holds(const PixelRect &rect, double x, double y) {
-  return x >= rect.x && x < rect.Right() && y >= rect.y && y < rect.Bottom();
-}
-
 // Whether the kind flips by the worker alone: a press that ends on it is a
 // flip, not a click.
 bool Flips(NodeKind kind) {
   return kind == NodeKind::kSwitch || kind == NodeKind::kChoice;
 }
 
+// An enabled divider takes the pointer (toolkit-showcase R9).
+bool IsGrabbable(const ResolvedNode &node) {
+  return node.kind == NodeKind::kDivider && node.enabled;
+}
+
 bool Takes(const ResolvedNode &node) {
   return !node.hidden &&
          (node.kind == NodeKind::kRegion || node.kind == NodeKind::kButton ||
-          node.kind == NodeKind::kField || node.kind == NodeKind::kTextArea ||
-          Flips(node.kind) || node.kind == NodeKind::kGrid);
+          IsGrabbable(node) || node.kind == NodeKind::kField ||
+          node.kind == NodeKind::kTextArea || Flips(node.kind) ||
+          node.kind == NodeKind::kGrid);
 }
 
 // Whether a node sends region events: a field takes the press and sends none.
@@ -141,8 +143,17 @@ void Merge(Effects &effects, const Effects &more) {
 
 std::optional<NodeId> Interaction::Hit(const ResolvedFrame &frame, double x,
                                        double y) {
+  // A divider's grab zone reaches over what is beside it, so it is tried
+  // first, and only in a frame that has one.
+  if (frame.has_dividers) {
+    for (const ResolvedNode &node : std::views::reverse(frame.nodes)) {
+      if (!node.hidden && IsGrabbable(node) && Holds(node.grab, x, y)) {
+        return node.id;
+      }
+    }
+  }
   for (const ResolvedNode &node : std::views::reverse(frame.nodes)) {
-    if (Takes(node) && Holds(node.visible, x, y)) {
+    if (Takes(node) && !IsGrabbable(node) && Holds(node.visible, x, y)) {
       return node.id;
     }
   }
@@ -359,6 +370,10 @@ Effects Interaction::Press(const ResolvedFrame &frame, double x, double y,
   press_time_ = time;
   pressed_over_ = true;
   effects.redraw = Visual(frame, hit);
+  if (node->kind == NodeKind::kDivider) {
+    grab_ = DividerGrab{x, node->divider_width, node->divider_width};
+    return effects;
+  }
   if (PressGridPart(*node, x, y, effects)) {
     return effects;
   }
@@ -394,6 +409,7 @@ Effects Interaction::Release(const ResolvedFrame &frame, double x, double y) {
   }
   const NodeId id = *pressed_;
   pressed_.reset();
+  grab_.reset();
   pressed_over_ = false;
   effects.redraw = Visual(frame, id);
   const ResolvedNode *node = FindEnabled(frame, id);
@@ -487,7 +503,9 @@ void Interaction::Drag(const ResolvedFrame &frame, NodeId pressed, double x,
   effects.redraw =
       effects.redraw || (over != pressed_over_ && Visual(frame, pressed));
   pressed_over_ = over;
-  if (node != nullptr && node->kind == NodeKind::kField) {
+  if (node != nullptr && node->kind == NodeKind::kDivider) {
+    DragDivider(*node, x, frame.scale, effects);
+  } else if (node != nullptr && node->kind == NodeKind::kField) {
     FieldEdit drag;
     drag.kind = FieldEdit::Kind::kDrag;
     drag.node = node->id;
@@ -501,6 +519,26 @@ void Interaction::Drag(const ResolvedFrame &frame, NodeId pressed, double x,
     drag.y = y;
     effects.area_edits.push_back(drag);
   }
+}
+
+// R9: the grabbed divider's pane takes the width it had at the grab plus the
+// pointer's move in units, held within the divider's range before it is
+// rounded, so no move can overflow; a width the drag already gave is not sent
+// again.
+void Interaction::DragDivider(const ResolvedNode &node, double x, double scale,
+                              Effects &effects) {
+  if (!grab_) {
+    return;
+  }
+  const double units = grab_->width + ((x - grab_->x) / scale);
+  const double held = std::clamp(units, static_cast<double>(node.divider_min),
+                                 static_cast<double>(node.divider_max));
+  const int width = static_cast<int>(std::lround(held));
+  if (width == grab_->last) {
+    return;
+  }
+  grab_->last = width;
+  effects.dividers.push_back({node.id, width});
 }
 
 Effects Interaction::Leave(const ResolvedFrame &frame, double y) {
@@ -634,15 +672,18 @@ std::optional<AreaEdit> Interaction::AreaEditOf(const KeyInput &key,
 }
 
 protocol::worker::CursorShape CursorOver(const ResolvedNode *node) {
-  const bool text =
-      node != nullptr && (node->kind == NodeKind::kField ||
-                          (node->kind == NodeKind::kTextArea && node->enabled));
-  if (text) {
+  if (node == nullptr) {
+    return worker::CursorShape::kArrow;
+  }
+  if (IsGrabbable(*node)) {
+    return worker::CursorShape::kAcross;
+  }
+  if (node->kind == NodeKind::kField ||
+      (node->kind == NodeKind::kTextArea && node->enabled)) {
     return worker::CursorShape::kText;
   }
-  return node != nullptr && node->link && node->enabled
-             ? worker::CursorShape::kPointer
-             : worker::CursorShape::kArrow;
+  return node->link && node->enabled ? worker::CursorShape::kPointer
+                                     : worker::CursorShape::kArrow;
 }
 
 bool Interaction::Shift() const {

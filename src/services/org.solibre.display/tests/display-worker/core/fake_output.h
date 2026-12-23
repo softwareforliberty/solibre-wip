@@ -534,6 +534,12 @@ class FakeWorkerOutput final : public WorkerOutput {
              std::to_string(chosen->serial) +
              kStates.at(static_cast<std::size_t>(chosen->state));
     }
+    if (const auto *divided = std::get_if<app::Divided>(&message)) {
+      return "divided " + std::to_string(divided->window) + " " +
+             std::to_string(divided->node) + " serial " +
+             std::to_string(divided->serial) + " width " +
+             std::to_string(divided->width);
+    }
     if (const auto *sized = std::get_if<app::BoxSized>(&message)) {
       return "box-sized " + std::to_string(sized->window) + " " +
              std::to_string(sized->node) + " " + std::to_string(sized->width) +
