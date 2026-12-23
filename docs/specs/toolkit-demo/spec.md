@@ -1129,6 +1129,16 @@ Now: toolkit-parts R62, R64 (Reference cases): `demo light`, `demo dark`,
 selected, and `demo-boxes.txt` is rewritten from it; `parts`, `parts narrow`,
 `pop-up menu`, `about window`, `destructive dialog` and `empty trash` are new.
 
+Now: toolkit-showcase R43 (Reference cases): `demo light` goes; `demo dark`,
+`demo narrow` and `demo scale 2` are retaken from the Text page at 900 × 640
+(`demo narrow` at 360 × 480, hidden, with the menu button); `demo-boxes.txt`
+is written by its own program, `test_demo_boxes`, from the pages and the
+sidebar at 900 × 640 and at the 800 × 540 that `demo resize` leaves, in
+`<name> <x> <y> <width> <height>` lines, each name starting with its page
+(`text-`, `controls-`, `collections-`, `windows-`, `behavior-`) or `row-`
+for the sidebar; and the demo's new cases of toolkit-showcase's Reference
+cases are drawn by `test_demo_references`.
+
 ### Smoke test
 
 Now: toolkit-parts R65 (Smoke test): the demo's references are retaken below

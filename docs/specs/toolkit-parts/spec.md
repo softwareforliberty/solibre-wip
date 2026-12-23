@@ -867,6 +867,11 @@ Undo and Redo (R50).
 
 Every other reference case keeps an unchanged look.
 
+Now: toolkit-showcase R43 (Reference cases): `parts` and `parts narrow` go,
+the demo having no tab strip; `pop-up menu`, `about window` and
+`destructive dialog` are retaken from the new pages (the Controls page's
+`Pop-up`, the Windows & dialogs page's `Show Dialog`).
+
 ### Smoke test
 
 Retaken: `about-demo` (`app about`, now the demo's own window), and every

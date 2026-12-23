@@ -12,7 +12,6 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <utility>
 #include <variant>
 #include <vector>
 
@@ -24,6 +23,7 @@
 #include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
 #include "../../../../services/org.solibre.display/tests/display-worker/core/fake_output.h"
 #include "core/layout.h"
+#include "demo_joined.h"
 #include "demo_probes.h"
 #include "demo_window.h"
 #include "protocol/app.h"
@@ -35,38 +35,12 @@ namespace {
 
 namespace app = solibre::display::protocol::app;
 namespace worker_if = solibre::display::protocol::worker;
-using solibre::demo::DemoWindow;
-using solibre::demo::testing::AddDemoIcons;
-using solibre::demo::testing::kDemoBundle;
+using solibre::demo::testing::DemoJoined;
+using solibre::demo::testing::kWindow;
 using solibre::display::SizeD;
 using solibre::display::testing::FakeWorkerOutput;
 using solibre::testing::Expect;
-using solibre::toolkit::testing::Joined;
 using solibre::toolkit::testing::ParentOf;
-using solibre::toolkit::testing::StageOptions;
-
-constexpr int kScreenWidth = 1280;
-constexpr int kScreenHeight = 720;
-
-// The demo over a worker at a scale, with its bundle's icons, which the worker
-// told the app of before the window is made.
-// NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
-struct DemoJoined : Joined {
-  explicit DemoJoined(double scale)
-      : Joined(StageOptions{scale, false, kDemoBundle, kScreenWidth,
-                            kScreenHeight}) {
-    AddDemoIcons(loop->IconFiles());
-    auto made = DemoWindow::Make(application, choosers, [](auto) {});
-    Expect(made.has_value());
-    if (made) {
-      window = std::move(*made);
-    }
-  }
-
-  solibre::demo::testing::FakeChoosers choosers;
-  std::unique_ptr<DemoWindow> window;
-};
-// NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
 // Covers: toolkit-showcase R42: the demo's first transaction is accepted by
 // the worker at scale 1 and at scale 2.
@@ -94,9 +68,6 @@ void TestEachPageIsAcceptedByTheWorker() {
     Expect(joined.loop->Rejected().empty(), "page " + std::to_string(page));
   }
 }
-
-// The window's id.
-constexpr std::uint32_t kWindow = 1;
 
 // The texts the app set on the children and grandchildren of `node`.
 std::string TextsUnder(const DemoJoined &joined, std::uint32_t node) {

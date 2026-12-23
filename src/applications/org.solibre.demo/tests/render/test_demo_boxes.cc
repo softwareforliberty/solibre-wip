@@ -1,0 +1,285 @@
+// Covers: toolkit-showcase R44
+//
+// The demo's boxes are those the smoke test's rows click: each box of the
+// pages and the sidebar, with the page that holds it, in the pixels of a
+// window at scale 2, for the window at its size and at its size after the
+// resize row. With WRITE_REFERENCES named, a run writes `demo-boxes.txt`.
+// jscpd:ignore-start (each test names the headers it uses)
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <fstream>
+#include <iterator>
+#include <optional>
+#include <sstream>
+#include <string>
+#include <variant>
+// jscpd:ignore-end
+
+#include "../../../../../tests/support/check.h"
+#include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
+#include "../../../../services/org.solibre.display/tests/render/reference.h"
+#include "core/layout.h"
+#include "core/scene_draw.h"
+#include "core/scene_tree.h"
+#include "core/scroller.h"
+#include "core/tokens.h"
+#include "demo_joined.h"
+#include "demo_shot.h"
+#include "drawing/geometry.h"
+#include "protocol/app.h"
+#include "scene/values.h"
+
+// The numbers are scales, sizes in units and the spec's boxes.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace {
+
+namespace app = solibre::display::protocol::app;
+// jscpd:ignore-start (each test names the symbols it uses)
+using solibre::demo::testing::ButtonLabelled;
+using solibre::demo::testing::Case;
+using solibre::demo::testing::kBehavior;
+using solibre::demo::testing::kCollections;
+using solibre::demo::testing::kControls;
+using solibre::demo::testing::kText;
+using solibre::demo::testing::kWindow;
+using solibre::demo::testing::kWindowsPage;
+using solibre::demo::testing::LastField;
+using solibre::demo::testing::PressButton;
+using solibre::display::DeviceBounds;
+using solibre::display::RectF;
+using solibre::display::ResolveSpacing;
+using solibre::display::SizeD;
+// jscpd:ignore-end
+using solibre::display::Thumb;
+using solibre::display::testing::FolderToWrite;
+using solibre::testing::Expect;
+
+constexpr double kScale = 2;
+// The window before the smoke test's resize, and after it: its drag takes
+// 20 pixels off each side, ten times.
+constexpr SizeD kFull{900, 640};
+constexpr SizeD kResized{800, 540};
+constexpr SizeD kLeast{360, 480};
+constexpr std::int64_t kScrolled = 2000000;
+
+// The lines of one box: `<name> <x> <y> <width> <height>`, in device pixels.
+void Line(std::ostringstream &lines, const std::string &prefix,
+          const std::string &name, const RectF &box) {
+  const auto device = DeviceBounds(box, kScale);
+  Expect(device.width > 0 && device.height > 0, name);
+  lines << prefix << name << " " << device.x << " " << device.y << " "
+        << device.width << " " << device.height << "\n";
+}
+
+// Whether the node scrolls what is in it, its children's boxes being from its
+// own top-left.
+bool Scrolls(Case &shot, std::uint32_t node) {
+  const auto kind =
+      shot.Joined().loop->Mirror().Committed(kWindow)->tree.Find(node)->kind;
+  return kind == app::NodeKind::kScroll || kind == app::NodeKind::kList;
+}
+
+// The box of the node in the window: the layout gives it from the top-left of
+// the scroll view or list it is in, whose own box is in turn from its own.
+RectF Placed(Case &shot, std::uint32_t node) {
+  RectF box = shot.Box(node);
+  const auto &tree = shot.Joined().loop->Mirror().Committed(kWindow)->tree;
+  // Each scroll view above is placed by its own box, from the next one above.
+  for (std::uint32_t id = tree.Find(node)->parent; id != 0;
+       id = tree.Find(id)->parent) {
+    if (Scrolls(shot, id)) {
+      const RectF origin = shot.Box(id);
+      box.x += origin.x;
+      box.y += origin.y;
+    }
+  }
+  return box;
+}
+
+// The box of a button, which the app set with the label.
+RectF ButtonBox(Case &shot, const std::string &label) {
+  const std::uint32_t node = ButtonLabelled(shot.Loop(), label);
+  Expect(node != 0, label);
+  return Placed(shot, node);
+}
+
+// The box of a field, which the app set with the placeholder.
+RectF FieldBox(Case &shot, const std::string &placeholder) {
+  const std::uint32_t node = LastField(shot.Loop(), placeholder);
+  Expect(node != 0, placeholder);
+  return Placed(shot, node);
+}
+
+// The last node of the kind the app set, 0 when none: the pages' list is the
+// only one in the demo, and the progress bar's track the only box of its fill.
+std::uint32_t ListNode(const solibre::toolkit::testing::Loopback &loop) {
+  std::uint32_t node = 0;
+  for (const auto &message : loop.Sent()) {
+    if (const auto *set = std::get_if<app::SetList>(&message)) {
+      node = set->node;
+    }
+  }
+  return node;
+}
+
+std::uint32_t ProgressNode(const solibre::toolkit::testing::Loopback &loop) {
+  std::uint32_t node = 0;
+  for (const auto &message : loop.Sent()) {
+    if (const auto *set = std::get_if<app::SetBox>(&message)) {
+      if (set->container.fill == "progress.track") {
+        node = set->node;
+      }
+    }
+  }
+  return node;
+}
+
+// The section's heading, a text of `font.heading`: the node a child row of the
+// sidebar scrolls its page to.
+std::uint32_t HeadingNode(const solibre::toolkit::testing::Loopback &loop,
+                          const std::string &text) {
+  std::uint32_t node = 0;
+  for (const auto &message : loop.Sent()) {
+    if (const auto *set = std::get_if<app::SetText>(&message)) {
+      if (set->font == "font.heading" && set->text == text) {
+        node = set->node;
+      }
+    }
+  }
+  return node;
+}
+
+// The scroll view the node is in.
+std::uint32_t ScrollOf(Case &shot, std::uint32_t node) {
+  const auto &tree = shot.Joined().loop->Mirror().Committed(kWindow)->tree;
+  for (std::uint32_t id = node; id != 0; id = tree.Find(id)->parent) {
+    if (tree.Find(id)->kind == app::NodeKind::kScroll) {
+      return id;
+    }
+  }
+  return 0;
+}
+
+// The boxes of the sidebar, which every page shows: its rows and its search.
+void SidebarLines(Case &shot, std::ostringstream &lines,
+                  const std::string &prefix) {
+  Line(lines, prefix, "row-text", ButtonBox(shot, "Text"));
+  Line(lines, prefix, "row-controls", ButtonBox(shot, "Controls"));
+  Line(lines, prefix, "row-collections", ButtonBox(shot, "Collections"));
+  Line(lines, prefix, "row-windows", ButtonBox(shot, "Windows & dialogs"));
+  Line(lines, prefix, "row-behavior", ButtonBox(shot, "Behavior"));
+  Line(lines, prefix, "row-expand-controls",
+       ButtonBox(shot, "Expand Controls"));
+  Line(lines, prefix, "search", FieldBox(shot, "Search"));
+}
+
+// The list's thumb at offset 0: the bar's width less 4 units wide, 2 in from
+// the list's right edge, as long as the thumb says.
+RectF ListThumb(Case &shot) {
+  const std::uint32_t list = ListNode(shot.Loop());
+  const RectF box = Placed(shot, list);
+  const double bar =
+      ResolveSpacing(shot.Joined().stage.ThemeOf(),
+                     solibre::display::scene::Quantity{"scroll.bar.width", 0});
+  const auto thumb =
+      Thumb(box.height, shot.Laid().ContentHeight(list).value_or(0), 0);
+  return {box.x + box.width - 2 - (bar - 4), box.y, bar - 4, thumb.length};
+}
+
+// The progress bar as the sidebar's `Progress bar` row leaves it: the page
+// scrolled so that the section's heading is at the top, as far as the content
+// allows.
+RectF ScrolledProgress(Case &shot) {
+  const std::uint32_t bar = ProgressNode(shot.Loop());
+  const std::uint32_t heading = HeadingNode(shot.Loop(), "Progress bar");
+  const std::uint32_t scroll = ScrollOf(shot, bar);
+  Expect(bar != 0 && heading != 0 && scroll != 0);
+  const auto laid = shot.Laid();
+  const RectF view = Placed(shot, scroll);
+  const double most =
+      std::max(laid.ContentHeight(scroll).value_or(0) - view.height, 0.0);
+  const double offset = std::clamp(shot.Box(heading).y, 0.0, most);
+  RectF box = Placed(shot, bar);
+  box.y -= offset;
+  Expect(box.y >= view.y && box.y + box.height <= view.y + view.height);
+  return box;
+}
+
+// The boxes of the page, at the top of the page unless its line says.
+std::string PageLines(std::size_t page, SizeD size, const std::string &prefix) {
+  Case shot(kScale, page, size);
+  std::ostringstream lines;
+  if (page == kControls) {
+    shot.Step([&shot] { PressButton(shot, "Expand Controls"); });
+    shot.Step([&shot] { PressButton(shot, "Progress bar"); });
+    shot.Wait(kScrolled);
+  }
+  shot.Finish();
+  if (page == kText) {
+    SidebarLines(shot, lines, prefix);
+    Line(lines, prefix, "text-field", FieldBox(shot, "Type something"));
+    Line(lines, prefix, "text-digits", FieldBox(shot, "Digits only"));
+  } else if (page == kControls) {
+    // The child row, with the Controls row expanded, and the bar once it is
+    // chosen.
+    Line(lines, prefix, "row-progress-bar", ButtonBox(shot, "Progress bar"));
+    Line(lines, prefix, "controls-progress", ScrolledProgress(shot));
+  } else if (page == kCollections) {
+    Line(lines, prefix, "collections-list",
+         Placed(shot, ListNode(shot.Loop())));
+    Line(lines, prefix, "collections-list-thumb", ListThumb(shot));
+  } else if (page == kWindowsPage) {
+    Line(lines, prefix, "windows-show-dialog", ButtonBox(shot, "Show Dialog"));
+    Line(lines, prefix, "windows-show-inspector",
+         ButtonBox(shot, "Show Inspector"));
+  } else if (page == kBehavior) {
+    Line(lines, prefix, "behavior-count", ButtonBox(shot, "Count"));
+    Line(lines, prefix, "behavior-freeze",
+         ButtonBox(shot, "Freeze for 10 seconds"));
+  }
+  return lines.str();
+}
+
+// The boxes of the demo for a window of a size.
+std::string AllLines(SizeD size, const std::string &prefix) {
+  std::string all;
+  for (const std::size_t page :
+       {kText, kControls, kCollections, kWindowsPage, kBehavior}) {
+    all += PageLines(page, size, prefix);
+  }
+  return all;
+}
+
+// The menu button of the window at its least size, which hides the sidebar.
+std::string NarrowLines() {
+  Case shot(kScale, kText, kLeast);
+  shot.Finish();
+  std::ostringstream lines;
+  Line(lines, "", "narrow-menu", ButtonBox(shot, "Menu"));
+  return lines.str();
+}
+
+void TestTheDemosBoxesAreThoseTheSmokeTestClicks() {
+  const std::string wanted =
+      AllLines(kFull, "") + NarrowLines() + AllLines(kResized, "resized-");
+  if (const std::optional<std::string> folder = FolderToWrite()) {
+    std::ofstream(*folder + "/demo-boxes.txt") << wanted;
+    return;
+  }
+  // jscpd:ignore-start (the committed boxes are read as every boxes test does)
+  std::ifstream file("tests/smoke/references/demo-boxes.txt");
+  const std::string held((std::istreambuf_iterator<char>(file)),
+                         std::istreambuf_iterator<char>());
+  // jscpd:ignore-end
+  Expect(held == wanted);
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+int main() {
+  TestTheDemosBoxesAreThoseTheSmokeTestClicks();
+  return check_status();
+}

@@ -1745,7 +1745,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     REFERENCES_NEW  := $(OBJ)/references-new
     REFERENCES_PROGRAMS := display-render/test_cpu_renderer \
         worker-render/test_worker_render worker-text/test_worker_references \
-        demo-render/test_demo_worker demo-render/test_about_reference \
+        demo-render/test_demo_references demo-render/test_demo_boxes \
+        demo-render/test_about_reference \
         desktop-render/test_desktop_views \
         files-render/test_files_window files-render/test_files_main \
         text-editor-render/test_text_document \
