@@ -16,4 +16,5 @@ file-check  scripts/on-file-write/check-one-file.bash
 test-one    scripts/by-hand/run-named-tests.bash
 audit       scripts/on-audit/audit.bash
 cleanup     scripts/on-worktree-removal/remove-instance-and-views.bash
+quick       scripts/on-commit/quick.bash
 gate-tree   scripts/on-commit/lib/ scripts/on-commit/1-rules/breaches-git-apply.bash scripts/on-commit/2-format/ scripts/on-commit/3-lint/ scripts/on-commit/4-compile/ scripts/on-commit/5-test/
