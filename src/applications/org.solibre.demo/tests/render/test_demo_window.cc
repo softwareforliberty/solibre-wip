@@ -5,6 +5,7 @@
 // fields that join its undo stack, the freeze through `Sleep` for 10 seconds,
 // the page a click on the sidebar's About row opens, and the close that no
 // longer ends `Run`.
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -15,6 +16,7 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../libraries/org.solibre.file-operations/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/api/harness.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/fake_platform.h"
 #include "demo_probes.h"
@@ -30,18 +32,24 @@ namespace {
 
 namespace app = solibre::display::protocol::app;
 using solibre::demo::DemoWindow;
+using solibre::demo::RunDemo;
 using solibre::demo::testing::ButtonWith;
 using solibre::demo::testing::DemoHarness;
 using solibre::demo::testing::FakeChoosers;
+using solibre::demo::testing::RowNode;
 using solibre::testing::Expect;
 using solibre::toolkit::Application;
 using solibre::toolkit::Error;
+using solibre::toolkit::testing::Batch;
+using solibre::toolkit::testing::Failed;
+using solibre::toolkit::testing::FakePlatform;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
 using std::chrono::seconds;
 
 // The window's id, and the places of the pages in the sidebar.
 constexpr std::uint32_t kWindow = 1;
+constexpr std::size_t kControls = 1;
 constexpr std::size_t kBehavior = 7;
 
 // The demo's window made on a harness, and the sleeps the freeze made.
@@ -179,10 +187,256 @@ void TestTheDemoHasOneEditMenuOfUndoAndRedo() {
   Expect(sets.back().title == "Edit");
 }
 
+// What a run of the demo gives, which a run with the same pages gives again:
+// the node of a sidebar row, of the sidebar's search field and of the split
+// view that holds the sidebar, whose width the worker reports.
+struct Ids {
+  std::uint32_t split = 0;
+  std::uint32_t search = 0;
+  std::uint32_t about = 0;
+  std::uint32_t expand_controls = 0;
+  std::uint32_t switch_row = 0;
+  std::uint32_t count = 0;
+};
+
+Ids IdsOfTheDemo() {
+  Demo demo;
+  Expect(demo.harness.Run() == 1);
+  const FakePlatform &platform = demo.harness.Platform();
+  Ids ids;
+  for (const auto &set : SentOf<app::SetBox>(platform)) {
+    if (set.report_size) {
+      ids.split = set.node;
+    }
+  }
+  for (const auto &set : SentOf<app::SetField>(platform)) {
+    if (set.placeholder == "Search") {
+      // The sidebar's field is the last made: the pages' come before it.
+      ids.search = std::max(ids.search, set.node);
+    }
+  }
+  ids.about = RowNode(platform, "About");
+  ids.expand_controls = RowNode(platform, "Expand Controls");
+  ids.switch_row = RowNode(platform, "Switch");
+  ids.count = ButtonWith(platform, "Count");
+  Expect(ids.split != 0 && ids.search != 0 && ids.about != 0);
+  Expect(ids.expand_controls != 0 && ids.switch_row != 0 && ids.count != 0);
+  return ids;
+}
+
+// The worker's report that the split view is as wide as the demo's window,
+// so the sidebar shows in full.
+Batch Wide(const Ids &ids) {
+  return Messages(app::BoxSized{kWindow, ids.split, 900, 640});
+}
+
+app::Region ClickOn(std::uint32_t node) {
+  return app::Region{kWindow, node, app::RegionKind::kClicked, 1};
+}
+
+// That the Controls page is shown and was scrolled once, to its Switch
+// section's heading.
+void ExpectControlsScrolledToSwitch(Demo &demo) {
+  Expect(demo.window->Shown() == kControls);
+  const auto scrolls = SentOf<app::ScrollTo>(demo.harness.Platform());
+  Expect(scrolls.size() == 1);
+  const std::uint32_t heading =
+      solibre::demo::testing::HeadingNode(demo.harness.Platform(), "Switch");
+  Expect(heading != 0);
+  Expect(scrolls.size() == 1 && scrolls.at(0).target == heading);
+}
+
+// Covers: toolkit-showcase R16, R33: searching `Switch` in the sidebar and
+// pressing Enter shows the Controls page, scrolled to its Switch section.
+void TestSearchingSwitchShowsTheControlsPageAtItsSwitchSection() {
+  const Ids ids = IdsOfTheDemo();
+  Demo demo;
+
+  Expect(
+      demo.harness.Run({Wide(ids),
+                        Messages(app::Edited{kWindow, ids.search, 1, "Switch"}),
+                        Messages(app::Submitted{kWindow, ids.search})}) == 1);
+
+  ExpectControlsScrolledToSwitch(demo);
+}
+
+// Covers: toolkit-showcase R13, R30: a click on a page's child row shows the
+// page and scrolls it to the section's heading.
+void TestAChildRowScrollsItsPageToTheSection() {
+  const Ids ids = IdsOfTheDemo();
+  Demo demo;
+
+  Expect(demo.harness.Run({Wide(ids), Messages(ClickOn(ids.expand_controls)),
+                           Messages(ClickOn(ids.switch_row))}) == 1);
+
+  ExpectControlsScrolledToSwitch(demo);
+}
+
+// Covers: toolkit-showcase R28: the sidebar's About row opens the toolkit's
+// About window, once: a second click raises it.
+void TestTheSidebarsAboutRowOpensTheAboutWindowOnce() {
+  const Ids ids = IdsOfTheDemo();
+  Demo demo;
+
+  Expect(demo.harness.Run({Wide(ids), Messages(ClickOn(ids.about)),
+                           Messages(ClickOn(ids.about))}) == 1);
+
+  const auto creates = SentOf<app::CreateWindow>(demo.harness.Platform());
+  Expect(creates.size() == 2);
+  Expect(creates.size() == 2 && creates.at(1).title.starts_with("About"));
+}
+
+// How a run of the demo ended, and the lines it said.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
+struct Outcome {
+  int status = 0;
+  std::vector<std::string> lines;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
+
+Outcome RunTheDemo(Application &application) {
+  solibre::fileoperations::fakes::FileSystem files;
+  solibre::fileoperations::fakes::FolderSource folders(files);
+  Outcome outcome;
+  outcome.status = RunDemo(
+      application, folders, "/home/me", [](seconds) {},
+      [&outcome](const std::string &line) { outcome.lines.push_back(line); });
+  return outcome;
+}
+
+// Covers: toolkit-showcase R41, toolkit-demo R57, R58: with no display to
+// connect to the demo says so and exits 1.
+void TestTheDemoSaysWhenThereIsNoDisplayToConnectTo() {
+  Application application;
+
+  const Outcome outcome = RunTheDemo(application);
+
+  Expect(outcome.status == 1);
+  Expect(outcome.lines ==
+         std::vector<std::string>{"demo: cannot connect to the display"});
+}
+
+// Covers: toolkit-demo R57, R58: a window the toolkit refuses is said, and the
+// demo exits 1.
+void TestTheDemoSaysWhenItCannotMakeTheWindow() {
+  DemoHarness harness;
+  // A connection holds at most 256 windows, so the demo's is the 257th.
+  constexpr int kWindowsAlreadyMade = 256;
+  for (int window = 0; window < kWindowsAlreadyMade; ++window) {
+    Expect(harness.App()
+               .CreateWindow("Filler", {64, 64}, {.minimum = {64, 64}})
+               .has_value());
+  }
+
+  const Outcome outcome = RunTheDemo(harness.App());
+
+  Expect(outcome.status == 1);
+  Expect(outcome.lines ==
+         std::vector<std::string>{"demo: cannot make the window"});
+}
+
+// Covers: toolkit-demo R57, R58: a connection that failed has its cause said
+// after `Run`, with the status 1.
+void TestTheDemoSaysWhyTheConnectionFailed() {
+  DemoHarness harness;
+  harness.Platform().script.push_back(Failed("cannot receive: errno 5"));
+
+  const Outcome outcome = RunTheDemo(harness.App());
+
+  Expect(outcome.status == 1);
+  Expect(outcome.lines ==
+         std::vector<std::string>{"demo: cannot receive: errno 5"});
+}
+
+// Covers: toolkit-demo R57, R58: a connection that ends in order exits 1 with
+// no cause, and says nothing.
+void TestTheDemoSaysNothingWhenTheConnectionEndsInOrder() {
+  DemoHarness harness;
+
+  const Outcome outcome = RunTheDemo(harness.App());
+
+  Expect(outcome.status == 1);
+  Expect(outcome.lines.empty());
+}
+
+// Runs the demo over the handshake and then `later`, and expects it to end
+// with the status 1 and say nothing.
+void RunTheDemoQuietly(
+    DemoHarness &harness,
+    const std::vector<solibre::toolkit::testing::Batch> &later) {
+  harness.Script(later);
+  const Outcome outcome = RunTheDemo(harness.App());
+  Expect(outcome.status == 1 && outcome.lines.empty());
+}
+
+// Covers: desktop R46, R58: a window that is closed does not exit the demo, so
+// it says nothing; only the connection's end gives its status 1.
+void TestClosingTheDemoWindowDoesNotExitItAndSaysNothing() {
+  DemoHarness harness;
+
+  RunTheDemoQuietly(harness, {Messages(app::Close{kWindow}), Messages()});
+
+  Expect(harness.Platform().Count<app::DestroyWindow>() == 1);
+}
+
+// Covers: desktop R58, toolkit-showcase R28: on `reopen` the demo opens its
+// window again, titled `Toolkit Demo`, in its initial state: the Count's two
+// clicks made in the first window are not in the second.
+void TestReopenOpensTheWindowAgainInItsInitialState() {
+  const app::Region click = ClickOn(IdsOfTheDemo().count);
+  DemoHarness harness;
+  RunTheDemoQuietly(harness,
+                    {Messages(click, click), Messages(app::Close{kWindow}),
+                     Messages(app::Reopen{}), Messages()});
+
+  const auto creates = SentOf<app::CreateWindow>(harness.Platform());
+  Expect(creates.size() == 2);
+  if (creates.size() == 2) {
+    Expect(creates.at(1).window == kWindow + 1);
+    Expect(creates.at(1).title == "Toolkit Demo");
+    Expect(creates.at(1).width == 900 && creates.at(1).height == 640);
+  }
+  std::vector<std::string> second;
+  for (const auto &set : SentOf<app::SetText>(harness.Platform())) {
+    if (set.window == kWindow + 1 && set.text.starts_with("Clicks: ")) {
+      second.push_back(set.text);
+    }
+  }
+  Expect(second == std::vector<std::string>{"Clicks: 0"});
+}
+
+// Covers: desktop R58: a `reopen` the toolkit cannot make a window for says
+// nothing and changes nothing.
+void TestReopenWithNoRoomForAWindowSaysNothing() {
+  DemoHarness harness;
+  // A connection holds at most 256 windows: 255 are made, then the demo's is
+  // the 256th, and the one a `reopen` asks for the 257th.
+  constexpr int kWindowsToFill = 255;
+  for (int window = 0; window < kWindowsToFill; ++window) {
+    Expect(harness.App()
+               .CreateWindow("Filler", {64, 64}, {.minimum = {64, 64}})
+               .has_value());
+  }
+
+  RunTheDemoQuietly(harness, {Messages(app::Reopen{}), Messages()});
+
+  Expect(SentOf<app::CreateWindow>(harness.Platform()).size() == 256);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestSearchingSwitchShowsTheControlsPageAtItsSwitchSection();
+  TestAChildRowScrollsItsPageToTheSection();
+  TestTheSidebarsAboutRowOpensTheAboutWindowOnce();
+  TestTheDemoSaysWhenThereIsNoDisplayToConnectTo();
+  TestTheDemoSaysWhenItCannotMakeTheWindow();
+  TestTheDemoSaysWhyTheConnectionFailed();
+  TestTheDemoSaysNothingWhenTheConnectionEndsInOrder();
+  TestClosingTheDemoWindowDoesNotExitItAndSaysNothing();
+  TestReopenOpensTheWindowAgainInItsInitialState();
+  TestReopenWithNoRoomForAWindowSaysNothing();
   TestTheWindowIsDemoSizedAndResizable();
   TestOnlyTheTextFieldTakesTheFirstFocus();
   TestTheDemosFieldsJoinItsWindowsStack();

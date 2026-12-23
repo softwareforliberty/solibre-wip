@@ -5,13 +5,19 @@
 // the app comes back from `Wait`. The first transaction is accepted at both
 // scales: the worker refuses any message that breaks a rule of the scene, such
 // as a box whose Tab stop it does not hold yet.
+// jscpd:ignore-start (each test names the headers it uses)
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <variant>
 #include <vector>
+
+#include <solibre/toolkit/file_chooser.h>
+// jscpd:ignore-end
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
@@ -155,12 +161,125 @@ void TestNoPageIsCutOffAtTheWindowsSizeOrItsLeast() {
   }
 }
 
+// The Windows & dialogs page's index.
+constexpr std::size_t kWindowsPage = 6;
+
+const char *const kOpenButton = "Open\xE2\x80\xA6";
+const char *const kSaveButton = "Save\xE2\x80\xA6";
+
+// A click on the button `text` labels, as the worker tells the app of it.
+void ClickOn(DemoJoined &joined, const std::string &text) {
+  const std::uint32_t button = ButtonWith(*joined.loop, text);
+  Expect(button != 0, text);
+  joined.stage.Output().ToApp(
+      app::Region{kWindow, button, app::RegionKind::kClicked, 1});
+}
+
+// A message that only starts a turn, so what a step set is sent.
+void StartATurn(DemoJoined &joined) {
+  joined.stage.Output().ToApp(app::Focus{kWindow, true});
+}
+
+using solibre::toolkit::ChooserAnswers;
+using solibre::toolkit::SaveTarget;
+
+// What the last chooser made tells the demo, as the Save or Open window does,
+// and a turn that sends what the demo set.
+void Answer(DemoJoined &joined,
+            const std::function<void(ChooserAnswers &)> &answer) {
+  ChooserAnswers *const answers = joined.choosers.Answers();
+  Expect(answers != nullptr);
+  if (answers != nullptr) {
+    answer(*answers);
+  }
+  StartATurn(joined);
+}
+
+// Runs the demo to its end with no message rejected, and expects a text the
+// demo set to be `text`.
+void ExpectRunSetsText(DemoJoined &joined, const std::string &text) {
+  Expect(joined.Run() == 1);
+  Expect(joined.loop->Rejected().empty());
+  Expect(solibre::toolkit::testing::TextNode(*joined.loop, text) != 0, text);
+}
+
+// The demo on its Windows & dialogs page, with the steps a test adds.
+std::unique_ptr<DemoJoined> DemoOnTheWindowsPage() {
+  auto joined = std::make_unique<DemoJoined>(1.0);
+  Expect(joined->window->ShowPage(kWindowsPage).has_value());
+  return joined;
+}
+
+// Covers: toolkit-showcase R33: an Open window that is open is raised by a
+// second click on `Open…`, not replaced; its answer is the caption `Opened:
+// <path>`, and `none` for a window that chose nothing.
+void TestASecondOpenRaisesTheOpenWindowAndItsAnswerIsTheCaption() {
+  const auto joined = DemoOnTheWindowsPage();
+  auto &choosers = joined->choosers;
+  joined->loop->Then([&joined] { ClickOn(*joined, kOpenButton); });
+  joined->loop->Then([&joined] { ClickOn(*joined, kOpenButton); });
+  joined->loop->Then([&joined, &choosers] {
+    Expect(choosers.Shown().size() == 1);
+    Expect(!choosers.Shown().empty() && choosers.Shown().at(0)->raised);
+    Answer(*joined, [](ChooserAnswers &answers) {
+      answers.OpenAnswered("/home/me/a.txt");
+    });
+  });
+  joined->loop->Then([&joined] {
+    Expect(solibre::toolkit::testing::TextNode(*joined->loop,
+                                               "Opened: /home/me/a.txt") != 0);
+    ClickOn(*joined, kOpenButton);
+  });
+  joined->loop->Then([&joined, &choosers] {
+    Expect(choosers.Shown().size() == 2);
+    Answer(*joined,
+           [](ChooserAnswers &answers) { answers.OpenAnswered(std::nullopt); });
+  });
+
+  ExpectRunSetsText(*joined, "Opened: none");
+}
+
+// Covers: toolkit-showcase R33: the Save window's answer is the caption `Save
+// to: <folder>/<name>`.
+void TestTheSaveWindowsAnswerIsTheCaption() {
+  const auto joined = DemoOnTheWindowsPage();
+  auto &choosers = joined->choosers;
+  joined->loop->Then([&joined] { ClickOn(*joined, kSaveButton); });
+  joined->loop->Then([&joined, &choosers] {
+    Expect(choosers.Shown().size() == 1);
+    Expect(!choosers.Shown().empty() && choosers.Shown().at(0)->save);
+    Answer(*joined, [](ChooserAnswers &answers) {
+      answers.SaveAnswered(SaveTarget{"/home/me", "b.txt"});
+    });
+  });
+
+  ExpectRunSetsText(*joined, "Save to: /home/me/b.txt");
+}
+
+// Covers: toolkit-showcase R33: an open chooser is closed with the window,
+// and the answer it gives afterwards touches no page.
+void TestAnOpenChooserIsClosedWithItsWindow() {
+  const auto joined = DemoOnTheWindowsPage();
+  auto &choosers = joined->choosers;
+  joined->loop->Then([&joined] { ClickOn(*joined, kOpenButton); });
+  joined->loop->Then(
+      [&joined] { joined->stage.Output().ToApp(app::Close{kWindow}); });
+
+  Expect(joined->Run() == 1);
+
+  Expect(choosers.Shown().size() == 1);
+  Expect(!choosers.Shown().empty() && choosers.Shown().at(0)->closed);
+}
+
 }  // namespace
 
 int main() {
   TestTheFirstTransactionIsAcceptedAtBothScales();
   TestEachPageIsAcceptedByTheWorker();
   TestNoPageIsCutOffAtTheWindowsSizeOrItsLeast();
+  TestASecondOpenRaisesTheOpenWindowAndItsAnswerIsTheCaption();
+  TestTheSaveWindowsAnswerIsTheCaption();
+  TestAnOpenChooserIsClosedWithItsWindow();
   return check_status();
 }
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

@@ -58,6 +58,8 @@ class DemoWindow {
   /// Shows the page at `index`, as a click on its sidebar row does. The rule
   /// that was broken for an index past the pages.
   [[nodiscard]] std::expected<void, toolkit::Error> ShowPage(std::size_t index);
+  /// The index of the page that is shown.
+  [[nodiscard]] std::size_t Shown() const;
 
  private:
   DemoWindow() = default;

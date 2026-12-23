@@ -75,10 +75,16 @@ class DemoHarness {
   // Scripts what each wait gives, one batch to a wait, and runs the loop until
   // the connection ends. The status it gave.
   int Run(const std::vector<solibre::toolkit::testing::Batch> &later = {}) {
+    Script(later);
+    return app_.Run();
+  }
+
+  // Scripts what each wait gives after the handshake, one batch to a wait,
+  // for a run the test makes itself, such as `RunDemo`.
+  void Script(const std::vector<solibre::toolkit::testing::Batch> &later) {
     for (const auto &batch : later) {
       platform_->script.push_back(batch.Take());
     }
-    return app_.Run();
   }
 
  private:
@@ -92,6 +98,18 @@ inline std::uint32_t TextNode(const FakePlatform &platform,
                               std::uint32_t window = 0) {
   for (const auto &set : SentOf<app::SetText>(platform)) {
     if (set.text == text && (window == 0 || set.window == window)) {
+      return set.node;
+    }
+  }
+  return 0;
+}
+
+// The node of a heading: the `set-text` of `text` in the heading font; 0, the
+// root, when none was set.
+inline std::uint32_t HeadingNode(const FakePlatform &platform,
+                                 const std::string &text) {
+  for (const auto &set : SentOf<app::SetText>(platform)) {
+    if (set.text == text && set.font == "font.heading") {
       return set.node;
     }
   }
@@ -127,6 +145,19 @@ inline std::uint32_t ButtonWith(const FakePlatform &platform,
   return ParentOf(platform, TextNode(platform, text, window), window);
 }
 
+// The node of the last button the app set with `label`, which is a sidebar
+// row when no widget of a page has it; 0, the root, when none was set.
+inline std::uint32_t RowNode(const FakePlatform &platform,
+                             const std::string &label) {
+  std::uint32_t node = 0;
+  for (const auto &set : SentOf<app::SetButton>(platform)) {
+    if (set.item.label == label) {
+      node = set.node;
+    }
+  }
+  return node;
+}
+
 // A Save or Open window that only says it was shown, and what it was asked.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 struct ShownChooser {
@@ -142,9 +173,16 @@ struct ShownChooser {
 class FakeChoosers final : public solibre::toolkit::FileChoosers {
  public:
   [[nodiscard]] std::unique_ptr<solibre::toolkit::FileChooser> Make(
-      solibre::toolkit::ChooserAnswers & /*answers*/) override {
+      solibre::toolkit::ChooserAnswers &answers) override {
+    answers_ = &answers;
     shown_.push_back(std::make_shared<ShownChooser>());
     return std::make_unique<Chooser>(shown_.back());
+  }
+
+  // Where the last chooser made tells what it answered, so a test answers as
+  // the Save or Open window does; none before a chooser is made.
+  [[nodiscard]] solibre::toolkit::ChooserAnswers *Answers() const {
+    return answers_;
   }
 
   // Each chooser made, in order.
@@ -178,6 +216,7 @@ class FakeChoosers final : public solibre::toolkit::FileChoosers {
   };
 
   std::vector<std::shared_ptr<ShownChooser>> shown_;
+  solibre::toolkit::ChooserAnswers *answers_ = nullptr;
 };
 
 }  // namespace solibre::demo::testing

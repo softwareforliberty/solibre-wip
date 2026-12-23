@@ -194,5 +194,7 @@ Result<void> DemoWindow::ShowPage(std::size_t index) {
   return stack_->SetShown(index);
 }
 
+std::size_t DemoWindow::Shown() const { return stack_->Shown(); }
+
 }  // namespace solibre::demo
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
