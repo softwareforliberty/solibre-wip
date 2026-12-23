@@ -2,7 +2,7 @@
 
 ## Freeze the demo
 
-Click `Freeze for 10 seconds`. The demo's event loop blocks for 10 seconds.
+On the `Behavior` page, click `Freeze for 10 seconds`. The demo's event loop blocks for 10 seconds.
 Within 5 or 6 seconds the title becomes `Toolkit Demo (not responding)` and its bar
 changes colour. The window still works: the buttons light up, the fields take
 typing, the list scrolls (rows not built yet show placeholders), the progress
@@ -23,7 +23,8 @@ worker.
 ## Resize the window
 
 Drag any edge or corner; the pointer shows a two-headed arrow over the resize
-areas. The window is resizable down to 360 by 480 units.
+areas. The window is resizable down to 360 by 480 units; the sidebar follows
+the width, as the reference says.
 
 ## Take the references again
 
@@ -33,9 +34,14 @@ screen.
 
 ## Try the panel window, the dialog and undo
 
-Open the `Parts` tab. `Show Inspector` opens a panel window with the count;
-click another app's tile and the panel window hides, and it comes back with the demo.
-`Show Dialog` opens a dialog above the demo's window, which its owner can't be
-raised over; `Cancel` and Escape answer `none`, `Delete` answers `Delete`, and
-the status bar says which. In `Basics`, `Count` and then Super+Z (or `Edit`,
-`Undo Count`) counts back.
+Open the `Windows & dialogs` page. `Show Inspector` opens a panel window with
+the count; click another app's tile and the panel window hides, and it comes
+back with the demo. `Show Dialog` opens a dialog above the demo's window, which
+its owner can't be raised over; `Cancel` and Escape answer `none`, `Delete`
+answers `Delete`, and the caption says which. On `Behavior`, `Count` and then
+Super+Z (or `Edit`, `Undo Count`) counts back.
+
+## Try the ready-made Open and Save windows
+
+On `Windows & dialogs`, `Open…` and `Save…` show the file chooser library's
+windows, the same ones Text Editor uses; the captions give the answer.

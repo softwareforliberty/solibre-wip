@@ -110,6 +110,28 @@ default theme, `org.solibre.icons`; when it later reads a chosen theme, an
 icon that theme lacks comes from the default theme, which is the lookup it
 already has.
 
+## The sidebar is made of parts
+
+The stack sidebar is not one big widget. A `SplitView` holds a sidebar pane
+and a content pane with a divider the worker drags; a `PageStack` holds pages
+of which one is shown; a `SidebarList` shows rows and one selection; and the
+`StackSidebar` joins a list, a search field, a footer and a strip of icons to
+a page stack and a split view. Each part is usable alone: Files' sidebar is a
+`SidebarList` and nothing else, with no split view, no search and no compact
+mode. The worker learns of none of this. They are boxes, buttons and texts
+with a few generic properties (a tooltip, a `focus-stop` that makes a column
+one Tab stop, the choice and divider kinds), so a new widget does not need a
+new kind of scene node (ADR 0032).
+
+What decides which rows show, which row is selected, and what mode the sidebar
+is in lives in pure state, with no widgets in it: `sidebar_rows` and
+`sidebar_modes`. The views are rebuilt from that state, which is why a search
+that matches a child, a parent or a header can be tested without a worker.
+
+Checkboxes and radio groups, like switches, flip in the worker at once and
+tell the app. Tooltips are drawn by the worker inside the window after the
+tree, so they appear while the app is busy.
+
 ## Not done yet
 
 The text clipboard, a toolkit manifest format, wrapping containers and grids,

@@ -27,7 +27,7 @@ From the hardware up:
 | Linux | kernel | DRM/KMS for display output, evdev for input |
 | Display core | `org.solibre.display`, one process | Owns the screen and input; composites; draws the cursor and window decorations; routes input between windows; runs window-level animations; broadcasts the theme; watches the workers |
 | Scene workers | `org.solibre.display`, one sandboxed process per app connection | Holds one app's scene; does its layout, text, theme resolving and service-side behaviours; draws its windows into shared buffers |
-| Toolkit | `org.solibre.toolkit`, a library in each app | Gives apps window kinds (normal, panel window, About and pop-up), the stock widgets, the pop-up menu, dialogs, the document layer (open documents, the `File` and `Edit` menus, saving), the undo stack and every UI part more than one app could use (ADR 0021), and turns them into scene descriptions and protocol messages |
+| Toolkit | `org.solibre.toolkit`, a library in each app | Gives apps window kinds (normal, panel window, About and pop-up), the stock widgets (among them the sidebar list, split view, page stack and stack sidebar, checkbox, radio group and select, and a tooltip on any widget), the pop-up menu, dialogs, the document layer (open documents, the `File` and `Edit` menus, saving), the undo stack and every UI part more than one app could use (ADR 0021), and turns them into scene descriptions and protocol messages |
 | File chooser | `org.solibre.file-chooser`, a library in each app that shows folders | A shared UI part outside the toolkit: the folder list, path bar, sidebar, Go to Folder and the ready-made Save and Open windows, which an app reaches only through the toolkit's `FileChoosers` so the file portal can answer in their place (ADR 0030) |
 | Apps | one process each | App logic: what a click does, what text means |
 | Desktop | `org.solibre.desktop`, one client with extra rights | The menu bar and the dock, drawn from what the core tells it of the apps and the focused app's menus |
@@ -93,6 +93,12 @@ The worker runs these for its app with no round trip to the app:
   such as a number field that refuses letters. Text is edited with Super
   and Alt as on a Mac, Ctrl being left to apps.
 - **Switches:** they flip at once and tell the app, as edits do.
+- **Checkboxes and radio groups:** they flip at once and tell the app, as
+  switches do.
+- **Dividers:** the worker moves a split view's divider as the pointer drags
+  it, within the sizes the app sets, and tells the app the new width.
+- **Tooltips:** the worker shows a widget's tooltip after a delay, inside
+  the window, placed to stay within its edges.
 
 Actions still need the app. What a click does, such as saving a file, is
 the app's job, so a hung app's button lights up but does nothing. What a
@@ -224,7 +230,8 @@ no protocol change.
   protocol, hand-written in its bundle and fuzzed, until a later task moves it
   onto the generator.
 - **Versioned interfaces:** each interface has an explicit version, and
-  the two sides agree on versions when they connect.
+  the two sides agree on versions when they connect. The `app` interface
+  is at version 9 and the `worker` interface at version 8.
 - **Transport:** a Unix socket for messages. Bulk data, such as images,
   raw surfaces and long text, goes in `memfd` shared memory, whose file
   descriptors are passed with `SCM_RIGHTS`.
@@ -364,7 +371,8 @@ before 5 merged.
 | 9 | `files-app` | large | Files managing files, the Trash, pinned folders, remembered windows, and the toolkit's field focus and list scrolling | — |
 | 10 | `spreadsheet` | large | Spreadsheet, the toolkit's `Grid` widget, a formula engine, CSV documents, the toolkit's dialogs and document layer | — |
 | 11 | `toolkit-parts` | large | The toolkit's window kinds, stock widgets, pop-up menu, About window, undo stack and shared helpers, with Files, the desktop, Text Editor and Spreadsheet moved onto them | — |
-| 12 | `terminal` | large | Terminal, a pseudo-terminal, a minimal escape-code parser, a monospace grid, the shell's identity | — |
+| 12 | `toolkit-showcase` | large | The sidebar list, split view, page stack and stack sidebar, checkbox, radio group and select, tooltips, the demo as a showcase of every widget, and the file chooser's sidebar on the sidebar list | — |
+| 13 | `terminal` | large | Terminal, a pseudo-terminal, a minimal escape-code parser, a monospace grid, the shell's identity | — |
 
 ## Open items
 
@@ -401,7 +409,7 @@ before 5 merged.
   user's `library` folder; the rest of `library` waits for accounts.
 - Minimising and hiding apps, Force Quit, and settings of the
   system other than the variant, a clock and status items in the menu bar, keyboard navigation of
-  menus, submenus, checked items, and dragging from a title into a menu.
+  menus, submenus, checked items in the menu bar's menus, and dragging from a title into a menu.
 - Arranging, pinning or removing tiles, names shown on hover, launch
   animations, and a translucent or rounded dock.
 - In Files: live updates, going above the home folder, copying or moving

@@ -116,6 +116,7 @@ Why the system is built as it is, one record for each decision, in `adr/`:
 - [0029 A component keeps only its own configs; shared state gets a service](adr/0029-a-component-keeps-only-its-own-configs-shared-state-gets-a-service.md)
 - [0030 The file chooser is a library, not part of the toolkit](adr/0030-the-file-chooser-is-a-library-not-part-of-the-toolkit.md)
 - [0031 Icon themes are a kind of their own](adr/0031-icon-themes-are-a-kind-of-their-own.md)
+- [0032 New widgets compose from generic node properties](adr/0032-new-widgets-compose-from-generic-node-properties.md)
 
 ## Specs
 
@@ -168,5 +169,6 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [timed-checks](specs/timed-checks/)
 - [toolkit-demo](specs/toolkit-demo/)
 - [toolkit-parts](specs/toolkit-parts/)
+- [toolkit-showcase](specs/toolkit-showcase/)
 - [two-instances](specs/two-instances/)
 - [vendor-sbom](specs/vendor-sbom/)

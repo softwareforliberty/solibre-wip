@@ -16,14 +16,16 @@ window again.
 | Page | Read it to |
 | --- | --- |
 | [Tutorial](tutorial.md) | run the demo and try each part, in order |
-| [How-to guides](how-to.md) | try the freeze, resize the window, kill the demo |
+| [How-to guides](how-to.md) | try the freeze, resize the window, kill the demo, try the dialogs and the file chooser |
 | [Reference](reference.md) | look up what each part is, its limits and its keys |
 | [Explanation](explanation.md) | understand what the demo shows and why it is built as it is |
 
 ## Also
 
 - [The spec](../../../../docs/specs/toolkit-demo/spec.md) says what the demo does,
-  and [the design](../../../../docs/specs/toolkit-demo/design.md) how it is built.
+  and [the design](../../../../docs/specs/toolkit-demo/design.md) how it is built;
+  [toolkit-showcase](../../../../docs/specs/toolkit-showcase/spec.md) made it a
+  sidebar of eight pages that show every widget.
 - [The toolkit's docs](../../../libraries/org.solibre.toolkit/docs/README.md) are for
   writing an app like it, and [the display's](../../../services/org.solibre.display/docs/README.md)
   for what draws it.

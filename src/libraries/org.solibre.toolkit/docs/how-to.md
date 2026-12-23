@@ -305,6 +305,58 @@ and runs the loop, saying `notes: cannot connect to the display`,
 document's window with `ShowDocumentWindow(application, title, size, minimum,
 build)`, which closes the window when `build` fails.
 
+## Give a widget a tooltip
+
+```cpp
+auto button = std::make_unique<Button>("Save");
+if (!button->SetTooltip("Save the document")) { /* an empty or too long text */ }
+```
+
+Any widget takes one: 1 to 255 bytes of display text. The scene worker shows it
+inside the window once the pointer has rested on the widget for 500 ms, placed
+to stay within the window's edges, and it shows while your app is busy.
+`SetTooltip(std::nullopt)` removes it. The text is also the widget's accessible
+description, so say what the widget does, not what it looks like.
+
+## Build a window with a stack sidebar
+
+```cpp
+auto window = application.CreateWindow("Pages", {900, 600}, {.minimum = {600, 400}});
+auto split = window->get().SetContent(std::make_unique<SplitView>());
+auto stack = split->get().SetContent(std::make_unique<PageStack>());
+stack->get().AddPage(std::make_unique<Label>("First page"));
+stack->get().AddPage(std::make_unique<Label>("Second page"));
+
+auto sidebar = StackSidebar::Attach(application, split->get(), stack->get());
+sidebar->get().SetPage(0, {"First", RowIcon::Stock(StockIcon::kDocument), "Pages", {}, {}});
+sidebar->get().SetPage(1, {"Second", RowIcon::Stock(StockIcon::kFolder), std::nullopt, {}, {}});
+sidebar->get().SetMode(SidebarMode::Auto(520, 720));
+```
+
+`Attach` puts the stack sidebar in the split view's sidebar pane; a row chosen
+there shows its page, and a page shown by the app selects its row. In `Auto`
+mode it shows the full list above the wide width, the strip of icons between
+the two, and a menu button below the narrow one; at a medium width the menu
+button opens the list as an overlay over the page. `SetSearch(true)` adds a
+search field, and `AddFooterAction` a row that calls a handler instead of
+showing a page. While a stack sidebar is attached, its mode alone collapses
+the pane: `SplitView::SetCollapsed` gives `kNotPermitted`.
+
+## Make a window with a plain sidebar list
+
+```cpp
+auto list = std::make_unique<SidebarList<std::size_t>>(application);
+std::vector<SidebarEntry<std::size_t>> rows;
+rows.emplace_back(SidebarRow<std::size_t>{"Home", RowIcon::Stock(StockIcon::kFolder), 0, {}, {}});
+list->SetRows(std::move(rows));
+list->OnSelected([](std::size_t place) { /* show it */ });
+```
+
+The list is one Tab stop and takes the arrow keys, Home and End while it has
+focus, so you write no key code. Keep each row's value, not its position:
+after `SetRows` the row of the value that was selected stays selected, so
+select the row you want yourself when a row is added or removed above it.
+
 ## Make a document app
 
 ```cpp

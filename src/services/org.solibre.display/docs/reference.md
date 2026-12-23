@@ -75,6 +75,19 @@ history (`added`, `merged`, `undone`, `redone`, `stale` or `cleared`) and
 interface `window` gains `buttons` and `owner` and the kinds `panel` and
 `pop-up`, `cursor-shape` gains `pointer`, `about` goes to the app's worker and
 `open-about` comes from the desktop's.
+Version 9 of `app` and version 8 of `worker` add the showcase's widgets
+(toolkit-showcase). The node kinds `choice` (11, a checkbox's or a radio
+option's box, flipped by the worker at once) and `divider` (12, a split view's
+divider, dragged by the worker). `menu-item` gains `checked` (a 16-unit check
+column), `set-box` gains `focus-stop` (a control inside the box that is its one
+Tab stop) and `report-size`, `key` from the worker gains `focus`, `open-pop-up`
+gains `beside` (a node whose trailing edge the menu sits beside), and
+`focus-field` takes any control that takes focus. New from the app:
+`set-choice`, `set-divider`, `set-tooltip` (any node, empty removes it) and
+`scroll-to`; from the worker `chosen`, `divided` and `box-sized`. On `worker`,
+`cursor-shape` gains `across`, the pointer over a divider. A tooltip is drawn by
+the worker inside the window after its tree and focus rings, once the pointer
+has rested 500 ms on its node.
 Windows stack, bottom to top, as toolkit-parts R13 says: normal windows, each
 directly followed by the windows it owns; the focused app's panel windows, which
 the other apps' leave hidden but in place; the desktop's `bar` and `dock`; then

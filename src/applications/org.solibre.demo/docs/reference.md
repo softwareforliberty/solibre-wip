@@ -2,60 +2,51 @@
 
 ## The window
 
-Titled `Toolkit Demo`, 560 by 640 units, at least 360 by 480, resizable. The root
-is a tab view with no padding, of two tabs, `Basics` (selected first) and `Parts`.
-The app's manifest is
-`app id="org.solibre.demo" name="Toolkit Demo" entry="demo" icon="demo"`, with the
-About values the toolkit's About window shows.
+Titled `Toolkit Demo`, 900 by 640 units, at least 360 by 480, resizable. The
+root is a split view: a stack sidebar on the left, over a page stack of eight
+pages on the right. The sidebar's mode is automatic, full above 720 units wide,
+a strip of icons between 520 and 720, and a menu button below 520, which opens
+the list as an overlay over the page. The app's manifest is
+`app id="org.solibre.demo" name="Toolkit Demo" entry="demo" icon="demo"`, with
+the About values the toolkit's About window shows.
 
-### `Basics`
+The sidebar has a search field. Its rows, under headers, each a page, with a
+child row for each section of the page, which scrolls the page to it:
 
-A column with the card's padding and gap:
+| Header | Page | What its sections show |
+| --- | --- | --- |
+| Widgets | `Text` | labels in several fonts and scripts, a link, a text field, a digits-only field, a search field, a text area |
+| Widgets | `Controls` | buttons, a switch, checkboxes (including a tri-state `All fruit`), radio groups, selects, a pop-up menu, a progress bar, a widget with a tooltip |
+| Widgets | `Collections` | a list of 1,000 rows, a grid, a scroll view |
+| Widgets | `Icons & images` | the app icon, an icon tile, stock and bundle icons, a placeholder icon a switch shows or clears |
+| Structure | `Layout` | row, column, box, separators, the card layout window, gaps, alignment, grow and shrink |
+| Structure | `Window parts` | a toolbar and status bar, a breadcrumb bar, a menu bar note, a tab view, the sidebar's own mode switch and select |
+| Structure | `Windows & dialogs` | the panel window, the options window, a prompt dialog, a message dialog, the ready-made Open and Save windows, the About window |
+| Toolkit | `Behavior` | the freeze, `Count` with undo and redo, and a reflowing paragraph |
 
-| Part | Content |
-| --- | --- |
-| Heading | `Toolkit demo` |
-| Paragraph | wrapping text in Latin, Hebrew and Arabic |
-| Field | a text field, placeholder `Type something` |
-| Echo | `You typed: <the field's text>`, one line with an ellipsis |
-| Digits | a text field, placeholder `Digits only`, which keeps digits |
-| Buttons | `Count`, `Clicks: <n>`, a disabled `Disabled` |
-| Freeze | `Freeze for 10 seconds` |
-| Progress | an indeterminate progress bar |
-| List | 1,000 rows, `Row 1` to `Row 1000`, each 28 units high |
-
-### `Parts`
-
-A column with no gap: a toolbar, a body that takes the rest, and a status bar.
-
-| Part | Content |
-| --- | --- |
-| Toolbar | a `Pop-up` button, which opens a pop-up menu of `First`, `Second`, a separator and a disabled `Third`; a search field that takes the rest; an edge line below |
-| Breadcrumb bar | `Home`, `Documents`, `Projects`, `Solibre`, `Notes`, at most 4 shown |
-| Separator | a line |
-| Icons | the demo's app icon, 48 units, and an icon tile of it, filled `dock.running`, which a click leaves as it is |
-| Windows | `Show Inspector` (a panel window, 240 by 200, holding `Count: <n>`), `Show Dialog` (a prompt, `Delete the sample item?`, with `Cancel` and a destructive `Delete`) |
-| Options | `Show Options Window`: a 320 by 160 window with the close button only, which can't be resized |
-| Link | `solibre.example`, which tracks being visited and does nothing else |
-| Status bar | `Answer: <answer>, search: <text>`: the pop-up menu's or the dialog's last answer (`none` when nothing is chosen) and the search field's text |
+A footer row, `About`, opens the About window. Each section's caption shows
+what the widget last did, such as `Ticked: Apples, Pears` or `Size: Medium`.
 
 A `Show` button whose window is open raises that window instead of making
-another. `Count` registers an undo step `Count`, and the fields of `Basics` join
-the window's undo stack; the app's `Edit` menu holds the ready-made `Undo` and
-`Redo`.
+another. `Count` registers an undo step `Count`, and the fields of the page
+join the window's undo stack; the app's `Edit` menu holds the ready-made `Undo`
+and `Redo`.
 
 ## Keys
 
 | Key | Does |
 | --- | --- |
-| Tab, Shift+Tab | moves the focus |
-| Space | presses the focused button |
-| Left, Right, Home, End | moves the caret in a field |
+| Tab, Shift+Tab | moves the focus; the sidebar list is one stop |
+| Up, Down, Home, End | in the sidebar list, move among its rows and show their pages |
+| Left, Right | in the sidebar list, collapse and expand a page's sections |
+| Space | presses the focused button, flips a checkbox, selects a radio option |
+| Left, Right, Home, End | move the caret in a field |
 | Alt+Left, Alt+Right | moves by a word |
 | Super+Left, Super+Right | moves to the start, the end of the text |
 | BackSpace, Delete | deletes; with Alt by a word |
 | Super+A | selects the field's text |
 | Super+Z, Super+Shift+Z | undoes, redoes |
+| Escape | closes the sidebar's overlay |
 
 A Ctrl combination edits no text: it goes to the app. The display's
 reference lists every text key.

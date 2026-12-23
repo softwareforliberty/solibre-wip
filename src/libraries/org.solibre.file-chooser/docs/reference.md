@@ -9,7 +9,7 @@ built by `make docs` from the entry-point headers below.
 | --- | --- | --- |
 | `pins_port.h` | `PinStore`, `PinRefusal` | no |
 | `listing.h` | `Row`, `Listing`, `Column`, `ViewOptions`, `Arrangement`, `Arrange` | no |
-| `sidebar.h` | `PlaceName`, `SidebarButton`, `SidebarButtons` | no |
+| `sidebar.h` | `PlaceName`, `SidebarButton`, `SidebarButtons`: the places, pins and Trash the sidebar list shows, one row each (the type keeps its name; a `SidebarButton` is a row's place) | no |
 | `browser.h` | `Browser`, `RowSelection`, `Activation`, `Crumb`, `Reach`, `Reaches` | no |
 | `go_to.h` | `GoToReason`, `GoToRefusal`, `ShownText`, `GoTo` | no |
 | `navigation_keys.h` | `HeldKeys`, `NavigationKey`, `NavigationKeyOf` | no |

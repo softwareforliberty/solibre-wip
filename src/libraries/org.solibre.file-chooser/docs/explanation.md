@@ -26,6 +26,15 @@ sidebar shows no pinned folder. One pinned folder source means a pin made in
 Files appears in every open window at once (no app reads another's config,
 ADR 0029).
 
+## The sidebar is the toolkit's sidebar list
+
+The sidebar of places is a `SidebarList<std::size_t>`, 168 units wide, each row
+valued by its place's index. The list is the toolkit's, so Up, Down, Home and
+End move among the places and show their folders, as a click does, with no key
+code here. It keeps the row of the same index when its rows are rebuilt, and a
+pin added or removed above the shown folder moves that folder's index, so
+`RebuildSidebar` always selects the shown folder's row afterwards.
+
 ## Pure cores and views
 
 The browser, listing, sidebar, Go to Folder and the navigation keys are pure: no

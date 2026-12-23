@@ -1,7 +1,7 @@
 # The file-chooser library
 
 For app and component authors. `org.solibre.file-chooser` shows a folder: the
-sidebar of places and pinned folders, the list of the shown folder's rows, the
+sidebar list of places and pinned folders, the list of the shown folder's rows, the
 path bar, Go to Folder, Back and Forward, and the ready-made Save and Open
 windows. Files uses its parts for its own window; Text Editor and Spreadsheet
 reach the Save and Open windows through the toolkit's `FileChoosers`.

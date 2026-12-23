@@ -30,6 +30,11 @@ Each icon is a source `<name>.svg` and two rasters, `<name>-1x.pam` and
 | `kVideo` | `video` | `video.svg`, `video-1x.pam`, `video-2x.pam` | video |
 | `kArchive` | `archive` | `archive.svg`, `archive-1x.pam`, `archive-2x.pam` | an archive |
 | `kTrash` | `trash` | `trash.svg`, `trash-1x.pam`, `trash-2x.pam` | the Trash |
+| `kSidebar` | `sidebar` | `sidebar.svg`, `sidebar-1x.pam`, `sidebar-2x.pam` | a stack sidebar's mode button |
+| `kMenu` | `menu` | `menu.svg`, `menu-1x.pam`, `menu-2x.pam` | a stack sidebar's menu button |
+| `kSearch` | `search` | `search.svg`, `search-1x.pam`, `search-2x.pam` | a stack sidebar's search button |
+| `kChevronRight` | `chevron-right` | `chevron-right.svg`, `chevron-right-1x.pam`, `chevron-right-2x.pam` | a collapsed row's arrow |
+| `kChevronDown` | `chevron-down` | `chevron-down.svg`, `chevron-down-1x.pam`, `chevron-down-2x.pam` | an expanded row's arrow |
 
 The bundle also has `manifest.kdl`.
 
