@@ -332,6 +332,22 @@ std::expected<void, Error> NodeState::ScrollTo(std::uint32_t row) {
   return window_->RequestScroll(*this, row);
 }
 
+std::expected<void, Error> NodeState::ScrollToNode(const NodeState &target) {
+  const auto is_this = [this](const NodeState &node) { return &node == this; };
+  bool inside = false;
+  for (const NodeState *up = target.Parent(); up != nullptr;
+       up = up->Parent()) {
+    inside = inside || is_this(*up);
+  }
+  if (!inside) {
+    return std::unexpected(Error::kOutOfRange);
+  }
+  if (window_ == nullptr) {
+    return {};
+  }
+  return window_->RequestScrollTo(*this, target);
+}
+
 bool NodeState::SetFocused(bool focused) {
   return std::exchange(focused_, focused) != focused;
 }

@@ -57,6 +57,11 @@ std::expected<void, Error> PopUpMenuCore::SetEnabled(std::size_t index,
   return state_->items.SetEnabled(index, enabled);
 }
 
+std::expected<void, Error> PopUpMenuCore::SetChecked(std::size_t index,
+                                                     bool checked) {
+  return state_->items.SetChecked(index, checked);
+}
+
 std::size_t PopUpMenuCore::Size() const { return state_->items.Size(); }
 
 void PopUpMenuCore::OnPicked(
@@ -75,14 +80,31 @@ bool InAHiddenBox(const Widget &widget) {
 }  // namespace
 
 std::expected<void, Error> PopUpMenuCore::Show(const Widget &anchor) {
+  return ShowFrom(anchor, nullptr);
+}
+
+std::expected<void, Error> PopUpMenuCore::ShowBeside(const Widget &anchor,
+                                                     const Widget &beside) {
+  return ShowFrom(anchor, &beside);
+}
+
+std::expected<void, Error> PopUpMenuCore::ShowFrom(const Widget &anchor,
+                                                   const Widget *beside) {
   const detail::WindowModel *home = detail::CoreAccess::WindowOf(anchor);
   if (home == nullptr || home->Kind() != detail::WindowKind::kNormal ||
       !home->Created() || InAHiddenBox(anchor) ||
       detail::CoreAccess::IsClosing(*application_, home->Id())) {
     return std::unexpected(Error::kOutOfRange);
   }
+  if (beside != nullptr && (detail::CoreAccess::WindowOf(*beside) != home ||
+                            InAHiddenBox(*beside))) {
+    return std::unexpected(Error::kOutOfRange);
+  }
+  const int beside_node =
+      beside == nullptr ? -1
+                        : static_cast<int>(detail::CoreAccess::NodeId(*beside));
   return Open(home->Id(), static_cast<int>(detail::CoreAccess::NodeId(anchor)),
-              Point{0, 0});
+              Point{0, 0}, beside_node);
 }
 
 std::expected<void, Error> PopUpMenuCore::Show(Window &window, Point at) {
@@ -95,11 +117,11 @@ std::expected<void, Error> PopUpMenuCore::Show(Window &window, Point at) {
   if (at.x < 0 || at.y < 0 || at.x >= size.width || at.y >= size.height) {
     return std::unexpected(Error::kOutOfRange);
   }
-  return Open(detail::CoreAccess::WindowId(window), -1, at);
+  return Open(detail::CoreAccess::WindowId(window), -1, at, -1);
 }
 
 std::expected<void, Error> PopUpMenuCore::Open(std::uint32_t owner, int anchor,
-                                               Point at) {
+                                               Point at, int beside) {
   if (detail::CoreAccess::IsDesktop(*application_)) {
     // The desktop's menus are windows of its own: `Desktop::CreateMenuWindow`.
     return std::unexpected(Error::kOutOfRange);
@@ -115,7 +137,7 @@ std::expected<void, Error> PopUpMenuCore::Open(std::uint32_t owner, int anchor,
     return std::unexpected(Error::kNotConnected);
   }
   if (const auto queued =
-          requests->OpenPopUp(*id, owner, anchor, at, *std::move(wire));
+          requests->OpenPopUp(*id, owner, anchor, at, *std::move(wire), beside);
       !queued) {
     return queued;
   }

@@ -57,6 +57,11 @@ class SOLIBRE_TOOLKIT_EXPORT PopUpMenuCore final {
   /// enabled. `Error::kOutOfRange` for a separator or an index past the last.
   [[nodiscard]] std::expected<void, Error> SetEnabled(std::size_t index,
                                                       bool enabled);
+  /// Sets whether the entry at `index`, from 0 and counting separators, is
+  /// checked (toolkit-showcase R25). `Error::kOutOfRange` for a separator or
+  /// an index past the last.
+  [[nodiscard]] std::expected<void, Error> SetChecked(std::size_t index,
+                                                      bool checked);
   /// How many entries, separators included.
   [[nodiscard]] std::size_t Size() const;
 
@@ -65,6 +70,12 @@ class SOLIBRE_TOOLKIT_EXPORT PopUpMenuCore final {
   /// window, a menu with no item, and from the desktop's connection;
   /// `Error::kNotConnected` before `Connect`. Nothing is shown then.
   [[nodiscard]] std::expected<void, Error> Show(const Widget &anchor);
+  /// Opens the menu with its left 4 units after the trailing edge of `beside`
+  /// and its top at `anchor`'s (toolkit-showcase R17), for a sidebar's menu
+  /// of children. Refused as `Show` of `anchor` is, and for a `beside` in no
+  /// shown window.
+  [[nodiscard]] std::expected<void, Error> ShowBeside(const Widget &anchor,
+                                                      const Widget &beside);
   /// Opens the menu with its top left at `at` in the content of `window`, a
   /// shown normal window of the app's, moved left and up to stay on screen.
   /// Refused as `Show` of a widget is, and for a point outside the content.
@@ -79,10 +90,13 @@ class SOLIBRE_TOOLKIT_EXPORT PopUpMenuCore final {
   friend class Desktop;
   struct State;
 
+  // Shows the menu below `anchor`, and beside `beside` unless it is null.
+  [[nodiscard]] std::expected<void, Error> ShowFrom(const Widget &anchor,
+                                                    const Widget *beside);
   // Opens the menu in the window `owner`, below the node `anchor` or, with
   // none, at `at`.
   [[nodiscard]] std::expected<void, Error> Open(std::uint32_t owner, int anchor,
-                                                Point at);
+                                                Point at, int beside);
   // Puts the items in the spec of the menu window; `Error::kOutOfRange` for
   // none.
   [[nodiscard]] std::expected<void, Error> Fill(detail::WindowSpec &spec) const;
@@ -142,6 +156,12 @@ class PopUpMenu final {
   [[nodiscard]] std::expected<void, Error> SetEnabled(std::size_t index,
                                                       bool enabled) {
     return core_.SetEnabled(index, enabled);
+  }
+
+  /// Sets whether the entry at `index` is checked, as `PopUpMenuCore` says.
+  [[nodiscard]] std::expected<void, Error> SetChecked(std::size_t index,
+                                                      bool checked) {
+    return core_.SetChecked(index, checked);
   }
 
   /// Opens the menu below `anchor`, as `PopUpMenuCore::Show` says.

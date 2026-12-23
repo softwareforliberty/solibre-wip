@@ -32,6 +32,11 @@ class PopUpItems {
   [[nodiscard]] std::expected<void, Error> SetEnabled(std::size_t index,
                                                       bool enabled);
 
+  /// Sets whether the item at `index`, from 0, is checked (toolkit-showcase
+  /// R25). `Error::kOutOfRange` for an index that is no item.
+  [[nodiscard]] std::expected<void, Error> SetChecked(std::size_t index,
+                                                      bool checked);
+
   /// How many entries, separators included.
   [[nodiscard]] std::size_t Size() const { return entries_.size(); }
   /// The items as the worker takes them: an item's id is its place from 1, a

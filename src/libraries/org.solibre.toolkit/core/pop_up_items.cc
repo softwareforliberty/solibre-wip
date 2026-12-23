@@ -39,6 +39,15 @@ std::expected<void, Error> PopUpItems::AddSeparator() {
   return Add(app::MenuItem{0, {}, true, {}});
 }
 
+std::expected<void, Error> PopUpItems::SetChecked(std::size_t index,
+                                                  bool checked) {
+  if (index >= entries_.size() || entries_.at(index).item == 0) {
+    return std::unexpected(Error::kOutOfRange);
+  }
+  entries_.at(index).checked = checked;
+  return {};
+}
+
 std::expected<void, Error> PopUpItems::SetEnabled(std::size_t index,
                                                   bool enabled) {
   if (index >= entries_.size() || entries_.at(index).item == 0) {

@@ -275,6 +275,13 @@ class NodeState {
   /// no window.
   [[nodiscard]] std::expected<void, Error> ScrollTo(std::uint32_t row);
 
+  /// Asks that the scroll view scroll to `target`, a node inside it, at the end
+  /// of the turn, the last request of the turn winning (toolkit-showcase R12).
+  /// `kOutOfRange` for a node that is not inside it, which asks nothing;
+  /// nothing is asked of a view in no window.
+  [[nodiscard]] std::expected<void, Error> ScrollToNode(
+      const NodeState &target);
+
   /// Whether the worker last said the field has its window's focused control
   /// (files-app R44), false before any.
   [[nodiscard]] bool Focused() const { return focused_; }

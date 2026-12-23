@@ -48,6 +48,11 @@ constexpr std::int32_t kLinkLineHeight = 1;
 constexpr std::string_view kChoiceTextStart = "24";
 constexpr std::string_view kChoicePaddingAlong = "4";
 constexpr std::string_view kRadioGap = "8";
+// A select's padding (0 above and below, 8 at the sides) and the gap between
+// its title and its chevron (toolkit-showcase R24).
+constexpr std::string_view kSelectPaddingAlong = "0";
+constexpr std::string_view kSelectPaddingAcross = "8";
+constexpr std::string_view kSelectGap = "8";
 // An icon tile's corner radius and padding, in units, as the dock's tiles'.
 constexpr std::string_view kTileRadius = "12";
 constexpr std::string_view kTilePadding = "4";
@@ -111,6 +116,15 @@ Properties ButtonTextLook(std::string_view text) {
   Properties properties = LabelLook(text);
   properties.colour = "button.text";
   properties.align = app::TextAlign::kCentre;
+  return properties;
+}
+
+Properties SelectLook(std::string_view title) {
+  Properties properties = ButtonLook(title);
+  properties.item.role = "select";
+  PadAll(properties, kSelectPaddingAlong, kSelectPaddingAcross);
+  properties.gap = std::string(kSelectGap);
+  properties.justify = app::Justify::kStart;
   return properties;
 }
 

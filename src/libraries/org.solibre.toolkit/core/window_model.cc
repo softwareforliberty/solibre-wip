@@ -462,7 +462,7 @@ NodeState *WindowModel::Find(std::uint32_t node) const {
 
 bool WindowModel::Dirty() const {
   return !created_ || title_dirty_ || !removed_.empty() || !dirty_.empty() ||
-         focus_.has_value() || !scrolls_.empty();
+         focus_.has_value() || !scrolls_.empty() || !scroll_tos_.empty();
 }
 
 std::uint32_t WindowModel::TakeId() {
@@ -606,6 +606,7 @@ void WindowModel::Leave(NodeState &subtree) {
     nodes_.erase(node->id_);
     dirty_.erase(node->id_);
     scrolls_.erase(node->id_);
+    scroll_tos_.erase(node->id_);
     if (events_ != nullptr && (node->NodeKind() == scene::Kind::kField ||
                                node->NodeKind() == scene::Kind::kTextArea)) {
       events_->FieldLeft(node->id_);
@@ -988,6 +989,18 @@ std::expected<void, Error> WindowModel::RequestScroll(const NodeState &list,
   return {};
 }
 
+std::expected<void, Error> WindowModel::RequestScrollTo(
+    const NodeState &scroll, const NodeState &target) {
+  if (!scroll_tos_.contains(scroll.id_)) {
+    if (const auto room = CheckRoom(1); !room) {
+      return room;
+    }
+    pending_->Add(1);
+  }
+  scroll_tos_.insert_or_assign(scroll.id_, target.id_);
+  return {};
+}
+
 // The focus request and the scrolls go after the nodes' messages, which make
 // the nodes they name. A field that is gone or disabled by now takes no
 // focus, and a list that holds no such row is not scrolled.
@@ -1001,6 +1014,12 @@ void WindowModel::EmitRequests(std::vector<Outbound> &out) {
     }
   }
   focus_.reset();
+  EmitScrolls(out);
+}
+
+// The turn's scrolls: each list to a row it holds, each scroll view to a node
+// it still holds.
+void WindowModel::EmitScrolls(std::vector<Outbound> &out) {
   for (const auto &[id, row] : scrolls_) {
     const NodeState *list = Find(id);
     if (list != nullptr && row < list->Props().rows) {
@@ -1008,6 +1027,12 @@ void WindowModel::EmitRequests(std::vector<Outbound> &out) {
     }
   }
   scrolls_.clear();
+  for (const auto &[id, target] : scroll_tos_) {
+    if (Find(id) != nullptr && Find(target) != nullptr) {
+      out.push_back({app::ScrollTo{id_, id, target}, nullptr});
+    }
+  }
+  scroll_tos_.clear();
 }
 
 std::vector<Outbound> WindowModel::Replay() {

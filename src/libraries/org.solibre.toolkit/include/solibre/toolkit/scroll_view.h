@@ -43,6 +43,12 @@ class SOLIBRE_TOOLKIT_EXPORT ScrollView final : public Widget {
   }
   // jscpd:ignore-end
 
+  /// Scrolls, at the end of the app's turn after layout, to show `target` at
+  /// the view's top, or as far as the content's end allows (toolkit-showcase
+  /// R12); the last request of a turn wins. `Error::kOutOfRange` for a widget
+  /// that is not inside the view.
+  [[nodiscard]] std::expected<void, Error> ScrollTo(const Widget &target);
+
  private:
   [[nodiscard]] std::expected<std::reference_wrapper<Widget>, Error> Place(
       std::unique_ptr<Widget> content);

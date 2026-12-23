@@ -1,4 +1,5 @@
 // Covers: toolkit-parts R14, R24, R25, R26
+// Covers: toolkit-showcase R17, R25
 //
 // The pop-up menu through the public API: items of a title, a shortcut text,
 // whether they are enabled and the app's value, or a separator; `Show` below a
@@ -12,6 +13,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -150,6 +152,91 @@ void TestTheAnswerIsTheValueOfThePickedItemOnce() {
   // none; the third names item 2, a separator's place, which is none too.
   Expect(*answers ==
          (std::vector<std::optional<int>>{10, std::nullopt, std::nullopt}));
+}
+
+// The menu of `Fill`, each of `checks` (an index and whether to check it)
+// applied in order, shown below a button; what the worker was asked to open.
+// An index that is a separator or past the end must be refused: that is the
+// refusal of R25, so it is checked here, and the entry is left as it was.
+std::vector<app::OpenPopUp> OpensAfterChecking(
+    const std::vector<std::pair<std::size_t, bool>> &checks) {
+  Harness harness;
+  Button &anchor = WindowWithButton(harness);
+  PopUpMenu<int> menu(harness.App());
+  Fill(menu);
+  for (const auto &[index, checked] : checks) {
+    const bool item = index == 0 || index == 2;
+    Expect(menu.SetChecked(index, checked).has_value() == item);
+  }
+  InTurns(harness, {[] {}, [&] { Expect(menu.Show(anchor).has_value()); }});
+  return SentOf<app::OpenPopUp>(harness.Platform());
+}
+
+// Covers: toolkit-showcase R25
+void TestACheckedItemIsSentCheckedAndNoOtherIs() {
+  const auto opens = OpensAfterChecking({{0, true}});
+
+  Expect(opens.size() == 1);
+  Expect(opens.at(0).items.at(0).checked);
+  Expect(!opens.at(0).items.at(1).checked);
+  Expect(!opens.at(0).items.at(2).checked);
+}
+
+// Covers: toolkit-showcase R25
+void TestCheckingASeparatorOrPastTheEndIsRefusedAndUncheckingClears() {
+  const auto opens =
+      OpensAfterChecking({{1, true}, {3, true}, {0, true}, {0, false}});
+
+  Expect(opens.size() == 1);
+  Expect(!opens.at(0).items.at(0).checked);
+}
+
+// Covers: toolkit-showcase R17
+void TestShowBesideSendsTheNodeToSitBesideAndShowSendsNone() {
+  Harness harness;
+  auto content = harness.MakeWindow().SetContent(std::make_unique<Column>());
+  Expect(content.has_value());
+  auto first = content->get().Add(std::make_unique<Button>("First"));
+  auto second = content->get().Add(std::make_unique<Button>("Second"));
+  Expect(first.has_value() && second.has_value());
+  PopUpMenu<int> menu(harness.App());
+  Fill(menu);
+
+  InTurns(
+      harness,
+      {[] {},
+       [&] {
+         Expect(
+             menu.Core().ShowBeside(first->get(), second->get()).has_value());
+       },
+       [] {}, [&] { Expect(menu.Show(first->get()).has_value()); }});
+
+  const auto opens = SentOf<app::OpenPopUp>(harness.Platform());
+  Expect(opens.size() == 2);
+  // The column is node 1, the first button 2 with its label 3, the second 4.
+  Expect(opens.at(0).anchor == 2 && opens.at(0).beside == 4);
+  Expect(opens.at(1).anchor == 2 && opens.at(1).beside == -1);
+}
+
+// Covers: toolkit-showcase R17
+void TestShowBesideIsRefusedAsShowIsAndSendsNothing() {
+  Harness harness;
+  Button &anchor = WindowWithButton(harness);
+  Button loose("Loose");
+  PopUpMenu<int> menu(harness.App());
+
+  InTurns(
+      harness,
+      {[] {},
+       [&] {
+         // No item yet, then a widget in no window on either side.
+         Expect(Is(menu.Core().ShowBeside(anchor, anchor), Error::kOutOfRange));
+         Expect(menu.AddItem("Only", "", 1).has_value());
+         Expect(Is(menu.Core().ShowBeside(loose, anchor), Error::kOutOfRange));
+         Expect(Is(menu.Core().ShowBeside(anchor, loose), Error::kOutOfRange));
+       }});
+
+  Expect(SentOf<app::OpenPopUp>(harness.Platform()).empty());
 }
 
 void TestAMenuThatIsGoneHearsNoAnswer() {
@@ -387,6 +474,10 @@ int main() {
   TestShowBelowAWidgetSendsTheItemsOnce();
   TestShowAtAPointSendsItsPlaceInTheOwnersContent();
   TestTheAnswerIsTheValueOfThePickedItemOnce();
+  TestACheckedItemIsSentCheckedAndNoOtherIs();
+  TestCheckingASeparatorOrPastTheEndIsRefusedAndUncheckingClears();
+  TestShowBesideSendsTheNodeToSitBesideAndShowSendsNone();
+  TestShowBesideIsRefusedAsShowIsAndSendsNothing();
   TestAMenuThatIsGoneHearsNoAnswer();
   TestARefusalGivesOutOfRangeAndSendsNothing();
   TestAPointOnTheWindowsEdgesIsInAndJustPastThemOut();

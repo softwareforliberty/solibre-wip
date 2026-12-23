@@ -226,8 +226,14 @@ class WindowModel {
   void RequestFocus(const NodeState &field);
   [[nodiscard]] std::expected<void, Error> RequestScroll(const NodeState &list,
                                                          std::uint32_t row);
+  // Asks that the scroll view `scroll` scroll to `target` at the end of the
+  // turn (toolkit-showcase R12).
+  [[nodiscard]] std::expected<void, Error> RequestScrollTo(
+      const NodeState &scroll, const NodeState &target);
   // The requests that can still be made, as messages, after the nodes'.
   void EmitRequests(std::vector<Outbound> &out);
+  // The scrolls among them.
+  void EmitScrolls(std::vector<Outbound> &out);
   // A set of the text area's text waits to be sent.
   void AreaQueued(NodeState &node);
   // A grid's cells that changed, and its calls, as messages; and a grid told
@@ -282,6 +288,8 @@ class WindowModel {
   // each list's last scroll, by the list's id (files-app R37, R38).
   std::optional<std::optional<std::uint32_t>> focus_;
   std::map<std::uint32_t, std::uint32_t> scrolls_;
+  // Each scroll view's last scroll to a node, by the view's id.
+  std::map<std::uint32_t, std::uint32_t> scroll_tos_;
 };
 
 }  // namespace solibre::toolkit::detail

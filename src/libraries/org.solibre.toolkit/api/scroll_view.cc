@@ -11,6 +11,7 @@
 #include "core/looks.h"
 #include "core/node_state.h"
 #include "core/widget_node.h"
+#include "parts.h"
 
 namespace solibre::toolkit {
 
@@ -21,6 +22,10 @@ ScrollView::ScrollView()
 }
 
 ScrollView::~ScrollView() { LeaveParent(); }
+
+std::expected<void, Error> ScrollView::ScrollTo(const Widget &target) {
+  return Node().State().ScrollToNode(detail::Parts::Node(target).State());
+}
 
 std::expected<std::reference_wrapper<Widget>, Error> ScrollView::Place(
     std::unique_ptr<Widget> content) {

@@ -28,6 +28,7 @@
 #include <solibre/toolkit/menu.h>
 #include <solibre/toolkit/modifiers.h>
 #include <solibre/toolkit/owned_fd.h>
+#include <solibre/toolkit/page_stack.h>
 #include <solibre/toolkit/pop_up_menu.h>
 #include <solibre/toolkit/progress_bar.h>
 #include <solibre/toolkit/radio_group.h>
@@ -35,6 +36,7 @@
 #include <solibre/toolkit/run.h>
 #include <solibre/toolkit/scroll_view.h>
 #include <solibre/toolkit/search_field.h>
+#include <solibre/toolkit/select.h>
 #include <solibre/toolkit/separator.h>
 #include <solibre/toolkit/status_bar.h>
 #include <solibre/toolkit/stock_icon.h>

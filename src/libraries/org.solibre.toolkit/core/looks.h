@@ -32,6 +32,9 @@ enum class Axis : std::uint8_t {
 /// The text inside a button: the body font in the button's text colour,
 /// centred.
 [[nodiscard]] Properties ButtonTextLook(std::string_view text);
+/// A select (toolkit-showcase R24): a button in the `select` role, padded 0
+/// by 8 with 8 between its title and its chevron.
+[[nodiscard]] Properties SelectLook(std::string_view title);
 /// A field, 36 units high, in the field fill and border.
 [[nodiscard]] Properties FieldLook();
 /// A text area, in the text area fill with no border, its text in the mono

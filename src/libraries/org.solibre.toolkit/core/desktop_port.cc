@@ -106,9 +106,9 @@ std::expected<void, Error> DesktopPort::TextBreak(std::uint32_t window,
 
 std::expected<void, Error> DesktopPort::OpenPopUp(
     std::uint32_t pop_up, std::uint32_t owner, int anchor, Point at,
-    std::vector<app::MenuItem> items) {
-  return Queue(
-      app::OpenPopUp{pop_up, owner, anchor, at.x, at.y, std::move(items)});
+    std::vector<app::MenuItem> items, int beside) {
+  return Queue(app::OpenPopUp{pop_up, owner, anchor, at.x, at.y,
+                              std::move(items), beside});
 }
 
 std::vector<Outbound> DesktopPort::Flush() {
