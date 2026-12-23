@@ -576,7 +576,8 @@ class Placer {
               static_cast<double>(surface->pixel_height)};
     }
     SizeD size{padding.Horizontal(), padding.Vertical()};
-    if (node.kind != NodeKind::kBox && node.kind != NodeKind::kButton) {
+    if (node.kind != NodeKind::kBox && node.kind != NodeKind::kButton &&
+        node.kind != NodeKind::kChoice) {
       return size;
     }
     const Flex &flex = *FlexOf(node);

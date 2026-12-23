@@ -339,6 +339,20 @@ void TestAChoiceLaysItsChildrenOutAsARow() {
   Expect(Is(layout, 7, {16, 2, 20, 10}));
 }
 
+// Covers: toolkit-showcase R22: a choice of no set size is as wide as its
+// padding and its children, in a row, so it is not left with its padding alone.
+void TestAChoiceOfNoSizeIsItsPaddingAndItsChildren() {
+  Fixture fixture;
+  Look choice;
+  choice.direction = app::Direction::kRow;
+  choice.padding = "2";
+  fixture.Choice(5, 0, choice);
+  fixture.Box(6, 5, Fixed(10, 10));
+  fixture.Box(7, 5, Fixed(20, 12));
+  const Layout layout = fixture.Laid();
+  Expect(Is(layout, 5, {0, 0, 34, 16}));
+}
+
 // Covers: toolkit-showcase R9: a divider's pane takes the divider's width,
 // whatever its own item says, and the content beside it takes the rest.
 void TestADividersPaneTakesTheDividersWidthWhateverItsItemSays() {
@@ -1036,6 +1050,7 @@ int main() {
   TestANoneChildIsAtItsPlaceInsideItsParentsPaddingAtItsSize();
   TestAGrowingNoneChildTakesTheInnerWidthAndAStretchedOneTheInnerHeight();
   TestAChoiceLaysItsChildrenOutAsARow();
+  TestAChoiceOfNoSizeIsItsPaddingAndItsChildren();
   TestADividersPaneTakesTheDividersWidthWhateverItsItemSays();
   TestTheOverrideLeavesTheTreeAsItWas();
   TestAPaneOfANoneBoxTakesTheDividersWidth();

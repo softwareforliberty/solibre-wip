@@ -132,6 +132,52 @@ void TestNoPageIsCutOffAtTheWindowsSizeOrItsLeast() {
   }
 }
 
+// Covers: toolkit-showcase R28: on the Controls page, the text of each
+// checkbox and radio option has a box with a width and a height, in the
+// window's size.
+void TestTheTextOfEachChoiceHasABox() {
+  constexpr std::size_t kControlsPage = 1;
+  constexpr SizeD kSize{900, 640};
+  DemoJoined joined(1.0);
+  Expect(joined.window->ShowPage(kControlsPage).has_value());
+  joined.loop->Then([&joined] {
+    Expect(joined.stage.Core()
+               .OnCore(worker_if::Resize{
+                   kWindow, static_cast<std::int32_t>(kSize.width),
+                   static_cast<std::int32_t>(kSize.height)})
+               .has_value());
+  });
+  joined.loop->Then([&joined, kSize] {
+    const auto layout = joined.stage.Laid(
+        joined.loop->Mirror().Committed(kWindow)->tree, kSize);
+    for (const char *text : {"Checkbox", "Disabled", "All fruit", "Apples",
+                             "Pears", "Plums", "Small", "Medium", "Large"}) {
+      const std::uint32_t node =
+          solibre::toolkit::testing::TextNode(*joined.loop, text);
+      Expect(node != 0, text);
+      bool boxed = false;
+      for (const auto &place : layout.Entries()) {
+        boxed = boxed || (place.id == node && place.box.width > 0 &&
+                          place.box.height > 0);
+      }
+      std::string known;
+      for (const auto &place : layout.Entries()) {
+        if (place.id == node || place.id == ParentOf(*joined.loop, node)) {
+          known += " " + std::to_string(place.id) + ":" +
+                   std::to_string(place.box.width) + "x" +
+                   std::to_string(place.box.height);
+        }
+      }
+      Expect(boxed, std::string("no box for the text ") + text + " node " +
+                        std::to_string(node) + " parent " +
+                        std::to_string(ParentOf(*joined.loop, node)) +
+                        " boxes" + known);
+    }
+  });
+  Expect(joined.Run() == 1);
+  Expect(joined.loop->Rejected().empty());
+}
+
 // The Windows & dialogs page's index.
 constexpr std::size_t kWindowsPage = 6;
 
@@ -248,6 +294,7 @@ int main() {
   TestTheFirstTransactionIsAcceptedAtBothScales();
   TestEachPageIsAcceptedByTheWorker();
   TestNoPageIsCutOffAtTheWindowsSizeOrItsLeast();
+  TestTheTextOfEachChoiceHasABox();
   TestASecondOpenRaisesTheOpenWindowAndItsAnswerIsTheCaption();
   TestTheSaveWindowsAnswerIsTheCaption();
   TestAnOpenChooserIsClosedWithItsWindow();
