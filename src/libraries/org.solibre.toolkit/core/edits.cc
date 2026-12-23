@@ -1,5 +1,6 @@
 #include "edits.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -16,12 +17,15 @@
 #include "node_state.h"
 #include "ports.h"
 #include "protocol/app.h"
+#include "scene/rules.h"
 #include "values.h"
+#include "window_model.h"
 
 namespace solibre::toolkit::detail::edit {
 namespace {
 
 namespace app = display::protocol::app;
+namespace scene = display::scene;
 
 // The grow factor of content that fills its parent.
 constexpr std::uint16_t kFillGrow = 1;
@@ -241,6 +245,40 @@ Result SetClip(NodeState &node, bool clip) {
 
 Result SetHidden(NodeState &node, bool hidden) {
   return node.Edit([&](Properties &record) { record.hidden = hidden; });
+}
+
+Result SetReportSize(NodeState &node, bool report) {
+  return node.Edit([&](Properties &record) { record.report_size = report; });
+}
+
+namespace {
+
+// Whether `pane` is a box among the children of `node`'s parent.
+bool IsSiblingBox(const NodeState &node, const NodeState *pane) {
+  const NodeState *parent = node.Parent();
+  if (parent == nullptr || pane == nullptr ||
+      pane->NodeKind() != scene::Kind::kBox) {
+    return false;
+  }
+  return std::ranges::find(parent->Children(), pane) !=
+         parent->Children().end();
+}
+
+}  // namespace
+
+Result SetDivider(NodeState &node, const DividerShape &shape) {
+  if (const auto fits = Mapped(scene::CheckDivider(
+          IsSiblingBox(node, shape.pane), shape.least, shape.most));
+      !fits) {
+    return fits;
+  }
+  return node.Edit([&](Properties &record) {
+    record.divider_pane = shape.pane;
+    record.divider_width = shape.width;
+    record.divider_min = shape.least;
+    record.divider_max = shape.most;
+    record.divider_enabled = shape.enabled;
+  });
 }
 
 Result SetText(NodeState &node, std::string text) {

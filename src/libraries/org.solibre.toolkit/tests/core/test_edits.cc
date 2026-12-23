@@ -21,9 +21,12 @@ using solibre::testing::Expect;
 using solibre::toolkit::Error;
 using solibre::toolkit::detail::NodeState;
 using solibre::toolkit::detail::Properties;
+using solibre::toolkit::detail::edit::DividerShape;
 using solibre::toolkit::detail::edit::FillParent;
 using solibre::toolkit::detail::edit::ReplaceChild;
 using solibre::toolkit::detail::edit::SetAreaText;
+using solibre::toolkit::detail::edit::SetDivider;
+using solibre::toolkit::detail::edit::SetReportSize;
 using solibre::toolkit::testing::FakeTextMemory;
 using Kind = scene::Kind;
 
@@ -79,6 +82,56 @@ void TestContentThatFillsItsParentGrowsToTakeAllTheRoom() {
   Expect(content.Props().item.grow == 1);
 }
 
+// The widths of the divider the tests set, in units.
+constexpr int kWidth = 200;
+constexpr int kLeast = 160;
+constexpr int kMost = 320;
+
+// Covers: toolkit-showcase R9
+void TestADividerKeepsItsPaneWidthLimitsAndEnabledState() {
+  NodeState row(Kind::kBox, Properties{}, nullptr);
+  const auto pane = MakeNode(Kind::kBox);
+  const auto divider = MakeNode(Kind::kDivider);
+  Expect(row.Adopt(*pane).has_value());
+  Expect(row.Adopt(*divider).has_value());
+
+  Expect(SetDivider(*divider, {pane.get(), kWidth, kLeast, kMost, false})
+             .has_value());
+
+  const Properties &record = divider->Props();
+  Expect(record.divider_pane == pane.get() && record.divider_width == kWidth);
+  Expect(record.divider_min == kLeast && record.divider_max == kMost);
+  Expect(!record.divider_enabled);
+}
+
+void TestADividerRefusesAPaneThatIsNotASiblingBoxAndLimitsTheWrongWayRound() {
+  NodeState row(Kind::kBox, Properties{}, nullptr);
+  const auto pane = MakeNode(Kind::kBox);
+  const auto text = MakeNode(Kind::kText);
+  const auto apart = MakeNode(Kind::kBox);
+  const auto divider = MakeNode(Kind::kDivider);
+  Expect(row.Adopt(*pane).has_value());
+  Expect(row.Adopt(*text).has_value());
+  Expect(row.Adopt(*divider).has_value());
+
+  for (const DividerShape &shape :
+       {DividerShape{text.get(), kWidth, kLeast, kMost, true},
+        DividerShape{apart.get(), kWidth, kLeast, kMost, true},
+        DividerShape{nullptr, kWidth, kLeast, kMost, true},
+        DividerShape{pane.get(), kWidth, kMost, kLeast, true}}) {
+    const auto refused = SetDivider(*divider, shape);
+    Expect(!refused.has_value() && refused.error() == Error::kOutOfRange);
+  }
+  Expect(divider->Props().divider_pane == nullptr);
+}
+
+void TestABoxReportsItsSizeOnlyWhenAskedTo() {
+  NodeState box(Kind::kBox, Properties{}, nullptr);
+  Expect(!box.Props().report_size);
+  Expect(SetReportSize(box, true).has_value());
+  Expect(box.Props().report_size);
+}
+
 // Covers: text-editor R12
 void TestTextSetInANodeThatIsNotATextAreaIsOutOfRange() {
   NodeState box(Kind::kBox, Properties{}, nullptr);
@@ -97,5 +150,8 @@ int main() {
   TestAPredecessorIsPutBackWhenItsSuccessorCannotJoin();
   TestARefusedChildWithNoPredecessorLeavesTheParentEmpty();
   TestContentThatFillsItsParentGrowsToTakeAllTheRoom();
+  TestADividerKeepsItsPaneWidthLimitsAndEnabledState();
+  TestADividerRefusesAPaneThatIsNotASiblingBoxAndLimitsTheWrongWayRound();
+  TestABoxReportsItsSizeOnlyWhenAskedTo();
   return check_status();
 }

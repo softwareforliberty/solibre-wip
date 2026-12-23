@@ -63,6 +63,21 @@ using Result = std::expected<void, Error>;
 [[nodiscard]] Result SetClip(NodeState &node, bool clip);
 /// Hides a box and all in it, or shows it again (toolkit-parts R70).
 [[nodiscard]] Result SetHidden(NodeState &node, bool hidden);
+/// Sets whether the worker reports a box's size as `box-sized`
+/// (toolkit-showcase R21).
+[[nodiscard]] Result SetReportSize(NodeState &node, bool report);
+/// What a divider shows: its `pane`, a sibling box of the divider, its width,
+/// its limits and whether it can be dragged (toolkit-showcase R9).
+struct DividerShape {
+  const NodeState *pane = nullptr;
+  int width = 0;
+  int least = 0;
+  int most = 0;
+  bool enabled = true;
+};
+/// Sets a divider's pane, width, limits and enabled state. `kOutOfRange` for a
+/// pane that is not a box beside the divider, or limits the wrong way round.
+[[nodiscard]] Result SetDivider(NodeState &node, const DividerShape &shape);
 
 // The text of a label, and its look.
 /// Sets the text, and the label too unless the app set it.

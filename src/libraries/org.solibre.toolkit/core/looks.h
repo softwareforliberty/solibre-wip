@@ -77,6 +77,9 @@ enum class Axis : std::uint8_t {
 [[nodiscard]] Properties SeparatorLook(Axis axis);
 /// The line inside a separator, in the `separator` color.
 [[nodiscard]] Properties SeparatorLineLook(Axis axis);
+/// A split view's divider (toolkit-showcase R9): a 1-unit line the worker
+/// drags, stretched across its row.
+[[nodiscard]] Properties DividerLook();
 /// A toolbar (R21): a column 40 high, its row stretched across it.
 [[nodiscard]] Properties ToolbarLook();
 /// The row of a toolbar's children: padding 0 8, gap 8, centered across.

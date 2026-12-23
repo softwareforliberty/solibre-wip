@@ -263,6 +263,14 @@ Properties SeparatorLineLook(Axis axis) {
   return properties;
 }
 
+Properties DividerLook() {
+  Properties properties = WithRole("separator");
+  properties.item.width = kSeparatorWidth;
+  properties.item.shrink = 0;
+  properties.item.align_self = app::AlignSelf::kStretch;
+  return properties;
+}
+
 Properties TabViewLook() {
   Properties properties = BoxLook(Axis::kColumn);
   properties.align_items = app::Align::kStretch;

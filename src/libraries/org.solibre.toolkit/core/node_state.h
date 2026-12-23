@@ -76,6 +76,16 @@ struct Properties {
   /// Whether a box and all in it is hidden: drawn nowhere and taking no press
   /// or focus (R70).
   bool hidden = false;
+  /// Whether the worker reports a box's size as `box-sized`
+  /// (toolkit-showcase R21).
+  bool report_size = false;
+  /// A divider's pane, a sibling box, its width and limits, and whether the
+  /// user can drag it (toolkit-showcase R9).
+  const NodeState *divider_pane = nullptr;
+  std::int32_t divider_width = 0;
+  std::int32_t divider_min = 0;
+  std::int32_t divider_max = 0;
+  bool divider_enabled = true;
   /// Whether a field may take its window's first focus (files-app R42).
   bool first_focus = true;
   /// Whether a field or text area is to join its window's undo stack (R51);
@@ -254,6 +264,10 @@ class NodeState {
   /// Keeps the state of a choice the worker made, with its serial, without
   /// sending it back (toolkit-showcase R22, R23). Of a choice.
   void Choose(display::protocol::app::ChoiceState state, std::uint32_t serial);
+
+  /// Keeps the width of a drag the worker made, with its serial, without
+  /// sending it back (toolkit-showcase R9). Of a divider.
+  void Divide(std::int32_t width, std::uint32_t serial);
 
   /// A text area's copy of its text; null for any other kind of node.
   [[nodiscard]] AreaCopy *Area() const { return area_.get(); }

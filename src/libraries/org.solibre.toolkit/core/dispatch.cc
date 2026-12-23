@@ -157,6 +157,22 @@ std::vector<NodeState *> OthersInGroup(const NodeState &option) {
 
 }  // namespace
 
+void Dispatch::On(const display::protocol::app::Divided &divided) {
+  NodeState *node = FindNode(divided.window, divided.node);
+  if (node == nullptr || node->NodeKind() != display::scene::Kind::kDivider) {
+    return;
+  }
+  // The record follows the drag first, so the app's callback reads it.
+  node->Divide(divided.width, divided.serial);
+  node->Events()->Divided(divided.width);
+}
+
+void Dispatch::On(const display::protocol::app::BoxSized &sized) {
+  if (const NodeState *node = FindNode(sized.window, sized.node)) {
+    node->Events()->BoxSized(sized.width, sized.height);
+  }
+}
+
 void Dispatch::On(const display::protocol::app::Chosen &chosen) {
   NodeState *node = FindNode(chosen.window, chosen.node);
   if (node == nullptr || node->NodeKind() != display::scene::Kind::kChoice) {

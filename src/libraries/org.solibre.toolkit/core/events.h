@@ -72,6 +72,17 @@ class NodeEvents {
     static_cast<void>(event);
   }
 
+  /// The worker dragged a divider to `width`, which its record already holds
+  /// (toolkit-showcase R9). Other nodes ignore it.
+  virtual void Divided(std::int32_t width) { static_cast<void>(width); }
+
+  /// The worker reports the size of a box that asked for it
+  /// (toolkit-showcase R21).
+  virtual void BoxSized(std::int32_t width, std::int32_t height) {
+    static_cast<void>(width);
+    static_cast<void>(height);
+  }
+
   /// Whether the node, a list with its keys on, takes the keys of its window
   /// (toolkit-parts R7).
   [[nodiscard]] virtual bool TakesKeys() const { return false; }

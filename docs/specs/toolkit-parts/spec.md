@@ -197,6 +197,8 @@ stack, Undo step, Typing step, Memory port.
 
   Now: toolkit-showcase Q2: the `app` interface becomes version 9 and
   `worker` version 8, each keeping version 8's and 7's messages.
+  Now: toolkit-showcase R9: a `SplitView` with a divider the worker drags;
+  its messages are `set-divider`, `divided` and `box-sized`.
 
 ### Files onto the dialogs and window kinds
 

@@ -86,6 +86,15 @@ class WidgetNode final : public NodeEvents {
   void OnFlipped(std::function<void(bool)> handler);
   /// Runs the flip handler.
   void Flipped(bool on) override;
+  /// Sets what runs when the worker drags the divider, given its width.
+  void OnDivided(std::function<void(std::int32_t)> handler);
+  /// Runs the divide handler.
+  void Divided(std::int32_t width) override;
+  /// Sets what runs when the worker reports the box's size, given its width
+  /// and height.
+  void OnBoxSized(std::function<void(std::int32_t, std::int32_t)> handler);
+  /// Runs the size handler.
+  void BoxSized(std::int32_t width, std::int32_t height) override;
   /// Sets what runs when the field gains or loses its window's focused
   /// control, given which.
   void OnFocusChanged(std::function<void(bool)> handler);
@@ -136,6 +145,8 @@ class WidgetNode final : public NodeEvents {
   std::function<void(const RowsChange &)> on_rows_wanted_;
   std::function<void(bool)> on_hovered_;
   std::function<void(bool)> on_flipped_;
+  std::function<void(std::int32_t)> on_divided_;
+  std::function<void(std::int32_t, std::int32_t)> on_box_sized_;
   std::function<void(bool)> on_focus_changed_;
   std::function<void(const AppliedEdit &)> on_area_edited_;
   std::function<void(AreaRefusal)> on_area_refused_;

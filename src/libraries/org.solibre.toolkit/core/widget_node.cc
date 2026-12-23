@@ -1,5 +1,6 @@
 #include "widget_node.h"
 
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -113,6 +114,32 @@ void WidgetNode::Flipped(bool on) {
   }
   const auto handler = on_flipped_;
   handler(on);
+}
+
+void WidgetNode::OnDivided(std::function<void(std::int32_t)> handler) {
+  on_divided_ = std::move(handler);
+}
+
+void WidgetNode::Divided(std::int32_t width) {
+  if (!on_divided_) {
+    return;
+  }
+  // A copy, so that the handler may set another without ending itself.
+  const auto handler = on_divided_;
+  handler(width);
+}
+
+void WidgetNode::OnBoxSized(
+    std::function<void(std::int32_t, std::int32_t)> handler) {
+  on_box_sized_ = std::move(handler);
+}
+
+void WidgetNode::BoxSized(std::int32_t width, std::int32_t height) {
+  if (!on_box_sized_) {
+    return;
+  }
+  const auto handler = on_box_sized_;
+  handler(width, height);
 }
 
 void WidgetNode::OnFocusChanged(std::function<void(bool)> handler) {

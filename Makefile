@@ -1192,6 +1192,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     TEST_SUBJECT_toolkit-api/test_select := $(TOOLKIT_SRC_DIR)/api/select.cc
     TEST_SUBJECT_toolkit-api/test_scroll_to := $(TOOLKIT_SRC_DIR)/api/scroll_view.cc
     TEST_SUBJECT_toolkit-api/test_page_stack := $(TOOLKIT_SRC_DIR)/api/page_stack.cc
+    TEST_SUBJECT_toolkit-api/test_split_view := $(TOOLKIT_SRC_DIR)/api/split_view.cc
     TEST_SUBJECT_toolkit-api/test_separator_toolbar := $(call joined_sources, \
         $(TOOLKIT_SRC_DIR)/api,separator.cc toolbar.cc)
     TEST_SUBJECT_toolkit-api/test_status_bar := \

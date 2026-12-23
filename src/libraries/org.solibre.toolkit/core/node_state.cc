@@ -365,6 +365,11 @@ void NodeState::Flip(bool on, std::uint32_t serial) {
   props_.seen = serial;
 }
 
+void NodeState::Divide(std::int32_t width, std::uint32_t serial) {
+  props_.divider_width = width;
+  props_.seen = serial;
+}
+
 void NodeState::Choose(display::protocol::app::ChoiceState state,
                        std::uint32_t serial) {
   props_.choice_state = state;

@@ -55,6 +55,8 @@ app::NodeKind InputNodeKindOf(scene::Kind kind) {
       return app::NodeKind::kSwitch;
     case scene::Kind::kChoice:
       return app::NodeKind::kChoice;
+    case scene::Kind::kDivider:
+      return app::NodeKind::kDivider;
     case scene::Kind::kGrid:
       return app::NodeKind::kGrid;
     default:  // A box.
@@ -727,6 +729,17 @@ void DescribeInput(std::uint32_t window, const NodeState &node, bool stacked,
       out.push_back({std::move(set), nullptr});
       break;
     }
+    case scene::Kind::kDivider: {
+      auto set = SetOf<app::SetDivider>(window, node);
+      set.pane = p.divider_pane != nullptr ? p.divider_pane->Id() : 0;
+      set.width = p.divider_width;
+      set.min = p.divider_min;
+      set.max = p.divider_max;
+      set.enabled = p.divider_enabled;
+      set.seen = p.seen;
+      out.push_back({std::move(set), nullptr});
+      break;
+    }
     case scene::Kind::kSwitch: {
       auto set = SetOf<app::SetSwitch>(window, node);
       set.on = p.on;
@@ -739,6 +752,7 @@ void DescribeInput(std::uint32_t window, const NodeState &node, bool stacked,
       auto set = SetOf<app::SetBox>(window, node);
       TakeFlex(set, p);
       set.hidden = p.hidden;
+      set.report_size = p.report_size;
       out.push_back({std::move(set), nullptr});
       break;
     }

@@ -562,6 +562,36 @@ void TestAFlipForAnUnknownNodeOrANodeThatIsNoSwitchIsIgnored() {
   Expect(fixture.node->Props().seen == 0);
 }
 
+// Covers: toolkit-showcase R9: a `divided` is kept in the divider's state with
+// its serial and told to its node.
+void TestADragIsKeptWithItsSerialAndToldToTheDividersNode() {
+  Fixture fixture(Kind::kDivider);
+  fixture.dispatch.Handle(app::Divided{1, fixture.node->Id(), 5, 240});
+
+  Expect(fixture.events.drags == std::vector<std::int32_t>{240});
+  Expect(fixture.node->Props().divider_width == 240);
+  Expect(fixture.node->Props().seen == 5);
+}
+
+void TestADragForAnUnknownNodeOrANodeThatIsNoDividerIsIgnored() {
+  Fixture fixture;
+  fixture.dispatch.Handle(app::Divided{1, fixture.node->Id(), 5, 240});
+  fixture.dispatch.Handle(app::Divided{1, 77, 5, 240});
+
+  Expect(fixture.events.drags.empty());
+  Expect(fixture.node->Props().seen == 0);
+}
+
+// Covers: toolkit-showcase R21: a `box-sized` is told to the node it names.
+void TestABoxSizeIsToldToItsNode() {
+  Fixture fixture(Kind::kBox);
+  fixture.dispatch.Handle(app::BoxSized{1, fixture.node->Id(), 700, 500});
+  fixture.dispatch.Handle(app::BoxSized{1, 77, 700, 500});
+
+  Expect((fixture.events.sizes ==
+          std::vector<std::pair<std::int32_t, std::int32_t>>{{700, 500}}));
+}
+
 // Covers: files-app R44: a `field-focus` is kept in the field's state and told
 // to its node when it differs from what the field had.
 void TestAFieldFocusIsKeptAndToldToItsNodeWhenItChanges() {
@@ -834,6 +864,9 @@ int main() {
   TestAFlipThatChangesASwitchIsKeptAndToldToItsNode();
   TestAFlipToTheStateTheSwitchHasIsRecordedAndNotToldToItsNode();
   TestAFlipForAnUnknownNodeOrANodeThatIsNoSwitchIsIgnored();
+  TestADragIsKeptWithItsSerialAndToldToTheDividersNode();
+  TestADragForAnUnknownNodeOrANodeThatIsNoDividerIsIgnored();
+  TestABoxSizeIsToldToItsNode();
   TestAFieldFocusIsKeptAndToldToItsNodeWhenItChanges();
   TestAFieldFocusForAnUnknownNodeOrANodeThatIsNoFieldIsIgnored();
   TestAGridEventsAreGivenToTheNodeInOrderWithTheirSerials();
