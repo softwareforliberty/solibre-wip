@@ -9,24 +9,20 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <memory>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "harness.h"
 #include "protocol/app.h"
-#include "solibre/toolkit/column.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/label.h"
-#include "solibre/toolkit/page_stack.h"
-#include "solibre/toolkit/scroll_view.h"
-#include "solibre/toolkit/sidebar_list.h"
 #include "solibre/toolkit/split_view.h"
 #include "solibre/toolkit/stack_sidebar.h"
-#include "solibre/toolkit/stock_icon.h"
+#include "stack_sidebar_rig.h"
 // jscpd:ignore-end
 
 // The numbers are page indexes and node ids.
@@ -36,103 +32,25 @@ namespace {
 
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
-using solibre::toolkit::Column;
 using solibre::toolkit::Error;
 using solibre::toolkit::Label;
-using solibre::toolkit::PageStack;
-using solibre::toolkit::RowIcon;
-using solibre::toolkit::ScrollView;
-using solibre::toolkit::SidebarSection;
-using solibre::toolkit::SplitView;
 using solibre::toolkit::StackSidebar;
-using solibre::toolkit::StockIcon;
 using solibre::toolkit::testing::Batch;
-using solibre::toolkit::testing::ContentOf;
+using solibre::toolkit::testing::Build;
+using solibre::toolkit::testing::ButtonOf;
+using solibre::toolkit::testing::Click;
 using solibre::toolkit::testing::Harness;
+using solibre::toolkit::testing::Icon;
 using solibre::toolkit::testing::Is;
+using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
+using solibre::toolkit::testing::NodeOf;
+using solibre::toolkit::testing::Rig;
 using solibre::toolkit::testing::SentOf;
 // jscpd:ignore-end
 
-constexpr const char *kFill = "sidebar.item";
-constexpr const char *kFilled = "sidebar.item.fill.selected";
-
-// What `Build` makes: a split view whose content is a stack of three pages,
-// the second a scroll view with two lines in it, and a stack sidebar over it.
-// Plain values: their members are their interface.
-// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
-struct Rig {
-  SplitView *split = nullptr;
-  PageStack *stack = nullptr;
-  StackSidebar *sidebar = nullptr;
-  ScrollView *scroll = nullptr;
-  const Label *second = nullptr;
-};
-// NOLINTEND(misc-non-private-member-variables-in-classes)
-
-RowIcon Icon() { return RowIcon::Stock(StockIcon::kFolder); }
-
-// The rig of the harness's window: the pages Alpha and Beta under the header
-// Pages and Gamma under Other, Beta with one child, `Section Two`.
-Rig Build(Harness &harness) {
-  Rig rig;
-  rig.split = &ContentOf<SplitView>(harness);
-  auto stack = rig.split->SetContent(std::make_unique<PageStack>());
-  Expect(stack.has_value());
-  rig.stack = &stack->get();
-  Expect(rig.stack->AddPage(std::make_unique<Label>("Page Alpha")).has_value());
-  auto scroll = rig.stack->AddPage(std::make_unique<ScrollView>());
-  Expect(scroll.has_value());
-  rig.scroll = &scroll->get();
-  auto column = rig.scroll->SetContent(std::make_unique<Column>());
-  Expect(column.has_value());
-  Expect(column->get().Add(std::make_unique<Label>("Section One")).has_value());
-  auto second = column->get().Add(std::make_unique<Label>("Section Two"));
-  Expect(second.has_value());
-  rig.second = &second->get();
-  Expect(rig.stack->AddPage(std::make_unique<Label>("Page Gamma")).has_value());
-  auto sidebar = StackSidebar::Attach(harness.App(), *rig.split, *rig.stack);
-  Expect(sidebar.has_value());
-  rig.sidebar = &sidebar->get();
-  Expect(
-      rig.sidebar->SetPage(0, {"Alpha", Icon(), "Pages", {}, {}}).has_value());
-  std::vector<SidebarSection> sections;
-  sections.push_back({"Section Two", {}, *rig.scroll, *rig.second});
-  Expect(rig.sidebar
-             ->SetPage(
-                 1, {"Beta", Icon(), "Pages", {"zebra"}, std::move(sections)})
-             .has_value());
-  Expect(
-      rig.sidebar->SetPage(2, {"Gamma", Icon(), "Other", {}, {}}).has_value());
-  return rig;
-}
-
-// The last `set-button` sent for the row labelled `label`, and whether any.
-app::SetButton ButtonOf(Harness &harness, const std::string &label) {
-  app::SetButton found;
-  bool seen = false;
-  for (const auto &button : SentOf<app::SetButton>(harness.Platform())) {
-    if (button.item.label == label) {
-      found = button;
-      seen = true;
-    }
-  }
-  Expect(seen);
-  return found;
-}
-
-// The node of the button labelled `label` that `Build`'s rig has after a run:
-// a run gives the same ids each time.
-std::uint32_t NodeOf(const std::string &label) {
-  Harness harness;
-  (void)Build(harness);
-  Expect(harness.Run() == 1);
-  return ButtonOf(harness, label).node;
-}
-
-Batch Click(std::uint32_t node) {
-  return Messages(app::Region{1, node, app::RegionKind::kClicked, 1});
-}
+constexpr const char *kFill = solibre::toolkit::testing::kRowFill;
+constexpr const char *kFilled = solibre::toolkit::testing::kRowFilled;
 
 // Covers: R13, R14: the rows are page rows under their headers in the sidebar
 // pane, as the sidebar list shows them.
@@ -302,6 +220,71 @@ void TestEnterInTheSearchFieldSelectsTheFirstMatchingRow() {
   Expect(rig.stack->Shown() == 1);
 }
 
+// The nodes of the footer's three action rows of `Build`'s rig, by title.
+Rig BuildWithFooter(Harness &harness) {
+  const Rig rig = Build(harness);
+  for (const char *title : {"Help", "About", "Quit"}) {
+    Expect(rig.sidebar->AddFooterAction(title, Icon(), [] {}).has_value());
+  }
+  return rig;
+}
+
+std::map<std::string, std::uint32_t> FooterNodes() {
+  Harness harness;
+  const Rig rig = BuildWithFooter(harness);
+  Expect(rig.sidebar != nullptr);
+  Expect(harness.Run() == 1);
+  std::map<std::string, std::uint32_t> nodes;
+  for (const char *title : {"Help", "About", "Quit"}) {
+    nodes[title] = ButtonOf(harness, title).node;
+  }
+  return nodes;
+}
+
+constexpr std::uint32_t kKeyHome = 0xff50;
+constexpr std::uint32_t kKeyUp = 0xff52;
+constexpr std::uint32_t kKeyDown = 0xff54;
+constexpr std::uint32_t kKeyEnd = 0xff57;
+
+Batch KeyDownOn(std::uint32_t keysym, std::uint32_t focus) {
+  return Messages(app::Key{1, keysym, "", true, false, 0,
+                           static_cast<std::int32_t>(focus)});
+}
+
+// Covers: R15: Up, Down, Home and End move the focus among the footer rows,
+// which stop at their ends, and the row the focus is on is the footer's Tab
+// stop.
+void TestTheFooterKeysMoveTheFocusAmongItsRowsAndTheTabStopFollows() {
+  const auto nodes = FooterNodes();
+  Harness harness;
+  const Rig rig = BuildWithFooter(harness);
+  Expect(rig.sidebar != nullptr);
+
+  Expect(harness.Run({KeyDownOn(kKeyEnd, nodes.at("Help")),
+                      KeyDownOn(kKeyUp, nodes.at("Quit")),
+                      KeyDownOn(kKeyHome, nodes.at("About")),
+                      KeyDownOn(kKeyUp, nodes.at("Help")),
+                      KeyDownOn(kKeyDown, nodes.at("Help"))}) == 1);
+
+  std::vector<std::uint32_t> focused;
+  for (const auto &each : SentOf<app::FocusField>(harness.Platform())) {
+    focused.push_back(each.node);
+  }
+  Expect(focused ==
+         (std::vector<std::uint32_t>{nodes.at("Quit"), nodes.at("About"),
+                                     nodes.at("Help"), nodes.at("About")}));
+  const std::uint32_t column = [&] {
+    for (const auto &add : SentOf<app::NodeAdd>(harness.Platform())) {
+      if (add.node == nodes.at("Help")) {
+        return add.parent;
+      }
+    }
+    return std::uint32_t{0};
+  }();
+  Expect(LastFor<app::SetBox>(harness.Platform(), column).focus_stop ==
+         static_cast<std::int32_t>(nodes.at("About")));
+}
+
 // Covers: R10: the app's page stack keeps working once the sidebar is gone with
 // its split view, which lets the sidebar go before the pages.
 void TestTheSidebarGoesBeforeThePagesItWatches() {
@@ -326,6 +309,7 @@ int main() {
   TestTheFooterRowsCallTheirActionOrShowTheirPage();
   TestAFooterPageLeavesTheListAndSelectsNoRowOfIt();
   TestEnterInTheSearchFieldSelectsTheFirstMatchingRow();
+  TestTheFooterKeysMoveTheFocusAmongItsRowsAndTheTabStopFollows();
   TestTheSidebarGoesBeforeThePagesItWatches();
   return check_status();
 }

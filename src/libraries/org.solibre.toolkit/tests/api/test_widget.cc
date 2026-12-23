@@ -15,6 +15,7 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../fake_platform.h"
+#include "api/parts.h"
 #include "api/testing.h"
 #include "harness.h"
 #include "protocol/app.h"
@@ -344,6 +345,28 @@ void TestSettingNoTooltipRemovesIt() {
   Expect(TooltipTextsSent(harness) == std::vector<std::string>{""});
 }
 
+// Covers: toolkit-showcase R17, R47: a tooltip given the widget it shows beside
+// names that widget's node in `set-tooltip`, and one given none names none.
+void TestATooltipBesideAWidgetNamesItsNode() {
+  Harness harness;
+  Box &box = Content(harness);
+  const auto row = box.Add(std::make_unique<Row>());
+  Expect(row.has_value());
+  const auto column = box.Add(std::make_unique<Column>());
+  Expect(column.has_value());
+  Expect(solibre::toolkit::detail::Parts::Tooltip(row->get(), "Beside", &box)
+             .has_value());
+  Expect(solibre::toolkit::detail::Parts::Tooltip(column->get(), "Below")
+             .has_value());
+
+  Expect(harness.Run() == 1);
+
+  const auto tooltips = SentOf<app::SetTooltip>(harness.Platform());
+  Expect(tooltips.size() == 2);
+  Expect(tooltips.at(0).text == "Beside" && tooltips.at(0).beside == kBoxNode);
+  Expect(tooltips.at(1).text == "Below" && tooltips.at(1).beside == -1);
+}
+
 // Covers: toolkit-showcase R34, R47: each widget names its class in its node,
 // which the tests read.
 void TestEachWidgetNamesItsClassInItsNode() {
@@ -380,6 +403,7 @@ int main() {
   TestATooltipIsSentWithTheNodeAsItsDescription();
   TestAnEmptyOrTooLongTooltipIsRefusedAndSendsNothing();
   TestSettingNoTooltipRemovesIt();
+  TestATooltipBesideAWidgetNamesItsNode();
   TestEachWidgetNamesItsClassInItsNode();
   return check_status();
 }
