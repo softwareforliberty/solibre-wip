@@ -19,7 +19,9 @@ namespace solibre::toolkit {
 
 TextField::TextField()
     : Widget(std::make_unique<detail::WidgetNode>(detail::Kind::kField,
-                                                  detail::FieldLook())) {}
+                                                  detail::FieldLook())) {
+  NameClass("TextField");
+}
 
 TextField::~TextField() = default;
 

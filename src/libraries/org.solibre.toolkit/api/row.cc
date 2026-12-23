@@ -12,7 +12,9 @@ namespace solibre::toolkit {
 
 Row::Row()
     : Container(std::make_unique<detail::WidgetNode>(
-          detail::Kind::kBox, detail::BoxLook(detail::Axis::kRow))) {}
+          detail::Kind::kBox, detail::BoxLook(detail::Axis::kRow))) {
+  NameClass("Row");
+}
 
 Row::~Row() = default;
 

@@ -1,10 +1,12 @@
 #include "dispatch.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 #include <set>
 #include <variant>
+#include <vector>
 
 #include <solibre/toolkit/modifiers.h>
 #include <solibre/toolkit/types.h>
@@ -124,6 +126,56 @@ void Dispatch::On(const display::protocol::app::Flipped &flipped) {
   }
 }
 
+namespace {
+
+// The radio options of `option`'s group other than it, by the one rule the
+// worker holds to (toolkit-showcase R23); none for a checkbox.
+std::vector<NodeState *> OthersInGroup(const NodeState &option) {
+  namespace scene = display::scene;
+  NodeState *parent = option.Parent();
+  std::vector<NodeState *> others;
+  if (parent == nullptr || option.Props().choice_shape !=
+                               display::protocol::app::ChoiceShape::kRadio) {
+    return others;
+  }
+  const std::vector<NodeState *> &children = parent->Children();
+  std::vector<scene::Sibling> siblings;
+  siblings.reserve(children.size());
+  for (const NodeState *child : children) {
+    siblings.push_back({child->NodeKind(), static_cast<scene::ChoiceShape>(
+                                               child->Props().choice_shape)});
+  }
+  const auto at = std::ranges::find(children, &option);
+  for (const std::size_t position : scene::RadioGroup(
+           siblings, static_cast<std::size_t>(at - children.begin()))) {
+    if (children.at(position) != &option) {
+      others.push_back(children.at(position));
+    }
+  }
+  return others;
+}
+
+}  // namespace
+
+void Dispatch::On(const display::protocol::app::Chosen &chosen) {
+  NodeState *node = FindNode(chosen.window, chosen.node);
+  if (node == nullptr || node->NodeKind() != display::scene::Kind::kChoice) {
+    return;
+  }
+  const bool changed = node->Props().choice_state != chosen.state;
+  // The record follows the choice first, so the app's callback reads it. A
+  // radio option's serial is its group's: each other option is off now, and
+  // has heard of the choice (R23).
+  node->Choose(chosen.state, chosen.serial);
+  for (NodeState *other : OthersInGroup(*node)) {
+    other->Choose(display::protocol::app::ChoiceState::kOff, chosen.serial);
+  }
+  if (changed) {
+    node->Events()->Flipped(chosen.state ==
+                            display::protocol::app::ChoiceState::kOn);
+  }
+}
+
 void Dispatch::On(const display::protocol::app::FieldFocus &focus) {
   NodeState *node = FindNode(focus.window, focus.node);
   if (node == nullptr || node->NodeKind() != display::scene::Kind::kField) {
@@ -144,9 +196,10 @@ void Dispatch::On(const display::protocol::app::FieldFocus &focus) {
 void Dispatch::On(const display::protocol::app::Key &key) {
   const WindowModel *window = FindWindow(key.window);
   if (window != nullptr && window->Events() != nullptr) {
-    window->Events()->Key(toolkit::Key{key.keysym, key.text, key.pressed,
-                                       key.repeat,
-                                       Modifiers::FromBits(key.modifiers)});
+    window->Events()->Key(
+        toolkit::Key{key.keysym, key.text, key.pressed, key.repeat,
+                     Modifiers::FromBits(key.modifiers)},
+        key.focus);
   }
 }
 

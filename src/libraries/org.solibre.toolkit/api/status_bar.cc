@@ -56,6 +56,7 @@ StatusBar::StatusBar(Application &application)
       row_(std::make_unique<Row>()),
       text_(std::make_unique<Label>("")),
       edge_(std::make_unique<detail::EdgeLine>()) {
+  NameClass("StatusBar");
   state_->application = &application;
   state_->text = text_.get();
   [[maybe_unused]] const auto row_styled =

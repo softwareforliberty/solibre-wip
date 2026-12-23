@@ -111,6 +111,14 @@ class WidgetNode final : public NodeEvents {
   /// it is set: a list's keys (toolkit-parts R7). It gives whether it took
   /// the key. An empty function stops it.
   void SetKeyTaker(std::function<bool(const toolkit::Key &, TimePoint)> taker);
+  /// Sets what takes the keys of the window while the worker's focus is the
+  /// node or a node under it, which the widget that has the focus-stop or the
+  /// control sets (toolkit-showcase R4, R24). It gives whether it took the key.
+  /// An empty function stops it.
+  void SetFocusKeyTaker(
+      std::function<bool(const toolkit::Key &, TimePoint)> taker);
+  /// Runs the focus key taker, if one is set.
+  bool FocusKeyPressed(const toolkit::Key &key, TimePoint now) override;
   /// Whether a key taker is set.
   [[nodiscard]] bool TakesKeys() const override;
   /// Marks the key taker as a list's, or not.
@@ -133,6 +141,7 @@ class WidgetNode final : public NodeEvents {
   std::function<void(AreaRefusal)> on_area_refused_;
   std::shared_ptr<GridHandlers> grid_handlers_;
   std::function<bool(const toolkit::Key &, TimePoint)> key_taker_;
+  std::function<bool(const toolkit::Key &, TimePoint)> focus_key_taker_;
   bool list_keys_ = false;
 };
 

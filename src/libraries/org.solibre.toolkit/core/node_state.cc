@@ -66,7 +66,7 @@ Result CheckFieldRecord(const Properties &next) {
 
 namespace {
 
-// The rules every kind's item holds to: its bounds, role and label.
+// The rules every kind's item holds to: its bounds, role, label and tooltip.
 Result CheckItemOf(const Properties &record) {
   const app::Item &item = record.item;
   const scene::ItemBounds bounds{item.min_width, item.max_width,
@@ -80,7 +80,7 @@ Result CheckItemOf(const Properties &record) {
   if (item.label.size() > app::kItemLabel.max) {
     return std::unexpected(Error::kTextTooLong);
   }
-  return {};
+  return Mapped(scene::CheckTooltip(record.tooltip));
 }
 
 }  // namespace
@@ -94,6 +94,10 @@ Result CheckKindRecord(scene::Kind kind, const Properties &record) {
       return Mapped(scene::CheckText(record.text));
     case scene::Kind::kField:
       return CheckFieldRecord(record);
+    case scene::Kind::kChoice:
+      return Mapped(scene::CheckChoice(
+          static_cast<scene::ChoiceShape>(record.choice_shape),
+          static_cast<scene::ChoiceState>(record.choice_state)));
     default:  // The other kinds have nothing more.
       break;
   }
@@ -342,6 +346,12 @@ void NodeState::Accept(const std::string &text, std::uint32_t serial) {
 
 void NodeState::Flip(bool on, std::uint32_t serial) {
   props_.on = on;
+  props_.seen = serial;
+}
+
+void NodeState::Choose(display::protocol::app::ChoiceState state,
+                       std::uint32_t serial) {
+  props_.choice_state = state;
   props_.seen = serial;
 }
 

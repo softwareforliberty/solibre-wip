@@ -28,7 +28,9 @@ namespace solibre::toolkit {
 TextArea::TextArea(Application &application)
     : Widget(std::make_unique<detail::WidgetNode>(detail::Kind::kTextArea,
                                                   detail::TextAreaLook())),
-      application_(&application) {}
+      application_(&application) {
+  NameClass("TextArea");
+}
 
 TextArea::~TextArea() = default;
 

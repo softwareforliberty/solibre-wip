@@ -151,27 +151,13 @@ std::vector<std::uint32_t> Premultiplied(
 }
 
 std::string StockIconName(StockIcon icon) {
-  switch (icon) {
-    case StockIcon::kFolder:
-      return "folder";
-    case StockIcon::kDocument:
-      return "document";
-    case StockIcon::kText:
-      return "text";
-    case StockIcon::kImage:
-      return "image";
-    case StockIcon::kPdf:
-      return "pdf";
-    case StockIcon::kAudio:
-      return "audio";
-    case StockIcon::kVideo:
-      return "video";
-    case StockIcon::kArchive:
-      return "archive";
-    case StockIcon::kTrash:
-      return "trash";
-  }
-  return {};
+  // In the order of `StockIcon`'s values.
+  static constexpr std::array<std::string_view, 14> kNames{
+      "folder", "document", "text",          "image",       "pdf",
+      "audio",  "video",    "archive",       "trash",       "sidebar",
+      "menu",   "search",   "chevron-right", "chevron-down"};
+  const auto at = static_cast<std::size_t>(icon);
+  return at < kNames.size() ? std::string(kNames.at(at)) : std::string();
 }
 
 std::size_t RasterIndexFor(double scale) { return scale > 1.0 ? 1 : 0; }

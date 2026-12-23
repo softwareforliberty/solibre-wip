@@ -53,7 +53,9 @@ std::unique_ptr<Label> TextPart(const char *text) {
 BreadcrumbBar::BreadcrumbBar()
     : Widget(std::make_unique<detail::WidgetNode>(detail::Kind::kBox,
                                                   detail::BreadcrumbLook())),
-      most_shown_(kDefaultMostShown) {}
+      most_shown_(kDefaultMostShown) {
+  NameClass("BreadcrumbBar");
+}
 
 BreadcrumbBar::~BreadcrumbBar() { LeaveParent(); }
 

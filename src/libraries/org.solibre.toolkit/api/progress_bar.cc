@@ -40,6 +40,7 @@ ProgressBar::ProgressBar()
                                                   detail::ProgressLook())),
       bar_(std::make_unique<Box>()),
       rest_(std::make_unique<Box>()) {
+  NameClass("ProgressBar");
   [[maybe_unused]] const auto bar_styled =
       detail::edit::Restyle(bar_->Node().State(), detail::ProgressBarLook());
   [[maybe_unused]] const auto rest_styled =

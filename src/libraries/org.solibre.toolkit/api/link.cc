@@ -50,6 +50,7 @@ Link::Link(const std::string &text, std::optional<std::string> url)
           detail::Kind::kButton, detail::LinkLook(IsText(text) ? text : ""))),
       text_(std::make_unique<Label>(IsText(text) ? text : "")),
       line_(std::make_unique<Box>()) {
+  NameClass("Link");
   if (url && IsUrl(*url)) {
     url_ = std::move(url);
   }

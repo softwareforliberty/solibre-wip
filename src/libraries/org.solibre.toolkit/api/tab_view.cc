@@ -63,6 +63,7 @@ TabView::TabView()
       strip_(std::make_unique<Row>()),
       rule_(std::make_unique<Separator>()),
       area_(std::make_unique<Column>()) {
+  NameClass("TabView");
   [[maybe_unused]] const auto height =
       strip_->SetHeight(Length::Units(kStripHeight));
   [[maybe_unused]] const auto grown = area_->SetGrow(1);

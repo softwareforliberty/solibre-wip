@@ -63,6 +63,16 @@ struct Properties {
   bool enabled = true;
   /// Whether a switch is on.
   bool on = false;
+  /// A choice's shape (a checkbox or a radio option) and state
+  /// (toolkit-showcase R22, R23).
+  display::protocol::app::ChoiceShape choice_shape =
+      display::protocol::app::ChoiceShape::kBox;
+  display::protocol::app::ChoiceState choice_state =
+      display::protocol::app::ChoiceState::kOff;
+  /// The node's tooltip text, and whether one was ever set, so that removing
+  /// it is told to the worker (toolkit-showcase R47).
+  std::string tooltip;
+  bool tooltip_ever = false;
   /// Whether a box and all in it is hidden: drawn nowhere and taking no press
   /// or focus (R70).
   bool hidden = false;
@@ -167,6 +177,11 @@ class NodeState {
   [[nodiscard]] display::scene::Kind NodeKind() const { return kind_; }
   /// The node's record.
   [[nodiscard]] const Properties &Props() const { return props_; }
+  /// The name of the widget class that made the node, which is never sent: the
+  /// tests read it to tell what a window holds (toolkit-showcase R34).
+  [[nodiscard]] const std::string &ClassName() const { return class_name_; }
+  /// Names the widget class that made the node.
+  void SetClassName(std::string name) { class_name_ = std::move(name); }
   /// What hears the worker's messages for the node, or null.
   [[nodiscard]] NodeEvents *Events() const { return events_; }
   /// The node's id in its window, 0 when it is in none (and for the root).
@@ -235,6 +250,10 @@ class NodeState {
   /// Keeps the state of a flip the worker made, with its serial, without
   /// sending it back (system-settings R14). Of a switch.
   void Flip(bool on, std::uint32_t serial);
+
+  /// Keeps the state of a choice the worker made, with its serial, without
+  /// sending it back (toolkit-showcase R22, R23). Of a choice.
+  void Choose(display::protocol::app::ChoiceState state, std::uint32_t serial);
 
   /// A text area's copy of its text; null for any other kind of node.
   [[nodiscard]] AreaCopy *Area() const { return area_.get(); }
@@ -328,6 +347,8 @@ class NodeState {
   // A grid's formula bar and, of a field, the grid that names it.
   NodeState *bar_ = nullptr;
   NodeState *bar_of_ = nullptr;
+  // The widget class that made the node.
+  std::string class_name_;
   // What the node adds to its window's counts.
   std::size_t counted_text_ = 0;
   std::vector<NodeState *> children_;

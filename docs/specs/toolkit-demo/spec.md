@@ -878,6 +878,10 @@ Now: toolkit-parts R72: also `link`.
 
 Now: spreadsheet R35: also `grid`.
 
+Now: toolkit-showcase (Accessibility roles): also `checkbox`, `radio-group`,
+`radio`, `select`, `separator` and `heading`, and a widget's tooltip is its
+accessible description.
+
 ### Tokens
 
 scene-workers' [Tokens](../scene-workers/spec.md#tokens) order, after
@@ -1388,3 +1392,4 @@ None.
 | 2026-12-18 | R49, R50, R58, Accessibility roles, Cursors, Demo window, Reference cases, Smoke test | `Now: toolkit-parts` lines: panel windows and dialogs, the pointing hand, the `link` role, the demo's tab view, undo and run, the new and retaken reference cases and the four smoke rows | builder (batch 9): toolkit-parts R2 |
 | 2026-12-22 | R24, Theme additions | `Now: toolkit-showcase` lines: the focus ring and a focused field's border are the orange `focus` token in every window; nine choice roles and `font.heading` are required too | toolkit-showcase R45, Stock widgets (build batch 1, entry 1.4) |
 | 2026-12-23 | Scene nodes | A `Now: toolkit-showcase R25` line: a checked item has a 16-unit check column holding the check mark | toolkit-showcase R25 (build batch 2, entry 2.7) |
+| 2026-12-23 | Accessibility roles | A `Now: toolkit-showcase` line: also the roles `checkbox`, `radio-group`, `radio`, `select`, `separator` and `heading`, and a tooltip is the accessible description | toolkit-showcase R22, R23, R47 (build batch 3, entry 3.3) |

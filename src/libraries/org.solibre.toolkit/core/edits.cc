@@ -288,6 +288,48 @@ Result SetEnabled(NodeState &node, bool enabled) {
   return node.Edit([&](Properties &record) { record.enabled = enabled; });
 }
 
+namespace {
+
+using display::protocol::app::ChoiceState;
+
+ChoiceState WireOf(ChoiceMark mark) {
+  switch (mark) {
+    case ChoiceMark::kOn:
+      return ChoiceState::kOn;
+    case ChoiceMark::kMixed:
+      return ChoiceState::kMixed;
+    case ChoiceMark::kOff:
+      break;
+  }
+  return ChoiceState::kOff;
+}
+
+}  // namespace
+
+Result SetChoiceMark(NodeState &node, ChoiceMark mark) {
+  return node.Edit(
+      [&](Properties &record) { record.choice_state = WireOf(mark); });
+}
+
+ChoiceMark ChoiceMarkOf(const NodeState &node) {
+  switch (node.Props().choice_state) {
+    case ChoiceState::kOn:
+      return ChoiceMark::kOn;
+    case ChoiceState::kMixed:
+      return ChoiceMark::kMixed;
+    case ChoiceState::kOff:
+      break;
+  }
+  return ChoiceMark::kOff;
+}
+
+Result SetTooltip(NodeState &node, std::string text) {
+  return node.Edit([&](Properties &record) {
+    record.tooltip = std::move(text);
+    record.tooltip_ever = true;
+  });
+}
+
 Result SetOn(NodeState &node, bool on) {
   return node.Edit([&](Properties &record) { record.on = on; });
 }

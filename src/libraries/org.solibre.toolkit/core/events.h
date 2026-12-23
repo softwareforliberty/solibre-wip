@@ -88,6 +88,16 @@ class NodeEvents {
     return false;
   }
 
+  /// A key the window gives while the worker's focus is the node or a node
+  /// under it, before any list's: whether the node took it, which then reaches
+  /// nothing else (toolkit-showcase R4). A node takes it by the key taker its
+  /// widget set, if any.
+  virtual bool FocusKeyPressed(const toolkit::Key &key, TimePoint now) {
+    static_cast<void>(key);
+    static_cast<void>(now);
+    return false;
+  }
+
   /// The worker answered the grid's outstanding cells: took them, or, with
   /// `refused`, refused them (spreadsheet R33).
   virtual void GridAnswer(bool refused) { static_cast<void>(refused); }
@@ -110,7 +120,9 @@ class WindowEvents {
   [[nodiscard]] virtual bool Close() = 0;
 
   /// A key the desktop does not take, while the window has keyboard focus.
-  virtual void Key(const toolkit::Key &key) = 0;
+  /// `focus` is the node the worker's focus is on, or -1 (toolkit-showcase
+  /// R4).
+  virtual void Key(const toolkit::Key &key, std::int32_t focus) = 0;
 
   /// The window gained or lost keyboard focus.
   virtual void Focused(bool focused) = 0;

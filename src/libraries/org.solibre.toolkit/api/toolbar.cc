@@ -23,6 +23,7 @@ Toolbar::Toolbar()
                                                   detail::ToolbarLook())),
       row_(std::make_unique<Row>()),
       edge_(std::make_unique<detail::EdgeLine>()) {
+  NameClass("Toolbar");
   [[maybe_unused]] const auto styled =
       detail::Parts::Style(*row_, detail::ToolbarRowLook());
   [[maybe_unused]] const auto joined = detail::Parts::Join(*this, *row_);

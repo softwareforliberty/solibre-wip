@@ -1,4 +1,5 @@
-// Covers: toolkit-demo R27, R43, R44, R51, R52, R56; toolkit-parts R28
+// Covers: toolkit-demo R27, R43, R44, R51, R52, R56; toolkit-parts R28;
+// toolkit-showcase R34, R47
 //
 // What every widget offers, through a box: each item setter sends the value
 // the interface takes, and a value outside its range, or one that breaks a rule
@@ -6,15 +7,22 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <optional>
+#include <set>
 #include <string>
+#include <vector>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../fake_platform.h"
+#include "api/testing.h"
 #include "harness.h"
 #include "protocol/app.h"
 #include "solibre/toolkit/box.h"
+#include "solibre/toolkit/button.h"
+#include "solibre/toolkit/column.h"
 #include "solibre/toolkit/error.h"
+#include "solibre/toolkit/row.h"
 #include "solibre/toolkit/separator.h"
 #include "solibre/toolkit/types.h"
 #include "solibre/toolkit/window.h"
@@ -28,6 +36,8 @@ using solibre::testing::Expect;
 using solibre::toolkit::AlignSelf;
 using solibre::toolkit::Animation;
 using solibre::toolkit::Box;
+using solibre::toolkit::Button;
+using solibre::toolkit::Column;
 using solibre::toolkit::Duration;
 using solibre::toolkit::Easing;
 using solibre::toolkit::Error;
@@ -36,8 +46,10 @@ using solibre::toolkit::Length;
 using solibre::toolkit::Offset;
 using solibre::toolkit::Orientation;
 using solibre::toolkit::Property;
+using solibre::toolkit::Row;
 using solibre::toolkit::Separator;
 using solibre::toolkit::Size;
+using solibre::toolkit::detail::ClassesIn;
 using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::ExpectOffsetSweep;
 using solibre::toolkit::testing::Harness;
@@ -272,6 +284,85 @@ void TestAVerticalSeparatorIsALineOneUnitWide() {
   Expect(line.item.grow == 1 && line.item.height == 0 && line.item.width == -1);
 }
 // jscpd:ignore-end
+
+// Runs the harness's window and gives the text of each `set-tooltip` it sent.
+std::vector<std::string> TooltipTextsSent(Harness &harness) {
+  Expect(harness.Run() == 1);
+  std::vector<std::string> texts;
+  for (const auto &tip : SentOf<app::SetTooltip>(harness.Platform())) {
+    texts.push_back(tip.text);
+  }
+  return texts;
+}
+
+// Covers: toolkit-showcase R47: the tooltip is sent with the node, as the text
+// of `set-tooltip`, which is also the node's accessible description.
+void TestATooltipIsSentWithTheNodeAsItsDescription() {
+  Harness harness;
+  Box &box = Content(harness);
+  Expect(!box.Tooltip().has_value());
+  Expect(box.SetTooltip(std::string("Tooltips show after a short pause."))
+             .has_value());
+  Expect(box.Tooltip() == "Tooltips show after a short pause.");
+
+  Expect(harness.Run() == 1);
+
+  const auto tooltips = SentOf<app::SetTooltip>(harness.Platform());
+  Expect(tooltips.size() == 1);
+  Expect(tooltips.at(0).node == kBoxNode);
+  Expect(tooltips.at(0).text == "Tooltips show after a short pause.");
+  Expect(tooltips.at(0).beside == -1);
+}
+
+// Covers: toolkit-showcase R47: an empty text or one of over 255 bytes is
+// refused as out of range, changing and sending nothing.
+void TestAnEmptyOrTooLongTooltipIsRefusedAndSendsNothing() {
+  Harness harness;
+  Box &box = Content(harness);
+
+  Expect(Is(box.SetTooltip(std::string()), Error::kOutOfRange));
+  Expect(Is(box.SetTooltip(std::string(256, 'a')), Error::kOutOfRange));
+  Expect(!box.Tooltip().has_value());
+  Expect(box.SetTooltip(std::string(255, 'a')).has_value());
+  Expect(Is(box.SetTooltip(std::string(256, 'b')), Error::kOutOfRange));
+  Expect(box.Tooltip() == std::string(255, 'a'));
+
+  Expect(TooltipTextsSent(harness) ==
+         std::vector<std::string>{std::string(255, 'a')});
+}
+
+// Covers: toolkit-showcase R47: setting none removes the tooltip, which the
+// worker is told as an empty text; a widget that never had one is sent none.
+void TestSettingNoTooltipRemovesIt() {
+  Harness harness;
+  Box &box = Content(harness);
+  Expect(box.SetTooltip(std::nullopt).has_value());
+  Expect(box.SetTooltip(std::string("Hi")).has_value());
+  Expect(box.SetTooltip(std::nullopt).has_value());
+  Expect(!box.Tooltip().has_value());
+
+  Expect(TooltipTextsSent(harness) == std::vector<std::string>{""});
+}
+
+// Covers: toolkit-showcase R34, R47: each widget names its class in its node,
+// which the tests read.
+void TestEachWidgetNamesItsClassInItsNode() {
+  Harness harness;
+  Box &box = Content(harness);
+  Expect(ClassesIn(box) == (std::set<std::string>{"Box"}));
+  const auto row = box.Add(std::make_unique<Row>());
+  Expect(row.has_value());
+  Expect(ClassesIn(row->get()) == (std::set<std::string>{"Row"}));
+  const auto column = box.Add(std::make_unique<Column>());
+  Expect(column.has_value());
+  Expect(ClassesIn(column->get()) == (std::set<std::string>{"Column"}));
+  const auto button = box.Add(std::make_unique<Button>("OK"));
+  Expect(button.has_value());
+  Expect(ClassesIn(button->get()) ==
+         (std::set<std::string>{"Button", "Label"}));
+  Expect(ClassesIn(box) ==
+         (std::set<std::string>{"Box", "Row", "Column", "Button", "Label"}));
+}
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -286,5 +377,9 @@ int main() {
   TestMoreMotionsThanTheWindowAllowsAreRefused();
   TestAHorizontalSeparatorIsALineOneUnitHigh();
   TestAVerticalSeparatorIsALineOneUnitWide();
+  TestATooltipIsSentWithTheNodeAsItsDescription();
+  TestAnEmptyOrTooLongTooltipIsRefusedAndSendsNothing();
+  TestSettingNoTooltipRemovesIt();
+  TestEachWidgetNamesItsClassInItsNode();
   return check_status();
 }

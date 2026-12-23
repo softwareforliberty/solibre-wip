@@ -1,0 +1,268 @@
+// Covers: toolkit-showcase R22, R23
+//
+// The checkbox and the radio group through the public API, against the fake
+// worker: their look and roles, each refusal before anything is sent, the
+// state `set-choice` carries and its `seen`, the flips that reach the app's
+// handlers, and a radio group's selection read from its options.
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "../../../../../tests/support/check.h"
+#include "../../../../../tests/support/cxx/expect.h"
+#include "../fake_platform.h"
+#include "api/testing.h"
+#include "harness.h"
+#include "protocol/app.h"
+#include "solibre/toolkit/checkbox.h"
+#include "solibre/toolkit/error.h"
+#include "solibre/toolkit/radio_group.h"
+
+// The numbers are ids and serials: a checkbox is node 1 and its text node 2; a
+// radio group is node 1, then each option and its text in turn.
+// jscpd:ignore-start (each file names the symbols it uses)
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace {
+
+namespace app = solibre::display::protocol::app;
+using solibre::testing::Expect;
+using solibre::toolkit::Checkbox;
+using solibre::toolkit::CheckState;
+using solibre::toolkit::Error;
+using solibre::toolkit::RadioGroup;
+using solibre::toolkit::detail::ClassesIn;
+using solibre::toolkit::testing::ContentOf;
+using solibre::toolkit::testing::Harness;
+using solibre::toolkit::testing::Is;
+using solibre::toolkit::testing::LastFor;
+using solibre::toolkit::testing::Messages;
+using solibre::toolkit::testing::SentOf;
+// jscpd:ignore-end
+
+constexpr std::uint32_t kBox = 1;
+constexpr std::uint32_t kGroup = 1;
+constexpr std::uint32_t kFirst = 2;
+constexpr std::uint32_t kSecond = 4;
+constexpr std::uint32_t kThird = 6;
+
+RadioGroup &PlaceGroup(Harness &harness,
+                       const std::vector<std::string> &texts) {
+  auto group = RadioGroup::Make(texts);
+  Expect(group.has_value());
+  auto placed = harness.MakeWindow().SetContent(std::move(*group));
+  Expect(placed.has_value());
+  return placed->get();
+}
+
+void TestACheckboxIsAChoiceNodeOfItsTextWithTheCheckboxRole() {
+  Harness harness;
+  const Checkbox &box = ContentOf<Checkbox>(harness, std::string("Tick me"));
+  Expect(box.State() == CheckState::kOff);
+  Expect(ClassesIn(box) == (std::set<std::string>{"Checkbox", "Label"}));
+
+  Expect(harness.Run() == 1);
+
+  const auto set = LastFor<app::SetChoice>(harness.Platform(), kBox);
+  Expect(set.item.role == "checkbox" && set.item.label == "Tick me");
+  Expect(set.shape == app::ChoiceShape::kBox);
+  Expect(set.state == app::ChoiceState::kOff && set.enabled && set.seen == 0);
+  Expect(set.container.padding_left == "24");
+  const auto adds = SentOf<app::NodeAdd>(harness.Platform());
+  Expect(adds.size() == 2);
+  Expect(adds.at(0).kind == app::NodeKind::kChoice);
+  Expect(adds.at(1).parent == kBox && adds.at(1).kind == app::NodeKind::kText);
+}
+
+void TestTheSettersOfACheckboxSendTheValuesOfTheInterface() {
+  Harness harness;
+  auto &box = ContentOf<Checkbox>(harness, std::string("Tick me"));
+  Expect(box.SetState(CheckState::kMixed).has_value());
+  Expect(box.State() == CheckState::kMixed);
+  Expect(box.SetEnabled(false).has_value());
+  Expect(box.SetText("Tick again").has_value());
+
+  Expect(harness.Run() == 1);
+
+  const auto set = LastFor<app::SetChoice>(harness.Platform(), kBox);
+  Expect(set.state == app::ChoiceState::kMixed && !set.enabled);
+  Expect(set.item.label == "Tick again");
+  Expect(LastFor<app::SetText>(harness.Platform(), 2).text == "Tick again");
+}
+
+void TestACheckboxTextOfOver4096BytesIsRefusedAndNothingChanges() {
+  Harness harness;
+  auto &box = ContentOf<Checkbox>(harness, std::string("Tick me"));
+
+  Expect(Is(box.SetText(std::string(4097, 'a')), Error::kOutOfRange));
+  Expect(box.SetText(std::string(4096, 'a')).has_value());
+
+  Expect(harness.Run() == 1);
+
+  Expect(LastFor<app::SetText>(harness.Platform(), 2).text.size() == 4096);
+}
+
+void TestAFlipReachesTheHandlerWithTheNewStateAndIsNotSentBack() {
+  Harness harness;
+  auto &box = ContentOf<Checkbox>(harness, std::string("Tick me"));
+  std::vector<CheckState> heard;
+  box.OnToggled([&heard, &box](CheckState state) {
+    heard.push_back(state);
+    Expect(box.State() == state);
+  });
+
+  Expect(harness.Run(
+             {Messages(app::Chosen{1, kBox, 1, app::ChoiceState::kOn}),
+              Messages(app::Chosen{1, kBox, 2, app::ChoiceState::kOff})}) == 1);
+
+  Expect(heard == (std::vector<CheckState>{CheckState::kOn, CheckState::kOff}));
+  Expect(SentOf<app::SetChoice>(harness.Platform()).size() == 1);
+}
+
+void TestASetAfterAFlipSendsTheLatestSerialAsSeen() {
+  Harness harness;
+  auto &box = ContentOf<Checkbox>(harness, std::string("Tick me"));
+  box.OnToggled([&box](CheckState) {
+    Expect(box.SetState(CheckState::kMixed).has_value());
+  });
+
+  Expect(harness.Run(
+             {Messages(app::Chosen{1, kBox, 7, app::ChoiceState::kOn})}) == 1);
+
+  const auto sets = SentOf<app::SetChoice>(harness.Platform());
+  Expect(sets.size() == 2);
+  Expect(sets.at(1).state == app::ChoiceState::kMixed && sets.at(1).seen == 7);
+}
+
+void TestAFlipToTheStateTheAppSetCallsNoHandler() {
+  Harness harness;
+  auto &box = ContentOf<Checkbox>(harness, std::string("Tick me"));
+  Expect(box.SetState(CheckState::kOn).has_value());
+  int calls = 0;
+  box.OnToggled([&calls](CheckState) { ++calls; });
+
+  Expect(harness.Run(
+             {Messages(app::Chosen{1, kBox, 3, app::ChoiceState::kOn})}) == 1);
+
+  Expect(calls == 0);
+}
+
+void TestARadioGroupOfTwoToSixteenOptionsOf1To255BytesIsMade() {
+  const std::vector<std::string> one{"Only"};
+  Expect(Is(RadioGroup::Make(one), Error::kOutOfRange));
+  Expect(Is(RadioGroup::Make({}), Error::kOutOfRange));
+  Expect(Is(RadioGroup::Make(std::vector<std::string>(17, "A")),
+            Error::kOutOfRange));
+  Expect(Is(RadioGroup::Make({"A", ""}), Error::kOutOfRange));
+  Expect(
+      Is(RadioGroup::Make({"A", std::string(256, 'b')}), Error::kOutOfRange));
+  Expect(RadioGroup::Make({"A", std::string(255, 'b')}).has_value());
+  Expect(RadioGroup::Make(std::vector<std::string>(16, "A")).has_value());
+}
+
+void TestARadioGroupIsAColumnOfOptionsWithTheFirstSelected() {
+  Harness harness;
+  const RadioGroup &group = PlaceGroup(harness, {"A", "B", "C"});
+  Expect(group.Selected() == 0);
+  Expect(ClassesIn(group) ==
+         (std::set<std::string>{"RadioGroup", "RadioOption", "Label"}));
+
+  Expect(harness.Run() == 1);
+
+  const auto column = LastFor<app::SetBox>(harness.Platform(), kGroup);
+  Expect(column.item.role == "radio-group");
+  Expect(column.direction == app::Direction::kColumn);
+  const auto first = LastFor<app::SetChoice>(harness.Platform(), kFirst);
+  Expect(first.item.role == "radio" && first.item.label == "A");
+  Expect(first.shape == app::ChoiceShape::kRadio);
+  Expect(first.state == app::ChoiceState::kOn);
+  Expect(LastFor<app::SetChoice>(harness.Platform(), kSecond).state ==
+         app::ChoiceState::kOff);
+  Expect(LastFor<app::SetChoice>(harness.Platform(), kThird).state ==
+         app::ChoiceState::kOff);
+}
+
+void TestSetSelectedMovesTheSelectionAndRefusesAnOptionItLacks() {
+  Harness harness;
+  RadioGroup &group = PlaceGroup(harness, {"A", "B", "C"});
+
+  Expect(Is(group.SetSelected(3), Error::kOutOfRange));
+  Expect(group.Selected() == 0);
+  Expect(group.SetSelected(2).has_value());
+  Expect(group.Selected() == 2);
+
+  Expect(harness.Run() == 1);
+
+  Expect(LastFor<app::SetChoice>(harness.Platform(), kFirst).state ==
+         app::ChoiceState::kOff);
+  Expect(LastFor<app::SetChoice>(harness.Platform(), kThird).state ==
+         app::ChoiceState::kOn);
+}
+
+void TestAChosenOptionIsSelectedTheOthersGoOffAndTheHandlerHearsItsIndex() {
+  Harness harness;
+  RadioGroup &group = PlaceGroup(harness, {"A", "B", "C"});
+  std::vector<std::size_t> heard;
+  group.OnSelected([&heard, &group](std::size_t index) {
+    heard.push_back(index);
+    Expect(group.Selected() == index);
+  });
+
+  Expect(harness.Run(
+             {Messages(app::Chosen{1, kThird, 4, app::ChoiceState::kOn}),
+              Messages(app::Chosen{1, kSecond, 5, app::ChoiceState::kOn})}) ==
+         1);
+
+  Expect(heard == (std::vector<std::size_t>{2, 1}));
+  Expect(group.Selected() == 1);
+  Expect(SentOf<app::SetChoice>(harness.Platform()).size() == 3);
+}
+
+void TestAnAppSetAfterAChosenCarriesTheGroupsSerialOnEveryOption() {
+  Harness harness;
+  RadioGroup &group = PlaceGroup(harness, {"A", "B", "C"});
+  group.OnSelected(
+      [&group](std::size_t) { Expect(group.SetSelected(0).has_value()); });
+
+  Expect(harness.Run({Messages(
+             app::Chosen{1, kSecond, 9, app::ChoiceState::kOn})}) == 1);
+
+  Expect(SentOf<app::SetChoice>(harness.Platform()).size() == 6);
+  for (const std::uint32_t option : {kFirst, kSecond, kThird}) {
+    Expect(LastFor<app::SetChoice>(harness.Platform(), option).seen == 9);
+  }
+  Expect(LastFor<app::SetChoice>(harness.Platform(), kFirst).state ==
+         app::ChoiceState::kOn);
+}
+
+void TestADisabledGroupDisablesEachOption() {
+  Harness harness;
+  RadioGroup &group = PlaceGroup(harness, {"A", "B"});
+  Expect(group.SetEnabled(false).has_value());
+
+  Expect(harness.Run() == 1);
+
+  Expect(!LastFor<app::SetChoice>(harness.Platform(), kFirst).enabled);
+  Expect(!LastFor<app::SetChoice>(harness.Platform(), kSecond).enabled);
+}
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+}  // namespace
+
+int main() {
+  TestACheckboxIsAChoiceNodeOfItsTextWithTheCheckboxRole();
+  TestTheSettersOfACheckboxSendTheValuesOfTheInterface();
+  TestACheckboxTextOfOver4096BytesIsRefusedAndNothingChanges();
+  TestAFlipReachesTheHandlerWithTheNewStateAndIsNotSentBack();
+  TestASetAfterAFlipSendsTheLatestSerialAsSeen();
+  TestAFlipToTheStateTheAppSetCallsNoHandler();
+  TestARadioGroupOfTwoToSixteenOptionsOf1To255BytesIsMade();
+  TestARadioGroupIsAColumnOfOptionsWithTheFirstSelected();
+  TestSetSelectedMovesTheSelectionAndRefusesAnOptionItLacks();
+  TestAChosenOptionIsSelectedTheOthersGoOffAndTheHandlerHearsItsIndex();
+  TestAnAppSetAfterAChosenCarriesTheGroupsSerialOnEveryOption();
+  TestADisabledGroupDisablesEachOption();
+  return check_status();
+}

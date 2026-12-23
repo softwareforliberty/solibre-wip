@@ -121,8 +121,8 @@ class WindowNode final : public WindowEvents {
   /// a search field, if one of them takes it; else Escape pressed in a panel
   /// window closes it as its close button does (toolkit-parts R11); else the
   /// key handler runs.
-  void Key(const toolkit::Key &key) override {
-    if (ListTakes(key)) {
+  void Key(const toolkit::Key &key, std::int32_t focus) override {
+    if (FocusTakes(key, focus) || ListTakes(key)) {
       return;
     }
     if (key.pressed && key.keysym == kEscapeKeysym &&
@@ -158,6 +158,22 @@ class WindowNode final : public WindowEvents {
   }
 
  private:
+  // Whether the node the worker's focus is on, or the nearest node above it
+  // that has a key taker by focus, took `key` (toolkit-showcase R4).
+  [[nodiscard]] bool FocusTakes(const toolkit::Key &key, std::int32_t focus) {
+    if (focus < 0) {
+      return false;
+    }
+    NodeState *node = model_.Find(static_cast<std::uint32_t>(focus));
+    for (; node != nullptr; node = node->Parent()) {
+      NodeEvents *events = node->Events();
+      if (events != nullptr && events->FocusKeyPressed(key, core_->Now())) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   // Whether a node of the window that takes its keys took `key`: each such
   // node, in tree order, until one does.
   [[nodiscard]] bool ListTakes(const toolkit::Key &key) {

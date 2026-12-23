@@ -29,7 +29,9 @@ Image::Image(Application &application)
     : Widget(std::make_unique<detail::WidgetNode>(detail::Kind::kSurface,
                                                   detail::ImageLook())),
       application_(&application),
-      icon_images_(&detail::CoreAccess::Images(application)) {}
+      icon_images_(&detail::CoreAccess::Images(application)) {
+  NameClass("Image");
+}
 
 Image::~Image() { icon_images_->Remove(*this); }
 

@@ -8,6 +8,7 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 
 #include <solibre/toolkit/error.h>
@@ -95,6 +96,16 @@ class SOLIBRE_TOOLKIT_EXPORT Widget {
   /// The label that assistive tools read, which a widget with a text sets to
   /// that text until this is called: at most 256 bytes.
   [[nodiscard]] std::expected<void, Error> SetLabel(std::string label);
+  /// Sets the widget's tooltip, 1 to 255 bytes of display text, which the
+  /// scene worker shows inside the window once the pointer has rested on the
+  /// widget for 500 ms, also while the app is busy; none removes it. A widget
+  /// has none unless the app sets one, and its tooltip is also its accessible
+  /// description. `Error::kOutOfRange` for an empty or longer text or one that
+  /// is not display text, changing nothing.
+  [[nodiscard]] std::expected<void, Error> SetTooltip(
+      const std::optional<std::string> &text);
+  /// The widget's tooltip, or none.
+  [[nodiscard]] const std::optional<std::string> &Tooltip() const;
 
  protected:
   /// A widget of the node, which only the library can make.
@@ -102,6 +113,11 @@ class SOLIBRE_TOOLKIT_EXPORT Widget {
 
   /// The widget's node.
   [[nodiscard]] detail::WidgetNode &Node() const { return *node_; }
+
+  /// Names the class of the widget in its node, which a constructor of each
+  /// widget class does: the tests read it to tell what a window holds. A
+  /// template names itself, never its untyped core.
+  void NameClass(std::string name);
 
   /// Takes the widget out of its parent, and its window, with its children,
   /// as one removal. A widget that owns children calls this first when it is
@@ -127,6 +143,7 @@ class SOLIBRE_TOOLKIT_EXPORT Widget {
   friend struct detail::Parts;
 
   std::unique_ptr<detail::WidgetNode> node_;
+  std::optional<std::string> tooltip_;
 };
 
 }  // namespace solibre::toolkit

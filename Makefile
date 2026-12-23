@@ -1187,6 +1187,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(TOOLKIT_SRC_DIR)/api,card_layout.cc label.cc)
     TEST_SUBJECT_toolkit-api/test_list_keys := $(TOOLKIT_SRC_DIR)/api/list.cc
     TEST_SUBJECT_toolkit-api/test_switch := $(TOOLKIT_SRC_DIR)/api/switch.cc
+    TEST_SUBJECT_toolkit-api/test_choices := $(TOOLKIT_SRC_DIR)/api/choice.cc
+    TEST_SUBJECT_toolkit-api/test_key_path := $(TOOLKIT_SRC_DIR)/api/window.cc
     TEST_SUBJECT_toolkit-api/test_separator_toolbar := $(call joined_sources, \
         $(TOOLKIT_SRC_DIR)/api,separator.cc toolbar.cc)
     TEST_SUBJECT_toolkit-api/test_status_bar := \
@@ -4725,7 +4727,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     # The kind icons are the default icon theme's, at the root of its bundle
     # (file-libraries R30), which apps reach through the toolkit's stock icons
     # (R31): Files' bundle holds its app icon alone.
-    ICONS_ICONS   := folder:16 document:16 text:16 image:16 pdf:16 audio:16 video:16 archive:16 trash:16
+    ICONS_ICONS   := folder:16 document:16 text:16 image:16 pdf:16 audio:16 video:16 archive:16 trash:16 sidebar:16 menu:16 search:16 chevron-right:16 chevron-down:16
     FILES_ICONS   := files:48
     $(foreach i,$(DEMO_ICONS),$(eval $(call ICON_RASTERS,$(DEMO_BUNDLE),$(i))))
     $(foreach i,$(TOOLKIT_ICONS),$(eval $(call ICON_RASTERS,$(TOOLKIT_BUNDLE),$(i))))

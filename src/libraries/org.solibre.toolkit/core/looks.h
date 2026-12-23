@@ -60,6 +60,13 @@ enum class Axis : std::uint8_t {
 [[nodiscard]] Properties SwitchTrackLook(std::string_view text);
 /// An image.
 [[nodiscard]] Properties ImageLook();
+/// A choice node, a checkbox or, with `radio`, a radio option: its text starts
+/// 24 units in, after the mark the worker draws (toolkit-showcase R22, R23).
+[[nodiscard]] Properties ChoiceLook(std::string_view text, bool radio);
+/// The text of a choice, which takes the room left.
+[[nodiscard]] Properties ChoiceTextLook(std::string_view text);
+/// The column that holds a radio group's options, 8 units apart.
+[[nodiscard]] Properties RadioGroupLook();
 
 /// A separator's box (toolkit-parts R28): 1 unit across, as long as its
 /// parent gives it, along `axis`, its line stretched to fill it between the

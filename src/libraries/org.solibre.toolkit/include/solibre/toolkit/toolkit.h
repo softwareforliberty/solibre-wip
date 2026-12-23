@@ -9,6 +9,7 @@
 #include <solibre/toolkit/breadcrumb_bar.h>
 #include <solibre/toolkit/button.h>
 #include <solibre/toolkit/card_layout.h>
+#include <solibre/toolkit/checkbox.h>
 #include <solibre/toolkit/column.h>
 #include <solibre/toolkit/container.h>
 #include <solibre/toolkit/descriptor_watch.h>
@@ -29,6 +30,7 @@
 #include <solibre/toolkit/owned_fd.h>
 #include <solibre/toolkit/pop_up_menu.h>
 #include <solibre/toolkit/progress_bar.h>
+#include <solibre/toolkit/radio_group.h>
 #include <solibre/toolkit/row.h>
 #include <solibre/toolkit/run.h>
 #include <solibre/toolkit/scroll_view.h>

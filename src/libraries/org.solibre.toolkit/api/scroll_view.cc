@@ -16,7 +16,9 @@ namespace solibre::toolkit {
 
 ScrollView::ScrollView()
     : Widget(std::make_unique<detail::WidgetNode>(detail::Kind::kScroll,
-                                                  detail::ScrollLook())) {}
+                                                  detail::ScrollLook())) {
+  NameClass("ScrollView");
+}
 
 ScrollView::~ScrollView() { LeaveParent(); }
 

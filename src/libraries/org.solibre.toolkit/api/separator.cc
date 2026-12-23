@@ -52,6 +52,7 @@ Separator::Separator(Orientation orientation)
       orientation_(orientation),
       line_(std::make_unique<detail::SeparatorLine>(
           detail::AxisOf(orientation))) {
+  NameClass("Separator");
   [[maybe_unused]] const auto joined =
       Node().State().Adopt(line_->Node().State());
 }

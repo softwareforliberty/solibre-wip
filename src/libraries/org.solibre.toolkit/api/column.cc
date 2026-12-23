@@ -12,7 +12,9 @@ namespace solibre::toolkit {
 
 Column::Column()
     : Container(std::make_unique<detail::WidgetNode>(
-          detail::Kind::kBox, detail::BoxLook(detail::Axis::kColumn))) {}
+          detail::Kind::kBox, detail::BoxLook(detail::Axis::kColumn))) {
+  NameClass("Column");
+}
 
 Column::~Column() = default;
 

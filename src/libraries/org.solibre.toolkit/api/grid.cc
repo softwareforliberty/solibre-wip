@@ -54,6 +54,7 @@ Grid::Grid(Application &application)
                                                   detail::GridLook())),
       application_(&application),
       handlers_(std::make_shared<detail::GridHandlers>()) {
+  NameClass("Grid");
   Node().SetGridHandlers(handlers_);
 }
 

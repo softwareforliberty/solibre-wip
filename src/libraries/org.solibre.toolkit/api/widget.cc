@@ -4,6 +4,7 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 // jscpd:ignore-end
@@ -34,6 +35,29 @@ Widget::Widget(std::unique_ptr<detail::WidgetNode> node)
     : node_(std::move(node)) {}
 
 Widget::~Widget() = default;
+
+void Widget::NameClass(std::string name) {
+  node_->State().SetClassName(std::move(name));
+}
+
+std::expected<void, Error> Widget::SetTooltip(
+    const std::optional<std::string> &text) {
+  if (text && text->empty()) {
+    return std::unexpected(Error::kOutOfRange);
+  }
+  if (!text && !tooltip_) {
+    return {};
+  }
+  if (const auto set = detail::edit::SetTooltip(node_->State(),
+                                                text.value_or(std::string()));
+      !set) {
+    return set;
+  }
+  tooltip_ = text;
+  return {};
+}
+
+const std::optional<std::string> &Widget::Tooltip() const { return tooltip_; }
 
 void Widget::LeaveParent() {
   detail::NodeState &state = node_->State();

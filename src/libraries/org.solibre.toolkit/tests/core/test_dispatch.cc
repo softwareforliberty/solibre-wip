@@ -376,6 +376,17 @@ void TestAKeyAndAClickCarryTheModifiersTheWorkerSent() {
          (Click{2, Modifiers::None().With(Modifier::kSuper)}));
 }
 
+// Covers: toolkit-showcase R4: a key carries the node the worker's focus is on,
+// or -1.
+void TestAKeyCarriesTheNodeTheWorkersFocusIsOn() {
+  Fixture fixture;
+  fixture.dispatch.Handle(app::Key{1, 65, "a", true, false, 0, 7});
+  fixture.dispatch.Handle(app::Key{1, 65, "a", true, false});
+
+  Expect(fixture.window_events.key_focuses ==
+         (std::vector<std::int32_t>{7, -1}));
+}
+
 void TestAWindowWithNoEventsHearsNoKeyOrFocus() {
   Bare bare;
   bare.dispatch.Handle(app::Key{1, 65, "a", true, false});
@@ -808,6 +819,7 @@ int main() {
   TestAWindowWithNoEventsIsClosedAndResizedAllTheSame();
   TestAHoverReachesTheButtonItNames();
   TestAKeyAndAFocusReachTheWindowTheyName();
+  TestAKeyCarriesTheNodeTheWorkersFocusIsOn();
   TestAKeyAndAClickCarryTheModifiersTheWorkerSent();
   TestAWindowWithNoEventsHearsNoKeyOrFocus();
   TestTheSessionsOwnMessagesAreLeftAlone();

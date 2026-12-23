@@ -209,6 +209,20 @@ void WidgetNode::SetKeyTaker(
   key_taker_ = std::move(taker);
 }
 
+void WidgetNode::SetFocusKeyTaker(
+    std::function<bool(const toolkit::Key &, TimePoint)> taker) {
+  focus_key_taker_ = std::move(taker);
+}
+
+bool WidgetNode::FocusKeyPressed(const toolkit::Key &key, TimePoint now) {
+  if (!focus_key_taker_) {
+    return false;
+  }
+  // A copy: the taker may set another taker, which destroys the one running.
+  const auto taker = focus_key_taker_;
+  return taker(key, now);
+}
+
 bool WidgetNode::TakesKeys() const { return static_cast<bool>(key_taker_); }
 
 void WidgetNode::SetListKeys(bool list_keys) { list_keys_ = list_keys; }

@@ -227,7 +227,10 @@ class FakeWindowEvents final : public detail::WindowEvents {
     return allow_close;
   }
   void Resized(Size size) override { resized.push_back(size); }
-  void Key(const toolkit::Key &key) override { keys.push_back(key); }
+  void Key(const toolkit::Key &key, std::int32_t on_node) override {
+    keys.push_back(key);
+    key_focuses.push_back(on_node);
+  }
   void Focused(bool focused) override { focus.push_back(focused); }
   void FieldLeft(std::uint32_t node) override { left.push_back(node); }
 
@@ -235,6 +238,7 @@ class FakeWindowEvents final : public detail::WindowEvents {
   int closes = 0;
   std::vector<Size> resized;
   std::vector<toolkit::Key> keys;
+  std::vector<std::int32_t> key_focuses;
   std::vector<bool> focus;
   std::vector<std::uint32_t> left;
 };

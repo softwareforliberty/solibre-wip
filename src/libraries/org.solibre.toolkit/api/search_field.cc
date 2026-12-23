@@ -56,6 +56,7 @@ SearchField::SearchField()
     : Widget(std::make_unique<detail::WidgetNode>(detail::Kind::kBox,
                                                   detail::SearchFieldLook())),
       field_(std::make_unique<TextField>()) {
+  NameClass("SearchField");
   [[maybe_unused]] const auto placed = field_->SetPlaceholder("Search");
   [[maybe_unused]] const auto grown = field_->SetGrow(1);
   [[maybe_unused]] const auto joined = detail::Parts::Join(*this, *field_);

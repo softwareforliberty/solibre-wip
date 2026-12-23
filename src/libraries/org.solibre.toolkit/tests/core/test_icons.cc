@@ -266,6 +266,16 @@ void TestEachStockIconNamesItsFile() {
   Expect(StockIconName(StockIcon::kTrash) == "trash");
 }
 
+// Covers: toolkit-showcase R27: the five icons the sidebar and the select use
+// name their files in the theme.
+void TestTheSidebarIconsNameTheirFiles() {
+  Expect(StockIconName(StockIcon::kSidebar) == "sidebar");
+  Expect(StockIconName(StockIcon::kMenu) == "menu");
+  Expect(StockIconName(StockIcon::kSearch) == "search");
+  Expect(StockIconName(StockIcon::kChevronRight) == "chevron-right");
+  Expect(StockIconName(StockIcon::kChevronDown) == "chevron-down");
+}
+
 // Covers: file-libraries R31: a stock icon is both rasters of its file in the
 // theme's folder, at the sizes its size says.
 void TestAStockIconIsBothRastersOfTheThemesFile() {
@@ -356,6 +366,7 @@ int main() {
   TestAnIconIsReadOnceByItsFolderNameAndSize();
   TestTheLeastRecentlyUsedIconIsDroppedPast64();
   TestEachStockIconNamesItsFile();
+  TestTheSidebarIconsNameTheirFiles();
   TestAStockIconIsBothRastersOfTheThemesFile();
   TestAThemeThatLacksAStockIconFallsBackToTheDefaultTheme();
   TestTheDefaultThemeIsNotReadTwiceWhenItIsTheTheme();

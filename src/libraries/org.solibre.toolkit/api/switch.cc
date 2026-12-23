@@ -46,6 +46,7 @@ Switch::Switch(const std::string &text)
                                                   detail::SwitchLook())),
       text_(std::make_unique<Label>(text)),
       track_(std::make_unique<detail::SwitchTrack>(text)) {
+  NameClass("Switch");
   [[maybe_unused]] const auto styled = detail::edit::Restyle(
       text_->Node().State(), detail::SwitchTextLook(text));
   [[maybe_unused]] const auto text_joined =

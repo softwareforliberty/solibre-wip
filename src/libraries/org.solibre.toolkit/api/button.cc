@@ -28,6 +28,7 @@ Button::Button(const std::string &text)
     : Widget(std::make_unique<detail::WidgetNode>(detail::Kind::kButton,
                                                   detail::ButtonLook(text))),
       text_(std::make_unique<Label>(text)) {
+  NameClass("Button");
   [[maybe_unused]] const auto styled = detail::edit::Restyle(
       text_->Node().State(), detail::ButtonTextLook(text));
   [[maybe_unused]] const auto joined =

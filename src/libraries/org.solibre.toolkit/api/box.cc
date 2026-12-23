@@ -12,7 +12,9 @@ namespace solibre::toolkit {
 
 Box::Box()
     : Container(std::make_unique<detail::WidgetNode>(
-          detail::Kind::kBox, detail::BoxLook(detail::Axis::kNone))) {}
+          detail::Kind::kBox, detail::BoxLook(detail::Axis::kNone))) {
+  NameClass("Box");
+}
 
 Box::~Box() = default;
 

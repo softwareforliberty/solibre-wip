@@ -40,6 +40,7 @@ AppIcon::AppIcon(Application &application, const std::string &bundle,
           detail::Kind::kBox, detail::BoxLook(detail::Axis::kNone))),
       size_(IsSize(size) ? size : kDefaultSize),
       image_(std::make_unique<Image>(application)) {
+  NameClass("AppIcon");
   [[maybe_unused]] const auto joined = detail::Parts::Join(*this, *image_);
   [[maybe_unused]] const auto wide = SetWidth(Length::Units(size_));
   [[maybe_unused]] const auto high = SetHeight(Length::Units(size_));
@@ -75,6 +76,7 @@ IconTile::IconTile(Application &application, const std::string &bundle,
               name, (IsSize(icon_size) ? icon_size : AppIcon::kDefaultSize) +
                         (2 * kTileMargin)))),
       icon_(std::make_unique<AppIcon>(application, bundle, icon, icon_size)) {
+  NameClass("IconTile");
   [[maybe_unused]] const auto joined = detail::Parts::Join(*this, *icon_);
 }
 

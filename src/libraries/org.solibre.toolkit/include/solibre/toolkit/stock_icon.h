@@ -19,6 +19,11 @@ enum class StockIcon : std::uint8_t {
   kVideo,
   kArchive,
   kTrash,
+  kSidebar,
+  kMenu,
+  kSearch,
+  kChevronRight,
+  kChevronDown,
 };
 
 }  // namespace solibre::toolkit

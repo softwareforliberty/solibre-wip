@@ -21,7 +21,9 @@ namespace solibre::toolkit {
 
 Label::Label(const std::string &text)
     : Widget(std::make_unique<detail::WidgetNode>(detail::Kind::kText,
-                                                  detail::LabelLook(text))) {}
+                                                  detail::LabelLook(text))) {
+  NameClass("Label");
+}
 
 Label::~Label() = default;
 

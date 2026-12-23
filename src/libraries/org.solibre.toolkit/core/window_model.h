@@ -249,6 +249,7 @@ class WindowModel {
   void EmitAreaCopy(NodeState &node, std::vector<Outbound> &out);
   [[nodiscard]] static std::uint32_t BeforeOf(const NodeState &node);
   void Describe(const NodeState &node, std::vector<Outbound> &out) const;
+  void DescribeKind(const NodeState &node, std::vector<Outbound> &out) const;
   // The message that makes the window, at the latest size.
   [[nodiscard]] display::protocol::app::CreateWindow Creation() const;
 

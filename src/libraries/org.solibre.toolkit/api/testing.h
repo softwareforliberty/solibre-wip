@@ -6,14 +6,31 @@
 
 #include <expected>
 #include <memory>
+#include <set>
+#include <string>
 #include <utility>
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/error.h>
+#include <solibre/toolkit/widget.h>
 
+#include "core/node_state.h"
 #include "core/ports.h"
+#include "core_access.h"
 
 namespace solibre::toolkit::detail {
+
+/// The names of the widget classes in `widget`'s node and every node under it,
+/// which each widget's constructor wrote there (toolkit-showcase R34).
+[[nodiscard]] inline std::set<std::string> ClassesIn(const Widget &widget) {
+  std::set<std::string> names;
+  for (const NodeState *node : CoreAccess::StateOf(widget).Subtree()) {
+    if (!node->ClassName().empty()) {
+      names.insert(node->ClassName());
+    }
+  }
+  return names;
+}
 
 /// The one way to connect an application to a platform that is not the
 /// display's.

@@ -39,6 +39,7 @@ List::List()
     : Widget(std::make_unique<detail::WidgetNode>(detail::Kind::kList,
                                                   detail::ListLook())),
       keys_(std::make_unique<detail::ListKeys>()) {
+  NameClass("List");
   Node().OnRowsWanted([this](const detail::RowsChange &change) {
     // The worker wants about three boxes' worth of rows around the shown ones.
     rows_shown_ = std::max<std::uint32_t>(change.wanted / kBoxesWanted, 1);

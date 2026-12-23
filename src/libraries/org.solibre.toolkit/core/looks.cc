@@ -42,6 +42,12 @@ constexpr std::string_view kBreadcrumbGap = "4";
 constexpr std::int32_t kSwitchWidth = 40;
 constexpr std::int32_t kSwitchHeight = 24;
 constexpr std::int32_t kLinkLineHeight = 1;
+// A choice's text starts 24 units in: its 16-unit mark and a gap of 8. Its
+// padding along keeps the mark and text 4 units from the box's edges, and a
+// radio group's options are 8 units apart (toolkit-showcase R22, R23).
+constexpr std::string_view kChoiceTextStart = "24";
+constexpr std::string_view kChoicePaddingAlong = "4";
+constexpr std::string_view kRadioGap = "8";
 // An icon tile's corner radius and padding, in units, as the dock's tiles'.
 constexpr std::string_view kTileRadius = "12";
 constexpr std::string_view kTilePadding = "4";
@@ -192,6 +198,36 @@ Properties SwitchTrackLook(std::string_view text) {
   properties.item.label = LabelFor(text);
   properties.item.width = kSwitchWidth;
   properties.item.height = kSwitchHeight;
+  return properties;
+}
+
+Properties ChoiceLook(std::string_view text, bool radio) {
+  Properties properties = WithRole(radio ? "radio" : "checkbox");
+  properties.item.label = LabelFor(text);
+  properties.choice_shape =
+      radio ? app::ChoiceShape::kRadio : app::ChoiceShape::kBox;
+  // The mark box is the worker's, in the first 16 units; the text follows it
+  // after a gap of 8.
+  properties.container.padding_left = kChoiceTextStart;
+  properties.container.padding_top = kChoicePaddingAlong;
+  properties.container.padding_bottom = kChoicePaddingAlong;
+  properties.container.padding_right = "0";
+  properties.direction = app::Direction::kRow;
+  properties.align_items = app::Align::kCentre;
+  return properties;
+}
+
+Properties ChoiceTextLook(std::string_view text) {
+  Properties properties = LabelLook(text);
+  properties.item.grow = 1;
+  return properties;
+}
+
+Properties RadioGroupLook() {
+  Properties properties = WithRole("radio-group");
+  properties.direction = app::Direction::kColumn;
+  properties.align_items = app::Align::kStart;
+  properties.gap = kRadioGap;
   return properties;
 }
 

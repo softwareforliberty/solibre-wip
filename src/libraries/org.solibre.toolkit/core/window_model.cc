@@ -53,6 +53,8 @@ app::NodeKind InputNodeKindOf(scene::Kind kind) {
       return app::NodeKind::kTextArea;
     case scene::Kind::kSwitch:
       return app::NodeKind::kSwitch;
+    case scene::Kind::kChoice:
+      return app::NodeKind::kChoice;
     case scene::Kind::kGrid:
       return app::NodeKind::kGrid;
     default:  // A box.
@@ -714,6 +716,16 @@ void DescribeInput(std::uint32_t window, const NodeState &node, bool stacked,
     case scene::Kind::kGrid:
       out.push_back({GridOf(window, node), nullptr});
       break;
+    case scene::Kind::kChoice: {
+      auto set = SetOf<app::SetChoice>(window, node);
+      TakeFlex(set, p);
+      set.shape = p.choice_shape;
+      set.state = p.choice_state;
+      set.enabled = p.enabled;
+      set.seen = p.seen;
+      out.push_back({std::move(set), nullptr});
+      break;
+    }
     case scene::Kind::kSwitch: {
       auto set = SetOf<app::SetSwitch>(window, node);
       set.on = p.on;
@@ -736,6 +748,19 @@ void DescribeInput(std::uint32_t window, const NodeState &node, bool stacked,
 
 void WindowModel::Describe(const NodeState &node,
                            std::vector<Outbound> &out) const {
+  DescribeKind(node, out);
+  const Properties &p = node.Props();
+  if (p.tooltip_ever) {
+    app::SetTooltip tip;
+    tip.window = id_;
+    tip.node = node.Id();
+    tip.text = p.tooltip;
+    out.push_back({std::move(tip), nullptr});
+  }
+}
+
+void WindowModel::DescribeKind(const NodeState &node,
+                               std::vector<Outbound> &out) const {
   const Properties &p = node.Props();
   switch (node.NodeKind()) {
     case scene::Kind::kButton: {
