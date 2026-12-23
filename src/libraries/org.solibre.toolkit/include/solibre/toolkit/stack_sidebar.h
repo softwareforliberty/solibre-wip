@@ -59,6 +59,50 @@ struct SidebarPage {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
+/// How the stack sidebar shows (R21): full, compact (a strip of icons),
+/// hidden behind a menu button, or by the width of the split view.
+class SOLIBRE_TOOLKIT_EXPORT SidebarMode {
+ public:
+  /// What the mode is.
+  enum class Kind : unsigned char { kFull, kCompact, kHidden, kAuto };
+
+  /// Titles and icons.
+  [[nodiscard]] static SidebarMode Full() { return SidebarMode(Kind::kFull); }
+  /// Icons only.
+  [[nodiscard]] static SidebarMode Compact() {
+    return SidebarMode(Kind::kCompact);
+  }
+  /// The pane collapsed behind a menu button.
+  [[nodiscard]] static SidebarMode Hidden() {
+    return SidebarMode(Kind::kHidden);
+  }
+  /// Full from `wide` units of the split view's width, compact from `narrow`,
+  /// else hidden; `SetMode` refuses thresholds that aren't 0 to 4,096 with
+  /// `narrow` below `wide`.
+  [[nodiscard]] static SidebarMode Auto(int narrow, int wide) {
+    SidebarMode mode(Kind::kAuto);
+    mode.narrow_ = narrow;
+    mode.wide_ = wide;
+    return mode;
+  }
+
+  /// What the mode is.
+  [[nodiscard]] Kind GetKind() const { return kind_; }
+  /// The width below which auto mode hides the pane.
+  [[nodiscard]] int Narrow() const { return narrow_; }
+  /// The width from which auto mode shows the pane full.
+  [[nodiscard]] int Wide() const { return wide_; }
+  /// Whether both are the same mode with the same thresholds.
+  bool operator==(const SidebarMode &) const = default;
+
+ private:
+  explicit SidebarMode(Kind kind) : kind_(kind) {}
+
+  Kind kind_;
+  int narrow_ = 0;
+  int wide_ = 0;
+};
+
 /// The sidebar of a split view that shows the pages of a page stack: page
 /// rows under headers with children, a search field and footer rows, as a
 /// list or as a strip of icons.
@@ -97,6 +141,16 @@ class SOLIBRE_TOOLKIT_EXPORT StackSidebar final : public Widget {
   void SetSearch(bool on);
   /// Sets what a click on a parent row's title does.
   void SetParentClick(ParentClick click);
+  /// Sets the mode. `Error::kOutOfRange` for auto thresholds outside 0 to
+  /// 4,096 or with the narrow not below the wide, changing nothing.
+  [[nodiscard]] std::expected<void, Error> SetMode(const SidebarMode &mode);
+  /// The mode the app set, or the one its mode button switched to in full or
+  /// compact mode.
+  [[nodiscard]] SidebarMode Mode() const;
+  /// Sets what runs, on the thread of the event loop, with the mode that the
+  /// mode button or the search button switches a full or compact stack
+  /// sidebar to (R18).
+  void OnModeChanged(std::function<void(SidebarMode)> handler);
 
  private:
   struct State;

@@ -34,6 +34,7 @@ namespace {
 constexpr int kRowHeight = 28;
 constexpr int kIconSide = 16;
 constexpr int kRowGap = 8;
+constexpr int kIconButtonHeight = 32;
 
 constexpr std::size_t kMostTitle = 255;
 
@@ -74,6 +75,23 @@ std::unique_ptr<Button> MakeRowButton(int padding) {
   Ignore(button->SetHeight(Length::Units(kRowHeight)));
   Ignore(button->SetPadding(Metric::Units(0), Metric::Units(padding),
                             Metric::Units(0), Metric::Units(padding)));
+  return button;
+}
+
+std::unique_ptr<Button> MakeIconButton(Application &application,
+                                       const RowIcon &icon, int width) {
+  auto button = MakeRowButton(0);
+  Ignore(button->SetWidth(Length::Units(width)));
+  Ignore(button->SetHeight(Length::Units(kIconButtonHeight)));
+  Ignore(button->SetShrink(0));
+  auto content = std::make_unique<Row>();
+  Ignore(content->SetGrow(1));
+  Ignore(content->SetAlign(Align::kCentre));
+  Ignore(content->SetJustify(Justify::kCentre));
+  if (auto image = MakeRowIcon(application, icon)) {
+    Ignore(content->Add(std::move(image)));
+  }
+  Ignore(button->SetContent(std::move(content)));
   return button;
 }
 

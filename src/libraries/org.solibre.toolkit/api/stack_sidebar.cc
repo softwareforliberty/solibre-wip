@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
@@ -17,12 +18,14 @@
 #include <solibre/toolkit/column.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/page_stack.h>
+#include <solibre/toolkit/pop_up_menu.h>
 #include <solibre/toolkit/row.h>
 #include <solibre/toolkit/scroll_view.h>
 #include <solibre/toolkit/search_field.h>
 #include <solibre/toolkit/separator.h>
 #include <solibre/toolkit/sidebar_list.h>
 #include <solibre/toolkit/split_view.h>
+#include <solibre/toolkit/stock_icon.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/widget.h>
 // jscpd:ignore-end
@@ -31,11 +34,13 @@
 #include "core/looks.h"
 #include "core/node_state.h"
 #include "core/ports.h"
+#include "core/sidebar_modes.h"
 #include "core/sidebar_rows.h"
 #include "core/sidebar_table.h"
 #include "core/widget_node.h"
 #include "parts.h"
 #include "sidebar_parts.h"
+#include "sidebar_strip.h"
 #include "split_view_access.h"
 
 // The numbers are the stock look of R13 and R15.
@@ -46,6 +51,9 @@ namespace {
 
 constexpr int kRowPadding = 8;
 constexpr int kFooterPadding = 8;
+constexpr int kModeButtonWidth = 40;
+constexpr int kMenuButtonWidth = 32;
+constexpr std::uint32_t kEscapeKeysym = 0xff1b;
 constexpr const char *kPaneFill = "sidebar.fill";
 
 // The row of the list a child or page row stands for: a page, and a section
@@ -83,8 +91,41 @@ struct FooterRow {
   std::optional<std::size_t> page;
   std::function<void()> action;
   Button *button = nullptr;
+  std::optional<RowIcon> icon;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
+
+// The mode the app sets, as the pure modes take it, and back.
+detail::SidebarModeSetting SettingOf(const SidebarMode &mode) {
+  using Kind = SidebarMode::Kind;
+  using Setting = detail::SidebarModeKind;
+  switch (mode.GetKind()) {
+    case Kind::kFull:
+      return {Setting::kFull, 0, 0};
+    case Kind::kCompact:
+      return {Setting::kCompact, 0, 0};
+    case Kind::kHidden:
+      return {Setting::kHidden, 0, 0};
+    case Kind::kAuto:
+      break;
+  }
+  return {Setting::kAuto, mode.Narrow(), mode.Wide()};
+}
+
+SidebarMode ModeOf(const detail::SidebarModeSetting &setting) {
+  using Setting = detail::SidebarModeKind;
+  switch (setting.kind) {
+    case Setting::kFull:
+      return SidebarMode::Full();
+    case Setting::kCompact:
+      return SidebarMode::Compact();
+    case Setting::kHidden:
+      return SidebarMode::Hidden();
+    case Setting::kAuto:
+      break;
+  }
+  return SidebarMode::Auto(setting.narrow, setting.wide);
+}
 
 PageRow PageRowOf(SidebarPage page) {
   PageRow row{std::move(page.title),
@@ -130,7 +171,26 @@ struct StackSidebar::State {
   void SetFooterStop();
   [[nodiscard]] bool IsFooterPage(std::size_t index) const;
 
-  void SetSearch(bool on) const;
+  void SetSearch(bool on);
+
+  // The mode (R21), and what it shows (R17).
+  [[nodiscard]] std::expected<void, Error> SetMode(const SidebarMode &mode);
+  using PressFn = detail::SidebarPress (detail::SidebarModes::*)();
+  void Sync(std::optional<detail::SidebarOpener> closed = std::nullopt);
+  void FocusOpened(std::optional<detail::SidebarOpener> opener) const;
+  void FocusOpener(detail::SidebarOpener opener) const;
+  void Press(PressFn press);
+  void Tell(detail::SidebarPaneMode pane) const;
+  void CloseOverlay();
+  void Wire();
+  void Unwire();
+  std::unique_ptr<Row> MakeModeRow();
+  bool TakeEscape(const Key &key);
+  void RebuildStrip();
+  void StyleStrip() const;
+  void StripClicked(const detail::StripRow &row, const Widget &button);
+  void Pick(const RowKey &key);
+  void ShowChildren(std::size_t page_index, const Widget &anchor);
 
   // Plain values that the sidebar's methods read and set.
   // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
@@ -147,6 +207,18 @@ struct StackSidebar::State {
   SearchField *search = nullptr;
   Row *search_row = nullptr;
   Column *footer_column = nullptr;
+  Column *strip_column = nullptr;
+  std::unique_ptr<detail::SidebarStrip> strip;
+  bool search_on = false;
+  bool wired = false;
+  bool overlaid = false;
+  Row *mode_row = nullptr;
+  Button *mode_button = nullptr;
+  Button *menu_button = nullptr;
+  ParentClick parent_click = ParentClick::kShowsPage;
+  std::unique_ptr<PopUpMenu<RowKey>> menu;
+  detail::SidebarModes modes;
+  std::function<void(SidebarMode)> on_mode;
   // NOLINTEND(misc-non-private-member-variables-in-classes)
 };
 
@@ -185,14 +257,42 @@ StackSidebar::State::State(StackSidebar &owner_in, Application &application_in,
       [this](const Key &key, detail::TimePoint /*now*/) {
         return TakeFooterKey(key);
       });
+  auto icons = std::make_unique<Column>();
+  Ignore(icons->SetGrow(1));
+  strip_column = icons.get();
+  strip =
+      std::make_unique<detail::SidebarStrip>(application_in, *icons, *owner);
+  detail::Parts::Node(*owner).SetFocusKeyTaker(
+      [this](const Key &key, detail::TimePoint /*now*/) {
+        return TakeEscape(key);
+      });
+  parts.push_back(MakeModeRow());
   parts.push_back(std::move(bar));
   parts.push_back(std::move(rows));
+  parts.push_back(std::move(icons));
   parts.push_back(std::move(foot));
   for (const auto &part : parts) {
     Ignore(detail::Parts::Join(*owner, *part));
   }
   SetSearch(false);
   Ignore(detail::Parts::Hide(*footer_column, true));
+  Ignore(detail::Parts::Hide(*strip_column, true));
+}
+
+// The row above the list that holds the mode button (R18).
+std::unique_ptr<Row> StackSidebar::State::MakeModeRow() {
+  auto toggle = detail::MakeIconButton(
+      *application, RowIcon::Stock(StockIcon::kSidebar), kModeButtonWidth);
+  Ignore(toggle->Widget::SetLabel("Sidebar"));
+  toggle->OnClicked([this] { Press(&detail::SidebarModes::PressModeButton); });
+  mode_button = toggle.get();
+  auto toggle_row = std::make_unique<Row>();
+  Ignore(toggle_row->SetPadding(Metric::Units(4), Metric::Units(kRowPadding),
+                                Metric::Units(0), Metric::Units(kRowPadding)));
+  Ignore(toggle_row->SetShrink(0));
+  Ignore(toggle_row->Add(std::move(toggle)));
+  mode_row = toggle_row.get();
+  return toggle_row;
 }
 
 std::expected<void, Error> StackSidebar::State::SetPage(std::size_t index,
@@ -251,10 +351,266 @@ std::expected<void, Error> StackSidebar::State::Rebuild(
   table = std::move(fresh);
   pages = next;
   Followed(stack->Shown());
+  RebuildStrip();
   return {};
 }
 
+// Gives the strip a button for each page row of the table.
+void StackSidebar::State::RebuildStrip() {
+  std::vector<detail::StripRow> rows;
+  if (search_on) {
+    rows.push_back({detail::StripKind::kSearch, "Search",
+                    RowIcon::Stock(StockIcon::kSearch), 0});
+  }
+  for (const detail::TableRow &row : table.Rows()) {
+    if (row.kind == detail::TableRowKind::kHeader) {
+      rows.push_back({detail::StripKind::kSeparator, "", std::nullopt, 0});
+      continue;
+    }
+    const auto &page = pages.at(row.page);
+    if (row.kind == detail::TableRowKind::kPage && page) {
+      rows.push_back(
+          {detail::StripKind::kPage, page->title, page->icon, row.page});
+    }
+  }
+  if (!footer.empty()) {
+    rows.push_back({detail::StripKind::kSeparator, "", std::nullopt, 0});
+  }
+  for (std::size_t at = 0; at < footer.size(); ++at) {
+    rows.push_back({detail::StripKind::kFooter, footer.at(at).title,
+                    footer.at(at).icon, at});
+  }
+  strip->Set(rows, [this](const detail::StripRow &row, const Widget &button) {
+    StripClicked(row, button);
+  });
+  StyleStrip();
+}
+
+// The icon of the page the stack shows is filled.
+void StackSidebar::State::StyleStrip() const {
+  strip->Fill([this](const detail::StripRow &row) {
+    return (row.kind == detail::StripKind::kPage ||
+            (row.kind == detail::StripKind::kFooter &&
+             footer.at(row.index).page)) &&
+           (row.kind == detail::StripKind::kPage
+                ? row.index
+                : *footer.at(row.index).page) == stack->Shown();
+  });
+}
+
+// Selects the row as a click on it in the list does.
+void StackSidebar::State::Pick(const RowKey &key) {
+  Ignore(list->SetSelected(key));
+  Chosen(key);
+}
+
+// Opens the pop-up of a parent's rows beside the strip: its own title and a
+// line when a click on it shows its page, then its children, the selected one
+// checked (R17); a pick selects that row.
+void StackSidebar::State::ShowChildren(std::size_t page_index,
+                                       const Widget &anchor) {
+  const auto &found = pages.at(page_index);
+  if (!found) {
+    return;
+  }
+  const PageRow &page = *found;
+  const auto selected = list->Selected();
+  auto next = std::make_unique<PopUpMenu<RowKey>>(*application);
+  const auto add = [&](const std::string &title,
+                       const std::optional<std::size_t> section) {
+    const RowKey key{page_index, section};
+    Ignore(next->AddItem(title, "", key));
+    if (selected && selected->page == key.page &&
+        selected->section == key.section) {
+      Ignore(next->SetChecked(next->Core().Size() - 1, true));
+    }
+  };
+  if (parent_click == ParentClick::kShowsPage) {
+    add(page.title, std::nullopt);
+    Ignore(next->AddSeparator());
+  }
+  for (std::size_t at = 0; at < page.children.size(); ++at) {
+    add(page.children.at(at).title, at);
+  }
+  next->OnAnswer([this](const std::optional<RowKey> &key) {
+    if (key) {
+      Pick(*key);
+    }
+  });
+  menu = std::move(next);
+  Ignore(menu->Core().ShowBeside(anchor, *owner));
+}
+
+// A click on a button of the strip acts as one on the row it stands for.
+void StackSidebar::State::StripClicked(const detail::StripRow &row,
+                                       const Widget &button) {
+  switch (row.kind) {
+    case detail::StripKind::kFooter:
+      FooterClicked(row.index);
+      break;
+    case detail::StripKind::kPage:
+      if (const auto &page = pages.at(row.index);
+          page && page->children.empty()) {
+        Pick(RowKey{row.index, std::nullopt});
+      } else {
+        ShowChildren(row.index, button);
+      }
+      break;
+    case detail::StripKind::kSearch:
+      Press(&detail::SidebarModes::PressSearchButton);
+      break;
+    case detail::StripKind::kSeparator:
+      break;
+  }
+}
+
+// Shows what the mode says: the list, or the strip in a pane of its width.
+// `closed` is what opened the overlay if it was open before what changed.
+void StackSidebar::State::Sync(std::optional<detail::SidebarOpener> closed) {
+  const detail::SidebarModeLook look = modes.Look();
+  const bool compact = look.pane == detail::SidebarPaneMode::kCompact;
+  const bool listed =
+      look.pane == detail::SidebarPaneMode::kFull || look.overlay;
+  Ignore(detail::Parts::Hide(*mode_row, !look.mode_button));
+  Ignore(detail::Parts::Hide(*strip_column, !compact || look.overlay));
+  Ignore(detail::Parts::Hide(*list, !listed));
+  Ignore(detail::Parts::Hide(*footer_column, !listed || footer.empty()));
+  Ignore(detail::Parts::Hide(*search_row, !listed || !search_on));
+  detail::SplitViewAccess::Collapse(
+      *split, look.pane == detail::SidebarPaneMode::kHidden);
+  detail::SplitViewAccess::FixPaneWidth(
+      *split, compact ? std::optional<int>(detail::kStripWidth) : std::nullopt);
+  if (wired) {
+    detail::SplitViewAccess::ShowContentBar(*split, look.menu_button);
+  }
+  if (look.overlay != overlaid) {
+    overlaid = look.overlay;
+    detail::SplitViewAccess::SetOverlaid(*split, overlaid);
+    if (overlaid) {
+      FocusOpened(modes.OverlayOpener());
+    } else if (closed) {
+      FocusOpener(*closed);
+    }
+  }
+}
+
+// Gives the focus to the search field or to the list of an overlay just opened.
+void StackSidebar::State::FocusOpened(
+    std::optional<detail::SidebarOpener> opener) const {
+  if (opener == detail::SidebarOpener::kSearchButton) {
+    search->Focus();
+  } else {
+    detail::Parts::Focus(*list);
+  }
+}
+
+// Gives the focus back to what opened the overlay that closed.
+void StackSidebar::State::FocusOpener(detail::SidebarOpener opener) const {
+  switch (opener) {
+    case detail::SidebarOpener::kModeButton:
+      detail::Parts::Focus(*mode_button);
+      break;
+    case detail::SidebarOpener::kSearchButton:
+      if (const Widget *button = strip->SearchButton()) {
+        detail::Parts::Focus(*button);
+      }
+      break;
+    case detail::SidebarOpener::kMenuButton:
+      if (menu_button != nullptr) {
+        detail::Parts::Focus(*menu_button);
+      }
+      break;
+  }
+}
+
+// A press of a button, which the modes answer with what to tell and focus.
+void StackSidebar::State::Press(PressFn press) {
+  const auto before = modes.OverlayOpener();
+  const detail::SidebarPress pressed = (modes.*press)();
+  Sync(before);
+  if (pressed.tell) {
+    Tell(*pressed.tell);
+  }
+  if (pressed.focus_search) {
+    search->Focus();
+  }
+}
+
+// Tells the app's handler the mode the pane shows now.
+void StackSidebar::State::Tell(detail::SidebarPaneMode pane) const {
+  const auto handler = on_mode;
+  if (!handler) {
+    return;
+  }
+  switch (pane) {
+    case detail::SidebarPaneMode::kFull:
+      handler(SidebarMode::Full());
+      break;
+    case detail::SidebarPaneMode::kCompact:
+      handler(SidebarMode::Compact());
+      break;
+    case detail::SidebarPaneMode::kHidden:
+      handler(SidebarMode::Hidden());
+      break;
+  }
+}
+
+// Closes the overlay when one is open: a row, an action, Escape or a click
+// outside it does.
+void StackSidebar::State::CloseOverlay() {
+  if (modes.OverlayOpener()) {
+    Sync(modes.CloseOverlay());
+  }
+}
+
+// Puts the content bar's menu button and the watchers of the split view in
+// place, once the sidebar is placed in it.
+void StackSidebar::State::Wire() {
+  auto bar = std::make_unique<Row>();
+  Ignore(bar->SetPadding(Metric::Units(4), Metric::Units(kRowPadding),
+                         Metric::Units(4), Metric::Units(kRowPadding)));
+  auto button = detail::MakeIconButton(
+      *application, RowIcon::Stock(StockIcon::kMenu), kMenuButtonWidth);
+  Ignore(button->Widget::SetLabel("Menu"));
+  button->OnClicked([this] { Press(&detail::SidebarModes::PressMenuButton); });
+  menu_button = button.get();
+  Ignore(bar->Add(std::move(button)));
+  Ignore(detail::SplitViewAccess::SetContentBar(*split, std::move(bar)));
+  detail::SplitViewAccess::WatchWidth(
+      *split, [this](int width) { Sync(modes.SetWidth(width)); });
+  detail::SplitViewAccess::WatchOverlayDismissed(*split,
+                                                 [this] { CloseOverlay(); });
+  wired = true;
+  Sync();
+}
+
+// Takes the watchers and the content bar away, before the split view outlives
+// the sidebar.
+void StackSidebar::State::Unwire() {
+  if (!wired) {
+    return;
+  }
+  wired = false;
+  detail::SplitViewAccess::WatchWidth(*split, nullptr);
+  detail::SplitViewAccess::WatchOverlayDismissed(*split, nullptr);
+  Ignore(detail::SplitViewAccess::SetContentBar(*split, nullptr));
+}
+
+// Escape closes the overlay, unless it is the search field's, which holds
+// text that it empties first.
+bool StackSidebar::State::TakeEscape(const Key &key) {
+  if (!key.pressed || key.keysym != kEscapeKeysym || !modes.OverlayOpener()) {
+    return false;
+  }
+  if (search->HasFocus() && !search->Text().empty()) {
+    return false;
+  }
+  CloseOverlay();
+  return true;
+}
+
 void StackSidebar::State::Chosen(const RowKey &key) {
+  CloseOverlay();
   Ignore(stack->ShowByUser(key.page));
   const auto &page = pages.at(key.page);
   if (key.section && page && *key.section < page->children.size()) {
@@ -276,6 +632,7 @@ void StackSidebar::State::Followed(std::size_t index) {
                                  : std::nullopt));
   }
   StyleFooter();
+  StyleStrip();
 }
 
 void StackSidebar::State::SelectFirstMatching() {
@@ -304,13 +661,12 @@ std::expected<void, Error> StackSidebar::State::AddFooterRow(
   if (footer.empty()) {
     Ignore(footer_column->SetPadding(Metric::Units(kFooterPadding)));
     Ignore(footer_column->Add(std::make_unique<Separator>()));
-    Ignore(detail::Parts::Hide(*footer_column, false));
   }
   const auto added = footer_column->Add(std::move(button));
   if (!added) {
     return std::unexpected(added.error());
   }
-  footer.push_back({title, page, std::move(action), &added->get()});
+  footer.push_back({title, page, std::move(action), &added->get(), icon});
   std::vector<detail::SidebarRowSpec> specs;
   specs.reserve(footer.size());
   for (const FooterRow &row : footer) {
@@ -323,11 +679,14 @@ std::expected<void, Error> StackSidebar::State::AddFooterRow(
     Ignore(Rebuild(pages));
   }
   StyleFooter();
+  RebuildStrip();
+  Sync();
   return {};
 }
 
 void StackSidebar::State::FooterClicked(std::size_t at) {
   const FooterRow row = footer.at(at);
+  CloseOverlay();
   if (row.page) {
     Ignore(stack->ShowByUser(*row.page));
   } else if (row.action) {
@@ -364,11 +723,23 @@ bool StackSidebar::State::TakeFooterKey(const Key &key) {
   return true;
 }
 
-void StackSidebar::State::SetSearch(bool on) const {
-  Ignore(detail::Parts::Hide(*search_row, !on));
+void StackSidebar::State::SetSearch(bool on) {
+  search_on = on;
   if (!on) {
     Ignore(search->SetText(""));
   }
+  RebuildStrip();
+  Sync();
+}
+
+std::expected<void, Error> StackSidebar::State::SetMode(
+    const SidebarMode &mode) {
+  const auto before = modes.OverlayOpener();
+  if (!modes.Set(SettingOf(mode))) {
+    return std::unexpected(Error::kOutOfRange);
+  }
+  Sync(before);
+  return {};
 }
 
 StackSidebar::StackSidebar(Application &application, SplitView &split,
@@ -380,6 +751,7 @@ StackSidebar::StackSidebar(Application &application, SplitView &split,
 }
 
 StackSidebar::~StackSidebar() {
+  state_->Unwire();
   state_->stack->WatchShown(nullptr);
   LeaveParent();
 }
@@ -402,6 +774,7 @@ std::expected<std::reference_wrapper<StackSidebar>, Error> StackSidebar::Attach(
   // leaves none on freed memory.
   stack.WatchShown(
       [&sidebar](std::size_t index) { sidebar.state_->Followed(index); });
+  sidebar.state_->Wire();
   return std::ref(sidebar);
 }
 
@@ -431,7 +804,20 @@ std::expected<void, Error> StackSidebar::AddFooterAction(
 void StackSidebar::SetSearch(bool on) { state_->SetSearch(on); }
 
 void StackSidebar::SetParentClick(ParentClick click) {
+  state_->parent_click = click;
   state_->list->SetParentClick(click);
+}
+
+std::expected<void, Error> StackSidebar::SetMode(const SidebarMode &mode) {
+  return state_->SetMode(mode);
+}
+
+SidebarMode StackSidebar::Mode() const {
+  return ModeOf(state_->modes.Setting());
+}
+
+void StackSidebar::OnModeChanged(std::function<void(SidebarMode)> handler) {
+  state_->on_mode = std::move(handler);
 }
 
 }  // namespace solibre::toolkit

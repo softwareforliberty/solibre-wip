@@ -408,6 +408,23 @@ void TestAButtonInAWindowAsksItForTheFocusToo() {
   Expect(window.model.Dirty());
 }
 
+// Covers: toolkit-showcase R20: a box whose one Tab stop is a button asks for
+// the focus on that stop, and a box with none asks for none.
+void TestABoxAsksForTheFocusOnItsTabStop() {
+  Window window;
+  Node bare = Add(window.model.Root(), Kind::kBox);
+  const Node button = Add(window.model.Root(), Kind::kButton);
+  Properties stopped;
+  stopped.focus_stop = button.get();
+  Node box = AddWith(window.model.Root(), Kind::kBox, stopped);
+  window.Settle();
+
+  bare->RequestFocus();
+  Expect(!window.model.Dirty());
+  box->RequestFocus();
+  Expect(window.model.Dirty());
+}
+
 // Covers: files-app R38: a scroll to a row of the list asks its window, and a
 // row past the list's end is refused.
 void TestAScrollToARowAsksTheWindowAndOneBeyondTheListIsRefused() {
@@ -437,6 +454,7 @@ void TestSettingTheFocusSaysWhetherItChanged() {
 
 int main() {
   TestAButtonInAWindowAsksItForTheFocusToo();
+  TestABoxAsksForTheFocusOnItsTabStop();
   TestAFieldsTextAndPlaceholderAndALabelAreHeldToTheirLimitsExactly();
   TestTheBytesOfTextANodeHoldsDependOnItsKind();
   TestAChildGoesLastOrBeforeAChildOfTheSameParent();

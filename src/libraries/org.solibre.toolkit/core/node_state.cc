@@ -317,8 +317,14 @@ Result NodeState::AddMotion(MotionMessage message) {
 }
 
 void NodeState::RequestFocus() {
-  if (window_ != nullptr && (kind_ == Kind::kField || kind_ == Kind::kButton)) {
+  if (window_ == nullptr) {
+    return;
+  }
+  if (kind_ == Kind::kField || kind_ == Kind::kButton) {
     window_->RequestFocus(*this);
+  } else if (props_.focus_stop != nullptr) {
+    // A box whose one Tab stop is a control asks for the focus on that stop.
+    window_->RequestFocus(*props_.focus_stop);
   }
 }
 

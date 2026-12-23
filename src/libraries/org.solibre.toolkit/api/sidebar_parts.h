@@ -37,6 +37,12 @@ inline constexpr const char *kRowFillSelected = "sidebar.item.fill.selected";
 /// A button that is a row: 28 units high, padded `padding` at its sides.
 [[nodiscard]] std::unique_ptr<Button> MakeRowButton(int padding);
 
+/// An icon button of the compact strip, `width` units wide and 32 high, with
+/// `icon` centered and no label, which the caller gives.
+[[nodiscard]] std::unique_ptr<Button> MakeIconButton(Application &application,
+                                                     const RowIcon &icon,
+                                                     int width);
+
 /// What a row button shows: its icon, when it has one that can be read, and
 /// its title on one line.
 [[nodiscard]] std::unique_ptr<Row> MakeRowContent(
