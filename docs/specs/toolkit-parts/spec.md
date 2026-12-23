@@ -874,6 +874,11 @@ the demo having no tab strip; `pop-up menu`, `about window` and
 
 ### Smoke test
 
+Now: toolkit-showcase R44 (Smoke test): `demo parts` is a click on the sidebar's
+`Windows & dialogs` row, `dialog above` clicks `Show Dialog` on that page and
+then that row, `panel hides` clicks `Show Inspector` on it, and `demo undo`
+clicks the `Behavior` row before `Count`; their references are retaken.
+
 Retaken: `about-demo` (`app about`, now the demo's own window), and every
 reference of the demo's window, whose content now sits below the tab
 strip: toolkit-demo's `demo-*`, `frozen-*` and `killed-hover`, with

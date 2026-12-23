@@ -1059,6 +1059,12 @@ its look.
 
 ### Smoke test
 
+Now: toolkit-showcase R44 (Smoke test): every reference showing the demo's
+window, the focus color or the bar over them is taken again (`focus-demo`,
+`app-menu`, `hung-menu`, `frozen-menu`, `about-demo`, `about-solibre`,
+`dock-launched`, `system-menu`, `panel-*`, `dialog-above`); the rows keep their
+sends, and `hung quit` shows the Behavior page before it stops the demo.
+
 Now: toolkit-parts R65 (Smoke test): `about-demo` is the demo's own window, and
 every reference showing the bar while the demo is focused, `focus-demo`,
 `app-menu`, `hung-menu` and `frozen-menu`, reads `Toolkit Demo  Edit`;

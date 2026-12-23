@@ -82,6 +82,8 @@ readonly DEMO_MARGIN=12
 # The seconds between the three screendumps of `demo animates` and between two
 # wheel notches (a test makes them shorter).
 readonly DEMO_ANIMATE_GAP="${DEMO_ANIMATE_GAP:-0.25}"
+# The seconds a page's scroll to a section takes to end.
+readonly DEMO_SCROLL_SETTLE="${DEMO_SCROLL_SETTLE:-1}"
 readonly DEMO_NOTCH_GAP="${DEMO_NOTCH_GAP:-0.05}"
 # The seconds a stopped demo's press may take to mark its window not
 # responding, a click on the freeze button to mark it, and to see it ok again
@@ -102,13 +104,20 @@ readonly Q4_FULL_P95=150.0
 readonly DEMO_DRAG_STEP=12
 readonly DEMO_PAGE_BELOW=60
 # The resize drag moves the pointer this many pixels left and up each of ten
-# moves (400 by 200 in all), from 2 pixels outside the frame's corner.
-readonly DEMO_RESIZE_STEP_X=40
+# moves (200 by 200 in all, which leaves the window full-width, 800 by 540
+# units), from 2 pixels outside the frame's corner. The overlay row's drags
+# move it this far each of ten moves: from 800 by 540 units to its least size,
+# 360 by 480, and back.
+readonly DEMO_RESIZE_STEP_X=20
 readonly DEMO_RESIZE_STEP_Y=20
+readonly DEMO_LEAST_STEP_X=88
+readonly DEMO_LEAST_STEP_Y=12
 # The prefix of the demo box set in use: none until the window is resized, then
-# `resized-`. And when the last input to the demo's window was, in the seconds
-# the shell counts.
+# `resized-`. The page the demo shows: `text`, `controls`, `collections`,
+# `windows` or `behavior`, each the name of its `row-` box. And when the last
+# input to the demo's window was, in the seconds the shell counts.
 DEMO_SET=""
+DEMO_PAGE=text
 smoke_input_at=0
 
 # The first boot's screen is 1280 x 800 at scale 1; the factor scales it.
@@ -538,40 +547,44 @@ smoke::demo_middle() {
 }
 
 #######################################
-# Print the region "x,y,w,h" of the demo's buttons row, the width of the
-# field and a margin round it: Count, its count and the disabled button.
-# Globals:
-#   DEMO_MARGIN
+# Print "x y w h" of the demo's window, as the window record read last has it.
 #######################################
-smoke::demo_row_region() {
-  local x y w h fx fy fw fh
-  read -r x y w h < <(smoke::demo_box count) || return 1
-  read -r fx fy fw fh < <(smoke::demo_box field) || return 1
-  echo "$((x - DEMO_MARGIN)),$((y - DEMO_MARGIN)),$((fw + 2 * DEMO_MARGIN)),$((h + 2 * DEMO_MARGIN))"
-}
-
-#######################################
-# Print the region "x,y,w,h" from the top of the demo's field to the bottom of
-# its digits field, which holds the echo between them, and a margin round it.
-# Globals:
-#   DEMO_MARGIN
-#######################################
-smoke::demo_typed_region() {
-  local fx fy fw fh dx dy dw dh
-  read -r fx fy fw fh < <(smoke::demo_box field) || return 1
-  read -r dx dy dw dh < <(smoke::demo_box digits) || return 1
-  echo "$((fx - DEMO_MARGIN)),$((fy - DEMO_MARGIN)),$((fw + 2 * DEMO_MARGIN)),$((dy + dh - fy + 2 * DEMO_MARGIN))"
-}
-
-#######################################
-# Print the region "x,y,w,h" of the demo's list and a margin round it.
-# Globals:
-#   DEMO_MARGIN
-#######################################
-smoke::demo_list_region() {
+smoke::demo_window() {
   local x y w h
-  read -r x y w h < <(smoke::demo_box list) || return 1
-  echo "$((x - DEMO_MARGIN)),$((y - DEMO_MARGIN)),$((w + 2 * DEMO_MARGIN)),$((h + 2 * DEMO_MARGIN))"
+  x="$(smoke::wfield "Toolkit Demo" 3)"
+  y="$(smoke::wfield "Toolkit Demo" 4)"
+  w="$(smoke::wfield "Toolkit Demo" 5)"
+  h="$(smoke::wfield "Toolkit Demo" 6)"
+  [[ -n "${x}" && -n "${y}" && -n "${w}" && -n "${h}" ]] || return 1
+  echo "${x} ${y} ${w} ${h}"
+}
+
+#######################################
+# Print the region "x,y,w,h" of the demo's window content, as the window
+# record read last has it: the sidebar and the page shown.
+#######################################
+smoke::demo_content_region() {
+  local x y w h
+  read -r x y w h < <(smoke::demo_window) || return 1
+  echo "${x},${y},${w},${h}"
+}
+
+#######################################
+# Show a page of the demo: a click on its row in the sidebar, unless that page
+# is shown. A running demo is needed to show it. It reads the window record
+# first.
+# Globals:
+#   DEMO_PAGE
+#   MOVE_SETTLE
+# Arguments:
+#   The page: text, controls, collections, windows or behavior.
+#######################################
+smoke::demo_page() {
+  [[ "${DEMO_PAGE}" != "$1" ]] || return 0
+  smoke::windows || return 1
+  smoke::click_demo_middle "row-$1" || return 1
+  DEMO_PAGE="$1"
+  sleep "${MOVE_SETTLE}"
 }
 
 #######################################
@@ -600,7 +613,8 @@ smoke::await_caret() {
 
 #######################################
 # A demo row's screen match: the progress box, which never stops moving, is
-# left out, and with references taken, the caret is let to settle first.
+# left out while the Controls page is shown, and with references taken, the
+# caret is let to settle first.
 # Arguments:
 #   As smoke::screen_matches: the reference's name, the seconds, then the
 #   comparison's options.
@@ -627,7 +641,7 @@ smoke::frame_times_verdict() {
 #######################################
 smoke::wheel_over_list() {
   local x y notch
-  read -r x y < <(smoke::demo_middle list) || return 1
+  read -r x y < <(smoke::demo_middle collections-list) || return 1
   smoke::point_at "${x}" "${y}" || return 1
   sleep "${MOVE_SETTLE}"
   for ((notch = 0; notch < 10; notch++)); do
@@ -640,10 +654,14 @@ smoke::wheel_over_list() {
 #######################################
 smoke::demo_matches() {
   local progress
-  progress="$(smoke::demo_box progress | tr ' ' ,)" || return 1
-  [[ -n "${progress}" ]] || return 1
+  local -a ignore=()
+  if [[ "${DEMO_PAGE}" == controls ]]; then
+    progress="$(smoke::demo_box controls-progress | tr ' ' ,)" || return 1
+    [[ -n "${progress}" ]] || return 1
+    ignore=(--ignore "${progress}")
+  fi
   smoke::await_caret
-  smoke::screen_matches "$1" "$2" "${@:3}" --ignore "${progress}"
+  smoke::screen_matches "$1" "$2" "${@:3}" "${ignore[@]}"
 }
 
 # Q3, R31, system-settings R34: moves between two points, then clicks ten
@@ -667,6 +685,7 @@ step_frame_time() {
   smoke::click_switch_times || return 1
   if [[ -n "${demo_box}" ]]; then
     smoke::quit_settings || return 1
+    smoke::demo_page "${demo_box%%-*}" || return 1
     smoke::click_demo_box "${demo_box}" || return 1
   else
     smoke::click_window_button Two || return 1
@@ -767,24 +786,25 @@ step_frame_time_scale2() {
   step_line "${line}" 70 && step_has_line waited \
     && smoke::await_windows "${SCALE2_WINDOW_SECONDS}" \
     && smoke::titles | grep -qxF "Toolkit Demo" \
-    && smoke::open_settings && step_frame_time count
+    && smoke::open_settings && step_frame_time behavior-count
 }
 
-# Toolkit-demo R71: the demo's window shows, its count at 10 from frame time's
-# clicks.
+# Toolkit-demo R71, toolkit-showcase R44: the demo's window shows, on its
+# Behavior page, its count at 10 from frame time's clicks.
 step_demo_shown() {
   local region
   smoke::windows || return 1
-  region="$(smoke::demo_row_region)" || return 1
+  region="$(smoke::demo_content_region)" || return 1
   smoke::demo_matches demo-shown "${DEMO_SHOWN_SECONDS}" --region "${region}"
 }
 
 # Toolkit-demo R71: a move to Count's middle shows its hover.
 step_demo_hover() {
   local x y region
+  smoke::demo_page behavior || return 1
   smoke::windows || return 1
-  read -r x y < <(smoke::demo_middle count) || return 1
-  region="$(smoke::demo_row_region)" || return 1
+  read -r x y < <(smoke::demo_middle behavior-count) || return 1
+  region="$(smoke::demo_content_region)" || return 1
   smoke::point_at "${x}" "${y}" || return 1
   smoke::input_done
   smoke::demo_matches demo-hover "${DEMO_SECONDS}" --region "${region}"
@@ -794,7 +814,7 @@ step_demo_hover() {
 # the click.
 step_demo_press() {
   local region
-  region="$(smoke::demo_row_region)" || return 1
+  region="$(smoke::demo_content_region)" || return 1
   qmp::button true || return 1
   smoke::input_done
   smoke::demo_matches demo-pressed "${DEMO_SECONDS}" --region "${region}" \
@@ -804,12 +824,14 @@ step_demo_press() {
   smoke::demo_matches demo-clicked "${DEMO_SECONDS}" --region "${region}"
 }
 
-# Toolkit-demo R71, R23, R25: Tab from the field, twice, takes the focus to
-# Count, which Space then presses.
+# Toolkit-demo R71, R23, R25: the clicks left the focus on Count; Tab takes it
+# on to the sidebar's button and Shift+Tab back, which shows Count's focus
+# ring, and Space then presses it.
 step_demo_keys() {
   local region
-  region="$(smoke::demo_row_region)" || return 1
-  qmp::key tab && qmp::key tab || return 1
+  region="$(smoke::demo_content_region)" || return 1
+  qmp::key tab || return 1
+  smoke::shifted tab || return 1
   smoke::input_done
   smoke::demo_matches demo-focus "${DEMO_SECONDS}" --region "${region}" \
     || return 1
@@ -843,14 +865,16 @@ smoke::click_demo_middle() {
 # and `ab1` in the digits field, which keeps the 1.
 step_demo_typing() {
   local key region
-  region="$(smoke::demo_typed_region)" || return 1
-  smoke::click_demo_middle field || return 1
+  smoke::demo_page text || return 1
+  smoke::windows || return 1
+  region="$(smoke::demo_content_region)" || return 1
+  smoke::click_demo_middle text-field || return 1
   smoke::shifted h || return 1
   for key in e l l o left left; do
     qmp::key "${key}" || return 1
   done
   smoke::shifted x || return 1
-  smoke::click_demo_middle digits || return 1
+  smoke::click_demo_middle text-digits || return 1
   for key in a b 1; do
     qmp::key "${key}" || return 1
   done
@@ -863,8 +887,10 @@ step_demo_typing() {
 # rows.
 step_demo_bar_drag() {
   local x y w h region step
-  read -r x y w h < <(smoke::demo_box list-thumb) || return 1
-  region="$(smoke::demo_list_region)" || return 1
+  smoke::demo_page collections || return 1
+  smoke::windows || return 1
+  read -r x y w h < <(smoke::demo_box collections-list-thumb) || return 1
+  region="$(smoke::demo_content_region)" || return 1
   smoke::point_at $((x + w / 2)) $((y + h / 2)) || return 1
   smoke::input_done
   smoke::demo_matches demo-bar-hover "${DEMO_SECONDS}" --region "${region}" \
@@ -883,8 +909,8 @@ step_demo_bar_drag() {
 # Toolkit-demo R73, R71: a click below the dragged thumb pages the list.
 step_demo_bar_page() {
   local x y w h region
-  read -r x y w h < <(smoke::demo_box list-thumb) || return 1
-  region="$(smoke::demo_list_region)" || return 1
+  read -r x y w h < <(smoke::demo_box collections-list-thumb) || return 1
+  region="$(smoke::demo_content_region)" || return 1
   smoke::click_at $((x + w / 2)) \
     $((y + DEMO_DRAG_STEP * 10 + h + DEMO_PAGE_BELOW)) || return 1
   smoke::input_done
@@ -894,51 +920,139 @@ step_demo_bar_page() {
 # Toolkit-demo R38, R71: ten wheel notches over the list scroll it.
 step_demo_scroll() {
   local region
-  region="$(smoke::demo_list_region)" || return 1
+  region="$(smoke::demo_content_region)" || return 1
   smoke::wheel_over_list || return 1
   smoke::demo_matches demo-scrolled "${DEMO_SECONDS}" --region "${region}"
 }
 
-# Toolkit-demo R47, R71: a drag from 2 pixels outside the frame's bottom-right
-# corner (the border is 1 unit) makes the window 400 by 200 pixels smaller, and
-# the rest of the rows use the boxes of its new size.
-step_demo_resize() {
+#######################################
+# Drag the demo's window's bottom-right corner, from 2 pixels outside the frame
+# (the border is 1 unit), ten moves of the step, and wait for the window to be
+# the size the drag makes it.
+# Globals:
+#   DEMO_SECONDS
+#   SMOKE_FACTOR
+# Arguments:
+#   The step of each move to the right, and the step of each move down, in
+#   pixels, negative to make the window smaller.
+#######################################
+smoke::demo_drag_corner() {
   local x y w h corner_x corner_y step
   smoke::windows || return 1
-  x="$(smoke::wfield "Toolkit Demo" 3)"
-  y="$(smoke::wfield "Toolkit Demo" 4)"
-  w="$(smoke::wfield "Toolkit Demo" 5)"
-  h="$(smoke::wfield "Toolkit Demo" 6)"
-  [[ -n "${x}" && -n "${y}" && -n "${w}" && -n "${h}" ]] || return 1
+  read -r x y w h < <(smoke::demo_window) || return 1
   corner_x=$((x + w + SMOKE_FACTOR + 2))
   corner_y=$((y + h + SMOKE_FACTOR + 2))
   smoke::point_at "${corner_x}" "${corner_y}" || return 1
   sleep "${MOVE_SETTLE}"
   qmp::button true || return 1
   for ((step = 1; step <= 10; step++)); do
-    smoke::point_at $((corner_x - DEMO_RESIZE_STEP_X * step)) \
-      $((corner_y - DEMO_RESIZE_STEP_Y * step)) || return 1
+    smoke::point_at $((corner_x + $1 * step)) $((corner_y + $2 * step)) \
+      || return 1
     sleep "${MOVE_STEP_GAP}"
   done
   qmp::button false || return 1
   smoke::input_done
-  DEMO_SET=resized-
-  w=$((w - DEMO_RESIZE_STEP_X * 10))
-  h=$((h - DEMO_RESIZE_STEP_Y * 10))
-  smoke::await_field "Toolkit Demo" 5 "${w}" "${DEMO_SECONDS}" \
-    && smoke::await_field "Toolkit Demo" 6 "${h}" "${DEMO_SECONDS}" || return 1
-  smoke::demo_matches demo-resized "${DEMO_SECONDS}" --region "${x},${y},${w},${h}"
+  smoke::await_field "Toolkit Demo" 5 $((w + $1 * 10)) "${DEMO_SECONDS}" \
+    && smoke::await_field "Toolkit Demo" 6 $((h + $2 * 10)) "${DEMO_SECONDS}"
 }
 
-# Toolkit-demo R44, R28, R71: of three screendumps, the progress bar's box
-# differs, and the rest of the screen is the same, but for the digits field,
-# whose caret blinks.
-step_demo_animates() {
-  local progress digits name
-  local -a dumps=(animate-a animate-b animate-c)
+# Toolkit-demo R47, R71: a drag from 2 pixels outside the frame's bottom-right
+# corner (the border is 1 unit) makes the window 200 pixels narrower and lower,
+# and the rest of the rows use the boxes of its new size.
+step_demo_resize() {
+  smoke::demo_drag_corner $((-DEMO_RESIZE_STEP_X)) $((-DEMO_RESIZE_STEP_Y)) \
+    || return 1
+  DEMO_SET=resized-
+  smoke::demo_matches demo-resized "${DEMO_SECONDS}" \
+    --region "$(smoke::demo_content_region)"
+}
+
+# Toolkit-showcase R44: a click on the Controls row shows the Controls page.
+step_demo_sidebar() {
+  smoke::demo_page controls || return 1
+  smoke::demo_matches demo-controls "${DEMO_SECONDS}" \
+    --region "$(smoke::demo_content_region)"
+}
+
+# Toolkit-showcase R44: `Switch` typed in the search field, then Enter, shows
+# the Controls page at its Switch section.
+step_demo_search() {
+  local key
   smoke::windows || return 1
-  progress="$(smoke::demo_box progress | tr ' ' ,)" || return 1
-  digits="$(smoke::demo_box digits | tr ' ' ,)" || return 1
+  smoke::click_demo_middle search || return 1
+  smoke::shifted s || return 1
+  for key in w i t c h; do
+    qmp::key "${key}" || return 1
+  done
+  qmp::key ret || return 1
+  smoke::input_done
+  DEMO_PAGE=controls
+  smoke::demo_matches demo-search "${DEMO_SECONDS}" \
+    --region "$(smoke::demo_content_region)"
+}
+
+# Toolkit-showcase R44: a drag to the window's least size hides the sidebar, a
+# click on the menu button shows it over the page, and Escape hides it again;
+# a drag the other way gives the window its size back. The boxes of the least
+# size are the set with no prefix.
+step_demo_overlay() {
+  local region
+  smoke::demo_drag_corner $((-DEMO_LEAST_STEP_X)) $((-DEMO_LEAST_STEP_Y)) \
+    || return 1
+  DEMO_SET=""
+  DEMO_PAGE=narrow
+  region="$(smoke::demo_content_region)" || return 1
+  # The window is narrow enough to show the Files window behind it, whose
+  # dates change from one boot to the next: desktop_matches leaves them out.
+  smoke::desktop_matches demo-hidden "${DEMO_SECONDS}" --region "${region}" \
+    || return 1
+  smoke::click_demo_middle narrow-menu || return 1
+  smoke::desktop_matches demo-overlay "${DEMO_SECONDS}" --region "${region}" \
+    || return 1
+  qmp::key esc || return 1
+  smoke::input_done
+  smoke::desktop_matches demo-closed "${DEMO_SECONDS}" --region "${region}" \
+    || return 1
+  smoke::demo_drag_corner "${DEMO_LEAST_STEP_X}" "${DEMO_LEAST_STEP_Y}" \
+    || return 1
+  DEMO_SET=resized-
+  DEMO_PAGE=controls
+  smoke::demo_clear_search
+}
+
+#######################################
+# Empty the demo's search field, which shows every row of the sidebar again,
+# and collapse the Controls row the search expanded, so the rows are where
+# demo-boxes.txt has them.
+#######################################
+smoke::demo_clear_search() {
+  local key
+  smoke::windows || return 1
+  smoke::click_demo_middle search || return 1
+  qmp::key end || return 1
+  for key in 1 2 3 4 5 6; do
+    qmp::key backspace || return 1
+  done
+  smoke::input_done
+  sleep "${MOVE_SETTLE}"
+  smoke::click_demo_middle row-expand-controls || return 1
+  sleep "${MOVE_SETTLE}"
+}
+
+# Toolkit-demo R44, toolkit-showcase R44: with the Controls page scrolled to
+# its Progress bar section by the sidebar's child row, of three screendumps,
+# the progress bar's box differs, and the rest of the screen is the same. The
+# Controls row is collapsed again after them, which puts the rows back.
+step_demo_animates() {
+  local progress name
+  local -a dumps=(animate-a animate-b animate-c)
+  smoke::demo_page controls || return 1
+  smoke::windows || return 1
+  smoke::click_demo_middle row-expand-controls || return 1
+  sleep "${MOVE_SETTLE}"
+  smoke::click_demo_middle row-progress-bar || return 1
+  sleep "${DEMO_SCROLL_SETTLE}"
+  progress="$(smoke::demo_box controls-progress | tr ' ' ,)" || return 1
   smoke::open_instance || return
   for name in "${dumps[@]}"; do
     qmp::screendump "${scratch}/${name}.ppm" || return 1
@@ -953,11 +1067,12 @@ step_demo_animates() {
   smoke::imagecmp compare "${step_scratch}/${dumps[0]}.ppm" \
     "${step_scratch}/${dumps[1]}.ppm" \
     --region "0,0,${SMOKE_SCREEN_W},${SMOKE_SCREEN_H}" \
-    --ignore "${progress}" --ignore "${digits}" >/dev/null \
+    --ignore "${progress}" >/dev/null \
     && smoke::imagecmp compare "${step_scratch}/${dumps[1]}.ppm" \
       "${step_scratch}/${dumps[2]}.ppm" \
       --region "0,0,${SMOKE_SCREEN_W},${SMOKE_SCREEN_H}" \
-      --ignore "${progress}" --ignore "${digits}" >/dev/null
+      --ignore "${progress}" >/dev/null \
+    && smoke::click_demo_middle row-expand-controls
 }
 
 #######################################
@@ -971,26 +1086,45 @@ step_demo_animates() {
 #######################################
 smoke::demo_frame_region() {
   local x y w h bar=$((DEMO_TITLE_UNITS * SMOKE_FACTOR))
-  x="$(smoke::wfield "Toolkit Demo" 3)"
-  y="$(smoke::wfield "Toolkit Demo" 4)"
-  w="$(smoke::wfield "Toolkit Demo" 5)"
-  h="$(smoke::wfield "Toolkit Demo" 6)"
-  [[ -n "${x}" && -n "${y}" && -n "${w}" && -n "${h}" ]] || return 1
+  read -r x y w h < <(smoke::demo_window) || return 1
   echo "$((x - DEMO_MARGIN)),$((y - bar - DEMO_MARGIN)),$((w + 2 * DEMO_MARGIN)),$((h + bar + 2 * DEMO_MARGIN))"
 }
 
-# Toolkit-demo R48, R49, R71: with the demo stopped, a press on Count shows
-# pressed and the record marks the window not responding within 8 seconds of
-# it, the release does nothing the screen shows, a click 4 pixels in from the
-# field's right edge and the keys `abc` still type, and the wheel still scrolls
-# the list, which shows its placeholder rows.
+#######################################
+# Stop the demo, or let it go on.
+# Arguments:
+#   The signal: STOP or CONT.
+#######################################
+smoke::demo_signal() {
+  step_line "${PIDOF}; kill -$1 \$(pidof_ demo)" || return 1
+  smoke::input_done
+}
+
+#######################################
+# Let the stopped demo go on, which answers at once: the record says ok.
+# Globals:
+#   DEMO_SECONDS
+#######################################
+smoke::demo_continue() {
+  smoke::demo_signal CONT || return 1
+  smoke::await_state "Toolkit Demo" ok "${DEMO_SECONDS}"
+}
+
+# Toolkit-demo R48, R49, R71, toolkit-showcase R44: with the demo stopped on
+# its Behavior page, a press on Count shows pressed and the record marks the
+# window not responding within 8 seconds of it, and the window shows the mark
+# (`frozen-marked`); the release does nothing the screen shows. The demo
+# goes on, shows the Text page and is stopped again: a click 4 pixels in from
+# the field's right edge and the keys `abc` still type. It goes on, shows
+# the Collections page and is stopped again: the wheel still scrolls the
+# list, which shows its placeholder rows.
 step_demo_frozen() {
-  local x y w h key row typed list frame pressed_at
+  local x y w h key content frame pressed_at
+  smoke::demo_page behavior || return 1
   smoke::windows || return 1
-  row="$(smoke::demo_row_region)" && typed="$(smoke::demo_typed_region)" \
-    && list="$(smoke::demo_list_region)" || return 1
-  read -r x y < <(smoke::demo_middle count) || return 1
-  step_line "${PIDOF}; kill -STOP \$(pidof_ demo)" || return 1
+  content="$(smoke::demo_content_region)" || return 1
+  read -r x y < <(smoke::demo_middle behavior-count) || return 1
+  smoke::demo_signal STOP || return 1
   smoke::point_at "${x}" "${y}" || return 1
   sleep "${MOVE_SETTLE}"
   pressed_at="${SECONDS}"
@@ -998,22 +1132,32 @@ step_demo_frozen() {
   smoke::input_done
   smoke::await_state "Toolkit Demo" not-responding \
     $((DEMO_MARK_SECONDS - SECONDS + pressed_at)) || return 1
-  smoke::demo_matches frozen-pressed "${DEMO_SECONDS}" --region "${row}" \
+  smoke::demo_matches frozen-pressed "${DEMO_SECONDS}" --region "${content}" \
     || return 1
   qmp::button false || return 1
-  read -r x y w h < <(smoke::demo_box field) || return 1
+  frame="$(smoke::demo_frame_region)" || return 1
+  smoke::demo_matches frozen-marked "${DEMO_SECONDS}" --region "${frame}" \
+    || return 1
+  smoke::demo_continue || return 1
+  smoke::demo_page text || return 1
+  smoke::demo_signal STOP || return 1
+  read -r x y w h < <(smoke::demo_box text-field) || return 1
   smoke::click_at $((x + w - DEMO_FIELD_INSET)) $((y + h / 2)) || return 1
   for key in a b c; do
     qmp::key "${key}" || return 1
   done
   smoke::input_done
-  smoke::demo_matches frozen-typed "${DEMO_SECONDS}" --region "${typed}" \
+  smoke::await_state "Toolkit Demo" not-responding "${DEMO_MARK_SECONDS}" \
     || return 1
+  smoke::demo_matches frozen-typed "${DEMO_SECONDS}" --region "${content}" \
+    || return 1
+  smoke::demo_continue || return 1
+  smoke::demo_page collections || return 1
+  smoke::demo_signal STOP || return 1
   smoke::wheel_over_list || return 1
-  smoke::demo_matches frozen-scrolled "${DEMO_SECONDS}" --region "${list}" \
+  smoke::await_state "Toolkit Demo" not-responding "${DEMO_MARK_SECONDS}" \
     || return 1
-  frame="$(smoke::demo_frame_region)" || return 1
-  smoke::demo_matches frozen-marked "${DEMO_SECONDS}" --region "${frame}" \
+  smoke::demo_matches frozen-scrolled "${DEMO_SECONDS}" --region "${content}" \
     || return 1
   # Desktop R28, R70: the stopped app's menu still opens, with its Quit reading
   # Force Quit; Escape closes it.
@@ -1024,12 +1168,11 @@ step_demo_frozen() {
 }
 
 # Toolkit-demo R49, R71: the demo, continued, answers at once: the record says
-# ok, and the window shows what it was sent, the count at 13 and the echo.
+# ok, and the window shows what it was sent: the Collections page with its
+# rows filled.
 step_demo_resumes() {
   local frame
-  step_line "${PIDOF}; kill -CONT \$(pidof_ demo)" || return 1
-  smoke::input_done
-  smoke::await_state "Toolkit Demo" ok "${DEMO_SECONDS}" || return 1
+  smoke::demo_continue || return 1
   frame="$(smoke::demo_frame_region)" || return 1
   smoke::demo_matches demo-resumed "${DEMO_SECONDS}" --region "${frame}"
 }
@@ -1039,8 +1182,9 @@ step_demo_resumes() {
 # responding within 8 seconds of the click, then ok within 15 of it.
 step_demo_freeze_button() {
   local x y clicked_at
+  smoke::demo_page behavior || return 1
   smoke::windows || return 1
-  read -r x y < <(smoke::demo_middle freeze) || return 1
+  read -r x y < <(smoke::demo_middle behavior-freeze) || return 1
   clicked_at="${SECONDS}"
   smoke::click_at "${x}" "${y}" || return 1
   smoke::await_state "Toolkit Demo" not-responding "${DEMO_FREEZE_MARK_SECONDS}" \
@@ -1059,7 +1203,7 @@ step_demo_killed() {
   [[ -n "${worker}" ]] || return 1
   step_line "${PIDOF}; kill -9 \$(pidof_ demo)" || return 1
   smoke::await_state "Toolkit Demo" unresponsive "${DEMO_SECONDS}" || return 1
-  read -r x y < <(smoke::demo_middle count) || return 1
+  read -r x y < <(smoke::demo_middle behavior-count) || return 1
   frame="$(smoke::demo_frame_region)" || return 1
   smoke::point_at "${x}" "${y}" || return 1
   smoke::input_done

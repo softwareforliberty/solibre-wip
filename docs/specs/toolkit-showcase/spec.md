@@ -518,7 +518,7 @@ design with its cause. New rows after `demo undo`:
 | --- | --- | --- |
 | `demo sidebar` | a click on the `Controls` row | `demo-controls` within 5 seconds |
 | `demo search` | a click in the search field, `Switch`, Enter | `demo-search`: Controls shown at its Switch section, within 5 seconds |
-| `demo overlay` | a resize to the minimum size; a click on the menu button; Escape | `demo-hidden`, `demo-overlay`, then `demo-hidden` again, within 5 seconds each |
+| `demo overlay` | a resize to the minimum size; a click on the menu button; Escape | `demo-hidden`, `demo-overlay`, then `demo-closed` (the page again, with the focus ring back on the menu button), within 5 seconds each |
 
 ### Limits
 
@@ -633,3 +633,4 @@ None.
 | 2026-12-22 | Demo window (Layout) | The card layout's button is `Show Card Layout`, opening a normal window titled `Card layout` laid out by `CardLayout`, not "a card window" | Spike review (spec-reviewer 20, project-docs-reviewer 5): no window kind is called card; the user asked what one is |
 | 2026-12-22 | R26, Edition layout | The demo's bundle also gains `about` (the About footer row) and `placeholder` (the Image section) | Spike review (spec-reviewer 17): the spike's two icons had no requirement |
 | 2026-12-23 | Stock widgets (Header) | The header's font role is `font.window.title` | Spike review (spec-reviewer 21): `window-title` is the font's name, not its role |
+| 2026-12-23 | Smoke test | `demo overlay` ends on `demo-closed`, not `demo-hidden` again; after it the search is emptied and the Controls row collapsed; `demo resize` leaves the window 800 × 540 units; `demo keys` focuses Count with Tab then Shift+Tab; the references of the Now lines in toolkit-demo, toolkit-parts and desktop Smoke test are retaken: `demo-*`, `frozen-*` and `killed-hover` (the sidebar and the larger window), `focus-demo`, `app-menu`, `hung-menu` (the bar over the demo), `about-demo`, `about-solibre`, `dock-launched`, `system-menu`, `panel-*`, `dialog-above`, and Files', Text Editor's and Spreadsheet's that show the demo's window behind them | Build 5.7: the closed overlay's focus ring and the pointer differ from the hidden state before the click, so one name could not match both; the sidebar and the larger window change every reference showing the demo's window |

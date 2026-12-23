@@ -210,7 +210,8 @@ smoke::super_shift() {
 
 #######################################
 # Succeed when the screen matches the reference within the seconds, leaving
-# out the demo's progress bar when its window is shown, which animates.
+# out the demo's progress bar when its window shows the Controls page, which
+# animates.
 # Arguments:
 #   The reference's name, the seconds, then the comparison's options.
 #######################################
@@ -219,8 +220,8 @@ smoke::desktop_matches() {
   local -a ignore=()
   shift 2
   smoke::windows || return 1
-  if [[ -n "$(smoke::wfield "Toolkit Demo" 3)" ]] \
-    && read -r x y w h < <(smoke::demo_box progress); then
+  if [[ -n "$(smoke::wfield "Toolkit Demo" 3)" && "${DEMO_PAGE}" == controls ]] \
+    && read -r x y w h < <(smoke::demo_box controls-progress); then
     ignore=(--ignore "${x},${y},${w},${h}")
   fi
   while read -r x y; do
@@ -392,6 +393,7 @@ step_demo_relaunch() {
   smoke::click_desktop tile-demo || return 1
   deadline=$((SECONDS + DESKTOP_LAUNCH_SECONDS))
   DEMO_SET=""
+  DEMO_PAGE=text
   smoke::await_apps '^org\.solibre\.demo [0-9]+ running 1 1$' \
     "$(smoke::left "${deadline}")" \
     && smoke::await_title "Toolkit Demo" "$(smoke::left "${deadline}")"
@@ -587,29 +589,29 @@ step_app_about() {
     about-demo
 }
 
-# R62, R65: a click on the demo's `Parts` tab shows its parts.
+# R62, R65, toolkit-showcase R44: a click on the demo's `Windows and dialogs`
+# row shows that page.
 step_demo_parts() {
   local deadline
-  smoke::windows || return 1
-  smoke::click_demo_box tab-parts || return 1
+  smoke::demo_page windows || return 1
   deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
   smoke::desktop_matches demo-parts "$(smoke::left "${deadline}")"
 }
 
-# R12, R65: `Show Dialog` opens a dialog, and a click on the `Parts` tab's
-# toolbar leaves it above the demo's window.
+# R12, R65: `Show Dialog` opens a dialog, and a click on the sidebar's
+# `Windows and dialogs` row leaves it above the demo's window.
 step_dialog_above() {
   local deadline
-  smoke::click_demo_box show-dialog || return 1
+  smoke::click_demo_box windows-show-dialog || return 1
   deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
   smoke::await_title "Delete Sample" "$(smoke::left "${deadline}")" || return 1
-  smoke::click_demo_box toolbar || return 1
+  smoke::click_demo_box row-windows || return 1
   deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
   smoke::desktop_matches dialog-above "$(smoke::left "${deadline}")"
 }
 
 # R11, R12, R65: a click on the dialog's title bar gives it the keyboard (the
-# click on the owner's toolbar left it with the owner, R12), then Escape closes
+# click on the owner's sidebar left it with the owner, R12), then Escape closes
 # it; `Show Inspector` opens a panel window, which shows while the demo is
 # focused, goes from the screen when Files is focused and shows again with the
 # demo.
@@ -620,7 +622,7 @@ step_panel_hides() {
   deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
   smoke::await_state "Delete Sample" gone "$(smoke::left "${deadline}")" \
     || return 1
-  smoke::click_demo_box show-inspector || return 1
+  smoke::click_demo_box windows-show-inspector || return 1
   deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
   smoke::await_title Inspector "$(smoke::left "${deadline}")" \
     && smoke::desktop_matches panel-shown "$(smoke::left "${deadline}")" \
@@ -643,9 +645,9 @@ step_demo_undo() {
   qmp::key esc || return 1
   deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
   smoke::await_state Inspector gone "$(smoke::left "${deadline}")" || return 1
-  smoke::click_demo_box tab-basics || return 1
+  smoke::demo_page behavior || return 1
   smoke::windows || return 1
-  read -r x y < <(smoke::demo_middle count) || return 1
+  read -r x y < <(smoke::demo_middle behavior-count) || return 1
   smoke::click_at "${x}" "${y}" || return 1
   deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
   smoke::desktop_matches demo-counted "$(smoke::left "${deadline}")" || return 1
@@ -936,13 +938,14 @@ smoke::no_failure_line() {
 # process, and removes its window, leaving no app, within 5 seconds.
 step_hung_quit() {
   local deadline x y pid
+  smoke::demo_page behavior || return 1
   step_line "${PIDOF}; echo \"demo \$(pidof_ demo)\"; kill -STOP \$(pidof_ demo)" \
     || return 1
   pid="$(sed -En 's/^demo ([0-9]+)$/\1/p' <<<"${SESSION_OUT}")"
   [[ -n "${pid}" ]] || return 1
   # A press on Count gives the stopped app an event no one answers.
   smoke::windows || return 1
-  read -r x y < <(smoke::demo_middle count) || return 1
+  read -r x y < <(smoke::demo_middle behavior-count) || return 1
   smoke::click_at "${x}" "${y}" || return 1
   smoke::await_state "Toolkit Demo" not-responding "${DESKTOP_MARK_SECONDS}" \
     || return 1

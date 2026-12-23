@@ -1141,6 +1141,18 @@ cases are drawn by `test_demo_references`.
 
 ### Smoke test
 
+Now: toolkit-showcase R44 (Smoke test): every demo row acts on its widget
+on the page that holds it, first clicking that page's row in the sidebar
+when another page is shown (`demo shown` shows Behavior, `demo typing` the
+Text page, `demo bar drag`, `demo bar page` and `demo scroll` the
+Collections page, `demo animates` the Controls page at its Progress bar
+section); `demo resize` leaves the window 800 × 540 units; `demo frozen`
+stops the demo on Behavior for `frozen-pressed` and `frozen-marked`, then,
+after continuing it, on Text for `frozen-typed` and on Collections for
+`frozen-scrolled`; three rows follow `demo undo`: `demo sidebar`, `demo
+search` and `demo overlay`. The demo's references are retaken, with
+`demo-boxes.txt`.
+
 Now: toolkit-parts R65 (Smoke test): the demo's references are retaken below
 the tab strip, and four rows follow `app about`: `demo parts`, `dialog above`,
 `panel hides` and `demo undo`.
