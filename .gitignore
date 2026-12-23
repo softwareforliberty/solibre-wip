@@ -11,5 +11,10 @@ __pycache__/
 .coverage
 mutants/
 
+# Coverage output that test runs write into the checkout.
+*.gcov
+*.gcda
+*.gcno
+
 # Agent sessions' worktrees: copies of this tree that the clone check must not read.
 /.claude/worktrees/
