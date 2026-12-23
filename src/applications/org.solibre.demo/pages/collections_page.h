@@ -10,7 +10,8 @@
 namespace solibre::demo {
 
 /// The Collections page: List, Grid and Scroll view, each a section.
-[[nodiscard]] Result<BuiltPage> BuildCollectionsPage(PageHost &host);
+[[nodiscard]] Result<BuiltPage> BuildCollectionsPage(const PageSpec &spec,
+                                                     PageHost &host);
 
 }  // namespace solibre::demo
 

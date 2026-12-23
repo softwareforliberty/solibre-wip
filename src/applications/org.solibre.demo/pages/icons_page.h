@@ -10,7 +10,8 @@
 namespace solibre::demo {
 
 /// The Icons & images page: App icon, Icon tile and Image, each a section.
-[[nodiscard]] Result<BuiltPage> BuildIconsPage(PageHost &host);
+[[nodiscard]] Result<BuiltPage> BuildIconsPage(const PageSpec &spec,
+                                               PageHost &host);
 
 }  // namespace solibre::demo
 

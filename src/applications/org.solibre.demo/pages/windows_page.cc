@@ -18,6 +18,7 @@
 #include <solibre/toolkit/window.h>
 
 #include "core/demo_state.h"
+#include "core/pages.h"
 #include "demo_result.h"
 #include "pages/page_host.h"
 #include "pages/section.h"
@@ -241,7 +242,7 @@ Result<std::pair<Label *, Label *>> AddChooser(
 // The sections that are one button which opens a window.
 Result<void> AddInspectorSection(PageBuilder &page,
                                  const std::shared_ptr<WindowOpener> &opener) {
-  return InSection(page, "Inspector", [&opener](Column &section) {
+  return InSection(page, [&opener](Column &section) {
     return AddOpenButton(section, "Show Inspector",
                          [opener] { opener->ShowInspector(); });
   });
@@ -249,7 +250,7 @@ Result<void> AddInspectorSection(PageBuilder &page,
 
 Result<void> AddOptionsSection(PageBuilder &page,
                                const std::shared_ptr<WindowOpener> &opener) {
-  return InSection(page, "Options window", [&opener](Column &section) {
+  return InSection(page, [&opener](Column &section) {
     return AddOpenButton(section, "Show Options Window",
                          [opener] { opener->ShowOptions(); });
   });
@@ -257,7 +258,7 @@ Result<void> AddOptionsSection(PageBuilder &page,
 
 Result<void> AddMessageSection(PageBuilder &page,
                                const std::shared_ptr<WindowOpener> &opener) {
-  return InSection(page, "Message dialog", [&opener](Column &section) {
+  return InSection(page, [&opener](Column &section) {
     return AddOpenButton(section, "Show Message",
                          [opener] { opener->ShowMessage(); });
   });
@@ -265,7 +266,7 @@ Result<void> AddMessageSection(PageBuilder &page,
 
 Result<void> AddAboutSection(PageBuilder &page,
                              const std::shared_ptr<PageHost> &host) {
-  return InSection(page, "About window", [&host](Column &section) {
+  return InSection(page, [&host](Column &section) {
     toolkit::Application *const application = &host->App();
     return AddOpenButton(section, "Show About", [application] {
       toolkit::Ignore(application->ShowAbout());
@@ -275,9 +276,10 @@ Result<void> AddAboutSection(PageBuilder &page,
 
 }  // namespace
 
-Result<BuiltPage> BuildWindowsPage(const std::shared_ptr<PageHost> &host,
+Result<BuiltPage> BuildWindowsPage(const PageSpec &spec,
+                                   const std::shared_ptr<PageHost> &host,
                                    toolkit::FileChoosers &choosers) {
-  auto page = PageBuilder::Make("Windows & dialogs");
+  auto page = PageBuilder::Make(spec);
   if (!page) {
     return std::unexpected(page.error());
   }
@@ -286,7 +288,7 @@ Result<BuiltPage> BuildWindowsPage(const std::shared_ptr<PageHost> &host,
   std::pair<Label *, Label *> files{nullptr, nullptr};
   if (const auto built = All(
           {AddInspectorSection(*page, opener), AddOptionsSection(*page, opener),
-           InSection(*page, "Prompt dialog",
+           InSection(*page,
                      [&](Column &section) -> Result<void> {
                        const auto caption = AddPrompt(opener, section);
                        if (!caption) {
@@ -296,7 +298,7 @@ Result<BuiltPage> BuildWindowsPage(const std::shared_ptr<PageHost> &host,
                        return {};
                      }),
            AddMessageSection(*page, opener),
-           InSection(*page, "File chooser",
+           InSection(*page,
                      [&](Column &section) -> Result<void> {
                        const auto captions = AddChooser(opener, section);
                        if (!captions) {

@@ -4,6 +4,7 @@
 #ifndef SOLIBRE_DEMO_PAGES_SECTION_H_
 #define SOLIBRE_DEMO_PAGES_SECTION_H_
 
+#include <cstddef>
 #include <functional>
 #include <memory>
 #include <string>
@@ -16,6 +17,7 @@
 #include <solibre/toolkit/scroll_view.h>
 #include <solibre/toolkit/widget.h>
 
+#include "core/pages.h"
 #include "demo_result.h"
 
 namespace solibre::demo {
@@ -33,15 +35,17 @@ struct BuiltPage {
 /// A page under construction.
 class PageBuilder {
  public:
-  /// A page of the title `title` in `font.title` and `text.title`: the scroll
-  /// view of a column padded 24, with a gap of 16 and a fill of `card.fill`.
-  [[nodiscard]] static Result<PageBuilder> Make(const std::string &title);
+  /// A page of the title of `spec` in `font.title` and `text.title`: the
+  /// scroll view of a column padded 24, with a gap of 16 and a fill of
+  /// `card.fill`. `spec` outlives the builder, which takes each section's
+  /// title from it, in order.
+  [[nodiscard]] static Result<PageBuilder> Make(const PageSpec &spec);
 
-  /// Adds a section to the page: a separator unless it is the first, its
-  /// heading `title` in `font.heading`, and gives the column its examples go
-  /// in, 8 apart and stretched.
-  [[nodiscard]] Result<std::reference_wrapper<toolkit::Column>> Section(
-      const std::string &title);
+  /// Adds the next section of the spec to the page: a separator unless it is
+  /// the first, its heading in `font.heading`, and gives the column its
+  /// examples go in, 8 apart and stretched. `Error::kOutOfRange` when the
+  /// spec has no more sections.
+  [[nodiscard]] Result<std::reference_wrapper<toolkit::Column>> Section();
 
   /// The page, as built.
   [[nodiscard]] BuiltPage Finish() { return std::move(page_); }
@@ -50,21 +54,28 @@ class PageBuilder {
   PageBuilder() = default;
 
   BuiltPage page_;
+  const PageSpec *spec_ = nullptr;
   toolkit::Column *column_ = nullptr;
-  bool first_ = true;
+  // The sections added so far, which is the place of the next in the spec.
+  std::size_t added_ = 0;
 };
 
-/// Adds the section `title` to `page`, and fills it with `fill`, which takes
-/// the section's column and gives `Result<void>`.
+/// Adds the next section to `page`, and fills it with `fill`, which takes the
+/// section's column and gives `Result<void>`.
 template <typename Fill>
-[[nodiscard]] Result<void> InSection(PageBuilder &page,
-                                     const std::string &title, Fill fill) {
-  const auto section = page.Section(title);
+[[nodiscard]] Result<void> InSection(PageBuilder &page, Fill fill) {
+  const auto section = page.Section();
   if (!section) {
     return std::unexpected(section.error());
   }
   return fill(section->get());
 }
+
+/// The page `spec` names: its scroll view and title, then `fill`, which adds
+/// the sections to the builder it is given.
+[[nodiscard]] Result<BuiltPage> BuildSections(
+    const PageSpec &spec,
+    const std::function<Result<void>(PageBuilder &)> &fill);
 
 /// Adds to `section` a line of widgets that are variants of one thing, which
 /// may shrink: a row, gap 8, its children centered.

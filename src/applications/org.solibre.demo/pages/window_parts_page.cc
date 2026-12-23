@@ -25,6 +25,7 @@
 // jscpd:ignore-end
 
 #include "core/demo_state.h"
+#include "core/pages.h"
 #include "demo_result.h"
 #include "pages/page_host.h"
 #include "pages/section.h"
@@ -190,27 +191,18 @@ Result<void> AddSidebar(const std::shared_ptr<PageHost> &host,
 
 }  // namespace
 
-Result<BuiltPage> BuildWindowPartsPage(const std::shared_ptr<PageHost> &host) {
-  auto page = PageBuilder::Make("Window parts");
-  if (!page) {
-    return std::unexpected(page.error());
-  }
-  if (const auto built =
-          All({InSection(*page, "Toolbar and status bar",
-                         [&host](Column &section) {
-                           return AddBars(*host, section);
-                         }),
-               InSection(*page, "Breadcrumb bar", AddBreadcrumbs),
-               InSection(*page, "Menu bar", AddMenuBar),
-               InSection(*page, "Tab view", AddTabs),
-               InSection(*page, "Sidebar",
-                         [&host](Column &section) {
-                           return AddSidebar(host, section);
-                         })});
-      !built) {
-    return std::unexpected(built.error());
-  }
-  return page->Finish();
+Result<BuiltPage> BuildWindowPartsPage(const PageSpec &spec,
+                                       const std::shared_ptr<PageHost> &host) {
+  return BuildSections(spec, [&host](PageBuilder &page) {
+    return All(
+        {InSection(
+             page,
+             [&host](Column &section) { return AddBars(*host, section); }),
+         InSection(page, AddBreadcrumbs), InSection(page, AddMenuBar),
+         InSection(page, AddTabs), InSection(page, [&host](Column &section) {
+           return AddSidebar(host, section);
+         })});
+  });
 }
 
 }  // namespace solibre::demo

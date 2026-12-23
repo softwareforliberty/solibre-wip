@@ -13,7 +13,8 @@ constexpr const char *kToolkit = "Toolkit";
 // The pages under `Widgets`.
 std::vector<PageSpec> WidgetPages() {
   return {
-      {.title = "Text",
+      {.id = PageId::kText,
+       .title = "Text",
        .icon = "text",
        .header = kWidgets,
        .sections = {{"Label", {"Label"}},
@@ -22,7 +23,8 @@ std::vector<PageSpec> WidgetPages() {
                     {"Digits field", {"TextField"}},
                     {"Search field", {"SearchField"}},
                     {"Text area", {"TextArea"}}}},
-      {.title = "Controls",
+      {.id = PageId::kControls,
+       .title = "Controls",
        .icon = "controls",
        .header = kWidgets,
        .sections = {{"Button", {"Button"}},
@@ -33,13 +35,15 @@ std::vector<PageSpec> WidgetPages() {
                     {"Pop-up menu", {"PopUpMenu"}},
                     {"Progress bar", {"ProgressBar"}},
                     {"Tooltip", {"Tooltip"}}}},
-      {.title = "Collections",
+      {.id = PageId::kCollections,
+       .title = "Collections",
        .icon = "collections",
        .header = kWidgets,
        .sections = {{"List", {"List"}},
                     {"Grid", {"Grid"}},
                     {"Scroll view", {"ScrollView"}}}},
-      {.title = "Icons & images",
+      {.id = PageId::kIcons,
+       .title = "Icons & images",
        .icon = "icons",
        .header = kWidgets,
        .sections = {{"App icon", {"AppIcon"}},
@@ -51,7 +55,8 @@ std::vector<PageSpec> WidgetPages() {
 // The pages under `Structure`.
 std::vector<PageSpec> StructurePages() {
   return {
-      {.title = "Layout",
+      {.id = PageId::kLayout,
+       .title = "Layout",
        .icon = "layout",
        .header = kStructure,
        .sections = {{"Row", {"Row"}},
@@ -62,7 +67,8 @@ std::vector<PageSpec> StructurePages() {
                     {"Gap", {}},
                     {"Align", {}},
                     {"Grow and shrink", {}}}},
-      {.title = "Window parts",
+      {.id = PageId::kWindowParts,
+       .title = "Window parts",
        .icon = "window-parts",
        .header = kStructure,
        .sections = {{"Toolbar and status bar", {"Toolbar", "StatusBar"}},
@@ -72,7 +78,8 @@ std::vector<PageSpec> StructurePages() {
                     {"Sidebar",
                      {"SplitView", "PageStack", "SidebarList",
                       "StackSidebar"}}}},
-      {.title = "Windows & dialogs",
+      {.id = PageId::kWindows,
+       .title = "Windows & dialogs",
        .icon = "windows",
        .header = kStructure,
        .sections = {{"Inspector", {"Inspector"}},
@@ -87,7 +94,8 @@ std::vector<PageSpec> StructurePages() {
 // The pages under `Toolkit`.
 std::vector<PageSpec> ToolkitPages() {
   return {
-      {.title = "Behavior",
+      {.id = PageId::kBehavior,
+       .title = "Behavior",
        .icon = "behavior",
        .header = kToolkit,
        .sections = {{"Freeze", {}}, {"Count", {"UndoStack"}}, {"Reflow", {}}}},

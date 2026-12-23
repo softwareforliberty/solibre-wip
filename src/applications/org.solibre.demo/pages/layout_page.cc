@@ -19,6 +19,7 @@
 #include <solibre/toolkit/window.h>
 // jscpd:ignore-end
 
+#include "core/pages.h"
 #include "demo_result.h"
 #include "pages/page_host.h"
 #include "pages/section.h"
@@ -218,26 +219,16 @@ Result<void> AddGrow(Column &section) {
 
 }  // namespace
 
-Result<BuiltPage> BuildLayoutPage(PageHost &host) {
-  auto page = PageBuilder::Make("Layout");
-  if (!page) {
-    return std::unexpected(page.error());
-  }
-  if (const auto built = All({InSection(*page, "Row", AddRow),
-                              InSection(*page, "Column", AddColumn),
-                              InSection(*page, "Box", AddBox),
-                              InSection(*page, "Separator", AddSeparator),
-                              InSection(*page, "Card layout",
-                                        [&host](Column &section) {
-                                          return AddCard(host, section);
-                                        }),
-                              InSection(*page, "Gap", AddGaps),
-                              InSection(*page, "Align", AddAligns),
-                              InSection(*page, "Grow and shrink", AddGrow)});
-      !built) {
-    return std::unexpected(built.error());
-  }
-  return page->Finish();
+Result<BuiltPage> BuildLayoutPage(const PageSpec &spec, PageHost &host) {
+  return BuildSections(spec, [&host](PageBuilder &page) {
+    return All(
+        {InSection(page, AddRow), InSection(page, AddColumn),
+         InSection(page, AddBox), InSection(page, AddSeparator),
+         InSection(page,
+                   [&host](Column &section) { return AddCard(host, section); }),
+         InSection(page, AddGaps), InSection(page, AddAligns),
+         InSection(page, AddGrow)});
+  });
 }
 
 }  // namespace solibre::demo

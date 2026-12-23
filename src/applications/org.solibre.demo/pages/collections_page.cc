@@ -17,6 +17,7 @@
 #include <solibre/toolkit/widget.h>
 // jscpd:ignore-end
 
+#include "core/pages.h"
 #include "demo_result.h"
 #include "pages/page_host.h"
 #include "pages/section.h"
@@ -100,21 +101,14 @@ Result<void> AddScrollView(Column &section) {
 
 }  // namespace
 
-Result<BuiltPage> BuildCollectionsPage(PageHost &host) {
-  auto page = PageBuilder::Make("Collections");
-  if (!page) {
-    return std::unexpected(page.error());
-  }
-  if (const auto built = All({InSection(*page, "List", AddList),
-                              InSection(*page, "Grid",
-                                        [&host](Column &section) {
-                                          return AddGrid(host, section);
-                                        }),
-                              InSection(*page, "Scroll view", AddScrollView)});
-      !built) {
-    return std::unexpected(built.error());
-  }
-  return page->Finish();
+Result<BuiltPage> BuildCollectionsPage(const PageSpec &spec, PageHost &host) {
+  return BuildSections(spec, [&host](PageBuilder &page) {
+    return All(
+        {InSection(page, AddList),
+         InSection(page,
+                   [&host](Column &section) { return AddGrid(host, section); }),
+         InSection(page, AddScrollView)});
+  });
 }
 
 }  // namespace solibre::demo

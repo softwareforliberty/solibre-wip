@@ -16,7 +16,7 @@ namespace solibre::demo {
 /// Tab view and Sidebar, each a section. The Sidebar section's controls act on
 /// the stack sidebar `host` names, once it does.
 [[nodiscard]] Result<BuiltPage> BuildWindowPartsPage(
-    const std::shared_ptr<PageHost> &host);
+    const PageSpec &spec, const std::shared_ptr<PageHost> &host);
 
 }  // namespace solibre::demo
 

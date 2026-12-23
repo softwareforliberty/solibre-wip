@@ -18,6 +18,7 @@
 // jscpd:ignore-end
 
 #include "core/demo_state.h"
+#include "core/pages.h"
 #include "demo_result.h"
 #include "pages/page_host.h"
 #include "pages/section.h"
@@ -154,24 +155,15 @@ Result<void> AddTextArea(PageHost &host, Column &section) {
 
 }  // namespace
 
-Result<BuiltPage> BuildTextPage(PageHost &host) {
-  auto page = PageBuilder::Make("Text");
-  if (!page) {
-    return std::unexpected(page.error());
-  }
-  if (const auto built = All({InSection(*page, "Label", AddLabels),
-                              InSection(*page, "Link", AddLink),
-                              InSection(*page, "Text field", AddTextField),
-                              InSection(*page, "Digits field", AddDigitsField),
-                              InSection(*page, "Search field", AddSearchField),
-                              InSection(*page, "Text area",
-                                        [&host](Column &section) {
-                                          return AddTextArea(host, section);
-                                        })});
-      !built) {
-    return std::unexpected(built.error());
-  }
-  return page->Finish();
+Result<BuiltPage> BuildTextPage(const PageSpec &spec, PageHost &host) {
+  return BuildSections(spec, [&host](PageBuilder &page) {
+    return All({InSection(page, AddLabels), InSection(page, AddLink),
+                InSection(page, AddTextField), InSection(page, AddDigitsField),
+                InSection(page, AddSearchField),
+                InSection(page, [&host](Column &section) {
+                  return AddTextArea(host, section);
+                })});
+  });
 }
 
 }  // namespace solibre::demo

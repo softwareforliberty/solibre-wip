@@ -23,6 +23,7 @@
 // jscpd:ignore-end
 
 #include "core/demo_state.h"
+#include "core/pages.h"
 #include "demo_result.h"
 #include "pages/page_host.h"
 #include "pages/section.h"
@@ -316,32 +317,25 @@ Result<void> AddTooltip(Column &section) {
 
 }  // namespace
 
-Result<BuiltPage> BuildControlsPage(const std::shared_ptr<PageHost> &host) {
-  auto page = PageBuilder::Make("Controls");
-  if (!page) {
-    return std::unexpected(page.error());
-  }
-  if (const auto built = All({InSection(*page, "Button", AddButtons),
-                              InSection(*page, "Switch", AddSwitches),
-                              InSection(*page, "Checkbox",
-                                        [&host](Column &section) {
-                                          return AddCheckboxes(host, section);
-                                        }),
-                              InSection(*page, "Radio group", AddRadioGroups),
-                              InSection(*page, "Select",
-                                        [&host](Column &section) {
-                                          return AddSelects(host, section);
-                                        }),
-                              InSection(*page, "Pop-up menu",
-                                        [&host](Column &section) {
-                                          return AddPopUp(host, section);
-                                        }),
-                              InSection(*page, "Progress bar", AddProgress),
-                              InSection(*page, "Tooltip", AddTooltip)});
-      !built) {
-    return std::unexpected(built.error());
-  }
-  return page->Finish();
+Result<BuiltPage> BuildControlsPage(const PageSpec &spec,
+                                    const std::shared_ptr<PageHost> &host) {
+  return BuildSections(spec, [&host](PageBuilder &page) {
+    return All({InSection(page, AddButtons), InSection(page, AddSwitches),
+                InSection(page,
+                          [&host](Column &section) {
+                            return AddCheckboxes(host, section);
+                          }),
+                InSection(page, AddRadioGroups),
+                InSection(page,
+                          [&host](Column &section) {
+                            return AddSelects(host, section);
+                          }),
+                InSection(page,
+                          [&host](Column &section) {
+                            return AddPopUp(host, section);
+                          }),
+                InSection(page, AddProgress), InSection(page, AddTooltip)});
+  });
 }
 
 }  // namespace solibre::demo

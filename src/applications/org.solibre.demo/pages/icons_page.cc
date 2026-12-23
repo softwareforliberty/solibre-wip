@@ -17,6 +17,7 @@
 #include <solibre/toolkit/switch.h>
 #include <solibre/toolkit/types.h>
 
+#include "core/pages.h"
 #include "demo_result.h"
 #include "pages/page_host.h"
 #include "pages/section.h"
@@ -119,29 +120,21 @@ Result<void> AddImages(PageHost &host, const std::string &bundle,
 
 }  // namespace
 
-Result<BuiltPage> BuildIconsPage(PageHost &host) {
-  auto page = PageBuilder::Make("Icons & images");
-  if (!page) {
-    return std::unexpected(page.error());
-  }
+Result<BuiltPage> BuildIconsPage(const PageSpec &spec, PageHost &host) {
   const std::string bundle = host.App().BundleFolder().value_or("");
-  if (const auto built =
-          All({InSection(*page, "App icon",
-                         [&](Column &section) {
-                           return AddAppIcon(host, bundle, section);
-                         }),
-               InSection(*page, "Icon tile",
-                         [&](Column &section) {
-                           return AddIconTile(host, bundle, section);
-                         }),
-               InSection(*page, "Image",
-                         [&](Column &section) {
-                           return AddImages(host, bundle, section);
-                         })});
-      !built) {
-    return std::unexpected(built.error());
-  }
-  return page->Finish();
+  return BuildSections(spec, [&](PageBuilder &page) {
+    return All({InSection(page,
+                          [&](Column &section) {
+                            return AddAppIcon(host, bundle, section);
+                          }),
+                InSection(page,
+                          [&](Column &section) {
+                            return AddIconTile(host, bundle, section);
+                          }),
+                InSection(page, [&](Column &section) {
+                  return AddImages(host, bundle, section);
+                })});
+  });
 }
 
 }  // namespace solibre::demo

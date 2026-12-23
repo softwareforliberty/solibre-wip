@@ -14,6 +14,7 @@
 // jscpd:ignore-end
 
 #include "core/demo_state.h"
+#include "core/pages.h"
 #include "demo_result.h"
 #include "pages/page_host.h"
 #include "pages/section.h"
@@ -97,24 +98,19 @@ Result<void> AddReflow(Column &section) {
 
 }  // namespace
 
-Result<BuiltPage> BuildBehaviorPage(const std::shared_ptr<PageHost> &host) {
-  auto page = PageBuilder::Make("Behavior");
-  if (!page) {
-    return std::unexpected(page.error());
-  }
-  if (const auto built = All({InSection(*page, "Freeze",
-                                        [&host](Column &section) {
-                                          return AddFreeze(host, section);
-                                        }),
-                              InSection(*page, "Count",
-                                        [&host](Column &section) {
-                                          return AddCount(host, section);
-                                        }),
-                              InSection(*page, "Reflow", AddReflow)});
-      !built) {
-    return std::unexpected(built.error());
-  }
-  return page->Finish();
+Result<BuiltPage> BuildBehaviorPage(const PageSpec &spec,
+                                    const std::shared_ptr<PageHost> &host) {
+  return BuildSections(spec, [&](PageBuilder &page) {
+    return All({InSection(page,
+                          [&host](Column &section) {
+                            return AddFreeze(host, section);
+                          }),
+                InSection(page,
+                          [&host](Column &section) {
+                            return AddCount(host, section);
+                          }),
+                InSection(page, AddReflow)});
+  });
 }
 
 }  // namespace solibre::demo

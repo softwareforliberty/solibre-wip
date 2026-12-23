@@ -74,7 +74,8 @@ class WindowOpener final : public toolkit::ChooserAnswers {
 /// Message dialog, File chooser and About window, each a section. The page
 /// keeps its `opener`, and the window's closing closes the file window.
 [[nodiscard]] Result<BuiltPage> BuildWindowsPage(
-    const std::shared_ptr<PageHost> &host, toolkit::FileChoosers &choosers);
+    const PageSpec &spec, const std::shared_ptr<PageHost> &host,
+    toolkit::FileChoosers &choosers);
 
 }  // namespace solibre::demo
 

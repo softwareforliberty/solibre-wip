@@ -43,28 +43,29 @@ constexpr toolkit::Size kWindowMinimum{360, 480};
 constexpr int kNarrow = 520;
 constexpr int kWide = 720;
 
-// Builds the page at `index` of the table.
-Result<BuiltPage> BuildPage(std::size_t index,
+// Builds the page `spec` names, with the titles the table gives it.
+Result<BuiltPage> BuildPage(const PageSpec &spec,
                             const std::shared_ptr<PageHost> &host,
                             toolkit::FileChoosers &choosers) {
-  switch (index) {
-    case 0:
-      return BuildTextPage(*host);
-    case 1:
-      return BuildControlsPage(host);
-    case 2:
-      return BuildCollectionsPage(*host);
-    case 3:
-      return BuildIconsPage(*host);
-    case 4:
-      return BuildLayoutPage(*host);
-    case 5:
-      return BuildWindowPartsPage(host);
-    case 6:
-      return BuildWindowsPage(host, choosers);
-    default:
-      return BuildBehaviorPage(host);
+  switch (spec.id) {
+    case PageId::kText:
+      return BuildTextPage(spec, *host);
+    case PageId::kControls:
+      return BuildControlsPage(spec, host);
+    case PageId::kCollections:
+      return BuildCollectionsPage(spec, *host);
+    case PageId::kIcons:
+      return BuildIconsPage(spec, *host);
+    case PageId::kLayout:
+      return BuildLayoutPage(spec, *host);
+    case PageId::kWindowParts:
+      return BuildWindowPartsPage(spec, host);
+    case PageId::kWindows:
+      return BuildWindowsPage(spec, host, choosers);
+    case PageId::kBehavior:
+      break;
   }
+  return BuildBehaviorPage(spec, host);
 }
 
 // The sidebar's row for page `index` of the table, with a child row for each
@@ -132,8 +133,8 @@ Result<void> DemoWindow::Build(toolkit::Application &application,
   std::vector<BuiltPage> built;
   std::vector<toolkit::ScrollView *> views;
   built.reserve(table.size());
-  for (std::size_t index = 0; index < table.size(); ++index) {
-    auto page = BuildPage(index, host_, choosers);
+  for (const PageSpec &spec : table) {
+    auto page = BuildPage(spec, host_, choosers);
     if (!page) {
       return std::unexpected(page.error());
     }

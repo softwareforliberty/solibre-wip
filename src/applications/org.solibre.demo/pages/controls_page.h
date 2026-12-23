@@ -15,7 +15,7 @@ namespace solibre::demo {
 /// menu, Progress bar and Tooltip, each a section. `host` is kept by the
 /// callbacks the page sets.
 [[nodiscard]] Result<BuiltPage> BuildControlsPage(
-    const std::shared_ptr<PageHost> &host);
+    const PageSpec &spec, const std::shared_ptr<PageHost> &host);
 
 }  // namespace solibre::demo
 

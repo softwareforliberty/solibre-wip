@@ -14,7 +14,7 @@ namespace solibre::demo {
 /// The Behavior page: Freeze, Count and Reflow, each a section. The count's
 /// steps join the window's undo stack.
 [[nodiscard]] Result<BuiltPage> BuildBehaviorPage(
-    const std::shared_ptr<PageHost> &host);
+    const PageSpec &spec, const std::shared_ptr<PageHost> &host);
 
 }  // namespace solibre::demo
 

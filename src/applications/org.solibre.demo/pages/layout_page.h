@@ -12,7 +12,8 @@ namespace solibre::demo {
 
 /// The Layout page: Row, Column, Box, Separator, Card layout, Gap, Align, and
 /// Grow and shrink, each a section.
-[[nodiscard]] Result<BuiltPage> BuildLayoutPage(PageHost &host);
+[[nodiscard]] Result<BuiltPage> BuildLayoutPage(const PageSpec &spec,
+                                                PageHost &host);
 
 }  // namespace solibre::demo
 

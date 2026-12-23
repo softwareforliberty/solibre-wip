@@ -17,6 +17,7 @@
 #include <solibre/toolkit/types.h>
 // jscpd:ignore-end
 
+#include "core/pages.h"
 #include "demo_result.h"
 
 // The numbers are the spec's: R29's page and R33's lines, in logical units.
@@ -42,11 +43,12 @@ constexpr int kLineGap = 8;
 
 }  // namespace
 
-Result<PageBuilder> PageBuilder::Make(const std::string &title) {
+Result<PageBuilder> PageBuilder::Make(const PageSpec &spec) {
   PageBuilder builder;
+  builder.spec_ = &spec;
   auto view = std::make_unique<toolkit::ScrollView>();
   const auto column = view->SetContent(std::make_unique<Column>());
-  auto heading = Label::Styled(title, "font.title", "text.title");
+  auto heading = Label::Styled(spec.title, "font.title", "text.title");
   if (!column) {
     return std::unexpected(column.error());
   }
@@ -69,15 +71,31 @@ Result<PageBuilder> PageBuilder::Make(const std::string &title) {
   return builder;
 }
 
-Result<std::reference_wrapper<Column>> PageBuilder::Section(
-    const std::string &title) {
-  if (!first_) {
+Result<BuiltPage> BuildSections(
+    const PageSpec &spec,
+    const std::function<Result<void>(PageBuilder &)> &fill) {
+  auto page = PageBuilder::Make(spec);
+  if (!page) {
+    return std::unexpected(page.error());
+  }
+  if (const auto built = fill(*page); !built) {
+    return std::unexpected(built.error());
+  }
+  return page->Finish();
+}
+
+Result<std::reference_wrapper<Column>> PageBuilder::Section() {
+  if (added_ >= spec_->sections.size()) {
+    return std::unexpected(toolkit::Error::kOutOfRange);
+  }
+  if (added_ > 0) {
     if (const auto rule = column_->Add(std::make_unique<toolkit::Separator>());
         !rule) {
       return std::unexpected(rule.error());
     }
   }
-  auto heading = Label::Styled(title, "font.heading", "text.title");
+  auto heading = Label::Styled(spec_->sections.at(added_).title, "font.heading",
+                               "text.title");
   if (!heading) {
     return std::unexpected(heading.error());
   }
@@ -91,7 +109,7 @@ Result<std::reference_wrapper<Column>> PageBuilder::Section(
       !set) {
     return std::unexpected(set.error());
   }
-  first_ = false;
+  ++added_;
   page_.targets.push_back(&shown->get());
   return *body;
 }
