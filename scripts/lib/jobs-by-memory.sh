@@ -29,10 +29,17 @@
 #
 # Usage: jobs-by-memory.sh <kind>
 #
-# The kinds, and the peak in MB each job is counted at: tidy (clang-tidy,
-# 1500), compile (clang++ or gcc with the linker, 1900), test (a test program,
-# under the sanitizers, 400), mutation (one program's mutation step: its
-# build, then four Mull workers each running the program, 2500).
+# The kinds, and the peak in MB each job is counted at: tidy (one slot of
+# c++ lint, 1100: a clang-tidy of a source outside the render tests, which
+# peaked at 1030, holds one, and one of a render test, which peaked at 1821,
+# holds two, W93), compile (one slot of a make build, 1250: a compile outside
+# the render sources, which peaked at 1046, holds one, and one of a render
+# source, which peaked at 2475, holds two, through the Makefile's
+# compile_slot, W93), test (a test program, under the sanitizers, 400),
+# mutation (one program's mutation step: its build, then four Mull workers
+# each running the program, 2500). A clang-tidy already running is counted
+# at 2000 less what it holds, and a clang or cc1 at 2500, as either may be a
+# render source's.
 # With JOBS_AFTER_OOM set, as scripts/lib/again-if-killed-for-memory.sh sets
 # it for a second try, a compile or clang-tidy pool gets one job.
 # JOBS_RESERVE_MB (default 1024) is kept free for the run's own shells, make
@@ -44,12 +51,15 @@
 set -eu
 
 readonly USAGE='usage: jobs-by-memory.sh tidy|compile|test|mutation'
+# What a running clang-tidy and a running compile may grow to: a render
+# source's peak (W93).
+readonly RUNNING_TIDY_PEAK_MB=2000 RUNNING_COMPILE_PEAK_MB=2500
 
 # Prints the peak in MB of one job of the kind given.
 peak_of() {
   case "$1" in
-    tidy) echo 1500 ;;
-    compile) echo 1900 ;;
+    tidy) echo 1100 ;;
+    compile) echo 1250 ;;
     test) echo 400 ;;
     mutation) echo 2500 ;;
     *)
@@ -71,7 +81,8 @@ available_mb() {
 growth_mb() {
   for status in "${PROC:-/proc}"/[0-9]*/status; do
     cat -- "${status}" 2>/dev/null || true
-  done | awk -v tidy="$(peak_of tidy)" -v compile="$(peak_of compile)" '
+  done | awk -v tidy="${RUNNING_TIDY_PEAK_MB}" \
+    -v compile="${RUNNING_COMPILE_PEAK_MB}" '
     $1 == "Name:" { name = $2; next }
     $1 == "VmRSS:" {
       peak = 0

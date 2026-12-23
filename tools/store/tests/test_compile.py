@@ -27,9 +27,13 @@ class Unit:
         self.key_file = self.work / "worker.key"
         self.deps = self.work / "worker.d"
 
-    def command(self, *flags: str, key_text: str | None = None) -> list[str]:
+    def command(
+        self, *flags: str, key_text: str | None = None, wrap: Sequence[str] = ()
+    ) -> list[str]:
         """Return the arguments of one `compile` run."""
         extra = [] if key_text is None else ["--key-text", key_text]
+        for word in wrap:
+            extra += ["--wrap", word]
         return [
             "--store",
             str(self.store),
@@ -48,8 +52,10 @@ class Unit:
             str(self.source),
         ]
 
-    def compile(self, *flags: str, key_text: str | None = None) -> int:
-        return main(self.command(*flags, key_text=key_text))
+    def compile(
+        self, *flags: str, key_text: str | None = None, wrap: Sequence[str] = ()
+    ) -> int:
+        return main(self.command(*flags, key_text=key_text, wrap=wrap))
 
     def compiles(self) -> int:
         if not self.log.exists():
@@ -82,6 +88,39 @@ def test_a_miss_prints_the_compile_command(
 
     printed = capsys.readouterr().out.splitlines()
     assert printed == [f"{unit.compiler} -O2 -c -o worker.o {unit.source}"]
+
+
+def _wrapper(tmp_path: Path) -> tuple[Path, Path]:
+    """Return a wrapper that logs each run, then runs its command, and its log."""
+    log = tmp_path / "wrapper.log"
+    wrapper = tmp_path / "wrapper"
+    wrapper.write_text(f'#!/bin/sh\necho "$1" >> {log}\nshift\nexec "$@"\n')
+    wrapper.chmod(0o755)
+    return wrapper, log
+
+
+def test_a_wrapped_miss_compiles_through_the_wrapper_under_the_same_key(
+    unit: Unit, tmp_path: Path
+) -> None:
+    wrapper, log = _wrapper(tmp_path)
+
+    assert unit.compile("-O2", wrap=[str(wrapper), "slot"]) == 0
+    wrapped_key = unit.key()
+    assert unit.compile("-O2") == 0
+
+    assert log.read_text(encoding="utf-8") == "slot\n"
+    assert unit.compiles() == 1
+    assert unit.key() == wrapped_key
+
+
+def test_a_wrapped_hit_never_runs_the_wrapper(unit: Unit, tmp_path: Path) -> None:
+    wrapper, log = _wrapper(tmp_path)
+    unit.compile("-O2")
+
+    assert unit.compile("-O2", wrap=[str(wrapper), "slot"]) == 0
+
+    assert not log.exists()
+    assert unit.compiles() == 1
 
 
 def test_a_hit_compiles_nothing_and_prints_nothing(

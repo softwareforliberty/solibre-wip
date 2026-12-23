@@ -31,7 +31,7 @@ from tools.store.records import (
     text_key,
     todo,
 )
-from tools.store.units import compile_unit, object_files
+from tools.store.units import CompileOptions, compile_unit, object_files
 from tools.store.vendor import fill, missing, prune
 
 _USAGE = "usage: --store <dir> <command>"
@@ -92,7 +92,7 @@ _INPUTS_USAGE = "usage: inputs --image <id> --root <dir> -- <command>"
 _NO_INPUTS_KEY = 3
 _COMPILE_USAGE = (
     "usage: compile --unit <file>.key --deps <file> [--key-text <text>]...\n"
-    "       [--image <id> --root <dir> | --lazy] -- <command>"
+    "       [--image <id> --root <dir> | --lazy] [--wrap <word>]... -- <command>"
 )
 
 
@@ -157,10 +157,13 @@ def _compile(store: Path, args: Sequence[str]) -> int:
             unit,
             deps,
             parsed.command,
-            key_text=parsed.all("--key-text"),
-            image=images[0] if images else None,
-            root=Path(roots[0]) if roots else None,
-            lazy="--lazy" in parsed.switches,
+            CompileOptions(
+                key_text=parsed.all("--key-text"),
+                image=images[0] if images else None,
+                root=Path(roots[0]) if roots else None,
+                lazy="--lazy" in parsed.switches,
+                wrap=parsed.all("--wrap"),
+            ),
         )
     )
 

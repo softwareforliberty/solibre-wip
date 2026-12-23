@@ -1357,7 +1357,18 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # link to its entry. A rule that builds from one depends on its key file,
     # never on the link (design Approach 2). The compile and link commands
     # follow these words, and $@ is the key file.
-    unit_compile = $(STORE_TOOL) compile --unit $@ --deps $(@:.key=.d) --
+    unit_compile = $(STORE_TOOL) compile --unit $@ --deps $(@:.key=.d) \
+        $(call compile_slot,$<) --
+    # A compile that runs, not one the store already holds nor its key's
+    # preprocessing, waits for job slots of 1100 MB, as many as make's -j,
+    # which scripts/lib/jobs-by-memory.sh counts from the free memory: one of
+    # a render source, which peaks at up to 2.5 GB, holds two (W93). Without a
+    # job count, make runs one job at a time and needs no slots.
+    # $(call compile_slot,<source>)
+    compile_jobs = $(patsubst -j%,%,$(filter-out -j,$(filter -j%,$(MAKEFLAGS))))
+    compile_slot = $(if $(compile_jobs),$(addprefix --wrap ,sh \
+        $(CURDIR)/scripts/lib/run-in-a-job-slot.sh $(CURDIR)/$(OBJ)/.compile-slots \
+        $(compile_jobs) --weight $(if $(findstring /render/,$(1)),2,1)))
     program_link = $(STORE_TOOL) link --program $(1) --exe $(2) $(3) --
 
     # A run uses every entry its goals depend on, even when make rebuilds
@@ -1458,7 +1469,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     lazy_option = $(if $(STORE_LAZY),--lazy)
     unit_record_options = $(if $(UNIT_RECORDS_IMAGE),--image '$(UNIT_RECORDS_IMAGE)' --root $(CURDIR))
     $(ALL_UNITS): $(TEST_OBJ)/%.key: $$(call unit_prereqs,$$*) | $(UNIT_ORDER_DEPS)
-	@$(STORE_TOOL) compile --unit $@ --deps $(@:.key=.d) $(if $(call unit_key_text,$<),--key-text '$(call unit_key_text,$<)') $(unit_record_options) $(lazy_option) -- $(call test_unit_command,$(call unit_kind,$*),$<,$@)
+	@$(STORE_TOOL) compile --unit $@ --deps $(@:.key=.d) $(if $(call unit_key_text,$<),--key-text '$(call unit_key_text,$<)') $(unit_record_options) $(lazy_option) $(call compile_slot,$<) -- $(call test_unit_command,$(call unit_kind,$*),$<,$@)
 
     PROGRAM_KEYS := $(addsuffix .key,$(addprefix $(TEST_OBJ)/,$(ALL_TEST_PROGRAMS)))
     $(PROGRAM_KEYS): $(TEST_OBJ)/%.key: $$(call test_units,$$*) $(TEST_OBJ)/%.link

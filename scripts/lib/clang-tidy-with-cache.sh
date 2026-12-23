@@ -129,12 +129,18 @@ main() {
     fi
   fi
   status=0
-  # Only clang-tidy itself, which takes up to 1.5 GB, waits for one of the
-  # TIDY_JOBS slots, when TIDY_SLOTS names them; the key above, which
-  # preprocesses alone, runs as soon as the pool starts it (W85).
+  # Only clang-tidy itself waits for the TIDY_JOBS slots, when TIDY_SLOTS
+  # names them; the key above, which preprocesses alone, runs as soon as the
+  # pool starts it (W85). A slot holds a clang-tidy of up to 1.1 GB; one of a
+  # render test, which peaks at up to 1.8 GB, holds two (W93).
   set -- "${CLANG_TIDY}" --quiet "${source_file}" -- "$@"
   if [ -n "${TIDY_SLOTS:-}" ]; then
-    set -- sh "${0%/*}/run-in-a-job-slot.sh" "${TIDY_SLOTS}" "${TIDY_JOBS:-1}" "$@"
+    case "${source_file}" in
+      */render/*) weight=2 ;;
+      *) weight=1 ;;
+    esac
+    set -- sh "${0%/*}/run-in-a-job-slot.sh" "${TIDY_SLOTS}" \
+      "${TIDY_JOBS:-1}" --weight "${weight}" "$@"
   fi
   output="$("$@")" || status=$?
   if [ -n "${output}" ]; then

@@ -8,6 +8,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Sequence
+from dataclasses import dataclass
 from pathlib import Path
 
 from tools.store import entries, unit_records
@@ -73,14 +74,15 @@ def _preprocess(
 
 
 def _compile_into_stage(
-    store: Path, key: str, compiler: str, args: Sequence[str], command: Sequence[str]
+    store: Path, key: str, command: Sequence[str], wrap: Sequence[str]
 ) -> int:
     """Compile in a stage of its own and publish the object it makes."""
+    compiler, args = command[0], command[1:]
     with entries.staged(store, "compile") as stage:
         print(" ".join(command), flush=True)
         output = stage / f"{key}.o"
         done = subprocess.run(  # noqa: S603 - the compiler is the caller's own
-            [compiler, *without_outputs(args), "-o", str(output)], check=False
+            [*wrap, compiler, *without_outputs(args), "-o", str(output)], check=False
         )
         if done.returncode == 0:
             entries.publish(store, OBJECTS, key, stage)
@@ -258,13 +260,14 @@ def _publish_unit(unit: Path, key: str, store: Path, *, lazy: bool = False) -> N
     write_key_file(unit, key, entry, lazy=lazy)
 
 
-def _ensure_object(store: Path, key: str, command: Sequence[str]) -> int:
+def _ensure_object(
+    store: Path, key: str, command: Sequence[str], wrap: Sequence[str]
+) -> int:
     """Compile the unit into the store unless it has the object; mark it used."""
-    compiler, args = command[0], command[1:]
     if entries.find(store, OBJECTS, key) is None:
         with entries.locked(store, f"compile-{key}"):
             if entries.find(store, OBJECTS, key) is None:
-                status = _compile_into_stage(store, key, compiler, args, command)
+                status = _compile_into_stage(store, key, command, wrap)
                 if status != 0:
                     return status
     entries.use(store, key)
@@ -279,6 +282,7 @@ def _compile_recorded(
     key_text: Sequence[str],
     image: str,
     root: Path,
+    wrap: Sequence[str],
 ) -> int:
     """Compile a unit, finding its object by its records when it has them."""
     compiler, args = command[0], command[1:]
@@ -309,7 +313,7 @@ def _compile_recorded(
             return done.returncode
         preprocessed = done.stdout
     key = _unit_key(compiler, args, key_text, preprocessed)
-    status = _ensure_object(store, key, command)
+    status = _ensure_object(store, key, command, wrap)
     if status != 0:
         return status
     _publish_unit(unit, key, store)
@@ -401,16 +405,34 @@ def _key_by_preprocessing(
     return key
 
 
+@dataclass(frozen=True)
+class CompileOptions:
+    """How one compile runs, besides its unit and command.
+
+    Attributes:
+        key_text: Further text the object's key covers, such as what
+            decides how a compiler plugin works.
+        image: The id of the image the compile runs in, for record mode.
+        root: The checkout's root, for record mode.
+        lazy: Whether to leave a missing object unbuilt.
+        wrap: A command the compile runs under, such as one that waits for
+            a job slot (W93). Neither the key nor the preprocessing runs
+            under it, and the key does not cover it.
+    """
+
+    key_text: Sequence[str] = ()
+    image: str | None = None
+    root: Path | None = None
+    lazy: bool = False
+    wrap: Sequence[str] = ()
+
+
 def compile_unit(
     store: Path,
     unit: Path,
     deps: Path,
     command: Sequence[str],
-    *,
-    key_text: Sequence[str] = (),
-    image: str | None = None,
-    root: Path | None = None,
-    lazy: bool = False,
+    options: CompileOptions = CompileOptions(),  # noqa: B008 - frozen, shared safely
 ) -> int:
     """Compile a source unless the store already has its object.
 
@@ -425,11 +447,7 @@ def compile_unit(
         unit: The unit's key file, ending in ``.key``.
         deps: Where the header list goes.
         command: The compiler and its arguments, as make would run them.
-        key_text: Further text the object's key covers, such as what decides
-            how a compiler plugin works.
-        image: The id of the image the compile runs in, for record mode.
-        root: The checkout's root, for record mode.
-        lazy: Whether to leave a missing object unbuilt.
+        options: The key text, record mode, laziness and wrapper.
 
     Returns:
         0 on success, else the status of the compiler that failed.
@@ -440,18 +458,25 @@ def compile_unit(
             is in record mode.
         CommandNotFoundError: If the compiler cannot be run.
     """
-    _check_compile_options(unit, command, image, root, lazy=lazy)
+    image, root, key_text = options.image, options.root, options.key_text
+    _check_compile_options(unit, command, image, root, lazy=options.lazy)
     if image is not None and root is not None:
-        return _compile_recorded(store, unit, deps, command, key_text, image, root)
+        return _compile_recorded(
+            store, unit, deps, command, key_text, image, root, options.wrap
+        )
     compiler, args = command[0], command[1:]
-    key = None if lazy else _claimed_key(unit, deps, compiler, args, key_text)
+    key = None
+    if not options.lazy:
+        key = _claimed_key(unit, deps, compiler, args, key_text)
     _claim_of(unit).unlink(missing_ok=True)
     if key is None:
-        found = _key_by_preprocessing(store, unit, deps, command, key_text, lazy=lazy)
+        found = _key_by_preprocessing(
+            store, unit, deps, command, key_text, lazy=options.lazy
+        )
         if isinstance(found, int):
             return found
         key = found
-    status = _ensure_object(store, key, command)
+    status = _ensure_object(store, key, command, options.wrap)
     if status != 0:
         return status
     _publish_unit(unit, key, store)
