@@ -65,7 +65,7 @@ check() {
 # background, at most RULE_JOBS at once, beside the checks after it, the
 # tests included.
 host_check() {
-  runs_check "$1" || return 0
+  runs_check "$1" rule || return 0
   wait_for_rule_slot
   start_background "$@"
   rule_pids+=("$!")

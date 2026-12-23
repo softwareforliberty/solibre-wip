@@ -92,12 +92,14 @@ source_files() {
 # a commit that touches none of them, so they must hold every file the step
 # reads, its own scripts and configs included (the Dockerfile stands for the
 # image). A run of every check (--all, the audit) or of one (--only) touches
-# them all. Arguments: the patterns.
+# them all; `--only quick` runs its checks over the change, as a commit does
+# (W91). Arguments: the patterns.
 # Globals:
 #   GATE_MODE, ONLY_CHECK
 change_touches() {
   local file touched=1
-  [[ "${GATE_MODE}" != all && -z "${ONLY_CHECK}" ]] || return 0
+  [[ "${GATE_MODE}" != all &&
+    (-z "${ONLY_CHECK}" || "${ONLY_CHECK}" == quick) ]] || return 0
   # Reads the whole list, so changed_files' pipe never breaks.
   while IFS= read -r file; do
     ! path_matches "${file}" "$@" || touched=0

@@ -12,6 +12,15 @@
 #
 # Guides: languages/BASH
 
+# The checks `--only quick` runs, with every boundary rule (host_check): those
+# that take seconds, each over the change as the commit's gate runs it, so an
+# agent that may not run --static, as vibes' builder may not, finds what they
+# find before it commits rather than minutes into the gate (W91).
+readonly QUICK_CHECKS=('breaches apply' 'duplication' 'c complexity'
+  'python complexity' 'c format' 'c++ format' 'shell format' 'python format'
+  'toml format' 'dockerfile format' 'make lint' 'yaml lint' 'toml lint'
+  'step imports' 'sandbox imports')
+
 # Sets the run's mode and the check named from the arguments, or prints the
 # usage and fails with status 2. The forms are none, --all, --static,
 # --only <name>, and --all and --only <name> in either order (R5): --only
@@ -71,20 +80,33 @@ read_mode_usage() {
   return 2
 }
 
-# Succeeds when no --only was given or it names the check: the guard of the
-# work only that check needs. It marks nothing as run.
+# Succeeds when no --only was given or it names the check, or it is
+# `--only quick` and the check is one of QUICK_CHECKS or a boundary rule: the
+# guard of the work only that check needs. It marks nothing as run.
 # Globals:
-#   ONLY_CHECK
+#   ONLY_CHECK, QUICK_CHECKS
+# Arguments:
+#   The check's name, then "rule" for a boundary rule.
 wants() {
-  [[ -z "${ONLY_CHECK}" || "$1" == "${ONLY_CHECK}" ]]
+  local name
+  [[ -n "${ONLY_CHECK}" && "$1" != "${ONLY_CHECK}" ]] || return 0
+  [[ "${ONLY_CHECK}" == quick ]] || return 1
+  [[ "${2:-}" != rule ]] || return 0
+  for name in "${QUICK_CHECKS[@]}"; do
+    [[ "$1" != "${name}" ]] || return 0
+  done
+  return 1
 }
 
 # Succeeds when this run runs the check named: every check does, or with
-# --only the one named, which is then recorded as run.
+# --only the one named, or those of `--only quick`, which are then recorded
+# as run.
 # Globals:
 #   ONLY_CHECK, ONLY_RAN (set)
+# Arguments:
+#   wants'.
 runs_check() {
-  wants "$1" || return 1
+  wants "$@" || return 1
   [[ -z "${ONLY_CHECK}" ]] || ONLY_RAN=1
 }
 

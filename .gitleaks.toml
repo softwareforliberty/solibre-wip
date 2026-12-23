@@ -5,10 +5,17 @@
 # gate's time, and the secrets that matter are in the files git tracks.
 # The vendor sources (vendor/<group>/<package>/src) are the releases a get.sh
 # pins, which no check of ours reads: a finding there is no secret of ours.
+# .vibes/ and .claude/worktrees/ hold copies of this tree that vibes and
+# agent sessions keep, also ignored by git (W92).
 
 [extend]
 useDefault = true
 
 [allowlist]
-description = "Generated build output and vendor sources, ignored by git"
-paths = ['''^build/''', '''^vendor/[^/]+/[^/]+/src/''']
+description = "Build output, vendor sources and tree copies, ignored by git"
+paths = [
+  '''^build/''',
+  '''^vendor/[^/]+/[^/]+/src/''',
+  '''^\.vibes/''',
+  '''^\.claude/worktrees/''',
+]

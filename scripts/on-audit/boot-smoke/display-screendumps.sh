@@ -173,17 +173,14 @@ smoke::differs() {
 #   0 for a match, 1 when none came in time.
 #######################################
 smoke::screen_matches() {
-  local name="$1" seconds="$2" deadline option previous="" compares_only=0
-  local -a ignores=()
+  local name="$1" seconds="$2" deadline option compares_only=0
   shift 2
   for option in "$@"; do
     [[ "${option}" != --only ]] || compares_only=1
-    [[ "${previous}" != --ignore ]] || ignores+=("${option}")
-    previous="${option}"
   done
   smoke::open_instance || return
   if [[ "${UPDATE_REFERENCES:-0}" == 1 && "${compares_only}" == 0 ]]; then
-    smoke::write_reference "${name}" "${seconds}" "${ignores[@]}"
+    smoke::write_reference "${name}" "${seconds}" "$@"
     return
   fi
   deadline=$((SECONDS + seconds))
@@ -207,6 +204,12 @@ smoke::screen_matches() {
 # screendumps, so a cursor or a blink in the middle of a change isn't kept.
 # With boxes to ignore, the dumps are equal when every pixel outside them
 # matches, so that an animation in one doesn't keep the screen from steadying.
+# A steady screen that the reference there already shows, every pixel outside
+# the boxes ignored within the channel limit, keeps it as it is: a retake
+# then changes only the references whose screens changed, not those that
+# differ only in a box the step ignores, such as the clock's (W94). The
+# step's own looser match, a share of the pixels, would keep a reference a
+# small real change missed.
 # Globals:
 #   SMOKE_REFERENCES
 #   SMOKE_SCREEN_H
@@ -214,22 +217,31 @@ smoke::screen_matches() {
 #   scratch, step_scratch
 # Arguments:
 #   The reference's name, the seconds to wait for a steady screen, then the
-#   boxes (x,y,w,h) to ignore.
+#   step's compare options, of which only the --ignore boxes (x,y,w,h)
+#   count here.
 # Returns:
-#   0 when the reference was written.
+#   0 when the reference was written or kept.
 #######################################
 smoke::write_reference() {
-  local name="$1" deadline=$((SECONDS + $2)) box
+  local name="$1" deadline=$((SECONDS + $2)) option previous=""
   local -a ignore=()
   shift 2
-  for box in "$@"; do
-    ignore+=(--ignore "${box}")
+  for option in "$@"; do
+    [[ "${previous}" != --ignore ]] || ignore+=(--ignore "${option}")
+    previous="${option}"
   done
   while ((SECONDS < deadline)); do
     qmp::screendump "${scratch}/dump.ppm" || return 1
     sleep "${SMOKE_STEADY_SECONDS}"
     qmp::screendump "${scratch}/dump2.ppm" || return 1
     if smoke::same_dumps "${ignore[@]}"; then
+      if [[ -f "${SMOKE_REFERENCES}/${name}.png" ]] \
+        && smoke::imagecmp compare "${step_scratch}/dump2.ppm" \
+          "/os/${SMOKE_REFERENCES}/${name}.png" \
+          --region "0,0,${SMOKE_SCREEN_W},${SMOKE_SCREEN_H}" \
+          "${ignore[@]}" >/dev/null; then
+        return 0
+      fi
       mkdir -p -- "${SMOKE_REFERENCES}"
       smoke::imagecmp encode "${step_scratch}/dump2.ppm" "${step_scratch}/${name}.png" \
         || return 1

@@ -25,7 +25,9 @@
 # only (gate-speed R1), runs every check but the unit tests
 # (gate-speed-2 R2); --only <name> runs only the check of that name, on
 # the files the mode gives it, as vibes' rules-bite proves a boundary rule
-# with (gate-speed-3 R5 to R11). It opens the checkout's instance only when
+# with (gate-speed-3 R5 to R11); --only quick runs the checks that take
+# seconds and every boundary rule over the change, as a commit runs them
+# (QUICK_CHECKS, W91). It opens the checkout's instance only when
 # that check needs a step, and exits 2 when no check has the name. A host
 # check needs no Docker. No bats test runs (mutation-scope R36); the unit
 # tests are the C and Python ones, and scripts/by-hand/run-named-tests.bash runs one alone. A

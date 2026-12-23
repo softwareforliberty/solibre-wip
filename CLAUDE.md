@@ -15,17 +15,20 @@ The commit gate refuses a commit for any finding, and each refusal costs a
 full run, 3 to 12 minutes, longer while an audit holds the heavy slot.
 Most findings are in checks a static run finds in under two minutes.
 
-1. **Run the static checks:** run `scripts/on-commit/gate.bash --static`
+1. **Run the quick checks:** run `scripts/on-commit/gate.bash --only quick`
    from the checkout's root, after your last edit and before every commit,
-   a retry after a refused gate included. It runs every check but the unit
-   tests over everything that differs from `HEAD`, staged or not: format,
-   lint, clang-tidy, duplication, complexity, the rules and whether every
-   breach in `scripts/breaches/` still applies.
+   a retry after a refused gate included. In seconds it runs format,
+   duplication, complexity, the rules and whether every breach in
+   `scripts/breaches/` still applies, over everything that differs from
+   `HEAD`, staged or not. vibes lets its builder run it, unlike `--static`.
+   The file check has already run clang-tidy on each C++ file you wrote.
 2. **Fix what it reports** and run it again. Done when it passes; then
    commit.
 
 Run it only while no gate of this checkout runs: they share its build
-folders.
+folders. `--static` runs every check but the unit tests, clang-tidy over
+every source a changed header reaches included: 5 to 30 minutes after a
+widely included header changes.
 
 ## Mutation tests
 
