@@ -9,6 +9,11 @@
 # the audit used to run alone: duplication (jscpd), complexity of the C and of
 # the Python (lizard) and dead Python code (vulture).
 #
+# The checks that take seconds run first, the boundary rules among them, and
+# when one fails the run stops before the compiles, C++ lint and the tests,
+# which took up to half an hour for a refusal a two-second rule had already
+# decided (W98).
+#
 # The tools run as steps in the checkout's instance, which this script opens
 # before its first step (open_run): it builds the image of the Dockerfile
 # being committed (a no-op when the cache is warm) and makes sure the
@@ -884,27 +889,12 @@ export MAKE_READER_STATE="${CLEANUP_DIR}/make-reader.state"
 # counted in both.
 readonly HELPER_MAX_LINES=2000
 
-main() {
-  read_mode "$@" || script_fail 'the arguments do not match the usage' 2
-  cd -- "$(git rev-parse --show-toplevel)"
-  remember_changes || script_fail 'git cannot list the change' 1
-  if docs_only; then
-    DOCS_ONLY=1
-    printf '%s\n' 'Only Markdown or .claude/ settings changed: the secrets scan' \
-      'and the host checks run.'
-  fi
-  local start_tree
-  start_tree="$(full_run_pass::clean_tree)"
-  set_names
-  # The run opens lazily, before the first step (open_run).
-  # Every run lints every C++ host source, so its clean keys are its
-  # checkout's whole list (shared-tidy-cache R2).
-  TIDY_OWNER="$(tidy_owner)"
-
-  local all_files dockerfiles c_files c_format_files yaml_files cxx_files
-  local cxx_host_files py_files toml_files docs_files
-  list_check_files
-
+# Runs the checks that take seconds: what `--only quick` runs (QUICK_CHECKS
+# and the boundary rules, which run as host checks), and the other checks of
+# a few seconds that build nothing, such as the secrets scan and the risky
+# functions. They come first so that a commit that fails one is refused in
+# about a minute, not after the compiles, C++ lint and the tests (W98).
+run_fast_checks() {
   check_breaches_apply
   check_secrets
   check_duplication
@@ -919,38 +909,128 @@ main() {
   check_make_lint
   check_make_warnings
   check_c_format "${c_format_files[@]}"
-  check_c_compile "${c_files[@]}"
-  check_c_static_analysis "${c_files[@]}"
   check_c_risky_functions "${c_files[@]}"
   check_cxx_format "${cxx_files[@]}"
-  check_cxx_lint "${cxx_host_files[@]}"
-  check_cxx_static_analysis "${cxx_host_files[@]}"
   check_cxx_risky_functions "${cxx_files[@]}"
   check_api_docs "${docs_files[@]}"
   check_yaml_lint "${yaml_files[@]}"
   check_opengrep
   check_python_format "${py_files[@]}"
   check_python_lint "${py_files[@]}"
-  check_python_types "${py_files[@]}"
   check_toml_format "${toml_files[@]}"
   check_toml_lint "${toml_files[@]}"
   check_rules
-  check_config_compile_fail
   check_step_imports
   check_sandbox_imports
+}
+
+# Runs the checks that compile, analyze whole programs or run the tests,
+# minutes each: only once every fast check has passed.
+run_slow_checks() {
+  check_c_compile "${c_files[@]}"
+  check_c_static_analysis "${c_files[@]}"
+  check_cxx_lint "${cxx_host_files[@]}"
+  check_cxx_static_analysis "${cxx_host_files[@]}"
+  check_python_types "${py_files[@]}"
+  check_config_compile_fail
   check_test_data_reads
   check_unit_tests
+}
+
+# Succeeds, saying so, when a fast check failed in a run of every check: the
+# slow ones would cost their whole time for a commit the gate refuses anyway,
+# so the run stops there. A run of --only runs one check, or the quick ones,
+# and never stops early.
+# Globals:
+#   ONLY_CHECK, failed, STOPPED_EARLY (set)
+fast_checks_failed() {
+  [[ -z "${ONLY_CHECK}" ]] && ((${#failed[@]} > 0)) || return 1
+  STOPPED_EARLY=1
+  printf '%s\n' "Stopped before the compiles, C++ lint and the tests:" \
+    "fast checks failed: ${failed[*]}." \
+    'Fix them, run scripts/on-commit/gate.bash --only quick, which runs' \
+    'most of them in seconds, and commit again.'
+}
+
+main() {
+  read_mode "$@" || script_fail 'the arguments do not match the usage' 2
+  cd -- "$(git rev-parse --show-toplevel)"
+  remember_changes || script_fail 'git cannot list the change' 1
+  note_failures
+  if docs_only; then
+    DOCS_ONLY=1
+    printf '%s\n' 'Only Markdown or .claude/ settings changed: the secrets scan' \
+      'and the host checks run.'
+  fi
+  local start_tree
+  start_tree="$(full_run_pass::clean_tree)"
+  set_names
+  # The run opens lazily, before the first step (open_run).
+  # Every run lints every C++ host source, so its clean keys are its
+  # checkout's whole list (shared-tidy-cache R2).
+  TIDY_OWNER="$(tidy_owner)"
+
+  # shellcheck disable=SC2034 # list_check_files sets them, the checks read them.
+  local all_files dockerfiles c_files c_format_files yaml_files cxx_files
+  # shellcheck disable=SC2034 # As above.
+  local cxx_host_files py_files toml_files docs_files
+  list_check_files
+
+  run_fast_checks
   finish_background
-  gate_view_holds
+  if fast_checks_failed; then
+    keep_last_gate_view
+  else
+    run_slow_checks
+    finish_background
+    gate_view_holds
+  fi
   only_check_ran || script_fail "--only ran ${ONLY_CHECK}, which failed" "$?"
   step::print_slowest
   leave_full_run_pass "${start_tree}"
 
   if ((${#failed[@]} > 0)); then
+    keep_refusal
     printf 'Failed: %s\n' "${failed[*]}" >&2
     script_fail "${#failed[@]} checks failed: ${failed[*]}"
   fi
 }
+
+# Has the failed checks' reports go to a file of this run's, in a gate copy's
+# run of every check, for keep_refusal.
+# Globals:
+#   VIBES_GATE_CHECKOUT, VIBES_RULES_BITE (optional), ONLY_CHECK,
+#   CLEANUP_DIR, STEP_FAILURE_LOG (set, exported)
+note_failures() {
+  [[ -n "${VIBES_GATE_CHECKOUT:-}" && -z "${ONLY_CHECK}" &&
+    -z "${VIBES_RULES_BITE:-}" ]] || return 0
+  export STEP_FAILURE_LOG="${CLEANUP_DIR}/failures"
+  : >"${STEP_FAILURE_LOG}" || unset STEP_FAILURE_LOG
+}
+
+# Adds a refused run's failed checks, with their first lines, to the end of
+# the checkout's build/gate-refusals.log, which keeps its last
+# REFUSALS_KEPT_LINES lines: vibes keeps only its last six gate logs, which a
+# busy vibe passes in a few hours, and with them why each commit was refused
+# (W98). Never fails the run.
+# Globals:
+#   VIBES_GATE_CHECKOUT, STEP_FAILURE_LOG (optional), GATE_MODE, failed
+keep_refusal() {
+  [[ -n "${STEP_FAILURE_LOG:-}" && -f "${STEP_FAILURE_LOG}" ]] || return 0
+  local log="${VIBES_GATE_CHECKOUT}/build/gate-refusals.log"
+  {
+    printf '== %s refused (%s, %d s, %s on %s): %s\n' \
+      "$(date '+%Y-%m-%d %H:%M')" "${GATE_MODE}" "${SECONDS}" \
+      "$(git -C "${VIBES_GATE_CHECKOUT}" branch --show-current)" \
+      "$(git rev-parse --short HEAD)" "${failed[*]}"
+    cat -- "${STEP_FAILURE_LOG}"
+  } >>"${log}" 2>/dev/null || return 0
+  tail -n "${REFUSALS_KEPT_LINES}" -- "${log}" >"${log}.new" \
+    && mv -- "${log}.new" "${log}" || true
+}
+
+# The lines of build/gate-refusals.log kept: some fifty refusals.
+readonly REFUSALS_KEPT_LINES=3000
 
 # Runs only when executed, so the tests can source the functions.
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

@@ -185,10 +185,14 @@ DOCS_ONLY=''
 readonly RULE_JOBS=4
 
 # The names and process ids of the background checks, in the order started,
-# and the process ids of the boundary rules among them.
+# and the process ids of the boundary rules among them; how many of them
+# finish_background has waited for; and whether the run stopped after its
+# fast checks failed (W98).
 background_names=()
 background_pids=()
 rule_pids=()
+background_finished=0
+STOPPED_EARLY=''
 
 # Shell for the build image: generates paths.h and identities.h into a
 # temporary directory and sets flags to the init's preprocessor flags from the

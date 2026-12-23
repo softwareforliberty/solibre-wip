@@ -129,10 +129,14 @@ start_background() {
 # Waits for each background check, which printed its outcome when it ended,
 # keeping its seconds in step_seconds. A check fails when it said so, or when
 # its process ended with a non-zero status, as when it was killed before it
-# could say anything.
+# could say anything. It waits only for those started since it last ran, as
+# the gate waits for its fast checks before it starts the slow ones.
+# Globals:
+#   BACKGROUND_DIR, background_names, background_pids, background_finished
+#   (set), failed (set), step_seconds (set)
 finish_background() {
   local i name status file
-  for i in "${!background_pids[@]}"; do
+  for ((i = background_finished; i < ${#background_pids[@]}; i++)); do
     name="${background_names[i]}"
     file="${BACKGROUND_DIR}/background.${i}"
     status=0
@@ -154,6 +158,7 @@ finish_background() {
       failed+=("${name}")
     fi
   done
+  background_finished="${#background_pids[@]}"
 }
 
 # Sets the checkout's suffix, which scripts/lib/checkout-suffix.sh
@@ -350,7 +355,29 @@ take_checkout_times() {
     same+=("${path}")
   done < <(git ls-files -s -z)
   copy_times "${checkout}" ${same[@]+"${same[@]}"} || return 1
+  if [[ -f "${record}" ]]; then
+    mv -- "${record}" "${record}.before" || return 1
+  fi
   mv -- "${record}.new" "${record}"
+}
+
+# Puts back the last run's record and mark after a gate copy's run that
+# stopped after its fast checks (W98): it built nothing, so the view still
+# holds what that run built, and the next copy may reuse it rather than
+# empty it.
+# Globals:
+#   VIBES_GATE_CHECKOUT, VIBES_RULES_BITE (optional), ONLY_CHECK,
+#   INSTANCE_KEEP_VIEW (optional)
+keep_last_gate_view() {
+  local checkout="${VIBES_GATE_CHECKOUT:-}"
+  [[ -n "${checkout}" && -z "${ONLY_CHECK}" && -z "${VIBES_RULES_BITE:-}" &&
+    -n "${INSTANCE_KEEP_VIEW:-}" ]] || return 0
+  [[ -f "${checkout}/build/gate-copy-sources.before" ]] || return 0
+  mv -- "${checkout}/build/gate-copy-sources.before" \
+    "${checkout}/build/gate-copy-sources" \
+    && : >"${checkout}/build/gate-copy-view" \
+    || echo 'could not keep the gate copy'"'"'s view' >&2
+  return 0
 }
 
 # Gives each file named the access and change times of the file of the same
@@ -372,12 +399,14 @@ copy_times() {
 # recorded, and the next copy's run may reuse it. It holds when the run's
 # tests step built every test key (the Makefile's TEST_OBJ/.built, which the
 # build takes away as it starts), whether the tests then passed or not. A run
-# with no tests step, as --static, marks nothing.
+# with no tests step, as --static, marks nothing; nor does one that stopped
+# after its fast checks, whose .built is an earlier run's.
 # Globals:
-#   VIBES_GATE_CHECKOUT, VIBES_RULES_BITE (optional), ONLY_CHECK
+#   VIBES_GATE_CHECKOUT, VIBES_RULES_BITE (optional), ONLY_CHECK,
+#   STOPPED_EARLY
 gate_view_holds() {
   [[ -n "${VIBES_GATE_CHECKOUT:-}" && -z "${ONLY_CHECK}" &&
-    -z "${VIBES_RULES_BITE:-}" ]] || return 0
+    -z "${VIBES_RULES_BITE:-}" && -z "${STOPPED_EARLY}" ]] || return 0
   runs_unit_tests || return 0
   dev_obj test -e "$(gate_test_folder)/.built" 2>/dev/null || return 0
   : >"${VIBES_GATE_CHECKOUT}/build/gate-copy-view" \

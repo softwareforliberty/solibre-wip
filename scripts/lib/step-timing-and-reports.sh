@@ -173,18 +173,31 @@ step::live() {
 #######################################
 # Print the end line of a step run with its output captured: when it passed,
 # then the time lines of the steps inside it; when it failed, then its
-# output.
+# output, which also goes, its first STEP_FAILURE_LINES lines, to the end of
+# STEP_FAILURE_LOG when that names a file: the gate keeps its refusals there
+# longer than vibes keeps its logs (W98).
+# Globals:
+#   STEP_FAILURE_LOG (optional)
 # Arguments:
 #   The step's name, its status, the SECONDS it started at, its output.
 #######################################
 step::report() {
+  local report
   if (($2 == 0)); then
     step::end "$1" 0 "$3"
     step::lines "$4"
-  else
-    printf '%s:\n%s\n' "$(step::end "$1" "$2" "$3")" "$4"
+    return
   fi
+  report="$(printf '%s:\n%s' "$(step::end "$1" "$2" "$3")" "$4")"
+  printf '%s\n' "${report}"
+  [[ -z "${STEP_FAILURE_LOG:-}" ]] \
+    || head -n "${STEP_FAILURE_LINES}" <<<"${report}" >>"${STEP_FAILURE_LOG}" \
+    || true
 }
+
+# The lines of a failed step's output that STEP_FAILURE_LOG keeps: enough for
+# the first findings of a lint, not a whole failed build's.
+readonly STEP_FAILURE_LINES=60
 
 #######################################
 # Print the start and end lines of the steps inside a passing step, from its
