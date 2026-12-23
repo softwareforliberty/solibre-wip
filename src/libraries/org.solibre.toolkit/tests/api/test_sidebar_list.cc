@@ -587,6 +587,12 @@ void TestARowWithAStockIconShowsItAndARowWhoseIconCannotBeReadShowsNone() {
 
   Expect(SentOf<app::SetSurfaceOut>(harness.Platform()).size() == 1);
   Expect(ButtonOf(harness, "Missing").node != 0);
+  // A picture for each row that names an icon, the unreadable one included,
+  // so a title stays where Files' rows drew it; "Plain" names none.
+  const auto adds = SentOf<app::NodeAdd>(harness.Platform());
+  Expect(std::ranges::count_if(adds, [](const app::NodeAdd &add) {
+           return add.kind == app::NodeKind::kSurface;
+         }) == 2);
 }
 
 }  // namespace

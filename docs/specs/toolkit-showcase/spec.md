@@ -421,7 +421,7 @@ each.
 
 | Part | Look |
 | --- | --- |
-| Sidebar list row | as Files' sidebar buttons draw today: 28 high, radius 6, padding 0 8, icon 16 and gap 8, title in `font.body` ending in an ellipsis |
+| Sidebar list row | as Files' sidebar buttons draw today: 28 high, radius 6, padding 0 8, icon 16 and gap 8 (a row whose icon cannot be read keeps the icon's place, empty), title in `font.body` ending in an ellipsis |
 | Header | 28 high, padding 12 8 4, its title in `font.window.title`, `text.secondary` |
 | Compact row | 40 × 32, its icon centered; the strip padding 4 |
 | Footer | a separator, then the footer rows, padding 8 |
@@ -635,5 +635,5 @@ None.
 | 2026-12-22 | R26, Edition layout | The demo's bundle also gains `about` (the About footer row) and `placeholder` (the Image section) | Spike review (spec-reviewer 17): the spike's two icons had no requirement |
 | 2026-12-23 | Stock widgets (Header) | The header's font role is `font.window.title` | Spike review (spec-reviewer 21): `window-title` is the font's name, not its role |
 | 2026-12-23 | Smoke test | `demo overlay` ends on `demo-closed`, not `demo-hidden` again; after it the search is emptied and the Controls row collapsed; `demo resize` leaves the window 800 × 540 units; `demo keys` focuses Count with Tab then Shift+Tab; the references of the Now lines in toolkit-demo, toolkit-parts and desktop Smoke test are retaken: `demo-*`, `frozen-*` and `killed-hover` (the sidebar and the larger window), `focus-demo`, `app-menu`, `hung-menu` (the bar over the demo), `about-demo`, `about-solibre`, `dock-launched`, `system-menu`, `panel-*`, `dialog-above`, and Files', Text Editor's and Spreadsheet's that show the demo's window behind them | Build 5.7: the closed overlay's focus ring and the pointer differ from the hidden state before the click, so one name could not match both; the sidebar and the larger window change every reference showing the demo's window |
-| 2026-12-23 | R38, Reference cases | `desktop-scale-2` is retaken: its Files window's Trash row has no icon in that test's icon theme (it holds no `trash`), and a sidebar list row has no icon slot for an icon it cannot read, so the title no longer leaves the 16-unit slot and the gap; the smoke references, whose theme has the icon, stay | Build 6.1: the one reference that differs; read before committing |
+| 2026-12-23 | R38, Reference cases, Stock widgets | A sidebar list row whose icon cannot be read keeps the icon's place, empty, as Files' sidebar buttons do, so `desktop-scale-2` keeps its base reference | Fix round 1 (spec-reviewer 3): R38 and Q3 promise an unchanged look |
 | 2026-12-23 | R38 | The windows also change their focus color, as Stock widgets says | Build 6.5: the spike's R38 said it, and the rebuild's had lost it |

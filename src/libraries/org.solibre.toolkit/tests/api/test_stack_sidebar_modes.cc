@@ -196,7 +196,13 @@ class Sent {
       for (const std::uint32_t child : Children(gone)) {
         pending.push_back(child);
       }
+      // A later node may take the id, so nothing said of this one stays.
       parent_.erase(gone);
+      size_.erase(gone);
+      hidden_.erase(gone);
+      label_.erase(gone);
+      fill_.erase(gone);
+      tooltip_.erase(gone);
       std::erase(order_, gone);
     }
   }
@@ -693,7 +699,9 @@ void TestWideningToTheWideThresholdClosesTheOverlay() {
     return std::vector<Batch>{Resized(720)};
   });
 
-  Expect(sent.PaneWidth() == 200 && sent.ListShown() && !sent.StripShown());
+  Expect(sent.PaneWidth() == 200);
+  Expect(sent.ListShown());
+  Expect(!sent.StripShown());
 }
 
 // Covers: R20: opening the overlay focuses its list, and closing it gives the

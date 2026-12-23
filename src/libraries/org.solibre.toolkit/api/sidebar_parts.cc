@@ -56,14 +56,13 @@ std::unique_ptr<Image> MakeRowIcon(Application &application,
                                    const RowIcon &icon) {
   auto image = std::make_unique<Image>(application);
   const auto *stock = std::get_if<StockIcon>(&icon.Source());
-  const auto shown =
-      stock != nullptr
-          ? image->SetStockIcon(*stock, kIconSide)
-          : image->SetIcon(application.BundleFolder().value_or(""),
-                           std::get<BundleIcon>(icon.Source()).name, kIconSide);
-  if (!shown) {
-    return nullptr;
-  }
+  // An icon that cannot be read leaves the image empty but in place, so the
+  // title keeps the place Files' rows gave it.
+  Ignore(stock != nullptr
+             ? image->SetStockIcon(*stock, kIconSide)
+             : image->SetIcon(application.BundleFolder().value_or(""),
+                              std::get<BundleIcon>(icon.Source()).name,
+                              kIconSide));
   Ignore(image->SetShrink(0));
   return image;
 }
@@ -88,9 +87,7 @@ std::unique_ptr<Button> MakeIconButton(Application &application,
   Ignore(content->SetGrow(1));
   Ignore(content->SetAlign(Align::kCentre));
   Ignore(content->SetJustify(Justify::kCentre));
-  if (auto image = MakeRowIcon(application, icon)) {
-    Ignore(content->Add(std::move(image)));
-  }
+  Ignore(content->Add(MakeRowIcon(application, icon)));
   Ignore(button->SetContent(std::move(content)));
   return button;
 }
@@ -103,9 +100,7 @@ std::unique_ptr<Row> MakeRowContent(Application &application,
   Ignore(content->SetGap(Metric::Units(kRowGap)));
   Ignore(content->SetAlign(Align::kCentre));
   if (icon) {
-    if (auto image = MakeRowIcon(application, *icon)) {
-      Ignore(content->Add(std::move(image)));
-    }
+    Ignore(content->Add(MakeRowIcon(application, *icon)));
   }
   if (auto text = Label::Body(title, "text.body")) {
     Ignore((*text)->SetMaxLines(1));

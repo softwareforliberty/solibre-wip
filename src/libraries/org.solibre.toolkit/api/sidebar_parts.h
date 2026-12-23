@@ -29,8 +29,8 @@ inline constexpr const char *kRowFillSelected = "sidebar.item.fill.selected";
 /// Whether `icon`, if any, is one a row can have: a bundle icon has a name.
 [[nodiscard]] bool RowIconOk(const std::optional<RowIcon> &icon);
 
-/// The icon of a row, 16 units across; none when its file cannot be read
-/// (`kIconUnreadable`).
+/// The icon of a row, 16 units across; an empty image, which keeps the icon's
+/// place, when its file cannot be read (`kIconUnreadable`).
 [[nodiscard]] std::unique_ptr<Image> MakeRowIcon(Application &application,
                                                  const RowIcon &icon);
 
