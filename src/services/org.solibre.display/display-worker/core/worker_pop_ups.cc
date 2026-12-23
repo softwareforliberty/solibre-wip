@@ -9,12 +9,15 @@
 #include <string>
 #include <utility>
 
+#include "drawing/geometry.h"
+#include "frame.h"
 #include "layout.h"
 #include "pop_up_menu.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "scene/rules.h"
 #include "scene_tree.h"
+#include "window_scene.h"
 #include "worker.h"
 
 namespace solibre::display {
@@ -89,19 +92,40 @@ std::expected<std::pair<int, int>, std::string> Worker::PopUpPlace(
     }
     return std::pair{open.x, open.y};
   }
-  return AnchorPlace(*owner, static_cast<NodeId>(open.anchor),
+  return AnchorPlace(*owner, shown->second.scene,
+                     static_cast<NodeId>(open.anchor), open.beside,
                      SizeD{static_cast<double>(shown->second.width),
                            static_cast<double>(shown->second.height)});
 }
 
-// The bottom left of the anchor node in the owner's layout; a node the owner
-// has no box for is refused.
+// The bottom left of the anchor node in the owner's content, or 4 units after
+// the trailing edge of the `beside` node with the top at the anchor's
+// (toolkit-showcase R17); a node the owner has no box for is refused. A box
+// of the layout is from its frame, not the content, so the last shown frame,
+// which has the scrolls' offsets applied, gives the box when it holds the node.
 std::expected<std::pair<int, int>, std::string> Worker::AnchorPlace(
-    const Window &owner, NodeId anchor, SizeD size) {
+    const Window &owner, const WindowScene &scene, NodeId anchor,
+    std::int64_t beside, SizeD size) {
   const Layout laid = LayOut(owner.tree, size, theme_, *layouter_);
-  const auto box = laid.Box(anchor);
+  const auto box_of = [&](NodeId id) -> std::optional<RectF> {
+    for (const ResolvedNode &node : scene.Shown().nodes) {
+      if (node.id == id) {
+        return node.box;
+      }
+    }
+    return laid.Box(id);
+  };
+  const auto box = box_of(anchor);
   if (const auto fits = scene::CheckAnchor(box.has_value()); !fits || !box) {
     return Refused(scene::Rule::kAnchorNotANode);
+  }
+  if (beside >= 0) {
+    if (const auto strip = box_of(static_cast<NodeId>(beside))) {
+      return std::pair{
+          std::max(static_cast<int>(std::lround(strip->x + strip->width)) + 4,
+                   0),
+          std::max(static_cast<int>(std::lround(box->y)), 0)};
+    }
   }
   // A widget above or left of the window's content, such as one scrolled out
   // of view, puts the pop-up at that edge: the protocol has no place below 0.

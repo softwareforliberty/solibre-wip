@@ -1,5 +1,6 @@
 #include "pop_up_menu.h"
 
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <string>
@@ -24,6 +25,8 @@ constexpr const char *kItemPadding = "12";
 constexpr const char *kItemGap = "16";
 constexpr const char *kSeparatorInset = "8";
 constexpr int kLineHeight = 1;
+// U+2713, a check mark.
+constexpr const char *kCheckMark = "\xE2\x9C\x93";
 
 app::Item RoleItem(const char *role) {
   app::Item item;
@@ -72,15 +75,21 @@ class Builder {
   }
 
   // A one-line text that ends in an ellipsis where it is cut. `shrink` is how
-  // much of the cut it takes: the title first (R24).
+  // much of the cut it takes: the title first (R24). A `width` above 0 fixes
+  // its width.
   void Label(std::uint32_t node, const std::string &text, const char *colour,
-             std::uint16_t shrink) {
+             std::uint16_t shrink, int width = 0, std::uint16_t grow = 0) {
     app::SetText set;
     set.window = window_;
     set.node = node;
     set.item = RoleItem("label");
     set.item.label = text;
     set.item.shrink = shrink;
+    set.item.grow = grow;
+    if (width > 0) {
+      set.item.width = width;
+      set.item.max_width = width;
+    }
     set.text = text;
     set.font = "font.menu";
     set.colour = colour;
@@ -141,7 +150,7 @@ void AddSeparator(Builder &build, std::uint32_t column) {
 // An item: a button holding a row of its title and, at the far end, its
 // shortcut when it has one. The button's node.
 std::uint32_t AddItem(Builder &build, std::uint32_t column,
-                      const scene::MenuItemSpec &item) {
+                      const scene::MenuItemSpec &item, bool check_column) {
   const std::uint32_t button = build.Add(column, app::NodeKind::kButton);
   app::Item button_item = StretchItem("button");
   button_item.height = scene::kMenuItemHeight;
@@ -156,8 +165,16 @@ std::uint32_t AddItem(Builder &build, std::uint32_t column,
   content_item.grow = 1;
   build.Box(content, content_item, {}, app::Direction::kRow,
             app::Justify::kSpaceBetween, app::Align::kStart, kItemGap);
+  if (check_column) {
+    // A column before every title, a check in it for a checked item
+    // (toolkit-showcase R25).
+    build.Label(build.Add(content, app::NodeKind::kText),
+                item.checked ? kCheckMark : "", "menu.text", 0,
+                scene::kMenuCheckColumn);
+  }
+  // With a check column the title takes the room, so it stays by the mark.
   build.Label(build.Add(content, app::NodeKind::kText), item.title, "menu.text",
-              1);
+              1, 0, check_column ? 1 : 0);
   if (!item.shortcut.empty()) {
     build.Label(build.Add(content, app::NodeKind::kText), item.shortcut,
                 "menu.shortcut", 0);
@@ -180,7 +197,8 @@ std::expected<PopUpMenu, scene::Rule> PopUpMenu::FromWire(
   std::vector<scene::MenuItemSpec> specs;
   specs.reserve(items.size());
   for (const app::MenuItem &item : items) {
-    specs.push_back({item.item, item.title, item.enabled, item.shortcut});
+    specs.push_back(
+        {item.item, item.title, item.enabled, item.shortcut, item.checked});
   }
   return Make(std::move(specs));
 }
@@ -189,12 +207,14 @@ std::vector<app::FromApp> PopUpMenu::Build(std::uint32_t window) {
   buttons_.clear();
   Builder build(window);
   const std::uint32_t column = AddRoot(build);
+  const bool any_checked = std::ranges::any_of(
+      items_, [](const scene::MenuItemSpec &item) { return item.checked; });
   for (const scene::MenuItemSpec &item : items_) {
     if (item.item == 0) {
       AddSeparator(build, column);
       continue;
     }
-    const std::uint32_t button = AddItem(build, column, item);
+    const std::uint32_t button = AddItem(build, column, item, any_checked);
     if (item.enabled) {
       buttons_.emplace(button, item.item);
     }

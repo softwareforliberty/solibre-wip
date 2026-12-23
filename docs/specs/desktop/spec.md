@@ -796,6 +796,10 @@ Now: toolkit-parts R28 (Menu bar): the line along its bottom is a toolkit
 
 ### Menus
 
+Now: toolkit-showcase R25: an app's pop-up menu with a checked item has a
+16-unit column before every title, holding `✓` in `menu.text` for a checked
+item and nothing for the others; the desktop's own menus have none.
+
 A `menu` window with its left at its title's left and its top at 28, moved
 left to stay on screen, as wide as its widest item plus 32 units, at
 least 160: an item's width is its title's, plus a 16-unit gap and its
@@ -1382,3 +1386,4 @@ None.
 | 2026-12-20 | Messages | A `Now: config R10, R11` row for Files' two config lines | config R10, R11 (rebuild-1 project-docs-reviewer 2) |
 | 2026-12-22 | Icon files, Edition layout | `Now: file-libraries R12, R30` lines: the kind icons are the default icon theme's, reached as stock icons, and Files' bundle holds its own icon alone | file-libraries R12, R30, build batch 4. |
 | 2026-12-22 | R22, R45 | Files' `browse/` folder is gone; the Save and Open windows and the app-reach list name the file-chooser library (file-libraries R8, R9). | file-libraries R8, R9, build batch 4. |
+| 2026-12-23 | Menus | A `Now: toolkit-showcase R25` line: an app pop-up with a checked item has a 16-unit check column | toolkit-showcase R25 (build batch 2, entry 2.7) |

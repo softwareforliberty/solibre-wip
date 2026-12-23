@@ -732,6 +732,10 @@ Now: desktop R10 to R12: version 3, which replaces `start-app` by
 
 ### Scene nodes
 
+Now: toolkit-showcase R25: a pop-up menu's item with `checked` set has its
+title after a 16-unit column holding `✓`, and a menu with no checked item
+has no column.
+
 Every kind has the **common** properties: `role` and `label` (as version
 1), `opacity` (0 to 255, applied to its own drawing and its children's),
 `offset-x` and `offset-y` (each an **offset**, moving it and its children
@@ -1383,3 +1387,4 @@ None.
 | 2026-12-17 | Toolkit API | `Now: toolkit-parts` notes: `List` gains a selected row, `OnSelected`, keys and type-ahead (R6 to R8), and `Application::Watch` (R17) | toolkit-parts R6, R7, R8, R17 (build batch 5) |
 | 2026-12-18 | R49, R50, R58, Accessibility roles, Cursors, Demo window, Reference cases, Smoke test | `Now: toolkit-parts` lines: panel windows and dialogs, the pointing hand, the `link` role, the demo's tab view, undo and run, the new and retaken reference cases and the four smoke rows | builder (batch 9): toolkit-parts R2 |
 | 2026-12-22 | R24, Theme additions | `Now: toolkit-showcase` lines: the focus ring and a focused field's border are the orange `focus` token in every window; nine choice roles and `font.heading` are required too | toolkit-showcase R45, Stock widgets (build batch 1, entry 1.4) |
+| 2026-12-23 | Scene nodes | A `Now: toolkit-showcase R25` line: a checked item has a 16-unit check column holding the check mark | toolkit-showcase R25 (build batch 2, entry 2.7) |

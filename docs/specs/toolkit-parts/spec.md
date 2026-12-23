@@ -287,6 +287,12 @@ widgets](#stock-widgets) says.
   ending in an ellipsis. A pop-up menu taller than the screen opens with
   its top at the screen's top, the items past the screen's bottom edge not
   shown. It may cover the desktop's bar and dock.
+  Now: toolkit-showcase R17, R25: an item may be checked, and `Show` may
+  open the menu beside a widget (`beside`), 4 units after that widget's
+  trailing edge with its top at the anchor's, kept on screen as a point's
+  place is; the anchor's place is where its widget is shown, a scroll's
+  offset applied.
+
 - **R25:** An open pop-up menu takes keyboard focus. A click on an enabled
   item closes it and answers that item's value; a click on a disabled item
   or a separator does nothing. Escape, a press outside it (which goes
@@ -1107,3 +1113,4 @@ None.
 | 2026-12-20 | R17 | `Watch` also takes a borrowed `int` descriptor | config R9, ADR 0028 |
 | 2026-12-22 | Out of scope, R9, R62 | A `Now: file-libraries R8, R9, R5` line: Files' `browse/` is the file-operations and file-chooser libraries | file-libraries R27 (build batch 5, entry 5.4) |
 | 2026-12-22 | R14 | A `Now: toolkit-showcase Q2` line: the `app` interface is version 9 and `worker` version 8 | toolkit-showcase Q2 (build batch 1, entry 1.2) |
+| 2026-12-23 | R24 | A `Now: toolkit-showcase R17, R25` line: an item may be checked, and a menu may open beside a widget | toolkit-showcase R17, R25 (build batch 2, entry 2.7) |

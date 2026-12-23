@@ -11,6 +11,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -31,6 +32,7 @@
 #include "core/grid_view.h"
 #include "core/layout.h"
 #include "core/number_fit.h"
+#include "core/pop_up_menu.h"
 #include "core/scene_draw.h"
 #include "core/scene_tree.h"
 #include "core/text_keys.h"
@@ -463,9 +465,45 @@ void AddChoice(SceneTrees &trees, std::uint32_t node, std::uint32_t parent,
   AddLabel(trees, node, label, enabled ? "text.body" : "text.secondary");
 }
 
+// The pop-up menu of a select's options, `Blue` checked, drawn as the worker
+// draws a menu window into `image` with its top left at (x, y).
+void DrawSelectMenu(Drawing &drawing, Image &image, int x, int y) {
+  constexpr int kMenuWidth = 160;
+  constexpr int kMenuHeight = 115;
+  auto menu =
+      solibre::display::PopUpMenu::Make({{1, "Red", true, "", false},
+                                         {2, "Green", true, "", false},
+                                         {3, "Blue", true, "", true},
+                                         {0, "", true, "", false},
+                                         {4, "Purple", false, "", false}});
+  Expect(menu.has_value());
+  SceneTrees trees(2);
+  Expect(
+      trees
+          .Apply(app::CreateWindow{2, "menu", kMenuWidth, kMenuHeight, 64, 64,
+                                   false, app::WindowKind::kNormal, 0, 0, -1})
+          .has_value());
+  for (const app::FromApp &message : menu->Build(2)) {
+    Expect(trees.Apply(message).has_value());
+  }
+  (void)trees.Commit();
+  const auto frame = drawing.Resolved(trees.Committed(2)->tree);
+  const auto offset =
+      (static_cast<std::size_t>(y) * static_cast<std::size_t>(image.width)) +
+      static_cast<std::size_t>(x);
+  solibre::display::DrawList list;
+  const solibre::display::Region region(
+      solibre::display::PixelRect{0, 0, kMenuWidth, kMenuHeight});
+  solibre::display::DrawFrame(list, frame, region);
+  solibre::display::CpuRenderer renderer;
+  solibre::display::PixelTarget target{std::span(image.pixels).subspan(offset),
+                                       kMenuWidth, kMenuHeight, image.width};
+  renderer.Render(list, region, target);
+}
+
 // The choices in each state: checkboxes (off, on, mixed, hovered, focused,
 // disabled off and on) and a radio group of four options (off, on, focused,
-// disabled).
+// disabled), and a select closed with its menu open, `Blue` checked.
 void TestTheChoicesCaseMatchesItsReference() {
   using app::ChoiceShape;
   using app::ChoiceState;
@@ -501,11 +539,13 @@ void TestTheChoicesCaseMatchesItsReference() {
     AddChoice(trees, 21 + i, 20, 0, static_cast<int>(i) * 32,
               ChoiceShape::kRadio, row.state, row.label, row.enabled);
   }
+  AddButton(trees, 30, 240, 164, "Blue", true);
   (void)trees.Commit();
   const auto &tree = trees.Committed(1)->tree;
   Drawing drawing(Variant::kLight, 1);
   const solibre::display::StatesOf states = StatesOfCase(4, 0, 5, 22);
-  const Image image = drawing.Whole(tree, {&states});
+  Image image = drawing.Whole(tree, {&states});
+  DrawSelectMenu(drawing, image, 240, 200);
   Expect(image.width == 480 && image.height == 320);
   Expect(MatchesReference("controls-2", image));
 }

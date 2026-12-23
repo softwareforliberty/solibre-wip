@@ -931,15 +931,20 @@ void AnswerPing(Rig &rig, std::size_t &answered) {
   }
 }
 
+// The pointer moves to (50, 30) of window 1.
+void PointerAtFiftyThirty(Rig &rig) {
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kMotion,
+                                     worker::Button::kNone, 50 * 256, 30 * 256})
+             .has_value());
+}
+
 // A window with a list of a thousand rows, the pointer over it, and the core
 // holding neither buffer.
 void ScrollRig(Rig &rig) {
   MakeWindow(rig.worker);
   AddList(rig.worker, 1000);
-  Expect(rig.worker
-             .OnCore(worker::Pointer{1, worker::PointerKind::kMotion,
-                                     worker::Button::kNone, 50 * 256, 30 * 256})
-             .has_value());
+  PointerAtFiftyThirty(rig);
   Expect(rig.worker.OnCore(worker::Release{1}).has_value());
   Expect(rig.worker.OnCore(worker::Release{2}).has_value());
 }
@@ -3022,6 +3027,62 @@ void TestAPopUpBelowAWidgetLeftOfTheWindowOpensAtTheLeft() {
   Expect(EveryWindowEncodes(rig.output));
 }
 
+// A button 8 at (60, y) of 30 by 20, and pop-up 6 opened at it beside button 6,
+// which is at (40, 10) of 30 by 20, with the log forgotten before.
+void OpenPopUpBesideButtonSix(Rig &rig, int y) {
+  OpenPopUpBelowAButtonAt(rig, 60, y);
+  Expect(rig.worker.OnCore(worker::Close{5}).has_value());
+  rig.output.ForgetLog();
+  app::OpenPopUp open = PopUpBelow(6, 1, 8);
+  open.beside = 6;
+  Apply(rig.worker, open);
+}
+
+// Covers: toolkit-showcase R17: a pop-up with `beside` set opens 4 units after
+// that node's trailing edge, its top at the anchor's.
+void TestAPopUpBesideANodeOpensAfterItAtTheAnchorsTop() {
+  Rig rig;
+  FocusedOwner(rig);
+  OpenPopUpBesideButtonSix(rig, 50);
+  Expect(LoggedPart(rig.output, " pop-up at 74,50 buttons 0 owner 1"));
+}
+
+// Covers: toolkit-showcase R17: a pop-up beside a node, with an anchor above
+// the window's top, opens at the top, never below 0.
+void TestAPopUpBesideANodeAboveTheTopOpensAtTheTop() {
+  Rig rig;
+  FocusedOwner(rig);
+  OpenPopUpBesideButtonSix(rig, -40);
+  Expect(LoggedPart(rig.output, " pop-up at 74,0 buttons 0 owner 1"));
+}
+
+// Covers: toolkit-showcase R17: a pop-up below a node of a scrolled pane opens
+// below the node where it is shown, not where the layout puts it.
+void TestAPopUpBelowANodeOfAScrolledPaneOpensBelowItWhereItIsShown() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  Apply(rig.worker, Added(8, app::NodeKind::kScroll));
+  Apply(rig.worker, Placed<app::SetScroll>(8, 0, 0, 100, 80));
+  Apply(rig.worker, Added(9, app::NodeKind::kBox, 8));
+  Apply(rig.worker, Placed<app::SetBox>(9, 0, 0, 100, 400));
+  Apply(rig.worker, Added(10, app::NodeKind::kButton, 9));
+  auto button = Placed<app::SetButton>(10, 5, 150, 30, 20);
+  button.enabled = true;
+  Apply(rig.worker, button);
+  Apply(rig.worker, app::Commit{});
+  LetTheBuffersGo(rig);
+  PointerAtFiftyThirty(rig);
+  Expect(rig.worker
+             .OnCore(worker::Scroll{1, worker::ScrollSource::kFinger, 0,
+                                    100 * 256, false})
+             .has_value());
+  FocusTheWindow(rig);
+  rig.output.ForgetLog();
+  Apply(rig.worker, PopUpBelow(5, 1, 10));
+  // The button is shown at y 50 to 70, not 150 to 170.
+  Expect(LoggedPart(rig.output, " pop-up at 5,70 buttons 0 owner 1"));
+}
+
 // The encoder refuses every window message from now on.
 void RefuseWindowMessages(Rig &rig) {
   rig.output.RefuseWindows("window: min-width out of range");
@@ -3518,6 +3579,9 @@ int main() {
   TestAPopUpOpenedAndClosedFiveTimesKeepsTheWorker();
   TestAPopUpBelowAWidgetAboveTheTopOpensAtTheTop();
   TestAPopUpBelowAWidgetLeftOfTheWindowOpensAtTheLeft();
+  TestAPopUpBesideANodeOpensAfterItAtTheAnchorsTop();
+  TestAPopUpBesideANodeAboveTheTopOpensAtTheTop();
+  TestAPopUpBelowANodeOfAScrolledPaneOpensBelowItWhereItIsShown();
   TestAPopUpWhoseWindowIsRefusedIsForgottenAndAnsweredNone();
   TestAPopUpRefusedWhenShownAgainOnANewChannelIsForgotten();
   TestAPopUpRefusedWhenShownAgainAtANewScaleIsForgotten();

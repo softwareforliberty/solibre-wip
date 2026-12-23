@@ -254,7 +254,8 @@ class Worker {
   std::expected<std::pair<int, int>, std::string> PopUpPlace(
       const protocol::app::OpenPopUp &open);
   std::expected<std::pair<int, int>, std::string> AnchorPlace(
-      const Window &owner, NodeId anchor, SizeD size);
+      const Window &owner, const WindowScene &scene, NodeId anchor,
+      std::int64_t beside, SizeD size);
   void ClosePopUp(std::optional<std::uint32_t> answer);
   void AnswerMenu(WindowId window, std::uint32_t item);
   void OnMenuRegion(WindowId window, const PopUpMenu &menu,

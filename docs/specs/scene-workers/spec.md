@@ -864,6 +864,11 @@ Now: seat-helper-split R9 (the process helper, claimed processes included).
 
 Now: toolkit-demo R10 (Scene nodes).
 
+Now: toolkit-showcase R9, R47: a `divider` is a node of a split view that
+drags its sibling pane's width, and any node may have a tooltip; both are
+drawn and handled by the worker as [Tree rules](#tree-rules) and
+toolkit-showcase's requirements say.
+
 Now: text-editor (Scene nodes): also a `text-area`, a childless kind with a
 text of any size set only by `set-area-text`.
 
@@ -894,6 +899,11 @@ input event of R6's, dropped while the app's connection is full.
 ### Tree rules
 
 Now: toolkit-demo R10 (Tree rules).
+
+Now: toolkit-showcase R9, R12, R47: a `set-divider` breaks the rule when its
+pane is 0, is not in use or is not a sibling `box`; a `scroll-to` when its
+node is not a `scroll` or its target is not below it; a `set-tooltip` when
+its node is not in use.
 
 Each of these is a protocol error (R24). "In use" counts the pending
 tree, so an id is free again once its removal is pending.
@@ -1426,3 +1436,4 @@ None.
 | 2026-12-18 | R39, Window record | `Now: toolkit-parts` lines for the panel window and the pop-up fields | toolkit-parts R2 (rebuild-1 project-docs-reviewer) |
 | 2026-12-21 | R2, Q4, Schema files | `Now:` lines for pinned-folders R18: the schema's optional `namespace` and the codec types in the service kit | pinned-folders build 1 (R47) |
 | 2026-12-22 | Interfaces and messages | A `Now: toolkit-showcase` line: the `app` interface is version 9 and `worker` version 8, with the new node kinds, fields and messages | toolkit-showcase Q2, R9, R12, R17, R22 to R25, R47 (build batch 1, entry 1.2) |
+| 2026-12-23 | Scene nodes, Tree rules | `Now: toolkit-showcase` lines: the divider and the tooltip, and the rules of `set-divider`, `scroll-to` and `set-tooltip` | toolkit-showcase R9, R12, R47 (build batch 2, entries 2.4 to 2.7) |

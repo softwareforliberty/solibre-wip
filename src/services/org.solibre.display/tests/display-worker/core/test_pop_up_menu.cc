@@ -154,10 +154,86 @@ void TestASeparatorIsAOneUnitLineOfTheSeparatorColor() {
   Expect(lines == 1);
 }
 
+// The texts a menu's messages set, in order, with the widths of their items.
+std::vector<app::SetText> TextsOf(const std::vector<app::FromApp> &messages) {
+  std::vector<app::SetText> texts;
+  for (const app::FromApp &message : messages) {
+    if (const auto *text = std::get_if<app::SetText>(&message)) {
+      texts.push_back(*text);
+    }
+  }
+  return texts;
+}
+
+// Covers: toolkit-showcase R25: a menu with a checked item has a 16-unit
+// column before every title, holding a check mark for a checked item and
+// nothing for the others.
+void TestACheckedItemMakesACheckColumnBeforeEveryTitle() {
+  Items items = SomeItems();
+  items.at(0).checked = true;
+  auto made = PopUpMenu::Make(items);
+  Expect(made.has_value());
+  const auto texts = TextsOf(made->Build(1));
+  // Per item, its mark, title and, with one, shortcut: Copy 3, Paste 3,
+  // Delete 2.
+  Expect(texts.size() == 8);
+  std::size_t marks = 0;
+  std::size_t checks = 0;
+  for (const app::SetText &text : texts) {
+    if (text.item.max_width == scene::kMenuCheckColumn) {
+      ++marks;
+      Expect(text.item.width == scene::kMenuCheckColumn);
+      Expect(text.item.shrink == 0);
+      checks += text.text == "\xE2\x9C\x93" ? 1 : 0;
+      Expect(text.text.empty() || text.text == "\xE2\x9C\x93");
+    }
+  }
+  Expect(marks == 3);
+  Expect(checks == 1);
+}
+
+// Covers: toolkit-showcase R25: a menu with no checked item has no column.
+void TestAMenuWithNoCheckedItemHasNoCheckColumn() {
+  Expect(TextsOf(Menu().Build(1)).size() == 5);
+}
+
+// Covers: toolkit-showcase R25: a checked item's menu is accepted by the
+// scene's rules, its marks included.
+void TestACheckedMenusMessagesAreAcceptedByTheRules() {
+  Items items = SomeItems();
+  items.at(2).checked = true;
+  auto made = PopUpMenu::Make(items);
+  Expect(made.has_value());
+  SceneTrees trees(1);
+  const app::CreateWindow create{
+      1, "menu", 200, 120, 64, 64, false, app::WindowKind::kNormal, 0, 0, -1};
+  Expect(trees.Apply(create).has_value());
+  for (const app::FromApp &message : made->Build(1)) {
+    Expect(trees.Apply(message).has_value());
+  }
+}
+
+// Covers: toolkit-showcase R25: the items an app sends keep their check.
+void TestTheWireItemsKeepTheirCheck() {
+  const std::vector<app::MenuItem> items{{7, "Copy", true, "", true},
+                                         {8, "Paste", true, "", false}};
+  auto made = PopUpMenu::FromWire(items);
+  Expect(made.has_value());
+  std::size_t checks = 0;
+  for (const app::SetText &text : TextsOf(made->Build(1))) {
+    checks += text.text == "\xE2\x9C\x93" ? 1 : 0;
+  }
+  Expect(checks == 1);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestTheWireItemsKeepTheirCheck();
+  TestACheckedItemMakesACheckColumnBeforeEveryTitle();
+  TestAMenuWithNoCheckedItemHasNoCheckColumn();
+  TestACheckedMenusMessagesAreAcceptedByTheRules();
   TestTheMessagesAreAcceptedAndMakeTheMenusNodes();
   TestAPressOnAnEnabledItemsButtonPicksItAndNothingElseDoes();
   TestEscapeClosesAndNoOtherKeyDoes();
