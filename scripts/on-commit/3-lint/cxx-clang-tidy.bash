@@ -93,6 +93,37 @@ cxx_lint_files() {
   return "${status}"
 }
 
+# Prints the sources whose last compile read one of the headers given, from
+# the .d files in the checkout's build tree: the first .cc a .d file names is
+# its source. A header no build has read yet has none.
+# Arguments:
+#   The headers, as paths from the checkout's root.
+cxx_includers_of() {
+  # shellcheck disable=SC2016 # awk expands these.
+  local -r find_sources='BEGIN { split(headers, list, " ")
+      for (i in list) wanted[list[i]] = 1 }
+    FNR == 1 { source = "" }
+    {
+      for (i = 1; i <= NF; i++) {
+        if (source == "" && $i ~ /\.cc$/) source = $i
+        else if ($i in wanted) { if (source != "") print source; nextfile }
+      }
+    }'
+  dev_obj find build/obj -name '*.d' ! -name '*.entry.d' -exec \
+    awk -v headers="$*" "${find_sources}" {} + | LC_ALL=C sort -u
+}
+
+# Prints those of the sources given that c++ lint lints natively
+# (cxx_host_sources), sorted: a .d file can name a source the audit lints
+# with the target's flags.
+# Arguments:
+#   The sources, as paths from the checkout's root.
+cxx_host_only() {
+  (($# > 0)) || return 0
+  LC_ALL=C comm -12 <(printf '%s\n' "$@" | LC_ALL=C sort -u) \
+    <(cxx_host_sources | LC_ALL=C sort -u)
+}
+
 # Prints, with a shell in the container, the hash of the packages, and their
 # versions, that clang-tidy's results depend on outside the checkout: those
 # with files under the system's include folder, LLVM's and GCC's, and the

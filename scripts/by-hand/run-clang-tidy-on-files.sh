@@ -40,26 +40,6 @@ changed_cxx_files() {
   } | LC_ALL=C sort -u
 }
 
-# Prints the sources whose last compile read one of the headers given, from
-# the .d files in the checkout's build tree: the first .cc a .d file names is
-# its source. A header no build has read yet has none.
-# Arguments:
-#   The headers, as paths from the checkout's root.
-includers_of() {
-  # shellcheck disable=SC2016 # awk expands these.
-  local -r find_sources='BEGIN { split(headers, list, " ")
-      for (i in list) wanted[list[i]] = 1 }
-    FNR == 1 { source = "" }
-    {
-      for (i = 1; i <= NF; i++) {
-        if (source == "" && $i ~ /\.cc$/) source = $i
-        else if ($i in wanted) { if (source != "") print source; nextfile }
-      }
-    }'
-  dev_obj find build/obj -name '*.d' ! -name '*.entry.d' -exec \
-    awk -v headers="$*" "${find_sources}" {} + | LC_ALL=C sort -u
-}
-
 main() {
   local files=() file
   if (($# == 0)); then
@@ -86,20 +66,15 @@ main() {
   RUN_OPENED=1
   if ((${#headers[@]} > 0)); then
     local includers=()
-    mapfile -t includers < <(includers_of "${headers[@]}")
+    mapfile -t includers < <(cxx_includers_of "${headers[@]}")
     printf 'tidy-one: %d header(s) -> %d source(s) that include them\n' \
       "${#headers[@]}" "${#includers[@]}"
     ((${#includers[@]} > 0)) || printf '%s\n' \
       'tidy-one: no build has compiled the headers yet; build first' >&2
     sources+=("${includers[@]}")
   fi
-  # Only the sources the gate lints natively (cxx_host_sources): a .d file
-  # can name a source the audit lints with the target's flags.
-  local host=() lint=()
-  mapfile -t host < <(cxx_host_sources)
-  mapfile -t lint < <(LC_ALL=C comm -12 \
-    <(printf '%s\n' "${sources[@]}" | LC_ALL=C sort -u) \
-    <(printf '%s\n' "${host[@]}" | LC_ALL=C sort -u))
+  local lint=()
+  mapfile -t lint < <(cxx_host_only "${sources[@]}")
   ((${#lint[@]} > 0)) || return 0
   printf 'tidy-one: linting %d source(s)\n' "${#lint[@]}"
   cxx_lint_files "${lint[@]}"

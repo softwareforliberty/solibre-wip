@@ -4,10 +4,12 @@
 #
 # Format and lint the files given, as each one is written: the per-file
 # checks of scripts/on-commit/gate.bash, with the same tools and configs, as steps of the
-# checkout's instance. Formatting is rewritten rather than reported. What
-# needs the whole project, such as compiling, clang-tidy, cppcheck, mypy, the
-# boundary rules and the tests, stays with scripts/on-commit/gate.bash, which runs it on
-# every commit.
+# checkout's instance. Formatting is rewritten rather than reported. A C++
+# source or header written is linted with clang-tidy as c++ lint lints it
+# (W95), keeping only the findings in the files written. What needs the whole
+# project, such as compiling, cppcheck, mypy, the boundary rules, the tests
+# and the clang-tidy of every source a header reaches, stays with
+# scripts/on-commit/gate.bash, which runs it on every commit.
 #
 # Usage: scripts/on-file-write/check-one-file.bash <path>...
 #
@@ -24,6 +26,11 @@ set -euo pipefail
 
 # shellcheck source=/dev/null # The gate's functions, checked with it.
 source "$(dirname -- "${BASH_SOURCE[0]}")/../on-commit/gate.bash"
+
+# The most seconds a write's clang-tidy may take before it is left to the
+# gate: vibes' hook gives this whole script 60 s, and the other checks of a
+# C++ file take 2 to 3 s (W95). The environment may set fewer.
+readonly TIDY_ON_WRITE_SECONDS="${TIDY_ON_WRITE_SECONDS:-50}"
 
 # Runs one check, printing its output only when it fails: unlike the gate's
 # check, a pass prints nothing.
@@ -105,6 +112,115 @@ own_file() {
       -- ":(literal)$1")" ]]
 }
 
+# Prints a path from the checkout's root with each "folder/.." taken out and
+# the instance's /os/ in front taken off, as clang-tidy names a header it
+# reached through a relative include.
+# Arguments:
+#   The path.
+plain_path() {
+  local part parts=()
+  local -a words
+  IFS=/ read -ra words <<<"${1#/os/}"
+  for part in "${words[@]}"; do
+    case "${part}" in
+      '' | .) ;;
+      ..) ((${#parts[@]} == 0)) || unset 'parts[-1]' ;;
+      *) parts+=("${part}") ;;
+    esac
+  done
+  (IFS=/ && printf '%s\n' "${parts[*]}")
+}
+
+# Prints the findings of clang-tidy's output on stdin that are in one of the
+# files given, each with the lines that follow it up to the next finding.
+# Arguments:
+#   The files, as paths from the checkout's root.
+findings_in() {
+  local line path keep=0
+  local -A wanted=()
+  for path; do
+    wanted[${path}]=1
+  done
+  local -r finding_re='^([^ :]+):[0-9]+:[0-9]+: (warning|error): '
+  while IFS= read -r line; do
+    if [[ "${line}" =~ ${finding_re} ]]; then
+      path="$(plain_path "${BASH_REMATCH[1]}")"
+      keep="${wanted[${path}]:-0}"
+    fi
+    ((keep == 0)) || printf '%s\n' "${line}"
+  done
+}
+
+# Stops a process and every process it started.
+# Arguments:
+#   The process's id.
+stop_tree() {
+  local child
+  for child in $(pgrep -P "$1"); do
+    stop_tree "${child}"
+  done
+  kill "$1" 2>/dev/null || true
+}
+
+# Lints the C++ files written as c++ lint does (W95), so a finding shows when
+# the file is written rather than minutes into the gate: a source itself, and
+# a header through one source whose last build read it, a source outside the
+# render tests first, as those take the most time and memory (W93). It prints
+# only the findings in the files given. A source c++ lint doesn't lint
+# natively, and a header no build has read yet, are left to the gate, as is a
+# lint over TIDY_ON_WRITE_SECONDS: its clang-tidy runs on in the instance, and
+# remembers a clean result for the next write.
+# Globals:
+#   CLEANUP_DIR
+# Arguments:
+#   The C++ sources and headers written, as paths from the checkout's root.
+cxx_lint_written() {
+  local file sources=() includers=() lint=() light=()
+  for file; do
+    case "${file}" in
+      *.cc) sources+=("${file}") ;;
+      *.h)
+        mapfile -t includers < <(cxx_includers_of "${file}")
+        mapfile -t includers < <(cxx_host_only "${includers[@]}")
+        mapfile -t light < <(printf '%s\n' "${includers[@]}" | grep -v '/render/')
+        ((${#light[@]} == 0)) || includers=("${light[@]}")
+        ((${#includers[@]} == 0)) || sources+=("${includers[0]}")
+        ;;
+      *) ;;
+    esac
+  done
+  mapfile -t lint < <(cxx_host_only "${sources[@]}")
+  ((${#lint[@]} > 0)) || return 0
+  local output pid deadline=$((SECONDS + TIDY_ON_WRITE_SECONDS)) status=0
+  output="$(mktemp "${CLEANUP_DIR}/tidy-written.XXXXXX")" || return 1
+  cxx_lint_files "${lint[@]}" >"${output}" 2>&1 &
+  pid=$!
+  while kill -0 "${pid}" 2>/dev/null && ((SECONDS < deadline)); do
+    sleep 0.5
+  done
+  if kill -0 "${pid}" 2>/dev/null; then
+    stop_tree "${pid}"
+    wait "${pid}" 2>/dev/null || true
+    dev_obj rm -rf -- "build/obj/.tidy-slots.$$" || true
+    # quiet_check keeps a passing check's output to itself, so main notes it.
+    : >"${CLEANUP_DIR}/tidy-written.left"
+    return 0
+  fi
+  wait "${pid}" || status=$?
+  ((status != 0)) || return 0
+  local findings
+  findings="$(findings_in "$@" <"${output}")"
+  if [[ -z "${findings}" ]]; then
+    # Findings only in other files are the gate's to report; a failure with
+    # no finding at all is shown, as nothing else says why it failed.
+    ! grep -qE ': (warning|error): ' "${output}" || return 0
+    cat -- "${output}"
+    return 1
+  fi
+  printf '%s\n' "${findings}"
+  return 1
+}
+
 # Succeeds when a path is in one of the C++ folders.
 in_cxx_folder() {
   local folder
@@ -122,7 +238,7 @@ main() {
   # and flawfinder C sources outside them and every C++ file inside them.
   local path dockerfiles=() clang_files=() risky_files=() yaml_files=()
   local py_files=() toml_files=() make_files=() shell_files=()
-  local other_files=() checked=()
+  local other_files=() checked=() cxx_files=()
   for path; do
     own_file "${path}" || continue
     checked+=("${path}")
@@ -134,6 +250,7 @@ main() {
           if [[ "${path}" != *.c ]]; then
             clang_files+=("${path}")
             risky_files+=("${path}")
+            cxx_files+=("${path}")
           fi
         elif [[ "${path}" != *.cc ]]; then
           clang_files+=("${path}")
@@ -185,6 +302,12 @@ main() {
   quiet_check 'c and c++ format' on_files clang-format -i -- \
     "${clang_files[@]}"
   quiet_check 'c risky functions' risky_functions "${risky_files[@]}"
+  # After the format, which may have rewritten them.
+  ((${#cxx_files[@]} == 0)) \
+    || quiet_check 'c++ lint' cxx_lint_written "${cxx_files[@]}"
+  [[ ! -e "${CLEANUP_DIR}/tidy-written.left" ]] \
+    || script_log_note "c++ lint: over ${TIDY_ON_WRITE_SECONDS} s," \
+      'left to the gate'
   quiet_check 'yaml lint' on_files yamllint --strict -- "${yaml_files[@]}"
   quiet_check 'python format' on_files "${VENV}/ruff" format --no-cache \
     --quiet -- "${py_files[@]}"
