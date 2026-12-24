@@ -17,8 +17,8 @@ std::string AlertText(AlertKind kind, const std::string &name, int error,
       return quoted + " can't be opened because it isn't a file.";
     case AlertKind::kNoMemory:
       return quoted + " can't be opened because there isn't enough memory.";
-    case AlertKind::kNotText:
-      return quoted + words.not_text;
+    case AlertKind::kUnreadable:
+      return quoted + words.unreadable;
     case AlertKind::kOpenFailed:
       return quoted + " can't be opened: " + std::strerror(error);
     case AlertKind::kSaveFailed:
@@ -41,7 +41,7 @@ std::vector<AlertButton> AlertButtons(AlertKind kind) {
       return {AlertButton::kDontSave, AlertButton::kCancel, AlertButton::kSave};
     case AlertKind::kNotAFile:
     case AlertKind::kNoMemory:
-    case AlertKind::kNotText:
+    case AlertKind::kUnreadable:
     case AlertKind::kOpenFailed:
     case AlertKind::kSaveFailed:
     case AlertKind::kTooBig:

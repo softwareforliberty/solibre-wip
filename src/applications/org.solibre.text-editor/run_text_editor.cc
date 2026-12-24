@@ -27,6 +27,7 @@ namespace {
 toolkit::DocumentOptions TextEditorOptions() {
   toolkit::DocumentOptions options;
   options.alert_title = "Text Editor";
+  options.unreadable = " can't be opened because it isn't UTF-8 text.";
   options.untitled_name = "Untitled.txt";
   options.edit_menu = true;
   return options;

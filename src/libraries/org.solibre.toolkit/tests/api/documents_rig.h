@@ -81,7 +81,7 @@ class FakeFiles final : public DocumentFiles {
   }
 
   [[nodiscard]] std::expected<FileId, int> Save(const std::string &path,
-                                                const TextChunks &chunks,
+                                                const Chunks &chunks,
                                                 bool replace) override {
     if (save_error) {
       return std::unexpected(*save_error);
@@ -149,7 +149,7 @@ class FakeDocument final : public Document {
   [[nodiscard]] std::expected<void, Refusal> Read(FileBytes bytes) override {
     const std::string text(bytes.data.get(), bytes.size);
     if (text.starts_with("bad")) {
-      return std::unexpected(Refusal::kNotText);
+      return std::unexpected(Refusal::kUnreadable);
     }
     if (text.starts_with("big")) {
       return std::unexpected(Refusal::kTooBig);
@@ -176,7 +176,7 @@ class FakeDocument final : public Document {
     return made;
   }
 
-  [[nodiscard]] TextChunks Write() override {
+  [[nodiscard]] Chunks Write() override {
     log_->events.emplace_back(log_->in_settle ? "write in settle" : "write");
     return [text = text_](const ChunkSink &sink) { sink(text); };
   }

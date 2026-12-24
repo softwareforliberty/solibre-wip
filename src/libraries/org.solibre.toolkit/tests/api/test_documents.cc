@@ -53,6 +53,7 @@ const std::string kCloseQuote = "\xE2\x80\x9D";
 DocumentOptions Options() {
   DocumentOptions options;
   options.alert_title = "Spreadsheet";
+  options.unreadable = " can't be opened because it isn't UTF-8 text.";
   options.untitled_name = "Untitled.csv";
   options.extension = ".csv";
   return options;
@@ -106,6 +107,18 @@ void SaveAsAndWait(DocumentRig &rig) {
   Expect(rig.Turns({{nullptr, {app::Picked{kSaveAs}}},
                     {nullptr, {}},
                     {nullptr, {}}}) == 1);
+}
+
+// Starts the rig, and picks Save As, where the user saves as `budget` in
+// `/users/user/docs`.
+void SaveAsAUserSavesAsBudget(DocumentRig &rig) {
+  rig.choosers.shown = [](FakeChooser &chooser) {
+    chooser.Later(
+        [&chooser] { chooser.UserSaves("/users/user/docs", "budget"); });
+  };
+  Expect(rig.controller.Start().has_value());
+
+  SaveAsAndWait(rig);
 }
 
 std::string Quoted(const std::string &name) {
@@ -275,6 +288,28 @@ void TestAFileTheDocumentRefusesShowsItsAlertAndTheDocumentIsDropped() {
   Expect(rig.log.created == 4);
 }
 
+// Covers: adoption R12: with no wording set, the alert says the default.
+void TestAnUnreadableFileShowsTheDefaultWordingWhenNoneIsSet() {
+  DocumentRig rig{DocumentOptions()};
+  rig.files.contents["/a/bad.txt"] = "bad";
+  Expect(rig.controller.Start().has_value());
+
+  Expect(rig.Turns({{nullptr, {app::Open{"/a/bad.txt"}}}}) == 1);
+
+  Expect(rig.SaidText(Quoted("bad.txt") +
+                      " can't be opened because this app can't read it."));
+}
+
+// Covers: adoption R11: a document with no name set is saved as `Untitled`.
+void TestTheSaveWindowSuggestsUntitledByDefault() {
+  DocumentRig rig{DocumentOptions()};
+
+  SaveAsAUserSavesAsBudget(rig);
+
+  Expect(rig.choosers.records.size() == 1);
+  Expect(rig.choosers.records.at(0).name == "Untitled");
+}
+
 void TestAnEditRetitlesTheWindow() {
   DocumentRig rig(Options());
   StartWithNotes(rig);
@@ -387,13 +422,8 @@ void TestAFailedWriteShowsItsAlertAndTheDocumentStaysEdited() {
 
 void TestSaveAsAsksTheChooserForTheNameAndGainsTheExtension() {
   DocumentRig rig(Options());
-  rig.choosers.shown = [](FakeChooser &chooser) {
-    chooser.Later(
-        [&chooser] { chooser.UserSaves("/users/user/docs", "budget"); });
-  };
-  Expect(rig.controller.Start().has_value());
 
-  SaveAsAndWait(rig);
+  SaveAsAUserSavesAsBudget(rig);
 
   Expect(rig.choosers.records.size() == 1);
   Expect(rig.choosers.records.at(0).kind == "save");
@@ -629,6 +659,8 @@ int main() {
   TestOpeningTheSameFileTwiceRaisesItsWindow();
   TestAFileThatCantBeReadShowsItsAlert();
   TestAFileTheDocumentRefusesShowsItsAlertAndTheDocumentIsDropped();
+  TestAnUnreadableFileShowsTheDefaultWordingWhenNoneIsSet();
+  TestTheSaveWindowSuggestsUntitledByDefault();
   TestAnEditRetitlesTheWindow();
   TestTheFileItemsAreNumberedAsTheTestsUseThem();
   TestNewMakesAnotherUntitledWindowNumbered();

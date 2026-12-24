@@ -42,7 +42,6 @@ using solibre::testing::RunTreeCases;
 using solibre::testing::ScratchTree;
 using solibre::toolkit::ChunkSink;
 using solibre::toolkit::FileId;
-using solibre::toolkit::TextChunks;
 using solibre::toolkit::detail::FileCalls;
 using solibre::toolkit::detail::SysDocumentFiles;
 
@@ -63,8 +62,8 @@ mode_t ModeOf(const std::string &path) {
   return info.st_mode & 07777;
 }
 
-// A text given as these chunks, in order.
-TextChunks Chunks(std::vector<std::string> parts) {
+// Bytes given as these chunks, in order.
+solibre::toolkit::Chunks Chunks(std::vector<std::string> parts) {
   return [parts = std::move(parts)](const ChunkSink &sink) {
     for (const std::string &part : parts) {
       sink(part);

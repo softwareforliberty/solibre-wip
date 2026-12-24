@@ -85,7 +85,7 @@ mode_t ModeFor(int folder, const std::string &name, bool replace) {
 
 // Writes every chunk to `file`, the first failure's errno kept and the chunks
 // after it dropped.
-int WriteChunks(int file, const TextChunks &chunks, const FileCalls &calls) {
+int WriteChunks(int file, const Chunks &chunks, const FileCalls &calls) {
   int error = 0;
   chunks([file, &error, &calls](std::string_view chunk) {
     while (error == 0 && !chunk.empty()) {
@@ -162,7 +162,7 @@ std::expected<int, int> MakeTemporary(int folder, const std::string &name,
 }  // namespace
 
 std::expected<FileId, int> SysDocumentFiles::Save(const std::string &path,
-                                                  const TextChunks &chunks,
+                                                  const Chunks &chunks,
                                                   bool replace) {
   const Target target = Split(path);
   const kit::UniqueFd folder(OpenFolder(target.folder));

@@ -32,7 +32,7 @@ class TextDocument final : public toolkit::Document {
   /// held in `memory`. Both outlive it.
   TextDocument(toolkit::Application &application, toolkit::MemoryPort &memory);
 
-  /// Reads `bytes` as text in place (R22): `Refusal::kNotText` when they
+  /// Reads `bytes` as text in place (R22): `Refusal::kUnreadable` when they
   /// aren't UTF-8 text or hold a NUL. The text is staged for `Show`.
   [[nodiscard]] std::expected<void, toolkit::Refusal> Read(
       toolkit::FileBytes bytes) override;
@@ -43,7 +43,7 @@ class TextDocument final : public toolkit::Document {
                               toolkit::Error>
   Show(const std::string &title) override;
   /// The text with the file's own line ending (R23), a chunk at a time.
-  [[nodiscard]] toolkit::TextChunks Write() override;
+  [[nodiscard]] toolkit::Chunks Write() override;
   /// Calls `done` with true in a later turn: the text area holds no edit
   /// open.
   void Settle(std::function<void(bool done)> done) override;

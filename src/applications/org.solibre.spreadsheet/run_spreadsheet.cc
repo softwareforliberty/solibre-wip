@@ -23,7 +23,7 @@ namespace {
 toolkit::DocumentOptions SpreadsheetOptions() {
   toolkit::DocumentOptions options;
   options.alert_title = "Spreadsheet";
-  options.not_text = " can't be opened because it isn't UTF-8 text.";
+  options.unreadable = " can't be opened because it isn't UTF-8 text.";
   options.too_big =
       " can't be opened because it has more than 1,000 rows, more than 26 "
       "columns, or a cell over 1,024 bytes.";

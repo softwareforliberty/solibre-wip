@@ -366,14 +366,16 @@ class NoteDocument final : public solibre::toolkit::Document {
   explicit NoteDocument(Application &application) : Document(application) {}
   std::expected<void, Refusal> Read(FileBytes bytes) override;
   std::expected<std::reference_wrapper<Window>, Error> Show(const std::string &title) override;
-  TextChunks Write() override;
+  Chunks Write() override;
   void Settle(std::function<void(bool)> done) override;   // end any edit, then done(true)
 };
 
 SystemDocumentFiles files(64 * 1024 * 1024);
 DocumentController controller(application, files, choosers,
     [&] { return std::make_unique<NoteDocument>(application); },
-    DocumentOptions{.alert_title = "Notes", .untitled_name = "Untitled.txt"});
+    DocumentOptions{.alert_title = "Notes",
+                    .unreadable = " can't be opened because it isn't UTF-8 text.",
+                    .untitled_name = "Untitled.txt"});
 if (!controller.Start()) { /* the first window could not be made */ }
 ```
 
@@ -384,3 +386,10 @@ clean mark, which a save sets. The controller calls `Settle` before it saves,
 closes or quits, and `Saved()` once the file took the content. Answer `Settle` from the event loop, never inside
 the call. `choosers` is the app's `FileChoosers`: it shows the Save and Open
 windows, since only the app knows what its file windows look like.
+
+The layer holds bytes, not text. `Read` gives `Refusal::kUnreadable` for
+bytes the app can't read, and the alert says the app's
+`DocumentOptions::unreadable` after the quoted name. An app that reads text
+checks `IsText` first, as Text Editor and Spreadsheet do; an app of another
+format, such as an image editor, checks its own format and words its own
+alert.

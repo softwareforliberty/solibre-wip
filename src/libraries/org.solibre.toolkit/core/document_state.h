@@ -49,7 +49,7 @@ struct OpenDocument {
 enum class AlertKind : std::uint8_t {
   kNotAFile,
   kNoMemory,
-  kNotText,
+  kUnreadable,
   kOpenFailed,
   kSaveFailed,
   kReplace,
@@ -135,7 +135,7 @@ class DocumentState {
  public:
   /// A state whose Save window suggests `untitled` for a document with no
   /// file, and where a saved name with no `.` gains `extension` (R32).
-  explicit DocumentState(std::string untitled = "Untitled.txt",
+  explicit DocumentState(std::string untitled = "Untitled",
                          std::string extension = "")
       : default_name_(std::move(untitled)), extension_(std::move(extension)) {}
 

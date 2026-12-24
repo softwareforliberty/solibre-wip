@@ -22,7 +22,7 @@ std::expected<FileBytes, ReadFailure> SystemDocumentFiles::Read(
 }
 
 std::expected<FileId, int> SystemDocumentFiles::Save(const std::string &path,
-                                                     const TextChunks &chunks,
+                                                     const Chunks &chunks,
                                                      bool replace) {
   return files_->Save(path, chunks, replace);
 }

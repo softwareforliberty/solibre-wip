@@ -40,7 +40,7 @@ std::expected<void, toolkit::Refusal> TextDocument::Read(
     toolkit::FileBytes bytes) {
   const auto decoded = Decode(bytes.Bytes());
   if (!decoded) {
-    return std::unexpected(toolkit::Refusal::kNotText);
+    return std::unexpected(toolkit::Refusal::kUnreadable);
   }
   staged_size_ = decoded->size;
   ending_ = decoded->ending;
@@ -80,7 +80,7 @@ std::expected<void, toolkit::Error> TextDocument::Fill(
   return {};
 }
 
-toolkit::TextChunks TextDocument::Write() {
+toolkit::Chunks TextDocument::Write() {
   toolkit::AreaText text = area_ ? area_->get().Text() : toolkit::AreaText();
   const Encoder encoder(ending_);
   return [text = std::move(text), encoder](const toolkit::ChunkSink &sink) {

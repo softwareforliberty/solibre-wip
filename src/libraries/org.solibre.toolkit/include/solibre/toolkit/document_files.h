@@ -43,10 +43,10 @@ struct FileBytes {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
-/// Takes the next chunk of a document's text.
+/// Takes the next chunk of a document's bytes.
 using ChunkSink = std::function<void(std::string_view)>;
-/// Gives each chunk of a document's text to the sink, in order.
-using TextChunks = std::function<void(const ChunkSink &)>;
+/// Gives each chunk of a document's bytes to the sink, in order.
+using Chunks = std::function<void(const ChunkSink &)>;
 
 /// What reads, writes and looks for the files of documents. An app gives the
 /// `DocumentController` one: `SystemDocumentFiles` for the system's, or a
@@ -69,8 +69,9 @@ class DocumentFiles {
   /// file there as it was: `replace` keeps the permission bits of the file it
   /// replaces, else the file is new, of mode 0600, and a file already there
   /// is an error. Gives the new file's identity, or the system's error.
-  [[nodiscard]] virtual std::expected<FileId, int> Save(
-      const std::string &path, const TextChunks &chunks, bool replace) = 0;
+  [[nodiscard]] virtual std::expected<FileId, int> Save(const std::string &path,
+                                                        const Chunks &chunks,
+                                                        bool replace) = 0;
   /// Whether anything, a symlink included, is named `name` in `folder`.
   [[nodiscard]] virtual bool Exists(const std::string &folder,
                                     const std::string &name) = 0;
@@ -94,7 +95,7 @@ class SOLIBRE_TOOLKIT_EXPORT SystemDocumentFiles final : public DocumentFiles {
       const std::string &path) override;
   /// See `DocumentFiles`.
   [[nodiscard]] std::expected<FileId, int> Save(const std::string &path,
-                                                const TextChunks &chunks,
+                                                const Chunks &chunks,
                                                 bool replace) override;
   /// See `DocumentFiles`.
   [[nodiscard]] bool Exists(const std::string &folder,

@@ -566,8 +566,8 @@ struct ReadFailure {
 
 /// Why an app's document did not take a file's bytes.
 enum class Refusal : std::uint8_t {
-  /// The bytes aren't UTF-8 text: not valid UTF-8, or holding a NUL.
-  kNotText,
+  /// The app can't read the bytes.
+  kUnreadable,
   /// The document doesn't fit the app.
   kTooBig,
   /// The app can't hold the document for want of memory.

@@ -118,8 +118,8 @@ void TestAReadFailureIsAnErrorUnlessSaidOtherwise() {
   Expect(ReadFailure::Kind::kNotAFile != ReadFailure::Kind::kNoMemory);
 }
 
-void TestARefusalIsNotTextTooBigOrNoMemory() {
-  Expect(Refusal::kNotText != Refusal::kTooBig);
+void TestARefusalIsUnreadableTooBigOrNoMemory() {
+  Expect(Refusal::kUnreadable != Refusal::kTooBig);
   Expect(Refusal::kTooBig != Refusal::kNoMemory);
 }
 
@@ -140,6 +140,6 @@ int main() {
   TestAnEnvironmentHasNoThemeRightUntilTheWorkerSaysSo();
   TestAFileIdIsItsDeviceAndInode();
   TestAReadFailureIsAnErrorUnlessSaidOtherwise();
-  TestARefusalIsNotTextTooBigOrNoMemory();
+  TestARefusalIsUnreadableTooBigOrNoMemory();
   return check_status();
 }

@@ -28,7 +28,7 @@ const std::string kClose = "\xE2\x80\x9D";
 void TestEachAlertQuotesTheNameAndAppsWordTwo() {
   Expect(AlertText(AlertKind::kNotAFile, "a", 0, kWords) ==
          kOpen + "a" + kClose + " can't be opened because it isn't a file.");
-  Expect(AlertText(AlertKind::kNotText, "a", 0, kWords) ==
+  Expect(AlertText(AlertKind::kUnreadable, "a", 0, kWords) ==
          kOpen + "a" + kClose + " isn't text.");
   Expect(AlertText(AlertKind::kTooBig, "a", 0, kWords) ==
          kOpen + "a" + kClose + " is big.");

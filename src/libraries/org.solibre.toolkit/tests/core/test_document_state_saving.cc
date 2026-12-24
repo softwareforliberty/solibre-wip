@@ -97,8 +97,16 @@ void TestEditedRetitlesOnlyWhenItChanges() {
   Expect(state.Edited(99, true).empty());
 }
 
-void TestSaveOnAnUntitledDocumentActsAsSaveAs() {
+// Covers: adoption R11
+void TestTheSaveWindowSuggestsUntitledWhenNoNameIsSet() {
   DocumentState state;
+  const DocId doc = Untitled(state);
+
+  Expect(Through(state, state.Save(doc)).front().name == "Untitled");
+}
+
+void TestSaveOnAnUntitledDocumentActsAsSaveAs() {
+  DocumentState state("Untitled.txt");
   const DocId doc = Untitled(state);
 
   const Effects effects = Through(state, state.Save(doc));
@@ -123,7 +131,7 @@ void TestSaveAsShowsTheSaveWindowWithTheFilesName() {
 }
 
 void TestSaveAsOfABadNameStartsWithUntitledTxt() {
-  DocumentState state;
+  DocumentState state("Untitled.txt");
   const DocId doc = OpenFile(state, "/a/bad-\xFF", 3);
 
   Expect(Through(state, state.SaveAs(doc)).front().name == "Untitled.txt");
@@ -401,7 +409,7 @@ void TestAnOpenOfAFailedPathShowsItsAlertWithTheOpenWindowClosed() {
   const DialogId window = state.OpenWindow().front().dialog;
   Expect(state.OpenChosen(window, kNotes).size() == 2);
 
-  const Effects effects = state.ReadDone(kNotes, Refusal::kNotText);
+  const Effects effects = state.ReadDone(kNotes, Refusal::kUnreadable);
 
   ExpectKinds(effects, {Kind::kShowAlert});
   Expect(!state.OpenDialog());
@@ -472,6 +480,7 @@ int main() {
   TestSaveWritesTheFileOfADocumentThatHasOne();
   TestAWriteThatEndsClearsEditedAndKeepsTheFile();
   TestEditedRetitlesOnlyWhenItChanges();
+  TestTheSaveWindowSuggestsUntitledWhenNoNameIsSet();
   TestSaveOnAnUntitledDocumentActsAsSaveAs();
   TestSaveAsShowsTheSaveWindowWithTheFilesName();
   TestSaveAsOfABadNameStartsWithUntitledTxt();

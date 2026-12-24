@@ -253,7 +253,7 @@ Effects DocumentController::Impl::ShowAlert(const Effect &effect) {
   const std::vector<AlertButton> buttons = detail::AlertButtons(kind);
   const std::string text = detail::AlertText(
       kind, effect.name, effect.error,
-      detail::AlertWords{options_.not_text, options_.too_big});
+      detail::AlertWords{options_.unreadable, options_.too_big});
   const auto answered = [this, dialog](AlertButton button) {
     alerts_.erase(dialog);
     Apply(state_.Pressed(dialog, button));

@@ -12,7 +12,7 @@ namespace solibre::toolkit::detail {
 
 /// The words an app chooses for two alerts, which follow the quoted name.
 struct AlertWords {
-  std::string not_text;
+  std::string unreadable;
   std::string too_big;
 };
 

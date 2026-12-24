@@ -46,7 +46,7 @@ class FakeFiles final : public DocumentFiles {
   }
 
   [[nodiscard]] std::expected<FileId, int> Save(const std::string &path,
-                                                const TextChunks &chunks,
+                                                const Chunks &chunks,
                                                 bool replace) override {
     saves.push_back({path, replace});
     std::string text;

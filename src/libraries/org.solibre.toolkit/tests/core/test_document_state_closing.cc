@@ -308,7 +308,8 @@ void TestQuitWaitsForAnEditedDocumentOrAShownWindow() {
   Expect(state.Escaped(save).size() == 1);
 
   Expect(DocumentState::Open("/a").size() == 1);
-  const DialogId alert = state.ReadDone("/a", Refusal::kNotText).front().dialog;
+  const DialogId alert =
+      state.ReadDone("/a", Refusal::kUnreadable).front().dialog;
   Expect(!state.CanQuit());
   Expect(state.Pressed(alert, AlertButton::kOk).size() == 1);
   Expect(state.CanQuit());
@@ -321,7 +322,8 @@ void TestQuitClosesEveryShownDialogBeforeItWalksTheEditedDocuments() {
   const DialogId open = state.OpenWindow().front().dialog;
   const DialogId save = Through(state, state.SaveAs(other)).front().dialog;
   Expect(DocumentState::Open("/a").size() == 1);
-  const DialogId alert = state.ReadDone("/a", Refusal::kNotText).front().dialog;
+  const DialogId alert =
+      state.ReadDone("/a", Refusal::kUnreadable).front().dialog;
 
   const Effects effects = Through(state, state.Quit());
 

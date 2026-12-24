@@ -28,7 +28,7 @@ class SysDocumentFiles final : public DocumentFiles {
   [[nodiscard]] std::expected<FileBytes, ReadFailure> Read(
       const std::string &path) override;
   [[nodiscard]] std::expected<FileId, int> Save(const std::string &path,
-                                                const TextChunks &chunks,
+                                                const Chunks &chunks,
                                                 bool replace) override;
   [[nodiscard]] bool Exists(const std::string &folder,
                             const std::string &name) override;

@@ -117,6 +117,7 @@ Why the system is built as it is, one record for each decision, in `adr/`:
 - [0030 The file chooser is a library, not part of the toolkit](adr/0030-the-file-chooser-is-a-library-not-part-of-the-toolkit.md)
 - [0031 Icon themes are a kind of their own](adr/0031-icon-themes-are-a-kind-of-their-own.md)
 - [0032 New widgets compose from generic node properties](adr/0032-new-widgets-compose-from-generic-node-properties.md)
+- [0033 The document layer refuses unreadable bytes; apps word the alert](adr/0033-the-document-layer-refuses-unreadable-bytes-apps-word-the-alert.md)
 
 ## Specs
 

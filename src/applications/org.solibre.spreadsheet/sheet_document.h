@@ -53,7 +53,7 @@ class SheetDocument final : public toolkit::Document, private StepSink {
                               toolkit::Error>
   Show(const std::string &title) override;
   /// The sheet as CSV (R30), a copy the chunks own.
-  [[nodiscard]] toolkit::TextChunks Write() override;
+  [[nodiscard]] toolkit::Chunks Write() override;
   /// Ends an open edit as a commit (R27), then calls `done`, from the loop.
   void Settle(std::function<void(bool done)> done) override;
   /// Undo and Redo do nothing while an edit is open or pending (R23).

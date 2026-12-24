@@ -92,7 +92,7 @@ bool SheetDocument::EnsureSession() {
 std::expected<void, toolkit::Refusal> SheetDocument::Read(
     toolkit::FileBytes bytes) {
   if (!toolkit::IsText(bytes.Bytes())) {
-    return std::unexpected(toolkit::Refusal::kNotText);
+    return std::unexpected(toolkit::Refusal::kUnreadable);
   }
   const std::string_view text(bytes.data.get(), bytes.size);
   auto records = ReadCsv(text, *memory_);
@@ -132,7 +132,7 @@ SheetDocument::Show(const std::string &title) {
   return shown;
 }
 
-toolkit::TextChunks SheetDocument::Write() {
+toolkit::Chunks SheetDocument::Write() {
   auto text = std::make_shared<std::string>();
   if (session_) {
     Collected sink(*text);

@@ -44,8 +44,8 @@ class SOLIBRE_TOOLKIT_EXPORT Document {
   virtual ~Document();
 
   /// Takes the bytes of a file as the document's content, staging it for the
-  /// `Show` that follows, or says why not: `Refusal::kNotText`, `kTooBig` or
-  /// `kNoMemory`.
+  /// `Show` that follows, or says why not: `Refusal::kUnreadable`, `kTooBig`
+  /// or `kNoMemory`.
   [[nodiscard]] virtual std::expected<void, Refusal> Read(FileBytes bytes) = 0;
   /// Makes the document's window, titled `title`, holding what `Read` staged
   /// or nothing, and gives it; the error is the display's refusal. The
@@ -54,7 +54,7 @@ class SOLIBRE_TOOLKIT_EXPORT Document {
   [[nodiscard]] virtual std::expected<std::reference_wrapper<Window>, Error>
   Show(const std::string &title) = 0;
   /// The content as the chunks of the file to write.
-  [[nodiscard]] virtual TextChunks Write() = 0;
+  [[nodiscard]] virtual Chunks Write() = 0;
   /// Called once the file took what `Write` gave: the content now matches the
   /// file. Nothing by default.
   virtual void Saved() {}
@@ -94,12 +94,13 @@ class SOLIBRE_TOOLKIT_EXPORT Document {
 struct DocumentOptions {
   /// The title of each alert.
   std::string alert_title = "Document";
-  /// What follows the quoted file name in Not text's alert.
-  std::string not_text = " can't be opened because it isn't UTF-8 text.";
+  /// What follows the quoted file name in the alert of a read the app refused
+  /// as unreadable.
+  std::string unreadable = " can't be opened because this app can't read it.";
   /// What follows the quoted file name in Too big's alert.
   std::string too_big = " can't be opened because it is too big.";
   /// The name the Save window's field holds for a document with no file.
-  std::string untitled_name = "Untitled.txt";
+  std::string untitled_name = "Untitled";
   /// What a saved name with no `.` gains; none by default.
   std::string extension;
   /// Whether to add an `Edit` menu of Undo and Redo.

@@ -700,6 +700,13 @@ keys are R34's, an open edit's fields' keys R20's.
 | `DocumentFiles` | the port that reads and writes documents' files: `Read(path)` as text-editor R22 reads, giving `FileBytes` (the bytes and the file's identity) or a `ReadFailure`: `kNotAFile` (Not a file), `kNoMemory` (No memory) or an `errno` (Open failed with its `strerror`); `Save(path, chunks, replace)` as R24 and R25 write; `Exists(folder, name)`. `SystemDocumentFiles(most_bytes)` gives the system's, a file over `most_bytes` read as the `ReadFailure` `kNoMemory`; `IsText(bytes)`, whether bytes are valid UTF-8 holding no NUL |
 | `FileChoosers` | (Now: toolkit-parts R41: a chooser answers once, after its window has gone: `OpenAnswered(std::optional<std::string> path)` or `SaveAnswered(std::optional<SaveTarget>)`, none for nothing chosen, Escape, the close button, Super+W or `Close`; `Saved`, `Opened`, `Escaped` and `Closed` are gone, and the layer drops the chooser in the answer) the port an app gives for the Save and Open windows: `Make(answers)` gives a `FileChooser`, which `ShowSave(name, folder, path)` or `ShowOpen(folder, path)` shows, false when the display refuses, beginning as text-editor's Save and Open windows say; `Raise()`; `Close()`. It answers a save (the folder and name), an open (the path) or an escape; after `Close()`, it answers its close in the next turn |
 
+Now: adoption R11, R12: the document layer names no text. `Write()` gives
+`Chunks` (once `TextChunks`) and `Read` may refuse with `kUnreadable` (once
+`kNotText`); `DocumentOptions::unreadable` (once `not_text`) holds the
+words after the quoted name, ` can't be opened because this app can't read it.`
+by default, and the untitled name defaults to `Untitled`. `IsText` stays for
+the apps that read text.
+
 ### Document window
 
 800 × 560 units, minimum 400 × 240, resizable; a column of:
@@ -730,6 +737,10 @@ As text-editor's Alerts, as the toolkit's dialogs (R51), titled
 | Alert | Text | Buttons |
 | --- | --- | --- |
 | Too big | `“<name>” can't be opened because it has more than 1,000 rows, more than 26 columns, or a cell over 1,024 bytes.` | OK |
+
+Now: adoption R13: Not text is the toolkit's refusal as unreadable
+(`kUnreadable`), worded by Spreadsheet's `DocumentOptions::unreadable`; the
+text is unchanged.
 
 ### Manifest
 
@@ -1055,3 +1066,5 @@ None.
 | 2026-12-18 | Assumptions, R51 | `Now: toolkit-parts` lines in the Assumptions, and `Replace` as the default of R51 | toolkit-parts R2 (rebuild-1 project-docs-reviewer) |
 | 2026-12-22 | R25, R53 | A `Now: file-libraries R5, R6, R9` line: the Save and Open windows are the file-chooser library's; Files' `browse/` is gone. | file-libraries R5, R6, R9, build batch 4. |
 | 2026-12-22 | R46 | A `Now: toolkit-showcase R45` line: a focused field's border is the orange `focus` token; the `sheet-window` reference is retaken | toolkit-showcase R45 (build batch 1, entry 1.4) |
+| 2026-12-24 | Toolkit API | A `Now: adoption R11, R12` line: the document layer is format-neutral: `Chunks`, `kUnreadable`, `DocumentOptions::unreadable` and an untitled name of `Untitled` by default | adoption R11, R12, build batch 2, entry 1. |
+| 2026-12-24 | Alerts | A `Now: adoption R13` line: Not text is `kUnreadable`, worded by Spreadsheet's options; the text is unchanged | adoption R13, build batch 2, entry 1. |

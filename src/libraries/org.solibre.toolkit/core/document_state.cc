@@ -32,10 +32,10 @@ AlertKind AlertOfRefusal(Refusal refusal) {
       return AlertKind::kTooBig;
     case Refusal::kNoMemory:
       return AlertKind::kNoMemory;
-    case Refusal::kNotText:
+    case Refusal::kUnreadable:
       break;
   }
-  return AlertKind::kNotText;
+  return AlertKind::kUnreadable;
 }
 
 AlertKind AlertOf(const ReadFailure &failure) {

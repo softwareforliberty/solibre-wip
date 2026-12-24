@@ -139,6 +139,34 @@ bool SaidText(const FakePlatform &platform, const std::string &text) {
       sets, [&text](const auto &set) { return set.text == text; });
 }
 
+// Covers: adoption R13, text-editor Alerts: the run words the alert of a file
+// that isn't UTF-8 text as it always has, as the toolkit's options now leave
+// the wording to the app.
+void TestItWordsTheAlertOfAFileThatIsNotText() {
+  Harness ended;
+  FakeFiles files;
+  FakeFolders folders;
+  FakePins pins;
+  files.Put("/a/bad.bin", std::string("a\xFF"
+                                      "b"));
+  auto &platform = ended.Platform();
+  platform.script.push_back(Handshake());
+  platform.script.push_back(Messages(app::Open{"/a/bad.bin"}));
+  platform.script.push_back(Messages());
+
+  RunOutcome outcome;
+  outcome.status =
+      RunTextEditor(ended.App(), files, folders, pins,
+                    {.name = "pinned-places", .descriptor = -1, .dispatch = {}},
+                    kHome, HeapMemory(), outcome.Sink());
+
+  Expect(outcome.status == 1);
+  Expect(SaidText(platform,
+                  "\xE2\x80\x9C"
+                  "bad.bin\xE2\x80\x9D can't be opened because it isn't "
+                  "UTF-8 text."));
+}
+
 // Covers: pinned-folders R39: Text Editor listens to its pin store for the
 // Save and Open windows while it runs: a change that comes while an Open
 // window is up shows in it, and waits for nothing; a change that comes after
@@ -183,6 +211,7 @@ int main() {
   TestItSaysWhyTheConnectionFailed();
   TestItOpensAnUntitledWindowAndSaysNothingWhenTheConnectionEndsInOrder();
   TestItSaysWhenItCannotWatchThePinnedPlacesConfigAndRunsOn();
+  TestItWordsTheAlertOfAFileThatIsNotText();
   TestItListensToThePinsForItsSaveAndOpenWindows();
   return check_status();
 }

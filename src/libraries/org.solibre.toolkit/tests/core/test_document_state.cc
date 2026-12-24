@@ -177,7 +177,7 @@ void TestEachFailureOfAnOpenShowsItsOwnAlert() {
   const std::vector<Case> cases = {
       {Failed(ReadFailure::Kind::kNotAFile), AlertKind::kNotAFile, 0},
       {Failed(ReadFailure::Kind::kNoMemory), AlertKind::kNoMemory, 0},
-      {Refusal::kNotText, AlertKind::kNotText, 0},
+      {Refusal::kUnreadable, AlertKind::kUnreadable, 0},
       {Refusal::kTooBig, AlertKind::kTooBig, 0},
       {Refusal::kNoMemory, AlertKind::kNoMemory, 0},
       {Failed(ReadFailure::Kind::kError, EACCES), AlertKind::kOpenFailed,
@@ -200,7 +200,7 @@ void TestEachFailureOfAnOpenShowsItsOwnAlert() {
 void TestTheAlertNamesTheFileAsFilesShowsIt() {
   DocumentState state;
   Expect(state.Start(true).empty());
-  const Effects effects = OpenWith(state, "/a/\xFF", Refusal::kNotText);
+  const Effects effects = OpenWith(state, "/a/\xFF", Refusal::kUnreadable);
 
   Expect(effects.front().name == "\xEF\xBF\xBD");
 }
@@ -208,8 +208,8 @@ void TestTheAlertNamesTheFileAsFilesShowsIt() {
 void TestFailedOpensShowAlertsOfTheirOwnAtOnce() {
   DocumentState state;
   Expect(state.Start(true).empty());
-  const Effects first = OpenWith(state, kNotes, Refusal::kNotText);
-  const Effects second = OpenWith(state, kOther, Refusal::kNotText);
+  const Effects first = OpenWith(state, kNotes, Refusal::kUnreadable);
+  const Effects second = OpenWith(state, kOther, Refusal::kUnreadable);
 
   Expect(first.front().dialog != second.front().dialog);
   Expect(state.Alerts().size() == 2);
@@ -218,8 +218,10 @@ void TestFailedOpensShowAlertsOfTheirOwnAtOnce() {
 void TestAnAlertsOkAndEscapeCloseIt() {
   DocumentState state;
   Expect(state.Start(true).empty());
-  const auto shown = OpenWith(state, kNotes, Refusal::kNotText).front().dialog;
-  const auto other = OpenWith(state, kOther, Refusal::kNotText).front().dialog;
+  const auto shown =
+      OpenWith(state, kNotes, Refusal::kUnreadable).front().dialog;
+  const auto other =
+      OpenWith(state, kOther, Refusal::kUnreadable).front().dialog;
 
   const Effects ok = state.Pressed(shown, AlertButton::kOk);
   const Effects escaped = state.Escaped(other);
