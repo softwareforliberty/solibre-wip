@@ -4,7 +4,8 @@
 #
 # Compares what the build staged for the edition image with the paths, types
 # and modes of file-libraries' Edition layout (R24), and checks that each of
-# two libraries, and the undo library too (app-framework R1), defines no
+# two libraries, and the undo library and the app framework too
+# (app-framework R1, R7), defines no
 # dynamic symbol outside its namespace (R13). The
 # paths are read from the spec's own block, so the spec and the image can't
 # drift apart: a layout line missing from the stage, a file in the icon theme,
@@ -191,6 +192,11 @@ main() {
   check_symbols "$2" \
     libraries/org.solibre.undo/0/libsolibre-undo.so.0 \
     "$3" 7solibre4undo
+  # The app framework, which the apps that open documents link (app-framework
+  # R7, R21).
+  check_symbols "$2" \
+    libraries/org.solibre.app-framework/0/libsolibre-app-framework.so.0 \
+    "$3" 7solibre12appframework
   exit "${failed}"
 }
 

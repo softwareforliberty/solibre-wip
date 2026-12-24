@@ -1,0 +1,15 @@
+Rule: the app framework links the C++ runtime, the toolkit, the undo library and the two file libraries alone
+Fails with: ==> bundle links failed (
+Reads: scripts/on-commit/1-rules/lib/check-bundles.sh scripts/lib/kind-map.bash scripts/lib/make-reader.bash config/kind-map.txt
+diff --git a/Makefile b/Makefile
+--- a/Makefile
++++ b/Makefile
+@@ -4854,7 +4854,7 @@
+     # text a document reads and saves (design, App framework core).
+     APP_FRAMEWORK_ABI_MAJOR := 0
+     APP_FRAMEWORK_LINKS     := $(TOOLKIT_BUNDLE) $(UNDO_BUNDLE) \
+-        $(FILE_OPERATIONS_BUNDLE) $(FILE_CHOOSER_BUNDLE) $(LIBCXX_BUNDLE)
++        $(FILE_OPERATIONS_BUNDLE) $(FILE_CHOOSER_BUNDLE) $(FREETYPE_BUNDLE) $(LIBCXX_BUNDLE)
+     APP_FRAMEWORK_WORK      := $(OBJ)/app-framework
+     APP_FRAMEWORK_LIB       := libsolibre-app-framework.so.$(APP_FRAMEWORK_ABI_MAJOR)
+     APP_FRAMEWORK_FILE      := $(BUNDLES)/$(APP_FRAMEWORK_BUNDLE)/$(APP_FRAMEWORK_LIB)

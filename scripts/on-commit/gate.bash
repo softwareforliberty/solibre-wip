@@ -50,6 +50,7 @@
 # No guide: src/libraries/org.solibre.file-operations/file-operations.map
 # No guide: src/libraries/org.solibre.file-chooser/file-chooser.map
 # No guide: src/libraries/org.solibre.undo/undo.map
+# No guide: src/libraries/org.solibre.app-framework/app-framework.map
 # No guide: .clang-tidy .clang-format
 # No guide: src/commands/org.gnu.bash/termcap src/commands/org.gnu.bash/profile
 # No guide: Doxyfile *.png *.ppm src/*/*/tests/*fuzz/corpus/*
@@ -408,6 +409,7 @@ check_rules() {
   local fo_files fc_files fo_core_files fc_core_files fc_views_files
   local fo_public_files fc_public_files fo_kdl_files memory_public_files
   local undo_files undo_core_files undo_public_files
+  local af_files af_core_files af_public_files
   # The sandbox core includes Linux headers by design, so only the init's is
   # held to the standard headers.
   mapfile -t core_files < <(source_files "${INIT_DIR}/core/*")
@@ -573,12 +575,18 @@ check_rules() {
   mapfile -t undo_files < <(source_files "${UNDO_DIR}/*.cc" "${UNDO_DIR}/*.h")
   mapfile -t undo_core_files < <(source_files "${UNDO_DIR}/core/*")
   mapfile -t undo_public_files < <(source_files "${UNDO_DIR}/include/*")
+  # The app framework (app-framework R7): the same, over its core, its edge
+  # and its entry headers.
+  mapfile -t af_files < <(source_files "${APP_FRAMEWORK_DIR}/*.cc" \
+    "${APP_FRAMEWORK_DIR}/*.h")
+  mapfile -t af_core_files < <(source_files "${APP_FRAMEWORK_DIR}/core/*")
+  mapfile -t af_public_files < <(source_files "${APP_FRAMEWORK_DIR}/include/*")
   mapfile -t fo_kdl_files < <(files "${FILE_OPERATIONS_DIR}/*.cc" \
     "${FILE_OPERATIONS_DIR}/*.h")
   foreign_files=("${toolkit_files[@]}" "${demo_files[@]}"
     "${desktop_files[@]}" "${files_app_files[@]}" "${text_editor_files[@]}"
     "${system_settings_files[@]}" "${spreadsheet_files[@]}"
-    "${fo_files[@]}" "${fc_files[@]}" "${undo_files[@]}")
+    "${fo_files[@]}" "${fc_files[@]}" "${undo_files[@]}" "${af_files[@]}")
   # The apps' sources and the tests of them (the sources of the tests only).
   mapfile -t app_files < <(files "${DEMO_DIR}/tests/*.cc" \
     "${DEMO_DIR}/tests/*.h" "${DESKTOP_DIR}/tests/*.cc" \
@@ -708,7 +716,7 @@ check_rules() {
     "${client_files[@]}" "${toolkit_files[@]}" "${desktop_files[@]}"
     "${files_app_files[@]}" "${text_editor_files[@]}"
     "${system_settings_files[@]}" "${spreadsheet_files[@]}"
-    "${fo_files[@]}" "${fc_files[@]}" "${undo_files[@]}")
+    "${fo_files[@]}" "${fc_files[@]}" "${undo_files[@]}" "${af_files[@]}")
   host_check 'each program names only its own interfaces' \
     scripts/on-commit/1-rules/lib/check-lines.sh program-protocol "${protocol_files[@]}"
   host_check 'only the worker'"'"'s and device helper'"'"'s sandbox files include the sandbox header' \
@@ -770,13 +778,14 @@ check_rules() {
     scripts/on-commit/1-rules/lib/check-lines.sh file-chooser-no-services "${fc_files[@]}"
   host_check 'the libraries pure cores include standard and pure headers only' \
     scripts/on-commit/1-rules/lib/check-lines.sh library-core-include \
-    "${fo_core_files[@]}" "${fc_core_files[@]}" "${undo_core_files[@]}"
+    "${fo_core_files[@]}" "${fc_core_files[@]}" "${undo_core_files[@]}" \
+    "${af_core_files[@]}"
   host_check 'the file-chooser views include the toolkit API and entry points only' \
     scripts/on-commit/1-rules/lib/check-lines.sh file-chooser-views-include "${fc_views_files[@]}"
   host_check 'the libraries entry points are self-contained' \
     scripts/on-commit/1-rules/lib/check-lines.sh library-public-include \
     "${fo_public_files[@]}" "${fc_public_files[@]}" "${memory_public_files[@]}" \
-    "${undo_public_files[@]}"
+    "${undo_public_files[@]}" "${af_public_files[@]}"
   host_check 'pinned-places pure layers include standard and own headers only' \
     scripts/on-commit/1-rules/lib/check-lines.sh pinned-places-core-include \
     "${pinned_core_files[@]}"

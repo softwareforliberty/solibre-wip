@@ -93,6 +93,10 @@ bundle_dir MEMORY_DIR org.solibre.memory
 # The undo library (app-framework R1): entry headers in include/solibre/undo/,
 # a pure core in core/, its public classes in api/.
 bundle_dir UNDO_DIR org.solibre.undo
+# The app framework (app-framework R7): entry headers in
+# include/solibre/app-framework/, a pure core in core/, its system edge in
+# sys/ and its public classes in api/.
+bundle_dir APP_FRAMEWORK_DIR org.solibre.app-framework
 # The audit's measurements: a text area, over the worker's core and the
 # toolkit's copy of its text (text-editor Q3), and a sheet, over Spreadsheet's
 # core, the worker's grid and the toolkit's copy of its cells (spreadsheet Q3).
@@ -111,7 +115,7 @@ readonly CXX_FOLDERS=("${UDEV_DIR}" "${GUI_CHECK_DIR}" "${KDL_DIR}"
   "${DESKTOP_DIR}" "${FILES_DIR}" "${TEXT_EDITOR_DIR}"
   "${SYSTEM_SETTINGS_DIR}" "${SPREADSHEET_DIR}"
   "${FILE_OPERATIONS_DIR}" "${FILE_CHOOSER_DIR}" "${MEMORY_DIR}" "${UNDO_DIR}"
-  tests/support/cxx)
+  "${APP_FRAMEWORK_DIR}" tests/support/cxx)
 
 # The native C++ runtime's config, which the build writes, and the folders the
 # C++ includes name its headers from, and the generated headers' folder.

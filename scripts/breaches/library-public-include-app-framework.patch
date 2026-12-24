@@ -1,0 +1,15 @@
+Rule: an app framework entry header names no file-chooser header but pins_port.h
+Fails with: ==> the libraries entry points are self-contained failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/libraries/org.solibre.app-framework/include/solibre/app-framework/export.h b/src/libraries/org.solibre.app-framework/include/solibre/app-framework/export.h
+--- a/src/libraries/org.solibre.app-framework/include/solibre/app-framework/export.h
++++ b/src/libraries/org.solibre.app-framework/include/solibre/app-framework/export.h
+@@ -4,6 +4,8 @@
+ #ifndef SOLIBRE_APP_FRAMEWORK_EXPORT_H_
+ #define SOLIBRE_APP_FRAMEWORK_EXPORT_H_
+
++#include <solibre/file-chooser/folder_chooser.h>
++
+ /// Marks a public class of the app framework as exported from the shared
+ /// library.
+ #define SOLIBRE_APP_FRAMEWORK_EXPORT __attribute__((visibility("default")))

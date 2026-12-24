@@ -297,6 +297,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     FILE_CHOOSER_BUNDLE := org.solibre.file-chooser
     MEMORY_BUNDLE     := org.solibre.memory
     UNDO_BUNDLE       := org.solibre.undo
+    APP_FRAMEWORK_BUNDLE := org.solibre.app-framework
     ICONS_BUNDLE := org.solibre.icons
     DEMO_BUNDLE       := org.solibre.demo
     DESKTOP_BUNDLE    := org.solibre.desktop
@@ -331,6 +332,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     FILE_CHOOSER_SRC_DIR := $(call src_dir,$(FILE_CHOOSER_BUNDLE))
     MEMORY_SRC_DIR     := $(call src_dir,$(MEMORY_BUNDLE))
     UNDO_SRC_DIR       := $(call src_dir,$(UNDO_BUNDLE))
+    APP_FRAMEWORK_SRC_DIR := $(call src_dir,$(APP_FRAMEWORK_BUNDLE))
     # What every bundle that names a library's entry points compiles with: the
     # entry-point headers alone (file-libraries R21).
     FILE_OPERATIONS_INCLUDES := -I$(FILE_OPERATIONS_SRC_DIR)/include
@@ -341,6 +343,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # The undo library's entry headers, which name the memory library's: a
     # bundle that names the one adds both (app-framework R1, R3).
     UNDO_INCLUDES := -I$(UNDO_SRC_DIR)/include
+    # The app framework's entry headers, which name the toolkit's, undo's,
+    # memory's and the file libraries': a bundle that names it adds those too
+    # (app-framework R7).
+    APP_FRAMEWORK_INCLUDES := -I$(APP_FRAMEWORK_SRC_DIR)/include
     ICONS_SRC_DIR := $(call src_dir,$(ICONS_BUNDLE))
     DEMO_SRC_DIR       := $(call src_dir,$(DEMO_BUNDLE))
     DESKTOP_SRC_DIR    := $(call src_dir,$(DESKTOP_BUNDLE))
@@ -4840,6 +4846,124 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     .PHONY: _file-chooser-native
     _file-chooser-native: $(FILE_CHOOSER_NATIVE_STAMP)
 
+    # ── The app framework (app-framework R7) ──────────────────────────────────
+    # A shared library of our own, ABI 0 as the toolkit's, public: it links the
+    # toolkit, the undo library, the two file libraries and the C++ runtime.
+    # Built with hidden symbols, which its version script exports by name. It
+    # compiles the display's text validator in as the toolkit does, for the
+    # text a document reads and saves (design, App framework core).
+    APP_FRAMEWORK_ABI_MAJOR := 0
+    APP_FRAMEWORK_LINKS     := $(TOOLKIT_BUNDLE) $(UNDO_BUNDLE) \
+        $(FILE_OPERATIONS_BUNDLE) $(FILE_CHOOSER_BUNDLE) $(LIBCXX_BUNDLE)
+    APP_FRAMEWORK_WORK      := $(OBJ)/app-framework
+    APP_FRAMEWORK_LIB       := libsolibre-app-framework.so.$(APP_FRAMEWORK_ABI_MAJOR)
+    APP_FRAMEWORK_FILE      := $(BUNDLES)/$(APP_FRAMEWORK_BUNDLE)/$(APP_FRAMEWORK_LIB)
+    APP_FRAMEWORK_FILES     := $(APP_FRAMEWORK_LIB):0755 manifest.kdl:0644
+    $(APP_FRAMEWORK_BUNDLE)_ABI_MAJOR := $(APP_FRAMEWORK_ABI_MAJOR)
+    $(APP_FRAMEWORK_BUNDLE)_DIGEST    := $(DIGESTS)/app-framework
+
+    APP_FRAMEWORK_SOURCES  := $(wildcard $(APP_FRAMEWORK_SRC_DIR)/core/*.cc \
+        $(APP_FRAMEWORK_SRC_DIR)/sys/*.cc $(APP_FRAMEWORK_SRC_DIR)/api/*.cc)
+    APP_FRAMEWORK_OBJECTS  := $(patsubst $(APP_FRAMEWORK_SRC_DIR)/%.cc,$(APP_FRAMEWORK_WORK)/%.key,\
+        $(APP_FRAMEWORK_SOURCES)) $(APP_FRAMEWORK_WORK)/scene/text_check.key
+    APP_FRAMEWORK_CXXFLAGS := -fPIC -fvisibility=hidden \
+        -I$(APP_FRAMEWORK_SRC_DIR) $(APP_FRAMEWORK_INCLUDES) \
+        -I$(TOOLKIT_SRC_DIR)/include $(MEMORY_INCLUDES) $(UNDO_INCLUDES) \
+        $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) \
+        -I$(DISPLAY_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR)
+    APP_FRAMEWORK_FLAGS_FILE := $(OBJ)/app-framework-flags
+    APP_FRAMEWORK_LINK_LIBS ?= -nostdlib++ -lc++
+
+    $(APP_FRAMEWORK_FLAGS_FILE): FORCE
+	mkdir -p $(dir $@)
+	$(file >$@.new,$(CXX_TARGET) $(APP_FRAMEWORK_CXXFLAGS))
+	$(INSTALL_NEW)
+
+    APP_FRAMEWORK_OBJECT_DEPS := $(APP_FRAMEWORK_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
+
+    $(APP_FRAMEWORK_WORK)/scene/%.key: $(DISPLAY_SRC_DIR)/scene/%.cc $(APP_FRAMEWORK_OBJECT_DEPS)
+	$(unit_compile) $(CXX_TARGET) $(APP_FRAMEWORK_CXXFLAGS) -c -o $(@:.key=.o) $<
+
+    $(APP_FRAMEWORK_WORK)/%.key: $(APP_FRAMEWORK_SRC_DIR)/%.cc $(APP_FRAMEWORK_OBJECT_DEPS)
+	$(unit_compile) $(CXX_TARGET) $(APP_FRAMEWORK_CXXFLAGS) -c -o $(@:.key=.o) $<
+
+    -include $(wildcard $(APP_FRAMEWORK_WORK)/*/*.d)
+
+    $(DIGESTS)/app-framework: $(call stamped,app-framework)
+	$(NO_COMMAND)
+
+    $(APP_FRAMEWORK_FILE): $(call stamped,app-framework)
+	$(NO_COMMAND)
+
+    APP_FRAMEWORK_KEY := $(call stamped,app-framework).key
+    APP_FRAMEWORK_PROGRAM := $(APP_FRAMEWORK_WORK)/libsolibre-app-framework
+
+    $(call stamped,app-framework).key: $(APP_FRAMEWORK_OBJECTS) \
+        $(APP_FRAMEWORK_SRC_DIR)/app-framework.map $(DIGESTS)/toolchain \
+        $(LIBCXX_DIGEST) $(DIGESTS)/toolkit $(DIGESTS)/undo \
+        $(DIGESTS)/file-operations $(DIGESTS)/file-chooser \
+        $(call missing,$(APP_FRAMEWORK_PROGRAM))
+	$(call program_link,$@,$(APP_FRAMEWORK_PROGRAM),$(call digest_text,\
+		$(APP_FRAMEWORK_SRC_DIR)/app-framework.map $(DIGESTS)/toolchain \
+		$(LIBCXX_DIGEST) $(DIGESTS)/toolkit $(DIGESTS)/undo \
+		$(DIGESTS)/file-operations $(DIGESTS)/file-chooser)) \
+		$(CXX_TARGET_DRIVER) -shared -Wl,-soname,$(APP_FRAMEWORK_LIB) \
+		-Wl,--version-script=$(APP_FRAMEWORK_SRC_DIR)/app-framework.map \
+		$(TARGET_LDFLAGS) $(call runpath_flags,$(APP_FRAMEWORK_LINKS)) \
+		$(APP_FRAMEWORK_OBJECTS) $(TOOLKIT_FILE) $(UNDO_FILE) \
+		$(FILE_OPERATIONS_FILE) $(FILE_CHOOSER_FILE) $(APP_FRAMEWORK_LINK_LIBS)
+
+    $(call stamped,app-framework): $(APP_FRAMEWORK_KEY) \
+        $(call missing,$(APP_FRAMEWORK_FILE)) \
+        $(call missing,$(DIGESTS)/app-framework)
+	mkdir -p $(BUNDLES)/$(APP_FRAMEWORK_BUNDLE) $(DIGESTS) $(dir $@)
+	cp -L $(APP_FRAMEWORK_PROGRAM) $(APP_FRAMEWORK_FILE).new
+	$(CROSS_COMPILE)strip --strip-unneeded $(APP_FRAMEWORK_FILE).new
+	$(call INSTALL_TO,$(APP_FRAMEWORK_FILE))
+	{ sha256sum <$(APP_FRAMEWORK_FILE); $(call tree_digest,$(APP_FRAMEWORK_SRC_DIR),include); } \
+		| sha256sum | cut -d' ' -f1 >$(DIGESTS)/app-framework.new
+	$(call INSTALL_TO,$(DIGESTS)/app-framework) && touch $@
+
+    .PHONY: _app-framework
+    _app-framework: $(APP_FRAMEWORK_FILE) $(BUNDLES)/$(APP_FRAMEWORK_BUNDLE)/manifest.kdl
+
+    # The same sources, without the validator, as one archive for the tests of
+    # the programs that call the library, which run on the host under the
+    # sanitizers: they compile the display's scene themselves. An entry of the
+    # store keyed by the sources, headers and flags, as the undo library's is.
+    APP_FRAMEWORK_NATIVE_WORK   := $(OBJ)/app-framework-native
+    APP_FRAMEWORK_NATIVE_PREFIX := $(CURDIR)/$(APP_FRAMEWORK_NATIVE_WORK)/prefix
+    APP_FRAMEWORK_NATIVE_LIB    := $(APP_FRAMEWORK_NATIVE_PREFIX)/lib/libappframework.a
+    APP_FRAMEWORK_NATIVE_LIBS    = $(APP_FRAMEWORK_NATIVE_LIB) $(CXX_SANITIZE)
+    APP_FRAMEWORK_NATIVE_STAMP  := $(call stamped,app-framework-native)
+    APP_FRAMEWORK_NATIVE_INPUTS  = $(APP_FRAMEWORK_SOURCES) \
+        $(wildcard $(APP_FRAMEWORK_SRC_DIR)/include/solibre/app-framework/*.h \
+        $(APP_FRAMEWORK_SRC_DIR)/core/*.h $(APP_FRAMEWORK_SRC_DIR)/sys/*.h \
+        $(APP_FRAMEWORK_SRC_DIR)/api/*.h \
+        $(FILE_CHOOSER_SRC_DIR)/include/solibre/file-chooser/*.h \
+        $(FILE_OPERATIONS_SRC_DIR)/include/solibre/file-operations/*.h \
+        $(UNDO_SRC_DIR)/include/solibre/undo/*.h \
+        $(MEMORY_SRC_DIR)/include/solibre/memory/*.h \
+        $(TOOLKIT_SRC_DIR)/include/solibre/toolkit/*.h \
+        $(DISPLAY_SRC_DIR)/scene/text_check.h \
+        $(SERVICE_KIT_SRC_DIR)/kit/*.h)
+
+    define APP_FRAMEWORK_NATIVE_SCRIPT
+cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=; for f in "$$@"; do o="$$STORE_BUILD/$$(echo "$$f" | tr / _).o"; "$$cxx" --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg $(CXX_LANGUAGE) $(CXX_WARNINGS) $(CXX_TEST_DEBUG) $(CXX_SANITIZE) -I$(APP_FRAMEWORK_SRC_DIR) $(APP_FRAMEWORK_INCLUDES) -I$(TOOLKIT_SRC_DIR)/include $(MEMORY_INCLUDES) $(UNDO_INCLUDES) $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) -I$(DISPLAY_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -c -o "$$o" "$$f" || exit 1; objs="$$objs $$o"; done; ar rcsD "$$DESTDIR$$STORE_PREFIX/lib/libappframework.a" $$objs
+    endef
+
+    $(call stamped,app-framework-native): $(APP_FRAMEWORK_NATIVE_INPUTS) \
+        $(NATIVE_CXX_DEPS) $(call missing,$(APP_FRAMEWORK_NATIVE_LIB))
+	mkdir -p $(dir $@)
+	$(STORE_BUILD) --name app-framework-native --prefix $(APP_FRAMEWORK_NATIVE_PREFIX) --stamp $@ \
+		$(foreach f,$(APP_FRAMEWORK_NATIVE_INPUTS),--input $(f)) \
+		--input $(SETTINGS)/native-cxx.cfg --after $(call stamped,libcxx-native) \
+		--tool $(TEST_CXX) --tool ar -- sh -c '$(APP_FRAMEWORK_NATIVE_SCRIPT)' sh \
+		$(TEST_CXX) $(APP_FRAMEWORK_SOURCES)
+
+    .PHONY: _app-framework-native
+    _app-framework-native: $(APP_FRAMEWORK_NATIVE_STAMP)
+
     # ── Icons (desktop R43, R44, R45, R61) ────────────────────────────────────
     # An icon is an SVG file in its bundle's icons/ folder. The build
     # rasterises it on the host, at 1x and 2x, with rsvg-convert to a PNG and
@@ -5276,7 +5400,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     EDITION_BUNDLES += libraries:LIBINPUT libraries:LIBUNIBREAK
     EDITION_BUNDLES += libraries:SHEENBIDI
     EDITION_BUNDLES += libraries:FILE_OPERATIONS libraries:FILE_CHOOSER
-    EDITION_BUNDLES += libraries:MEMORY libraries:UNDO
+    EDITION_BUNDLES += libraries:MEMORY libraries:UNDO libraries:APP_FRAMEWORK
     EDITION_BUNDLES += services:DISPLAY services:DESKTOP services:CONFIG
     EDITION_BUNDLES += services:PINNED_PLACES
     EDITION_BUNDLES += applications:DEMO applications:FILES

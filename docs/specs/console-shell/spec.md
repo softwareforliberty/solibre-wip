@@ -411,6 +411,7 @@ libraries/<bundle>/<abi>/                       dir 0755 (gui-toolchain R45: the
 libraries/org.solibre.toolkit/0/libsolibre-toolkit.so.0 file 0755 (toolkit-demo R3, with its manifest.kdl file 0644)
 libraries/org.solibre.memory/0/manifest.kdl                 file 0644 (Now: app-framework R31: a header-only library, so its manifest alone)
 libraries/org.solibre.undo/0/libsolibre-undo.so.0           file 0755 (Now: app-framework R1: with its manifest.kdl file 0644; it needs only musl and libc++)
+libraries/org.solibre.app-framework/0/libsolibre-app-framework.so.0 file 0755 (Now: app-framework R7: with its manifest.kdl file 0644; it needs the toolkit, the undo library, file-operations, file-chooser, musl and libc++)
 libraries/org.solibre.file-operations/0/libsolibre-file-operations.so.0 file 0755 (Now: file-libraries R24: with its manifest.kdl file 0644; it needs only musl and libc++)
 libraries/org.solibre.file-chooser/0/libsolibre-file-chooser.so.0 file 0755 (Now: file-libraries R24: with its manifest.kdl file 0644; it needs the toolkit, file-operations, musl and libc++)
 libraries/org.libc.musl/                        dir 0755
@@ -830,3 +831,4 @@ at scale 2` and before `powers off`).
 | 2026-12-22 | Edition layout | The layout gains the file-chooser library's entry, with a `Now: file-libraries R24` line. | file-libraries R24. |
 | 2026-12-24 | Edition layout | The layout gains the memory library's entry, its manifest alone, with a `Now: app-framework R31` line. | app-framework R26, R31. |
 | 2026-12-24 | Edition layout | The layout gains the undo library's entry, with a `Now: app-framework R1` line. | app-framework R1, R26. |
+| 2026-12-24 | Edition layout | The layout gains the app framework's entry, with a `Now: app-framework R7` line. | app-framework R7, R26. |

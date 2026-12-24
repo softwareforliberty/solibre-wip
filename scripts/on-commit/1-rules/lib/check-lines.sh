@@ -761,6 +761,17 @@ rule_allowed() {
         */org.solibre.undo/*)
           printf '|<solibre/memory/memory\\.h>|<solibre/undo/error\\.h>'
           ;;
+        # The app framework's core names its own entry headers, the toolkit's
+        # error type, the memory library's header and, in text_bytes.cc, the
+        # display's text validator (app-framework R8, R21).
+        */org.solibre.app-framework/*)
+          printf '|<solibre/app-framework/[a-z_]+\\.h>'
+          printf '|<solibre/toolkit/error\\.h>|<solibre/memory/memory\\.h>'
+          case "$2" in
+            */core/text_bytes.cc) printf '|"scene/text_check\\.h"' ;;
+            *) ;;
+          esac
+          ;;
         *) printf '|<solibre/file-operations/[a-z_]+\\.h>' ;;
       esac
       case "$2" in
@@ -859,7 +870,8 @@ rule_allowed() {
     cxx-system-include)
       case "$2" in
         */org.solibre.toolkit/sys/* | */org.solibre.desktop/sys/* | \
-          */org.solibre.files/sys/* | */org.solibre.file-operations/sys/*)
+          */org.solibre.files/sys/* | */org.solibre.file-operations/sys/* | \
+          */org.solibre.app-framework/sys/*)
           printf 'include[[:space:]]+<'
           ;;
         # The public owned descriptor closes with unistd.h, as its kit twin.
@@ -1483,6 +1495,15 @@ library_public_allowed() {
     */include/solibre/undo/*)
       printf 'include[[:space:]]+(%s|<solibre/undo/[a-z_]+\\.h>' "${std}"
       printf '|<solibre/memory/memory\\.h>)'
+      ;;
+    # The app framework's name its own, the toolkit's, undo's and memory's,
+    # and of the file libraries the pin store's and the folder source's
+    # headers alone (app-framework R10, R21).
+    */include/solibre/app-framework/*)
+      printf 'include[[:space:]]+(%s|<solibre/app-framework/[a-z_]+\\.h>' "${std}"
+      printf '|<solibre/toolkit/[^>]*>|<solibre/undo/[a-z_]+\\.h>'
+      printf '|<solibre/memory/memory\\.h>|<solibre/file-chooser/pins_port\\.h>'
+      printf '|<solibre/file-operations/ports\\.h>)'
       ;;
     */include/solibre/file-operations/*)
       printf 'include[[:space:]]+(%s|%s)' "${std}" "${operations}"
