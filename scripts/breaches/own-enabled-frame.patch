@@ -1,0 +1,10 @@
+Rule: only the scene tree reads a node's own enabled setting in the worker
+Fails with: ==> only the scene tree reads a node's own enabled setting failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/services/org.solibre.display/display-worker/core/breach_own_enabled.h b/src/services/org.solibre.display/display-worker/core/breach_own_enabled.h
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/services/org.solibre.display/display-worker/core/breach_own_enabled.h
+@@ -0,0 +1 @@
++const bool kOwn = node.item.enabled;

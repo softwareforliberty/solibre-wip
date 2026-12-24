@@ -412,6 +412,7 @@ check_rules() {
   local fo_public_files fc_public_files fo_kdl_files memory_public_files
   local undo_files undo_core_files undo_public_files
   local af_files af_core_files af_public_files
+  local worker_core_files toolkit_input_files color_files
   # The sandbox core includes Linux headers by design, so only the init's is
   # held to the standard headers.
   mapfile -t core_files < <(source_files "${INIT_DIR}/core/*")
@@ -445,6 +446,7 @@ check_rules() {
     "${PROCESS_DIR}/core/*" "${COMMON_DIR}/core/*")
   mapfile -t display_files < <(source_files "${DISPLAY_CORE_DIR}/*")
   mapfile -t worker_files < <(source_files "${WORKER_DIR}/*")
+  mapfile -t worker_core_files < <(source_files "${WORKER_DIR}/core/*")
   mapfile -t client_files < <(source_files "${CLIENT_DIR}/*")
   mapfile -t program_core_files < <(source_files "${DISPLAY_CORE_DIR}/core/*" \
     "${WORKER_DIR}/core/*" "${CLIENT_DIR}/core/*")
@@ -534,6 +536,8 @@ check_rules() {
   mapfile -t toolkit_public_files < <(source_files "${TOOLKIT_DIR}/include/*")
   mapfile -t toolkit_layer_files < <(source_files "${TOOLKIT_DIR}/core/*" \
     "${TOOLKIT_DIR}/api/*" "${TOOLKIT_DIR}/sys/*")
+  mapfile -t toolkit_input_files < <(source_files "${TOOLKIT_DIR}/core/*" \
+    "${TOOLKIT_DIR}/api/*")
   mapfile -t toolkit_files < <(source_files "${TOOLKIT_DIR}/*")
   mapfile -t demo_files < <(source_files "${DEMO_DIR}/*")
   mapfile -t desktop_files < <(source_files "${DESKTOP_DIR}/*")
@@ -760,11 +764,21 @@ check_rules() {
     "${card_layout_files[@]}"
   host_check 'no app tracks the modifier keys' \
     scripts/on-commit/1-rules/lib/check-lines.sh app-modifiers "${app_files[@]}"
+  # The files whose colors come from the theme alone.
+  color_files=("${drawing_files[@]}" "${display_files[@]}"
+    "${worker_files[@]}" "${toolkit_files[@]}" "${demo_files[@]}"
+    "${desktop_files[@]}" "${files_app_files[@]}" "${text_editor_files[@]}"
+    "${system_settings_files[@]}" "${spreadsheet_files[@]}")
   host_check 'the focus color comes from the theme alone' \
-    scripts/on-commit/1-rules/lib/check-lines.sh focus-color "${drawing_files[@]}" "${display_files[@]}" "${worker_files[@]}" \
-    "${toolkit_files[@]}" "${demo_files[@]}" "${desktop_files[@]}" \
-    "${files_app_files[@]}" "${text_editor_files[@]}" \
-    "${system_settings_files[@]}" "${spreadsheet_files[@]}"
+    scripts/on-commit/1-rules/lib/check-lines.sh focus-color "${color_files[@]}"
+  host_check 'one disabled color comes from the theme alone' \
+    scripts/on-commit/1-rules/lib/check-lines.sh disabled-color \
+    "${color_files[@]}"
+  host_check 'only the scene tree reads a node'"'"'s own enabled setting' \
+    scripts/on-commit/1-rules/lib/check-lines.sh own-enabled "${worker_core_files[@]}"
+  host_check 'only the toolkit'"'"'s node state reads a node'"'"'s own enabled setting' \
+    scripts/on-commit/1-rules/lib/check-lines.sh toolkit-own-enabled \
+    "${toolkit_input_files[@]}"
   host_check 'one frame predicate in the display core' \
     scripts/on-commit/1-rules/lib/check-lines.sh window-kind-frame "${display_files[@]}"
   host_check 'the cross tests are built in one place' \

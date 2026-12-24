@@ -21,7 +21,8 @@
 #            config-client-files|scene-include|unicode-include|
 #            toolkit-public-include|toolkit-escape|app-include|node-kinds|
 #            toolkit-below|unique-fd-copies|app-modifiers|focus-color|
-#            window-kind-frame|cross-tests|
+#            window-kind-frame|own-enabled|toolkit-own-enabled|
+#            disabled-color|cross-tests|
 #            files-config-include|files-kdl-include|card-layout-copies|
 #            no-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|
 #            vendor-folder-name|store-key-pure|docker-create|docker-call|
@@ -69,6 +70,7 @@ USAGE+=$'kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-
 USAGE+=$'\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|'
 USAGE+=$'node-kinds|\n\ttoolkit-below|unique-fd-copies|app-modifiers|'
 USAGE+=$'focus-color|window-kind-frame|'
+USAGE+=$'own-enabled|toolkit-own-enabled|disabled-color|'
 USAGE+=$'cross-tests|'
 USAGE+=$'\n\tfiles-config-include|files-kdl-include|card-layout-copies|'
 USAGE+=$'\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure'
@@ -411,6 +413,28 @@ rule_regex() {
     focus-color)
       local literal='Colour[{]|0x[0-9a-fA-F]{6}|"#[0-9a-fA-F]{6}'
       printf '[Ff]ocus.*(%s)|(%s).*[Ff]ocus' "${literal}" "${literal}"
+      ;;
+    # One disabled color (toolkit-polish R11): no source line holds both a
+    # name with "disabled" in it and a color literal, so a disabled text's
+    # color comes from the theme's `ink-disabled` token alone.
+    disabled-color)
+      local literal='Colour[{]|[{][[:space:]]*0x[0-9a-fA-F]{2}[[:space:]]*,'
+      literal+='|0x[0-9a-fA-F]{6}|"#[0-9a-fA-F]{6}'
+      printf '[Dd]isabled.*(%s)|(%s).*[Dd]isabled' "${literal}" "${literal}"
+      ;;
+    # One reader of a node's own enabled setting in the worker (ADR 0034):
+    # the item part's `enabled`, after `.` or `->`; a menu record named
+    # `item` is not one. rule_allowed takes out scene_tree.cc, which reads it
+    # once for everyone else.
+    own-enabled)
+      printf '(\\.|->)item(\\.|->)enabled([^[:alnum:]_]|$)'
+      ;;
+    # One reader of a node's own enabled setting in the toolkit (ADR 0034):
+    # the item part of its `Properties`, written `.item.enabled` or
+    # `->item.enabled`. A menu record named `item` is not one. rule_allowed
+    # takes out the files that may.
+    toolkit-own-enabled)
+      printf '(\\.|->)item\\.enabled([^[:alnum:]_]|$)'
       ;;
     # One frame predicate (toolkit-parts R10): a comparison of a window's
     # kind with the display core's `WindowKind::kNormal`, which the worker
@@ -917,6 +941,26 @@ rule_allowed() {
       case "$2" in
         */org.solibre.service-kit/kit/unique_fd.h | \
           */org.solibre.toolkit/include/solibre/toolkit/owned_fd.h)
+          printf '.'
+          ;;
+        *) ;;
+      esac
+      ;;
+    # scene_tree.cc owns the reader of a node's own setting (ADR 0034).
+    own-enabled)
+      case "$2" in
+        */display-worker/core/scene_tree.cc)
+          printf '.'
+          ;;
+        *) ;;
+      esac
+      ;;
+    # node_state owns the toolkit's reader of the own setting, and the two
+    # files that write it or send it (ADR 0034).
+    toolkit-own-enabled)
+      case "$2" in
+        */core/node_state.h | */core/node_state.cc | */core/edits.cc | \
+          */core/window_model.cc)
           printf '.'
           ;;
         *) ;;

@@ -1,0 +1,10 @@
+Rule: a public header of the toolkit, status_bar.h among them, names no core header
+Fails with: ==> toolkit public headers are self-contained failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/libraries/org.solibre.toolkit/include/solibre/toolkit/breach_status_bar.h b/src/libraries/org.solibre.toolkit/include/solibre/toolkit/breach_status_bar.h
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/libraries/org.solibre.toolkit/include/solibre/toolkit/breach_status_bar.h
+@@ -0,0 +1 @@
++#include "core/node_state.h"

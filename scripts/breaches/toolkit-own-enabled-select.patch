@@ -1,0 +1,10 @@
+Rule: only the toolkit's node state reads a node's own enabled setting
+Fails with: ==> only the toolkit's node state reads a node's own enabled setting failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/libraries/org.solibre.toolkit/api/breach_select.cc b/src/libraries/org.solibre.toolkit/api/breach_select.cc
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/libraries/org.solibre.toolkit/api/breach_select.cc
+@@ -0,0 +1 @@
++const bool kOwn = Props().item.enabled;
