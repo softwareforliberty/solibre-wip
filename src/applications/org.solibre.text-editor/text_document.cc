@@ -10,10 +10,12 @@
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/area_text.h>
+#include <solibre/toolkit/column.h>
 #include <solibre/toolkit/document.h>
 #include <solibre/toolkit/document_files.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/memory.h>
+#include <solibre/toolkit/status_bar.h>
 #include <solibre/toolkit/text_area.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/window.h>
@@ -57,12 +59,30 @@ TextDocument::Show(const std::string &title) {
 
 std::expected<void, toolkit::Error> TextDocument::Fill(
     toolkit::Window &window) {
-  const auto content =
-      window.SetContent(std::make_unique<toolkit::TextArea>(*application_));
+  const auto content = window.SetContent(std::make_unique<toolkit::Column>());
   if (!content) {
     return std::unexpected(content.error());
   }
-  toolkit::TextArea &area = content->get();
+  toolkit::Column &column = content->get();
+  toolkit::Ignore(column.SetAlign(toolkit::Align::kStretch));
+  const auto added =
+      column.Add(std::make_unique<toolkit::TextArea>(*application_));
+  const auto bar =
+      column.Add(std::make_unique<toolkit::StatusBar>(*application_));
+  if (!added) {
+    return std::unexpected(added.error());
+  }
+  if (!bar) {
+    return std::unexpected(bar.error());
+  }
+  // The ending is fixed from the read for the document's life (R14).
+  const auto named =
+      bar->get().SetText("UTF-8 \xC2\xB7 " + std::string(EndingName(ending_)));
+  if (!named) {
+    return std::unexpected(named.error());
+  }
+  toolkit::TextArea &area = added->get();
+  toolkit::Ignore(area.SetGrow(1));
   area.OnRefused([this](toolkit::AreaRefusal reason) {
     if (reason == toolkit::AreaRefusal::kNoMemory) {
       Refused();

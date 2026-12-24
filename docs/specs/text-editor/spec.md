@@ -40,7 +40,7 @@ task 11.
 
 - The text clipboard (cut, copy, paste) and an Edit menu, which come in
   their own task; drag and drop.
-- Find and replace, line numbers, a status bar, printing, autosave and
+- Find and replace, line numbers, printing, autosave and
   versions, reloading a file changed on disk, encodings other than UTF-8,
   rich text, and syntax colouring.
 - Input methods (M2); horizontal scrolling and unwrapped lines.
@@ -522,6 +522,12 @@ Added to desktop's [Toolkit API](../desktop/spec.md#toolkit-api):
 640 × 480 units, minimum 320 × 200, resizable; its content a `TextArea`
 filling the window, which takes the focus when the window is shown.
 
+Now: adoption R14, R15, R23: the content is a column of the `TextArea`, which
+grows, above a toolkit `StatusBar` 24 high with no edge line, reading
+`UTF-8 · <ending>`, where the ending is `LF`, `CRLF` or `CR` as the file had
+it (`LF` for an untitled document). The bar never takes the focus, so Tab
+never reaches it, and shows no messages.
+
 ### File menu
 
 `New` (Super+N), `Open…` (Super+O), a separator, `Close Window`, `Save`
@@ -838,3 +844,4 @@ None.
 | 2026-12-22 | R4 | A `Now: toolkit-showcase R45` line: the focus ring is the orange `focus` token; the `text-area` references are retaken | toolkit-showcase R45 (build batch 1, entry 1.4) |
 | 2026-12-24 | R22 | A `Now: adoption R21` line: the shell refuses bytes that aren't text with `IsText`; the core's `Decode` takes checked bytes | adoption R21, build batch 2, entry 2. |
 | 2026-12-24 | Alerts | A `Now: adoption R13` line: Not text is the toolkit's `kUnreadable`, worded by Text Editor's options; the text is unchanged | adoption R13, build batch 2, entry 1. |
+| 2026-12-24 | Out of scope, Document window | A status bar is no longer out of scope: a `Now: adoption R14, R15, R23` line says the window has one reading `UTF-8 · <ending>` | adoption R14, R15, R23, build batch 2, entry 3. |

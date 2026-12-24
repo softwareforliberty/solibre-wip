@@ -23,6 +23,9 @@ struct Decoded {
   Ending ending = Ending::kLf;
 };
 
+/// The name of `ending` the status bar shows: `LF`, `CRLF` or `CR`.
+[[nodiscard]] std::string_view EndingName(Ending ending);
+
 /// Reads `bytes` as text, in place: each CR LF pair and each lone CR becomes
 /// one U+000A, moving the rest down, so the text is the first `Decoded::size`
 /// bytes, and the ending is that of the first line break (LF when there is

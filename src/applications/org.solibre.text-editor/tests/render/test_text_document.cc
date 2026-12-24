@@ -37,8 +37,11 @@ using solibre::testing::Expect;
 using solibre::texteditor::testing::kNotes;
 using solibre::texteditor::testing::TextRig;
 using solibre::toolkit::testing::AskToOpen;
+using solibre::toolkit::testing::FocusWindow;
 using solibre::toolkit::testing::PickMenuItem;
 using solibre::toolkit::testing::PressCloseButton;
+using solibre::toolkit::testing::PressKey;
+using solibre::toolkit::testing::SaidContaining;
 using solibre::toolkit::testing::TitleOf;
 using solibre::toolkit::testing::TypeInto;
 using solibre::toolkit::testing::WindowTitles;
@@ -287,6 +290,51 @@ void TestTheAlertsMatchTheirReference() {
 }
 // jscpd:ignore-end
 
+// Opens a file of `bytes` whose text is `text`, and expects the status bar of
+// its window to say `UTF-8 · <ending>`.
+void ExpectTheBarSaysTheEnding(const std::string &bytes,
+                               const std::string &text,
+                               const std::string &ending) {
+  TextRig rig;
+  OpenNotes(rig, bytes, text);
+  rig.Loop().Then([&rig, ending] {
+    Expect(SaidContaining(rig, "UTF-8 \xC2\xB7 " + ending));
+  });
+
+  rig.GoCleanly();
+}
+
+// Covers: adoption R14: the status bar shows UTF-8 and the line ending the
+// file has.
+void TestTheStatusBarShowsTheFilesEnding() {
+  ExpectTheBarSaysTheEnding("a\nb\n", "a\nb\n", "LF");
+  ExpectTheBarSaysTheEnding("a\r\nb\r\n", "a\nb\n", "CRLF");
+  ExpectTheBarSaysTheEnding("a\rb\r", "a\nb\n", "CR");
+}
+
+// Covers: adoption R14: an untitled document's bar says LF.
+void TestTheStatusBarOfAnUntitledDocumentSaysLf() {
+  TextRig rig;
+  rig.Loop().Then([&rig] { Expect(SaidContaining(rig, "UTF-8 \xC2\xB7 LF")); });
+
+  rig.GoCleanly();
+}
+
+// Covers: adoption R15: Tab never moves the focus to the status bar, so what
+// is typed after it still reaches the text area.
+void TestTabLeavesTheFocusOnTheTextArea() {
+  constexpr std::uint32_t kTab = 0xff09;
+  TextRig rig;
+  rig.Loop().Then([&rig] {
+    FocusWindow(rig, 1);
+    PressKey(rig, 1, kTab);
+    TypeInto(rig, 1, "x");
+  });
+  rig.Loop().Then([&rig] { Expect(TitleOf(rig, 1) == "Untitled" + kEdited); });
+
+  rig.GoCleanly();
+}
+
 // Whether Text Editor's document takes `bytes`, as a file's, or refuses them
 // as unreadable.
 bool TakesBytes(const std::string &bytes) {
@@ -344,6 +392,9 @@ int main() {
   TestUndoTakesAnEditBackAndRedoRepeatsIt();
   TestRetypingTheSavedTextLeavesTheTitleEdited();
   TestAFileThatIsNotTextShowsItsAlert();
+  TestTheStatusBarShowsTheFilesEnding();
+  TestTheStatusBarOfAnUntitledDocumentSaysLf();
+  TestTabLeavesTheFocusOnTheTextArea();
   TestANulIsNotText();
   TestBytesThatAreNotUtf8AreNotText();
   TestEveryLengthOfUtf8AtItsEdgesIsText();

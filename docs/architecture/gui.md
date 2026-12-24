@@ -425,7 +425,7 @@ before 5 merged.
   `.xlsx` or `.ods` import or export; a native file format of our own.
 - In text editing: the text clipboard (cut, copy, paste), the clipboard
   items of the Edit menu (Text Editor's and Spreadsheet's Edit menus hold
-  Undo and Redo), drag and drop; find and replace, line numbers, a status bar,
+  Undo and Redo), drag and drop; find and replace, line numbers,
   printing, autosave and versions, reloading a file changed on disk, encodings other
   than UTF-8, rich text and syntax colouring; input methods; horizontal
   scrolling and unwrapped lines; limiting `raise-window` to an app the user

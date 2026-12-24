@@ -23,6 +23,18 @@ Ending EndingOf(char byte, bool crlf) {
 
 }  // namespace
 
+std::string_view EndingName(Ending ending) {
+  switch (ending) {
+    case Ending::kLf:
+      return "LF";
+    case Ending::kCrLf:
+      return "CRLF";
+    case Ending::kCr:
+      return "CR";
+  }
+  return {};
+}
+
 Decoded Decode(std::span<char> bytes) {
   Decoded decoded;
   bool first_break = true;

@@ -4,7 +4,7 @@
 
 | Window | Size | Title | Holds |
 | --- | --- | --- | --- |
-| Document | 640 × 480, least 320 × 200, resizable | the file's display name, or `Untitled`, `Untitled 2` and up; ` — Edited` while edited | a text area that fills it |
+| Document | 640 × 480, least 320 × 200, resizable | the file's display name, or `Untitled`, `Untitled 2` and up; ` — Edited` while edited | a text area that fills it, above a status bar reading `UTF-8 · <ending>` (`LF`, `CRLF` or `CR`; `LF` for an untitled document) |
 | Save | 600 × 440, fixed | `Save` | `Save as:` and a name field, Files' sidebar and list, `Cancel` and `Save` |
 | Open | 600 × 440, fixed | `Open` | Files' sidebar and list, `Cancel` and `Open` |
 | Alert | 420 × 160, fixed | `Text Editor` | the text, then the buttons, the last the default |

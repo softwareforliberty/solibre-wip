@@ -22,6 +22,7 @@ using solibre::texteditor::Decode;
 using solibre::texteditor::Decoded;
 using solibre::texteditor::Encoder;
 using solibre::texteditor::Ending;
+using solibre::texteditor::EndingName;
 
 // What decoding `bytes` in place gives: the text, and the ending, or a failure
 // as an empty optional-like pair.
@@ -109,6 +110,13 @@ void TestMultiByteCharactersAndControlsReadAsTheyAre() {
          "a\tb\x01\x7F\xC2\x85\x0B");
 }
 
+// Covers: adoption R14: the status bar names each ending.
+void TestEachEndingHasItsName() {
+  Expect(EndingName(Ending::kLf) == "LF");
+  Expect(EndingName(Ending::kCrLf) == "CRLF");
+  Expect(EndingName(Ending::kCr) == "CR");
+}
+
 void TestLfEncodesAsItself() {
   const Encoder encoder(Ending::kLf);
 
@@ -169,6 +177,7 @@ int main() {
   TestACrAtTheEndIsABreak();
   TestItReadsInPlaceAndTheSizeIsTheTextsLength();
   TestMultiByteCharactersAndControlsReadAsTheyAre();
+  TestEachEndingHasItsName();
   TestLfEncodesAsItself();
   TestCrLfEncodesEachLfAsCrLf();
   TestCrEncodesEachLfAsCr();
