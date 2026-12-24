@@ -281,6 +281,8 @@ desktop and later GUI tasks, and the developer through `make run` and
   focus is its first enabled grid; Tab and Shift+Tab move no focus on a
   focused grid or on the fields of an open grid edit, and a grid's edit field
   takes no focus by traversal while no edit is open in it.
+  Now: toolkit-showcase R31: a stack sidebar's search field takes no first
+  focus, so the window's first focus is its first field outside the sidebar.
 - **R24:** A focused control has a ring drawn 2 units outside its box, 2
   units wide, in `focus.ring`, following its radius plus 2.
 
@@ -675,7 +677,9 @@ desktop and later GUI tasks, and the developer through `make run` and
 `app`, version 2, `max-size` 16384 (Now: desktop R34, R42: version 3, with
 the changes of desktop's App interface; files-app R39: version 6, with
 `focus-field`, `clear-focus`, `scroll-to-row` and `field-focus`, and
-`first-focus` on `set-field`). Version 1's `session`, `join`,
+`first-focus` on `set-field`; toolkit-showcase Q2: version 9, as
+toolkit-parts' R14 says, with the messages of the split view, the divider
+and the tooltip). Version 1's `session`, `join`,
 `destroy-window`, `node-remove`, `commit`, `region`, `key`, `focus` and
 `close` stay as they were. Lengths are logical units; strings UTF-8.
 
@@ -1422,3 +1426,4 @@ None.
 | 2026-12-22 | R24, Theme additions | `Now: toolkit-showcase` lines: the focus ring and a focused field's border are the orange `focus` token in every window; nine choice roles and `font.heading` are required too | toolkit-showcase R45, Stock widgets (build batch 1, entry 1.4) |
 | 2026-12-23 | Scene nodes | A `Now: toolkit-showcase R25` line: a checked item has a 16-unit check column holding the check mark | toolkit-showcase R25 (build batch 2, entry 2.7) |
 | 2026-12-23 | Accessibility roles | A `Now: toolkit-showcase` line: also the roles `checkbox`, `radio-group`, `radio`, `select`, `separator` and `heading`, and a tooltip is the accessible description | toolkit-showcase R22, R23, R47 (build batch 3, entry 3.3) |
+| 2026-12-24 | R23, R26, App interface, Demo window, Reference cases, Smoke test | `Now: toolkit-showcase` lines already in the spec without a row: a stack sidebar's search field takes no first focus (R31); the keys of R4 and R24 on the new widgets; `app` version 9 and its messages (Q2); the 900 × 640 demo window of the sidebar; the demo reference cases; the demo smoke rows | docs-reviewer rebuild-1, toolkit-showcase R31, R43, R44 |

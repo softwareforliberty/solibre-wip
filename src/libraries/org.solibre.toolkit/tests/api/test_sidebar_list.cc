@@ -21,7 +21,9 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "harness.h"
 #include "protocol/app.h"
+#include "solibre/toolkit/column.h"
 #include "solibre/toolkit/error.h"
+#include "solibre/toolkit/list.h"
 #include "solibre/toolkit/sidebar_list.h"
 #include "solibre/toolkit/stock_icon.h"
 // jscpd:ignore-end
@@ -33,13 +35,16 @@ namespace {
 
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
+using solibre::toolkit::Column;
 using solibre::toolkit::Error;
+using solibre::toolkit::List;
 using solibre::toolkit::RowIcon;
 using solibre::toolkit::SidebarEntry;
 using solibre::toolkit::SidebarHeader;
 using solibre::toolkit::SidebarList;
 using solibre::toolkit::SidebarRow;
 using solibre::toolkit::testing::Batch;
+using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::LastFor;
@@ -515,6 +520,54 @@ void TestDownAndUpSelectTheNextAndPreviousRowAndMoveTheFocus() {
                                                        tree.Node("Text")}));
 }
 
+// A window of a `List` with its keys on, and under it a sidebar list of the
+// rows Text (selected) and Controls.
+// A plain fixture: its members are what the tests use.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct Beside {
+  Beside() {
+    auto &column = ContentOf<Column>(harness);
+    auto files = column.Add(std::make_unique<List>());
+    auto sidebar =
+        column.Add(std::make_unique<SidebarList<int>>(harness.App()));
+    Expect(files.has_value() && sidebar.has_value());
+    list = &files->get();
+    pages = &sidebar->get();
+    Expect(pages->SetRows({Page("Text", 1), Page("Controls", 2)}).has_value());
+    Expect(list->SetRowCount(10).has_value());
+    Expect(list->SetKeysEnabled(true).has_value());
+    Expect(list->SetSelected(4).has_value());
+    Expect(pages->SetSelected(1).has_value());
+  }
+
+  Harness harness;
+  List *list = nullptr;
+  SidebarList<int> *pages = nullptr;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+// Covers: toolkit-showcase R4: a sidebar list does not count as the window's
+// one list with its keys on, and a Down on one of its rows moves its own
+// selection and reaches no other list of the window.
+void TestAKeyOnASidebarRowReachesNoOtherListOfTheWindow() {
+  // The node of the Text row, which a run of the same window gives.
+  Beside probe;
+  Expect(probe.harness.Run() == 1);
+  const std::uint32_t text = ButtonOf(probe.harness, "Text").node;
+
+  Beside beside;
+  std::vector<std::uint32_t> heard;
+  beside.list->OnSelected(
+      [&heard](std::uint32_t row) { heard.push_back(row); });
+
+  Expect(beside.harness.Run({KeyDownOn(kDown, text)}) == 1);
+
+  Expect(beside.pages->Selected() == std::optional<int>(2));
+  Expect(heard.empty());
+  Expect(beside.list->Selected() == std::optional<std::uint32_t>(4));
+  Expect(SentOf<app::ScrollToRow>(beside.harness.Platform()).empty());
+}
+
 void TestHomeAndEndSelectTheFirstAndLastRowAndTheEndsStop() {
   Tree tree;
 
@@ -599,6 +652,7 @@ void TestARowWithAStockIconShowsItAndARowWhoseIconCannotBeReadShowsNone() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAKeyOnASidebarRowReachesNoOtherListOfTheWindow();
   TestARowWithAStockIconShowsItAndARowWhoseIconCannotBeReadShowsNone();
   TestRowsStartCollapsedAndTheArrowOfAParentExpandsItsChildrenAndSelectsNothing();
   TestAChildStaysHiddenWhileItsParentIsCollapsed();

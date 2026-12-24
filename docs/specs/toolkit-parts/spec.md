@@ -1131,3 +1131,4 @@ None.
 | 2026-12-22 | Out of scope, R9, R62 | A `Now: file-libraries R8, R9, R5` line: Files' `browse/` is the file-operations and file-chooser libraries | file-libraries R27 (build batch 5, entry 5.4) |
 | 2026-12-22 | R14 | A `Now: toolkit-showcase Q2` line: the `app` interface is version 9 and `worker` version 8 | toolkit-showcase Q2 (build batch 1, entry 1.2) |
 | 2026-12-23 | R24 | A `Now: toolkit-showcase R17, R25` line: an item may be checked, and a menu may open beside a widget | toolkit-showcase R17, R25 (build batch 2, entry 2.7) |
+| 2026-12-24 | R62, Demo window, Reference cases, Smoke test | `Now: toolkit-showcase` lines already in the spec without a row: the demo window is a split view of a stack sidebar over the pages, the `parts` reference cases go, and `demo parts` is a click on the sidebar's row | docs-reviewer rebuild-1, toolkit-showcase R28 to R33, R43, R44 |

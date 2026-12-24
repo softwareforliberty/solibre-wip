@@ -1393,3 +1393,4 @@ None.
 | 2026-12-22 | Icon files, Edition layout | `Now: file-libraries R12, R30` lines: the kind icons are the default icon theme's, reached as stock icons, and Files' bundle holds its own icon alone | file-libraries R12, R30, build batch 4. |
 | 2026-12-22 | R22, R45 | Files' `browse/` folder is gone; the Save and Open windows and the app-reach list name the file-chooser library (file-libraries R8, R9). | file-libraries R8, R9, build batch 4. |
 | 2026-12-23 | Menus | A `Now: toolkit-showcase R25` line: an app pop-up with a checked item has a 16-unit check column | toolkit-showcase R25 (build batch 2, entry 2.7) |
+| 2026-12-24 | Smoke test | A `Now: toolkit-showcase R44` line already in the spec without a row: every reference showing the demo's window shows the sidebar | docs-reviewer rebuild-1, toolkit-showcase R44 |

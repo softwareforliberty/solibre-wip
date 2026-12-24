@@ -493,7 +493,7 @@ Sidebar order and headers: **Widgets**: Text, Controls, Collections, Icons
 | `demo nested` | Controls expanded, `Switch` selected, the page scrolled to it |
 | `controls 2` | a checkbox off, on, mixed, hovered, focused and disabled; radio groups normal, focused and disabled; a select closed and its menu open with `Blue` checked |
 | `split view` | a split view with the divider hovered |
-| `tooltip` | the Controls page with `Hover me`'s tooltip shown, and a widget at the window's bottom edge with its tooltip shown above it |
+| `tooltip` | a 320 × 160 window of a button with its tooltip shown below it, and `tooltip-edge`, a button at the window's bottom edge with its tooltip shown above it; the demo's own tooltip is in `demo compact`, and R48's `Hover me` is checked by a native test |
 | `demo scale 2` | retaken at 900 × 640, with `demo-boxes.txt` rewritten |
 
 `demo light`, `parts` and `parts narrow` go; `pop-up menu`, `about
@@ -640,3 +640,4 @@ None.
 | 2026-12-23 | R38, Reference cases, Stock widgets | A sidebar list row whose icon cannot be read keeps the icon's place, empty, as Files' sidebar buttons do, so `desktop-scale-2` keeps its base reference | Fix round 1 (spec-reviewer 3): R38 and Q3 promise an unchanged look |
 | 2026-12-23 | R38 | The windows also change their focus color, as Stock widgets says | Build 6.5: the spike's R38 said it, and the rebuild's had lost it |
 | 2026-12-23 | R10 | Replacing the split view's content (`SetContent`) also gives `kNotPermitted` while a stack sidebar is attached, as it holds the page stack the sidebar watches | Fix round 1 (bug-reviewer 2): the replaced stack was freed under the sidebar |
+| 2026-12-24 | Reference cases, R32 | The `tooltip` case is the toolkit's own 320 × 160 window, not the Controls page; the select is named by a `Sidebar mode` caption above it | Fix round 1 (spec-reviewer 1, 2): R48 is checked by a native test, and the case drew a synthetic window |

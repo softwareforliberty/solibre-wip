@@ -118,22 +118,22 @@ void TestTheCompactWindowWithATooltipMatchesItsReference() {
 void TestTheCompactPopUpMatchesItsReference() {
   Case shot(1, kControls, {640, 640});
   shot.Focus();
-  std::uint32_t popup = 0;
+  std::uint32_t pop_up = 0;
   shot.Step([&shot] { ClickStrip(shot, "Controls"); });
-  shot.Step([&shot, &popup] {
-    popup = OpenedPopUp(shot.Loop());
-    Expect(popup != 0);
+  shot.Step([&shot, &pop_up] {
+    pop_up = OpenedPopUp(shot.Loop());
+    Expect(pop_up != 0);
     // The pointer over the pop-up's second row, as the core's first event for
     // its window, which the worker draws it for.
     Expect(shot.Joined()
                .stage.Core()
                .OnCore(worker_if::Pointer{
-                   popup, worker_if::PointerKind::kMotion,
+                   pop_up, worker_if::PointerKind::kMotion,
                    worker_if::Button::kLeft, 24 * 256, 40 * 256, 0})
                .has_value());
   });
   shot.Finish();
-  Expect(MatchesReference("demo-compact-pop-up", shot.Frame(popup)));
+  Expect(MatchesReference("demo-compact-pop-up", shot.Frame(pop_up)));
 }
 
 // Covers: toolkit-showcase R43, R19, R20: the window at its least size has
@@ -201,24 +201,24 @@ Image PopUpMenuImage() {
   constexpr std::int64_t kScrolled = 2000000;
   Case shot(1, kControls);
   shot.Focus();
-  std::uint32_t popup = 0;
+  std::uint32_t pop_up = 0;
   // The button is far down the page: its child row scrolls the page to it.
   shot.Step([&shot] { PressButton(shot, "Expand Controls"); });
   shot.Step([&shot] { PressButton(shot, "Pop-up menu"); });
   shot.Wait(kScrolled);
   shot.Step([&shot] { PressButton(shot, "Pop-up"); });
-  shot.Step([&shot, &popup] {
-    popup = OpenedPopUp(shot.Loop());
-    Expect(popup != 0);
+  shot.Step([&shot, &pop_up] {
+    pop_up = OpenedPopUp(shot.Loop());
+    Expect(pop_up != 0);
     Expect(shot.Joined()
                .stage.Core()
                .OnCore(worker_if::Pointer{
-                   popup, worker_if::PointerKind::kMotion,
+                   pop_up, worker_if::PointerKind::kMotion,
                    worker_if::Button::kLeft, 24 * 256, kOverSecond, 0})
                .has_value());
   });
   shot.Finish();
-  return shot.Frame(popup);
+  return shot.Frame(pop_up);
 }
 
 // The dialog `Show Dialog` opens, as the worker drew it.

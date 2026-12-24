@@ -422,3 +422,4 @@ None.
 | 2026-12-21 | R27 | pinned-folders R42 and R43 gain `Now:` lines: the adapter's header is the client library's second public header, and the bundle's docs cover it | design-1 project-docs-reviewer 2, 3: the adapter moves into the pinned-places bundle (R11), which R42's gate rule and R43's docs rule would otherwise forbid or leave out |
 | 2026-12-21 | R26 | The README's list of kinds gains `icons` | design-1 project-docs-reviewer 4: it would contradict the glossary's Kind and ADR 0031 |
 | 2026-12-22 | R5 | A `Now: toolkit-showcase R45` line: the windows' focus ring and focused field border are the orange `focus` token | toolkit-showcase R45 (build batch 1, entry 1.4) |
+| 2026-12-24 | R14 | A `Now: toolkit-showcase R41` line already in the spec without a row: both libraries' linkers also name the demo | docs-reviewer rebuild-1, toolkit-showcase R41 |
