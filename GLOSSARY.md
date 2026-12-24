@@ -281,7 +281,9 @@ control)
 **Focus indicator:**
 What marks the widget that has keyboard focus: the focus ring, or the
 inner selection a widget draws in the ring's place, such as a grid's
-selected cell outline. A screen shows at most one that looks active.
+selected cell outline. A screen shows at most one that looks active. An
+app may turn a widget's ring off; the widget then shows focus only by what
+it draws itself, such as a text area's caret.
 _Avoid:_ focus outline, focus highlight
 
 **Breadcrumb bar:**

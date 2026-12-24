@@ -20,9 +20,14 @@ changed record, however much it holds.
 
 ## Consequences
 
-- The kinds' own `enabled` fields stay, for the earlier version's
-  messages: a node's own setting is its `item`'s and its kind's together,
-  read through one function of the worker's scene tree, which the gate's
-  `own-enabled` rule keeps the only reader.
+- The kinds' own `enabled` fields (`set-button`, `set-field`,
+  `set-text-area`, `set-switch`, `set-grid`, `set-choice`, `set-divider`)
+  go in app version 10, which rises in place with no earlier version's
+  messages kept. A node's own setting is its `item.enabled` alone, one copy
+  in the toolkit and on the wire, read in the worker through one function
+  of its scene tree, which the gate's `own-enabled` rule keeps the only
+  reader.
 - The toolkit still works the state out for itself where it routes input
-  (a list's keys, a select's keys), from the same parent chain.
+  or asks for focus (a list's keys, a select's keys, its focus requests),
+  from the same parent chain, through `NodeState::EnabledInWindow`, which
+  the gate's `toolkit-own-enabled` rule keeps the only reader.
