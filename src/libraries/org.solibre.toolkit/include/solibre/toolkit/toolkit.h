@@ -48,7 +48,7 @@
 #include <solibre/toolkit/text_field.h>
 #include <solibre/toolkit/toolbar.h>
 #include <solibre/toolkit/types.h>
-#include <solibre/toolkit/undo_stack.h>
+#include <solibre/toolkit/undo_items.h>
 #include <solibre/toolkit/widget.h>
 #include <solibre/toolkit/window.h>
 

@@ -131,6 +131,8 @@ desktop and later GUI tasks, and the developer through `make run` and
   gui-toolchain R40 as `display-worker` does, and its bundle gui-toolchain
   R35.
   Now: source-layout R26: a library's manifest also holds its library node.
+  Now: app-framework R6: the toolkit also links the undo library
+  (`libsolibre-undo.so.0`), which every app that links the toolkit finds.
 - **R4:** The demo is the program `demo` in the built-in app bundle
   `/system/current/applications/demo.app/`, built from
   `src/applications/org.solibre.demo/`, linking the toolkit, and meets gui-toolchain
@@ -1430,3 +1432,4 @@ None.
 | 2026-12-23 | Accessibility roles | A `Now: toolkit-showcase` line: also the roles `checkbox`, `radio-group`, `radio`, `select`, `separator` and `heading`, and a tooltip is the accessible description | toolkit-showcase R22, R23, R47 (build batch 3, entry 3.3) |
 | 2026-12-24 | R23, R26, App interface, Demo window, Reference cases, Smoke test | `Now: toolkit-showcase` lines already in the spec without a row: a stack sidebar's search field takes no first focus (R31); the keys of R4 and R24 on the new widgets; `app` version 9 and its messages (Q2); the 900 × 640 demo window of the sidebar; the demo reference cases; the demo smoke rows | docs-reviewer rebuild-1, toolkit-showcase R31, R43, R44 |
 | 2026-12-24 | Messages | A `Now: adoption R2` line: two more lines, the pinned-places service unreachable and its config unwatchable, after which the demo carries on | adoption R2, build batch 3, entry 2. |
+| 2026-12-24 | R3 | A `Now: app-framework R6` line: the toolkit also links the undo library | builder (app-framework batch 2) |

@@ -9,14 +9,17 @@
 // jscpd:ignore-end
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/types.h>
-#include <solibre/toolkit/undo_stack.h>
 #include <solibre/toolkit/widget.h>
+#include <solibre/undo/undo_stack.h>
 
 #include "core/edits.h"
+#include "core/events.h"
 #include "core/node_state.h"
 #include "core/widget_node.h"
 #include "core/window_model.h"
 #include "core_access.h"
+#include "stack_link.h"
+#include "undo_registry.h"
 #include "window_node.h"
 
 namespace solibre::toolkit {
@@ -52,20 +55,29 @@ detail::WindowNode &detail::CoreAccess::NodeOf(Window &window) {
   return *window.node_;
 }
 
-void detail::CoreAccess::SetWindowStack(Window &window, UndoStack &stack) {
+void detail::CoreAccess::SetWindowStack(Window &window,
+                                        undo::UndoStack &stack) {
   WindowNode &node = *window.node_;
   const std::uint32_t id = node.Model().Id();
   if (node.Stack() == &stack) {
     return;
   }
-  // The old stack lets go of the window's fields, as a removal does.
-  if (node.Stack() != nullptr) {
-    EventsOf(*node.Stack()).ForgetWindow(id);
+  UndoRegistry *registry = Undo(*window.application_);
+  if (registry == nullptr) {
+    return;
   }
-  StackEvents &events = EventsOf(stack);
-  node.SetStack(stack);
+  // The new stack is held before the old is let go, so that a stack the
+  // window has in both places keeps its link. The old stack lets go of the
+  // window's fields, as a removal does.
+  StackLink &link = registry->Acquire(*window.application_, stack);
+  node.ReleaseStack();
+  node.SetStack(stack, *registry);
   node.Model().SetStacked(true);
-  node.Core().Stacks().SetStack(id, &events);
+  node.Core().Stacks().SetStack(id, static_cast<StackEvents *>(&link));
+}
+
+void detail::CoreAccess::ReleaseWindowStack(Window &window) {
+  window.node_->ReleaseStack();
 }
 
 detail::WindowKind detail::CoreAccess::KindOf(const Window &window) {
@@ -83,15 +95,15 @@ std::expected<void, Error> Window::Raise() {
   return node_->Requests().RaiseWindow(node_->Model().Id());
 }
 
-UndoStack &Window::UndoStack() {
+undo::UndoStack &Window::UndoStack() {
   if (node_->Stack() == nullptr) {
-    node_->OwnStack() = std::make_unique<class UndoStack>(*application_);
+    node_->OwnStack() = std::make_unique<undo::UndoStack>();
     SetUndoStack(*node_->OwnStack());
   }
   return *node_->Stack();
 }
 
-void Window::SetUndoStack(class UndoStack &stack) {
+void Window::SetUndoStack(undo::UndoStack &stack) {
   detail::CoreAccess::SetWindowStack(*this, stack);
 }
 
@@ -101,6 +113,10 @@ void Window::Close() { node_->RequestClose(); }
 
 void Window::OnClose(std::function<bool()> handler) {
   node_->OnClose(std::move(handler));
+}
+
+void Window::OnClosed(std::function<void()> handler) {
+  node_->OnClosed(std::move(handler));
 }
 
 void Window::OnResized(std::function<void(Size)> handler) {

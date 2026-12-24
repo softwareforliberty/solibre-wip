@@ -17,8 +17,9 @@
 #include <solibre/toolkit/export.h>
 #include <solibre/toolkit/file_chooser.h>
 #include <solibre/toolkit/types.h>
-#include <solibre/toolkit/undo_stack.h>
 #include <solibre/toolkit/window.h>
+#include <solibre/undo/error.h>
+#include <solibre/undo/undo_stack.h>
 // jscpd:ignore-end
 
 namespace solibre::toolkit {
@@ -66,16 +67,16 @@ class SOLIBRE_TOOLKIT_EXPORT Document {
   /// its window join it, and the document is edited exactly while it isn't
   /// clean. The controller sets the clean mark when the file takes the
   /// document.
-  [[nodiscard]] class UndoStack &UndoStack();
+  [[nodiscard]] undo::UndoStack &UndoStack();
   /// Whether `Undo` has a step to undo; the stack's by default.
   [[nodiscard]] virtual bool CanUndo() const;
   /// Whether `Redo` has a step to redo; the stack's by default.
   [[nodiscard]] virtual bool CanRedo() const;
   /// Undoes the latest step: the stack's `Undo` by default. The Edit menu's
   /// items drop an error, the step staying.
-  virtual std::expected<void, Error> Undo();
+  virtual std::expected<void, undo::Error> Undo();
   /// Redoes the latest step undone: the stack's `Redo` by default.
-  virtual std::expected<void, Error> Redo();
+  virtual std::expected<void, undo::Error> Redo();
 
  protected:
   /// Tells the controller the window's content is refused: No memory shows,
@@ -85,7 +86,7 @@ class SOLIBRE_TOOLKIT_EXPORT Document {
  private:
   friend struct detail::DocumentBinder;
   std::shared_ptr<detail::DocumentLink> link_;
-  std::unique_ptr<class UndoStack> stack_;
+  std::unique_ptr<undo::UndoStack> stack_;
 };
 
 /// What the controller's alerts say that an app words, and what its Save

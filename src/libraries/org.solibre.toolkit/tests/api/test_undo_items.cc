@@ -17,8 +17,9 @@
 #include "protocol/app.h"
 #include "solibre/toolkit/application.h"
 #include "solibre/toolkit/menu.h"
-#include "solibre/toolkit/undo_stack.h"
+#include "solibre/toolkit/undo_items.h"
 #include "solibre/toolkit/window.h"
+#include "solibre/undo/undo_stack.h"
 
 // The ids are the first windows' and items'.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,cppcoreguidelines-non-private-member-variables-in-classes,misc-non-private-member-variables-in-classes)
@@ -27,12 +28,13 @@ namespace {
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
 using solibre::testing::FailingMemory;
+using solibre::toolkit::AddUndoItems;
 using solibre::toolkit::Menu;
-using solibre::toolkit::UndoResult;
-using solibre::toolkit::UndoStack;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
+using solibre::undo::UndoResult;
+using solibre::undo::UndoStack;
 
 // The turn each item is picked in is the second; the first registers.
 constexpr std::uint32_t kUndoItem = 1;
@@ -41,7 +43,7 @@ constexpr std::uint32_t kRedoItem = 2;
 Menu &EditMenu(Harness &harness) {
   auto menu = harness.App().AddMenu("Edit");
   Expect(menu.has_value());
-  Expect(UndoStack::AddMenuItems(harness.App(), menu->get()).has_value());
+  Expect(AddUndoItems(harness.App(), menu->get()).has_value());
   return menu->get();
 }
 
@@ -162,25 +164,28 @@ void TestAWindowGivenAnotherStackActsOnThatStack() {
   Expect(counter.undone == 1);
 }
 
-// Covers: toolkit-parts R53: a document's stack goes before its window, which
-// then has none, and makes its own on its next use.
-void TestAWindowOutlivesTheSharedStackItUsed() {
+// Covers: toolkit-parts R53, app-framework R6: a window's use of a shared
+// stack ends when the window closes, so a document's stack may go once its
+// window has closed, and the window then makes its own on its next use.
+void TestAWindowLetsGoOfTheSharedStackItUsedWhenItCloses() {
   Harness harness;
   auto &window = harness.MakeWindow();
   {
-    UndoStack shared(harness.App());
+    UndoStack shared;
     window.SetUndoStack(shared);
     Expect(&window.UndoStack() == &shared);
+    window.Close();
   }
   const UndoStack &own = window.UndoStack();
   Expect(!own.CanUndo());
 }
 
 void TestAPickThatGivesNoMemoryChangesNothingAndTheStepStays() {
+  // The stack outlives the window's use of it (app-framework R6).
+  FailingMemory memory;
+  UndoStack stack(memory);
   Harness harness;
   static_cast<void>(EditMenu(harness));
-  FailingMemory memory;
-  UndoStack stack(harness.App(), memory);
   auto &window = harness.MakeWindow();
   window.SetUndoStack(stack);
   Counter counter{&stack};
@@ -213,7 +218,7 @@ int main() {
   TestARedoPickRunsTheRedoStep();
   TestTheActiveStackIsTheOneOfTheWindowThatLastHadFocus();
   TestAWindowGivenAnotherStackActsOnThatStack();
-  TestAWindowOutlivesTheSharedStackItUsed();
+  TestAWindowLetsGoOfTheSharedStackItUsedWhenItCloses();
   TestAPickThatGivesNoMemoryChangesNothingAndTheStepStays();
   TestAnItemOfNoStackStaysDisabledAndDoesNothing();
   return check_status();

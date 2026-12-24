@@ -1,4 +1,4 @@
-// Covers: toolkit-parts R47, R48, R51, R52, Q4
+// Covers: toolkit-parts R47, R48, R51, R52, Q4, app-framework R5
 //
 // The Typing steps of an undo stack against a fake worker history: a step
 // stood in the stack for each worker step, what each report does, a field's
@@ -7,16 +7,18 @@
 #include "core/typing_steps.h"
 
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
 
+#include <solibre/undo/stand_ins.h>
+#include <solibre/undo/undo_stack.h>
+
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../../tests/support/cxx/failing_memory.h"
-#include "core/undo_steps.h"
 #include "protocol/app.h"
-#include "undo_fixtures.h"
 
 // The values are the cases' own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
@@ -30,9 +32,8 @@ using solibre::testing::FailingMemory;
 using solibre::toolkit::detail::FieldKey;
 using solibre::toolkit::detail::TextHistory;
 using solibre::toolkit::detail::TypingSteps;
-using solibre::toolkit::detail::UndoRan;
-using solibre::toolkit::detail::UndoSteps;
-using solibre::toolkit::detail::testing::Doc;
+using solibre::undo::UndoResult;
+using solibre::undo::UndoStack;
 
 /// A worker history that writes down what it was asked.
 class FakeWorker final : public TextHistory {
@@ -50,145 +51,168 @@ class FakeWorker final : public TextHistory {
   std::vector<std::string> asked;
 };
 
+/// A number the app changes, and the step that restores it.
+struct Doc {
+  UndoStack *stack = nullptr;
+  int value = 0;
+
+  bool Set(int next) {
+    if (!stack->Register("Set", Restorer(value)).has_value()) {
+      return false;
+    }
+    value = next;
+    return true;
+  }
+
+  std::function<UndoResult()> Restorer(int old) {
+    return [this, old]() {
+      const int now = value;
+      [[maybe_unused]] const auto again = stack->Register("Set", Restorer(now));
+      value = old;
+      return UndoResult::kChanged;
+    };
+  }
+};
+
 constexpr FieldKey kField{1, 3};
 constexpr FieldKey kOther{2, 3};
 
 void TestAnAddedStepIsATypingStepWhoseUndoAsksTheWorker() {
   FailingMemory memory;
   FakeWorker worker;
-  UndoSteps steps(memory);
-  TypingSteps typing(steps, worker);
+  UndoStack stack(memory);
+  TypingSteps typing(stack, worker);
   typing.OnReport(kField, UndoChange::kAdded, 7);
-  Expect(steps.CanUndo() && steps.UndoName() == "Typing");
-  Expect(steps.Undo().value() == UndoRan::kChanged);
+  Expect(stack.CanUndo() && stack.UndoName() == "Typing");
+  Expect(stack.Undo().has_value());
   Expect(worker.asked == std::vector<std::string>{"undo 1/3 7"});
   // What it registered is the redo, which asks to redo the same serial.
-  Expect(steps.CanRedo() && steps.RedoName() == "Typing");
-  Expect(steps.Redo().value() == UndoRan::kChanged);
-  Expect(worker.asked.back() == "redo 1/3 7" && steps.CanUndo());
+  Expect(stack.CanRedo() && stack.RedoName() == "Typing");
+  Expect(stack.Redo().has_value());
+  Expect(worker.asked.back() == "redo 1/3 7" && stack.CanUndo());
 }
 
 void TestEachAddedStepStandsAloneAndKeepsTheOrderWithAnAppStep() {
   FailingMemory memory;
   FakeWorker worker;
-  UndoSteps steps(memory);
-  TypingSteps typing(steps, worker);
-  Doc doc(&steps);
+  UndoStack stack(memory);
+  TypingSteps typing(stack, worker);
+  Doc doc{&stack};
   typing.OnReport(kField, UndoChange::kAdded, 1);
   Expect(doc.Set(1));
   typing.OnReport(kField, UndoChange::kAdded, 2);
   Expect(doc.Set(2));
-  steps.EndTurn();
+  stack.EndTurn();
   // The app step above the second Typing step, which is above the first
   // Set... in the order they came.
-  Expect(steps.Undo().has_value() && doc.value == 1);
-  Expect(steps.Undo().has_value() && worker.asked.back() == "undo 1/3 2");
-  Expect(steps.Undo().has_value() && doc.value == 0);
-  Expect(steps.Undo().has_value() && worker.asked.back() == "undo 1/3 1");
-  Expect(!steps.CanUndo());
+  Expect(stack.Undo().has_value() && doc.value == 1);
+  Expect(stack.Undo().has_value() && worker.asked.back() == "undo 1/3 2");
+  Expect(stack.Undo().has_value() && doc.value == 0);
+  Expect(stack.Undo().has_value() && worker.asked.back() == "undo 1/3 1");
+  Expect(!stack.CanUndo());
 }
 
 void TestFieldsOfOneNodeIdInTwoWindowsAreTwoFields() {
   FailingMemory memory;
   FakeWorker worker;
-  UndoSteps steps(memory);
-  TypingSteps typing(steps, worker);
+  UndoStack stack(memory);
+  TypingSteps typing(stack, worker);
   typing.OnReport(kField, UndoChange::kAdded, 1);
   typing.OnReport(kOther, UndoChange::kAdded, 1);
   typing.OnReport(kField, UndoChange::kStale, 1);
-  Expect(steps.Undo().has_value());
+  Expect(stack.Undo().has_value());
   Expect(worker.asked == std::vector<std::string>{"undo 2/3 1"});
-  Expect(!steps.CanUndo());
+  Expect(!stack.CanUndo());
 }
 
 void TestMergedAddsNoStepAndMakesTheStackNotCleanAtItsMark() {
   FailingMemory memory;
   FakeWorker worker;
-  UndoSteps steps(memory);
-  TypingSteps typing(steps, worker);
+  UndoStack stack(memory);
+  TypingSteps typing(stack, worker);
   typing.OnReport(kField, UndoChange::kAdded, 1);
-  Expect(steps.SetClean().has_value() && steps.IsClean());
+  Expect(stack.SetClean().has_value() && stack.IsClean());
   typing.OnReport(kField, UndoChange::kMerged, 1);
-  Expect(!steps.IsClean());
-  Expect(steps.Undo().has_value() && !steps.CanUndo());
+  Expect(!stack.IsClean());
+  Expect(stack.Undo().has_value() && !stack.CanUndo());
 }
 
 void TestMergedForAStepUnderAnAppStepStillMakesTheStackNotClean() {
   FailingMemory memory;
   FakeWorker worker;
-  UndoSteps steps(memory);
-  TypingSteps typing(steps, worker);
-  Doc doc(&steps);
+  UndoStack stack(memory);
+  TypingSteps typing(stack, worker);
+  Doc doc{&stack};
   typing.OnReport(kField, UndoChange::kAdded, 1);
   Expect(doc.Set(1));
-  steps.EndTurn();
-  Expect(steps.SetClean().has_value() && steps.IsClean());
+  stack.EndTurn();
+  Expect(stack.SetClean().has_value() && stack.IsClean());
   typing.OnReport(kField, UndoChange::kMerged, 1);
-  Expect(!steps.IsClean());
+  Expect(!stack.IsClean());
 }
 
 void TestMergedForAFieldTheStackNeverHeldChangesNothing() {
   FailingMemory memory;
   FakeWorker worker;
-  UndoSteps steps(memory);
-  TypingSteps typing(steps, worker);
+  UndoStack stack(memory);
+  TypingSteps typing(stack, worker);
   typing.OnReport(kField, UndoChange::kMerged, 1);
-  Expect(!steps.CanUndo() && steps.IsClean());
+  Expect(!stack.CanUndo() && stack.IsClean());
 }
 
 void TestUndoneAndRedoneReportsChangeNothing() {
   FailingMemory memory;
   FakeWorker worker;
-  UndoSteps steps(memory);
-  TypingSteps typing(steps, worker);
+  UndoStack stack(memory);
+  TypingSteps typing(stack, worker);
   typing.OnReport(kField, UndoChange::kAdded, 1);
-  Expect(steps.Undo().has_value());
+  Expect(stack.Undo().has_value());
   typing.OnReport(kField, UndoChange::kUndone, 1);
-  Expect(steps.CanRedo() && !steps.CanUndo());
-  Expect(steps.Redo().has_value());
+  Expect(stack.CanRedo() && !stack.CanUndo());
+  Expect(stack.Redo().has_value());
   typing.OnReport(kField, UndoChange::kRedone, 1);
-  Expect(steps.CanUndo() && !steps.CanRedo());
+  Expect(stack.CanUndo() && !stack.CanRedo());
 }
 
 void TestAStaleReportDropsThatStepWhereverItLies() {
   FailingMemory memory;
   FakeWorker worker;
-  UndoSteps steps(memory);
-  TypingSteps typing(steps, worker);
+  UndoStack stack(memory);
+  TypingSteps typing(stack, worker);
   typing.OnReport(kField, UndoChange::kAdded, 1);
   typing.OnReport(kField, UndoChange::kAdded, 2);
-  Expect(steps.Undo().has_value());
-  Expect(steps.CanRedo());
+  Expect(stack.Undo().has_value());
+  Expect(stack.CanRedo());
   typing.OnReport(kField, UndoChange::kStale, 2);
-  Expect(!steps.CanRedo() && steps.CanUndo());
+  Expect(!stack.CanRedo() && stack.CanUndo());
   typing.OnReport(kField, UndoChange::kStale, 1);
-  Expect(!steps.CanUndo());
+  Expect(!stack.CanUndo());
 }
 
 void TestAStaleStepBetweenThePlaceAndTheMarkLosesTheMark() {
   FailingMemory memory;
   FakeWorker worker;
-  UndoSteps steps(memory);
-  TypingSteps typing(steps, worker);
+  UndoStack stack(memory);
+  TypingSteps typing(stack, worker);
   typing.OnReport(kField, UndoChange::kAdded, 1);
-  Expect(steps.SetClean().has_value());
+  Expect(stack.SetClean().has_value());
   typing.OnReport(kField, UndoChange::kAdded, 2);
   typing.OnReport(kField, UndoChange::kStale, 2);
-  Expect(!steps.IsClean());
+  Expect(!stack.IsClean());
 }
 
 void TestClearedDropsEveryStepOfTheFieldAndItsKey() {
   FailingMemory memory;
   FakeWorker worker;
-  UndoSteps steps(memory);
-  TypingSteps typing(steps, worker);
+  UndoStack stack(memory);
+  TypingSteps typing(stack, worker);
   typing.OnReport(kField, UndoChange::kAdded, 1);
   typing.OnReport(kOther, UndoChange::kAdded, 1);
   typing.OnReport(kField, UndoChange::kAdded, 2);
   typing.OnReport(kField, UndoChange::kCleared, 0);
-  Expect(steps.Undo().has_value());
+  Expect(stack.Undo().has_value());
   Expect(worker.asked == std::vector<std::string>{"undo 2/3 1"});
-  Expect(!steps.CanUndo());
+  Expect(!stack.CanUndo());
   worker.asked.clear();
   typing.BreakAll();
   Expect(worker.asked == std::vector<std::string>{"break 2/3 1"});
@@ -197,14 +221,14 @@ void TestClearedDropsEveryStepOfTheFieldAndItsKey() {
 void TestARemovedOrUnfocusedFieldLosesItsStepsWhateverTheWorkerSays() {
   FailingMemory memory;
   FakeWorker worker;
-  UndoSteps steps(memory);
-  TypingSteps typing(steps, worker);
+  UndoStack stack(memory);
+  TypingSteps typing(stack, worker);
   typing.OnReport(kField, UndoChange::kAdded, 1);
   typing.OnReport(kOther, UndoChange::kAdded, 1);
   typing.Forget(kField);
-  Expect(steps.Undo().has_value());
+  Expect(stack.Undo().has_value());
   Expect(worker.asked == std::vector<std::string>{"undo 2/3 1"});
-  Expect(!steps.CanUndo());
+  Expect(!stack.CanUndo());
   worker.asked.clear();
   typing.BreakAll();
   Expect(worker.asked == std::vector<std::string>{"break 2/3 1"});
@@ -213,23 +237,23 @@ void TestARemovedOrUnfocusedFieldLosesItsStepsWhateverTheWorkerSays() {
 void TestForgettingAWindowDropsItsFieldsAndBreaksTheirRuns() {
   FailingMemory memory;
   FakeWorker worker;
-  UndoSteps steps(memory);
-  TypingSteps typing(steps, worker);
+  UndoStack stack(memory);
+  TypingSteps typing(stack, worker);
   typing.OnReport({1, 3}, UndoChange::kAdded, 4);
   typing.OnReport({1, 5}, UndoChange::kAdded, 9);
   typing.OnReport({2, 3}, UndoChange::kAdded, 1);
   typing.ForgetWindow(1);
   Expect(worker.asked.size() == 2);
   Expect(worker.asked[0] == "break 1/3 4" && worker.asked[1] == "break 1/5 9");
-  Expect(steps.Undo().has_value() && !steps.CanUndo());
+  Expect(stack.Undo().has_value() && !stack.CanUndo());
   Expect(worker.asked.back() == "undo 2/3 1");
 }
 
 void TestBreakAllNamesEachFieldsLastSerial() {
   FailingMemory memory;
   FakeWorker worker;
-  UndoSteps steps(memory);
-  TypingSteps typing(steps, worker);
+  UndoStack stack(memory);
+  TypingSteps typing(stack, worker);
   typing.OnReport(kField, UndoChange::kAdded, 1);
   typing.OnReport(kField, UndoChange::kMerged, 1);
   typing.OnReport(kField, UndoChange::kAdded, 2);
@@ -242,28 +266,28 @@ void TestBreakAllNamesEachFieldsLastSerial() {
 void TestAnAddedStepTheStackCannotHoldIsUnheldAndTheMarkIsLost() {
   FailingMemory memory;
   FakeWorker worker;
-  UndoSteps steps(memory);
-  TypingSteps typing(steps, worker);
+  UndoStack stack(memory);
+  TypingSteps typing(stack, worker);
   typing.OnReport(kField, UndoChange::kAdded, 1);
-  Expect(steps.SetClean().has_value() && steps.IsClean());
+  Expect(stack.SetClean().has_value() && stack.IsClean());
   memory.FailFrom(0);
   typing.OnReport(kField, UndoChange::kAdded, 2);
   Expect(typing.Unheld() == 1);
   memory.FailFrom(-1);
   // The older step is still there, and the stack is not clean at the mark.
-  Expect(!steps.IsClean());
-  Expect(steps.Undo().has_value() && worker.asked.back() == "undo 1/3 1");
-  Expect(steps.Redo().has_value() && !steps.IsClean());
-  Expect(steps.SetClean().has_value() && steps.IsClean());
+  Expect(!stack.IsClean());
+  Expect(stack.Undo().has_value() && worker.asked.back() == "undo 1/3 1");
+  Expect(stack.Redo().has_value() && !stack.IsClean());
+  Expect(stack.SetClean().has_value() && stack.IsClean());
 }
 
 void TestAFirstStepOfAFieldTheStackCannotHoldLeavesNoKey() {
   FailingMemory memory(0);
   FakeWorker worker;
-  UndoSteps steps(memory);
-  TypingSteps typing(steps, worker);
+  UndoStack stack(memory);
+  TypingSteps typing(stack, worker);
   typing.OnReport(kField, UndoChange::kAdded, 1);
-  Expect(typing.Unheld() == 1 && !steps.CanUndo());
+  Expect(typing.Unheld() == 1 && !stack.CanUndo());
   typing.BreakAll();
   Expect(worker.asked.empty());
 }
@@ -276,15 +300,15 @@ void TestEveryAllocationOfTheRegistrationPathFailingInTurnLeavesNoLeak() {
     FailingMemory memory(at);
     {
       FakeWorker worker;
-      UndoSteps steps(memory);
-      TypingSteps typing(steps, worker);
+      UndoStack stack(memory);
+      TypingSteps typing(stack, worker);
       typing.OnReport(kField, UndoChange::kAdded, 1);
       typing.OnReport(kOther, UndoChange::kAdded, 1);
       typing.OnReport(kField, UndoChange::kAdded, 2);
       typing.OnReport(kField, UndoChange::kMerged, 2);
       typing.BreakAll();
-      const auto undone = steps.Undo();
-      const auto redone = steps.Redo();
+      const auto undone = stack.Undo();
+      const auto redone = stack.Redo();
       static_cast<void>(undone);
       static_cast<void>(redone);
       typing.OnReport(kField, UndoChange::kStale, 2);
@@ -297,22 +321,24 @@ void TestEveryAllocationOfTheRegistrationPathFailingInTurnLeavesNoLeak() {
 }
 
 // Held steps outlive the object their reversals name, or the other way
-// round: neither order touches freed memory (the sanitizers check).
+// round: neither order touches freed memory (the sanitizers check). The
+// owner of the Typing steps resets the stand-ins before they go.
 void TestTheStackAndItsTypingStepsDieInEitherOrder() {
   for (const bool typing_first : {false, true}) {
     FailingMemory memory;
     FakeWorker worker;
-    auto steps = std::make_unique<UndoSteps>(memory);
-    auto typing = std::make_unique<TypingSteps>(*steps, worker);
+    auto stack = std::make_unique<UndoStack>(memory);
+    auto typing = std::make_unique<TypingSteps>(*stack, worker);
     typing->OnReport(kField, UndoChange::kAdded, 1);
     typing->OnReport(kField, UndoChange::kAdded, 2);
-    Expect(steps->Undo().has_value());
-    Expect(steps->CanUndo() && steps->CanRedo());
+    Expect(stack->Undo().has_value());
+    Expect(stack->CanUndo() && stack->CanRedo());
     if (typing_first) {
+      stack->StandIns().Reset();
       typing.reset();
-      steps.reset();
+      stack.reset();
     } else {
-      steps.reset();
+      stack.reset();
       typing.reset();
     }
     Expect(memory.live() == 0);

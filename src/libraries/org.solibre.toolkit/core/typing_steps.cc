@@ -4,8 +4,10 @@
 #include <cstdint>
 #include <string_view>
 
+#include <solibre/undo/stand_ins.h>
+#include <solibre/undo/undo_stack.h>
+
 #include "protocol/app.h"
-#include "undo_steps.h"
 
 namespace solibre::toolkit::detail {
 
@@ -17,15 +19,15 @@ constexpr std::string_view kTyping = "Typing";
 
 }  // namespace
 
-UndoOutcome TypingSteps::Reverse::operator()() const {
+undo::UndoResult TypingSteps::Reverse::operator()() const {
   typing_->worker_->UndoText(field_, serial_, redo_);
   // What it registers while the stack undoes or redoes is the opposite step,
   // in the room the stack held for it (R49), so this can't fail.
-  const auto opposite = typing_->stack_->Register(
+  const auto opposite = typing_->stand_ins_->Register(
       kTyping, Reverse{typing_, field_, serial_, !redo_},
-      StepOptions{.key = StepKey{Owner(field_), serial_}});
+      undo::StepKey{Owner(field_), serial_});
   static_cast<void>(opposite);
-  return UndoOutcome::kChanged;
+  return undo::UndoResult::kChanged;
 }
 
 TypingSteps::Field *TypingSteps::Find(const FieldKey &field) {
@@ -46,20 +48,21 @@ void TypingSteps::Add(const FieldKey &field, std::uint32_t serial) {
   if (is_new) {
     if (!fields_.PushBack(Field{field, serial})) {
       ++unheld_;
-      stack_->LoseClean();
+      stand_ins_->LoseClean();
       return;
     }
   } else {
     known->serial = serial;
   }
-  const auto held = stack_->Register(
-      kTyping, Reverse{this, field, serial, false},
-      StepOptions{.key = StepKey{Owner(field), serial}, .standalone = true});
+  // A stand-in's step is its own, never joined to the app's.
+  const auto held =
+      stand_ins_->Register(kTyping, Reverse{this, field, serial, false},
+                           undo::StepKey{Owner(field), serial});
   if (held.has_value()) {
     return;
   }
   ++unheld_;
-  stack_->LoseClean();
+  stand_ins_->LoseClean();
   if (is_new) {
     fields_.PopBack();
   }
@@ -67,7 +70,8 @@ void TypingSteps::Add(const FieldKey &field, std::uint32_t serial) {
 
 void TypingSteps::Drop(const FieldKey &field) {
   const std::uint64_t owner = Owner(field);
-  stack_->DropIf([owner](const StepKey &key) { return key.owner == owner; });
+  stand_ins_->DropIf(
+      [owner](const undo::StepKey &key) { return key.owner == owner; });
   fields_.EraseIf([&field](const Field &known) { return known.key == field; });
 }
 
@@ -82,12 +86,12 @@ void TypingSteps::OnReport(const FieldKey &field, UndoChange change,
       // no longer is.
       if (Field *known = Find(field); known != nullptr) {
         known->serial = serial;
-        stack_->MarkDirty();
+        stand_ins_->MarkDirty();
       }
       return;
     case UndoChange::kStale: {
-      const StepKey stale{Owner(field), serial};
-      stack_->DropIf([&stale](const StepKey &key) {
+      const undo::StepKey stale{Owner(field), serial};
+      stand_ins_->DropIf([&stale](const undo::StepKey &key) {
         return key.owner == stale.owner && key.detail == stale.detail;
       });
       return;
@@ -115,7 +119,7 @@ void TypingSteps::ForgetWindow(std::uint32_t window) {
       worker_->TextBreak(field.key, field.serial);
     }
   }
-  stack_->DropIf([window](const StepKey &key) {
+  stand_ins_->DropIf([window](const undo::StepKey &key) {
     return (key.owner >> kWindowShift) == window;
   });
   fields_.EraseIf(

@@ -489,6 +489,14 @@ widgets](#stock-widgets) says.
   registers becomes the undo step again. A registration outside Undo and
   Redo drops every redo step. This is NSUndoManager's rule (source:
   research/undo-managers.md).
+  Now: app-framework R2 to R6: R43 to R53 describe the undo stack, which
+  now lives in the public undo library (`solibre::undo::UndoStack`,
+  `<solibre/undo/undo_stack.h>`), with no application; it ends its own
+  turns when the owner calls `EndTurn`, which the toolkit does at the end
+  of each event-loop turn for every stack it uses, and its errors are
+  `undo::Error`. The toolkit keeps the ready-made items
+  (`toolkit::AddUndoItems`) and the fields' Typing steps (R51), which
+  stand on the stack through `undo::StandIns`.
 - **R44:** Registrations of one event-loop turn make one step by default,
   as NSUndoManager groups by run-loop pass (source:
   research/undo-managers.md); explicit groups, which nest, make one step of
@@ -605,6 +613,8 @@ widgets](#stock-widgets) says.
   what recalculating them gives.
 - **R55:** Files' operations register on one app stack of limit 1, its fields
   kept out; files-app R12 and R13 behave as before.
+  Now: app-framework R6: the stack is `application.UndoStack()`, the
+  undo library's, and the operations register on it as before.
 - **R56:** Text Editor's text area joins its document's stack, and the
   document layer gives it the Edit menu of Undo (Super+Z) and Redo
   (Super+Shift+Z) acting on it; undoing back to the last save clears
@@ -612,6 +622,9 @@ widgets](#stock-widgets) says.
 - **R57:** The demo's fields join its window's stack, `Count` registers a
   step `Count` that sets the count back, and its Edit menu holds the
   ready-made items. System Settings, having no field, is unchanged.
+  Now: app-framework R6: the Edit menu's items are added with
+  `toolkit::AddUndoItems`, and `Count` registers on the undo library's
+  stack.
 
 ### Memory that reports running out
 
@@ -724,7 +737,7 @@ between the core and the worker.
 | --- | --- |
 | `Key`, `Click` | `modifiers`, a set of Super, Shift, Alt and Ctrl; `Click` also `count` |
 | `Application` | `CreateWindow` with `WindowOptions`; `Watch`; `OnAbout`, `ShowAbout`, `SetAboutOptions`; `UndoStack()`, the app's own stack, made on first use |
-| `Window` | `UndoStack()`, made on first use; `SetUndoStack` to share a document's |
+| `Window` | `UndoStack()`, made on first use; `SetUndoStack` to share a document's (Now: app-framework R6: they give and take the undo library's `undo::UndoStack`; `OnClosed` adds a close handler, R32) |
 | `PanelWindow` | made by `Application` with an owner and `WindowOptions`; a `Window` otherwise |
 | `List` | `SetSelected`, `Selected`, `OnSelected`, `SetKeysEnabled`, `SetTypeAhead` |
 | `Label` | `Body(text, color)`, and the one-call font and color label |
@@ -737,7 +750,7 @@ between the core and the worker.
 | `Separator` | `Separator(orientation)`, `SetColor`, `SetInsets` |
 | `AppIcon`, `IconTile` | R29, R30 |
 | `Link` | `Link(text, optional url)`, `SetText`, `SetUrl`, `Url`, `SetEnabled`, `OnClicked`, `SetTracksVisited(bool)`, `SetVisited(bool)`, `Visited` |
-| `UndoStack` | `Register(reversal)`, `SetName`, `BeginGroup`, `EndGroup`, `Pause`, `Resume`, `SetLimit(optional n)`, `SetMergeId`, `Undo`, `Redo`, `CanUndo`, `CanRedo`, `UndoTitle`, `RedoTitle`, `SetClean`, `RemoveAll`, `IsClean`, `OnChanged`, `AddMenuItems(menu)` |
+| `UndoStack` (Now: app-framework R2, R6: the undo library's `undo::UndoStack`, `<solibre/undo/undo_stack.h>`; `AddMenuItems(menu)` is `toolkit::AddUndoItems(application, menu)`) | `Register(reversal)`, `SetName`, `BeginGroup`, `EndGroup`, `Pause`, `Resume`, `SetLimit(optional n)`, `SetMergeId`, `Undo`, `Redo`, `CanUndo`, `CanRedo`, `UndoTitle`, `RedoTitle`, `SetClean`, `RemoveAll`, `IsClean`, `OnChanged`, `AddMenuItems(menu)` |
 | `PromptDialog`, `MessageDialog` | `Show` with `std::optional<std::reference_wrapper<Window>>` owner and buttons of title, role and value; `OnAnswer(handler(optional value))`; `MessageDialog::OnDismissed` |
 | `TextField`, `TextArea` | `SetJoinsUndo(bool)`, true by default (R51) |
 | `OwnedFd`, memory port | R58, R59 |
@@ -1138,3 +1151,4 @@ None.
 | 2026-12-23 | R24 | A `Now: toolkit-showcase R17, R25` line: an item may be checked, and a menu may open beside a widget | toolkit-showcase R17, R25 (build batch 2, entry 2.7) |
 | 2026-12-24 | R58 | A `Now: app-framework R31` line: the memory port and containers are the public memory library, `<solibre/memory/memory.h>` in `solibre::memory` | app-framework R26, R31 (build batch 1, entry 1.2) |
 | 2026-12-24 | R62, Demo window, Reference cases, Smoke test | `Now: toolkit-showcase` lines already in the spec without a row: the demo window is a split view of a stack sidebar over the pages, the `parts` reference cases go, and `demo parts` is a click on the sidebar's row | docs-reviewer rebuild-1, toolkit-showcase R28 to R33, R43, R44 |
+| 2026-12-24 | R43, R55, R57, `Window` and `UndoStack` rows of Toolkit API | `Now: app-framework R2 to R6` lines: the undo stack is the public undo library's, the items are `toolkit::AddUndoItems`, `Window` gains `OnClosed` | builder (app-framework batch 2) |

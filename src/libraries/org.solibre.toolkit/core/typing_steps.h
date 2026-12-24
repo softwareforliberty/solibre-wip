@@ -10,9 +10,10 @@
 #include <cstdint>
 
 #include <solibre/memory/memory.h>
+#include <solibre/undo/stand_ins.h>
+#include <solibre/undo/undo_stack.h>
 
 #include "protocol/app.h"
-#include "undo_steps.h"
 
 namespace solibre::toolkit::detail {
 
@@ -43,10 +44,15 @@ class TextHistory {
 class TypingSteps {
  public:
   /// The Typing steps of `stack`, asking `worker` to undo and redo them; both
-  /// outlive it. A Typing step's reversal names this object, so the stack
-  /// destroys its steps (never running them) before it does.
-  TypingSteps(UndoSteps &stack, TextHistory &worker)
-      : stack_(&stack), worker_(&worker), fields_(stack.Memory()) {}
+  /// outlive it. They are the stack's stand-ins, whose `OnBreak` ends each
+  /// field's run. A Typing step's reversal names this object, so whoever
+  /// owns it calls the stand-ins' `Reset` before it goes.
+  TypingSteps(undo::UndoStack &stack, TextHistory &worker)
+      : stand_ins_(&stack.StandIns()),
+        worker_(&worker),
+        fields_(stand_ins_->Memory()) {
+    stand_ins_->OnBreak([this] { BreakAll(); });
+  }
   TypingSteps(const TypingSteps &) = delete;
   TypingSteps &operator=(const TypingSteps &) = delete;
   TypingSteps(TypingSteps &&) = delete;
@@ -90,7 +96,7 @@ class TypingSteps {
     Reverse(TypingSteps *typing, const FieldKey &field, std::uint32_t serial,
             bool redo)
         : typing_(typing), field_(field), serial_(serial), redo_(redo) {}
-    UndoOutcome operator()() const;
+    undo::UndoResult operator()() const;
 
    private:
     TypingSteps *typing_;
@@ -107,7 +113,7 @@ class TypingSteps {
   void Add(const FieldKey &field, std::uint32_t serial);
   void Drop(const FieldKey &field);
 
-  UndoSteps *stack_;
+  undo::StandIns *stand_ins_;
   TextHistory *worker_;
   memory::FallibleVector<Field> fields_;
   std::size_t unheld_ = 0;

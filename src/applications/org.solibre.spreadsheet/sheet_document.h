@@ -18,8 +18,9 @@
 #include <solibre/toolkit/document_files.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/types.h>
-#include <solibre/toolkit/undo_stack.h>
 #include <solibre/toolkit/window.h>
+#include <solibre/undo/error.h>
+#include <solibre/undo/undo_stack.h>
 
 #include "core/address.h"
 #include "core/csv.h"
@@ -57,8 +58,8 @@ class SheetDocument final : public toolkit::Document, private StepSink {
   /// Ends an open edit as a commit (R27), then calls `done`, from the loop.
   void Settle(std::function<void(bool done)> done) override;
   /// Undo and Redo do nothing while an edit is open or pending (R23).
-  std::expected<void, toolkit::Error> Undo() override;
-  std::expected<void, toolkit::Error> Redo() override;
+  std::expected<void, undo::Error> Undo() override;
+  std::expected<void, undo::Error> Redo() override;
 
  private:
   friend struct SheetReversal;
@@ -75,7 +76,7 @@ class SheetDocument final : public toolkit::Document, private StepSink {
                        Address cell) override;
   /// What a step's reversal does: swaps its change, then registers itself as
   /// the opposite step, taking no memory but its held room (R49).
-  toolkit::UndoResult Reverse(SheetReversal &step);
+  undo::UndoResult Reverse(SheetReversal &step);
 
   toolkit::Application *application_;
   memory::MemoryPort *memory_;

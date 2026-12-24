@@ -113,8 +113,12 @@ docs, and the next tasks: file tracking, the file portal and Image Editor.
   turn as today and the app ends no turn itself. Toolkit-parts R50 to
   R52 and R55 to R57 behave unchanged; `test_undo_fields`,
   `test_undo_items` and the window and menu cases of `test_undo_stack`
-  stay in the toolkit, unchanged. The ready-made items are added by
-  `toolkit::AddUndoItems` ([Moved headers](#moved-headers)).
+  stay in the toolkit, unchanged but for one case: a window lets go of
+  the stack it uses when it closes (before its close watchers run) and
+  again at its destruction, and a document's stack goes after its
+  window's use of it, so the case of a window outliving a destroyed
+  shared stack now has the window close first. The ready-made items are
+  added by `toolkit::AddUndoItems` ([Moved headers](#moved-headers)).
 - **R32:** `toolkit::Window` gains `OnClosed`, taking a handler the
   toolkit runs once when the window closes, whether by `Close`, its close
   button or its destruction, and never again. Each call adds a handler
@@ -415,6 +419,7 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-24 | R6 | A window lets go of its stack when it closes and at its destruction, so the stack a document owns may go after its window's use of it; `TestAWindowOutlivesTheSharedStackItUsed` becomes `TestAWindowLetsGoOfTheSharedStackItUsedWhenItCloses` | Building batch 2: the stack no longer tells windows it is going, so the design's ownership rule (a window releases before its stack goes) is the only safe order |
 | 2026-12-24 | R11, R14, R17, R19, R21, R23 to R25, R28, R29, Libraries, Assumptions | The file-operations library becomes public; R11 and the gate rules guarding it go; apps may wire the windows themselves (R29) | Q1 and R10's reading, user's answers to round 1 |
 | 2026-12-24 | R10, R16, R17, R23, R24, R26, R28, R29, R30, Definitions, Libraries, File chooser types, Moved headers | New R30 gives the file-chooser library its own chooser types, which R10 adapts; R10 gains a test form over a `FolderSource` and home; R16 limits to non-test sources; R17 picks the direct path; R23 restates ADR 0030's portal reason; R26 adds earlier specs' `Now:` lines; Libraries adds kind-map and Edition layout entries; Moved headers adds the memory port and `Error` | Review round 1 findings (review/spec-1/responses.md) |
 | 2026-12-24 | R3, Constraints, Moved headers | The stack gives its own `undo::Error { kOutOfRange, kNoMemory }`; the toolkit's `Error` stays in the toolkit | User's "yes" to design open question 1 |

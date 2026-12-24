@@ -22,11 +22,11 @@
 #include "core/text_layout.h"
 #include "core/typing_steps.h"
 #include "core/undo_history.h"
-#include "core/undo_steps.h"
 #include "core/window_scene.h"
 #include "drawing/theme.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
+#include "solibre/undo/undo_stack.h"
 
 // The times, boxes and texts are the cases' own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -43,8 +43,8 @@ using solibre::testing::FailingMemory;
 using solibre::toolkit::detail::FieldKey;
 using solibre::toolkit::detail::TextHistory;
 using solibre::toolkit::detail::TypingSteps;
-using solibre::toolkit::detail::UndoOutcome;
-using solibre::toolkit::detail::UndoSteps;
+using solibre::undo::UndoResult;
+using solibre::undo::UndoStack;
 namespace app = solibre::display::protocol::app;
 namespace dtest = solibre::display::testing;
 namespace worker = solibre::display::protocol::worker;
@@ -131,8 +131,9 @@ class Rig final : public TextHistory {
     Expect(!events.empty());
     scene_->EndTypingRuns();
     Hear();
-    typing_.BreakAll();
-    Expect(steps_.Register("Count", [] { return UndoOutcome::kChanged; })
+    // Registering a step of the app's own ends every field's run, as the
+    // stack's break handler does (app-framework R5).
+    Expect(steps_.Register("Count", [] { return UndoResult::kChanged; })
                .has_value());
     steps_.EndTurn();
   }
@@ -148,7 +149,7 @@ class Rig final : public TextHistory {
   [[nodiscard]] const std::vector<TextStepKind> &Kinds() const {
     return kinds_;
   }
-  UndoSteps &Steps() { return steps_; }
+  UndoStack &Steps() { return steps_; }
 
  private:
   SceneTrees trees_;
@@ -158,7 +159,7 @@ class Rig final : public TextHistory {
   Theme theme_;
   Styling styling_;
   std::unique_ptr<WindowScene> scene_;
-  UndoSteps steps_;
+  UndoStack steps_;
   TypingSteps typing_;
   std::vector<TextStepKind> kinds_;
   std::int64_t now_ = 1000 * kMs;

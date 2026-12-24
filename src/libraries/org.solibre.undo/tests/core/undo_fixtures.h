@@ -1,18 +1,18 @@
 // What the undo steps' tests share: an app with a value, and a change that
 // registers its reversal before it changes the value (R49).
-#ifndef TESTS_ORG_SOLIBRE_TOOLKIT_CORE_UNDO_FIXTURES_H_
-#define TESTS_ORG_SOLIBRE_TOOLKIT_CORE_UNDO_FIXTURES_H_
+#ifndef TESTS_ORG_SOLIBRE_UNDO_CORE_UNDO_FIXTURES_H_
+#define TESTS_ORG_SOLIBRE_UNDO_CORE_UNDO_FIXTURES_H_
 
 #include <string>
 #include <vector>
 
-#include <solibre/toolkit/error.h>
+#include <solibre/undo/error.h>
 
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../../tests/support/cxx/failing_memory.h"
 #include "core/undo_steps.h"
 
-namespace solibre::toolkit::detail::testing {
+namespace solibre::undo::detail::testing {
 
 // The cases below are run by more than one test program, each of which
 // mutates the stack's whole source, so each program kills what it can.
@@ -260,6 +260,6 @@ inline void ExpectTakeChangedReportsOncePerChange() {
 // jscpd:ignore-end
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
-}  // namespace solibre::toolkit::detail::testing
+}  // namespace solibre::undo::detail::testing
 
 #endif  // TESTS_ORG_SOLIBRE_TOOLKIT_CORE_UNDO_FIXTURES_H_

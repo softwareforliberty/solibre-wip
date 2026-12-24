@@ -31,8 +31,8 @@
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/file_chooser.h"
 #include "solibre/toolkit/types.h"
-#include "solibre/toolkit/undo_stack.h"
 #include "solibre/toolkit/window.h"
+#include "solibre/undo/undo_stack.h"
 
 namespace solibre::toolkit::testing {
 
@@ -119,13 +119,13 @@ struct DocumentLog {
 /// A step of a fake document: logs its direction and registers the opposite.
 struct Step {
   DocumentLog *log;
-  UndoStack *stack;
+  undo::UndoStack *stack;
   bool undo;
-  UndoResult operator()() const {
+  undo::UndoResult operator()() const {
     log->events.emplace_back(undo ? "undo" : "redo");
     [[maybe_unused]] const auto again =
         stack->Register("Change", Step{log, stack, !undo});
-    return UndoResult::kChanged;
+    return undo::UndoResult::kChanged;
   }
 };
 

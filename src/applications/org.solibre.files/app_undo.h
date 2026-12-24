@@ -12,13 +12,14 @@
 
 #include <solibre/file-operations/operations.h>
 #include <solibre/toolkit/application.h>
-#include <solibre/toolkit/undo_stack.h>
+#include <solibre/undo/undo_stack.h>
 
 namespace solibre::files {
 
 class AppUndo final : public fileoperations::UndoPort {
  public:
-  /// A stack for the windows of `application`, which is connected.
+  /// Keeps one step on the application's own undo stack, for all of Files'
+  /// windows; `application` is connected and outlives this.
   explicit AppUndo(toolkit::Application &application);
 
   void Keep(std::string_view name,
@@ -38,7 +39,7 @@ class AppUndo final : public fileoperations::UndoPort {
   [[nodiscard]] std::optional<fileoperations::Outcome> Undo();
 
  private:
-  toolkit::UndoStack stack_;
+  undo::UndoStack &stack_;
   // What the step that is running gave.
   std::optional<fileoperations::Outcome> outcome_;
 };

@@ -1,11 +1,12 @@
 // An undo stack, modeled on AppKit's `NSUndoManager` (toolkit-parts R43 to
-// R50, ADR 0025): the app registers how to reverse each change, and Undo and
-// Redo run those reversals.
-#ifndef SOLIBRE_TOOLKIT_UNDO_STACK_H_
-#define SOLIBRE_TOOLKIT_UNDO_STACK_H_
+// R50, app-framework R2 to R4, ADRs 0025 and 0034): the app registers how to
+// reverse each change, and Undo and Redo run those reversals. The stack knows
+// no window and no event loop: its owner ends each turn.
+#ifndef SOLIBRE_UNDO_UNDO_STACK_H_
+#define SOLIBRE_UNDO_UNDO_STACK_H_
 
-// jscpd:ignore-start (each header names the toolkit headers it uses, as the
-// include check asks)
+// jscpd:ignore-start (each header names the headers it uses, as the include
+// check asks)
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -18,20 +19,16 @@
 #include <utility>
 
 #include <solibre/memory/memory.h>
-#include <solibre/toolkit/application.h>
-#include <solibre/toolkit/error.h>
-#include <solibre/toolkit/export.h>
-#include <solibre/toolkit/menu.h>
+#include <solibre/undo/error.h>
+#include <solibre/undo/export.h>
 // jscpd:ignore-end
 
-namespace solibre::toolkit {
+namespace solibre::undo {
 
-namespace detail {
-class CoreAccess;
-}  // namespace detail
+class StandIns;
 
-/// What a reversal reports (R48): that it changed something, or that it
-/// changed nothing, which drops its step.
+/// What a reversal reports (toolkit-parts R48): that it changed something, or
+/// that it changed nothing, which drops its step.
 enum class UndoResult : std::uint8_t { kChanged, kNothing };
 
 namespace detail {
@@ -39,8 +36,8 @@ namespace detail {
 /// How a registered reversal is run and destroyed, kept at the start of what
 /// the stack holds of it. Not for callers.
 struct ReversalOps {
-  UndoResult (*invoke)(void *held);
-  void (*destroy)(void *held);
+  UndoResult (*invoke)(void *held);  ///< Runs the held reversal.
+  void (*destroy)(void *held);       ///< Destroys the held reversal.
 };
 
 /// Builds a held reversal in place from the callable at `source`.
@@ -50,26 +47,58 @@ using ConstructReversal = void (*)(void *where, const ReversalOps *ops,
 /// What the stack holds of a reversal: its ops, then the callable itself.
 template <typename Fn>
 struct HeldReversal {
-  const ReversalOps *ops;
-  Fn fn;
+  const ReversalOps *ops;  ///< How to run and destroy it.
+  Fn fn;                   ///< The callable.
 };
+
+/// Hands the stack a reversal as an erased registration, which `erased` makes
+/// with the room it needs, how to run and destroy it, how to build it and
+/// where it is: `erased(bytes, ops, construct, source)`. The callable is
+/// moved from its address, in `construct`, once. Not for callers.
+// NOLINTBEGIN(cppcoreguidelines-missing-std-forward)
+template <typename F, typename Erased>
+[[nodiscard]] std::expected<void, Error> HoldReversal(F &&reversal,
+                                                      Erased &&erased) {
+  if constexpr (std::is_function_v<std::remove_reference_t<F>>) {
+    // A function is held by its address.
+    auto *const pointer = &reversal;
+    return HoldReversal(pointer, std::forward<Erased>(erased));
+  } else {
+    using Fn = std::decay_t<F>;
+    using Held = HeldReversal<Fn>;
+    static_assert(alignof(Held) <= alignof(std::max_align_t));
+    static constexpr ReversalOps kOps{
+        [](void *held) { return static_cast<Held *>(held)->fn(); },
+        [](void *held) { static_cast<Held *>(held)->~Held(); }};
+    return erased(
+        sizeof(Held), &kOps,
+        [](void *where, const ReversalOps *ops, void *source) {
+          ::new (where) Held{
+              ops, Fn(std::forward<F>(
+                       *static_cast<std::remove_reference_t<F> *>(source)))};
+        },
+        // The callable is read, or moved when it was given as an rvalue, once.
+        // NOLINTBEGIN(cppcoreguidelines-pro-type-const-cast,bugprone-multi-level-implicit-pointer-conversion)
+        const_cast<void *>(
+            static_cast<const void *>(std::addressof(reversal))));
+    // NOLINTEND(cppcoreguidelines-pro-type-const-cast,bugprone-multi-level-implicit-pointer-conversion)
+  }
+}
+// NOLINTEND(cppcoreguidelines-missing-std-forward)
 
 }  // namespace detail
 
-/// A stack of undo steps. Everything of it is called on the thread of the
-/// event loop. The toolkit gives each window a stack on first use
-/// (`Window::UndoStack`), and the app one (`Application::UndoStack`); a
-/// `Document` has its own.
+/// A stack of undo steps. Everything of it is called on one thread. Its owner
+/// calls `EndTurn` at the end of each turn of its loop; the toolkit does it
+/// for each stack it makes or is given.
 ///
 /// A reversal takes no memory of its own but the room the stack holds for
-/// the one reversal it may register while it runs (R49): a change whose
-/// reversal needs memory holds it from when it is registered.
-class SOLIBRE_TOOLKIT_EXPORT UndoStack final {
+/// the one reversal it may register while it runs (toolkit-parts R49): a
+/// change whose reversal needs memory holds it from when it is registered.
+class SOLIBRE_UNDO_EXPORT UndoStack final {
  public:
-  /// A stack of `application`, which outlives it, taking its memory from
-  /// `memory`, which outlives it too.
-  explicit UndoStack(Application &application,
-                     memory::MemoryPort &memory = memory::HeapMemory());
+  /// A stack taking its memory from `memory`, which outlives it.
+  explicit UndoStack(memory::MemoryPort &memory = memory::HeapMemory());
   UndoStack(const UndoStack &) = delete;
   UndoStack &operator=(const UndoStack &) = delete;
   UndoStack(UndoStack &&) = delete;
@@ -80,9 +109,9 @@ class SOLIBRE_TOOLKIT_EXPORT UndoStack final {
   /// Registers how to reverse a change, a callable giving an `UndoResult`,
   /// as a step named `name`: 1 to 59 bytes of display text, else
   /// `Error::kOutOfRange`, and nothing is registered. `merge_id`, when not 0,
-  /// merges the step into the top undo step that has the same (R46).
-  /// `Error::kNoMemory` says the stack could not hold it, and it is to be
-  /// said before the app changes anything. While Undo or Redo runs, a
+  /// merges the step into the top undo step that has the same (toolkit-parts
+  /// R46). `Error::kNoMemory` says the stack could not hold it, and it is to
+  /// be said before the app changes anything. While Undo or Redo runs, a
   /// reversal registers the step that reverses it (R43). Ignored while
   /// paused.
   template <typename F>
@@ -147,28 +176,35 @@ class SOLIBRE_TOOLKIT_EXPORT UndoStack final {
   /// The name of the step Redo would run, as `UndoName`.
   [[nodiscard]] std::string RedoName() const;
 
-  /// Sets what runs, once at the end of each turn of the event loop in which
+  /// The turn of the owner's loop ends (R4): the groups still open close, what
+  /// was registered since the last call joins the stack as one step, and
+  /// `OnChanged` runs once if whether the stack can undo or redo, either name
+  /// or whether it is clean changed since the last call (R47).
+  void EndTurn();
+
+  /// Sets what runs, once at the end of each turn (`EndTurn`) in which
   /// whether the stack can undo or redo, either name or whether it is clean
-  /// changed (R47).
+  /// changed.
   void OnChanged(std::function<void()> handler);
 
-  /// Sets what runs when a ready-made item (`AddMenuItems`) asks this stack
-  /// to undo or redo, given whether it is a redo: its own `Undo` or `Redo`,
-  /// the error dropped, until set. A document sets it to its own virtual
-  /// `Undo` and `Redo`, which an app may override.
+  /// Sets what runs when a ready-made item (the toolkit's `AddUndoItems`) asks
+  /// this stack to undo or redo, given whether it is a redo: its own `Undo` or
+  /// `Redo`, the error dropped, until set. A document sets it to its own
+  /// virtual `Undo` and `Redo`, which an app may override.
   void OnAsked(std::function<void(bool redo)> handler);
 
-  /// Adds an `Undo` and a `Redo` item to `menu`, which act on the active
-  /// stack: that of the window that last had keyboard focus among those with
-  /// one, else the application's (R50). They read `Undo <name>` and
-  /// `Redo <name>`, and are disabled with no step or no stack. Shortcuts
-  /// Super+Z and Super+Shift+Z. An error an item's Undo or Redo gives is
-  /// dropped, the step staying. The menu's rules apply to the items.
-  [[nodiscard]] static std::expected<void, Error> AddMenuItems(
-      Application &application, Menu &menu);
+  /// What a ready-made Undo item asks: the handler `OnAsked` set, else `Undo`
+  /// with the error dropped, the step staying.
+  void AskUndo();
+  /// What a ready-made Redo item asks, as `AskUndo`.
+  void AskRedo();
+
+  /// The stack's one set of stand-ins, which the toolkit's Typing steps use
+  /// (R5). An app may ignore it.
+  [[nodiscard]] class StandIns &StandIns();
 
  private:
-  friend class detail::CoreAccess;
+  friend class solibre::undo::StandIns;
 
   struct Impl;
 
@@ -177,42 +213,15 @@ class SOLIBRE_TOOLKIT_EXPORT UndoStack final {
                                                          F &&reversal,
                                                          std::uint64_t merge_id,
                                                          bool named) {
-    if constexpr (std::is_function_v<std::remove_reference_t<F>>) {
-      // A function is held by its address.
-      auto *const pointer = &reversal;
-      return RegisterNamed(name, pointer, merge_id, named);
-    } else {
-      return RegisterHeld(name, std::forward<F>(reversal), merge_id, named);
-    }
+    return detail::HoldReversal(
+        std::forward<F>(reversal),
+        [this, name, merge_id, named](
+            std::size_t bytes, const detail::ReversalOps *ops,
+            detail::ConstructReversal construct, void *source) {
+          return RegisterErased(name, named, merge_id, bytes, ops, construct,
+                                source);
+        });
   }
-
-  // The callable is moved from its address, in `construct`, once.
-  // NOLINTBEGIN(cppcoreguidelines-missing-std-forward)
-  template <typename F>
-  [[nodiscard]] std::expected<void, Error> RegisterHeld(std::string_view name,
-                                                        F &&reversal,
-                                                        std::uint64_t merge_id,
-                                                        bool named) {
-    using Fn = std::decay_t<F>;
-    using Held = detail::HeldReversal<Fn>;
-    static_assert(alignof(Held) <= alignof(std::max_align_t));
-    static constexpr detail::ReversalOps kOps{
-        [](void *held) { return static_cast<Held *>(held)->fn(); },
-        [](void *held) { static_cast<Held *>(held)->~Held(); }};
-    return RegisterErased(
-        name, named, merge_id, sizeof(Held), &kOps,
-        [](void *where, const detail::ReversalOps *ops, void *source) {
-          ::new (where) Held{
-              ops, Fn(std::forward<F>(
-                       *static_cast<std::remove_reference_t<F> *>(source)))};
-        },
-        // The callable is read, or moved when it was given as an rvalue, once.
-        // NOLINTBEGIN(cppcoreguidelines-pro-type-const-cast,bugprone-multi-level-implicit-pointer-conversion)
-        const_cast<void *>(
-            static_cast<const void *>(std::addressof(reversal))));
-    // NOLINTEND(cppcoreguidelines-pro-type-const-cast,bugprone-multi-level-implicit-pointer-conversion)
-  }
-  // NOLINTEND(cppcoreguidelines-missing-std-forward)
 
   [[nodiscard]] std::expected<void, Error> RegisterErased(
       std::string_view name, bool named, std::uint64_t merge_id,
@@ -222,6 +231,6 @@ class SOLIBRE_TOOLKIT_EXPORT UndoStack final {
   std::unique_ptr<Impl> impl_;
 };
 
-}  // namespace solibre::toolkit
+}  // namespace solibre::undo
 
-#endif  // SOLIBRE_TOOLKIT_UNDO_STACK_H_
+#endif  // SOLIBRE_UNDO_UNDO_STACK_H_

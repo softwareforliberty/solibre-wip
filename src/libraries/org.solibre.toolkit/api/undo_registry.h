@@ -1,5 +1,6 @@
-// The undo stacks of an application and the ready-made Undo and Redo items
-// that act on its active one (toolkit-parts R44, R47, R50). Private to `api/`.
+// The undo stacks an application uses and the ready-made Undo and Redo items
+// that act on its active one (toolkit-parts R44, R47, R50, app-framework R6).
+// Private to `api/`.
 #ifndef SOLIBRE_TOOLKIT_API_UNDO_REGISTRY_H_
 #define SOLIBRE_TOOLKIT_API_UNDO_REGISTRY_H_
 
@@ -8,10 +9,12 @@
 #include <string_view>
 #include <vector>
 
+#include <solibre/toolkit/application.h>
 #include <solibre/toolkit/menu.h>
-#include <solibre/toolkit/undo_stack.h>
+#include <solibre/undo/undo_stack.h>
 
 #include "core/events.h"
+#include "stack_link.h"
 
 namespace solibre::toolkit::detail {
 
@@ -35,18 +38,18 @@ class UndoRegistry {
   UndoRegistry &operator=(UndoRegistry &&) = delete;
   ~UndoRegistry() = default;
 
-  /// A stack of the application came into being or went.
-  void Add(UndoStack &stack);
-  void Remove(UndoStack &stack);
+  /// One more use of `stack` by a window or the application: its link, made
+  /// at the first use. The stack outlives its last use.
+  [[nodiscard]] StackLink &Acquire(Application &application,
+                                   undo::UndoStack &stack);
+  /// One use of `stack` less; its link goes with the last.
+  void Release(const undo::UndoStack &stack);
+  /// What tells `stack`, or none while nothing uses it.
+  [[nodiscard]] StackEvents *EventsOf(const undo::UndoStack &stack) const;
 
-  /// The application's own stack, which `make` makes on first use.
-  template <typename Make>
-  [[nodiscard]] UndoStack &AppStack(const Make &make) {
-    if (!app_stack_) {
-      app_stack_ = make();
-    }
-    return *app_stack_;
-  }
+  /// The application's own stack, made on first use, which the application
+  /// uses until it goes.
+  [[nodiscard]] undo::UndoStack &AppStack(Application &application);
   /// The events of the application's own stack, or null before it is made.
   [[nodiscard]] StackEvents *AppStackEvents() const;
 
@@ -55,8 +58,8 @@ class UndoRegistry {
   /// `menu` is going: its items are no more.
   void RemoveMenu(const Menu &menu);
 
-  /// Ends each stack's turn, which tells its `OnChanged`, then shows the
-  /// state of `active`, or none, in the items.
+  /// Ends each linked stack's turn, which tells its `OnChanged`, then shows
+  /// the state of `active`, or none, in the items.
   void EndTurn(StackEvents *active);
 
  private:
@@ -71,12 +74,13 @@ class UndoRegistry {
     bool redo_enabled = false;
   };
 
+  [[nodiscard]] StackLink *Find(const undo::UndoStack &stack) const;
   void Show(const UndoView &view);
 
-  std::vector<UndoStack *> stacks_;
+  // First, so that it goes last, after the links that name it.
+  std::unique_ptr<undo::UndoStack> app_stack_;
   std::vector<Items> items_;
-  // Last, so that it goes first, while the list of stacks is there to be told.
-  std::unique_ptr<UndoStack> app_stack_;
+  std::vector<std::unique_ptr<StackLink>> links_;
 };
 
 }  // namespace solibre::toolkit::detail

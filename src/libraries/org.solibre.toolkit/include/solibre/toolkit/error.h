@@ -121,9 +121,10 @@ enum class Error : std::uint8_t {
 struct IgnoreFn {
   /// Drops what a toolkit call gave, for a caller that goes on whatever it
   /// says: the values it sets are its own, and a failure changes nothing it
-  /// depends on. A dropped result is said, not forgotten.
-  template <typename T>
-  void operator()(const std::expected<T, Error> & /*result*/) const {}
+  /// depends on. A dropped result is said, not forgotten. It takes the undo
+  /// library's results too (`undo::Error`), which the toolkit's items drop.
+  template <typename T, typename E>
+  void operator()(const std::expected<T, E> & /*result*/) const {}
   /// Drops a `bool`, such as whether a window was shown, on purpose.
   void operator()(bool /*result*/) const {}
 };

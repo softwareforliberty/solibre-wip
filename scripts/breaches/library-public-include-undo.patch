@@ -1,0 +1,14 @@
+Rule: the undo library's entry points are self-contained and name no toolkit header
+Fails with: ==> the libraries entry points are self-contained failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/libraries/org.solibre.undo/include/solibre/undo/undo_stack.h b/src/libraries/org.solibre.undo/include/solibre/undo/undo_stack.h
+--- a/src/libraries/org.solibre.undo/include/solibre/undo/undo_stack.h
++++ b/src/libraries/org.solibre.undo/include/solibre/undo/undo_stack.h
+@@ -7,6 +7,7 @@
+ 
+ // jscpd:ignore-start (each header names the headers it uses, as the include
+ // check asks)
++#include <solibre/toolkit/error.h>
+ #include <cstddef>
+ #include <cstdint>
+ #include <expected>

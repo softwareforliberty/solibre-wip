@@ -18,8 +18,8 @@
 #include <solibre/toolkit/menu.h>
 #include <solibre/toolkit/owned_fd.h>
 #include <solibre/toolkit/types.h>
-#include <solibre/toolkit/undo_stack.h>
 #include <solibre/toolkit/window.h>
+#include <solibre/undo/undo_stack.h>
 
 #include "about_window.h"
 #include "core/about_lines.h"
@@ -240,6 +240,11 @@ detail::StackEvents *detail::CoreAccess::ActiveStack(Application &application) {
   return application.impl_->ActiveStackEvents();
 }
 
+detail::StackEvents *detail::CoreAccess::EventsOf(
+    Application &application, const undo::UndoStack &stack) {
+  return application.impl_->undo.EventsOf(stack);
+}
+
 detail::PixelSealer *detail::CoreAccess::Sealer(
     const Application &application) {
   return application.impl_->platform ? &application.impl_->platform->Sealer()
@@ -270,8 +275,11 @@ detail::DesktopEvents *detail::CoreAccess::Events(Application &application) {
 }
 
 detail::DesktopPort *detail::CoreAccess::Requests(Application &application) {
-  return application.impl_->core ? &application.impl_->core->DesktopRequests()
-                                 : nullptr;
+  // None while the application is being destroyed, when its windows let go of
+  // their stacks and a stack link may still ask.
+  return application.impl_ && application.impl_->core
+             ? &application.impl_->core->DesktopRequests()
+             : nullptr;
 }
 
 detail::PopUpAnswers *detail::CoreAccess::PopUps(Application &application) {
@@ -305,9 +313,8 @@ bool detail::CoreAccess::OwnsShownNormalWindow(const Application &application,
   return application.OwnsShownNormalWindow(window);
 }
 
-UndoStack &Application::UndoStack() {
-  return impl_->undo.AppStack(
-      [this] { return std::make_unique<solibre::toolkit::UndoStack>(*this); });
+undo::UndoStack &Application::UndoStack() {
+  return impl_->undo.AppStack(*this);
 }
 
 int Application::Run() {

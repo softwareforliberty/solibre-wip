@@ -1,15 +1,19 @@
 #include "undo_registry.h"
 
+// jscpd:ignore-start (a source names what its header names)
 #include <algorithm>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include <solibre/toolkit/application.h>
 #include <solibre/toolkit/menu.h>
-#include <solibre/toolkit/undo_stack.h>
+#include <solibre/undo/undo_stack.h>
 
 #include "core/events.h"
-#include "core_access.h"
+#include "stack_link.h"
+// jscpd:ignore-end
 
 namespace solibre::toolkit::detail {
 
@@ -32,14 +36,57 @@ void Update(MenuItem &item, const std::string &title, bool enabled,
   }
 }
 
+// What the items show of the stack the events tell: only a link is ever given
+// as a stack's events.
+UndoView ViewOf(const StackEvents &events) {
+  // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
+  const undo::UndoStack &stack = static_cast<const StackLink &>(events).Stack();
+  return {stack.CanUndo(), stack.CanRedo(), stack.UndoName(), stack.RedoName()};
+}
+
 }  // namespace
 
-void UndoRegistry::Add(UndoStack &stack) { stacks_.push_back(&stack); }
+StackLink *UndoRegistry::Find(const undo::UndoStack &stack) const {
+  const auto found = std::ranges::find_if(
+      links_, [&stack](const auto &link) { return &link->Stack() == &stack; });
+  return found == links_.end() ? nullptr : found->get();
+}
 
-void UndoRegistry::Remove(UndoStack &stack) { std::erase(stacks_, &stack); }
+StackLink &UndoRegistry::Acquire(Application &application,
+                                 undo::UndoStack &stack) {
+  StackLink *link = Find(stack);
+  if (link == nullptr) {
+    link = links_.emplace_back(std::make_unique<StackLink>(application, stack))
+               .get();
+  }
+  link->Use();
+  return *link;
+}
+
+void UndoRegistry::Release(const undo::UndoStack &stack) {
+  StackLink *link = Find(stack);
+  if (link == nullptr || !link->Release()) {
+    return;
+  }
+  std::erase_if(links_,
+                [link](const auto &each) { return each.get() == link; });
+}
+
+StackEvents *UndoRegistry::EventsOf(const undo::UndoStack &stack) const {
+  return Find(stack);
+}
+
+undo::UndoStack &UndoRegistry::AppStack(Application &application) {
+  if (!app_stack_) {
+    app_stack_ = std::make_unique<undo::UndoStack>();
+    // The application uses its own stack for as long as it lives.
+    static_cast<void>(Acquire(application, *app_stack_));
+  }
+  return *app_stack_;
+}
 
 StackEvents *UndoRegistry::AppStackEvents() const {
-  return app_stack_ ? &CoreAccess::EventsOf(*app_stack_) : nullptr;
+  return app_stack_ ? EventsOf(*app_stack_) : nullptr;
 }
 
 void UndoRegistry::AddItems(Menu &menu, MenuItem &undo, MenuItem &redo) {
@@ -53,13 +100,19 @@ void UndoRegistry::RemoveMenu(const Menu &menu) {
 
 void UndoRegistry::EndTurn(StackEvents *active) {
   // A copy, as an `OnChanged` handler may make or destroy a stack.
-  const std::vector<UndoStack *> turning = stacks_;
-  for (UndoStack *stack : turning) {
-    if (std::ranges::find(stacks_, stack) != stacks_.end()) {
-      CoreAccess::EndTurn(*stack);
+  std::vector<const StackLink *> turning;
+  turning.reserve(links_.size());
+  for (const auto &link : links_) {
+    turning.push_back(link.get());
+  }
+  for (const StackLink *link : turning) {
+    const auto present = std::ranges::find_if(
+        links_, [link](const auto &each) { return each.get() == link; });
+    if (present != links_.end()) {
+      (*present)->Stack().EndTurn();
     }
   }
-  Show(active != nullptr ? CoreAccess::ViewOf(*active) : UndoView{});
+  Show(active != nullptr ? ViewOf(*active) : UndoView{});
 }
 
 void UndoRegistry::Show(const UndoView &view) {

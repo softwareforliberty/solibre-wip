@@ -1,4 +1,5 @@
-// The steps of an undo stack (toolkit-parts R43 to R49, ADR 0025): how to
+// The steps of an undo stack (toolkit-parts R43 to R49, ADRs 0025 and 0034;
+// app-framework R2): how to
 // reverse each change, grouped, merged, limited and marked clean, all in
 // memory taken through a memory port, so that registering a step either says
 // `kNoMemory` before the app changes anything or holds the step and joins it
@@ -6,8 +7,8 @@
 // will register, so they never run out of memory half way. Steps and
 // reversals are intrusive lists in port memory: no `std::` container is on
 // the registration path. Pure.
-#ifndef SOLIBRE_TOOLKIT_CORE_UNDO_STEPS_H_
-#define SOLIBRE_TOOLKIT_CORE_UNDO_STEPS_H_
+#ifndef SOLIBRE_UNDO_CORE_UNDO_STEPS_H_
+#define SOLIBRE_UNDO_CORE_UNDO_STEPS_H_
 
 #include <array>
 #include <cstddef>
@@ -19,9 +20,9 @@
 #include <utility>
 
 #include <solibre/memory/memory.h>
-#include <solibre/toolkit/error.h>
+#include <solibre/undo/error.h>
 
-namespace solibre::toolkit::detail {
+namespace solibre::undo::detail {
 
 /// What a reversal reports (R48): it changed something, or nothing.
 enum class UndoOutcome : std::uint8_t { kChanged, kNothing };
@@ -179,6 +180,7 @@ class UndoSteps {
   /// never offered), without running it, as a stale answer or a field's
   /// removal does (R48, R51). The stack loses its clean mark when a step
   /// between its place and the mark goes (R47).
+  // jscpd:ignore-start (the public stand-ins' adapter, over a key of its own)
   template <typename Match>
   void DropIf(const Match &match) {
     DropWhere(
@@ -187,6 +189,7 @@ class UndoSteps {
         },
         &match);
   }
+  // jscpd:ignore-end
 
   [[nodiscard]] bool CanUndo() const { return undo_.count > 0; }
   [[nodiscard]] bool CanRedo() const { return redo_.count > 0; }
@@ -286,6 +289,6 @@ class UndoSteps {
   Seen seen_;
 };
 
-}  // namespace solibre::toolkit::detail
+}  // namespace solibre::undo::detail
 
-#endif  // SOLIBRE_TOOLKIT_CORE_UNDO_STEPS_H_
+#endif  // SOLIBRE_UNDO_CORE_UNDO_STEPS_H_

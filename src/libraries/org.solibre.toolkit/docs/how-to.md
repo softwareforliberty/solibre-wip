@@ -239,16 +239,16 @@ gone.
 ## Undo and redo
 
 ```cpp
-UndoStack &stack = window.UndoStack();       // the window's own, made now
+undo::UndoStack &stack = window.UndoStack();  // the window's own, made now
 auto edit = application.AddMenu("Edit");
-UndoStack::AddMenuItems(application, edit->get());   // Undo and Redo
+AddUndoItems(application, edit->get());      // Undo and Redo
 
 void Change(int to) {
   const int before = count;
   // Register first: nothing changes when the stack can't hold the step.
   if (!window.UndoStack().Register("Count", [this, before] {
         Change(before);                      // registers the step that redoes it
-        return UndoResult::kChanged;
+        return undo::UndoResult::kChanged;
       })) {
     return;
   }
@@ -262,8 +262,14 @@ Undo or Redo runs, the reversal registers the step that reverses it. The
 fields and text areas of a window with a stack join it by themselves, each run
 of typing one step. Group several changes into one step with `BeginGroup` and
 `EndGroup`, merge the steps of a repeated change with a `merge_id`, and bound
-the history with `SetLimit`. A document's stack is `Document::UndoStack()`:
-the document is edited exactly while the stack is not at its clean mark.
+the history with `SetLimit`. The stack is the [undo library](../../org.solibre.undo/docs/README.md)'s
+`undo::UndoStack`, which the toolkit ends the turns of and shows in the Edit
+menu. A document's stack is `Document::UndoStack()`: the document is edited
+exactly while the stack is not at its clean mark. A window lets go of its stack
+when it closes; to run something then, add a handler with
+`Window::OnClosed(handler)`, which runs once whether the window closes by
+`Close`, its close button or its destruction, and leaves the handlers added
+before it in place.
 
 ## Choose the kind of a window
 

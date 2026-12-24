@@ -40,6 +40,12 @@ which span bundles, stay here.
   [how-to guides](../src/libraries/org.solibre.file-chooser/docs/how-to.md),
   [reference](../src/libraries/org.solibre.file-chooser/docs/reference.md) and
   [explanation](../src/libraries/org.solibre.file-chooser/docs/explanation.md).
+- [The undo library](../src/libraries/org.solibre.undo/docs/README.md), for app
+  and component authors:
+  [tutorial](../src/libraries/org.solibre.undo/docs/tutorial.md),
+  [how-to guides](../src/libraries/org.solibre.undo/docs/how-to.md),
+  [reference](../src/libraries/org.solibre.undo/docs/reference.md) and
+  [explanation](../src/libraries/org.solibre.undo/docs/explanation.md).
 - [The default icon theme](../src/icons/org.solibre.icons/docs/README.md), for app and theme
   authors:
   [tutorial](../src/icons/org.solibre.icons/docs/tutorial.md),

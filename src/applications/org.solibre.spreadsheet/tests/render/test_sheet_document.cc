@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 
+#include <solibre/toolkit/window.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../../tests/support/cxx/failing_memory.h"
@@ -101,10 +102,15 @@ void TestAStepIsNamedTypingOrClear() {
   {
     SheetRig rig(memory);
     std::unique_ptr<SheetDocument> doc;
+    solibre::toolkit::Window *window = nullptr;
     rig.Loop().Then([&] {
       rig.joined.application.Post([&] {
         doc = std::make_unique<SheetDocument>(rig.joined.application, memory);
-        Expect(doc->Show("Sheet").has_value());
+        auto shown = doc->Show("Sheet");
+        Expect(shown.has_value());
+        // What the document controller does for the window it asks for.
+        window = &shown->get();
+        window->SetUndoStack(doc->UndoStack());
       });
     });
     rig.Loop().Then([] {});
@@ -119,6 +125,8 @@ void TestAStepIsNamedTypingOrClear() {
     rig.Loop().Then([] {});
     rig.Loop().Then([&] {
       Expect(doc->UndoStack().UndoName() == "Clear");
+      // The window closes before the document's stack goes.
+      window->Close();
       doc.reset();
     });
     rig.Loop().Then([] {});

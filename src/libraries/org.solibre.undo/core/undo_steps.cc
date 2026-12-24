@@ -1,6 +1,7 @@
 #include "undo_steps.h"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -10,15 +11,91 @@
 #include <utility>
 
 #include <solibre/memory/memory.h>
-#include <solibre/toolkit/error.h>
+#include <solibre/undo/error.h>
 
-#include "scene/menus.h"
+namespace solibre::undo::detail {
 
-namespace solibre::toolkit::detail {
+namespace {
+
+// The values are UTF-8's own, and the Unicode ranges of what a menu shows.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+// The code point of the well-formed sequence at `at` in `text`, with `at`
+// moved past it, or nothing when it is not well formed: overlong, a
+// surrogate, past U+10FFFF or cut short.
+std::optional<std::uint32_t> NextCodePoint(std::string_view text,
+                                           std::size_t &at) {
+  // A sequence's lead byte says how many continuation bytes follow, which
+  // bits of the lead are the code point's, and the least code point the
+  // length may carry (a lower one is overlong).
+  struct Lead {
+    std::uint8_t first;
+    std::uint8_t last;
+    std::size_t extra;
+    std::uint32_t mask;
+    std::uint32_t lowest;
+  };
+  static constexpr std::array<Lead, 4> kLeads{
+      Lead{0x00, 0x7F, 0, 0x7F, 0}, Lead{0xC2, 0xDF, 1, 0x1F, 0x80},
+      Lead{0xE0, 0xEF, 2, 0x0F, 0x800}, Lead{0xF0, 0xF4, 3, 0x07, 0x10000}};
+  const auto byte = static_cast<std::uint8_t>(text[at]);
+  const auto *lead = std::ranges::find_if(kLeads, [byte](const Lead &each) {
+    return byte >= each.first && byte <= each.last;
+  });
+  if (lead == kLeads.end() || text.size() - at <= lead->extra) {
+    return std::nullopt;
+  }
+  std::uint32_t code = byte & lead->mask;
+  for (std::size_t i = 1; i <= lead->extra; ++i) {
+    const auto next = static_cast<std::uint8_t>(text[at + i]);
+    if ((next & 0xC0U) != 0x80U) {
+      return std::nullopt;
+    }
+    code = (code << 6U) | (next & 0x3FU);
+  }
+  const bool surrogate = code >= 0xD800 && code <= 0xDFFF;
+  if (code < lead->lowest || code > 0x10FFFF || surrogate) {
+    return std::nullopt;
+  }
+  at += lead->extra + 1;
+  return code;
+}
+
+// Whether a code point is a control, a bidi embedding or override, or a bidi
+// isolate, which a name never has.
+bool IsHiddenCodePoint(std::uint32_t code) {
+  struct Range {
+    std::uint32_t first;
+    std::uint32_t last;
+  };
+  static constexpr std::array<Range, 4> kHidden{
+      Range{0x00, 0x1F}, Range{0x7F, 0x9F}, Range{0x202A, 0x202E},
+      Range{0x2066, 0x2069}};
+  return std::ranges::any_of(kHidden, [code](const Range &each) {
+    return code >= each.first && code <= each.last;
+  });
+}
+
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+// Whether `text` is well-formed UTF-8 without a hidden code point, which the
+// toolkit's menus show as it stands.
+bool IsDisplayText(std::string_view text) {
+  std::size_t at = 0;
+  while (at < text.size()) {
+    const auto code = NextCodePoint(text, at);
+    if (!code || IsHiddenCodePoint(*code)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+}  // namespace
 
 bool IsUndoName(std::string_view name) {
   return !name.empty() && name.size() <= kMostUndoNameBytes &&
-         display::scene::IsDisplayText(name);
+         IsDisplayText(name);
 }
 
 namespace {
@@ -486,4 +563,4 @@ bool UndoSteps::TakeChanged() {
   return changed;
 }
 
-}  // namespace solibre::toolkit::detail
+}  // namespace solibre::undo::detail

@@ -9,11 +9,12 @@
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/error.h>
-#include <solibre/toolkit/undo_stack.h>
+#include <solibre/undo/undo_stack.h>
 
 namespace solibre::files {
 
-AppUndo::AppUndo(toolkit::Application &application) : stack_(application) {
+AppUndo::AppUndo(toolkit::Application &application)
+    : stack_(application.UndoStack()) {
   // One step, for all of Files' windows.
   toolkit::Ignore(stack_.SetLimit(1));
 }
@@ -22,7 +23,7 @@ void AppUndo::Keep(std::string_view name,
                    std::function<fileoperations::Outcome()> reverse) {
   toolkit::Ignore(stack_.Register(name, [this, reverse = std::move(reverse)] {
     outcome_ = reverse();
-    return toolkit::UndoResult::kChanged;
+    return undo::UndoResult::kChanged;
   }));
 }
 

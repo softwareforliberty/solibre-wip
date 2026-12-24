@@ -10,7 +10,7 @@
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/run.h>
-#include <solibre/toolkit/undo_stack.h>
+#include <solibre/toolkit/undo_items.h>
 
 #include <solibre/file-chooser/folder_chooser.h>
 #include <solibre/file-chooser/pins_port.h>
@@ -24,7 +24,7 @@ namespace solibre::demo {
 void AddDemoMenus(toolkit::Application &application) {
   // The menus are the app's own, then `Edit`, once for every window.
   if (auto edit = application.AddMenu("Edit")) {
-    toolkit::Ignore(toolkit::UndoStack::AddMenuItems(application, edit->get()));
+    toolkit::Ignore(toolkit::AddUndoItems(application, edit->get()));
   }
 }
 

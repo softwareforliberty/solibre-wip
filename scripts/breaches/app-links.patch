@@ -4,10 +4,10 @@ Reads: scripts/on-commit/1-rules/lib/check-bundles.sh scripts/lib/kind-map.bash 
 diff --git a/Makefile b/Makefile
 --- a/Makefile
 +++ b/Makefile
-@@ -4839,7 +4839,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
+@@ -5031,7 +5031,7 @@
      FILES_FILE        := $(BUNDLES)/$(FILES_BUNDLE)/$(FILES_COMMAND)
      FILES_FILES       := $(FILES_COMMAND):0755 manifest.kdl:0644 $(call icon_files,$(FILES_ICONS))
-     FILES_LINKS       := $(TOOLKIT_BUNDLE) $(FILE_OPERATIONS_BUNDLE) \
+     FILES_LINKS       := $(TOOLKIT_BUNDLE) $(UNDO_BUNDLE) $(FILE_OPERATIONS_BUNDLE) \
 -        $(FILE_CHOOSER_BUNDLE) $(LIBCXX_BUNDLE)
 +        $(FILE_CHOOSER_BUNDLE) $(LIBCXX_BUNDLE) $(MUSL_BUNDLE)
      FILES_SOURCES     := $(wildcard $(FILES_SRC_DIR)/*.cc $(FILES_SRC_DIR)/core/*.cc \

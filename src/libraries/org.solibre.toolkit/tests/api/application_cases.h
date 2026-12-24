@@ -15,8 +15,8 @@
 #include "solibre/toolkit/menu.h"
 #include "solibre/toolkit/pop_up_menu.h"
 #include "solibre/toolkit/types.h"
-#include "solibre/toolkit/undo_stack.h"
 #include "solibre/toolkit/window.h"
+#include "solibre/undo/undo_stack.h"
 
 namespace solibre::toolkit::testing {
 
@@ -89,11 +89,11 @@ inline void ExpectAWindowsUndoStackIsItsOwnUntilItIsGivenAnother() {
   Window &window = harness.MakeWindow();
   Window &fresh = harness.MakeWindow();
   // A stack that outlives the windows using it: the app's.
-  UndoStack &shared = harness.App().UndoStack();
+  undo::UndoStack &shared = harness.App().UndoStack();
 
   fresh.SetUndoStack(shared);
   Expect(&fresh.UndoStack() == &shared);
-  UndoStack &own = window.UndoStack();
+  undo::UndoStack &own = window.UndoStack();
   Expect(&window.UndoStack() == &own && &own != &shared);
   window.SetUndoStack(shared);
   Expect(&window.UndoStack() == &shared);

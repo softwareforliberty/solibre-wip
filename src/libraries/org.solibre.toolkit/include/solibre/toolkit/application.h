@@ -19,10 +19,13 @@
 #include <solibre/toolkit/window.h>
 // jscpd:ignore-end
 
+namespace solibre::undo {
+class UndoStack;
+}  // namespace solibre::undo
+
 namespace solibre::toolkit {
 
 class Menu;
-class UndoStack;
 
 namespace detail {
 class Connector;
@@ -140,7 +143,7 @@ class SOLIBRE_TOOLKIT_EXPORT Application {
   /// R50): the stack of the ready-made Undo and Redo items when no window
   /// with a stack has had keyboard focus. It lasts as long as the
   /// application.
-  [[nodiscard]] class UndoStack &UndoStack();
+  [[nodiscard]] undo::UndoStack &UndoStack();
 
   /// Closes every window and ends `Run` with `code` once the turn in which it
   /// was called ends. The first code stands.

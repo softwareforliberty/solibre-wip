@@ -17,6 +17,10 @@
 #include <solibre/toolkit/widget.h>
 // jscpd:ignore-end
 
+namespace solibre::undo {
+class UndoStack;
+}  // namespace solibre::undo
+
 namespace solibre::toolkit {
 
 namespace detail {
@@ -25,7 +29,6 @@ class WindowNode;
 }  // namespace detail
 
 class Application;
-class UndoStack;
 
 // Plain values: their members are their interface.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
@@ -106,15 +109,24 @@ class SOLIBRE_TOOLKIT_EXPORT Window final {
   /// the window's close button. It gives whether the window is to close; with
   /// no handler the window closes.
   void OnClose(std::function<bool()> handler);
-  /// The window's undo stack, made on first use (toolkit-parts R50, R51):
-  /// the fields and areas of the window join it, and the ready-made Undo and
-  /// Redo items act on it while the window has keyboard focus. It lasts as
-  /// long as the window.
-  [[nodiscard]] class UndoStack &UndoStack();
+  /// Adds `handler`, which runs once, on the thread of the event loop, when
+  /// the window closes, whether by `Close`, its close button or its
+  /// destruction, and never again (app-framework R32). Each call adds a
+  /// handler and replaces none: all run, in the order they were added, so an
+  /// app's handler on a document's window leaves the toolkit's own in place.
+  /// By then the window has let go of its undo stack.
+  void OnClosed(std::function<void()> handler);
+  /// The window's undo stack, made on first use (toolkit-parts R50, R51,
+  /// app-framework R6): the fields and areas of the window join it, and the
+  /// ready-made Undo and Redo items act on it while the window has keyboard
+  /// focus. It lasts as long as the window. The undo library's header
+  /// (`<solibre/undo/undo_stack.h>`) says what to do with it.
+  [[nodiscard]] undo::UndoStack &UndoStack();
   /// Makes the window use `stack`, which another window or a document shares,
   /// in place of its own, which stays until the window goes. `stack` outlives
-  /// the window.
-  void SetUndoStack(class UndoStack &stack);
+  /// the window's use of it, which ends when the window closes (`Close`, its
+  /// close button, or its destruction).
+  void SetUndoStack(undo::UndoStack &stack);
   /// Sets what runs, on the thread of the event loop, when the window's size
   /// changes, given the new size in logical units.
   void OnResized(std::function<void(Size)> handler);

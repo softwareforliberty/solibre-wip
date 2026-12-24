@@ -1,0 +1,14 @@
+Rule: an app's pure core names no undo library header
+Fails with: ==> the apps use only the public toolkit API failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/applications/org.solibre.files/core/command.h b/src/applications/org.solibre.files/core/command.h
+--- a/src/applications/org.solibre.files/core/command.h
++++ b/src/applications/org.solibre.files/core/command.h
+@@ -3,6 +3,7 @@
+ #ifndef SOLIBRE_FILES_CORE_COMMAND_H_
+ #define SOLIBRE_FILES_CORE_COMMAND_H_
+ 
++#include <solibre/undo/undo_stack.h>
+ #include <cstdint>
+ 
+ namespace solibre::files {

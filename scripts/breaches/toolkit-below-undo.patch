@@ -1,0 +1,14 @@
+Rule: nothing below the toolkit, the undo library included, names the toolkit
+Fails with: ==> nothing below the toolkit names the toolkit failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/libraries/org.solibre.undo/api/undo_stack.cc b/src/libraries/org.solibre.undo/api/undo_stack.cc
+--- a/src/libraries/org.solibre.undo/api/undo_stack.cc
++++ b/src/libraries/org.solibre.undo/api/undo_stack.cc
+@@ -10,6 +10,7 @@
+ #include <utility>
+ 
+ #include <solibre/memory/memory.h>
++#include <solibre/toolkit/menu.h>
+ #include <solibre/undo/error.h>
+ #include <solibre/undo/stand_ins.h>
+ 

@@ -891,7 +891,8 @@ rule_allowed() {
         # toolkit's headers name (app-framework R3, R31).
         *)
           printf '(<[a-z0-9_]+>|<solibre/toolkit/[^>]*>'
-          printf '|<solibre/memory/memory\\.h>)'
+          printf '|<solibre/memory/memory\\.h>'
+          printf '|<solibre/undo/(undo_stack|error)\\.h>)'
           ;;
       esac
       ;;
@@ -1206,6 +1207,8 @@ toolkit_allowed() {
   local core='"scene/[^"/]*"|"protocol/app\.h"'
   core+='|<solibre/toolkit/(error|modifiers|stock_icon|types)\.h>'
   core+='|<solibre/memory/memory\.h>'
+  # The Typing steps stand in the undo library's stack (app-framework R5).
+  core+='|<solibre/undo/(undo_stack|stand_ins|error)\.h>'
   case "$1" in
     # The sidebar's cores are pure (toolkit-showcase design, Boundary rules):
     # standard headers and core/ alone, not the scene and protocol headers
@@ -1216,7 +1219,8 @@ toolkit_allowed() {
     */core/*) printf 'include[[:space:]]+(%s)' "${core}" ;;
     */api/*)
       printf 'include[[:space:]]+("core/[^"/]*"|<solibre/toolkit/[^>/]*>'
-      printf '|<solibre/memory/memory\\.h>)'
+      printf '|<solibre/memory/memory\\.h>'
+      printf '|<solibre/undo/(undo_stack|stand_ins|error)\\.h>)'
       ;;
     */sys/*)
       printf 'include[[:space:]]+(%s|"core/[^"/]*"' "${core}"
@@ -1250,6 +1254,9 @@ app_allowed() {
   fo_pure+='operations|path_text|places|ports|trash)\.h>'
   local fc_pure="<solibre/file-chooser/${CHOOSER_CORE_HEADERS}\\.h>"
   local memory='<solibre/memory/memory\.h>'
+  # The undo library's entry headers: any app may keep steps on a stack
+  # (app-framework R21), but a core/ names none.
+  local undo='<solibre/undo/(undo_stack|error)\.h>'
   case "$1" in
     */org.solibre.system-settings/*)
       case "$1" in
@@ -1284,17 +1291,17 @@ app_allowed() {
       printf '|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>)'
       ;;
     */main.cc)
-      printf 'include[[:space:]]+(%s|%s|%s|"(core|sys)/[^"/]*"|%s|%s|%s|%s)' \
+      printf 'include[[:space:]]+(%s|%s|%s|"(core|sys)/[^"/]*"|%s|%s|%s|%s|%s)' \
         "${std}" "${own}" "${toolkit}" "${pins_store}" "${fo}" "${fc}" \
-        "${memory}"
+        "${memory}" "${undo}"
       ;;
     */org.solibre.demo/*)
       # The demo's other files name the toolkit's public headers and core/;
       # its window and pages also pages/; its run alone the two libraries'
       # entry headers it opens a chooser and a file operation with
       # (toolkit-showcase design, Boundary rules).
-      printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*"' "${std}" "${own}" \
-        "${toolkit}"
+      printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*"|%s' "${std}" \
+        "${own}" "${toolkit}" "${undo}"
       case "$1" in
         */demo_window.* | */pages/*) printf '|"pages/[^"/]*"' ;;
         */run_demo.*)
@@ -1319,8 +1326,9 @@ app_allowed() {
       printf ')'
       ;;
     *)
-      printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*"|%s|%s|%s)' \
-        "${std}" "${own}" "${toolkit}" "${fo_pure}" "${fc}" "${memory}"
+      printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*"|%s|%s|%s|%s)' \
+        "${std}" "${own}" "${toolkit}" "${fo_pure}" "${fc}" "${memory}" \
+        "${undo}"
       ;;
   esac
 }
@@ -1337,7 +1345,9 @@ spreadsheet_allowed() {
   local memory='<solibre/memory/memory\.h>'
   # The toolkit's public headers, and the memory library's, which every file
   # but the core names beside them (app-framework R21, R31).
+  # The undo library's entry headers too (app-framework R21).
   local toolkit="<solibre/toolkit/[^>]*>|${memory}"
+  toolkit+='|<solibre/undo/(undo_stack|error)\.h>'
   local fo='<solibre/file-operations/[^>]*>' fc='<solibre/file-chooser/[^>]*>'
   local core='"core/[^"/]*"'
   # The project's test harness, as every bundle's tests include it.

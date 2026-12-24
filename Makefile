@@ -355,9 +355,10 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # in the one order (file-libraries R19): Files' own first, then the
     # toolkit's and the two libraries' entry points, then what its edge names.
     FILES_INCLUDES := -I$(FILES_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include \
-        $(MEMORY_INCLUDES) $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) \
+        $(MEMORY_INCLUDES) $(FILE_OPERATIONS_INCLUDES) \
+        $(FILE_CHOOSER_INCLUDES) \
         -I$(CONFIG_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) \
-        -I$(PINNED_PLACES_SRC_DIR)
+        -I$(PINNED_PLACES_SRC_DIR) $(UNDO_INCLUDES)
     INTER_FONT_SRC_DIR    := $(call src_dir,$(INTER_FONT_BUNDLE))
     NOTOSANS_FONT_SRC_DIR := $(call src_dir,$(NOTOSANS_FONT_BUNDLE))
     EMOJI_FONT_SRC_DIR    := $(call src_dir,$(EMOJI_FONT_BUNDLE))
@@ -583,6 +584,13 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_memory               :=
     CXX_TESTS_memory                := $(MEMORY_SRC_DIR)/tests
     CXX_INCLUDES_memory             := $(MEMORY_INCLUDES)
+    # The undo library's pure core, and its public classes over it, tested from
+    # <bundle>/tests/core/ and tests/api/ (app-framework R2, R28).
+    CXX_LAYERS_undo-core            := core
+    CXX_LAYERS_undo-api             := core api
+    CXX_INCLUDES_undo-core          := -I$(UNDO_SRC_DIR) $(UNDO_INCLUDES) \
+        $(MEMORY_INCLUDES)
+    CXX_INCLUDES_undo-api           := $(CXX_INCLUDES_undo-core)
     # Its views over the toolkit and the whole worker, as Files' (core and
     # views, tested from <bundle>/tests/render/).
     CXX_LAYERS_file-chooser-render  := core views
@@ -661,6 +669,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_file-chooser-core := $(FILE_CHOOSER_BUNDLE)
     CXX_BUNDLE_file-chooser-render := $(FILE_CHOOSER_BUNDLE)
     CXX_BUNDLE_memory := $(MEMORY_BUNDLE)
+    CXX_BUNDLE_undo-core := $(UNDO_BUNDLE)
+    CXX_BUNDLE_undo-api := $(UNDO_BUNDLE)
     CXX_BUNDLE_files-core     := $(FILES_BUNDLE)
     CXX_BUNDLE_files-sys      := $(FILES_BUNDLE)
     CXX_BUNDLE_files-render   := $(FILES_BUNDLE)
@@ -687,7 +697,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         test-client-sys scene-rules toolkit-core toolkit-sys toolkit-api toolkit-worker \
         demo-core demo-render desktop-core desktop-render \
         file-operations-core file-operations-sys file-chooser-core \
-        file-chooser-render memory \
+        file-chooser-render memory undo-core undo-api \
         files-core files-sys files-render
     CXX_TEST_KINDS += pinned-places-core pinned-places-sys pinned-places-file-chooser \
         pinned-places-service-core \
@@ -869,9 +879,17 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # shared/<file>.h, from the display's folder, and its own as core/<file>.h
     # and solibre/toolkit/<file>.h, from its folder and its include/.
     CXX_INCLUDES_toolkit-core := -I$(DISPLAY_SRC_DIR) \
-        -I$(TOOLKIT_SRC_DIR)/include $(MEMORY_INCLUDES)
+        -I$(TOOLKIT_SRC_DIR)/include $(MEMORY_INCLUDES) $(UNDO_INCLUDES)
     CXX_INCLUDES_toolkit-sys  := $(CXX_INCLUDES_toolkit-core)
     CXX_INCLUDES_toolkit-api  := $(CXX_INCLUDES_toolkit-core)
+    # The toolkit's tests link the undo library's native archive (app-framework
+    # R6), as every kind that compiles the toolkit's sources does.
+    CXX_LIBS_toolkit-core     = $(UNDO_NATIVE_LIBS)
+    CXX_DEPS_toolkit-core     = $(UNDO_NATIVE_STAMP)
+    CXX_LIBS_toolkit-sys      = $(CXX_LIBS_toolkit-core)
+    CXX_DEPS_toolkit-sys      = $(CXX_DEPS_toolkit-core)
+    CXX_LIBS_toolkit-api      = $(CXX_LIBS_toolkit-core)
+    CXX_DEPS_toolkit-api      = $(CXX_DEPS_toolkit-core)
     CXX_ALSO_toolkit-core     = $(wildcard $(DISPLAY_SRC_DIR)/shared/*.cc \
         $(DISPLAY_SRC_DIR)/scene/*.cc) $(PROTOGEN_DIR)/app.cc
     CXX_ALSO_toolkit-sys      = $(CXX_ALSO_toolkit-core)
@@ -902,9 +920,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(wildcard $(DEMO_SRC_DIR)/pages/*.cc) $(DEMO_SRC_DIR)/run_demo.cc \
         $(CXX_ALSO_RENDER)
     CXX_LIBS_demo-render      = $(NATIVE_TEXT_LIBS) $(NATIVE_UNICODE_LIBS) \
-        $(FILE_CHOOSER_NATIVE_LIBS)
+        $(FILE_CHOOSER_NATIVE_LIBS) $(UNDO_NATIVE_LIBS)
     CXX_DEPS_demo-render      = $(CXX_DEPS_display-text) $(CXX_DEPS_unicode) \
-        $(FILE_CHOOSER_NATIVE_DEPS)
+        $(FILE_CHOOSER_NATIVE_DEPS) $(UNDO_NATIVE_STAMP)
     # The desktop's views, its run and its system layer, over the same.
     DESKTOP_VIEW_SOURCES      = $(addprefix $(DESKTOP_SRC_DIR)/,about_view.cc \
         bar_view.cc desktop_views.cc dock_view.cc menu_view.cc run_desktop.cc \
@@ -985,6 +1003,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_TESTS_system-settings := $(SYSTEM_SETTINGS_SRC_DIR)/tests/app
     CXX_INCLUDES_system-settings = $(CXX_INCLUDES_toolkit-core) \
         -I$(TOOLKIT_SRC_DIR)
+    CXX_LIBS_system-settings = $(CXX_LIBS_toolkit-core)
+    CXX_DEPS_system-settings = $(CXX_DEPS_toolkit-core)
     CXX_ALSO_system-settings = $(SYSTEM_SETTINGS_VIEW_SOURCES) \
         $(wildcard $(TOOLKIT_SRC_DIR)/core/*.cc \
         $(TOOLKIT_SRC_DIR)/api/*.cc $(TOOLKIT_SRC_DIR)/sys/*.cc) \
@@ -1241,8 +1261,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     TEST_SUBJECT_toolkit-api/test_document_files := \
         $(TOOLKIT_SRC_DIR)/api/document_files.cc
     TEST_SUBJECT_toolkit-api/test_run := $(TOOLKIT_SRC_DIR)/api/run.cc
-    TEST_SUBJECT_toolkit-core/test_undo_steps_drops := \
-        $(TOOLKIT_SRC_DIR)/core/undo_steps.cc
+    TEST_SUBJECT_undo-core/test_undo_steps_drops := \
+        $(UNDO_SRC_DIR)/core/undo_steps.cc
     TEST_SUBJECT_toolkit-api/test_dialogs := $(TOOLKIT_SRC_DIR)/api/dialog.cc
     TEST_SUBJECT_toolkit-api/test_documents := $(call joined_sources, \
         $(TOOLKIT_SRC_DIR)/api,document.cc document_effects.cc)
@@ -3835,7 +3855,7 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     # core/area_copy.h and core/scene_tree.h, which are in one each.
     SPEED_CPPFLAGS = -I$(SERVICE_KIT_SRC_DIR) \
         -I$(DISPLAY_SRC_DIR) -I$(TOOLKIT_SRC_DIR) \
-        -I$(TOOLKIT_SRC_DIR)/include $(MEMORY_INCLUDES) \
+        -I$(TOOLKIT_SRC_DIR)/include $(MEMORY_INCLUDES) $(UNDO_INCLUDES) \
         -I$(DISPLAY_SRC_DIR)/display-worker \
         -I$(KDL_SRC_DIR) -I$(PROTOGEN_OUT) $(NATIVE_UNICODE_INCLUDES) \
         $(NATIVE_TEXT_INCLUDES) -I$(SPREADSHEET_SRC_DIR)
@@ -4444,7 +4464,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     TOOLKIT_WORK      := $(OBJ)/toolkit
     TOOLKIT_ABI_MAJOR := 0
     TOOLKIT_LIB       := libsolibre-toolkit.so.$(TOOLKIT_ABI_MAJOR)
-    TOOLKIT_LINKS     := $(LIBCXX_BUNDLE)
+    TOOLKIT_LINKS     := $(LIBCXX_BUNDLE) $(UNDO_BUNDLE)
     TOOLKIT_FILE      := $(BUNDLES)/$(TOOLKIT_BUNDLE)/$(TOOLKIT_LIB)
     TOOLKIT_FILES     := $(TOOLKIT_LIB):0755 manifest.kdl:0644
     $(TOOLKIT_BUNDLE)_ABI_MAJOR := $(TOOLKIT_ABI_MAJOR)
@@ -4459,8 +4479,9 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
         $(patsubst $(SCENE_SRC_DIR)/%.cc,$(TOOLKIT_WORK)/scene/%.key,$(wildcard $(SCENE_SRC_DIR)/*.cc)) \
         $(addprefix $(TOOLKIT_WORK)/protocol/,$(addsuffix .key,$(filter app,$(PROTOCOLS))))
     TOOLKIT_CXXFLAGS := -fPIC -fvisibility=hidden -I$(TOOLKIT_SRC_DIR) \
-        -I$(TOOLKIT_SRC_DIR)/include $(MEMORY_INCLUDES) -I$(DISPLAY_SRC_DIR) \
-        -I$(SERVICE_KIT_SRC_DIR) -I$(OBJ)/include -I$(PROTOGEN_OUT)
+        -I$(TOOLKIT_SRC_DIR)/include $(MEMORY_INCLUDES) $(UNDO_INCLUDES) \
+        -I$(DISPLAY_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -I$(OBJ)/include \
+        -I$(PROTOGEN_OUT)
     TOOLKIT_FLAGS_FILE := $(OBJ)/toolkit-flags
     TOOLKIT_LINK_LIBS ?= -nostdlib++ -lc++
 
@@ -4495,12 +4516,15 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     TOOLKIT_PROGRAM := $(TOOLKIT_WORK)/libsolibre-toolkit
 
     $(call stamped,toolkit).key: $(TOOLKIT_OBJECTS) $(TOOLKIT_SRC_DIR)/toolkit.map \
-        $(DIGESTS)/toolchain $(LIBCXX_DIGEST) $(call missing,$(TOOLKIT_PROGRAM))
+        $(DIGESTS)/toolchain $(LIBCXX_DIGEST) $(DIGESTS)/undo \
+        $(call missing,$(TOOLKIT_PROGRAM))
 	$(call program_link,$@,$(TOOLKIT_PROGRAM),$(call digest_text,\
-		$(TOOLKIT_SRC_DIR)/toolkit.map $(DIGESTS)/toolchain $(LIBCXX_DIGEST))) \
+		$(TOOLKIT_SRC_DIR)/toolkit.map $(DIGESTS)/toolchain $(LIBCXX_DIGEST) \
+		$(DIGESTS)/undo)) \
 		$(CXX_TARGET_DRIVER) -shared -Wl,-soname,$(TOOLKIT_LIB) \
 		-Wl,--version-script=$(TOOLKIT_SRC_DIR)/toolkit.map $(TARGET_LDFLAGS) \
-		$(call runpath_flags,$(TOOLKIT_LINKS)) $(TOOLKIT_OBJECTS) $(TOOLKIT_LINK_LIBS)
+		$(call runpath_flags,$(TOOLKIT_LINKS)) $(TOOLKIT_OBJECTS) $(UNDO_FILE) \
+		$(TOOLKIT_LINK_LIBS)
 
     $(call stamped,toolkit): $(TOOLKIT_KEY) $(call missing,$(TOOLKIT_FILE)) \
         $(call missing,$(DIGESTS)/toolkit)
@@ -4760,14 +4784,15 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     FILE_CHOOSER_PROGRAM := $(FILE_CHOOSER_WORK)/libsolibre-file-chooser
 
     $(call stamped,file-chooser).key: $(FILE_CHOOSER_OBJECTS) $(FILE_CHOOSER_SRC_DIR)/file-chooser.map \
-        $(DIGESTS)/toolchain $(LIBCXX_DIGEST) $(DIGESTS)/toolkit $(DIGESTS)/file-operations \
+        $(DIGESTS)/toolchain $(LIBCXX_DIGEST) $(DIGESTS)/toolkit $(DIGESTS)/undo $(DIGESTS)/file-operations \
         $(call missing,$(FILE_CHOOSER_PROGRAM))
 	$(call program_link,$@,$(FILE_CHOOSER_PROGRAM),$(call digest_text,\
 		$(FILE_CHOOSER_SRC_DIR)/file-chooser.map $(DIGESTS)/toolchain $(LIBCXX_DIGEST) \
 		$(DIGESTS)/toolkit $(DIGESTS)/file-operations)) \
 		$(CXX_TARGET_DRIVER) -shared -Wl,-soname,$(FILE_CHOOSER_LIB) \
 		-Wl,--version-script=$(FILE_CHOOSER_SRC_DIR)/file-chooser.map $(TARGET_LDFLAGS) \
-		$(call runpath_flags,$(FILE_CHOOSER_LINKS)) $(FILE_CHOOSER_OBJECTS) \
+		$(call runpath_flags,$(FILE_CHOOSER_LINKS)) \
+		$(call rpath_link_flags,$(UNDO_BUNDLE)) $(FILE_CHOOSER_OBJECTS) \
 		$(TOOLKIT_FILE) $(FILE_OPERATIONS_FILE) $(FILE_CHOOSER_LINK_LIBS)
 
     $(call stamped,file-chooser): $(FILE_CHOOSER_KEY) $(call missing,$(FILE_CHOOSER_FILE)) \
@@ -4894,13 +4919,14 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     DEMO_COMMAND     := demo
     DEMO_FILE        := $(BUNDLES)/$(DEMO_BUNDLE)/$(DEMO_COMMAND)
     DEMO_FILES       := $(DEMO_COMMAND):0755 manifest.kdl:0644 $(call icon_files,$(DEMO_ICONS))
-    DEMO_LINKS       := $(TOOLKIT_BUNDLE) $(FILE_OPERATIONS_BUNDLE) \
+    DEMO_LINKS       := $(TOOLKIT_BUNDLE) $(UNDO_BUNDLE) $(FILE_OPERATIONS_BUNDLE) \
         $(FILE_CHOOSER_BUNDLE) $(LIBCXX_BUNDLE)
     DEMO_SOURCES     := $(wildcard $(DEMO_SRC_DIR)/*.cc $(DEMO_SRC_DIR)/core/*.cc \
         $(DEMO_SRC_DIR)/pages/*.cc)
     DEMO_OBJECTS     := $(patsubst $(DEMO_SRC_DIR)/%.cc,$(DEMO_WORK)/%.key,$(DEMO_SOURCES))
     DEMO_CXXFLAGS    := -I$(DEMO_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include \
-        $(MEMORY_INCLUDES) $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) \
+        $(MEMORY_INCLUDES) $(UNDO_INCLUDES) $(FILE_OPERATIONS_INCLUDES) \
+        $(FILE_CHOOSER_INCLUDES) \
         -I$(CONFIG_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) \
         -I$(PINNED_PLACES_SRC_DIR) -I$(OBJ)/include
     DEMO_FLAGS_FILE  := $(OBJ)/demo-flags
@@ -4925,14 +4951,15 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     DEMO_PROGRAM := $(DEMO_WORK)/demo
 
     $(call stamped,demo).key: $(DEMO_OBJECTS) $(PINNED_PLACES_KEY) $(KIT_KEY) \
-        $(DIGESTS)/toolkit $(DIGESTS)/file-operations $(DIGESTS)/file-chooser \
+        $(DIGESTS)/toolkit $(DIGESTS)/undo $(DIGESTS)/file-operations \
+        $(DIGESTS)/file-chooser \
         $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(DEMO_PROGRAM))
 	$(call program_link,$@,$(DEMO_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
-		$(DIGESTS)/file-operations $(DIGESTS)/file-chooser \
+		$(DIGESTS)/undo $(DIGESTS)/file-operations $(DIGESTS)/file-chooser \
 		$(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
 		$(call library_ldflags,$(DEMO_LINKS)) $(DEMO_OBJECTS) $(PINNED_PLACES_LIB) \
-		$(KIT_LIB) $(TOOLKIT_FILE) $(FILE_CHOOSER_FILE) $(FILE_OPERATIONS_FILE) \
-		$(DEMO_LINK_LIBS)
+		$(KIT_LIB) $(TOOLKIT_FILE) $(UNDO_FILE) $(FILE_CHOOSER_FILE) \
+		$(FILE_OPERATIONS_FILE) $(DEMO_LINK_LIBS)
 
     $(call stamped,demo): $(DEMO_KEY) $(call missing,$(DEMO_FILE))
 	mkdir -p $(dir $(DEMO_FILE)) $(dir $@)
@@ -4979,11 +5006,11 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     DESKTOP_KEY := $(call stamped,desktop).key
     DESKTOP_PROGRAM := $(DESKTOP_WORK)/desktop
 
-    $(call stamped,desktop).key: $(DESKTOP_OBJECTS) $(DIGESTS)/toolkit \
+    $(call stamped,desktop).key: $(DESKTOP_OBJECTS) $(DIGESTS)/toolkit $(DIGESTS)/undo \
         $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(DESKTOP_PROGRAM))
 	$(call program_link,$@,$(DESKTOP_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
 		$(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
-		$(call library_ldflags,$(DESKTOP_LINKS)) $(DESKTOP_OBJECTS) $(TOOLKIT_FILE) \
+		$(call library_ldflags,$(DESKTOP_LINKS),$(UNDO_BUNDLE)) $(DESKTOP_OBJECTS) $(TOOLKIT_FILE) \
 		$(DESKTOP_LINK_LIBS)
 
     $(call stamped,desktop): $(DESKTOP_KEY) $(call missing,$(DESKTOP_FILE))
@@ -5003,7 +5030,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     FILES_COMMAND     := files
     FILES_FILE        := $(BUNDLES)/$(FILES_BUNDLE)/$(FILES_COMMAND)
     FILES_FILES       := $(FILES_COMMAND):0755 manifest.kdl:0644 $(call icon_files,$(FILES_ICONS))
-    FILES_LINKS       := $(TOOLKIT_BUNDLE) $(FILE_OPERATIONS_BUNDLE) \
+    FILES_LINKS       := $(TOOLKIT_BUNDLE) $(UNDO_BUNDLE) $(FILE_OPERATIONS_BUNDLE) \
         $(FILE_CHOOSER_BUNDLE) $(LIBCXX_BUNDLE)
     FILES_SOURCES     := $(wildcard $(FILES_SRC_DIR)/*.cc $(FILES_SRC_DIR)/core/*.cc \
         $(FILES_SRC_DIR)/sys/*.cc)
@@ -5032,11 +5059,11 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     FILES_PROGRAM := $(FILES_WORK)/files
 
     $(call stamped,files).key: $(FILES_OBJECTS) $(CONFIG_KEY) $(PINNED_PLACES_KEY) $(KDL_KEY) $(KIT_KEY) $(DIGESTS)/toolkit \
-        $(DIGESTS)/file-operations $(DIGESTS)/file-chooser $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(FILES_PROGRAM))
+        $(DIGESTS)/undo $(DIGESTS)/file-operations $(DIGESTS)/file-chooser $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(FILES_PROGRAM))
 	$(call program_link,$@,$(FILES_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
-		$(DIGESTS)/file-operations $(DIGESTS)/file-chooser $(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
+		$(DIGESTS)/undo $(DIGESTS)/file-operations $(DIGESTS)/file-chooser $(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
 		$(call library_ldflags,$(FILES_LINKS)) $(FILES_OBJECTS) $(CONFIG_LIB) $(PINNED_PLACES_LIB) $(KDL_LIB) $(KIT_LIB) \
-		$(TOOLKIT_FILE) $(FILE_CHOOSER_FILE) $(FILE_OPERATIONS_FILE) $(FILES_LINK_LIBS)
+		$(TOOLKIT_FILE) $(UNDO_FILE) $(FILE_CHOOSER_FILE) $(FILE_OPERATIONS_FILE) $(FILES_LINK_LIBS)
 
     $(call stamped,files): $(FILES_KEY) $(call missing,$(FILES_FILE))
 	mkdir -p $(dir $(FILES_FILE)) $(dir $@)
@@ -5087,11 +5114,11 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     TEXT_EDITOR_KEY := $(call stamped,text-editor).key
     TEXT_EDITOR_PROGRAM := $(TEXT_EDITOR_WORK)/text-editor
 
-    $(call stamped,text-editor).key: $(TEXT_EDITOR_OBJECTS) $(PINNED_PLACES_KEY) $(KIT_KEY) $(DIGESTS)/toolkit \
+    $(call stamped,text-editor).key: $(TEXT_EDITOR_OBJECTS) $(PINNED_PLACES_KEY) $(KIT_KEY) $(DIGESTS)/toolkit $(DIGESTS)/undo \
         $(DIGESTS)/file-operations $(DIGESTS)/file-chooser $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(TEXT_EDITOR_PROGRAM))
 	$(call program_link,$@,$(TEXT_EDITOR_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
 		$(DIGESTS)/file-operations $(DIGESTS)/file-chooser $(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
-		$(call library_ldflags,$(TEXT_EDITOR_LINKS)) $(TEXT_EDITOR_OBJECTS) $(PINNED_PLACES_LIB) $(KIT_LIB) \
+		$(call library_ldflags,$(TEXT_EDITOR_LINKS),$(UNDO_BUNDLE)) $(TEXT_EDITOR_OBJECTS) $(PINNED_PLACES_LIB) $(KIT_LIB) \
 		$(TOOLKIT_FILE) $(FILE_CHOOSER_FILE) $(FILE_OPERATIONS_FILE) $(TEXT_EDITOR_LINK_LIBS)
 
     $(call stamped,text-editor): $(TEXT_EDITOR_KEY) $(call missing,$(TEXT_EDITOR_FILE))
@@ -5111,7 +5138,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     SPREADSHEET_FILE     := $(BUNDLES)/$(SPREADSHEET_BUNDLE)/$(SPREADSHEET_COMMAND)
     SPREADSHEET_FILES    := $(SPREADSHEET_COMMAND):0755 manifest.kdl:0644 \
         $(call icon_files,$(SPREADSHEET_ICONS))
-    SPREADSHEET_LINKS    := $(TOOLKIT_BUNDLE) $(FILE_OPERATIONS_BUNDLE) \
+    SPREADSHEET_LINKS    := $(TOOLKIT_BUNDLE) $(UNDO_BUNDLE) $(FILE_OPERATIONS_BUNDLE) \
         $(FILE_CHOOSER_BUNDLE) $(LIBCXX_BUNDLE)
     SPREADSHEET_SOURCES  := $(wildcard $(SPREADSHEET_SRC_DIR)/*.cc \
         $(SPREADSHEET_SRC_DIR)/core/*.cc $(SPREADSHEET_SRC_DIR)/sys/*.cc)
@@ -5120,6 +5147,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     SPREADSHEET_OBJECTS  := $(patsubst $(SPREADSHEET_SRC_DIR)/%.cc,$(SPREADSHEET_WORK)/%.key,\
         $(SPREADSHEET_SOURCES))
     SPREADSHEET_CXXFLAGS := -I$(SPREADSHEET_SRC_DIR) $(MEMORY_INCLUDES) \
+        $(UNDO_INCLUDES) \
         -I$(TOOLKIT_SRC_DIR)/include \
         $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) \
         -I$(CONFIG_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) \
@@ -5146,11 +5174,11 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     SPREADSHEET_PROGRAM := $(SPREADSHEET_WORK)/spreadsheet
 
     $(call stamped,spreadsheet).key: $(SPREADSHEET_OBJECTS) $(PINNED_PLACES_KEY) $(KIT_KEY) $(DIGESTS)/toolkit \
-        $(DIGESTS)/file-operations $(DIGESTS)/file-chooser $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(SPREADSHEET_PROGRAM))
+        $(DIGESTS)/undo $(DIGESTS)/file-operations $(DIGESTS)/file-chooser $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(SPREADSHEET_PROGRAM))
 	$(call program_link,$@,$(SPREADSHEET_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
-		$(DIGESTS)/file-operations $(DIGESTS)/file-chooser $(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
+		$(DIGESTS)/undo $(DIGESTS)/file-operations $(DIGESTS)/file-chooser $(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
 		$(call library_ldflags,$(SPREADSHEET_LINKS)) $(SPREADSHEET_OBJECTS) $(PINNED_PLACES_LIB) $(KIT_LIB) $(TOOLKIT_FILE) \
-		$(FILE_CHOOSER_FILE) $(FILE_OPERATIONS_FILE) $(SPREADSHEET_LINK_LIBS)
+		$(UNDO_FILE) $(FILE_CHOOSER_FILE) $(FILE_OPERATIONS_FILE) $(SPREADSHEET_LINK_LIBS)
 
     $(call stamped,spreadsheet): $(SPREADSHEET_KEY) $(call missing,$(SPREADSHEET_FILE))
 	mkdir -p $(dir $(SPREADSHEET_FILE)) $(dir $@)
@@ -5197,11 +5225,11 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     SYSTEM_SETTINGS_KEY := $(call stamped,system-settings).key
     SYSTEM_SETTINGS_PROGRAM := $(SYSTEM_SETTINGS_WORK)/system-settings
 
-    $(call stamped,system-settings).key: $(SYSTEM_SETTINGS_OBJECTS) $(DIGESTS)/toolkit \
+    $(call stamped,system-settings).key: $(SYSTEM_SETTINGS_OBJECTS) $(DIGESTS)/toolkit $(DIGESTS)/undo \
         $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(SYSTEM_SETTINGS_PROGRAM))
 	$(call program_link,$@,$(SYSTEM_SETTINGS_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
 		$(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
-		$(call library_ldflags,$(SYSTEM_SETTINGS_LINKS)) $(SYSTEM_SETTINGS_OBJECTS) $(TOOLKIT_FILE) \
+		$(call library_ldflags,$(SYSTEM_SETTINGS_LINKS),$(UNDO_BUNDLE)) $(SYSTEM_SETTINGS_OBJECTS) $(TOOLKIT_FILE) \
 		$(SYSTEM_SETTINGS_LINK_LIBS)
 
     $(call stamped,system-settings): $(SYSTEM_SETTINGS_KEY) $(call missing,$(SYSTEM_SETTINGS_FILE))

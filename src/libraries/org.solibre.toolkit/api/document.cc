@@ -15,31 +15,35 @@
 #include <solibre/toolkit/file_chooser.h>
 #include <solibre/toolkit/menu.h>
 #include <solibre/toolkit/types.h>
-#include <solibre/toolkit/undo_stack.h>
+#include <solibre/toolkit/undo_items.h>
 #include <solibre/toolkit/window.h>
+#include <solibre/undo/error.h>
+#include <solibre/undo/undo_stack.h>
 
 #include "core/document_state.h"
+#include "core_access.h"
 #include "document_impl.h"
 
 namespace solibre::toolkit {
 
 Document::Document(Application &application, memory::MemoryPort &memory)
-    : stack_(std::make_unique<class UndoStack>(application, memory)) {
+    : stack_(std::make_unique<undo::UndoStack>(memory)) {
+  static_cast<void>(application);
   // The Edit menu's items ask the document, whose `Undo` and `Redo` an app may
   // override (a spreadsheet's with an edit open does nothing).
   stack_->OnAsked([this](bool redo) { Ignore(redo ? Redo() : Undo()); });
 }
 Document::~Document() = default;
 
-UndoStack &Document::UndoStack() { return *stack_; }
+undo::UndoStack &Document::UndoStack() { return *stack_; }
 
 bool Document::CanUndo() const { return stack_->CanUndo(); }
 
 bool Document::CanRedo() const { return stack_->CanRedo(); }
 
-std::expected<void, Error> Document::Undo() { return stack_->Undo(); }
+std::expected<void, undo::Error> Document::Undo() { return stack_->Undo(); }
 
-std::expected<void, Error> Document::Redo() { return stack_->Redo(); }
+std::expected<void, undo::Error> Document::Redo() { return stack_->Redo(); }
 
 void Document::Refused() {
   if (link_ && link_->refused) {
@@ -72,6 +76,10 @@ DocumentController::Impl::~Impl() {
   for (auto &[doc, entry] : entries_) {
     if (entry.link) {
       *entry.link = detail::DocumentLink{};
+    }
+    // A document's stack goes before its window, which lets go of it first.
+    if (entry.window != nullptr) {
+      detail::CoreAccess::ReleaseWindowStack(*entry.window);
     }
   }
 }
@@ -139,7 +147,7 @@ void DocumentController::Impl::BuildMenus() {
   if (options_.edit_menu) {
     if (auto edit = application_->AddMenu(kEditMenu)) {
       Menu &menu = edit->get();
-      Ignore(UndoStack::AddMenuItems(*application_, menu));
+      Ignore(AddUndoItems(*application_, menu));
     }
   }
   UpdateMenus();
@@ -179,7 +187,7 @@ void DocumentController::Impl::Gone(detail::DocId doc) {
 void DocumentController::Impl::Bind(detail::DocId doc, Entry &entry) {
   auto link = std::make_shared<detail::DocumentLink>();
   // Edited follows the clean mark, and the Edit items the stack (R53).
-  UndoStack &stack = entry.document->UndoStack();
+  undo::UndoStack &stack = entry.document->UndoStack();
   stack.OnChanged(Guarded([this, doc, &stack] {
     Apply(state_.Edited(doc, !stack.IsClean()));
     UpdateMenus();

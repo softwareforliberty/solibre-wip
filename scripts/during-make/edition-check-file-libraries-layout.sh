@@ -4,7 +4,8 @@
 #
 # Compares what the build staged for the edition image with the paths, types
 # and modes of file-libraries' Edition layout (R24), and checks that each of
-# the two libraries defines no dynamic symbol outside its namespace (R13). The
+# two libraries, and the undo library too (app-framework R1), defines no
+# dynamic symbol outside its namespace (R13). The
 # paths are read from the spec's own block, so the spec and the image can't
 # drift apart: a layout line missing from the stage, a file in the icon theme,
 # a library bundle or Files' icons folder that the layout doesn't list, and a
@@ -185,6 +186,11 @@ main() {
   check_symbols "$2" \
     libraries/org.solibre.file-chooser/0/libsolibre-file-chooser.so.0 \
     "$3" 7solibre11filechooser
+  # The undo library, which the toolkit and the apps link (app-framework R1,
+  # R21): its layout lines are console-shell's.
+  check_symbols "$2" \
+    libraries/org.solibre.undo/0/libsolibre-undo.so.0 \
+    "$3" 7solibre4undo
   exit "${failed}"
 }
 

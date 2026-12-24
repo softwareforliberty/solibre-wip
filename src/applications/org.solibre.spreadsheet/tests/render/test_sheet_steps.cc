@@ -9,6 +9,7 @@
 #include <string>
 #include <utility>
 
+#include <solibre/toolkit/window.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../../tests/support/cxx/failing_memory.h"
@@ -124,12 +125,16 @@ void TestAReplacedSheetEmptiesItsStack() {
     SheetRig rig(memory);
     rig.files.Put(kSums, "1\r\n2\r\n");
     std::unique_ptr<SheetDocument> doc;
+    solibre::toolkit::Window *window = nullptr;
     // The untitled window is 1, the document's is 2, and its next is 3.
     rig.Loop().Then([&] {
       rig.joined.application.Post([&] {
         doc = std::make_unique<SheetDocument>(rig.joined.application, memory);
         auto shown = doc->Show("Sheet");
         Expect(shown.has_value());
+        // What the document controller does for the window it asks for.
+        window = &shown->get();
+        window->SetUndoStack(doc->UndoStack());
       });
     });
     rig.Loop().Then([] {});
@@ -153,6 +158,7 @@ void TestAReplacedSheetEmptiesItsStack() {
     rig.Loop().Then([] {});
     rig.Loop().Then([&] {
       Expect(doc->CanUndo());
+      window->Close();
       doc.reset();
     });
     rig.Loop().Then([] {});
@@ -169,10 +175,14 @@ void TestAStepIsNamedTypingOrClear() {
   {
     SheetRig rig(memory);
     std::unique_ptr<SheetDocument> doc;
+    solibre::toolkit::Window *window = nullptr;
     rig.Loop().Then([&] {
       rig.joined.application.Post([&] {
         doc = std::make_unique<SheetDocument>(rig.joined.application, memory);
-        Expect(doc->Show("Sheet").has_value());
+        auto shown = doc->Show("Sheet");
+        Expect(shown.has_value());
+        window = &shown->get();
+        window->SetUndoStack(doc->UndoStack());
       });
     });
     rig.Loop().Then([] {});
@@ -189,6 +199,7 @@ void TestAStepIsNamedTypingOrClear() {
     rig.Loop().Then([&] {
       Expect(doc->UndoStack().UndoName() == "Clear");
       Expect(doc->UndoStack().RedoName().empty());
+      window->Close();
       doc.reset();
     });
     rig.Loop().Then([] {});

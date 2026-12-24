@@ -17,8 +17,9 @@
 #include <solibre/toolkit/document_files.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/types.h>
-#include <solibre/toolkit/undo_stack.h>
 #include <solibre/toolkit/window.h>
+#include <solibre/undo/error.h>
+#include <solibre/undo/undo_stack.h>
 // jscpd:ignore-end
 
 #include "core/address.h"
@@ -60,7 +61,7 @@ struct SheetReversal {
   Address cell;
   memory::FallibleArray<PreparedChange> change;
 
-  toolkit::UndoResult operator()() { return document->Reverse(*this); }
+  undo::UndoResult operator()() { return document->Reverse(*this); }
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -154,14 +155,14 @@ void SheetDocument::Settle(std::function<void(bool done)> done) {
   session_->Settle();
 }
 
-std::expected<void, toolkit::Error> SheetDocument::Undo() {
+std::expected<void, undo::Error> SheetDocument::Undo() {
   if (session_ && session_->Busy()) {
     return {};
   }
   return Document::Undo();
 }
 
-std::expected<void, toolkit::Error> SheetDocument::Redo() {
+std::expected<void, undo::Error> SheetDocument::Redo() {
   if (session_ && session_->Busy()) {
     return {};
   }
@@ -196,14 +197,14 @@ PreparedChange *SheetDocument::Keep(PreparedChange &change, StepKind kind,
   return kept;
 }
 
-toolkit::UndoResult SheetDocument::Reverse(SheetReversal &step) {
+undo::UndoResult SheetDocument::Reverse(SheetReversal &step) {
   session_->Reverse(step.change[0], step.cell);
   // The registration is the same size as this reversal, so the room the stack
   // held for it takes it (R49).
   [[maybe_unused]] const auto again = UndoStack().Register(
       NameOf(step.kind),
       SheetReversal{this, step.kind, step.cell, std::move(step.change)});
-  return toolkit::UndoResult::kChanged;
+  return undo::UndoResult::kChanged;
 }
 
 // Answers the settle that waited, once, in the turn after the call that

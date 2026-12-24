@@ -16,8 +16,8 @@
 #include "solibre/toolkit/application.h"
 #include "solibre/toolkit/text_area.h"
 #include "solibre/toolkit/text_field.h"
-#include "solibre/toolkit/undo_stack.h"
 #include "solibre/toolkit/window.h"
+#include "solibre/undo/undo_stack.h"
 
 // The ids are the first window's and its content's, and the serials the
 // worker's.
@@ -28,13 +28,13 @@ namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
 using solibre::toolkit::TextArea;
 using solibre::toolkit::TextField;
-using solibre::toolkit::UndoResult;
-using solibre::toolkit::UndoStack;
 using solibre::toolkit::Window;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
+using solibre::undo::UndoResult;
+using solibre::undo::UndoStack;
 
 constexpr std::uint32_t kWindow = 1;
 constexpr std::uint32_t kField = 1;

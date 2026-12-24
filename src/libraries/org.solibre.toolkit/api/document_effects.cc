@@ -17,8 +17,8 @@
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/file_chooser.h>
 #include <solibre/toolkit/types.h>
-#include <solibre/toolkit/undo_stack.h>
 #include <solibre/toolkit/window.h>
+#include <solibre/undo/undo_stack.h>
 
 #include "core/alert_texts.h"
 #include "core/document_state.h"

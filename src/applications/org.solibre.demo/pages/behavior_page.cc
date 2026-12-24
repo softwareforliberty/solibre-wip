@@ -10,7 +10,7 @@
 #include <solibre/toolkit/container.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/label.h>
-#include <solibre/toolkit/undo_stack.h>
+#include <solibre/undo/undo_stack.h>
 // jscpd:ignore-end
 
 #include "core/demo_state.h"
@@ -39,7 +39,7 @@ void ChangeCount(const std::shared_ptr<PageHost> &host, Label *clicks, int to) {
   const auto kept =
       host->Win().UndoStack().Register("Count", [host, clicks, before] {
         ChangeCount(host, clicks, before);
-        return toolkit::UndoResult::kChanged;
+        return undo::UndoResult::kChanged;
       });
   if (!kept) {
     return;

@@ -1,0 +1,14 @@
+Rule: the undo library's pure core names standard and pure headers only
+Fails with: ==> the libraries pure cores include standard and pure headers only failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/libraries/org.solibre.undo/core/undo_steps.cc b/src/libraries/org.solibre.undo/core/undo_steps.cc
+--- a/src/libraries/org.solibre.undo/core/undo_steps.cc
++++ b/src/libraries/org.solibre.undo/core/undo_steps.cc
+@@ -12,6 +12,7 @@
+ 
+ #include <solibre/memory/memory.h>
+ #include <solibre/undo/error.h>
++#include <solibre/undo/undo_stack.h>
+ 
+ namespace solibre::undo::detail {
+ 

@@ -1,4 +1,4 @@
-// Covers: toolkit-parts R43, R44, R45, R46
+// Covers: toolkit-parts R43, R44, R45, R46, app-framework R2
 //
 // The undo stack's steps: reversals run newest first and register their redo,
 // a turn's registrations make one step, groups and pauses, the limit, merges,
@@ -7,7 +7,7 @@
 
 #include <string>
 
-#include <solibre/toolkit/error.h>
+#include <solibre/undo/error.h>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
@@ -22,33 +22,33 @@ namespace {
 
 using solibre::testing::Expect;
 using solibre::testing::FailingMemory;
-using solibre::toolkit::Error;
-using solibre::toolkit::detail::StepKey;
-using solibre::toolkit::detail::StepOptions;
-using solibre::toolkit::detail::UndoOutcome;
-using solibre::toolkit::detail::UndoRan;
-using solibre::toolkit::detail::UndoSteps;
-using solibre::toolkit::detail::testing::Doc;
-using solibre::toolkit::detail::testing::ExpectAStepOfNoOwnerIsNeverOffered;
-using solibre::toolkit::detail::testing::
+using solibre::undo::Error;
+using solibre::undo::detail::StepKey;
+using solibre::undo::detail::StepOptions;
+using solibre::undo::detail::UndoOutcome;
+using solibre::undo::detail::UndoRan;
+using solibre::undo::detail::UndoSteps;
+using solibre::undo::detail::testing::Doc;
+using solibre::undo::detail::testing::ExpectAStepOfNoOwnerIsNeverOffered;
+using solibre::undo::detail::testing::
     ExpectATypingStepJoinsAtOnceUnlessAGroupIsOpen;
-using solibre::toolkit::detail::testing::
+using solibre::undo::detail::testing::
     ExpectDroppingARedoStepBetweenThePlaceAndTheMarkLosesIt;
-using solibre::toolkit::detail::testing::
+using solibre::undo::detail::testing::
     ExpectDroppingAStepAboveTheMarkInTheRedoListKeepsIt;
-using solibre::toolkit::detail::testing::ExpectDroppingAStepBelowTheMarkKeepsIt;
-using solibre::toolkit::detail::testing::
+using solibre::undo::detail::testing::ExpectDroppingAStepBelowTheMarkKeepsIt;
+using solibre::undo::detail::testing::
     ExpectDroppingAStepBetweenThePlaceAndTheMarkLosesIt;
-using solibre::toolkit::detail::testing::
+using solibre::undo::detail::testing::
     ExpectDroppingTheStepAtThePlaceKeepsAMarkAboveIt;
-using solibre::toolkit::detail::testing::ExpectRemoveAllNeedsNoOpenGroup;
-using solibre::toolkit::detail::testing::ExpectTakeChangedReportsOncePerChange;
-using solibre::toolkit::detail::testing::
+using solibre::undo::detail::testing::ExpectRemoveAllNeedsNoOpenGroup;
+using solibre::undo::detail::testing::ExpectTakeChangedReportsOncePerChange;
+using solibre::undo::detail::testing::
     ExpectTheLimitIsAtMostAThousandAndKeepsThatMany;
-using solibre::toolkit::detail::testing::
+using solibre::undo::detail::testing::
     ExpectTheMarkSurvivesTheLimitDroppingAnotherStep;
-using solibre::toolkit::detail::testing::ExpectTheNamesAStepMayHave;
-using solibre::toolkit::detail::testing::ExpectTwoStepsAreNotTheEmptyPlace;
+using solibre::undo::detail::testing::ExpectTheNamesAStepMayHave;
+using solibre::undo::detail::testing::ExpectTwoStepsAreNotTheEmptyPlace;
 
 void TestUndoRunsTheReversalAndRedoRunsWhatItRegistered() {
   FailingMemory memory;

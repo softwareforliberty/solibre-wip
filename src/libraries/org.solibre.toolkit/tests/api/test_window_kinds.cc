@@ -233,9 +233,69 @@ void TestAPanelWindowOnTheDesktopsConnectionIsRefused() {
 
 // jscpd:ignore-end
 }  // namespace
+// Covers: app-framework R32: a handler runs once when the window is closed
+// with `Close`, and not again when the application goes.
+void TestAnOnClosedHandlerRunsOnceWhenTheWindowIsClosed() {
+  int ran = 0;
+  {
+    Harness harness;
+    Window &window = harness.MakeWindow();
+    window.OnClosed([&ran] { ++ran; });
+    InTurns(harness,
+            {[] {}, [&] { window.Close(); }, [&] { Expect(ran == 1); }});
+    Expect(ran == 1);
+  }
+  Expect(ran == 1);
+}
+
+// Covers: app-framework R32: a handler runs once when the close button is
+// pressed.
+void TestAnOnClosedHandlerRunsOnceWhenTheCloseButtonIsPressed() {
+  int ran = 0;
+  {
+    Harness harness;
+    Window &window = harness.MakeWindow();
+    window.OnClosed([&ran] { ++ran; });
+    InTurns(harness, {[] {}, [] {}}, {Messages(), Messages(app::Close{1})});
+    Expect(ran == 1);
+  }
+  Expect(ran == 1);
+}
+
+// Covers: app-framework R32: a handler runs once when the window is
+// destroyed with no close.
+void TestAnOnClosedHandlerRunsOnceWhenTheWindowIsDestroyed() {
+  int ran = 0;
+  {
+    Harness harness;
+    Window &window = harness.MakeWindow();
+    window.OnClosed([&ran] { ++ran; });
+    Expect(ran == 0);
+  }
+  Expect(ran == 1);
+}
+
+// Covers: app-framework R32: each call adds a handler and replaces none; all
+// run, in the order they were added.
+void TestTwoOnClosedHandlersBothRunInTheOrderAdded() {
+  std::vector<int> order;
+  {
+    Harness harness;
+    Window &window = harness.MakeWindow();
+    window.OnClosed([&order] { order.push_back(1); });
+    window.OnClosed([&order] { order.push_back(2); });
+    InTurns(harness, {[] {}, [&] { window.Close(); }, [] {}});
+  }
+  Expect((order == std::vector<int>{1, 2}));
+}
+
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAnOnClosedHandlerRunsOnceWhenTheWindowIsClosed();
+  TestAnOnClosedHandlerRunsOnceWhenTheCloseButtonIsPressed();
+  TestAnOnClosedHandlerRunsOnceWhenTheWindowIsDestroyed();
+  TestTwoOnClosedHandlersBothRunInTheOrderAdded();
   TestEachOptionIsSentAsTheWindowsCreateWindowSays();
   TestAPanelWindowIsSentAsAPanelWithNoOwnerField();
   TestEscapeClosesAPanelWindowAndReachesNoKeyHandler();

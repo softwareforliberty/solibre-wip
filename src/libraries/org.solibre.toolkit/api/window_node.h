@@ -11,12 +11,13 @@
 #include <vector>
 
 #include <solibre/toolkit/types.h>
-#include <solibre/toolkit/undo_stack.h>
 #include <solibre/toolkit/widget.h>
+#include <solibre/undo/undo_stack.h>
 
 #include "core/events.h"
 #include "core/toolkit_core.h"
 #include "core/window_model.h"
+#include "undo_registry.h"
 
 namespace solibre::toolkit::detail {
 
@@ -33,8 +34,8 @@ class WindowNode final : public WindowEvents {
   /// Takes the content out of the window and the window out of the loop.
   ~WindowNode() override {
     NotifyClosing();
-    // The content leaves while the loop still knows the window's stack, which
-    // its fields tell.
+    // A stack the window made for itself after it closed.
+    ReleaseStack();
     content_.reset();
     core_->Unregister(model_.Id());
   }
@@ -51,13 +52,32 @@ class WindowNode final : public WindowEvents {
 
   /// The stack the window made for itself, made on first use, and the one it
   /// uses now.
-  [[nodiscard]] std::unique_ptr<UndoStack> &OwnStack() { return own_stack_; }
-  /// The stack the window uses, none once it has gone: a document's goes
-  /// before its window.
-  [[nodiscard]] UndoStack *Stack() const {
-    return Events() != nullptr ? stack_ : nullptr;
+  [[nodiscard]] std::unique_ptr<undo::UndoStack> &OwnStack() {
+    return own_stack_;
   }
-  void SetStack(UndoStack &stack) { stack_ = &stack; }
+  /// The stack the window uses, none once it has let go of it, as it does
+  /// when it closes (a document's stack goes after its window's use of it).
+  [[nodiscard]] undo::UndoStack *Stack() const { return stack_; }
+  /// Has the window use `stack`, which `registry` linked for it, and which
+  /// outlives that use.
+  void SetStack(undo::UndoStack &stack, UndoRegistry &registry) {
+    stack_ = &stack;
+    registry_ = &registry;
+  }
+  /// The window lets go of its stack: its fields' Typing steps go, and the
+  /// stack's link with the window's use of it.
+  void ReleaseStack() {
+    if (stack_ == nullptr) {
+      return;
+    }
+    if (StackEvents *events = Events()) {
+      events->ForgetWindow(model_.Id());
+    }
+    core_->Stacks().SetStack(model_.Id(), nullptr);
+    registry_->Release(*stack_);
+    stack_ = nullptr;
+    registry_ = nullptr;
+  }
   /// What tells the stack the window uses, none once it has gone.
   [[nodiscard]] StackEvents *Events() const {
     return core_->Stacks().StackAs<StackEvents>(model_.Id());
@@ -88,6 +108,11 @@ class WindowNode final : public WindowEvents {
     std::erase_if(watchers_,
                   [](const Watcher &each) { return each.life.expired(); });
     watchers_.push_back({std::move(life), std::move(watcher)});
+  }
+  /// Adds a watcher that runs once whichever way the window closes, for as
+  /// long as the window lives (`Window::OnClosed`).
+  void OnClosed(std::function<void()> handler) {
+    OnClosing(std::weak_ptr<void>(life_), std::move(handler));
   }
   /// Gives the window an object to keep for as long as the window lives: the
   /// application then owns it as it owns the window.
@@ -198,6 +223,9 @@ class WindowNode final : public WindowEvents {
       return;
     }
     closing_notified_ = true;
+    // Before the watchers, one of which may end the document whose stack the
+    // window uses.
+    ReleaseStack();
     // A copy, as a watcher may add to the list or close other windows.
     const std::vector<Watcher> watchers = std::exchange(watchers_, {});
     for (const Watcher &each : watchers) {
@@ -213,13 +241,16 @@ class WindowNode final : public WindowEvents {
   std::function<void(const toolkit::Key &)> on_key_;
   std::function<void(bool)> on_focused_;
   WindowModel model_;
-  UndoStack *stack_ = nullptr;
-  // The window's own stack is destroyed after the content, whose fields tell
-  // it they have left.
-  std::unique_ptr<UndoStack> own_stack_;
+  undo::UndoStack *stack_ = nullptr;
+  UndoRegistry *registry_ = nullptr;
+  // The window's own stack is destroyed after the window has let go of it
+  // (`ReleaseStack`), which is when its link goes.
+  std::unique_ptr<undo::UndoStack> own_stack_;
   // After the model, so that it is destroyed first, while its parent lives.
   std::unique_ptr<Widget> content_;
   std::vector<Watcher> watchers_;
+  // Alive as long as the window: what the `OnClosed` watchers hang on.
+  std::shared_ptr<int> life_ = std::make_shared<int>(0);
   bool closing_notified_ = false;
   // Last, so that what the window holds goes first.
   std::shared_ptr<void> held_;
