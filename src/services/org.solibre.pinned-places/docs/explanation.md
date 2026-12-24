@@ -8,9 +8,8 @@ app that uses them. For the calls themselves see the [reference](reference.md).
 The pinned folders are shared. Files shows them in every window's sidebar, and
 Text Editor, Spreadsheet and the toolkit demo show them in their Save and Open
 windows. Before this service they were kept in Files' own `sidebar` config, and
-Text Editor read that config,
-which worked only because the config service lets any app open any app id's
-configs.
+Text Editor read that config, which worked only because the config service lets
+any app open any app id's configs.
 
 A component that reads another's config depends on its schema and its migrations,
 and one that writes can store what the owner's rules forbid. A shared thing with

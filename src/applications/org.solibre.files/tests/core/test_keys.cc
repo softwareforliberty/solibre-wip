@@ -19,6 +19,7 @@ namespace {
 using solibre::files::KeyCommand;
 using solibre::files::KeyCommandOf;
 using solibre::testing::Expect;
+using solibre::toolkit::Modifier;
 using solibre::toolkit::Modifiers;
 
 constexpr std::uint32_t kBackSpace = 0xff08;
@@ -34,14 +35,14 @@ constexpr std::uint32_t kPeriod = 0x2e;
 constexpr std::uint32_t kGreater = 0x3e;
 constexpr std::uint32_t kLetterA = 0x61;
 
-// The modifiers by the toolkit's bits: Super 1, Shift 2, Alt 4, Ctrl 8.
-constexpr Modifiers kNone = Modifiers::FromBits(0);
-constexpr Modifiers kSuper = Modifiers::FromBits(1);
-constexpr Modifiers kShift = Modifiers::FromBits(2);
-constexpr Modifiers kSuperShift = Modifiers::FromBits(3);
-constexpr Modifiers kAlt = Modifiers::FromBits(4);
-constexpr Modifiers kCtrl = Modifiers::FromBits(8);
-constexpr Modifiers kAllFour = Modifiers::FromBits(15);
+constexpr Modifiers kNone = Modifiers::None();
+constexpr Modifiers kSuper = Modifiers::None().With(Modifier::kSuper);
+constexpr Modifiers kShift = Modifiers::None().With(Modifier::kShift);
+constexpr Modifiers kSuperShift = kSuper.With(Modifier::kShift);
+constexpr Modifiers kAlt = Modifiers::None().With(Modifier::kAlt);
+constexpr Modifiers kCtrl = Modifiers::None().With(Modifier::kCtrl);
+constexpr Modifiers kAllFour =
+    kSuperShift.With(Modifier::kAlt).With(Modifier::kCtrl);
 
 KeyCommand Plain(std::uint32_t keysym) {
   return KeyCommandOf(keysym, kNone, false, false);

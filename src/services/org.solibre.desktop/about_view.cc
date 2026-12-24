@@ -61,7 +61,7 @@ bool AboutView::Show(const AboutContent &content) {
   if (!root) {
     return false;
   }
-  // The card stretches its children; this window's centre both ways.
+  // The card stretches its children; this window's center both ways.
   Ignore(root->get().SetJustify(toolkit::Justify::kCentre));
   Ignore(root->get().SetAlign(toolkit::Align::kCentre));
   AddText(root->get(), content.heading, "font.title", "text.title");

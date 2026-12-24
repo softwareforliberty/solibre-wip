@@ -41,7 +41,7 @@ using solibre::toolkit::testing::FocusWindow;
 using solibre::toolkit::testing::PickMenuItem;
 using solibre::toolkit::testing::PressCloseButton;
 using solibre::toolkit::testing::PressKey;
-using solibre::toolkit::testing::SaidContaining;
+using solibre::toolkit::testing::TextsShownIn;
 using solibre::toolkit::testing::TitleOf;
 using solibre::toolkit::testing::TypeInto;
 using solibre::toolkit::testing::WindowTitles;
@@ -298,7 +298,9 @@ void ExpectTheBarSaysTheEnding(const std::string &bytes,
   TextRig rig;
   OpenNotes(rig, bytes, text);
   rig.Loop().Then([&rig, ending] {
-    Expect(SaidContaining(rig, "UTF-8 \xC2\xB7 " + ending));
+    // The file's window is the second: the first is the untitled one.
+    const auto texts = TextsShownIn(rig, 2);
+    Expect(std::ranges::count(texts, "UTF-8 \xC2\xB7 " + ending) == 1);
   });
 
   rig.GoCleanly();
@@ -315,19 +317,24 @@ void TestTheStatusBarShowsTheFilesEnding() {
 // Covers: adoption R14: an untitled document's bar says LF.
 void TestTheStatusBarOfAnUntitledDocumentSaysLf() {
   TextRig rig;
-  rig.Loop().Then([&rig] { Expect(SaidContaining(rig, "UTF-8 \xC2\xB7 LF")); });
+  rig.Loop().Then([&rig] {
+    const auto texts = TextsShownIn(rig, 1);
+    Expect(std::ranges::count(texts, "UTF-8 \xC2\xB7 LF") == 1);
+  });
 
   rig.GoCleanly();
 }
 
-// Covers: adoption R15: Tab never moves the focus to the status bar, so what
-// is typed after it still reaches the text area.
-void TestTabLeavesTheFocusOnTheTextArea() {
-  constexpr std::uint32_t kTab = 0xff09;
+// Covers: adoption R15: Shift+Tab, the key that moves the focus out of a text
+// area, never lands it on the status bar, so what is typed after it still
+// reaches the text area.
+void TestShiftTabLeavesTheFocusOnTheTextArea() {
+  constexpr std::uint32_t kIsoLeftTab = 0xfe20;
   TextRig rig;
   rig.Loop().Then([&rig] {
     FocusWindow(rig, 1);
-    PressKey(rig, 1, kTab);
+    Expect(TitleOf(rig, 1) == "Untitled");
+    PressKey(rig, 1, kIsoLeftTab);
     TypeInto(rig, 1, "x");
   });
   rig.Loop().Then([&rig] { Expect(TitleOf(rig, 1) == "Untitled" + kEdited); });
@@ -357,6 +364,12 @@ void TestANulIsNotText() {
 
   Expect(!TakesBytes("ab\0cd"s));
   Expect(!TakesBytes("\0"s));
+}
+
+// Covers: adoption R21, text-editor R22: controls other than NUL, and the
+// C1 range, are text.
+void TestControlsOtherThanNulAreText() {
+  Expect(TakesBytes("a\tb\x01\x7F\xC2\x85\x0B"));
 }
 
 // Covers: adoption R21, text-editor R22: bytes that aren't well-formed UTF-8
@@ -394,7 +407,8 @@ int main() {
   TestAFileThatIsNotTextShowsItsAlert();
   TestTheStatusBarShowsTheFilesEnding();
   TestTheStatusBarOfAnUntitledDocumentSaysLf();
-  TestTabLeavesTheFocusOnTheTextArea();
+  TestShiftTabLeavesTheFocusOnTheTextArea();
+  TestControlsOtherThanNulAreText();
   TestANulIsNotText();
   TestBytesThatAreNotUtf8AreNotText();
   TestEveryLengthOfUtf8AtItsEdgesIsText();

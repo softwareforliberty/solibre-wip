@@ -43,7 +43,8 @@ int RunDemo(toolkit::Application &application,
   std::optional<config::ConfigWatches<toolkit::Application>> watches;
   return toolkit::RunApplication(
       application, "demo",
-      [&] {
+      [&application, &choosers, &sleep, &windows, &watches, &pinned_places,
+       &say] {
         watches.emplace(application, "demo",
                         std::array<config::WatchedConfig, 1>{pinned_places},
                         say);

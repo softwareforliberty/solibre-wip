@@ -32,6 +32,10 @@ namespace {
 constexpr toolkit::Size kWindowSize{640, 480};
 constexpr toolkit::Size kWindowMinimum{320, 200};
 
+// What the status bar says before the ending: the encoding, and U+00B7 (the
+// middle dot) as the separator.
+constexpr std::string_view kEncodingPrefix = "UTF-8 \xC2\xB7 ";
+
 }  // namespace
 
 TextDocument::TextDocument(toolkit::Application &application,
@@ -76,8 +80,8 @@ std::expected<void, toolkit::Error> TextDocument::Fill(
     return std::unexpected(bar.error());
   }
   // The ending is fixed from the read for the document's life (R14).
-  const auto named =
-      bar->get().SetText("UTF-8 \xC2\xB7 " + std::string(EndingName(ending_)));
+  const auto named = bar->get().SetText(std::string(kEncodingPrefix) +
+                                        std::string(EndingName(ending_)));
   if (!named) {
     return std::unexpected(named.error());
   }

@@ -61,7 +61,7 @@ int RunSpreadsheet(toolkit::Application &application,
   std::optional<config::ConfigWatches<toolkit::Application>> watches;
   return toolkit::RunApplication(
       application, "spreadsheet",
-      [&] {
+      [&application, &watches, &pinned_places, &say, &controller] {
         watches.emplace(application, "spreadsheet",
                         std::array<config::WatchedConfig, 1>{pinned_places},
                         say);

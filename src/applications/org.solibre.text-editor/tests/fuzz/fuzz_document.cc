@@ -1,9 +1,9 @@
 // A libFuzzer harness over the file Text Editor reads (text-editor Q2, R22,
 // R23; adoption R21): any bytes of at most 64 KiB are refused by the toolkit's
-// `IsText` and stay as they were, or are
-// text that is read in place with no CR and no NUL, the file's ending that of
-// its first line break, and that writes back, whole or in chunks cut anywhere,
-// to bytes that read as the same text and ending.
+// `IsText` and stay as they were, or are text that is read in place with no CR
+// and no NUL, the file's ending that of its first line break, and that writes
+// back, whole or in chunks cut anywhere, to bytes that read as the same text
+// and ending.
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>

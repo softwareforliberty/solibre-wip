@@ -82,5 +82,6 @@ two.
 | --- | --- |
 | `spreadsheet: cannot connect to the display` | there is no display; exit 1 |
 | `spreadsheet: cannot make the window` | the display refuses the window; exit 1 |
+| `spreadsheet: <cause>` | the connection failed for a cause; exit 1, after `Run` |
 | `spreadsheet: cannot reach the pinned-places service; keeping the pinned folders in memory` | the service is down, said once; the windows show the folders pinned meanwhile |
 | `spreadsheet: cannot watch the pinned-places config` | the event loop refuses the watch; the windows read the pinned folders only when they open |

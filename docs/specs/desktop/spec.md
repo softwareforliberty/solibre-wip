@@ -865,7 +865,7 @@ the app is sent `about` (R39's `open-about`), as toolkit-parts' About window
 says; the row "About an app" is that window's, not the desktop's.
 
 Now: adoption R9: the window's column is the toolkit's card layout
-(`SetCardContent`) with its justify and align set back to centred, so it
+(`SetCardContent`) with its justify and align set back to centered, so it
 also has padding `card.padding` (24); no line moves.
 
 ### Files window
@@ -1398,4 +1398,4 @@ None.
 | 2026-12-22 | R22, R45 | Files' `browse/` folder is gone; the Save and Open windows and the app-reach list name the file-chooser library (file-libraries R8, R9). | file-libraries R8, R9, build batch 4. |
 | 2026-12-23 | Menus | A `Now: toolkit-showcase R25` line: an app pop-up with a checked item has a 16-unit check column | toolkit-showcase R25 (build batch 2, entry 2.7) |
 | 2026-12-24 | Smoke test | A `Now: toolkit-showcase R44` line already in the spec without a row: every reference showing the demo's window shows the sidebar | docs-reviewer rebuild-1, toolkit-showcase R44 |
-| 2026-12-24 | About windows | A `Now: adoption R9` line: the About window's column is the toolkit's card layout, centred both ways, with the card's padding | adoption R9, build batch 1, entry 6. |
+| 2026-12-24 | About windows | A `Now: adoption R9` line: the About window's column is the toolkit's card layout, centered both ways, with the card's padding | adoption R9, build batch 1, entry 6. |

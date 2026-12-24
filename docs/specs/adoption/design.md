@@ -157,9 +157,10 @@ re-wiring:
   $(KIT_LIB)` with their keys, as Text Editor's; the comment saying it
   links no client goes. `CXX_INCLUDES_file-chooser-core` gains
   `-I$(TOOLKIT_SRC_DIR)/include`. `fuzz_document` also compiles
-  `<K>/api/document_files.cc` and `<K>/core/text_bytes.cc`, with
-  `-I$(TOOLKIT_SRC_DIR)/include -I$(TOOLKIT_SRC_DIR)` after
-  `-I$(TEXT_EDITOR_SRC_DIR)`. No `*_LINKS` list changes, so no program's
+  `<K>/api/document_files.cc`, `<K>/core/text_bytes.cc` and the display's
+  `scene/text_check.cc` (which `text_bytes.cc` includes), with
+  `-I$(TOOLKIT_SRC_DIR)/include -I$(TOOLKIT_SRC_DIR) -I$(DISPLAY_SRC_DIR)`
+  after `-I$(TEXT_EDITOR_SRC_DIR)`. No `*_LINKS` list changes, so no program's
   `NEEDED` does (Q2): the two archives are static.
 
 ### Gate rules (`<CL>`, `<GB>`, `scripts/breaches/`)
@@ -334,6 +335,9 @@ lists), with its breach patch in `scripts/breaches/`:
 5. **The demo's run may name `<solibre/file-chooser/pins_port.h>`:**
    `app_allowed`'s `*/run_demo.*` case gains it. A widening: the existing
    `app-include-demo-pages-chooser.patch` still fails.
+   Spreadsheet's run test, `test_run_spreadsheet.cc`, may also name
+   `tests/support/cxx/pipe.h` and the display's `"protocol/app.h"`, as Text
+   Editor's run test does: `spreadsheet_allowed` gains a case for it.
 6. **No app copies the card layout (R10),** new rule `card-layout-copies`,
    "no app copies the card layout": no line of the sources (tests left
    out, as `source_files` does) under `src/applications/*`, the desktop
@@ -352,3 +356,4 @@ component, code and tests use only its entry points.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-24 | Build, Boundary rules | `fuzz_document` also compiles the display's `scene/text_check.cc` with `-I$(DISPLAY_SRC_DIR)`; rule 5 notes that Spreadsheet's run test may name `tests/support/cxx/pipe.h` and `"protocol/app.h"` | The toolkit's `text_bytes.cc` includes `scene/text_check.h`; Text Editor's run test is allowed the same two headers. Review round 1. |

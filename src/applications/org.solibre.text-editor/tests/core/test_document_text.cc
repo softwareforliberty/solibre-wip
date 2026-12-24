@@ -24,8 +24,7 @@ using solibre::texteditor::Encoder;
 using solibre::texteditor::Ending;
 using solibre::texteditor::EndingName;
 
-// What decoding `bytes` in place gives: the text, and the ending, or a failure
-// as an empty optional-like pair.
+// What decoding `bytes` in place gives: the text, and the ending.
 struct Outcome {
   std::string content;
   Ending ending = Ending::kLf;
@@ -100,12 +99,15 @@ void TestItReadsInPlaceAndTheSizeIsTheTextsLength() {
   Expect(std::string_view(bytes).substr(0, decoded.size) == "x\ny\nz");
 }
 
-void TestMultiByteCharactersAndControlsReadAsTheyAre() {
+void TestMultiByteCharactersReadAsTheyAre() {
   for (const char *const good :
        {"\xC2\x80", "\xF4\x8F\xBF\xBF", "\xC3\xA9", "\xE2\x82\xAC"}) {
     Expect(Read(std::string("a") + good + "z").content ==
            std::string("a") + good + "z");
   }
+}
+
+void TestControlsOtherThanNulReadAsTheyAre() {
   Expect(Read("a\tb\x01\x7F\xC2\x85\x0B").content ==
          "a\tb\x01\x7F\xC2\x85\x0B");
 }
@@ -176,7 +178,8 @@ int main() {
   TestACrBeforeACrLfIsItsOwnBreak();
   TestACrAtTheEndIsABreak();
   TestItReadsInPlaceAndTheSizeIsTheTextsLength();
-  TestMultiByteCharactersAndControlsReadAsTheyAre();
+  TestMultiByteCharactersReadAsTheyAre();
+  TestControlsOtherThanNulReadAsTheyAre();
   TestEachEndingHasItsName();
   TestLfEncodesAsItself();
   TestCrLfEncodesEachLfAsCrLf();

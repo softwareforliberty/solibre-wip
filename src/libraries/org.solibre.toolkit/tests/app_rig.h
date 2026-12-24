@@ -147,6 +147,23 @@ bool SaidContaining(const Rig &rig, const std::string &text) {
   });
 }
 
+/// The text the app last set on each text node it added to `window`, in node
+/// order.
+template <typename Rig>
+std::vector<std::string> TextsShownIn(const Rig &rig, std::uint32_t window) {
+  std::vector<std::string> texts;
+  for (const std::uint32_t node : NodesOf(rig, app::NodeKind::kText, window)) {
+    std::string text;
+    for (const auto &set : Sent<app::SetText>(rig)) {
+      if (set.node == node) {
+        text = set.text;
+      }
+    }
+    texts.push_back(text);
+  }
+  return texts;
+}
+
 /// The box of the cell `row`, `column` of the first grid of `window`, laid
 /// out at `size`, in units from the window's content box.
 template <typename Rig>
