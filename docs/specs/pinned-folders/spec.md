@@ -297,6 +297,9 @@ bundle's docs) and the later file-chooser library.
   Each Save and Open window shows
   `Pinned()` when it opens and its sidebar follows each change while it is
   open.
+  Now: adoption R1, R2: Spreadsheet and the demo do the same, with leads
+  `spreadsheet: ` and `demo: ` and their own `cannot watch the
+  pinned-places config` lines.
 - **R40:** The config service lets `pinned-places`' uid use only the app
   id `org.solibre.pinned-places`, which becomes a reserved app id
   (config-service R76), refused `not-permitted` to `app`. Its connections
@@ -306,6 +309,9 @@ bundle's docs) and the later file-chooser library.
   their tests and Files' `sidebar` config are deleted. When the run ends,
   every config library open in `src/` outside the config bundle names its
   own bundle's app id. Spreadsheet's windows still show no pinned folders.
+  Now: adoption R1, R2: Spreadsheet's and the demo's windows show the
+  pinned folders, as R39 says; each links the client library as Text
+  Editor does.
 
 ### Rules, docs and other specs
 
@@ -588,3 +594,4 @@ None.
 | 2026-12-21 | R47 | Scene-workers' Schema files, Q4 and R2 gain `Now:` lines | design-1 project-docs-reviewer 1: the design adds the schema's `namespace` and moves the codec types to the service kit |
 | 2026-12-22 | R36, R39, R42, R43 | `Now: file-libraries` lines: the adapter is the bundle's `file_chooser/pinned_places_store.h`, a second public header apps may include; the docs cover it | file-libraries R11, build batch 3. |
 | 2026-12-24 | R42 | A `Now: adoption R3` line: Spreadsheet and the demo are held by the same rules and may include the adapter header from `main.cc` alone | adoption R3, build batch 1, entry 1. |
+| 2026-12-24 | R39, R41 | `Now: adoption R1, R2` lines: Spreadsheet and the demo open a Pins client with leads `spreadsheet: ` and `demo: ` and their windows show the pinned folders | adoption R1, R2, build batch 3, entries 1 and 2. |

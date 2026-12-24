@@ -2,7 +2,9 @@
 #include <solibre/file-operations/ports.h>
 
 // jscpd:ignore-start (a source names the headers it uses, as its header does)
+#include <array>
 #include <memory>
+#include <optional>
 #include <string>
 
 #include <solibre/toolkit/application.h>
@@ -12,6 +14,8 @@
 #include <solibre/toolkit/run.h>
 
 #include <solibre/file-chooser/folder_chooser.h>
+#include <solibre/file-chooser/pins_port.h>
+#include "config_watch.h"
 #include "sheet_document.h"
 // jscpd:ignore-end
 
@@ -35,21 +39,36 @@ toolkit::DocumentOptions SpreadsheetOptions() {
 
 }  // namespace
 
+// jscpd:ignore-start (a definition repeats its declaration, and the document
+// apps' runs make the same chooser and watch, as Text Editor's does)
 int RunSpreadsheet(toolkit::Application &application,
                    toolkit::DocumentFiles &files,
                    fileoperations::FolderSource &folders,
+                   filechooser::PinStore &pins,
+                   const config::WatchedConfig &pinned_places,
                    const std::string &home, toolkit::MemoryPort &memory,
                    const toolkit::Say &say) {
-  filechooser::FolderChooser choosers(application, folders, home);
+  // Each Save or Open window reads the pins when it opens, and follows a change
+  // while it is open (pinned-folders R39).
+  filechooser::FolderChooser choosers(application, folders, home, &pins);
   toolkit::DocumentController controller(
       application, files, choosers,
       [&application, &memory] {
         return std::make_unique<SheetDocument>(application, memory);
       },
       SpreadsheetOptions());
+  // Made once the display is connected, in `start`, and gone when the run ends.
+  std::optional<config::ConfigWatches<toolkit::Application>> watches;
   return toolkit::RunApplication(
       application, "spreadsheet",
-      [&controller] { return controller.Start().has_value(); }, say);
+      [&] {
+        watches.emplace(application, "spreadsheet",
+                        std::array<config::WatchedConfig, 1>{pinned_places},
+                        say);
+        return controller.Start().has_value();
+      },
+      say);
 }
+// jscpd:ignore-end
 
 }  // namespace solibre::spreadsheet

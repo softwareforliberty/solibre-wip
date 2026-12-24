@@ -82,7 +82,8 @@ pins.AwaitSynced(std::chrono::steady_clock::now() + std::chrono::seconds(1));
 
 The wait blocks on the client's descriptor alone, and a signal does not end it
 early. Begun synced, or past its deadline, it dispatches once and returns. An app
-that only reads the list, such as Text Editor, runs no wait: its windows read
+that only reads the list, such as Text Editor, Spreadsheet or the demo, runs no
+wait: its windows read
 `Pinned()` when they open and follow the listener afterward.
 
 ## Follow a rename and a move to the Trash

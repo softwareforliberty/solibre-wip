@@ -6,8 +6,9 @@ app that uses them. For the calls themselves see the [reference](reference.md).
 ## Why a service owns the pins
 
 The pinned folders are shared. Files shows them in every window's sidebar, and
-Text Editor shows them in its Save and Open windows. Before this service they
-were kept in Files' own `sidebar` config, and Text Editor read that config,
+Text Editor, Spreadsheet and the toolkit demo show them in their Save and Open
+windows. Before this service they were kept in Files' own `sidebar` config, and
+Text Editor read that config,
 which worked only because the config service lets any app open any app id's
 configs.
 

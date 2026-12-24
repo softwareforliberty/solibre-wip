@@ -4993,13 +4993,15 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
         $(FILE_CHOOSER_BUNDLE) $(LIBCXX_BUNDLE)
     SPREADSHEET_SOURCES  := $(wildcard $(SPREADSHEET_SRC_DIR)/*.cc \
         $(SPREADSHEET_SRC_DIR)/core/*.cc $(SPREADSHEET_SRC_DIR)/sys/*.cc)
-    # Spreadsheet shows no pins (pinned-folders R41), so it links no client
-    # library.
+    # Spreadsheet shows the pinned folders (pinned-folders R41, adoption R1), so
+    # it links the pinned-places client library, as Text Editor does.
     SPREADSHEET_OBJECTS  := $(patsubst $(SPREADSHEET_SRC_DIR)/%.cc,$(SPREADSHEET_WORK)/%.key,\
         $(SPREADSHEET_SOURCES))
     SPREADSHEET_CXXFLAGS := -I$(SPREADSHEET_SRC_DIR) \
         -I$(TOOLKIT_SRC_DIR)/include \
-        $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) -I$(OBJ)/include
+        $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) \
+        -I$(CONFIG_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) \
+        -I$(PINNED_PLACES_SRC_DIR) -I$(OBJ)/include
     SPREADSHEET_FLAGS_FILE := $(OBJ)/spreadsheet-flags
     SPREADSHEET_LINK_LIBS ?= -nostdlib++ -lc++
 
@@ -5021,11 +5023,11 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     SPREADSHEET_KEY := $(call stamped,spreadsheet).key
     SPREADSHEET_PROGRAM := $(SPREADSHEET_WORK)/spreadsheet
 
-    $(call stamped,spreadsheet).key: $(SPREADSHEET_OBJECTS) $(DIGESTS)/toolkit \
+    $(call stamped,spreadsheet).key: $(SPREADSHEET_OBJECTS) $(PINNED_PLACES_KEY) $(KIT_KEY) $(DIGESTS)/toolkit \
         $(DIGESTS)/file-operations $(DIGESTS)/file-chooser $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(SPREADSHEET_PROGRAM))
 	$(call program_link,$@,$(SPREADSHEET_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
 		$(DIGESTS)/file-operations $(DIGESTS)/file-chooser $(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
-		$(call library_ldflags,$(SPREADSHEET_LINKS)) $(SPREADSHEET_OBJECTS) $(TOOLKIT_FILE) \
+		$(call library_ldflags,$(SPREADSHEET_LINKS)) $(SPREADSHEET_OBJECTS) $(PINNED_PLACES_LIB) $(KIT_LIB) $(TOOLKIT_FILE) \
 		$(FILE_CHOOSER_FILE) $(FILE_OPERATIONS_FILE) $(SPREADSHEET_LINK_LIBS)
 
     $(call stamped,spreadsheet): $(SPREADSHEET_KEY) $(call missing,$(SPREADSHEET_FILE))

@@ -44,4 +44,6 @@ Super+Z (or `Edit`, `Undo Count`) counts back.
 ## Try the ready-made Open and Save windows
 
 On `Windows & dialogs`, `Open…` and `Save…` show the file chooser library's
-windows, the same ones Text Editor uses; the captions give the answer.
+windows, the same ones Text Editor uses; the captions give the answer. Their
+sidebar lists the pinned folders, and pins or unpins you make in Files show in
+an open window.

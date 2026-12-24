@@ -40,13 +40,16 @@ struct SheetRig : solibre::filechooser::testing::ChooserAppRig {
   // arguments, so the two starters read alike)
   std::function<int(const solibre::toolkit::Say &)> Starter() {
     return [this](const solibre::toolkit::Say &say) {
-      return RunSpreadsheet(joined.application, files, folders,
-                            solibre::filechooser::testing::kHome, *memory_,
-                            say);
+      // No pinned folder, and no config to watch (descriptor -1).
+      return RunSpreadsheet(
+          joined.application, files, folders, pins_,
+          {.name = "pinned-places", .descriptor = -1, .dispatch = {}},
+          solibre::filechooser::testing::kHome, *memory_, say);
     };
   }
   // jscpd:ignore-end
 
+  solibre::filechooser::testing::FakePins pins_;
   toolkit::MemoryPort *memory_;
 };
 

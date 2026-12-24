@@ -371,6 +371,9 @@ pinned-folders are the specs in `docs/specs/<name>/spec.md`.
   linker, and the file-operations library's too if the demo links it, so
   the demo's File chooser section shows the ready-made Open and Save
   windows (file-libraries R14).
+  Now: adoption R2: those windows also show the pinned folders and follow
+  their changes while open, from a Pins client with lead `demo: `
+  (pinned-folders R39).
 - **R42:** Native tests cover R1 to R38, R47 and R48 against the toolkit's fake worker,
   the worker's scene tests and the core's tests: each refusal, each key of
   R4, R15, R16, R23 and R24, each mode change of R21 at both thresholds, and R7's
@@ -641,3 +644,4 @@ None.
 | 2026-12-23 | R38 | The windows also change their focus color, as Stock widgets says | Build 6.5: the spike's R38 said it, and the rebuild's had lost it |
 | 2026-12-23 | R10 | Replacing the split view's content (`SetContent`) also gives `kNotPermitted` while a stack sidebar is attached, as it holds the page stack the sidebar watches | Fix round 1 (bug-reviewer 2): the replaced stack was freed under the sidebar |
 | 2026-12-24 | Reference cases, R32 | The `tooltip` case is the toolkit's own 320 × 160 window, not the Controls page; the select is named by a `Sidebar mode` caption above it | Fix round 1 (spec-reviewer 1, 2): R48 is checked by a native test, and the case drew a synthetic window |
+| 2026-12-24 | R41 | A `Now: adoption R2` line: the demo's Save and Open windows show the pinned folders and follow their changes | adoption R2, build batch 3, entry 2. |

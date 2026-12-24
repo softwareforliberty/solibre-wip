@@ -5,10 +5,10 @@ diff --git a/src/applications/org.solibre.spreadsheet/main.cc b/src/applications
 index 1111111..2222222 100644
 --- a/src/applications/org.solibre.spreadsheet/main.cc
 +++ b/src/applications/org.solibre.spreadsheet/main.cc
-@@ -9,6 +9,7 @@
- #include <solibre/toolkit/run.h>
+@@ -10,6 +10,7 @@
 
  #include <solibre/file-operations/system.h>
+ #include "file_chooser/pinned_places_store.h"
 +#include "sys/engine.h"
  #include "run_spreadsheet.h"
  // jscpd:ignore-end

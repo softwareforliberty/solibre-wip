@@ -1,26 +1,46 @@
-// Covers: spreadsheet R25, Messages (Spreadsheet's lines)
+// Covers: spreadsheet R25, Messages (Spreadsheet's lines); adoption R1
 //
 // Spreadsheet's whole run over a fake platform: the line each failure says, the
-// window it opens, and the status, as Text Editor's run is tested.
+// window it opens, the pinned folders its Save and Open windows show, and the
+// status, as Text Editor's run is tested.
 #include "run_spreadsheet.h"
 
 // jscpd:ignore-start (each test names the symbols it uses)
+#include <algorithm>
+#include <cstdint>
 #include <string>
+#include <vector>
 
 #include "../../../../../tests/support/check.h"
+#include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../../tests/support/cxx/pipe.h"
 #include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
+#include "config_watch.h"
+#include "fake_document_files.h"
+#include "fake_platform.h"
+#include "harness.h"
+#include "protocol/app.h"
 #include "run_cases.h"
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/memory.h>
-
-#include "fake_document_files.h"
+// jscpd:ignore-end
 
 namespace {
 
+// jscpd:ignore-start (the document apps' run tests read alike: each drives the
+// same fake platform through its own run, as Text Editor's does)
+namespace app = solibre::display::protocol::app;
+
+using solibre::config::WatchedConfig;
+using solibre::display::protocol::app::CreateWindow;
+using solibre::display::protocol::app::SetText;
 using solibre::filechooser::testing::FakeFolders;
+using solibre::filechooser::testing::FakePins;
 using solibre::filechooser::testing::kHome;
 using solibre::spreadsheet::RunSpreadsheet;
+using solibre::testing::Expect;
+using solibre::testing::Pipe;
 using solibre::toolkit::Application;
 using solibre::toolkit::HeapMemory;
 using solibre::toolkit::testing::
@@ -29,17 +49,33 @@ using solibre::toolkit::testing::ExpectSaysWhenItCannotMakeTheWindow;
 using solibre::toolkit::testing::ExpectSaysWhenThereIsNoDisplay;
 using solibre::toolkit::testing::ExpectSaysWhyTheConnectionFailed;
 using solibre::toolkit::testing::FakeFiles;
+using solibre::toolkit::testing::FakePlatform;
+using solibre::toolkit::testing::Handshake;
+using solibre::toolkit::testing::Harness;
+using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::RunOutcome;
-// jscpd:ignore-end
+using solibre::toolkit::testing::SentOf;
 
-RunOutcome RunTheSheet(Application &application) {
+RunOutcome RunTheSheetOn(Application &application, FakePins &pins,
+                         const WatchedConfig &pinned_places) {
   FakeFiles files;
   FakeFolders folders;
   RunOutcome outcome;
-  outcome.status = RunSpreadsheet(
-      application, files, folders, kHome, HeapMemory(),
-      [&outcome](const std::string &line) { outcome.lines.push_back(line); });
+  outcome.status =
+      RunSpreadsheet(application, files, folders, pins, pinned_places, kHome,
+                     HeapMemory(), outcome.Sink());
   return outcome;
+}
+
+RunOutcome RunTheSheetWatching(Application &application,
+                               const WatchedConfig &pinned_places) {
+  FakePins pins;
+  return RunTheSheetOn(application, pins, pinned_places);
+}
+
+RunOutcome RunTheSheet(Application &application) {
+  return RunTheSheetWatching(
+      application, {.name = "pinned-places", .descriptor = -1, .dispatch = {}});
 }
 
 // Covers: spreadsheet R25, Messages: with no display to connect to
@@ -71,6 +107,80 @@ void TestItOpensAnUntitledWindowAndSaysNothingWhenTheConnectionEndsInOrder() {
                                                                  "Untitled");
 }
 
+// Covers: adoption R1, spreadsheet Messages, config R8, R10: a watch the loop
+// refuses is said as one line naming the `pinned-places` config, the app opens
+// its window and runs on, and nothing dispatches it.
+void TestItSaysWhenItCannotWatchThePinnedPlacesConfigAndRunsOn() {
+  Harness ended;
+  ended.Platform().script.push_back(Handshake());
+  // The loop refuses a descriptor that is watched already.
+  const Pipe taken;
+  auto held = ended.App().Watch(taken.Descriptor(), [] {});
+  Expect(held.has_value());
+  int dispatches = 0;
+
+  const RunOutcome outcome = RunTheSheetWatching(
+      ended.App(), {.name = "pinned-places",
+                    .descriptor = taken.Descriptor(),
+                    .dispatch = [&dispatches] { ++dispatches; }});
+
+  Expect(outcome.status == 1);
+  Expect(outcome.lines ==
+         std::vector<std::string>{
+             "spreadsheet: cannot watch the pinned-places config"});
+  Expect(SentOf<CreateWindow>(ended.Platform()).size() == 1);
+  Expect(dispatches == 0);
+}
+
+// The File menu's Open item, as the toolkit numbers the menus' items.
+constexpr std::uint32_t kOpenItem = 2;
+
+// Whether the application has sent a text that is `text`.
+bool SaidText(const FakePlatform &platform, const std::string &text) {
+  const auto sets = SentOf<SetText>(platform);
+  return std::ranges::any_of(
+      sets, [&text](const auto &set) { return set.text == text; });
+}
+
+// Covers: adoption R1, pinned-folders R39: Spreadsheet's Open window shows the
+// folders its pin store holds when it opens, and follows a change that comes
+// while it is up, which waits for nothing; a change that comes after the run
+// ends, as the store outlives it, reaches nothing of it.
+void TestItShowsThePinsInItsOpenWindowAndFollowsTheirChanges() {
+  Harness ended;
+  FakePins pins;
+  pins.paths = {kHome + "/reports"};
+  // Readable throughout: the loop dispatches it in each wait.
+  const Pipe ready;
+  ready.Put();
+  bool changed = false;
+  auto &platform = ended.Platform();
+  platform.script.push_back(Handshake());
+  platform.script.push_back(Messages(app::Picked{kOpenItem}));
+  platform.script.push_back(Messages());
+  platform.script.push_back(Messages());
+
+  const RunOutcome outcome = RunTheSheetOn(
+      ended.App(), pins,
+      {.name = "pinned-places",
+       .descriptor = ready.Descriptor(),
+       .dispatch = [&] {
+         // Once the Open window is up, the pins change under it.
+         if (!changed && SentOf<CreateWindow>(platform).size() == 2) {
+           changed = true;
+           pins.Change({kHome + "/projects"});
+         }
+       }});
+
+  Expect(outcome.status == 1);
+  Expect(changed);
+  Expect(pins.listeners.size() == 1);
+  Expect(SaidText(platform, "reports"));
+  Expect(SaidText(platform, "projects"));
+  pins.Change({kHome + "/other"});
+}
+// jscpd:ignore-end
+
 }  // namespace
 
 int main() {
@@ -78,5 +188,7 @@ int main() {
   TestItSaysWhenItCannotMakeTheWindow();
   TestItSaysWhyTheConnectionFailed();
   TestItOpensAnUntitledWindowAndSaysNothingWhenTheConnectionEndsInOrder();
+  TestItSaysWhenItCannotWatchThePinnedPlacesConfigAndRunsOn();
+  TestItShowsThePinsInItsOpenWindowAndFollowsTheirChanges();
   return check_status();
 }

@@ -68,3 +68,19 @@ References are `A1` to `Z1000`; a range is two of them joined by `:`.
 
 CSV as RFC 4180, with a CR LF at the end of each row. See the
 [explanation](explanation.md) for what it forgives when reading.
+
+The Save and Open windows show the pinned folders in their sidebar, and follow
+a change made in Files while they are open. They come from the pinned-places
+service, which Spreadsheet only reads.
+
+## Messages
+
+Each line goes to standard error, and Spreadsheet carries on after the last
+two.
+
+| Line | When |
+| --- | --- |
+| `spreadsheet: cannot connect to the display` | there is no display; exit 1 |
+| `spreadsheet: cannot make the window` | the display refuses the window; exit 1 |
+| `spreadsheet: cannot reach the pinned-places service; keeping the pinned folders in memory` | the service is down, said once; the windows show the folders pinned meanwhile |
+| `spreadsheet: cannot watch the pinned-places config` | the event loop refuses the watch; the windows read the pinned folders only when they open |

@@ -498,6 +498,9 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   Now: toolkit-parts R41, R61: Spreadsheet's and Text Editor's windows are
   one `files::FolderChooser`, so Spreadsheet's also show the path bar, and
   the Open window's list searches and pages by key as Text Editor's do.
+  Now: adoption R1: the windows also show the pinned folders and follow
+  their changes while open, from a Pins client with lead `spreadsheet: `
+  (pinned-folders R39).
 
 ### Theme
 
@@ -777,6 +780,12 @@ Accessibility roles gain `grid`.
 | spreadsheet | `spreadsheet: cannot connect to the display` | exit 1 |
 | spreadsheet | `spreadsheet: cannot make the window`, as text-editor's line | exit 1 |
 | spreadsheet | `spreadsheet: <cause>` (`Application::LastFailure()`) | exit 1, after `Run` |
+
+Now: adoption R1: two more lines. `spreadsheet: cannot reach the
+pinned-places service; keeping the pinned folders in memory` is said once
+in the app's life and it carries on (pinned-folders R32), and
+`spreadsheet: cannot watch the pinned-places config` is said when the loop
+refuses the watch, and it carries on (config R10).
 
 ### Edition layout
 
@@ -1068,3 +1077,4 @@ None.
 | 2026-12-22 | R46 | A `Now: toolkit-showcase R45` line: a focused field's border is the orange `focus` token; the `sheet-window` reference is retaken | toolkit-showcase R45 (build batch 1, entry 1.4) |
 | 2026-12-24 | Toolkit API | A `Now: adoption R11, R12` line: the document layer is format-neutral: `Chunks`, `kUnreadable`, `DocumentOptions::unreadable` and an untitled name of `Untitled` by default | adoption R11, R12, build batch 2, entry 1. |
 | 2026-12-24 | Alerts | A `Now: adoption R13` line: Not text is `kUnreadable`, worded by Spreadsheet's options; the text is unchanged | adoption R13, build batch 2, entry 1. |
+| 2026-12-24 | R53, Messages | `Now: adoption R1` lines: the Save and Open windows show the pinned folders, and two lines say the service or its config can't be reached | adoption R1, build batch 3, entry 1. |

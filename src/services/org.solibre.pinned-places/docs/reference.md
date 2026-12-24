@@ -33,7 +33,8 @@ signal handler.
 ## PinnedPlacesStore
 
 The client library's second public header, for the apps that show a sidebar
-through the file-chooser library: Files and Text Editor.
+through the file-chooser library: Files, Text Editor, Spreadsheet and the
+toolkit demo.
 
 ```cpp
 #include "file_chooser/pinned_places_store.h"   // namespace solibre::pinned_places

@@ -1331,6 +1331,13 @@ spreadsheet_allowed() {
         "${toolkit}" "${core}" "${harness}"
       printf '|"scene/grid_geometry\\.h")'
       ;;
+    # The run's test also drives the loop's watch with a pipe and reads what the
+    # app sent (adoption R1), as Text Editor's run test does.
+    */tests/*/test_run_spreadsheet.cc)
+      printf 'include[[:space:]]+(%s|%s|%s|%s|%s' "${std}" "${own}" \
+        "${toolkit}" "${core}" "${harness}"
+      printf '|"(\\.\\./)+tests/support/cxx/pipe\\.h"|"protocol/app\\.h")'
+      ;;
     */tests/*)
       printf 'include[[:space:]]+(%s|%s|%s|%s|%s)' "${std}" "${own}" \
         "${toolkit}" "${core}" "${harness}"

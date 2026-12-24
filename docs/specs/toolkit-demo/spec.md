@@ -1092,6 +1092,8 @@ pinned at the releases the table names. Each links only musl.
 | demo | `demo: cannot make the window` | exit 1 |
 | demo | `demo: <cause>` (`LastFailure`: `the display's version is not one the toolkit speaks`, `cannot receive: errno <n>`, `bad message: <problem>`, `cannot send: errno <n>`, `cannot encode a message: <problem>`) | exit 1, after `Run` |
 
+Now: adoption R2: two more lines. `demo: cannot reach the pinned-places service; keeping the pinned folders in memory` is said once in the app's life and it carries on (pinned-folders R32), and `demo: cannot watch the pinned-places config` is said when the loop refuses the watch, and it carries on (config R10).
+
 A problem that quotes text the app sent (a role, a font or a colour name, a field's text) writes that text's control and C1 bytes as gui-toolchain's `\xNN`, so no problem line holds a terminal escape.
 
 ### Component docs
@@ -1427,3 +1429,4 @@ None.
 | 2026-12-23 | Scene nodes | A `Now: toolkit-showcase R25` line: a checked item has a 16-unit check column holding the check mark | toolkit-showcase R25 (build batch 2, entry 2.7) |
 | 2026-12-23 | Accessibility roles | A `Now: toolkit-showcase` line: also the roles `checkbox`, `radio-group`, `radio`, `select`, `separator` and `heading`, and a tooltip is the accessible description | toolkit-showcase R22, R23, R47 (build batch 3, entry 3.3) |
 | 2026-12-24 | R23, R26, App interface, Demo window, Reference cases, Smoke test | `Now: toolkit-showcase` lines already in the spec without a row: a stack sidebar's search field takes no first focus (R31); the keys of R4 and R24 on the new widgets; `app` version 9 and its messages (Q2); the 900 × 640 demo window of the sidebar; the demo reference cases; the demo smoke rows | docs-reviewer rebuild-1, toolkit-showcase R31, R43, R44 |
+| 2026-12-24 | Messages | A `Now: adoption R2` line: two more lines, the pinned-places service unreachable and its config unwatchable, after which the demo carries on | adoption R2, build batch 3, entry 2. |

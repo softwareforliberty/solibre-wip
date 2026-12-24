@@ -9,15 +9,23 @@
 
 #include <solibre/file-operations/system.h>
 
+#include "file_chooser/pinned_places_store.h"
 #include "run_demo.h"
 
 int main() {
   solibre::toolkit::Application application;
-  // The folders its Save and Open windows list, below the home folder; the
-  // demo's windows show no pinned folder, so it has no pin store.
+  // The folders its Save and Open windows list, below the home folder.
   solibre::fileoperations::SysFolders folders;
+  // The pinned folders of the pinned-places service, which this app never waits
+  // for and only reads: the loop watches its descriptor.
+  solibre::pinned_places::PinnedPlacesStore pins =
+      solibre::pinned_places::PinnedPlacesStore::Open("demo: ");
   return solibre::demo::RunDemo(
-      application, folders, solibre::fileoperations::HomeFolder(),
+      application, folders, pins,
+      {.name = "pinned-places",
+       .descriptor = pins.EventFd(),
+       .dispatch = [&pins] { pins.Dispatch(); }},
+      solibre::fileoperations::HomeFolder(),
       [](std::chrono::seconds time) { std::this_thread::sleep_for(time); },
       solibre::toolkit::SayOnStandardError);
 }

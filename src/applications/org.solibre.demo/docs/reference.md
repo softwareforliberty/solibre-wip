@@ -27,6 +27,13 @@ child row for each section of the page, which scrolls the page to it:
 A footer row, `About`, opens the About window. Each section's caption shows
 what the widget last did, such as `Ticked: Apples, Pears` or `Size: Medium`.
 
+The File chooser section's windows show the pinned folders, read from the
+pinned-places service, and follow a change while open. The demo says one line
+on standard error, `demo: cannot reach the pinned-places service; keeping the
+pinned folders in memory` once if the service is down, and `demo: cannot watch
+the pinned-places config` if the event loop refuses the watch; it carries on
+after either.
+
 A `Show` button whose window is open raises that window instead of making
 another. `Count` registers an undo step `Count`, and the fields of the page
 join the window's undo stack; the app's `Edit` menu holds the ready-made `Undo`

@@ -171,6 +171,8 @@ the file portal.
   Files and Text Editor from one place, no app including another app's
   file; Text Editor's pins behave as pinned-folders R39 says, and
   Spreadsheet still shows none (pinned-folders R41).
+  Now: adoption R1, R2: Spreadsheet and the demo use the same adapter from
+  their `main.cc`, and show the pinned folders as Text Editor does.
 - **R12:** No app and neither library names an icons folder, a bundle
   folder or an icon file to draw a kind icon: the file-chooser library maps
   each entry kind and place to a stock icon (R31), and Files', Text
@@ -430,3 +432,4 @@ None.
 | 2026-12-24 | R14 | A `Now: toolkit-showcase R41` line already in the spec without a row: both libraries' linkers also name the demo | docs-reviewer rebuild-1, toolkit-showcase R41 |
 | 2026-12-24 | R5 | A `Now: adoption R5` line: the windows use the toolkit's card layout | adoption R5, build batch 1, entry 4. |
 | 2026-12-24 | R6 | A `Now: adoption R4` line: the navigation keys take the toolkit's `Modifiers`, `HeldKeys` is gone | adoption R4, build batch 1, entry 2. |
+| 2026-12-24 | R11 | A `Now: adoption R1, R2` line: Spreadsheet and the demo use the adapter from their `main.cc` and show the pinned folders | adoption R1, R2, build batch 3, entries 1 and 2. |

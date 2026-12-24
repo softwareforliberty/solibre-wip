@@ -18,9 +18,12 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../../tests/support/cxx/pipe.h"
+#include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.file-operations/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/api/harness.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/fake_platform.h"
+#include "config_watch.h"
 #include "core/pages.h"
 #include "demo_probes.h"
 #include "demo_window.h"
@@ -37,13 +40,16 @@
 namespace {
 
 namespace app = solibre::display::protocol::app;
+using solibre::config::WatchedConfig;
 using solibre::demo::DemoWindow;
 using solibre::demo::RunDemo;
 using solibre::demo::testing::ButtonWith;
 using solibre::demo::testing::DemoHarness;
 using solibre::demo::testing::FakeChoosers;
 using solibre::demo::testing::RowNode;
+using solibre::filechooser::testing::FakePins;
 using solibre::testing::Expect;
+using solibre::testing::Pipe;
 using solibre::toolkit::Application;
 using solibre::toolkit::Error;
 using solibre::toolkit::SidebarMode;
@@ -624,14 +630,27 @@ struct Outcome {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
-Outcome RunTheDemo(Application &application) {
+Outcome RunTheDemoOn(Application &application, FakePins &pins,
+                     const WatchedConfig &pinned_places) {
   solibre::fileoperations::fakes::FileSystem files;
   solibre::fileoperations::fakes::FolderSource folders(files);
   Outcome outcome;
   outcome.status = RunDemo(
-      application, folders, "/home/me", [](seconds) {},
+      application, folders, pins, pinned_places, "/home/me", [](seconds) {},
       [&outcome](const std::string &line) { outcome.lines.push_back(line); });
   return outcome;
+}
+
+// A run that watches no config: the descriptor is -1.
+Outcome RunTheDemoWatching(Application &application,
+                           const WatchedConfig &pinned_places) {
+  FakePins pins;
+  return RunTheDemoOn(application, pins, pinned_places);
+}
+
+Outcome RunTheDemo(Application &application) {
+  return RunTheDemoWatching(
+      application, {.name = "pinned-places", .descriptor = -1, .dispatch = {}});
 }
 
 // Covers: toolkit-demo R57, R58: with no display to
@@ -688,6 +707,101 @@ void TestTheDemoSaysNothingWhenTheConnectionEndsInOrder() {
   Expect(outcome.status == 1);
   Expect(outcome.lines.empty());
 }
+
+// jscpd:ignore-start (the document apps' run tests read alike: each drives the
+// same fake platform through its own run)
+// Covers: adoption R2, toolkit-demo Messages, config R8, R10: a watch the loop
+// refuses is said as one line naming the `pinned-places` config, the demo opens
+// its window and runs on, and nothing dispatches it.
+void TestTheDemoSaysWhenItCannotWatchThePinnedPlacesConfigAndRunsOn() {
+  DemoHarness harness;
+  // The loop refuses a descriptor that is watched already.
+  const Pipe taken;
+  auto held = harness.App().Watch(taken.Descriptor(), [] {});
+  Expect(held.has_value());
+  int dispatches = 0;
+
+  const Outcome outcome = RunTheDemoWatching(
+      harness.App(), {.name = "pinned-places",
+                      .descriptor = taken.Descriptor(),
+                      .dispatch = [&dispatches] { ++dispatches; }});
+
+  Expect(outcome.status == 1);
+  Expect(outcome.lines ==
+         std::vector<std::string>{"demo: cannot watch the pinned-places "
+                                  "config"});
+  Expect(SentOf<app::CreateWindow>(harness.Platform()).size() == 1);
+  Expect(dispatches == 0);
+}
+// jscpd:ignore-end
+
+// The node of the sidebar row of the Windows & dialogs page, and of the Open
+// button of its File chooser section once that page is shown, which a run
+// with the same pages gives again.
+struct OpenIds {
+  std::uint32_t row = 0;
+  std::uint32_t open = 0;
+};
+
+OpenIds IdsOfTheOpenButton() {
+  const Ids ids = IdsOfTheDemo();
+  Demo demo;
+  Expect(demo.harness.Run({Wide(ids)}) == 1);
+  OpenIds found;
+  found.row = RowNode(demo.harness.Platform(), "Windows & dialogs");
+  Demo shown;
+  Expect(shown.harness.Run({Wide(ids), Messages(ClickOn(found.row))}) == 1);
+  found.open = ButtonWith(shown.harness.Platform(), "Open\xE2\x80\xA6");
+  Expect(found.row != 0 && found.open != 0);
+  return found;
+}
+
+// Whether the application has sent a text that is `text`.
+bool SaidText(const FakePlatform &platform, const std::string &text) {
+  const auto sets = SentOf<app::SetText>(platform);
+  return std::ranges::any_of(
+      sets, [&text](const auto &set) { return set.text == text; });
+}
+
+// Covers: adoption R2, toolkit-showcase R41: the demo's Open window shows the
+// folders its pin store holds when it opens, and follows a change that comes
+// while it is up; a change that comes after the run ends, as the store outlives
+// it, reaches nothing of it.
+// jscpd:ignore-start (as the watch test above)
+void TestTheDemoShowsThePinsInItsOpenWindowAndFollowsTheirChanges() {
+  const Ids ids = IdsOfTheDemo();
+  const OpenIds found = IdsOfTheOpenButton();
+  DemoHarness harness;
+  FakePins pins;
+  pins.paths = {"/home/me/reports"};
+  // Readable throughout: the loop dispatches it in each wait.
+  const Pipe ready;
+  ready.Put();
+  bool changed = false;
+  auto &platform = harness.Platform();
+  harness.Script({Wide(ids), Messages(ClickOn(found.row)),
+                  Messages(ClickOn(found.open)), Messages(), Messages()});
+
+  const Outcome outcome = RunTheDemoOn(
+      harness.App(), pins,
+      {.name = "pinned-places",
+       .descriptor = ready.Descriptor(),
+       .dispatch = [&] {
+         // Once the Open window is up, the pins change under it.
+         if (!changed && SentOf<app::CreateWindow>(platform).size() == 2) {
+           changed = true;
+           pins.Change({"/home/me/projects"});
+         }
+       }});
+
+  Expect(outcome.status == 1);
+  Expect(changed);
+  Expect(pins.listeners.size() == 1);
+  Expect(SaidText(platform, "reports"));
+  Expect(SaidText(platform, "projects"));
+  pins.Change({"/home/me/other"});
+}
+// jscpd:ignore-end
 
 // Runs the demo over the handshake and then `later`, and expects it to end
 // with the status 1 and say nothing.
@@ -773,6 +887,8 @@ int main() {
   TestTheDemoSaysWhenItCannotMakeTheWindow();
   TestTheDemoSaysWhyTheConnectionFailed();
   TestTheDemoSaysNothingWhenTheConnectionEndsInOrder();
+  TestTheDemoSaysWhenItCannotWatchThePinnedPlacesConfigAndRunsOn();
+  TestTheDemoShowsThePinsInItsOpenWindowAndFollowsTheirChanges();
   TestClosingTheDemoWindowDoesNotExitItAndSaysNothing();
   TestReopenOpensTheWindowAgainInItsInitialState();
   TestReopenWithNoRoomForAWindowSaysNothing();

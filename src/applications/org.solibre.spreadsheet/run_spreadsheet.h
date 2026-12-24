@@ -14,25 +14,32 @@
 #include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/run.h>
 
+#include <solibre/file-chooser/pins_port.h>
 #include <solibre/file-operations/ports.h>
+#include "config_watch.h"
 // jscpd:ignore-end
 
 namespace solibre::spreadsheet {
 
+// jscpd:ignore-start (the document apps' runs take the same arguments)
 /// Connects `application` to the display (one that is connected already runs
 /// as it is), starts Spreadsheet's documents over `files` and `folders`,
-/// whose Save and Open windows show the folders below `home`, every sheet
-/// built in `memory`, and runs the loop. Each
-/// failure is one line to `say`: `spreadsheet: cannot connect to the display`,
-/// `spreadsheet: cannot make the window`, or, when `Run` gave a status other
-/// than 0 for a cause, `spreadsheet: <cause>`. The exit status is what `Run`
-/// gave, and 1 for each failure above.
-[[nodiscard]] int RunSpreadsheet(toolkit::Application &application,
-                                 toolkit::DocumentFiles &files,
-                                 fileoperations::FolderSource &folders,
-                                 const std::string &home,
-                                 toolkit::MemoryPort &memory,
-                                 const toolkit::Say &say);
+/// whose Save and Open windows show the folders below `home` and the pinned
+/// folders `pins` holds, which they follow while they are open, every sheet
+/// built in `memory`, watches the descriptor of `pinned_places`, the config
+/// `pins` reads, on the loop as soon as it is connected, and runs the loop
+/// (config R8, R10; pinned-folders R39; adoption R1). Each failure is one line
+/// to `say`: `spreadsheet: cannot connect to the display`, `spreadsheet:
+/// cannot make the window`, `spreadsheet: cannot watch the pinned-places
+/// config` for a refused watch, which leaves the app running, or, when `Run`
+/// gave a status other than 0 for a cause, `spreadsheet: <cause>`. The exit
+/// status is what `Run` gave, and 1 for each failure above.
+[[nodiscard]] int RunSpreadsheet(
+    toolkit::Application &application, toolkit::DocumentFiles &files,
+    fileoperations::FolderSource &folders, filechooser::PinStore &pins,
+    const config::WatchedConfig &pinned_places, const std::string &home,
+    toolkit::MemoryPort &memory, const toolkit::Say &say);
+// jscpd:ignore-end
 
 }  // namespace solibre::spreadsheet
 
