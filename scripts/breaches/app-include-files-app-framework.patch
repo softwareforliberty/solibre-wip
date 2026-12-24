@@ -1,0 +1,11 @@
+Rule: Files never names the app framework's headers
+Fails with: ==> the apps use only the public toolkit API failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/applications/org.solibre.files/app_undo.cc b/src/applications/org.solibre.files/app_undo.cc
+--- a/src/applications/org.solibre.files/app_undo.cc
++++ b/src/applications/org.solibre.files/app_undo.cc
+@@ -1,3 +1,4 @@
+ #include "app_undo.h"
++#include <solibre/app-framework/document.h>
+ #include <solibre/file-operations/operations.h>
+
