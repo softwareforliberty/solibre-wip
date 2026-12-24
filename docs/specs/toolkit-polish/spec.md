@@ -318,10 +318,10 @@ Finder's is.
   come as one call with the latest values. Before the first report the
   values are line 1, column 1, nothing selected and the line count of
   `Text()`. The units:
-  - **Column:** 1 plus the grapheme clusters before the caret on its line,
-    a tab counting one.
-  - **Selection length:** the grapheme clusters selected, each line break
-    counting one (a CR LF is one cluster).
+  - **Column:** 1 plus the code points before the caret on its line, a tab
+    counting one.
+  - **Selection length:** the code points selected, each line break
+    counting one (a CR LF counts one).
   - **Line count:** the number of line breaks plus 1, so a final line
     ending starts an empty last line that counts, and an empty text has 1
     line. The caret's line is never greater than the count.
@@ -438,7 +438,7 @@ widget share a line.
 | --- | --- |
 | `Widget` | `SetEnabled(bool)` (the own setting); whether it is enabled itself, and whether it is enabled in its window (R1 to R4) |
 | `Label` | `SetFor(Widget&)`, `ClearFor()` (R15) |
-| `StatusBar` | style short or full-width, an enum given to the constructor, short by default (R26); size small or large, an enum given to the constructor with the full-width style only, small by default (R45); `Add`, `Insert`, `Remove` and `Clear` as `Toolbar`'s, for a full-width bar (R30); the shown setting and whether it is on (R42); `SetText` and `SetEdgeLine` (R33), `ShowMessage` and `ClearMessage` as today |
+| `StatusBar` | a style value given to the constructor, short by default (R26): `StatusBarStyle::Short()`, or `StatusBarStyle::FullWidth(size)` with size small or large, an enum, small by default, so only the full-width style takes a size (R45); `Add`, `Insert`, `Remove` and `Clear` as `Toolbar`'s, for a full-width bar (R30); the shown setting and whether it is on (R42); `SetText` and `SetEdgeLine` (R33), `ShowMessage` and `ClearMessage` as today |
 | `TextArea` | the caret's line and column, the selection's length, the line count, and a handler for their changes (R44) |
 | `MenuItem` | `SetChecked(bool)`, `IsChecked()` (R46) |
 | `PopUpMenu<T>` | `SetChecked(index, checked)` as today, now making the item checkable (R47) |
@@ -552,3 +552,5 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-24 | R44 | Column and selection length count code points, not grapheme clusters; a tab and a CR LF still count one | design-1 project-docs-reviewer 1: a cluster count of a long line or a large selection, such as Super+A on 128 MiB, scans it, against text-editor R45; code points and Line breaks are summed in the rope's nodes, so each value costs the text's logarithm |
+| 2026-12-24 | Toolkit API (`StatusBar`) | The style is a `StatusBarStyle` value, `Short()` or `FullWidth(size)`, not two enums | design-1 architecture-reviewer 5: a short bar then can't be given a size |
