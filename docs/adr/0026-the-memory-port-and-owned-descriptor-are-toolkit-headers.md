@@ -1,5 +1,7 @@
 # 26. The memory port and the owned descriptor are toolkit headers
 
+Status: amended by 0036
+
 Amends 0020: its rule holds, with the shared port and containers in
 place of Spreadsheet's own.
 

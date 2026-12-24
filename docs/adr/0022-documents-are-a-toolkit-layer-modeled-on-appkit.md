@@ -1,6 +1,6 @@
 # 22. Documents are a toolkit layer modeled on AppKit's
 
-Status: amended by 0025 (the toolkit has an undo stack) and 0033 (a read is refused as unreadable, the app wording the alert)
+Status: superseded by 0034 (earlier amended by 0025, the toolkit has an undo stack, and 0033, a read is refused as unreadable, the app wording the alert)
 
 Every document app needs the same flow: the open documents, untitled
 names, a title that shows edits, the `File` menu, Save and Save As,

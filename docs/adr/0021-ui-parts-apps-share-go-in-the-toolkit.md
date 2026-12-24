@@ -1,5 +1,7 @@
 # 21. UI parts apps could share go in the toolkit
 
+Status: amended by 0035
+
 Text Editor built its Save and Open windows, alerts and document flow
 inside the app, and the next document app then needed them too. Any
 widget or UI behavior that more than one app could use goes in the

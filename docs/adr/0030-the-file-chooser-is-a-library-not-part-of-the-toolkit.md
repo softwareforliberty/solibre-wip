@@ -1,5 +1,7 @@
 # 30. The file chooser is a library, not part of the toolkit
 
+Status: amended by 0035
+
 ADR 0021 puts every UI part more than one app could use in the toolkit, and
 macOS's AppKit, Qt and SerenityOS's LibGUI all ship a file chooser as stock.
 Solibre's Save and Open windows are headed elsewhere: the file portal will

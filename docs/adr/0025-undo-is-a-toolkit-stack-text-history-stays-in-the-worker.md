@@ -1,5 +1,7 @@
 # 25. Undo is a toolkit stack; text history stays in the worker
 
+Status: superseded by 0034
+
 Amends 0022, whose toolkit had no undo stack.
 
 Every app wrote its own undo, and text undid itself in the scene worker

@@ -316,10 +316,23 @@ undoes when the stack asks; a text field's drop from the stack when it
 loses keyboard focus.
 _Avoid:_ text undo
 
+**Stand-in step:**
+An undo step standing in an undo stack for a step of a history kept
+outside it, a step of its own that its owner can drop by its key; a
+Typing step is one. The undo library's `StandIns`.
+_Avoid:_ external step, proxy step
+
 **Memory port:**
 What code allocates through when it must hear that memory ran out rather
-than abort, with the small containers over it that report the same.
+than abort, with the small containers over it that report the same; the
+memory library's `MemoryPort`.
 _Avoid:_ allocator (for the port), arena
+
+**Memory library:**
+`org.solibre.memory`, the header-only public library holding the memory
+port and its containers, under the toolkit and the undo library; it
+installs no shared object.
+_Avoid:_ base library, allocator library
 
 **In-memory Config:**
 The config library's Config when Open refused it:
