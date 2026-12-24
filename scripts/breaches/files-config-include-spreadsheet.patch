@@ -1,0 +1,10 @@
+Rule: only the runs and main.cc of Spreadsheet and the demo name the config library's loop watch helper
+Fails with: ==> only the config edges name the config library failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/applications/org.solibre.spreadsheet/breach.cc b/src/applications/org.solibre.spreadsheet/breach.cc
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/applications/org.solibre.spreadsheet/breach.cc
+@@ -0,0 +1 @@
++#include "config_watch.h"

@@ -22,7 +22,7 @@
 #            toolkit-public-include|toolkit-escape|app-include|node-kinds|
 #            toolkit-below|unique-fd-copies|app-modifiers|focus-color|
 #            window-kind-frame|cross-tests|
-#            files-config-include|files-kdl-include|
+#            files-config-include|files-kdl-include|card-layout-copies|
 #            no-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|
 #            vendor-folder-name|store-key-pure|docker-create|docker-call|
 #            docker-exec|shared-drop|instance-entry|
@@ -70,7 +70,7 @@ USAGE+=$'\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|'
 USAGE+=$'node-kinds|\n\ttoolkit-below|unique-fd-copies|app-modifiers|'
 USAGE+=$'focus-color|window-kind-frame|'
 USAGE+=$'cross-tests|'
-USAGE+=$'\n\tfiles-config-include|files-kdl-include|'
+USAGE+=$'\n\tfiles-config-include|files-kdl-include|card-layout-copies|'
 USAGE+=$'\n\tno-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|vendor-folder-name|store-key-pure'
 USAGE+=$'|\n\tdocker-create|docker-call|docker-exec|shared-drop|instance-entry|'
 USAGE+=$'rootfs-export|sandbox-privilege|docker-name|old-names|'
@@ -351,6 +351,10 @@ rule_regex() {
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"]'
       printf '([^>"]*/)?(config|internal|config_watch)\\.h[>"]'
       ;;
+    # No app copies the card layout (adoption R10): no source line of the
+    # apps, the desktop or the file-chooser library names the theme's
+    # card.padding, which the toolkit's SetCardContent reads for them.
+    card-layout-copies) printf 'card\\.padding' ;;
     # Only the record edge names the KDL parser (files-app R33).
     files-kdl-include)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"]'
@@ -689,7 +693,11 @@ rule_allowed() {
         */org.solibre.files/run_files.* | */org.solibre.files/main.cc | \
           */org.solibre.text-editor/run_text_editor.* | \
           */org.solibre.text-editor/main.cc | \
+          */org.solibre.spreadsheet/run_spreadsheet.* | \
+          */org.solibre.spreadsheet/main.cc | \
+          */org.solibre.demo/run_demo.* | */org.solibre.demo/main.cc | \
           */tests/*/test_run_files.cc | */tests/*/test_run_text_editor.cc | \
+          */tests/*/test_run_spreadsheet.cc | */tests/*/test_demo_window.cc | \
           */tests/*/test_config_watch.cc)
           printf 'include[[:space:]]+[<"]([^>"]*/)?config_watch\\.h[>"]'
           ;;
@@ -751,6 +759,8 @@ rule_allowed() {
       case "$2" in
         */org.solibre.file-chooser/*)
           printf '|<solibre/file-chooser/%s\\.h>' "${CHOOSER_CORE_HEADERS}"
+          # The one toolkit header its keys name (adoption R4).
+          printf '|<solibre/toolkit/modifiers\\.h>'
           ;;
         *) ;;
       esac
@@ -1238,8 +1248,10 @@ app_allowed() {
     */org.solibre.spreadsheet/*) spreadsheet_allowed "$1" ;;
     */tests/* | tests/*) printf 'include[[:space:]]+(<|")' ;;
     */org.solibre.files/core/*)
-      printf 'include[[:space:]]+(%s|%s|%s|%s)' "${std}" "${own}" \
+      printf 'include[[:space:]]+(%s|%s|%s|%s' "${std}" "${own}" \
         "${fo_pure}" "${fc_pure}"
+      # The one toolkit header its keys name (adoption R4).
+      printf '|<solibre/toolkit/modifiers\\.h>)'
       ;;
     */core/*) printf 'include[[:space:]]+(%s|%s)' "${std}" "${own}" ;;
     */org.solibre.files/sys/*)
@@ -1272,6 +1284,7 @@ app_allowed() {
         */demo_window.* | */pages/*) printf '|"pages/[^"/]*"' ;;
         */run_demo.*)
           printf '|<solibre/file-chooser/folder_chooser\\.h>'
+          printf '|<solibre/file-chooser/pins_port\\.h>'
           printf '|<solibre/file-operations/ports\\.h>'
           ;;
         *) ;;
@@ -1331,8 +1344,10 @@ spreadsheet_allowed() {
         "${toolkit}" "${core}" "${fo}" "${fc}"
       ;;
     */main.cc)
-      printf 'include[[:space:]]+(%s|%s|%s|%s|%s)' "${std}" "${own}" \
+      printf 'include[[:space:]]+(%s|%s|%s|%s|%s' "${std}" "${own}" \
         "${toolkit}" "${core}" "${fo}"
+      # The pinned-places client's adapter header (adoption R3).
+      printf '|"file_chooser/pinned_places_store\\.h")'
       ;;
     *)
       printf 'include[[:space:]]+(%s|%s|%s|%s)' "${std}" "${own}" "${toolkit}" \
@@ -1354,7 +1369,8 @@ app_denied() {
     *) denied+='|"([^"]*/)?files_(window|main)\.h"' ;;
   esac
   case "$1" in
-    */org.solibre.files/* | */org.solibre.text-editor/*)
+    */org.solibre.files/* | */org.solibre.text-editor/* | \
+      */org.solibre.spreadsheet/* | */org.solibre.demo/*)
       denied+="$(pinned_places_denied)"
       ;;
     *) ;;
@@ -1435,7 +1451,9 @@ library_public_allowed() {
       */include/solibre/file-chooser/browser.h | \
       */include/solibre/file-chooser/go_to.h | \
       */include/solibre/file-chooser/navigation_keys.h)
-      printf 'include[[:space:]]+(%s|%s|%s)' "${std}" "${operations}" "${core}"
+      # navigation_keys.h also names the toolkit's modifiers (adoption R4).
+      printf 'include[[:space:]]+(%s|%s|%s' "${std}" "${operations}" "${core}"
+      printf '|<solibre/toolkit/modifiers\\.h>)'
       ;;
     *)
       printf 'include[[:space:]]+(%s|%s|<solibre/toolkit/[^>]*>' "${std}" \

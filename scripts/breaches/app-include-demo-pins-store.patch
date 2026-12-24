@@ -1,0 +1,10 @@
+Rule: the demo reaches the pinned-places bundle only from its main.cc
+Fails with: ==> the apps use only the public toolkit API failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/applications/org.solibre.demo/breach.cc b/src/applications/org.solibre.demo/breach.cc
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/applications/org.solibre.demo/breach.cc
+@@ -0,0 +1 @@
++#include "file_chooser/pinned_places_store.h"

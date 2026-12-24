@@ -318,6 +318,9 @@ bundle's docs) and the later file-chooser library.
   `file_chooser/pinned_places_store.h`, which Files and Text Editor may
   include and which names only the header, the vocabulary and the
   file-chooser library's port; an app names `pinned_places.h` nowhere.
+  Now: adoption R3: Spreadsheet and the demo are held by the same rules
+  and may include that header from their `main.cc` alone; two more
+  breach patches refuse the rest.
 - **R50:** A gate rule refuses a config library open, in any source
   outside the config bundle, whose app id is another bundle's, telling a
   config open's app id from other uses of a bundle id (such as the
@@ -584,3 +587,4 @@ None.
 | 2026-12-21 | R30 | A client with no descriptor works as R27 and R28 say and its wait runs to its deadline, instead of "as R32 says" | design-1 spec-reviewer-spec-3 1: R32 also reconnects, which such a client never does |
 | 2026-12-21 | R47 | Scene-workers' Schema files, Q4 and R2 gain `Now:` lines | design-1 project-docs-reviewer 1: the design adds the schema's `namespace` and moves the codec types to the service kit |
 | 2026-12-22 | R36, R39, R42, R43 | `Now: file-libraries` lines: the adapter is the bundle's `file_chooser/pinned_places_store.h`, a second public header apps may include; the docs cover it | file-libraries R11, build batch 3. |
+| 2026-12-24 | R42 | A `Now: adoption R3` line: Spreadsheet and the demo are held by the same rules and may include the adapter header from `main.cc` alone | adoption R3, build batch 1, entry 1. |

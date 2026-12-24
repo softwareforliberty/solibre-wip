@@ -534,15 +534,19 @@ check_rules() {
   mapfile -t files_app_files < <(source_files "${FILES_DIR}/*")
   mapfile -t text_editor_files < <(source_files "${TEXT_EDITOR_DIR}/*")
   mapfile -t system_settings_files < <(source_files "${SYSTEM_SETTINGS_DIR}/*")
-  # Files' and Text Editor's sources and tests, which only the two config edges
-  # and the loop watch helper's users may let name the config library, and
-  # only the record edge and its test the KDL parser (files-app R33).
-  files_config_files=("${files_app_files[@]}" "${text_editor_files[@]}")
+  mapfile -t spreadsheet_files < <(source_files "${SPREADSHEET_DIR}/*")
+  # The sources and tests of Files, Text Editor, Spreadsheet and the demo,
+  # which only the config edges and the loop watch helper's users may let name
+  # the config library, and only the record edge and its test the KDL parser
+  # (files-app R33, adoption R3).
+  files_config_files=("${files_app_files[@]}" "${text_editor_files[@]}"
+    "${spreadsheet_files[@]}" "${demo_files[@]}")
   mapfile -t -O "${#files_config_files[@]}" files_config_files < <(
     files "${FILES_DIR}/tests/*.cc" "${FILES_DIR}/tests/*.h" \
-      "${TEXT_EDITOR_DIR}/tests/*.cc" "${TEXT_EDITOR_DIR}/tests/*.h"
+      "${TEXT_EDITOR_DIR}/tests/*.cc" "${TEXT_EDITOR_DIR}/tests/*.h" \
+      "${SPREADSHEET_DIR}/tests/*.cc" "${SPREADSHEET_DIR}/tests/*.h" \
+      "${DEMO_DIR}/tests/*.cc" "${DEMO_DIR}/tests/*.h"
   )
-  mapfile -t spreadsheet_files < <(source_files "${SPREADSHEET_DIR}/*")
   # The two file libraries (file-libraries design, Boundary rules): every
   # source, each pure layer, the views and the entry-point headers, by
   # library.

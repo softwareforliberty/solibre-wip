@@ -1,0 +1,15 @@
+Rule: Spreadsheet's main.cc names the pinned-places bundle's adapter header and no other of its files
+Fails with: ==> the apps use only the public toolkit API failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/applications/org.solibre.spreadsheet/main.cc b/src/applications/org.solibre.spreadsheet/main.cc
+index 1111111..2222222 100644
+--- a/src/applications/org.solibre.spreadsheet/main.cc
++++ b/src/applications/org.solibre.spreadsheet/main.cc
+@@ -9,6 +9,7 @@
+ #include <solibre/toolkit/run.h>
+
+ #include <solibre/file-operations/system.h>
++#include "sys/engine.h"
+ #include "run_spreadsheet.h"
+ // jscpd:ignore-end
+
