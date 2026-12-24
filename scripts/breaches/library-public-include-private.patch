@@ -4,11 +4,10 @@ Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/libraries/org.solibre.file-chooser/include/solibre/file-chooser/folder_chooser.h b/src/libraries/org.solibre.file-chooser/include/solibre/file-chooser/folder_chooser.h
 --- a/src/libraries/org.solibre.file-chooser/include/solibre/file-chooser/folder_chooser.h
 +++ b/src/libraries/org.solibre.file-chooser/include/solibre/file-chooser/folder_chooser.h
-@@ -11,6 +11,7 @@
- #include <solibre/toolkit/file_chooser.h>
- 
+@@ -15,5 +15,6 @@
+ #include <solibre/file-chooser/chooser.h>
  #include <solibre/file-chooser/pins_port.h>
 +#include "views/messages.h"
  #include <solibre/file-operations/ports.h>
- 
+
  namespace solibre::filechooser {

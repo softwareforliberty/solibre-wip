@@ -19,7 +19,6 @@
 #include <solibre/toolkit/card_layout.h>
 #include <solibre/toolkit/column.h>
 #include <solibre/toolkit/container.h>
-#include <solibre/toolkit/file_chooser.h>
 #include <solibre/toolkit/label.h>
 #include <solibre/toolkit/modifiers.h>
 #include <solibre/toolkit/row.h>
@@ -30,6 +29,7 @@
 #include <solibre/toolkit/error.h>
 
 #include <solibre/file-chooser/browser.h>
+#include <solibre/file-chooser/chooser.h>
 #include <solibre/file-chooser/folder_chooser.h>
 #include <solibre/file-chooser/folder_view.h>
 #include <solibre/file-chooser/go_to.h>
@@ -62,12 +62,11 @@ bool SaveEnabled(const std::string &name) {
 
 // One Save or Open window: Files' list of the shown folder, with the name
 // field of a Save and the button that answers it.
-class ChooserWindow final : public toolkit::FileChooser,
-                            public OpenWindows::Window {
+class ChooserWindow final : public FileChooser, public OpenWindows::Window {
  public:
   ChooserWindow(toolkit::Application &application,
                 fileoperations::FolderSource &source, std::string home,
-                toolkit::ChooserAnswers &answers, PinStore *pins,
+                ChooserAnswers &answers, PinStore *pins,
                 std::shared_ptr<OpenWindows> open)
       : application_(&application),
         answers_(&answers),
@@ -349,8 +348,7 @@ class ChooserWindow final : public toolkit::FileChooser,
   void Press() {
     if (save_) {
       if (field_ != nullptr && SaveEnabled(field_->Text())) {
-        Finish(std::nullopt,
-               toolkit::SaveTarget{browser_.Path(), field_->Text()});
+        Finish(std::nullopt, SaveTarget{browser_.Path(), field_->Text()});
       }
       return;
     }
@@ -363,7 +361,7 @@ class ChooserWindow final : public toolkit::FileChooser,
   // R41): the path or the target chosen, or none. A second call, and a call
   // with no window, answer nothing more.
   void Finish(std::optional<std::string> opened,
-              std::optional<toolkit::SaveTarget> saved) {
+              std::optional<SaveTarget> saved) {
     if (window_ == nullptr) {
       return;
     }
@@ -383,7 +381,7 @@ class ChooserWindow final : public toolkit::FileChooser,
   }
 
   toolkit::Application *application_;
-  toolkit::ChooserAnswers *answers_;
+  ChooserAnswers *answers_;
   PinStore *pins_;
   std::shared_ptr<OpenWindows> open_;
   std::string home_;
@@ -404,9 +402,9 @@ class ChooserWindow final : public toolkit::FileChooser,
 
 }  // namespace
 
-std::unique_ptr<toolkit::FileChooser> MakeChooserWindow(
+std::unique_ptr<FileChooser> MakeChooserWindow(
     toolkit::Application &application, fileoperations::FolderSource &source,
-    std::string home, toolkit::ChooserAnswers &answers, PinStore *pins,
+    std::string home, ChooserAnswers &answers, PinStore *pins,
     std::shared_ptr<OpenWindows> open) {
   return std::make_unique<ChooserWindow>(application, source, std::move(home),
                                          answers, pins, std::move(open));

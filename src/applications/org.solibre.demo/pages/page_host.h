@@ -11,7 +11,6 @@
 #include <vector>
 
 #include <solibre/toolkit/application.h>
-#include <solibre/toolkit/file_chooser.h>
 #include <solibre/toolkit/pop_up_menu.h>
 #include <solibre/toolkit/stack_sidebar.h>
 #include <solibre/toolkit/window.h>

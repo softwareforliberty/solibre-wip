@@ -18,8 +18,10 @@ the Makefile never names a source of the library.
 
 ## 3. Make the chooser
 
-`FolderChooser` is the toolkit's `FileChoosers` over the folder list. It needs a
-connected application, a folder source and the home folder it never goes above.
+`FolderChooser` makes Save and Open windows over the folder list, as
+`FileChooser`s that tell a `ChooserAnswers`. It needs a connected application, a
+folder source, the home folder it never goes above and, optionally, the pinned
+folders as a `std::optional<std::reference_wrapper<PinStore>>`.
 
 ```cpp
 fileoperations::SysFolders folders;

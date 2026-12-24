@@ -46,7 +46,7 @@ int RunTextEditor(toolkit::Application &application,
   // jscpd:ignore-end
   // Each Save or Open window reads the pins when it opens, and follows a change
   // while it is open (pinned-folders R39).
-  filechooser::FolderChooser choosers(application, folders, home, &pins);
+  filechooser::FolderChooser choosers(application, folders, home, pins);
   toolkit::DocumentController controller(
       application, files, choosers,
       [&application, &memory] {

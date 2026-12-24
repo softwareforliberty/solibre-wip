@@ -10,11 +10,13 @@
 #include <utility>
 
 #include <solibre/toolkit/dialog.h>
-#include <solibre/toolkit/file_chooser.h>
 #include <solibre/toolkit/label.h>
 #include <solibre/toolkit/window.h>
 
+#include <solibre/file-chooser/chooser.h>
+
 #include "demo_result.h"
+#include "pages/chooser_maker.h"
 #include "pages/page_host.h"
 #include "pages/section.h"
 
@@ -22,11 +24,11 @@ namespace solibre::demo {
 
 /// The windows and dialogs the page's buttons open, and what each answers. A
 /// window or dialog that is open is raised, never opened a second time.
-class WindowOpener final : public toolkit::ChooserAnswers {
+class WindowOpener final : public filechooser::ChooserAnswers {
  public:
   /// An opener for `host`'s pages, whose file windows are made with
   /// `choosers`, which must outlive the application's loop.
-  WindowOpener(std::shared_ptr<PageHost> host, toolkit::FileChoosers &choosers)
+  WindowOpener(std::shared_ptr<PageHost> host, ChooserMaker &choosers)
       : host_(std::move(host)), choosers_(&choosers) {}
 
   /// Names the labels that show the answers: the dialog's, the open window's
@@ -52,7 +54,7 @@ class WindowOpener final : public toolkit::ChooserAnswers {
   void CloseChooser();
 
   void OpenAnswered(std::optional<std::string> path) override;
-  void SaveAnswered(std::optional<toolkit::SaveTarget> target) override;
+  void SaveAnswered(std::optional<filechooser::SaveTarget> target) override;
 
  private:
   // Shows the file window that saves or opens, unless one is open: then
@@ -60,7 +62,7 @@ class WindowOpener final : public toolkit::ChooserAnswers {
   void ShowChooser(bool saving);
 
   std::shared_ptr<PageHost> host_;
-  toolkit::FileChoosers *choosers_;
+  ChooserMaker *choosers_;
   toolkit::DialogHandle dialog_;
   toolkit::Window *inspector_ = nullptr;
   toolkit::Label *inspector_count_ = nullptr;
@@ -68,7 +70,7 @@ class WindowOpener final : public toolkit::ChooserAnswers {
   toolkit::Label *dialog_caption_ = nullptr;
   toolkit::Label *opened_ = nullptr;
   toolkit::Label *saved_ = nullptr;
-  std::unique_ptr<toolkit::FileChooser> chooser_;
+  std::unique_ptr<filechooser::FileChooser> chooser_;
 };
 
 /// The Windows & dialogs page: Inspector, Options window, Prompt dialog,
@@ -76,7 +78,7 @@ class WindowOpener final : public toolkit::ChooserAnswers {
 /// window's closing closes the file window.
 [[nodiscard]] Result<BuiltPage> BuildWindowsPage(
     const PageSpec &spec, const std::shared_ptr<PageHost> &host,
-    toolkit::FileChoosers &choosers);
+    ChooserMaker &choosers);
 
 }  // namespace solibre::demo
 

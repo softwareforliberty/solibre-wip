@@ -14,10 +14,11 @@
 #include <solibre/toolkit/container.h>
 #include <solibre/toolkit/dialog.h>
 #include <solibre/toolkit/error.h>
-#include <solibre/toolkit/file_chooser.h>
 #include <solibre/toolkit/label.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/window.h>
+
+#include <solibre/file-chooser/chooser.h>
 
 #include "core/demo_state.h"
 #include "core/pages.h"
@@ -175,7 +176,7 @@ void WindowOpener::OpenAnswered(std::optional<std::string> path) {
   }
 }
 
-void WindowOpener::SaveAnswered(std::optional<toolkit::SaveTarget> target) {
+void WindowOpener::SaveAnswered(std::optional<filechooser::SaveTarget> target) {
   chooser_.reset();
   if (host_->IsOpen() && saved_ != nullptr) {
     const std::string path =
@@ -279,7 +280,7 @@ Result<void> AddAboutSection(PageBuilder &page,
 
 Result<BuiltPage> BuildWindowsPage(const PageSpec &spec,
                                    const std::shared_ptr<PageHost> &host,
-                                   toolkit::FileChoosers &choosers) {
+                                   ChooserMaker &choosers) {
   auto page = PageBuilder::Make(spec);
   if (!page) {
     return std::unexpected(page.error());

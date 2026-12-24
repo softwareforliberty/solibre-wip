@@ -12,14 +12,36 @@
 #include <solibre/toolkit/run.h>
 #include <solibre/toolkit/undo_items.h>
 
+#include <solibre/file-chooser/chooser.h>
 #include <solibre/file-chooser/folder_chooser.h>
 #include <solibre/file-chooser/pins_port.h>
 #include <solibre/file-operations/ports.h>
 
 #include "config_watch.h"
 #include "demo_window.h"
+#include "pages/chooser_maker.h"
 
 namespace solibre::demo {
+
+namespace {
+
+// The demo's File chooser section, made over the file-chooser library's own
+// windows.
+class FolderChoosers final : public ChooserMaker {
+ public:
+  explicit FolderChoosers(filechooser::FolderChooser &choosers)
+      : choosers_(&choosers) {}
+
+  [[nodiscard]] std::unique_ptr<filechooser::FileChooser> Make(
+      filechooser::ChooserAnswers &answers) override {
+    return choosers_->Make(answers);
+  }
+
+ private:
+  filechooser::FolderChooser *choosers_;
+};
+
+}  // namespace
 
 void AddDemoMenus(toolkit::Application &application) {
   // The menus are the app's own, then `Edit`, once for every window.
@@ -36,7 +58,8 @@ int RunDemo(toolkit::Application &application,
   // jscpd:ignore-end
   // The Save and Open windows, which show the pinned folders and follow a
   // change while they are open (adoption R2).
-  filechooser::FolderChooser choosers(application, folders, home, &pins);
+  filechooser::FolderChooser folder_choosers(application, folders, home, pins);
+  FolderChoosers choosers(folder_choosers);
   // Each window the demo makes, which its callbacks use until the loop ends.
   std::vector<std::unique_ptr<DemoWindow>> windows;
   // Made once the display is connected, in `start`, and gone when the run ends.

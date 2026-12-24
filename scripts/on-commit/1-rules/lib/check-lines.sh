@@ -1315,9 +1315,14 @@ app_allowed() {
       printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*"|%s' "${std}" \
         "${own}" "${toolkit}" "${undo}"
       case "$1" in
-        */demo_window.* | */pages/*) printf '|"pages/[^"/]*"' ;;
+        */demo_window.* | */pages/*)
+          # The File chooser section answers the library's own types
+          # (app-framework R17, R30).
+          printf '|"pages/[^"/]*"|<solibre/file-chooser/chooser\\.h>'
+          ;;
         */run_demo.*)
-          printf '|<solibre/file-chooser/folder_chooser\\.h>'
+          printf '|"pages/chooser_maker\\.h"'
+          printf '|<solibre/file-chooser/(chooser|folder_chooser)\\.h>'
           printf '|<solibre/file-chooser/pins_port\\.h>'
           printf '|<solibre/file-operations/ports\\.h>'
           ;;
@@ -1507,6 +1512,11 @@ library_public_allowed() {
       ;;
     */include/solibre/file-operations/*)
       printf 'include[[:space:]]+(%s|%s)' "${std}" "${operations}"
+      ;;
+    # The chooser types name standard headers alone, so no app that uses them
+    # needs a toolkit or an app framework header (app-framework R30).
+    */include/solibre/file-chooser/chooser.h)
+      printf 'include[[:space:]]+(%s)' "${std}"
       ;;
     */include/solibre/file-chooser/pins_port.h | \
       */include/solibre/file-chooser/listing.h | \

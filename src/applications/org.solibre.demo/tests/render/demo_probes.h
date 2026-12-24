@@ -13,12 +13,14 @@
 #include <vector>
 
 #include <solibre/toolkit/application.h>
-#include <solibre/toolkit/file_chooser.h>
+
+#include <solibre/file-chooser/chooser.h>
 
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/api/harness.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/fake_platform.h"
 #include "api/testing.h"
+#include "pages/chooser_maker.h"
 #include "protocol/app.h"
 
 namespace solibre::demo::testing {
@@ -170,10 +172,10 @@ struct ShownChooser {
 
 // The choosers of the demo's tests: each one made is kept, so a test sees how
 // many were shown and answers the last.
-class FakeChoosers final : public solibre::toolkit::FileChoosers {
+class FakeChoosers final : public ChooserMaker {
  public:
-  [[nodiscard]] std::unique_ptr<solibre::toolkit::FileChooser> Make(
-      solibre::toolkit::ChooserAnswers &answers) override {
+  [[nodiscard]] std::unique_ptr<solibre::filechooser::FileChooser> Make(
+      solibre::filechooser::ChooserAnswers &answers) override {
     answers_ = &answers;
     shown_.push_back(std::make_shared<ShownChooser>());
     return std::make_unique<Chooser>(shown_.back());
@@ -181,7 +183,7 @@ class FakeChoosers final : public solibre::toolkit::FileChoosers {
 
   // Where the last chooser made tells what it answered, so a test answers as
   // the Save or Open window does; none before a chooser is made.
-  [[nodiscard]] solibre::toolkit::ChooserAnswers *Answers() const {
+  [[nodiscard]] solibre::filechooser::ChooserAnswers *Answers() const {
     return answers_;
   }
 
@@ -192,7 +194,7 @@ class FakeChoosers final : public solibre::toolkit::FileChoosers {
   }
 
  private:
-  class Chooser final : public solibre::toolkit::FileChooser {
+  class Chooser final : public solibre::filechooser::FileChooser {
    public:
     explicit Chooser(std::shared_ptr<ShownChooser> shown)
         : shown_(std::move(shown)) {}
@@ -216,7 +218,7 @@ class FakeChoosers final : public solibre::toolkit::FileChoosers {
   };
 
   std::vector<std::shared_ptr<ShownChooser>> shown_;
-  solibre::toolkit::ChooserAnswers *answers_ = nullptr;
+  solibre::filechooser::ChooserAnswers *answers_ = nullptr;
 };
 
 }  // namespace solibre::demo::testing

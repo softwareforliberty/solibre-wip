@@ -30,7 +30,7 @@
 #include "loopback_platform.h"
 #include "protocol/worker.h"
 
-#include <solibre/toolkit/file_chooser.h>
+#include <solibre/file-chooser/chooser.h>
 
 // The numbers are ids, sizes and keysyms.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -41,7 +41,11 @@ namespace {
 using solibre::display::ButtonProps;
 using solibre::display::SizeD;
 using solibre::display::testing::MatchesReference;
+using solibre::filechooser::ChooserAnswers;
+using solibre::filechooser::FileChooser;
 using solibre::filechooser::FolderChooser;
+using solibre::filechooser::PinStore;
+using solibre::filechooser::SaveTarget;
 using solibre::filechooser::testing::AddKindIcon;
 using solibre::filechooser::testing::Document;
 using solibre::filechooser::testing::FakeFolders;
@@ -49,8 +53,6 @@ using solibre::filechooser::testing::FakePins;
 using solibre::filechooser::testing::Folder;
 using solibre::filechooser::testing::kHome;
 using solibre::testing::Expect;
-using solibre::toolkit::ChooserAnswers;
-using solibre::toolkit::SaveTarget;
 using solibre::toolkit::testing::AppStage;
 using solibre::toolkit::testing::BoxOf;
 using solibre::toolkit::testing::ButtonWith;
@@ -92,7 +94,9 @@ struct Rig : JoinedRig {
   explicit Rig(std::vector<std::string> pinned = {}, bool with_pins = true)
       : JoinedRig(AppStage(kBundle)),
         choosers(joined.application, folders, kHome,
-                 with_pins ? &pins : nullptr) {
+                 with_pins
+                     ? std::optional<std::reference_wrapper<PinStore>>(pins)
+                     : std::nullopt) {
     pins.paths = std::move(pinned);
     auto &icons = joined.loop->IconFiles();
     AddKindIcon(icons, "folder");
@@ -121,7 +125,7 @@ struct Rig : JoinedRig {
   Answers answers;
   FakePins pins;
   FolderChooser choosers;
-  std::unique_ptr<solibre::toolkit::FileChooser> chooser;
+  std::unique_ptr<FileChooser> chooser;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 

@@ -13,7 +13,6 @@
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/error.h>
-#include <solibre/toolkit/file_chooser.h>
 #include <solibre/toolkit/page_stack.h>
 #include <solibre/toolkit/scroll_view.h>
 #include <solibre/toolkit/split_view.h>
@@ -21,6 +20,7 @@
 #include <solibre/toolkit/widget.h>
 #include <solibre/toolkit/window.h>
 
+#include "pages/chooser_maker.h"
 #include "pages/page_host.h"
 #include "pages/section.h"
 
@@ -40,8 +40,7 @@ class DemoWindow {
   /// toolkit fails.
   [[nodiscard]] static std::expected<std::unique_ptr<DemoWindow>,
                                      toolkit::Error>
-  Make(toolkit::Application &application, toolkit::FileChoosers &choosers,
-       Sleep sleep);
+  Make(toolkit::Application &application, ChooserMaker &choosers, Sleep sleep);
 
   DemoWindow(const DemoWindow &) = delete;
   DemoWindow &operator=(const DemoWindow &) = delete;
@@ -68,8 +67,7 @@ class DemoWindow {
   DemoWindow() = default;
 
   [[nodiscard]] std::expected<void, toolkit::Error> Build(
-      toolkit::Application &application, toolkit::FileChoosers &choosers,
-      Sleep sleep);
+      toolkit::Application &application, ChooserMaker &choosers, Sleep sleep);
   // Attaches the stack sidebar to `split` over `stack`, whose pages `built`
   // and `views` describe, and wires its footer, search, mode and the window's
   // closing.

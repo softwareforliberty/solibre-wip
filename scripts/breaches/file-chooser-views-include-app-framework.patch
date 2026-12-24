@@ -8,4 +8,4 @@ diff --git a/src/libraries/org.solibre.file-chooser/views/folder_chooser.cc b/sr
  #include <solibre/file-chooser/folder_chooser.h>
 +#include <solibre/app-framework/file_chooser.h>
 
- #include <memory>
+ #include <functional>

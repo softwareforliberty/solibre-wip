@@ -9,7 +9,6 @@
 // jscpd:ignore-start (the demo names the toolkit headers it uses)
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/error.h>
-#include <solibre/toolkit/file_chooser.h>
 #include <solibre/toolkit/page_stack.h>
 #include <solibre/toolkit/scroll_view.h>
 #include <solibre/toolkit/sidebar_list.h>
@@ -23,6 +22,7 @@
 #include "core/pages.h"
 #include "demo_result.h"
 #include "pages/behavior_page.h"
+#include "pages/chooser_maker.h"
 #include "pages/collections_page.h"
 #include "pages/controls_page.h"
 #include "pages/icons_page.h"
@@ -46,7 +46,7 @@ constexpr int kWide = 720;
 // Builds the page `spec` names, with the titles the table gives it.
 Result<BuiltPage> BuildPage(const PageSpec &spec,
                             const std::shared_ptr<PageHost> &host,
-                            toolkit::FileChoosers &choosers) {
+                            ChooserMaker &choosers) {
   switch (spec.id) {
     case PageId::kText:
       return BuildTextPage(spec, *host);
@@ -89,8 +89,7 @@ toolkit::SidebarPage SidebarPageOf(const PageSpec &spec, BuiltPage &built,
 }  // namespace
 
 std::expected<std::unique_ptr<DemoWindow>, toolkit::Error> DemoWindow::Make(
-    toolkit::Application &application, toolkit::FileChoosers &choosers,
-    Sleep sleep) {
+    toolkit::Application &application, ChooserMaker &choosers, Sleep sleep) {
   // The constructor is private, so make_unique cannot call it.
   std::unique_ptr<DemoWindow> demo(new DemoWindow());
   if (const auto built = demo->Build(application, choosers, std::move(sleep));
@@ -101,7 +100,7 @@ std::expected<std::unique_ptr<DemoWindow>, toolkit::Error> DemoWindow::Make(
 }
 
 Result<void> DemoWindow::Build(toolkit::Application &application,
-                               toolkit::FileChoosers &choosers, Sleep sleep) {
+                               ChooserMaker &choosers, Sleep sleep) {
   const auto made = application.CreateWindow("Toolkit Demo", kWindowSize,
                                              {.minimum = kWindowMinimum});
   if (!made) {

@@ -15,7 +15,7 @@
 #include <variant>
 #include <vector>
 
-#include <solibre/toolkit/file_chooser.h>
+#include <solibre/file-chooser/chooser.h>
 // jscpd:ignore-end
 
 #include "../../../../../tests/support/check.h"
@@ -197,8 +197,8 @@ void StartATurn(DemoJoined &joined) {
   joined.stage.Output().ToApp(app::Focus{kWindow, true});
 }
 
-using solibre::toolkit::ChooserAnswers;
-using solibre::toolkit::SaveTarget;
+using solibre::filechooser::ChooserAnswers;
+using solibre::filechooser::SaveTarget;
 
 // What the last chooser made tells the demo, as the Save or Open window does,
 // and a turn that sends what the demo set.

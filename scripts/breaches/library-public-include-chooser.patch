@@ -1,0 +1,13 @@
+Rule: the file-chooser's chooser.h names standard headers alone
+Fails with: ==> the libraries entry points are self-contained failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/libraries/org.solibre.file-chooser/include/solibre/file-chooser/chooser.h b/src/libraries/org.solibre.file-chooser/include/solibre/file-chooser/chooser.h
+--- a/src/libraries/org.solibre.file-chooser/include/solibre/file-chooser/chooser.h
++++ b/src/libraries/org.solibre.file-chooser/include/solibre/file-chooser/chooser.h
+@@ -8,4 +8,6 @@
+ #include <optional>
+ #include <string>
+
++#include <solibre/toolkit/window.h>
++
+ namespace solibre::filechooser {

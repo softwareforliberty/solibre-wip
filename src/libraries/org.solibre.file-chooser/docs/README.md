@@ -4,7 +4,9 @@ For app and component authors. `org.solibre.file-chooser` shows a folder: the
 sidebar list of places and pinned folders, the list of the shown folder's rows, the
 path bar, Go to Folder, Back and Forward, and the ready-made Save and Open
 windows. Files uses its parts for its own window; Text Editor and Spreadsheet
-reach the Save and Open windows through the toolkit's `FileChoosers`.
+reach the Save and Open windows through the app framework's `FileChoosers`,
+which `FolderChooser::Make` answers with the library's own `FileChooser` and
+`ChooserAnswers` (`<solibre/file-chooser/chooser.h>`).
 
 ```cpp
 #include <solibre/file-chooser/folder_chooser.h>   // namespace solibre::filechooser

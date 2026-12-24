@@ -8,11 +8,13 @@
 #include <vector>
 
 #include <solibre/toolkit/application.h>
-#include <solibre/toolkit/file_chooser.h>
 
+// jscpd:ignore-start (the library's entry headers, named as the chooser does)
+#include <solibre/file-chooser/chooser.h>
 #include <solibre/file-chooser/folder_chooser.h>
 #include <solibre/file-chooser/pins_port.h>
 #include <solibre/file-operations/ports.h>
+// jscpd:ignore-end
 
 namespace solibre::filechooser {
 
@@ -47,9 +49,9 @@ class OpenWindows {
 /// A Save or Open window, made but not shown, that tells `answers`, reads the
 /// pinned folders of `pins` (none when null) and registers itself in `open`
 /// while it is shown.
-[[nodiscard]] std::unique_ptr<toolkit::FileChooser> MakeChooserWindow(
+[[nodiscard]] std::unique_ptr<FileChooser> MakeChooserWindow(
     toolkit::Application &application, fileoperations::FolderSource &source,
-    std::string home, toolkit::ChooserAnswers &answers, PinStore *pins,
+    std::string home, ChooserAnswers &answers, PinStore *pins,
     std::shared_ptr<OpenWindows> open);
 
 }  // namespace solibre::filechooser

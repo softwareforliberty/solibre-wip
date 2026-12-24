@@ -8,9 +8,9 @@ elsewhere: the file portal will show them from a trusted service, so that a
 sandboxed app sees only the file the user chose, never the folders. The folder
 list, path bar, sidebar, Go to Folder and the windows are therefore a library of
 their own, which Files, the apps that save documents and, later, the portal's
-service link. An app reaches the windows only through the toolkit's
-`FileChoosers` port, which the portal can answer in their place without the app
-changing.
+service link. An app reaches the windows only through the library's own
+`FileChooser` and `ChooserAnswers` (or the app framework's port over them),
+which the portal can answer in their place without the app changing.
 [ADR 0030](../../../../docs/adr/0030-the-file-chooser-is-a-library-not-part-of-the-toolkit.md)
 records this as the "reason the toolkit can't hold the code" that ADR 0021 asks
 for. No call of the windows' entry-point header reads or sets their folder, rows
