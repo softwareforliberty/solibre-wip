@@ -6,6 +6,7 @@
 // the page a click on the sidebar's About row opens, and the close that no
 // longer ends `Run`.
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -25,6 +26,7 @@
 #include "run_demo.h"
 #include "solibre/toolkit/application.h"
 #include "solibre/toolkit/error.h"
+#include "solibre/toolkit/stack_sidebar.h"
 
 // The numbers are ids and the spec's sizes.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -40,6 +42,7 @@ using solibre::demo::testing::RowNode;
 using solibre::testing::Expect;
 using solibre::toolkit::Application;
 using solibre::toolkit::Error;
+using solibre::toolkit::SidebarMode;
 using solibre::toolkit::testing::Batch;
 using solibre::toolkit::testing::Failed;
 using solibre::toolkit::testing::FakePlatform;
@@ -50,6 +53,7 @@ using std::chrono::seconds;
 // The window's id, and the places of the pages in the sidebar.
 constexpr std::uint32_t kWindow = 1;
 constexpr std::size_t kControls = 1;
+constexpr std::size_t kIcons = 3;
 constexpr std::size_t kWindowParts = 5;
 constexpr std::size_t kBehavior = 7;
 
@@ -348,6 +352,188 @@ void TestTheSidebarModeSelectIsNamedAndOffersTheFourModes() {
          (std::vector<std::string>{"Automatic", "Full", "Compact", "Hidden"}));
 }
 
+// The text the last `set-text` of `node` gave.
+std::string LastTextOf(const FakePlatform &platform, std::uint32_t node) {
+  std::string text;
+  for (const auto &set : SentOf<app::SetText>(platform)) {
+    if (set.node == node) {
+      text = set.text;
+    }
+  }
+  return text;
+}
+
+// The state the last `set-choice` of `node` gave.
+app::ChoiceState LastStateOf(const FakePlatform &platform, std::uint32_t node) {
+  auto state = app::ChoiceState::kOff;
+  for (const auto &set : SentOf<app::SetChoice>(platform)) {
+    if (set.node == node) {
+      state = set.state;
+    }
+  }
+  return state;
+}
+
+// The demo with `page` shown, and its first messages sent.
+class Shown {
+ public:
+  explicit Shown(std::size_t page) {
+    Expect(demo_.window->ShowPage(page).has_value());
+    Expect(demo_.harness.Run() == 1);
+  }
+
+  // What the demo sent while it ran.
+  [[nodiscard]] const FakePlatform &Platform() {
+    return demo_.harness.Platform();
+  }
+
+ private:
+  Demo demo_;
+};
+
+// The choice of the checkbox or radio option whose text is `text`.
+std::uint32_t ChoiceNode(const FakePlatform &platform,
+                         const std::string &text) {
+  const std::uint32_t node = solibre::demo::testing::ButtonWith(platform, text);
+  Expect(node != 0);
+  return node;
+}
+
+// Covers: toolkit-showcase R32, R42: a click on `All fruit` ticks the three
+// fruit and the caption names them; a click on it again clears them.
+void TestAllFruitTicksTheFruitAndTheCaptionNamesThem() {
+  Shown probe(kControls);
+  const FakePlatform &seen = probe.Platform();
+  const std::uint32_t all = ChoiceNode(seen, "All fruit");
+  const std::uint32_t caption =
+      solibre::demo::testing::TextNode(seen, "Ticked: none");
+  Expect(caption != 0);
+  const std::array<std::uint32_t, 3> fruit{ChoiceNode(seen, "Apples"),
+                                           ChoiceNode(seen, "Pears"),
+                                           ChoiceNode(seen, "Plums")};
+
+  Demo demo;
+  Expect(demo.window->ShowPage(kControls).has_value());
+  Expect(demo.harness.Run({Messages(
+             app::Chosen{kWindow, all, 1, app::ChoiceState::kOn})}) == 1);
+  const FakePlatform &platform = demo.harness.Platform();
+  for (const std::uint32_t node : fruit) {
+    Expect(LastStateOf(platform, node) == app::ChoiceState::kOn);
+  }
+  Expect(LastStateOf(platform, all) == app::ChoiceState::kOn);
+  Expect(LastTextOf(platform, caption) == "Ticked: Apples, Pears, Plums");
+
+  Demo cleared;
+  Expect(cleared.window->ShowPage(kControls).has_value());
+  Expect(cleared.harness.Run(
+             {Messages(app::Chosen{kWindow, all, 1, app::ChoiceState::kOn}),
+              Messages(
+                  app::Chosen{kWindow, all, 2, app::ChoiceState::kOff})}) == 1);
+  for (const std::uint32_t node : fruit) {
+    Expect(LastStateOf(cleared.harness.Platform(), node) ==
+           app::ChoiceState::kOff);
+  }
+  Expect(LastTextOf(cleared.harness.Platform(), caption) == "Ticked: none");
+}
+
+// Covers: toolkit-showcase R32, R42: choosing `Large` in the radio group
+// changes the caption beside it from `Size: Medium` to `Size: Large`.
+void TestChoosingASizeChangesTheSizeCaption() {
+  Shown probe(kControls);
+  const FakePlatform &seen = probe.Platform();
+  const std::uint32_t large = ChoiceNode(seen, "Large");
+  const std::uint32_t caption =
+      solibre::demo::testing::TextNode(seen, "Size: Medium");
+  Expect(caption != 0);
+
+  Demo demo;
+  Expect(demo.window->ShowPage(kControls).has_value());
+  Expect(demo.harness.Run({Messages(
+             app::Chosen{kWindow, large, 1, app::ChoiceState::kOn})}) == 1);
+
+  Expect(LastTextOf(demo.harness.Platform(), caption) == "Size: Large");
+}
+
+// Covers: toolkit-showcase R32, R42: the Pop-up button opens the menu, and the
+// item picked is the answer the caption says.
+void TestThePopUpsAnswerIsSaidInItsCaption() {
+  Shown probe(kControls);
+  const FakePlatform &seen = probe.Platform();
+  const std::uint32_t button = ButtonWith(seen, "Pop-up");
+  const std::uint32_t caption =
+      solibre::demo::testing::TextNode(seen, "Answer: none");
+  Expect(button != 0 && caption != 0);
+  // The menu's window after the demo's, and its second item, counted from 1.
+  constexpr std::uint32_t kPopUp = 2;
+  constexpr std::uint32_t kSecond = 2;
+
+  Demo demo;
+  Expect(demo.window->ShowPage(kControls).has_value());
+  Expect(demo.harness.Run({Messages(ClickOn(button)),
+                           Messages(app::PopUpAnswer{kPopUp, kSecond})}) == 1);
+
+  Expect(LastTextOf(demo.harness.Platform(), caption) == "Answer: Second");
+}
+
+// Covers: toolkit-showcase R32, R42: switching `Placeholder icon` off clears
+// the image, and on shows the icon again.
+void TestThePlaceholderIconSwitchClearsAndShowsTheImage() {
+  Shown probe(kIcons);
+  const std::uint32_t shown =
+      NodeLabeled<app::SetSwitch>(probe.Platform(), "Placeholder icon");
+  Expect(shown != 0);
+  const std::size_t drawn = SentOf<app::SetSurfaceOut>(probe.Platform()).size();
+
+  Demo off;
+  Expect(off.window->ShowPage(kIcons).has_value());
+  Expect(off.harness.Run({Messages(app::Flipped{kWindow, shown, 1, false})}) ==
+         1);
+  Expect(SentOf<app::SetSurfaceOut>(off.harness.Platform()).size() ==
+         drawn + 1);
+
+  Demo on;
+  Expect(on.window->ShowPage(kIcons).has_value());
+  Expect(on.harness.Run({Messages(app::Flipped{kWindow, shown, 1, false}),
+                         Messages(app::Flipped{kWindow, shown, 2, true})}) ==
+         1);
+  Expect(SentOf<app::SetSurfaceOut>(on.harness.Platform()).size() == drawn + 2);
+}
+
+// Covers: toolkit-showcase R32, R21: picking a mode in the `Sidebar mode`
+// select sets the stack sidebar's mode; `Automatic` is the window's own.
+void TestPickingAModeSetsTheSidebarsMode() {
+  // The pop-up the click opens is the window's first after the window itself.
+  constexpr std::uint32_t kPopUp = 2;
+  // The pop-up's items in order, counted from 1: Automatic, Full, Compact,
+  // Hidden.
+  constexpr std::uint32_t kFull = 2;
+  constexpr std::uint32_t kCompact = 3;
+  constexpr std::uint32_t kHidden = 4;
+  // The select's button, found on a window of its own: the node ids are the
+  // same in each window.
+  Demo probe;
+  Expect(probe.window->ShowPage(kWindowParts).has_value());
+  Expect(probe.harness.Run() == 1);
+  const std::uint32_t mode =
+      NodeLabeled<app::SetButton>(probe.harness.Platform(), "Automatic");
+  Expect(mode != 0);
+
+  const auto before = SidebarMode::Auto(520, 720);
+  for (const auto &[item, expected] :
+       {std::pair{kFull, SidebarMode::Full()},
+        std::pair{kCompact, SidebarMode::Compact()},
+        std::pair{kHidden, SidebarMode::Hidden()}}) {
+    Demo demo;
+    Expect(demo.window->ShowPage(kWindowParts).has_value());
+    Expect(demo.window->SidebarMode() == before);
+
+    Expect(demo.harness.Run({Messages(ClickOn(mode)),
+                             Messages(app::PopUpAnswer{kPopUp, item})}) == 1);
+
+    Expect(demo.window->SidebarMode() == expected);
+  }
+}
+
 // Covers: toolkit-showcase R48: the Controls page's `Hover me` button carries
 // the tooltip `Tooltips show after a short pause.`.
 void TestTheHoverMeButtonCarriesItsTooltip() {
@@ -512,6 +698,11 @@ int main() {
   TestTheSidebarsAboutRowOpensTheAboutWindowOnce();
   TestTheSwitchDecidesWhatAClickOnAParentRowDoes();
   TestTheSidebarModeSelectIsNamedAndOffersTheFourModes();
+  TestPickingAModeSetsTheSidebarsMode();
+  TestAllFruitTicksTheFruitAndTheCaptionNamesThem();
+  TestChoosingASizeChangesTheSizeCaption();
+  TestThePopUpsAnswerIsSaidInItsCaption();
+  TestThePlaceholderIconSwitchClearsAndShowsTheImage();
   TestTheHoverMeButtonCarriesItsTooltip();
   TestTheDemoSaysWhenThereIsNoDisplayToConnectTo();
   TestTheDemoSaysWhenItCannotMakeTheWindow();

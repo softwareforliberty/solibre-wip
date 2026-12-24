@@ -197,5 +197,9 @@ Result<void> DemoWindow::ShowPage(std::size_t index) {
 
 std::size_t DemoWindow::Shown() const { return stack_->Shown(); }
 
+toolkit::SidebarMode DemoWindow::SidebarMode() const {
+  return host_->Sidebar()->Mode();
+}
+
 }  // namespace solibre::demo
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

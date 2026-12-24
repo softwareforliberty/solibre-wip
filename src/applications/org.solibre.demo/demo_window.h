@@ -17,6 +17,7 @@
 #include <solibre/toolkit/page_stack.h>
 #include <solibre/toolkit/scroll_view.h>
 #include <solibre/toolkit/split_view.h>
+#include <solibre/toolkit/stack_sidebar.h>
 #include <solibre/toolkit/widget.h>
 #include <solibre/toolkit/window.h>
 
@@ -60,6 +61,8 @@ class DemoWindow {
   [[nodiscard]] std::expected<void, toolkit::Error> ShowPage(std::size_t index);
   /// The index of the page that is shown.
   [[nodiscard]] std::size_t Shown() const;
+  /// The mode the window's stack sidebar is in.
+  [[nodiscard]] toolkit::SidebarMode SidebarMode() const;
 
  private:
   DemoWindow() = default;
