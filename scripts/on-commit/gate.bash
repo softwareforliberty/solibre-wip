@@ -49,6 +49,7 @@
 # No guide: libudev.map src/libraries/org.solibre.toolkit/toolkit.map *.quirks
 # No guide: src/libraries/org.solibre.file-operations/file-operations.map
 # No guide: src/libraries/org.solibre.file-chooser/file-chooser.map
+# No guide: src/libraries/org.solibre.undo/undo.map
 # No guide: .clang-tidy .clang-format
 # No guide: src/commands/org.gnu.bash/termcap src/commands/org.gnu.bash/profile
 # No guide: Doxyfile *.png *.ppm src/*/*/tests/*fuzz/corpus/*
@@ -406,6 +407,7 @@ check_rules() {
   local pinned_service_files pinned_top_files pinned_chooser_files
   local fo_files fc_files fo_core_files fc_core_files fc_views_files
   local fo_public_files fc_public_files fo_kdl_files memory_public_files
+  local undo_files undo_core_files undo_public_files
   # The sandbox core includes Linux headers by design, so only the init's is
   # held to the standard headers.
   mapfile -t core_files < <(source_files "${INIT_DIR}/core/*")
@@ -566,12 +568,17 @@ check_rules() {
     "${FILE_OPERATIONS_DIR}/include/*")
   mapfile -t fc_public_files < <(source_files "${FILE_CHOOSER_DIR}/include/*")
   mapfile -t memory_public_files < <(source_files "${MEMORY_DIR}/include/*")
+  # The undo library (app-framework R1): every source, its pure core and its
+  # entry headers.
+  mapfile -t undo_files < <(source_files "${UNDO_DIR}/*.cc" "${UNDO_DIR}/*.h")
+  mapfile -t undo_core_files < <(source_files "${UNDO_DIR}/core/*")
+  mapfile -t undo_public_files < <(source_files "${UNDO_DIR}/include/*")
   mapfile -t fo_kdl_files < <(files "${FILE_OPERATIONS_DIR}/*.cc" \
     "${FILE_OPERATIONS_DIR}/*.h")
   foreign_files=("${toolkit_files[@]}" "${demo_files[@]}"
     "${desktop_files[@]}" "${files_app_files[@]}" "${text_editor_files[@]}"
     "${system_settings_files[@]}" "${spreadsheet_files[@]}"
-    "${fo_files[@]}" "${fc_files[@]}")
+    "${fo_files[@]}" "${fc_files[@]}" "${undo_files[@]}")
   # The apps' sources and the tests of them (the sources of the tests only).
   mapfile -t app_files < <(files "${DEMO_DIR}/tests/*.cc" \
     "${DEMO_DIR}/tests/*.h" "${DESKTOP_DIR}/tests/*.cc" \
@@ -590,13 +597,14 @@ check_rules() {
   mapfile -t cxx_edge_files < <(gui_check_top_files)
   cxx_edge_files+=("${udev_upper_files[@]}" "${display_top_files[@]}"
     "${config_top_files[@]}" "${pinned_top_files[@]}" "${foreign_files[@]}"
-    "${fo_files[@]}" "${fc_files[@]}")
+    "${fo_files[@]}" "${fc_files[@]}" "${undo_files[@]}")
   mapfile -t udev_files < <(source_files "${UDEV_DIR}/*")
   # What sits below the toolkit (the display, the service kit, libudev and
   # src/internal/), and every file that may hold a descriptor's owner (sources
   # and tests of src/): toolkit-parts design, Boundary rules.
   mapfile -t toolkit_below_files < <(source_files "${DISPLAY_DIR}/*" \
-    "${KIT_DIR}/*" "${UDEV_DIR}/*" "${MEMORY_DIR}/*" 'src/internal/*')
+    "${KIT_DIR}/*" "${UDEV_DIR}/*" "${MEMORY_DIR}/*" "${UNDO_DIR}/*" \
+    'src/internal/*')
   mapfile -t unique_fd_files < <(files 'src/*.h' 'src/*.cc' 'src/*.c')
   mapfile -t make_files < <(source_files Makefile scripts/during-make/disk-build-gpt-image.sh 'src/*/*/build.mk')
   # A library's manifest holds its library node, which the app check refuses
@@ -700,7 +708,7 @@ check_rules() {
     "${client_files[@]}" "${toolkit_files[@]}" "${desktop_files[@]}"
     "${files_app_files[@]}" "${text_editor_files[@]}"
     "${system_settings_files[@]}" "${spreadsheet_files[@]}"
-    "${fo_files[@]}" "${fc_files[@]}")
+    "${fo_files[@]}" "${fc_files[@]}" "${undo_files[@]}")
   host_check 'each program names only its own interfaces' \
     scripts/on-commit/1-rules/lib/check-lines.sh program-protocol "${protocol_files[@]}"
   host_check 'only the worker'"'"'s and device helper'"'"'s sandbox files include the sandbox header' \
@@ -762,12 +770,13 @@ check_rules() {
     scripts/on-commit/1-rules/lib/check-lines.sh file-chooser-no-services "${fc_files[@]}"
   host_check 'the libraries pure cores include standard and pure headers only' \
     scripts/on-commit/1-rules/lib/check-lines.sh library-core-include \
-    "${fo_core_files[@]}" "${fc_core_files[@]}"
+    "${fo_core_files[@]}" "${fc_core_files[@]}" "${undo_core_files[@]}"
   host_check 'the file-chooser views include the toolkit API and entry points only' \
     scripts/on-commit/1-rules/lib/check-lines.sh file-chooser-views-include "${fc_views_files[@]}"
   host_check 'the libraries entry points are self-contained' \
     scripts/on-commit/1-rules/lib/check-lines.sh library-public-include \
-    "${fo_public_files[@]}" "${fc_public_files[@]}" "${memory_public_files[@]}"
+    "${fo_public_files[@]}" "${fc_public_files[@]}" "${memory_public_files[@]}" \
+    "${undo_public_files[@]}"
   host_check 'pinned-places pure layers include standard and own headers only' \
     scripts/on-commit/1-rules/lib/check-lines.sh pinned-places-core-include \
     "${pinned_core_files[@]}"

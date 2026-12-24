@@ -755,7 +755,14 @@ rule_allowed() {
     # its own core entry points.
     library-core-include)
       printf 'include[[:space:]]+(<[a-z0-9_]+>|"[^"/]*"|"core/[^"/]*"'
-      printf '|<solibre/file-operations/[a-z_]+\\.h>'
+      case "$2" in
+        # The undo library's core names the memory library's entry header and
+        # its own error type alone (app-framework R3, R21).
+        */org.solibre.undo/*)
+          printf '|<solibre/memory/memory\\.h>|<solibre/undo/error\\.h>'
+          ;;
+        *) printf '|<solibre/file-operations/[a-z_]+\\.h>' ;;
+      esac
       case "$2" in
         */org.solibre.file-chooser/*)
           printf '|<solibre/file-chooser/%s\\.h>' "${CHOOSER_CORE_HEADERS}"
@@ -1462,6 +1469,11 @@ library_public_allowed() {
   case "$1" in
     # The memory library's entry header names standard headers alone.
     */include/solibre/memory/*) printf 'include[[:space:]]+(%s)' "${std}" ;;
+    # The undo library's also name its own and the memory library's.
+    */include/solibre/undo/*)
+      printf 'include[[:space:]]+(%s|<solibre/undo/[a-z_]+\\.h>' "${std}"
+      printf '|<solibre/memory/memory\\.h>)'
+      ;;
     */include/solibre/file-operations/*)
       printf 'include[[:space:]]+(%s|%s)' "${std}" "${operations}"
       ;;

@@ -1,0 +1,16 @@
+Rule: the undo library links the C++ runtime alone
+Fails with: ==> bundle links failed (
+Reads: scripts/on-commit/1-rules/lib/check-bundles.sh scripts/lib/kind-map.bash scripts/lib/make-reader.bash config/kind-map.txt
+diff --git a/Makefile b/Makefile
+index b87f06d1..d47ecad9 100644
+--- a/Makefile
++++ b/Makefile
+@@ -4527,7 +4527,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
+     # C++ runtime alone (R3). Built with hidden symbols, which its version
+     # script exports by name.
+     UNDO_ABI_MAJOR := 0
+-    UNDO_LINKS     := $(LIBCXX_BUNDLE)
++    UNDO_LINKS     := $(LIBCXX_BUNDLE) $(TOOLKIT_BUNDLE)
+     UNDO_WORK      := $(OBJ)/undo
+     UNDO_LIB       := libsolibre-undo.so.$(UNDO_ABI_MAJOR)
+     UNDO_FILE      := $(BUNDLES)/$(UNDO_BUNDLE)/$(UNDO_LIB)

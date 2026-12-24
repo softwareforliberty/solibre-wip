@@ -296,6 +296,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     FILE_OPERATIONS_BUNDLE := org.solibre.file-operations
     FILE_CHOOSER_BUNDLE := org.solibre.file-chooser
     MEMORY_BUNDLE     := org.solibre.memory
+    UNDO_BUNDLE       := org.solibre.undo
     ICONS_BUNDLE := org.solibre.icons
     DEMO_BUNDLE       := org.solibre.demo
     DESKTOP_BUNDLE    := org.solibre.desktop
@@ -329,6 +330,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     FILE_OPERATIONS_SRC_DIR := $(call src_dir,$(FILE_OPERATIONS_BUNDLE))
     FILE_CHOOSER_SRC_DIR := $(call src_dir,$(FILE_CHOOSER_BUNDLE))
     MEMORY_SRC_DIR     := $(call src_dir,$(MEMORY_BUNDLE))
+    UNDO_SRC_DIR       := $(call src_dir,$(UNDO_BUNDLE))
     # What every bundle that names a library's entry points compiles with: the
     # entry-point headers alone (file-libraries R21).
     FILE_OPERATIONS_INCLUDES := -I$(FILE_OPERATIONS_SRC_DIR)/include
@@ -336,6 +338,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # The memory library is header-only: its entry headers are all of it
     # (app-framework R31).
     MEMORY_INCLUDES := -I$(MEMORY_SRC_DIR)/include
+    # The undo library's entry headers, which name the memory library's: a
+    # bundle that names the one adds both (app-framework R1, R3).
+    UNDO_INCLUDES := -I$(UNDO_SRC_DIR)/include
     ICONS_SRC_DIR := $(call src_dir,$(ICONS_BUNDLE))
     DEMO_SRC_DIR       := $(call src_dir,$(DEMO_BUNDLE))
     DESKTOP_SRC_DIR    := $(call src_dir,$(DESKTOP_BUNDLE))
@@ -4517,6 +4522,97 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     .PHONY: _memory
     _memory: $(BUNDLES)/$(MEMORY_BUNDLE)/manifest.kdl
 
+    # ── The undo library (app-framework R1) ───────────────────────────────────
+    # A shared library of our own, ABI 0 as the toolkit's, public: it links the
+    # C++ runtime alone (R3). Built with hidden symbols, which its version
+    # script exports by name.
+    UNDO_ABI_MAJOR := 0
+    UNDO_LINKS     := $(LIBCXX_BUNDLE)
+    UNDO_WORK      := $(OBJ)/undo
+    UNDO_LIB       := libsolibre-undo.so.$(UNDO_ABI_MAJOR)
+    UNDO_FILE      := $(BUNDLES)/$(UNDO_BUNDLE)/$(UNDO_LIB)
+    UNDO_FILES     := $(UNDO_LIB):0755 manifest.kdl:0644
+    $(UNDO_BUNDLE)_ABI_MAJOR := $(UNDO_ABI_MAJOR)
+    $(UNDO_BUNDLE)_DIGEST    := $(DIGESTS)/undo
+
+    UNDO_SOURCES  := $(wildcard $(UNDO_SRC_DIR)/core/*.cc $(UNDO_SRC_DIR)/api/*.cc)
+    UNDO_OBJECTS  := $(patsubst $(UNDO_SRC_DIR)/%.cc,$(UNDO_WORK)/%.key,$(UNDO_SOURCES))
+    UNDO_CXXFLAGS := -fPIC -fvisibility=hidden -I$(UNDO_SRC_DIR) \
+        $(UNDO_INCLUDES) $(MEMORY_INCLUDES)
+    UNDO_FLAGS_FILE := $(OBJ)/undo-flags
+    UNDO_LINK_LIBS ?= -nostdlib++ -lc++
+
+    $(UNDO_FLAGS_FILE): FORCE
+	mkdir -p $(dir $@)
+	$(file >$@.new,$(CXX_TARGET) $(UNDO_CXXFLAGS))
+	$(INSTALL_NEW)
+
+    UNDO_OBJECT_DEPS := $(UNDO_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
+
+    $(UNDO_WORK)/%.key: $(UNDO_SRC_DIR)/%.cc $(UNDO_OBJECT_DEPS)
+	$(unit_compile) $(CXX_TARGET) $(UNDO_CXXFLAGS) -c -o $(@:.key=.o) $<
+
+    -include $(wildcard $(UNDO_WORK)/*/*.d)
+
+    $(DIGESTS)/undo: $(call stamped,undo)
+	$(NO_COMMAND)
+
+    $(UNDO_FILE): $(call stamped,undo)
+	$(NO_COMMAND)
+
+    UNDO_KEY := $(call stamped,undo).key
+    UNDO_PROGRAM := $(UNDO_WORK)/libsolibre-undo
+
+    $(call stamped,undo).key: $(UNDO_OBJECTS) $(UNDO_SRC_DIR)/undo.map \
+        $(DIGESTS)/toolchain $(LIBCXX_DIGEST) $(call missing,$(UNDO_PROGRAM))
+	$(call program_link,$@,$(UNDO_PROGRAM),$(call digest_text,\
+		$(UNDO_SRC_DIR)/undo.map $(DIGESTS)/toolchain $(LIBCXX_DIGEST))) \
+		$(CXX_TARGET_DRIVER) -shared -Wl,-soname,$(UNDO_LIB) \
+		-Wl,--version-script=$(UNDO_SRC_DIR)/undo.map $(TARGET_LDFLAGS) \
+		$(call runpath_flags,$(UNDO_LINKS)) $(UNDO_OBJECTS) $(UNDO_LINK_LIBS)
+
+    $(call stamped,undo): $(UNDO_KEY) $(call missing,$(UNDO_FILE)) \
+        $(call missing,$(DIGESTS)/undo)
+	mkdir -p $(BUNDLES)/$(UNDO_BUNDLE) $(DIGESTS) $(dir $@)
+	cp -L $(UNDO_PROGRAM) $(UNDO_FILE).new
+	$(CROSS_COMPILE)strip --strip-unneeded $(UNDO_FILE).new
+	$(call INSTALL_TO,$(UNDO_FILE))
+	{ sha256sum <$(UNDO_FILE); $(call tree_digest,$(UNDO_SRC_DIR),include); } \
+		| sha256sum | cut -d' ' -f1 >$(DIGESTS)/undo.new
+	$(call INSTALL_TO,$(DIGESTS)/undo) && touch $@
+
+    .PHONY: _undo
+    _undo: $(UNDO_FILE) $(BUNDLES)/$(UNDO_BUNDLE)/manifest.kdl
+
+    # The same sources as one archive for the tests of every program that
+    # compiles the toolkit's sources, which call the library: an entry of the
+    # store keyed by the sources, headers and flags, as file-operations'
+    # archive is. A test links it with the sanitizers' flags.
+    UNDO_NATIVE_WORK   := $(OBJ)/undo-native
+    UNDO_NATIVE_PREFIX := $(CURDIR)/$(UNDO_NATIVE_WORK)/prefix
+    UNDO_NATIVE_LIB    := $(UNDO_NATIVE_PREFIX)/lib/libundo.a
+    UNDO_NATIVE_LIBS    = $(UNDO_NATIVE_LIB) $(CXX_SANITIZE)
+    UNDO_NATIVE_STAMP  := $(call stamped,undo-native)
+    UNDO_NATIVE_INPUTS  = $(UNDO_SOURCES) \
+        $(wildcard $(UNDO_SRC_DIR)/include/solibre/undo/*.h \
+        $(UNDO_SRC_DIR)/core/*.h $(MEMORY_SRC_DIR)/include/solibre/memory/*.h)
+
+    define UNDO_NATIVE_SCRIPT
+cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=; for f in "$$@"; do o="$$STORE_BUILD/$$(echo "$$f" | tr / _).o"; "$$cxx" --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg $(CXX_LANGUAGE) $(CXX_WARNINGS) $(CXX_TEST_DEBUG) $(CXX_SANITIZE) -I$(UNDO_SRC_DIR) $(UNDO_INCLUDES) $(MEMORY_INCLUDES) -c -o "$$o" "$$f" || exit 1; objs="$$objs $$o"; done; ar rcsD "$$DESTDIR$$STORE_PREFIX/lib/libundo.a" $$objs
+    endef
+
+    $(call stamped,undo-native): $(UNDO_NATIVE_INPUTS) $(NATIVE_CXX_DEPS) \
+        $(call missing,$(UNDO_NATIVE_LIB))
+	mkdir -p $(dir $@)
+	$(STORE_BUILD) --name undo-native --prefix $(UNDO_NATIVE_PREFIX) --stamp $@ \
+		$(foreach f,$(UNDO_NATIVE_INPUTS),--input $(f)) \
+		--input $(SETTINGS)/native-cxx.cfg --after $(call stamped,libcxx-native) \
+		--tool $(TEST_CXX) --tool ar -- sh -c '$(UNDO_NATIVE_SCRIPT)' sh \
+		$(TEST_CXX) $(UNDO_SOURCES)
+
+    .PHONY: _undo-native
+    _undo-native: $(UNDO_NATIVE_STAMP)
+
     # ── The file libraries (file-libraries R13, R14, R22) ─────────────────────
     # Two shared libraries of our own, ABI 0 as the toolkit is. File-operations
     # links the C++ runtime alone; the file-chooser links the toolkit,
@@ -5152,7 +5248,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     EDITION_BUNDLES += libraries:LIBINPUT libraries:LIBUNIBREAK
     EDITION_BUNDLES += libraries:SHEENBIDI
     EDITION_BUNDLES += libraries:FILE_OPERATIONS libraries:FILE_CHOOSER
-    EDITION_BUNDLES += libraries:MEMORY
+    EDITION_BUNDLES += libraries:MEMORY libraries:UNDO
     EDITION_BUNDLES += services:DISPLAY services:DESKTOP services:CONFIG
     EDITION_BUNDLES += services:PINNED_PLACES
     EDITION_BUNDLES += applications:DEMO applications:FILES

@@ -90,6 +90,9 @@ bundle_dir FILE_CHOOSER_DIR org.solibre.file-chooser
 # The memory library (app-framework R31): header-only, its entry headers in
 # include/solibre/memory/ and its test in tests/.
 bundle_dir MEMORY_DIR org.solibre.memory
+# The undo library (app-framework R1): entry headers in include/solibre/undo/,
+# a pure core in core/, its public classes in api/.
+bundle_dir UNDO_DIR org.solibre.undo
 # The audit's measurements: a text area, over the worker's core and the
 # toolkit's copy of its text (text-editor Q3), and a sheet, over Spreadsheet's
 # core, the worker's grid and the toolkit's copy of its cells (spreadsheet Q3).
@@ -107,7 +110,7 @@ readonly CXX_FOLDERS=("${UDEV_DIR}" "${GUI_CHECK_DIR}" "${KDL_DIR}"
   "${TOOLKIT_DIR}" "${DEMO_DIR}"
   "${DESKTOP_DIR}" "${FILES_DIR}" "${TEXT_EDITOR_DIR}"
   "${SYSTEM_SETTINGS_DIR}" "${SPREADSHEET_DIR}"
-  "${FILE_OPERATIONS_DIR}" "${FILE_CHOOSER_DIR}" "${MEMORY_DIR}"
+  "${FILE_OPERATIONS_DIR}" "${FILE_CHOOSER_DIR}" "${MEMORY_DIR}" "${UNDO_DIR}"
   tests/support/cxx)
 
 # The native C++ runtime's config, which the build writes, and the folders the

@@ -1,0 +1,26 @@
+/*
+ * The version script of libsolibre-undo.so.0: the names it exports, which are
+ * the public names of solibre::undo, and nothing else.
+ *
+ * The library is built with -fvisibility=hidden, and every type of `detail`
+ * and the Impl of a public class carry the hidden visibility attribute or are
+ * declared in a header built hidden, so none is exported whatever this script
+ * says. The `local:` below hides what the library leaves visible by chance.
+ *
+ * The names are in the node SOLIBRE_UNDO_0, as the library is public
+ * (app-framework R1): a program that links it records which version of the
+ * ABI it was built against.
+ */
+SOLIBRE_UNDO_0 {
+  global:
+    # The virtual tables and type information of the exported classes, by
+    # their mangled names, which the demangled patterns below don't match.
+    _ZTVN7solibre4undo*;
+    _ZTIN7solibre4undo*;
+    _ZTSN7solibre4undo*;
+    extern "C++" {
+      solibre::undo::*;
+    };
+  local:
+    *;
+};

@@ -290,9 +290,9 @@ check_visibility() {
 
 # The libraries the apps and the desktop link, which are all their programs
 # need (the desktop design's Links): the toolkit, the C++ runtime, which
-# brings libc.so with it, and the file-operations and file-chooser libraries
-# (file-libraries R22).
-readonly APP_LIBRARIES=' org.solibre.toolkit org.llvm.libcxx org.solibre.file-operations org.solibre.file-chooser '
+# brings libc.so with it, the undo library (app-framework R1) and the
+# file-operations and file-chooser libraries (file-libraries R22).
+readonly APP_LIBRARIES=' org.solibre.toolkit org.llvm.libcxx org.solibre.undo org.solibre.file-operations org.solibre.file-chooser '
 
 # Prints each link of an application, or of the desktop, to a library other
 # than those the desktop design's Links allows them, so that its program
@@ -327,17 +327,21 @@ check_app_links() {
 
 # Prints the libraries a bundle may link, one a line, or nothing when the
 # bundle has no list of its own. The demo, Spreadsheet and Text Editor link
-# the C++ runtime, the toolkit and the two file libraries; the
-# file-operations library links the C++ runtime alone and the file-chooser
+# the C++ runtime, the toolkit, the undo library and the two file libraries;
+# the toolkit links the C++ runtime and the undo library; the undo and
+# file-operations libraries link the C++ runtime alone and the file-chooser
 # library also the toolkit and file-operations; the pinned-places service and
 # probe link the C++ runtime alone (musl is the system's own, never a link).
 allowed_links() {
   case "$1" in
     org.solibre.demo | org.solibre.spreadsheet | org.solibre.text-editor)
-      printf '%s\n' org.llvm.libcxx org.solibre.toolkit \
+      printf '%s\n' org.llvm.libcxx org.solibre.toolkit org.solibre.undo \
         org.solibre.file-operations org.solibre.file-chooser
       ;;
-    org.solibre.file-operations)
+    org.solibre.toolkit)
+      printf '%s\n' org.llvm.libcxx org.solibre.undo
+      ;;
+    org.solibre.undo | org.solibre.file-operations)
       printf '%s\n' org.llvm.libcxx
       ;;
     org.solibre.file-chooser)
@@ -471,7 +475,7 @@ check_app_reach() {
 }
 
 # The two file libraries' ids.
-readonly REACH_LIBRARIES='org.solibre.file-operations org.solibre.file-chooser org.solibre.memory'
+readonly REACH_LIBRARIES='org.solibre.file-operations org.solibre.file-chooser org.solibre.memory org.solibre.undo'
 
 # Prints each include of a library's folder from a file outside the library
 # and, for the two file libraries, the toolkit, that isn't an entry-point
@@ -489,8 +493,8 @@ library_include_problems() {
     [[ "${line#*:}" =~ ${regex}/ ]] || continue
     named="${BASH_REMATCH[1]}"
     [[ "${own}" != "${named}" ]] || continue
-    [[ "${own}" != org.solibre.toolkit || "${named}" == org.solibre.memory ]] \
-      || continue
+    [[ "${own}" != org.solibre.toolkit ||
+      "${named}" == org.solibre.@(memory|undo) ]] || continue
     if [[ "/${file}" == */tests/* && "${line#*:}" == *"${named}/tests/support/"* ]]; then
       continue
     fi

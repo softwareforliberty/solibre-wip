@@ -28,6 +28,7 @@ libraries/org.solibre.file-chooser
 libraries/org.solibre.file-operations
 libraries/org.solibre.memory
 libraries/org.solibre.toolkit
+libraries/org.solibre.undo
 libraries/org.solibre.udev
 libraries/org.xkbcommon
 services/org.solibre.config
