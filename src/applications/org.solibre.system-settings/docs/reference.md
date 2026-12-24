@@ -16,7 +16,7 @@
 | --- | --- |
 | Title | `System Settings` |
 | Size | 400 × 72 units, not resizable |
-| Content | a column padded `card.padding` holding one `Switch`, `Dark mode`, filling its width |
+| Content | the toolkit's card layout (`SetCardContent`: a column with the card's padding) holding one `Switch`, `Dark mode`, filling its width |
 | Switch on | while the variant is `dark`, from the variant at the window's making, then each `variant` the display sends |
 | A flip | asks the display for `dark` when on and `light` when off, at once |
 

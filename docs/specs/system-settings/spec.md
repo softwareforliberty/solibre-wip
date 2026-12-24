@@ -356,6 +356,10 @@ An ordinary window of System Settings, titled `System Settings`, 400 × 72
 units, not resizable: a column padded `card.padding`, holding one `Switch`
 with the text `Dark mode`, filling its width.
 
+Now: adoption R7: the column is the toolkit's card layout
+(`SetCardContent`), which also sets gap `card.gap` and fill `card.fill`;
+with one child and the window's own background, no pixel changes.
+
 ### Theme additions
 
 | Kind | New |
@@ -658,3 +662,4 @@ None.
 | 2026-12-15 | Reference cases | A `Now: spreadsheet R43` line: `desktop scale 2` has five tiles, Spreadsheet's second | spreadsheet R43, R44 (build batch 6). |
 | 2026-12-20 | Constraints, Assumptions | `Now: config R1, R5, R6, R13` lines: `OpenAt` sets `Options::socket_path` with no `sys/internal.h`; `AwaitFirst` takes a steady-clock time point | config R13, R19. |
 | 2026-12-22 | Smoke test | A `Now: toolkit-showcase R45` line: `settings-dark-focused` is retaken for the orange focus ring | toolkit-showcase R45 (build batch 1, entry 1.4) |
+| 2026-12-24 | Settings window | A `Now: adoption R7` line: the column is the toolkit's card layout | adoption R7, build batch 1, entry 5. |

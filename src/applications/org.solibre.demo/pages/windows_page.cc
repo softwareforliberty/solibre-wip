@@ -1,5 +1,6 @@
 #include "pages/windows_page.h"
 
+// jscpd:ignore-start (a source names the headers it uses, as its header does)
 #include <functional>
 #include <memory>
 #include <optional>
@@ -8,6 +9,7 @@
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/button.h>
+#include <solibre/toolkit/card_layout.h>
 #include <solibre/toolkit/column.h>
 #include <solibre/toolkit/container.h>
 #include <solibre/toolkit/dialog.h>
@@ -22,6 +24,7 @@
 #include "demo_result.h"
 #include "pages/page_host.h"
 #include "pages/section.h"
+// jscpd:ignore-end
 
 // The sizes and texts are the Windows & dialogs page's own, as the spec gives
 // them.
@@ -36,20 +39,18 @@ using toolkit::ButtonRole;
 using toolkit::Column;
 using toolkit::FirstError;
 using toolkit::Label;
-using toolkit::Metric;
 using toolkit::Size;
 
 constexpr Size kInspectorSize{240, 200};
 constexpr Size kOptionsSize{320, 160};
 
-// Makes the window `window` a column padded by the card's padding, which holds
-// a label of `text`, and gives the label.
+// Makes the window `window` a card's column, which holds a label of `text`,
+// and gives the label.
 toolkit::Label *FillWindow(toolkit::Window &window, const std::string &text) {
-  const auto column = window.SetContent(std::make_unique<Column>());
+  const auto column = toolkit::SetCardContent(window);
   if (!column) {
     return nullptr;
   }
-  toolkit::Ignore(column->get().SetPadding(Metric::Role("card.padding")));
   const auto label = AddTo(column->get(), std::make_unique<Label>(text));
   return label ? &label->get() : nullptr;
 }

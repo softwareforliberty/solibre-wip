@@ -23,7 +23,7 @@ and `missing role`. Only the first is reported.
 
 | Group | Roles |
 | --- | --- |
-| Desktop and card | `desktop.background`, the screen with no window; the core draws no card (since system-settings), so `card.fill`, `card.border` and `card.radius` colour nothing the display draws, and apps read `card.padding` and `card.gap` for their own spacing |
+| Desktop and card | `desktop.background`, the screen with no window; the core draws no card (since system-settings), so `card.fill`, `card.border` and `card.radius` colour nothing the display draws, and the toolkit's card layout (`SetCardContent`) reads `card.padding` and `card.gap` for apps, whose own code names neither |
 | Text and fonts | `text.title`, `text.secondary`, `text.body`, `font.title`, `font.body`, `font.window.title` |
 | Fields | `field.fill`, `field.border`, `field.border.focus`, `field.fill.disabled`, `field.caret`, `field.selection`, `field.placeholder`, `field.radius` |
 | Switches | `switch.track`, `switch.track.hover`, `switch.track.pressed`, `switch.track.on`, `switch.track.on.hover`, `switch.track.on.pressed`, `switch.track.disabled`, `switch.track.on.disabled`, `switch.knob`, `switch.knob.disabled` |

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include <solibre/toolkit/application.h>
+#include <solibre/toolkit/card_layout.h>
 #include <solibre/toolkit/column.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/label.h>
@@ -73,7 +74,7 @@ bool PropertiesWindow::Open() {
   }
   window_ = &made->get();
   WireWindow();
-  const auto content = window_->SetContent(std::make_unique<toolkit::Column>());
+  const auto content = toolkit::SetCardContent(*window_);
   if (!content) {
     // The window that was made must not stay on screen without its owner.
     toolkit::Window *const failed = window_;
@@ -82,9 +83,6 @@ bool PropertiesWindow::Open() {
     return false;
   }
   toolkit::Column &column = content->get();
-  Ignore(column.SetPadding(toolkit::Metric::Role("card.padding")));
-  Ignore(column.SetGap(toolkit::Metric::Role("card.gap")));
-  Ignore(column.SetAlign(toolkit::Align::kStretch));
   for (const PropertyRow &row : rows_) {
     AddRow(column, row);
   }

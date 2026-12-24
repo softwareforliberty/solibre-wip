@@ -6,6 +6,7 @@
 #include <utility>
 
 #include <solibre/toolkit/application.h>
+#include <solibre/toolkit/card_layout.h>
 #include <solibre/toolkit/column.h>
 #include <solibre/toolkit/desktop.h>
 #include <solibre/toolkit/error.h>
@@ -56,12 +57,11 @@ bool AboutView::Show(const AboutContent &content) {
     closed_();
     return true;
   });
-  const auto root = window_->SetContent(std::make_unique<toolkit::Column>());
+  const auto root = toolkit::SetCardContent(*window_);
   if (!root) {
     return false;
   }
-  Ignore(root->get().SetFill("card.fill"));
-  Ignore(root->get().SetGap(toolkit::Metric::Role("card.gap")));
+  // The card stretches its children; this window's centre both ways.
   Ignore(root->get().SetJustify(toolkit::Justify::kCentre));
   Ignore(root->get().SetAlign(toolkit::Align::kCentre));
   AddText(root->get(), content.heading, "font.title", "text.title");

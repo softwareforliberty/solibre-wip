@@ -400,7 +400,7 @@ check_rules() {
   local foreign_files display_config_files files_config_files demo_files
   local desktop_files files_app_files text_editor_files system_settings_files
   local spreadsheet_files cleanup_files manifest_files vendor_name_files
-  local toolkit_below_files unique_fd_files
+  local toolkit_below_files unique_fd_files card_layout_files
   local key_files pinned_core_files pinned_outside_files config_open_files
   local pinned_header pinned_client_files pinned_probe_files
   local pinned_service_files pinned_top_files pinned_chooser_files
@@ -535,6 +535,11 @@ check_rules() {
   mapfile -t text_editor_files < <(source_files "${TEXT_EDITOR_DIR}/*")
   mapfile -t system_settings_files < <(source_files "${SYSTEM_SETTINGS_DIR}/*")
   mapfile -t spreadsheet_files < <(source_files "${SPREADSHEET_DIR}/*")
+  # Every source of every app, chosen by folder so a new app is held, the
+  # desktop and the file-chooser library: none names card.padding (adoption
+  # R10). The display service stays out: its theme defines the role.
+  mapfile -t card_layout_files < <(source_files 'src/applications/*' \
+    "${DESKTOP_DIR}/*" "${FILE_CHOOSER_DIR}/*")
   # The sources and tests of Files, Text Editor, Spreadsheet and the demo,
   # which only the config edges and the loop watch helper's users may let name
   # the config library, and only the record edge and its test the KDL parser
@@ -731,6 +736,9 @@ check_rules() {
     scripts/on-commit/1-rules/lib/check-lines.sh toolkit-below "${toolkit_below_files[@]}"
   host_check 'one owned descriptor below the toolkit' \
     scripts/on-commit/1-rules/lib/check-lines.sh unique-fd-copies "${unique_fd_files[@]}"
+  host_check 'no app copies the card layout' \
+    scripts/on-commit/1-rules/lib/check-lines.sh card-layout-copies \
+    "${card_layout_files[@]}"
   host_check 'no app tracks the modifier keys' \
     scripts/on-commit/1-rules/lib/check-lines.sh app-modifiers "${app_files[@]}"
   host_check 'the focus color comes from the theme alone' \

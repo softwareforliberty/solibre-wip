@@ -6,6 +6,7 @@
 #include <utility>
 
 #include <solibre/toolkit/application.h>
+#include <solibre/toolkit/card_layout.h>
 #include <solibre/toolkit/column.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/switch.h>
@@ -62,14 +63,12 @@ bool SettingsWindow::Show() {
     return false;
   }
   toolkit::Window &window = made->get();
-  const auto content = window.SetContent(std::make_unique<toolkit::Column>());
+  const auto content = toolkit::SetCardContent(window);
   if (!content) {
     window.Close();
     return false;
   }
   toolkit::Column &column = content->get();
-  Ignore(column.SetPadding(toolkit::Metric::Role("card.padding")));
-  Ignore(column.SetAlign(toolkit::Align::kStretch));
   const auto added =
       column.Add(std::make_unique<toolkit::Switch>(std::string(kSwitchText)));
   if (!added) {
