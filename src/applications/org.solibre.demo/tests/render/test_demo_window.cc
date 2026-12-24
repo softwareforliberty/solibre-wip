@@ -50,6 +50,7 @@ using solibre::toolkit::SidebarMode;
 using solibre::toolkit::testing::Batch;
 using solibre::toolkit::testing::Failed;
 using solibre::toolkit::testing::FakePlatform;
+using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
 using std::chrono::seconds;
@@ -488,19 +489,47 @@ void TestThePlaceholderIconSwitchClearsAndShowsTheImage() {
   Expect(shown != 0);
   const std::size_t drawn = SentOf<app::SetSurfaceOut>(probe.Platform()).size();
 
+  const auto &drawn_rasters = probe.Platform().Sealed();
+  const auto is_clear = [](std::uint32_t pixel) { return pixel == 0; };
+
   Demo off;
   Expect(off.window->ShowPage(kIcons).has_value());
   Expect(off.harness.Run({Messages(app::Flipped{kWindow, shown, 1, false})}) ==
          1);
-  Expect(SentOf<app::SetSurfaceOut>(off.harness.Platform()).size() ==
-         drawn + 1);
+  const auto cleared = SentOf<app::SetSurfaceOut>(off.harness.Platform());
+  const auto &off_rasters = off.harness.Platform().Sealed();
+  Expect(cleared.size() == drawn + 1);
+  Expect(off_rasters.size() == drawn_rasters.size() + 1);
+  if (cleared.size() != drawn + 1 ||
+      off_rasters.size() != drawn_rasters.size() + 1) {
+    return;
+  }
+  // The surface sent last is the placeholder's, and it holds only clear
+  // pixels.
+  const std::uint32_t placeholder = cleared.back().node;
+  Expect(
+      LastFor<app::SetSurfaceOut>(probe.Platform(), placeholder).item.width ==
+      48);
+  Expect(std::ranges::all_of(off_rasters.back(), is_clear));
 
   Demo on;
   Expect(on.window->ShowPage(kIcons).has_value());
   Expect(on.harness.Run({Messages(app::Flipped{kWindow, shown, 1, false}),
                          Messages(app::Flipped{kWindow, shown, 2, true})}) ==
          1);
-  Expect(SentOf<app::SetSurfaceOut>(on.harness.Platform()).size() == drawn + 2);
+  const auto again = SentOf<app::SetSurfaceOut>(on.harness.Platform());
+  const auto &on_rasters = on.harness.Platform().Sealed();
+  Expect(again.size() == drawn + 2);
+  Expect(on_rasters.size() == drawn_rasters.size() + 2);
+  if (again.size() != drawn + 2 ||
+      on_rasters.size() != drawn_rasters.size() + 2) {
+    return;
+  }
+  // The last surface is for the same node, and holds a picture drawn first.
+  Expect(again.back().node == placeholder);
+  Expect(std::ranges::find(drawn_rasters, on_rasters.back()) !=
+         drawn_rasters.end());
+  Expect(!std::ranges::all_of(on_rasters.back(), is_clear));
 }
 
 // Covers: toolkit-showcase R32, R21: picking a mode in the `Sidebar mode`
