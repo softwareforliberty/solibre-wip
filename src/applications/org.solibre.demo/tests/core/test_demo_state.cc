@@ -74,7 +74,7 @@ void TestTheCountCanBeSetBack() {
   Expect(state.Count() == 1);
 }
 
-// Covers: toolkit-showcase R30: `All fruit` is off, mixed or on by how many of
+// Covers: toolkit-demo R58: `All fruit` is off, mixed or on by how many of
 // the three are ticked.
 void TestAllFruitIsMixedWhileSomeButNotAllAreTicked() {
   DemoState state;
@@ -93,7 +93,7 @@ void TestAllFruitIsMixedWhileSomeButNotAllAreTicked() {
   Expect(state.AllFruit() == Tick::kOff);
 }
 
-// Covers: toolkit-showcase R30: the caption names the ticked fruit.
+// Covers: toolkit-demo R58: the caption names the ticked fruit.
 void TestTheFruitCaptionNamesTheTickedFruitInOrder() {
   DemoState state;
   Expect(state.FruitCaption() == "Ticked: none");
@@ -106,7 +106,7 @@ void TestTheFruitCaptionNamesTheTickedFruitInOrder() {
   Expect(state.FruitCaption() == "Ticked: Apples, Pears, Plums");
 }
 
-// Covers: toolkit-showcase R30, Demo window: each widget's output is a caption
+// Covers: toolkit-demo R58: each widget's output is a caption
 // of its label and the value.
 void TestACaptionIsItsLabelAColonAndItsValue() {
   Expect(DemoState::Caption("Size", "Medium") == "Size: Medium");
@@ -114,7 +114,7 @@ void TestACaptionIsItsLabelAColonAndItsValue() {
   Expect(DemoState::Caption("Color", "") == "Color: ");
 }
 
-// Covers: toolkit-showcase R30, Demo window: an answer that may be none says
+// Covers: toolkit-demo R58: an answer that may be none says
 // `none`.
 void TestAnAnswerCaptionSaysNoneForNoValue() {
   Expect(DemoState::Answered("Answer", "Second") == "Answer: Second");
@@ -122,14 +122,14 @@ void TestAnAnswerCaptionSaysNoneForNoValue() {
   Expect(DemoState::Answered("Opened", "/home/a") == "Opened: /home/a");
 }
 
-// Covers: toolkit-showcase R30, Demo window: a save answer is the folder and
+// Covers: toolkit-demo R58: a save answer is the folder and
 // the name.
 void TestASavePathJoinsTheFolderAndTheName() {
   Expect(DemoState::SavePath("/home/a", "Untitled.txt") ==
          "/home/a/Untitled.txt");
 }
 
-// Covers: toolkit-showcase R30: each fruit is ticked on its own, and one past
+// Covers: toolkit-demo R58: each fruit is ticked on its own, and one past
 // the fruit changes nothing.
 void TestEachFruitIsTickedOnItsOwn() {
   DemoState state;

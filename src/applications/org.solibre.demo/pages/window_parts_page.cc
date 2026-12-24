@@ -156,8 +156,9 @@ Result<void> AddSidebar(const std::shared_ptr<PageHost> &host,
       "lists a SidebarList of the pages.");
   const auto shows = AddTo(
       section, std::make_unique<toolkit::Switch>("Selecting a page shows it"));
+  const auto caption = AddCaption(section, "Sidebar mode");
   auto mode = std::make_unique<toolkit::Select<int>>(host->App());
-  if (const auto failed = FirstError(text, shows)) {
+  if (const auto failed = FirstError(text, shows, caption)) {
     return std::unexpected(*failed);
   }
   if (const auto set = All(

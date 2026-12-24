@@ -928,7 +928,7 @@ the tokens `line`, `danger`, `danger-hover`, `danger-press`, `on-accent`,
 `link` and `link-visited` (`danger-hover` and `danger-press` are `danger` mixed
 10% with white and with black).
 
-Now: toolkit-showcase R45, Stock widgets: nine more colour roles
+Now: toolkit-showcase R45, Stock widgets: nine more color roles
 (`choice.fill`, `choice.fill.disabled`, `choice.border`, `choice.fill.on`,
 `choice.fill.on.hover`, `choice.fill.on.pressed`, `choice.fill.on.disabled`,
 `choice.mark`, `choice.mark.disabled`) and the font role `font.heading` must

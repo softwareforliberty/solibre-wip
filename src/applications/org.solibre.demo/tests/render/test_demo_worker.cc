@@ -227,7 +227,7 @@ std::unique_ptr<DemoJoined> DemoOnTheWindowsPage() {
   return joined;
 }
 
-// Covers: toolkit-showcase R33: an Open window that is open is raised by a
+// Covers: toolkit-showcase R41: an Open window that is open is raised by a
 // second click on `Open…`, not replaced; its answer is the caption `Opened:
 // <path>`, and `none` for a window that chose nothing.
 void TestASecondOpenRaisesTheOpenWindowAndItsAnswerIsTheCaption() {
@@ -256,7 +256,7 @@ void TestASecondOpenRaisesTheOpenWindowAndItsAnswerIsTheCaption() {
   ExpectRunSetsText(*joined, "Opened: none");
 }
 
-// Covers: toolkit-showcase R33: the Save window's answer is the caption `Save
+// Covers: toolkit-showcase R41: the Save window's answer is the caption `Save
 // to: <folder>/<name>`.
 void TestTheSaveWindowsAnswerIsTheCaption() {
   const auto joined = DemoOnTheWindowsPage();
@@ -273,7 +273,7 @@ void TestTheSaveWindowsAnswerIsTheCaption() {
   ExpectRunSetsText(*joined, "Save to: /home/me/b.txt");
 }
 
-// Covers: toolkit-showcase R33: an open chooser is closed with the window,
+// Covers: toolkit-showcase R41: an open chooser is closed with the window,
 // and the answer it gives afterwards touches no page.
 void TestAnOpenChooserIsClosedWithItsWindow() {
   const auto joined = DemoOnTheWindowsPage();

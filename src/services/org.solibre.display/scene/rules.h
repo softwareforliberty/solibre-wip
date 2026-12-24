@@ -83,7 +83,7 @@ enum class Rule : std::uint8_t {
   kCount,  ///< Not a rule: how many there are.
 };
 
-/// How a `choice` looks and behaves: a check box, or an option of a radio
+/// How a `choice` looks and behaves: a checkbox, or an option of a radio
 /// group.
 enum class ChoiceShape : std::uint8_t {
   kBox,

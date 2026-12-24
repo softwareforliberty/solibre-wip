@@ -50,6 +50,7 @@ using std::chrono::seconds;
 // The window's id, and the places of the pages in the sidebar.
 constexpr std::uint32_t kWindow = 1;
 constexpr std::size_t kControls = 1;
+constexpr std::size_t kWindowParts = 5;
 constexpr std::size_t kBehavior = 7;
 
 // The demo's window made on a harness, and the sleeps the freeze made.
@@ -129,7 +130,7 @@ void TestTheDemosFieldsJoinItsWindowsStack() {
   }
 }
 
-// Covers: toolkit-showcase R48: the freeze button sleeps ten seconds once for
+// Covers: toolkit-demo R58: the freeze button sleeps ten seconds once for
 // each click.
 void TestTheFreezeButtonSleepsTenSecondsOnceForEachClick() {
   Demo first;
@@ -197,7 +198,23 @@ struct Ids {
   std::uint32_t expand_controls = 0;
   std::uint32_t switch_row = 0;
   std::uint32_t count = 0;
+  std::uint32_t controls = 0;
+  std::uint32_t shows_page = 0;
 };
+
+// The node of the last `set-switch` or `set-button` the app sent with `label`
+// as the role's name; 0 when none.
+template <typename Set>
+std::uint32_t NodeLabeled(const FakePlatform &platform,
+                          const std::string &label) {
+  std::uint32_t node = 0;
+  for (const auto &set : SentOf<Set>(platform)) {
+    if (set.item.label == label) {
+      node = set.node;
+    }
+  }
+  return node;
+}
 
 Ids IdsOfTheDemo() {
   Demo demo;
@@ -219,6 +236,10 @@ Ids IdsOfTheDemo() {
   ids.expand_controls = RowNode(platform, "Expand Controls");
   ids.switch_row = RowNode(platform, "Switch");
   ids.count = ButtonWith(platform, "Count");
+  ids.controls = RowNode(platform, "Controls");
+  ids.shows_page =
+      NodeLabeled<app::SetSwitch>(platform, "Selecting a page shows it");
+  Expect(ids.controls != 0 && ids.shows_page != 0);
   Expect(ids.split != 0 && ids.search != 0 && ids.about != 0);
   Expect(ids.expand_controls != 0 && ids.switch_row != 0 && ids.count != 0);
   return ids;
@@ -246,7 +267,7 @@ void ExpectControlsScrolledToSwitch(Demo &demo) {
   Expect(scrolls.size() == 1 && scrolls.at(0).target == heading);
 }
 
-// Covers: toolkit-showcase R16, R33: searching `Switch` in the sidebar and
+// Covers: toolkit-showcase R16: searching `Switch` in the sidebar and
 // pressing Enter shows the Controls page, scrolled to its Switch section.
 void TestSearchingSwitchShowsTheControlsPageAtItsSwitchSection() {
   const Ids ids = IdsOfTheDemo();
@@ -286,6 +307,65 @@ void TestTheSidebarsAboutRowOpensTheAboutWindowOnce() {
   Expect(creates.size() == 2 && creates.at(1).title.starts_with("About"));
 }
 
+// Covers: toolkit-showcase R32: with `Selecting a page shows it` switched
+// off, a click on a page's parent row only expands it; left on, it shows it.
+void TestTheSwitchDecidesWhatAClickOnAParentRowDoes() {
+  const Ids ids = IdsOfTheDemo();
+  Demo on;
+  Expect(on.harness.Run({Wide(ids), Messages(ClickOn(ids.controls))}) == 1);
+  Expect(on.window->Shown() == kControls);
+
+  Demo off;
+  Expect(
+      off.harness.Run(
+          {Wide(ids), Messages(app::Flipped{kWindow, ids.shows_page, 1, false}),
+           Messages(ClickOn(ids.controls))}) == 1);
+  Expect(off.window->Shown() == 0);
+}
+
+// Covers: toolkit-showcase R32: the Window parts page names the select
+// `Sidebar mode`, and the select offers `Automatic`, `Full`, `Compact` and
+// `Hidden`, with `Automatic` selected.
+void TestTheSidebarModeSelectIsNamedAndOffersTheFourModes() {
+  Demo demo;
+  Expect(demo.window->ShowPage(kWindowParts).has_value());
+  Expect(demo.harness.Run() == 1);
+  const FakePlatform &platform = demo.harness.Platform();
+  Expect(solibre::demo::testing::TextNode(platform, "Sidebar mode") != 0);
+  const std::uint32_t mode = NodeLabeled<app::SetButton>(platform, "Automatic");
+  Expect(mode != 0);
+
+  Demo opened;
+  Expect(opened.window->ShowPage(kWindowParts).has_value());
+  Expect(opened.harness.Run({Messages(ClickOn(mode))}) == 1);
+  const auto opens = SentOf<app::OpenPopUp>(opened.harness.Platform());
+  Expect(opens.size() == 1);
+  std::vector<std::string> titles;
+  for (const auto &item : opens.back().items) {
+    titles.push_back(item.title);
+  }
+  Expect(titles ==
+         (std::vector<std::string>{"Automatic", "Full", "Compact", "Hidden"}));
+}
+
+// Covers: toolkit-showcase R48: the Controls page's `Hover me` button carries
+// the tooltip `Tooltips show after a short pause.`.
+void TestTheHoverMeButtonCarriesItsTooltip() {
+  Demo demo;
+  Expect(demo.window->ShowPage(kControls).has_value());
+  Expect(demo.harness.Run() == 1);
+
+  const std::uint32_t hover = ButtonWith(demo.harness.Platform(), "Hover me");
+  Expect(hover != 0);
+  std::string tip;
+  for (const auto &set : SentOf<app::SetTooltip>(demo.harness.Platform())) {
+    if (set.node == hover) {
+      tip = set.text;
+    }
+  }
+  Expect(tip == "Tooltips show after a short pause.");
+}
+
 // How a run of the demo ended, and the lines it said.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 struct Outcome {
@@ -304,7 +384,7 @@ Outcome RunTheDemo(Application &application) {
   return outcome;
 }
 
-// Covers: toolkit-showcase R41, toolkit-demo R57, R58: with no display to
+// Covers: toolkit-demo R57, R58: with no display to
 // connect to the demo says so and exits 1.
 void TestTheDemoSaysWhenThereIsNoDisplayToConnectTo() {
   Application application;
@@ -430,6 +510,9 @@ int main() {
   TestSearchingSwitchShowsTheControlsPageAtItsSwitchSection();
   TestAChildRowScrollsItsPageToTheSection();
   TestTheSidebarsAboutRowOpensTheAboutWindowOnce();
+  TestTheSwitchDecidesWhatAClickOnAParentRowDoes();
+  TestTheSidebarModeSelectIsNamedAndOffersTheFourModes();
+  TestTheHoverMeButtonCarriesItsTooltip();
   TestTheDemoSaysWhenThereIsNoDisplayToConnectTo();
   TestTheDemoSaysWhenItCannotMakeTheWindow();
   TestTheDemoSaysWhyTheConnectionFailed();
