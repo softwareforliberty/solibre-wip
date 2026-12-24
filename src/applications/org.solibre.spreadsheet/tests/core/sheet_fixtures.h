@@ -7,7 +7,7 @@
 #include <string_view>
 #include <vector>
 
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 
 #include "core/address.h"
 #include "core/sheet.h"
@@ -22,7 +22,7 @@ inline Address At(std::string_view text) { return *ParseAddress(text); }
 /// A sheet on the heap with a typing shorthand.
 class Typed {
  public:
-  Typed() : sheet_(*Sheet::Create(toolkit::HeapMemory())) {}
+  Typed() : sheet_(*Sheet::Create(memory::HeapMemory())) {}
 
   /// Commits `input` to the cell and says which cells it evaluated, as their
   /// addresses.
@@ -32,7 +32,7 @@ class Typed {
   }
 
   static std::vector<std::string> Names(
-      const toolkit::FallibleVector<Address> &cells) {
+      const memory::FallibleVector<Address> &cells) {
     std::vector<std::string> names;
     for (const Address address : cells.view()) {
       names.push_back(AddressText(address));

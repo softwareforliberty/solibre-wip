@@ -13,8 +13,8 @@
 #include <span>
 #include <string_view>
 
+#include <solibre/memory/memory.h>
 #include <solibre/toolkit/error.h>
-#include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/types.h>
 
 #include "rope_memory.h"
@@ -58,7 +58,8 @@ struct GroupCell {
 /// text, a cell of more than that alone in its set.
 class CellGroup {
  public:
-  CellGroup(FallibleVector<GroupCell> cells, FallibleVector<std::size_t> ends)
+  CellGroup(memory::FallibleVector<GroupCell> cells,
+            memory::FallibleVector<std::size_t> ends)
       : cells_(std::move(cells)), ends_(std::move(ends)) {}
 
   [[nodiscard]] std::span<const GroupCell> Cells() const {
@@ -72,14 +73,14 @@ class CellGroup {
   }
 
  private:
-  FallibleVector<GroupCell> cells_;
-  FallibleVector<std::size_t> ends_;
+  memory::FallibleVector<GroupCell> cells_;
+  memory::FallibleVector<std::size_t> ends_;
 };
 
 class GridCopy {
  public:
   /// An empty copy whose memory comes from `memory`, which outlives it.
-  explicit GridCopy(MemoryPort &memory = HeapMemory());
+  explicit GridCopy(memory::MemoryPort &memory = memory::HeapMemory());
 
   /// Holds `text` of `kind` for `cell`, marking it changed, an equal one
   /// included; an empty text clears it. `kTextInvalid` for bytes that are not
@@ -115,19 +116,19 @@ class GridCopy {
   // Makes room to hold a cell and to flag it changed, when it needs either.
   [[nodiscard]] bool MakeRoom(bool exists, bool flagged);
   // Makes the group's cells of those that wait; false when it cannot.
-  [[nodiscard]] bool Collect(FallibleVector<GroupCell> &cells);
+  [[nodiscard]] bool Collect(memory::FallibleVector<GroupCell> &cells);
   // The index of the first cell not before `cell`.
   [[nodiscard]] std::size_t Find(Cell cell) const;
 
   // The ropes' memory comes first, so that it outlives them.
-  MemoryPort *memory_;
+  memory::MemoryPort *memory_;
   RopeMemory rope_memory_;
   // Sorted by cell.
-  FallibleVector<CopiedCell> cells_;
+  memory::FallibleVector<CopiedCell> cells_;
   // The cells flagged changed, in the order they changed, and those of the
   // outstanding group.
-  FallibleVector<Cell> changed_;
-  FallibleVector<Cell> sent_;
+  memory::FallibleVector<Cell> changed_;
+  memory::FallibleVector<Cell> sent_;
   bool outstanding_ = false;
   // Every cell with a text is changed, as after `Replay`.
   bool all_changed_ = false;

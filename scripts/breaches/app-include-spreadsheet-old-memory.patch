@@ -1,0 +1,10 @@
+Rule: Spreadsheet names the memory library's header and no toolkit memory header
+Fails with: ==> the apps use only the public toolkit API failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/applications/org.solibre.spreadsheet/core/breach_old_memory_header.cc b/src/applications/org.solibre.spreadsheet/core/breach_old_memory_header.cc
+new file mode 100644
+index 00000000..795a145c
+--- /dev/null
++++ b/src/applications/org.solibre.spreadsheet/core/breach_old_memory_header.cc
+@@ -0,0 +1 @@
++#include <solibre/toolkit/memory.h>

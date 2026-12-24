@@ -9,7 +9,7 @@
 #include <string_view>
 #include <utility>
 
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 
 #include "address.h"
 #include "formula.h"
@@ -488,7 +488,7 @@ class Parser {
   // An aggregate reads a reference or range that is a whole argument by its
   // cells; one in brackets, or an operand, by its value (Value rules).
   void MarkWholeArgument(const Argument &argument) {
-    toolkit::FallibleVector<Node> &nodes = formula_->mutable_nodes();
+    memory::FallibleVector<Node> &nodes = formula_->mutable_nodes();
     if (!argument.starts_with_letter ||
         nodes.size() != argument.first_node + 1) {
       return;
@@ -530,7 +530,7 @@ class Parser {
     if (count == 2 && !Emit(Op::kNumber, 0, 1)) {
       return false;  // with no else branch, the else is 0
     }
-    toolkit::FallibleVector<Node> &nodes = formula_->mutable_nodes();
+    memory::FallibleVector<Node> &nodes = formula_->mutable_nodes();
     const IfJumps &jumps = if_jumps_[static_cast<std::size_t>(nesting_) + 1];
     const auto end = static_cast<std::uint32_t>(nodes.size());
     nodes[jumps.over_else].a = end;
@@ -558,7 +558,7 @@ class Parser {
 }  // namespace
 
 std::expected<Formula, ParseFailure> ParseFormula(std::string_view input,
-                                                  toolkit::MemoryPort &memory) {
+                                                  memory::MemoryPort &memory) {
   Formula formula(memory);
   Parser parser(input, formula);
   if (const std::optional<ParseFailure> failure = parser.Run()) {

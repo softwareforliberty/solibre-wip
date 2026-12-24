@@ -3,9 +3,9 @@
 // to open, and runs the event loop until it quits.
 // jscpd:ignore-start (a file names the headers it uses, as the include check
 // asks)
+#include <solibre/memory/memory.h>
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/document_files.h>
-#include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/run.h>
 
 #include <solibre/file-operations/system.h>
@@ -28,7 +28,7 @@ int main() {
       {.name = "pinned-places",
        .descriptor = pins.EventFd(),
        .dispatch = [&pins] { pins.Dispatch(); }},
-      solibre::fileoperations::HomeFolder(), solibre::toolkit::HeapMemory(),
+      solibre::fileoperations::HomeFolder(), solibre::memory::HeapMemory(),
       solibre::toolkit::SayOnStandardError);
 }
 // jscpd:ignore-end

@@ -12,8 +12,8 @@
 #include <variant>
 #include <vector>
 
+#include <solibre/memory/memory.h>
 #include <solibre/toolkit/error.h>
-#include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/types.h>
 
 #include "area_copy.h"
@@ -165,7 +165,7 @@ NodeState::NodeState(scene::Kind kind, Properties properties,
       props_(std::move(properties)),
       kind_(kind) {}
 
-void NodeState::UseGridMemory(MemoryPort &memory) {
+void NodeState::UseGridMemory(memory::MemoryPort &memory) {
   if (grid_ != nullptr) {
     grid_ = std::make_unique<GridCopy>(memory);
   }

@@ -10,8 +10,8 @@
 #include <string_view>
 #include <utility>
 
+#include <solibre/memory/memory.h>
 #include <solibre/toolkit/error.h>
-#include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/types.h>
 
 #include "scene/limits.h"
@@ -177,7 +177,7 @@ void ForEachSetEnd(std::span<const GroupCell> cells, OnEnd on_end) {
 
 }  // namespace
 
-GridCopy::GridCopy(MemoryPort &memory)
+GridCopy::GridCopy(memory::MemoryPort &memory)
     : memory_(&memory),
       rope_memory_(memory),
       cells_(memory),
@@ -244,7 +244,7 @@ const CopiedCell *GridCopy::At(Cell cell) const {
   return &cells_[index];
 }
 
-bool GridCopy::Collect(FallibleVector<GroupCell> &cells) {
+bool GridCopy::Collect(memory::FallibleVector<GroupCell> &cells) {
   const auto add = [&cells](const CopiedCell &held) {
     cells.PushReserved(GroupCell{held.cell, held.kind, held.text});
   };
@@ -278,8 +278,8 @@ std::expected<std::optional<CellGroup>, Error> GridCopy::TakeGroup() {
   if (!HasUnsent()) {
     return std::optional<CellGroup>();
   }
-  FallibleVector<GroupCell> cells(*memory_);
-  FallibleVector<std::size_t> ends(*memory_);
+  memory::FallibleVector<GroupCell> cells(*memory_);
+  memory::FallibleVector<std::size_t> ends(*memory_);
   if (!Collect(cells)) {
     return std::unexpected(Error::kNoMemory);
   }

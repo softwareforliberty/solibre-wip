@@ -12,7 +12,7 @@
 #include <utility>
 #include <vector>
 
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 #include <solibre/toolkit/types.h>
 
 #include "../../../../../tests/support/check.h"
@@ -172,7 +172,7 @@ struct Controlled {
             [this] {
               return std::unique_ptr<solibre::toolkit::Document>(
                   std::make_unique<solibre::texteditor::TextDocument>(
-                      harness.App(), solibre::toolkit::HeapMemory()));
+                      harness.App(), solibre::memory::HeapMemory()));
             },
             Options()) {
     Expect(controller.Start().has_value());
@@ -351,7 +351,7 @@ bool TakesBytes(const std::string &bytes) {
   auto read = files.Read("/a/file");
   Expect(read.has_value());
   solibre::texteditor::TextDocument document(harness.App(),
-                                             solibre::toolkit::HeapMemory());
+                                             solibre::memory::HeapMemory());
   const auto result = document.Read(*std::move(read));
   Expect(result.has_value() ||
          result.error() == solibre::toolkit::Refusal::kUnreadable);

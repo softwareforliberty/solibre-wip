@@ -9,7 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 
 #include "protocol/app.h"
 #include "undo_steps.h"
@@ -109,7 +109,7 @@ class TypingSteps {
 
   UndoSteps *stack_;
   TextHistory *worker_;
-  FallibleVector<Field> fields_;
+  memory::FallibleVector<Field> fields_;
   std::size_t unheld_ = 0;
 };
 

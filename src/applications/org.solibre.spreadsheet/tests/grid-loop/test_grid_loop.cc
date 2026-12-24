@@ -12,7 +12,7 @@
 #include <string>
 #include <string_view>
 
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
@@ -38,6 +38,7 @@ using solibre::display::GridField;
 using solibre::display::GridKey;
 using solibre::display::scene::CellPos;
 using solibre::display::scene::GridHit;
+using solibre::memory::MemoryPort;
 using solibre::spreadsheet::Address;
 using solibre::spreadsheet::SessionOps;
 using solibre::spreadsheet::Sheet;
@@ -46,7 +47,6 @@ using solibre::spreadsheet::testing::At;
 using solibre::spreadsheet::testing::FakeSteps;
 using solibre::testing::Expect;
 using solibre::testing::FailingMemory;
-using solibre::toolkit::MemoryPort;
 // jscpd:ignore-end
 
 CellPos PosOf(Address cell) {
@@ -64,7 +64,7 @@ Address AddressOf(CellPos cell) {
 // test types into.
 class Loop final : private SessionOps {
  public:
-  explicit Loop(MemoryPort &memory = solibre::toolkit::HeapMemory())
+  explicit Loop(MemoryPort &memory = solibre::memory::HeapMemory())
       : editor_(1000, 26),
         steps_(memory),
         session_(*Sheet::Create(memory), memory, steps_) {

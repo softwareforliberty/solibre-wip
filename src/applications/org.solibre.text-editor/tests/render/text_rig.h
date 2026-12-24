@@ -6,7 +6,7 @@
 #include <functional>
 #include <string>
 
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 
 #include "../../../../libraries/org.solibre.file-chooser/tests/support/chooser_rig.h"
 #include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
@@ -36,7 +36,7 @@ struct TextRig : solibre::filechooser::testing::ChooserAppRig {
       return RunTextEditor(
           joined.application, files, folders, pins_,
           {.name = "sidebar", .descriptor = -1, .dispatch = {}},
-          solibre::filechooser::testing::kHome, solibre::toolkit::HeapMemory(),
+          solibre::filechooser::testing::kHome, solibre::memory::HeapMemory(),
           say);
     };
   }

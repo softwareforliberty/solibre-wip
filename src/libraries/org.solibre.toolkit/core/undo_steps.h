@@ -18,8 +18,8 @@
 #include <type_traits>
 #include <utility>
 
+#include <solibre/memory/memory.h>
 #include <solibre/toolkit/error.h>
-#include <solibre/toolkit/memory.h>
 
 namespace solibre::toolkit::detail {
 
@@ -89,7 +89,7 @@ struct StepOptions {
 
 class UndoSteps {
  public:
-  explicit UndoSteps(MemoryPort &memory) : memory_(&memory) {}
+  explicit UndoSteps(memory::MemoryPort &memory) : memory_(&memory) {}
   UndoSteps(const UndoSteps &) = delete;
   UndoSteps &operator=(const UndoSteps &) = delete;
   UndoSteps(UndoSteps &&) = delete;
@@ -199,7 +199,7 @@ class UndoSteps {
   /// Whether a reversal is running.
   [[nodiscard]] bool Running() const { return running_; }
   /// The memory the stack's steps are in.
-  [[nodiscard]] MemoryPort &Memory() const { return *memory_; }
+  [[nodiscard]] memory::MemoryPort &Memory() const { return *memory_; }
 
   /// R47: whether can-undo, can-redo, a title or clean changed since the last
   /// call (the first call reports a change).
@@ -249,7 +249,7 @@ class UndoSteps {
   void LoseCleanIf(std::uint64_t id);
   void LoseCleanIfBetween(std::uint64_t id);
 
-  MemoryPort *memory_;
+  memory::MemoryPort *memory_;
   /// The room held for the step the pending registrations will become.
   StepNode *spare_ = nullptr;
   /// Blocks held for what a running reversal registers.

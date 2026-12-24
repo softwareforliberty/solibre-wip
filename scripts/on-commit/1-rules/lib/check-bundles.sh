@@ -471,11 +471,11 @@ check_app_reach() {
 }
 
 # The two file libraries' ids.
-readonly REACH_LIBRARIES='org.solibre.file-operations org.solibre.file-chooser'
+readonly REACH_LIBRARIES='org.solibre.file-operations org.solibre.file-chooser org.solibre.memory'
 
 # Prints each include of a library's folder from a file outside the library
-# and the toolkit that isn't an entry-point header, or from a test, a test
-# support file (R21).
+# and, for the two file libraries, the toolkit, that isn't an entry-point
+# header, or from a test, a test support file (R21).
 library_include_problems() {
   local regex hit file own named line
   regex="(${REACH_LIBRARIES})"
@@ -486,9 +486,10 @@ library_include_problems() {
     file="${hit%%:*}"
     own="$(bundle_of_file "${file}")"
     line="${hit#*:}"
-    [[ "${line#*:}" =~ (org\.solibre\.file-[a-z]+)/ ]] || continue
+    [[ "${line#*:}" =~ ${regex}/ ]] || continue
     named="${BASH_REMATCH[1]}"
-    [[ "${own}" != "${named}" && "${own}" != org.solibre.toolkit ]] \
+    [[ "${own}" != "${named}" ]] || continue
+    [[ "${own}" != org.solibre.toolkit || "${named}" == org.solibre.memory ]] \
       || continue
     if [[ "/${file}" == */tests/* && "${line#*:}" == *"${named}/tests/support/"* ]]; then
       continue

@@ -1,0 +1,10 @@
+Rule: a bundle includes the memory library only by its entry-point header
+Fails with: ==> each library is reached through its entry points failed (
+Reads: scripts/on-commit/1-rules/lib/check-bundles.sh scripts/on-commit/1-rules/lib/makefile-reach.awk config/kind-map.txt
+diff --git a/src/applications/org.solibre.text-editor/breach_reaches_memory.cc b/src/applications/org.solibre.text-editor/breach_reaches_memory.cc
+new file mode 100644
+index 00000000..ddd28f8a
+--- /dev/null
++++ b/src/applications/org.solibre.text-editor/breach_reaches_memory.cc
+@@ -0,0 +1 @@
++#include "../../libraries/org.solibre.memory/include/solibre/memory/memory.h"

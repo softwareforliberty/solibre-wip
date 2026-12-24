@@ -25,7 +25,7 @@
 #include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "scene/rules.h"
-#include "solibre/toolkit/memory.h"
+#include "solibre/memory/memory.h"
 #include "solibre/toolkit/types.h"
 
 namespace solibre::toolkit::testing {
@@ -34,7 +34,7 @@ namespace app = display::protocol::app;
 
 /// A memory that gives the heap's, or none while told to fail: for a test
 /// that makes a copy unable to build.
-class SwitchedMemory final : public MemoryPort {
+class SwitchedMemory final : public memory::MemoryPort {
  public:
   void Fail(bool failing) { failing_ = failing; }
   std::optional<void *> Allocate(std::size_t bytes) override {

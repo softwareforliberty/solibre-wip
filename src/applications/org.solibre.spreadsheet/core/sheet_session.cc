@@ -6,7 +6,7 @@
 #include <string_view>
 #include <utility>
 
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 
 #include "address.h"
 #include "edit_flow.h"
@@ -16,7 +16,7 @@
 // NOLINTBEGIN(cppcoreguidelines-pro-bounds-constant-array-index)
 namespace solibre::spreadsheet {
 
-SheetSession::SheetSession(Sheet sheet, toolkit::MemoryPort &memory,
+SheetSession::SheetSession(Sheet sheet, memory::MemoryPort &memory,
                            StepSink &steps)
     : sheet_(std::move(sheet)),
       memory_(&memory),
@@ -187,7 +187,7 @@ void SheetSession::Refresh() {
   if (flow_.EditOpen()) {
     return;
   }
-  toolkit::FallibleText text(*memory_);
+  memory::FallibleText text(*memory_);
   if (InputForEdit(sheet_.Input(cell), text)) {
     ops_->ShowBar(text.view());
   }

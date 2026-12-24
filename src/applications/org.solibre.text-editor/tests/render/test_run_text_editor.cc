@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
@@ -34,11 +34,11 @@ using solibre::display::protocol::app::SetText;
 using solibre::filechooser::testing::FakeFolders;
 using solibre::filechooser::testing::FakePins;
 using solibre::filechooser::testing::kHome;
+using solibre::memory::HeapMemory;
 using solibre::testing::Expect;
 using solibre::testing::Pipe;
 using solibre::texteditor::RunTextEditor;
 using solibre::toolkit::Application;
-using solibre::toolkit::HeapMemory;
 using solibre::toolkit::testing::
     ExpectOpensItsWindowAndSaysNothingWhenTheConnectionEndsInOrder;
 using solibre::toolkit::testing::ExpectSaysWhenItCannotMakeTheWindow;

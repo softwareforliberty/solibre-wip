@@ -16,8 +16,8 @@
 #include <variant>
 #include <vector>
 
+#include <solibre/memory/memory.h>
 #include <solibre/toolkit/error.h>
-#include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/types.h>
 
 #include "area_copy.h"
@@ -311,7 +311,7 @@ class NodeState {
   [[nodiscard]] GridCopy *Grid() const { return grid_.get(); }
   /// Replaces an empty grid's copy by one that builds in `memory`, so a
   /// test can make a group fail to build. Does nothing for another kind.
-  void UseGridMemory(MemoryPort &memory);
+  void UseGridMemory(memory::MemoryPort &memory);
   /// What the toolkit has heard of a grid's worker (spreadsheet R34).
   struct GridHeard {
     /// The serial of the latest grid event, which `select-cell` and

@@ -9,9 +9,9 @@
 #include <string_view>
 #include <utility>
 
+#include <solibre/memory/memory.h>
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/error.h>
-#include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/menu.h>
 
 #include "core/desktop_port.h"
@@ -69,7 +69,7 @@ void AskActive(Application &application, bool redo) {
 struct __attribute__((visibility("hidden"))) UndoStack::Impl final
     : detail::StackEvents,
       detail::TextHistory {
-  Impl(Application &owner, MemoryPort &memory)
+  Impl(Application &owner, memory::MemoryPort &memory)
       : application(&owner), steps(memory), typing(steps, *this) {
     // The stack starts out as it is: nothing has changed yet.
     static_cast<void>(steps.TakeChanged());
@@ -153,7 +153,7 @@ struct __attribute__((visibility("hidden"))) UndoStack::Impl final
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
-UndoStack::UndoStack(Application &application, MemoryPort &memory)
+UndoStack::UndoStack(Application &application, memory::MemoryPort &memory)
     : impl_(std::make_unique<Impl>(application, memory)) {
   detail::CoreAccess::Undo(application)->Add(*this);
 }

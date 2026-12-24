@@ -9,8 +9,8 @@
 #include <string_view>
 #include <utility>
 
+#include <solibre/memory/memory.h>
 #include <solibre/toolkit/error.h>
-#include <solibre/toolkit/memory.h>
 
 #include "scene/menus.h"
 

@@ -11,7 +11,7 @@
 #include <string_view>
 #include <utility>
 
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 
 #include "core/address.h"
 #include "core/csv.h"
@@ -49,7 +49,7 @@ void Commit(sheets::Sheet &sheet, sheets::Address at, std::string_view input) {
 // The sheet every run uses, with the cells a formula may read.
 sheets::Sheet &Shared() {
   static sheets::Sheet sheet = [] {
-    auto made = sheets::Sheet::Create(solibre::toolkit::HeapMemory());
+    auto made = sheets::Sheet::Create(solibre::memory::HeapMemory());
     Require(made.has_value());
     Commit(*made, kNumber, "7");
     Commit(*made, kText, "word");

@@ -295,6 +295,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     TOOLKIT_BUNDLE    := org.solibre.toolkit
     FILE_OPERATIONS_BUNDLE := org.solibre.file-operations
     FILE_CHOOSER_BUNDLE := org.solibre.file-chooser
+    MEMORY_BUNDLE     := org.solibre.memory
     ICONS_BUNDLE := org.solibre.icons
     DEMO_BUNDLE       := org.solibre.demo
     DESKTOP_BUNDLE    := org.solibre.desktop
@@ -327,10 +328,14 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     TOOLKIT_SRC_DIR    := $(call src_dir,$(TOOLKIT_BUNDLE))
     FILE_OPERATIONS_SRC_DIR := $(call src_dir,$(FILE_OPERATIONS_BUNDLE))
     FILE_CHOOSER_SRC_DIR := $(call src_dir,$(FILE_CHOOSER_BUNDLE))
+    MEMORY_SRC_DIR     := $(call src_dir,$(MEMORY_BUNDLE))
     # What every bundle that names a library's entry points compiles with: the
     # entry-point headers alone (file-libraries R21).
     FILE_OPERATIONS_INCLUDES := -I$(FILE_OPERATIONS_SRC_DIR)/include
     FILE_CHOOSER_INCLUDES := -I$(FILE_CHOOSER_SRC_DIR)/include
+    # The memory library is header-only: its entry headers are all of it
+    # (app-framework R31).
+    MEMORY_INCLUDES := -I$(MEMORY_SRC_DIR)/include
     ICONS_SRC_DIR := $(call src_dir,$(ICONS_BUNDLE))
     DEMO_SRC_DIR       := $(call src_dir,$(DEMO_BUNDLE))
     DESKTOP_SRC_DIR    := $(call src_dir,$(DESKTOP_BUNDLE))
@@ -345,7 +350,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # in the one order (file-libraries R19): Files' own first, then the
     # toolkit's and the two libraries' entry points, then what its edge names.
     FILES_INCLUDES := -I$(FILES_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include \
-        $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) \
+        $(MEMORY_INCLUDES) $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) \
         -I$(CONFIG_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) \
         -I$(PINNED_PLACES_SRC_DIR)
     INTER_FONT_SRC_DIR    := $(call src_dir,$(INTER_FONT_BUNDLE))
@@ -568,6 +573,11 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_TESTS_file-operations-sys   := $(FILE_OPERATIONS_SRC_DIR)/tests/sys
     # The file-chooser library's pure layer, tested from <bundle>/tests/core/.
     CXX_LAYERS_file-chooser-core    := core
+    # The memory library has no layers: it is header-only, and its test sits in
+    # <bundle>/tests/ (app-framework R31).
+    CXX_LAYERS_memory               :=
+    CXX_TESTS_memory                := $(MEMORY_SRC_DIR)/tests
+    CXX_INCLUDES_memory             := $(MEMORY_INCLUDES)
     # Its views over the toolkit and the whole worker, as Files' (core and
     # views, tested from <bundle>/tests/render/).
     CXX_LAYERS_file-chooser-render  := core views
@@ -582,7 +592,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_text-editor-core := core
     # Spreadsheet's pure core: the sheet, formulas and CSV.
     CXX_LAYERS_spreadsheet-core := core
-    CXX_INCLUDES_spreadsheet-core := -I$(TOOLKIT_SRC_DIR)/include
+    CXX_INCLUDES_spreadsheet-core := -I$(TOOLKIT_SRC_DIR)/include \
+        $(MEMORY_INCLUDES)
     # Its views over the toolkit and the whole worker, as Text Editor's, and
     # the one test that runs the worker's grid against its session.
     CXX_LAYERS_spreadsheet-render := core
@@ -644,6 +655,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_file-operations-sys := $(FILE_OPERATIONS_BUNDLE)
     CXX_BUNDLE_file-chooser-core := $(FILE_CHOOSER_BUNDLE)
     CXX_BUNDLE_file-chooser-render := $(FILE_CHOOSER_BUNDLE)
+    CXX_BUNDLE_memory := $(MEMORY_BUNDLE)
     CXX_BUNDLE_files-core     := $(FILES_BUNDLE)
     CXX_BUNDLE_files-sys      := $(FILES_BUNDLE)
     CXX_BUNDLE_files-render   := $(FILES_BUNDLE)
@@ -670,7 +682,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         test-client-sys scene-rules toolkit-core toolkit-sys toolkit-api toolkit-worker \
         demo-core demo-render desktop-core desktop-render \
         file-operations-core file-operations-sys file-chooser-core \
-        file-chooser-render \
+        file-chooser-render memory \
         files-core files-sys files-render
     CXX_TEST_KINDS += pinned-places-core pinned-places-sys pinned-places-file-chooser \
         pinned-places-service-core \
@@ -697,7 +709,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # toolkit's modifiers header (adoption R4), and links its native archive.
     CXX_INCLUDES_file-chooser-core := -I$(FILE_CHOOSER_SRC_DIR) \
         $(FILE_CHOOSER_INCLUDES) $(FILE_OPERATIONS_INCLUDES) \
-        -I$(TOOLKIT_SRC_DIR)/include
+        -I$(TOOLKIT_SRC_DIR)/include $(MEMORY_INCLUDES)
     CXX_LIBS_file-chooser-core = $(FILE_OPERATIONS_NATIVE_LIBS)
     CXX_DEPS_file-chooser-core = $(FILE_OPERATIONS_NATIVE_STAMP)
     # Files' pure layer names the file-chooser library's entry headers, and
@@ -852,7 +864,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # shared/<file>.h, from the display's folder, and its own as core/<file>.h
     # and solibre/toolkit/<file>.h, from its folder and its include/.
     CXX_INCLUDES_toolkit-core := -I$(DISPLAY_SRC_DIR) \
-        -I$(TOOLKIT_SRC_DIR)/include
+        -I$(TOOLKIT_SRC_DIR)/include $(MEMORY_INCLUDES)
     CXX_INCLUDES_toolkit-sys  := $(CXX_INCLUDES_toolkit-core)
     CXX_INCLUDES_toolkit-api  := $(CXX_INCLUDES_toolkit-core)
     CXX_ALSO_toolkit-core     = $(wildcard $(DISPLAY_SRC_DIR)/shared/*.cc \
@@ -954,7 +966,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # rules), and the core tests' fixtures.
     CXX_INCLUDES_spreadsheet-grid-loop = -I$(DISPLAY_SRC_DIR) \
         -I$(DISPLAY_SRC_DIR)/display-worker \
-        -I$(SPREADSHEET_SRC_DIR)/tests/core -I$(TOOLKIT_SRC_DIR)/include
+        -I$(SPREADSHEET_SRC_DIR)/tests/core -I$(TOOLKIT_SRC_DIR)/include \
+        $(MEMORY_INCLUDES)
     CXX_ALSO_spreadsheet-grid-loop = \
         $(DISPLAY_SRC_DIR)/display-worker/core/grid_editor.cc \
         $(DISPLAY_SRC_DIR)/scene/grid_geometry.cc
@@ -3726,12 +3739,14 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     $(eval $(call fuzz_program,fuzz_formula,\
         $(SPREADSHEET_SRC_DIR)/tests/fuzz/fuzz_formula.cc \
         $(SPREADSHEET_CORE_SOURCES),\
-        -I$(SPREADSHEET_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include,$(SPREADSHEET_BUNDLE),\
+        -I$(SPREADSHEET_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include \
+        $(MEMORY_INCLUDES),$(SPREADSHEET_BUNDLE),\
         $(SPREADSHEET_CORE_HEADERS)))
     $(eval $(call fuzz_program,fuzz_csv,\
         $(SPREADSHEET_SRC_DIR)/tests/fuzz/fuzz_csv.cc \
         $(SPREADSHEET_CORE_SOURCES),\
-        -I$(SPREADSHEET_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include,$(SPREADSHEET_BUNDLE),\
+        -I$(SPREADSHEET_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include \
+        $(MEMORY_INCLUDES),$(SPREADSHEET_BUNDLE),\
         $(SPREADSHEET_CORE_HEADERS)))
 
     # An app's manifest (desktop Q2): any bytes of at most 4 KiB through the
@@ -3815,7 +3830,8 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     # core/area_copy.h and core/scene_tree.h, which are in one each.
     SPEED_CPPFLAGS = -I$(SERVICE_KIT_SRC_DIR) \
         -I$(DISPLAY_SRC_DIR) -I$(TOOLKIT_SRC_DIR) \
-        -I$(TOOLKIT_SRC_DIR)/include -I$(DISPLAY_SRC_DIR)/display-worker \
+        -I$(TOOLKIT_SRC_DIR)/include $(MEMORY_INCLUDES) \
+        -I$(DISPLAY_SRC_DIR)/display-worker \
         -I$(KDL_SRC_DIR) -I$(PROTOGEN_OUT) $(NATIVE_UNICODE_INCLUDES) \
         $(NATIVE_TEXT_INCLUDES) -I$(SPREADSHEET_SRC_DIR)
     SPEED_FLAGS    = --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg $(CXX_LANGUAGE) \
@@ -4438,7 +4454,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
         $(patsubst $(SCENE_SRC_DIR)/%.cc,$(TOOLKIT_WORK)/scene/%.key,$(wildcard $(SCENE_SRC_DIR)/*.cc)) \
         $(addprefix $(TOOLKIT_WORK)/protocol/,$(addsuffix .key,$(filter app,$(PROTOCOLS))))
     TOOLKIT_CXXFLAGS := -fPIC -fvisibility=hidden -I$(TOOLKIT_SRC_DIR) \
-        -I$(TOOLKIT_SRC_DIR)/include -I$(DISPLAY_SRC_DIR) \
+        -I$(TOOLKIT_SRC_DIR)/include $(MEMORY_INCLUDES) -I$(DISPLAY_SRC_DIR) \
         -I$(SERVICE_KIT_SRC_DIR) -I$(OBJ)/include -I$(PROTOGEN_OUT)
     TOOLKIT_FLAGS_FILE := $(OBJ)/toolkit-flags
     TOOLKIT_LINK_LIBS ?= -nostdlib++ -lc++
@@ -4490,6 +4506,16 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
 	{ sha256sum <$(TOOLKIT_FILE); $(call tree_digest,$(TOOLKIT_SRC_DIR),include); } \
 		| sha256sum | cut -d' ' -f1 >$(DIGESTS)/toolkit.new
 	$(call INSTALL_TO,$(DIGESTS)/toolkit) && touch $@
+
+    # ── The memory library (app-framework R31) ────────────────────────────────
+    # Header-only: its bundle holds its manifest alone, copied by the kind
+    # map's rule, and its folder in the image is ABI 0 as the other libraries'.
+    MEMORY_ABI_MAJOR := 0
+    MEMORY_FILES     := manifest.kdl:0644
+    $(MEMORY_BUNDLE)_ABI_MAJOR := $(MEMORY_ABI_MAJOR)
+
+    .PHONY: _memory
+    _memory: $(BUNDLES)/$(MEMORY_BUNDLE)/manifest.kdl
 
     # ── The file libraries (file-libraries R13, R14, R22) ─────────────────────
     # Two shared libraries of our own, ABI 0 as the toolkit is. File-operations
@@ -4612,7 +4638,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
         $(FILE_CHOOSER_SOURCES))
     FILE_CHOOSER_CXXFLAGS := -fPIC -I$(FILE_CHOOSER_SRC_DIR) \
         $(FILE_CHOOSER_INCLUDES) $(FILE_OPERATIONS_INCLUDES) \
-        -I$(TOOLKIT_SRC_DIR)/include -I$(OBJ)/include
+        -I$(TOOLKIT_SRC_DIR)/include $(MEMORY_INCLUDES) -I$(OBJ)/include
     FILE_CHOOSER_FLAGS_FILE := $(OBJ)/file-chooser-flags
     FILE_CHOOSER_LINK_LIBS ?= -nostdlib++ -lc++
 
@@ -4678,7 +4704,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
         $(TOOLKIT_SRC_DIR)/include/solibre/toolkit/*.h)
 
     define FILE_CHOOSER_NATIVE_SCRIPT
-cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=; for f in "$$@"; do o="$$STORE_BUILD/$$(echo "$$f" | tr / _).o"; "$$cxx" --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg $(CXX_LANGUAGE) $(CXX_WARNINGS) $(CXX_TEST_DEBUG) $(CXX_SANITIZE) -I$(FILE_CHOOSER_SRC_DIR) $(FILE_CHOOSER_INCLUDES) $(FILE_OPERATIONS_INCLUDES) -I$(TOOLKIT_SRC_DIR)/include -I$(OBJ)/include -c -o "$$o" "$$f" || exit 1; objs="$$objs $$o"; done; ar rcsD "$$DESTDIR$$STORE_PREFIX/lib/libfilechooser.a" $$objs
+cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=; for f in "$$@"; do o="$$STORE_BUILD/$$(echo "$$f" | tr / _).o"; "$$cxx" --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg $(CXX_LANGUAGE) $(CXX_WARNINGS) $(CXX_TEST_DEBUG) $(CXX_SANITIZE) -I$(FILE_CHOOSER_SRC_DIR) $(FILE_CHOOSER_INCLUDES) $(FILE_OPERATIONS_INCLUDES) -I$(TOOLKIT_SRC_DIR)/include $(MEMORY_INCLUDES) -I$(OBJ)/include -c -o "$$o" "$$f" || exit 1; objs="$$objs $$o"; done; ar rcsD "$$DESTDIR$$STORE_PREFIX/lib/libfilechooser.a" $$objs
     endef
 
     $(call stamped,file-chooser-native): $(FILE_CHOOSER_NATIVE_INPUTS) $(NATIVE_CXX_DEPS) \
@@ -4778,7 +4804,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
         $(DEMO_SRC_DIR)/pages/*.cc)
     DEMO_OBJECTS     := $(patsubst $(DEMO_SRC_DIR)/%.cc,$(DEMO_WORK)/%.key,$(DEMO_SOURCES))
     DEMO_CXXFLAGS    := -I$(DEMO_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include \
-        $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) \
+        $(MEMORY_INCLUDES) $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) \
         -I$(CONFIG_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) \
         -I$(PINNED_PLACES_SRC_DIR) -I$(OBJ)/include
     DEMO_FLAGS_FILE  := $(OBJ)/demo-flags
@@ -4835,7 +4861,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     DESKTOP_SOURCES     := $(wildcard $(DESKTOP_SRC_DIR)/*.cc $(DESKTOP_SRC_DIR)/core/*.cc $(DESKTOP_SRC_DIR)/sys/*.cc)
     DESKTOP_OBJECTS     := $(patsubst $(DESKTOP_SRC_DIR)/%.cc,$(DESKTOP_WORK)/%.key,$(DESKTOP_SOURCES))
     DESKTOP_CXXFLAGS    := -I$(DESKTOP_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include \
-        -I$(OBJ)/include
+        $(MEMORY_INCLUDES) -I$(OBJ)/include
     DESKTOP_FLAGS_FILE  := $(OBJ)/desktop-flags
     DESKTOP_LINK_LIBS   ?= -nostdlib++ -lc++
 
@@ -4940,7 +4966,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     TEXT_EDITOR_OBJECTS  := $(patsubst $(TEXT_EDITOR_SRC_DIR)/%.cc,$(TEXT_EDITOR_WORK)/%.key,\
         $(TEXT_EDITOR_SOURCES))
     TEXT_EDITOR_CXXFLAGS := -I$(TEXT_EDITOR_SRC_DIR) \
-        -I$(TOOLKIT_SRC_DIR)/include \
+        -I$(TOOLKIT_SRC_DIR)/include $(MEMORY_INCLUDES) \
         $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) \
         -I$(CONFIG_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) \
         -I$(PINNED_PLACES_SRC_DIR) -I$(OBJ)/include
@@ -4997,7 +5023,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     # it links the pinned-places client library, as Text Editor does.
     SPREADSHEET_OBJECTS  := $(patsubst $(SPREADSHEET_SRC_DIR)/%.cc,$(SPREADSHEET_WORK)/%.key,\
         $(SPREADSHEET_SOURCES))
-    SPREADSHEET_CXXFLAGS := -I$(SPREADSHEET_SRC_DIR) \
+    SPREADSHEET_CXXFLAGS := -I$(SPREADSHEET_SRC_DIR) $(MEMORY_INCLUDES) \
         -I$(TOOLKIT_SRC_DIR)/include \
         $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) \
         -I$(CONFIG_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) \
@@ -5053,7 +5079,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     SYSTEM_SETTINGS_OBJECTS  := $(patsubst $(SYSTEM_SETTINGS_SRC_DIR)/%.cc,\
         $(SYSTEM_SETTINGS_WORK)/%.key,$(SYSTEM_SETTINGS_SOURCES))
     SYSTEM_SETTINGS_CXXFLAGS := -I$(SYSTEM_SETTINGS_SRC_DIR) \
-        -I$(TOOLKIT_SRC_DIR)/include -I$(OBJ)/include
+        -I$(TOOLKIT_SRC_DIR)/include $(MEMORY_INCLUDES) -I$(OBJ)/include
     SYSTEM_SETTINGS_FLAGS_FILE := $(OBJ)/system-settings-flags
     SYSTEM_SETTINGS_LINK_LIBS ?= -nostdlib++ -lc++
 
@@ -5126,6 +5152,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     EDITION_BUNDLES += libraries:LIBINPUT libraries:LIBUNIBREAK
     EDITION_BUNDLES += libraries:SHEENBIDI
     EDITION_BUNDLES += libraries:FILE_OPERATIONS libraries:FILE_CHOOSER
+    EDITION_BUNDLES += libraries:MEMORY
     EDITION_BUNDLES += services:DISPLAY services:DESKTOP services:CONFIG
     EDITION_BUNDLES += services:PINNED_PLACES
     EDITION_BUNDLES += applications:DEMO applications:FILES

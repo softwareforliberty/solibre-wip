@@ -1,0 +1,16 @@
+Rule: the memory header names standard and system headers alone, no toolkit header
+Fails with: ==> the libraries entry points are self-contained failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/libraries/org.solibre.memory/include/solibre/memory/memory.h b/src/libraries/org.solibre.memory/include/solibre/memory/memory.h
+index c56c75c0..d34b6d77 100644
+--- a/src/libraries/org.solibre.memory/include/solibre/memory/memory.h
++++ b/src/libraries/org.solibre.memory/include/solibre/memory/memory.h
+@@ -20,6 +20,8 @@
+ #include <type_traits>
+ #include <utility>
+ 
++#include <solibre/toolkit/error.h>
++
+ // The containers take the standard containers' lower-case accessors, which
+ // range-for and the standard algorithms look for, and index memory they
+ // allocated themselves: the pointer arithmetic is the point of them.

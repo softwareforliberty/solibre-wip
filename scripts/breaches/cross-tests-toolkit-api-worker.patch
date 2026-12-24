@@ -2,12 +2,11 @@ Rule: Only the toolkit-worker kind's flags name both the worker's folder and the
 Fails with: ==> the cross tests are built in one place failed (
 Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/Makefile b/Makefile
-index b73f38e5..9bca2258 100644
 --- a/Makefile
 +++ b/Makefile
-@@ -768,7 +768,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
+@@ -866,7 +866,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
      CXX_INCLUDES_toolkit-core := -I$(DISPLAY_SRC_DIR) \
-         -I$(TOOLKIT_SRC_DIR)/include
+         -I$(TOOLKIT_SRC_DIR)/include $(MEMORY_INCLUDES)
      CXX_INCLUDES_toolkit-sys  := $(CXX_INCLUDES_toolkit-core)
 -    CXX_INCLUDES_toolkit-api  := $(CXX_INCLUDES_toolkit-core)
 +    CXX_INCLUDES_toolkit-api  := $(CXX_INCLUDES_toolkit-core) \

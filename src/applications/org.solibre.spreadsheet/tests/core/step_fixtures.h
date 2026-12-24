@@ -7,7 +7,7 @@
 #include <utility>
 #include <vector>
 
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 
 #include "core/address.h"
 #include "core/sheet.h"
@@ -21,17 +21,17 @@ namespace solibre::spreadsheet::testing {
 class FakeSteps final : public StepSink {
  public:
   struct Step {
-    toolkit::FallibleArray<PreparedChange> change;
+    memory::FallibleArray<PreparedChange> change;
     Address cell;
     StepKind kind;
   };
 
-  explicit FakeSteps(toolkit::MemoryPort &memory) : memory_(&memory) {}
+  explicit FakeSteps(memory::MemoryPort &memory) : memory_(&memory) {}
 
   // jscpd:ignore-start (the fake keeps a step as the document does)
   PreparedChange *Keep(PreparedChange &change, StepKind kind,
                        Address cell) override {
-    toolkit::FallibleArray<PreparedChange> held;
+    memory::FallibleArray<PreparedChange> held;
     if (!held.Build(*memory_, 1,
                     [&change](std::size_t) { return std::move(change); })) {
       return nullptr;
@@ -45,7 +45,7 @@ class FakeSteps final : public StepSink {
   std::vector<Step> steps;
 
  private:
-  toolkit::MemoryPort *memory_;
+  memory::MemoryPort *memory_;
 };
 
 }  // namespace solibre::spreadsheet::testing

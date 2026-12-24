@@ -9,7 +9,7 @@
 #include <string_view>
 #include <utility>
 
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 
 #include "address.h"
 #include "dependency_index.h"
@@ -25,17 +25,17 @@ namespace solibre::spreadsheet {
 // A formula cell's value as it is stored.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 struct Sheet::StoredValue {
-  explicit StoredValue(toolkit::MemoryPort &memory) : text(memory) {}
+  explicit StoredValue(memory::MemoryPort &memory) : text(memory) {}
   ValueKind kind = ValueKind::kEmpty;
   ErrorCode error = ErrorCode::kValue;
   double number = 0;
-  toolkit::FallibleText text;
+  memory::FallibleText text;
 };
 
 struct Sheet::Cell {
-  explicit Cell(toolkit::MemoryPort &memory)
+  explicit Cell(memory::MemoryPort &memory)
       : input(memory), formula(memory), value(memory) {}
-  toolkit::FallibleText input;
+  memory::FallibleText input;
   InputKind kind = InputKind::kEmpty;
   bool broken = false;      // a formula that didn't parse: `#ERROR!`
   bool over_limit = false;  // broken for the sheet's range cells (R3)
@@ -101,7 +101,7 @@ class Sheet::Recalculation final : public CellReader {
   /// Evaluates each group in dependency order into the staged values, noting
   /// each cell evaluated in `changes` when it is not null.
   bool Evaluate(Changed *changes) {
-    toolkit::MemoryPort &memory = *sheet_.memory_;
+    memory::MemoryPort &memory = *sheet_.memory_;
     if (!staged_.Build(memory, emitted_.size(), [&memory](std::size_t) {
           return StoredValue(memory);
         })) {
@@ -132,8 +132,8 @@ class Sheet::Recalculation final : public CellReader {
   StoredValue &Staged(std::size_t slot) { return staged_[slot]; }
   /// Hands the order the cells were evaluated in, and their values, to the
   /// caller; the recalculation is done with after this.
-  void Take(toolkit::FallibleVector<int> &cells,
-            toolkit::FallibleArray<StoredValue> &values) {
+  void Take(memory::FallibleVector<int> &cells,
+            memory::FallibleArray<StoredValue> &values) {
     cells = std::move(emitted_);
     values = std::move(staged_);
   }
@@ -358,11 +358,11 @@ class Sheet::Recalculation final : public CellReader {
   Sheet &sheet_;
   int changed_;
   const Cell *changed_cell_;
-  toolkit::FallibleVector<int> emitted_;
-  toolkit::FallibleVector<int> ends_;
-  toolkit::FallibleVector<Frame> frames_;
-  toolkit::FallibleVector<int> stack_;
-  toolkit::FallibleArray<StoredValue> staged_;
+  memory::FallibleVector<int> emitted_;
+  memory::FallibleVector<int> ends_;
+  memory::FallibleVector<Frame> frames_;
+  memory::FallibleVector<int> stack_;
+  memory::FallibleArray<StoredValue> staged_;
 };
 
 namespace {
@@ -396,8 +396,8 @@ bool ParseInput(std::string_view input, std::int64_t others, double &number,
 
 }  // namespace
 
-Sheet::Sheet(toolkit::MemoryPort &memory, toolkit::FallibleArray<Cell> cells,
-             toolkit::FallibleArray<std::int32_t> scratch)
+Sheet::Sheet(memory::MemoryPort &memory, memory::FallibleArray<Cell> cells,
+             memory::FallibleArray<std::int32_t> scratch)
     : memory_(&memory),
       cells_(std::move(cells)),
       index_(memory),
@@ -407,9 +407,9 @@ Sheet::Sheet(Sheet &&) noexcept = default;
 Sheet &Sheet::operator=(Sheet &&) noexcept = default;
 Sheet::~Sheet() = default;
 
-std::expected<Sheet, NoMemory> Sheet::Create(toolkit::MemoryPort &memory) {
-  toolkit::FallibleArray<Cell> cells;
-  toolkit::FallibleArray<std::int32_t> scratch;
+std::expected<Sheet, NoMemory> Sheet::Create(memory::MemoryPort &memory) {
+  memory::FallibleArray<Cell> cells;
+  memory::FallibleArray<std::int32_t> scratch;
   if (!cells.Build(memory, kCells,
                    [&memory](std::size_t) { return Cell(memory); }) ||
       !scratch.Build(memory, kScratchParts * kCells, ScratchStart)) {
@@ -544,7 +544,7 @@ std::expected<Changed, NoMemory> Sheet::Clear(Address address) {
 }
 
 std::expected<void, NoMemory> Sheet::LoadAll(std::span<InputRecord> records) {
-  toolkit::FallibleVector<int> formulas(*memory_);
+  memory::FallibleVector<int> formulas(*memory_);
   for (InputRecord &record : records) {
     if (record.text.view().empty()) {
       continue;

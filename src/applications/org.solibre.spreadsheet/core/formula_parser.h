@@ -5,7 +5,7 @@
 #include <expected>
 #include <string_view>
 
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 
 #include "formula.h"
 
@@ -28,7 +28,7 @@ inline constexpr int kMaxArguments = 30;
 /// too deep, or calls a function with a wrong count of arguments fails. The
 /// parser recurses only through brackets and calls.
 [[nodiscard]] std::expected<Formula, ParseFailure> ParseFormula(
-    std::string_view input, toolkit::MemoryPort &memory);
+    std::string_view input, memory::MemoryPort &memory);
 
 }  // namespace solibre::spreadsheet
 

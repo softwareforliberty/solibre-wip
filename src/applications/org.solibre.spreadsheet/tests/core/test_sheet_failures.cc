@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
@@ -19,6 +19,8 @@
 namespace {
 
 // jscpd:ignore-start (the usings of a test program)
+using solibre::memory::FallibleText;
+using solibre::memory::HeapMemory;
 using solibre::spreadsheet::InputRecord;
 using solibre::spreadsheet::Sheet;
 using solibre::spreadsheet::testing::At;
@@ -31,8 +33,6 @@ using solibre::spreadsheet::testing::Snapshot;
 using solibre::spreadsheet::testing::Typed;
 using solibre::testing::Expect;
 using solibre::testing::FailingMemory;
-using solibre::toolkit::FallibleText;
-using solibre::toolkit::HeapMemory;
 // jscpd:ignore-end
 
 void TestACommitThatCannotBeHeldChangesNothingAtAnyAllocation() {
@@ -53,7 +53,7 @@ void TestAnUnchangedCommitThatCannotListItsCellFails() {
   Expect(!same.has_value());
 }
 
-std::vector<InputRecord> Records(solibre::toolkit::MemoryPort &memory) {
+std::vector<InputRecord> Records(solibre::memory::MemoryPort &memory) {
   std::vector<InputRecord> records;
   for (const auto &[address, input] : kGraphInputs) {
     FallibleText text(memory);

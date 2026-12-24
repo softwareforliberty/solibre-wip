@@ -11,7 +11,7 @@
 #include <span>
 #include <string_view>
 
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 
 #include "address.h"
 #include "dependency_index.h"
@@ -31,18 +31,18 @@ inline constexpr std::int64_t kMostRangeCells = 2'000'000;
 /// A cell's input as read from a file: the sheet takes the text itself.
 struct InputRecord {
   Address address;
-  toolkit::FallibleText text;
+  memory::FallibleText text;
 };
 
 /// What a change did.
 struct Changed {
-  explicit Changed(toolkit::MemoryPort &memory)
+  explicit Changed(memory::MemoryPort &memory)
       : evaluated(memory), shown(memory) {}
   /// The cells evaluated, in order (R10).
-  toolkit::FallibleVector<Address> evaluated;
+  memory::FallibleVector<Address> evaluated;
   /// The cells whose shown text may differ now: the committed cell always,
   /// the others only when their value differs.
-  toolkit::FallibleVector<Address> shown;
+  memory::FallibleVector<Address> shown;
   /// The commit left the input as it was.
   bool unchanged = false;
 };
@@ -52,7 +52,7 @@ class PreparedChange;
 class Sheet {
  public:
   /// A sheet of empty cells, or none when its memory isn't there.
-  static std::expected<Sheet, NoMemory> Create(toolkit::MemoryPort &memory);
+  static std::expected<Sheet, NoMemory> Create(memory::MemoryPort &memory);
 
   Sheet(const Sheet &) = delete;
   Sheet &operator=(const Sheet &) = delete;
@@ -93,7 +93,7 @@ class Sheet {
   /// The range cells of the sheet's formulas, none counted for a formula
   /// that is `#ERROR!` for being past the limit.
   [[nodiscard]] std::int64_t RangeCells() const { return range_cells_; }
-  [[nodiscard]] toolkit::MemoryPort &memory() const { return *memory_; }
+  [[nodiscard]] memory::MemoryPort &memory() const { return *memory_; }
 
  private:
   friend class PreparedChange;
@@ -109,16 +109,16 @@ class Sheet {
   static Value ClassValue(const Cell &cell);
   static Value ViewOf(const StoredValue &stored);
 
-  Sheet(toolkit::MemoryPort &memory, toolkit::FallibleArray<Cell> cells,
-        toolkit::FallibleArray<std::int32_t> scratch);
+  Sheet(memory::MemoryPort &memory, memory::FallibleArray<Cell> cells,
+        memory::FallibleArray<std::int32_t> scratch);
 
   [[nodiscard]] Value Read(int index) const;
 
-  toolkit::MemoryPort *memory_;
-  toolkit::FallibleArray<Cell> cells_;
+  memory::MemoryPort *memory_;
+  memory::FallibleArray<Cell> cells_;
   DependencyIndex index_;
   // Four int32 a cell, the recalculation's scratch (see sheet.cc).
-  toolkit::FallibleArray<std::int32_t> scratch_;
+  memory::FallibleArray<std::int32_t> scratch_;
   int non_empty_ = 0;
   std::int64_t range_cells_ = 0;
 };
@@ -148,12 +148,12 @@ class PreparedChange {
   Changed changed_;
   // The cell at `at_`, or none for a change that changes nothing. After a
   // swap it holds the cell it displaced.
-  toolkit::FallibleArray<Sheet::Cell> cell_;
+  memory::FallibleArray<Sheet::Cell> cell_;
   int at_ = 0;
   // The cells recalculated, and each one's value aside, in the same places;
   // after a swap the values displaced.
-  toolkit::FallibleVector<int> cells_;
-  toolkit::FallibleArray<Sheet::StoredValue> values_;
+  memory::FallibleVector<int> cells_;
+  memory::FallibleArray<Sheet::StoredValue> values_;
   // What the swap adds to the sheet's counts; negated by each swap.
   int non_empty_delta_ = 0;
   std::int64_t range_cells_delta_ = 0;

@@ -8,7 +8,7 @@
 #include <span>
 #include <string_view>
 
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 
 // Plain data: its members are its interface. Accessors are named as a plain
 // container's.
@@ -71,7 +71,7 @@ struct CellBox {
 /// A formula as the parser gives it. It owns its memory through the port.
 class Formula {
  public:
-  explicit Formula(toolkit::MemoryPort &memory)
+  explicit Formula(memory::MemoryPort &memory)
       : nodes_(memory), pool_(memory), reads_(memory) {}
 
   [[nodiscard]] std::span<const Node> nodes() const { return nodes_.view(); }
@@ -90,14 +90,14 @@ class Formula {
   }
 
   // For the parser, which builds it.
-  toolkit::FallibleVector<Node> &mutable_nodes() { return nodes_; }
-  toolkit::FallibleText &mutable_pool() { return pool_; }
-  toolkit::FallibleVector<CellBox> &mutable_reads() { return reads_; }
+  memory::FallibleVector<Node> &mutable_nodes() { return nodes_; }
+  memory::FallibleText &mutable_pool() { return pool_; }
+  memory::FallibleVector<CellBox> &mutable_reads() { return reads_; }
 
  private:
-  toolkit::FallibleVector<Node> nodes_;
-  toolkit::FallibleText pool_;
-  toolkit::FallibleVector<CellBox> reads_;
+  memory::FallibleVector<Node> nodes_;
+  memory::FallibleText pool_;
+  memory::FallibleVector<CellBox> reads_;
 };
 
 }  // namespace solibre::spreadsheet

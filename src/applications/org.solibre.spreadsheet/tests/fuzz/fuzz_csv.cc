@@ -9,7 +9,7 @@
 #include <string_view>
 #include <utility>
 
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 
 #include "core/address.h"
 #include "core/csv.h"
@@ -42,7 +42,7 @@ class Collect final : public sheets::CsvSink {
 
 // A sheet read from `records`, which it takes.
 sheets::Sheet Loaded(sheets::Records &records) {
-  auto sheet = sheets::Sheet::Create(solibre::toolkit::HeapMemory());
+  auto sheet = sheets::Sheet::Create(solibre::memory::HeapMemory());
   Require(sheet.has_value());
   Require(sheet->LoadAll(records.fields()).has_value());
   return std::move(*sheet);
@@ -58,7 +58,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data,
   // The bytes are a file's, which the reader takes as a view of chars.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
   const std::string_view bytes(reinterpret_cast<const char *>(data), size);
-  auto records = sheets::ReadCsv(bytes, solibre::toolkit::HeapMemory());
+  auto records = sheets::ReadCsv(bytes, solibre::memory::HeapMemory());
   if (!records.has_value()) {
     Require(records.error() == sheets::CsvFailure::kTooBig);
     return 0;
@@ -66,7 +66,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data,
   const sheets::Sheet first = Loaded(*records);
   Collect written;
   sheets::WriteCsv(first, written);
-  auto again = sheets::ReadCsv(written.Text(), solibre::toolkit::HeapMemory());
+  auto again = sheets::ReadCsv(written.Text(), solibre::memory::HeapMemory());
   Require(again.has_value());
   const sheets::Sheet second = Loaded(*again);
   Require(first.NonEmpty() == second.NonEmpty());

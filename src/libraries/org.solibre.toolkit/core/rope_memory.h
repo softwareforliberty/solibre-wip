@@ -6,7 +6,7 @@
 
 #include <cstddef>
 
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 
 #include "scene/text_rope.h"
 
@@ -16,7 +16,7 @@ namespace solibre::toolkit::detail {
 /// every rope made through it.
 class RopeMemory final : public display::scene::RopeAllocator {
  public:
-  explicit RopeMemory(MemoryPort &port) : port_(&port) {}
+  explicit RopeMemory(memory::MemoryPort &port) : port_(&port) {}
 
   /// The port's block, or null when it gives none.
   [[nodiscard]] void *Allocate(std::size_t bytes) override {
@@ -27,7 +27,7 @@ class RopeMemory final : public display::scene::RopeAllocator {
   }
 
  private:
-  MemoryPort *port_;
+  memory::MemoryPort *port_;
 };
 
 }  // namespace solibre::toolkit::detail

@@ -8,7 +8,7 @@
 #include <span>
 #include <string_view>
 
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 
 #include "sheet.h"
 
@@ -40,15 +40,15 @@ class Records {
   }
 
  private:
-  friend std::expected<Records, CsvFailure> ReadCsv(
-      std::string_view bytes, toolkit::MemoryPort &memory);
-  toolkit::FallibleArray<InputRecord> data_;
+  friend std::expected<Records, CsvFailure> ReadCsv(std::string_view bytes,
+                                                    memory::MemoryPort &memory);
+  memory::FallibleArray<InputRecord> data_;
   std::size_t size_ = 0;
 };
 
 /// Reads a file's bytes as R28 says.
 [[nodiscard]] std::expected<Records, CsvFailure> ReadCsv(
-    std::string_view bytes, toolkit::MemoryPort &memory);
+    std::string_view bytes, memory::MemoryPort &memory);
 
 /// Where `WriteCsv` sends its bytes.
 class CsvSink {

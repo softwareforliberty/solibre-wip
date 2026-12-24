@@ -12,11 +12,11 @@
 #include <span>
 #include <string>
 
+#include <solibre/memory/memory.h>
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/document.h>
 #include <solibre/toolkit/document_files.h>
 #include <solibre/toolkit/error.h>
-#include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/undo_stack.h>
 #include <solibre/toolkit/window.h>
@@ -35,7 +35,7 @@ class SheetDocument final : public toolkit::Document, private StepSink {
  public:
   /// A document of `application`, which is connected, whose sheet is built in
   /// `memory`. Both outlive it.
-  SheetDocument(toolkit::Application &application, toolkit::MemoryPort &memory);
+  SheetDocument(toolkit::Application &application, memory::MemoryPort &memory);
   SheetDocument(const SheetDocument &) = delete;
   SheetDocument &operator=(const SheetDocument &) = delete;
   SheetDocument(SheetDocument &&) = delete;
@@ -78,7 +78,7 @@ class SheetDocument final : public toolkit::Document, private StepSink {
   toolkit::UndoResult Reverse(SheetReversal &step);
 
   toolkit::Application *application_;
-  toolkit::MemoryPort *memory_;
+  memory::MemoryPort *memory_;
   std::unique_ptr<SheetSession> session_;
   std::optional<Records> staged_;
   // The window goes before the session it asks.

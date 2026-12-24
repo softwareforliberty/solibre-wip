@@ -22,6 +22,12 @@ which span bundles, stay here.
   [how-to guides](../src/libraries/org.solibre.toolkit/docs/how-to.md),
   [reference](../src/libraries/org.solibre.toolkit/docs/reference.md) and
   [explanation](../src/libraries/org.solibre.toolkit/docs/explanation.md).
+- [The memory library](../src/libraries/org.solibre.memory/docs/README.md), for app and
+  component authors:
+  [tutorial](../src/libraries/org.solibre.memory/docs/tutorial.md),
+  [how-to guides](../src/libraries/org.solibre.memory/docs/how-to.md),
+  [reference](../src/libraries/org.solibre.memory/docs/reference.md) and
+  [explanation](../src/libraries/org.solibre.memory/docs/explanation.md).
 - [The file-operations library](../src/libraries/org.solibre.file-operations/docs/README.md), for app
   and component authors:
   [tutorial](../src/libraries/org.solibre.file-operations/docs/tutorial.md),

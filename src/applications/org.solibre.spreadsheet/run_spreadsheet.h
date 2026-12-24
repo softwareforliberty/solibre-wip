@@ -9,9 +9,9 @@
 #include <functional>
 #include <string>
 
+#include <solibre/memory/memory.h>
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/document_files.h>
-#include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/run.h>
 
 #include <solibre/file-chooser/pins_port.h>
@@ -38,7 +38,7 @@ namespace solibre::spreadsheet {
     toolkit::Application &application, toolkit::DocumentFiles &files,
     fileoperations::FolderSource &folders, filechooser::PinStore &pins,
     const config::WatchedConfig &pinned_places, const std::string &home,
-    toolkit::MemoryPort &memory, const toolkit::Say &say);
+    memory::MemoryPort &memory, const toolkit::Say &say);
 // jscpd:ignore-end
 
 }  // namespace solibre::spreadsheet

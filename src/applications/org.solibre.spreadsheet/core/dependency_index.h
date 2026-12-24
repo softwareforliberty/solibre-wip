@@ -10,7 +10,7 @@
 #include <cstdint>
 #include <span>
 
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 
 #include "address.h"
 #include "formula.h"
@@ -24,7 +24,7 @@ class DependencyIndex {
   static constexpr int kLevels = 11;
 
   /// An index with no entries, which takes no memory.
-  explicit DependencyIndex(toolkit::MemoryPort &memory) : memory_(&memory) {}
+  explicit DependencyIndex(memory::MemoryPort &memory) : memory_(&memory) {}
 
   /// Records that the formula cell `dependent` reads each of `reads`, as many
   /// times as it appears there; all or none, false when the memory isn't
@@ -40,11 +40,11 @@ class DependencyIndex {
                                                        int level) const;
 
  private:
-  using Tree = toolkit::FallibleArray<toolkit::FallibleVector<std::uint32_t>>;
+  using Tree = memory::FallibleArray<memory::FallibleVector<std::uint32_t>>;
 
   [[nodiscard]] bool EnsureColumn(int column);
 
-  toolkit::MemoryPort *memory_;
+  memory::MemoryPort *memory_;
   std::array<Tree, kColumns> columns_;
 };
 

@@ -9,7 +9,7 @@
 #include <utility>
 #include <vector>
 
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
@@ -207,7 +207,7 @@ void TestOpeningTheRecordsEvaluatesEveryCell() {
                                        {"D1", "=\"x\""},
                                        {"D2", "=D2"},
                                        {"D3", "=A1/0"}}) {
-    solibre::toolkit::FallibleText text(solibre::toolkit::HeapMemory());
+    solibre::memory::FallibleText text(solibre::memory::HeapMemory());
     Expect(text.Assign(input));
     records.push_back({At(address), std::move(text)});
   }

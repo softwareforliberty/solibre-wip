@@ -17,10 +17,10 @@
 #include <type_traits>
 #include <utility>
 
+#include <solibre/memory/memory.h>
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/export.h>
-#include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/menu.h>
 // jscpd:ignore-end
 
@@ -69,7 +69,7 @@ class SOLIBRE_TOOLKIT_EXPORT UndoStack final {
   /// A stack of `application`, which outlives it, taking its memory from
   /// `memory`, which outlives it too.
   explicit UndoStack(Application &application,
-                     MemoryPort &memory = HeapMemory());
+                     memory::MemoryPort &memory = memory::HeapMemory());
   UndoStack(const UndoStack &) = delete;
   UndoStack &operator=(const UndoStack &) = delete;
   UndoStack(UndoStack &&) = delete;

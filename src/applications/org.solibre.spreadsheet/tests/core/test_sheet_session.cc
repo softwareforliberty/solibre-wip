@@ -13,7 +13,7 @@
 #include <utility>
 #include <vector>
 
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
@@ -28,6 +28,9 @@
 namespace {
 
 // jscpd:ignore-start (the usings of a test program)
+using solibre::memory::FallibleText;
+using solibre::memory::HeapMemory;
+using solibre::memory::MemoryPort;
 using solibre::spreadsheet::Address;
 using solibre::spreadsheet::AddressText;
 using solibre::spreadsheet::InputRecord;
@@ -39,9 +42,6 @@ using solibre::spreadsheet::testing::At;
 using solibre::spreadsheet::testing::FakeSteps;
 using solibre::testing::Expect;
 using solibre::testing::FailingMemory;
-using solibre::toolkit::FallibleText;
-using solibre::toolkit::HeapMemory;
-using solibre::toolkit::MemoryPort;
 // jscpd:ignore-end
 
 // A grid that records what it is asked, and refuses the cells it is told to.

@@ -22,8 +22,8 @@
 #include "protocol/app.h"
 #include "run_cases.h"
 
+#include <solibre/memory/memory.h>
 #include <solibre/toolkit/application.h>
-#include <solibre/toolkit/memory.h>
 // jscpd:ignore-end
 
 namespace {
@@ -38,11 +38,11 @@ using solibre::display::protocol::app::SetText;
 using solibre::filechooser::testing::FakeFolders;
 using solibre::filechooser::testing::FakePins;
 using solibre::filechooser::testing::kHome;
+using solibre::memory::HeapMemory;
 using solibre::spreadsheet::RunSpreadsheet;
 using solibre::testing::Expect;
 using solibre::testing::Pipe;
 using solibre::toolkit::Application;
-using solibre::toolkit::HeapMemory;
 using solibre::toolkit::testing::
     ExpectOpensItsWindowAndSaysNothingWhenTheConnectionEndsInOrder;
 using solibre::toolkit::testing::ExpectSaysWhenItCannotMakeTheWindow;

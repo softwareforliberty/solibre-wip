@@ -8,11 +8,11 @@
 #include <utility>
 // jscpd:ignore-end
 
+#include <solibre/memory/memory.h>
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/document_files.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/file_chooser.h>
-#include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/menu.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/undo_stack.h>
@@ -23,7 +23,7 @@
 
 namespace solibre::toolkit {
 
-Document::Document(Application &application, MemoryPort &memory)
+Document::Document(Application &application, memory::MemoryPort &memory)
     : stack_(std::make_unique<class UndoStack>(application, memory)) {
   // The Edit menu's items ask the document, whose `Undo` and `Redo` an app may
   // override (a spreadsheet's with an edit open does nothing).

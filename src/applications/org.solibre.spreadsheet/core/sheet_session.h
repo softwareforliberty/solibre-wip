@@ -13,7 +13,7 @@
 #include <span>
 #include <string_view>
 
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 
 #include "address.h"
 #include "edit_flow.h"
@@ -76,7 +76,7 @@ class SheetSession final : private EditSink {
  public:
   /// A session over `sheet`, with its texts built in `memory`, keeping its
   /// steps in `steps`, which outlives it.
-  SheetSession(Sheet sheet, toolkit::MemoryPort &memory, StepSink &steps);
+  SheetSession(Sheet sheet, memory::MemoryPort &memory, StepSink &steps);
   SheetSession(const SheetSession &) = delete;
   SheetSession &operator=(const SheetSession &) = delete;
   SheetSession(SheetSession &&) = delete;
@@ -140,7 +140,7 @@ class SheetSession final : private EditSink {
   void Refresh();
 
   Sheet sheet_;
-  toolkit::MemoryPort *memory_;
+  memory::MemoryPort *memory_;
   StepSink *steps_;
   EditFlow flow_;
   SessionOps *ops_ = nullptr;

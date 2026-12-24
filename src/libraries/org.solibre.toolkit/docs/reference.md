@@ -42,7 +42,8 @@ Include `<solibre/toolkit/toolkit.h>` for all of them.
 | `Link` | `Link(text, url)`: a button drawn as a link; `SetText`, `SetUrl`, `SetEnabled`, `OnClicked`, `SetTracksVisited`, `SetVisited` |
 | `Modifiers`, `Modifier` (`modifiers.h`) | the modifier keys held at a key press or a click: `Has(modifier)`, `With`, `None()`; `Key::modifiers` and `Click::modifiers`, given to `Button::OnClicked(handler(Click))` |
 | `DialogHandle` | `Dialog::Handle()`: `Raise()`, `Close()`, `IsOpen()` on a dialog that may have closed already |
-| `MemoryPort`, `HeapMemory()`, `OwnedFd` (`memory.h`, `owned_fd.h`) | the port that says when memory can't be given, and the small containers over it; an owned file descriptor, closed in its destructor |
+| `OwnedFd` (`owned_fd.h`) | an owned file descriptor, closed in its destructor |
+| `MemoryPort`, `HeapMemory()` | the memory library's, not the toolkit's: `<solibre/memory/memory.h>`, namespace `solibre::memory`; the port that says when memory can't be given, and the small containers over it |
 | `AboutOptions`, `Application::OnAbout`, `ShowAbout()` | the About window an app gets from its manifest's values; `SetAboutOptions` sets values in their place |
 | `RunApplication`, `Say`, `SayOnStandardError` (`run.h`) | what every app's `main` does: `RunApplication(application, name, start, say)` connects (one connected already runs as it is), calls `start`, which makes the app's first windows and gives whether it did, and runs the loop; each failure is a line to `say` (`<name>: cannot connect to the display`, `<name>: cannot make the window`, `<name>: <cause>`), and the status is what `Run` gave or 1; `SayOnStandardError` says a line on the standard error stream |
 | `ShowDocumentWindow` (`document.h`) | makes a document's window: `ShowDocumentWindow(application, title, size, minimum, build)` makes the window, calls `build(window)` to fill it, and closes the window and gives the error when `build` fails |

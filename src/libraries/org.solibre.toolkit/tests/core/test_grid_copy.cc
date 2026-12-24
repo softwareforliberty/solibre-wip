@@ -17,8 +17,8 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "scene/text_rope.h"
+#include "solibre/memory/memory.h"
 #include "solibre/toolkit/error.h"
-#include "solibre/toolkit/memory.h"
 #include "solibre/toolkit/types.h"
 
 // The cells, sizes and bytes below are test data.
@@ -37,7 +37,7 @@ using solibre::toolkit::detail::GridCopy;
 
 // A memory that gives out the heap's until its failing call, and counts the
 // calls and the memory not given back.
-class FailingMemory final : public solibre::toolkit::MemoryPort {
+class FailingMemory final : public solibre::memory::MemoryPort {
  public:
   explicit FailingMemory(std::size_t fail_at) : fail_at_(fail_at) {}
 

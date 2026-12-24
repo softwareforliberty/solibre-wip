@@ -1,10 +1,10 @@
-// Where an app's data gets its memory (toolkit-parts R58, ADR 0026, spreadsheet
-// R49): a port that says when it can't, and the small containers over it that
-// report the same. No `std::` container holds such data, as one that can't
-// allocate aborts under `-fno-exceptions`. Header-only, naming the standard
-// library alone.
-#ifndef SOLIBRE_TOOLKIT_MEMORY_H_
-#define SOLIBRE_TOOLKIT_MEMORY_H_
+// Where an app's data gets its memory (app-framework R31, toolkit-parts R58,
+// ADR 0026, spreadsheet R49): a port that says when it can't, and the small
+// containers over it that report the same. No `std::` container holds such
+// data, as one that can't allocate aborts under `-fno-exceptions`.
+// Header-only, naming the standard library alone.
+#ifndef SOLIBRE_MEMORY_MEMORY_H_
+#define SOLIBRE_MEMORY_MEMORY_H_
 
 #include <algorithm>
 #include <cassert>
@@ -24,7 +24,7 @@
 // range-for and the standard algorithms look for, and index memory they
 // allocated themselves: the pointer arithmetic is the point of them.
 // NOLINTBEGIN(readability-identifier-naming,cppcoreguidelines-pro-bounds-pointer-arithmetic)
-namespace solibre::toolkit {
+namespace solibre::memory {
 
 /// A source of memory.
 class MemoryPort {
@@ -397,7 +397,7 @@ class FallibleArray {
   std::size_t size_ = 0;
 };
 
-}  // namespace solibre::toolkit
+}  // namespace solibre::memory
 // NOLINTEND(readability-identifier-naming,cppcoreguidelines-pro-bounds-pointer-arithmetic)
 
-#endif  // SOLIBRE_TOOLKIT_MEMORY_H_
+#endif  // SOLIBRE_MEMORY_MEMORY_H_

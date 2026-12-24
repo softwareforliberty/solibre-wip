@@ -11,7 +11,7 @@
 #include <string_view>
 #include <vector>
 
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
@@ -22,6 +22,7 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,cppcoreguidelines-avoid-c-arrays,modernize-avoid-c-arrays,cppcoreguidelines-pro-bounds-constant-array-index,bugprone-unchecked-optional-access,misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes,google-runtime-int,modernize-raw-string-literal,readability-identifier-naming,modernize-use-nodiscard)
 namespace {
 
+using solibre::memory::HeapMemory;
 using solibre::spreadsheet::CellBox;
 using solibre::spreadsheet::ErrorCode;
 using solibre::spreadsheet::Formula;
@@ -31,7 +32,6 @@ using solibre::spreadsheet::ParseFailure;
 using solibre::spreadsheet::ParseFormula;
 using solibre::testing::Expect;
 using solibre::testing::FailingMemory;
-using solibre::toolkit::HeapMemory;
 
 std::vector<Op> OpsOf(const Formula &formula) {
   std::vector<Op> ops;

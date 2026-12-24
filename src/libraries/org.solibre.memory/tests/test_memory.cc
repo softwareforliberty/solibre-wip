@@ -1,9 +1,9 @@
-// Covers: toolkit-parts R37, R58, spreadsheet R49
+// Covers: toolkit-parts R37, R58, spreadsheet R49, app-framework R31
 //
-// The toolkit's containers over the memory port: each reports a failed
+// The memory library's containers over the memory port: each reports a failed
 // allocation and changes nothing when it does, and the port gives an
 // optional that is never null.
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 
 #include <unistd.h>
 
@@ -14,22 +14,22 @@
 #include <optional>
 #include <string_view>
 
-#include "../../../../../tests/support/check.h"
-#include "../../../../../tests/support/cxx/child_process.h"
-#include "../../../../../tests/support/cxx/expect.h"
-#include "../../../../../tests/support/cxx/failing_memory.h"
+#include "../../../../tests/support/check.h"
+#include "../../../../tests/support/cxx/child_process.h"
+#include "../../../../tests/support/cxx/expect.h"
+#include "../../../../tests/support/cxx/failing_memory.h"
 
 // The sizes are the tests' own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,cppcoreguidelines-avoid-c-arrays,modernize-avoid-c-arrays,cppcoreguidelines-pro-bounds-constant-array-index,bugprone-unchecked-optional-access,misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes,google-runtime-int,modernize-raw-string-literal,readability-identifier-naming,modernize-use-nodiscard)
 namespace {
 
+using solibre::memory::FallibleArray;
+using solibre::memory::FallibleText;
+using solibre::memory::FallibleVector;
+using solibre::memory::HeapMemory;
 using solibre::testing::Expect;
 using solibre::testing::FailingMemory;
 using solibre::testing::WaitForChild;
-using solibre::toolkit::FallibleArray;
-using solibre::toolkit::FallibleText;
-using solibre::toolkit::FallibleVector;
-using solibre::toolkit::HeapMemory;
 
 void TestAVectorGrowsAndKeepsItsValues() {
   FailingMemory memory;
@@ -55,16 +55,16 @@ void TestReservingOneMoreEachTimeGrowsByDoubling() {
 }
 
 // The heap, refusing a block over a size that the test sets.
-class LimitedMemory final : public solibre::toolkit::MemoryPort {
+class LimitedMemory final : public solibre::memory::MemoryPort {
  public:
   std::optional<void *> Allocate(std::size_t bytes) override {
     if (bytes > most) {
       return std::nullopt;
     }
-    return solibre::toolkit::HeapMemory().Allocate(bytes);
+    return HeapMemory().Allocate(bytes);
   }
   void Free(void *memory, std::size_t bytes) override {
-    solibre::toolkit::HeapMemory().Free(memory, bytes);
+    HeapMemory().Free(memory, bytes);
   }
   std::size_t most = SIZE_MAX;
 };

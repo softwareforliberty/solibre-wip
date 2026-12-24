@@ -12,11 +12,11 @@
 #include <optional>
 #include <string>
 
+#include <solibre/memory/memory.h>
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/document.h>
 #include <solibre/toolkit/document_files.h>
 #include <solibre/toolkit/error.h>
-#include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/text_area.h>
 #include <solibre/toolkit/window.h>
 // jscpd:ignore-end
@@ -30,7 +30,7 @@ class TextDocument final : public toolkit::Document {
  public:
   /// A document of `application`, which is connected, whose undo steps are
   /// held in `memory`. Both outlive it.
-  TextDocument(toolkit::Application &application, toolkit::MemoryPort &memory);
+  TextDocument(toolkit::Application &application, memory::MemoryPort &memory);
 
   /// Reads `bytes` as text in place (R22): `Refusal::kUnreadable` when they
   /// aren't UTF-8 text or hold a NUL. The text is staged for `Show`.

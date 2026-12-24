@@ -500,12 +500,17 @@ every checkout.
   Their app icons, and the demo's, are SVG files in `icons/`, which the build
   rasterises on the host with `rsvg-convert` and `tools/icongen/` into the PAM
   files the toolkit reads.
+- `src/libraries/org.solibre.memory/` (namespace `solibre::memory`, one header)
+  holds the memory port and the containers that report when memory runs out,
+  which the toolkit and the apps allocate through; ADR 0036 says why it is a
+  library of its own.
 - `src/libraries/org.solibre.file-operations/` (namespace
   `solibre::fileoperations`, no toolkit) holds what works on files: reading a
   folder, an entry's texts, numbered names, path rules and the operations with
   the Trash, and `src/libraries/org.solibre.file-chooser/` (namespace
   `solibre::filechooser`) the folder list, path bar, sidebar, Go to Folder and
-  the Save and Open windows over them and the toolkit; their usage docs are in
+  the Save and Open windows over them and the toolkit; both are public, so any
+  app may link them directly; their usage docs are in
   their `docs/` folders and ADR 0030 says why the chooser is not part of the
   toolkit. `src/icons/org.solibre.icons/` is the default icon theme, the kind
   icons the toolkit's stock icons show, with its docs in its `docs/`.

@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <span>
 
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 
 #include "address.h"
 #include "formula.h"
@@ -59,9 +59,9 @@ bool DependencyIndex::EnsureColumn(int column) {
   if (tree.size() != 0) {
     return true;
   }
-  toolkit::MemoryPort &memory = *memory_;
+  memory::MemoryPort &memory = *memory_;
   return tree.Build(memory, kTreeSize, [&memory](std::size_t) {
-    return toolkit::FallibleVector<std::uint32_t>(memory);
+    return memory::FallibleVector<std::uint32_t>(memory);
   });
 }
 

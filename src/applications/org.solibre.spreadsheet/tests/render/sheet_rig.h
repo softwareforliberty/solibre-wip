@@ -7,7 +7,7 @@
 #include <functional>
 #include <string>
 
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 
 #include "../../../../libraries/org.solibre.file-chooser/tests/support/chooser_rig.h"
 #include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
@@ -26,7 +26,7 @@ inline constexpr std::uint32_t kF2Key = 0xffbf;
 
 /// Spreadsheet over a worker, fake files and folders, with the lines it says.
 struct SheetRig : solibre::filechooser::testing::ChooserAppRig {
-  explicit SheetRig(toolkit::MemoryPort &sheet_memory = toolkit::HeapMemory(),
+  explicit SheetRig(memory::MemoryPort &sheet_memory = memory::HeapMemory(),
                     double scale = 1)
       : ChooserAppRig(kBundle, scale), memory_(&sheet_memory) {}
 
@@ -50,7 +50,7 @@ struct SheetRig : solibre::filechooser::testing::ChooserAppRig {
   // jscpd:ignore-end
 
   solibre::filechooser::testing::FakePins pins_;
-  toolkit::MemoryPort *memory_;
+  memory::MemoryPort *memory_;
 };
 
 }  // namespace solibre::spreadsheet::testing

@@ -875,13 +875,17 @@ rule_allowed() {
     toolkit-public-include)
       printf '^[^:]*:[0-9]+:[[:space:]]*#[[:space:]]*include[[:space:]]+'
       case "$2" in
-        # The memory port and the owned descriptor name standard and system
-        # headers alone (R58, R59), so any code may take them.
-        */include/solibre/toolkit/memory.h | \
-          */include/solibre/toolkit/owned_fd.h)
+        # The owned descriptor names standard and system headers alone (R59),
+        # so any code may take it.
+        */include/solibre/toolkit/owned_fd.h)
           printf '(<[a-z0-9_]+>|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>)'
           ;;
-        *) printf '(<[a-z0-9_]+>|<solibre/toolkit/[^>]*>)' ;;
+        # The memory library's entry header is the one other library's the
+        # toolkit's headers name (app-framework R3, R31).
+        *)
+          printf '(<[a-z0-9_]+>|<solibre/toolkit/[^>]*>'
+          printf '|<solibre/memory/memory\\.h>)'
+          ;;
       esac
       ;;
     toolkit-escape) toolkit_allowed "$2" ;;
@@ -1193,7 +1197,8 @@ rule_allowed() {
 # file in no layer may make none.
 toolkit_allowed() {
   local core='"scene/[^"/]*"|"protocol/app\.h"'
-  core+='|<solibre/toolkit/(error|memory|modifiers|stock_icon|types)\.h>'
+  core+='|<solibre/toolkit/(error|modifiers|stock_icon|types)\.h>'
+  core+='|<solibre/memory/memory\.h>'
   case "$1" in
     # The sidebar's cores are pure (toolkit-showcase design, Boundary rules):
     # standard headers and core/ alone, not the scene and protocol headers
@@ -1203,7 +1208,8 @@ toolkit_allowed() {
       ;;
     */core/*) printf 'include[[:space:]]+(%s)' "${core}" ;;
     */api/*)
-      printf 'include[[:space:]]+("core/[^"/]*"|<solibre/toolkit/[^>/]*>)'
+      printf 'include[[:space:]]+("core/[^"/]*"|<solibre/toolkit/[^>/]*>'
+      printf '|<solibre/memory/memory\\.h>)'
       ;;
     */sys/*)
       printf 'include[[:space:]]+(%s|"core/[^"/]*"' "${core}"
@@ -1236,6 +1242,7 @@ app_allowed() {
   local fo_pure='<solibre/file-operations/(entry_names|entry_texts|failure|'
   fo_pure+='operations|path_text|places|ports|trash)\.h>'
   local fc_pure="<solibre/file-chooser/${CHOOSER_CORE_HEADERS}\\.h>"
+  local memory='<solibre/memory/memory\.h>'
   case "$1" in
     */org.solibre.system-settings/*)
       case "$1" in
@@ -1270,8 +1277,9 @@ app_allowed() {
       printf '|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>)'
       ;;
     */main.cc)
-      printf 'include[[:space:]]+(%s|%s|%s|"(core|sys)/[^"/]*"|%s|%s|%s)' \
-        "${std}" "${own}" "${toolkit}" "${pins_store}" "${fo}" "${fc}"
+      printf 'include[[:space:]]+(%s|%s|%s|"(core|sys)/[^"/]*"|%s|%s|%s|%s)' \
+        "${std}" "${own}" "${toolkit}" "${pins_store}" "${fo}" "${fc}" \
+        "${memory}"
       ;;
     */org.solibre.demo/*)
       # The demo's other files name the toolkit's public headers and core/;
@@ -1293,8 +1301,8 @@ app_allowed() {
       ;;
     */org.solibre.text-editor/*)
       # The libraries' entry headers only in its run (R61).
-      printf 'include[[:space:]]+(%s|%s|%s|%s|"core/[^"/]*"' \
-        "${std}" "${own}" "${toolkit}" "${fo_pure}"
+      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|"core/[^"/]*"' \
+        "${std}" "${own}" "${toolkit}" "${fo_pure}" "${memory}"
       case "$1" in
         */run_text_editor.*)
           printf '|%s' "${fc}"
@@ -1304,8 +1312,8 @@ app_allowed() {
       printf ')'
       ;;
     *)
-      printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*"|%s|%s)' \
-        "${std}" "${own}" "${toolkit}" "${fo_pure}" "${fc}"
+      printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*"|%s|%s|%s)' \
+        "${std}" "${own}" "${toolkit}" "${fo_pure}" "${fc}" "${memory}"
       ;;
   esac
 }
@@ -1318,7 +1326,11 @@ app_allowed() {
 # sys/. Only tests/grid-loop/ also names the worker's core/grid_editor.h and
 # scene/grid_geometry.h.
 spreadsheet_allowed() {
-  local std='<[a-z0-9_]+>' own='"[^"/]*"' toolkit='<solibre/toolkit/[^>]*>'
+  local std='<[a-z0-9_]+>' own='"[^"/]*"'
+  local memory='<solibre/memory/memory\.h>'
+  # The toolkit's public headers, and the memory library's, which every file
+  # but the core names beside them (app-framework R21, R31).
+  local toolkit="<solibre/toolkit/[^>]*>|${memory}"
   local fo='<solibre/file-operations/[^>]*>' fc='<solibre/file-chooser/[^>]*>'
   local core='"core/[^"/]*"'
   # The project's test harness, as every bundle's tests include it.
@@ -1343,8 +1355,7 @@ spreadsheet_allowed() {
         "${toolkit}" "${core}" "${harness}"
       ;;
     */core/*)
-      printf 'include[[:space:]]+(%s|%s|<solibre/toolkit/memory\\.h>)' \
-        "${std}" "${own}"
+      printf 'include[[:space:]]+(%s|%s|%s)' "${std}" "${own}" "${memory}"
       ;;
     */run_spreadsheet.*)
       printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s)' "${std}" "${own}" \
@@ -1449,6 +1460,8 @@ library_public_allowed() {
   local std='<[a-z0-9_]+>' operations='<solibre/file-operations/[a-z_]+\.h>'
   local core="<solibre/file-chooser/${CHOOSER_CORE_HEADERS}\\.h>"
   case "$1" in
+    # The memory library's entry header names standard headers alone.
+    */include/solibre/memory/*) printf 'include[[:space:]]+(%s)' "${std}" ;;
     */include/solibre/file-operations/*)
       printf 'include[[:space:]]+(%s|%s)' "${std}" "${operations}"
       ;;

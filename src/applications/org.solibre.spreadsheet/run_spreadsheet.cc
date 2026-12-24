@@ -7,10 +7,10 @@
 #include <optional>
 #include <string>
 
+#include <solibre/memory/memory.h>
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/document.h>
 #include <solibre/toolkit/document_files.h>
-#include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/run.h>
 
 #include <solibre/file-chooser/folder_chooser.h>
@@ -46,7 +46,7 @@ int RunSpreadsheet(toolkit::Application &application,
                    fileoperations::FolderSource &folders,
                    filechooser::PinStore &pins,
                    const config::WatchedConfig &pinned_places,
-                   const std::string &home, toolkit::MemoryPort &memory,
+                   const std::string &home, memory::MemoryPort &memory,
                    const toolkit::Say &say) {
   // Each Save or Open window reads the pins when it opens, and follows a change
   // while it is open (pinned-folders R39).

@@ -7,7 +7,7 @@
 #include <cstdlib>
 #include <optional>
 
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 
 // Test fixtures: plain helpers over the heap, named as the standard ones are.
 // NOLINTBEGIN(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory,misc-non-private-member-variables-in-classes,readability-identifier-naming,modernize-use-nodiscard,bugprone-unchecked-optional-access,google-runtime-int)
@@ -16,7 +16,7 @@ namespace solibre::testing {
 /// The heap, failing the allocation numbered `fail_at` (from 0) and every
 /// one after it, or none when it is negative. It counts the memory live, so
 /// a test sees a leak.
-class FailingMemory final : public toolkit::MemoryPort {
+class FailingMemory final : public memory::MemoryPort {
  public:
   explicit FailingMemory(long fail_at = -1) : fail_at_(fail_at) {}
   std::optional<void *> Allocate(std::size_t bytes) override {

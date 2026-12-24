@@ -11,11 +11,11 @@
 #include <string_view>
 #include <utility>
 
+#include <solibre/memory/memory.h>
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/document.h>
 #include <solibre/toolkit/document_files.h>
 #include <solibre/toolkit/error.h>
-#include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/undo_stack.h>
 #include <solibre/toolkit/window.h>
@@ -58,14 +58,14 @@ struct SheetReversal {
   SheetDocument *document;
   StepKind kind;
   Address cell;
-  toolkit::FallibleArray<PreparedChange> change;
+  memory::FallibleArray<PreparedChange> change;
 
   toolkit::UndoResult operator()() { return document->Reverse(*this); }
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
 SheetDocument::SheetDocument(toolkit::Application &application,
-                             toolkit::MemoryPort &memory)
+                             memory::MemoryPort &memory)
     : Document(application, memory),
       application_(&application),
       memory_(&memory) {
@@ -178,7 +178,7 @@ bool SheetDocument::ReplaceSheet(std::span<InputRecord> records) {
 
 PreparedChange *SheetDocument::Keep(PreparedChange &change, StepKind kind,
                                     Address cell) {
-  toolkit::FallibleArray<PreparedChange> held;
+  memory::FallibleArray<PreparedChange> held;
   if (!held.Build(*memory_, 1,
                   [&change](std::size_t) { return std::move(change); })) {
     return nullptr;

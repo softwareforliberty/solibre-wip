@@ -405,7 +405,7 @@ check_rules() {
   local pinned_header pinned_client_files pinned_probe_files
   local pinned_service_files pinned_top_files pinned_chooser_files
   local fo_files fc_files fo_core_files fc_core_files fc_views_files
-  local fo_public_files fc_public_files fo_kdl_files
+  local fo_public_files fc_public_files fo_kdl_files memory_public_files
   # The sandbox core includes Linux headers by design, so only the init's is
   # held to the standard headers.
   mapfile -t core_files < <(source_files "${INIT_DIR}/core/*")
@@ -565,6 +565,7 @@ check_rules() {
   mapfile -t fo_public_files < <(source_files \
     "${FILE_OPERATIONS_DIR}/include/*")
   mapfile -t fc_public_files < <(source_files "${FILE_CHOOSER_DIR}/include/*")
+  mapfile -t memory_public_files < <(source_files "${MEMORY_DIR}/include/*")
   mapfile -t fo_kdl_files < <(files "${FILE_OPERATIONS_DIR}/*.cc" \
     "${FILE_OPERATIONS_DIR}/*.h")
   foreign_files=("${toolkit_files[@]}" "${demo_files[@]}"
@@ -595,7 +596,7 @@ check_rules() {
   # src/internal/), and every file that may hold a descriptor's owner (sources
   # and tests of src/): toolkit-parts design, Boundary rules.
   mapfile -t toolkit_below_files < <(source_files "${DISPLAY_DIR}/*" \
-    "${KIT_DIR}/*" "${UDEV_DIR}/*" 'src/internal/*')
+    "${KIT_DIR}/*" "${UDEV_DIR}/*" "${MEMORY_DIR}/*" 'src/internal/*')
   mapfile -t unique_fd_files < <(files 'src/*.h' 'src/*.cc' 'src/*.c')
   mapfile -t make_files < <(source_files Makefile scripts/during-make/disk-build-gpt-image.sh 'src/*/*/build.mk')
   # A library's manifest holds its library node, which the app check refuses
@@ -766,7 +767,7 @@ check_rules() {
     scripts/on-commit/1-rules/lib/check-lines.sh file-chooser-views-include "${fc_views_files[@]}"
   host_check 'the libraries entry points are self-contained' \
     scripts/on-commit/1-rules/lib/check-lines.sh library-public-include \
-    "${fo_public_files[@]}" "${fc_public_files[@]}"
+    "${fo_public_files[@]}" "${fc_public_files[@]}" "${memory_public_files[@]}"
   host_check 'pinned-places pure layers include standard and own headers only' \
     scripts/on-commit/1-rules/lib/check-lines.sh pinned-places-core-include \
     "${pinned_core_files[@]}"

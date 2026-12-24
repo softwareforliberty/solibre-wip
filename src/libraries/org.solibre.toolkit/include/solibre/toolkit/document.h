@@ -10,12 +10,12 @@
 #include <memory>
 #include <string>
 
+#include <solibre/memory/memory.h>
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/document_files.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/export.h>
 #include <solibre/toolkit/file_chooser.h>
-#include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/undo_stack.h>
 #include <solibre/toolkit/window.h>
@@ -36,7 +36,7 @@ class SOLIBRE_TOOLKIT_EXPORT Document {
   /// A document of `application`, which outlives it, whose undo stack takes
   /// its memory from `memory`, which outlives it too.
   explicit Document(Application &application,
-                    MemoryPort &memory = HeapMemory());
+                    memory::MemoryPort &memory = memory::HeapMemory());
   Document(const Document &) = delete;
   Document &operator=(const Document &) = delete;
   Document(Document &&) = delete;

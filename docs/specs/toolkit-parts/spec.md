@@ -624,6 +624,11 @@ widgets](#stock-widgets) says.
   or in a new public library the toolkit links, which then gives its
   manifest's visibility (ADR 0016) and a Now line on toolkit-demo R3.
 
+  Now: app-framework R31: they are the public header-only library
+  `org.solibre.memory` (`src/libraries/org.solibre.memory/`), as
+  `<solibre/memory/memory.h>` in `solibre::memory`, with no alias in the
+  toolkit (ADR 0036, which amends 0026). The toolkit and Spreadsheet name it.
+
 ### Owned descriptor
 
 - **R59:** A public owned descriptor closes its descriptor when destroyed,
@@ -1131,4 +1136,5 @@ None.
 | 2026-12-22 | Out of scope, R9, R62 | A `Now: file-libraries R8, R9, R5` line: Files' `browse/` is the file-operations and file-chooser libraries | file-libraries R27 (build batch 5, entry 5.4) |
 | 2026-12-22 | R14 | A `Now: toolkit-showcase Q2` line: the `app` interface is version 9 and `worker` version 8 | toolkit-showcase Q2 (build batch 1, entry 1.2) |
 | 2026-12-23 | R24 | A `Now: toolkit-showcase R17, R25` line: an item may be checked, and a menu may open beside a widget | toolkit-showcase R17, R25 (build batch 2, entry 2.7) |
+| 2026-12-24 | R58 | A `Now: app-framework R31` line: the memory port and containers are the public memory library, `<solibre/memory/memory.h>` in `solibre::memory` | app-framework R26, R31 (build batch 1, entry 1.2) |
 | 2026-12-24 | R62, Demo window, Reference cases, Smoke test | `Now: toolkit-showcase` lines already in the spec without a row: the demo window is a split view of a stack sidebar over the pages, the `parts` reference cases go, and `demo parts` is a click on the sidebar's row | docs-reviewer rebuild-1, toolkit-showcase R28 to R33, R43, R44 |

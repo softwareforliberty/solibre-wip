@@ -8,13 +8,13 @@
 #include <string_view>
 #include <utility>
 
+#include <solibre/memory/memory.h>
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/area_text.h>
 #include <solibre/toolkit/column.h>
 #include <solibre/toolkit/document.h>
 #include <solibre/toolkit/document_files.h>
 #include <solibre/toolkit/error.h>
-#include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/status_bar.h>
 #include <solibre/toolkit/text_area.h>
 #include <solibre/toolkit/types.h>
@@ -39,7 +39,7 @@ constexpr std::string_view kEncodingPrefix = "UTF-8 \xC2\xB7 ";
 }  // namespace
 
 TextDocument::TextDocument(toolkit::Application &application,
-                           toolkit::MemoryPort &memory)
+                           memory::MemoryPort &memory)
     : Document(application, memory), application_(&application) {}
 
 std::expected<void, toolkit::Refusal> TextDocument::Read(

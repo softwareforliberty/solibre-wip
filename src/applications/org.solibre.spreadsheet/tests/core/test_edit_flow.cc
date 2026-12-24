@@ -6,7 +6,7 @@
 
 #include <string>
 
-#include <solibre/toolkit/memory.h>
+#include <solibre/memory/memory.h>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
@@ -17,13 +17,13 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,cppcoreguidelines-avoid-c-arrays,modernize-avoid-c-arrays,cppcoreguidelines-pro-bounds-constant-array-index,bugprone-unchecked-optional-access,misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes,google-runtime-int,modernize-raw-string-literal,readability-identifier-naming,modernize-use-nodiscard)
 namespace {
 
+using solibre::memory::HeapMemory;
 using solibre::spreadsheet::EditFlow;
 using solibre::spreadsheet::testing::At;
 using solibre::spreadsheet::testing::LoggingSink;
 using solibre::spreadsheet::testing::Typed;
 using solibre::testing::Expect;
 using solibre::testing::FailingMemory;
-using solibre::toolkit::HeapMemory;
 
 // A sheet with `A1` holding `=1+2` and `B2` holding two lines.
 struct Fixture {

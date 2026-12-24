@@ -26,6 +26,7 @@ libraries/org.libc.musl
 libraries/org.llvm.libcxx
 libraries/org.solibre.file-chooser
 libraries/org.solibre.file-operations
+libraries/org.solibre.memory
 libraries/org.solibre.toolkit
 libraries/org.solibre.udev
 libraries/org.xkbcommon

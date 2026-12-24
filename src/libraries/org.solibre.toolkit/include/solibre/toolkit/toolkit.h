@@ -24,7 +24,6 @@
 #include <solibre/toolkit/label.h>
 #include <solibre/toolkit/link.h>
 #include <solibre/toolkit/list.h>
-#include <solibre/toolkit/memory.h>
 #include <solibre/toolkit/menu.h>
 #include <solibre/toolkit/modifiers.h>
 #include <solibre/toolkit/owned_fd.h>
