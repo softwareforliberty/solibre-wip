@@ -327,6 +327,7 @@ task 11.
   - one whose open or read fails otherwise shows Open failed with that
     failure's `strerror`.
   Now: toolkit-parts R60: the document layer's state machine does this, with the same alerts and file flow; the line ending stays in `TextDocument`.
+  Now: adoption R21: `TextDocument::Read` refuses bytes that aren't text with the toolkit's `IsText`, and the core's `Decode` no longer checks UTF-8.
 
   When the display refuses a window, nothing opens and Text Editor carries
   on, as desktop R53 says of Files.
@@ -835,4 +836,5 @@ None.
 | 2026-12-21 | Messages | The `cannot watch` row names the `pinned-places` config, not `sidebar`, with a `Now: pinned-folders R39` | pinned-folders build 3 (R47) |
 | 2026-12-22 | R18, R25, R26 | A `Now: file-libraries R5, R6, R9` line: the Save and Open windows are the file-chooser library's, Files' `browse/` is gone, and the windows take Go to Folder. | file-libraries R5, R6, R9, build batch 4. |
 | 2026-12-22 | R4 | A `Now: toolkit-showcase R45` line: the focus ring is the orange `focus` token; the `text-area` references are retaken | toolkit-showcase R45 (build batch 1, entry 1.4) |
+| 2026-12-24 | R22 | A `Now: adoption R21` line: the shell refuses bytes that aren't text with `IsText`; the core's `Decode` takes checked bytes | adoption R21, build batch 2, entry 2. |
 | 2026-12-24 | Alerts | A `Now: adoption R13` line: Not text is the toolkit's `kUnreadable`, worded by Text Editor's options; the text is unchanged | adoption R13, build batch 2, entry 1. |

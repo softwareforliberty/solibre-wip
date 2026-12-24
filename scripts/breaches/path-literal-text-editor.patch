@@ -5,8 +5,8 @@ diff --git a/src/applications/org.solibre.text-editor/core/document_text.cc b/sr
 index 17d9a7cf..0d87f143 100644
 --- a/src/applications/org.solibre.text-editor/core/document_text.cc
 +++ b/src/applications/org.solibre.text-editor/core/document_text.cc
-@@ -137,3 +137,4 @@ std::string Encoder::Encode(std::string_view chunk) const {
- 
+@@ -63,3 +63,4 @@ std::string Encoder::Encode(std::string_view chunk) const {
+ }
+
  }  // namespace solibre::texteditor
- // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 +const char *const kBreach = "/applications";

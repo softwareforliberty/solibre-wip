@@ -1,5 +1,6 @@
 // A libFuzzer harness over the file Text Editor reads (text-editor Q2, R22,
-// R23): any bytes of at most 64 KiB are not text and stay as they were, or are
+// R23; adoption R21): any bytes of at most 64 KiB are refused by the toolkit's
+// `IsText` and stay as they were, or are
 // text that is read in place with no CR and no NUL, the file's ending that of
 // its first line break, and that writes back, whole or in chunks cut anywhere,
 // to bytes that read as the same text and ending.
@@ -10,6 +11,8 @@
 #include <string>
 #include <string_view>
 #include <vector>
+
+#include <solibre/toolkit/document_files.h>
 
 #include "core/document_text.h"
 
@@ -41,13 +44,13 @@ std::string EncodedInChunks(const editor::Encoder &encoder,
 void RequireReadsAs(const std::string &written, std::string_view text,
                     editor::Ending ending) {
   std::vector<char> again(written.begin(), written.end());
-  const auto decoded = editor::Decode(again);
-  Require(decoded.has_value());
-  Require(std::string_view(again.data(), decoded->size) == text);
+  Require(solibre::toolkit::IsText(again));
+  const editor::Decoded decoded = editor::Decode(again);
+  Require(std::string_view(again.data(), decoded.size) == text);
   // A text with no line break has the ending LF, whatever was asked.
   Require(text.find('\n') == std::string_view::npos
-              ? decoded->ending == editor::Ending::kLf
-              : decoded->ending == ending);
+              ? decoded.ending == editor::Ending::kLf
+              : decoded.ending == ending);
 }
 
 }  // namespace
@@ -64,19 +67,20 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data,
     bytes.push_back(static_cast<char>(byte));
   }
   const std::vector<char> before = bytes;
-  const auto decoded = editor::Decode(bytes);
-  if (!decoded) {
+  // The shell's read: `IsText` first, then `Decode` of what it accepted.
+  if (!solibre::toolkit::IsText(bytes)) {
     Require(bytes == before);
     return 0;
   }
-  Require(decoded->size <= size);
-  const std::string_view text(bytes.data(), decoded->size);
+  const editor::Decoded decoded = editor::Decode(bytes);
+  Require(decoded.size <= size);
+  const std::string_view text(bytes.data(), decoded.size);
   Require(text.find('\r') == std::string_view::npos);
   Require(text.find('\0') == std::string_view::npos);
 
-  const editor::Encoder encoder(decoded->ending);
+  const editor::Encoder encoder(decoded.ending);
   const std::string whole = encoder.Encode(text);
-  RequireReadsAs(whole, text, decoded->ending);
+  RequireReadsAs(whole, text, decoded.ending);
   // A chunk may end anywhere, between a CR and its LF included.
   const std::size_t step = size % 7 + 1;
   Require(EncodedInChunks(encoder, text, step) == whole);

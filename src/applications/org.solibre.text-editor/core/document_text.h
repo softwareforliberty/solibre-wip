@@ -6,7 +6,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <expected>
 #include <span>
 #include <string>
 #include <string_view>
@@ -24,15 +23,12 @@ struct Decoded {
   Ending ending = Ending::kLf;
 };
 
-/// The bytes of a file that isn't UTF-8 text: they aren't valid UTF-8, or they
-/// hold a NUL.
-struct NotText {};
-
 /// Reads `bytes` as text, in place: each CR LF pair and each lone CR becomes
 /// one U+000A, moving the rest down, so the text is the first `Decoded::size`
 /// bytes, and the ending is that of the first line break (LF when there is
-/// none). Nothing is copied. `bytes` is unchanged when it isn't text.
-[[nodiscard]] std::expected<Decoded, NotText> Decode(std::span<char> bytes);
+/// none). Nothing is copied. `bytes` must be UTF-8 text with no NUL, as the
+/// caller has checked with the toolkit's `IsText`.
+[[nodiscard]] Decoded Decode(std::span<char> bytes);
 
 /// Writes a document's text with its file's ending, a chunk at a time.
 class Encoder {

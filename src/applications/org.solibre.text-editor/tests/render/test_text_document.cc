@@ -9,13 +9,18 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
+
+#include <solibre/toolkit/memory.h>
+#include <solibre/toolkit/types.h>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/api/harness.h"
 #include "../../../../services/org.solibre.display/tests/render/reference.h"
 #include "app_rig.h"
+#include "fake_document_files.h"
 #include "text_document.h"
 #include "text_rig.h"
 // jscpd:ignore-end
@@ -282,6 +287,53 @@ void TestTheAlertsMatchTheirReference() {
 }
 // jscpd:ignore-end
 
+// Whether Text Editor's document takes `bytes`, as a file's, or refuses them
+// as unreadable.
+bool TakesBytes(const std::string &bytes) {
+  solibre::toolkit::testing::Harness harness;
+  solibre::toolkit::testing::FakeFiles files;
+  files.Put("/a/file", bytes);
+  auto read = files.Read("/a/file");
+  Expect(read.has_value());
+  solibre::texteditor::TextDocument document(harness.App(),
+                                             solibre::toolkit::HeapMemory());
+  const auto result = document.Read(*std::move(read));
+  Expect(result.has_value() ||
+         result.error() == solibre::toolkit::Refusal::kUnreadable);
+  return result.has_value();
+}
+
+// Covers: adoption R21, text-editor R22: a NUL makes the bytes not text.
+void TestANulIsNotText() {
+  using std::literals::string_literals::operator""s;
+
+  Expect(!TakesBytes("ab\0cd"s));
+  Expect(!TakesBytes("\0"s));
+}
+
+// Covers: adoption R21, text-editor R22: bytes that aren't well-formed UTF-8
+// are not text.
+void TestBytesThatAreNotUtf8AreNotText() {
+  for (const char *const bad :
+       {"\x80", "a\xBF", "\xC0\x80", "\xC1\xBF", "\xE0\x80\x80", "\xE0\x9F\xBF",
+        "\xED\xA0\x80", "\xED\xBF\xBF", "\xF0\x80\x80\x80", "\xF4\x90\x80\x80",
+        "\xF5\x80\x80\x80", "\xFF", "\xC3", "\xE2\x82", "\xF0\x9F\x98",
+        "\xC3\x28", "\xE2\x28\xA1", "\xF0\x28\x8C\xBC"}) {
+    Expect(!TakesBytes(bad));
+  }
+}
+
+// Covers: adoption R21, text-editor R22: UTF-8 of each length, at its edges,
+// is text.
+void TestEveryLengthOfUtf8AtItsEdgesIsText() {
+  for (const char *const good :
+       {"\xC2\x80", "\xDF\xBF", "\xE0\xA0\x80", "\xED\x9F\xBF", "\xEE\x80\x80",
+        "\xEF\xBF\xBF", "\xF0\x90\x80\x80", "\xF4\x8F\xBF\xBF", "\xC3\xA9",
+        "\xE2\x82\xAC", "\xF0\x9F\x98\x80"}) {
+    Expect(TakesBytes(std::string("a") + good + "z"));
+  }
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)
 
@@ -292,6 +344,9 @@ int main() {
   TestUndoTakesAnEditBackAndRedoRepeatsIt();
   TestRetypingTheSavedTextLeavesTheTitleEdited();
   TestAFileThatIsNotTextShowsItsAlert();
+  TestANulIsNotText();
+  TestBytesThatAreNotUtf8AreNotText();
+  TestEveryLengthOfUtf8AtItsEdgesIsText();
   TestATextTheWorkerHadNoMemoryForShowsItsAlert();
   TestAStaleTextShowsNoAlert();
   TestAnEditedDocumentWindowMatchesItsReference();

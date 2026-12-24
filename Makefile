@@ -3707,9 +3707,16 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     # core's reader and writer.
     $(eval $(call fuzz_program,fuzz_document,\
         $(TEXT_EDITOR_SRC_DIR)/tests/fuzz/fuzz_document.cc \
-        $(TEXT_EDITOR_SRC_DIR)/core/document_text.cc,\
-        -I$(TEXT_EDITOR_SRC_DIR),$(TEXT_EDITOR_BUNDLE),\
-        $(TEXT_EDITOR_SRC_DIR)/core/document_text.h))
+        $(TEXT_EDITOR_SRC_DIR)/core/document_text.cc \
+        $(TOOLKIT_SRC_DIR)/api/document_files.cc \
+        $(TOOLKIT_SRC_DIR)/core/text_bytes.cc \
+        $(DISPLAY_SRC_DIR)/scene/text_check.cc,\
+        -I$(TEXT_EDITOR_SRC_DIR) -I$(TOOLKIT_SRC_DIR) \
+        -I$(TOOLKIT_SRC_DIR)/include -I$(DISPLAY_SRC_DIR),\
+        $(TEXT_EDITOR_BUNDLE),\
+        $(TEXT_EDITOR_SRC_DIR)/core/document_text.h \
+        $(TOOLKIT_SRC_DIR)/core/text_bytes.h \
+        $(DISPLAY_SRC_DIR)/scene/text_check.h))
 
     # A formula and a CSV file Spreadsheet reads (spreadsheet Q2): up to 64 KiB
     # through the core's parser and evaluator, and its reader and writer. Their

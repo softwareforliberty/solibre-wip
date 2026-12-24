@@ -38,12 +38,12 @@ TextDocument::TextDocument(toolkit::Application &application,
 
 std::expected<void, toolkit::Refusal> TextDocument::Read(
     toolkit::FileBytes bytes) {
-  const auto decoded = Decode(bytes.Bytes());
-  if (!decoded) {
+  if (!toolkit::IsText(bytes.Bytes())) {
     return std::unexpected(toolkit::Refusal::kUnreadable);
   }
-  staged_size_ = decoded->size;
-  ending_ = decoded->ending;
+  const Decoded decoded = Decode(bytes.Bytes());
+  staged_size_ = decoded.size;
+  ending_ = decoded.ending;
   staged_ = std::move(bytes);
   return {};
 }
