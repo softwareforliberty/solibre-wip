@@ -6,20 +6,9 @@
 
 #include <cstdint>
 
-namespace solibre::filechooser {
+#include <solibre/toolkit/modifiers.h>
 
-/// The modifiers a key carries (toolkit-parts R5), as the keys need them: the
-/// window's edge fills it from the key.
-// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
-struct HeldKeys {
-  /// Whether Super is held.
-  bool super = false;
-  /// Whether Shift is held.
-  bool shift = false;
-  /// Alt or Ctrl.
-  bool alt_or_ctrl = false;
-};
-// NOLINTEND(misc-non-private-member-variables-in-classes)
+namespace solibre::filechooser {
 
 /// What a key does to the folder shown.
 enum class NavigationKey : std::uint8_t {
@@ -29,11 +18,11 @@ enum class NavigationKey : std::uint8_t {
   kGoTo      ///< Super+Shift+G (files-app R15, file-libraries R6).
 };
 
-/// The navigation key a press of `keysym` is with `held` the modifiers it
-/// carries. A binding whose modifiers aren't held is none, and Alt or Ctrl
-/// held makes every key none.
+/// The navigation key a press of `keysym` is with `held` the toolkit's
+/// modifiers it carries (adoption R4). A binding whose modifiers aren't held
+/// is none, and Alt or Ctrl held makes every key none.
 [[nodiscard]] NavigationKey NavigationKeyOf(std::uint32_t keysym,
-                                            HeldKeys held);
+                                            toolkit::Modifiers held);
 
 }  // namespace solibre::filechooser
 

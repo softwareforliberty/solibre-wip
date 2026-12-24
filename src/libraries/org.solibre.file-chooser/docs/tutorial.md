@@ -28,7 +28,8 @@ filechooser::FolderChooser chooser(application, folders, fileoperations::HomeFol
 
 Give the document layer the chooser; it asks for a window when the user saves or
 opens a document, and tells you the chosen file through the toolkit's
-`ChooserAnswers`.
+`ChooserAnswers`. The windows are laid out with the toolkit's card layout, so
+they match its dialogs; you set no padding or buttons.
 
 ## 4. Show the pinned folders
 

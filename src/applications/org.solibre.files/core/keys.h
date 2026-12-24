@@ -8,7 +8,7 @@
 
 #include <cstdint>
 
-#include <solibre/file-chooser/navigation_keys.h>
+#include <solibre/toolkit/modifiers.h>
 
 namespace solibre::files {
 
@@ -28,8 +28,8 @@ enum class KeyCommand : std::uint8_t {
 /// `filter_focused` that the filter field has the focus. No key is Files' own
 /// while a field takes it, but Escape.
 [[nodiscard]] KeyCommand KeyCommandOf(std::uint32_t keysym,
-                                      filechooser::HeldKeys held,
-                                      bool open_field, bool filter_focused);
+                                      toolkit::Modifiers held, bool open_field,
+                                      bool filter_focused);
 
 }  // namespace solibre::files
 

@@ -41,7 +41,16 @@ The browser, listing, sidebar, Go to Folder and the navigation keys are pure: no
 widget, no system call. The views (`FolderView`, `PathBar`, `Navigation`, the
 windows) are over the toolkit. A pure header names only standard headers and the
 file-operations library's; a view header may also name the toolkit's and the other
-view headers. The gate holds both rules.
+view headers. The one toolkit header a pure part names is `modifiers.h`: the
+navigation keys take the toolkit's `Modifiers` as the window's key carries them,
+so no copy of the modifiers sits in the library. The gate holds all these rules.
+
+## The windows use the toolkit's card layout
+
+The Save and Open windows make their content with the toolkit's `SetCardContent`
+and the row of their Cancel and Save or Open buttons with `AddButtonRow`, as the
+toolkit's dialogs and the About window do. The library keeps no padding, gap or
+button row of its own, so a change to the toolkit's card changes every window.
 
 ## Icons
 

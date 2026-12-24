@@ -16,6 +16,7 @@
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/button.h>
+#include <solibre/toolkit/card_layout.h>
 #include <solibre/toolkit/column.h>
 #include <solibre/toolkit/container.h>
 #include <solibre/toolkit/file_chooser.h>
@@ -57,33 +58,6 @@ toolkit::Metric Role(const char *role) { return toolkit::Metric::Role(role); }
 // start with `.`.
 bool SaveEnabled(const std::string &name) {
   return !fileoperations::ShapeRule(name) && !name.starts_with('.');
-}
-
-// Makes `window`'s content a column with a card's padding and gap, its
-// children stretched, and gives the column, or null when the window refuses.
-toolkit::Column *SetCardContent(toolkit::Window &window) {
-  const auto content = window.SetContent(std::make_unique<toolkit::Column>());
-  if (!content) {
-    return nullptr;
-  }
-  toolkit::Column &column = content->get();
-  Ignore(column.SetPadding(Role("card.padding")));
-  Ignore(column.SetGap(Role("card.gap")));
-  Ignore(column.SetAlign(toolkit::Align::kStretch));
-  return &column;
-}
-
-// Adds a row to `column` for buttons, aligned to the end, and gives it, or null
-// when the column refuses.
-toolkit::Row *AddButtonRow(toolkit::Container &column) {
-  auto added = column.Add(std::make_unique<toolkit::Row>());
-  if (!added) {
-    return nullptr;
-  }
-  toolkit::Row &row = added->get();
-  Ignore(row.SetJustify(toolkit::Justify::kEnd));
-  Ignore(row.SetGap(Role("card.gap")));
-  return &row;
 }
 
 // One Save or Open window: Files' list of the shown folder, with the name
@@ -167,20 +141,21 @@ class ChooserWindow final : public toolkit::FileChooser,
     }
     window_ = &made->get();
     WatchWindow();
-    toolkit::Column *column = SetCardContent(*window_);
-    if (column == nullptr) {
+    const auto card = toolkit::SetCardContent(*window_);
+    if (!card) {
       Discard();
       return false;
     }
+    toolkit::Column &column = card->get();
     if (save) {
-      BuildNameRow(*column, name);
+      BuildNameRow(column, name);
     }
-    if (!BuildList(*column)) {
+    if (!BuildList(column)) {
       Discard();
       return false;
     }
-    BuildButtons(*column, save);
-    column_ = column;
+    BuildButtons(column, save);
+    column_ = &column;
     view_.OnActivated([this](const std::string &opened) {
       if (!save_) {
         Finish(opened, std::nullopt);
@@ -239,12 +214,7 @@ class ChooserWindow final : public toolkit::FileChooser,
       Finish(std::nullopt, std::nullopt);
       return;
     }
-    const toolkit::Modifiers held = key.modifiers;
-    const HeldKeys keys{.super = held.Has(toolkit::Modifier::kSuper),
-                        .shift = held.Has(toolkit::Modifier::kShift),
-                        .alt_or_ctrl = held.Has(toolkit::Modifier::kAlt) ||
-                                       held.Has(toolkit::Modifier::kCtrl)};
-    switch (NavigationKeyOf(key.keysym, keys)) {
+    switch (NavigationKeyOf(key.keysym, key.modifiers)) {
       case NavigationKey::kGoTo:
         had_name_focus_ = field_ != nullptr && field_->HasFocus();
         navigation_.OpenGoTo();
@@ -332,18 +302,19 @@ class ChooserWindow final : public toolkit::FileChooser,
   }
 
   // Cancel, then Save or Open, aligned to the end.
-  void BuildButtons(toolkit::Container &column, bool save) {
-    toolkit::Row *buttons = AddButtonRow(column);
-    if (buttons == nullptr) {
+  void BuildButtons(toolkit::Column &column, bool save) {
+    const auto row = toolkit::AddButtonRow(column);
+    if (!row) {
       return;
     }
-    buttons_ = buttons;
+    toolkit::Row &buttons = row->get();
+    buttons_ = &buttons;
     auto cancel = std::make_unique<toolkit::Button>("Cancel");
     cancel->OnClicked([this] { Finish(std::nullopt, std::nullopt); });
-    Ignore(buttons->Add(std::move(cancel)));
+    Ignore(buttons.Add(std::move(cancel)));
     auto action = std::make_unique<toolkit::Button>(save ? "Save" : "Open");
     action->OnClicked([this] { Press(); });
-    if (const auto placed = buttons->Add(std::move(action))) {
+    if (const auto placed = buttons.Add(std::move(action))) {
       action_ = &placed->get();
     }
   }

@@ -3,10 +3,11 @@
 //
 // The command each key is, by the modifiers it carries, while no field takes
 // it.
-#include <solibre/file-chooser/navigation_keys.h>
 #include "core/keys.h"
 
 #include <cstdint>
+
+#include <solibre/toolkit/modifiers.h>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
@@ -15,10 +16,10 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
-using solibre::filechooser::HeldKeys;
 using solibre::files::KeyCommand;
 using solibre::files::KeyCommandOf;
 using solibre::testing::Expect;
+using solibre::toolkit::Modifiers;
 
 constexpr std::uint32_t kBackSpace = 0xff08;
 constexpr std::uint32_t kReturn = 0xff0d;
@@ -33,11 +34,14 @@ constexpr std::uint32_t kPeriod = 0x2e;
 constexpr std::uint32_t kGreater = 0x3e;
 constexpr std::uint32_t kLetterA = 0x61;
 
-const HeldKeys kNone;
-const HeldKeys kSuper{.super = true};
-const HeldKeys kSuperShift{.super = true, .shift = true};
-const HeldKeys kShift{.shift = true};
-const HeldKeys kCtrlOrAlt{.alt_or_ctrl = true};
+// The modifiers by the toolkit's bits: Super 1, Shift 2, Alt 4, Ctrl 8.
+constexpr Modifiers kNone = Modifiers::FromBits(0);
+constexpr Modifiers kSuper = Modifiers::FromBits(1);
+constexpr Modifiers kShift = Modifiers::FromBits(2);
+constexpr Modifiers kSuperShift = Modifiers::FromBits(3);
+constexpr Modifiers kAlt = Modifiers::FromBits(4);
+constexpr Modifiers kCtrl = Modifiers::FromBits(8);
+constexpr Modifiers kAllFour = Modifiers::FromBits(15);
 
 KeyCommand Plain(std::uint32_t keysym) {
   return KeyCommandOf(keysym, kNone, false, false);
@@ -51,8 +55,9 @@ void TestF2AndEnterStartARename() {
 
 void TestEnterWithASuperHeldDoesNotRename() {
   Expect(KeyCommandOf(kReturn, kSuper, false, false) == KeyCommand::kNone);
-  Expect(KeyCommandOf(kReturn, kCtrlOrAlt, false, false) == KeyCommand::kNone);
-  Expect(KeyCommandOf(kF2, kCtrlOrAlt, false, false) == KeyCommand::kNone);
+  Expect(KeyCommandOf(kReturn, kCtrl, false, false) == KeyCommand::kNone);
+  Expect(KeyCommandOf(kF2, kCtrl, false, false) == KeyCommand::kNone);
+  Expect(KeyCommandOf(kF2, kAlt, false, false) == KeyCommand::kNone);
 }
 
 void TestEscapeClosesAFieldAndLeavesTheFilterToItsField() {
@@ -76,10 +81,7 @@ void TestSuperShiftPeriodOrGreaterTogglesHiddenFiles() {
   Expect(KeyCommandOf(kGreater, kSuperShift, false, false) ==
          KeyCommand::kToggleHidden);
   Expect(KeyCommandOf(kPeriod, kSuper, false, false) == KeyCommand::kNone);
-  Expect(
-      KeyCommandOf(kPeriod,
-                   HeldKeys{.super = true, .shift = true, .alt_or_ctrl = true},
-                   false, false) == KeyCommand::kNone);
+  Expect(KeyCommandOf(kPeriod, kAllFour, false, false) == KeyCommand::kNone);
 }
 
 void TestSuperLeftAndRightGoBackAndForward() {

@@ -33,7 +33,6 @@
 #include <solibre/file-chooser/go_to.h>
 #include <solibre/file-chooser/listing.h>
 #include <solibre/file-chooser/navigation.h>
-#include <solibre/file-chooser/navigation_keys.h>
 #include "core/command.h"
 #include "core/files_app.h"
 #include "core/keys.h"
@@ -343,13 +342,8 @@ void FilesWindow::HandleKey(const toolkit::Key &key) {
   }
   ++activity_;
   ClearMessage();
-  const toolkit::Modifiers held = key.modifiers;
-  const filechooser::HeldKeys keys{
-      .super = held.Has(toolkit::Modifier::kSuper),
-      .shift = held.Has(toolkit::Modifier::kShift),
-      .alt_or_ctrl = held.Has(toolkit::Modifier::kAlt) ||
-                     held.Has(toolkit::Modifier::kCtrl)};
-  Act(KeyCommandOf(key.keysym, keys, FieldOpen(), FilterFocused()), key);
+  Act(KeyCommandOf(key.keysym, key.modifiers, FieldOpen(), FilterFocused()),
+      key);
 }
 
 // What a key does once `KeyCommandOf` has said which it is (R4, R41): the

@@ -693,10 +693,11 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(FILE_OPERATIONS_INCLUDES)
     CXX_INCLUDES_file-operations-sys := $(CXX_INCLUDES_file-operations-core) \
         -I$(KDL_SRC_DIR) -DSOLIBRE_BUILT_IN_USER='"$(BUILT_IN_USER)"'
-    # The file-chooser's pure layer names file-operations' entry points, and
-    # links its native archive.
+    # The file-chooser's pure layer names file-operations' entry points and the
+    # toolkit's modifiers header (adoption R4), and links its native archive.
     CXX_INCLUDES_file-chooser-core := -I$(FILE_CHOOSER_SRC_DIR) \
-        $(FILE_CHOOSER_INCLUDES) $(FILE_OPERATIONS_INCLUDES)
+        $(FILE_CHOOSER_INCLUDES) $(FILE_OPERATIONS_INCLUDES) \
+        -I$(TOOLKIT_SRC_DIR)/include
     CXX_LIBS_file-chooser-core = $(FILE_OPERATIONS_NATIVE_LIBS)
     CXX_DEPS_file-chooser-core = $(FILE_OPERATIONS_NATIVE_STAMP)
     # Files' pure layer names the file-chooser library's entry headers, and

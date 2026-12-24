@@ -12,7 +12,7 @@ built by `make docs` from the entry-point headers below.
 | `sidebar.h` | `PlaceName`, `SidebarButton`, `SidebarButtons`: the places, pins and Trash the sidebar list shows, one row each (the type keeps its name; a `SidebarButton` is a row's place) | no |
 | `browser.h` | `Browser`, `RowSelection`, `Activation`, `Crumb`, `Reach`, `Reaches` | no |
 | `go_to.h` | `GoToReason`, `GoToRefusal`, `ShownText`, `GoTo` | no |
-| `navigation_keys.h` | `HeldKeys`, `NavigationKey`, `NavigationKeyOf` | no |
+| `navigation_keys.h` | `NavigationKey`, `NavigationKeyOf`, which takes the toolkit's `Modifiers` | `modifiers.h` only |
 | `list_selection.h` | `ListSelection` | yes |
 | `path_bar.h` | `PathBar` | yes |
 | `folder_view.h` | `FolderView` | yes |
@@ -20,7 +20,9 @@ built by `make docs` from the entry-point headers below.
 | `folder_chooser.h` | `FolderChooser`, the Save and Open windows | yes |
 
 A header that does not need the toolkit names only standard headers and the
-file-operations library's.
+file-operations library's. `navigation_keys.h` also names the toolkit's
+`<solibre/toolkit/modifiers.h>`, a header-only value type, and no other toolkit
+header.
 
 ## Keys
 

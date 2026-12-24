@@ -5,6 +5,8 @@
 #include <array>
 #include <cstdint>
 
+#include <solibre/toolkit/modifiers.h>
+
 namespace solibre::files {
 
 namespace {
@@ -40,17 +42,20 @@ constexpr std::array kBindings{
     Binding{kGreater, Needs::kSuperAndShift, KeyCommand::kToggleHidden},
 };
 
-bool Holds(Needs needs, filechooser::HeldKeys held) {
-  if (held.alt_or_ctrl) {
+bool Holds(Needs needs, toolkit::Modifiers held) {
+  using toolkit::Modifier;
+  if (held.Has(Modifier::kAlt) || held.Has(Modifier::kCtrl)) {
     return false;
   }
+  const bool super = held.Has(Modifier::kSuper);
+  const bool shift = held.Has(Modifier::kShift);
   switch (needs) {
     case Needs::kNoSuperAltOrCtrl:
-      return !held.super;
+      return !super;
     case Needs::kSuperAlone:
-      return held.super && !held.shift;
+      return super && !shift;
     case Needs::kSuperAndShift:
-      return held.super && held.shift;
+      return super && shift;
   }
   return false;
 }
@@ -63,7 +68,7 @@ KeyCommand EscapeCommand(bool open_field) {
 
 }  // namespace
 
-KeyCommand KeyCommandOf(std::uint32_t keysym, filechooser::HeldKeys held,
+KeyCommand KeyCommandOf(std::uint32_t keysym, toolkit::Modifiers held,
                         bool open_field, bool filter_focused) {
   if (keysym == kEscape) {
     return EscapeCommand(open_field);

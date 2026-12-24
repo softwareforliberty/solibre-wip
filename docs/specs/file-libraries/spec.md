@@ -119,6 +119,9 @@ the file portal.
   sidebar shows no pinned folders. Their entry-point header offers
   nothing else: no call reads or sets their shown folder, rows or
   selection.
+  Now: adoption R5: the windows' content and button row are the toolkit's
+  card layout (`SetCardContent`, `AddButtonRow`), with no copy in the
+  library.
 - **R6:** In the Save and Open windows, Super+Shift+G opens Go to Folder in
   the path bar's place, the field focused and holding the shown folder as
   files-app R15 says, also while the Save window's name field has focus.
@@ -135,6 +138,8 @@ the file portal.
   Now: toolkit-showcase R45, Stock widgets: in the windows a focused
   control's ring and a focused field's border are orange, the `focus`
   token.
+  Now: adoption R4: the navigation keys take the toolkit's `Modifiers`,
+  and the library's `HeldKeys` is gone; no binding changes.
   The windows never show a folder at or below the Trash folder, by any
   route: Go to Folder to such a path, such as `~/library/trash/items` or
   `~/library/trash/items/p`, is refused with its text of
@@ -423,3 +428,5 @@ None.
 | 2026-12-21 | R26 | The README's list of kinds gains `icons` | design-1 project-docs-reviewer 4: it would contradict the glossary's Kind and ADR 0031 |
 | 2026-12-22 | R5 | A `Now: toolkit-showcase R45` line: the windows' focus ring and focused field border are the orange `focus` token | toolkit-showcase R45 (build batch 1, entry 1.4) |
 | 2026-12-24 | R14 | A `Now: toolkit-showcase R41` line already in the spec without a row: both libraries' linkers also name the demo | docs-reviewer rebuild-1, toolkit-showcase R41 |
+| 2026-12-24 | R5 | A `Now: adoption R5` line: the windows use the toolkit's card layout | adoption R5, build batch 1, entry 4. |
+| 2026-12-24 | R6 | A `Now: adoption R4` line: the navigation keys take the toolkit's `Modifiers`, `HeldKeys` is gone | adoption R4, build batch 1, entry 2. |

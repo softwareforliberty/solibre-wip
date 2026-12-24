@@ -1,9 +1,11 @@
-// Covers: files-app R15, R18, R41; file-libraries R6
+// Covers: files-app R15, R18, R41; file-libraries R6; adoption R4
 //
-// The keys that move through folders, by the modifiers they carry.
+// The keys that move through folders, by the toolkit's modifiers they carry.
 #include <solibre/file-chooser/navigation_keys.h>
 
 #include <cstdint>
+
+#include <solibre/toolkit/modifiers.h>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
@@ -12,10 +14,11 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
-using solibre::filechooser::HeldKeys;
 using solibre::filechooser::NavigationKey;
 using solibre::filechooser::NavigationKeyOf;
 using solibre::testing::Expect;
+using solibre::toolkit::Modifier;
+using solibre::toolkit::Modifiers;
 
 constexpr std::uint32_t kLeft = 0xff51;
 constexpr std::uint32_t kRight = 0xff53;
@@ -24,14 +27,14 @@ constexpr std::uint32_t kLetterG = 0x67;
 constexpr std::uint32_t kCapitalG = 0x47;
 constexpr std::uint32_t kLetterA = 0x61;
 
-constexpr HeldKeys kNone{};
-constexpr HeldKeys kSuper{.super = true, .shift = false, .alt_or_ctrl = false};
-constexpr HeldKeys kSuperShift{
-    .super = true, .shift = true, .alt_or_ctrl = false};
-constexpr HeldKeys kShift{.super = false, .shift = true, .alt_or_ctrl = false};
-constexpr HeldKeys kSuperAndCtrl{
-    .super = true, .shift = false, .alt_or_ctrl = true};
-constexpr HeldKeys kAllThree{.super = true, .shift = true, .alt_or_ctrl = true};
+constexpr Modifiers kNone = Modifiers::None();
+constexpr Modifiers kSuper = Modifiers::None().With(Modifier::kSuper);
+constexpr Modifiers kSuperShift = kSuper.With(Modifier::kShift);
+constexpr Modifiers kShift = Modifiers::None().With(Modifier::kShift);
+constexpr Modifiers kSuperAndCtrl = kSuper.With(Modifier::kCtrl);
+constexpr Modifiers kSuperAndAlt = kSuper.With(Modifier::kAlt);
+constexpr Modifiers kAllFour =
+    kSuperShift.With(Modifier::kAlt).With(Modifier::kCtrl);
 
 void TestSuperLeftIsBackAndSuperRightIsForward() {
   Expect(NavigationKeyOf(kLeft, kSuper) == NavigationKey::kBack);
@@ -50,7 +53,8 @@ void TestAKeyWithOtherModifiersIsNoNavigationKey() {
   Expect(NavigationKeyOf(kLetterG, kSuper) == NavigationKey::kNone);
   Expect(NavigationKeyOf(kLetterG, kNone) == NavigationKey::kNone);
   Expect(NavigationKeyOf(kLeft, kSuperAndCtrl) == NavigationKey::kNone);
-  Expect(NavigationKeyOf(kCapitalG, kAllThree) == NavigationKey::kNone);
+  Expect(NavigationKeyOf(kRight, kSuperAndAlt) == NavigationKey::kNone);
+  Expect(NavigationKeyOf(kCapitalG, kAllFour) == NavigationKey::kNone);
 }
 
 void TestAnyOtherKeyIsNoNavigationKey() {
