@@ -4,8 +4,10 @@ For app and component authors. `org.solibre.file-operations` holds what an app
 needs to work on files without a toolkit: reading a folder, the texts that
 describe an entry, numbered names, path rules, and the operations New Folder,
 Rename, Move to Trash, Put Back, Empty Trash and Duplicate with the Trash and its
-records. Files, the file-chooser library and, through it, the apps that save
-documents link it.
+records. The library is public (app-framework R19): any app may link it, and
+its entry-point headers are a stable ABI, under the version node
+`SOLIBRE_FILE_OPERATIONS_0`. Files, the file-chooser library and, through it,
+the apps that save documents link it.
 
 ```cpp
 #include <solibre/file-operations/operations.h>   // namespace solibre::fileoperations

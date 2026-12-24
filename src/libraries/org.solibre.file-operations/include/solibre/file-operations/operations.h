@@ -96,8 +96,8 @@ struct Duplicated {
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
 /// Where an operation puts the step that undoes it: whatever history the
-/// caller keeps (Files keeps one step in its toolkit undo stack, for all its
-/// windows). The library keeps none.
+/// caller keeps (Files keeps one step in an undo stack, for all its windows).
+/// The library keeps none, and names no undo library.
 class UndoPort {
  public:
   UndoPort() = default;

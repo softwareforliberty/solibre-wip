@@ -5,8 +5,12 @@
  * The library keeps its names' default visibility and this script hides the
  * rest: the `*` in `local:` hides the KDL parser it carries and every
  * private name of its own.
+ *
+ * The names are in the node SOLIBRE_FILE_OPERATIONS_0, as the library is
+ * public (app-framework R19): a program that links it records which version
+ * of the ABI it was built against.
  */
-{
+SOLIBRE_FILE_OPERATIONS_0 {
   global:
     # The virtual tables and type information of the exported classes, by
     # their mangled names, which the demangled patterns below don't match.

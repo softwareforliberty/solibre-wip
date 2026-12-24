@@ -1,2 +1,2 @@
 // The manifest format is designed later.
-library visibility="private" linkers="org.solibre.demo org.solibre.files org.solibre.text-editor org.solibre.spreadsheet org.solibre.file-chooser"
+library visibility="public"
