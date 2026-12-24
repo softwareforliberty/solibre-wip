@@ -112,7 +112,7 @@ The request to a running app with no windows to open one again.
 
 **Document:**
 A regular file as an app opens it, such as a text file in Text Editor,
-or the unsaved text of an untitled window; Files lists every regular file
+or the unsaved content of an untitled window; Files lists every regular file
 as one.
 _Avoid:_ file (for what an app has open), buffer
 
