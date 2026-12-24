@@ -123,6 +123,7 @@ Why the system is built as it is, one record for each decision, in `adr/`:
 
 Each task's spec, and the design that follows it, are in `specs/<task>/`:
 
+- [adoption](specs/adoption/)
 - [audit-fixes](specs/audit-fixes/)
 - [blockdev-failed-path](specs/blockdev-failed-path/)
 - [config](specs/config/)

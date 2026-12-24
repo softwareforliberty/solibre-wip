@@ -1,5 +1,5 @@
 // Covers: spreadsheet R13, R18, R19, R20, R21, Document window; toolkit-parts
-// R54
+// R54; adoption R16
 //
 // Spreadsheet's document window over the whole worker: its size and parts, the
 // address that follows the selection, the formula bar that shows the input of
@@ -151,6 +151,33 @@ void TestEscapeEndsAnEditWithNoChange() {
   rig.GoCleanly();
 }
 
+// Covers: adoption R16, spreadsheet Document window: the address box and the
+// formula bar are the toolkit's toolbar, 40 high with no edge line: the box
+// 64 wide at the toolbar's padding, the bar after a gap of 8 and growing to
+// the padding at the other end, and the grid starting right under it.
+void TestTheAddressBoxAndTheFormulaBarAreAToolbar() {
+  SheetRig rig;
+  rig.GoCleanly();
+
+  const auto layout = rig.Worker().Laid(
+      rig.Loop().Mirror().Committed(kWindow)->tree, kWindowSize);
+  const auto fields = NodesOf(rig, app::NodeKind::kField, kWindow);
+  const auto grids = NodesOf(rig, app::NodeKind::kGrid, kWindow);
+  Expect(fields.size() == 2 && grids.size() == 1);
+  const auto address = BoxOf(layout, TextNode(rig.Loop(), "A1"));
+  const auto bar = BoxOf(layout, fields.front());
+  const auto grid = BoxOf(layout, grids.front());
+  constexpr double kToolbarHeight = 40;
+  constexpr double kPadding = 8;
+  Expect(address.x == kPadding && address.width == 64);
+  Expect(bar.x == address.x + address.width + kPadding);
+  Expect(bar.x + bar.width == kWindowSize.width - kPadding);
+  Expect(address.y >= 0 && bar.y >= 0);
+  Expect(address.y + address.height <= kToolbarHeight);
+  Expect(bar.y + bar.height <= kToolbarHeight);
+  Expect(grid.y == kToolbarHeight);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)
 
@@ -175,6 +202,7 @@ int main() {
   TestTheEditFieldsTextFollowsIntoTheFormulaBar();
   TestTheFormulaBarsTextFollowsIntoTheEditField();
   TestEscapeEndsAnEditWithNoChange();
+  TestTheAddressBoxAndTheFormulaBarAreAToolbar();
   TestTheFormulaBarAndTheEditFieldStayOutOfTheUndoStack();
   return check_status();
 }

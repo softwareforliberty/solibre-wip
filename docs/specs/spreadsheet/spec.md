@@ -723,6 +723,13 @@ the apps that read text.
 
 The grid has the focus when the window is shown (R34).
 
+Now: adoption R16: the first row is the toolkit's `Toolbar` (40 high, padding
+0 8, gap 8, centered across, no edge line) of the same two parts in the same
+order; the address box stays 64 wide and the formula bar grows to the rest.
+The `sheet window` reference, the `sheet-boxes.txt` boxes and the smoke
+references `sheet-sums`, `sheet-edited`, `sheet-hung` and `sheet-resumed`
+are retaken for it.
+
 ### Menus
 
 `File` as text-editor's File menu; `Edit`: `Undo` (Super+Z), `Redo`
@@ -1078,3 +1085,4 @@ None.
 | 2026-12-24 | Toolkit API | A `Now: adoption R11, R12` line: the document layer is format-neutral: `Chunks`, `kUnreadable`, `DocumentOptions::unreadable` and an untitled name of `Untitled` by default | adoption R11, R12, build batch 2, entry 1. |
 | 2026-12-24 | Alerts | A `Now: adoption R13` line: Not text is `kUnreadable`, worded by Spreadsheet's options; the text is unchanged | adoption R13, build batch 2, entry 1. |
 | 2026-12-24 | R53, Messages | `Now: adoption R1` lines: the Save and Open windows show the pinned folders, and two lines say the service or its config can't be reached | adoption R1, build batch 3, entry 1. |
+| 2026-12-24 | Document window | A `Now: adoption R16` line: the address box and formula bar are the toolkit's toolbar with no edge line; `sheet window`, the sheet boxes and four smoke references are retaken | adoption R16, build batch 3, entry 3. |

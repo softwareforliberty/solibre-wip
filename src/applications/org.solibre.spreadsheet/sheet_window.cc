@@ -17,8 +17,8 @@
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/grid.h>
 #include <solibre/toolkit/label.h>
-#include <solibre/toolkit/row.h>
 #include <solibre/toolkit/text_field.h>
+#include <solibre/toolkit/toolbar.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/window.h>
 // jscpd:ignore-end
@@ -38,7 +38,6 @@ namespace {
 constexpr toolkit::Size kWindowSize{800, 560};
 constexpr toolkit::Size kWindowMinimum{400, 240};
 constexpr int kAddressWidth = 64;
-constexpr int kBarPadding = 8;
 
 toolkit::CellKind CellKindOf(ShownKind kind) {
   switch (kind) {
@@ -139,17 +138,15 @@ bool SheetWindow::Build(toolkit::Window &window) {
   }
   toolkit::Column &column = content->get();
   Ignore(column.SetAlign(toolkit::Align::kStretch));
-  auto top = column.Add(std::make_unique<toolkit::Row>());
+  // The toolkit's toolbar, with no edge line (adoption R16).
+  auto top = column.Add(std::make_unique<toolkit::Toolbar>());
   auto lower = column.Add(std::make_unique<toolkit::Column>());
   if (!top || !lower) {
     return false;
   }
-  toolkit::Row &row = top->get();
-  Ignore(row.SetPadding(toolkit::Metric::Units(kBarPadding)));
-  Ignore(row.SetGap(toolkit::Metric::Units(kBarPadding)));
-  Ignore(row.SetAlign(toolkit::Align::kCentre));
-  auto address = row.Add(std::make_unique<toolkit::Label>("A1"));
-  auto bar = row.Add(std::make_unique<toolkit::TextField>());
+  toolkit::Toolbar &toolbar = top->get();
+  auto address = toolbar.Add(std::make_unique<toolkit::Label>("A1"));
+  auto bar = toolbar.Add(std::make_unique<toolkit::TextField>());
   toolkit::Column &below = lower->get();
   Ignore(below.SetGrow(1));
   Ignore(below.SetAlign(toolkit::Align::kStretch));

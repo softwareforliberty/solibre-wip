@@ -284,3 +284,5 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-24 | R15, R20 | Retaken for Text Editor's status bar, each read by eye: the render reference `document window` and the smoke references `editor-notes`, `editor-typed`, `editor-hung`, `editor-saved` | R14: each draws a document window, which now ends in the `UTF-8 · LF` bar; build batch 2, entry 3 and batch 3. |
+| 2026-12-24 | R16, R20 | Retaken for Spreadsheet's toolbar, each read by eye: the render reference `sheet window`, `tests/smoke/references/sheet-boxes.txt` and the smoke references `sheet-sums`, `sheet-edited`, `sheet-hung`, `sheet-resumed` | R16: the toolbar is 40 high with padding 0 8, so the grid moves up 24 units at scale 2 and the formula bar is 12 units shorter; build batch 3, entry 3. |
