@@ -292,10 +292,10 @@ void TestAnAcceptedEditIsKeptAndCountedWithoutBeingSentBack() {
   Expect(field->Props().seen == 7);
   Expect(window.model.Counts().text_bytes == 6);
   // A field in no window counts for no window.
-  NodeState free_field(Kind::kField, Properties{}, nullptr);
-  free_field.Accept("xy", 1);
-  Expect(free_field.Props().text == "xy");
-  Expect(free_field.Props().seen == 1);
+  NodeState detached_field(Kind::kField, Properties{}, nullptr);
+  detached_field.Accept("xy", 1);
+  Expect(detached_field.Props().text == "xy");
+  Expect(detached_field.Props().seen == 1);
 }
 
 void TestAFlipIsKeptWithItsSerialAndNotSentBack() {

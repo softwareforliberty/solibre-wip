@@ -113,7 +113,9 @@ class SOLIBRE_TOOLKIT_EXPORT StackSidebar final : public Widget {
   /// gives it. `application`, `split` and `stack` outlive it, and `stack`
   /// stays in place. After this, `split` refuses `SetSidebar`, `SetContent`
   /// and `SetCollapsed` with `Error::kNotPermitted`. `Error::kNotPermitted`
-  /// for a split view that already has a sidebar.
+  /// for a split view that already has a stack sidebar attached. A sidebar the
+  /// app set with `SetSidebar` is replaced, and the app's pointer to it
+  /// dangles.
   [[nodiscard]] static std::expected<std::reference_wrapper<StackSidebar>,
                                      Error>
   Attach(Application &application, SplitView &split, PageStack &stack);

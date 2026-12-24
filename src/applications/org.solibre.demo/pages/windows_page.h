@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 
 #include <solibre/toolkit/dialog.h>
 #include <solibre/toolkit/file_chooser.h>
@@ -71,8 +72,8 @@ class WindowOpener final : public toolkit::ChooserAnswers {
 };
 
 /// The Windows & dialogs page: Inspector, Options window, Prompt dialog,
-/// Message dialog, File chooser and About window, each a section. The page
-/// keeps its `opener`, and the window's closing closes the file window.
+/// Message dialog, File chooser and About window, each a section. The
+/// window's closing closes the file window.
 [[nodiscard]] Result<BuiltPage> BuildWindowsPage(
     const PageSpec &spec, const std::shared_ptr<PageHost> &host,
     toolkit::FileChoosers &choosers);

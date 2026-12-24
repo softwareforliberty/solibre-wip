@@ -145,9 +145,8 @@ Result<std::reference_wrapper<Label>> AddCaption(Column &section,
   if (!label) {
     return label;
   }
-  if (const auto coloured = label->get().SetColour("text.secondary");
-      !coloured) {
-    return std::unexpected(coloured.error());
+  if (const auto colored = label->get().SetColour("text.secondary"); !colored) {
+    return std::unexpected(colored.error());
   }
   return *label;
 }

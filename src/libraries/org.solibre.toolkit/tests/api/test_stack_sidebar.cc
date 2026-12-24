@@ -177,9 +177,8 @@ std::uint32_t SearchNode() {
 }
 
 // Covers: R15: an action row of the footer calls its handler and selects
-// nothing, and a page row of it shows the page and leaves the list with no row
-// selected.
-void TestTheFooterRowsCallTheirActionOrShowTheirPage() {
+// nothing; the page row of the footer is in the next test.
+void TestAFooterActionRowCallsItsHandler() {
   Harness harness;
   Rig rig = Build(harness);
   int acted = 0;
@@ -481,7 +480,7 @@ int main() {
   TestAClickOnAPageRowShowsItsPageAndTellsThePageStacksHandler();
   TestThePageTheAppShowsSelectsItsRowAndCallsNoHandler();
   TestAChildRowShowsItsParentsPageAndScrollsToItsWidget();
-  TestTheFooterRowsCallTheirActionOrShowTheirPage();
+  TestAFooterActionRowCallsItsHandler();
   TestAFooterPageLeavesTheListAndSelectsNoRowOfIt();
   TestEnterInTheSearchFieldSelectsTheFirstMatchingRow();
   TestEnterWithNoMatchingRowChangesNothing();

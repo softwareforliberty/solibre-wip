@@ -8,6 +8,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <solibre/toolkit/button.h>
@@ -47,8 +48,14 @@ class PageBuilder {
   /// spec has no more sections.
   [[nodiscard]] Result<std::reference_wrapper<toolkit::Column>> Section();
 
-  /// The page, as built.
-  [[nodiscard]] BuiltPage Finish() { return std::move(page_); }
+  /// The page, as built. `Error::kOutOfRange` when fewer sections were added
+  /// than the spec has.
+  [[nodiscard]] Result<BuiltPage> Finish() {
+    if (added_ != spec_->sections.size()) {
+      return std::unexpected(toolkit::Error::kOutOfRange);
+    }
+    return std::move(page_);
+  }
 
  private:
   PageBuilder() = default;

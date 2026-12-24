@@ -149,7 +149,7 @@ pinned-folders are the specs in `docs/specs/<name>/spec.md`.
 - **R10:** The app can collapse the sidebar pane, which then takes no width
   and shows no divider, and expand it again at its last width. While a
   stack sidebar is attached, its mode alone collapses and expands the
-  pane (R19): the app's collapse or expand (`SetCollapsed`, either way)
+  pane (R19): the app's collapse or expand (`SetCollapsed`, either way),
   setting another sidebar and replacing the split view's content, which
   holds the page stack the sidebar watches, give `kNotPermitted`,
   changing nothing.

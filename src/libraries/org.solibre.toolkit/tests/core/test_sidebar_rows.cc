@@ -78,7 +78,7 @@ void TestRowsStartCollapsedAndAParentShowsItsChildrenWhenExpanded() {
   Expect(ShownRows(rows) == (Places{0, 1, 2, 5, 6}));
 }
 
-void TestToggleFlipsTheExpansionTheUserLeftAndNothingWhileSearching() {
+void TestToggleFlipsTheExpansionTheUserLeftAndNothingOnARowWithNoChildren() {
   SidebarRows rows = Demo();
   rows.Toggle(2);
   Expect(rows.ExpandedByUser(2));
@@ -86,11 +86,20 @@ void TestToggleFlipsTheExpansionTheUserLeftAndNothingWhileSearching() {
   Expect(!rows.ExpandedByUser(2));
   rows.Toggle(1);
   Expect(!rows.ExpandedByUser(1));
+}
 
+void TestToggleDoesNothingWhileSearching() {
+  SidebarRows rows = Demo();
   rows.SetExpanded(2, true);
   rows.SetSearch("check");
   rows.Toggle(2);
   Expect(rows.ExpandedByUser(2));
+}
+
+void TestLeftOnAParentWhileSearchingLeavesItsExpansion() {
+  SidebarRows rows = Demo();
+  rows.SetExpanded(2, true);
+  rows.SetSearch("check");
   Expect(rows.Select(2));
   Expect(!rows.Move(SidebarKey::kLeft));
   Expect(rows.ExpandedByUser(2));
@@ -346,7 +355,9 @@ int main() {
   TestAMatchIsTheTitleOrAKeywordWithoutAsciiCase();
   TestANonAsciiLetterMatchesOnlyItself();
   TestRowsStartCollapsedAndAParentShowsItsChildrenWhenExpanded();
-  TestToggleFlipsTheExpansionTheUserLeftAndNothingWhileSearching();
+  TestToggleFlipsTheExpansionTheUserLeftAndNothingOnARowWithNoChildren();
+  TestToggleDoesNothingWhileSearching();
+  TestLeftOnAParentWhileSearchingLeavesItsExpansion();
   TestSettingRowsKeepsTheExpansionOfARowThatStays();
   TestASearchShowsTheMatchingRowsTheirParentsAndTheirHeaders();
   TestASearchThatMatchesNothingShowsNoRow();

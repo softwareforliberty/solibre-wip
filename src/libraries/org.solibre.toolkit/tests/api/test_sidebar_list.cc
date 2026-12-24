@@ -618,7 +618,7 @@ void TestInOnlyExpandsModeAKeyMovesTheRingToAParentWithoutSelectingIt() {
   Expect(tree.Focused() == std::vector<std::uint32_t>{tree.Node("Controls")});
 }
 
-void TestARowWithAStockIconShowsItAndARowWhoseIconCannotBeReadShowsNone() {
+void TestARowWithAStockIconShowsItAndAnUnreadableIconKeepsItsPlaceEmpty() {
   Harness harness;
   harness.Platform().SealPixels(true);
   harness.Platform().icons.AddThemeIcon("/theme", "sidebar", 16);
@@ -653,7 +653,7 @@ void TestARowWithAStockIconShowsItAndARowWhoseIconCannotBeReadShowsNone() {
 
 int main() {
   TestAKeyOnASidebarRowReachesNoOtherListOfTheWindow();
-  TestARowWithAStockIconShowsItAndARowWhoseIconCannotBeReadShowsNone();
+  TestARowWithAStockIconShowsItAndAnUnreadableIconKeepsItsPlaceEmpty();
   TestRowsStartCollapsedAndTheArrowOfAParentExpandsItsChildrenAndSelectsNothing();
   TestAChildStaysHiddenWhileItsParentIsCollapsed();
   TestSetExpandedExpandsAParentAndRefusesAValueThatIsNoParents();

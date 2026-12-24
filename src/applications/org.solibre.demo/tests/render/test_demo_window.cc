@@ -10,6 +10,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <memory>
 #include <string>
 #include <utility>
@@ -20,11 +21,14 @@
 #include "../../../../libraries/org.solibre.file-operations/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/api/harness.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/fake_platform.h"
+#include "core/pages.h"
 #include "demo_probes.h"
 #include "demo_window.h"
+#include "pages/section.h"
 #include "protocol/app.h"
 #include "run_demo.h"
 #include "solibre/toolkit/application.h"
+#include "solibre/toolkit/column.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/stack_sidebar.h"
 
@@ -534,6 +538,37 @@ void TestPickingAModeSetsTheSidebarsMode() {
   }
 }
 
+// Covers: toolkit-showcase R29: a page whose builder adds fewer sections than
+// its spec has, or more, is refused when it is built, and one that adds them
+// all is made.
+void TestAPageWithTheWrongNumberOfSectionsIsRefused() {
+  const solibre::demo::PageSpec spec{solibre::demo::PageId::kText,
+                                     "Page",
+                                     "text",
+                                     "Header",
+                                     {{"First", {}}, {"Second", {}}}};
+  const auto add = [](solibre::demo::PageBuilder &page, int sections) {
+    for (int at = 0; at < sections; ++at) {
+      const auto added =
+          solibre::demo::InSection(page, [](solibre::toolkit::Column &) {
+            return std::expected<void, Error>();
+          });
+      if (!added) {
+        return added;
+      }
+    }
+    return std::expected<void, Error>();
+  };
+  for (const int sections : {1, 2, 3}) {
+    const auto built = solibre::demo::BuildSections(
+        spec, [&add, sections](solibre::demo::PageBuilder &page) {
+          return add(page, sections);
+        });
+    Expect(built.has_value() == (sections == 2));
+    Expect(sections == 2 || (!built && built.error() == Error::kOutOfRange));
+  }
+}
+
 // Covers: toolkit-showcase R48: the Controls page's `Hover me` button carries
 // the tooltip `Tooltips show after a short pause.`.
 void TestTheHoverMeButtonCarriesItsTooltip() {
@@ -699,6 +734,7 @@ int main() {
   TestTheSwitchDecidesWhatAClickOnAParentRowDoes();
   TestTheSidebarModeSelectIsNamedAndOffersTheFourModes();
   TestPickingAModeSetsTheSidebarsMode();
+  TestAPageWithTheWrongNumberOfSectionsIsRefused();
   TestAllFruitTicksTheFruitAndTheCaptionNamesThem();
   TestChoosingASizeChangesTheSizeCaption();
   TestThePopUpsAnswerIsSaidInItsCaption();

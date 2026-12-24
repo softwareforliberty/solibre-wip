@@ -4,8 +4,8 @@
 // reference images and its boxes: a page shown, the window of a size, steps
 // done when the worker and the toolkit are idle, and the nodes the app made
 // found by what they say.
-#ifndef SRC_APPLICATIONS_ORG_SOLIBRE_DEMO_TESTS_RENDER_DEMO_SHOT_H_
-#define SRC_APPLICATIONS_ORG_SOLIBRE_DEMO_TESTS_RENDER_DEMO_SHOT_H_
+#ifndef TESTS_ORG_SOLIBRE_DEMO_RENDER_DEMO_SHOT_H_
+#define TESTS_ORG_SOLIBRE_DEMO_RENDER_DEMO_SHOT_H_
 
 // jscpd:ignore-start (each header names what it uses)
 #include <cstddef>
@@ -222,4 +222,4 @@ inline void ClickStrip(Case &shot, const std::string &title) {
 }  // namespace solibre::demo::testing
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
-#endif  // SRC_APPLICATIONS_ORG_SOLIBRE_DEMO_TESTS_RENDER_DEMO_SHOT_H_
+#endif  // TESTS_ORG_SOLIBRE_DEMO_RENDER_DEMO_SHOT_H_
