@@ -10,6 +10,10 @@ reach the Save and Open windows through the toolkit's `FileChoosers`.
 #include <solibre/file-chooser/folder_chooser.h>   // namespace solibre::filechooser
 ```
 
+The library is public (app-framework R13): any app may link it, and its
+entry-point headers are a stable ABI, under the version node
+`SOLIBRE_FILE_CHOOSER_0`.
+
 The library is C++23, uses no exceptions and no RTTI. Its shared library needs
 only the toolkit, the file-operations library and the C++ runtime. It names no
 config or pinned-places header: the app hands it a `PinStore`. Its entry-point
