@@ -245,8 +245,8 @@ _Avoid:_ about box, about dialog, credits
 
 **Pop-up menu:**
 A menu an app opens at a widget or a point, such as for a context menu,
-answering with the item picked or none, an item able to show a check
-mark; the desktop's menus are pop-up menus too.
+answering with the item picked or none, its items able to be checkable
+items; the desktop's menus are pop-up menus too.
 _Avoid:_ popup, context menu (one use of it), dropdown
 
 **Separator:**
@@ -260,9 +260,29 @@ A row of buttons and controls along a window's top; the toolkit's
 _Avoid:_ tool bar, action bar
 
 **Status bar:**
-A strip along a window's bottom edge telling the window's state, whose
-text a message can replace for a while; the toolkit's `StatusBar`.
+A bar at a window's bottom telling the window's state, whose content a
+message can replace for a while; the toolkit's `StatusBar`. It has one of
+two styles: short, the default, a small box sized to its one text over the
+content's bottom leading corner, for brief information; or full-width, a
+row across the whole bottom with an edge line, which the app fills with
+widgets of its choosing, as it fills a toolbar, for document apps. A bar
+has one of two fixed sizes, small or large, and never grows to fit what it
+holds; the app can hide it with its shown setting.
 _Avoid:_ status line, footer
+
+**Linked label:**
+A label the app has linked to the control it names, with `Label::SetFor`:
+it dims while its control is disabled, a click on it focuses the control
+(and flips a checkbox or switch), and it is the control's accessible name.
+A label without a link is plain text.
+_Avoid:_ buddy, mnemonic label, caption (a caption is plain text under a
+control)
+
+**Focus indicator:**
+What marks the widget that has keyboard focus: the focus ring, or the
+inner selection a widget draws in the ring's place, such as a grid's
+selected cell outline. A screen shows at most one that looks active.
+_Avoid:_ focus outline, focus highlight
 
 **Breadcrumb bar:**
 A row of buttons, one per level of a path with separators between,
@@ -424,6 +444,13 @@ The menus an app declares itself, shown after its app menu.
 **Item:**
 One entry of a menu, which can be picked, or a separator.
 _Avoid:_ menu entry, action
+
+**Checkable item:**
+An item of a menu bar's menu or a pop-up menu that can show a check mark,
+left of its title, which the app sets and clears; picking it never changes
+the mark by itself. Every item of a menu holding one keeps room for the
+mark, so titles never move.
+_Avoid:_ toggle item, check menu item, checkbox (a Checkbox is a window's control)
 
 **Shortcut:**
 A key combination with Super (the Command key on a Mac keyboard, the
