@@ -23,6 +23,7 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "numbers.h"
+#include "scene/text_lines.h"
 
 // The sizes, counts and bytes below are test data.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -743,6 +744,225 @@ void TestARangeInsideALeafGivesTheBytesBetweenItsEnds() {
   Expect(pieces == std::vector<std::string>{"3456"});
 }
 
+/// What a plain scan says of the lines of `bytes`: the first byte of each.
+std::vector<std::size_t> LineStartsOf(std::string_view bytes) {
+  std::vector<std::size_t> starts{0};
+  for (std::size_t at = 0; at < bytes.size();) {
+    const std::size_t length = scene::BreakLengthAt(bytes.substr(at));
+    at += length == 0 ? 1 : length;
+    if (length != 0) {
+      starts.push_back(at);
+    }
+  }
+  return starts;
+}
+
+/// The code points of `[start, end)` by a scan, a CR LF within it one.
+std::size_t PointsOf(std::string_view bytes, std::size_t start,
+                     std::size_t end) {
+  std::size_t points = 0;
+  for (std::size_t at = start; at < end; ++at) {
+    const auto byte = static_cast<unsigned char>(bytes[at]);
+    const bool continuation = (byte & 0xC0U) == 0x80U;
+    const bool second_of_pair =
+        byte == '\n' && at > start && bytes[at - 1] == '\r';
+    points += continuation || second_of_pair ? 0U : 1U;
+  }
+  return points;
+}
+
+/// Whether the text's lines, the line of each byte (every `step`th), each
+/// line's start and the code points of ranges agree with a scan of `bytes`.
+bool LinesMatch(const TextRope &text, std::string_view bytes,
+                std::size_t step = 1) {
+  const std::vector<std::size_t> starts = LineStartsOf(bytes);
+  bool same =
+      text.Lines() == starts.size() && text.LineBreaks() == starts.size() - 1 &&
+      text.LineStart(starts.size()) == bytes.size() &&
+      text.CodePoints(0, bytes.size()) == PointsOf(bytes, 0, bytes.size());
+  // Each call scans a leaf, so a large text's lines are sampled.
+  const std::size_t line_step = starts.size() / 100 + 1;
+  for (std::size_t line = 0; line < starts.size() && same; line += line_step) {
+    same = text.LineStart(line) == starts.at(line);
+  }
+  for (std::size_t byte = 0; byte <= bytes.size() && same; byte += step) {
+    const auto after = std::upper_bound(starts.begin(), starts.end(), byte);
+    same = text.LineOf(byte) ==
+           static_cast<std::size_t>(after - starts.begin()) - 1;
+    const std::size_t end = std::min(bytes.size(), byte + 7 * step + 3);
+    same = same && text.CodePoints(byte, end) == PointsOf(bytes, byte, end);
+  }
+  return same;
+}
+
+// Covers: toolkit-polish R44
+void TestTheEmptyTextHasOneEmptyLine() {
+  const TextRope empty;
+
+  Expect(empty.Lines() == 1);
+  Expect(empty.LineBreaks() == 0);
+  Expect(empty.LineStart(0) == 0);
+  Expect(empty.LineStart(3) == 0);
+  Expect(empty.LineOf(5) == 0);
+  Expect(empty.CodePoints(0, 9) == 0);
+}
+
+// Covers: toolkit-polish R44
+void TestEveryKindOfBreakEndsALineAndACrLfIsOne() {
+  CountingAllocator allocator;
+  const std::string bytes =
+      "a\nb\rc\r\nd\vf\fg\xC2\x85h\xE2\x80\xA8i\xE2\x80\xA9j\n\r";
+  const TextRope text = Made(bytes, allocator);
+
+  Expect(text.Lines() == 11);
+  Expect(text.LineStart(1) == 2);
+  Expect(text.LineStart(3) == 7);
+  Expect(text.LineStart(6) == 14);
+  Expect(text.LineStart(7) == 18);
+  Expect(text.LineStart(8) == 22);
+  Expect(text.LineStart(11) == bytes.size());
+  Expect(LinesMatch(text, bytes));
+  Expect(LinesMatch(Made("\r\n", allocator), "\r\n"));
+  Expect(Made("\r\n", allocator).Lines() == 2);
+  Expect(Made("\n\r", allocator).Lines() == 3);
+}
+
+// Covers: toolkit-polish R44
+void TestAByteInsideACrLfIsOnTheLineOfItsCr() {
+  CountingAllocator allocator;
+  const TextRope text = Made("ab\r\ncd", allocator);
+
+  Expect(text.LineOf(2) == 0);
+  Expect(text.LineOf(3) == 0);
+  Expect(text.LineOf(4) == 1);
+  Expect(text.CodePoints(2, 4) == 1);
+  Expect(text.CodePoints(3, 4) == 1);
+  Expect(text.CodePoints(2, 3) == 1);
+}
+
+// Covers: toolkit-polish R44
+void TestACrLfAcrossAChunkJoinIsCountedOnce() {
+  CountingAllocator allocator;
+  std::string bytes(kChunk - 1, 'a');
+  bytes += "\r\nbb\n";
+  const TextRope text = Made(bytes, allocator);
+
+  Expect(text.Lines() == 3);
+  Expect(text.LineStart(1) == kChunk + 1);
+  Expect(LinesMatch(text, bytes, 997));
+
+  // The same pair met by a join of two texts, and cut by a slice.
+  const TextRope left = Made(std::string(10, 'x') + "\r", allocator);
+  const TextRope right = Made("\ny", allocator);
+  const auto joined = left.Replace(left.Size(), left.Size(), right, allocator);
+  Expect(joined.has_value() && joined->Lines() == 2);
+  Expect(joined.has_value() && joined->LineStart(1) == 12);
+  const auto cut = joined.has_value() ? joined->Slice(0, 11, allocator)
+                                      : TextRope::Result(TextRope());
+  Expect(cut.has_value() && cut->Lines() == 2);
+  const auto rest = joined.has_value() ? joined->Slice(11, 13, allocator)
+                                       : TextRope::Result(TextRope());
+  Expect(rest.has_value() && rest->Lines() == 2);
+}
+
+/// A text of about `size` bytes of every line break, whole and in parts.
+std::string Broken(std::size_t size, std::uint64_t seed) {
+  static const std::vector<std::string> kPieces = {
+      "ab",           "\n",           "\r",       "\r\n",
+      "\v",           "\f",           "\xC2\x85", "\xE2\x80\xA8",
+      "\xE2\x80\xA9", "\xE2\x80\xA7", "\xC3\xA9", "\xF0\x9F\x98\x80",
+      "\xE6\x97\xA5"};
+  Numbers source(seed);
+  std::string text;
+  while (text.size() < size) {
+    text += kPieces[source.Below(kPieces.size())];
+  }
+  return text;
+}
+
+// Covers: toolkit-polish R44
+void TestLineSumsAreTheScansAfterRandomEditsAtAnySize() {
+  CountingAllocator allocator;
+  for (const std::size_t size :
+       {std::size_t{40}, std::size_t{9000}, 2 * kChunk + 77}) {
+    std::string bytes = Broken(size, size);
+    TextRope text = Made(bytes, allocator);
+    Numbers source(size + 1);
+    for (std::size_t edit = 0; edit < 60; ++edit) {
+      std::size_t start = source.Below(bytes.size() + 1);
+      while (start < bytes.size() &&
+             (static_cast<unsigned char>(bytes[start]) & 0xC0U) == 0x80U) {
+        ++start;
+      }
+      std::size_t end = std::min(bytes.size(), start + source.Below(40));
+      while (end < bytes.size() &&
+             (static_cast<unsigned char>(bytes[end]) & 0xC0U) == 0x80U) {
+        ++end;
+      }
+      const std::string inserted = Broken(source.Below(20), edit);
+      text = ReplacedOk(text, start, end, inserted, allocator);
+      bytes.replace(start, end - start, inserted);
+      Expect(Flatten(text) == bytes);
+      Expect(LinesMatch(text, bytes, bytes.size() / 200 + 1));
+    }
+  }
+}
+
+// Covers: toolkit-polish R44
+void TestSlicesAndJoinsOfAnyCutKeepTheLineSums() {
+  CountingAllocator allocator;
+  const std::string bytes = Broken(3 * kChunk, 5);
+  const TextRope text = Made(bytes, allocator);
+  Numbers source(8);
+
+  for (std::size_t round = 0; round < 12; ++round) {
+    std::size_t start = source.Below(bytes.size());
+    std::size_t end = start + source.Below(bytes.size() - start);
+    while (start > 0 &&
+           (static_cast<unsigned char>(bytes[start]) & 0xC0U) == 0x80U) {
+      --start;
+    }
+    while (end < bytes.size() &&
+           (static_cast<unsigned char>(bytes[end]) & 0xC0U) == 0x80U) {
+      ++end;
+    }
+    const auto slice = text.Slice(start, end, allocator);
+    Expect(slice.has_value());
+    if (slice.has_value()) {
+      Expect(LinesMatch(*slice, bytes.substr(start, end - start), 4099));
+      const auto again = slice->Replace(0, 0, *slice, allocator);
+      Expect(again.has_value());
+      if (again.has_value()) {
+        const std::string twice = bytes.substr(start, end - start);
+        Expect(LinesMatch(*again, twice + twice, 4099));
+      }
+    }
+  }
+}
+
+// Covers: toolkit-polish R44
+void TestEveryFailingAllocationLeavesTheLineSumsAsTheyWere() {
+  CountingAllocator allocator;
+  const std::string bytes = Broken(2 * kChunk + 5000, 3);
+  const TextRope text = Made(bytes, allocator);
+  const std::string inserted = "x\r\ny\n";
+  std::string expected = bytes;
+  expected.replace(kChunk - 1, 9, inserted);
+
+  for (std::size_t call = 1; call < 1000; ++call) {
+    allocator.FailAt(call);
+    const auto result =
+        text.Replace(kChunk - 1, kChunk + 8, inserted, allocator);
+    allocator.FailAt(0);
+    if (result.has_value()) {
+      Expect(LinesMatch(*result, expected, 1999));
+      return;
+    }
+    Expect(LinesMatch(text, bytes, 1999));
+  }
+  Expect(false);
+}
+
 }  // namespace
 
 int main() {
@@ -776,6 +996,13 @@ int main() {
   TestAnEditThatEmptiesALeafLeavesTheEmptyText();
   TestARangeAtAChunkBoundaryGivesOnlyItsOwnNonEmptyPieces();
   TestARangeInsideALeafGivesTheBytesBetweenItsEnds();
+  TestTheEmptyTextHasOneEmptyLine();
+  TestEveryKindOfBreakEndsALineAndACrLfIsOne();
+  TestAByteInsideACrLfIsOnTheLineOfItsCr();
+  TestACrLfAcrossAChunkJoinIsCountedOnce();
+  TestLineSumsAreTheScansAfterRandomEditsAtAnySize();
+  TestSlicesAndJoinsOfAnyCutKeepTheLineSums();
+  TestEveryFailingAllocationLeavesTheLineSumsAsTheyWere();
   return check_status();
 }
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

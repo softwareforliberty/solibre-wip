@@ -148,7 +148,9 @@ Dialog, Pop-up menu, Item and Checkable item.
   So does each option of a disabled `RadioGroup`.
 - **R10:** A widget with no disabled look of its own draws unchanged when it
   is disabled. Such widgets include `Image`, `AppIcon`, `Separator`,
-  `ProgressBar`, and the fill and border a container is given.
+  `ProgressBar`, and the fill and border a container is given. A disabled
+  `TextField` or `TextArea`, which has a disabled fill, dims its text too
+  (`text.body.disabled`).
 
 ### Shared disabled color and disabled looks
 
@@ -690,3 +692,4 @@ None.
 | 2026-12-24 | R57 | The two text areas sit side by side, each an equal share of the line's width | spec-6 spec-reviewer 1: the layout was unstated |
 | 2026-12-24 | R41 | The text-editor entry names R4, the requirement R56 changes | spec-6 project-docs-reviewer 1 |
 
+| 2026-12-25 | R10 | A disabled text field or text area dims its text | batch 1: the field has a disabled fill, so its text follows R6's shared color; controls.png shows it |

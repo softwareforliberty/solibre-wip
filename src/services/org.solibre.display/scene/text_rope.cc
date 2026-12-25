@@ -12,6 +12,8 @@
 #include <string_view>
 #include <utility>
 
+#include "text_lines.h"
+
 namespace solibre::display::scene {
 
 namespace {
@@ -47,6 +49,19 @@ constexpr std::size_t kLeafMax = std::size_t{4} * 1024;
 constexpr std::size_t kChunk = std::size_t{64} * 1024;
 constexpr std::size_t kLane = 16;
 constexpr unsigned char kNewline = 0x0A;
+constexpr unsigned char kReturn = 0x0D;
+/// LF, VT, FF and CR are the four bytes from here.
+constexpr unsigned char kFirstBreak = 0x0A;
+constexpr unsigned char kBreakRange = 4;
+/// NEL is C2 85; LS and PS are E2 80 A8 and E2 80 A9.
+constexpr unsigned char kNelLead = 0xC2;
+constexpr unsigned char kNelTail = 0x85;
+constexpr unsigned char kSeparatorLead = 0xE2;
+constexpr unsigned char kSeparatorMid = 0x80;
+constexpr unsigned char kSeparatorTail = 0xA8;
+constexpr unsigned char kSeparatorTailMask = 0xFE;
+/// How many bytes after a byte the sums look at: two.
+constexpr std::size_t kLookAhead = 2;
 constexpr std::size_t kMaxLaneRuns = 255;
 constexpr std::uint8_t kContinuationMask = 0xC0;
 constexpr std::uint8_t kContinuationTag = 0x80;
@@ -75,6 +90,14 @@ struct Node {
   RopeAllocator *allocator = nullptr;
   std::size_t size = 0;
   std::size_t breaks = 0;
+  /// The code points, the line breaks (a CR LF two, the CR and the LF) and
+  /// the CR LF pairs inside the node, and its first and last bytes, by which
+  /// a join finds a pair across its seam (toolkit-polish R44).
+  std::size_t points = 0;
+  std::size_t seps = 0;
+  std::size_t pairs = 0;
+  unsigned char first = 0;
+  unsigned char last = 0;
   Node *left = nullptr;
   Node *right = nullptr;
   Block *block = nullptr;
@@ -155,6 +178,102 @@ std::size_t CountBreaks(const char *data, std::size_t size) {
   return count;
 }
 
+/// What a run of bytes holds, as a node sums it: its U+000A, its code points,
+/// its line breaks (a CR LF two) and its CR LF pairs.
+struct Tally {
+  std::size_t breaks = 0;
+  std::size_t points = 0;
+  std::size_t seps = 0;
+  std::size_t pairs = 0;
+};
+
+/// The lanes' matches of sixteen bytes at a time, each emptied into the total
+/// before it can overflow.
+struct LaneTotals {
+  Lane continuations{};
+  Lane newlines{};
+  Lane seps{};
+  Lane pairs{};
+
+  void Add(const char *data) {
+    Lane here;
+    Lane next;
+    Lane after;
+    std::memcpy(&here, data, kLane);
+    std::memcpy(&next, data + 1, kLane);
+    std::memcpy(&after, data + kLookAhead, kLane);
+    continuations -=
+        static_cast<Lane>((here & kContinuationMask) == kContinuationTag);
+    newlines -= static_cast<Lane>(here == kNewline);
+    seps -= static_cast<Lane>((here - kFirstBreak) < kBreakRange);
+    seps -= static_cast<Lane>((here == kNelLead) & (next == kNelTail));
+    seps -=
+        static_cast<Lane>((here == kSeparatorLead) & (next == kSeparatorMid) &
+                          ((after & kSeparatorTailMask) == kSeparatorTail));
+    pairs -= static_cast<Lane>((here == kReturn) & (next == kNewline));
+  }
+};
+
+/// The sums of the bytes from `at`, one byte at a time, looking at the two
+/// after it as far as they are there: the same counts as the lanes'.
+struct Trio {
+  unsigned char here = 0;
+  unsigned char next = 0;
+  unsigned char after = 0;
+};
+
+/// Whether a line break of one byte, a NEL or an LS or PS starts at `bytes`.
+bool IsSeparator(const Trio &bytes) {
+  return static_cast<unsigned char>(bytes.here - kFirstBreak) < kBreakRange ||
+         (bytes.here == kNelLead && bytes.next == kNelTail) ||
+         (bytes.here == kSeparatorLead && bytes.next == kSeparatorMid &&
+          (bytes.after & kSeparatorTailMask) == kSeparatorTail);
+}
+
+/// Adds what starts at `at` to `tally`, whose `points` counts continuation
+/// bytes until `TallyOf` turns it into code points.
+void TallyByte(const char *data, std::size_t size, std::size_t at,
+               Tally &tally) {
+  const auto at_or_zero = [&](std::size_t index) {
+    return index < size ? static_cast<unsigned char>(data[index])
+                        : static_cast<unsigned char>(0);
+  };
+  const Trio bytes{at_or_zero(at), at_or_zero(at + 1),
+                   at_or_zero(at + kLookAhead)};
+  tally.points +=
+      (bytes.here & kContinuationMask) == kContinuationTag ? 1U : 0U;
+  tally.breaks += bytes.here == kNewline ? 1U : 0U;
+  tally.seps += IsSeparator(bytes) ? 1U : 0U;
+  tally.pairs += bytes.here == kReturn && bytes.next == kNewline ? 1U : 0U;
+}
+
+/// The U+000A, code points, line breaks and CR LF pairs of the bytes, sixteen
+/// at a time while two bytes lie after them, which a break of three bytes
+/// needs to be seen whole.
+Tally TallyOf(const char *data, std::size_t size) {
+  Tally tally;
+  std::size_t at = 0;
+  while (size >= at + kLane + kLookAhead) {
+    const std::size_t runs =
+        std::min((size - at - kLookAhead) / kLane, kMaxLaneRuns);
+    LaneTotals totals;
+    for (std::size_t run = 0; run < runs; ++run, at += kLane) {
+      totals.Add(data + at);
+    }
+    for (std::size_t lane = 0; lane < kLane; ++lane) {
+      tally.points += totals.continuations[lane];
+      tally.breaks += totals.newlines[lane];
+      tally.seps += totals.seps[lane];
+      tally.pairs += totals.pairs[lane];
+    }
+  }
+  for (; at < size; ++at) {
+    TallyByte(data, size, at, tally);
+  }
+  tally.points = size - tally.points;
+  return tally;
+}
+
 /// The offset of the `index`th line break of the bytes, counting from 0; the
 /// bytes hold it.
 std::size_t FindBreak(const char *data, std::size_t size, std::size_t index) {
@@ -182,14 +301,20 @@ Node *NewNode(RopeAllocator &allocator) {
   return node;
 }
 
+/// A leaf viewing the bytes of `block`, which `tally` sums.
 Made MakeLeaf(RopeAllocator &allocator, Block *block, const char *data,
-              std::size_t size) {
+              std::size_t size, const Tally &tally) {
   Node *node = NewNode(allocator);
   if (node == nullptr) {
     return Failed();
   }
   node->size = size;
-  node->breaks = CountBreaks(data, size);
+  node->breaks = tally.breaks;
+  node->points = tally.points;
+  node->seps = tally.seps;
+  node->pairs = tally.pairs;
+  node->first = size == 0 ? 0 : static_cast<unsigned char>(data[0]);
+  node->last = size == 0 ? 0 : static_cast<unsigned char>(data[size - 1]);
   node->block = block;
   node->data = data;
   block->refs.fetch_add(1, std::memory_order_relaxed);
@@ -221,7 +346,8 @@ Made MakeOwnedLeaf(RopeAllocator &allocator, std::string_view first,
     std::copy(piece.begin(), piece.end(), bytes);
     bytes += piece.size();
   }
-  Made leaf = MakeLeaf(allocator, block, block->Bytes(), size);
+  Made leaf = MakeLeaf(allocator, block, block->Bytes(), size,
+                       TallyOf(block->Bytes(), size));
   ReleaseBlock(block);
   return leaf;
 }
@@ -236,6 +362,13 @@ Made MakeJoin(RopeAllocator &allocator, const Ref &left, const Ref &right) {
       static_cast<std::uint32_t>(std::max(HeightOf(left), HeightOf(right)) + 1);
   node->size = SizeOf(left) + SizeOf(right);
   node->breaks = left.Get()->breaks + right.Get()->breaks;
+  node->points = left.Get()->points + right.Get()->points;
+  node->seps = left.Get()->seps + right.Get()->seps;
+  node->pairs =
+      left.Get()->pairs + right.Get()->pairs +
+      (left.Get()->last == kReturn && right.Get()->first == kNewline ? 1 : 0);
+  node->first = left.Get()->first;
+  node->last = right.Get()->last;
   node->left = left.Get();
   node->right = right.Get();
   Retain(node->left);
@@ -308,12 +441,24 @@ Made Join(RopeAllocator &allocator, const Ref &left, const Ref &right) {
 
 Pair SplitLeaf(RopeAllocator &allocator, const Ref &leaf, std::size_t at) {
   const Node *node = leaf.Get();
-  Made first = MakeLeaf(allocator, node->block, node->data, at);
+  // Only the first half is summed: the second is what the leaf held less it,
+  // and less a CR LF the cut falls inside, which neither half holds.
+  const Tally head = TallyOf(node->data, at);
+  Tally rest;
+  rest.breaks = node->breaks - head.breaks;
+  rest.points = node->points - head.points;
+  rest.seps = node->seps - head.seps;
+  rest.pairs = node->pairs - head.pairs -
+               (static_cast<unsigned char>(node->data[at - 1]) == kReturn &&
+                        static_cast<unsigned char>(node->data[at]) == kNewline
+                    ? 1
+                    : 0);
+  Made first = MakeLeaf(allocator, node->block, node->data, at, head);
   if (!first) {
     return Failed();
   }
   Made second =
-      MakeLeaf(allocator, node->block, node->data + at, node->size - at);
+      MakeLeaf(allocator, node->block, node->data + at, node->size - at, rest);
   if (!second) {
     return Failed();
   }
@@ -385,7 +530,8 @@ Made LeafOf(RopeAllocator &allocator, Block *shared, std::string_view piece) {
   if (shared == nullptr) {
     return MakeOwnedLeaf(allocator, piece, {}, {});
   }
-  return MakeLeaf(allocator, shared, piece.data(), piece.size());
+  return MakeLeaf(allocator, shared, piece.data(), piece.size(),
+                  TallyOf(piece.data(), piece.size()));
 }
 
 /// The leaves from `first` up to but not including `last`, as a balanced tree.
@@ -509,6 +655,77 @@ std::size_t BreakAt(const Node *node, std::size_t index) {
     }
   }
   return before + FindBreak(node->data, node->size, index);
+}
+
+/// Whether a CR LF pair has its CR last in `left` and its LF first in `right`.
+bool PairAcross(const Node *left, const Node *right) {
+  return left->last == kReturn && right->first == kNewline;
+}
+
+/// What the first `byte` bytes of the text hold, by one descent and one scan
+/// of the leaf it ends in; a CR LF cut by `byte` is no pair.
+Tally TallyBefore(const Node *node, std::size_t byte) {
+  Tally tally;
+  while (node != nullptr && !IsLeaf(node)) {
+    if (byte <= node->left->size) {
+      node = node->left;
+      continue;
+    }
+    tally.points += node->left->points;
+    tally.seps += node->left->seps;
+    tally.pairs +=
+        node->left->pairs + (PairAcross(node->left, node->right) ? 1 : 0);
+    byte -= node->left->size;
+    node = node->right;
+  }
+  if (node != nullptr) {
+    const Tally within = TallyOf(node->data, byte);
+    tally.points += within.points;
+    tally.seps += within.seps;
+    tally.pairs += within.pairs;
+  }
+  return tally;
+}
+
+/// The offset after the `index`th line break of the leaf, counting from 1, a
+/// CR LF one; the leaf holds it, or a CR at its end whose LF starts the next.
+std::size_t LeafBreakEnd(const Node *leaf, std::size_t index) {
+  std::size_t at = 0;
+  while (at < leaf->size) {
+    const auto byte = static_cast<unsigned char>(leaf->data[at]);
+    const bool may_break =
+        static_cast<unsigned char>(byte - kFirstBreak) < kBreakRange ||
+        byte == kNelLead || byte == kSeparatorLead;
+    const std::size_t length =
+        may_break
+            ? BreakLengthAt(std::string_view(leaf->data + at, leaf->size - at))
+            : 0;
+    at += length == 0 ? 1 : length;
+    if (length != 0 && --index == 0) {
+      return at;
+    }
+  }
+  return leaf->size;
+}
+
+/// The offset after the `index`th line break, counting from 1, a CR LF one;
+/// the text holds it. A CR that ends a leaf and its LF that starts the next
+/// are one break the caller finishes.
+std::size_t LineBreakEnd(const Node *node, std::size_t index) {
+  std::size_t before = 0;
+  while (!IsLeaf(node)) {
+    const std::size_t lines = node->left->seps - node->left->pairs;
+    if (index <= lines) {
+      node = node->left;
+      continue;
+    }
+    // The LF of a pair across the seam is the right's first break, which the
+    // left's CR has counted already.
+    index = index - lines + (PairAcross(node->left, node->right) ? 1 : 0);
+    before += node->left->size;
+    node = node->right;
+  }
+  return before + LeafBreakEnd(node, index);
 }
 
 void Walk(const Node *node, std::size_t start, std::size_t end,
@@ -715,6 +932,56 @@ void TextRope::Walk(std::size_t start, std::size_t end, Visitor visit,
   if (start < end) {
     rope_detail::Walk(root_.Get(), start, end, visit, context);
   }
+}
+
+std::size_t TextRope::LineBreaks() const {
+  return root_.Empty() ? 0 : root_.Get()->seps - root_.Get()->pairs;
+}
+
+std::size_t TextRope::Lines() const { return LineBreaks() + 1; }
+
+namespace {
+
+/// Whether `byte` is between the CR and the LF of a pair of `text`.
+bool InsidePair(const TextRope &text, std::size_t byte) {
+  return byte > 0 && byte < text.Size() &&
+         text.ByteAt(byte - 1) == rope_detail::kReturn &&
+         text.ByteAt(byte) == rope_detail::kNewline;
+}
+
+}  // namespace
+
+std::size_t TextRope::LineOf(std::size_t byte) const {
+  if (root_.Empty()) {
+    return 0;
+  }
+  byte = std::min(byte, Size());
+  const rope_detail::Tally before = rope_detail::TallyBefore(root_.Get(), byte);
+  return before.seps - before.pairs - (InsidePair(*this, byte) ? 1 : 0);
+}
+
+std::size_t TextRope::LineStart(std::size_t line) const {
+  if (line == 0 || root_.Empty()) {
+    return 0;
+  }
+  if (line > LineBreaks()) {
+    return Size();
+  }
+  const std::size_t end = rope_detail::LineBreakEnd(root_.Get(), line);
+  return InsidePair(*this, end) ? end + 1 : end;
+}
+
+std::size_t TextRope::CodePoints(std::size_t start, std::size_t end) const {
+  Clamp(Size(), start, end);
+  if (start == end) {
+    return 0;
+  }
+  const rope_detail::Tally to = rope_detail::TallyBefore(root_.Get(), end);
+  const rope_detail::Tally from = rope_detail::TallyBefore(root_.Get(), start);
+  // A pair is one point; the one `start` cuts has only its LF in the range.
+  const std::size_t pairs =
+      to.pairs - from.pairs - (InsidePair(*this, start) ? 1 : 0);
+  return to.points - from.points - pairs;
 }
 
 std::size_t TextRope::ParagraphStart(std::size_t index) const {

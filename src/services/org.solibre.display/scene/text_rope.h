@@ -145,6 +145,19 @@ class TextRope {
         static_cast<void *>(std::addressof(visit)));
   }
 
+  /// The text's line breaks, a CR LF one: LF, CR, VT, FF, NEL, LS and PS,
+  /// as `text_lines.h` says. `Lines()` is one more, the last line possibly
+  /// empty. Each is summed in the nodes, so none reads the text.
+  [[nodiscard]] std::size_t LineBreaks() const;
+  [[nodiscard]] std::size_t Lines() const;
+  /// The line holding `byte`, from 0: the breaks before it.
+  [[nodiscard]] std::size_t LineOf(std::size_t byte) const;
+  /// The first byte of line `line`, from 0; `Size()` for a line past the last.
+  [[nodiscard]] std::size_t LineStart(std::size_t line) const;
+  /// The code points in `[start, end)`, a CR LF counting one.
+  [[nodiscard]] std::size_t CodePoints(std::size_t start,
+                                       std::size_t end) const;
+
   /// A text's paragraphs are the text between its line breaks: `Breaks() + 1`
   /// of them, the last possibly empty. The first byte of paragraph `index`,
   /// which is `Size()` for an index past the last.

@@ -46,6 +46,7 @@
 #include "protocol/worker.h"
 #include "render/cpu_renderer.h"
 #include "scene/text_check.h"
+#include "scene/text_rope.h"
 #include "shared/sealed.h"
 #include "solibre/toolkit/error.h"
 #include "sys/unicode.h"
@@ -86,6 +87,7 @@ constexpr int kKeys = 200;
 constexpr double kFirstFrameLimitMs = 100.0;
 constexpr double kKeyLimitMs = 33.0;
 constexpr double kApplyLimitMs = 1.0;
+constexpr double kRopeBuildLimitMs = 100.0;
 
 double Milliseconds(Clock::duration span) {
   return std::chrono::duration<double, std::milli>(span).count();
@@ -460,11 +462,44 @@ bool Report(const char *text, const char *name, double value, double limit) {
   return over;
 }
 
+// `kTextBytes` of `piece`, repeated.
+std::string Repeated(std::string_view piece) {
+  std::string text;
+  text.reserve(kTextBytes + piece.size());
+  while (text.size() < kTextBytes) {
+    text += piece;
+  }
+  return text;
+}
+
+// The time the rope takes to sum 128 MiB of each kind of text (text-editor
+// R45, toolkit-polish R44): ASCII lines, CR LF lines, and text heavy in 0xE2.
+bool MeasureRopeBuilds() {
+  struct Kind {
+    const char *name;
+    std::string_view piece;
+  };
+  constexpr std::array<Kind, 3> kKinds = {
+      {{"ASCII", "some ascii words, a line\n"},
+       {"CR LF", "some words, a line\r\n"},
+       {"0xE2-heavy", "\xE2\x82\xAC\xE2\x80\xA2\xE2\x80\xA8 \xE2\x80\xA7\n"}}};
+  bool failed = false;
+  for (const Kind &kind : kKinds) {
+    const std::string text = Repeated(kind.piece);
+    const auto begin = Clock::now();
+    const auto rope = scene::TextRope::FromBytes(text);
+    const double elapsed = Milliseconds(Clock::now() - begin);
+    Check(rope.has_value() && rope->Size() == text.size());
+    failed |= Report(kind.name, "rope build", elapsed, kRopeBuildLimitMs);
+  }
+  return failed;
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
-  bool failed = false;
+  bool failed = MeasureRopeBuilds();
   struct Entry {
     const char *name;
     std::string (*make)();

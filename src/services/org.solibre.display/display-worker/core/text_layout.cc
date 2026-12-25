@@ -14,6 +14,7 @@
 
 #include "drawing/glyphs.h"
 #include "protocol/app.h"
+#include "scene/text_lines.h"
 #include "text_paragraph.h"
 #include "unicode.h"
 
@@ -39,26 +40,6 @@ struct LineSpan {
   bool ends_paragraph = false;
 };
 
-// Whether the bytes end in the end of a line: a line feed, a vertical tab, a
-// form feed, a carriage return, NEL, a line or a paragraph separator.
-std::size_t TerminatorLength(std::string_view text) {
-  const auto ends_with = [&](std::string_view tail) {
-    return text.ends_with(tail);
-  };
-  if (ends_with("\r\n")) {
-    return 2;
-  }
-  if (ends_with("\xE2\x80\xA8") || ends_with("\xE2\x80\xA9")) {
-    return 3;
-  }
-  if (ends_with("\xC2\x85")) {
-    return 2;
-  }
-  return !text.empty() && std::string_view("\n\v\f\r").contains(text.back())
-             ? 1
-             : 0;
-}
-
 // Splits the text after each mandatory break.
 std::vector<ParagraphRange> SplitParagraphs(const TextContext &context) {
   std::vector<ParagraphRange> paragraphs;
@@ -66,7 +47,8 @@ std::vector<ParagraphRange> SplitParagraphs(const TextContext &context) {
   for (std::size_t i = 0; i < context.breaks.size(); ++i) {
     if (context.breaks[i] == LineBreak::kMandatory) {
       const std::string_view whole = context.text.substr(begin, i + 1 - begin);
-      paragraphs.push_back({begin, i + 1 - TerminatorLength(whole), i + 1});
+      paragraphs.push_back(
+          {begin, i + 1 - scene::TerminatorLength(whole), i + 1});
       begin = i + 1;
     }
   }
