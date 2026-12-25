@@ -614,6 +614,21 @@ void Worker::SendAreaChanges(WindowId window, WindowScene &scene) {
   }
 }
 
+// The caret of each text area that moved or whose text changed, after the
+// edits it follows (toolkit-polish R44).
+void Worker::SendAreaCarets(WindowId window, WindowScene &scene) {
+  const WindowScene::AreaCarets taken = scene.TakeAreaCarets();
+  for (const NodeId node : taken.gone) {
+    outbox_.DropCaret(window, node);
+  }
+  for (const auto &[node, report] : taken.reports) {
+    if (!app_gone_) {
+      ToApp(app::AreaCaret{window, node, report.line, report.column,
+                           report.selected, report.lines});
+    }
+  }
+}
+
 void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
   SendCursor(window, scene);
   SendFieldChanges(window, scene);
@@ -622,6 +637,7 @@ void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
   SendFlips(window, scene);
   SendDividers(window, scene);
   SendAreaChanges(window, scene);
+  SendAreaCarets(window, scene);
   SendTextSteps(window, scene.TakeAreaSteps());
   SendUndoAsked(window, scene);
   const PopUpMenu *menu = trees_.MenuOf(window);
@@ -897,6 +913,10 @@ void Worker::Commit() {
     SendFieldFocus(shown_.at(changed.id).scene);
   }
   AskScenes(result);
+  // A set text moves its caret whatever input came (toolkit-polish R44).
+  for (const ChangedWindow &changed : result.changed) {
+    SendAreaCarets(changed.id, shown_.at(changed.id).scene);
+  }
   for (const auto &[id, title] : result.retitled) {
     Announce(worker::WindowTitle{id, title});
   }
@@ -1109,6 +1129,7 @@ void Worker::DropBuffers(const Shown &shown) {
 
 void Worker::Remove(WindowId id) {
   focused_.erase(id);
+  outbox_.DropCarets(id);
   if (pop_up_ == id) {
     pop_up_.reset();
   }

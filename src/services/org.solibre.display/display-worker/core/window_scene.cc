@@ -1,6 +1,7 @@
 #include "window_scene.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -24,6 +25,7 @@
 #include "number_fit.h"
 #include "scene/grid_geometry.h"
 
+#include "area_caret.h"
 #include "area_editor.h"
 #include "area_layout.h"
 #include "area_layout_lines.h"
@@ -1022,6 +1024,37 @@ std::vector<std::pair<NodeId, TextStepEvent>> WindowScene::TakeTextSteps() {
 
 std::vector<bool> WindowScene::TakeUndoAsked() {
   return std::exchange(undo_asked_, {});
+}
+
+WindowScene::AreaCarets WindowScene::TakeAreaCarets() {
+  AreaCarets taken;
+  std::erase_if(reported_carets_, [this, &taken](const auto &entry) {
+    const bool gone = !areas_.contains(entry.first);
+    if (gone) {
+      taken.gone.push_back(entry.first);
+    }
+    return gone;
+  });
+  for (const auto &[id, state] : areas_) {
+    const Node *node = tree_->Find(id);
+    const auto *props =
+        node == nullptr ? nullptr : std::get_if<AreaProps>(&node->props);
+    if (props == nullptr) {
+      continue;
+    }
+    const std::array<std::uint64_t, 4> key{state.editor.Caret(),
+                                           state.editor.Anchor(), props->serial,
+                                           props->sets};
+    // An area not reported yet is reported, whatever its key.
+    const auto [sent, first] = reported_carets_.try_emplace(id, key);
+    if (!first && sent->second == key) {
+      continue;
+    }
+    sent->second = key;
+    taken.reports.emplace_back(
+        id, CaretOf(props->text, state.editor.Caret(), state.editor.Anchor()));
+  }
+  return taken;
 }
 
 std::vector<AreaChangeOf> WindowScene::TakeAreaChanges() {

@@ -23,6 +23,7 @@
 #include "../../../../../../tests/support/check.h"
 #include "../../../../../../tests/support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
+#include "core/area_caret.h"
 #include "core/area_editor.h"
 #include "core/frame.h"
 #include "core/layout.h"
@@ -2460,6 +2461,61 @@ void TestASetPutsTheCaretAtTheStart() {
   Expect(made.at(0).start == 0);
 }
 
+// The report of area 5 in what `TakeAreaCarets` gives, if it holds one.
+std::optional<solibre::display::CaretReport> ReportOf(
+    const solibre::display::WindowScene::AreaCarets &taken) {
+  for (const auto &[node, report] : taken.reports) {
+    if (node == 5) {
+      return report;
+    }
+  }
+  return std::nullopt;
+}
+
+// Covers: toolkit-polish R44: an area reports its caret once, then again only
+// when the caret, the selection or the text has changed.
+void TestAnAreaReportsItsCaretOnceAndAgainWhenItMoves() {
+  using solibre::display::CaretReport;
+  Rig rig;
+  ShownArea(rig, "ab\ncd");
+  const auto first = rig.Scene().TakeAreaCarets();
+  Expect(first.reports.size() == 1);
+  Expect(ReportOf(first) == CaretReport(1, 1, 0, 2));
+  Expect(rig.Scene().TakeAreaCarets().reports.empty());
+  Expect(Typed(rig, "X"));
+  (void)Played(rig);
+  const auto typed = rig.Scene().TakeAreaCarets();
+  Expect(typed.reports.size() == 1);
+  Expect(ReportOf(typed) == CaretReport(1, 2, 0, 2));
+  Expect(rig.Scene().TakeAreaCarets().reports.empty());
+}
+
+// Covers: toolkit-polish R44: a set text is reported at the commit, with no
+// input.
+void TestASetTextIsReportedWithNoInput() {
+  using solibre::display::CaretReport;
+  Rig rig;
+  ShownArea(rig, "ab\ncd");
+  (void)rig.Scene().TakeAreaCarets();
+  SetAreaTextOf(rig, "1\n2\n3");
+  rig.Commit();
+  Expect(ReportOf(rig.Scene().TakeAreaCarets()) == CaretReport(1, 1, 0, 3));
+}
+
+// Covers: toolkit-polish R44: an area a commit removed is given as gone once,
+// with no report.
+void TestARemovedAreaIsGivenAsGoneOnce() {
+  Rig rig;
+  ShownArea(rig, "ab");
+  (void)rig.Scene().TakeAreaCarets();
+  Expect(rig.Trees().Apply(app::NodeRemove{1, 5}).has_value());
+  rig.Commit();
+  const auto taken = rig.Scene().TakeAreaCarets();
+  Expect(taken.reports.empty());
+  Expect(taken.gone == std::vector<solibre::display::NodeId>{5});
+  Expect(rig.Scene().TakeAreaCarets().gone.empty());
+}
+
 // Covers: text-editor R4: a disabled area takes no edit.
 void TestADisabledAreaTakesNoEdit() {
   Rig rig;
@@ -2736,6 +2792,9 @@ int main() {
   TestAPressPutsTheCaretAtTheNearestBoundaryAndTypingGoesThere();
   TestTheAreaScrollsTheLeastThatShowsTheCaretAfterAnEdit();
   TestASetPutsTheCaretAtTheStart();
+  TestAnAreaReportsItsCaretOnceAndAgainWhenItMoves();
+  TestASetTextIsReportedWithNoInput();
+  TestARemovedAreaIsGivenAsGoneOnce();
   TestADisabledAreaTakesNoEdit();
   TestATallTextScrollsByTheWheelEvenWhenTheAreaIsDisabled();
   TestANewSceneWantsItsFirstFrameWhichDamagesTheWholeBuffer();

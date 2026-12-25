@@ -4,6 +4,7 @@
 #ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_WINDOW_SCENE_H_
 #define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_WINDOW_SCENE_H_
 
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -13,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "area_caret.h"
 #include "area_editor.h"
 #include "area_layout.h"
 #include "drawing/draw_list.h"
@@ -176,6 +178,24 @@ class WindowScene {
   /// order (R9). The owner writes each into the trees (`ApplyAreaEdit`), then
   /// gives it to `AreaEdited`.
   [[nodiscard]] std::vector<AreaChangeOf> TakeAreaChanges();
+
+  /// What `TakeAreaCarets` gives.
+  // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+  // A plain value that the worker sends.
+  struct AreaCarets {
+    /// The areas whose caret, anchor or text changed since their last
+    /// report, with the report, by node.
+    std::vector<std::pair<NodeId, CaretReport>> reports;
+    /// The areas whose last report was made and that a commit has removed
+    /// since.
+    std::vector<NodeId> gone;
+  };
+  // NOLINTEND(misc-non-private-member-variables-in-classes)
+
+  /// The caret reports to send now (toolkit-polish R44): one for each text
+  /// area whose caret, anchor or text changed since its last report, and the
+  /// areas a commit removed.
+  [[nodiscard]] AreaCarets TakeAreaCarets();
 
   /// The owner wrote `change` into the committed tree's text of area `node`:
   /// the area's layout follows it, the scroll offset moves with what its
@@ -531,6 +551,9 @@ class WindowScene {
   std::size_t grid_room_ = scene::kMaxKeptGridEvents;
   std::map<NodeId, AreaState> areas_;
   std::vector<AreaChangeOf> area_changes_;
+  // What each area's last report was made from: its caret, anchor, edit
+  // serial and sets.
+  std::map<NodeId, std::array<std::uint64_t, 4>> reported_carets_;
   /// The layout of a text of no bytes, which a field with no text is edited
   /// by. A member, because a function's static would take a guard's call to
   /// the kernel when first used, which the worker's filter does not allow.

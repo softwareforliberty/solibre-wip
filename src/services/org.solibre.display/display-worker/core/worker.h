@@ -218,6 +218,7 @@ class Worker {
   void SendDividers(WindowId window, WindowScene &scene);
   /// Writes the area edits the scene made into the trees and sends them.
   void SendAreaChanges(WindowId window, WindowScene &scene);
+  void SendAreaCarets(WindowId window, WindowScene &scene);
   /// Writes the edits that one of the window's events made into the trees,
   /// and sends the app the messages it gave.
   void SendSceneEvents(WindowId window, WindowScene &scene);

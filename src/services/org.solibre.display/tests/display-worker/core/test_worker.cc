@@ -2006,6 +2006,77 @@ void TestAnAreaEditedWhoseSealFailsIsTriedAgainAtTheWorkersDeadline() {
   Expect(rig.output.Count("app area-edited") >= 1);
 }
 
+// ----- A text area's caret report (toolkit-polish R44).
+
+// Covers: toolkit-polish R44: each event that moves the caret is followed by
+// an `area-caret`.
+void TestEachKeyThatMovesTheCaretIsFollowedByACaretReport() {
+  Rig rig;
+  FocusedArea(rig);
+  Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", true}).has_value());
+  Expect(rig.output.Count("app area-caret 1 5 1:2 sel 0 of 1") == 1);
+  Expect(rig.worker.OnCore(worker::Key{1, 0x62, "b", true}).has_value());
+  Expect(rig.output.Count("app area-caret 1 5 1:3 sel 0 of 1") == 1);
+  Expect(rig.output.Count("app area-caret") == 2);
+}
+
+// Covers: toolkit-polish R44: a stalled app holds one report per area, the
+// latest.
+void TestAStalledAppHoldsOnlyTheLatestReportOfAnArea() {
+  Rig rig;
+  FocusedArea(rig);
+  rig.output.SetAppRoom(0);
+  for (const char *letter : {"a", "b", "c"}) {
+    Expect(rig.worker.OnCore(worker::Key{1, 0x61, letter, true}).has_value());
+  }
+  rig.output.SetAppRoom(-1);
+  rig.worker.OnAppWritable();
+  Expect(rig.output.Count("app area-caret") == 1);
+  Expect(rig.output.Count("app area-caret 1 5 1:4 sel 0 of 1") == 1);
+}
+
+// Covers: toolkit-polish R44: a commit that sets the text is followed by a
+// report, though no input came.
+void TestACommitThatSetsTheTextIsFollowedByACaretReport() {
+  Rig rig;
+  FocusedArea(rig);
+  rig.output.SayAreaText("he\nlo");
+  Apply(rig.worker, SetAreaTextOf(0));
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("app area-caret 1 5 1:1 sel 0 of 2") == 1);
+}
+
+// Types in the focused area while the app takes nothing, so its caret report
+// is kept; then `change` is applied and committed, the app takes messages
+// again, and the carets it was sent are counted.
+std::size_t CaretsSentAfter(app::FromApp change) {
+  Rig rig;
+  FocusedArea(rig);
+  rig.output.SetAppRoom(0);
+  Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", true}).has_value());
+  Apply(rig.worker, std::move(change));
+  Apply(rig.worker, app::Commit{});
+  rig.output.SetAppRoom(-1);
+  rig.worker.OnAppWritable();
+  return rig.output.Count("app area-caret");
+}
+
+// Covers: toolkit-polish R44: a destroyed window's kept report is dropped.
+void TestADestroyedWindowsKeptReportIsNeverSent() {
+  Expect(CaretsSentAfter(app::DestroyWindow{1}) == 0);
+}
+
+// Covers: toolkit-polish R44: a removed area's kept report is dropped.
+void TestARemovedAreasKeptReportIsNeverSent() {
+  Expect(CaretsSentAfter(app::NodeRemove{1, 5}) == 0);
+}
+
+// Covers: toolkit-polish R44: a commit that changes nothing of the area keeps
+// its report, to send when the app can take it.
+void TestACommitThatLeavesTheAreaKeepsItsKeptReport() {
+  Expect(CaretsSentAfter(app::SetTitle{1, "again"}) == 1);
+}
+
 // ----- A text area's bounds through the worker (text-editor R11, R45).
 
 // A text of `bytes` bytes of the same line over and over.
@@ -3733,6 +3804,12 @@ int main() {
   TestTextTypedInAFocusedAreaIsSentAsAnAreaEdited();
   TestAreaEditsMadeWhileTheConnectionIsFullAreSentLaterInOrder();
   TestAnAreaEditedWhoseSealFailsIsTriedAgainAtTheWorkersDeadline();
+  TestEachKeyThatMovesTheCaretIsFollowedByACaretReport();
+  TestAStalledAppHoldsOnlyTheLatestReportOfAnArea();
+  TestACommitThatSetsTheTextIsFollowedByACaretReport();
+  TestADestroyedWindowsKeptReportIsNeverSent();
+  TestARemovedAreasKeptReportIsNeverSent();
+  TestACommitThatLeavesTheAreaKeepsItsKeptReport();
   TestTheBytesShapedForTheSameEventsAreEqualIn1MiBAnd128MiB();
   TestADestroyedWindowIsGoneAndItsBuffersAreDropped();
   TestAWindowDestroyedAndMadeAgainIsGoneThenNewWithBuffersOfItsOwn();
