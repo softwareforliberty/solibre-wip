@@ -193,6 +193,36 @@ void TestACheckedItemMakesACheckColumnBeforeEveryTitle() {
   Expect(checks == 1);
 }
 
+// Covers: toolkit-polish R48: a checkable item reserves the gutter on every
+// item even when nothing is checked.
+void TestACheckableItemReservesTheGutterUnchecked() {
+  Items items = SomeItems();
+  items.at(2).checkable = true;
+  auto made = PopUpMenu::Make(items);
+  Expect(made.has_value());
+  std::size_t marks = 0;
+  for (const app::SetText &text : TextsOf(made->Build(1))) {
+    marks += text.item.max_width == scene::kMenuCheckColumn ? 1 : 0;
+  }
+  Expect(marks == 3);
+}
+
+// Covers: toolkit-polish R50: a checkable item's button has the role
+// menu-item-checkbox, the others menu-item.
+void TestACheckableItemsButtonHasTheCheckboxRole() {
+  Items items = SomeItems();
+  items.at(2).checkable = true;
+  auto made = PopUpMenu::Make(items);
+  Expect(made.has_value());
+  std::size_t boxes = 0;
+  for (const app::FromApp &message : made->Build(1)) {
+    if (const auto *button = std::get_if<app::SetButton>(&message)) {
+      boxes += button->item.role == "menu-item-checkbox" ? 1 : 0;
+    }
+  }
+  Expect(boxes == 1);
+}
+
 // Covers: toolkit-showcase R25: a menu with no checked item has no column.
 void TestAMenuWithNoCheckedItemHasNoCheckColumn() {
   Expect(TextsOf(Menu().Build(1)).size() == 5);
@@ -234,6 +264,8 @@ void TestTheWireItemsKeepTheirCheck() {
 int main() {
   TestTheWireItemsKeepTheirCheck();
   TestACheckedItemMakesACheckColumnBeforeEveryTitle();
+  TestACheckableItemReservesTheGutterUnchecked();
+  TestACheckableItemsButtonHasTheCheckboxRole();
   TestAMenuWithNoCheckedItemHasNoCheckColumn();
   TestACheckedMenusMessagesAreAcceptedByTheRules();
   TestTheMessagesAreAcceptedAndMakeTheMenusNodes();

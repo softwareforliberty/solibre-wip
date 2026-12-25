@@ -1,6 +1,5 @@
 #include "pop_up_menu.h"
 
-#include <algorithm>
 #include <cstdint>
 #include <expected>
 #include <optional>
@@ -153,7 +152,8 @@ void AddSeparator(Builder &build, std::uint32_t column) {
 std::uint32_t AddItem(Builder &build, std::uint32_t column,
                       const scene::MenuItemSpec &item, bool check_column) {
   const std::uint32_t button = build.Add(column, app::NodeKind::kButton);
-  app::Item button_item = StretchItem("button");
+  app::Item button_item =
+      StretchItem(item.checkable ? "menu-item-checkbox" : "button");
   button_item.height = scene::kMenuItemHeight;
   app::Container look;
   look.fill = "menu.item.fill";
@@ -208,8 +208,7 @@ std::vector<app::FromApp> PopUpMenu::Build(std::uint32_t window) {
   buttons_.clear();
   Builder build(window);
   const std::uint32_t column = AddRoot(build);
-  const bool any_checked = std::ranges::any_of(
-      items_, [](const scene::MenuItemSpec &item) { return item.checked; });
+  const bool any_checked = scene::HasCheckGutter(items_);
   for (const scene::MenuItemSpec &item : items_) {
     if (item.item == 0) {
       AddSeparator(build, column);
