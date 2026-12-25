@@ -79,7 +79,7 @@ enum class Rule : std::uint8_t {
   kDividerRangeInverted,
   kFocusStopOutsideBox,
   kRadioMixed,
-  kCheckedOutsidePopUp,
+  kCheckedNotCheckable,
   kCount,  ///< Not a rule: how many there are.
 };
 

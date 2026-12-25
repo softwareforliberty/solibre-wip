@@ -198,8 +198,8 @@ std::expected<PopUpMenu, scene::Rule> PopUpMenu::FromWire(
   std::vector<scene::MenuItemSpec> specs;
   specs.reserve(items.size());
   for (const app::MenuItem &item : items) {
-    specs.push_back(
-        {item.item, item.title, item.enabled, item.shortcut, item.checked});
+    specs.push_back({item.item, item.title, item.enabled, item.shortcut,
+                     item.checkable, item.checked});
   }
   return Make(std::move(specs));
 }

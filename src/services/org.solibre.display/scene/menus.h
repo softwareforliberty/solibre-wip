@@ -35,8 +35,10 @@ struct MenuItemSpec {
   bool enabled = true;
   /// Empty, or text `ParseShortcut` takes.
   std::string shortcut;
-  /// A pop-up's item drawn with a check mark (toolkit-showcase R25); a rule
-  /// broken in any other menu.
+  /// Whether the item has a check mark to show or hide (toolkit-polish R46).
+  bool checkable = false;
+  /// Whether the mark shows (toolkit-showcase R25); a rule broken unless the
+  /// item is checkable.
   bool checked = false;
   friend bool operator==(const MenuItemSpec &, const MenuItemSpec &) = default;
 };
@@ -104,6 +106,10 @@ inline constexpr int kMenuCheckColumn = 16;
 inline constexpr int kMaxPopUpWidth = kMenuMostWidth;
 inline constexpr int kMaxPopUpHeight =
     static_cast<int>(kMaxMenuItems) * kMenuItemHeight + (2 * kMenuPadding);
+
+/// Whether a menu keeps the check gutter: it holds a checkable item
+/// (toolkit-polish R48), the one statement of the rule.
+[[nodiscard]] bool HasCheckGutter(const std::vector<MenuItemSpec> &items);
 
 /// A pop-up menu's items (R24, R26): 1 to 32, titles 1 to 64 bytes of display
 /// text and a separator's empty, ids to 2,147,483,647 and each held by one

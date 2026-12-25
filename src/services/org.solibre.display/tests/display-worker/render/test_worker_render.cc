@@ -459,12 +459,12 @@ void AddChoice(SceneTrees &trees, std::uint32_t node, std::uint32_t parent,
 void DrawSelectMenu(Drawing &drawing, Image &image, int x, int y) {
   constexpr int kMenuWidth = 160;
   constexpr int kMenuHeight = 115;
-  auto menu =
-      solibre::display::PopUpMenu::Make({{1, "Red", true, "", false},
-                                         {2, "Green", true, "", false},
-                                         {3, "Blue", true, "", true},
-                                         {0, "", true, "", false},
-                                         {4, "Purple", false, "", false}});
+  auto menu = solibre::display::PopUpMenu::Make(
+      {{1, "Red", true, "", true, false},
+       {2, "Green", true, "", true, false},
+       {3, "Blue", true, "", true, true},
+       {0, "", true, "", false, false},
+       {4, "Purple", false, "", true, false}});
   Expect(menu.has_value());
   SceneTrees trees(2);
   Expect(

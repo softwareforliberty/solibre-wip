@@ -94,7 +94,35 @@ void TestEnablingAnItemThatIsNotThereOrIsASeparatorIsRefused() {
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
+// Covers: toolkit-polish R47: the first SetChecked, true or false, makes the
+// item checkable; an item never set is not.
+void TestSettingTheMarkMakesTheItemCheckable() {
+  PopUpItems items;
+  Expect(items.AddItem("First", "").has_value());
+  Expect(items.AddItem("Second", "").has_value());
+  Expect(items.SetChecked(0, false).has_value());
+  Expect(items.SetChecked(1, true).has_value());
+
+  const auto wire = items.Wire();
+
+  Expect(wire.has_value() && wire->size() == 2);
+  Expect(wire->at(0).checkable && !wire->at(0).checked);
+  Expect(wire->at(1).checkable && wire->at(1).checked);
+}
+
+// Covers: toolkit-polish R47
+void TestAnItemNeverSetIsNotCheckable() {
+  PopUpItems items;
+  Expect(items.AddItem("First", "").has_value());
+
+  const auto wire = items.Wire();
+
+  Expect(wire.has_value() && !wire->at(0).checkable);
+}
+
 int main() {
+  TestSettingTheMarkMakesTheItemCheckable();
+  TestAnItemNeverSetIsNotCheckable();
   TestItemsGetIdsFromOneAndSeparatorsGetNone();
   TestAnAnswerNamesTheItemItIsTheIdOf();
   TestNoItemsAreRefusedWhenSent();

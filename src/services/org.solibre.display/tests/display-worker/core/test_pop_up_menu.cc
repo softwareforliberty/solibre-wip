@@ -170,6 +170,7 @@ std::vector<app::SetText> TextsOf(const std::vector<app::FromApp> &messages) {
 // nothing for the others.
 void TestACheckedItemMakesACheckColumnBeforeEveryTitle() {
   Items items = SomeItems();
+  items.at(0).checkable = true;
   items.at(0).checked = true;
   auto made = PopUpMenu::Make(items);
   Expect(made.has_value());
@@ -201,6 +202,7 @@ void TestAMenuWithNoCheckedItemHasNoCheckColumn() {
 // scene's rules, its marks included.
 void TestACheckedMenusMessagesAreAcceptedByTheRules() {
   Items items = SomeItems();
+  items.at(2).checkable = true;
   items.at(2).checked = true;
   auto made = PopUpMenu::Make(items);
   Expect(made.has_value());

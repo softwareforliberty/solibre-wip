@@ -126,6 +126,9 @@ Check CheckItemShape(const MenuItemSpec &item, std::set<std::uint32_t> &ids,
   if (!separator && !ids.insert(item.item).second) {
     return Broken(Rule::kMenuItemRepeated);
   }
+  if (item.checked && !item.checkable) {
+    return Broken(Rule::kCheckedNotCheckable);
+  }
   return {};
 }
 
@@ -135,9 +138,6 @@ Check CheckItem(const MenuItemSpec &item, std::set<std::uint32_t> &ids,
                 std::vector<Shortcut> &shortcuts) {
   if (const Check shape = CheckItemShape(item, ids, false); !shape) {
     return shape;
-  }
-  if (item.checked) {
-    return Broken(Rule::kCheckedOutsidePopUp);
   }
   if (item.shortcut.empty()) {
     return {};
@@ -241,6 +241,10 @@ std::optional<std::uint32_t> AppMenus::Match(const Shortcut &shortcut) const {
     }
   }
   return std::nullopt;
+}
+
+bool HasCheckGutter(const std::vector<MenuItemSpec> &items) {
+  return std::ranges::any_of(items, &MenuItemSpec::checkable);
 }
 
 Check CheckPopUpItems(const std::vector<MenuItemSpec> &items) {

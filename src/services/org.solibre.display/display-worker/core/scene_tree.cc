@@ -399,7 +399,8 @@ std::expected<void, std::string> SceneTrees::Handle(
   }
   scene::MenuSpec spec{message.title, {}};
   for (const protocol::app::MenuItem &item : message.items) {
-    spec.items.push_back({item.item, item.title, item.enabled, item.shortcut});
+    spec.items.push_back({item.item, item.title, item.enabled, item.shortcut,
+                          item.checkable, item.checked});
   }
   if (!pending_menus_.Set(message.menu, std::move(spec))) {
     return Problem("set-menu " + Number(message.menu) +

@@ -35,11 +35,12 @@ bool BelowMinimum(int minimum, int maximum) {
 constexpr std::uint8_t kContinuationMask = 0xC0;
 constexpr std::uint8_t kContinuationTag = 0x80;
 
-constexpr std::array<std::string_view, 23> kRoles = {
-    "window",      "group",     "button",   "text-field", "label",  "list",
-    "list-item",   "image",     "progress", "menu-bar",   "menu",   "menu-item",
-    "toolbar",     "text-area", "switch",   "grid",       "link",   "checkbox",
-    "radio-group", "radio",     "select",   "separator",  "heading"};
+constexpr std::array<std::string_view, 24> kRoles = {
+    "window", "group",     "button",   "text-field",        "label",
+    "list",   "list-item", "image",    "progress",          "menu-bar",
+    "menu",   "menu-item", "toolbar",  "text-area",         "switch",
+    "grid",   "link",      "checkbox", "radio-group",       "radio",
+    "select", "separator", "heading",  "menu-item-checkbox"};
 
 struct Described {
   Rule rule;
@@ -101,7 +102,7 @@ constexpr std::array<Described, 46> kDescribed{{
     {Rule::kDividerRangeInverted, "divider's minimum is above its maximum"},
     {Rule::kFocusStopOutsideBox, "focus stop is not a node inside its box"},
     {Rule::kRadioMixed, "a radio option is mixed"},
-    {Rule::kCheckedOutsidePopUp, "an item is checked outside a pop-up menu"},
+    {Rule::kCheckedNotCheckable, "a menu item is checked but not checkable"},
 }};
 static_assert(kDescribed.size() == static_cast<std::size_t>(Rule::kCount),
               "a rule of the scene has no description");

@@ -356,7 +356,7 @@ constexpr std::array<Mapping, 46> kMappings{{
     {scene::Rule::kDividerRangeInverted, Error::kOutOfRange},
     {scene::Rule::kFocusStopOutsideBox, Error::kOutOfRange},
     {scene::Rule::kRadioMixed, Error::kOutOfRange},
-    {scene::Rule::kCheckedOutsidePopUp, Error::kOutOfRange},
+    {scene::Rule::kCheckedNotCheckable, Error::kOutOfRange},
 }};
 static_assert(kMappings.size() == static_cast<std::size_t>(scene::Rule::kCount),
               "a rule of the scene has no error of the toolkit's");

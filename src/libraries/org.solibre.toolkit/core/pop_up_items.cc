@@ -44,6 +44,7 @@ std::expected<void, Error> PopUpItems::SetChecked(std::size_t index,
   if (index >= entries_.size() || entries_.at(index).item == 0) {
     return std::unexpected(Error::kOutOfRange);
   }
+  entries_.at(index).checkable = true;
   entries_.at(index).checked = checked;
   return {};
 }

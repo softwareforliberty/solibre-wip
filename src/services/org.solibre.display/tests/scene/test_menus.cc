@@ -361,18 +361,38 @@ void TestTheMenuLooksSizesGiveTheLargestPopUp() {
   Expect(scene::kMaxPopUpHeight == 32 * 24 + 2 * 4);
 }
 
-// Covers: toolkit-showcase R25: only a pop-up's items may be checked, in the
-// menu bar's, a focused menu's and a menu window's a rule is broken.
-void TestOnlyAPopUpsItemsMayBeChecked() {
+// An item that is checkable and checked or not.
+MenuItemSpec Checkable(std::uint32_t id, bool checked) {
+  MenuItemSpec item = Item(id);
+  item.checkable = true;
+  item.checked = checked;
+  return item;
+}
+
+// Covers: toolkit-polish R46, R50: a checked item that is not checkable is
+// refused in a pop-up and in any other menu, a checkable one is not.
+void TestACheckedItemMustBeCheckable() {
   MenuItemSpec checked = Item(1);
   checked.checked = true;
-  Expect(scene::CheckPopUpItems({checked, Item(2)}).has_value());
+  const auto popped = scene::CheckPopUpItems({checked, Item(2)});
+  Expect(!popped.has_value() && popped.error() == Rule::kCheckedNotCheckable);
   AppMenus menus;
   Expect(menus.Set(0, Menu("A", {Item(5), checked})));
-  Expect(Fails(menus, Rule::kCheckedOutsidePopUp));
+  Expect(Fails(menus, Rule::kCheckedNotCheckable));
   AppMenus plain;
-  Expect(plain.Set(0, Menu("A", {Item(5), Item(6)})));
+  Expect(plain.Set(
+      0, Menu("A", {Item(5), Checkable(6, true), Checkable(7, false)})));
   Expect(Passes(plain));
+  Expect(scene::CheckPopUpItems({Checkable(1, true), Item(2)}).has_value());
+}
+
+// Covers: toolkit-polish R48: a menu keeps the check gutter when any item is
+// checkable, checked or not.
+void TestAMenuHasTheGutterWhenAnyItemIsCheckable() {
+  Expect(!scene::HasCheckGutter({Item(1), Item(2)}));
+  Expect(!scene::HasCheckGutter({}));
+  Expect(scene::HasCheckGutter({Item(1), Checkable(2, false)}));
+  Expect(scene::HasCheckGutter({Checkable(1, true), Separator()}));
 }
 
 // Covers: toolkit-showcase R25: the look's check column is 16 units.
@@ -383,7 +403,7 @@ void TestEveryMenuRuleHasAProblemText() {
        {Rule::kTooManyMenus, Rule::kMenuTitleInvalid, Rule::kTooManyMenuItems,
         Rule::kMenuItemInvalid, Rule::kMenuItemRepeated, Rule::kShortcutInvalid,
         Rule::kShortcutRepeated, Rule::kMenuHasNoItems,
-        Rule::kCheckedOutsidePopUp}) {
+        Rule::kCheckedNotCheckable}) {
     Expect(!scene::Describe(rule).empty());
   }
 }
@@ -414,7 +434,8 @@ int main() {
   TestAPopUpItemsTitleIs1To64BytesOfDisplayTextAndASeparatorsIsEmpty();
   TestAPopUpItemsShortcutTextIsAtMost16BytesOfDisplayText();
   TestTheMenuLooksSizesGiveTheLargestPopUp();
-  TestOnlyAPopUpsItemsMayBeChecked();
+  TestACheckedItemMustBeCheckable();
+  TestAMenuHasTheGutterWhenAnyItemIsCheckable();
   TestTheCheckColumnIs16Units();
   TestEveryMenuRuleHasAProblemText();
   return check_status();

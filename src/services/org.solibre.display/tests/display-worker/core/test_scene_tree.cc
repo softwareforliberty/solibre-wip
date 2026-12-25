@@ -2732,6 +2732,24 @@ void TestAMenuSetThatBreaksALimitIsAProblemAtTheCommit() {
   Expect(!trees.Commit().menus);
 }
 
+// Covers: toolkit-polish R46, R50: a checked item that is not checkable is a
+// problem at the commit, in any menu; a checkable one is kept with its mark.
+void TestACheckedItemThatIsNotCheckableIsAProblemAtTheCommit() {
+  SceneTrees trees = Shown();
+  const auto marked = [](bool checkable) {
+    app::MenuItem item{1, "Item", true, "", checkable, true};
+    return FromApp{app::SetMenu{0, "Menu", {item}}};
+  };
+  Expect(Takes(trees, marked(false)));
+  Expect(!trees.CheckPendingMenus().has_value());
+  trees.DropPending();
+  Expect(Takes(trees, marked(true)));
+  Expect(trees.CheckPendingMenus().has_value());
+  static_cast<void>(trees.Commit());
+  const auto &kept = trees.Menus().Menus().at(0).items.at(0);
+  Expect(kept.checkable && kept.checked);
+}
+
 // Covers: desktop R22: a `set-menu` past the working copy's count, and a
 // ninth menu, are protocol errors, so the copy never holds more than 8.
 void TestASetMenuPastTheCountIsAProblemAndNeverMoreThanEightAreHeld() {
@@ -3306,6 +3324,7 @@ int main() {
   TestMenuCallsTakeEffectAtTheCommitAndSetTheAppsSettings();
   TestATransactionValidOnlyAsAWholeIsTaken();
   TestAMenuSetThatBreaksALimitIsAProblemAtTheCommit();
+  TestACheckedItemThatIsNotCheckableIsAProblemAtTheCommit();
   TestASetMenuPastTheCountIsAProblemAndNeverMoreThanEightAreHeld();
   TestDroppingThePendingChangesDropsTheMenuCalls();
   TestAWindowHoldsOneGridAndAGridHoldsNothing();

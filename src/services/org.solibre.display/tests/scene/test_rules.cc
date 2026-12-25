@@ -287,14 +287,15 @@ void TestAWindowHolds256KiBOfTextAnd256Motions() {
 // Covers: desktop R68, system-settings R11, R14, spreadsheet R35: the four
 // roles the desktop adds to toolkit-demo's nine, text-editor's `text-area`,
 // the `switch` and the `grid`.
-// Covers: toolkit-showcase Accessibility roles: and the six the showcase adds.
-void TestTheAccessibilityRolesAreTheSpecsTwentyThree() {
+// Covers: toolkit-showcase Accessibility roles: and the six the showcase adds;
+// toolkit-polish R50: and the checkable menu item's.
+void TestTheAccessibilityRolesAreTheSpecsTwentyFour() {
   for (const char *role :
-       {"window", "group",     "button",   "text-field",  "label",
-        "list",   "list-item", "image",    "progress",    "menu-bar",
-        "menu",   "menu-item", "toolbar",  "text-area",   "switch",
-        "grid",   "link",      "checkbox", "radio-group", "radio",
-        "select", "separator", "heading"}) {
+       {"window", "group",     "button",   "text-field",        "label",
+        "list",   "list-item", "image",    "progress",          "menu-bar",
+        "menu",   "menu-item", "toolbar",  "text-area",         "switch",
+        "grid",   "link",      "checkbox", "radio-group",       "radio",
+        "select", "separator", "heading",  "menu-item-checkbox"}) {
     Expect(scene::IsAccessibilityRole(role));
   }
   for (const char *role : {"", "Window", "text", "Checkbox", "button ",
@@ -496,7 +497,7 @@ int main() {
   TestAWindowHoldsFourTextAreas();
   TestTheLimitsOfTextAreasAndOpensAreTheSpecs();
   TestAWindowHolds256KiBOfTextAnd256Motions();
-  TestTheAccessibilityRolesAreTheSpecsTwentyThree();
+  TestTheAccessibilityRolesAreTheSpecsTwentyFour();
   TestARoleIsAnAccessibilityRoleOrEmpty();
   TestAPanelWindowIsAtLeastItsMinimumAsANormalOneIs();
   TestTheDesktopAsksForNoPanelPopUpOrOwner();
