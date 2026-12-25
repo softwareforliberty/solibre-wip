@@ -350,6 +350,10 @@ Result SetEnabled(NodeState &node, bool enabled) {
   return node.Edit([&](Properties &record) { record.item.enabled = enabled; });
 }
 
+Result SetFocusRing(NodeState &node, bool on) {
+  return node.Edit([&](Properties &record) { record.item.focus_ring = on; });
+}
+
 namespace {
 
 using display::protocol::app::ChoiceState;

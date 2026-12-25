@@ -126,11 +126,12 @@ class Rig {
   }
   // A button, 30 by 20, at (x, y), on the button's fill.
   void Button(std::uint32_t node, int x, int y, bool enabled = true,
-              bool hover_events = false) {
+              bool hover_events = false, bool focus_ring = true) {
     Ensure(node, app::NodeKind::kButton);
     auto button = Placed<app::SetButton>(node, x, y, 30, 20);
     button.container.fill = "button.fill";
     button.item.enabled = enabled;
+    button.item.focus_ring = focus_ring;
     button.hover_events = hover_events;
     Expect(trees_.Apply(button).has_value());
   }
@@ -146,13 +147,15 @@ class Rig {
   // A field of `width` by 20 at (x, y) that holds `text` and takes ten code
   // points.
   void Field(std::uint32_t node, int x, int y, const std::string &text = "",
-             int width = 30, std::uint32_t seen = 0, bool first_focus = true) {
+             int width = 30, std::uint32_t seen = 0, bool first_focus = true,
+             bool focus_ring = true) {
     Ensure(node, app::NodeKind::kField);
     auto field = Placed<app::SetField>(node, x, y, width, 20);
     field.text = text;
     field.seen = seen;
     field.max_length = 10;
     field.item.enabled = true;
+    field.item.focus_ring = focus_ring;
     field.first_focus = first_focus;
     Expect(trees_.Apply(field).has_value());
   }
@@ -1518,6 +1521,74 @@ void SetHidden(Rig &rig, std::uint32_t node, bool hidden) {
   rig.Commit();
 }
 
+// Types an "a" into the focused field, which tells the app of its change.
+void TypeAnA(Rig &rig) {
+  Expect(rig.Scene().OnKey(
+      solibre::display::protocol::worker::Key{1, 0x61, "a", true}, kNow,
+      rig.Styled()));
+  const auto typed = rig.Scene().TakeChanges();
+  Expect(typed.size() == 1 && typed.at(0).text == "a");
+}
+
+// A box 4 at (0, 0) of 100 by 80 holding a region 6 at (10, 10), committed.
+void RegionInBoxRig(Rig &rig) {
+  AddBoxNode(rig, 4, 0, 0, 0, 100, 80);
+  Expect(rig.Trees().Apply(Added(6, app::NodeKind::kRegion, 4)).has_value());
+  Expect(
+      rig.Trees().Apply(Placed<app::SetRegion>(6, 10, 10, 20, 20)).has_value());
+  rig.Commit();
+  (void)rig.Frame();
+}
+
+void SetBoxEnabled(Rig &rig, std::uint32_t node, bool enabled) {
+  auto box = Placed<app::SetBox>(node, 0, 0, 100, 80);
+  box.item.enabled = enabled;
+  Expect(rig.Trees().Apply(box).has_value());
+  rig.Commit();
+}
+
+// Covers: toolkit-polish R2, R3: the field the focus is on loses it, and is
+// told, when a box above it is disabled.
+void TestAFocusedFieldInABoxDisabledLaterLosesTheFocusAndTellsTheApp() {
+  Rig rig;
+  HiddenBoxRig(rig);
+  Expect(FocusTold(rig) == Strings{"5:on"});
+  SetBoxEnabled(rig, 4, false);
+  Expect(FocusTold(rig) == Strings{"5:off"});
+  (void)rig.Frame();
+  Expect(!rig.Scene().WantsFrame(kNow));
+  // Tab finds nothing to focus while its box is disabled.
+  Expect(!Key(rig, kTab));
+  Expect(FocusTold(rig).empty());
+}
+
+// Covers: toolkit-polish R2: a field in a disabled box never takes the first
+// focus, and Tab skips it.
+void TestAFieldInADisabledBoxTakesNeitherTheFirstFocusNorTab() {
+  Rig rig;
+  AddBoxNode(rig, 4, 0, 0, 0, 100, 80);
+  AddFieldNode(rig, 5, 4, 10, 10);
+  SetBoxEnabled(rig, 4, false);
+  rig.CommitAndFocus();
+  (void)rig.Frame();
+  Expect(FocusTold(rig).empty());
+  Expect(!Key(rig, kTab));
+  Expect(FocusTold(rig).empty());
+}
+
+// Covers: toolkit-polish R2: a press on a node in a disabled box gives the
+// app no region event.
+void TestARegionInADisabledBoxTakesNoPress() {
+  using Kind = solibre::display::protocol::worker::PointerKind;
+  Rig rig;
+  RegionInBoxRig(rig);
+  SetBoxEnabled(rig, 4, false);
+  (void)rig.Frame();
+  Pointer(rig, Kind::kPress, 15, 15);
+  Pointer(rig, Kind::kRelease, 15, 15);
+  Expect(rig.Scene().TakeEvents().empty());
+}
+
 // Covers: toolkit-parts R70
 void TestAHiddenBoxAndItsContentAreNotShown() {
   Rig rig;
@@ -1551,12 +1622,7 @@ void TestAFocusedFieldInAHiddenBoxLosesTheFocusAndTellsTheApp() {
 // Covers: toolkit-parts R70
 void TestAHiddenButtonTakesNoPress() {
   Rig rig;
-  AddBoxNode(rig, 4, 0, 0, 0, 100, 80);
-  Expect(rig.Trees().Apply(Added(6, app::NodeKind::kRegion, 4)).has_value());
-  Expect(
-      rig.Trees().Apply(Placed<app::SetRegion>(6, 10, 10, 20, 20)).has_value());
-  rig.Commit();
-  (void)rig.Frame();
+  RegionInBoxRig(rig);
   SetHidden(rig, 4, true);
   (void)rig.Frame();
   using Kind = solibre::display::protocol::worker::PointerKind;
@@ -1572,11 +1638,7 @@ void TestAHiddenButtonTakesNoPress() {
 void TestAFieldInAHiddenBoxKeepsItsTextAndCaret() {
   Rig rig;
   HiddenBoxRig(rig);
-  Expect(rig.Scene().OnKey(
-      solibre::display::protocol::worker::Key{1, 0x61, "a", true}, kNow,
-      rig.Styled()));
-  const auto typed = rig.Scene().TakeChanges();
-  Expect(typed.size() == 1 && typed.at(0).text == "a");
+  TypeAnA(rig);
   // The worker writes the edit into the trees.
   Expect(rig.Trees().ApplyEdit(1, 5, "a").has_value());
   SetHidden(rig, 4, true);
@@ -1609,6 +1671,38 @@ void TestTabFocusesTheFirstControlAndOnlyAFocusedWindowShowsItsRing() {
   rig.Scene().OnFocus(false, kNow);
   (void)rig.Frame();
   Expect(Resolved(rig, 5).ring.Empty());
+}
+
+// Covers: toolkit-polish R55: a control whose ring setting is off still takes
+// the focus by Tab, which then moves on from it, and draws no ring; the
+// control after it draws its own.
+void TestAControlWithItsRingOffStillTakesTheFocusByTab() {
+  Rig rig;
+  rig.Button(5, 10, 10, true, false, false);
+  rig.Button(7, 50, 10);
+  rig.CommitAndFocus();
+  Expect(Key(rig, kTab));
+  (void)rig.Frame();
+  Expect(Resolved(rig, 5).ring.Empty());
+  Expect(Key(rig, kTab));
+  (void)rig.Frame();
+  Expect(Resolved(rig, 5).ring.Empty());
+  Expect(!Resolved(rig, 7).ring.Empty());
+}
+
+// Covers: toolkit-polish R55: a field whose ring setting is off takes the
+// focus by a click, and what is typed goes into it, with no ring.
+void TestAFieldWithItsRingOffStillTakesTheFocusByClick() {
+  using Kind = solibre::display::protocol::worker::PointerKind;
+  Rig rig;
+  rig.Button(5, 10, 10);
+  rig.Field(6, 50, 10, "", 30, 0, false, false);
+  rig.CommitAndFocus();
+  Pointer(rig, Kind::kPress, 60, 20);
+  Pointer(rig, Kind::kRelease, 60, 20);
+  (void)rig.Frame();
+  Expect(Resolved(rig, 6).ring.Empty());
+  TypeAnA(rig);
 }
 
 void TestAFocusedControlThatIsRemovedLeavesNoFocusUntilTab() {
@@ -2613,6 +2707,11 @@ void TestAPressHeldBelowTheAreaScrollsItAndExtendsTheSelection() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAFocusedFieldInABoxDisabledLaterLosesTheFocusAndTellsTheApp();
+  TestAFieldInADisabledBoxTakesNeitherTheFirstFocusNorTab();
+  TestARegionInADisabledBoxTakesNoPress();
+  TestAControlWithItsRingOffStillTakesTheFocusByTab();
+  TestAFieldWithItsRingOffStillTakesTheFocusByClick();
   TestAHiddenBoxAndItsContentAreNotShown();
   TestAFocusedFieldInAHiddenBoxLosesTheFocusAndTellsTheApp();
   TestAHiddenButtonTakesNoPress();

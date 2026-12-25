@@ -77,12 +77,13 @@ class Scene {
   // A box (node 0 is the root) at its place, with the fill and opacity.
   void Box(std::uint32_t node, std::uint32_t parent, int x, int y, int w, int h,
            const std::string &fill = "", std::uint8_t opacity = 255,
-           bool clip = false) {
+           bool clip = false, bool enabled = true) {
     if (node != 0 && !added_.contains(node)) {
       Add(node, parent, NodeKind::kBox);
     }
     auto box = Placed<app::SetBox>(node, x, y, w, h);
     box.item.opacity = opacity;
+    box.item.enabled = enabled;
     box.container.fill = fill;
     box.container.clip = clip;
     Expect(trees_.Apply(box).has_value());
@@ -136,7 +137,7 @@ class Scene {
   // A checkbox or a radio option of 100 by 20 at (x, y), in the state.
   void Choice(std::uint32_t node, std::uint32_t parent, int y,
               app::ChoiceShape shape, app::ChoiceState state,
-              bool enabled = true) {
+              bool enabled = true, bool focus_ring = true) {
     if (!added_.contains(node)) {
       Add(node, parent, NodeKind::kChoice);
     }
@@ -144,6 +145,7 @@ class Scene {
     choice.shape = shape;
     choice.state = state;
     choice.item.enabled = enabled;
+    choice.item.focus_ring = focus_ring;
     Expect(trees_.Apply(choice).has_value());
   }
 
@@ -339,10 +341,10 @@ Colour Light(ColourRole role) { return SampleColour(role, Variant::kLight); }
 ResolvedFrame OneChoice(app::ChoiceShape shape, app::ChoiceState state,
                         bool enabled = true,
                         solibre::display::StatesOf states = {},
-                        double scale = 1) {
+                        double scale = 1, bool focus_ring = true) {
   Scene scene(scale);
   scene.Box(1, 0, 0, 0, 100, 100);
-  scene.Choice(2, 1, 0, shape, state, enabled);
+  scene.Choice(2, 1, 0, shape, state, enabled, focus_ring);
   scene.States(std::move(states));
   return scene.Resolved();
 }
@@ -453,6 +455,72 @@ void TestAFocusedChoicesRingGoesRoundItsMarkBox() {
   Expect(Is(node.ring, {0, 0, 18, 20}));
   Expect(node.ring_radius == 6);
   Expect(node.ring_colour == Light(ColourRole::kFocusRing));
+}
+
+// Covers: toolkit-polish R2, R4: a node is enabled in the window when it and
+// every node above it are, so a control in a disabled container is disabled
+// whatever its own setting, and enabling the container gives back its own.
+void TestANodeIsEnabledInTheWindowWhenItAndEveryNodeAboveItAre() {
+  Scene scene;
+  scene.Box(1, 0, 0, 0, 200, 100, "", 255, false, false);
+  scene.Box(2, 1, 0, 0, 100, 100);
+  scene.Button(3, 2, 0, 0, 30, 20);
+  scene.Button(4, 2, 40, 0, 30, 20, false);
+  scene.Box(5, 0, 100, 0, 50, 50);
+  scene.Button(6, 5, 0, 0, 30, 20);
+  const ResolvedFrame disabled = scene.Resolved();
+  Expect(!Node(disabled, 1).enabled && !Node(disabled, 2).enabled);
+  Expect(!Node(disabled, 3).enabled && !Node(disabled, 4).enabled);
+  Expect(Node(disabled, 5).enabled && Node(disabled, 6).enabled);
+
+  scene.Box(1, 0, 0, 0, 200, 100, "", 255, false, true);
+  const ResolvedFrame enabled = scene.Resolved();
+  Expect(Node(enabled, 3).enabled);
+  // The button the app disabled itself stays disabled.
+  Expect(!Node(enabled, 4).enabled);
+}
+
+// Covers: toolkit-polish R2: a control in a disabled container draws its
+// disabled look.
+void TestAControlInADisabledContainerDrawsItsDisabledLook() {
+  Scene scene;
+  scene.Box(1, 0, 0, 0, 100, 100, "", 255, false, false);
+  scene.Button(2, 1, 0, 0, 30, 20);
+  scene.Box(3, 0, 100, 0, 100, 100);
+  scene.Button(4, 3, 0, 0, 30, 20);
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Node(frame, 2).fill != Node(frame, 4).fill);
+  Expect(Node(frame, 2).fill == Light(ColourRole::kButtonFillDisabled));
+}
+
+// Covers: toolkit-polish R2: a radio group in a disabled container is no Tab
+// stop, as a group of disabled options is none.
+void TestARadioGroupInADisabledContainerIsNoTabStop() {
+  Scene scene;
+  scene.Box(1, 0, 0, 0, 200, 100, "", 255, false, false);
+  scene.Choice(2, 1, 0, app::ChoiceShape::kRadio, app::ChoiceState::kOn);
+  scene.Choice(3, 1, 20, app::ChoiceShape::kRadio, app::ChoiceState::kOff);
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Node(frame, 2).tab_stop != 2);
+  Expect(Node(frame, 3).tab_stop != 3);
+}
+
+// Covers: toolkit-polish R55: a focused node whose focus ring setting is off
+// has no ring, and one whose setting is on has it as before.
+void TestAFocusedNodeWithItsRingOffHasNoRing() {
+  const auto focused = [](std::uint32_t) {
+    return ControlStates{false, false, false, true};
+  };
+  const ResolvedNode off =
+      Node(OneChoice(app::ChoiceShape::kBox, app::ChoiceState::kOff, true,
+                     focused, 1, false),
+           2);
+  Expect(off.ring.Empty());
+  const ResolvedNode on =
+      Node(OneChoice(app::ChoiceShape::kBox, app::ChoiceState::kOff, true,
+                     focused, 1, true),
+           2);
+  Expect(!on.ring.Empty());
 }
 
 // A frame of a box 1 holding a pane 2 and an enabled divider 3 of it, at the
@@ -1583,6 +1651,10 @@ void TestAChangedLineDamagesTheAreaAndASameFrameDoesNot() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestANodeIsEnabledInTheWindowWhenItAndEveryNodeAboveItAre();
+  TestAControlInADisabledContainerDrawsItsDisabledLook();
+  TestARadioGroupInADisabledContainerIsNoTabStop();
+  TestAFocusedNodeWithItsRingOffHasNoRing();
   TestEveryNodeBelowABoxWithAFocusStopNamesTheStop();
   TestARadioGroupHasOneTabStopItsOptionThatIsOn();
   TestARadioGroupWithNoOptionOnStopsAtTheFirstEnabledOne();

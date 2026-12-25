@@ -159,6 +159,7 @@ SplitView::SplitView()
   NameClass("SplitView");
   Layers &layers = *layers_;
   layers.BuildRow();
+  Node().AddFocusNode(layers.divider->Node().State());
   layers.BuildOverlay();
   [[maybe_unused]] const auto row_joined =
       detail::Parts::Join(*this, *layers.row);

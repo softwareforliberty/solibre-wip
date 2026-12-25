@@ -17,6 +17,7 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "harness.h"
 #include "protocol/app.h"
+#include "solibre/toolkit/button.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/label.h"
 #include "solibre/toolkit/tab_view.h"
@@ -29,6 +30,7 @@ namespace {
 // jscpd:ignore-start (each test file names the names it uses)
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
+using solibre::toolkit::Button;
 using solibre::toolkit::Error;
 using solibre::toolkit::Label;
 using solibre::toolkit::TabView;
@@ -206,10 +208,34 @@ void TestTheTitlesAndTheNumberOfTabsAreRanged() {
             Error::kOutOfRange));
 }
 
+// Covers: toolkit-polish R55: the setting is each tab's, one added after the
+// call included, and not a widget the app put in a tab, which keeps its own.
+void TestTheFocusRingSettingIsSentOnEachTabAndNoContent() {
+  Harness harness;
+  TabView &tabs = ContentOf<TabView>(harness);
+  Expect(tabs.AddTab("One", std::make_unique<Button>("Inside")).has_value());
+  Expect(tabs.HasFocusRing());
+  Expect(tabs.SetFocusRing(false).has_value());
+  Expect(
+      tabs.AddTab("Two", std::make_unique<Label>("Content two")).has_value());
+  Expect(!tabs.HasFocusRing());
+
+  Expect(harness.Run() == 1);
+
+  const auto sent = [&harness](const std::string &text) {
+    return LastFor<app::SetButton>(harness.Platform(),
+                                   TabButton(harness, text));
+  };
+  Expect(!sent("One").item.focus_ring);
+  Expect(!sent("Two").item.focus_ring);
+  Expect(sent("Inside").item.focus_ring);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
 
 int main() {
+  TestTheFocusRingSettingIsSentOnEachTabAndNoContent();
   TestTheFirstTabIsSelectedAndOnlyItsContentIsShown();
   TestTheSelectedTabHasAnAccentLineUnderIt();
   TestTheStripIsThirtyTwoHighOverASeparator();

@@ -1814,8 +1814,8 @@ const ChoiceProps *Changeable(const Tree &tree, NodeId id) {
       choice != nullptr &&
       choice->shape == protocol::app::ChoiceShape::kRadio &&
       choice->state == protocol::app::ChoiceState::kOn;
-  return choice == nullptr || !OwnEnabled(*found) || is_on_radio ? nullptr
-                                                                 : choice;
+  return choice == nullptr || !IsEnabledIn(tree, id) || is_on_radio ? nullptr
+                                                                    : choice;
 }
 
 // The newest serial among a choice and its radio group's options.
@@ -1883,7 +1883,7 @@ std::optional<DividerChange> SceneTrees::Divide(WindowId window, NodeId node,
   Node *found = shown->second.tree.Mutable(node);
   const auto *divider =
       found == nullptr ? nullptr : std::get_if<DividerProps>(&found->props);
-  if (divider == nullptr || !OwnEnabled(*found)) {
+  if (divider == nullptr || !IsEnabledIn(shown->second.tree, node)) {
     return std::nullopt;
   }
   const DividerChange change{divider->serial + 1,

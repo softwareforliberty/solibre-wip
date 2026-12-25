@@ -186,10 +186,24 @@ void TestATextFieldsCallsReachTheField() {
   Expect(submits == 1);
 }
 
+// Covers: toolkit-polish R55: the setting is the field's, which takes the
+// focus; the row keeps its own.
+void TestTheFocusRingSettingIsSentOnTheField() {
+  Harness harness;
+  SearchField &search = ContentOf<SearchField>(harness);
+  Expect(search.SetFocusRing(false).has_value());
+
+  Expect(harness.Run() == 1);
+
+  Expect(!LastFor<app::SetField>(harness.Platform(), kField).item.focus_ring);
+  Expect(LastFor<app::SetBox>(harness.Platform(), 1).item.focus_ring);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
 
 int main() {
+  TestTheFocusRingSettingIsSentOnTheField();
   TestASearchFieldIsAFieldInARowWithTheSearchPlaceholder();
   TestTheClearButtonIsARegionOfTwentyByTwentyWithACross();
   TestTheClearButtonFollowsTheTextWhateverChangedIt();

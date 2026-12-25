@@ -146,10 +146,31 @@ void TestTheRangesGiveOutOfRangeAndChangeNothing() {
   Expect(SentOf<app::NodeAdd>(harness.Platform()).size() == 3);
 }
 
+// Covers: toolkit-polish R55: the setting is each segment's button, those a
+// later `SetSegments` makes included, and not the separators.
+void TestTheFocusRingSettingIsSentOnEachSegmentButton() {
+  Harness harness;
+  BreadcrumbBar &bar = ContentOf<BreadcrumbBar>(harness);
+  Expect(bar.SetSegments({"Home", "Documents", "Notes"}).has_value());
+  Expect(bar.HasFocusRing());
+  Expect(bar.SetFocusRing(false).has_value());
+  Expect(bar.SetSegments({"Home", "Documents"}).has_value());
+  Expect(!bar.HasFocusRing());
+
+  Expect(harness.Run() == 1);
+
+  const auto buttons = SentOf<app::SetButton>(harness.Platform());
+  Expect(buttons.size() == 2);
+  for (const auto &button : buttons) {
+    Expect(!button.item.focus_ring);
+  }
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
 
 int main() {
+  TestTheFocusRingSettingIsSentOnEachSegmentButton();
   TestEachSegmentIsAButtonWithASeparatorBetween();
   TestNoSegmentsShowNothing();
   TestAClickOnASegmentButTheLastTellsItsIndex();

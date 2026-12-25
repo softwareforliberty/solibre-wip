@@ -59,6 +59,12 @@ std::expected<void, Error> Widget::SetTooltip(
 
 const std::optional<std::string> &Widget::Tooltip() const { return tooltip_; }
 
+std::expected<void, Error> Widget::SetFocusRing(bool on) {
+  return node_->SetFocusRing(on);
+}
+
+bool Widget::HasFocusRing() const { return node_->HasFocusRing(); }
+
 void Widget::LeaveParent() {
   detail::NodeState &state = node_->State();
   if (detail::NodeState *parent = state.Parent()) {

@@ -1895,6 +1895,22 @@ void TestAnOptionThatIsOnAlreadyChangesNothing() {
   Expect(PropsOf<ChoiceProps>(trees, 1, 5).serial == 0U);
 }
 
+// Covers: toolkit-polish R2: a choice in a disabled box does not change, and
+// changes again when the box is enabled.
+void TestAChoiceInADisabledBoxChangesNothing() {
+  SceneTrees trees = WithARadioGroup();
+  app::SetBox group = Box(1, 4, 0, 0, 10, 10);
+  group.item.enabled = false;
+  Expect(Takes(trees, group));
+  (void)trees.Commit();
+  Expect(trees.Choose(1, 6) == std::nullopt);
+  Expect(trees.Choose(1, 8) == std::nullopt);
+  group.item.enabled = true;
+  Expect(Takes(trees, group));
+  (void)trees.Commit();
+  Expect(trees.Choose(1, 6).has_value());
+}
+
 // Covers: toolkit-showcase R23: the group is in the pending copy too.
 void TestTheGroupsChangeIsInThePendingCopyToo() {
   SceneTrees trees = WithARadioGroup();
@@ -2003,6 +2019,21 @@ void TestOnlyAnEnabledShownDividerDividesWithinItsRange() {
   Expect(Takes(trees, Divider(6, 5, 200, 160, 320, 2, false)));
   (void)trees.Commit();
   Expect(trees.Divide(1, 6, 200) == std::nullopt);
+}
+
+// Covers: toolkit-polish R2: a divider in a disabled box does not divide,
+// and divides again when the box is enabled.
+void TestADividerInADisabledBoxDoesNotDivide() {
+  SceneTrees trees = WithADivider();
+  app::SetBox row = Box(1, 4, 0, 0, 10, 10);
+  row.item.enabled = false;
+  Expect(Takes(trees, row));
+  (void)trees.Commit();
+  Expect(trees.Divide(1, 6, 250) == std::nullopt);
+  row.item.enabled = true;
+  Expect(Takes(trees, row));
+  (void)trees.Commit();
+  Expect(trees.Divide(1, 6, 250).has_value());
 }
 
 // Covers: toolkit-showcase R9: a set whose `seen` is below the divider's
@@ -3128,6 +3159,8 @@ void TestAMenuWindowIsBuiltFromItsItems() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestADividerInADisabledBoxDoesNotDivide();
+  TestAChoiceInADisabledBoxChangesNothing();
   TestAMenuWindowIsBuiltFromItsItems();
   TestAWindowIsSeenOnlyAfterTheCommitThatCreatesIt();
   TestACreatedWindowIsReportedWithItsTitleAndSizeAndHasItsRoot();

@@ -249,10 +249,38 @@ void TestADisabledGroupDisablesEachOption() {
   Expect(!LastFor<app::SetChoice>(harness.Platform(), kFirst).item.enabled);
   Expect(!LastFor<app::SetChoice>(harness.Platform(), kSecond).item.enabled);
 }
+
+// Covers: toolkit-polish R55: the setting covers every option, whose nodes
+// take the focus, and a checkbox's own node; it is on until turned off.
+void TestTheFocusRingSettingIsSentOnEveryOption() {
+  Harness harness;
+  RadioGroup &group = PlaceGroup(harness, {"A", "B", "C"});
+  Expect(group.HasFocusRing());
+  Expect(group.SetFocusRing(false).has_value());
+  Expect(!group.HasFocusRing());
+
+  Expect(harness.Run() == 1);
+
+  Expect(!LastFor<app::SetChoice>(harness.Platform(), kFirst).item.focus_ring);
+  Expect(!LastFor<app::SetChoice>(harness.Platform(), kSecond).item.focus_ring);
+  Expect(!LastFor<app::SetChoice>(harness.Platform(), kThird).item.focus_ring);
+}
+
+void TestACheckboxTakesTheFocusRingSettingOnItsOwnNode() {
+  Harness harness;
+  auto &box = ContentOf<Checkbox>(harness, std::string("Tick me"));
+  Expect(box.SetFocusRing(false).has_value());
+
+  Expect(harness.Run() == 1);
+
+  Expect(!LastFor<app::SetChoice>(harness.Platform(), kBox).item.focus_ring);
+}
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 }  // namespace
 
 int main() {
+  TestTheFocusRingSettingIsSentOnEveryOption();
+  TestACheckboxTakesTheFocusRingSettingOnItsOwnNode();
   TestACheckboxIsAChoiceNodeOfItsTextWithTheCheckboxRole();
   TestTheSettersOfACheckboxSendTheValuesOfTheInterface();
   TestACheckboxTextOfOver4096BytesIsRefusedAndNothingChanges();

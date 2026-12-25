@@ -27,6 +27,7 @@ using solibre::testing::Expect;
 using solibre::toolkit::Click;
 using solibre::toolkit::Modifier;
 using solibre::toolkit::Modifiers;
+using solibre::toolkit::detail::NodeState;
 using solibre::toolkit::detail::Properties;
 using solibre::toolkit::detail::RowsChange;
 using solibre::toolkit::detail::WidgetNode;
@@ -168,9 +169,55 @@ void TestAClickHandlerIsGivenTheModifiersHeldAsTheClickWasMade() {
   Expect(clicks.at(1) == (Click{2, Modifiers::None()}));
 }
 
+// Covers: toolkit-polish R55: a widget's focus nodes are its input node and
+// the inner nodes added; the node itself is the input node until another is
+// set.
+void TestTheFocusNodesAreTheInputNodeAndTheInnerNodesAdded() {
+  WidgetNode node(Kind::kBox, Properties{});
+  WidgetNode track(Kind::kSwitch, Properties{});
+  WidgetNode option(Kind::kChoice, Properties{});
+  Expect(&node.InputNode() == &node.State());
+  Expect(node.FocusNodes() == std::vector<NodeState *>{&node.State()});
+  node.SetInputNode(track.State());
+  node.AddFocusNode(option.State());
+  Expect(&node.InputNode() == &track.State());
+  Expect((node.FocusNodes() ==
+          std::vector<NodeState *>{&track.State(), &option.State()}));
+  node.ClearFocusNodes();
+  Expect(node.FocusNodes() == std::vector<NodeState *>{&track.State()});
+}
+
+// Covers: toolkit-polish R55: the setting is on until turned off, covers
+// every focus node, and one added after the call takes the setting as it is.
+void TestAFocusNodeAddedLaterTakesTheCurrentRingSetting() {
+  WidgetNode node(Kind::kBox, Properties{});
+  WidgetNode early(Kind::kChoice, Properties{});
+  WidgetNode late(Kind::kChoice, Properties{});
+  WidgetNode later(Kind::kChoice, Properties{});
+  Expect(node.HasFocusRing());
+  node.AddFocusNode(early.State());
+  Expect(early.State().Props().item.focus_ring);
+
+  Expect(node.SetFocusRing(false).has_value());
+  node.AddFocusNode(late.State());
+  Expect(!node.HasFocusRing());
+  Expect(!node.State().Props().item.focus_ring);
+  Expect(!early.State().Props().item.focus_ring);
+  Expect(!late.State().Props().item.focus_ring);
+
+  Expect(node.SetFocusRing(true).has_value());
+  node.AddFocusNode(later.State());
+  Expect(node.HasFocusRing());
+  Expect(early.State().Props().item.focus_ring);
+  Expect(late.State().Props().item.focus_ring);
+  Expect(later.State().Props().item.focus_ring);
+}
+
 }  // namespace
 
 int main() {
+  TestTheFocusNodesAreTheInputNodeAndTheInnerNodesAdded();
+  TestAFocusNodeAddedLaterTakesTheCurrentRingSetting();
   TestAClickHandlerIsGivenTheModifiersHeldAsTheClickWasMade();
   TestOnlyAClickRunsTheClickHandler();
   TestAHandlerThatTakesTheCountIsGivenEachClicksAndNoPressOrRelease();

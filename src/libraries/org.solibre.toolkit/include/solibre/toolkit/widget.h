@@ -107,6 +107,16 @@ class SOLIBRE_TOOLKIT_EXPORT Widget {
   /// The widget's tooltip, or none.
   [[nodiscard]] const std::optional<std::string> &Tooltip() const;
 
+  /// Turns the widget's focus ring on or off (toolkit-polish R55). It is on
+  /// until the app turns it off; while it is off the widget draws no ring
+  /// when it has focus, and nothing else about it changes. It covers each
+  /// place the widget's own focus lands, such as a `RadioGroup`'s options, a
+  /// `TabView`'s tabs, a `BreadcrumbBar`'s segments and a `SplitView`'s
+  /// divider, and no widget the app put inside it.
+  [[nodiscard]] std::expected<void, Error> SetFocusRing(bool on);
+  /// Whether the widget's focus ring setting is on, which it is by default.
+  [[nodiscard]] bool HasFocusRing() const;
+
  protected:
   /// A widget of the node, which only the library can make.
   explicit Widget(std::unique_ptr<detail::WidgetNode> node);

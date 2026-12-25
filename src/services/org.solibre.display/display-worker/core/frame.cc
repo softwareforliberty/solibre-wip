@@ -215,15 +215,26 @@ class Resolver {
   }
 
  private:
+  // Whether the node draws the focus ring: it is focused, and the ring
+  // setting (R55), the node's own, is on. The setting changes only the ring.
+  [[nodiscard]] bool HasRing(const Node &node, const ResolvedNode &out) const {
+    return look_.states.focus && Focusable(out) && node.item.focus_ring;
+  }
+
   void ResolveOne(const Placement &entry, std::size_t index,
                   const ResolvedFrame &frame, ResolvedNode &out) {
     const Node &node = *inputs_->tree->Find(entry.id);
+    // Enabled in the window: the node's own setting and its parent's resolved
+    // value, so each node reads the tree's rule once (ADR 0034).
+    const bool parent_enabled =
+        entry.id == 0 || frame.nodes.at(entry.parent).enabled;
+    const bool enabled = parent_enabled && OwnEnabled(node);
     look_ = entry.id == 0 ? Look{} : looks_.at(entry.parent);
     if (IsControl(node)) {
-      look_ = LookOf(entry.id, node);
+      look_ = LookOf(entry.id, node, enabled);
     }
     looks_.at(index) = look_;
-    SetTabStop(entry, index, node, out);
+    SetTabStop(entry, index, node, parent_enabled, out);
     out.id = entry.id;
     out.kind = node.kind;
     out.parent = entry.parent;
@@ -234,11 +245,11 @@ class Resolver {
       ResolveContainer(*container, node, out);
     }
     ResolveMarks(node, out);
-    SetEnabled(node, out);
+    SetEnabled(node, enabled, out);
     if (out.visible.Empty()) {
       return;
     }
-    if (look_.states.focus && Focusable(out)) {
+    if (HasRing(node, out)) {
       ResolveRing(out);
     }
     if (Scrolls(node)) {
@@ -250,7 +261,7 @@ class Resolver {
   // The nearest box above that names a Tab stop is the node's, and a box that
   // names one is the stop of what lies under it.
   void SetTabStop(const Placement &entry, std::size_t index, const Node &node,
-                  ResolvedNode &out) {
+                  bool parent_enabled, ResolvedNode &out) {
     std::int64_t stop = entry.id == 0 ? -1 : stops_.at(entry.parent);
     if (const auto *box = std::get_if<BoxProps>(&node.props);
         box != nullptr && box->focus_stop >= 0) {
@@ -261,18 +272,21 @@ class Resolver {
     if (const auto *choice = std::get_if<ChoiceProps>(&node.props);
         choice != nullptr &&
         choice->shape == protocol::app::ChoiceShape::kRadio) {
-      out.tab_stop = RadioStop(entry.id).value_or(stop);
+      out.tab_stop = RadioStop(entry.id, parent_enabled).value_or(stop);
     }
   }
 
   // A radio group is one Tab stop: its option that is on, or when none is
-  // (or it is disabled), its first enabled option (toolkit-showcase R23).
-  [[nodiscard]] std::optional<std::int64_t> RadioStop(NodeId id) const {
+  // (or it is disabled), its first enabled option (toolkit-showcase R23). The
+  // options are siblings, so each is enabled in the window when it and their
+  // parent, which `parent_enabled` says, are.
+  [[nodiscard]] std::optional<std::int64_t> RadioStop(
+      NodeId id, bool parent_enabled) const {
     std::optional<NodeId> first;
     for (const NodeId member : RadioGroupOf(*inputs_->tree, id)) {
       const Node &option = *inputs_->tree->Find(member);
       const auto &props = std::get<ChoiceProps>(option.props);
-      if (!OwnEnabled(option)) {
+      if (!parent_enabled || !OwnEnabled(option)) {
         continue;
       }
       if (props.state == protocol::app::ChoiceState::kOn) {
@@ -283,8 +297,8 @@ class Resolver {
     return first;
   }
 
-  static void SetEnabled(const Node &node, ResolvedNode &out) {
-    out.enabled = OwnEnabled(node);
+  static void SetEnabled(const Node &node, bool enabled, ResolvedNode &out) {
+    out.enabled = enabled;
     if (const auto *field = std::get_if<FieldProps>(&node.props)) {
       out.first_focus = field->first_focus;
     }
@@ -596,13 +610,13 @@ class Resolver {
             ResolveOffset(committed.y, entry.basis.height)};
   }
 
-  // The look of a control: its states, and the tree's `enabled`.
-  [[nodiscard]] Look LookOf(NodeId id, const Node &node) const {
+  // The look of a control: its states, and whether it is enabled in its window.
+  [[nodiscard]] Look LookOf(NodeId id, const Node &node, bool enabled) const {
     Look look;
     if (inputs_->states != nullptr && *inputs_->states) {
       look.states = (*inputs_->states)(id);
     }
-    look.states.disabled = look.states.disabled || !OwnEnabled(node);
+    look.states.disabled = look.states.disabled || !enabled;
     look.moves = node.kind != NodeKind::kList;
     return look;
   }

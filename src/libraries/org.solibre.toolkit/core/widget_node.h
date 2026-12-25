@@ -5,10 +5,12 @@
 #define SOLIBRE_TOOLKIT_CORE_WIDGET_NODE_H_
 
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/types.h>
@@ -54,6 +56,27 @@ class WidgetNode final : public NodeEvents {
   [[nodiscard]] NodeState &State() { return state_; }
   /// The node's state.
   [[nodiscard]] const NodeState &State() const { return state_; }
+
+  /// The node that takes the widget's input and focus: the widget's own node
+  /// unless the widget set another, such as a switch's track.
+  [[nodiscard]] NodeState &InputNode() { return *input_node_; }
+  /// Makes `node`, a node under the widget's, its input node. It outlives the
+  /// widget's use of it, as the widget owns it.
+  void SetInputNode(NodeState &node);
+
+  /// The input node and the inner nodes added with `AddFocusNode`: the nodes
+  /// the widget's focus ring setting covers (toolkit-polish R55).
+  [[nodiscard]] std::vector<NodeState *> FocusNodes();
+  /// Adds `node`, one of the widget's own inner parts that takes the focus, to
+  /// its focus nodes, which gives it the widget's current ring setting.
+  void AddFocusNode(NodeState &node);
+  /// Forgets the inner focus nodes, which the widget is about to destroy.
+  void ClearFocusNodes();
+  /// Turns the focus ring on or off for every focus node, present and added
+  /// later.
+  [[nodiscard]] std::expected<void, Error> SetFocusRing(bool on);
+  /// Whether the focus ring setting is on.
+  [[nodiscard]] bool HasFocusRing() const { return focus_ring_; }
 
   /// Sets what runs when the node is clicked, in place of any other click
   /// handler.
@@ -139,6 +162,9 @@ class WidgetNode final : public NodeEvents {
 
  private:
   NodeState state_;
+  NodeState *input_node_ = &state_;
+  std::vector<NodeState *> inner_focus_nodes_;
+  bool focus_ring_ = true;
   std::function<void(Click)> on_clicked_;
   std::function<std::optional<std::string>(const std::string &)> on_edited_;
   std::function<void()> on_submitted_;

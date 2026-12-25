@@ -59,8 +59,8 @@ NodeState StateOf(const Tree &tree, NodeId id) {
   if (node == nullptr) {
     return NodeState::kGone;
   }
-  return OwnEnabled(*node) && !IsHiddenIn(tree, id) ? NodeState::kEnabled
-                                                    : NodeState::kDisabled;
+  return IsEnabledIn(tree, id) && !IsHiddenIn(tree, id) ? NodeState::kEnabled
+                                                        : NodeState::kDisabled;
 }
 
 // The earlier of two deadlines, either of which may be none.
@@ -1100,7 +1100,7 @@ void WindowScene::NoteAreas(const ChangedWindow &changed, std::int64_t now) {
     return node == nullptr || node->kind != protocol::app::NodeKind::kTextArea;
   });
   for (auto &[id, state] : areas_) {
-    if (!OwnEnabled(*tree_->Find(id))) {
+    if (!IsEnabledIn(*tree_, id)) {
       // Its press is let go of, with the button up (R4).
       state.editor.Release();
     }

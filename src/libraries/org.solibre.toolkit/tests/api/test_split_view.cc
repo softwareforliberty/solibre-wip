@@ -432,10 +432,26 @@ void TestTheAccessPlacesASidebarWhileAttached() {
   Expect(ParentOfLabel(harness, "Mine") == TheDivider(harness).pane);
 }
 
+// Covers: toolkit-polish R55: the setting covers the divider, which takes the
+// focus.
+void TestTheFocusRingSettingIsSentOnTheDivider() {
+  Harness harness;
+  auto &split = WithASidebar(harness);
+  Expect(split.HasFocusRing());
+  Expect(split.SetFocusRing(false).has_value());
+  Expect(!split.HasFocusRing());
+
+  Expect(harness.Run() == 1);
+
+  Expect(
+      !LastFor<app::SetDivider>(harness.Platform(), kDivider).item.focus_ring);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestTheFocusRingSettingIsSentOnTheDivider();
   TestTheDividerNamesThePaneThatHoldsTheSidebarAtItsDefaultWidth();
   TestASidebarWidthWithinTheLimitsIsSentAndOneOutsideIsRefused();
   TestLimitsAreSentAndMoveTheWidthIntoThem();

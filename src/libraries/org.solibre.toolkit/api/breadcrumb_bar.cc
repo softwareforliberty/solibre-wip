@@ -90,6 +90,9 @@ std::expected<void, Error> BreadcrumbBar::Rebuild() {
   const std::vector<std::unique_ptr<Widget>> older = std::move(retired_);
   retired_ = std::move(parts_);
   parts_.clear();
+  // The segments' buttons are about to be dropped or retired: the ring covers
+  // the buttons made next.
+  Node().ClearFocusNodes();
   for (const auto &part : retired_) {
     detail::Parts::Leave(*this, *part);
   }
@@ -120,6 +123,7 @@ std::expected<void, Error> BreadcrumbBar::Append(std::unique_ptr<Widget> part) {
 
 std::unique_ptr<Widget> BreadcrumbBar::SegmentButton(std::size_t index) {
   auto button = std::make_unique<Button>(segments_.at(index));
+  Node().AddFocusNode(detail::Parts::Node(*button).State());
   if (index + 1 != segments_.size()) {
     // A copy runs, so a handler that sets the segments is safe.
     button->OnClicked([this, index] {

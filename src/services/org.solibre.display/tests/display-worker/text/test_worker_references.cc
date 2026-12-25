@@ -172,9 +172,15 @@ class Window {
 
   [[nodiscard]] SceneTrees &Trees() { return trees_; }
 
+  // The window draws in `variant` from the next frame, once it has a scene.
+  void UseVariant(solibre::display::Variant variant) {
+    scene_->SetVariant(variant);
+  }
+
   // A text area, node 1, of `width` by `height` at (`x`, `y`) in the mono
   // font, holding `text`, shown and focused, with a frame drawn.
-  void TextArea(int x, int y, int width, int height, const std::string &text) {
+  void TextArea(int x, int y, int width, int height, const std::string &text,
+                bool focus_ring = true) {
     Add(app::NodeAdd{1, 1, 0, app::NodeKind::kTextArea, 0, 0});
     app::SetTextArea area;
     area.window = 1;
@@ -194,6 +200,7 @@ class Window {
     area.font = "font.mono";
     area.colour = "text.body";
     area.item.enabled = true;
+    area.item.focus_ring = focus_ring;
     Add(area);
     auto keeper = std::make_shared<const std::string>(text);
     const std::string_view bytes(*keeper);
@@ -440,10 +447,27 @@ void TestTheTextAreaCasesMatchTheirReferences() {
   }
 }
 
+// Covers: toolkit-polish R55, Q1: a focused text area whose focus ring is off
+// draws no ring, in both variants.
+void TestTheTextAreaWithItsRingOffMatchesItsReferences() {
+  const std::string text = "Text area\nIts focus ring is off";
+  for (const bool dark : {false, true}) {
+    Window window(320, 120);
+    window.Box(0, 0, {});
+    window.TextArea(16, 16, 288, 88, text, false);
+    if (dark) {
+      window.UseVariant(solibre::display::Variant::kDark);
+    }
+    Expect(MatchesReference(
+        dark ? "text-area-no-ring-dark" : "text-area-no-ring", window.Drawn()));
+  }
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestTheTextAreaWithItsRingOffMatchesItsReferences();
   TestTheTextAreaCasesMatchTheirReferences();
   TestTheLayoutCaseMatchesItsReference();
   TestTheTextWrapCaseMatchesItsReference();

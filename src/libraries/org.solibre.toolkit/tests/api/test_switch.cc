@@ -214,10 +214,44 @@ void TestTheFlipsOfTwoSwitchesAreHandledApart() {
   Expect(heard == (std::vector<bool>{false, true}));
 }
 
+// Covers: toolkit-polish R55: the setting is the switch node's, which takes
+// the focus; the row and the text keep theirs, and it is on until turned off.
+void TestTheFocusRingSettingIsSentOnTheSwitchNode() {
+  Harness harness;
+  Switch &flipper = ContentOf<Switch>(harness, std::string("Dark mode"));
+  Expect(flipper.HasFocusRing());
+  Expect(flipper.SetFocusRing(false).has_value());
+  Expect(!flipper.HasFocusRing());
+
+  Expect(harness.Run() == 1);
+
+  Expect(!LastFor<app::SetSwitch>(harness.Platform(), kTrack).item.focus_ring);
+  Expect(LastFor<app::SetBox>(harness.Platform(), kRow).item.focus_ring);
+  Expect(LastFor<app::SetText>(harness.Platform(), kText).item.focus_ring);
+}
+
+void TestTurningTheFocusRingBackOnSendsItOnTheSwitchNode() {
+  Harness harness;
+  Switch &flipper = ContentOf<Switch>(harness, std::string("Dark mode"));
+  Expect(flipper.SetFocusRing(false).has_value());
+  flipper.OnFlipped([&flipper](bool /*on*/) {
+    Expect(flipper.SetFocusRing(true).has_value());
+  });
+
+  Expect(harness.Run({Messages(app::Flipped{1, kTrack, 1, true})}) == 1);
+
+  Expect(flipper.HasFocusRing());
+  const auto sets = SentOf<app::SetSwitch>(harness.Platform());
+  Expect(sets.size() == 2);
+  Expect(!sets.at(0).item.focus_ring && sets.at(1).item.focus_ring);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
 
 int main() {
+  TestTheFocusRingSettingIsSentOnTheSwitchNode();
+  TestTurningTheFocusRingBackOnSendsItOnTheSwitchNode();
   TestASwitchIsARowOfItsTextAndTheSwitchNode();
   TestTheSettersSendTheValuesOfTheInterface();
   TestAFlipThatChangesTheSwitchCallsTheHandlerOnce();

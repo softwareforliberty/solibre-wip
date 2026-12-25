@@ -102,6 +102,7 @@ std::expected<std::reference_wrapper<Widget>, Error> TabView::Place(
       button->SetPadding(Metric::Units(0), Metric::Units(kTabPadding),
                          Metric::Units(0), Metric::Units(kTabPadding));
   [[maybe_unused]] const auto button_grow = button->SetGrow(1);
+  Node().AddFocusNode(detail::Parts::Node(*button).State());
   const std::size_t index = tabs_.size();
   button->OnClicked([this, index] { Click(index); });
   auto label = std::make_unique<Label>(title);

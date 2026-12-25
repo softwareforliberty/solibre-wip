@@ -57,6 +57,7 @@ SearchField::SearchField()
                                                   detail::SearchFieldLook())),
       field_(std::make_unique<TextField>()) {
   NameClass("SearchField");
+  Node().SetInputNode(detail::Parts::Node(*field_).State());
   [[maybe_unused]] const auto placed = field_->SetPlaceholder("Search");
   [[maybe_unused]] const auto grown = field_->SetGrow(1);
   [[maybe_unused]] const auto joined = detail::Parts::Join(*this, *field_);

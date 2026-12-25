@@ -96,6 +96,9 @@ struct DividerShape {
 /// Sets whether the worker sends `hovered` for a button.
 [[nodiscard]] Result SetHoverEvents(NodeState &node, bool wanted);
 [[nodiscard]] Result SetEnabled(NodeState &node, bool enabled);
+/// Sets whether the worker draws a focus ring when the node has focus
+/// (toolkit-polish R55); it is the node's own setting, not passed down.
+[[nodiscard]] Result SetFocusRing(NodeState &node, bool on);
 /// Sets whether a switch is on, which is sent with the latest flip heard of.
 [[nodiscard]] Result SetOn(NodeState &node, bool on);
 /// How a choice is marked: unmarked, marked, or in between.

@@ -6,11 +6,15 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
+
+#include <expected>
 
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/types.h>
 
 #include "area_copy.h"
+#include "edits.h"
 #include "node_state.h"
 #include "ports.h"
 #include "protocol/app.h"
@@ -32,6 +36,34 @@ void Call(const Handler &handler, const Arguments &...arguments) {
 
 WidgetNode::WidgetNode(Kind kind, Properties properties)
     : state_(kind, std::move(properties), this) {}
+
+void WidgetNode::SetInputNode(NodeState &node) { input_node_ = &node; }
+
+std::vector<NodeState *> WidgetNode::FocusNodes() {
+  std::vector<NodeState *> nodes{input_node_};
+  nodes.insert(nodes.end(), inner_focus_nodes_.begin(),
+               inner_focus_nodes_.end());
+  return nodes;
+}
+
+void WidgetNode::AddFocusNode(NodeState &node) {
+  inner_focus_nodes_.push_back(&node);
+  if (!focus_ring_) {
+    [[maybe_unused]] const auto set = edit::SetFocusRing(node, false);
+  }
+}
+
+void WidgetNode::ClearFocusNodes() { inner_focus_nodes_.clear(); }
+
+std::expected<void, Error> WidgetNode::SetFocusRing(bool on) {
+  for (NodeState *node : FocusNodes()) {
+    if (const auto set = edit::SetFocusRing(*node, on); !set) {
+      return set;
+    }
+  }
+  focus_ring_ = on;
+  return {};
+}
 
 void WidgetNode::OnClicked(std::function<void()> handler) {
   if (!handler) {
