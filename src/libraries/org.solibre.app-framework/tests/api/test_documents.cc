@@ -705,6 +705,14 @@ void TestADestroyedControllerClosesTheWindowsOfItsDocuments() {
   DocumentRig rig(Options());
   Expect(rig.controller.Start().has_value());
   Expect(rig.Turns({{[&rig] { rig.DestroyController(); }, {}},
+                    // The window closes as the destroying turn ends: it is
+                    // gone before the Quit, which would close it either way.
+                    {[&rig] {
+                       Expect(
+                           rig.harness.Platform().Count<app::DestroyWindow>() ==
+                           1);
+                     },
+                     {}},
                     {nullptr, {app::Reopen{}}},
                     {nullptr, {app::Quit{}}}}) == 0);
 
