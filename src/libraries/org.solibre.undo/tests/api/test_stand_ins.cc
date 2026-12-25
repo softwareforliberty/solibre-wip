@@ -378,26 +378,41 @@ void TestRestoreNeverMatchesTheNoOwnerKey() {
   Expect(stack.CanRedo() && !stack.CanUndo());
 }
 
-// A reversal that asks to put its own step back while it runs.
+// A reversal that, while it runs, asks to put back the step under `other`,
+// then registers a twin of itself under its own key.
 struct RestoresWhileRunning {
   UndoStack *stack;
   StepKey key;
+  StepKey other;
   bool *answer;
   UndoResult operator()() const {
-    *answer = stack->StandIns().Restore(key);
+    *answer = stack->StandIns().Restore(other);
+    const auto twin = stack->StandIns().Register(
+        "Reload", RestoresWhileRunning{stack, key, other, answer}, key);
+    Expect(twin.has_value());
     return UndoResult::kChanged;
   }
 };
 
 void TestRestoreRefusesWhileTheStackRuns() {
   UndoStack stack;
+  std::string order;
   bool answer = true;
-  const StepKey key{2, 1};
+  const StepKey first{2, 1};
+  const StepKey second{2, 2};
+  HoldTwin(stack, order, first);
   Expect(stack.StandIns()
-             .Register("A", RestoresWhileRunning{&stack, key, &answer}, key)
+             .Register("Asks",
+                       RestoresWhileRunning{&stack, second, first, &answer},
+                       second)
              .has_value());
   stack.EndTurn();
-  Expect(stack.Undo().has_value());
+  Expect(stack.Undo().has_value() && stack.Undo().has_value());
+  // The first step is now the latest redone, so only the run itself stops a
+  // Restore of it.
+  Expect(stack.Redo().has_value());
+  answer = true;
+  Expect(stack.Redo().has_value());
   Expect(!answer);
 }
 
