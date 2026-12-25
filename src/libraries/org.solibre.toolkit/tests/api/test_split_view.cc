@@ -234,17 +234,6 @@ void TestADividerThatIsNotEnabledIsFixedAtTheWidth() {
   Expect(divider.min == 200 && divider.max == 200 && divider.item.width == 1);
 }
 
-// The parent of the node `node`.
-std::uint32_t ParentOf(Harness &harness, std::uint32_t node) {
-  for (const auto &add : SentOf<app::NodeAdd>(harness.Platform())) {
-    if (add.node == node) {
-      return add.parent;
-    }
-  }
-  Expect(false);
-  return 0;
-}
-
 void TestAContentBarIsShownAboveTheContent() {
   Harness harness;
   auto &split = ContentOf<SplitView>(harness);

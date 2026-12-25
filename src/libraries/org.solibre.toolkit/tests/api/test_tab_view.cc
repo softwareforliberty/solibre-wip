@@ -53,16 +53,6 @@ std::uint32_t NodeWithText(Harness &harness, const std::string &text) {
   return 0;
 }
 
-std::uint32_t ParentOf(Harness &harness, std::uint32_t node) {
-  for (const auto &added : SentOf<app::NodeAdd>(harness.Platform())) {
-    if (added.node == node) {
-      return added.parent;
-    }
-  }
-  Expect(false);
-  return 0;
-}
-
 // The first child of `parent` that is a box: a tab's accent line.
 std::uint32_t LineUnder(Harness &harness, std::uint32_t parent) {
   int seen = 0;

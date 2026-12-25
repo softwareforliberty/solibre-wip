@@ -117,6 +117,19 @@ class Harness {
   bool desktop_;
 };
 
+/// The parent the app added `node` under; the test fails for a node it never
+/// added.
+[[nodiscard]] inline std::uint32_t ParentOf(Harness &harness,
+                                            std::uint32_t node) {
+  for (const auto &add : SentOf<app::NodeAdd>(harness.Platform())) {
+    if (add.node == node) {
+      return add.parent;
+    }
+  }
+  solibre::testing::Expect(false);
+  return 0;
+}
+
 /// A wait that gives a connection that ended, with `cause` as its failure.
 [[nodiscard]] inline detail::Received Failed(const std::string &cause) {
   detail::Received failed;

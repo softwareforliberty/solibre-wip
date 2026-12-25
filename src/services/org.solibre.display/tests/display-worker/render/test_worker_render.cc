@@ -1059,6 +1059,78 @@ void TestTheBoxShapesCaseMatchesItsReferences() {
   Expect(MatchesReference("box-shapes-dark", BoxShapesCase(Variant::kDark)));
 }
 
+// A button of the toolkit's look at (x, y) of `width` by 32 under `parent`.
+void AddInnerButton(SceneTrees &trees, std::uint32_t node, std::uint32_t parent,
+                    int x, int y, int width) {
+  Expect(trees.Apply(Added(node, app::NodeKind::kButton, parent)).has_value());
+  auto button = Placed<app::SetButton>(node, x, y, width, 32);
+  button.container.fill = "button.fill";
+  button.container.radius = "12";
+  Expect(trees.Apply(button).has_value());
+}
+
+// A box of the `panel` fill, with a `line` border when `border` is wide, at
+// (x, y) of w by h under `parent`.
+void AddPanel(SceneTrees &trees, std::uint32_t node, std::uint32_t parent,
+              const std::array<int, 4> &place, std::uint8_t border) {
+  Expect(trees.Apply(Added(node, app::NodeKind::kBox, parent)).has_value());
+  auto box = Placed<app::SetBox>(node, place.at(0), place.at(1), place.at(2),
+                                 place.at(3));
+  box.container.fill = "panel";
+  box.container.border = "line";
+  box.container.border_width = border;
+  Expect(trees.Apply(box).has_value());
+}
+
+// Focus rings above their window's content: a field's ring with a later box
+// over it, a button's cut by the scroll view that holds it, a button's under
+// a tooltip, and a button's under an overlaid box.
+Image RingOrderCase(Variant variant) {
+  SceneTrees trees(1);
+  Expect(
+      trees.Apply(app::CreateWindow{1, "ring-order", 464, 176, 64, 64, false})
+          .has_value());
+  AddField(trees, 2, 16, 16, "Focused", "", true);
+  AddPanel(trees, 3, 0, {16, 48, 220, 24}, 0);
+  Expect(trees.Apply(Added(4, app::NodeKind::kScroll)).has_value());
+  Expect(trees.Apply(Placed<app::SetScroll>(4, 256, 16, 100, 40)).has_value());
+  AddPanel(trees, 5, 4, {0, 0, 100, 40}, 0);
+  AddInnerButton(trees, 6, 5, 0, 4, 84);
+  AddButton(trees, 8, 372, 16, "Tip", true);
+  Expect(trees.Apply(app::SetTooltip{1, 8, "A tooltip over the ring", -1})
+             .has_value());
+  AddInnerButton(trees, 9, 0, 372, 60, 84);
+  AddPanel(trees, 12, 0, {16, 100, 220, 68}, 0);
+  AddInnerButton(trees, 10, 12, 0, 12, 84);
+  Expect(trees.Apply(Added(11, app::NodeKind::kBox, 12)).has_value());
+  auto overlay = Placed<app::SetBox>(11, 0, 0, 100, 24);
+  overlay.item.overlay = app::Overlay::kBottomStart;
+  overlay.container.fill = "panel";
+  overlay.container.border = "line";
+  overlay.container.border_width = 1;
+  Expect(trees.Apply(overlay).has_value());
+  (void)trees.Commit();
+  Drawing drawing(variant, 1);
+  const std::set<std::uint32_t> focused{2, 6, 9, 10};
+  const solibre::display::StatesOf states =
+      [&focused](solibre::display::NodeId node) {
+        solibre::display::ControlStates control;
+        control.focus = focused.contains(node);
+        return control;
+      };
+  return drawing.Whole(trees.Committed(1)->tree, {&states}, 8);
+}
+
+// Covers: toolkit-polish R52, Q1: a focus ring above a later box, cut only by
+// its scroll view, under a tooltip and under an overlaid box, in both
+// variants.
+void TestTheRingOrderCaseMatchesItsReferences() {
+  const Image light = RingOrderCase(Variant::kLight);
+  Expect(light.width == 464 && light.height == 176);
+  Expect(MatchesReference("ring-order", light));
+  Expect(MatchesReference("ring-order-dark", RingOrderCase(Variant::kDark)));
+}
+
 // Covers: spreadsheet R13, R14, R16, R21
 void TestTheGridCaseMatchesItsReferencesAtScalesOneAndTwo() {
   Expect(MatchesReference("grid", GridCase(1)));
@@ -1086,6 +1158,7 @@ int main() {
   TestTheGridCaseMatchesItsReferencesAtScalesOneAndTwo();
   TestAFocusedGridWithItsRingOffLooksAsWithItOn();
   TestTheBoxShapesCaseMatchesItsReferences();
+  TestTheRingOrderCaseMatchesItsReferences();
   TestEveryDamageFrameOfTheClientMatchesAFullRedraw();
   TestEveryDamageFrameOfTheClientMatchesAFullRedrawAtScaleOneAndAHalf();
   return check_status();

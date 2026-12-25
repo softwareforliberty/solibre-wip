@@ -470,10 +470,28 @@ void TestASearchThatMatchesNothingLeavesTheFooterRowsShown() {
   Expect(!IsHidden(prepared.harness, ButtonOf(prepared.harness, "Help").node));
 }
 
+// Covers: toolkit-polish R25: the search field fills the width between the
+// sidebar's padding: its row stretches across the sidebar and the field grows
+// in the row.
+void TestTheSearchFieldFillsTheWidthOfTheSidebar() {
+  Harness harness;
+  const Rig rig = Build(harness);
+  rig.sidebar->SetSearch(true);
+  Expect(harness.Run() == 1);
+  const std::uint32_t outer =
+      ParentOf(harness, SentOf<app::SetField>(harness.Platform()).at(0).node);
+  const std::uint32_t bar = ParentOf(harness, outer);
+  const auto field_box = LastFor<app::SetBox>(harness.Platform(), outer);
+  Expect(field_box.item.grow == 1);
+  const auto row = LastFor<app::SetBox>(harness.Platform(), bar);
+  Expect(row.item.align_self == app::AlignSelf::kStretch);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestTheSearchFieldFillsTheWidthOfTheSidebar();
   TestThePagesShowAsRowsUnderTheirHeadersInTheSidebarPane();
   TestASecondStackSidebarAndTheAppsSidebarAndCollapseAreRefused();
   TestAPageOutOfRangeOrARowTheListRefusesIsRefusedAndKeepsTheOldRow();

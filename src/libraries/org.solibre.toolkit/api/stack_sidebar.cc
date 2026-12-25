@@ -231,6 +231,7 @@ StackSidebar::State::State(StackSidebar &owner_in, Application &application_in,
   Ignore(detail::edit::SetFill(owner->Node().State(), kPaneFill));
   auto search_field = std::make_unique<SearchField>();
   Ignore(search_field->SetWidth(Length::Auto()));
+  Ignore(search_field->SetGrow(1));
   // The sidebar's search never takes the window's first focus from its page.
   search_field->SetFirstFocus(false);
   search_field->OnEdited(
@@ -244,6 +245,7 @@ StackSidebar::State::State(StackSidebar &owner_in, Application &application_in,
   Ignore(bar->SetPadding(Metric::Units(8), Metric::Units(kRowPadding),
                          Metric::Units(0), Metric::Units(kRowPadding)));
   Ignore(bar->SetShrink(0));
+  Ignore(bar->SetAlignSelf(AlignSelf::kStretch));
   Ignore(bar->Add(std::move(search_field)));
   search_row = bar.get();
   auto rows = std::make_unique<SidebarList<RowKey>>(application_in);

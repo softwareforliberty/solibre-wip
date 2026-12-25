@@ -365,14 +365,39 @@ bool BarDrawn(const ResolvedNode &node, const Region &damage) {
 
 // An indicator or a bar is over the whole of its node's content, as it is
 // drawn last.
-void DrawOverlays(DrawList &list, const ResolvedFrame &frame,
+void DrawOverlays(DrawList &list, const ResolvedNode &node,
                   const Region &damage) {
+  if (!node.indicator.Empty() && Meets(damage, node.indicator)) {
+    DrawIndicator(list, node);
+  }
+  if (BarDrawn(node, damage)) {
+    DrawBar(list, node);
+  }
+}
+
+// One layer of a frame: the nodes of the window's content, or the overlaid
+// nodes (toolkit-polish R27) with what they hold. The nodes, then their
+// indicators and bars, then their focus rings, so a ring is above every other
+// node of its layer (R52).
+void DrawLayer(DrawList &list, const ResolvedFrame &frame, const Region &damage,
+               bool overlaid) {
+  const auto in_layer = [overlaid](const ResolvedNode &node) {
+    return (node.overlay_root >= 0) == overlaid;
+  };
   for (const ResolvedNode &node : frame.nodes) {
-    if (!node.indicator.Empty() && Meets(damage, node.indicator)) {
-      DrawIndicator(list, node);
+    if (in_layer(node) && !node.visible.Empty() &&
+        Meets(damage, node.visible)) {
+      DrawNode(list, node);
     }
-    if (BarDrawn(node, damage)) {
-      DrawBar(list, node);
+  }
+  for (const ResolvedNode &node : frame.nodes) {
+    if (in_layer(node)) {
+      DrawOverlays(list, node, damage);
+    }
+  }
+  for (const ResolvedNode &node : frame.nodes) {
+    if (in_layer(node) && RingDrawn(node, damage)) {
+      DrawRing(list, node, frame.scale);
     }
   }
 }
@@ -383,15 +408,8 @@ void DrawFrame(DrawList &list, const ResolvedFrame &frame,
                const Region &damage) {
   list.emplace_back(
       FillRect{AsRect(frame.content), frame.background, std::nullopt});
-  for (const ResolvedNode &node : frame.nodes) {
-    if (!node.visible.Empty() && Meets(damage, node.visible)) {
-      DrawNode(list, node);
-    }
-    if (RingDrawn(node, damage)) {
-      DrawRing(list, node, frame.scale);
-    }
-  }
-  DrawOverlays(list, frame, damage);
+  DrawLayer(list, frame, damage, false);
+  DrawLayer(list, frame, damage, true);
   // The tooltip is over everything (toolkit-showcase R47).
   if (frame.tooltip && Meets(damage, frame.tooltip->box)) {
     DrawTooltip(list, *frame.tooltip, frame.content);

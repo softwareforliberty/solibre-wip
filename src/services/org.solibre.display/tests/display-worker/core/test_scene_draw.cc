@@ -653,6 +653,45 @@ void TestAFocusRingIsSquareAtACornerThatIsOff() {
   Expect(!HasPoint(ring.points, 38 + 84, 38));
 }
 
+// ----- The ring above its window's content (toolkit-polish R52).
+
+// A filled box with the given id at (x, 30) of 30 by 20, cut to the content.
+ResolvedNode FilledBox(std::uint32_t id, int x, int token,
+                       const ResolvedFrame &frame) {
+  ResolvedNode box;
+  box.id = id;
+  box.kind = NodeKind::kBox;
+  box.device = {x, 30, 30, 20};
+  box.clip = frame.content;
+  box.visible = box.device;
+  box.fill = LightToken(token);
+  box.radius = 4;
+  return box;
+}
+
+// Covers: toolkit-polish R52: the ring is drawn after every node of the
+// content, a later sibling over it included, and before an overlaid node.
+void TestAFocusRingIsDrawnAfterEveryNodeButAnOverlaidOne() {
+  ResolvedFrame frame = FrameWithARing(1);
+  const ResolvedNode later = FilledBox(2, 50, 4, frame);
+  ResolvedNode overlaid = FilledBox(3, 10, 5, frame);
+  overlaid.overlay_root = 3;
+  ResolvedNode inside = FilledBox(4, 12, 6, frame);
+  inside.overlay_root = 3;
+  frame.nodes.push_back(later);
+  frame.nodes.push_back(overlaid);
+  frame.nodes.push_back(inside);
+  DrawList list;
+  DrawFrame(list, frame, Region(frame.content));
+  // The background, node 1, node 2, the ring, then nodes 3 and 4.
+  Expect(list.size() == 6);
+  Expect(At<FillRoundedRect>(list, 1).colour == LightToken(3));
+  Expect(At<FillRoundedRect>(list, 2).colour == LightToken(4));
+  Expect(At<StrokeRoundedRect>(list, 3).colour == LightToken(7));
+  Expect(At<FillRoundedRect>(list, 4).colour == LightToken(5));
+  Expect(At<FillRoundedRect>(list, 5).colour == LightToken(6));
+}
+
 // ----- The tooltip (toolkit-showcase R47).
 
 // A frame of a 100 by 80 window holding a box at (10, 10) of 30 by 20 filled
@@ -1235,6 +1274,7 @@ int main() {
   TestOnlyTheNodesThatMeetTheDamageAreDrawn();
   TestAFocusRingIsAStrokeTwoUnitsWideOutsideTheBoxDrawnAfterIt();
   TestAFocusRingIsSquareAtACornerThatIsOff();
+  TestAFocusRingIsDrawnAfterEveryNodeButAnOverlaidOne();
   TestABoxWithACornerOffFillsAPolygonWithThatCornerSquare();
   TestABoxWithAnEdgeOffBordersOnlyTheEdgesThatAreOn();
   TestABoxWithEveryCornerAndEdgeOnKeepsItsRoundedRectangles();
