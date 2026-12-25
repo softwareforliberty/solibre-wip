@@ -33,6 +33,6 @@ the program on one that isn't.
 
 ## Where it is used
 
-The toolkit's undo stack and rope, Spreadsheet's sheet and Text Editor's text
+The undo library's stack, the toolkit's rope, Spreadsheet's sheet and Text Editor's text
 take a `MemoryPort &`, which a test replaces with `FailingMemory`
 (`tests/support/cxx/failing_memory.h`).

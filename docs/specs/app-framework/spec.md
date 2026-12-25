@@ -118,7 +118,12 @@ docs, and the next tasks: file tracking, the file portal and Image Editor.
   again at its destruction, and a document's stack goes after its
   window's use of it, so the case of a window outliving a destroyed
   shared stack now has the window close first. The ready-made items are
-  added by `toolkit::AddUndoItems` ([Moved headers](#moved-headers)).
+  added by `toolkit::AddUndoItems` ([Moved headers](#moved-headers)). The
+  toolkit shows the active stack's state (the Undo and Redo items'
+  titles and enabled state) after every linked stack's turn has ended, so
+  a handler that closes the focused window leaves nothing read that was
+  freed with it; `TestAHandlerThatClosesTheFocusedWindowEndsTheTurnSafely`
+  checks it.
 - **R32:** `toolkit::Window` gains `OnClosed`, taking a handler the
   toolkit runs once when the window closes, whether by `Close`, its close
   button or its destruction, and never again. Each call adds a handler
@@ -155,7 +160,12 @@ docs, and the next tasks: file tracking, the file portal and Image Editor.
   fields and areas join it, the document is edited exactly while it isn't
   clean, the controller sets the clean mark when the file takes the
   document, and `DocumentOptions::edit_menu` adds the ready-made items
-  (toolkit-parts R53, R56), unchanged.
+  (toolkit-parts R53, R56), unchanged. A destroyed `DocumentController`
+  closes the documents' windows and the Save and Open windows it shows (an
+  answer given in one afterwards goes nowhere and is never reported) and
+  leaves no handler of its own on the application: a `reopen`, an `open`
+  or a `quit` after it makes no window and runs nothing of it.
+  `test_documents` checks each case under the address sanitizer.
 - **R10:** The app framework shows the in-process Save and Open windows
   in one call: it makes the `FileChoosers` a `DocumentController` takes,
   given only the app's `Application` and its pinned folders (a
@@ -429,3 +439,4 @@ None.
 | 2026-12-24 | R30, Scope | R30: `FolderChooser`'s constructor takes its pinned folders as an optional reference, not a nullable pointer, as ADR 0023 asks before the header goes public; Scope adds `README.md`'s source layout section | Design review round 1 (review/design-1/responses.md: project-docs-reviewer 2, 5) |
 | 2026-12-24 | Scope, R24, Assumptions | Scope names `README.md`'s Layout section, and R24 says what it shows; `FolderView::OpenField`'s nullable pointer is a known exception to ADR 0023, left for a later task | spec-reviewer 1 (review/spec-5/responses.md); user, 2026-12-24 |
 | 2026-12-25 | R6, R9 | The toolkit shows the active stack's state after every linked stack's turn has ended, so a handler that closes the focused window leaves nothing read; the document controller's destruction closes the Save and Open windows it shows (their answers go nowhere) and clears the handlers it set on the application | bug-reviewer 1; resource-leak-reviewer 2 to 4 (review/rebuild-1) |
+| 2026-12-25 | R6, R9 | The two sentences the row above names are now in R6 and R9, with tests: a destroyed controller's Save and Open windows, and its handlers | spec-reviewer 1; test-reviewer 1, 2 (review/rebuild-2) |

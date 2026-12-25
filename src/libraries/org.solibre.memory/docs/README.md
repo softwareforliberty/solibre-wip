@@ -3,8 +3,8 @@
 For app and component authors. `org.solibre.memory` holds where an app's data
 gets its memory: a port that says when it can't give any, and three small
 containers over it, `FallibleVector`, `FallibleText` and `FallibleArray`, that
-report the same. The toolkit's undo stack and rope, Spreadsheet's cells and Text
-Editor's documents allocate through it.
+report the same. The undo library's stack, the toolkit's rope, Spreadsheet's
+cells and Text Editor's documents allocate through it.
 
 ```cpp
 #include <solibre/memory/memory.h>   // namespace solibre::memory

@@ -642,6 +642,63 @@ void TestARefusedWindowGivesTheErrorAndNeverBuilds() {
   Expect(!built);
 }
 
+// Covers: app-framework R9: a controller destroyed while its Save window is
+// shown closes the window, and what the user answers in it afterwards goes
+// nowhere.
+void TestADestroyedControllerClosesItsSaveWindowAndAnswersGoNowhere() {
+  DocumentRig rig(Options());
+  FakeChooser *shown = nullptr;
+  rig.choosers.shown = [&shown](FakeChooser &chooser) { shown = &chooser; };
+  Expect(rig.controller.Start().has_value());
+  Expect(rig.Turns({{nullptr, {app::Picked{kSaveAs}}},
+                    {[&rig, &shown] {
+                       Expect(shown != nullptr);
+                       rig.DestroyController();
+                       // The chooser lives until its close was answered.
+                       shown->UserSaves("/users/user/docs", "budget");
+                     },
+                     {}},
+                    {nullptr, {}}}) == 1);
+
+  Expect(rig.choosers.records.at(0).closes == 1);
+  Expect(rig.files.saved.empty());
+}
+
+// Covers: app-framework R9: the same for the Open window.
+void TestADestroyedControllerClosesItsOpenWindowAndAnswersGoNowhere() {
+  DocumentRig rig(Options());
+  rig.files.contents[kNotes] = "hello";
+  FakeChooser *shown = nullptr;
+  rig.choosers.shown = [&shown](FakeChooser &chooser) { shown = &chooser; };
+  Expect(rig.controller.Start().has_value());
+  Expect(rig.Turns({{nullptr, {app::Picked{kOpen}}},
+                    {[&rig, &shown] {
+                       Expect(shown != nullptr);
+                       rig.DestroyController();
+                       shown->UserOpens(kNotes);
+                     },
+                     {}},
+                    {nullptr, {}}}) == 1);
+
+  Expect(rig.choosers.records.at(0).closes == 1);
+  Expect(rig.WindowTitles() == (std::vector<std::string>{"Untitled"}));
+}
+
+// Covers: app-framework R9: a destroyed controller leaves no handler on the
+// application: a reopen, an open and a quit make no window and run nothing of
+// it.
+void TestADestroyedControllerLeavesNoHandlersOnTheApplication() {
+  DocumentRig rig(Options());
+  rig.files.contents[kNotes] = "hello";
+  Expect(rig.controller.Start().has_value());
+  Expect(rig.Turns({{[&rig] { rig.DestroyController(); }, {}},
+                    {nullptr, {app::Reopen{}}},
+                    {nullptr, {app::Open{kNotes}}},
+                    {nullptr, {app::Quit{}}}}) == 0);
+
+  Expect(rig.WindowTitles() == (std::vector<std::string>{"Untitled"}));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -683,5 +740,8 @@ int main() {
   TestAQuitWhoseCommitFailsDoesNotGoOn();
   TestARefusedWindowClosesAndShowsNoMemory();
   TestAWindowTheDisplayEndsIsForgottenAndItsDocumentGoes();
+  TestADestroyedControllerClosesItsSaveWindowAndAnswersGoNowhere();
+  TestADestroyedControllerClosesItsOpenWindowAndAnswersGoNowhere();
+  TestADestroyedControllerLeavesNoHandlersOnTheApplication();
   return check_status();
 }

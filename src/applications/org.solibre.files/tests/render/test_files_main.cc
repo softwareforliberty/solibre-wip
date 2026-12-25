@@ -14,11 +14,13 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <variant>
 #include <vector>
 
 #include <solibre/file-chooser/listing.h>
+#include <solibre/undo/undo_stack.h>
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../../tests/support/cxx/scene_probes.h"
@@ -1174,6 +1176,34 @@ void TestAChangeAfterFilesIsGoneReachesNothingOfIt() {
   rig.RunWithNothingRejected();
 }
 
+// Covers: files-app R18: Files' step and its change handler are gone from the
+// application's stack with Files, so a change or an undo made after reaches
+// nothing of it.
+void TestTheApplicationsStackHoldsNothingOfFilesAfterItIsGone() {
+  Rig rig(
+      [](Rig &made) { made.folders.Set(kHome, {Folder("untitled folder")}); });
+  rig.Loop().Then([&rig] {
+    Focus(rig, 1);
+    Pick(rig, "New Folder");
+  });
+  Wait(rig, 1);
+  Wait(rig, 100);
+  Wait(rig, 100);
+  Wait(rig, 100);
+  Wait(rig, 100);
+  rig.Loop().Then([&rig] {
+    auto &stack = rig.joined.application.UndoStack();
+    Expect(stack.CanUndo());
+    rig.files.reset();
+    Expect(!stack.CanUndo());
+    // A change now would call Files' handler, an undo its step.
+    std::ignore = stack.Register(
+        "Other", [] { return solibre::undo::UndoResult::kChanged; });
+    std::ignore = stack.Undo();
+  });
+  rig.RunWithNothingRejected();
+}
+
 // Covers: files-app R29, desktop R53: a `reopen` that arrives after Files is
 // gone opens nothing and touches nothing of it.
 void TestAReopenAfterFilesIsGoneReachesNothingOfIt() {
@@ -1386,6 +1416,7 @@ int main() {
   TestAnotherClientsChangeReachesEveryWindowAndTheMenus();
   TestAChangeAfterFilesIsGoneReachesNothingOfIt();
   TestAReopenAfterFilesIsGoneReachesNothingOfIt();
+  TestTheApplicationsStackHoldsNothingOfFilesAfterItIsGone();
   TestRenamingAPinnedFolderMovesItsPinAndTheOtherWindow();
   TestTrashingAPinnedFolderUnpinsItAndSendsTheOtherWindowUp();
   TestNewFolderEmptiesTheFilterAndAnotherWindowShowsTheFolder();

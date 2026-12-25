@@ -343,13 +343,18 @@ class DocumentRig {
  public:
   explicit DocumentRig(DocumentOptions options = DocumentOptions())
       : choosers(harness.App()),
-        controller(
-            harness.App(), files, choosers,
+        held_(
+            std::in_place, harness.App(), files, choosers,
             [this] {
               return std::unique_ptr<Document>(
                   std::make_unique<FakeDocument>(harness.App(), log));
             },
-            std::move(options)) {}
+            std::move(options)),
+        controller(*held_) {}
+
+  /// Destroys the controller while the application goes on. `controller` must
+  /// not be used after it.
+  void DestroyController() { held_.reset(); }
 
   /// The id of the item `title` in the menu `menu`, as the worker was last
   /// sent it; 0 when there is none.
@@ -473,7 +478,12 @@ class DocumentRig {
   FakeFiles files;
   FakeChoosers choosers;
   DocumentLog log;
-  DocumentController controller;
+
+ private:
+  std::optional<DocumentController> held_;
+
+ public:
+  DocumentController &controller;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes,cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
