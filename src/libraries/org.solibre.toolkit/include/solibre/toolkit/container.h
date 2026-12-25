@@ -61,6 +61,15 @@ class SOLIBRE_TOOLKIT_EXPORT Container : public Widget {
   /// The radius of the container's corners: a role or token of the theme, or
   /// 0 to 1,000 units.
   [[nodiscard]] std::expected<void, Error> SetRadius(const Metric &radius);
+  /// Which corners take the radius (`SetRadius`): each on or off alone, a
+  /// corner that is off square, its fill and border included. All on until
+  /// set.
+  [[nodiscard]] std::expected<void, Error> SetCorners(const Corners &corners);
+  /// Which edges carry the border (`SetBorder`): each on or off alone; the
+  /// width of the others is unchanged. The border follows a rounded corner's
+  /// curve only when both edges that meet there are on; with one on, that
+  /// edge's line ends where the curve begins. All on until set.
+  [[nodiscard]] std::expected<void, Error> SetBorderEdges(const Edges &edges);
   /// Whether the container clips its children to its box.
   [[nodiscard]] std::expected<void, Error> SetClip(bool clip);
 

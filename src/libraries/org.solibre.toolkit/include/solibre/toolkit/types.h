@@ -101,6 +101,36 @@ struct Metric {
   bool operator==(const Metric &other) const = default;
 };
 
+/// Which of a container's four corners are rounded (toolkit-polish R53). The
+/// names are physical and never mirror. All on unless set.
+struct Corners {
+  /// Whether the top-left corner is rounded.
+  bool top_left = true;
+  /// Whether the top-right corner is rounded.
+  bool top_right = true;
+  /// Whether the bottom-right corner is rounded.
+  bool bottom_right = true;
+  /// Whether the bottom-left corner is rounded.
+  bool bottom_left = true;
+  /// Whether both are the same.
+  bool operator==(const Corners &other) const = default;
+};
+
+/// Which of a container's four edges carry its border (toolkit-polish R53).
+/// The names are physical and never mirror. All on unless set.
+struct Edges {
+  /// Whether the top edge carries the border.
+  bool top = true;
+  /// Whether the right edge carries the border.
+  bool right = true;
+  /// Whether the bottom edge carries the border.
+  bool bottom = true;
+  /// Whether the left edge carries the border.
+  bool left = true;
+  /// Whether both are the same.
+  bool operator==(const Edges &other) const = default;
+};
+
 /// How a widget lays its children out along its main axis.
 enum class Justify : std::uint8_t {
   /// At the start.

@@ -99,6 +99,32 @@ void TestTheLookAndLayoutSettersSendTheValuesOfTheInterface() {
   Expect(set.container.clip);
 }
 
+void TestEveryCornerAndEdgeIsOnUntilSet() {
+  // Covers: toolkit-polish R53
+  Harness harness;
+  (void)ContentOf<Column>(harness);
+
+  Expect(harness.Run() == 1);
+
+  const auto set = LastFor<app::SetBox>(harness.Platform(), 1);
+  Expect(set.container.radius_corners == 15);
+  Expect(set.container.border_edges == 15);
+}
+
+void TestCornersAndEdgesAreSentAsTheirBits() {
+  // Covers: toolkit-polish R53
+  Harness harness;
+  Column &column = ContentOf<Column>(harness);
+  Expect(column.SetCorners({false, true, false, false}).has_value());
+  Expect(column.SetBorderEdges({true, false, false, true}).has_value());
+
+  Expect(harness.Run() == 1);
+
+  const auto set = LastFor<app::SetBox>(harness.Platform(), 1);
+  Expect(set.container.radius_corners == 2);
+  Expect(set.container.border_edges == 9);
+}
+
 void TestPaddingCanDifferOnEachSide() {
   Harness harness;
   Row &row = ContentOf<Row>(harness);
@@ -305,6 +331,8 @@ void TestAChildTooDeepIsRefusedAndTheTreeBuiltOutsideAWindowIsTestedWhole() {
 int main() {
   TestEachContainerHasItsDirection();
   TestTheLookAndLayoutSettersSendTheValuesOfTheInterface();
+  TestEveryCornerAndEdgeIsOnUntilSet();
+  TestCornersAndEdgesAreSentAsTheirBits();
   TestPaddingCanDifferOnEachSide();
   TestALookValueOutsideItsRangeIsRefusedAndNothingChanges();
   TestChildrenAreAddedInOrderUnderTheirParent();

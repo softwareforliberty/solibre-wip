@@ -64,6 +64,14 @@ std::expected<void, Error> Container::SetRadius(const Metric &radius) {
   return detail::edit::SetRadius(Node().State(), radius);
 }
 
+std::expected<void, Error> Container::SetCorners(const Corners &corners) {
+  return detail::edit::SetCorners(Node().State(), corners);
+}
+
+std::expected<void, Error> Container::SetBorderEdges(const Edges &edges) {
+  return detail::edit::SetBorderEdges(Node().State(), edges);
+}
+
 std::expected<void, Error> Container::SetClip(bool clip) {
   return detail::edit::SetClip(Node().State(), clip);
 }

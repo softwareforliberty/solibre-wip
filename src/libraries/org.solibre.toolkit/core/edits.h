@@ -60,6 +60,10 @@ using Result = std::expected<void, Error>;
 [[nodiscard]] Result SetBorder(NodeState &node, std::string_view colour,
                                int width);
 [[nodiscard]] Result SetRadius(NodeState &node, const Metric &radius);
+/// Sets which corners take the radius (toolkit-polish R53).
+[[nodiscard]] Result SetCorners(NodeState &node, const Corners &corners);
+/// Sets which edges carry the border (toolkit-polish R53).
+[[nodiscard]] Result SetBorderEdges(NodeState &node, const Edges &edges);
 [[nodiscard]] Result SetClip(NodeState &node, bool clip);
 /// Hides a box and all in it, or shows it again (toolkit-parts R70).
 [[nodiscard]] Result SetHidden(NodeState &node, bool hidden);

@@ -18,6 +18,7 @@
 #include "ports.h"
 #include "protocol/app.h"
 #include "scene/rules.h"
+#include "sides.h"
 #include "values.h"
 #include "window_model.h"
 
@@ -237,6 +238,18 @@ Result SetRadius(NodeState &node, const Metric &radius) {
               [](Properties &record, const std::string &v) {
                 record.container.radius = v;
               });
+}
+
+Result SetCorners(NodeState &node, const Corners &corners) {
+  return node.Edit([&](Properties &record) {
+    record.container.radius_corners = CornerBits(corners);
+  });
+}
+
+Result SetBorderEdges(NodeState &node, const Edges &edges) {
+  return node.Edit([&](Properties &record) {
+    record.container.border_edges = EdgeBits(edges);
+  });
 }
 
 Result SetClip(NodeState &node, bool clip) {
