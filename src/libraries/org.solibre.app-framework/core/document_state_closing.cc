@@ -20,6 +20,25 @@ void Append(Effects &to, Effects from) {
   }
 }
 
+// The button an alert's Escape presses: its cancel, or its OK.
+AlertButton EscapeButton(AlertKind alert) {
+  switch (alert) {
+    case AlertKind::kReplace:
+    case AlertKind::kSaveChanges:
+      return AlertButton::kCancel;
+    case AlertKind::kChanged:
+      return AlertButton::kKeepAsIs;
+    case AlertKind::kNotAFile:
+    case AlertKind::kNoMemory:
+    case AlertKind::kUnreadable:
+    case AlertKind::kOpenFailed:
+    case AlertKind::kSaveFailed:
+    case AlertKind::kTooBig:
+      break;
+  }
+  return AlertButton::kOk;
+}
+
 }  // namespace
 
 Effects DocumentState::Close(DocId doc) {
@@ -92,6 +111,11 @@ Effects DocumentState::QuitNow() {
   const std::vector<ShownDialog> shown = dialogs_;
   for (const ShownDialog &dialog : shown) {
     effects.push_back(CloseDialog(dialog.id));
+    // R18: a quit closes a Changed alert as Keep As-Is.
+    if (dialog.kind == ShownDialog::Kind::kAlert &&
+        dialog.alert == AlertKind::kChanged) {
+      Append(effects, KeepAsIs(dialog.doc));
+    }
   }
   // Every window closed ends the saves that waited for them.
   after_save_.clear();
@@ -155,12 +179,30 @@ Effects DocumentState::Pressed(DialogId dialog, AlertButton button) {
     return {};
   }
   const DocId doc = shown->doc;
+  Effects effects = PressedAlert(dialog, button);
+  // R35: the Changed alert that waited behind this one shows now.
+  ReleaseChanged(doc, effects);
+  return effects;
+}
+
+Effects DocumentState::PressedAlert(DialogId dialog, AlertButton button) {
+  const ShownDialog *shown = FindDialog(dialog);
+  const DocId doc = shown->doc;
   const AlertKind alert = shown->alert;
   const std::string folder = shown->folder;
   const std::string name = shown->name;
   Effects effects{CloseDialog(dialog)};
   if (alert == AlertKind::kSaveChanges) {
     return Decided(doc, button, std::move(effects));
+  }
+  if (alert == AlertKind::kChanged) {
+    if (button == AlertButton::kReload) {
+      // R15: the edit settles first.
+      effects.push_back(BeginWait(doc, Wait::Action::kReload));
+    } else {
+      Append(effects, KeepAsIs(doc));
+    }
+    return effects;
   }
   OpenDocument *document = FindDocument(doc);
   if (alert != AlertKind::kReplace || document == nullptr) {
@@ -203,15 +245,16 @@ Effects DocumentState::Escaped(DialogId dialog) {
     return {};
   }
   if (shown->kind == ShownDialog::Kind::kAlert) {
-    const bool cancels = shown->alert == AlertKind::kReplace ||
-                         shown->alert == AlertKind::kSaveChanges;
-    return Pressed(dialog, cancels ? AlertButton::kCancel : AlertButton::kOk);
+    return Pressed(dialog, EscapeButton(shown->alert));
   }
   // A Save window closed any way ends the save that waits for it, and a quit.
-  if (std::erase(after_save_, shown->doc) > 0) {
+  const DocId doc = shown->doc;
+  if (std::erase(after_save_, doc) > 0) {
     quitting_ = false;
   }
-  return {CloseDialog(dialog)};
+  Effects effects{CloseDialog(dialog)};
+  ReleaseChanged(doc, effects);
+  return effects;
 }
 
 }  // namespace solibre::appframework::detail

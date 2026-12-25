@@ -515,14 +515,20 @@ headers and the entry headers the Boundary rules allow.
 - **Job:** R8 to R27, R33 to R35's decisions.
 - **Interface:**
   - `document_state` (+ `document_state_tracking.cc`): `OpenDocument` gains
-    `tracked`, `deleted`, `pending_changed`; events `Moved(doc, path)`,
+    `tracked`, `deleted`, `pending_changed`, `held`; events `Moved(doc, path)`,
     `Deleted(doc)`, `Changed(doc)`, `Located(doc, Location)` (a path, or no
-    name), `Reloaded(doc, ReloadOutcome)`; `Wait::Action::kReload`;
+    name), `Reloaded(doc, OpenResult)` (what the read of the file gave, as
+    an open's), `Accepted(doc)` (sets `held`), `Refused(doc, of_reload)`,
+    which decides R33's outcome: before `held` the window closes as now;
+    after it, No memory shows and the window stays, edited when `of_reload`
+    (the edge taking the reload's step back); `Wait::Action::kReload`;
     `AlertKind::kChanged` with `AlertButton::kKeepAsIs`, `kReload`; effects
     `kWatch`, `kFollow`, `kUnwatch`, `kLocate`, `kReload`, `kRecentAdd`,
     `kRecentMove`, `kRecentDrop`. Save, Save As and Close of a deleted
     document act as R11 says; R35's waiting alert is shown, dropped or
-    raised as the other dialogs end.
+    raised as the other dialogs end. `Effect` gains `changed_flags`
+    (edited, undoable), apart from `error`; the state sets edited, and the
+    edge sets undoable from the snapshot's reservation before showing.
   - `alert_texts`: Changed's four rows (R34's flags: edited, undoable).
   - `recent_documents` (new): R20 to R25's list: `Add`, `Move`, `Drop`,
     `Clear`, `KeepExisting(exists)`, `Titles()` (R22's names and 64-byte
@@ -654,8 +660,10 @@ Whichever merges second brings the other onto its model:
   alert or its wait (R35).
 - **Save** (R10): `Save`, or Save changes' Save on close or quit → `kSettle` → `Settled` → `kLocate` → `Path` →
   `Located` → `kWrite` at the current path, or R11's Save window, or R13's.
-- **Reload** (R15, R34): Changed → `kShowAlert{kChanged}` with the snapshot
-  reserved → Reload → `kSettle` → `kReload` → snapshot `Write` → `Read`
+- **Reload** (R15, R34, R35): Changed → `kShowAlert{kChanged}`, the edge
+  reserving the snapshot and setting undoable → Reload → `kSettle` →
+  `kLocate` → `Located` (no name: R11, no read) → `kReload`, a Changed since
+  the press dropped → snapshot `Write` → `Read`
   file → copy kept → `Document::Read` → `StandIns::Register("Reload")` →
   `SetClean` (which breaks typing runs) → `Reloaded`.
 - **Undo Reload:** the Edit item or Super+Z → `Document::Undo` → the
@@ -904,3 +912,4 @@ None.
 | 2026-12-25 | File watcher, Testing | A path only where `lstat` finds the watched identity, else the last path; non-regular files refused, and a non-regular rename-over is Deleted | spike-1 bug-reviewer 7, security-reviewer 4, 5 |
 | 2026-12-25 | File watcher, Testing | Each watch keeps its last path, modification time and size; `IN_Q_OVERFLOW` re-checks every watch | spike-1 bug-reviewer 12 |
 | 2026-12-25 | File watcher | A Moved whose link fails the `lstat` check reports nothing | spike-2 spec-reviewer 4; spike fix notes |
+| 2026-12-25 | Flows, App framework core | Reload locates first, and a Changed since its press is dropped at the read; `Reloaded` takes an open's result; `Accepted` and `Refused(doc, of_reload)` decide R33's outcome in the state | spike-1 bug-reviewer 9, 10, 14 |

@@ -1,10 +1,13 @@
 // How a document follows its file (file-tracking R8 to R13): watched, moved,
 // deleted and located before each save. Pure.
 #include <algorithm>
+#include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "document_state.h"
+#include "document_titles.h"
 
 namespace solibre::appframework::detail {
 
@@ -37,7 +40,21 @@ Effects DocumentState::Deleted(DocId doc) {
   if (document == nullptr || !document->tracked) {
     return {};
   }
-  Effects effects = UnwatchBeforeRemoval(doc);
+  Effects effects;
+  // R17: a Changed alert showing closes as Keep As-Is, which a deletion
+  // includes; R35: a waiting one is dropped, and a reload not yet read is.
+  if (const auto alert = ChangedAlertOf(doc)) {
+    effects.push_back(CloseDialog(*alert));
+  }
+  document->pending_changed = false;
+  std::erase_if(waits_, [doc](const Wait &each) {
+    return each.doc == doc && each.action == Wait::Action::kReload;
+  });
+  std::erase_if(locating_, [doc](const Wait &each) {
+    return each.doc == doc && each.action == Wait::Action::kReload;
+  });
+  const Effects unwatch = UnwatchBeforeRemoval(doc);
+  effects.insert(effects.end(), unwatch.begin(), unwatch.end());
   const std::string before = Title(doc);
   document->tracked = false;
   document->deleted = true;
@@ -51,6 +68,71 @@ Effects DocumentState::Deleted(DocId doc) {
   drop.path = document->path;
   effects.push_back(std::move(drop));
   return effects;
+}
+
+// R14, R17: the alert shows, edited or not, and shows once.
+Effects DocumentState::Changed(DocId doc) {
+  OpenDocument *document = FindDocument(doc);
+  if (document == nullptr || !document->tracked || ChangedAlertOf(doc) ||
+      ReloadStarting(doc)) {
+    return {};
+  }
+  if (std::ranges::find(reading_, doc) != reading_.end()) {
+    // The read may have missed it: show the alert once the read ends (R35).
+    document->pending_changed = true;
+    return {};
+  }
+  // R35: a save in progress drops it, since the file will then hold the
+  // document; another dialog of the document, or a wait, holds it back.
+  if (SaveInProgress(doc)) {
+    return {};
+  }
+  if (DocumentBusy(doc)) {
+    document->pending_changed = true;
+    return {};
+  }
+  Effect alert = ShowAlert(AlertKind::kChanged,
+                           NameOf(document->path, document->untitled), 0, doc);
+  alert.changed_flags = document->edited ? kChangedEdited : 0;
+  return {std::move(alert)};
+}
+
+bool DocumentState::SaveInProgress(DocId doc) const {
+  const auto saves = [doc](const Wait &each) {
+    return each.doc == doc && each.action == Wait::Action::kSave;
+  };
+  return std::ranges::any_of(
+             writes_, [doc](const Pending &each) { return each.doc == doc; }) ||
+         std::ranges::any_of(waits_, saves) ||
+         std::ranges::any_of(locating_, saves);
+}
+
+bool DocumentState::DocumentBusy(DocId doc) const {
+  return DialogOf(doc) || Waiting(doc) || quitting_ || quit_held_ ||
+         std::ranges::find(after_save_, doc) != after_save_.end() ||
+         std::ranges::any_of(
+             locating_, [doc](const Wait &each) { return each.doc == doc; });
+}
+
+Effects DocumentState::KeepAsIs(DocId doc) {
+  OpenDocument *document = FindDocument(doc);
+  if (document == nullptr || document->edited) {
+    return {};
+  }
+  document->edited = true;
+  return {Retitled(doc, Title(doc))};
+}
+
+std::optional<DialogId> DocumentState::ChangedAlertOf(DocId doc) const {
+  const auto found =
+      std::ranges::find_if(dialogs_, [doc](const ShownDialog &each) {
+        return each.doc == doc && each.kind == ShownDialog::Kind::kAlert &&
+               each.alert == AlertKind::kChanged;
+      });
+  if (found == dialogs_.end()) {
+    return std::nullopt;
+  }
+  return found->id;
 }
 
 // R10: ask where the file is, then go on with `action` once `Located` says.
@@ -80,10 +162,48 @@ Effects DocumentState::Located(DocId doc, const Location &where) {
   }
   const Wait::Action action = waiting->action;
   locating_.erase(waiting);
-  const Effects next =
-      action == Wait::Action::kSave ? SaveLocated(doc) : SaveAsLocated(doc);
+  const Effects next = LocatedThen(doc, action);
   effects.insert(effects.end(), next.begin(), next.end());
   return effects;
+}
+
+Effects DocumentState::LocatedThen(DocId doc, Wait::Action action) {
+  switch (action) {
+    case Wait::Action::kSave:
+      return SaveLocated(doc);
+    case Wait::Action::kReload:
+      return ReadFile(doc);
+    case Wait::Action::kSaveAs:
+    case Wait::Action::kClose:
+    case Wait::Action::kQuit:
+      break;
+  }
+  return SaveAsLocated(doc);
+}
+
+// R15: the file is read where it now is; a file with no name left reads
+// nothing (R10), the document being as R11 says.
+Effects DocumentState::ReadFile(DocId doc) {
+  const OpenDocument *document = Find(doc);
+  if (document == nullptr || !document->tracked) {
+    return {};
+  }
+  reading_.push_back(doc);
+  Effect read;
+  read.kind = Kind::kReload;
+  read.doc = doc;
+  read.path = document->path;
+  return {read};
+}
+
+// R35: a Changed that comes between a reload's press and its read is dropped,
+// the read taking what the file holds.
+bool DocumentState::ReloadStarting(DocId doc) const {
+  const auto reloads = [doc](const Wait &each) {
+    return each.doc == doc && each.action == Wait::Action::kReload;
+  };
+  return std::ranges::any_of(waits_, reloads) ||
+         std::ranges::any_of(locating_, reloads);
 }
 
 // R9: the document's path becomes `path`, its title the new name's, edited as

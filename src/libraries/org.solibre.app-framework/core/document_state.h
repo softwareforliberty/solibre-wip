@@ -48,6 +48,12 @@ struct OpenDocument {
   /// Whether the file was deleted from under the document (R11); the document
   /// stays edited until a save gives it a file.
   bool deleted = false;
+  /// Whether a Changed came while another alert or the Save window of the
+  /// document showed, and so waits (R35).
+  bool pending_changed = false;
+  /// Whether the window holds the content it was last given (R33): from
+  /// `Accepted`, after which a refusal never closes it.
+  bool held = false;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -145,6 +151,10 @@ struct Effect {
     /// Ask where `doc`'s file is now (R7, R10), then tell the state with
     /// `Located`.
     kLocate,
+    /// Reload `doc` from `path`, its file (R15): snapshot its content, read
+    /// the file as an open does and give the bytes to the document's `Read`;
+    /// then tell the state with `Reloaded`.
+    kReload,
     /// Put `path`, the document's file, first in the recent documents (R20).
     kRecentAdd,
     /// The recent entry `previous` takes the path `path` (R21).
@@ -227,10 +237,30 @@ class DocumentState {
   /// edited and untracked, its recent entry goes, and its Save acts as Save
   /// As. An untracked document ignores it.
   [[nodiscard]] Effects Deleted(DocId doc);
+  /// The watch reported `doc`'s file changed by another process (R14): the
+  /// Changed alert shows, whether `doc` is edited or not; nothing reloads
+  /// until its Reload is pressed. While another alert or the Save window of
+  /// `doc` shows, it waits, once however many came (R35). An untracked
+  /// document ignores it.
+  [[nodiscard]] Effects Changed(DocId doc);
+  /// How a `kReload` of `doc` ended (R15): the file's identity the read took,
+  /// or why not, as an open's. On success `doc` is not edited and its watch
+  /// follows the file; otherwise it stays edited and the alert that failure
+  /// shows on an open shows.
+  [[nodiscard]] Effects Reloaded(DocId doc, const OpenResult &result);
+  /// The window of `doc` holds the content it was last given (R33): from now
+  /// on a refusal never closes it.
+  void Accepted(DocId doc);
+  /// The window of `doc` refused the content it was given after `Read`
+  /// returned (R33, R40): before `Accepted` the window closes; after it, No
+  /// memory shows and the window stays, `doc` edited when `of_reload` says the
+  /// refusal is the reload's, whose step the edge then takes back (R15).
+  [[nodiscard]] Effects Refused(DocId doc, bool of_reload);
   /// Where `doc`'s file is (`kLocate`, R10): taken as a move or a deletion
   /// when it differs, then what waited for the answer goes on, a Save writing
-  /// to the file's current path. An answer nothing waits for, such as one
-  /// asked before the recent documents are written, only follows the file.
+  /// to the file's current path and a Reload reading it (R15). An answer
+  /// nothing waits for, such as one asked before the recent documents are
+  /// written, only follows the file.
   [[nodiscard]] Effects Located(DocId doc, const Location &where);
 
   /// File ▸ Save for `doc` (R24): settles it, then writes its file, or on an
@@ -334,12 +364,41 @@ class DocumentState {
 
   // What a document waits on the settle for.
   struct Wait {
-    enum class Action : std::uint8_t { kSave, kSaveAs, kClose, kQuit };
+    enum class Action : std::uint8_t { kSave, kSaveAs, kClose, kQuit, kReload };
 
     DocId doc = 0;
     Action action = Action::kSave;
   };
 
+  /// R16: `doc` keeps its content, which now differs from the file: edited.
+  Effects KeepAsIs(DocId doc);
+  /// R15: the read of `doc`'s file, its path now known; none when the file
+  /// has no name left.
+  Effects ReadFile(DocId doc);
+  /// Whether a reload of `doc` is between its press and the start of its read
+  /// (R35).
+  [[nodiscard]] bool ReloadStarting(DocId doc) const;
+  /// What the press of `button` on the alert `dialog`, which is shown, asks
+  /// for.
+  Effects PressedAlert(DialogId dialog, AlertButton button);
+  /// Whether a save of `doc` is settling, locating or writing (R35).
+  [[nodiscard]] bool SaveInProgress(DocId doc) const;
+  /// Whether `doc` has a dialog shown or a step under way that a Changed
+  /// alert waits behind (R35).
+  [[nodiscard]] bool DocumentBusy(DocId doc) const;
+  /// Shows the Changed alert that waited (R35), once nothing of `doc`'s own
+  /// is left to wait for.
+  void ReleaseChanged(DocId doc, Effects &effects);
+  /// The alert that a read of `name` ending in `result`, which isn't a file's
+  /// identity, shows on an open.
+  Effect ShowOpenFailure(const OpenResult &result, const std::string &name,
+                         DocId doc);
+  /// The Changed alert `doc` shows, if one.
+  [[nodiscard]] std::optional<DialogId> ChangedAlertOf(DocId doc) const;
+  /// What goes on once `doc`'s edit settled for `action`.
+  Effects SettledDone(DocId doc, Wait::Action action);
+  /// What goes on once `doc`'s file was located for `action`.
+  Effects LocatedThen(DocId doc, Wait::Action action);
   /// Starts `doc`'s save: asking where its file is first when it has a watch
   /// (R10).
   Effects SaveNow(DocId doc);
@@ -410,6 +469,9 @@ class DocumentState {
   std::vector<Wait> waits_;
   // The documents waiting on where their file is, and for what.
   std::vector<Wait> locating_;
+  // The documents whose file a reload is reading (`kReload` given, `Reloaded`
+  // not yet).
+  std::vector<DocId> reading_;
   // Whether a quit was asked during a wait, which starts when the waits end,
   // and whether one of the quit's own waits ended in false.
   bool quit_held_ = false;

@@ -112,12 +112,16 @@ Effects DocumentState::ReadDone(const std::string &path,
     effect.name = Title(document.id);
     return {effect, WatchOf(document), RecentAddOf(document)};
   }
-  const std::string name = NameOf(path, 1);
+  return {ShowOpenFailure(result, NameOf(path, 1), 0)};
+}
+
+// `result` is a failure or a refusal, not a file's identity.
+Effect DocumentState::ShowOpenFailure(const OpenResult &result,
+                                      const std::string &name, DocId doc) {
   if (const auto *failure = std::get_if<ReadFailure>(&result)) {
-    return {ShowAlert(AlertOf(*failure), name, failure->error)};
+    return ShowAlert(AlertOf(*failure), name, failure->error, doc);
   }
-  const Refusal refusal = std::get<Refusal>(result);
-  return {ShowAlert(AlertOfRefusal(refusal), name, 0)};
+  return ShowAlert(AlertOfRefusal(std::get<Refusal>(result)), name, 0, doc);
 }
 
 Effects DocumentState::ContentRefused(DocId doc) {

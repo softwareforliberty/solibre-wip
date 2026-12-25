@@ -32,7 +32,8 @@ Effect DocumentState::BeginWait(DocId doc, Wait::Action action) {
 
 bool DocumentState::Waiting(DocId doc) const {
   return std::ranges::any_of(
-      waits_, [doc](const Wait &each) { return each.doc == doc; });
+             waits_, [doc](const Wait &each) { return each.doc == doc; }) ||
+         std::ranges::find(reading_, doc) != reading_.end();
 }
 
 Effects DocumentState::Settled(DocId doc, bool done) {
@@ -48,25 +49,33 @@ Effects DocumentState::Settled(DocId doc, bool done) {
   if (action == Action::kQuit) {
     quit_dropped_ = quit_dropped_ || !done;
     effects = EndedQuitWait();
+  } else if (!done && action == Action::kReload) {
+    // R15: a reload whose edit won't settle is as after Keep As-Is.
+    effects = KeepAsIs(doc);
   } else if (done) {
-    switch (action) {
-      case Action::kSave:
-        effects = SaveNow(doc);
-        break;
-      case Action::kSaveAs:
-        effects = SaveAsNow(doc);
-        break;
-      case Action::kClose:
-        effects = CloseNow(doc);
-        break;
-      case Action::kQuit:
-        break;
-    }
+    effects = SettledDone(doc, action);
   }
+  ReleaseChanged(doc, effects);
   for (Effect &effect : ReleaseHeldQuit()) {
     effects.push_back(std::move(effect));
   }
   return effects;
+}
+
+Effects DocumentState::SettledDone(DocId doc, Wait::Action action) {
+  switch (action) {
+    case Wait::Action::kSave:
+      return SaveNow(doc);
+    case Wait::Action::kSaveAs:
+      return SaveAsNow(doc);
+    case Wait::Action::kClose:
+      return CloseNow(doc);
+    case Wait::Action::kReload:
+      return Locate(doc, Wait::Action::kReload);
+    case Wait::Action::kQuit:
+      break;
+  }
+  return {};
 }
 
 Effects DocumentState::ReleaseHeldQuit() {

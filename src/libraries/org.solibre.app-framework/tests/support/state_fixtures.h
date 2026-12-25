@@ -62,6 +62,22 @@ inline DocId OpenFile(DocumentState &state, const std::string &path,
   return shown.empty() ? 0 : shown.front().doc;
 }
 
+/// Opens `path` as `OpenFile` does, and has its watch made (R8).
+inline DocId OpenTracked(DocumentState &state, const std::string &path,
+                         std::uint64_t inode) {
+  const DocId doc = OpenFile(state, path, inode);
+  state.Tracked(doc, true);
+  return doc;
+}
+
+/// Tells the state `doc`'s file changed, which must show the Changed alert
+/// alone, and gives its dialog.
+inline DialogId ShownChanged(DocumentState &state, DocId doc) {
+  const Effects shown = state.Changed(doc);
+  ExpectKinds(shown, {Kind::kShowAlert});
+  return shown.empty() ? 0 : shown.front().dialog;
+}
+
 }  // namespace solibre::appframework::detail::testing
 
 #endif  // TESTS_ORG_SOLIBRE_APP_FRAMEWORK_SUPPORT_STATE_FIXTURES_H_

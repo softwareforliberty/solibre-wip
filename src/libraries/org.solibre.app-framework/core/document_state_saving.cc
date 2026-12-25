@@ -138,6 +138,8 @@ Effects DocumentState::Written(DocId doc,
   document->file = *result;
   document->edited = false;
   document->deleted = false;
+  // R35: the file now holds the document, so a waiting Changed is dropped.
+  document->pending_changed = false;
   const std::string after = Title(doc);
   Effects effects;
   if (before != after) {

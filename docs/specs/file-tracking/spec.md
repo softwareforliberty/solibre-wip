@@ -240,7 +240,8 @@ libraries' headers and docs.
   follows, once however many Changed came. A save of the document that
   succeeds meanwhile, or one in progress as Changed comes, drops the
   waiting alert (the file then holds the document); Deleted drops it and
-  acts as R11.
+  acts as R11. A Changed that comes after Reload's press but before its
+  read starts is dropped, that read taking the new bytes (R17).
 - **R16:** Keep As-Is closes the alert; the document becomes edited and
   keeps its content, and its next Save writes it over the file without
   asking.
@@ -745,3 +746,4 @@ None.
 | 2026-12-25 | R7, Assumptions | A path is given only where the watched file is found; with only another hard link left, the last path given | spike-1 bug-reviewer 7, security-reviewer 4: the system's link reads `… (deleted)` |
 | 2026-12-25 | R7 | The last path is given whenever the watched file can't be found at the system's path; such a Moved isn't reported | spike-2 spec-reviewer 4: the spike drops it, the spec covered only the hard link case |
 | 2026-12-25 | R10 | The path is asked before Save changes' Save and before each Reload's read too | spike-1 bug-reviewer 9, 10 |
+| 2026-12-25 | R35 | A Changed between Reload's press and its read is dropped | spike-1 bug-reviewer 14 |
