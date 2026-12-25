@@ -394,6 +394,14 @@ std::optional<std::string> Application::BundleFolder() const {
   return impl_->environment.bundle;
 }
 
+std::optional<std::string> Application::AppId() const {
+  const std::string &id = impl_->environment.about.id;
+  if (id.empty()) {
+    return std::nullopt;
+  }
+  return id;
+}
+
 bool Application::StartedToOpen() const { return impl_->environment.opening; }
 
 void Application::OnEnvironment(

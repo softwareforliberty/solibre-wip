@@ -93,6 +93,10 @@ class SOLIBRE_TOOLKIT_EXPORT Application {
   /// The path of the bundle folder whose start made the connection, from the
   /// latest `environment`; none when none did.
   [[nodiscard]] std::optional<std::string> BundleFolder() const;
+  /// The app's id, such as `org.solibre.text-editor`: the `id` the latest
+  /// `environment` gives from its manifest (ADR 0023); none when none did, or
+  /// when it has no id.
+  [[nodiscard]] std::optional<std::string> AppId() const;
   /// Whether the app was started to open a document: the latest
   /// `environment`'s `opening` (text-editor R14), which is true when an `open`
   /// waits for the start.

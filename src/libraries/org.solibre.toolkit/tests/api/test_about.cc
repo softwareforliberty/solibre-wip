@@ -9,6 +9,7 @@
 // asks)
 #include <algorithm>
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -202,7 +203,31 @@ void TestShowAboutBeforeConnectIsNotConnected() {
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
 
+// Covers: file-tracking R19 (the app's id, which names its recent documents
+// and its pinned-places consumer, from the latest `environment`)
+void TestTheApplicationKnowsItsIdFromTheLatestEnvironment() {
+  Harness harness;
+  Expect(!harness.App().AppId().has_value());
+
+  Expect(harness.Run({Messages(DemoEnvironment())}) == 1);
+
+  Expect(harness.App().AppId() ==
+         std::optional<std::string>("org.solibre.demo"));
+}
+
+void TestAnEnvironmentWithNoIdLeavesNone() {
+  Harness harness;
+  app::Environment environment = DemoEnvironment();
+  environment.about.id.clear();
+
+  Expect(harness.Run({Messages(environment)}) == 1);
+
+  Expect(!harness.App().AppId().has_value());
+}
+
 int main() {
+  TestTheApplicationKnowsItsIdFromTheLatestEnvironment();
+  TestAnEnvironmentWithNoIdLeavesNone();
   TestAnAboutShowsTheWindowWithItsTitleSizeAndButtons();
   TestTheWindowHoldsTheNameTheLinesAndLinks();
   TestOnAboutRunsInPlaceOfTheWindow();
