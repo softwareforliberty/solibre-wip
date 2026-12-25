@@ -862,8 +862,8 @@ void TestAStalledAppHoldsAtMostTheCapOfCarets() {
   full.GiveRoomAndWrite();
   const Log &log = full.output.Log();
   Expect(log.size() == cap);
-  Expect(log.front() == "app area-caret 1 1 1:1 sel 0 of 1");
-  Expect(log.back() == "app area-caret 257 0 1:1 sel 0 of 1");
+  Expect(!log.empty() && log.front() == "app area-caret 1 1 1:1 sel 0 of 1");
+  Expect(!log.empty() && log.back() == "app area-caret 257 0 1:1 sel 0 of 1");
 }
 
 }  // namespace

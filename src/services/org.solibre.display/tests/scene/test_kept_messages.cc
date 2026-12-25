@@ -27,6 +27,14 @@ using scene::KeptMessages;
 using scene::MessageKind;
 using solibre::testing::Expect;
 
+/// The place-th kept message, or a plain one past the end, so a test whose
+/// code is wrong fails on its assertion instead of aborting.
+const KeptMessage &Nth(const std::vector<KeptMessage> &taken,
+                       std::size_t place) {
+  static const KeptMessage kNone{MessageKind::kAbout, 4242};
+  return place < taken.size() ? taken.at(place) : kNone;
+}
+
 void TestNothingIsKeptAtFirst() {
   KeptMessages kept;
   Expect(kept.Take().empty());
@@ -248,12 +256,12 @@ void TestACaretReplacesTheOneKeptForItsAreaAndGoesLast() {
   Expect(freed == std::vector<std::size_t>{1});
   const std::vector<KeptMessage> taken = kept.Take();
   Expect(taken.size() == 4);
-  Expect(taken.at(0).kind == MessageKind::kQuit);
-  Expect(taken.at(1).kind == MessageKind::kPicked);
-  Expect(taken.at(2).caret.node == 6U);
-  Expect(taken.at(3).kind == MessageKind::kAreaCaret);
-  Expect(taken.at(3).window == 1U);
-  Expect((taken.at(3).caret == KeptCaret{5, 2, 3, 4, 9}));
+  Expect(Nth(taken, 0).kind == MessageKind::kQuit);
+  Expect(Nth(taken, 1).kind == MessageKind::kPicked);
+  Expect(Nth(taken, 2).caret.node == 6U);
+  Expect(Nth(taken, 3).kind == MessageKind::kAreaCaret);
+  Expect(Nth(taken, 3).window == 1U);
+  Expect((Nth(taken, 3).caret == KeptCaret{5, 2, 3, 4, 9}));
 }
 
 // Covers: toolkit-polish R44
@@ -275,8 +283,8 @@ void TestDroppingAWindowsCaretsKeepsTheOthers() {
   Expect(kept.DropCarets(1).empty());
   const std::vector<KeptMessage> taken = kept.Take();
   Expect(taken.size() == 2);
-  Expect(taken.at(0).kind == MessageKind::kQuit);
-  Expect(taken.at(1).window == 2U);
+  Expect(Nth(taken, 0).kind == MessageKind::kQuit);
+  Expect(Nth(taken, 1).window == 2U);
 }
 
 // Covers: toolkit-polish R44: an area's caret goes when its node is removed.
@@ -289,7 +297,7 @@ void TestDroppingOneAreasCaretKeepsTheOthers() {
   Expect(kept.DropCaret(2, 6).empty());
   const std::vector<KeptMessage> taken = kept.Take();
   Expect(taken.size() == 1);
-  Expect(taken.at(0).caret.node == 6U);
+  Expect(Nth(taken, 0).caret.node == 6U);
 }
 
 // Covers: toolkit-polish R44: at most `kMaxKeptCarets`, the oldest dropped.
@@ -309,9 +317,9 @@ void TestMoreAreasThanTheCapKeepExactlyTheCapAndDropTheOldest() {
   Expect(freed == std::vector<std::size_t>{0});
   const std::vector<KeptMessage> taken = kept.Take();
   Expect(taken.size() == cap + 1);
-  Expect(taken.at(0).window == 0U && taken.at(0).caret.node == 1U);
-  Expect(taken.at(cap - 1).kind == MessageKind::kQuit);
-  Expect(taken.at(cap).window == 1000U);
+  Expect(Nth(taken, 0).window == 0U && Nth(taken, 0).caret.node == 1U);
+  Expect(Nth(taken, cap - 1).kind == MessageKind::kQuit);
+  Expect(Nth(taken, cap).window == 1000U);
 }
 
 }  // namespace
