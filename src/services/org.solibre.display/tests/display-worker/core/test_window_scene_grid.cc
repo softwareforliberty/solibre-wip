@@ -3,6 +3,7 @@
 // A window with a grid: its keys, presses and scrolling answered by the
 // worker with no app reading, the events it tells the app, the edit field
 // kept over its cell while the app hangs, and the cells it draws.
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -18,7 +19,9 @@
 #include "core/scene_tree.h"
 #include "core/text_layout.h"
 #include "core/window_scene.h"
+#include "drawing/colour.h"
 #include "drawing/geometry.h"
+#include "drawing/roles.h"
 #include "drawing/theme.h"
 #include "placed.h"
 #include "protocol/app.h"
@@ -30,17 +33,21 @@
 namespace {
 
 // jscpd:ignore-start (each file names the symbols it uses)
+using solibre::display::Colour;
+using solibre::display::ColourRole;
 using solibre::display::CommitResult;
 using solibre::display::GridAnswer;
 using solibre::display::SceneTrees;
 using solibre::display::Styling;
 using solibre::display::TextLayouter;
 using solibre::display::Theme;
+using solibre::display::Variant;
 using solibre::display::WindowScene;
 using solibre::display::testing::Added;
 using solibre::display::testing::FakeShaper;
 using solibre::display::testing::Placed;
 using solibre::display::testing::RuleUnicode;
+using solibre::display::testing::SampleColour;
 using solibre::display::testing::SampleTheme;
 using solibre::testing::Expect;
 namespace app = solibre::display::protocol::app;
@@ -85,13 +92,37 @@ class Rig {
     Expect(trees_.Apply(field).has_value());
   }
 
-  void Grid(std::uint32_t rows, std::uint32_t columns) {
+  void Grid(std::uint32_t rows, std::uint32_t columns,
+            bool selection_focus = false) {
     auto grid = Placed<app::SetGrid>(kGrid, 0, 40, 300, 200);
     grid.rows = rows;
     grid.columns = columns;
     grid.item.enabled = true;
+    grid.item.selection_focus = selection_focus;
     grid.bar = kBar;
     Expect(trees_.Apply(grid).has_value());
+  }
+
+  // The grid as the app sends it with the sizes and selection-focus, applied
+  // and shown, then focused by a press on a cell.
+  void ShowGrid(std::uint32_t rows, std::uint32_t columns,
+                bool selection_focus) {
+    Grid(rows, columns, selection_focus);
+    Commit();
+    Click(48 + 100 + 10, 40 + 24 + 5);
+  }
+
+  void WindowFocus(bool focused) {
+    scene_->OnFocus(focused, kNow);
+    Settle(kNow);
+  }
+
+  // Whether any part of the grid is filled with the sample theme's colour.
+  [[nodiscard]] bool Draws(ColourRole role) const {
+    const Colour wanted = SampleColour(role, Variant::kLight);
+    const auto &parts = Node(kGrid).grid_parts;
+    return std::ranges::any_of(
+        parts, [&](const auto &part) { return part.fill == wanted; });
   }
 
   // The app's cells, committed, answered and shown.
@@ -426,6 +457,39 @@ void TestAHeaderPressSelectsNothingAndAShrinkMovesTheSelection() {
   Expect(events.size() == 1 && events.at(0).row == 3);
 }
 
+// Covers: toolkit-polish R21, R24: a focused grid that asks for its selection
+// as its focus indicator draws no ring, and its outline is the active one.
+void TestAFocusedGridWithSelectionFocusDrawsNoRingAndTheActiveOutline() {
+  Rig rig;
+  rig.ShowGrid(100, 30, true);
+  Expect(rig.Node(kGrid).ring.Empty());
+  Expect(rig.Draws(ColourRole::kGridSelection));
+  Expect(!rig.Draws(ColourRole::kGridSelectionInactive));
+}
+
+// Covers: toolkit-polish R22: a grid without focus draws its selected cell's
+// outline in the inactive role, and the active one again with focus.
+void TestAGridWithoutFocusDrawsTheInactiveOutline() {
+  Rig rig;
+  rig.ShowGrid(100, 30, true);
+  rig.WindowFocus(false);
+  Expect(rig.Draws(ColourRole::kGridSelectionInactive));
+  Expect(!rig.Draws(ColourRole::kGridSelection));
+  rig.WindowFocus(true);
+  Expect(rig.Draws(ColourRole::kGridSelection));
+  Expect(!rig.Draws(ColourRole::kGridSelectionInactive));
+}
+
+// Covers: toolkit-polish R23: a focused grid with no rows, as a client can
+// send one, draws the focus ring.
+void TestAFocusedGridWithNoRowsDrawsTheRing() {
+  Rig rig;
+  rig.ShowGrid(0, 30, true);
+  Expect(!rig.Node(kGrid).ring.Empty());
+  rig.ShowGrid(100, 0, true);
+  Expect(!rig.Node(kGrid).ring.Empty());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -442,5 +506,8 @@ int main() {
   TestTheAppsSelectMovesWhatItHasSeen();
   TestPressesSelectAndStartEdits();
   TestAHeaderPressSelectsNothingAndAShrinkMovesTheSelection();
+  TestAFocusedGridWithSelectionFocusDrawsNoRingAndTheActiveOutline();
+  TestAGridWithoutFocusDrawsTheInactiveOutline();
+  TestAFocusedGridWithNoRowsDrawsTheRing();
   return check_status();
 }

@@ -152,6 +152,7 @@ Properties TextAreaLook() {
 
 Properties GridLook() {
   Properties properties = WithRole("grid");
+  properties.item.selection_focus = true;
   properties.rows = 1;
   properties.columns = 1;
   return properties;

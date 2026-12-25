@@ -82,6 +82,17 @@ void TestAGridIsOneByOneWithItsDefaultLookAndRole() {
   Expect(sheet.grid.Selected() == Cell{0, 0});
 }
 
+// Covers: toolkit-polish R21, R24: a grid asks the display to use its inner
+// selection as its focus indicator.
+void TestAGridAsksForItsSelectionAsItsFocusIndicator() {
+  Sheet sheet;
+
+  Expect(sheet.harness.Run() == 1);
+
+  const auto set = LastFor<app::SetGrid>(sheet.harness.Platform(), kGrid);
+  Expect(set.item.selection_focus);
+}
+
 void TestTheSizeIsOneToAMillionRowsAndOneTo1024Columns() {
   Sheet sheet;
   Expect(Is(sheet.grid.SetSize(0, 1), Error::kOutOfRange));
@@ -509,6 +520,7 @@ void TestAGridThatIsRemovedLetsAnotherBePlaced() {
 
 int main() {
   TestAGridIsOneByOneWithItsDefaultLookAndRole();
+  TestAGridAsksForItsSelectionAsItsFocusIndicator();
   TestTheSizeIsOneToAMillionRowsAndOneTo1024Columns();
   TestASmallerSizeDropsTheCellsPastItAndMovesTheSelection();
   TestSetCellRefusesWhatTheWorkerWouldReject();

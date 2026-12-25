@@ -216,9 +216,23 @@ class Resolver {
 
  private:
   // Whether the node draws the focus ring: it is focused, and the ring
-  // setting (R55), the node's own, is on. The setting changes only the ring.
+  // setting (R55), the node's own, is on, and it doesn't show its inner
+  // selection as its focus indicator (R21, R24). The setting changes only the
+  // ring.
   [[nodiscard]] bool HasRing(const Node &node, const ResolvedNode &out) const {
-    return look_.states.focus && Focusable(out) && node.item.focus_ring;
+    return look_.states.focus && Focusable(out) && node.item.focus_ring &&
+           !InnerSelectionFocus(node);
+  }
+
+  // Whether the node shows its inner selection as its focus indicator, so it
+  // has no ring (toolkit-polish R21, R23, R24): the node asks for it, and has
+  // a selection to show, which a grid does when it has a cell.
+  [[nodiscard]] static bool InnerSelectionFocus(const Node &node) {
+    if (!node.item.selection_focus) {
+      return false;
+    }
+    const auto *grid = std::get_if<GridProps>(&node.props);
+    return grid == nullptr || (grid->rows > 0 && grid->columns > 0);
   }
 
   // The look of a node: a control's own; a text disabled through its
@@ -476,13 +490,15 @@ class Resolver {
       return WithOpacity(ResolveColour(role, states, theme, inputs_->variant),
                          out.opacity);
     };
-    const GridColours colours{colour("grid.fill"),
-                              colour("grid.line"),
-                              colour("grid.header.fill"),
-                              colour("grid.header.text"),
-                              colour("grid.header.selected"),
-                              colour("grid.selection"),
-                              colour("text.body")};
+    const GridColours colours{
+        colour("grid.fill"),
+        colour("grid.line"),
+        colour("grid.header.fill"),
+        colour("grid.header.text"),
+        colour("grid.header.selected"),
+        colour(look_.states.focus ? "grid.selection"
+                                  : "grid.selection.inactive"),
+        colour("text.body")};
     GridCanvas canvas;
     canvas.origin = {out.box.x, out.box.y};
     canvas.scale = scale_;
