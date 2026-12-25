@@ -1,5 +1,7 @@
 # 24. The core stacks windows in layers, with owned windows above their owner
 
+Status: amended by 0039
+
 Dialogs fell behind their window, and panel windows must float above
 every normal window while their app is focused and vanish when it isn't
 (toolkit-parts R11 to R13). The display core's `WindowStack` gives a

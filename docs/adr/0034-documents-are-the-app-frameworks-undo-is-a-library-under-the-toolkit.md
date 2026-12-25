@@ -1,5 +1,7 @@
 # 34. Documents are the app framework's; undo is a library under the toolkit
 
+Status: amended by 0038
+
 Supersedes 0022 and 0025.
 
 The toolkit is the widget layer (`docs/architecture/gui.md`), and files

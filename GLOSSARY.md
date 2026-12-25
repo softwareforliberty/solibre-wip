@@ -160,15 +160,15 @@ service keeps.
 _Avoid:_ settings folder, cache, app data
 
 **Text area:**
-A multi-line editable text in a window, which the scene worker lays out,
-scrolls and edits without the app, telling the app each change; its undo
-steps are the app's. The toolkit's `TextArea`.
+A multi-line editable text in a window, which the toolkit edits in the
+app, holding its text, caret, selection and undo steps, and the scene
+worker draws and scrolls. The toolkit's `TextArea`.
 _Avoid:_ text view, text box, multi-line field
 
 **Switch:**
 An on/off control in a window, which the scene worker draws, animates and
-flips at once on a click, telling the app, as it does a field's edits;
-what a flip does waits for the app. The toolkit's `Switch`. For a setting
+flips at once on a click, telling the app; what a flip does waits for
+the app. The toolkit's `Switch`. For a setting
 that applies at once; a checkbox is for options that apply together.
 _Avoid:_ toggle
 
@@ -353,16 +353,16 @@ _Avoid:_ command, action (an item is a menu's)
 
 **Typing step:**
 An undo step, named `Typing`, holding one run of a field's or text area's
-edits, which the toolkit registers in an undo stack in the app from the
-edits the scene worker reports, and undoes and redoes by sending the
-worker the reverse or the edit; the worker keeps no undo steps. A text
-field's drop from the stack when it loses keyboard focus.
+edits, which the toolkit registers in an undo stack as it applies the
+keys in the app, and undoes and redoes there; the scene worker keeps no
+undo steps. A text field's drop from the stack when it loses keyboard
+focus.
 _Avoid:_ text undo
 
 **Stand-in step:**
-An undo step standing in an undo stack for a step of a history kept
-outside it, a step of its own that its owner can drop by its key. The
-undo library's `StandIns`.
+A keyed undo step of its own, never grouped with others, that its owner
+can drop, or put back across the stack, by its key: the toolkit's Typing
+steps and the app framework's Reload step. The undo library's `StandIns`.
 _Avoid:_ external step, proxy step
 
 **Memory port:**
@@ -397,10 +397,11 @@ _Avoid:_ spreadsheet app, workbook
 
 **Grid:**
 A two-dimensional, scrolling grid of cells with column and row headers in
-a window, which the scene worker draws and scrolls and whose one selected
-cell it moves without the app, drawing only the cells it shows; the
-toolkit's `Grid`. It shows the text the app gives each cell, and text
-typed on a cell until the app takes it, and holds no values of its own.
+a window, whose one selected cell and pending edit the toolkit holds and
+moves in the app, and which the scene worker draws and scrolls, drawing
+only the cells it shows; the toolkit's `Grid`. It shows the text the app
+gives each cell, and the text typed on a cell, and holds no values of its
+own.
 _Avoid:_ table, table view, data grid
 
 **Sheet:**
@@ -474,6 +475,12 @@ left of its title, which the app sets and clears; picking it never changes
 the mark by itself. Every item of a menu holding one keeps room for the
 mark, so titles never move.
 _Avoid:_ toggle item, check menu item, checkbox (a Checkbox is a window's control)
+
+**Submenu:**
+A menu of items and separators opened from an item of a menu bar's menu,
+its submenu item, such as Open Recent; one level only, and never from a
+pop-up menu.
+_Avoid:_ cascade menu, flyout, child menu
 
 **Shortcut:**
 A key combination with Super (the Command key on a Mac keyboard, the

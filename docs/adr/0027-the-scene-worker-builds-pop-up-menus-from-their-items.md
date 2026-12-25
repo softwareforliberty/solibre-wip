@@ -1,5 +1,7 @@
 # 27. The scene worker builds pop-up menus from their items
 
+Status: amended by 0039
+
 A pop-up menu's hover and closing must work while its app hangs
 (toolkit-parts R25), and the desktop's menus must keep their look. So an
 app sends a menu's items, not widgets, and the scene worker builds its
