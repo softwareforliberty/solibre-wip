@@ -183,6 +183,9 @@ struct ResolvedNode {
   /// The control a linked text names while both are enabled in the window, or
   /// -1 (toolkit-polish R16, R17).
   std::int64_t label_for = -1;
+  /// The overlaid node (toolkit-polish R27) the node is or lies in, the
+  /// nearest, or -1.
+  std::int64_t overlay_root = -1;
   /// Whether a button, field or switch is enabled (any other node is).
   bool enabled = true;
   /// Whether a field may take its window's first focus (files-app R42).

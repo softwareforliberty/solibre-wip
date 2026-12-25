@@ -283,6 +283,7 @@ class Resolver {
     out.id = entry.id;
     out.kind = node.kind;
     out.parent = entry.parent;
+    out.overlay_root = OverlayRootOf(entry, node, frame);
     const ScrollShown scroll =
         Scrolls(node) ? ScrollOf(entry.id) : ScrollShown{};
     Place(entry, node, scroll, frame, out);
@@ -301,6 +302,16 @@ class Resolver {
       ResolveScrollParts(entry.id, scroll, out);
     }
     ResolveContent(node, entry.id, scroll, out);
+  }
+
+  // The overlaid node the node is or lies in, the nearest (R27).
+  [[nodiscard]] static std::int64_t OverlayRootOf(const Placement &entry,
+                                                  const Node &node,
+                                                  const ResolvedFrame &frame) {
+    if (node.item.overlay != protocol::app::Overlay::kNone) {
+      return static_cast<std::int64_t>(entry.id);
+    }
+    return entry.id == 0 ? -1 : frame.nodes.at(entry.parent).overlay_root;
   }
 
   // The nearest box above that names a Tab stop is the node's, and a box that

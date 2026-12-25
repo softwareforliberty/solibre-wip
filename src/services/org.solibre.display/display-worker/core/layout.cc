@@ -26,6 +26,7 @@ using protocol::app::AlignSelf;
 using protocol::app::Direction;
 using protocol::app::Justify;
 using protocol::app::NodeKind;
+using protocol::app::Overlay;
 
 constexpr double kUnbounded = std::numeric_limits<double>::infinity();
 
@@ -324,11 +325,32 @@ class Placer {
     std::vector<NodeId> live;
     live.reserve(node.children.size());
     for (const NodeId child_id : node.children) {
-      if (!IsHidden(*tree_->Find(child_id))) {
+      const Node &child = *tree_->Find(child_id);
+      if (!IsHidden(child) && child.item.overlay == Overlay::kNone) {
         live.push_back(child_id);
       }
     }
     return live;
+  }
+
+  // The overlaid children, placed after the flow's: each takes no room, sizes
+  // to its content up to half the parent's width, and sits with its bottom
+  // leading corner on the parent's (toolkit-polish R27).
+  void ArrangeOverlays(const Node &node, std::size_t index,
+                       const RectF &space) {
+    for (const NodeId child_id : node.children) {
+      const Node &child = *tree_->Find(child_id);
+      if (child.item.overlay == Overlay::kNone || IsHidden(child)) {
+        continue;
+      }
+      const SizeD wanted = OwnSize(child_id, child);
+      const double width = std::min(wanted.width, space.width / 2);
+      const SizeD size = OwnSizeAt(child_id, child.item, width);
+      Arrange(
+          child_id, index,
+          {space.x, space.y + space.height - size.height, width, size.height},
+          {space.width, space.height});
+    }
   }
 
   // Records the node's place, then places its children inside it.
@@ -348,6 +370,12 @@ class Placer {
     // A frame's children are from its own top-left.
     const RectF space =
         IsFrame(id, node) ? RectF{0, 0, box.width, box.height} : box;
+    ArrangeFlow(node, index, space);
+    ArrangeOverlays(node, index, space);
+  }
+
+  // The children in the node's flow.
+  void ArrangeFlow(const Node &node, std::size_t index, const RectF &space) {
     const Edges padding = PaddingOf(*theme_, node);
     const SizeD inner{std::max(0.0, space.width - padding.Horizontal()),
                       std::max(0.0, space.height - padding.Vertical())};
@@ -453,9 +481,15 @@ class Placer {
   // held between its bounds.
   SizeD OwnSize(NodeId id, const Node &node) {
     const Item &item = ItemOf(id, node);
-    const double width =
+    return OwnSizeAt(
+        id, item,
         Bounded(item.width >= 0 ? item.width : Content(id, kUnbounded).width,
-                item.min_width, item.max_width);
+                item.min_width, item.max_width));
+  }
+
+  // A node's size at a given width: the height its own, or the content's at
+  // that width.
+  SizeD OwnSizeAt(NodeId id, const Item &item, double width) {
     const double height =
         Bounded(item.height >= 0 ? item.height : Content(id, width).height,
                 item.min_height, item.max_height);

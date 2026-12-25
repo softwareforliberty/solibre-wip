@@ -207,6 +207,17 @@ class Fixture {
 
   void Remove(std::uint32_t node) { Add(app::NodeRemove{1, node}); }
 
+  // An overlaid box 30 of 20 by 10 on box 7's bottom leading corner, (100, 60)
+  // to (120, 70), over button 9, holding a button 31 of 10 by 5 at its corner.
+  void AddOverlay() {
+    Add(Added(30, app::NodeKind::kBox, 7));
+    auto box = Placed<app::SetBox>(30, 0, 0, 20, 10);
+    box.item.overlay = app::Overlay::kBottomStart;
+    Add(box);
+    Add(Added(31, app::NodeKind::kButton, 30));
+    Add(Placed<app::SetButton>(31, 0, 0, 10, 5));
+  }
+
   void MoveRegion(std::uint32_t node, const std::string &offset_x) {
     auto region = Placed<app::SetRegion>(node, 10, 10, 50, 50);
     region.item.offset_x = offset_x;
@@ -304,6 +315,27 @@ void TestTheLastRegionInTreeOrderThatHoldsThePointIsTheOne() {
   Expect(Pairs(interaction.OnPointer(At(worker::PointerKind::kPress, 45, 45),
                                      frame)) ==
          Wanted{{6, RegionKind::kPressed}});
+}
+
+// Covers: toolkit-polish R27: a press inside an overlaid node reaches nothing
+// beneath it, only what the overlay holds.
+void TestAPressInsideAnOverlayReachesNothingBeneathIt() {
+  Fixture fixture;
+  fixture.AddOverlay();
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  // Over the overlay's box and button 9: nothing is pressed.
+  Expect(Pairs(interaction.OnPointer(At(worker::PointerKind::kPress, 115, 68),
+                                     frame))
+             .empty());
+  // Over the overlay's own button.
+  Expect(Pairs(interaction.OnPointer(At(worker::PointerKind::kPress, 102, 62),
+                                     frame)) ==
+         Wanted{{31, RegionKind::kPressed}});
+  // Beside the overlay, button 9 is as it was.
+  Expect(Pairs(interaction.OnPointer(At(worker::PointerKind::kPress, 130, 65),
+                                     frame)) ==
+         Wanted{{9, RegionKind::kPressed}});
 }
 
 void TestARegionsBoxIsWhereItIsDrawn() {
@@ -3028,6 +3060,7 @@ int main() {
   TestAFocusThatStaysDoesNotAskToRevealAnything();
   TestALeftPressOverARegionGivesPressed();
   TestTheLastRegionInTreeOrderThatHoldsThePointIsTheOne();
+  TestAPressInsideAnOverlayReachesNothingBeneathIt();
   TestARegionsBoxIsWhereItIsDrawn();
   TestAPointOutsideEveryRegionGivesNothingAndTheEdgesAreHalfOpen();
   TestRegionEdgesAreHeldToTheOnePointNotTheWholeUnit();

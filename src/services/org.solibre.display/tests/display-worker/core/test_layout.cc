@@ -67,6 +67,7 @@ struct Look {
   int shrink = 1;
   app::AlignSelf self = app::AlignSelf::kAuto;
   bool hidden = false;
+  app::Overlay overlay = app::Overlay::kNone;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -83,6 +84,7 @@ app::Item ItemOf(const Look &look) {
   item.grow = static_cast<std::uint16_t>(look.grow);
   item.shrink = static_cast<std::uint16_t>(look.shrink);
   item.align_self = look.self;
+  item.overlay = look.overlay;
   return item;
 }
 
@@ -979,18 +981,22 @@ void TestAPercentageOffsetIsAShareOfTheParentsBoxLessItsPadding() {
   Expect(entries.at(2).basis.height == 40);
 }
 
+// The ids of the layout's entries, in order.
+std::vector<std::uint32_t> EntryIds(const Layout &layout) {
+  std::vector<std::uint32_t> ids;
+  for (const auto &entry : layout.Entries()) {
+    ids.push_back(entry.id);
+  }
+  return ids;
+}
+
 void TestTheEntriesComeInTreeOrder() {
   Fixture fixture;
   fixture.Box(1, 0, {});
   fixture.Region(3, 1, {});
   fixture.Box(2, 0, {});
   fixture.Region(4, 2, {});
-  const Layout layout = fixture.Laid();
-  std::vector<std::uint32_t> ids;
-  for (const auto &entry : layout.Entries()) {
-    ids.push_back(entry.id);
-  }
-  Expect(ids == std::vector<std::uint32_t>{0, 1, 3, 2, 4});
+  Expect(EntryIds(fixture.Laid()) == std::vector<std::uint32_t>{0, 1, 3, 2, 4});
 }
 
 void TestTheNodesWhoseBoxChangedAreReported() {
@@ -1007,6 +1013,82 @@ void TestTheNodesWhoseBoxChangedAreReported() {
   // The root grew; the row, with no width of its own, stays as wide as its
   // child, so only the root changed.
   Expect(after.ChangedFrom(before) == std::vector<std::uint32_t>{0});
+}
+
+// ----- An overlay (toolkit-polish R27).
+
+Look Overlaid() {
+  Look look;
+  look.overlay = app::Overlay::kBottomStart;
+  return look;
+}
+
+// Covers: toolkit-polish R27: an overlaid child takes no room in the flow.
+void TestAnOverlayTakesNoRoomInItsParentsFlow() {
+  Fixture fixture;
+  Look row = Row();
+  row.width = 100;
+  row.height = 40;
+  row.gap = "5";
+  fixture.Box(1, 0, row);
+  Look overlay = Fixed(30, 10);
+  overlay.overlay = app::Overlay::kBottomStart;
+  fixture.Region(2, 1, overlay);
+  fixture.Region(3, 1, Fixed(20, 10));
+  fixture.Region(4, 1, Fixed(20, 10));
+  const Layout layout = fixture.Laid();
+  Expect(Is(layout, 3, {0, 0, 20, 10}));
+  Expect(Is(layout, 4, {25, 0, 20, 10}));
+}
+
+// Covers: toolkit-polish R27: it sits on its parent's bottom leading corner,
+// padding or not, in a flow or a `none` parent.
+void TestAnOverlaySitsAtItsParentsBottomLeadingCorner() {
+  Fixture fixture;
+  Look none = Fixed(100, 60);
+  none.x = 10;
+  none.y = 20;
+  none.padding = "6";
+  fixture.Box(1, 0, none);
+  Look overlay = Fixed(30, 10);
+  overlay.overlay = app::Overlay::kBottomStart;
+  fixture.Region(2, 1, overlay);
+  Look row = Row();
+  row.width = 80;
+  row.height = 40;
+  row.x = 10;
+  row.y = 90;
+  fixture.Box(3, 0, row);
+  fixture.Region(4, 3, overlay);
+  const Layout layout = fixture.Laid({200, 200});
+  Expect(Is(layout, 2, {10, 70, 30, 10}));
+  Expect(Is(layout, 4, {10, 120, 30, 10}));
+}
+
+// Covers: toolkit-polish R27: it sizes to its content, up to half its parent's
+// width.
+void TestAnOverlaySizesToItsContentUpToHalfItsParentsWidth() {
+  Fixture fixture;
+  fixture.Box(1, 0, Fixed(100, 60));
+  fixture.Text(2, 1, "abc", app::TextWrap::kNone, Overlaid());
+  fixture.Box(3, 0, Fixed(100, 60));
+  fixture.Text(4, 3, "abcdefghijklmnopqrst", app::TextWrap::kNone, Overlaid());
+  const Layout layout = fixture.Laid();
+  Expect(Is(layout, 2, {0, 44, 30, 16}));
+  Expect(Is(layout, 4, {0, 44, 50, 16}));
+}
+
+// Covers: toolkit-polish R27: it is placed after its siblings, so it is drawn
+// and hit after them.
+void TestAnOverlayIsPlacedAfterItsSiblings() {
+  Fixture fixture;
+  fixture.Box(1, 0, Fixed(100, 60));
+  Look overlay = Fixed(30, 10);
+  overlay.overlay = app::Overlay::kBottomStart;
+  fixture.Region(2, 1, overlay);
+  fixture.Box(3, 1, Fixed(20, 10));
+  fixture.Region(4, 3, {});
+  Expect(EntryIds(fixture.Laid()) == std::vector<std::uint32_t>{0, 1, 3, 4, 2});
 }
 
 // ----- Work done.
@@ -1092,6 +1174,10 @@ int main() {
   TestAPercentageOffsetIsAShareOfTheParentsBoxLessItsPadding();
   TestTheEntriesComeInTreeOrder();
   TestTheNodesWhoseBoxChangedAreReported();
+  TestAnOverlayTakesNoRoomInItsParentsFlow();
+  TestAnOverlaySitsAtItsParentsBottomLeadingCorner();
+  TestAnOverlaySizesToItsContentUpToHalfItsParentsWidth();
+  TestAnOverlayIsPlacedAfterItsSiblings();
   TestAColumnOfAThousandAutoTextsShapesEachOnce();
   TestADeepNestOfAutoRowsIsLaidOutInTimeLinearInItsDepth();
   return check_status();

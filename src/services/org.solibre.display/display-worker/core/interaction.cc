@@ -173,21 +173,51 @@ void Merge(Effects &effects, const Effects &more) {
   }
 }
 
+// The overlaid node, the last in tree order, whose box holds the point.
+std::optional<NodeId> OverlayAt(const ResolvedFrame &frame, double x,
+                                double y) {
+  for (const ResolvedNode &node : std::views::reverse(frame.nodes)) {
+    if (node.overlay_root == static_cast<std::int64_t>(node.id) &&
+        !node.hidden && Holds(node.visible, x, y)) {
+      return node.id;
+    }
+  }
+  return std::nullopt;
+}
+
+// Whether a press under the overlay, if there is one, can reach the node: only
+// what the overlay is or holds can.
+bool Reaches(const std::optional<NodeId> &overlay, const ResolvedNode &node) {
+  return !overlay || node.overlay_root == static_cast<std::int64_t>(*overlay);
+}
+
+// The divider whose grab zone holds the point: it reaches over what is beside
+// it, so it is tried first, and only in a frame that has one.
+std::optional<NodeId> GrabbedDivider(const ResolvedFrame &frame, double x,
+                                     double y) {
+  if (!frame.has_dividers) {
+    return std::nullopt;
+  }
+  for (const ResolvedNode &node : std::views::reverse(frame.nodes)) {
+    if (!node.hidden && IsGrabbable(node) && Holds(node.grab, x, y)) {
+      return node.id;
+    }
+  }
+  return std::nullopt;
+}
+
 }  // namespace
 
 std::optional<NodeId> Interaction::Hit(const ResolvedFrame &frame, double x,
                                        double y) {
-  // A divider's grab zone reaches over what is beside it, so it is tried
-  // first, and only in a frame that has one.
-  if (frame.has_dividers) {
-    for (const ResolvedNode &node : std::views::reverse(frame.nodes)) {
-      if (!node.hidden && IsGrabbable(node) && Holds(node.grab, x, y)) {
-        return node.id;
-      }
-    }
+  if (const std::optional<NodeId> divider = GrabbedDivider(frame, x, y)) {
+    return divider;
   }
+  // A press inside an overlaid node reaches nothing beneath it (R27).
+  const std::optional<NodeId> overlay = OverlayAt(frame, x, y);
   for (const ResolvedNode &node : std::views::reverse(frame.nodes)) {
-    if (Takes(node) && !IsGrabbable(node) && Holds(node.visible, x, y)) {
+    if (Reaches(overlay, node) && Takes(node) && !IsGrabbable(node) &&
+        Holds(node.visible, x, y)) {
       return node.id;
     }
   }
