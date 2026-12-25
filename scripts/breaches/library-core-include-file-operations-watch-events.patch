@@ -1,0 +1,10 @@
+Rule: the file-operations pure core never names an inotify header
+Fails with: ==> the libraries pure cores include standard and pure headers only failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/libraries/org.solibre.file-operations/core/breach_watch_events.cc b/src/libraries/org.solibre.file-operations/core/breach_watch_events.cc
+new file mode 100644
+index 00000000..48c5a5a3
+--- /dev/null
++++ b/src/libraries/org.solibre.file-operations/core/breach_watch_events.cc
+@@ -0,0 +1 @@
++#include <sys/inotify.h>

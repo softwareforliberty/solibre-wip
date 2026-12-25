@@ -1,0 +1,10 @@
+Rule: the file-operations watcher's entry header names no toolkit header
+Fails with: ==> the libraries entry points are self-contained failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/libraries/org.solibre.file-operations/include/solibre/file-operations/breach_watcher_toolkit.h b/src/libraries/org.solibre.file-operations/include/solibre/file-operations/breach_watcher_toolkit.h
+new file mode 100644
+index 00000000..b730db6f
+--- /dev/null
++++ b/src/libraries/org.solibre.file-operations/include/solibre/file-operations/breach_watcher_toolkit.h
+@@ -0,0 +1 @@
++#include <solibre/toolkit/types.h>

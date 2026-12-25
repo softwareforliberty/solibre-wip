@@ -14,6 +14,7 @@ built by `make docs` from the entry-point headers below.
 | `path_text.h` | `Parent`, `BaseName`, `Join`, `IsPlain`, `AtOrBelow` |
 | `places.h` | `kPlaces` (7), `Places`, `PlacesOf`, `PlacePath`, `TrashItems`, `TrashRecordsFolder`, `ShowsTrash`, `TrashShown` |
 | `ports.h` | `Kind`, `Entry`, `Resolved`, `FolderSource`, `Clock`, `FileSystem`, `TrashRecords`, `Identity`, `Described`, `Surveyed`, `Privacy`, `kMostEntries` (10,000) |
+| `watcher.h` | `WatchKey`, `WatchReport` (`kMoved`, `kDeleted`, `kChanged`), `WatchStart`, `FileWatcher` (`Descriptor`, `Watch`, `Follow`, `Path`, `End`, `TakeReports`), `SysFileWatcher` (`Open`) |
 | `trash.h` | `kMostOriginBytes` (1,024), `IsProtected`, `ValidOrigin`, `IsTrashEntry` |
 | `system.h` | the system edge: `SysFolders`, `SysClock`, `SysFileSystem`, `SysTrashRecords`, `HomeFolder`, `TrashFolder`, `kMostRecordBytes` (4,096). For a program's `main.cc` and tests only |
 
@@ -39,6 +40,22 @@ A Trash record is a KDL v2 file at `records/<entry name>.kdl` holding
 `trashed origin="<absolute path>" date="<RFC 3339 UTC>"`, a regular file of at
 most 4 KiB, written with mode 0600 and `O_EXCL`, read with no link followed.
 See ADR 0017.
+
+## The file watcher
+
+| Event on a watched file | Report (R2) |
+| --- | --- |
+| Renamed or moved on its file system | `kMoved`, with the path where it is found |
+| Its last name removed | `kDeleted`, once |
+| Another file takes its path (a rename-over), or it is written and closed with a name left | `kChanged` |
+| Moved to another file system | `kDeleted` |
+| A `chmod`, or an open that writes nothing | none |
+| The system's queue overflows | every watch is checked again; what differs is reported as above |
+
+`Watch` refuses a file that is not regular with `EINVAL` and a missing one with
+`ENOENT` (R5). `Path` gives a path only where the watched file's device and
+inode are found, otherwise the last path given, and none when the file has no
+name left (R7). `TakeReports` never blocks (R4).
 
 ## Limits
 

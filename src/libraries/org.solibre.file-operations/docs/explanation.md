@@ -39,6 +39,19 @@ here once (R16), and the toolkit's, the display's and the pinned-places
 service's own copies stay, since the toolkit cannot depend on a library above it
 (ADR 0021).
 
+## Why the watcher holds a descriptor for each file
+
+A watch is an `O_PATH` descriptor of the file, and inotify watches that
+descriptor's inode, not a name. So a rename, or a folder above the file renamed,
+leaves it watched, and its path is read back from the descriptor's link in
+`/proc` (R1, R7). That link reads `… (deleted)` once the file's last name is
+gone, and a file may be made at that name; so the watcher gives a path only
+where `lstat` finds the watched device and inode, and otherwise the last path it
+gave. Deleted and Changed are decided when the watcher reads the event, from the
+link count and the file at the last path then, since inotify gives no more
+(R2). When the queue overflows, events are lost, so each watch keeps its last
+path, modification time and size, and is checked against them (R2).
+
 ## What isn't done yet
 
 The Trash is not a service. Showing `/` and the system folders in Files is a

@@ -1,0 +1,10 @@
+Rule: Text Editor names no header of the file-operations watcher
+Fails with: ==> the apps use only the public toolkit API failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/applications/org.solibre.text-editor/breach_watcher.cc b/src/applications/org.solibre.text-editor/breach_watcher.cc
+new file mode 100644
+index 00000000..0964818a
+--- /dev/null
++++ b/src/applications/org.solibre.text-editor/breach_watcher.cc
+@@ -0,0 +1 @@
++#include <solibre/file-operations/watcher.h>

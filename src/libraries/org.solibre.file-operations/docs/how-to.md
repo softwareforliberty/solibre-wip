@@ -26,6 +26,28 @@ at 125 bytes with `kEllipsis`. A size or date that cannot be read shows
 `kDash`. These are the one definition of each text (file-libraries R16): do not
 write another.
 
+## Follow open files with the watcher
+
+Open a `SysFileWatcher` once, in the app's `main.cc`, and hand the toolkit its
+descriptor, so the app's event loop wakes when a report waits (R4):
+
+```cpp
+auto watcher = solibre::fileoperations::SysFileWatcher::Open();
+auto watch = app.Watch(watcher.value()->Descriptor(), [&] {
+  for (const auto &report : watcher.value()->TakeReports()) {
+    // report.key says which file; report.kind is kMoved, kDeleted or kChanged.
+  }
+});
+```
+
+Watch a file with `Watch(path, identity, key)`, giving the identity you read
+(`Described`'s device and inode): `kChanged` says another file is at the path
+and is the one watched now. After the app's own safe save swaps a new file in,
+call `Follow(key, path)`, which reports nothing for the swap. `Path(key)` gives
+where the file is now, also after a folder above it was renamed. This needs no
+app framework; the tests of an app's core use `FakeFileWatcher` from
+`tests/support/fake_watcher.h` and queue the reports themselves.
+
 ## Check a name before an operation
 
 `ShapeRule(name)` gives the first rule a name breaks on its own (the rules of `NameRule`, in

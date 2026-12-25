@@ -496,12 +496,46 @@ void TestAnOverflowReportsBothAMoveAndAWriteAndFollowsAFileRenamedOver(
   Expect(later.size() == 1 && later[0].key == kKey + 3);
 }
 
+// Waits on the watcher's descriptor, as an event loop does, for at most a
+// second (Q1); true when a report was readable by then.
+bool ReportsWithinASecond(SysFileWatcher &watcher) {
+  pollfd waiting{.fd = watcher.Descriptor(), .events = POLLIN, .revents = 0};
+  return ::poll(&waiting, 1, 1000) == 1;
+}
+
+void TestARenameARemovalAndAWriteEachReportWithinASecond(
+    const ScratchTree &tree) {
+  for (const char *name : {"renamed.txt", "removed.txt", "written.txt"}) {
+    tree.File(name);
+  }
+  const std::string root = tree.Root();
+  auto watcher = Opened();
+  WatchKey key = kKey;
+  for (const char *name : {"renamed.txt", "removed.txt", "written.txt"}) {
+    std::string path = root;
+    path += '/';
+    path += name;
+    Expect(watcher->Watch(path, IdentityOf(path), key++).has_value());
+  }
+
+  std::filesystem::rename(root + "/renamed.txt", root + "/renamed-now.txt");
+  Expect(ReportsWithinASecond(*watcher));
+  Expect(watcher->TakeReports().size() == 1);
+  std::filesystem::remove(root + "/removed.txt");
+  Expect(ReportsWithinASecond(*watcher));
+  Expect(watcher->TakeReports().size() == 1);
+  Append(root + "/written.txt", "more");
+  Expect(ReportsWithinASecond(*watcher));
+  Expect(watcher->TakeReports().size() == 1);
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
   RunTreeCases(
       argc, argv,
-      {TestAnOverflowReportsBothAMoveAndAWriteAndFollowsAFileRenamedOver,
+      {TestARenameARemovalAndAWriteEachReportWithinASecond,
+       TestAnOverflowReportsBothAMoveAndAWriteAndFollowsAFileRenamedOver,
        TestAnOverflowChecksEveryWatchAgain,
        TestAMovedWhoseLinkFailsTheCheckReportsNothingAndThePathIsTheLastOne,
        TestARenameOfAnotherNameOfTheFileIsNotMoved,
