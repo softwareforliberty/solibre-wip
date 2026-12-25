@@ -1,0 +1,553 @@
+# Spec: file-tracking
+
+## Summary
+
+An open document follows its file: when the user renames or moves the file,
+in Files or from a shell, the window's title follows and Save writes to the
+file where it now is; when the file is deleted, the document stays open,
+edited, and Save asks where to save; when another process changes it, the
+app asks whether to reload it, a reload being one undoable step. Text
+undo steps move from the scene worker into the app, so the document
+model and all its undo steps are the app's. Each document app also gains Open Recent in
+its `File` menu: its own recent documents, kept in its own state folder.
+
+A new file watcher in the public file-operations library does the watching,
+with no toolkit; the app framework's documents use it, so Text Editor,
+Spreadsheet and later Image Editor gain all of this with no code of their
+own. A third-party app may use the watcher directly. The users are the
+people using Solibre's document apps, and app authors through the two
+libraries' headers and docs.
+
+## Scope
+
+**In scope:**
+
+- The file watcher in `org.solibre.file-operations`; the app framework's
+  use of it and its Open Recent; submenus and single-item removal in the
+  toolkit's menus and the desktop's menu bar; `Document::Read`'s contract
+  on an open document, and Text Editor's and Spreadsheet's `Read` to meet
+  it; fields' and text areas' undo steps moved from the scene worker
+  into the app (R39, R40, user 2026-12-25), with the protocol change; two
+  decision records (R37, R41); their tests, docs, manifests and export
+  lists.
+- `docs/architecture/gui.md`, the glossary, `Now:` lines in earlier specs.
+
+**Out of scope:**
+
+- The file portal and the sandbox, window and session restoration,
+  reopening documents at login.
+- Versions, autosave, conflict merging, comparing a changed file's bytes.
+- Watching folders in Files: its refresh stays.
+- A recent list shared by apps (Files' or the desktop's Recents) (user,
+  2026-12-25).
+- Following a recent document that isn't open when it is renamed or moved.
+- The items in `toolkit-text-helpers.md`, `pinned-folders-later.md`,
+  `icon-themes-later.md`, `files-app-deferred.md`, `eintr-cleanup.md`.
+
+## Definitions
+
+- **text-editor, spreadsheet, app-framework, filesystem-hierarchy:** the
+  specs in `docs/specs/<name>/spec.md`. Document, App, App id, Dialog,
+  Item, Separator, File-operations library and App framework are as the
+  glossary says, and so are the new File watcher, Recent documents and
+  State folder.
+- **Display name, edited, untitled:** as text-editor's Definitions and R20
+  say; a document's **title** is text-editor R20's.
+- **The file:** the file a document was read from or last saved to.
+- **Another process:** any process writing the file other than through
+  the document's own saves, the app's own process included; those saves
+  write a new file in the file's place (R12), so they never count.
+- **Moved:** the file gets another path on the same file system, by a
+  rename of it; a rename of a folder above it is caught as R10 says.
+- **Deleted:** the file has no name left: removed, or moved to another
+  file system (a copy and a delete). A file put at its path in its place is
+  Changed, not Deleted.
+- **Changed:** another process wrote the file's bytes and then a process
+  that had it open for writing closed it, or another file was put at the
+  file's path (as a safe save does) while the file lost that name. A change of only permission bits, owner or times is not
+  one.
+- **Untracked:** a document whose file isn't watched, as on master: no
+  title change, no Changed alert, Save writes to the path it holds.
+- **The alert:** a dialog of the document's window, titled the app's
+  `DocumentOptions::alert_title`, as the app's other alerts are.
+
+## Requirements
+
+### File watcher
+
+- **R1:** The file-operations library gains a public file watcher, named
+  by an entry header, with no toolkit header and no app framework header,
+  behind a port so its users test with a fake, as [File watcher
+  API](#file-watcher-api) says.
+- **R2:** A watch of a file reports, with the key the watch was made with,
+  once per event (source: research/inotify-o-path.md):
+  - Moved, with the file's new absolute path, when the file itself is
+    renamed or moved on its file system (inotify's `IN_MOVE_SELF`);
+  - Deleted when the file's link count falls to 0 (`IN_ATTRIB`, which comes
+    at once, while `IN_DELETE_SELF` waits for the watch's own descriptor to
+    close) and nothing is at its last path;
+  - Changed when its link count falls to 0 and a file is at its last path
+    (another file renamed over it), the watch then following that file, and
+    on an `IN_CLOSE_WRITE` when an `IN_MODIFY` came since the watch was
+    made or last reported, from any process, the caller's own included
+    (inotify names no process); an open for writing that writes nothing
+    reports nothing;
+  - nothing for an `IN_ATTRIB` that leaves the link count above 0, such as
+    a change of permission bits, owner or times.
+- **R3:** A watch is made of an open file by its path and the identity
+  (device, inode) the caller read; when the file at that path is no longer
+  that identity, the watch is made of the file now there and Changed is
+  reported at once.
+- **R4:** The watcher gives one descriptor, readable while a report waits,
+  which a caller puts on its own event loop; reading the reports never
+  blocks.
+- **R5:** Making a watch that the system refuses (a limit, a path gone, a
+  permission) gives the system's error number and watches nothing; the
+  other watches go on.
+- **R6:** A watch can be moved to the file now at a path (after the
+  caller's own safe save swapped a new file in), reporting nothing for that
+  swap, and ended; ending it reports nothing more for it and releases what
+  it held.
+- **R7:** The watcher gives a watched file's current absolute path on
+  request, also after a folder above it was renamed or moved, which no
+  event reports (source: research/inotify-o-path.md), and says when the
+  file has no name left. Moved's path is where the file is at the time of
+  the report.
+
+### Documents follow their files
+
+- **R8:** Each document with a file is watched from its open or its save
+  to a new file; an untitled document isn't. When the watch can't be made,
+  the document is untracked, and nothing is shown.
+- **R9:** On Moved, the document's path becomes the new path, its title
+  becomes the new path's display name (keeping ` — Edited` while edited),
+  and its Save window starts in the new folder when it is below the home
+  folder, else as text-editor's Save window starts. Edited stays as it was.
+- **R10:** A rename of a folder above the file comes as no event, and
+  changes no title (the file's name is the same). The document asks the
+  watcher for the file's current path (R7) before each Save, each Save As
+  window and each write of the recent documents (R26), and takes it as R9 does when it differs;
+  Save writes to that path, and a file at an old path is never written.
+  When the path request says the file has no name left, the document is
+  as R11 says, and when the current path is below
+  `/users/user/library/trash/`, as R13 says. Acceptance: open `/users/user/documents/a.txt`, rename it to
+  `b.txt` in Files, edit, Save: the window is titled `b.txt`, `b.txt`
+  holds the edit and no `a.txt` is made; likewise, rename `documents/x/`
+  to `documents/y/` above an open `x/c.txt`, edit, Save: `y/c.txt` holds
+  the edit and no `x/` is made; and trash `documents/x/` in Files above an
+  open `x/c.txt`, edit, Save: the Save window shows, nothing is written
+  below the Trash, and `c.txt`'s recent entry drops.
+- **R11:** On Deleted (the file removed, or moved to another file system,
+  which is a copy and then a removal), the document stays open with its content and title,
+  becomes edited (title ends ` — Edited`), and is untracked; its Save acts
+  as Save As, the Save window suggesting the file's last name in its last
+  folder when that folder exists and is below the home folder but not the
+  Trash, else as text-editor's Save window
+  starts. Closing it shows Save changes.
+- **R12:** The document's own saves, Save and Save As, never report Moved,
+  Deleted or Changed; after each, the watch follows the file saved.
+- **R13:** A document whose file is moved into the Trash (below
+  `/users/user/library/trash/`) is as R11 says, not R9 (user,
+  2026-12-25): Save asks where, never writing into the Trash.
+
+### Changed by another process
+
+- **R14:** On Changed, the Changed alert ([Alerts](#alerts)) shows for the
+  document, edited or not; the document never reloads without the
+  alert's Reload (user, 2026-12-25).
+- **R15:** Reload is one undo step (user, 2026-12-25). At the press, the
+  framework first ends any edit open in the window (`Settle`, as Save
+  does); when that gives false, the reload is dropped and the document is
+  as after Keep As-Is (R16). It then keeps a snapshot of the document's content in memory (its
+  `Write`), reads the file now at the document's path as an open does and
+  gives the bytes to the same open document's `Read` (R33), in the same
+  window. On success it pushes one step named `Reload` on the document's
+  undo stack, above the earlier edits, and the document isn't edited (the
+  clean mark at that step). Undo Reload gives the snapshot to `Read`: the
+  content is exactly as before, the earlier edits still undoable, and the
+  document edited. Redo Reload gives `Read` the bytes the Reload read,
+  kept with the step. A read or `Read` that fails shows the alert that
+  failure shows on an open (text-editor's Alerts), pushes no step, and
+  the document keeps its content and undo stack, edited. A refusal that
+  comes after `Read` returned (R33) takes the `Reload` step and the clean
+  mark back, the `Reload` step removed wherever it is on the stack, the
+  steps above it staying (with no `Reload` step, R34, only the edited state
+  is restored), the document keeping its content, edited, and
+  shows No memory for want of memory, else the Changed alert again. An
+  Undo or Redo of Reload whose `Read` fails, at the call or later, leaves
+  the content as it was and the step where it was, as the Edit menu drops
+  an error.
+- **R33:** A document's `Read` works on an open document, not only before
+  its `Show`: on an open document it replaces the content its window shows,
+  the window keeping its place, size and keyboard focus, and a `Read` that
+  fails leaves the shown content as it was. It pushes no step on the
+  document's undo stack and leaves the steps already on it applicable once
+  the content they were made on is back (fields' and areas' through R40). When
+  the window refuses the content after `Read` returned, as a text area
+  refuses a stale set or one with no memory, the app reports it to the
+  framework, which treats it as a failed `Read` (R15); how is the
+  design's, with no class layout or virtual change. Where the caret,
+  selection and scroll go is the app's; Text Editor and Spreadsheet put
+  them as an open does. `document.h` and the framework's docs say so
+  (ADR 0016, R37).
+- **R37:** A new decision record, amending ADR 0016's stable-ABI promise
+  for this one case, gives the user's 2026-12-25 choice, `Read`'s old
+  contract (staging for `Show`) and new one (R33), and Q2's fallback for
+  an app whose `Read` only stages. ADR 0016's Status line gains
+  `amended by <its number>`, and the record opens `Amends 0016.`, as ADR
+  0035 does.
+- **R38:** Removed: the worker no longer holds text history (R39), so no
+  set that keeps it is needed (user, 2026-12-25).
+- **R34:** When the snapshot's memory can't be had as the Changed alert
+  shows, the alert says the reload can't be undone ([Alerts](#alerts)).
+  When it can't be had at the press, or the `Reload` step can't be pushed
+  for want of memory, the reload still goes ahead, no step is pushed and
+  the undo stack is emptied, the document not edited.
+- **R35:** The Changed alert is one of a document window's alerts, at most
+  one at a time (text-editor's Alerts): Changed while any other alert of
+  the document window, or its Save window, is shown waits, and
+  the Changed alert shows once that window closes and no other of them
+  follows, once however many Changed came. A save of the document that
+  succeeds meanwhile, or one in progress as Changed comes, drops the
+  waiting alert (the file then holds the document); Deleted drops it and
+  acts as R11.
+- **R16:** Keep As-Is closes the alert; the document becomes edited and
+  keeps its content, and its next Save writes it over the file without
+  asking.
+- **R17:** At most one Changed alert per document: Changed while it shows
+  adds none, and Reload reads the file as it is at the press. Deleted
+  while it shows closes it as Keep As-Is and then acts as R11.
+- **R18:** While a Changed alert shows, the document window acts as
+  text-editor's Save and Open windows section says of a document's alert:
+  it edits and scrolls, and Save, Save As…, Close Window, its close button
+  and Super+W raise the alert. A quit closes it as Keep As-Is, then
+  goes on as text-editor R28 says.
+
+### Undo steps in the app
+
+- **R39:** A document's model and all its undo steps live in the app
+  (user, 2026-12-25). The scene worker still applies each edit of a field
+  or text area at once and draws it in the next frame, also while the app
+  is busy or hung, and reports each to the app with what reverses it
+  ([Text protocol](#text-protocol)); it keeps no undo steps or their
+  serials. Its keys stay text-editor's Text keys.
+- **R40:** The toolkit turns the reported edits into undo steps in the
+  app:
+  - A field or text area that joins a stack (toolkit-parts R51) registers
+    steps named `Typing` in that stack, each a step of its own, never
+    grouped with the turn's other registrations nor paused, as
+    toolkit-parts R44 says, so a busy app catching up makes the same steps
+    as an idle one. Their undo and redo send the reverse or the edit to the
+    worker ([Text protocol](#text-protocol)), restoring the text, caret and
+    selection, each an edit as text-editor R8 says. A field or text area
+    kept out of every stack has a stack of its own, held for it in the app
+    by the toolkit, keeping at most 100 steps as on master (text-editor R8,
+    R44), so a toolkit-only app such as Files keeps text undo.
+  - Edits merge into steps as today, decided in the app from the order and
+    times the worker reports: printable insertions typed one after another
+    at the caret, with no other key, press or pause of 1 second between,
+    make one step (text-editor R8); a run ends at every message toolkit-parts
+    R51 lists as ending it, at a save, and at a step the app registers of its
+    own. Edits the worker combined into one report while the connection
+    was full make one step (Text protocol). A text field's steps drop when
+    keyboard focus leaves it.
+  - Super+Z and Super+Shift+Z on a focused field or area go to the app
+    in order with its other messages, kept for a busy app as a menu pick
+    is, and act on its stack. While the app is hung its fields and areas
+    still take typing but don't undo until it answers (accepted, user
+    2026-12-25).
+  - A joined area's own limit of 100 steps goes; its steps are kept as
+    its stack's limit says.
+  - The app setting a field's text, or removing it, drops its steps, as on
+    master (toolkit-parts R51). Setting an area's text leaves its steps on
+    the stack, so Undo Reload (R15) finds them applicable again. An undo
+    or redo whose range doesn't hold the text the step expects, or whose
+    replace the worker refuses `stale` or ignores under an older `seen`,
+    changes nothing and drops that step and the field's or area's older
+    ones, as does an edit whose step the stack can't hold for want of
+    memory, the stack then losing its clean mark.
+  - Acceptance: in Text Editor type `a`, then `b` after a pause of over 1
+    second, Reload a file holding `xyz`, Undo Reload: the window reads
+    `ab`; Undo: it reads `a`; Undo: it is empty. Every field of Files
+    that undoes typing on master still does, joined or kept out as on
+    master; in Files' rename field, which the app fills with the name as
+    it opens, Super+Z before any typing changes nothing.
+- **R41:** A new decision record amends ADR 0034, replacing its "Text
+  history stays in the worker" paragraph and the 0025 consequences it
+  carries about Typing steps with R39 and R40, and naming 0025's rejected
+  option "Text history in the app" as now chosen, with the hung app's undo
+  as its cost. The record opens `Amends 0034.`, and ADR 0034 gains a
+  `Status: amended by <its number>` line above its `Supersedes` line, as
+  ADR 0026 has.
+
+### Open Recent
+
+- **R19:** The app framework's `File` menu gains Open Recent after
+  `Open…`, a submenu listing the app's recent documents, newest first,
+  then a separator and `Clear Menu`, as [File menu](#file-menu) says. The
+  recent documents are the app framework's, so every app on its
+  `DocumentController`, a third-party app's included, gains R19 to R27
+  with no code of its own.
+- **R20:** A document's path is put first in the recent documents, and
+  any older entry of the same path dropped, when it opens from a file
+  (Open…, an `open`, Open Recent, the app's start) and when Save As or a
+  first save gives it a new file. Untitled documents, and paths that aren't
+  valid UTF-8, never enter. At most
+  10 are kept: an 11th drops the oldest.
+- **R21:** On Moved (R9) of an open document, its entry's path becomes the
+  new path, in place, and any other entry of the new path drops; a new
+  path that isn't valid UTF-8 drops the entry; on Deleted (R11), its entry
+  drops.
+- **R22:** Each entry's item reads the path's display name; when two
+  entries share a display name, each reads `<name> — <folder>`, `<folder>`
+  the display name of its parent folder. An item's text over 64 bytes is
+  cut at a character boundary to at most 61 bytes and ends `…`.
+- **R23:** Picking an entry opens its path as text-editor R22 says (an
+  open document's window is raised). When nothing is at the path, the Open
+  failed alert shows (`No such file or directory`) and the entry drops;
+  another failure keeps it.
+- **R24:** At the controller's `Start` and before each change it writes,
+  every entry whose path names nothing drops.
+- **R25:** `Clear Menu` empties the list; it is disabled while the list is
+  empty.
+- **R26:** The list is kept in the app's state folder as [Recent file](#recent-file)
+  says, read at `Start` and written whole after each change, so a failure
+  leaves the old file; the app alone writes it. A missing, unreadable,
+  invalid or over-64-KiB file reads as an empty list and is replaced at the
+  next change; a write failure shows nothing and the list stays in memory.
+- **R27:** The state folder is
+  `/users/user/library/state/editions/<edition-id>/<app id>/`: the
+  built-in user's; the edition id the last `solibre.edition=` of
+  `/virtual/processes/cmdline`, as About Solibre reads it; the app id the
+  manifest's, as the display's `environment` gives it. Missing folders on
+  that path are made, mode 0700. With no app id (no bundle started the
+  app) or an edition id that isn't 1 to 64 bytes of `a` to `z`, `0` to `9`
+  and `-` (`EditionOf` gives an empty one when there is none), the list is
+  kept in memory for the run.
+
+### Apps, toolkit and desktop
+
+- **R28:** Text Editor and Spreadsheet gain R8 to R27 with no change to
+  their sources but their documents' `Read`, which today only stages
+  content for `Show` and changes to meet R33; their behavior otherwise is unchanged, and every existing
+  test passes unchanged except where R19's new item is seen. Each render
+  or smoke reference retaken names its cause in a change log row.
+- **R29:** The toolkit's menu-bar menus (`menu.h`) gain a submenu item,
+  whose submenu holds up to 32 items and separators, and the removal of
+  one item, separator or submenu item, its later entries moving up; the
+  desktop's menu bar draws and opens submenus without the app, as it draws
+  menus now, through the [Menu protocol](#menu-protocol). Submenus nest one
+  level only. Adding a submenu item to a submenu or a thirty-third entry to
+  a submenu, and removing an entry that isn't there, give
+  `Error::kOutOfRange` and change nothing. Pop-up menus gain no submenus.
+- **R36:** In the menu bar, a submenu item is drawn as an item, its title
+  at the left and `›` at the right in its shortcut's place and colors
+  (`menu.shortcut`, `.hover`, `.disabled`), with no shortcut; a disabled
+  one is drawn as a disabled item and opens nothing. The pointer coming
+  onto an enabled submenu item opens its submenu at once, closing any other
+  submenu; the pointer coming onto another item or separator of the same
+  menu closes it; a click on the submenu item opens it if closed and picks
+  nothing, the menu staying open. The submenu, drawn as desktop's Menus
+  section draws a menu, has its top item's top level with
+  the submenu item's top and its left at the menu's right edge, or, with
+  no room there, its right at the menu's left edge, moved up to stay on
+  screen. A pick in it acts as desktop R27 and closes both; whatever
+  closes the menu (desktop R26) closes its submenu too. A `set-menu` that
+  changes the open menu closes it and its submenu as Escape does.
+  Keyboard navigation of submenus stays deferred, as gui.md says of menus.
+- **R30:** A how-to in the file-operations library's docs shows an app
+  wiring the watcher without the app framework: making it, putting its
+  descriptor on the loop with `Application::Watch`, and handling each
+  report. Its reference and explanation cover R1 to R7; the app
+  framework's docs cover R8 to R27 and R33 to R35, and the toolkit's
+  reference and explanation R29, R39 and R40.
+- **R31:** `docs/architecture/gui.md`'s Deferred list drops "reloading a
+  file changed on disk" and "submenus", and its "the rest of `library` waits for accounts" says
+  documents apps keep state in `library/state`; "submenus" stays deferred
+  for pop-up menus; its Protocol line gives the versions the [Menu
+  protocol](#menu-protocol) and [Text protocol](#text-protocol) bring; its
+  Text editing paragraph says undo is the app's, the worker applying and
+  reporting edits (R39, R40). These gain `Now: file-tracking Rn` lines
+  and change log rows: text-editor R20, R21, R24, R25, the File menu, Save
+  and Open windows (R9, R11) and Alerts (R35) sections, and spreadsheet
+  R52; desktop's Out of scope, R22, R26, R27, Menus and App interface (R29,
+  R36); scene-workers' Interfaces and messages (the versions);
+  app-framework's requirement giving `Document`'s members (R33, naming
+  R37's record); text-editor R8, R9, R10 (no undo steps to clear), R11
+  (undo waits for the app), R44, its App interface rows and Toolkit API
+  `TextArea` row, toolkit-parts R44, R47, R49 to R51 and its App interface
+  rows, app-framework R5 (Typing steps no longer stand-ins for worker
+  steps, no `text-break`), toolkit-demo R34 (how a full connection
+  combines a field's `edited`), its Scene nodes and App interface
+  (`joins-undo` gone from them and from `set-field` and `set-text-area`),
+  scene-workers' rule keeping only the newest `edited`, and the undo
+  library's docs where they describe Typing steps (R39 to R41).
+- **R32:** The native tests cover R1 to R29, R33 to R36, R39 and R40 with fakes and name `Covers:
+  file-tracking Rn`; integration tests run the system watcher on real files
+  in a temporary folder for R2 to R7.
+
+## Interfaces
+
+### File watcher API
+
+Names are the design's. Operations: make a watcher (or an error number);
+its descriptor; watch `(path, identity, key)` giving nothing or an error
+number; follow `(key, path)` after the caller's save; the current path
+of `(key)`, or that it has none (R7); end `(key)`; read
+the waiting reports, each `{key, kind}` with kind Moved (new path),
+Deleted or Changed. It reports with the library's own types
+(`fileoperations::Identity`), never an app framework type, and takes no
+nullable pointer (ADR 0023).
+
+### File menu
+
+`New` (Super+N), `Open…` (Super+O), `Open Recent` (a submenu item), a
+separator, `Close Window`, `Save` (Super+S), `Save As…` (Super+Shift+S).
+The Open Recent submenu holds up to 10 entries (R22), a separator, and
+`Clear Menu`; with no entries, only `Clear Menu`, disabled, and no
+separator. No entry has a shortcut.
+
+### Menu protocol
+
+The `app` interface goes to version 10 and `worker` to version 9.
+`set-menu`'s items, `focused-menu`'s, and a `menu` window's `items` in
+`create-window` gain a third kind beside an item and a separator: a
+submenu item, with `title` (1 to 64 bytes of display text), `enabled`, and
+its own `items`, at most 32, items and separators only; a submenu item
+inside a submenu is a protocol error. Its items' ids share the menu's id
+space, so `picked` and `pick` carry them unchanged. The worker opens and
+closes a submenu without the app; the design says whether it is its menu
+window's child or one more `menu` window, the desktop's `menu` limit
+rising by one if needed. The versions' other messages stay, but for the
+[Text protocol](#text-protocol)'s.
+
+### Text protocol
+
+On the same versions (`app` 10, `worker` 9), for R39 and R40; message and
+field names are the design's where not given:
+
+- **Gone:** `undo-text`, `text-break`, `text-step` and `undo-asked`, the
+  worker's step reports (added, merged, undone, redone, stale, cleared)
+  and their step serials, the worker's bounded list of text steps, and
+  the scene property `joins-undo` (every field and area now reports
+  reversible edits, and Super+Z always goes to the app); a
+  `set-area-text` clears no undo steps. An area's edit serials and
+  `seen` (text-editor R9, R10) stay, for deciding stale sets.
+- **Edit reports:** a field's `edited` and an area's `area-edited` each
+  carry the range's text before the edit (a `memfd` for an area, as
+  `set-area-text`'s text), the text after, the caret and selection before
+  and after, and the worker's monotonic time of the edit in milliseconds.
+  An `area-edited` covering several edits (text-editor R9) carries the
+  range's text before the first of them, and they make one step. While
+  the connection can't take them, a field's kept `edited`s no longer
+  reduce to the newest alone: they combine into one `edited` holding the
+  text, caret and selection before the first kept edit and those after the
+  last, making one step, as an area's do.
+- **Undo key:** the worker sends Super+Z or Super+Shift+Z on a focused
+  field or area as one message naming its `window`, `node` and whether it
+  redoes, in order with its other messages.
+- **Replace:** a new `app` message replaces a range of a field's or area's
+  text with a text and sets the caret and selection, scrolling the caret
+  into view: an area's carries `seen` and is decided and answered as
+  `set-area-text` is (`area-set`, `area-refused` `stale` or `memory`); a
+  field's is decided as setting a field's text is.
+
+### Alerts
+
+`<text>` is `“<name>” was modified elsewhere and has diverged from this
+version. Reload it?`. Buttons in order, the last the default unless
+said; with no default, Enter does nothing.
+
+| Alert | Text | Buttons |
+| --- | --- | --- |
+| Changed, not edited | `<text>` | Keep As-Is (cancel), Reload (default) |
+| Changed, edited | `<text>` then ` You can undo the reload.` | Keep As-Is (cancel), Reload (default) |
+| Changed, not edited, no undo (R34) | `<text>` then ` The reload can't be undone.` | Keep As-Is (cancel), Reload (default) |
+| Changed, edited, no undo (R34) | `<text>` then ` Reloading discards your changes and can't be undone.` | Keep As-Is (cancel), Reload (destructive), no default |
+
+### Recent file
+
+`recent.kdl` in the state folder, mode 0600, UTF-8 KDL: one `document`
+node per entry, newest first, its one argument the absolute path as a KDL
+string, such as `document "/users/user/documents/notes.txt"`. Reading
+skips a node that isn't that shape or whose path isn't absolute, and keeps
+the first 10.
+
+## Quality requirements
+
+- **Q1:** A rename, deletion or change by another process shows in the
+  document (title, edited or alert) within 1 second while the app's loop
+  is idle.
+- **Q2:** An app built against master 3d59f0d4's app framework,
+  file-operations, toolkit and undo headers runs against the new libraries unchanged: no
+  exported name is removed or changes meaning, and no public class or
+  struct changes layout, unless a decision record says why under ADR 0016.
+  The one change of meaning is R33's `Read` contract (user, 2026-12-25),
+  recorded by R37's decision record: an
+  app whose `Read` only stages content still runs, but its window shows
+  no change on Reload, Undo Reload or Redo Reload until it meets R33.
+- **Q3:** A watched document holds at most one descriptor beyond what it
+  holds on master, and the app one more for the watcher.
+- **Q4:** `scripts/check` and the full `scripts/audit` pass with no floor or
+  limit lowered; every new or changed file passes its guide's linters;
+  `make smoke-test` passes.
+
+## Constraints
+
+- C++23 on musl, Clang 18, no exceptions or RTTI, errors as
+  `std::expected`; no third-party library; vendor sources untouched.
+- Layering (brief, user 2026-12-24): the watcher in file-operations, which
+  names no app framework or toolkit header; the app framework uses it;
+  Open Recent in the framework's `File` menu; recent documents are each
+  app's own state. ADRs 0016 (as R37's record amends it), 0023, 0034 (as
+  R41's record amends it) and 0035 hold.
+- The watcher uses inotify, as the config service's watcher does
+  (`services/org.solibre.config/service/sys/watcher.cc`) (user,
+  2026-12-25); fanotify only if a requirement needs it.
+- The toolkit-polish vibe runs in parallel and changes toolkit widgets,
+  `text_area.cc` and `text_area.h` included, by a few lines; toolkit
+  changes are kept to what R29, R39 and R40 need.
+- American spelling; each bundle's docs in its `docs/`.
+
+## Assumptions
+
+- 10 recent documents, as macOS's default ("about 10" in the brief).
+- KDL for the recent file: the project's format, whose parser the
+  file-operations library already carries for Trash records.
+- The app id comes from the `environment`'s About values (`AboutValues::id`,
+  empty when no bundle started the app), so apps pass nothing.
+- The edition id is read as the desktop's `EditionOf` reads it
+  (`services/org.solibre.desktop/sys/system_info.cc`); the user is the
+  built-in user until accounts come.
+- No alert on Deleted: macOS shows none until Save.
+- A joined text area's own limit of 100 steps goes, its steps kept as its
+  stack's limit says, and edits the worker combined while the app's
+  connection was full make one step (R40, Text protocol) (user accepted,
+  2026-12-25).
+- Deleted is decided at the event, with no grace period: a process that
+  removes the file and then writes a new one at its path (no rename) gives
+  Deleted, and the document is untracked. A removal of the document's own
+  name while another hard link to the file remains reports nothing (R2);
+  the document keeps its path, and its Save writes a new file there (R12).
+- Two entries with the same display name and the same parent folder's
+  name (`/a/x/n.txt`, `/b/x/n.txt`) read the same in Open Recent, as
+  macOS's do.
+- A recent entry is keyed by path alone; an entry whose file was renamed
+  while not open drops at R24.
+- Not reported, as inotify doesn't report them (source:
+  research/inotify-o-path.md): writes through a shared memory map; and
+  file systems other than the generic VFS path (network, FUSE) may differ.
+  A safe save by another process with `renameat2(RENAME_EXCHANGE)` moves
+  the file to that process's temporary name, so it reads as Moved and then,
+  when that name is removed, Deleted.
+- The research note read the 7.3.3 source and didn't run it; R32's
+  integration tests confirm R2's cases on the real kernel.
+
+## Open questions
+
+None.
+
+## Change log
+
+| Date | Ids | Change | Why |
+| --- | --- | --- | --- |

@@ -139,10 +139,30 @@ manifest lists the formats it opens, and the core gives a document to an
 app that opens its format.
 _Avoid:_ kind (a bundle's), file type
 
+**File watcher:**
+The file-operations library's watch of the files an app holds, reporting
+each one moved (with its new path), deleted, or changed by another
+process, on one descriptor the app puts on its event loop; the app
+framework's documents use it, so a document follows its file.
+_Avoid:_ file monitor, observer, notifier
+
+**Recent documents:**
+An app's own list of the documents it lately opened or saved, newest
+first, at most 10, shown in its `File` menu's Open Recent and kept in its
+state folder; never shared with another app.
+_Avoid:_ history, MRU list, Recents (a list shared by apps)
+
+**State folder:**
+An app's folder for what it alone writes about its own use, such as its
+recent documents: `/users/user/library/state/editions/<edition-id>/<app id>/`,
+kept across reboots, one per edition; not its settings, which the config
+service keeps.
+_Avoid:_ settings folder, cache, app data
+
 **Text area:**
 A multi-line editable text in a window, which the scene worker lays out,
-scrolls and edits without the app, telling the app each change; the
-toolkit's `TextArea`.
+scrolls and edits without the app, telling the app each change; its undo
+steps are the app's. The toolkit's `TextArea`.
 _Avoid:_ text view, text box, multi-line field
 
 **Switch:**
@@ -332,16 +352,17 @@ area's typing is one too.
 _Avoid:_ command, action (an item is a menu's)
 
 **Typing step:**
-An undo step, named `Typing`, standing in an undo stack for one undo step
-of a field's or text area's history, which the scene worker keeps and
-undoes when the stack asks; a text field's drop from the stack when it
-loses keyboard focus.
+An undo step, named `Typing`, holding one run of a field's or text area's
+edits, which the toolkit registers in an undo stack in the app from the
+edits the scene worker reports, and undoes and redoes by sending the
+worker the reverse or the edit; the worker keeps no undo steps. A text
+field's drop from the stack when it loses keyboard focus.
 _Avoid:_ text undo
 
 **Stand-in step:**
 An undo step standing in an undo stack for a step of a history kept
-outside it, a step of its own that its owner can drop by its key; a
-Typing step is one. The undo library's `StandIns`.
+outside it, a step of its own that its owner can drop by its key. The
+undo library's `StandIns`.
 _Avoid:_ external step, proxy step
 
 **Memory port:**
