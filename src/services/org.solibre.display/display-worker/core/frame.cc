@@ -272,7 +272,7 @@ class Resolver {
                   const ResolvedFrame &frame, ResolvedNode &out) {
     const Node &node = *inputs_->tree->Find(entry.id);
     // Enabled in the window: the node's own setting and its parent's resolved
-    // value, so each node reads the tree's rule once (ADR 0034).
+    // value, so each node reads the tree's rule once (ADR 0037).
     const bool parent_enabled =
         entry.id == 0 || frame.nodes.at(entry.parent).enabled;
     const bool enabled = parent_enabled && OwnEnabled(node);

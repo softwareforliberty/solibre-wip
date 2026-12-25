@@ -1,4 +1,4 @@
-# 34. The worker passes a node's enabled state down the tree
+# 37. The worker passes a node's enabled state down the tree
 
 Any widget can now be disabled, and its whole subtree then draws and behaves
 as disabled (toolkit-polish R1 to R5). Each node carries only its own

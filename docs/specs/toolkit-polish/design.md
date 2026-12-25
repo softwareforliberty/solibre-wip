@@ -24,7 +24,7 @@ Kinds and conventions as in toolkit-showcase's design, which this extends:
 ## Approach
 
 **Each node carries its own setting; the worker passes it down the tree**
-([0034](../../adr/0034-the-worker-passes-a-nodes-enabled-state-down-the-tree.md)).
+([0037](../../adr/0037-the-worker-passes-a-nodes-enabled-state-down-the-tree.md)).
 `Widget::SetEnabled` sets the widget's root node; the controls' own
 `SetEnabled` calls go, except `Select<T>`'s per-option one. A control whose
 input node is not its root (`Switch`'s track, `SearchField`'s field) is
@@ -137,7 +137,7 @@ windows (spec Constraints).
   (`Now: toolkit-polish App interface`), its Layout bullet naming the overlay placement (`Now: toolkit-polish
   R27`); the scene-workers spec's `overlay` `bottom-start` stating its
   half-width cap;
-  `docs/README.md` links this spec's folder and ADR 0034; `<D>/docs/`
+  `docs/README.md` links this spec's folder and ADR 0037; `<D>/docs/`
   (the new fields, message, roles and `own-enabled`); the scene-workers
   spec's messages and Scene nodes (`item.enabled`, `selection-focus`,
   `overlay`, `label-for`, `area-caret`), the scene-workers spec's R6 (a
@@ -156,7 +156,7 @@ windows (spec Constraints).
   | Change | Fields |
   | --- | --- |
   | `item` | gains `enabled` bool `default=#true` (the own setting), `selection-focus` bool, `focus-ring` bool `default=#true` (R55), `overlay` enum `overlay` (`none` 0, `bottom-start` 1) |
-  | `set-button`, `set-field`, `set-text-area`, `set-switch`, `set-grid`, `set-choice`, `set-divider` | lose their `enabled` field (ADR 0034) |
+  | `set-button`, `set-field`, `set-text-area`, `set-switch`, `set-grid`, `set-choice`, `set-divider` | lose their `enabled` field (ADR 0037) |
   | `container` | gains `border-edges` and `radius-corners`, each u8 max 15 default 15, a bit per side or corner (top 1, right 2, bottom 4, left 8; top-left 1, top-right 2, bottom-right 4, bottom-left 8) |
   | `set-text` | gains `label-for` i32 (-1, or the control the text names) |
   | `menu-item` | gains `checkable` bool; `checked` now allowed in every menu, only on a checkable item |
@@ -597,13 +597,13 @@ Each is a `check-lines.sh` rule run by `gate.bash`, with a breach patch in
 `scripts/breaches/` that it refuses, landing in the first batch before the
 code it covers; the earlier rules stand, `node-kinds` among them.
 
-- **One reader of a node's own setting** (`own-enabled`, new, ADR 0034): in
+- **One reader of a node's own setting** (`own-enabled`, new, ADR 0037): in
   `<W>/core/`, outside `scene_tree.cc`, no line reads the item's own
   setting, written `.item.enabled` or `->item.enabled` (a menu record named
   `item`, as in `pop_up_menu.cc`, is out of its scope).
   Breach: a worker core file reading `node.item.enabled`. The first batch moves
   `EnabledOf` and `window_scene`'s own-enabled test into `scene_tree`.
-- **One toolkit reader for input** (`toolkit-own-enabled`, new, ADR 0034):
+- **One toolkit reader for input** (`toolkit-own-enabled`, new, ADR 0037):
   in `<K>/core/` and `<K>/api/`, outside `node_state.{h,cc}`, `edits.cc`
   and `window_model.cc`, no line reads `Properties`' item part's
   `enabled`, written `.item.enabled` or `->item.enabled` (a menu record
@@ -634,7 +634,7 @@ code it covers; the earlier rules stand, `node-kinds` among them.
 | 2026-12-24 | Schemas, Approach, Testing | The body now says versions rise in place, matching the row above | spike-1 architecture-reviewer 1 |
 | 2026-12-24 | Text area caret, Scene rules, Flows, Testing | The report is kept in `scene/kept_messages`, the latest per area, never in the outbox's queue, and is also made at the end of each commit; the row above's "outbox's keeps set" is replaced | spike-1 resource-leak-reviewer 1: text-steps fenced the queue, so caret entries grew without bound; bug-reviewer 2: a `SetText` with no input after it was never reported |
 | 2026-12-24 | Toolkit (`text_area.h`) | `Caret()` is the last report; the worker reports after every edit and set; apps follow `OnCaretChanged` alone | spike-1 architecture-reviewer 4, spec-reviewer 15 |
-| 2026-12-24 | Schemas, Scene worker core, Toolkit, ADR 0034 | The kinds' own `enabled` fields go; `item.enabled` is the one own setting on the wire and in `Properties`; menus' `checkable` is the one checkable flag, a `checked` item without it refused | spike-1 architecture-reviewer 2, project-docs-reviewer 3: with no earlier version kept, the duplicates had no reason left and could drift |
+| 2026-12-24 | Schemas, Scene worker core, Toolkit, ADR 0037 | The kinds' own `enabled` fields go; `item.enabled` is the one own setting on the wire and in `Properties`; menus' `checkable` is the one checkable flag, a `checked` item without it refused | spike-1 architecture-reviewer 2, project-docs-reviewer 3: with no earlier version kept, the duplicates had no reason left and could drift |
 | 2026-12-24 | Approach, Toolkit, Boundary rules | `NodeState::EnabledInWindow` is the toolkit's one reader for input and focus requests, `EmitRequests` among them, kept by the new `toolkit-own-enabled` rule | spike-1 architecture-reviewer 5 |
 | 2026-12-24 | Scene worker core (`scene_tree`, `pop_up_menu`), Traceability | `LinkedLabels` goes; R5, R18's link and R50's checked state are held in the worker's tree, as the spec now says | spike-1 architecture-reviewer 3, spec-reviewer 9, bug-reviewer 6 |
 | 2026-12-24 | Approach, Scene worker core (`interaction`), Testing | A label linked to a radio group focuses the group's `RadioStop`, never a stop its box inherits | spike-1 bug-reviewer 1 |
@@ -658,3 +658,4 @@ code it covers; the earlier rules stand, `node-kinds` among them.
 | 2026-12-24 | Toolkit (`document.h`) | The promise adds that an app closing its own document window has the document destroyed before `Close` returns, so it must not touch the document after |
 | 2026-12-24 | Boundary rules | `own-enabled` matches `.item.enabled` and `->item.enabled` only, as `toolkit-own-enabled` does; `disabled-color`'s literal also matches a brace list of bytes, `{0x8a, ...` | build batch 1: the worker's menu records are named `item` and the first pattern caught them; `Colour kDisabledInk{0x8a, ...` held no six-digit literal | design-5 architecture-reviewer 2: a document method closing its own window would run on a freed `this` |
 | 2026-12-24 | Approach, Toolkit (`status_bar.h`), Testing | `StatusBar`'s default style is `FullWidth()`, small; `Short()` is the opt-in; a `toolkit-api` case pins the default | the user's answer, 2026-12-24 (spec R26) |
+| 2026-12-25 | Approach, Boundary rules, Components | The enabled-state ADR is 0037, not 0034: the app framework took 0034 to 0036 while this task was built | the numbers clashed on merge; ADR links and comments follow |

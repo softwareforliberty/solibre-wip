@@ -190,7 +190,7 @@ class NodeState {
   /// The node's record.
   [[nodiscard]] const Properties &Props() const { return props_; }
   /// The node's own enabled setting: the toolkit's one reader of its one copy,
-  /// `item.enabled` (ADR 0034).
+  /// `item.enabled` (ADR 0037).
   [[nodiscard]] bool OwnEnabled() const { return props_.item.enabled; }
   /// The name of the widget class that made the node, which is never sent: the
   /// tests read it to tell what a window holds (toolkit-showcase R34).
@@ -207,7 +207,7 @@ class NodeState {
   [[nodiscard]] NodeState *Parent() const { return parent_; }
   /// Whether the node and every node above it are enabled, by their own
   /// settings: the toolkit's one reader of enabled in the window, for input
-  /// routing and focus requests (toolkit-polish R2, ADR 0034).
+  /// routing and focus requests (toolkit-polish R2, ADR 0037).
   [[nodiscard]] bool EnabledInWindow() const {
     for (const NodeState *node = this; node != nullptr; node = node->Parent()) {
       if (!node->OwnEnabled()) {

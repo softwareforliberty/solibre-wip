@@ -526,7 +526,7 @@ enum class AreaRefusal : std::uint8_t {
   kNoMemory,
 };
 
-/// Where a text area's caret is (toolkit-polish R43): 1-based line and column
+/// Where a text area's caret is (toolkit-polish R44): 1-based line and column
 /// of the caret, counting code points, the code points the selection holds,
 /// and the lines the text has.
 struct TextAreaCaret {

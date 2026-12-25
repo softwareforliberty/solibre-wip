@@ -422,14 +422,14 @@ rule_regex() {
       literal+='|0x[0-9a-fA-F]{6}|"#[0-9a-fA-F]{6}'
       printf '[Dd]isabled.*(%s)|(%s).*[Dd]isabled' "${literal}" "${literal}"
       ;;
-    # One reader of a node's own enabled setting in the worker (ADR 0034):
+    # One reader of a node's own enabled setting in the worker (ADR 0037):
     # the item part's `enabled`, after `.` or `->`; a menu record named
     # `item` is not one. rule_allowed takes out scene_tree.cc, which reads it
     # once for everyone else.
     own-enabled)
       printf '(\\.|->)item(\\.|->)enabled([^[:alnum:]_]|$)'
       ;;
-    # One reader of a node's own enabled setting in the toolkit (ADR 0034):
+    # One reader of a node's own enabled setting in the toolkit (ADR 0037):
     # the item part of its `Properties`, written `.item.enabled` or
     # `->item.enabled`. A menu record named `item` is not one. rule_allowed
     # takes out the files that may.
@@ -946,7 +946,7 @@ rule_allowed() {
         *) ;;
       esac
       ;;
-    # scene_tree.cc owns the reader of a node's own setting (ADR 0034).
+    # scene_tree.cc owns the reader of a node's own setting (ADR 0037).
     own-enabled)
       case "$2" in
         */display-worker/core/scene_tree.cc)
@@ -956,7 +956,7 @@ rule_allowed() {
       esac
       ;;
     # node_state owns the toolkit's reader of the own setting, and the two
-    # files that write it or send it (ADR 0034).
+    # files that write it or send it (ADR 0037).
     toolkit-own-enabled)
       case "$2" in
         */core/node_state.h | */core/node_state.cc | */core/edits.cc | \

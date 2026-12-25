@@ -67,7 +67,7 @@ struct Item {
   std::uint16_t shrink = 1;
   protocol::app::AlignSelf align_self = protocol::app::AlignSelf::kAuto;
   /// The node's own enabled setting (toolkit-polish R1): the one copy, read
-  /// through `OwnEnabled` alone (ADR 0034).
+  /// through `OwnEnabled` alone (ADR 0037).
   bool enabled = true;
   /// Whether the node's inner selection is its focus indicator, so it draws
   /// no ring (R24).
@@ -446,7 +446,7 @@ struct NodeChange {
 [[nodiscard]] bool IsHiddenIn(const Tree &tree, NodeId id);
 
 /// Whether a node's own setting is enabled: its item's, the one copy of the
-/// setting, which no other reader of the worker's core touches (ADR 0034).
+/// setting, which no other reader of the worker's core touches (ADR 0037).
 [[nodiscard]] bool OwnEnabled(const Node &node);
 
 /// Whether the node is in the tree, and it and every node above it are

@@ -97,7 +97,7 @@ focus) and `overlay` (`none` or `bottom-start`). An overlaid node takes no
 room in its parent's flow, sizes to its content up to half its parent's width,
 sits with its bottom leading corner on its parent's, and draws and takes
 presses after its siblings; the short status bar is one. The worker passes a
-node's enabled state down the tree (ADR 0034): a node is enabled in its window
+node's enabled state down the tree (ADR 0037): a node is enabled in its window
 only when it and every ancestor are, and the own setting is the one field the
 worker reads for it (the `own-enabled` rule), so the `set-` messages of a
 button, field, text area, switch, grid, choice and divider lose their own
