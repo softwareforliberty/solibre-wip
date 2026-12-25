@@ -296,6 +296,10 @@ isn't the glossary's bundle Kind.
   <size>` (its size text). The `More items not shown` row isn't counted.
   Now: toolkit-parts R20, R23: the toolkit's `StatusBar`, the line its text
   and the messages of R5 its `ShowMessage`.
+  Now: toolkit-polish R34, R45: the bar is a full-width, small one, 22 high,
+  with its edge line, holding one growing `Label` with centered alignment that
+  shows this text, centered as before, the selected entry's part included. Its
+  messages hide that label while they show, as toolkit-polish R32 says.
 - **R27:** A folder's Size is `<n> items` (`1 item`, `0 items`), counting
   its entries as the window shows them (hidden entries by R24), read when its
   row is first built, at most 10,000 counted, then `10,000+ items`, and `—`
@@ -636,3 +640,4 @@ None.
 | 2026-12-22 | R31 | A `Now: file-libraries R5, R6` line: the Open and Save windows are the file-chooser library's, with Go to Folder and its refusal line. | file-libraries R5, R6, build batch 4. |
 | 2026-12-22 | Window | A `Now: toolkit-showcase R45` line: a focused control's ring and a focused field's border are the orange `focus` token | toolkit-showcase R45 (build batch 1, entry 1.4) |
 | 2026-12-23 | R20, Window | `Now: toolkit-showcase R35, R37, R38` lines: the sidebar is a sidebar list; "sidebar button" reads as a row of it, everywhere this spec says it | toolkit-showcase R35 to R38 (build batch 6, entries 6.1, 6.2) |
+| 2026-12-25 | R26 | A `Now: toolkit-polish R34, R45` line: the bar is full-width and small, 22 high, holding one growing centered label | toolkit-polish R41 (build batch 4, entry 4.4) |

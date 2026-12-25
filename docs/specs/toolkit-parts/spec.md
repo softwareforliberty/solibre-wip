@@ -36,7 +36,8 @@ the demo showing every new part. App authors are the toolkit's users.
 - Steps 2 to 4 of the shared-file-parts plan: config `Binding<T>`,
   `Fd`/`Dispatch`, deleting Files' `ConfigDriver`; the file-operations and
   file-chooser libraries; ready-made Save and Open windows; a toolbar or
-  status bar in Text Editor or Spreadsheet; a format-neutral document layer.
+  status bar in Text Editor or Spreadsheet (both now have one, toolkit-polish
+  R35, R36); a format-neutral document layer.
 - Hand-written `EINTR` retries (a gate-work task).
 - Minimize and zoom behavior; a panel window in any app but the demo; a
   context menu in any app; moving Files' `browse/` sources; keyboard
@@ -250,6 +251,15 @@ widgets](#stock-widgets) says.
   later `ShowMessage`, or the duration given with it ends; the text set
   meanwhile is shown once the message goes. A duration outside 0.1 to
   3,600 seconds gives `kOutOfRange`, showing nothing new.
+  Now: toolkit-polish R26 to R33, R42, R45: a `StatusBar` has one of two
+  styles, chosen when it is made. The full-width style, small (22 units) by
+  default or large (32), is a row the app fills with widgets as it fills a
+  `Toolbar`; a message hides its widgets and shows in their place, and
+  `SetText` on it gives `kOutOfRange`. The short style is `StatusBarStyle::Short()`:
+  one text over the bottom leading corner of the widget it is placed in, as
+  here but taking no room, at most half that widget's width, and hidden while
+  it has no text and no message; `Add`, `Insert` and `SetEdgeLine` on it give
+  `kOutOfRange`. Either style has a shown setting, on by default.
 - **R21:** `Toolbar` is a row of buttons and controls along a window's top,
   the app adding them in order, one of them able to grow to the rest.
 - **R22:** `SearchField` is a text field with a clear button shown while it
@@ -755,7 +765,7 @@ between the core and the worker.
 | `List` | `SetSelected`, `Selected`, `OnSelected`, `SetKeysEnabled`, `SetTypeAhead` |
 | `Label` | `Body(text, color)`, and the one-call font and color label |
 | `BreadcrumbBar` | `SetSegments(texts)`, `SetMostShown(n)` (2 to 64), `OnSegment` |
-| `StatusBar` | `SetText`, `ShowMessage(text, optional duration)`, `ClearMessage`, `SetEdgeLine(bool)` |
+| `StatusBar` | `SetText`, `ShowMessage(text, optional duration)`, `ClearMessage`, `SetEdgeLine(bool)` (Now: toolkit-polish R26 to R33, R42: a `StatusBarStyle` given to the constructor, `FullWidth(size)` by default or `Short()`; `Add`, `Insert`, `Remove` and `Clear` for a full-width bar; `SetShown` and `IsShown`) |
 | `Toolbar` | `Add` as a `Row`'s, `SetEdgeLine(bool)` |
 | `SearchField` | a `TextField`'s calls and `OnEscape` |
 | `TabView` | `AddTab(title, content)`, `SetSelected`, `Selected`, `OnSelected` |
@@ -775,13 +785,13 @@ The design gives the exact names; R37 holds for each.
 | Part | Default look |
 | --- | --- |
 | Toolbar | a row 40 high, padding 0 8, gap 8, children centered; with an edge line, a horizontal separator along its bottom |
-| Status bar | a row 24 high, padding 0 8, its text in `font.body`, `text.secondary`, one line ending in an ellipsis; with an edge line, a separator along its top |
+| Status bar | a row 24 high, padding 0 8, its text in `font.body`, `text.secondary`, one line ending in an ellipsis; with an edge line, a separator along its top. Now: toolkit-polish R26, R45: the full-width bar is 22 high when small and 32 when large, its text and messages in `font.body`; the short bar is 22 high, padding 0 8, `text.secondary`, fill `panel`, a 1-unit `line` border on its top and trailing edges and radius 6 at its top trailing corner only |
 | Breadcrumb bar | segments, `›` and `…` as Files' path bar draws them today |
 | Search field | 160 wide unless set: a field, and while it holds text a `×` button 20 × 20 at its end, the field shrinking to make room |
 | Separator | 1 unit across, `separator`, inset 0 |
 | Tab view | a strip 32 high of its tabs from the start, each padding 0 12, its title in `font.body`, `text.secondary`, the selected one `text.title` over a 2-unit `accent` line; a separator along the strip's bottom; the content below it filling the rest |
 | Pop-up menu | desktop's Menus section |
-| Link | its text in `font.body` and `link.text`, or `link.visited` once visited (R73), underlined 1 unit, no fill or border; one line ending in an ellipsis when wider than its box, as the status bar's text; the focus ring as a button's; disabled in `text.secondary` |
+| Link | its text in `font.body` and `link.text`, or `link.visited` once visited (R73), underlined 1 unit, no fill or border; one line ending in an ellipsis when wider than its box, as the status bar's text; the focus ring as a button's; disabled in `text.secondary` (Now: toolkit-polish R11: disabled in the shared disabled color, `link.text.disabled` and `link.visited.disabled`, both `ink-disabled`) |
 
 ### Cursors
 
@@ -1165,4 +1175,5 @@ None.
 | 2026-12-24 | R58 | A `Now: app-framework R31` line: the memory port and containers are the public memory library, `<solibre/memory/memory.h>` in `solibre::memory` | app-framework R26, R31 (build batch 1, entry 1.2) |
 | 2026-12-24 | R62, Demo window, Reference cases, Smoke test | `Now: toolkit-showcase` lines already in the spec without a row: the demo window is a split view of a stack sidebar over the pages, the `parts` reference cases go, and `demo parts` is a click on the sidebar's row | docs-reviewer rebuild-1, toolkit-showcase R28 to R33, R43, R44 |
 | 2026-12-24 | R43, R55, R57, `Window` and `UndoStack` rows of Toolkit API | `Now: app-framework R2 to R6` lines: the undo stack is the public undo library's, the items are `toolkit::AddUndoItems`, `Window` gains `OnClosed` | builder (app-framework batch 2) |
+| 2026-12-25 | R20, Out of scope, Toolkit API (`StatusBar`), Stock widgets (Status bar, Link) | `Now: toolkit-polish` lines: the two status bar styles and sizes, the shown setting, the bars of Text Editor and Spreadsheet, and the Link's disabled color | toolkit-polish R41 (build batch 4, entry 4.3) |
 | 2026-12-25 | R41, R43, R53, R60, R61, `Application` row | `Now: app-framework` lines: the chooser port and `Document` are the app framework's, Text Editor's choosers come from `MakeFileChoosers`, the R43 line names R43 to R52 only, and `Application::UndoStack()` gives an `undo::UndoStack` | project-docs-reviewer, spec-reviewer (app-framework rebuild-1) |

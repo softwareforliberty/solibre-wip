@@ -200,6 +200,130 @@ when the worker answers; until then `Text()` is as it was. Read an `AreaText`
 chunk by chunk with `ForEachChunk` rather than copying a large text, and keep
 a handle for as long as you need the bytes.
 
+`Caret()` gives the caret's line and column (from 1, in code points), the
+code points selected and the text's line count, and `OnCaretChanged` runs
+after each change of any of them, with the values as of the change:
+
+```cpp
+area->OnCaretChanged([&](const TextAreaCaret &caret) {
+  position.SetText("Ln " + std::to_string(caret.line) + ", Col " +
+                   std::to_string(caret.column));
+});
+```
+
+## Add a status bar
+
+A `StatusBar` made with no style is full-width and small, 22 units high: a
+row you fill with the widgets you choose, as you fill a `Toolbar`. Give a
+growing label centered alignment to center something, and put a growing
+widget before another to place it at the trailing edge:
+
+```cpp
+auto bar = std::make_unique<StatusBar>(application);
+auto &text = bar->Add(std::make_unique<Label>("3 items"))->get();
+(void)text.SetGrow(1);
+(void)text.SetAlign(TextAlign::kCentre);
+column.Add(std::move(bar));
+```
+
+`StatusBarStyle::FullWidth(StatusBarSize::kLarge)` makes a bar 32 units high.
+The size and style are fixed for the bar's life. A bar's text is in
+`font.body`, which fits the small size; a `Button`, `Select` or text field is
+taller than it, so put labels, links, separators and small images in a bar.
+
+`ShowMessage(text, duration)` hides the bar's widgets and shows the text in
+their place, one line, until the message ends, and they come back. For one
+text over the bottom leading corner of the content, with no room of its own
+in the layout, make the bar short:
+
+```cpp
+StatusBar shortbar(application, StatusBarStyle::Short());
+(void)shortbar.SetText("Search: cat");
+```
+
+A short bar holds no widgets (`Add` gives `kOutOfRange`) and hides while it has
+no text and no message. `SetShown(false)` hides either style, and takes no
+room, until `SetShown(true)`.
+
+## Link a label to a control
+
+`Label::SetFor(control)` names the control the label is for. The label dims
+with the control, a click on the label focuses it (and flips a `Checkbox` or a
+`Switch`), and the label's text is the control's accessible name unless you
+give one with `SetLabel`:
+
+```cpp
+auto &name = row.Add(std::make_unique<Label>("Name"))->get();
+auto &field = row.Add(std::make_unique<TextField>(application))->get();
+(void)name.SetFor(field);
+```
+
+`SetFor` on a `Label` gives `kOutOfRange`; `ClearFor()` ends the link, and so
+does destroying either end. A control may have several linked labels.
+
+## Disable a whole group
+
+`SetEnabled(false)` on a container disables everything below it: each widget
+draws its disabled look and takes no input. `IsEnabledInWindow()` says whether
+a widget and all its ancestors are enabled. Enabling the container again gives
+each widget back its own setting, so a checkbox you disabled yourself stays
+disabled.
+
+## Show a check mark on a menu item
+
+The first `SetChecked` makes a menu item checkable, and every item of its menu
+then keeps a check gutter before its title. Picking an item changes nothing by
+itself: set the mark from the handler.
+
+```cpp
+auto &item = menu.AddItem("Status Bar", "")->get();
+(void)item.SetChecked(true);
+item.OnPicked([&item, &bar] {
+  const bool show = !item.IsChecked();
+  (void)item.SetChecked(show);
+  bar.SetShown(show);
+});
+```
+
+`PopUpMenu::SetChecked(index, checked)` does the same for a pop-up menu's
+items.
+
+## Round only some corners, or border only some edges
+
+A container's `SetCorners` and `SetBorderEdges` take one flag for each corner
+or edge, all on until you set them. A corner that is off is square, its fill
+and border included; an edge that is off has no border:
+
+```cpp
+(void)box.SetRadius(Metric::Units(12));
+(void)box.SetCorners({.top_left = true, .top_right = true,
+                      .bottom_right = false, .bottom_left = false});
+(void)box.SetBorder("line", 1);
+(void)box.SetBorderEdges({.top = true, .right = true,
+                          .bottom = false, .left = false});
+```
+
+The border follows a rounded corner's curve only when both edges that meet
+there are on. A focus ring around the container is rounded at the corners that
+are rounded and square at the others.
+
+## Turn a focus ring off
+
+Every widget has a focus ring setting, on by default. `SetFocusRing(false)`
+draws no ring while the widget has focus, and changes nothing else: it still
+takes focus by Tab, click and linked label. Turn it off only where something
+else shows focus, as a text area's caret does in a text editor, because a
+widget with no ring and no other mark leaves the keyboard user lost:
+
+```cpp
+(void)document_area.SetFocusRing(false);
+```
+
+The setting covers each place the widget's own focus lands, such as a
+`RadioGroup`'s options or a `TabView`'s tabs, and never a widget you put inside
+it. A grid draws its selected cell's outline as its focus indicator and no
+ring, whatever the setting.
+
 ## Open a document in another app
 
 ```cpp

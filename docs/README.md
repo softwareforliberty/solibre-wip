@@ -139,6 +139,7 @@ Why the system is built as it is, one record for each decision, in `adr/`:
 - [0034 Documents are the app framework's; undo is a library under the toolkit](adr/0034-documents-are-the-app-frameworks-undo-is-a-library-under-the-toolkit.md)
 - [0035 Widgets go in the toolkit; shared non-UI parts in public libraries](adr/0035-widgets-go-in-the-toolkit-shared-non-ui-parts-in-public-libraries.md)
 - [0036 The memory port is a header-only public library](adr/0036-the-memory-port-is-a-header-only-public-library.md)
+- [0034 The worker passes a node's enabled state down the tree](adr/0034-the-worker-passes-a-nodes-enabled-state-down-the-tree.md) (toolkit-polish; shares its number with the app framework's 0034 above)
 
 ## Specs
 
@@ -193,6 +194,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [timed-checks](specs/timed-checks/)
 - [toolkit-demo](specs/toolkit-demo/)
 - [toolkit-parts](specs/toolkit-parts/)
+- [toolkit-polish](specs/toolkit-polish/)
 - [toolkit-showcase](specs/toolkit-showcase/)
 - [two-instances](specs/two-instances/)
 - [vendor-sbom](specs/vendor-sbom/)

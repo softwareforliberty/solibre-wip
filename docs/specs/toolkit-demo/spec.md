@@ -291,6 +291,12 @@ desktop and later GUI tasks, and the developer through `make run` and
   Now: toolkit-showcase R45, Stock widgets: `focus.ring` and
   `field.border.focus` are the one theme token `focus`, orange (`#c85a00`
   light, `#f5a04a` dark), in every window.
+
+  Now: toolkit-polish R21, R53, R55: a focused grid with a selected cell draws
+  no ring, its selected cell's outline being its focus indicator; a ring
+  around a container is rounded, at its radius plus 2, only at the
+  container's rounded corners; and a widget whose app turned its focus ring
+  off draws none.
 - **R25:** Space or Enter on a focused button presses it until that key's
   release, sending `pressed` at the key's press, and `released` and
   `clicked` at its release, as a pointer click does. When the focus leaves
@@ -1428,6 +1434,7 @@ None.
 | 2026-12-17 | Toolkit API | `Now: toolkit-parts` notes: `List` gains a selected row, `OnSelected`, keys and type-ahead (R6 to R8), and `Application::Watch` (R17) | toolkit-parts R6, R7, R8, R17 (build batch 5) |
 | 2026-12-18 | R49, R50, R58, Accessibility roles, Cursors, Demo window, Reference cases, Smoke test | `Now: toolkit-parts` lines: panel windows and dialogs, the pointing hand, the `link` role, the demo's tab view, undo and run, the new and retaken reference cases and the four smoke rows | builder (batch 9): toolkit-parts R2 |
 | 2026-12-22 | R24, Theme additions | `Now: toolkit-showcase` lines: the focus ring and a focused field's border are the orange `focus` token in every window; nine choice roles and `font.heading` are required too | toolkit-showcase R45, Stock widgets (build batch 1, entry 1.4) |
+| 2026-12-25 | R24 | A `Now: toolkit-polish R21, R53, R55` line: a grid with a selected cell draws no ring, a container's ring follows only its rounded corners, and a widget's ring can be turned off | toolkit-polish R41 (build batch 4, entry 4.3) |
 | 2026-12-23 | Scene nodes | A `Now: toolkit-showcase R25` line: a checked item has a 16-unit check column holding the check mark | toolkit-showcase R25 (build batch 2, entry 2.7) |
 | 2026-12-23 | Accessibility roles | A `Now: toolkit-showcase` line: also the roles `checkbox`, `radio-group`, `radio`, `select`, `separator` and `heading`, and a tooltip is the accessible description | toolkit-showcase R22, R23, R47 (build batch 3, entry 3.3) |
 | 2026-12-24 | R23, R26, App interface, Demo window, Reference cases, Smoke test | `Now: toolkit-showcase` lines already in the spec without a row: a stack sidebar's search field takes no first focus (R31); the keys of R4 and R24 on the new widgets; `app` version 9 and its messages (Q2); the 900 × 640 demo window of the sidebar; the demo reference cases; the demo smoke rows | docs-reviewer rebuild-1, toolkit-showcase R31, R43, R44 |

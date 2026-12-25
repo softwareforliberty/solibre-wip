@@ -43,6 +43,9 @@ list, R1):
 - Absolute references (`$A$1`), more than one sheet, and references between
   sheets.
 - Number formats, cell styling, resizing columns and freezing panes.
+  (A status bar is in scope since toolkit-polish R35: one label at its
+  leading edge showing the selected cell's address. It shows no range extent,
+  Sum, Average or Count, which wait for range selection.)
 - Sorting, filtering, charts, and `.xlsx` or `.ods` import or export.
 - A native file format of our own.
 
@@ -746,6 +749,11 @@ The `sheet window` reference, the `sheet-boxes.txt` boxes and the smoke
 references `sheet-sums`, `sheet-edited`, `sheet-hung` and `sheet-resumed`
 are retaken for it.
 
+Now: toolkit-polish R35, R45: the window ends in a full-width, small status
+bar, 22 high, with its edge line, below the grid. It holds one `Label` at the
+leading edge showing the selected cell's address, such as `B7`, following every
+selection move. The toolbar's address box stays, as R18 says.
+
 ### Menus
 
 `File` as text-editor's File menu; `Edit`: `Undo` (Super+Z), `Redo`
@@ -1105,4 +1113,5 @@ None.
 | 2026-12-24 | Alerts | A `Now: adoption R13` line: Not text is `kUnreadable`, worded by Spreadsheet's options; the text is unchanged | adoption R13, build batch 2, entry 1. |
 | 2026-12-24 | R53, Messages | `Now: adoption R1` lines: the Save and Open windows show the pinned folders, and two lines say the service or its config can't be reached | adoption R1, build batch 3, entry 1. |
 | 2026-12-24 | Document window | A `Now: adoption R16` line: the address box and formula bar are the toolkit's toolbar with no edge line; `sheet window`, the sheet boxes and four smoke references are retaken | adoption R16, build batch 3, entry 3. |
+| 2026-12-25 | Out of scope, Document window | A `Now: toolkit-polish R35, R45` line: a status bar is in scope; one label shows the selected cell's address | toolkit-polish R41 (build batch 4, entry 4.4) |
 | 2026-12-25 | R25, R52, R53, Toolkit API (`Document`, `DocumentController`, `DocumentFiles`, `FileChoosers`) | `Now: app-framework R8, R10, R16, R18` lines: the document layer and `FileChoosers` are the app framework's, `main.cc` makes the windows with `MakeFileChoosers`, and Spreadsheet links the toolkit, the undo library and the app framework and no file library; behavior unchanged | app-framework R26, build batch 3, entry 3. |

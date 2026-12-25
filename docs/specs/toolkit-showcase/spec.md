@@ -38,8 +38,9 @@ toolkit from the demo, and Files, Text Editor and Spreadsheet users.
   then. Files' sidebar stays flat and 168 units wide, with no divider.
 - A Color page and its widgets (ColorWell, Palette, ColorPicker), which
   come with the Image Editor work; no placeholder now.
-- Checked items in the menu bar's menus, submenus, and keyboard navigation
-  of menus, which stay in gui.md's Deferred.
+- Submenus and keyboard navigation of menus, which stay in gui.md's
+  Deferred. Checked items in the menu bar's menus are no longer out of scope
+  (Now: toolkit-polish R46).
 - Nesting deeper than one level; dragging rows to reorder them.
 - A declarative layer and shared value models for widgets.
 - The portal-based file chooser, which doesn't exist yet (phase C of the
@@ -257,6 +258,9 @@ pinned-folders are the specs in `docs/specs/<name>/spec.md`.
   leaves a 16-unit column before every title and draws `✓` in it on each
   checked item, in the item's text color. Menus with no checked item look
   as before.
+  Now: toolkit-polish R46 to R49: a menu with a checkable item, not only a
+  checked one, keeps the gutter on every item, so no title moves when a mark
+  is set or cleared, and a menu bar menu may have one too.
 
 ### Tooltip
 
@@ -442,6 +446,11 @@ Disabled choices draw no fill (`choice.fill.disabled` is the new `clear`
 token) and keep their border, a disabled checked box fills `disabled`, a
 disabled selected radio option shows its dot and border in `disabled`, and
 a disabled select draws as a disabled button does.
+Now: toolkit-polish R11, R12: every disabled choice reads as disabled. An off
+checkbox or radio option draws its border in the shared disabled color
+(`ink-disabled`) with no fill; an on or mixed checkbox fills and borders in
+it, its mark in `choice.mark.disabled`; a disabled on radio option's dot and
+border are in it. A disabled select still draws as a disabled button does.
 Focus rings are 2 units wide and 2 outside the box in the new `focus` token
 (`#c85a00` light, 4.3 : 1 on white; `#f5a04a` dark, 7.4 : 1 on `panel`), the
 accent's complement picked from the theme's orange icon family; a choice's
@@ -449,7 +458,12 @@ ring goes round its 16-unit mark, not its text. The orange is system-wide:
 every focus ring of every control in every window, and a focused field's
 border, takes its color from the one theme token `focus`, through the
 roles `focus.ring` and `field.border.focus`; no widget, app or drawing
-code names a focus color of its own. The theme gains the tokens `focus` and `clear`, font `heading` (Inter,
+code names a focus color of its own.
+Now: toolkit-polish R21, R24, R52, R55: a grid with a selected cell draws no
+ring, its selected cell's outline being its focus indicator; a ring draws
+above every other node of its window's content, below only a tooltip and an
+overlaid node; and any widget's ring may be turned off by its app.
+The theme gains the tokens `focus` and `clear`, font `heading` (Inter,
 18, weight 600) and color roles each mapped to a token; the design names
 them.
 
@@ -648,4 +662,5 @@ None.
 | 2026-12-23 | R10 | Replacing the split view's content (`SetContent`) also gives `kNotPermitted` while a stack sidebar is attached, as it holds the page stack the sidebar watches | Fix round 1 (bug-reviewer 2): the replaced stack was freed under the sidebar |
 | 2026-12-24 | Reference cases, R32 | The `tooltip` case is the toolkit's own 320 × 160 window, not the Controls page; the select is named by a `Sidebar mode` caption above it | Fix round 1 (spec-reviewer 1, 2): R48 is checked by a native test, and the case drew a synthetic window |
 | 2026-12-24 | R41 | A `Now: adoption R2` line: the demo's Save and Open windows show the pinned folders and follow their changes | adoption R2, build batch 3, entry 2. |
+| 2026-12-25 | R25, Stock widgets, Out of scope | `Now: toolkit-polish` lines: every item of a menu holding a checkable item keeps the check gutter and menu bar menus may have checked items; every disabled choice reads as disabled; a ring draws above the window's content and a grid with a selected cell draws none | toolkit-polish R41 (build batch 4, entry 4.3) |
 | 2026-12-25 | R41 | A `Now: app-framework R17, R29` line: both file libraries are public and the demo links both, over the file-chooser library's own chooser types | app-framework R26, build batch 3, entry 3. |

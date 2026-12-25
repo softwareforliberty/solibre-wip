@@ -14,7 +14,7 @@ resizable.
 | Toolbar | 40 units high: `‹` (Back), `›` (Forward), the path bar and the filter field (placeholder `Filter`) |
 | Header row | `Name`, `Kind`, `Size`, `Modified`, each a sort button |
 | List | rows 28 units high: icon, name, kind, size and modified |
-| Status bar | 24 units high: `<n> items, <size>` and, with a selection, ` — <name>, <size>`; or the message of a refused rename or failed operation |
+| Status bar | a full-width, small bar 22 units high with its edge line, holding one growing, centered label: `<n> items, <size>` and, with a selection, ` — <name>, <size>`; or, in its place, the message of a refused rename or failed operation |
 
 ## The list
 

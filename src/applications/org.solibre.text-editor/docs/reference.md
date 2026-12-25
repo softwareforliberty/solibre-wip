@@ -4,7 +4,7 @@
 
 | Window | Size | Title | Holds |
 | --- | --- | --- | --- |
-| Document | 640 × 480, least 320 × 200, resizable | the file's display name, or `Untitled`, `Untitled 2` and up; ` — Edited` while edited | a text area that fills it, above a status bar reading `UTF-8 · <ending>` (`LF`, `CRLF` or `CR`; `LF` for an untitled document) |
+| Document | 640 × 480, least 320 × 200, resizable | the file's display name, or `Untitled`, `Untitled 2` and up; ` — Edited` while edited | a text area that fills it, with its focus ring off (its caret shows focus), above a full-width, small status bar 22 units high with its edge line, holding `Ln <line>, Col <column>` of the caret, `<n> lines`, `<n> selected` while there is a selection, a growing gap and `UTF-8 · <ending>` (`LF`, `CRLF` or `CR`; `LF` for an untitled document). Numbers are written with no grouping |
 | Save | 600 × 440, fixed | `Save` | `Save as:` and a name field, Files' sidebar and list, `Cancel` and `Save` |
 | Open | 600 × 440, fixed | `Open` | Files' sidebar and list, `Cancel` and `Open` |
 | Alert | 420 × 160, fixed | `Text Editor` | the text, then the buttons, the last the default |
@@ -33,6 +33,14 @@ focus.
 | Redo | Super+Shift+Z | redoes it |
 
 Both are disabled while there is no step to undo or redo.
+
+## The View menu
+
+| Item | Does |
+| --- | --- |
+| Status Bar | checkable, checked while the document windows' status bars are shown; picking it shows or hides the bar of every open document window, and windows opened later follow it |
+
+Each launch starts with the bars shown and the item checked.
 
 ## Keys
 

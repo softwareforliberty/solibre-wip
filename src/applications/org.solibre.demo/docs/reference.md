@@ -15,14 +15,14 @@ child row for each section of the page, which scrolls the page to it:
 
 | Header | Page | What its sections show |
 | --- | --- | --- |
-| Widgets | `Text` | labels in several fonts and scripts, a link, a text field, a digits-only field, a search field, a text area |
+| Widgets | `Text` | labels in several fonts and scripts, a link, a text field, a digits-only field, a search field, two text areas side by side, the second with its focus ring off, and a caption saying which draws what |
 | Widgets | `Controls` | buttons, a switch, checkboxes (including a tri-state `All fruit`), radio groups, selects, a pop-up menu, a progress bar, a widget with a tooltip |
 | Widgets | `Collections` | a list of 1,000 rows, a grid, a scroll view |
 | Widgets | `Icons & images` | the app icon, an icon tile, stock and bundle icons, a placeholder icon a switch shows or clears |
-| Structure | `Layout` | row, column, box, separators, the card layout window, gaps, alignment, grow and shrink |
-| Structure | `Window parts` | a toolbar and status bar, a breadcrumb bar, a menu bar note, a tab view, the sidebar's own mode switch and select |
+| Structure | `Layout` | row, column, box, a `Corners and edges` section of three swatches (top corners rounded, one corner rounded, and a border on the top and right edges only, as the short status bar has), separators, the card layout window, gaps, alignment, grow and shrink |
+| Structure | `Window parts` | a toolbar with a short status bar, a full-width status bar (the default) in a small and a large sample, whose `Show message` link shows `Saved` for 3 seconds, a breadcrumb bar, a menu bar note, a tab view, the sidebar's own mode switch and select |
 | Structure | `Windows & dialogs` | the panel window, the options window, a prompt dialog, a message dialog, the ready-made Open and Save windows, the About window |
-| Toolkit | `Behavior` | the freeze, `Count` with undo and redo, and a reflowing paragraph |
+| Toolkit | `Behavior` | the freeze, `Count` with undo and redo, a reflowing paragraph, a linked label (`Name`, dimming with its field when the `Field enabled` switch is turned off) and a disabled container (a `Group enabled` switch over a bordered column of a label, a checkbox, a radio group, a field and a button, all dimmed while it is off) |
 
 A footer row, `About`, opens the About window. Each section's caption shows
 what the widget last did, such as `Ticked: Apples, Pears` or `Size: Medium`.
@@ -33,6 +33,11 @@ on standard error, `demo: cannot reach the pinned-places service; keeping the
 pinned folders in memory` once if the service is down, and `demo: cannot watch
 the pinned-places config` if the event loop refuses the watch; it carries on
 after either.
+
+The menus are the app's, `Edit` and `View`. `View` holds a checkable item
+`Check Mark`, checked at first, whose picking flips its mark, then a plain item
+`Plain Item`, whose picking does nothing and which shows that every item of the
+menu keeps the check gutter.
 
 A `Show` button whose window is open raises that window instead of making
 another. `Count` registers an undo step `Count`, and the fields of the page

@@ -151,6 +151,10 @@ task 11.
 
   Now: toolkit-showcase R45, Reference cases: the focus ring is the orange
   `focus` token, so the `text-area` and `text-area-2` references are retaken.
+
+  Now: toolkit-polish R55, R56: a text area has a focus ring setting, on by
+  default, and Text Editor's document text area has it off: its caret shows
+  focus, and it takes focus by Tab and click as before.
 - **R5:** A focused text area takes printable text, inserting it at the
   caret as toolkit-demo R30 does but with no length limit; Enter, inserting
   U+000A; Tab, inserting U+0009; and the keys of [Text keys](#text-keys)
@@ -540,6 +544,11 @@ grows, above a toolkit `StatusBar` 24 high with no edge line, reading
 it (`LF` for an untitled document). The bar never takes the focus, so Tab
 never reaches it, and shows no messages.
 
+Now: toolkit-polish R36, R45: the bar is a full-width, small one, 22 high, with
+its edge line, holding in order `Ln <line>, Col <column>` of the caret,
+`<n> lines`, `<n> selected` while there is a selection, a growing empty label
+and `UTF-8 · <ending>`.
+
 ### File menu
 
 `New` (Super+N), `Open…` (Super+O), a separator, `Close Window`, `Save`
@@ -549,6 +558,11 @@ window.
 Now: toolkit-parts R60, R56: the `File` menu is the document layer's, followed
 by an `Edit` menu of `Undo` and `Redo` (Super+Z, Super+Shift+Z), each with the
 step's name.
+
+Now: toolkit-polish R43: a `View` menu follows `Edit`, holding one checkable
+item, `Status Bar`, checked while the document windows' bars are shown. Picking
+it shows or hides the bar of every open document window, and windows opened
+later follow; each launch starts with the bars shown and the item checked.
 
 ### Save and Open windows
 
@@ -862,4 +876,5 @@ None.
 | 2026-12-24 | R22 | A `Now: adoption R21` line: the shell refuses bytes that aren't text with `IsText`; the core's `Decode` takes checked bytes | adoption R21, build batch 2, entry 2. |
 | 2026-12-24 | Alerts | A `Now: adoption R13` line: Not text is the toolkit's `kUnreadable`, worded by Text Editor's options; the text is unchanged | adoption R13, build batch 2, entry 1. |
 | 2026-12-24 | Out of scope, Document window | A status bar is no longer out of scope: a `Now: adoption R14, R15, R23` line says the window has one reading `UTF-8 · <ending>` | adoption R14, R15, R23, build batch 2, entry 3. |
+| 2026-12-25 | R4, Document window, Menus | `Now: toolkit-polish R36, R43, R45, R56` lines: the document text area has its focus ring off; the bar is full-width and holds the caret's line and column, the line count, the selection's length and the encoding and ending; a `View` menu with a checkable `Status Bar` item shows or hides it | toolkit-polish R41 (build batch 4, entry 4.4) |
 | 2026-12-25 | R18, Toolkit API, Save and Open windows | `Now: app-framework R8, R10, R16, R18` lines: the document layer and `FileChoosers` are the app framework's, the windows are made by `MakeFileChoosers`, and Text Editor links the toolkit, the undo library and the app framework and no file library; behavior unchanged | app-framework R26, build batch 3, entry 3. |

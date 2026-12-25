@@ -147,6 +147,11 @@ of it. Its bundle is unchanged.
   The bar's text is `UTF-8 · <ending>`, where `<ending>` is `LF`, `CRLF`
   or `CR`: the document's line ending as text-editor R23 decides it, `LF`
   for an untitled document. It never shows a message.
+  Now: toolkit-polish R36, R45: the bar is full-width and small, 22 high, and
+  has its edge line, a horizontal separator along its top, in the role
+  `separator`, never a focus color; it holds, in order, the caret's `Ln <line>,
+  Col <column>`, `<n> lines`, the selection's `<n> selected` while there is
+  one, a growing empty label, and `UTF-8 · <ending>` as above.
 - **R15:** The text area still takes the focus when the window is shown,
   and the status bar never takes it. Every other text-editor requirement is
   unchanged. Of Text Editor's references, only those that draw a document
@@ -292,4 +297,5 @@ None.
 | 2026-12-24 | R21 | The failed-decode core test goes with `NotText`, and the case of `TestControlsOtherThanNulAreText` (controls other than NUL are text) is checked through the shell's read with the three moved tests | Review round 1: the shell's read lost that acceptance case. |
 | 2026-12-24 | R15, R20 | Retaken for Text Editor's status bar, each read by eye: the render reference `document window` and the smoke references `editor-notes`, `editor-typed`, `editor-hung`, `editor-saved` | R14: each draws a document window, which now ends in the `UTF-8 · LF` bar; build batch 2, entry 3 and batch 3. |
 | 2026-12-24 | R16, R20 | Retaken for Spreadsheet's toolbar, each read by eye: the render reference `sheet window`, `tests/smoke/references/sheet-boxes.txt` and the smoke references `sheet-sums`, `sheet-edited`, `sheet-hung`, `sheet-resumed` | R16: the toolbar is 40 high with padding 0 8, so the grid moves up 24 units at scale 2 and the formula bar is 12 units shorter; build batch 3, entry 3. |
+| 2026-12-25 | R14 | A `Now: toolkit-polish R36, R45` line: the bar has its edge line, is full-width and small, and holds the caret's line and column, the line count and the selection's length before the encoding and ending | toolkit-polish R41 (build batch 4, entry 4.4) |
 | 2026-12-25 | R11, R12, R21 | `Now: app-framework R8` lines: the document layer, `DocumentOptions` and `IsText` are the app framework's; the requirements hold of them unchanged | app-framework R26, build batch 3, entry 3. |
