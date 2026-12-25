@@ -5,6 +5,7 @@
 // reversals and its redo, and what each broken rule and each failed
 // allocation gives and changes. (Moved from the toolkit, where these cases
 // were toolkit-parts R43 to R50.)
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -12,6 +13,7 @@
 #include <vector>
 
 #include <solibre/undo/error.h>
+#include <solibre/undo/stand_ins.h>
 #include <solibre/undo/undo_stack.h>
 
 #include "../../../../../tests/support/check.h"
@@ -360,10 +362,44 @@ void TestRemovingAllStepsDropsThemUnrunAndLosesTheCleanMark() {
                   }});
 }
 
+void TestTheByteLimitDropsTheOldestStepsAtOnceAndHeldBytesCountsWhatTheyHold() {
+  FailingMemory memory;
+  UndoStack stack(memory);
+  Doc doc{&stack, 0};
+  Expect(stack.HeldBytes() == 0);
+  for (int value = 1; value <= 3; ++value) {
+    Expect(doc.Set(value));
+    stack.EndTurn();
+  }
+  const std::size_t held = stack.HeldBytes();
+  Expect(held > 0 && static_cast<std::int64_t>(held) == memory.live());
+  stack.SetByteLimit(held / 3 * 2);
+  Expect(stack.HeldBytes() == held / 3 * 2);
+  int undone = 0;
+  while (stack.CanUndo() && stack.Undo().has_value()) {
+    ++undone;
+  }
+  Expect(undone == 2 && doc.value == 1);
+}
+
+void TestTheMemoryOfStandInsCountsTowardTheByteLimit() {
+  FailingMemory memory;
+  UndoStack stack(memory);
+  auto &counted = stack.StandIns().Memory();
+  const auto block = counted.Allocate(40);
+  Expect(block.has_value() && stack.HeldBytes() == 40);
+  if (block.has_value()) {
+    counted.Free(*block, 40);
+  }
+  Expect(stack.HeldBytes() == 0);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,cppcoreguidelines-non-private-member-variables-in-classes,misc-non-private-member-variables-in-classes,misc-misleading-bidirectional)
 
 int main() {
+  TestTheByteLimitDropsTheOldestStepsAtOnceAndHeldBytesCountsWhatTheyHold();
+  TestTheMemoryOfStandInsCountsTowardTheByteLimit();
   TestARegisteredStepJoinsTheStackAtTheTurnsEnd();
   TestUndoRunsTheReversalAndItsRegistrationIsTheRedo();
   TestARegistrationOutsideUndoDropsTheRedoSteps();

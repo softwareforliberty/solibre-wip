@@ -10,7 +10,6 @@
 #include <string_view>
 #include <utility>
 
-#include <solibre/memory/memory.h>
 #include <solibre/undo/error.h>
 
 namespace solibre::undo::detail {
@@ -116,7 +115,7 @@ UndoSteps::~UndoSteps() {
   DropAll(redo_);
   DropAll(waiting_);
   if (spare_ != nullptr) {
-    memory_->Free(spare_, sizeof(StepNode));
+    memory_.Free(spare_, sizeof(StepNode));
   }
 }
 
@@ -148,7 +147,7 @@ std::expected<void, Error> UndoSteps::RegisterErased(
 }
 
 ReversalNode *UndoSteps::TakeBlock(std::size_t bytes) {
-  const std::optional<void *> raw = memory_->Allocate(bytes);
+  const std::optional<void *> raw = memory_.Allocate(bytes);
   if (!raw.has_value()) {
     return nullptr;
   }
@@ -160,7 +159,7 @@ ReversalNode *UndoSteps::TakeBlock(std::size_t bytes) {
 void UndoSteps::FreeBlock(ReversalNode *node) {
   const std::size_t bytes = node->bytes;
   node->~ReversalNode();
-  memory_->Free(node, bytes);
+  memory_.Free(node, bytes);
 }
 
 void UndoSteps::FreeReversals(ReversalNode *head) {
@@ -188,7 +187,7 @@ ReversalNode *UndoSteps::TakeSlot(std::size_t bytes) {
 }
 
 StepNode *UndoSteps::NewStep() {
-  const std::optional<void *> raw = memory_->Allocate(sizeof(StepNode));
+  const std::optional<void *> raw = memory_.Allocate(sizeof(StepNode));
   return raw.has_value() ? ::new (*raw) StepNode() : nullptr;
 }
 
@@ -273,7 +272,7 @@ void UndoSteps::Destroy(StepNode *step) {
   LoseCleanIf(step->id);
   FreeReversals(step->reversals);
   step->~StepNode();
-  memory_->Free(step, sizeof(StepNode));
+  memory_.Free(step, sizeof(StepNode));
 }
 
 void UndoSteps::DropAll(StepList &list) {
@@ -292,8 +291,15 @@ void UndoSteps::DropOldest() {
   Destroy(step);
 }
 
+bool UndoSteps::OverLimit() const {
+  return (limit_ != 0 && undo_.count > limit_) ||
+         (byte_limit_ != 0 && memory_.Held() > byte_limit_);
+}
+
 void UndoSteps::EnforceLimit() {
-  while (limit_ != 0 && undo_.count > limit_) {
+  // The newest undo step stays, even alone over the byte limit; redo steps
+  // are counted but never dropped (R47).
+  while (undo_.oldest != undo_.newest && OverLimit()) {
     DropOldest();
   }
 }
@@ -383,6 +389,8 @@ void UndoSteps::Join(StepList &into, std::uint64_t id, bool redone) {
     pending_.reversals = nullptr;
     pending_open_ = false;
     spare_ = step;
+    // The merged step may have grown through the memory it holds data in.
+    EnforceLimit();
     return;
   }
   ::new (step) StepNode();
@@ -401,7 +409,6 @@ void UndoSteps::Join(StepList &into, std::uint64_t id, bool redone) {
     // A step Undo just ran keeps its place in the order, redone or not.
     step->id = id;
     Push(undo_, step);
-    EnforceLimit();
   } else {
     Place(step);
   }
@@ -461,6 +468,11 @@ std::expected<void, Error> UndoSteps::SetLimit(std::size_t limit) {
   return {};
 }
 
+void UndoSteps::SetByteLimit(std::size_t bytes) {
+  byte_limit_ = bytes;
+  EnforceLimit();
+}
+
 std::expected<void, Error> UndoSteps::RemoveAll() {
   if (running_ || depth_ > 0) {
     return std::unexpected(Error::kOutOfRange);
@@ -493,7 +505,7 @@ void UndoSteps::MarkDirty() { LoseCleanIf(Position()); }
 bool UndoSteps::HoldBlocksFor(const StepNode &step) {
   ReversalNode **tail = &pool_;
   for (const ReversalNode *r = step.reversals; r != nullptr; r = r->next) {
-    const std::optional<void *> raw = memory_->Allocate(r->bytes);
+    const std::optional<void *> raw = memory_.Allocate(r->bytes);
     if (!raw.has_value()) {
       FreePool();
       return false;
@@ -564,7 +576,7 @@ std::expected<UndoRan, Error> UndoSteps::Run(bool redo) {
   FreePool();
   Join(redo ? undo_ : redo_, step->id, redo);
   step->~StepNode();
-  memory_->Free(step, sizeof(StepNode));
+  memory_.Free(step, sizeof(StepNode));
   return changed ? UndoRan::kChanged : UndoRan::kNothing;
 }
 

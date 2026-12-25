@@ -144,6 +144,16 @@ class SOLIBRE_UNDO_EXPORT UndoStack final {
   /// Keeps at most `limit` steps, 1 to 1,000 (0 for no limit), dropping the
   /// oldest; `Error::kOutOfRange` for any other (R45).
   [[nodiscard]] std::expected<void, Error> SetLimit(std::size_t limit);
+  /// Keeps at most `bytes` of memory held through the stack's memory (0 for
+  /// no limit), dropping the oldest undo steps as `SetLimit` does: only as
+  /// many as needed, when a step is placed or grows by a merge and at this
+  /// call, never the newest step, a redo step, or at an Undo, a Redo or an
+  /// allocation (R47). Redo steps and what is held for a step to come count.
+  void SetByteLimit(std::size_t bytes);
+  /// The bytes held through the stack's memory: its undo and redo steps, its
+  /// own room for the next step, and what a component allocated through
+  /// `StandIns().Memory()` and still holds.
+  [[nodiscard]] std::size_t HeldBytes() const;
 
   /// Runs the top undo step's reversals, newest first, and what they
   /// register becomes the redo step. `Error::kNoMemory` when the room for

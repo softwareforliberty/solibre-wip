@@ -142,6 +142,12 @@ std::expected<void, Error> UndoStack::SetLimit(std::size_t limit) {
   return impl_->steps.SetLimit(limit);
 }
 
+void UndoStack::SetByteLimit(std::size_t bytes) {
+  impl_->steps.SetByteLimit(bytes);
+}
+
+std::size_t UndoStack::HeldBytes() const { return impl_->steps.HeldBytes(); }
+
 std::expected<void, Error> UndoStack::Undo() { return impl_->Run(false); }
 
 std::expected<void, Error> UndoStack::Redo() { return impl_->Run(true); }

@@ -320,11 +320,13 @@ void TestEveryAllocationOfTheRegistrationPathFailingInTurnLeavesNoLeak() {
   Expect(unheld_somewhere);
 }
 
-// Held steps outlive the object their reversals name, or the other way
-// round: neither order touches freed memory (the sanitizers check). The
-// owner of the Typing steps resets the stand-ins before they go.
-void TestTheStackAndItsTypingStepsDieInEitherOrder() {
-  for (const bool typing_first : {false, true}) {
+// Held steps outlive the object their reversals name: the stack destroys
+// them unrun, with or without the owner's reset of the stand-ins first, and
+// touches no freed memory (the sanitizers check). The Typing steps go first
+// either way: their records are in the stack's memory (file-tracking R47),
+// which goes with the stack.
+void TestTheTypingStepsGoBeforeTheStackWithOrWithoutAReset() {
+  for (const bool reset_first : {false, true}) {
     FailingMemory memory;
     FakeWorker worker;
     auto stack = std::make_unique<UndoStack>(memory);
@@ -333,14 +335,11 @@ void TestTheStackAndItsTypingStepsDieInEitherOrder() {
     typing->OnReport(kField, UndoChange::kAdded, 2);
     Expect(stack->Undo().has_value());
     Expect(stack->CanUndo() && stack->CanRedo());
-    if (typing_first) {
+    if (reset_first) {
       stack->StandIns().Reset();
-      typing.reset();
-      stack.reset();
-    } else {
-      stack.reset();
-      typing.reset();
     }
+    typing.reset();
+    stack.reset();
     Expect(memory.live() == 0);
   }
 }
@@ -366,6 +365,6 @@ int main() {
   TestAnAddedStepTheStackCannotHoldIsUnheldAndTheMarkIsLost();
   TestAFirstStepOfAFieldTheStackCannotHoldLeavesNoKey();
   TestEveryAllocationOfTheRegistrationPathFailingInTurnLeavesNoLeak();
-  TestTheStackAndItsTypingStepsDieInEitherOrder();
+  TestTheTypingStepsGoBeforeTheStackWithOrWithoutAReset();
   return check_status();
 }

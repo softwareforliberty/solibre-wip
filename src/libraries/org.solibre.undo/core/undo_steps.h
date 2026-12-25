@@ -15,6 +15,7 @@
 #include <cstdint>
 #include <expected>
 #include <new>
+#include <optional>
 #include <string_view>
 #include <type_traits>
 #include <utility>
@@ -91,9 +92,33 @@ struct StepOptions {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
+/// A memory port that counts the bytes allocated through it and not yet
+/// freed, over the port it is given, which outlives it (R47).
+class CountingPort final : public memory::MemoryPort {
+ public:
+  explicit CountingPort(memory::MemoryPort &memory) : memory_(&memory) {}
+  [[nodiscard]] std::optional<void *> Allocate(std::size_t bytes) override {
+    const std::optional<void *> block = memory_->Allocate(bytes);
+    if (block.has_value()) {
+      held_ += bytes;
+    }
+    return block;
+  }
+  void Free(void *memory, std::size_t bytes) override {
+    memory_->Free(memory, bytes);
+    held_ -= bytes;
+  }
+  /// The bytes allocated through the port and not yet freed.
+  [[nodiscard]] std::size_t Held() const { return held_; }
+
+ private:
+  memory::MemoryPort *memory_;
+  std::size_t held_ = 0;
+};
+
 class UndoSteps {
  public:
-  explicit UndoSteps(memory::MemoryPort &memory) : memory_(&memory) {}
+  explicit UndoSteps(memory::MemoryPort &memory) : memory_(memory) {}
   UndoSteps(const UndoSteps &) = delete;
   UndoSteps &operator=(const UndoSteps &) = delete;
   UndoSteps(UndoSteps &&) = delete;
@@ -159,6 +184,11 @@ class UndoSteps {
   /// R45: 0 for none, else 1 to 1,000.
   std::expected<void, Error> SetLimit(std::size_t limit);
 
+  /// R47: keeps the bytes held through `Memory` at most `bytes` (0 for no
+  /// limit) as far as dropping undo steps can, as `SetLimit` does for their
+  /// count.
+  void SetByteLimit(std::size_t bytes);
+
   /// Destroys every step, undo, redo and waiting, running none, and loses the
   /// clean mark; `kOutOfRange` while a group is open or a reversal runs.
   [[nodiscard]] std::expected<void, Error> RemoveAll();
@@ -210,8 +240,11 @@ class UndoSteps {
   }
   /// Whether a reversal is running.
   [[nodiscard]] bool Running() const { return running_; }
-  /// The memory the stack's steps are in.
-  [[nodiscard]] memory::MemoryPort &Memory() const { return *memory_; }
+  /// The memory the stack's steps are in, which counts what is allocated
+  /// through it.
+  [[nodiscard]] memory::MemoryPort &Memory() { return memory_; }
+  /// The bytes allocated through `Memory` and not yet freed (R47).
+  [[nodiscard]] std::size_t HeldBytes() const { return memory_.Held(); }
 
   /// R47: whether can-undo, can-redo, a title or clean changed since the last
   /// call (the first call reports a change).
@@ -253,6 +286,10 @@ class UndoSteps {
   void DropOldest();
   void DropWhere(bool (*match)(const void *, const StepKey &),
                  const void *context);
+  [[nodiscard]] bool OverLimit() const;
+  /// Drops the oldest undo steps while a limit is passed, when a step is
+  /// placed or a merge grows one and when a limit is set; never at an Undo,
+  /// a Redo or an allocation.
   void EnforceLimit();
   [[nodiscard]] static bool CanRestore(const StepNode *step, const StepKey &key,
                                        bool redone);
@@ -263,7 +300,7 @@ class UndoSteps {
   void LoseCleanIf(std::uint64_t id);
   void LoseCleanIfBetween(std::uint64_t id);
 
-  memory::MemoryPort *memory_;
+  CountingPort memory_;
   /// The room held for the step the pending registrations will become.
   StepNode *spare_ = nullptr;
   /// Blocks held for what a running reversal registers.
@@ -271,6 +308,7 @@ class UndoSteps {
   /// The block held for the reversal now running; none once it is used.
   ReversalNode *slot_ = nullptr;
   std::size_t limit_ = 0;
+  std::size_t byte_limit_ = 0;
   std::size_t paused_ = 0;
   std::size_t depth_ = 0;
   std::uint64_t next_id_ = 1;

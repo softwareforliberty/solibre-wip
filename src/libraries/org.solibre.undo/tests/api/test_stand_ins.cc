@@ -416,7 +416,16 @@ void TestAStackHasExactlyOneSetOfStandInsOverItsMemory() {
   FailingMemory memory;
   UndoStack stack(memory);
   Expect(&stack.StandIns() == &stack.StandIns());
-  Expect(&stack.StandIns().Memory() == &memory);
+  // The stack's memory counts, over the port it was given, which it allocates
+  // through as before.
+  auto &counting = stack.StandIns().Memory();
+  Expect(&counting != &memory);
+  const auto block = counting.Allocate(64);
+  Expect(block.has_value() && memory.live() == 64);
+  if (block.has_value()) {
+    counting.Free(*block, 64);
+  }
+  Expect(memory.live() == 0);
 }
 
 }  // namespace

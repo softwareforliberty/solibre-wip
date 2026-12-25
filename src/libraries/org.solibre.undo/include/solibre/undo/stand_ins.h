@@ -106,7 +106,10 @@ class SOLIBRE_UNDO_EXPORT StandIns final {
   /// a run of typing must end.
   void OnBreak(std::function<void()> handler);
 
-  /// The memory the stack's steps are in.
+  /// The memory the stack's steps are in: a port over the one the stack was
+  /// given, which counts what is allocated through it toward the stack's
+  /// `HeldBytes` and byte limit. It goes with the stack: whatever is
+  /// allocated through it is freed before the stack is destroyed.
   [[nodiscard]] memory::MemoryPort &Memory() const;
 
   /// Drops every keyed step, unrun, and the `OnBreak` handler, as the stack's

@@ -21,6 +21,8 @@ builds the full API pages. Namespace `solibre::undo`.
 | `BeginGroup()`, `EndGroup()` | `expected<void, Error>` |
 | `Pause()`, `Resume()` | `Resume` gives `expected<void, Error>` |
 | `SetLimit(n)` | `kOutOfRange` over 1,000 |
+| `SetByteLimit(bytes)` | at most `bytes` held through the stack's memory, `0` for none; drops at once |
+| `HeldBytes()` | the bytes held through the stack's memory: undo steps, redo steps, its room for the next step, and what a component allocated through `StandIns().Memory()` and still holds |
 | `Undo()`, `Redo()` | `kOutOfRange` while a group is open |
 | `RemoveAll()`, `SetClean()`, `IsClean()` | the clean mark |
 | `CanUndo()`, `CanRedo()`, `UndoName()`, `RedoName()` | what a menu shows |
@@ -40,7 +42,7 @@ A stack is not copyable or movable.
 | `Restore(key)` | `true` after putting the step `key` names back across the stack, unrun; `false`, changing nothing, unless it is the latest step undone or redone and not put back already, and while a reversal runs |
 | `MarkDirty()`, `LoseClean()` | the clean mark's two rules for a change with no step |
 | `OnBreak(f)` | runs after each step the app registers |
-| `Memory()` | the memory the stack's steps are in |
+| `Memory()` | the memory the stack's steps are in: a port that counts over the one the stack was given, so what is allocated through it counts toward `HeldBytes` and the byte limit |
 | `Reset()` | drops every keyed step and the `OnBreak` handler |
 
 A `StepKey` is an owner and a detail; owner 0 is no owner and is never

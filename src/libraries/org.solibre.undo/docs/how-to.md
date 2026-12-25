@@ -22,6 +22,37 @@ change that is itself an undo's effect.
 stack.SetLimit(1);   // 0 is no limit; over 1,000 is Error::kOutOfRange
 ```
 
+## Keep at most N bytes
+
+```cpp
+stack.SetByteLimit(250 * 1024 * 1024);   // 0 is no limit
+std::size_t held = stack.HeldBytes();
+```
+
+The limit counts everything allocated through the stack's memory, which is
+`StandIns().Memory()` for a component holding data for its steps: the steps
+the stack holds, undo and redo, its own room for the next step, and a block a
+component allocated there for a step not yet pushed. Memory a step holds
+elsewhere is not counted, so allocate a step's data through
+`StandIns().Memory()` for the limit to bound it.
+
+When a new step is placed, or a step grows by a merge, the oldest undo steps
+drop, only as many as it takes to fit. The newest step is always kept, even
+alone over the limit, and no redo step drops. Nothing drops as memory is
+allocated or reserved, nor at an `Undo` or `Redo`, whose steps were already
+held. A step dropped below the clean mark loses the mark.
+
+## Keep the step when a reversal fails
+
+A reversal that cannot do its work, such as one whose `Read` fails, has no way
+to say so: `kNothing` drops its step. To keep the step, the reversal
+registers a twin of itself through `StandIns().Register` under the same
+`StepKey`, doing what it did itself, not the opposite, and returns
+`kChanged`. Then, once `Undo` or `Redo` returns, call
+`StandIns().Restore(key)`: it puts the step back where it was, unrun, with the
+clean mark where it was. A second `Restore` returns `false`, so a caller may
+call it without knowing whether another already did.
+
 ## Mark a save, and ask whether the document is clean
 
 ```cpp
