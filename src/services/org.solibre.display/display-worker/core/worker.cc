@@ -93,8 +93,8 @@ std::vector<ToCoreMessage> MenuSet(const scene::AppMenus &menus) {
   for (const scene::MenuSpec &spec : menus.Menus()) {
     worker::Menu menu{index++, spec.title, {}};
     for (const scene::MenuItemSpec &item : spec.items) {
-      menu.items.push_back(
-          {item.item, item.title, item.enabled, item.shortcut});
+      menu.items.push_back({item.item, item.title, item.enabled, item.shortcut,
+                            item.checkable, item.checked});
     }
     set.emplace_back(std::move(menu));
   }

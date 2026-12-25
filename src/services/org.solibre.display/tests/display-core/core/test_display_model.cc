@@ -3851,6 +3851,27 @@ void TestAFoundAppsMenuSetThenItsShortcutSendsPicked() {
   CHECK(rig.output.To<worker::Key>(top.worker).size() == 1);
 }
 
+// Covers: toolkit-polish R46: the desktop is sent each item's check.
+void TestTheDesktopIsSentTheFocusedAppsChecks() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  const Connected &top = two.world.apps.at(1);
+  rig.model.OnWorker(top.worker, worker::MenusBegin{}, 0);
+  rig.model.OnWorker(
+      top.worker,
+      worker::Menu{
+          0, "View", {worker::MenuItem{3, "Wrap", true, "", true, true}}},
+      0);
+  rig.model.OnWorker(top.worker, worker::MenusEnd{false, 1}, 0);
+  const auto menus =
+      rig.output.To<worker::FocusedMenu>(two.world.desktop.worker);
+  CHECK(!menus.empty());
+  const bool checked = !menus.empty() && menus.back().items.size() == 1 &&
+                       menus.back().items.at(0).checkable &&
+                       menus.back().items.at(0).checked;
+  CHECK(checked);
+}
+
 // Covers: desktop R27, R28, R34: the desktop's `pick` of the focused app's
 // enabled item sends the app `picked`.
 void TestTheDesktopsPickSendsTheFocusedAppPicked() {
@@ -4012,6 +4033,7 @@ int main() {
   TestRaiseWindowOfAnotherConnectionsWindowIsAProtocolError();
   TestTheDesktopIsSentTheFoundAppsAndTheirStates();
   TestAFoundAppsMenuSetThenItsShortcutSendsPicked();
+  TestTheDesktopIsSentTheFocusedAppsChecks();
   TestTheDesktopsPickSendsTheFocusedAppPicked();
   TestTheDesktopsQuitAppAsksOrSignalsTheApp();
   TestTheDesktopsOpenSettingsSendsSettingsToAnAppThatHandlesThem();

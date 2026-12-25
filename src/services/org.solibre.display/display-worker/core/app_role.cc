@@ -20,7 +20,8 @@ std::vector<app::MenuItem> ItemsOf(const std::vector<worker::MenuItem> &items) {
   std::vector<app::MenuItem> given;
   given.reserve(items.size());
   for (const worker::MenuItem &item : items) {
-    given.push_back({item.item, item.title, item.enabled, item.shortcut});
+    given.push_back({item.item, item.title, item.enabled, item.shortcut,
+                     item.checkable, item.checked});
   }
   return given;
 }

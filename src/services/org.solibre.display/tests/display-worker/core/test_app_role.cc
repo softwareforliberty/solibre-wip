@@ -153,6 +153,23 @@ void TestAnyAppIsSentQuitReopenSettingsAndPicked() {
   }
 }
 
+// Covers: toolkit-polish R46: the desktop is sent each item's check as it
+// was declared.
+void TestTheDesktopIsSentAnItemsCheck() {
+  const AppRole role(true);
+  const auto menu = std::get<app::FocusedMenu>(Relayed(
+      role,
+      worker::FocusedMenu{1,
+                          "View",
+                          {worker::MenuItem{4, "Wrap", true, "", true, true},
+                           worker::MenuItem{5, "Ruler", true, "", true, false},
+                           worker::MenuItem{6, "Open", true, ""}}}));
+  Expect(menu.items.size() == 3);
+  Expect(menu.items.at(0).checkable && menu.items.at(0).checked);
+  Expect(menu.items.at(1).checkable && !menu.items.at(1).checked);
+  Expect(!menu.items.at(2).checkable && !menu.items.at(2).checked);
+}
+
 // Covers: desktop R27, R33, R34: the desktop is sent the found apps, their
 // states and the focused set, as the app interface's.
 void TestTheDesktopIsSentItsMessagesAsTheAppInterfacesOwn() {
@@ -265,6 +282,7 @@ int main() {
   TestAnyAppIsSentAbout();
   TestAnyOtherMessageOfTheAppIsNotARequest();
   TestAnyAppIsSentQuitReopenSettingsAndPicked();
+  TestTheDesktopIsSentAnItemsCheck();
   TestTheDesktopIsSentItsMessagesAsTheAppInterfacesOwn();
   TestAnAppThatIsNotTheDesktopIsSentNoneOfTheDesktopsMessages();
   TestAnyOtherMessageOfTheCoreIsNotRelayed();

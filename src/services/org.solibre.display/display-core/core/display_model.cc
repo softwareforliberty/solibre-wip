@@ -106,7 +106,8 @@ worker::RunState WireOf(RunState state) {
 worker::FocusedMenu WireOf(const DesktopFocusedMenu &menu) {
   worker::FocusedMenu wire{menu.menu, menu.spec.title, {}};
   for (const scene::MenuItemSpec &item : menu.spec.items) {
-    wire.items.push_back({item.item, item.title, item.enabled, item.shortcut});
+    wire.items.push_back({item.item, item.title, item.enabled, item.shortcut,
+                          item.checkable, item.checked});
   }
   return wire;
 }

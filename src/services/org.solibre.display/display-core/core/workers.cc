@@ -30,7 +30,8 @@ std::string Number(std::uint32_t value) { return std::to_string(value); }
 scene::MenuSpec SpecOf(const worker::Menu &menu) {
   scene::MenuSpec spec{menu.title, {}};
   for (const worker::MenuItem &item : menu.items) {
-    spec.items.push_back({item.item, item.title, item.enabled, item.shortcut});
+    spec.items.push_back({item.item, item.title, item.enabled, item.shortcut,
+                          item.checkable, item.checked});
   }
   return spec;
 }

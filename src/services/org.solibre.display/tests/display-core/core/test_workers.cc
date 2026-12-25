@@ -686,6 +686,17 @@ void TestAMenuSetIsTakenWholeAtItsEnd() {
   Expect(state.TakeMenus(false).Menus().empty());
 }
 
+// Covers: toolkit-polish R46: a taken set keeps each item's check.
+void TestATakenSetKeepsAnItemsCheck() {
+  WorkerState state(1, 1, 1.0);
+  const worker::Menu menu{
+      0, "View", {worker::MenuItem{1, "Wrap", true, "", true, true}}};
+  Expect(TakeSet(state, {menu}));
+  const solibre::display::scene::AppMenus menus = state.TakeMenus(false);
+  const auto &item = menus.Menus()[0].items[0];
+  Expect(item.checkable && item.checked);
+}
+
 // Covers: desktop R22, R34: a `menu` or a `menus-end` with no `menus-begin`
 // before it, and one the set's own state doesn't allow, is a protocol error.
 void TestAMenuOrAnEndOutsideASetIsRefused() {
@@ -855,6 +866,7 @@ int main() {
   TestAGoneOrRemovedDesktopWindowFreesItsPlaceForItsKind();
   TestTheTableMakesTheDesktopsWorkerADesktopOne();
   TestAMenuSetIsTakenWholeAtItsEnd();
+  TestATakenSetKeepsAnItemsCheck();
   TestAMenuOrAnEndOutsideASetIsRefused();
   TestAMenuMustBeTheNextAndKeepTheSetWithinLimits();
   TestASetCutOffPartwayThenSentWholeIsTakenWithNoError();
