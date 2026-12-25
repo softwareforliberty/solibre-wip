@@ -43,6 +43,11 @@ class MenuModel {
                                                           bool enabled);
   [[nodiscard]] std::expected<void, Error> SetItemShortcut(
       std::uint32_t id, std::string shortcut);
+  /// Sets the item's mark, which makes it checkable for good (R46).
+  [[nodiscard]] std::expected<void, Error> SetItemChecked(std::uint32_t id,
+                                                          bool checked);
+  /// Whether the item is checked: false when never set, or no item.
+  [[nodiscard]] bool IsItemChecked(std::uint32_t id) const;
   /// Sets what runs when the item is picked; none for a handler that is
   /// empty. An id that names no item changes nothing.
   void SetHandler(std::uint32_t id, std::function<void()> handler);
@@ -68,6 +73,8 @@ class MenuModel {
     bool enabled = true;
     std::string shortcut;
     std::function<void()> handler;
+    // None until first set: then the item is checkable for good.
+    std::optional<bool> checked;
   };
   struct Menu {
     std::uint32_t key = 0;

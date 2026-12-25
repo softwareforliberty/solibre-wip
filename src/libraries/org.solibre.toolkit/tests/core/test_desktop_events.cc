@@ -203,6 +203,28 @@ void TestAFocusedSetIsGatheredIntoOneCall() {
                  MenuInfo{"Two", {MenuItemInfo{0, std::nullopt, true, ""}}}}}));
 }
 
+// Covers: toolkit-polish R46: a checkable item's mark reaches the desktop,
+// and an item that isn't checkable has none.
+void TestACheckableItemsMarkIsGivenAndOthersHaveNone() {
+  DesktopEvents events;
+  Heard heard;
+  Listen(events, heard);
+  events.On(app::FocusedApp{0, false});
+  events.On(
+      app::FocusedMenu{0,
+                       "View",
+                       {app::MenuItem{1, "Bars", true, "", true, true},
+                        app::MenuItem{2, "Tabs", true, "", true, false},
+                        app::MenuItem{3, "Plain", true, "", false, false}}});
+  events.On(app::FocusedMenusEnd{});
+
+  Expect(heard.focused.size() == 1);
+  const auto &items = heard.focused.at(0).menus.at(0).items;
+  Expect(items.at(0).checked == std::optional<bool>(true));
+  Expect(items.at(1).checked == std::optional<bool>(false));
+  Expect(!items.at(2).checked.has_value());
+}
+
 void TestNoFocusedAppIsNoPlace() {
   DesktopEvents events;
   Heard heard;
@@ -290,6 +312,7 @@ int main() {
   TestOnlyTheNewestOfEachAppIsKept();
   TestWhatWasGivenIsNotGivenAgain();
   TestAFocusedSetIsGatheredIntoOneCall();
+  TestACheckableItemsMarkIsGivenAndOthersHaveNone();
   TestNoFocusedAppIsNoPlace();
   TestASetThatBeganAfterAnEarlierOneStartsAgainFromNothing();
   TestADismissBeforeItsHandlerIsDropped();

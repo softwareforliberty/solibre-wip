@@ -40,6 +40,13 @@ class SOLIBRE_TOOLKIT_EXPORT MenuItem final {
   /// `Super+Shift+K` for a letter or a digit `K`, not `Super+Q` or `Super+W`,
   /// and no other item's.
   [[nodiscard]] std::expected<void, Error> SetShortcut(std::string shortcut);
+  /// Sets whether the item shows a check mark, `✓`. The first call, `true`
+  /// or `false`, makes the item checkable for the rest of its life, and every
+  /// item of its menu then keeps a place for the mark. Picking the item never
+  /// changes its mark: the app sets it, usually from `OnPicked`.
+  [[nodiscard]] std::expected<void, Error> SetChecked(bool checked);
+  /// Whether the item is checked: false for one never checked.
+  [[nodiscard]] bool IsChecked() const;
   /// Sets what runs, on the thread of the event loop, when the item is picked,
   /// by the pointer or its shortcut.
   void OnPicked(std::function<void()> handler);

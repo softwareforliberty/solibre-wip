@@ -387,7 +387,8 @@ class FakeWorkerOutput final : public WorkerOutput {
     }
     if (const auto *menu = std::get_if<worker::Menu>(&message)) {
       return "menu " + std::to_string(menu->menu) + " \"" + menu->title +
-             "\" " + std::to_string(menu->items.size()) + " items";
+             "\" " + std::to_string(menu->items.size()) + " items" +
+             DescribeChecks(*menu);
     }
     if (const auto *end = std::get_if<worker::MenusEnd>(&message)) {
       return "menus-end " + std::to_string(end->count) +
@@ -432,6 +433,20 @@ class FakeWorkerOutput final : public WorkerOutput {
              titled->title + "\"";
     }
     return "app-gone";
+  }
+
+  // ` checks 0:on 1:off` for the checkable items of a menu, by place, and
+  // nothing for a menu with none.
+  static std::string DescribeChecks(const protocol::worker::Menu &menu) {
+    std::string checks;
+    for (std::size_t place = 0; place < menu.items.size(); ++place) {
+      const auto &item = menu.items.at(place);
+      if (item.checkable) {
+        checks += (checks.empty() ? " checks " : " ") + std::to_string(place) +
+                  (item.checked ? ":on" : ":off");
+      }
+    }
+    return checks;
   }
 
   static bool IsMenuMessage(const ToCoreMessage &message) {

@@ -28,6 +28,14 @@ std::expected<void, Error> MenuItem::SetShortcut(std::string shortcut) {
       .SetItemShortcut(id_, std::move(shortcut));
 }
 
+std::expected<void, Error> MenuItem::SetChecked(bool checked) {
+  return detail::CoreAccess::Menus(*application_).SetItemChecked(id_, checked);
+}
+
+bool MenuItem::IsChecked() const {
+  return detail::CoreAccess::Menus(*application_).IsItemChecked(id_);
+}
+
 void MenuItem::OnPicked(std::function<void()> handler) {
   detail::CoreAccess::Menus(*application_).SetHandler(id_, std::move(handler));
 }

@@ -2398,6 +2398,20 @@ void TestTheMenusAreSentAfterTheCommitThatChangedThem() {
   Expect(rig.output.Count("core menus") == 0);
 }
 
+// Covers: toolkit-polish R46: an item's check goes to the core with its menu.
+void TestAnItemsCheckIsSentToTheCoreWithItsMenu() {
+  Rig rig;
+  Apply(rig.worker,
+        app::SetMenu{0,
+                     "Show",
+                     {app::MenuItem{4, "Grid", true, "", false, false},
+                      app::MenuItem{5, "Ruler", true, "", true, true},
+                      app::MenuItem{6, "Guides", true, "", true, false}}});
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("core menu 0 \"Show\" 3 items checks 1:on 2:off") ==
+         1);
+}
+
 // Covers: desktop R22, R49: a transaction that breaks a Limits rule as a
 // whole is a protocol error at its commit, and sends nothing.
 void TestAMenuTransactionThatBreaksALimitIsAProtocolError() {
@@ -3830,6 +3844,7 @@ int main() {
   TestANewChannelTellsTheCoreOfAnEndedAppAfterTheWindows();
   TestALostChannelDropsTheSyncItWasToAnswer();
   TestTheMenusAreSentAfterTheCommitThatChangedThem();
+  TestAnItemsCheckIsSentToTheCoreWithItsMenu();
   TestAMenuTransactionThatBreaksALimitIsAProtocolError();
   TestMenusTheAppLeftUncommittedAreNeverSent();
   TestTheMenusAreSentAgainAfterANewChannelsHandshake();

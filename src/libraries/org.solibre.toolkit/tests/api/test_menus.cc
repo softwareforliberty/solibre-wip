@@ -72,6 +72,23 @@ void TestMenusAreSentInTheNextTransactionWithTheirItems() {
   Expect(harness.Platform().Count<app::Commit>() == 1);
 }
 
+// Covers: toolkit-polish R46: SetChecked makes the item checkable, sends
+// its mark, and IsChecked gives it back.
+void TestACheckedItemIsSentCheckableAndReadBack() {
+  Harness harness;
+  Menu &view = AddMenu(harness, "View");
+  MenuItem &bars = AddItem(view, "Bars");
+  const MenuItem &plain = AddItem(view, "Plain");
+  Expect(!bars.IsChecked());
+  Expect(bars.SetChecked(true).has_value());
+
+  const auto sets = RunTwoTurns(harness);
+  Expect(sets.size() == 1);
+  Expect(sets.at(0).items.at(0).checkable && sets.at(0).items.at(0).checked);
+  Expect(!sets.at(0).items.at(1).checkable);
+  Expect(bars.IsChecked() && !plain.IsChecked());
+}
+
 // Covers: desktop R49: a rule broken gives its error, and nothing is sent of
 // the call.
 void TestACallThatBreaksARuleGivesItsErrorAndSendsNothing() {
@@ -198,6 +215,7 @@ void TestAnUnconnectedApplicationTakesMenus() {
 
 int main() {
   TestMenusAreSentInTheNextTransactionWithTheirItems();
+  TestACheckedItemIsSentCheckableAndReadBack();
   TestACallThatBreaksARuleGivesItsErrorAndSendsNothing();
   TestRemovingAMenuLeavesTheLaterMenusAndTheirObjectsValid();
   TestANewSessionIsSentTheMenusAndSetAppAgain();

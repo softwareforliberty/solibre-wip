@@ -25,7 +25,7 @@ Include `<solibre/toolkit/toolkit.h>` for all of them.
 | `List` | `SetRowCount`, `SetRowHeight`, `SetRowBuilder(row → widget)`; `OnRowDropped(row)` (a row's widget is about to be destroyed: the worker stops wanting it, a smaller count takes it, or the list could not place it; not for the list's own destruction); `ScrollTo(row)` (scrolls the list the least that shows the row, at the next commit; `kOutOfRange` for a row at or past the count) |
 | `ProgressBar` | an indeterminate bar animated by the scene worker |
 | `Menu` | `AddItem(title, shortcut) → MenuItem`, `AddSeparator`, `SetTitle`, `Remove` (this menu alone) |
-| `MenuItem` | `SetTitle`, `SetEnabled`, `SetShortcut`, `OnPicked` |
+| `MenuItem` | `SetTitle`, `SetEnabled`, `SetShortcut`, `SetChecked`, `IsChecked`, `OnPicked` |
 | `Image` | `SetPixels(pixels, width, height, alpha)`; `SetIcon(folder, name, size)`; `SetStockIcon(icon, size)` (`stock_icon.h`) |
 | `StockIcon` (`stock_icon.h`) | the kind icons of the icon theme: `kFolder`, `kDocument`, `kText`, `kImage`, `kPdf`, `kAudio`, `kVideo`, `kArchive`, `kTrash`; `Image::SetStockIcon(icon, size)` shows one, 1 to 48 units across, again at each change of scale, with `SetIcon`'s errors, `kIconUnreadable` also when neither the theme nor the default theme has it |
 | `Desktop` (`desktop.h`, the desktop's own) | made from a connected `Application`; `OnFoundApp`, `OnAppState`, `OnFocusedApp`, each first given what came before it was set, and `OnDismiss`; `Activate`, `QuitApp`, `OpenSettings`, `ShowAbout(app)`, `Pick`; `RaiseWindow(window)`; `CreateWindow(kind, at, size)` (the `bar` or the `dock`); `CreateMenuWindow(anchor, menu)` (a `PopUpMenu`'s `Core()`); every call gives `kNotDesktop` on another app's connection |

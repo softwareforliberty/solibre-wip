@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <optional>
 #include <type_traits>
 #include <utility>
 #include <variant>
@@ -131,7 +132,8 @@ void DesktopEvents::On(const app::FocusedMenu &menu) {
   MenuInfo info{menu.title, {}};
   for (const app::MenuItem &item : menu.items) {
     info.items.push_back(
-        {item.item, NoneIfEmpty(item.title), item.enabled, item.shortcut});
+        {item.item, NoneIfEmpty(item.title), item.enabled, item.shortcut,
+         item.checkable ? std::optional<bool>(item.checked) : std::nullopt});
   }
   gathering_.menus.push_back(std::move(info));
 }

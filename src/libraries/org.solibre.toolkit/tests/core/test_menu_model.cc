@@ -72,6 +72,41 @@ void TestAMenuIsSentOnceWithItsItemsAtTheFlush() {
   Expect(model.Flush().empty());
 }
 
+// Covers: toolkit-polish R46: the first SetChecked, true or false, makes an
+// item checkable, and what it sets is what is sent.
+void TestTheFirstCheckMakesAnItemCheckableAndIsSent() {
+  MenuModel model;
+  const auto view = Menu(model, "View");
+  const auto bars = Item(model, view, "Bars");
+  const auto plain = Item(model, view, "Plain");
+  Expect(model.SetItemChecked(bars, true).has_value());
+
+  const std::vector<Outbound> sent = model.Flush();
+  const auto &set = As<app::SetMenu>(sent.at(0));
+
+  Expect(set.items.at(0).checkable && set.items.at(0).checked);
+  Expect(!set.items.at(1).checkable && !set.items.at(1).checked);
+  Expect(model.IsItemChecked(bars) && !model.IsItemChecked(plain));
+}
+
+// Covers: toolkit-polish R46: a false first call also makes the item
+// checkable, and unchecking sends the menu again.
+void TestAnItemCheckedFalseIsCheckableAndUncheckingSendsAgain() {
+  MenuModel model;
+  const auto view = Menu(model, "View");
+  const auto bars = Item(model, view, "Bars");
+  Expect(model.SetItemChecked(bars, false).has_value());
+  const std::vector<Outbound> sent = model.Flush();
+  Expect(As<app::SetMenu>(sent.at(0)).items.at(0).checkable);
+  Expect(!As<app::SetMenu>(sent.at(0)).items.at(0).checked);
+
+  Expect(model.SetItemChecked(bars, true).has_value());
+  Expect(model.SetItemChecked(bars, false).has_value());
+  const std::vector<Outbound> resent = model.Flush();
+  Expect(resent.size() == 1 && Is<app::SetMenu>(resent.at(0)));
+  Expect(!model.IsItemChecked(bars));
+}
+
 // Covers: desktop R49: only the menus changed are sent again, at their
 // places.
 void TestOnlyAChangedMenuIsSentAgain() {
@@ -313,7 +348,9 @@ void TestAReplayHoldsEveryMenuAtItsPlaceAndUsesUpWhatWasWaiting() {
 
 int main() {
   TestAMenuIsSentOnceWithItsItemsAtTheFlush();
+  TestTheFirstCheckMakesAnItemCheckableAndIsSent();
   TestOnlyAChangedMenuIsSentAgain();
+  TestAnItemCheckedFalseIsCheckableAndUncheckingSendsAgain();
   TestACallThatBreaksAMenuRuleGivesItsErrorAndChangesNothing();
   TestTheCountsOfMenusAndItemsAreLimited();
   TestAShortcutIsFreedByItsItemLettingItGo();

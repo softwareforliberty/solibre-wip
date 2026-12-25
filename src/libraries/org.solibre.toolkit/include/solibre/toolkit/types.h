@@ -368,6 +368,9 @@ struct MenuItemInfo {
   bool enabled = true;
   /// Its shortcut, or empty.
   std::string shortcut;
+  /// Whether it shows its check mark, or none for an item that isn't
+  /// checkable.
+  std::optional<bool> checked = std::nullopt;
 
   /// Whether both are the same.
   bool operator==(const MenuItemInfo &other) const = default;

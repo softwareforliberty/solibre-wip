@@ -54,7 +54,9 @@ std::expected<void, Error> MenuModel::Check(std::size_t index,
   const auto spec_of = [](const Menu &menu) {
     scene::MenuSpec spec{menu.title, {}};
     for (const Item &item : menu.items) {
-      spec.items.push_back({item.id, item.title, item.enabled, item.shortcut});
+      spec.items.push_back({item.id, item.title, item.enabled, item.shortcut,
+                            item.checked.has_value(),
+                            item.checked.value_or(false)});
     }
     return spec;
   };
@@ -124,7 +126,7 @@ std::expected<std::uint32_t, Error> MenuModel::AddItem(std::uint32_t key,
   Menu next = menus_.at(*index);
   const std::uint32_t id = next_item_;
   next.items.push_back(
-      {id, std::move(title), true, std::move(shortcut), nullptr});
+      {id, std::move(title), true, std::move(shortcut), nullptr, std::nullopt});
   if (const auto replaced = Replace(*index, std::move(next)); !replaced) {
     return std::unexpected(replaced.error());
   }
@@ -138,7 +140,7 @@ std::expected<void, Error> MenuModel::AddSeparator(std::uint32_t key) {
     return std::unexpected(Error::kMenuItemInvalid);
   }
   Menu next = menus_.at(*index);
-  next.items.push_back({0, {}, true, {}, nullptr});
+  next.items.push_back({0, {}, true, {}, nullptr, std::nullopt});
   return Replace(*index, std::move(next));
 }
 
@@ -168,6 +170,16 @@ std::expected<void, Error> MenuModel::SetItemShortcut(std::uint32_t id,
                                                       std::string shortcut) {
   return EditItem(
       id, [&shortcut](Item &item) { item.shortcut = std::move(shortcut); });
+}
+
+std::expected<void, Error> MenuModel::SetItemChecked(std::uint32_t id,
+                                                     bool checked) {
+  return EditItem(id, [checked](Item &item) { item.checked = checked; });
+}
+
+bool MenuModel::IsItemChecked(std::uint32_t id) const {
+  const auto place = Find(id);
+  return place && menus_.at(place->menu).items.at(place->item).checked == true;
 }
 
 void MenuModel::SetHandler(std::uint32_t id, std::function<void()> handler) {
@@ -202,7 +214,9 @@ Outbound MenuModel::SetOf(std::size_t index) const {
   set.menu = static_cast<std::uint32_t>(index);
   set.title = menu.title;
   for (const Item &item : menu.items) {
-    set.items.push_back({item.id, item.title, item.enabled, item.shortcut});
+    set.items.push_back({item.id, item.title, item.enabled, item.shortcut,
+                         item.checked.has_value(),
+                         item.checked.value_or(false)});
   }
   return {Message{std::move(set)}, nullptr};
 }
