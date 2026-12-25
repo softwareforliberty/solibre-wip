@@ -137,7 +137,9 @@ check_files_icons() {
 
 # Checks that the library `$2` of the stage `$1` defines only names of the
 # namespace `$4`, which is mangled as its length and its text, with the nm `$3`
-# (R13).
+# (R13). GNU ld lists a version node, such as SOLIBRE_UNDO_0, as an absolute
+# symbol (type A): it names the library's ABI, not a function, so it is not
+# a name outside the namespace.
 check_symbols() {
   _symbols_library="$1/$2"
   if [ ! -f "${_symbols_library}" ]; then
@@ -149,7 +151,7 @@ check_symbols() {
     return
   fi
   _symbols_outside=$(printf '%s\n' "${_symbols_table}" \
-    | awk -v namespace="$4" 'index($3, namespace) == 0 { print $3 }')
+    | awk -v namespace="$4" '$2 != "A" && index($3, namespace) == 0 { print $3 }')
   if [ -n "${_symbols_outside}" ]; then
     fail "$2 defines names outside its namespace: $(printf '%s' \
       "${_symbols_outside}" | tr '\n' ' ')"
