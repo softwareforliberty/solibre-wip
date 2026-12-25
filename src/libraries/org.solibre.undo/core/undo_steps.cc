@@ -315,6 +315,30 @@ void UndoSteps::DropWhere(bool (*match)(const void *, const StepKey &),
   }
 }
 
+bool UndoSteps::CanRestore(const StepNode *step, const StepKey &key,
+                           bool redone) {
+  return step != nullptr && !step->restored && step->redone == redone &&
+         step->key == key;
+}
+
+bool UndoSteps::Restore(const StepKey &key) {
+  if (running_ || key.owner == 0) {
+    return false;
+  }
+  // The latest step undone is the next to redo; the latest redone, the top
+  // step that Redo made.
+  StepList &from = CanRestore(redo_.newest, key, false) ? redo_ : undo_;
+  StepNode *step = from.newest;
+  if (&from == &undo_ && !CanRestore(step, key, true)) {
+    return false;
+  }
+  Unlink(from, step);
+  step->restored = true;
+  step->redone = false;
+  Push(&from == &redo_ ? undo_ : redo_, step);
+  return true;
+}
+
 void UndoSteps::Place(StepNode *step) {
   step->id = next_id_++;
   Push(undo_, step);

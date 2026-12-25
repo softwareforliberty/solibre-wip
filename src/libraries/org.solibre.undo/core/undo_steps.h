@@ -45,6 +45,7 @@ inline constexpr std::size_t kMostUndoNameBytes = 59;
 struct StepKey {
   std::uint64_t owner = 0;
   std::uint64_t detail = 0;
+  bool operator==(const StepKey &) const = default;
 };
 
 /// One registered reversal in memory from the port. Not for callers.
@@ -64,6 +65,8 @@ struct StepNode {
   std::uint64_t merge_id = 0;
   StepKey key;
   bool redone = false;
+  /// Put back across the stack by `Restore`, which does so once.
+  bool restored = false;
   std::uint8_t name_size = 0;
   std::array<char, kMostUndoNameBytes> name{};
   [[nodiscard]] std::string_view Name() const {
@@ -191,6 +194,12 @@ class UndoSteps {
   }
   // jscpd:ignore-end
 
+  /// Puts the step `key` names back across the stack, unrun, when it is the
+  /// latest step undone (top of the redo steps) or redone (top of the undo
+  /// steps) and was not put back already; the clean mark stays where it was.
+  /// False, changing nothing, otherwise and while a reversal runs.
+  bool Restore(const StepKey &key);
+
   [[nodiscard]] bool CanUndo() const { return undo_.count > 0; }
   [[nodiscard]] bool CanRedo() const { return redo_.count > 0; }
   [[nodiscard]] std::string_view UndoName() const {
@@ -245,6 +254,8 @@ class UndoSteps {
   void DropWhere(bool (*match)(const void *, const StepKey &),
                  const void *context);
   void EnforceLimit();
+  [[nodiscard]] static bool CanRestore(const StepNode *step, const StepKey &key,
+                                       bool redone);
   std::expected<UndoRan, Error> Run(bool redo);
   [[nodiscard]] std::uint64_t Position() const {
     return undo_.newest == nullptr ? 0 : undo_.newest->id;

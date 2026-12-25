@@ -1,8 +1,9 @@
-// What the toolkit's Typing steps need of an undo stack (app-framework R5,
-// toolkit-parts R44, R46, R47, R51): keyed steps of their own, dropped by key,
-// the clean mark's two rules for text the stack has no step for, and word of
-// each step an app registers. An app that links only the undo library can
-// ignore it.
+// What the toolkit's Typing steps and the app framework's Reload step need of
+// an undo stack (app-framework R5, toolkit-parts R44, R46, R47, R51,
+// file-tracking R15): stand-in steps, keyed steps of their own that their
+// owner drops, or puts back across the stack, by key; the clean mark's two
+// rules for text the stack has no step for; and word of each step an app
+// registers. An app that links only the undo library can ignore it.
 #ifndef SOLIBRE_UNDO_STAND_INS_H_
 #define SOLIBRE_UNDO_STAND_INS_H_
 
@@ -32,10 +33,22 @@ struct StepKey {
   std::uint64_t detail = 0;  ///< Which of the owner's steps.
 };
 
-/// The stand-ins of one stack, which exist for the toolkit's Typing steps:
-/// steps of their own that a joined text field's worker history stands in the
-/// stack. The stack makes its one (`UndoStack::StandIns`) and no other can be
-/// made, copied or moved.
+/// The owner of the app framework's steps (its Reload step).
+inline constexpr std::uint64_t kAppFrameworkOwner = 1;
+/// The first owner free for an app's own stand-in steps.
+inline constexpr std::uint64_t kFirstAppOwner = 2;
+/// The last owner free for an app's own stand-in steps: the owners below
+/// 2^32.
+inline constexpr std::uint64_t kLastAppOwner = 0xFFFFFFFFU;
+/// The first owner of the toolkit's steps, which it keys by window and node:
+/// every owner from here up is the toolkit's.
+inline constexpr std::uint64_t kFirstToolkitOwner = 0x100000000ULL;
+
+/// The stand-in steps of one stack: keyed steps of their own, never grouped
+/// with others, that their owner can drop, or put back across the stack, by
+/// key. The toolkit's Typing steps and the app framework's Reload step are
+/// stand-ins. The stack makes its one (`UndoStack::StandIns`) and no other can
+/// be made, copied or moved.
 class SOLIBRE_UNDO_EXPORT StandIns final {
  public:
   StandIns(const StandIns &) = delete;
@@ -73,6 +86,13 @@ class SOLIBRE_UNDO_EXPORT StandIns final {
         },
         &match);
   }
+
+  /// Puts the step `key` names back across the stack, unrun, when it is the
+  /// latest step undone (the next to redo) or redone (the next to undo): it
+  /// goes to the other side, and the clean mark stays where it was. False,
+  /// with nothing changed, for any other step, for a step already put back,
+  /// and while a reversal runs.
+  [[nodiscard]] bool Restore(StepKey key);
 
   /// A change the stack was not told of, as text merged into a step: the stack
   /// is no longer clean if it is at its mark.

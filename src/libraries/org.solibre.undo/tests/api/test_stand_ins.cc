@@ -1,10 +1,11 @@
-// Covers: app-framework R5
+// Covers: app-framework R5, file-tracking R15
 //
-// What the stack offers the toolkit's Typing steps: a keyed step of its own,
-// never grouped and not paused, placed above an open group's step when the
-// group closes; dropping steps by key, unrun; the clean mark's two rules; word
-// of each step an app registers; and the reset the toolkit's link makes when
-// it goes.
+// What the stack offers the toolkit's Typing steps and the framework's Reload
+// step: a keyed step of its own, never grouped and not paused, placed above an
+// open group's step when the group closes; dropping steps by key, unrun, or
+// putting the latest undone or redone one back across the stack; the clean
+// mark's two rules; word of each step an app registers; and the reset the
+// toolkit's link makes when it goes.
 #include <string>
 
 #include <solibre/undo/error.h>
@@ -270,6 +271,147 @@ void TestResetDropsTheKeyedStepsAndTheOnBreakHandler() {
   Expect(breaks == before);
 }
 
+// A reversal that registers a twin of itself under the same key, as a step
+// whose `Read` failed does, and says it changed something.
+struct Twins {
+  UndoStack *stack;
+  std::string *order;
+  StepKey key;
+  char letter = 'T';
+  UndoResult operator()() const {
+    order->push_back(letter);
+    const auto twin = stack->StandIns().Register(
+        "Reload", Twins{stack, order, key, letter}, key);
+    Expect(twin.has_value());
+    return UndoResult::kChanged;
+  }
+};
+
+// Registers a twin-making step under `key`, which writes `letter` when it runs.
+void HoldTwin(UndoStack &stack, std::string &order, const StepKey &key,
+              char letter = 'T') {
+  Expect(stack.StandIns()
+             .Register("Reload", Twins{&stack, &order, key, letter}, key)
+             .has_value());
+}
+
+void TestRestorePutsTheLatestUndoneStepBackUnrun() {
+  UndoStack stack;
+  std::string order;
+  const StepKey key{2, 7};
+  HoldTwin(stack, order, key);
+  stack.EndTurn();
+  Expect(stack.Undo().has_value() && stack.CanRedo() && !stack.CanUndo());
+  Expect(order == "T");
+  Expect(stack.StandIns().Restore(key));
+  Expect(stack.CanUndo() && !stack.CanRedo());
+  Expect(order == "T");
+}
+
+void TestAnAlreadyPutBackStepIsNotRestoredAgain() {
+  UndoStack stack;
+  std::string order;
+  const StepKey key{2, 7};
+  HoldTwin(stack, order, key);
+  stack.EndTurn();
+  Expect(stack.Undo().has_value());
+  Expect(stack.StandIns().Restore(key));
+  Expect(!stack.StandIns().Restore(key));
+  Expect(stack.CanUndo() && !stack.CanRedo());
+}
+
+void TestRestoreLeavesTheCleanMarkWhereItWas() {
+  UndoStack stack;
+  std::string order;
+  const StepKey key{2, 7};
+  HoldTwin(stack, order, key);
+  stack.EndTurn();
+  Expect(stack.SetClean().has_value() && stack.IsClean());
+  Expect(stack.Undo().has_value() && !stack.IsClean());
+  Expect(stack.StandIns().Restore(key));
+  Expect(stack.IsClean());
+}
+
+void TestRestorePutsTheLatestRedoneStepBackUnrun() {
+  UndoStack stack;
+  const StepKey key{2, 1};
+  Expect(stack.StandIns()
+             .Register("Typing", Flips{&stack, false}, key)
+             .has_value());
+  stack.EndTurn();
+  Expect(stack.Undo().has_value() && stack.Redo().has_value());
+  Expect(stack.CanUndo() && !stack.CanRedo());
+  Expect(stack.StandIns().Restore(key));
+  Expect(!stack.CanUndo() && stack.CanRedo());
+  Expect(!stack.StandIns().Restore(key));
+  Expect(!stack.CanUndo() && stack.CanRedo());
+}
+
+void TestRestoreRefusesAStepThatIsNotTheLatestRun() {
+  UndoStack stack;
+  std::string order;
+  const StepKey first{2, 1};
+  const StepKey second{2, 2};
+  HoldTwin(stack, order, first, 'A');
+  HoldTwin(stack, order, second, 'B');
+  stack.EndTurn();
+  // Neither has been run.
+  Expect(!stack.StandIns().Restore(first));
+  Expect(!stack.StandIns().Restore(second));
+  Expect(stack.Undo().has_value() && stack.Undo().has_value());
+  Expect(order == "BA");
+  // The first was undone last.
+  Expect(!stack.StandIns().Restore(second));
+  Expect(stack.StandIns().Restore(first));
+  Expect(stack.CanUndo() && stack.CanRedo());
+  Expect(stack.Undo().has_value() && order == "BAA");
+}
+
+void TestRestoreNeverMatchesTheNoOwnerKey() {
+  UndoStack stack;
+  std::string order;
+  const StepKey none{0, 0};
+  HoldTwin(stack, order, none);
+  stack.EndTurn();
+  Expect(stack.Undo().has_value());
+  Expect(!stack.StandIns().Restore(StepKey{0, 0}));
+  Expect(stack.CanRedo() && !stack.CanUndo());
+}
+
+// A reversal that asks to put its own step back while it runs.
+struct RestoresWhileRunning {
+  UndoStack *stack;
+  StepKey key;
+  bool *answer;
+  UndoResult operator()() const {
+    *answer = stack->StandIns().Restore(key);
+    return UndoResult::kChanged;
+  }
+};
+
+void TestRestoreRefusesWhileTheStackRuns() {
+  UndoStack stack;
+  bool answer = true;
+  const StepKey key{2, 1};
+  Expect(stack.StandIns()
+             .Register("A", RestoresWhileRunning{&stack, key, &answer}, key)
+             .has_value());
+  stack.EndTurn();
+  Expect(stack.Undo().has_value());
+  Expect(!answer);
+}
+
+void TestTheStepKeyOwnerRangesAreDisjointAndInOrder() {
+  using solibre::undo::kAppFrameworkOwner;
+  using solibre::undo::kFirstAppOwner;
+  using solibre::undo::kFirstToolkitOwner;
+  using solibre::undo::kLastAppOwner;
+  Expect(kAppFrameworkOwner == 1);
+  Expect(kFirstAppOwner == 2);
+  Expect(kLastAppOwner == 0xFFFFFFFFU);
+  Expect(kFirstToolkitOwner == 0x100000000ULL);
+}
+
 void TestAStackHasExactlyOneSetOfStandInsOverItsMemory() {
   FailingMemory memory;
   UndoStack stack(memory);
@@ -298,6 +440,14 @@ int main() {
   TestOnBreakDoesNotRunForAStepThatFails();
   TestOnBreakDoesNotRunForAReversal();
   TestResetDropsTheKeyedStepsAndTheOnBreakHandler();
+  TestRestorePutsTheLatestUndoneStepBackUnrun();
+  TestAnAlreadyPutBackStepIsNotRestoredAgain();
+  TestRestoreLeavesTheCleanMarkWhereItWas();
+  TestRestorePutsTheLatestRedoneStepBackUnrun();
+  TestRestoreRefusesAStepThatIsNotTheLatestRun();
+  TestRestoreNeverMatchesTheNoOwnerKey();
+  TestRestoreRefusesWhileTheStackRuns();
+  TestTheStepKeyOwnerRangesAreDisjointAndInOrder();
   TestAStackHasExactlyOneSetOfStandInsOverItsMemory();
   return check_status();
 }

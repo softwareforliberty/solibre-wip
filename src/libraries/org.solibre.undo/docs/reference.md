@@ -31,6 +31,23 @@ builds the full API pages. Namespace `solibre::undo`.
 
 A stack is not copyable or movable.
 
+## `StandIns`
+
+| Call | Gives |
+| --- | --- |
+| `Register(name, reversal, key)` | a stand-in step: keyed, never grouped or paused |
+| `DropIf(match)` | drops each step whose key `match` accepts, unrun |
+| `Restore(key)` | `true` after putting the step `key` names back across the stack, unrun; `false`, changing nothing, unless it is the latest step undone or redone and not put back already, and while a reversal runs |
+| `MarkDirty()`, `LoseClean()` | the clean mark's two rules for a change with no step |
+| `OnBreak(f)` | runs after each step the app registers |
+| `Memory()` | the memory the stack's steps are in |
+| `Reset()` | drops every keyed step and the `OnBreak` handler |
+
+A `StepKey` is an owner and a detail; owner 0 is no owner and is never
+matched. The owner ranges are named: `kAppFrameworkOwner` (1) for the app
+framework, `kFirstAppOwner` (2) to `kLastAppOwner` (2^32 - 1) for an app's own
+stand-ins, and `kFirstToolkitOwner` (2^32) and above for the toolkit.
+
 ## `Error`
 
 | Value | Meaning |

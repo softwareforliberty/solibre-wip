@@ -233,6 +233,10 @@ void StandIns::DropWhere(bool (*match)(const void *, const StepKey &),
   });
 }
 
+bool StandIns::Restore(StepKey key) {
+  return stack_->impl_->steps.Restore(detail::StepKey{key.owner, key.detail});
+}
+
 void StandIns::MarkDirty() { stack_->impl_->steps.MarkDirty(); }
 
 void StandIns::LoseClean() { stack_->impl_->steps.LoseClean(); }
