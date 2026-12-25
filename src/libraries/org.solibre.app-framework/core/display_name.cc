@@ -92,19 +92,22 @@ std::string Printable(std::string_view name) {
   return printable;
 }
 
-std::string DisplayName(std::string_view name) {
-  std::string shown = Printable(name);
-  if (shown.size() <= kMostNameBytes) {
-    return shown;
+std::string Shortened(std::string_view text, std::size_t most,
+                      std::size_t cut) {
+  if (text.size() <= most) {
+    return std::string(text);
   }
   // Back to the start of the character that the byte after the cut is in.
-  std::size_t cut = kCutBytes;
-  while (IsContinuation(shown[cut])) {
+  while (IsContinuation(text[cut])) {
     --cut;
   }
-  shown.resize(cut);
+  std::string shown(text.substr(0, cut));
   shown += kEllipsis;
   return shown;
+}
+
+std::string DisplayName(std::string_view name) {
+  return Shortened(Printable(name), kMostNameBytes, kCutBytes);
 }
 
 }  // namespace solibre::appframework::detail
