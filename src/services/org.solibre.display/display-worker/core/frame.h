@@ -89,6 +89,10 @@ struct ResolvedNode {
   Colour colour;
   double radius = 0;
   double border_width = 0;
+  /// The corners that take the radius and the edges that carry the border,
+  /// all on until a container sets them (toolkit-polish R53).
+  BoxCorners corners;
+  BoxEdges edges;
   /// Where a child's boxes are from: this node's top-left, or the base it has
   /// when it is no frame, and what the children are clipped to and drawn
   /// under.

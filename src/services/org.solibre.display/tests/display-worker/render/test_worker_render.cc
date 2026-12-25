@@ -1006,6 +1006,59 @@ void TestAFocusedGridWithItsRingOffLooksAsWithItOn() {
   Expect(MatchesReference("grid-focus-dark", dark));
 }
 
+// A box of `fill` and a 2-wide `line` border at (x, y), 96 by 60, with the
+// radius 12 on the corners and the border on the edges that the bits name.
+void AddShapedBox(SceneTrees &trees, std::uint32_t node, int x, int y,
+                  std::uint8_t corners, std::uint8_t edges) {
+  Expect(trees.Apply(Added(node, app::NodeKind::kBox)).has_value());
+  auto box = Placed<app::SetBox>(node, x, y, 96, 60);
+  box.container.fill = "panel";
+  box.container.border = "line";
+  box.container.border_width = 2;
+  box.container.radius = "12";
+  box.container.radius_corners = corners;
+  box.container.border_edges = edges;
+  Expect(trees.Apply(box).has_value());
+}
+
+// Containers choosing their corners and edges: one corner rounded, the top
+// two, a border on the top edge alone at rounded corners, and a focused
+// button whose top-left corner is square, so its ring is square there.
+Image BoxShapesCase(Variant variant) {
+  SceneTrees trees(1);
+  Expect(trees.Apply(app::CreateWindow{1, "shapes", 464, 168, 64, 64, false})
+             .has_value());
+  constexpr std::uint8_t kTopLeft = 1;
+  constexpr std::uint8_t kTopCorners = 3;
+  constexpr std::uint8_t kAll = 15;
+  constexpr std::uint8_t kTopEdge = 1;
+  constexpr std::uint8_t kAllButTopLeft = 14;
+  AddShapedBox(trees, 1, 16, 16, kTopLeft, kAll);
+  AddShapedBox(trees, 2, 128, 16, kTopCorners, kAll);
+  AddShapedBox(trees, 3, 240, 16, kAll, kTopEdge);
+  AddShapedBox(trees, 4, 352, 16, kAll, kAll);
+  Expect(trees.Apply(Added(5, app::NodeKind::kButton)).has_value());
+  auto button = Placed<app::SetButton>(5, 16, 100, 96, 40);
+  button.container.fill = "button.fill";
+  button.container.radius = "12";
+  button.container.radius_corners = kAllButTopLeft;
+  Expect(trees.Apply(button).has_value());
+  (void)trees.Commit();
+  Drawing drawing(variant, 1);
+  const solibre::display::StatesOf states = StatesOfCase(0, 0, 5, 0);
+  return drawing.Whole(trees.Committed(1)->tree, {&states});
+}
+
+// Covers: toolkit-polish R53, Q1: a container with one corner rounded, the
+// top two, its border on one edge at rounded corners, and a focus ring square
+// at a corner that is off, in both variants.
+void TestTheBoxShapesCaseMatchesItsReferences() {
+  const Image light = BoxShapesCase(Variant::kLight);
+  Expect(light.width == 464 && light.height == 168);
+  Expect(MatchesReference("box-shapes", light));
+  Expect(MatchesReference("box-shapes-dark", BoxShapesCase(Variant::kDark)));
+}
+
 // Covers: spreadsheet R13, R14, R16, R21
 void TestTheGridCaseMatchesItsReferencesAtScalesOneAndTwo() {
   Expect(MatchesReference("grid", GridCase(1)));
@@ -1032,6 +1085,7 @@ int main() {
   TestTheScrollBarCaseMatchesItsReference();
   TestTheGridCaseMatchesItsReferencesAtScalesOneAndTwo();
   TestAFocusedGridWithItsRingOffLooksAsWithItOn();
+  TestTheBoxShapesCaseMatchesItsReferences();
   TestEveryDamageFrameOfTheClientMatchesAFullRedraw();
   TestEveryDamageFrameOfTheClientMatchesAFullRedrawAtScaleOneAndAHalf();
   return check_status();

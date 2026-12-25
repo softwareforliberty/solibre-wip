@@ -6,6 +6,8 @@
 // nodes that meet the damage.
 #include "core/scene_draw.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -37,16 +39,20 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+// jscpd:ignore-start (a list of what the file uses)
 using solibre::display::Colour;
 using solibre::display::ColourRole;
 using solibre::display::DrawFrame;
 using solibre::display::DrawGlyphs;
 using solibre::display::DrawImage;
 using solibre::display::DrawList;
+using solibre::display::FillPolygon;
 using solibre::display::FillRect;
 using solibre::display::FillRoundedRect;
 using solibre::display::FrameInputs;
 using solibre::display::PixelRect;
+using solibre::display::PointF;
+// jscpd:ignore-end
 using solibre::display::Region;
 using solibre::display::ResolvedFrame;
 using solibre::display::ResolvedNode;
@@ -83,8 +89,11 @@ struct Scene {
   void Box(std::uint32_t node, int x, int y, int w, int h,
            const std::string &fill = "", const std::string &border = "",
            std::uint8_t border_width = 0, bool clip = false,
-           const std::string &radius = "") {
+           const std::string &radius = "", std::uint8_t corners = 15,
+           std::uint8_t edges = 15) {
     auto box = Placed<app::SetBox>(node, x, y, w, h);
+    box.container.radius_corners = corners;
+    box.container.border_edges = edges;
     box.container.fill = fill;
     box.container.border = border;
     box.container.border_width = border_width;
@@ -241,6 +250,64 @@ void TestABoxDrawsItsFillThenItsBorderInsideItsBox() {
   Expect(border.radius == 12);
   Expect(border.width == 2);
   Expect(border.colour == LightToken(4));
+}
+
+// Box 5 as `AddBorderedBox` makes it, with the wire's bits for the corners
+// that are rounded and the edges that carry the border.
+void AddShapedBox(Scene &scene, std::uint8_t corners, std::uint8_t edges) {
+  scene.Add(5, 0, NodeKind::kBox);
+  scene.Box(5, 10, 20, 30, 40, ColourToken(3), ColourToken(4), 2, false,
+            "card.radius", corners, edges);
+}
+
+// jscpd:ignore-start (a short search of the points, as other tests make)
+bool HasPoint(const std::vector<PointF> &points, double x, double y) {
+  return std::ranges::any_of(points, [&](const PointF &point) {
+    return std::abs(point.x - x) < 1e-6 && std::abs(point.y - y) < 1e-6;
+  });
+}
+// jscpd:ignore-end
+
+void TestABoxWithACornerOffFillsAPolygonWithThatCornerSquare() {
+  // Covers: toolkit-polish R53, Q1
+  Scene scene;
+  constexpr std::uint8_t kAllButTopRight = 13;
+  AddShapedBox(scene, kAllButTopRight, 15);
+
+  const DrawList list = scene.Draw();
+
+  const auto &fill = At<FillPolygon>(list, 1);
+  Expect(fill.colour == LightToken(3));
+  Expect(HasPoint(fill.points, 40, 20));
+  Expect(!HasPoint(fill.points, 10, 20));
+}
+
+void TestABoxWithAnEdgeOffBordersOnlyTheEdgesThatAreOn() {
+  // Covers: toolkit-polish R53, Q1
+  Scene scene;
+  constexpr std::uint8_t kTopOnly = 1;
+  AddShapedBox(scene, 0, kTopOnly);
+
+  const DrawList list = scene.Draw();
+
+  Expect(list.size() == 3);
+  Expect(At<FillPolygon>(list, 1).colour == LightToken(3));
+  const auto &border = At<FillPolygon>(list, 2);
+  Expect(border.colour == LightToken(4));
+  Expect(HasPoint(border.points, 10, 20));
+  Expect(HasPoint(border.points, 40, 22));
+}
+
+void TestABoxWithEveryCornerAndEdgeOnKeepsItsRoundedRectangles() {
+  // Covers: toolkit-polish R53
+  Scene scene;
+  AddShapedBox(scene, 15, 15);
+
+  const DrawList list = scene.Draw();
+
+  Expect(list.size() == 3);
+  Expect(At<FillRoundedRect>(list, 1).radius == 12);
+  Expect(At<StrokeRoundedRect>(list, 2).radius == 12);
 }
 
 void TestABoxIsDrawnAtTheScale() {
@@ -567,6 +634,23 @@ void TestAFocusRingIsAStrokeTwoUnitsWideOutsideTheBoxDrawnAfterIt() {
   Expect(ring.radius == 20);
   Expect(ring.colour == LightToken(7));
   Expect(ring.clip == frame.content);
+}
+
+void TestAFocusRingIsSquareAtACornerThatIsOff() {
+  // Covers: toolkit-polish R53, Q1
+  ResolvedFrame frame = FrameWithARing(2);
+  frame.nodes.front().corners.top_left = false;
+  DrawList list;
+  DrawFrame(list, frame, Region(frame.content));
+
+  const auto &ring = At<StrokePolygon>(list, 2);
+  Expect(ring.width == 4);
+  Expect(ring.colour == LightToken(7));
+  // The ring's centre line is 2 device pixels inside its outer edge: square
+  // at the top-left, rounded (radius 20 - 2) at the top-right.
+  Expect(HasPoint(ring.points, 38, 38));
+  Expect(HasPoint(ring.points, 38 + 84 - 18, 38));
+  Expect(!HasPoint(ring.points, 38 + 84, 38));
 }
 
 // ----- The tooltip (toolkit-showcase R47).
@@ -1150,6 +1234,10 @@ int main() {
   TestTheDeviceBoundsOfABoxAreItsScaledBoxRoundedOut();
   TestOnlyTheNodesThatMeetTheDamageAreDrawn();
   TestAFocusRingIsAStrokeTwoUnitsWideOutsideTheBoxDrawnAfterIt();
+  TestAFocusRingIsSquareAtACornerThatIsOff();
+  TestABoxWithACornerOffFillsAPolygonWithThatCornerSquare();
+  TestABoxWithAnEdgeOffBordersOnlyTheEdgesThatAreOn();
+  TestABoxWithEveryCornerAndEdgeOnKeepsItsRoundedRectangles();
   TestAChoiceDrawsItsMarkBoxFilledAndBorderedAndNothingElse();
   TestAClearFillIsNotDrawnAndTheBorderStays();
   TestTheMarksAreTwoStrokesADashAndADot();

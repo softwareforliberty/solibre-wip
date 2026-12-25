@@ -4,7 +4,9 @@
 #include <memory>
 #include <optional>
 #include <utility>
+#include <vector>
 
+#include "box_shape.h"
 #include "drawing/colour.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
@@ -33,14 +35,36 @@ bool Meets(const Region &damage, const PixelRect &rect) {
   });
 }
 
+bool AllOn(const BoxCorners &corners) { return corners == BoxCorners{}; }
+
+bool AllOn(const BoxEdges &edges) { return edges == BoxEdges{}; }
+
+// A box's fill and border. With every corner and edge on, they are the
+// rounded rectangles of a box that chooses none; otherwise polygons that
+// leave a corner square and an edge bare (toolkit-polish R53).
 void DrawBox(DrawList &list, const ResolvedNode &node) {
   const RectF box = AsRect(node.device);
+  const bool rounded = AllOn(node.corners);
   if (node.fill.alpha > 0) {
-    list.emplace_back(FillRoundedRect{box, node.radius, node.fill, node.clip});
+    if (rounded) {
+      list.emplace_back(
+          FillRoundedRect{box, node.radius, node.fill, node.clip});
+    } else {
+      list.emplace_back(FillPolygon{BoxOutline(box, node.radius, node.corners),
+                                    node.fill, node.clip});
+    }
   }
-  if (node.border_width > 0 && node.border.alpha > 0) {
+  if (node.border_width <= 0 || node.border.alpha == 0) {
+    return;
+  }
+  if (rounded && AllOn(node.edges)) {
     list.emplace_back(StrokeRoundedRect{box, node.radius, node.border_width,
                                         node.border, node.clip});
+    return;
+  }
+  for (std::vector<PointF> &polygon : BorderPolygons(
+           box, node.radius, node.corners, node.edges, node.border_width)) {
+    list.emplace_back(FillPolygon{std::move(polygon), node.border, node.clip});
   }
 }
 
@@ -138,8 +162,19 @@ void DrawRing(DrawList &list, const ResolvedNode &node, double scale) {
   const PixelRect &base = node.RingBox();
   const RectF outer{base.x - grow, base.y - grow, base.width + 2 * grow,
                     base.height + 2 * grow};
-  list.emplace_back(StrokeRoundedRect{outer, node.ring_radius, grow,
-                                      node.ring_colour, node.clip});
+  if (AllOn(node.corners) || &base != &node.device) {
+    list.emplace_back(StrokeRoundedRect{outer, node.ring_radius, grow,
+                                        node.ring_colour, node.clip});
+    return;
+  }
+  // A corner that is off has a square ring; the polygon is the ring's centre
+  // line, half its width inside its outer edge (R53).
+  const double half = grow / 2;
+  const RectF centre{outer.x + half, outer.y + half, outer.width - grow,
+                     outer.height - grow};
+  list.emplace_back(
+      StrokePolygon{BoxOutline(centre, node.ring_radius - half, node.corners),
+                    grow, node.ring_colour, node.clip});
 }
 
 // A scroll or list's indicator, a thumb over its content, clipped to its box

@@ -820,6 +820,8 @@ class Resolver {
         out.opacity);
     out.radius = ResolveRadius(theme, container.radius) * scale_;
     out.border_width = container.border_width * scale_;
+    out.corners = container.radius_corners;
+    out.edges = container.border_edges;
     if (container.clip || AlwaysClips(node)) {
       out.child_clip = Intersect(out.clip, out.device);
     }
