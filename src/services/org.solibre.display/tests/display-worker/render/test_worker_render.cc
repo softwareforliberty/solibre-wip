@@ -880,7 +880,8 @@ void TestEveryDamageFrameOfTheClientMatchesAFullRedrawAtScaleOneAndAHalf() {
 // A grid of 100 rows by 12 columns in a window with its bar over it: a few
 // cells of text, numbers and an error, the selection on cell C2... (2, 1) with
 // the text typed into it pending, both scroll bars, and the headers.
-Image GridCase(double scale) {
+Image GridCase(double scale, Variant variant = Variant::kLight,
+               bool focused = false, bool focus_ring = true) {
   using solibre::display::GridCells;
   using solibre::display::GridEditor;
   using solibre::display::GridGroup;
@@ -898,10 +899,14 @@ Image GridCase(double scale) {
   grid.columns = 12;
   grid.item.enabled = true;
   grid.bar = 2;
+  grid.item.selection_focus = focused;
+  grid.item.focus_ring = focus_ring;
   Expect(trees.Apply(grid).has_value());
   (void)trees.Commit();
   const auto &tree = trees.Committed(1)->tree;
-  Drawing drawing(Variant::kLight, scale);
+  Drawing drawing(variant, scale);
+  const solibre::display::StatesOf states =
+      StatesOfCase(0, 0, focused ? 4 : 0, 0);
   solibre::display::scene::RopeAllocator &allocator =
       solibre::display::scene::DefaultRopeAllocator();
   GridCells cells(allocator);
@@ -943,9 +948,23 @@ Image GridCase(double scale) {
     place.bar = 2;
     return place;
   };
-  const Image image = drawing.Whole(tree, {nullptr, nullptr, nullptr, &grids});
+  const Image image = drawing.Whole(tree, {&states, nullptr, nullptr, &grids});
   Expect(image.width == static_cast<int>(400 * scale));
   return image;
+}
+
+// Covers: toolkit-polish R21, R55: a focused grid draws its selected cell's
+// outline and no ring, so with its focus ring off it looks the same.
+void TestAFocusedGridWithItsRingOffLooksAsWithItOn() {
+  const auto same = [](const Image &a, const Image &b) {
+    return a.width == b.width && a.height == b.height && a.pixels == b.pixels;
+  };
+  const Image light = GridCase(1, Variant::kLight, true, true);
+  Expect(same(light, GridCase(1, Variant::kLight, true, false)));
+  Expect(MatchesReference("grid-focus", light));
+  const Image dark = GridCase(1, Variant::kDark, true, true);
+  Expect(same(dark, GridCase(1, Variant::kDark, true, false)));
+  Expect(MatchesReference("grid-focus-dark", dark));
 }
 
 // Covers: spreadsheet R13, R14, R16, R21
@@ -972,6 +991,7 @@ int main() {
   TestTheListCaseMatchesItsReference();
   TestTheScrollBarCaseMatchesItsReference();
   TestTheGridCaseMatchesItsReferencesAtScalesOneAndTwo();
+  TestAFocusedGridWithItsRingOffLooksAsWithItOn();
   TestEveryDamageFrameOfTheClientMatchesAFullRedraw();
   TestEveryDamageFrameOfTheClientMatchesAFullRedrawAtScaleOneAndAHalf();
   return check_status();
