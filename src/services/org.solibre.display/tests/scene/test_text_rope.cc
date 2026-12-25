@@ -6,8 +6,6 @@
 // the text as it was.
 #include "scene/text_rope.h"
 
-#include <sys/mman.h>
-
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -23,6 +21,7 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "numbers.h"
+#include "paged_allocator.h"
 #include "scene/text_lines.h"
 
 // The sizes, counts and bytes below are test data.
@@ -31,6 +30,7 @@ namespace {
 
 namespace scene = solibre::display::scene;
 using scene::NoMemory;
+using scene::PagedAllocator;
 using scene::RopeAllocator;
 using scene::TextRope;
 using solibre::display::testing::Numbers;
@@ -438,51 +438,6 @@ void TestTwoTextsOfTheSameSizeAndBreaksDifferByOneByte() {
   Expect(!(text == Made(other, allocator)));
 }
 
-/// An allocator whose large blocks are pages of their own, so that a test can
-/// take the right to read them away.
-class PagedAllocator : public RopeAllocator {
- public:
-  struct Region {
-    void *start;
-    std::size_t bytes;
-  };
-
-  void *Allocate(std::size_t bytes) override {
-    if (bytes < kChunk) {
-      return ::operator new(bytes);
-    }
-    void *memory = ::mmap(nullptr, bytes, PROT_READ | PROT_WRITE,
-                          MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    regions_.push_back({memory, bytes});
-    return memory;
-  }
-  void Deallocate(void *memory, std::size_t bytes) override {
-    if (bytes < kChunk) {
-      ::operator delete(memory);
-    } else {
-      ::munmap(memory, bytes);
-    }
-  }
-
-  /// Takes the right to read from every region but the one holding `inside`.
-  void ProtectAllBut(const void *inside) const {
-    for (const Region &region : regions_) {
-      const auto *begin = static_cast<const char *>(region.start);
-      // NOLINTNEXTLINE(cppcoreguidelines-pro-bounds-pointer-arithmetic)
-      const bool holds = inside >= begin && inside < begin + region.bytes;
-      ::mprotect(region.start, region.bytes, holds ? PROT_READ : PROT_NONE);
-    }
-  }
-  void UnprotectAll() const {
-    for (const Region &region : regions_) {
-      ::mprotect(region.start, region.bytes, PROT_READ | PROT_WRITE);
-    }
-  }
-
- private:
-  std::vector<Region> regions_;
-};
-
 void TestEqualityReadsNoNodeTheTwoTextsShare() {
   PagedAllocator allocator;
   const std::string bytes = Prose(16 * kChunk, 13);
@@ -497,7 +452,7 @@ void TestEqualityReadsNoNodeTheTwoTextsShare() {
     inside = piece.data();
   });
 
-  allocator.ProtectAllBut(inside);
+  allocator.ProtectAllBut({inside});
   const bool differs = !(text == changed);
   const bool equals = text == same;
   allocator.UnprotectAll();

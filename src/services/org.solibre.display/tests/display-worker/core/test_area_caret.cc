@@ -7,9 +7,11 @@
 
 #include <cstddef>
 #include <string>
+#include <string_view>
 
 #include "../../../../../../tests/support/check.h"
 #include "../../../../../../tests/support/cxx/expect.h"
+#include "../../scene/paged_allocator.h"
 #include "scene/text_rope.h"
 
 // The offsets are the cases' bytes.
@@ -18,6 +20,7 @@ namespace {
 
 using solibre::display::CaretOf;
 using solibre::display::CaretReport;
+using solibre::display::scene::PagedAllocator;
 using solibre::display::scene::TextRope;
 using solibre::testing::Expect;
 
@@ -67,6 +70,45 @@ void TestOffsetsPastTheEndAreTheEnd() {
   Expect(CaretOf(text, 99, 99) == (CaretReport{1, 3, 0, 1}));
 }
 
+/// Where `text`'s byte `at` is held in memory.
+const void *HeldAt(const TextRope &text, std::size_t at) {
+  const void *held = nullptr;
+  text.ForEachChunk(at, at + 1,
+                    [&held](std::string_view piece) { held = piece.data(); });
+  return held;
+}
+
+/// The report for the caret in the middle of a text of `size` bytes in lines
+/// of 10, with every part of the text unreadable but the parts around the
+/// caret and its line's start: a read of any other part ends the test.
+CaretReport ReportWithOnlyTheCaretsPartsReadable(std::size_t size) {
+  PagedAllocator allocator;
+  std::string bytes;
+  while (bytes.size() < size) {
+    bytes += "abcdefghi\n";
+  }
+  auto made = TextRope::FromBytes(bytes, allocator);
+  Expect(made.has_value());
+  const TextRope text = made.has_value() ? *made : TextRope();
+  const std::size_t caret = (size / 20 * 10) + 4;
+  const std::size_t line_start = caret - 4;
+  allocator.ProtectAllBut({HeldAt(text, caret - 5), HeldAt(text, caret),
+                           HeldAt(text, caret + 1), HeldAt(text, line_start)});
+  const CaretReport report = CaretOf(text, caret, caret);
+  allocator.UnprotectAll();
+  return report;
+}
+
+void TestTheSameBytesAreReadInA1MiBAnd128MiBText() {
+  constexpr std::size_t kMiB = std::size_t{1} << 20;
+  const CaretReport small = ReportWithOnlyTheCaretsPartsReadable(kMiB);
+  const CaretReport large = ReportWithOnlyTheCaretsPartsReadable(128 * kMiB);
+  Expect(small.column == 5);
+  Expect(large.column == 5);
+  Expect(small.line == (kMiB / 20) + 1);
+  Expect(large.line == (128 * kMiB / 20) + 1);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -78,5 +120,6 @@ int main() {
   TestTheSelectionIsTheSameWhicheverEndIsTheCaret();
   TestAFinalBreakStartsAnEmptyLastLine();
   TestOffsetsPastTheEndAreTheEnd();
+  TestTheSameBytesAreReadInA1MiBAnd128MiBText();
   return check_status();
 }
