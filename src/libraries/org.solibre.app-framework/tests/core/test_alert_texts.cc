@@ -19,6 +19,8 @@ using solibre::appframework::detail::AlertKind;
 using solibre::appframework::detail::AlertText;
 using solibre::appframework::detail::AlertWords;
 using solibre::appframework::detail::ButtonText;
+using solibre::appframework::detail::kChangedEdited;
+using solibre::appframework::detail::kChangedUndoable;
 using solibre::testing::Expect;
 
 const AlertWords kWords{" isn't text.", " is big."};
@@ -58,10 +60,50 @@ void TestTheButtonsEndWithTheDefaultAndCancelEscapes() {
   Expect(ButtonText(AlertButton::kOk) == "OK");
 }
 
+// Covers: file-tracking R14, R34
+const std::string kChangedText =
+    kOpen + "a" + kClose +
+    " was modified elsewhere and has diverged from this version. Reload it?";
+
+void TestTheChangedAlertOfAnUneditedUndoableDocumentSaysNothingMore() {
+  Expect(AlertText(AlertKind::kChanged, "a", 0, kWords, kChangedUndoable) ==
+         kChangedText);
+}
+
+void TestTheChangedAlertOfAnEditedUndoableDocumentSaysTheReloadCanBeUndone() {
+  Expect(AlertText(AlertKind::kChanged, "a", 0, kWords,
+                   kChangedEdited | kChangedUndoable) ==
+         kChangedText + " You can undo the reload.");
+}
+
+void TestTheChangedAlertOfAnUneditedDocumentWithNoUndoSaysSo() {
+  Expect(AlertText(AlertKind::kChanged, "a", 0, kWords, 0) ==
+         kChangedText + " The reload can't be undone.");
+}
+
+void TestTheChangedAlertOfAnEditedDocumentWithNoUndoWarnsOfTheLoss() {
+  Expect(AlertText(AlertKind::kChanged, "a", 0, kWords, kChangedEdited) ==
+         kChangedText +
+             " Reloading discards your changes and can't be undone.");
+}
+
+void TestTheChangedAlertOffersKeepAsIsThenReload() {
+  Expect(
+      AlertButtons(AlertKind::kChanged) ==
+      (std::vector<AlertButton>{AlertButton::kKeepAsIs, AlertButton::kReload}));
+  Expect(ButtonText(AlertButton::kKeepAsIs) == "Keep As-Is");
+  Expect(ButtonText(AlertButton::kReload) == "Reload");
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestTheChangedAlertOfAnUneditedUndoableDocumentSaysNothingMore();
+  TestTheChangedAlertOfAnEditedUndoableDocumentSaysTheReloadCanBeUndone();
+  TestTheChangedAlertOfAnUneditedDocumentWithNoUndoSaysSo();
+  TestTheChangedAlertOfAnEditedDocumentWithNoUndoWarnsOfTheLoss();
+  TestTheChangedAlertOffersKeepAsIsThenReload();
   TestEachAlertQuotesTheNameAndAppsWordTwo();
   TestTheSystemsErrorEndsTheFailureAlerts();
   TestTheButtonsEndWithTheDefaultAndCancelEscapes();

@@ -9,8 +9,27 @@
 
 namespace solibre::appframework::detail {
 
+namespace {
+
+// The Changed alert's text for the quoted file name and the flags (R34, the
+// Alerts table).
+std::string ChangedText(const std::string &quoted, int changed_flags) {
+  const std::string text = quoted +
+                           " was modified elsewhere and has diverged from "
+                           "this version. Reload it?";
+  const bool edited = (changed_flags & kChangedEdited) != 0;
+  if ((changed_flags & kChangedUndoable) != 0) {
+    return edited ? text + " You can undo the reload." : text;
+  }
+  return text + (edited
+                     ? " Reloading discards your changes and can't be undone."
+                     : " The reload can't be undone.");
+}
+
+}  // namespace
+
 std::string AlertText(AlertKind kind, const std::string &name, int error,
-                      const AlertWords &words) {
+                      const AlertWords &words, int changed_flags) {
   const std::string quoted = "\xE2\x80\x9C" + name + "\xE2\x80\x9D";
   switch (kind) {
     case AlertKind::kNotAFile:
@@ -29,6 +48,8 @@ std::string AlertText(AlertKind kind, const std::string &name, int error,
       return "Save changes to " + quoted + "?";
     case AlertKind::kTooBig:
       return quoted + words.too_big;
+    case AlertKind::kChanged:
+      return ChangedText(quoted, changed_flags);
   }
   return {};
 }
@@ -39,6 +60,8 @@ std::vector<AlertButton> AlertButtons(AlertKind kind) {
       return {AlertButton::kCancel, AlertButton::kReplace};
     case AlertKind::kSaveChanges:
       return {AlertButton::kDontSave, AlertButton::kCancel, AlertButton::kSave};
+    case AlertKind::kChanged:
+      return {AlertButton::kKeepAsIs, AlertButton::kReload};
     case AlertKind::kNotAFile:
     case AlertKind::kNoMemory:
     case AlertKind::kUnreadable:
@@ -62,6 +85,10 @@ std::string ButtonText(AlertButton button) {
       return "Don't Save";
     case AlertButton::kSave:
       return "Save";
+    case AlertButton::kKeepAsIs:
+      return "Keep As-Is";
+    case AlertButton::kReload:
+      return "Reload";
   }
   return {};
 }

@@ -61,7 +61,15 @@ enum class AlertKind : std::uint8_t {
   kReplace,
   kSaveChanges,
   kTooBig,
+  /// The file changed under the document (R14); `Effect::changed_flags`
+  /// holds `kChangedEdited` and `kChangedUndoable` (R34).
+  kChanged,
 };
+
+/// The flags of a Changed alert, in `Effect::changed_flags`: whether the
+/// document is edited, and whether the reload can be undone (R34).
+inline constexpr int kChangedEdited = 1;
+inline constexpr int kChangedUndoable = 2;
 
 /// The buttons of an alert.
 enum class AlertButton : std::uint8_t {
@@ -70,6 +78,9 @@ enum class AlertButton : std::uint8_t {
   kReplace,
   kDontSave,
   kSave,
+  /// Changed's cancel (R16).
+  kKeepAsIs,
+  kReload,
 };
 
 /// Where the watcher says a document's file is now (R7).
@@ -154,6 +165,9 @@ struct Effect {
   /// For `kWatch`, the identity of the file to watch.
   std::optional<FileId> file;
   int error = 0;
+  /// For a `kChanged` alert, its flags; the state sets edited, and the edge
+  /// sets undoable from the snapshot's reservation before showing it.
+  int changed_flags = 0;
   bool replace = false;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)

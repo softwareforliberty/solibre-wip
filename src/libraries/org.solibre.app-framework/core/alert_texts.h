@@ -17,9 +17,11 @@ struct AlertWords {
 };
 
 /// The text of the alert `kind` for the file `name`, a display name, and the
-/// system's `error` where the alert says it.
+/// system's `error` where the alert says it. A Changed alert says what
+/// `changed_flags` (R34) tell: edited, undoable.
 [[nodiscard]] std::string AlertText(AlertKind kind, const std::string &name,
-                                    int error, const AlertWords &words);
+                                    int error, const AlertWords &words,
+                                    int changed_flags = 0);
 
 /// The buttons of the alert `kind`, in order, the last the default.
 [[nodiscard]] std::vector<AlertButton> AlertButtons(AlertKind kind);
