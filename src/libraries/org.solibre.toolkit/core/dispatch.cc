@@ -250,6 +250,15 @@ void Dispatch::On(const display::protocol::app::AreaEdited &edited) {
   node->Events()->AreaEdited(*applied);
 }
 
+void Dispatch::On(const display::protocol::app::AreaCaret &caret) {
+  NodeState *node = FindNode(caret.window, caret.node);
+  if (node == nullptr || node->Area() == nullptr) {
+    return;
+  }
+  node->Events()->AreaCaret(
+      TextAreaCaret{caret.line, caret.column, caret.selected, caret.lines});
+}
+
 void Dispatch::On(const display::protocol::app::AreaSet &set) {
   if (NodeState *node = FindNode(set.window, set.node)) {
     node->AnswerArea(std::nullopt);

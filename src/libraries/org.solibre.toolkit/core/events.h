@@ -62,6 +62,11 @@ class NodeEvents {
   /// the edit (text-editor R12).
   virtual void AreaEdited(const AppliedEdit &edit) = 0;
 
+  /// The worker reported where a text area's caret is (toolkit-polish R43).
+  virtual void AreaCaret(const toolkit::TextAreaCaret &caret) {
+    static_cast<void>(caret);
+  }
+
   /// The worker refused the text area's set, which left its text as it was.
   virtual void AreaRefused(AreaRefusal reason) = 0;
 

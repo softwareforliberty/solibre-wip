@@ -34,6 +34,7 @@ using solibre::toolkit::AreaText;
 using solibre::toolkit::Error;
 using solibre::toolkit::Metric;
 using solibre::toolkit::TextArea;
+using solibre::toolkit::TextAreaCaret;
 using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Is;
@@ -255,6 +256,50 @@ void TestAnAreaSetMakesTheSetTextTheTextWithNoEditHandlerCalled() {
   Expect(edits == 0);
 }
 
+// Covers: toolkit-polish R43
+void TestBeforeAnyReportTheCaretIsAtTheStartOfTheTextsLines() {
+  Harness harness;
+  auto &area = ContentOf<TextArea>(harness, harness.App());
+  Expect(area.Caret() == TextAreaCaret{});
+  Expect(area.SetText("one\ntwo\r\nthree").has_value());
+  Expect(harness.Run({Messages(app::AreaSet{1, 1})}) == 1);
+
+  const TextAreaCaret caret = area.Caret();
+
+  Expect(caret == (TextAreaCaret{1, 1, 0, 3}));
+}
+
+// An `area-caret` for the first node of the window.
+app::AreaCaret CaretReport(std::uint64_t line, std::uint64_t column,
+                           std::uint64_t selected, std::uint64_t lines) {
+  app::AreaCaret report;
+  report.window = 1;
+  report.node = 1;
+  report.line = line;
+  report.column = column;
+  report.selected = selected;
+  report.lines = lines;
+  return report;
+}
+
+// Covers: toolkit-polish R43
+void TestACaretReportIsTheCaretAndCallsOnCaretChangedOnlyWhenItDiffers() {
+  Harness harness;
+  auto &area = ContentOf<TextArea>(harness, harness.App());
+  std::vector<TextAreaCaret> heard;
+  area.OnCaretChanged(
+      [&heard](const TextAreaCaret &caret) { heard.push_back(caret); });
+
+  Expect(harness.Run({Messages(CaretReport(2, 3, 0, 4)),
+                      Messages(CaretReport(2, 3, 0, 4)),
+                      Messages(CaretReport(2, 4, 1, 4))}) == 1);
+
+  Expect(heard.size() == 2);
+  Expect(heard.at(0) == (TextAreaCaret{2, 3, 0, 4}));
+  Expect(heard.at(1) == (TextAreaCaret{2, 4, 1, 4}));
+  Expect(area.Caret() == (TextAreaCaret{2, 4, 1, 4}));
+}
+
 void TestARefusedSetCallsOnRefusedAndKeepsTheText() {
   Harness harness;
   std::vector<AreaRefusal> refused;
@@ -401,6 +446,8 @@ int main() {
   TestASetWaitsWhileAnEarlierOneIsNotAnswered();
   TestEachAreaEditFollowsTheCopyAndCallsOnEditedOnce();
   TestAnAreaSetMakesTheSetTextTheTextWithNoEditHandlerCalled();
+  TestBeforeAnyReportTheCaretIsAtTheStartOfTheTextsLines();
+  TestACaretReportIsTheCaretAndCallsOnCaretChangedOnlyWhenItDiffers();
   TestARefusedSetCallsOnRefusedAndKeepsTheText();
   TestAMemoryRefusalIsNoMemory();
   TestTheWaitingSetIsSentWithTheSerialOfTheLastEdit();

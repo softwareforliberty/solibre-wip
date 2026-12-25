@@ -493,6 +493,22 @@ enum class AreaRefusal : std::uint8_t {
   kNoMemory,
 };
 
+/// Where a text area's caret is (toolkit-polish R43): 1-based line and column
+/// of the caret, counting code points, the code points the selection holds,
+/// and the lines the text has.
+struct TextAreaCaret {
+  /// The caret's line, from 1.
+  std::uint64_t line = 1;
+  /// The caret's column, from 1.
+  std::uint64_t column = 1;
+  /// The code points selected.
+  std::uint64_t selected = 0;
+  /// The lines the text has.
+  std::uint64_t lines = 1;
+  /// Whether both are the same.
+  bool operator==(const TextAreaCaret &other) const = default;
+};
+
 /// A variant of the theme: the whole screen is drawn in one (system-settings
 /// R15).
 enum class Variant : std::uint8_t {

@@ -203,6 +203,23 @@ void WidgetNode::AreaEdited(const AppliedEdit &edit) {
   handler(edit);
 }
 
+void WidgetNode::OnAreaCaret(
+    std::function<void(const TextAreaCaret &)> handler) {
+  on_area_caret_ = std::move(handler);
+}
+
+void WidgetNode::AreaCaret(const TextAreaCaret &caret) {
+  if (last_caret_ == caret) {
+    return;
+  }
+  last_caret_ = caret;
+  if (!on_area_caret_) {
+    return;
+  }
+  const auto handler = on_area_caret_;
+  handler(caret);
+}
+
 void WidgetNode::AreaRefused(AreaRefusal reason) {
   if (!on_area_refused_) {
     return;

@@ -63,6 +63,14 @@ class SOLIBRE_TOOLKIT_EXPORT TextArea final : public Widget {
   void OnEdited(std::function<void(std::size_t start, std::size_t end,
                                    const AreaText &inserted)>
                     handler);
+  /// Where the caret is, as of the worker's last report; before one, line 1,
+  /// column 1, nothing selected and the lines the text has. Columns and the
+  /// selection count code points, not grapheme clusters.
+  [[nodiscard]] TextAreaCaret Caret() const;
+  /// Sets what runs, on the thread of the event loop, when the caret report
+  /// differs from the one before: at most once for each frame the worker
+  /// draws.
+  void OnCaretChanged(std::function<void(const TextAreaCaret &)> handler);
   /// Sets what runs, on the thread of the event loop, when the worker refuses
   /// a text `SetText` gave, which leaves `Text()` as it was: `kStale` when an
   /// edit came first, `kNoMemory` when the worker could not hold the text.

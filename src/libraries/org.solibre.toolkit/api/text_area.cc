@@ -80,6 +80,22 @@ void TextArea::OnEdited(
   });
 }
 
+TextAreaCaret TextArea::Caret() const {
+  if (const auto &last = Node().LastCaret()) {
+    return *last;
+  }
+  TextAreaCaret caret;
+  if (const auto &body = Node().State().Area()->Body()) {
+    caret.lines = body->Rope().Lines();
+  }
+  return caret;
+}
+
+void TextArea::OnCaretChanged(
+    std::function<void(const TextAreaCaret &)> handler) {
+  Node().OnAreaCaret(std::move(handler));
+}
+
 void TextArea::OnRefused(std::function<void(AreaRefusal)> handler) {
   Node().OnAreaRefused(std::move(handler));
 }
