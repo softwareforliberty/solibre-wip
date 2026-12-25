@@ -1,5 +1,5 @@
 // Covers: spreadsheet R32, R53; text-editor R25, R26; files-app R31;
-// toolkit-parts R41, R61
+// toolkit-parts R41, R61; app-framework R14, R19, R29, R30
 //
 // The Save and Open windows of Spreadsheet and Text Editor over the whole
 // worker, on a fake home folder: their size and parts, the folder the list

@@ -151,7 +151,9 @@ check_symbols() {
     return
   fi
   _symbols_outside=$(printf '%s\n' "${_symbols_table}" \
-    | awk -v namespace="$4" '$2 != "A" && index($3, namespace) == 0 { print $3 }')
+    | awk -v namespace="$4" '
+        !($2 == "A" && $3 ~ /^SOLIBRE_[A-Z_]+_[0-9]+$/) &&
+          index($3, namespace) == 0 { print $3 }')
   if [ -n "${_symbols_outside}" ]; then
     fail "$2 defines names outside its namespace: $(printf '%s' \
       "${_symbols_outside}" | tr '\n' ' ')"

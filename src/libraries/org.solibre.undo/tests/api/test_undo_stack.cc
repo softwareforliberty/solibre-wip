@@ -1,4 +1,4 @@
-// Covers: app-framework R2, R3, R4, R6
+// Covers: app-framework R2, R3, R4
 //
 // The undo stack with no application: a step joined at the turn's end, the
 // names it takes, `OnChanged` once a turn, Undo and Redo running a step's
@@ -20,7 +20,7 @@
 #include "../support/turns.h"
 
 // The numbers are values the cases set and the stack's bounds.
-// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,cppcoreguidelines-non-private-member-variables-in-classes,misc-non-private-member-variables-in-classes)
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,cppcoreguidelines-non-private-member-variables-in-classes,misc-non-private-member-variables-in-classes,misc-misleading-bidirectional)
 namespace {
 
 using solibre::testing::Expect;
@@ -134,6 +134,76 @@ void TestANameOfOneToFiftyNineBytesOfDisplayTextIsTaken() {
   Expect(Is(stack.Register("bad\xff", reversal), Error::kOutOfRange));
   Expect(Is(stack.Register("tab\there", reversal), Error::kOutOfRange));
   Expect(stack.Register("é", reversal).has_value());
+}
+
+// Each branch of the UTF-8 check: what is not well formed, what a menu would
+// hide, and what lies just inside each bound.
+void TestANameIsTakenOnlyAsWellFormedUtf8WithNoHiddenCodePoint() {
+  UndoStack stack;
+  const auto reversal = [] { return UndoResult::kChanged; };
+  const std::vector<std::string> refused{
+      "\xC0\x80",          // overlong NUL
+      "\xC1\xBF",          // overlong, below U+0080
+      "\xE0\x80\x80",      // overlong, below U+0800
+      "\xED\xA0\x80",      // a surrogate, U+D800
+      "\xF4\x90\x80\x80",  // past U+10FFFF
+      "\xF5\x80\x80\x80",  // a lead no sequence has
+      "\xE2\x82",          // cut short
+      "\x80",              // a lone continuation byte
+      "\xE2\x28\xA1",      // a bad continuation byte
+      "\x7F",              // DEL
+      "\xC2\x85",          // a C1 control, U+0085
+      "\xC2\x9F",          // the last C1 control, U+009F
+      "\xE2\x80\xAA",      // a bidi embedding, U+202A
+      "\xE2\x80\xAE",      // a bidi override, U+202E
+      "\xE2\x81\xA6",      // a bidi isolate, U+2066
+      "\xE2\x81\xA9",      // the last isolate, U+2069
+  };
+  for (const std::string &name : refused) {
+    Expect(Is(stack.Register(name, reversal), Error::kOutOfRange));
+  }
+  const std::vector<std::string> taken{
+      "\xC2\xA0",          // U+00A0, just above the C1 controls
+      "\xE2\x80\xA9",      // U+2029, just below the embeddings
+      "\xE2\x80\xAF",      // U+202F, just above them
+      "\xE2\x81\xA5",      // U+2065, just below the isolates
+      "\xE2\x81\xAA",      // U+206A, just above them
+      "\xF0\x9F\x98\x80",  // a four-byte name, U+1F600
+      "\xF4\x8F\xBF\xBF",  // the last code point, U+10FFFF
+  };
+  for (const std::string &name : taken) {
+    Expect(stack.Register(name, reversal).has_value());
+  }
+}
+
+// What a ready-made item asks: the handler `OnAsked` set, else Undo or Redo
+// with the error dropped.
+void TestAskUndoAndAskRedoRunTheHandlerOrElseUndoAndRedo() {
+  UndoStack stack;
+  Doc doc{&stack, 0};
+  // With no handler, the stack's own Undo and Redo run.
+  InTurns(stack, {[&] { Expect(doc.Set(1)); }, [&] { stack.AskUndo(); },
+                  [&] {
+                    Expect(doc.value == 0 && stack.CanRedo());
+                    stack.AskRedo();
+                  },
+                  [&] { Expect(doc.value == 1 && stack.CanUndo()); }});
+  // With nothing to redo, a redo asked does nothing.
+  stack.AskRedo();
+  Expect(doc.value == 1);
+  // With a handler, it runs once with `redo` false or true and nothing else.
+  std::vector<bool> asked;
+  stack.OnAsked([&asked](bool redo) { asked.push_back(redo); });
+  stack.AskUndo();
+  stack.AskRedo();
+  Expect((asked == std::vector<bool>{false, true}));
+  Expect(doc.value == 1 && stack.CanUndo());
+}
+
+void TestAskUndoWithNothingToUndoDoesNothing() {
+  UndoStack stack;
+  stack.AskUndo();
+  Expect(!stack.CanUndo() && !stack.CanRedo());
 }
 
 void TestAStepWithNoNameShowsNone() {
@@ -291,7 +361,7 @@ void TestRemovingAllStepsDropsThemUnrunAndLosesTheCleanMark() {
 }
 
 }  // namespace
-// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,cppcoreguidelines-non-private-member-variables-in-classes,misc-non-private-member-variables-in-classes)
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,cppcoreguidelines-non-private-member-variables-in-classes,misc-non-private-member-variables-in-classes,misc-misleading-bidirectional)
 
 int main() {
   TestARegisteredStepJoinsTheStackAtTheTurnsEnd();
@@ -299,6 +369,9 @@ int main() {
   TestARegistrationOutsideUndoDropsTheRedoSteps();
   TestEachTurnsRegistrationsAreOneStepNamedAsTheFirstNamed();
   TestANameOfOneToFiftyNineBytesOfDisplayTextIsTaken();
+  TestANameIsTakenOnlyAsWellFormedUtf8WithNoHiddenCodePoint();
+  TestAskUndoAndAskRedoRunTheHandlerOrElseUndoAndRedo();
+  TestAskUndoWithNothingToUndoDoesNothing();
   TestAStepWithNoNameShowsNone();
   TestOnChangedRunsOnceATurnAndNotWhenNothingChanged();
   TestARegistrationTheStackCannotHoldGivesNoMemoryAndChangesNothing();

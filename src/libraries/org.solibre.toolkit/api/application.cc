@@ -127,7 +127,9 @@ struct __attribute__((visibility("hidden"))) Application::Impl final
     return undo.AppStackEvents();
   }
 
-  void EndTurn() override { undo.EndTurn(ActiveStackEvents()); }
+  void EndTurn() override {
+    undo.EndTurn([this] { return ActiveStackEvents(); });
+  }
 
   // The stack Undo and Redo act on (R50).
   [[nodiscard]] detail::StackEvents *ActiveStackEvents() {

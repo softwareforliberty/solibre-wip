@@ -1,4 +1,5 @@
-// Covers: spreadsheet R25, Messages (Spreadsheet's lines); adoption R1
+// Covers: spreadsheet R25, Messages (Spreadsheet's lines); adoption R1;
+// app-framework R16
 //
 // Spreadsheet's whole run over a fake platform: the line each failure says, the
 // window it opens, the pinned folders its Save and Open windows show, and the

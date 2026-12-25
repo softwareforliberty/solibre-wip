@@ -180,6 +180,55 @@ void TestAWindowLetsGoOfTheSharedStackItUsedWhenItCloses() {
   Expect(!own.CanUndo());
 }
 
+// Covers: app-framework R6: the toolkit ends the turn of a stack the app made
+// and gave to a window, so two steps of one turn are one, and its `OnChanged`
+// runs once, at the turn's end.
+void TestTheTurnOfAGivenStackEndsOnceAtTheEventLoopsTurnsEnd() {
+  // The stack outlives the window's use of it (app-framework R6).
+  UndoStack stack;
+  Harness harness;
+  auto &window = harness.MakeWindow();
+  window.SetUndoStack(stack);
+  int changed = 0;
+  bool joined_in_turn = true;
+  stack.OnChanged([&changed] { ++changed; });
+  harness.App().Post([&] {
+    Expect(
+        stack.Register("One", [] { return UndoResult::kChanged; }).has_value());
+    Expect(
+        stack.Register("Two", [] { return UndoResult::kChanged; }).has_value());
+    joined_in_turn = stack.CanUndo();
+  });
+  Expect(harness.Run({Messages()}) == 1);
+  Expect(!joined_in_turn);
+  Expect(stack.CanUndo() && stack.UndoName() == "One");
+  Expect(changed == 1);
+  Expect(stack.Undo().has_value());
+  Expect(!stack.CanUndo());
+}
+
+// Covers: app-framework R6: a handler that closes the focused window at the
+// turn's end frees the link of its stack, which the turn then does not read.
+void TestAHandlerThatClosesTheFocusedWindowEndsTheTurnSafely() {
+  UndoStack stack;
+  Harness harness;
+  static_cast<void>(EditMenu(harness));
+  auto &window = harness.MakeWindow();
+  window.SetUndoStack(stack);
+  Counter counter{&stack};
+  stack.OnChanged([&] {
+    if (stack.CanRedo()) {
+      window.Close();
+    }
+  });
+  harness.App().Post([&] {
+    Expect(stack.Register("Count", counter.Reversal(true)).has_value());
+  });
+  Expect(harness.Run({Messages(), Messages(app::Focus{1, true}),
+                      Messages(app::Picked{kUndoItem})}) == 1);
+  Expect(counter.undone == 1 && stack.CanRedo());
+}
+
 void TestAPickThatGivesNoMemoryChangesNothingAndTheStepStays() {
   // The stack outlives the window's use of it (app-framework R6).
   FailingMemory memory;
@@ -219,6 +268,8 @@ int main() {
   TestTheActiveStackIsTheOneOfTheWindowThatLastHadFocus();
   TestAWindowGivenAnotherStackActsOnThatStack();
   TestAWindowLetsGoOfTheSharedStackItUsedWhenItCloses();
+  TestTheTurnOfAGivenStackEndsOnceAtTheEventLoopsTurnsEnd();
+  TestAHandlerThatClosesTheFocusedWindowEndsTheTurnSafely();
   TestAPickThatGivesNoMemoryChangesNothingAndTheStepStays();
   TestAnItemOfNoStackStaysDisabledAndDoesNothing();
   return check_status();

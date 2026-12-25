@@ -271,7 +271,10 @@ only at a major (ADR 0016).
   `memory.h`.
 - **Files** (R18): `AppUndo` holds `application.UndoStack()`, limit 1
   (toolkit-parts R55), naming `undo_stack.h`; `Ignore` of an undo result
-  becomes `static_cast<void>`.
+  becomes `std::ignore =` (clang-tidy's `bugprone-unused-return-value`
+  refuses a `static_cast<void>` of it, and the toolkit's `Ignore` takes
+  toolkit results only). `~AppUndo` takes back the stack's `OnChanged` and
+  its step, as the stack outlives it.
 - **Demo** (R17): `run_demo` calls `toolkit::AddUndoItems`; the behavior
   page names `undo_stack.h`; the File chooser section answers a
   `filechooser::ChooserAnswers`, and `run_demo` passes its pins to
@@ -292,8 +295,7 @@ only at a major (ADR 0016).
     `scene/text_check.cc` and the service kit's `unique_fd`.
   - `TOOLKIT_LINKS` gains undo, its link line `UNDO_FILE`, its flags the
     undo and memory includes. Programs' `_LINKS`: Text Editor and
-    Spreadsheet the toolkit, undo, the app framework (and the file-chooser
-    only if a symbol needs it); Files and the demo the toolkit, undo and
+    Spreadsheet the toolkit, undo and the app framework; Files and the demo the toolkit, undo and
     both file libraries.
   - Native archives `UNDO_NATIVE_LIB` and `APP_FRAMEWORK_NATIVE_LIB`
     (without the scene and kit objects the test kinds compile).
@@ -489,8 +491,7 @@ batch.
   undo and the app framework; `allowed_links`: the toolkit the C++
   runtime and undo; undo the C++ runtime; the app framework the C++
   runtime, toolkit, undo and both file libraries; Text Editor and
-  Spreadsheet the C++ runtime, toolkit, undo, app framework and
-  file-chooser; Files and the demo the C++ runtime, toolkit, undo and
+  Spreadsheet the C++ runtime, toolkit, undo and app framework; Files and the demo the C++ runtime, toolkit, undo and
   both file libraries. Breaches: `UNDO_LINKS` gaining the toolkit;
   `FILES_LINKS` gaining the app framework; `TEXT_EDITOR_LINKS` gaining
   file-operations.
@@ -509,3 +510,5 @@ None.
 | 2026-12-24 | App framework, File-chooser library, Apps, Public headers reviewed | `MakeFileChoosers` and `FolderChooser`'s constructor take pins as an optional reference | project-docs-reviewer 2 (ADR 0023) |
 | 2026-12-24 | Approach, Documents | No "base library"; Documents adds 0020's Status line, `README.md`'s layout section and `Now:` lines for text-editor R18, spreadsheet R25, file-libraries R9 and R22 | architecture-reviewer 3, project-docs-reviewer 1, 3 to 5 |
 | 2026-12-24 | Public headers reviewed, Documents | `FolderView::OpenField`'s nullable pointer is a known exception to ADR 0023; Documents says what `README.md`'s Layout section shows | spec-reviewer 1 (review/spec-5); user, 2026-12-24 |
+| 2026-12-25 | Apps (Files), Links | An undo result is dropped with `std::ignore =`, not `static_cast<void>` (clang-tidy refuses it) and not the toolkit's `Ignore`, which stays on toolkit results; `~AppUndo` takes back the stack's handler and step; the Links bullets match `allowed_links`: Text Editor and Spreadsheet link no file-chooser | architecture-reviewer 1, 3; bug-reviewer 2; resource-leak-reviewer 1 (review/rebuild-1) |
+| 2026-12-25 | App framework | `Document(toolkit::Application &, memory::MemoryPort &)` keeps its `application`, unused today, so apps' constructors keep master's shape and the document may use it (an alert, a window) without an ABI change; the controller's destructor closes the Save and Open windows it shows and clears the handlers it set; the toolkit asks for the active stack after the turn's `EndTurn`s | architecture-reviewer 2; resource-leak-reviewer 2, 3, 4; bug-reviewer 1 (review/rebuild-1) |

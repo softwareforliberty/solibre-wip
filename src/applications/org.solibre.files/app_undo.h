@@ -21,6 +21,13 @@ class AppUndo final : public fileoperations::UndoPort {
   /// Keeps one step on the application's own undo stack, for all of Files'
   /// windows; `application` is connected and outlives this.
   explicit AppUndo(toolkit::Application &application);
+  /// Takes back what it put on the application's stack: its change handler and
+  /// its step, which would run into this.
+  ~AppUndo() override;
+  AppUndo(const AppUndo &) = delete;
+  AppUndo &operator=(const AppUndo &) = delete;
+  AppUndo(AppUndo &&) = delete;
+  AppUndo &operator=(AppUndo &&) = delete;
 
   void Keep(std::string_view name,
             std::function<fileoperations::Outcome()> reverse) override;

@@ -375,7 +375,9 @@ rule_regex() {
       printf '|SB[A-Za-z]+)\\.h[>"]'
       ;;
     # A public header of the toolkit includes standard names and its own
-    # headers, and names nothing of the protocol or the display.
+    # headers, and names nothing of the protocol or the display; the memory
+    # and undo libraries' entry headers are the only other libraries' headers
+    # it names.
     # A text's rope, which the display's scene rules own, is named by no public
     # header: AreaText holds it through a detail:: declaration.
     toolkit-public-include)
@@ -1358,20 +1360,19 @@ app_allowed() {
 # Prints the regex of the includes of a file of Spreadsheet (design, Boundary
 # rules): its core names standard headers and its own; its views and main.cc
 # also the toolkit's public headers, the app framework's and core/; only
-# main.cc also the pin port; its tests also the shared test helpers. Its sources have no
-# sys/. Only tests/grid-loop/ also names the worker's core/grid_editor.h and
+# main.cc also the pin port; its tests also the shared test helpers. Its
+# sources have no sys/. Only tests/grid-loop/ also names the worker's core/grid_editor.h and
 # scene/grid_geometry.h.
 spreadsheet_allowed() {
   local std='<[a-z0-9_]+>' own='"[^"/]*"'
   local memory='<solibre/memory/memory\.h>'
-  # The toolkit's public headers, and the memory library's, which every file
-  # but the core names beside them (app-framework R21, R31).
-  # The undo library's entry headers too (app-framework R21).
-  local toolkit="<solibre/toolkit/[^>]*>|${memory}"
-  toolkit+='|<solibre/undo/(undo_stack|error)\.h>'
-  # The app framework's entry headers, and none of the two file libraries'
-  # outside its tests (app-framework R16, R21).
-  toolkit+='|<solibre/app-framework/[a-z_]+\.h>'
+  # The library headers every file but the core names: the toolkit's, the
+  # memory library's and the undo library's entry headers, and the app
+  # framework's (app-framework R16, R21, R31), and none of the two file
+  # libraries' outside its tests.
+  local library_headers="<solibre/toolkit/[^>]*>|${memory}"
+  library_headers+='|<solibre/undo/(undo_stack|error)\.h>'
+  library_headers+='|<solibre/app-framework/[a-z_]+\.h>'
   local core='"core/[^"/]*"'
   # The project's test harness, as every bundle's tests include it.
   local harness='"(\.\./)+tests/support/(check\.h|cxx/(expect|failing_memory)\.h)"'
@@ -1382,34 +1383,34 @@ spreadsheet_allowed() {
   case "$1" in
     */tests/grid-loop/*)
       printf 'include[[:space:]]+(%s|%s|%s|%s|%s' "${std}" "${own}" \
-        "${toolkit}" "${core}" "${harness}"
+        "${library_headers}" "${core}" "${harness}"
       printf '|"scene/grid_geometry\\.h")'
       ;;
     # The run's test also drives the loop's watch with a pipe and reads what the
     # app sent (adoption R1), as Text Editor's run test does.
     */tests/*/test_run_spreadsheet.cc)
       printf 'include[[:space:]]+(%s|%s|%s|%s|%s' "${std}" "${own}" \
-        "${toolkit}" "${core}" "${harness}"
+        "${library_headers}" "${core}" "${harness}"
       printf '|"(\\.\\./)+tests/support/cxx/pipe\\.h"|"protocol/app\\.h")'
       ;;
     */tests/*)
       printf 'include[[:space:]]+(%s|%s|%s|%s|%s)' "${std}" "${own}" \
-        "${toolkit}" "${core}" "${harness}"
+        "${library_headers}" "${core}" "${harness}"
       ;;
     */core/*)
       printf 'include[[:space:]]+(%s|%s|%s)' "${std}" "${own}" "${memory}"
       ;;
     */main.cc)
       printf 'include[[:space:]]+(%s|%s|%s|%s' "${std}" "${own}" \
-        "${toolkit}" "${core}"
+        "${library_headers}" "${core}"
       # The pin port the app hands the windows, and the pinned-places client's
       # adapter header (adoption R3).
       printf '|<solibre/file-chooser/pins_port\\.h>'
       printf '|"file_chooser/pinned_places_store\\.h")'
       ;;
     *)
-      printf 'include[[:space:]]+(%s|%s|%s|%s)' "${std}" "${own}" "${toolkit}" \
-        "${core}"
+      printf 'include[[:space:]]+(%s|%s|%s|%s)' "${std}" "${own}" \
+        "${library_headers}" "${core}"
       ;;
   esac
 }

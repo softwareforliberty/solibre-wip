@@ -82,6 +82,8 @@ struct DocumentController::Impl {
     void SaveAnswered(std::optional<SaveTarget> target) override;
     /// The layer closed the window itself: its answer is not the user's.
     void LayerClosed() { layer_closed_ = true; }
+    /// The controller is going: what the window answers now is not heard.
+    void Detach() { owner_ = nullptr; }
 
    private:
     Impl *owner_;

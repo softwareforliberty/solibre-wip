@@ -331,10 +331,10 @@ check_app_links() {
 # toolkit, the undo library and the two file libraries, never the app
 # framework (app-framework R17, R18); Spreadsheet and Text Editor the C++
 # runtime, the toolkit, the undo library and the app framework, never a file
-# library (app-framework R16, R18); the toolkit links the C++ runtime and the undo library; the undo
-# and file-operations libraries link the C++ runtime alone and the
-# file-chooser library also the toolkit and file-operations; the app
-# framework links the C++ runtime, the toolkit, the undo library and both
+# library (app-framework R16, R18); the toolkit links the C++ runtime and the
+# undo library; the undo and file-operations libraries link the C++ runtime
+# alone and the file-chooser library also the toolkit and file-operations; the
+# app framework links the C++ runtime, the toolkit, the undo library and both
 # file libraries (app-framework R7); the pinned-places service and probe link
 # the C++ runtime alone (musl is the system's own, never a link).
 allowed_links() {
@@ -487,7 +487,8 @@ check_app_reach() {
   }
 }
 
-# The two file libraries' ids.
+# The public libraries' ids whose entry headers are the only includes allowed
+# from outside.
 readonly REACH_LIBRARIES='org.solibre.file-operations org.solibre.file-chooser org.solibre.memory org.solibre.undo org.solibre.app-framework'
 
 # Prints each include of a library's folder from a file outside the library

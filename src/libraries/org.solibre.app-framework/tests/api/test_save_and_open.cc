@@ -1,9 +1,10 @@
 // Covers: app-framework R10
 //
 // The Save and Open windows the app framework makes in one call, over the
-// whole worker and a fake home folder: each form of the call, a Save and an
-// Open each answered and escaped through the port's own types, with and
-// without the pinned folders.
+// whole worker: the second form over a fake home folder, a Save and an Open
+// each answered and escaped through the port's own types, with and without
+// the pinned folders; the first form over the system's own folders, shown and
+// escaped.
 #include <solibre/app-framework/save_and_open.h>
 
 // jscpd:ignore-start (each test names the symbols it uses, and the window's
@@ -234,6 +235,46 @@ void TestThePinsAreShownWhenGivenAndNotOtherwise() {
     Expect((ButtonWith(rig.Loop(), "projects") != 0) == with_pins);
   }
 }
+
+// The call's first form, which the apps' `main.cc` make: it owns the system's
+// folders and reads the home folder itself.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
+struct FirstFormRig : JoinedRig {
+  FirstFormRig()
+      : JoinedRig(AppStage(kBundle)),
+        choosers(MakeFileChoosers(joined.application)) {
+    auto &icons = joined.loop->IconFiles();
+    AddKindIcon(icons, "folder");
+    AddKindIcon(icons, "document");
+    joined.loop->WhenIdle([this] { return Worker().Settle(); });
+    KeepFrames(*this);
+  }
+
+  Answers answers;
+  std::unique_ptr<FileChoosers> choosers;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
+
+// Covers: app-framework R10, R16: the first form shows the window over the
+// system's own folders, which it keeps for as long as the choosers live, and
+// answers none once on Escape; the choosers go with the window shown.
+void TestTheFirstFormShowsAWindowOverItsOwnFoldersAndAnswersOnEscape() {
+  FirstFormRig rig;
+  Expect(rig.choosers != nullptr);
+  if (!rig.choosers) {
+    return;
+  }
+  const auto chooser = rig.choosers->Make(rig.answers);
+  Expect(chooser->ShowOpen("", ""));
+  rig.RunWithNothingRejected();
+  Expect(ButtonWith(rig.Loop(), "Videos") != 0);
+  rig.Loop().Then([&rig] { PressKey(rig, kWindow, kEscapeKey); });
+
+  rig.RunWithNothingRejected();
+
+  Expect(rig.answers.opens.size() == 1);
+  Expect(!rig.answers.opens.empty() && !rig.answers.opens.front().has_value());
+}
 // jscpd:ignore-end
 
 }  // namespace
@@ -246,5 +287,6 @@ int main() {
   TestAnOpenAnswersThePath();
   TestAnOpenEscapedAnswersNone();
   TestThePinsAreShownWhenGivenAndNotOtherwise();
+  TestTheFirstFormShowsAWindowOverItsOwnFoldersAndAnswersOnEscape();
   return check_status();
 }

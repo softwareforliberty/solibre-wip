@@ -1,4 +1,4 @@
-// Covers: desktop R53
+// Covers: desktop R53; app-framework R18
 //
 // Files as an app over the whole scene worker: its `File` menu, the windows it
 // opens at its start, on `New Window` and on `reopen`, up to 8, the window

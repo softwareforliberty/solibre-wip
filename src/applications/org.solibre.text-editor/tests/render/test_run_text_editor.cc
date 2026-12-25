@@ -1,4 +1,4 @@
-// Covers: text-editor R29, Messages (Text Editor's lines)
+// Covers: text-editor R29, Messages (Text Editor's lines); app-framework R16
 //
 // Text Editor's whole run over a fake platform: the line each failure says, the
 // window it opens, and the status, as Files' run is tested.

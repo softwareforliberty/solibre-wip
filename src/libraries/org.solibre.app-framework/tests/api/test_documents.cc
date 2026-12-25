@@ -1,4 +1,4 @@
-// Covers: spreadsheet R26, R27, R32, R51, R52, R53
+// Covers: spreadsheet R26, R27, R32, R51, R52, R53; app-framework R9
 //
 // The document layer through the public API, over a fake worker, a fake
 // document, fake files and fake Save and Open windows: starting, opening,

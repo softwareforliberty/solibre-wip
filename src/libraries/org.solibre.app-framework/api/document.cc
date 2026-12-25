@@ -5,6 +5,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <utility>
 // jscpd:ignore-end
 
@@ -33,7 +34,10 @@ Document::Document(toolkit::Application &application,
   static_cast<void>(application);
   // The Edit menu's items ask the document, whose `Undo` and `Redo` an app may
   // override (a spreadsheet's with an edit open does nothing).
-  stack_->OnAsked([this](bool redo) { Ignore(redo ? Redo() : Undo()); });
+  stack_->OnAsked([this](bool redo) {
+    // An undo result is the undo library's, not the toolkit's: dropped as is.
+    std::ignore = redo ? Redo() : Undo();
+  });
 }
 Document::~Document() = default;
 
@@ -88,6 +92,17 @@ DocumentController::Impl::~Impl() {
       entry.window->Close();
     }
   }
+  // A Save or Open window shown now answers into nothing, and its chooser
+  // lives until it has: the answer is posted by `Close`, and so is the keeper.
+  for (auto &[dialog, open] : choosers_open_) {
+    open.link->Detach();
+    open.chooser->Close();
+    application_->Post([kept = std::make_shared<Chooser>(std::move(open))] {});
+  }
+  // The handlers the controller set are no more, as Files' own are not.
+  application_->OnReopen({});
+  application_->OnOpen({});
+  application_->OnQuit({});
 }
 
 std::function<void()> DocumentController::Impl::Guarded(
@@ -221,12 +236,14 @@ std::expected<void, toolkit::Error> DocumentController::Start() {
   return impl_->Start();
 }
 
+// jscpd:ignore-start (a definition repeats its declaration)
 std::expected<std::reference_wrapper<toolkit::Window>, toolkit::Error>
 ShowDocumentWindow(
     toolkit::Application &application, const std::string &title,
     toolkit::Size size, toolkit::Size minimum,
     const std::function<std::expected<void, toolkit::Error>(toolkit::Window &)>
         &build) {
+  // jscpd:ignore-end
   auto made = application.CreateWindow(title, size, {.minimum = minimum});
   if (!made) {
     return std::unexpected(made.error());

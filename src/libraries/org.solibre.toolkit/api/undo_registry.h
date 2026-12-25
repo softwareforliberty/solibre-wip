@@ -4,6 +4,7 @@
 #ifndef SOLIBRE_TOOLKIT_API_UNDO_REGISTRY_H_
 #define SOLIBRE_TOOLKIT_API_UNDO_REGISTRY_H_
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -59,8 +60,10 @@ class UndoRegistry {
   void RemoveMenu(const Menu &menu);
 
   /// Ends each linked stack's turn, which tells its `OnChanged`, then shows
-  /// the state of `active`, or none, in the items.
-  void EndTurn(StackEvents *active);
+  /// the state of the stack `active` gives, or none, in the items. `active` is
+  /// asked after the turns end, as a handler may close the window whose stack
+  /// was the active one.
+  void EndTurn(const std::function<StackEvents *()> &active);
 
  private:
   struct Items {

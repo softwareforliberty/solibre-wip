@@ -1,4 +1,4 @@
-// Covers: toolkit-showcase R42
+// Covers: toolkit-showcase R42; app-framework R17
 //
 // The demo over the whole scene worker: the toolkit's sends go to a `Worker`
 // over the real Unicode edge and the shipped fonts, and what the worker sends

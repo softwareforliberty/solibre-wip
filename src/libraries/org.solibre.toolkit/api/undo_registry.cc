@@ -2,6 +2,7 @@
 
 // jscpd:ignore-start (a source names what its header names)
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -98,7 +99,7 @@ void UndoRegistry::RemoveMenu(const Menu &menu) {
                 [&menu](const Items &each) { return each.menu == &menu; });
 }
 
-void UndoRegistry::EndTurn(StackEvents *active) {
+void UndoRegistry::EndTurn(const std::function<StackEvents *()> &active) {
   // A copy, as an `OnChanged` handler may make or destroy a stack.
   std::vector<const StackLink *> turning;
   turning.reserve(links_.size());
@@ -112,7 +113,10 @@ void UndoRegistry::EndTurn(StackEvents *active) {
       (*present)->Stack().EndTurn();
     }
   }
-  Show(active != nullptr ? ViewOf(*active) : UndoView{});
+  // After the loop: a handler may have closed the focused window and with it
+  // the last user of its stack's link.
+  const StackEvents *now = active();
+  Show(now != nullptr ? ViewOf(*now) : UndoView{});
 }
 
 void UndoRegistry::Show(const UndoView &view) {

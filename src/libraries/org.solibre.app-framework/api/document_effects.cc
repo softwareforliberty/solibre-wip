@@ -7,6 +7,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -247,7 +248,7 @@ Effects DocumentController::Impl::Write(const Effect &effect) {
       files_->Save(effect.path, document.Write(), effect.replace);
   if (saved) {
     document.Saved();
-    Ignore(document.UndoStack().SetClean());
+    std::ignore = document.UndoStack().SetClean();
   }
   return state_.Written(effect.doc, saved);
 }
@@ -388,6 +389,9 @@ void DocumentController::Impl::ChooserLink::OpenAnswered(
   // The chooser that answered goes first: its window has gone already, so
   // what the state asks of this dialog next finds nothing to close.
   Impl *const owner = owner_;
+  if (owner == nullptr) {
+    return;
+  }
   const detail::DialogId dialog = dialog_;
   const bool layer_closed = layer_closed_;
   owner->ChooserClosed(dialog);
@@ -401,6 +405,9 @@ void DocumentController::Impl::ChooserLink::OpenAnswered(
 void DocumentController::Impl::ChooserLink::SaveAnswered(
     std::optional<SaveTarget> target) {
   Impl *const owner = owner_;
+  if (owner == nullptr) {
+    return;
+  }
   const detail::DialogId dialog = dialog_;
   const bool layer_closed = layer_closed_;
   owner->ChooserClosed(dialog);
