@@ -8,8 +8,11 @@
 
 #include <kdl.h>
 
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <string_view>
@@ -584,6 +587,45 @@ void TestResolveGivesEachFontRoleItsToken() {
   CHECK(light.At(FontRole::kTitle).ref.file == "A.ttf");
   CHECK(light.At(FontRole::kTitle).size == 14);
   CHECK(light.At(FontRole::kTitle).weight == 400);
+}
+
+// The relative luminance of a colour, as WCAG 2 defines it.
+double Luminance(const Colour &colour) {
+  const auto linear = [](std::uint8_t channel) {
+    const double value = channel / 255.0;
+    return value <= 0.03928 ? value / 12.92
+                            : std::pow((value + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * linear(colour.red) + 0.7152 * linear(colour.green) +
+         0.0722 * linear(colour.blue);
+}
+
+// The contrast ratio of two colours, as WCAG 2 defines it.
+double ContrastOf(const Colour &a, const Colour &b) {
+  const double lighter = std::max(Luminance(a), Luminance(b));
+  const double darker = std::min(Luminance(a), Luminance(b));
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+// Covers: toolkit-polish R11: the shared disabled color reads against the
+// panel at 3.1 : 1 in the light variant and 3.3 : 1 in the dark, and the
+// fills that stay light keep the `disabled` token.
+void TestTheSharedDisabledColourReadsAgainstThePanelInBothVariants() {
+  const Theme theme = solibre::display::testing::ShippedTheme();
+  const auto light = Resolve(theme, Variant::kLight);
+  const auto dark = Resolve(theme, Variant::kDark);
+  const Colour light_ink = light.At(ColourRole::kTextBodyDisabled);
+  const Colour dark_ink = dark.At(ColourRole::kTextBodyDisabled);
+  Expect(light_ink == (Colour{0x8a, 0x93, 0xa3, 255}));
+  Expect(dark_ink == (Colour{0x6b, 0x73, 0x86, 255}));
+  Expect(std::abs(ContrastOf(light_ink, light.At(ColourRole::kCardFill)) -
+                  3.1) < 0.05);
+  Expect(std::abs(ContrastOf(dark_ink, dark.At(ColourRole::kCardFill)) - 3.3) <
+         0.05);
+  Expect(light.At(ColourRole::kButtonFillDisabled) ==
+         (Colour{0xcf, 0xd5, 0xe0, 255}));
+  Expect(dark.At(ColourRole::kSwitchTrackDisabled) ==
+         (Colour{0x2c, 0x33, 0x40, 255}));
 }
 
 // The sample followed by spaces, which KDL ignores, up to `size` bytes.
@@ -1227,6 +1269,7 @@ int main() {
   TestResolveGivesEachColourRoleTheTokenForTheVariant();
   TestResolveGivesEachRadiusAndSpacingRoleItsToken();
   TestResolveGivesEachFontRoleItsToken();
+  TestTheSharedDisabledColourReadsAgainstThePanelInBothVariants();
   TestResolveGivesEachFontRoleItsTokensIdAmongTheSortedNames();
   TestAFileOver64KiBIsTooLargeWhateverItHolds();
   TestTheNinthDistinctFontFileIsTooMany();

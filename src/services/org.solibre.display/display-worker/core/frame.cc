@@ -221,6 +221,20 @@ class Resolver {
     return look_.states.focus && Focusable(out) && node.item.focus_ring;
   }
 
+  // The look of a node: a control's own; a text disabled through its
+  // ancestors takes the disabled look (R6); any other the parent's.
+  [[nodiscard]] Look LookInTree(const Placement &entry, const Node &node,
+                                bool enabled) const {
+    Look look = entry.id == 0 ? Look{} : looks_.at(entry.parent);
+    if (IsControl(node)) {
+      return LookOf(entry.id, node, enabled);
+    }
+    if (node.kind == NodeKind::kText && !enabled) {
+      look.states.disabled = true;
+    }
+    return look;
+  }
+
   void ResolveOne(const Placement &entry, std::size_t index,
                   const ResolvedFrame &frame, ResolvedNode &out) {
     const Node &node = *inputs_->tree->Find(entry.id);
@@ -229,10 +243,7 @@ class Resolver {
     const bool parent_enabled =
         entry.id == 0 || frame.nodes.at(entry.parent).enabled;
     const bool enabled = parent_enabled && OwnEnabled(node);
-    look_ = entry.id == 0 ? Look{} : looks_.at(entry.parent);
-    if (IsControl(node)) {
-      look_ = LookOf(entry.id, node, enabled);
-    }
+    look_ = LookInTree(entry, node, enabled);
     looks_.at(index) = look_;
     SetTabStop(entry, index, node, parent_enabled, out);
     out.id = entry.id;
@@ -810,9 +821,19 @@ class Resolver {
         out.opacity);
   }
 
+  // A disabled text takes its colour's disabled variant, or when it has none
+  // the body text's, whatever colour the app gave it (R6, R11).
+  [[nodiscard]] std::string TextRole(const TextProps &props) const {
+    if (look_.states.disabled &&
+        !inputs_->theme->roles.contains(props.colour + ".disabled")) {
+      return "text.body.disabled";
+    }
+    return props.colour;
+  }
+
   void ResolveText(const TextProps &props, ResolvedNode &out) const {
     out.colour = WithOpacity(
-        ColourOf(out.id, Property::kColour, kColourSlot, props.colour),
+        ColourOf(out.id, Property::kColour, kColourSlot, TextRole(props)),
         out.opacity);
     if (props.text.empty() || out.colour.alpha == 0) {
       return;

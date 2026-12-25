@@ -87,7 +87,7 @@ void TestAConcreteColourIsRead() {
 
 void TestAnythingElseIsATransparentColour() {
   const Theme theme = Extended();
-  for (const char *value : {"", "nothing", "#12", "#1020304", "#gggggg", "c99",
+  for (const char *value : {"", "nothing", "#12", "#1020304", "#gggggg", "c999",
                             "ghost", "my.radius", "my.font", " c5"}) {
     Expect(ResolveColour(theme, Variant::kLight, value) == kClear);
   }

@@ -361,18 +361,7 @@ solibre::display::StatesOf StatesOfCase(std::uint32_t hover,
 
 // A button of the toolkit's look at (x, y), 84 by 32, with its label.
 void AddButton(SceneTrees &trees, std::uint32_t node, int x, int y,
-               const std::string &label, bool enabled) {
-  Expect(trees.Apply(Added(node, app::NodeKind::kButton)).has_value());
-  auto button = Placed<app::SetButton>(node, x, y, 84, 32);
-  button.container.fill = "button.fill";
-  button.container.radius = "button.radius";
-  button.direction = app::Direction::kRow;
-  button.justify = app::Justify::kCentre;
-  button.align = app::Align::kCentre;
-  button.item.enabled = enabled;
-  Expect(trees.Apply(button).has_value());
-  AddLabel(trees, node, label, "button.text");
-}
+               const std::string &label, bool enabled);
 
 // A field of the toolkit's look at (x, y), 220 by 32.
 void AddField(SceneTrees &trees, std::uint32_t node, int x, int y,
@@ -684,6 +673,82 @@ void TestTheSwitchCaseMatchesItsReferencesAtScalesOneAndTwo() {
   Expect(MatchesReference("switch-2", two));
 }
 
+// A box of `width` by 24 at (x, y), enabled or not, holding a text of
+// `colour`; the text is the child `node + 100`.
+void AddLabelBox(SceneTrees &trees, std::uint32_t node, int x, int y,
+                 const std::string &label, const std::string &colour,
+                 bool enabled) {
+  Expect(trees.Apply(Added(node, app::NodeKind::kBox)).has_value());
+  auto box = Placed<app::SetBox>(node, x, y, 100, 24);
+  box.item.enabled = enabled;
+  Expect(trees.Apply(box).has_value());
+  AddLabel(trees, node, label, colour);
+}
+
+// A button of `fill`, with no fill when it is empty, at (x, y), 84 by 32,
+// whose label is in `text`.
+void AddRoleButton(SceneTrees &trees, std::uint32_t node, int x, int y,
+                   const std::string &label, const std::string &fill,
+                   const std::string &text, bool enabled) {
+  Expect(trees.Apply(Added(node, app::NodeKind::kButton)).has_value());
+  auto button = Placed<app::SetButton>(node, x, y, 84, 32);
+  button.container.fill = fill;
+  button.container.radius = "button.radius";
+  button.direction = app::Direction::kRow;
+  button.justify = app::Justify::kCentre;
+  button.align = app::Align::kCentre;
+  button.item.enabled = enabled;
+  Expect(trees.Apply(button).has_value());
+  AddLabel(trees, node, label, text);
+}
+
+void AddButton(SceneTrees &trees, std::uint32_t node, int x, int y,
+               const std::string &label, bool enabled) {
+  AddRoleButton(trees, node, x, y, label, "button.fill", "button.text",
+                enabled);
+}
+
+// The shared disabled color in one variant: a text in each kind of color,
+// disabled through its box and enabled; a destructive button and a link,
+// disabled and enabled.
+Image DisabledLooksCase(Variant variant) {
+  SceneTrees trees(1);
+  Expect(trees.Apply(app::CreateWindow{1, "disabled", 480, 160, 64, 64, false})
+             .has_value());
+  const std::array<std::pair<const char *, const char *>, 4> texts{
+      {{"Body", "text.body"},
+       {"Secondary", "text.secondary"},
+       {"Token", "accent"},
+       {"Hex", "#336699"}}};
+  for (std::uint32_t i = 0; i < texts.size(); ++i) {
+    const auto &[label, colour] = texts.at(i);
+    const int x = 16 + (static_cast<int>(i) * 110);
+    AddLabelBox(trees, i + 1, x, 16, label, colour, false);
+    AddLabelBox(trees, i + 11, x, 56, label, colour, true);
+  }
+  AddRoleButton(trees, 21, 16, 104, "Delete", "button.destructive.fill",
+                "button.destructive.text", true);
+  AddRoleButton(trees, 22, 110, 104, "Delete", "button.destructive.fill",
+                "button.destructive.text", false);
+  AddRoleButton(trees, 23, 204, 104, "Link", "", "link.text", true);
+  AddRoleButton(trees, 24, 298, 104, "Link", "", "link.text", false);
+  (void)trees.Commit();
+  Drawing drawing(variant, 1);
+  return drawing.Whole(trees.Committed(1)->tree);
+}
+
+// Covers: toolkit-polish R6, R7, R11, R14, Q1: a text disabled draws in the
+// shared disabled color whatever color it was given, one enabled draws as
+// before, a destructive button and a link have their disabled looks, in both
+// variants.
+void TestTheDisabledLooksCaseMatchesItsReferences() {
+  const Image light = DisabledLooksCase(Variant::kLight);
+  Expect(light.width == 480 && light.height == 160);
+  Expect(MatchesReference("disabled-looks", light));
+  Expect(MatchesReference("disabled-looks-dark",
+                          DisabledLooksCase(Variant::kDark)));
+}
+
 // A list, node `node`, at (x, 16) of `width` by 288 with 100 rows of 32 units,
 // and the rows in `held` built as boxes holding their numbers.
 void AddList(SceneTrees &trees, std::uint32_t node, int x, int width,
@@ -903,6 +968,7 @@ int main() {
   TestTheSplitViewCaseMatchesItsReference();
   TestTheTooltipCasesMatchTheirReferences();
   TestTheSwitchCaseMatchesItsReferencesAtScalesOneAndTwo();
+  TestTheDisabledLooksCaseMatchesItsReferences();
   TestTheListCaseMatchesItsReference();
   TestTheScrollBarCaseMatchesItsReference();
   TestTheGridCaseMatchesItsReferencesAtScalesOneAndTwo();

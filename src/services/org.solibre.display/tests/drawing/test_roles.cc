@@ -77,13 +77,33 @@ void TestTheDecorationRolesFollowTheSceneRolesInTheSpecsOrder() {
 }
 
 void TestTheListsHoldEveryRoleOfTheScene() {
-  CHECK(kColourRoleNames.size() == 99);
+  CHECK(kColourRoleNames.size() == 108);
   CHECK(kRadiusRoleNames.size() == 3);
   CHECK(kSpacingRoleNames.size() == 3);
   CHECK(kFontRoleNames.size() == 7);
   CHECK(kDurationRoleNames.size() == 4);
   CHECK(IndexOf(ColourRole::kProgressBar) == 39);
-  CHECK(IndexOf(ColourRole::kLinkVisited) == kColourRoleNames.size() - 10);
+  CHECK(IndexOf(ColourRole::kLinkVisited) == kColourRoleNames.size() - 19);
+}
+
+// Covers: toolkit-polish R11, R13, R14: the shared disabled color's roles, the
+// destructive button's disabled look and the inactive grid selection follow
+// the choice roles.
+void TestTheToolkitPolishRolesFollowTheChoiceRoles() {
+  const std::array<std::pair<ColourRole, std::string_view>, 9> wanted = {{
+      {ColourRole::kTextBodyDisabled, "text.body.disabled"},
+      {ColourRole::kTextSecondaryDisabled, "text.secondary.disabled"},
+      {ColourRole::kTextTitleDisabled, "text.title.disabled"},
+      {ColourRole::kChoiceBorderDisabled, "choice.border.disabled"},
+      {ColourRole::kButtonDestructiveFillDisabled,
+       "button.destructive.fill.disabled"},
+      {ColourRole::kButtonDestructiveTextDisabled,
+       "button.destructive.text.disabled"},
+      {ColourRole::kGridSelectionInactive, "grid.selection.inactive"},
+      {ColourRole::kLinkTextDisabled, "link.text.disabled"},
+      {ColourRole::kLinkVisitedDisabled, "link.visited.disabled"},
+  }};
+  ExpectRolesFollow(ColourRole::kChoiceMarkDisabled, wanted);
 }
 
 // Covers: toolkit-showcase Stock widgets: the choice roles and the heading
@@ -260,6 +280,7 @@ int main() {
   TestTheDecorationRolesFollowTheSceneRolesInTheSpecsOrder();
   TestTheListsHoldEveryRoleOfTheScene();
   TestTheChoiceRolesAndTheHeadingFontFollowTheLinkRoles();
+  TestTheToolkitPolishRolesFollowTheChoiceRoles();
   TestTheThemeAdditionsFollowTheSceneRolesInTheTablesOrder();
   TestTheDesktopsAdditionsFollowToolkitDemosInTheTablesOrder();
   TestTheTextEditorsAdditionsFollowTheDesktopsInTheTablesOrder();

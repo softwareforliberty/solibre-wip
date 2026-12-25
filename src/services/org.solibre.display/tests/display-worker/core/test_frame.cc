@@ -428,7 +428,8 @@ void TestDisabledChoicesDrawNoFillAndKeepTheirBorder() {
   const ResolvedNode off =
       Node(OneChoice(app::ChoiceShape::kBox, app::ChoiceState::kOff, false), 2);
   Expect(off.choice_fill == Light(ColourRole::kChoiceFillDisabled));
-  Expect(off.choice_border == Light(ColourRole::kChoiceBorder));
+  // Toolkit-polish R12: the border of a disabled choice has a role of its own.
+  Expect(off.choice_border == Light(ColourRole::kChoiceBorderDisabled));
   const ResolvedNode on =
       Node(OneChoice(app::ChoiceShape::kBox, app::ChoiceState::kOn, false), 2);
   Expect(on.choice_fill == Light(ColourRole::kChoiceFillOnDisabled));
@@ -491,6 +492,78 @@ void TestAControlInADisabledContainerDrawsItsDisabledLook() {
   const ResolvedFrame frame = scene.Resolved();
   Expect(Node(frame, 2).fill != Node(frame, 4).fill);
   Expect(Node(frame, 2).fill == Light(ColourRole::kButtonFillDisabled));
+}
+
+// The colour of a text of `colour` in a box that is enabled or not.
+Colour TextColourIn(const std::string &colour, bool enabled) {
+  Scene scene;
+  scene.Box(1, 0, 0, 0, 100, 100, "", 255, false, enabled);
+  scene.Text(2, 1, 0, 0, 30, 10, "x");
+  auto set = Placed<app::SetText>(2, 0, 0, 30, 10);
+  set.text = "x";
+  set.colour = colour;
+  Expect(scene.Trees().Apply(set).has_value());
+  const ResolvedFrame frame = scene.Resolved();
+  return Node(frame, 2).colour;
+}
+
+// Covers: toolkit-polish R6, R11: a text disabled through its box draws in the
+// disabled variant of its role, and in the body text's when the role, a token
+// or `#rrggbb` has none.
+void TestADisabledTextDrawsInTheSharedDisabledColour() {
+  Expect(TextColourIn("text.body", false) ==
+         Light(ColourRole::kTextBodyDisabled));
+  Expect(TextColourIn("text.secondary", false) ==
+         Light(ColourRole::kTextSecondaryDisabled));
+  Expect(TextColourIn("text.title", false) ==
+         Light(ColourRole::kTextTitleDisabled));
+  Expect(TextColourIn("accent", false) == Light(ColourRole::kTextBodyDisabled));
+  Expect(TextColourIn("#336699", false) ==
+         Light(ColourRole::kTextBodyDisabled));
+}
+
+// Covers: toolkit-polish R14: a disabled button whose fill is the destructive
+// fill, and its text, draw their disabled roles, which the theme maps as the
+// plain button's.
+void TestADisabledDestructiveButtonDrawsItsDisabledLook() {
+  Scene scene;
+  scene.Button(1, 0, 10, 10, 40, 20, false);
+  scene.Text(2, 1, 0, 0, 30, 10, "ok");
+  auto button = Placed<app::SetButton>(1, 10, 10, 40, 20);
+  button.container.fill = "button.destructive.fill";
+  button.item.enabled = false;
+  Expect(scene.Trees().Apply(button).has_value());
+  auto text = Placed<app::SetText>(2, 0, 0, 30, 10);
+  text.text = "ok";
+  text.colour = "button.destructive.text";
+  Expect(scene.Trees().Apply(text).has_value());
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Node(frame, 1).fill ==
+         Light(ColourRole::kButtonDestructiveFillDisabled));
+  Expect(Node(frame, 2).colour ==
+         Light(ColourRole::kButtonDestructiveTextDisabled));
+}
+
+// Covers: toolkit-polish R9: the text of a choice disabled through its group
+// draws in the shared disabled color, as the text of one disabled itself.
+void TestTheTextOfAChoiceInADisabledGroupIsDisabled() {
+  Scene scene;
+  scene.Box(1, 0, 0, 0, 200, 100, "", 255, false, false);
+  scene.Choice(2, 1, 0, app::ChoiceShape::kBox, app::ChoiceState::kOff);
+  scene.Text(3, 2, 20, 0, 30, 10, "tick");
+  auto text = Placed<app::SetText>(3, 20, 0, 30, 10);
+  text.text = "tick";
+  text.colour = "text.body";
+  Expect(scene.Trees().Apply(text).has_value());
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Node(frame, 3).colour == Light(ColourRole::kTextBodyDisabled));
+}
+
+// Covers: toolkit-polish R7: a text enabled in its window draws as before.
+void TestAnEnabledTextNeverDims() {
+  Expect(TextColourIn("text.secondary", true) ==
+         Light(ColourRole::kTextSecondary));
+  Expect(TextColourIn("#336699", true) == (Colour{0x33, 0x66, 0x99, 255}));
 }
 
 // Covers: toolkit-polish R2: a radio group in a disabled container is no Tab
@@ -1653,6 +1726,10 @@ void TestAChangedLineDamagesTheAreaAndASameFrameDoesNot() {
 int main() {
   TestANodeIsEnabledInTheWindowWhenItAndEveryNodeAboveItAre();
   TestAControlInADisabledContainerDrawsItsDisabledLook();
+  TestADisabledTextDrawsInTheSharedDisabledColour();
+  TestADisabledDestructiveButtonDrawsItsDisabledLook();
+  TestTheTextOfAChoiceInADisabledGroupIsDisabled();
+  TestAnEnabledTextNeverDims();
   TestARadioGroupInADisabledContainerIsNoTabStop();
   TestAFocusedNodeWithItsRingOffHasNoRing();
   TestEveryNodeBelowABoxWithAFocusStopNamesTheStop();

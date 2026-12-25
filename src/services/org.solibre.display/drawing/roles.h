@@ -121,6 +121,18 @@ enum class ColourRole : std::size_t {
   kChoiceFillOnDisabled,
   kChoiceMark,
   kChoiceMarkDisabled,
+  // The shared disabled color's roles, the choice border, the destructive
+  // button's disabled look and the grid's inactive selection (toolkit-polish
+  // R6, R11 to R14, R22).
+  kTextBodyDisabled,
+  kTextSecondaryDisabled,
+  kTextTitleDisabled,
+  kChoiceBorderDisabled,
+  kButtonDestructiveFillDisabled,
+  kButtonDestructiveTextDisabled,
+  kGridSelectionInactive,
+  kLinkTextDisabled,
+  kLinkVisitedDisabled,
 };
 
 enum class RadiusRole : std::size_t {
@@ -156,7 +168,7 @@ enum class FontRole : std::size_t {
 };
 
 /// The role names, indexed by the role.
-inline constexpr std::array<std::string_view, 99> kColourRoleNames = {
+inline constexpr std::array<std::string_view, 108> kColourRoleNames = {
     "desktop.background",
     "card.fill",
     "card.border",
@@ -255,7 +267,16 @@ inline constexpr std::array<std::string_view, 99> kColourRoleNames = {
     "choice.fill.on.pressed",
     "choice.fill.on.disabled",
     "choice.mark",
-    "choice.mark.disabled"};
+    "choice.mark.disabled",
+    "text.body.disabled",
+    "text.secondary.disabled",
+    "text.title.disabled",
+    "choice.border.disabled",
+    "button.destructive.fill.disabled",
+    "button.destructive.text.disabled",
+    "grid.selection.inactive",
+    "link.text.disabled",
+    "link.visited.disabled"};
 inline constexpr std::array<std::string_view, 3> kRadiusRoleNames = {
     "card.radius", "field.radius", "button.radius"};
 inline constexpr std::array<std::string_view, 3> kSpacingRoleNames = {
