@@ -177,7 +177,7 @@ void WithWorker(const ScratchTree &tree, Body body) {
   }
   app.mine.Reset();
   core.mine.Reset();
-  SendTo(app.peer.Get(), app::Hello{9, 9});
+  SendTo(app.peer.Get(), app::Hello{10, 10});
   SendTo(app.peer.Get(), app::Join{3});
   body(app, core, child);
 }
@@ -311,7 +311,7 @@ void TestASandboxedWorkerTakesTypingInAField(const ScratchTree &tree) {
     field.font = "font.body";
     field.colour = "text.body";
     field.max_length = 100;
-    field.enabled = true;
+    field.item.enabled = true;
     SendTo(app.peer.Get(), field);
     SendTo(app.peer.Get(), app::Commit{});
     const int to_core = AwaitBuffers(core);

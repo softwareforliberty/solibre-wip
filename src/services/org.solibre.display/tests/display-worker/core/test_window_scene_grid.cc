@@ -81,7 +81,7 @@ class Rig {
     Expect(trees_.Apply(Added(node, app::NodeKind::kField)).has_value());
     auto field = Placed<app::SetField>(node, 0, y, 100, 20);
     field.max_length = 1024;
-    field.enabled = true;
+    field.item.enabled = true;
     Expect(trees_.Apply(field).has_value());
   }
 
@@ -89,7 +89,7 @@ class Rig {
     auto grid = Placed<app::SetGrid>(kGrid, 0, 40, 300, 200);
     grid.rows = rows;
     grid.columns = columns;
-    grid.enabled = true;
+    grid.item.enabled = true;
     grid.bar = kBar;
     Expect(trees_.Apply(grid).has_value());
   }
@@ -417,7 +417,7 @@ void TestAHeaderPressSelectsNothingAndAShrinkMovesTheSelection() {
     auto grid = Placed<app::SetGrid>(kGrid, 0, 40, 300, 200);
     grid.rows = 5;
     grid.columns = 3;
-    grid.enabled = true;
+    grid.item.enabled = true;
     grid.bar = kBar;
     return grid;
   }());

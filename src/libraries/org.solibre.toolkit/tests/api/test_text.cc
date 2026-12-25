@@ -149,7 +149,7 @@ void TestAButtonIsAButtonWithItsTextInsideCentred() {
   Expect(button.direction == app::Direction::kRow);
   Expect(button.justify == app::Justify::kCentre);
   Expect(button.align == app::Align::kCentre);
-  Expect(button.enabled);
+  Expect(button.item.enabled);
   const auto text = LastFor<app::SetText>(harness.Platform(), 2);
   Expect(text.text == "Count");
   Expect(text.font == "font.body" && text.colour == "button.text");
@@ -169,7 +169,7 @@ void TestAButtonsTextAndEnabledStateCanChange() {
   Expect(harness.Run() == 1);
 
   const auto set = LastFor<app::SetButton>(harness.Platform(), 1);
-  Expect(!set.enabled);
+  Expect(!set.item.enabled);
   Expect(set.item.label == "Clicked");
   Expect(LastFor<app::SetText>(harness.Platform(), 2).text == "Clicked");
 }
@@ -353,7 +353,7 @@ void TestAFieldHasTheFieldLookTheRoleAndItsPlaceholderAsItsLabel() {
   Expect(set.container.radius == "field.radius");
   Expect(set.container.padding_top == "8" && set.container.padding_left == "8");
   Expect(set.font == "font.body" && set.colour == "text.body");
-  Expect(set.enabled && set.max_length == 1024 && set.seen == 0);
+  Expect(set.item.enabled && set.max_length == 1024 && set.seen == 0);
 }
 
 void TestAFieldsSettersSendTheValuesOfTheInterface() {
@@ -367,7 +367,7 @@ void TestAFieldsSettersSendTheValuesOfTheInterface() {
   Expect(harness.Run() == 1);
 
   const auto set = LastFor<app::SetField>(harness.Platform(), 1);
-  Expect(set.text == "hello" && set.max_length == 10 && !set.enabled);
+  Expect(set.text == "hello" && set.max_length == 10 && !set.item.enabled);
 }
 
 void TestATextPastTheMaximumLengthAndAMaximumBelowTheTextAreRefused() {

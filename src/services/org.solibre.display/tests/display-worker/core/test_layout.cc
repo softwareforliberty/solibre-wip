@@ -141,7 +141,7 @@ class Fixture {
     choice.justify = look.justify;
     choice.align = look.align;
     choice.gap = look.gap;
-    choice.enabled = true;
+    choice.item.enabled = true;
     Add(choice);
   }
 
@@ -160,7 +160,7 @@ class Fixture {
     divider.width = width;
     divider.min = 0;
     divider.max = 400;
-    divider.enabled = true;
+    divider.item.enabled = true;
     Add(divider);
   }
 
@@ -838,12 +838,12 @@ void TestASwitchsAutoSizeIs40By24Units() {
   for (const double scale : {1.0, 2.0}) {
     Fixture fixture(512, scale);
     fixture.Node(1, 0, app::NodeKind::kSwitch);
-    fixture.Add(app::SetSwitch{1, 1, app::Item{}, false, true, 0});
+    fixture.Add(app::SetSwitch{1, 1, app::Item{}, false, 0});
     Expect(Is(fixture.Laid(), 1, {0, 0, 40, 24}));
   }
   Fixture fixture;
   fixture.Node(1, 0, app::NodeKind::kSwitch);
-  app::SetSwitch given{1, 1, app::Item{}, false, true, 0};
+  app::SetSwitch given{1, 1, app::Item{}, false, 0};
   given.item.width = 60;
   fixture.Add(given);
   Expect(Is(fixture.Laid(), 1, {0, 0, 60, 24}));

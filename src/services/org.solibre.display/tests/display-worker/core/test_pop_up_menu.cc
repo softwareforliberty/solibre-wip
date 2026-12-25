@@ -215,8 +215,8 @@ void TestACheckedMenusMessagesAreAcceptedByTheRules() {
 
 // Covers: toolkit-showcase R25: the items an app sends keep their check.
 void TestTheWireItemsKeepTheirCheck() {
-  const std::vector<app::MenuItem> items{{7, "Copy", true, "", true},
-                                         {8, "Paste", true, "", false}};
+  const std::vector<app::MenuItem> items{{7, "Copy", true, "", true, true},
+                                         {8, "Paste", true, "", true, false}};
   auto made = PopUpMenu::FromWire(items);
   Expect(made.has_value());
   std::size_t checks = 0;

@@ -130,7 +130,7 @@ class Rig {
     Ensure(node, app::NodeKind::kButton);
     auto button = Placed<app::SetButton>(node, x, y, 30, 20);
     button.container.fill = "button.fill";
-    button.enabled = enabled;
+    button.item.enabled = enabled;
     button.hover_events = hover_events;
     Expect(trees_.Apply(button).has_value());
   }
@@ -139,7 +139,7 @@ class Rig {
   void Switch(std::uint32_t node, int x, int y, bool enabled = true) {
     Ensure(node, app::NodeKind::kSwitch);
     auto set = Placed<app::SetSwitch>(node, x, y, 40, 24);
-    set.enabled = enabled;
+    set.item.enabled = enabled;
     Expect(trees_.Apply(set).has_value());
   }
 
@@ -152,7 +152,7 @@ class Rig {
     field.text = text;
     field.seen = seen;
     field.max_length = 10;
-    field.enabled = true;
+    field.item.enabled = true;
     field.first_focus = first_focus;
     Expect(trees_.Apply(field).has_value());
   }
@@ -709,7 +709,7 @@ void AddFieldNode(Rig &rig, std::uint32_t node, std::uint32_t parent, int x,
              .has_value());
   auto field = Placed<app::SetField>(node, x, y, 30, 20);
   field.max_length = 10;
-  field.enabled = true;
+  field.item.enabled = true;
   Expect(rig.Trees().Apply(field).has_value());
 }
 
@@ -1487,7 +1487,7 @@ void TestACommitThatDisablesOrRemovesTheFocusedFieldTellsOnlyOfTheFirst() {
   Expect(FocusTold(rig) == Strings{"5:on"});
   auto field = Placed<app::SetField>(5, 10, 10, 30, 20);
   field.max_length = 10;
-  field.enabled = false;
+  field.item.enabled = false;
   Expect(rig.Trees().Apply(field).has_value());
   rig.Commit();
   Expect(FocusTold(rig) == Strings{"5:off"});
@@ -1720,7 +1720,7 @@ void TestASwitchsKnobAndTrackMoveOverTheStateTimeWhenOnChanges() {
   // The app turns it on: the next frames move.
   auto set = Placed<app::SetSwitch>(5, 10, 10, 40, 24);
   set.on = true;
-  set.enabled = true;
+  set.item.enabled = true;
   Expect(rig.Trees().Apply(set).has_value());
   rig.Commit(kNow + kMs);
   (void)rig.Frame(kNow + kMs);
@@ -2217,7 +2217,7 @@ void AddArea(Rig &rig, bool enabled = true, const std::string &padding = "") {
   auto area = Placed<app::SetTextArea>(5, 10, 10, 60, 40);
   area.font = "font.body";
   area.colour = "text.body";
-  area.enabled = enabled;
+  area.item.enabled = enabled;
   area.container.padding_left = padding;
   area.container.padding_top = padding;
   area.container.padding_right = padding;

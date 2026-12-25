@@ -124,7 +124,7 @@ class Fixture {
   // Button 9 again, with the role `link`.
   void SetLink(bool enabled) {
     auto button = Placed<app::SetButton>(9, 100, 60, 40, 20);
-    button.enabled = enabled;
+    button.item.enabled = enabled;
     button.item.role = "link";
     Add(button);
   }
@@ -134,7 +134,7 @@ class Fixture {
     Ensure(node, app::NodeKind::kField);
     auto field = Placed<app::SetField>(node, x, y, w, h);
     field.max_length = 20;
-    field.enabled = enabled;
+    field.item.enabled = enabled;
     field.first_focus = first_focus;
     Add(field);
   }
@@ -143,7 +143,7 @@ class Fixture {
                    bool enabled) {
     Ensure(node, app::NodeKind::kButton);
     auto button = Placed<app::SetButton>(node, x, y, w, h);
-    button.enabled = enabled;
+    button.item.enabled = enabled;
     Add(button);
   }
 
@@ -151,7 +151,7 @@ class Fixture {
   void SetSwitch(std::uint32_t node, int x, int y, int w, int h, bool enabled) {
     Ensure(node, app::NodeKind::kSwitch);
     auto set = Placed<app::SetSwitch>(node, x, y, w, h);
-    set.enabled = enabled;
+    set.item.enabled = enabled;
     Add(set);
   }
 
@@ -162,7 +162,7 @@ class Fixture {
     auto set = Placed<app::SetChoice>(node, x, 82, 25, 16);
     set.shape = shape;
     set.state = state;
-    set.enabled = enabled;
+    set.item.enabled = enabled;
     Add(set);
   }
 
@@ -173,7 +173,7 @@ class Fixture {
     divider.width = width;
     divider.min = 20;
     divider.max = 120;
-    divider.enabled = enabled;
+    divider.item.enabled = enabled;
     Add(divider);
   }
 
@@ -211,7 +211,7 @@ class Fixture {
     Add(Placed<app::SetBox>(23, 0, 0, 100, 100));
     Add(Added(24, app::NodeKind::kButton, 23));
     auto button = Placed<app::SetButton>(24, 4, 10, 40, 20);
-    button.enabled = true;
+    button.item.enabled = true;
     Add(button);
   }
   void Box(std::uint32_t node, int x, int y, int w, int h, bool clip) {

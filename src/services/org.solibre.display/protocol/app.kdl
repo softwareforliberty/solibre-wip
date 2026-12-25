@@ -1,5 +1,5 @@
 // The app interface: an app and its scene worker (scene-workers R1).
-interface "app" version=9 max-size=16384 {
+interface "app" version=10 max-size=16384 {
   side "app"
   side "worker"
 
@@ -84,8 +84,14 @@ interface "app" version=9 max-size=16384 {
     field "title" "string" max=64
     field "enabled" "bool"
     field "shortcut" "string" max=16
-    // Only a pop-up's items may be checked (toolkit-showcase R25).
+    // Whether the item has a check mark (toolkit-polish R46), and whether it
+    // is checked; a checked item is checkable.
+    field "checkable" "bool"
     field "checked" "bool"
+  }
+  enum "overlay" {
+    value "none" 0
+    value "bottom-start" 1
   }
 
   enum "choice-shape" {
@@ -183,6 +189,14 @@ interface "app" version=9 max-size=16384 {
     field "grow" "u16" max=1000
     field "shrink" "u16" max=1000 default=1
     field "align-self" "enum" of="align-self"
+    // The node's own enabled setting (toolkit-polish R1), whether it shows
+    // its inner selection as its focus indicator (R24), whether a focused
+    // node draws a focus ring (R55) and whether it is out of its parent's
+    // flow at a corner of it (R27).
+    field "enabled" "bool" default=#true
+    field "selection-focus" "bool"
+    field "focus-ring" "bool" default=#true
+    field "overlay" "enum" of="overlay"
   }
   // What a container (box, button, scroll, list, field) draws and pads.
   struct "container" {
@@ -190,6 +204,11 @@ interface "app" version=9 max-size=16384 {
     field "border" "string" max=64
     field "border-width" "u8" min=0 max=64
     field "radius" "string" max=64
+    // Which edges carry the border (top 1, right 2, bottom 4, left 8) and
+    // which corners take the radius (top-left 1, top-right 2, bottom-right
+    // 4, bottom-left 8), toolkit-polish R53.
+    field "border-edges" "u8" max=15 default=15
+    field "radius-corners" "u8" max=15 default=15
     field "clip" "bool"
     field "padding-top" "string" max=64
     field "padding-right" "string" max=64
@@ -260,6 +279,8 @@ interface "app" version=9 max-size=16384 {
     field "wrap" "enum" of="text-wrap"
     field "max-lines" "u16" max=1000
     field "overflow" "enum" of="overflow"
+    // -1, or the control this text names (toolkit-polish R15).
+    field "label-for" "i32" min=-1 max=2147483647 default=-1
   }
   message "set-surface" id=8 from="app" {
     field "window" "u32" min=1 max=2147483647
@@ -317,7 +338,6 @@ interface "app" version=9 max-size=16384 {
     field "justify" "enum" of="justify"
     field "align" "enum" of="align"
     field "gap" "string" max=64
-    field "enabled" "bool"
     field "hover-events" "bool"
   }
   message "set-scroll" id=17 from="app" {
@@ -346,7 +366,6 @@ interface "app" version=9 max-size=16384 {
     field "font" "string" max=64
     field "colour" "string" max=64
     field "max-length" "u16" min=1 max=1024
-    field "enabled" "bool"
     field "seen" "u32"
     // False keeps the field out of its window's first focus (files-app R42).
     field "first-focus" "bool" default=#true
@@ -493,7 +512,6 @@ interface "app" version=9 max-size=16384 {
     field "container" "struct" of="container"
     field "font" "string" max=64
     field "colour" "string" max=64
-    field "enabled" "bool"
     field "joins-undo" "bool" default=#true
   }
   message "set-area-text" id=51 from="app" {
@@ -536,7 +554,6 @@ interface "app" version=9 max-size=16384 {
     field "node" "u32" min=0 max=2147483647
     field "item" "struct" of="item"
     field "on" "bool"
-    field "enabled" "bool"
     field "seen" "u32"
   }
   message "flipped" id=58 from="worker" {
@@ -589,7 +606,6 @@ interface "app" version=9 max-size=16384 {
     field "container" "struct" of="container"
     field "rows" "u32" min=1 max=1000000
     field "columns" "u32" min=1 max=1024
-    field "enabled" "bool"
     field "bar" "i32" min=-1 max=2147483647
   }
   message "set-cells" id=66 from="app" {
@@ -702,7 +718,6 @@ interface "app" version=9 max-size=16384 {
     field "gap" "string" max=64
     field "shape" "enum" of="choice-shape"
     field "state" "enum" of="choice-state"
-    field "enabled" "bool"
     field "seen" "u32"
   }
   message "chosen" id=82 from="worker" {
@@ -721,7 +736,6 @@ interface "app" version=9 max-size=16384 {
     field "width" "i32" min=0 max=4096
     field "min" "i32" min=0 max=4096
     field "max" "i32" min=0 max=4096
-    field "enabled" "bool"
     field "seen" "u32"
   }
   message "divided" id=84 from="worker" {
@@ -748,5 +762,16 @@ interface "app" version=9 max-size=16384 {
     field "node" "u32" min=0 max=2147483647
     field "width" "i32" min=0 max=65536
     field "height" "i32" min=0 max=65536
+  }
+  // A text area's caret, after each event and commit in which it, the
+  // selection or the text changed (toolkit-polish R44): the line and column
+  // from 1, the selection's code points and the line count.
+  message "area-caret" id=88 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "line" "u64" min=1 max=9223372036854775807
+    field "column" "u64" min=1 max=9223372036854775807
+    field "selected" "u64" max=9223372036854775807
+    field "lines" "u64" min=1 max=9223372036854775807
   }
 }

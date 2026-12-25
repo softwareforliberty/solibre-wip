@@ -84,7 +84,7 @@ class Rig final : public TextHistory {
     Expect(
         trees_.Apply(dtest::Added(kField, app::NodeKind::kField)).has_value());
     auto field = dtest::Placed<app::SetField>(kField, 10, 10, 80, 20);
-    field.enabled = true;
+    field.item.enabled = true;
     field.max_length = 10;
     field.joins_undo = true;
     Expect(trees_.Apply(field).has_value());
@@ -92,7 +92,7 @@ class Rig final : public TextHistory {
                .has_value());
     auto button = dtest::Placed<app::SetButton>(kButton, 10, 40, 30, 20);
     button.container.fill = "button.fill";
-    button.enabled = true;
+    button.item.enabled = true;
     Expect(trees_.Apply(button).has_value());
     (void)trees_.Commit();
     scene_ = std::make_unique<WindowScene>(1, trees_.Committed(1)->tree);

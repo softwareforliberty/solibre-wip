@@ -536,7 +536,7 @@ void TestTheKeysMoveTheSelectionAndEnterIsARenameNotAnOpen() {
 void TestBackAndForwardFollowTheHistoryAndAreDisabledAtItsEnds() {
   Rig rig;
   const auto enabled = [&rig](const char *button) {
-    return ButtonOf(rig.Scene(), ButtonHolding(rig.Scene(), button)).enabled;
+    return rig.Scene().Find(ButtonHolding(rig.Scene(), button))->item.enabled;
   };
   rig.Loop().Then([&] {
     Expect(!enabled("\xE2\x80\xB9") && !enabled("\xE2\x80\xBA"));

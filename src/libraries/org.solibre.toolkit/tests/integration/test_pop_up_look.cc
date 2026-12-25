@@ -145,7 +145,7 @@ std::string Flat(const app::SetButton &m) {
          std::to_string(static_cast<int>(m.direction)) +
          std::to_string(static_cast<int>(m.justify)) +
          std::to_string(static_cast<int>(m.align)) + "gap=" + m.gap +
-         " enabled=" + std::to_string(static_cast<int>(m.enabled)) +
+         " enabled=" + std::to_string(static_cast<int>(m.item.enabled)) +
          " hover=" + std::to_string(static_cast<int>(m.hover_events));
 }
 std::string Flat(const app::SetText &m) {

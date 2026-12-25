@@ -78,7 +78,7 @@ void TestTheFirstOptionAddedIsSelectedAndTitlesTheButton() {
   Expect(select.Selected() == std::optional<int>(1));
   const auto button = LastFor<app::SetButton>(harness.Platform(), kSelect);
   Expect(button.item.role == "select" && button.item.label == "Small");
-  Expect(button.enabled);
+  Expect(button.item.enabled);
 }
 
 void TestAClickOpensTheMenuWithTheSelectedOptionChecked() {
@@ -215,7 +215,7 @@ void TestADisabledSelectIsSentDisabled() {
 
   Expect(harness.Run() == 1);
 
-  Expect(!LastFor<app::SetButton>(harness.Platform(), kSelect).enabled);
+  Expect(!LastFor<app::SetButton>(harness.Platform(), kSelect).item.enabled);
 }
 
 }  // namespace

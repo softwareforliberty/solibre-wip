@@ -158,7 +158,7 @@ bool Enabled(const Rig &rig, const std::string &text) {
   const auto *props =
       found == nullptr ? nullptr : std::get_if<ButtonProps>(&found->props);
   Expect(props != nullptr);
-  return props != nullptr && props->enabled;
+  return props != nullptr && found->item.enabled;
 }
 
 // The box of a node at the window's own place, which a list row's is not: a

@@ -113,7 +113,7 @@ class Scene {
     auto button = Placed<app::SetButton>(node, x, y, w, h);
     button.container.fill = "button.fill";
     button.container.radius = "button.radius";
-    button.enabled = enabled;
+    button.item.enabled = enabled;
     Expect(trees_.Apply(button).has_value());
   }
 
@@ -129,7 +129,7 @@ class Scene {
     divider.width = width;
     divider.min = 20;
     divider.max = 120;
-    divider.enabled = enabled;
+    divider.item.enabled = enabled;
     Expect(trees_.Apply(divider).has_value());
   }
 
@@ -143,7 +143,7 @@ class Scene {
     auto choice = Placed<app::SetChoice>(node, 0, y, 100, 20);
     choice.shape = shape;
     choice.state = state;
-    choice.enabled = enabled;
+    choice.item.enabled = enabled;
     Expect(trees_.Apply(choice).has_value());
   }
 
@@ -158,7 +158,7 @@ class Scene {
     field.container.border = "field.border";
     field.container.border_width = 1;
     field.max_length = 10;
-    field.enabled = enabled;
+    field.item.enabled = enabled;
     field.first_focus = first_focus;
     Expect(trees_.Apply(field).has_value());
   }
@@ -174,7 +174,7 @@ class Scene {
     field.colour = "text.body";
     field.text = text;
     field.max_length = 50;
-    field.enabled = enabled;
+    field.item.enabled = enabled;
     Expect(trees_.Apply(field).has_value());
   }
 
@@ -647,7 +647,7 @@ void TestAnEmptyFieldShowsItsPlaceholderInThePlaceholderColour() {
   field.placeholder = "name";
   field.colour = "button.text";
   field.max_length = 10;
-  field.enabled = true;
+  field.item.enabled = true;
   Expect(scene.Trees().Apply(field).has_value());
   const ResolvedFrame empty = scene.Resolved();
   Expect(Node(empty, 1).text != nullptr);
@@ -1378,7 +1378,7 @@ void AddArea(Scene &scene, bool enabled = true) {
   area.container.padding_left = "4";
   area.colour = "text.body";
   area.font = "text.body";
-  area.enabled = enabled;
+  area.item.enabled = enabled;
   Expect(scene.Trees().Apply(area).has_value());
 }
 

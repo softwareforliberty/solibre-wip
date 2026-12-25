@@ -52,29 +52,6 @@ bool IsPageKey(TextCommand key) {
   return key == TextCommand::kPageUp || key == TextCommand::kPageDown;
 }
 
-// Whether a node's own `enabled` is set; a kind with none is always enabled.
-bool OwnEnabled(const Node &node) {
-  if (const auto *button = std::get_if<ButtonProps>(&node.props)) {
-    return button->enabled;
-  }
-  if (const auto *field = std::get_if<FieldProps>(&node.props)) {
-    return field->enabled;
-  }
-  if (const auto *area = std::get_if<AreaProps>(&node.props)) {
-    return area->enabled;
-  }
-  if (const auto *flipper = std::get_if<SwitchProps>(&node.props)) {
-    return flipper->enabled;
-  }
-  if (const auto *choice = std::get_if<ChoiceProps>(&node.props)) {
-    return choice->enabled;
-  }
-  if (const auto *grid = std::get_if<GridProps>(&node.props)) {
-    return grid->enabled;
-  }
-  return true;
-}
-
 // Whether the committed tree has the node, and it takes input. A hidden node
 // takes none, so a focused control in it loses focus (R70).
 NodeState StateOf(const Tree &tree, NodeId id) {
@@ -1123,8 +1100,7 @@ void WindowScene::NoteAreas(const ChangedWindow &changed, std::int64_t now) {
     return node == nullptr || node->kind != protocol::app::NodeKind::kTextArea;
   });
   for (auto &[id, state] : areas_) {
-    const auto &props = std::get<AreaProps>(tree_->Find(id)->props);
-    if (!props.enabled) {
+    if (!OwnEnabled(*tree_->Find(id))) {
       // Its press is let go of, with the button up (R4).
       state.editor.Release();
     }

@@ -66,6 +66,16 @@ struct Item {
   std::uint16_t grow = 0;
   std::uint16_t shrink = 1;
   protocol::app::AlignSelf align_self = protocol::app::AlignSelf::kAuto;
+  /// The node's own enabled setting (toolkit-polish R1): the one copy, read
+  /// through `OwnEnabled` alone (ADR 0034).
+  bool enabled = true;
+  /// Whether the node's inner selection is its focus indicator, so it draws
+  /// no ring (R24).
+  bool selection_focus = false;
+  /// Whether the node draws a focus ring while it is focused (R55).
+  bool focus_ring = true;
+  /// Whether the node is out of its parent's flow, at a corner of it (R27).
+  protocol::app::Overlay overlay = protocol::app::Overlay::kNone;
   friend bool operator==(const Item &, const Item &) = default;
 };
 
@@ -78,6 +88,27 @@ struct Padding {
   friend bool operator==(const Padding &, const Padding &) = default;
 };
 
+/// The corners of a box that take its radius (toolkit-polish R53), decoded
+/// once from the wire's bits: top-left 1, top-right 2, bottom-right 4,
+/// bottom-left 8. All four until set.
+struct BoxCorners {
+  bool top_left = true;
+  bool top_right = true;
+  bool bottom_right = true;
+  bool bottom_left = true;
+  friend bool operator==(const BoxCorners &, const BoxCorners &) = default;
+};
+
+/// The edges of a box that carry its border (R53), decoded once from the
+/// wire's bits: top 1, right 2, bottom 4, left 8. All four until set.
+struct BoxEdges {
+  bool top = true;
+  bool right = true;
+  bool bottom = true;
+  bool left = true;
+  friend bool operator==(const BoxEdges &, const BoxEdges &) = default;
+};
+
 /// What a container draws and pads: the colours and the radius stay text for
 /// the theme to resolve ([Tokens]).
 struct Container {
@@ -85,6 +116,8 @@ struct Container {
   std::string border;
   std::uint8_t border_width = 0;
   std::string radius;
+  BoxCorners radius_corners;
+  BoxEdges border_edges;
   bool clip = false;
   Padding padding;
   friend bool operator==(const Container &, const Container &) = default;
@@ -115,7 +148,6 @@ struct BoxProps {
 struct ButtonProps {
   Container container;
   Flex flex;
-  bool enabled = false;
   /// The app asked to hear the pointer come and go (desktop R26).
   bool hover_events = false;
   friend bool operator==(const ButtonProps &, const ButtonProps &) = default;
@@ -138,6 +170,8 @@ struct TextProps {
   protocol::app::TextWrap wrap = protocol::app::TextWrap::kNone;
   std::uint16_t max_lines = 0;
   protocol::app::Overflow overflow = protocol::app::Overflow::kClip;
+  /// The control the text names, or -1 (toolkit-polish R15).
+  std::int32_t label_for = -1;
   friend bool operator==(const TextProps &, const TextProps &) = default;
 };
 struct FieldProps {
@@ -149,7 +183,6 @@ struct FieldProps {
   std::string font;
   std::string colour;
   std::uint16_t max_length = 1;
-  bool enabled = false;
   /// Whether the field may take its window's first focus (files-app R42).
   bool first_focus = true;
   /// Whether the field's steps are the app's undo stack's (R51).
@@ -182,7 +215,6 @@ struct AreaProps {
   std::uint32_t serial = 0;
   std::string font;
   std::string colour;
-  bool enabled = false;
   /// Whether the area's steps are the app's undo stack's (R51).
   bool joins_undo = true;
   /// The set kept for the commit, in the pending copy alone; no edit writes
@@ -193,36 +225,32 @@ struct AreaProps {
   std::uint32_t sets = 0;
   friend bool operator==(const AreaProps &, const AreaProps &) = default;
 };
-/// A switch: whether it is on, whether it takes input, and the serial of its
-/// latest flip, 0 before any (R13).
+/// A switch: whether it is on, and the serial of its latest flip, 0 before
+/// any (R13).
 struct SwitchProps {
   bool on = false;
-  bool enabled = false;
   std::uint32_t serial = 0;
   friend bool operator==(const SwitchProps &, const SwitchProps &) = default;
 };
 /// A checkbox or a radio option: a container with its text, its look, its
-/// state, whether it takes input, and the serial of its latest change, 0
-/// before any (toolkit-showcase R22, R23).
+/// state, and the serial of its latest change, 0 before any (toolkit-showcase
+/// R22, R23).
 struct ChoiceProps {
   Container container;
   Flex flex;
   protocol::app::ChoiceShape shape = protocol::app::ChoiceShape::kBox;
   protocol::app::ChoiceState state = protocol::app::ChoiceState::kOff;
-  bool enabled = false;
   std::uint32_t serial = 0;
   friend bool operator==(const ChoiceProps &, const ChoiceProps &) = default;
 };
 /// The divider between a split view's panes (toolkit-showcase R9): the
 /// sibling box it sizes, that box's width in units and the range the width
-/// is held within, whether it takes input, and the serial of its latest
-/// change, 0 before any.
+/// is held within, and the serial of its latest change, 0 before any.
 struct DividerProps {
   NodeId pane = 0;
   int width = 0;
   int min = 0;
   int max = 0;
-  bool enabled = false;
   std::uint32_t serial = 0;
   friend bool operator==(const DividerProps &, const DividerProps &) = default;
 };
@@ -249,7 +277,6 @@ struct GridProps {
   Container container;
   std::uint32_t rows = 1;
   std::uint32_t columns = 1;
-  bool enabled = false;
   /// The grid's formula bar, a `field` node of its window, or -1.
   std::int64_t bar = -1;
   std::shared_ptr<GridCells> cells;
@@ -417,6 +444,14 @@ struct NodeChange {
 
 /// Whether the node, or any node above it, is hidden.
 [[nodiscard]] bool IsHiddenIn(const Tree &tree, NodeId id);
+
+/// Whether a node's own setting is enabled: its item's, the one copy of the
+/// setting, which no other reader of the worker's core touches (ADR 0034).
+[[nodiscard]] bool OwnEnabled(const Node &node);
+
+/// Whether the node is in the tree, and it and every node above it are
+/// enabled (toolkit-polish R2).
+[[nodiscard]] bool IsEnabledIn(const Tree &tree, NodeId id);
 
 /// The container a node draws and pads, if its kind is one.
 [[nodiscard]] const Container *ContainerOf(const Node &node);

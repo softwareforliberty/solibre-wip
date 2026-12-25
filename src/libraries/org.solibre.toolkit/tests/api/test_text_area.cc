@@ -59,7 +59,7 @@ void TestATextAreaStartsWithTheDefaultLookAndRole() {
          set.container.padding_left == "8");
   Expect(set.container.border.empty() && set.container.border_width == 0);
   Expect(set.font == "font.mono" && set.colour == "text.body");
-  Expect(set.enabled);
+  Expect(set.item.enabled);
 }
 
 void TestTheSettersChangeTheLook() {
@@ -74,7 +74,8 @@ void TestTheSettersChangeTheLook() {
 
   const app::SetTextArea set =
       SentOf<app::SetTextArea>(harness.Platform()).at(0);
-  Expect(set.font == "font.body" && set.colour == "#102030" && !set.enabled);
+  Expect(set.font == "font.body" && set.colour == "#102030" &&
+         !set.item.enabled);
   Expect(set.container.padding_top == "12" &&
          set.container.padding_left == "12");
 }

@@ -983,7 +983,7 @@ DrawList DrawASwitch(double scale, Variant variant, bool on,
   scene.Add(1, 0, NodeKind::kSwitch);
   auto set = Placed<app::SetSwitch>(1, 10, 10, 40, 24);
   set.on = on;
-  set.enabled = enabled;
+  set.item.enabled = enabled;
   Expect(scene.Trees().Apply(set).has_value());
   const auto &tree = scene.Tree();
   FakeShaper shaper(scale);

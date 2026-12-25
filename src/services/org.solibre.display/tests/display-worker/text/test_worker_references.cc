@@ -193,7 +193,7 @@ class Window {
     area.container.padding_bottom = "8";
     area.font = "font.mono";
     area.colour = "text.body";
-    area.enabled = true;
+    area.item.enabled = true;
     Add(area);
     auto keeper = std::make_shared<const std::string>(text);
     const std::string_view bytes(*keeper);

@@ -59,8 +59,6 @@ struct Properties {
       display::protocol::app::Align::kStart;
   /// A box's or button's gap: a spacing role, token or number, or empty.
   std::string gap;
-  /// Whether a button, a field or a switch takes input.
-  bool enabled = true;
   /// Whether a switch is on.
   bool on = false;
   /// A choice's shape (a checkbox or a radio option) and state
@@ -84,13 +82,12 @@ struct Properties {
   /// The control inside a box that is the box's one Tab stop, or none
   /// (toolkit-showcase R4).
   const NodeState *focus_stop = nullptr;
-  /// A divider's pane, a sibling box, its width and limits, and whether the
-  /// user can drag it (toolkit-showcase R9).
+  /// A divider's pane, a sibling box, its width and limits (toolkit-showcase
+  /// R9); whether the user can drag it is its `item.enabled`.
   const NodeState *divider_pane = nullptr;
   std::int32_t divider_width = 0;
   std::int32_t divider_min = 0;
   std::int32_t divider_max = 0;
-  bool divider_enabled = true;
   /// Whether a field may take its window's first focus (files-app R42).
   bool first_focus = true;
   /// Whether a field or text area is to join its window's undo stack (R51);
@@ -192,6 +189,9 @@ class NodeState {
   [[nodiscard]] display::scene::Kind NodeKind() const { return kind_; }
   /// The node's record.
   [[nodiscard]] const Properties &Props() const { return props_; }
+  /// The node's own enabled setting: the toolkit's one reader of its one copy,
+  /// `item.enabled` (ADR 0034).
+  [[nodiscard]] bool OwnEnabled() const { return props_.item.enabled; }
   /// The name of the widget class that made the node, which is never sent: the
   /// tests read it to tell what a window holds (toolkit-showcase R34).
   [[nodiscard]] const std::string &ClassName() const { return class_name_; }

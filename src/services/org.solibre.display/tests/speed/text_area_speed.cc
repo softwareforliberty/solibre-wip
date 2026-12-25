@@ -208,7 +208,7 @@ class Rig {
                                          kAreaWidth, kAreaHeight);
     area.font = "font.mono";
     area.colour = "text.body";
-    area.enabled = true;
+    area.item.enabled = true;
     Check(trees_.Apply(area).has_value());
     scene_ = solibre::display::testing::ShownFocused(trees_, kWindow, now_,
                                                      styling_);

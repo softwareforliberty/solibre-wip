@@ -67,7 +67,7 @@ Client Fresh() { return {"Notes", kSwatchFd}; }
 // message's needs.
 Client Notes() {
   Client client = Fresh();
-  Expect(!client.Handle(app::Hello{9, 9}).exit.has_value());
+  Expect(!client.Handle(app::Hello{10, 10}).exit.has_value());
   return client;
 }
 
@@ -424,14 +424,14 @@ void TestACloseOfAnotherWindowIsIgnored() {
 
 void TestAHelloOfACommonVersionIsAnsweredWithNothing() {
   Client client = Notes();
-  const ClientStep step = client.Handle(app::Hello{9, 9});
+  const ClientStep step = client.Handle(app::Hello{10, 10});
   Expect(step.send.empty());
   Expect(!step.exit.has_value());
 }
 
 void TestAHelloWithNoCommonVersionEndsItWithAProblem() {
   Client client = Notes();
-  const ClientStep step = client.Handle(app::Hello{10, 11});
+  const ClientStep step = client.Handle(app::Hello{11, 12});
   Expect(step.exit == std::optional<int>(1));
   Expect(step.problem == "no common version");
 }
@@ -447,16 +447,16 @@ void TestTheFirstMessageMustBeAHelloOfACommonVersion() {
     Expect(step.send.empty());
   }
   Client none = Fresh();
-  const ClientStep step = none.Handle(app::Hello{10, 11});
+  const ClientStep step = none.Handle(app::Hello{11, 12});
   Expect(step.exit == std::optional<int>(1));
   Expect(step.problem == "no common version");
   Client good = Fresh();
-  Expect(!good.Handle(app::Hello{9, 9}).exit.has_value());
+  Expect(!good.Handle(app::Hello{10, 10}).exit.has_value());
 }
 
 void TestOnlyTheFirstMessageHasToBeAHello() {
   Client client = Fresh();
-  Expect(!client.Handle(app::Hello{9, 9}).exit.has_value());
+  Expect(!client.Handle(app::Hello{10, 10}).exit.has_value());
   Expect(!client.Handle(app::Focus{1, true}).exit.has_value());
 }
 

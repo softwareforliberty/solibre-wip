@@ -169,6 +169,10 @@ std::expected<Item, std::string> ParseItem(const protocol::app::Item &wire) {
   item.grow = wire.grow;
   item.shrink = wire.shrink;
   item.align_self = wire.align_self;
+  item.enabled = wire.enabled;
+  item.selection_focus = wire.selection_focus;
+  item.focus_ring = wire.focus_ring;
+  item.overlay = wire.overlay;
   return item;
 }
 
@@ -186,6 +190,11 @@ std::expected<scene::Quantity, std::string> ParseSpace(const std::string &text,
   return *parsed;
 }
 
+// Whether a bit of a wire flag set is on: bit 0 is the least significant.
+bool HasBit(std::uint8_t flags, unsigned bit) {
+  return ((flags >> bit) & 1U) != 0;
+}
+
 // A container's properties, parsed, or the problem with them.
 std::expected<Container, std::string> ParseContainer(
     const protocol::app::Container &wire) {
@@ -195,6 +204,12 @@ std::expected<Container, std::string> ParseContainer(
   container.border_width = wire.border_width;
   container.radius = wire.radius;
   container.clip = wire.clip;
+  container.radius_corners = {
+      HasBit(wire.radius_corners, 0), HasBit(wire.radius_corners, 1),
+      HasBit(wire.radius_corners, 2), HasBit(wire.radius_corners, 3)};
+  container.border_edges = {
+      HasBit(wire.border_edges, 0), HasBit(wire.border_edges, 1),
+      HasBit(wire.border_edges, 2), HasBit(wire.border_edges, 3)};
   const std::array<std::pair<const std::string *, scene::Quantity *>, 4> sides{
       {{&wire.padding_top, &container.padding.top},
        {&wire.padding_right, &container.padding.right},
@@ -859,6 +874,26 @@ bool IsHiddenIn(const Tree &tree, NodeId id) {
   return false;
 }
 
+bool OwnEnabled(const Node &node) { return node.item.enabled; }
+
+bool IsEnabledIn(const Tree &tree, NodeId id) {
+  const Node *node = tree.Find(id);
+  if (node == nullptr) {
+    return false;
+  }
+  while (node != nullptr) {
+    if (!OwnEnabled(*node)) {
+      return false;
+    }
+    if (id == 0) {
+      break;
+    }
+    id = node->parent;
+    node = tree.Find(id);
+  }
+  return true;
+}
+
 std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::SetBox &m) {
   auto target = Target(m.window, m.node, NodeKind::kBox);
@@ -885,7 +920,7 @@ std::expected<void, std::string> SceneTrees::Handle(
     return Problem(target.error());
   }
   return SetFlexNode(**target, m, [&m](Container container, const Flex &flex) {
-    return ButtonProps{std::move(container), flex, m.enabled, m.hover_events};
+    return ButtonProps{std::move(container), flex, m.hover_events};
   });
 }
 
@@ -949,8 +984,8 @@ std::expected<void, std::string> SceneTrees::Handle(
   }
   Replace(counts.text_bytes, was, m.text.size());
   (*target)->item = *std::move(item);
-  (*target)->props = TextProps{m.text, m.font,      m.colour,  m.align,
-                               m.wrap, m.max_lines, m.overflow};
+  (*target)->props = TextProps{m.text, m.font,      m.colour,   m.align,
+                               m.wrap, m.max_lines, m.overflow, m.label_for};
   return {};
 }
 
@@ -982,7 +1017,6 @@ std::expected<void, std::string> SceneTrees::Handle(
                    m.font,
                    m.colour,
                    m.max_length,
-                   m.enabled,
                    m.first_focus,
                    m.joins_undo};
   scene::WindowCounts &counts = (*PendingOf(m.window))->counts;
@@ -1094,9 +1128,8 @@ std::expected<void, std::string> SceneTrees::Handle(
   }
   const int width = m.seen == was.serial ? m.width : was.width;
   (*target)->item = *std::move(item);
-  (*target)->props = DividerProps{m.pane,    std::clamp(width, m.min, m.max),
-                                  m.min,     m.max,
-                                  m.enabled, was.serial};
+  (*target)->props = DividerProps{m.pane, std::clamp(width, m.min, m.max),
+                                  m.min, m.max, was.serial};
   return {};
 }
 
@@ -1117,8 +1150,7 @@ std::expected<void, std::string> SceneTrees::Handle(
   // An older `seen` keeps `on`: the app hasn't seen the flips since.
   const bool sets_on = m.seen == was.serial;
   (*target)->item = *std::move(item);
-  (*target)->props =
-      SwitchProps{sets_on ? m.on : was.on, m.enabled, was.serial};
+  (*target)->props = SwitchProps{sets_on ? m.on : was.on, was.serial};
   return {};
 }
 
@@ -1142,8 +1174,7 @@ std::expected<void, std::string> SceneTrees::Handle(
   const protocol::app::ChoiceState state =
       m.seen == was.serial ? m.state : was.state;
   return SetFlexNode(**target, m, [&](Container container, const Flex &flex) {
-    return ChoiceProps{
-        std::move(container), flex, m.shape, state, m.enabled, was.serial};
+    return ChoiceProps{std::move(container), flex, m.shape, state, was.serial};
   });
 }
 
@@ -1164,7 +1195,6 @@ std::expected<void, std::string> SceneTrees::Handle(
   area.container = std::move(common->container);
   area.font = m.font;
   area.colour = m.colour;
-  area.enabled = m.enabled;
   area.joins_undo = m.joins_undo;
   (*target)->item = std::move(common->item);
   (*target)->props = std::move(area);
@@ -1239,7 +1269,6 @@ std::expected<void, std::string> SceneTrees::Handle(
   // A grid is always clipped (Scene nodes).
   common->container.clip = true;
   grid.container = std::move(common->container);
-  grid.enabled = m.enabled;
   grid.bar = m.bar;
   // A smaller size drops the group's cells past it now, and the table's at
   // the commit.
@@ -1785,8 +1814,8 @@ const ChoiceProps *Changeable(const Tree &tree, NodeId id) {
       choice != nullptr &&
       choice->shape == protocol::app::ChoiceShape::kRadio &&
       choice->state == protocol::app::ChoiceState::kOn;
-  return choice == nullptr || !choice->enabled || is_on_radio ? nullptr
-                                                              : choice;
+  return choice == nullptr || !OwnEnabled(*found) || is_on_radio ? nullptr
+                                                                 : choice;
 }
 
 // The newest serial among a choice and its radio group's options.
@@ -1854,7 +1883,7 @@ std::optional<DividerChange> SceneTrees::Divide(WindowId window, NodeId node,
   Node *found = shown->second.tree.Mutable(node);
   const auto *divider =
       found == nullptr ? nullptr : std::get_if<DividerProps>(&found->props);
-  if (divider == nullptr || !divider->enabled) {
+  if (divider == nullptr || !OwnEnabled(*found)) {
     return std::nullopt;
   }
   const DividerChange change{divider->serial + 1,
@@ -1936,6 +1965,8 @@ struct PaintKey {
   std::uint8_t opacity = 0;
   std::optional<Container> container;
   bool enabled = false;
+  bool selection_focus = false;
+  bool focus_ring = true;
   bool on = false;
   bool hover_events = false;
   /// A choice's look and state.
@@ -1977,7 +2008,6 @@ void AddProps(Keys &keys, const BoxProps &p) {
 }
 void AddProps(Keys &keys, const ButtonProps &p) {
   AddFlexProps(keys, p.container, p.flex);
-  keys.paint.enabled = p.enabled;
   keys.paint.hover_events = p.hover_events;
 }
 void AddProps(Keys &keys, const ScrollProps &p) {
@@ -2003,7 +2033,6 @@ template <typename Props>
 void AddEditableProps(Keys &keys, const Props &p) {
   keys.layout.padding = p.container.padding;
   keys.paint.container = p.container;
-  keys.paint.enabled = p.enabled;
   keys.paint.colour = p.colour;
 }
 void AddProps(Keys &keys, const FieldProps &p) {
@@ -2014,27 +2043,21 @@ void AddProps(Keys &keys, const AreaProps &p) {
   AddEditableProps(keys, p);
   keys.text = {"", "", p.font, p.sets};
 }
-void AddProps(Keys &keys, const SwitchProps &p) {
-  keys.paint.enabled = p.enabled;
-  keys.paint.on = p.on;
-}
+void AddProps(Keys &keys, const SwitchProps &p) { keys.paint.on = p.on; }
 void AddProps(Keys &keys, const ChoiceProps &p) {
   AddFlexProps(keys, p.container, p.flex);
-  keys.paint.enabled = p.enabled;
   keys.paint.shape = p.shape;
   keys.paint.state = p.state;
 }
 void AddProps(Keys &keys, const DividerProps &p) {
   keys.layout.pane = p.pane;
   keys.layout.pane_width = p.width;
-  keys.paint.enabled = p.enabled;
 }
 void AddProps(Keys &keys, const GridProps &p) {
   keys.layout.padding = p.container.padding;
   keys.layout.rows = p.rows;
   keys.layout.columns = p.columns;
   keys.paint.container = p.container;
-  keys.paint.enabled = p.enabled;
   keys.text = {"", "", "", p.sets};
 }
 void AddProps(Keys &keys, const SurfaceProps &p) {
@@ -2052,7 +2075,15 @@ Keys KeysOf(const Node &node) {
   keys.layout.item.role.clear();
   keys.layout.item.label.clear();
   keys.layout.item.opacity = 0;
+  // Whether a node takes input and draws a ring changes how it looks, not
+  // where it goes.
+  keys.layout.item.enabled = true;
+  keys.layout.item.selection_focus = false;
+  keys.layout.item.focus_ring = true;
   keys.paint.opacity = node.item.opacity;
+  keys.paint.enabled = OwnEnabled(node);
+  keys.paint.selection_focus = node.item.selection_focus;
+  keys.paint.focus_ring = node.item.focus_ring;
   std::visit([&keys](const auto &props) { AddProps(keys, props); }, node.props);
   return keys;
 }

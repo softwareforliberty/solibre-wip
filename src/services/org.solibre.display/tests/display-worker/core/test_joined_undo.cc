@@ -124,7 +124,7 @@ class Rig {
   void Field(std::uint32_t node, int y, bool joins) {
     Expect(trees_.Apply(Added(node, app::NodeKind::kField)).has_value());
     auto field = Placed<app::SetField>(node, 10, y, 80, 20);
-    field.enabled = true;
+    field.item.enabled = true;
     field.max_length = 10;
     field.joins_undo = joins;
     Expect(trees_.Apply(field).has_value());

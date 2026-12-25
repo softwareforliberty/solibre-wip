@@ -327,7 +327,7 @@ class Rig {
                                      kWindowHeight - kGridTop);
     grid.rows = sp::kRows;
     grid.columns = sp::kColumns;
-    grid.enabled = true;
+    grid.item.enabled = true;
     grid.bar = kBar;
     Check(trees_.Apply(grid).has_value());
     scene_ = solibre::display::testing::ShownFocused(trees_, kWindow, now_,
@@ -388,7 +388,7 @@ class Rig {
     Check(trees_.Apply(Added(node, app::NodeKind::kField)).has_value());
     auto field = Placed<app::SetField>(node, 0, y, 100, 20);
     field.max_length = 1024;
-    field.enabled = true;
+    field.item.enabled = true;
     Check(trees_.Apply(field).has_value());
   }
 

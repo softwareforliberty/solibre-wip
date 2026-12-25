@@ -215,7 +215,7 @@ class ClientScene {
  public:
   ClientScene() : trees_(1), client_("Notes", 3) {
     // The worker's `hello` comes first, as it does.
-    static_cast<void>(client_.Handle(app::Hello{9, 9}));
+    static_cast<void>(client_.Handle(app::Hello{10, 10}));
     Feed(trees_, client_.Handle(app::Session{0}).send);
     Feed(trees_, client_
                      .Handle(app::Region{1, solibre::display::kButtonRegion,
@@ -369,7 +369,7 @@ void AddButton(SceneTrees &trees, std::uint32_t node, int x, int y,
   button.direction = app::Direction::kRow;
   button.justify = app::Justify::kCentre;
   button.align = app::Align::kCentre;
-  button.enabled = enabled;
+  button.item.enabled = enabled;
   Expect(trees.Apply(button).has_value());
   AddLabel(trees, node, label, "button.text");
 }
@@ -391,7 +391,7 @@ void AddField(SceneTrees &trees, std::uint32_t node, int x, int y,
   field.font = "font.body";
   field.colour = "text.body";
   field.max_length = 200;
-  field.enabled = enabled;
+  field.item.enabled = enabled;
   Expect(trees.Apply(field).has_value());
 }
 
@@ -460,7 +460,7 @@ void AddChoice(SceneTrees &trees, std::uint32_t node, std::uint32_t parent,
   choice.align = app::Align::kCentre;
   choice.shape = shape;
   choice.state = state;
-  choice.enabled = enabled;
+  choice.item.enabled = enabled;
   Expect(trees.Apply(choice).has_value());
   AddLabel(trees, node, label, enabled ? "text.body" : "text.secondary");
 }
@@ -571,7 +571,7 @@ void TestTheSplitViewCaseMatchesItsReference() {
   divider.width = 200;
   divider.min = 120;
   divider.max = 320;
-  divider.enabled = true;
+  divider.item.enabled = true;
   Expect(trees.Apply(divider).has_value());
   Expect(trees.Apply(Added(5, app::NodeKind::kBox, 2)).has_value());
   auto content = Placed<app::SetBox>(5, 0, 0, 100, 200);
@@ -628,7 +628,7 @@ void AddSwitchPanel(SceneTrees &trees, std::uint32_t first, int x) {
           Placed<app::SetSwitch>(node, x + 10 + static_cast<int>(column * 60),
                                  8 + static_cast<int>(row * 30), 40, 24);
       set.on = column == 1;
-      set.enabled = row != 4;
+      set.item.enabled = row != 4;
       Expect(trees.Apply(set).has_value());
     }
   }
@@ -772,7 +772,7 @@ void TestTheScrollBarCaseMatchesItsReference() {
 void ExpectDamageFramesMatch(Variant variant, double scale) {
   SceneTrees trees(scale);
   Client client("Notes", 3);
-  static_cast<void>(client.Handle(app::Hello{9, 9}));
+  static_cast<void>(client.Handle(app::Hello{10, 10}));
   Feed(trees, client.Handle(app::Session{0}).send);
   Drawing drawing(variant, scale);
   ResolvedFrame held_frame = drawing.Resolved(trees.Committed(1)->tree);
@@ -831,7 +831,7 @@ Image GridCase(double scale) {
   auto grid = Placed<app::SetGrid>(4, 8, 40, 384, 192);
   grid.rows = 100;
   grid.columns = 12;
-  grid.enabled = true;
+  grid.item.enabled = true;
   grid.bar = 2;
   Expect(trees.Apply(grid).has_value());
   (void)trees.Commit();

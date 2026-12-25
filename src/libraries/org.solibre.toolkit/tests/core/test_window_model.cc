@@ -173,7 +173,8 @@ void TestEachKindIsSetWithItsOwnMessage() {
   const Node scroll = Add(window.model.Root(), Kind::kScroll);
   const Node list = Add(window.model.Root(), Kind::kList);
   const Node region = Add(window.model.Root(), Kind::kRegion);
-  Expect(button->Edit([](Properties &p) { p.enabled = false; }).has_value());
+  Expect(
+      button->Edit([](Properties &p) { p.item.enabled = false; }).has_value());
   Expect(field
              ->Edit([](Properties &p) {
                p.text = "abc";
@@ -194,7 +195,7 @@ void TestEachKindIsSetWithItsOwnMessage() {
   Expect(CountOf<app::SetScroll>(out) == 1);
   Expect(CountOf<app::SetList>(out) == 1);
   Expect(CountOf<app::SetRegion>(out) == 1);
-  Expect(!As<app::SetButton>(out.at(1)).enabled);
+  Expect(!As<app::SetButton>(out.at(1)).item.enabled);
   const auto &set_field = As<app::SetField>(out.at(3));
   Expect(set_field.text == "abc" && set_field.placeholder == "hint");
   Expect(set_field.max_length == 10 && set_field.seen == 0);
@@ -212,7 +213,7 @@ void TestATextAreaIsAddedSetAndItsTextSentOnce() {
                p.container.fill = "text-area.fill";
                p.font = "font.mono";
                p.colour = "text.body";
-               p.enabled = false;
+               p.item.enabled = false;
              })
              .has_value());
   Expect(edit::SetAreaText(*area, "hello", memory).has_value());
@@ -224,7 +225,7 @@ void TestATextAreaIsAddedSetAndItsTextSentOnce() {
   const auto &set = As<app::SetTextArea>(out.at(1));
   Expect(set.node == area->Id() && set.item.role == "text-area");
   Expect(set.container.fill == "text-area.fill" && set.font == "font.mono");
-  Expect(set.colour == "text.body" && !set.enabled);
+  Expect(set.colour == "text.body" && !set.item.enabled);
   const auto &text = As<app::SetAreaTextOut>(out.at(2));
   Expect(text.node == area->Id() && text.seen == 0 && text.text.bytes == 5);
   Expect(out.at(2).pixels != nullptr);
@@ -1615,8 +1616,8 @@ void TestAFocusRequestIsDroppedForAFieldThatCannotTakeIt() {
   Expect(!focus.window.model.Dirty());
 
   focus.other->RequestFocus();
-  Expect(
-      focus.other->Edit([](Properties &p) { p.enabled = false; }).has_value());
+  Expect(focus.other->Edit([](Properties &p) { p.item.enabled = false; })
+             .has_value());
   const auto out = focus.window.Send();
   Expect(out.size() == 1 && Is<app::SetField>(out.at(0)));
 }

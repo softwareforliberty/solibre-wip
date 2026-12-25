@@ -301,7 +301,7 @@ Result SetDivider(NodeState &node, const DividerShape &shape) {
     record.divider_width = shape.width;
     record.divider_min = shape.least;
     record.divider_max = shape.most;
-    record.divider_enabled = shape.enabled;
+    record.item.enabled = shape.enabled;
   });
 }
 
@@ -347,7 +347,7 @@ Result SetOverflow(NodeState &node, Overflow overflow) {
 }
 
 Result SetEnabled(NodeState &node, bool enabled) {
-  return node.Edit([&](Properties &record) { record.enabled = enabled; });
+  return node.Edit([&](Properties &record) { record.item.enabled = enabled; });
 }
 
 namespace {

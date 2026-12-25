@@ -78,7 +78,7 @@ void TestAGridIsOneByOneWithItsDefaultLookAndRole() {
   const auto set = LastFor<app::SetGrid>(sheet.harness.Platform(), kGrid);
   Expect(set.item.role == "grid");
   Expect(set.rows == 1 && set.columns == 1);
-  Expect(set.enabled && set.bar == -1);
+  Expect(set.item.enabled && set.bar == -1);
   Expect(sheet.grid.Selected() == Cell{0, 0});
 }
 
@@ -478,7 +478,7 @@ void TestSetEnabledIsInTheRecord() {
 
   Expect(sheet.harness.Run() == 1);
 
-  Expect(!LastFor<app::SetGrid>(sheet.harness.Platform(), kGrid).enabled);
+  Expect(!LastFor<app::SetGrid>(sheet.harness.Platform(), kGrid).item.enabled);
 }
 
 void TestASecondGridInAWindowIsRefusedWithLimitAndNotPlaced() {

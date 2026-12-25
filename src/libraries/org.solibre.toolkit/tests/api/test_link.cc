@@ -50,7 +50,7 @@ void TestALinkIsAButtonInTheLinkRoleOverItsUnderlinedText() {
   Expect(harness.Run() == 1);
 
   const auto button = LastFor<app::SetButton>(harness.Platform(), kLink);
-  Expect(button.item.role == "link" && button.enabled);
+  Expect(button.item.role == "link" && button.item.enabled);
   Expect(button.container.fill.empty());
   const auto text = LastFor<app::SetText>(harness.Platform(), kText);
   Expect(text.text == "Website" && text.font == "font.body");
@@ -120,7 +120,7 @@ void TestADisabledLinkIsSecondaryAndTakesNoActivation() {
 
   Expect(harness.Run() == 1);
 
-  Expect(!LastFor<app::SetButton>(harness.Platform(), kLink).enabled);
+  Expect(!LastFor<app::SetButton>(harness.Platform(), kLink).item.enabled);
   Expect(LastFor<app::SetText>(harness.Platform(), kText).colour ==
          "text.secondary");
   Expect(LastFor<app::SetBox>(harness.Platform(), kLine).container.fill ==

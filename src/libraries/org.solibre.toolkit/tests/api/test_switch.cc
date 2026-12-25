@@ -62,7 +62,7 @@ void TestASwitchIsARowOfItsTextAndTheSwitchNode() {
   const auto track = LastFor<app::SetSwitch>(harness.Platform(), kTrack);
   Expect(track.item.role == "switch" && track.item.label == "Dark mode");
   Expect(track.item.width == 40 && track.item.height == 24);
-  Expect(!track.on && track.enabled && track.seen == 0);
+  Expect(!track.on && track.item.enabled && track.seen == 0);
   const auto adds = SentOf<app::NodeAdd>(harness.Platform());
   Expect(adds.size() == 3);
   Expect(adds.at(1).parent == kRow && adds.at(1).kind == app::NodeKind::kText);
@@ -82,7 +82,7 @@ void TestTheSettersSendTheValuesOfTheInterface() {
   Expect(harness.Run() == 1);
 
   const auto track = LastFor<app::SetSwitch>(harness.Platform(), kTrack);
-  Expect(track.on && !track.enabled);
+  Expect(track.on && !track.item.enabled);
   Expect(track.item.label == "Night");
   Expect(LastFor<app::SetText>(harness.Platform(), kText).text == "Night");
 }

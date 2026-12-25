@@ -114,7 +114,7 @@ class Rig {
                                          kAreaSize, kAreaSize);
     area.font = "font.body";
     area.colour = "text.body";
-    area.enabled = true;
+    area.item.enabled = true;
     Require(trees_.Apply(area).has_value());
     auto keeper = std::make_shared<const std::string>(text);
     app::SetAreaText set;

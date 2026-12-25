@@ -69,7 +69,8 @@ void TestACheckboxIsAChoiceNodeOfItsTextWithTheCheckboxRole() {
   const auto set = LastFor<app::SetChoice>(harness.Platform(), kBox);
   Expect(set.item.role == "checkbox" && set.item.label == "Tick me");
   Expect(set.shape == app::ChoiceShape::kBox);
-  Expect(set.state == app::ChoiceState::kOff && set.enabled && set.seen == 0);
+  Expect(set.state == app::ChoiceState::kOff && set.item.enabled &&
+         set.seen == 0);
   Expect(set.container.padding_left == "24");
   const auto adds = SentOf<app::NodeAdd>(harness.Platform());
   Expect(adds.size() == 2);
@@ -88,7 +89,7 @@ void TestTheSettersOfACheckboxSendTheValuesOfTheInterface() {
   Expect(harness.Run() == 1);
 
   const auto set = LastFor<app::SetChoice>(harness.Platform(), kBox);
-  Expect(set.state == app::ChoiceState::kMixed && !set.enabled);
+  Expect(set.state == app::ChoiceState::kMixed && !set.item.enabled);
   Expect(set.item.label == "Tick again");
   Expect(LastFor<app::SetText>(harness.Platform(), 2).text == "Tick again");
 }
@@ -245,8 +246,8 @@ void TestADisabledGroupDisablesEachOption() {
 
   Expect(harness.Run() == 1);
 
-  Expect(!LastFor<app::SetChoice>(harness.Platform(), kFirst).enabled);
-  Expect(!LastFor<app::SetChoice>(harness.Platform(), kSecond).enabled);
+  Expect(!LastFor<app::SetChoice>(harness.Platform(), kFirst).item.enabled);
+  Expect(!LastFor<app::SetChoice>(harness.Platform(), kSecond).item.enabled);
 }
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 }  // namespace

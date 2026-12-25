@@ -102,7 +102,7 @@ void TestADividerKeepsItsPaneWidthLimitsAndEnabledState() {
   const Properties &record = divider->Props();
   Expect(record.divider_pane == pane.get() && record.divider_width == kWidth);
   Expect(record.divider_min == kLeast && record.divider_max == kMost);
-  Expect(!record.divider_enabled);
+  Expect(!record.item.enabled);
 }
 
 void TestADividerRefusesAPaneThatIsNotASiblingBoxAndLimitsTheWrongWayRound() {

@@ -129,7 +129,7 @@ void TestTheColumnHoldsTheOffSwitchWhileTheVariantIsLight() {
   Expect(column.align == app::Align::kStretch);
   Expect(LastFor<app::SetText>(rig.Platform(), kText).text == "Dark mode");
   const auto track = LastFor<app::SetSwitch>(rig.Platform(), kTrack);
-  Expect(!track.on && track.enabled && track.item.label == "Dark mode");
+  Expect(!track.on && track.item.enabled && track.item.label == "Dark mode");
   Expect(SentOf<app::SetSwitch>(rig.Platform()).size() == 1);
   Expect(rig.said.empty());
 }

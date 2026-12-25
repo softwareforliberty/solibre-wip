@@ -238,8 +238,8 @@ void TestInterfaceVersionsAndSizes() {
   EXPECT(devices::kMaxSize == 512);
   EXPECT(processes::kMinVersion == 3 && processes::kMaxVersion == 3);
   EXPECT(processes::kMaxSize == 1024);
-  EXPECT(worker::kMinVersion == 8 && worker::kMaxVersion == 8);
-  EXPECT(app::kMinVersion == 9 && app::kMaxVersion == 9);
+  EXPECT(worker::kMinVersion == 9 && worker::kMaxVersion == 9);
+  EXPECT(app::kMinVersion == 10 && app::kMaxVersion == 10);
   EXPECT(app::kMaxSize == 16384);
 }
 
@@ -409,7 +409,7 @@ struct Worker {
   static constexpr const char *kName = "worker";
   using Hello = worker::Hello;
   static constexpr std::size_t kMaxSize = worker::kMaxSize;
-  static constexpr int kVersion = 8;
+  static constexpr int kVersion = 9;
   static auto DecodeFirst(Incoming &&incoming) {
     return worker::DecodeFromCore(std::move(incoming));
   }
@@ -765,6 +765,10 @@ app::Item SampleItem() {
   item.grow = 2;
   item.shrink = 0;
   item.align_self = app::AlignSelf::kEnd;
+  item.enabled = false;
+  item.selection_focus = true;
+  item.focus_ring = false;
+  item.overlay = app::Overlay::kBottomStart;
   return item;
 }
 
@@ -774,6 +778,8 @@ app::Container SampleContainer() {
   container.border = "border";
   container.border_width = 2;
   container.radius = "radius";
+  container.border_edges = 5;
+  container.radius_corners = 10;
   container.clip = true;
   container.padding_top = "4";
   container.padding_right = "space.small";
@@ -785,7 +791,7 @@ app::Container SampleContainer() {
 app::AboutValues SampleAbout() { return SampleAboutOf<app::AboutValues>(); }
 
 std::vector<app::MenuItem> SampleMenuItems() {
-  return {app::MenuItem{2147483647, "Open", true, "Super+O", true},
+  return {app::MenuItem{2147483647, "Open", true, "Super+O", true, true},
           app::MenuItem{0, "", false, ""}};
 }
 
@@ -793,7 +799,7 @@ struct App {
   static constexpr const char *kName = "app";
   using Hello = app::Hello;
   static constexpr std::size_t kMaxSize = app::kMaxSize;
-  static constexpr int kVersion = 9;
+  static constexpr int kVersion = 10;
   static auto DecodeFirst(Incoming &&incoming) {
     return app::DecodeFromApp(std::move(incoming));
   }
@@ -826,7 +832,7 @@ struct App {
     all.push_back(
         Make(0, app::SetText{2, 1, SampleItem(), "Hello", "font.body", "colour",
                              app::TextAlign::kEnd, app::TextWrap::kWords, 3,
-                             app::Overflow::kEllipsis}));
+                             app::Overflow::kEllipsis, 9}));
     all.push_back(
         Make(0, app::SetSurfaceOut{
                     2, 2, SampleItem(), {fds->Next(), 256}, 8, 8, 32, true}));
@@ -867,16 +873,16 @@ struct App {
         app::Environment{256, 1920, 1080, false,
                          "/bundles/org.solibre.system-settings", false, true}));
     all.push_back(Make(0, app::NodeAdd{2, 9, 0, app::NodeKind::kSwitch, 0, 0}));
-    all.push_back(Make(0, app::SetSwitch{2, 9, SampleItem(), true, true, 4}));
-    all.push_back(Make(0, app::SetSwitch{2, 9, SampleItem(), false, false, 0}));
+    all.push_back(Make(0, app::SetSwitch{2, 9, SampleItem(), true, 4}));
+    all.push_back(Make(0, app::SetSwitch{2, 9, SampleItem(), false, 0}));
     all.push_back(Make(1, app::Flipped{2, 9, 5, true}));
     all.push_back(Make(0, app::SetVariant{app::ThemeVariant::kDark}));
     all.push_back(Make(1, app::Variant{app::ThemeVariant::kLight}));
     all.push_back(Make(0, app::NodeAdd{2, 10, 0, app::NodeKind::kGrid, 0, 0}));
-    all.push_back(Make(0, app::SetGrid{2, 10, SampleItem(), SampleContainer(),
-                                       1000, 26, true, 11}));
-    all.push_back(Make(0, app::SetGrid{2, 10, SampleItem(), SampleContainer(),
-                                       1, 1, false, -1}));
+    all.push_back(Make(
+        0, app::SetGrid{2, 10, SampleItem(), SampleContainer(), 1000, 26, 11}));
+    all.push_back(Make(
+        0, app::SetGrid{2, 10, SampleItem(), SampleContainer(), 1, 1, -1}));
     // A `number` cell whose text is not a number is a seed: the decoder takes
     // it, and the worker refuses the group (spreadsheet R33).
     all.push_back(
@@ -897,16 +903,16 @@ struct App {
     all.push_back(
         Make(0, app::SetButton{2, 4, SampleItem(), SampleContainer(),
                                app::Direction::kColumn, app::Justify::kEnd,
-                               app::Align::kCentre, "gap", false, true}));
+                               app::Align::kCentre, "gap", true}));
     all.push_back(
         Make(0, app::SetScroll{2, 5, SampleItem(), SampleContainer()}));
     all.push_back(Make(
         0, app::SetList{2, 6, SampleItem(), SampleContainer(), 1000000, 1024}));
-    all.push_back(Make(
-        0, app::SetField{2, 7, SampleItem(), SampleContainer(), "text", "hint",
-                         "font.body", "colour", 1024, true, 9, true}));
+    all.push_back(
+        Make(0, app::SetField{2, 7, SampleItem(), SampleContainer(), "text",
+                              "hint", "font.body", "colour", 1024, 9, true}));
     all.push_back(Make(0, app::SetField{2, 7, SampleItem(), SampleContainer(),
-                                        "", "", "", "", 1, false, 0, false}));
+                                        "", "", "", "", 1, 0, false}));
     all.push_back(Make(0, app::FocusField{2, 7}));
     all.push_back(Make(0, app::ClearFocus{2}));
     all.push_back(Make(0, app::ScrollToRow{2, 6, 999999}));
@@ -972,10 +978,10 @@ struct App {
                             app::Align::kStretch, "gap", true}));
     all.push_back(Make(
         0, app::SetField{2, 7, SampleItem(), SampleContainer(), "text", "hint",
-                         "font.body", "colour", 1024, true, 9, true, false}));
+                         "font.body", "colour", 1024, 9, true, false}));
     all.push_back(
         Make(0, app::SetTextArea{2, 8, SampleItem(), SampleContainer(),
-                                 "font.mono", "colour", true, false}));
+                                 "font.mono", "colour", false}));
     all.push_back(Make(1, app::Environment{256, 1920, 1080, false,
                                            "/bundles/org.solibre.files", false,
                                            false, SampleAbout()}));
@@ -1002,15 +1008,17 @@ struct App {
         0, app::SetChoice{2, 11, SampleItem(), SampleContainer(),
                           app::Direction::kRow, app::Justify::kStart,
                           app::Align::kCentre, "gap", app::ChoiceShape::kRadio,
-                          app::ChoiceState::kMixed, true, 4}));
+                          app::ChoiceState::kMixed, 4}));
     all.push_back(Make(1, app::Chosen{2, 11, 5, app::ChoiceState::kOn}));
-    all.push_back(Make(
-        0, app::SetDivider{2, 12, SampleItem(), 7, 200, 160, 320, true, 3}));
+    all.push_back(
+        Make(0, app::SetDivider{2, 12, SampleItem(), 7, 200, 160, 320, 3}));
     all.push_back(Make(1, app::Divided{2, 12, 6, 4096}));
     all.push_back(Make(0, app::SetTooltip{2, 4, "Hover me", -1}));
     all.push_back(Make(0, app::SetTooltip{2, 4, "", 2147483647}));
     all.push_back(Make(0, app::ScrollTo{2, 5, 9}));
     all.push_back(Make(1, app::BoxSized{2, 5, 65536, 0}));
+    all.push_back(Make(1, app::AreaCaret{2, 8, 3, 9, 4, 12}));
+    all.push_back(Make(1, app::AreaCaret{2, 8, 1, 1, 0, 1}));
     all.push_back(
         Make(0, app::SetBox{2, 0, SampleItem(), SampleContainer(),
                             app::Direction::kRow, app::Justify::kSpaceBetween,
@@ -1046,12 +1054,11 @@ void TestAppEnvironmentLimits() {
 // Covers: system-settings R4, R12, R13: a switch's and the variant's messages
 // take every node, window and serial the interfaces allow, and none outside.
 void TestSwitchAndVariantLimits() {
-  EXPECT(Allowed<App>(app::SetSwitch{1, 0, SampleItem(), true, true, 0}));
+  EXPECT(Allowed<App>(app::SetSwitch{1, 0, SampleItem(), true, 0}));
   EXPECT(Allowed<App>(app::SetSwitch{2147483647, 2147483647, SampleItem(),
-                                     false, false, 0xFFFFFFFFU}));
-  EXPECT(!Allowed<App>(app::SetSwitch{0, 0, SampleItem(), true, true, 0}));
-  EXPECT(!Allowed<App>(
-      app::SetSwitch{1, 2147483648U, SampleItem(), true, true, 0}));
+                                     false, 0xFFFFFFFFU}));
+  EXPECT(!Allowed<App>(app::SetSwitch{0, 0, SampleItem(), true, 0}));
+  EXPECT(!Allowed<App>(app::SetSwitch{1, 2147483648U, SampleItem(), true, 0}));
   EXPECT(Allowed<App>(app::Flipped{1, 0, 0xFFFFFFFFU, true}));
   EXPECT(!Allowed<App>(app::Flipped{0, 0, 1, true}));
   EXPECT(Allowed<App>(app::SetVariant{app::ThemeVariant::kDark}));
@@ -1085,7 +1092,7 @@ void TestGridLimits() {
   const auto set = [](std::uint32_t rows, std::uint32_t columns,
                       std::int32_t bar) {
     return app::SetGrid{1,    0,       SampleItem(), SampleContainer(),
-                        rows, columns, true,         bar};
+                        rows, columns, bar};
   };
   EXPECT(Allowed<App>(set(1, 1, -1)));
   EXPECT(Allowed<App>(set(1000000, 1024, 2147483647)));
@@ -1095,7 +1102,7 @@ void TestGridLimits() {
   EXPECT(!Allowed<App>(set(1, 1025, -1)));
   EXPECT(!Allowed<App>(set(1, 1, -2)));
   EXPECT(!Allowed<App>(
-      app::SetGrid{0, 0, SampleItem(), SampleContainer(), 1, 1, true, -1}));
+      app::SetGrid{0, 0, SampleItem(), SampleContainer(), 1, 1, -1}));
   const app::GridCell last{999999, 1023, app::CellKind::kEnd, 256};
   EXPECT(Allowed<App>(app::SetCells{1, 0, {last}, Text(8192)}));
   EXPECT(!Allowed<App>(app::SetCells{1, 0, {last}, Text(8193)}));
@@ -1440,6 +1447,11 @@ void TestAppItemLimits() {
   EXPECT(app::Item{}.width == -1 && app::Item{}.height == -1);
   EXPECT(app::Item{}.max_width == -1 && app::Item{}.max_height == -1);
   EXPECT(app::Item{}.shrink == 1 && app::Item{}.opacity == 255);
+  // The own enabled setting and the ring setting are on until said otherwise,
+  // and no node starts as a selection-focus or an overlay (R1, R24, R27, R55).
+  EXPECT(app::Item{}.enabled && app::Item{}.focus_ring);
+  EXPECT(!app::Item{}.selection_focus);
+  EXPECT(app::Item{}.overlay == app::Overlay::kNone);
   const auto without = [&](auto change) {
     app::Item broken;
     change(broken);
@@ -1488,6 +1500,32 @@ void TestAppBoxLimits() {
   box = ValidBox();
   box.item.role = Text(33);
   EXPECT(!Allowed<App>(box));
+  // A bit for each edge and each corner, all four until set (R53).
+  EXPECT(app::Container{}.border_edges == 15);
+  EXPECT(app::Container{}.radius_corners == 15);
+  box = ValidBox();
+  box.container.border_edges = 0;
+  box.container.radius_corners = 15;
+  EXPECT(Allowed<App>(box));
+  box.container.border_edges = 16;
+  EXPECT(!Allowed<App>(box));
+  box.container.border_edges = 15;
+  box.container.radius_corners = 16;
+  EXPECT(!Allowed<App>(box));
+}
+
+// Covers: toolkit-polish R15: a text names no control, or one.
+void TestAppLabelForLimits() {
+  const auto text = [](std::int32_t label_for) {
+    const app::SetText set{1,  1,  app::Item{}, "", "",       "",
+                           {}, {}, 0,           {}, label_for};
+    return Allowed<App>(set);
+  };
+  EXPECT(app::SetText{}.label_for == -1);
+  EXPECT(text(-1));
+  EXPECT(text(0));
+  EXPECT(text(2147483647));
+  EXPECT(!text(-2));
 }
 
 void TestAppKindLimits() {
@@ -1526,8 +1564,8 @@ void TestAppKindLimits() {
   list.rows = 1000001;
   EXPECT(!Allowed<App>(list));
 
-  app::SetField field{1,    1, app::Item{}, app::Container{}, "", "", "", "", 1,
-                      true, 0, true};
+  app::SetField field{1, 1, app::Item{}, app::Container{}, "", "", "", "",
+                      1, 0, true};
   EXPECT(Allowed<App>(field));
   field.max_length = 1024;
   field.text = Text(1024);
@@ -1595,6 +1633,17 @@ void TestAppWorkerMessageLimits() {
   EXPECT(!Allowed<App>(app::Resized{1, 63, 64}));
   EXPECT(!Allowed<App>(app::Resized{1, 64, 4097}));
   EXPECT(Allowed<App>(app::Ping{0}));
+  // Covers: toolkit-polish R44: a caret is a line and column from 1.
+  constexpr std::uint64_t kLargest = 9223372036854775807ULL;
+  EXPECT(Allowed<App>(app::AreaCaret{1, 0, 1, 1, 0, 1}));
+  EXPECT(Allowed<App>(
+      app::AreaCaret{1, 0, kLargest, kLargest, kLargest, kLargest}));
+  EXPECT(!Allowed<App>(app::AreaCaret{0, 0, 1, 1, 0, 1}));
+  EXPECT(!Allowed<App>(app::AreaCaret{1, 0, 0, 1, 0, 1}));
+  EXPECT(!Allowed<App>(app::AreaCaret{1, 0, 1, 0, 0, 1}));
+  EXPECT(!Allowed<App>(app::AreaCaret{1, 0, 1, 1, 0, 0}));
+  EXPECT(!Allowed<App>(app::AreaCaret{1, 0, kLargest + 1, 1, 0, 1}));
+  EXPECT(!Allowed<App>(app::AreaCaret{1, 0, 1, 1, kLargest + 1, 1}));
 }
 
 app::SetSurfaceOut ValidSurface(Descriptors *fds) {
@@ -1784,7 +1833,7 @@ void CheckAgreement() {
   const auto after = static_cast<std::uint16_t>(version + 2);
   const auto before = static_cast<std::uint16_t>(version - 1);
   EXPECT(T::Agree(typename T::Hello{version, version}) == version);
-  EXPECT(T::Agree(typename T::Hello{0, 9}) == version);
+  EXPECT(T::Agree(typename T::Hello{0, version}) == version);
   EXPECT(!T::Agree(typename T::Hello{next, after}).has_value());
   EXPECT(!T::Agree(typename T::Hello{0, before}).has_value());
 }
@@ -1856,6 +1905,7 @@ int main() {
   TestAppNodeAddLimits();
   TestAppItemLimits();
   TestAppBoxLimits();
+  TestAppLabelForLimits();
   TestAppKindLimits();
   TestAppMotionLimits();
   TestAppWorkerMessageLimits();

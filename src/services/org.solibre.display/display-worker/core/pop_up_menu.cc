@@ -66,12 +66,12 @@ class Builder {
     app::SetButton set;
     set.window = window_;
     set.node = node;
+    item.enabled = enabled;
     set.item = std::move(item);
     set.container = std::move(container);
     set.direction = app::Direction::kRow;
     set.justify = app::Justify::kCentre;
     set.align = app::Align::kCentre;
-    set.enabled = enabled;
     out_.emplace_back(std::move(set));
   }
 

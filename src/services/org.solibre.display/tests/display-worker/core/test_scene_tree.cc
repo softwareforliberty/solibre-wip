@@ -34,6 +34,8 @@ namespace {
 using solibre::display::AppRole;
 using solibre::display::AreaAnswer;
 using solibre::display::AreaProps;
+using solibre::display::BoxCorners;
+using solibre::display::BoxEdges;
 using solibre::display::BoxProps;
 using solibre::display::ChangedWindow;
 using solibre::display::CommitResult;
@@ -1543,6 +1545,80 @@ void TestAnEditSurvivesACommitOfAnOtherChange() {
   Expect(trees.ApplyEdit(2, 5, "x") == std::nullopt);
 }
 
+// ----- Own enabled setting and the box flags (toolkit-polish).
+
+// A window with one box, node 5, committed.
+SceneTrees WithABoxFive() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0)));
+  Expect(Takes(trees, Box(1, 5, 0, 0, 10, 10)));
+  (void)trees.Commit();
+  return trees;
+}
+
+// Covers: toolkit-polish R1: a node is enabled until its own setting says
+// otherwise, and the setting is one the wire carries on the item.
+void TestANodeIsEnabledUntilItsOwnSettingSaysOtherwise() {
+  SceneTrees trees = WithABoxFive();
+  Expect(OwnEnabled(Shown(trees, 1, 5)));
+  app::SetBox off = Box(1, 5, 0, 0, 10, 10);
+  off.item.enabled = false;
+  Expect(Takes(trees, off));
+  (void)trees.Commit();
+  Expect(!OwnEnabled(Shown(trees, 1, 5)));
+}
+
+// Covers: toolkit-polish R2: a node is enabled in its window when it and
+// every ancestor are, however deep the disabled one is.
+void TestANodeIsEnabledInItsWindowOnlyWhenEveryAncestorIs() {
+  SceneTrees trees = Shown();
+  for (const std::uint32_t node : {5U, 6U, 7U}) {
+    Expect(Takes(trees, Add(1, node, node == 5U ? 0 : node - 1)));
+  }
+  app::SetBox middle = Box(1, 6, 0, 0, 10, 10);
+  middle.item.enabled = false;
+  Expect(Takes(trees, middle));
+  (void)trees.Commit();
+  const auto &tree = trees.Committed(1)->tree;
+  Expect(IsEnabledIn(tree, 5));
+  Expect(!IsEnabledIn(tree, 6));
+  Expect(!IsEnabledIn(tree, 7));
+  Expect(OwnEnabled(Shown(trees, 1, 7)));
+  Expect(!IsEnabledIn(tree, 99));
+}
+
+// Covers: toolkit-polish R53: a container's corners and edges are bits of
+// the wire, all four until set, each its own.
+void TestAContainersCornersAndEdgesDecodeFromTheirBits() {
+  SceneTrees trees = WithABoxFive();
+  const auto all = PropsOf<BoxProps>(trees, 1, 5);
+  Expect(all.container.radius_corners == BoxCorners{});
+  Expect(all.container.border_edges == BoxEdges{});
+  app::SetBox set = Box(1, 5, 0, 0, 10, 10);
+  set.container.radius_corners = 0b1010;
+  set.container.border_edges = 0b0101;
+  Expect(Takes(trees, set));
+  (void)trees.Commit();
+  const auto some = PropsOf<BoxProps>(trees, 1, 5);
+  Expect(some.container.radius_corners == BoxCorners(false, true, false, true));
+  Expect(some.container.border_edges == BoxEdges(true, false, true, false));
+}
+
+// Covers: toolkit-polish R15: a text keeps the node of the control it
+// labels, or none.
+void TestATextKeepsTheControlItLabels() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kText)));
+  Expect(Takes(trees, Text(1, 5, "Name")));
+  (void)trees.Commit();
+  Expect(PropsOf<TextProps>(trees, 1, 5).label_for == -1);
+  app::SetText labelled = Text(1, 5, "Name");
+  labelled.label_for = 9;
+  Expect(Takes(trees, labelled));
+  (void)trees.Commit();
+  Expect(PropsOf<TextProps>(trees, 1, 5).label_for == 9);
+}
+
 // ----- Switches (system-settings R13).
 
 app::SetSwitch Switch(std::uint32_t node, bool on, std::uint32_t seen,
@@ -1551,7 +1627,7 @@ app::SetSwitch Switch(std::uint32_t node, bool on, std::uint32_t seen,
   message.window = 1;
   message.node = node;
   message.on = on;
-  message.enabled = enabled;
+  message.item.enabled = enabled;
   message.seen = seen;
   return message;
 }
@@ -1573,7 +1649,7 @@ void TestASwitchKeepsItsOnAndEnabledFromTheCommit() {
   Expect(!PropsOf<SwitchProps>(trees, 1, 5).on);
   (void)trees.Commit();
   const auto props = PropsOf<SwitchProps>(trees, 1, 5);
-  Expect(props.on && props.enabled && props.serial == 0);
+  Expect(props.on && OwnEnabled(Shown(trees, 1, 5)) && props.serial == 0);
   Expect(Shown(trees, 1, 5).kind == NodeKind::kSwitch);
 }
 
@@ -1607,7 +1683,7 @@ void TestAFlipsSerialDecidesWhetherASetSwitchSetsOn() {
   Expect(Takes(trees, Switch(5, true, 1, false)));
   (void)trees.Commit();
   auto props = PropsOf<SwitchProps>(trees, 1, 5);
-  Expect(!props.on && !props.enabled && props.serial == 2);
+  Expect(!props.on && !OwnEnabled(Shown(trees, 1, 5)) && props.serial == 2);
   Expect(Says(trees, Switch(5, true, 3)) ==
          "seen is newer than the switch's latest flip");
   Expect(Takes(trees, Switch(5, true, 2)));
@@ -1651,7 +1727,7 @@ void TestAFlipIsInThePendingCopyToo() {
   const CommitResult result = trees.Commit();
   Expect(PropsOf<SwitchProps>(trees, 1, 5).on);
   Expect(NodeOf(result, 1, 5) != nullptr);
-  Expect(!PropsOf<SwitchProps>(trees, 1, 5).enabled);
+  Expect(!OwnEnabled(Shown(trees, 1, 5)));
   Expect(trees.Commit().changed.empty());
   Expect(PropsOf<SwitchProps>(trees, 1, 5).on);
 }
@@ -1699,7 +1775,7 @@ app::SetChoice Choice(std::uint32_t node, ChoiceShape shape, ChoiceState state,
   message.node = node;
   message.shape = shape;
   message.state = state;
-  message.enabled = enabled;
+  message.item.enabled = enabled;
   message.seen = seen;
   return message;
 }
@@ -1715,7 +1791,7 @@ void TestAChoiceKeepsItsShapeStateAndEnabledFromTheCommit() {
   const auto props = PropsOf<ChoiceProps>(trees, 1, 5);
   Expect(props.shape == ChoiceShape::kRadio);
   Expect(props.state == ChoiceState::kOn);
-  Expect(props.enabled);
+  Expect(OwnEnabled(Shown(trees, 1, 5)));
   Expect(Shown(trees, 1, 5).kind == NodeKind::kChoice);
 }
 
@@ -1761,7 +1837,7 @@ void TestAChoiceChangeIsInThePendingCopyToo() {
   Expect(trees.Choose(1, 5) == (ChoiceChange{1, ChoiceState::kOn}));
   const CommitResult result = trees.Commit();
   Expect(PropsOf<ChoiceProps>(trees, 1, 5).state == ChoiceState::kOn);
-  Expect(!PropsOf<ChoiceProps>(trees, 1, 5).enabled);
+  Expect(!OwnEnabled(Shown(trees, 1, 5)));
   Expect(NodeOf(result, 1, 5) != nullptr);
 }
 
@@ -1853,7 +1929,7 @@ app::SetDivider Divider(std::uint32_t node, std::uint32_t pane, int width = 200,
   message.width = width;
   message.min = minimum;
   message.max = maximum;
-  message.enabled = enabled;
+  message.item.enabled = enabled;
   message.seen = seen;
   return message;
 }
@@ -1879,7 +1955,7 @@ void TestADividerKeepsItsPropertiesFromTheCommit() {
   Expect(props.pane == 5U);
   Expect(props.width == 200);
   Expect(props.min == 160 && props.max == 320);
-  Expect(props.enabled);
+  Expect(OwnEnabled(Shown(trees, 1, 6)));
   Expect(props.serial == 0U);
   Expect(Shown(trees, 1, 6).kind == NodeKind::kDivider);
 }
@@ -1911,7 +1987,7 @@ void TestDivideSetsTheWidthInBothCopiesWithTheNextSerial() {
   const CommitResult result = trees.Commit();
   Expect(PropsOf<DividerProps>(trees, 1, 6).width == 180);
   Expect(PropsOf<DividerProps>(trees, 1, 6).serial == 2U);
-  Expect(!PropsOf<DividerProps>(trees, 1, 6).enabled);
+  Expect(!OwnEnabled(Shown(trees, 1, 6)));
   Expect(NodeOf(result, 1, 6) != nullptr);
 }
 
@@ -1990,7 +2066,7 @@ app::SetTextArea Area(std::uint32_t node, std::string font = "mono",
   message.node = node;
   message.font = std::move(font);
   message.colour = "text";
-  message.enabled = enabled;
+  message.item.enabled = enabled;
   message.container.fill = "field";
   message.container.padding_left = "4";
   message.item.width = 200;
@@ -2008,7 +2084,7 @@ void TestATextAreaKeepsItsPropertiesAndAnEmptyTextFromTheCommit() {
   const auto area = PropsOf<AreaProps>(trees, 1, 5);
   Expect(area.font == "mono");
   Expect(area.colour == "text");
-  Expect(area.enabled);
+  Expect(OwnEnabled(Shown(trees, 1, 5)));
   Expect(area.serial == 0U);
   Expect(area.container.fill == "field");
   Expect(Shown(trees, 1, 5).item.width == 200);
@@ -2665,7 +2741,6 @@ app::SetGrid GridOf(std::uint32_t node, std::uint32_t rows,
   message.node = node;
   message.rows = rows;
   message.columns = columns;
-  message.enabled = true;
   message.bar = bar;
   return message;
 }
@@ -2740,7 +2815,7 @@ void TestSetGridKeepsItsSizeBarAndClipsAlways() {
   SceneTrees trees = WithAGrid();
   const GridProps &grid = GridPropsOf(trees);
   Expect(grid.rows == 10 && grid.columns == 5);
-  Expect(grid.bar == 4 && grid.enabled);
+  Expect(grid.bar == 4 && OwnEnabled(Shown(trees, 1, 5)));
   Expect(grid.container.clip);
   Expect(grid.cells != nullptr && grid.group != nullptr);
   Expect(Says(trees, GridOf(5, 10, 5, 0)) == "node 0 is not a field");
@@ -3140,6 +3215,10 @@ int main() {
   TestAFlipsSerialDecidesWhetherASetSwitchSetsOn();
   TestASwitchWithNoFlipTakesASeenOfZeroAndNoOther();
   TestAFlipTakesTheNextSerialAndSurvivesACommit();
+  TestANodeIsEnabledUntilItsOwnSettingSaysOtherwise();
+  TestANodeIsEnabledInItsWindowOnlyWhenEveryAncestorIs();
+  TestAContainersCornersAndEdgesDecodeFromTheirBits();
+  TestATextKeepsTheControlItLabels();
   TestAFlipIsInThePendingCopyToo();
   TestAChangedSwitchIsReportedAsPaintAlone();
   TestASwitchTakesTheCommonRules();

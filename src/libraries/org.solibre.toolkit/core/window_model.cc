@@ -125,7 +125,6 @@ app::SetTextArea TextAreaOf(std::uint32_t window, const NodeState &node,
   set.container = p.container;
   set.font = p.font;
   set.colour = p.colour;
-  set.enabled = p.enabled;
   set.joins_undo = stacked && p.joins_undo;
   return set;
 }
@@ -161,7 +160,6 @@ app::SetGrid GridOf(std::uint32_t window, const NodeState &node) {
   set.container = p.container;
   set.rows = p.rows;
   set.columns = p.columns;
-  set.enabled = p.enabled;
   const NodeState *bar = node.Bar();
   set.bar = bar != nullptr && bar->Window() == node.Window() && bar->Id() != 0
                 ? static_cast<std::int32_t>(bar->Id())
@@ -209,7 +207,6 @@ app::SetField FieldOf(std::uint32_t window, const NodeState &node,
   set.font = p.font;
   set.colour = p.colour;
   set.max_length = p.max_length;
-  set.enabled = p.enabled;
   set.seen = p.seen;
   set.first_focus = p.first_focus;
   set.joins_undo = stacked && p.joins_undo;
@@ -724,7 +721,6 @@ void DescribeInput(std::uint32_t window, const NodeState &node, bool stacked,
       TakeFlex(set, p);
       set.shape = p.choice_shape;
       set.state = p.choice_state;
-      set.enabled = p.enabled;
       set.seen = p.seen;
       out.push_back({std::move(set), nullptr});
       break;
@@ -735,7 +731,6 @@ void DescribeInput(std::uint32_t window, const NodeState &node, bool stacked,
       set.width = p.divider_width;
       set.min = p.divider_min;
       set.max = p.divider_max;
-      set.enabled = p.divider_enabled;
       set.seen = p.seen;
       out.push_back({std::move(set), nullptr});
       break;
@@ -743,7 +738,6 @@ void DescribeInput(std::uint32_t window, const NodeState &node, bool stacked,
     case scene::Kind::kSwitch: {
       auto set = SetOf<app::SetSwitch>(window, node);
       set.on = p.on;
-      set.enabled = p.enabled;
       set.seen = p.seen;
       out.push_back({std::move(set), nullptr});
       break;
@@ -805,7 +799,6 @@ void WindowModel::DescribeKind(const NodeState &node,
     case scene::Kind::kButton: {
       auto set = SetOf<app::SetButton>(id_, node);
       TakeFlex(set, p);
-      set.enabled = p.enabled;
       set.hover_events = p.hover_events;
       out.push_back({std::move(set), nullptr});
       break;
@@ -1054,7 +1047,7 @@ void WindowModel::EmitRequests(std::vector<Outbound> &out) {
     const NodeState *field = *focus_ ? Find(**focus_) : nullptr;
     if (!*focus_) {
       out.push_back({app::ClearFocus{id_}, nullptr});
-    } else if (field != nullptr && field->Props().enabled) {
+    } else if (field != nullptr && field->OwnEnabled()) {
       out.push_back({app::FocusField{id_, field->Id()}, nullptr});
     }
   }

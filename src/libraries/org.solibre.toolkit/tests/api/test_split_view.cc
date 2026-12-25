@@ -84,7 +84,7 @@ void TestTheDividerNamesThePaneThatHoldsTheSidebarAtItsDefaultWidth() {
 
   const auto divider = TheDivider(harness);
   Expect(divider.width == 200 && divider.min == 160 && divider.max == 320);
-  Expect(divider.enabled && divider.seen == 0);
+  Expect(divider.item.enabled && divider.seen == 0);
   Expect(divider.pane != 0 && divider.pane == ParentOfLabel(harness, "Side"));
   Expect(divider.pane != ParentOfLabel(harness, "Main"));
   Expect(split.SidebarWidth() == 200);
@@ -165,7 +165,7 @@ void TestACollapsedPaneTakesNoWidthAndItsDividerCannotBeDragged() {
 
   const auto divider = TheDivider(harness);
   Expect(divider.width == 0 && divider.min == 0 && divider.max == 0);
-  Expect(!divider.enabled && divider.item.width == 0);
+  Expect(!divider.item.enabled && divider.item.width == 0);
   const auto pane = LastFor<app::SetBox>(harness.Platform(), divider.pane);
   Expect(pane.hidden && pane.item.width == 0);
   Expect(split.SidebarWidth() == 200);
@@ -182,7 +182,7 @@ void TestExpandingThePaneRestoresItsLastWidth() {
 
   const auto divider = TheDivider(harness);
   Expect(divider.width == 250 && divider.min == 160 && divider.max == 320);
-  Expect(divider.enabled && divider.item.width == 1);
+  Expect(divider.item.enabled && divider.item.width == 1);
   const auto pane = LastFor<app::SetBox>(harness.Platform(), divider.pane);
   Expect(!pane.hidden && pane.item.width == 250);
 }
@@ -230,7 +230,7 @@ void TestADividerThatIsNotEnabledIsFixedAtTheWidth() {
   Expect(harness.Run() == 1);
 
   const auto divider = TheDivider(harness);
-  Expect(!divider.enabled && divider.width == 200);
+  Expect(!divider.item.enabled && divider.width == 200);
   Expect(divider.min == 200 && divider.max == 200 && divider.item.width == 1);
 }
 
@@ -362,7 +362,7 @@ void TestTheAccessCollapsesAndExpandsAnAttachedPane() {
 
   SplitViewAccess::Collapse(split, true);
   Expect(harness.Run() == 1);
-  Expect(TheDivider(harness).width == 0 && !TheDivider(harness).enabled);
+  Expect(TheDivider(harness).width == 0 && !TheDivider(harness).item.enabled);
 
   Harness again;
   auto &expanded = WithASidebar(again);
@@ -370,7 +370,7 @@ void TestTheAccessCollapsesAndExpandsAnAttachedPane() {
   SplitViewAccess::Collapse(expanded, true);
   SplitViewAccess::Collapse(expanded, false);
   Expect(again.Run() == 1);
-  Expect(TheDivider(again).width == 200 && TheDivider(again).enabled);
+  Expect(TheDivider(again).width == 200 && TheDivider(again).item.enabled);
 }
 
 // Covers: R9, R17: a pane held at a width shows that width, with the divider
@@ -384,7 +384,7 @@ void TestAFixedPaneIsShownAtItsWidthWithTheDividerHeldAndTheFullWidthStays() {
 
   const auto divider = TheDivider(harness);
   Expect(divider.width == 48 && divider.min == 48 && divider.max == 48);
-  Expect(!divider.enabled && divider.item.width == 1);
+  Expect(!divider.item.enabled && divider.item.width == 1);
   Expect(LastFor<app::SetBox>(harness.Platform(), divider.pane).item.width ==
          48);
   Expect(split.SidebarWidth() == 200);
@@ -394,7 +394,7 @@ void TestAFixedPaneIsShownAtItsWidthWithTheDividerHeldAndTheFullWidthStays() {
   SplitViewAccess::FixPaneWidth(released, 48);
   SplitViewAccess::FixPaneWidth(released, std::nullopt);
   Expect(freed.Run() == 1);
-  Expect(TheDivider(freed).width == 200 && TheDivider(freed).enabled);
+  Expect(TheDivider(freed).width == 200 && TheDivider(freed).item.enabled);
 }
 
 // Covers: R19: the strip above the content is shown or hidden apart from what

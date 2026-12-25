@@ -57,7 +57,7 @@ void Handshake(Worker &worker, bool first, std::uint32_t scale = 256,
                worker::ThemeVariant variant = worker::ThemeVariant::kLight,
                const worker::AboutValues &about = {}) {
   if (hello) {
-    Expect(worker.OnCore(worker::Hello{8, 8}).has_value());
+    Expect(worker.OnCore(worker::Hello{9, 9}).has_value());
   }
   if (first) {
     Expect(worker
@@ -84,7 +84,7 @@ void Handshake(Worker &worker, bool first, std::uint32_t scale = 256,
 
 // The app's side: it answers `session 3`, then makes window 1, 100 by 80.
 void Join(Worker &worker, std::uint32_t session = 3) {
-  Expect(worker.OnApp(app::Hello{9, 9}).has_value());
+  Expect(worker.OnApp(app::Hello{10, 10}).has_value());
   Expect(worker.OnApp(app::Join{session}).has_value());
 }
 
@@ -199,7 +199,7 @@ void TestOnlyTheOneJoinOpensTheAppsPacketsToDecoding() {
 
 void TestAMessageOfTheCoresAfterTheHandshakeThatIsNotOneToActOnIsAProblem() {
   Rig rig;
-  const auto problem = rig.worker.OnCore(worker::Hello{8, 8});
+  const auto problem = rig.worker.OnCore(worker::Hello{9, 9});
   Expect(!problem.has_value());
   Expect(problem.error() == "unexpected message");
 }
@@ -404,7 +404,7 @@ void CloseWindowOneAfterTheAppEnded(Rig &rig) {
 void ReconnectUntilTheHandshake(Rig &rig) {
   rig.worker.OnChannelLost();
   rig.worker.OnReconnected();
-  Expect(rig.worker.OnCore(worker::Hello{8, 8}).has_value());
+  Expect(rig.worker.OnCore(worker::Hello{9, 9}).has_value());
   rig.output.ForgetLog();
 }
 
@@ -774,12 +774,12 @@ void AddButtonAndField(Rig &rig) {
   MakeWindow(rig.worker);
   Apply(rig.worker, Added(6, app::NodeKind::kButton));
   auto button = Placed<app::SetButton>(6, 40, 10, 30, 20);
-  button.enabled = true;
+  button.item.enabled = true;
   Apply(rig.worker, button);
   Apply(rig.worker, Added(7, app::NodeKind::kField));
   auto field = Placed<app::SetField>(7, 40, 40, 30, 20);
   field.max_length = 10;
-  field.enabled = true;
+  field.item.enabled = true;
   Apply(rig.worker, field);
   Apply(rig.worker, app::Commit{});
   LetTheBuffersGo(rig);
@@ -1184,7 +1184,7 @@ void AddSwitch(Rig &rig) {
   MakeWindow(rig.worker);
   Apply(rig.worker, Added(5, app::NodeKind::kSwitch));
   auto set = Placed<app::SetSwitch>(5, 10, 10, 40, 24);
-  set.enabled = true;
+  set.item.enabled = true;
   Apply(rig.worker, set);
   Apply(rig.worker, app::Commit{});
   LetTheBuffersGo(rig);
@@ -1230,7 +1230,7 @@ void TestASetOfASwitchThatHasNotSeenTheFlipLeavesItsOn() {
   ClickTheSwitch(rig);
   LetTheFramesGo(rig);
   auto set = Placed<app::SetSwitch>(5, 10, 10, 40, 24);
-  set.enabled = true;
+  set.item.enabled = true;
   set.on = false;
   set.seen = 0;
   Apply(rig.worker, set);
@@ -1259,7 +1259,7 @@ void AddChoices(Rig &rig) {
   for (const auto &[node, x] : places) {
     Apply(rig.worker, Added(node, app::NodeKind::kChoice));
     auto set = Placed<app::SetChoice>(node, x, node == 5 ? 10 : 40, 40, 24);
-    set.enabled = true;
+    set.item.enabled = true;
     set.shape = node == 5 ? app::ChoiceShape::kBox : app::ChoiceShape::kRadio;
     set.state = node == 6 ? app::ChoiceState::kOn : app::ChoiceState::kOff;
     Apply(rig.worker, set);
@@ -1309,7 +1309,7 @@ void TestASetOfAChoiceThatHasNotSeenTheChangeKeepsItsState() {
   ClickAt(rig, 20, 20);
   LetTheFramesGo(rig);
   auto set = Placed<app::SetChoice>(5, 10, 10, 40, 24);
-  set.enabled = true;
+  set.item.enabled = true;
   set.state = app::ChoiceState::kOff;
   set.seen = 0;
   Apply(rig.worker, set);
@@ -1335,7 +1335,7 @@ void AddSplit(Rig &rig, int seen = 0, int width = 30) {
   divider.width = width;
   divider.min = 10;
   divider.max = 60;
-  divider.enabled = true;
+  divider.item.enabled = true;
   divider.seen = static_cast<std::uint32_t>(seen);
   Apply(rig.worker, divider);
   Apply(rig.worker, Added(23, app::NodeKind::kBox, 20));
@@ -1380,7 +1380,7 @@ void TestASetOfADividerThatHasNotSeenTheChangeKeepsItsWidth() {
   set.width = 30;
   set.min = 10;
   set.max = 60;
-  set.enabled = true;
+  set.item.enabled = true;
   set.seen = 0;
   Apply(rig.worker, set);
   Apply(rig.worker, app::Commit{});
@@ -1398,7 +1398,7 @@ void TestATooltipShowsWithNothingFromTheApp() {
   MakeWindow(rig.worker);
   Apply(rig.worker, Added(5, app::NodeKind::kButton));
   auto button = Placed<app::SetButton>(5, 10, 30, 20, 20);
-  button.enabled = true;
+  button.item.enabled = true;
   Apply(rig.worker, button);
   Apply(rig.worker, app::SetTooltip{1, 5, "Save", -1});
   Apply(rig.worker, app::Commit{});
@@ -1511,7 +1511,7 @@ void TestWhileTheAppCannotTakeEditsOnlyTheNewestIsKeptAndSentLater() {
 void SetFieldText(Rig &rig, const std::string &text, std::uint32_t seen) {
   auto field = Placed<app::SetField>(7, 40, 40, 30, 20);
   field.max_length = 10;
-  field.enabled = true;
+  field.item.enabled = true;
   field.text = text;
   field.seen = seen;
   Apply(rig.worker, field);
@@ -1643,7 +1643,7 @@ void TestTheWorkerAsksForThePointerOverAnEnabledLink() {
   Rig rig;
   AddButtonAndField(rig);
   auto link = Placed<app::SetButton>(6, 40, 10, 30, 20);
-  link.enabled = true;
+  link.item.enabled = true;
   link.item.role = "link";
   Apply(rig.worker, link);
   Apply(rig.worker, app::Commit{});
@@ -1717,12 +1717,12 @@ void TestTheAppIsToldWhenThePointerComesOntoAndLeavesAButtonThatAsked() {
   MakeWindow(rig.worker);
   Apply(rig.worker, Added(6, app::NodeKind::kButton));
   auto asking = Placed<app::SetButton>(6, 40, 10, 30, 20);
-  asking.enabled = true;
+  asking.item.enabled = true;
   asking.hover_events = true;
   Apply(rig.worker, asking);
   Apply(rig.worker, Added(7, app::NodeKind::kButton));
   auto silent = Placed<app::SetButton>(7, 40, 40, 30, 20);
-  silent.enabled = true;
+  silent.item.enabled = true;
   Apply(rig.worker, silent);
   Apply(rig.worker, app::Commit{});
   LetTheBuffersGo(rig);
@@ -1879,7 +1879,7 @@ void AddArea(Worker &worker, bool joins_undo = true) {
   Apply(worker, Added(5, app::NodeKind::kTextArea));
   auto area = Placed<app::SetTextArea>(5, 0, 0, 80, 40);
   area.font = "font.body";
-  area.enabled = true;
+  area.item.enabled = true;
   area.joins_undo = joins_undo;
   Apply(worker, area);
   Apply(worker, app::Commit{});
@@ -2998,7 +2998,7 @@ void TestAPopUpOpenedAndClosedFiveTimesKeepsTheWorker() {
 void OpenPopUpBelowAButtonAt(Rig &rig, int x, int y) {
   Apply(rig.worker, Added(8, app::NodeKind::kButton));
   auto button = Placed<app::SetButton>(8, x, y, 30, 20);
-  button.enabled = true;
+  button.item.enabled = true;
   Apply(rig.worker, button);
   Apply(rig.worker, app::Commit{});
   rig.output.ForgetLog();
@@ -3067,7 +3067,7 @@ void TestAPopUpBelowANodeOfAScrolledPaneOpensBelowItWhereItIsShown() {
   Apply(rig.worker, Placed<app::SetBox>(9, 0, 0, 100, 400));
   Apply(rig.worker, Added(10, app::NodeKind::kButton, 9));
   auto button = Placed<app::SetButton>(10, 5, 150, 30, 20);
-  button.enabled = true;
+  button.item.enabled = true;
   Apply(rig.worker, button);
   Apply(rig.worker, app::Commit{});
   LetTheBuffersGo(rig);

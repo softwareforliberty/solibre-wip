@@ -1,5 +1,5 @@
 // The worker interface: the core and one scene worker (scene-workers R1).
-interface "worker" version=8 max-size=8192 {
+interface "worker" version=9 max-size=8192 {
   side "core"
   side "worker"
 
@@ -50,6 +50,8 @@ interface "worker" version=8 max-size=8192 {
     field "title" "string" max=64
     field "enabled" "bool"
     field "shortcut" "string" max=16
+    field "checkable" "bool"
+    field "checked" "bool"
   }
   // An app's About values (toolkit-parts R31), each a string of its rule's
   // most and empty when absent.
