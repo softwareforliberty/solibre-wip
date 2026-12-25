@@ -111,7 +111,7 @@ void TestSetVisitedWorksWhetherOrNotTheLinkTracks() {
          "link.visited");
 }
 
-void TestADisabledLinkIsSecondaryAndTakesNoActivation() {
+void TestADisabledLinkTakesNoActivation() {
   Harness harness;
   Link &link = ContentOf<Link>(harness, "Website", std::nullopt);
   int clicks = 0;
@@ -121,10 +121,7 @@ void TestADisabledLinkIsSecondaryAndTakesNoActivation() {
   Expect(harness.Run() == 1);
 
   Expect(!LastFor<app::SetButton>(harness.Platform(), kLink).item.enabled);
-  Expect(LastFor<app::SetText>(harness.Platform(), kText).colour ==
-         "text.secondary");
-  Expect(LastFor<app::SetBox>(harness.Platform(), kLine).container.fill ==
-         "text.secondary");
+  Expect(!link.IsEnabledInWindow());
   // The worker takes no press on a disabled button, so none reaches the app.
   Expect(clicks == 0);
 }
@@ -160,7 +157,7 @@ int main() {
   TestVisitedIsOffUnlessTheAppTracksIt();
   TestATrackingLinkIsVisitedOnceActivatedUntilCleared();
   TestSetVisitedWorksWhetherOrNotTheLinkTracks();
-  TestADisabledLinkIsSecondaryAndTakesNoActivation();
+  TestADisabledLinkTakesNoActivation();
   TestTheTextAndTheUrlAreRanged();
   return check_status();
 }

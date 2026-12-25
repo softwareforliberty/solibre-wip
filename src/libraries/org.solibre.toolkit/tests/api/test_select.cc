@@ -19,6 +19,7 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "harness.h"
 #include "protocol/app.h"
+#include "solibre/toolkit/box.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/select.h"
 // jscpd:ignore-end
@@ -31,6 +32,7 @@ namespace {
 
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
+using solibre::toolkit::Box;
 using solibre::toolkit::Error;
 using solibre::toolkit::Select;
 using solibre::toolkit::testing::Batch;
@@ -208,6 +210,46 @@ void TestKeysWhileTheMenuIsOpenAndOnADisabledSelectAreLeftAlone() {
   Expect(SentOf<app::OpenPopUp>(off.Platform()).empty());
 }
 
+// Covers: toolkit-polish R2, R4: a select in a disabled container takes no
+// key and opens nothing, as one disabled itself, and takes them again once the
+// container is enabled.
+void TestASelectInADisabledContainerTakesNoKeyAndOpensNothing() {
+  constexpr std::uint32_t kInside = 2;
+  const auto place = [](Harness &harness, Box *&box, Select<int> *&select) {
+    auto made = std::make_unique<Box>();
+    auto inner = std::make_unique<Select<int>>(harness.App());
+    Expect(inner->AddOption("Small", 1).has_value());
+    Expect(inner->AddOption("Medium", 2).has_value());
+    select = inner.get();
+    Expect(made->Add(std::move(inner)).has_value());
+    box = made.get();
+    Expect(harness.MakeWindow().SetContent(std::move(made)).has_value());
+  };
+  const auto down = [] {
+    return Messages(app::Key{1, kDown, "", true, false, 0, kInside});
+  };
+  const auto click = [] {
+    return Messages(app::Region{1, kInside, app::RegionKind::kClicked, 1});
+  };
+
+  Harness off;
+  Box *box = nullptr;
+  Select<int> *select = nullptr;
+  place(off, box, select);
+  Expect(box->SetEnabled(false).has_value());
+  Expect(select->IsEnabled() && !select->IsEnabledInWindow());
+  Expect(off.Run({down(), click()}) == 1);
+  Expect(select->Selected() == std::optional<int>(1));
+  Expect(SentOf<app::OpenPopUp>(off.Platform()).empty());
+
+  Harness on;
+  place(on, box, select);
+  Expect(box->SetEnabled(false).has_value());
+  Expect(box->SetEnabled(true).has_value());
+  Expect(on.Run({down()}) == 1);
+  Expect(select->Selected() == std::optional<int>(2));
+}
+
 void TestADisabledSelectIsSentDisabled() {
   Harness harness;
   Select<int> &select = PlaceSelect(harness);
@@ -232,6 +274,7 @@ int main() {
   TestUpAndDownSelectTheNeighboursSkippingSeparatorsAndStopAtTheEnds();
   TestUpAndDownSkipADisabledOption();
   TestKeysWhileTheMenuIsOpenAndOnADisabledSelectAreLeftAlone();
+  TestASelectInADisabledContainerTakesNoKeyAndOpensNothing();
   TestADisabledSelectIsSentDisabled();
   return check_status();
 }

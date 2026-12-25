@@ -274,7 +274,7 @@ void WidgetNode::SetFocusKeyTaker(
 }
 
 bool WidgetNode::FocusKeyPressed(const toolkit::Key &key, TimePoint now) {
-  if (!focus_key_taker_) {
+  if (!focus_key_taker_ || !State().EnabledInWindow()) {
     return false;
   }
   // A copy: the taker may set another taker, which destroys the one running.
@@ -291,7 +291,7 @@ bool WidgetNode::TakesListKeys() const {
 }
 
 bool WidgetNode::KeyPressed(const toolkit::Key &key, TimePoint now) {
-  if (!key_taker_) {
+  if (!key_taker_ || !State().EnabledInWindow()) {
     return false;
   }
   const auto taker = key_taker_;

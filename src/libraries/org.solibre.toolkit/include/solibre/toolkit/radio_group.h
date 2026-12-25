@@ -45,8 +45,6 @@ class SOLIBRE_TOOLKIT_EXPORT RadioGroup final : public Widget {
   /// The index of the selected option, read from the options' states: the
   /// user's latest choice the app has heard of, or what the app last set.
   [[nodiscard]] std::size_t Selected() const;
-  /// Sets whether the whole group takes input.
-  [[nodiscard]] std::expected<void, Error> SetEnabled(bool enabled);
   /// Sets what runs, on the thread of the event loop, with the index of the
   /// option the user selects, which `Selected` then gives.
   void OnSelected(std::function<void(std::size_t index)> handler);

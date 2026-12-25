@@ -110,10 +110,6 @@ CheckState Checkbox::State() const {
   return CheckOf(detail::edit::ChoiceMarkOf(Node().State()));
 }
 
-std::expected<void, Error> Checkbox::SetEnabled(bool enabled) {
-  return detail::edit::SetEnabled(Node().State(), enabled);
-}
-
 void Checkbox::OnToggled(std::function<void(CheckState)> handler) {
   Node().OnFlipped([this, handler = std::move(handler)](bool /*on*/) {
     if (handler) {
@@ -213,17 +209,6 @@ std::size_t RadioGroup::Selected() const {
   return selected == options_.end()
              ? 0
              : static_cast<std::size_t>(selected - options_.begin());
-}
-
-std::expected<void, Error> RadioGroup::SetEnabled(bool enabled) {
-  for (const auto &option : options_) {
-    if (const auto set =
-            detail::edit::SetEnabled(option->Node().State(), enabled);
-        !set) {
-      return set;
-    }
-  }
-  return {};
 }
 
 void RadioGroup::OnSelected(std::function<void(std::size_t)> handler) {

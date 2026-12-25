@@ -79,8 +79,6 @@ class SOLIBRE_TOOLKIT_EXPORT Grid final : public Widget {
   /// Commits an open edit with no move, answered by `OnCommit`; nothing with
   /// none open.
   void EndEdit();
-  /// Sets whether the grid takes input.
-  [[nodiscard]] std::expected<void, Error> SetEnabled(bool enabled);
 
   /// Runs for each of the worker's selection moves, never for the app's own
   /// `Select`.

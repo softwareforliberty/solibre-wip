@@ -52,8 +52,6 @@ class SOLIBRE_TOOLKIT_EXPORT TextArea final : public Widget {
   [[nodiscard]] std::expected<void, Error> SetFont(const std::string &font);
   /// Sets the colour of the text: a role or token of the theme, or `#rrggbb`.
   [[nodiscard]] std::expected<void, Error> SetColour(const std::string &colour);
-  /// Sets whether the area takes input.
-  [[nodiscard]] std::expected<void, Error> SetEnabled(bool enabled);
   /// Sets whether the area joins its window's undo stack (toolkit-parts
   /// R51), true by default, as `TextField::SetJoinsUndo` says.
   void SetJoinsUndo(bool joins);

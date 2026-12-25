@@ -37,8 +37,6 @@ class SOLIBRE_TOOLKIT_EXPORT TextField final : public Widget {
   /// Sets the most code points the field holds, 1 to 1,024. A maximum below
   /// the length of the text is refused.
   [[nodiscard]] std::expected<void, Error> SetMaxLength(int length);
-  /// Sets whether the field takes input.
-  [[nodiscard]] std::expected<void, Error> SetEnabled(bool enabled);
   /// Sets what runs, on the thread of the event loop, after each edit, given
   /// the field's text now. It gives nothing to let the edit stand, or the
   /// text the field is to hold instead. An amendment that would break a rule

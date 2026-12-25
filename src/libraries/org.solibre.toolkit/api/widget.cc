@@ -140,6 +140,16 @@ std::expected<void, Error> Widget::StopAnimation(Property property) {
   return detail::edit::StopAnimation(node_->State(), property);
 }
 
+std::expected<void, Error> Widget::SetEnabled(bool enabled) {
+  return detail::edit::SetEnabled(node_->State(), enabled);
+}
+
+bool Widget::IsEnabled() const { return node_->State().OwnEnabled(); }
+
+bool Widget::IsEnabledInWindow() const {
+  return node_->State().EnabledInWindow();
+}
+
 std::expected<void, Error> Widget::SetLabel(std::string label) {
   return detail::edit::SetLabel(node_->State(), std::move(label));
 }

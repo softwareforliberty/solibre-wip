@@ -93,16 +93,6 @@ std::expected<void, Error> Link::SetUrl(std::optional<std::string> url) {
   return {};
 }
 
-std::expected<void, Error> Link::SetEnabled(bool enabled) {
-  if (const auto set = detail::edit::SetEnabled(Node().State(), enabled);
-      !set) {
-    return set;
-  }
-  enabled_ = enabled;
-  ApplyColor();
-  return {};
-}
-
 void Link::OnClicked(std::function<void()> handler) {
   on_clicked_ = std::move(handler);
 }
@@ -116,9 +106,6 @@ void Link::SetVisited(bool visited) {
 
 void Link::ApplyColor() {
   const char *color = visited_ ? "link.visited" : "link.text";
-  if (!enabled_) {
-    color = "text.secondary";
-  }
   [[maybe_unused]] const auto text = text_->SetColour(color);
   [[maybe_unused]] const auto line = line_->SetFill(color);
 }

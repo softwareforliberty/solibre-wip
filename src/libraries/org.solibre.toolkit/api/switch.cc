@@ -71,10 +71,6 @@ std::expected<void, Error> Switch::SetOn(bool on) {
 
 bool Switch::IsOn() const { return track_->Node().State().Props().on; }
 
-std::expected<void, Error> Switch::SetEnabled(bool enabled) {
-  return detail::edit::SetEnabled(track_->Node().State(), enabled);
-}
-
 void Switch::OnFlipped(std::function<void(bool)> handler) {
   track_->Node().OnFlipped(std::move(handler));
 }

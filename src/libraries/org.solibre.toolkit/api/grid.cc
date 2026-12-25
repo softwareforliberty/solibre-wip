@@ -18,7 +18,6 @@
 #include <solibre/toolkit/widget.h>
 // jscpd:ignore-end
 
-#include "core/edits.h"
 #include "core/grid_copy.h"
 #include "core/looks.h"
 #include "core/node_state.h"
@@ -158,10 +157,6 @@ void Grid::EndEdit() {
   if (state.Window() != nullptr && state.CheckRoom(1).has_value()) {
     state.QueueEndEdit();
   }
-}
-
-std::expected<void, Error> Grid::SetEnabled(bool enabled) {
-  return detail::edit::SetEnabled(Node().State(), enabled);
 }
 
 void Grid::OnSelected(std::function<void(Cell)> handler) {

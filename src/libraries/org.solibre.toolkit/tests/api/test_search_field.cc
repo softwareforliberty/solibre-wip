@@ -182,7 +182,8 @@ void TestATextFieldsCallsReachTheField() {
 
   const auto field = LastFor<app::SetField>(harness.Platform(), kField);
   Expect(field.placeholder == "Find" && field.max_length == 5);
-  Expect(!field.item.enabled);
+  Expect(field.item.enabled);
+  Expect(!LastFor<app::SetBox>(harness.Platform(), 1).item.enabled);
   Expect(submits == 1);
 }
 

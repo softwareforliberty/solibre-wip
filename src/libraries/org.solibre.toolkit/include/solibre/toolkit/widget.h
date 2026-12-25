@@ -93,6 +93,16 @@ class SOLIBRE_TOOLKIT_EXPORT Widget {
                                                    const Animation &animation);
   /// Stops the animation of the property; it shows the widget's own value.
   [[nodiscard]] std::expected<void, Error> StopAnimation(Property property);
+  /// Sets the widget's own setting: whether it takes input and draws enabled.
+  /// A widget is enabled in its window only when it and every widget above it
+  /// are, and a widget disabled through a widget above it draws and behaves
+  /// as one disabled itself; its own setting comes back when they are
+  /// enabled again (toolkit-polish R1 to R4).
+  [[nodiscard]] std::expected<void, Error> SetEnabled(bool enabled);
+  /// Whether the widget's own setting is enabled; true until the app sets it.
+  [[nodiscard]] bool IsEnabled() const;
+  /// Whether the widget and every widget above it are enabled.
+  [[nodiscard]] bool IsEnabledInWindow() const;
   /// The label that assistive tools read, which a widget with a text sets to
   /// that text until this is called: at most 256 bytes.
   [[nodiscard]] std::expected<void, Error> SetLabel(std::string label);

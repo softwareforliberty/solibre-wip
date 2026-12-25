@@ -82,7 +82,8 @@ void TestTheSettersSendTheValuesOfTheInterface() {
   Expect(harness.Run() == 1);
 
   const auto track = LastFor<app::SetSwitch>(harness.Platform(), kTrack);
-  Expect(track.on && !track.item.enabled);
+  Expect(track.on && track.item.enabled);
+  Expect(!LastFor<app::SetBox>(harness.Platform(), kRow).item.enabled);
   Expect(track.item.label == "Night");
   Expect(LastFor<app::SetText>(harness.Platform(), kText).text == "Night");
 }

@@ -47,8 +47,6 @@ class SOLIBRE_TOOLKIT_EXPORT Switch final : public Widget {
   /// Whether the switch is on: the user's latest flip the app has heard of,
   /// or what the app last set.
   [[nodiscard]] bool IsOn() const;
-  /// Sets whether the switch takes flips.
-  [[nodiscard]] std::expected<void, Error> SetEnabled(bool enabled);
   /// Sets what runs, on the thread of the event loop, when the user flips the
   /// switch to a state other than the one `IsOn` gave, given the new state,
   /// which `IsOn` then gives. Of the flips that wait when the loop reads, only

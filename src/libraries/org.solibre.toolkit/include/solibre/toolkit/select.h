@@ -53,8 +53,6 @@ class SOLIBRE_TOOLKIT_EXPORT SelectCore : public Widget {
   [[nodiscard]] std::expected<void, Error> SetSelectedEntry(std::size_t index);
   /// The selected entry's index.
   [[nodiscard]] std::optional<std::size_t> SelectedEntry() const;
-  /// Sets whether the select opens and takes keys.
-  [[nodiscard]] std::expected<void, Error> SetEnabled(bool enabled);
   /// Sets what runs with the index of an entry the user picks.
   void OnPickedEntry(std::function<void(std::size_t)> handler);
 
@@ -111,7 +109,7 @@ class Select final : public SelectCore {
                                                       bool enabled) {
     return SetEntryEnabled(index, enabled);
   }
-  using SelectCore::SetEnabled;
+  using Widget::SetEnabled;
   /// Selects the option of `value`, calling no handler. `Error::kOutOfRange`
   /// for a value no option has or a disabled option.
   [[nodiscard]] std::expected<void, Error> SetSelected(const T &value) {

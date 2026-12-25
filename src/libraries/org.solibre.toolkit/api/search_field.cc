@@ -105,10 +105,6 @@ std::expected<void, Error> SearchField::SetMaxLength(int length) {
   return field_->SetMaxLength(length);
 }
 
-std::expected<void, Error> SearchField::SetEnabled(bool enabled) {
-  return field_->SetEnabled(enabled);
-}
-
 void SearchField::OnEdited(
     std::function<std::optional<std::string>(const std::string &)> handler) {
   on_edited_ = std::move(handler);

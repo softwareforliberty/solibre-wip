@@ -239,15 +239,18 @@ void TestAnAppSetAfterAChosenCarriesTheGroupsSerialOnEveryOption() {
          app::ChoiceState::kOn);
 }
 
-void TestADisabledGroupDisablesEachOption() {
+// Covers: toolkit-polish R1, R4: the group's own setting is on its node, and
+// each option stays enabled by its own, disabled through the group.
+void TestADisabledGroupIsDisabledOnItsNodeAndEachOptionThroughIt() {
   Harness harness;
   RadioGroup &group = PlaceGroup(harness, {"A", "B"});
   Expect(group.SetEnabled(false).has_value());
 
   Expect(harness.Run() == 1);
 
-  Expect(!LastFor<app::SetChoice>(harness.Platform(), kFirst).item.enabled);
-  Expect(!LastFor<app::SetChoice>(harness.Platform(), kSecond).item.enabled);
+  Expect(!LastFor<app::SetBox>(harness.Platform(), kGroup).item.enabled);
+  Expect(LastFor<app::SetChoice>(harness.Platform(), kFirst).item.enabled);
+  Expect(LastFor<app::SetChoice>(harness.Platform(), kSecond).item.enabled);
 }
 
 // Covers: toolkit-polish R55: the setting covers every option, whose nodes
@@ -292,6 +295,6 @@ int main() {
   TestSetSelectedMovesTheSelectionAndRefusesAnOptionItLacks();
   TestAChosenOptionIsSelectedTheOthersGoOffAndTheHandlerHearsItsIndex();
   TestAnAppSetAfterAChosenCarriesTheGroupsSerialOnEveryOption();
-  TestADisabledGroupDisablesEachOption();
+  TestADisabledGroupIsDisabledOnItsNodeAndEachOptionThroughIt();
   return check_status();
 }

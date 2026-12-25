@@ -5,6 +5,7 @@
 // the interface takes, and a value outside its range, or one that breaks a rule
 // of the scene, gives its error and changes and sends nothing.
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -26,6 +27,7 @@
 #include "solibre/toolkit/row.h"
 #include "solibre/toolkit/separator.h"
 #include "solibre/toolkit/types.h"
+#include "solibre/toolkit/widget.h"
 #include "solibre/toolkit/window.h"
 
 // The numbers are the interface's values and ranges.
@@ -50,6 +52,7 @@ using solibre::toolkit::Property;
 using solibre::toolkit::Row;
 using solibre::toolkit::Separator;
 using solibre::toolkit::Size;
+using solibre::toolkit::Widget;
 using solibre::toolkit::detail::ClassesIn;
 using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::ExpectOffsetSweep;
@@ -386,6 +389,51 @@ void TestEachWidgetNamesItsClassInItsNode() {
   Expect(ClassesIn(box) ==
          (std::set<std::string>{"Box", "Row", "Column", "Button", "Label"}));
 }
+
+// Covers: toolkit-polish R1, R4: `SetEnabled` is the widget's own setting,
+// sent once on its node, and what is set on a widget below it stays.
+void TestSetEnabledIsTheOwnSettingAndSendsOneRecordOnTheNode() {
+  Harness harness;
+  Box &box = Content(harness);
+  const auto button = box.Add(std::make_unique<Button>("OK"));
+  Expect(button.has_value());
+  Expect(box.IsEnabled() && box.IsEnabledInWindow());
+  Expect(box.SetEnabled(false).has_value());
+  Expect(box.SetEnabled(true).has_value());
+  Expect(box.SetEnabled(false).has_value());
+  Expect(!box.IsEnabled() && !box.IsEnabledInWindow());
+  Expect(button->get().IsEnabled() && !button->get().IsEnabledInWindow());
+
+  Expect(harness.Run() == 1);
+
+  std::size_t records = 0;
+  for (const auto &sent : SentOf<app::SetBox>(harness.Platform())) {
+    records += sent.node == kBoxNode ? 1 : 0;
+  }
+  Expect(records == 1);
+  Expect(!LastFor<app::SetBox>(harness.Platform(), kBoxNode).item.enabled);
+  Expect(
+      LastFor<app::SetButton>(harness.Platform(), kBoxNode + 1).item.enabled);
+}
+
+// Covers: toolkit-polish R4: a widget's own setting survives its ancestors
+// being disabled and enabled again, and it is enabled in its window only
+// when it and every ancestor are.
+void TestAnOwnSettingSurvivesTheAncestorsBeingDisabledAndEnabled() {
+  Harness harness;
+  Box &box = Content(harness);
+  const auto button = box.Add(std::make_unique<Button>("OK"));
+  Expect(button.has_value());
+  Widget &inner = button->get();
+  Expect(inner.SetEnabled(false).has_value());
+  Expect(box.SetEnabled(false).has_value());
+  Expect(box.SetEnabled(true).has_value());
+  Expect(!inner.IsEnabled() && !inner.IsEnabledInWindow());
+  Expect(inner.SetEnabled(true).has_value());
+  Expect(inner.IsEnabled() && inner.IsEnabledInWindow());
+  Expect(box.SetEnabled(false).has_value());
+  Expect(inner.IsEnabled() && !inner.IsEnabledInWindow());
+}
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -405,5 +453,7 @@ int main() {
   TestSettingNoTooltipRemovesIt();
   TestATooltipBesideAWidgetNamesItsNode();
   TestEachWidgetNamesItsClassInItsNode();
+  TestSetEnabledIsTheOwnSettingAndSendsOneRecordOnTheNode();
+  TestAnOwnSettingSurvivesTheAncestorsBeingDisabledAndEnabled();
   return check_status();
 }

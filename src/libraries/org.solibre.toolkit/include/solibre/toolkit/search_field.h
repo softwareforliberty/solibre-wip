@@ -50,8 +50,6 @@ class SOLIBRE_TOOLKIT_EXPORT SearchField final : public Widget {
   [[nodiscard]] std::expected<void, Error> SetPlaceholder(std::string text);
   /// Sets the most code points as `TextField::SetMaxLength` does.
   [[nodiscard]] std::expected<void, Error> SetMaxLength(int length);
-  /// Sets whether the field takes input, as `TextField::SetEnabled` does.
-  [[nodiscard]] std::expected<void, Error> SetEnabled(bool enabled);
   /// Sets what runs after an edit, and after the clear button or Escape
   /// empties the field, as `TextField::OnEdited` does.
   void OnEdited(

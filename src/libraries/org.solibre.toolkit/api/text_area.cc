@@ -62,10 +62,6 @@ std::expected<void, Error> TextArea::SetColour(const std::string &colour) {
   return detail::edit::SetColour(Node().State(), colour);
 }
 
-std::expected<void, Error> TextArea::SetEnabled(bool enabled) {
-  return detail::edit::SetEnabled(Node().State(), enabled);
-}
-
 void TextArea::SetJoinsUndo(bool joins) {
   // A change the transaction has no room for is not made, as with any other.
   [[maybe_unused]] const auto set = Node().State().Edit(

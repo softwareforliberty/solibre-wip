@@ -54,7 +54,6 @@ struct SelectCore::State {
   std::vector<std::string> titles;
   std::vector<bool> enabled;
   std::optional<std::size_t> selected;
-  bool usable = true;
   // Whether the menu is open, the answer not yet heard.
   bool open = false;
   std::function<void(std::size_t)> on_picked;
@@ -99,7 +98,7 @@ SelectCore::SelectCore(Application &application)
       Node().State().Adopt(detail::Parts::Node(*state_->chevron).State());
   Node().OnClicked([this] {
     State &state = *state_;
-    if (state.titles.empty() || !state.usable || state.open) {
+    if (state.titles.empty() || !IsEnabledInWindow() || state.open) {
       return;
     }
     state.open = state.menu.Show(*this).has_value();
@@ -182,11 +181,6 @@ std::optional<std::size_t> SelectCore::SelectedEntry() const {
   return state_->selected;
 }
 
-std::expected<void, Error> SelectCore::SetEnabled(bool enabled) {
-  state_->usable = enabled;
-  return detail::edit::SetEnabled(Node().State(), enabled);
-}
-
 void SelectCore::OnPickedEntry(std::function<void(std::size_t)> handler) {
   state_->on_picked = std::move(handler);
 }
@@ -206,7 +200,7 @@ void SelectCore::PickEntry(std::size_t index) {
 // option, stopping at the ends (R24); any other key is left.
 bool SelectCore::StepByKey(const Key &key) {
   const State &state = *state_;
-  if (!key.pressed || !state.usable || state.open || !state.selected ||
+  if (!key.pressed || state.open || !state.selected ||
       (key.keysym != kUpKeysym && key.keysym != kDownKeysym)) {
     return false;
   }

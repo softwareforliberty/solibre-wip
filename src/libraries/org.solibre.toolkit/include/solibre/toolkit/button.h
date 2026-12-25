@@ -37,8 +37,6 @@ class SOLIBRE_TOOLKIT_EXPORT Button final : public Widget {
   /// assistive tools read, up to 256 bytes, unless `SetLabel` has said
   /// otherwise.
   [[nodiscard]] std::expected<void, Error> SetText(std::string text);
-  /// Sets whether the button takes presses.
-  [[nodiscard]] std::expected<void, Error> SetEnabled(bool enabled);
   /// Sets what runs, on the thread of the event loop, when the button is
   /// clicked: pressed and released on it.
   void OnClicked(std::function<void()> handler);

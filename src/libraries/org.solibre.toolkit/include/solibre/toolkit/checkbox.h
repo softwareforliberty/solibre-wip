@@ -50,8 +50,6 @@ class SOLIBRE_TOOLKIT_EXPORT Checkbox final : public Widget {
   /// The state: the user's latest flip the app has heard of, or what the app
   /// last set.
   [[nodiscard]] CheckState State() const;
-  /// Sets whether the checkbox takes flips.
-  [[nodiscard]] std::expected<void, Error> SetEnabled(bool enabled);
   /// Sets what runs, on the thread of the event loop, when the user flips the
   /// checkbox, given the new state, which `State` then gives.
   void OnToggled(std::function<void(CheckState state)> handler);

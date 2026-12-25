@@ -61,10 +61,6 @@ std::expected<void, Error> Button::SetText(std::string text) {
   return {};
 }
 
-std::expected<void, Error> Button::SetEnabled(bool enabled) {
-  return detail::edit::SetEnabled(Node().State(), enabled);
-}
-
 void Button::OnClicked(std::function<void()> handler) {
   Node().OnClicked(std::move(handler));
 }

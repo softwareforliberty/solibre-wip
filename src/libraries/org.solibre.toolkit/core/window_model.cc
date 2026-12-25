@@ -1047,7 +1047,7 @@ void WindowModel::EmitRequests(std::vector<Outbound> &out) {
     const NodeState *field = *focus_ ? Find(**focus_) : nullptr;
     if (!*focus_) {
       out.push_back({app::ClearFocus{id_}, nullptr});
-    } else if (field != nullptr && field->OwnEnabled()) {
+    } else if (field != nullptr && field->EnabledInWindow()) {
       out.push_back({app::FocusField{id_, field->Id()}, nullptr});
     }
   }

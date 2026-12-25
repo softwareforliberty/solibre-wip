@@ -24,9 +24,9 @@ class Label;
 /// WinUI's `HyperlinkButton` are: its text in `font.body` and `link.text`, or
 /// `link.visited` once visited, always underlined 1 unit, with no fill or
 /// border, one line ending in an ellipsis when wider than its box, and
-/// `text.secondary` while disabled. It takes focus and Tab, and activation by a
-/// click, Enter and Space, as a `Button` does. The pointer over an enabled
-/// link is a pointing hand.
+/// the shared disabled color while disabled. It takes focus and Tab, and
+/// activation by a click, Enter and Space, as a `Button` does. The pointer over
+/// an enabled link is a pointing hand.
 class SOLIBRE_TOOLKIT_EXPORT Link final : public Widget {
  public:
   /// A link of `text`, 1 to 255 bytes of display text, to `url`, if any, 9 to
@@ -50,9 +50,6 @@ class SOLIBRE_TOOLKIT_EXPORT Link final : public Widget {
       std::optional<std::string> url);
   /// The URL, if it has one.
   [[nodiscard]] const std::optional<std::string> &Url() const { return url_; }
-  /// Sets whether the link takes activation and focus, as `Button::SetEnabled`
-  /// does.
-  [[nodiscard]] std::expected<void, Error> SetEnabled(bool enabled);
   /// Sets what runs, on the thread of the event loop, when the link is
   /// activated. With none, activating it does nothing, as there is no web
   /// browser to open the URL.
@@ -72,7 +69,6 @@ class SOLIBRE_TOOLKIT_EXPORT Link final : public Widget {
   std::optional<std::string> url_;
   bool tracks_ = false;
   bool visited_ = false;
-  bool enabled_ = true;
   std::unique_ptr<Label> text_;
   std::unique_ptr<Box> line_;
 };

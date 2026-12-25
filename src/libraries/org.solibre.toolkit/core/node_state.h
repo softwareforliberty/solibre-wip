@@ -205,6 +205,17 @@ class NodeState {
   [[nodiscard]] WindowModel *Window() const { return window_; }
   /// The node's parent, or null.
   [[nodiscard]] NodeState *Parent() const { return parent_; }
+  /// Whether the node and every node above it are enabled, by their own
+  /// settings: the toolkit's one reader of enabled in the window, for input
+  /// routing and focus requests (toolkit-polish R2, ADR 0034).
+  [[nodiscard]] bool EnabledInWindow() const {
+    for (const NodeState *node = this; node != nullptr; node = node->Parent()) {
+      if (!node->OwnEnabled()) {
+        return false;
+      }
+    }
+    return true;
+  }
   /// Whether the node, or a box it is in, is hidden (R70).
   [[nodiscard]] bool InHiddenBox() const {
     for (const NodeState *node = this; node != nullptr; node = node->Parent()) {

@@ -41,10 +41,6 @@ std::expected<void, Error> TextField::SetMaxLength(int length) {
   return detail::edit::SetMaxLength(Node().State(), length);
 }
 
-std::expected<void, Error> TextField::SetEnabled(bool enabled) {
-  return detail::edit::SetEnabled(Node().State(), enabled);
-}
-
 void TextField::OnEdited(
     std::function<std::optional<std::string>(const std::string &)> handler) {
   Node().OnEdited(std::move(handler));
