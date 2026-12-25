@@ -48,7 +48,9 @@ The service draws every pixel of the UI; apps describe it.
 - **Layout:** the worker lays a window out as CSS flexbox does, for the
   properties the scene lists (direction, justify, align, gap, padding, grow,
   shrink, size bounds and alignment of one item), so its behaviour is known
-  and testable.
+  and testable. A child may also be overlaid on its parent's bottom leading
+  corner, outside the flow and drawn above its siblings, as the short
+  status bar is (Now: toolkit-polish R27).
 - **Atomic commits:** an app batches changes to its tree and commits them
   as one transaction, so the service never draws half an update.
 - **Theme tokens:** node properties name theme tokens or roles, such as
@@ -234,7 +236,8 @@ no protocol change.
   onto the generator.
 - **Versioned interfaces:** each interface has an explicit version, and
   the two sides agree on versions when they connect. The `app` interface
-  is at version 9 and the `worker` interface at version 8.
+  is at version 10 and the `worker` interface at version 9 (Now:
+  toolkit-polish App interface).
 - **Transport:** a Unix socket for messages. Bulk data, such as images,
   raw surfaces and long text, goes in `memfd` shared memory, whose file
   descriptors are passed with `SCM_RIGHTS`.
@@ -412,7 +415,7 @@ before 5 merged.
   user's `library` folder; the rest of `library` waits for accounts.
 - Minimising and hiding apps, Force Quit, and settings of the
   system other than the variant, a clock and status items in the menu bar, keyboard navigation of
-  menus, submenus, checked items in the menu bar's menus, and dragging from a title into a menu.
+  menus, submenus, and dragging from a title into a menu.
 - Arranging, pinning or removing tiles, names shown on hover, launch
   animations, and a translucent or rounded dock.
 - In Files: live updates, going above the home folder, copying or moving

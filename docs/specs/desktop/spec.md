@@ -47,7 +47,8 @@ developer through `make run` and `make smoke-test`.
   `applications` and `components` folders; installing apps.
 - Minimising and hiding apps, Force Quit and Settings windows of the
   system, a clock and status items in the menu bar, keyboard navigation of
-  menus, submenus, checked items, and dragging from a title into a menu.
+  menus, submenus, and dragging from a title into a menu (checked items
+  are in scope since toolkit-polish R46).
 - Arranging, pinning or removing tiles, names shown on hover, launch
   animations, and a translucent or rounded dock.
 - In Files: opening files (task 7), dates, live updates, going above the
@@ -800,6 +801,15 @@ Now: toolkit-showcase R25: an app's pop-up menu with a checked item has a
 16-unit column before every title, holding `✓` in `menu.text` for a checked
 item and nothing for the others; the desktop's own menus have none.
 
+Now: toolkit-polish R46, R48, R49: a menu bar menu may have checked items
+too, and the check gutter is kept by every item of any menu, a menu bar menu
+or a pop-up menu, that holds a checkable item: a 16-unit column for the mark,
+then the item's 16-unit gap, before the title. A checked item draws `✓` there
+in its title's color in each state (`menu.text`, `menu.text.hover` while
+hovered, `menu.text.disabled` while disabled), and no title moves when a mark
+is set or cleared. A menu with no checkable item has no gutter. This replaces
+the column drawn only while an item is checked.
+
 A `menu` window with its left at its title's left and its top at 28, moved
 left to stay on screen, as wide as its widest item plus 32 units, at
 least 160: an item's width is its title's, plus a 16-unit gap and its
@@ -1397,5 +1407,6 @@ None.
 | 2026-12-22 | Icon files, Edition layout | `Now: file-libraries R12, R30` lines: the kind icons are the default icon theme's, reached as stock icons, and Files' bundle holds its own icon alone | file-libraries R12, R30, build batch 4. |
 | 2026-12-22 | R22, R45 | Files' `browse/` folder is gone; the Save and Open windows and the app-reach list name the file-chooser library (file-libraries R8, R9). | file-libraries R8, R9, build batch 4. |
 | 2026-12-23 | Menus | A `Now: toolkit-showcase R25` line: an app pop-up with a checked item has a 16-unit check column | toolkit-showcase R25 (build batch 2, entry 2.7) |
+| 2026-12-25 | Scope, Menus | A `Now: toolkit-polish R46, R48, R49` line: menu bar menus may have checked items, and every item of a menu holding a checkable item keeps the check gutter; checked items leave the out-of-scope list | toolkit-polish R41 (build batch 4, entry 4.1) |
 | 2026-12-24 | Smoke test | A `Now: toolkit-showcase R44` line already in the spec without a row: every reference showing the demo's window shows the sidebar | docs-reviewer rebuild-1, toolkit-showcase R44 |
 | 2026-12-24 | About windows | A `Now: adoption R9` line: the About window's column is the toolkit's card layout, centered both ways, with the card's padding | adoption R9, build batch 1, entry 6. |

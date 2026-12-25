@@ -18,8 +18,12 @@ app closes it.
 | `<app name>` | `About <name>`, `Settings…` (Super+,), `Quit <name>` (Super+Q); `Force Quit <name>` while the app is not responding |
 | further menus | what the app declared, at most 32 items each, as separators, titles, enabled or not, and shortcuts |
 
-An app's pop-up menu, as opposed to these menus, may have checked items: each
-has a 16-unit column at its left holding a check mark when its item is checked.
+An app's menus, those of the menu bar and its pop-up menus alike, may have
+checked items. An app marks an item checkable with its first `SetChecked`, and
+a menu with a checkable item keeps a check gutter on every item: a 16-unit
+column at the left, then a 16-unit gap, before the title, holding a check mark
+in the title's color when the item is checked. No title moves when a mark is
+set or cleared. A menu with no checkable item has no gutter.
 
 `Settings…` is enabled only while the app handles Settings. A disabled item or a
 separator does nothing when clicked. The menus open for an app that is not

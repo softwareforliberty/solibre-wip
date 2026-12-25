@@ -24,14 +24,14 @@ and `missing role`. Only the first is reported.
 | Group | Roles |
 | --- | --- |
 | Desktop and card | `desktop.background`, the screen with no window; the core draws no card (since system-settings), so `card.fill`, `card.border` and `card.radius` color nothing the display draws, and the toolkit's card layout (`SetCardContent`) reads `card.padding` and `card.gap` for apps, whose own code names neither |
-| Text and fonts | `text.title`, `text.secondary`, `text.body`, `font.title`, `font.body`, `font.window.title` |
+| Text and fonts | `text.title`, `text.secondary`, `text.body`, `text.title.disabled`, `text.secondary.disabled`, `text.body.disabled` (all three the token `ink-disabled`, the one shared disabled color), `font.title`, `font.body`, `font.window.title` |
 | Fields | `field.fill`, `field.border`, `field.border.focus`, `field.fill.disabled`, `field.caret`, `field.selection`, `field.placeholder`, `field.radius` |
 | Switches | `switch.track`, `switch.track.hover`, `switch.track.pressed`, `switch.track.on`, `switch.track.on.hover`, `switch.track.on.pressed`, `switch.track.disabled`, `switch.track.on.disabled`, `switch.knob`, `switch.knob.disabled` |
-| Grids | `grid.fill`, `grid.fill.disabled`, `grid.line`, `grid.header.fill`, `grid.header.text`, `grid.header.selected`, `grid.selection` |
-| Buttons | `button.fill`, `button.fill.hover`, `button.fill.pressed`, `button.fill.disabled`, `button.text`, `button.text.disabled`, `button.radius` |
+| Grids | `grid.fill`, `grid.fill.disabled`, `grid.line`, `grid.header.fill`, `grid.header.text`, `grid.header.selected`, `grid.selection`, `grid.selection.inactive` (the selected cell's outline while the grid has no focus) |
+| Buttons | `button.fill`, `button.fill.hover`, `button.fill.pressed`, `button.fill.disabled`, `button.text`, `button.text.disabled`, `button.radius`, `choice.border.disabled` (`ink-disabled`), `choice.fill.on.disabled` (now `ink-disabled`, was `disabled`) |
 | Windows | `window.background`, `window.title.fill`, `window.title.fill.inactive`, `window.title.fill.unresponsive`, `window.title.text`, `window.close.fill`, `window.close.fill.hover`, `window.border`, `window.unresponsive.overlay` |
 | Scrolling and lists | `scroll.indicator`, `scroll.bar.track`, `scroll.bar.thumb`, `scroll.bar.thumb.hover`, `scroll.bar.thumb.pressed`, `scroll.bar.width`, `list.row.fill`, `list.row.placeholder` |
-| Separators and links | `separator`, `button.destructive.fill`, `button.destructive.fill.hover`, `button.destructive.fill.pressed`, `button.destructive.text`, `link.text`, `link.visited` |
+| Separators and links | `separator`, `button.destructive.fill`, `button.destructive.fill.hover`, `button.destructive.fill.pressed`, `button.destructive.text`, `button.destructive.fill.disabled` (`disabled`), `button.destructive.text.disabled` (`ink-soft`), `link.text`, `link.visited`, `link.text.disabled`, `link.visited.disabled` (both `ink-disabled`) |
 | Other | `focus.ring`, `cursor.fill`, `cursor.border`, `progress.track`, `progress.bar` |
 
 ## Startup file
@@ -88,6 +88,34 @@ gains `beside` (a node whose trailing edge the menu sits beside), and
 `cursor-shape` gains `across`, the pointer over a divider. A tooltip is drawn by
 the worker inside the window after its tree and focus rings, once the pointer
 has rested 500 ms on its node.
+Version 10 of `app` and version 9 of `worker` (toolkit-polish, each rising in
+place: the earlier version's messages are not kept) add these. `item` gains
+`enabled` (the node's own setting, `true` by default), `selection-focus` (the
+node shows its inner selection as its focus indicator, which `Grid` sets),
+`focus-ring` (`true` by default; `false` draws no ring while the node has
+focus) and `overlay` (`none` or `bottom-start`). An overlaid node takes no
+room in its parent's flow, sizes to its content up to half its parent's width,
+sits with its bottom leading corner on its parent's, and draws and takes
+presses after its siblings; the short status bar is one. The worker passes a
+node's enabled state down the tree (ADR 0034): a node is enabled in its window
+only when it and every ancestor are, and the own setting is the one field the
+worker reads for it (the `own-enabled` rule), so the `set-` messages of a
+button, field, text area, switch, grid, choice and divider lose their own
+`enabled`. `container` gains `border-edges` and `radius-corners`, each a
+number 0 to 15 with a bit per side or corner (top, right, bottom, left, or
+top-left, top-right, bottom-right, bottom-left, as 1, 2, 4 and 8), 15 by
+default. `set-text` gains `label-for`, the control the text names or -1. A
+focus ring draws after the window's content and before its overlaid nodes and
+tooltip, and is clipped only by an ancestor that clips. New from the worker:
+`area-caret`, a text area's line and column from 1, its selected code points
+and its line count, sent after each event or commit that changes one; a full
+connection keeps the newest of each text area. `menu-item` (on both
+interfaces) gains `checkable`, and `checked` is allowed in every menu, on a
+checkable item only. A checkable item's node has the role `menu-item-checkbox`
+and holds its checked state in the worker's tree; any other item keeps the role
+`menu-item`. A menu that holds a checkable item keeps a check gutter on every
+item (a 16-unit column for the mark, then the item's 16-unit gap), and a
+checked item draws `✓` there in its title's color.
 Windows stack, bottom to top, as toolkit-parts R13 says: normal windows, each
 directly followed by the windows it owns; the focused app's panel windows, which
 the other apps' leave hidden but in place; the desktop's `bar` and `dock`; then

@@ -189,6 +189,8 @@ the developer through `make run` and `make smoke-test`.
   order, up to 4,096, a selection move or a pending text replacing the one
   just before it for the grid, and the newest `cells-set` or `cells-refused`
   of each grid.
+  Now: toolkit-polish R44: a full connection also keeps the newest
+  `area-caret` of each text area, replacing the one before it.
 - **R7:** A generated encoder refuses a value its field doesn't allow,
   giving an error instead of a message, so no side sends what R4 rejects.
 
@@ -766,6 +768,14 @@ Now: toolkit-showcase (the `app` interface is version 9 and `worker` version
 `open-pop-up` gains `beside`; `cursor-shape` gains `across`; the messages
 `set-choice`, `chosen`, `set-divider`, `divided`, `set-tooltip`, `scroll-to`
 and `box-sized` are new; the versions' other messages stay).
+Now: toolkit-polish App interface (the `app` interface is version 10 and
+`worker` version 9, each risen in place, the earlier version's messages not
+kept: `item` gains `enabled`, `selection-focus`, `focus-ring` and `overlay`;
+`container` gains `border-edges` and `radius-corners`; `set-text` gains
+`label-for`; `menu-item` gains `checkable`, and `checked` is allowed in every
+menu; the `set-` messages of a button, field, text area, switch, grid, choice
+and divider lose their own `enabled`; the message `area-caret` is new, from the
+worker).
 
 Lengths are in logical units, points in 1/256 logical units, as `i32`.
 Windows' and nodes' positions and sizes are lengths; `pointer`'s `x` and
@@ -871,6 +881,21 @@ toolkit-showcase's requirements say.
 
 Now: text-editor (Scene nodes): also a `text-area`, a childless kind with a
 text of any size set only by `set-area-text`.
+
+Now: toolkit-polish R5, R15, R27, R50, R53, R55: any node has an own enabled
+setting, which the worker passes down the tree, so a node under a disabled
+ancestor is disabled and has the disabled state in the worker's tree; a node
+may show its inner selection as its focus indicator (`selection-focus`) and
+may turn its focus ring off (`focus-ring`); a `text` may name the control it
+labels (`label-for`), which the worker reads at frame time, a text naming no
+control drawing as any text; a node with the `bottom-start` overlay takes no
+room in its parent's flow, sizes to its content up to half its parent's box
+width (the cap), sits with its bottom leading corner on its parent's, and
+draws and takes presses after its siblings, none reaching what lies beneath
+it; a `box` may carry its border on chosen edges and its radius at chosen
+corners; a `text-area`'s caret, selection length and line count come to the
+app as `area-caret`; and a checkable menu item's node has the role
+`menu-item-checkbox` and its checked state.
 
 Each node has an `x`, `y`, `width` and `height` (0 to 8192 units)
 relative to its parent's top-left, a `role` (at most 32 bytes) and a
@@ -1437,3 +1462,4 @@ None.
 | 2026-12-21 | R2, Q4, Schema files | `Now:` lines for pinned-folders R18: the schema's optional `namespace` and the codec types in the service kit | pinned-folders build 1 (R47) |
 | 2026-12-22 | Interfaces and messages | A `Now: toolkit-showcase` line: the `app` interface is version 9 and `worker` version 8, with the new node kinds, fields and messages | toolkit-showcase Q2, R9, R12, R17, R22 to R25, R47 (build batch 1, entry 1.2) |
 | 2026-12-23 | Scene nodes, Tree rules | `Now: toolkit-showcase` lines: the divider and the tooltip, and the rules of `set-divider`, `scroll-to` and `set-tooltip` | toolkit-showcase R9, R12, R47 (build batch 2, entries 2.4 to 2.7) |
+| 2026-12-25 | R6, Interfaces and messages, Scene nodes | `Now: toolkit-polish` lines: a full connection also keeps the newest `area-caret` of each text area (R44); the `app` interface is version 10 and `worker` version 9; the nodes' own enabled setting, inner-selection focus, focus ring setting, label link, overlay with its half-width cap, chosen corners and edges, the caret report and the checkable item's role | toolkit-polish R41 (build batch 4, entry 4.1) |
