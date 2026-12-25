@@ -1814,10 +1814,147 @@ void TestAFieldOrAreaLeavingTheWindowIsToldToItsEvents() {
   Expect((window.events.left == std::vector<std::uint32_t>{field_id, area_id}));
 }
 
+// The `label-for` of the text with id `id` in what was sent, or -2 when none.
+std::int32_t LabelForOf(const std::vector<Outbound> &out, std::uint32_t id) {
+  for (const Outbound &outbound : out) {
+    if (Is<app::SetText>(outbound) && As<app::SetText>(outbound).node == id) {
+      return As<app::SetText>(outbound).label_for;
+    }
+  }
+  return -2;
+}
+
+// Covers: toolkit-polish R15, R20: a text linked to a control in its window
+// sends the control's id as its `label-for`, and -1 when unlinked.
+void TestALinkedTextSendsItsControlsId() {
+  Window window;
+  Node text = Add(window.model.Root(), Kind::kText);
+  Node control = Add(window.model.Root(), Kind::kButton);
+  Expect(text->SetLabelFor(control.get()).has_value());
+  const auto out = window.Send();
+  Expect(LabelForOf(out, text->Id()) ==
+         static_cast<std::int32_t>(control->Id()));
+  Expect(text->SetLabelFor(nullptr).has_value());
+  Expect(LabelForOf(window.Send(), text->Id()) == -1);
+}
+
+// Covers: toolkit-polish R15: a text cannot be linked to itself or to a text,
+// and a refused link changes nothing.
+void TestATextCannotBeLinkedToATextOrItself() {
+  Window window;
+  Node text = Add(window.model.Root(), Kind::kText);
+  const Node other = Add(window.model.Root(), Kind::kText);
+  Node control = Add(window.model.Root(), Kind::kButton);
+  Expect(text->SetLabelFor(control.get()).has_value());
+  Expect(Refused(text->SetLabelFor(text.get()), Error::kOutOfRange));
+  Expect(Refused(text->SetLabelFor(other.get()), Error::kOutOfRange));
+  Expect(text->LabelFor() == control.get());
+  Expect(control->Labels() == std::vector<NodeState *>{text.get()});
+}
+
+// Covers: toolkit-polish R19: a control destroyed before its label ends the
+// link, and the label sends -1; a label destroyed first leaves the control
+// with no labels.
+void TestEitherEndsDestructionEndsTheLink() {
+  Window window;
+  Node text = Add(window.model.Root(), Kind::kText);
+  auto control =
+      std::make_unique<NodeState>(Kind::kButton, Properties{}, nullptr);
+  Expect(window.model.Root().Adopt(*control).has_value());
+  Expect(text->SetLabelFor(control.get()).has_value());
+  window.Send();
+  window.model.Root().Release(*control);
+  control.reset();
+  Expect(text->LabelFor() == nullptr);
+  Expect(LabelForOf(window.Send(), text->Id()) == -1);
+
+  Node kept = Add(window.model.Root(), Kind::kButton);
+  auto label = std::make_unique<NodeState>(Kind::kText, Properties{}, nullptr);
+  Expect(window.model.Root().Adopt(*label).has_value());
+  Expect(label->SetLabelFor(kept.get()).has_value());
+  label.reset();
+  Expect(kept->Labels().empty());
+}
+
+// Covers: toolkit-polish R20: a link counts only while both ends are in the
+// window: the text sends -1 until the control joins, and again once it leaves.
+void TestALinkCountsOnlyWhileBothEndsAreInTheWindow() {
+  Window window;
+  Node text = Add(window.model.Root(), Kind::kText);
+  Node control = MakeNode(Kind::kButton);
+  Expect(text->SetLabelFor(control.get()).has_value());
+  Expect(LabelForOf(window.Send(), text->Id()) == -1);
+  Expect(window.model.Root().Adopt(*control).has_value());
+  Expect(LabelForOf(window.Send(), text->Id()) ==
+         static_cast<std::int32_t>(control->Id()));
+  window.model.Root().Release(*control);
+  Expect(LabelForOf(window.Send(), text->Id()) == -1);
+}
+
+// The label of the button with id `id` in what was sent, or "-" when none.
+std::string LabelOf(const std::vector<Outbound> &out, std::uint32_t id) {
+  for (const Outbound &outbound : out) {
+    if (Is<app::SetButton>(outbound) &&
+        As<app::SetButton>(outbound).node == id) {
+      return As<app::SetButton>(outbound).item.label;
+    }
+  }
+  return "-";
+}
+
+// Covers: toolkit-polish R18: a control with linked labels is named by their
+// texts joined by a space, in link order, and is sent again when a label's
+// text or link changes.
+void TestAControlIsNamedByItsLabelsInLinkOrder() {
+  Window window;
+  Node second = Add(window.model.Root(), Kind::kText);
+  Node first = Add(window.model.Root(), Kind::kText);
+  Node control = Add(window.model.Root(), Kind::kButton);
+  Expect(edit::SetText(*first, "Name").has_value());
+  Expect(edit::SetText(*second, "(required)").has_value());
+  Expect(first->SetLabelFor(control.get()).has_value());
+  Expect(second->SetLabelFor(control.get()).has_value());
+  Expect(LabelOf(window.Send(), control->Id()) == "Name (required)");
+  Expect(edit::SetText(*second, "(needed)").has_value());
+  Expect(LabelOf(window.Send(), control->Id()) == "Name (needed)");
+  Expect(first->SetLabelFor(nullptr).has_value());
+  Expect(LabelOf(window.Send(), control->Id()) == "(needed)");
+}
+
+// Covers: toolkit-polish R18: the name the app gives with SetLabel wins.
+void TestTheAppsOwnNameBeatsLinkedLabels() {
+  Window window;
+  Node text = Add(window.model.Root(), Kind::kText);
+  Node control = Add(window.model.Root(), Kind::kButton);
+  Expect(edit::SetText(*text, "Linked").has_value());
+  Expect(edit::SetLabel(*control, "Own").has_value());
+  Expect(text->SetLabelFor(control.get()).has_value());
+  Expect(LabelOf(window.Send(), control->Id()) == "Own");
+}
+
+// Covers: toolkit-polish R18: the joined name is cut at 256 bytes on a code
+// point boundary.
+void TestTheJoinedNameIsCutOnACodePointBoundary() {
+  Window window;
+  Node text = Add(window.model.Root(), Kind::kText);
+  Node control = Add(window.model.Root(), Kind::kButton);
+  // 255 bytes, then a two-byte character straddling the limit.
+  Expect(edit::SetText(*text, std::string(255, 'a') + "\xC3\xA9").has_value());
+  Expect(text->SetLabelFor(control.get()).has_value());
+  Expect(LabelOf(window.Send(), control->Id()) == std::string(255, 'a'));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAControlIsNamedByItsLabelsInLinkOrder();
+  TestTheAppsOwnNameBeatsLinkedLabels();
+  TestTheJoinedNameIsCutOnACodePointBoundary();
+  TestALinkCountsOnlyWhileBothEndsAreInTheWindow();
+  TestATextCannotBeLinkedToATextOrItself();
+  TestEitherEndsDestructionEndsTheLink();
+  TestALinkedTextSendsItsControlsId();
   TestARecordBuiltOutsideAWindowIsTestedWhenItsSubtreeJoins();
   TestTheRootIsAColumnThatStretchesItsContent();
   TestTheFirstFlushCreatesTheWindowAndSetsItsRoot();

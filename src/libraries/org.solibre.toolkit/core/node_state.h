@@ -225,6 +225,17 @@ class NodeState {
     }
     return false;
   }
+  /// The control a text names, or null (toolkit-polish R15).
+  [[nodiscard]] NodeState *LabelFor() const { return label_for_; }
+  /// The texts that name this node, in the order they were linked (R18).
+  [[nodiscard]] const std::vector<NodeState *> &Labels() const {
+    return labels_;
+  }
+  /// Links this text to `control`, in place of any link it has, or ends its
+  /// link when `control` is null. `kOutOfRange` for a control that is a text,
+  /// or the text itself, changing nothing. Either end's destruction ends the
+  /// link (R19).
+  [[nodiscard]] std::expected<void, Error> SetLabelFor(NodeState *control);
   /// The node's children, in order.
   [[nodiscard]] const std::vector<NodeState *> &Children() const {
     return children_;
@@ -382,6 +393,10 @@ class NodeState {
   bool props_dirty_ = false;
   // A grid's copy of its cells and what it has heard; null for any other kind.
   std::unique_ptr<GridCopy> grid_;
+  // The control a text names, and the texts that name a control, in link
+  // order.
+  NodeState *label_for_ = nullptr;
+  std::vector<NodeState *> labels_;
   // A grid's formula bar and, of a field, the grid that names it.
   NodeState *bar_ = nullptr;
   NodeState *bar_of_ = nullptr;

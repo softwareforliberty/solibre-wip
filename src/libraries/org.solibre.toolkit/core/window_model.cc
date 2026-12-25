@@ -25,6 +25,7 @@
 #include "protocol/app.h"
 #include "scene/limits.h"
 #include "scene/rules.h"
+#include "values.h"
 
 namespace solibre::toolkit::detail {
 namespace {
@@ -85,6 +86,24 @@ app::NodeKind NodeKindOf(scene::Kind kind) {
   }
 }
 
+// The names of the texts linked to the node in its window, joined by a space
+// in the order they were linked (toolkit-polish R18), cut at the label's
+// limit on a code point boundary; none when there are no such texts.
+std::optional<std::string> LinkedName(const NodeState &node) {
+  std::string joined;
+  for (const NodeState *label : node.Labels()) {
+    if (label->Window() != node.Window() || label->Props().text.empty()) {
+      continue;
+    }
+    joined += joined.empty() ? "" : " ";
+    joined += label->Props().text;
+  }
+  if (joined.empty()) {
+    return std::nullopt;
+  }
+  return LabelFor(joined);
+}
+
 // The common start of a node's `set-` message.
 template <typename Set>
 Set SetOf(std::uint32_t window, const NodeState &node) {
@@ -92,6 +111,11 @@ Set SetOf(std::uint32_t window, const NodeState &node) {
   set.window = window;
   set.node = node.Id();
   set.item = node.Props().item;
+  if (!node.Props().custom_label) {
+    if (std::optional<std::string> name = LinkedName(node)) {
+      set.item.label = *std::move(name);
+    }
+  }
   return set;
 }
 
@@ -115,6 +139,10 @@ app::SetText TextOf(std::uint32_t window, const NodeState &node) {
   set.wrap = p.wrap;
   set.max_lines = p.max_lines;
   set.overflow = p.overflow;
+  const NodeState *control = node.LabelFor();
+  set.label_for = control != nullptr && control->Window() == node.Window()
+                      ? static_cast<std::int32_t>(control->Id())
+                      : -1;
   return set;
 }
 
@@ -581,6 +609,28 @@ void WindowModel::Join(NodeState &subtree) {
     messages += node->Area() != nullptr && node->Area()->HasUnsent() ? 1 : 0;
   }
   pending_->Add(messages);
+  // The nodes that now share this window with a node they are linked to
+  // send their records again, for the link and the name it gives.
+  RecordAll(PartnersOf(subtree));
+}
+
+std::vector<NodeState *> WindowModel::PartnersOf(NodeState &subtree) {
+  std::vector<NodeState *> partners;
+  for (const NodeState *node : subtree.Subtree()) {
+    partners.insert(partners.end(), node->labels_.begin(), node->labels_.end());
+    if (node->label_for_ != nullptr) {
+      partners.push_back(node->label_for_);
+    }
+  }
+  return partners;
+}
+
+void WindowModel::RecordAll(const std::vector<NodeState *> &nodes) {
+  for (NodeState *node : nodes) {
+    if (node->window_ == this) {
+      RecordChanged(*node);
+    }
+  }
 }
 
 void WindowModel::SetStacked(bool stacked) {
@@ -601,6 +651,7 @@ void WindowModel::SetStacked(bool stacked) {
 void WindowModel::Leave(NodeState &subtree) {
   const bool known = subtree.announced_;
   const std::uint32_t root_id = subtree.id_;
+  const std::vector<NodeState *> partners = PartnersOf(subtree);
   for (NodeState *node : subtree.Subtree()) {
     nodes_.erase(node->id_);
     dirty_.erase(node->id_);
@@ -634,6 +685,8 @@ void WindowModel::Leave(NodeState &subtree) {
     removed_.push_back(root_id);
     pending_->Add(1);
   }
+  // What is linked to a node that left, and stays, no longer names it.
+  RecordAll(partners);
 }
 
 Result WindowModel::CheckChange(const NodeState &node,

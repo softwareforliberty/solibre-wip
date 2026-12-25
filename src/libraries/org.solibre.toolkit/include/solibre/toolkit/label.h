@@ -42,6 +42,13 @@ class SOLIBRE_TOOLKIT_EXPORT Label final : public Widget {
   /// Sets the text: at most 4,096 bytes. It is also the label assistive tools
   /// read, up to 256 bytes, unless `SetLabel` has said otherwise.
   [[nodiscard]] std::expected<void, Error> SetText(std::string text);
+  /// Links the label to `control`, in place of any earlier link: assistive
+  /// tools read the label's text as the control's name. A control has any
+  /// number of linked labels. `Error::kOutOfRange` for a `Label`, this one
+  /// included, changing nothing. The link ends when either is destroyed.
+  [[nodiscard]] std::expected<void, Error> SetFor(Widget &control);
+  /// Ends the label's link, if it has one.
+  void ClearFor();
   /// Sets the font: a font role of the theme, such as `font.title`.
   [[nodiscard]] std::expected<void, Error> SetFont(const std::string &font);
   /// Sets the colour: a role or token of the theme, or `#rrggbb`.

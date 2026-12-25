@@ -217,6 +217,11 @@ class WindowModel {
   }
   void Join(NodeState &subtree);
   void Leave(NodeState &subtree);
+  // The nodes the subtree's nodes are linked to by a label's link: the
+  // control a text names, or the texts that name a control (toolkit-polish
+  // R15). Those of them in this window send their records again.
+  [[nodiscard]] static std::vector<NodeState *> PartnersOf(NodeState &subtree);
+  void RecordAll(const std::vector<NodeState *> &nodes);
   [[nodiscard]] std::expected<void, Error> CheckChange(
       const NodeState &node, std::size_t text_bytes) const;
   void Recount(NodeState &node, std::size_t text_bytes);

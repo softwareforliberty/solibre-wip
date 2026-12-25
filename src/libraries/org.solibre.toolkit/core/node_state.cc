@@ -171,7 +171,42 @@ void NodeState::UseGridMemory(memory::MemoryPort &memory) {
   }
 }
 
+Result NodeState::SetLabelFor(NodeState *control) {
+  if (control == label_for_) {
+    return {};
+  }
+  if (control != nullptr &&
+      (control == this || control->kind_ == scene::Kind::kText)) {
+    return std::unexpected(Error::kOutOfRange);
+  }
+  NodeState *old = std::exchange(label_for_, control);
+  if (old != nullptr) {
+    std::erase(old->labels_, this);
+  }
+  if (control != nullptr) {
+    control->labels_.push_back(this);
+  }
+  for (NodeState *end : {old, control, this}) {
+    if (end != nullptr && end->window_ != nullptr) {
+      end->window_->RecordChanged(*end);
+    }
+  }
+  return {};
+}
+
 NodeState::~NodeState() {
+  if (label_for_ != nullptr) {
+    std::erase(label_for_->labels_, this);
+    if (label_for_->window_ != nullptr) {
+      label_for_->window_->RecordChanged(*label_for_);
+    }
+  }
+  for (NodeState *label : labels_) {
+    label->label_for_ = nullptr;
+    if (label->window_ != nullptr) {
+      label->window_->RecordChanged(*label);
+    }
+  }
   if (bar_ != nullptr) {
     bar_->bar_of_ = nullptr;
   }
@@ -292,6 +327,10 @@ Result NodeState::Replace(Properties next) {
   if (window_ != nullptr) {
     window_->Recount(*this, text_bytes);
     window_->RecordChanged(*this);
+    // A linked label's text names its control (toolkit-polish R18).
+    if (label_for_ != nullptr && label_for_->window_ == window_) {
+      window_->RecordChanged(*label_for_);
+    }
   }
   return {};
 }

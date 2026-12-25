@@ -15,6 +15,7 @@
 #include "core/looks.h"
 #include "core/node_state.h"
 #include "core/widget_node.h"
+#include "parts.h"
 // jscpd:ignore-end
 
 namespace solibre::toolkit {
@@ -47,6 +48,14 @@ const std::string &Label::Text() const { return Node().State().Props().text; }
 
 std::expected<void, Error> Label::SetText(std::string text) {
   return detail::edit::SetText(Node().State(), std::move(text));
+}
+
+std::expected<void, Error> Label::SetFor(Widget &control) {
+  return Node().State().SetLabelFor(&detail::Parts::Node(control).InputNode());
+}
+
+void Label::ClearFor() {
+  [[maybe_unused]] const auto ended = Node().State().SetLabelFor(nullptr);
 }
 
 std::expected<void, Error> Label::SetFont(const std::string &font) {

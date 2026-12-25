@@ -24,6 +24,7 @@
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/label.h"
 #include "solibre/toolkit/modifiers.h"
+#include "solibre/toolkit/switch.h"
 #include "solibre/toolkit/text_field.h"
 #include "solibre/toolkit/types.h"
 #include "solibre/toolkit/window.h"
@@ -43,6 +44,7 @@ using solibre::toolkit::Label;
 using solibre::toolkit::Metric;
 using solibre::toolkit::Modifier;
 using solibre::toolkit::Overflow;
+using solibre::toolkit::Switch;
 using solibre::toolkit::TextAlign;
 using solibre::toolkit::TextField;
 using solibre::toolkit::Window;
@@ -130,6 +132,34 @@ void TestALabelWithAnOverlongTextIsRefusedWhenItJoinsAWindow() {
             Error::kTextTooLong));
   Expect(harness.Run() == 1);
   Expect(harness.Platform().Count<app::SetText>() == 0);
+}
+
+// Covers: toolkit-polish R15, R18: a label linked to a switch names its track,
+// the node that takes input; a label cannot be linked to a label.
+void TestALabelLinkedToASwitchNamesItsTrack() {
+  Harness harness;
+  Box &box = ContentOf<Box>(harness);
+  Label &label =
+      box.Add(std::make_unique<Label>(std::string("Appearance"))).value();
+  Switch &flipper =
+      box.Add(std::make_unique<Switch>(std::string("Dark"))).value();
+  Label &other = box.Add(std::make_unique<Label>(std::string("x"))).value();
+  Expect(label.SetFor(flipper).has_value());
+  Expect(Is(label.SetFor(other), Error::kOutOfRange));
+  Expect(Is(label.SetFor(label), Error::kOutOfRange));
+
+  Expect(harness.Run() == 1);
+
+  const auto tracks = SentOf<app::SetSwitch>(harness.Platform());
+  Expect(tracks.size() == 1);
+  Expect(tracks.at(0).item.label == "Appearance");
+  const auto text = LastFor<app::SetText>(harness.Platform(), 2);
+  Expect(text.label_for == 5);
+
+  label.ClearFor();
+  Expect(harness.Run() == 1);
+  Expect(LastFor<app::SetText>(harness.Platform(), 2).label_for == -1);
+  Expect(LastFor<app::SetSwitch>(harness.Platform(), 5).item.label == "Dark");
 }
 
 void TestAButtonIsAButtonWithItsTextInsideCentred() {
@@ -557,6 +587,7 @@ int main() {
   TestALabelStaysWhatTheAppSetItToAfterTheTextChanges();
   TestALongTextIsRefusedAndALongLabelIsCutAtACodePoint();
   TestALabelWithAnOverlongTextIsRefusedWhenItJoinsAWindow();
+  TestALabelLinkedToASwitchNamesItsTrack();
   TestAButtonIsAButtonWithItsTextInsideCentred();
   TestAButtonsTextAndEnabledStateCanChange();
   TestAClickOnAButtonRunsItsHandlerOnce();
