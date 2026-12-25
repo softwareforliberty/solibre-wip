@@ -206,26 +206,48 @@ void TestOnBreakRunsAfterEachAppStepAndEachMarkOrRemovalThatSucceeds() {
   Expect(breaks == 3);
 }
 
-void TestOnBreakDoesNotRunForAStandInOrAFailureOrAReversal() {
+void TestOnBreakDoesNotRunForAStandIn() {
   UndoStack stack;
-  std::string order;
   int breaks = 0;
   stack.StandIns().OnBreak([&breaks] { ++breaks; });
   // A stand-in is not an app's step.
   Expect(stack.StandIns()
              .Register("Typing", Flips{&stack, false}, StepKey{2, 1})
              .has_value());
-  // An error.
+  Expect(breaks == 0);
+}
+
+void TestOnBreakDoesNotRunForAMarkOrRemovalThatFails() {
+  UndoStack stack;
+  int breaks = 0;
+  stack.StandIns().OnBreak([&breaks] { ++breaks; });
   Expect(stack.BeginGroup().has_value());
   Expect(stack.SetClean().error() == Error::kOutOfRange);
   Expect(stack.RemoveAll().error() == Error::kOutOfRange);
+  Expect(breaks == 0);
+}
+
+void TestOnBreakDoesNotRunForAStepThatFails() {
+  UndoStack stack;
+  std::string order;
+  int breaks = 0;
+  stack.StandIns().OnBreak([&breaks] { ++breaks; });
   Expect(stack.Register(std::string(60, 'x'), Writes{&order, 'A'}).error() ==
          Error::kOutOfRange);
-  Expect(stack.EndGroup().has_value());
+  Expect(breaks == 0);
+}
+
+void TestOnBreakDoesNotRunForAReversal() {
+  UndoStack stack;
+  int breaks = 0;
+  stack.StandIns().OnBreak([&breaks] { ++breaks; });
+  std::string order;
+  Expect(stack.Register("Typed", Writes{&order, 'A'}).has_value());
   stack.EndTurn();
+  const int before = breaks;
   // What a reversal registers while Undo runs is the opposite, not new work.
   Expect(stack.Undo().has_value());
-  Expect(breaks == 0);
+  Expect(breaks == before);
 }
 
 void TestResetDropsTheKeyedStepsAndTheOnBreakHandler() {
@@ -271,7 +293,10 @@ int main() {
   TestMarkDirtyMakesAStackAtItsMarkNotClean();
   TestLoseCleanKeepsAStackNotCleanUntilTheNextMark();
   TestOnBreakRunsAfterEachAppStepAndEachMarkOrRemovalThatSucceeds();
-  TestOnBreakDoesNotRunForAStandInOrAFailureOrAReversal();
+  TestOnBreakDoesNotRunForAStandIn();
+  TestOnBreakDoesNotRunForAMarkOrRemovalThatFails();
+  TestOnBreakDoesNotRunForAStepThatFails();
+  TestOnBreakDoesNotRunForAReversal();
   TestResetDropsTheKeyedStepsAndTheOnBreakHandler();
   TestAStackHasExactlyOneSetOfStandInsOverItsMemory();
   return check_status();

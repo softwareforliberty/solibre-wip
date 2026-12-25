@@ -699,6 +699,19 @@ void TestADestroyedControllerLeavesNoHandlersOnTheApplication() {
   Expect(rig.WindowTitles() == (std::vector<std::string>{"Untitled"}));
 }
 
+// Covers: app-framework R9: a destroyed controller closes the windows of its
+// documents, and makes none after.
+void TestADestroyedControllerClosesTheWindowsOfItsDocuments() {
+  DocumentRig rig(Options());
+  Expect(rig.controller.Start().has_value());
+  Expect(rig.Turns({{[&rig] { rig.DestroyController(); }, {}},
+                    {nullptr, {app::Reopen{}}},
+                    {nullptr, {app::Quit{}}}}) == 0);
+
+  Expect(rig.harness.Platform().Count<app::DestroyWindow>() == 1);
+  Expect(rig.WindowTitles() == (std::vector<std::string>{"Untitled"}));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -743,5 +756,6 @@ int main() {
   TestADestroyedControllerClosesItsSaveWindowAndAnswersGoNowhere();
   TestADestroyedControllerClosesItsOpenWindowAndAnswersGoNowhere();
   TestADestroyedControllerLeavesNoHandlersOnTheApplication();
+  TestADestroyedControllerClosesTheWindowsOfItsDocuments();
   return check_status();
 }
