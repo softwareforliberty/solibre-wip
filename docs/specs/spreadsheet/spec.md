@@ -358,7 +358,7 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   and dependencies in its own core; `Grid` takes only shown texts by cell.
   Now: file-libraries R9: the run file includes the file-chooser library's
   entry headers and links both libraries; there is no `browse/`.
-  Now: app-framework R16, R18: it links the toolkit, the undo library and
+  Now: app-framework R16: it links the toolkit, the undo library and
   the app framework, names the app framework's entry headers and none of
   the file libraries', and its `main.cc` makes its windows with
   `MakeFileChoosers`.
@@ -950,6 +950,9 @@ CR LF `=SUM(A1:A2)` CR LF. These rows follow `editor quit`:
   Now: toolkit-parts R54, R58: Spreadsheet's steps are on a toolkit
   `UndoStack`, allocating through the toolkit's `MemoryPort` (ADR 0026),
   and `SheetUndo` is gone.
+  Now: app-framework R2, R31: the stack is the undo library's
+  `undo::UndoStack`, allocating through the memory library's `MemoryPort`
+  (ADR 0034, 0036).
 - Unattended decision: a commit Spreadsheet can't hold leaves the sheet
   as it was and its cell's shown text set again; Spreadsheet first
   handles every event already sent, and reopens the edit only when no

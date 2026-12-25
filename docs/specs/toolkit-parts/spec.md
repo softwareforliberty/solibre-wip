@@ -475,6 +475,11 @@ widgets](#stock-widgets) says.
   nothing chosen or the layer's `Close`; `ChooserAnswers`' `Escaped` and
   `Closed` fold into that empty answer. The document layer, Spreadsheet's
   and Text Editor's choosers follow, behaving as before.
+  Now: app-framework R8, R10, R30: the port (`FileChooser`, `FileChoosers`,
+  `ChooserAnswers`) is the app framework's, in `solibre::appframework`; the
+  file-chooser library's `FolderChooser` answers its own types
+  (`filechooser::ChooserAnswers`), which the app framework adapts; the
+  answer rule holds as written.
 - **R42:** Spreadsheet's, Text Editor's and Files' dialogs use R38 to R41:
   Save changes `Don't Save` (plain), `Cancel` (cancel), `Save` (default);
   Replace `Cancel` (cancel), `Replace` (default); message dialogs `OK`;
@@ -489,7 +494,7 @@ widgets](#stock-widgets) says.
   registers becomes the undo step again. A registration outside Undo and
   Redo drops every redo step. This is NSUndoManager's rule (source:
   research/undo-managers.md).
-  Now: app-framework R2 to R6: R43 to R53 describe the undo stack, which
+  Now: app-framework R2 to R6: R43 to R52 describe the undo stack, which
   now lives in the public undo library (`solibre::undo::UndoStack`,
   `<solibre/undo/undo_stack.h>`), with no application; it ends its own
   turns when the owner calls `EndTurn`, which the toolkit does at the end
@@ -599,6 +604,9 @@ widgets](#stock-widgets) says.
   document is edited exactly while it isn't clean; saving sets clean, as
   NSDocument's edited state follows its undo manager (source:
   research/undo-managers.md).
+  Now: app-framework R8, R9: `Document` is the app framework's, in
+  `solibre::appframework`, and its stack is an `undo::UndoStack` that the
+  window shares (R6); the rule holds as written.
 - **R54:** Spreadsheet's undo steps are on its documents' stacks, each of
   limit 100, keeping spreadsheet R23 and R49 (a step it can't register is a
   change it can't hold), its edit and formula fields kept out (R51);
@@ -661,9 +669,14 @@ widgets](#stock-widgets) says.
   text-editor R19 to R28 say, but for R56; each other difference the design
   finds is recorded in a Now line, and asked of the user when it changes
   what Text Editor does.
+  Now: app-framework R8, R16: `Document` and `DocumentController` are the
+  app framework's, which Text Editor links in place of the file libraries.
 - **R61:** Text Editor's `FileDialog` becomes its `FileChoosers` over Files'
   `browse/`, as Spreadsheet's are, on the list keys (R9) and modifiers
   (R5), behaving as text-editor's Save and Open windows say.
+  Now: app-framework R10, R16: Text Editor's `FileChoosers` come from the app
+  framework's `MakeFileChoosers(application, pins)`, which makes the
+  file-chooser library's windows.
 
 ### The demo
 
@@ -736,7 +749,7 @@ between the core and the worker.
 | Class | Calls |
 | --- | --- |
 | `Key`, `Click` | `modifiers`, a set of Super, Shift, Alt and Ctrl; `Click` also `count` |
-| `Application` | `CreateWindow` with `WindowOptions`; `Watch`; `OnAbout`, `ShowAbout`, `SetAboutOptions`; `UndoStack()`, the app's own stack, made on first use |
+| `Application` | `CreateWindow` with `WindowOptions`; `Watch`; `OnAbout`, `ShowAbout`, `SetAboutOptions`; `UndoStack()`, the app's own stack, made on first use (Now: app-framework R6: an `undo::UndoStack`) |
 | `Window` | `UndoStack()`, made on first use; `SetUndoStack` to share a document's (Now: app-framework R6: they give and take the undo library's `undo::UndoStack`; `OnClosed` adds a close handler, R32) |
 | `PanelWindow` | made by `Application` with an owner and `WindowOptions`; a `Window` otherwise |
 | `List` | `SetSelected`, `Selected`, `OnSelected`, `SetKeysEnabled`, `SetTypeAhead` |
@@ -1152,3 +1165,4 @@ None.
 | 2026-12-24 | R58 | A `Now: app-framework R31` line: the memory port and containers are the public memory library, `<solibre/memory/memory.h>` in `solibre::memory` | app-framework R26, R31 (build batch 1, entry 1.2) |
 | 2026-12-24 | R62, Demo window, Reference cases, Smoke test | `Now: toolkit-showcase` lines already in the spec without a row: the demo window is a split view of a stack sidebar over the pages, the `parts` reference cases go, and `demo parts` is a click on the sidebar's row | docs-reviewer rebuild-1, toolkit-showcase R28 to R33, R43, R44 |
 | 2026-12-24 | R43, R55, R57, `Window` and `UndoStack` rows of Toolkit API | `Now: app-framework R2 to R6` lines: the undo stack is the public undo library's, the items are `toolkit::AddUndoItems`, `Window` gains `OnClosed` | builder (app-framework batch 2) |
+| 2026-12-25 | R41, R43, R53, R60, R61, `Application` row | `Now: app-framework` lines: the chooser port and `Document` are the app framework's, Text Editor's choosers come from `MakeFileChoosers`, the R43 line names R43 to R52 only, and `Application::UndoStack()` gives an `undo::UndoStack` | project-docs-reviewer, spec-reviewer (app-framework rebuild-1) |

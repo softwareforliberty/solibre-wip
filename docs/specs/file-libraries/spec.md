@@ -166,8 +166,9 @@ the file portal.
   compile no Files source. Each is unchanged but for R6, which reaches both
   through the ready-made windows they already show.
   Now: app-framework R16: Text Editor and Spreadsheet name the app
-  framework's entry headers and link the app framework; the file libraries'
-  headers are named only by the app framework, Files and the demo.
+  framework's entry headers and link the app framework; of the file
+  libraries' headers they name only `pins_port.h`, in `main.cc`, outside
+  their tests (R29 lets any app name them).
 - **R10:** No bundle's test includes Files', Text Editor's or
   Spreadsheet's tests by relative path, but for R20's exception: the
   desktop's render test keeps including Files' `tests/render/window_fakes.h`.
@@ -246,7 +247,7 @@ the file portal.
   and the file-chooser library to the toolkit, file-operations and the C++
   runtime. Breach patches show it refuses an app linking another library,
   and the file-operations library linking the toolkit.
-  Now: app-framework R18: Text Editor and Spreadsheet may link the toolkit,
+  Now: app-framework R16: Text Editor and Spreadsheet may link the toolkit,
   the undo library and the app framework, and no file library.
 - **R23:** The rule of R2 that file-operations names no toolkit header,
   and of R4 that file-chooser names no config or pinned-places header, are

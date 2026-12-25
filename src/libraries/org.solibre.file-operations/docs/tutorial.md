@@ -65,6 +65,26 @@ again) and, when the operation was refused or failed, a `Failure` that names a
 `Reason` and what its line says. No call builds a line of text: your app turns
 the reason into its own message. Undo what you kept in the port.
 
+## 6. Show the folders in Save and Open windows
+
+If your app lets the user choose files, you have two paths (app-framework R29).
+An app that edits documents links the
+[app framework](../../org.solibre.app-framework/docs/README.md), which links
+this library for it, and makes the windows in one call; its `LINKS` name
+neither file library:
+
+```cpp
+auto choosers = solibre::appframework::MakeFileChoosers(application, pins);
+```
+
+Any other app links this library and the
+[file-chooser library](../../org.solibre.file-chooser/docs/README.md) itself and
+makes the windows directly, as Files and the demo do:
+
+```cpp
+filechooser::FolderChooser chooser(application, folders, HomeFolder(), std::ref(pins));
+```
+
 ## Next
 
 - [The how-to guides](how-to.md) show the port, the fakes and the name rules.

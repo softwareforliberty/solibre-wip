@@ -87,15 +87,14 @@ request at the window's next frame, and tells the app with `field-focus`, which
 `OnFocusChanged` and `HasFocus` follow. A request made while the window has no
 keyboard focus waits for it and takes the place of the first field.
 
-## Why the toolkit holds dialogs and documents
+## Why the toolkit holds dialogs
 
-Any app that opens, edits and saves files needs the same things: the `File`
-menu, a window per document with its edited mark, and a question before work is
-lost. They are in the toolkit, as AppKit and Qt hold theirs, so an app writes
-only what is its own: how its content reads, shows and writes, and what its
-Save and Open windows look like. The document state that decides what each
-action does has no windows or files in it; the toolkit's controller carries
-out its steps, so a rule that changes changes in one place (ADR 0021, 0022).
+Any app asks the user a question before work is lost, and shows a message the
+same way. Dialogs are in the toolkit, as AppKit and Qt hold theirs, so an app
+writes only what is its own (ADR 0021). The document layer, the `File` menu, a
+window per document and the Save flow are not: they are the app framework's,
+which sits above the toolkit and the undo library (see its
+[explanation](../../org.solibre.app-framework/docs/explanation.md), ADR 0034).
 
 ## Stock icons come from a theme, not from the app
 

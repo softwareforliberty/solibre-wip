@@ -307,9 +307,8 @@ int main() {
 
 `RunApplication` connects, calls the function that makes the first windows,
 and runs the loop, saying `notes: cannot connect to the display`,
-`notes: cannot make the window` or `notes: <cause>` on a failure. Make a
-document's window with `ShowDocumentWindow(application, title, size, minimum,
-build)`, which closes the window when `build` fails.
+`notes: cannot make the window` or `notes: <cause>` on a failure. A document
+app's windows are made through the app framework (see "Make a document app").
 
 ## Give a widget a tooltip
 
@@ -366,40 +365,7 @@ select the row you want yourself when a row is added or removed above it.
 
 ## Make a document app
 
-The document layer is not the toolkit's: it is the app framework's (see
-[its how-to](../../org.solibre.app-framework/docs/how-to.md)), in
-`solibre::appframework`.
-
-```cpp
-class NoteDocument final : public solibre::appframework::Document {
- public:
-  explicit NoteDocument(Application &application) : Document(application) {}
-  std::expected<void, Refusal> Read(FileBytes bytes) override;
-  std::expected<std::reference_wrapper<Window>, Error> Show(const std::string &title) override;
-  Chunks Write() override;
-  void Settle(std::function<void(bool)> done) override;   // end any edit, then done(true)
-};
-
-SystemDocumentFiles files(64 * 1024 * 1024);
-DocumentController controller(application, files, choosers,
-    [&] { return std::make_unique<NoteDocument>(application); },
-    DocumentOptions{.alert_title = "Notes",
-                    .unreadable = " can't be opened because it isn't UTF-8 text.",
-                    .untitled_name = "Untitled.txt"});
-if (!controller.Start()) { /* the first window could not be made */ }
-```
-
-The controller owns each document and its window's close button and focus.
-Register a step on the document's `UndoStack()` as the content changes, and
-the title follows: the document is edited exactly while the stack isn't at its
-clean mark, which a save sets. The controller calls `Settle` before it saves,
-closes or quits, and `Saved()` once the file took the content. Answer `Settle` from the event loop, never inside
-the call. `choosers` is the app's `FileChoosers`: it shows the Save and Open
-windows, since only the app knows what its file windows look like.
-
-The layer holds bytes, not text. `Read` gives `Refusal::kUnreadable` for
-bytes the app can't read, and the alert says the app's
-`DocumentOptions::unreadable` after the quoted name. An app that reads text
-checks `IsText` first, as Text Editor and Spreadsheet do; an app of another
-format, such as an image editor, checks its own format and words its own
-alert.
+The document layer is not the toolkit's: it is the app framework's, in
+`solibre::appframework`. Its [how-to](../../org.solibre.app-framework/docs/how-to.md)
+and [tutorial](../../org.solibre.app-framework/docs/tutorial.md) show how to
+make a document app, its Save and Open windows included (ADR 0034).

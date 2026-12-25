@@ -504,6 +504,9 @@ every checkout.
   holds the memory port and the containers that report when memory runs out,
   which the toolkit and the apps allocate through; ADR 0036 says why it is a
   library of its own.
+- `src/libraries/org.solibre.undo/` (namespace `solibre::undo`, no UI) holds
+  the undo stack, which the toolkit is built over and any app may use alone,
+  with its docs in its `docs/`; ADR 0034 says why it is a library of its own.
 - `src/libraries/org.solibre.app-framework/` (namespace `solibre::appframework`)
   holds the document layer and the Save and Open windows' bridge to the
   file-chooser library, which Text Editor and Spreadsheet link instead of the

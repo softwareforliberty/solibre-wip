@@ -30,9 +30,9 @@ whole paragraph.
 
 ## Reading a file
 
-The toolkit's `SystemDocumentFiles` does the reading, and Text Editor's
-document (`text_document`) refuses bytes that aren't text with the toolkit's
-`IsText`: valid UTF-8 holding no NUL. The core of Text Editor decides what a
+The app framework's `SystemDocumentFiles` does the reading, and Text Editor's
+document (`text_document`) refuses bytes that aren't text with the app
+framework's `IsText`: valid UTF-8 holding no NUL. The core of Text Editor decides what a
 read of text means (`core/document_text`), and checks nothing of its own. The
 reading opens without following a link and without waiting on a pipe, refuses
 anything that is not a regular file, and reads into one block that it grows as

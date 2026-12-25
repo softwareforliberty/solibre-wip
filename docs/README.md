@@ -124,10 +124,10 @@ Why the system is built as it is, one record for each decision, in `adr/`:
 - [0019 The scene worker fits a number to its cell](adr/0019-the-scene-worker-fits-a-number-to-its-cell.md)
 - [0020 A sheet allocates through a port and stages each change](adr/0020-a-sheet-allocates-through-a-port-and-stages-each-change.md)
 - [0021 UI parts apps share go in the toolkit](adr/0021-ui-parts-apps-share-go-in-the-toolkit.md)
-- [0022 Documents are a toolkit layer modeled on AppKit](adr/0022-documents-are-a-toolkit-layer-modeled-on-appkit.md)
+- [0022 Documents are a toolkit layer modeled on AppKit](adr/0022-documents-are-a-toolkit-layer-modeled-on-appkit.md) (superseded by 0034)
 - [0023 A value that may be absent is an optional](adr/0023-a-value-that-may-be-absent-is-an-optional.md)
 - [0024 The core stacks windows in layers, with owned windows above their owner](adr/0024-the-core-stacks-windows-in-layers-with-owned-windows-above-their-owner.md)
-- [0025 Undo is a toolkit stack; text history stays in the worker](adr/0025-undo-is-a-toolkit-stack-text-history-stays-in-the-worker.md)
+- [0025 Undo is a toolkit stack; text history stays in the worker](adr/0025-undo-is-a-toolkit-stack-text-history-stays-in-the-worker.md) (superseded by 0034)
 - [0026 The memory port and the owned descriptor are toolkit headers](adr/0026-the-memory-port-and-owned-descriptor-are-toolkit-headers.md)
 - [0027 The scene worker builds pop-up menus from their items](adr/0027-the-scene-worker-builds-pop-up-menus-from-their-items.md)
 - [0028 Application::Watch also borrows a plain descriptor](adr/0028-application-watch-also-borrows-a-plain-descriptor.md)
@@ -136,6 +136,9 @@ Why the system is built as it is, one record for each decision, in `adr/`:
 - [0031 Icon themes are a kind of their own](adr/0031-icon-themes-are-a-kind-of-their-own.md)
 - [0032 New widgets compose from generic node properties](adr/0032-new-widgets-compose-from-generic-node-properties.md)
 - [0033 The document layer refuses unreadable bytes; apps word the alert](adr/0033-the-document-layer-refuses-unreadable-bytes-apps-word-the-alert.md)
+- [0034 Documents are the app framework's; undo is a library under the toolkit](adr/0034-documents-are-the-app-frameworks-undo-is-a-library-under-the-toolkit.md)
+- [0035 Widgets go in the toolkit; shared non-UI parts in public libraries](adr/0035-widgets-go-in-the-toolkit-shared-non-ui-parts-in-public-libraries.md)
+- [0036 The memory port is a header-only public library](adr/0036-the-memory-port-is-a-header-only-public-library.md)
 
 ## Specs
 

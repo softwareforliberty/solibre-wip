@@ -206,6 +206,7 @@ task 11.
 - **R11:** While the app is not responding, stopped or gone, every
   behaviour of R2 to R10 and R45 goes on, as toolkit-demo R49 says.
   Now: toolkit-parts R60: a `TextDocument` under the toolkit's `DocumentController` reads, writes and shows the text; the app's refusals are `Refusal` values.
+  Now: app-framework R8: `Document`, `DocumentController` and `Refusal` are the app framework's, not the toolkit's.
 
 ### Text keys
 
@@ -242,6 +243,7 @@ task 11.
   R54), the toolkit sends each area's text again in the replay's
   transactions.
   Now: toolkit-parts R60: the toolkit's document layer is the one that opens, saves and closes documents, as R19 to R28 say.
+  Now: app-framework R8: that layer is the app framework's.
 
 ### Opening documents
 
@@ -296,7 +298,7 @@ task 11.
   It doesn't handle Settings.
   Now: file-libraries R9: the run file includes the file-chooser library's
   entry headers and links both libraries; there is no `browse/`.
-  Now: app-framework R16, R18: it links the toolkit, the undo library and
+  Now: app-framework R16: it links the toolkit, the undo library and
   the app framework, names the app framework's entry headers and none of
   the file libraries', and its `main.cc` makes its windows with
   `MakeFileChoosers`.
@@ -332,6 +334,7 @@ task 11.
     failure's `strerror`.
   Now: toolkit-parts R60: the document layer's state machine does this, with the same alerts and file flow; the line ending stays in `TextDocument`.
   Now: adoption R21: `TextDocument::Read` refuses bytes that aren't text with the toolkit's `IsText`, and the core's `Decode` no longer checks UTF-8.
+  Now: app-framework R8: `IsText` is the app framework's.
 
   When the display refuses a window, nothing opens and Text Editor carries
   on, as desktop R53 says of Files.
