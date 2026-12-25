@@ -92,6 +92,17 @@ void TestTheColorAndTheInsetsAreSet() {
   Expect(outer.container.padding_top == "0");
 }
 
+// Covers: toolkit-polish R29, R30
+void TestAVerticalSeparatorStretchesToTheRowItIsIn() {
+  Harness harness;
+  (void)ContentOf<Separator>(harness, Orientation::kVertical);
+
+  Expect(harness.Run() == 1);
+
+  Expect(LastFor<app::SetBox>(harness.Platform(), 1).item.align_self ==
+         app::AlignSelf::kStretch);
+}
+
 void TestAVerticalSeparatorInsetsItsTopAndBottom() {
   Harness harness;
   Separator &line = ContentOf<Separator>(harness, Orientation::kVertical);
@@ -189,6 +200,7 @@ int main() {
   TestAHorizontalSeparatorIsALineOneUnitHigh();
   TestAVerticalSeparatorIsALineOneUnitWide();
   TestTheColorAndTheInsetsAreSet();
+  TestAVerticalSeparatorStretchesToTheRowItIsIn();
   TestAVerticalSeparatorInsetsItsTopAndBottom();
   TestAnInsetOutOfRangeChangesNothing();
   TestAToolbarIsARowFortyHighOfItsChildren();

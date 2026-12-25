@@ -10,6 +10,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
@@ -32,6 +34,8 @@ using solibre::testing::Expect;
 using solibre::toolkit::Error;
 using solibre::toolkit::Label;
 using solibre::toolkit::StatusBar;
+using solibre::toolkit::StatusBarSize;
+using solibre::toolkit::StatusBarStyle;
 using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Is;
@@ -42,7 +46,8 @@ using std::chrono::milliseconds;
 using std::chrono::seconds;
 // jscpd:ignore-end
 
-constexpr std::uint32_t kText = 3;
+// A short bar's text, its one child.
+constexpr std::uint32_t kText = 2;
 
 // Runs the loop once more over what the platform's script holds after a wait
 // of `time`: the timers whose time has come run.
@@ -63,31 +68,101 @@ std::string TextShown(Harness &harness) {
   return LastFor<app::SetText>(harness.Platform(), kText).text;
 }
 
-void TestAStatusBarIsARowTwentyFourHighOfItsText() {
+// A short bar, made the way an app asks for one.
+StatusBar &MakeShort(Harness &harness) {
+  return ContentOf<StatusBar>(harness, harness.App(), StatusBarStyle::Short());
+}
+
+// Covers: toolkit-polish R26
+void TestABarMadeWithNoStyleIsFullWidthAndSmall() {
   Harness harness;
-  StatusBar &bar = ContentOf<StatusBar>(harness, harness.App());
+  const StatusBar &bar = ContentOf<StatusBar>(harness, harness.App());
+
+  Expect(bar.Style().IsFullWidth());
+  Expect(bar.Style().Size() == StatusBarSize::kSmall);
+  Expect(harness.Run() == 1);
+  Expect(LastFor<app::SetBox>(harness.Platform(), 1).item.height == 22);
+}
+
+// Covers: toolkit-polish R26, R27, R45, R53
+void TestAShortBarIsASmallBoxOverlaidAtItsParentsBottomLeadingCorner() {
+  Harness harness;
+  StatusBar &bar = MakeShort(harness);
+  Expect(!bar.Style().IsFullWidth());
+  Expect(bar.Style().Size() == StatusBarSize::kSmall);
   Expect(bar.SetText("12 items").has_value());
 
   Expect(harness.Run() == 1);
 
-  const auto outer = LastFor<app::SetBox>(harness.Platform(), 1);
-  Expect(outer.item.height == 24 && outer.direction == app::Direction::kColumn);
-  const auto row = LastFor<app::SetBox>(harness.Platform(), 2);
-  Expect(row.direction == app::Direction::kRow && row.item.grow == 1);
-  Expect(row.container.padding_left == "8" &&
-         row.container.padding_right == "8");
-  Expect(row.container.padding_top == "0");
-  Expect(row.align == app::Align::kCentre);
+  const auto box = LastFor<app::SetBox>(harness.Platform(), 1);
+  Expect(box.item.height == 22 &&
+         box.item.overlay == app::Overlay::kBottomStart);
+  Expect(box.direction == app::Direction::kRow &&
+         box.align == app::Align::kCentre);
+  Expect(box.container.padding_left == "8" &&
+         box.container.padding_right == "8");
+  Expect(box.container.padding_top == "0");
+  Expect(box.container.fill == "panel" && box.container.border == "line");
+  Expect(box.container.border_width == 1 && box.container.radius == "6");
+  // The border on its top and right edges, the curve at the corner they meet.
+  Expect(box.container.border_edges == 3 && box.container.radius_corners == 2);
   const auto text = LastFor<app::SetText>(harness.Platform(), kText);
   Expect(text.text == "12 items");
   Expect(text.font == "font.body" && text.colour == "text.secondary");
   Expect(text.overflow == app::Overflow::kEllipsis && text.max_lines == 1);
-  Expect(text.item.grow == 1);
+}
+
+// Covers: toolkit-polish R28
+void TestAShortBarIsHiddenWhileItHasNeitherTextNorMessage() {
+  Harness harness;
+  StatusBar &bar = MakeShort(harness);
+  Expect(harness.Run() == 1);
+  Expect(LastFor<app::SetBox>(harness.Platform(), 1).hidden);
+
+  Expect(bar.SetText("Ready").has_value());
+  Expect(harness.Run() == 1);
+  Expect(!LastFor<app::SetBox>(harness.Platform(), 1).hidden);
+
+  Expect(bar.SetText("").has_value());
+  Expect(harness.Run() == 1);
+  Expect(LastFor<app::SetBox>(harness.Platform(), 1).hidden);
+
+  Expect(bar.ShowMessage("Copied").has_value());
+  Expect(harness.Run() == 1);
+  Expect(!LastFor<app::SetBox>(harness.Platform(), 1).hidden);
+}
+
+// Covers: toolkit-polish R30, R33
+void TestAShortBarRefusesWidgetsAndTheEdgeLine() {
+  Harness harness;
+  StatusBar &bar = MakeShort(harness);
+  auto label = std::make_unique<Label>("A");
+  const Label &first = *label;
+
+  Expect(Is(bar.Add(std::move(label)), Error::kOutOfRange));
+  Expect(
+      Is(bar.Insert(first, std::make_unique<Label>("B")), Error::kOutOfRange));
+  Expect(Is(bar.SetEdgeLine(true), Error::kOutOfRange));
+  Expect(Is(bar.SetEdgeLine(false), Error::kOutOfRange));
+}
+
+// Covers: toolkit-polish R33
+void TestATextOverFourThousandNinetySixBytesIsRefusedAndNothingChanges() {
+  Harness harness;
+  StatusBar &bar = MakeShort(harness);
+
+  Expect(Is(bar.SetText(std::string(4097, 'a')), Error::kOutOfRange));
+  Expect(bar.SetText(std::string(4096, 'a')).has_value());
+  Expect(Is(bar.ShowMessage(std::string(4097, 'b')), Error::kOutOfRange));
+
+  Expect(harness.Run() == 1);
+
+  Expect(TextShown(harness).size() == 4096);
 }
 
 void TestAMessageTakesTheTextsPlaceUntilItsDurationEnds() {
   Harness harness;
-  StatusBar &bar = ContentOf<StatusBar>(harness, harness.App());
+  StatusBar &bar = MakeShort(harness);
   Expect(bar.SetText("12 items").has_value());
   Expect(bar.ShowMessage("Copied", seconds{2}).has_value());
   Expect(Begin(harness) == 1);
@@ -101,7 +176,7 @@ void TestAMessageTakesTheTextsPlaceUntilItsDurationEnds() {
 
 void TestAMessageWithNoDurationStaysUntilCleared() {
   Harness harness;
-  StatusBar &bar = ContentOf<StatusBar>(harness, harness.App());
+  StatusBar &bar = MakeShort(harness);
   Expect(bar.SetText("12 items").has_value());
   Expect(bar.ShowMessage("Working").has_value());
   Expect(Begin(harness) == 1);
@@ -115,7 +190,7 @@ void TestAMessageWithNoDurationStaysUntilCleared() {
 
 void TestTheTextSetMeanwhileShowsOnceTheMessageGoes() {
   Harness harness;
-  StatusBar &bar = ContentOf<StatusBar>(harness, harness.App());
+  StatusBar &bar = MakeShort(harness);
   Expect(bar.ShowMessage("Copied", seconds{1}).has_value());
   Expect(bar.SetText("3 items").has_value());
   Expect(Begin(harness) == 1);
@@ -127,7 +202,7 @@ void TestTheTextSetMeanwhileShowsOnceTheMessageGoes() {
 
 void TestALaterMessageRestartsTheDuration() {
   Harness harness;
-  StatusBar &bar = ContentOf<StatusBar>(harness, harness.App());
+  StatusBar &bar = MakeShort(harness);
   Expect(bar.ShowMessage("One", seconds{1}).has_value());
   Expect(Begin(harness) == 1);
   harness.Platform().Advance(milliseconds{600});
@@ -142,7 +217,7 @@ void TestALaterMessageRestartsTheDuration() {
 
 void TestADurationOutOfRangeShowsNothingNew() {
   Harness harness;
-  StatusBar &bar = ContentOf<StatusBar>(harness, harness.App());
+  StatusBar &bar = MakeShort(harness);
   Expect(bar.SetText("text").has_value());
   Expect(Is(bar.ShowMessage("Msg", milliseconds{99}), Error::kOutOfRange));
   Expect(Is(bar.ShowMessage("Msg", seconds{3601}), Error::kOutOfRange));
@@ -155,7 +230,8 @@ void TestADurationOutOfRangeShowsNothingNew() {
 void TestATimerThatOutlivesTheBarDoesNothing() {
   Harness harness;
   auto &window = harness.MakeWindow();
-  auto content = window.SetContent(std::make_unique<StatusBar>(harness.App()));
+  auto content = window.SetContent(
+      std::make_unique<StatusBar>(harness.App(), StatusBarStyle::Short()));
   Expect(content.has_value());
   Expect(content->get().ShowMessage("Copied", seconds{1}).has_value());
   Expect(window.SetContent(std::make_unique<Label>("Other")).has_value());
@@ -164,36 +240,152 @@ void TestATimerThatOutlivesTheBarDoesNothing() {
   Expect(RunAfter(harness, seconds{2}) == 1);
 }
 
-void TestTheEdgeLineIsASeparatorAlongTheTop() {
+// The text nodes the app sent, in the order they were added.
+std::vector<app::NodeAdd> TextNodes(Harness &harness) {
+  std::vector<app::NodeAdd> texts;
+  for (const auto &add : SentOf<app::NodeAdd>(harness.Platform())) {
+    if (add.kind == app::NodeKind::kText) {
+      texts.push_back(add);
+    }
+  }
+  return texts;
+}
+
+// Covers: toolkit-polish R29, R45
+void TestAFullWidthBarSpansItsParentAndIsTwentyTwoOrThirtyTwoHigh() {
+  Harness harness;
+  const StatusBar &small = ContentOf<StatusBar>(harness, harness.App());
+  Expect(small.Style().IsFullWidth());
+  Expect(harness.Run() == 1);
+  const auto box = LastFor<app::SetBox>(harness.Platform(), 1);
+  Expect(box.item.align_self == app::AlignSelf::kStretch);
+  Expect(box.container.fill.empty());
+  Expect(box.item.height == 22);
+
+  Harness other;
+  const StatusBar &large = ContentOf<StatusBar>(
+      other, other.App(), StatusBarStyle::FullWidth(StatusBarSize::kLarge));
+  Expect(large.Style().Size() == StatusBarSize::kLarge);
+  Expect(other.Run() == 1);
+  Expect(LastFor<app::SetBox>(other.Platform(), 1).item.height == 32);
+}
+
+// Covers: toolkit-polish R30
+void TestAFullWidthBarHoldsItsWidgetsInOrderAsAToolbarDoes() {
   Harness harness;
   StatusBar &bar = ContentOf<StatusBar>(harness, harness.App());
-  Expect(bar.SetEdgeLine(true).has_value());
-  Expect(bar.SetEdgeLine(true).has_value());
+  auto first = bar.Add(std::make_unique<Label>("A"));
+  auto last = bar.Add(std::make_unique<Label>("C"));
+  Expect(first.has_value() && last.has_value());
+  Expect(bar.Insert(last->get(), std::make_unique<Label>("B")).has_value());
+
+  Expect(harness.Run() == 1);
+
+  const auto texts = TextNodes(harness);
+  Expect(texts.size() == 3);
+  const auto row = LastFor<app::SetBox>(harness.Platform(), texts.at(0).parent);
+  Expect(texts.at(1).parent == texts.at(0).parent &&
+         texts.at(2).parent == texts.at(0).parent);
+  Expect(LastFor<app::SetText>(harness.Platform(), texts.at(0).node).text ==
+         "A");
+  Expect(LastFor<app::SetText>(harness.Platform(), texts.at(1).node).text ==
+         "B");
+  Expect(LastFor<app::SetText>(harness.Platform(), texts.at(2).node).text ==
+         "C");
+  Expect(row.direction == app::Direction::kRow && row.gap == "8");
+  Expect(row.container.padding_left == "8" &&
+         row.container.padding_right == "8");
+  Expect(row.container.padding_top == "0" && row.align == app::Align::kCentre);
+}
+
+// Covers: toolkit-polish R30
+void TestARemovedWidgetIsGivenBackAndClearDestroysTheRest() {
+  Harness harness;
+  StatusBar &bar = ContentOf<StatusBar>(harness, harness.App());
+  auto first = bar.Add(std::make_unique<Label>("A"));
+  Expect(bar.Add(std::make_unique<Label>("B")).has_value());
+  Expect(first.has_value());
+
+  auto removed = bar.Remove(first->get());
+  Expect(removed.has_value());
+  Expect(Is(bar.Remove(**removed), Error::kOutOfRange));
+  bar.Clear();
+
+  Expect(harness.Run() == 1);
+
+  Expect(TextNodes(harness).empty());
+}
+
+// Covers: toolkit-polish R30
+void TestABarWidgetTallerThanTheBarIsClippedToIt() {
+  Harness harness;
+  StatusBar &bar = ContentOf<StatusBar>(harness, harness.App());
+  Expect(bar.Add(std::make_unique<Label>("Tall")).has_value());
+
+  Expect(harness.Run() == 1);
+
+  Expect(LastFor<app::SetBox>(harness.Platform(), 1).container.clip);
+}
+
+// Covers: toolkit-polish R29
+void TestTheEdgeLineIsASeparatorAlongTheTopUntilTurnedOff() {
+  Harness harness;
+  (void)ContentOf<StatusBar>(harness, harness.App());
 
   Expect(harness.Run() == 1);
 
   const auto sent = SentOf<app::NodeAdd>(harness.Platform());
-  Expect(sent.size() == 5);
-  // The separator, a box of its line, is the outer box's child before the row
-  // (node 2), so it is sent first.
-  Expect(sent.at(1).node == 4 && sent.at(1).parent == 1);
-  Expect(sent.at(2).node == 5 && sent.at(2).parent == 4);
-  Expect(sent.at(3).node == 2 && sent.at(3).parent == 1);
-  Expect(LastFor<app::SetBox>(harness.Platform(), 5).container.fill ==
-         "separator");
+  // The bar, the separator's box and its line, then the row: the separator is
+  // along the top.
+  Expect(sent.size() == 4);
+  if (sent.size() < 4) {
+    return;
+  }
+  Expect(sent.at(1).parent == 1 && sent.at(2).parent == sent.at(1).node);
+  Expect(sent.at(3).parent == 1);
+  Expect(LastFor<app::SetBox>(harness.Platform(), sent.at(2).node)
+             .container.fill == "separator");
+
+  Harness off;
+  StatusBar &plain = ContentOf<StatusBar>(off, off.App());
+  Expect(plain.SetEdgeLine(false).has_value());
+  Expect(plain.SetEdgeLine(false).has_value());
+  Expect(off.Run() == 1);
+  Expect(SentOf<app::NodeAdd>(off.Platform()).size() == 2);
+}
+
+// Covers: toolkit-polish R33
+void TestAFullWidthBarRefusesTextAndShowsNone() {
+  Harness harness;
+  StatusBar &bar = ContentOf<StatusBar>(harness, harness.App());
+
+  Expect(Is(bar.SetText("Ready"), Error::kOutOfRange));
+
+  Expect(harness.Run() == 1);
+
+  Expect(TextNodes(harness).empty());
 }
 
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
 
 int main() {
-  TestAStatusBarIsARowTwentyFourHighOfItsText();
+  TestABarMadeWithNoStyleIsFullWidthAndSmall();
+  TestAShortBarIsASmallBoxOverlaidAtItsParentsBottomLeadingCorner();
+  TestAShortBarIsHiddenWhileItHasNeitherTextNorMessage();
+  TestAShortBarRefusesWidgetsAndTheEdgeLine();
+  TestATextOverFourThousandNinetySixBytesIsRefusedAndNothingChanges();
   TestAMessageTakesTheTextsPlaceUntilItsDurationEnds();
   TestAMessageWithNoDurationStaysUntilCleared();
   TestTheTextSetMeanwhileShowsOnceTheMessageGoes();
   TestALaterMessageRestartsTheDuration();
   TestADurationOutOfRangeShowsNothingNew();
   TestATimerThatOutlivesTheBarDoesNothing();
-  TestTheEdgeLineIsASeparatorAlongTheTop();
+  TestAFullWidthBarSpansItsParentAndIsTwentyTwoOrThirtyTwoHigh();
+  TestAFullWidthBarHoldsItsWidgetsInOrderAsAToolbarDoes();
+  TestARemovedWidgetIsGivenBackAndClearDestroysTheRest();
+  TestABarWidgetTallerThanTheBarIsClippedToIt();
+  TestTheEdgeLineIsASeparatorAlongTheTopUntilTurnedOff();
+  TestAFullWidthBarRefusesTextAndShowsNone();
   return check_status();
 }

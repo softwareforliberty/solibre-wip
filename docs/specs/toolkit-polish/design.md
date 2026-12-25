@@ -89,7 +89,7 @@ in one window (R20).
 **One `StatusBar` class, its style fixed at construction** (R26, R45).
 `StatusBarStyle` is a value type with factories, as `SidebarMode` is:
 `Short()` or `FullWidth(StatusBarSize)`, so a short bar can't be given a
-size. Both styles are a box holding a row of bar widgets (empty for a short
+size; a bar made without one is `FullWidth()`, small. Both styles are a box holding a row of bar widgets (empty for a short
 bar) and a message box; a message hides the row and shows its box (R32).
 The short bar is `overlay`ed and `hidden` while it has nothing to show
 (R28); its look sets R53's edges top and right and corner top-right, the
@@ -295,7 +295,7 @@ windows (spec Constraints).
     `SetRadius` and `SetBorder` (R53).
   - `status_bar.h`: `StatusBarSize {kSmall, kLarge}`; `StatusBarStyle`
     (`Short()`, `FullWidth(StatusBarSize = kSmall)`, `IsFullWidth()`,
-    `Size()`); `StatusBar(Application &, StatusBarStyle = Short())`;
+    `Size()`); `StatusBar(Application &, StatusBarStyle = FullWidth())`;
     `Style()`, the style it was made with;
     `Add`, `Insert`, `Remove` templates and `Clear()` as `Toolbar`'s, each
     template refusing a short bar first; `SetShown(bool)`, `IsShown()`;
@@ -504,7 +504,8 @@ None new. Guides: the brief's; KDL has none.
   the window, the label order, the joined name), `EnabledInWindow`, the
   menu model's `checked`.
 - **`toolkit-api`:** each refusal before sending; R4's kept own settings;
-  the bar's hide and show rules for each style; R53's settings sent as
+  the bar's hide and show rules for each style; a bar made with no style
+  full-width and small (R26); R53's settings sent as
   their bits, all on by default; `SetFocusRing` sent on a `Switch`'s track,
   a `SearchField`'s field and every option of a `RadioGroup`, one added
   after the call included, and not on a widget the app put in a
@@ -656,3 +657,4 @@ code it covers; the earlier rules stand, `node-kinds` among them.
 | 2026-12-24 | Toolkit (`document.h`), Apps (Text Editor), Testing | The `document.h` promise has no exception: the refused read's or fill's kept document never existed; the Testing case is a refused `Show` destroyed in its turn, before the alert is answered; the comment and its case move to `<solibre/app-framework/document.h>` on rebase | design-5 architecture-reviewer 1: the controller drops a refused document in the same `Apply` |
 | 2026-12-24 | Toolkit (`document.h`) | The promise adds that an app closing its own document window has the document destroyed before `Close` returns, so it must not touch the document after |
 | 2026-12-24 | Boundary rules | `own-enabled` matches `.item.enabled` and `->item.enabled` only, as `toolkit-own-enabled` does; `disabled-color`'s literal also matches a brace list of bytes, `{0x8a, ...` | build batch 1: the worker's menu records are named `item` and the first pattern caught them; `Colour kDisabledInk{0x8a, ...` held no six-digit literal | design-5 architecture-reviewer 2: a document method closing its own window would run on a freed `this` |
+| 2026-12-24 | Approach, Toolkit (`status_bar.h`), Testing | `StatusBar`'s default style is `FullWidth()`, small; `Short()` is the opt-in; a `toolkit-api` case pins the default | the user's answer, 2026-12-24 (spec R26) |

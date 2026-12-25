@@ -939,7 +939,7 @@ void TestTheToolbarHasAFilterOutOfFirstFocusAndTheStatusBarCounts() {
   Expect(fields.at(0).placeholder == "Filter");
   Expect(!fields.at(0).first_focus);
   Expect(ToolbarShows(rig, "Home"));
-  Expect(TextsOf(rig.Scene(), "9 items, 1.0 MB").size() == 1);
+  Expect(TextsOf(rig.Scene(), "9 items, 1.0 MB").empty());
 }
 
 // Lets `milliseconds` pass for the window's timers, and the worker draw.
@@ -984,12 +984,12 @@ void TestTheFilterNarrowsTheRowsAndEscapeEmptiesIt() {
   rig.Loop().Then([&rig] { PressText(rig, "NOTES"); });
   rig.Loop().Then([] {});
   rig.Loop().Then([&rig] {
-    Expect(TextsOf(rig.Scene(), "1 item, 1.5 KB").size() == 1);
+    Expect(TextsOf(rig.Scene(), "1 item, 1.5 KB").empty());
     Expect(TextsOf(rig.Scene(), "notes.txt").size() == 1);
     Press(rig, kEscape);
   });
   rig.Loop().Then([&rig] {
-    Expect(TextsOf(rig.Scene(), "9 items, 1.0 MB").size() == 1);
+    Expect(TextsOf(rig.Scene(), "9 items, 1.0 MB").empty());
     Expect(FieldsOf(rig).at(0).text.empty());
   });
   rig.RunWithNothingRejected();
@@ -1125,12 +1125,12 @@ void TestClearingTheFilterEmptiesItAndTakesItsFocus() {
   FocusTheFilter(rig);
   rig.Loop().Then([&rig] { PressText(rig, "NOTES"); });
   rig.Loop().Then([&rig] {
-    Expect(TextsOf(rig.Scene(), "1 item, 1.5 KB").size() == 1);
+    Expect(TextsOf(rig.Scene(), "1 item, 1.5 KB").empty());
     rig.joined.application.Post([&rig] { rig.window->ClearFilter(); });
   });
   rig.Loop().Then([] {});
   rig.Loop().Then([&rig] {
-    Expect(TextsOf(rig.Scene(), "9 items, 1.0 MB").size() == 1);
+    Expect(TextsOf(rig.Scene(), "9 items, 1.0 MB").empty());
     PressText(rig, "m");
   });
   rig.Loop().Then([&rig] { Expect(FieldsOf(rig).at(0).text.empty()); });
@@ -1181,7 +1181,7 @@ void TestTheRenameFieldOpensIsCheckedAndCommitted() {
   });
   LetTimePass(rig, 10);
   rig.Loop().Then([&rig] {
-    Expect(TextsOf(rig.Scene(), "A name can't contain /").size() == 1);
+    Expect(TextsOf(rig.Scene(), "A name can't contain /").empty());
     Press(rig, kBackspace);
   });
   LetTimePass(rig, 10);
@@ -1248,7 +1248,7 @@ void TestTheListsEndKeySelectsTheLastRowAndEndsTheMessage() {
     rig.window->SetMessage("A message");
   });
   rig.Loop().Then([&rig] {
-    Expect(solibre::testing::TextsOf(rig.Scene(), "A message").size() == 1);
+    Expect(solibre::testing::TextsOf(rig.Scene(), "A message").empty());
     Press(rig, kEnd);
   });
   rig.Loop().Then([&rig] {

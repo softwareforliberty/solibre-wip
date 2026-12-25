@@ -6,6 +6,7 @@
 
 #include "node_state.h"
 #include "protocol/app.h"
+#include "sides.h"
 #include "values.h"
 
 namespace solibre::toolkit::detail {
@@ -33,7 +34,10 @@ constexpr std::uint16_t kRestGrow = 7;
 // clear button, in units, and the space the bars keep, as strings.
 constexpr std::int32_t kSeparatorWidth = 1;
 constexpr std::int32_t kToolbarHeight = 40;
-constexpr std::int32_t kStatusBarHeight = 24;
+constexpr std::int32_t kSmallStatusBarHeight = 22;
+constexpr std::int32_t kLargeStatusBarHeight = 32;
+// The curve at the short status bar's one rounded corner, in units.
+constexpr std::int32_t kShortBarRadius = 6;
 constexpr std::int32_t kSearchFieldWidth = 160;
 constexpr std::int32_t kClearSize = 20;
 constexpr std::string_view kBarPadding = "8";
@@ -253,6 +257,11 @@ Properties SeparatorLook(Axis axis) {
   (axis == Axis::kRow ? properties.item.height : properties.item.width) =
       kSeparatorWidth;
   properties.align_items = app::Align::kStretch;
+  if (axis == Axis::kColumn) {
+    // A vertical separator spans the height of the row it is in, whatever the
+    // row aligns, as a status bar's row aligns its widgets centered (R29).
+    properties.item.align_self = app::AlignSelf::kStretch;
+  }
   return properties;
 }
 
@@ -295,16 +304,36 @@ Properties ToolbarRowLook() {
   return properties;
 }
 
-Properties StatusBarLook() {
+Properties StatusBarLook(bool large) {
   Properties properties = BoxLook(Axis::kColumn);
-  properties.item.height = kStatusBarHeight;
+  properties.item.height =
+      large ? kLargeStatusBarHeight : kSmallStatusBarHeight;
   properties.align_items = app::Align::kStretch;
+  // Spans its parent's width whatever the parent aligns, and clips a taller
+  // bar widget to the bar (R29, R30). No fill: the focus ring of the widget
+  // above, which reaches into the bar, draws over it (R52).
+  properties.item.align_self = app::AlignSelf::kStretch;
+  properties.container.clip = true;
   return properties;
 }
 
-Properties StatusBarRowLook() {
+Properties ShortStatusBarLook() {
   Properties properties = BoxLook(Axis::kRow);
-  properties.item.grow = 1;
+  properties.item.height = kSmallStatusBarHeight;
+  properties.item.overlay = app::Overlay::kBottomStart;
+  properties.container.fill = "panel";
+  properties.container.border = "line";
+  properties.container.border_width = 1;
+  properties.container.radius = std::to_string(kShortBarRadius);
+  // A border on its top and trailing edges, and a curve at the corner they
+  // meet, and nowhere else (R53).
+  properties.container.border_edges =
+      EdgeBits({.top = true, .right = true, .bottom = false, .left = false});
+  properties.container.radius_corners = CornerBits({.top_left = false,
+                                                    .top_right = true,
+                                                    .bottom_right = false,
+                                                    .bottom_left = false});
+  properties.container.clip = true;
   PadAll(properties, "0", kBarPadding);
   properties.align_items = app::Align::kCentre;
   return properties;

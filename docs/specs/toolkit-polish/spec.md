@@ -9,9 +9,9 @@ be linked to the control it names. Every disabled control, and its label,
 draws in one shared disabled color. A grid with a selected cell draws no
 focus ring. An app can turn any widget's focus ring off, and Text Editor
 does for its typing area, whose caret shows focus. The stack sidebar's search field fills the sidebar. The status
-bar gets a **short** style, the default, holding one text, and a
-**full-width** style, a row the app fills with widgets of its choosing, which
-Files, Spreadsheet and Text Editor use. A bar has one of two fixed sizes,
+bar gets a **full-width** style, the default, a row the app fills with
+widgets of its choosing, which Files, Spreadsheet and Text Editor use, and
+a **short** style holding one text. A bar has one of two fixed sizes,
 small and large, as Apple's window bottom bars do. The text area reports its
 caret, so Text Editor's bar shows the caret's line and column, and a View
 menu item, checked while the bar is shown, shows or hides it. Menu bar
@@ -304,7 +304,7 @@ ring off for the app (source: research/focus-ring-on-text-areas.md).
 ### Status bar styles
 
 - **R26:** A `StatusBar` has one of two styles, short or full-width. The
-  short style is the default. The app chooses the style when it makes the
+  full-width style, at the small size (R45), is the default. The app chooses the style when it makes the
   bar, and it is fixed for the bar's life.
 - **R27:** A short bar sizes to its text and ends it in an ellipsis beyond
   its maximum width. Its maximum width is half the width of the widget it is
@@ -461,12 +461,12 @@ widget share a line.
     `Apply`. All of them dim and take no input while the switch is off.
 - **R40:** On the Window parts page, the section `Toolbar and status bar`
   becomes two sections:
-  - **`Toolbar and status bar (short, the default)`:** today's 160-high
+  - **`Toolbar and short status bar`:** today's 160-high
     framed sample, with a short bar showing `Search: <text>`, and `No
     search` while the search is empty, so the bar is always seen at the
     frame's bottom leading corner. The sample no longer calls
     `SetEdgeLine` (R33).
-  - **`Full-width status bar`:** a 160-high framed sample ending in a
+  - **`Full-width status bar (the default)`:** a 160-high framed sample ending in a
     small full-width bar holding, in order, a label `Leading`, a growing
     label `Center` with centered alignment, a vertical separator, and a link
     `Show message`. A click on the link shows the message `Saved` for 3
@@ -545,7 +545,7 @@ widget share a line.
 | `Widget` | `SetEnabled(bool)` (the own setting); whether it is enabled itself, and whether it is enabled in its window (R1 to R4); `SetFocusRing(bool)` and whether the setting is on (R55) |
 | `Label` | `SetFor(Widget&)`, `ClearFor()` (R15) |
 | `Container` | `SetCorners(Corners)` and `SetBorderEdges(Edges)`, each a value of four on-or-off flags, all on by default (R53) |
-| `StatusBar` | a style value given to the constructor, short by default (R26): `StatusBarStyle::Short()`, or `StatusBarStyle::FullWidth(size)` with size small or large, an enum, small by default, so only the full-width style takes a size (R45); `Add`, `Insert`, `Remove` and `Clear` as `Toolbar`'s, for a full-width bar (R30); the shown setting and whether it is on (R42); `SetText` and `SetEdgeLine` (R33), `ShowMessage` and `ClearMessage` as today |
+| `StatusBar` | a style value given to the constructor, `StatusBarStyle::FullWidth()` small by default (R26): `StatusBarStyle::Short()`, or `StatusBarStyle::FullWidth(size)` with size small or large, an enum, small by default, so only the full-width style takes a size (R45); `Add`, `Insert`, `Remove` and `Clear` as `Toolbar`'s, for a full-width bar (R30); the shown setting and whether it is on (R42); `SetText` and `SetEdgeLine` (R33), `ShowMessage` and `ClearMessage` as today |
 | `TextArea` | the caret's line and column, the selection's length, the line count, and a handler for their changes (R44) |
 | `MenuItem` | `SetChecked(bool)`, `IsChecked()` (R46) |
 | `PopUpMenu<T>` | `SetChecked(index, checked)` as today, now making the item checkable (R47) |
@@ -689,6 +689,7 @@ None.
 | 2026-12-24 | R55 | The setting covers every place the widget's own focus lands (a radio group's options, a tab view's tabs, a breadcrumb bar's segments, a split view's divider), never a widget the app put inside it | spike-2 spec-reviewer 2: as written, a `RadioGroup`'s call would either change nothing or remove its options' rings, two visibly different builds |
 | 2026-12-24 | R53 | A focus ring around a container is rounded only at its rounded corners, square at the others | spike-2 project-docs-reviewer 1: Q1's render tests need one answer |
 | 2026-12-24 | R41 | toolkit-demo R24 (the ring) and scene-workers R6 (what a full connection keeps) added | spike-2 project-docs-reviewer 1, design-3 project-docs-reviewer 1: both earlier requirements change here |
+| 2026-12-24 | R26, R40, Summary, Toolkit API (`StatusBar`), Glossary | A `StatusBar` made without a style is full-width and small; the short style is the opt-in, `StatusBarStyle::Short()`; the demo marks the full-width sample as the default | the user's answer, 2026-12-24, reversing the short default: more apps use the full-width bar, so the short one is the outlier |
 | 2026-12-24 | R57 | The two text areas sit side by side, each an equal share of the line's width | spec-6 spec-reviewer 1: the layout was unstated |
 | 2026-12-24 | R41 | The text-editor entry names R4, the requirement R56 changes | spec-6 project-docs-reviewer 1 |
 

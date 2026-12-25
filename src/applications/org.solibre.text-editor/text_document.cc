@@ -80,11 +80,11 @@ std::expected<void, toolkit::Error> TextDocument::Fill(
     return std::unexpected(bar.error());
   }
   // The ending is fixed from the read for the document's life (R14).
-  const auto named = bar->get().SetText(std::string(kEncodingPrefix) +
-                                        std::string(EndingName(ending_)));
-  if (!named) {
-    return std::unexpected(named.error());
-  }
+  // A full-width bar shows no text of its own until the bar holds a label
+  // (toolkit-polish R34 to R36 give the bar its widgets): the refusal is
+  // ignored for now, so the window still opens.
+  toolkit::Ignore(bar->get().SetText(std::string(kEncodingPrefix) +
+                                     std::string(EndingName(ending_))));
   toolkit::TextArea &area = added->get();
   toolkit::Ignore(area.SetGrow(1));
   area.OnRefused([this](toolkit::AreaRefusal reason) {

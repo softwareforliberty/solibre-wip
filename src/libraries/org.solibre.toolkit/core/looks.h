@@ -84,10 +84,12 @@ enum class Axis : std::uint8_t {
 [[nodiscard]] Properties ToolbarLook();
 /// The row of a toolbar's children: padding 0 8, gap 8, centered across.
 [[nodiscard]] Properties ToolbarRowLook();
-/// A status bar (R20): a column 24 high, its row stretched across it.
-[[nodiscard]] Properties StatusBarLook();
-/// The row of a status bar's text: padding 0 8, centered across.
-[[nodiscard]] Properties StatusBarRowLook();
+/// A full-width status bar (R20, R29, R45): a column 22 high, or 32 when
+/// `large`, its row stretched across it.
+[[nodiscard]] Properties StatusBarLook(bool large);
+/// A short status bar: a small box overlaid at its parent's bottom leading
+/// corner (toolkit-polish R27).
+[[nodiscard]] Properties ShortStatusBarLook();
 /// A status bar's text: the secondary body text, one line ending in an
 /// ellipsis, taking the row's room.
 [[nodiscard]] Properties StatusTextLook();

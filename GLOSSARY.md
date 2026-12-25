@@ -262,10 +262,10 @@ _Avoid:_ tool bar, action bar
 **Status bar:**
 A bar at a window's bottom telling the window's state, whose content a
 message can replace for a while; the toolkit's `StatusBar`. It has one of
-two styles: short, the default, a small box sized to its one text over the
-content's bottom leading corner, for brief information; or full-width, a
-row across the whole bottom with an edge line, which the app fills with
-widgets of its choosing, as it fills a toolbar, for document apps. A bar
+two styles: full-width, the default, a row across the whole bottom with an
+edge line, which the app fills with widgets of its choosing, as it fills a
+toolbar, for document apps; or short, a small box sized to its one text
+over the content's bottom leading corner, for brief information. A bar
 has one of two fixed sizes, small or large, and never grows to fit what it
 holds; the app can hide it with its shown setting.
 _Avoid:_ status line, footer

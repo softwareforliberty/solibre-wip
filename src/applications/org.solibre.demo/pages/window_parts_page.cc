@@ -86,8 +86,7 @@ Result<void> AddBars(PageHost &host, Column &section) {
               frame->get().SetHeight(Length::Units(kFrameHeight)),
               bar->get().SetEdgeLine(true), action->get().SetShrink(0),
               search->get().SetGrow(1), room->get().SetGrow(1),
-              status->get().SetEdgeLine(true),
-              status->get().SetText(DemoState::Caption("Search", ""))});
+              status->get().SetEdgeLine(true)});
 }
 
 // The Breadcrumb bar section: five segments, the last four shown at most.
