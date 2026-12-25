@@ -109,7 +109,18 @@ void TestADurationOutOfRangeShowsNothingNew() {
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
+// Covers: toolkit-polish R32
+void TestItSaysWhetherAMessageShowsEvenWhenTheTextIsEmpty() {
+  StatusMessage status;
+  Expect(!status.HasMessage());
+  Expect(status.Show("", milliseconds{2000}, kStart).has_value());
+  Expect(status.HasMessage());
+  Expect(status.Expire(kStart + milliseconds{2000}));
+  Expect(!status.HasMessage());
+}
+
 int main() {
+  TestItSaysWhetherAMessageShowsEvenWhenTheTextIsEmpty();
   TestTheTextShowsUntilAMessageTakesItsPlace();
   TestAMessageWithADurationEndsWhenItPasses();
   TestAMessageWithNoDurationStaysUntilCleared();

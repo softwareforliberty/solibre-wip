@@ -363,12 +363,10 @@ solibre::display::StatesOf StatesOfCase(std::uint32_t hover,
 void AddButton(SceneTrees &trees, std::uint32_t node, int x, int y,
                const std::string &label, bool enabled);
 
-// A field of the toolkit's look at (x, y), 220 by 32.
-void AddField(SceneTrees &trees, std::uint32_t node, int x, int y,
-              const std::string &text, const std::string &placeholder,
-              bool enabled) {
-  Expect(trees.Apply(Added(node, app::NodeKind::kField)).has_value());
-  auto field = Placed<app::SetField>(node, x, y, 220, 32);
+// A field message of the toolkit's look, with `text` and `placeholder`, as
+// placed by `field`.
+app::SetField WithFieldLook(app::SetField field, const std::string &text,
+                            const std::string &placeholder) {
   field.container.fill = "field.fill";
   field.container.border = "field.border";
   field.container.border_width = 1;
@@ -380,6 +378,16 @@ void AddField(SceneTrees &trees, std::uint32_t node, int x, int y,
   field.font = "font.body";
   field.colour = "text.body";
   field.max_length = 200;
+  return field;
+}
+
+// A field of the toolkit's look at (x, y), 220 by 32.
+void AddField(SceneTrees &trees, std::uint32_t node, int x, int y,
+              const std::string &text, const std::string &placeholder,
+              bool enabled) {
+  Expect(trees.Apply(Added(node, app::NodeKind::kField)).has_value());
+  auto field = WithFieldLook(Placed<app::SetField>(node, x, y, 220, 32), text,
+                             placeholder);
   field.item.enabled = enabled;
   Expect(trees.Apply(field).has_value());
 }
@@ -1059,6 +1067,19 @@ void TestTheBoxShapesCaseMatchesItsReferences() {
   Expect(MatchesReference("box-shapes-dark", BoxShapesCase(Variant::kDark)));
 }
 
+// The committed window of `trees` drawn whole with the `focused` nodes
+// focused, at the ring's room of 8.
+Image WholeFocused(Drawing &drawing, SceneTrees &trees,
+                   const std::set<std::uint32_t> &focused) {
+  const solibre::display::StatesOf states =
+      [&focused](solibre::display::NodeId node) {
+        solibre::display::ControlStates control;
+        control.focus = focused.contains(node);
+        return control;
+      };
+  return drawing.Whole(trees.Committed(1)->tree, {&states}, 8);
+}
+
 // A button of the toolkit's look at (x, y) of `width` by 32 under `parent`.
 void AddInnerButton(SceneTrees &trees, std::uint32_t node, std::uint32_t parent,
                     int x, int y, int width) {
@@ -1111,14 +1132,7 @@ Image RingOrderCase(Variant variant) {
   Expect(trees.Apply(overlay).has_value());
   (void)trees.Commit();
   Drawing drawing(variant, 1);
-  const std::set<std::uint32_t> focused{2, 6, 9, 10};
-  const solibre::display::StatesOf states =
-      [&focused](solibre::display::NodeId node) {
-        solibre::display::ControlStates control;
-        control.focus = focused.contains(node);
-        return control;
-      };
-  return drawing.Whole(trees.Committed(1)->tree, {&states}, 8);
+  return WholeFocused(drawing, trees, {2, 6, 9, 10});
 }
 
 // Covers: toolkit-polish R52, Q1: a focus ring above a later box, cut only by
@@ -1129,6 +1143,236 @@ void TestTheRingOrderCaseMatchesItsReferences() {
   Expect(light.width == 464 && light.height == 176);
   Expect(MatchesReference("ring-order", light));
   Expect(MatchesReference("ring-order-dark", RingOrderCase(Variant::kDark)));
+}
+
+// A status bar's text, the secondary body text on one line ending in an
+// ellipsis, as the toolkit sends it, under `parent`.
+void AddBarText(SceneTrees &trees, std::uint32_t node, std::uint32_t parent,
+                const std::string &label, std::uint16_t grow) {
+  Expect(trees.Apply(Added(node, app::NodeKind::kText, parent)).has_value());
+  auto text = Placed<app::SetText>(node, 0, 0, -1, -1);
+  text.item.grow = grow;
+  text.text = label;
+  text.font = "font.body";
+  text.colour = "text.secondary";
+  text.wrap = app::TextWrap::kNone;
+  text.overflow = app::Overflow::kEllipsis;
+  text.max_lines = 1;
+  Expect(trees.Apply(text).has_value());
+}
+
+// A short status bar under `parent`, as the toolkit sends it: 22 high, over
+// the parent's bottom leading corner, with its border on its top and
+// trailing edges and a curve at the corner they meet.
+void AddShortBar(SceneTrees &trees, std::uint32_t node, std::uint32_t parent,
+                 const std::string &label, bool hidden) {
+  Expect(trees.Apply(Added(node, app::NodeKind::kBox, parent)).has_value());
+  auto bar = Placed<app::SetBox>(node, 0, 0, -1, 22);
+  bar.item.overlay = app::Overlay::kBottomStart;
+  bar.direction = app::Direction::kRow;
+  bar.align = app::Align::kCentre;
+  bar.hidden = hidden;
+  bar.container.fill = "panel";
+  bar.container.border = "line";
+  bar.container.border_width = 1;
+  bar.container.radius = "6";
+  bar.container.border_edges = 3;
+  bar.container.radius_corners = 2;
+  bar.container.clip = true;
+  bar.container.padding_top = "0";
+  bar.container.padding_bottom = "0";
+  bar.container.padding_left = "8";
+  bar.container.padding_right = "8";
+  Expect(trees.Apply(bar).has_value());
+  AddBarText(trees, node + 1, node, label, 0);
+}
+
+// A panel `place` with a button over whose ring a short bar is drawn, or a
+// panel with a short bar alone.
+void AddShortBarPanel(SceneTrees &trees, std::uint32_t node,
+                      const std::array<int, 4> &place, const std::string &label,
+                      bool hidden) {
+  AddPanel(trees, node, 0, place, 0);
+  AddInnerButton(trees, node + 1, node, 0, 0, 84);
+  AddShortBar(trees, node + 2, node, label, hidden);
+}
+
+// Short bars: one with a text over a focused button's ring (R52), one with a
+// message too long for half its parent's width, which ends in an ellipsis,
+// and one hidden.
+Image ShortBarsCase(Variant variant) {
+  SceneTrees trees(1);
+  Expect(
+      trees.Apply(app::CreateWindow{1, "short bars", 488, 168, 64, 64, false})
+          .has_value());
+  AddShortBarPanel(trees, 10, {16, 24, 220, 48}, "12 items", false);
+  AddShortBarPanel(trees, 20, {252, 24, 220, 48},
+                   "Copied 12 items to the Documents folder", false);
+  AddShortBarPanel(trees, 30, {16, 104, 220, 48}, "", true);
+  (void)trees.Commit();
+  Drawing drawing(variant, 1);
+  return WholeFocused(drawing, trees, {11, 21, 31});
+}
+
+// Covers: toolkit-polish R27, R28, R32, R52, Q1: a short bar's text over a
+// focus ring, a message ending in an ellipsis, and a hidden bar, in both
+// variants.
+void TestTheShortBarsCaseMatchesItsReferences() {
+  const Image light = ShortBarsCase(Variant::kLight);
+  Expect(light.width == 488 && light.height == 168);
+  Expect(MatchesReference("status-bar-short", light));
+  Expect(
+      MatchesReference("status-bar-short-dark", ShortBarsCase(Variant::kDark)));
+}
+
+// A box of the toolkit's bar row look: a row of padding 0 8, a gap of 8 and
+// its widgets centered, growing across its bar, hidden or not.
+void AddBarRow(SceneTrees &trees, std::uint32_t node, std::uint32_t parent,
+               bool hidden) {
+  Expect(trees.Apply(Added(node, app::NodeKind::kBox, parent)).has_value());
+  auto row = Placed<app::SetBox>(node, 0, 0, -1, -1);
+  row.item.grow = 1;
+  row.direction = app::Direction::kRow;
+  row.align = app::Align::kCentre;
+  row.gap = "8";
+  row.hidden = hidden;
+  row.container.padding_top = "0";
+  row.container.padding_bottom = "0";
+  row.container.padding_left = "8";
+  row.container.padding_right = "8";
+  Expect(trees.Apply(row).has_value());
+}
+
+// A bar's edge line: a separator 1 high holding its line, the child `node + 1`.
+void AddEdgeLine(SceneTrees &trees, std::uint32_t node, std::uint32_t parent) {
+  Expect(trees.Apply(Added(node, app::NodeKind::kBox, parent)).has_value());
+  auto separator = Placed<app::SetBox>(node, 0, 0, -1, 1);
+  separator.direction = app::Direction::kRow;
+  separator.align = app::Align::kStretch;
+  separator.item.role = "separator";
+  Expect(trees.Apply(separator).has_value());
+  Expect(trees.Apply(Added(node + 1, app::NodeKind::kBox, node)).has_value());
+  auto line = Placed<app::SetBox>(node + 1, 0, 0, 0, -1);
+  line.item.grow = 1;
+  line.container.fill = "separator";
+  Expect(trees.Apply(line).has_value());
+}
+
+// A full-width status bar under `parent` as the toolkit sends it, `height`
+// high, whatever its parent aligns, with an edge line when `line`, and the
+// node `node + 10` its message row: with a `message` that row is shown in
+// place of the bar's widgets.
+void AddFullBar(SceneTrees &trees, std::uint32_t node, std::uint32_t parent,
+                int height, bool line, const std::string &message) {
+  Expect(trees.Apply(Added(node, app::NodeKind::kBox, parent)).has_value());
+  auto bar = Placed<app::SetBox>(node, 0, 0, -1, height);
+  bar.direction = app::Direction::kColumn;
+  bar.align = app::Align::kStretch;
+  bar.item.align_self = app::AlignSelf::kStretch;
+  bar.container.clip = true;
+  Expect(trees.Apply(bar).has_value());
+  if (line) {
+    AddEdgeLine(trees, node + 1, node);
+  }
+  const bool has_message = !message.empty();
+  AddBarRow(trees, node + 3, node, has_message);
+  AddBarText(trees, node + 4, node + 3, "3 items", 1);
+  AddBarText(trees, node + 5, node + 3, "42 KB", 0);
+  AddBarRow(trees, node + 10, node, !has_message);
+  AddBarText(trees, node + 11, node + 10, message, 0);
+}
+
+// Full-width bars in a parent that aligns its children at the start, small
+// and large, with and without the edge line, and a message in place of the
+// widgets of a small and of a large bar, too long to fit.
+Image FullBarsCase(Variant variant) {
+  SceneTrees trees(1);
+  Expect(trees.Apply(app::CreateWindow{1, "full bars", 360, 176, 64, 64, false})
+             .has_value());
+  Expect(trees.Apply(Added(1, app::NodeKind::kBox)).has_value());
+  auto parent = Placed<app::SetBox>(1, 0, 0, 360, 176);
+  parent.direction = app::Direction::kColumn;
+  parent.align = app::Align::kStart;
+  parent.gap = "4";
+  Expect(trees.Apply(parent).has_value());
+  AddLabel(trees, 1, "Content", "text.body");
+  const std::string message =
+      "Couldn't copy 12 items to the Documents folder: the disk is full";
+  AddFullBar(trees, 20, 1, 22, true, "");
+  AddFullBar(trees, 40, 1, 32, false, "");
+  AddFullBar(trees, 60, 1, 22, true, message);
+  AddFullBar(trees, 80, 1, 32, false, message);
+  (void)trees.Commit();
+  Drawing drawing(variant, 1);
+  return drawing.Whole(trees.Committed(1)->tree);
+}
+
+// Covers: toolkit-polish R29, R30, R32, R45, Q1: full-width bars, small and
+// large, with and without the edge line, in a start-aligned parent, and a
+// message on each size, in both variants.
+void TestTheFullWidthBarsCaseMatchesItsReferences() {
+  const Image light = FullBarsCase(Variant::kLight);
+  Expect(light.width == 360 && light.height == 176);
+  Expect(MatchesReference("status-bar-full", light));
+  Expect(
+      MatchesReference("status-bar-full-dark", FullBarsCase(Variant::kDark)));
+}
+
+// A stack sidebar's pane of `width` in full mode as the toolkit sends it, at
+// x: its search row stretches across the pane and the field grows in it.
+void AddSidebarSearchPane(SceneTrees &trees, std::uint32_t node, int x,
+                          int width) {
+  Expect(trees.Apply(Added(node, app::NodeKind::kBox)).has_value());
+  auto pane = Placed<app::SetBox>(node, x, 0, width, 64);
+  pane.direction = app::Direction::kColumn;
+  pane.container.fill = "menu.fill";
+  Expect(trees.Apply(pane).has_value());
+  Expect(trees.Apply(Added(node + 1, app::NodeKind::kBox, node)).has_value());
+  auto row = Placed<app::SetBox>(node + 1, 0, 0, -1, -1);
+  row.direction = app::Direction::kRow;
+  row.item.shrink = 0;
+  row.item.align_self = app::AlignSelf::kStretch;
+  row.container.padding_top = "8";
+  row.container.padding_right = "8";
+  row.container.padding_bottom = "0";
+  row.container.padding_left = "8";
+  Expect(trees.Apply(row).has_value());
+  Expect(
+      trees.Apply(Added(node + 2, app::NodeKind::kBox, node + 1)).has_value());
+  auto search = Placed<app::SetBox>(node + 2, 0, 0, -1, -1);
+  search.direction = app::Direction::kRow;
+  search.align = app::Align::kCentre;
+  search.item.grow = 1;
+  Expect(trees.Apply(search).has_value());
+  Expect(trees.Apply(Added(node + 3, app::NodeKind::kField, node + 2))
+             .has_value());
+  auto field = WithFieldLook(Placed<app::SetField>(node + 3, 0, 0, -1, 32), "",
+                             "Search");
+  field.item.grow = 1;
+  Expect(trees.Apply(field).has_value());
+}
+
+// Two sidebar panes, 160 and 300 wide, each with its search field filling the
+// width between the pane's padding.
+Image SidebarSearchCase(Variant variant) {
+  SceneTrees trees(1);
+  Expect(trees.Apply(app::CreateWindow{1, "sidebar", 460, 64, 64, 64, false})
+             .has_value());
+  AddSidebarSearchPane(trees, 10, 0, 160);
+  AddSidebarSearchPane(trees, 20, 160, 300);
+  (void)trees.Commit();
+  Drawing drawing(variant, 1);
+  return drawing.Whole(trees.Committed(1)->tree);
+}
+
+// Covers: toolkit-polish R25, Q1: the search field fills the sidebar's width
+// at two widths, in both variants.
+void TestTheSidebarSearchCaseMatchesItsReferences() {
+  const Image light = SidebarSearchCase(Variant::kLight);
+  Expect(light.width == 460 && light.height == 64);
+  Expect(MatchesReference("sidebar-search", light));
+  Expect(MatchesReference("sidebar-search-dark",
+                          SidebarSearchCase(Variant::kDark)));
 }
 
 // Covers: spreadsheet R13, R14, R16, R21
@@ -1159,6 +1403,9 @@ int main() {
   TestAFocusedGridWithItsRingOffLooksAsWithItOn();
   TestTheBoxShapesCaseMatchesItsReferences();
   TestTheRingOrderCaseMatchesItsReferences();
+  TestTheShortBarsCaseMatchesItsReferences();
+  TestTheFullWidthBarsCaseMatchesItsReferences();
+  TestTheSidebarSearchCaseMatchesItsReferences();
   TestEveryDamageFrameOfTheClientMatchesAFullRedraw();
   TestEveryDamageFrameOfTheClientMatchesAFullRedrawAtScaleOneAndAHalf();
   return check_status();

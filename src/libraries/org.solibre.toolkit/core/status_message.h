@@ -36,6 +36,8 @@ class StatusMessage {
 
   /// What the bar shows now.
   [[nodiscard]] const std::string &Shown() const;
+  /// Whether a message shows now.
+  [[nodiscard]] bool HasMessage() const { return message_.has_value(); }
   /// When the message ends, if it has a duration.
   [[nodiscard]] std::optional<TimePoint> Deadline() const { return deadline_; }
 

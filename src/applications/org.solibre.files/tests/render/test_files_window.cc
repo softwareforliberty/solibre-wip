@@ -1181,7 +1181,7 @@ void TestTheRenameFieldOpensIsCheckedAndCommitted() {
   });
   LetTimePass(rig, 10);
   rig.Loop().Then([&rig] {
-    Expect(TextsOf(rig.Scene(), "A name can't contain /").empty());
+    Expect(TextsOf(rig.Scene(), "A name can't contain /").size() == 1);
     Press(rig, kBackspace);
   });
   LetTimePass(rig, 10);
@@ -1248,7 +1248,7 @@ void TestTheListsEndKeySelectsTheLastRowAndEndsTheMessage() {
     rig.window->SetMessage("A message");
   });
   rig.Loop().Then([&rig] {
-    Expect(solibre::testing::TextsOf(rig.Scene(), "A message").empty());
+    Expect(solibre::testing::TextsOf(rig.Scene(), "A message").size() == 1);
     Press(rig, kEnd);
   });
   rig.Loop().Then([&rig] {

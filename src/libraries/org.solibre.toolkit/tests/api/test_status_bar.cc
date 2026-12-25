@@ -366,10 +366,150 @@ void TestAFullWidthBarRefusesTextAndShowsNone() {
   Expect(TextNodes(harness).empty());
 }
 
+// The text node that shows `text`, if the app sent one.
+std::optional<app::NodeAdd> TextShowing(Harness &harness,
+                                        const std::string &text) {
+  for (const auto &add : TextNodes(harness)) {
+    if (LastFor<app::SetText>(harness.Platform(), add.node).text == text) {
+      return add;
+    }
+  }
+  return std::nullopt;
+}
+
+// A full-width bar of `size` with one widget and a message: the widget's row
+// is hidden and the message is drawn in its place until it ends.
+void CheckAMessageTakesTheWidgetsPlace(StatusBarSize size) {
+  Harness harness;
+  StatusBar &bar = ContentOf<StatusBar>(harness, harness.App(),
+                                        StatusBarStyle::FullWidth(size));
+  Expect(bar.Add(std::make_unique<Label>("Item")).has_value());
+  Expect(bar.ShowMessage("Copied", seconds{2}).has_value());
+  Expect(Begin(harness) == 1);
+  const auto widget = TextShowing(harness, "Item");
+  const auto message = TextShowing(harness, "Copied");
+  Expect(widget.has_value() && message.has_value());
+  if (!widget || !message) {
+    return;
+  }
+  Expect(LastFor<app::SetBox>(harness.Platform(), widget->parent).hidden);
+  Expect(!LastFor<app::SetBox>(harness.Platform(), message->parent).hidden);
+  const auto text = LastFor<app::SetText>(harness.Platform(), message->node);
+  Expect(text.font == "font.body" && text.colour == "text.secondary");
+  Expect(text.overflow == app::Overflow::kEllipsis && text.max_lines == 1);
+
+  Expect(RunAfter(harness, seconds{2}) == 1);
+  Expect(!LastFor<app::SetBox>(harness.Platform(), widget->parent).hidden);
+  Expect(LastFor<app::SetBox>(harness.Platform(), message->parent).hidden);
+}
+
+// Covers: toolkit-polish R32, R45
+void TestAMessageOnASmallFullWidthBarTakesTheWidgetsPlace() {
+  CheckAMessageTakesTheWidgetsPlace(StatusBarSize::kSmall);
+}
+
+// Covers: toolkit-polish R32, R45
+void TestAMessageOnALargeFullWidthBarTakesTheWidgetsPlace() {
+  CheckAMessageTakesTheWidgetsPlace(StatusBarSize::kLarge);
+}
+
+// Covers: toolkit-polish R32
+void TestAMessageOver4096BytesIsRefusedOnEitherStyle() {
+  Harness harness;
+  StatusBar &bar = ContentOf<StatusBar>(harness, harness.App());
+  Expect(Is(bar.ShowMessage(std::string(4097, 'x')), Error::kOutOfRange));
+  Expect(bar.ShowMessage(std::string(4096, 'x')).has_value());
+}
+
+// Turns `bar`'s shown setting off and on: the bar is hidden while it is off.
+void ExpectHiddenWhileOff(Harness &harness, StatusBar &bar) {
+  Expect(bar.IsShown());
+  bar.SetShown(false);
+  Expect(!bar.IsShown());
+  Expect(harness.Run() == 1);
+  Expect(LastFor<app::SetBox>(harness.Platform(), 1).hidden);
+
+  bar.SetShown(true);
+  Expect(harness.Run() == 1);
+  Expect(!LastFor<app::SetBox>(harness.Platform(), 1).hidden);
+}
+
+// Covers: toolkit-polish R42
+void TestTheShownSettingIsOnUntilTheAppTurnsItOff() {
+  Harness harness;
+  ExpectHiddenWhileOff(harness, ContentOf<StatusBar>(harness, harness.App()));
+}
+
+// Covers: toolkit-polish R28, R42
+void TestAShortBarWithTextIsHiddenWhileItsShownSettingIsOff() {
+  Harness harness;
+  StatusBar &bar = MakeShort(harness);
+  Expect(bar.SetText("Ready").has_value());
+  ExpectHiddenWhileOff(harness, bar);
+}
+
+// Covers: toolkit-polish R42
+void TestARunningMessageIsKeptWhileTheBarIsOff() {
+  Harness harness;
+  StatusBar &bar = MakeShort(harness);
+  Expect(bar.ShowMessage("Copied", seconds{3}).has_value());
+  Expect(Begin(harness) == 1);
+  bar.SetShown(false);
+  Expect(RunAfter(harness, seconds{1}) == 1);
+  Expect(LastFor<app::SetBox>(harness.Platform(), 1).hidden);
+
+  bar.SetShown(true);
+  Expect(RunAfter(harness, seconds{1}) == 1);
+  Expect(!LastFor<app::SetBox>(harness.Platform(), 1).hidden);
+  Expect(TextShown(harness) == "Copied");
+
+  Expect(RunAfter(harness, seconds{1}) == 1);
+  Expect(LastFor<app::SetBox>(harness.Platform(), 1).hidden);
+}
+
+// Covers: toolkit-polish R32
+void TestOneTimerWaitsForTheCurrentDeadline() {
+  Harness harness;
+  StatusBar &bar = MakeShort(harness);
+  Expect(bar.ShowMessage("One", seconds{1}).has_value());
+  Expect(bar.ShowMessage("Two", seconds{2}).has_value());
+  Expect(bar.ShowMessage("Three", seconds{3}).has_value());
+  Expect(Begin(harness) == 1);
+
+  // The first timer has come: the next wait is for the message's deadline,
+  // 3 seconds from the start, not for a timer of an earlier message.
+  Expect(RunAfter(harness, seconds{1}) == 1);
+  Expect(TextShown(harness) == "Three");
+  // The next wait is the one that asks for the timer.
+  Expect(RunAfter(harness, milliseconds{0}) == 1);
+  Expect(harness.Platform().deadlines.back() ==
+         harness.Platform().Now() + seconds{2});
+}
+
+// Covers: toolkit-polish R32
+void TestALaterMessageThatEndsSoonerStillEndsOnTime() {
+  Harness harness;
+  StatusBar &bar = MakeShort(harness);
+  Expect(bar.ShowMessage("Long", seconds{10}).has_value());
+  Expect(bar.ShowMessage("Short", seconds{1}).has_value());
+  Expect(Begin(harness) == 1);
+
+  Expect(RunAfter(harness, seconds{1}) == 1);
+  Expect(TextShown(harness).empty());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
 
 int main() {
+  TestAMessageOnASmallFullWidthBarTakesTheWidgetsPlace();
+  TestAMessageOnALargeFullWidthBarTakesTheWidgetsPlace();
+  TestAMessageOver4096BytesIsRefusedOnEitherStyle();
+  TestTheShownSettingIsOnUntilTheAppTurnsItOff();
+  TestAShortBarWithTextIsHiddenWhileItsShownSettingIsOff();
+  TestARunningMessageIsKeptWhileTheBarIsOff();
+  TestOneTimerWaitsForTheCurrentDeadline();
+  TestALaterMessageThatEndsSoonerStillEndsOnTime();
   TestABarMadeWithNoStyleIsFullWidthAndSmall();
   TestAShortBarIsASmallBoxOverlaidAtItsParentsBottomLeadingCorner();
   TestAShortBarIsHiddenWhileItHasNeitherTextNorMessage();

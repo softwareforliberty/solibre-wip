@@ -134,6 +134,13 @@ class SOLIBRE_TOOLKIT_EXPORT StatusBar final : public Widget {
   /// Sets whether the bar has its edge line. `Error::kOutOfRange` for a
   /// short bar, whose border is fixed.
   [[nodiscard]] std::expected<void, Error> SetEdgeLine(bool on);
+  /// Sets whether the bar is shown, which it is until the app turns it off.
+  /// While off the bar is not drawn, takes no room and its widgets take no
+  /// input; a message running meanwhile goes on, and shows again with the
+  /// bar.
+  void SetShown(bool shown);
+  /// Whether the shown setting is on.
+  [[nodiscard]] bool IsShown() const;
 
  private:
   struct State;
@@ -141,6 +148,7 @@ class SOLIBRE_TOOLKIT_EXPORT StatusBar final : public Widget {
   StatusBarStyle style_;
   std::shared_ptr<State> state_;
   std::unique_ptr<Row> row_;
+  std::unique_ptr<Row> message_row_;
   std::unique_ptr<Label> text_;
   std::unique_ptr<detail::EdgeLine> edge_;
 };

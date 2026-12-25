@@ -2,6 +2,7 @@
 // asks)
 #include <solibre/toolkit/status_bar.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <expected>
@@ -40,22 +41,82 @@ constexpr std::size_t kMostText = 4096;
 struct StatusBar::State {
   Application *application = nullptr;
   Widget *bar = nullptr;
+  Widget *row = nullptr;
+  Widget *message_row = nullptr;
   Label *text = nullptr;
   bool full_width = false;
+  bool shown = true;
+  // Whether the message's row is in the bar yet: it joins when the first
+  // message shows, so a bar that never shows one sends nothing for it.
+  bool message_row_joined = false;
+  // When the bar's one pending timer fires, if one is pending.
+  std::optional<detail::TimePoint> timer_at;
   detail::StatusMessage message;
 
-  // Puts what the message says to show in the label, and a short bar away
-  // while it has nothing to show (R28).
-  void Show() const {
-    [[maybe_unused]] const auto shown = text->SetText(message.Shown());
-    [[maybe_unused]] const auto hidden =
-        detail::Parts::Hide(*bar, !full_width && message.Shown().empty());
-  }
-  // Ends the message when its time has come.
-  void Tick() {
-    if (message.Expire(detail::CoreAccess::Now(*application))) {
-      Show();
+  // Puts what the bar says to show on screen: a full-width bar's message in
+  // place of its widgets, a short bar's text or message, and whether the bar
+  // is there at all (R28, R31, R32, R42).
+  void Show() {
+    const bool has_message = message.HasMessage();
+    if (full_width) {
+      if (has_message && !message_row_joined) {
+        [[maybe_unused]] const auto joined =
+            detail::Parts::Join(*bar, *message_row);
+        message_row_joined = true;
+      }
+      [[maybe_unused]] const auto row_hidden =
+          detail::Parts::Hide(*row, has_message);
+      if (message_row_joined) {
+        [[maybe_unused]] const auto message_hidden =
+            detail::Parts::Hide(*message_row, !has_message);
+      }
+      [[maybe_unused]] const auto message_text =
+          text->SetText(has_message ? message.Shown() : std::string());
+    } else {
+      [[maybe_unused]] const auto short_text = text->SetText(message.Shown());
     }
+    const bool nothing = !full_width && !has_message && message.Shown().empty();
+    [[maybe_unused]] const auto hidden =
+        detail::Parts::Hide(*bar, !shown || nothing);
+  }
+
+  // Makes sure a timer is pending that fires no later than the message's
+  // deadline: the bar keeps one, which sets itself again for the deadline
+  // current when it fires, and a message ending sooner than the pending timer
+  // adds one more.
+  static void Arm(const std::shared_ptr<State> &state) {
+    const auto deadline = state->message.Deadline();
+    const auto pending = state->timer_at;
+    if (!deadline || (pending && *pending <= *deadline)) {
+      return;
+    }
+    state->timer_at = *deadline;
+    const auto left = *deadline - detail::CoreAccess::Now(*state->application);
+    // Whole milliseconds, rounded up so the timer never fires early.
+    auto wait = std::chrono::duration_cast<std::chrono::milliseconds>(left);
+    if (wait < left) {
+      wait += std::chrono::milliseconds{1};
+    }
+    state->application->After(std::max(wait, std::chrono::milliseconds{0}),
+                              [life = std::weak_ptr<State>(state)] {
+                                if (const auto alive = life.lock()) {
+                                  Tick(alive);
+                                }
+                              });
+  }
+
+  // Ends the message when its time has come, and waits again for the
+  // deadline of one that is still running.
+  static void Tick(const std::shared_ptr<State> &state) {
+    const detail::TimePoint now = detail::CoreAccess::Now(*state->application);
+    const auto pending = state->timer_at;
+    if (pending && now >= *pending) {
+      state->timer_at.reset();
+    }
+    if (state->message.Expire(now)) {
+      state->Show();
+    }
+    Arm(state);
   }
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
@@ -69,11 +130,14 @@ StatusBar::StatusBar(Application &application, StatusBarStyle style)
       style_(style),
       state_(std::make_shared<State>()),
       row_(std::make_unique<Row>()),
+      message_row_(std::make_unique<Row>()),
       text_(std::make_unique<Label>("")),
       edge_(std::make_unique<detail::EdgeLine>()) {
   NameClass("StatusBar");
   state_->application = &application;
   state_->bar = this;
+  state_->row = row_.get();
+  state_->message_row = message_row_.get();
   state_->text = text_.get();
   state_->full_width = style.IsFullWidth();
   [[maybe_unused]] const auto text_styled =
@@ -81,6 +145,10 @@ StatusBar::StatusBar(Application &application, StatusBarStyle style)
   if (style.IsFullWidth()) {
     [[maybe_unused]] const auto row_styled =
         detail::Parts::Style(*row_, detail::ToolbarRowLook());
+    [[maybe_unused]] const auto message_styled =
+        detail::Parts::Style(*message_row_, detail::ToolbarRowLook());
+    [[maybe_unused]] const auto text_in_row =
+        detail::Parts::Join(*message_row_, *text_);
     [[maybe_unused]] const auto row_joined = detail::Parts::Join(*this, *row_);
     [[maybe_unused]] const auto line = edge_->Set(*this, true, row_.get());
   } else {
@@ -114,14 +182,7 @@ std::expected<void, Error> StatusBar::ShowMessage(
     return shown;
   }
   state_->Show();
-  if (duration) {
-    state_->application->After(*duration,
-                               [life = std::weak_ptr<State>(state_)] {
-                                 if (const auto state = life.lock()) {
-                                   state->Tick();
-                                 }
-                               });
-  }
+  State::Arm(state_);
   return {};
 }
 
@@ -136,5 +197,12 @@ std::expected<void, Error> StatusBar::SetEdgeLine(bool on) {
   }
   return edge_->Set(*this, on, row_.get());
 }
+
+void StatusBar::SetShown(bool shown) {
+  state_->shown = shown;
+  state_->Show();
+}
+
+bool StatusBar::IsShown() const { return state_->shown; }
 
 }  // namespace solibre::toolkit
