@@ -9,6 +9,7 @@
 #include <solibre/app-framework/document_files.h>
 #include "document_save_name.h"
 #include "document_titles.h"
+#include "save_start.h"
 
 namespace solibre::appframework::detail {
 
@@ -23,19 +24,27 @@ Effects DocumentState::Save(DocId doc) {
   if (document == nullptr || Waiting(doc)) {
     return {};
   }
-  if (document->path.empty() || DialogOf(doc)) {
+  if (document->path.empty() || document->deleted || DialogOf(doc)) {
     return SaveAs(doc);
   }
   return {BeginWait(doc, Wait::Action::kSave)};
 }
 
 Effects DocumentState::SaveNow(DocId doc) {
+  const OpenDocument *document = Find(doc);
+  if (document != nullptr && document->tracked) {
+    return Locate(doc, Wait::Action::kSave);
+  }
+  return SaveLocated(doc);
+}
+
+Effects DocumentState::SaveLocated(DocId doc) {
   OpenDocument *document = FindDocument(doc);
   if (document == nullptr) {
     return {};
   }
-  if (document->path.empty() || DialogOf(doc)) {
-    return SaveAsNow(doc);
+  if (document->path.empty() || document->deleted || DialogOf(doc)) {
+    return SaveAsLocated(doc);
   }
   return {WriteTo(*document, document->path, true)};
 }
@@ -52,12 +61,25 @@ Effects DocumentState::SaveAs(DocId doc) {
 }
 
 Effects DocumentState::SaveAsNow(DocId doc) {
+  const OpenDocument *document = Find(doc);
+  if (document != nullptr && document->tracked && !DialogOf(doc)) {
+    return Locate(doc, Wait::Action::kSaveAs);
+  }
+  return SaveAsLocated(doc);
+}
+
+Effects DocumentState::SaveAsLocated(DocId doc) {
   OpenDocument *document = FindDocument(doc);
   if (document == nullptr) {
     return {};
   }
   if (const auto shown = DialogOf(doc)) {
     return {RaiseDialog(*shown)};
+  }
+  if (document->deleted) {
+    // R11: the file's last name in the last folder.
+    const SaveStart start = SaveStartOf(document->path, default_name_);
+    return {ShowSave(*document, start.folder, start.name)};
   }
   return {
       ShowSave(*document, "", SuggestedName(document->path, default_name_))};
@@ -109,11 +131,27 @@ Effects DocumentState::Written(DocId doc,
     return Finish(doc);
   }
   const std::string before = Title(doc);
+  // A save to a file the document didn't hold gives it a place in the recent
+  // documents, and a watch when it has none (R8, R20).
+  const bool gained = document->path != path || document->deleted;
   document->path = path;
   document->file = *result;
   document->edited = false;
+  document->deleted = false;
   const std::string after = Title(doc);
-  return before == after ? Effects{} : Effects{Retitled(doc, after)};
+  Effects effects;
+  if (before != after) {
+    effects.push_back(Retitled(doc, after));
+  }
+  if (document->tracked) {
+    effects.push_back(FollowOf(*document));
+  } else if (gained) {
+    effects.push_back(WatchOf(*document));
+  }
+  if (gained) {
+    effects.push_back(RecentAddOf(*document));
+  }
+  return effects;
 }
 
 Effects DocumentState::OpenWindow() {

@@ -42,6 +42,12 @@ struct OpenDocument {
   /// The untitled number of a document with no file, from 1.
   int untitled = 0;
   bool edited = false;
+  /// Whether a watch follows the file (R8): false until the edge says it made
+  /// one with `Tracked`.
+  bool tracked = false;
+  /// Whether the file was deleted from under the document (R11); the document
+  /// stays edited until a save gives it a file.
+  bool deleted = false;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -65,6 +71,16 @@ enum class AlertButton : std::uint8_t {
   kDontSave,
   kSave,
 };
+
+/// Where the watcher says a document's file is now (R7).
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct Location {
+  /// The file's current path, or none when it has no name left.
+  std::optional<std::string> path;
+  /// Whether `path` is below the Trash (R13).
+  bool in_trash = false;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
 
 /// Something for the views to do.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
@@ -106,6 +122,24 @@ struct Effect {
     /// End any edit open in `doc`'s window, then tell the state with
     /// `Settled`: true to go on, false to drop what waited (R27).
     kSettle,
+    /// Watch `file`, the file at `path` that `doc` holds (R8), then tell the
+    /// state with `Tracked`, and with `Changed` when the file is no longer
+    /// `file` (R3).
+    kWatch,
+    /// Make `doc`'s watch follow the file now at `path`, which a save just
+    /// wrote (R12).
+    kFollow,
+    /// End `doc`'s watch.
+    kUnwatch,
+    /// Ask where `doc`'s file is now (R7, R10), then tell the state with
+    /// `Located`.
+    kLocate,
+    /// Put `path`, the document's file, first in the recent documents (R20).
+    kRecentAdd,
+    /// The recent entry `previous` takes the path `path` (R21).
+    kRecentMove,
+    /// Drop the recent entry `path` (R21).
+    kRecentDrop,
   };
 
   Kind kind = Kind::kRead;
@@ -113,8 +147,12 @@ struct Effect {
   DialogId dialog = 0;
   AlertKind alert = AlertKind::kNotAFile;
   std::string path;
+  /// For `kRecentMove`, the path the entry had.
+  std::string previous;
   std::string folder;
   std::string name;
+  /// For `kWatch`, the identity of the file to watch.
+  std::optional<FileId> file;
   int error = 0;
   bool replace = false;
 };
@@ -162,6 +200,24 @@ class DocumentState {
   void Focused(DocId doc);
   /// Whether `doc`'s text differs from what is saved (R20): its title follows.
   [[nodiscard]] Effects Edited(DocId doc, bool edited);
+  /// The edge made `doc`'s watch (`kWatch`), or could not: only a tracked
+  /// document follows its file (R8).
+  void Tracked(DocId doc, bool tracked);
+  /// The watch reported `doc`'s file moved to `path` (R9): its path and title
+  /// follow, edited as it was, and its recent entry. A move into the Trash,
+  /// which `in_trash` says `path` is, is a deletion (R13). An untracked
+  /// document ignores it.
+  [[nodiscard]] Effects Moved(DocId doc, const std::string &path,
+                              bool in_trash = false);
+  /// The watch reported `doc`'s file deleted (R11): the document stays open,
+  /// edited and untracked, its recent entry goes, and its Save acts as Save
+  /// As. An untracked document ignores it.
+  [[nodiscard]] Effects Deleted(DocId doc);
+  /// Where `doc`'s file is (`kLocate`, R10): taken as a move or a deletion
+  /// when it differs, then what waited for the answer goes on, a Save writing
+  /// to the file's current path. An answer nothing waits for, such as one
+  /// asked before the recent documents are written, only follows the file.
+  [[nodiscard]] Effects Located(DocId doc, const Location &where);
 
   /// File ▸ Save for `doc` (R24): settles it, then writes its file, or on an
   /// untitled document acts as Save As. While `doc` has a Save window or an
@@ -270,8 +326,18 @@ class DocumentState {
     Action action = Action::kSave;
   };
 
+  /// Starts `doc`'s save: asking where its file is first when it has a watch
+  /// (R10).
   Effects SaveNow(DocId doc);
+  /// Writes `doc`'s file, its path now known, or asks where to save it.
+  Effects SaveLocated(DocId doc);
+  /// Shows `doc`'s Save window, asking where its file is first when it has a
+  /// watch.
   Effects SaveAsNow(DocId doc);
+  /// Shows `doc`'s Save window, its path now known.
+  Effects SaveAsLocated(DocId doc);
+  /// The `kLocate` of `doc`, which `Located` then goes on from with `action`.
+  Effects Locate(DocId doc, Wait::Action action);
   Effects CloseNow(DocId doc);
   Effects QuitNow();
   /// Starts `action` of `doc`: its `kSettle`.
@@ -289,6 +355,19 @@ class DocumentState {
   Effects ShowUntitled();
   /// The effect that gives `doc`'s window `title`.
   static Effect Retitled(DocId doc, std::string title);
+  /// The effects that watch the file `document` holds (R8), follow it to
+  /// `document`'s path after a save (R12), and put it first in the recent
+  /// documents (R20).
+  static Effect WatchOf(const OpenDocument &document);
+  static Effect FollowOf(const OpenDocument &document);
+  static Effect RecentAddOf(const OpenDocument &document);
+  /// Takes `document`'s file as now at `path`.
+  Effects Follow(OpenDocument &document, const std::string &path) const;
+  /// The effect that ends `doc`'s watch before the document goes: none when
+  /// it has no watch.
+  [[nodiscard]] Effects UnwatchBeforeRemoval(DocId doc) const;
+  /// Forgets `doc` and closes its window: its watch ends first.
+  Effects Closed(DocId doc);
   Effect ShowAlert(AlertKind kind, const std::string &name, int error,
                    DocId doc = 0);
   Effect ShowSave(OpenDocument &document, const std::string &folder,
@@ -315,6 +394,8 @@ class DocumentState {
   std::vector<DocId> after_save_;
   // The documents waiting on the settle, and for what.
   std::vector<Wait> waits_;
+  // The documents waiting on where their file is, and for what.
+  std::vector<Wait> locating_;
   // Whether a quit was asked during a wait, which starts when the waits end,
   // and whether one of the quit's own waits ended in false.
   bool quit_held_ = false;

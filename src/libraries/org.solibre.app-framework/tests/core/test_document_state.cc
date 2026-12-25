@@ -55,7 +55,7 @@ OpenResult Failed(ReadFailure::Kind kind, int error = 0) {
 DocId Opened(DocumentState &state, const std::string &path,
              std::uint64_t inode) {
   const Effects shown = OpenWith(state, path, Text(inode));
-  ExpectKinds(shown, {Kind::kShowDocument});
+  ExpectKinds(shown, {Kind::kShowDocument, Kind::kWatch, Kind::kRecentAdd});
   Expect(shown.front().path == path);
   return shown.empty() ? 0 : shown.front().doc;
 }
@@ -123,7 +123,7 @@ void TestADocumentOpenedFromAFileIsTitledByItsDisplayName() {
 
   const Effects shown = OpenWith(state, "/users/user/bad-\xFF.txt", Text(5));
 
-  Expect(shown.size() == 1);
+  ExpectKinds(shown, {Kind::kShowDocument, Kind::kWatch, Kind::kRecentAdd});
   Expect(shown.front().name == "bad-\xEF\xBF\xBD.txt");
   Expect(state.Title(shown.front().doc) == "bad-\xEF\xBF\xBD.txt");
   const solibre::appframework::detail::OpenDocument *document =
@@ -164,7 +164,7 @@ void TestAFileOnAnotherDeviceIsAnotherDocument() {
   Expect(Opened(state, kNotes, 10) != 0);
   const Effects shown = OpenWith(state, kOther, FileId{2, 10});
 
-  ExpectKinds(shown, {Kind::kShowDocument});
+  ExpectKinds(shown, {Kind::kShowDocument, Kind::kWatch, Kind::kRecentAdd});
   Expect(state.Documents().size() == 2);
 }
 
@@ -272,7 +272,7 @@ void TestRefusedTheSameFileCanBeOpenedAgain() {
 
   const Effects again = OpenWith(state, kNotes, Text(10));
 
-  ExpectKinds(again, {Kind::kShowDocument});
+  ExpectKinds(again, {Kind::kShowDocument, Kind::kWatch, Kind::kRecentAdd});
 }
 
 void TestTheMenuActsOnTheWindowThatLastHadTheFocus() {

@@ -53,11 +53,12 @@ inline Effects OpenWith(DocumentState &state, const std::string &path,
 }
 
 /// Opens `path` as text of the file with the inode, and gives the id of the
-/// one document that opened.
+/// one document that opened: it is shown, then watched and put first in the
+/// recent documents (R8, R20).
 inline DocId OpenFile(DocumentState &state, const std::string &path,
                       std::uint64_t inode) {
   const Effects shown = OpenWith(state, path, FileId{1, inode});
-  solibre::testing::Expect(shown.size() == 1);
+  ExpectKinds(shown, {Kind::kShowDocument, Kind::kWatch, Kind::kRecentAdd});
   return shown.empty() ? 0 : shown.front().doc;
 }
 

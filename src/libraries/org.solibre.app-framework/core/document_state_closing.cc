@@ -14,6 +14,12 @@ namespace {
 
 using Kind = Effect::Kind;
 
+void Append(Effects &to, Effects from) {
+  for (Effect &effect : from) {
+    to.push_back(std::move(effect));
+  }
+}
+
 }  // namespace
 
 Effects DocumentState::Close(DocId doc) {
@@ -42,11 +48,7 @@ Effects DocumentState::CloseNow(DocId doc) {
     return {ShowAlert(AlertKind::kSaveChanges,
                       NameOf(document->path, document->untitled), 0, doc)};
   }
-  Remove(doc);
-  Effect close;
-  close.kind = Kind::kCloseDocument;
-  close.doc = doc;
-  return {close};
+  return Closed(doc);
 }
 
 Effects DocumentState::Gone(DocId doc) {
@@ -63,18 +65,13 @@ Effects DocumentState::Gone(DocId doc) {
   const bool quit_wait = std::ranges::any_of(waits_, [doc](const Wait &each) {
     return each.doc == doc && each.action == Wait::Action::kQuit;
   });
+  Append(effects, UnwatchBeforeRemoval(doc));
   Remove(doc);
-  for (Effect &effect : Walk()) {
-    effects.push_back(std::move(effect));
-  }
+  Append(effects, Walk());
   if (quit_wait) {
-    for (Effect &effect : EndedQuitWait()) {
-      effects.push_back(std::move(effect));
-    }
+    Append(effects, EndedQuitWait());
   }
-  for (Effect &effect : ReleaseHeldQuit()) {
-    effects.push_back(std::move(effect));
-  }
+  Append(effects, ReleaseHeldQuit());
   return effects;
 }
 
@@ -133,13 +130,19 @@ Effects DocumentState::Walk() {
                     NameOf(edited->path, edited->untitled), 0, edited->id)};
 }
 
-// Closes `doc`'s window, which a quit then goes on from.
-Effects DocumentState::Finish(DocId doc) {
+Effects DocumentState::Closed(DocId doc) {
+  Effects effects = UnwatchBeforeRemoval(doc);
   Remove(doc);
   Effect close;
   close.kind = Kind::kCloseDocument;
   close.doc = doc;
-  Effects effects{close};
+  effects.push_back(close);
+  return effects;
+}
+
+// Closes `doc`'s window, which a quit then goes on from.
+Effects DocumentState::Finish(DocId doc) {
+  Effects effects = Closed(doc);
   for (Effect &effect : Walk()) {
     effects.push_back(std::move(effect));
   }

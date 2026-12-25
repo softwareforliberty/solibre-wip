@@ -198,7 +198,7 @@ void TestTheFileAndTitleFollowASaveAs() {
 
   const Effects effects = state.Written(doc, FileId{1, 55});
 
-  ExpectKinds(effects, {Kind::kRetitle});
+  ExpectKinds(effects, {Kind::kRetitle, Kind::kWatch, Kind::kRecentAdd});
   Expect(effects.front().name == "draft.txt");
   Expect(state.Find(doc)->path == kFolder + "/draft.txt");
   Expect(state.Find(doc)->file == std::optional(FileId{1, 55}));
@@ -232,7 +232,7 @@ void TestANewFileFreesItsUntitledNumber() {
   Expect(state.Title(second) == "Untitled 2");
   const DialogId dialog = Through(state, state.SaveAs(first)).front().dialog;
   Expect(state.SaveChosen(dialog, kFolder, "a.txt", false).size() == 2);
-  Expect(state.Written(first, FileId{1, 5}).size() == 1);
+  Expect(state.Written(first, FileId{1, 5}).size() == 3);
 
   const Effects again = state.New();
 
@@ -439,7 +439,7 @@ void TestAChoiceOfAWindowThatIsNotShownIsIgnored() {
 DocId OpenedAs(DocumentState &state, const std::string &path,
                std::uint64_t inode) {
   const Effects shown = state.ReadDone(path, FileId{1, inode});
-  Expect(shown.size() == 1);
+  ExpectKinds(shown, {Kind::kShowDocument, Kind::kWatch, Kind::kRecentAdd});
   return shown.empty() ? 0 : shown.front().doc;
 }
 

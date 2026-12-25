@@ -652,7 +652,7 @@ Whichever merges second brings the other onto its model:
 - **A report** (R9, R11, R13, R14, Q1): the loop → the watch → `TakeReports`
   → `Moved`, `Deleted` or `Changed` → retitle, recent effects, the Changed
   alert or its wait (R35).
-- **Save** (R10): `Save` → `kSettle` → `Settled` → `kLocate` → `Path` →
+- **Save** (R10): `Save`, or Save changes' Save on close or quit → `kSettle` → `Settled` → `kLocate` → `Path` →
   `Located` → `kWrite` at the current path, or R11's Save window, or R13's.
 - **Reload** (R15, R34): Changed → `kShowAlert{kChanged}` with the snapshot
   reserved → Reload → `kSettle` → `kReload` → snapshot `Write` → `Read`

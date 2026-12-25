@@ -110,7 +110,7 @@ Effects DocumentState::ReadDone(const std::string &path,
     effect.doc = document.id;
     effect.path = path;
     effect.name = Title(document.id);
-    return {effect};
+    return {effect, WatchOf(document), RecentAddOf(document)};
   }
   const std::string name = NameOf(path, 1);
   if (const auto *failure = std::get_if<ReadFailure>(&result)) {
@@ -126,11 +126,9 @@ Effects DocumentState::ContentRefused(DocId doc) {
     return {};
   }
   const std::string name = NameOf(document->path, document->untitled);
-  Remove(doc);
-  Effect close;
-  close.kind = Kind::kCloseDocument;
-  close.doc = doc;
-  return {close, ShowAlert(AlertKind::kNoMemory, name, 0)};
+  Effects effects = Closed(doc);
+  effects.push_back(ShowAlert(AlertKind::kNoMemory, name, 0));
+  return effects;
 }
 
 void DocumentState::Focused(DocId doc) {
@@ -142,7 +140,10 @@ void DocumentState::Focused(DocId doc) {
 
 Effects DocumentState::Edited(DocId doc, bool edited) {
   OpenDocument *document = FindDocument(doc);
-  if (document == nullptr || document->edited == edited) {
+  // A document whose file is gone differs from the disk until it is saved
+  // (R11).
+  if (document == nullptr || document->edited == edited ||
+      (document->deleted && !edited)) {
     return {};
   }
   document->edited = edited;

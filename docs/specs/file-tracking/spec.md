@@ -151,11 +151,13 @@ libraries' headers and docs.
   folder, else as text-editor's Save window starts. Edited stays as it was.
 - **R10:** A rename of a folder above the file comes as no event, and
   changes no title (the file's name is the same). The document asks the
-  watcher for the file's current path (R7) before each Save, each Save As
-  window and each write of the recent documents (R26), and takes it as R9 does when it differs;
-  Save writes to that path, and a file at an old path is never written.
+  watcher for the file's current path (R7) before each Save (Save changes'
+  Save on close and quit included), each Save As window, each Reload's
+  read (R15) and each write of the recent documents (R26), and takes it as R9 does when it differs;
+  Save writes to that path, Reload reads it, and a file at an old path is
+  never written.
   When the path request says the file has no name left, the document is
-  as R11 says, and when the current path is below
+  as R11 says (a Reload then reads nothing), and when the current path is below
   `/users/user/library/trash/`, as R13 says. Acceptance: open `/users/user/documents/a.txt`, rename it to
   `b.txt` in Files, edit, Save: the window is titled `b.txt`, `b.txt`
   holds the edit and no `a.txt` is made; likewise, rename `documents/x/`
@@ -742,3 +744,4 @@ None.
 | 2026-12-25 | R2 | After an overflow a change of times alone reads as Changed | spec-9 spec-reviewer 1 |
 | 2026-12-25 | R7, Assumptions | A path is given only where the watched file is found; with only another hard link left, the last path given | spike-1 bug-reviewer 7, security-reviewer 4: the system's link reads `… (deleted)` |
 | 2026-12-25 | R7 | The last path is given whenever the watched file can't be found at the system's path; such a Moved isn't reported | spike-2 spec-reviewer 4: the spike drops it, the spec covered only the hard link case |
+| 2026-12-25 | R10 | The path is asked before Save changes' Save and before each Reload's read too | spike-1 bug-reviewer 9, 10 |

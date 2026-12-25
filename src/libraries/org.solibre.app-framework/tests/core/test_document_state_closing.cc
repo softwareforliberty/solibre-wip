@@ -94,7 +94,8 @@ DialogId QuitSaveWindow(DocumentState &state) {
 void ExpectLaterSaveAsRetitles(DocumentState &state, DocId doc) {
   const DialogId window = Through(state, state.SaveAs(doc)).front().dialog;
   Expect(state.SaveChosen(window, kFolder, "a.txt", false).size() == 2);
-  ExpectKinds(state.Written(doc, FileId{1, 5}), {Kind::kRetitle});
+  ExpectKinds(state.Written(doc, FileId{1, 5}),
+              {Kind::kRetitle, Kind::kWatch, Kind::kRecentAdd});
   Expect(state.Find(doc) != nullptr);
 }
 
