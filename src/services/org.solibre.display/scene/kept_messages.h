@@ -6,7 +6,9 @@
 #ifndef SOLIBRE_DISPLAY_SCENE_KEPT_MESSAGES_H_
 #define SOLIBRE_DISPLAY_SCENE_KEPT_MESSAGES_H_
 
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -24,6 +26,18 @@ enum class MessageKind : std::uint8_t {
   kAbout,
   kUndoAsked,
   kPopUpAnswer,
+  /// A text area's caret report (toolkit-polish R44): the latest per area.
+  kAreaCaret,
+};
+
+/// A text area's caret by R44's units, as the report carries it.
+struct KeptCaret {
+  std::uint32_t node = 0;
+  std::uint64_t line = 1;
+  std::uint64_t column = 1;
+  std::uint64_t selected = 0;
+  std::uint64_t lines = 1;
+  friend bool operator==(const KeptCaret &, const KeptCaret &) = default;
 };
 
 /// A kept message. `item` is the picked item's id, an `undo-asked`'s window or
@@ -48,6 +62,8 @@ struct KeptMessage {
   std::uint32_t window = 0;
   bool redo = false;
   std::string path;
+  /// An `area-caret`'s area (with `window`) and report.
+  KeptCaret caret;
   friend bool operator==(const KeptMessage &, const KeptMessage &) = default;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
@@ -71,6 +87,23 @@ class KeptMessages {
   /// nothing, for a 9th.
   [[nodiscard]] bool KeepOpen(std::string path);
 
+  /// Keeps an `area-caret` of text area `caret.node` of `window` after those
+  /// kept, replacing the one kept for that area. A caret is always kept, one
+  /// per area, and at most `kMaxKeptCarets` of them: when that many are kept
+  /// for other areas, the oldest goes. Returns the places the carets it
+  /// dropped held among the messages kept before the call, oldest first, so
+  /// a queue that holds a place for each message can free them.
+  std::vector<std::size_t> KeepAreaCaret(std::uint32_t window,
+                                         const KeptCaret &caret);
+
+  /// Drops every caret kept for `window`, as KeepAreaCaret does: the places
+  /// they held, oldest first.
+  std::vector<std::size_t> DropCarets(std::uint32_t window);
+
+  /// Drops the caret kept for text area `node` of `window`, if any: the place
+  /// it held, or none.
+  std::vector<std::size_t> DropCaret(std::uint32_t window, std::uint32_t node);
+
   /// Drops every `open` kept, and nothing else.
   void DropOpens();
 
@@ -92,6 +125,10 @@ class KeptMessages {
   [[nodiscard]] bool Empty() const { return kept_.empty(); }
 
  private:
+  /// Drops each message `doomed` says yes to: the places they held.
+  std::vector<std::size_t> EraseWhere(
+      const std::function<bool(const KeptMessage &)> &doomed);
+
   std::vector<KeptMessage> kept_;
 };
 

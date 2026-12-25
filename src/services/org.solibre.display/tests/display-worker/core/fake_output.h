@@ -677,6 +677,13 @@ class FakeWorkerOutput final : public WorkerOutput {
       return "pop-up-answer " + std::to_string(answer->pop_up) + " " +
              std::to_string(answer->item);
     }
+    if (const auto *caret = std::get_if<app::AreaCaret>(&message)) {
+      return "area-caret " + std::to_string(caret->window) + " " +
+             std::to_string(caret->node) + " " + std::to_string(caret->line) +
+             ":" + std::to_string(caret->column) + " sel " +
+             std::to_string(caret->selected) + " of " +
+             std::to_string(caret->lines);
+    }
     return "close " + std::to_string(std::get<app::Close>(message).window);
   }
 

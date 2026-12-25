@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -33,6 +34,69 @@ bool KeptMessages::KeepOpen(std::string path) {
 bool KeptMessages::HasOpen() const {
   return std::ranges::any_of(kept_, [](const KeptMessage &message) {
     return message.kind == MessageKind::kOpen;
+  });
+}
+
+namespace {
+
+bool IsCaretOf(const KeptMessage &message, std::uint32_t window,
+               std::uint32_t node) {
+  return message.kind == MessageKind::kAreaCaret && message.window == window &&
+         message.caret.node == node;
+}
+
+}  // namespace
+
+std::vector<std::size_t> KeptMessages::EraseWhere(
+    const std::function<bool(const KeptMessage &)> &doomed) {
+  std::vector<std::size_t> places;
+  std::vector<KeptMessage> remaining;
+  remaining.reserve(kept_.size());
+  for (std::size_t place = 0; place < kept_.size(); ++place) {
+    if (doomed(kept_.at(place))) {
+      places.push_back(place);
+    } else {
+      remaining.push_back(std::move(kept_.at(place)));
+    }
+  }
+  kept_ = std::move(remaining);
+  return places;
+}
+
+std::vector<std::size_t> KeptMessages::KeepAreaCaret(std::uint32_t window,
+                                                     const KeptCaret &caret) {
+  std::vector<std::size_t> places = DropCaret(window, caret.node);
+  if (places.empty()) {
+    const auto held = static_cast<std::size_t>(
+        std::ranges::count_if(kept_, [](const KeptMessage &message) {
+          return message.kind == MessageKind::kAreaCaret;
+        }));
+    if (held >= kMaxKeptCarets) {
+      // The oldest caret goes: the first of its kind kept.
+      const auto oldest =
+          std::ranges::find_if(kept_, [](const KeptMessage &message) {
+            return message.kind == MessageKind::kAreaCaret;
+          });
+      places.push_back(static_cast<std::size_t>(oldest - kept_.begin()));
+      kept_.erase(oldest);
+    }
+  }
+  KeptMessage message{MessageKind::kAreaCaret, 0, {}, false, window};
+  message.caret = caret;
+  kept_.push_back(std::move(message));
+  return places;
+}
+
+std::vector<std::size_t> KeptMessages::DropCarets(std::uint32_t window) {
+  return EraseWhere([window](const KeptMessage &message) {
+    return message.kind == MessageKind::kAreaCaret && message.window == window;
+  });
+}
+
+std::vector<std::size_t> KeptMessages::DropCaret(std::uint32_t window,
+                                                 std::uint32_t node) {
+  return EraseWhere([window, node](const KeptMessage &message) {
+    return IsCaretOf(message, window, node);
   });
 }
 

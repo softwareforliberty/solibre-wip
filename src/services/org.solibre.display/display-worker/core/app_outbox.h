@@ -24,6 +24,7 @@
 #include <map>
 #include <optional>
 #include <utility>
+#include <vector>
 
 #include "area_editor.h"
 #include "area_edits.h"
@@ -99,6 +100,14 @@ class AppOutbox {
   /// ended: sent, kept or dropped.
   [[nodiscard]] bool TakeGave();
 
+  /// The window is destroyed: the `area-caret`s kept for its text areas, and
+  /// the places they held in the queue, go.
+  void DropCarets(std::uint32_t window);
+
+  /// A commit removed text area `node` of `window`: its kept `area-caret`, and
+  /// its place in the queue, go.
+  void DropCaret(std::uint32_t window, std::uint32_t node);
+
   /// The app is gone: nothing is kept for it, and nothing more is sent.
   void Close();
 
@@ -129,6 +138,12 @@ class AppOutbox {
   [[nodiscard]] static bool IsTextStep(const Entry &entry);
   void KeepTextStep(const protocol::app::TextStep &step);
   void Keep(const protocol::app::FromWorker &message);
+  /// Keeps `kept` among the `KeptMessages`; whether the queue needs a place
+  /// for it (a caret is always kept, and frees the places of those it drops).
+  [[nodiscard]] bool KeepKept(const scene::KeptMessage &kept);
+  /// Frees the queue's places of the messages `KeptMessages` dropped, which
+  /// it names by their number among those kept before the drop.
+  void FreePlaces(const std::vector<std::size_t> &places);
   /// Ends every area's group of edits: what is kept next goes after them.
   void Barrier();
   /// Joins the groups of an area's edits that no message is between any

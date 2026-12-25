@@ -58,6 +58,9 @@ inline constexpr std::size_t kMaxGridEditBytes = 1024;
 inline constexpr std::size_t kMaxKeptGridEvents = 4096;
 /// The `open`s kept for an app that can't take them (R15).
 inline constexpr std::size_t kMaxKeptOpens = 8;
+/// The `area-caret`s kept for an app that can't take them, one per text area
+/// of its windows (toolkit-polish R44): the oldest goes when more are kept.
+inline constexpr std::size_t kMaxKeptCarets = kMaxWindows * kMaxTextAreas;
 /// The longest path an `open-document` and an `open` hold, in bytes (R14).
 inline constexpr std::size_t kMaxOpenPathBytes = 4095;
 /// Transitions and running animations of one window.

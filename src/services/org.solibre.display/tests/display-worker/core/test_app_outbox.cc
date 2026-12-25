@@ -24,6 +24,7 @@
 #include "core/area_editor.h"
 #include "fake_output.h"
 #include "protocol/app.h"
+#include "scene/limits.h"
 #include "scene/text_rope.h"
 #include "shown_text.h"
 
@@ -805,6 +806,66 @@ void TestPast4096TextStepsAFieldsAreReplacedByCleared() {
   Expect(log.at(1) == "app text-step 1 5 0 cleared");
 }
 
+// Covers: toolkit-polish R44: a caret the connection cannot take is kept.
+void TestAnAreaCaretIsKeptForAConnectionThatIsFull() {
+  FullConnection full;
+  full.outbox.Send(app::AreaCaret{1, 5, 2, 3, 4, 9});
+  Expect(full.outbox.WantsWritable());
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log() == Log{"app area-caret 1 5 2:3 sel 4 of 9"});
+}
+
+// Covers: toolkit-polish R44: a caret replacing the area's kept one holds one
+// place in the queue, after the text-steps kept before it.
+void TestACaretReplacingOneKeepsOnePlaceAfterTheTextSteps() {
+  FullConnection full;
+  using Change = app::UndoChange;
+  full.outbox.Send(app::TextStep{1, 5, 1, Change::kAdded});
+  full.outbox.Send(app::AreaCaret{1, 5, 1, 2, 0, 3});
+  full.outbox.Send(app::TextStep{1, 5, 2, Change::kAdded});
+  full.outbox.Send(app::AreaCaret{1, 5, 2, 1, 0, 3});
+  full.outbox.Send(app::AreaCaret{1, 6, 1, 1, 0, 1});
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log() ==
+         (Log{"app text-step 1 5 1 added", "app text-step 1 5 2 added",
+              "app area-caret 1 5 2:1 sel 0 of 3",
+              "app area-caret 1 6 1:1 sel 0 of 1"}));
+}
+
+// Covers: toolkit-polish R44: a window's carets go with it, and an area's
+// with its node, and the queue frees their places.
+void TestDroppingCaretsFreesTheirPlacesAndKeepsTheRest() {
+  FullConnection full;
+  full.outbox.Send(app::AreaCaret{1, 5, 1, 1, 0, 1});
+  full.outbox.Send(app::Quit{});
+  full.outbox.Send(app::AreaCaret{2, 5, 1, 1, 0, 1});
+  full.outbox.Send(app::AreaCaret{1, 6, 1, 1, 0, 1});
+  full.outbox.Send(app::AreaCaret{2, 6, 1, 1, 0, 1});
+  full.outbox.DropCarets(1);
+  full.outbox.DropCaret(2, 6);
+  full.outbox.DropCaret(2, 6);
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log() ==
+         (Log{"app quit", "app area-caret 2 5 1:1 sel 0 of 1"}));
+}
+
+// Covers: toolkit-polish R44: a stalled app holds one caret per live area,
+// the oldest dropped past `kMaxKeptCarets`.
+void TestAStalledAppHoldsAtMostTheCapOfCarets() {
+  FullConnection full;
+  const std::size_t cap = solibre::display::scene::kMaxKeptCarets;
+  for (std::size_t area = 0; area < cap + 1; ++area) {
+    full.outbox.Send(app::AreaCaret{static_cast<std::uint32_t>(1 + area / 4),
+                                    static_cast<std::uint32_t>(area % 4), 1, 1,
+                                    0, 1});
+  }
+  full.GiveRoomAndWrite();
+  const Log &log = full.output.Log();
+  Expect(log.size() == cap);
+  Expect(log.front() == "app area-caret 1 1 1:1 sel 0 of 1");
+  Expect(log.back() == "app area-caret 257 0 1:1 sel 0 of 1");
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -856,5 +917,9 @@ int main() {
   TestAMoveDoesNotPassAMessageKeptBetween();
   TestAFullConnectionKeepsTheNewestCellsAnswerOfEachGrid();
   TestFiveThousandMovesWhileStoppedKeepOneAndRoomIsCounted();
+  TestAnAreaCaretIsKeptForAConnectionThatIsFull();
+  TestACaretReplacingOneKeepsOnePlaceAfterTheTextSteps();
+  TestDroppingCaretsFreesTheirPlacesAndKeepsTheRest();
+  TestAStalledAppHoldsAtMostTheCapOfCarets();
   return check_status();
 }

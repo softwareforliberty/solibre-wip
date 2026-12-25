@@ -68,6 +68,13 @@ std::optional<scene::KeptMessage> KeptOf(const app::FromWorker &message) {
     return scene::KeptMessage{
         scene::MessageKind::kUndoAsked, asked->window, {}, asked->redo};
   }
+  if (const auto *caret = std::get_if<app::AreaCaret>(&message)) {
+    scene::KeptMessage kept{
+        scene::MessageKind::kAreaCaret, 0, {}, false, caret->window};
+    kept.caret = {caret->node, caret->line, caret->column, caret->selected,
+                  caret->lines};
+    return kept;
+  }
   if (const auto *answer = std::get_if<app::PopUpAnswer>(&message)) {
     return scene::KeptMessage{scene::MessageKind::kPopUpAnswer,
                               answer->item,
@@ -95,6 +102,10 @@ app::FromWorker MessageOf(const scene::KeptMessage &kept) {
       return app::UndoAsked{kept.item, kept.redo};
     case scene::MessageKind::kPopUpAnswer:
       return app::PopUpAnswer{kept.window, kept.item};
+    case scene::MessageKind::kAreaCaret:
+      return app::AreaCaret{kept.window,         kept.caret.node,
+                            kept.caret.line,     kept.caret.column,
+                            kept.caret.selected, kept.caret.lines};
     case scene::MessageKind::kPicked:
       break;
   }
@@ -447,6 +458,17 @@ bool AppOutbox::Flush() {
   return true;
 }
 
+// A caret replaces the one kept for its area, or the oldest at the cap, which
+// frees their places in the queue; one is always kept, so the queue gains the
+// one place.
+bool AppOutbox::KeepKept(const scene::KeptMessage &kept) {
+  if (kept.kind != scene::MessageKind::kAreaCaret) {
+    return KeepMessage(messages_, kept);
+  }
+  FreePlaces(messages_.KeepAreaCaret(kept.window, kept.caret));
+  return true;
+}
+
 void AppOutbox::Send(const app::FromWorker &message) {
   if (closed_) {
     return;
@@ -457,13 +479,41 @@ void AppOutbox::Send(const app::FromWorker &message) {
     return;
   }
   if (const auto kept = KeptOf(message)) {
-    if (KeepMessage(messages_, *kept)) {
+    if (KeepKept(*kept)) {
       queue_.push_back({Entry::Kind::kKept, std::nullopt, {}});
       Barrier();
     }
   } else if (Keeps(message)) {
     Keep(message);
   }
+}
+
+void AppOutbox::FreePlaces(const std::vector<std::size_t> &places) {
+  if (places.empty()) {
+    return;
+  }
+  // The queue holds one `kKept` entry for each message kept, in order: the
+  // places name them by their number among those.
+  std::size_t kept = 0;
+  std::size_t next = 0;
+  std::erase_if(queue_, [&](const Entry &entry) {
+    if (entry.kind != Entry::Kind::kKept) {
+      return false;
+    }
+    const bool freed = next < places.size() && places.at(next) == kept;
+    next += freed ? 1 : 0;
+    ++kept;
+    return freed;
+  });
+  JoinEdits();
+}
+
+void AppOutbox::DropCarets(std::uint32_t window) {
+  FreePlaces(messages_.DropCarets(window));
+}
+
+void AppOutbox::DropCaret(std::uint32_t window, std::uint32_t node) {
+  FreePlaces(messages_.DropCaret(window, node));
 }
 
 void AppOutbox::SendAreaEdit(std::uint32_t window, std::uint32_t node,
