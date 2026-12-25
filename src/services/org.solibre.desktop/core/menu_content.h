@@ -4,6 +4,7 @@
 #define SOLIBRE_DESKTOP_CORE_MENU_CONTENT_H_
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -26,6 +27,8 @@ struct Item {
   std::string title;
   bool enabled = true;
   std::string shortcut;
+  // Whether it shows its check mark, or none for an item that isn't checkable.
+  std::optional<bool> checked = std::nullopt;
 };
 
 /// A menu as the bar's menu window shows it.

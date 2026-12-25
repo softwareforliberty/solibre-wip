@@ -66,7 +66,11 @@ bool MenuView::Open(const toolkit::Widget &anchor, const Menu &menu) {
     // An item the pop-up menu refuses is left out; the others keep their rows.
     if (items->AddItem(Cut(item.title, kMaxTitle),
                        Cut(item.shortcut, kMaxShortcut), row)) {
-      Ignore(items->SetEnabled(items->Core().Size() - 1, item.enabled));
+      const std::size_t entry = items->Core().Size() - 1;
+      Ignore(items->SetEnabled(entry, item.enabled));
+      if (item.checked) {
+        Ignore(items->SetChecked(entry, *item.checked));
+      }
     }
   }
   auto made = desktop_->CreateMenuWindow(anchor, items->Core());

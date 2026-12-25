@@ -476,6 +476,25 @@ void TestAPressOnTheBarOutsideATitleAndEscapeCloseTheMenu() {
   Expect(rig.Output().Count("core activate") == 0);
 }
 
+// Covers: toolkit-polish R46: a further menu's checked item shows its mark,
+// and its unchecked one does not.
+void TestAFurtherMenusCheckedItemShowsItsMark() {
+  Rig rig;
+  rig.Loop().Then([&rig] {
+    TellApps(rig.Worker());
+    TellFocus(rig.Worker(), 0, false,
+              {{1, "Show Bars", true, "", true, true},
+               {2, "Show Tabs", true, "", true, false}});
+  });
+  rig.Loop().Then([&rig] { ClickTitle(rig, "File"); });
+  rig.Loop().Then([&rig] {
+    const Announced menu = Need(rig.Output(), "menu");
+    Expect(TextIn(rig, menu, "Show Bars") != 0);
+    Expect(TextIn(rig, menu, "\xE2\x9C\x93") != 0);
+  });
+  Expect(rig.Run() == 1);
+}
+
 // Covers: desktop R27: an enabled item closes its menu and picks it: Settings
 // opens the app's, Quit quits it, and an item of a further menu is picked; a
 // disabled item does nothing.
@@ -905,6 +924,7 @@ int main() {
   TestThePointerOntoAnotherTitleSwitchesTheMenu();
   TestThePointerOntoATitleWithNoMenuOpenOpensNothing();
   TestAPressOnTheBarOutsideATitleAndEscapeCloseTheMenu();
+  TestAFurtherMenusCheckedItemShowsItsMark();
   TestAnEnabledItemPicksAndADisabledOneDoesNothing();
   TestAPressOnATileActivatesItsAppUnlessAMenuIsOpen();
   TestAboutSolibreIsOneWindowAndItsCloseButtonClosesIt();

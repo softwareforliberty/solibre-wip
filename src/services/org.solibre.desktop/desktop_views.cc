@@ -60,7 +60,7 @@ std::vector<Menu> MenusOf(const std::vector<toolkit::MenuInfo> &menus) {
     Menu one{menu.title, {}};
     for (const toolkit::MenuItemInfo &item : menu.items) {
       one.items.push_back(Item{item.item, item.title.value_or(""), item.enabled,
-                               item.shortcut});
+                               item.shortcut, item.checked});
     }
     made.push_back(std::move(one));
   }
