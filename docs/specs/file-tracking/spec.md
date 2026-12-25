@@ -130,7 +130,13 @@ libraries' headers and docs.
   request, also after a folder above it was renamed or moved, which no
   event reports (source: research/inotify-o-path.md), and says when the
   file has no name left. Moved's path is where the file is at the time of
-  the report.
+  the report. A path, given or in Moved, is only ever one at which the
+  watched file (its device and inode) is found; whenever the watched file
+  can't be found at the path the system names while it still has a name,
+  such as when the name the watch knows is gone while another hard link
+  keeps the file, the watcher gives the last path it gave (Assumptions),
+  never a name the system marks deleted, and reports no Moved for that
+  event, the next event or path request giving the path.
 
 ### Documents follow their files
 
@@ -734,3 +740,5 @@ None.
 | 2026-12-25 | Assumptions | Deleted and Changed are decided when the watcher reads the event, not at the event | spike-1 bug-reviewer 11: inotify gives no more |
 | 2026-12-25 | R2 | On a queue overflow each watch is checked again: path, link count, the file at its last path, and modification time and size | spike-1 bug-reviewer 12: a lost Changed would let the next Save overwrite another process's write |
 | 2026-12-25 | R2 | After an overflow a change of times alone reads as Changed | spec-9 spec-reviewer 1 |
+| 2026-12-25 | R7, Assumptions | A path is given only where the watched file is found; with only another hard link left, the last path given | spike-1 bug-reviewer 7, security-reviewer 4: the system's link reads `… (deleted)` |
+| 2026-12-25 | R7 | The last path is given whenever the watched file can't be found at the system's path; such a Moved isn't reported | spike-2 spec-reviewer 4: the spike drops it, the spec covered only the hard link case |

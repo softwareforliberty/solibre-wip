@@ -218,8 +218,18 @@ headers and the entry headers the Boundary rules allow.
     watch is an `O_PATH | O_NOFOLLOW` open of the path, checked against the
     identity, and `inotify_add_watch` of `/proc/self/fd/<n>` with
     `IN_MOVE_SELF | IN_ATTRIB | IN_MODIFY | IN_CLOSE_WRITE | IN_DELETE_SELF`;
-    the path is `readlink` of the same link; a Changed by rename-over
-    re-watches the file at the last path. Events of a watch descriptor
+    a file that isn't regular is refused with `EINVAL`. The path is
+    `readlink` of the same link, taken only when it fits the buffer and
+    `lstat` of it gives the watch's identity; otherwise, with the link
+    count above 0, the last path given (R7), and an `IN_MOVE_SELF` whose
+    link fails that check is reported as nothing, `Path` or the next event
+    giving the path. A Changed by rename-over
+    re-watches the file at the last path when it is a regular file, and is
+    Deleted when it isn't. Each watch keeps the path, modification time
+    and size of its last report (or its start); on `IN_Q_OVERFLOW` (watch
+    descriptor -1) every watch is checked again (`fstat` of its
+    descriptor, `readlink` and `lstat`) and `Decide`'s overflow case gives
+    Moved, Deleted or Changed from what differs (R2). Events of a watch descriptor
     that no longer maps to a key (after `Follow` or `End`) are dropped, so
     a save's swap reports nothing (R6, R12).
   - `file-operations.map` exports the new names in
@@ -728,8 +738,10 @@ Guides: the brief's.
   the queue on demand).
 - **`file-operations-sys`:** `test_system_watcher`, on real files in a
   temporary folder: R2's cases (rename, move, delete, rename-over, write,
-  chmod, cross-file-system as delete), R3, R5, R6 after a safe save, R7
-  after a folder rename (R32).
+  chmod, cross-file-system as delete), R3, R5 (a FIFO refused), R6 after
+  a safe save with a second watch's report still readable after
+  `Follow`, R7 after a folder rename and after the name's removal with
+  another hard link left (R32).
 - **`undo-api`:** `test_stand_ins` gains `Restore`.
 - **Toolkit:** the worker's editor tests move with the editors and run
   over the toolkit's model (R39); `test_typing_steps` over a fake
@@ -889,3 +901,6 @@ None.
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-12-25 | File watcher, Boundary rules | `watcher.h` reuses `ports.h`'s `Identity`; the entry-header rule allows `ports.h` | spike-1 architecture-reviewer 8: `ports.h` already exports `Identity` |
+| 2026-12-25 | File watcher, Testing | A path only where `lstat` finds the watched identity, else the last path; non-regular files refused, and a non-regular rename-over is Deleted | spike-1 bug-reviewer 7, security-reviewer 4, 5 |
+| 2026-12-25 | File watcher, Testing | Each watch keeps its last path, modification time and size; `IN_Q_OVERFLOW` re-checks every watch | spike-1 bug-reviewer 12 |
+| 2026-12-25 | File watcher | A Moved whose link fails the `lstat` check reports nothing | spike-2 spec-reviewer 4; spike fix notes |
