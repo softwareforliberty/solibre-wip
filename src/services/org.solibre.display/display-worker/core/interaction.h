@@ -348,6 +348,10 @@ class Interaction {
   void Drag(const ResolvedFrame &frame, NodeId pressed, double x, double y,
             Effects &effects);
   Effects ReleaseKey(const KeyInput &key, const ResolvedFrame &frame);
+  /// What a click on the linked text `label` does to its control (R17), when
+  /// the release is over the label.
+  void ClickLabel(const ResolvedNode &label, const ResolvedFrame &frame,
+                  bool released_over, Effects &effects);
   /// Moves the focus, ending what a key's press of the old one held.
   void MoveFocus(std::optional<NodeId> to, const ResolvedFrame &frame,
                  Effects &effects);

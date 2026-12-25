@@ -522,6 +522,77 @@ void TestADisabledTextDrawsInTheSharedDisabledColour() {
          Light(ColourRole::kTextBodyDisabled));
 }
 
+// Links the text 3 to `control`.
+void LinkText(Scene &scene, std::uint32_t control) {
+  auto set = Placed<app::SetText>(3, 40, 0, 30, 10);
+  set.text = "Name";
+  set.colour = "text.body";
+  set.label_for = static_cast<std::int32_t>(control);
+  Expect(scene.Trees().Apply(set).has_value());
+}
+
+// Covers: toolkit-polish R16, R17: a linked text names its control while both
+// are enabled in the window, and any other text names none.
+void TestALinkedTextNamesItsControlWhileBothAreEnabled() {
+  Scene scene;
+  scene.Button(2, 0, 0, 0, 30, 20);
+  scene.Text(3, 0, 40, 0, 30, 10, "Name");
+  Expect(Node(scene.Resolved(), 3).label_for == -1);
+  LinkText(scene, 2);
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Node(frame, 3).label_for == 2);
+  Expect(Node(frame, 2).label_for == -1);
+}
+
+// Covers: toolkit-polish R16: a linked text is disabled while its control is
+// disabled, itself or through an ancestor, and names none then.
+void TestALinkedTextIsDisabledWithItsControl() {
+  Scene scene;
+  scene.Button(2, 0, 0, 0, 30, 20);
+  scene.Text(3, 0, 40, 0, 30, 10, "Name");
+  LinkText(scene, 2);
+  Expect(Node(scene.Resolved(), 3).colour == Light(ColourRole::kTextBody));
+
+  scene.Button(2, 0, 0, 0, 30, 20, false);
+  const ResolvedFrame own = scene.Resolved();
+  Expect(Node(own, 3).colour == Light(ColourRole::kTextBodyDisabled));
+  Expect(Node(own, 3).label_for == -1);
+
+  Scene nested;
+  nested.Box(4, 0, 0, 0, 100, 20, "", 255, false, false);
+  nested.Button(2, 4, 0, 0, 30, 20);
+  nested.Text(3, 0, 40, 30, 30, 10, "Name");
+  LinkText(nested, 2);
+  const ResolvedFrame through = nested.Resolved();
+  Expect(Node(through, 3).colour == Light(ColourRole::kTextBodyDisabled));
+  Expect(Node(through, 3).label_for == -1);
+}
+
+// Covers: toolkit-polish R16, R17: a linked text disabled through its own
+// ancestors draws disabled and takes no click.
+void TestALinkedTextInADisabledBoxIsDisabled() {
+  Scene scene;
+  scene.Button(2, 0, 0, 0, 30, 20);
+  scene.Box(4, 0, 40, 0, 50, 20, "", 255, false, false);
+  scene.Text(3, 4, 0, 0, 30, 10, "Name");
+  LinkText(scene, 2);
+  const ResolvedFrame frame = scene.Resolved();
+  Expect(Node(frame, 3).colour == Light(ColourRole::kTextBodyDisabled));
+  Expect(Node(frame, 3).label_for == -1);
+}
+
+// Covers: toolkit-polish R19, R20: a link to a node that is missing, or to a
+// text, names none and is no error.
+void TestALinkToNothingOrToATextNamesNone() {
+  Scene scene;
+  scene.Text(3, 0, 40, 0, 30, 10, "Name");
+  scene.Text(5, 0, 40, 20, 30, 10, "Other");
+  LinkText(scene, 9);
+  Expect(Node(scene.Resolved(), 3).label_for == -1);
+  LinkText(scene, 5);
+  Expect(Node(scene.Resolved(), 3).label_for == -1);
+}
+
 // Covers: toolkit-polish R14: a disabled button whose fill is the destructive
 // fill, and its text, draw their disabled roles, which the theme maps as the
 // plain button's.
@@ -1727,6 +1798,10 @@ int main() {
   TestANodeIsEnabledInTheWindowWhenItAndEveryNodeAboveItAre();
   TestAControlInADisabledContainerDrawsItsDisabledLook();
   TestADisabledTextDrawsInTheSharedDisabledColour();
+  TestALinkedTextNamesItsControlWhileBothAreEnabled();
+  TestALinkedTextIsDisabledWithItsControl();
+  TestALinkedTextInADisabledBoxIsDisabled();
+  TestALinkToNothingOrToATextNamesNone();
   TestADisabledDestructiveButtonDrawsItsDisabledLook();
   TestTheTextOfAChoiceInADisabledGroupIsDisabled();
   TestAnEnabledTextNeverDims();

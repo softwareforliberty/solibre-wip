@@ -249,6 +249,25 @@ class Resolver {
     return look;
   }
 
+  // A linked text is disabled with its control and acts on it only while both
+  // are enabled in the window (R16, R17): sets the text's `label_for`, and
+  // returns whether its control leaves it enabled.
+  [[nodiscard]] bool ResolveLink(NodeId id, const Node &node, bool enabled,
+                                 ResolvedNode &out) const {
+    if (node.kind != NodeKind::kText) {
+      return true;
+    }
+    const std::optional<NodeId> control = LinkedControl(*inputs_->tree, id);
+    if (!control) {
+      return true;
+    }
+    const bool control_enabled = IsEnabledIn(*inputs_->tree, *control);
+    if (control_enabled && enabled) {
+      out.label_for = static_cast<std::int64_t>(*control);
+    }
+    return control_enabled;
+  }
+
   void ResolveOne(const Placement &entry, std::size_t index,
                   const ResolvedFrame &frame, ResolvedNode &out) {
     const Node &node = *inputs_->tree->Find(entry.id);
@@ -257,7 +276,8 @@ class Resolver {
     const bool parent_enabled =
         entry.id == 0 || frame.nodes.at(entry.parent).enabled;
     const bool enabled = parent_enabled && OwnEnabled(node);
-    look_ = LookInTree(entry, node, enabled);
+    look_ = LookInTree(entry, node,
+                       enabled && ResolveLink(entry.id, node, enabled, out));
     looks_.at(index) = look_;
     SetTabStop(entry, index, node, parent_enabled, out);
     out.id = entry.id;

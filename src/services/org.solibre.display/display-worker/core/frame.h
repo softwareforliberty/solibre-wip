@@ -176,6 +176,9 @@ struct ResolvedNode {
   PixelRect knob;
   Colour knob_colour;
   double knob_radius = 0;
+  /// The control a linked text names while both are enabled in the window, or
+  /// -1 (toolkit-polish R16, R17).
+  std::int64_t label_for = -1;
   /// Whether a button, field or switch is enabled (any other node is).
   bool enabled = true;
   /// Whether a field may take its window's first focus (files-app R42).

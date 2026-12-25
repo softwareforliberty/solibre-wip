@@ -453,6 +453,12 @@ struct NodeChange {
 /// enabled (toolkit-polish R2).
 [[nodiscard]] bool IsEnabledIn(const Tree &tree, NodeId id);
 
+/// The control the text `label` names, if the label is a linked text and the
+/// control is in the tree and no text; none otherwise, and never an error
+/// (toolkit-polish R15, R19).
+[[nodiscard]] std::optional<NodeId> LinkedControl(const Tree &tree,
+                                                  NodeId label);
+
 /// The container a node draws and pads, if its kind is one.
 [[nodiscard]] const Container *ContainerOf(const Node &node);
 

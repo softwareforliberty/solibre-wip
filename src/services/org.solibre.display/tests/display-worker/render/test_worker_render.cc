@@ -749,6 +749,45 @@ void TestTheDisabledLooksCaseMatchesItsReferences() {
                           DisabledLooksCase(Variant::kDark)));
 }
 
+// A text `node` of the body color at (16, y), 100 by 16, that names `control`
+// when it is not -1.
+void AddLinkedLabel(SceneTrees &trees, std::uint32_t node, int y,
+                    const std::string &label, std::int32_t control) {
+  Expect(trees.Apply(Added(node, app::NodeKind::kText)).has_value());
+  auto text = Placed<app::SetText>(node, 16, y, 100, 16);
+  text.text = label;
+  text.font = "font.body";
+  text.colour = "text.body";
+  text.wrap = app::TextWrap::kNone;
+  text.label_for = control;
+  Expect(trees.Apply(text).has_value());
+}
+
+// A label dimmed by its control: three labels, the first linked to an enabled
+// button, the second to a disabled one, the third to nothing.
+Image LinkedLabelsCase(Variant variant) {
+  SceneTrees trees(1);
+  Expect(trees.Apply(app::CreateWindow{1, "labels", 240, 136, 64, 64, false})
+             .has_value());
+  AddRoleButton(trees, 2, 140, 8, "Open", "button.fill", "button.text", true);
+  AddRoleButton(trees, 4, 140, 48, "Open", "button.fill", "button.text", false);
+  AddLinkedLabel(trees, 1, 16, "Enabled", 2);
+  AddLinkedLabel(trees, 3, 56, "Disabled", 4);
+  AddLinkedLabel(trees, 5, 96, "Not linked", -1);
+  (void)trees.Commit();
+  Drawing drawing(variant, 1);
+  return drawing.Whole(trees.Committed(1)->tree);
+}
+
+// Covers: toolkit-polish R16, Q1: a label linked to a disabled control draws
+// disabled, one linked to an enabled control and one linked to none as before,
+// in both variants.
+void TestTheLinkedLabelsCaseMatchesItsReferences() {
+  Expect(MatchesReference("linked-labels", LinkedLabelsCase(Variant::kLight)));
+  Expect(
+      MatchesReference("linked-labels-dark", LinkedLabelsCase(Variant::kDark)));
+}
+
 // A list, node `node`, at (x, 16) of `width` by 288 with 100 rows of 32 units,
 // and the rows in `held` built as boxes holding their numbers.
 void AddList(SceneTrees &trees, std::uint32_t node, int x, int width,
@@ -988,6 +1027,7 @@ int main() {
   TestTheTooltipCasesMatchTheirReferences();
   TestTheSwitchCaseMatchesItsReferencesAtScalesOneAndTwo();
   TestTheDisabledLooksCaseMatchesItsReferences();
+  TestTheLinkedLabelsCaseMatchesItsReferences();
   TestTheListCaseMatchesItsReference();
   TestTheScrollBarCaseMatchesItsReference();
   TestTheGridCaseMatchesItsReferencesAtScalesOneAndTwo();

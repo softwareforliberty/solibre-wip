@@ -44,12 +44,46 @@ bool IsGrabbable(const ResolvedNode &node) {
   return node.kind == NodeKind::kDivider && node.enabled;
 }
 
+// The node a link naming a box focuses: the Tab stop of the radio group the
+// box holds, which is one of its options, never a stop the box inherits from
+// above; else the stop the box itself names, else the box.
+NodeId StopOfBox(const ResolvedFrame &frame, const ResolvedNode &box) {
+  const auto index = static_cast<std::size_t>(&box - frame.nodes.data());
+  const auto is_radio = [&](const ResolvedNode &child) {
+    return child.parent == index && child.id != box.id &&
+           child.kind == NodeKind::kChoice &&
+           child.choice_shape == protocol::app::ChoiceShape::kRadio;
+  };
+  const auto option = std::ranges::find_if(frame.nodes, is_radio);
+  if (option == frame.nodes.end()) {
+    return box.tab_stop >= 0 ? static_cast<NodeId>(box.tab_stop) : box.id;
+  }
+  // The options share one stop, of them, or one the box inherits.
+  const auto stop = static_cast<NodeId>(option->tab_stop);
+  const bool is_own_option =
+      option->tab_stop >= 0 &&
+      std::ranges::any_of(frame.nodes, [&](const ResolvedNode &other) {
+        return other.id == stop && other.parent == index;
+      });
+  return is_own_option ? stop : box.id;
+}
+
+// Tells the text area `node`, if it is one, that its press ended.
+void EndAreaPress(const ResolvedNode *node, Effects &effects) {
+  if (node != nullptr && node->kind == NodeKind::kTextArea) {
+    AreaEdit edit;
+    edit.kind = AreaEdit::Kind::kRelease;
+    edit.node = node->id;
+    effects.area_edits.push_back(edit);
+  }
+}
+
 bool Takes(const ResolvedNode &node) {
   return !node.hidden &&
          (node.kind == NodeKind::kRegion || node.kind == NodeKind::kButton ||
           IsGrabbable(node) || node.kind == NodeKind::kField ||
           node.kind == NodeKind::kTextArea || Flips(node.kind) ||
-          node.kind == NodeKind::kGrid);
+          node.kind == NodeKind::kGrid || node.label_for >= 0);
 }
 
 // Whether a node sends region events: a field takes the press and sends none.
@@ -413,11 +447,10 @@ Effects Interaction::Release(const ResolvedFrame &frame, double x, double y) {
   pressed_over_ = false;
   effects.redraw = Visual(frame, id);
   const ResolvedNode *node = FindEnabled(frame, id);
-  if (node != nullptr && node->kind == NodeKind::kTextArea) {
-    AreaEdit edit;
-    edit.kind = AreaEdit::Kind::kRelease;
-    edit.node = id;
-    effects.area_edits.push_back(edit);
+  EndAreaPress(node, effects);
+  if (node != nullptr && node->label_for >= 0) {
+    ClickLabel(*node, frame, Holds(node->visible, x, y), effects);
+    return effects;
   }
   if (node != nullptr && Flips(node->kind)) {
     if (Holds(node->visible, x, y)) {
@@ -434,6 +467,31 @@ Effects Interaction::Release(const ResolvedFrame &frame, double x, double y) {
         {window_, id, RegionKind::kClicked, CountClick(id), HeldModifiers()});
   }
   return effects;
+}
+
+// A click on a linked label acts on its control as a click on the control
+// would: it takes the focus (toolkit-polish R17).
+void Interaction::ClickLabel(const ResolvedNode &label,
+                             const ResolvedFrame &frame, bool released_over,
+                             Effects &effects) {
+  const ResolvedNode *control =
+      FindEnabled(frame, static_cast<NodeId>(label.label_for));
+  if (!released_over || control == nullptr) {
+    return;
+  }
+  const NodeId target = control->kind == NodeKind::kBox
+                            ? StopOfBox(frame, *control)
+                            : control->id;
+  if (StillFocusable(frame, target)) {
+    MoveFocus(target, frame, effects);
+  }
+  const bool box_choice =
+      control->kind == NodeKind::kChoice &&
+      control->choice_shape == protocol::app::ChoiceShape::kBox;
+  if (control->kind == NodeKind::kSwitch || box_choice) {
+    effects.flips.push_back(control->id);
+  }
+  effects.redraw = true;
 }
 
 std::uint8_t Interaction::CountClick(NodeId node) {

@@ -155,6 +155,34 @@ class Fixture {
     Add(set);
   }
 
+  // A text under the root at (100, 0), 40 by 8, linked to `control`.
+  void SetLabel(std::uint32_t node, std::int32_t control, bool enabled = true) {
+    Ensure(node, app::NodeKind::kText);
+    auto set = Placed<app::SetText>(node, 100, 0, 40, 8);
+    set.text = "Name";
+    set.label_for = control;
+    set.item.enabled = enabled;
+    Add(set);
+  }
+
+  // A box 26 at (100, 82) of 80 by 16 holding the radio options 27 and 28,
+  // the first of them selected, with the box and the options enabled or not.
+  void SetRadioGroup(bool enabled = true) {
+    Ensure(26, app::NodeKind::kBox);
+    auto box = Placed<app::SetBox>(26, 100, 82, 80, 16);
+    box.direction = app::Direction::kRow;
+    box.item.enabled = enabled;
+    Add(box);
+    for (const std::uint32_t option : {27U, 28U}) {
+      Add(Added(option, app::NodeKind::kChoice, 26));
+      auto set =
+          Placed<app::SetChoice>(option, option == 27 ? 0 : 30, 0, 25, 16);
+      set.shape = app::ChoiceShape::kRadio;
+      set.state = option == 27 ? app::ChoiceState::kOn : app::ChoiceState::kOff;
+      Add(set);
+    }
+  }
+
   // A checkbox or radio option under the root.
   void SetChoice(std::uint32_t node, int x, app::ChoiceShape shape,
                  app::ChoiceState state, bool enabled = true) {
@@ -2871,6 +2899,94 @@ void TestOnlyAModifierKeyIsAModifierKey() {
   Expect(!solibre::display::IsModifierKey(0xff09));
 }
 
+// ----- Linked labels (toolkit-polish R17).
+
+// The label 30 of the field 13, at (100, 0) of 40 by 8.
+constexpr std::uint32_t kLabel = 30;
+constexpr int kLabelX = 110;
+constexpr int kLabelY = 4;
+
+Effects Click(Interaction &interaction, const ResolvedFrame &frame, int x,
+              int y) {
+  (void)interaction.OnPointer(At(worker::PointerKind::kPress, x, y), frame);
+  return interaction.OnPointer(At(worker::PointerKind::kRelease, x, y), frame);
+}
+
+// Covers: toolkit-polish R17: a click on a label linked to a control that
+// takes focus focuses it, and sends the label no region event.
+void TestAClickOnALabelFocusesItsField() {
+  Fixture fixture;
+  fixture.SetLabel(kLabel, 13);
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  Expect(!interaction.Focused().has_value());
+  const Effects up = Click(interaction, frame, kLabelX, kLabelY);
+  Expect(interaction.Focused() == 13);
+  Expect(up.flips.empty() && up.events.empty());
+}
+
+// Covers: toolkit-polish R17: a click on a label linked to a switch focuses
+// and flips it, as a click on the switch flips it.
+void TestAClickOnALabelFlipsItsSwitch() {
+  Fixture fixture;
+  fixture.SetLabel(kLabel, kSwitch);
+  const ResolvedFrame frame = WithSwitches(fixture);
+  Interaction interaction(1);
+  const Effects up = Click(interaction, frame, kLabelX, kLabelY);
+  Expect(up.flips == Flips{kSwitch});
+  Expect(up.events.empty());
+}
+
+// Covers: toolkit-polish R17: a click on a label linked to a checkbox focuses
+// and flips it.
+void TestAClickOnALabelFlipsItsCheckbox() {
+  Fixture fixture;
+  fixture.SetChoice(25, 100, app::ChoiceShape::kBox, app::ChoiceState::kOff);
+  fixture.SetLabel(kLabel, 25);
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  const Effects up = Click(interaction, frame, kLabelX, kLabelY);
+  Expect(up.flips == Flips{25});
+  Expect(interaction.Focused() == 25);
+}
+
+// Covers: toolkit-polish R17: a click on a label linked to a radio group
+// focuses the group's Tab stop, and leaves its selection as it is.
+void TestAClickOnALabelFocusesItsRadioGroupAndFlipsNothing() {
+  Fixture fixture;
+  fixture.SetRadioGroup();
+  fixture.SetLabel(kLabel, 26);
+  const ResolvedFrame frame = fixture.Frame();
+  Interaction interaction(1);
+  const Effects up = Click(interaction, frame, kLabelX, kLabelY);
+  Expect(interaction.Focused() == 27);
+  Expect(up.flips.empty());
+}
+
+// Covers: toolkit-polish R17: a click does nothing while the control is
+// disabled, or the label is, or the control is a text that takes no focus.
+void TestAClickOnALabelDoesNothingWhileEitherEndIsDisabled() {
+  Fixture fixture;
+  fixture.SetLabel(kLabel, kDisabledSwitch);
+  const ResolvedFrame control_off = WithSwitches(fixture);
+  Interaction interaction(1);
+  const Effects up = Click(interaction, control_off, kLabelX, kLabelY);
+  Expect(up.flips.empty() && up.events.empty() && !interaction.Focused());
+
+  Fixture label_off;
+  label_off.SetLabel(kLabel, 13, false);
+  const ResolvedFrame disabled = label_off.Frame();
+  const Effects none = Click(interaction, disabled, kLabelX, kLabelY);
+  Expect(none.flips.empty() && none.events.empty() && !interaction.Focused());
+
+  Fixture group;
+  group.SetRadioGroup(false);
+  group.SetLabel(kLabel, 26);
+  const ResolvedFrame group_off = group.Frame();
+  (void)Click(interaction, group_off, kLabelX, kLabelY);
+  Expect(!interaction.Focused());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -3026,5 +3142,10 @@ int main() {
   TestAPressOnAnOpenEditsFieldEditsAndTellsTheEditor();
   TestAGridIsAScrollTargetAndShowsTheArrow();
   TestAGridsHorizontalBarTakesAPressAndDragsHorizontally();
+  TestAClickOnALabelFocusesItsField();
+  TestAClickOnALabelFlipsItsSwitch();
+  TestAClickOnALabelFlipsItsCheckbox();
+  TestAClickOnALabelFocusesItsRadioGroupAndFlipsNothing();
+  TestAClickOnALabelDoesNothingWhileEitherEndIsDisabled();
   return check_status();
 }

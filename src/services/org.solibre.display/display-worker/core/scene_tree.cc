@@ -894,6 +894,21 @@ bool IsEnabledIn(const Tree &tree, NodeId id) {
   return true;
 }
 
+std::optional<NodeId> LinkedControl(const Tree &tree, NodeId label) {
+  const Node *node = tree.Find(label);
+  const auto *text =
+      node == nullptr ? nullptr : std::get_if<TextProps>(&node->props);
+  if (text == nullptr || text->label_for < 0) {
+    return std::nullopt;
+  }
+  const auto control = static_cast<NodeId>(text->label_for);
+  const Node *named = tree.Find(control);
+  if (named == nullptr || named->kind == NodeKind::kText) {
+    return std::nullopt;
+  }
+  return control;
+}
+
 std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::SetBox &m) {
   auto target = Target(m.window, m.node, NodeKind::kBox);
