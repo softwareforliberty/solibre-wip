@@ -15,8 +15,9 @@ for the user, and changes this document first.
   changing it repaints every app at once.
 - **GUI first:** the interface stays responsive when an app is busy, hung
   or crashed, as on Apple's systems. A button still reacts when pressed,
-  a field still takes typing, a list still scrolls, and a dead app's
-  window stays on screen until it's closed.
+  a list still scrolls, and a dead app's window stays on screen until it's
+  closed. A busy or hung app's fields, text areas and grids take no typing
+  until it handles the keys, which wait for it in order, as on macOS.
 
 ## Layers
 
@@ -26,8 +27,8 @@ From the hardware up:
 | --- | --- | --- |
 | Linux | kernel | DRM/KMS for display output, evdev for input |
 | Display core | `org.solibre.display`, one process | Owns the screen and input; composites; draws the cursor and window decorations; routes input between windows; runs window-level animations; broadcasts the theme; watches the workers |
-| Scene workers | `org.solibre.display`, one sandboxed process per app connection | Holds one app's scene; does its layout, text, theme resolving and service-side behaviours; draws its windows into shared buffers |
-| Toolkit | `org.solibre.toolkit`, a library in each app | Gives apps window kinds (normal, panel window, About and pop-up), the stock widgets (among them the sidebar list, split view, page stack and stack sidebar, checkbox, radio group and select, and a tooltip on any widget), the pop-up menu, dialogs, the hooks that use the undo library's stack (ready-made Undo and Redo, fields joining it) and every UI part more than one app could use (ADR 0021), and turns them into scene descriptions and protocol messages |
+| Scene workers | `org.solibre.display`, one sandboxed process per app connection | Holds one app's scene; does its layout, theme resolving and service-side behaviours; draws its windows into shared buffers, the text the toolkit edited and placed the caret in included |
+| Toolkit | `org.solibre.toolkit`, a library in each app | Gives apps window kinds (normal, panel window, About and pop-up), the stock widgets (among them the sidebar list, split view, page stack and stack sidebar, checkbox, radio group and select, and a tooltip on any widget), the pop-up menu, dialogs, the hooks that use the undo library's stack (ready-made Undo and Redo, fields joining it) and every UI part more than one app could use (ADR 0021), edits the text of fields, text areas and grids and lays it out, with the worker's code, to place the caret, and turns them into scene descriptions and protocol messages |
 | Memory library | `org.solibre.memory`, public, one header with no shared library | The memory port, which says when it can't give memory, and the containers over it that report the same; the toolkit, the apps and the libraries below them allocate through it (ADR 0036) |
 | Undo library | `org.solibre.undo`, public, a shared library with no UI | The undo stack: steps that reverse a change and register their redo, grouped by turn, with names, a limit and a clean mark; the toolkit ends its turns and shows its names in the Edit menu, and any app may use it alone |
 | App framework | `org.solibre.app-framework`, public, a shared library | The document layer (open documents, the `File` and `Edit` menus, saving, closing) and the Save and Open windows, over the toolkit, the undo library and the two file libraries; Text Editor and Spreadsheet link it and none of the file libraries |
@@ -69,7 +70,8 @@ The service draws every pixel of the UI; apps describe it.
 - **Layout runs in the worker:** apps declare structure and constraints
   in a flexbox-like model, and the worker computes positions and sizes.
   So a theme, font or scale change lays out every app again, hung ones
-  included.
+  included. The toolkit in the app lays out text too, with the worker's
+  code, to edit it: it needs the caret's place, and the worker draws.
 - **Logical units:** apps and themes work in logical units. The service
   renders at each display's scale, fractional scales included, crisply,
   since it draws everything itself.
@@ -89,15 +91,7 @@ The worker runs these for its app with no round trip to the app:
 - **Scrolling:** of content the worker holds, with momentum. The app fills
   in more content on demand, such as the rows of a long list.
 - **Animations:** transitions and timed animations the app declares.
-- **Text editing:** caret, selection, typing and input methods in text
-  fields and multi-line text areas. Edits apply at once, and the app is
-  told the change: a text area's edits reach the app as changes, and its
-  undo still runs in the worker, but in a field or text area that joins an
-  undo stack the app's stack orders it and it waits for the app; one kept
-  out undoes without the app, as before. The app can amend or reject an edit afterwards,
-  such as a number field that refuses letters. Text is edited with Super
-  and Alt as on a Mac, Ctrl being left to apps.
-- **Switches:** they flip at once and tell the app, as edits do.
+- **Switches:** they flip at once and tell the app.
 - **Checkboxes and radio groups:** they flip at once and tell the app, as
   switches do.
 - **Dividers:** the worker moves a split view's divider as the pointer drags
@@ -109,17 +103,29 @@ Actions still need the app. What a click does, such as saving a file, is
 the app's job, so a hung app's button lights up but does nothing. What a
 flip does, such as changing the variant, waits for the app too.
 
+**Text editing is the toolkit's, in the app; the worker draws.** Caret,
+selection, typing and undo steps in text fields, multi-line text areas and
+grids are edited by the toolkit, which lays the text out with the worker's
+code to place the caret, and tells the worker what to draw. The worker draws
+the caret and selection and scrolls, keeps the blink, hover and press
+counts, and edits nothing. Keys, presses and focus reach the app in order,
+so a busy or hung app takes no typing until it handles them, as on macOS.
+The app can amend or reject an edit, such as a number field that refuses
+letters. Text is edited with Super and Alt as on a Mac, Ctrl being left to
+apps. Input methods stay deferred.
+
 - **Bindings:** a small, bounded declarative binding language runs in the
   worker for state that follows other state, such as a label showing a
   slider's value as a percentage. It's limited so it never becomes a
   general programming language.
 - **Full control:** editors that need it, such as code editors, use a raw
-  surface or an app-controlled text model.
+  surface, every text model now being the app's.
 - **Not responding:** when an app doesn't answer within a timeout, the
   service marks its window as not responding, in its title bar, and the
   window can still be closed. The timeout is 5 seconds, counted from a ping
   that follows a message to the app, and the marked window stays live: hover,
-  editing, scrolling and animation go on, since the worker does them.
+  scrolling and animation go on, since the worker does them; typing waits
+  for the app.
 
 ## Isolation, uids and crash survival
 
@@ -372,7 +378,7 @@ before 5 merged.
 | 4 | `scene-workers` | large | The seat helper's process side (starting workers and apps as their identities, and killing them); the schema and generator, the socket handoff, sandboxed per-app workers, the scene tree, the watchdog, decorations | The socket handoff; seccomp under our uids |
 | 5 | `toolkit-demo` | large | Layout, text, service-side states, scrolling, animation, basic editing, the toolkit, the demo app and the freeze test. Completes M1 | — |
 | 6 | `desktop` | large | The app-centric desktop: the core finding and starting app bundles through the process helper, the focused app, a global menu bar drawing each app's declared menus without it, a dock of every app, Super shortcuts, alpha surfaces and build-time SVG icons; the built-in user's home folders; Files, a simple file browser; the demo as its own dock app | — |
-| 7 | `text-editor` | large | Text Editor, multi-line editing in the worker, a File menu, opening a text file from Files | — |
+| 7 | `text-editor` | large | Text Editor, multi-line editing, a File menu, opening a text file from Files | — |
 | 8 | `system-settings` | medium | System Settings, the `Switch` widget, the theme right, the variant kept in the config service, the card removed | — |
 | 9 | `files-app` | large | Files managing files, the Trash, pinned folders, remembered windows, and the toolkit's field focus and list scrolling | — |
 | 10 | `spreadsheet` | large | Spreadsheet, the toolkit's `Grid` widget, a formula engine, CSV documents, the toolkit's dialogs and document layer | — |
@@ -412,10 +418,11 @@ before 5 merged.
   checked against the `-fno-exceptions -fno-rtti` runtime.
 - Logins, accounts, more than one user, and the user's `applications` and
   `components` folders; installing apps. Files keeps the Trash in the
-  user's `library` folder; the rest of `library` waits for accounts.
+  user's `library` folder; documents apps keep their state in
+  `library/state`, and the rest of `library` waits for accounts.
 - Minimising and hiding apps, Force Quit, and settings of the
   system other than the variant, a clock and status items in the menu bar, keyboard navigation of
-  menus, submenus, and dragging from a title into a menu.
+  menus, submenus for pop-up menus, and dragging from a title into a menu.
 - Arranging, pinning or removing tiles, names shown on hover, launch
   animations, and a translucent or rounded dock.
 - In Files: live updates, going above the home folder, copying or moving
@@ -432,7 +439,7 @@ before 5 merged.
 - In text editing: the text clipboard (cut, copy, paste), the clipboard
   items of the Edit menu (Text Editor's and Spreadsheet's Edit menus hold
   Undo and Redo), drag and drop; find and replace, line numbers,
-  printing, autosave and versions, reloading a file changed on disk, encodings other
+  printing, autosave and versions, encodings other
   than UTF-8, rich text and syntax colouring; input methods; horizontal
   scrolling and unwrapped lines; limiting `raise-window` to an app the user
   has just acted on, such as by an activation token.

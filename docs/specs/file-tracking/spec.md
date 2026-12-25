@@ -101,7 +101,14 @@ libraries' headers and docs.
     (inotify names no process); an open for writing that writes nothing
     reports nothing;
   - nothing for an `IN_ATTRIB` that leaves the link count above 0, such as
-    a change of permission bits, owner or times.
+    a change of permission bits, owner or times;
+  - when the system's event queue overflows (`IN_Q_OVERFLOW`), events
+    being lost, each watch is checked again and reports what differs from
+    its last report: Moved when its path differs, Deleted or Changed by
+    the link count and the file at its last path as above, and Changed
+    when its modification time or size differs, so a write in place lost
+    with the queue still shows (a change of times alone then reads as
+    Changed, as it can't be told from a write).
 - **R3:** A watch is made of an open file by its path and the identity
   (device, inode) the caller read; when the file at that path is no longer
   that identity, the watch is made of the file now there and the call's
@@ -674,9 +681,12 @@ the first 10.
   keymap gives each key's own text), stay where they would go, in the
   core's keymap ahead of the worker, so the toolkit gets their result as a
   `key`'s text; this task adds neither.
-- Deleted is decided at the event, with no grace period: a process that
-  removes the file and then writes a new one at its path (no rename) gives
-  Deleted, and the document is untracked. A removal of the document's own
+- Deleted and Changed are decided when the watcher reads the event, by the
+  link count and the file at the last path then, with no grace period, as
+  inotify gives no more: a process that removes the file and then writes
+  a new one at its path (no rename) gives Deleted when the read comes
+  between, and Changed when it comes after; either way the document is
+  untracked or follows the new file. A removal of the document's own
   name while another hard link to the file remains reports nothing (R2);
   the document keeps its path, and its Save writes a new file there (R12).
 - Two entries with the same display name and the same parent folder's
@@ -721,3 +731,6 @@ None.
 | 2026-12-25 | R31 | gui.md's Not responding bullet drops editing from what goes on, and Full control drops the app-controlled text model, now every app's | design-1 project-docs-reviewer 6 |
 | 2026-12-25 | Text protocol | A field's or area's focus gain and loss reach the app in order with its keys, so R40's drop on focus loss has its message | design-1 architecture-reviewer 2 |
 | 2026-12-25 | R42 | The display core holds no menu's entries, so only a worker or the desktop keeps the last shown entries for want of memory | design-1 project-docs-reviewer 1: gui.md's Bounded core with no menu cap |
+| 2026-12-25 | Assumptions | Deleted and Changed are decided when the watcher reads the event, not at the event | spike-1 bug-reviewer 11: inotify gives no more |
+| 2026-12-25 | R2 | On a queue overflow each watch is checked again: path, link count, the file at its last path, and modification time and size | spike-1 bug-reviewer 12: a lost Changed would let the next Save overwrite another process's write |
+| 2026-12-25 | R2 | After an overflow a change of times alone reads as Changed | spec-9 spec-reviewer 1 |

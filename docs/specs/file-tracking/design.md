@@ -196,7 +196,8 @@ headers and the entry headers the Boundary rules allow.
   descriptors.
 - **Interface,** namespace `solibre::fileoperations`, in
   `include/solibre/file-operations/watcher.h`:
-  - `Identity{device, inode}` (two `std::uint64_t`, `==`); `WatchKey`
+  - `Identity`, the one `ports.h` already exports, which `watcher.h`
+    includes; `WatchKey`
     (`std::uint64_t`); `WatchReport{key, kind, path}`, `kind` one of
     `kMoved` (with `path`), `kDeleted`, `kChanged`.
   - `FileWatcher` (abstract, no data): `Descriptor() const -> int` (R4);
@@ -722,7 +723,9 @@ Guides: the brief's.
 
 ## Testing
 
-- **`file-operations-core`:** `test_watch_events` (R2's table).
+- **`file-operations-core`:** `test_watch_events` (R2's table, the
+  overflow's re-check over facts included, since a test can't overflow
+  the queue on demand).
 - **`file-operations-sys`:** `test_system_watcher`, on real files in a
   temporary folder: R2's cases (rename, move, delete, rename-over, write,
   chmod, cross-file-system as delete), R3, R5, R6 after a safe save, R7
@@ -839,7 +842,7 @@ batch.
   and `/proc` paths only under `<FO>/sys/` and `<AF>/sys/`. Breach:
   `<sys/inotify.h>` in `<AF>/api/document_tracking.cc`.
 - **Entry headers self-contained** (`library-public-include`): `watcher.h`
-  names standard headers alone; `document.h` may name `watcher.h`;
+  names standard headers and `ports.h` alone; `document.h` may name `watcher.h`;
   `recent_store.h` standard, its own and `application.h`. Breach:
   `<solibre/toolkit/types.h>` in `watcher.h`.
 - **The toolkit's includes** (`toolkit-escape`): no `solibre/app-framework/`
@@ -885,3 +888,4 @@ None.
 
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-25 | File watcher, Boundary rules | `watcher.h` reuses `ports.h`'s `Identity`; the entry-header rule allows `ports.h` | spike-1 architecture-reviewer 8: `ports.h` already exports `Identity` |
