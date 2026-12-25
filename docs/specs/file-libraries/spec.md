@@ -122,6 +122,10 @@ the file portal.
   Now: adoption R5: the windows' content and button row are the toolkit's
   card layout (`SetCardContent`, `AddButtonRow`), with no copy in the
   library.
+  Now: app-framework R10, R30: `FolderChooser` implements the file-chooser
+  library's own `ChooserAnswers`, `FileChooser` and `SaveTarget`
+  (`<solibre/file-chooser/chooser.h>`), not the toolkit's; the app framework's
+  `MakeFileChoosers` adapts them to its `FileChoosers`.
 - **R6:** In the Save and Open windows, Super+Shift+G opens Go to Folder in
   the path bar's place, the field focused and holding the shown folder as
   files-app R15 says, also while the Save window's name field has focus.
@@ -161,6 +165,9 @@ the file portal.
   `CXX_ALSO_text-editor-render` and `CXX_ALSO_spreadsheet-render` lines
   compile no Files source. Each is unchanged but for R6, which reaches both
   through the ready-made windows they already show.
+  Now: app-framework R16: Text Editor and Spreadsheet name the app
+  framework's entry headers and link the app framework; the file libraries'
+  headers are named only by the app framework, Files and the demo.
 - **R10:** No bundle's test includes Files', Text Editor's or
   Spreadsheet's tests by relative path, but for R20's exception: the
   desktop's render test keeps including Files' `tests/render/window_fakes.h`.
@@ -191,6 +198,9 @@ the file portal.
   visibility check holds them.
   Now: toolkit-showcase R41: both libraries' linkers also name
   `org.solibre.demo`, whose Windows & dialogs page opens the file windows.
+  Now: app-framework R7, R17: both libraries are public, and the linkers are
+  the app framework, Files and the demo; Text Editor and Spreadsheet link
+  the app framework instead.
 
 ### Duplication and deferred findings
 
@@ -236,6 +246,8 @@ the file portal.
   and the file-chooser library to the toolkit, file-operations and the C++
   runtime. Breach patches show it refuses an app linking another library,
   and the file-operations library linking the toolkit.
+  Now: app-framework R18: Text Editor and Spreadsheet may link the toolkit,
+  the undo library and the app framework, and no file library.
 - **R23:** The rule of R2 that file-operations names no toolkit header,
   and of R4 that file-chooser names no config or pinned-places header, are
   gate rules, each with a breach patch.
@@ -282,6 +294,9 @@ the file portal.
   consequences ask for. It also records that the Trash stays in the
   file-operations library until a feature such as Put Back from any app
   needs a service.
+  Now: app-framework R23: the portal reason stands; ADR 0035 amends the
+  record so that an app on the direct path may link the library, and the
+  app framework's Save and Open port is what the portal answers.
 - **R26:** Each library's `docs/`, and the icon theme's, holds `README.md`
   (what it is, who each page is for, links to the others, this spec, the
   design and `docs/README.md`), `tutorial.md`, `how-to.md`, `reference.md`
@@ -433,3 +448,4 @@ None.
 | 2026-12-24 | R5 | A `Now: adoption R5` line: the windows use the toolkit's card layout | adoption R5, build batch 1, entry 4. |
 | 2026-12-24 | R6 | A `Now: adoption R4` line: the navigation keys take the toolkit's `Modifiers`, `HeldKeys` is gone | adoption R4, build batch 1, entry 2. |
 | 2026-12-24 | R11 | A `Now: adoption R1, R2` line: Spreadsheet and the demo use the adapter from their `main.cc` and show the pinned folders | adoption R1, R2, build batch 3, entries 1 and 2. |
+| 2026-12-25 | R5, R9, R14, R22, R25 | `Now: app-framework` lines: `FolderChooser` implements the library's own chooser types, both libraries are public, Text Editor and Spreadsheet link the app framework in place of them, and ADR 0035 amends ADR 0030's record | app-framework R26, build batch 3, entry 3. |

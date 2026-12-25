@@ -116,9 +116,12 @@ of it. Its bundle is unchanged.
   says: the chunk type, the read refusal and its alert's option. Its
   doc comments describe content as bytes, not text. `FileBytes`,
   `DocumentFiles` and `IsText` are unchanged.
+  Now: app-framework R8: the document layer is the app framework's
+  (`solibre::appframework`); this requirement holds of it.
 - **R12:** A refused read's alert shows the app's `unreadable` wording after
   the quoted name. With none set, it shows the default of
   [Document layer names](#document-layer-names).
+  Now: app-framework R8: `DocumentOptions` is the app framework's.
 - **R13:** Text Editor and Spreadsheet each set `unreadable` to
   ` can't be opened because it isn't UTF-8 text.`, so their Not text alerts
   are unchanged (text-editor Alerts). Each is unchanged but for R11's
@@ -134,6 +137,8 @@ of it. Its bundle is unchanged.
   test of the shell's read naming `Covers: adoption R21` and text-editor
   R22. The fuzz harness `fuzz_document.cc` checks text-editor Q2's claim
   through `IsText` and then `Decode`.
+  Now: app-framework R8: `IsText` is
+  `solibre::appframework::IsText`, `<solibre/app-framework/document_files.h>`.
 
 ### Toolbar and status bar
 
@@ -287,3 +292,4 @@ None.
 | 2026-12-24 | R21 | The failed-decode core test goes with `NotText`, and the case of `TestControlsOtherThanNulAreText` (controls other than NUL are text) is checked through the shell's read with the three moved tests | Review round 1: the shell's read lost that acceptance case. |
 | 2026-12-24 | R15, R20 | Retaken for Text Editor's status bar, each read by eye: the render reference `document window` and the smoke references `editor-notes`, `editor-typed`, `editor-hung`, `editor-saved` | R14: each draws a document window, which now ends in the `UTF-8 · LF` bar; build batch 2, entry 3 and batch 3. |
 | 2026-12-24 | R16, R20 | Retaken for Spreadsheet's toolbar, each read by eye: the render reference `sheet window`, `tests/smoke/references/sheet-boxes.txt` and the smoke references `sheet-sums`, `sheet-edited`, `sheet-hung`, `sheet-resumed` | R16: the toolbar is 40 high with padding 0 8, so the grid moves up 24 units at scale 2 and the formula bar is 12 units shorter; build batch 3, entry 3. |
+| 2026-12-25 | R11, R12, R21 | `Now: app-framework R8` lines: the document layer, `DocumentOptions` and `IsText` are the app framework's; the requirements hold of them unchanged | app-framework R26, build batch 3, entry 3. |

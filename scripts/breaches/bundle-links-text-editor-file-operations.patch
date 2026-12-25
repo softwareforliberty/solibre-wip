@@ -1,0 +1,13 @@
+Rule: Text Editor and Spreadsheet link the toolkit, the undo library and the app framework, never a file library
+Fails with: ==> bundle links failed (
+Reads: scripts/on-commit/1-rules/lib/check-bundles.sh scripts/lib/kind-map.bash scripts/lib/make-reader.bash config/kind-map.txt
+diff --git a/Makefile b/Makefile
+--- a/Makefile
++++ b/Makefile
+@@ -5241,5 +5241,5 @@
+         $(call icon_files,$(TEXT_EDITOR_ICONS))
+     TEXT_EDITOR_LINKS    := $(TOOLKIT_BUNDLE) $(UNDO_BUNDLE) \
+-        $(APP_FRAMEWORK_BUNDLE) $(LIBCXX_BUNDLE)
++        $(APP_FRAMEWORK_BUNDLE) $(FILE_OPERATIONS_BUNDLE) $(LIBCXX_BUNDLE)
+     TEXT_EDITOR_SOURCES  := $(wildcard $(TEXT_EDITOR_SRC_DIR)/*.cc \
+         $(TEXT_EDITOR_SRC_DIR)/core/*.cc)

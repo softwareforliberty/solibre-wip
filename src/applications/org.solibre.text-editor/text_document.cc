@@ -8,12 +8,12 @@
 #include <string_view>
 #include <utility>
 
+#include <solibre/app-framework/document.h>
+#include <solibre/app-framework/document_files.h>
 #include <solibre/memory/memory.h>
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/area_text.h>
 #include <solibre/toolkit/column.h>
-#include <solibre/toolkit/document.h>
-#include <solibre/toolkit/document_files.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/status_bar.h>
 #include <solibre/toolkit/text_area.h>
@@ -42,10 +42,10 @@ TextDocument::TextDocument(toolkit::Application &application,
                            memory::MemoryPort &memory)
     : Document(application, memory), application_(&application) {}
 
-std::expected<void, toolkit::Refusal> TextDocument::Read(
-    toolkit::FileBytes bytes) {
-  if (!toolkit::IsText(bytes.Bytes())) {
-    return std::unexpected(toolkit::Refusal::kUnreadable);
+std::expected<void, appframework::Refusal> TextDocument::Read(
+    appframework::FileBytes bytes) {
+  if (!appframework::IsText(bytes.Bytes())) {
+    return std::unexpected(appframework::Refusal::kUnreadable);
   }
   const Decoded decoded = Decode(bytes.Bytes());
   staged_size_ = decoded.size;
@@ -56,7 +56,7 @@ std::expected<void, toolkit::Refusal> TextDocument::Read(
 
 std::expected<std::reference_wrapper<toolkit::Window>, toolkit::Error>
 TextDocument::Show(const std::string &title) {
-  return toolkit::ShowDocumentWindow(
+  return appframework::ShowDocumentWindow(
       *application_, title, kWindowSize, kWindowMinimum,
       [this](toolkit::Window &window) { return Fill(window); });
 }
@@ -104,13 +104,14 @@ std::expected<void, toolkit::Error> TextDocument::Fill(
   return {};
 }
 
-toolkit::Chunks TextDocument::Write() {
+appframework::Chunks TextDocument::Write() {
   toolkit::AreaText text = area_ ? area_->get().Text() : toolkit::AreaText();
   const Encoder encoder(ending_);
-  return [text = std::move(text), encoder](const toolkit::ChunkSink &sink) {
-    text.ForEachChunk(
-        [&](std::string_view chunk) { sink(encoder.Encode(chunk)); });
-  };
+  return
+      [text = std::move(text), encoder](const appframework::ChunkSink &sink) {
+        text.ForEachChunk(
+            [&](std::string_view chunk) { sink(encoder.Encode(chunk)); });
+      };
 }
 
 void TextDocument::Settle(std::function<void(bool done)> done) {

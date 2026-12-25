@@ -12,8 +12,8 @@
 #include <solibre/toolkit/run.h>
 
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../org.solibre.app-framework/tests/support/fake_document_files.h"
 #include "app_rig.h"
-#include "fake_document_files.h"
 #include "fakes.h"
 #include "loopback_platform.h"
 
@@ -51,7 +51,7 @@ struct ChooserAppRig : solibre::toolkit::testing::JoinedRig {
     solibre::testing::Expect(said.empty());
   }
 
-  solibre::toolkit::testing::FakeFiles files;
+  solibre::appframework::testing::FakeFiles files;
   FakeFolders folders;
   std::vector<std::string> said;
   int status = 0;

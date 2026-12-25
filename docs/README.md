@@ -46,6 +46,12 @@ which span bundles, stay here.
   [how-to guides](../src/libraries/org.solibre.undo/docs/how-to.md),
   [reference](../src/libraries/org.solibre.undo/docs/reference.md) and
   [explanation](../src/libraries/org.solibre.undo/docs/explanation.md).
+- [The app framework](../src/libraries/org.solibre.app-framework/docs/README.md), for
+  authors of apps that edit documents:
+  [tutorial](../src/libraries/org.solibre.app-framework/docs/tutorial.md),
+  [how-to guides](../src/libraries/org.solibre.app-framework/docs/how-to.md),
+  [reference](../src/libraries/org.solibre.app-framework/docs/reference.md) and
+  [explanation](../src/libraries/org.solibre.app-framework/docs/explanation.md).
 - [The default icon theme](../src/icons/org.solibre.icons/docs/README.md), for app and theme
   authors:
   [tutorial](../src/icons/org.solibre.icons/docs/tutorial.md),
@@ -136,6 +142,7 @@ Why the system is built as it is, one record for each decision, in `adr/`:
 Each task's spec, and the design that follows it, are in `specs/<task>/`:
 
 - [adoption](specs/adoption/)
+- [app-framework](specs/app-framework/)
 - [audit-fixes](specs/audit-fixes/)
 - [blockdev-failed-path](specs/blockdev-failed-path/)
 - [config](specs/config/)

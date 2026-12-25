@@ -1,0 +1,10 @@
+Rule: an app includes the app framework only by its entry-point headers
+Fails with: ==> each library is reached through its entry points failed (
+Reads: scripts/on-commit/1-rules/lib/check-bundles.sh scripts/on-commit/1-rules/lib/makefile-reach.awk config/kind-map.txt
+diff --git a/src/applications/org.solibre.text-editor/breach_reach.cc b/src/applications/org.solibre.text-editor/breach_reach.cc
+new file mode 100644
+index 00000000..d51d5111
+--- /dev/null
++++ b/src/applications/org.solibre.text-editor/breach_reach.cc
+@@ -0,0 +1 @@
++#include "../../libraries/org.solibre.app-framework/core/document_state.h"

@@ -24,13 +24,13 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner,bugprone-unchecked-optional-access,google-runtime-int)
 namespace {
 
+using solibre::appframework::Refusal;
 using solibre::spreadsheet::SheetDocument;
 using solibre::spreadsheet::testing::kSums;
 using solibre::spreadsheet::testing::kUpKey;
 using solibre::spreadsheet::testing::SheetRig;
 using solibre::testing::Expect;
 using solibre::testing::FailingMemory;
-using solibre::toolkit::Refusal;
 using solibre::toolkit::testing::kBackSpaceKey;
 using solibre::toolkit::testing::kReturnKey;
 using solibre::toolkit::testing::PickMenuItem;

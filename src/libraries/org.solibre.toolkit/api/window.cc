@@ -76,10 +76,6 @@ void detail::CoreAccess::SetWindowStack(Window &window,
   node.Core().Stacks().SetStack(id, static_cast<StackEvents *>(&link));
 }
 
-void detail::CoreAccess::ReleaseWindowStack(Window &window) {
-  window.node_->ReleaseStack();
-}
-
 detail::WindowKind detail::CoreAccess::KindOf(const Window &window) {
   return window.node_->Model().Kind();
 }

@@ -2,11 +2,11 @@
 #ifndef TESTS_ORG_SOLIBRE_SPREADSHEET_RENDER_SHEET_FAKES_H_
 #define TESTS_ORG_SOLIBRE_SPREADSHEET_RENDER_SHEET_FAKES_H_
 
-#include "fake_document_files.h"
+#include "../../../../libraries/org.solibre.app-framework/tests/support/fake_document_files.h"
 
 namespace solibre::spreadsheet::testing {
 
-using toolkit::testing::FakeFiles;
+using appframework::testing::FakeFiles;
 
 }  // namespace solibre::spreadsheet::testing
 

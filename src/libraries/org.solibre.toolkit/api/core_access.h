@@ -111,9 +111,6 @@ class CoreAccess {
   [[nodiscard]] static StackEvents *ActiveStack(Application &application);
   /// Gives the window the stack, which it uses in place of any other.
   static void SetWindowStack(Window &window, undo::UndoStack &stack);
-  /// The window lets go of the stack it uses, as it does when it closes: a
-  /// document's stack goes after its window's use of it.
-  static void ReleaseWindowStack(Window &window);
   /// What a stack hears of the worker, or none while nothing of the toolkit
   /// uses it.
   [[nodiscard]] static StackEvents *EventsOf(Application &application,

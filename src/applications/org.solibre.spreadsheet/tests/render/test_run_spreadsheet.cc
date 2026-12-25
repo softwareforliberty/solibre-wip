@@ -14,14 +14,15 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../../tests/support/cxx/pipe.h"
+#include "../../../../libraries/org.solibre.app-framework/tests/support/fake_document_files.h"
 #include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
 #include "config_watch.h"
-#include "fake_document_files.h"
 #include "fake_platform.h"
 #include "harness.h"
 #include "protocol/app.h"
 #include "run_cases.h"
 
+#include <solibre/app-framework/save_and_open.h>
 #include <solibre/memory/memory.h>
 #include <solibre/toolkit/application.h>
 // jscpd:ignore-end
@@ -32,6 +33,9 @@ namespace {
 // same fake platform through its own run, as Text Editor's does)
 namespace app = solibre::display::protocol::app;
 
+using solibre::appframework::MakeFileChoosers;
+using solibre::appframework::Pins;
+using solibre::appframework::testing::FakeFiles;
 using solibre::config::WatchedConfig;
 using solibre::display::protocol::app::CreateWindow;
 using solibre::display::protocol::app::SetText;
@@ -48,7 +52,6 @@ using solibre::toolkit::testing::
 using solibre::toolkit::testing::ExpectSaysWhenItCannotMakeTheWindow;
 using solibre::toolkit::testing::ExpectSaysWhenThereIsNoDisplay;
 using solibre::toolkit::testing::ExpectSaysWhyTheConnectionFailed;
-using solibre::toolkit::testing::FakeFiles;
 using solibre::toolkit::testing::FakePlatform;
 using solibre::toolkit::testing::Handshake;
 using solibre::toolkit::testing::Harness;
@@ -60,10 +63,11 @@ RunOutcome RunTheSheetOn(Application &application, FakePins &pins,
                          const WatchedConfig &pinned_places) {
   FakeFiles files;
   FakeFolders folders;
+  const auto choosers =
+      MakeFileChoosers(application, folders, kHome, Pins(pins));
   RunOutcome outcome;
-  outcome.status =
-      RunSpreadsheet(application, files, folders, pins, pinned_places, kHome,
-                     HeapMemory(), outcome.Sink());
+  outcome.status = RunSpreadsheet(application, files, *choosers, pinned_places,
+                                  HeapMemory(), outcome.Sink());
   return outcome;
 }
 

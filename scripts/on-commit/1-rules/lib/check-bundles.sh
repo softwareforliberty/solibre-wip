@@ -329,8 +329,9 @@ check_app_links() {
 # Prints the libraries a bundle may link, one a line, or nothing when the
 # bundle has no list of its own. The demo and Files link the C++ runtime, the
 # toolkit, the undo library and the two file libraries, never the app
-# framework (app-framework R17, R18); Spreadsheet and Text Editor the same
-# for now; the toolkit links the C++ runtime and the undo library; the undo
+# framework (app-framework R17, R18); Spreadsheet and Text Editor the C++
+# runtime, the toolkit, the undo library and the app framework, never a file
+# library (app-framework R16, R18); the toolkit links the C++ runtime and the undo library; the undo
 # and file-operations libraries link the C++ runtime alone and the
 # file-chooser library also the toolkit and file-operations; the app
 # framework links the C++ runtime, the toolkit, the undo library and both
@@ -338,10 +339,13 @@ check_app_links() {
 # the C++ runtime alone (musl is the system's own, never a link).
 allowed_links() {
   case "$1" in
-    org.solibre.demo | org.solibre.files | org.solibre.spreadsheet | \
-      org.solibre.text-editor)
+    org.solibre.demo | org.solibre.files)
       printf '%s\n' org.llvm.libcxx org.solibre.toolkit org.solibre.undo \
         org.solibre.file-operations org.solibre.file-chooser
+      ;;
+    org.solibre.spreadsheet | org.solibre.text-editor)
+      printf '%s\n' org.llvm.libcxx org.solibre.toolkit org.solibre.undo \
+        org.solibre.app-framework
       ;;
     org.solibre.toolkit)
       printf '%s\n' org.llvm.libcxx org.solibre.undo

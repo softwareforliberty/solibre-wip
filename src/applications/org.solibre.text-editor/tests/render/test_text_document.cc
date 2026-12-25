@@ -12,15 +12,17 @@
 #include <utility>
 #include <vector>
 
+#include <solibre/app-framework/document.h>
+#include <solibre/app-framework/document_files.h>
+#include <solibre/app-framework/file_chooser.h>
 #include <solibre/memory/memory.h>
-#include <solibre/toolkit/types.h>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../libraries/org.solibre.app-framework/tests/support/fake_document_files.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/api/harness.h"
 #include "../../../../services/org.solibre.display/tests/render/reference.h"
 #include "app_rig.h"
-#include "fake_document_files.h"
 #include "text_document.h"
 #include "text_rig.h"
 // jscpd:ignore-end
@@ -158,10 +160,10 @@ void TestAFileThatIsNotTextShowsItsAlert() {
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 struct Controlled {
   // No Save or Open window is asked for.
-  class NoChoosers final : public solibre::toolkit::FileChoosers {
+  class NoChoosers final : public solibre::appframework::FileChoosers {
    public:
-    [[nodiscard]] std::unique_ptr<solibre::toolkit::FileChooser> Make(
-        solibre::toolkit::ChooserAnswers & /*answers*/) override {
+    [[nodiscard]] std::unique_ptr<solibre::appframework::FileChooser> Make(
+        solibre::appframework::ChooserAnswers & /*answers*/) override {
       return nullptr;
     }
   };
@@ -170,7 +172,7 @@ struct Controlled {
       : controller(
             harness.App(), files, choosers,
             [this] {
-              return std::unique_ptr<solibre::toolkit::Document>(
+              return std::unique_ptr<solibre::appframework::Document>(
                   std::make_unique<solibre::texteditor::TextDocument>(
                       harness.App(), solibre::memory::HeapMemory()));
             },
@@ -178,17 +180,17 @@ struct Controlled {
     Expect(controller.Start().has_value());
   }
 
-  static solibre::toolkit::DocumentOptions Options() {
-    solibre::toolkit::DocumentOptions options;
+  static solibre::appframework::DocumentOptions Options() {
+    solibre::appframework::DocumentOptions options;
     options.alert_title = "Text Editor";
     options.untitled_name = "Untitled.txt";
     return options;
   }
 
   solibre::toolkit::testing::Harness harness;
-  solibre::toolkit::testing::FakeFiles files;
+  solibre::appframework::testing::FakeFiles files;
   NoChoosers choosers;
-  solibre::toolkit::DocumentController controller;
+  solibre::appframework::DocumentController controller;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
@@ -346,7 +348,7 @@ void TestShiftTabLeavesTheFocusOnTheTextArea() {
 // as unreadable.
 bool TakesBytes(const std::string &bytes) {
   solibre::toolkit::testing::Harness harness;
-  solibre::toolkit::testing::FakeFiles files;
+  solibre::appframework::testing::FakeFiles files;
   files.Put("/a/file", bytes);
   auto read = files.Read("/a/file");
   Expect(read.has_value());
@@ -354,7 +356,7 @@ bool TakesBytes(const std::string &bytes) {
                                              solibre::memory::HeapMemory());
   const auto result = document.Read(*std::move(read));
   Expect(result.has_value() ||
-         result.error() == solibre::toolkit::Refusal::kUnreadable);
+         result.error() == solibre::appframework::Refusal::kUnreadable);
   return result.has_value();
 }
 

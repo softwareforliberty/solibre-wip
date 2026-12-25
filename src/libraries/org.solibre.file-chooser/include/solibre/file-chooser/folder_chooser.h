@@ -10,7 +10,6 @@
 #include <string>
 
 #include <solibre/toolkit/application.h>
-#include <solibre/toolkit/file_chooser.h>
 
 #include <solibre/file-chooser/chooser.h>
 #include <solibre/file-chooser/pins_port.h>
@@ -24,7 +23,7 @@ class OpenWindows;
 
 /// The windows that show to save and to open: the list of the shown folder,
 /// with the name field of a Save and the button that answers.
-class FolderChooser final : public toolkit::FileChoosers {
+class FolderChooser final {
  public:
   /// Choosers in the windows of `application`, which is connected, showing
   /// the folders below `home` as `source` reads them, and the pinned folders
@@ -38,11 +37,6 @@ class FolderChooser final : public toolkit::FileChoosers {
 
   /// A window, made but not shown, that tells `answers`, which outlives it.
   [[nodiscard]] std::unique_ptr<FileChooser> Make(ChooserAnswers &answers);
-
-  /// The same window as the toolkit's port gives, for the document layer
-  /// until it moves out of the toolkit (app-framework R8).
-  [[nodiscard]] std::unique_ptr<toolkit::FileChooser> Make(
-      toolkit::ChooserAnswers &answers) override;
 
  private:
   toolkit::Application *application_;

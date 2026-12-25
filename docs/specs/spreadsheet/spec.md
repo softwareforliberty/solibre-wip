@@ -358,6 +358,10 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   and dependencies in its own core; `Grid` takes only shown texts by cell.
   Now: file-libraries R9: the run file includes the file-chooser library's
   entry headers and links both libraries; there is no `browse/`.
+  Now: app-framework R16, R18: it links the toolkit, the undo library and
+  the app framework, names the app framework's entry headers and none of
+  the file libraries', and its `main.cc` makes its windows with
+  `MakeFileChoosers`.
 - **R26:** Spreadsheet starts, reopens, titles its windows, and acts on its
   `File` menu, through the document layer (R52), as text-editor R19 to R21
   say of Text Editor, with
@@ -486,6 +490,9 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   and reading and saving files safely; and, for an app asking for it, an
   `Edit` menu of Undo and Redo acting on the focused document (R23). It
   names no code of an app or of Files.
+  Now: app-framework R8, R9: the document layer is the public app
+  framework's (`solibre::appframework`, `<solibre/app-framework/document.h>`),
+  not the toolkit's; what it does is unchanged.
 - **R53:** The document layer shows the Save and Open windows through
   `FileChoosers`, a port the app gives it (Toolkit API). Spreadsheet's are
   text-editor's [Save and Open windows](../text-editor/spec.md#save-and-open-windows),
@@ -501,6 +508,10 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   Now: adoption R1: the windows also show the pinned folders and follow
   their changes while open, from a Pins client with lead `spreadsheet: `
   (pinned-folders R39).
+  Now: app-framework R10: `FileChoosers` is the app framework's
+  (`appframework::FileChoosers`); `main.cc` makes the windows with
+  `MakeFileChoosers(application, pins)` and Spreadsheet names no header of
+  the file libraries.
 
 ### Theme
 
@@ -690,6 +701,11 @@ open in it. Its first focus and
 keys are R34's, an open edit's fields' keys R20's.
 
 ### Toolkit API
+
+Now: app-framework R8, R10: the `Document`, `DocumentController`,
+`DocumentFiles` and `FileChoosers` rows below are the app framework's
+(`solibre::appframework`, `<solibre/app-framework/...>`), not the toolkit's;
+their calls are unchanged, and `MakeFileChoosers` makes the choosers.
 
 | Class | Calls |
 | --- | --- |
@@ -1086,3 +1102,4 @@ None.
 | 2026-12-24 | Alerts | A `Now: adoption R13` line: Not text is `kUnreadable`, worded by Spreadsheet's options; the text is unchanged | adoption R13, build batch 2, entry 1. |
 | 2026-12-24 | R53, Messages | `Now: adoption R1` lines: the Save and Open windows show the pinned folders, and two lines say the service or its config can't be reached | adoption R1, build batch 3, entry 1. |
 | 2026-12-24 | Document window | A `Now: adoption R16` line: the address box and formula bar are the toolkit's toolbar with no edge line; `sheet window`, the sheet boxes and four smoke references are retaken | adoption R16, build batch 3, entry 3. |
+| 2026-12-25 | R25, R52, R53, Toolkit API (`Document`, `DocumentController`, `DocumentFiles`, `FileChoosers`) | `Now: app-framework R8, R10, R16, R18` lines: the document layer and `FileChoosers` are the app framework's, `main.cc` makes the windows with `MakeFileChoosers`, and Spreadsheet links the toolkit, the undo library and the app framework and no file library; behavior unchanged | app-framework R26, build batch 3, entry 3. |

@@ -10,17 +10,18 @@
 #include <string>
 #include <vector>
 
+#include <solibre/app-framework/save_and_open.h>
 #include <solibre/memory/memory.h>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../../tests/support/cxx/pipe.h"
+#include "../../../../libraries/org.solibre.app-framework/tests/support/fake_document_files.h"
 #include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/api/harness.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/api/run_cases.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/fake_platform.h"
 #include "config_watch.h"
-#include "fake_document_files.h"
 #include "protocol/app.h"
 #include "solibre/toolkit/application.h"
 
@@ -28,6 +29,9 @@ namespace {
 
 namespace app = solibre::display::protocol::app;
 
+using solibre::appframework::MakeFileChoosers;
+using solibre::appframework::Pins;
+using solibre::appframework::testing::FakeFiles;
 using solibre::config::WatchedConfig;
 using solibre::display::protocol::app::CreateWindow;
 using solibre::display::protocol::app::SetText;
@@ -44,7 +48,6 @@ using solibre::toolkit::testing::
 using solibre::toolkit::testing::ExpectSaysWhenItCannotMakeTheWindow;
 using solibre::toolkit::testing::ExpectSaysWhenThereIsNoDisplay;
 using solibre::toolkit::testing::ExpectSaysWhyTheConnectionFailed;
-using solibre::toolkit::testing::FakeFiles;
 using solibre::toolkit::testing::FakePlatform;
 using solibre::toolkit::testing::Handshake;
 using solibre::toolkit::testing::Harness;
@@ -57,10 +60,11 @@ RunOutcome RunTheEditorOn(Application &application, FakePins &pins,
                           const WatchedConfig &pinned_places) {
   FakeFiles files;
   FakeFolders folders;
+  const auto choosers =
+      MakeFileChoosers(application, folders, kHome, Pins(pins));
   RunOutcome outcome;
-  outcome.status =
-      RunTextEditor(application, files, folders, pins, pinned_places, kHome,
-                    HeapMemory(), outcome.Sink());
+  outcome.status = RunTextEditor(application, files, *choosers, pinned_places,
+                                 HeapMemory(), outcome.Sink());
   return outcome;
 }
 
@@ -154,11 +158,13 @@ void TestItWordsTheAlertOfAFileThatIsNotText() {
   platform.script.push_back(Messages(app::Open{"/a/bad.bin"}));
   platform.script.push_back(Messages());
 
+  const auto choosers =
+      MakeFileChoosers(ended.App(), folders, kHome, Pins(pins));
   RunOutcome outcome;
   outcome.status =
-      RunTextEditor(ended.App(), files, folders, pins,
+      RunTextEditor(ended.App(), files, *choosers,
                     {.name = "pinned-places", .descriptor = -1, .dispatch = {}},
-                    kHome, HeapMemory(), outcome.Sink());
+                    HeapMemory(), outcome.Sink());
 
   Expect(outcome.status == 1);
   Expect(SaidText(platform,

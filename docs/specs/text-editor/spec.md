@@ -296,6 +296,10 @@ task 11.
   It doesn't handle Settings.
   Now: file-libraries R9: the run file includes the file-chooser library's
   entry headers and links both libraries; there is no `browse/`.
+  Now: app-framework R16, R18: it links the toolkit, the undo library and
+  the app framework, names the app framework's entry headers and none of
+  the file libraries', and its `main.cc` makes its windows with
+  `MakeFileChoosers`.
 - **R19:** Started with `opening` false, Text Editor opens one untitled
   document window; started with it true, only the windows of the documents
   it is asked to open. On `reopen` it opens an untitled one.
@@ -508,6 +512,11 @@ layer; it names `TextArea` and `AreaText` below, the layer's `Document`,
 `DocumentController` and `FileChoosers`, and no longer an alert or a file
 dialog of its own.
 
+Now: app-framework R8, R10: the document layer's `Document`,
+`DocumentController` and `FileChoosers` are the app framework's, in
+`solibre::appframework`; they are not the toolkit's, and their calls are
+unchanged.
+
 Added to desktop's [Toolkit API](../desktop/spec.md#toolkit-api):
 
 | Class | Calls |
@@ -543,6 +552,11 @@ step's name.
 Now: toolkit-parts R41, R61: the windows are Files' folder list under the
 toolkit's `FileChoosers` (`files::FolderChooser`), answering once after the
 window has gone; they look and behave as below.
+
+Now: app-framework R10: the windows are made by the app framework's
+`MakeFileChoosers(application, pins)` over the file-chooser library's
+`FolderChooser`, as `appframework::FileChoosers`; Text Editor names no header
+of either file library.
 
 Ordinary windows of Text Editor, 600 × 440, not resizable, titled `Save`
 or `Open`: a Save window belongs to one document window, at most one at a
@@ -845,3 +859,4 @@ None.
 | 2026-12-24 | R22 | A `Now: adoption R21` line: the shell refuses bytes that aren't text with `IsText`; the core's `Decode` takes checked bytes | adoption R21, build batch 2, entry 2. |
 | 2026-12-24 | Alerts | A `Now: adoption R13` line: Not text is the toolkit's `kUnreadable`, worded by Text Editor's options; the text is unchanged | adoption R13, build batch 2, entry 1. |
 | 2026-12-24 | Out of scope, Document window | A status bar is no longer out of scope: a `Now: adoption R14, R15, R23` line says the window has one reading `UTF-8 · <ending>` | adoption R14, R15, R23, build batch 2, entry 3. |
+| 2026-12-25 | R18, Toolkit API, Save and Open windows | `Now: app-framework R8, R10, R16, R18` lines: the document layer and `FileChoosers` are the app framework's, the windows are made by `MakeFileChoosers`, and Text Editor links the toolkit, the undo library and the app framework and no file library; behavior unchanged | app-framework R26, build batch 3, entry 3. |

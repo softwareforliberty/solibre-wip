@@ -10,9 +10,6 @@
 
 namespace solibre::filechooser {
 
-// jscpd:ignore-start (the toolkit's port holds the same types until the
-// document layer leaves it, app-framework R8)
-
 /// What a Save window chose: the folder, and the name as typed.
 struct SaveTarget {
   /// The folder the Save window was pressed Save in.
@@ -70,8 +67,6 @@ class FileChooser {
   /// next.
   virtual void Close() = 0;
 };
-
-// jscpd:ignore-end
 
 }  // namespace solibre::filechooser
 

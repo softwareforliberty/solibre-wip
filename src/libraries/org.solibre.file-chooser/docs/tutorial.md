@@ -29,8 +29,10 @@ filechooser::FolderChooser chooser(application, folders, fileoperations::HomeFol
 ```
 
 Give the document layer the chooser; it asks for a window when the user saves or
-opens a document, and tells you the chosen file through the toolkit's
-`ChooserAnswers`. The windows are laid out with the toolkit's card layout, so
+opens a document, and tells you the chosen file through the library's own
+`ChooserAnswers`. An app that edits documents rarely does this itself: it links the
+[app framework](../../org.solibre.app-framework/docs/README.md), whose
+`MakeFileChoosers` builds these windows for it. The windows are laid out with the toolkit's card layout, so
 they match its dialogs; you set no padding or buttons.
 
 ## 4. Show the pinned folders

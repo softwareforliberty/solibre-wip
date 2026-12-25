@@ -12,10 +12,10 @@
 #include <span>
 #include <string>
 
+#include <solibre/app-framework/document.h>
+#include <solibre/app-framework/document_files.h>
 #include <solibre/memory/memory.h>
 #include <solibre/toolkit/application.h>
-#include <solibre/toolkit/document.h>
-#include <solibre/toolkit/document_files.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/types.h>
 #include <solibre/toolkit/window.h>
@@ -32,7 +32,7 @@ namespace solibre::spreadsheet {
 
 struct SheetReversal;
 
-class SheetDocument final : public toolkit::Document, private StepSink {
+class SheetDocument final : public appframework::Document, private StepSink {
  public:
   /// A document of `application`, which is connected, whose sheet is built in
   /// `memory`. Both outlive it.
@@ -45,8 +45,8 @@ class SheetDocument final : public toolkit::Document, private StepSink {
 
   /// Reads `bytes` as CSV (R28): Not text before Too big, and No memory when
   /// the sheet can't be held. The cells are staged for `Show`.
-  [[nodiscard]] std::expected<void, toolkit::Refusal> Read(
-      toolkit::FileBytes bytes) override;
+  [[nodiscard]] std::expected<void, appframework::Refusal> Read(
+      appframework::FileBytes bytes) override;
   /// Loads the staged cells and evaluates every one (R11), then makes the
   /// window, which sets them in its first transaction; `kNoMemory` when the
   /// sheet can't be held, else the display's refusal.
@@ -54,7 +54,7 @@ class SheetDocument final : public toolkit::Document, private StepSink {
                               toolkit::Error>
   Show(const std::string &title) override;
   /// The sheet as CSV (R30), a copy the chunks own.
-  [[nodiscard]] toolkit::Chunks Write() override;
+  [[nodiscard]] appframework::Chunks Write() override;
   /// Ends an open edit as a commit (R27), then calls `done`, from the loop.
   void Settle(std::function<void(bool done)> done) override;
   /// Undo and Redo do nothing while an edit is open or pending (R23).

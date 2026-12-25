@@ -2,11 +2,11 @@
 
 ## What it is
 
-Text Editor is a small app over the toolkit's document layer. It holds no text
+Text Editor is a small app over the app framework's document layer. It holds no text
 itself: a document's text lives in a `TextArea`, and the display's scene worker
 edits it, so typing goes on while Text Editor itself is busy or even stopped.
-Each document is a `TextDocument`, a `toolkit::Document` that reads and writes
-the text and shows it in a window holding the text area; the toolkit's
+Each document is a `TextDocument`, an `appframework::Document` that reads and writes
+the text and shows it in a window holding the text area; the app framework's
 `DocumentController` owns the windows, the File menu, saving, closing and
 quitting, and `run_text_editor` is the few lines that start it.
 

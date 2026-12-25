@@ -1212,9 +1212,8 @@ rule_allowed() {
 # layer: core/ names the scene rules, the app interface and the two plain
 # public headers, api/ names core/ and the public headers, and sys/ adds to
 # core's list core/, three shared headers, the kit's descriptor owner (which
-# the shared transport's own types are made of), the paths header and
-# <solibre/toolkit/document_files.h>, the port SysDocumentFiles implements. A
-# file in no layer may make none.
+# the shared transport's own types are made of) and the paths header. A file
+# in no layer may make none.
 toolkit_allowed() {
   local core='"scene/[^"/]*"|"protocol/app\.h"'
   core+='|<solibre/toolkit/(error|modifiers|stock_icon|types)\.h>'
@@ -1237,8 +1236,7 @@ toolkit_allowed() {
     */sys/*)
       printf 'include[[:space:]]+(%s|"core/[^"/]*"' "${core}"
       printf '|"shared/(transport|sealed|runtime_layout)\.h"'
-      printf '|"kit/unique_fd\.h"|<solibre/paths\.h>'
-      printf '|<solibre/toolkit/document_files\.h>)'
+      printf '|"kit/unique_fd\.h"|<solibre/paths\.h>)'
       ;;
     *) ;;
   esac
@@ -1269,6 +1267,9 @@ app_allowed() {
   # The undo library's entry headers: any app may keep steps on a stack
   # (app-framework R21), but a core/ names none.
   local undo='<solibre/undo/(undo_stack|error)\.h>'
+  # The app framework's entry headers: the document layer and the Save and
+  # Open windows of an app that edits documents (app-framework R16).
+  local app_framework='<solibre/app-framework/[a-z_]+\.h>'
   case "$1" in
     */org.solibre.system-settings/*)
       case "$1" in
@@ -1302,6 +1303,14 @@ app_allowed() {
         "${std}" "${own}"
       printf '|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>)'
       ;;
+    */org.solibre.text-editor/main.cc)
+      # The app framework's entry headers, the memory and undo libraries', and
+      # the pin store's two doors: no file library's but the pin port
+      # (app-framework R16).
+      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s|%s|%s)' \
+        "${std}" "${own}" "${toolkit}" "${app_framework}" "${memory}" \
+        "${undo}" "${pins_store}" '<solibre/file-chooser/pins_port\.h>'
+      ;;
     */main.cc)
       printf 'include[[:space:]]+(%s|%s|%s|"(core|sys)/[^"/]*"|%s|%s|%s|%s|%s)' \
         "${std}" "${own}" "${toolkit}" "${pins_store}" "${fo}" "${fc}" \
@@ -1331,16 +1340,12 @@ app_allowed() {
       printf ')'
       ;;
     */org.solibre.text-editor/*)
-      # The libraries' entry headers only in its run (R61).
-      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|"core/[^"/]*"' \
-        "${std}" "${own}" "${toolkit}" "${fo_pure}" "${memory}"
-      case "$1" in
-        */run_text_editor.*)
-          printf '|%s' "${fc}"
-          ;;
-        *) ;;
-      esac
-      printf ')'
+      # The app framework's, the memory and the undo libraries' entry headers,
+      # and no header of the two file libraries (app-framework R16, R21): the
+      # run's Save and Open windows are the app framework's.
+      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s|"core/[^"/]*")' \
+        "${std}" "${own}" "${toolkit}" "${app_framework}" "${memory}" \
+        "${undo}"
       ;;
     *)
       printf 'include[[:space:]]+(%s|%s|%s|"core/[^"/]*"|%s|%s|%s|%s)' \
@@ -1352,9 +1357,8 @@ app_allowed() {
 
 # Prints the regex of the includes of a file of Spreadsheet (design, Boundary
 # rules): its core names standard headers and its own; its views and main.cc
-# also the toolkit's public headers and core/; only run_spreadsheet also the
-# libraries' entry headers; its tests
-# also the shared test helpers. Its sources have no
+# also the toolkit's public headers, the app framework's and core/; only
+# main.cc also the pin port; its tests also the shared test helpers. Its sources have no
 # sys/. Only tests/grid-loop/ also names the worker's core/grid_editor.h and
 # scene/grid_geometry.h.
 spreadsheet_allowed() {
@@ -1365,12 +1369,16 @@ spreadsheet_allowed() {
   # The undo library's entry headers too (app-framework R21).
   local toolkit="<solibre/toolkit/[^>]*>|${memory}"
   toolkit+='|<solibre/undo/(undo_stack|error)\.h>'
-  local fo='<solibre/file-operations/[^>]*>' fc='<solibre/file-chooser/[^>]*>'
+  # The app framework's entry headers, and none of the two file libraries'
+  # outside its tests (app-framework R16, R21).
+  toolkit+='|<solibre/app-framework/[a-z_]+\.h>'
   local core='"core/[^"/]*"'
   # The project's test harness, as every bundle's tests include it.
   local harness='"(\.\./)+tests/support/(check\.h|cxx/(expect|failing_memory)\.h)"'
-  # The file-chooser library's fakes and rig, which the run's test shares.
+  # The file-chooser library's fakes and rig, and the app framework's fake
+  # files, which the run's test shares.
   harness+='|"(\.\./)+libraries/org\.solibre\.file-chooser/tests/support/(fakes|chooser_rig)\.h"'
+  harness+='|"(\.\./)+libraries/org\.solibre\.app-framework/tests/support/fake_document_files\.h"'
   case "$1" in
     */tests/grid-loop/*)
       printf 'include[[:space:]]+(%s|%s|%s|%s|%s' "${std}" "${own}" \
@@ -1391,14 +1399,12 @@ spreadsheet_allowed() {
     */core/*)
       printf 'include[[:space:]]+(%s|%s|%s)' "${std}" "${own}" "${memory}"
       ;;
-    */run_spreadsheet.*)
-      printf 'include[[:space:]]+(%s|%s|%s|%s|%s|%s)' "${std}" "${own}" \
-        "${toolkit}" "${core}" "${fo}" "${fc}"
-      ;;
     */main.cc)
-      printf 'include[[:space:]]+(%s|%s|%s|%s|%s' "${std}" "${own}" \
-        "${toolkit}" "${core}" "${fo}"
-      # The pinned-places client's adapter header (adoption R3).
+      printf 'include[[:space:]]+(%s|%s|%s|%s' "${std}" "${own}" \
+        "${toolkit}" "${core}"
+      # The pin port the app hands the windows, and the pinned-places client's
+      # adapter header (adoption R3).
+      printf '|<solibre/file-chooser/pins_port\\.h>'
       printf '|"file_chooser/pinned_places_store\\.h")'
       ;;
     *)
@@ -1817,7 +1823,8 @@ cross_tests() {
         both = value
         if (kind !~ /^toolkit-/) gsub(/\$\(TOOLKIT_SRC_DIR\)\/include/, "", both)
         if (value ~ /display-worker/ && both ~ /TOOLKIT_SRC_DIR|org[.]solibre[.]toolkit/ \
-            && kind != "toolkit-worker" && kind !~ /-render$/ && kind != "system-settings") bad = 1
+            && kind != "toolkit-worker" && kind !~ /-render$/ && kind != "system-settings" \
+            && kind != "app-framework-api") bad = 1
         if (bad) {
           print place[name]
           found = 1

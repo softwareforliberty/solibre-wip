@@ -504,6 +504,11 @@ every checkout.
   holds the memory port and the containers that report when memory runs out,
   which the toolkit and the apps allocate through; ADR 0036 says why it is a
   library of its own.
+- `src/libraries/org.solibre.app-framework/` (namespace `solibre::appframework`)
+  holds the document layer and the Save and Open windows' bridge to the
+  file-chooser library, which Text Editor and Spreadsheet link instead of the
+  two file libraries; it is public, with its docs in its `docs/` (the spec in
+  `docs/specs/app-framework/`).
 - `src/libraries/org.solibre.file-operations/` (namespace
   `solibre::fileoperations`, no toolkit) holds what works on files: reading a
   folder, an entry's texts, numbered names, path rules and the operations with

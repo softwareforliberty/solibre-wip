@@ -11,9 +11,9 @@
 #include <string_view>
 #include <utility>
 
+#include <solibre/app-framework/document.h>
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/column.h>
-#include <solibre/toolkit/document.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/grid.h>
 #include <solibre/toolkit/label.h>
@@ -107,7 +107,7 @@ SheetWindow::~SheetWindow() {
 
 std::expected<std::reference_wrapper<toolkit::Window>, toolkit::Error>
 SheetWindow::Show(const std::string &title) {
-  auto shown = toolkit::ShowDocumentWindow(
+  auto shown = appframework::ShowDocumentWindow(
       *application_, title, kWindowSize, kWindowMinimum,
       [this](toolkit::Window &window) -> std::expected<void, toolkit::Error> {
         if (!Build(window)) {

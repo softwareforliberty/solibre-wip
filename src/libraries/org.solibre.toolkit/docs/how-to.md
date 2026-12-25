@@ -366,8 +366,12 @@ select the row you want yourself when a row is added or removed above it.
 
 ## Make a document app
 
+The document layer is not the toolkit's: it is the app framework's (see
+[its how-to](../../org.solibre.app-framework/docs/how-to.md)), in
+`solibre::appframework`.
+
 ```cpp
-class NoteDocument final : public solibre::toolkit::Document {
+class NoteDocument final : public solibre::appframework::Document {
  public:
   explicit NoteDocument(Application &application) : Document(application) {}
   std::expected<void, Refusal> Read(FileBytes bytes) override;

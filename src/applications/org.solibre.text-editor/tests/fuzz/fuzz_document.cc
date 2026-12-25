@@ -12,7 +12,7 @@
 #include <string_view>
 #include <vector>
 
-#include <solibre/toolkit/document_files.h>
+#include <solibre/app-framework/document_files.h>
 
 #include "core/document_text.h"
 
@@ -44,7 +44,7 @@ std::string EncodedInChunks(const editor::Encoder &encoder,
 void RequireReadsAs(const std::string &written, std::string_view text,
                     editor::Ending ending) {
   std::vector<char> again(written.begin(), written.end());
-  Require(solibre::toolkit::IsText(again));
+  Require(solibre::appframework::IsText(again));
   const editor::Decoded decoded = editor::Decode(again);
   Require(std::string_view(again.data(), decoded.size) == text);
   // A text with no line break has the ending LF, whatever was asked.
@@ -68,7 +68,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t *data,
   }
   const std::vector<char> before = bytes;
   // The shell's read: `IsText` first, then `Decode` of what it accepted.
-  if (!solibre::toolkit::IsText(bytes)) {
+  if (!solibre::appframework::IsText(bytes)) {
     Require(bytes == before);
     return 0;
   }

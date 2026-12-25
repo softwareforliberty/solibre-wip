@@ -30,7 +30,7 @@ references, number formats and more than one sheet. The spec lists them.
 
 ## What the toolkit gives it
 
-Spreadsheet is a `toolkit::Document` like Text Editor: the toolkit's document layer
+Spreadsheet is an `appframework::Document` like Text Editor: the app framework's document layer
 owns its windows, File and Edit menus, saving, closing and quitting, and its own
 undo stack holds a step for each commit or clear, so Undo and Redo take no memory
 (a step is kept in the memory port before the sheet changes). The Save and Open

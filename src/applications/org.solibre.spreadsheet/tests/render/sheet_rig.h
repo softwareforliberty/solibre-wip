@@ -7,6 +7,7 @@
 #include <functional>
 #include <string>
 
+#include <solibre/app-framework/save_and_open.h>
 #include <solibre/memory/memory.h>
 
 #include "../../../../libraries/org.solibre.file-chooser/tests/support/chooser_rig.h"
@@ -41,10 +42,13 @@ struct SheetRig : solibre::filechooser::testing::ChooserAppRig {
   std::function<int(const solibre::toolkit::Say &)> Starter() {
     return [this](const solibre::toolkit::Say &say) {
       // No pinned folder, and no config to watch (descriptor -1).
+      const auto choosers = solibre::appframework::MakeFileChoosers(
+          joined.application, folders, solibre::filechooser::testing::kHome,
+          solibre::appframework::Pins(pins_));
       return RunSpreadsheet(
-          joined.application, files, folders, pins_,
-          {.name = "pinned-places", .descriptor = -1, .dispatch = {}},
-          solibre::filechooser::testing::kHome, *memory_, say);
+          joined.application, files, *choosers,
+          {.name = "pinned-places", .descriptor = -1, .dispatch = {}}, *memory_,
+          say);
     };
   }
   // jscpd:ignore-end

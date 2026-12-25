@@ -597,6 +597,13 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_INCLUDES_undo-core          := -I$(UNDO_SRC_DIR) $(UNDO_INCLUDES) \
         $(MEMORY_INCLUDES)
     CXX_INCLUDES_undo-api           := $(CXX_INCLUDES_undo-core)
+    # The app framework's pure core, its system edge over it, and its public
+    # classes over both, tested from <bundle>/tests/core/, tests/sys/ and
+    # tests/api/ (app-framework R8, R28). Their includes and files come with
+    # the render kinds', below.
+    CXX_LAYERS_app-framework-core   := core
+    CXX_LAYERS_app-framework-sys    := core sys
+    CXX_LAYERS_app-framework-api    := core sys api
     # Its views over the toolkit and the whole worker, as Files' (core and
     # views, tested from <bundle>/tests/render/).
     CXX_LAYERS_file-chooser-render  := core views
@@ -677,6 +684,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_BUNDLE_memory := $(MEMORY_BUNDLE)
     CXX_BUNDLE_undo-core := $(UNDO_BUNDLE)
     CXX_BUNDLE_undo-api := $(UNDO_BUNDLE)
+    CXX_BUNDLE_app-framework-core := $(APP_FRAMEWORK_BUNDLE)
+    CXX_BUNDLE_app-framework-sys := $(APP_FRAMEWORK_BUNDLE)
+    CXX_BUNDLE_app-framework-api := $(APP_FRAMEWORK_BUNDLE)
     CXX_BUNDLE_files-core     := $(FILES_BUNDLE)
     CXX_BUNDLE_files-sys      := $(FILES_BUNDLE)
     CXX_BUNDLE_files-render   := $(FILES_BUNDLE)
@@ -704,6 +714,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         demo-core demo-render desktop-core desktop-render \
         file-operations-core file-operations-sys file-chooser-core \
         file-chooser-render memory undo-core undo-api \
+        app-framework-core app-framework-sys app-framework-api \
         files-core files-sys files-render
     CXX_TEST_KINDS += pinned-places-core pinned-places-sys pinned-places-file-chooser \
         pinned-places-service-core \
@@ -954,6 +965,23 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(FILE_OPERATIONS_NATIVE_LIBS)
     CXX_DEPS_file-chooser-render = $(CXX_DEPS_demo-render) \
         $(FILE_OPERATIONS_NATIVE_STAMP)
+    # The app framework's tests name the toolkit's test helpers, and the
+    # library's folder comes first: its core/ and sys/ names are its own. Its
+    # pure core and system edge need only the display's text check.
+    CXX_INCLUDES_app-framework-core = -I$(APP_FRAMEWORK_SRC_DIR) \
+        $(APP_FRAMEWORK_INCLUDES) -I$(TOOLKIT_SRC_DIR)/include \
+        $(MEMORY_INCLUDES) $(UNDO_INCLUDES) -I$(DISPLAY_SRC_DIR) \
+        -I$(SERVICE_KIT_SRC_DIR)
+    CXX_ALSO_app-framework-core = $(DISPLAY_SRC_DIR)/scene/text_check.cc
+    CXX_INCLUDES_app-framework-sys = $(CXX_INCLUDES_app-framework-core)
+    CXX_ALSO_app-framework-sys = $(CXX_ALSO_app-framework-core)
+    CXX_INCLUDES_app-framework-api = -I$(APP_FRAMEWORK_SRC_DIR) \
+        $(APP_FRAMEWORK_INCLUDES) $(CXX_INCLUDES_demo-render) \
+        -I$(TOOLKIT_SRC_DIR)/tests -I$(TOOLKIT_SRC_DIR)/tests/api \
+        -I$(SERVICE_KIT_SRC_DIR)
+    CXX_ALSO_app-framework-api = $(CXX_ALSO_RENDER)
+    CXX_LIBS_app-framework-api = $(CXX_LIBS_demo-render)
+    CXX_DEPS_app-framework-api = $(CXX_DEPS_demo-render)
     # Files' views and its run, over the same.
     FILES_VIEW_SOURCES        = $(addprefix $(FILES_SRC_DIR)/,files_main.cc \
         files_window.cc files_menus.cc \
@@ -973,10 +1001,13 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         -I$(TOOLKIT_SRC_DIR)/tests \
         -I$(TOOLKIT_SRC_DIR)/tests/api \
         -I$(DISPLAY_SRC_DIR)/tests/render -I$(CONFIG_SRC_DIR) \
-        $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES)
+        $(APP_FRAMEWORK_INCLUDES) $(FILE_OPERATIONS_INCLUDES) \
+        $(FILE_CHOOSER_INCLUDES)
     CXX_ALSO_text-editor-render = $(TEXT_EDITOR_VIEW_SOURCES) $(CXX_ALSO_RENDER)
-    CXX_LIBS_text-editor-render = $(CXX_LIBS_demo-render) $(FILE_CHOOSER_NATIVE_LIBS)
-    CXX_DEPS_text-editor-render = $(CXX_DEPS_demo-render) $(FILE_CHOOSER_NATIVE_DEPS)
+    CXX_LIBS_text-editor-render = $(APP_FRAMEWORK_NATIVE_LIBS) \
+        $(CXX_LIBS_demo-render) $(FILE_CHOOSER_NATIVE_LIBS)
+    CXX_DEPS_text-editor-render = $(CXX_DEPS_demo-render) \
+        $(APP_FRAMEWORK_NATIVE_STAMP) $(FILE_CHOOSER_NATIVE_DEPS)
     # Spreadsheet's views and its run (not its main.cc) over the same, with the
     # toolkit's test helpers, which its tests name without a folder.
     SPREADSHEET_VIEW_SOURCES  = $(filter-out %/main.cc,$(wildcard \
@@ -985,11 +1016,13 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         -I$(TOOLKIT_SRC_DIR)/tests \
         -I$(TOOLKIT_SRC_DIR)/tests/api \
         -I$(DISPLAY_SRC_DIR)/tests/render \
-        -I$(SPREADSHEET_SRC_DIR)/tests/core $(FILE_OPERATIONS_INCLUDES) \
-        $(FILE_CHOOSER_INCLUDES)
+        -I$(SPREADSHEET_SRC_DIR)/tests/core $(APP_FRAMEWORK_INCLUDES) \
+        $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES)
     CXX_ALSO_spreadsheet-render = $(SPREADSHEET_VIEW_SOURCES) $(CXX_ALSO_RENDER)
-    CXX_LIBS_spreadsheet-render = $(CXX_LIBS_demo-render) $(FILE_CHOOSER_NATIVE_LIBS)
-    CXX_DEPS_spreadsheet-render = $(CXX_DEPS_demo-render) $(FILE_CHOOSER_NATIVE_DEPS)
+    CXX_LIBS_spreadsheet-render = $(APP_FRAMEWORK_NATIVE_LIBS) \
+        $(CXX_LIBS_demo-render) $(FILE_CHOOSER_NATIVE_LIBS)
+    CXX_DEPS_spreadsheet-render = $(CXX_DEPS_demo-render) \
+        $(APP_FRAMEWORK_NATIVE_STAMP) $(FILE_CHOOSER_NATIVE_DEPS)
     # The worker's grid editor against Spreadsheet's session, which names the
     # worker's core/grid_editor.h and scene/grid_geometry.h (design, Boundary
     # rules), and the core tests' fixtures.
@@ -1264,14 +1297,14 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(TOOLKIT_SRC_DIR)/api/app_icon.cc
     TEST_SUBJECT_toolkit-api/test_about := \
         $(TOOLKIT_SRC_DIR)/api/about_window.cc
-    TEST_SUBJECT_toolkit-api/test_document_files := \
-        $(TOOLKIT_SRC_DIR)/api/document_files.cc
+    TEST_SUBJECT_app-framework-api/test_document_files := \
+        $(APP_FRAMEWORK_SRC_DIR)/api/document_files.cc
     TEST_SUBJECT_toolkit-api/test_run := $(TOOLKIT_SRC_DIR)/api/run.cc
     TEST_SUBJECT_undo-core/test_undo_steps_drops := \
         $(UNDO_SRC_DIR)/core/undo_steps.cc
     TEST_SUBJECT_toolkit-api/test_dialogs := $(TOOLKIT_SRC_DIR)/api/dialog.cc
-    TEST_SUBJECT_toolkit-api/test_documents := $(call joined_sources, \
-        $(TOOLKIT_SRC_DIR)/api,document.cc document_effects.cc)
+    TEST_SUBJECT_app-framework-api/test_documents := $(call joined_sources, \
+        $(APP_FRAMEWORK_SRC_DIR)/api,document.cc document_effects.cc)
     TEST_SUBJECT_demo-render/test_demo_window := $(call joined_sources, \
         $(DEMO_SRC_DIR),demo_window.cc run_demo.cc)
     TEST_SUBJECT_desktop-render/test_desktop_views := $(call joined_sources, \
@@ -3752,14 +3785,14 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     $(eval $(call fuzz_program,fuzz_document,\
         $(TEXT_EDITOR_SRC_DIR)/tests/fuzz/fuzz_document.cc \
         $(TEXT_EDITOR_SRC_DIR)/core/document_text.cc \
-        $(TOOLKIT_SRC_DIR)/api/document_files.cc \
-        $(TOOLKIT_SRC_DIR)/core/text_bytes.cc \
+        $(APP_FRAMEWORK_SRC_DIR)/api/document_files.cc \
+        $(APP_FRAMEWORK_SRC_DIR)/core/text_bytes.cc \
         $(DISPLAY_SRC_DIR)/scene/text_check.cc,\
-        -I$(TEXT_EDITOR_SRC_DIR) -I$(TOOLKIT_SRC_DIR) \
-        -I$(TOOLKIT_SRC_DIR)/include -I$(DISPLAY_SRC_DIR),\
+        -I$(TEXT_EDITOR_SRC_DIR) -I$(APP_FRAMEWORK_SRC_DIR) \
+        $(APP_FRAMEWORK_INCLUDES) -I$(DISPLAY_SRC_DIR),\
         $(TEXT_EDITOR_BUNDLE),\
         $(TEXT_EDITOR_SRC_DIR)/core/document_text.h \
-        $(TOOLKIT_SRC_DIR)/core/text_bytes.h \
+        $(APP_FRAMEWORK_SRC_DIR)/core/text_bytes.h \
         $(DISPLAY_SRC_DIR)/scene/text_check.h))
 
     # A formula and a CSV file Spreadsheet reads (spreadsheet Q2): up to 64 KiB
@@ -5206,14 +5239,15 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     TEXT_EDITOR_FILE     := $(BUNDLES)/$(TEXT_EDITOR_BUNDLE)/$(TEXT_EDITOR_COMMAND)
     TEXT_EDITOR_FILES    := $(TEXT_EDITOR_COMMAND):0755 manifest.kdl:0644 \
         $(call icon_files,$(TEXT_EDITOR_ICONS))
-    TEXT_EDITOR_LINKS    := $(TOOLKIT_BUNDLE) $(FILE_OPERATIONS_BUNDLE) \
-        $(FILE_CHOOSER_BUNDLE) $(LIBCXX_BUNDLE)
+    TEXT_EDITOR_LINKS    := $(TOOLKIT_BUNDLE) $(UNDO_BUNDLE) \
+        $(APP_FRAMEWORK_BUNDLE) $(LIBCXX_BUNDLE)
     TEXT_EDITOR_SOURCES  := $(wildcard $(TEXT_EDITOR_SRC_DIR)/*.cc \
         $(TEXT_EDITOR_SRC_DIR)/core/*.cc)
     TEXT_EDITOR_OBJECTS  := $(patsubst $(TEXT_EDITOR_SRC_DIR)/%.cc,$(TEXT_EDITOR_WORK)/%.key,\
         $(TEXT_EDITOR_SOURCES))
     TEXT_EDITOR_CXXFLAGS := -I$(TEXT_EDITOR_SRC_DIR) \
-        -I$(TOOLKIT_SRC_DIR)/include $(MEMORY_INCLUDES) \
+        -I$(TOOLKIT_SRC_DIR)/include $(MEMORY_INCLUDES) $(UNDO_INCLUDES) \
+        $(APP_FRAMEWORK_INCLUDES) \
         $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) \
         -I$(CONFIG_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) \
         -I$(PINNED_PLACES_SRC_DIR) -I$(OBJ)/include
@@ -5238,12 +5272,12 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     TEXT_EDITOR_KEY := $(call stamped,text-editor).key
     TEXT_EDITOR_PROGRAM := $(TEXT_EDITOR_WORK)/text-editor
 
-    $(call stamped,text-editor).key: $(TEXT_EDITOR_OBJECTS) $(PINNED_PLACES_KEY) $(KIT_KEY) $(DIGESTS)/toolkit $(DIGESTS)/undo \
-        $(DIGESTS)/file-operations $(DIGESTS)/file-chooser $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(TEXT_EDITOR_PROGRAM))
+    $(call stamped,text-editor).key: $(TEXT_EDITOR_OBJECTS) $(PINNED_PLACES_KEY) $(KIT_KEY) $(DIGESTS)/toolkit \
+        $(DIGESTS)/undo $(DIGESTS)/app-framework $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(TEXT_EDITOR_PROGRAM))
 	$(call program_link,$@,$(TEXT_EDITOR_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
-		$(DIGESTS)/file-operations $(DIGESTS)/file-chooser $(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
-		$(call library_ldflags,$(TEXT_EDITOR_LINKS),$(UNDO_BUNDLE)) $(TEXT_EDITOR_OBJECTS) $(PINNED_PLACES_LIB) $(KIT_LIB) \
-		$(TOOLKIT_FILE) $(FILE_CHOOSER_FILE) $(FILE_OPERATIONS_FILE) $(TEXT_EDITOR_LINK_LIBS)
+		$(DIGESTS)/undo $(DIGESTS)/app-framework $(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
+		$(call library_ldflags,$(TEXT_EDITOR_LINKS),$(FILE_CHOOSER_BUNDLE) $(FILE_OPERATIONS_BUNDLE)) $(TEXT_EDITOR_OBJECTS) $(PINNED_PLACES_LIB) $(KIT_LIB) \
+		$(TOOLKIT_FILE) $(UNDO_FILE) $(APP_FRAMEWORK_FILE) $(TEXT_EDITOR_LINK_LIBS)
 
     $(call stamped,text-editor): $(TEXT_EDITOR_KEY) $(call missing,$(TEXT_EDITOR_FILE))
 	mkdir -p $(dir $(TEXT_EDITOR_FILE)) $(dir $@)
@@ -5262,8 +5296,8 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     SPREADSHEET_FILE     := $(BUNDLES)/$(SPREADSHEET_BUNDLE)/$(SPREADSHEET_COMMAND)
     SPREADSHEET_FILES    := $(SPREADSHEET_COMMAND):0755 manifest.kdl:0644 \
         $(call icon_files,$(SPREADSHEET_ICONS))
-    SPREADSHEET_LINKS    := $(TOOLKIT_BUNDLE) $(UNDO_BUNDLE) $(FILE_OPERATIONS_BUNDLE) \
-        $(FILE_CHOOSER_BUNDLE) $(LIBCXX_BUNDLE)
+    SPREADSHEET_LINKS    := $(TOOLKIT_BUNDLE) $(UNDO_BUNDLE) \
+        $(APP_FRAMEWORK_BUNDLE) $(LIBCXX_BUNDLE)
     SPREADSHEET_SOURCES  := $(wildcard $(SPREADSHEET_SRC_DIR)/*.cc \
         $(SPREADSHEET_SRC_DIR)/core/*.cc $(SPREADSHEET_SRC_DIR)/sys/*.cc)
     # Spreadsheet shows the pinned folders (pinned-folders R41, adoption R1), so
@@ -5271,7 +5305,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     SPREADSHEET_OBJECTS  := $(patsubst $(SPREADSHEET_SRC_DIR)/%.cc,$(SPREADSHEET_WORK)/%.key,\
         $(SPREADSHEET_SOURCES))
     SPREADSHEET_CXXFLAGS := -I$(SPREADSHEET_SRC_DIR) $(MEMORY_INCLUDES) \
-        $(UNDO_INCLUDES) \
+        $(UNDO_INCLUDES) $(APP_FRAMEWORK_INCLUDES) \
         -I$(TOOLKIT_SRC_DIR)/include \
         $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) \
         -I$(CONFIG_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) \
@@ -5298,11 +5332,11 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     SPREADSHEET_PROGRAM := $(SPREADSHEET_WORK)/spreadsheet
 
     $(call stamped,spreadsheet).key: $(SPREADSHEET_OBJECTS) $(PINNED_PLACES_KEY) $(KIT_KEY) $(DIGESTS)/toolkit \
-        $(DIGESTS)/undo $(DIGESTS)/file-operations $(DIGESTS)/file-chooser $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(SPREADSHEET_PROGRAM))
+        $(DIGESTS)/undo $(DIGESTS)/app-framework $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(SPREADSHEET_PROGRAM))
 	$(call program_link,$@,$(SPREADSHEET_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
-		$(DIGESTS)/undo $(DIGESTS)/file-operations $(DIGESTS)/file-chooser $(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
-		$(call library_ldflags,$(SPREADSHEET_LINKS)) $(SPREADSHEET_OBJECTS) $(PINNED_PLACES_LIB) $(KIT_LIB) $(TOOLKIT_FILE) \
-		$(UNDO_FILE) $(FILE_CHOOSER_FILE) $(FILE_OPERATIONS_FILE) $(SPREADSHEET_LINK_LIBS)
+		$(DIGESTS)/undo $(DIGESTS)/app-framework $(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
+		$(call library_ldflags,$(SPREADSHEET_LINKS),$(FILE_CHOOSER_BUNDLE) $(FILE_OPERATIONS_BUNDLE)) $(SPREADSHEET_OBJECTS) $(PINNED_PLACES_LIB) $(KIT_LIB) $(TOOLKIT_FILE) \
+		$(UNDO_FILE) $(APP_FRAMEWORK_FILE) $(SPREADSHEET_LINK_LIBS)
 
     $(call stamped,spreadsheet): $(SPREADSHEET_KEY) $(call missing,$(SPREADSHEET_FILE))
 	mkdir -p $(dir $(SPREADSHEET_FILE)) $(dir $@)

@@ -11,12 +11,11 @@
 #include <string_view>
 #include <utility>
 
+#include <solibre/app-framework/document.h>
+#include <solibre/app-framework/document_files.h>
 #include <solibre/memory/memory.h>
 #include <solibre/toolkit/application.h>
-#include <solibre/toolkit/document.h>
-#include <solibre/toolkit/document_files.h>
 #include <solibre/toolkit/error.h>
-#include <solibre/toolkit/types.h>
 #include <solibre/toolkit/window.h>
 #include <solibre/undo/error.h>
 #include <solibre/undo/undo_stack.h>
@@ -90,20 +89,20 @@ bool SheetDocument::EnsureSession() {
   return true;
 }
 
-std::expected<void, toolkit::Refusal> SheetDocument::Read(
-    toolkit::FileBytes bytes) {
-  if (!toolkit::IsText(bytes.Bytes())) {
-    return std::unexpected(toolkit::Refusal::kUnreadable);
+std::expected<void, appframework::Refusal> SheetDocument::Read(
+    appframework::FileBytes bytes) {
+  if (!appframework::IsText(bytes.Bytes())) {
+    return std::unexpected(appframework::Refusal::kUnreadable);
   }
   const std::string_view text(bytes.data.get(), bytes.size);
   auto records = ReadCsv(text, *memory_);
   if (!records) {
     return std::unexpected(records.error() == CsvFailure::kTooBig
-                               ? toolkit::Refusal::kTooBig
-                               : toolkit::Refusal::kNoMemory);
+                               ? appframework::Refusal::kTooBig
+                               : appframework::Refusal::kNoMemory);
   }
   if (!EnsureSession()) {
-    return std::unexpected(toolkit::Refusal::kNoMemory);
+    return std::unexpected(appframework::Refusal::kNoMemory);
   }
   staged_ = std::move(*records);
   return {};
@@ -133,13 +132,13 @@ SheetDocument::Show(const std::string &title) {
   return shown;
 }
 
-toolkit::Chunks SheetDocument::Write() {
+appframework::Chunks SheetDocument::Write() {
   auto text = std::make_shared<std::string>();
   if (session_) {
     Collected sink(*text);
     WriteCsv(session_->sheet(), sink);
   }
-  return [text](const toolkit::ChunkSink &sink) {
+  return [text](const appframework::ChunkSink &sink) {
     if (!text->empty()) {
       sink(*text);
     }

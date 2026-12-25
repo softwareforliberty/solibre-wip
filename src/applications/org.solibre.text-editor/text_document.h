@@ -12,10 +12,10 @@
 #include <optional>
 #include <string>
 
+#include <solibre/app-framework/document.h>
+#include <solibre/app-framework/document_files.h>
 #include <solibre/memory/memory.h>
 #include <solibre/toolkit/application.h>
-#include <solibre/toolkit/document.h>
-#include <solibre/toolkit/document_files.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/text_area.h>
 #include <solibre/toolkit/window.h>
@@ -26,7 +26,7 @@
 namespace solibre::texteditor {
 
 /// One document of Text Editor.
-class TextDocument final : public toolkit::Document {
+class TextDocument final : public appframework::Document {
  public:
   /// A document of `application`, which is connected, whose undo steps are
   /// held in `memory`. Both outlive it.
@@ -34,8 +34,8 @@ class TextDocument final : public toolkit::Document {
 
   /// Reads `bytes` as text in place (R22): `Refusal::kUnreadable` when they
   /// aren't UTF-8 text or hold a NUL. The text is staged for `Show`.
-  [[nodiscard]] std::expected<void, toolkit::Refusal> Read(
-      toolkit::FileBytes bytes) override;
+  [[nodiscard]] std::expected<void, appframework::Refusal> Read(
+      appframework::FileBytes bytes) override;
   /// Makes the window, 640 by 480 units, titled `title`, its text area
   /// holding what `Read` staged, set in the window's first transaction
   /// (R20); the toolkit's error when the display or the worker refuses.
@@ -43,7 +43,7 @@ class TextDocument final : public toolkit::Document {
                               toolkit::Error>
   Show(const std::string &title) override;
   /// The text with the file's own line ending (R23), a chunk at a time.
-  [[nodiscard]] toolkit::Chunks Write() override;
+  [[nodiscard]] appframework::Chunks Write() override;
   /// Calls `done` with true in a later turn: the text area holds no edit
   /// open.
   void Settle(std::function<void(bool done)> done) override;
@@ -54,7 +54,7 @@ class TextDocument final : public toolkit::Document {
       toolkit::Window &window);
 
   toolkit::Application *application_;
-  std::optional<toolkit::FileBytes> staged_;
+  std::optional<appframework::FileBytes> staged_;
   std::size_t staged_size_ = 0;
   Ending ending_ = Ending::kLf;
   // The window's text area, once the window is shown.

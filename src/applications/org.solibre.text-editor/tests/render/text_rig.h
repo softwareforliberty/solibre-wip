@@ -6,6 +6,7 @@
 #include <functional>
 #include <string>
 
+#include <solibre/app-framework/save_and_open.h>
 #include <solibre/memory/memory.h>
 
 #include "../../../../libraries/org.solibre.file-chooser/tests/support/chooser_rig.h"
@@ -33,11 +34,13 @@ struct TextRig : solibre::filechooser::testing::ChooserAppRig {
   // arguments, so the two starters read alike)
   std::function<int(const solibre::toolkit::Say &)> Starter() {
     return [this](const solibre::toolkit::Say &say) {
+      const auto choosers = solibre::appframework::MakeFileChoosers(
+          joined.application, folders, solibre::filechooser::testing::kHome,
+          solibre::appframework::Pins(pins_));
       return RunTextEditor(
-          joined.application, files, folders, pins_,
+          joined.application, files, *choosers,
           {.name = "sidebar", .descriptor = -1, .dispatch = {}},
-          solibre::filechooser::testing::kHome, solibre::memory::HeapMemory(),
-          say);
+          solibre::memory::HeapMemory(), say);
     };
   }
   // jscpd:ignore-end
