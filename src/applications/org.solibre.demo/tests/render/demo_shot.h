@@ -36,6 +36,7 @@ inline constexpr std::uint32_t kSplit = 1;
 inline constexpr std::size_t kText = 0;
 inline constexpr std::size_t kControls = 1;
 inline constexpr std::size_t kCollections = 2;
+inline constexpr std::size_t kWindowPartsPage = 5;
 inline constexpr std::size_t kWindowsPage = 6;
 inline constexpr std::size_t kBehavior = 7;
 

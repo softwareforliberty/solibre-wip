@@ -226,6 +226,28 @@ auto &text = bar->Add(std::make_unique<Label>("3 items"))->get();
 column.Add(std::move(bar));
 ```
 
+A full-width bar is as wide as the widget it ends, so where you add it picks
+its width. There are two placements.
+
+Beside a sidebar, add the bar as the last child of the split view's content
+pane. It spans the content pane, and the sidebar pane runs the window's full
+height beside it, as in Files:
+
+```cpp
+auto &page = split.SetContent(std::make_unique<Column>())->get();
+page.Add(std::make_unique<StatusBar>(application));
+```
+
+Across the window, add the bar to the window's own column after the split
+view, or after the content when there is no split view. It spans the whole
+window, under the sidebar pane too, as in Spreadsheet:
+
+```cpp
+auto &column = window.SetContent(std::make_unique<Column>())->get();
+column.Add(std::move(split));
+column.Add(std::make_unique<StatusBar>(application));
+```
+
 `StatusBarStyle::FullWidth(StatusBarSize::kLarge)` makes a bar 32 units high.
 The size and style are fixed for the bar's life. A bar's text is in
 `font.body`, which fits the small size; a `Button`, `Select` or text field is

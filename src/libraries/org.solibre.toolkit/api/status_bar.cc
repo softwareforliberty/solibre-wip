@@ -15,6 +15,7 @@
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/label.h>
 #include <solibre/toolkit/row.h>
+#include <solibre/toolkit/types.h>
 #include <solibre/toolkit/widget.h>
 // jscpd:ignore-end
 
@@ -146,6 +147,10 @@ StatusBar::StatusBar(Application &application, StatusBarStyle style)
         detail::Parts::Style(*row_, detail::ToolbarRowLook());
     [[maybe_unused]] const auto message_styled =
         detail::Parts::Style(*message_row_, detail::ToolbarRowLook());
+    // The message is wide as its row, never wider: its text has no width of
+    // its own to ask the bar's parent for, so a message changes the size of
+    // nothing outside the bar (toolkit-polish-2 R5).
+    [[maybe_unused]] const auto text_width = text_->SetWidth(Length::Units(0));
     [[maybe_unused]] const auto text_in_row =
         detail::Parts::Join(*message_row_, *text_);
     [[maybe_unused]] const auto row_joined = detail::Parts::Join(*this, *row_);

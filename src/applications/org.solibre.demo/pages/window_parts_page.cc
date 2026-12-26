@@ -114,9 +114,12 @@ Result<std::reference_wrapper<toolkit::StatusBar>> AddFullSample(
   if (const auto failed = FirstError(room, status)) {
     return std::unexpected(*failed);
   }
+  // The frames share the line equally whatever their bars hold: a message
+  // hides a bar's widgets, which must not resize the samples (R6).
   if (const auto failed =
           FirstError(frame->get().SetBorder("field.border", 1),
                      frame->get().SetHeight(Length::Units(kFrameHeight)),
+                     frame->get().SetWidth(Length::Units(0)),
                      frame->get().SetGrow(1), room->get().SetGrow(1))) {
     return std::unexpected(*failed);
   }
