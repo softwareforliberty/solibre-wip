@@ -797,6 +797,9 @@ rule_allowed() {
           printf '|<solibre/toolkit/error\\.h>|<solibre/memory/memory\\.h>'
           case "$2" in
             */core/text_bytes.cc) printf '|"scene/text_check\\.h"' ;;
+            # The recent file's parser is the one core file that reads KDL
+            # (file-tracking R26).
+            */core/recent_file.cc) printf '|<kdl\\.h>' ;;
             *) ;;
           esac
           ;;

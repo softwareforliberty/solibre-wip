@@ -2,10 +2,12 @@ Rule: the recent store's entry header names standard headers, its own folder and
 Fails with: ==> the libraries entry points are self-contained failed (
 Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/libraries/org.solibre.app-framework/include/solibre/app-framework/recent_store.h b/src/libraries/org.solibre.app-framework/include/solibre/app-framework/recent_store.h
-new file mode 100644
-index 00000000..8f1e1b5a
---- /dev/null
+--- a/src/libraries/org.solibre.app-framework/include/solibre/app-framework/recent_store.h
 +++ b/src/libraries/org.solibre.app-framework/include/solibre/app-framework/recent_store.h
-@@ -0,0 +1,2 @@
-+#include <solibre/toolkit/application.h>
+@@ -8,5 +8,6 @@
+
+ #include <solibre/app-framework/export.h>
+ #include <solibre/toolkit/application.h>
 +#include <solibre/toolkit/window.h>
+
+ namespace solibre::appframework {

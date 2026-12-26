@@ -695,7 +695,8 @@ the first 10.
   file-operations library already carries for Trash records.
 - The app id comes from the `environment`'s About values (`AboutValues::id`,
   empty when no bundle started the app), so apps pass nothing.
-- The edition id is read as the desktop's `EditionOf` reads it
+- The edition id is read by the service kit's `kit::EditionOf`, the one
+  reader the desktop's About Solibre also uses
   (`services/org.solibre.desktop/sys/system_info.cc`); the user is the
   built-in user until accounts come.
 - No alert on Deleted: macOS shows none until Save.
@@ -763,3 +764,4 @@ None.
 | 2026-12-25 | R10 | The path is asked before Save changes' Save and before each Reload's read too | spike-1 bug-reviewer 9, 10 |
 | 2026-12-25 | R35 | A Changed between Reload's press and its read is dropped | spike-1 bug-reviewer 14 |
 | 2026-12-25 | Scope, Interfaces | Scope counts the design's decision records; Interfaces name the public additions authors see | spike-1 spec-reviewer 12, 13 |
+| 2026-12-26 | Assumptions (the edition id) | The edition id is read by the service kit's `kit::EditionOf`, which the desktop's About also uses, not by the desktop's own function | entry 12: the move the design says |

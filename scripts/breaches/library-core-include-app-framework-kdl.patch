@@ -1,0 +1,10 @@
+Rule: the app framework's pure core names the KDL parser in recent_file.cc alone
+Fails with: ==> the libraries pure cores include standard and pure headers only failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/libraries/org.solibre.app-framework/core/breach.h b/src/libraries/org.solibre.app-framework/core/breach.h
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/libraries/org.solibre.app-framework/core/breach.h
+@@ -0,0 +1 @@
++#include <kdl.h>

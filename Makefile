@@ -972,15 +972,19 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_INCLUDES_app-framework-core = -I$(APP_FRAMEWORK_SRC_DIR) \
         $(APP_FRAMEWORK_INCLUDES) -I$(TOOLKIT_SRC_DIR)/include \
         $(MEMORY_INCLUDES) $(UNDO_INCLUDES) -I$(DISPLAY_SRC_DIR) \
-        -I$(SERVICE_KIT_SRC_DIR)
-    CXX_ALSO_app-framework-core = $(DISPLAY_SRC_DIR)/scene/text_check.cc
+        -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) $(FILE_OPERATIONS_INCLUDES) \
+        -DSOLIBRE_BUILT_IN_USER='"$(BUILT_IN_USER)"'
+    CXX_ALSO_app-framework-core =$(DISPLAY_SRC_DIR)/scene/text_check.cc \
+        $(SERVICE_KIT_SRC_DIR)/kit/edition.cc $(CXX_ALSO_KDL)
     CXX_INCLUDES_app-framework-sys = $(CXX_INCLUDES_app-framework-core)
     CXX_ALSO_app-framework-sys = $(CXX_ALSO_app-framework-core)
     CXX_INCLUDES_app-framework-api = -I$(APP_FRAMEWORK_SRC_DIR) \
         $(APP_FRAMEWORK_INCLUDES) $(CXX_INCLUDES_demo-render) \
         -I$(TOOLKIT_SRC_DIR)/tests -I$(TOOLKIT_SRC_DIR)/tests/api \
-        -I$(SERVICE_KIT_SRC_DIR)
-    CXX_ALSO_app-framework-api = $(CXX_ALSO_RENDER)
+        -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) \
+        -DSOLIBRE_BUILT_IN_USER='"$(BUILT_IN_USER)"'
+    CXX_ALSO_app-framework-api =$(CXX_ALSO_RENDER) \
+        $(SERVICE_KIT_SRC_DIR)/kit/edition.cc
     CXX_LIBS_app-framework-api = $(CXX_LIBS_demo-render)
     CXX_DEPS_app-framework-api = $(CXX_DEPS_demo-render)
     # Files' views and its run, over the same.
@@ -4975,12 +4979,15 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     APP_FRAMEWORK_SOURCES  := $(wildcard $(APP_FRAMEWORK_SRC_DIR)/core/*.cc \
         $(APP_FRAMEWORK_SRC_DIR)/sys/*.cc $(APP_FRAMEWORK_SRC_DIR)/api/*.cc)
     APP_FRAMEWORK_OBJECTS  := $(patsubst $(APP_FRAMEWORK_SRC_DIR)/%.cc,$(APP_FRAMEWORK_WORK)/%.key,\
-        $(APP_FRAMEWORK_SOURCES)) $(APP_FRAMEWORK_WORK)/scene/text_check.key
+        $(APP_FRAMEWORK_SOURCES)) $(APP_FRAMEWORK_WORK)/scene/text_check.key \
+        $(APP_FRAMEWORK_WORK)/kit/edition.key \
+        $(patsubst $(KDL_SRC_DIR)/%.cc,$(APP_FRAMEWORK_WORK)/kdl/%.key,$(KDL_SOURCES))
     APP_FRAMEWORK_CXXFLAGS := -fPIC -fvisibility=hidden \
         -I$(APP_FRAMEWORK_SRC_DIR) $(APP_FRAMEWORK_INCLUDES) \
         -I$(TOOLKIT_SRC_DIR)/include $(MEMORY_INCLUDES) $(UNDO_INCLUDES) \
         $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) \
-        -I$(DISPLAY_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR)
+        -I$(DISPLAY_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) \
+        -I$(OBJ)/include -DSOLIBRE_BUILT_IN_USER='"$(BUILT_IN_USER)"'
     APP_FRAMEWORK_FLAGS_FILE := $(OBJ)/app-framework-flags
     APP_FRAMEWORK_LINK_LIBS ?= -nostdlib++ -lc++
 
@@ -4994,10 +5001,16 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     $(APP_FRAMEWORK_WORK)/scene/%.key: $(DISPLAY_SRC_DIR)/scene/%.cc $(APP_FRAMEWORK_OBJECT_DEPS)
 	$(unit_compile) $(CXX_TARGET) $(APP_FRAMEWORK_CXXFLAGS) -c -o $(@:.key=.o) $<
 
+    $(APP_FRAMEWORK_WORK)/kit/%.key: $(SERVICE_KIT_SRC_DIR)/kit/%.cc $(APP_FRAMEWORK_OBJECT_DEPS)
+	$(unit_compile) $(CXX_TARGET) $(APP_FRAMEWORK_CXXFLAGS) -c -o $(@:.key=.o) $<
+
+    $(APP_FRAMEWORK_WORK)/kdl/%.key: $(KDL_SRC_DIR)/%.cc $(APP_FRAMEWORK_OBJECT_DEPS)
+	$(unit_compile) $(CXX_TARGET) $(APP_FRAMEWORK_CXXFLAGS) -c -o $(@:.key=.o) $<
+
     $(APP_FRAMEWORK_WORK)/%.key: $(APP_FRAMEWORK_SRC_DIR)/%.cc $(APP_FRAMEWORK_OBJECT_DEPS)
 	$(unit_compile) $(CXX_TARGET) $(APP_FRAMEWORK_CXXFLAGS) -c -o $(@:.key=.o) $<
 
-    -include $(wildcard $(APP_FRAMEWORK_WORK)/*/*.d)
+    -include $(wildcard $(APP_FRAMEWORK_WORK)/*/*.d $(APP_FRAMEWORK_WORK)/kdl/*/*.d)
 
     $(DIGESTS)/app-framework: $(call stamped,app-framework)
 	$(NO_COMMAND)
@@ -5046,7 +5059,10 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     APP_FRAMEWORK_NATIVE_LIB    := $(APP_FRAMEWORK_NATIVE_PREFIX)/lib/libappframework.a
     APP_FRAMEWORK_NATIVE_LIBS    = $(APP_FRAMEWORK_NATIVE_LIB) $(CXX_SANITIZE)
     APP_FRAMEWORK_NATIVE_STAMP  := $(call stamped,app-framework-native)
-    APP_FRAMEWORK_NATIVE_INPUTS  = $(APP_FRAMEWORK_SOURCES) \
+    APP_FRAMEWORK_NATIVE_SOURCES = $(APP_FRAMEWORK_SOURCES) $(KDL_SOURCES) \
+        $(SERVICE_KIT_SRC_DIR)/kit/edition.cc
+    APP_FRAMEWORK_NATIVE_INPUTS  = $(APP_FRAMEWORK_NATIVE_SOURCES) \
+        $(KDL_SRC_DIR)/kdl.h \
         $(wildcard $(APP_FRAMEWORK_SRC_DIR)/include/solibre/app-framework/*.h \
         $(APP_FRAMEWORK_SRC_DIR)/core/*.h $(APP_FRAMEWORK_SRC_DIR)/sys/*.h \
         $(APP_FRAMEWORK_SRC_DIR)/api/*.h \
@@ -5059,7 +5075,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
         $(SERVICE_KIT_SRC_DIR)/kit/*.h)
 
     define APP_FRAMEWORK_NATIVE_SCRIPT
-cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=; for f in "$$@"; do o="$$STORE_BUILD/$$(echo "$$f" | tr / _).o"; "$$cxx" --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg $(CXX_LANGUAGE) $(CXX_WARNINGS) $(CXX_TEST_DEBUG) $(CXX_SANITIZE) -I$(APP_FRAMEWORK_SRC_DIR) $(APP_FRAMEWORK_INCLUDES) -I$(TOOLKIT_SRC_DIR)/include $(MEMORY_INCLUDES) $(UNDO_INCLUDES) $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) -I$(DISPLAY_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -c -o "$$o" "$$f" || exit 1; objs="$$objs $$o"; done; ar rcsD "$$DESTDIR$$STORE_PREFIX/lib/libappframework.a" $$objs
+cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=; for f in "$$@"; do o="$$STORE_BUILD/$$(echo "$$f" | tr / _).o"; "$$cxx" --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg $(CXX_LANGUAGE) $(CXX_WARNINGS) $(CXX_TEST_DEBUG) $(CXX_SANITIZE) -I$(APP_FRAMEWORK_SRC_DIR) $(APP_FRAMEWORK_INCLUDES) -I$(TOOLKIT_SRC_DIR)/include $(MEMORY_INCLUDES) $(UNDO_INCLUDES) $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES) -I$(DISPLAY_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) -I$(OBJ)/include -DSOLIBRE_BUILT_IN_USER=\"$(BUILT_IN_USER)\" -c -o "$$o" "$$f" || exit 1; objs="$$objs $$o"; done; ar rcsD "$$DESTDIR$$STORE_PREFIX/lib/libappframework.a" $$objs
     endef
 
     $(call stamped,app-framework-native): $(APP_FRAMEWORK_NATIVE_INPUTS) \
@@ -5069,7 +5085,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
 		$(foreach f,$(APP_FRAMEWORK_NATIVE_INPUTS),--input $(f)) \
 		--input $(SETTINGS)/native-cxx.cfg --after $(call stamped,libcxx-native) \
 		--tool $(TEST_CXX) --tool ar -- sh -c '$(APP_FRAMEWORK_NATIVE_SCRIPT)' sh \
-		$(TEST_CXX) $(APP_FRAMEWORK_SOURCES)
+		$(TEST_CXX) $(APP_FRAMEWORK_NATIVE_SOURCES)
 
     .PHONY: _app-framework-native
     _app-framework-native: $(APP_FRAMEWORK_NATIVE_STAMP)
