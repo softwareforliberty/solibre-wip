@@ -113,6 +113,8 @@ source "${BASH_SOURCE[0]%/*}/3-lint/c-cxx-flawfinder.bash"
 source "${BASH_SOURCE[0]%/*}/3-lint/complexity-lizard.bash"
 # shellcheck source=scripts/on-commit/3-lint/cxx-clang-tidy.bash
 source "${BASH_SOURCE[0]%/*}/3-lint/cxx-clang-tidy.bash"
+# shellcheck source=scripts/on-commit/3-lint/cxx-clang-tidy-late.bash
+source "${BASH_SOURCE[0]%/*}/3-lint/cxx-clang-tidy-late.bash"
 # shellcheck source=scripts/on-commit/3-lint/dockerfile-hadolint.bash
 source "${BASH_SOURCE[0]%/*}/3-lint/dockerfile-hadolint.bash"
 # shellcheck source=scripts/on-commit/3-lint/dockerfile-trivy.bash
@@ -952,6 +954,7 @@ run_fast_checks() {
   check_cxx_format "${cxx_files[@]}"
   check_cxx_risky_functions "${cxx_files[@]}"
   check_api_docs "${docs_files[@]}"
+  check_late_lint
   check_yaml_lint "${yaml_files[@]}"
   check_opengrep
   check_python_format "${py_files[@]}"

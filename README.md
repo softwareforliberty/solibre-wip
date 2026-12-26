@@ -151,9 +151,14 @@ their own, so a run never meets the gate's.
 `scripts/on-file-write/check-one-file.bash <path>...` formats and lints the files you name in under
 a second, as a step in the checkout's instance: the formatters rewrite each file, and
 the linters report what they find, with the gate's tools and configs. The
-vibes hook runs it on each file an agent writes. What needs the whole
-project, such as compiling, clang-tidy, cppcheck, mypy, the boundary rules
-and the tests, is left to `scripts/on-commit/gate.bash`.
+vibes hook runs it on each file an agent writes. It runs clang-tidy on a
+C++ source written, and on a header through one source that includes it,
+for up to 50 s. A longer lint goes on in the background, and `--only quick`
+reports what it found (the gate's `late c++ lint`) while the file is as it
+was linted; the next file check shows it once too. What needs the whole
+project, such as compiling, cppcheck, mypy, the boundary rules, the tests
+and the clang-tidy of every source a header reaches, is left to
+`scripts/on-commit/gate.bash`.
 
 `scripts/by-hand/run-clang-tidy-on-files.sh [<file.cc|file.h>...]` runs clang-tidy on C++
 files as the gate's `c++ lint` does: with each source's program's flags,

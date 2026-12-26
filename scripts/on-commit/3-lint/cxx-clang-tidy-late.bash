@@ -1,0 +1,96 @@
+# shellcheck shell=bash
+#
+# Task: reports the findings of a write's clang-tidy that ran past its time
+#
+# scripts/on-file-write/check-one-file.bash gives a write's clang-tidy
+# TIDY_ON_WRITE_SECONDS. A lint that runs longer, as a header's through a
+# large source does, goes on in the background
+# (scripts/on-file-write/lint-in-background.bash) and keeps its findings in a
+# record under LATE_LINT_DIR, with each written file's hash. Before, they
+# were lost, and the gate found them minutes into c++ lint (W103: two
+# refusals in a day). This check prints a record's findings while every file
+# it names is as it was linted, and drops a record once one has changed. It
+# waits for a lint still running, as the gate would run the same lint.
+#
+# When:    on every commit, and in --all, --static and --only quick runs.
+# How:     sourced by scripts/on-commit/gate.bash, which runs it.
+# Used by: scripts/on-commit/gate.bash, scripts/on-file-write/check-one-file.bash.
+#
+# Guides: languages/BASH
+# Gate check: late c++ lint
+
+# The folder of the records of lints that ran past their time, from the
+# checkout's root: one folder each, holding `files` (each written file's
+# SHA-256 and path, as shasum prints them), `pid`, and once the lint ends,
+# `findings` and then `status`.
+readonly LATE_LINT_DIR='build/late-lint'
+
+# The most seconds the check waits in all for lints still running: the
+# longest write-time lint measured took about 170 s (frame.h's includers,
+# W103).
+readonly LATE_LINT_WAIT_SECONDS="${LATE_LINT_WAIT_SECONDS:-300}"
+
+# Succeeds when a record's lint has ended, waiting for it until the deadline
+# while its process lives. A record whose process is gone with no status was
+# stopped: it is removed.
+# Arguments:
+#   The record's folder, then the deadline in SECONDS.
+late_lint_ended() {
+  local record="$1" deadline="$2" pid
+  pid="$(cat -- "${record}/pid" 2>/dev/null)" || pid=''
+  while [[ ! -e "${record}/status" ]]; do
+    if [[ -z "${pid}" ]] || ! kill -0 "${pid}" 2>/dev/null; then
+      [[ -e "${record}/status" ]] || rm -rf -- "${record:?}"
+      return 1
+    fi
+    ((SECONDS < deadline)) || return 1
+    sleep 1
+  done
+}
+
+# Prints each ended record's findings while its files are as they were
+# linted, and fails when there were any. It removes a record whose files
+# changed or whose lint was clean. With "once", it skips and then marks the
+# records it already printed, as a write's check does.
+# Arguments:
+#   The seconds to wait for lints still running, then optionally "once".
+late_lint_report() {
+  local wait_seconds="$1" once="${2:-}" record status=0
+  local deadline=$((SECONDS + wait_seconds))
+  for record in "${LATE_LINT_DIR}"/*/; do
+    record="${record%/}"
+    [[ -d "${record}" ]] || continue
+    # A lint of a file written again since is out of date: never waited for.
+    if ! shasum -a 256 --status -c -- "${record}/files" 2>/dev/null; then
+      rm -rf -- "${record:?}"
+      continue
+    fi
+    if ! late_lint_ended "${record}" "${deadline}"; then
+      [[ ! -d "${record}" ]] \
+        || printf 'still linting %s: the gate lints it\n' \
+          "$(cut -d ' ' -f 3- -- "${record}/files" | paste -sd ' ' -)"
+      continue
+    fi
+    if [[ ! -s "${record}/findings" ]]; then
+      rm -rf -- "${record:?}"
+      continue
+    fi
+    [[ -z "${once}" || ! -e "${record}/reported" ]] || continue
+    printf 'clang-tidy of an earlier write, which ran past %s s:\n' \
+      "${TIDY_ON_WRITE_SECONDS:-50}"
+    cat -- "${record}/findings"
+    [[ -z "${once}" ]] || : >"${record}/reported"
+    status=1
+  done
+  return "${status}"
+}
+
+# Reports the findings of every write's lint that ran past its time.
+late_lint() {
+  late_lint_report "${LATE_LINT_WAIT_SECONDS}"
+}
+
+# Checks the late lints' findings, on the host, beside the other checks.
+check_late_lint() {
+  host_check 'late c++ lint' late_lint
+}

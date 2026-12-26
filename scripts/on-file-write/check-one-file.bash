@@ -151,27 +151,18 @@ findings_in() {
   done
 }
 
-# Stops a process and every process it started.
-# Arguments:
-#   The process's id.
-stop_tree() {
-  local child
-  for child in $(pgrep -P "$1"); do
-    stop_tree "${child}"
-  done
-  kill "$1" 2>/dev/null || true
-}
-
 # Lints the C++ files written as c++ lint does (W95), so a finding shows when
 # the file is written rather than minutes into the gate: a source itself, and
 # a header through one source whose last build read it, a source outside the
 # render tests first, as those take the most time and memory (W93). It prints
 # only the findings in the files given. A source c++ lint doesn't lint
-# natively, and a header no build has read yet, are left to the gate, as is a
-# lint over TIDY_ON_WRITE_SECONDS: its clang-tidy runs on in the instance, and
-# remembers a clean result for the next write.
+# natively, and a header no build has read yet, are left to the gate. The
+# lint runs apart (lint-in-background.bash) with a record in LATE_LINT_DIR:
+# one over TIDY_ON_WRITE_SECONDS goes on after this returns, and the gate's
+# `late c++ lint` check, which --only quick runs, reports its findings
+# (W103).
 # Globals:
-#   CLEANUP_DIR
+#   LATE_LINT_DIR
 # Arguments:
 #   The C++ sources and headers written, as paths from the checkout's root.
 cxx_lint_written() {
@@ -191,32 +182,36 @@ cxx_lint_written() {
   done
   mapfile -t lint < <(cxx_host_only "${sources[@]}")
   ((${#lint[@]} > 0)) || return 0
-  local output pid deadline=$((SECONDS + TIDY_ON_WRITE_SECONDS)) status=0
-  output="$(mktemp "${CLEANUP_DIR}/tidy-written.XXXXXX")" || return 1
-  cxx_lint_files "${lint[@]}" >"${output}" 2>&1 &
-  pid=$!
-  while kill -0 "${pid}" 2>/dev/null && ((SECONDS < deadline)); do
+  local record deadline=$((SECONDS + TIDY_ON_WRITE_SECONDS))
+  mkdir -p -- "${LATE_LINT_DIR}" || return 1
+  record="$(mktemp -d "${LATE_LINT_DIR}/lint.XXXXXX")" || return 1
+  printf '%s\n' "${lint[@]}" >"${record}/sources"
+  shasum -a 256 -- "$@" >"${record}/files" || return 1
+  # Apart from this check's files and output, so it outlives the check; and
+  # in a run of its own, as this check's close ends every step of its run.
+  env -u SOLIBRE_RUN nohup \
+    "$(dirname -- "${BASH_SOURCE[0]}")/lint-in-background.bash" \
+    "${record}" </dev/null >/dev/null 2>&1 &
+  printf '%s\n' "$!" >"${record}/pid"
+  while [[ ! -e "${record}/status" ]] && kill -0 "$!" 2>/dev/null \
+    && ((SECONDS < deadline)); do
     sleep 0.5
   done
-  if kill -0 "${pid}" 2>/dev/null; then
-    stop_tree "${pid}"
-    wait "${pid}" 2>/dev/null || true
-    dev_obj rm -rf -- "build/obj/.tidy-slots.$$" || true
+  if [[ ! -e "${record}/status" ]] && kill -0 "$!" 2>/dev/null; then
     # quiet_check keeps a passing check's output to itself, so main notes it.
     : >"${CLEANUP_DIR}/tidy-written.left"
     return 0
   fi
-  wait "${pid}" || status=$?
-  ((status != 0)) || return 0
-  local findings
-  findings="$(findings_in "$@" <"${output}")"
-  if [[ -z "${findings}" ]]; then
-    # Findings only in other files are the gate's to report; a failure with
-    # no finding at all is shown, as nothing else says why it failed.
-    ! grep -qE ': (warning|error): ' "${output}" || return 0
-    cat -- "${output}"
+  if [[ ! -e "${record}/status" ]]; then
+    printf 'the lint stopped before it ended: see %s\n' "${record}"
     return 1
   fi
+  # Empty after a clean lint, and when the findings are only in other
+  # files, which are the gate's to report.
+  local findings
+  findings="$(cat -- "${record}/findings")" || return 1
+  rm -rf -- "${record:?}"
+  [[ -n "${findings}" ]] || return 0
   printf '%s\n' "${findings}"
   return 1
 }
@@ -307,7 +302,9 @@ main() {
     || quiet_check 'c++ lint' cxx_lint_written "${cxx_files[@]}"
   [[ ! -e "${CLEANUP_DIR}/tidy-written.left" ]] \
     || script_log_note "c++ lint: over ${TIDY_ON_WRITE_SECONDS} s," \
-      'left to the gate'
+      'going on; --only quick reports it'
+  # What an earlier write's lint found after its check returned, once.
+  quiet_check 'late c++ lint' late_lint_report 0 once
   quiet_check 'yaml lint' on_files yamllint --strict -- "${yaml_files[@]}"
   quiet_check 'python format' on_files "${VENV}/ruff" format --no-cache \
     --quiet -- "${py_files[@]}"
