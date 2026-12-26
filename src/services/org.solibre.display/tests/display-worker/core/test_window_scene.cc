@@ -668,6 +668,14 @@ void ScrollBy(Rig &rig, ScrollSourceKind source, int dy, bool stop = false,
   rig.Scene().OnScroll({1, source, 0, dy, stop}, now);
 }
 
+// The pointer moves to (x, y), one wheel notch turns, and 200 ms pass.
+void WheelOverAt(Rig &rig, int x, int y) {
+  Pointer(rig, solibre::display::protocol::worker::PointerKind::kMotion, x, y);
+  (void)rig.Frame();
+  ScrollBy(rig, ScrollSourceKind::kWheel, 120);
+  (void)rig.Frame(kNow + 200 * kMs);
+}
+
 // A list of 1,000 rows, the first ten held, and the pointer over it, shown.
 void ScrollableList(Rig &rig) {
   using Kind = solibre::display::protocol::worker::PointerKind;
@@ -1590,6 +1598,34 @@ void TestARegionInADisabledBoxTakesNoPress() {
   Expect(rig.Scene().TakeEvents().empty());
 }
 
+// Covers: toolkit-polish R2: a list in a disabled box still scrolls by the
+// wheel, as one disabled itself does.
+void TestAListInADisabledBoxStillScrollsByTheWheel() {
+  Rig rig;
+  AddBoxNode(rig, 4, 0, 0, 0, 100, 80);
+  AddScrollNode(rig, 1, 4, 0, 0, 100, 60);
+  AddBoxNode(rig, 2, 1, 0, 0, 100, 300);
+  SetBoxEnabled(rig, 4, false);
+  (void)rig.Frame();
+  WheelOverAt(rig, 50, 30);
+  Expect(Resolved(rig, 2).box.y < 0);
+}
+
+// Covers: toolkit-polish R2: a button in a disabled box still shows its
+// tooltip, as one disabled itself does.
+void TestAButtonInADisabledBoxStillShowsItsTooltip() {
+  Rig rig;
+  AddBoxNode(rig, 4, 0, 0, 0, 100, 80);
+  Expect(rig.Trees().Apply(Added(1, app::NodeKind::kButton, 4)).has_value());
+  Expect(
+      rig.Trees().Apply(Placed<app::SetButton>(1, 10, 10, 30, 20)).has_value());
+  Expect(rig.Trees().Apply(app::SetTooltip{1, 1, "Save", -1}).has_value());
+  SetBoxEnabled(rig, 4, false);
+  (void)rig.Frame();
+  RestAt(rig, 15, 15);
+  Expect(rig.Scene().Shown().tooltip.has_value());
+}
+
 // Covers: toolkit-parts R70
 void TestAHiddenBoxAndItsContentAreNotShown() {
   Rig rig;
@@ -2307,8 +2343,11 @@ using KeyMessage = solibre::display::protocol::worker::Key;
 
 // An area 5 at (10, 10) of 60 by 40, which holds six letters a line at 10
 // pixels each and shows two and a half lines of 16.
-void AddArea(Rig &rig, bool enabled = true, const std::string &padding = "") {
-  Expect(rig.Trees().Apply(Added(5, app::NodeKind::kTextArea)).has_value());
+void AddArea(Rig &rig, bool enabled = true, const std::string &padding = "",
+             std::uint32_t parent = 0) {
+  Expect(rig.Trees()
+             .Apply(Added(5, app::NodeKind::kTextArea, parent))
+             .has_value());
   auto area = Placed<app::SetTextArea>(5, 10, 10, 60, 40);
   area.font = "font.body";
   area.colour = "text.body";
@@ -2541,6 +2580,20 @@ void TestATallTextScrollsByTheWheelEvenWhenTheAreaIsDisabled() {
   }
 }
 
+// Covers: toolkit-polish R2: a text area in a disabled box still scrolls by
+// the wheel.
+void TestATextAreaInADisabledBoxStillScrollsByTheWheel() {
+  Rig rig;
+  AddBoxNode(rig, 4, 0, 0, 0, 100, 80);
+  AddArea(rig, true, "", 4);
+  SetAreaTextOf(rig, "1\n2\n3\n4\n5\n6\n7\n8\n9\n10");
+  SetBoxEnabled(rig, 4, false);
+  (void)rig.Frame();
+  const double before = Resolved(rig, 5).area_lines.at(0).origin.y;
+  WheelOverAt(rig, 30, 30);
+  Expect(Resolved(rig, 5).area_lines.at(0).origin.y < before);
+}
+
 // Covers: text-editor R45: as paragraphs are laid and an estimate is replaced
 // by a measured height, the shown text moves only when the area scrolls.
 void TestTheShownTextMovesOnlyWhenTheAreaScrolls() {
@@ -2766,6 +2819,9 @@ int main() {
   TestAFocusedFieldInABoxDisabledLaterLosesTheFocusAndTellsTheApp();
   TestAFieldInADisabledBoxTakesNeitherTheFirstFocusNorTab();
   TestARegionInADisabledBoxTakesNoPress();
+  TestAListInADisabledBoxStillScrollsByTheWheel();
+  TestATextAreaInADisabledBoxStillScrollsByTheWheel();
+  TestAButtonInADisabledBoxStillShowsItsTooltip();
   TestAControlWithItsRingOffStillTakesTheFocusByTab();
   TestAFieldWithItsRingOffStillTakesTheFocusByClick();
   TestAHiddenBoxAndItsContentAreNotShown();
