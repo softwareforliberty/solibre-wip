@@ -631,6 +631,44 @@ void TestTheTextOfAChoiceInADisabledGroupIsDisabled() {
   Expect(Node(frame, 3).colour == Light(ColourRole::kTextBodyDisabled));
 }
 
+// A Switch-shaped row, a track and its text, in a row that is `own` enabled,
+// inside an outer box that is `outer` enabled: the text's color.
+Colour SwitchTextColour(bool own, bool outer) {
+  Scene scene;
+  scene.Box(1, 0, 0, 0, 200, 100, "", 255, false, outer);
+  scene.Box(2, 1, 0, 0, 150, 20, "", 255, false, own);
+  scene.Box(3, 2, 0, 0, 30, 20, "field.fill");
+  scene.Text(4, 2, 40, 0, 30, 10, "Wi-Fi");
+  auto text = Placed<app::SetText>(4, 40, 0, 30, 10);
+  text.text = "Wi-Fi";
+  text.colour = "text.body";
+  Expect(scene.Trees().Apply(text).has_value());
+  return Node(scene.Resolved(), 4).colour;
+}
+
+// Covers: toolkit-polish R8: a Switch's text draws in the shared disabled color
+// when the Switch is disabled itself or through a box, and as before else.
+void TestASwitchsTextDimsWhenItIsDisabled() {
+  Expect(SwitchTextColour(false, true) == Light(ColourRole::kTextBodyDisabled));
+  Expect(SwitchTextColour(true, false) == Light(ColourRole::kTextBodyDisabled));
+  Expect(SwitchTextColour(true, true) == Light(ColourRole::kTextBody));
+}
+
+// The fill of a box of `field.fill`, enabled or not.
+Colour BoxFill(bool enabled) {
+  Scene scene;
+  scene.Box(1, 0, 0, 0, 100, 100, "", 255, false, enabled);
+  scene.Box(2, 1, 0, 0, 50, 50, "field.fill");
+  return Node(scene.Resolved(), 2).fill;
+}
+
+// Covers: toolkit-polish R10: a box's fill draws unchanged when it is disabled
+// through an ancestor.
+void TestABoxsFillDrawsUnchangedWhenDisabled() {
+  Expect(BoxFill(false) == BoxFill(true));
+  Expect(BoxFill(true) == Light(ColourRole::kFieldFill));
+}
+
 // Covers: toolkit-polish R7: a text enabled in its window draws as before.
 void TestAnEnabledTextNeverDims() {
   Expect(TextColourIn("text.secondary", true) ==
@@ -1799,6 +1837,8 @@ int main() {
   TestANodeIsEnabledInTheWindowWhenItAndEveryNodeAboveItAre();
   TestAControlInADisabledContainerDrawsItsDisabledLook();
   TestADisabledTextDrawsInTheSharedDisabledColour();
+  TestASwitchsTextDimsWhenItIsDisabled();
+  TestABoxsFillDrawsUnchangedWhenDisabled();
   TestALinkedTextNamesItsControlWhileBothAreEnabled();
   TestALinkedTextIsDisabledWithItsControl();
   TestALinkedTextInADisabledBoxIsDisabled();
