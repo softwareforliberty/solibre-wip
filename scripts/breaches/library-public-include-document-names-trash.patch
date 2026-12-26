@@ -1,0 +1,14 @@
+Rule: the document's entry header names the file watcher and ports.h of the file libraries, no other header
+Fails with: ==> the libraries entry points are self-contained failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/libraries/org.solibre.app-framework/include/solibre/app-framework/document.h b/src/libraries/org.solibre.app-framework/include/solibre/app-framework/document.h
+--- a/src/libraries/org.solibre.app-framework/include/solibre/app-framework/document.h
++++ b/src/libraries/org.solibre.app-framework/include/solibre/app-framework/document.h
+@@ -12,6 +12,7 @@
+ #include <solibre/app-framework/document_files.h>
+ #include <solibre/app-framework/export.h>
+ #include <solibre/app-framework/file_chooser.h>
++#include <solibre/file-operations/trash.h>
+ #include <solibre/memory/memory.h>
+ #include <solibre/toolkit/application.h>
+ #include <solibre/toolkit/error.h>

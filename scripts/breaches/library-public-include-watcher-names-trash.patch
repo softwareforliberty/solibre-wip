@@ -1,0 +1,14 @@
+Rule: the file watcher's entry header names standard headers and ports.h alone
+Fails with: ==> the libraries entry points are self-contained failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/libraries/org.solibre.file-operations/include/solibre/file-operations/watcher.h b/src/libraries/org.solibre.file-operations/include/solibre/file-operations/watcher.h
+--- a/src/libraries/org.solibre.file-operations/include/solibre/file-operations/watcher.h
++++ b/src/libraries/org.solibre.file-operations/include/solibre/file-operations/watcher.h
+@@ -13,6 +13,7 @@
+
+ // `Identity`, the device and inode a caller read, to check a watch against.
+ #include <solibre/file-operations/ports.h>
++#include <solibre/file-operations/trash.h>
+
+ namespace solibre::fileoperations {
+

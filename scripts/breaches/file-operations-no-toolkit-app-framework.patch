@@ -1,0 +1,15 @@
+Rule: the file-operations library names no app framework header
+Fails with: ==> the file-operations library names no toolkit header failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/libraries/org.solibre.file-operations/sys/system_watcher.cc b/src/libraries/org.solibre.file-operations/sys/system_watcher.cc
+index 7bdd8ea7..c93bb39a 100644
+--- a/src/libraries/org.solibre.file-operations/sys/system_watcher.cc
++++ b/src/libraries/org.solibre.file-operations/sys/system_watcher.cc
+@@ -2,6 +2,7 @@
+ // file (file-tracking R1 to R7, research/inotify-o-path.md). A watch is on the
+ // file's inode, so a rename, or a folder above it renamed, leaves it watched,
+ // and its path is read from the descriptor's link in /proc.
++#include <solibre/app-framework/document_files.h>
+ #include <solibre/file-operations/watcher.h>
+
+ // jscpd:ignore-start (each file names the headers it uses, as the include

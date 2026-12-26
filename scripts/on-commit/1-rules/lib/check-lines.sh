@@ -656,11 +656,13 @@ rule_regex() {
     pinned-places-chooser-include)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"]'
       ;;
-    # The file-operations library names no toolkit header (file-libraries R2,
-    # R23): an include of one, by its public name or by a path into its folder.
+    # The file-operations library names no toolkit or app framework header
+    # (file-libraries R2, R23, file-tracking R1): an include of one, by its
+    # public name or by a path into its folder.
     file-operations-no-toolkit)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"][^>"]*'
-      printf '(solibre/toolkit/|org\\.solibre\\.toolkit/)'
+      printf '(solibre/toolkit/|org\\.solibre\\.toolkit/'
+      printf '|solibre/app-framework/|org\\.solibre\\.app-framework/)'
       ;;
     # The file-chooser library names no config or pinned-places header
     # (R4, R23): config.h, config_watch.h, pinned_places.h, or a path into
@@ -1552,14 +1554,32 @@ library_public_allowed() {
       printf 'include[[:space:]]+(%s|<solibre/undo/[a-z_]+\\.h>' "${std}"
       printf '|<solibre/memory/memory\\.h>)'
       ;;
+    # The recent store's header names standard headers, its own folder and
+    # application.h alone (file-tracking R26).
+    */include/solibre/app-framework/recent_store.h)
+      printf 'include[[:space:]]+(%s|<solibre/app-framework/[a-z_]+\\.h>' "${std}"
+      printf '|<solibre/toolkit/application\\.h>)'
+      ;;
     # The app framework's name its own, the toolkit's, undo's and memory's,
     # and of the file libraries the pin store's and the folder source's
     # headers alone (app-framework R10, R21).
     */include/solibre/app-framework/*)
       printf 'include[[:space:]]+(%s|<solibre/app-framework/[a-z_]+\\.h>' "${std}"
+      # Only the document's header names the file watcher (file-tracking R8).
+      case "$1" in
+        */include/solibre/app-framework/document.h)
+          printf '|<solibre/file-operations/watcher\\.h>'
+          ;;
+        *) ;;
+      esac
       printf '|<solibre/toolkit/[^>]*>|<solibre/undo/[a-z_]+\\.h>'
       printf '|<solibre/memory/memory\\.h>|<solibre/file-chooser/pins_port\\.h>'
       printf '|<solibre/file-operations/ports\\.h>)'
+      ;;
+    # The watcher's header names standard headers and ports.h alone
+    # (file-tracking R1).
+    */include/solibre/file-operations/watcher.h)
+      printf 'include[[:space:]]+(%s|<solibre/file-operations/ports\\.h>)' "${std}"
       ;;
     */include/solibre/file-operations/*)
       printf 'include[[:space:]]+(%s|%s)' "${std}" "${operations}"
