@@ -44,6 +44,7 @@ using toolkit::Row;
 
 constexpr int kSwatchPadding = 8;
 constexpr int kSwatchRadius = 4;
+constexpr int kCornerRadius = 12;
 constexpr int kSeparatorHeight = 24;
 constexpr int kAlignHeight = 56;
 constexpr toolkit::Size kCardSize{320, 160};
@@ -107,6 +108,38 @@ Result<void> AddColumn(Column &section) {
 // at its own width, so the text is short enough for the least window.
 Result<void> AddBox(Column &section) {
   return AddSwatches(section, {"Fill, border, radius, padding"});
+}
+
+// One swatch of the Corners and edges section: the Box section's, with radius
+// 12 and the corners and edges chosen (R54).
+Result<void> AddCornerSwatch(Container &line, const std::string &text,
+                             const toolkit::Corners &corners,
+                             const toolkit::Edges &edges) {
+  const auto swatch = AddSwatch(line, text);
+  if (!swatch) {
+    return std::unexpected(swatch.error());
+  }
+  return All({swatch->get().SetRadius(Metric::Units(kCornerRadius)),
+              swatch->get().SetCorners(corners),
+              swatch->get().SetBorderEdges(edges)});
+}
+
+// The Corners and edges section: swatches whose corners and border edges are
+// each chosen alone.
+Result<void> AddCorners(Column &section) {
+  const auto line = AddLine(section);
+  if (!line) {
+    return std::unexpected(line.error());
+  }
+  const toolkit::Edges all_edges;
+  const toolkit::Corners top_corners{true, true, false, false};
+  const toolkit::Corners top_right{false, true, false, false};
+  const toolkit::Edges top_and_right{true, true, false, false};
+  return All(
+      {AddCornerSwatch(line->get(), "Top corners", top_corners, all_edges),
+       AddCornerSwatch(line->get(), "One corner", top_right, all_edges),
+       AddCornerSwatch(line->get(), "Top and right", top_right,
+                       top_and_right)});
 }
 
 // The Separator section: a vertical rule between two labels.
@@ -223,7 +256,8 @@ Result<BuiltPage> BuildLayoutPage(const PageSpec &spec, PageHost &host) {
   return BuildSections(spec, [&host](PageBuilder &page) {
     return All(
         {InSection(page, AddRow), InSection(page, AddColumn),
-         InSection(page, AddBox), InSection(page, AddSeparator),
+         InSection(page, AddBox), InSection(page, AddCorners),
+         InSection(page, AddSeparator),
          InSection(page,
                    [&host](Column &section) { return AddCard(host, section); }),
          InSection(page, AddGaps), InSection(page, AddAligns),

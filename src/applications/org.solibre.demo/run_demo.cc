@@ -9,6 +9,7 @@
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/error.h>
+#include <solibre/toolkit/menu.h>
 #include <solibre/toolkit/run.h>
 #include <solibre/toolkit/undo_items.h>
 
@@ -47,6 +48,17 @@ void AddDemoMenus(toolkit::Application &application) {
   // The menus are the app's own, then `Edit`, once for every window.
   if (auto edit = application.AddMenu("Edit")) {
     toolkit::Ignore(toolkit::AddUndoItems(application, edit->get()));
+  }
+  // The View menu shows the check mark and the gutter a plain item keeps
+  // (toolkit-polish R51).
+  if (auto view = application.AddMenu("View")) {
+    if (auto check = view->get().AddItem("Check Mark")) {
+      toolkit::MenuItem *const item = &check->get();
+      toolkit::Ignore(item->SetChecked(true));
+      item->OnPicked(
+          [item] { toolkit::Ignore(item->SetChecked(!item->IsChecked())); });
+    }
+    toolkit::Ignore(view->get().AddItem("Plain Item"));
   }
 }
 

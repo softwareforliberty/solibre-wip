@@ -4,6 +4,7 @@
 // header and icon, and its sections with the class names a search finds.
 #include "core/pages.h"
 
+#include <cstddef>
 #include <string>
 #include <vector>
 
@@ -75,7 +76,42 @@ void TestEachSectionIsAChildRowKeyedByTheClassesItShows() {
   Expect(pages.at(1).sections.at(3).keywords ==
          std::vector<std::string>{"RadioGroup"});
   // The sidebar section names the four parts the demo's window holds.
-  Expect(pages.at(5).sections.at(4).keywords.size() == 4);
+  Expect(pages.at(5).sections.at(5).keywords.size() == 4);
+}
+
+// The titles of the sections of the page at `place`.
+std::vector<std::string> SectionTitles(std::size_t place) {
+  std::vector<std::string> titles;
+  for (const auto &section : DemoPages().at(place).sections) {
+    titles.push_back(section.title);
+  }
+  return titles;
+}
+
+// Covers: toolkit-polish R54: the Layout page's `Corners and edges` section
+// follows Box, keyed by `Box`.
+void TestTheLayoutPageHasCornersAndEdgesAfterBox() {
+  const auto titles = SectionTitles(4);
+
+  Expect(titles.size() == 9 && titles.at(2) == "Box" &&
+         titles.at(3) == "Corners and edges" && titles.at(4) == "Separator");
+  Expect(DemoPages().at(4).sections.at(3).keywords ==
+         std::vector<std::string>{"Box"});
+}
+
+// Covers: toolkit-polish R40: the Window parts page's first section is two:
+// the short bar's, keyed by `Toolbar` and `StatusBar`, and the full-width
+// one, keyed by `StatusBar`.
+void TestTheWindowPartsPageHasTheShortAndFullWidthStatusBarSections() {
+  const auto titles = SectionTitles(5);
+
+  Expect(titles.size() == 6 && titles.at(0) == "Toolbar and short status bar" &&
+         titles.at(1) == "Full-width status bar (the default)" &&
+         titles.at(2) == "Breadcrumb bar");
+  const auto &sections = DemoPages().at(5).sections;
+  Expect(sections.at(0).keywords ==
+         std::vector<std::string>{"Toolbar", "StatusBar"});
+  Expect(sections.at(1).keywords == std::vector<std::string>{"StatusBar"});
 }
 
 // Covers: toolkit-polish R39: the Behavior page's sections end with `Linked
@@ -97,6 +133,8 @@ void TestTheBehaviorPageEndsWithTheLinkedLabelAndDisabledContainerSections() {
 }  // namespace
 
 int main() {
+  TestTheLayoutPageHasCornersAndEdgesAfterBox();
+  TestTheWindowPartsPageHasTheShortAndFullWidthStatusBarSections();
   TestTheBehaviorPageEndsWithTheLinkedLabelAndDisabledContainerSections();
   TestThePagesAreTheSpecsEightInOrder();
   TestTheHeadersGroupWidgetsStructureAndToolkit();

@@ -1,8 +1,11 @@
 #include "pages/window_parts_page.h"
 
+#include <chrono>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 // jscpd:ignore-start (the pages share the toolkit headers they all use)
@@ -13,8 +16,10 @@
 #include <solibre/toolkit/container.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/label.h>
+#include <solibre/toolkit/link.h>
 #include <solibre/toolkit/search_field.h>
 #include <solibre/toolkit/select.h>
+#include <solibre/toolkit/separator.h>
 #include <solibre/toolkit/sidebar_list.h>
 #include <solibre/toolkit/stack_sidebar.h>
 #include <solibre/toolkit/status_bar.h>
@@ -52,11 +57,15 @@ constexpr int kTabsHeight = 120;
 constexpr int kMostShown = 4;
 constexpr int kAutoFull = 520;
 constexpr int kAutoCompact = 720;
+// The short bar's sample always shows its bar, so it reads this while the
+// search is empty (R40).
+constexpr std::string_view kNoSearch = "No search";
 
 enum class ModeChoice : int { kAutomatic, kFull, kCompact, kHidden };
 
-// The Toolbar and status bar section: a framed column of a toolbar with a
-// button and a search field, room, and a status bar echoing the search.
+// The Toolbar and short status bar section: a framed column of a toolbar with
+// a button and a search field, room, and a short status bar echoing the
+// search (R40).
 Result<void> AddBars(PageHost &host, Column &section) {
   const auto frame = AddTo(section, std::make_unique<Column>());
   if (!frame) {
@@ -65,7 +74,8 @@ Result<void> AddBars(PageHost &host, Column &section) {
   const auto bar = AddTo(frame->get(), std::make_unique<toolkit::Toolbar>());
   const auto room = AddTo(frame->get(), std::make_unique<toolkit::Box>());
   const auto status =
-      AddTo(frame->get(), std::make_unique<toolkit::StatusBar>(host.App()));
+      AddTo(frame->get(), std::make_unique<toolkit::StatusBar>(
+                              host.App(), toolkit::StatusBarStyle::Short()));
   if (const auto failed = FirstError(bar, room, status)) {
     return std::unexpected(*failed);
   }
@@ -78,15 +88,73 @@ Result<void> AddBars(PageHost &host, Column &section) {
   toolkit::StatusBar *const echo = &status->get();
   search->get().OnEdited(
       [echo](const std::string &text) -> std::optional<std::string> {
-        [[maybe_unused]] const auto set =
-            echo->SetText(DemoState::Caption("Search", text));
+        toolkit::Ignore(
+            echo->SetText(text.empty() ? std::string(kNoSearch)
+                                       : DemoState::Caption("Search", text)));
         return std::nullopt;
       });
-  return All({frame->get().SetBorder("field.border", 1),
+  return All({echo->SetText(std::string(kNoSearch)),
+              frame->get().SetBorder("field.border", 1),
               frame->get().SetHeight(Length::Units(kFrameHeight)),
               bar->get().SetEdgeLine(true), action->get().SetShrink(0),
-              search->get().SetGrow(1), room->get().SetGrow(1),
-              status->get().SetEdgeLine(true)});
+              search->get().SetGrow(1), room->get().SetGrow(1)});
+}
+
+// A framed sample ending in a full-width bar of `size` (R40).
+Result<std::reference_wrapper<toolkit::StatusBar>> AddFullSample(
+    PageHost &host, toolkit::Container &line, toolkit::StatusBarSize size) {
+  const auto frame = AddTo(line, std::make_unique<Column>());
+  if (!frame) {
+    return std::unexpected(frame.error());
+  }
+  const auto room = AddTo(frame->get(), std::make_unique<toolkit::Box>());
+  const auto status = AddTo(
+      frame->get(), std::make_unique<toolkit::StatusBar>(
+                        host.App(), toolkit::StatusBarStyle::FullWidth(size)));
+  if (const auto failed = FirstError(room, status)) {
+    return std::unexpected(*failed);
+  }
+  if (const auto failed =
+          FirstError(frame->get().SetBorder("field.border", 1),
+                     frame->get().SetHeight(Length::Units(kFrameHeight)),
+                     frame->get().SetGrow(1), room->get().SetGrow(1))) {
+    return std::unexpected(*failed);
+  }
+  return status->get();
+}
+
+// The Full-width status bar section: a small bar of a label, a growing
+// centered label, a separator and a link, made with no style, and beside it a
+// large bar (R40).
+Result<void> AddFullBars(PageHost &host, Column &section) {
+  const auto line = AddLine(section);
+  if (!line) {
+    return std::unexpected(line.error());
+  }
+  const auto small =
+      AddFullSample(host, line->get(), toolkit::StatusBarSize::kSmall);
+  const auto large =
+      AddFullSample(host, line->get(), toolkit::StatusBarSize::kLarge);
+  if (const auto failed = FirstError(small, large)) {
+    return std::unexpected(*failed);
+  }
+  toolkit::StatusBar &bar = small->get();
+  const auto leading = bar.Add(std::make_unique<Label>("Leading"));
+  const auto centre = bar.Add(std::make_unique<Label>("Center"));
+  const auto divider = bar.Add(
+      std::make_unique<toolkit::Separator>(toolkit::Orientation::kVertical));
+  const auto show =
+      bar.Add(std::make_unique<toolkit::Link>("Show message", std::nullopt));
+  const auto only = large->get().Add(std::make_unique<Label>("Large"));
+  if (const auto failed = FirstError(leading, centre, divider, show, only)) {
+    return std::unexpected(*failed);
+  }
+  toolkit::StatusBar *const target = &bar;
+  show->get().OnClicked([target] {
+    toolkit::Ignore(target->ShowMessage("Saved", std::chrono::seconds{3}));
+  });
+  return All({centre->get().SetGrow(1),
+              centre->get().SetAlign(toolkit::TextAlign::kCentre)});
 }
 
 // The Breadcrumb bar section: five segments, the last four shown at most.
@@ -104,7 +172,9 @@ Result<void> AddBreadcrumbs(Column &section) {
 // The Menu bar section: where to look for it.
 Result<void> AddMenuBar(Column &section) {
   const auto text = AddParagraph(
-      section, "The app menu and Edit above are Menus of MenuItems.");
+      section,
+      "The app menu, Edit and View above are Menus of MenuItems. Pick View's "
+      "Check Mark to set or clear its mark.");
   if (!text) {
     return std::unexpected(text.error());
   }
@@ -198,6 +268,9 @@ Result<BuiltPage> BuildWindowPartsPage(const PageSpec &spec,
         {InSection(
              page,
              [&host](Column &section) { return AddBars(*host, section); }),
+         InSection(
+             page,
+             [&host](Column &section) { return AddFullBars(*host, section); }),
          InSection(page, AddBreadcrumbs), InSection(page, AddMenuBar),
          InSection(page, AddTabs), InSection(page, [&host](Column &section) {
            return AddSidebar(host, section);

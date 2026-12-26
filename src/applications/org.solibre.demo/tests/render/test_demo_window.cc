@@ -64,8 +64,10 @@ using std::chrono::seconds;
 
 // The window's id, and the places of the pages in the sidebar.
 constexpr std::uint32_t kWindow = 1;
+constexpr std::size_t kText = 0;
 constexpr std::size_t kControls = 1;
 constexpr std::size_t kIcons = 3;
+constexpr std::size_t kLayout = 4;
 constexpr std::size_t kWindowParts = 5;
 constexpr std::size_t kBehavior = 7;
 
@@ -197,11 +199,76 @@ void TestTheDemoHasOneEditMenuOfUndoAndRedo() {
   if (sets.empty()) {
     return;
   }
-  const auto &items = sets.back().items;
+  const auto edit = std::ranges::find_if(
+      sets, [](const auto &set) { return set.title == "Edit"; });
+  Expect(edit != sets.end());
+  if (edit == sets.end()) {
+    return;
+  }
+  const auto &items = edit->items;
   Expect(items.size() == 2);
   Expect(items.size() == 2 && items.at(0).title == "Undo");
   Expect(items.size() == 2 && items.at(1).title == "Redo");
-  Expect(sets.back().title == "Edit");
+}
+
+// The last `set-menu` of the menu titled `title`; the first message made, with
+// no items, when the demo sent none.
+app::SetMenu LastMenuTitled(const FakePlatform &platform,
+                            const std::string &title) {
+  app::SetMenu last;
+  for (const auto &set : SentOf<app::SetMenu>(platform)) {
+    if (set.title == title) {
+      last = set;
+    }
+  }
+  return last;
+}
+
+// Covers: toolkit-polish R51: the View menu follows Edit, holding a checkable
+// `Check Mark`, checked at first, then a plain `Plain Item`.
+void TestTheViewMenuFollowsEditWithACheckMarkAndAPlainItem() {
+  Demo demo;
+
+  Expect(demo.harness.Run() == 1);
+
+  const auto sets = SentOf<app::SetMenu>(demo.harness.Platform());
+  Expect(!sets.empty() && sets.back().title == "View");
+  const auto view = LastMenuTitled(demo.harness.Platform(), "View");
+  Expect(view.items.size() == 2);
+  if (view.items.size() != 2) {
+    return;
+  }
+  Expect(view.items.at(0).title == "Check Mark" && view.items.at(0).checkable &&
+         view.items.at(0).checked);
+  Expect(view.items.at(1).title == "Plain Item" && !view.items.at(1).checkable);
+  Expect(!LastMenuTitled(demo.harness.Platform(), "Edit").items.empty());
+}
+
+// Covers: toolkit-polish R51: picking `Check Mark` clears its mark, and
+// picking it again sets it; picking `Plain Item` changes nothing.
+void TestPickingTheCheckMarkFlipsItAndThePlainItemDoesNothing() {
+  Demo probe;
+  Expect(probe.harness.Run() == 1);
+  const auto view = LastMenuTitled(probe.harness.Platform(), "View");
+  Expect(view.items.size() == 2);
+  if (view.items.size() != 2) {
+    return;
+  }
+  const std::uint32_t check = view.items.at(0).item;
+  const std::uint32_t plain = view.items.at(1).item;
+
+  Demo once;
+  Expect(once.harness.Run({Messages(app::Picked{check})}) == 1);
+  Expect(!LastMenuTitled(once.harness.Platform(), "View").items.at(0).checked);
+
+  Demo twice;
+  Expect(twice.harness.Run({Messages(app::Picked{check}),
+                            Messages(app::Picked{check})}) == 1);
+  Expect(LastMenuTitled(twice.harness.Platform(), "View").items.at(0).checked);
+
+  Demo other;
+  Expect(other.harness.Run({Messages(app::Picked{plain})}) == 1);
+  Expect(LastMenuTitled(other.harness.Platform(), "View").items.at(0).checked);
 }
 
 // What a run of the demo gives, which a run with the same pages gives again:
@@ -990,24 +1057,221 @@ void TestReopenOpensTheWindowAgainInItsInitialState() {
 // nothing and changes nothing.
 void TestReopenWithNoRoomForAWindowSaysNothing() {
   DemoHarness harness;
-  // A connection holds at most 256 windows: 255 are made, then the demo's is
-  // the 256th, and the one a `reopen` asks for the 257th.
+  // A connection holds at most 256 windows, and a transaction at most 4,096
+  // changes, which the demo's window and 255 fillers together pass: the
+  // fillers are made in a later turn, once the demo's window is up, so the
+  // demo's is the first window, the fillers the 2nd to the 256th, and the one
+  // a `reopen` asks for the 257th.
   constexpr int kWindowsToFill = 255;
-  for (int window = 0; window < kWindowsToFill; ++window) {
-    Expect(harness.App()
-               .CreateWindow("Filler", {64, 64}, {.minimum = {64, 64}})
-               .has_value());
+  const Pipe ready;
+  ready.Put();
+  bool filled = false;
+  auto &platform = harness.Platform();
+  harness.Script({Messages(), Messages(app::Reopen{}), Messages()});
+
+  const Outcome outcome = RunTheDemoWatching(
+      harness.App(),
+      {.name = "pinned-places",
+       .descriptor = ready.Descriptor(),
+       .dispatch = [&] {
+         if (filled || SentOf<app::CreateWindow>(platform).empty()) {
+           return;
+         }
+         filled = true;
+         for (int window = 0; window < kWindowsToFill; ++window) {
+           Expect(harness.App()
+                      .CreateWindow("Filler", {64, 64}, {.minimum = {64, 64}})
+                      .has_value());
+         }
+       }});
+
+  Expect(filled && outcome.status == 1 && outcome.lines.empty());
+  Expect(SentOf<app::CreateWindow>(platform).size() == 256);
+}
+
+// Whether `node` is `above` or has it among its ancestors.
+bool IsUnder(const FakePlatform &platform, std::uint32_t node,
+             std::uint32_t above) {
+  constexpr int kDepth = 8;
+  for (int step = 0; step < kDepth && node != 0; ++step) {
+    if (node == above) {
+      return true;
+    }
+    node = ParentOf(platform, node);
   }
+  return false;
+}
 
-  RunTheDemoQuietly(harness, {Messages(app::Reopen{}), Messages()});
+// The box of the bar, 22 or 32 high, that holds `node`; the first made when
+// none does.
+app::SetBox BarAbove(const FakePlatform &platform, std::uint32_t node) {
+  constexpr int kDepth = 8;
+  std::uint32_t above = node;
+  for (int step = 0; step < kDepth && above != 0; ++step) {
+    const auto box = LastFor<app::SetBox>(platform, above);
+    if (box.node == above && (box.item.height == 22 || box.item.height == 32)) {
+      return box;
+    }
+    above = ParentOf(platform, above);
+  }
+  return {};
+}
 
-  Expect(SentOf<app::CreateWindow>(harness.Platform()).size() == 256);
+// Covers: toolkit-polish R40: the short bar's sample shows `No search` while
+// the search is empty, in a bar overlaid at the frame's bottom leading corner
+// and shown; the search shows as `Search: <text>`.
+void TestTheShortBarSampleSaysNoSearchThenTheSearch() {
+  Shown probe(kWindowParts);
+  const FakePlatform &seen = probe.Platform();
+  const std::uint32_t text =
+      solibre::demo::testing::TextNode(seen, "No search");
+  Expect(text != 0);
+  if (text == 0) {
+    return;
+  }
+  const auto bar = BarAbove(seen, text);
+  Expect(bar.item.overlay == app::Overlay::kBottomStart && !bar.hidden);
+  // The toolbar's search field is beside the `Action` button.
+  const std::uint32_t action = ButtonWith(seen, "Action");
+  std::uint32_t search = 0;
+  for (const auto &set : SentOf<app::SetField>(seen)) {
+    if (set.placeholder == "Search" &&
+        IsUnder(seen, set.node, ParentOf(seen, action))) {
+      search = set.node;
+    }
+  }
+  Expect(action != 0 && search != 0);
+
+  Demo demo;
+  Expect(demo.window->ShowPage(kWindowParts).has_value());
+  Expect(demo.harness.Run({Messages(app::Edited{kWindow, search, 1, "abc"})}) ==
+         1);
+
+  Expect(LastTextOf(demo.harness.Platform(), text) == "Search: abc");
+}
+
+// Covers: toolkit-polish R40: the Full-width status bar section holds a small
+// bar of `Leading`, `Center`, a separator and `Show message`, and beside it a
+// large bar of `Large`; neither is a short, overlaid bar.
+void TestTheFullWidthSamplesEndInASmallAndALargeBar() {
+  Shown probe(kWindowParts);
+  const FakePlatform &seen = probe.Platform();
+
+  const std::uint32_t leading =
+      solibre::demo::testing::TextNode(seen, "Leading");
+  const std::uint32_t centre = solibre::demo::testing::TextNode(seen, "Center");
+  const std::uint32_t show =
+      solibre::demo::testing::TextNode(seen, "Show message");
+  Expect(leading != 0 && centre != 0 && show != 0);
+  const auto small = BarAbove(seen, leading);
+  Expect(small.item.height == 22 &&
+         small.item.overlay != app::Overlay::kBottomStart);
+  Expect(BarAbove(seen, centre).node == small.node &&
+         BarAbove(seen, show).node == small.node);
+  const auto grown = LastFor<app::SetText>(seen, centre);
+  Expect(grown.align == app::TextAlign::kCentre && grown.item.grow == 1);
+
+  const auto texts = SentOf<app::SetText>(seen);
+  const bool large = std::ranges::any_of(texts, [&seen](const auto &set) {
+    return set.text == "Large" && BarAbove(seen, set.node).item.height == 32;
+  });
+  Expect(large);
+}
+
+// Covers: toolkit-polish R54: the Corners and edges section's three swatches,
+// each with radius 12: `Top corners` with its two top corners, `One corner`
+// with only its top-right, and `Top and right` with its border on its top and
+// right edges and its top-right corner, as the short status bar has.
+void TestTheCornersAndEdgesSwatchesChooseTheirCornersAndEdges() {
+  Shown probe(kLayout);
+  const FakePlatform &seen = probe.Platform();
+  constexpr std::uint8_t kAllEdges = 15;
+  constexpr std::uint8_t kTopAndRight = 3;
+  constexpr std::uint8_t kTopCorners = 3;
+  constexpr std::uint8_t kTopRight = 2;
+  struct Expected {
+    const char *text;
+    std::uint8_t corners;
+    std::uint8_t edges;
+  };
+  const std::array<Expected, 3> swatches{
+      {{"Top corners", kTopCorners, kAllEdges},
+       {"One corner", kTopRight, kAllEdges},
+       {"Top and right", kTopRight, kTopAndRight}}};
+
+  std::uint32_t line = 0;
+  for (const Expected &swatch : swatches) {
+    const std::uint32_t box = ButtonWith(seen, swatch.text);
+    Expect(box != 0, swatch.text);
+    const auto set = LastFor<app::SetBox>(seen, box);
+    Expect(set.container.radius == "12", swatch.text);
+    Expect(set.container.radius_corners == swatch.corners, swatch.text);
+    Expect(set.container.border_edges == swatch.edges, swatch.text);
+    line = line == 0 ? ParentOf(seen, box) : line;
+    Expect(ParentOf(seen, box) == line, swatch.text);
+  }
+}
+
+// Covers: toolkit-polish R57: the Text area section's line holds two text
+// areas 120 high, side by side in equal shares; the second has its focus ring
+// off and holds its two lines; a caption says which draws what.
+void TestTheTextPageHasTwoAreasAndOnlyTheSecondHasItsRingOff() {
+  Shown probe(kText);
+  const FakePlatform &seen = probe.Platform();
+  std::vector<app::SetTextArea> areas;
+  for (const auto &set : SentOf<app::SetTextArea>(seen)) {
+    if (std::ranges::none_of(areas, [&set](const app::SetTextArea &known) {
+          return known.node == set.node;
+        })) {
+      areas.push_back(LastFor<app::SetTextArea>(seen, set.node));
+    }
+  }
+  Expect(areas.size() == 2);
+  if (areas.size() != 2) {
+    return;
+  }
+  Expect(areas.at(0).item.height == 120 && areas.at(1).item.height == 120);
+  Expect(areas.at(0).item.grow == 1 && areas.at(1).item.grow == 1);
+  Expect(ParentOf(seen, areas.at(0).node) == ParentOf(seen, areas.at(1).node));
+  Expect(areas.at(0).item.focus_ring && !areas.at(1).item.focus_ring);
+  const auto &sealed = seen.text.sealed;
+  Expect(std::ranges::find(sealed,
+                           "This area draws no focus ring.\n"
+                           "Its caret shows focus.") != sealed.end());
+  Expect(solibre::demo::testing::TextNode(
+             seen,
+             "Focus each area: the first draws a focus ring, the second only "
+             "its caret.") != 0);
+}
+
+// Covers: toolkit-polish R40: a click on `Show message` shows `Saved` in the
+// small bar.
+void TestTheShowMessageLinkShowsSavedInTheSmallBar() {
+  Shown probe(kWindowParts);
+  const std::uint32_t show =
+      solibre::demo::testing::TextNode(probe.Platform(), "Show message");
+  Expect(show != 0);
+
+  Demo demo;
+  Expect(demo.window->ShowPage(kWindowParts).has_value());
+  Expect(demo.harness.Run(
+             {Messages(ClickOn(ParentOf(probe.Platform(), show)))}) == 1);
+
+  Expect(solibre::demo::testing::TextNode(demo.harness.Platform(), "Saved") !=
+         0);
 }
 
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestTheViewMenuFollowsEditWithACheckMarkAndAPlainItem();
+  TestPickingTheCheckMarkFlipsItAndThePlainItemDoesNothing();
+  TestTheCornersAndEdgesSwatchesChooseTheirCornersAndEdges();
+  TestTheTextPageHasTwoAreasAndOnlyTheSecondHasItsRingOff();
+  TestTheShortBarSampleSaysNoSearchThenTheSearch();
+  TestTheFullWidthSamplesEndInASmallAndALargeBar();
+  TestTheShowMessageLinkShowsSavedInTheSmallBar();
   TestSearchingSwitchShowsTheControlsPageAtItsSwitchSection();
   TestAChildRowScrollsItsPageToTheSection();
   TestTheSidebarsAboutRowOpensTheAboutWindowOnce();

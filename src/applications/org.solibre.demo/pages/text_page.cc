@@ -3,6 +3,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 
 // jscpd:ignore-start (the pages share the toolkit headers they all use)
@@ -41,6 +42,8 @@ using toolkit::Wrap;
 
 constexpr int kDigitsWidth = 160;
 constexpr int kAreaHeight = 120;
+constexpr const char *kRingCaption =
+    "Focus each area: the first draws a focus ring, the second only its caret.";
 
 // The paragraph, whose Hebrew and Arabic words read right to left.
 constexpr const char *kParagraph =
@@ -134,23 +137,38 @@ Result<void> AddSearchField(Column &section) {
   return {};
 }
 
-// The Text area section: an area 120 high, with two lines in it.
-Result<void> AddTextArea(PageHost &host, Column &section) {
+// A text area 120 high in `line`, taking an equal share of the line's width
+// and holding `text`; its focus ring is `ring` (R57).
+Result<void> AddArea(PageHost &host, toolkit::Container &line,
+                     std::string_view text, bool ring) {
   const auto area =
-      AddTo(section, std::make_unique<toolkit::TextArea>(host.App()));
+      AddTo(line, std::make_unique<toolkit::TextArea>(host.App()));
   if (!area) {
     return std::unexpected(area.error());
   }
-  if (const auto set = area->get().SetHeight(Length::Units(kAreaHeight));
-      !set) {
-    return std::unexpected(set.error());
-  }
-  const auto text = area->get().SetText(
-      "A text area holds many lines.\nIt scrolls and edits.");
-  if (!text) {
-    return std::unexpected(text.error());
+  if (const auto failed =
+          FirstError(area->get().SetHeight(Length::Units(kAreaHeight)),
+                     area->get().SetGrow(1), area->get().SetFocusRing(ring),
+                     area->get().SetText(text))) {
+    return std::unexpected(*failed);
   }
   return {};
+}
+
+// The Text area section: two areas side by side, the first with a focus ring
+// and the second without, and a caption saying which draws what (R57).
+Result<void> AddTextArea(PageHost &host, Column &section) {
+  const auto line = AddLine(section);
+  if (!line) {
+    return std::unexpected(line.error());
+  }
+  const auto caption = AddCaption(section, kRingCaption);
+  return All(
+      {AddArea(host, line->get(),
+               "A text area holds many lines.\nIt scrolls and edits.", true),
+       AddArea(host, line->get(),
+               "This area draws no focus ring.\nIts caret shows focus.", false),
+       caption ? Result<void>{} : std::unexpected(caption.error())});
 }
 
 }  // namespace

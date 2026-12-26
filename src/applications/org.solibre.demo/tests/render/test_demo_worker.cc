@@ -152,26 +152,23 @@ void TestTheTextOfEachChoiceHasABox() {
         joined.loop->Mirror().Committed(kWindow)->tree, kSize);
     for (const char *text : {"Checkbox", "Disabled", "All fruit", "Apples",
                              "Pears", "Plums", "Small", "Medium", "Large"}) {
-      const std::uint32_t node =
-          solibre::toolkit::testing::TextNode(*joined.loop, text);
-      Expect(node != 0, text);
+      // Other pages, not shown, hold the same text (a `Large` bar label, a
+      // sidebar row), so some node of the text has a box, the shown one.
+      bool found = false;
       bool boxed = false;
-      for (const auto &place : layout.Entries()) {
-        boxed = boxed || (place.id == node && place.box.width > 0 &&
-                          place.box.height > 0);
-      }
-      std::string known;
-      for (const auto &place : layout.Entries()) {
-        if (place.id == node || place.id == ParentOf(*joined.loop, node)) {
-          known += " " + std::to_string(place.id) + ":" +
-                   std::to_string(place.box.width) + "x" +
-                   std::to_string(place.box.height);
+      for (const auto &message : joined.loop->Sent()) {
+        const auto *set = std::get_if<app::SetText>(&message);
+        if (set == nullptr || set->text != text) {
+          continue;
+        }
+        found = true;
+        for (const auto &place : layout.Entries()) {
+          boxed = boxed || (place.id == set->node && place.box.width > 0 &&
+                            place.box.height > 0);
         }
       }
-      Expect(boxed, std::string("no box for the text ") + text + " node " +
-                        std::to_string(node) + " parent " +
-                        std::to_string(ParentOf(*joined.loop, node)) +
-                        " boxes" + known);
+      Expect(found, text);
+      Expect(boxed, std::string("no box for the text ") + text);
     }
   });
   Expect(joined.Run() == 1);
