@@ -26,6 +26,9 @@ set -euo pipefail
 # shellcheck source=scripts/on-file-write/check-one-file.bash
 source "$(dirname -- "${BASH_SOURCE[0]}")/check-one-file.bash"
 
+# How many of its last lines a failure with no finding keeps.
+readonly FAILURE_LINES=40
+
 # Prints the C++ headers changed since HEAD: staged, unstaged or new.
 changed_headers() {
   {
@@ -69,11 +72,16 @@ main() {
   fi
   if ((status != 0)); then
     findings_in "${files[@]}" <"${record}/output" >"${record}/findings"
-    # A failure with no finding at all is kept whole, as nothing else says
-    # why it failed; findings only in other files are the gate's.
+    # A failure with no finding at all keeps the end of its output, as
+    # nothing else says why it failed; findings only in other files are
+    # the gate's. The whole output stays in the record.
     if [[ ! -s "${record}/findings" ]] \
       && ! grep -qE ': (warning|error): ' "${record}/output"; then
-      cp -- "${record}/output" "${record}/findings"
+      {
+        tail -n "${FAILURE_LINES}" -- "${record}/output"
+        printf '(the last %d lines; all of it in %s/output)\n' \
+          "${FAILURE_LINES}" "${record}"
+      } >"${record}/findings"
     fi
   else
     : >"${record}/findings"

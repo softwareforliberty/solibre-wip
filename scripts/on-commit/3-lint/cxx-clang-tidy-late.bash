@@ -32,6 +32,11 @@ readonly LATE_LINT_DIR='build/late-lint'
 # W103).
 readonly LATE_LINT_WAIT_SECONDS="${LATE_LINT_WAIT_SECONDS:-300}"
 
+# The most lines of a record's findings the check prints; the rest are named
+# by the record's path. A long report once buried, in the quick checks' log,
+# the one line that said a rule failed (2026-12-26).
+readonly LATE_LINT_LINES=60
+
 # Succeeds when a record's lint has ended, waiting for it until the deadline
 # while its process lives. A record whose process is gone with no status was
 # stopped: it is removed.
@@ -57,7 +62,7 @@ late_lint_ended() {
 # Arguments:
 #   The seconds to wait for lints still running, then optionally "once".
 late_lint_report() {
-  local wait_seconds="$1" once="${2:-}" record status=0
+  local wait_seconds="$1" once="${2:-}" record lines status=0
   local deadline=$((SECONDS + wait_seconds))
   for record in "${LATE_LINT_DIR}"/*/; do
     record="${record%/}"
@@ -93,7 +98,12 @@ late_lint_report() {
       printf 'clang-tidy of an earlier write, which ran past %s s:\n' \
         "${TIDY_ON_WRITE_SECONDS:-50}"
     fi
-    cat -- "${record}/findings"
+    head -n "${LATE_LINT_LINES}" -- "${record}/findings"
+    lines="$(wc -l <"${record}/findings")"
+    if ((lines > LATE_LINT_LINES)); then
+      printf '... %d more lines in %s/findings\n' \
+        "$((lines - LATE_LINT_LINES))" "${record}"
+    fi
     [[ -z "${once}" ]] || : >"${record}/reported"
     status=1
   done

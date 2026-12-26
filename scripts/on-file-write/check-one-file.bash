@@ -136,16 +136,31 @@ plain_path() {
 # Arguments:
 #   The files, as paths from the checkout's root.
 findings_in() {
-  local line path keep=0
-  local -A wanted=()
+  local line path finding keep=0
+  local -A wanted=() seen=()
   for path; do
     wanted[${path}]=1
   done
-  local -r finding_re='^([^ :]+):[0-9]+:[0-9]+: (warning|error): '
+  local -r finding_re='^([^ :]+):([0-9]+:[0-9]+: (warning|error): .*)'
+  # A finding's own lines after it: clang's excerpt of the code, its caret
+  # and fix-it lines, and its notes. Anything else, such as a step's log
+  # line or the next group's output, ends it: kept, those once made the
+  # quick checks' log 67,000 lines long, and hid a rule's failure under
+  # them (2026-12-26).
+  local -r part_re='^( +[0-9]* \||[^ :]+:[0-9]+:[0-9]+: note: )'
   while IFS= read -r line; do
     if [[ "${line}" =~ ${finding_re} ]]; then
       path="$(plain_path "${BASH_REMATCH[1]}")"
       keep="${wanted[${path}]:-0}"
+      # The same finding in a header comes once for each source that
+      # includes it: it is printed once.
+      if ((keep == 1)); then
+        finding="${path}:${BASH_REMATCH[2]}"
+        [[ -z "${seen[${finding}]+set}" ]] || keep=0
+        seen["${finding}"]=1
+      fi
+    elif ! [[ "${line}" =~ ${part_re} ]]; then
+      keep=0
     fi
     ((keep == 0)) || printf '%s\n' "${line}"
   done
