@@ -17,7 +17,9 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "harness.h"
 #include "protocol/app.h"
+#include "solibre/toolkit/box.h"
 #include "solibre/toolkit/button.h"
+#include "solibre/toolkit/column.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/label.h"
 #include "solibre/toolkit/tab_view.h"
@@ -30,7 +32,9 @@ namespace {
 // jscpd:ignore-start (each test file names the names it uses)
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
+using solibre::toolkit::Box;
 using solibre::toolkit::Button;
+using solibre::toolkit::Column;
 using solibre::toolkit::Error;
 using solibre::toolkit::Label;
 using solibre::toolkit::TabView;
@@ -221,10 +225,27 @@ void TestTheFocusRingSettingIsSentOnEachTabAndNoContent() {
   Expect(sent("Inside").item.focus_ring);
 }
 
+// Covers: toolkit-polish R55: a tab the window refuses leaves no node of the
+// widget's behind, so a later setting touches only the tabs that are there.
+void TestATabTheWindowRefusesLeavesNoDanglingRingNode() {
+  Harness harness;
+  Column &column = ContentOf<Column>(harness);
+  auto placed = column.Add(std::make_unique<TabView>());
+  Expect(placed.has_value());
+  TabView &tabs = static_cast<TabView &>(placed->get());
+  Expect(tabs.AddTab("One", std::make_unique<Label>("x")).has_value());
+  while (column.Add(std::make_unique<Box>()).has_value()) {
+  }
+  Expect(!tabs.AddTab("Two", std::make_unique<Label>("y")).has_value());
+  Expect(tabs.SetFocusRing(false).has_value());
+  Expect(!tabs.HasFocusRing());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
 
 int main() {
+  TestATabTheWindowRefusesLeavesNoDanglingRingNode();
   TestTheFocusRingSettingIsSentOnEachTabAndNoContent();
   TestTheFirstTabIsSelectedAndOnlyItsContentIsShown();
   TestTheSelectedTabHasAnAccentLineUnderIt();

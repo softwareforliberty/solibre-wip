@@ -8,6 +8,7 @@
 // asks)
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -16,7 +17,9 @@
 #include "../fake_platform.h"
 #include "harness.h"
 #include "protocol/app.h"
+#include "solibre/toolkit/box.h"
 #include "solibre/toolkit/breadcrumb_bar.h"
+#include "solibre/toolkit/column.h"
 #include "solibre/toolkit/error.h"
 // jscpd:ignore-end
 
@@ -28,7 +31,9 @@ namespace {
 // jscpd:ignore-start (each test file names the names it uses)
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
+using solibre::toolkit::Box;
 using solibre::toolkit::BreadcrumbBar;
+using solibre::toolkit::Column;
 using solibre::toolkit::Error;
 using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::Harness;
@@ -166,10 +171,26 @@ void TestTheFocusRingSettingIsSentOnEachSegmentButton() {
   }
 }
 
+// Covers: toolkit-polish R55: segments the window refuses leave no node of the
+// bar's behind, so a later setting touches only the buttons that are there.
+void TestSegmentsTheWindowRefusesLeaveNoDanglingRingNode() {
+  Harness harness;
+  Column &column = ContentOf<Column>(harness);
+  auto placed = column.Add(std::make_unique<BreadcrumbBar>());
+  Expect(placed.has_value());
+  BreadcrumbBar &bar = static_cast<BreadcrumbBar &>(placed->get());
+  while (column.Add(std::make_unique<Box>()).has_value()) {
+  }
+  Expect(!bar.SetSegments({"Home", "Documents", "Notes"}).has_value());
+  Expect(bar.SetFocusRing(false).has_value());
+  Expect(!bar.HasFocusRing());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
 
 int main() {
+  TestSegmentsTheWindowRefusesLeaveNoDanglingRingNode();
   TestTheFocusRingSettingIsSentOnEachSegmentButton();
   TestEachSegmentIsAButtonWithASeparatorBetween();
   TestNoSegmentsShowNothing();

@@ -104,10 +104,16 @@ std::expected<void, Error> BreadcrumbBar::Rebuild() {
       }
     }
     const detail::BreadcrumbPart &part = shown.at(place);
-    const auto added =
-        Append(part.ellipsis ? TextPart(kEllipsis) : SegmentButton(part.index));
+    auto next = part.ellipsis ? TextPart(kEllipsis) : SegmentButton(part.index);
+    // A segment's button takes the ring setting only once it is in the bar: a
+    // join the window refuses frees it.
+    detail::NodeState &ring_node = detail::Parts::Node(*next).State();
+    const auto added = Append(std::move(next));
     if (!added) {
       return added;
+    }
+    if (!part.ellipsis) {
+      Node().AddFocusNode(ring_node);
     }
   }
   return {};
@@ -123,7 +129,6 @@ std::expected<void, Error> BreadcrumbBar::Append(std::unique_ptr<Widget> part) {
 
 std::unique_ptr<Widget> BreadcrumbBar::SegmentButton(std::size_t index) {
   auto button = std::make_unique<Button>(segments_.at(index));
-  Node().AddFocusNode(detail::Parts::Node(*button).State());
   if (index + 1 != segments_.size()) {
     // A copy runs, so a handler that sets the segments is safe.
     button->OnClicked([this, index] {

@@ -102,7 +102,8 @@ std::expected<std::reference_wrapper<Widget>, Error> TabView::Place(
       button->SetPadding(Metric::Units(0), Metric::Units(kTabPadding),
                          Metric::Units(0), Metric::Units(kTabPadding));
   [[maybe_unused]] const auto button_grow = button->SetGrow(1);
-  Node().AddFocusNode(detail::Parts::Node(*button).State());
+  // Registered below, once the tab is in for good: a refused tab frees it.
+  detail::NodeState &ring_node = detail::Parts::Node(*button).State();
   const std::size_t index = tabs_.size();
   button->OnClicked([this, index] { Click(index); });
   auto label = std::make_unique<Label>(title);
@@ -126,6 +127,7 @@ std::expected<std::reference_wrapper<Widget>, Error> TabView::Place(
     [[maybe_unused]] const auto undone = strip_->Remove(*tab->cell);
     return std::unexpected(in_area.error());
   }
+  Node().AddFocusNode(ring_node);
   tabs_.push_back(std::move(tab));
   Show();
   return std::ref(shown);
