@@ -18,6 +18,7 @@
 // lists all)
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/button.h>
+#include <solibre/toolkit/label.h>
 #include <solibre/toolkit/row.h>
 #include <solibre/toolkit/search_field.h>
 #include <solibre/toolkit/status_bar.h>
@@ -205,6 +206,7 @@ class FilesWindow {
   toolkit::Button *forward_ = nullptr;
   toolkit::SearchField *filter_ = nullptr;
   toolkit::StatusBar *status_ = nullptr;
+  toolkit::Label *status_text_ = nullptr;
   std::optional<Renaming> renaming_;
   std::string shown_folder_;
   std::uint64_t activity_ = 0;

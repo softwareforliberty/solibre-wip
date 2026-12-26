@@ -6,9 +6,12 @@
 // the selected cell, an edit begun by typing and ended by Enter or Escape, and
 // the title that says Edited.
 // jscpd:ignore-start (each test names the symbols it uses)
+#include <algorithm>
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <variant>
+#include <vector>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
@@ -33,6 +36,7 @@ using solibre::toolkit::testing::FocusWindow;
 using solibre::toolkit::testing::kEscapeKey;
 using solibre::toolkit::testing::kReturnKey;
 using solibre::toolkit::testing::NodesOf;
+using solibre::toolkit::testing::ParentOf;
 using solibre::toolkit::testing::PressKey;
 using solibre::toolkit::testing::TextNode;
 namespace app = solibre::toolkit::testing::app;
@@ -43,6 +47,20 @@ using solibre::toolkit::testing::TypeInto;
 constexpr std::uint32_t kWindow = 1;
 constexpr solibre::display::SizeD kWindowSize{800, 560};
 const std::string kEdited = " \xE2\x80\x94 Edited";
+
+// The nodes the app gave `text`, in the order it first did.
+std::vector<std::uint32_t> TextNodes(const SheetRig &rig,
+                                     const std::string &text) {
+  std::vector<std::uint32_t> nodes;
+  for (const auto &message : rig.Loop().Sent()) {
+    const auto *set = std::get_if<app::SetText>(&message);
+    if (set != nullptr && set->text == text &&
+        std::ranges::find(nodes, set->node) == nodes.end()) {
+      nodes.push_back(set->node);
+    }
+  }
+  return nodes;
+}
 
 // The text the app last gave the formula bar, or the edit field.
 std::string FieldGiven(const SheetRig &rig, bool bar) {
@@ -69,15 +87,15 @@ void TestTheWindowIsAsTheSpecSays() {
   Expect(TextNode(rig.Loop(), "A1") != 0);
 }
 
-// Covers: spreadsheet R18, Document window: the address box follows the
-// selected cell.
+// Covers: spreadsheet R18, toolkit-polish R35, Document window: the address
+// box and the status bar's label follow the selected cell.
 void TestTheAddressFollowsTheSelection() {
   SheetRig rig;
   rig.Loop().Then([&rig] {
     FocusWindow(rig, kWindow);
     PressKey(rig, kWindow, kDownKey);
   });
-  rig.Loop().Then([&rig] { Expect(TextNode(rig.Loop(), "A2") != 0); });
+  rig.Loop().Then([&rig] { Expect(TextNodes(rig, "A2").size() == 2); });
 
   rig.GoCleanly();
 }
@@ -164,7 +182,7 @@ void TestTheAddressBoxAndTheFormulaBarAreAToolbar() {
   const auto fields = NodesOf(rig, app::NodeKind::kField, kWindow);
   const auto grids = NodesOf(rig, app::NodeKind::kGrid, kWindow);
   Expect(fields.size() == 2 && grids.size() == 1);
-  const auto address = BoxOf(layout, TextNode(rig.Loop(), "A1"));
+  const auto address = BoxOf(layout, TextNodes(rig, "A1").front());
   const auto bar = BoxOf(layout, fields.front());
   const auto grid = BoxOf(layout, grids.front());
   constexpr double kToolbarHeight = 40;
@@ -176,6 +194,40 @@ void TestTheAddressBoxAndTheFormulaBarAreAToolbar() {
   Expect(address.y + address.height <= kToolbarHeight);
   Expect(bar.y + bar.height <= kToolbarHeight);
   Expect(grid.y == kToolbarHeight);
+}
+
+// Covers: toolkit-polish R35, Q1: the window ends in a small full-width bar
+// below the grid, holding one label at its leading edge that shows the
+// selected cell's address beside the toolbar's address box.
+void TestTheStatusBarShowsTheAddressBelowTheGrid() {
+  SheetRig rig;
+  rig.GoCleanly();
+
+  const auto labels = TextNodes(rig, "A1");
+  Expect(labels.size() == 2);
+  if (labels.size() != 2) {
+    return;
+  }
+  const auto layout = rig.Worker().Laid(
+      rig.Loop().Mirror().Committed(kWindow)->tree, kWindowSize);
+  const auto grids = NodesOf(rig, app::NodeKind::kGrid, kWindow);
+  Expect(grids.size() == 1);
+  const auto grid = BoxOf(layout, grids.front());
+  const auto label = BoxOf(layout, labels.back());
+  constexpr double kSmallBar = 22;
+  constexpr double kPadding = 8;
+  Expect(label.y >= grid.y + grid.height);
+  Expect(label.y + label.height <= kWindowSize.height);
+  Expect(label.x == kPadding);
+  std::uint32_t above = labels.back();
+  bool in_small_bar = false;
+  for (int step = 0; step < 4 && above != 0; ++step) {
+    const auto box = BoxOf(layout, above);
+    in_small_bar = in_small_bar ||
+                   (box.height == kSmallBar && box.width == kWindowSize.width);
+    above = ParentOf(rig.Loop(), above);
+  }
+  Expect(in_small_bar);
 }
 
 }  // namespace
@@ -198,6 +250,7 @@ void TestTheFormulaBarAndTheEditFieldStayOutOfTheUndoStack() {
 int main() {
   TestTheWindowIsAsTheSpecSays();
   TestTheAddressFollowsTheSelection();
+  TestTheStatusBarShowsTheAddressBelowTheGrid();
   TestATypedFormulaIsCommittedAndShownInTheBar();
   TestTheEditFieldsTextFollowsIntoTheFormulaBar();
   TestTheFormulaBarsTextFollowsIntoTheEditField();

@@ -939,7 +939,34 @@ void TestTheToolbarHasAFilterOutOfFirstFocusAndTheStatusBarCounts() {
   Expect(fields.at(0).placeholder == "Filter");
   Expect(!fields.at(0).first_focus);
   Expect(ToolbarShows(rig, "Home"));
-  Expect(TextsOf(rig.Scene(), "9 items, 1.0 MB").empty());
+  Expect(TextsOf(rig.Scene(), "9 items, 1.0 MB").size() == 1);
+}
+
+// Covers: toolkit-polish R34: the status bar's text is one `Label` that grows
+// and is centered, in a small full-width bar.
+void TestTheStatusTextIsAGrowingCenteredLabelInASmallBar() {
+  Rig rig;
+  Expect(rig.Run() == 1);
+
+  const auto texts = TextsOf(rig.Scene(), "9 items, 1.0 MB");
+  Expect(texts.size() == 1);
+  if (texts.size() != 1) {
+    return;
+  }
+  const auto *label = rig.Scene().Find(texts.at(0));
+  Expect(solibre::testing::TextOf(*label)->align ==
+         solibre::display::protocol::app::TextAlign::kCentre);
+  Expect(label->item.grow == 1);
+  constexpr int kSmallBar = 22;
+  constexpr int kDepth = 4;
+  bool in_small_bar = false;
+  NodeId above = texts.at(0);
+  for (int step = 0; step < kDepth && above != 0; ++step) {
+    in_small_bar =
+        in_small_bar || rig.Scene().Find(above)->item.height == kSmallBar;
+    above = rig.Scene().Find(above)->parent;
+  }
+  Expect(in_small_bar);
 }
 
 // Lets `milliseconds` pass for the window's timers, and the worker draw.
@@ -984,12 +1011,12 @@ void TestTheFilterNarrowsTheRowsAndEscapeEmptiesIt() {
   rig.Loop().Then([&rig] { PressText(rig, "NOTES"); });
   rig.Loop().Then([] {});
   rig.Loop().Then([&rig] {
-    Expect(TextsOf(rig.Scene(), "1 item, 1.5 KB").empty());
+    Expect(TextsOf(rig.Scene(), "1 item, 1.5 KB").size() == 1);
     Expect(TextsOf(rig.Scene(), "notes.txt").size() == 1);
     Press(rig, kEscape);
   });
   rig.Loop().Then([&rig] {
-    Expect(TextsOf(rig.Scene(), "9 items, 1.0 MB").empty());
+    Expect(TextsOf(rig.Scene(), "9 items, 1.0 MB").size() == 1);
     Expect(FieldsOf(rig).at(0).text.empty());
   });
   rig.RunWithNothingRejected();
@@ -1125,12 +1152,12 @@ void TestClearingTheFilterEmptiesItAndTakesItsFocus() {
   FocusTheFilter(rig);
   rig.Loop().Then([&rig] { PressText(rig, "NOTES"); });
   rig.Loop().Then([&rig] {
-    Expect(TextsOf(rig.Scene(), "1 item, 1.5 KB").empty());
+    Expect(TextsOf(rig.Scene(), "1 item, 1.5 KB").size() == 1);
     rig.joined.application.Post([&rig] { rig.window->ClearFilter(); });
   });
   rig.Loop().Then([] {});
   rig.Loop().Then([&rig] {
-    Expect(TextsOf(rig.Scene(), "9 items, 1.0 MB").empty());
+    Expect(TextsOf(rig.Scene(), "9 items, 1.0 MB").size() == 1);
     PressText(rig, "m");
   });
   rig.Loop().Then([&rig] { Expect(FieldsOf(rig).at(0).text.empty()); });
@@ -1301,6 +1328,7 @@ int main() {
   TestAClickAfterTheCloseOpensNothing();
   TestAThirdClickOnTheOldListInTheDoubleClicksTurnChangesNothing();
   TestTheToolbarHasAFilterOutOfFirstFocusAndTheStatusBarCounts();
+  TestTheStatusTextIsAGrowingCenteredLabelInASmallBar();
   TestTheFilterNarrowsTheRowsAndEscapeEmptiesIt();
   TestTheFilterShowsAClearButtonWhileItHoldsText();
   TestASlowClickOnTheSelectedRowAsksForARename();

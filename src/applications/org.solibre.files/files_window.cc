@@ -18,6 +18,7 @@
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/button.h>
 #include <solibre/toolkit/error.h>
+#include <solibre/toolkit/label.h>
 #include <solibre/toolkit/modifiers.h>
 #include <solibre/toolkit/row.h>
 #include <solibre/toolkit/search_field.h>
@@ -315,13 +316,24 @@ void FilesWindow::BuildFilter(toolkit::Toolbar &bar) {
   }
 }
 
-// The status bar, after the content (R26).
+// The status bar, after the content: a small full-width bar holding one
+// growing, centered label that takes the status text (R26; toolkit-polish
+// R34).
 void FilesWindow::BuildStatusBar() {
   auto added =
       view_.Main().Add(std::make_unique<toolkit::StatusBar>(*application_));
-  if (added) {
-    status_ = &added->get();
+  if (!added) {
+    return;
   }
+  const auto label =
+      added->get().Add(std::make_unique<toolkit::Label>(std::string()));
+  if (!label) {
+    return;
+  }
+  Ignore(label->get().SetGrow(1));
+  Ignore(label->get().SetAlign(toolkit::TextAlign::kCentre));
+  status_ = &added->get();
+  status_text_ = &label->get();
 }
 
 bool FilesWindow::FieldOpen() const {
@@ -454,10 +466,10 @@ std::string FilesWindow::StatusText() {
 }
 
 void FilesWindow::ShowStatus() {
-  if (status_ == nullptr) {
+  if (status_text_ == nullptr) {
     return;
   }
-  Ignore(status_->SetText(StatusText()));
+  Ignore(status_text_->SetText(StatusText()));
 }
 
 void FilesWindow::SetMessage(const std::string &message) {

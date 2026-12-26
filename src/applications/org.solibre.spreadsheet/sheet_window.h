@@ -78,6 +78,7 @@ class SheetWindow final : private SessionOps {
   std::shared_ptr<Link> link_;
   toolkit::Grid *grid_ = nullptr;
   toolkit::Label *address_ = nullptr;
+  toolkit::Label *status_address_ = nullptr;
   toolkit::TextField *bar_ = nullptr;
   toolkit::TextField *edit_ = nullptr;
   // Until the grid answers the window's first cell sets, a refusal is theirs

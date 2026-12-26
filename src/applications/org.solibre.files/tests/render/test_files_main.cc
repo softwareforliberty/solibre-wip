@@ -555,7 +555,7 @@ void TestABadNameShowsItsMessageAndEscapeClosesTheField() {
   rig.Loop().Then([&rig] {
     Expect(FieldTexts(rig, 1).size() == 1);
     Expect(!HasText(rig, 1, "A name can't contain /"));
-    Expect(!HasText(rig, 1, "1 item, 5 bytes \xE2\x80\x94 a.txt, 5 bytes"));
+    Expect(HasText(rig, 1, "1 item, 5 bytes \xE2\x80\x94 a.txt, 5 bytes"));
     Expect(rig.disk.Has(kHome + "/a.txt"));
   });
   rig.RunWithNothingRejected();
@@ -1307,7 +1307,7 @@ void TestDuplicateEmptiesTheFilterCopiesAndSelectsTheCopy() {
     Expect(rig.disk.Has(kHome + "/a copy.txt"));
     Expect(FieldTexts(rig, 1).front().empty());
     Expect(
-        !HasText(rig, 1, "2 items, 10 bytes \xE2\x80\x94 a copy.txt, 5 bytes"));
+        HasText(rig, 1, "2 items, 10 bytes \xE2\x80\x94 a copy.txt, 5 bytes"));
     Expect(ItemEnabled(rig, "Undo Duplicate"));
   });
   rig.RunWithNothingRejected();
@@ -1367,7 +1367,7 @@ void TestPutBackRefusesAnEntryInsideATrashedFolder() {
   });
   Wait(rig, 1);
   rig.Loop().Then([&rig] {
-    Expect(!HasText(rig, 1, "1 item, 5 bytes \xE2\x80\x94 a.txt, 5 bytes"));
+    Expect(HasText(rig, 1, "1 item, 5 bytes \xE2\x80\x94 a.txt, 5 bytes"));
     Expect(!ItemEnabled(rig, "Put Back"));
     Pick(rig, "Put Back");
   });

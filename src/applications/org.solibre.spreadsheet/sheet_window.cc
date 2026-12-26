@@ -17,6 +17,7 @@
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/grid.h>
 #include <solibre/toolkit/label.h>
+#include <solibre/toolkit/status_bar.h>
 #include <solibre/toolkit/text_field.h>
 #include <solibre/toolkit/toolbar.h>
 #include <solibre/toolkit/types.h>
@@ -141,9 +142,18 @@ bool SheetWindow::Build(toolkit::Window &window) {
   // The toolkit's toolbar, with no edge line (adoption R16).
   auto top = column.Add(std::make_unique<toolkit::Toolbar>());
   auto lower = column.Add(std::make_unique<toolkit::Column>());
-  if (!top || !lower) {
+  // The small full-width bar that ends the column, with the selected cell's
+  // address at its leading edge (toolkit-polish R35).
+  auto status = column.Add(std::make_unique<toolkit::StatusBar>(*application_));
+  if (!top || !lower || !status) {
     return false;
   }
+  auto status_address =
+      status->get().Add(std::make_unique<toolkit::Label>("A1"));
+  if (!status_address) {
+    return false;
+  }
+  status_address_ = &status_address->get();
   toolkit::Toolbar &toolbar = top->get();
   auto address = toolbar.Add(std::make_unique<toolkit::Label>("A1"));
   auto bar = toolbar.Add(std::make_unique<toolkit::TextField>());
@@ -294,6 +304,7 @@ void SheetWindow::EndEdit() { grid_->EndEdit(); }
 
 void SheetWindow::ShowAddress(Address cell) {
   Ignore(address_->SetText(AddressText(cell)));
+  Ignore(status_address_->SetText(AddressText(cell)));
 }
 
 void SheetWindow::ShowBar(std::string_view text) {
