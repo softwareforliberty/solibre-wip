@@ -272,8 +272,30 @@ void TellFocus(Stage &stage, int app, bool settings,
   Expect(stage.Core().OnCore(worker_if::FocusedMenusEnd{}).has_value());
 }
 
+// Focuses `app` with further menus of these titles, in order, each with one
+// item: the bar's titles are all the smoke test's boxes need of them.
+void TellMenus(Stage &stage, int app, const std::vector<std::string> &titles) {
+  Expect(stage.Core().OnCore(worker_if::FocusedApp{app, false}).has_value());
+  std::uint32_t index = 0;
+  for (const std::string &title : titles) {
+    Expect(stage.Core()
+               .OnCore(worker_if::FocusedMenu{
+                   index++, title, {{1, "Item", true, "", false, false}}})
+               .has_value());
+  }
+  Expect(stage.Core().OnCore(worker_if::FocusedMenusEnd{}).has_value());
+}
+
 std::vector<worker_if::MenuItem> FilesMenu() {
   return {{1, "New Window", true, "Super+N"}, {2, "Close Window", false, ""}};
+}
+
+// A menu with a checked item, an unchecked one and one that cannot be
+// checked.
+std::vector<worker_if::MenuItem> CheckableMenu() {
+  return {{1, "Show Bars", true, "", true, true},
+          {2, "Show Tabs", true, "", true, false},
+          {3, "Zoom In", true, "", false, false}};
 }
 
 Announced Need(const FakeWorkerOutput &output, const std::string &what) {
@@ -482,9 +504,7 @@ void TestAFurtherMenusCheckedItemShowsItsMark() {
   Rig rig;
   rig.Loop().Then([&rig] {
     TellApps(rig.Worker());
-    TellFocus(rig.Worker(), 0, false,
-              {{1, "Show Bars", true, "", true, true},
-               {2, "Show Tabs", true, "", true, false}});
+    TellFocus(rig.Worker(), 0, false, CheckableMenu());
   });
   rig.Loop().Then([&rig] { ClickTitle(rig, "File"); });
   rig.Loop().Then([&rig] {
@@ -665,6 +685,16 @@ void Place(Image &canvas, const Image &window, int x, int y) {
   }
 }
 
+// Presses the bar's `File` title in the next turn, and in the one after
+// draws its menu into `canvas` at `y`.
+void PlaceFileMenu(Rig &rig, Image &canvas, int y) {
+  rig.Loop().Then([&rig] { ClickTitle(rig, "File"); });
+  rig.Loop().Then([&rig, &canvas, y] {
+    const Announced menu = Need(rig.Output(), "menu");
+    Place(canvas, rig.Drawn(menu, Variant::kLight), 0, y);
+  });
+}
+
 // Draws the bar and the open menu of the focused app on a 1280 by 200 canvas.
 Image BarAndMenu(Rig &rig, Variant variant, double scale) {
   const Announced bar = Need(rig.Output(), "bar");
@@ -714,13 +744,24 @@ void TestTheMenusCaseMatchesItsReference() {
     Place(canvas, rig.Drawn(menu, Variant::kLight, hovered), 0, 0);
     TellFocus(rig.Worker(), 0, false, FilesMenu());
   });
-  rig.Loop().Then([&rig] { ClickTitle(rig, "File"); });
-  rig.Loop().Then([&rig, &canvas] {
-    const Announced menu = Need(rig.Output(), "menu");
-    Place(canvas, rig.Drawn(menu, Variant::kLight), 0, 120);
-  });
+  PlaceFileMenu(rig, canvas, 120);
   Expect(rig.Run() == 1);
   Expect(MatchesReference("menus", canvas));
+}
+
+// Covers: toolkit-polish R46, R48, Reference cases: a menu bar menu with the
+// check gutter, a checked item, an unchecked one and one that cannot be
+// checked.
+void TestTheCheckGutterCaseMatchesItsReference() {
+  Rig rig;
+  Image canvas = Canvas(320, 120);
+  rig.Loop().Then([&rig] {
+    TellApps(rig.Worker());
+    TellFocus(rig.Worker(), 0, false, CheckableMenu());
+  });
+  PlaceFileMenu(rig, canvas, 0);
+  Expect(rig.Run() == 1);
+  Expect(MatchesReference("menu-check-gutter", canvas));
 }
 
 // Covers: desktop R36, R37, R69, Reference cases: two tiles, one running and
@@ -860,6 +901,18 @@ void TestTheDesktopAtScaleTwoMatchesItsReferenceAndWritesItsBoxes() {
     const Announced menu = Need(rig.Output(), "menu");
     boxes += TextBox(rig, menu, "New Window", 2, "item-new-window");
     boxes += TextBox(rig, menu, "Close Window", 2, "item-close-window");
+    // The demo's View title, which the apps' own titles put right of Edit.
+    TellMenus(rig.Worker(), 4, {"Edit", "View"});
+  });
+  rig.Loop().Then([&] {
+    boxes +=
+        TextBox(rig, Need(rig.Output(), "bar"), "View", 1, "title-view-demo");
+    // Text Editor's View title, after its File and Edit.
+    TellMenus(rig.Worker(), 3, {"File", "Edit", "View"});
+  });
+  rig.Loop().Then([&] {
+    boxes +=
+        TextBox(rig, Need(rig.Output(), "bar"), "View", 1, "title-view-editor");
   });
   Expect(rig.Run() == 1);
   Expect(bar_image && dock_image);
@@ -934,6 +987,7 @@ int main() {
   TestAMenuWithAVeryLongTitleIsCutAt480Units();
   TestTheMenuBarCaseMatchesItsReference();
   TestTheMenusCaseMatchesItsReference();
+  TestTheCheckGutterCaseMatchesItsReference();
   TestTheDockCaseMatchesItsReferenceAtBothScales();
   TestTheAboutCaseMatchesItsReference();
   TestTheDesktopAtScaleTwoMatchesItsReferenceAndWritesItsBoxes();
