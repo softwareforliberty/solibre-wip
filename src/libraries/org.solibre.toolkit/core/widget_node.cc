@@ -1,5 +1,6 @@
 #include "widget_node.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <functional>
@@ -55,8 +56,14 @@ void WidgetNode::AddFocusNode(NodeState &node) {
 void WidgetNode::ClearFocusNodes() { inner_focus_nodes_.clear(); }
 
 std::expected<void, Error> WidgetNode::SetFocusRing(bool on) {
-  for (NodeState *node : FocusNodes()) {
-    if (const auto set = edit::SetFocusRing(*node, on); !set) {
+  const std::vector<NodeState *> nodes = FocusNodes();
+  for (std::size_t done = 0; done < nodes.size(); ++done) {
+    if (const auto set = edit::SetFocusRing(*nodes.at(done), on); !set) {
+      // The nodes before it go back, so the setting and what is drawn agree.
+      for (std::size_t back = 0; back < done; ++back) {
+        [[maybe_unused]] const auto undone =
+            edit::SetFocusRing(*nodes.at(back), focus_ring_);
+      }
       return set;
     }
   }

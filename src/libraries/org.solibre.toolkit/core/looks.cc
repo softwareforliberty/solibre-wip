@@ -4,6 +4,8 @@
 #include <string>
 #include <string_view>
 
+#include <solibre/toolkit/types.h>
+
 #include "node_state.h"
 #include "protocol/app.h"
 #include "sides.h"
@@ -304,10 +306,11 @@ Properties ToolbarRowLook() {
   return properties;
 }
 
-Properties StatusBarLook(bool large) {
+Properties StatusBarLook(StatusBarSize size) {
   Properties properties = BoxLook(Axis::kColumn);
-  properties.item.height =
-      large ? kLargeStatusBarHeight : kSmallStatusBarHeight;
+  properties.item.height = size == StatusBarSize::kLarge
+                               ? kLargeStatusBarHeight
+                               : kSmallStatusBarHeight;
   properties.align_items = app::Align::kStretch;
   // Spans its parent's width whatever the parent aligns, and clips a taller
   // bar widget to the bar (R29, R30). No fill: the focus ring of the widget

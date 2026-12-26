@@ -195,6 +195,18 @@ bool HasBit(std::uint8_t flags, unsigned bit) {
   return ((flags >> bit) & 1U) != 0;
 }
 
+// The bit of each corner in `radius-corners` and of each edge in
+// `border-edges`, as the protocol (app.kdl) says and the toolkit's `sides.cc`
+// encodes them.
+inline constexpr unsigned kTopLeftBit = 0;
+inline constexpr unsigned kTopRightBit = 1;
+inline constexpr unsigned kBottomRightBit = 2;
+inline constexpr unsigned kBottomLeftBit = 3;
+inline constexpr unsigned kTopBit = 0;
+inline constexpr unsigned kRightBit = 1;
+inline constexpr unsigned kBottomBit = 2;
+inline constexpr unsigned kLeftBit = 3;
+
 // A container's properties, parsed, or the problem with them.
 std::expected<Container, std::string> ParseContainer(
     const protocol::app::Container &wire) {
@@ -204,12 +216,14 @@ std::expected<Container, std::string> ParseContainer(
   container.border_width = wire.border_width;
   container.radius = wire.radius;
   container.clip = wire.clip;
-  container.radius_corners = {
-      HasBit(wire.radius_corners, 0), HasBit(wire.radius_corners, 1),
-      HasBit(wire.radius_corners, 2), HasBit(wire.radius_corners, 3)};
-  container.border_edges = {
-      HasBit(wire.border_edges, 0), HasBit(wire.border_edges, 1),
-      HasBit(wire.border_edges, 2), HasBit(wire.border_edges, 3)};
+  container.radius_corners = {HasBit(wire.radius_corners, kTopLeftBit),
+                              HasBit(wire.radius_corners, kTopRightBit),
+                              HasBit(wire.radius_corners, kBottomRightBit),
+                              HasBit(wire.radius_corners, kBottomLeftBit)};
+  container.border_edges = {HasBit(wire.border_edges, kTopBit),
+                            HasBit(wire.border_edges, kRightBit),
+                            HasBit(wire.border_edges, kBottomBit),
+                            HasBit(wire.border_edges, kLeftBit)};
   const std::array<std::pair<const std::string *, scene::Quantity *>, 4> sides{
       {{&wire.padding_top, &container.padding.top},
        {&wire.padding_right, &container.padding.right},

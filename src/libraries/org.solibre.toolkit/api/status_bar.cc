@@ -123,10 +123,9 @@ struct StatusBar::State {
 
 StatusBar::StatusBar(Application &application, StatusBarStyle style)
     : Widget(std::make_unique<detail::WidgetNode>(
-          detail::Kind::kBox,
-          style.IsFullWidth()
-              ? detail::StatusBarLook(style.Size() == StatusBarSize::kLarge)
-              : detail::ShortStatusBarLook())),
+          detail::Kind::kBox, style.IsFullWidth()
+                                  ? detail::StatusBarLook(style.Size())
+                                  : detail::ShortStatusBarLook())),
       style_(style),
       state_(std::make_shared<State>()),
       row_(std::make_unique<Row>()),

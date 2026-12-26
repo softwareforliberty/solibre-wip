@@ -249,23 +249,27 @@ class Resolver {
     return look;
   }
 
-  // A linked text is disabled with its control and acts on it only while both
-  // are enabled in the window (R16, R17): sets the text's `label_for`, and
-  // returns whether its control leaves it enabled.
-  [[nodiscard]] bool ResolveLink(NodeId id, const Node &node, bool enabled,
-                                 ResolvedNode &out) const {
+  // The control a text is linked to, if it is a text with one (R16).
+  [[nodiscard]] std::optional<NodeId> ControlOf(NodeId id,
+                                                const Node &node) const {
     if (node.kind != NodeKind::kText) {
-      return true;
+      return std::nullopt;
     }
-    const std::optional<NodeId> control = LinkedControl(*inputs_->tree, id);
-    if (!control) {
-      return true;
-    }
-    const bool control_enabled = IsEnabledIn(*inputs_->tree, *control);
-    if (control_enabled && enabled) {
+    return LinkedControl(*inputs_->tree, id);
+  }
+
+  // Whether a text's control, if it has one, is enabled in the window.
+  [[nodiscard]] bool ControlLeavesEnabled(
+      const std::optional<NodeId> &control) const {
+    return !control || IsEnabledIn(*inputs_->tree, *control);
+  }
+
+  // Sets the text's `label_for` to its control when the link acts (R17).
+  static void LinkLabel(const std::optional<NodeId> &control, bool acts,
+                        ResolvedNode &out) {
+    if (control && acts) {
       out.label_for = static_cast<std::int64_t>(*control);
     }
-    return control_enabled;
   }
 
   void ResolveOne(const Placement &entry, std::size_t index,
@@ -276,8 +280,12 @@ class Resolver {
     const bool parent_enabled =
         entry.id == 0 || frame.nodes.at(entry.parent).enabled;
     const bool enabled = parent_enabled && OwnEnabled(node);
-    look_ = LookInTree(entry, node,
-                       enabled && ResolveLink(entry.id, node, enabled, out));
+    // A linked text is disabled with its control and acts on it only while
+    // both are enabled in the window (R16, R17).
+    const std::optional<NodeId> control = ControlOf(entry.id, node);
+    const bool control_enabled = ControlLeavesEnabled(control);
+    LinkLabel(control, enabled && control_enabled, out);
+    look_ = LookInTree(entry, node, enabled && control_enabled);
     looks_.at(index) = look_;
     SetTabStop(entry, index, node, parent_enabled, out);
     out.id = entry.id;

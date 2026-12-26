@@ -8,6 +8,8 @@
 #include <string>
 #include <string_view>
 
+#include <solibre/toolkit/types.h>
+
 #include "node_state.h"
 
 namespace solibre::toolkit::detail {
@@ -85,8 +87,8 @@ enum class Axis : std::uint8_t {
 /// The row of a toolbar's children: padding 0 8, gap 8, centered across.
 [[nodiscard]] Properties ToolbarRowLook();
 /// A full-width status bar (R20, R29, R45): a column 22 high, or 32 when
-/// `large`, its row stretched across it.
-[[nodiscard]] Properties StatusBarLook(bool large);
+/// `size` is large, its row stretched across it.
+[[nodiscard]] Properties StatusBarLook(StatusBarSize size);
 /// A short status bar: a small box overlaid at its parent's bottom leading
 /// corner (toolkit-polish R27).
 [[nodiscard]] Properties ShortStatusBarLook();

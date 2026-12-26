@@ -17,6 +17,7 @@
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/export.h>
 #include <solibre/toolkit/row.h>
+#include <solibre/toolkit/types.h>
 #include <solibre/toolkit/widget.h>
 // jscpd:ignore-end
 
@@ -28,10 +29,6 @@ class EdgeLine;
 
 class Application;
 class Label;
-
-/// The two fixed heights of a full-width status bar, as Apple's window bottom
-/// bars have: small is 22 units, large 32.
-enum class StatusBarSize { kSmall, kLarge };
 
 /// How a status bar looks and what it holds, chosen when it is made.
 class SOLIBRE_TOOLKIT_EXPORT StatusBarStyle final {

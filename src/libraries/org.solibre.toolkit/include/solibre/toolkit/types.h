@@ -196,6 +196,10 @@ enum class Overflow : std::uint8_t {
   kEllipsis,
 };
 
+/// The two fixed heights of a full-width status bar, as Apple's window bottom
+/// bars have: small is 22 units, large 32.
+enum class StatusBarSize : std::uint8_t { kSmall, kLarge };
+
 /// How a transition or an animation eases its change over its duration.
 enum class Easing : std::uint8_t {
   /// At a constant rate.

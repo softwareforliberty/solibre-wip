@@ -22,6 +22,7 @@
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/label.h"
 #include "solibre/toolkit/status_bar.h"
+#include "solibre/toolkit/types.h"
 // jscpd:ignore-end
 
 // The numbers are ids, sizes and milliseconds: the bar is node 1, its row
