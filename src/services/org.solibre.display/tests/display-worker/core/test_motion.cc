@@ -19,13 +19,13 @@
 #include "../../drawing/fixtures.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
-#include "core/text_layout.h"
 #include "drawing/colour.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
 #include "placed.h"
 #include "protocol/app.h"
 #include "rule_unicode.h"
+#include "scene/text_layout.h"
 #include "scene/values.h"
 
 // The numbers are the cases' times (microseconds), colours and sizes.

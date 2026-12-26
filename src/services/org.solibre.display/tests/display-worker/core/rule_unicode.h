@@ -16,8 +16,8 @@
 #include <vector>
 
 #include "../../drawing/fixtures.h"
-#include "core/unicode.h"
 #include "fake_unicode.h"
+#include "scene/unicode.h"
 
 // The code points are the rules'.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

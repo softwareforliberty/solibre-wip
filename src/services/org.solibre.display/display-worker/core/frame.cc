@@ -13,7 +13,6 @@
 #include <variant>
 #include <vector>
 
-#include "area_layout.h"
 #include "drawing/colour.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
@@ -24,11 +23,12 @@
 #include "layout.h"
 #include "protocol/app.h"
 #include "rows.h"
+#include "scene/area_layout.h"
 #include "scene/grid_geometry.h"
+#include "scene/text_layout.h"
 #include "scene/values.h"
 #include "scene_tree.h"
 #include "scroller.h"
-#include "text_layout.h"
 #include "tokens.h"
 
 namespace solibre::display {

@@ -1,8 +1,8 @@
 // The X11 keysyms the worker acts on: Tab, Enter, Space, the modifiers and
 // the Text keys (R23, R25, R26, text-editor R42), which the core sends in
 // `key` (the keymap's own values).
-#ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_KEYSYMS_H_
-#define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_KEYSYMS_H_
+#ifndef SOLIBRE_DISPLAY_SCENE_KEYSYMS_H_
+#define SOLIBRE_DISPLAY_SCENE_KEYSYMS_H_
 
 #include <cstdint>
 
@@ -44,4 +44,4 @@ inline constexpr std::uint32_t kIsoLevel3Shift = 0xfe03;
 
 }  // namespace solibre::display::keysym
 
-#endif  // SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_KEYSYMS_H_
+#endif  // SOLIBRE_DISPLAY_SCENE_KEYSYMS_H_

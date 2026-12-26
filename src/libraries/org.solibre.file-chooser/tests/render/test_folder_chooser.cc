@@ -24,11 +24,11 @@
 #include "../../../../services/org.solibre.display/tests/render/reference.h"
 #include "../support/fakes.h"
 #include "app_rig.h"
-#include "core/keysyms.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
 #include "loopback_platform.h"
 #include "protocol/worker.h"
+#include "scene/keysyms.h"
 
 #include <solibre/file-chooser/chooser.h>
 

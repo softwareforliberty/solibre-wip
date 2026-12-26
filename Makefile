@@ -804,14 +804,19 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_INCLUDES_worker-sandboxed = $(CXX_INCLUDES_worker-sys)
     CXX_INCLUDES_test-client-core := -I$(DISPLAY_SRC_DIR)/test-client
     CXX_INCLUDES_test-client-sys  := -I$(DISPLAY_SRC_DIR)/test-client
+    # The text layer holds the Unicode edge, so each kind that compiles it names
+    # libunibreak's and SheenBidi's headers and archives too.
     CXX_INCLUDES_worker-render  = -I$(DISPLAY_SRC_DIR)/display-worker \
-        -I$(KDL_SRC_DIR) $(NATIVE_TEXT_INCLUDES)
-    CXX_INCLUDES_display-text   = -I$(KDL_SRC_DIR) $(NATIVE_TEXT_INCLUDES)
-    CXX_INCLUDES_display-render = -I$(KDL_SRC_DIR) $(NATIVE_TEXT_INCLUDES)
-    CXX_LIBS_display-text       = $(NATIVE_TEXT_LIBS)
-    CXX_LIBS_worker-render      = $(NATIVE_TEXT_LIBS)
-    CXX_LIBS_display-render     = $(NATIVE_TEXT_LIBS)
-    CXX_DEPS_display-text       = $(call stamped,freetype-native) $(call stamped,harfbuzz-native)
+        -I$(KDL_SRC_DIR) $(NATIVE_TEXT_INCLUDES) $(NATIVE_UNICODE_INCLUDES)
+    CXX_INCLUDES_display-text   = -I$(KDL_SRC_DIR) $(NATIVE_TEXT_INCLUDES) \
+        $(NATIVE_UNICODE_INCLUDES)
+    CXX_INCLUDES_display-render = -I$(KDL_SRC_DIR) $(NATIVE_TEXT_INCLUDES) \
+        $(NATIVE_UNICODE_INCLUDES)
+    CXX_LIBS_display-text       = $(NATIVE_TEXT_LIBS) $(NATIVE_UNICODE_LIBS)
+    CXX_LIBS_worker-render      = $(NATIVE_TEXT_LIBS) $(NATIVE_UNICODE_LIBS)
+    CXX_LIBS_display-render     = $(NATIVE_TEXT_LIBS) $(NATIVE_UNICODE_LIBS)
+    CXX_DEPS_display-text       = $(call stamped,freetype-native) $(call stamped,harfbuzz-native) \
+        $(CXX_DEPS_unicode)
     CXX_DEPS_display-render     = $(CXX_DEPS_display-text)
     CXX_DEPS_worker-render      = $(CXX_DEPS_display-text)
     # Files of another bundle that a kind's programs link as well: the core
@@ -891,7 +896,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_ALSO_worker-core      = $(CXX_ALSO_KDL) \
         $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc
     CXX_ALSO_test-client-core = $(PROTOGEN_DIR)/app.cc
-    CXX_ALSO_scene-rules      = $(PROTOGEN_DIR)/app.cc
+    CXX_ALSO_scene-rules      = $(PROTOGEN_DIR)/app.cc \
+        $(DISPLAY_SRC_DIR)/drawing/geometry.cc
     # The toolkit's files name the display's headers as scene/<file>.h and
     # shared/<file>.h, from the display's folder, and its own as core/<file>.h
     # and solibre/toolkit/<file>.h, from its folder and its include/.
@@ -908,8 +914,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LIBS_toolkit-api      = $(CXX_LIBS_toolkit-core)
     CXX_DEPS_toolkit-api      = $(CXX_DEPS_toolkit-core)
     CXX_ALSO_toolkit-core     = $(wildcard $(DISPLAY_SRC_DIR)/shared/*.cc \
-        $(DISPLAY_SRC_DIR)/scene/*.cc) $(PROTOGEN_DIR)/app.cc
-    CXX_ALSO_toolkit-sys      = $(CXX_ALSO_toolkit-core)
+        $(DISPLAY_SRC_DIR)/scene/*.cc) $(PROTOGEN_DIR)/app.cc \
+        $(DISPLAY_SRC_DIR)/drawing/geometry.cc
+    CXX_ALSO_toolkit-sys     = $(CXX_ALSO_toolkit-core)
     CXX_ALSO_toolkit-api      = $(CXX_ALSO_toolkit-core)
     # The demo's tests also run the whole worker over the toolkit: the worker's
     # pure layer, its Unicode edge, the drawing and text layers over the native
@@ -919,13 +926,14 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         -I$(TOOLKIT_SRC_DIR) -I$(DISPLAY_SRC_DIR)/display-worker \
         -I$(KDL_SRC_DIR) $(NATIVE_TEXT_INCLUDES) $(NATIVE_UNICODE_INCLUDES) \
         -I$(CONFIG_SRC_DIR) $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES)
-    CXX_ALSO_RENDER           = $(wildcard $(TOOLKIT_SRC_DIR)/core/*.cc \
+    # Sorted, which drops the drawing's geometry.cc that the toolkit's files and
+    # the drawing's folder both name.
+    CXX_ALSO_RENDER           = $(sort $(wildcard $(TOOLKIT_SRC_DIR)/core/*.cc \
         $(TOOLKIT_SRC_DIR)/api/*.cc $(TOOLKIT_SRC_DIR)/sys/*.cc) \
         $(CXX_ALSO_toolkit-core) $(CXX_ALSO_KDL) $(PROTOGEN_DIR)/worker.cc \
         $(wildcard $(DISPLAY_SRC_DIR)/display-worker/core/*.cc \
         $(DISPLAY_SRC_DIR)/drawing/*.cc $(DISPLAY_SRC_DIR)/text/*.cc \
-        $(DISPLAY_SRC_DIR)/render/*.cc) \
-        $(DISPLAY_SRC_DIR)/display-worker/sys/unicode.cc
+        $(DISPLAY_SRC_DIR)/render/*.cc))
     # The toolkit-worker kind runs the toolkit's sources and the worker's pure
     # layer together, so its includes and files are those the demo's tests take
     # without the demo's own.
@@ -1076,7 +1084,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_ALSO_worker-sandboxed = $(CXX_ALSO_worker-sys)
     CXX_LIBS_worker-sandboxed = $(CXX_LIBS_worker-sys) -Wl,-z,now
     CXX_DEPS_worker-sandboxed = $(CXX_DEPS_worker-sys)
-    CXX_ALSO_display-text     := $(CXX_ALSO_KDL)
+    CXX_ALSO_display-text     := $(CXX_ALSO_KDL) $(DISPLAY_SRC_DIR)/shared/sealed.cc
     CXX_ALSO_display-render   := $(CXX_ALSO_display-core)
     cxx_kind_bundle = $(CXX_BUNDLE_$(1))
     cxx_kind_layer = $(lastword $(CXX_LAYERS_$(1)))
@@ -1267,8 +1275,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     TEST_SUBJECT_worker-sys/test_driver := $(call joined_sources,\
         $(DISPLAY_SRC_DIR)/display-worker/sys,driver.cc loop.cc)
     TEST_SUBJECT_worker-core/test_text_layout := $(call joined_sources,\
-        $(DISPLAY_SRC_DIR)/display-worker/core,text_layout.cc \
-        text_paragraph.cc)
+        $(DISPLAY_SRC_DIR)/scene,text_layout.cc text_paragraph.cc)
     # The toolkit's public API tests each hold the widgets of one part of it:
     # the core files they call have tests of their own, named for them.
     # image.cc is test_images' alone: its icon calls are tested there.
@@ -3820,7 +3827,9 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     # finite and in range, over any input of 64 bytes or fewer.
     $(eval $(call fuzz_program,fuzz_property_values,\
         $(DISPLAY_SRC_DIR)/tests/fuzz/fuzz_property_values.cc \
-        $(wildcard $(DISPLAY_SRC_DIR)/scene/*.cc),\
+        $(filter-out $(addprefix $(DISPLAY_SRC_DIR)/scene/,\
+        text_layout.cc text_paragraph.cc area_layout.cc area_layout_lines.cc),\
+        $(wildcard $(DISPLAY_SRC_DIR)/scene/*.cc)),\
         -I$(DISPLAY_SRC_DIR),$(DISPLAY_BUNDLE),\
         $(wildcard $(DISPLAY_SRC_DIR)/scene/*.h)))
 
@@ -3828,15 +3837,16 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     # Q2): any UTF-8 of at most 4,096 bytes through R16 to R19.
     $(eval $(call fuzz_program,fuzz_text_layout,\
         $(DISPLAY_SRC_DIR)/tests/display-worker/fuzz/fuzz_text_layout.cc \
-        $(wildcard $(DISPLAY_SRC_DIR)/display-worker/core/text_*.cc) \
+        $(DISPLAY_SRC_DIR)/scene/text_layout.cc \
+        $(DISPLAY_SRC_DIR)/scene/text_paragraph.cc \
         $(DISPLAY_SRC_DIR)/scene/text_lines.cc \
-        $(DISPLAY_SRC_DIR)/display-worker/sys/unicode.cc \
+        $(DISPLAY_SRC_DIR)/text/unicode.cc \
         $$(NATIVE_UNICODE_LIBS),\
         -I$(DISPLAY_SRC_DIR) -I$(DISPLAY_SRC_DIR)/display-worker \
         -I$(PROTOGEN_OUT) $$(NATIVE_UNICODE_INCLUDES),$(DISPLAY_BUNDLE),\
         $(wildcard $(DISPLAY_SRC_DIR)/display-worker/core/*.h \
         $(DISPLAY_SRC_DIR)/scene/*.h) \
-        $(DISPLAY_SRC_DIR)/display-worker/sys/unicode.h \
+        $(DISPLAY_SRC_DIR)/text/unicode.h \
         $(PROTOGEN_DIR)/app.h $(CXX_DEPS_unicode),$$(NATIVE_UNICODE_PINS)))
 
     # A text area in the worker's core (text-editor Q2): up to 64 KiB of text,
@@ -3848,7 +3858,7 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
         $(DISPLAY_SRC_DIR)/drawing/*.cc $(DISPLAY_SRC_DIR)/scene/*.cc \
         $(DISPLAY_SRC_DIR)/shared/*.cc $(KDL_SRC_DIR)/core/*.cc) \
         $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc \
-        $(DISPLAY_SRC_DIR)/display-worker/sys/unicode.cc \
+        $(DISPLAY_SRC_DIR)/text/unicode.cc \
         $$(NATIVE_UNICODE_LIBS),\
         -I$(DISPLAY_SRC_DIR) -I$(DISPLAY_SRC_DIR)/display-worker \
         -I$(KDL_SRC_DIR) -I$(PROTOGEN_OUT) $$(NATIVE_UNICODE_INCLUDES),\
@@ -3857,7 +3867,7 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
         $(DISPLAY_SRC_DIR)/drawing/*.h $(DISPLAY_SRC_DIR)/scene/*.h \
         $(DISPLAY_SRC_DIR)/shared/*.h $(DISPLAY_SRC_DIR)/tests/drawing/*.h \
         $(DISPLAY_SRC_DIR)/tests/display-worker/core/placed.h) \
-        $(DISPLAY_SRC_DIR)/display-worker/sys/unicode.h \
+        $(DISPLAY_SRC_DIR)/text/unicode.h \
         $(PROTOGEN_DIR)/app.h $(PROTOGEN_DIR)/worker.h $(CXX_DEPS_unicode),\
         $$(NATIVE_UNICODE_PINS)))
 
@@ -3949,9 +3959,8 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
         $(DISPLAY_SRC_DIR)/drawing/*.cc $(DISPLAY_SRC_DIR)/scene/*.cc \
         $(DISPLAY_SRC_DIR)/shared/*.cc $(DISPLAY_SRC_DIR)/text/*.cc \
         $(DISPLAY_SRC_DIR)/render/*.cc $(KDL_SRC_DIR)/core/*.cc) \
-        $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc \
-        $(DISPLAY_SRC_DIR)/display-worker/sys/unicode.cc
-    SPEED_SOURCES  = $(SPEED_COMMON_SOURCES) \
+        $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc
+    SPEED_SOURCES  =$(SPEED_COMMON_SOURCES) \
         $(TOOLKIT_SRC_DIR)/core/area_copy.cc \
         $(TOOLKIT_SRC_DIR)/core/area_text_body.cc \
         $(DISPLAY_SRC_DIR)/tests/speed/text_area_speed.cc
@@ -3972,7 +3981,6 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
         $(DISPLAY_SRC_DIR)/tests/display-worker/core/placed.h \
         $(DISPLAY_SRC_DIR)/tests/display-worker/core/shown_text.h \
         $(SPREADSHEET_SRC_DIR)/core/*.h) \
-        $(DISPLAY_SRC_DIR)/display-worker/sys/unicode.h \
         $(PROTOGEN_DIR)/app.h $(PROTOGEN_DIR)/worker.h $(CXX_DEPS_unicode) \
         $(CXX_DEPS_display-text)
     # The toolkit's folder is searched before the worker's: the program names
@@ -4383,10 +4391,11 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
         $(GRAPHICS_SOURCES))
     GRAPHICS_CXXFLAGS = -I$(DISPLAY_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) \
         $(addprefix -isystem ,$(FREETYPE_PREFIX)/include/freetype2 \
-        $(HARFBUZZ_PREFIX)/include/harfbuzz)
+        $(HARFBUZZ_PREFIX)/include/harfbuzz $(LIBUNIBREAK_PREFIX)/include \
+        $(SHEENBIDI_PREFIX)/include)
     GRAPHICS_FLAGS_FILE := $(OBJ)/display-graphics-flags
     GRAPHICS_ORDER  := $(call link_digests,$(FREETYPE_BUNDLE) $(HARFBUZZ_BUNDLE) \
-        $(LIBCXX_BUNDLE))
+        $(LIBUNIBREAK_BUNDLE) $(SHEENBIDI_BUNDLE) $(LIBCXX_BUNDLE))
 
     $(GRAPHICS_FLAGS_FILE): FORCE
 	mkdir -p $(dir $@)

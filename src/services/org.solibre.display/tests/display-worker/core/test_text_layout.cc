@@ -5,7 +5,7 @@
 // ellipsis, alignment by each paragraph's direction, itemising by face, script
 // and direction, one shaping call for each run, the caret's stops, hit tests,
 // the sizes R13 wants, and the bounded cache.
-#include "core/text_layout.h"
+#include "scene/text_layout.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -20,10 +20,10 @@
 #include "../../../../../../tests/support/check.h"
 #include "../../../../../../tests/support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
-#include "core/unicode.h"
 #include "drawing/glyphs.h"
 #include "protocol/app.h"
 #include "rule_unicode.h"
+#include "scene/unicode.h"
 
 // The advances, widths and positions are the fake shaper's own: 10 pixels for
 // each code point, a body line of 16 (12 above the baseline, 4 below) and a

@@ -10,9 +10,9 @@
 #include "frame.h"
 #include "layout.h"
 #include "protocol/app.h"
+#include "scene/text_layout.h"
 #include "scene_draw.h"
 #include "scene_tree.h"
-#include "text_layout.h"
 #include "tokens.h"
 
 namespace solibre::display {

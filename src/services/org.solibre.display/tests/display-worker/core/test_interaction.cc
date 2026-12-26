@@ -26,11 +26,9 @@
 #include "../../drawing/fixtures.h"
 #include "core/frame.h"
 #include "core/grid_editor.h"
-#include "core/keysyms.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
 #include "core/text_keys.h"
-#include "core/text_layout.h"
 #include "core/tokens.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
@@ -38,6 +36,8 @@
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "rule_unicode.h"
+#include "scene/keysyms.h"
+#include "scene/text_layout.h"
 
 // The numbers are the cases' boxes and points.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

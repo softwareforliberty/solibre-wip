@@ -28,7 +28,6 @@
 #include "../../../../libraries/org.solibre.file-operations/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
 #include "../../../../services/org.solibre.display/tests/render/reference.h"
-#include "core/keysyms.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
 #include "core/system_ports.h"
@@ -36,6 +35,7 @@
 #include "fakes.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
+#include "scene/keysyms.h"
 
 // The numbers are window ids and counts.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

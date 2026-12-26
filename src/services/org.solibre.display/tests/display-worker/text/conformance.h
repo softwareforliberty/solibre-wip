@@ -16,7 +16,7 @@
 #include <vector>
 
 #include "../../../../../../tests/support/cxx/expect.h"
-#include "core/unicode.h"
+#include "scene/unicode.h"
 
 // The code points, offsets and counts are the cases' own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

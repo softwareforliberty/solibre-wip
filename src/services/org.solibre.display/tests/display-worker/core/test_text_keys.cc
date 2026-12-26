@@ -10,7 +10,7 @@
 
 #include "../../../../../../tests/support/check.h"
 #include "../../../../../../tests/support/cxx/expect.h"
-#include "core/keysyms.h"
+#include "scene/keysyms.h"
 
 namespace {
 

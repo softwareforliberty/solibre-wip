@@ -17,7 +17,7 @@
 #include "render/cpu_renderer.h"
 #include "sys/buffers.h"
 #include "sys/core_channel.h"
-#include "sys/fonts.h"
+#include "text/descriptor_fonts.h"
 #include "text/fonts.h"
 
 namespace solibre::display {

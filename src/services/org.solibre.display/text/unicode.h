@@ -1,13 +1,13 @@
 // `UnicodeText` over libunibreak and SheenBidi (toolkit-demo R7): the only
 // place either library's header appears.
-#ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_SYS_UNICODE_H_
-#define SOLIBRE_DISPLAY_DISPLAY_WORKER_SYS_UNICODE_H_
+#ifndef SOLIBRE_DISPLAY_TEXT_UNICODE_H_
+#define SOLIBRE_DISPLAY_TEXT_UNICODE_H_
 
 #include <cstddef>
 #include <string_view>
 #include <vector>
 
-#include "core/unicode.h"
+#include "scene/unicode.h"
 
 namespace solibre::display {
 
@@ -31,4 +31,4 @@ class Unicode final : public UnicodeText {
 
 }  // namespace solibre::display
 
-#endif  // SOLIBRE_DISPLAY_DISPLAY_WORKER_SYS_UNICODE_H_
+#endif  // SOLIBRE_DISPLAY_TEXT_UNICODE_H_

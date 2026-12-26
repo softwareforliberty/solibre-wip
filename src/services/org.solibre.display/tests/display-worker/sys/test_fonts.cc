@@ -2,7 +2,7 @@
 //
 // The font files as the worker holds them: mapped from the descriptors the
 // core sent, by their index.
-#include "sys/fonts.h"
+#include "text/descriptor_fonts.h"
 
 #include <sys/mman.h>
 #include <unistd.h>

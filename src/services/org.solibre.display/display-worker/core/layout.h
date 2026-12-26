@@ -14,9 +14,9 @@
 
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
+#include "scene/text_layout.h"
 #include "scene/values.h"
 #include "scene_tree.h"
-#include "text_layout.h"
 
 namespace solibre::display {
 

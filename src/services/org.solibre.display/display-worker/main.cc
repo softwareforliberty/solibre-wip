@@ -20,7 +20,7 @@
 #include "sys/process.h"
 #include "sys/reconnect.h"
 #include "sys/sandbox.h"
-#include "sys/unicode.h"
+#include "text/unicode.h"
 
 namespace {
 

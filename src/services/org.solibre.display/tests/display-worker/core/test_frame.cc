@@ -21,15 +21,11 @@
 #include "../../../../../../tests/support/check.h"
 #include "../../../../../../tests/support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
-#include "core/area_layout.h"
-#include "core/area_lines.h"
 #include "core/focus.h"
 #include "core/layout.h"
 #include "core/motion.h"
 #include "core/scene_tree.h"
-#include "core/text_layout.h"
 #include "core/tokens.h"
-#include "core/unicode.h"
 #include "drawing/colour.h"
 #include "drawing/geometry.h"
 #include "drawing/roles.h"
@@ -37,6 +33,10 @@
 #include "placed.h"
 #include "protocol/app.h"
 #include "rule_unicode.h"
+#include "scene/area_layout.h"
+#include "scene/area_lines.h"
+#include "scene/text_layout.h"
+#include "scene/unicode.h"
 
 // The numbers are the cases' boxes and scales.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

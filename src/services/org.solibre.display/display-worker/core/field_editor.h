@@ -18,8 +18,8 @@
 
 #include "caret_blink.h"
 #include "press_counter.h"
+#include "scene/text_layout.h"
 #include "text_keys.h"
-#include "text_layout.h"
 #include "undo_history.h"
 
 namespace solibre::display {

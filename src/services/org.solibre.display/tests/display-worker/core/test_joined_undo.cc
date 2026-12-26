@@ -15,7 +15,6 @@
 #include "../../../../../../tests/support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
 #include "core/scene_tree.h"
-#include "core/text_layout.h"
 #include "core/undo_history.h"
 #include "core/window_scene.h"
 #include "drawing/theme.h"
@@ -23,6 +22,7 @@
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "rule_unicode.h"
+#include "scene/text_layout.h"
 
 // The times, boxes and texts are the cases' own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

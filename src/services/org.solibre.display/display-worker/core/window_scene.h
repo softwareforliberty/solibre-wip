@@ -16,7 +16,6 @@
 
 #include "area_caret.h"
 #include "area_editor.h"
-#include "area_layout.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
@@ -30,12 +29,13 @@
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "rows.h"
+#include "scene/area_layout.h"
 #include "scene/limits.h"
+#include "scene/text_layout.h"
+#include "scene/unicode.h"
 #include "scene_tree.h"
 #include "scroller.h"
-#include "text_layout.h"
 #include "tooltip.h"
-#include "unicode.h"
 
 namespace solibre::display {
 

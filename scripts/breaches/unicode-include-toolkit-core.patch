@@ -1,0 +1,10 @@
+Rule: only the display's Unicode edge names the Unicode libraries, the toolkit's core never does
+Fails with: ==> only the display's Unicode edge includes the Unicode libraries failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/libraries/org.solibre.toolkit/core/breach_unicode.cc b/src/libraries/org.solibre.toolkit/core/breach_unicode.cc
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/libraries/org.solibre.toolkit/core/breach_unicode.cc
+@@ -0,0 +1 @@
++#include <linebreak.h>

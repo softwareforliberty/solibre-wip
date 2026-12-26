@@ -21,8 +21,8 @@
 #include "../../../../../../tests/support/check.h"
 #include "../../../../../../tests/support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
-#include "core/text_layout.h"
 #include "rule_unicode.h"
+#include "scene/text_layout.h"
 
 // The numbers are the cases' texts, positions and times.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

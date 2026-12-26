@@ -8,7 +8,7 @@
 #include <string_view>
 #include <vector>
 
-#include "core/unicode.h"
+#include "scene/unicode.h"
 
 namespace solibre::display::testing {
 

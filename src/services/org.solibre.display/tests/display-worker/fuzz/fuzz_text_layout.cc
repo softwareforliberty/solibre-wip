@@ -17,10 +17,10 @@
 #include <string>
 #include <string_view>
 
-#include "core/text_layout.h"
 #include "drawing/glyphs.h"
 #include "protocol/app.h"
-#include "sys/unicode.h"
+#include "scene/text_layout.h"
+#include "text/unicode.h"
 
 namespace {
 

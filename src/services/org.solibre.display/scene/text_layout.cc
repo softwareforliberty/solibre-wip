@@ -14,7 +14,7 @@
 
 #include "drawing/glyphs.h"
 #include "protocol/app.h"
-#include "scene/text_lines.h"
+#include "text_lines.h"
 #include "text_paragraph.h"
 #include "unicode.h"
 

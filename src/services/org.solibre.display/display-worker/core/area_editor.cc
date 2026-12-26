@@ -7,9 +7,9 @@
 #include <string_view>
 #include <utility>
 
-#include "area_lines.h"
 #include "drawing/geometry.h"
 #include "field_editor.h"
+#include "scene/area_lines.h"
 #include "scene/text_rope.h"
 #include "selection.h"
 #include "text_keys.h"

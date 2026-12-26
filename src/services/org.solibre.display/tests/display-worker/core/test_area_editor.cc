@@ -18,12 +18,12 @@
 #include "../../../../../../tests/support/check.h"
 #include "../../../../../../tests/support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
-#include "core/area_layout.h"
-#include "core/area_layout_lines.h"
 #include "core/text_keys.h"
-#include "core/text_layout.h"
 #include "core/undo_history.h"
 #include "rule_unicode.h"
+#include "scene/area_layout.h"
+#include "scene/area_layout_lines.h"
+#include "scene/text_layout.h"
 #include "scene/text_rope.h"
 
 // The numbers are the fake shaper's: 10 pixels for each code point and a line

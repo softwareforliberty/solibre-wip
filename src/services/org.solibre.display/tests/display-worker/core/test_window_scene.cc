@@ -28,7 +28,6 @@
 #include "core/frame.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
-#include "core/text_layout.h"
 #include "drawing/colour.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
@@ -38,6 +37,7 @@
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "rule_unicode.h"
+#include "scene/text_layout.h"
 
 // The numbers are the cases' boxes and sizes.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

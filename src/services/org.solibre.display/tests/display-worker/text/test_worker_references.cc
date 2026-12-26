@@ -20,7 +20,6 @@
 #include "../../render/reference.h"
 #include "../../text/font_files.h"
 #include "core/scene_tree.h"
-#include "core/text_layout.h"
 #include "core/window_scene.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
@@ -28,8 +27,9 @@
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "render/cpu_renderer.h"
-#include "sys/unicode.h"
+#include "scene/text_layout.h"
 #include "text/fonts.h"
+#include "text/unicode.h"
 
 // The numbers are the cases' sizes, boxes and times.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

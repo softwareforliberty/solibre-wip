@@ -13,8 +13,8 @@
 #include <vector>
 
 #include "drawing/glyphs.h"
-#include "scene/text_rope.h"
 #include "text_layout.h"
+#include "text_rope.h"
 #include "unicode.h"
 
 namespace solibre::display {

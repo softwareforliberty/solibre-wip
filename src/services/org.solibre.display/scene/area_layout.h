@@ -5,8 +5,8 @@
 // and a laid paragraph keeps its measured height as a correction to that
 // estimate. It holds no text: each call that reads it takes the current rope.
 // Pure.
-#ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_AREA_LAYOUT_H_
-#define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_AREA_LAYOUT_H_
+#ifndef SOLIBRE_DISPLAY_SCENE_AREA_LAYOUT_H_
+#define SOLIBRE_DISPLAY_SCENE_AREA_LAYOUT_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -17,8 +17,8 @@
 #include <vector>
 
 #include "drawing/glyphs.h"
-#include "scene/text_rope.h"
 #include "text_layout.h"
+#include "text_rope.h"
 #include "unicode.h"
 
 namespace solibre::display {
@@ -174,4 +174,4 @@ class AreaLayout {
 
 }  // namespace solibre::display
 
-#endif  // SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_AREA_LAYOUT_H_
+#endif  // SOLIBRE_DISPLAY_SCENE_AREA_LAYOUT_H_

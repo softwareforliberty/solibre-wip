@@ -23,7 +23,6 @@
 #include "core/frame.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
-#include "core/text_layout.h"
 #include "core/tokens.h"
 #include "drawing/colour.h"
 #include "drawing/draw_list.h"
@@ -34,6 +33,7 @@
 #include "placed.h"
 #include "protocol/app.h"
 #include "rule_unicode.h"
+#include "scene/text_layout.h"
 
 // The numbers are the cases' boxes, scales and colours.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

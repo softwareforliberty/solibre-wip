@@ -1,8 +1,8 @@
 // `AreaLayout` as the `AreaLines` of a given rope: each call lays out the
 // span it reads, if need be. Holds the layout and the rope by reference, so
 // it lives no longer than a call's use of them. Pure.
-#ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_AREA_LAYOUT_LINES_H_
-#define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_AREA_LAYOUT_LINES_H_
+#ifndef SOLIBRE_DISPLAY_SCENE_AREA_LAYOUT_LINES_H_
+#define SOLIBRE_DISPLAY_SCENE_AREA_LAYOUT_LINES_H_
 
 #include <cstddef>
 #include <optional>
@@ -11,7 +11,7 @@
 #include "area_layout.h"
 #include "area_lines.h"
 #include "drawing/geometry.h"
-#include "scene/text_rope.h"
+#include "text_rope.h"
 
 namespace solibre::display {
 
@@ -48,4 +48,4 @@ class AreaLayoutLines final : public AreaLines {
 
 }  // namespace solibre::display
 
-#endif  // SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_AREA_LAYOUT_LINES_H_
+#endif  // SOLIBRE_DISPLAY_SCENE_AREA_LAYOUT_LINES_H_

@@ -11,8 +11,8 @@
 #include "area_layout.h"
 #include "area_lines.h"
 #include "drawing/geometry.h"
-#include "scene/text_rope.h"
 #include "text_layout.h"
+#include "text_rope.h"
 #include "unicode.h"
 
 namespace solibre::display {

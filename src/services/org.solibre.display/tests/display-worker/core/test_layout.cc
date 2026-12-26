@@ -19,11 +19,11 @@
 #include "../../../../../../tests/support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
 #include "core/scene_tree.h"
-#include "core/text_layout.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
 #include "protocol/app.h"
 #include "rule_unicode.h"
+#include "scene/text_layout.h"
 
 // The numbers are the cases' boxes. The fake shaper gives each code point 10
 // pixels of advance and a line 16 high.

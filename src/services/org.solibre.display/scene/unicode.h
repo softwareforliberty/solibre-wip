@@ -2,8 +2,8 @@
 // breaks, graphemes, words, bidirectional levels and scripts, all by byte
 // offset into UTF-8. Pure; `sys/unicode` implements it over libunibreak and
 // SheenBidi, and the tests fake it.
-#ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_UNICODE_H_
-#define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_UNICODE_H_
+#ifndef SOLIBRE_DISPLAY_SCENE_UNICODE_H_
+#define SOLIBRE_DISPLAY_SCENE_UNICODE_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -98,4 +98,4 @@ class UnicodeText {
 
 }  // namespace solibre::display
 
-#endif  // SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_UNICODE_H_
+#endif  // SOLIBRE_DISPLAY_SCENE_UNICODE_H_

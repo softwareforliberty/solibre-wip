@@ -11,8 +11,8 @@
 #include "drawing/theme.h"
 #include "frame.h"
 #include "layout.h"
+#include "scene/text_layout.h"
 #include "scene_tree.h"
-#include "text_layout.h"
 
 namespace solibre::display {
 

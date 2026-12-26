@@ -5,7 +5,7 @@
 // own skips left out and each named, the line-break tailoring, the base
 // direction, a line's reordering, and the scripts, which HarfBuzz must accept
 // for each byte.
-#include "sys/unicode.h"
+#include "text/unicode.h"
 
 #include <hb.h>
 
@@ -22,7 +22,7 @@
 #include "../../../../../../tests/support/check.h"
 #include "../../../../../../tests/support/cxx/expect.h"
 #include "conformance.h"
-#include "core/unicode.h"
+#include "scene/unicode.h"
 
 // The code points, offsets and counts are the cases' own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

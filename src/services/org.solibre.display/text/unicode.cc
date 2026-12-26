@@ -1,4 +1,4 @@
-#include "sys/unicode.h"
+#include "text/unicode.h"
 
 #include <SheenBidi/SBAlgorithm.h>
 #include <SheenBidi/SBBase.h>
@@ -24,7 +24,7 @@
 #include <utility>
 #include <vector>
 
-#include "core/unicode.h"
+#include "scene/unicode.h"
 
 namespace solibre::display {
 namespace {

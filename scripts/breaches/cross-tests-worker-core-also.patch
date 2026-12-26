@@ -13,5 +13,5 @@ index 4b6f7408..89e700d1 100644
 +        $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc \
 +        $(TOOLKIT_SRC_DIR)/core/undo_steps.cc
      CXX_ALSO_test-client-core = $(PROTOGEN_DIR)/app.cc
-     CXX_ALSO_scene-rules      = $(PROTOGEN_DIR)/app.cc
-     # The toolkit's files name the display's headers as scene/<file>.h and
+     CXX_ALSO_scene-rules      = $(PROTOGEN_DIR)/app.cc \
+         $(DISPLAY_SRC_DIR)/drawing/geometry.cc

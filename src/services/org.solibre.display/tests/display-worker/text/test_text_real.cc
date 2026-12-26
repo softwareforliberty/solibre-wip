@@ -6,7 +6,7 @@
 // shipped theme's fonts drawing Arabic, Hebrew, Devanagari and Thai in their
 // Noto fallbacks, the ellipsis, and an emoji keeping its advance and drawing
 // nothing.
-#include "core/text_layout.h"
+#include "scene/text_layout.h"
 
 #include <algorithm>
 #include <cmath>
@@ -27,13 +27,13 @@
 #include "../../drawing/fixtures.h"
 #include "../../text/font_files.h"
 #include "conformance.h"
-#include "core/unicode.h"
 #include "drawing/glyphs.h"
 #include "drawing/roles.h"
 #include "drawing/theme.h"
 #include "protocol/app.h"
-#include "sys/unicode.h"
+#include "scene/unicode.h"
 #include "text/fonts.h"
+#include "text/unicode.h"
 
 // The code points, offsets and counts are the cases' own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

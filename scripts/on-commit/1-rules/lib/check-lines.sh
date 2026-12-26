@@ -369,7 +369,7 @@ rule_regex() {
       printf 'box|text|surface|region|button|field|scroll|list|text-area'
       printf '|switch|grid|choice|divider'
       ;;
-    # Only the worker's Unicode edge includes the headers of libunibreak and
+    # Only the display's Unicode edge includes the headers of libunibreak and
     # SheenBidi, in a path or not.
     unicode-include)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+[<"]([^>"]*/)?'
@@ -914,8 +914,11 @@ rule_allowed() {
       ;;
     # Standard names, the app interface, and, in text_check.cc alone, the
     # compiler's own intrinsic headers for the text validator's vector paths.
+    # The layout the app and the worker share (file-tracking R44) also names
+    # the drawing's glyph and geometry types.
     scene-include)
       printf 'include[[:space:]]+(<[a-z0-9_]+>|"protocol/app\\.h"'
+      printf '|"drawing/(glyphs|geometry)\\.h"'
       case "$2" in
         */scene/text_check.cc) printf '|<(arm_neon|tmmintrin|cpuid)\\.h>' ;;
         *) ;;

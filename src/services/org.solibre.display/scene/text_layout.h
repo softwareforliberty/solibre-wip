@@ -5,8 +5,8 @@
 // everything after that (filling, the cut between graphemes, each boundary's
 // caret x and the hit test) reads the sums of the clusters' advances. Over the
 // shaper and `UnicodeText` ports. Pure.
-#ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_TEXT_LAYOUT_H_
-#define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_TEXT_LAYOUT_H_
+#ifndef SOLIBRE_DISPLAY_SCENE_TEXT_LAYOUT_H_
+#define SOLIBRE_DISPLAY_SCENE_TEXT_LAYOUT_H_
 
 #include <compare>
 #include <cstddef>
@@ -177,4 +177,4 @@ class TextLayouter {
 
 }  // namespace solibre::display
 
-#endif  // SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_TEXT_LAYOUT_H_
+#endif  // SOLIBRE_DISPLAY_SCENE_TEXT_LAYOUT_H_

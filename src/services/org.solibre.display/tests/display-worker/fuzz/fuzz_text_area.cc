@@ -19,15 +19,15 @@
 #include "../../drawing/fixtures.h"
 #include "../core/placed.h"
 #include "../core/shown_text.h"
-#include "core/keysyms.h"
 #include "core/scene_tree.h"
-#include "core/text_layout.h"
 #include "core/window_scene.h"
 #include "drawing/theme.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
+#include "scene/keysyms.h"
 #include "scene/text_check.h"
-#include "sys/unicode.h"
+#include "scene/text_layout.h"
+#include "text/unicode.h"
 
 namespace {
 

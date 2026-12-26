@@ -541,11 +541,11 @@ check_rules() {
     "${PINNED_DIR}/probe/main.cc")
   mapfile -t config_open_files < <(list_config_open_files)
   # The scene rules, the files that may include the Unicode libraries'
-  # headers (every file but the worker's Unicode edge), and the toolkit's and
+  # headers (every file but the display's Unicode edge), and the toolkit's and
   # the demo's folders.
   mapfile -t scene_files < <(source_files "${DISPLAY_DIR}/scene/*")
   mapfile -t unicode_files < <(
-    source_files 'src/*' ":(exclude)${WORKER_DIR}/sys/unicode.cc"
+    source_files 'src/*' ":(exclude)${DISPLAY_DIR}/text/unicode.cc"
     files 'tests/*' 'tools/*/tests/*' 'src/*/*/tests/*'
   )
   mapfile -t toolkit_public_files < <(source_files "${TOOLKIT_DIR}/include/*")
@@ -761,7 +761,7 @@ check_rules() {
     "${af_sys_files[@]}"
   host_check 'scene rules include standard headers and the app interface only' \
     scripts/on-commit/1-rules/lib/check-lines.sh scene-include "${scene_files[@]}"
-  host_check 'only the worker'"'"'s Unicode edge includes the Unicode libraries' \
+  host_check 'only the display'"'"'s Unicode edge includes the Unicode libraries' \
     scripts/on-commit/1-rules/lib/check-lines.sh unicode-include "${unicode_files[@]}"
   host_check 'toolkit public headers are self-contained' \
     scripts/on-commit/1-rules/lib/check-lines.sh toolkit-public-include "${toolkit_public_files[@]}"

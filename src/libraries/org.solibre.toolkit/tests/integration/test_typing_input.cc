@@ -19,13 +19,13 @@
 #include "../../../../services/org.solibre.display/tests/display-worker/core/rule_unicode.h"
 #include "../../../../services/org.solibre.display/tests/drawing/fixtures.h"
 #include "core/scene_tree.h"
-#include "core/text_layout.h"
 #include "core/typing_steps.h"
 #include "core/undo_history.h"
 #include "core/window_scene.h"
 #include "drawing/theme.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
+#include "scene/text_layout.h"
 #include "solibre/undo/undo_stack.h"
 
 // The times, boxes and texts are the cases' own.

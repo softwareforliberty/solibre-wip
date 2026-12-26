@@ -4,8 +4,8 @@
 // line, and the word segments and paragraph around a byte. All places are
 // device pixels in the area's content: `x` from the text's left edge and `y`
 // from its top. A port, so the editor is tested over fakes. Pure.
-#ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_AREA_LINES_H_
-#define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_AREA_LINES_H_
+#ifndef SOLIBRE_DISPLAY_SCENE_AREA_LINES_H_
+#define SOLIBRE_DISPLAY_SCENE_AREA_LINES_H_
 
 #include <cstddef>
 #include <optional>
@@ -73,4 +73,4 @@ class AreaLines {
 
 }  // namespace solibre::display
 
-#endif  // SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_AREA_LINES_H_
+#endif  // SOLIBRE_DISPLAY_SCENE_AREA_LINES_H_

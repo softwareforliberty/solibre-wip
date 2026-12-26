@@ -14,10 +14,10 @@
 #include <utility>
 #include <vector>
 
-#include "area_lines.h"
 #include "caret_blink.h"
 #include "drawing/geometry.h"
 #include "press_counter.h"
+#include "scene/area_lines.h"
 #include "scene/text_rope.h"
 #include "text_keys.h"
 #include "undo_history.h"

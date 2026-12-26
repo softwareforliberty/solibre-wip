@@ -4,7 +4,7 @@
 // byte's caret place and visual line, the line above and below at an x, the
 // ends of a visual line, the grapheme, word and paragraph around a byte, and
 // moving across line breaks and between the spans of a long paragraph.
-#include "core/area_layout_lines.h"
+#include "scene/area_layout_lines.h"
 
 #include <cstddef>
 #include <optional>
@@ -15,10 +15,10 @@
 #include "../../../../../../tests/support/check.h"
 #include "../../../../../../tests/support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
-#include "core/area_layout.h"
-#include "core/area_lines.h"
-#include "core/text_layout.h"
 #include "rule_unicode.h"
+#include "scene/area_layout.h"
+#include "scene/area_lines.h"
+#include "scene/text_layout.h"
 #include "scene/text_rope.h"
 
 // The numbers are the fake shaper's: 10 pixels for each code point and a line

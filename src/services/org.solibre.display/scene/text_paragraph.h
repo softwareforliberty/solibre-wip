@@ -3,8 +3,8 @@
 // with each grapheme's advance summed from its clusters, and the places its
 // lines can end. It then builds any line of it, in visual order, from slices of
 // the shaped runs. Pure; internal to the layouter.
-#ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_TEXT_PARAGRAPH_H_
-#define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_TEXT_PARAGRAPH_H_
+#ifndef SOLIBRE_DISPLAY_SCENE_TEXT_PARAGRAPH_H_
+#define SOLIBRE_DISPLAY_SCENE_TEXT_PARAGRAPH_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -199,4 +199,4 @@ class TextParagraph {
 
 }  // namespace solibre::display
 
-#endif  // SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_TEXT_PARAGRAPH_H_
+#endif  // SOLIBRE_DISPLAY_SCENE_TEXT_PARAGRAPH_H_

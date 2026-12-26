@@ -1,7 +1,7 @@
 // The theme's font files as the core sent them (R28): read-only descriptors,
 // mapped once, by their index in `FontFiles`.
-#ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_SYS_FONTS_H_
-#define SOLIBRE_DISPLAY_DISPLAY_WORKER_SYS_FONTS_H_
+#ifndef SOLIBRE_DISPLAY_TEXT_DESCRIPTOR_FONTS_H_
+#define SOLIBRE_DISPLAY_TEXT_DESCRIPTOR_FONTS_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -31,4 +31,4 @@ class DescriptorFonts final : public FontSource {
 
 }  // namespace solibre::display
 
-#endif  // SOLIBRE_DISPLAY_DISPLAY_WORKER_SYS_FONTS_H_
+#endif  // SOLIBRE_DISPLAY_TEXT_DESCRIPTOR_FONTS_H_

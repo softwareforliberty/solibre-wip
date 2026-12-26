@@ -30,8 +30,8 @@
 #include "scene/text_rope.h"
 #include "shared/sealed.h"
 #include "shared/transport.h"
-#include "sys/fonts.h"
 #include "sys/process.h"
+#include "text/descriptor_fonts.h"
 #include "text/fonts.h"
 
 namespace solibre::display {

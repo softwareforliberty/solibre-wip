@@ -38,7 +38,6 @@
 #include "core/ports.h"
 #include "core/scene_draw.h"
 #include "core/scene_tree.h"
-#include "core/text_layout.h"
 #include "core/worker.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
@@ -48,10 +47,11 @@
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "render/cpu_renderer.h"
+#include "scene/text_layout.h"
 #include "solibre/toolkit/application.h"
 #include "solibre/toolkit/error.h"
 #include "support.h"
-#include "sys/unicode.h"
+#include "text/unicode.h"
 
 // The numbers are the protocol's fixed point; the members are what the tests
 // read and set.

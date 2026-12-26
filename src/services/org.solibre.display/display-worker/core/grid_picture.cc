@@ -13,7 +13,7 @@
 #include "frame.h"
 #include "grid_view.h"
 #include "scene/grid_geometry.h"
-#include "text_layout.h"
+#include "scene/text_layout.h"
 
 namespace solibre::display {
 namespace {

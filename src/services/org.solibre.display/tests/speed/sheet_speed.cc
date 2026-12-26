@@ -48,11 +48,9 @@
 #include "core/frame.h"
 #include "core/grid_cells.h"
 #include "core/grid_copy.h"
-#include "core/keysyms.h"
 #include "core/scene_tree.h"
 #include "core/sheet.h"
 #include "core/shown.h"
-#include "core/text_layout.h"
 #include "core/window_scene.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
@@ -60,10 +58,12 @@
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "render/cpu_renderer.h"
+#include "scene/keysyms.h"
+#include "scene/text_layout.h"
 #include "scene/text_rope.h"
 #include "solibre/toolkit/types.h"
-#include "sys/unicode.h"
 #include "text/fonts.h"
+#include "text/unicode.h"
 
 // The sizes and targets are the spec's Q3.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

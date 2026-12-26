@@ -47,7 +47,7 @@
 #include "sys/process.h"
 #include "sys/reconnect.h"
 #include "sys/sandbox.h"
-#include "sys/unicode.h"
+#include "text/unicode.h"
 
 // The ids, sizes and statuses are the cases' own, and `syscall` is variadic in
 // its C declaration: the calls are the allow-list's to judge.

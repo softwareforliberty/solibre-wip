@@ -6,7 +6,7 @@
 // are laid; only the paragraphs shown and the caret's laid out, with at most
 // 64 more kept; an edit forgetting the paragraphs it touches and moving the
 // rest; and the same bytes laid out and shaped whatever the text's size.
-#include "core/area_layout.h"
+#include "scene/area_layout.h"
 
 #include <cmath>
 #include <cstddef>
@@ -19,10 +19,10 @@
 #include "../../../../../../tests/support/check.h"
 #include "../../../../../../tests/support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
-#include "core/text_layout.h"
-#include "core/unicode.h"
 #include "rule_unicode.h"
+#include "scene/text_layout.h"
 #include "scene/text_rope.h"
+#include "scene/unicode.h"
 
 // The numbers are the fake shaper's: 10 pixels for each code point and a line
 // of 16, so that 100 pixels hold 10 code points.

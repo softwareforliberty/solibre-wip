@@ -10,11 +10,11 @@
 #include <string_view>
 #include <utility>
 
+#include "scene/text_layout.h"
+#include "scene/unicode.h"
 #include "selection.h"
 #include "text_keys.h"
-#include "text_layout.h"
 #include "undo_history.h"
-#include "unicode.h"
 
 namespace solibre::display {
 namespace {
