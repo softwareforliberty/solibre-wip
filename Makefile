@@ -3752,11 +3752,13 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     $(eval $(call fuzz_program,fuzz_text_layout,\
         $(DISPLAY_SRC_DIR)/tests/display-worker/fuzz/fuzz_text_layout.cc \
         $(wildcard $(DISPLAY_SRC_DIR)/display-worker/core/text_*.cc) \
+        $(DISPLAY_SRC_DIR)/scene/text_lines.cc \
         $(DISPLAY_SRC_DIR)/display-worker/sys/unicode.cc \
         $$(NATIVE_UNICODE_LIBS),\
         -I$(DISPLAY_SRC_DIR) -I$(DISPLAY_SRC_DIR)/display-worker \
         -I$(PROTOGEN_OUT) $$(NATIVE_UNICODE_INCLUDES),$(DISPLAY_BUNDLE),\
-        $(wildcard $(DISPLAY_SRC_DIR)/display-worker/core/*.h) \
+        $(wildcard $(DISPLAY_SRC_DIR)/display-worker/core/*.h \
+        $(DISPLAY_SRC_DIR)/scene/*.h) \
         $(DISPLAY_SRC_DIR)/display-worker/sys/unicode.h \
         $(PROTOGEN_DIR)/app.h $(CXX_DEPS_unicode),$$(NATIVE_UNICODE_PINS)))
 
