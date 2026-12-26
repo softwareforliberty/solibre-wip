@@ -13,6 +13,8 @@
 #include <solibre/app-framework/document_files.h>
 #include <solibre/app-framework/export.h>
 #include <solibre/app-framework/file_chooser.h>
+#include <solibre/app-framework/recent_store.h>
+#include <solibre/file-operations/watcher.h>
 #include <solibre/memory/memory.h>
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/error.h>
@@ -140,10 +142,18 @@ class SOLIBRE_APP_FRAMEWORK_EXPORT DocumentController {
   using MakeDocument = std::function<std::unique_ptr<Document>()>;
 
   /// The controller of a connected `application`, over `files`, `choosers` and
-  /// `make`, which outlive it.
+  /// `make`, which outlive it. It opens the system's file watcher itself,
+  /// every document untracked when it can't be opened (file-tracking R8), and
+  /// the app's recent store, `MakeRecentStore(application)` (R26).
   DocumentController(toolkit::Application &application, DocumentFiles &files,
                      FileChoosers &choosers, MakeDocument make,
                      DocumentOptions options);
+  /// As above over a `watcher` and a `recent` store, which outlive it: for
+  /// tests, and for an app that keeps its own.
+  DocumentController(toolkit::Application &application, DocumentFiles &files,
+                     FileChoosers &choosers, MakeDocument make,
+                     DocumentOptions options,
+                     fileoperations::FileWatcher &watcher, RecentStore &recent);
   DocumentController(const DocumentController &) = delete;
   DocumentController &operator=(const DocumentController &) = delete;
   DocumentController(DocumentController &&) = delete;

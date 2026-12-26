@@ -11,6 +11,8 @@
 
 #include <solibre/app-framework/document_files.h>
 #include <solibre/app-framework/file_chooser.h>
+#include <solibre/app-framework/recent_store.h>
+#include <solibre/file-operations/watcher.h>
 #include <solibre/memory/memory.h>
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/error.h>
@@ -78,6 +80,8 @@ toolkit::MenuItem *AddItem(toolkit::Menu &menu, const char *title,
 }  // namespace
 
 DocumentController::Impl::~Impl() {
+  // The watch on the watcher's descriptor goes before the watcher does.
+  watch_.reset();
   // The documents outlive nothing of the controller's: what they call is
   // emptied first.
   for (auto &[doc, entry] : entries_) {
@@ -115,6 +119,7 @@ std::function<void()> DocumentController::Impl::Guarded(
 }
 
 std::expected<void, toolkit::Error> DocumentController::Impl::Start() {
+  StartTracking();
   BuildMenus();
   application_->OnReopen(Guarded([this] { Apply(state_.Reopen()); }));
   application_->OnOpen(
@@ -228,7 +233,16 @@ DocumentController::DocumentController(toolkit::Application &application,
                                        MakeDocument make,
                                        DocumentOptions options)
     : impl_(std::make_unique<Impl>(application, files, choosers,
-                                   std::move(make), std::move(options))) {}
+                                   std::move(make), std::move(options), nullptr,
+                                   nullptr)) {}
+
+DocumentController::DocumentController(
+    toolkit::Application &application, DocumentFiles &files,
+    FileChoosers &choosers, MakeDocument make, DocumentOptions options,
+    fileoperations::FileWatcher &watcher, RecentStore &recent)
+    : impl_(std::make_unique<Impl>(application, files, choosers,
+                                   std::move(make), std::move(options),
+                                   &watcher, &recent)) {}
 
 DocumentController::~DocumentController() = default;
 

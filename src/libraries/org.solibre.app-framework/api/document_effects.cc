@@ -90,6 +90,7 @@ void DocumentController::Impl::Apply(const Effects &effects) {
   dropped_.clear();
   dropped_chooser_links_.clear();
   UpdateMenus();
+  KeepRecent();
 }
 
 Effects DocumentController::Impl::Carry(const Effect &effect) {
@@ -108,8 +109,7 @@ Effects DocumentController::Impl::Carry(const Effect &effect) {
     case Effect::Kind::kWrite:
       return Write(effect);
     default:
-      Act(effect);
-      return {};
+      return Track(effect);
   }
 }
 
@@ -315,7 +315,7 @@ Effects DocumentController::Impl::ShowChooser(const Effect &effect) {
   auto chooser = choosers_->Make(*link);
   const bool shown =
       chooser &&
-      (saving ? chooser->ShowSave(effect.name, effect.folder, effect.path)
+      (saving ? chooser->ShowSave(effect.name, SaveFolder(effect), effect.path)
               : chooser->ShowOpen(effect.folder, effect.path));
   if (!shown) {
     return state_.Escaped(dialog);

@@ -23,7 +23,9 @@
 #include <vector>
 
 #include "../../../../../tests/support/cxx/expect.h"
+#include "fake_recent_store.h"
 #include "harness.h"
+#include "piped_watcher.h"
 #include "protocol/app.h"
 #include "solibre/app-framework/document.h"
 #include "solibre/app-framework/document_files.h"
@@ -70,6 +72,9 @@ class FakeFiles final : public DocumentFiles {
   std::vector<SavedFile> saved;
   std::optional<int> save_error;
   std::uint64_t next_inode = 100;
+  /// The identity a read of a path gives, where the test sets one: a real
+  /// file's, for a real watcher.
+  std::map<std::string, FileId> identities;
 
   [[nodiscard]] std::expected<FileBytes, ReadFailure> Read(
       const std::string &path) override {
@@ -88,7 +93,9 @@ class FakeFiles final : public DocumentFiles {
     std::memcpy(bytes.data.get(), found->second.data(), found->second.size());
     bytes.size = found->second.size();
     // The same path is the same file; two paths of one content are two files.
-    bytes.file = FileId{1, std::hash<std::string>()(path)};
+    bytes.file = identities.contains(path)
+                     ? identities.at(path)
+                     : FileId{1, std::hash<std::string>()(path)};
     return bytes;
   }
 
@@ -347,16 +354,12 @@ class FakeChoosers final : public FileChoosers {
 /// An application over a fake worker with a controller of fake documents.
 class DocumentRig {
  public:
-  explicit DocumentRig(DocumentOptions options = DocumentOptions())
+  /// A controller over the rig's fake watcher and recent store, or, with
+  /// `own_watcher`, one that makes its own as an app's does.
+  explicit DocumentRig(DocumentOptions options = DocumentOptions(),
+                       bool own_watcher = false)
       : choosers(harness.App()),
-        held_(
-            std::in_place, harness.App(), files, choosers,
-            [this] {
-              return std::unique_ptr<Document>(
-                  std::make_unique<FakeDocument>(harness.App(), log));
-            },
-            std::move(options)),
-        controller(*held_) {}
+        controller(Build(std::move(options), own_watcher)) {}
 
   /// Destroys the controller while the application goes on. `controller` must
   /// not be used after it.
@@ -430,6 +433,14 @@ class DocumentRig {
         sets, [&text](const auto &set) { return set.text == text; });
   }
 
+  /// Whether some label sent to the worker begins with `text`.
+  [[nodiscard]] bool SaidTextStartingWith(const std::string &text) {
+    const auto sets = SentOf<app::SetText>(harness.Platform());
+    return std::ranges::any_of(sets, [&text](const auto &set) {
+      return std::string(set.text).starts_with(text);
+    });
+  }
+
   /// One turn of a run: what the test does as it begins, then the messages
   /// the worker sends in it.
   struct Sent {
@@ -484,8 +495,26 @@ class DocumentRig {
   FakeFiles files;
   FakeChoosers choosers;
   DocumentLog log;
+  // What the controller follows its files with, and keeps its recent
+  // documents in (file-tracking R8, R26).
+  PipedWatcher watcher;
+  FakeRecentStore recent;
 
  private:
+  DocumentController &Build(DocumentOptions options, bool own_watcher) {
+    const auto make = [this] {
+      return std::unique_ptr<Document>(
+          std::make_unique<FakeDocument>(harness.App(), log));
+    };
+    if (own_watcher) {
+      held_.emplace(harness.App(), files, choosers, make, std::move(options));
+    } else {
+      held_.emplace(harness.App(), files, choosers, make, std::move(options),
+                    watcher, recent);
+    }
+    return *held_;
+  }
+
   std::optional<DocumentController> held_;
 
  public:

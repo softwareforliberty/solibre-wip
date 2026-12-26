@@ -16,7 +16,10 @@
 #include <solibre/app-framework/document.h>
 #include <solibre/app-framework/document_files.h>
 #include <solibre/app-framework/file_chooser.h>
+#include <solibre/app-framework/recent_store.h>
+#include <solibre/file-operations/watcher.h>
 #include <solibre/toolkit/application.h>
+#include <solibre/toolkit/descriptor_watch.h>
 #include <solibre/toolkit/dialog.h>
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/menu.h>
@@ -24,6 +27,7 @@
 // jscpd:ignore-end
 
 #include "core/document_state.h"
+#include "core/recent_documents.h"
 
 namespace solibre::appframework {
 
@@ -49,14 +53,19 @@ struct DocumentBinder {
 // The members are the controller's own, shared by the files that work on it.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 struct DocumentController::Impl {
+  /// `watcher` and `recent` are null when the controller makes its own at
+  /// `Start`.
   Impl(toolkit::Application &application, DocumentFiles &files,
-       FileChoosers &choosers, MakeDocument make, DocumentOptions options)
+       FileChoosers &choosers, MakeDocument make, DocumentOptions options,
+       fileoperations::FileWatcher *watcher, RecentStore *recent)
       : application_(&application),
         files_(&files),
         choosers_(&choosers),
         make_(std::move(make)),
         options_(std::move(options)),
-        state_(options_.untitled_name, options_.extension) {}
+        state_(options_.untitled_name, options_.extension),
+        watcher_(watcher),
+        recent_store_(recent) {}
   ~Impl();
   Impl(const Impl &) = delete;
   Impl &operator=(const Impl &) = delete;
@@ -125,12 +134,52 @@ struct DocumentController::Impl {
   void RaiseDialog(detail::DialogId dialog);
   void CloseDocument(detail::DocId doc);
 
+  // Following each document's file and keeping the recent documents
+  // (document_tracking.cc).
+  void StartTracking();
+  /// Whether anything, a link included, is at `path`, as the app's files say.
+  [[nodiscard]] bool PathExists(const std::string &path) const;
+  /// Carries out the effects of following the file and the recent documents,
+  /// and gives any other to `Act`.
+  detail::Effects Track(const detail::Effect &effect);
+  /// `kWatch`: watches the file `doc` holds (R8, R3).
+  detail::Effects Watch(const detail::Effect &effect);
+  /// `kFollow`: the watch follows the file saved or reloaded (R12).
+  void Follow(const detail::Effect &effect);
+  /// `kLocate`: where `doc`'s file is now (R7, R10, R13).
+  detail::Effects Locate(detail::DocId doc);
+  /// The recent effects (R20, R21): the list changes, and is kept once the
+  /// effects being carried are done.
+  void Recent(const detail::Effect &effect);
+  /// What the watcher reports, each as R9, R11, R13 and R14 say.
+  void OnReports();
+  /// Writes the recent documents when they differ from those kept, after
+  /// asking where each tracked document's file is (R10, R26).
+  void KeepRecent();
+  [[nodiscard]] detail::Location WhereIs(detail::DocId doc) const;
+  /// The folder the Save window `effect` shows begins in (R11): the one the
+  /// state gave, but a deleted document's last folder only while it is below
+  /// the home folder, outside the Trash, and there.
+  [[nodiscard]] std::string SaveFolder(const detail::Effect &effect) const;
+
   toolkit::Application *application_;
   DocumentFiles *files_;
   FileChoosers *choosers_;
   MakeDocument make_;
   DocumentOptions options_;
   detail::DocumentState state_;
+  // The watcher, the controller's own or the one it was given, and the watch
+  // on its descriptor, which goes before it.
+  fileoperations::FileWatcher *watcher_;
+  std::unique_ptr<fileoperations::FileWatcher> own_watcher_;
+  std::optional<toolkit::DescriptorWatch> watch_;
+  RecentStore *recent_store_;
+  std::unique_ptr<RecentStore> own_recent_store_;
+  detail::RecentDocuments recent_;
+  // The list as the store last took it, and whether it may differ now.
+  std::vector<std::string> kept_;
+  bool recent_changed_ = false;
+  bool keeping_ = false;
   // Ends every callback made for the controller once it is gone.
   std::shared_ptr<int> life_ = std::make_shared<int>(0);
   std::map<detail::DocId, Entry> entries_;
