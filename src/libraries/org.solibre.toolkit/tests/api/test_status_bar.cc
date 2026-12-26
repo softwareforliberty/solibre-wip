@@ -434,7 +434,7 @@ void ExpectHiddenWhileOff(Harness &harness, StatusBar &bar) {
   Expect(!LastFor<app::SetBox>(harness.Platform(), 1).hidden);
 }
 
-// Covers: toolkit-polish R42
+// Covers: toolkit-polish R31, R42
 void TestTheShownSettingIsOnUntilTheAppTurnsItOff() {
   Harness harness;
   ExpectHiddenWhileOff(harness, ContentOf<StatusBar>(harness, harness.App()));

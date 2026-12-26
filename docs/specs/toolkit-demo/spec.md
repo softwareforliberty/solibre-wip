@@ -897,6 +897,10 @@ Now: toolkit-showcase (Accessibility roles): also `checkbox`, `radio-group`,
 `radio`, `select`, `separator` and `heading`, and a widget's tooltip is its
 accessible description.
 
+Now: toolkit-polish R18, R50: also `menu-item-checkbox` (a checkable menu
+item, with its checked state), and a control's label is its linked labels'
+texts, joined by one space, unless `SetLabel` gives one.
+
 ### Tokens
 
 scene-workers' [Tokens](../scene-workers/spec.md#tokens) order, after
@@ -1434,6 +1438,7 @@ None.
 | 2026-12-17 | Toolkit API | `Now: toolkit-parts` notes: `List` gains a selected row, `OnSelected`, keys and type-ahead (R6 to R8), and `Application::Watch` (R17) | toolkit-parts R6, R7, R8, R17 (build batch 5) |
 | 2026-12-18 | R49, R50, R58, Accessibility roles, Cursors, Demo window, Reference cases, Smoke test | `Now: toolkit-parts` lines: panel windows and dialogs, the pointing hand, the `link` role, the demo's tab view, undo and run, the new and retaken reference cases and the four smoke rows | builder (batch 9): toolkit-parts R2 |
 | 2026-12-22 | R24, Theme additions | `Now: toolkit-showcase` lines: the focus ring and a focused field's border are the orange `focus` token in every window; nine choice roles and `font.heading` are required too | toolkit-showcase R45, Stock widgets (build batch 1, entry 1.4) |
+| 2026-12-26 | Accessibility roles | A `Now: toolkit-polish R18, R50` line: also `menu-item-checkbox`, and a control's label is its linked labels' texts | toolkit-polish rebuild-1 project-docs-reviewer 1 |
 | 2026-12-25 | R24 | A `Now: toolkit-polish R21, R53, R55` line: a grid with a selected cell draws no ring, a container's ring follows only its rounded corners, and a widget's ring can be turned off | toolkit-polish R41 (build batch 4, entry 4.3) |
 | 2026-12-23 | Scene nodes | A `Now: toolkit-showcase R25` line: a checked item has a 16-unit check column holding the check mark | toolkit-showcase R25 (build batch 2, entry 2.7) |
 | 2026-12-23 | Accessibility roles | A `Now: toolkit-showcase` line: also the roles `checkbox`, `radio-group`, `radio`, `select`, `separator` and `heading`, and a tooltip is the accessible description | toolkit-showcase R22, R23, R47 (build batch 3, entry 3.3) |

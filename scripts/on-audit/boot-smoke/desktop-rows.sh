@@ -663,8 +663,8 @@ step_demo_undo() {
 #   The title's box name.
 #######################################
 smoke::click_first_item() {
-  local x y w h item_y item_h
-  read -r x y w h < <(smoke::desktop_box "$1") || return 1
+  local x y item_y item_h
+  read -r x y _ _ < <(smoke::desktop_box "$1") || return 1
   read -r _ item_y _ item_h < <(smoke::desktop_box item-new-window) \
     || return 1
   smoke::click_at $((x + DESKTOP_CLICK_INSET)) $((item_y + item_h / 2))

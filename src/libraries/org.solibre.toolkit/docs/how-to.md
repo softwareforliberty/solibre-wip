@@ -254,7 +254,7 @@ give one with `SetLabel`:
 
 ```cpp
 auto &name = row.Add(std::make_unique<Label>("Name"))->get();
-auto &field = row.Add(std::make_unique<TextField>(application))->get();
+auto &field = row.Add(std::make_unique<TextField>())->get();
 (void)name.SetFor(field);
 ```
 

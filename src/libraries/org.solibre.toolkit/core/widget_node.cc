@@ -1,14 +1,13 @@
 #include "widget_node.h"
 
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <string>
 #include <utility>
 #include <vector>
-
-#include <expected>
 
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/types.h>

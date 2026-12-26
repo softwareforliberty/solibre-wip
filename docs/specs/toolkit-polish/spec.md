@@ -505,6 +505,9 @@ widget share a line.
   - `docs/architecture/gui.md`: "checked items in the menu bar's menus"
     comes off the Deferred list (412), and the interface versions (234)
     become the new ones.
+  - `docs/specs/toolkit-demo/spec.md` Accessibility roles: also
+    `menu-item-checkbox`, and a control's label is its linked labels'
+    texts (R18, R50).
   - `docs/specs/toolkit-demo/spec.md` R24: a focused control's ring
     (`Now: toolkit-polish R21, R53, R55`).
   - `docs/specs/scene-workers/spec.md` R6: a full connection also keeps the
@@ -692,5 +695,5 @@ None.
 | 2026-12-24 | R26, R40, Summary, Toolkit API (`StatusBar`), Glossary | A `StatusBar` made without a style is full-width and small; the short style is the opt-in, `StatusBarStyle::Short()`; the demo marks the full-width sample as the default | the user's answer, 2026-12-24, reversing the short default: more apps use the full-width bar, so the short one is the outlier |
 | 2026-12-24 | R57 | The two text areas sit side by side, each an equal share of the line's width | spec-6 spec-reviewer 1: the layout was unstated |
 | 2026-12-24 | R41 | The text-editor entry names R4, the requirement R56 changes | spec-6 project-docs-reviewer 1 |
-
+| 2026-12-26 | R41 | toolkit-demo's Accessibility roles gets a `Now: toolkit-polish R18, R50` line | rebuild-1 project-docs-reviewer 1 |
 | 2026-12-25 | R10 | A disabled text field or text area dims its text | batch 1: the field has a disabled fill, so its text follows R6's shared color; controls.png shows it |

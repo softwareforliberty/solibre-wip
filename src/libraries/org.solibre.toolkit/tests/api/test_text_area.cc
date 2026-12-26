@@ -256,7 +256,7 @@ void TestAnAreaSetMakesTheSetTextTheTextWithNoEditHandlerCalled() {
   Expect(edits == 0);
 }
 
-// Covers: toolkit-polish R43
+// Covers: toolkit-polish R44
 void TestBeforeAnyReportTheCaretIsAtTheStartOfTheTextsLines() {
   Harness harness;
   auto &area = ContentOf<TextArea>(harness, harness.App());
@@ -282,7 +282,7 @@ app::AreaCaret CaretReport(std::uint64_t line, std::uint64_t column,
   return report;
 }
 
-// Covers: toolkit-polish R43
+// Covers: toolkit-polish R44
 void TestACaretReportIsTheCaretAndCallsOnCaretChangedOnlyWhenItDiffers() {
   Harness harness;
   auto &area = ContentOf<TextArea>(harness, harness.App());

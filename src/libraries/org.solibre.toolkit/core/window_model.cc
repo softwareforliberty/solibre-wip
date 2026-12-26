@@ -617,9 +617,10 @@ void WindowModel::Join(NodeState &subtree) {
 std::vector<NodeState *> WindowModel::PartnersOf(NodeState &subtree) {
   std::vector<NodeState *> partners;
   for (const NodeState *node : subtree.Subtree()) {
-    partners.insert(partners.end(), node->labels_.begin(), node->labels_.end());
-    if (node->label_for_ != nullptr) {
-      partners.push_back(node->label_for_);
+    partners.insert(partners.end(), node->Labels().begin(),
+                    node->Labels().end());
+    if (node->LabelFor() != nullptr) {
+      partners.push_back(node->LabelFor());
     }
   }
   return partners;

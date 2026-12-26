@@ -167,7 +167,7 @@ void DrawRing(DrawList &list, const ResolvedNode &node, double scale) {
                                         node.ring_colour, node.clip});
     return;
   }
-  // A corner that is off has a square ring; the polygon is the ring's centre
+  // A corner that is off has a square ring; the polygon is the ring's center
   // line, half its width inside its outer edge (R53).
   const double half = grow / 2;
   const RectF centre{outer.x + half, outer.y + half, outer.width - grow,

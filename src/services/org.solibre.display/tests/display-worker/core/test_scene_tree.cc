@@ -1568,7 +1568,7 @@ void TestANodeIsEnabledUntilItsOwnSettingSaysOtherwise() {
   Expect(!OwnEnabled(Shown(trees, 1, 5)));
 }
 
-// Covers: toolkit-polish R2: a node is enabled in its window when it and
+// Covers: toolkit-polish R2, R5: a node is enabled in its window when it and
 // every ancestor are, however deep the disabled one is.
 void TestANodeIsEnabledInItsWindowOnlyWhenEveryAncestorIs() {
   SceneTrees trees = Shown();

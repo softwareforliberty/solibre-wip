@@ -420,7 +420,8 @@ void TestACheckedBoxFollowsItsHoverAndPressedStates() {
          Light(ColourRole::kChoiceFillOnPressed));
 }
 
-// Covers: toolkit-showcase R22, R23, Stock widgets: a disabled choice has no
+// Covers: toolkit-polish R12, toolkit-showcase R22, R23, Stock widgets: a
+// disabled choice has no
 // fill but keeps its border; a disabled checked box fills `disabled` with its
 // check in `panel`; a disabled selected radio option shows its dot and border
 // in `disabled`.
@@ -645,8 +646,8 @@ void TestARadioGroupInADisabledContainerIsNoTabStop() {
   scene.Choice(2, 1, 0, app::ChoiceShape::kRadio, app::ChoiceState::kOn);
   scene.Choice(3, 1, 20, app::ChoiceShape::kRadio, app::ChoiceState::kOff);
   const ResolvedFrame frame = scene.Resolved();
-  Expect(Node(frame, 2).tab_stop != 2);
-  Expect(Node(frame, 3).tab_stop != 3);
+  Expect(Node(frame, 2).tab_stop == -1);
+  Expect(Node(frame, 3).tab_stop == -1);
 }
 
 // Covers: toolkit-polish R55: a focused node whose focus ring setting is off
