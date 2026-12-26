@@ -113,9 +113,25 @@ void TestABarThatFollowsLaterTakesTheSettingAtOnce() {
   Expect(!late_bar.IsShown());
 }
 
+// Covers: toolkit-polish R43: the menu's destructor clears the item's
+// handler, so a pick after it has gone reaches nothing: the item the app
+// last sent is still checked.
+void TestAPickAfterTheMenuWentChangesNothing() {
+  Harness harness;
+  std::optional<ViewMenu> view;
+  view.emplace(harness.App());
+  view->AddMenu();
+  view.reset();
+
+  Expect(harness.Run({Messages(app::Picked{kStatusBarItem})}) == 1);
+
+  Expect(StatusBarItemIsChecked(harness));
+}
+
 }  // namespace
 
 int main() {
+  TestAPickAfterTheMenuWentChangesNothing();
   TestAPickHidesEveryFollowedBar();
   TestAPickAfterADocumentWentSetsOnlyTheOthersBar();
   TestABarThatFollowsLaterTakesTheSettingAtOnce();
