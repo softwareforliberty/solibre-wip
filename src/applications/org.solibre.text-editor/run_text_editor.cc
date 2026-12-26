@@ -14,6 +14,7 @@
 
 #include "config_watch.h"
 #include "text_document.h"
+#include "view_menu.h"
 // jscpd:ignore-end
 
 namespace solibre::texteditor {
@@ -39,10 +40,13 @@ int RunTextEditor(toolkit::Application &application,
                   const config::WatchedConfig &pinned_places,
                   memory::MemoryPort &memory, const toolkit::Say &say) {
   // jscpd:ignore-end
+  // Made before the controller, so every document's factory holds it and it
+  // outlives them all.
+  ViewMenu view(application);
   appframework::DocumentController controller(
       application, files, choosers,
-      [&application, &memory] {
-        return std::make_unique<TextDocument>(application, memory);
+      [&application, &memory, &view] {
+        return std::make_unique<TextDocument>(application, memory, view);
       },
       TextEditorOptions());
   // Made once the display is connected, in `start`, and gone when the run ends.
@@ -53,7 +57,10 @@ int RunTextEditor(toolkit::Application &application,
         watches.emplace(application, "text-editor",
                         std::array<config::WatchedConfig, 1>{pinned_places},
                         say);
-        return controller.Start().has_value();
+        const bool started = controller.Start().has_value();
+        // After the controller's `Edit` menu, which `Start` made.
+        view.AddMenu();
+        return started;
       },
       say);
 }

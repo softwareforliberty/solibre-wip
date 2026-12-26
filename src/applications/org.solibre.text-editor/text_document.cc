@@ -15,6 +15,7 @@
 #include <solibre/toolkit/area_text.h>
 #include <solibre/toolkit/column.h>
 #include <solibre/toolkit/error.h>
+#include <solibre/toolkit/label.h>
 #include <solibre/toolkit/status_bar.h>
 #include <solibre/toolkit/text_area.h>
 #include <solibre/toolkit/types.h>
@@ -22,6 +23,8 @@
 // jscpd:ignore-end
 
 #include "core/document_text.h"
+#include "core/status_texts.h"
+#include "view_menu.h"
 
 // The sizes are the spec's Document window, in logical units.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -39,8 +42,8 @@ constexpr std::string_view kEncodingPrefix = "UTF-8 \xC2\xB7 ";
 }  // namespace
 
 TextDocument::TextDocument(toolkit::Application &application,
-                           memory::MemoryPort &memory)
-    : Document(application, memory), application_(&application) {}
+                           memory::MemoryPort &memory, ViewMenu &view)
+    : Document(application, memory), application_(&application), view_(&view) {}
 
 std::expected<void, appframework::Refusal> TextDocument::Read(
     appframework::FileBytes bytes) {
@@ -79,13 +82,12 @@ std::expected<void, toolkit::Error> TextDocument::Fill(
   if (!bar) {
     return std::unexpected(bar.error());
   }
-  // The ending is fixed from the read for the document's life (R14).
-  // A full-width bar shows no text of its own until the bar holds a label
-  // (toolkit-polish R34 to R36 give the bar its widgets): the refusal is
-  // ignored for now, so the window still opens.
-  toolkit::Ignore(bar->get().SetText(std::string(kEncodingPrefix) +
-                                     std::string(EndingName(ending_))));
   toolkit::TextArea &area = added->get();
+  // The caret shows the focus (R56).
+  toolkit::Ignore(area.SetFocusRing(false));
+  if (const auto filled = FillBar(bar->get(), area); !filled) {
+    return std::unexpected(filled.error());
+  }
   toolkit::Ignore(area.SetGrow(1));
   area.OnRefused([this](toolkit::AreaRefusal reason) {
     if (reason == toolkit::AreaRefusal::kNoMemory) {
@@ -101,6 +103,41 @@ std::expected<void, toolkit::Error> TextDocument::Fill(
     return std::unexpected(set.error());
   }
   area_ = area;
+  // Only a bar whose window is made for good follows the menu.
+  follower_.emplace(view_->Follow(bar->get()));
+  return {};
+}
+
+// The bar's five labels (toolkit-polish R36): the caret's place, the line
+// count, the selection, room, and the encoding with the file's ending, which
+// is fixed from the read for the document's life (adoption R14).
+std::expected<void, toolkit::Error> TextDocument::FillBar(
+    toolkit::StatusBar &bar, toolkit::TextArea &area) {
+  const auto place = bar.Add(std::make_unique<toolkit::Label>(""));
+  const auto count = bar.Add(std::make_unique<toolkit::Label>(""));
+  const auto selection = bar.Add(std::make_unique<toolkit::Label>(""));
+  const auto room = bar.Add(std::make_unique<toolkit::Label>(""));
+  const auto encoding = bar.Add(std::make_unique<toolkit::Label>(
+      std::string(kEncodingPrefix) + std::string(EndingName(ending_))));
+  for (const auto *added : {&place, &count, &selection, &room, &encoding}) {
+    if (!*added) {
+      return std::unexpected(added->error());
+    }
+  }
+  toolkit::Ignore(room->get().SetGrow(1));
+  toolkit::Label &place_label = place->get();
+  toolkit::Label &count_label = count->get();
+  toolkit::Label &selection_label = selection->get();
+  // The labels are the bar's, which the window holds as long as the area.
+  const auto show = [&place_label, &count_label,
+                     &selection_label](const toolkit::TextAreaCaret &caret) {
+    toolkit::Ignore(
+        place_label.SetText(PositionText(caret.line, caret.column)));
+    toolkit::Ignore(count_label.SetText(LineCountText(caret.lines)));
+    toolkit::Ignore(selection_label.SetText(SelectionText(caret.selected)));
+  };
+  show(area.Caret());
+  area.OnCaretChanged(show);
   return {};
 }
 

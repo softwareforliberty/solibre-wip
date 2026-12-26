@@ -17,11 +17,13 @@
 #include <solibre/memory/memory.h>
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/error.h>
+#include <solibre/toolkit/status_bar.h>
 #include <solibre/toolkit/text_area.h>
 #include <solibre/toolkit/window.h>
 // jscpd:ignore-end
 
 #include "core/document_text.h"
+#include "view_menu.h"
 
 namespace solibre::texteditor {
 
@@ -29,8 +31,10 @@ namespace solibre::texteditor {
 class TextDocument final : public appframework::Document {
  public:
   /// A document of `application`, which is connected, whose undo steps are
-  /// held in `memory`. Both outlive it.
-  TextDocument(toolkit::Application &application, memory::MemoryPort &memory);
+  /// held in `memory`, whose status bar follows `view`. All three outlive
+  /// it.
+  TextDocument(toolkit::Application &application, memory::MemoryPort &memory,
+               ViewMenu &view);
 
   /// Reads `bytes` as text in place (R22): `Refusal::kUnreadable` when they
   /// aren't UTF-8 text or hold a NUL. The text is staged for `Show`.
@@ -52,8 +56,17 @@ class TextDocument final : public appframework::Document {
   // The window's content: the text area, holding what `Read` staged.
   [[nodiscard]] std::expected<void, toolkit::Error> Fill(
       toolkit::Window &window);
+  // Fills the status bar, which follows the caret of `area`.
+  [[nodiscard]] std::expected<void, toolkit::Error> FillBar(
+      toolkit::StatusBar &bar, toolkit::TextArea &area);
 
   toolkit::Application *application_;
+  ViewMenu *view_;
+  // The bar's follow of the View menu, made once `Fill` has wholly
+  // succeeded, so a document kept for a refused fill's alert holds none. It
+  // goes with the document, which the controller drops in the turn its
+  // window closes, before the window and its bar.
+  std::optional<ViewMenu::Follower> follower_;
   std::optional<appframework::FileBytes> staged_;
   std::size_t staged_size_ = 0;
   Ending ending_ = Ending::kLf;

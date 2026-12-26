@@ -25,6 +25,7 @@
 #include "app_rig.h"
 #include "text_document.h"
 #include "text_rig.h"
+#include "view_menu.h"
 // jscpd:ignore-end
 
 // The numbers are window ids.
@@ -169,12 +170,13 @@ struct Controlled {
   };
 
   Controlled()
-      : controller(
+      : view(harness.App()),
+        controller(
             harness.App(), files, choosers,
             [this] {
               return std::unique_ptr<solibre::appframework::Document>(
                   std::make_unique<solibre::texteditor::TextDocument>(
-                      harness.App(), solibre::memory::HeapMemory()));
+                      harness.App(), solibre::memory::HeapMemory(), view));
             },
             Options()) {
     Expect(controller.Start().has_value());
@@ -190,6 +192,7 @@ struct Controlled {
   solibre::toolkit::testing::Harness harness;
   solibre::appframework::testing::FakeFiles files;
   NoChoosers choosers;
+  solibre::texteditor::ViewMenu view;
   solibre::appframework::DocumentController controller;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
@@ -235,6 +238,84 @@ void TestATextTheWorkerHadNoMemoryForShowsItsAlert() {
 void TestAStaleTextShowsNoAlert() {
   Expect(!SaysNoMemoryAfterARefusalFor(
       solibre::display::protocol::app::AreaRefusal::kStale));
+}
+
+// Covers: toolkit-polish R56: the document's text area has its focus ring off,
+// as its caret shows the focus.
+void TestTheTextAreaHasItsFocusRingOff() {
+  namespace app = solibre::display::protocol::app;
+  Controlled controlled;
+  Expect(controlled.harness.Run() == 1);
+
+  const auto areas = solibre::toolkit::testing::SentOf<app::SetTextArea>(
+      controlled.harness.Platform());
+
+  Expect(areas.size() == 1);
+  Expect(!areas.front().item.focus_ring);
+}
+
+// Covers: toolkit-polish R36: the bar says the caret's place, the lines and
+// the selection the worker reports, with no grouping of digits.
+void TestTheBarSaysWhereTheCaretIs() {
+  namespace app = solibre::display::protocol::app;
+  app::AreaCaret report;
+  {
+    // The ids of the text area are those of a first run.
+    Controlled first;
+    Expect(first.harness.Run() == 1);
+    const auto areas = solibre::toolkit::testing::SentOf<app::SetTextArea>(
+        first.harness.Platform());
+    Expect(areas.size() == 1);
+    report.window = areas.front().window;
+    report.node = areas.front().node;
+  }
+  report.line = 2;
+  report.column = 3;
+  report.selected = 4;
+  report.lines = 12000;
+  Controlled controlled;
+
+  Expect(controlled.harness.Run(
+             {solibre::toolkit::testing::Messages(report)}) == 1);
+
+  const auto texts = solibre::toolkit::testing::SentOf<app::SetText>(
+      controlled.harness.Platform());
+  const auto said = [&texts](const std::string &wanted) {
+    return std::ranges::any_of(
+        texts, [&wanted](const auto &set) { return set.text == wanted; });
+  };
+  Expect(said("Ln 2, Col 3"));
+  Expect(said("12000 lines"));
+  Expect(said("4 selected"));
+}
+
+// The number of boxes of `window` the app hid, in all it sent.
+std::size_t BoxesHiddenIn(TextRig &rig, std::uint32_t window) {
+  namespace app = solibre::display::protocol::app;
+  const auto boxes = solibre::toolkit::testing::Sent<app::SetBox>(rig);
+  return static_cast<std::size_t>(
+      std::ranges::count_if(boxes, [window](const auto &box) {
+        return box.window == window && box.hidden;
+      }));
+}
+
+// Covers: toolkit-polish R43: `Status Bar` of the View menu hides the bar of
+// the document that is open, and of no document that has closed.
+void TestTheViewMenuHidesTheBarOfTheOpenDocumentOnly() {
+  TextRig rig;
+  OpenNotes(rig, "a\n", "a\n");
+  rig.Loop().Then([&rig] { PressCloseButton(rig, 1); });
+  std::size_t hidden_before = 0;
+  rig.Loop().Then([&rig, &hidden_before] {
+    hidden_before = BoxesHiddenIn(rig, 2);
+    PickMenuItem(rig, "Status Bar");
+  });
+  rig.Loop().Then([&rig, &hidden_before] {
+    Expect(BoxesHiddenIn(rig, 2) > hidden_before);
+    Expect(BoxesHiddenIn(rig, 1) == 0);
+  });
+
+  rig.GoCleanly();
 }
 
 // The two images of one height, `left` then `right`, as one.
@@ -302,9 +383,7 @@ void ExpectTheBarSaysTheEnding(const std::string &bytes,
   rig.Loop().Then([&rig, ending] {
     // The file's window is the second: the first is the untitled one.
     const auto texts = TextsShownIn(rig, 2);
-    // The full-width bar shows no text of its own until the app puts a label
-    // in it (toolkit-polish batch 6): the ending is not shown for now.
-    Expect(std::ranges::count(texts, "UTF-8 \xC2\xB7 " + ending) == 0);
+    Expect(std::ranges::count(texts, "UTF-8 \xC2\xB7 " + ending) == 1);
   });
 
   rig.GoCleanly();
@@ -323,8 +402,7 @@ void TestTheStatusBarOfAnUntitledDocumentSaysLf() {
   TextRig rig;
   rig.Loop().Then([&rig] {
     const auto texts = TextsShownIn(rig, 1);
-    // Not shown until toolkit-polish batch 6 (see ExpectTheBarSaysTheEnding).
-    Expect(std::ranges::count(texts, "UTF-8 \xC2\xB7 LF") == 0);
+    Expect(std::ranges::count(texts, "UTF-8 \xC2\xB7 LF") == 1);
   });
 
   rig.GoCleanly();
@@ -355,8 +433,9 @@ bool TakesBytes(const std::string &bytes) {
   files.Put("/a/file", bytes);
   auto read = files.Read("/a/file");
   Expect(read.has_value());
-  solibre::texteditor::TextDocument document(harness.App(),
-                                             solibre::memory::HeapMemory());
+  solibre::texteditor::ViewMenu view(harness.App());
+  solibre::texteditor::TextDocument document(
+      harness.App(), solibre::memory::HeapMemory(), view);
   const auto result = document.Read(*std::move(read));
   Expect(result.has_value() ||
          result.error() == solibre::appframework::Refusal::kUnreadable);
@@ -412,6 +491,9 @@ int main() {
   TestAFileThatIsNotTextShowsItsAlert();
   TestTheStatusBarShowsTheFilesEnding();
   TestTheStatusBarOfAnUntitledDocumentSaysLf();
+  TestTheTextAreaHasItsFocusRingOff();
+  TestTheBarSaysWhereTheCaretIs();
+  TestTheViewMenuHidesTheBarOfTheOpenDocumentOnly();
   TestShiftTabLeavesTheFocusOnTheTextArea();
   TestControlsOtherThanNulAreText();
   TestANulIsNotText();
