@@ -89,8 +89,9 @@ in one window (R20).
 **One `StatusBar` class, its style fixed at construction** (R26, R45).
 `StatusBarStyle` is a value type with factories, as `SidebarMode` is:
 `Short()` or `FullWidth(StatusBarSize)`, so a short bar can't be given a
-size; a bar made without one is `FullWidth()`, small. Both styles are a box holding a row of bar widgets (empty for a short
-bar) and a message box; a message hides the row and shows its box (R32).
+size; a bar made without one is `FullWidth()`, small. A full-width bar is a box holding a row of bar widgets and a
+message box; a message hides the row and shows its box (R32). A short bar
+holds one text that shows its text or its message, with no row.
 The short bar is `overlay`ed and `hidden` while it has nothing to show
 (R28); its look sets R53's edges top and right and corner top-right, the
 `Container` settings any app has. A full-width bar's look sets `align-self` stretch, so it spans its
@@ -660,3 +661,4 @@ code it covers; the earlier rules stand, `node-kinds` among them.
 | 2026-12-24 | Boundary rules | `own-enabled` matches `.item.enabled` and `->item.enabled` only, as `toolkit-own-enabled` does; `disabled-color`'s literal also matches a brace list of bytes, `{0x8a, ...` | build batch 1: the worker's menu records are named `item` and the first pattern caught them; `Colour kDisabledInk{0x8a, ...` held no six-digit literal | design-5 architecture-reviewer 2: a document method closing its own window would run on a freed `this` |
 | 2026-12-24 | Approach, Toolkit (`status_bar.h`), Testing | `StatusBar`'s default style is `FullWidth()`, small; `Short()` is the opt-in; a `toolkit-api` case pins the default | the user's answer, 2026-12-24 (spec R26) |
 | 2026-12-25 | Approach, Boundary rules, Components | The enabled-state ADR is 0037, not 0034: the app framework took 0034 to 0036 while this task was built | the numbers clashed on merge; ADR links and comments follow |
+| 2026-12-26 | Approach | Only a full-width bar holds a row and a message box; a short bar holds one text that shows its text or message | rebuild-1 architecture-reviewer 1: the code is simpler than the paragraph said |

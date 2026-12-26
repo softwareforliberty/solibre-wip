@@ -2996,7 +2996,8 @@ void TestAClickOnALabelFocusesItsRadioGroupAndFlipsNothing() {
 }
 
 // Covers: toolkit-polish R17: a click does nothing while the control is
-// disabled, or the label is, or the control is a text that takes no focus.
+// disabled (a switch or a radio group), or the label is. A control that takes
+// no focus is not linked at all, so it is not a case here.
 void TestAClickOnALabelDoesNothingWhileEitherEndIsDisabled() {
   Fixture fixture;
   fixture.SetLabel(kLabel, kDisabledSwitch);

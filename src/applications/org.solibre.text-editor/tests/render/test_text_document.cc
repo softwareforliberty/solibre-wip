@@ -299,19 +299,44 @@ std::size_t BoxesHiddenIn(TextRig &rig, std::uint32_t window) {
       }));
 }
 
+// Whether the status bar of `window`, the 22-high box above its
+// `UTF-8 · LF` text, was last sent hidden; nothing when it has no such bar.
+std::optional<bool> StatusBarHiddenIn(TextRig &rig, std::uint32_t window) {
+  namespace app = solibre::display::protocol::app;
+  constexpr int kBarHeight = 22;
+  constexpr int kDepth = 8;
+  std::uint32_t above = solibre::toolkit::testing::TextNode(
+      rig.Loop(), "UTF-8 \xC2\xB7 LF", window);
+  const auto boxes = solibre::toolkit::testing::Sent<app::SetBox>(rig);
+  for (int step = 0; step < kDepth && above != 0; ++step) {
+    std::optional<bool> hidden;
+    bool is_bar = false;
+    for (const auto &box : boxes) {
+      if (box.window == window && box.node == above) {
+        is_bar = box.item.height == kBarHeight;
+        hidden = box.hidden;
+      }
+    }
+    if (is_bar) {
+      return hidden;
+    }
+    above = solibre::toolkit::testing::ParentOf(rig.Loop(), above, window);
+  }
+  return std::nullopt;
+}
+
 // Covers: toolkit-polish R43: `Status Bar` of the View menu hides the bar of
 // the document that is open, and of no document that has closed.
 void TestTheViewMenuHidesTheBarOfTheOpenDocumentOnly() {
   TextRig rig;
   OpenNotes(rig, "a\n", "a\n");
   rig.Loop().Then([&rig] { PressCloseButton(rig, 1); });
-  std::size_t hidden_before = 0;
-  rig.Loop().Then([&rig, &hidden_before] {
-    hidden_before = BoxesHiddenIn(rig, 2);
+  rig.Loop().Then([&rig] {
+    Expect(StatusBarHiddenIn(rig, 2) == std::optional<bool>(false));
     PickMenuItem(rig, "Status Bar");
   });
-  rig.Loop().Then([&rig, &hidden_before] {
-    Expect(BoxesHiddenIn(rig, 2) > hidden_before);
+  rig.Loop().Then([&rig] {
+    Expect(StatusBarHiddenIn(rig, 2) == std::optional<bool>(true));
     Expect(BoxesHiddenIn(rig, 1) == 0);
   });
 

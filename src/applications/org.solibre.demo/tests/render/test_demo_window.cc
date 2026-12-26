@@ -244,31 +244,51 @@ void TestTheViewMenuFollowsEditWithACheckMarkAndAPlainItem() {
   Expect(!LastMenuTitled(demo.harness.Platform(), "Edit").items.empty());
 }
 
-// Covers: toolkit-polish R51: picking `Check Mark` clears its mark, and
-// picking it again sets it; picking `Plain Item` changes nothing.
-void TestPickingTheCheckMarkFlipsItAndThePlainItemDoesNothing() {
+// The ids of the View menu's items, `Check Mark` then `Plain Item`, as a first
+// run of the demo sends them; empty when the menu does not have the two.
+std::vector<std::uint32_t> ViewItemIds() {
   Demo probe;
   Expect(probe.harness.Run() == 1);
   const auto view = LastMenuTitled(probe.harness.Platform(), "View");
   Expect(view.items.size() == 2);
   if (view.items.size() != 2) {
-    return;
+    return {};
   }
-  const std::uint32_t check = view.items.at(0).item;
-  const std::uint32_t plain = view.items.at(1).item;
+  return {view.items.at(0).item, view.items.at(1).item};
+}
 
-  Demo once;
-  Expect(once.harness.Run({Messages(app::Picked{check})}) == 1);
-  Expect(!LastMenuTitled(once.harness.Platform(), "View").items.at(0).checked);
+// Runs the demo with the picks of View item `ids[which]`, one per entry of
+// `picks`, and gives whether `Check Mark` is checked after; true when there is
+// no such item, so a missing menu fails the test that expects it cleared.
+bool CheckMarkAfterPicks(const std::vector<std::uint32_t> &ids,
+                         const std::vector<std::size_t> &picks) {
+  Demo demo;
+  std::vector<solibre::toolkit::testing::Batch> turns;
+  turns.reserve(picks.size());
+  for (const std::size_t which : picks) {
+    turns.emplace_back(Messages(app::Picked{ids.at(which)}));
+  }
+  Expect(demo.harness.Run(turns) == 1);
+  const auto view = LastMenuTitled(demo.harness.Platform(), "View");
+  return view.items.empty() || view.items.at(0).checked;
+}
 
-  Demo twice;
-  Expect(twice.harness.Run({Messages(app::Picked{check}),
-                            Messages(app::Picked{check})}) == 1);
-  Expect(LastMenuTitled(twice.harness.Platform(), "View").items.at(0).checked);
+// Covers: toolkit-polish R51: picking `Check Mark` clears its mark.
+void TestPickingTheCheckMarkClearsItsMark() {
+  const auto ids = ViewItemIds();
+  Expect(!ids.empty() && !CheckMarkAfterPicks(ids, {0}));
+}
 
-  Demo other;
-  Expect(other.harness.Run({Messages(app::Picked{plain})}) == 1);
-  Expect(LastMenuTitled(other.harness.Platform(), "View").items.at(0).checked);
+// Covers: toolkit-polish R51: picking `Check Mark` again sets its mark.
+void TestPickingTheCheckMarkAgainSetsItsMark() {
+  const auto ids = ViewItemIds();
+  Expect(!ids.empty() && CheckMarkAfterPicks(ids, {0, 0}));
+}
+
+// Covers: toolkit-polish R51: picking `Plain Item` changes nothing.
+void TestPickingThePlainItemDoesNothing() {
+  const auto ids = ViewItemIds();
+  Expect(!ids.empty() && CheckMarkAfterPicks(ids, {1}));
 }
 
 // What a run of the demo gives, which a run with the same pages gives again:
@@ -1245,20 +1265,33 @@ void TestTheTextPageHasTwoAreasAndOnlyTheSecondHasItsRingOff() {
 }
 
 // Covers: toolkit-polish R40: a click on `Show message` shows `Saved` in the
-// small bar.
+// small bar, for 3 seconds.
 void TestTheShowMessageLinkShowsSavedInTheSmallBar() {
   Shown probe(kWindowParts);
   const std::uint32_t show =
       solibre::demo::testing::TextNode(probe.Platform(), "Show message");
-  Expect(show != 0);
+  const std::uint32_t leading =
+      solibre::demo::testing::TextNode(probe.Platform(), "Leading");
+  Expect(show != 0 && leading != 0);
+  const auto small = BarAbove(probe.Platform(), leading);
 
   Demo demo;
   Expect(demo.window->ShowPage(kWindowParts).has_value());
   Expect(demo.harness.Run(
              {Messages(ClickOn(ParentOf(probe.Platform(), show)))}) == 1);
 
-  Expect(solibre::demo::testing::TextNode(demo.harness.Platform(), "Saved") !=
-         0);
+  FakePlatform &platform = demo.harness.Platform();
+  const std::uint32_t saved =
+      solibre::demo::testing::TextNode(platform, "Saved");
+  Expect(saved != 0);
+  Expect(BarAbove(platform, saved).node == small.node);
+  const std::uint32_t message = ParentOf(platform, saved);
+  Expect(!LastFor<app::SetBox>(platform, message).hidden);
+
+  platform.Advance(seconds(3));
+  demo.harness.Script({Messages()});
+  Expect(demo.harness.App().Run() == 1);
+  Expect(LastFor<app::SetBox>(platform, message).hidden);
 }
 
 }  // namespace
@@ -1266,7 +1299,9 @@ void TestTheShowMessageLinkShowsSavedInTheSmallBar() {
 
 int main() {
   TestTheViewMenuFollowsEditWithACheckMarkAndAPlainItem();
-  TestPickingTheCheckMarkFlipsItAndThePlainItemDoesNothing();
+  TestPickingTheCheckMarkClearsItsMark();
+  TestPickingTheCheckMarkAgainSetsItsMark();
+  TestPickingThePlainItemDoesNothing();
   TestTheCornersAndEdgesSwatchesChooseTheirCornersAndEdges();
   TestTheTextPageHasTwoAreasAndOnlyTheSecondHasItsRingOff();
   TestTheShortBarSampleSaysNoSearchThenTheSearch();

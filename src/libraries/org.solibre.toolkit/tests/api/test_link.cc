@@ -114,16 +114,18 @@ void TestSetVisitedWorksWhetherOrNotTheLinkTracks() {
 void TestADisabledLinkTakesNoActivation() {
   Harness harness;
   Link &link = ContentOf<Link>(harness, "Website", std::nullopt);
-  int clicks = 0;
-  link.OnClicked([&clicks] { ++clicks; });
   Expect(link.SetEnabled(false).has_value());
 
   Expect(harness.Run() == 1);
 
   Expect(!LastFor<app::SetButton>(harness.Platform(), kLink).item.enabled);
   Expect(!link.IsEnabledInWindow());
-  // The worker takes no press on a disabled button, so none reaches the app.
-  Expect(clicks == 0);
+  // The worker dims a disabled link's text and line (toolkit-polish R11); the
+  // toolkit keeps their colors and swaps none.
+  Expect(LastFor<app::SetText>(harness.Platform(), kText).colour ==
+         "link.text");
+  Expect(LastFor<app::SetBox>(harness.Platform(), kLine).container.fill ==
+         "link.text");
 }
 
 void TestTheTextAndTheUrlAreRanged() {

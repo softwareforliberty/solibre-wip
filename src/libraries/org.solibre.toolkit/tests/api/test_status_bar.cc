@@ -18,6 +18,7 @@
 #include "../fake_platform.h"
 #include "harness.h"
 #include "protocol/app.h"
+#include "solibre/toolkit/button.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/label.h"
 #include "solibre/toolkit/status_bar.h"
@@ -31,6 +32,7 @@ namespace {
 // jscpd:ignore-start (each test file names the names it uses)
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
+using solibre::toolkit::Button;
 using solibre::toolkit::Error;
 using solibre::toolkit::Label;
 using solibre::toolkit::StatusBar;
@@ -320,11 +322,14 @@ void TestARemovedWidgetIsGivenBackAndClearDestroysTheRest() {
 void TestABarWidgetTallerThanTheBarIsClippedToIt() {
   Harness harness;
   StatusBar &bar = ContentOf<StatusBar>(harness, harness.App());
-  Expect(bar.Add(std::make_unique<Label>("Tall")).has_value());
+  // A button is 36 high, taller than the 22 of a small bar.
+  Expect(bar.Add(std::make_unique<Button>("Tall")).has_value());
 
   Expect(harness.Run() == 1);
 
-  Expect(LastFor<app::SetBox>(harness.Platform(), 1).container.clip);
+  const auto &box = LastFor<app::SetBox>(harness.Platform(), 1);
+  Expect(box.container.clip);
+  Expect(box.item.height == 22);
 }
 
 // Covers: toolkit-polish R29
