@@ -8,11 +8,9 @@
 
 #include <kdl.h>
 
-#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstddef>
-#include <cstdint>
 #include <cstdio>
 #include <string>
 #include <string_view>
@@ -48,6 +46,7 @@ using solibre::display::Resolve;
 using solibre::display::SpacingRole;
 using solibre::display::Theme;
 using solibre::display::Variant;
+using solibre::display::testing::ContrastOf;
 using solibre::testing::Expect;
 
 using Lines = std::vector<std::string>;
@@ -589,24 +588,6 @@ void TestResolveGivesEachFontRoleItsToken() {
   CHECK(light.At(FontRole::kTitle).weight == 400);
 }
 
-// The relative luminance of a colour, as WCAG 2 defines it.
-double Luminance(const Colour &colour) {
-  const auto linear = [](std::uint8_t channel) {
-    const double value = channel / 255.0;
-    return value <= 0.03928 ? value / 12.92
-                            : std::pow((value + 0.055) / 1.055, 2.4);
-  };
-  return 0.2126 * linear(colour.red) + 0.7152 * linear(colour.green) +
-         0.0722 * linear(colour.blue);
-}
-
-// The contrast ratio of two colours, as WCAG 2 defines it.
-double ContrastOf(const Colour &a, const Colour &b) {
-  const double lighter = std::max(Luminance(a), Luminance(b));
-  const double darker = std::min(Luminance(a), Luminance(b));
-  return (lighter + 0.05) / (darker + 0.05);
-}
-
 // Covers: toolkit-polish R11: the shared disabled color reads against the
 // panel at 3.1 : 1 in the light variant and 3.3 : 1 in the dark, and the
 // fills that stay light keep the `disabled` token.
@@ -624,8 +605,8 @@ void TestTheSharedDisabledColourReadsAgainstThePanelInBothVariants() {
          0.05);
   Expect(light.At(ColourRole::kButtonFillDisabled) ==
          (Colour{0xcf, 0xd5, 0xe0, 255}));
-  Expect(dark.At(ColourRole::kSwitchTrackDisabled) ==
-         (Colour{0x2c, 0x33, 0x40, 255}));
+  Expect(dark.At(ColourRole::kButtonFillDisabled) ==
+         (Colour{0x3a, 0x41, 0x50, 255}));
 }
 
 // The sample followed by spaces, which KDL ignores, up to `size` bytes.
@@ -1085,15 +1066,15 @@ void TestTheShippedThemeMapsTheSwitchRolesToTheirTokens() {
   const auto light = Resolve(*theme, Variant::kLight);
   const auto dark = Resolve(*theme, Variant::kDark);
   // jscpd:ignore-end
-  const std::array<std::pair<ColourRole, ColourRole>, 10> same = {{
+  // The two disabled tracks have tokens of their own since
+  // toolkit-polish-2 R7 and R8, which test_theme_contrast.cc checks.
+  const std::array<std::pair<ColourRole, ColourRole>, 8> same = {{
       {ColourRole::kSwitchTrack, ColourRole::kCardBorder},
       {ColourRole::kSwitchTrackHover, ColourRole::kWindowBorder},
       {ColourRole::kSwitchTrackPressed, ColourRole::kTextSecondary},
       {ColourRole::kSwitchTrackOn, ColourRole::kButtonFill},
       {ColourRole::kSwitchTrackOnHover, ColourRole::kButtonFillHover},
       {ColourRole::kSwitchTrackOnPressed, ColourRole::kButtonFillPressed},
-      {ColourRole::kSwitchTrackDisabled, ColourRole::kButtonFillDisabled},
-      {ColourRole::kSwitchTrackOnDisabled, ColourRole::kButtonFillDisabled},
       {ColourRole::kSwitchKnob, ColourRole::kButtonText},
       {ColourRole::kSwitchKnobDisabled, ColourRole::kCardFill},
   }};

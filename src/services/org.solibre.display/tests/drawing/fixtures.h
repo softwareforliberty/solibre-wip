@@ -4,6 +4,7 @@
 #define TESTS_ORG_SOLIBRE_DISPLAY_DRAWING_FIXTURES_H_
 
 #include <algorithm>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <fstream>
@@ -100,6 +101,24 @@ inline std::string ShippedThemeText() {
 /// The shipped theme.
 inline Theme ShippedTheme() {
   return LoadTheme(ShippedThemeText()).value_or(Theme{});
+}
+
+/// The relative luminance of a colour, as WCAG 2 defines it.
+inline double Luminance(const Colour &colour) {
+  const auto linear = [](std::uint8_t channel) {
+    const double value = channel / 255.0;
+    return value <= 0.03928 ? value / 12.92
+                            : std::pow((value + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * linear(colour.red) + 0.7152 * linear(colour.green) +
+         0.0722 * linear(colour.blue);
+}
+
+/// The contrast ratio of two colours, as WCAG 2 defines it.
+inline double ContrastOf(const Colour &a, const Colour &b) {
+  const double lighter = std::max(Luminance(a), Luminance(b));
+  const double darker = std::min(Luminance(a), Luminance(b));
+  return (lighter + 0.05) / (darker + 0.05);
 }
 
 /// The colour token `SampleTheme` names for index i, `c` and the index.

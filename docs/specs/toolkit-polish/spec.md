@@ -144,6 +144,8 @@ Dialog, Pop-up menu, Item and Checkable item.
   never dims.
 - **R8:** A disabled `Switch` draws its text in the shared disabled color.
   Its track and knob draw as today's disabled switch does.
+  Now: toolkit-polish-2 R7, R8: the disabled tracks have colors of their
+  own, `accent-disabled` (on) and `line-disabled` (off).
 - **R9:** A disabled `Checkbox` draws its text in the shared disabled color.
   So does each option of a disabled `RadioGroup`.
 - **R10:** A widget with no disabled look of its own draws unchanged when it
@@ -167,6 +169,8 @@ Dialog, Pop-up menu, Item and Checkable item.
   The `disabled` token keeps its value (`#cfd5e0` light, `#2c3340` dark),
   so the fills that stay light keep it: `button.fill.disabled`,
   `button.destructive.fill.disabled` and the switch tracks.
+  Now: toolkit-polish-2 R7, R8, R10: the switch tracks no longer use
+  `disabled`, and the dark `disabled` is `#3a4150`.
 - **R12:** Every disabled choice reads as disabled. The cases are:
   - **An off checkbox or an off radio option:** its border is in the shared
     disabled color, with no fill (`clear`).
