@@ -10,7 +10,9 @@
 # were lost, and the gate found them minutes into c++ lint (W103: two
 # refusals in a day). This check prints a record's findings while every file
 # it names is as it was linted, and drops a record once one has changed. It
-# waits for a lint still running, as the gate would run the same lint.
+# waits for a lint still running, as the gate would run the same lint. A
+# header's other includers, linted in the background too (W105), are
+# reported the same way, but never waited for.
 #
 # When:    on every commit, and in --all, --static and --only quick runs.
 # How:     sourced by scripts/on-commit/gate.bash, which runs it.
@@ -65,7 +67,15 @@ late_lint_report() {
       rm -rf -- "${record:?}"
       continue
     fi
-    if ! late_lint_ended "${record}" "${deadline}"; then
+    # An includers' lint can take many minutes: never waited for (W105).
+    if [[ -e "${record}/whole" ]]; then
+      if ! late_lint_ended "${record}" 0; then
+        [[ ! -d "${record}" ]] \
+          || printf 'still linting the other includers of %s: the gate lints them\n' \
+            "$(cut -d ' ' -f 3- -- "${record}/files" | paste -sd ' ' -)"
+        continue
+      fi
+    elif ! late_lint_ended "${record}" "${deadline}"; then
       [[ ! -d "${record}" ]] \
         || printf 'still linting %s: the gate lints it\n' \
           "$(cut -d ' ' -f 3- -- "${record}/files" | paste -sd ' ' -)"
@@ -76,8 +86,13 @@ late_lint_report() {
       continue
     fi
     [[ -z "${once}" || ! -e "${record}/reported" ]] || continue
-    printf 'clang-tidy of an earlier write, which ran past %s s:\n' \
-      "${TIDY_ON_WRITE_SECONDS:-50}"
+    if [[ -e "${record}/whole" ]]; then
+      printf 'clang-tidy of the other includers of %s, written earlier:\n' \
+        "$(cut -d ' ' -f 3- -- "${record}/files" | paste -sd ' ' -)"
+    else
+      printf 'clang-tidy of an earlier write, which ran past %s s:\n' \
+        "${TIDY_ON_WRITE_SECONDS:-50}"
+    fi
     cat -- "${record}/findings"
     [[ -z "${once}" ]] || : >"${record}/reported"
     status=1

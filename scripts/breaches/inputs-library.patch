@@ -9,6 +9,6 @@ diff --git a/tools/store/unit_records.py b/tools/store/unit_records.py
  
  from tools.inputtrace import library
 +from tools.inputtrace import trace
- from tools.store import entries
+ from tools.store import code_view, entries
  from tools.store import key as keys
  from tools.store.key import (

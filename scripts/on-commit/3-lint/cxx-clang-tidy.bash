@@ -12,6 +12,10 @@
 # Guides: languages/BASH
 # Gate check: c++ lint
 
+# The lock the lints of one checkout take while make prints their flags
+# (lint_flags_locked).
+readonly LINT_FLAGS_LOCK='build/lint-flags.lock'
+
 # Prints the name of this checkout as an owner of the shared clang-tidy
 # cache: its suffix without the leading "-", or main for a main checkout.
 # Globals:
@@ -39,15 +43,10 @@ cxx_lint_files() {
     [[ "${file}" != *.cc ]] || sources+=("${file}")
   done
   ((${#sources[@]} > 0)) || return 0
-  dev_obj make -s _libcxx-native _headers _protogen >/dev/null || return 1
-  flags_line="$(dev_obj make -s _print-cxx-flags)" || return 1
-  read -ra flags <<<"${flags_line}"
-  # The native FreeType, HarfBuzz, libunibreak and SheenBidi, whose headers
-  # some kinds name, are built first.
-  dev_obj make -s _harfbuzz-native _unicode-native >/dev/null || return 1
   local plan
   plan="$(mktemp "${CLEANUP_DIR}/lint-flags.XXXXXX")" || return 1
-  dev_obj make -s _print-lint-flags >"${plan}" || return 1
+  lint_flags_locked lint_flags "${plan}" || return 1
+  read -ra flags <<<"${flags_line}"
   local -A group_flags=() group_sources=()
   lint_plan "${plan}" "${sources[@]}" || return 1
   rm -f -- "${plan}"
@@ -72,6 +71,11 @@ cxx_lint_files() {
   kills="$(dev_obj sh scripts/lib/again-if-killed-for-memory.sh --count)" \
     || return 1
   TIDY_JOBS="$(dev_obj sh scripts/lib/jobs-by-memory.sh tidy)" || return 1
+  # A lint in the background beside the builder's work takes fewer
+  # (TIDY_JOBS_MAX, W105).
+  if [[ -n "${TIDY_JOBS_MAX:-}" ]] && ((TIDY_JOBS > TIDY_JOBS_MAX)); then
+    TIDY_JOBS="${TIDY_JOBS_MAX}"
+  fi
   TIDY_SLOTS="build/obj/.tidy-slots.$$"
   cxx_lint_groups "${flags[@]}" || status=1
   # A clang-tidy the kernel killed for memory says nothing of the code: the
@@ -295,6 +299,43 @@ cxx_lint_group() {
       "$(<"${findings}")"
   fi
   rm -f -- "${findings}"
+  return "${status}"
+}
+
+# Builds what the lint's flags name and prints them: sets flags_line, the
+# flags every C++ file takes, and writes the plan of each kind's flags
+# (_print-lint-flags) to the file given.
+# Arguments:
+#   The plan's file.
+# Globals:
+#   flags_line (set; cxx_lint_files' local)
+lint_flags() {
+  dev_obj make -s _libcxx-native _headers _protogen >/dev/null || return 1
+  flags_line="$(dev_obj make -s _print-cxx-flags)" || return 1
+  # The native FreeType, HarfBuzz, libunibreak and SheenBidi, whose headers
+  # some kinds name, are built first.
+  dev_obj make -s _harfbuzz-native _unicode-native >/dev/null || return 1
+  dev_obj make -s _print-lint-flags >"$1"
+}
+
+# Runs a command holding LINT_FLAGS_LOCK, a folder made as a lock: the write
+# check's lints run in the checkout's own build tree side by side (W105), and
+# two makes there rewrite the same settings files, one failing when the other
+# moved the file away (2026-12-26). Takes over a lock older than 10 minutes,
+# which a lint that died holding it left.
+# Arguments:
+#   The command and its arguments.
+lint_flags_locked() {
+  local status=0
+  mkdir -p -- "${LINT_FLAGS_LOCK%/*}" || return 1
+  until mkdir -- "${LINT_FLAGS_LOCK}" 2>/dev/null; do
+    if [[ -n "$(find "${LINT_FLAGS_LOCK}" -maxdepth 0 -mmin +10 2>/dev/null)" ]]; then
+      rmdir -- "${LINT_FLAGS_LOCK}" 2>/dev/null || true
+    fi
+    sleep 1
+  done
+  "$@" || status=$?
+  rmdir -- "${LINT_FLAGS_LOCK}" 2>/dev/null || true
   return "${status}"
 }
 

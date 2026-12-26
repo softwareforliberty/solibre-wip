@@ -19,6 +19,18 @@
 # prints its findings on stdout; its count of the warnings it hid, on stderr,
 # is passed through and doesn't count.
 #
+# A second key, the code key, holds each C or C++ file by its code, its
+# comments out but those clang-tidy reads (tools/store/code_view.py), so it
+# stays the same when only comments changed: a comment in a widely included
+# header once had 246 sources linted again, 1,539 s (W102). A clean run also
+# keeps <code key>.code, its inputs' lines. When the key misses but the code
+# key has a record, the source is compiled alone with its arguments, and
+# when the compiler finds nothing in the changed files, which is what
+# -Wdocumentation reads in a comment, the key is remembered as clean without
+# a lint. Each changed file a compile found clean is marked (<mark>.doc),
+# so the next source that reads it skips the compile. Both are kept as the
+# keys are (TIDY_USED).
+#
 # When:    whenever a script below needs it; never run alone by a person.
 # How:     run (sh) in the dev container, once per C++ source.
 # Used by: the c++ lint, scripts/on-commit/3-lint/cxx-clang-tidy.bash, and by-hand clang-tidy runs
@@ -43,6 +55,10 @@ readonly CLANG_TIDY="${CLANG_TIDY:-clang-tidy-18}"
 readonly CLANG_CXX="${CLANG_CXX:-clang++-18}"
 readonly STORE_PYTHON="${STORE_PYTHON:-/opt/solibre-python/bin/python}"
 readonly USAGE='usage: clang-tidy-with-cache.sh <source> [<compiler argument>]...'
+readonly NEWLINE='
+'
+TAB="$(printf '\t')"
+readonly TAB
 
 # Sets checks to what clang-tidy's --checks adds to .clang-tidy's for the
 # source. For a test source it leaves out the Static Analyzer, which took up
@@ -78,38 +94,130 @@ settings_of() {
 }
 
 # Sets inputs to the key of the source's inputs from the store, run in the top
-# of the checkout, which is the root the store knows. Leaves it empty when
+# of the checkout, which is the root the store knows, and code_inputs to the
+# same key with each C or C++ file held by its code, its comments out
+# (W102), writing the inputs' lines to lines_file. Leaves both empty when
 # there is none, saying why on stdout unless the store exited 3, which isn't
 # an error.
 find_inputs_key() {
   inputs=''
+  code_inputs=''
   status=0
-  inputs="$("${STORE_PYTHON}" -m tools.store --store "${STORE}" inputs \
-    --image "${SOLIBRE_IMAGE_ID}" --root "$(pwd)" -- \
+  lines_file="$(mktemp)"
+  keys="$("${STORE_PYTHON}" -m tools.store --store "${STORE}" inputs \
+    --image "${SOLIBRE_IMAGE_ID}" --root "$(pwd)" --code "${lines_file}" -- \
     "${CLANG_CXX}" -E -CC "$@" "${source_file}")" || status=$?
   if [ "${status}" -eq 0 ]; then
+    inputs="${keys%%"${NEWLINE}"*}"
+    code_inputs="${keys#*"${NEWLINE}"}"
     return 0
   fi
-  inputs=''
   if [ "${status}" -ne 3 ]; then
     printf 'tidy-cached: no inputs key for %s (store exit %s); %s\n' \
       "${source_file}" "${status}" 'keyed on the preprocessed text'
   fi
 }
 
-# Sets key to the hash of the source's inputs and its settings.
+# Sets key to the hash of the source's inputs and its settings, and code_key
+# to the hash of its code inputs and the same settings, or empty when the
+# store gave none.
 make_key() {
   inputs=''
+  code_inputs=''
+  code_key=''
   if [ -n "${STORE:-}" ] && [ -n "${SOLIBRE_IMAGE_ID:-}" ]; then
     find_inputs_key "$@"
   fi
   if [ -z "${inputs}" ]; then
     inputs="$("${CLANG_CXX}" -E -CC "$@" "${source_file}" 2>&1 || true)"
   fi
+  settings_file="$(mktemp)"
+  settings_of "${source_file}" "$@" >"${settings_file}"
   key="$({
     printf '%s\n' "${inputs}"
-    settings_of "${source_file}" "$@"
+    cat -- "${settings_file}"
   } | sha256sum | cut -d ' ' -f 1)"
+  if [ -n "${code_inputs}" ]; then
+    code_key="$({
+      printf '%s\n' "${code_inputs}"
+      cat -- "${settings_file}"
+    } | sha256sum | cut -d ' ' -f 1)"
+  fi
+}
+
+# Prints the canonical path of each file the inputs' lines say changed since
+# the clean lint whose lines are in the record given, once each.
+changed_since() {
+  grep -vxF -f "$1" -- "${lines_file}" | cut -f 2 | LC_ALL=C sort -u
+}
+
+# Succeeds when the compiler finds nothing in a comment of the files given,
+# the changed files of a comment-only change: compiling the source alone,
+# with its arguments, finds what -Wdocumentation and -Wcomment find. Only a
+# diagnostic in one of those files counts; one elsewhere, as in a vendored
+# header the lint's header filter leaves out, was there before. A file whose
+# comments a compile with the same arguments already found clean is not
+# compiled again: its mark is in the cache.
+comments_clean() {
+  changed="$1"
+  shift
+  marks=''
+  unmarked=false
+  # shellcheck disable=SC2086 # The canonical paths hold no space.
+  for file in ${changed}; do
+    mark="$({
+      grep -F "${TAB}${file}${TAB}" -- "${lines_file}"
+      printf '%s\n' "$@"
+      "${CLANG_CXX}" --version 2>&1 || true
+    } | sha256sum | cut -d ' ' -f 1).doc"
+    marks="${marks} ${mark}"
+    [ -e "${TIDY_CACHE}/${mark}" ] || unmarked=true
+  done
+  if [ "${unmarked}" = true ]; then
+    found="$("${CLANG_CXX}" -fsyntax-only "$@" "${source_file}" 2>&1)" || true
+    for file in $(printf '%s\n' "${found}" \
+      | sed -nE 's/^([^ :]+):[0-9]+:[0-9]+: (warning|error): .*/\1/p' \
+      | LC_ALL=C sort -u); do
+      case " ${changed} " in
+        *" $(realpath -m -- "${file}") "*) return 1 ;;
+        *) ;;
+      esac
+    done
+    for mark in ${marks}; do
+      : >"${TIDY_CACHE}/${mark}"
+    done
+  fi
+  for mark in ${marks}; do
+    used "${mark}"
+  done
+}
+
+# Succeeds when only comments changed since a clean lint of the same code
+# (W102): the code key has a record, which holds that lint's inputs' lines,
+# and the compiler finds nothing in the changed files' comments
+# (comments_clean). The source's key is then remembered as clean, as a lint
+# would have.
+comments_only() {
+  [ -n "${code_key}" ] && [ -f "${TIDY_CACHE}/${code_key}.code" ] || return 1
+  changed="$(changed_since "${TIDY_CACHE}/${code_key}.code")"
+  [ -n "${changed}" ] || return 1
+  comments_clean "$(printf '%s\n' "${changed}" | tr '\n' ' ')" "$@" || return 1
+  remember
+  used "${key}"
+  used "${code_key}.code"
+  printf '%s\n' "${changed}" | sed 's|^.*/||' | paste -sd ' ' -
+}
+
+# Keeps the code key's record of a clean lint: its inputs' lines, written
+# whole by rename, unless it has one.
+remember_code() {
+  [ -n "${code_key}" ] || return 0
+  if [ ! -e "${TIDY_CACHE}/${code_key}.code" ]; then
+    cp -- "${lines_file}" "${TIDY_CACHE}/${code_key}.code.new.$$"
+    mv -- "${TIDY_CACHE}/${code_key}.code.new.$$" \
+      "${TIDY_CACHE}/${code_key}.code"
+  fi
+  used "${code_key}.code"
 }
 
 # Adds the clean key given to the running list of a full lint, TIDY_USED,
@@ -137,12 +245,18 @@ main() {
   shift
   checks_for "${source_file}"
   key=''
+  code_key=''
   if [ -n "${TIDY_CACHE:-}" ]; then
     make_key "$@"
     if [ -e "${TIDY_CACHE}/${key}" ]; then
       used "${key}"
+      remember_code
       script_skip "${source_file} was clean before with the same inputs" \
         "(key ${key})"
+    fi
+    if changed="$(comments_only "$@")"; then
+      script_skip "${source_file} was clean before with the same code;" \
+        "only comments changed, in ${changed} (key ${key})"
     fi
   fi
   status=0
@@ -167,6 +281,7 @@ main() {
   if [ "${status}" -eq 0 ] && [ -z "${output}" ] && [ -n "${key}" ]; then
     remember
     used "${key}"
+    remember_code
   fi
   [ "${status}" -eq 0 ] \
     || script_fail "clang-tidy found problems in ${source_file}" "${status}"

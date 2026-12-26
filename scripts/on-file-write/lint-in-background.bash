@@ -14,7 +14,10 @@
 # The record is a folder under build/late-lint/ holding `sources`, the
 # sources to lint, one a line, and `files`, each written file's SHA-256 and
 # path as shasum prints them. It writes `findings`, then `status`, the lint's
-# exit status, last, so a reader that sees `status` sees every finding.
+# exit status, last, so a reader that sees `status` sees every finding, those
+# in the headers changed since HEAD among them (W108). A record that also
+# holds `whole`, a header's other includers' lint (W105), keeps the findings
+# in every file.
 #
 # Guides: languages/BASH
 
@@ -22,6 +25,29 @@ set -euo pipefail
 
 # shellcheck source=scripts/on-file-write/check-one-file.bash
 source "$(dirname -- "${BASH_SOURCE[0]}")/check-one-file.bash"
+
+# Prints the C++ headers changed since HEAD: staged, unstaged or new.
+changed_headers() {
+  {
+    git diff --name-only --diff-filter=d HEAD -- '*.h'
+    git ls-files --others --exclude-standard -- '*.h'
+  } | LC_ALL=C sort -u
+}
+
+# Prints each file clang-tidy's output on stdin has a finding in, once, as a
+# path from the checkout's root.
+finding_files() {
+  local line
+  local -A seen=()
+  local -r finding_re='^([^ :]+):[0-9]+:[0-9]+: (warning|error): '
+  while IFS= read -r line; do
+    [[ "${line}" =~ ${finding_re} ]] || continue
+    line="$(plain_path "${BASH_REMATCH[1]}")"
+    [[ -z "${seen[${line}]+set}" ]] || continue
+    seen["${line}"]=1
+    printf '%s\n' "${line}"
+  done
+}
 
 main() {
   local record="$1" status=0
@@ -33,6 +59,14 @@ main() {
   # shellcheck disable=SC2034 # The gate's dev, sourced above, reads it.
   RUN_OPENED=1
   cxx_lint_files "${sources[@]}" >"${record}/output" 2>&1 || status=$?
+  # An includers' lint keeps the findings in every file (W105); a written
+  # file's, those in the headers changed since HEAD too: a new header no
+  # build has read yet is linted only through such a source (W108).
+  if ((status != 0)) && [[ -e "${record}/whole" ]]; then
+    mapfile -t files < <(finding_files <"${record}/output")
+  elif ((status != 0)); then
+    mapfile -t -O "${#files[@]}" files < <(changed_headers)
+  fi
   if ((status != 0)); then
     findings_in "${files[@]}" <"${record}/output" >"${record}/findings"
     # A failure with no finding at all is kept whole, as nothing else says

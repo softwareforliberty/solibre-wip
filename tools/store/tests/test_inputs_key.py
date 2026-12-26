@@ -186,6 +186,69 @@ def test_a_trace_failure_exits_3_with_the_reason(
     assert captured.err.startswith("store: no inputs key: ")
 
 
+def code_keys(source: Source, lines: Path) -> tuple[str, str]:
+    """Run the inputs command with --code; return its inputs and code keys."""
+    assert (
+        main(
+            [
+                "--store",
+                str(source.store),
+                "inputs",
+                "--image",
+                IMAGE,
+                "--root",
+                str(source.root),
+                "--code",
+                str(lines),
+                "--",
+                str(source.compiler),
+                "-E",
+                "-CC",
+                *source.flags,
+                str(source.source),
+            ]
+        )
+        == 0
+    )
+    inputs, code = source.capsys.readouterr().out.split()
+    return inputs, code
+
+
+def test_code_gives_the_same_inputs_key_and_the_lines(
+    source: Source, tmp_path: Path
+) -> None:
+    first = source.key()
+    lines = tmp_path / "lines"
+
+    inputs, code = code_keys(source, lines)
+
+    assert inputs == first
+    assert len(code) == 64
+    assert code != inputs
+    assert f"\t{source.header}\t" in lines.read_text(encoding="utf-8")
+
+
+def test_a_comment_only_change_keeps_the_code_key(
+    source: Source, tmp_path: Path
+) -> None:
+    lines = tmp_path / "lines"
+    inputs, code = code_keys(source, lines)
+    source.header.write_text("/// A's value.\n#define A 0\n", encoding="utf-8")
+
+    changed_inputs, changed_code = code_keys(source, lines)
+
+    assert changed_inputs != inputs
+    assert changed_code == code
+
+
+def test_a_code_change_changes_the_code_key(source: Source, tmp_path: Path) -> None:
+    lines = tmp_path / "lines"
+    _, code = code_keys(source, lines)
+    source.header.write_text("#define A 1\n", encoding="utf-8")
+
+    assert code_keys(source, lines)[1] != code
+
+
 @pytest.mark.parametrize(
     "argv",
     [
@@ -193,6 +256,19 @@ def test_a_trace_failure_exits_3_with_the_reason(
         ["inputs", "--image", "i", "--", "cc"],
         ["inputs", "--image", "i", "--root", "/r", "--"],
         ["inputs", "--image", "i", "--root", "/r"],
+        [
+            "inputs",
+            "--image",
+            "i",
+            "--root",
+            "/r",
+            "--code",
+            "a",
+            "--code",
+            "b",
+            "--",
+            "cc",
+        ],
     ],
 )
 def test_a_usage_error_exits_2(source: Source, argv: list[str]) -> None:

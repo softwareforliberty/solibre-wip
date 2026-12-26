@@ -151,6 +151,61 @@ findings_in() {
   done
 }
 
+# The most clang-tidy jobs an includers' lint takes, beside the builder's
+# own work (W105).
+readonly INCLUDERS_LINT_JOBS=2
+
+# Stops and removes the includers' lints of earlier writes of any of the
+# headers given: they lint what has changed since. A stopped lint ends when
+# its running step does.
+# Globals:
+#   LATE_LINT_DIR
+# Arguments:
+#   The headers, as paths from the checkout's root.
+stop_includer_lints() {
+  local record pid
+  for record in "${LATE_LINT_DIR}"/includers.*/; do
+    record="${record%/}"
+    [[ -f "${record}/files" ]] || continue
+    cut -d ' ' -f 3- -- "${record}/files" \
+      | grep -qxF -f <(printf '%s\n' "$@") || continue
+    pid="$(cat -- "${record}/pid" 2>/dev/null)" || pid=''
+    [[ -z "${pid}" ]] || kill "${pid}" 2>/dev/null || true
+    rm -rf -- "${record:?}"
+  done
+}
+
+# Lints in the background the sources given, the other includers of the
+# headers written: a header's change can break a source nobody wrote, as
+# moving a declaration to another header fails an includer's include check,
+# which only the gate's lint of every includer found (W105: two refusals in
+# two days). The record is marked `whole`: it keeps every finding, in
+# whichever file, and `late c++ lint` reports it without waiting for it. Its
+# clean sources go into the tidy cache, so the gate's c++ lint skips them.
+# Globals:
+#   LATE_LINT_DIR, INCLUDERS_LINT_JOBS
+# Arguments:
+#   The headers written, then "--", then the sources to lint.
+lint_includers_later() {
+  local headers=() record
+  while (($# > 0)) && [[ "$1" != -- ]]; do
+    headers+=("$1")
+    shift
+  done
+  shift
+  (($# > 0 && ${#headers[@]} > 0)) || return 0
+  mkdir -p -- "${LATE_LINT_DIR}" || return 1
+  stop_includer_lints "${headers[@]}"
+  record="$(mktemp -d "${LATE_LINT_DIR}/includers.XXXXXX")" || return 1
+  printf '%s\n' "$@" >"${record}/sources"
+  shasum -a 256 -- "${headers[@]}" >"${record}/files" || return 1
+  : >"${record}/whole"
+  env -u SOLIBRE_RUN TIDY_JOBS_MAX="${INCLUDERS_LINT_JOBS}" nohup \
+    "$(dirname -- "${BASH_SOURCE[0]}")/lint-in-background.bash" \
+    "${record}" </dev/null >/dev/null 2>&1 &
+  printf '%s\n' "$!" >"${record}/pid"
+}
+
 # Lints the C++ files written as c++ lint does (W95), so a finding shows when
 # the file is written rather than minutes into the gate: a source itself, and
 # a header through one source whose last build read it, a source outside the
@@ -160,19 +215,22 @@ findings_in() {
 # lint runs apart (lint-in-background.bash) with a record in LATE_LINT_DIR:
 # one over TIDY_ON_WRITE_SECONDS goes on after this returns, and the gate's
 # `late c++ lint` check, which --only quick runs, reports its findings
-# (W103).
+# (W103). A header's other includers are linted in the background
+# (lint_includers_later, W105).
 # Globals:
 #   LATE_LINT_DIR
 # Arguments:
 #   The C++ sources and headers written, as paths from the checkout's root.
 cxx_lint_written() {
-  local file sources=() includers=() lint=() light=()
+  local file sources=() includers=() lint=() light=() headers=() others=()
   for file; do
     case "${file}" in
       *.cc) sources+=("${file}") ;;
       *.h)
         mapfile -t includers < <(cxx_includers_of "${file}")
         mapfile -t includers < <(cxx_host_only "${includers[@]}")
+        ((${#includers[@]} == 0)) || headers+=("${file}")
+        others+=("${includers[@]}")
         mapfile -t light < <(printf '%s\n' "${includers[@]}" | grep -v '/render/')
         ((${#light[@]} == 0)) || includers=("${light[@]}")
         ((${#includers[@]} == 0)) || sources+=("${includers[0]}")
@@ -182,6 +240,11 @@ cxx_lint_written() {
   done
   mapfile -t lint < <(cxx_host_only "${sources[@]}")
   ((${#lint[@]} > 0)) || return 0
+  # Every other includer, in the background: none is linted twice.
+  mapfile -t others < <(LC_ALL=C comm -23 \
+    <(printf '%s\n' "${others[@]}" | LC_ALL=C sort -u) \
+    <(printf '%s\n' "${lint[@]}" | LC_ALL=C sort -u) | grep -v '^$')
+  lint_includers_later "${headers[@]}" -- "${others[@]}" || return 1
   local record deadline=$((SECONDS + TIDY_ON_WRITE_SECONDS))
   mkdir -p -- "${LATE_LINT_DIR}" || return 1
   record="$(mktemp -d "${LATE_LINT_DIR}/lint.XXXXXX")" || return 1

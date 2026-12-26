@@ -88,7 +88,9 @@ _PLAN_USAGE = (
 )
 _NOTES_USAGE = "usage: notes --program <file>.key --into <folder>"
 _OBJECTS_USAGE = "usage: objects <unit>.key..."
-_INPUTS_USAGE = "usage: inputs --image <id> --root <dir> -- <command>"
+_INPUTS_USAGE = (
+    "usage: inputs --image <id> --root <dir> [--code <lines file>] -- <command>"
+)
 _NO_INPUTS_KEY = 3
 _COMPILE_USAGE = (
     "usage: compile --unit <file>.key --deps <file> [--key-text <text>]...\n"
@@ -171,10 +173,11 @@ def _compile(store: Path, args: Sequence[str]) -> int:
 def _inputs(store: Path, args: Sequence[str]) -> int:
     parsed = _parse(args)
     images, roots = parsed.all("--image"), parsed.all("--root")
-    if len(images) != 1 or len(roots) != 1 or not parsed.command:
+    code = parsed.all("--code")
+    if len(images) != 1 or len(roots) != 1 or len(code) > 1 or not parsed.command:
         raise StoreError(_INPUTS_USAGE)
     try:
-        key = unit_records.inputs_key(
+        found = unit_records.inputs_keys(
             store,
             parsed.command,
             Path(roots[0]),
@@ -188,7 +191,12 @@ def _inputs(store: Path, args: Sequence[str]) -> int:
     except unit_records.CannotReadError as err:
         print(f"store: no inputs key: {err}", file=sys.stderr)
         return _NO_INPUTS_KEY
-    print(key)
+    print(found.inputs)
+    if code:
+        # The code key, and the lines that say which file changed (W102).
+        print(found.code)
+        lines = "".join(f"{line}\n" for line in found.lines)
+        Path(code[0]).write_text(lines, encoding="utf-8", errors="surrogateescape")
     return 0
 
 

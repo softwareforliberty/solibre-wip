@@ -22,12 +22,12 @@ import hashlib
 import re
 import tempfile
 import zlib
-from collections.abc import Iterable, Mapping, Sequence
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
 from tools.inputtrace import library
-from tools.store import entries
+from tools.store import code_view, entries
 from tools.store import key as keys
 from tools.store.key import (
     unit_object_key,
@@ -282,11 +282,19 @@ def find(
 
 @dataclass(frozen=True)
 class _Walked:
-    """Where a walk of a chain ended: the matching record, its digest, the end key."""
+    """Where a walk of a chain ended.
+
+    Attributes:
+        record: The key of the record that matches the tree, if any.
+        digest: That record's digest.
+        end: The key the walk ended at.
+        inputs: That record's inputs.
+    """
 
     record: str | None
     digest: str | None
     end: str
+    inputs: tuple[Input, ...] = ()
 
 
 def _walk(store: Path, start: str, values: Values) -> _Walked:
@@ -303,7 +311,7 @@ def _walk(store: Path, start: str, values: Values) -> _Walked:
         except library.CannotReadError:
             break
         if current == stored:
-            return _Walked(key, current, key)
+            return _Walked(key, current, key, tuple(inputs))
         key = unit_record_child_key(key, current)
     return _Walked(None, None, key)
 
@@ -338,13 +346,69 @@ def inputs_key(
         UnknownInputs: If the command cannot be traced.
         CannotReadError: If a value it read cannot be read.
     """
+    return inputs_keys(store, command, root, image, env, values).inputs
+
+
+@dataclass(frozen=True)
+class InputsKeys:
+    """A command's inputs key, its code key, and the lines they are made of.
+
+    Attributes:
+        inputs: The key of what the command read, byte for byte.
+        code: The same key with each C or C++ file held by its code view
+            (code_view), so it stays the same when only comments changed
+            (W102).
+        lines: The inputs' lines, each a tab-separated access, path and
+            value, which say which file changed.
+    """
+
+    inputs: str
+    code: str
+    lines: tuple[str, ...]
+
+
+def _code_value(values: Values) -> Callable[[Access, str], str]:
+    """Return how the code key reads a value: by code view where it has one."""
+
+    def read(access: Access, path: str) -> str:
+        if access is Access.CONTENT:
+            try:
+                found = code_view.code_value(path)
+            except OSError as err:
+                raise library.CannotReadError(path) from err
+            if found is not None:
+                return found
+        return values.of(access, path)
+
+    return read
+
+
+def inputs_keys(
+    store: Path,
+    command: Sequence[str],
+    root: Path,
+    image: str,
+    env: Mapping[str, str],
+    values: Values,
+) -> InputsKeys:
+    """Return a command's inputs key and code key, as inputs_key finds them.
+
+    The arguments and errors are inputs_key's; it returns the keys, and the
+    lines of the inputs key.
+    """
     start = root_key(UnitCommand(Path("inputs.key"), tuple(command)), root, image, env)
     matched = _walk(store, start, values)
-    if matched.digest is not None:
-        return keys.inputs_key(start, matched.digest)
-    traced = traced_preprocess(command[0], command[1:], root, env)
-    record(store, matched.end, traced.inputs, values)
-    return keys.inputs_key(start, _digest(input_lines(traced.inputs, values)))
+    found: Sequence[Input] = matched.inputs
+    if matched.digest is None:
+        found = traced_preprocess(command[0], command[1:], root, env).inputs
+        record(store, matched.end, found, values)
+    lines = input_lines(found, values)
+    code_lines = input_lines(found, Values(_code_value(values)))
+    return InputsKeys(
+        inputs=keys.inputs_key(start, _digest(lines)),
+        code=keys.inputs_key(start, _digest(code_lines)),
+        lines=tuple(lines),
+    )
 
 
 @dataclass(frozen=True)

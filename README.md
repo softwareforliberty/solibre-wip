@@ -113,7 +113,9 @@ could affect, so a typical commit's run takes minutes:
 - **A unit test program** runs only when no **pass record** holds its build
   (its objects, its link and the libraries it links) and the test data, in
   every run, a full run too, so a `Makefile` edit that changes no program's
-  build runs none. Each one writes its coverage to a file of
+  build runs none. The smoke references (`tests/smoke/references/`) count
+  as test data only for the programs whose tests include `reference.h`, so
+  a new reference reruns those 22, not all 405. Each one writes its coverage to a file of
   its own when it runs, and the coverage report merges them, so the floors
   still count the programs that didn't run, and only the ones that did are
   read again. The programs are built in two passes: the first writes each
@@ -155,14 +157,18 @@ vibes hook runs it on each file an agent writes. It runs clang-tidy on a
 C++ source written, and on a header through one source that includes it,
 for up to 50 s. A longer lint goes on in the background, and `--only quick`
 reports what it found (the gate's `late c++ lint`) while the file is as it
-was linted; the next file check shows it once too. What needs the whole
-project, such as compiling, cppcheck, mypy, the boundary rules, the tests
-and the clang-tidy of every source a header reaches, is left to
+was linted; the next file check shows it once too. A header's other
+includers are linted in the background as well, two clang-tidy jobs at a
+time, and `--only quick` reports what they found when they are done, never
+waiting for them. What needs the whole project, such as compiling, cppcheck,
+mypy, the boundary rules and the tests, is left to
 `scripts/on-commit/gate.bash`.
 
 `scripts/by-hand/run-clang-tidy-on-files.sh [<file.cc|file.h>...]` runs clang-tidy on C++
 files as the gate's `c++ lint` does: with each source's program's flags,
-skipping one that was clean before with the same inputs. A header stands for
+skipping one that was clean before with the same inputs, or with the same
+code when only comments changed and a compile finds nothing in them
+(`scripts/lib/clang-tidy-with-cache.sh`). A header stands for
 the sources the last build compiled with it, read from the build's `.d`
 files, since clang-tidy reports a header's findings only through a source
 that includes it. With no file named, it lints the C++ files changed since
