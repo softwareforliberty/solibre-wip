@@ -46,6 +46,7 @@ using solibre::demo::RunDemo;
 using solibre::demo::testing::ButtonWith;
 using solibre::demo::testing::DemoHarness;
 using solibre::demo::testing::FakeChoosers;
+using solibre::demo::testing::ParentOf;
 using solibre::demo::testing::RowNode;
 using solibre::filechooser::testing::FakePins;
 using solibre::testing::Expect;
@@ -486,6 +487,142 @@ void TestThePopUpsAnswerIsSaidInItsCaption() {
   Expect(LastTextOf(demo.harness.Platform(), caption) == "Answer: Second");
 }
 
+// The nodes of the buttons the app set with `label`, each once, in the order
+// they were first set.
+std::vector<std::uint32_t> ButtonsLabeled(const FakePlatform &platform,
+                                          const std::string &label) {
+  std::vector<std::uint32_t> nodes;
+  for (const auto &set : SentOf<app::SetButton>(platform)) {
+    if (set.item.label == label &&
+        std::ranges::find(nodes, set.node) == nodes.end()) {
+      nodes.push_back(set.node);
+    }
+  }
+  return nodes;
+}
+
+// Covers: toolkit-polish R37: the Controls page's Button section has a second
+// line of a `Delete` and a disabled `Delete`, apart from the first line's
+// buttons.
+void TestTheButtonSectionHasADeleteAndADisabledDelete() {
+  Shown probe(kControls);
+  const FakePlatform &seen = probe.Platform();
+  const auto deletes = ButtonsLabeled(seen, "Delete");
+  Expect(deletes.size() == 2);
+  if (deletes.size() != 2) {
+    return;
+  }
+  Expect(LastFor<app::SetButton>(seen, deletes.at(0)).item.enabled);
+  Expect(!LastFor<app::SetButton>(seen, deletes.at(1)).item.enabled);
+  // Both are on a line of their own, below the line of `Normal`.
+  const std::uint32_t normal = ButtonWith(seen, "Normal");
+  Expect(normal != 0);
+  Expect(ParentOf(seen, deletes.at(0)) == ParentOf(seen, deletes.at(1)));
+  Expect(ParentOf(seen, deletes.at(0)) != ParentOf(seen, normal));
+}
+
+// The checkbox or radio option holding `text`, which a button or a switch of
+// the same text does not make ambiguous; 0 when none does.
+std::uint32_t ChoiceWith(const FakePlatform &platform,
+                         const std::string &text) {
+  for (const auto &set : SentOf<app::SetText>(platform)) {
+    const std::uint32_t parent = ParentOf(platform, set.node);
+    if (set.text == text && !SentOf<app::SetChoice>(platform).empty() &&
+        LastFor<app::SetChoice>(platform, parent).node == parent) {
+      return parent;
+    }
+  }
+  return 0;
+}
+
+// Covers: toolkit-polish R38: the Checkbox line holds `Checkbox`, a disabled
+// off `Disabled` and a disabled on `Disabled on`, in one line.
+void TestTheCheckboxLineHasADisabledOffAndADisabledOnCheckbox() {
+  Shown probe(kControls);
+  const FakePlatform &seen = probe.Platform();
+  const std::uint32_t plain = ChoiceWith(seen, "Checkbox");
+  const std::uint32_t off = ChoiceWith(seen, "Disabled");
+  const std::uint32_t on = ChoiceWith(seen, "Disabled on");
+  Expect(plain != 0 && off != 0 && on != 0);
+  if (plain == 0 || off == 0 || on == 0) {
+    return;
+  }
+
+  const auto plain_set = LastFor<app::SetChoice>(seen, plain);
+  Expect(plain_set.item.enabled && plain_set.state == app::ChoiceState::kOff);
+  const auto off_set = LastFor<app::SetChoice>(seen, off);
+  Expect(!off_set.item.enabled && off_set.state == app::ChoiceState::kOff);
+  const auto on_set = LastFor<app::SetChoice>(seen, on);
+  Expect(!on_set.item.enabled && on_set.state == app::ChoiceState::kOn);
+  Expect(ParentOf(seen, plain) == ParentOf(seen, off));
+  Expect(ParentOf(seen, plain) == ParentOf(seen, on));
+}
+
+// Covers: toolkit-polish R39: the Behavior page's Linked label section holds
+// a label `Name`, a field `Your name` and a switch `Field enabled`, on; the
+// switch turned off disables the field.
+void TestTheFieldEnabledSwitchDisablesTheLinkedLabelsField() {
+  Shown probe(kBehavior);
+  const FakePlatform &seen = probe.Platform();
+  const std::uint32_t field =
+      solibre::demo::testing::FieldNode(seen, "Your name");
+  const std::uint32_t enabled =
+      NodeLabeled<app::SetSwitch>(seen, "Field enabled");
+  Expect(field != 0 && enabled != 0);
+  if (field == 0 || enabled == 0) {
+    return;
+  }
+  Expect(LastFor<app::SetSwitch>(seen, enabled).on);
+  Expect(LastFor<app::SetField>(seen, field).item.enabled);
+
+  Demo demo;
+  Expect(demo.window->ShowPage(kBehavior).has_value());
+  Expect(demo.harness.Run(
+             {Messages(app::Flipped{kWindow, enabled, 1, false})}) == 1);
+  Expect(!LastFor<app::SetField>(demo.harness.Platform(), field).item.enabled);
+}
+
+// The place of the node's `node-add` among the app's, which is the order the
+// widgets were made in; the count when it was never added.
+std::size_t AddedAt(const FakePlatform &platform, std::uint32_t node) {
+  const auto adds = SentOf<app::NodeAdd>(platform);
+  std::size_t at = 0;
+  while (at < adds.size() && adds.at(at).node != node) {
+    ++at;
+  }
+  return at;
+}
+
+// Covers: toolkit-polish R39: the Disabled container section's column starts
+// disabled with its switch `Group enabled` off, holds the radio group before
+// the text field, and the switch turned on enables it.
+void TestTheGroupEnabledSwitchEnablesTheShippingColumn() {
+  Shown probe(kBehavior);
+  const FakePlatform &seen = probe.Platform();
+  const std::uint32_t enabled =
+      NodeLabeled<app::SetSwitch>(seen, "Group enabled");
+  const std::uint32_t gift = ChoiceNode(seen, "Gift wrap");
+  const std::uint32_t column = ParentOf(seen, gift);
+  Expect(enabled != 0 && column != 0);
+  Expect(!LastFor<app::SetSwitch>(seen, enabled).on);
+  Expect(!LastFor<app::SetBox>(seen, column).item.enabled);
+  // `Standard` is in the radio group, which is in the column before the field.
+  const std::uint32_t group = ParentOf(seen, ChoiceNode(seen, "Standard"));
+  const std::uint32_t postcode =
+      solibre::demo::testing::FieldNode(seen, "Postcode");
+  const std::uint32_t apply = ButtonWith(seen, "Apply");
+  Expect(ParentOf(seen, group) == column && ParentOf(seen, postcode) == column);
+  Expect(AddedAt(seen, group) < AddedAt(seen, postcode));
+  Expect(ParentOf(seen, apply) == column);
+  Expect(solibre::demo::testing::TextNode(seen, "Shipping") != 0);
+
+  Demo demo;
+  Expect(demo.window->ShowPage(kBehavior).has_value());
+  Expect(demo.harness.Run(
+             {Messages(app::Flipped{kWindow, enabled, 1, true})}) == 1);
+  Expect(LastFor<app::SetBox>(demo.harness.Platform(), column).item.enabled);
+}
+
 // Covers: toolkit-showcase R32, R42: switching `Placeholder icon` off clears
 // the image, and on shows the icon again.
 void TestThePlaceholderIconSwitchClearsAndShowsTheImage() {
@@ -881,6 +1018,10 @@ int main() {
   TestAllFruitTicksTheFruitAndTheCaptionNamesThem();
   TestChoosingASizeChangesTheSizeCaption();
   TestThePopUpsAnswerIsSaidInItsCaption();
+  TestTheButtonSectionHasADeleteAndADisabledDelete();
+  TestTheCheckboxLineHasADisabledOffAndADisabledOnCheckbox();
+  TestTheFieldEnabledSwitchDisablesTheLinkedLabelsField();
+  TestTheGroupEnabledSwitchEnablesTheShippingColumn();
   TestThePlaceholderIconSwitchClearsAndShowsTheImage();
   TestTheHoverMeButtonCarriesItsTooltip();
   TestTheDemoSaysWhenThereIsNoDisplayToConnectTo();

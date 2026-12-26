@@ -98,7 +98,11 @@ std::vector<PageSpec> ToolkitPages() {
        .title = "Behavior",
        .icon = "behavior",
        .header = kToolkit,
-       .sections = {{"Freeze", {}}, {"Count", {"UndoStack"}}, {"Reflow", {}}}},
+       .sections = {{"Freeze", {}},
+                    {"Count", {"UndoStack"}},
+                    {"Reflow", {}},
+                    {"Linked label", {"Label"}},
+                    {"Disabled container", {}}}},
   };
 }
 

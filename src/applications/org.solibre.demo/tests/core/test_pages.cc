@@ -78,9 +78,26 @@ void TestEachSectionIsAChildRowKeyedByTheClassesItShows() {
   Expect(pages.at(5).sections.at(4).keywords.size() == 4);
 }
 
+// Covers: toolkit-polish R39: the Behavior page's sections end with `Linked
+// label`, keyed by `Label`, and `Disabled container`, after Reflow.
+void TestTheBehaviorPageEndsWithTheLinkedLabelAndDisabledContainerSections() {
+  const auto &sections = DemoPages().at(7).sections;
+  std::vector<std::string> titles;
+  titles.reserve(sections.size());
+  for (const auto &section : sections) {
+    titles.push_back(section.title);
+  }
+  Expect(titles ==
+         (std::vector<std::string>{"Freeze", "Count", "Reflow", "Linked label",
+                                   "Disabled container"}));
+  Expect(sections.size() == 5 &&
+         sections.at(3).keywords == std::vector<std::string>{"Label"});
+}
+
 }  // namespace
 
 int main() {
+  TestTheBehaviorPageEndsWithTheLinkedLabelAndDisabledContainerSections();
   TestThePagesAreTheSpecsEightInOrder();
   TestTheHeadersGroupWidgetsStructureAndToolkit();
   TestEachPageHasTheIconOfItsName();

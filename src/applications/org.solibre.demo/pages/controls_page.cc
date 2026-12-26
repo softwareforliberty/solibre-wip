@@ -64,14 +64,23 @@ Result<void> AddButtons(Column &section) {
   const auto normal = AddTo(line->get(), std::make_unique<Button>("Normal"));
   const auto disabled =
       AddTo(line->get(), std::make_unique<Button>("Disabled"));
-  const auto destructive = AddTo(section, std::make_unique<Button>("Delete"));
-  if (const auto failed = FirstError(normal, disabled, destructive)) {
+  // The second line: a destructive button and a disabled one (R37).
+  const auto second = AddLine(section);
+  if (!second) {
+    return std::unexpected(second.error());
+  }
+  const auto destructive =
+      AddTo(second->get(), std::make_unique<Button>("Delete"));
+  const auto dead = AddTo(second->get(), std::make_unique<Button>("Delete"));
+  if (const auto failed = FirstError(normal, disabled, destructive, dead)) {
     return std::unexpected(*failed);
   }
   return All({normal->get().SetShrink(0), disabled->get().SetShrink(0),
               disabled->get().SetEnabled(false),
               destructive->get().SetFill("button.destructive.fill"),
-              destructive->get().SetAlignSelf(AlignSelf::kStart)});
+              destructive->get().SetShrink(0), dead->get().SetShrink(0),
+              dead->get().SetFill("button.destructive.fill"),
+              dead->get().SetEnabled(false)});
 }
 
 // The Switch section: a switch and a disabled one, and what the first says.
@@ -156,10 +165,13 @@ Result<void> AddCheckboxes(const std::shared_ptr<PageHost> &host,
   const auto plain = AddTo(line->get(), std::make_unique<Checkbox>("Checkbox"));
   const auto disabled =
       AddTo(line->get(), std::make_unique<Checkbox>("Disabled"));
+  const auto disabled_on =
+      AddTo(line->get(), std::make_unique<Checkbox>("Disabled on"));
   const auto all = AddTo(section, std::make_unique<Checkbox>("All fruit"));
   const auto group = AddTo(section, std::make_unique<Column>());
   const auto caption = AddCaption(section, host->State().FruitCaption());
-  if (const auto failed = FirstError(plain, disabled, all, group, caption)) {
+  if (const auto failed =
+          FirstError(plain, disabled, disabled_on, all, group, caption)) {
     return std::unexpected(*failed);
   }
   auto fruit = std::make_shared<Fruit>();
@@ -178,6 +190,8 @@ Result<void> AddCheckboxes(const std::shared_ptr<PageHost> &host,
   WireFruit(host, fruit);
   return All(
       {disabled->get().SetEnabled(false),
+       disabled_on->get().SetState(CheckState::kOn),
+       disabled_on->get().SetEnabled(false),
        group->get().SetPadding(Metric::Units(0), Metric::Units(0),
                                Metric::Units(0), Metric::Units(kFruitIndent))});
 }
