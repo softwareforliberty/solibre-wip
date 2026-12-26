@@ -22,8 +22,10 @@
 # A second key, the code key, holds each C or C++ file by its code, its
 # comments out but those clang-tidy reads (tools/store/code_view.py), so it
 # stays the same when only comments changed: a comment in a widely included
-# header once had 246 sources linted again, 1,539 s (W102). A clean run also
-# keeps <code key>.code, its inputs' lines. When the key misses but the code
+# header once had 246 sources linted again, 1,539 s (W102). The code key is
+# made only when the key misses, as it reads every file the source includes.
+# A clean lint keeps <code key>.code, its inputs' lines; a source clean
+# before this record existed gets one at its next lint. When the key misses but the code
 # key has a record, the source is compiled alone with its arguments, and
 # when the compiler finds nothing in the changed files, which is what
 # -Wdocumentation reads in a comment, the key is remembered as clean without
@@ -93,41 +95,45 @@ settings_of() {
     "${source_file}" 2>&1 || true
 }
 
-# Sets inputs to the key of the source's inputs from the store, run in the top
-# of the checkout, which is the root the store knows, and code_inputs to the
-# same key with each C or C++ file held by its code, its comments out
-# (W102), writing the inputs' lines to lines_file. Leaves both empty when
-# there is none, saying why on stdout unless the store exited 3, which isn't
-# an error.
+# Prints the store's keys of the source's inputs, run in the top of the
+# checkout, which is the root the store knows, with the store's options
+# given before the command. Fails with the store's status.
+store_inputs() {
+  _si_options=''
+  while [ "$1" != -- ]; do
+    _si_options="${_si_options} $1"
+    shift
+  done
+  shift
+  # shellcheck disable=SC2086 # The options hold no space.
+  "${STORE_PYTHON}" -m tools.store --store "${STORE}" inputs \
+    --image "${SOLIBRE_IMAGE_ID}" --root "$(pwd)" ${_si_options} -- \
+    "${CLANG_CXX}" -E -CC "$@" "${source_file}"
+}
+
+# Sets inputs to the key of the source's inputs from the store. Leaves it
+# empty when there is none, saying why on stdout unless the store exited 3,
+# which isn't an error.
 find_inputs_key() {
   inputs=''
-  code_inputs=''
   status=0
-  lines_file="$(mktemp)"
-  keys="$("${STORE_PYTHON}" -m tools.store --store "${STORE}" inputs \
-    --image "${SOLIBRE_IMAGE_ID}" --root "$(pwd)" --code "${lines_file}" -- \
-    "${CLANG_CXX}" -E -CC "$@" "${source_file}")" || status=$?
-  if [ "${status}" -eq 0 ]; then
-    inputs="${keys%%"${NEWLINE}"*}"
-    code_inputs="${keys#*"${NEWLINE}"}"
-    return 0
-  fi
+  inputs="$(store_inputs -- "$@")" || status=$?
+  [ "${status}" -ne 0 ] || return 0
+  inputs=''
   if [ "${status}" -ne 3 ]; then
     printf 'tidy-cached: no inputs key for %s (store exit %s); %s\n' \
       "${source_file}" "${status}" 'keyed on the preprocessed text'
   fi
 }
 
-# Sets key to the hash of the source's inputs and its settings, and code_key
-# to the hash of its code inputs and the same settings, or empty when the
-# store gave none.
+# Sets key to the hash of the source's inputs and its settings.
 make_key() {
   inputs=''
-  code_inputs=''
   code_key=''
   if [ -n "${STORE:-}" ] && [ -n "${SOLIBRE_IMAGE_ID:-}" ]; then
     find_inputs_key "$@"
   fi
+  store_keyed="${inputs}"
   if [ -z "${inputs}" ]; then
     inputs="$("${CLANG_CXX}" -E -CC "$@" "${source_file}" 2>&1 || true)"
   fi
@@ -137,12 +143,23 @@ make_key() {
     printf '%s\n' "${inputs}"
     cat -- "${settings_file}"
   } | sha256sum | cut -d ' ' -f 1)"
-  if [ -n "${code_inputs}" ]; then
-    code_key="$({
-      printf '%s\n' "${code_inputs}"
-      cat -- "${settings_file}"
-    } | sha256sum | cut -d ' ' -f 1)"
-  fi
+}
+
+# Sets code_key to the hash of the source's code inputs, each C or C++ file
+# held by its code, its comments out (W102), and the same settings, and
+# writes the inputs' lines to lines_file; leaves code_key empty when the
+# store gave no inputs key. Only after the key missed: the code view reads
+# every file the source includes, which on every source of a full lint
+# made a cached run four times as long (81 s to 320 s, 2026-12-26).
+make_code_key() {
+  code_key=''
+  [ -n "${store_keyed}" ] || return 0
+  lines_file="$(mktemp)"
+  keys="$(store_inputs --code "${lines_file}" -- "$@")" || return 0
+  code_key="$({
+    printf '%s\n' "${keys#*"${NEWLINE}"}"
+    cat -- "${settings_file}"
+  } | sha256sum | cut -d ' ' -f 1)"
 }
 
 # Prints the canonical path of each file the inputs' lines say changed since
@@ -250,10 +267,10 @@ main() {
     make_key "$@"
     if [ -e "${TIDY_CACHE}/${key}" ]; then
       used "${key}"
-      remember_code
       script_skip "${source_file} was clean before with the same inputs" \
         "(key ${key})"
     fi
+    make_code_key "$@"
     if changed="$(comments_only "$@")"; then
       script_skip "${source_file} was clean before with the same code;" \
         "only comments changed, in ${changed} (key ${key})"

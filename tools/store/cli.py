@@ -176,8 +176,11 @@ def _inputs(store: Path, args: Sequence[str]) -> int:
     code = parsed.all("--code")
     if len(images) != 1 or len(roots) != 1 or len(code) > 1 or not parsed.command:
         raise StoreError(_INPUTS_USAGE)
+    # Only with --code is the code key made: it reads every C or C++ file the
+    # command read (W102).
+    find = unit_records.inputs_keys if code else unit_records.inputs_key
     try:
-        found = unit_records.inputs_keys(
+        found = find(
             store,
             parsed.command,
             Path(roots[0]),
@@ -191,12 +194,14 @@ def _inputs(store: Path, args: Sequence[str]) -> int:
     except unit_records.CannotReadError as err:
         print(f"store: no inputs key: {err}", file=sys.stderr)
         return _NO_INPUTS_KEY
+    if isinstance(found, str):
+        print(found)
+        return 0
+    # The code key, and the lines that say which file changed.
     print(found.inputs)
-    if code:
-        # The code key, and the lines that say which file changed (W102).
-        print(found.code)
-        lines = "".join(f"{line}\n" for line in found.lines)
-        Path(code[0]).write_text(lines, encoding="utf-8", errors="surrogateescape")
+    print(found.code)
+    lines = "".join(f"{line}\n" for line in found.lines)
+    Path(code[0]).write_text(lines, encoding="utf-8", errors="surrogateescape")
     return 0
 
 

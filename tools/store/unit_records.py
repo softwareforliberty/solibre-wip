@@ -346,7 +346,30 @@ def inputs_key(
         UnknownInputs: If the command cannot be traced.
         CannotReadError: If a value it read cannot be read.
     """
-    return inputs_keys(store, command, root, image, env, values).inputs
+    start, digest, _ = _matched(store, command, root, image, env, values)
+    return keys.inputs_key(start, digest)
+
+
+def _matched(
+    store: Path,
+    command: Sequence[str],
+    root: Path,
+    image: str,
+    env: Mapping[str, str],
+    values: Values,
+) -> tuple[str, str, Sequence[Input]]:
+    """Return a command's chain start key, its inputs' digest and its inputs.
+
+    The record that matches the tree gives them; with none, the command is
+    preprocessed once under the recorder and recorded.
+    """
+    start = root_key(UnitCommand(Path("inputs.key"), tuple(command)), root, image, env)
+    matched = _walk(store, start, values)
+    if matched.digest is not None:
+        return start, matched.digest, matched.inputs
+    traced = traced_preprocess(command[0], command[1:], root, env)
+    record(store, matched.end, traced.inputs, values)
+    return start, _digest(input_lines(traced.inputs, values)), traced.inputs
 
 
 @dataclass(frozen=True)
@@ -394,18 +417,14 @@ def inputs_keys(
     """Return a command's inputs key and code key, as inputs_key finds them.
 
     The arguments and errors are inputs_key's; it returns the keys, and the
-    lines of the inputs key.
+    lines of the inputs key. The code key reads every C or C++ file the
+    command read, so only a caller that needs it asks: inputs_key doesn't.
     """
-    start = root_key(UnitCommand(Path("inputs.key"), tuple(command)), root, image, env)
-    matched = _walk(store, start, values)
-    found: Sequence[Input] = matched.inputs
-    if matched.digest is None:
-        found = traced_preprocess(command[0], command[1:], root, env).inputs
-        record(store, matched.end, found, values)
+    start, digest, found = _matched(store, command, root, image, env, values)
     lines = input_lines(found, values)
     code_lines = input_lines(found, Values(_code_value(values)))
     return InputsKeys(
-        inputs=keys.inputs_key(start, _digest(lines)),
+        inputs=keys.inputs_key(start, digest),
         code=keys.inputs_key(start, _digest(code_lines)),
         lines=tuple(lines),
     )
