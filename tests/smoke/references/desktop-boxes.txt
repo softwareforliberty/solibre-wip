@@ -12,5 +12,5 @@ item-settings 150 130 304 48
 item-quit-files 150 196 304 48
 item-new-window 248 64 352 48
 item-close-window 248 112 352 48
-title-view-demo 341 0 101 54
+title-view-demo 433 0 101 54
 title-view-editor 487 0 101 54

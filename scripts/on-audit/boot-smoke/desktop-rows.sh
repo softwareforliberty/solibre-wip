@@ -656,6 +656,65 @@ step_demo_undo() {
 }
 
 #######################################
+# Click the first item of the menu a bar title opens: at the title's inset and
+# the height of the first item, which every menu keeps (a menu's first item
+# is where `item-new-window` is).
+# Arguments:
+#   The title's box name.
+#######################################
+smoke::click_first_item() {
+  local x y w h item_y item_h
+  read -r x y w h < <(smoke::desktop_box "$1") || return 1
+  read -r _ item_y _ item_h < <(smoke::desktop_box item-new-window) \
+    || return 1
+  smoke::click_at $((x + DESKTOP_CLICK_INSET)) $((item_y + item_h / 2))
+}
+
+#######################################
+# Open a bar title's menu and succeed when the screen matches the reference
+# within 5 seconds.
+# Arguments:
+#   The title's box name and the reference's name.
+#######################################
+smoke::view_menu_shown() {
+  local deadline
+  smoke::click_desktop "$1" "${DESKTOP_CLICK_INSET}" || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::desktop_matches "$2" "$(smoke::left "${deadline}")"
+}
+
+# toolkit-polish R46, R51, Q2: the demo's View menu shows its checked item's
+# mark and the gutter its plain item keeps; a click on `Check Mark` unchecks
+# it, so the menu opened again shows the gutter with no mark there; a click on
+# the title closes it.
+step_demo_view_menu() {
+  local deadline
+  smoke::view_menu_shown title-view-demo demo-view-menu || return 1
+  smoke::click_first_item title-view-demo || return 1
+  smoke::view_menu_shown title-view-demo demo-view-unchecked || return 1
+  smoke::click_desktop title-view-demo "${DESKTOP_CLICK_INSET}" || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::desktop_matches demo-view-closed "$(smoke::left "${deadline}")"
+}
+
+# toolkit-polish R43, R46, Q2: Text Editor's View menu shows `Status Bar`
+# checked; a click on it hides the window's bar, and a second click shows it
+# again, within 5 seconds each.
+step_editor_status_bar() {
+  local deadline
+  smoke::view_menu_shown title-view-editor editor-view-menu || return 1
+  smoke::click_first_item title-view-editor || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::desktop_matches editor-bar-hidden "$(smoke::left "${deadline}")" \
+    || return 1
+  smoke::view_menu_shown title-view-editor editor-view-menu-hidden \
+    || return 1
+  smoke::click_first_item title-view-editor || return 1
+  deadline=$((SECONDS + DESKTOP_ROW_SECONDS))
+  smoke::desktop_matches editor-bar-shown "$(smoke::left "${deadline}")"
+}
+
+#######################################
 # Read the place of the topmost window of Files: the last in the record, which
 # lists windows from the bottom to the top, titled Home, Documents or
 # Downloads.

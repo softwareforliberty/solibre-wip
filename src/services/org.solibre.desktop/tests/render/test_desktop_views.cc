@@ -253,7 +253,7 @@ void TellFiveApps(Stage &stage) {
         kSystemSettingsBundle, "system-settings");
   found(3, "org.solibre.text-editor", "Text Editor", kTextEditorBundle,
         "text-editor");
-  found(4, "org.solibre.demo", "Demo", kDemoBundle, "demo");
+  found(4, "org.solibre.demo", "Toolkit Demo", kDemoBundle, "demo");
 }
 
 void TellState(Stage &stage, std::uint32_t app, worker_if::RunState state) {
