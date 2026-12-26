@@ -26,7 +26,8 @@
 # When:    sourced; heavy_turn::maybe runs between an audit's parts.
 # How:     source (bash), on the host.
 # Used by: scripts/on-audit/audit.bash (between its checks, and between
-#          the programs it mutates).
+#          the programs it mutates), and scripts/on-commit/gate.bash in the
+#          audit's own gate run, between its slow checks (R6, R7).
 
 # How long, in seconds, a run holds its slot before it gives a turn, and how
 # long a turn lasts when nothing takes it.

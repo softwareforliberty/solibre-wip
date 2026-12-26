@@ -78,6 +78,8 @@ source "${BASH_SOURCE[0]%/*}/../lib/instance/instance.bash"
 source "${BASH_SOURCE[0]%/*}/../lib/passed-full-run-record.sh"
 # shellcheck source=scripts/lib/kind-map.bash
 source "${BASH_SOURCE[0]%/*}/../lib/kind-map.bash"
+# shellcheck source=scripts/lib/heavy-turn.sh
+source "${BASH_SOURCE[0]%/*}/../lib/heavy-turn.sh"
 
 # The gate's parts, one file each: its helpers in lib/, then each phase's
 # checks in the folder of their phase, in the order they run.
@@ -145,6 +147,8 @@ source "${BASH_SOURCE[0]%/*}/4-compile/api-docs-doxygen.bash"
 source "${BASH_SOURCE[0]%/*}/4-compile/c-gcc-compile.bash"
 # shellcheck source=scripts/on-commit/4-compile/config-compile-fail-make.bash
 source "${BASH_SOURCE[0]%/*}/4-compile/config-compile-fail-make.bash"
+# shellcheck source=scripts/on-commit/4-compile/fuzz-programs-make.bash
+source "${BASH_SOURCE[0]%/*}/4-compile/fuzz-programs-make.bash"
 # shellcheck source=scripts/on-commit/4-compile/dockerfile-docker-build-check.bash
 source "${BASH_SOURCE[0]%/*}/4-compile/dockerfile-docker-build-check.bash"
 # shellcheck source=scripts/on-commit/4-compile/imports-nm.bash
@@ -982,14 +986,27 @@ run_fast_checks() {
 
 # Runs the checks that compile, analyze whole programs or run the tests,
 # minutes each: only once every fast check has passed.
+#
+# In the audit's own gate run, each gives waiting commit gates a turn first
+# (gate_turn, heavy-turns R6).
 run_slow_checks() {
+  gate_turn
   check_c_compile "${c_files[@]}"
+  gate_turn
   check_c_static_analysis "${c_files[@]}"
+  gate_turn
   check_cxx_lint "${cxx_host_files[@]}"
+  gate_turn
   check_cxx_static_analysis "${cxx_host_files[@]}"
+  gate_turn
   check_python_types "${py_files[@]}"
+  gate_turn
   check_config_compile_fail
+  gate_turn
+  check_fuzz_programs
+  gate_turn
   check_test_data_reads
+  gate_turn
   check_unit_tests
 }
 

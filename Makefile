@@ -1642,7 +1642,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         -maxdepth 1 ! -path $(TEST_BASE) ! -path $(TEST_BASE)-cov \
         ! -path $(OBJ)/tests/mull -exec rm -rf {} +
     PRUNE_FILES = find $(TEST_OBJ) -mindepth 1 -maxdepth 1 -type f \
-        ! -name '*.flags' ! -name test-data.sum ! -name .keep -exec rm -f {} +
+        ! -name '*.flags' ! -name test-data.sum ! -name test-refs.sum \
+        ! -name .keep -exec rm -f {} +
     PRUNE_INSIDE = $(PRUNE_FILES) && $(PRUNE_FOLDERS)
 
     $(TEST_OBJ):
@@ -1662,8 +1663,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # of them runs every program again (gate-speed R4, lint-test-caches R12):
     # the files under tests/,
     # config/ and src/ that aren't sources or scripts, such as the fixtures,
-    # the Unicode data and the theme; the reference images decoded for the
-    # tests; and each vendor package's pin and version stamp, for the fonts and
+    # the Unicode data and the theme; and each vendor package's pin and
+    # version stamp, for the fonts and
     # test cases the programs read from the vendor sources. The native
     # libraries a program loads are those its link names, whose content its
     # key holds, and a build stamp holds recipe text, so none counts here.
@@ -1672,23 +1673,63 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # own manifest.kdl, a test's fixtures being deeper, and the .clang-format,
     # .mk and Doxyfile files. So the sum fails when a test's source names
     # one, as a test reading it would.
+    #
+    # The reference data, the decoded reference images and the smoke test's
+    # boxes, which a UI vibe changes in most of its commits, is read only
+    # through reference.h, so it is summed apart, in TEST_REFS_SUM after the
+    # rest, and only the programs that include reference.h count it
+    # (reference_readers): a new image runs those again, not every program
+    # (W104). The sum fails when a test names the reference data without
+    # including reference.h.
     TEST_DATA_SUM = $(TEST_OBJ)/test-data.sum
+    TEST_REFS_SUM = $(TEST_OBJ)/test-refs.sum
+    TEST_SUMS = $(TEST_DATA_SUM) $(TEST_REFS_SUM)
+    SMOKE_REFERENCES := tests/smoke/references
     LIST_TEST_DATA = { find tests config src -type f ! -name '*.c' \
         ! -name '*.cc' ! -name '*.h' ! -name '*.py' \
-        ! -name '*.sh' ! -name '*.md' \
+        ! -name '*.sh' ! -name '*.md' ! -path '$(SMOKE_REFERENCES)/*' \
         ! -regex 'src/[^/]*/[^/]*/manifest\.kdl' ! -name .clang-format \
         ! -name '*.mk' ! -name Doxyfile -print0; \
-        printf '%s\0' $(REFERENCE_PPMS) $(wildcard vendor/*/*/get.sh \
+        printf '%s\0' $(wildcard vendor/*/*/get.sh \
         vendor/*/*/src/.get-version); } | LC_ALL=C sort -z
+    LIST_REFERENCE_DATA = { find $(SMOKE_REFERENCES) -type f -print0; \
+        printf '%s\0' $(REFERENCE_PPMS); } | LC_ALL=C sort -z
     UNREAD_TEST_DATA = 'src/[a-z]+/[^/"]+/manifest[.]kdl|[.]clang-format|[.]mk"|Doxyfile'
+    INCLUDES_REFERENCE := '\#include "([^"]*/)?reference[.]h"'
     CHECK_TEST_READS = ! find tests src -path '*/tests/*' -type f \( -name '*.c' \
         -o -name '*.cc' -o -name '*.h' \) -exec grep -HnE $(UNREAD_TEST_DATA) {} + \
-        || { echo 'a test names a file the test data sum leaves out'; exit 1; }
-    $(TEST_OBJ)/test-data.sum: FORCE | _references $(PRUNE_BEFORE_BUILD)
+        || { echo 'a test names a file the test data sum leaves out'; exit 1; }; \
+        for f in $$(find tests src -path '*/tests/*' -type f \( -name '*.c' \
+          -o -name '*.cc' -o -name '*.h' \) ! -name reference.h \
+          -exec grep -lE 'obj/references|smoke/references' {} +); do \
+          grep -qE $(INCLUDES_REFERENCE) "$$f" \
+          || { echo "$$f names the reference data but does not include reference.h"; exit 1; }; \
+        done
+    $(TEST_DATA_SUM): FORCE | _references $(PRUNE_BEFORE_BUILD)
 	mkdir -p $(dir $@)
 	$(CHECK_TEST_READS)
 	$(LIST_TEST_DATA) | xargs -0 sha256sum >$@.new
 	$(INSTALL_NEW)
+
+    $(TEST_REFS_SUM): $(TEST_DATA_SUM) FORCE | _references
+	{ cat $(TEST_DATA_SUM) && $(LIST_REFERENCE_DATA) | xargs -0 -r sha256sum; } >$@.new
+	$(INSTALL_NEW)
+
+    # The test programs given, $(1), that read the reference data: those with
+    # a test source that includes reference.h, or a test helper that does,
+    # however deep. TEST_HEADERS and REFERENCE_HELPERS are `=` so that they
+    # are worked out only by a run that needs them, and then once: each sets
+    # itself with := when first expanded.
+    TEST_HEADERS = $(eval TEST_HEADERS := $$(shell find tests/support src -path '*tests/*' -name '*.h'))$(TEST_HEADERS)
+    names_pattern = $(subst .,[.],$(subst $(space),|,$(strip $(1))))
+    includers_of = $(notdir $(shell grep -lE '\#include "([^"]*/)?($(call names_pattern,$(1)))"' $(TEST_HEADERS)))
+    grow_includers = $(if $(filter-out $(1),$(call includers_of,$(1))),$(call grow_includers,$(sort $(1) $(call includers_of,$(1)))),$(1))
+    REFERENCE_HELPERS = $(eval REFERENCE_HELPERS := $$(call grow_includers,reference.h))$(REFERENCE_HELPERS)
+    under_tests = $(foreach f,$(1),$(if $(or $(filter tests/%,$(f)),$(findstring /tests/,$(f))),$(f)))
+    reference_sources = $(shell grep -lE '\#include "([^"]*/)?($(call names_pattern,$(REFERENCE_HELPERS)))"' \
+        $(sort $(foreach p,$(1),$(call under_tests,$(call test_sources,$(p))))) /dev/null)
+    reference_readers = $(sort $(foreach s,$(call reference_sources,$(1)), \
+        $(foreach p,$(1),$(if $(filter $(s),$(call test_sources,$(p))),$(p)))))
 
     # The same check alone, for the gate's test data reads, which proves the
     # rule's breach in seconds instead of a run of every test (W86).
@@ -1702,7 +1743,16 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # image id nothing is recorded and every program runs. Each run's counters
     # and coverage files are in its own folder, COUNTERS (R23).
     RECORDS = $(STORE_TOOL) records
-    RECORD_ARGS = --data $(TEST_DATA_SUM) --image '$(SOLIBRE_IMAGE_ID)'
+
+    # Runs the records command $(1) over the test programs $(2), paths under
+    # TEST_OBJ, each against the data it reads: TEST_REFS_SUM for the
+    # reference readers, TEST_DATA_SUM for the rest (W104). Each half runs only
+    # when it has programs; a failed half fails the whole.
+    readers_in = $(addprefix $(TEST_OBJ)/,$(call reference_readers,$(patsubst $(TEST_OBJ)/%,%,$(1))))
+    records_with = $(if $(3),$(RECORDS) $(1) --data $(2) \
+        --image '$(SOLIBRE_IMAGE_ID)' $(addsuffix .key,$(3)) &&)
+    records_by_data = { $(call records_with,$(1),$(TEST_REFS_SUM),$(call readers_in,$(2))) \
+        $(call records_with,$(1),$(TEST_DATA_SUM),$(filter-out $(call readers_in,$(2)),$(2))) :; }
     RUN_FOLDER = $(COUNTERS)/$(notdir $(TEST_OBJ))
 
     # Merges the coverage files of the test programs given, $(1), each in the
@@ -1714,7 +1764,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # kept as a record; one under the floor never is.
     define coverage
 	programs="$(1)"; tracefiles=; texts=; \
-	shown="$$($(RECORDS) show $(RECORD_ARGS) --name cov.json $(addsuffix .key,$(1)))" \
+	shown="$$($(call records_by_data,show --name cov.json,$(1)))" \
 	  || exit 1; \
 	set -- $$shown; \
 	while [ "$$#" -gt 0 ]; do \
@@ -1741,9 +1791,9 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # for a run that writes coverage, $(2), holds the coverage file.
     define to_run
 	$(if $(if $(SOLIBRE_IMAGE_ID),,1),printf '%s\n' $(addsuffix .key,$(1)), \
-	$(if $(2),$(RECORDS) show $(RECORD_ARGS) --name cov.json $(addsuffix .key,$(1)) \
+	$(if $(2),$(call records_by_data,show --name cov.json,$(1)) \
 	  | awk '$$3 == "-" { print $$1 }', \
-	$(RECORDS) todo $(RECORD_ARGS) $(addsuffix .key,$(1))))
+	$(call records_by_data,todo,$(1))))
     endef
 
     # The test programs given, $(1), whose tests time themselves or what they
@@ -1784,6 +1834,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	  RUN_ALONE='$(strip $(call timed_tests,$(patsubst $(TEST_OBJ)/%,%,$(1))))' \
 	  GCOVR=$(if $(2),1) GCOV_TOOL='$(if $(filter-out gcov,$(2)),$(2))' \
 	  SOLIBRE_IMAGE_ID='$(SOLIBRE_IMAGE_ID)' TEST_DATA_SUM='$(TEST_DATA_SUM)' \
+	  TEST_REFS_SUM='$(TEST_REFS_SUM)' REFERENCE_READERS='$(strip $(call readers_in,$(1)))' \
 	  STORE_TOOL='$(STORE_TOOL)' $(TEST_RUNNER)
     endef
 
@@ -1884,13 +1935,13 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # its tests then do: a gate copy that keeps its view reads it
     # (gate_view_holds in scripts/on-commit/lib/run.bash).
     .PHONY: _c-test-build
-    _c-test-build: | _prune-tests _references $(TEST_OBJ)/test-data.sum
+    _c-test-build: | _prune-tests _references $(TEST_SUMS)
 	rm -f $(TEST_OBJ)/.built
 	$(call build_in_two_passes,$(C_PROGRAMS_RUN),$(CXX_PROGRAMS_RUN))
 	: >$(TEST_OBJ)/.built
 
     .PHONY: _c-tests
-    _c-tests: _c-test-build | _prune-tests _references $(TEST_OBJ)/test-data.sum
+    _c-tests: _c-test-build | _prune-tests _references $(TEST_SUMS)
 	$(call run_tests,$(addprefix $(TEST_OBJ)/,$(C_PROGRAMS_RUN)),gcov)
 	$(call run_tests,$(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN)),)
 	$(if $(C_PROGRAMS_RUN),$(call coverage,$(addprefix $(TEST_OBJ)/,$(C_PROGRAMS_RUN)),c))
@@ -1902,11 +1953,11 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # when TEST_ALL is set: a commit run skips this pass, a full run and the
     # audit make it.
     .PHONY: _cxx-coverage-build
-    _cxx-coverage-build: | _prune-tests _references $(TEST_OBJ)/test-data.sum
+    _cxx-coverage-build: | _prune-tests _references $(TEST_SUMS)
 	$(call build_in_two_passes,$(CXX_PROGRAMS_RUN),)
 
     .PHONY: _cxx-coverage
-    _cxx-coverage: _cxx-coverage-build | _prune-tests _references $(TEST_OBJ)/test-data.sum
+    _cxx-coverage: _cxx-coverage-build | _prune-tests _references $(TEST_SUMS)
 	$(call run_tests,$(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN)),llvm-cov-18 gcov)
 	$(call coverage,$(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN)),cxx)
 
@@ -3847,8 +3898,12 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
         fuzz_client_message fuzz_pins_from_client fuzz_manifest fuzz_icon
     FUZZ_BUILT   ?= $(FUZZ_OBJ)/built
 
-    .PHONY: _fuzz-programs _print-fuzz-harnesses
+    .PHONY: _fuzz-programs _fuzz-link _print-fuzz-harnesses
     _fuzz-programs: $(addprefix _fuzz-built-,$(FUZZ_HARNESSES))
+
+    # The gate's `fuzz builds` links every harness, so a change that breaks
+    # one fails at commit, not in the next audit's fuzz check (W106).
+    _fuzz-link: $(foreach harness,$(FUZZ_HARNESSES),$(call stamped,fuzz-$(harness)).key)
 
     # One line a harness: <harness> <program> <key file> <seed corpus folder>
     # <header list>... [-- <pin file>...]: a header list for each unit, as the
@@ -5688,7 +5743,7 @@ $(STARTUP_SOURCE) $(patsubst /%,%,$(DISPLAY_SETTINGS_FOLDER))/startup.kdl
     .PHONY: _seed
     _seed: _compile _libcxx-native _harfbuzz-native _unicode-native _headers \
         _protogen _compile-fail _step-imports _c-test-programs \
-        | _prune-tests _references $(TEST_OBJ)/test-data.sum
+        | _prune-tests _references $(TEST_SUMS)
 
     .PHONY: FORCE
     FORCE:

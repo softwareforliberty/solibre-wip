@@ -27,6 +27,9 @@
 #   GCOVR           1 to write each program's coverage file, cov.json.
 #   GCOV_TOOL       the gcov gcovr runs, when not gcovr's own.
 #   SOLIBRE_IMAGE_ID, TEST_DATA_SUM  the pass record's image and data.
+#   TEST_REFS_SUM, REFERENCE_READERS  the data with the reference data, and
+#                   the programs, by path, whose record holds it in place of
+#                   TEST_DATA_SUM (W104).
 #   STORE_TOOL      the store's command line, split on spaces.
 #   PASSED_LINES    1 to print "passed: <program>" in place of time lines.
 #   TEST_JOBS       how many run at once; the processors when empty.
@@ -69,9 +72,14 @@ run_one() {
     set -- --file "${_run_one_counters}.cov/cov.json"
   fi
   if [ -n "${SOLIBRE_IMAGE_ID:-}" ]; then
+    _run_one_data="${TEST_DATA_SUM}"
+    case " ${REFERENCE_READERS:-} " in
+      *" ${_run_one_program} "*) _run_one_data="${TEST_REFS_SUM}" ;;
+      *) ;;
+    esac
     # shellcheck disable=SC2086 # The tool's words split on spaces.
     ${STORE_TOOL} records pass "${_run_one_program}.key" \
-      --data "${TEST_DATA_SUM}" --image "${SOLIBRE_IMAGE_ID}" "$@" || return 1
+      --data "${_run_one_data}" --image "${SOLIBRE_IMAGE_ID}" "$@" || return 1
   fi
   if [ "${PASSED_LINES:-}" = 1 ]; then
     printf 'passed: %s\n' "${_run_one_name}"

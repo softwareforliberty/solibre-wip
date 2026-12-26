@@ -990,12 +990,14 @@ already_passed() {
 }
 
 # Runs the gate in full, unless check-all already passed it on these files,
-# which saves running every check and test a second time.
+# which saves running every check and test a second time. The gate gives
+# waiting commit gates turns between its own checks (HEAVY_TURN_INSIDE,
+# heavy-turns R6), as it is one check here of up to 49 minutes.
 gate_step() {
   if already_passed; then
     printf '[%s] ok: gate (already passed on this tree)\n' "$(step::now)"
   else
-    check 'gate' scripts/on-commit/gate.bash --all
+    check 'gate' env HEAVY_TURN_INSIDE=1 scripts/on-commit/gate.bash --all
   fi
 }
 

@@ -18,13 +18,16 @@
 # Every run, a full one too, skips a program with a pass record for its build
 # and the test data (lint-test-caches R8). A full run also builds the C++
 # programs with coverage and checks them against gcovr.cfg's floor (the
-# Makefile's TEST_ALL); a commit run leaves that pass out.
+# Makefile's TEST_ALL); a commit run leaves that pass out. In the audit's own
+# gate run (HEAVY_TURN_INSIDE) that pass is a step of its own, after a turn
+# for a waiting commit gate (gate_turn, heavy-turns R7).
 # Globals:
-#   GATE_MODE, JOBS (optional)
+#   GATE_MODE, HEAVY_TURN_INSIDE (optional), JOBS (optional)
 unit_tests() {
-  local image_id python all=''
+  local image_id python all='' together=''
   image_id="$(instance::image_id)" || return
   [[ "${GATE_MODE}" != all ]] || all=1
+  [[ -n "${HEAVY_TURN_INSIDE:-}" ]] || together="${all}"
   python="$(python_test_folders)"
   if [[ -z "${python}" ]]; then
     printf 'skipped: the change touches no input of the Python tests\n'
@@ -34,7 +37,15 @@ unit_tests() {
   trimmed_after dev_obj sh scripts/lib/again-if-killed-for-memory.sh sh -c \
     'make "${1:--j$(sh scripts/lib/jobs-by-memory.sh compile)}" _test TESTDIR="$(mktemp -d)" TEST_OBJ="$2" \
       SOLIBRE_IMAGE_ID="$3" PYTHON_TESTS="$4" TEST_ALL="$5"' \
-    sh "${JOBS:+-j${JOBS}}" "$(gate_test_folder)" "${image_id}" "${python}" "${all}"
+    sh "${JOBS:+-j${JOBS}}" "$(gate_test_folder)" "${image_id}" "${python}" "${together}" \
+    || return
+  [[ -n "${all}" && -z "${together}" ]] || return 0
+  gate_turn
+  # shellcheck disable=SC2016 # The container's shell expands these.
+  trimmed_after dev_obj sh scripts/lib/again-if-killed-for-memory.sh sh -c \
+    'make "${1:--j$(sh scripts/lib/jobs-by-memory.sh compile)}" _cxx-coverage TESTDIR="$(mktemp -d)" \
+      TEST_OBJ="$2-cov" CXX_BUILD_FLAGS=--coverage SOLIBRE_IMAGE_ID="$3"' \
+    sh "${JOBS:+-j${JOBS}}" "$(gate_test_folder)" "${image_id}"
 }
 
 # What the tools' Python tests read, as the inputs recorder found them

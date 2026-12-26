@@ -32,6 +32,12 @@ waiting gate runs then and the audit goes on after it.
   for one at most once every `HEAVY_TURN_LEAST_SECONDS` (60 by default)
   after its last, so a live file whose pid another process took costs at
   most a gap a minute.
+- **R6:** The audit's own gate run (its `gate` check, `gate.bash --all`)
+  gives a turn, when one is due, before each of its slow checks, as R2
+  gives one before each of the audit's: the audit runs it with
+  `HEAVY_TURN_INSIDE` set.
+- **R7:** In that run the C++ coverage pass is a step of its own after the
+  unit tests, with a turn, when one is due, between them.
 
 Acceptance: with one slot, a gate that waits behind an audit gets the slot
 at the audit's next turn and the audit goes on after the gate ends; two
@@ -47,10 +53,11 @@ the 60 s (2026-12-21, by the same kind of probe: 5 s and 56 s).
   file), so a `check-all` or audit that waits still has its turn on the
   timer. A `heavy-slot` that recorded its waiters would let the audit skip
   turns nobody takes.
-- Turns inside a check, such as the gate step's own `gate.bash --all`.
+- Turns inside any other check.
 
 ## Change log
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-26 | R6, R7, Out of scope | The audit's gate run gives turns between its checks, and between the tests and the C++ coverage pass | Commits waited 33 and 41 min behind toolkit-polish's own audits' gate check (W104 notes) |
 | 2026-12-21 | R5, Out of scope | A waiting commit gate makes a turn due, at most once a minute | The user: gates waited 514 to 745 s behind pinned-folders' audit (W69) |

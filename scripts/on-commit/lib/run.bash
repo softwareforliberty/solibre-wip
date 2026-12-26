@@ -273,6 +273,16 @@ trim_store() {
     --unless-recent
 }
 
+# Gives the heavy slot to a waiting commit gate for a turn, when one is due
+# and this run is the audit's own gate run (HEAVY_TURN_INSIDE): one check of
+# the audit's that held the slot for up to 49 minutes while the vibe's own
+# commits waited behind it (heavy-turns R6). scripts/lib/heavy-turn.sh
+# gives the turn; gate.bash sources it.
+gate_turn() {
+  [[ -n "${HEAVY_TURN_INSIDE:-}" ]] || return 0
+  heavy_turn::maybe "the audit's gate"
+}
+
 # Runs a command, then trims the store whatever the command's status was, and
 # ends with the command's status, or the trim's when the command passed.
 # Arguments:
