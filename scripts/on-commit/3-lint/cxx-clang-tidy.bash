@@ -117,6 +117,31 @@ cxx_includers_of() {
     awk -v headers="$*" "${find_sources}" {} + | LC_ALL=C sort -u
 }
 
+# Prints the sources that include the header given by name, tracked or new:
+# those whose #include path, its leading ../ and ./ taken off, is the end of
+# the header's path. For a header no build has read yet, which
+# cxx_includers_of can't see (W108): a new header written after the sources
+# that include it was linted through none of them. A header of the same name
+# included the same way elsewhere is linted for nothing, never missed.
+# Arguments:
+#   The header, as a path from the checkout's root.
+cxx_includers_by_name() {
+  local -r header="$1"
+  local name="${header##*/}" file include
+  name="${name//./[.]}"
+  while IFS=: read -r file include; do
+    include="${include#*\"}"
+    include="${include%\"}"
+    while [[ "${include}" == ../* || "${include}" == ./* ]]; do
+      include="${include#*/}"
+    done
+    if [[ "${header}" == "${include}" || "${header}" == */"${include}" ]]; then
+      printf '%s\n' "${file}"
+    fi
+  done < <(git grep --untracked -I -o -E "#include \"([^\"]*/)?${name}\"" \
+    -- 'src/*.cc' 'tests/*.cc') | LC_ALL=C sort -u
+}
+
 # Prints those of the sources given that c++ lint lints natively
 # (cxx_host_sources), sorted: a .d file can name a source the audit lints
 # with the target's flags.

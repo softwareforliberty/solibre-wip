@@ -155,7 +155,8 @@ a second, as a step in the checkout's instance: the formatters rewrite each file
 the linters report what they find, with the gate's tools and configs. The
 vibes hook runs it on each file an agent writes. It runs clang-tidy on a
 C++ source written, and on a header through one source that includes it,
-for up to 50 s. A longer lint goes on in the background, and `--only quick`
+for up to 50 s: one the build's `.d` files name, or, for a header no build
+has read yet, one that names it in an `#include`. A longer lint goes on in the background, and `--only quick`
 reports what it found (the gate's `late c++ lint`) while the file is as it
 was linted; the next file check shows it once too. A header's other
 includers are linted in the background as well, two clang-tidy jobs at a

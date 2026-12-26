@@ -65,12 +65,19 @@ main() {
   # shellcheck disable=SC2034 # The gate's dev_obj, sourced above, reads it.
   RUN_OPENED=1
   if ((${#headers[@]} > 0)); then
-    local includers=()
+    local includers=() header
     mapfile -t includers < <(cxx_includers_of "${headers[@]}")
+    # Headers no build has read yet, by the sources that name them (W108).
+    if ((${#includers[@]} == 0)); then
+      for header in "${headers[@]}"; do
+        mapfile -t -O "${#includers[@]}" includers \
+          < <(cxx_includers_by_name "${header}")
+      done
+    fi
     printf 'tidy-one: %d header(s) -> %d source(s) that include them\n' \
       "${#headers[@]}" "${#includers[@]}"
     ((${#includers[@]} > 0)) || printf '%s\n' \
-      'tidy-one: no build has compiled the headers yet; build first' >&2
+      'tidy-one: no source includes the headers' >&2
     sources+=("${includers[@]}")
   fi
   local lint=()

@@ -228,6 +228,9 @@ cxx_lint_written() {
       *.cc) sources+=("${file}") ;;
       *.h)
         mapfile -t includers < <(cxx_includers_of "${file}")
+        # A header no build has read yet, by the sources that name it (W108).
+        ((${#includers[@]} > 0)) \
+          || mapfile -t includers < <(cxx_includers_by_name "${file}")
         mapfile -t includers < <(cxx_host_only "${includers[@]}")
         ((${#includers[@]} == 0)) || headers+=("${file}")
         others+=("${includers[@]}")
