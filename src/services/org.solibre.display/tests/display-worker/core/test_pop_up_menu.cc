@@ -223,6 +223,49 @@ void TestACheckableItemsButtonHasTheCheckboxRole() {
   Expect(boxes == 1);
 }
 
+// The button nodes of the checkable items, in order, and of the others.
+struct ButtonNodes {
+  std::vector<std::uint32_t> checkable;
+  std::vector<std::uint32_t> plain;
+};
+
+ButtonNodes ButtonsOf(const std::vector<app::FromApp> &messages) {
+  ButtonNodes nodes;
+  for (const app::FromApp &message : messages) {
+    if (const auto *button = std::get_if<app::SetButton>(&message)) {
+      (button->item.role == "menu-item-checkbox" ? nodes.checkable
+                                                 : nodes.plain)
+          .push_back(button->node);
+    }
+  }
+  return nodes;
+}
+
+// Covers: toolkit-polish R50: a checkable item's button node holds its checked
+// or unchecked state, a plain item's holds none, and a rebuilt menu with the
+// marks swapped holds the swapped states.
+void TestACheckableItemsNodeHoldsItsCheckedState() {
+  Items items = SomeItems();
+  items.at(0).checkable = true;
+  items.at(0).checked = true;
+  items.at(3).checkable = true;
+  auto made = PopUpMenu::Make(items);
+  Expect(made.has_value());
+  const ButtonNodes first = ButtonsOf(made->Build(1));
+  Expect(first.checkable.size() == 2);
+  Expect(made->CheckedState(first.checkable.at(0)) == std::optional(true));
+  Expect(made->CheckedState(first.checkable.at(1)) == std::optional(false));
+  Expect(!made->CheckedState(first.plain.at(0)).has_value());
+
+  items.at(0).checked = false;
+  items.at(3).checked = true;
+  auto swapped = PopUpMenu::Make(items);
+  Expect(swapped.has_value());
+  const ButtonNodes second = ButtonsOf(swapped->Build(1));
+  Expect(swapped->CheckedState(second.checkable.at(0)) == std::optional(false));
+  Expect(swapped->CheckedState(second.checkable.at(1)) == std::optional(true));
+}
+
 // Covers: toolkit-showcase R25: a menu with no checked item has no column.
 void TestAMenuWithNoCheckedItemHasNoCheckColumn() {
   Expect(TextsOf(Menu().Build(1)).size() == 5);
@@ -266,6 +309,7 @@ int main() {
   TestACheckedItemMakesACheckColumnBeforeEveryTitle();
   TestACheckableItemReservesTheGutterUnchecked();
   TestACheckableItemsButtonHasTheCheckboxRole();
+  TestACheckableItemsNodeHoldsItsCheckedState();
   TestAMenuWithNoCheckedItemHasNoCheckColumn();
   TestACheckedMenusMessagesAreAcceptedByTheRules();
   TestTheMessagesAreAcceptedAndMakeTheMenusNodes();

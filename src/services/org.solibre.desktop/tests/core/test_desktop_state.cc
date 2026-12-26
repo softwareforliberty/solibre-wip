@@ -301,6 +301,21 @@ void TestAFocusedSetThatChangesNoTitleLeavesTheMenuOpen() {
   Expect(state.Open() == std::optional<std::size_t>(1));
 }
 
+// Covers: toolkit-polish R46: a mark the app sets while its menu is open shows
+// at once, so the open menu is opened again with the new items.
+void TestAChangeOfTheOpenMenusItemsOpensItAgain() {
+  DesktopState state = MakeFocused(false);
+  Ignore(state.PressTitle(2));
+  Menu changed = FurtherMenu("File");
+  changed.items.at(0).checked = true;
+
+  const Effects effects = state.OnFocusedApp(0, false, {changed});
+
+  Expect(effects.open_menu == std::optional<std::size_t>(2));
+  Expect(state.Open() == std::optional<std::size_t>(2));
+  Expect(state.MenuAt(2).items.at(0).checked == std::optional<bool>(true));
+}
+
 void TestAChangeOfTheBarsTitlesClosesTheOpenMenu() {
   DesktopState state = MakeFocused();
   Ignore(state.PressTitle(2));
@@ -582,6 +597,7 @@ int main() {
   TestAPressOnATileOrTheBarWithAMenuOpenOnlyClosesIt();
   TestAChangeOfTheFocusedAppClosesTheOpenMenu();
   TestAFocusedSetThatChangesNoTitleLeavesTheMenuOpen();
+  TestAChangeOfTheOpenMenusItemsOpensItAgain();
   TestAChangeOfTheBarsTitlesClosesTheOpenMenu();
   TestLosingTheFocusedAppClosesTheOpenMenuToo();
   TestANewNameOfTheFocusedAppChangesATitleAndClosesTheMenu();

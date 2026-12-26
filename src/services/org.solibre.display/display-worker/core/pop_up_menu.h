@@ -44,6 +44,11 @@ class PopUpMenu {
   /// item or any other node.
   [[nodiscard]] std::optional<std::uint32_t> Press(std::uint32_t node) const;
 
+  /// The checked state a checkable item's button node holds, as of the last
+  /// `Build` (toolkit-polish R50): true for a checked item, false for an
+  /// unchecked one. Nothing for any other node.
+  [[nodiscard]] std::optional<bool> CheckedState(std::uint32_t node) const;
+
   /// Whether the key closes the menu: Escape does.
   [[nodiscard]] static bool Closes(std::uint32_t keysym) {
     return keysym == kEscape;
@@ -56,6 +61,8 @@ class PopUpMenu {
   std::vector<scene::MenuItemSpec> items_;
   /// The id of each enabled item, by its button's node.
   std::map<std::uint32_t, std::uint32_t> buttons_;
+  /// The checked state of each checkable item, by its button's node.
+  std::map<std::uint32_t, bool> checked_;
 };
 
 }  // namespace solibre::display

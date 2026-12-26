@@ -39,10 +39,22 @@ Effects DesktopState::OnFocusedApp(std::optional<std::size_t> app,
                                    bool settings, std::vector<Menu> menus) {
   const std::vector<std::string> before = Titles();
   const std::optional<std::size_t> was = FocusedApp();
+  const std::optional<Menu> shown =
+      open_ ? std::optional<Menu>(MenuAt(*open_)) : std::nullopt;
   focused_ = app;
   settings_ = settings;
   menus_ = std::move(menus);
-  return FocusedApp() == was ? CloseIfTitlesChanged(before) : CloseOpen();
+  if (FocusedApp() != was) {
+    return CloseOpen();
+  }
+  Effects effects = CloseIfTitlesChanged(before);
+  if (open_ && *open_ >= 2 && shown && MenuAt(*open_) != *shown) {
+    // The app changed what its open menu shows, a check mark for one: the menu
+    // opens again with the new items (toolkit-polish R46). The Solibre menu and
+    // the app's own stay as they are.
+    effects.open_menu = open_;
+  }
+  return effects;
 }
 
 Effects DesktopState::OnScreen(int width, int height) {

@@ -206,6 +206,7 @@ std::expected<PopUpMenu, scene::Rule> PopUpMenu::FromWire(
 
 std::vector<app::FromApp> PopUpMenu::Build(std::uint32_t window) {
   buttons_.clear();
+  checked_.clear();
   Builder build(window);
   const std::uint32_t column = AddRoot(build);
   const bool any_checked = scene::HasCheckGutter(items_);
@@ -218,8 +219,19 @@ std::vector<app::FromApp> PopUpMenu::Build(std::uint32_t window) {
     if (item.enabled) {
       buttons_.emplace(button, item.item);
     }
+    if (item.checkable) {
+      checked_.emplace(button, item.checked);
+    }
   }
   return build.Take();
+}
+
+std::optional<bool> PopUpMenu::CheckedState(std::uint32_t node) const {
+  const auto found = checked_.find(node);
+  if (found == checked_.end()) {
+    return std::nullopt;
+  }
+  return found->second;
 }
 
 std::optional<std::uint32_t> PopUpMenu::Press(std::uint32_t node) const {

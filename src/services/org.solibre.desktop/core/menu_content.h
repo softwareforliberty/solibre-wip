@@ -29,12 +29,16 @@ struct Item {
   std::string shortcut;
   // Whether it shows its check mark, or none for an item that isn't checkable.
   std::optional<bool> checked = std::nullopt;
+
+  [[nodiscard]] bool operator==(const Item &) const = default;
 };
 
 /// A menu as the bar's menu window shows it.
 struct Menu {
   std::string title;
   std::vector<Item> items;
+
+  [[nodiscard]] bool operator==(const Menu &) const = default;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
