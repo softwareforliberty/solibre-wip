@@ -14,6 +14,14 @@
 
 namespace solibre::desktop {
 
+namespace {
+
+// The bar's first two titles are the Solibre menu and the app's own menu; the
+// titles from this one on are the app's further menus.
+constexpr std::size_t kFirstAppMenuTitle = 2;
+
+}  // namespace
+
 DesktopState::DesktopState(SystemInfo info) : info_(std::move(info)) {}
 
 Effects DesktopState::OnFoundApp(std::size_t place, std::size_t count,
@@ -48,7 +56,8 @@ Effects DesktopState::OnFocusedApp(std::optional<std::size_t> app,
     return CloseOpen();
   }
   Effects effects = CloseIfTitlesChanged(before);
-  if (open_ && *open_ >= 2 && shown && MenuAt(*open_) != *shown) {
+  if (open_ && *open_ >= kFirstAppMenuTitle && shown &&
+      MenuAt(*open_) != *shown) {
     // The app changed what its open menu shows, a check mark for one: the menu
     // opens again with the new items (toolkit-polish R46). The Solibre menu and
     // the app's own stay as they are.
@@ -187,7 +196,7 @@ Request DesktopState::ItemRequest(std::size_t title, std::uint32_t id) {
   if (!app) {
     return Nothing{};
   }
-  if (title >= 2) {
+  if (title >= kFirstAppMenuTitle) {
     return Pick{*app, id};
   }
   switch (id) {

@@ -424,10 +424,9 @@ void TestACheckedBoxFollowsItsHoverAndPressedStates() {
 }
 
 // Covers: toolkit-polish R12, toolkit-showcase R22, R23, Stock widgets: a
-// disabled choice has no
-// fill but keeps its border; a disabled checked box fills `disabled` with its
-// check in `panel`; a disabled selected radio option shows its dot and border
-// in `disabled`.
+// disabled choice has no fill but keeps its border; a disabled checked box
+// fills `disabled` with its check in `panel`; a disabled selected radio option
+// shows its dot and border in `disabled`.
 void TestDisabledChoicesDrawNoFillAndKeepTheirBorder() {
   const ResolvedNode off =
       Node(OneChoice(app::ChoiceShape::kBox, app::ChoiceState::kOff, false), 2);
