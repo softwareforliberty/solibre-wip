@@ -70,7 +70,8 @@ ToolkitCore::ToolkitCore(Platform &platform, AppEvents &app)
       timers_(platform.Time()),
       posts_(platform.Wakeup()),
       dispatch_(windows_, closing_, platform.Text(), stacks_),
-      requests_(changes_) {}
+      requests_(changes_),
+      layouts_(platform.Fonts()) {}
 
 void ToolkitCore::Register(WindowModel &model) {
   model.SetTextMemory(platform_->Text());
@@ -250,6 +251,21 @@ void ToolkitCore::OnQuitRequest() {
   }
 }
 
+bool ToolkitCore::TakeText(app::FromWorker &message) {
+  if (const auto *theme = std::get_if<app::TextTheme>(&message)) {
+    const auto mapped = platform_->Text().Map(theme->text);
+    if (mapped) {
+      layouts_.OnTheme(std::string(mapped->bytes), theme->fonts);
+    }
+    return true;
+  }
+  if (auto *font = std::get_if<app::TextFont>(&message)) {
+    layouts_.OnFont(std::move(font->font));
+    return true;
+  }
+  return false;
+}
+
 void ToolkitCore::Handle(const app::FromWorker &message) {
   if (const auto *hello = std::get_if<app::Hello>(&message)) {
     CheckHello(*hello);
@@ -262,6 +278,7 @@ void ToolkitCore::Handle(const app::FromWorker &message) {
   } else if (const auto *environment =
                  std::get_if<app::Environment>(&message)) {
     environment_seen_ = true;
+    layouts_.SetScale(environment->scale / kScaleSteps);
     app_->OnEnvironment(Environment{
         environment->scale / kScaleSteps,
         Size{environment->width, environment->height}, environment->desktop,
@@ -420,13 +437,13 @@ void ToolkitCore::DestroyClosed() {
   }
 }
 
-std::optional<int> ToolkitCore::Turn(const Received &received) {
+std::optional<int> ToolkitCore::Turn(Received &received) {
   if (received.ended) {
     Fail(received.failure);
   }
   const std::vector<bool> superseded = SupersededFlips(received.messages);
   for (std::size_t at = 0; at < received.messages.size(); ++at) {
-    if (!superseded[at]) {
+    if (!superseded[at] && !TakeText(received.messages[at])) {
       Handle(received.messages[at]);
     }
   }

@@ -903,21 +903,31 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # and solibre/toolkit/<file>.h, from its folder and its include/.
     CXX_INCLUDES_toolkit-core := -I$(DISPLAY_SRC_DIR) \
         -I$(TOOLKIT_SRC_DIR)/include $(MEMORY_INCLUDES) $(UNDO_INCLUDES)
-    CXX_INCLUDES_toolkit-sys  := $(CXX_INCLUDES_toolkit-core)
-    CXX_INCLUDES_toolkit-api  := $(CXX_INCLUDES_toolkit-core)
+    # The kinds that compile the toolkit's sys layer also compile the worker's
+    # text layer, which `sys/text_fonts` makes its layout's fonts with
+    # (file-tracking R44): FreeType, HarfBuzz, libunibreak and SheenBidi, the
+    # theme's parser and the drawing's theme. Read when a recipe runs, as the
+    # native prefixes are.
+    CXX_INCLUDES_toolkit-sys   = $(CXX_INCLUDES_toolkit-core) \
+        -I$(KDL_SRC_DIR) $(NATIVE_TEXT_INCLUDES) $(NATIVE_UNICODE_INCLUDES)
+    CXX_INCLUDES_toolkit-api   = $(CXX_INCLUDES_toolkit-sys)
     # The toolkit's tests link the undo library's native archive (app-framework
     # R6), as every kind that compiles the toolkit's sources does.
     CXX_LIBS_toolkit-core     = $(UNDO_NATIVE_LIBS)
     CXX_DEPS_toolkit-core     = $(UNDO_NATIVE_STAMP)
-    CXX_LIBS_toolkit-sys      = $(CXX_LIBS_toolkit-core)
-    CXX_DEPS_toolkit-sys      = $(CXX_DEPS_toolkit-core)
-    CXX_LIBS_toolkit-api      = $(CXX_LIBS_toolkit-core)
-    CXX_DEPS_toolkit-api      = $(CXX_DEPS_toolkit-core)
+    CXX_LIBS_toolkit-sys      = $(CXX_LIBS_toolkit-core) \
+        $(NATIVE_TEXT_LIBS) $(NATIVE_UNICODE_LIBS)
+    CXX_DEPS_toolkit-sys      = $(CXX_DEPS_toolkit-core) \
+        $(CXX_DEPS_display-text) $(CXX_DEPS_unicode)
+    CXX_LIBS_toolkit-api      = $(CXX_LIBS_toolkit-sys)
+    CXX_DEPS_toolkit-api      = $(CXX_DEPS_toolkit-sys)
     CXX_ALSO_toolkit-core     = $(wildcard $(DISPLAY_SRC_DIR)/shared/*.cc \
         $(DISPLAY_SRC_DIR)/scene/*.cc) $(PROTOGEN_DIR)/app.cc \
         $(DISPLAY_SRC_DIR)/drawing/geometry.cc
-    CXX_ALSO_toolkit-sys     = $(CXX_ALSO_toolkit-core)
-    CXX_ALSO_toolkit-api      = $(CXX_ALSO_toolkit-core)
+    CXX_ALSO_toolkit-sys      = $(sort $(CXX_ALSO_toolkit-core) $(CXX_ALSO_KDL) \
+        $(wildcard $(DISPLAY_SRC_DIR)/drawing/*.cc \
+        $(DISPLAY_SRC_DIR)/text/*.cc))
+    CXX_ALSO_toolkit-api      = $(CXX_ALSO_toolkit-sys)
     # The demo's tests also run the whole worker over the toolkit: the worker's
     # pure layer, its Unicode edge, the drawing and text layers over the native
     # libraries, and the worker's codec. The toolkit's folder comes before the
@@ -1054,13 +1064,14 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_LAYERS_system-settings :=
     CXX_TESTS_system-settings := $(SYSTEM_SETTINGS_SRC_DIR)/tests/app
     CXX_INCLUDES_system-settings = $(CXX_INCLUDES_toolkit-core) \
-        -I$(TOOLKIT_SRC_DIR)
-    CXX_LIBS_system-settings = $(CXX_LIBS_toolkit-core)
-    CXX_DEPS_system-settings = $(CXX_DEPS_toolkit-core)
+        -I$(TOOLKIT_SRC_DIR) -I$(KDL_SRC_DIR) $(NATIVE_TEXT_INCLUDES) \
+        $(NATIVE_UNICODE_INCLUDES)
+    CXX_LIBS_system-settings = $(CXX_LIBS_toolkit-sys)
+    CXX_DEPS_system-settings = $(CXX_DEPS_toolkit-sys)
     CXX_ALSO_system-settings = $(SYSTEM_SETTINGS_VIEW_SOURCES) \
         $(wildcard $(TOOLKIT_SRC_DIR)/core/*.cc \
         $(TOOLKIT_SRC_DIR)/api/*.cc $(TOOLKIT_SRC_DIR)/sys/*.cc) \
-        $(CXX_ALSO_toolkit-core)
+        $(CXX_ALSO_toolkit-sys)
     # Its window over the whole worker, as Text Editor's views are.
     CXX_LAYERS_system-settings-render :=
     CXX_TESTS_system-settings-render := $(SYSTEM_SETTINGS_SRC_DIR)/tests/render
@@ -4597,7 +4608,12 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     TOOLKIT_WORK      := $(OBJ)/toolkit
     TOOLKIT_ABI_MAJOR := 0
     TOOLKIT_LIB       := libsolibre-toolkit.so.$(TOOLKIT_ABI_MAJOR)
-    TOOLKIT_LINKS     := $(LIBCXX_BUNDLE) $(UNDO_BUNDLE)
+    # It links the text libraries the worker's text layer reads (file-tracking
+    # R44), as the worker does, for the layout the app places the caret by.
+    TOOLKIT_LINKS     := $(FREETYPE_BUNDLE) $(HARFBUZZ_BUNDLE) \
+        $(LIBUNIBREAK_BUNDLE) $(SHEENBIDI_BUNDLE) $(LIBCXX_BUNDLE) $(UNDO_BUNDLE)
+    TOOLKIT_LIBRARIES  = $(foreach b,$(filter-out $(LIBCXX_BUNDLE) $(UNDO_BUNDLE),$(TOOLKIT_LINKS)),\
+        $(BUNDLES)/$(b)/$(call list_file,$(firstword $($(b)_FILES))))
     TOOLKIT_FILE      := $(BUNDLES)/$(TOOLKIT_BUNDLE)/$(TOOLKIT_LIB)
     TOOLKIT_FILES     := $(TOOLKIT_LIB):0755 manifest.kdl:0644
     $(TOOLKIT_BUNDLE)_ABI_MAJOR := $(TOOLKIT_ABI_MAJOR)
@@ -4607,10 +4623,18 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     TOOLKIT_SHARED   := runtime_layout sealed transport
     TOOLKIT_SOURCES  := $(wildcard $(TOOLKIT_SRC_DIR)/core/*.cc \
         $(TOOLKIT_SRC_DIR)/api/*.cc $(TOOLKIT_SRC_DIR)/sys/*.cc)
+    # The worker's text layer and theme, and the parser of the theme's KDL,
+    # compiled again position independent for this library: the display's
+    # archive is not, and the library must not export them.
+    TOOLKIT_TEXT_OBJECTS := \
+        $(patsubst $(DISPLAY_SRC_DIR)/%.cc,$(TOOLKIT_WORK)/display/%.key,\
+        $(wildcard $(addprefix $(DISPLAY_SRC_DIR)/,drawing/*.cc text/*.cc))) \
+        $(patsubst $(KDL_SRC_DIR)/%.cc,$(TOOLKIT_WORK)/kdl/%.key,$(KDL_SOURCES))
     TOOLKIT_OBJECTS  := $(patsubst $(TOOLKIT_SRC_DIR)/%.cc,$(TOOLKIT_WORK)/%.key,$(TOOLKIT_SOURCES)) \
         $(addprefix $(TOOLKIT_WORK)/shared/,$(addsuffix .key,$(TOOLKIT_SHARED))) \
         $(patsubst $(SCENE_SRC_DIR)/%.cc,$(TOOLKIT_WORK)/scene/%.key,$(wildcard $(SCENE_SRC_DIR)/*.cc)) \
-        $(addprefix $(TOOLKIT_WORK)/protocol/,$(addsuffix .key,$(filter app,$(PROTOCOLS))))
+        $(addprefix $(TOOLKIT_WORK)/protocol/,$(addsuffix .key,$(filter app,$(PROTOCOLS)))) \
+        $(TOOLKIT_TEXT_OBJECTS)
     TOOLKIT_CXXFLAGS := -fPIC -fvisibility=hidden -I$(TOOLKIT_SRC_DIR) \
         -I$(TOOLKIT_SRC_DIR)/include $(MEMORY_INCLUDES) $(UNDO_INCLUDES) \
         -I$(DISPLAY_SRC_DIR) -I$(SERVICE_KIT_SRC_DIR) -I$(OBJ)/include \
@@ -4637,6 +4661,25 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     $(TOOLKIT_WORK)/protocol/%.key: $(PROTOGEN_DIR)/%.cc $(TOOLKIT_OBJECT_DEPS) | $(PATHS_H) $(PROTOGEN_HEADERS)
 	$(unit_compile) $(CXX_TARGET) $(TOOLKIT_CXXFLAGS) -c -o $(@:.key=.o) $<
 
+    # The text layer reads the text libraries' headers and the KDL parser's,
+    # so its objects wait for those libraries as the display's graphics do.
+    TOOLKIT_TEXT_CXXFLAGS = $(TOOLKIT_CXXFLAGS) -I$(KDL_SRC_DIR) \
+        $(addprefix -isystem ,$(FREETYPE_PREFIX)/include/freetype2 \
+        $(HARFBUZZ_PREFIX)/include/harfbuzz $(LIBUNIBREAK_PREFIX)/include \
+        $(SHEENBIDI_PREFIX)/include)
+    TOOLKIT_TEXT_FLAGS_FILE := $(OBJ)/toolkit-text-flags
+
+    $(TOOLKIT_TEXT_FLAGS_FILE): FORCE
+	mkdir -p $(dir $@)
+	$(file >$@.new,$(CXX_TARGET) $(TOOLKIT_TEXT_CXXFLAGS))
+	$(INSTALL_NEW)
+
+    $(TOOLKIT_WORK)/display/%.key: $(DISPLAY_SRC_DIR)/%.cc $(TOOLKIT_TEXT_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST) | $(GRAPHICS_ORDER) $(PATHS_H) $(PROTOGEN_HEADERS)
+	$(unit_compile) $(CXX_TARGET) $(TOOLKIT_TEXT_CXXFLAGS) -c -o $(@:.key=.o) $<
+
+    $(TOOLKIT_WORK)/kdl/%.key: $(KDL_SRC_DIR)/%.cc $(TOOLKIT_TEXT_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
+	$(unit_compile) $(CXX_TARGET) $(TOOLKIT_TEXT_CXXFLAGS) -c -o $(@:.key=.o) $<
+
     -include $(wildcard $(TOOLKIT_WORK)/*.d $(TOOLKIT_WORK)/*/*.d)
 
     $(DIGESTS)/toolkit: $(call stamped,toolkit)
@@ -4650,13 +4693,14 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
 
     $(call stamped,toolkit).key: $(TOOLKIT_OBJECTS) $(TOOLKIT_SRC_DIR)/toolkit.map \
         $(DIGESTS)/toolchain $(LIBCXX_DIGEST) $(DIGESTS)/undo \
-        $(call missing,$(TOOLKIT_PROGRAM))
+        $(GRAPHICS_ORDER) $(call missing,$(TOOLKIT_PROGRAM))
 	$(call program_link,$@,$(TOOLKIT_PROGRAM),$(call digest_text,\
 		$(TOOLKIT_SRC_DIR)/toolkit.map $(DIGESTS)/toolchain $(LIBCXX_DIGEST) \
 		$(DIGESTS)/undo)) \
 		$(CXX_TARGET_DRIVER) -shared -Wl,-soname,$(TOOLKIT_LIB) \
 		-Wl,--version-script=$(TOOLKIT_SRC_DIR)/toolkit.map $(TARGET_LDFLAGS) \
 		$(call runpath_flags,$(TOOLKIT_LINKS)) $(TOOLKIT_OBJECTS) $(UNDO_FILE) \
+		$(TOOLKIT_LIBRARIES) \
 		$(TOOLKIT_LINK_LIBS)
 
     $(call stamped,toolkit): $(TOOLKIT_KEY) $(call missing,$(TOOLKIT_FILE)) \

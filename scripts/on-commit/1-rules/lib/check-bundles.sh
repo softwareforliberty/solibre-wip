@@ -347,8 +347,11 @@ allowed_links() {
       printf '%s\n' org.llvm.libcxx org.solibre.toolkit org.solibre.undo \
         org.solibre.app-framework
       ;;
+    # The toolkit lays text out as the display does (file-tracking R44).
     org.solibre.toolkit)
-      printf '%s\n' org.llvm.libcxx org.solibre.undo
+      printf '%s\n' org.llvm.libcxx org.solibre.undo org.freetype \
+        io.github.harfbuzz io.github.adah1972.libunibreak \
+        io.github.tehreer.sheenbidi
       ;;
     org.solibre.undo | org.solibre.file-operations)
       printf '%s\n' org.llvm.libcxx

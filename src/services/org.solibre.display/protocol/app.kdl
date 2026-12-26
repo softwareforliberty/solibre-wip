@@ -39,6 +39,11 @@ interface "app" version=11 max-size=16384 {
     field "kind" "enum" of="cell-kind"
     field "bytes" "u32" max=256
   }
+  enum "text-pointer-kind" {
+    value "press" 0
+    value "drag" 1
+    value "release" 2
+  }
   enum "theme-variant" {
     value "light" 0
     value "dark" 1
@@ -321,6 +326,8 @@ interface "app" version=11 max-size=16384 {
     field "modifiers" "u8"
     // The focused control, or -1 (toolkit-showcase R4).
     field "focus" "i32" min=-1 max=2147483647 default=-1
+    // The event's time in milliseconds (file-tracking R40).
+    field "time" "u64" max=9223372036854775807 default=0
   }
   message "focus" id=14 from="worker" {
     field "window" "u32" min=1 max=2147483647
@@ -519,6 +526,8 @@ interface "app" version=11 max-size=16384 {
     field "node" "u32" min=0 max=2147483647
     field "seen" "u32"
     field "text" "memfd" max=9223372036854775807 optional=#true
+    // The app's serial of this text (file-tracking R40).
+    field "serial" "u32" default=0
   }
   // `text` is inline up to 8,192 bytes; a longer insertion goes in
   // `text-memfd`, sealed, and `text` is then empty.
@@ -534,11 +543,15 @@ interface "app" version=11 max-size=16384 {
   message "area-set" id=53 from="worker" {
     field "window" "u32" min=1 max=2147483647
     field "node" "u32" min=0 max=2147483647
+    // The newest serial applied (file-tracking R40).
+    field "serial" "u32" default=0
   }
   message "area-refused" id=54 from="worker" {
     field "window" "u32" min=1 max=2147483647
     field "node" "u32" min=0 max=2147483647
     field "reason" "enum" of="area-refusal"
+    // The serial of the text or change refused.
+    field "serial" "u32" default=0
   }
   message "open-document" id=55 from="app" {
     field "path" "string" min=1 max=4095
@@ -785,5 +798,68 @@ interface "app" version=11 max-size=16384 {
   }
   message "text-font" id=90 from="worker" {
     field "font" "fd"
+  }
+  // The Text protocol (file-tracking R39, R40, R45), beside the old
+  // messages. A press, drag or release on a field or area, placed as the
+  // byte where the pressed visual line's paragraph starts and the device
+  // pixels x and y within that paragraph from its top and the text's left
+  // edge; `serial` is an area's last applied text, 0 for a field.
+  message "text-pointer" id=91 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "kind" "enum" of="text-pointer-kind"
+    field "paragraph" "u64" max=9223372036854775807
+    field "x" "i32" min=-1000000000 max=1000000000
+    field "y" "i32" min=-1000000000 max=1000000000
+    field "serial" "u32"
+    field "count" "u8" min=0 max=255
+    // The modifier keys held: 1 Super, 2 Shift, 4 Alt, 8 Ctrl.
+    field "modifiers" "u8"
+    field "time" "u64" max=9223372036854775807
+  }
+  message "text-focus" id=92 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "focused" "bool"
+  }
+  // The shown size, and an area's top shown paragraph and the y within it.
+  message "text-viewport" id=93 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "width" "i32" min=0 max=65536
+    field "height" "i32" min=0 max=65536
+    field "top-paragraph" "u64" max=9223372036854775807
+    field "top-y" "i32" min=0 max=1000000000
+    field "serial" "u32"
+  }
+  // A field's whole text with its caret and selection anchor, as byte
+  // offsets of the text.
+  message "set-field-text" id=94 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "text" "string" max=1024
+    field "caret" "u64" max=9223372036854775807
+    field "anchor" "u64" max=9223372036854775807
+  }
+  // An area's change: the range `[start, end)` of the text the worker holds
+  // at `after` replaced by `text`, inline up to 8,192 bytes, else sealed in
+  // `text-memfd` with `text` empty; the result is the text of `serial`.
+  message "change-area-text" id=95 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "serial" "u32"
+    field "after" "u32"
+    field "start" "u64" max=9223372036854775807
+    field "end" "u64" max=9223372036854775807
+    field "text" "string" max=8192
+    field "text-memfd" "memfd" max=9223372036854775807 optional=#true
+    field "caret" "u64" max=9223372036854775807
+    field "anchor" "u64" max=9223372036854775807
+  }
+  message "set-caret" id=96 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "caret" "u64" max=9223372036854775807
+    field "anchor" "u64" max=9223372036854775807
   }
 }

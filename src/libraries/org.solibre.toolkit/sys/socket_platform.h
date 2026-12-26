@@ -21,6 +21,7 @@
 #include "memfd_text.h"
 #include "socket_transport.h"
 #include "steady_clock.h"
+#include "text_fonts.h"
 
 namespace solibre::toolkit::detail {
 
@@ -46,6 +47,7 @@ class SocketPlatform final : public Platform {
   [[nodiscard]] PixelSealer &Sealer() override { return sealer_; }
   [[nodiscard]] IconFiles &Icons() override { return icons_; }
   [[nodiscard]] TextMemory &Text() override { return text_; }
+  [[nodiscard]] TextFontsMaker &Fonts() override { return fonts_; }
 
   /// Polls the socket and the wake, with a timeout that never ends before
   /// `deadline`, then reads every whole message that came. The connection has
@@ -61,6 +63,7 @@ class SocketPlatform final : public Platform {
   EventFdWaker waker_;
   MemfdSealer sealer_;
   MemfdText text_;
+  SysTextFonts fonts_;
   FileIcons icons_;
 };
 

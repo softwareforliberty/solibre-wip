@@ -412,7 +412,11 @@ headers and the entry headers the Boundary rules allow.
   `undo_history.h` go (to the toolkit, or gone). New `drawn_text` (pure):
   a field's or area's copy to draw, its caret and selection, applying
   `set-field-text`, `set-area-text`, `change-area-text` (by `after`, as
-  the Approach says, refusing one it can't hold) and `set-caret`,
+  the Approach says, refusing one it can't hold) and `set-caret`; at
+  decoding, a field text over 1,024 bytes or not UTF-8, a caret or anchor
+  past the end or off a character boundary, and a range outside the text
+  held are protocol errors, the caret and anchor checked against the text
+  after the change;
   revealing the caret by the shared layout, and turning a press or drag
   into the pressed visual line's paragraph start and the x and y within
   that paragraph, with the press count (`press_counter`); while a drag is

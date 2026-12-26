@@ -608,12 +608,16 @@ R46; message and field names are the design's where not given:
   of text steps.
 - **To the app:** keys to a focused field or area come as `key`, which
   gains the event's time in milliseconds; presses, drags and releases on a
-  field or area come as one message naming its node, the point in its
-  text's own units (its scroll taken in), the press count, the modifiers
-  and the time; a field's or area's gain and loss of keyboard focus come
+  field or area come as one message naming its node, the point as the
+  pressed line's paragraph (the byte where it starts) and the x and y
+  within that paragraph, the press count, the modifiers and the time; a
+  field's or area's gain and loss of keyboard focus come
   in order with its keys (R40); each field's and area's shown width and
-  height, and an area's scroll place, come when they change, the newest
-  only. What the
+  height, and an area's scroll place as its top shown paragraph and the y
+  within it, come when they change, the newest
+  only. No position crosses as a y in the whole text, which each side
+  estimates for paragraphs it hasn't laid out (the spike found 34 percent
+  of such presses placed wrong). What the
   toolkit needs to lay text out as the worker draws it (R44), such as the
   theme, its fonts and the scale, the worker sends as the app joins and on
   each change.
@@ -789,3 +793,4 @@ None.
 | 2026-12-26 | Assumptions (the edition id) | The edition id is read by the service kit's `kit::EditionOf`, which the desktop's About also uses, not by the desktop's own function | entry 12: the move the design says |
 | 2026-12-26 | R47, R34, Interfaces | Each document's stack keeps at most 100 steps and 250 MiB of step memory by default, set by `Document`'s constructor, which an app's own constructor may change, dropping the oldest only as needed, the newest always kept; the byte limit counts all the port holds, redo steps and reservations included, and only undo steps drop | entry 14: spike-1 resource-leak-reviewer 2, performance-reviewer 4 (reload snapshots grew without bound); user, 2026-12-25 |
 | 2026-12-26 | Menu protocol, Text protocol | The protocol versions are app 11 and worker 10, the next after toolkit-polish's app 10 and worker 9, which merged first; gui.md's Protocol line says so | entry 18: the spec's own provision for toolkit-polish merging first |
+| 2026-12-26 | Text protocol | Presses place as a paragraph's start and the x and y within it, and an area's scroll as its top shown paragraph and the y within it; no position crosses as a y in the whole text | entry 19: the spike found 34 percent of whole-text positions placed wrong |

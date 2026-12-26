@@ -1024,6 +1024,26 @@ struct App {
         1,
         app::TextThemeOut{{fds->Next(), 40000}, app::ThemeVariant::kDark, 2}));
     all.push_back(Make(1, app::TextFontOut{fds->Next()}));
+    // The Text protocol beside the old messages (file-tracking R39, R45): a
+    // key's time, the pointer, focus and viewport of a field or area, and
+    // the app's whole field text, area changes and caret.
+    all.push_back(
+        Make(1, app::Key{2, 0x1000061, "a", true, false, 15, 9, 123456}));
+    all.push_back(Make(1, app::TextPointer{2, 8, app::TextPointerKind::kDrag,
+                                           4096, -12, 34, 7, 2, 4, 99}));
+    all.push_back(Make(1, app::TextFocus{2, 8, true}));
+    all.push_back(Make(1, app::TextViewport{2, 8, 640, 480, 4096, 20, 7}));
+    all.push_back(Make(0, app::SetFieldText{2, 8, "text", 2, 4}));
+    all.push_back(Make(
+        0, app::ChangeAreaTextOut{2, 8, 5, 4, 10, 20, "ab", {-1, 0}, 12, 12}));
+    all.push_back(
+        Make(0, app::ChangeAreaTextOut{
+                    2, 8, 6, 5, 0, 0, "", {fds->Next(), 100000000}, 0, 0}));
+    all.push_back(Make(0, app::SetCaret{2, 8, 3, 1}));
+    all.push_back(Make(0, app::SetAreaTextOut{2, 8, 5, {-1, 0}, 6}));
+    all.push_back(Make(1, app::AreaSet{2, 8, 6}));
+    all.push_back(
+        Make(1, app::AreaRefused{2, 8, app::AreaRefusal::kMemory, 6}));
     all.push_back(
         Make(0, app::SetBox{2, 0, SampleItem(), SampleContainer(),
                             app::Direction::kRow, app::Justify::kSpaceBetween,
@@ -1168,6 +1188,34 @@ void TestTextThemeLimits() {
   EXPECT(!Allowed<App>(theme));
   EXPECT(Allowed<App>(app::TextFontOut{fds.Next()}));
   EXPECT(!Allowed<App>(app::TextFontOut{-1}));
+}
+
+void TestTextProtocolLimits() {
+  Descriptors fds;
+  const std::int64_t most = 9223372036854775807LL;
+  EXPECT(Allowed<App>(app::TextPointer{1, 0, app::TextPointerKind::kPress, 0,
+                                       -1000000000, 1000000000, 0, 255, 15,
+                                       most}));
+  EXPECT(!Allowed<App>(app::TextPointer{0, 0, app::TextPointerKind::kPress, 0,
+                                        0, 0, 0, 1, 0, 0}));
+  EXPECT(!Allowed<App>(app::TextPointer{1, 0, app::TextPointerKind::kPress, 0,
+                                        1000000001, 0, 0, 1, 0, 0}));
+  EXPECT(Allowed<App>(app::TextFocus{1, 0, false}));
+  EXPECT(!Allowed<App>(app::TextFocus{0, 0, false}));
+  EXPECT(Allowed<App>(app::TextViewport{1, 0, 0, 65536, 0, 0, 0}));
+  EXPECT(!Allowed<App>(app::TextViewport{1, 0, 65537, 0, 0, 0, 0}));
+  EXPECT(!Allowed<App>(app::TextViewport{1, 0, 0, 0, 0, -1, 0}));
+  EXPECT(Allowed<App>(app::SetFieldText{1, 0, Text(1024), most, most}));
+  EXPECT(!Allowed<App>(app::SetFieldText{1, 0, Text(1025), 0, 0}));
+  EXPECT(!Allowed<App>(app::SetFieldText{0, 0, "", 0, 0}));
+  EXPECT(Allowed<App>(
+      app::ChangeAreaTextOut{1, 0, 0, 0, 0, most, Text(8192), {-1, 0}, 0, 0}));
+  EXPECT(!Allowed<App>(
+      app::ChangeAreaTextOut{1, 0, 0, 0, 0, 0, Text(8193), {-1, 0}, 0, 0}));
+  EXPECT(!Allowed<App>(
+      app::ChangeAreaTextOut{1, 0, 0, 0, 0, 0, "", {fds.Next(), 0}, 0, 0}));
+  EXPECT(Allowed<App>(app::SetCaret{1, 0, most, most}));
+  EXPECT(!Allowed<App>(app::SetCaret{0, 0, 0, 0}));
 }
 
 void TestTextAreaLimits() {
@@ -1921,6 +1969,7 @@ int main() {
   TestAppWindowLimits();
   TestAppEnvironmentLimits();
   TestTextThemeLimits();
+  TestTextProtocolLimits();
   TestTextAreaLimits();
   TestSwitchAndVariantLimits();
   TestGridLimits();

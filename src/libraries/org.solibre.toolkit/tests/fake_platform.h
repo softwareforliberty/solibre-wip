@@ -21,6 +21,7 @@
 
 #include "core/ports.h"
 #include "protocol/app.h"
+#include "silent_fonts.h"
 #include "solibre/toolkit/error.h"
 #include "support.h"
 
@@ -41,6 +42,7 @@ class FakePlatform final : public detail::Platform {
   [[nodiscard]] detail::PixelSealer &Sealer() override { return sealer_; }
   [[nodiscard]] detail::IconFiles &Icons() override { return icons; }
   [[nodiscard]] detail::TextMemory &Text() override { return text; }
+  [[nodiscard]] detail::TextFontsMaker &Fonts() override { return fonts_maker; }
 
   // The scripted waits in order; once they are used up the connection ends.
   [[nodiscard]] Received Wait(std::optional<TimePoint> deadline,
@@ -117,6 +119,7 @@ class FakePlatform final : public detail::Platform {
   std::vector<std::vector<int>> watched_lists;
   FakeIconFiles icons;
   FakeTextMemory text;
+  RecordingMaker fonts_maker;
 
  private:
   struct FakeTransport final : detail::Transport {

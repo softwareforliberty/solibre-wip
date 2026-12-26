@@ -296,6 +296,7 @@ class Loopback final : public detail::Platform,
   [[nodiscard]] detail::PixelSealer &Sealer() override { return sealer_; }
   [[nodiscard]] detail::IconFiles &Icons() override { return icons_; }
   [[nodiscard]] detail::TextMemory &Text() override { return text_; }
+  [[nodiscard]] detail::TextFontsMaker &Fonts() override { return fonts_; }
 
   [[nodiscard]] detail::Received Wait(
       std::optional<detail::TimePoint> /*deadline*/,
@@ -453,6 +454,7 @@ class Loopback final : public detail::Platform,
   display::SceneTrees mirror_;
   KeepingSealer sealer_;
   FakeTextMemory text_;
+  RecordingMaker fonts_;
   FakeIconFiles icons_;
   std::deque<std::function<void()>> steps_;
   std::function<bool()> idle_;

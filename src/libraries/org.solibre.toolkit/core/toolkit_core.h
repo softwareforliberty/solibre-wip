@@ -25,6 +25,7 @@
 #include "ports.h"
 #include "post_queue.h"
 #include "protocol/app.h"
+#include "text_layouts.h"
 #include "timers.h"
 #include "watches.h"
 #include "window_model.h"
@@ -101,7 +102,14 @@ class ToolkitCore {
   /// window as one transaction with one `commit`, none when nothing changed;
   /// then the app is told of each window closed. The status once the loop is
   /// to end.
-  [[nodiscard]] std::optional<int> Turn(const Received &received);
+  [[nodiscard]] std::optional<int> Turn(Received &received);
+  [[nodiscard]] std::optional<int> Turn(Received &&received) {
+    Received owned = std::move(received);
+    return Turn(owned);
+  }
+
+  /// The text layout the worker's theme and fonts make (R44).
+  [[nodiscard]] TextLayouts &Layouts() { return layouts_; }
 
   /// Sends what the app made since the session began, once, then waits, up
   /// to the next timer, and takes turns until a status: `Quit`'s code, 1 when
@@ -133,6 +141,9 @@ class ToolkitCore {
 
  private:
   void Handle(const display::protocol::app::FromWorker &message);
+  /// Takes the theme and fonts the worker sent for the text layout, which
+  /// hold descriptors to move out; whether `message` was one of them.
+  bool TakeText(display::protocol::app::FromWorker &message);
   void OnSession(const display::protocol::app::Session &session);
   /// Fails the connection when the display's version is not one the
   /// toolkit speaks.
@@ -181,6 +192,7 @@ class ToolkitCore {
   Dispatch dispatch_;
   DesktopEvents desktop_;
   DesktopPort requests_;
+  TextLayouts layouts_;
   PopUpAnswers pop_ups_;
   std::optional<int> status_;
   std::string failure_;

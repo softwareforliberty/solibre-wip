@@ -1,2 +1,2 @@
 // The manifest format is designed later.
-library visibility="private" linkers="org.solibre.display org.solibre.gui-check"
+library visibility="private" linkers="org.solibre.display org.solibre.gui-check org.solibre.toolkit"

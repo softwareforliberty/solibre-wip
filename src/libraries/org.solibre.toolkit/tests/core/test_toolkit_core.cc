@@ -8,6 +8,8 @@
 // ways `Run` ends.
 #include "core/toolkit_core.h"
 
+#include <unistd.h>
+
 #include <array>
 #include <chrono>
 #include <cstddef>
@@ -31,6 +33,7 @@
 #include "core/ports.h"
 #include "core/rows.h"
 #include "core/window_model.h"
+#include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "scene/limits.h"
 #include "scene/rules.h"
@@ -42,6 +45,7 @@ namespace {
 
 namespace app = solibre::display::protocol::app;
 namespace scene = solibre::display::scene;
+using solibre::kit::UniqueFd;
 using solibre::testing::Expect;
 using solibre::toolkit::AboutValues;
 using solibre::toolkit::Environment;
@@ -228,6 +232,29 @@ void TestAVariantReachesTheAppInOrderWithTheEnvironments() {
   Expect(loop.app.environments.at(0).theme);
 }
 
+// Covers: file-tracking R44: the layout is made from the worker's theme, its
+// fonts and the environment's scale.
+void TestTheWorkersThemeAndFontsMakeTheLayoutAtTheEnvironmentsScale() {
+  Loop loop;
+  const auto status = loop.core.Turn(
+      Messages(app::Hello{app::kMinVersion, app::kMaxVersion}, app::Session{0},
+               app::Environment{512, 1280, 720, false, ""},
+               app::TextTheme{loop.platform.text.Provide("the theme"),
+                              app::ThemeVariant::kDark, 2},
+               app::TextFont{UniqueFd(::dup(1))}));
+
+  Expect(!status.has_value());
+  Expect(loop.platform.fonts_maker.made == 0);
+  Expect(!loop.core.Layouts().Ready());
+  Expect(
+      !loop.core.Turn(Messages(app::TextFont{UniqueFd(::dup(1))})).has_value());
+  Expect(loop.platform.fonts_maker.made == 1);
+  Expect(loop.platform.fonts_maker.text == "the theme");
+  Expect(loop.platform.fonts_maker.font_count == 2);
+  Expect(loop.platform.fonts_maker.scale == 2.0);
+  Expect(loop.core.Layouts().Ready());
+}
+
 void TestAHelloNoVersionAgreesWithEndsTheLoop() {
   Loop loop;
   const auto status = loop.core.Turn(Messages(app::Hello{12, 12}));
@@ -383,7 +410,7 @@ void TestQuitEndsTheLoopWithItsCodeAndTheFirstCodeWins() {
 
 void TestAnEndedConnectionEndsTheLoopWithOne() {
   Loop loop;
-  const auto ended = EndedInOrder();
+  auto ended = EndedInOrder();
 
   Expect(loop.core.Turn(ended) == 1);
   Expect(loop.core.Failure().empty());
@@ -400,7 +427,7 @@ void TestAnOrderlyEndSendsNothingMoreAndLeavesNoFailure() {
   loop.core.Post([&] {
     Expect(box->Edit([](Properties &p) { p.gap = "4"; }).has_value());
   });
-  const auto ended = EndedInOrder();
+  auto ended = EndedInOrder();
 
   Expect(loop.core.Turn(ended) == 1);
   Expect(loop.core.Failure().empty());
@@ -1171,6 +1198,7 @@ int main() {
   TestWindowsAreCountedByKindAndTheirPixelsAreSummed();
   TestTheFirstSessionIsAnsweredWithHelloAndJoin();
   TestAVariantReachesTheAppInOrderWithTheEnvironments();
+  TestTheWorkersThemeAndFontsMakeTheLayoutAtTheEnvironmentsScale();
   TestAHelloNoVersionAgreesWithEndsTheLoop();
   TestAnOpenTheAppTakesIsNotKept();
   TestOpensTheAppDoesNotTakeAreKeptUpToEightInOrder();

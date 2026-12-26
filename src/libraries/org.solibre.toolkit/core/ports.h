@@ -18,6 +18,7 @@
 #include <solibre/toolkit/error.h>
 
 #include "protocol/app.h"
+#include "text_layouts.h"
 
 namespace solibre::toolkit::detail {
 
@@ -257,6 +258,8 @@ class Platform {
   [[nodiscard]] virtual IconFiles &Icons() = 0;
   /// The sealer and mapper of text areas' text.
   [[nodiscard]] virtual TextMemory &Text() = 0;
+  /// The maker of the text layout's fonts from the worker's theme.
+  [[nodiscard]] virtual TextFontsMaker &Fonts() = 0;
 
   /// Returns at a message, at a wake, at a ready one of the descriptors
   /// `watched`, or at `deadline`, never before it when it is what ends the

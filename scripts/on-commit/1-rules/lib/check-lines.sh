@@ -1281,6 +1281,8 @@ toolkit_allowed() {
   local core='"scene/[^"/]*"|"protocol/app\.h"'
   core+='|<solibre/toolkit/(error|modifiers|stock_icon|types)\.h>'
   core+='|<solibre/memory/memory\.h>'
+  # The text layout the shared layout files are made of (file-tracking R44).
+  core+='|"drawing/(glyphs|geometry)\.h"|"kit/unique_fd\.h"'
   # The Typing steps stand in the undo library's stack (app-framework R5).
   core+='|<solibre/undo/(undo_stack|stand_ins|error)\.h>'
   case "$1" in
@@ -1299,7 +1301,11 @@ toolkit_allowed() {
     */sys/*)
       printf 'include[[:space:]]+(%s|"core/[^"/]*"' "${core}"
       printf '|"shared/(transport|sealed|runtime_layout)\.h"'
-      printf '|"kit/unique_fd\.h"|<solibre/paths\.h>)'
+      printf '|"kit/unique_fd\.h"|<solibre/paths\.h>'
+      # FreeType and the Unicode libraries stay in the edge, behind the text
+      # layer's headers (file-tracking R44).
+      printf '|"text/(fonts|unicode|descriptor_fonts)\.h"|"drawing/theme\.h"'
+      printf ')'
       ;;
     *) ;;
   esac
