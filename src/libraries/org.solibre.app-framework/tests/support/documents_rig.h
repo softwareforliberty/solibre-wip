@@ -144,6 +144,8 @@ struct DocumentLog {
   /// A limit on the steps each document's stack keeps, which its constructor
   /// sets as an app's may.
   std::optional<std::size_t> limit;
+  /// Why every `Read` of a document fails, when a test sets it.
+  std::optional<Refusal> read_error;
   std::vector<class FakeDocument *> alive;
   int created = 0;
   int destroyed = 0;
@@ -202,6 +204,9 @@ class FakeDocument final : public Document {
 
   [[nodiscard]] std::expected<void, Refusal> Read(FileBytes bytes) override {
     const std::string text(bytes.data.get(), bytes.size);
+    if (log_->read_error) {
+      return std::unexpected(*log_->read_error);
+    }
     if (text.starts_with("bad")) {
       return std::unexpected(Refusal::kUnreadable);
     }
@@ -271,6 +276,7 @@ class FakeDocument final : public Document {
         UndoStack().Register("Change", Step{log_, &UndoStack(), true});
   }
   void Refuse() { Refused(); }
+  void Accept() { Accepted(); }
   [[nodiscard]] Window *TheWindow() const { return window_; }
   void SetText(std::string text) { text_ = std::move(text); }
 

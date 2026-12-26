@@ -5,18 +5,14 @@
 // snapshot and the bytes read are the stack's memory, and what can't be had
 // leaves a reload with no step.
 #include <cstddef>
-#include <cstdint>
-#include <functional>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../support/documents_rig.h"
+#include "../support/reload_turns.h"
 #include "protocol/app.h"
-#include "solibre/app-framework/document.h"
-#include "solibre/file-operations/watcher.h"
 #include "solibre/undo/undo_stack.h"
 
 // The numbers are ids, buttons and sizes.
@@ -24,89 +20,24 @@
 namespace {
 
 namespace app = solibre::display::protocol::app;
-using solibre::appframework::DocumentOptions;
+using solibre::appframework::testing::ChangedThenPress;
 using solibre::appframework::testing::DocumentRig;
-using solibre::fileoperations::WatchReport;
+using solibre::appframework::testing::kChangedStart;
+using solibre::appframework::testing::kEdited;
+using solibre::appframework::testing::kKeepAsIs;
+using solibre::appframework::testing::kNotes;
+using solibre::appframework::testing::kRedo;
+using solibre::appframework::testing::kReload;
+using solibre::appframework::testing::kUndo;
+using solibre::appframework::testing::kWindow;
+using solibre::appframework::testing::OpenNotesThen;
+using solibre::appframework::testing::Reads;
+using solibre::appframework::testing::ReloadOptions;
+using solibre::appframework::testing::ReportChanged;
 using solibre::testing::Expect;
 
-using Turns = std::vector<DocumentRig::Turn>;
-
-const std::string kNotes = "/users/user/notes.txt";
-const std::string kEdited = " \xE2\x80\x94 Edited";
-const std::string kChangedStart =
-    "\xE2\x80\x9Cnotes.txt\xE2\x80\x9D was modified elsewhere and has "
-    "diverged from this version. Reload it?";
-// The Untitled document the start makes is the first; the notes are the
-// second, in the window of that number, and an alert is the third window.
-constexpr std::uint32_t kDocument = 2;
-constexpr std::uint32_t kWindow = 2;
-constexpr std::uint32_t kAlertWindow = 3;
-// The Edit menu's Undo and Redo.
-constexpr std::uint32_t kUndo = 6;
-constexpr std::uint32_t kRedo = 7;
-// The buttons of the Changed alert: Keep As-Is, then Reload.
-constexpr std::uint32_t kKeepAsIs = 4;
-constexpr std::uint32_t kReload = 6;
-
-DocumentOptions Options() {
-  DocumentOptions options;
-  options.edit_menu = true;
-  return options;
-}
-
-app::Region ClickOn(std::uint32_t window, std::uint32_t node) {
-  return app::Region{window, node, app::RegionKind::kClicked, 1};
-}
-
-// Reports, as the watcher would, that the document's file changed.
-void ReportChanged(DocumentRig &rig) {
-  rig.watcher.Report(
-      {.key = kDocument, .kind = WatchReport::Kind::kChanged, .path = ""});
-}
-
-// Starts the rig, opens the notes (holding `hello`) in a first turn, then runs
-// `turns`, and expects a clean end.
-void OpenNotesThen(DocumentRig &rig, Turns turns) {
-  rig.files.contents[kNotes] = "hello";
-  rig.files.existing.insert(kNotes);
-  Expect(rig.controller.Start().has_value());
-  turns.insert(turns.begin(), DocumentRig::Turn{nullptr, {app::Open{kNotes}}});
-  Expect(rig.Turns(std::move(turns)) == 1);
-}
-
-// The turns of a change `before` makes, the alert it shows, and the press of
-// `button` (with `at_press` done as it comes), then `after`.
-Turns ChangedThenPress(std::function<void()> before, std::uint32_t button,
-                       Turns after = {},
-                       std::function<void()> at_press = nullptr) {
-  Turns turns = {{std::move(before), {}},
-                 {nullptr, {}},
-                 {nullptr, {}},
-                 {std::move(at_press), {ClickOn(kAlertWindow, button)}},
-                 {nullptr, {}},
-                 // The alert's window ends, and the document's has the focus
-                 // again.
-                 {nullptr, {app::Focus{kWindow, true}}},
-                 {nullptr, {}}};
-  for (auto &turn : after) {
-    turns.push_back(std::move(turn));
-  }
-  return turns;
-}
-
-// What the fake document read, in order.
-std::vector<std::string> Reads(DocumentRig &rig) {
-  std::vector<std::string> only;
-  for (const auto &event : rig.log.events) {
-    if (event.starts_with("read ")) {
-      only.push_back(event);
-    }
-  }
-  return only;
-}
-
 void TestAChangedFileShowsTheAlertAndReloadIsOneUndoStep() {
-  DocumentRig rig(Options());
+  DocumentRig rig(ReloadOptions());
 
   OpenNotesThen(rig, ChangedThenPress(
                          [&] {
@@ -125,7 +56,7 @@ void TestAChangedFileShowsTheAlertAndReloadIsOneUndoStep() {
 }
 
 void TestUndoReloadGivesBackTheContentAndRedoTheNewBytes() {
-  DocumentRig rig(Options());
+  DocumentRig rig(ReloadOptions());
 
   OpenNotesThen(rig, ChangedThenPress(
                          [&] {
@@ -149,7 +80,7 @@ void TestUndoReloadGivesBackTheContentAndRedoTheNewBytes() {
 // R34, R47: the snapshot and the bytes read are held in the stack's memory,
 // which counts them.
 void TestAReloadsSnapshotAndReadBytesAreCountedByTheStack() {
-  DocumentRig rig(Options());
+  DocumentRig rig(ReloadOptions());
   std::size_t before = 0;
 
   OpenNotesThen(rig, ChangedThenPress(
@@ -166,7 +97,7 @@ void TestAReloadsSnapshotAndReadBytesAreCountedByTheStack() {
 }
 
 void TestKeepAsIsLeavesTheContentAndMakesTheDocumentEdited() {
-  DocumentRig rig(Options());
+  DocumentRig rig(ReloadOptions());
 
   OpenNotesThen(rig, ChangedThenPress([&] { ReportChanged(rig); }, kKeepAsIs));
 
@@ -177,7 +108,7 @@ void TestKeepAsIsLeavesTheContentAndMakesTheDocumentEdited() {
 // R15: a read that fails shows the alert an open's failure shows, and the
 // document keeps its content, edited, with no step.
 void TestAFailedReadShowsTheOpenAlertAndKeepsTheContent() {
-  DocumentRig rig(Options());
+  DocumentRig rig(ReloadOptions());
 
   OpenNotesThen(rig, ChangedThenPress(
                          [&] {
@@ -195,7 +126,7 @@ void TestAFailedReadShowsTheOpenAlertAndKeepsTheContent() {
 
 // R15: a `Read` that fails shows the alert an open's refusal shows.
 void TestADocumentThatRefusesTheNewBytesShowsTheOpenAlert() {
-  DocumentRig rig(Options());
+  DocumentRig rig(ReloadOptions());
 
   OpenNotesThen(rig, ChangedThenPress(
                          [&] {
@@ -215,7 +146,7 @@ void TestADocumentThatRefusesTheNewBytesShowsTheOpenAlert() {
 // R34: with no memory for the snapshot as the alert shows, it says the reload
 // can't be undone.
 void TestTheAlertSaysTheReloadCantBeUndoneWhenTheSnapshotCantBeHeld() {
-  DocumentRig rig(Options());
+  DocumentRig rig(ReloadOptions());
 
   OpenNotesThen(rig, ChangedThenPress(
                          [&] {
@@ -228,7 +159,7 @@ void TestTheAlertSaysTheReloadCantBeUndoneWhenTheSnapshotCantBeHeld() {
 }
 
 void TestTheAlertOfAnEditedDocumentSaysItDiscardsTheChanges() {
-  DocumentRig rig(Options());
+  DocumentRig rig(ReloadOptions());
 
   OpenNotesThen(rig, ChangedThenPress(
                          [&] {
@@ -244,7 +175,7 @@ void TestTheAlertOfAnEditedDocumentSaysItDiscardsTheChanges() {
 }
 
 void TestTheAlertOfAnEditedDocumentSaysItCanBeUndoneWithMemory() {
-  DocumentRig rig(Options());
+  DocumentRig rig(ReloadOptions());
 
   OpenNotesThen(rig, ChangedThenPress(
                          [&] {
@@ -259,7 +190,7 @@ void TestTheAlertOfAnEditedDocumentSaysItCanBeUndoneWithMemory() {
 // R34: no memory at the press: the reload goes ahead with no step, the stack
 // emptied, the document not edited.
 void TestAReloadWithNoMemoryForTheSnapshotHasNoStepAndEmptiesTheStack() {
-  DocumentRig rig(Options());
+  DocumentRig rig(ReloadOptions());
 
   // The alert had its room; the press finds none.
   OpenNotesThen(rig, ChangedThenPress(
@@ -277,7 +208,7 @@ void TestAReloadWithNoMemoryForTheSnapshotHasNoStepAndEmptiesTheStack() {
 }
 
 void TestAReloadWhoseMemoryRunsOutHasNoStepAndEmptiesTheStack() {
-  DocumentRig rig(Options());
+  DocumentRig rig(ReloadOptions());
 
   OpenNotesThen(rig, ChangedThenPress(
                          [&] {
@@ -316,7 +247,7 @@ std::size_t StepsKept(solibre::undo::UndoStack &stack, std::size_t made) {
 }
 
 void TestADocumentKeepsAHundredStepsByDefault() {
-  DocumentRig rig(Options());
+  DocumentRig rig(ReloadOptions());
   Expect(rig.controller.Start().has_value());
   Expect(rig.harness.Run() == 1);
 
@@ -324,7 +255,7 @@ void TestADocumentKeepsAHundredStepsByDefault() {
 }
 
 void TestALimitTheDocumentsConstructorSetsSurvivesTheController() {
-  DocumentRig rig(Options());
+  DocumentRig rig(ReloadOptions());
   rig.log.limit = 7;
   Expect(rig.controller.Start().has_value());
   Expect(rig.harness.Run() == 1);

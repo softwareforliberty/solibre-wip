@@ -39,7 +39,14 @@ namespace detail {
 /// controller goes.
 struct DocumentLink {
   std::function<void()> refused;
+  /// The window holds what `Read` last gave.
+  std::function<void()> accepted;
+  /// An Undo or Redo of the document has returned.
+  std::function<void()> asked;
 };
+
+/// What one reload keeps (document_reload.cc).
+struct ReloadRecord;
 
 /// What gives a document its link.
 struct DocumentBinder {
@@ -83,6 +90,16 @@ struct DocumentController::Impl {
     std::unique_ptr<memory::FallibleText> reserved;
     /// How many reloads the document has had, which number its steps' keys.
     std::uint32_t reloads = 0;
+    /// What the window has been given and not yet held (R15, R33): nothing,
+    /// the content of a reload's `Read`, or of an Undo or Redo of one.
+    enum class Unheld : std::uint8_t { kNone, kReload, kReversal };
+    Unheld unheld = Unheld::kNone;
+    /// The reloads whose steps may still be on the stack, by the low half of
+    /// their keys; an expired one is gone from it.
+    std::map<std::uint64_t, std::weak_ptr<detail::ReloadRecord>> records;
+    /// The key of the record whose `Read` ran last, the reload's or a
+    /// reversal's.
+    std::optional<std::uint64_t> last_read;
     std::shared_ptr<detail::DocumentLink> link;
     toolkit::Window *window = nullptr;
     // Whether the controller is closing the window, which is not the window
@@ -177,6 +194,22 @@ struct DocumentController::Impl {
   /// Keeps room for the snapshot of a reload of `doc`, as the Changed alert
   /// shows; whether the room could be had, which the alert says (R34).
   [[nodiscard]] bool ReserveSnapshot(detail::DocId doc);
+  /// Puts the step of a reload that `Read` took on the stack (R15, R34).
+  void PushReloadStep(detail::DocId doc, Entry &entry,
+                      const std::shared_ptr<detail::ReloadRecord> &record,
+                      bool held);
+  /// The window of `doc` holds what `Read` last gave (R33).
+  void WindowAccepted(detail::DocId doc);
+  /// The window of `doc` refused what `Read` gave after it returned (R15,
+  /// R33): the reload's own is taken back, a reversal's put back, and any
+  /// other is only No memory.
+  void WindowRefused(detail::DocId doc);
+  /// An Undo or Redo of `doc` has returned: the step of a reversal whose
+  /// `Read` failed at the call goes back where it was (R15).
+  void AskedDone(detail::DocId doc);
+  /// The latest reload of the document `entry` of `doc`, or null.
+  [[nodiscard]] static std::shared_ptr<detail::ReloadRecord> LatestReload(
+      const Entry &entry);
 
   toolkit::Application *application_;
   DocumentFiles *files_;

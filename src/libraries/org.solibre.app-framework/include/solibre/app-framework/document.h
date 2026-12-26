@@ -92,12 +92,21 @@ class SOLIBRE_APP_FRAMEWORK_EXPORT Document {
   virtual std::expected<void, undo::Error> Redo();
 
  protected:
-  /// Tells the controller the window's content is refused: No memory shows,
-  /// and the window closes.
+  /// Tells the controller the window refused the content `Read` gave, after
+  /// `Read` returned (R15, R33): No memory shows. Before the first
+  /// `Accepted()` the window closes, as an open's does. Between a reload's
+  /// `Read` and the next `Accepted()` the refusal is the reload's: the
+  /// framework takes its step and clean mark back, and the window stays with
+  /// the content it had. At any other time the window stays open, and the
+  /// document is edited. An app that never calls `Accepted()` keeps the first.
   void Refused();
+  /// Tells the controller the window holds what `Read` last gave (ADR 0038):
+  /// a later `Refused()` is then not the reload's.
+  void Accepted();
 
  private:
   friend struct detail::DocumentBinder;
+  void StackAsked();
   std::shared_ptr<detail::DocumentLink> link_;
   std::unique_ptr<undo::UndoStack> stack_;
 };

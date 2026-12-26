@@ -53,6 +53,8 @@ Document::Document(toolkit::Application &application,
   stack_->OnAsked([this](bool redo) {
     // An undo result is the undo library's, not the toolkit's: dropped as is.
     std::ignore = redo ? Redo() : Undo();
+    // An app's own `Undo` may not call this class's.
+    StackAsked();
   });
 }
 Document::~Document() = default;
@@ -63,13 +65,35 @@ bool Document::CanUndo() const { return stack_->CanUndo(); }
 
 bool Document::CanRedo() const { return stack_->CanRedo(); }
 
-std::expected<void, undo::Error> Document::Undo() { return stack_->Undo(); }
+std::expected<void, undo::Error> Document::Undo() {
+  const auto done = stack_->Undo();
+  StackAsked();
+  return done;
+}
 
-std::expected<void, undo::Error> Document::Redo() { return stack_->Redo(); }
+std::expected<void, undo::Error> Document::Redo() {
+  const auto done = stack_->Redo();
+  StackAsked();
+  return done;
+}
+
+// The step of a reload whose reversal could not read goes back (R15): not
+// inside the reversal, where the stack refuses it.
+void Document::StackAsked() {
+  if (link_ && link_->asked) {
+    link_->asked();
+  }
+}
 
 void Document::Refused() {
   if (link_ && link_->refused) {
     link_->refused();
+  }
+}
+
+void Document::Accepted() {
+  if (link_ && link_->accepted) {
+    link_->accepted();
   }
 }
 
@@ -234,9 +258,10 @@ void DocumentController::Impl::Bind(detail::DocId doc, Entry &entry) {
   }));
   // The document may be inside its own call: what it asks is done after.
   link->refused = Guarded([this, doc] {
-    application_->Post(
-        Guarded([this, doc] { Apply(state_.ContentRefused(doc)); }));
+    application_->Post(Guarded([this, doc] { WindowRefused(doc); }));
   });
+  link->accepted = Guarded([this, doc] { WindowAccepted(doc); });
+  link->asked = Guarded([this, doc] { AskedDone(doc); });
   entry.link = link;
   detail::DocumentBinder::Bind(*entry.document, std::move(link));
 }

@@ -13,7 +13,13 @@ fails leaves the content as it was; it pushes no undo step; and a refusal
 that comes after it returned, which only a scene worker without the
 memory for a text area's text gives
 ([0039](0039-text-editing-lives-in-the-app.md)), is told to the framework
-with the protected `Refused()`, as an open's is. The user chose this on
+with the protected `Refused()`, as an open's is. A new protected,
+non-virtual `Accepted()` tells the framework the window holds what was
+last set. Before the first `Accepted()`, a refusal closes the window, as
+an open's does; between a reload's `Read` and the next `Accepted()`, it
+is the reload's, which the framework takes back; at any other time it
+shows No memory and the window stays open. An app that never calls
+`Accepted()` keeps today's `Refused()`. The user chose this on
 2026-12-25 over keeping `Read` staging-only.
 
 An app built against the old contract, whose `Read` only stages, still
