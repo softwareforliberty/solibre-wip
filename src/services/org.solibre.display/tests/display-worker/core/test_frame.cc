@@ -23,6 +23,7 @@
 #include "../../drawing/fixtures.h"
 #include "core/area_layout.h"
 #include "core/area_lines.h"
+#include "core/focus.h"
 #include "core/layout.h"
 #include "core/motion.h"
 #include "core/scene_tree.h"
@@ -497,6 +498,37 @@ void TestAControlInADisabledContainerDrawsItsDisabledLook() {
   Expect(Node(frame, 2).fill == Light(ColourRole::kButtonFillDisabled));
 }
 
+// Covers: toolkit-polish R2: a button in a disabled box, hovered and pressed,
+// draws the plain disabled fill, as it does with no state held.
+void TestADisabledContainersControlDrawsNoHoverOrPressedLook() {
+  Scene scene;
+  scene.Box(1, 0, 0, 0, 100, 100, "", 255, false, false);
+  scene.Button(2, 1, 0, 0, 30, 20);
+  scene.States([](solibre::display::NodeId) {
+    return ControlStates{true, true, false, false};
+  });
+  Expect(Node(scene.Resolved(), 2).fill ==
+         Light(ColourRole::kButtonFillDisabled));
+}
+
+// Covers: toolkit-polish R2, spreadsheet R34: a grid in a disabled box takes
+// no first focus, so a field outside it does, and an enabled grid still does.
+void TestAGridInADisabledBoxTakesNoFirstFocus() {
+  Scene scene;
+  scene.Box(1, 0, 0, 0, 100, 100, "", 255, false, false);
+  scene.Field(3, 0, 100, 0, 80, 30);
+  scene.Add(2, 1, NodeKind::kGrid);
+  auto grid = Placed<app::SetGrid>(2, 0, 0, 80, 80);
+  grid.rows = 10;
+  grid.columns = 3;
+  grid.bar = 3;
+  Expect(scene.Trees().Apply(grid).has_value());
+  Expect(solibre::display::FirstField(scene.Resolved()) == 3);
+
+  scene.Box(1, 0, 0, 0, 100, 100, "", 255, false, true);
+  Expect(solibre::display::FirstField(scene.Resolved()) == 2);
+}
+
 // The colour of a text of `colour` in a box that is enabled or not.
 Colour TextColourIn(const std::string &colour, bool enabled) {
   Scene scene;
@@ -669,6 +701,25 @@ Colour BoxFill(bool enabled) {
 void TestABoxsFillDrawsUnchangedWhenDisabled() {
   Expect(BoxFill(false) == BoxFill(true));
   Expect(BoxFill(true) == Light(ColourRole::kFieldFill));
+}
+
+// The border of a box of `field.border`, 1 wide, enabled or not.
+Colour BoxBorder(bool enabled) {
+  Scene scene;
+  scene.Box(1, 0, 0, 0, 100, 100, "", 255, false, enabled);
+  scene.Box(2, 1, 0, 0, 50, 50);
+  auto box = Placed<app::SetBox>(2, 0, 0, 50, 50);
+  box.container.border = "field.border";
+  box.container.border_width = 1;
+  Expect(scene.Trees().Apply(box).has_value());
+  return Node(scene.Resolved(), 2).border;
+}
+
+// Covers: toolkit-polish R10: a container's border draws unchanged when it is
+// disabled through an ancestor.
+void TestAContainersBorderDrawsUnchangedWhenDisabled() {
+  Expect(BoxBorder(false) == BoxBorder(true));
+  Expect(BoxBorder(true) == Light(ColourRole::kFieldBorder));
 }
 
 // A separator's line and a progress bar's bar are boxes of a color: the
@@ -1759,6 +1810,18 @@ void TestADisabledTextAreaIsDisabledInItsFrame() {
   Expect(!Node(scene.Resolved(), 5).enabled);
 }
 
+// Covers: toolkit-polish R10: a disabled text area, which has a disabled fill,
+// dims its text too, and an enabled one does not.
+void TestADisabledTextAreasTextIsDimmed() {
+  Scene disabled;
+  AddArea(disabled, false);
+  Expect(Node(disabled.Resolved(), 5).colour ==
+         Light(ColourRole::kTextBodyDisabled));
+  Scene enabled;
+  AddArea(enabled);
+  Expect(Node(enabled.Resolved(), 5).colour == Light(ColourRole::kTextBody));
+}
+
 void TestAFocusedTextAreaHasTheFocusRing() {
   Scene scene;
   AddArea(scene);
@@ -1908,8 +1971,11 @@ int main() {
   TestANodeIsEnabledInTheWindowWhenItAndEveryNodeAboveItAre();
   TestAControlInADisabledContainerDrawsItsDisabledLook();
   TestADisabledTextDrawsInTheSharedDisabledColour();
+  TestADisabledContainersControlDrawsNoHoverOrPressedLook();
+  TestAGridInADisabledBoxTakesNoFirstFocus();
   TestASwitchsTextDimsWhenItIsDisabled();
   TestABoxsFillDrawsUnchangedWhenDisabled();
+  TestAContainersBorderDrawsUnchangedWhenDisabled();
   TestASeparatorAndAProgressBarDrawUnchangedWhenDisabled();
   TestAnImageDrawsUnchangedWhenDisabled();
   TestADisabledFieldDimsItsText();
@@ -1937,6 +2003,7 @@ int main() {
   TestAFieldsFrameNodeSaysWhetherItTakesTheFirstFocus();
   TestATextAreaIsABoxAlwaysClippedAndAControl();
   TestADisabledTextAreaIsDisabledInItsFrame();
+  TestADisabledTextAreasTextIsDimmed();
   TestAFocusedTextAreaHasTheFocusRing();
   TestTheShownLinesAreAskedForTheWidthAndHeightBetweenThePaddings();
   TestEachShownLineIsPlacedFromTheBoxLessItsPaddingAndMovedUpByTheOffset();

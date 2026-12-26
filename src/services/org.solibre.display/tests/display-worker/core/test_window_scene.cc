@@ -1598,16 +1598,36 @@ void TestARegionInADisabledBoxTakesNoPress() {
   Expect(rig.Scene().TakeEvents().empty());
 }
 
-// Covers: toolkit-polish R2: a list in a disabled box still scrolls by the
-// wheel, as one disabled itself does.
-void TestAListInADisabledBoxStillScrollsByTheWheel() {
-  Rig rig;
+// A scroll node 1 of 100 by 60 over a content box 2 of 100 by 300, in a
+// disabled box 4, drawn once.
+void ScrollInADisabledBox(Rig &rig) {
   AddBoxNode(rig, 4, 0, 0, 0, 100, 80);
   AddScrollNode(rig, 1, 4, 0, 0, 100, 60);
   AddBoxNode(rig, 2, 1, 0, 0, 100, 300);
   SetBoxEnabled(rig, 4, false);
   (void)rig.Frame();
+}
+
+// Covers: toolkit-polish R2: a list in a disabled box still scrolls by the
+// wheel, as one disabled itself does.
+void TestAListInADisabledBoxStillScrollsByTheWheel() {
+  Rig rig;
+  ScrollInADisabledBox(rig);
   WheelOverAt(rig, 50, 30);
+  Expect(Resolved(rig, 2).box.y < 0);
+}
+
+// Covers: toolkit-polish R2: a scroll bar in a disabled box still drags, as
+// one in a list disabled itself does.
+void TestAScrollBarInADisabledBoxStillDrags() {
+  using Kind = solibre::display::protocol::worker::PointerKind;
+  Rig rig;
+  ScrollInADisabledBox(rig);
+  Pointer(rig, Kind::kMotion, 94, 5);
+  (void)rig.Frame();
+  Pointer(rig, Kind::kPress, 94, 5);
+  Pointer(rig, Kind::kMotion, 94, 25);
+  (void)rig.Frame(kNow + kMs);
   Expect(Resolved(rig, 2).box.y < 0);
 }
 
@@ -2821,6 +2841,7 @@ int main() {
   TestARegionInADisabledBoxTakesNoPress();
   TestAListInADisabledBoxStillScrollsByTheWheel();
   TestATextAreaInADisabledBoxStillScrollsByTheWheel();
+  TestAScrollBarInADisabledBoxStillDrags();
   TestAButtonInADisabledBoxStillShowsItsTooltip();
   TestAControlWithItsRingOffStillTakesTheFocusByTab();
   TestAFieldWithItsRingOffStillTakesTheFocusByClick();

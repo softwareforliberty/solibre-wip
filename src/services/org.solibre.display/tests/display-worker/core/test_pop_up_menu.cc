@@ -252,7 +252,7 @@ void TestACheckableItemsNodeHoldsItsCheckedState() {
   auto made = PopUpMenu::Make(items);
   Expect(made.has_value());
   const ButtonNodes first = ButtonsOf(made->Build(1));
-  Expect(first.checkable.size() == 2);
+  Expect(first.checkable.size() == 2 && !first.plain.empty());
   Expect(made->CheckedState(first.checkable.at(0)) == std::optional(true));
   Expect(made->CheckedState(first.checkable.at(1)) == std::optional(false));
   Expect(!made->CheckedState(first.plain.at(0)).has_value());
@@ -262,6 +262,7 @@ void TestACheckableItemsNodeHoldsItsCheckedState() {
   auto swapped = PopUpMenu::Make(items);
   Expect(swapped.has_value());
   const ButtonNodes second = ButtonsOf(swapped->Build(1));
+  Expect(second.checkable.size() == 2);
   Expect(swapped->CheckedState(second.checkable.at(0)) == std::optional(false));
   Expect(swapped->CheckedState(second.checkable.at(1)) == std::optional(true));
 }

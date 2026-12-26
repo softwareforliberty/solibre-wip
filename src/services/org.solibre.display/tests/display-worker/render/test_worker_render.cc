@@ -445,7 +445,7 @@ void ControlsCase(Variant variant, const std::string &name) {
   Expect(MatchesReference(name, image));
 }
 
-// Covers: toolkit-polish R8, R9, Q1: the controls case in both variants.
+// Covers: toolkit-polish Q1: the controls case in both variants.
 void TestTheControlsCaseMatchesItsReferences() {
   ControlsCase(Variant::kLight, "controls");
   ControlsCase(Variant::kDark, "controls-dark");
@@ -505,8 +505,9 @@ void DrawSelectMenu(Drawing &drawing, Image &image, int x, int y) {
 }
 
 // The choices in each state: checkboxes (off, on, mixed, hovered, focused,
-// disabled off and on) and a radio group of four options (off, on, focused,
-// disabled), and a select closed with its menu open, `Blue` checked.
+// disabled off, on and mixed) and a radio group of four options (off, on,
+// focused, disabled on), and a select closed with its menu open, `Blue`
+// checked, beside a disabled select.
 void ChoicesCase(Variant variant, const std::string &name) {
   using app::ChoiceShape;
   using app::ChoiceState;
@@ -519,13 +520,15 @@ void ChoicesCase(Variant variant, const std::string &name) {
     const char *label;
     bool enabled;
   };
-  const std::array<Row, 7> boxes{{{ChoiceState::kOff, "Off", true},
-                                  {ChoiceState::kOn, "On", true},
-                                  {ChoiceState::kMixed, "Mixed", true},
-                                  {ChoiceState::kOn, "Hovered", true},
-                                  {ChoiceState::kOn, "Focused", true},
-                                  {ChoiceState::kOff, "Disabled off", false},
-                                  {ChoiceState::kOn, "Disabled on", false}}};
+  const std::array<Row, 8> boxes{
+      {{ChoiceState::kOff, "Off", true},
+       {ChoiceState::kOn, "On", true},
+       {ChoiceState::kMixed, "Mixed", true},
+       {ChoiceState::kOn, "Hovered", true},
+       {ChoiceState::kOn, "Focused", true},
+       {ChoiceState::kOff, "Disabled off", false},
+       {ChoiceState::kOn, "Disabled on", false},
+       {ChoiceState::kMixed, "Disabled mixed", false}}};
   for (std::uint32_t i = 0; i < boxes.size(); ++i) {
     const Row &row = boxes.at(i);
     AddChoice(trees, i + 1, 0, 16, 16 + (static_cast<int>(i) * 32),
@@ -536,13 +539,14 @@ void ChoicesCase(Variant variant, const std::string &name) {
   const std::array<Row, 4> radios{{{ChoiceState::kOff, "First", true},
                                    {ChoiceState::kOn, "Second", true},
                                    {ChoiceState::kOff, "Third", true},
-                                   {ChoiceState::kOff, "Disabled", false}}};
+                                   {ChoiceState::kOn, "Disabled on", false}}};
   for (std::uint32_t i = 0; i < radios.size(); ++i) {
     const Row &row = radios.at(i);
     AddChoice(trees, 21 + i, 20, 0, static_cast<int>(i) * 32,
               ChoiceShape::kRadio, row.state, row.label, row.enabled);
   }
   AddButton(trees, 30, 240, 164, "Blue", true);
+  AddButton(trees, 31, 336, 164, "Disabled", false);
   (void)trees.Commit();
   const auto &tree = trees.Committed(1)->tree;
   Drawing drawing(variant, 1);
@@ -691,6 +695,49 @@ void TestTheSwitchCaseMatchesItsReferencesAtScalesOneAndTwo() {
   const Image two = SwitchCase(2);
   Expect(two.width == 480 && two.height == 320);
   Expect(MatchesReference("switch-2", two));
+}
+
+// A row of a switch and its text at (8, y), 200 by 24, that is `enabled`: the
+// row is node `node`, its switch `node + 1` and its text `node + 2`.
+void AddSwitchRow(SceneTrees &trees, std::uint32_t node, int y,
+                  const std::string &label, bool enabled) {
+  Expect(trees.Apply(Added(node, app::NodeKind::kBox)).has_value());
+  auto row = Placed<app::SetBox>(node, 8, y, 200, 24);
+  row.item.enabled = enabled;
+  Expect(trees.Apply(row).has_value());
+  Expect(
+      trees.Apply(Added(node + 1, app::NodeKind::kSwitch, node)).has_value());
+  auto track = Placed<app::SetSwitch>(node + 1, 0, 0, 40, 24);
+  track.on = true;
+  Expect(trees.Apply(track).has_value());
+  Expect(trees.Apply(Added(node + 2, app::NodeKind::kText, node)).has_value());
+  auto text = Placed<app::SetText>(node + 2, 48, 4, 140, 16);
+  text.text = label;
+  text.font = "font.body";
+  text.colour = "text.body";
+  text.wrap = app::TextWrap::kNone;
+  Expect(trees.Apply(text).has_value());
+}
+
+// An enabled switch with its text and one disabled through its row.
+Image SwitchTextCase(Variant variant) {
+  SceneTrees trees(1);
+  Expect(
+      trees.Apply(app::CreateWindow{1, "switch text", 216, 80, 64, 64, false})
+          .has_value());
+  AddSwitchRow(trees, 1, 8, "Wi-Fi", true);
+  AddSwitchRow(trees, 11, 44, "Wi-Fi", false);
+  (void)trees.Commit();
+  Drawing drawing(variant, 1);
+  return drawing.Whole(trees.Committed(1)->tree);
+}
+
+// Covers: toolkit-polish R8, Q1: a switch's text draws in the shared disabled
+// color when the switch is disabled, and as before when it is not, in both
+// variants.
+void TestTheSwitchTextCaseMatchesItsReferences() {
+  Expect(MatchesReference("switch-text", SwitchTextCase(Variant::kLight)));
+  Expect(MatchesReference("switch-text-dark", SwitchTextCase(Variant::kDark)));
 }
 
 // A box of `width` by 24 at (x, y), enabled or not, holding a text of
@@ -1024,6 +1071,33 @@ void TestAFocusedGridWithItsRingOffLooksAsWithItOn() {
   const Image dark = GridCase(1, Variant::kDark, true, true);
   Expect(same(dark, GridCase(1, Variant::kDark, true, false)));
   Expect(MatchesReference("grid-focus-dark", dark));
+}
+
+// A focused grid of no rows and twelve columns, as a client can send one.
+Image EmptyGridCase(Variant variant) {
+  SceneTrees trees(1);
+  Expect(
+      trees.Apply(app::CreateWindow{1, "empty grid", 200, 100, 64, 64, false})
+          .has_value());
+  AddField(trees, 2, 8, 8, "", "Formula", true);
+  Expect(trees.Apply(Added(4, app::NodeKind::kGrid)).has_value());
+  auto grid = Placed<app::SetGrid>(4, 8, 40, 184, 52);
+  grid.rows = 0;
+  grid.columns = 12;
+  grid.item.enabled = true;
+  grid.bar = 2;
+  Expect(trees.Apply(grid).has_value());
+  (void)trees.Commit();
+  Drawing drawing(variant, 1);
+  const solibre::display::StatesOf states = StatesOfCase(0, 0, 4, 0);
+  return drawing.Whole(trees.Committed(1)->tree, {&states});
+}
+
+// Covers: toolkit-polish R23, Q1: a focused grid with no rows draws the focus
+// ring, in both variants.
+void TestAFocusedGridWithNoRowsMatchesItsReferences() {
+  Expect(MatchesReference("grid-empty", EmptyGridCase(Variant::kLight)));
+  Expect(MatchesReference("grid-empty-dark", EmptyGridCase(Variant::kDark)));
 }
 
 // A box of `fill` and a 2-wide `line` border at (x, y), 96 by 60, with the
@@ -1393,6 +1467,13 @@ void TestTheGridCaseMatchesItsReferencesAtScalesOneAndTwo() {
   Expect(MatchesReference("grid-2", GridCase(2)));
 }
 
+// Covers: toolkit-polish R22, Q1: a grid without focus draws its selected
+// cell's outline in the inactive role, in the light variant (`grid`, above) and
+// the dark one.
+void TestAnUnfocusedGridMatchesItsDarkReference() {
+  Expect(MatchesReference("grid-dark", GridCase(1, Variant::kDark)));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -1407,11 +1488,14 @@ int main() {
   TestTheSplitViewCaseMatchesItsReference();
   TestTheTooltipCasesMatchTheirReferences();
   TestTheSwitchCaseMatchesItsReferencesAtScalesOneAndTwo();
+  TestTheSwitchTextCaseMatchesItsReferences();
   TestTheDisabledLooksCaseMatchesItsReferences();
   TestTheLinkedLabelsCaseMatchesItsReferences();
   TestTheListCaseMatchesItsReference();
   TestTheScrollBarCaseMatchesItsReference();
   TestTheGridCaseMatchesItsReferencesAtScalesOneAndTwo();
+  TestAnUnfocusedGridMatchesItsDarkReference();
+  TestAFocusedGridWithNoRowsMatchesItsReferences();
   TestAFocusedGridWithItsRingOffLooksAsWithItOn();
   TestTheBoxShapesCaseMatchesItsReferences();
   TestTheRingOrderCaseMatchesItsReferences();

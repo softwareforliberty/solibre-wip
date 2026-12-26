@@ -374,6 +374,25 @@ void TestAnEditedDocumentWindowMatchesItsReference() {
   Expect(MatchesReference("document-window", rig.Worker().Frame(2)));
 }
 
+// Covers: toolkit-polish R36, Q1: Text Editor's bar, its position, line count,
+// selection and encoding texts over its edge line and fill, in the dark
+// variant.
+void TestAnEditedDocumentWindowMatchesItsDarkReference() {
+  namespace worker = solibre::display::protocol::worker;
+  TextRig rig;
+  OpenNotes(rig, "Hello\nsecond line\n", "Hello\nsecond line\n");
+  rig.Loop().Then([&rig] { TypeInto(rig, 2, "!"); });
+
+  rig.GoCleanly();
+  Expect(rig.Worker()
+             .Core()
+             .OnCore(worker::Variant{worker::ThemeVariant::kDark})
+             .has_value());
+  (void)rig.Worker().Settle();
+
+  Expect(MatchesReference("document-window-dark", rig.Worker().Frame(2)));
+}
+
 // Covers: text-editor R30, Reference cases (`alerts`): Save changes and Not
 // text, side by side.
 void TestTheAlertsMatchTheirReference() {
@@ -527,6 +546,7 @@ int main() {
   TestATextTheWorkerHadNoMemoryForShowsItsAlert();
   TestAStaleTextShowsNoAlert();
   TestAnEditedDocumentWindowMatchesItsReference();
+  TestAnEditedDocumentWindowMatchesItsDarkReference();
   TestTheAlertsMatchTheirReference();
   return check_status();
 }
