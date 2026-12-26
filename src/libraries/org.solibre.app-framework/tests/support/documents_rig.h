@@ -126,6 +126,9 @@ struct DocumentLog {
   std::vector<std::string> events;
   /// Whether a `Settle` is in its own call.
   bool in_settle = false;
+  /// What runs as a document is destroyed: where a test sees what the display
+  /// was sent by then.
+  std::function<void()> on_destroyed;
 };
 
 /// A step of a fake document: logs its direction and registers the opposite.
@@ -156,6 +159,9 @@ class FakeDocument final : public Document {
   ~FakeDocument() override {
     std::erase(log_->alive, this);
     ++log_->destroyed;
+    if (log_->on_destroyed) {
+      log_->on_destroyed();
+    }
   }
 
   [[nodiscard]] std::expected<void, Refusal> Read(FileBytes bytes) override {

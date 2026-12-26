@@ -32,6 +32,16 @@ struct DocumentBinder;
 /// One open document of an app: the app's subclass, which the
 /// `DocumentController` makes with the app's factory and owns, as it owns the
 /// document's window.
+///
+/// A document is destroyed in the turn its window closes, however it closes
+/// (its close button, the display, or the app), and before the window is, so
+/// nothing the document gave the window's widgets or menus outlives it. A
+/// document whose `Show` the display refuses is dropped in the turn of the
+/// refusal, before the alert about it is answered. When the app closes its own
+/// document's window, the document is destroyed before `Close` returns, so
+/// the app must not touch the document after it. A document whose `Read` or
+/// `Fill` the app refuses never existed as far as the controller is
+/// concerned.
 class SOLIBRE_APP_FRAMEWORK_EXPORT Document {
  public:
   /// A document of `application`, which outlives it, whose undo stack takes

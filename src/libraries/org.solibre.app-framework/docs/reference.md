@@ -9,7 +9,7 @@ from `make docs`.
 | --- | --- |
 | `Document` | An open document: `Show`, `Settle`, `Undo`, `Redo`, and `Refused` for a rejected edit. It owns an undo stack. |
 | `DocumentOptions` | The app's wording and menus: `alert_title`, `unreadable`, `too_big`, `untitled_name`, `extension`, `edit_menu`. |
-| `DocumentController` | The open documents of an app over its application: `Start()`, then the `File` menu, saving, closing and quitting. |
+| `DocumentController` | The open documents of an app over its application: `Start()`, then the `File` menu, saving, closing and quitting. A document is destroyed in the turn its window closes, before the window is, however it closes; one whose `Show` is refused is dropped in the same turn, and one the app closes is gone before `Close` returns. |
 | `ShowDocumentWindow` | Makes the window of a document; the window is closed when `build` fails. |
 
 ## `<solibre/app-framework/document_files.h>`

@@ -5,9 +5,11 @@
 // titling, saving, closing and quitting with the alerts they show, the commit
 // first that each waits on, and the `File` and `Edit` menus.
 #include <cerrno>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -720,10 +722,78 @@ void TestADestroyedControllerClosesTheWindowsOfItsDocuments() {
   Expect(rig.WindowTitles() == (std::vector<std::string>{"Untitled"}));
 }
 
+// Starts the rig's controller, and makes `windows_gone` the number of windows
+// the worker was told to destroy as its document is destroyed. `windows_gone`
+// must outlive the rig.
+void StartCountingWindowsGone(DocumentRig &rig,
+                              std::optional<std::size_t> &windows_gone) {
+  rig.log.on_destroyed = [&rig, &windows_gone] {
+    windows_gone = rig.harness.Platform().Count<app::DestroyWindow>();
+  };
+  Expect(rig.controller.Start().has_value());
+}
+
+// Covers: toolkit-polish R43 (its safety): a document is destroyed in the turn
+// its window closes by its close button, before the window is, so a handler it
+// gave a menu never reaches a gone bar.
+void TestADocumentIsDestroyedBeforeItsWindowWhenTheCloseButtonClosesIt() {
+  std::optional<std::size_t> windows_gone_by_then;
+  DocumentRig rig(Options());
+  StartCountingWindowsGone(rig, windows_gone_by_then);
+
+  Expect(rig.Turns({{nullptr, {app::Close{1}}},
+                    {nullptr, {}},
+                    {[&rig] { Expect(rig.log.destroyed == 1); }, {}}}) == 1);
+
+  Expect(windows_gone_by_then == 0);
+  Expect(rig.harness.Platform().Count<app::DestroyWindow>() == 1);
+}
+
+// Covers: toolkit-polish R43 (its safety): an app that closes its own
+// document's window has the document destroyed before `Close` returns, and
+// before the window is.
+void TestADocumentIsDestroyedBeforeCloseReturnsWhenTheAppClosesItsWindow() {
+  std::optional<std::size_t> windows_gone_by_then;
+  DocumentRig rig(Options());
+  StartCountingWindowsGone(rig, windows_gone_by_then);
+
+  Expect(rig.Turns({{nullptr, {}},
+                    {[&rig] {
+                       rig.log.alive.at(0)->TheWindow()->Close();
+                       Expect(rig.log.destroyed == 1);
+                     },
+                     {}},
+                    {nullptr, {}}}) == 1);
+
+  Expect(windows_gone_by_then == 0);
+}
+
+// Covers: toolkit-polish R43 (its safety): a document whose `Show` is refused
+// with No memory is destroyed in the turn of the refusal, while the alert about
+// it waits for its answer.
+void TestARefusedShowsDocumentIsDestroyedBeforeTheAlertIsAnswered() {
+  DocumentRig rig(Options());
+  rig.log.show_error = Error::kNoMemory;
+
+  Expect(rig.controller.Start().has_value());
+  Expect(rig.Turns({{nullptr, {}},
+                    {[&rig] {
+                       Expect(rig.log.destroyed == 1);
+                       Expect(rig.SaidText(
+                           Quoted("Untitled") +
+                           " can't be opened because there isn't enough "
+                           "memory."));
+                     },
+                     {}}}) == 1);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestADocumentIsDestroyedBeforeItsWindowWhenTheCloseButtonClosesIt();
+  TestADocumentIsDestroyedBeforeCloseReturnsWhenTheAppClosesItsWindow();
+  TestARefusedShowsDocumentIsDestroyedBeforeTheAlertIsAnswered();
   TestADocumentWindowHoldsWhatTheBuildMade();
   TestABuildThatFailsClosesTheWindowAndGivesItsError();
   TestARefusedWindowGivesTheErrorAndNeverBuilds();
