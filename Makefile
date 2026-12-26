@@ -1330,6 +1330,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(TEXT_EDITOR_SRC_DIR)/text_document.cc
     TEST_SUBJECT_text-editor-render/test_run_text_editor := \
         $(TEXT_EDITOR_SRC_DIR)/run_text_editor.cc
+    TEST_SUBJECT_text-editor-render/test_view_menu := \
+        $(TEXT_EDITOR_SRC_DIR)/view_menu.cc
     TEST_SUBJECT_system-settings/test_settings_window := \
         $(SYSTEM_SETTINGS_SRC_DIR)/settings_window.cc
     TEST_SUBJECT_system-settings/test_run_system_settings := \
