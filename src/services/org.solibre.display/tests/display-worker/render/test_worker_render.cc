@@ -395,7 +395,7 @@ void AddField(SceneTrees &trees, std::uint32_t node, int x, int y,
 // The controls in each state: five buttons (normal, hovered, pressed,
 // disabled, focused) and five fields (empty, focused with its caret, with a
 // selection, scrolled sideways, disabled).
-void TestTheControlsCaseMatchesItsReference() {
+void ControlsCase(Variant variant, const std::string &name) {
   using solibre::display::FieldEditor;
   using solibre::display::FieldShown;
   using solibre::display::FieldView;
@@ -419,7 +419,7 @@ void TestTheControlsCaseMatchesItsReference() {
   AddField(trees, 15, 16, 256, "Disabled", "", false);
   (void)trees.Commit();
   const auto &tree = trees.Committed(1)->tree;
-  Drawing drawing(Variant::kLight, 1);
+  Drawing drawing(variant, 1);
   const solibre::display::StatesOf states = StatesOfCase(2, 3, 5, 12);
   const solibre::display::FieldsOf fields =
       [&](NodeId node, const TextLayout &layout,
@@ -442,7 +442,13 @@ void TestTheControlsCaseMatchesItsReference() {
   };
   const Image image = drawing.Whole(tree, {&states, &fields});
   Expect(image.width == 480 && image.height == 320);
-  Expect(MatchesReference("controls", image));
+  Expect(MatchesReference(name, image));
+}
+
+// Covers: toolkit-polish R8, R9, Q1: the controls case in both variants.
+void TestTheControlsCaseMatchesItsReferences() {
+  ControlsCase(Variant::kLight, "controls");
+  ControlsCase(Variant::kDark, "controls-dark");
 }
 
 // A checkbox or a radio option at (x, y) under `parent`, 150 by 24, with its
@@ -501,7 +507,7 @@ void DrawSelectMenu(Drawing &drawing, Image &image, int x, int y) {
 // The choices in each state: checkboxes (off, on, mixed, hovered, focused,
 // disabled off and on) and a radio group of four options (off, on, focused,
 // disabled), and a select closed with its menu open, `Blue` checked.
-void TestTheChoicesCaseMatchesItsReference() {
+void ChoicesCase(Variant variant, const std::string &name) {
   using app::ChoiceShape;
   using app::ChoiceState;
   SceneTrees trees(1);
@@ -539,12 +545,18 @@ void TestTheChoicesCaseMatchesItsReference() {
   AddButton(trees, 30, 240, 164, "Blue", true);
   (void)trees.Commit();
   const auto &tree = trees.Committed(1)->tree;
-  Drawing drawing(Variant::kLight, 1);
+  Drawing drawing(variant, 1);
   const solibre::display::StatesOf states = StatesOfCase(4, 0, 5, 22);
   Image image = drawing.Whole(tree, {&states});
   DrawSelectMenu(drawing, image, 240, 200);
   Expect(image.width == 480 && image.height == 320);
-  Expect(MatchesReference("controls-2", image));
+  Expect(MatchesReference(name, image));
+}
+
+// Covers: toolkit-polish R9, R12, R13, Q1: the choices case in both variants.
+void TestTheChoicesCaseMatchesItsReferences() {
+  ChoicesCase(Variant::kLight, "controls-2");
+  ChoicesCase(Variant::kDark, "controls-2-dark");
 }
 
 // A split view (toolkit-showcase R9): a 200 wide pane, its divider hovered, and
@@ -1390,8 +1402,8 @@ int main() {
   TestTheClientsWindowMatchesItsReferenceAtScaleOneAndAHalf();
   TestTheTokensCaseMatchesItsReference();
   TestTheAlphaSurfaceCaseMatchesItsReference();
-  TestTheControlsCaseMatchesItsReference();
-  TestTheChoicesCaseMatchesItsReference();
+  TestTheControlsCaseMatchesItsReferences();
+  TestTheChoicesCaseMatchesItsReferences();
   TestTheSplitViewCaseMatchesItsReference();
   TestTheTooltipCasesMatchTheirReferences();
   TestTheSwitchCaseMatchesItsReferencesAtScalesOneAndTwo();

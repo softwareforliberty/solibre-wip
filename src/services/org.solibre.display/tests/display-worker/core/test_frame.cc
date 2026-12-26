@@ -11,10 +11,12 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "../../../../../../tests/support/check.h"
 #include "../../../../../../tests/support/cxx/expect.h"
@@ -667,6 +669,75 @@ Colour BoxFill(bool enabled) {
 void TestABoxsFillDrawsUnchangedWhenDisabled() {
   Expect(BoxFill(false) == BoxFill(true));
   Expect(BoxFill(true) == Light(ColourRole::kFieldFill));
+}
+
+// A separator's line and a progress bar's bar are boxes of a color: the
+// separator's `separator` and the bar's `accent`.
+Colour LineFill(const std::string &fill, bool enabled) {
+  Scene scene;
+  scene.Box(1, 0, 0, 0, 100, 100, "", 255, false, enabled);
+  scene.Box(2, 1, 0, 0, 50, 1, fill);
+  return Node(scene.Resolved(), 2).fill;
+}
+
+// Covers: toolkit-polish R10: a separator's line and a progress bar's bar draw
+// unchanged when disabled through an ancestor.
+void TestASeparatorAndAProgressBarDrawUnchangedWhenDisabled() {
+  Expect(LineFill("separator", false) == LineFill("separator", true));
+  Expect(LineFill("separator", true) == Light(ColourRole::kSeparator));
+  Expect(LineFill("accent", false) == LineFill("accent", true));
+}
+
+// The image node 2, in a box that is `enabled`, as the frame resolves it.
+ResolvedNode ImageIn(bool enabled) {
+  Scene scene;
+  scene.Box(1, 0, 0, 0, 100, 100, "", 255, false, enabled);
+  scene.Add(2, 1, NodeKind::kSurface);
+  auto surface = Placed<app::SetSurface>(2, 0, 0, 4, 4);
+  surface.pixels.bytes = 16;
+  surface.pixel_width = 2;
+  surface.pixel_height = 2;
+  surface.stride = 8;
+  Expect(scene.Trees()
+             .Apply(std::move(surface),
+                    std::make_shared<const std::vector<std::uint32_t>>(4, 7))
+             .has_value());
+  return Node(scene.Resolved(), 2);
+}
+
+// Covers: toolkit-polish R10: an image draws unchanged when disabled through
+// an ancestor: its pixels and its opacity are those of an enabled one.
+void TestAnImageDrawsUnchangedWhenDisabled() {
+  const ResolvedNode off = ImageIn(false);
+  const ResolvedNode on = ImageIn(true);
+  Expect(off.pixels != nullptr && on.pixels != nullptr);
+  Expect(*off.pixels == *on.pixels);
+  Expect(off.opacity == on.opacity);
+  Expect(off.fill == on.fill);
+}
+
+// A field of "abcd" that is `own` enabled, in a box that is `outer` enabled:
+// its text's color.
+Colour FieldTextColour(bool own, bool outer) {
+  Scene scene;
+  scene.Box(1, 0, 0, 0, 200, 100, "", 255, false, outer);
+  scene.Add(2, 1, NodeKind::kField);
+  auto field = Placed<app::SetField>(2, 20, 10, 100, 30);
+  field.container.fill = "field.fill";
+  field.colour = "text.body";
+  field.text = "abcd";
+  field.max_length = 50;
+  field.item.enabled = own;
+  Expect(scene.Trees().Apply(field).has_value());
+  return Node(scene.Resolved(), 2).colour;
+}
+
+// Covers: toolkit-polish R10: a disabled field, which has a disabled fill,
+// dims its text too, whether it is disabled itself or through a box.
+void TestADisabledFieldDimsItsText() {
+  Expect(FieldTextColour(false, true) == Light(ColourRole::kTextBodyDisabled));
+  Expect(FieldTextColour(true, false) == Light(ColourRole::kTextBodyDisabled));
+  Expect(FieldTextColour(true, true) == Light(ColourRole::kTextBody));
 }
 
 // Covers: toolkit-polish R7: a text enabled in its window draws as before.
@@ -1839,6 +1910,9 @@ int main() {
   TestADisabledTextDrawsInTheSharedDisabledColour();
   TestASwitchsTextDimsWhenItIsDisabled();
   TestABoxsFillDrawsUnchangedWhenDisabled();
+  TestASeparatorAndAProgressBarDrawUnchangedWhenDisabled();
+  TestAnImageDrawsUnchangedWhenDisabled();
+  TestADisabledFieldDimsItsText();
   TestALinkedTextNamesItsControlWhileBothAreEnabled();
   TestALinkedTextIsDisabledWithItsControl();
   TestALinkedTextInADisabledBoxIsDisabled();

@@ -7,6 +7,7 @@
 // what the spec says, and the bar, the menus, the dock and the About
 // windows, drawn as the worker draws them, match their references.
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cstddef>
 #include <cstdint>
@@ -686,12 +687,16 @@ void Place(Image &canvas, const Image &window, int x, int y) {
 }
 
 // Presses the bar's `File` title in the next turn, and in the one after
-// draws its menu into `canvas` at `y`.
-void PlaceFileMenu(Rig &rig, Image &canvas, int y) {
+// draws its menu into `canvas` at `y`, in `variant`, with the item titled
+// `hovered`, when it names one, hovered.
+void PlaceFileMenu(Rig &rig, Image &canvas, int y,
+                   Variant variant = Variant::kLight,
+                   const std::string &hovered = "") {
   rig.Loop().Then([&rig] { ClickTitle(rig, "File"); });
-  rig.Loop().Then([&rig, &canvas, y] {
+  rig.Loop().Then([&rig, &canvas, y, variant, hovered] {
     const Announced menu = Need(rig.Output(), "menu");
-    Place(canvas, rig.Drawn(menu, Variant::kLight), 0, y);
+    const NodeId item = hovered.empty() ? 0 : AboveText(rig, menu, hovered, 2);
+    Place(canvas, rig.Drawn(menu, variant, item), 0, y);
   });
 }
 
@@ -749,19 +754,30 @@ void TestTheMenusCaseMatchesItsReference() {
   Expect(MatchesReference("menus", canvas));
 }
 
-// Covers: toolkit-polish R46, R48, Reference cases: a menu bar menu with the
-// check gutter, a checked item, an unchecked one and one that cannot be
-// checked.
-void TestTheCheckGutterCaseMatchesItsReference() {
-  Rig rig;
-  Image canvas = Canvas(320, 120);
-  rig.Loop().Then([&rig] {
-    TellApps(rig.Worker());
-    TellFocus(rig.Worker(), 0, false, CheckableMenu());
-  });
-  PlaceFileMenu(rig, canvas, 0);
-  Expect(rig.Run() == 1);
-  Expect(MatchesReference("menu-check-gutter", canvas));
+// Covers: toolkit-polish R46, R48, R49, Q1, Reference cases: a menu bar menu
+// with the check gutter, in both variants: a checked item, an unchecked one,
+// a checked one hovered, a checked one disabled and one that cannot be
+// checked. The mark is in each state's title color.
+void TestTheCheckGutterCaseMatchesItsReferences() {
+  const std::array<std::pair<Variant, const char *>, 2> cases{
+      {{Variant::kLight, "menu-check-gutter"},
+       {Variant::kDark, "menu-check-gutter-dark"}}};
+  for (const auto &[variant, name] : cases) {
+    Rig rig;
+    Image canvas = Canvas(320, 160);
+    rig.Loop().Then([&rig] {
+      TellApps(rig.Worker());
+      TellFocus(rig.Worker(), 0, false,
+                {{1, "Show Bars", true, "", true, true},
+                 {2, "Show Tabs", true, "", true, false},
+                 {3, "Hovered Mark", true, "", true, true},
+                 {4, "Disabled Mark", false, "", true, true},
+                 {5, "Zoom In", true, "", false, false}});
+    });
+    PlaceFileMenu(rig, canvas, 0, variant, "Hovered Mark");
+    Expect(rig.Run() == 1);
+    Expect(MatchesReference(name, canvas));
+  }
 }
 
 // Covers: desktop R36, R37, R69, Reference cases: two tiles, one running and
@@ -987,7 +1003,7 @@ int main() {
   TestAMenuWithAVeryLongTitleIsCutAt480Units();
   TestTheMenuBarCaseMatchesItsReference();
   TestTheMenusCaseMatchesItsReference();
-  TestTheCheckGutterCaseMatchesItsReference();
+  TestTheCheckGutterCaseMatchesItsReferences();
   TestTheDockCaseMatchesItsReferenceAtBothScales();
   TestTheAboutCaseMatchesItsReference();
   TestTheDesktopAtScaleTwoMatchesItsReferenceAndWritesItsBoxes();
