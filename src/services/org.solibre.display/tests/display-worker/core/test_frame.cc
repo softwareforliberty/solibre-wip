@@ -505,7 +505,7 @@ void TestADisabledContainersControlDrawsNoHoverOrPressedLook() {
   scene.Box(1, 0, 0, 0, 100, 100, "", 255, false, false);
   scene.Button(2, 1, 0, 0, 30, 20);
   scene.States([](solibre::display::NodeId) {
-    return ControlStates{true, true, false, false};
+    return ControlStates{false, true, true, false};
   });
   Expect(Node(scene.Resolved(), 2).fill ==
          Light(ColourRole::kButtonFillDisabled));

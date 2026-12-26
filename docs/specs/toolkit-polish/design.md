@@ -294,7 +294,8 @@ windows (spec Constraints).
     `true` by default. `container.h`: `SetCorners(Corners)`,
     `SetBorderEdges(Edges)`, `std::expected<void, Error>`, beside
     `SetRadius` and `SetBorder` (R53).
-  - `status_bar.h`: `StatusBarSize {kSmall, kLarge}`; `StatusBarStyle`
+  - `status_bar.h`: `StatusBarStyle` (`StatusBarSize {kSmall, kLarge}` is in
+    `types.h`)
     (`Short()`, `FullWidth(StatusBarSize = kSmall)`, `IsFullWidth()`,
     `Size()`); `StatusBar(Application &, StatusBarStyle = FullWidth())`;
     `Style()`, the style it was made with;
@@ -662,3 +663,4 @@ code it covers; the earlier rules stand, `node-kinds` among them.
 | 2026-12-24 | Approach, Toolkit (`status_bar.h`), Testing | `StatusBar`'s default style is `FullWidth()`, small; `Short()` is the opt-in; a `toolkit-api` case pins the default | the user's answer, 2026-12-24 (spec R26) |
 | 2026-12-25 | Approach, Boundary rules, Components | The enabled-state ADR is 0037, not 0034: the app framework took 0034 to 0036 while this task was built | the numbers clashed on merge; ADR links and comments follow |
 | 2026-12-26 | Approach | Only a full-width bar holds a row and a message box; a short bar holds one text that shows its text or message | rebuild-1 architecture-reviewer 1: the code is simpler than the paragraph said |
+| 2026-12-26 | Toolkit (`status_bar.h`) | The Toolkit row names `StatusBarSize` as declared in `types.h`, where build 3d8685d5 put it | rebuild-3 spec-reviewer 2 |
