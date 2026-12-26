@@ -42,6 +42,7 @@ constexpr std::size_t kMostText = 4096;
 struct StatusBar::State {
   Application *application = nullptr;
   Widget *bar = nullptr;
+  Widget *lane = nullptr;
   Widget *row = nullptr;
   Widget *message_row = nullptr;
   Label *text = nullptr;
@@ -62,7 +63,7 @@ struct StatusBar::State {
     if (full_width) {
       if (has_message && !message_row_joined) {
         [[maybe_unused]] const auto joined =
-            detail::Parts::Join(*bar, *message_row);
+            detail::Parts::Join(*lane, *message_row);
         message_row_joined = true;
       }
       [[maybe_unused]] const auto row_hidden =
@@ -129,6 +130,7 @@ StatusBar::StatusBar(Application &application, StatusBarStyle style)
                                   : detail::ShortStatusBarLook())),
       style_(style),
       state_(std::make_shared<State>()),
+      lane_(std::make_unique<Row>()),
       row_(std::make_unique<Row>()),
       message_row_(std::make_unique<Row>()),
       text_(std::make_unique<Label>("")),
@@ -136,6 +138,7 @@ StatusBar::StatusBar(Application &application, StatusBarStyle style)
   NameClass("StatusBar");
   state_->application = &application;
   state_->bar = this;
+  state_->lane = lane_.get();
   state_->row = row_.get();
   state_->message_row = message_row_.get();
   state_->text = text_.get();
@@ -143,18 +146,27 @@ StatusBar::StatusBar(Application &application, StatusBarStyle style)
   [[maybe_unused]] const auto text_styled =
       detail::Parts::Style(*text_, detail::StatusTextLook());
   if (style.IsFullWidth()) {
+    [[maybe_unused]] const auto lane_styled =
+        detail::Parts::Style(*lane_, detail::StatusBarLaneLook());
     [[maybe_unused]] const auto row_styled =
         detail::Parts::Style(*row_, detail::ToolbarRowLook());
     [[maybe_unused]] const auto message_styled =
         detail::Parts::Style(*message_row_, detail::ToolbarRowLook());
-    // The message is wide as its row, never wider: its text has no width of
-    // its own to ask the bar's parent for, so a message changes the size of
-    // nothing outside the bar (toolkit-polish-2 R5).
+    // The bar asks its parent for no width of its own, with a message or
+    // without: its rows have no width to ask for, and take the lane's, and
+    // the message's text none either, so showing, replacing or ending a
+    // message changes the size of nothing outside the bar (toolkit-polish-2
+    // R5).
+    [[maybe_unused]] const auto row_width = row_->SetWidth(Length::Units(0));
+    [[maybe_unused]] const auto message_width =
+        message_row_->SetWidth(Length::Units(0));
     [[maybe_unused]] const auto text_width = text_->SetWidth(Length::Units(0));
     [[maybe_unused]] const auto text_in_row =
         detail::Parts::Join(*message_row_, *text_);
-    [[maybe_unused]] const auto row_joined = detail::Parts::Join(*this, *row_);
-    [[maybe_unused]] const auto line = edge_->Set(*this, true, row_.get());
+    [[maybe_unused]] const auto row_joined = detail::Parts::Join(*lane_, *row_);
+    [[maybe_unused]] const auto lane_joined =
+        detail::Parts::Join(*this, *lane_);
+    [[maybe_unused]] const auto line = edge_->Set(*this, true, lane_.get());
   } else {
     [[maybe_unused]] const auto text_joined =
         detail::Parts::Join(*this, *text_);
@@ -199,7 +211,7 @@ std::expected<void, Error> StatusBar::SetEdgeLine(bool on) {
   if (!style_.IsFullWidth()) {
     return std::unexpected(Error::kOutOfRange);
   }
-  return edge_->Set(*this, on, row_.get());
+  return edge_->Set(*this, on, lane_.get());
 }
 
 void StatusBar::SetShown(bool shown) {

@@ -233,9 +233,7 @@ void TestAFailedFocusRingEditPutsBackEveryNodeChanged() {
 
   const auto result = node.SetFocusRing(false);
 
-  Expect(!result.has_value());
-  Expect(!refused.has_value() && !result.has_value() &&
-         result.error() == refused.error());
+  Expect(!result.has_value() && result.error() == refused.error());
   Expect(node.HasFocusRing());
   Expect(node.State().Props().item.focus_ring);
   Expect(inner.State().Props().item.focus_ring);

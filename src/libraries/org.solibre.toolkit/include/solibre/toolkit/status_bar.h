@@ -144,6 +144,7 @@ class SOLIBRE_TOOLKIT_EXPORT StatusBar final : public Widget {
 
   StatusBarStyle style_;
   std::shared_ptr<State> state_;
+  std::unique_ptr<Row> lane_;
   std::unique_ptr<Row> row_;
   std::unique_ptr<Row> message_row_;
   std::unique_ptr<Label> text_;

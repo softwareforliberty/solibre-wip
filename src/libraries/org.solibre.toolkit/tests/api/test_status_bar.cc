@@ -341,14 +341,14 @@ void TestTheEdgeLineIsASeparatorAlongTheTopUntilTurnedOff() {
   Expect(harness.Run() == 1);
 
   const auto sent = SentOf<app::NodeAdd>(harness.Platform());
-  // The bar, the separator's box and its line, then the row: the separator is
-  // along the top.
-  Expect(sent.size() == 4);
-  if (sent.size() < 4) {
+  // The bar, the separator's box and its line, then the lane and its row:
+  // the separator is along the top.
+  Expect(sent.size() == 5);
+  if (sent.size() < 5) {
     return;
   }
   Expect(sent.at(1).parent == 1 && sent.at(2).parent == sent.at(1).node);
-  Expect(sent.at(3).parent == 1);
+  Expect(sent.at(3).parent == 1 && sent.at(4).parent == sent.at(3).node);
   Expect(LastFor<app::SetBox>(harness.Platform(), sent.at(2).node)
              .container.fill == "separator");
 
@@ -357,7 +357,7 @@ void TestTheEdgeLineIsASeparatorAlongTheTopUntilTurnedOff() {
   Expect(plain.SetEdgeLine(false).has_value());
   Expect(plain.SetEdgeLine(false).has_value());
   Expect(off.Run() == 1);
-  Expect(SentOf<app::NodeAdd>(off.Platform()).size() == 2);
+  Expect(SentOf<app::NodeAdd>(off.Platform()).size() == 3);
 }
 
 // Covers: toolkit-polish R33

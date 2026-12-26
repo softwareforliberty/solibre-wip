@@ -320,6 +320,13 @@ Properties StatusBarLook(StatusBarSize size) {
   return properties;
 }
 
+Properties StatusBarLaneLook() {
+  Properties properties = BoxLook(Axis::kRow);
+  properties.item.grow = 1;
+  properties.align_items = app::Align::kStretch;
+  return properties;
+}
+
 Properties ShortStatusBarLook() {
   Properties properties = BoxLook(Axis::kRow);
   properties.item.height = kSmallStatusBarHeight;

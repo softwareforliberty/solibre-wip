@@ -61,7 +61,8 @@ brief is `.vibes/ideas/toolkit-polish-2-vibe.md`.
   `choice.border.disabled`. `switch.knob.disabled` is measured against its
   track (R9).
 - **Split view and content pane:** as the glossary defines them. The
-  toolkit's `SplitView` calls the content pane `Main()`.
+  toolkit's `SplitView` places the widget given to `SetContent` in the
+  content pane.
 
 ## Requirements
 
@@ -71,7 +72,7 @@ brief is `.vibes/ideas/toolkit-polish-2-vibe.md`.
   that a bar of the full-width style is as wide as the widget it ends, and
   shows, each with a short code example, the two placements:
   - **Beside a sidebar:** the bar is added as the last child of the split
-    view's content pane (`Main()`), so it spans the content pane and the
+    view's content pane (the widget `SplitView::SetContent` places there), so it spans the content pane and the
     sidebar pane runs the window's full height beside it. Files does this.
   - **Across the window:** the bar is added to the window's own column after
     the split view, or after the content when there is no split view, so it
@@ -106,8 +107,8 @@ Spreadsheet keep their placements.
   and size of no widget outside the bar. A full-width bar keeps its own
   frame too (toolkit-polish R32); a short bar still takes no room
   (toolkit-polish R27).
-- **R6:** On the demo's window parts page, pressing either "Show message"
-  button leaves every sample frame on the page at the width and height it
+- **R6:** On the demo's window parts page, pressing the "Show message"
+  link leaves every sample frame on the page at the width and height it
   had before, while the message shows and after it ends.
 
 ### Disabled colors
@@ -246,3 +247,6 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-26 | Definitions, R1 | The content pane is the widget `SplitView::SetContent` places, not `Main()`. | `Main()` is the file chooser's `FolderView`; SplitView has no such API. |
+| 2026-12-26 | R6 | "Show message" link, not "either button". | The page has one "Show message" link, on the small full-width sample. |
+| 2026-12-26 | R5 | Test list: the test's full-width bar holds widgets, and a message is replaced by a later one. | A bar holding widgets hid its row for a message, so its parent's content width changed, which a bar without widgets does not show. |

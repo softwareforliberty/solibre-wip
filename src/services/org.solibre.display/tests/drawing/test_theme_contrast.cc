@@ -36,6 +36,8 @@ using solibre::testing::Expect;
 constexpr double kMinimum = 1.4;
 // The smallest spread between a faded accent's channels (R7).
 constexpr int kMinimumSpread = 48;
+// The largest spread between a faded gray line's channels (R8).
+constexpr int kMostGraySpread = 16;
 
 std::string Hex(const Colour &color) {
   return std::format("#{:02x}{:02x}{:02x}", color.red, color.green, color.blue);
@@ -137,6 +139,15 @@ void TestTheDisabledOnTrackIsAFadedAccent() {
     Expect(most - least >= kMinimumSpread,
            Describe("accent-disabled channel spread", shipped.name, track,
                     backdrop));
+    // A mix of accent and the window: each channel lies between theirs.
+    const auto between = [](int value, int one, int other) {
+      return value >= std::min(one, other) && value <= std::max(one, other);
+    };
+    Expect(between(track.red, accent.red, backdrop.red) &&
+               between(track.green, accent.green, backdrop.green) &&
+               between(track.blue, accent.blue, backdrop.blue),
+           Describe("accent-disabled between accent and the window",
+                    shipped.name, track, backdrop));
   }
 }
 
@@ -156,6 +167,10 @@ void TestTheDisabledOffTrackIsAFadedLine() {
     Expect(ContrastOf(track, backdrop) < ContrastOf(line, backdrop),
            Describe("line-disabled fainter than line", shipped.name, track,
                     backdrop));
+    const int most = std::max({track.red, track.green, track.blue});
+    const int least = std::min({track.red, track.green, track.blue});
+    Expect(most - least <= kMostGraySpread,
+           Describe("line-disabled is a gray", shipped.name, track, backdrop));
   }
 }
 

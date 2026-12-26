@@ -89,6 +89,10 @@ enum class Axis : std::uint8_t {
 /// A full-width status bar (R20, R29, R45): a column 22 high, or 32 when
 /// `size` is large, its row stretched across it.
 [[nodiscard]] Properties StatusBarLook(StatusBarSize size);
+/// The lane of a full-width status bar, which holds its widgets' row and its
+/// message's row side by side, one hidden: a row taking the bar's height,
+/// its rows stretched across it (toolkit-polish-2 R5).
+[[nodiscard]] Properties StatusBarLaneLook();
 /// A short status bar: a small box overlaid at its parent's bottom leading
 /// corner (toolkit-polish R27).
 [[nodiscard]] Properties ShortStatusBarLook();

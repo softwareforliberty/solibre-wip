@@ -103,7 +103,7 @@ inline Theme ShippedTheme() {
   return LoadTheme(ShippedThemeText()).value_or(Theme{});
 }
 
-/// The relative luminance of a colour, as WCAG 2 defines it.
+/// The relative luminance of a color, as WCAG 2 defines it.
 inline double Luminance(const Colour &colour) {
   const auto linear = [](std::uint8_t channel) {
     const double value = channel / 255.0;
@@ -114,7 +114,7 @@ inline double Luminance(const Colour &colour) {
          0.0722 * linear(colour.blue);
 }
 
-/// The contrast ratio of two colours, as WCAG 2 defines it.
+/// The contrast ratio of two colors, as WCAG 2 defines it.
 inline double ContrastOf(const Colour &a, const Colour &b) {
   const double lighter = std::max(Luminance(a), Luminance(b));
   const double darker = std::min(Luminance(a), Luminance(b));

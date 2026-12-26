@@ -244,19 +244,29 @@ class BesideWidget {
     Ignore(room_->SetGrow(1));
     bar_ = &rig_.Put(
         *frame_, std::make_unique<StatusBar>(rig_.Join().application, style));
+    if (style.IsFullWidth()) {
+      // Widgets that ask for room, as a bar's usually do: the bar's width
+      // must not depend on them showing.
+      Expect(
+          bar_->Add(std::make_unique<Label>("A label of the bar")).has_value());
+      Expect(bar_->Add(std::make_unique<Label>("Another label in it"))
+                 .has_value());
+    }
     Column &other = rig_.Put(line, std::make_unique<Column>());
     Ignore(other.SetBorder("field.border", 1));
     Ignore(other.SetGrow(1));
     beside_ = &rig_.Put(other, std::make_unique<Label>("Beside"));
   }
 
-  // Shows a long message, ends it with `ClearMessage`, shows another and lets
-  // it run out, and gives the boxes before, while it shows, after each ending.
+  // Shows a long message, replaces it with another while it shows, ends that
+  // with `ClearMessage`, shows a third and lets it run out, and gives the boxes
+  // before, while each shows, after each ending.
   std::vector<Boxes> Run() {
     std::vector<Boxes> seen;
     const auto note = [this, &seen] { seen.push_back(Measure()); };
     rig_.Turn([] {}, note);
     rig_.Turn([this] { Show(); }, note);
+    rig_.Turn([this] { Show('n'); }, note);
     rig_.Turn([this] { bar_->ClearMessage(); }, note);
     rig_.Turn([this] { Show(); }, note);
     rig_.Wait(2000000, note);
@@ -268,12 +278,13 @@ class BesideWidget {
   }
 
  private:
-  static std::string Message() {
-    return std::string(80, 'm') + " is a long message";
+  static std::string Message(char letter = 'm') {
+    return std::string(80, letter) + " is a long message";
   }
 
-  void Show() {
-    Expect(bar_->ShowMessage(Message(), std::chrono::seconds{1}).has_value());
+  void Show(char letter = 'm') {
+    Expect(bar_->ShowMessage(Message(letter), std::chrono::seconds{1})
+               .has_value());
   }
 
   Boxes Measure() {
@@ -291,7 +302,7 @@ class BesideWidget {
 
 // Whether the boxes outside the bar are those of the first.
 void ExpectOutsideTheBarUnchanged(const std::vector<Boxes> &seen) {
-  Expect(seen.size() == 5);
+  Expect(seen.size() == 6);
   for (const Boxes &boxes : seen) {
     Expect(boxes.frame == seen.at(0).frame);
     Expect(boxes.beside == seen.at(0).beside);
