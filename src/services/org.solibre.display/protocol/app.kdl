@@ -1,5 +1,5 @@
 // The app interface: an app and its scene worker (scene-workers R1).
-interface "app" version=10 max-size=16384 {
+interface "app" version=11 max-size=16384 {
   side "app"
   side "worker"
 
@@ -773,5 +773,17 @@ interface "app" version=10 max-size=16384 {
     field "column" "u64" min=1 max=9223372036854775807
     field "selected" "u64" max=9223372036854775807
     field "lines" "u64" min=1 max=9223372036854775807
+  }
+  // What the toolkit lays text out with, as the worker draws it (file-tracking
+  // R44): the theme's text and its `fonts` font files, each in a `text-font`
+  // that follows, in the order `worker.kdl`'s `theme` and `font` give them.
+  // The scale is `environment`'s.
+  message "text-theme" id=89 from="worker" {
+    field "text" "memfd" max=65536
+    field "variant" "enum" of="theme-variant"
+    field "fonts" "u8" min=1 max=8
+  }
+  message "text-font" id=90 from="worker" {
+    field "font" "fd"
   }
 }

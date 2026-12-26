@@ -238,8 +238,8 @@ void TestInterfaceVersionsAndSizes() {
   EXPECT(devices::kMaxSize == 512);
   EXPECT(processes::kMinVersion == 3 && processes::kMaxVersion == 3);
   EXPECT(processes::kMaxSize == 1024);
-  EXPECT(worker::kMinVersion == 9 && worker::kMaxVersion == 9);
-  EXPECT(app::kMinVersion == 10 && app::kMaxVersion == 10);
+  EXPECT(worker::kMinVersion == 10 && worker::kMaxVersion == 10);
+  EXPECT(app::kMinVersion == 11 && app::kMaxVersion == 11);
   EXPECT(app::kMaxSize == 16384);
 }
 
@@ -409,7 +409,7 @@ struct Worker {
   static constexpr const char *kName = "worker";
   using Hello = worker::Hello;
   static constexpr std::size_t kMaxSize = worker::kMaxSize;
-  static constexpr int kVersion = 9;
+  static constexpr int kVersion = 10;
   static auto DecodeFirst(Incoming &&incoming) {
     return worker::DecodeFromCore(std::move(incoming));
   }
@@ -799,7 +799,7 @@ struct App {
   static constexpr const char *kName = "app";
   using Hello = app::Hello;
   static constexpr std::size_t kMaxSize = app::kMaxSize;
-  static constexpr int kVersion = 10;
+  static constexpr int kVersion = 11;
   static auto DecodeFirst(Incoming &&incoming) {
     return app::DecodeFromApp(std::move(incoming));
   }
@@ -1019,6 +1019,11 @@ struct App {
     all.push_back(Make(1, app::BoxSized{2, 5, 65536, 0}));
     all.push_back(Make(1, app::AreaCaret{2, 8, 3, 9, 4, 12}));
     all.push_back(Make(1, app::AreaCaret{2, 8, 1, 1, 0, 1}));
+    // Version 11: the theme and fonts the toolkit lays text out with.
+    all.push_back(Make(
+        1,
+        app::TextThemeOut{{fds->Next(), 40000}, app::ThemeVariant::kDark, 2}));
+    all.push_back(Make(1, app::TextFontOut{fds->Next()}));
     all.push_back(
         Make(0, app::SetBox{2, 0, SampleItem(), SampleContainer(),
                             app::Direction::kRow, app::Justify::kSpaceBetween,
@@ -1145,6 +1150,26 @@ void TestGridLimits() {
 
 // Covers: text-editor R9, R10, R14: a text area's messages, whose memfds may
 // hold up to 2^63 - 1 bytes, and an optional one holds none.
+// Covers: file-tracking R44: the theme's text and its fonts reach the app as
+// `worker.kdl`'s `theme` and `font` reach the worker.
+void TestTextThemeLimits() {
+  Descriptors fds;
+  app::TextThemeOut theme{{fds.Next(), 65536}, app::ThemeVariant::kLight, 8};
+  EXPECT(Allowed<App>(theme));
+  theme.text.bytes = 65537;
+  EXPECT(!Allowed<App>(theme));
+  theme.text.bytes = 0;
+  EXPECT(!Allowed<App>(theme));
+  theme = {{fds.Next(), 1}, app::ThemeVariant::kDark, 0};
+  EXPECT(!Allowed<App>(theme));
+  theme.fonts = 9;
+  EXPECT(!Allowed<App>(theme));
+  theme = {{-1, 1}, app::ThemeVariant::kDark, 1};
+  EXPECT(!Allowed<App>(theme));
+  EXPECT(Allowed<App>(app::TextFontOut{fds.Next()}));
+  EXPECT(!Allowed<App>(app::TextFontOut{-1}));
+}
+
 void TestTextAreaLimits() {
   Descriptors fds;
   const std::int64_t most = 9223372036854775807LL;
@@ -1895,6 +1920,7 @@ int main() {
   TestAppTitleAndHoveredLimits();
   TestAppWindowLimits();
   TestAppEnvironmentLimits();
+  TestTextThemeLimits();
   TestTextAreaLimits();
   TestSwitchAndVariantLimits();
   TestGridLimits();

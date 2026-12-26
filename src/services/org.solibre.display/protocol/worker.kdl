@@ -1,5 +1,5 @@
 // The worker interface: the core and one scene worker (scene-workers R1).
-interface "worker" version=9 max-size=8192 {
+interface "worker" version=10 max-size=8192 {
   side "core"
   side "worker"
 
