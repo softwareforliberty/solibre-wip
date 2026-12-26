@@ -1,4 +1,4 @@
-# 38. Text editing and its undo steps live in the app; the worker draws
+# 39. Text editing and its undo steps live in the app; the worker draws
 
 Amends 0018 and 0034.
 

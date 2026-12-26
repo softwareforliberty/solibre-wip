@@ -1,6 +1,6 @@
 # 34. Documents are the app framework's; undo is a library under the toolkit
 
-Status: amended by 0038
+Status: amended by 0039
 
 Supersedes 0022 and 0025.
 

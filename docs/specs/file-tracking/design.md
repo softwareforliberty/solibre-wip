@@ -41,7 +41,7 @@ recent store itself; a new constructor overload takes a `FileWatcher` and a
 `RecentStore`, which tests and a third-party app may give. Everything else
 is behind the pimpl. An app reports a window's later refusal of what
 `Read` gave with the protected `Refused()` it already has (R33). See
-[0037](../../adr/0037-document-read-replaces-an-open-documents-content.md).
+[0038](../../adr/0038-document-read-replaces-an-open-documents-content.md).
 
 **The pure state decides; the edge asks.** `DocumentState` gains tracking
 events (Moved, Deleted, Changed, Located), the Changed alert, the reload
@@ -66,7 +66,7 @@ else, and leave a change for the worker: a field's whole text, or an
 area's range and its replacement, with the caret and selection. Typing
 steps become ordinary closures over the model, still keyed stand-ins so a
 field's steps drop by key, merged by the keys' event times. See
-[0038](../../adr/0038-text-editing-lives-in-the-app.md).
+[0039](../../adr/0039-text-editing-lives-in-the-app.md).
 
 **For fields, areas and grids the worker keeps only drawing state.** It
 edits nothing, a grid's selection included; switches, checkboxes, radio
@@ -132,7 +132,7 @@ last list shown), and a list's batches don't count toward the
 transaction's change limit.
 
 **The display core holds no menu** (see
-[0040](../../adr/0040-the-display-core-passes-menus-on-without-holding-them.md)).
+[0041](../../adr/0041-the-display-core-passes-menus-on-without-holding-them.md)).
 An app's menus stay in its worker, which already gathers and checks
 them. The core passes each batch on to the desktop's worker as it comes,
 checking that batch alone and counting it against the begin's `count`,
@@ -158,7 +158,7 @@ it; the toolkit's `PopUpMenu` and the desktop only lose the cap.
 **A submenu is a window the desktop's worker opens itself,** under a
 window id the toolkit reserves when the desktop makes the menu window, so
 hover opens it without waiting on any app. See
-[0039](../../adr/0039-a-submenu-is-a-window-the-desktops-worker-opens.md).
+[0040](../../adr/0040-a-submenu-is-a-window-the-desktops-worker-opens.md).
 
 Not chosen:
 
@@ -170,11 +170,11 @@ Not chosen:
   of about 85 entries would overflow `focused-menu`; batches remove the
   limit instead of moving it.
 - **The core gathering each app's menus, under a per-worker byte
-  budget:** in 0040.
+  budget:** in 0041.
 - **Raising the worker interface's message size:** only moves the cap.
 - **Fanotify:** needs `CAP_SYS_ADMIN`; no requirement needs it.
 - **The worker reporting layout to the app, or the app sending placed
-  lines:** in 0038.
+  lines:** in 0039.
 - **The editing cores shared between worker and toolkit,** in
   `<DS>/scene/`: the worker no longer edits, so they would be dead code
   there; only layout is used by both.
@@ -365,7 +365,7 @@ headers and the entry headers the Boundary rules allow.
     at, std::size_t item)> on_submenu_pick)`, which reserves a second
     window id and sends the submenus' lists; a pick in a submenu calls
     `on_submenu_pick` and closes both windows, `menu` then giving no
-    answer (R29, R36, 0039). `kOutOfRange` for an `at` past the menu or
+    answer (R29, R36, 0040). `kOutOfRange` for an `at` past the menu or
     a separator's place.
   - `application.h`: `AppId() const -> std::optional<std::string>`, the
     latest `environment`'s `about.id`, none when no bundle started the app
@@ -440,7 +440,7 @@ headers and the entry headers the Boundary rules allow.
 - **Job:** R29, R42, R43.
 - **Interface:** `workers`: a desktop holds three `menu` windows at most
   (two before); a `menu` window owned by a `menu` window is accepted
-  (ADR 0039, amending 0024); a worker's `menu` set is never held: each
+  (ADR 0040, amending 0024); a worker's `menu` set is never held: each
   batch is checked alone, counted by `ItemCount` and, for the focused
   app, sent on to the desktop's worker as `focused-menu`'s batch, a set
   the desktop's worker can't take being asked for again. `app_model`
@@ -587,7 +587,7 @@ headers and the entry headers the Boundary rules allow.
 | --- | --- | --- |
 | File-operations | `watcher.h` | New names only; ports take no nullable pointer (ADR 0023). |
 | Undo | `StandIns::Restore`, owner constants | One exported member and `constexpr` names; `StandIns` lives in the stack's Impl, so no layout. |
-| App framework | constructor overload, `recent_store.h` | No virtual added, no member, no layout change; `Read`'s meaning per ADR 0037. |
+| App framework | constructor overload, `recent_store.h` | No virtual added, no member, no layout change; `Read`'s meaning per ADR 0038. |
 | Toolkit | `Submenu`, `Menu::AddSubmenu`/`RemoveAt`/`Size`, `MenuWindowItem`, `MenuWindowSubmenu`, the `CreateMenuWindow` overload, `Application::AppId` (an optional, ADR 0023); `TextField`, `TextArea` comments | New names; submenus of a menu window are on `desktop.h`'s desktop-only path, so `PopUpMenuCore` gains none; `Menu`, `MenuItem`, `PopUpMenu<T>`, `TextField`, `TextArea` keep their members; `OnRefused`'s `kStale` stays declared, never given. |
 
 ### Apps
@@ -611,7 +611,7 @@ Whichever merges second brings the other onto its model:
   `menu-item.checkable` sit beside this task's submenu flag, batches and
   scrolling; one `menu-item` carries both.
 - **Menus:** `MenuItem::SetChecked` and `IsChecked` beside `Submenu` and
-  `RemoveAt`; polish's ADR numbered 0034 is renumbered after 0040.
+  `RemoveAt`; polish's enabled-state ADR kept 0037, so this task's records are 0038 to 0041.
 
 ### Build, Gate, Documents
 
@@ -626,7 +626,7 @@ Whichever merges second brings the other onto its model:
   test kinds `file-operations-sys` gains `test_system_watcher`, new
   `app-framework` tests below.
 - **Gate:** the Boundary rules' rules and breaches.
-- **Documents:** ADRs 0037 to 0040 (0038 restating 0019's reason);
+- **Documents:** ADRs 0038 to 0041 (0039 restating 0019's reason);
   0016's, 0018's, 0024's, 0027's and 0034's Status lines; the
   three libraries', the desktop's and the display service's docs (R30);
   `gui.md` (R31, its Not responding and Full control bullets included)
@@ -825,11 +825,11 @@ Guides: the brief's.
 | R34 | App framework (`document_reload`), App framework core (`alert_texts`) |
 | R35 | App framework core |
 | R36 | Scene worker (`pop_up_menu`, `submenu_window`) |
-| R37 | Documents (ADR 0037) |
+| R37 | Documents (ADR 0038) |
 | R38 | Removed |
 | R39 | Toolkit text editing (editors, `grid_editor`), Scene worker (text, grid), Protocol |
 | R40 | Toolkit text editing (`typing_steps`, `area_copy`, `area_pending`, `text_input`), Scene worker (`drawn_text`, `interaction`), Protocol (`after`, `text-focus`) |
-| R41 | Documents (ADR 0038) |
+| R41 | Documents (ADR 0039) |
 | R42 | Toolkit menus (`menu_model`, `item_batches`, `pop_up_items`), Scene rules (`ItemList`, `ItemCount`), Protocol (`send-menus`), Display core (`MenuShortcuts`), Desktop |
 | R43 | Scene worker (`menu_scroll`, `pop_up_menu`), Display core (pop-up bound) |
 | R44 | Shared text layout, Toolkit text editing (`text_layouts`, `area_view`, `area_pending::MapForward`, `sys/text_fonts`), Protocol (`text-theme`, `text-pointer`, `text-viewport`) |
@@ -913,3 +913,4 @@ None.
 | 2026-12-25 | File watcher, Testing | Each watch keeps its last path, modification time and size; `IN_Q_OVERFLOW` re-checks every watch | spike-1 bug-reviewer 12 |
 | 2026-12-25 | File watcher | A Moved whose link fails the `lstat` check reports nothing | spike-2 spec-reviewer 4; spike fix notes |
 | 2026-12-25 | Flows, App framework core | Reload locates first, and a Changed since its press is dropped at the read; `Reloaded` takes an open's result; `Accepted` and `Refused(doc, of_reload)` decide R33's outcome in the state | spike-1 bug-reviewer 9, 10, 14 |
+| 2026-12-26 | Documents | This task's four records are numbered 0038 to 0041, after toolkit-polish's 0037, which merged first and keeps its number | toolkit-polish merged to master as 0037 |

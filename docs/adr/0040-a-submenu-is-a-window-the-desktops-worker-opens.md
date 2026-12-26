@@ -1,4 +1,4 @@
-# 39. A submenu is a window the desktop's worker opens, under an id the desktop reserves
+# 40. A submenu is a window the desktop's worker opens, under an id the desktop reserves
 
 Amends 0024 and 0027.
 

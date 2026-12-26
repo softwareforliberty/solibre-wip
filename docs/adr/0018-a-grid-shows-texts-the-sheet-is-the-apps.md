@@ -1,6 +1,6 @@
 # 18. A grid shows the texts its app gives; the sheet is the app's
 
-Status: amended by 0038
+Status: amended by 0039
 
 A spreadsheet's cells need a model: inputs, formulas, values and
 dependencies, kept apart from the widget that draws them. Spreadsheet

@@ -1,4 +1,4 @@
-# 37. `Document::Read` also replaces an open document's content
+# 38. `Document::Read` also replaces an open document's content
 
 Amends 0016.
 
@@ -12,7 +12,7 @@ window shows, keeping the window's place, size and focus; a `Read` that
 fails leaves the content as it was; it pushes no undo step; and a refusal
 that comes after it returned, which only a scene worker without the
 memory for a text area's text gives
-([0038](0038-text-editing-lives-in-the-app.md)), is told to the framework
+([0039](0039-text-editing-lives-in-the-app.md)), is told to the framework
 with the protected `Refused()`, as an open's is. The user chose this on
 2026-12-25 over keeping `Read` staging-only.
 

@@ -1,4 +1,4 @@
-# 40. The display core passes menus on without holding them
+# 41. The display core passes menus on without holding them
 
 Menus hold any number of items, bound only by memory (file-tracking R42,
 the user's choice on 2026-12-25, as macOS sets no count), but the display

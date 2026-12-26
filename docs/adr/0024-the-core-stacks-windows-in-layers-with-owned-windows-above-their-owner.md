@@ -1,6 +1,6 @@
 # 24. The core stacks windows in layers, with owned windows above their owner
 
-Status: amended by 0039
+Status: amended by 0040
 
 Dialogs fell behind their window, and panel windows must float above
 every normal window while their app is focused and vanish when it isn't

@@ -32,7 +32,8 @@ libraries' headers and docs.
   on an open document, and Text Editor's and Spreadsheet's `Read` to meet
   it; fields' and text areas' editing and undo steps moved from the scene
   worker into the toolkit in the app (R39, R40, R44 to R46, user
-  2026-12-25), with the protocol change; two decision records (R37, R41);
+  2026-12-25), with the protocol change; decision records (R37, R41, and
+  those the design adds);
   their tests, docs, manifests and export lists.
 - `docs/architecture/gui.md`, the glossary, `Now:` lines in earlier specs.
 
@@ -528,6 +529,20 @@ Deleted or Changed. It reports with the library's own types
 (`fileoperations::Identity`), never an app framework type, and takes no
 nullable pointer (ADR 0023).
 
+### Framework and toolkit names
+
+Authors gain, with the design's names and only as additions (Q2): a
+`DocumentController` constructor taking a file watcher and a recent
+store; a recent store header; the app's id from `Application`; a
+`Document` call telling the framework the window holds what was set
+(R33); a text area handler run when the worker holds the text set,
+as the grid's `OnHeld` is; an undo stack byte limit beside its
+count limit, with the bytes the stack holds (R47); and `StandIns::Restore`
+with named step-key owner ranges (R15, R30). One existing call changes what
+it returns: `StandIns().Memory()` gives a counting port over the port the
+stack was given, allocating through it as before, so what is allocated
+there counts toward the byte limit (R47).
+
 ### File menu
 
 `New` (Super+N), `Open…` (Super+O), `Open Recent` (a submenu item), a
@@ -747,3 +762,4 @@ None.
 | 2026-12-25 | R7 | The last path is given whenever the watched file can't be found at the system's path; such a Moved isn't reported | spike-2 spec-reviewer 4: the spike drops it, the spec covered only the hard link case |
 | 2026-12-25 | R10 | The path is asked before Save changes' Save and before each Reload's read too | spike-1 bug-reviewer 9, 10 |
 | 2026-12-25 | R35 | A Changed between Reload's press and its read is dropped | spike-1 bug-reviewer 14 |
+| 2026-12-25 | Scope, Interfaces | Scope counts the design's decision records; Interfaces name the public additions authors see | spike-1 spec-reviewer 12, 13 |
