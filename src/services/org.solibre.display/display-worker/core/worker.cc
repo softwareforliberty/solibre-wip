@@ -1183,6 +1183,9 @@ void Worker::Prepare(WindowId id, Shown &shown) {
       shown.scene.Frame(started, Styled()).Intersect(shown.buffers.Size()));
   SendCursor(id, shown.scene);
   SendFieldFocus(shown.scene);
+  // The frame registers the areas of a window made in this commit, which
+  // `Commit` found none of (toolkit-polish R44).
+  SendAreaCarets(id, shown.scene);
   SendBoxSizes(shown.scene);
   // The outbox is closed once the app is gone, so this sends it nothing then.
   for (const app::RowsWanted &wanted : shown.scene.TakeRowsWanted()) {

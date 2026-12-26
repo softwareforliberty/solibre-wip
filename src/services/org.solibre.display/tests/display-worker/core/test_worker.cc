@@ -2035,15 +2035,33 @@ void TestAStalledAppHoldsOnlyTheLatestReportOfAnArea() {
   Expect(rig.output.Count("app area-caret 1 5 1:4 sel 0 of 1") == 1);
 }
 
+// Sets area 5's text to two lines and commits: one caret report follows.
+void SetTheTextAndCommit(Rig &rig) {
+  rig.output.SayAreaText("he\nlo");
+  Apply(rig.worker, SetAreaTextOf(0));
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("app area-caret 1 5 1:1 sel 0 of 2") == 1);
+}
+
 // Covers: toolkit-polish R44: a commit that sets the text is followed by a
 // report, though no input came.
 void TestACommitThatSetsTheTextIsFollowedByACaretReport() {
   Rig rig;
   FocusedArea(rig);
-  rig.output.SayAreaText("he\nlo");
-  Apply(rig.worker, SetAreaTextOf(0));
-  Apply(rig.worker, app::Commit{});
-  Expect(rig.output.Count("app area-caret 1 5 1:1 sel 0 of 2") == 1);
+  SetTheTextAndCommit(rig);
+}
+
+// Covers: toolkit-polish R44: a window made in the commit that sets its
+// area's text is followed by a report, though no input came.
+void TestAWindowMadeInTheCommitThatSetsItsTextIsFollowedByACaretReport() {
+  Rig rig;
+  Apply(rig.worker, app::CreateWindow{1, "t", 100, 80, 64, 64, false});
+  Apply(rig.worker, Added(5, app::NodeKind::kTextArea));
+  auto area = Placed<app::SetTextArea>(5, 0, 0, 80, 40);
+  area.font = "font.body";
+  area.item.enabled = true;
+  Apply(rig.worker, area);
+  SetTheTextAndCommit(rig);
 }
 
 // Types in the focused area while the app takes nothing, so its caret report
@@ -3821,6 +3839,7 @@ int main() {
   TestEachKeyThatMovesTheCaretIsFollowedByACaretReport();
   TestAStalledAppHoldsOnlyTheLatestReportOfAnArea();
   TestACommitThatSetsTheTextIsFollowedByACaretReport();
+  TestAWindowMadeInTheCommitThatSetsItsTextIsFollowedByACaretReport();
   TestADestroyedWindowsKeptReportIsNeverSent();
   TestARemovedAreasKeptReportIsNeverSent();
   TestACommitThatLeavesTheAreaKeepsItsKeptReport();
