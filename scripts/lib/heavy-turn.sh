@@ -90,26 +90,47 @@ heavy_turn::lock() {
   done
 }
 
-# Rewrites the holders file without the processes that have ended, and
-# without the pid given, if any. Run with the lock held.
+# Rewrites the holders file, or the queue file when the third argument says
+# so, without the processes that have ended, and without the pid given, if
+# any. Run with the lock held.
 heavy_turn::prune() {
-  local dir="$1" drop="${2:-}" pid rest kept=""
-  [[ -f "${dir}/holders" ]] || return 0
+  local dir="$1" drop="${2:-}" file="${3:-holders}" pid rest kept=""
+  [[ -f "${dir}/${file}" ]] || return 0
   while read -r pid rest; do
     [[ -n "${pid}" && "${pid}" != "${drop}" ]] || continue
     ps -p "${pid}" >/dev/null 2>&1 || continue
     kept+="${pid} ${rest}"$'\n'
-  done <"${dir}/holders"
-  printf '%s' "${kept}" >"${dir}/holders"
+  done <"${dir}/${file}"
+  printf '%s' "${kept}" >"${dir}/${file}"
+}
+
+# Prints how many live waiters stand ahead of this run in vibes' queue of
+# waiters (vibes 2effabf on), putting this run's line at its back first when
+# it isn't in it. Run with the lock held, the queue pruned.
+# Arguments:
+#   The slots' folder, then this run's holder line.
+heavy_turn::ahead() {
+  local dir="$1" line="$2" place
+  place="$(grep -n "^${VIBES_HEAVY_SLOT} " "${dir}/queue" 2>/dev/null \
+    | head -n 1 | cut -d : -f 1)"
+  if [[ -z "${place}" ]]; then
+    printf '%s\n' "${line}" >>"${dir}/queue"
+    place="$(wc -l <"${dir}/queue")"
+  fi
+  printf '%s\n' "$((place - 1))"
 }
 
 # Gives up this run's slot for a moment and takes one again, waiting while
-# all are held. Does nothing when the run holds no slot, or vibes' count
-# can't be read.
+# all are held. Taking it back, it joins the back of vibes' queue of
+# waiters, as vibes' own runs do (vibes 2effabf on), and takes a free slot
+# only when fewer waiters stand ahead of it than slots are free: every gate
+# that came while it held the slot goes first. With a vibes that keeps no
+# queue, none stands ahead, and the gap lets a waiter poll first. Does
+# nothing when the run holds no slot, or vibes' count can't be read.
 # Arguments:
 #   What gives the turn, for the lines it prints.
 heavy_turn::give() {
-  local what="$1" dir count line holders began
+  local what="$1" dir count line holders ahead began
   dir="$(heavy_turn::dir)" || return 0
   count="$(heavy_turn::count)"
   ((count > 0)) || return 0
@@ -122,8 +143,11 @@ heavy_turn::give() {
   while :; do
     heavy_turn::lock "${dir}"
     heavy_turn::prune "${dir}"
+    heavy_turn::prune "${dir}" '' queue
     holders="$(wc -l <"${dir}/holders")"
-    if ((holders < count)); then
+    ahead="$(heavy_turn::ahead "${dir}" "${line}")"
+    if ((ahead < count - holders)); then
+      heavy_turn::prune "${dir}" "${VIBES_HEAVY_SLOT}" queue
       printf '%s\n' "${line}" >>"${dir}/holders"
       rmdir -- "${dir}/lock"
       break

@@ -38,6 +38,10 @@ waiting gate runs then and the audit goes on after it.
   `HEAVY_TURN_INSIDE` set.
 - **R7:** In that run the C++ coverage pass is a step of its own after the
   unit tests, with a turn, when one is due, between them.
+- **R8:** Taking its slot back after a turn, a run joins the back of vibes'
+  queue of waiters (vibes 2effabf on) and takes a free slot only when fewer
+  waiters stand ahead of it than slots are free. With a vibes that keeps no
+  queue, it takes one as soon as one is free.
 
 Acceptance: with one slot, a gate that waits behind an audit gets the slot
 at the audit's next turn and the audit goes on after the gate ends; two
@@ -59,5 +63,6 @@ the 60 s (2026-12-21, by the same kind of probe: 5 s and 56 s).
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-26 | R8 | A turn's retake joins the back of vibes' new queue of waiters | vibes 2effabf serves waiters in arrival order; a retake that ignored the queue would jump the gates it let in |
 | 2026-12-26 | R6, R7, Out of scope | The audit's gate run gives turns between its checks, and between the tests and the C++ coverage pass | Commits waited 33 and 41 min behind toolkit-polish's own audits' gate check (W104 notes) |
 | 2026-12-21 | R5, Out of scope | A waiting commit gate makes a turn due, at most once a minute | The user: gates waited 514 to 745 s behind pinned-folders' audit (W69) |
