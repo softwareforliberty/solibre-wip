@@ -51,6 +51,22 @@ std::expected<void, appframework::Refusal> TextDocument::Read(
     return std::unexpected(appframework::Refusal::kUnreadable);
   }
   const Decoded decoded = Decode(bytes.Bytes());
+  if (area_) {
+    // A shown document (file-tracking R33): the window's text is replaced, its
+    // steps stay on the stack, and the bar names the ending read. A set the
+    // toolkit refuses leaves the text and the ending as they were.
+    const auto set =
+        area_->get().SetText(std::string_view(bytes.data.get(), decoded.size));
+    if (!set) {
+      return std::unexpected(appframework::Refusal::kNoMemory);
+    }
+    ending_ = decoded.ending;
+    if (encoding_) {
+      toolkit::Ignore(encoding_->get().SetText(
+          std::string(kEncodingPrefix) + std::string(EndingName(ending_))));
+    }
+    return {};
+  }
   staged_size_ = decoded.size;
   ending_ = decoded.ending;
   staged_ = std::move(bytes);
@@ -94,6 +110,7 @@ std::expected<void, toolkit::Error> TextDocument::Fill(
       Refused();
     }
   });
+  area.OnHeld([this] { Accepted(); });
   const std::string_view text =
       staged_ ? std::string_view(staged_->data.get(), staged_size_)
               : std::string_view();
@@ -125,6 +142,7 @@ std::expected<void, toolkit::Error> TextDocument::FillBar(
     }
   }
   toolkit::Ignore(room->get().SetGrow(1));
+  encoding_ = encoding->get();
   toolkit::Label &place_label = place->get();
   toolkit::Label &count_label = count->get();
   toolkit::Label &selection_label = selection->get();

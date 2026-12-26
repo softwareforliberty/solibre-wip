@@ -586,9 +586,9 @@ headers and the entry headers the Boundary rules allow.
 | Library | Change | Review |
 | --- | --- | --- |
 | File-operations | `watcher.h` | New names only; ports take no nullable pointer (ADR 0023). |
-| Undo | `StandIns::Restore`, owner constants | One exported member and `constexpr` names; `StandIns` lives in the stack's Impl, so no layout. |
-| App framework | constructor overload, `recent_store.h` | No virtual added, no member, no layout change; `Read`'s meaning per ADR 0038. |
-| Toolkit | `Submenu`, `Menu::AddSubmenu`/`RemoveAt`/`Size`, `MenuWindowItem`, `MenuWindowSubmenu`, the `CreateMenuWindow` overload, `Application::AppId` (an optional, ADR 0023); `TextField`, `TextArea` comments | New names; submenus of a menu window are on `desktop.h`'s desktop-only path, so `PopUpMenuCore` gains none; `Menu`, `MenuItem`, `PopUpMenu<T>`, `TextField`, `TextArea` keep their members; `OnRefused`'s `kStale` stays declared, never given. |
+| Undo | `StandIns::Restore`, owner constants, `UndoStack::SetByteLimit`, `UndoStack::HeldBytes` | Three exported members and `constexpr` names; `UndoStack` holds its state behind its pimpl, and `StandIns` lives in the stack's Impl, so no layout. The export map's `solibre::undo::*` covers them. |
+| App framework | constructor overload, `recent_store.h`, `Document::Accepted` | No virtual added, no data member, no layout change; an app that never calls `Accepted` keeps today's `Refused`; `Read`'s meaning per ADR 0038. The map's `solibre::appframework::*` covers them. |
+| Toolkit | `Submenu`, `Menu::AddSubmenu`/`RemoveAt`/`Size`, `MenuWindowItem`, `MenuWindowSubmenu`, the `CreateMenuWindow` overload, `Application::AppId` (an optional, ADR 0023), `TextArea::OnHeld`; `TextField`, `TextArea` comments | New names; submenus of a menu window are on `desktop.h`'s desktop-only path, so `PopUpMenuCore` gains none; `Menu`, `MenuItem`, `PopUpMenu<T>`, `TextField`, `TextArea` keep their members; `OnRefused`'s `kStale` stays declared, never given. |
 
 ### Apps
 

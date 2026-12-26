@@ -21,6 +21,17 @@ A document is settled before it is saved or closed: pending edits are applied
 and a done callback says whether it may go on. The controller never writes
 bytes the document has not settled.
 
+## Why a reload is a step, and who says the window held it
+
+A file that changed under an open document is read into the window the user
+is looking at, so the document keeps its place and focus; the user decided to
+discard the window's version, and the reload is one undo step so the decision
+can be taken back (R15). The window may still refuse the new content after
+`Read` returned, as a text area does when its worker has no memory. Until the
+app says the window holds what `Read` gave (`Accepted()`), a refusal is the
+reload's and the framework takes the step and clean mark back (ADR 0038);
+after it, the content is the window's and a refusal only shows No memory.
+
 ## The bridge to the file-chooser library
 
 The Save and Open windows are the file-chooser library's. The framework's

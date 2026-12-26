@@ -1348,6 +1348,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(FILES_SRC_DIR)/run_files.cc
     TEST_SUBJECT_text-editor-render/test_text_document := \
         $(TEXT_EDITOR_SRC_DIR)/text_document.cc
+    TEST_SUBJECT_text-editor-render/test_text_reload := \
+        $(TEXT_EDITOR_SRC_DIR)/text_document.cc
     TEST_SUBJECT_text-editor-render/test_run_text_editor := \
         $(TEXT_EDITOR_SRC_DIR)/run_text_editor.cc
     TEST_SUBJECT_text-editor-render/test_view_menu := \
@@ -1371,6 +1373,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     TEST_SUBJECT_spreadsheet-render/test_run_spreadsheet := \
         $(SPREADSHEET_SRC_DIR)/run_spreadsheet.cc
     TEST_SUBJECT_spreadsheet-render/test_sheet_document := \
+        $(SPREADSHEET_SRC_DIR)/sheet_document.cc
+    TEST_SUBJECT_spreadsheet-render/test_sheet_reload := \
         $(SPREADSHEET_SRC_DIR)/sheet_document.cc
     TEST_SUBJECT_spreadsheet-render/test_sheet_steps := \
         $(SPREADSHEET_SRC_DIR)/sheet_document.cc

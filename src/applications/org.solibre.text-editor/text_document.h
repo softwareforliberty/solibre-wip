@@ -17,6 +17,7 @@
 #include <solibre/memory/memory.h>
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/error.h>
+#include <solibre/toolkit/label.h>
 #include <solibre/toolkit/status_bar.h>
 #include <solibre/toolkit/text_area.h>
 #include <solibre/toolkit/window.h>
@@ -37,7 +38,10 @@ class TextDocument final : public appframework::Document {
                ViewMenu &view);
 
   /// Reads `bytes` as text in place (R22): `Refusal::kUnreadable` when they
-  /// aren't UTF-8 text or hold a NUL. The text is staged for `Show`.
+  /// aren't UTF-8 text or hold a NUL. The text is staged for `Show`; on a
+  /// shown document it replaces the window's text and the bar's line ending
+  /// at once, `Refusal::kNoMemory` when the toolkit can't hold it
+  /// (file-tracking R33), the text as it was then.
   [[nodiscard]] std::expected<void, appframework::Refusal> Read(
       appframework::FileBytes bytes) override;
   /// Makes the window, 640 by 480 units, titled `title`, its text area
@@ -72,6 +76,9 @@ class TextDocument final : public appframework::Document {
   Ending ending_ = Ending::kLf;
   // The window's text area, once the window is shown.
   std::optional<std::reference_wrapper<toolkit::TextArea>> area_;
+  // The bar's label that names the encoding and the line ending, which the
+  // window holds as long as the area.
+  std::optional<std::reference_wrapper<toolkit::Label>> encoding_;
 };
 
 }  // namespace solibre::texteditor

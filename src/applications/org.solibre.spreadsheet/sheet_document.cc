@@ -104,6 +104,15 @@ std::expected<void, appframework::Refusal> SheetDocument::Read(
   if (!EnsureSession()) {
     return std::unexpected(appframework::Refusal::kNoMemory);
   }
+  if (window_) {
+    // A read of a shown document (file-tracking R33): the sheet is swapped
+    // in only when it is built whole, the grid told of each cell that
+    // changed, and no step is touched: they name cells by place.
+    if (!session_->Replace(records->fields())) {
+      return std::unexpected(appframework::Refusal::kNoMemory);
+    }
+    return {};
+  }
   staged_ = std::move(*records);
   return {};
 }
@@ -123,6 +132,7 @@ SheetDocument::Show(const std::string &title) {
   SheetWindow::Handlers handlers;
   handlers.on_settled = [this](bool ok) { Settled(ok); };
   handlers.on_refused = [this] { Refused(); };
+  handlers.on_held = [this] { Accepted(); };
   window_ = std::make_unique<SheetWindow>(*application_, *session_,
                                           std::move(handlers));
   auto shown = window_->Show(title);

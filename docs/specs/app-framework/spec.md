@@ -100,6 +100,8 @@ docs, and the next tasks: file tracking, the file portal and Image Editor.
   word of each step an app registers outside Undo and Redo, so the toolkit
   can send its fields `text-break`. An app that links only the undo
   library can ignore both.
+  Now: file-tracking R39 to R41: the toolkit holds the Typing steps itself,
+  so they are no longer stand-ins for the worker's steps.
 
 ### The toolkit's undo hooks
 
@@ -166,6 +168,10 @@ docs, and the next tasks: file tracking, the file portal and Image Editor.
   leaves no handler of its own on the application: a `reopen`, an `open`
   or a `quit` after it makes no window and runs nothing of it.
   `test_documents` checks each case under the address sanitizer.
+  Now: file-tracking R33: `Document::Read` also works on an open document,
+  `Accepted()` beside `Refused()` tells the controller the window holds what
+  `Read` gave, and each stack keeps 100 steps and 250 MiB by default (R47);
+  ADR 0038 gives the decision.
 - **R10:** The app framework shows the in-process Save and Open windows
   in one call: it makes the `FileChoosers` a `DocumentController` takes,
   given only the app's `Application` and its pinned folders (a
@@ -440,3 +446,4 @@ None.
 | 2026-12-24 | Scope, R24, Assumptions | Scope names `README.md`'s Layout section, and R24 says what it shows; `FolderView::OpenField`'s nullable pointer is a known exception to ADR 0023, left for a later task | spec-reviewer 1 (review/spec-5/responses.md); user, 2026-12-24 |
 | 2026-12-25 | R6, R9 | The toolkit shows the active stack's state after every linked stack's turn has ended, so a handler that closes the focused window leaves nothing read; the document controller's destruction closes the Save and Open windows it shows (their answers go nowhere) and clears the handlers it set on the application | bug-reviewer 1; resource-leak-reviewer 2 to 4 (review/rebuild-1) |
 | 2026-12-25 | R6, R9 | The two sentences the row above names are now in R6 and R9, with tests: a destroyed controller's Save and Open windows, and its handlers | spec-reviewer 1; test-reviewer 1, 2 (review/rebuild-2) |
+| 2026-12-26 | R5, R9 | `Now: file-tracking` lines: `Read` on an open document, `Accepted()`, the 100-step and 250 MiB defaults (R33, R47, ADR 0038); Typing steps held by the toolkit (R39 to R41) | file-tracking entry 16 |

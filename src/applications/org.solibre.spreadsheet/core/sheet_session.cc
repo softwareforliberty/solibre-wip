@@ -28,6 +28,31 @@ std::expected<void, NoMemory> SheetSession::Load(
   return sheet_.LoadAll(records);
 }
 
+std::expected<void, NoMemory> SheetSession::Replace(
+    std::span<InputRecord> records) {
+  auto fresh = Sheet::Create(*memory_);
+  if (!fresh || !fresh->LoadAll(records)) {
+    return std::unexpected(NoMemory{});
+  }
+  // The cells the grid shows now, which the new sheet may empty.
+  memory::FallibleVector<int> shown(*memory_);
+  for (int index = 0; index < kCells; ++index) {
+    if (!sheet_.ShownAt(AddressOfIndex(index)).text().empty() &&
+        !shown.PushBack(index)) {
+      return std::unexpected(NoMemory{});
+    }
+  }
+  sheet_ = std::move(*fresh);
+  for (std::size_t i = 0; i < shown.size(); ++i) {
+    const Address cell = AddressOfIndex(shown[i]);
+    if (sheet_.ShownAt(cell).text().empty()) {
+      SetCellAt(cell);
+    }
+  }
+  SetAllCells();
+  return {};
+}
+
 void SheetSession::SetAllCells() {
   for (int index = 0; index < kCells; ++index) {
     const Address cell = AddressOfIndex(index);

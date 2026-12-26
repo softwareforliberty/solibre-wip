@@ -32,6 +32,9 @@ class SheetWindow final : private SessionOps {
     std::function<void(bool ok)> on_settled;
     /// The window's first cell sets were refused (R26): No memory.
     std::function<void()> on_refused;
+    /// The grid held the window's first cell sets (file-tracking R33): once,
+    /// never for the cells the app sets after them.
+    std::function<void()> on_held;
   };
 
   /// A window of `application`, which is connected, for `session`, which

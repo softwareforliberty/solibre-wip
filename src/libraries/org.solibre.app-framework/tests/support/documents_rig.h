@@ -389,12 +389,18 @@ class FakeChoosers final : public FileChoosers {
 /// An application over a fake worker with a controller of fake documents.
 class DocumentRig {
  public:
+  /// The factory of an app's documents, given the rig's `harness`.
+  using Factory = std::function<std::unique_ptr<Document>(Harness &)>;
+
   /// A controller over the rig's fake watcher and recent store, or, with
-  /// `own_watcher`, one that makes its own as an app's does.
+  /// `own_watcher`, one that makes its own as an app's does. Its documents
+  /// are the fake ones, or `factory`'s: an app's own, which the factory
+  /// makes with the rig's `harness`, when `Start` asks for the first.
   explicit DocumentRig(DocumentOptions options = DocumentOptions(),
-                       bool own_watcher = false)
+                       bool own_watcher = false, Factory factory = nullptr)
       : choosers(harness.App()),
-        controller(Build(std::move(options), own_watcher)) {}
+        controller(Build(std::move(options), own_watcher, std::move(factory))) {
+  }
 
   /// Destroys the controller while the application goes on. `controller` must
   /// not be used after it.
@@ -536,10 +542,12 @@ class DocumentRig {
   FakeRecentStore recent;
 
  private:
-  DocumentController &Build(DocumentOptions options, bool own_watcher) {
-    const auto make = [this] {
-      return std::unique_ptr<Document>(
-          std::make_unique<FakeDocument>(harness.App(), log));
+  DocumentController &Build(DocumentOptions options, bool own_watcher,
+                            Factory factory) {
+    const auto make = [this, factory = std::move(factory)] {
+      return factory ? factory(harness)
+                     : std::unique_ptr<Document>(
+                           std::make_unique<FakeDocument>(harness.App(), log));
     };
     if (own_watcher) {
       held_.emplace(harness.App(), files, choosers, make, std::move(options));

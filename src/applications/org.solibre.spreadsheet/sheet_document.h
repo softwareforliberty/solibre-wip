@@ -44,7 +44,9 @@ class SheetDocument final : public appframework::Document, private StepSink {
   ~SheetDocument() override;
 
   /// Reads `bytes` as CSV (R28): Not text before Too big, and No memory when
-  /// the sheet can't be held. The cells are staged for `Show`.
+  /// the sheet can't be held. The cells are staged for `Show`; on a shown
+  /// document they replace the sheet at once, the grid told, and no step is
+  /// touched (file-tracking R33).
   [[nodiscard]] std::expected<void, appframework::Refusal> Read(
       appframework::FileBytes bytes) override;
   /// Loads the staged cells and evaluates every one (R11), then makes the

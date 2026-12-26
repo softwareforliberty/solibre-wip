@@ -116,9 +116,9 @@ void TestADocumentDestroyedWithStepsHeldLeavesNothing() {
   Expect(memory.live() == 0);
 }
 
-// Covers: toolkit-parts R54: a document that takes the cells of a file again
-// empties its stack first, as its steps name the sheet as it was, and the
-// stack is then clean; a document is then destroyed with steps held.
+// Covers: toolkit-parts R54, file-tracking R33: a shown document that takes
+// the cells of a file again keeps its stack as it was, its steps naming cells
+// by place; a document is then destroyed with steps held.
 void TestAReplacedSheetEmptiesItsStack() {
   FailingMemory memory;
   {
@@ -147,9 +147,10 @@ void TestAReplacedSheetEmptiesItsStack() {
       rig.joined.application.Post([&] {
         auto bytes = rig.files.Read(kSums);
         Expect(bytes.has_value() && doc->Read(std::move(*bytes)).has_value());
-        Expect(doc->Show("Again").has_value());
-        Expect(!doc->CanUndo() && !doc->CanRedo());
-        Expect(doc->UndoStack().IsClean());
+        // A read of a shown document touches no step (file-tracking R33, which
+        // changes R54 for it): the steps stay for the reload's Undo to apply.
+        Expect(doc->CanUndo() && !doc->CanRedo());
+        Expect(!doc->UndoStack().IsClean());
       });
     });
     rig.Loop().Then([] {});

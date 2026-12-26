@@ -246,8 +246,12 @@ void SheetWindow::WatchAnswers() {
     }
   });
   grid_->OnHeld([link] {
-    if (SheetWindow *const self = link->window) {
+    SheetWindow *const self = link->window;
+    if (self != nullptr && self->first_) {
       self->first_ = false;
+      if (self->handlers_.on_held) {
+        self->handlers_.on_held();
+      }
     }
   });
   // Each edit in the edit field shows in the formula bar and the other way

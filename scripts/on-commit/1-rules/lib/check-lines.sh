@@ -1460,6 +1460,14 @@ spreadsheet_allowed() {
         "${library_headers}" "${core}" "${harness}"
       printf '|"(\\.\\./)+tests/support/cxx/pipe\\.h"|"protocol/app\\.h")'
       ;;
+    # The reload test drives a document over the toolkit's fake platform, as
+    # Text Editor's does (file-tracking R33).
+    */tests/*/test_sheet_reload.cc)
+      printf 'include[[:space:]]+(%s|%s|%s|%s|%s' "${std}" "${own}" \
+        "${library_headers}" "${core}" "${harness}"
+      printf '|"(\\.\\./)+libraries/org\\.solibre\\.app-framework/tests/support/documents_rig\\.h"'
+      printf '|"(\\.\\./)+libraries/org\\.solibre\\.toolkit/tests/api/harness\\.h")'
+      ;;
     */tests/*)
       printf 'include[[:space:]]+(%s|%s|%s|%s|%s)' "${std}" "${own}" \
         "${library_headers}" "${core}" "${harness}"

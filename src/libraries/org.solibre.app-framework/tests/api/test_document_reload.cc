@@ -263,10 +263,44 @@ void TestALimitTheDocumentsConstructorSetsSurvivesTheController() {
   Expect(StepsKept(rig.log.alive.at(0)->UndoStack(), 30) == 7);
 }
 
+// R47: the stack keeps 250 MiB unless the document's constructor says
+// otherwise. A step, a held block of `held_mib` MiB (reserved, never
+// touched), then a second step: whether the first step was dropped.
+bool FirstStepDroppedWithABlockOf(std::size_t held_mib) {
+  DocumentRig rig(ReloadOptions());
+  Expect(rig.controller.Start().has_value());
+  Expect(rig.harness.Run() == 1);
+  solibre::undo::UndoStack &stack = rig.log.alive.at(0)->UndoStack();
+  const auto step = [&stack] {
+    Expect(stack
+               .Register("Change",
+                         [] { return solibre::undo::UndoResult::kNothing; })
+               .has_value());
+    stack.EndTurn();
+  };
+  step();
+  const std::size_t bytes = held_mib * 1024 * 1024;
+  const auto block = stack.StandIns().Memory().Allocate(bytes);
+  if (!block) {
+    Expect(false);
+    return false;
+  }
+  step();
+  const bool dropped = stack.Undo().has_value() && !stack.CanUndo();
+  stack.StandIns().Memory().Free(*block, bytes);
+  return dropped;
+}
+
+void TestADocumentKeepsTwoHundredAndFiftyMebibytesByDefault() {
+  Expect(!FirstStepDroppedWithABlockOf(249));
+  Expect(FirstStepDroppedWithABlockOf(251));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestADocumentKeepsTwoHundredAndFiftyMebibytesByDefault();
   TestAChangedFileShowsTheAlertAndReloadIsOneUndoStep();
   TestUndoReloadGivesBackTheContentAndRedoTheNewBytes();
   TestAReloadsSnapshotAndReadBytesAreCountedByTheStack();

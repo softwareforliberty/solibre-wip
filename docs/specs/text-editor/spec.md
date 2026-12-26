@@ -315,10 +315,12 @@ task 11.
   `Untitled 2` and upwards, the lowest number no open untitled window has;
   while edited, its title ends ` — Edited`.
   Now: toolkit-parts R60: the document layer's state machine does this, with the same alerts and file flow; the line ending stays in `TextDocument`.
+  Now: file-tracking R9, R11, R14: the title follows a moved file, and a document whose file was deleted or changed elsewhere is edited, the change shown with the Changed alert.
 - **R21:** Its `File` menu is as [File menu](#file-menu) says. Close
   Window, Save and Save As act on the document window that last had
   keyboard focus, and are disabled while Text Editor has none.
   Now: toolkit-parts R60: the document layer's state machine does this, with the same alerts and file flow; the line ending stays in `TextDocument`.
+  Now: file-tracking R19: the `File` menu has Open Recent after `Open…`.
 - **R22:** On `open`, and from Open… (R26), Text Editor opens the path:
   - one a document window already holds (same device and inode) has that
     window raised (R16);
@@ -354,12 +356,14 @@ task 11.
   A failure shows the Save failed alert and leaves the document edited.
   Save on an untitled document acts as Save As.
   Now: toolkit-parts R60: the document layer's state machine does this, with the same alerts and file flow; the line ending stays in `TextDocument`.
+  Now: file-tracking R10, R12: the file's current path is asked of the watcher before each Save, and the save itself reports no change.
 - **R25:** Save As shows the [Save window](#save-and-open-windows). Its
   Save writes the document's text as it stands at that press to the chosen
   folder and name, as R24 writes, as a new file of mode 0600 or, after the
   Replace alert's Replace, replacing one and keeping its permission bits; the
   document's file becomes that one, its title following.
   Now: toolkit-parts R60: the document layer's state machine does this, with the same alerts and file flow; the line ending stays in `TextDocument`.
+  Now: file-tracking R12, R20: the watch follows the file saved, and the saved path is first among the recent documents.
 - **R26:** Open… shows the [Open window](#save-and-open-windows); its Open
   opens the selected document as R22 says.
   Now: file-libraries R5, R6, R9: the Open and Save windows are the
@@ -555,6 +559,9 @@ and `UTF-8 · <ending>`.
 (Super+S), `Save As…` (Super+Shift+S). New opens an untitled document
 window.
 
+Now: file-tracking R19 to R25: Open Recent, a submenu of the recent documents
+and `Clear Menu`, follows `Open…`.
+
 Now: toolkit-parts R60, R56: the `File` menu is the document layer's, followed
 by an `Edit` menu of `Undo` and `Redo` (Super+Z, Super+Shift+Z), each with the
 step's name.
@@ -565,6 +572,9 @@ it shows or hides the bar of every open document window, and windows opened
 later follow; each launch starts with the bars shown and the item checked.
 
 ### Save and Open windows
+
+Now: file-tracking R9, R11: a Save window starts in the folder a moved file
+is in, or suggests the last name of a deleted one.
 
 Now: toolkit-parts R41, R61: the windows are Files' folder list under the
 toolkit's `FileChoosers` (`files::FolderChooser`), answering once after the
@@ -621,6 +631,9 @@ document window still edits and scrolls, and its Save, Save As…, Close
 Window, close button and Super+W raise that window instead.
 
 ### Alerts
+
+Now: file-tracking R14 to R18, R35: the Changed alert, with Keep As-Is and
+Reload, is one of a document window's alerts.
 
 Now: toolkit-parts R42, R60: the alerts are the toolkit's dialogs, whose
 buttons have roles (R38); their text and look are as below.
@@ -878,3 +891,4 @@ None.
 | 2026-12-24 | Out of scope, Document window | A status bar is no longer out of scope: a `Now: adoption R14, R15, R23` line says the window has one reading `UTF-8 · <ending>` | adoption R14, R15, R23, build batch 2, entry 3. |
 | 2026-12-25 | R4, Document window, Menus | `Now: toolkit-polish R36, R43, R45, R56` lines: the document text area has its focus ring off; the bar is full-width and holds the caret's line and column, the line count, the selection's length and the encoding and ending; a `View` menu with a checkable `Status Bar` item shows or hides it | toolkit-polish R41 (build batch 4, entry 4.4) |
 | 2026-12-25 | R18, Toolkit API, Save and Open windows | `Now: app-framework R8, R10, R16, R18` lines: the document layer and `FileChoosers` are the app framework's, the windows are made by `MakeFileChoosers`, and Text Editor links the toolkit, the undo library and the app framework and no file library; behavior unchanged | app-framework R26, build batch 3, entry 3. |
+| 2026-12-26 | R20, R21, R24, R25, File menu, Save and Open windows, Alerts | `Now: file-tracking` lines: tracking of a moved, deleted or changed file, Open Recent, the Changed alert; the document is read again into its window on Reload | file-tracking entry 16 |

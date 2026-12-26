@@ -93,6 +93,13 @@ class SheetSession final : private EditSink {
   /// evaluated and the document is then as the file has it.
   [[nodiscard]] std::expected<void, NoMemory> Load(
       std::span<InputRecord> records);
+  /// Replaces the whole sheet by the file's cells, as `Load` fills one, and
+  /// sets each cell that was or is now non-empty, the emptied ones too, and
+  /// shows the selection (file-tracking R33). The sheet is swapped in only
+  /// when it is built whole: `NoMemory` leaves the sheet and the grid as they
+  /// were. No step is kept or removed.
+  [[nodiscard]] std::expected<void, NoMemory> Replace(
+      std::span<InputRecord> records);
   /// Sets every non-empty cell (the window's first transaction), and shows
   /// the selection.
   void SetAllCells();

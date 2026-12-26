@@ -58,7 +58,10 @@ class SOLIBRE_APP_FRAMEWORK_EXPORT Document {
 
   /// Takes the bytes of a file as the document's content, staging it for the
   /// `Show` that follows, or says why not: `Refusal::kUnreadable`, `kTooBig`
-  /// or `kNoMemory`.
+  /// or `kNoMemory`. On an open document, which a reload reads again, it
+  /// replaces the content the window shows (ADR 0038, file-tracking R33): a
+  /// `Read` that fails leaves the content as it was, it pushes no undo step,
+  /// and a refusal of the window after it returned is told with `Refused()`.
   [[nodiscard]] virtual std::expected<void, Refusal> Read(FileBytes bytes) = 0;
   /// Makes the document's window, titled `title`, holding what `Read` staged
   /// or nothing, and gives it; the error is the display's refusal. The
