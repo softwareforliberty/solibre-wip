@@ -105,6 +105,7 @@ std::expected<std::optional<CoreHandshake>, std::string> CoreSession::OnTheme(
                    " fonts but names " + std::to_string(files) + " files");
   }
   handshake_.theme = *std::move(parsed);
+  handshake_.theme_text = *std::move(text);
   handshake_.variant = VariantOf(theme.variant);
   handshake_.scale = theme.scale / kScaleSteps;
   fonts_wanted_ = files;

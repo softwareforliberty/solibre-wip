@@ -155,6 +155,10 @@ class Worker {
   /// Tells the app the scale and the screen's size, once both are known
   /// (desktop R42).
   void SendEnvironment();
+  /// Sends the joined app the theme and its fonts, which it lays text out
+  /// with as the worker draws it (file-tracking R44), after the environment
+  /// that holds the scale. Like it, nothing is kept of it.
+  void SendTheme();
   /// Tells the app the variant the worker holds, when the app holds the theme
   /// right (system-settings R8): at once, as the environment is sent, or
   /// through the outbox, which keeps the newest. The app then knows it.
@@ -275,6 +279,8 @@ class Worker {
   std::unique_ptr<AppSession> app_;
   std::unique_ptr<CoreSession> core_;
   Theme theme_;
+  /// The text of `theme_`, as the core sent it.
+  std::string theme_text_;
   Variant variant_ = Variant::kLight;
   /// The variant the app was last told or asked for, once it has been told
   /// the first (system-settings R8).

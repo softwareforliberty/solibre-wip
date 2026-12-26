@@ -46,6 +46,8 @@ class Output final : public WorkerOutput {
   [[nodiscard]] std::expected<void, std::string> UseTheme(
       const Theme &theme, double scale,
       std::vector<kit::UniqueFd> &&fonts) override;
+  [[nodiscard]] bool SendTheme(std::string_view text,
+                               protocol::app::ThemeVariant variant) override;
   [[nodiscard]] TextShaper &Shaper() override;
   [[nodiscard]] std::expected<BufferId, int> MakeBuffer(int width,
                                                         int height) override;

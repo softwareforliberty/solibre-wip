@@ -1,6 +1,7 @@
 #include "sys/output.h"
 
 #include <algorithm>
+#include <array>
 #include <cerrno>
 #include <chrono>
 #include <cstddef>
@@ -226,6 +227,32 @@ std::expected<void, std::string> Output::UseTheme(
   }
   fonts_.emplace(*std::move(loaded));
   return {};
+}
+
+bool Output::SendTheme(std::string_view text,
+                       protocol::app::ThemeVariant variant) {
+  if (!files_ || text.empty()) {
+    return false;
+  }
+  const std::array<std::string_view, 1> pieces{text};
+  auto sealed = SealPieces(pieces);
+  if (!sealed) {
+    return false;
+  }
+  const auto count = static_cast<std::uint8_t>(files_->Count());
+  const protocol::app::TextThemeOut theme{
+      {sealed->Get(), text.size()}, variant, count};
+  // The sealed text and the font files are only borrowed while each is sent.
+  if (!SendToApp(Packet(theme))) {
+    return false;
+  }
+  for (std::size_t file = 0; file < files_->Count(); ++file) {
+    const protocol::app::TextFontOut font{files_->Descriptor(file)};
+    if (!SendToApp(Packet(font))) {
+      return false;
+    }
+  }
+  return true;
 }
 
 TextShaper &Output::Shaper() {

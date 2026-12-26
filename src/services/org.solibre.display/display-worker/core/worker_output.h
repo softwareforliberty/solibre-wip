@@ -96,6 +96,12 @@ class WorkerOutput {
   /// the scale; the problem to print as the core's.
   [[nodiscard]] virtual std::expected<void, std::string> UseTheme(
       const Theme &theme, double scale, std::vector<kit::UniqueFd> &&fonts) = 0;
+  /// Sends the app the theme `UseTheme` last took, as a `text-theme` holding
+  /// `text` and one `text-font` for each font file, so the toolkit lays text
+  /// out as the worker does (file-tracking R44). Whether the connection took
+  /// them: false when it is full or the text can't be sealed.
+  [[nodiscard]] virtual bool SendTheme(std::string_view text,
+                                       protocol::app::ThemeVariant variant) = 0;
   /// The shaper of the fonts `UseTheme` opened.
   [[nodiscard]] virtual TextShaper &Shaper() = 0;
 

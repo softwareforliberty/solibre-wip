@@ -24,6 +24,13 @@ class DescriptorFonts final : public FontSource {
   [[nodiscard]] std::span<const std::uint8_t> Bytes(std::size_t file) override;
   [[nodiscard]] std::string Describe(std::size_t file) const override;
 
+  /// How many files this keeps.
+  [[nodiscard]] std::size_t Count() const { return files_.size(); }
+  /// The descriptor of file `file`, which this still owns; -1 past the last.
+  [[nodiscard]] int Descriptor(std::size_t file) const {
+    return file < files_.size() ? files_[file].Get() : -1;
+  }
+
  private:
   std::vector<kit::UniqueFd> files_;
   std::vector<Mapping> maps_;

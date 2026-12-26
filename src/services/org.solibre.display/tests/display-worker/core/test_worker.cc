@@ -24,6 +24,7 @@
 
 #include "../../../../../../tests/support/check.h"
 #include "../../../../../../tests/support/cxx/expect.h"
+#include "../../drawing/fixtures.h"
 #include "fake_output.h"
 #include "fake_unicode.h"
 #include "kit/unique_fd.h"
@@ -2534,6 +2535,37 @@ void TestTheEnvironmentFollowsTheJoinWithTheScaleAndTheScreen() {
   Expect(Logged(output, "app environment 384 1920x1080"));
 }
 
+// The line the fake logs for the sample theme sent in `variant`, with its
+// three fonts.
+std::string ThemeLine(const std::string &variant) {
+  return "app text-theme " + variant + " " +
+         std::to_string(solibre::display::testing::SampleThemeText().size()) +
+         " 3";
+}
+
+// Covers: file-tracking R44: the app is sent the theme and its fonts after the
+// environment, as the join gives it, and again with a reconnect's theme.
+void TestTheThemeAndItsFontsFollowTheEnvironmentOnTheJoin() {
+  FakeWorkerOutput output;
+  FakeUnicode unicode;
+  Worker worker(output, unicode);
+  Handshake(worker, true, 384);
+  output.ForgetLog();
+  Join(worker);
+  Expect(Logged(output, "app environment 384 1920x1080"));
+  Expect(LoggedPart(output, ThemeLine("light")));
+}
+
+void TestAReconnectsThemeIsSentToTheApp() {
+  Rig rig;
+  rig.output.ForgetLog();
+  rig.worker.OnChannelLost();
+  rig.worker.OnReconnected();
+  Handshake(rig.worker, false, 512, 3, 3, true, 0, 0, false, "", false, false,
+            worker::ThemeVariant::kDark);
+  Expect(LoggedPart(rig.output, ThemeLine("dark")));
+}
+
 void TestTheEnvironmentOfTheDesktopSaysSoAndNamesItsBundle() {
   FakeWorkerOutput output;
   FakeUnicode unicode;
@@ -2607,7 +2639,8 @@ void TestAnAppWithTheThemeRightIsToldTheVariantBeforeItsFirstEnvironment() {
     Join(worker);
     Expect(output.Log() ==
            (Log{variant == kDark ? "app variant dark" : "app variant light",
-                "app environment 256 1920x1080 theme"}));
+                "app environment 256 1920x1080 theme",
+                ThemeLine(variant == kDark ? "dark" : "light")}));
   }
 }
 
@@ -2621,7 +2654,8 @@ void TestAnAppWithoutTheThemeRightIsNeverToldTheVariant() {
             kDark);
   output.ForgetLog();
   Join(worker);
-  Expect(output.Log() == Log{"app environment 256 1920x1080"});
+  Expect(output.Log() ==
+         (Log{"app environment 256 1920x1080", ThemeLine("dark")}));
   output.ForgetLog();
   Expect(worker.OnCore(worker::Variant{kLight, false}).has_value());
   Expect(worker.OnCore(worker::Variant{kDark, true}).has_value());
@@ -2748,7 +2782,8 @@ void TestTheFirstEnvironmentSaysOpeningWhenTheStartDid() {
   Handshake(worker, true, 256, 3, 3, true, 1920, 1080, false, "", true);
   output.ForgetLog();
   Join(worker);
-  Expect(output.Log() == Log{"app environment 256 1920x1080 opening"});
+  Expect(output.Log() ==
+         (Log{"app environment 256 1920x1080 opening", ThemeLine("light")}));
   output.ForgetLog();
   Expect(worker.OnCore(worker::Screen{1024, 768}).has_value());
   Expect(output.Log() == Log{"app environment 256 1024x768"});
@@ -3719,6 +3754,8 @@ int main() {
   TestAPickedIsKeptWhileTheAppsConnectionIsFull();
   TestAnAppThatIsNotTheDesktopHasNoDesktopMessages();
   TestTheEnvironmentFollowsTheJoinWithTheScaleAndTheScreen();
+  TestTheThemeAndItsFontsFollowTheEnvironmentOnTheJoin();
+  TestAReconnectsThemeIsSentToTheApp();
   TestTheEnvironmentOfTheDesktopSaysSoAndNamesItsBundle();
   TestANewScreenSizeIsSentOnAsANewEnvironment();
   TestANewScaleOnAReconnectIsSentOnAsANewEnvironment();

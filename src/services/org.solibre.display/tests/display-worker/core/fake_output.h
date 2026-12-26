@@ -299,6 +299,20 @@ class FakeWorkerOutput final : public WorkerOutput {
     }
     return {};
   }
+  /// Logged as `app text-theme <variant> <text bytes> <fonts>`, the fonts being
+  /// those the last `UseTheme` took.
+  bool SendTheme(std::string_view text,
+                 protocol::app::ThemeVariant variant) override {
+    if (app_room_ == 0) {
+      return false;
+    }
+    log_.push_back(
+        "app text-theme " +
+        std::string(variant == protocol::app::ThemeVariant::kDark ? "dark"
+                                                                  : "light") +
+        " " + std::to_string(text.size()) + " " + std::to_string(fonts_));
+    return true;
+  }
   TextShaper &Shaper() override { return *shaper_; }
   std::expected<BufferId, int> MakeBuffer(int width, int height) override {
     if (buffer_error_ != 0) {

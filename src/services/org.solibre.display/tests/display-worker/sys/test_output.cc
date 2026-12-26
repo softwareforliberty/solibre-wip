@@ -301,15 +301,52 @@ void TestASurfaceAsSmallAsItsSizeSaysIsTaken() {
   Expect(!rig.output.MapPixels(SurfaceOf(27), 3, 2, 16).has_value());
 }
 
-void TestAThemeOpensItsFontsFromTheDescriptorsAndShapesText() {
-  Rig rig;
-  const Theme theme = solibre::display::testing::ShippedTheme();
+// A memfd holding each font file of the theme, in the order of `FontFiles`.
+std::vector<UniqueFd> FontsOf(const Theme &theme) {
   std::vector<UniqueFd> fonts;
   for (const auto &ref : solibre::display::FontFiles(theme)) {
     fonts.push_back(MemfdOf(solibre::display::testing::ReadVendored(ref)));
   }
-  Expect(rig.output.UseTheme(theme, 1.0, std::move(fonts)).has_value());
+  return fonts;
+}
+
+void TestAThemeOpensItsFontsFromTheDescriptorsAndShapesText() {
+  Rig rig;
+  const Theme theme = solibre::display::testing::ShippedTheme();
+  Expect(rig.output.UseTheme(theme, 1.0, FontsOf(theme)).has_value());
   Expect(!rig.output.Shaper().Shape(0, "Hi").glyphs.empty());
+}
+
+// Covers: file-tracking R44: the app is sent the theme's text in a memfd and a
+// descriptor for each font file the theme was opened from.
+void TestAThemeIsSentToTheAppWithItsFontDescriptors() {
+  Rig rig;
+  const Theme theme = solibre::display::testing::ShippedTheme();
+  std::vector<UniqueFd> fonts = FontsOf(theme);
+  const std::size_t count = fonts.size();
+  Expect(rig.output.UseTheme(theme, 1.0, std::move(fonts)).has_value());
+  Expect(rig.output.SendTheme("theme", app::ThemeVariant::kDark));
+  const auto first = NextToApp(rig.app.peer.Get());
+  Expect(Is<app::TextTheme>(first));
+  if (const auto *seen =
+          first ? std::get_if<app::TextTheme>(&*first) : nullptr) {
+    Expect(seen->text.bytes == 5U && seen->text.fd.Valid());
+    Expect(seen->variant == app::ThemeVariant::kDark);
+    Expect(seen->fonts == count);
+  }
+  for (std::size_t file = 0; file < count; ++file) {
+    const auto next = NextToApp(rig.app.peer.Get());
+    Expect(Is<app::TextFont>(next));
+    if (const auto *font =
+            next ? std::get_if<app::TextFont>(&*next) : nullptr) {
+      Expect(font->font.Valid());
+    }
+  }
+}
+
+void TestNoThemeIsSentBeforeOneIsOpened() {
+  Rig rig;
+  Expect(!rig.output.SendTheme("theme", app::ThemeVariant::kLight));
 }
 
 void TestAFontThatIsNoFontIsAProblemNamingIt() {
@@ -450,6 +487,8 @@ int main() {
   TestASurfaceThatIsTooSmallOrIsNoSurfaceIsAProblem();
   TestASurfaceAsSmallAsItsSizeSaysIsTaken();
   TestAThemeOpensItsFontsFromTheDescriptorsAndShapesText();
+  TestAThemeIsSentToTheAppWithItsFontDescriptors();
+  TestNoThemeIsSentBeforeOneIsOpened();
   TestAFontThatIsNoFontIsAProblemNamingIt();
   TestWithNoThemeTheShaperGivesNothing();
   TestMessagesGoToTheCoreAndTheAppAndAFullAppIsNotTaken();

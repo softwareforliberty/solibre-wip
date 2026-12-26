@@ -169,6 +169,7 @@ std::expected<void, std::string> Worker::TakeHandshake(
     return Problem(used.error());
   }
   theme_ = std::move(handshake.theme);
+  theme_text_ = std::move(handshake.theme_text);
   variant_ = handshake.variant;
   scale_ = handshake.scale;
   if (!ready_) {
@@ -192,6 +193,7 @@ std::expected<void, std::string> Worker::TakeHandshake(
     Reshow(rescale);
     if (app_ != nullptr && app_->Joined()) {
       SendEnvironment();
+      SendTheme();
     }
     // A request that the restarted core lost is corrected (R8).
     TellVariantIfNew();
@@ -354,6 +356,15 @@ void Worker::SendEnvironment() {
   for (const std::string &path : std::exchange(held_opens_, {})) {
     ToApp(app::Open{path});
   }
+}
+
+void Worker::SendTheme() {
+  if (app_gone_ || theme_text_.empty()) {
+    return;
+  }
+  const auto variant = variant_ == Variant::kDark ? app::ThemeVariant::kDark
+                                                  : app::ThemeVariant::kLight;
+  std::ignore = output_->SendTheme(theme_text_, variant);
 }
 
 void Worker::TellVariant(bool at_once) {
@@ -844,6 +855,7 @@ std::expected<void, std::string> Worker::HandleApp(app::FromApp message) {
   if (*step == AppSession::Step::kConsumed) {
     if (app_->Joined() && std::holds_alternative<app::Join>(message)) {
       SendEnvironment();
+      SendTheme();
     }
     return {};
   }

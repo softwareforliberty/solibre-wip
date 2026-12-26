@@ -23,6 +23,8 @@ namespace solibre::display {
 // A plain value handed over once.
 struct CoreHandshake {
   Theme theme;
+  /// The theme's text as the core sent it, which the app is sent as well.
+  std::string theme_text;
   Variant variant = Variant::kLight;
   /// The core's scale, `theme`'s 256ths of it divided out.
   double scale = 1;
