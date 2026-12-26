@@ -214,6 +214,7 @@ lint_includers_later() {
   record="$(mktemp -d "${LATE_LINT_DIR}/includers.XXXXXX")" || return 1
   printf '%s\n' "$@" >"${record}/sources"
   shasum -a 256 -- "${headers[@]}" >"${record}/files" || return 1
+  shasum -a 256 -- "$@" >"${record}/inputs" || return 1
   : >"${record}/whole"
   env -u SOLIBRE_RUN TIDY_JOBS_MAX="${INCLUDERS_LINT_JOBS}" nohup \
     "$(dirname -- "${BASH_SOURCE[0]}")/lint-in-background.bash" \
@@ -268,6 +269,9 @@ cxx_lint_written() {
   record="$(mktemp -d "${LATE_LINT_DIR}/lint.XXXXXX")" || return 1
   printf '%s\n' "${lint[@]}" >"${record}/sources"
   shasum -a 256 -- "$@" >"${record}/files" || return 1
+  # The sources linted too, a header's includer among them: their findings
+  # go out of date when they change, though the files written didn't.
+  shasum -a 256 -- "${lint[@]}" >"${record}/inputs" || return 1
   # Apart from this check's files and output, so it outlives the check; and
   # in a run of its own, as this check's close ends every step of its run.
   env -u SOLIBRE_RUN nohup \

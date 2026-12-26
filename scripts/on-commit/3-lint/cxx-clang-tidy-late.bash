@@ -23,8 +23,9 @@
 
 # The folder of the records of lints that ran past their time, from the
 # checkout's root: one folder each, holding `files` (each written file's
-# SHA-256 and path, as shasum prints them), `pid`, and once the lint ends,
-# `findings` and then `status`.
+# SHA-256 and path, as shasum prints them), `inputs` (the same for each
+# source linted), `pid`, and once the lint ends, `findings` and then
+# `status`.
 readonly LATE_LINT_DIR='build/late-lint'
 
 # The most seconds the check waits in all for lints still running: the
@@ -68,7 +69,12 @@ late_lint_report() {
     record="${record%/}"
     [[ -d "${record}" ]] || continue
     # A lint of a file written again since is out of date: never waited for.
-    if ! shasum -a 256 --status -c -- "${record}/files" 2>/dev/null; then
+    # So is one whose sources linted changed or went since, as when a
+    # header's includers were edited or moved after the header was written
+    # (2026-12-26). A record from before `inputs` has none to check.
+    if ! shasum -a 256 --status -c -- "${record}/files" 2>/dev/null \
+      || { [[ -e "${record}/inputs" ]] \
+        && ! shasum -a 256 --status -c -- "${record}/inputs" 2>/dev/null; }; then
       rm -rf -- "${record:?}"
       continue
     fi

@@ -12,8 +12,9 @@
 # Usage: scripts/on-file-write/lint-in-background.bash <record>
 #
 # The record is a folder under build/late-lint/ holding `sources`, the
-# sources to lint, one a line, and `files`, each written file's SHA-256 and
-# path as shasum prints them. It writes `findings`, then `status`, the lint's
+# sources to lint, one a line, `files`, each written file's SHA-256 and
+# path as shasum prints them, and `inputs`, the same for each source, which
+# the reader checks too. It writes `findings`, then `status`, the lint's
 # exit status, last, so a reader that sees `status` sees every finding, those
 # in the headers changed since HEAD among them (W108). A record that also
 # holds `whole`, a header's other includers' lint (W105), keeps the findings
