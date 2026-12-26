@@ -106,7 +106,9 @@ Spreadsheet keep their placements.
   by `ClearMessage`, a later message or its duration, changes the position
   and size of no widget outside the bar. A full-width bar keeps its own
   frame too (toolkit-polish R32); a short bar still takes no room
-  (toolkit-polish R27).
+  (toolkit-polish R27). A full-width bar asks for no width of its own, so
+  its parent gives it the width; its widgets never widen a content-sized
+  parent.
 - **R6:** On the demo's window parts page, pressing the "Show message"
   link leaves every sample frame on the page at the width and height it
   had before, while the message shows and after it ends.
@@ -250,3 +252,4 @@ None.
 | 2026-12-26 | Definitions, R1 | The content pane is the widget `SplitView::SetContent` places, not `Main()`. | `Main()` is the file chooser's `FolderView`; SplitView has no such API. |
 | 2026-12-26 | R6 | "Show message" link, not "either button". | The page has one "Show message" link, on the small full-width sample. |
 | 2026-12-26 | R5 | Test list: the test's full-width bar holds widgets, and a message is replaced by a later one. | A bar holding widgets hid its row for a message, so its parent's content width changed, which a bar without widgets does not show. |
+| 2026-12-26 | R5 | A full-width bar asks for no width of its own; its parent gives it the width. | The lane that keeps a message from resizing neighbors also stops the bar's widgets widening a content-sized parent; a reader could take the clipping for a bug. |

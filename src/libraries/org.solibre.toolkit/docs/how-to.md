@@ -227,7 +227,9 @@ column.Add(std::move(bar));
 ```
 
 A full-width bar is as wide as the widget it ends, so where you add it picks
-its width. There are two placements.
+its width. The bar asks for no width of its own, so give its parent the
+width: a parent sized to its content does not widen for the bar's widgets.
+There are two placements.
 
 Beside a sidebar, add the bar as the last child of the split view's content
 pane. It spans the content pane, and the sidebar pane runs the window's full
