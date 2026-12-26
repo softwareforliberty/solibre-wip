@@ -75,6 +75,13 @@ class SOLIBRE_TOOLKIT_EXPORT TextArea final : public Widget {
   /// a text `SetText` gave, which leaves `Text()` as it was: `kStale` when an
   /// edit came first, `kNoMemory` when the worker could not hold the text.
   void OnRefused(std::function<void(AreaRefusal reason)> handler);
+  /// Sets what runs, on the thread of the event loop, when the worker holds a
+  /// text `SetText` gave (it answered `area-set`): `Text()` is then that text,
+  /// and every edit the worker reports after is an edit of it. Never for a
+  /// refused set. Neither this nor `OnRefused` hears the answer to a set
+  /// that a newer one waits behind: the newer set's answer is heard in its
+  /// turn.
+  void OnHeld(std::function<void()> handler);
 
  private:
   Application *application_;

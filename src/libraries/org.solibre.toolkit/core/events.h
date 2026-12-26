@@ -70,6 +70,10 @@ class NodeEvents {
   /// The worker refused the text area's set, which left its text as it was.
   virtual void AreaRefused(AreaRefusal reason) = 0;
 
+  /// The worker answered the text area's set with `area-set`: it holds the
+  /// text, and every later `area-edited` is an edit of it (file-tracking R33).
+  virtual void AreaHeld() {}
+
   /// A grid's event, in order (spreadsheet R34): its node's record already
   /// holds its serial. Never called for a cell outside the grid's size. Other
   /// nodes ignore it.

@@ -100,4 +100,8 @@ void TextArea::OnRefused(std::function<void(AreaRefusal)> handler) {
   Node().OnAreaRefused(std::move(handler));
 }
 
+void TextArea::OnHeld(std::function<void()> handler) {
+  Node().OnAreaHeld(std::move(handler));
+}
+
 }  // namespace solibre::toolkit

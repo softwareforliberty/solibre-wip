@@ -516,7 +516,8 @@ void TestAnAnswerNoSetWaitsForTellsTheAppNothing() {
   Expect(AreaText(fixture).empty());
 }
 
-void TestAMemoryRefusalIsNoMemoryAndAnAnswerSendsTheWaitingSet() {
+// Covers: file-tracking R33
+void TestARefusalOfAnOlderSetIsNotToldAndSendsTheWaitingSet() {
   Fixture fixture(Kind::kTextArea);
   Expect(fixture.node->Area()->Set("first", fixture.memory).has_value());
   Expect(fixture.node->Area()->TakeToSend().has_value());
@@ -525,7 +526,7 @@ void TestAMemoryRefusalIsNoMemoryAndAnAnswerSendsTheWaitingSet() {
   fixture.dispatch.Handle(
       app::AreaRefused{1, fixture.node->Id(), app::AreaRefusal::kMemory});
 
-  Expect(fixture.events.area_refusals.at(0) == AreaRefusal::kNoMemory);
+  Expect(fixture.events.area_refusals.empty());
   const auto out = fixture.model.Flush();
   Expect(out.size() == 1);
   Expect(Is<app::SetAreaTextOut>(out.at(0)));
@@ -860,7 +861,7 @@ int main() {
   TestAnAreaSetMakesTheSetTextTheCopyAndCallsNoEditHandler();
   TestARefusedSetKeepsTheCopyAndTellsTheAppWhy();
   TestAnAnswerNoSetWaitsForTellsTheAppNothing();
-  TestAMemoryRefusalIsNoMemoryAndAnAnswerSendsTheWaitingSet();
+  TestARefusalOfAnOlderSetIsNotToldAndSendsTheWaitingSet();
   TestAFlipThatChangesASwitchIsKeptAndToldToItsNode();
   TestAFlipToTheStateTheSwitchHasIsRecordedAndNotToldToItsNode();
   TestAFlipForAnUnknownNodeOrANodeThatIsNoSwitchIsIgnored();

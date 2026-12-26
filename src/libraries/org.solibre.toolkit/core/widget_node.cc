@@ -201,6 +201,18 @@ void WidgetNode::OnAreaRefused(std::function<void(AreaRefusal)> handler) {
   on_area_refused_ = std::move(handler);
 }
 
+void WidgetNode::OnAreaHeld(std::function<void()> handler) {
+  on_area_held_ = std::move(handler);
+}
+
+void WidgetNode::AreaHeld() {
+  if (!on_area_held_) {
+    return;
+  }
+  const auto handler = on_area_held_;
+  handler();
+}
+
 void WidgetNode::AreaEdited(const AppliedEdit &edit) {
   if (!on_area_edited_) {
     return;

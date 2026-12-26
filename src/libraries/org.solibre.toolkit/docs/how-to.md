@@ -192,6 +192,7 @@ area->OnEdited([&](std::size_t start, std::size_t end, const AreaText &text) {
   // area->Text() already holds the result.
 });
 area->OnRefused([](AreaRefusal reason) { /* kStale or kNoMemory */ });
+area->OnHeld([] { /* the worker holds the text SetText gave */ });
 const auto set = area->SetText(contents);   // kTextInvalid if not text
 ```
 

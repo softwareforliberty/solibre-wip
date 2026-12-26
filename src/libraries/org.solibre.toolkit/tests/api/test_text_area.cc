@@ -300,10 +300,13 @@ void TestACaretReportIsTheCaretAndCallsOnCaretChangedOnlyWhenItDiffers() {
   Expect(area.Caret() == (TextAreaCaret{2, 4, 1, 4}));
 }
 
+// Covers: file-tracking R33 (a refused set is never held)
 void TestARefusedSetCallsOnRefusedAndKeepsTheText() {
   Harness harness;
   std::vector<AreaRefusal> refused;
   auto &area = AreaKeepingRefusals(harness, refused);
+  int held = 0;
+  area.OnHeld([&held] { ++held; });
   Expect(area.SetText("never held").has_value());
 
   Expect(harness.Run({Messages(Edited(1, 0, 0, "mine")),
@@ -312,6 +315,53 @@ void TestARefusedSetCallsOnRefusedAndKeepsTheText() {
 
   Expect(refused.size() == 1 && refused.at(0) == AreaRefusal::kStale);
   Expect(Joined(area.Text()) == "mine");
+  Expect(held == 0);
+}
+
+// Covers: file-tracking R33
+void TestOnHeldComesAfterTheSetAndBeforeALaterTypedEdit() {
+  Harness harness;
+  auto &area = ContentOf<TextArea>(harness, harness.App());
+  std::vector<std::string> heard;
+  area.OnHeld([&] { heard.push_back("held " + Joined(area.Text())); });
+  area.OnEdited([&](std::size_t, std::size_t, const AreaText &text) {
+    heard.push_back("edited " + Joined(text));
+  });
+  Expect(area.SetText("reloaded").has_value());
+
+  Expect(harness.Run({Messages(app::AreaSet{1, 1}),
+                      Messages(Edited(1, 8, 8, "!"))}) == 1);
+
+  Expect(heard == (std::vector<std::string>{"held reloaded", "edited !"}));
+}
+
+// Covers: file-tracking R33
+void TestOnHeldWaitsForTheNewestSetWhenOneWaitsBehindTheAnswered() {
+  Harness harness;
+  auto &area = ContentOf<TextArea>(harness, harness.App());
+  std::vector<std::string> heard;
+  area.OnHeld([&] { heard.push_back(Joined(area.Text())); });
+  SetFirstAndPostSecond(harness, area);
+
+  Expect(harness.Run({Messages(app::AreaSet{1, 1}),
+                      Messages(app::AreaSet{1, 1})}) == 1);
+
+  Expect(heard == (std::vector<std::string>{"second"}));
+}
+
+// Covers: file-tracking R33
+void TestOnRefusedWaitsForTheNewestSetWhenOneWaitsBehindTheRefused() {
+  Harness harness;
+  std::vector<AreaRefusal> refused;
+  auto &area = AreaKeepingRefusals(harness, refused);
+  SetFirstAndPostSecond(harness, area);
+
+  Expect(harness.Run(
+             {Messages(app::AreaRefused{1, 1, app::AreaRefusal::kStale}),
+              Messages(app::AreaRefused{1, 1, app::AreaRefusal::kMemory})}) ==
+         1);
+
+  Expect(refused == (std::vector<AreaRefusal>{AreaRefusal::kNoMemory}));
 }
 
 void TestAMemoryRefusalIsNoMemory() {
@@ -448,6 +498,9 @@ int main() {
   TestAnAreaSetMakesTheSetTextTheTextWithNoEditHandlerCalled();
   TestBeforeAnyReportTheCaretIsAtTheStartOfTheTextsLines();
   TestACaretReportIsTheCaretAndCallsOnCaretChangedOnlyWhenItDiffers();
+  TestOnHeldComesAfterTheSetAndBeforeALaterTypedEdit();
+  TestOnHeldWaitsForTheNewestSetWhenOneWaitsBehindTheAnswered();
+  TestOnRefusedWaitsForTheNewestSetWhenOneWaitsBehindTheRefused();
   TestARefusedSetCallsOnRefusedAndKeepsTheText();
   TestAMemoryRefusalIsNoMemory();
   TestTheWaitingSetIsSentWithTheSerialOfTheLastEdit();

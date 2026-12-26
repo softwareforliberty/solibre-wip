@@ -261,7 +261,11 @@ void Dispatch::On(const display::protocol::app::AreaCaret &caret) {
 
 void Dispatch::On(const display::protocol::app::AreaSet &set) {
   if (NodeState *node = FindNode(set.window, set.node)) {
-    node->AnswerArea(std::nullopt);
+    // The copy has the text before the app hears it holds it; and a set that
+    // waits behind this one is the text last given, which is not yet held.
+    if (node->AnswerArea(std::nullopt) && !node->Area()->HasUnsent()) {
+      node->Events()->AreaHeld();
+    }
   }
 }
 
@@ -274,7 +278,9 @@ void Dispatch::On(const display::protocol::app::AreaRefused &refused) {
       refused.reason == display::protocol::app::AreaRefusal::kStale
           ? AreaRefusal::kStale
           : AreaRefusal::kNoMemory;
-  if (node->AnswerArea(reason)) {
+  // A refusal of a set that a newer one waits behind is not heard: the newer
+  // set's answer is.
+  if (node->AnswerArea(reason) && !node->Area()->HasUnsent()) {
     node->Events()->AreaRefused(reason);
   }
 }

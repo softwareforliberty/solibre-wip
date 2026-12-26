@@ -128,6 +128,10 @@ class WidgetNode final : public NodeEvents {
   void OnAreaEdited(std::function<void(const AppliedEdit &)> handler);
   /// Sets what runs when the worker refuses a text area's set.
   void OnAreaRefused(std::function<void(AreaRefusal)> handler);
+  /// Sets what runs when the worker holds a text area's set.
+  void OnAreaHeld(std::function<void()> handler);
+  /// Runs the held handler.
+  void AreaHeld() override;
   /// Sets what runs for each caret report of a text area.
   void OnAreaCaret(std::function<void(const TextAreaCaret &)> handler);
   /// The last caret report, if the worker made one.
@@ -184,6 +188,7 @@ class WidgetNode final : public NodeEvents {
   std::function<void(bool)> on_focus_changed_;
   std::function<void(const AppliedEdit &)> on_area_edited_;
   std::function<void(AreaRefusal)> on_area_refused_;
+  std::function<void()> on_area_held_;
   std::function<void(const TextAreaCaret &)> on_area_caret_;
   std::optional<TextAreaCaret> last_caret_;
   std::shared_ptr<GridHandlers> grid_handlers_;
