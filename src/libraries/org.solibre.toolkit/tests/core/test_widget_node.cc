@@ -13,6 +13,7 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "core/edits.h"
 #include "core/node_state.h"
 #include "core/rows.h"
 #include "protocol/app.h"
@@ -27,6 +28,7 @@ using solibre::testing::Expect;
 using solibre::toolkit::Click;
 using solibre::toolkit::Modifier;
 using solibre::toolkit::Modifiers;
+namespace edit = solibre::toolkit::detail::edit;
 using solibre::toolkit::detail::NodeState;
 using solibre::toolkit::detail::Properties;
 using solibre::toolkit::detail::RowsChange;
@@ -213,11 +215,39 @@ void TestAFocusNodeAddedLaterTakesTheCurrentRingSetting() {
   Expect(later.State().Props().item.focus_ring);
 }
 
+// Covers: toolkit-polish-2 R16, R17: an edit that fails after two nodes were
+// changed puts both back, gives the edit's error, and leaves the setting as
+// it was. The failing node holds a record that breaks a rule, which refuses
+// every edit of it.
+void TestAFailedFocusRingEditPutsBackEveryNodeChanged() {
+  WidgetNode node(Kind::kBox, Properties{});
+  WidgetNode inner(Kind::kChoice, Properties{});
+  Properties broken;
+  broken.item.min_width = 100;
+  broken.item.max_width = 10;
+  WidgetNode refusing(Kind::kChoice, broken);
+  node.AddFocusNode(inner.State());
+  node.AddFocusNode(refusing.State());
+  const auto refused = edit::SetFocusRing(refusing.State(), false);
+  Expect(!refused.has_value());
+
+  const auto result = node.SetFocusRing(false);
+
+  Expect(!result.has_value());
+  Expect(!refused.has_value() && !result.has_value() &&
+         result.error() == refused.error());
+  Expect(node.HasFocusRing());
+  Expect(node.State().Props().item.focus_ring);
+  Expect(inner.State().Props().item.focus_ring);
+  Expect(refusing.State().Props().item.focus_ring);
+}
+
 }  // namespace
 
 int main() {
   TestTheFocusNodesAreTheInputNodeAndTheInnerNodesAdded();
   TestAFocusNodeAddedLaterTakesTheCurrentRingSetting();
+  TestAFailedFocusRingEditPutsBackEveryNodeChanged();
   TestAClickHandlerIsGivenTheModifiersHeldAsTheClickWasMade();
   TestOnlyAClickRunsTheClickHandler();
   TestAHandlerThatTakesTheCountIsGivenEachClicksAndNoPressOrRelease();
