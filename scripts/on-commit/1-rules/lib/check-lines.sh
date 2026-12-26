@@ -993,7 +993,16 @@ rule_allowed() {
     config-service-escape)
       printf 'include[[:space:]]+"(core|file|service/core|service/sys|kit)/[^"/]*"'
       ;;
-    kit-escape) printf 'include[[:space:]]+"kit/[^"/]*"' ;;
+    # The kit's files name the kit; the app framework's edge names the
+    # edition reader alone (file-tracking R27).
+    kit-escape)
+      case "$2" in
+        */org.solibre.app-framework/sys/*)
+          printf 'include[[:space:]]+("kit/edition\\.h"|"core/[^"/]*")'
+          ;;
+        *) printf 'include[[:space:]]+"kit/[^"/]*"' ;;
+      esac
+      ;;
     # Every line of the cleanup library and of the script log's library.
     cleanup-trap)
       case "$2" in
@@ -1318,6 +1327,15 @@ app_allowed() {
   # The app framework's entry headers: the document layer and the Save and
   # Open windows of an app that edits documents (app-framework R16).
   local app_framework='<solibre/app-framework/[a-z_]+\.h>'
+  # The desktop's core and edge read the edition id through the service kit's
+  # one reader (file-tracking R27).
+  local edition=''
+  case "$1" in
+    */org.solibre.desktop/core/* | */org.solibre.desktop/sys/*)
+      edition='|"kit/edition\.h"'
+      ;;
+    *) ;;
+  esac
   case "$1" in
     */org.solibre.system-settings/*)
       case "$1" in
@@ -1335,7 +1353,7 @@ app_allowed() {
       # The one toolkit header its keys name (adoption R4).
       printf '|<solibre/toolkit/modifiers\\.h>)'
       ;;
-    */core/*) printf 'include[[:space:]]+(%s|%s)' "${std}" "${own}" ;;
+    */core/*) printf 'include[[:space:]]+(%s|%s%s)' "${std}" "${own}" "${edition}" ;;
     */org.solibre.files/sys/*)
       # The toolkit's owned descriptor is the one toolkit header the edge may
       # name (toolkit-parts R59).
@@ -1349,7 +1367,7 @@ app_allowed() {
     */sys/*)
       printf 'include[[:space:]]+(%s|%s|<solibre/paths\\.h>|"core/[^"/]*"' \
         "${std}" "${own}"
-      printf '|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>)'
+      printf '|<(sys|linux)/[^>]*>|<[a-z0-9_]+\\.h>%s)' "${edition}"
       ;;
     */org.solibre.text-editor/main.cc)
       # The app framework's entry headers, the memory and undo libraries', and

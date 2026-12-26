@@ -1,7 +1,6 @@
-// Covers: desktop R39, Assumptions (the edition id)
+// Covers: desktop R39
 //
-// What About Solibre and an app's About show, and the edition id read from a
-// kernel command line.
+// What About Solibre and an app's About show.
 #include "core/about_content.h"
 
 #include <string>
@@ -13,34 +12,9 @@
 namespace {
 
 using solibre::desktop::AboutContent;
-using solibre::desktop::EditionOf;
 using solibre::desktop::SystemAbout;
 using solibre::desktop::SystemInfo;
 using solibre::testing::Expect;
-
-void TestTheEditionIsTheValueOfSolibreEdition() {
-  Expect(EditionOf("solibre.edition=desktop") == "desktop");
-  Expect(EditionOf("ro quiet solibre.edition=minimal root=/dev/sda1") ==
-         "minimal");
-  Expect(EditionOf("solibre.edition=desktop\n") == "desktop");
-}
-
-void TestTheLastSolibreEditionWins() {
-  Expect(EditionOf("solibre.edition=a solibre.edition=b") == "b");
-  Expect(EditionOf("solibre.edition=a x solibre.edition= y").empty());
-}
-
-void TestNoEditionGivesEmpty() {
-  Expect(EditionOf("").empty());
-  Expect(EditionOf("quiet ro").empty());
-  Expect(EditionOf("solibre.edition=").empty());
-}
-
-void TestOnlyAWholeWordIsTheKey() {
-  Expect(EditionOf("xsolibre.edition=a").empty());
-  Expect(EditionOf("solibre.editionx=a").empty());
-  Expect(EditionOf("a=solibre.edition=b").empty());
-}
 
 void TestAboutSolibreShowsTheEditionAndTheKernel() {
   const AboutContent about =
@@ -62,10 +36,6 @@ void TestAboutSolibreLeavesTheEditionLineOutWithNoEdition() {
 }  // namespace
 
 int main() {
-  TestTheEditionIsTheValueOfSolibreEdition();
-  TestTheLastSolibreEditionWins();
-  TestNoEditionGivesEmpty();
-  TestOnlyAWholeWordIsTheKey();
   TestAboutSolibreShowsTheEditionAndTheKernel();
   TestAboutSolibreLeavesTheEditionLineOutWithNoEdition();
   return check_status();

@@ -15,8 +15,8 @@
 #include <utility>
 
 #include <solibre/app-framework/document_files.h>
+#include <solibre/toolkit/owned_fd.h>
 
-#include "kit/unique_fd.h"
 #include "system_file_calls.h"
 
 namespace solibre::appframework::detail {
@@ -105,7 +105,7 @@ std::expected<FileBytes, ReadFailure> SysDocumentFiles::Read(
       O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY | O_CLOEXEC;
   // open is variadic in its C declaration.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
-  const kit::UniqueFd file(::open(path.c_str(), kFlags));
+  const toolkit::OwnedFd file(::open(path.c_str(), kFlags));
   if (file.Get() < 0) {
     const int error = errno;
     return IsSymlinkRefusal(error) ? Failed(ReadFailure::Kind::kNotAFile)

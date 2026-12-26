@@ -14,8 +14,8 @@
 #include <string_view>
 
 #include <solibre/app-framework/document_files.h>
+#include <solibre/toolkit/owned_fd.h>
 
-#include "kit/unique_fd.h"
 #include "system_file_calls.h"
 
 namespace solibre::appframework::detail {
@@ -164,7 +164,7 @@ std::expected<FileId, int> SysDocumentFiles::Save(const std::string &path,
                                                   const Chunks &chunks,
                                                   bool replace) {
   const Target target = Split(path);
-  const kit::UniqueFd folder(OpenFolder(target.folder));
+  const toolkit::OwnedFd folder(OpenFolder(target.folder));
   if (folder.Get() < 0) {
     return std::unexpected(errno);
   }
@@ -175,7 +175,7 @@ std::expected<FileId, int> SysDocumentFiles::Save(const std::string &path,
   if (!made) {
     return std::unexpected(made.error());
   }
-  const kit::UniqueFd file(*made);
+  const toolkit::OwnedFd file(*made);
   struct stat info {};
   int error = WriteChunks(file.Get(), chunks, calls_);
   if (error == 0 && calls_.fsync(file.Get()) != 0) {
@@ -201,7 +201,7 @@ std::expected<FileId, int> SysDocumentFiles::Save(const std::string &path,
 bool SysDocumentFiles::Exists(const std::string &folder,
                               const std::string &name) {
   const Target target = Split(folder + '/' + name);
-  const kit::UniqueFd parent(OpenFolder(target.folder));
+  const toolkit::OwnedFd parent(OpenFolder(target.folder));
   struct stat info {};
   return parent.Get() >= 0 && ::fstatat(parent.Get(), target.name.c_str(),
                                         &info, AT_SYMLINK_NOFOLLOW) == 0;

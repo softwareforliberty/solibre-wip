@@ -5,7 +5,6 @@
 #define SOLIBRE_DESKTOP_CORE_ABOUT_CONTENT_H_
 
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace solibre::desktop {
@@ -27,10 +26,6 @@ struct AboutContent {
   std::vector<std::string> lines;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
-
-/// The edition id of the last `solibre.edition=` of a kernel command line, or
-/// empty when it has none.
-[[nodiscard]] std::string EditionOf(std::string_view command_line);
 
 /// About Solibre: `Solibre`, then `Edition <edition>`, left out when there is
 /// no edition, and `Linux <release> <machine>`.

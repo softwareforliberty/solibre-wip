@@ -424,7 +424,7 @@ check_rules() {
   local fo_files fc_files fo_core_files fc_core_files fc_views_files
   local fo_public_files fc_public_files fo_kdl_files memory_public_files
   local undo_files undo_core_files undo_public_files
-  local af_files af_core_files af_public_files
+  local af_files af_core_files af_public_files af_sys_files
   local worker_core_files toolkit_input_files color_files
   # The sandbox core includes Linux headers by design, so only the init's is
   # held to the standard headers.
@@ -601,6 +601,7 @@ check_rules() {
   mapfile -t af_files < <(source_files "${APP_FRAMEWORK_DIR}/*.cc" \
     "${APP_FRAMEWORK_DIR}/*.h")
   mapfile -t af_core_files < <(source_files "${APP_FRAMEWORK_DIR}/core/*")
+  mapfile -t af_sys_files < <(source_files "${APP_FRAMEWORK_DIR}/sys/*")
   mapfile -t af_public_files < <(source_files "${APP_FRAMEWORK_DIR}/include/*")
   mapfile -t fo_kdl_files < <(files "${FILE_OPERATIONS_DIR}/*.cc" \
     "${FILE_OPERATIONS_DIR}/*.h")
@@ -756,7 +757,8 @@ check_rules() {
   host_check 'config service includes stay on its side' \
     scripts/on-commit/1-rules/lib/check-lines.sh config-service-escape "${config_service_files[@]}"
   host_check 'service kit includes stay in its folder' \
-    scripts/on-commit/1-rules/lib/check-lines.sh kit-escape "${kit_files[@]}"
+    scripts/on-commit/1-rules/lib/check-lines.sh kit-escape "${kit_files[@]}" \
+    "${af_sys_files[@]}"
   host_check 'scene rules include standard headers and the app interface only' \
     scripts/on-commit/1-rules/lib/check-lines.sh scene-include "${scene_files[@]}"
   host_check 'only the worker'"'"'s Unicode edge includes the Unicode libraries' \

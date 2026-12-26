@@ -1,0 +1,10 @@
+Rule: the app framework's edge names the service kit's edition reader and no other kit header
+Fails with: ==> service kit includes stay in its folder failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/libraries/org.solibre.app-framework/sys/breach.h b/src/libraries/org.solibre.app-framework/sys/breach.h
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/libraries/org.solibre.app-framework/sys/breach.h
+@@ -0,0 +1 @@
++#include "kit/unique_fd.h"

@@ -950,7 +950,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_INCLUDES_desktop-render = $(CXX_INCLUDES_demo-render) -I$(FILES_SRC_DIR) \
         -I$(CONFIG_SRC_DIR) $(FILE_OPERATIONS_INCLUDES) $(FILE_CHOOSER_INCLUDES)
     CXX_ALSO_desktop-render   = $(DESKTOP_VIEW_SOURCES) $(FILES_VIEW_SOURCES) \
-        $(wildcard $(FILES_SRC_DIR)/core/*.cc) $(CXX_ALSO_RENDER)
+        $(wildcard $(FILES_SRC_DIR)/core/*.cc) $(CXX_ALSO_RENDER) \
+        $(SERVICE_KIT_SRC_DIR)/kit/edition.cc
     CXX_LIBS_desktop-render   = $(CXX_LIBS_demo-render) $(FILE_CHOOSER_NATIVE_LIBS)
     CXX_DEPS_desktop-render   = $(CXX_DEPS_demo-render) $(FILE_CHOOSER_NATIVE_DEPS)
     # The file-chooser library's views, over the same, with the toolkit's test
@@ -5215,9 +5216,10 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     DESKTOP_FILES       := $(DESKTOP_COMMAND):0755 manifest.kdl:0644
     DESKTOP_LINKS       := $(TOOLKIT_BUNDLE) $(LIBCXX_BUNDLE)
     DESKTOP_SOURCES     := $(wildcard $(DESKTOP_SRC_DIR)/*.cc $(DESKTOP_SRC_DIR)/core/*.cc $(DESKTOP_SRC_DIR)/sys/*.cc)
-    DESKTOP_OBJECTS     := $(patsubst $(DESKTOP_SRC_DIR)/%.cc,$(DESKTOP_WORK)/%.key,$(DESKTOP_SOURCES))
+    DESKTOP_OBJECTS     := $(patsubst $(DESKTOP_SRC_DIR)/%.cc,$(DESKTOP_WORK)/%.key,$(DESKTOP_SOURCES)) \
+        $(DESKTOP_WORK)/kit/edition.key
     DESKTOP_CXXFLAGS    := -I$(DESKTOP_SRC_DIR) -I$(TOOLKIT_SRC_DIR)/include \
-        $(MEMORY_INCLUDES) -I$(OBJ)/include
+        $(MEMORY_INCLUDES) -I$(SERVICE_KIT_SRC_DIR) -I$(OBJ)/include
     DESKTOP_FLAGS_FILE  := $(OBJ)/desktop-flags
     DESKTOP_LINK_LIBS   ?= -nostdlib++ -lc++
 
@@ -5229,6 +5231,9 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
     DESKTOP_OBJECT_DEPS := $(DESKTOP_FLAGS_FILE) $(DIGESTS)/toolchain $(LIBCXX_DIGEST)
 
     $(DESKTOP_WORK)/%.key: $(DESKTOP_SRC_DIR)/%.cc $(DESKTOP_OBJECT_DEPS) | $(PATHS_H)
+	$(unit_compile) $(CXX_TARGET) $(DESKTOP_CXXFLAGS) -c -o $(@:.key=.o) $<
+
+    $(DESKTOP_WORK)/kit/%.key: $(SERVICE_KIT_SRC_DIR)/kit/%.cc $(DESKTOP_OBJECT_DEPS)
 	$(unit_compile) $(CXX_TARGET) $(DESKTOP_CXXFLAGS) -c -o $(@:.key=.o) $<
 
     -include $(wildcard $(DESKTOP_WORK)/*.d $(DESKTOP_WORK)/*/*.d)

@@ -1,0 +1,10 @@
+Rule: the desktop's edge names the service kit's edition reader and no other kit header
+Fails with: ==> the apps use only the public toolkit API failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/services/org.solibre.desktop/sys/breach.h b/src/services/org.solibre.desktop/sys/breach.h
+new file mode 100644
+index 0000000..1111111
+--- /dev/null
++++ b/src/services/org.solibre.desktop/sys/breach.h
+@@ -0,0 +1 @@
++#include "kit/unique_fd.h"
