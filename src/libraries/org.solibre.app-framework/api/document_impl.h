@@ -3,6 +3,7 @@
 #ifndef SOLIBRE_APP_FRAMEWORK_API_DOCUMENT_IMPL_H_
 #define SOLIBRE_APP_FRAMEWORK_API_DOCUMENT_IMPL_H_
 
+#include <cstdint>
 #include <deque>
 #include <expected>
 #include <functional>
@@ -18,6 +19,7 @@
 #include <solibre/app-framework/file_chooser.h>
 #include <solibre/app-framework/recent_store.h>
 #include <solibre/file-operations/watcher.h>
+#include <solibre/memory/memory.h>
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/descriptor_watch.h>
 #include <solibre/toolkit/dialog.h>
@@ -75,6 +77,12 @@ struct DocumentController::Impl {
   /// What the controller keeps of an open document.
   struct Entry {
     std::unique_ptr<Document> document;
+    /// The room kept for the snapshot of a Reload, in the document's stack's
+    /// memory, from the Changed alert to the press (R34). Declared after the
+    /// document, so it is freed before the stack goes.
+    std::unique_ptr<memory::FallibleText> reserved;
+    /// How many reloads the document has had, which number its steps' keys.
+    std::uint32_t reloads = 0;
     std::shared_ptr<detail::DocumentLink> link;
     toolkit::Window *window = nullptr;
     // Whether the controller is closing the window, which is not the window
@@ -161,6 +169,14 @@ struct DocumentController::Impl {
   /// state gave, but a deleted document's last folder only while it is below
   /// the home folder, outside the Trash, and there.
   [[nodiscard]] std::string SaveFolder(const detail::Effect &effect) const;
+
+  // Reload (document_reload.cc).
+  /// `kReload`: reads `doc`'s file again into the same document, as one undo
+  /// step named `Reload` (R15, R34).
+  detail::Effects Reload(detail::DocId doc);
+  /// Keeps room for the snapshot of a reload of `doc`, as the Changed alert
+  /// shows; whether the room could be had, which the alert says (R34).
+  [[nodiscard]] bool ReserveSnapshot(detail::DocId doc);
 
   toolkit::Application *application_;
   DocumentFiles *files_;

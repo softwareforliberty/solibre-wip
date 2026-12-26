@@ -1,6 +1,7 @@
 #include <solibre/app-framework/document.h>
 
 // jscpd:ignore-start (each file names the headers it uses)
+#include <cstddef>
 #include <expected>
 #include <functional>
 #include <memory>
@@ -30,10 +31,23 @@ namespace solibre::appframework {
 
 using toolkit::Ignore;
 
+namespace {
+
+// R47: the steps a document keeps, and the bytes its steps hold, unless its
+// own constructor says otherwise.
+constexpr std::size_t kDefaultStepLimit = 100;
+constexpr std::size_t kDefaultByteLimit = std::size_t{250} * 1024 * 1024;
+
+}  // namespace
+
 Document::Document(toolkit::Application &application,
                    memory::MemoryPort &memory)
     : stack_(std::make_unique<undo::UndoStack>(memory)) {
   static_cast<void>(application);
+  // R47: the defaults, which the document's own constructor may change and
+  // the controller leaves as they are.
+  std::ignore = stack_->SetLimit(kDefaultStepLimit);
+  stack_->SetByteLimit(kDefaultByteLimit);
   // The Edit menu's items ask the document, whose `Undo` and `Redo` an app may
   // override (a spreadsheet's with an edit open does nothing).
   stack_->OnAsked([this](bool redo) {

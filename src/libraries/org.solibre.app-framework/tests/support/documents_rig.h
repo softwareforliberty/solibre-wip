@@ -13,6 +13,7 @@
 #include <deque>
 #include <expected>
 #include <functional>
+#include <limits>
 #include <map>
 #include <memory>
 #include <optional>
@@ -118,8 +119,31 @@ class FakeFiles final : public DocumentFiles {
   }
 };
 
+/// The heap, but for what a test makes it refuse: every block, or the blocks
+/// above a size.
+class LimitedMemory final : public memory::MemoryPort {
+ public:
+  [[nodiscard]] std::optional<void *> Allocate(std::size_t bytes) override {
+    if (refusing || bytes > largest) {
+      return std::nullopt;
+    }
+    return memory::HeapMemory().Allocate(bytes);
+  }
+  void Free(void *memory, std::size_t bytes) override {
+    memory::HeapMemory().Free(memory, bytes);
+  }
+
+  bool refusing = false;
+  std::size_t largest = std::numeric_limits<std::size_t>::max();
+};
+
 /// What the fake documents share: how they behave, and what happened to them.
 struct DocumentLog {
+  /// Where each document's undo stack gets its memory.
+  LimitedMemory memory;
+  /// A limit on the steps each document's stack keeps, which its constructor
+  /// sets as an app's may.
+  std::optional<std::size_t> limit;
   std::vector<class FakeDocument *> alive;
   int created = 0;
   int destroyed = 0;
@@ -155,9 +179,14 @@ struct Step {
 class FakeDocument final : public Document {
  public:
   FakeDocument(Application &application, DocumentLog &log)
-      : Document(application), application_(&application), log_(&log) {
+      : Document(application, log.memory),
+        application_(&application),
+        log_(&log) {
     log_->alive.emplace_back(this);
     ++log_->created;
+    if (log_->limit) {
+      [[maybe_unused]] const auto set = UndoStack().SetLimit(*log_->limit);
+    }
   }
   FakeDocument(const FakeDocument &) = delete;
   FakeDocument &operator=(const FakeDocument &) = delete;

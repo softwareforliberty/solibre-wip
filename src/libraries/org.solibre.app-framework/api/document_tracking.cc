@@ -204,6 +204,8 @@ detail::Effects DocumentController::Impl::Track(const detail::Effect &effect) {
       return Watch(effect);
     case detail::Effect::Kind::kLocate:
       return Locate(effect.doc);
+    case detail::Effect::Kind::kReload:
+      return Reload(effect.doc);
     case detail::Effect::Kind::kFollow:
       Follow(effect);
       break;

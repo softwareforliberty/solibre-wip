@@ -233,7 +233,29 @@ libraries' headers and docs.
   shows, the alert says the reload can't be undone ([Alerts](#alerts)).
   When it can't be had at the press, or the `Reload` step can't be pushed
   for want of memory, the reload still goes ahead, no step is pushed and
-  the undo stack is emptied, the document not edited.
+  the undo stack is emptied, the document not edited. The steps a stack
+  keeps are bound as R47 says.
+- **R47:** Each document's undo stack keeps, by the app framework's
+  default, at most 100 steps and at most 250 MiB of the memory held
+  through the stack's memory port (ADR 0034), a `Reload` step's
+  snapshot and copy included (user, 2026-12-25). That memory is all the
+  port holds: its undo and redo steps', its own room for the next step,
+  and what is reserved there for a step not yet pushed, such as a
+  snapshot while the Changed alert shows; memory a step holds elsewhere
+  isn't counted. When a new step, or a step growing by a merge
+  (toolkit-parts R46), would pass either limit, the oldest undo steps
+  drop first, only as many as it needs to fit, never a redo step; the
+  newest step is always kept, everything older dropping, when it alone
+  passes the byte limit. Nothing drops as memory is reserved, nor at an
+  Undo or Redo, whose steps were already held. An app may change or
+  remove both on a document's stack, and read the bytes held: the count
+  through the undo library's existing limit (1 to 1,000, or none), the
+  bytes through a new byte limit beside it (any number of bytes, or
+  none), so an app with large steps, such as an image editor's, picks its
+  own. Dropping a step below the clean mark loses the clean mark, as the
+  count limit does now. The defaults are set by `Document`'s constructor,
+  so a limit the app's own constructor sets stays, and the controller sets
+  neither when it binds the document.
 - **R35:** The Changed alert is one of a document window's alerts, at most
   one at a time (text-editor's Alerts): Changed while any other alert of
   the document window, or its Save window, is shown waits, and
@@ -765,3 +787,4 @@ None.
 | 2026-12-25 | R35 | A Changed between Reload's press and its read is dropped | spike-1 bug-reviewer 14 |
 | 2026-12-25 | Scope, Interfaces | Scope counts the design's decision records; Interfaces name the public additions authors see | spike-1 spec-reviewer 12, 13 |
 | 2026-12-26 | Assumptions (the edition id) | The edition id is read by the service kit's `kit::EditionOf`, which the desktop's About also uses, not by the desktop's own function | entry 12: the move the design says |
+| 2026-12-26 | R47, R34, Interfaces | Each document's stack keeps at most 100 steps and 250 MiB of step memory by default, set by `Document`'s constructor, which an app's own constructor may change, dropping the oldest only as needed, the newest always kept; the byte limit counts all the port holds, redo steps and reservations included, and only undo steps drop | entry 14: spike-1 resource-leak-reviewer 2, performance-reviewer 4 (reload snapshots grew without bound); user, 2026-12-25 |

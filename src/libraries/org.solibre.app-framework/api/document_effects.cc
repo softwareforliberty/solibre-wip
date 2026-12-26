@@ -253,13 +253,49 @@ Effects DocumentController::Impl::Write(const Effect &effect) {
   return state_.Written(effect.doc, saved);
 }
 
+namespace {
+
+// The buttons an alert shows. Cancel, and the Changed alert's Keep As-Is, is
+// the cancel button, which carries no value, and the last other button is the
+// default; with `destructive` (R34: a Reload that discards the edits and can't
+// be undone) it is destructive, and Enter presses nothing.
+std::vector<DialogButton<AlertButton>> ShownButtons(
+    const std::vector<AlertButton> &buttons, bool destructive) {
+  std::vector<DialogButton<AlertButton>> shown;
+  shown.reserve(buttons.size());
+  for (std::size_t each = 0; each < buttons.size(); ++each) {
+    const AlertButton button = buttons.at(each);
+    if (button == AlertButton::kCancel || button == AlertButton::kKeepAsIs) {
+      shown.push_back({detail::ButtonText(button), ButtonRole::kCancel, {}});
+    } else {
+      const bool last = each + 1 == buttons.size();
+      shown.push_back({detail::ButtonText(button),
+                       last ? ButtonRole::kDefault : ButtonRole::kPlain,
+                       button});
+    }
+  }
+  if (destructive) {
+    shown.back().role = ButtonRole::kDestructive;
+  }
+  return shown;
+}
+
+}  // namespace
+
 Effects DocumentController::Impl::ShowAlert(const Effect &effect) {
   const DialogId dialog = effect.dialog;
   const AlertKind kind = effect.alert;
   const std::vector<AlertButton> buttons = detail::AlertButtons(kind);
+  // R34: the state says whether the document is edited; whether the reload
+  // can be undone is whether its snapshot's room can be had, which is asked
+  // as the alert shows.
+  const bool changed = kind == AlertKind::kChanged;
+  const int flags =
+      effect.changed_flags |
+      (changed && ReserveSnapshot(effect.doc) ? detail::kChangedUndoable : 0);
   const std::string text = detail::AlertText(
       kind, effect.name, effect.error,
-      detail::AlertWords{options_.unreadable, options_.too_big});
+      detail::AlertWords{options_.unreadable, options_.too_big}, flags);
   const auto answered = [this, dialog](AlertButton button) {
     alerts_.erase(dialog);
     Apply(state_.Pressed(dialog, button));
@@ -276,23 +312,9 @@ Effects DocumentController::Impl::ShowAlert(const Effect &effect) {
     alerts_[dialog] = &made->get();
     return {};
   }
-  // Cancel is the cancel button, which carries no value, and the last other
-  // button is the default.
-  std::vector<DialogButton<AlertButton>> shown;
-  shown.reserve(buttons.size());
-  for (std::size_t each = 0; each < buttons.size(); ++each) {
-    const AlertButton button = buttons.at(each);
-    if (button == AlertButton::kCancel) {
-      shown.push_back({detail::ButtonText(button), ButtonRole::kCancel, {}});
-    } else {
-      const bool last = each + 1 == buttons.size();
-      shown.push_back({detail::ButtonText(button),
-                       last ? ButtonRole::kDefault : ButtonRole::kPlain,
-                       button});
-    }
-  }
   auto made = PromptDialog<AlertButton>::Show(
-      *application_, std::nullopt, options_.alert_title, text, shown);
+      *application_, std::nullopt, options_.alert_title, text,
+      ShownButtons(buttons, changed && flags == detail::kChangedEdited));
   if (!made) {
     return state_.Escaped(dialog);
   }

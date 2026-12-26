@@ -227,6 +227,7 @@ Effect DocumentState::ShowAlert(AlertKind kind, const std::string &name,
   dialogs_.push_back(dialog);
   Effect effect;
   effect.kind = Kind::kShowAlert;
+  effect.doc = doc;
   effect.dialog = dialog.id;
   effect.alert = kind;
   effect.name = name;
