@@ -7,12 +7,15 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "area_copy.h"
 #include "area_pending.h"
+#include "drawing/geometry.h"
 #include "field_model.h"
 #include "scene/area_editor.h"
+#include "scene/area_lines.h"
 #include "scene/field_editor.h"
 #include "scene/text_keys.h"
 #include "scene/text_rope.h"
@@ -34,6 +37,9 @@ std::string BytesOf(const scene::TextRope &rope, std::size_t start,
 }
 
 constexpr std::int64_t kMicros = 1000;
+
+/// R46: how many inputs wait for the layout.
+constexpr std::size_t kMaxWaiting = 1024;
 
 /// The bytes `[start, old_end)` of the old text that became
 /// `[start, new_end)` of the new.
@@ -93,13 +99,32 @@ Diff DiffOf(std::string_view before, std::string_view after,
 }  // namespace
 
 void TextInput::AddArea(const FieldKey &area, AreaCopy &copy,
-                        AreaPending &pending) {
+                        AreaPending &pending, AreaGeometry &geometry) {
   RemoveArea(area);
   areas_.push_back(Area{.key = area,
                         .copy = &copy,
                         .pending = &pending,
+                        .geometry = &geometry,
                         .editor = std::make_unique<display::AreaEditor>(),
                         .serial = 0});
+}
+
+bool TextInput::Submit(Work work) {
+  if (waiting_.empty()) {
+    if (const std::optional<bool> done = work()) {
+      return *done;
+    }
+  }
+  if (waiting_.size() < kMaxWaiting) {
+    waiting_.push_back(std::move(work));
+  }
+  return false;
+}
+
+void TextInput::Resume() {
+  while (!waiting_.empty() && waiting_.front()().has_value()) {
+    waiting_.pop_front();
+  }
 }
 
 void TextInput::RemoveArea(const FieldKey &area) {
@@ -112,19 +137,128 @@ TextInput::Area *TextInput::Find(const FieldKey &area) {
   return found == areas_.end() ? nullptr : &*found;
 }
 
+void TextInput::Sync(Area &held) {
+  if (held.editor->Caret() != held.copy->Caret() ||
+      held.editor->Anchor() != held.copy->Anchor()) {
+    held.editor->Select(held.copy->Anchor(), held.copy->Caret());
+  }
+}
+
 bool TextInput::Type(const FieldKey &area, std::string_view typed,
                      std::int64_t time) {
+  return Submit([this, area, text = std::string(typed), time] {
+    return InArea(
+        area,
+        [&text, time](Area &held, const scene::TextRope &rope,
+                      display::AreaLines & /*lines*/) {
+          return held.editor->Insert(text, time * kMicros, rope);
+        },
+        time);
+  });
+}
+
+std::optional<bool> TextInput::InArea(const FieldKey &area,
+                                      const AreaAction &act,
+                                      std::int64_t time) {
   Area *held = Find(area);
   if (held == nullptr) {
     return false;
   }
   const scene::TextRope before = held->copy->Body()->Rope();
+  const auto lines = held->geometry->Lines(before);
+  if (!lines) {
+    return std::nullopt;
+  }
   const std::size_t caret_before = held->copy->Caret();
   const std::size_t anchor_before = held->copy->Anchor();
-  held->editor->Select(anchor_before, caret_before);
-  const auto made = held->editor->Insert(typed, time, before);
-  if (!made) {
+  Sync(*held);
+  const auto made = act(*held, before, *lines);
+  return AreaEdited(*held, made, before, caret_before, anchor_before, time);
+}
+
+display::PointF TextInput::PointOf(const Area &held, display::AreaLines &lines,
+                                   const AreaPoint &at) {
+  const std::size_t paragraph =
+      std::min(held.pending->MapForward(at.serial, at.paragraph), lines.Size());
+  return {at.x, lines.PlaceOf(paragraph).top + at.y};
+}
+
+bool TextInput::KeyInArea(const FieldKey &area, display::TextCommand command,
+                          bool shift, std::int64_t time) {
+  // The undo stack undoes and redoes, not the area's own history.
+  if (command == display::TextCommand::kUndo ||
+      command == display::TextCommand::kRedo) {
     return false;
+  }
+  return Submit([this, area, command, shift, time] {
+    return InArea(
+        area,
+        [command, shift, time](Area &held, const scene::TextRope &rope,
+                               display::AreaLines &lines) {
+          return held.editor->Key(command, shift, time * kMicros, rope, lines,
+                                  held.geometry->ViewHeight());
+        },
+        time);
+  });
+}
+
+bool TextInput::PressInArea(const FieldKey &area, const AreaPoint &at,
+                            bool shift, std::int64_t time) {
+  return Submit([this, area, at, shift, time] {
+    return InArea(
+        area,
+        [at, shift, time](Area &held, const scene::TextRope & /*rope*/,
+                          display::AreaLines &lines) {
+          held.editor->PressAt(PointOf(held, lines, at), shift, time * kMicros,
+                               held.geometry->Scale(), lines);
+          return std::optional<display::AreaChange>();
+        },
+        time);
+  });
+}
+
+bool TextInput::DragInArea(const FieldKey &area, const AreaPoint &at,
+                           std::int64_t time) {
+  return Submit([this, area, at, time] {
+    return InArea(
+        area,
+        [at, time](Area &held, const scene::TextRope &rope,
+                   display::AreaLines &lines) {
+          held.editor->DragTo(
+              PointOf(held, lines, at), held.geometry->ViewTop(rope),
+              held.geometry->ViewHeight(), time * kMicros, lines);
+          return std::optional<display::AreaChange>();
+        },
+        time);
+  });
+}
+
+bool TextInput::ReleaseInArea(const FieldKey &area) {
+  return Submit([this, area]() -> std::optional<bool> {
+    Area *held = Find(area);
+    if (held == nullptr) {
+      return false;
+    }
+    held->editor->Release();
+    return true;
+  });
+}
+
+bool TextInput::AreaEdited(Area &held,
+                           const std::optional<display::AreaChange> &made,
+                           const scene::TextRope &before,
+                           std::size_t caret_before, std::size_t anchor_before,
+                           std::int64_t time) {
+  const FieldKey area = held.key;
+  if (!made) {
+    const std::size_t caret = held.editor->Caret();
+    const std::size_t anchor = held.editor->Anchor();
+    if (caret == caret_before && anchor == anchor_before) {
+      return false;
+    }
+    held.copy->SetSelection(caret, anchor);
+    out_->SetCaret(area, caret, anchor);
+    return true;
   }
   const std::string removed = BytesOf(before, made->start, made->end);
   const std::string inserted =
@@ -134,19 +268,19 @@ bool TextInput::Type(const FieldKey &area, std::string_view typed,
                           .inserted = inserted,
                           .caret_before = caret_before,
                           .anchor_before = anchor_before,
-                          .caret_after = held->editor->Caret(),
-                          .anchor_after = held->editor->Anchor()};
-  if (!held->copy->ApplyChange(change, false)) {
+                          .caret_after = held.editor->Caret(),
+                          .anchor_after = held.editor->Anchor()};
+  if (!held.copy->ApplyChange(change, false)) {
     return false;
   }
-  const std::uint32_t after = held->serial;
-  held->serial += 1;
-  held->pending->Changed(held->serial, after, before, made->start, made->end,
-                         inserted.size());
+  const std::uint32_t after = held.serial;
+  held.serial += 1;
+  held.pending->Changed(held.serial, after, before, made->start, made->end,
+                        inserted.size());
   // A step the stack cannot hold is lost; the text stays as typed.
   [[maybe_unused]] const bool kept =
-      steps_->OnEdit(area, change, held->serial, time);
-  out_->ChangeArea(area, AreaChangeOut{.serial = held->serial,
+      steps_->OnEdit(area, change, held.serial, time);
+  out_->ChangeArea(area, AreaChangeOut{.serial = held.serial,
                                        .after = after,
                                        .start = made->start,
                                        .end = made->end,
@@ -221,31 +355,61 @@ bool TextInput::Edited(Field &held, const std::optional<std::string> &next,
   return true;
 }
 
-bool TextInput::Drive(const FieldKey &field,
-                      std::optional<display::TextCommand> command, bool shift,
-                      std::string_view typed, std::int64_t time) {
+std::optional<bool> TextInput::InField(const FieldKey &field,
+                                       const FieldAction &act,
+                                       std::int64_t time) {
   Field *held = FindField(field);
   if (held == nullptr) {
     return false;
   }
   const auto layout = held->layouts->Lay(field, held->model->text);
   if (!layout) {
-    return false;
+    return std::nullopt;
   }
   const display::FieldView view{held->model->text, layout.get(),
                                 held->layouts->Scale()};
   const std::size_t caret = held->editor->Caret();
   const std::size_t anchor = held->editor->Anchor();
-  const auto next =
-      command
-          ? held->editor->Key(*command, shift, view, time * kMicros)
-          : held->editor->Insert(typed, held->max_length, view, time * kMicros);
-  return Edited(*held, next, caret, anchor, time);
+  return Edited(*held, act(*held, view), caret, anchor, time);
+}
+
+bool TextInput::PressInField(const FieldKey &field, double x, bool shift,
+                             std::int64_t time) {
+  return Submit([this, field, x, shift, time] {
+    return InField(
+        field,
+        [x, shift, time](Field &held, const display::FieldView &view) {
+          held.editor->PressAt(x, shift, time * kMicros, view);
+          return std::optional<std::string>();
+        },
+        time);
+  });
+}
+
+bool TextInput::DragInField(const FieldKey &field, double x,
+                            std::int64_t time) {
+  return Submit([this, field, x, time] {
+    return InField(
+        field,
+        [x](Field &held, const display::FieldView &view) {
+          held.editor->DragTo(x, view);
+          return std::optional<std::string>();
+        },
+        time);
+  });
 }
 
 bool TextInput::TypeInField(const FieldKey &field, std::string_view typed,
                             std::int64_t time) {
-  return Drive(field, std::nullopt, false, typed, time);
+  return Submit([this, field, text = std::string(typed), time] {
+    return InField(
+        field,
+        [&text, time](Field &held, const display::FieldView &view) {
+          return held.editor->Insert(text, held.max_length, view,
+                                     time * kMicros);
+        },
+        time);
+  });
 }
 
 bool TextInput::KeyInField(const FieldKey &field, display::TextCommand command,
@@ -255,7 +419,14 @@ bool TextInput::KeyInField(const FieldKey &field, display::TextCommand command,
       command == display::TextCommand::kRedo) {
     return false;
   }
-  return Drive(field, command, shift, {}, time);
+  return Submit([this, field, command, shift, time] {
+    return InField(
+        field,
+        [command, shift, time](Field &held, const display::FieldView &view) {
+          return held.editor->Key(command, shift, view, time * kMicros);
+        },
+        time);
+  });
 }
 
 bool TextInput::Enter(const FieldKey &field) {

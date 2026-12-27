@@ -71,6 +71,11 @@ class AreaCopy {
   /// them; 0 before any.
   [[nodiscard]] std::size_t Caret() const { return caret_; }
   [[nodiscard]] std::size_t Anchor() const { return anchor_; }
+  /// Moves the caret and the anchor, as a key or a press does.
+  void SetSelection(std::size_t caret, std::size_t anchor) {
+    caret_ = caret;
+    anchor_ = anchor;
+  }
   /// Puts `change` on the text, or takes it off when `reverse`, and sets the
   /// caret and the anchor to those after it, or before it when reversed.
   /// `NoMemory`, with nothing changed, when the text cannot be held.

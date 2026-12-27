@@ -107,6 +107,25 @@ void TestANewThemeMakesTheLayoutAnew() {
   Expect(before.value_or(0) > after.value_or(0));
 }
 
+void TestTheEditorReadsTheLinesTheScaleAndTheShownHeight() {
+  Maker maker;
+  TextLayouts layouts(maker);
+  AreaView view(layouts, kSampleBodyId);
+  view.SetViewport(100, 80, 15, 3);
+  const TextRope text = Rope("aaaa bbbb cccc\nxy");
+  Expect(view.Lines(text) == nullptr);
+  MakeLayout(layouts, 2.0);
+  const auto lines = view.Lines(text);
+  Expect(lines != nullptr);
+
+  WorkerLayout worker(2.0, 100);
+  AreaLayoutLines expected(worker.area, text);
+  Expect(lines != nullptr &&
+         lines->BoundaryAt({12, 5}) == expected.BoundaryAt({12, 5}));
+  Expect(view.Scale() == 2.0 && view.ViewHeight() == 80);
+  Expect(view.ViewTop(text) == expected.PlaceOf(15).top + 3);
+}
+
 }  // namespace
 
 int main() {
@@ -115,5 +134,6 @@ int main() {
   TestAPressIsPlacedAsTheWorkersLayoutPlacesIt();
   TestTheTopIsTheTopParagraphsTopAndTheYWithinIt();
   TestANewThemeMakesTheLayoutAnew();
+  TestTheEditorReadsTheLinesTheScaleAndTheShownHeight();
   return check_status();
 }

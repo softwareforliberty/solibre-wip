@@ -6,6 +6,7 @@
 
 #include "scene/area_layout.h"
 #include "scene/area_layout_lines.h"
+#include "scene/area_lines.h"
 #include "scene/text_rope.h"
 
 namespace solibre::toolkit::detail {
@@ -27,6 +28,21 @@ std::optional<std::size_t> AreaView::BoundaryAt(
   }
   display::AreaLayoutLines lines(*area, text);
   return lines.BoundaryAt({x, lines.PlaceOf(paragraph).top + y});
+}
+
+std::unique_ptr<display::AreaLines> AreaView::Lines(
+    const display::scene::TextRope &text) {
+  display::AreaLayout *area = Layout();
+  if (area == nullptr) {
+    return nullptr;
+  }
+  return std::make_unique<display::AreaLayoutLines>(*area, text);
+}
+
+double AreaView::Scale() const { return layouts_->Scale(); }
+
+double AreaView::ViewTop(const display::scene::TextRope &text) {
+  return Top(text).value_or(0);
 }
 
 std::optional<double> AreaView::Top(const display::scene::TextRope &text) {

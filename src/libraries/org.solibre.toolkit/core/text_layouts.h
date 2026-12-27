@@ -69,6 +69,8 @@ class TextLayouts {
   /// is kept for a font that no theme waits for.
   void OnFont(kit::UniqueFd font);
 
+  /// The scale of the layout.
+  [[nodiscard]] double Scale() const { return scale_; }
   /// Whether a layout is made.
   [[nodiscard]] bool Ready() const { return layouter_ != nullptr; }
   /// How many layouts have been made, which tells a holder of paragraphs

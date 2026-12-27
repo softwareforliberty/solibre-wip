@@ -13,16 +13,28 @@
 
 #include "drawing/glyphs.h"
 #include "scene/area_layout.h"
+#include "scene/area_lines.h"
 #include "scene/text_rope.h"
+#include "text_input.h"
 #include "text_layouts.h"
 
 namespace solibre::toolkit::detail {
 
-class AreaView {
+class AreaView final : public AreaGeometry {
  public:
   /// A view whose layout is made by `layouts` in `font`, which outlive it.
   AreaView(TextLayouts &layouts, display::FontId font)
       : layouts_(&layouts), font_(font) {}
+
+  /// The area's geometry for its editor (`AreaGeometry`): the lines of
+  /// `text` as the layout makes them, null before it is made; the scale of
+  /// the layouts; the shown height and the top of the shown content (0 before
+  /// a layout is made).
+  [[nodiscard]] std::unique_ptr<display::AreaLines> Lines(
+      const display::scene::TextRope &text) override;
+  [[nodiscard]] double Scale() const override;
+  [[nodiscard]] double ViewHeight() const override { return height_; }
+  [[nodiscard]] double ViewTop(const display::scene::TextRope &text) override;
 
   /// The worker's `text-viewport`: the shown size and the top shown
   /// paragraph and the y within it.
