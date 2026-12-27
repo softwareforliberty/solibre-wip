@@ -75,11 +75,14 @@ late_lint_report() {
     # A lint of a file written again since is out of date: never waited for.
     # So is one whose sources linted changed or went since, as when a
     # header's includers were edited or moved after the header was written
-    # (2026-12-26). A record from before `inputs` has none to check.
+    # (2026-12-26). A record from before `inputs` has none to check. Its lint
+    # is stopped with it: left running with no record, nothing could stop it
+    # later, and three such lints ran on beside the gate that would have
+    # stopped them (files-app, 2026-12-27).
     if ! shasum -a 256 --status -c -- "${record}/files" 2>/dev/null \
       || { [[ -e "${record}/inputs" ]] \
         && ! shasum -a 256 --status -c -- "${record}/inputs" 2>/dev/null; }; then
-      rm -rf -- "${record:?}"
+      late_lint_drop "${record}"
       continue
     fi
     # An includers' lint can take many minutes: never waited for (W105).
@@ -133,20 +136,31 @@ late_lint_stop_tree() {
   kill "$1" 2>/dev/null || true
 }
 
-#######################################
-# Stops the includers' lints (W105) of a checkout and removes their records:
-# every one, or those of the headers given. A lint still running is stopped
-# with every process under it, so its shell, waiting on none, ends its run,
-# which ends its steps in the container. Its pid is trusted only while the
-# record has no status and the process is lint-in-background.bash.
+# Removes a record, first stopping its lint when it still runs, with every
+# process under it, so its shell, waiting on none, ends its run, which ends
+# its steps in the container. Its pid is trusted only while the record has
+# no status and the process is lint-in-background.bash.
+# Arguments:
+#   The record's folder.
+late_lint_drop() {
+  local record="$1" pid
+  pid="$(cat -- "${record}/pid" 2>/dev/null)" || pid=''
+  if [[ -n "${pid}" && ! -e "${record}/status" ]] \
+    && [[ "$(ps -o command= -p "${pid}" 2>/dev/null)" == *lint-in-background.bash* ]]; then
+    late_lint_stop_tree "${pid}"
+  fi
+  rm -rf -- "${record:?}"
+}
+
+# Stops the includers' lints (W105) of a checkout and removes their records
+# (late_lint_drop): every one, or those of the headers given.
 # Globals:
 #   LATE_LINT_DIR
 # Arguments:
 #   The checkout's root, then the headers, as paths from its root, or none
 #   for every record.
-#######################################
 late_lint_stop_includers() {
-  local root="$1" record pid
+  local root="$1" record
   shift
   for record in "${root}/${LATE_LINT_DIR}"/includers.*/; do
     record="${record%/}"
@@ -156,13 +170,7 @@ late_lint_stop_includers() {
       cut -d ' ' -f 3- -- "${record}/files" \
         | grep -qxF -f <(printf '%s\n' "$@") || continue
     fi
-    pid="$(cat -- "${record}/pid" 2>/dev/null)" || pid=''
-    if [[ -n "${pid}" && ! -e "${record}/status" ]] \
-      && ps -o command= -p "${pid}" 2>/dev/null \
-      | grep -qF 'lint-in-background.bash'; then
-      late_lint_stop_tree "${pid}"
-    fi
-    rm -rf -- "${record:?}"
+    late_lint_drop "${record}"
   done
 }
 
