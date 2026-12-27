@@ -243,6 +243,27 @@ class FakeWindowEvents final : public detail::WindowEvents {
   std::vector<std::uint32_t> left;
 };
 
+/// Typing steps that write down the edits they were given and the fields
+/// they were told to forget.
+class FakeEditSteps final : public detail::EditSteps {
+ public:
+  bool OnEdit(const detail::FieldKey &field, const detail::TextChange &change,
+              std::uint32_t serial, std::int64_t time) override {
+    edits.push_back(
+        std::to_string(field.window) + "/" + std::to_string(field.node) + " " +
+        std::string(change.removed) + ">" + std::string(change.inserted) + " " +
+        std::to_string(serial) + " " + std::to_string(time));
+    return true;
+  }
+  void Forget(const detail::FieldKey &field) override {
+    forgotten.push_back(std::to_string(field.window) + "/" +
+                        std::to_string(field.node));
+  }
+
+  std::vector<std::string> edits;
+  std::vector<std::string> forgotten;
+};
+
 /// A stack that writes down what it was asked.
 class FakeStack final : public detail::StackEvents {
  public:
@@ -262,9 +283,11 @@ class FakeStack final : public detail::StackEvents {
   }
   void BreakAll() override { steps.emplace_back("break"); }
   void UndoAsked(bool redo) override { asked.push_back(redo); }
+  [[nodiscard]] detail::EditSteps &Steps() override { return edit_steps; }
 
   std::vector<std::string> steps;
   std::vector<bool> asked;
+  FakeEditSteps edit_steps;
 };
 
 /// A node's events that record what they heard, and answer as told.

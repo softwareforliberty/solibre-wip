@@ -424,6 +424,19 @@ void NodeState::Accept(const std::string &text, std::uint32_t serial) {
   }
 }
 
+bool NodeState::FollowModel() {
+  if (kind_ != scene::Kind::kField) {
+    return false;
+  }
+  const bool changed = props_.text != model_.text;
+  props_.text = model_.text;
+  if (window_ != nullptr) {
+    window_->Recount(*this, TextBytesOf(kind_, props_));
+    window_->FieldTextQueued(*this);
+  }
+  return changed;
+}
+
 void NodeState::Flip(bool on, std::uint32_t serial) {
   props_.on = on;
   props_.seen = serial;

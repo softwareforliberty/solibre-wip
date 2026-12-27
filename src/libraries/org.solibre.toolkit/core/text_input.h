@@ -160,6 +160,8 @@ class TextInput {
                 std::uint16_t max_length);
   /// Ends the registration of `field`, and its Typing steps; none is a no-op.
   void RemoveField(const FieldKey &field);
+  /// `field` now holds at most `max_length` code points; none is a no-op.
+  void LimitField(const FieldKey &field, std::uint16_t max_length);
 
   /// `typed` was typed in `field` at `time` milliseconds. False when it made
   /// no change: no such field, nothing printable, too long, or no layout.

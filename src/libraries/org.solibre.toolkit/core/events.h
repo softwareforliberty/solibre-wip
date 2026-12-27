@@ -185,6 +185,10 @@ class StackEvents {
   /// its Undo or, with `redo`, its Redo; an error is dropped, the step
   /// staying.
   virtual void UndoAsked(bool redo) = 0;
+
+  /// The Typing steps the edits of the stack's joined fields go to
+  /// (file-tracking R40).
+  [[nodiscard]] virtual EditSteps &Steps() = 0;
 };
 
 /// What the core asks of the application.

@@ -16,6 +16,11 @@
 
 namespace solibre::toolkit::detail {
 
+/// Applies `change` to `model`, or reverses it when `reverse`, and puts the
+/// caret and the anchor where the change had them. Whether it fit the text:
+/// when it did not, nothing changes.
+bool ApplyToField(FieldModel &model, const TextChange &change, bool reverse);
+
 class TextModels final : public TextModel {
  public:
   /// Makes `copy`, which outlives its registration, the model of the area

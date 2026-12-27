@@ -412,6 +412,17 @@ void TestATextSetByTheAppClearsTheUndoSteps() {
   Expect(rig.Text() == "ab");
 }
 
+void TestSelectPutsTheCaretAndAnchorWhereTheModelHasThemOnBoundaries() {
+  Rig rig("a\xC3\xA9z", 0);
+  rig.Editor().Select(1, 3, rig.View());
+  Expect(rig.Editor().Caret() == 1);
+  Expect(rig.Editor().Anchor() == 3);
+  // Byte 2 is inside the two-byte letter: the editor snaps before it.
+  rig.Editor().Select(2, 2, rig.View());
+  Expect(rig.Editor().Caret() == 1);
+  Expect(rig.Editor().Anchor() == 1);
+}
+
 void TestSelectAllSelectsTheWholeTextAndChangesNothing() {
   Rig rig("abc", 1);
   rig.Key(TextCommand::kSelectAll);
@@ -763,6 +774,7 @@ int main() {
   TestANewEditDropsTheRedo();
   TestAHundredUndoStepsAreKept();
   TestATextSetByTheAppClearsTheUndoSteps();
+  TestSelectPutsTheCaretAndAnchorWhereTheModelHasThemOnBoundaries();
   TestSelectAllSelectsTheWholeTextAndChangesNothing();
   TestTypedTextIsInsertedAtTheCaretAndReplacesTheSelection();
   TestTextThatIsNotPrintableIsRefused();

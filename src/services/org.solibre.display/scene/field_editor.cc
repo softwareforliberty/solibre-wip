@@ -293,6 +293,13 @@ void FieldEditor::TextChanged(const FieldView &view) {
   Snap(view);
 }
 
+void FieldEditor::Select(std::size_t caret, std::size_t anchor,
+                         const FieldView &view) {
+  caret_ = caret;
+  anchor_ = anchor;
+  Snap(view);
+}
+
 // A deleting key: the selection goes, else what the key deletes from the
 // caret; the text without it, or nothing when no whole code points are cut.
 std::optional<std::string> FieldEditor::Delete(TextCommand key,

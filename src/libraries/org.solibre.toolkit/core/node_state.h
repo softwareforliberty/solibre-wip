@@ -367,6 +367,11 @@ class NodeState {
   /// any other, and has the window send the grid's record again.
   void SetBar(NodeState *bar);
 
+  /// The toolkit's own text input changed a field's model: the record takes
+  /// the model's text and the window sends the model whole, caret and anchor
+  /// with it. Whether the text changed; none for another kind of node.
+  bool FollowModel();
+
   /// Sets a field to `text`, an amendment of the latest edit, which is sent
   /// with that edit's serial. False, and nothing changes, when the text breaks
   /// a rule.

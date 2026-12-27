@@ -11,6 +11,20 @@
 
 namespace solibre::toolkit::detail {
 
+bool ApplyToField(FieldModel &model, const TextChange &change, bool reverse) {
+  // Applied, the change turns `removed` into `inserted`; reversed, back.
+  const std::string_view taken = reverse ? change.inserted : change.removed;
+  const std::string_view given = reverse ? change.removed : change.inserted;
+  if (change.start > model.text.size() ||
+      taken.size() > model.text.size() - change.start) {
+    return false;
+  }
+  model.text.replace(change.start, taken.size(), given);
+  model.caret = reverse ? change.caret_before : change.caret_after;
+  model.anchor = reverse ? change.anchor_before : change.anchor_after;
+  return true;
+}
+
 void TextModels::AddArea(const FieldKey &area, AreaCopy &copy) {
   Remove(area);
   areas_.Add(area, copy);
@@ -38,17 +52,8 @@ void TextModels::Apply(const FieldKey &field, const TextChange &change,
   if (found == fields_.end()) {
     return;
   }
-  FieldModel &model = *found->second;
-  // Applied, the change turns `removed` into `inserted`; reversed, back.
-  const std::string_view taken = reverse ? change.inserted : change.removed;
-  const std::string_view given = reverse ? change.removed : change.inserted;
-  if (change.start > model.text.size() ||
-      taken.size() > model.text.size() - change.start) {
-    return;
-  }
-  model.text.replace(change.start, taken.size(), given);
-  model.caret = reverse ? change.caret_before : change.caret_after;
-  model.anchor = reverse ? change.anchor_before : change.anchor_after;
+  [[maybe_unused]] const bool fit =
+      ApplyToField(*found->second, change, reverse);
 }
 
 }  // namespace solibre::toolkit::detail

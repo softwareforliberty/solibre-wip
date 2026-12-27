@@ -729,6 +729,7 @@ void WindowModel::FieldTextQueued(NodeState &node) {
     pending_->Add(1);
   }
   node.field_text_out_ = true;
+  dirty_.insert(node.id_);
 }
 
 void WindowModel::AreaQueued(NodeState &node) {

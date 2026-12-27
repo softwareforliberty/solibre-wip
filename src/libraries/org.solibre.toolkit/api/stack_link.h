@@ -51,6 +51,7 @@ class StackLink final : public StackEvents,
   void ForgetWindow(std::uint32_t window) override;
   void BreakAll() override;
   void UndoAsked(bool redo) override;
+  [[nodiscard]] EditSteps &Steps() override { return typing_; }
 
   // What the Typing steps ask of the worker (R51). Before the application is
   // connected there is no worker, and no field to have a step.

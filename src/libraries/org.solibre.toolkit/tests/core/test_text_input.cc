@@ -327,6 +327,18 @@ void TestAFieldWithNoStackTypesAndLeavesNoStep() {
   input.RemoveField(kField);
 }
 
+// Covers: file-tracking R39, R40
+void TestAnEditStartsFromTheCaretTheModelHasNowNotTheEditorsOwn() {
+  FieldRig rig("abc");
+  // The app's undo or text set moved the model under the input.
+  rig.model.text = "xyz";
+  rig.model.caret = 1;
+  rig.model.anchor = 1;
+  Expect(rig.input.TypeInField(kField, "-", 100));
+  Expect(rig.model.text == "x-yz" && rig.model.caret == 2);
+  rig.stack.StandIns().Reset();
+}
+
 void TestEnterSubmitsAndATooLongTextIsRefused() {
   FieldRig rig("ab");
   Expect(rig.input.Enter(kField) && rig.sent.submitted == 1);
@@ -448,6 +460,7 @@ int main() {
   TestTypingInAFieldPutsTheTextOnTheModelAndSendsItAll();
   TestBackspaceDeletesBeforeTheCaretAndAMoveSendsTheCaret();
   TestAFieldWithNoStackTypesAndLeavesNoStep();
+  TestAnEditStartsFromTheCaretTheModelHasNowNotTheEditorsOwn();
   TestEnterSubmitsAndATooLongTextIsRefused();
   TestLosingFocusEndsTheFieldsSteps();
   TestAMoveKeyInAnAreaMovesTheCaretOnly();

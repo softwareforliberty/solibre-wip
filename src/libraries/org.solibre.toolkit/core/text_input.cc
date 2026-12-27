@@ -310,6 +310,12 @@ void TextInput::RemoveField(const FieldKey &field) {
   }
 }
 
+void TextInput::LimitField(const FieldKey &field, std::uint16_t max_length) {
+  if (Field *held = FindField(field)) {
+    held->max_length = max_length;
+  }
+}
+
 TextInput::Field *TextInput::FindField(const FieldKey &field) {
   const auto found = std::ranges::find_if(
       fields_, [&field](const Field &one) { return one.key == field; });
@@ -368,6 +374,12 @@ std::optional<bool> TextInput::InField(const FieldKey &field,
   }
   const display::FieldView view{held->model->text, layout.get(),
                                 held->layouts->Scale()};
+  // The model moved under the editor when the app set the text or undid a
+  // step: the edit starts from the model's caret.
+  if (held->editor->Caret() != held->model->caret ||
+      held->editor->Anchor() != held->model->anchor) {
+    held->editor->Select(held->model->caret, held->model->anchor, view);
+  }
   const std::size_t caret = held->editor->Caret();
   const std::size_t anchor = held->editor->Anchor();
   return Edited(*held, act(*held, view), caret, anchor, time);

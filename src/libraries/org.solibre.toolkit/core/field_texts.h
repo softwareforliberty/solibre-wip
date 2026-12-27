@@ -1,0 +1,118 @@
+// The text input of the plain fields (file-tracking R39, R40): it hears the
+// worker's keys, presses and focus of a field, finds the field's node and
+// model in the window the message names, and gives them to the text input.
+// What the input changes goes back to the node: its record follows the model,
+// the window sends the model whole, and the app hears `Edited` or `Submitted`.
+// A field's edits go to the Typing steps of its window's undo stack when it
+// joins one, else to none. Pure.
+#ifndef SOLIBRE_TOOLKIT_CORE_FIELD_TEXTS_H_
+#define SOLIBRE_TOOLKIT_CORE_FIELD_TEXTS_H_
+
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <string_view>
+#include <vector>
+
+#include "active_stack.h"
+#include "dispatch.h"
+#include "node_state.h"
+#include "protocol/app.h"
+#include "scene/text_layout.h"
+#include "text_events.h"
+#include "text_input.h"
+#include "text_layouts.h"
+#include "typing_record.h"
+#include "typing_steps.h"
+
+namespace solibre::toolkit::detail {
+
+class FieldTexts final : public TextEvents,
+                         public TextModel,
+                         private TextOut,
+                         private FieldLayouts,
+                         private EditSteps {
+ public:
+  /// The text input of the fields of `windows`, whose stacks `stacks` names
+  /// and whose fields are laid out by `layouts`; all three outlive it.
+  FieldTexts(const WindowMap &windows, const ActiveStack &stacks,
+             TextLayouts &layouts)
+      : windows_(&windows), stacks_(&stacks), layouts_(&layouts) {}
+
+  /// The layout was made: what waited for it is done now, in order.
+  void LayoutReady() { input_.Resume(); }
+
+  /// The field or text area `field` left its window.
+  void Left(const FieldKey &field);
+  /// Every field of `window` left with it.
+  void WindowGone(std::uint32_t window);
+
+  // What the worker tells the input. An area is not a field: nothing of it
+  // is taken here.
+  bool Key(const FieldKey &field,
+           const display::protocol::app::Key &key) override;
+  void Pointer(const FieldKey &field,
+               const display::protocol::app::TextPointer &pointer) override;
+  void Focus(const FieldKey &field, bool focused) override;
+  void Viewport(const FieldKey &field,
+                const display::protocol::app::TextViewport &viewport) override;
+  void AreaSet(const FieldKey &area, std::uint32_t serial) override;
+  void AreaRefused(const FieldKey &area, std::uint32_t serial) override;
+
+  /// A step of the field's own edits was undone or redone: its model takes
+  /// the change, and the node follows it like any edit.
+  void Apply(const FieldKey &field, const TextChange &change,
+             bool reverse) override;
+
+ private:
+  // What the input sends: a field's text and caret, and its submission.
+  void ChangeArea(const FieldKey &area, const AreaChangeOut &change) override;
+  void SetField(const FieldKey &field, std::string_view text, std::size_t caret,
+                std::size_t anchor) override;
+  void Submitted(const FieldKey &field) override;
+  void SetCaret(const FieldKey &area, std::size_t caret,
+                std::size_t anchor) override;
+
+  // What lays a field's text out.
+  [[nodiscard]] std::shared_ptr<const display::TextLayout> Lay(
+      const FieldKey &field, std::string_view text) override;
+  [[nodiscard]] double Scale() const override { return layouts_->Scale(); }
+
+  // The Typing steps the field's edits go to.
+  [[nodiscard]] bool OnEdit(const FieldKey &field, const TextChange &change,
+                            std::uint32_t serial, std::int64_t time) override;
+  void Forget(const FieldKey &field) override;
+
+  /// A key of the Text keys table in `field`: an undo or redo is the stack's,
+  /// any other is the input's.
+  void CommandKey(const FieldKey &field, const NodeState &node,
+                  display::TextCommand command, bool shift, std::int64_t time);
+  /// The node of `field` when it is a field in a window, else null.
+  [[nodiscard]] NodeState *FieldNode(const FieldKey &field) const;
+  /// Registers the field with the input, again when its model is another or
+  /// its limit changed; the node, or null, which ends a registration.
+  [[nodiscard]] NodeState *Ready(const FieldKey &field);
+  /// The steps of the stack the field's window has, when the field joins it.
+  [[nodiscard]] EditSteps &StepsOf(const FieldKey &field);
+  /// The node follows its model, and the app hears of a changed text; its
+  /// amendment is set.
+  void Follow(const FieldKey &field);
+
+  const WindowMap *windows_;
+  const ActiveStack *stacks_;
+  TextLayouts *layouts_;
+  NoSteps none_;
+  /// What the input holds of each field, to tell another model or limit from
+  /// the same.
+  struct Registered {
+    FieldKey field;
+    const FieldModel *model = nullptr;
+    std::uint16_t max_length = 0;
+  };
+  std::vector<Registered> registered_;
+  TextInput input_{*this, *this};
+};
+
+}  // namespace solibre::toolkit::detail
+
+#endif  // SOLIBRE_TOOLKIT_CORE_FIELD_TEXTS_H_

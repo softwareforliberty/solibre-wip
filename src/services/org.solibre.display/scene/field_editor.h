@@ -91,6 +91,12 @@ class FieldEditor {
   /// selected, and no undo steps left (R44).
   void TextChanged(const FieldView &view);
 
+  /// The model of the field moved the caret and anchor outside the editor, as
+  /// the app's undo or an earlier text does: they are now `caret` and
+  /// `anchor`, snapped to the boundaries of the view's text. The presses'
+  /// count and the history stay.
+  void Select(std::size_t caret, std::size_t anchor, const FieldView &view);
+
   /// Joins the field's history to the toolkit's undo stack (toolkit-parts
   /// R51): from now it reports each step in `TakeEvents`.
   void JoinUndo(bool joins) { reports_.Join(joins); }
