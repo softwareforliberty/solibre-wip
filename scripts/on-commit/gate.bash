@@ -456,6 +456,9 @@ check_rules() {
     "${WORKER_DIR}/core/*" "${CLIENT_DIR}/core/*")
   mapfile -t render_files < <(source_files "${DISPLAY_DIR}/render/*" \
     "${DISPLAY_CORE_DIR}/render/*")
+  # Filled here, as the config bundle's other layers are filled below, so
+  # cxx_core_files holds its core (it was empty here until 2026-12-27).
+  mapfile -t config_core_files < <(source_files "${CONFIG_DIR}/core/*")
   cxx_core_files=("${udev_core_files[@]}" "${gui_core_files[@]}"
     "${kdl_files[@]}" "${shared_files[@]}" "${drawing_files[@]}"
     "${config_core_files[@]}")
@@ -495,8 +498,7 @@ check_rules() {
     ":(exclude)${DEVICE_DIR}/sys/allow_list.*")
   # The config bundle's layers. The library's archive is every file of
   # core/ and sys/, found by folder, and its public header is held to the
-  # same rule as they are (R59).
-  mapfile -t config_core_files < <(source_files "${CONFIG_DIR}/core/*")
+  # same rule as they are (R59). Its core is filled above.
   mapfile -t config_file_files < <(source_files "${CONFIG_DIR}/file/*")
   mapfile -t config_service_core_files < <(source_files "${CONFIG_DIR}/service/core/*")
   mapfile -t config_registry_files < <(source_files \

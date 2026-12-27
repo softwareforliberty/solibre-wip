@@ -372,11 +372,14 @@ allowed_links() {
 # it, and each link of the display's programs to the toolkit, which they gain
 # none of.
 links_problems() {
-  local owner library allowed
+  local owner library allowed pair
   local -A reported=()
   while read -r owner library; do
-    [[ -z "${reported[${owner} / ${library}]:-}" ]] || continue
-    reported["${owner}/${library}"]=1
+    # A key of its own, as shfmt reads ${owner}/${library} in a subscript as
+    # a division and spaces it, so the test and the store would differ.
+    pair="${owner}/${library}"
+    [[ -z "${reported[${pair}]:-}" ]] || continue
+    reported["${pair}"]=1
     allowed="$(allowed_links "${owner}")"
     if [[ -n "${allowed}" ]] && ! grep -qxF "${library}" <<<"${allowed}"; then
       printf '%s links %s, which its NEEDED list lacks\n' "${owner}" "${library}"
