@@ -117,6 +117,12 @@ std::size_t FieldTexts::KeptChanges(const FieldKey &area) const {
   return held == areas_.end() ? 0 : held->pending->Count();
 }
 
+std::size_t FieldTexts::TopParagraph(const FieldKey &area) const {
+  const auto held = std::ranges::find_if(
+      areas_, [&area](const HeldArea &one) { return one.area == area; });
+  return held == areas_.end() ? 0 : held->view->TopParagraph();
+}
+
 NodeState *FieldTexts::Ready(const FieldKey &field) {
   NodeState *node = FieldNode(field);
   const auto held = std::ranges::find_if(
@@ -319,8 +325,11 @@ void FieldTexts::Viewport(
   }
   const auto held = std::ranges::find_if(
       areas_, [&field](const HeldArea &one) { return one.area == field; });
-  held->view->SetViewport(viewport.width, viewport.height,
-                          viewport.top_paragraph, viewport.top_y);
+  // The top paragraph is a byte of the text of `serial`: it moves with the
+  // changes made after it that the worker has not answered yet (R40).
+  const std::size_t top = held->pending->MapForward(
+      viewport.serial, static_cast<std::size_t>(viewport.top_paragraph));
+  held->view->SetViewport(viewport.width, viewport.height, top, viewport.top_y);
 }
 
 void FieldTexts::AreaSet(const FieldKey &area, std::uint32_t serial) {

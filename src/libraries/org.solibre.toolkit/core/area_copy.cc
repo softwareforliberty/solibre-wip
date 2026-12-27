@@ -107,7 +107,8 @@ std::optional<OutgoingSet> AreaCopy::TakeToSend() {
   }
   KeptSet kept = std::move(*waiting_);
   waiting_.reset();
-  OutgoingSet outgoing{kept.memory, serial_, kept.bytes};
+  OutgoingSet outgoing{kept.memory, serial_, kept.bytes, 0};
+  outgoing.serial = NextSerial();
   outstanding_ = std::move(kept);
   return outgoing;
 }
@@ -132,10 +133,14 @@ std::expected<std::optional<OutgoingSet>, Error> AreaCopy::Replay(
   }
   outstanding_.reset();
   serial_ = 0;
+  // The worker knows none of the changes made or kept for presses.
+  epoch_ += 1;
   if (!replayed) {
     return std::optional<OutgoingSet>();
   }
-  OutgoingSet outgoing{replayed->memory, 0, replayed->bytes};
+  // The new session's text is the one of serial 0, which the worker's area
+  // starts at.
+  OutgoingSet outgoing{replayed->memory, 0, replayed->bytes, 0};
   outstanding_ = std::move(replayed);
   return outgoing;
 }
@@ -146,6 +151,10 @@ bool AreaCopy::Answered(std::optional<AreaRefusal> refusal) {
   }
   if (!refusal) {
     body_ = outstanding_->text;
+    // The editor's place and the texts kept for presses were of the old text.
+    epoch_ += 1;
+    caret_ = body_->Size();
+    anchor_ = caret_;
   }
   outstanding_.reset();
   return true;

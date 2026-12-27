@@ -133,12 +133,17 @@ void TestEnterTypesANewlineAndAMoveOnlySendsTheCaret() {
   Expect(rig.node->Area()->Caret() == 0);
 }
 
-void TestAPressPlacesTheCaretAndTypingGoesThere() {
-  Rig rig;
+// Types "ab", sends it, and presses at the start of the text.
+void TypeAbThenPressAtTheStart(Rig &rig) {
   Expect(rig.Press(kLowerA, "a", kNone, 100));
   Expect(rig.Press(kLowerA, "b", kNone, 200));
   (void)rig.model.Flush();
   rig.Pointer(app::TextPointerKind::kPress, 0, 2, 300);
+}
+
+void TestAPressPlacesTheCaretAndTypingGoesThere() {
+  Rig rig;
+  TypeAbThenPressAtTheStart(rig);
   Expect(rig.node->Area()->Caret() == 0);
   Expect(rig.Press(kLowerA, "X", kNone, 400));
   Expect(rig.node->Area()->Body()->Copy(0, 3).value_or("") == "Xab");
@@ -153,6 +158,19 @@ void TestAnAreaSetFreesTheTextsKeptForPresses() {
   Expect(rig.texts.KeptChanges(rig.Key()) == 1);
   rig.texts.AreaSet(rig.Key(), 2);
   Expect(rig.texts.KeptChanges(rig.Key()) == 0);
+}
+
+void TestAViewportOfAnOlderTextMovesWithTheChangesAfterIt() {
+  Rig rig;
+  TypeAbThenPressAtTheStart(rig);
+  Expect(rig.Press(kLowerA, "XY", kNone, 400));
+  // The worker laid out "ab" (serial 2): its top paragraph was at byte 1.
+  for (const std::uint32_t serial : {2U, 3U}) {
+    rig.texts.Viewport(rig.Key(), app::TextViewport{1, rig.node->Id(), 400, 100,
+                                                    1, 0, serial});
+    // A viewport of the newest text moves nowhere.
+    Expect(rig.texts.TopParagraph(rig.Key()) == (serial == 2 ? 3 : 1));
+  }
 }
 
 void TestAnEditWaitsForTheFontsAndThenGoesThrough() {
@@ -198,6 +216,7 @@ int main() {
   TestEnterTypesANewlineAndAMoveOnlySendsTheCaret();
   TestAPressPlacesTheCaretAndTypingGoesThere();
   TestAnAreaSetFreesTheTextsKeptForPresses();
+  TestAViewportOfAnOlderTextMovesWithTheChangesAfterIt();
   TestAnEditWaitsForTheFontsAndThenGoesThrough();
   TestAJoinedAreasEditsGoToItsStacksStepsAndUndoAsksTheStack();
   TestAnAreaThatLeftTakesNoKey();

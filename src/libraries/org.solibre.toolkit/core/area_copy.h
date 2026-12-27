@@ -43,6 +43,9 @@ struct OutgoingSet {
   std::uint32_t seen = 0;
   /// The text's size in bytes.
   std::uint64_t bytes = 0;
+  /// The serial of this text: the changes made on it name it as their
+  /// `after`.
+  std::uint32_t serial = 0;
 };
 
 // NOLINTEND(misc-non-private-member-variables-in-classes)
@@ -64,6 +67,12 @@ class AreaCopy {
   }
   /// The serial of the last `area-edited` applied, or 0.
   [[nodiscard]] std::uint32_t Serial() const { return serial_; }
+  /// Which text the copy holds, as a count: another when the text became one
+  /// the editor and the kept texts knew nothing of (a set the worker took,
+  /// a new session).
+  [[nodiscard]] std::uint32_t Epoch() const { return epoch_; }
+  /// The serial of the next change or set, which the copy has now taken.
+  [[nodiscard]] std::uint32_t NextSerial() { return ++serial_; }
 
   /// Applies `edited` to the text: its bytes inline, or mapped through
   /// `memory` from its `text-memfd` and shared, never copied. `NoMemory` when
@@ -122,6 +131,7 @@ class AreaCopy {
   display::scene::RopeAllocator *allocator_;
   std::shared_ptr<const AreaTextBody> body_;
   std::uint32_t serial_ = 0;
+  std::uint32_t epoch_ = 0;
   std::size_t caret_ = 0;
   std::size_t anchor_ = 0;
   // The set sent and not yet answered, and the newest one that waits.

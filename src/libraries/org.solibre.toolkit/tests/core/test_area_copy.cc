@@ -238,6 +238,21 @@ void TestASetIsSentWithTheSerialOfTheLastEditAndItsMemory() {
   Expect(!copy.TakeToSend().has_value());
 }
 
+void TestASetTakesTheNextSerialAndTheNextSetTheOneAfter() {
+  AreaCopy copy;
+  FakeTextMemory memory;
+  Expect(copy.Apply(Edit(7, 0, 0, "abc"), memory).has_value());
+  Expect(copy.Set("one", memory).has_value());
+  const auto first = copy.TakeToSend();
+  Expect(first.has_value() && first->serial == 8);
+  Expect(copy.Serial() == 8);
+  Expect(copy.Answered(std::nullopt));
+  Expect(copy.Set("two", memory).has_value());
+  const auto second = copy.TakeToSend();
+  Expect(second.has_value() && second->serial == 9);
+  Expect(copy.NextSerial() == 10);
+}
+
 void TestAnEmptySetIsSentWithNoMemory() {
   AreaCopy copy;
   FakeTextMemory memory;
@@ -282,7 +297,26 @@ void TestTheTextBecomesTheSetTextWhenTheWorkerAnswersSet() {
 
   Expect(TextOf(copy) == "new");
   Expect(copy.Body() == *set);
-  Expect(copy.Serial() == 3);
+  // The set took the serial after the last edit's.
+  Expect(copy.Serial() == 4);
+}
+
+void TestAnAnsweredSetPutsTheCaretAtItsEndAndStartsAnotherEpoch() {
+  AreaCopy copy;
+  FakeTextMemory memory;
+  Expect(copy.Apply(Edit(3, 0, 0, "old"), memory).has_value());
+  copy.SetSelection(1, 0);
+  Expect(copy.Set("newer", memory).has_value() && copy.TakeToSend());
+  const std::uint32_t before = copy.Epoch();
+
+  Expect(copy.Answered(AreaRefusal::kNoMemory));
+  Expect(copy.Epoch() == before);
+  Expect(copy.Caret() == 1 && copy.Anchor() == 0);
+
+  Expect(copy.Set("newer", memory).has_value() && copy.TakeToSend());
+  Expect(copy.Answered(std::nullopt));
+  Expect(copy.Epoch() != before);
+  Expect(copy.Caret() == 5 && copy.Anchor() == 5);
 }
 
 void TestARefusedSetLeavesTheTextAndFreesTheOutstandingSet() {
@@ -402,7 +436,7 @@ void TestAReplayThatCannotSealChangesNothing() {
   const auto replayed = copy.Replay(memory);
 
   Expect(!replayed.has_value() && replayed.error() == Error::kNoMemory);
-  Expect(copy.Serial() == 5);
+  Expect(copy.Serial() == 6);
   Expect(!copy.HasUnsent());
 }
 
@@ -445,9 +479,11 @@ int main() {
   TestASetThatCannotBeSealedOrHeldIsNoMemoryAndKeptNowhere();
   TestASetIsSentWithTheSerialOfTheLastEditAndItsMemory();
   TestAChangeIsAppliedWithItsCaretsAndReversedWithTheOldOnes();
+  TestASetTakesTheNextSerialAndTheNextSetTheOneAfter();
   TestAnEmptySetIsSentWithNoMemory();
   TestOnlyOneSetIsOutstandingAndTheNewestWaits();
   TestTheTextBecomesTheSetTextWhenTheWorkerAnswersSet();
+  TestAnAnsweredSetPutsTheCaretAtItsEndAndStartsAnotherEpoch();
   TestARefusedSetLeavesTheTextAndFreesTheOutstandingSet();
   TestAnAnswerWithNoOutstandingSetChangesNothing();
   TestAReplaySendsTheCurrentCopyNeverTheLastSetAtSerialZero();

@@ -49,6 +49,10 @@ class FieldTexts final : public TextEvents,
 
   /// How many changes of text area `area` wait for the worker's `area-set`.
   [[nodiscard]] std::size_t KeptChanges(const FieldKey &area) const;
+  /// The byte of the model's text where the paragraph at the top of text
+  /// area `area`'s view starts, as the worker's viewport last said and the
+  /// later changes moved it; 0 for an area the input does not hold.
+  [[nodiscard]] std::size_t TopParagraph(const FieldKey &area) const;
 
   /// The field or text area `field` left its window.
   void Left(const FieldKey &field);

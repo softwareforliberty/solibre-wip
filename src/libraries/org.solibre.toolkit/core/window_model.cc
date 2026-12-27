@@ -180,9 +180,10 @@ void PushSurface(std::uint32_t window, const NodeState &node,
 template <typename Text>
 void PushAreaText(std::uint32_t window, const NodeState &node, Text &text,
                   std::vector<Outbound> &out) {
-  out.push_back({app::SetAreaTextOut{window, node.Id(), text.seen,
-                                     app::BorrowedMemfd{-1, text.bytes}},
-                 std::move(text.memory)});
+  out.push_back(
+      {app::SetAreaTextOut{window, node.Id(), text.seen,
+                           app::BorrowedMemfd{-1, text.bytes}, text.serial},
+       std::move(text.memory)});
 }
 
 app::SetGrid GridOf(std::uint32_t window, const NodeState &node) {

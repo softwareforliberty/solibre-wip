@@ -239,7 +239,9 @@ void TestASetWhileOneIsOutstandingWaitsForTheAnswer() {
   FakeTextMemory memory;
   Node area = Add(window.model.Root(), Kind::kTextArea);
   Expect(edit::SetAreaText(*area, "first", memory).has_value());
-  Expect(CountOf<app::SetAreaTextOut>(window.Send()) == 1);
+  const auto first = window.Send();
+  Expect(CountOf<app::SetAreaTextOut>(first) == 1);
+  Expect(As<app::SetAreaTextOut>(first.at(first.size() - 1)).serial == 1);
 
   Expect(edit::SetAreaText(*area, "second", memory).has_value());
   Expect(edit::SetAreaText(*area, "third", memory).has_value());
@@ -249,6 +251,7 @@ void TestASetWhileOneIsOutstandingWaitsForTheAnswer() {
 
   Expect(out.size() == 1);
   Expect(As<app::SetAreaTextOut>(out.at(0)).text.bytes == 5);
+  Expect(As<app::SetAreaTextOut>(out.at(0)).serial == 2);
   Expect(window.Send().empty());
 }
 
