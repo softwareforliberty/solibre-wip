@@ -20,6 +20,11 @@
 # The build runs in Docker through the Makefile; the smoke test needs QEMU
 # on the host (brew install qemu).
 #
+# Its first check is the gate's run of every check (gate.bash --all), which
+# fails the audit when any check fails, so vibes runs this audit in place of
+# its check-all and counts a passed audit as a passed check-all (vibes 0.18.0).
+#
+# Audit: runs-check
 # Guides: build/Make data/TOML data/YAML languages/BASH languages/C
 # Guides: languages/C++ languages/Python languages/SH tools/Docker
 # No guide: config/boot.cmdline config/kernel.config docker/requirements.txt

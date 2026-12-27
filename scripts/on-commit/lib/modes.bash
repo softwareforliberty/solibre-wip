@@ -92,9 +92,19 @@ read_mode_usage() {
 # Arguments:
 #   The check's name, then "rule" for a boundary rule.
 wants() {
-  local name
   [[ -n "${ONLY_CHECK}" && "$1" != "${ONLY_CHECK}" ]] || return 0
   [[ "${ONLY_CHECK}" == quick ]] || return 1
+  is_quick "$@"
+}
+
+# Succeeds when `--only quick` runs the check: one of QUICK_CHECKS or a
+# boundary rule.
+# Globals:
+#   QUICK_CHECKS
+# Arguments:
+#   wants'.
+is_quick() {
+  local name
   [[ "${2:-}" != rule ]] || return 0
   for name in "${QUICK_CHECKS[@]}"; do
     [[ "$1" != "${name}" ]] || return 0
@@ -102,15 +112,45 @@ wants() {
   return 1
 }
 
+# Set to 1 by note_quick_passed when vibes has just run `--only quick` on the
+# tree this commit's run checks, and it passed.
+QUICK_PASSED=''
+
+# Notes whether vibes' quick run passed this very tree: when every heavy slot
+# was taken, vibes ran `--only quick` first and, on a pass, names the tree it
+# checked (git write-tree of what is staged) in VIBES_GATE_QUICK_PASSED
+# (vibes 0.18.0). A commit's run then skips those checks rather than run
+# them again, about 50 s. Only a commit's run with no --only skips them:
+# --all and --static check more than the change.
+# Globals:
+#   VIBES_GATE_QUICK_PASSED (optional), GATE_MODE, ONLY_CHECK,
+#   QUICK_PASSED (set)
+note_quick_passed() {
+  QUICK_PASSED=''
+  [[ -n "${VIBES_GATE_QUICK_PASSED:-}" && "${GATE_MODE}" == commit &&
+    -z "${ONLY_CHECK}" ]] || return 0
+  [[ "$(git write-tree 2>/dev/null)" == "${VIBES_GATE_QUICK_PASSED}" ]] \
+    || return 0
+  QUICK_PASSED=1
+  printf '%s\n' "vibes' quick run passed this tree: its checks and the" \
+    'boundary rules are skipped.'
+}
+
 # Succeeds when this run runs the check named: every check does, or with
 # --only the one named, or those of `--only quick`, which are then recorded
-# as run.
+# as run. A check vibes' quick run has just passed on this tree does not run
+# (note_quick_passed).
 # Globals:
-#   ONLY_CHECK, ONLY_RAN (set)
+#   ONLY_CHECK, ONLY_RAN (set), QUICK_PASSED
 # Arguments:
 #   wants'.
 runs_check() {
   wants "$@" || return 1
+  if [[ -n "${QUICK_PASSED}" ]] && is_quick "$@"; then
+    [[ "${2:-}" == rule ]] \
+      || printf "skipped: %s: vibes' quick run passed this tree\n" "$1"
+    return 1
+  fi
   [[ -z "${ONLY_CHECK}" ]] || ONLY_RAN=1
 }
 

@@ -1035,6 +1035,7 @@ main() {
   read_mode "$@" || script_fail 'the arguments do not match the usage' 2
   cd -- "$(git rev-parse --show-toplevel)"
   remember_changes || script_fail 'git cannot list the change' 1
+  note_quick_passed
   note_failures
   late_lint_stop_for_gate
   if docs_only; then
