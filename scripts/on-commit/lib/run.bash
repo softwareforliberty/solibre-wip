@@ -273,14 +273,23 @@ trim_store() {
     --unless-recent
 }
 
+# Succeeds when this run gives waiting commit gates turns: a run of every
+# check (--all), as the audit's gate check and vibes' check-all run it. The
+# audit's held the slot for up to 49 minutes while the vibe's own commits
+# waited behind it, and a check-all made another vibe's commit wait 78
+# minutes (heavy-turns R6). A run that holds no heavy slot gives none.
+# Globals:
+#   GATE_MODE
+gate_gives_turns() {
+  [[ "${GATE_MODE}" == all ]]
+}
+
 # Gives the heavy slot to a waiting commit gate for a turn, when one is due
-# and this run is the audit's own gate run (HEAVY_TURN_INSIDE): one check of
-# the audit's that held the slot for up to 49 minutes while the vibe's own
-# commits waited behind it (heavy-turns R6). scripts/lib/heavy-turn.sh
+# and this run gives turns (gate_gives_turns). scripts/lib/heavy-turn.sh
 # gives the turn; gate.bash sources it.
 gate_turn() {
-  [[ -n "${HEAVY_TURN_INSIDE:-}" ]] || return 0
-  heavy_turn::maybe "the audit's gate"
+  gate_gives_turns || return 0
+  heavy_turn::maybe "the gate's run of every check"
 }
 
 # Runs a command, then trims the store whatever the command's status was, and

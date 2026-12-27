@@ -32,10 +32,10 @@ waiting gate runs then and the audit goes on after it.
   for one at most once every `HEAVY_TURN_LEAST_SECONDS` (60 by default)
   after its last, so a live file whose pid another process took costs at
   most a gap a minute.
-- **R6:** The audit's own gate run (its `gate` check, `gate.bash --all`)
-  gives a turn, when one is due, before each of its slow checks, as R2
-  gives one before each of the audit's: the audit runs it with
-  `HEAVY_TURN_INSIDE` set.
+- **R6:** A run of every check (`gate.bash --all`), as the audit's `gate`
+  check and vibes' `check-all` run it, gives a turn, when one is due,
+  before each of its slow checks, as R2 gives one before each of the
+  audit's.
 - **R7:** In that run the C++ coverage pass is a step of its own after the
   unit tests, with a turn, when one is due, between them.
 - **R8:** Taking its slot back after a turn, a run joins the back of vibes'
@@ -63,6 +63,7 @@ the 60 s (2026-12-21, by the same kind of probe: 5 s and 56 s).
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-27 | R6 | Every `--all` run gives the turns, check-all's too, not only the audit's | A files-app commit waited 4,695 s behind ui-toolkit's check-all, which gave none |
 | 2026-12-26 | R8 | A turn's retake joins the back of vibes' new queue of waiters | vibes 2effabf serves waiters in arrival order; a retake that ignored the queue would jump the gates it let in |
 | 2026-12-26 | R6, R7, Out of scope | The audit's gate run gives turns between its checks, and between the tests and the C++ coverage pass | Commits waited 33 and 41 min behind toolkit-polish's own audits' gate check (W104 notes) |
 | 2026-12-21 | R5, Out of scope | A waiting commit gate makes a turn due, at most once a minute | The user: gates waited 514 to 745 s behind pinned-folders' audit (W69) |

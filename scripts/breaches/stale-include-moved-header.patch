@@ -1,0 +1,7 @@
+Rule: no include names a moved or deleted header
+Fails with: ==> no include names a moved or deleted header failed (
+Reads: scripts/on-commit/1-rules/lib/check-stale-includes.sh
+diff --git a/src/services/org.solibre.config/core/names.h b/src/services/org.solibre.config/core/names_moved.h
+similarity index 100%
+rename from src/services/org.solibre.config/core/names.h
+rename to src/services/org.solibre.config/core/names_moved.h

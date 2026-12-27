@@ -371,6 +371,10 @@ boundary_rules() {
     ':!*/fuzz/corpus/*' ':!*.png' ':!*.ppm' ':!*.pam')
   host_check 'service naming' service_naming "${naming_paths[@]}" -- \
     "${naming_files[@]}"
+  # A header moved by a command skips the write-time check, and a test still
+  # including its old path was found minutes into c++ lint (2026-12-27).
+  host_check 'no include names a moved or deleted header' \
+    scripts/on-commit/1-rules/lib/check-stale-includes.sh
 }
 
 # Runs both rules of the service naming check, the paths before the `--` and
@@ -989,8 +993,8 @@ run_fast_checks() {
 # Runs the checks that compile, analyze whole programs or run the tests,
 # minutes each: only once every fast check has passed.
 #
-# In the audit's own gate run, each gives waiting commit gates a turn first
-# (gate_turn, heavy-turns R6).
+# In a run of every check (--all), the audit's or check-all's, each gives
+# waiting commit gates a turn first (gate_turn, heavy-turns R6).
 run_slow_checks() {
   gate_turn
   check_c_compile "${c_files[@]}"

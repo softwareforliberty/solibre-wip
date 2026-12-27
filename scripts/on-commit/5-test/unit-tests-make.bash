@@ -18,16 +18,16 @@
 # Every run, a full one too, skips a program with a pass record for its build
 # and the test data (lint-test-caches R8). A full run also builds the C++
 # programs with coverage and checks them against gcovr.cfg's floor (the
-# Makefile's TEST_ALL); a commit run leaves that pass out. In the audit's own
-# gate run (HEAVY_TURN_INSIDE) that pass is a step of its own, after a turn
+# Makefile's TEST_ALL); a commit run leaves that pass out. In a run that
+# gives turns (gate_gives_turns) that pass is a step of its own, after a turn
 # for a waiting commit gate (gate_turn, heavy-turns R7).
 # Globals:
-#   GATE_MODE, HEAVY_TURN_INSIDE (optional), JOBS (optional)
+#   GATE_MODE, JOBS (optional)
 unit_tests() {
   local image_id python all='' together=''
   image_id="$(instance::image_id)" || return
   [[ "${GATE_MODE}" != all ]] || all=1
-  [[ -n "${HEAVY_TURN_INSIDE:-}" ]] || together="${all}"
+  gate_gives_turns || together="${all}"
   python="$(python_test_folders)"
   if [[ -z "${python}" ]]; then
     printf 'skipped: the change touches no input of the Python tests\n'
