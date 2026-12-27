@@ -14,8 +14,10 @@
 # Usage: scripts/on-file-write/check-one-file.bash <path>...
 #
 # Each path is from the repository root. A file no check covers passes, and
-# so does an ignored one. It prints nothing when every check passes, and each
-# failing check's output otherwise. It opens the checkout's instance as any
+# so does an ignored one. It prints nothing when every check passes, and
+# otherwise each failing check's findings, cut short, and the path of the
+# run's log in CHECK_LOG_DIR, which holds its script log and every check's
+# whole output. It opens the checkout's instance as any
 # command does, which builds the image and creates or starts the instance when
 # they are missing, so a file is never passed unchecked: when the instance
 # can't be opened it fails with Instance's message.
@@ -32,16 +34,84 @@ source "$(dirname -- "${BASH_SOURCE[0]}")/../on-commit/gate.bash"
 # C++ file take 2 to 3 s (W95). The environment may set fewer.
 readonly TIDY_ON_WRITE_SECONDS="${TIDY_ON_WRITE_SECONDS:-50}"
 
+# The folder of each run's log, from the checkout's root, and how many
+# minutes a log is kept.
+readonly CHECK_LOG_DIR='build/logs/file-check'
+readonly CHECK_LOG_MINUTES=1440
+
+# The most lines of a failing check's output shown to the agent; the whole
+# output is in the run's log. Every line shown stays in a builder's context:
+# the script logs and long outputs of a failing check, 40 lines on each
+# write, ran builders out of context after a commit each (2026-12-27).
+readonly CHECK_OUTPUT_LINES=20
+
+# Prints, from the checkout's root, the path of a new log for this run, and
+# removes the logs older than CHECK_LOG_MINUTES.
+new_check_log() {
+  mkdir -p -- "${CHECK_LOG_DIR}" || return
+  find "${CHECK_LOG_DIR}" -name '*.log' -mmin "+${CHECK_LOG_MINUTES}" \
+    -delete 2>/dev/null || true
+  printf '%s/%s-%d.log\n' "${CHECK_LOG_DIR}" "$(date +%Y%m%d-%H%M%S)" "$$"
+}
+
+# Runs this script again with its script log, every check's whole output and
+# its end line in a log of the run's own, and passes on only what it prints
+# on stdout: each failing check's findings. A run that fails with none, as
+# when the instance can't be opened, shows its log's last lines.
+# Arguments:
+#   The script's own arguments.
+run_logged() {
+  local script output status=0
+  script="$(cd -- "$(dirname -- "$0")" && pwd)/$(basename -- "$0")"
+  cd -- "$(git rev-parse --show-toplevel)" || exit
+  CHECK_LOG="$(new_check_log)" || exit
+  export CHECK_LOG
+  output="$("${script}" "$@" 2>"${CHECK_LOG}")" || status=$?
+  [[ -z "${output}" ]] || printf '%s\n' "${output}"
+  if ((status != 0)); then
+    [[ -n "${output}" ]] || tail -n 5 -- "${CHECK_LOG}" | cut -c 1-300
+    printf 'the whole log of this check: %s\n' "${CHECK_LOG}"
+  fi
+  exit "${status}"
+}
+
+# Prints the lines on stdin without the script log's lines: each line that
+# starts with its time in brackets, and the detail lines indented under it.
+without_log_lines() {
+  awk '
+    /^ *\[[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]\] / {
+      detail = index($0, "[") + 3
+      in_log = 1
+      next
+    }
+    in_log && match($0, /^ */) && RLENGTH >= detail { next }
+    { in_log = 0; print }'
+}
+
 # Runs one check, printing its output only when it fails: unlike the gate's
-# check, a pass prints nothing.
+# check, a pass prints nothing. A failing check's output is shown without
+# the script log's lines and cut at CHECK_OUTPUT_LINES; all of it goes to
+# stderr, the run's log.
 # Globals:
-#   failed (appended)
+#   failed (appended), CHECK_LOG
 quiet_check() {
-  local name="$1" output count started="${SECONDS}"
+  local name="$1" output shown lines count started="${SECONDS}"
   shift
   count="$(count_files "$@")"
   if ! output="$("$@" 2>&1)"; then
-    printf '==> %s failed:\n%s\n' "${name}" "${output}"
+    printf '%s found problems:\n%s\n' "${name}" "${output}" >&2
+    shown="$(without_log_lines <<<"${output}")"
+    printf '==> %s failed:\n' "${name}"
+    lines=0
+    [[ -z "${shown}" ]] || lines="$(wc -l <<<"${shown}")"
+    if ((lines == 0)); then
+      printf 'no findings printed: see %s\n' "${CHECK_LOG:-its log}"
+    else
+      head -n "${CHECK_OUTPUT_LINES}" <<<"${shown}"
+      ((lines <= CHECK_OUTPUT_LINES)) \
+        || printf '... %d more lines in %s\n' \
+          "$((lines - CHECK_OUTPUT_LINES))" "${CHECK_LOG:-its log}"
+    fi
     failed+=("${name}")
     script_log_note "${name}: found problems in ${count} files," \
       "$((SECONDS - started)) s"
@@ -170,33 +240,15 @@ findings_in() {
 # own work (W105).
 readonly INCLUDERS_LINT_JOBS=2
 
-# Stops and removes the includers' lints of earlier writes of any of the
-# headers given: they lint what has changed since. A stopped lint ends when
-# its running step does.
-# Globals:
-#   LATE_LINT_DIR
-# Arguments:
-#   The headers, as paths from the checkout's root.
-stop_includer_lints() {
-  local record pid
-  for record in "${LATE_LINT_DIR}"/includers.*/; do
-    record="${record%/}"
-    [[ -f "${record}/files" ]] || continue
-    cut -d ' ' -f 3- -- "${record}/files" \
-      | grep -qxF -f <(printf '%s\n' "$@") || continue
-    pid="$(cat -- "${record}/pid" 2>/dev/null)" || pid=''
-    [[ -z "${pid}" ]] || kill "${pid}" 2>/dev/null || true
-    rm -rf -- "${record:?}"
-  done
-}
-
 # Lints in the background the sources given, the other includers of the
 # headers written: a header's change can break a source nobody wrote, as
 # moving a declaration to another header fails an includer's include check,
 # which only the gate's lint of every includer found (W105: two refusals in
 # two days). The record is marked `whole`: it keeps every finding, in
 # whichever file, and `late c++ lint` reports it without waiting for it. Its
-# clean sources go into the tidy cache, so the gate's c++ lint skips them.
+# clean sources go into the tidy cache, so the gate's c++ lint skips them. A
+# gate's run of every check stops it, and lints them itself
+# (late_lint_stop_for_gate).
 # Globals:
 #   LATE_LINT_DIR, INCLUDERS_LINT_JOBS
 # Arguments:
@@ -210,7 +262,8 @@ lint_includers_later() {
   shift
   (($# > 0 && ${#headers[@]} > 0)) || return 0
   mkdir -p -- "${LATE_LINT_DIR}" || return 1
-  stop_includer_lints "${headers[@]}"
+  # Those of earlier writes of these headers lint what has changed since.
+  late_lint_stop_includers "${PWD}" "${headers[@]}"
   record="$(mktemp -d "${LATE_LINT_DIR}/includers.XXXXXX")" || return 1
   printf '%s\n' "$@" >"${record}/sources"
   shasum -a 256 -- "${headers[@]}" >"${record}/files" || return 1
@@ -403,6 +456,7 @@ main() {
 
 # Runs only when executed, so the tests can source the functions.
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  [[ -n "${CHECK_LOG:-}" ]] || run_logged "$@"
   # shellcheck source=scripts/lib/script-log.sh
   . "$(dirname -- "$0")/../lib/script-log.sh"
   script_log_start --top "$@"

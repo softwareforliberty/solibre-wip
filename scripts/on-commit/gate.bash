@@ -1032,6 +1032,7 @@ main() {
   cd -- "$(git rev-parse --show-toplevel)"
   remember_changes || script_fail 'git cannot list the change' 1
   note_failures
+  late_lint_stop_for_gate
   if docs_only; then
     DOCS_ONLY=1
     printf '%s\n' 'Only Markdown or .claude/ settings changed: the secrets scan' \

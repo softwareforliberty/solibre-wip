@@ -12,7 +12,7 @@
 # it names is as it was linted, and drops a record once one has changed. It
 # waits for a lint still running, as the gate would run the same lint. A
 # header's other includers, linted in the background too (W105), are
-# reported the same way, but never waited for.
+# reported the same way, but never waited for, and never by a write's check.
 #
 # When:    on every commit, and in --all, --static and --only quick runs.
 # How:     sourced by scripts/on-commit/gate.bash, which runs it.
@@ -58,8 +58,11 @@ late_lint_ended() {
 
 # Prints each ended record's findings while its files are as they were
 # linted, and fails when there were any. It removes a record whose files
-# changed or whose lint was clean. With "once", it skips and then marks the
-# records it already printed, as a write's check does.
+# changed or whose lint was clean. With "once", as a write's check runs it,
+# it skips and then marks the records it already printed, and leaves the
+# includers' records to the gate: their findings are in files the builder
+# didn't write, and printed on every write after, they filled builders'
+# context (2026-12-27).
 # Arguments:
 #   The seconds to wait for lints still running, then optionally "once".
 late_lint_report() {
@@ -68,6 +71,7 @@ late_lint_report() {
   for record in "${LATE_LINT_DIR}"/*/; do
     record="${record%/}"
     [[ -d "${record}" ]] || continue
+    [[ -z "${once}" || ! -e "${record}/whole" ]] || continue
     # A lint of a file written again since is out of date: never waited for.
     # So is one whose sources linted changed or went since, as when a
     # header's includers were edited or moved after the header was written
@@ -114,6 +118,64 @@ late_lint_report() {
     status=1
   done
   return "${status}"
+}
+
+# Sends TERM to a process and to every process under it, the deepest first:
+# a shell waiting on a step takes its TERM only once the step ends, and the
+# step's own process ends at once.
+# Arguments:
+#   The process's id.
+late_lint_stop_tree() {
+  local child
+  for child in $(pgrep -P "$1" 2>/dev/null); do
+    late_lint_stop_tree "${child}"
+  done
+  kill "$1" 2>/dev/null || true
+}
+
+#######################################
+# Stops the includers' lints (W105) of a checkout and removes their records:
+# every one, or those of the headers given. A lint still running is stopped
+# with every process under it, so its shell, waiting on none, ends its run,
+# which ends its steps in the container. Its pid is trusted only while the
+# record has no status and the process is lint-in-background.bash.
+# Globals:
+#   LATE_LINT_DIR
+# Arguments:
+#   The checkout's root, then the headers, as paths from its root, or none
+#   for every record.
+#######################################
+late_lint_stop_includers() {
+  local root="$1" record pid
+  shift
+  for record in "${root}/${LATE_LINT_DIR}"/includers.*/; do
+    record="${record%/}"
+    [[ -d "${record}" ]] || continue
+    if (($# > 0)); then
+      [[ -f "${record}/files" ]] || continue
+      cut -d ' ' -f 3- -- "${record}/files" \
+        | grep -qxF -f <(printf '%s\n' "$@") || continue
+    fi
+    pid="$(cat -- "${record}/pid" 2>/dev/null)" || pid=''
+    if [[ -n "${pid}" && ! -e "${record}/status" ]] \
+      && ps -o command= -p "${pid}" 2>/dev/null \
+      | grep -qF 'lint-in-background.bash'; then
+      late_lint_stop_tree "${pid}"
+    fi
+    rm -rf -- "${record:?}"
+  done
+}
+
+# Stops the checkout's includers' lints as a run of every check starts: the
+# run lints every source they would, and beside it, in the same container,
+# they took the memory that sets its clang-tidy jobs. A gate at one job a
+# group lint for 77 min, where 18 min was usual (files-app, 2026-12-27; 39
+# min at 04:01). A gate copy stops those of the checkout it copies.
+# Globals:
+#   VIBES_GATE_CHECKOUT, VIBES_RULES_BITE (optional), ONLY_CHECK
+late_lint_stop_for_gate() {
+  [[ -z "${ONLY_CHECK}" && -z "${VIBES_RULES_BITE:-}" ]] || return 0
+  late_lint_stop_includers "${VIBES_GATE_CHECKOUT:-${PWD}}" || true
 }
 
 # Reports the findings of every write's lint that ran past its time.
