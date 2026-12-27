@@ -26,9 +26,9 @@
 #include <utility>
 #include <vector>
 
-#include "area_editor.h"
 #include "area_edits.h"
 #include "protocol/app.h"
+#include "scene/area_editor.h"
 #include "scene/kept_messages.h"
 #include "worker_output.h"
 

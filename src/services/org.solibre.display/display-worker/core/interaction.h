@@ -15,13 +15,13 @@
 #include <vector>
 
 #include "drawing/geometry.h"
-#include "field_editor.h"
 #include "frame.h"
 #include "grid_editor.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
+#include "scene/field_editor.h"
+#include "scene/text_keys.h"
 #include "scene_tree.h"
-#include "text_keys.h"
 #include "tokens.h"
 
 namespace solibre::display {

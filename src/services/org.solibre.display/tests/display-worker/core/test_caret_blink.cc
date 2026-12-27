@@ -3,7 +3,7 @@
 // The caret's blink: shown first, 500 ms each way from the focus while the
 // window has keyboard focus, shown for good 10 seconds after the later of the
 // last event and the focus, and the time it next changes.
-#include "core/caret_blink.h"
+#include "scene/caret_blink.h"
 
 #include <cstdint>
 

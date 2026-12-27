@@ -24,7 +24,6 @@
 #include "../../../../../../tests/support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
 #include "core/area_caret.h"
-#include "core/area_editor.h"
 #include "core/frame.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
@@ -37,6 +36,7 @@
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "rule_unicode.h"
+#include "scene/area_editor.h"
 #include "scene/text_layout.h"
 
 // The numbers are the cases' boxes and sizes.

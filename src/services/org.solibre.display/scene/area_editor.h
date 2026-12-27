@@ -4,8 +4,8 @@
 // them into edits. It holds no text: each call takes the current rope and the
 // area's lines, and gives the edit it makes as an `AreaChange`, which the
 // area's owner applies. An edit it can't hold changes nothing. Pure.
-#ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_AREA_EDITOR_H_
-#define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_AREA_EDITOR_H_
+#ifndef SOLIBRE_DISPLAY_SCENE_AREA_EDITOR_H_
+#define SOLIBRE_DISPLAY_SCENE_AREA_EDITOR_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -14,12 +14,12 @@
 #include <utility>
 #include <vector>
 
+#include "area_lines.h"
 #include "caret_blink.h"
 #include "drawing/geometry.h"
 #include "press_counter.h"
-#include "scene/area_lines.h"
-#include "scene/text_rope.h"
 #include "text_keys.h"
+#include "text_rope.h"
 #include "undo_history.h"
 
 namespace solibre::display {
@@ -206,4 +206,4 @@ class AreaEditor {
 
 }  // namespace solibre::display
 
-#endif  // SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_AREA_EDITOR_H_
+#endif  // SOLIBRE_DISPLAY_SCENE_AREA_EDITOR_H_

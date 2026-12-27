@@ -11,7 +11,7 @@
 #include <cstdint>
 #include <deque>
 
-#include "area_editor.h"
+#include "scene/area_editor.h"
 #include "scene/text_rope.h"
 
 namespace solibre::display {

@@ -4,7 +4,7 @@
 // another key, a press or a pause of a second comes between; a new edit
 // dropping every redo; `Clear`; each step's serial, which `Record` reports
 // and `UndoIf` and `RedoIf` take.
-#include "core/undo_history.h"
+#include "scene/undo_history.h"
 
 #include <cstddef>
 #include <cstdint>

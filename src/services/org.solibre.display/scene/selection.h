@@ -1,6 +1,6 @@
 // The bytes a caret and an anchor select, which an area and a field both read.
-#ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_SELECTION_H_
-#define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_SELECTION_H_
+#ifndef SOLIBRE_DISPLAY_SCENE_SELECTION_H_
+#define SOLIBRE_DISPLAY_SCENE_SELECTION_H_
 
 #include <algorithm>
 #include <cstddef>
@@ -21,4 +21,4 @@ inline std::optional<std::pair<std::size_t, std::size_t>> SelectionBetween(
 
 }  // namespace solibre::display
 
-#endif  // SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_SELECTION_H_
+#endif  // SOLIBRE_DISPLAY_SCENE_SELECTION_H_

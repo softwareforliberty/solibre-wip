@@ -7,7 +7,7 @@
 #include <iterator>
 #include <utility>
 
-#include "area_editor.h"
+#include "scene/area_editor.h"
 #include "scene/limits.h"
 #include "scene/text_rope.h"
 

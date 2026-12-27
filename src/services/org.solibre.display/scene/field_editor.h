@@ -5,8 +5,8 @@
 // `TextLayout`, whose caret stops are the grapheme boundaries and whose
 // segments are the words. Caret and anchor are always grapheme boundaries of
 // the text it was last given. Pure.
-#ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_FIELD_EDITOR_H_
-#define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_FIELD_EDITOR_H_
+#ifndef SOLIBRE_DISPLAY_SCENE_FIELD_EDITOR_H_
+#define SOLIBRE_DISPLAY_SCENE_FIELD_EDITOR_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -18,8 +18,8 @@
 
 #include "caret_blink.h"
 #include "press_counter.h"
-#include "scene/text_layout.h"
 #include "text_keys.h"
+#include "text_layout.h"
 #include "undo_history.h"
 
 namespace solibre::display {
@@ -175,4 +175,4 @@ class FieldEditor {
 
 }  // namespace solibre::display
 
-#endif  // SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_FIELD_EDITOR_H_
+#endif  // SOLIBRE_DISPLAY_SCENE_FIELD_EDITOR_H_

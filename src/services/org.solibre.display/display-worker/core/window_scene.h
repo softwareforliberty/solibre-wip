@@ -15,11 +15,9 @@
 #include <vector>
 
 #include "area_caret.h"
-#include "area_editor.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
-#include "field_editor.h"
 #include "frame.h"
 #include "grid_editor.h"
 #include "grid_view.h"
@@ -29,7 +27,9 @@
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "rows.h"
+#include "scene/area_editor.h"
 #include "scene/area_layout.h"
+#include "scene/field_editor.h"
 #include "scene/limits.h"
 #include "scene/text_layout.h"
 #include "scene/unicode.h"

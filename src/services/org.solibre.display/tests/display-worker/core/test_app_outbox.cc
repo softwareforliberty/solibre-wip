@@ -21,9 +21,9 @@
 
 #include "../../../../../../tests/support/check.h"
 #include "../../../../../../tests/support/cxx/expect.h"
-#include "core/area_editor.h"
 #include "fake_output.h"
 #include "protocol/app.h"
+#include "scene/area_editor.h"
 #include "scene/limits.h"
 #include "scene/text_rope.h"
 #include "shown_text.h"

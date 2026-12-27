@@ -1,8 +1,8 @@
 // A focused field's or area's caret blink (toolkit-demo R28, R46): shown for
 // 500 ms and hidden for 500 ms in turn from the focus, and shown for good
 // 10 seconds after the last event. Shared by fields and text areas. Pure.
-#ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_CARET_BLINK_H_
-#define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_CARET_BLINK_H_
+#ifndef SOLIBRE_DISPLAY_SCENE_CARET_BLINK_H_
+#define SOLIBRE_DISPLAY_SCENE_CARET_BLINK_H_
 
 #include <cstdint>
 #include <optional>
@@ -39,4 +39,4 @@ class CaretBlink {
 
 }  // namespace solibre::display
 
-#endif  // SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_CARET_BLINK_H_
+#endif  // SOLIBRE_DISPLAY_SCENE_CARET_BLINK_H_

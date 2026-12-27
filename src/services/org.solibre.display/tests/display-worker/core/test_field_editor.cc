@@ -6,8 +6,8 @@
 // 1,024 bytes, a caret that is always on a grapheme boundary, presses, drags
 // and double presses by the nearest boundary, and the sideways scroll that
 // moves the least it must, and the caret's blink.
-#include "core/field_editor.h"
-#include "core/text_keys.h"
+#include "scene/field_editor.h"
+#include "scene/text_keys.h"
 
 #include <cstddef>
 #include <cstdint>

@@ -2,8 +2,8 @@
 // R6): within 500 ms of the last press by event time and 4 units from it in
 // both axes, it is that press's count plus one. Shared by fields and text
 // areas. Pure.
-#ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_PRESS_COUNTER_H_
-#define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_PRESS_COUNTER_H_
+#ifndef SOLIBRE_DISPLAY_SCENE_PRESS_COUNTER_H_
+#define SOLIBRE_DISPLAY_SCENE_PRESS_COUNTER_H_
 
 #include <cstdint>
 #include <optional>
@@ -37,4 +37,4 @@ class PressCounter {
 
 }  // namespace solibre::display
 
-#endif  // SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_PRESS_COUNTER_H_
+#endif  // SOLIBRE_DISPLAY_SCENE_PRESS_COUNTER_H_

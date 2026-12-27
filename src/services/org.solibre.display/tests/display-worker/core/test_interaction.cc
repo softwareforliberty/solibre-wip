@@ -28,7 +28,6 @@
 #include "core/grid_editor.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
-#include "core/text_keys.h"
 #include "core/tokens.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
@@ -37,6 +36,7 @@
 #include "protocol/worker.h"
 #include "rule_unicode.h"
 #include "scene/keysyms.h"
+#include "scene/text_keys.h"
 #include "scene/text_layout.h"
 
 // The numbers are the cases' boxes and points.

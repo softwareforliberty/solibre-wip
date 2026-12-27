@@ -3,8 +3,8 @@
 // kept, and printable insertions typed one after another make one step. A
 // template over the step's text type, so a field keeps strings and an area
 // rope slices. Pure.
-#ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_UNDO_HISTORY_H_
-#define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_UNDO_HISTORY_H_
+#ifndef SOLIBRE_DISPLAY_SCENE_UNDO_HISTORY_H_
+#define SOLIBRE_DISPLAY_SCENE_UNDO_HISTORY_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -14,7 +14,7 @@
 #include <utility>
 #include <vector>
 
-#include "scene/limits.h"
+#include "limits.h"
 
 namespace solibre::display {
 
@@ -240,4 +240,4 @@ class UndoHistory {
 
 }  // namespace solibre::display
 
-#endif  // SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_UNDO_HISTORY_H_
+#endif  // SOLIBRE_DISPLAY_SCENE_UNDO_HISTORY_H_

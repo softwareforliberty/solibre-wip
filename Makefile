@@ -3839,7 +3839,8 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     $(eval $(call fuzz_program,fuzz_property_values,\
         $(DISPLAY_SRC_DIR)/tests/fuzz/fuzz_property_values.cc \
         $(filter-out $(addprefix $(DISPLAY_SRC_DIR)/scene/,\
-        text_layout.cc text_paragraph.cc area_layout.cc area_layout_lines.cc),\
+        text_layout.cc text_paragraph.cc area_layout.cc area_layout_lines.cc \
+        field_editor.cc area_editor.cc),\
         $(wildcard $(DISPLAY_SRC_DIR)/scene/*.cc)),\
         -I$(DISPLAY_SRC_DIR),$(DISPLAY_BUNDLE),\
         $(wildcard $(DISPLAY_SRC_DIR)/scene/*.h)))

@@ -2,7 +2,7 @@
 //
 // The press count: within 500 ms by event time and 4 units in both axes of
 // the last press, its count plus one; any other press counts 1.
-#include "core/press_counter.h"
+#include "scene/press_counter.h"
 
 #include <cstdint>
 

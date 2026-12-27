@@ -4,7 +4,7 @@
 #include <cstdint>
 #include <optional>
 
-#include "scene/keysyms.h"
+#include "keysyms.h"
 
 namespace solibre::display {
 namespace {
