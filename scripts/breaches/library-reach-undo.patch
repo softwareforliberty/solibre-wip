@@ -1,14 +1,14 @@
 Rule: a library is reached through its entry points, never by a path into its folder
-Fails with: src/libraries/org.solibre.toolkit/core/typing_steps.h:16: names the folder of org.solibre.undo, not its entry points
+Fails with: src/libraries/org.solibre.toolkit/core/typing_steps.h:18: names the folder of org.solibre.undo, not its entry points
 Reads: scripts/on-commit/1-rules/lib/check-bundles.sh config/kind-map.txt
 diff --git a/src/libraries/org.solibre.toolkit/core/typing_steps.h b/src/libraries/org.solibre.toolkit/core/typing_steps.h
 --- a/src/libraries/org.solibre.toolkit/core/typing_steps.h
 +++ b/src/libraries/org.solibre.toolkit/core/typing_steps.h
-@@ -13,6 +13,7 @@
+@@ -15,6 +15,7 @@
  #include <solibre/undo/stand_ins.h>
  #include <solibre/undo/undo_stack.h>
- 
+
 +#include "../../org.solibre.undo/core/undo_steps.h"
  #include "protocol/app.h"
- 
- namespace solibre::toolkit::detail {
+ #include "typing_record.h"
+

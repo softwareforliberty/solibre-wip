@@ -8,12 +8,15 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
+#include <utility>
 
 #include <solibre/memory/memory.h>
 #include <solibre/undo/stand_ins.h>
 #include <solibre/undo/undo_stack.h>
 
 #include "protocol/app.h"
+#include "typing_record.h"
 
 namespace solibre::toolkit::detail {
 
@@ -41,8 +44,34 @@ class TextHistory {
   virtual void TextBreak(const FieldKey &field, std::uint32_t serial) = 0;
 };
 
+/// What the toolkit asks of the model of a field or area (file-tracking R40):
+/// put an edit on its text, or take it off again.
+class TextModel {
+ public:
+  TextModel() = default;
+  TextModel(const TextModel &) = delete;
+  TextModel &operator=(const TextModel &) = delete;
+  TextModel(TextModel &&) = delete;
+  TextModel &operator=(TextModel &&) = delete;
+  virtual ~TextModel() = default;
+  /// Applies `change` to `field`'s model, or reverses it when `reverse`; the
+  /// views in `change` last only for the call.
+  virtual void Apply(const FieldKey &field, const TextChange &change,
+                     bool reverse) = 0;
+};
+
 class TypingSteps {
  public:
+  /// The Typing steps of `stack` over the models `model` holds, which
+  /// outlives it; the stack's stand-ins' `OnBreak` ends each field's run.
+  /// Steps come from `OnEdit`, not `OnReport`.
+  TypingSteps(undo::UndoStack &stack, TextModel &model)
+      : stand_ins_(&stack.StandIns()),
+        model_(&model),
+        fields_(stand_ins_->Memory()) {
+    stand_ins_->OnBreak([this] { BreakAll(); });
+  }
+
   /// The Typing steps of `stack`, asking `worker` to undo and redo them; both
   /// outlive it. They are the stack's stand-ins, whose `OnBreak` ends each
   /// field's run. A Typing step's reversal names this object, so whoever
@@ -67,6 +96,18 @@ class TypingSteps {
                 display::protocol::app::UndoChange change,
                 std::uint32_t serial);
 
+  /// `field`'s model took `change`, sent as change `serial`, made at `time`
+  /// milliseconds: a Typing step, or a join to the field's open one when
+  /// both are printable insertions at the caret within a second and no break
+  /// came (R40, R51). False when the step can't be held: the field's older
+  /// steps go and the stack is never clean again (R47).
+  [[nodiscard]] bool OnEdit(const FieldKey &field, const TextChange &change,
+                            std::uint32_t serial, std::int64_t time);
+
+  /// The worker refused every change after `after`: the field's steps made
+  /// after it go, and its next typing starts a step of its own (R40).
+  void Dropped(const FieldKey &field, std::uint32_t after);
+
   /// An app registered a step of its own, or the stack was marked clean: the
   /// next typing in every field that has steps starts a step of its own
   /// (R46, R51).
@@ -87,15 +128,25 @@ class TypingSteps {
   static constexpr unsigned kWindowShift = 32;
   struct Field {
     FieldKey key;
+    /// The worker's newest step, or the last change of the model's run.
     std::uint32_t serial = 0;
+    /// The model's open run: its record, which a break ends, and its first
+    /// change's serial.
+    std::shared_ptr<TypingRecord> record;
+    std::uint32_t first = 0;
+    bool open = false;
   };
   /// A Typing step's reversal: asks the worker to undo or redo `serial` of
   /// `field`, and registers the opposite.
   class Reverse {
    public:
     Reverse(TypingSteps *typing, const FieldKey &field, std::uint32_t serial,
-            bool redo)
-        : typing_(typing), field_(field), serial_(serial), redo_(redo) {}
+            bool redo, std::shared_ptr<TypingRecord> record = nullptr)
+        : typing_(typing),
+          field_(field),
+          serial_(serial),
+          redo_(redo),
+          record_(std::move(record)) {}
     undo::UndoResult operator()() const;
 
    private:
@@ -103,6 +154,8 @@ class TypingSteps {
     FieldKey field_;
     std::uint32_t serial_;
     bool redo_;
+    /// The model's change, when the step is of the model and not the worker.
+    std::shared_ptr<TypingRecord> record_;
   };
 
   /// A field's key's owner: its window above its node.
@@ -112,9 +165,13 @@ class TypingSteps {
   [[nodiscard]] Field *Find(const FieldKey &field);
   void Add(const FieldKey &field, std::uint32_t serial);
   void Drop(const FieldKey &field);
+  /// A step of `field` the stack can't hold: its older steps go and the
+  /// stack is never clean again.
+  void Lose(const FieldKey &field);
 
   undo::StandIns *stand_ins_;
-  TextHistory *worker_;
+  TextHistory *worker_ = nullptr;
+  TextModel *model_ = nullptr;
   memory::FallibleVector<Field> fields_;
   std::size_t unheld_ = 0;
 };
