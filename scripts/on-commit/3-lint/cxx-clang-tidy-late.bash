@@ -174,16 +174,61 @@ late_lint_stop_includers() {
   done
 }
 
-# Stops the checkout's includers' lints as a run of every check starts: the
-# run lints every source they would, and beside it, in the same container,
-# they took the memory that sets its clang-tidy jobs. A gate at one job a
-# group lint for 77 min, where 18 min was usual (files-app, 2026-12-27; 39
-# min at 04:01). A gate copy stops those of the checkout it copies.
+# Prints the headers and sources of a checkout's includers' lints that have
+# not ended, as "header <path>" and "source <path>" lines, and stops and
+# removes them (late_lint_drop), for a new one to lint them all.
 # Globals:
-#   VIBES_GATE_CHECKOUT, VIBES_RULES_BITE (optional), ONLY_CHECK
+#   LATE_LINT_DIR
+# Arguments:
+#   The checkout's root.
+late_lint_take_running() {
+  local root="$1" record
+  for record in "${root}/${LATE_LINT_DIR}"/includers.*/; do
+    record="${record%/}"
+    [[ -d "${record}" && ! -e "${record}/status" ]] || continue
+    cut -d ' ' -f 3- -- "${record}/files" 2>/dev/null | sed 's/^/header /' \
+      || true
+    # macOS sed takes "--" for a file: the sources come on stdin.
+    sed 's/^/source /' <"${record}/sources" 2>/dev/null || true
+    late_lint_drop "${record}"
+  done
+}
+
+# The file in LATE_LINT_DIR naming the process of the gate's run of every
+# check that runs in the checkout, if one does.
+readonly LATE_LINT_GATE_FILE='gate'
+
+# Succeeds while a gate's run of every check runs in a checkout: the process
+# its gate file names lives and is gate.bash.
+# Globals:
+#   LATE_LINT_DIR, LATE_LINT_GATE_FILE
+# Arguments:
+#   The checkout's root.
+late_lint_gate_runs() {
+  local pid
+  pid="$(cat -- "$1/${LATE_LINT_DIR}/${LATE_LINT_GATE_FILE}" 2>/dev/null)" \
+    || return 1
+  [[ -n "${pid}" ]] \
+    && [[ "$(ps -o command= -p "${pid}" 2>/dev/null)" == *gate.bash* ]]
+}
+
+# Stops the checkout's includers' lints as a run of every check starts, and
+# names the run in the gate file, so a write starts none while it runs: the
+# run lints every source they would, and beside it, in the same container,
+# they took the memory that sets its jobs. A gate at one job a group lint
+# for 77 min, where 18 min was usual, and four started during another gate
+# had the kernel kill its test compiles (files-app, 2026-12-27). A gate copy
+# names the checkout it copies.
+# Globals:
+#   VIBES_GATE_CHECKOUT, VIBES_RULES_BITE (optional), ONLY_CHECK,
+#   LATE_LINT_DIR, LATE_LINT_GATE_FILE
 late_lint_stop_for_gate() {
   [[ -z "${ONLY_CHECK}" && -z "${VIBES_RULES_BITE:-}" ]] || return 0
-  late_lint_stop_includers "${VIBES_GATE_CHECKOUT:-${PWD}}" || true
+  local root="${VIBES_GATE_CHECKOUT:-${PWD}}"
+  mkdir -p -- "${root}/${LATE_LINT_DIR}" \
+    && printf '%s\n' "$$" >"${root}/${LATE_LINT_DIR}/${LATE_LINT_GATE_FILE}" \
+    || true
+  late_lint_stop_includers "${root}" || true
 }
 
 # Reports the findings of every write's lint that ran past its time.

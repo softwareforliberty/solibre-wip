@@ -248,26 +248,44 @@ readonly INCLUDERS_LINT_JOBS=2
 # whichever file, and `late c++ lint` reports it without waiting for it. Its
 # clean sources go into the tidy cache, so the gate's c++ lint skips them. A
 # gate's run of every check stops it, and lints them itself
-# (late_lint_stop_for_gate).
+# (late_lint_stop_for_gate); while one runs, none starts.
+#
+# One runs at a time: a new one takes over those still running, their
+# headers and sources with its own. Four at once, one for each header a
+# builder wrote, ran beside a gate and left its compiles too little memory:
+# the kernel killed them and the gate refused the commit (files-app,
+# 2026-12-27).
 # Globals:
 #   LATE_LINT_DIR, INCLUDERS_LINT_JOBS
 # Arguments:
 #   The headers written, then "--", then the sources to lint.
 lint_includers_later() {
-  local headers=() record
+  local headers=() sources=() record kind path
   while (($# > 0)) && [[ "$1" != -- ]]; do
     headers+=("$1")
     shift
   done
   shift
   (($# > 0 && ${#headers[@]} > 0)) || return 0
+  ! late_lint_gate_runs "${PWD}" || return 0
   mkdir -p -- "${LATE_LINT_DIR}" || return 1
   # Those of earlier writes of these headers lint what has changed since.
   late_lint_stop_includers "${PWD}" "${headers[@]}"
+  sources=("$@")
+  while read -r kind path; do
+    [[ -f "${path}" ]] || continue
+    case "${kind}" in
+      header) headers+=("${path}") ;;
+      source) sources+=("${path}") ;;
+      *) ;;
+    esac
+  done < <(late_lint_take_running "${PWD}")
+  mapfile -t headers < <(printf '%s\n' "${headers[@]}" | LC_ALL=C sort -u)
+  mapfile -t sources < <(printf '%s\n' "${sources[@]}" | LC_ALL=C sort -u)
   record="$(mktemp -d "${LATE_LINT_DIR}/includers.XXXXXX")" || return 1
-  printf '%s\n' "$@" >"${record}/sources"
+  printf '%s\n' "${sources[@]}" >"${record}/sources"
   shasum -a 256 -- "${headers[@]}" >"${record}/files" || return 1
-  shasum -a 256 -- "$@" >"${record}/inputs" || return 1
+  shasum -a 256 -- "${sources[@]}" >"${record}/inputs" || return 1
   : >"${record}/whole"
   env -u SOLIBRE_RUN TIDY_JOBS_MAX="${INCLUDERS_LINT_JOBS}" nohup \
     "$(dirname -- "${BASH_SOURCE[0]}")/lint-in-background.bash" \
