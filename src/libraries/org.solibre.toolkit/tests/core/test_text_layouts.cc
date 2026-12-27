@@ -70,6 +70,17 @@ void TestAMakerThatCannotMakeLeavesTheLayoutNotReady() {
   Expect(layouts.Problem() == "no font");
 }
 
+void TestTheLayoutHoldsTheParsedThemeItsFontsWereMadeFrom() {
+  RecordingMaker maker;
+  maker.theme.fonts["body"] = {};
+  maker.theme.fonts["mono"] = {};
+  TextLayouts layouts(maker);
+  layouts.OnTheme("theme", 1);
+  layouts.OnFont(Font());
+  Expect(layouts.Ready());
+  Expect(layouts.Theme().fonts.size() == 2);
+}
+
 void TestAFontWithNoThemeBeforeItIsLeftOut() {
   RecordingMaker maker;
   TextLayouts layouts(maker);
@@ -85,5 +96,6 @@ int main() {
   TestANewThemeMakesTheLayoutAgainAndCountsAsAnotherGeneration();
   TestAMakerThatCannotMakeLeavesTheLayoutNotReady();
   TestAFontWithNoThemeBeforeItIsLeftOut();
+  TestTheLayoutHoldsTheParsedThemeItsFontsWereMadeFrom();
   return check_status();
 }

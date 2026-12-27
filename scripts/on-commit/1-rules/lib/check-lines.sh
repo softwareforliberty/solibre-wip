@@ -1287,7 +1287,7 @@ toolkit_allowed() {
   core+='|<solibre/toolkit/(error|modifiers|stock_icon|types)\.h>'
   core+='|<solibre/memory/memory\.h>'
   # The text layout the shared layout files are made of (file-tracking R44).
-  core+='|"drawing/(glyphs|geometry)\.h"|"kit/unique_fd\.h"'
+  core+='|"drawing/(glyphs|geometry|theme)\.h"|"kit/unique_fd\.h"'
   # The Typing steps stand in the undo library's stack (app-framework R5).
   core+='|<solibre/undo/(undo_stack|stand_ins|error)\.h>'
   case "$1" in

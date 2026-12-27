@@ -6,6 +6,7 @@
 #include <string>
 #include <utility>
 
+#include "drawing/theme.h"
 #include "kit/unique_fd.h"
 #include "scene/text_layout.h"
 
@@ -32,6 +33,8 @@ void TextLayouts::OnFont(kit::UniqueFd font) {
     Make();
   }
 }
+
+const display::Theme &TextLayouts::Theme() const { return fonts_->Theme(); }
 
 void TextLayouts::Make() {
   auto made = maker_->Make(theme_text_, std::move(pending_), scale_);

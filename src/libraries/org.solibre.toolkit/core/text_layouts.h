@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "drawing/glyphs.h"
+#include "drawing/theme.h"
 #include "kit/unique_fd.h"
 #include "scene/text_layout.h"
 #include "scene/unicode.h"
@@ -32,6 +33,8 @@ class TextFonts {
 
   [[nodiscard]] virtual display::TextShaper &Shaper() = 0;
   [[nodiscard]] virtual display::UnicodeText &Unicode() = 0;
+  /// The theme they were made from, parsed.
+  [[nodiscard]] virtual const display::Theme &Theme() const = 0;
 };
 
 /// What makes them from the worker's theme: `sys/text_fonts` implements it.
@@ -82,6 +85,9 @@ class TextLayouts {
   /// The layouter and the Unicode analysis, while `Ready`.
   [[nodiscard]] display::TextLayouter &Layouter() { return *layouter_; }
   [[nodiscard]] display::UnicodeText &Unicode() { return fonts_->Unicode(); }
+  /// The parsed theme of the layout, while `Ready`: what a font name in a
+  /// field's props resolves against.
+  [[nodiscard]] const display::Theme &Theme() const;
 
  private:
   void Make();

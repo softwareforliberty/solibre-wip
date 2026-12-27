@@ -9,10 +9,12 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "core/text_layouts.h"
 #include "drawing/glyphs.h"
+#include "drawing/theme.h"
 #include "kit/unique_fd.h"
 #include "scene/unicode.h"
 
@@ -68,10 +70,13 @@ class BlindUnicode final : public display::UnicodeText {
 
 class SilentFonts final : public detail::TextFonts {
  public:
+  explicit SilentFonts(display::Theme theme) : theme_(std::move(theme)) {}
   display::TextShaper &Shaper() override { return shaper_; }
   display::UnicodeText &Unicode() override { return unicode_; }
+  [[nodiscard]] const display::Theme &Theme() const override { return theme_; }
 
  private:
+  display::Theme theme_;
   SilentShaper shaper_;
   BlindUnicode unicode_;
 };
@@ -90,10 +95,12 @@ class RecordingMaker final : public detail::TextFontsMaker {
     if (!problem.empty()) {
       return std::unexpected(problem);
     }
-    return std::make_unique<SilentFonts>();
+    return std::make_unique<SilentFonts>(theme);
   }
 
   int made = 0;
+  /// The theme the fonts it makes hold.
+  display::Theme theme;
   std::string text;
   std::size_t font_count = 0;
   double scale = 0;

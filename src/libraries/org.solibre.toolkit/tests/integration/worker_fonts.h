@@ -23,11 +23,14 @@ namespace solibre::toolkit::testing {
 class WorkerFonts final : public detail::TextFonts {
  public:
   explicit WorkerFonts(double scale) : shaper_(scale) {}
+  /// The sample theme the worker's own tests use.
+  [[nodiscard]] const display::Theme &Theme() const override { return theme_; }
   display::TextShaper &Shaper() override { return shaper_; }
   display::UnicodeText &Unicode() override { return unicode_; }
 
  private:
   display::testing::FakeShaper shaper_;
+  display::Theme theme_ = display::testing::SampleTheme();
   display::testing::RuleUnicode unicode_;
 };
 
