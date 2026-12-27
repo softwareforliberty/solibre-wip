@@ -568,6 +568,18 @@ void Worker::SendFieldFocus(WindowScene &scene) {
   for (const app::FieldFocus &change : scene.TakeFieldFocus()) {
     if (!app_gone_) {
       ToApp(change);
+      // The toolkit's text input hears the same change (file-tracking R40).
+      ToApp(app::TextFocus{change.window, change.node, change.focused});
+    }
+  }
+}
+
+// File-tracking R39: the presses and drags on plain fields, which the
+// toolkit's text input places the caret by, after the focus they gave.
+void Worker::SendTextPointers(WindowScene &scene) {
+  for (const app::TextPointer &pointer : scene.TakeTextPointers()) {
+    if (!app_gone_) {
+      ToApp(pointer);
     }
   }
 }
@@ -645,6 +657,7 @@ void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
   SendFieldChanges(window, scene);
   SendTextSteps(window, scene.TakeFieldSteps());
   SendFieldFocus(scene);
+  SendTextPointers(scene);
   SendFlips(window, scene);
   SendDividers(window, scene);
   SendAreaChanges(window, scene);
@@ -696,8 +709,12 @@ void Worker::OnKey(const worker::Key &key) {
     Flush();
   }
   if (!taken && !app_gone_) {
-    ToApp(app::Key{key.window, key.keysym, key.text, key.pressed, key.repeat,
-                   modifiers, focus});
+    // The time, in milliseconds, which the toolkit's text input merges a
+    // typing run by (file-tracking R40).
+    constexpr std::int64_t kMicrosPerMilli = 1000;
+    ToApp(app::Key{
+        key.window, key.keysym, key.text, key.pressed, key.repeat, modifiers,
+        focus, static_cast<std::uint64_t>(output_->Now() / kMicrosPerMilli)});
   }
   if (!key.pressed) {
     taken_keys_.erase(key.keysym);

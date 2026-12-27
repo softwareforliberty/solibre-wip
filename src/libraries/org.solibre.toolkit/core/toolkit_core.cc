@@ -71,7 +71,10 @@ ToolkitCore::ToolkitCore(Platform &platform, AppEvents &app)
       posts_(platform.Wakeup()),
       dispatch_(windows_, closing_, platform.Text(), stacks_),
       requests_(changes_),
-      layouts_(platform.Fonts()) {}
+      layouts_(platform.Fonts()),
+      field_texts_(windows_, stacks_, layouts_) {
+  dispatch_.SetTextEvents(&field_texts_);
+}
 
 void ToolkitCore::Register(WindowModel &model) {
   model.SetTextMemory(platform_->Text());
@@ -95,6 +98,7 @@ void ToolkitCore::Unregister(std::uint32_t window) {
   windows_.erase(window);
   closing_.erase(window);
   stacks_.Remove(window);
+  field_texts_.WindowGone(window);
 }
 
 void ToolkitCore::CloseWindow(std::uint32_t window) {
@@ -261,6 +265,9 @@ bool ToolkitCore::TakeText(app::FromWorker &message) {
   }
   if (auto *font = std::get_if<app::TextFont>(&message)) {
     layouts_.OnFont(std::move(font->font));
+    if (layouts_.Ready()) {
+      field_texts_.LayoutReady();
+    }
     return true;
   }
   return false;
@@ -432,6 +439,7 @@ void ToolkitCore::DestroyClosed() {
   const std::set<std::uint32_t> closing = std::exchange(closing_, {});
   for (const std::uint32_t id : closing) {
     if (windows_.erase(id) > 0) {
+      field_texts_.WindowGone(id);
       app_->DestroyWindow(id);
     }
   }

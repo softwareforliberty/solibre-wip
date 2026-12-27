@@ -829,8 +829,9 @@ void TestTakenKeysDoNotReachTheAppButTheirRegionEventsDo() {
   Expect(rig.output.Count("app key") == 0);
   SendKey(rig, kSpace, true);
   // The Tab that left the field told the app, and the ping followed it.
-  Expect((AppLog(rig) == Log{"app field-focus 1 7 off", "app ping 1",
-                             "app region 6 pressed"}));
+  Expect(
+      (AppLog(rig) == Log{"app field-focus 1 7 off", "app text-focus 1 7 off",
+                          "app ping 1", "app region 6 pressed"}));
   SendKey(rig, kSpace, false);
   Expect(rig.output.Count("app region 6 released") == 1);
   Expect(rig.output.Count("app region 6 clicked") == 1);
@@ -866,19 +867,23 @@ void TestABoxThatReportsItsSizeTellsTheAppOnItsFirstFrame() {
   Expect(rig.output.Count("app box-sized 1 5 40x30") == 1);
 }
 
-void TestEnterOnTheFirstFieldIsSubmittedToTheApp() {
+// Covers: file-tracking R39: Enter on a focused plain field is the app's key,
+// with the field focused; the toolkit's text input submits it.
+void TestEnterOnTheFirstFieldGoesToTheAppAsAKeyAndSubmitsNothing() {
   Rig rig;
   AddButtonAndField(rig);
   FocusAndForget(rig);
   SendKey(rig, kReturn, true);
-  Expect((AppLog(rig) == Log{"app submitted 1 7", "app ping 1"}));
+  Expect(rig.output.Count("app submitted") == 0);
+  Expect(rig.output.Count("app key 1  down focus 7") == 1);
   SendKey(rig, kReturn, false);
-  Expect(rig.output.Count("app key") == 0);
+  Expect(rig.output.Count("app key") == 2);
 }
 
-// Covers: toolkit-demo R26, R30: typed text and the Field keys, and their
-// releases, are the focused field's and never reach the app.
-void TestTypedTextAndFieldKeysOnAFocusedFieldDoNotReachTheApp() {
+// Covers: file-tracking R39: typed text and the Field keys, and their
+// releases, reach the app as keys: the toolkit's text input edits the field,
+// and the worker makes no edit.
+void TestTypedTextAndFieldKeysOnAFocusedFieldReachTheAppAsKeys() {
   Rig rig;
   AddButtonAndField(rig);
   FocusAndForget(rig);
@@ -886,8 +891,26 @@ void TestTypedTextAndFieldKeysOnAFocusedFieldDoNotReachTheApp() {
   Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", false}).has_value());
   Expect(rig.worker.OnCore(worker::Key{1, 0xff51, "", true}).has_value());
   Expect(rig.worker.OnCore(worker::Key{1, 0xff51, "", false}).has_value());
-  Expect(rig.output.Count("app key") == 0);
-  Expect(rig.output.Count("app edited") == 1);
+  Expect(rig.output.Count("app key") == 4);
+  Expect(rig.output.Count("app edited") == 0);
+}
+
+// Covers: file-tracking R39, R40: a press on a plain field gives the app the
+// focus change, a `text-focus` and a `text-pointer`, in that order.
+void TestAPressOnAFieldSendsTheFocusAndTheTextPointer() {
+  Rig rig;
+  AddButtonAndField(rig);
+  FocusAndForget(rig);
+  SendKey(rig, kTab, true);
+  SendKey(rig, kTab, false);
+  rig.output.ForgetLog();
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kPress,
+                                     worker::Button::kLeft, 45 * 256, 50 * 256})
+             .has_value());
+  Expect(rig.output.Count("app field-focus 1 7 on") == 1);
+  Expect(rig.output.Count("app text-focus 1 7 on") == 1);
+  Expect(rig.output.Count("app text-pointer 1 7 press") == 1);
 }
 
 // Covers: toolkit-demo R37: the worker takes a `scroll` of a window it shows
@@ -1102,28 +1125,6 @@ void TestARemovedListEndsItsDragAndItsDeadlines() {
   Tick(rig, 3000000);
   AnswerPing(rig, answered);
   Expect(!rig.worker.NextDeadline().has_value());
-}
-
-void TypeInto(Rig &rig, const std::string &text) {
-  Expect(rig.worker.OnCore(worker::Key{1, 0x61, text, true}).has_value());
-  Expect(rig.worker.OnCore(worker::Key{1, 0x61, text, false}).has_value());
-}
-
-// Covers: toolkit-demo R34: each edit is sent with the field's whole text and
-// the edit's serial, and shown in the next frame without the app.
-void TestEachEditIsSentWholeWithItsSerialAndShownInTheNextFrame() {
-  Rig rig;
-  AddButtonAndField(rig);
-  FocusTheWindow(rig);
-  Expect(rig.worker.OnCore(worker::Release{1}).has_value());
-  rig.output.ForgetLog();
-  TypeInto(rig, "a");
-  Expect(rig.output.Count("app edited 1 7 serial 1 a") == 1);
-  Expect(rig.output.Count("core frame") == 1);
-  Expect(rig.worker.OnCore(worker::Release{2}).has_value());
-  TypeInto(rig, "b");
-  Expect(rig.output.Count("app edited 1 7 serial 2 ab") == 1);
-  Expect(rig.output.Count("core frame") == 2);
 }
 
 // Covers: files-app R39, R43, R44: a commit's `clear-focus` and `focus-field`
@@ -1442,99 +1443,11 @@ void TestFlipsGoOnWhileTheAppCannotTakeMessages() {
   Expect(rig.output.Count("app flipped 1 5 serial 2 off") == 1);
 }
 
-// The text of the last `edited` the app was sent for field 7.
-std::string LastEdited(Rig &rig) {
-  const std::string start = "app edited 1 7 serial ";
-  std::string text;
-  for (const std::string &line : rig.output.Log()) {
-    if (line.starts_with(start)) {
-      text = line.substr(line.find(' ', start.size()) + 1);
-    }
-  }
-  return text;
-}
-
-// The field in a window that moves, focused, and `a` and `b` typed into it
-// within one frame interval of the move.
-void TypeABInAMovingWindow(Rig &rig) {
-  AddButtonAndField(rig);
-  AnimateBox(rig.worker, 9);
-  FocusTheWindow(rig);
-  rig.output.Advance(1000000);
-  rig.worker.OnTime();
-  rig.output.Advance(20000);
-  TypeInto(rig, "a");
-  TypeInto(rig, "b");
-}
-
-// Covers: toolkit-demo R30, R34: keys typed within one 16 ms frame interval of
-// a moving window (R46) are each edited into the text the one before left, in
-// the order typed.
-void TestKeysTypedWithinOneFrameIntervalOfAMovingWindowKeepTheirOrder() {
-  Rig rig;
-  TypeABInAMovingWindow(rig);
-  TypeInto(rig, "c");
-  Expect(LastEdited(rig) == "abc");
-}
-
-// Covers: toolkit-demo R30, R31, R34: a caret key and the key after it, within
-// one frame interval of a moving window, act on the text the keys before them
-// left.
-void TestACaretMoveWithinOneFrameIntervalActsOnTheTextJustTyped() {
-  Rig rig;
-  TypeABInAMovingWindow(rig);
-  Expect(rig.worker.OnCore(worker::Key{1, 0xff51, "", true}).has_value());
-  Expect(rig.worker.OnCore(worker::Key{1, 0xff51, "", false}).has_value());
-  TypeInto(rig, "X");
-  Expect(LastEdited(rig) == "aXb");
-}
-
-// Covers: toolkit-demo R34: while the app's connection is full the newest
-// edit of a field is kept and sent once it can take it.
-void TestWhileTheAppCannotTakeEditsOnlyTheNewestIsKeptAndSentLater() {
+// Covers: toolkit-demo R35: a `set-field` that has seen more than the field's
+// latest edit is the app's mistake.
+void TestASetFieldThatHasSeenAnEditThereWasNotIsAMistakeOfTheApp() {
   Rig rig;
   AddButtonAndField(rig);
-  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
-  rig.output.SetAppRoom(0);
-  rig.output.ForgetLog();
-  TypeInto(rig, "a");
-  TypeInto(rig, "b");
-  Expect(rig.output.Count("app edited") == 0);
-  Expect(rig.worker.WantsAppWritable());
-  rig.output.SetAppRoom(-1);
-  rig.worker.OnAppWritable();
-  // The field joins the undo stack, so each edit is kept with the step it
-  // made, in order (toolkit-parts R51).
-  Expect(rig.output.Count("app edited") == 2);
-  Expect(rig.output.Count("app edited 1 7 serial 2 ab") == 1);
-}
-
-void SetFieldText(Rig &rig, const std::string &text, std::uint32_t seen) {
-  auto field = Placed<app::SetField>(7, 40, 40, 30, 20);
-  field.max_length = 10;
-  field.item.enabled = true;
-  field.text = text;
-  field.seen = seen;
-  Apply(rig.worker, field);
-  Apply(rig.worker, app::Commit{});
-}
-
-// Covers: toolkit-demo R35: a `set-field` with the latest serial sets the
-// text, with an older one it is ignored, and one with a newer serial is the
-// app's mistake.
-void TestASetFieldWithTheLatestSerialSetsTheTextAndAnOlderOneDoesNot() {
-  Rig rig;
-  AddButtonAndField(rig);
-  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
-  TypeInto(rig, "a");
-  SetFieldText(rig, "zzz", 0);
-  TypeInto(rig, "b");
-  Expect(rig.output.Count("app edited 1 7 serial 2 ab") == 1);
-  SetFieldText(rig, "xy", 2);
-  rig.output.ForgetLog();
-  TypeInto(rig, "c");
-  // The caret went to the end of the text the app set.
-  Expect(rig.output.Count("app edited 1 7 serial 3 xyc") == 1);
   app::SetField later;
   later.window = 1;
   later.node = 7;
@@ -1549,18 +1462,7 @@ void TestRepeatsAreRoutedAsPressesByWhoTookTheKey() {
   Rig rig;
   AddButtonAndField(rig);
   Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
-  TypeInto(rig, "ab");
   rig.output.ForgetLog();
-  const auto backspace = [&rig](bool repeat) {
-    Expect(rig.worker.OnCore(worker::Key{1, 0xff08, "", true, repeat})
-               .has_value());
-  };
-  backspace(false);
-  backspace(true);
-  backspace(true);
-  Expect(rig.output.Count("app edited 1 7 serial 2 a") == 1);
-  Expect(rig.output.Count("app edited 1 7 serial 3 ") == 1);
-  Expect(rig.output.Count("app key") == 0);
   Expect(rig.worker.OnCore(worker::Key{1, 0xffbe, "", true, true}).has_value());
   Expect(rig.output.Count("app key") == 1);
   // Covers: desktop R68: the app is told it is a repeat (`Window::OnKey`).
@@ -3540,120 +3442,6 @@ void JoinedFieldRig(Rig &rig) {
   FocusAndForget(rig);
 }
 
-void TypeInTheField(Rig &rig, std::uint32_t keysym, const std::string &text) {
-  Expect(rig.worker.OnCore(worker::Key{1, keysym, text, true}).has_value());
-}
-
-void ClickTheButton(Rig &rig) {
-  for (const auto kind :
-       {worker::PointerKind::kPress, worker::PointerKind::kRelease}) {
-    Expect(rig.worker
-               .OnCore(worker::Pointer{1, kind, worker::Button::kLeft, 55 * 256,
-                                       20 * 256})
-               .has_value());
-  }
-}
-
-// What the app was sent but its pings.
-Log WithoutPings(Rig &rig) {
-  Log sent;
-  for (const std::string &line : AppLog(rig)) {
-    if (!line.starts_with("app ping")) {
-      sent.push_back(line);
-    }
-  }
-  return sent;
-}
-
-// Covers: toolkit-parts R51: a joined field takes its keys, tells the app
-// each edit and then the step it made, and a step typed on joins the last.
-void TestTypingInAJoinedFieldTellsTheAppItsEditsAndStepsInOrder() {
-  Rig rig;
-  JoinedFieldRig(rig);
-  TypeInTheField(rig, 0x61, "a");
-  TypeInTheField(rig, 0x62, "b");
-  Expect(WithoutPings(rig) ==
-         (Log{"app edited 1 7 serial 1 a", "app text-step 1 7 1 added",
-              "app edited 1 7 serial 2 ab", "app text-step 1 7 1 merged"}));
-}
-
-// Covers: toolkit-parts R51: the worker ends a joined field's typing run
-// before it sends the app a click, so what is typed after is a new step.
-void TestAClickBetweenTypingMakesANewStep() {
-  Rig rig;
-  JoinedFieldRig(rig);
-  TypeInTheField(rig, 0x61, "a");
-  ClickTheButton(rig);
-  TypeInTheField(rig, 0x62, "b");
-  const Log sent = WithoutPings(rig);
-  Expect(rig.output.Count("app text-step 1 7 2 added") == 1);
-  Expect(rig.output.Count("merged") == 0);
-  const auto click = std::ranges::find_if(sent, [](const std::string &line) {
-    return line.starts_with("app region 6");
-  });
-  const auto second = std::ranges::find(sent, "app text-step 1 7 2 added");
-  Expect(click != sent.end() && second != sent.end() && click < second);
-}
-
-// Covers: toolkit-parts R51: a modifier key alone doesn't end the run, so a
-// capital typed with Shift joins the lowercase before it.
-void TestAShiftKeyBetweenTypingKeepsTheRun() {
-  Rig rig;
-  JoinedFieldRig(rig);
-  TypeInTheField(rig, 0x61, "a");
-  TypeInTheField(rig, 0xffe1, "");
-  TypeInTheField(rig, 0x42, "B");
-  Expect(rig.output.Count("app text-step 1 7 1 merged") == 1);
-  Expect(rig.output.Count("app text-step 1 7 2 added") == 0);
-}
-
-// Covers: toolkit-parts R51, R52: Super+Z and Super+Shift+Z in a joined
-// field are the app's undo and redo, sent as `undo-asked`; the field's text
-// isn't touched.
-void TestSuperZInAJoinedFieldAsksTheApp() {
-  Rig rig;
-  JoinedFieldRig(rig);
-  TypeInTheField(rig, 0x61, "a");
-  rig.output.ForgetLog();
-  TypeInTheField(rig, 0xffeb, "");
-  TypeInTheField(rig, 0x7a, "");
-  Expect(rig.output.Count("app undo-asked 1 undo") == 1);
-  TypeInTheField(rig, 0xffe1, "");
-  TypeInTheField(rig, 0x5a, "");
-  Expect(rig.output.Count("app undo-asked 1 redo") == 1);
-  Expect(rig.output.Count("app edited") == 0);
-  Expect(rig.output.Count("app key 1 z") == 0);
-}
-
-// Covers: toolkit-parts R51: a `text-break` for a serial that isn't the
-// field's last step changes nothing, and for it ends the run.
-void TestATextBreakOfAnotherSerialLeavesTheRunAndItsOwnEndsIt() {
-  Rig rig;
-  JoinedFieldRig(rig);
-  TypeInTheField(rig, 0x61, "a");
-  Expect(rig.worker.OnApp(app::TextBreak{1, 7, 9}).has_value());
-  TypeInTheField(rig, 0x62, "b");
-  Expect(rig.output.Count("app text-step 1 7 1 merged") == 1);
-  Expect(rig.worker.OnApp(app::TextBreak{1, 7, 1}).has_value());
-  TypeInTheField(rig, 0x63, "c");
-  Expect(rig.output.Count("app text-step 1 7 2 added") == 1);
-}
-
-// Covers: toolkit-parts R51: the app's `undo-text` undoes the step it names,
-// the new text going out as the field's `edited` and the step as `undone`.
-void TestAnUndoTextUndoesTheNamedStepAndTellsTheApp() {
-  Rig rig;
-  JoinedFieldRig(rig);
-  TypeInTheField(rig, 0x61, "a");
-  rig.output.ForgetLog();
-  Expect(rig.worker.OnApp(app::UndoText{1, 7, 1, false}).has_value());
-  Expect(WithoutPings(rig) ==
-         (Log{"app edited 1 7 serial 2 ", "app text-step 1 7 1 undone"}));
-  rig.output.ForgetLog();
-  Expect(rig.worker.OnApp(app::UndoText{1, 7, 5, true}).has_value());
-  Expect(WithoutPings(rig) == (Log{"app text-step 1 7 5 stale"}));
-}
-
 // Covers: toolkit-parts R51: an `undo-text` or `text-break` for a window
 // that isn't shown or a node that is no field or area is a protocol error.
 void TestAnUndoTextOrTextBreakOfNoFieldIsAProtocolError() {
@@ -3702,12 +3490,6 @@ void TestSuperZInAJoinedAreaAsksTheApp() {
 int main() {
   TestALongRunWhileTheAppIsBusyKeepsAtMost4096TextSteps();
   TestSuperZInAJoinedAreaAsksTheApp();
-  TestTypingInAJoinedFieldTellsTheAppItsEditsAndStepsInOrder();
-  TestAClickBetweenTypingMakesANewStep();
-  TestAShiftKeyBetweenTypingKeepsTheRun();
-  TestSuperZInAJoinedFieldAsksTheApp();
-  TestATextBreakOfAnotherSerialLeavesTheRunAndItsOwnEndsIt();
-  TestAnUndoTextUndoesTheNamedStepAndTellsTheApp();
   TestAnUndoTextOrTextBreakOfNoFieldIsAProtocolError();
   TestAPopUpIsPlacedBelowItsAnchorAndOwnedByItsWindow();
   TestAPopUpAtAPointIsAtThePoint();
@@ -3829,15 +3611,15 @@ int main() {
   TestTakenKeysDoNotReachTheAppButTheirRegionEventsDo();
   TestAKeyNotTakenCarriesTheFocusedControlToTheApp();
   TestABoxThatReportsItsSizeTellsTheAppOnItsFirstFrame();
-  TestEnterOnTheFirstFieldIsSubmittedToTheApp();
-  TestTypedTextAndFieldKeysOnAFocusedFieldDoNotReachTheApp();
+  TestEnterOnTheFirstFieldGoesToTheAppAsAKeyAndSubmitsNothing();
+  TestTypedTextAndFieldKeysOnAFocusedFieldReachTheAppAsKeys();
+  TestAPressOnAFieldSendsTheFocusAndTheTextPointer();
   TestAScrollIsAcceptedAndIsNotAnAppMessage();
   TestAScrollOverAListIsShownInTheNextFrameAndAsksForTheRowsItWants();
   TestAWheelNotchGivesTheWorkerDeadlinesThroughTheEaseTheHoldAndTheFade();
   TestARemovedListEndsItsScrollsDeadlines();
   TestAPressHeldInTheTrackPagesAgainWhenTheWorkerWakesForIt();
   TestARemovedListEndsItsDragAndItsDeadlines();
-  TestEachEditIsSentWholeWithItsSerialAndShownInTheNextFrame();
   TestACommitsFocusMessagesMoveTheFocusAndTheAppIsTold();
   TestAFocusMessageThatBreaksR39IsAProblemOfTheApp();
   TestACommitsScrollToRowIsShownInAFrame();
@@ -3850,10 +3632,7 @@ int main() {
   TestATooltipShowsWithNothingFromTheApp();
   TestASetSwitchOfANewerSeenIsAProblemOfTheApp();
   TestFlipsGoOnWhileTheAppCannotTakeMessages();
-  TestWhileTheAppCannotTakeEditsOnlyTheNewestIsKeptAndSentLater();
-  TestKeysTypedWithinOneFrameIntervalOfAMovingWindowKeepTheirOrder();
-  TestACaretMoveWithinOneFrameIntervalActsOnTheTextJustTyped();
-  TestASetFieldWithTheLatestSerialSetsTheTextAndAnOlderOneDoesNot();
+  TestASetFieldThatHasSeenAnEditThereWasNotIsAMistakeOfTheApp();
   TestRepeatsAreRoutedAsPressesByWhoTookTheKey();
   TestTheWorkerSendsTheCursorShapeWhenItChanges();
   TestTheAppIsToldWhenThePointerComesOntoAndLeavesAButtonThatAsked();

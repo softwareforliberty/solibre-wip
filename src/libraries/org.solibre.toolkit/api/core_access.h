@@ -22,6 +22,7 @@
 #include "core/desktop_events.h"
 #include "core/desktop_port.h"
 #include "core/events.h"
+#include "core/field_texts.h"
 #include "core/icons.h"
 #include "core/menu_model.h"
 #include "core/pop_up_answers.h"
@@ -72,6 +73,10 @@ class CoreAccess {
   [[nodiscard]] static DesktopEvents *Events(Application &application);
   /// What takes the desktop's requests; null before it is connected.
   [[nodiscard]] static DesktopPort *Requests(Application &application);
+  /// The text input of the application's plain fields, none while the
+  /// application is being destroyed.
+  [[nodiscard]] static std::optional<std::reference_wrapper<FieldTexts>> Texts(
+      Application &application);
   /// What waits for the answers of the pop-up menus; null before it is
   /// connected.
   [[nodiscard]] static PopUpAnswers *PopUps(Application &application);

@@ -1387,19 +1387,19 @@ void TestAnEditsSerialDecidesWhetherASetFieldSetsTheText() {
 }
 
 // Covers: file-tracking R39: a field's whole text with its caret and anchor is
-// taken for a field when it is text with its carets on character boundaries,
-// and it leaves the text the field's edits keep; any other is a protocol
-// error.
-void TestASetFieldTextIsCheckedAndLeavesTheEditsText() {
+// taken for a field when it is text with its carets on character boundaries
+// and it fits the field's max length, and the field has them at the commit;
+// any other is a protocol error and changes nothing.
+void TestASetFieldTextIsCheckedAndAppliedAtTheCommit() {
   SceneTrees trees = Shown();
   Expect(Takes(trees, Add(1, 5, 0, NodeKind::kField)));
   Expect(Takes(trees, Add(1, 6, 0, NodeKind::kBox)));
   Expect(Takes(trees, Field(5, "start", 0)));
   (void)trees.Commit();
-  const auto edited = trees.ApplyEdit(1, 5, "typed");
-  Expect(edited == 1U);
+  Expect(PropsOf<FieldProps>(trees, 1, 5).text == "start");
+  Expect(PropsOf<FieldProps>(trees, 1, 5).caret == 5);
 
-  Expect(Takes(trees, app::SetFieldText{1, 5, "h\xC3\xA9llo", 6, 0}));
+  Expect(Takes(trees, app::SetFieldText{1, 5, "h\xC3\xA9llo", 6, 1}));
   Expect(Says(trees, app::SetFieldText{1, 5, "h\xC3\xA9llo", 2, 0}) ==
          "the caret is not in the field's text");
   Expect(Says(trees, app::SetFieldText{1, 5, "abc", 1, 4}) ==
@@ -1409,7 +1409,29 @@ void TestASetFieldTextIsCheckedAndLeavesTheEditsText() {
   Expect(!Says(trees, app::SetFieldText{1, 6, "abc", 0, 0}).empty());
   Expect(!Says(trees, app::SetFieldText{1, 9, "abc", 0, 0}).empty());
   (void)trees.Commit();
-  Expect(PropsOf<FieldProps>(trees, 1, 5).text == "typed");
+  const auto field = PropsOf<FieldProps>(trees, 1, 5);
+  Expect(field.text == "h\xC3\xA9llo");
+  Expect(field.caret == 6 && field.anchor == 1);
+}
+
+// Covers: file-tracking R39: a text longer than the field's max length is
+// broken protocol, and a `set-field` that changes the text puts the caret at
+// its end.
+void TestASetFieldTextOverTheMaxLengthIsRefusedAndASetFieldMovesTheCaret() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kField)));
+  app::SetField set = Field(5, "ab", 0);
+  set.max_length = 3;
+  Expect(Takes(trees, set));
+  Expect(!Says(trees, app::SetFieldText{1, 5, "abcd", 0, 0}).empty());
+  Expect(Takes(trees, app::SetFieldText{1, 5, "abc", 1, 1}));
+  (void)trees.Commit();
+  Expect(PropsOf<FieldProps>(trees, 1, 5).caret == 1);
+  set.text = "xy";
+  Expect(Takes(trees, set));
+  (void)trees.Commit();
+  const auto field = PropsOf<FieldProps>(trees, 1, 5);
+  Expect(field.text == "xy" && field.caret == 2 && field.anchor == 2);
 }
 
 // A shown window with the committed, empty field 5.
@@ -3277,7 +3299,8 @@ int main() {
   TestEveryStringValueIsParsedOnceAndABadOneIsAProblem();
   TestAFieldsTextIsAtMostItsMaxLengthWhenSeenIsTheLatestSerial();
   TestAnEditsSerialDecidesWhetherASetFieldSetsTheText();
-  TestASetFieldTextIsCheckedAndLeavesTheEditsText();
+  TestASetFieldTextIsCheckedAndAppliedAtTheCommit();
+  TestASetFieldTextOverTheMaxLengthIsRefusedAndASetFieldMovesTheCaret();
   TestAnEditSurvivesACommitOfAnOtherChange();
   TestAFieldMayStayOutOfFirstFocus();
   TestAFocusRequestNamesAFieldAndAClearAWindowInUse();

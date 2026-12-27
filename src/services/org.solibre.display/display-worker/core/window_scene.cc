@@ -234,6 +234,8 @@ void WindowScene::Apply(const Effects &effects, std::int64_t now) {
   stale_ = stale_ || !effects.dividers.empty();
   field_focus_.insert(field_focus_.end(), effects.field_focus.begin(),
                       effects.field_focus.end());
+  text_pointers_.insert(text_pointers_.end(), effects.text_pointers.begin(),
+                        effects.text_pointers.end());
   for (const BarCall &call : effects.bars) {
     ApplyBar(call, now);
   }
@@ -531,10 +533,7 @@ void WindowScene::OnFocus(bool focused, std::int64_t now) {
 }
 
 FieldEditor &WindowScene::EditorOf(NodeId id, const FieldProps &props) {
-  FieldEditor &editor =
-      editors_
-          .try_emplace(id, Editing{FieldEditor(props.text.size()), props.text})
-          .first->second.editor;
+  FieldEditor &editor = editors_.try_emplace(id, props).first->second.editor;
   editor.JoinUndo(props.joins_undo);
   return editor;
 }
@@ -1016,13 +1015,6 @@ std::vector<std::pair<NodeId, TextStepEvent>> WindowScene::TakeAreaSteps() {
   return StepsOf(areas_);
 }
 
-std::vector<std::pair<NodeId, TextStepEvent>> WindowScene::TakeTextSteps() {
-  auto steps = TakeFieldSteps();
-  const auto more = TakeAreaSteps();
-  steps.insert(steps.end(), more.begin(), more.end());
-  return steps;
-}
-
 std::vector<bool> WindowScene::TakeUndoAsked() {
   return std::exchange(undo_asked_, {});
 }
@@ -1265,6 +1257,10 @@ void WindowScene::ApplyScrollToNodes(std::int64_t now) {
   }
 }
 
+std::vector<protocol::app::TextPointer> WindowScene::TakeTextPointers() {
+  return std::exchange(text_pointers_, {});
+}
+
 std::vector<protocol::app::FieldFocus> WindowScene::TakeFieldFocus() {
   std::vector<protocol::app::FieldFocus> told;
   for (const FieldFocus &change : std::exchange(field_focus_, {})) {
@@ -1337,8 +1333,18 @@ std::optional<FieldShown> WindowScene::ShownField(NodeId id,
   }
   FieldEditor &editor = found->second.editor;
   const FieldView view{props->text, &layout, scale};
-  if (std::exchange(found->second.set_by_app, false)) {
+  Editing &editing = found->second;
+  if (std::exchange(editing.set_by_app, false)) {
     editor.TextChanged(view);
+  }
+  // The toolkit moves a field's caret and selection by `set-field-text`: they
+  // are the editor's from the props, whenever they differ from those the
+  // props last had; a field the worker edits itself leaves the props' as
+  // they were (file-tracking R39).
+  if (props->caret != editing.caret || props->anchor != editing.anchor) {
+    editor.Select(props->caret, props->anchor, view);
+    editing.caret = props->caret;
+    editing.anchor = props->anchor;
   }
   editor.Settle(view);
   FieldShown shown;
@@ -1486,11 +1492,7 @@ void WindowScene::SetFieldText(NodeId field, const std::string &text) {
   if (props == nullptr) {
     return;
   }
-  Editing &editing =
-      editors_
-          .try_emplace(field,
-                       Editing{FieldEditor(props->text.size()), props->text})
-          .first->second;
+  Editing &editing = editors_.try_emplace(field, *props).first->second;
   editing.text = text;
   editing.set_by_app = true;
   changes_.push_back({field, text});

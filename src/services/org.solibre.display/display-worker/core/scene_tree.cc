@@ -778,6 +778,18 @@ std::expected<SceneTrees::Pending *, std::string> SceneTrees::PendingOf(
   return &found->second;
 }
 
+std::expected<void, std::string> SceneTrees::ChargeText(WindowId window,
+                                                        const Node &node,
+                                                        std::size_t after) {
+  scene::WindowCounts &counts = (*PendingOf(window))->counts;
+  const std::size_t before = TextBytesOf(node);
+  if (const auto room = counts.CheckText(Added(before, after)); !room) {
+    return Broke(room.error());
+  }
+  Replace(counts.text_bytes, before, after);
+  return {};
+}
+
 std::expected<Node *, std::string> SceneTrees::TargetAny(WindowId window,
                                                          NodeId node) {
   const auto pending = PendingOf(window);
@@ -1050,13 +1062,16 @@ std::expected<void, std::string> SceneTrees::Handle(
                    m.max_length,
                    m.first_focus,
                    m.joins_undo};
-  scene::WindowCounts &counts = (*PendingOf(m.window))->counts;
-  const std::size_t before = TextBytesOf(**target);
-  const std::size_t after = field.text.size() + field.placeholder.size();
-  if (const auto room = counts.CheckText(Added(before, after)); !room) {
-    return Broke(room.error());
+  // A text this set changes puts the caret at its end, as the app's set does;
+  // the toolkit's `set-field-text` that follows may say otherwise.
+  const bool changes_text = field.text != was.text;
+  field.caret = changes_text ? field.text.size() : was.caret;
+  field.anchor = changes_text ? field.text.size() : was.anchor;
+  if (const auto room = ChargeText(
+          m.window, **target, field.text.size() + field.placeholder.size());
+      !room) {
+    return room;
   }
-  Replace(counts.text_bytes, before, after);
   (*target)->item = std::move(common->item);
   (*target)->props = std::move(field);
   return {};
@@ -1073,6 +1088,19 @@ std::expected<void, std::string> SceneTrees::Handle(
       !taken) {
     return Problem(taken.error().reason);
   }
+  auto &field = std::get<FieldProps>((*target)->props);
+  if (const auto fits = scene::CheckFieldText(m.text, field.max_length);
+      !fits) {
+    return Broke(fits.error());
+  }
+  if (const auto room = ChargeText(m.window, **target,
+                                   m.text.size() + field.placeholder.size());
+      !room) {
+    return room;
+  }
+  field.text = m.text;
+  field.caret = static_cast<std::size_t>(m.caret);
+  field.anchor = static_cast<std::size_t>(m.anchor);
   return {};
 }
 
@@ -2031,6 +2059,9 @@ struct TextKey {
   std::string font;
   /// How many sets a text area's text has had.
   std::uint32_t sets = 0;
+  /// A field's caret and anchor.
+  std::size_t caret = 0;
+  std::size_t anchor = 0;
   friend bool operator==(const TextKey &, const TextKey &) = default;
 };
 
@@ -2082,7 +2113,7 @@ void AddEditableProps(Keys &keys, const Props &p) {
 }
 void AddProps(Keys &keys, const FieldProps &p) {
   AddEditableProps(keys, p);
-  keys.text = {p.text, p.placeholder, p.font, 0};
+  keys.text = {p.text, p.placeholder, p.font, 0, p.caret, p.anchor};
 }
 void AddProps(Keys &keys, const AreaProps &p) {
   AddEditableProps(keys, p);

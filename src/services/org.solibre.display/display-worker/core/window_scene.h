@@ -161,12 +161,9 @@ class WindowScene {
   /// a new step: the worker calls it before it sends the app other input.
   void EndTypingRuns();
 
-  /// The reports of the joined fields' and areas' steps since the last call,
-  /// by node.
-  [[nodiscard]] std::vector<std::pair<NodeId, TextStepEvent>> TakeTextSteps();
-
-  /// As `TakeTextSteps`, of the fields alone and the areas alone: the worker
-  /// sends each after the edits it follows.
+  /// The reports of the joined fields' steps and of the joined areas' since
+  /// the last call, by node: the worker sends each after the edits it
+  /// follows.
   [[nodiscard]] std::vector<std::pair<NodeId, TextStepEvent>> TakeFieldSteps();
   [[nodiscard]] std::vector<std::pair<NodeId, TextStepEvent>> TakeAreaSteps();
 
@@ -267,6 +264,10 @@ class WindowScene {
   /// The fields whose focused-control state changed since the last call, in
   /// order, as the app is told (files-app R44).
   [[nodiscard]] std::vector<protocol::app::FieldFocus> TakeFieldFocus();
+
+  /// The presses and drags on plain fields since the last call, in order, as
+  /// the app is told (file-tracking R39).
+  [[nodiscard]] std::vector<protocol::app::TextPointer> TakeTextPointers();
 
   /// The window's content box is now `size` units.
   void Resize(SizeD size);
@@ -575,14 +576,26 @@ class WindowScene {
   std::optional<std::optional<NodeId>> focus_request_;
   std::vector<std::pair<NodeId, std::uint32_t>> scroll_requests_;
   std::vector<FieldFocus> field_focus_;
-  /// A field's editor, the text the scene last saw of the field, and whether
-  /// the app set a different text since the last frame (R35).
+  std::vector<protocol::app::TextPointer> text_pointers_;
+  /// A field's editor, the text the scene last saw of the field, whether the
+  /// app set a different text since the last frame (R35), and the caret and
+  /// anchor the editor was last given from the field's props (file-tracking
+  /// R39).
   // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
   // A plain record that the scene alone reads.
   struct Editing {
+    /// An editor of the field `props`, the caret at the end of its text; the
+    /// selection the props have is the one seen.
+    explicit Editing(const FieldProps &props)
+        : editor(props.text.size()),
+          text(props.text),
+          caret(props.caret),
+          anchor(props.anchor) {}
     FieldEditor editor;
     std::string text;
     bool set_by_app = false;
+    std::size_t caret;
+    std::size_t anchor;
   };
   // NOLINTEND(misc-non-private-member-variables-in-classes)
   /// One editor for each field that has been edited, pressed or focused, by

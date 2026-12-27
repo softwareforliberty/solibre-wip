@@ -26,6 +26,7 @@
 #include "core/desktop_events.h"
 #include "core/desktop_port.h"
 #include "core/events.h"
+#include "core/field_texts.h"
 #include "core/icons.h"
 #include "core/menu_model.h"
 #include "core/platform.h"
@@ -282,6 +283,15 @@ detail::DesktopPort *detail::CoreAccess::Requests(Application &application) {
   return application.impl_ && application.impl_->core
              ? &application.impl_->core->DesktopRequests()
              : nullptr;
+}
+
+std::optional<std::reference_wrapper<detail::FieldTexts>>
+detail::CoreAccess::Texts(Application &application) {
+  // None while the application is being destroyed, as for `Requests`.
+  if (application.impl_ && application.impl_->core) {
+    return std::ref(application.impl_->core->Texts());
+  }
+  return std::nullopt;
 }
 
 detail::PopUpAnswers *detail::CoreAccess::PopUps(Application &application) {

@@ -43,6 +43,7 @@
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
 #include "fake_platform.h"
+#include "integration/worker_fonts.h"
 #include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
@@ -304,6 +305,7 @@ class Loopback final : public detail::Platform,
     for (;;) {
       detail::Received received;
       received.messages = stage_->Output().TakeToApp();
+      GiveTheLayout(received.messages);
       // The worker wrote each edit into its trees; the mirror does the same.
       for (const app::FromWorker &message : received.messages) {
         if (const auto *edited = std::get_if<app::Edited>(&message)) {
@@ -354,6 +356,27 @@ class Loopback final : public detail::Platform,
 
  private:
   [[nodiscard]] std::string Failure() const override { return {}; }
+
+  // The worker's `text-theme` and its one font follow the first `environment`
+  // the app is given, as the toolkit's text input lays its fields out by them
+  // (file-tracking R39).
+  void GiveTheLayout(std::vector<app::FromWorker> &messages) {
+    if (layout_given_) {
+      return;
+    }
+    const auto at =
+        std::ranges::find_if(messages, [](const app::FromWorker &message) {
+          return std::holds_alternative<app::Environment>(message);
+        });
+    if (at == messages.end()) {
+      return;
+    }
+    layout_given_ = true;
+    const auto next = messages.emplace(
+        at + 1,
+        app::TextTheme{text_.Provide("theme"), app::ThemeVariant::kLight, 1});
+    messages.emplace(next + 1, app::TextFont{kit::UniqueFd(::dup(1))});
+  }
 
   bool Send(const detail::Message &message,
             const detail::SealedPixels *pixels) override {
@@ -454,7 +477,8 @@ class Loopback final : public detail::Platform,
   display::SceneTrees mirror_;
   KeepingSealer sealer_;
   FakeTextMemory text_;
-  RecordingMaker fonts_;
+  WorkerMaker fonts_;
+  bool layout_given_ = false;
   FakeIconFiles icons_;
   std::deque<std::function<void()>> steps_;
   std::function<bool()> idle_;

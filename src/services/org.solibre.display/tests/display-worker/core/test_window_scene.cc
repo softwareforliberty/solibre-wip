@@ -1530,13 +1530,14 @@ void SetHidden(Rig &rig, std::uint32_t node, bool hidden) {
   rig.Commit();
 }
 
-// Types an "a" into the focused field, which tells the app of its change.
+// Types an "a" with the focus on a field: the toolkit edits a plain field, so
+// the worker takes no key and makes no change, and the field has the focus.
 void TypeAnA(Rig &rig) {
-  Expect(rig.Scene().OnKey(
+  Expect(rig.Scene().FocusedControl().has_value());
+  Expect(!rig.Scene().OnKey(
       solibre::display::protocol::worker::Key{1, 0x61, "a", true}, kNow,
       rig.Styled()));
-  const auto typed = rig.Scene().TakeChanges();
-  Expect(typed.size() == 1 && typed.at(0).text == "a");
+  Expect(rig.Scene().TakeChanges().empty());
 }
 
 // A box 4 at (0, 0) of 100 by 80 holding a region 6 at (10, 10), committed.
@@ -1695,20 +1696,18 @@ void TestAHiddenButtonTakesNoPress() {
 void TestAFieldInAHiddenBoxKeepsItsTextAndCaret() {
   Rig rig;
   HiddenBoxRig(rig);
-  TypeAnA(rig);
-  // The worker writes the edit into the trees.
-  Expect(rig.Trees().ApplyEdit(1, 5, "a").has_value());
+  // The toolkit sends the text and puts the caret after its first letter.
+  Expect(rig.Trees().Apply(app::SetFieldText{1, 5, "ab", 2, 1}).has_value());
+  rig.Commit();
+  (void)rig.Frame();
+  const int before = Resolved(rig, 5).selection.at(0).width;
   SetHidden(rig, 4, true);
   (void)rig.Frame();
   SetHidden(rig, 4, false);
   (void)rig.Frame();
   rig.Scene().RequestFocus(5);
   (void)rig.Frame();
-  Expect(rig.Scene().OnKey(
-      solibre::display::protocol::worker::Key{1, 0x62, "b", true}, kNow,
-      rig.Styled()));
-  const auto changes = rig.Scene().TakeChanges();
-  Expect(changes.size() == 1 && changes.at(0).text == "ab");
+  Expect(Resolved(rig, 5).selection.at(0).width == before);
 }
 
 void TestTabFocusesTheFirstControlAndOnlyAFocusedWindowShowsItsRing() {
@@ -1911,14 +1910,13 @@ void TestAFlipDamagesTheSwitchAndMovesItsKnob() {
   Expect(Resolved(rig, 5).knob.x == start + 16);
 }
 
-void TestEnterOnAFocusedFieldIsSubmittedAndTaken() {
+// Covers: file-tracking R39: Enter on a focused plain field is the app's key,
+// which the toolkit turns into a submission; the worker submits none.
+void TestEnterOnAFocusedFieldIsNotTakenAndSubmitsNothing() {
   Rig rig;
   rig.Field(6, 50, 10);
   rig.CommitAndFocus();
-  Expect(Key(rig, kReturn));
-  const auto submitted = rig.Scene().TakeSubmitted();
-  Expect(submitted.size() == 1);
-  Expect(submitted.at(0).node == 6);
+  Expect(!Key(rig, kReturn));
   Expect(rig.Scene().TakeSubmitted().empty());
 }
 
@@ -1948,7 +1946,6 @@ void TestAHoverOrAPressWantsAFrameAndMovesTheButtonsFillOverTheStateTime() {
 }
 
 constexpr std::uint32_t kLeft = 0xff51;
-constexpr std::uint32_t kSuperLeft = 0xffeb;
 constexpr std::uint32_t kLowerA = 0x61;
 
 bool Type(Rig &rig, std::uint32_t keysym, const std::string &text,
@@ -1956,14 +1953,6 @@ bool Type(Rig &rig, std::uint32_t keysym, const std::string &text,
   return rig.Scene().OnKey(
       solibre::display::protocol::worker::Key{1, keysym, text, true}, now,
       rig.Styled());
-}
-
-// Super held, then `a`, which selects all of the focused field.
-void PressSuperA(Rig &rig) {
-  (void)rig.Scene().OnKey(
-      solibre::display::protocol::worker::Key{1, kSuperLeft, "", true}, kNow,
-      rig.Styled());
-  Expect(Type(rig, kLowerA, "\x01"));
 }
 
 // A window whose field 6, "hello" in a box of 100, is focused, and the frame
@@ -1974,80 +1963,84 @@ void FocusedField(Rig &rig) {
   (void)rig.Frame();
 }
 
-void TestTypingInTheFocusedFieldGivesItsNewTextAndTakesTheKey() {
+// What the toolkit's `set-field-text` does: the field has the text, the caret
+// and the anchor after the commit, and the frame is made.
+void ToolkitSets(Rig &rig, const std::string &text, std::uint64_t caret,
+                 std::uint64_t anchor) {
+  Expect(rig.Trees()
+             .Apply(app::SetFieldText{1, 6, text, caret, anchor})
+             .has_value());
+  rig.Commit();
+  (void)rig.Frame();
+}
+
+// Covers: file-tracking R39: the worker takes no key of a plain field and
+// makes no change of its text, whatever the key: the toolkit edits it.
+void TestTypingInTheFocusedFieldIsNotTakenAndChangesNothing() {
   Rig rig;
   FocusedField(rig);
-  Expect(Type(rig, kLowerA, "x"));
-  const auto changes = rig.Scene().TakeChanges();
-  Expect(changes.size() == 1);
-  Expect(changes.at(0).node == 6);
-  Expect(changes.at(0).text == "hellox");
+  Expect(!Type(rig, kLowerA, "x"));
+  Expect(!Type(rig, kLeft, ""));
   Expect(rig.Scene().TakeChanges().empty());
+  (void)rig.Frame();
+  Expect(Resolved(rig, 6).caret.x == 60);
 }
 
-void TestTextRefusedForItsLengthChangesNothingButIsStillTaken() {
-  Rig rig;
-  rig.Field(6, 10, 10, "abcdefghij", 100);
-  rig.CommitAndFocus();
-  Expect(Type(rig, kLowerA, "x"));
-  Expect(rig.Scene().TakeChanges().empty());
-}
-
-void TestTheCaretIsAtTheEndOfTheTextAndFollowsTheArrowKeys() {
+// Covers: file-tracking R39: the caret is at the end of the text until the
+// toolkit moves it, and then it is where the toolkit put it.
+void TestTheCaretIsAtTheEndOfTheTextAndFollowsTheToolkit() {
   Rig rig;
   FocusedField(rig);
   // Five letters of 10 pixels from the box's left, 10.
   Expect(Resolved(rig, 6).caret.x == 60);
-  Expect(Type(rig, kLeft, ""));
-  Expect(rig.Scene().WantsFrame(kNow));
-  (void)rig.Frame();
+  ToolkitSets(rig, "hello", 4, 4);
   Expect(Resolved(rig, 6).caret.x == 50);
-  Expect(rig.Scene().TakeChanges().empty());
+  Expect(Resolved(rig, 6).selection.empty());
 }
 
-void TestShiftAndSuperAndSelectAllMakeASelectionTheFrameShows() {
+// Covers: file-tracking R39: a selection the toolkit sends is the frame's, and
+// the text it sends replaces the field's.
+void TestASelectionTheToolkitSendsIsShown() {
   Rig rig;
   FocusedField(rig);
   Expect(Resolved(rig, 6).selection.empty());
-  PressSuperA(rig);
-  (void)rig.Frame();
+  ToolkitSets(rig, "hello", 5, 0);
   Expect(Resolved(rig, 6).selection.size() == 1);
   Expect(Resolved(rig, 6).selection.at(0).x == 10);
   Expect(Resolved(rig, 6).selection.at(0).width == 50);
+  ToolkitSets(rig, "helloX", 6, 6);
+  Expect(Resolved(rig, 6).selection.empty());
+  Expect(Resolved(rig, 6).caret.x == 70);
 }
 
-void TestAPressPutsTheCaretWhereItIsAndADragSelects() {
+// Covers: file-tracking R39, R44: a press and a drag on a plain field are
+// text pointers at their place in the text, which move nothing in the worker.
+void TestAPressAndADragOnAFieldAreTextPointersAndMoveNoCaret() {
   Rig rig;
   FocusedField(rig);
   using Kind = solibre::display::protocol::worker::PointerKind;
   Pointer(rig, Kind::kPress, 31, 20);
-  (void)rig.Frame();
-  // The nearest boundary to x 31 is the one 30 from the field's left.
-  Expect(Resolved(rig, 6).caret.x == 30);
   Pointer(rig, Kind::kMotion, 52, 20);
-  (void)rig.Frame();
-  Expect(Resolved(rig, 6).selection.size() == 1);
-  Expect(Resolved(rig, 6).selection.at(0).x == 30);
-  Expect(Resolved(rig, 6).selection.at(0).width == 20);
   Pointer(rig, Kind::kRelease, 52, 20);
-}
-
-void TestASecondQuickPressSelectsTheWordUnderIt() {
-  Rig rig;
-  FocusedField(rig);
-  using Kind = solibre::display::protocol::worker::PointerKind;
-  Pointer(rig, Kind::kPress, 31, 20, kNow);
-  Pointer(rig, Kind::kRelease, 31, 20, kNow);
-  Pointer(rig, Kind::kPress, 31, 20, kNow + 100 * kMs);
   (void)rig.Frame();
-  Expect(Resolved(rig, 6).selection.size() == 1);
-  Expect(Resolved(rig, 6).selection.at(0).width == 50);
+  const auto pointers = rig.Scene().TakeTextPointers();
+  Expect(pointers.size() == 2);
+  Expect(pointers.at(0).kind == app::TextPointerKind::kPress);
+  Expect(pointers.at(0).node == 6 && pointers.at(0).x == 21);
+  Expect(pointers.at(1).kind == app::TextPointerKind::kDrag);
+  Expect(pointers.at(1).x == 42);
+  Expect(rig.Scene().TakeTextPointers().empty());
+  Expect(Resolved(rig, 6).caret.x == 60);
+  Expect(Resolved(rig, 6).selection.empty());
 }
 
+// Covers: file-tracking R39: a field that is removed loses its editor, and
+// the caret of a field made again is at the end of its text.
 void TestAFieldThatIsRemovedLosesItsEditorAndStartsAtTheEndAgain() {
   Rig rig;
   FocusedField(rig);
-  Expect(Type(rig, kLeft, ""));
+  ToolkitSets(rig, "hello", 3, 3);
+  Expect(Resolved(rig, 6).caret.x == 40);
   rig.Remove(6);
   rig.Commit();
   (void)rig.Frame();
@@ -2057,10 +2050,8 @@ void TestAFieldThatIsRemovedLosesItsEditorAndStartsAtTheEndAgain() {
   // No control is focused until Tab gives one.
   Expect(!Type(rig, kLeft, ""));
   Expect(Type(rig, 0xff09, ""));
-  Expect(Type(rig, kLeft, ""));
   (void)rig.Frame();
-  // The one step left of the end, as a new editor takes it.
-  Expect(Resolved(rig, 6).caret.x == 50);
+  Expect(Resolved(rig, 6).caret.x == 60);
 }
 
 void TestTheTextScrollsSoTheCaretStaysInsideTheBox() {
@@ -2132,7 +2123,7 @@ void TestAFieldThatTakesTheFocusByTabStartsShown() {
 void TestTheCaretIsShownForGoodTenSecondsAfterTheLastKey() {
   Rig rig;
   FocusedField(rig);
-  Expect(Type(rig, kLeft, "", kNow + 7 * kSecond + 700 * kMs));
+  (void)Type(rig, kLeft, "", kNow + 7 * kSecond + 700 * kMs);
   (void)rig.Frame(kNow + 7 * kSecond + 700 * kMs);
   const std::int64_t settles = kNow + 17 * kSecond + 700 * kMs;
   (void)rig.Frame(settles - 100 * kMs);
@@ -2149,39 +2140,12 @@ void TestTheCaretIsShownForGoodTenSecondsAfterTheLastKey() {
   Expect(rig.Scene().NextBlink(settles + 50 * kSecond + 600 * kMs).has_value());
 }
 
-// What the worker does with an edit: writes its text into the tree.
-void ApplyChanges(Rig &rig) {
-  for (const auto &change : rig.Scene().TakeChanges()) {
-    Expect(rig.Trees().ApplyEdit(1, change.node, change.text).has_value());
-  }
-}
-
-// Covers: toolkit-demo R34: the next edit reads the text the last one wrote,
-// the caret stays after what was typed and the edit is shown in the next frame.
-void TestAnEditWrittenIntoTheTreeIsShownAndTheNextEditBuildsOnIt() {
-  Rig rig;
-  FocusedField(rig);
-  Expect(Type(rig, kLeft, ""));
-  Expect(Type(rig, kLowerA, "X"));
-  Expect(rig.Scene().WantsFrame(kNow));
-  ApplyChanges(rig);
-  (void)rig.Frame();
-  // "hellXo": the caret after the X.
-  Expect(Resolved(rig, 6).caret.x == 10 + 50);
-  Expect(Type(rig, kLowerA, "Y"));
-  const auto changes = rig.Scene().TakeChanges();
-  Expect(changes.size() == 1);
-  Expect(changes.at(0).text == "hellXYo");
-}
-
-// Covers: toolkit-demo R35, spike-1 bug-reviewer 16: text the app sets that
-// differs puts the caret at the end and clears the selection.
+// Covers: toolkit-demo R35, spike-1 bug-reviewer 16: text a `set-field` sets
+// that differs puts the caret at the end and clears the selection.
 void TestTextTheAppSetsThatDiffersPutsTheCaretAtItsEndAndClearsTheSelection() {
   Rig rig;
   FocusedField(rig);
-  Expect(Type(rig, kLeft, ""));
-  PressSuperA(rig);
-  (void)rig.Frame();
+  ToolkitSets(rig, "hello", 2, 0);
   Expect(Resolved(rig, 6).selection.size() == 1);
   rig.Field(6, 10, 10, "hi", 100);
   rig.Commit();
@@ -2195,31 +2159,11 @@ void TestTextTheAppSetsThatDiffersPutsTheCaretAtItsEndAndClearsTheSelection() {
 void TestACommitThatKeepsTheFieldsTextKeepsItsCaret() {
   Rig rig;
   FocusedField(rig);
-  Expect(Type(rig, kLeft, ""));
+  ToolkitSets(rig, "hello", 4, 4);
   rig.Field(6, 10, 10, "hello", 80);
   rig.Commit();
   (void)rig.Frame();
   Expect(Resolved(rig, 6).caret.x == 10 + 40);
-}
-
-// Covers: toolkit-demo R35: the app echoing the text of an edit changes
-// nothing, and amending it with the edit's serial moves the caret to the end.
-void TestTheAppEchoingAnEditsTextKeepsTheCaretAndAmendingItMovesTheCaret() {
-  Rig rig;
-  FocusedField(rig);
-  Expect(Type(rig, kLeft, ""));
-  Expect(Type(rig, kLowerA, "X"));
-  ApplyChanges(rig);
-  (void)rig.Frame();
-  Expect(Type(rig, kLeft, ""));
-  rig.Field(6, 10, 10, "hellXo", 100, 1);
-  rig.Commit();
-  (void)rig.Frame();
-  Expect(Resolved(rig, 6).caret.x == 10 + 40);
-  rig.Field(6, 10, 10, "hellZZ", 100, 1);
-  rig.Commit();
-  (void)rig.Frame();
-  Expect(Resolved(rig, 6).caret.x == 10 + 60);
 }
 
 using CursorShape = solibre::display::protocol::worker::CursorShape;
@@ -2944,24 +2888,20 @@ int main() {
   TestADisabledSwitchGivesNoFlipAndEnterIsNotTaken();
   TestASwitchsKnobAndTrackMoveOverTheStateTimeWhenOnChanges();
   TestAFlipDamagesTheSwitchAndMovesItsKnob();
-  TestEnterOnAFocusedFieldIsSubmittedAndTaken();
+  TestEnterOnAFocusedFieldIsNotTakenAndSubmitsNothing();
   TestAHoverOrAPressWantsAFrameAndMovesTheButtonsFillOverTheStateTime();
-  TestTypingInTheFocusedFieldGivesItsNewTextAndTakesTheKey();
-  TestTextRefusedForItsLengthChangesNothingButIsStillTaken();
-  TestTheCaretIsAtTheEndOfTheTextAndFollowsTheArrowKeys();
-  TestShiftAndSuperAndSelectAllMakeASelectionTheFrameShows();
-  TestAPressPutsTheCaretWhereItIsAndADragSelects();
-  TestASecondQuickPressSelectsTheWordUnderIt();
+  TestTypingInTheFocusedFieldIsNotTakenAndChangesNothing();
+  TestTheCaretIsAtTheEndOfTheTextAndFollowsTheToolkit();
+  TestASelectionTheToolkitSendsIsShown();
+  TestAPressAndADragOnAFieldAreTextPointersAndMoveNoCaret();
   TestAFieldThatIsRemovedLosesItsEditorAndStartsAtTheEndAgain();
   TestTheTextScrollsSoTheCaretStaysInsideTheBox();
   TestTheFocusedFieldsCaretBlinksAndOnlyAChangeWantsAFrame();
   TestAWindowWithoutKeyboardFocusShowsNoCaretAndHasNoDeadline();
   TestAFieldThatTakesTheFocusByTabStartsShown();
   TestTheCaretIsShownForGoodTenSecondsAfterTheLastKey();
-  TestAnEditWrittenIntoTheTreeIsShownAndTheNextEditBuildsOnIt();
   TestTextTheAppSetsThatDiffersPutsTheCaretAtItsEndAndClearsTheSelection();
   TestACommitThatKeepsTheFieldsTextKeepsItsCaret();
-  TestTheAppEchoingAnEditsTextKeepsTheCaretAndAmendingItMovesTheCaret();
   TestTheCursorIsTheTextShapeOverAFieldAndTheArrowElsewhere();
   TestTheShapeFollowsAFieldThatIsDisabledAndIsGivenAgainAfterAReconnect();
   TestHoveredGivesALeaveThenAnEnterAsThePointerCrossesTwoButtons();

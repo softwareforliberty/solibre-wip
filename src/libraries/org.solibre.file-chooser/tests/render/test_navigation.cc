@@ -137,6 +137,9 @@ void TestTheFieldTakesThePathBarsPlaceHoldingTheShownFolder() {
     Expect(TextsOf(SceneOf(rig), "Home").empty());
     PressKey(rig, kWindow, 'x', "x");
   });
+  // The key goes to the app, and the text it makes goes back to the worker.
+  rig.Loop().Then([] {});
+  rig.Loop().Then([] {});
   rig.Loop().Then([&rig] {
     const auto texts = FieldTexts(rig);
     Expect(texts.size() == 1);

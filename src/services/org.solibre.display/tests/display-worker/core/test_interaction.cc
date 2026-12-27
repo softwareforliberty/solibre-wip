@@ -1693,19 +1693,19 @@ void TestARemovedOrDisabledButtonSendsNothingMoreForAKeyPress() {
   }
 }
 
-void TestEnterOnAFocusedFieldSubmitsItAndTakesTheKey() {
+// Covers: file-tracking R39: Enter on a focused field is the app's key, which
+// the toolkit's text input turns into a submission; the worker submits none.
+void TestEnterOnAFocusedFieldIsNotTakenAndSubmitsNothing() {
   Fixture fixture;
   const ResolvedFrame frame = fixture.Frame();
   Interaction interaction(1);
   Gain(interaction, frame);
   const Effects down = interaction.OnKey(Key(keys::kReturn), frame);
-  Expect(down.taken);
+  Expect(!down.taken);
   Expect(down.events.empty());
-  Expect(down.submitted.size() == 1);
-  Expect(down.submitted.at(0).window == 1);
-  Expect(down.submitted.at(0).node == 13);
+  Expect(down.submitted.empty());
   const Effects up = interaction.OnKey(Key(keys::kReturn, false), frame);
-  Expect(up.taken);
+  Expect(!up.taken);
   Expect(up.submitted.empty());
 }
 
@@ -1738,126 +1738,28 @@ KeyTable EditingKeys() {
           {keys::kDelete, TextCommand::kDelete}};
 }
 
-// Checks that each key is taken and is the one field edit of its command.
-void ExpectEachKeyIsTheEdit(Interaction &interaction,
-                            const ResolvedFrame &frame, const KeyTable &table) {
-  for (const auto &[keysym, field_key] : table) {
-    const Effects effects = interaction.OnKey(Key(keysym), frame);
-    Expect(effects.taken);
-    Expect(effects.edits.size() == 1);
-    Expect(effects.edits.at(0).key == field_key);
-  }
-}
-
-void TestFieldKeysOnAFocusedFieldAreTakenAndBecomeEdits() {
+// Covers: file-tracking R39: a plain field edits nothing in the worker: no
+// editing key, typed text or modified key is taken or becomes an edit, so each
+// goes to the app as a `key`, which the toolkit's text input answers.
+void TestAPlainFieldTakesNoKeyAndMakesNoEdit() {
   Fixture fixture;
   const ResolvedFrame frame = fixture.Frame();
   Interaction interaction(1);
   Gain(interaction, frame);
   for (const auto &[keysym, field_key] : EditingKeys()) {
     const Effects effects = interaction.OnKey(Key(keysym), frame);
-    Expect(effects.taken);
-    Expect(effects.events.empty());
-    Expect(effects.edits.size() == 1);
-    Expect(effects.edits.at(0).kind == FieldEdit::Kind::kKey);
-    Expect(effects.edits.at(0).node == 13);
-    Expect(effects.edits.at(0).key == field_key);
-    Expect(!effects.edits.at(0).shift);
-    Expect(interaction.OnKey(Key(keysym, false), frame).taken);
-  }
-}
-
-void TestShiftAltAndSuperSelectTheEditsKeyAndShift() {
-  Fixture fixture;
-  const ResolvedFrame frame = fixture.Frame();
-  Interaction interaction(1);
-  Gain(interaction, frame);
-  (void)interaction.OnKey(Key(keys::kShiftLeft), frame);
-  Effects effects = interaction.OnKey(Key(keys::kLeft), frame);
-  Expect(effects.edits.at(0).shift);
-  (void)interaction.OnKey(Key(keys::kShiftLeft, false), frame);
-  (void)interaction.OnKey(Key(keys::kAltRight), frame);
-  ExpectEachKeyIsTheEdit(interaction, frame,
-                         {{keys::kLeft, TextCommand::kWordLeft},
-                          {keys::kRight, TextCommand::kWordRight},
-                          {keys::kBackSpace, TextCommand::kWordBackspace},
-                          {keys::kDelete, TextCommand::kWordDelete}});
-  (void)interaction.OnKey(Key(keys::kAltRight, false), frame);
-  (void)interaction.OnKey(Key(keys::kSuperLeft), frame);
-  ExpectEachKeyIsTheEdit(interaction, frame,
-                         {{keys::kLeft, TextCommand::kLineStart},
-                          {keys::kRight, TextCommand::kLineEnd},
-                          {keys::kUp, TextCommand::kTextStart},
-                          {keys::kDown, TextCommand::kTextEnd},
-                          {keys::kLowerA, TextCommand::kSelectAll},
-                          {keys::kUpperA, TextCommand::kSelectAll},
-                          {keys::kLowerZ, TextCommand::kUndo}});
-  (void)interaction.OnKey(Key(keys::kShiftLeft), frame);
-  effects = interaction.OnKey(Key(keys::kUpperZ), frame);
-  Expect(effects.edits.at(0).key == TextCommand::kRedo);
-  Expect(effects.edits.at(0).shift);
-}
-
-void TestEitherSuperKeyAndEitherAltKeyCountAndAltGrAndMetaDoNot() {
-  Fixture fixture;
-  const ResolvedFrame frame = fixture.Frame();
-  Interaction interaction(1);
-  Gain(interaction, frame);
-  (void)interaction.OnKey(Key(keys::kSuperRight), frame);
-  Expect(interaction.OnKey(Key(keys::kLowerA), frame).edits.size() == 1);
-  (void)interaction.OnKey(Key(keys::kSuperRight, false), frame);
-  (void)interaction.OnKey(Key(keys::kAltLeft), frame);
-  Expect(interaction.OnKey(Key(keys::kLeft), frame).edits.at(0).key ==
-         TextCommand::kWordLeft);
-  (void)interaction.OnKey(Key(keys::kAltLeft, false), frame);
-  (void)interaction.OnKey(Key(keys::kIsoLevel3Shift), frame);
-  Expect(interaction.OnKey(Key(keys::kLeft), frame).edits.at(0).key ==
-         TextCommand::kLeft);
-  (void)interaction.OnKey(Key(keys::kIsoLevel3Shift, false), frame);
-  (void)interaction.OnKey(Key(keys::kMetaLeft), frame);
-  Expect(interaction.OnKey(Key(keys::kLeft), frame).edits.at(0).key ==
-         TextCommand::kLeft);
-}
-
-void TestAControlCombinationIsNotTakenAndGoesToTheApp() {
-  Fixture fixture;
-  const ResolvedFrame frame = fixture.Frame();
-  Interaction interaction(1);
-  Gain(interaction, frame);
-  (void)interaction.OnKey(Key(keys::kControlRight), frame);
-  for (const std::uint32_t keysym :
-       {keys::kLeft, keys::kBackSpace, keys::kLowerA, keys::kLowerZ}) {
-    const Effects effects = interaction.OnKey(Key(keysym), frame);
     Expect(!effects.taken);
-    Expect(effects.edits.empty());
+    Expect(effects.edits.empty() && effects.events.empty());
+    Expect(!interaction.OnKey(Key(keysym, false), frame).taken);
   }
-}
-
-void TestTypedTextWithSuperOrAltHeldIsNotInserted() {
-  Fixture fixture;
-  const ResolvedFrame frame = fixture.Frame();
-  Interaction interaction(1);
-  Gain(interaction, frame);
+  const Effects typed = interaction.OnKey(Typed(keys::kLowerA, "a"), frame);
+  Expect(!typed.taken && typed.edits.empty());
   (void)interaction.OnKey(Key(keys::kSuperLeft), frame);
-  Expect(interaction.OnKey(Typed(keys::kLowerA + 1, "b"), frame).edits.empty());
+  const Effects undo = interaction.OnKey(Key(keys::kLowerZ), frame);
+  Expect(!undo.taken && undo.edits.empty());
   (void)interaction.OnKey(Key(keys::kSuperLeft, false), frame);
-  (void)interaction.OnKey(Key(keys::kAltLeft), frame);
-  Expect(interaction.OnKey(Typed(keys::kLowerA + 1, "b"), frame).edits.empty());
-}
-
-void TestPrintableTextOnAFocusedFieldIsInsertedAndTaken() {
-  Fixture fixture;
-  const ResolvedFrame frame = fixture.Frame();
-  Interaction interaction(1);
-  Gain(interaction, frame);
-  const Effects effects = interaction.OnKey(Typed(keys::kLowerA, "a"), frame);
-  Expect(effects.taken);
-  Expect(effects.edits.size() == 1);
-  Expect(effects.edits.at(0).kind == FieldEdit::Kind::kInsert);
-  Expect(effects.edits.at(0).node == 13);
-  Expect(effects.edits.at(0).text == "a");
-  Expect(interaction.OnKey(Key(keys::kLowerA, false), frame).taken);
-  Expect(interaction.OnKey(Typed(0xe9, "é"), frame).edits.at(0).text == "é");
+  (void)interaction.OnKey(Key(keys::kControlRight), frame);
+  Expect(!interaction.OnKey(Key(keys::kLeft), frame).taken);
 }
 
 void TestKeysThatAreNeitherTextNorFieldKeysGoToTheApp() {
@@ -1887,41 +1789,61 @@ void TestFieldKeysAndTextAreTheAppsWhenNoFieldIsFocused() {
   Expect(!interaction.OnKey(Typed(keys::kLowerA, "a"), frame).taken);
 }
 
-void TestAPressOnAFieldIsAnEditAtItsPointAndAShiftPressSaysSo() {
+// The frame with the text of field 13 drawn from device x 5, as a field with
+// text has it, so a pointer's place in the text is told from the window's.
+ResolvedFrame WithFieldTextAt5(ResolvedFrame frame) {
+  for (ResolvedNode &node : frame.nodes) {
+    if (node.id == 13) {
+      node.text_origin = {5, 0};
+    }
+  }
+  return frame;
+}
+
+// Covers: file-tracking R39, R44: a press on a plain field is a text pointer
+// at its place in the field's text, with the keys held and the event's time in
+// milliseconds, and no edit of the worker's.
+void TestAPressOnAFieldIsATextPointerAtItsPointAndAShiftPressSaysSo() {
   Fixture fixture;
-  const ResolvedFrame frame = fixture.Frame();
+  const ResolvedFrame frame = WithFieldTextAt5(fixture.Frame());
   Interaction interaction(1);
-  const Effects press =
-      interaction.OnPointer(At(worker::PointerKind::kPress, 20, 80), frame);
+  const Effects press = interaction.OnPointer(
+      At(worker::PointerKind::kPress, 20, 80, worker::Button::kLeft, 7'000),
+      frame);
   Expect(press.events.empty());
-  Expect(press.edits.size() == 1);
-  Expect(press.edits.at(0).kind == FieldEdit::Kind::kPress);
-  Expect(press.edits.at(0).node == 13);
-  Expect(press.edits.at(0).x == 20);
-  Expect(!press.edits.at(0).shift);
+  Expect(press.edits.empty());
+  Expect(press.text_pointers.size() == 1);
+  const app::TextPointer &pointer = press.text_pointers.at(0);
+  Expect(pointer.window == 1 && pointer.node == 13);
+  Expect(pointer.kind == app::TextPointerKind::kPress);
+  Expect(pointer.x == 15 && pointer.y == 0 && pointer.paragraph == 0);
+  Expect(pointer.serial == 0 && pointer.count == 1);
+  Expect(pointer.modifiers == 0 && pointer.time == 7);
   (void)interaction.OnPointer(At(worker::PointerKind::kRelease, 20, 80), frame);
   (void)interaction.OnKey(Key(keys::kShiftRight), frame);
-  Expect(interaction.OnPointer(At(worker::PointerKind::kPress, 30, 80), frame)
-             .edits.at(0)
-             .shift);
+  const Effects shifted =
+      interaction.OnPointer(At(worker::PointerKind::kPress, 30, 80), frame);
+  Expect(shifted.text_pointers.at(0).modifiers == 2);
 }
 
 void TestMotionWithAFieldPressedDragsEvenOutsideItAndStopsAtTheRelease() {
   Fixture fixture;
-  const ResolvedFrame frame = fixture.Frame();
+  const ResolvedFrame frame = WithFieldTextAt5(fixture.Frame());
   Interaction interaction(1);
   Expect(interaction.OnPointer(At(worker::PointerKind::kMotion, 30, 80), frame)
-             .edits.empty());
+             .text_pointers.empty());
   (void)interaction.OnPointer(At(worker::PointerKind::kPress, 20, 80), frame);
-  const Effects drag =
-      interaction.OnPointer(At(worker::PointerKind::kMotion, 150, 5), frame);
-  Expect(drag.edits.size() == 1);
-  Expect(drag.edits.at(0).kind == FieldEdit::Kind::kDrag);
-  Expect(drag.edits.at(0).node == 13);
-  Expect(drag.edits.at(0).x == 150);
+  const Effects drag = interaction.OnPointer(
+      At(worker::PointerKind::kMotion, 150, 5, worker::Button::kLeft, 9'000),
+      frame);
+  Expect(drag.edits.empty());
+  Expect(drag.text_pointers.size() == 1);
+  const app::TextPointer &pointer = drag.text_pointers.at(0);
+  Expect(pointer.node == 13 && pointer.kind == app::TextPointerKind::kDrag);
+  Expect(pointer.x == 145 && pointer.time == 9);
   (void)interaction.OnPointer(At(worker::PointerKind::kRelease, 20, 80), frame);
   Expect(interaction.OnPointer(At(worker::PointerKind::kMotion, 40, 80), frame)
-             .edits.empty());
+             .text_pointers.empty());
 }
 
 void TestAPressOnAButtonOrARegionMakesNoEdit() {
@@ -3114,17 +3036,12 @@ int main() {
   TestAPressOnAFieldMovesTheFocusAndEndsAKeyPressToo();
   TestLosingKeyboardFocusBeforeTheReleaseEndsThePressWithNoClick();
   TestARemovedOrDisabledButtonSendsNothingMoreForAKeyPress();
-  TestEnterOnAFocusedFieldSubmitsItAndTakesTheKey();
+  TestEnterOnAFocusedFieldIsNotTakenAndSubmitsNothing();
   TestOtherKeysOnAFocusedFieldOrButtonGoToTheApp();
-  TestFieldKeysOnAFocusedFieldAreTakenAndBecomeEdits();
-  TestShiftAltAndSuperSelectTheEditsKeyAndShift();
-  TestEitherSuperKeyAndEitherAltKeyCountAndAltGrAndMetaDoNot();
-  TestAControlCombinationIsNotTakenAndGoesToTheApp();
-  TestTypedTextWithSuperOrAltHeldIsNotInserted();
-  TestPrintableTextOnAFocusedFieldIsInsertedAndTaken();
+  TestAPlainFieldTakesNoKeyAndMakesNoEdit();
   TestKeysThatAreNeitherTextNorFieldKeysGoToTheApp();
   TestFieldKeysAndTextAreTheAppsWhenNoFieldIsFocused();
-  TestAPressOnAFieldIsAnEditAtItsPointAndAShiftPressSaysSo();
+  TestAPressOnAFieldIsATextPointerAtItsPointAndAShiftPressSaysSo();
   TestMotionWithAFieldPressedDragsEvenOutsideItAndStopsAtTheRelease();
   TestAPressOnAButtonOrARegionMakesNoEdit();
   TestAPressOnAnEnabledTextAreaFocusesItAndGivesAPressEdit();

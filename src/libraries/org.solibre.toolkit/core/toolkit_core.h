@@ -21,6 +21,7 @@
 #include "desktop_port.h"
 #include "dispatch.h"
 #include "events.h"
+#include "field_texts.h"
 #include "pop_up_answers.h"
 #include "ports.h"
 #include "post_queue.h"
@@ -111,6 +112,9 @@ class ToolkitCore {
   /// The text layout the worker's theme and fonts make (R44).
   [[nodiscard]] TextLayouts &Layouts() { return layouts_; }
 
+  /// The text input of the plain fields (file-tracking R39, R40).
+  [[nodiscard]] FieldTexts &Texts() { return field_texts_; }
+
   /// Sends what the app made since the session began, once, then waits, up
   /// to the next timer, and takes turns until a status: `Quit`'s code, 1 when
   /// the connection ends or a send fails. The last window going ends nothing
@@ -193,6 +197,7 @@ class ToolkitCore {
   DesktopEvents desktop_;
   DesktopPort requests_;
   TextLayouts layouts_;
+  FieldTexts field_texts_;
   PopUpAnswers pop_ups_;
   std::optional<int> status_;
   std::string failure_;

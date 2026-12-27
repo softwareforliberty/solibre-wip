@@ -39,6 +39,10 @@ void StackLink::ForgetWindow(std::uint32_t window) {
 
 void StackLink::Apply(const FieldKey &field, const TextChange &change,
                       bool reverse) {
+  // A plain field's step changes its node, which follows (file-tracking R39).
+  if (const auto texts = CoreAccess::Texts(*application_)) {
+    texts->get().Apply(field, change, reverse);
+  }
   models_.Apply(field, change, reverse);
 }
 

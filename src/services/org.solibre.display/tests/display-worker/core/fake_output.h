@@ -550,6 +550,19 @@ class FakeWorkerOutput final : public WorkerOutput {
       return "field-focus " + std::to_string(focus->window) + " " +
              std::to_string(focus->node) + (focus->focused ? " on" : " off");
     }
+    if (const auto *text_focus = std::get_if<app::TextFocus>(&message)) {
+      return "text-focus " + std::to_string(text_focus->window) + " " +
+             std::to_string(text_focus->node) +
+             (text_focus->focused ? " on" : " off");
+    }
+    if (const auto *pointer = std::get_if<app::TextPointer>(&message)) {
+      static constexpr std::array<const char *, 3> kKinds{" press", " drag",
+                                                          " release"};
+      return "text-pointer " + std::to_string(pointer->window) + " " +
+             std::to_string(pointer->node) +
+             kKinds.at(static_cast<std::size_t>(pointer->kind)) + " x " +
+             std::to_string(pointer->x);
+    }
     if (const auto *flipped = std::get_if<app::Flipped>(&message)) {
       return "flipped " + std::to_string(flipped->window) + " " +
              std::to_string(flipped->node) + " serial " +

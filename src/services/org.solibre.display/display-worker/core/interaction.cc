@@ -86,6 +86,12 @@ bool Takes(const ResolvedNode &node) {
           node.kind == NodeKind::kGrid || node.label_for >= 0);
 }
 
+// Whether a node is a field the toolkit edits: not a grid's bar or open edit,
+// which the worker's editor still edits.
+bool IsPlainField(const ResolvedNode &node) {
+  return node.kind == NodeKind::kField && !node.grid_edit && !node.grid_bar;
+}
+
 // Whether a node sends region events: a field takes the press and sends none.
 bool SendsEvents(const ResolvedNode &node) {
   return node.kind == NodeKind::kRegion || node.kind == NodeKind::kButton;
@@ -443,12 +449,8 @@ Effects Interaction::Press(const ResolvedFrame &frame, double x, double y,
   }
   if (node->kind == NodeKind::kField) {
     MoveFocus(hit, frame, effects);
-    FieldEdit edit;
-    edit.kind = FieldEdit::Kind::kPress;
-    edit.node = *hit;
-    edit.shift = Shift();
-    edit.x = x;
-    effects.edits.push_back(edit);
+    effects.text_pointers.push_back(
+        TextPointerOf(*node, protocol::app::TextPointerKind::kPress, x));
   } else if (node->kind == NodeKind::kTextArea) {
     MoveFocus(hit, frame, effects);
     AreaEdit edit;
@@ -549,6 +551,7 @@ Effects Interaction::OnPointer(const worker::Pointer &event,
   constexpr double kPoint = 1.0 / kPointsPerUnit;
   const double x = event.x * kPoint * frame.scale;
   const double y = event.y * kPoint * frame.scale;
+  event_time_ = event.time;
   if (event.kind == worker::PointerKind::kLeave) {
     pointer_.reset();
   } else {
@@ -593,16 +596,28 @@ void Interaction::Drag(const ResolvedFrame &frame, NodeId pressed, double x,
   pressed_over_ = over;
   if (node != nullptr && node->kind == NodeKind::kDivider) {
     DragDivider(*node, x, frame.scale, effects);
-  } else if (node != nullptr && node->kind == NodeKind::kField) {
+  } else if (node != nullptr) {
+    DragText(*node, x, y, effects);
+  }
+}
+
+// The drag of a pressed field or text area: a plain field's is the toolkit's
+// to make, a grid's field and an area's are the worker's.
+void Interaction::DragText(const ResolvedNode &node, double x, double y,
+                           Effects &effects) const {
+  if (IsPlainField(node)) {
+    effects.text_pointers.push_back(
+        TextPointerOf(node, protocol::app::TextPointerKind::kDrag, x));
+  } else if (node.kind == NodeKind::kField) {
     FieldEdit drag;
     drag.kind = FieldEdit::Kind::kDrag;
-    drag.node = node->id;
+    drag.node = node.id;
     drag.x = x;
     effects.edits.push_back(drag);
-  } else if (node != nullptr && node->kind == NodeKind::kTextArea) {
+  } else if (node.kind == NodeKind::kTextArea) {
     AreaEdit drag;
     drag.kind = AreaEdit::Kind::kDrag;
-    drag.node = node->id;
+    drag.node = node.id;
     drag.x = x;
     drag.y = y;
     effects.area_edits.push_back(drag);
@@ -686,6 +701,26 @@ Effects Interaction::ReleaseAny(worker::Button button,
     Merge(effects, Refresh(frame, x, y));
   }
   return effects;
+}
+
+protocol::app::TextPointer Interaction::TextPointerOf(
+    const ResolvedNode &node, protocol::app::TextPointerKind kind,
+    double x) const {
+  constexpr double kMostPixels = 1e9;
+  constexpr std::uint64_t kMicrosPerMilli = 1000;
+  // The text's own left edge is where the pointer's x is counted from: it
+  // lies left of the box by the field's scroll.
+  const double in_text =
+      std::clamp(x - node.text_origin.x, -kMostPixels, kMostPixels);
+  protocol::app::TextPointer pointer;
+  pointer.window = window_;
+  pointer.node = node.id;
+  pointer.kind = kind;
+  pointer.x = static_cast<std::int32_t>(std::lround(in_text));
+  pointer.count = 1;
+  pointer.modifiers = HeldModifiers();
+  pointer.time = event_time_ / kMicrosPerMilli;
+  return pointer;
 }
 
 std::uint8_t Interaction::HeldModifiers() const {
@@ -947,6 +982,10 @@ void Interaction::PressFocused(const KeyInput &key, const ResolvedFrame &frame,
     return;
   }
   if (!PressControl(key, *focused, effects)) {
+    if (IsPlainField(*focused)) {
+      // The toolkit's text input hears the key: it edits, submits or leaves it.
+      return;
+    }
     if (focused->kind == NodeKind::kField && IsEnter(key.keysym)) {
       effects.submitted.push_back({window_, focused->id});
     } else if (!EditFocused(key, *focused, effects)) {
@@ -1049,6 +1088,9 @@ bool Interaction::PressControl(const KeyInput &key, const ResolvedNode &node,
 
 bool Interaction::EditFocused(const KeyInput &key, const ResolvedNode &node,
                               Effects &effects) const {
+  if (IsPlainField(node)) {
+    return false;
+  }
   if (node.kind == NodeKind::kField) {
     const std::optional<FieldEdit> edit = EditOf(key, node.id);
     if (edit) {

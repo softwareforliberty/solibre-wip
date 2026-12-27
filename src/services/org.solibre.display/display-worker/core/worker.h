@@ -208,6 +208,7 @@ class Worker {
   void SendFieldChanges(WindowId window, WindowScene &scene);
   /// Tells the app each field whose focus changed (files-app R44).
   void SendFieldFocus(WindowScene &scene);
+  void SendTextPointers(WindowScene &scene);
   /// Gives each window the focus request and the scrolls of a commit
   /// (files-app R37, R38).
   void AskScenes(const CommitResult &result);

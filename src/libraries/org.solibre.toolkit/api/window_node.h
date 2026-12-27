@@ -84,9 +84,11 @@ class WindowNode final : public WindowEvents {
   }
   /// A field or text area left the window: its Typing steps go (R51).
   void FieldLeft(std::uint32_t node) override {
+    const FieldKey field{model_.Id(), node};
     if (StackEvents *events = Events()) {
-      events->Forget(FieldKey{model_.Id(), node});
+      events->Forget(field);
     }
+    core_->Texts().Left(field);
   }
 
   /// The loop the window is in.

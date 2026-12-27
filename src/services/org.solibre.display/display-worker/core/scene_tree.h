@@ -187,6 +187,12 @@ struct FieldProps {
   bool first_focus = true;
   /// Whether the field's steps are the app's undo stack's (R51).
   bool joins_undo = true;
+  /// The caret and the end of the selection that stays put, as bytes of the
+  /// text, which the toolkit sends with the text (file-tracking R39). Both are
+  /// on character boundaries of the text, and at its end for a text a
+  /// `set-field` set.
+  std::size_t caret = 0;
+  std::size_t anchor = 0;
   friend bool operator==(const FieldProps &, const FieldProps &) = default;
 };
 /// A text area's text in memory the worker maps and never copies: `keeper`
@@ -791,8 +797,9 @@ class SceneTrees {
   std::expected<void, std::string> Handle(const protocol::app::SetApp &message);
   std::expected<void, std::string> Handle(
       const protocol::app::FocusField &message);
-  /// A field's whole text, checked as `DrawnText` takes it. Until the worker
-  /// draws a field from the app's text, the text the field's edits keep stays.
+  /// A field's whole text with its caret and anchor, checked as `DrawnText`
+  /// takes it and by the field's `max-length`: the field has them at the next
+  /// commit.
   std::expected<void, std::string> Handle(
       const protocol::app::SetFieldText &message);
   std::expected<void, std::string> Handle(
@@ -810,6 +817,11 @@ class SceneTrees {
 
   /// The pending window with that id.
   std::expected<Pending *, std::string> PendingOf(WindowId window);
+
+  /// Counts the text of `node`, in the pending `window`, as `after` bytes
+  /// instead of what it holds, or says the window has no room for it.
+  std::expected<void, std::string> ChargeText(WindowId window, const Node &node,
+                                              std::size_t after);
 
   /// The pending node of that kind, marked touched.
   std::expected<Node *, std::string> Target(WindowId window, NodeId node,

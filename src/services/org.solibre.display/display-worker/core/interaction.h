@@ -154,8 +154,12 @@ struct DividerMove {
 struct Effects {
   /// Region events for the app, in order.
   std::vector<protocol::app::Region> events;
-  /// Edits of fields, in order.
+  /// Edits of the grids' fields, in order: a plain field is edited by the
+  /// toolkit.
   std::vector<FieldEdit> edits;
+  /// The presses and drags on plain fields, as `text-pointer` for the app, in
+  /// order (file-tracking R39).
+  std::vector<protocol::app::TextPointer> text_pointers;
   /// Edits of text areas, in order.
   std::vector<AreaEdit> area_edits;
   /// `submitted` for the app, in order (R25).
@@ -331,6 +335,14 @@ class Interaction {
   /// whether it made one.
   [[nodiscard]] bool EditFocused(const KeyInput &key, const ResolvedNode &node,
                                  Effects &effects) const;
+  /// The drag of the pressed field or text area `node` to `x`, `y`.
+  void DragText(const ResolvedNode &node, double x, double y,
+                Effects &effects) const;
+  /// The `text-pointer` of the pointer at device `x` in the plain field
+  /// `node`, with the keys held, for the last pointer event's time.
+  [[nodiscard]] protocol::app::TextPointer TextPointerOf(
+      const ResolvedNode &node, protocol::app::TextPointerKind kind,
+      double x) const;
   /// Moves the focus when `key` is Tab and the focused control lets it, and
   /// whether it did.
   /// Makes the call a key makes of the focused grid or open edit field, and
@@ -392,6 +404,8 @@ class Interaction {
   std::optional<DividerGrab> grab_;
   /// The input time, in microseconds, of the press that began `pressed_`.
   std::uint64_t press_time_ = 0;
+  /// The input time, in microseconds, of the latest pointer event.
+  std::uint64_t event_time_ = 0;
   /// The last click: its node, the input time of its press, and its count.
   struct LastClick {
     NodeId node = 0;
