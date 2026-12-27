@@ -19,6 +19,7 @@
 #include <solibre/toolkit/types.h>
 
 #include "events.h"
+#include "field_model.h"
 #include "grid_copy.h"
 #include "node_state.h"
 #include "ports.h"
@@ -239,6 +240,13 @@ app::SetField FieldOf(std::uint32_t window, const NodeState &node,
   set.first_focus = p.first_focus;
   set.joins_undo = stacked && p.joins_undo;
   return set;
+}
+
+// A field's whole text with its caret and anchor, as its model holds them.
+app::SetFieldText FieldTextOf(std::uint32_t window, const NodeState &node) {
+  const FieldModel &model = *node.Model();
+  return app::SetFieldText{window, node.Id(), model.text, model.caret,
+                           model.anchor};
 }
 
 // A motion message for the node, with its window and id.
@@ -716,6 +724,13 @@ void WindowModel::RecordChanged(NodeState &node) {
   dirty_.insert(node.id_);
 }
 
+void WindowModel::FieldTextQueued(NodeState &node) {
+  if (node.announced_ && !node.field_text_out_) {
+    pending_->Add(1);
+  }
+  node.field_text_out_ = true;
+}
+
 void WindowModel::AreaQueued(NodeState &node) {
   pending_->Add(1);
   dirty_.insert(node.id_);
@@ -897,6 +912,10 @@ void WindowModel::Emit(NodeState &node, std::vector<Outbound> &out) {
       }
       Describe(node, out);
     }
+    if (node.field_text_out_) {
+      out.push_back({FieldTextOf(id_, node), nullptr});
+      node.field_text_out_ = false;
+    }
     EmitAreaSet(node, out);
     EmitGrid(node, out);
     for (const MotionMessage &motion : node.motions_out_) {
@@ -921,6 +940,8 @@ void WindowModel::Emit(NodeState &node, std::vector<Outbound> &out) {
 // The node's record and its motions as they stand, once it is announced.
 void WindowModel::EmitAll(NodeState &node, std::vector<Outbound> &out) {
   Describe(node, out);
+  // The record sends a field's text whole.
+  node.field_text_out_ = false;
   EmitAreaCopy(node, out);
   EmitAreaSet(node, out);
   EmitGridCopy(node, out);

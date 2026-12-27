@@ -22,6 +22,7 @@
 
 #include "area_copy.h"
 #include "events.h"
+#include "field_model.h"
 #include "grid_copy.h"
 #include "ports.h"
 #include "protocol/app.h"
@@ -371,10 +372,23 @@ class NodeState {
   /// a rule.
   [[nodiscard]] bool Amend(const std::string &text);
 
+  /// A field's model: its text, caret and anchor as the toolkit holds them
+  /// (file-tracking R39); null for any other kind of node. An app's set of
+  /// the text puts the caret at its end; the worker's edit keeps the text.
+  [[nodiscard]] FieldModel *Model() {
+    return kind_ == display::scene::Kind::kField ? &model_ : nullptr;
+  }
+  [[nodiscard]] const FieldModel *Model() const {
+    return kind_ == display::scene::Kind::kField ? &model_ : nullptr;
+  }
+
  private:
   friend class WindowModel;
 
   [[nodiscard]] std::expected<void, Error> Replace(Properties next);
+  // Takes `next` as the record; a field's new text goes to its model, the
+  // caret at its end, and the window sends it whole.
+  void Assign(Properties next);
   [[nodiscard]] std::expected<void, Error> CheckPlacement(
       const NodeState &child, const Placement &placement,
       std::size_t leaving = 0) const;
@@ -411,11 +425,15 @@ class NodeState {
   std::vector<MotionMessage> motions_;
   std::vector<MotionMessage> motions_out_;
   Properties props_;
+  // A field's model.
+  FieldModel model_;
   std::uint32_t id_ = 0;
   std::uint32_t row_ = 0;
   GridHeard heard_;
   display::scene::Kind kind_;
   bool grid_queued_ = false;
+  // The app set a field's text, which the worker is yet to be sent whole.
+  bool field_text_out_ = false;
 };
 
 }  // namespace solibre::toolkit::detail

@@ -163,7 +163,9 @@ NodeState::NodeState(scene::Kind kind, Properties properties,
       grid_(kind == scene::Kind::kGrid ? std::make_unique<GridCopy>()
                                        : nullptr),
       props_(std::move(properties)),
-      kind_(kind) {}
+      kind_(kind) {
+  model_ = {props_.text, props_.text.size(), props_.text.size()};
+}
 
 void NodeState::UseGridMemory(memory::MemoryPort &memory) {
   if (grid_ != nullptr) {
@@ -323,7 +325,7 @@ Result NodeState::Replace(Properties next) {
       return room;
     }
   }
-  props_ = std::move(next);
+  Assign(std::move(next));
   if (window_ != nullptr) {
     window_->Recount(*this, text_bytes);
     window_->RecordChanged(*this);
@@ -333,6 +335,20 @@ Result NodeState::Replace(Properties next) {
     }
   }
   return {};
+}
+
+void NodeState::Assign(Properties next) {
+  // The app's set of a field's text puts the caret at its end.
+  const bool field_text_set =
+      kind_ == scene::Kind::kField && next.text != props_.text;
+  props_ = std::move(next);
+  if (!field_text_set) {
+    return;
+  }
+  model_ = {props_.text, props_.text.size(), props_.text.size()};
+  if (window_ != nullptr) {
+    window_->FieldTextQueued(*this);
+  }
 }
 
 Result NodeState::AddMotion(MotionMessage message) {
@@ -400,6 +416,9 @@ bool NodeState::SetFocused(bool focused) {
 void NodeState::Accept(const std::string &text, std::uint32_t serial) {
   props_.text = text;
   props_.seen = serial;
+  model_.text = text;
+  model_.caret = std::min(model_.caret, text.size());
+  model_.anchor = std::min(model_.anchor, text.size());
   if (window_ != nullptr) {
     window_->Recount(*this, TextBytesOf(kind_, props_));
   }

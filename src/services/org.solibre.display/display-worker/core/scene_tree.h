@@ -791,6 +791,10 @@ class SceneTrees {
   std::expected<void, std::string> Handle(const protocol::app::SetApp &message);
   std::expected<void, std::string> Handle(
       const protocol::app::FocusField &message);
+  /// A field's whole text, checked as `DrawnText` takes it. Until the worker
+  /// draws a field from the app's text, the text the field's edits keep stays.
+  std::expected<void, std::string> Handle(
+      const protocol::app::SetFieldText &message);
   std::expected<void, std::string> Handle(
       const protocol::app::ClearFocus &message);
   std::expected<void, std::string> Handle(

@@ -19,6 +19,7 @@
 // jscpd:ignore-end
 
 #include "drawing/geometry.h"
+#include "drawn_text.h"
 #include "grid_cells.h"
 #include "pop_up_menu.h"
 #include "protocol/app.h"
@@ -1058,6 +1059,20 @@ std::expected<void, std::string> SceneTrees::Handle(
   Replace(counts.text_bytes, before, after);
   (*target)->item = std::move(common->item);
   (*target)->props = std::move(field);
+  return {};
+}
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::SetFieldText &m) {
+  const auto target = Target(m.window, m.node, NodeKind::kField);
+  if (!target) {
+    return Problem(target.error());
+  }
+  DrawnText checked;
+  if (const auto taken = checked.SetFieldText(m.text, m.caret, m.anchor);
+      !taken) {
+    return Problem(taken.error().reason);
+  }
   return {};
 }
 

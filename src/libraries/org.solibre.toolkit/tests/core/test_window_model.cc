@@ -640,6 +640,39 @@ void TestAReplayGivesTheWholeWindowAtItsLatestSize() {
   Expect(!window.model.Dirty());
 }
 
+// Covers: file-tracking R39: the app's set of a sent field's text goes out as
+// the field's whole text with its caret and anchor at its end, once, after the
+// field's set; a field not yet sent, an edit the worker made and a set that
+// leaves the text as it is send none.
+void TestASetFieldTextGoesOutWithTheCaretAtItsEnd() {
+  Window window;
+  const Node field = Add(window.model.Root(), Kind::kField);
+  Expect(field->Edit([](Properties &p) { p.text = "one"; }).has_value());
+  Expect(field->Model() != nullptr && field->Model()->text == "one");
+  Expect(CountOf<app::SetFieldText>(window.Send()) == 0);
+
+  Expect(edit::SetFieldText(*field, "héllo").has_value());
+  Expect(field->Model()->text == "héllo" && field->Model()->caret == 6);
+  const auto out = window.Send();
+  Expect(out.size() == 2 && Is<app::SetField>(out.at(0)));
+  Expect(CountOf<app::SetFieldText>(out) == 1);
+  for (const auto &message : out) {
+    if (Is<app::SetFieldText>(message)) {
+      const auto &text = As<app::SetFieldText>(message);
+      Expect(text.node == field->Id() && text.text == "héllo");
+      Expect(text.caret == 6 && text.anchor == 6);
+    }
+  }
+  Expect(window.Send().empty());
+
+  field->Accept("héllo!", 3);
+  Expect(field->Model()->text == "héllo!");
+  Expect(window.Send().empty());
+  Expect(edit::SetFieldText(*field, "héllo!").has_value());
+  Expect(CountOf<app::SetFieldText>(window.Send()) == 0);
+  Expect(CountOf<app::SetFieldText>(window.model.Replay()) == 0);
+}
+
 void TestAReplayStartsEveryFieldsSeenAtZero() {
   Window window;
   const Node field = Add(window.model.Root(), Kind::kField);
@@ -1464,9 +1497,10 @@ void TestAFieldEditIsAcceptedThenMaybeAmendedWithItsSerial() {
   field->Accept("abcd", 5);
   Expect(field->Amend("ab"));
   const auto out = window.Send();
-  Expect(out.size() == 1);
+  Expect(out.size() == 2);
   Expect(As<app::SetField>(out.at(0)).text == "ab");
   Expect(As<app::SetField>(out.at(0)).seen == 5);
+  Expect(CountOf<app::SetFieldText>(out) == 1);
   // An amendment that breaks a rule is not applied: the edit stands.
   field->Accept("abcde", 6);
   Expect(!field->Amend("toolong"));
@@ -1570,11 +1604,11 @@ void TestAFocusRequestIsSentAfterTheTurnsOtherMessages() {
   Expect(focus.window.model.Dirty());
   Expect(focus.other->Edit([](Properties &p) { p.text = "x"; }).has_value());
   const auto out = focus.window.Send();
-  Expect(out.size() == 2);
-  Expect(Is<app::SetField>(out.at(0)));
-  Expect(Is<app::FocusField>(out.at(1)));
-  Expect(As<app::FocusField>(out.at(1)).window == 1);
-  Expect(As<app::FocusField>(out.at(1)).node == focus.field->Id());
+  Expect(out.size() == 3);
+  Expect(Is<app::SetField>(out.at(0)) && Is<app::SetFieldText>(out.at(1)));
+  Expect(Is<app::FocusField>(out.at(2)));
+  Expect(As<app::FocusField>(out.at(2)).window == 1);
+  Expect(As<app::FocusField>(out.at(2)).node == focus.field->Id());
   Expect(!focus.window.model.Dirty());
 }
 
@@ -1986,6 +2020,7 @@ int main() {
   TestARemovedNodeCanJoinAgainWithAFreshId();
   TestTheLiveIdsStayBoundedWhileWidgetsComeAndGo();
   TestAReplayGivesTheWholeWindowAtItsLatestSize();
+  TestASetFieldTextGoesOutWithTheCaretAtItsEnd();
   TestAReplayStartsEveryFieldsSeenAtZero();
   TestAMovedEditedFieldIsSentWithSeenZero();
   TestAReplayOfANodeNotYetSentGivesItWhole();

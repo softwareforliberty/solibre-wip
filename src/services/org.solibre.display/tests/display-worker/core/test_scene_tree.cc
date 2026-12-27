@@ -1386,6 +1386,32 @@ void TestAnEditsSerialDecidesWhetherASetFieldSetsTheText() {
   Expect(PropsOf<FieldProps>(trees, 1, 5).serial == 2);
 }
 
+// Covers: file-tracking R39: a field's whole text with its caret and anchor is
+// taken for a field when it is text with its carets on character boundaries,
+// and it leaves the text the field's edits keep; any other is a protocol
+// error.
+void TestASetFieldTextIsCheckedAndLeavesTheEditsText() {
+  SceneTrees trees = Shown();
+  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kField)));
+  Expect(Takes(trees, Add(1, 6, 0, NodeKind::kBox)));
+  Expect(Takes(trees, Field(5, "start", 0)));
+  (void)trees.Commit();
+  const auto edited = trees.ApplyEdit(1, 5, "typed");
+  Expect(edited == 1U);
+
+  Expect(Takes(trees, app::SetFieldText{1, 5, "h\xC3\xA9llo", 6, 0}));
+  Expect(Says(trees, app::SetFieldText{1, 5, "h\xC3\xA9llo", 2, 0}) ==
+         "the caret is not in the field's text");
+  Expect(Says(trees, app::SetFieldText{1, 5, "abc", 1, 4}) ==
+         "the caret is not in the field's text");
+  Expect(Says(trees, app::SetFieldText{1, 5, "a\xFF", 0, 0}) ==
+         "a field's text is not text");
+  Expect(!Says(trees, app::SetFieldText{1, 6, "abc", 0, 0}).empty());
+  Expect(!Says(trees, app::SetFieldText{1, 9, "abc", 0, 0}).empty());
+  (void)trees.Commit();
+  Expect(PropsOf<FieldProps>(trees, 1, 5).text == "typed");
+}
+
 // A shown window with the committed, empty field 5.
 SceneTrees ShownWithACommittedField() {
   SceneTrees trees = Shown();
@@ -3251,6 +3277,7 @@ int main() {
   TestEveryStringValueIsParsedOnceAndABadOneIsAProblem();
   TestAFieldsTextIsAtMostItsMaxLengthWhenSeenIsTheLatestSerial();
   TestAnEditsSerialDecidesWhetherASetFieldSetsTheText();
+  TestASetFieldTextIsCheckedAndLeavesTheEditsText();
   TestAnEditSurvivesACommitOfAnOtherChange();
   TestAFieldMayStayOutOfFirstFocus();
   TestAFocusRequestNamesAFieldAndAClearAWindowInUse();

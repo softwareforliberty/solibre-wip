@@ -241,6 +241,8 @@ class WindowModel {
   void EmitScrolls(std::vector<Outbound> &out);
   // A set of the text area's text waits to be sent.
   void AreaQueued(NodeState &node);
+  // The app set a field's text: its whole text waits to be sent.
+  void FieldTextQueued(NodeState &node);
   // A grid's cells that changed, and its calls, as messages; and a grid told
   // again to a worker that knows none of it.
   void EmitGrid(NodeState &node, std::vector<Outbound> &out);

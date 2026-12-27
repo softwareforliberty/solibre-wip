@@ -170,9 +170,10 @@ void TestAnAmendedEditIsSentAsASetFieldWithThatEditsSerial() {
 
   Expect(fixture.node->Props().text == "ABC");
   const auto out = fixture.model.Flush();
-  Expect(out.size() == 1);
+  Expect(out.size() == 2);
   Expect(As<app::SetField>(out.at(0)).text == "ABC");
   Expect(As<app::SetField>(out.at(0)).seen == 4);
+  Expect(As<app::SetFieldText>(out.at(1)).text == "ABC");
 }
 
 void TestAnAmendmentEqualToTheEditSendsNothing() {
