@@ -26,6 +26,7 @@
 #include "scene/area_layout.h"
 #include "scene/grid_geometry.h"
 #include "scene/text_layout.h"
+#include "scene/theme_fonts.h"
 #include "scene/values.h"
 #include "scene_tree.h"
 #include "scroller.h"

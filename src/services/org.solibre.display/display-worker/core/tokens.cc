@@ -2,7 +2,6 @@
 
 #include <array>
 #include <cstddef>
-#include <iterator>
 #include <map>
 #include <optional>
 #include <string>
@@ -10,7 +9,6 @@
 #include <utility>
 
 #include "drawing/colour.h"
-#include "drawing/glyphs.h"
 #include "drawing/theme.h"
 #include "scene/values.h"
 #include "scene_tree.h"
@@ -20,7 +18,6 @@ namespace {
 
 constexpr double kMaxRadius = 1000;
 constexpr double kTen = 10;
-constexpr std::string_view kBodyFont = "font.body";
 
 // The value of the token a role names in `tokens`, when the role is one of the
 // theme's and its token is of this kind.
@@ -98,12 +95,6 @@ std::optional<double> ParseRadius(std::string_view text) {
   return decimal.Value();
 }
 
-// The id of the font token, its place among the theme's sorted names.
-FontId IdOf(const Theme &theme, const FontToken &token) {
-  return static_cast<FontId>(
-      std::distance(theme.fonts.begin(), theme.fonts.find(token.name)));
-}
-
 }  // namespace
 
 Colour ResolveColour(const Theme &theme, Variant variant,
@@ -172,17 +163,6 @@ double ResolveRadius(const Theme &theme, std::string_view value) {
     return *radius;
   }
   return ParseRadius(value).value_or(0);
-}
-
-FontId ResolveFont(const Theme &theme, std::string_view value) {
-  if (const FontToken *font = ByRole(theme, theme.fonts, value)) {
-    return IdOf(theme, *font);
-  }
-  if (const FontToken *font = ByName(theme.fonts, value)) {
-    return IdOf(theme, *font);
-  }
-  const FontToken *body = ByRole(theme, theme.fonts, kBodyFont);
-  return body == nullptr ? 0 : IdOf(theme, *body);
 }
 
 }  // namespace solibre::display

@@ -45,6 +45,7 @@
 #include "scene/text_keys.h"
 #include "scene/text_layout.h"
 #include "scene/text_rope.h"
+#include "scene/theme_fonts.h"
 #include "test-client/core/client.h"
 #include "text/fonts.h"
 

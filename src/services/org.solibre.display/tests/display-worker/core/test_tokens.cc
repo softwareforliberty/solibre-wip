@@ -3,6 +3,7 @@
 // Resolving a property value ([Tokens]): a role, then a token, then a
 // concrete value, then the fallback, for a colour, a radius and a font.
 #include "core/tokens.h"
+#include "scene/theme_fonts.h"
 
 #include <string>
 

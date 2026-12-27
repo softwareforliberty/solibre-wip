@@ -11,6 +11,7 @@
 #include "layout.h"
 #include "protocol/app.h"
 #include "scene/text_layout.h"
+#include "scene/theme_fonts.h"
 #include "scene_draw.h"
 #include "scene_tree.h"
 #include "tokens.h"

@@ -6,7 +6,6 @@
 #include <string_view>
 
 #include "drawing/colour.h"
-#include "drawing/glyphs.h"
 #include "drawing/theme.h"
 #include "scene/values.h"
 #include "scene_tree.h"
@@ -60,10 +59,6 @@ struct ResolvedPadding {
 /// The radius `value` names, in logical units: a role that names a radius
 /// token, a radius token, a decimal from 0 to 1000, or else 0.
 [[nodiscard]] double ResolveRadius(const Theme &theme, std::string_view value);
-
-/// The font `value` names: a role that names a font token, any font token of
-/// the theme, or else the font of the role `font.body`.
-[[nodiscard]] FontId ResolveFont(const Theme &theme, std::string_view value);
 
 }  // namespace solibre::display
 

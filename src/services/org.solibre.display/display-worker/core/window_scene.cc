@@ -39,6 +39,7 @@
 #include "scene/field_editor.h"
 #include "scene/text_keys.h"
 #include "scene/text_layout.h"
+#include "scene/theme_fonts.h"
 #include "scene/undo_history.h"
 #include "scene/values.h"
 #include "scene_draw.h"

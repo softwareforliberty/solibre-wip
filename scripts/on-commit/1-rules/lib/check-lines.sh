@@ -915,10 +915,15 @@ rule_allowed() {
     # Standard names, the app interface, and, in text_check.cc alone, the
     # compiler's own intrinsic headers for the text validator's vector paths.
     # The layout the app and the worker share (file-tracking R44) also names
-    # the drawing's glyph and geometry types.
+    # the drawing's glyph and geometry types, and, in theme_fonts alone, its
+    # theme.
     scene-include)
       printf 'include[[:space:]]+(<[a-z0-9_]+>|"protocol/app\\.h"'
       printf '|"drawing/(glyphs|geometry)\\.h"'
+      case "$2" in
+        */scene/theme_fonts.*) printf '|"drawing/theme\\.h"' ;;
+        *) ;;
+      esac
       case "$2" in
         */scene/text_check.cc) printf '|<(arm_neon|tmmintrin|cpuid)\\.h>' ;;
         *) ;;

@@ -14,6 +14,7 @@
 #include "drawing/theme.h"
 #include "protocol/app.h"
 #include "scene/text_layout.h"
+#include "scene/theme_fonts.h"
 #include "scene/values.h"
 #include "scene_tree.h"
 #include "tokens.h"
