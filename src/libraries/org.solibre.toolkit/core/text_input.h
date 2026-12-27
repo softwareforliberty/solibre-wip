@@ -118,7 +118,7 @@ class FieldLayouts {
 class TextInput {
  public:
   /// An input whose edits go to `steps` and `out`, which outlive it.
-  TextInput(TypingSteps &steps, TextOut &out) : steps_(&steps), out_(&out) {}
+  TextInput(EditSteps &steps, TextOut &out) : steps_(&steps), out_(&out) {}
 
   /// Makes `copy`, `pending` and `geometry`, which outlive their
   /// registration, the model, the kept ropes and the layout of the area
@@ -240,7 +240,7 @@ class TextInput {
                                                display::AreaLines &lines,
                                                const AreaPoint &at);
 
-  TypingSteps *steps_;
+  EditSteps *steps_;
   TextOut *out_;
   std::vector<Area> areas_;
   std::vector<Field> fields_;

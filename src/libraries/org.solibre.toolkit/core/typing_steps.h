@@ -60,7 +60,40 @@ class TextModel {
                      bool reverse) = 0;
 };
 
-class TypingSteps {
+/// What the text input gives the steps of an undo stack: each edit of a
+/// field or area, and the end of a field's steps.
+class EditSteps {
+ public:
+  EditSteps() = default;
+  EditSteps(const EditSteps &) = delete;
+  EditSteps &operator=(const EditSteps &) = delete;
+  EditSteps(EditSteps &&) = delete;
+  EditSteps &operator=(EditSteps &&) = delete;
+  virtual ~EditSteps() = default;
+  /// `field`'s model took `change`, sent as change `serial` at `time`
+  /// milliseconds; false when the step can't be held.
+  [[nodiscard]] virtual bool OnEdit(const FieldKey &field,
+                                    const TextChange &change,
+                                    std::uint32_t serial,
+                                    std::int64_t time) = 0;
+  /// `field`'s steps and key go.
+  virtual void Forget(const FieldKey &field) = 0;
+};
+
+/// The steps of a window with no undo stack, or of a field that joins none:
+/// it keeps nothing, and every edit is "held" by not being undoable.
+class NoSteps final : public EditSteps {
+ public:
+  [[nodiscard]] bool OnEdit(const FieldKey & /*field*/,
+                            const TextChange & /*change*/,
+                            std::uint32_t /*serial*/,
+                            std::int64_t /*time*/) override {
+    return true;
+  }
+  void Forget(const FieldKey & /*field*/) override {}
+};
+
+class TypingSteps final : public EditSteps {
  public:
   /// The Typing steps of `stack` over the models `model` holds, which
   /// outlives it; the stack's stand-ins' `OnBreak` ends each field's run.
@@ -97,7 +130,7 @@ class TypingSteps {
   TypingSteps &operator=(const TypingSteps &) = delete;
   TypingSteps(TypingSteps &&) = delete;
   TypingSteps &operator=(TypingSteps &&) = delete;
-  ~TypingSteps() = default;
+  ~TypingSteps() override = default;
 
   /// A report from the worker about `field`'s step `serial`, in the order it
   /// came. An `added` step the stack can't hold is not on the stack and the
@@ -113,7 +146,7 @@ class TypingSteps {
   /// came (R40, R51). False when the step can't be held: the field's older
   /// steps go and the stack is never clean again (R47).
   [[nodiscard]] bool OnEdit(const FieldKey &field, const TextChange &change,
-                            std::uint32_t serial, std::int64_t time);
+                            std::uint32_t serial, std::int64_t time) override;
 
   /// The worker refused every change after `after`: the field's steps made
   /// after it go, and its next typing starts a step of its own (R40).
@@ -126,7 +159,7 @@ class TypingSteps {
 
   /// The field was removed, or a text field lost keyboard focus: its steps
   /// and its key go whatever the worker reports (R51).
-  void Forget(const FieldKey &field);
+  void Forget(const FieldKey &field) override;
 
   /// The window moves to another stack: each of its fields' steps and keys go
   /// as a removal's do, and the next typing in each starts a step of its own.

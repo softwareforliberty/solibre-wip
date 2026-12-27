@@ -54,6 +54,7 @@ using solibre::toolkit::detail::AreaPoint;
 using solibre::toolkit::detail::FieldKey;
 using solibre::toolkit::detail::FieldLayouts;
 using solibre::toolkit::detail::FieldModel;
+using solibre::toolkit::detail::NoSteps;
 using solibre::toolkit::detail::TextInput;
 using solibre::toolkit::detail::TextOut;
 using solibre::toolkit::detail::TypingSteps;
@@ -313,6 +314,19 @@ void TestBackspaceDeletesBeforeTheCaretAndAMoveSendsTheCaret() {
   rig.stack.StandIns().Reset();
 }
 
+// Covers: file-tracking R39, R40
+void TestAFieldWithNoStackTypesAndLeavesNoStep() {
+  NoSteps steps;
+  Sent sent;
+  FieldModel model;
+  ByteLayouts layouts;
+  TextInput input{steps, sent};
+  input.AddField(kField, model, layouts, 100);
+  Expect(input.TypeInField(kField, "c", 100));
+  Expect(model.text == "c" && sent.fields == std::vector<std::string>{"c 1 1"});
+  input.RemoveField(kField);
+}
+
 void TestEnterSubmitsAndATooLongTextIsRefused() {
   FieldRig rig("ab");
   Expect(rig.input.Enter(kField) && rig.sent.submitted == 1);
@@ -433,6 +447,7 @@ int main() {
   TestNothingTypedOrNoSuchAreaChangesNothing();
   TestTypingInAFieldPutsTheTextOnTheModelAndSendsItAll();
   TestBackspaceDeletesBeforeTheCaretAndAMoveSendsTheCaret();
+  TestAFieldWithNoStackTypesAndLeavesNoStep();
   TestEnterSubmitsAndATooLongTextIsRefused();
   TestLosingFocusEndsTheFieldsSteps();
   TestAMoveKeyInAnAreaMovesTheCaretOnly();
