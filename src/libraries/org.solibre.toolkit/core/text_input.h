@@ -9,12 +9,18 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
+#include <string>
 #include <string_view>
 #include <vector>
 
 #include "area_copy.h"
 #include "area_pending.h"
+#include "field_model.h"
 #include "scene/area_editor.h"
+#include "scene/field_editor.h"
+#include "scene/text_keys.h"
+#include "scene/text_layout.h"
 #include "typing_steps.h"
 
 namespace solibre::toolkit::detail {
@@ -46,6 +52,26 @@ class TextOut {
   /// `change-area-text` for `area`.
   virtual void ChangeArea(const FieldKey &area,
                           const AreaChangeOut &change) = 0;
+  /// `set-field-text` for `field`: its whole text, the caret and the anchor.
+  virtual void SetField(const FieldKey &field, std::string_view text,
+                        std::size_t caret, std::size_t anchor) = 0;
+  /// The user submitted `field` (Enter).
+  virtual void Submitted(const FieldKey &field) = 0;
+};
+
+/// What lays a field's text out for its editor: the layout of `text` as the
+/// field draws it, at the scale it is drawn in; null while it can't be laid.
+class FieldLayouts {
+ public:
+  FieldLayouts() = default;
+  FieldLayouts(const FieldLayouts &) = delete;
+  FieldLayouts &operator=(const FieldLayouts &) = delete;
+  FieldLayouts(FieldLayouts &&) = delete;
+  FieldLayouts &operator=(FieldLayouts &&) = delete;
+  virtual ~FieldLayouts() = default;
+  [[nodiscard]] virtual std::shared_ptr<const display::TextLayout> Lay(
+      const FieldKey &field, std::string_view text) = 0;
+  [[nodiscard]] virtual double Scale() const = 0;
 };
 
 class TextInput {
@@ -64,7 +90,46 @@ class TextInput {
   /// or the text could not be held.
   bool Type(const FieldKey &area, std::string_view typed, std::int64_t time);
 
+  /// Makes `model` and `layouts`, which outlive the registration, the model
+  /// and the layout of the field `field`, which holds at most `max_length`
+  /// code points. The editor's caret starts where the model's is.
+  void AddField(const FieldKey &field, FieldModel &model, FieldLayouts &layouts,
+                std::uint16_t max_length);
+  /// Ends the registration of `field`, and its Typing steps; none is a no-op.
+  void RemoveField(const FieldKey &field);
+
+  /// `typed` was typed in `field` at `time` milliseconds. False when it made
+  /// no change: no such field, nothing printable, too long, or no layout.
+  bool TypeInField(const FieldKey &field, std::string_view typed,
+                   std::int64_t time);
+  /// `command` was pressed in `field`: an edit or a move. False when nothing
+  /// changed, and for an undo or a redo, which the stack does.
+  bool KeyInField(const FieldKey &field, display::TextCommand command,
+                  bool shift, std::int64_t time);
+  /// Enter was pressed in `field`: it is submitted. False when none is.
+  bool Enter(const FieldKey &field);
+  /// `field` lost the keyboard focus: its Typing steps go (R40).
+  void FieldFocusLost(const FieldKey &field);
+
  private:
+  struct Field {
+    FieldKey key;
+    FieldModel *model = nullptr;
+    FieldLayouts *layouts = nullptr;
+    std::uint16_t max_length = 0;
+    std::unique_ptr<display::FieldEditor> editor;
+    std::uint32_t serial = 0;
+  };
+
+  [[nodiscard]] Field *FindField(const FieldKey &field);
+  /// Runs `command`, or types `typed` when it is empty, in `field`.
+  bool Drive(const FieldKey &field, std::optional<display::TextCommand> command,
+             bool shift, std::string_view typed, std::int64_t time);
+  /// Gives the result of an editor's call on `held` as the model's change.
+  bool Edited(Field &held, const std::optional<std::string> &next,
+              std::size_t caret_before, std::size_t anchor_before,
+              std::int64_t time);
+
   struct Area {
     FieldKey key;
     AreaCopy *copy = nullptr;
@@ -78,6 +143,7 @@ class TextInput {
   TypingSteps *steps_;
   TextOut *out_;
   std::vector<Area> areas_;
+  std::vector<Field> fields_;
 };
 
 }  // namespace solibre::toolkit::detail
