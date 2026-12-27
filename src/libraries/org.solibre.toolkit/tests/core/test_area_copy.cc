@@ -18,6 +18,7 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../support.h"
 #include "core/area_text_body.h"
+#include "core/typing_record.h"
 #include "protocol/app.h"
 #include "scene/text_rope.h"
 #include "solibre/toolkit/error.h"
@@ -36,6 +37,7 @@ using solibre::toolkit::Error;
 // jscpd:ignore-end
 using solibre::toolkit::detail::AreaCopy;
 using solibre::toolkit::detail::AreaTextBody;
+using solibre::toolkit::detail::TextChange;
 using solibre::toolkit::testing::FakeTextMemory;
 
 // An allocator that gives out the heap's memory until its failing call.
@@ -404,6 +406,30 @@ void TestAReplayThatCannotSealChangesNothing() {
   Expect(!copy.HasUnsent());
 }
 
+// Covers: file-tracking R40
+void TestAChangeIsAppliedWithItsCaretsAndReversedWithTheOldOnes() {
+  AreaCopy copy;
+  FakeTextMemory memory;
+  Expect(copy.Apply(Edit(1, 0, 0, "hello"), memory).has_value());
+
+  const TextChange change{.start = 1,
+                          .removed = "el",
+                          .inserted = "ipp",
+                          .caret_before = 3,
+                          .anchor_before = 1,
+                          .caret_after = 4,
+                          .anchor_after = 4};
+  Expect(copy.ApplyChange(change, false).has_value());
+  Expect(TextOf(copy) ==
+         "hippl"
+         "o");
+  Expect(copy.Caret() == 4 && copy.Anchor() == 4);
+
+  Expect(copy.ApplyChange(change, true).has_value());
+  Expect(TextOf(copy) == "hello");
+  Expect(copy.Caret() == 3 && copy.Anchor() == 1);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -418,6 +444,7 @@ int main() {
   TestASetThatIsNotTextIsRefusedAndKeptNowhere();
   TestASetThatCannotBeSealedOrHeldIsNoMemoryAndKeptNowhere();
   TestASetIsSentWithTheSerialOfTheLastEditAndItsMemory();
+  TestAChangeIsAppliedWithItsCaretsAndReversedWithTheOldOnes();
   TestAnEmptySetIsSentWithNoMemory();
   TestOnlyOneSetIsOutstandingAndTheNewestWaits();
   TestTheTextBecomesTheSetTextWhenTheWorkerAnswersSet();

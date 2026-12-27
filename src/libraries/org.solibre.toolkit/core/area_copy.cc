@@ -16,6 +16,7 @@
 #include "protocol/app.h"
 #include "scene/text_check.h"
 #include "scene/text_rope.h"
+#include "typing_record.h"
 
 namespace solibre::toolkit::detail {
 namespace {
@@ -61,6 +62,23 @@ std::expected<AppliedEdit, scene::NoMemory> AreaCopy::Apply(
   serial_ = edited.serial;
   return AppliedEdit{start, end,
                      std::make_shared<const AreaTextBody>(*inserted)};
+}
+
+std::expected<void, scene::NoMemory> AreaCopy::ApplyChange(
+    const TextChange &change, bool reverse) {
+  const std::string_view taken = reverse ? change.inserted : change.removed;
+  const std::string_view put = reverse ? change.removed : change.inserted;
+  const std::size_t size = body_->Size();
+  const std::size_t start = std::min(change.start, size);
+  const std::size_t end = std::min(start + taken.size(), size);
+  const Rope next = body_->Rope().Replace(start, end, put, *allocator_);
+  if (!next) {
+    return std::unexpected(scene::NoMemory{});
+  }
+  body_ = std::make_shared<const AreaTextBody>(*next);
+  caret_ = reverse ? change.caret_before : change.caret_after;
+  anchor_ = reverse ? change.anchor_before : change.anchor_after;
+  return {};
 }
 
 std::expected<std::shared_ptr<const AreaTextBody>, Error> AreaCopy::Set(

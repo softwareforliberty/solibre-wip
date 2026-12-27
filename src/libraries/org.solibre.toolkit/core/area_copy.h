@@ -19,6 +19,7 @@
 #include "ports.h"
 #include "protocol/app.h"
 #include "scene/text_rope.h"
+#include "typing_record.h"
 
 namespace solibre::toolkit::detail {
 
@@ -66,6 +67,16 @@ class AreaCopy {
   [[nodiscard]] std::expected<AppliedEdit, display::scene::NoMemory> Apply(
       const display::protocol::app::AreaEdited &edited, TextMemory &memory);
 
+  /// The caret and the anchor, in bytes, as the last `ApplyChange` left
+  /// them; 0 before any.
+  [[nodiscard]] std::size_t Caret() const { return caret_; }
+  [[nodiscard]] std::size_t Anchor() const { return anchor_; }
+  /// Puts `change` on the text, or takes it off when `reverse`, and sets the
+  /// caret and the anchor to those after it, or before it when reversed.
+  /// `NoMemory`, with nothing changed, when the text cannot be held.
+  [[nodiscard]] std::expected<void, display::scene::NoMemory> ApplyChange(
+      const TextChange &change, bool reverse);
+
   /// Checks `text` once, seals it through `memory` and keeps it as the set
   /// to send, in place of any set that waits: the text the copy becomes when
   /// the worker answers `area-set`. `kTextInvalid` for bytes that are not a
@@ -102,6 +113,8 @@ class AreaCopy {
   display::scene::RopeAllocator *allocator_;
   std::shared_ptr<const AreaTextBody> body_;
   std::uint32_t serial_ = 0;
+  std::size_t caret_ = 0;
+  std::size_t anchor_ = 0;
   // The set sent and not yet answered, and the newest one that waits.
   std::optional<KeptSet> outstanding_;
   std::optional<KeptSet> waiting_;
