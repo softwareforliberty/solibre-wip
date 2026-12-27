@@ -29,6 +29,9 @@
 #
 # Usage: jobs-by-memory.sh <kind>
 #
+# Prints the count on stdout, and on stderr one line of how it came to it,
+# for the run's log.
+#
 # The kinds, and the peak in MB each job is counted at: tidy (one slot of
 # c++ lint, 1100: a clang-tidy of a source outside the render tests, which
 # peaked at 1030, holds one, and one of a render test, which peaked at 1821,
@@ -94,6 +97,18 @@ growth_mb() {
     END { printf "%d\n", sum }'
 }
 
+# Prints, on stderr, the count and why, so a run's log shows when memory held
+# its jobs back: a gate's test build ran one compile at a time for 21 min
+# with no line that said so (2026-12-27). It is a time line, as
+# scripts/lib/script-log.sh's notes are, since a passing step's report keeps
+# only those. SCRIPT_LOG=off, as for a value the Makefile reads, prints
+# nothing. Arguments: the kind, the count, the reason.
+note() {
+  [ "${SCRIPT_LOG-}" != off ] || return 0
+  printf '[%s] script note: scripts/lib/jobs-by-memory.sh: %s: %s at once: %s\n' \
+    "$(date '+%F %T')" "$1" "$2" "$3" >&2
+}
+
 main() {
   [ "$#" -eq 1 ] || {
     printf '%s\n' "${USAGE}" >&2
@@ -103,6 +118,7 @@ main() {
   case "$1" in
     tidy | compile)
       if [ -n "${JOBS_AFTER_OOM:-}" ]; then
+        note "$1" 1 'a second try after the kernel killed a job for memory'
         echo 1
         return 0
       fi
@@ -112,12 +128,16 @@ main() {
   cpus="$(nproc)"
   available="$(available_mb)"
   if [ -z "${available}" ]; then
+    note "$1" "${cpus}" "one a processor: no MemAvailable to count by"
     echo "${cpus}"
     return 0
   fi
-  fit=$(((available - ${JOBS_RESERVE_MB:-1024} - $(growth_mb)) / peak))
+  reserve="${JOBS_RESERVE_MB:-1024}"
+  growth="$(growth_mb)"
+  fit=$(((available - reserve - growth) / peak))
   [ "${fit}" -ge 1 ] || fit=1
   [ "${fit}" -le "${cpus}" ] || fit="${cpus}"
+  note "$1" "${fit} of ${cpus}" "${available} MB free, less ${reserve} MB kept and ${growth} MB the running compiles and lints may still take, at ${peak} MB a job"
   echo "${fit}"
 }
 
