@@ -20,6 +20,8 @@
 #include "../support.h"
 #include "core/active_stack.h"
 #include "core/node_state.h"
+#include "core/text_events.h"
+#include "core/typing_steps.h"
 #include "core/window_model.h"
 #include "protocol/app.h"
 #include "scene/rules.h"
@@ -824,6 +826,196 @@ void TestAWindowGainingFocusMakesItsStackActive() {
   Expect(fixture.stacks.Pick(&app_stack) == &own);
 }
 
+// What the text input heard, as lines; it takes the keys it is told to.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+class FakeText final : public solibre::toolkit::detail::TextEvents {
+ public:
+  bool Key(const solibre::toolkit::detail::FieldKey &field,
+           const app::Key &key) override {
+    heard.push_back("key " + Name(field) + " " + std::to_string(key.keysym) +
+                    " " + std::to_string(key.time));
+    return takes;
+  }
+  void Pointer(const solibre::toolkit::detail::FieldKey &field,
+               const app::TextPointer &pointer) override {
+    heard.push_back("pointer " + Name(field) + " " +
+                    std::to_string(static_cast<int>(pointer.kind)) + " " +
+                    std::to_string(pointer.paragraph));
+  }
+  void Focus(const solibre::toolkit::detail::FieldKey &field,
+             bool focused) override {
+    heard.push_back("focus " + Name(field) + (focused ? " on" : " off"));
+  }
+  void Viewport(const solibre::toolkit::detail::FieldKey &field,
+                const app::TextViewport &viewport) override {
+    heard.push_back("viewport " + Name(field) + " " +
+                    std::to_string(viewport.width));
+  }
+  void AreaSet(const solibre::toolkit::detail::FieldKey &area,
+               std::uint32_t serial) override {
+    heard.push_back("set " + Name(area) + " " + std::to_string(serial));
+  }
+  void AreaRefused(const solibre::toolkit::detail::FieldKey &area,
+                   std::uint32_t serial) override {
+    heard.push_back("refused " + Name(area) + " " + std::to_string(serial));
+  }
+
+  bool takes = true;
+  std::vector<std::string> heard;
+
+ private:
+  static std::string Name(const solibre::toolkit::detail::FieldKey &field) {
+    return std::to_string(field.window) + "/" + std::to_string(field.node);
+  }
+};
+
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+constexpr std::uint8_t kNoModifiers = 0;
+
+// A fixture whose dispatch hears of the node's text input.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct TextFixture : Fixture {
+  explicit TextFixture(Kind kind = Kind::kField)
+      : Fixture(kind), id(node->Id()), name("1/" + std::to_string(node->Id())) {
+    dispatch.SetTextEvents(&text);
+  }
+  FakeText text;
+  std::uint32_t id;
+  std::string name;
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+
+// Covers: file-tracking R40, toolkit-parts R51: until the toolkit takes the
+// typing, a message ends no run and no text input hears anything.
+void TestNothingBreaksARunBeforeTheTextInputIsSet() {
+  Fixture fixture(Kind::kRegion);
+  FakeStack stack;
+  fixture.stacks.SetStack(1, &stack);
+  fixture.dispatch.Handle(
+      app::Region{1, fixture.node->Id(), app::RegionKind::kClicked, 1});
+  Expect(stack.steps.empty());
+}
+
+// Covers: toolkit-parts R51: a click, a flip, a submit and the rest R51 lists
+// end the runs of their window's stack before the app hears them; the
+// messages it names as the typing's own, and another window's, do not.
+void TestEachMessageR51ListsBreaksTheRunsFirst() {
+  Fixture fixture(Kind::kRegion);
+  FakeText text;
+  fixture.dispatch.SetTextEvents(&text);
+  FakeStack stack;
+  fixture.stacks.SetStack(1, &stack);
+  const std::uint32_t id = fixture.node->Id();
+  fixture.dispatch.Handle(app::Region{1, id, app::RegionKind::kClicked, 1});
+  fixture.dispatch.Handle(app::Submitted{1, id});
+  fixture.dispatch.Handle(app::Close{1});
+  fixture.dispatch.Handle(app::TextPointer{1, id, app::TextPointerKind::kPress,
+                                           0, 5, 5, 0, 1, kNoModifiers, 10});
+  Expect(stack.steps == (std::vector<std::string>(4, "break")));
+  stack.steps.clear();
+
+  fixture.dispatch.Handle(app::Hovered{1, id, true});
+  fixture.dispatch.Handle(app::Resized{1, 500, 400});
+  fixture.dispatch.Handle(app::Focus{1, false});
+  fixture.dispatch.Handle(app::RowsWanted{1, id, 0, 3});
+  fixture.dispatch.Handle(app::FieldFocus{1, id, true});
+  fixture.dispatch.Handle(app::TextFocus{1, id, true});
+  fixture.dispatch.Handle(app::TextViewport{1, id, 100, 50, 0, 0, 0});
+  fixture.dispatch.Handle(app::Region{2, id, app::RegionKind::kClicked, 1});
+  Expect(stack.steps.empty());
+}
+
+// Covers: toolkit-parts R51: a key ends the runs, unless it is a modifier key
+// alone, or a release or repeat of a key a field took.
+void TestAKeyBreaksTheRunsUnlessItIsAModifierOrTheRepeatOfATakenKey() {
+  Fixture fixture;
+  FakeText text;
+  fixture.dispatch.SetTextEvents(&text);
+  FakeStack stack;
+  fixture.stacks.SetStack(1, &stack);
+  const auto id = static_cast<std::int32_t>(fixture.node->Id());
+  constexpr std::uint32_t kShiftL = 0xffe1;
+  fixture.dispatch.Handle(
+      app::Key{1, kShiftL, "", true, false, kNoModifiers, id, 5});
+  Expect(stack.steps.empty());
+  // A key the field takes, its repeat and its release end no run.
+  fixture.dispatch.Handle(
+      app::Key{1, 65, "a", true, false, kNoModifiers, id, 6});
+  fixture.dispatch.Handle(
+      app::Key{1, 65, "a", true, true, kNoModifiers, id, 7});
+  fixture.dispatch.Handle(
+      app::Key{1, 65, "a", false, false, kNoModifiers, id, 8});
+  Expect(stack.steps.empty());
+  // A key nothing took, and its release, each do.
+  text.takes = false;
+  fixture.dispatch.Handle(
+      app::Key{1, 66, "b", true, false, kNoModifiers, id, 9});
+  fixture.dispatch.Handle(
+      app::Key{1, 66, "b", false, false, kNoModifiers, id, 10});
+  Expect(stack.steps == (std::vector<std::string>{"break", "break"}));
+}
+
+// Covers: file-tracking R40: a key with a focused control goes to the text
+// input with its time; the window's key handler hears it only when the input
+// did not take it.
+void TestAKeyGoesToTheTextInputAndTheWindowHearsItOnlyWhenNotTaken() {
+  Fixture fixture;
+  FakeText text;
+  fixture.dispatch.SetTextEvents(&text);
+  const auto id = static_cast<std::int32_t>(fixture.node->Id());
+  const std::string name = "1/" + std::to_string(id);
+  fixture.dispatch.Handle(
+      app::Key{1, 65, "a", true, false, kNoModifiers, id, 42});
+  Expect(text.heard == (std::vector<std::string>{"key " + name + " 65 42"}));
+  Expect(fixture.window_events.keys.empty());
+  text.takes = false;
+  fixture.dispatch.Handle(
+      app::Key{1, 66, "b", true, false, kNoModifiers, id, 43});
+  fixture.dispatch.Handle(
+      app::Key{1, 67, "c", true, false, kNoModifiers, -1, 44});
+  Expect(text.heard.size() == 2);
+  Expect(fixture.window_events.keys.size() == 2);
+}
+
+// Covers: file-tracking R39, R40, R45: a press, a focus change and a shown
+// size reach the text input with the field they name; a message for another
+// window or an unknown node reaches none.
+void TestPointerFocusAndViewportReachTheTextInput() {
+  TextFixture fixture;
+  FakeText &text = fixture.text;
+  const std::uint32_t id = fixture.id;
+  const std::string &name = fixture.name;
+  fixture.dispatch.Handle(app::TextPointer{1, id, app::TextPointerKind::kDrag,
+                                           7, 5, 5, 0, 1, kNoModifiers, 10});
+  fixture.dispatch.Handle(app::TextFocus{1, id, false});
+  fixture.dispatch.Handle(app::TextViewport{1, id, 120, 50, 0, 0, 0});
+  Expect(text.heard == (std::vector<std::string>{"pointer " + name + " 1 7",
+                                                 "focus " + name + " off",
+                                                 "viewport " + name + " 120"}));
+  text.heard.clear();
+  fixture.dispatch.Handle(app::TextFocus{9, id, true});
+  Expect(text.heard.empty());
+}
+
+// Covers: file-tracking R40: an area's `area-set` and `area-refused` carry
+// the serial to the text input, and the app is told as before; a zero serial
+// is the old reading and goes to none.
+void TestAnAreaAnswerCarriesItsSerialToTheTextInput() {
+  TextFixture fixture(Kind::kTextArea);
+  const FakeText &text = fixture.text;
+  const std::uint32_t id = fixture.id;
+  const std::string &name = fixture.name;
+  fixture.dispatch.Handle(app::AreaSet{1, id, 4});
+  fixture.dispatch.Handle(
+      app::AreaRefused{1, id, app::AreaRefusal::kMemory, 5});
+  fixture.dispatch.Handle(app::AreaSet{1, id, 0});
+  fixture.dispatch.Handle(
+      app::AreaRefused{1, id, app::AreaRefusal::kMemory, 0});
+  Expect(text.heard == (std::vector<std::string>{"set " + name + " 4",
+                                                 "refused " + name + " 5"}));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -884,5 +1076,11 @@ int main() {
   TestATextStepForAWindowWithNoStackIsIgnored();
   TestATextFieldLosingFocusIsForgottenByItsStack();
   TestAWindowGainingFocusMakesItsStackActive();
+  TestNothingBreaksARunBeforeTheTextInputIsSet();
+  TestEachMessageR51ListsBreaksTheRunsFirst();
+  TestAKeyBreaksTheRunsUnlessItIsAModifierOrTheRepeatOfATakenKey();
+  TestAKeyGoesToTheTextInputAndTheWindowHearsItOnlyWhenNotTaken();
+  TestPointerFocusAndViewportReachTheTextInput();
+  TestAnAreaAnswerCarriesItsSerialToTheTextInput();
   return check_status();
 }

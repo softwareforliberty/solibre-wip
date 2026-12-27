@@ -177,6 +177,10 @@ class StackEvents {
   /// from this one, and the next typing in each starts a step of its own.
   virtual void ForgetWindow(std::uint32_t window) = 0;
 
+  /// A message that ends the typing run of every joined field came (R51):
+  /// the next typing in each starts a step of its own.
+  virtual void BreakAll() = 0;
+
   /// A Super+Z or Super+Shift+Z in a joined field that the stack orders, as
   /// its Undo or, with `redo`, its Redo; an error is dropped, the step
   /// staying.

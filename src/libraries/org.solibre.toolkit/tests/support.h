@@ -260,6 +260,7 @@ class FakeStack final : public detail::StackEvents {
   void ForgetWindow(std::uint32_t window) override {
     steps.push_back("forget window " + std::to_string(window));
   }
+  void BreakAll() override { steps.emplace_back("break"); }
   void UndoAsked(bool redo) override { asked.push_back(redo); }
 
   std::vector<std::string> steps;

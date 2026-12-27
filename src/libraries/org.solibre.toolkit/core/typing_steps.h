@@ -82,6 +82,17 @@ class TypingSteps {
         fields_(stand_ins_->Memory()) {
     stand_ins_->OnBreak([this] { BreakAll(); });
   }
+  /// The Typing steps of `stack` of both kinds: those of `OnReport`, which ask
+  /// `worker`, and those of `OnEdit`, which `model` carries out. All outlive
+  /// it. A step of the model's is no concern of the worker's: a break or a
+  /// forgotten window tells the worker only of fields it reported.
+  TypingSteps(undo::UndoStack &stack, TextHistory &worker, TextModel &model)
+      : stand_ins_(&stack.StandIns()),
+        worker_(&worker),
+        model_(&model),
+        fields_(stand_ins_->Memory()) {
+    stand_ins_->OnBreak([this] { BreakAll(); });
+  }
   TypingSteps(const TypingSteps &) = delete;
   TypingSteps &operator=(const TypingSteps &) = delete;
   TypingSteps(TypingSteps &&) = delete;

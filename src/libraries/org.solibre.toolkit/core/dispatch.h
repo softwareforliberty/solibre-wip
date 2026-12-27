@@ -13,6 +13,7 @@
 #include "node_state.h"
 #include "ports.h"
 #include "protocol/app.h"
+#include "text_events.h"
 #include "window_model.h"
 
 namespace solibre::toolkit::detail {
@@ -39,7 +40,21 @@ class Dispatch {
   /// copy.
   bool Handle(const display::protocol::app::FromWorker &message);
 
+  /// From now on the keys, presses, focus and shown sizes of fields and
+  /// areas go to `text`, which outlives this, the answers to an area's text
+  /// carry their serial to it, and each message R51 lists ends the typing
+  /// runs of its window's stack first. Null (the start) leaves all that to
+  /// the worker.
+  void SetTextEvents(TextEvents *text) { text_ = text; }
+
  private:
+  /// Ends the typing runs of the window `message` names, if R51 says it does.
+  void BreakRuns(const display::protocol::app::FromWorker &message);
+  /// Gives `key` to the text input: whether it took it. A key it did not take
+  /// ends the typing runs unless it is a modifier key alone.
+  bool TextTakes(const display::protocol::app::Key &key);
+  /// Ends the typing runs of `window`'s stack.
+  void BreakRuns(std::uint32_t window) const;
   [[nodiscard]] WindowModel *FindWindow(std::uint32_t window) const;
   // The node with events, or null.
   [[nodiscard]] NodeState *FindNode(std::uint32_t window,
@@ -67,6 +82,9 @@ class Dispatch {
   void On(const display::protocol::app::CellsSet &set);
   void On(const display::protocol::app::CellsRefused &refused);
   void On(const display::protocol::app::TextStep &step);
+  void On(const display::protocol::app::TextPointer &pointer);
+  void On(const display::protocol::app::TextFocus &focus);
+  void On(const display::protocol::app::TextViewport &viewport);
   template <typename Other>
   void On(const Other & /*message*/) {}
 
@@ -74,6 +92,10 @@ class Dispatch {
   std::set<std::uint32_t> *closing_;
   TextMemory *memory_;
   ActiveStack *stacks_;
+  TextEvents *text_ = nullptr;
+  // The keys a field or area took and has not seen released: their repeats
+  // and releases end no run.
+  std::set<std::uint32_t> taken_;
   // Whether the message just handled was held: false for an edit that could
   // not be.
   bool held_ = true;

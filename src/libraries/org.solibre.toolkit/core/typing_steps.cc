@@ -190,7 +190,7 @@ void TypingSteps::Dropped(const FieldKey &field, std::uint32_t after) {
 void TypingSteps::BreakAll() {
   for (Field &field : fields_.items()) {
     field.open = false;
-    if (worker_ != nullptr) {
+    if (worker_ != nullptr && field.record == nullptr) {
       worker_->TextBreak(field.key, field.serial);
     }
   }
@@ -200,7 +200,8 @@ void TypingSteps::Forget(const FieldKey &field) { Drop(field); }
 
 void TypingSteps::ForgetWindow(std::uint32_t window) {
   for (const Field &field : fields_.view()) {
-    if (field.key.window == window && worker_ != nullptr) {
+    if (field.key.window == window && worker_ != nullptr &&
+        field.record == nullptr) {
       worker_->TextBreak(field.key, field.serial);
     }
   }

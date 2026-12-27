@@ -8,13 +8,16 @@
 
 #include "core/desktop_port.h"
 #include "core/events.h"
+#include "core/typing_record.h"
 #include "core/typing_steps.h"
 #include "core_access.h"
 
 namespace solibre::toolkit::detail {
 
 StackLink::StackLink(Application &application, undo::UndoStack &stack)
-    : application_(&application), stack_(&stack), typing_(stack, *this) {}
+    : application_(&application),
+      stack_(&stack),
+      typing_(stack, *this, *this) {}
 
 StackLink::~StackLink() {
   // The Typing steps' reversals name `typing_`, which goes with this link.
@@ -33,6 +36,13 @@ void StackLink::Forget(const FieldKey &field) { typing_.Forget(field); }
 void StackLink::ForgetWindow(std::uint32_t window) {
   typing_.ForgetWindow(window);
 }
+
+void StackLink::Apply(const FieldKey &field, const TextChange &change,
+                      bool reverse) {
+  models_.Apply(field, change, reverse);
+}
+
+void StackLink::BreakAll() { typing_.BreakAll(); }
 
 void StackLink::UndoAsked(bool redo) {
   if (redo) {

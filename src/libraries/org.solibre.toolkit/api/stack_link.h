@@ -13,13 +13,17 @@
 #include <solibre/undo/undo_stack.h>
 
 #include "core/events.h"
+#include "core/text_models.h"
+#include "core/typing_record.h"
 #include "core/typing_steps.h"
 
 namespace solibre::toolkit::detail {
 
 /// The link of one stack, which the toolkit keeps for as long as a window or
 /// the application uses the stack.
-class StackLink final : public StackEvents, public TextHistory {
+class StackLink final : public StackEvents,
+                        public TextHistory,
+                        public TextModel {
  public:
   /// A link of `stack`, whose Typing steps ask `application`'s worker; both
   /// outlive it.
@@ -45,6 +49,7 @@ class StackLink final : public StackEvents, public TextHistory {
                 std::uint32_t serial) override;
   void Forget(const FieldKey &field) override;
   void ForgetWindow(std::uint32_t window) override;
+  void BreakAll() override;
   void UndoAsked(bool redo) override;
 
   // What the Typing steps ask of the worker (R51). Before the application is
@@ -53,9 +58,15 @@ class StackLink final : public StackEvents, public TextHistory {
                 bool redo) override;
   void TextBreak(const FieldKey &field, std::uint32_t serial) override;
 
+  /// The models of the fields and areas of this stack, which its Typing steps
+  /// of their own edits change.
+  void Apply(const FieldKey &field, const TextChange &change,
+             bool reverse) override;
+
  private:
   Application *application_;
   undo::UndoStack *stack_;
+  TextModels models_;
   TypingSteps typing_;
   std::size_t users_ = 0;
 };

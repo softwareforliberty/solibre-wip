@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <optional>
 #include <set>
+#include <type_traits>
 #include <variant>
 #include <vector>
 
@@ -21,8 +22,59 @@
 
 namespace solibre::toolkit::detail {
 
+namespace {
+
+namespace app = display::protocol::app;
+
+// The messages that leave a typing run alone (toolkit-parts R51): a field's or
+// area's own edits, step reports and caret, field and window focus, hover,
+// resize, rows wanted, the answers to the app's own text, and the Text
+// protocol's focus and shown size. A key is judged by what took it.
+template <typename Message>
+constexpr bool kLeavesRun = std::is_same_v<Message, app::Edited> ||
+                            std::is_same_v<Message, app::AreaEdited> ||
+                            std::is_same_v<Message, app::AreaCaret> ||
+                            std::is_same_v<Message, app::AreaSet> ||
+                            std::is_same_v<Message, app::AreaRefused> ||
+                            std::is_same_v<Message, app::CellsSet> ||
+                            std::is_same_v<Message, app::CellsRefused> ||
+                            std::is_same_v<Message, app::TextStep> ||
+                            std::is_same_v<Message, app::FieldFocus> ||
+                            std::is_same_v<Message, app::TextFocus> ||
+                            std::is_same_v<Message, app::TextViewport> ||
+                            std::is_same_v<Message, app::Hovered> ||
+                            std::is_same_v<Message, app::Resized> ||
+                            std::is_same_v<Message, app::Focus> ||
+                            std::is_same_v<Message, app::RowsWanted> ||
+                            std::is_same_v<Message, app::Key>;
+
+// X11 keysyms Shift_L to Hyper_R: a modifier key alone.
+constexpr std::uint32_t kFirstModifierKeysym = 0xffe1;
+constexpr std::uint32_t kLastModifierKeysym = 0xffee;
+
+}  // namespace
+
+void Dispatch::BreakRuns(std::uint32_t window) const {
+  if (auto *stack = stacks_->StackAs<StackEvents>(window)) {
+    stack->BreakAll();
+  }
+}
+
+void Dispatch::BreakRuns(const display::protocol::app::FromWorker &message) {
+  std::visit(
+      [this]<typename Message>(const Message &one) {
+        if constexpr (!kLeavesRun<Message> && requires { one.window; }) {
+          BreakRuns(one.window);
+        }
+      },
+      message);
+}
+
 bool Dispatch::Handle(const display::protocol::app::FromWorker &message) {
   held_ = true;
+  if (text_ != nullptr) {
+    BreakRuns(message);
+  }
   std::visit([this](const auto &one) { On(one); }, message);
   return held_;
 }
@@ -209,8 +261,33 @@ void Dispatch::On(const display::protocol::app::FieldFocus &focus) {
   }
 }
 
+bool Dispatch::TextTakes(const display::protocol::app::Key &key) {
+  const bool modifier =
+      key.keysym >= kFirstModifierKeysym && key.keysym <= kLastModifierKeysym;
+  // A field or area takes a press or repeat, and so the release of it.
+  if (!key.pressed) {
+    if (taken_.erase(key.keysym) != 0) {
+      return true;
+    }
+  } else if (key.focus >= 0 && !modifier &&
+             text_->Key(
+                 FieldKey{key.window, static_cast<std::uint32_t>(key.focus)},
+                 key)) {
+    taken_.insert(key.keysym);
+    return true;
+  }
+  // Any other key but a modifier alone ends the typing runs (R51).
+  if (!modifier) {
+    BreakRuns(key.window);
+  }
+  return false;
+}
+
 void Dispatch::On(const display::protocol::app::Key &key) {
   const WindowModel *window = FindWindow(key.window);
+  if (text_ != nullptr && window != nullptr && TextTakes(key)) {
+    return;
+  }
   if (window != nullptr && window->Events() != nullptr) {
     window->Events()->Key(
         toolkit::Key{key.keysym, key.text, key.pressed, key.repeat,
@@ -233,6 +310,24 @@ void Dispatch::On(const display::protocol::app::Focus &focus) {
 void Dispatch::On(const display::protocol::app::TextStep &step) {
   if (auto *stack = stacks_->StackAs<StackEvents>(step.window)) {
     stack->TextStep(FieldKey{step.window, step.node}, step.change, step.serial);
+  }
+}
+
+void Dispatch::On(const display::protocol::app::TextPointer &pointer) {
+  if (text_ != nullptr && FindWindow(pointer.window) != nullptr) {
+    text_->Pointer(FieldKey{pointer.window, pointer.node}, pointer);
+  }
+}
+
+void Dispatch::On(const display::protocol::app::TextFocus &focus) {
+  if (text_ != nullptr && FindWindow(focus.window) != nullptr) {
+    text_->Focus(FieldKey{focus.window, focus.node}, focus.focused);
+  }
+}
+
+void Dispatch::On(const display::protocol::app::TextViewport &viewport) {
+  if (text_ != nullptr && FindWindow(viewport.window) != nullptr) {
+    text_->Viewport(FieldKey{viewport.window, viewport.node}, viewport);
   }
 }
 
@@ -260,6 +355,10 @@ void Dispatch::On(const display::protocol::app::AreaCaret &caret) {
 }
 
 void Dispatch::On(const display::protocol::app::AreaSet &set) {
+  if (text_ != nullptr && set.serial != 0 &&
+      FindWindow(set.window) != nullptr) {
+    text_->AreaSet(FieldKey{set.window, set.node}, set.serial);
+  }
   if (NodeState *node = FindNode(set.window, set.node)) {
     // The copy has the text before the app hears it holds it; and a set that
     // waits behind this one is the text last given, which is not yet held.
@@ -270,6 +369,10 @@ void Dispatch::On(const display::protocol::app::AreaSet &set) {
 }
 
 void Dispatch::On(const display::protocol::app::AreaRefused &refused) {
+  if (text_ != nullptr && refused.serial != 0 &&
+      FindWindow(refused.window) != nullptr) {
+    text_->AreaRefused(FieldKey{refused.window, refused.node}, refused.serial);
+  }
   NodeState *node = FindNode(refused.window, refused.node);
   if (node == nullptr) {
     return;
