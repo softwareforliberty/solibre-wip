@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 
-#include "scene/text_rope.h"
+#include "text_rope.h"
 
 namespace solibre::display {
 

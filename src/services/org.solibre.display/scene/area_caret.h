@@ -2,12 +2,12 @@
 // the caret, the length of the selection and the line count, in the units the
 // spec gives, each from the rope's sums alone, so each costs the text's
 // logarithm. Pure.
-#ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_AREA_CARET_H_
-#define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_AREA_CARET_H_
+#ifndef SOLIBRE_DISPLAY_SCENE_AREA_CARET_H_
+#define SOLIBRE_DISPLAY_SCENE_AREA_CARET_H_
 
 #include <cstddef>
 
-#include "scene/text_rope.h"
+#include "text_rope.h"
 
 namespace solibre::display {
 
@@ -33,4 +33,4 @@ struct CaretReport {
 
 }  // namespace solibre::display
 
-#endif  // SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_AREA_CARET_H_
+#endif  // SOLIBRE_DISPLAY_SCENE_AREA_CARET_H_

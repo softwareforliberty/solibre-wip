@@ -14,7 +14,6 @@
 #include <utility>
 #include <vector>
 
-#include "area_caret.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
@@ -27,6 +26,7 @@
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "rows.h"
+#include "scene/area_caret.h"
 #include "scene/area_editor.h"
 #include "scene/area_layout.h"
 #include "scene/field_editor.h"

@@ -3,15 +3,15 @@
 // The caret report's units: the line and column from 1, the selection in code
 // points with a CR LF counting one, and the line count, for tabs, CR LF, a
 // combining mark, a final break and an empty text.
-#include "core/area_caret.h"
+#include "scene/area_caret.h"
 
 #include <cstddef>
 #include <string>
 #include <string_view>
 
-#include "../../../../../../tests/support/check.h"
-#include "../../../../../../tests/support/cxx/expect.h"
-#include "../../scene/paged_allocator.h"
+#include "../../../../../tests/support/check.h"
+#include "../../../../../tests/support/cxx/expect.h"
+#include "paged_allocator.h"
 #include "scene/text_rope.h"
 
 // The offsets are the cases' bytes.
