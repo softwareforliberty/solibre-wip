@@ -4,12 +4,20 @@
 #include <memory>
 #include <optional>
 
+#include "drawing/glyphs.h"
 #include "scene/area_layout.h"
 #include "scene/area_layout_lines.h"
 #include "scene/area_lines.h"
 #include "scene/text_rope.h"
 
 namespace solibre::toolkit::detail {
+
+void AreaView::SetFont(display::FontId font) {
+  if (font != font_) {
+    font_ = font;
+    area_.reset();
+  }
+}
 
 void AreaView::SetViewport(double width, double height,
                            std::size_t top_paragraph, double top_y) {

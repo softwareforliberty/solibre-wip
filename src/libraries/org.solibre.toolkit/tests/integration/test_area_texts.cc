@@ -1,0 +1,205 @@
+// Covers: file-tracking R40, R44, R45
+//
+// The toolkit edits a text area itself: a key or a press of the worker's
+// reaches the area's copy through the layout the worker's fonts make, the app
+// hears the edit, and the window sends the worker `change-area-text` or
+// `set-caret`. The worker's `text-viewport` sizes the layout, and its
+// `area-set` frees the texts kept for a press.
+// jscpd:ignore-start (the fixture of the field's tests, over an area)
+#include <unistd.h>
+
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "../../../../../tests/support/check.h"
+#include "../../../../../tests/support/cxx/expect.h"
+#include "../support.h"
+#include "core/active_stack.h"
+#include "core/field_texts.h"
+#include "core/node_state.h"
+#include "core/text_layouts.h"
+#include "core/typing_steps.h"
+#include "core/window_model.h"
+#include "kit/unique_fd.h"
+#include "protocol/app.h"
+#include "scene/rules.h"
+#include "worker_fonts.h"
+
+// The numbers are ids, keysyms, times and pixels of the cases.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace {
+
+namespace app = solibre::display::protocol::app;
+using solibre::kit::UniqueFd;
+using solibre::testing::Expect;
+using solibre::toolkit::detail::ActiveStack;
+using solibre::toolkit::detail::FieldKey;
+using solibre::toolkit::detail::FieldTexts;
+using solibre::toolkit::detail::NodeState;
+using solibre::toolkit::detail::PendingChanges;
+using solibre::toolkit::detail::TextLayouts;
+using solibre::toolkit::detail::WindowModel;
+using solibre::toolkit::detail::WindowSpec;
+using solibre::toolkit::testing::As;
+using solibre::toolkit::testing::FakeNodeEvents;
+using solibre::toolkit::testing::FakeStack;
+using solibre::toolkit::testing::FakeWindowEvents;
+using solibre::toolkit::testing::Is;
+using solibre::toolkit::testing::MakeNode;
+using solibre::toolkit::testing::WorkerMaker;
+
+constexpr std::uint8_t kNone = 0;
+constexpr std::uint8_t kSuper = 1;
+constexpr std::uint32_t kLowerA = 0x61;
+constexpr std::uint32_t kLowerZ = 0x7a;
+constexpr std::uint32_t kReturn = 0xff0d;
+constexpr std::uint32_t kLeft = 0xff51;
+
+// One window with a text area the worker knows, the text input over it, and
+// the worker's fonts, which have come unless `fonts` says they have not.
+// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
+struct Rig {
+  explicit Rig(bool fonts = true) {
+    Expect(model.Root().Adopt(*node).has_value());
+    (void)model.Flush();
+    pending.Reset();
+    if (fonts) {
+      layouts.OnTheme("theme", 1);
+      layouts.OnFont(UniqueFd(::dup(1)));
+    }
+    texts.Viewport(Key(), app::TextViewport{1, node->Id(), 400, 100, 0, 0, 0});
+  }
+
+  [[nodiscard]] FieldKey Key() const { return {1, node->Id()}; }
+  // A key of `keysym` and `text` pressed at `time`.
+  bool Press(std::uint32_t keysym, const std::string &text, std::uint8_t mods,
+             std::uint64_t time) {
+    return texts.Key(Key(),
+                     app::Key{1, keysym, text, true, false, mods,
+                              static_cast<std::int32_t>(node->Id()), time});
+  }
+  // A press, drag or release on the first paragraph at `x`.
+  void Pointer(app::TextPointerKind kind, std::int32_t x, std::uint32_t serial,
+               std::uint64_t time) {
+    texts.Pointer(Key(), app::TextPointer{1, node->Id(), kind, 0, x, 0, serial,
+                                          1, kNone, time});
+  }
+
+  PendingChanges pending;
+  FakeWindowEvents window_events;
+  WindowModel model{1, WindowSpec{"Title", {400, 300}, {200, 100}, true},
+                    &window_events, pending};
+  std::map<std::uint32_t, WindowModel *> windows{{1, &model}};
+  ActiveStack stacks;
+  WorkerMaker maker;
+  TextLayouts layouts{maker};
+  FakeNodeEvents events;
+  std::unique_ptr<NodeState> node{
+      MakeNode(solibre::display::scene::Kind::kTextArea, &events)};
+  FieldTexts texts{windows, stacks, layouts};
+};
+// NOLINTEND(misc-non-private-member-variables-in-classes)
+// jscpd:ignore-end
+
+void TestATypedKeyEditsTheCopyAndTheWorkerAndAppAreTold() {
+  Rig rig;
+  Expect(rig.Press(kLowerA, "a", kNone, 100));
+  Expect(rig.node->Area()->Body()->Size() == 1);
+  Expect(rig.node->Area()->Caret() == 1);
+  Expect(rig.events.area_edits.size() == 1);
+  const auto out = rig.model.Flush();
+  Expect(out.size() == 1);
+  if (out.size() != 1) {
+    return;
+  }
+  Expect(Is<app::ChangeAreaTextOut>(out.at(0)));
+  const auto &change = As<app::ChangeAreaTextOut>(out.at(0));
+  Expect(change.serial == 1 && change.after == 0 && change.text == "a");
+  Expect(change.start == 0 && change.end == 0 && change.caret == 1);
+}
+
+void TestEnterTypesANewlineAndAMoveOnlySendsTheCaret() {
+  Rig rig;
+  Expect(rig.Press(kReturn, "\r", kNone, 100));
+  Expect(rig.node->Area()->Body()->Size() == 1);
+  (void)rig.model.Flush();
+  Expect(rig.Press(kLeft, "", kNone, 200));
+  Expect(rig.events.area_edits.size() == 1);
+  const auto out = rig.model.Flush();
+  Expect(out.size() == 1 && Is<app::SetCaret>(out.at(0)));
+  Expect(rig.node->Area()->Caret() == 0);
+}
+
+void TestAPressPlacesTheCaretAndTypingGoesThere() {
+  Rig rig;
+  Expect(rig.Press(kLowerA, "a", kNone, 100));
+  Expect(rig.Press(kLowerA, "b", kNone, 200));
+  (void)rig.model.Flush();
+  rig.Pointer(app::TextPointerKind::kPress, 0, 2, 300);
+  Expect(rig.node->Area()->Caret() == 0);
+  Expect(rig.Press(kLowerA, "X", kNone, 400));
+  Expect(rig.node->Area()->Body()->Copy(0, 3).value_or("") == "Xab");
+}
+
+void TestAnAreaSetFreesTheTextsKeptForPresses() {
+  Rig rig;
+  Expect(rig.Press(kLowerA, "a", kNone, 100));
+  Expect(rig.Press(kLowerA, "b", kNone, 200));
+  Expect(rig.texts.KeptChanges(rig.Key()) == 2);
+  rig.texts.AreaSet(rig.Key(), 1);
+  Expect(rig.texts.KeptChanges(rig.Key()) == 1);
+  rig.texts.AreaSet(rig.Key(), 2);
+  Expect(rig.texts.KeptChanges(rig.Key()) == 0);
+}
+
+void TestAnEditWaitsForTheFontsAndThenGoesThrough() {
+  Rig rig(false);
+  Expect(rig.Press(kLowerA, "a", kNone, 100));
+  Expect(rig.node->Area()->Body()->Size() == 0);
+  rig.layouts.OnTheme("theme", 1);
+  rig.layouts.OnFont(UniqueFd(::dup(1)));
+  rig.texts.LayoutReady();
+  Expect(rig.node->Area()->Body()->Size() == 1);
+}
+
+// jscpd:ignore-start (the same checks as the field's, over an area)
+void TestAJoinedAreasEditsGoToItsStacksStepsAndUndoAsksTheStack() {
+  Rig rig;
+  FakeStack stack;
+  rig.stacks.SetStack(1, &stack);
+  Expect(rig.Press(kLowerA, "a", kNone, 100));
+  const std::string name = "1/" + std::to_string(rig.node->Id());
+  Expect(stack.edit_steps.edits ==
+         std::vector<std::string>{name + " >a 1 100"});
+  Expect(rig.Press(kLowerZ, "z", kSuper, 200));
+  Expect(stack.asked == std::vector<bool>{false});
+  rig.texts.Focus(rig.Key(), false);
+  Expect(!stack.edit_steps.forgotten.empty());
+}
+
+void TestAnAreaThatLeftTakesNoKey() {
+  Rig rig;
+  const FieldKey gone{1, rig.node->Id() + 40};
+  Expect(!rig.texts.Key(gone, app::Key{1, kLowerA, "a", true, false, 0, 0, 1}));
+  rig.texts.Left(rig.Key());
+  rig.texts.WindowGone(1);
+  Expect(rig.texts.KeptChanges(rig.Key()) == 0);
+}
+// jscpd:ignore-end
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+int main() {
+  TestATypedKeyEditsTheCopyAndTheWorkerAndAppAreTold();
+  TestEnterTypesANewlineAndAMoveOnlySendsTheCaret();
+  TestAPressPlacesTheCaretAndTypingGoesThere();
+  TestAnAreaSetFreesTheTextsKeptForPresses();
+  TestAnEditWaitsForTheFontsAndThenGoesThrough();
+  TestAJoinedAreasEditsGoToItsStacksStepsAndUndoAsksTheStack();
+  TestAnAreaThatLeftTakesNoKey();
+  return check_status();
+}

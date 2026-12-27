@@ -243,6 +243,11 @@ class WindowModel {
   void AreaQueued(NodeState &node);
   // The app set a field's text: its whole text waits to be sent.
   void FieldTextQueued(NodeState &node);
+  // The toolkit edited a sent text area's text: a message waits to be sent.
+  void AreaOutQueued(NodeState &node);
+  // The messages of an area's edits, in order; text over the inline limit is
+  // sealed, and one that cannot be is lost.
+  void EmitAreaOut(NodeState &node, std::vector<Outbound> &out);
   // A grid's cells that changed, and its calls, as messages; and a grid told
   // again to a worker that knows none of it.
   void EmitGrid(NodeState &node, std::vector<Outbound> &out);

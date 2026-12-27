@@ -18,6 +18,7 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../support.h"
+#include "core/area_out.h"
 #include "core/edits.h"
 #include "core/node_state.h"
 #include "core/ports.h"
@@ -36,6 +37,7 @@ namespace scene = solibre::display::scene;
 using solibre::testing::Expect;
 using solibre::toolkit::Error;
 using solibre::toolkit::Size;
+using solibre::toolkit::detail::AreaOut;
 using solibre::toolkit::detail::NodeState;
 using solibre::toolkit::detail::Outbound;
 using solibre::toolkit::detail::PendingChanges;
@@ -328,6 +330,141 @@ void TestAnAreaSetCountsAsAChange() {
   const std::size_t before = window.pending.Count();
 
   Expect(edit::SetAreaText(*area, "x", memory).has_value());
+
+  Expect(window.pending.Count() == before + 1);
+}
+
+AreaOut AreaChange(std::uint32_t serial, std::string text) {
+  AreaOut out;
+  out.change = true;
+  out.serial = serial;
+  out.after = serial - 1;
+  out.start = 2;
+  out.end = 4;
+  out.caret = 2 + text.size();
+  out.anchor = out.caret;
+  out.text = std::move(text);
+  return out;
+}
+
+// A text area the worker knows, in a window that can seal text.
+Node SentArea(Window &window, FakeTextMemory &memory) {
+  window.model.SetTextMemory(memory);
+  Node area = Add(window.model.Root(), Kind::kTextArea);
+  (void)window.Send();
+  return area;
+}
+
+// The one `change-area-text` that `out` is, which is checked.
+std::optional<app::ChangeAreaTextOut> OneAreaChange(
+    const std::vector<Outbound> &out) {
+  Expect(out.size() == 1);
+  const bool one = out.size() == 1 && Is<app::ChangeAreaTextOut>(out.at(0));
+  Expect(one);
+  return one ? std::optional(As<app::ChangeAreaTextOut>(out.at(0)))
+             : std::nullopt;
+}
+
+// Covers: file-tracking R40: an edit the toolkit made of a sent area's text
+// goes out as `change-area-text` with the serial, the text it followed, the
+// range, the inserted text and the caret and anchor after it, once.
+void TestAnAreaChangeGoesOutAsChangeAreaText() {
+  Window window;
+  FakeTextMemory memory;
+  const Node area = SentArea(window, memory);
+
+  area->QueueAreaOut(AreaChange(5, "xyz"));
+  const auto sent = OneAreaChange(window.Send());
+
+  if (!sent) {
+    return;
+  }
+  const auto &change = *sent;
+  Expect(change.node == area->Id() && change.window == 1);
+  Expect(change.serial == 5 && change.after == 4);
+  Expect(change.start == 2 && change.end == 4 && change.text == "xyz");
+  Expect(change.caret == 5 && change.anchor == 5);
+  Expect(window.Send().empty());
+}
+
+// Covers: file-tracking R40: an insertion over 8,192 bytes goes in sealed
+// memory with no inline text; one that cannot be sealed is lost, and said.
+void TestALongAreaChangeGoesInSealedMemory() {
+  Window window;
+  FakeTextMemory memory;
+  const Node area = SentArea(window, memory);
+  const std::string long_text(8193, 'q');
+
+  area->QueueAreaOut(AreaChange(5, long_text));
+  const auto out = window.Send();
+
+  const auto sent = OneAreaChange(out);
+  if (!sent) {
+    return;
+  }
+  Expect(sent->text.empty() && sent->text_memfd.bytes == 8193);
+  Expect(out.at(0).pixels != nullptr && memory.sealed.back() == long_text);
+
+  memory.fail_seal = true;
+  area->QueueAreaOut(AreaChange(6, long_text));
+  Expect(window.Send().empty());
+  Expect(window.model.TakeTextLost());
+}
+
+// Covers: file-tracking R40: changes and carets go out in the order they were
+// made; a caret that follows a caret replaces it.
+void TestAreaMessagesGoOutInOrderWithOneCaretInARow() {
+  Window window;
+  FakeTextMemory memory;
+  const Node area = SentArea(window, memory);
+
+  area->QueueAreaOut(AreaChange(5, "a"));
+  AreaOut caret;
+  caret.caret = 1;
+  caret.anchor = 1;
+  area->QueueAreaOut(caret);
+  caret.caret = 3;
+  caret.anchor = 2;
+  area->QueueAreaOut(caret);
+  area->QueueAreaOut(AreaChange(6, "b"));
+  const auto out = window.Send();
+
+  Expect(out.size() == 3);
+  if (out.size() != 3) {
+    return;
+  }
+  Expect(Is<app::ChangeAreaTextOut>(out.at(0)));
+  Expect(Is<app::SetCaret>(out.at(1)) && Is<app::ChangeAreaTextOut>(out.at(2)));
+  Expect(As<app::SetCaret>(out.at(1)).caret == 3);
+  Expect(As<app::SetCaret>(out.at(1)).anchor == 2);
+  Expect(As<app::SetCaret>(out.at(1)).node == area->Id());
+}
+
+// Covers: file-tracking R40: an area the worker does not know yet sends its
+// copy whole, which already holds the edits, and so none of them.
+void TestAnAreaNotYetSentSendsNoQueuedChange() {
+  Window window;
+  FakeTextMemory memory;
+  window.model.SetTextMemory(memory);
+  Node area = MakeNode(Kind::kTextArea);
+  (void)window.Send();
+  area->QueueAreaOut(AreaChange(5, "xyz"));
+
+  const auto out = window.SendAfterAdopting(*area);
+
+  Expect(CountOf<app::NodeAdd>(out) == 1);
+  Expect(CountOf<app::ChangeAreaTextOut>(out) == 0);
+  Expect(CountOf<app::SetCaret>(out) == 0);
+}
+
+// Covers: file-tracking R40: each queued message counts as a change.
+void TestAnAreaMessageCountsAsAChange() {
+  Window window;
+  FakeTextMemory memory;
+  const Node area = SentArea(window, memory);
+  const std::size_t before = window.pending.Count();
+
+  area->QueueAreaOut(AreaChange(5, "a"));
 
   Expect(window.pending.Count() == before + 1);
 }
@@ -2000,6 +2137,11 @@ int main() {
   TestASetWhileOneIsOutstandingWaitsForTheAnswer();
   TestAnAreaSetBeforeItJoinsIsSentWithItsAdd();
   TestAnAreaSetCountsAsAChange();
+  TestAnAreaChangeGoesOutAsChangeAreaText();
+  TestALongAreaChangeGoesInSealedMemory();
+  TestAreaMessagesGoOutInOrderWithOneCaretInARow();
+  TestAnAreaNotYetSentSendsNoQueuedChange();
+  TestAnAreaMessageCountsAsAChange();
   TestAReplayGivesAnEditedAreaItsCopyAtSerialZero();
   TestAnAreaThatLeavesAndJoinsAgainSendsItsCopyAgain();
   TestACopyThatCannotBeSealedAgainIsLostAndSaid();

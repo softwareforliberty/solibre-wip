@@ -21,6 +21,7 @@
 #include <solibre/toolkit/types.h>
 
 #include "area_copy.h"
+#include "area_out.h"
 #include "events.h"
 #include "field_model.h"
 #include "grid_copy.h"
@@ -305,6 +306,9 @@ class NodeState {
   /// `AreaCopy::Answered` says, and a set that waited is queued to go next.
   /// False when no set was outstanding.
   bool AnswerArea(std::optional<AreaRefusal> refusal);
+  /// Keeps `message`, an edit of the text area's text the toolkit made, to
+  /// send in order; a move of the caret right after another replaces it.
+  void QueueAreaOut(AreaOut message);
 
   /// Asks that the field or button take its window's keyboard focus at the
   /// end of the turn, the last request of the turn winning (files-app R37,
@@ -439,6 +443,8 @@ class NodeState {
   bool grid_queued_ = false;
   // The app set a field's text, which the worker is yet to be sent whole.
   bool field_text_out_ = false;
+  // What a text area's edits tell the worker, in order.
+  std::vector<AreaOut> area_out_;
 };
 
 }  // namespace solibre::toolkit::detail

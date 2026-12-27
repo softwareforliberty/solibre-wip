@@ -36,6 +36,10 @@ class AreaView final : public AreaGeometry {
   [[nodiscard]] double ViewHeight() const override { return height_; }
   [[nodiscard]] double ViewTop(const display::scene::TextRope &text) override;
 
+  /// The font the area is laid out in, which the theme names once its layout
+  /// is made; a layout of another font is made anew.
+  void SetFont(display::FontId font);
+
   /// The worker's `text-viewport`: the shown size and the top shown
   /// paragraph and the y within it.
   void SetViewport(double width, double height, std::size_t top_paragraph,

@@ -1,10 +1,12 @@
-// The text input of the plain fields (file-tracking R39, R40): it hears the
-// worker's keys, presses and focus of a field, finds the field's node and
-// model in the window the message names, and gives them to the text input.
-// What the input changes goes back to the node: its record follows the model,
-// the window sends the model whole, and the app hears `Edited` or `Submitted`.
-// A field's edits go to the Typing steps of its window's undo stack when it
-// joins one, else to none. Pure.
+// The text input of the plain fields and the text areas (file-tracking R39,
+// R40): it hears the worker's keys, presses and focus of a field or area,
+// finds its node and model in the window the message names, and gives them to
+// the text input. What the input changes goes back to the node: a field's
+// record follows the model, the window sends the model whole, and the app
+// hears `Edited` or `Submitted`; an area's copy has the change, the window
+// sends it as `change-area-text`, and the app hears `AreaEdited`. A field's or
+// area's edits go to the Typing steps of its window's undo stack when it joins
+// one, else to none. Pure.
 #ifndef SOLIBRE_TOOLKIT_CORE_FIELD_TEXTS_H_
 #define SOLIBRE_TOOLKIT_CORE_FIELD_TEXTS_H_
 
@@ -15,6 +17,9 @@
 #include <vector>
 
 #include "active_stack.h"
+#include "area_copy.h"
+#include "area_pending.h"
+#include "area_view.h"
 #include "dispatch.h"
 #include "node_state.h"
 #include "protocol/app.h"
@@ -42,13 +47,16 @@ class FieldTexts final : public TextEvents,
   /// The layout was made: what waited for it is done now, in order.
   void LayoutReady() { input_.Resume(); }
 
+  /// How many changes of text area `area` wait for the worker's `area-set`.
+  [[nodiscard]] std::size_t KeptChanges(const FieldKey &area) const;
+
   /// The field or text area `field` left its window.
   void Left(const FieldKey &field);
   /// Every field of `window` left with it.
   void WindowGone(std::uint32_t window);
 
-  // What the worker tells the input. An area is not a field: nothing of it
-  // is taken here.
+  // What the worker tells the input, for a field or a text area. An area's
+  // keys and presses reach its copy once the worker forwards them (R40).
   bool Key(const FieldKey &field,
            const display::protocol::app::Key &key) override;
   void Pointer(const FieldKey &field,
@@ -83,12 +91,24 @@ class FieldTexts final : public TextEvents,
                             std::uint32_t serial, std::int64_t time) override;
   void Forget(const FieldKey &field) override;
 
-  /// A key of the Text keys table in `field`: an undo or redo is the stack's,
-  /// any other is the input's.
+  /// A key of the Text keys table in `field`, a field or an area: an undo or
+  /// redo is the stack's, any other is the input's.
   void CommandKey(const FieldKey &field, const NodeState &node,
                   display::TextCommand command, bool shift, std::int64_t time);
   /// The node of `field` when it is a field in a window, else null.
   [[nodiscard]] NodeState *FieldNode(const FieldKey &field) const;
+  /// The same for a text area.
+  [[nodiscard]] NodeState *AreaNode(const FieldKey &area) const;
+  /// The node of `field` when it is a field or a text area in a window.
+  [[nodiscard]] NodeState *TextNode(const FieldKey &field) const;
+  /// What the input holds of the area, made when it first has a node and a
+  /// window; null when the area is not one in a window.
+  [[nodiscard]] NodeState *ReadyArea(const FieldKey &area);
+  /// A key in an area, a press or drag or release in it.
+  bool AreaKey(const FieldKey &area, const NodeState &node,
+               const display::protocol::app::Key &key);
+  void AreaPointer(const FieldKey &area,
+                   const display::protocol::app::TextPointer &pointer);
   /// Registers the field with the input, again when its model is another or
   /// its limit changed; the node, or null, which ends a registration.
   [[nodiscard]] NodeState *Ready(const FieldKey &field);
@@ -110,6 +130,15 @@ class FieldTexts final : public TextEvents,
     std::uint16_t max_length = 0;
   };
   std::vector<Registered> registered_;
+  /// What the input holds of each area: the kept texts and the view the
+  /// worker's viewport sizes. Boxed, for the input holds them by address.
+  struct HeldArea {
+    FieldKey area;
+    const AreaCopy *copy = nullptr;
+    std::unique_ptr<AreaPending> pending;
+    std::unique_ptr<AreaView> view;
+  };
+  std::vector<HeldArea> areas_;
   TextInput input_{*this, *this};
 };
 

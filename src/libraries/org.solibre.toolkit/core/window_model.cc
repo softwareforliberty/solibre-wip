@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <expected>
 #include <iterator>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -18,6 +19,7 @@
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/types.h>
 
+#include "area_out.h"
 #include "events.h"
 #include "field_model.h"
 #include "grid_copy.h"
@@ -732,6 +734,11 @@ void WindowModel::FieldTextQueued(NodeState &node) {
   dirty_.insert(node.id_);
 }
 
+void WindowModel::AreaOutQueued(NodeState &node) {
+  pending_->Add(1);
+  dirty_.insert(node.id_);
+}
+
 void WindowModel::AreaQueued(NodeState &node) {
   pending_->Add(1);
   dirty_.insert(node.id_);
@@ -918,6 +925,7 @@ void WindowModel::Emit(NodeState &node, std::vector<Outbound> &out) {
       node.field_text_out_ = false;
     }
     EmitAreaSet(node, out);
+    EmitAreaOut(node, out);
     EmitGrid(node, out);
     for (const MotionMessage &motion : node.motions_out_) {
       out.push_back({MotionFor(motion, id_, node), nullptr});
@@ -943,6 +951,8 @@ void WindowModel::EmitAll(NodeState &node, std::vector<Outbound> &out) {
   Describe(node, out);
   // The record sends a field's text whole.
   node.field_text_out_ = false;
+  // The copy, sealed whole, already holds the edits of an area's text.
+  node.area_out_.clear();
   EmitAreaCopy(node, out);
   EmitAreaSet(node, out);
   EmitGridCopy(node, out);
@@ -1034,6 +1044,34 @@ void WindowModel::EmitAreaSet(NodeState &node,
   if (auto set = area->TakeToSend()) {
     PushAreaText(id_, node, *set, out);
   }
+}
+
+void WindowModel::EmitAreaOut(NodeState &node, std::vector<Outbound> &out) {
+  for (AreaOut &one : node.area_out_) {
+    if (!one.change) {
+      out.push_back(
+          {app::SetCaret{id_, node.Id(), one.caret, one.anchor}, nullptr});
+      continue;
+    }
+    app::ChangeAreaTextOut change{id_,       node.Id(), one.serial, one.after,
+                                  one.start, one.end,   "",         {-1, 0},
+                                  one.caret, one.anchor};
+    std::shared_ptr<const SealedPixels> memory;
+    if (one.text.size() <= scene::kMaxAreaEditInlineBytes) {
+      change.text = std::move(one.text);
+    } else {
+      auto sealed = memory_ == nullptr ? std::unexpected(Error::kNoMemory)
+                                       : memory_->Seal(one.text);
+      if (!sealed) {
+        text_lost_ = true;
+        continue;
+      }
+      change.text_memfd = app::BorrowedMemfd{-1, sealed->mapped.bytes.size()};
+      memory = std::move(sealed->memory);
+    }
+    out.push_back({std::move(change), std::move(memory)});
+  }
+  node.area_out_.clear();
 }
 
 std::vector<Outbound> WindowModel::Flush() {

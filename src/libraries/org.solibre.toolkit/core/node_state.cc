@@ -17,6 +17,7 @@
 #include <solibre/toolkit/types.h>
 
 #include "area_copy.h"
+#include "area_out.h"
 #include "events.h"
 #include "grid_copy.h"
 #include "ports.h"
@@ -457,6 +458,19 @@ void NodeState::AreaSetQueued() {
   if (window_ != nullptr) {
     window_->AreaQueued(*this);
   }
+}
+
+void NodeState::QueueAreaOut(AreaOut message) {
+  // A window the worker has not heard of the node in is told the copy whole.
+  if (window_ == nullptr || !announced_) {
+    return;
+  }
+  if (!message.change && !area_out_.empty() && !area_out_.back().change) {
+    area_out_.back() = std::move(message);
+    return;
+  }
+  area_out_.push_back(std::move(message));
+  window_->AreaOutQueued(*this);
 }
 
 void NodeState::GridQueued() {

@@ -58,6 +58,10 @@ class AreaCopy {
   [[nodiscard]] const std::shared_ptr<const AreaTextBody> &Body() const {
     return body_;
   }
+  /// The allocator the copy's ropes take their memory from.
+  [[nodiscard]] display::scene::RopeAllocator &Allocator() const {
+    return *allocator_;
+  }
   /// The serial of the last `area-edited` applied, or 0.
   [[nodiscard]] std::uint32_t Serial() const { return serial_; }
 

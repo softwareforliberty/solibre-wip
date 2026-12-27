@@ -9,6 +9,11 @@
 #include <string_view>
 #include <vector>
 
+#include "area_copy.h"
+#include "area_out.h"
+#include "area_pending.h"
+#include "area_text_body.h"
+#include "area_view.h"
 #include "events.h"
 #include "field_model.h"
 #include "node_state.h"
@@ -18,6 +23,7 @@
 #include "scene/rules.h"
 #include "scene/text_keys.h"
 #include "scene/text_layout.h"
+#include "scene/text_rope.h"
 #include "scene/theme_fonts.h"
 #include "text_input.h"
 #include "text_models.h"
@@ -33,6 +39,13 @@ constexpr std::uint8_t kSuperBit = 1;
 constexpr std::uint8_t kShiftBit = 2;
 constexpr std::uint8_t kAltBit = 4;
 constexpr std::uint8_t kControlBit = 8;
+
+display::Modifiers ModifiersOf(std::uint8_t modifiers) {
+  return {.shift = (modifiers & kShiftBit) != 0,
+          .control = (modifiers & kControlBit) != 0,
+          .super = (modifiers & kSuperBit) != 0,
+          .alt = (modifiers & kAltBit) != 0};
+}
 
 bool IsEnter(std::uint32_t keysym) {
   return keysym == display::keysym::kReturn ||
@@ -50,6 +63,58 @@ NodeState *FieldTexts::FieldNode(const FieldKey &field) const {
   return node != nullptr && node->NodeKind() == display::scene::Kind::kField
              ? node
              : nullptr;
+}
+
+NodeState *FieldTexts::AreaNode(const FieldKey &area) const {
+  const auto window = windows_->find(area.window);
+  if (window == windows_->end()) {
+    return nullptr;
+  }
+  NodeState *node = window->second->Find(area.node);
+  return node != nullptr && node->NodeKind() == display::scene::Kind::kTextArea
+             ? node
+             : nullptr;
+}
+
+NodeState *FieldTexts::TextNode(const FieldKey &field) const {
+  NodeState *node = FieldNode(field);
+  return node != nullptr ? node : AreaNode(field);
+}
+
+NodeState *FieldTexts::ReadyArea(const FieldKey &area) {
+  NodeState *node = AreaNode(area);
+  const auto held = std::ranges::find_if(
+      areas_, [&area](const HeldArea &one) { return one.area == area; });
+  if (node == nullptr) {
+    if (held != areas_.end()) {
+      input_.RemoveArea(area);
+      areas_.erase(held);
+    }
+    return nullptr;
+  }
+  AreaCopy &copy = *node->Area();
+  HeldArea *now = held == areas_.end() ? nullptr : &*held;
+  if (now == nullptr || now->copy != &copy) {
+    if (now == nullptr) {
+      now = &areas_.emplace_back();
+      now->area = area;
+      now->view = std::make_unique<AreaView>(*layouts_, 0);
+    }
+    now->copy = &copy;
+    now->pending = std::make_unique<AreaPending>();
+    input_.AddArea(area, copy, *now->pending, *now->view);
+  }
+  if (layouts_->Ready()) {
+    now->view->SetFont(
+        display::ResolveFont(layouts_->Theme(), node->Props().font));
+  }
+  return node;
+}
+
+std::size_t FieldTexts::KeptChanges(const FieldKey &area) const {
+  const auto held = std::ranges::find_if(
+      areas_, [&area](const HeldArea &one) { return one.area == area; });
+  return held == areas_.end() ? 0 : held->pending->Count();
 }
 
 NodeState *FieldTexts::Ready(const FieldKey &field) {
@@ -88,6 +153,12 @@ void FieldTexts::Left(const FieldKey &field) {
     input_.RemoveField(field);
     registered_.erase(held);
   }
+  const auto area = std::ranges::find_if(
+      areas_, [&field](const HeldArea &one) { return one.area == field; });
+  if (area != areas_.end()) {
+    input_.RemoveArea(field);
+    areas_.erase(area);
+  }
 }
 
 void FieldTexts::WindowGone(std::uint32_t window) {
@@ -95,6 +166,11 @@ void FieldTexts::WindowGone(std::uint32_t window) {
   for (const Registered &one : registered_) {
     if (one.field.window == window) {
       gone.push_back(one.field);
+    }
+  }
+  for (const HeldArea &one : areas_) {
+    if (one.area.window == window) {
+      gone.push_back(one.area);
     }
   }
   for (const FieldKey &field : gone) {
@@ -115,11 +191,40 @@ void FieldTexts::CommandKey(const FieldKey &field, const NodeState &node,
     return;
   }
   [[maybe_unused]] const bool changed =
-      input_.KeyInField(field, command, shift, time);
+      node.NodeKind() == display::scene::Kind::kTextArea
+          ? input_.KeyInArea(field, command, shift, time)
+          : input_.KeyInField(field, command, shift, time);
+}
+
+bool FieldTexts::AreaKey(const FieldKey &area, const NodeState &node,
+                         const display::protocol::app::Key &key) {
+  const display::Modifiers held = ModifiersOf(key.modifiers);
+  const auto time = static_cast<std::int64_t>(key.time);
+  if (const auto command = display::TextCommandOf(key.keysym, held,
+                                                  display::TextTarget::kArea)) {
+    CommandKey(area, node, *command, held.shift, time);
+    return true;
+  }
+  if (held.control || held.super || held.alt) {
+    return false;
+  }
+  std::string_view typed = key.text;
+  if (IsEnter(key.keysym)) {
+    typed = "\n";
+  } else if (key.keysym == display::keysym::kTab) {
+    typed = "\t";
+  } else if (!display::IsPrintable(key.text)) {
+    return false;
+  }
+  [[maybe_unused]] const bool changed = input_.Type(area, typed, time);
+  return true;
 }
 
 bool FieldTexts::Key(const FieldKey &field,
                      const display::protocol::app::Key &key) {
+  if (const NodeState *area = ReadyArea(field)) {
+    return AreaKey(field, *area, key);
+  }
   const NodeState *node = Ready(field);
   if (node == nullptr) {
     return false;
@@ -127,10 +232,7 @@ bool FieldTexts::Key(const FieldKey &field,
   if (IsEnter(key.keysym)) {
     return input_.Enter(field);
   }
-  const display::Modifiers held{.shift = (key.modifiers & kShiftBit) != 0,
-                                .control = (key.modifiers & kControlBit) != 0,
-                                .super = (key.modifiers & kSuperBit) != 0,
-                                .alt = (key.modifiers & kAltBit) != 0};
+  const display::Modifiers held = ModifiersOf(key.modifiers);
   const auto time = static_cast<std::int64_t>(key.time);
   if (const auto command = display::TextCommandOf(
           key.keysym, held, display::TextTarget::kField)) {
@@ -148,6 +250,10 @@ bool FieldTexts::Key(const FieldKey &field,
 
 void FieldTexts::Pointer(const FieldKey &field,
                          const display::protocol::app::TextPointer &pointer) {
+  if (ReadyArea(field) != nullptr) {
+    AreaPointer(field, pointer);
+    return;
+  }
   if (Ready(field) == nullptr) {
     return;
   }
@@ -168,25 +274,67 @@ void FieldTexts::Pointer(const FieldKey &field,
   }
 }
 
+void FieldTexts::AreaPointer(
+    const FieldKey &area, const display::protocol::app::TextPointer &pointer) {
+  const AreaPoint at{.serial = pointer.serial,
+                     .paragraph = pointer.paragraph,
+                     .x = static_cast<double>(pointer.x),
+                     .y = static_cast<double>(pointer.y)};
+  const auto time = static_cast<std::int64_t>(pointer.time);
+  switch (pointer.kind) {
+    case display::protocol::app::TextPointerKind::kPress: {
+      [[maybe_unused]] const bool pressed = input_.PressInArea(
+          area, at, (pointer.modifiers & kShiftBit) != 0, time);
+      break;
+    }
+    case display::protocol::app::TextPointerKind::kDrag: {
+      [[maybe_unused]] const bool dragged = input_.DragInArea(area, at, time);
+      break;
+    }
+    case display::protocol::app::TextPointerKind::kRelease: {
+      [[maybe_unused]] const bool released = input_.ReleaseInArea(area);
+      break;
+    }
+  }
+}
+
 void FieldTexts::Focus(const FieldKey &field, bool focused) {
-  if (!focused && FieldNode(field) != nullptr) {
+  if (focused) {
+    return;
+  }
+  if (FieldNode(field) != nullptr) {
     input_.FieldFocusLost(field);
+  } else if (AreaNode(field) != nullptr) {
+    // The typing run of the area ends with its focus (R40).
+    Forget(field);
   }
 }
 
 void FieldTexts::Viewport(
-    const FieldKey & /*field*/,
-    const display::protocol::app::TextViewport & /*viewport*/) {
+    const FieldKey &field,
+    const display::protocol::app::TextViewport &viewport) {
   // A field's text is one line: its view needs no size from the worker.
+  if (ReadyArea(field) == nullptr) {
+    return;
+  }
+  const auto held = std::ranges::find_if(
+      areas_, [&field](const HeldArea &one) { return one.area == field; });
+  held->view->SetViewport(viewport.width, viewport.height,
+                          viewport.top_paragraph, viewport.top_y);
 }
 
-void FieldTexts::AreaSet(const FieldKey & /*area*/, std::uint32_t /*serial*/) {
-  // Text areas are not edited here yet.
+void FieldTexts::AreaSet(const FieldKey &area, std::uint32_t serial) {
+  const auto held = std::ranges::find_if(
+      areas_, [&area](const HeldArea &one) { return one.area == area; });
+  if (held != areas_.end()) {
+    held->pending->Set(serial);
+  }
 }
 
 void FieldTexts::AreaRefused(const FieldKey & /*area*/,
                              std::uint32_t /*serial*/) {
-  // Text areas are not edited here yet.
+  // TODO: file-tracking entry 22 - put the area back on the text the worker
+  // last applied, drop the steps of the refused changes and tell the app.
 }
 
 void FieldTexts::Apply(const FieldKey &field, const TextChange &change,
@@ -197,11 +345,45 @@ void FieldTexts::Apply(const FieldKey &field, const TextChange &change,
   }
 }
 
-void FieldTexts::ChangeArea(const FieldKey & /*area*/,
-                            const AreaChangeOut & /*change*/) {}
+void FieldTexts::ChangeArea(const FieldKey &area, const AreaChangeOut &change) {
+  NodeState *node = AreaNode(area);
+  if (node == nullptr) {
+    return;
+  }
+  node->QueueAreaOut(AreaOut{.change = true,
+                             .serial = change.serial,
+                             .after = change.after,
+                             .start = change.start,
+                             .end = change.end,
+                             .text = std::string(change.text),
+                             .caret = change.caret,
+                             .anchor = change.anchor});
+  if (node->Events() == nullptr) {
+    return;
+  }
+  // The copy has the change; the app hears what it put in the text.
+  const auto inserted = display::scene::TextRope::FromBytes(
+      change.text, node->Area()->Allocator());
+  if (inserted) {
+    node->Events()->AreaEdited(
+        AppliedEdit{change.start, change.end,
+                    std::make_shared<const AreaTextBody>(*inserted)});
+  }
+}
 
-void FieldTexts::SetCaret(const FieldKey & /*area*/, std::size_t /*caret*/,
-                          std::size_t /*anchor*/) {}
+void FieldTexts::SetCaret(const FieldKey &area, std::size_t caret,
+                          std::size_t anchor) {
+  if (NodeState *node = AreaNode(area)) {
+    node->QueueAreaOut(AreaOut{.change = false,
+                               .serial = 0,
+                               .after = 0,
+                               .start = 0,
+                               .end = 0,
+                               .text = {},
+                               .caret = caret,
+                               .anchor = anchor});
+  }
+}
 
 void FieldTexts::SetField(const FieldKey &field, std::string_view /*text*/,
                           std::size_t /*caret*/, std::size_t /*anchor*/) {
@@ -248,7 +430,7 @@ std::shared_ptr<const display::TextLayout> FieldTexts::Lay(
 }
 
 EditSteps &FieldTexts::StepsOf(const FieldKey &field) {
-  const NodeState *node = FieldNode(field);
+  const NodeState *node = TextNode(field);
   if (node != nullptr && node->Props().joins_undo) {
     if (auto *stack = stacks_->StackAs<StackEvents>(field.window)) {
       return stack->Steps();
