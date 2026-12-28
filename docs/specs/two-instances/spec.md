@@ -639,6 +639,15 @@ migrated.
   named with the prefix `softwareforliberty-solibre-os`, never `myfoss-os`,
   wherever a name is formed or matched (Scope). Nothing is migrated from
   the old names.
+- **R43:** Before a child worktree's audit or gate run makes anything,
+  each of its tracked files takes the time of the same path in its parent
+  checkout when the parent's index holds the same blob and the parent's
+  file has not changed since it was staged (`take_parent_times`,
+  `scripts/lib/checkout-times.sh`). Make then keys again only what is
+  newer than its key in the parent's build tree, which the child sees
+  under its own files (R14). Acceptance: in a child made with `git worktree
+  add`, every tracked file but those the parent changed or staged takes
+  the parent's time.
 
 ## Interfaces
 
@@ -828,3 +837,4 @@ None.
 | 2026-12-13 | R36 | Gains `Now: smoke-speed R4.` (one long-lived compare step, the image comparer) | smoke-speed smoke-speed R15. |
 | 2026-12-14 | Names and citations | Renamed by source-layout. | source-layout R36. |
 | 2026-12-20 | R13, R14, R26 | `.vibes/<task>/base` is a child worktree, with the view `base/`, not a checkout of its own. | W53: a builder's base tree for a smoke comparison got a new container and volume and a cold image, kernel and rootfs build (690 MB, about 12 min). |
+| 2026-12-28 | R43 | A child worktree's files take the parent checkout's times where they hold the same content. | Every file of a fresh child was new, so make keyed every unit again: an audit's test pass spent 6.8 minutes finding all 399 programs had passed before (process audit). |

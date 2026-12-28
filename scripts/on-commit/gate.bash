@@ -76,6 +76,8 @@ source "${BASH_SOURCE[0]%/*}/../lib/show-what-is-running.sh"
 source "${BASH_SOURCE[0]%/*}/../lib/instance/instance.bash"
 # shellcheck source=scripts/lib/passed-full-run-record.sh
 source "${BASH_SOURCE[0]%/*}/../lib/passed-full-run-record.sh"
+# shellcheck source=scripts/lib/checkout-times.sh
+source "${BASH_SOURCE[0]%/*}/../lib/checkout-times.sh"
 # shellcheck source=scripts/lib/kind-map.bash
 source "${BASH_SOURCE[0]%/*}/../lib/kind-map.bash"
 # shellcheck source=scripts/lib/heavy-turn.sh

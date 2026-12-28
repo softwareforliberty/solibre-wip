@@ -217,6 +217,7 @@ open_run() {
   # The copy's times are taken before the instance streams its files in
   # (flow 5).
   take_checkout_times
+  take_parent_times || echo 'could not take the parent checkout'"'"'s times' >&2
   # The checkout's instance runs the image of the tree's inputs, and its
   # close, registered with the cleanup library, ends the run's steps on every
   # way out.
@@ -427,20 +428,6 @@ keep_stopped_gate_view() {
     && : >"${checkout}/build/gate-copy-view" \
     || echo 'could not keep the gate copy'"'"'s view' >&2
   return 0
-}
-
-# Gives each file named the access and change times of the file of the same
-# path in a folder, as touch -r does, but in one process: one touch a file
-# cost seconds over every tracked file. Arguments: the folder, then the paths.
-copy_times() {
-  local from="$1"
-  shift
-  (($# > 0)) || return 0
-  printf '%s\0' "$@" | FROM="${from}" perl -MTime::HiRes=stat,utime -0 -ne '
-    chomp;
-    my @from = stat("$ENV{FROM}/$_") or die "copy_times: $ENV{FROM}/$_: $!\n";
-    utime($from[8], $from[9], $_) or die "copy_times: $_: $!\n";
-  '
 }
 
 # Marks, in a gate copy, once every step has ended, that what the run built

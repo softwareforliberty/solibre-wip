@@ -44,6 +44,8 @@ source "${BASH_SOURCE[0]%/*}/../lib/step-timing-and-reports.sh"
 source "${BASH_SOURCE[0]%/*}/../lib/instance/instance.bash"
 # shellcheck source=scripts/lib/passed-full-run-record.sh
 source "${BASH_SOURCE[0]%/*}/../lib/passed-full-run-record.sh"
+# shellcheck source=scripts/lib/checkout-times.sh
+source "${BASH_SOURCE[0]%/*}/../lib/checkout-times.sh"
 # shellcheck source=scripts/lib/run-at-parent-priority.sh
 source "${BASH_SOURCE[0]%/*}/../lib/run-at-parent-priority.sh"
 # shellcheck source=scripts/lib/heavy-turn.sh
@@ -1139,6 +1141,9 @@ audit_run() {
   SMOKE_PASSED="${CHECK_SECONDS}/solibre-smoke-passed"
   CHECK_SECONDS+="/solibre-${checks}-seconds"
   rm -f -- "${CHECK_SECONDS}.new"
+  # Before any step makes anything: the gate step may be skipped, and the
+  # build and coverage steps read the same times.
+  take_parent_times || echo 'could not take the parent checkout'"'"'s times' >&2
   start_run run --audit
   "${checks}"
   keep_check_seconds
