@@ -115,8 +115,8 @@ is_quick() {
   return 1
 }
 
-# Set to 1 by note_quick_passed when vibes has just run `--only quick` on the
-# tree this commit's run checks, and it passed.
+# Set to 1 by note_quick_passed when `--only quick` has just passed on the
+# tree this commit's run checks.
 QUICK_PASSED=''
 
 # Notes whether vibes' quick run passed this very tree: when every heavy slot
@@ -125,19 +125,74 @@ QUICK_PASSED=''
 # (vibes 0.18.0). A commit's run then skips those checks rather than run
 # them again, about 50 s. Only a commit's run with no --only skips them:
 # --all and --static check more than the change.
+# So does one the agent ran itself, as CLAUDE.md has it do before every
+# commit: an `--only quick` that passes records the HEAD it ran on and the
+# tree of every file it saw (record_quick_pass), and a commit's run on the
+# same HEAD whose staged tree is that tree skips them as well.
 # Globals:
-#   VIBES_GATE_QUICK_PASSED (optional), GATE_MODE, ONLY_CHECK,
-#   QUICK_PASSED (set)
+#   VIBES_GATE_QUICK_PASSED, VIBES_GATE_CHECKOUT (optional), GATE_MODE,
+#   ONLY_CHECK, QUICK_PASSED (set)
 note_quick_passed() {
   QUICK_PASSED=''
-  [[ -n "${VIBES_GATE_QUICK_PASSED:-}" && "${GATE_MODE}" == commit &&
-    -z "${ONLY_CHECK}" ]] || return 0
-  [[ "$(git write-tree 2>/dev/null)" == "${VIBES_GATE_QUICK_PASSED}" ]] \
-    || return 0
+  [[ "${GATE_MODE}" == commit && -z "${ONLY_CHECK}" ]] || return 0
+  local tree who
+  tree="$(git write-tree 2>/dev/null)" || return 0
+  if [[ -n "${VIBES_GATE_QUICK_PASSED:-}" &&
+    "${tree}" == "${VIBES_GATE_QUICK_PASSED}" ]]; then
+    who="vibes' quick run"
+  elif [[ "$(cat -- "${VIBES_GATE_CHECKOUT:-.}/${QUICK_PASS_FILE}" \
+    2>/dev/null)" == "$(git rev-parse HEAD 2>/dev/null) ${tree}" ]]; then
+    who='--only quick'
+  else
+    return 0
+  fi
   QUICK_PASSED=1
-  printf '%s\n' "vibes' quick run passed this tree: its checks and the" \
+  printf '%s\n' "${who} passed this tree: its checks and the" \
     'boundary rules are skipped.'
 }
+
+# The file, in the checkout's build tree, of the last `--only quick` that
+# passed: the HEAD it ran on, and the tree of every file it saw.
+readonly QUICK_PASS_FILE='build/quick-passed'
+
+# Prints the tree of every file in the checkout, tracked or not, but the
+# ignored ones, as git would write it were they all staged; the index is
+# left as it is.
+seen_tree() {
+  local index status=0
+  index="$(mktemp)" || return
+  cp -- "$(git rev-parse --git-path index)" "${index}" 2>/dev/null || true
+  GIT_INDEX_FILE="${index}" git add -A >/dev/null 2>&1 \
+    && GIT_INDEX_FILE="${index}" git write-tree || status=$?
+  rm -f -- "${index}"
+  return "${status}"
+}
+
+# Notes, for record_quick_pass, the HEAD and the tree an `--only quick` run
+# outside a gate copy starts on.
+# Globals:
+#   ONLY_CHECK, VIBES_GATE_CHECKOUT (optional), QUICK_START (set)
+note_quick_start() {
+  QUICK_START=''
+  [[ "${ONLY_CHECK}" == quick && -z "${VIBES_GATE_CHECKOUT:-}" ]] || return 0
+  QUICK_START="$(git rev-parse HEAD) $(seen_tree)" || QUICK_START=''
+}
+
+# Records an `--only quick` run that passed, when the checkout's files and
+# HEAD were the same at its end as at its start (note_quick_start).
+# Globals:
+#   QUICK_START
+# Arguments:
+#   How many of the run's checks failed.
+record_quick_pass() {
+  [[ -n "${QUICK_START}" && "$1" == 0 ]] || return 0
+  [[ "$(git rev-parse HEAD) $(seen_tree)" == "${QUICK_START}" ]] || return 0
+  mkdir -p -- "${QUICK_PASS_FILE%/*}" \
+    && printf '%s\n' "${QUICK_START}" >"${QUICK_PASS_FILE}" || true
+}
+
+# Set by note_quick_start for an `--only quick` run: its HEAD and tree.
+QUICK_START=''
 
 # Succeeds when this run runs the check named: every check does, or with
 # --only the one named, or those of `--only quick`, which are then recorded

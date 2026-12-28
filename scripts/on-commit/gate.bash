@@ -1067,6 +1067,7 @@ main() {
   cd -- "$(git rev-parse --show-toplevel)"
   remember_changes || script_fail 'git cannot list the change' 1
   note_quick_passed
+  note_quick_start
   note_failures
   late_lint_stop_for_gate
   if docs_only; then
@@ -1104,6 +1105,7 @@ main() {
   only_check_ran || script_fail "--only ran ${ONLY_CHECK}, which failed" "$?"
   step::print_slowest
   leave_full_run_pass "${start_tree}"
+  record_quick_pass "${#failed[@]}"
 
   if ((${#failed[@]} > 0)); then
     keep_refusal
