@@ -3,27 +3,38 @@
 ## Editing files
 
 Change the checkout's files with the Edit and Write tools, never with a
-script, `sed -i`, `perl -pi` or a heredoc in Bash. The file check that formats and lints each
-file runs only on Edit and Write: a change made from Bash skips it, and its
-finding waits for the commit gate, which costs a refused gate and a second
-run, 3 to 12 minutes. Of 1,232 such changes in one vibe, one Makefile lint
-finding alone cost a refused gate (2026-12-22).
+script, `sed -i`, `perl -pi` or a heredoc in Bash. The file check that
+formats and lints each file runs only on Edit and Write: a change made from
+Bash skips it, and its finding waits for the commit gate, which costs a
+refused gate and a second run. Of 1,232 such changes in one vibe, one
+Makefile lint finding alone cost a refused gate (2026-12-22). For a C++
+file the check formats it and starts clang-tidy in the background; its
+findings come at your next write's check or at the quick checks.
 
 ## Before each commit
 
-The commit gate refuses a commit for any finding, and each refusal costs a
-full run, 3 to 12 minutes, longer while an audit holds the heavy slot.
-Most findings are in checks a static run finds in under two minutes.
+The commit gate refuses a commit for any finding. It runs its fastest
+checks first and stops at the first refusal: a format or rule finding
+refuses in about a minute and a half, one in clang-tidy or the tests 18 to
+27 minutes in, and a passing run takes up to 38 minutes (files-app,
+2026-12-28), longer while an audit holds the heavy slot.
 
 1. **Run the quick checks:** run `scripts/on-commit/gate.bash --only quick`
    from the checkout's root, after your last edit and before every commit,
-   a retry after a refused gate included. In seconds it runs format,
-   duplication, complexity, the rules and whether every breach in
-   `scripts/breaches/` still applies, over everything that differs from
-   `HEAD`, staged or not. vibes lets its builder run it, unlike `--static`.
-   The file check has already run clang-tidy on each C++ file you wrote.
+   a retry after a refused gate included. In under a minute it runs
+   format, the Python, Makefile, YAML and TOML linters, duplication,
+   complexity, static analysis, the rules and whether every breach in `scripts/breaches/`
+   still applies, over everything that differs from `HEAD`, staged or not,
+   and reports the clang-tidy findings of the C++ files you wrote whose
+   lints have finished. It names the lints still running and doesn't wait
+   for them: the commit's gate lints those sources. vibes lets its builder
+   run it, unlike `--static`.
 2. **Fix what it reports** and run it again. Done when it passes; then
    commit.
+
+Stage what you will commit before the last run, and leave nothing else
+changed or untracked: when the commit's staged tree is the tree a passing
+quick run saw, on the same `HEAD`, its gate skips those checks.
 
 Run it only while no gate of this checkout runs: they share its build
 folders. `--static` runs every check but the unit tests, clang-tidy over
