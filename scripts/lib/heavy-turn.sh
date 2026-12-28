@@ -42,8 +42,34 @@ HEAVY_TURN_LOOK_SECONDS="${HEAVY_TURN_LOOK_SECONDS:-5}"
 HEAVY_TURN_LEAST_SECONDS="${HEAVY_TURN_LEAST_SECONDS:-60}"
 # When the run last looked for a waiting gate.
 HEAVY_TURN_LOOKED=""
-# When the run last had its slot back (seconds since the shell began).
-HEAVY_TURN_LAST="${SECONDS}"
+
+# Prints when the run holding this slot last had it back, in seconds since
+# the epoch, from the slots' folder given: every process of the run shares
+# it, the audit and the gate it runs as a child alike (R9). Kept per process,
+# the gate's turns never counted for the audit, which gave one at once after
+# its gate step, however recently the gate had (2026-12-28). A run with no
+# time yet starts it now. Times of runs that have ended are removed.
+# Arguments:
+#   The slots' folder.
+heavy_turn::last() {
+  local file="$1/turn.${VIBES_HEAVY_SLOT}" other last
+  if ! read -r last 2>/dev/null <"${file}" || [[ ! "${last}" =~ ^[0-9]+$ ]]; then
+    for other in "$1"/turn.*; do
+      [[ -e "${other}" ]] || continue
+      ps -p "${other##*.}" >/dev/null 2>&1 || rm -f -- "${other}"
+    done
+    last="$(date +%s)"
+    printf '%s\n' "${last}" >"${file}"
+  fi
+  printf '%s\n' "${last}"
+}
+
+# Notes, for every process of the run, that it has its slot back now.
+heavy_turn::mark() {
+  local dir
+  dir="$(heavy_turn::dir)" || return 0
+  date +%s >"${dir}/turn.${VIBES_HEAVY_SLOT}"
+}
 
 # Prints the slots' folder, when this run holds a slot in it; fails when it
 # holds none, as when it was started without bin/heavy-slot.
@@ -178,23 +204,35 @@ heavy_turn::gate_waits() {
 
 # Returns 0 when this run has held its slot for HEAVY_TURN_SECONDS or more,
 # or HEAVY_TURN_LEAST_SECONDS and a commit gate waits for one, looked for at
-# most once every HEAVY_TURN_LOOK_SECONDS.
+# most once every HEAVY_TURN_LOOK_SECONDS. A run that holds no slot is never
+# due.
 heavy_turn::due() {
-  ((SECONDS - HEAVY_TURN_LAST >= HEAVY_TURN_SECONDS)) && return 0
-  ((SECONDS - HEAVY_TURN_LAST >= HEAVY_TURN_LEAST_SECONDS)) || return 1
+  local dir held
+  dir="$(heavy_turn::dir)" || return 1
+  held=$(($(date +%s) - $(heavy_turn::last "${dir}")))
+  ((held >= HEAVY_TURN_SECONDS)) && return 0
+  ((held >= HEAVY_TURN_LEAST_SECONDS)) || return 1
   [[ -z "${HEAVY_TURN_LOOKED}" ]] \
     || ((SECONDS - HEAVY_TURN_LOOKED >= HEAVY_TURN_LOOK_SECONDS)) || return 1
   HEAVY_TURN_LOOKED="${SECONDS}"
   heavy_turn::gate_waits
 }
 
-# Gives a turn when one is due.
+# Gives a turn when one is due, unless the run's work left is expected to
+# take less than HEAVY_TURN_SECONDS (R10): a turn costs the run every gate
+# that waits, five to 48 minutes each, and audits gave them before as
+# little as a minute of checks left (2026-12-28). A waiting gate then has
+# the slot when the run ends, sooner than a turn's.
 # Arguments:
-#   What gives the turn, for the lines it prints.
+#   What gives the turn, for the lines it prints; then, optionally, the
+#   seconds the run's work left is expected to take.
 heavy_turn::maybe() {
+  if [[ "${2:-}" =~ ^[0-9]+$ ]] && (($2 < HEAVY_TURN_SECONDS)); then
+    return 0
+  fi
   heavy_turn::due || return 0
   heavy_turn::give "$1"
-  HEAVY_TURN_LAST="${SECONDS}"
+  heavy_turn::mark
 }
 
 # Runs the lanes' pids given until they all end, giving a turn whenever one
@@ -222,7 +260,7 @@ heavy_turn::between_lanes() {
         done
       done
       heavy_turn::give "${what}"
-      HEAVY_TURN_LAST="${SECONDS}"
+      heavy_turn::mark
       rm -rf -- "${dir}/pause"
     fi
     sleep 1

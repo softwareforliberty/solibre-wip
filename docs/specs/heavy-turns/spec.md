@@ -42,6 +42,13 @@ waiting gate runs then and the audit goes on after it.
   queue of waiters (vibes 2effabf on) and takes a free slot only when fewer
   waiters stand ahead of it than slots are free. With a vibes that keeps no
   queue, it takes one as soon as one is free.
+- **R9:** Every process of a run that holds a slot shares when the run last
+  had it back, kept in the slots' folder for the slot's holder, so a turn
+  the audit's gate check gives counts for the audit too, and the other way.
+- **R10:** The audit gives no turn before a check when that check and those
+  after it took less than `HEAVY_TURN_SECONDS` in its last run that ran
+  them all; with no such run, R2 holds. A waiting gate then has the slot
+  when the audit ends.
 
 Acceptance: with one slot, a gate that waits behind an audit gets the slot
 at the audit's next turn and the audit goes on after the gate ends; two
@@ -63,6 +70,7 @@ the 60 s (2026-12-21, by the same kind of probe: 5 s and 56 s).
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-28 | R9, R10 | The last turn's time is shared by the run's processes; no turn before a short tail | Waits for the slot back were 25% of nine audits' time (11,013 s): the gate check's turns never reset the audit's timer, so a turn came due at once after it, before as little as a minute of checks (the user approved, 2026-12-28) |
 | 2026-12-27 | R6 | Every `--all` run gives the turns, check-all's too, not only the audit's | A files-app commit waited 4,695 s behind ui-toolkit's check-all, which gave none |
 | 2026-12-26 | R8 | A turn's retake joins the back of vibes' new queue of waiters | vibes 2effabf serves waiters in arrival order; a retake that ignored the queue would jump the gates it let in |
 | 2026-12-26 | R6, R7, Out of scope | The audit's gate run gives turns between its checks, and between the tests and the C++ coverage pass | Commits waited 33 and 41 min behind toolkit-polish's own audits' gate check (W104 notes) |

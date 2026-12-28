@@ -78,6 +78,10 @@ readonly DEFAULT_CPU_WEIGHT=100
 # status; `main` makes the file.
 RESULTS=""
 
+# The file of each check's seconds in the last run that ran them all
+# (checks_left); audit_run names it.
+CHECK_SECONDS=""
+
 failed=()
 
 # Runs one check between its start and end lines, printing its output only
@@ -85,11 +89,29 @@ failed=()
 # after its end line, its result lines (the lines it appended to RESULTS),
 # indented. It keeps its seconds in step_seconds.
 check() {
-  # Other checkouts' gates take a turn between checks (heavy-turns R2).
-  heavy_turn::maybe audit
+  # Other checkouts' gates take a turn between checks (heavy-turns R2),
+  # unless the checks left took less than a turn's time last run (R10).
+  heavy_turn::maybe audit "$(checks_left "$1")"
   : >"${RESULTS}"
   step::run "$@" || failed+=("$1")
+  printf '%s\t%s\n' "${step_seconds[$1]:-0}" "$1" >>"${CHECK_SECONDS}.new"
   sed -e 's/^/  /' "${RESULTS}"
+}
+
+# Prints the seconds the check named and those after it took in the last run
+# that ran them all, from CHECK_SECONDS; nothing when it has no such run.
+# Arguments:
+#   The check's name.
+checks_left() {
+  awk -F '\t' -v name="$1" '$2 == name { on = 1 } on { sum += $1 }
+    END { if (on) print sum }' "${CHECK_SECONDS}" 2>/dev/null || true
+}
+
+# Keeps this run's seconds of each check for the next run's checks_left,
+# when every check ran: a run cut short would leave out its last checks.
+keep_check_seconds() {
+  [[ -s "${CHECK_SECONDS}.new" ]] || return 0
+  mv -- "${CHECK_SECONDS}.new" "${CHECK_SECONDS}" 2>/dev/null || true
 }
 
 # Runs scripts/image-build/build-dev-image.sh, the one thing that builds an
@@ -1074,8 +1096,14 @@ audit_run() {
   shift
   body_folder "$@"
   cd -- "$(git rev-parse --show-toplevel)"
+  # Each check's seconds in the last run of these checks, in the repository's
+  # common folder, as an audit's worktree goes when it ends.
+  CHECK_SECONDS="$(git rev-parse --path-format=absolute --git-common-dir)"
+  CHECK_SECONDS+="/solibre-${checks}-seconds"
+  rm -f -- "${CHECK_SECONDS}.new"
   start_run run --audit
   "${checks}"
+  keep_check_seconds
   step::print_slowest
 
   if ((${#failed[@]} > 0)); then
