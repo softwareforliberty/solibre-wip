@@ -3366,27 +3366,9 @@ void TestAMenuWindowHasItsItemsAndNoOtherWindowHasAny() {
   Expect(!rig.worker.OnApp(bare).has_value());
 }
 
-// A window with a button and a joined field, 7, both focused and shown, and
-// the log empty.
-void JoinedFieldRig(Rig &rig) {
-  AddButtonAndField(rig);
-  FocusAndForget(rig);
-}
-
-// Covers: toolkit-parts R51: an `undo-text` or `text-break` for a window
-// that isn't shown or a node that is no field or area is a protocol error.
-void TestAnUndoTextOrTextBreakOfNoFieldIsAProtocolError() {
-  Rig rig;
-  JoinedFieldRig(rig);
-  Expect(!rig.worker.OnApp(app::UndoText{1, 6, 1, false}).has_value());
-  Expect(!rig.worker.OnApp(app::TextBreak{1, 6, 1}).has_value());
-  Expect(!rig.worker.OnApp(app::UndoText{9, 7, 1, false}).has_value());
-}
-
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
-  TestAnUndoTextOrTextBreakOfNoFieldIsAProtocolError();
   TestAPopUpIsPlacedBelowItsAnchorAndOwnedByItsWindow();
   TestAPopUpAtAPointIsAtThePoint();
   TestAPopUpsWindowMessageIsOneTheEncoderTakes();

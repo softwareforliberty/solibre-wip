@@ -79,8 +79,7 @@ struct EditFieldPlace {
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
 /// What the app's grid editor has told the worker to draw: the selected cell,
-/// the pending text and the commit texts, the alternative to a `GridEditor`
-/// as the source a `GridView` reads.
+/// the pending text and the commit texts, the source a `GridView` reads.
 class GridDrawn {
  public:
   void Select(scene::CellPos cell) { selected_ = cell; }
@@ -143,13 +142,7 @@ class GridView {
   /// What the grid draws at `now`. `measure` gives a text's width in
   /// `font.body` at `scale`; a number's fitted text is kept per its digits
   /// until the scale changes or `ForgetFits` says the font did.
-  [[nodiscard]] GridShown Shown(const GridCells &cells,
-                                const GridEditor &editor,
-                                const TextMeasure &measure, double scale,
-                                std::int64_t now);
-
-  /// The same, from what the app drew.
-  [[nodiscard]] GridShown Shown(const GridCells &cells, const GridDrawn &drawn,
+  [[nodiscard]] GridShown Shown(const GridCells &cells, const GridDrawn &source,
                                 const TextMeasure &measure, double scale,
                                 std::int64_t now);
 
@@ -186,16 +179,9 @@ class GridView {
                                   std::int64_t now) const;
   /// The text a cell draws: its own, a number fitted, then what a pending or
   /// committed edit changes of it.
-  /// `Source` is a `GridEditor` or a `GridDrawn`; both defined in the .cc.
-  template <typename Source>
   [[nodiscard]] std::string TextOf(scene::CellPos cell, const GridCells &cells,
-                                   const Source &source,
+                                   const GridDrawn &source,
                                    const TextMeasure &measure, bool &at_end);
-  template <typename Source>
-  [[nodiscard]] GridShown ShownFrom(const GridCells &cells,
-                                    const Source &source,
-                                    const TextMeasure &measure, double scale,
-                                    std::int64_t now);
   [[nodiscard]] const std::string &FitOf(std::string_view digits,
                                          const TextMeasure &measure);
 

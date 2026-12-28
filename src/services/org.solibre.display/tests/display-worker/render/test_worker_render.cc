@@ -25,6 +25,7 @@
 #include "../../text/font_files.h"
 #include "../core/placed.h"
 #include "../core/rule_unicode.h"
+#include "core/field_drawing.h"
 #include "core/frame.h"
 #include "core/grid_cells.h"
 #include "core/grid_view.h"
@@ -40,9 +41,6 @@
 #include "drawing/theme.h"
 #include "protocol/app.h"
 #include "render/cpu_renderer.h"
-#include "scene/field_editor.h"
-#include "scene/grid_editor.h"
-#include "scene/text_keys.h"
 #include "scene/text_layout.h"
 #include "scene/text_rope.h"
 #include "scene/theme_fonts.h"
@@ -397,11 +395,9 @@ void AddField(SceneTrees &trees, std::uint32_t node, int x, int y,
 // disabled, focused) and five fields (empty, focused with its caret, with a
 // selection, scrolled sideways, disabled).
 void ControlsCase(Variant variant, const std::string &name) {
-  using solibre::display::FieldEditor;
+  using solibre::display::FieldDrawing;
   using solibre::display::FieldShown;
-  using solibre::display::FieldView;
   using solibre::display::NodeId;
-  using solibre::display::TextCommand;
   using solibre::display::TextLayout;
   SceneTrees trees(1);
   Expect(trees.Apply(app::CreateWindow{1, "controls", 480, 320, 64, 64, false})
@@ -430,15 +426,14 @@ void ControlsCase(Variant variant, const std::string &name) {
     }
     const std::string &text =
         std::get<solibre::display::FieldProps>(tree.Find(node)->props).text;
-    FieldEditor editor(text.size());
-    const FieldView view{text, &layout, drawing.Scale()};
+    FieldDrawing field(text.size());
     FieldShown shown;
     if (node == 13) {
-      (void)editor.Key(TextCommand::kSelectAll, false, view, 0);
+      field.Select(text.size(), 0);
     }
-    shown.scroll = editor.Scroll(view, inner);
-    shown.caret = editor.Caret();
-    shown.selection = editor.Selection();
+    shown.scroll = field.Scroll(layout, inner);
+    shown.caret = field.Caret();
+    shown.selection = field.Selection();
     return shown;
   };
   const Image image = drawing.Whole(tree, {&states, &fields});
@@ -990,9 +985,8 @@ void TestEveryDamageFrameOfTheClientMatchesAFullRedrawAtScaleOneAndAHalf() {
 Image GridCase(double scale, Variant variant = Variant::kLight,
                bool focused = false, bool focus_ring = true) {
   using solibre::display::GridCells;
-  using solibre::display::GridEditor;
+  using solibre::display::GridDrawn;
   using solibre::display::GridGroup;
-  using solibre::display::GridKey;
   using solibre::display::GridPlace;
   using solibre::display::GridView;
   SceneTrees trees(1);
@@ -1034,13 +1028,11 @@ Image GridCase(double scale, Variant variant = Variant::kLight,
   put(3, 0, "A very long text that is cut at its cell", app::CellKind::kStart);
   put(3, 2, "#DIV/0!", app::CellKind::kEnd);
   Expect(cells.Apply(group));
-  GridEditor editor(100, 12);
+  GridDrawn drawn;
   GridView view(100, 12);
   view.SetBox(384, 192, 0);
-  (void)editor.Key(GridKey::kDown, "", 100);
-  (void)editor.Key(GridKey::kDown, "", 100);
-  (void)editor.Key(GridKey::kRight, "", 100);
-  (void)editor.Key(GridKey::kText, "=A1+", 100);
+  drawn.Select({2, 1});
+  drawn.SetPending("=A1+", true, false);
   const solibre::display::TextMeasure measure = [&](std::string_view text) {
     return drawing.Width(text);
   };
@@ -1050,7 +1042,7 @@ Image GridCase(double scale, Variant variant = Variant::kLight,
       return std::nullopt;
     }
     GridPlace place;
-    place.shown = view.Shown(cells, editor, measure, drawing.Scale(), 0);
+    place.shown = view.Shown(cells, drawn, measure, drawing.Scale(), 0);
     place.edit_field = 3;
     place.bar = 2;
     return place;

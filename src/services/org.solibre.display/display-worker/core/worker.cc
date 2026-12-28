@@ -10,7 +10,6 @@
 #include <optional>
 #include <string>
 #include <tuple>
-#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -30,7 +29,6 @@
 #include "scene/limits.h"
 #include "scene/menus.h"
 #include "scene/text_layout.h"
-#include "scene/undo_history.h"
 #include "scene/unicode.h"
 #include "scene_draw.h"
 #include "scene_tree.h"
@@ -218,110 +216,8 @@ void Worker::OnPointer(const worker::Pointer &pointer) {
   Flush();
 }
 
-namespace {
-
-// The wire's word for a step's report.
-app::UndoChange ChangeOf(TextStepKind kind) {
-  switch (kind) {
-    case TextStepKind::kAdded:
-      return app::UndoChange::kAdded;
-    case TextStepKind::kMerged:
-      return app::UndoChange::kMerged;
-    case TextStepKind::kUndone:
-      return app::UndoChange::kUndone;
-    case TextStepKind::kRedone:
-      return app::UndoChange::kRedone;
-    case TextStepKind::kStale:
-      return app::UndoChange::kStale;
-    case TextStepKind::kCleared:
-      return app::UndoChange::kCleared;
-  }
-  return app::UndoChange::kStale;
-}
-
-}  // namespace
-
-// R51: the one door to the app. It ends every joined field's and area's
-// typing run before a message that isn't a field's or area's own edit or
-// step report, its focus, hover, resize, window focus, rows wanted, an
-// `undo-asked`, or a key that is a modifier key alone or a release or repeat
-// of a key a field took: so a click and the text typed after it reach the
-// app in the order the user made them.
-void Worker::ToApp(const app::FromWorker &message) {
-  if (EndsTypingRun(message)) {
-    EndTypingRuns();
-  }
-  outbox_.Send(message);
-}
-
-bool Worker::EndsTypingRun(const app::FromWorker &message) const {
-  return std::visit(
-      [this](const auto &one) {
-        using Message = std::remove_cvref_t<decltype(one)>;
-        if constexpr (std::is_same_v<Message, app::Key>) {
-          const bool continues =
-              IsModifierKey(one.keysym) || ((!one.pressed || one.repeat) &&
-                                            taken_keys_.contains(one.keysym));
-          return !continues;
-        } else {
-          return !std::disjunction_v<std::is_same<Message, app::Edited>,
-                                     std::is_same<Message, app::TextStep>,
-                                     std::is_same<Message, app::FieldFocus>,
-                                     std::is_same<Message, app::Hovered>,
-                                     std::is_same<Message, app::Resized>,
-                                     std::is_same<Message, app::Focus>,
-                                     std::is_same<Message, app::RowsWanted>,
-                                     std::is_same<Message, app::UndoAsked>>;
-        }
-      },
-      message);
-}
-
-void Worker::EndTypingRuns() {
-  for (auto &entry : shown_) {
-    entry.second.scene.EndTypingRuns();
-  }
-}
-
-void Worker::SendTextSteps(
-    WindowId window,
-    const std::vector<std::pair<NodeId, TextStepEvent>> &steps) {
-  for (const auto &[node, event] : steps) {
-    if (!app_gone_) {
-      ToApp(app::TextStep{window, node, event.serial, ChangeOf(event.kind)});
-    }
-  }
-}
-
-bool Worker::IsTextNode(WindowId window, NodeId node) const {
-  const Window *found = trees_.Committed(window);
-  const Node *shown = found == nullptr ? nullptr : found->tree.Find(node);
-  return shown != nullptr &&
-         (std::holds_alternative<FieldProps>(shown->props) ||
-          std::holds_alternative<AreaProps>(shown->props));
-}
-
-std::expected<void, std::string> Worker::OnUndoText(
-    const app::UndoText &message) {
-  const auto found = shown_.find(message.window);
-  if (found == shown_.end() || !IsTextNode(message.window, message.node)) {
-    return Problem("an undo of a node that is no field or area");
-  }
-  found->second.scene.UndoText(message.node, message.serial, message.redo);
-  SendSceneEvents(message.window, found->second.scene);
-  Flush();
-  return {};
-}
-
-std::expected<void, std::string> Worker::OnTextBreak(
-    const app::TextBreak &message) {
-  const auto found = shown_.find(message.window);
-  if (found == shown_.end() || !IsTextNode(message.window, message.node)) {
-    return Problem("a text break of a node that is no field or area");
-  }
-  found->second.scene.TextBreak(message.node, message.serial);
-  return {};
-}
+// The one door to the app.
+void Worker::ToApp(const app::FromWorker &message) { outbox_.Send(message); }
 
 // Desktop R42: the screen's size and the scale, in the app's units, once the
 // core has said the screen's size.
@@ -541,17 +437,6 @@ void Worker::SendHovered(WindowScene &scene) {
   }
 }
 
-// An edit's text is written into the trees, whose serial it takes, and sent to
-// the app whole (R34).
-void Worker::SendFieldChanges(WindowId window, WindowScene &scene) {
-  for (const FieldChange &change : scene.TakeChanges()) {
-    const auto serial = trees_.ApplyEdit(window, change.node, change.text);
-    if (serial && !app_gone_) {
-      ToApp(app::Edited{window, change.node, *serial, change.text});
-    }
-  }
-}
-
 // Files-app R44: the fields whose focus changed, in order. The outbox keeps
 // the newest of each field while the connection is full.
 void Worker::SendFieldFocus(WindowScene &scene) {
@@ -630,8 +515,6 @@ void Worker::SendTextViewports(WindowScene &scene) {
 
 void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
   SendCursor(window, scene);
-  SendFieldChanges(window, scene);
-  SendTextSteps(window, scene.TakeFieldSteps());
   SendFieldFocus(scene);
   SendTextPointers(scene);
   SendFlips(window, scene);
@@ -671,9 +554,6 @@ void Worker::OnKey(const worker::Key &key) {
   std::int32_t focus = -1;
   if (found != shown_.end()) {
     taken = found->second.scene.OnKey(key, output_->Now(), Styled());
-    if (taken && key.pressed) {
-      taken_keys_.insert(key.keysym);
-    }
     modifiers = found->second.scene.HeldModifiers();
     focus = static_cast<std::int32_t>(
         found->second.scene.FocusedControl().value_or(-1));
@@ -687,9 +567,6 @@ void Worker::OnKey(const worker::Key &key) {
     ToApp(app::Key{
         key.window, key.keysym, key.text, key.pressed, key.repeat, modifiers,
         focus, static_cast<std::uint64_t>(output_->Now() / kMicrosPerMilli)});
-  }
-  if (!key.pressed) {
-    taken_keys_.erase(key.keysym);
   }
 }
 
@@ -823,12 +700,6 @@ std::optional<std::expected<void, std::string>> Worker::OnOwnMessage(
   }
   if (const auto *open = std::get_if<app::OpenPopUp>(&message)) {
     return OnOpenPopUp(*open);
-  }
-  if (const auto *undo = std::get_if<app::UndoText>(&message)) {
-    return OnUndoText(*undo);
-  }
-  if (const auto *text_break = std::get_if<app::TextBreak>(&message)) {
-    return OnTextBreak(*text_break);
   }
   return std::nullopt;
 }

@@ -112,10 +112,9 @@ const std::string &GridView::FitOf(std::string_view digits,
       .first->second;
 }
 
-template <typename Source>
 std::string GridView::TextOf(CellPos cell, const GridCells &cells,
-                             const Source &source, const TextMeasure &measure,
-                             bool &at_end) {
+                             const GridDrawn &source,
+                             const TextMeasure &measure, bool &at_end) {
   std::string text;
   at_end = false;
   if (const auto held = cells.At(cell)) {
@@ -167,10 +166,9 @@ GridBarShown GridView::BarY(const GridBox &area, std::int64_t now) const {
   return bar;
 }
 
-template <typename Source>
-GridShown GridView::ShownFrom(const GridCells &cells, const Source &source,
-                              const TextMeasure &measure, double scale,
-                              std::int64_t now) {
+GridShown GridView::Shown(const GridCells &cells, const GridDrawn &source,
+                          const TextMeasure &measure, double scale,
+                          std::int64_t now) {
   if (scale != scale_) {
     fits_.clear();
     scale_ = scale;
@@ -226,18 +224,6 @@ GridShown GridView::ShownFrom(const GridCells &cells, const Source &source,
     }
   }
   return shown;
-}
-
-GridShown GridView::Shown(const GridCells &cells, const GridEditor &editor,
-                          const TextMeasure &measure, double scale,
-                          std::int64_t now) {
-  return ShownFrom(cells, editor, measure, scale, now);
-}
-
-GridShown GridView::Shown(const GridCells &cells, const GridDrawn &drawn,
-                          const TextMeasure &measure, double scale,
-                          std::int64_t now) {
-  return ShownFrom(cells, drawn, measure, scale, now);
 }
 
 std::optional<PendingView> GridDrawn::Pending() const {

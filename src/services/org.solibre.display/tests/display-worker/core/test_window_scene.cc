@@ -1535,7 +1535,6 @@ void TypeAnA(Rig &rig) {
   Expect(!rig.Scene().OnKey(
       solibre::display::protocol::worker::Key{1, 0x61, "a", true}, kNow,
       rig.Styled()));
-  Expect(rig.Scene().TakeChanges().empty());
 }
 
 // A box 4 at (0, 0) of 100 by 80 holding a region 6 at (10, 10), committed.
@@ -1979,7 +1978,6 @@ void TestTypingInTheFocusedFieldIsNotTakenAndChangesNothing() {
   FocusedField(rig);
   Expect(!Type(rig, kLowerA, "x"));
   Expect(!Type(rig, kLeft, ""));
-  Expect(rig.Scene().TakeChanges().empty());
   (void)rig.Frame();
   Expect(Resolved(rig, 6).caret.x == 60);
 }

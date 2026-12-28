@@ -104,11 +104,6 @@ class AreaEditor {
   [[nodiscard]] std::optional<AreaChange> UndoSerial(
       std::uint32_t serial, bool redo, const scene::TextRope &text);
 
-  /// The next typing starts a new step: always, or only while the last step
-  /// has `serial`.
-  void TextBreak() { history_.Break(); }
-  void TextBreak(std::uint32_t serial) { history_.BreakIf(serial); }
-
   /// The reports since the last call, in order.
   [[nodiscard]] std::vector<TextStepEvent> TakeEvents() {
     return reports_.Take();

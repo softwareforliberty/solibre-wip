@@ -18,6 +18,7 @@
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
+#include "field_drawing.h"
 #include "frame.h"
 #include "grid_view.h"
 #include "interaction.h"
@@ -27,7 +28,6 @@
 #include "protocol/worker.h"
 #include "rows.h"
 #include "scene/area_layout.h"
-#include "scene/field_editor.h"
 #include "scene/grid_editor.h"
 #include "scene/limits.h"
 #include "scene/text_layout.h"
@@ -48,15 +48,6 @@ struct Styling {
   /// What a text area's paragraphs are analysed with; none gives the areas no
   /// layout.
   UnicodeText *unicode = nullptr;
-};
-// NOLINTEND(misc-non-private-member-variables-in-classes)
-
-/// A field's new text, which an edit made (R34).
-// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
-// A plain value that the owner reads.
-struct FieldChange {
-  NodeId node = 0;
-  std::string text;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -129,26 +120,6 @@ class WindowScene {
 
   /// The messages for the app that events gave since the last call.
   [[nodiscard]] std::vector<protocol::app::Region> TakeEvents();
-
-  /// The new texts of the fields that edits changed since the last call, in
-  /// order (R30, R31). The owner writes each into the tree.
-  [[nodiscard]] std::vector<FieldChange> TakeChanges();
-
-  /// The app asked to undo or redo the step `serial` of the field or area
-  /// `node` that joins its undo stack (toolkit-parts R51): the edit it makes
-  /// comes out with the others, and a step that isn't the top one is stale.
-  void UndoText(NodeId node, std::uint32_t serial, bool redo);
-
-  /// The app ends the typing run of `node`, if its last step is `serial`.
-  void TextBreak(NodeId node, std::uint32_t serial);
-
-  /// Ends the typing run of every joined field and area, so its next edit is
-  /// a new step: the worker calls it before it sends the app other input.
-  void EndTypingRuns();
-
-  /// The reports of the joined grid fields' steps since the last call, by
-  /// node: the worker sends each after the edits it follows.
-  [[nodiscard]] std::vector<std::pair<NodeId, TextStepEvent>> TakeFieldSteps();
 
   /// The shown size and top shown paragraph of each text area whose view
   /// changed since the last call, as the app is told (file-tracking R45);
@@ -377,19 +348,19 @@ class WindowScene {
   void ApplyEdits(const Effects &effects, std::int64_t now,
                   const Styling &styling);
 
-  /// What the editor of field `id` shows of it, over the layout of its text
-  /// and the width its text has, at the scale.
+  /// What the drawing of field `id` shows of it, over the layout of its text
+  /// and the width its text has.
   [[nodiscard]] std::optional<FieldShown> ShownField(NodeId id,
                                                      const TextLayout &layout,
-                                                     double inner, double scale,
+                                                     double inner,
                                                      std::int64_t now);
 
-  /// The focused field's editor, once it has one.
-  [[nodiscard]] const FieldEditor *FocusedEditor() const;
+  /// The focused field's drawing, once it has one.
+  [[nodiscard]] const FieldDrawing *FocusedDrawing() const;
 
-  /// The editor of field `id` with text `props`, made when it has none: its
+  /// The drawing of field `id` with text `props`, made when it has none: its
   /// caret at the end of the text.
-  FieldEditor &EditorOf(NodeId id, const FieldProps &props);
+  FieldDrawing &DrawingOf(NodeId id, const FieldProps &props);
 
   /// A key or pointer event at `now`, and the focus it may have moved: the
   /// field that took the focus, or the window's keyboard focus, starts its
@@ -401,7 +372,7 @@ class WindowScene {
 
   /// Starts the caret of the field or area `id` shown, when it has just
   /// taken the keyboard focus, or else restarts its blink.
-  void BlinkEditorOf(NodeId id, bool takes_focus, std::int64_t now);
+  void BlinkDrawingOf(NodeId id, bool takes_focus, std::int64_t now);
 
   /// The fields whose text the commit changed: a text the app set that
   /// differs from the scene's puts the caret at its end at the next frame.
@@ -511,10 +482,6 @@ class WindowScene {
   std::map<NodeId, AreaState> areas_;
   std::vector<protocol::app::TextViewport> text_viewports_;
   std::vector<protocol::app::TextFocus> area_focus_;
-  /// The layout of a text of no bytes, which a field with no text is edited
-  /// by. A member, because a function's static would take a guard's call to
-  /// the kernel when first used, which the worker's filter does not allow.
-  TextLayout empty_layout_;
   std::vector<protocol::app::Region> events_;
   std::vector<protocol::app::Submitted> submitted_;
   std::vector<NodeId> flips_;
@@ -533,31 +500,30 @@ class WindowScene {
   std::vector<std::pair<NodeId, std::uint32_t>> scroll_requests_;
   std::vector<FieldFocus> field_focus_;
   std::vector<protocol::app::TextPointer> text_pointers_;
-  /// A field's editor, the text the scene last saw of the field, whether the
+  /// A field's drawing, the text the scene last saw of the field, whether the
   /// app set a different text since the last frame (R35), and the caret and
-  /// anchor the editor was last given from the field's props (file-tracking
+  /// anchor the drawing was last given from the field's props (file-tracking
   /// R39).
   // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
   // A plain record that the scene alone reads.
-  struct Editing {
-    /// An editor of the field `props`, the caret at the end of its text; the
+  struct FieldState {
+    /// A drawing of the field `props`, the caret at the end of its text; the
     /// selection the props have is the one seen.
-    explicit Editing(const FieldProps &props)
-        : editor(props.text.size()),
+    explicit FieldState(const FieldProps &props)
+        : drawing(props.text.size()),
           text(props.text),
           caret(props.caret),
           anchor(props.anchor) {}
-    FieldEditor editor;
+    FieldDrawing drawing;
     std::string text;
     bool set_by_app = false;
     std::size_t caret;
     std::size_t anchor;
   };
   // NOLINTEND(misc-non-private-member-variables-in-classes)
-  /// One editor for each field that has been edited, pressed or focused, by
-  /// its node.
-  std::map<NodeId, Editing> editors_;
-  std::vector<FieldChange> changes_;
+  /// One drawing for each field that has been pressed or focused, by its
+  /// node.
+  std::map<NodeId, FieldState> field_states_;
   /// One scroller for each scroll or list of the tree, by the node, and the
   /// scroll that a finger's gesture is moving, until it lifts.
   std::map<NodeId, Scroller> scrollers_;

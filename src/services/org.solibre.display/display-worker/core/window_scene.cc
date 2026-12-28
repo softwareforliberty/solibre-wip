@@ -20,6 +20,7 @@
 #include "drawing/glyphs.h"
 #include "drawing/theme.h"
 #include "drawn_text.h"
+#include "field_drawing.h"
 #include "frame.h"
 #include "grid_view.h"
 #include "number_fit.h"
@@ -33,11 +34,9 @@
 #include "rows.h"
 #include "scene/area_layout.h"
 #include "scene/area_layout_lines.h"
-#include "scene/field_editor.h"
 #include "scene/grid_editor.h"
 #include "scene/text_layout.h"
 #include "scene/theme_fonts.h"
-#include "scene/undo_history.h"
 #include "scene/values.h"
 #include "scene_draw.h"
 #include "scene_tree.h"
@@ -80,13 +79,6 @@ const ResolvedNode *ShownNode(const ResolvedFrame &frame, NodeId id) {
   return nullptr;
 }
 
-// The layout of a text of no bytes: one boundary, at its start.
-TextLayout EmptyLayout() {
-  TextLayout layout;
-  layout.stops.push_back({});
-  return layout;
-}
-
 }  // namespace
 
 WindowScene::WindowScene(WindowId id, const Tree &tree)
@@ -94,15 +86,10 @@ WindowScene::WindowScene(WindowId id, const Tree &tree)
       tree_(&tree),
       size_{static_cast<double>(tree.Width()),
             static_cast<double>(tree.Height())},
-      interaction_(id),
-      empty_layout_(EmptyLayout()) {
+      interaction_(id) {
   TrackRows();
   TrackScrollers();
   NoteGrids(0);
-}
-
-std::vector<FieldChange> WindowScene::TakeChanges() {
-  return std::exchange(changes_, {});
 }
 
 namespace {
@@ -484,19 +471,17 @@ void WindowScene::OnFocus(bool focused, std::int64_t now) {
   NoteEvent(now, true);
 }
 
-FieldEditor &WindowScene::EditorOf(NodeId id, const FieldProps &props) {
-  FieldEditor &editor = editors_.try_emplace(id, props).first->second.editor;
-  editor.JoinUndo(props.joins_undo);
-  return editor;
+FieldDrawing &WindowScene::DrawingOf(NodeId id, const FieldProps &props) {
+  return field_states_.try_emplace(id, props).first->second.drawing;
 }
 
-const FieldEditor *WindowScene::FocusedEditor() const {
+const FieldDrawing *WindowScene::FocusedDrawing() const {
   const std::optional<NodeId> focused = interaction_.Focused();
   if (!focused) {
     return nullptr;
   }
-  const auto found = editors_.find(*focused);
-  return found == editors_.end() ? nullptr : &found->second.editor;
+  const auto found = field_states_.find(*focused);
+  return found == field_states_.end() ? nullptr : &found->second.drawing;
 }
 
 std::optional<NodeId> WindowScene::FocusedTextNode() const {
@@ -509,17 +494,18 @@ std::optional<NodeId> WindowScene::FocusedTextNode() const {
   return focused;
 }
 
-void WindowScene::BlinkEditorOf(NodeId id, bool takes_focus, std::int64_t now) {
+void WindowScene::BlinkDrawingOf(NodeId id, bool takes_focus,
+                                 std::int64_t now) {
   const Node *node = tree_->Find(id);
-  const auto restart = [takes_focus, now](auto &editor) {
+  const auto restart = [takes_focus, now](auto &drawing) {
     if (takes_focus) {
-      editor.TakeFocus(now);
+      drawing.TakeFocus(now);
     } else {
-      editor.Touch(now);
+      drawing.Touch(now);
     }
   };
   if (const auto *props = std::get_if<FieldProps>(&node->props)) {
-    restart(EditorOf(id, *props));
+    restart(DrawingOf(id, *props));
   } else {
     restart(AreaOf(id, std::get<AreaProps>(node->props)).editor);
   }
@@ -532,13 +518,7 @@ void WindowScene::NoteEvent(std::int64_t now, bool event) {
     const bool takes =
         keyboard && (focused != blinking_ || !blinking_keyboard_);
     if (takes || event) {
-      BlinkEditorOf(*focused, takes, now);
-    }
-  }
-  if (blinking_ && blinking_ != focused) {
-    // R51: a field's steps leave the stack with the focus; an area's stay.
-    if (const auto left = editors_.find(*blinking_); left != editors_.end()) {
-      left->second.editor.LoseFocus();
+      BlinkDrawingOf(*focused, takes, now);
     }
   }
   blinking_ = focused;
@@ -549,11 +529,11 @@ std::optional<std::int64_t> WindowScene::NextBlink(std::int64_t now) const {
   if (const AreaState *area = FocusedArea()) {
     return area->editor.NextBlink(now, interaction_.KeyboardFocus());
   }
-  const FieldEditor *editor = FocusedEditor();
-  if (editor == nullptr) {
+  const FieldDrawing *drawing = FocusedDrawing();
+  if (drawing == nullptr) {
     return std::nullopt;
   }
-  return editor->NextBlink(now, interaction_.KeyboardFocus());
+  return drawing->NextBlink(now, interaction_.KeyboardFocus());
 }
 
 bool WindowScene::CaretDue(std::int64_t now) const {
@@ -561,9 +541,9 @@ bool WindowScene::CaretDue(std::int64_t now) const {
     return area->editor.CaretShown(now, interaction_.KeyboardFocus()) !=
            caret_drawn_;
   }
-  const FieldEditor *editor = FocusedEditor();
-  return editor != nullptr &&
-         editor->CaretShown(now, interaction_.KeyboardFocus()) != caret_drawn_;
+  const FieldDrawing *drawing = FocusedDrawing();
+  return drawing != nullptr &&
+         drawing->CaretShown(now, interaction_.KeyboardFocus()) != caret_drawn_;
 }
 
 std::optional<protocol::worker::CursorShape> WindowScene::TakeCursor() {
@@ -900,56 +880,6 @@ void WindowScene::EditArea(const AreaEdit &edit, std::int64_t now,
   stale_ = true;
 }
 
-namespace {
-
-// The reports of the editors of fields, or of areas, by node.
-template <typename Editors>
-std::vector<std::pair<NodeId, TextStepEvent>> StepsOf(Editors &editors) {
-  std::vector<std::pair<NodeId, TextStepEvent>> steps;
-  for (auto &entry : editors) {
-    for (const TextStepEvent &event : entry.second.editor.TakeEvents()) {
-      steps.emplace_back(entry.first, event);
-    }
-  }
-  return steps;
-}
-
-}  // namespace
-
-void WindowScene::UndoText(NodeId node, std::uint32_t serial, bool redo) {
-  const Node *found = tree_->Find(node);
-  const auto *field =
-      found == nullptr ? nullptr : std::get_if<FieldProps>(&found->props);
-  if (field == nullptr) {
-    return;
-  }
-  FieldEditor &editor = EditorOf(node, *field);
-  const FieldView view{field->text, &empty_layout_, shown_.scale};
-  if (auto text = editor.UndoSerial(serial, redo, view)) {
-    editors_.at(node).text = *text;
-    changes_.push_back({node, *std::move(text)});
-    stale_ = true;
-  }
-}
-
-void WindowScene::TextBreak(NodeId node, std::uint32_t serial) {
-  if (const auto field = editors_.find(node); field != editors_.end()) {
-    field->second.editor.TextBreak(serial);
-  }
-}
-
-void WindowScene::EndTypingRuns() {
-  for (auto &entry : editors_) {
-    if (entry.second.editor.Joins()) {
-      entry.second.editor.TextBreak();
-    }
-  }
-}
-
-std::vector<std::pair<NodeId, TextStepEvent>> WindowScene::TakeFieldSteps() {
-  return StepsOf(editors_);
-}
-
 std::vector<protocol::app::TextViewport> WindowScene::TakeTextViewports() {
   return std::exchange(text_viewports_, {});
 }
@@ -1090,8 +1020,8 @@ void WindowScene::OnCreate(std::int64_t now, const Styling &styling) {
 
 void WindowScene::NoteSetTexts(const ChangedWindow &changed) {
   for (const NodeChange &change : changed.nodes) {
-    const auto found = editors_.find(change.node);
-    if (!change.text || found == editors_.end()) {
+    const auto found = field_states_.find(change.node);
+    if (!change.text || found == field_states_.end()) {
       continue;
     }
     const auto *props =
@@ -1110,7 +1040,7 @@ void WindowScene::OnCommit(const Tree &tree, const ChangedWindow &changed,
   Apply(interaction_.Retain([&tree](NodeId id) { return StateOf(tree, id); }),
         now);
   NoteEvent(now, false);
-  std::erase_if(editors_, [&tree](const auto &entry) {
+  std::erase_if(field_states_, [&tree](const auto &entry) {
     const Node *node = tree.Find(entry.first);
     return node == nullptr || node->kind != protocol::app::NodeKind::kField;
   });
@@ -1214,7 +1144,7 @@ std::vector<EndedMotion> WindowScene::TakeEnded() {
 
 std::optional<FieldShown> WindowScene::ShownField(NodeId id,
                                                   const TextLayout &layout,
-                                                  double inner, double scale,
+                                                  double inner,
                                                   std::int64_t now) {
   const Node *node = tree_->Find(id);
   const auto *props =
@@ -1222,36 +1152,34 @@ std::optional<FieldShown> WindowScene::ShownField(NodeId id,
   if (props == nullptr) {
     return std::nullopt;
   }
-  // The focused field has an editor to show its caret, at the end of its text.
+  // The focused field has a drawing to show its caret, at the end of its text.
   const bool focused = interaction_.Focused() == id;
   if (focused) {
-    EditorOf(id, *props);
+    DrawingOf(id, *props);
   }
-  const auto found = editors_.find(id);
-  if (found == editors_.end()) {
+  const auto found = field_states_.find(id);
+  if (found == field_states_.end()) {
     return std::nullopt;
   }
-  FieldEditor &editor = found->second.editor;
-  const FieldView view{props->text, &layout, scale};
-  Editing &editing = found->second;
-  if (std::exchange(editing.set_by_app, false)) {
-    editor.TextChanged(view);
+  FieldState &state = found->second;
+  FieldDrawing &drawing = state.drawing;
+  if (std::exchange(state.set_by_app, false)) {
+    drawing.TextSet(props->text.size());
   }
   // The toolkit moves a field's caret and selection by `set-field-text`: they
-  // are the editor's from the props, whenever they differ from those the
-  // props last had; a field the worker edits itself leaves the props' as
-  // they were (file-tracking R39).
-  if (props->caret != editing.caret || props->anchor != editing.anchor) {
-    editor.Select(props->caret, props->anchor, view);
-    editing.caret = props->caret;
-    editing.anchor = props->anchor;
+  // are the drawing's from the props, whenever they differ from those the
+  // props last had (file-tracking R39).
+  if (props->caret != state.caret || props->anchor != state.anchor) {
+    drawing.Select(props->caret, props->anchor);
+    state.caret = props->caret;
+    state.anchor = props->anchor;
   }
-  editor.Settle(view);
+  drawing.Settle(layout);
   FieldShown shown;
-  shown.scroll = editor.Scroll(view, inner);
-  shown.caret = editor.Caret();
-  shown.selection = editor.Selection();
-  shown.caret_shown = editor.CaretShown(now, interaction_.KeyboardFocus());
+  shown.scroll = drawing.Scroll(layout, inner);
+  shown.caret = drawing.Caret();
+  shown.selection = drawing.Selection();
+  shown.caret_shown = drawing.CaretShown(now, interaction_.KeyboardFocus());
   if (focused) {
     caret_drawn_ = shown.caret_shown;
   }
@@ -1266,11 +1194,10 @@ Region WindowScene::Frame(std::int64_t now, const Styling &styling) {
   const StatesOf states = [this](NodeId node) {
     return interaction_.States(node);
   };
-  const double scale = styling.text->Scale();
-  const FieldsOf fields =
-      [this, scale, now](NodeId id, const TextLayout &layout, double inner) {
-        return ShownField(id, layout, inner, scale, now);
-      };
+  const FieldsOf fields = [this, now](NodeId id, const TextLayout &layout,
+                                      double inner) {
+    return ShownField(id, layout, inner, now);
+  };
   caret_drawn_ = false;
   const ScrollsOf scrolls = [this,
                              now](NodeId id) -> std::optional<ScrollShown> {

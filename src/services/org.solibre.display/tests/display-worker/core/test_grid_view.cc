@@ -17,7 +17,6 @@
 #include "core/grid_cells.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
-#include "scene/grid_editor.h"
 #include "scene/grid_geometry.h"
 #include "scene/text_rope.h"
 
@@ -27,9 +26,7 @@ namespace {
 
 using solibre::display::GridCells;
 using solibre::display::GridDrawn;
-using solibre::display::GridEditor;
 using solibre::display::GridGroup;
-using solibre::display::GridKey;
 using solibre::display::GridShown;
 using solibre::display::GridView;
 using solibre::display::scene::CellBox;
@@ -53,9 +50,7 @@ double EightEach(std::string_view text) {
 struct Sheet {
   explicit Sheet(std::uint32_t rows = 1000, std::uint32_t columns = 26,
                  double width = 800, double height = 520)
-      : cells(DefaultRopeAllocator()),
-        editor(rows, columns),
-        view(rows, columns) {
+      : cells(DefaultRopeAllocator()), view(rows, columns) {
     view.SetBox(width, height, 0);
   }
 
@@ -67,15 +62,10 @@ struct Sheet {
   }
 
   GridShown Shown(std::int64_t now = 0, double scale = 1) {
-    return view.Shown(cells, editor, EightEach, scale, now);
-  }
-
-  GridShown ShownDrawn(std::int64_t now = 0, double scale = 1) {
     return view.Shown(cells, drawn, EightEach, scale, now);
   }
 
   GridCells cells;
-  GridEditor editor;
   GridDrawn drawn;
   GridView view;
 };
@@ -164,7 +154,7 @@ void TestANumberIsFittedToTheCellLessItsPadding() {
 void TestATypedPendingTextIsDrawnInPlaceOfTheShownText() {
   Sheet sheet;
   sheet.Set(0, 0, "shown");
-  Expect(sheet.editor.Key(GridKey::kText, "ab", 100).events.size() == 1);
+  sheet.drawn.SetPending("ab", true, false);
   const GridShown shown = sheet.Shown();
   Expect(TextAt(shown, 0, 0) == "ab");
   Expect(!shown.cells[0].at_end);
@@ -173,9 +163,9 @@ void TestATypedPendingTextIsDrawnInPlaceOfTheShownText() {
 void TestAPendingEditStartedByF2IsDrawnAfterTheShownText() {
   Sheet sheet;
   sheet.Set(0, 0, "3", kNumber);
-  Expect(sheet.editor.Key(GridKey::kF2, "", 100).events.size() == 1);
+  sheet.drawn.SetPending("", false, false);
   Expect(TextAt(sheet.Shown(), 0, 0) == "3");
-  Expect(sheet.editor.Key(GridKey::kText, "4", 100).events.size() == 1);
+  sheet.drawn.SetPending("4", false, false);
   const GridShown shown = sheet.Shown();
   Expect(TextAt(shown, 0, 0) == "34");
   Expect(!shown.cells[0].at_end);
@@ -184,61 +174,38 @@ void TestAPendingEditStartedByF2IsDrawnAfterTheShownText() {
 void TestAnEmptyTypedPendingEditDrawsNothing() {
   Sheet sheet;
   sheet.Set(0, 0, "shown");
-  Expect(sheet.editor.Key(GridKey::kText, "a", 100).events.size() == 1);
-  Expect(sheet.editor.Key(GridKey::kBackSpace, "", 100).events.size() == 1);
+  sheet.drawn.SetPending("", true, false);
   Expect(TextAt(sheet.Shown(), 0, 0) == "none");
 }
 
-void TestACommitTextIsDrawnUntilTheCellIsSet() {
-  Sheet sheet;
-  sheet.Set(0, 0, "old");
-  Expect(sheet.editor.Key(GridKey::kText, "5", 100).events.size() == 1);
-  Expect(sheet.editor.Key(GridKey::kEnter, "", 100).events.size() == 2);
-  Expect(TextAt(sheet.Shown(), 0, 0) == "5");
-  const auto set = std::to_array<CellPos>({{0, 0}});
-  sheet.editor.CellsSet(set);
-  sheet.Set(0, 0, "5", kNumber);
-  const GridShown shown = sheet.Shown();
-  Expect(TextAt(shown, 0, 0) == "5");
-  Expect(shown.cells[0].at_end);
-}
-
-void TestACommitThatFollowsTheInputIsDrawnAfterTheShownText() {
-  Sheet sheet;
-  sheet.Set(0, 0, "3", kNumber);
-  Expect(sheet.editor.Key(GridKey::kF2, "", 100).events.size() == 1);
-  Expect(sheet.editor.Key(GridKey::kText, "4", 100).events.size() == 1);
-  Expect(sheet.editor.Key(GridKey::kEnter, "", 100).events.size() == 2);
-  Expect(TextAt(sheet.Shown(), 0, 0) == "34");
-}
-
-void TestWhatTheAppDrewSelectsAndShowsTheSameAsTheEditor() {
+void TestWhatTheAppDrewSelectsAndShowsTheSelectedCell() {
   Sheet sheet;
   sheet.Set(0, 0, "3", kNumber);
   sheet.Set(1, 1, "old");
   sheet.drawn.Select({1, 1});
-  Expect(sheet.ShownDrawn().selection.x == CellBox({1, 1}).x);
-  Expect(sheet.ShownDrawn().columns[1].selected);
-  Expect(sheet.ShownDrawn().rows[1].selected);
+  Expect(sheet.Shown().selection.x == CellBox({1, 1}).x);
+  Expect(sheet.Shown().columns[1].selected);
+  Expect(sheet.Shown().rows[1].selected);
   sheet.drawn.SetPending("ab", true, false);
-  Expect(TextAt(sheet.ShownDrawn(), 1, 1) == "ab");
+  Expect(TextAt(sheet.Shown(), 1, 1) == "ab");
   sheet.drawn.SetPending("ab", false, true);
-  Expect(TextAt(sheet.ShownDrawn(), 1, 1) == "oldab");
-  Expect(TextAt(sheet.ShownDrawn(), 0, 0) == "3");
+  Expect(TextAt(sheet.Shown(), 1, 1) == "oldab");
+  Expect(TextAt(sheet.Shown(), 0, 0) == "3");
   sheet.drawn.ClearPending();
-  Expect(TextAt(sheet.ShownDrawn(), 1, 1) == "old");
+  Expect(TextAt(sheet.Shown(), 1, 1) == "old");
 }
 
-void TestADrawnCommitShowsUntilTheCellIsSet() {
+void TestACommitIsDrawnUntilTheCellIsSet() {
   Sheet sheet;
   sheet.Set(0, 0, "3", kNumber);
   sheet.drawn.SetCommit({0, 0}, "4", true);
-  Expect(TextAt(sheet.ShownDrawn(), 0, 0) == "34");
+  Expect(TextAt(sheet.Shown(), 0, 0) == "34");
   sheet.drawn.SetCommit({0, 0}, "5", false);
-  Expect(TextAt(sheet.ShownDrawn(), 0, 0) == "5");
+  Expect(TextAt(sheet.Shown(), 0, 0) == "5");
   const auto set = std::to_array<CellPos>({{0, 0}});
   sheet.drawn.CellsSet(set);
-  Expect(TextAt(sheet.ShownDrawn(), 0, 0) == "3");
+  Expect(TextAt(sheet.Shown(), 0, 0) == "3");
+  Expect(sheet.Shown().cells[0].at_end);
 }
 
 void TestAResizeHoldsWhatWasDrawnInsideTheGrid() {
@@ -252,9 +219,7 @@ void TestAResizeHoldsWhatWasDrawnInsideTheGrid() {
 
 void TestHeadersAreLettersAndNumbersWithTheSelectedOneMarked() {
   Sheet sheet;
-  const auto moved = sheet.editor.Press(
-      {solibre::display::scene::GridHit::Kind::kCell, {2, 1}}, 1, "", 100);
-  Expect(moved.events.size() == 1);
+  sheet.drawn.Select({2, 1});
   const GridShown shown = sheet.Shown();
   Expect(shown.columns.size() == 8);
   Expect(shown.columns[0].text == "A" && !shown.columns[0].selected);
@@ -377,23 +342,19 @@ void TestANumberIsFittedOncePerDigitsAndScale() {
     ++calls;
     return EightEach(text);
   };
-  static_cast<void>(
-      sheet.view.Shown(sheet.cells, sheet.editor, counting, 1, 0));
+  static_cast<void>(sheet.view.Shown(sheet.cells, sheet.drawn, counting, 1, 0));
   const std::size_t first = calls;
   Expect(first > 0);
   Expect(sheet.view.Fitted() == 1);
-  static_cast<void>(
-      sheet.view.Shown(sheet.cells, sheet.editor, counting, 1, 0));
+  static_cast<void>(sheet.view.Shown(sheet.cells, sheet.drawn, counting, 1, 0));
   Expect(calls == first);
   // Another scale measures again.
-  static_cast<void>(
-      sheet.view.Shown(sheet.cells, sheet.editor, counting, 2, 0));
+  static_cast<void>(sheet.view.Shown(sheet.cells, sheet.drawn, counting, 2, 0));
   Expect(calls > first);
   const std::size_t second = calls;
   sheet.view.ForgetFits();
   Expect(sheet.view.Fitted() == 0);
-  static_cast<void>(
-      sheet.view.Shown(sheet.cells, sheet.editor, counting, 2, 0));
+  static_cast<void>(sheet.view.Shown(sheet.cells, sheet.drawn, counting, 2, 0));
   Expect(calls > second);
 }
 
@@ -421,10 +382,8 @@ int main() {
   TestATypedPendingTextIsDrawnInPlaceOfTheShownText();
   TestAPendingEditStartedByF2IsDrawnAfterTheShownText();
   TestAnEmptyTypedPendingEditDrawsNothing();
-  TestACommitTextIsDrawnUntilTheCellIsSet();
-  TestACommitThatFollowsTheInputIsDrawnAfterTheShownText();
-  TestWhatTheAppDrewSelectsAndShowsTheSameAsTheEditor();
-  TestADrawnCommitShowsUntilTheCellIsSet();
+  TestWhatTheAppDrewSelectsAndShowsTheSelectedCell();
+  TestACommitIsDrawnUntilTheCellIsSet();
   TestAResizeHoldsWhatWasDrawnInsideTheGrid();
   TestHeadersAreLettersAndNumbersWithTheSelectedOneMarked();
   TestHeadersScrollOnlyAlongTheirAxis();

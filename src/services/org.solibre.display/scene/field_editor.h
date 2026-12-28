@@ -108,19 +108,6 @@ class FieldEditor {
                                                       bool redo,
                                                       const FieldView &view);
 
-  /// The next typing starts a new step: always, or only while the last step
-  /// has `serial`.
-  void TextBreak() { history_.Break(); }
-  void TextBreak(std::uint32_t serial) { history_.BreakIf(serial); }
-
-  /// The keyboard focus left the field: a joined field's steps leave the
-  /// stack (R51).
-  void LoseFocus() {
-    if (reports_.Joins()) {
-      ClearHistory();
-    }
-  }
-
   /// The reports since the last call, in order.
   [[nodiscard]] std::vector<TextStepEvent> TakeEvents() {
     return reports_.Take();
