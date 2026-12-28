@@ -19,6 +19,7 @@
 #include "ports.h"
 #include "protocol/app.h"
 #include "rows.h"
+#include "scene/grid_editor.h"
 
 namespace solibre::toolkit::detail {
 
@@ -250,36 +251,35 @@ void WidgetNode::SetGridHandlers(std::shared_ptr<GridHandlers> handlers) {
   grid_handlers_ = std::move(handlers);
 }
 
-void WidgetNode::GridEvent(const display::protocol::app::GridEvent &event) {
+void WidgetNode::GridEvent(const display::GridEvent &event) {
   if (!grid_handlers_) {
     return;
   }
-  namespace app = display::protocol::app;
   const GridHandlers &on = *grid_handlers_;
-  const Cell cell{event.row, event.column};
+  const Cell cell{event.cell.row, event.cell.column};
   switch (event.kind) {
-    case app::GridEventKind::kSelected:
+    case display::GridEventKind::kSelected:
       Call(on.selected, cell);
       break;
-    case app::GridEventKind::kStartEdit:
+    case display::GridEventKind::kStartEdit:
       Call(on.start_edit, cell, event.in_bar);
       break;
-    case app::GridEventKind::kPending:
+    case display::GridEventKind::kPending:
       Call(on.pending, cell, event.text);
       break;
-    case app::GridEventKind::kDropped:
+    case display::GridEventKind::kDropped:
       Call(on.dropped, cell);
       break;
-    case app::GridEventKind::kOpened:
+    case display::GridEventKind::kOpened:
       Call(on.opened, cell, event.in_bar);
       break;
-    case app::GridEventKind::kCommitted:
+    case display::GridEventKind::kCommitted:
       Call(on.commit, cell, GridCommit{event.text, event.after_input});
       break;
-    case app::GridEventKind::kCancelled:
+    case display::GridEventKind::kCancelled:
       Call(on.cancel, cell);
       break;
-    case app::GridEventKind::kCleared:
+    case display::GridEventKind::kCleared:
       Call(on.clear, cell);
       break;
   }

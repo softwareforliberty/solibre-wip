@@ -53,9 +53,6 @@ inline constexpr std::size_t kMaxCellsPerSet = 256;
 inline constexpr std::size_t kMaxCellSetTextBytes = 8192;
 /// A grid's pending or open edit's text, and an `open-edit`'s, in bytes.
 inline constexpr std::size_t kMaxGridEditBytes = 1024;
-/// The events of all of one app's grids that a worker keeps for an app that
-/// can't take them (spreadsheet R34), the coalesced ones counted once.
-inline constexpr std::size_t kMaxKeptGridEvents = 4096;
 /// The `open`s kept for an app that can't take them (R15).
 inline constexpr std::size_t kMaxKeptOpens = 8;
 /// The `area-caret`s kept for an app that can't take them, one per text area

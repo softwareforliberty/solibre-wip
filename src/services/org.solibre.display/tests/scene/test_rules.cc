@@ -254,7 +254,6 @@ void TestTheLimitsOfAGridAreTheSpecs() {
   Expect(scene::kMaxCellsPerSet == 256);
   Expect(scene::kMaxCellSetTextBytes == 8192);
   Expect(scene::kMaxGridEditBytes == 1024);
-  Expect(scene::kMaxKeptGridEvents == 4096);
 }
 
 void TestTheLimitsOfTextAreasAndOpensAreTheSpecs() {

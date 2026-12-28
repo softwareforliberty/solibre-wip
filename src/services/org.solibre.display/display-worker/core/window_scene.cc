@@ -1421,10 +1421,6 @@ void WindowScene::NoteGrids(std::int64_t now) {
   grids_ = std::move(kept);
 }
 
-std::vector<protocol::app::GridEvent> WindowScene::TakeGridEvents() {
-  return std::exchange(grid_events_, {});
-}
-
 std::optional<NodeId> WindowScene::BarOf(NodeId grid) const {
   const Node *node = tree_->Find(grid);
   const auto *props =

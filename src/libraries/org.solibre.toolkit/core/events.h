@@ -14,6 +14,7 @@
 #include "ports.h"
 #include "protocol/app.h"
 #include "rows.h"
+#include "scene/grid_editor.h"
 #include "typing_steps.h"
 
 namespace solibre::toolkit::detail {
@@ -77,7 +78,7 @@ class NodeEvents {
   /// A grid's event, in order (spreadsheet R34): its node's record already
   /// holds its serial. Never called for a cell outside the grid's size. Other
   /// nodes ignore it.
-  virtual void GridEvent(const display::protocol::app::GridEvent &event) {
+  virtual void GridEvent(const display::GridEvent &event) {
     static_cast<void>(event);
   }
 

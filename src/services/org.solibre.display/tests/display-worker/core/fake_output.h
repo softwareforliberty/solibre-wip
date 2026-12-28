@@ -529,15 +529,6 @@ class FakeWorkerOutput final : public WorkerOutput {
       return "cells-refused " + std::to_string(refused->window) + " " +
              std::to_string(refused->node);
     }
-    if (const auto *event = std::get_if<app::GridEvent>(&message)) {
-      return "grid-event " + std::to_string(event->window) + " " +
-             std::to_string(event->node) + " serial " +
-             std::to_string(event->serial) + " kind " +
-             std::to_string(static_cast<int>(event->kind)) + " " +
-             std::to_string(event->row) + "," + std::to_string(event->column) +
-             (event->in_bar ? " bar" : "") +
-             (event->after_input ? " after" : "") + " " + event->text;
-    }
     if (const auto *environment = std::get_if<app::Environment>(&message)) {
       return "environment " + std::to_string(environment->scale) + " " +
              std::to_string(environment->width) + "x" +

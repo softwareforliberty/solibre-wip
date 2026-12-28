@@ -159,9 +159,8 @@ formula bar field; `set-cells` gives at most 256 cells, with at most 8,192 bytes
 of text, that the worker holds whole or answers with `cells-refused` (`cells-set`
 otherwise); `select-cell`, `open-edit` and `end-edit` are the app's calls, the
 first two carrying the serial `seen` of the latest event the app had heard of;
-the worker tells the app each selection move, edit start, pending text, dropped
-edit, opened edit, commit, cancel and clear with `grid-event`, numbered by its
-serial. A window holds one `grid`. Its colours are the `grid.*` roles.
+the app's grid editor decides each selection move and edit, and tells the worker
+what to draw with `grid-draw-pending` and `grid-draw-commit`. A window holds one `grid`. Its colours are the `grid.*` roles.
 
 ## The theme right and the stored variant
 

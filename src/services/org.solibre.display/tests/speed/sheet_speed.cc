@@ -418,7 +418,6 @@ class Rig {
   void Settle() {
     now_ += kMicrosPerStep;
     Draw(scene_->Frame(now_, styling_));
-    (void)scene_->TakeGridEvents();
   }
 
   // Draws the damaged part of the window and rasterizes it.

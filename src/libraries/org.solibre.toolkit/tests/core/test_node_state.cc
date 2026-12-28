@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <initializer_list>
 #include <memory>
 #include <string>
 #include <utility>
@@ -22,6 +23,7 @@
 #include "scene/grid_editor.h"
 #include "scene/rules.h"
 #include "solibre/toolkit/error.h"
+#include "solibre/toolkit/types.h"
 
 // The numbers are the spec's limits and rows.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -31,6 +33,7 @@ namespace {
 namespace app = solibre::display::protocol::app;
 namespace scene = solibre::display::scene;
 using solibre::testing::Expect;
+using solibre::toolkit::Cell;
 using solibre::toolkit::Error;
 using solibre::toolkit::detail::CheckRecord;
 using solibre::toolkit::detail::NodeState;
@@ -496,17 +499,69 @@ void TestAGridsEffectsAreHeardInOrderAndTheLatestSerialIsKept() {
   grid.HearGrid(effects);
 
   Expect(events.grid_events.size() == 2);
-  Expect(events.grid_events.at(0).kind == app::GridEventKind::kSelected);
-  Expect(events.grid_events.at(1).kind == app::GridEventKind::kStartEdit);
+  Expect(events.grid_events.at(0).kind ==
+         solibre::display::GridEventKind::kSelected);
+  Expect(events.grid_events.at(1).kind ==
+         solibre::display::GridEventKind::kStartEdit);
   Expect(events.grid_events.at(1).after_input);
   Expect(grid.Heard().serial == 5);
   Expect(grid.Heard().selected.row == 2 && grid.Heard().selected.column == 3);
+}
+
+solibre::display::GridEffects EffectsOf(
+    std::initializer_list<solibre::display::GridEvent> events) {
+  solibre::display::GridEffects effects;
+  effects.events.assign(events.begin(), events.end());
+  return effects;
+}
+
+// Covers: spreadsheet R34: the serial is recorded before the app hears of the
+// event, and the selection is the cell of the latest event heard.
+void TestTheSerialIsRecordedBeforeTheAppHearsAndTheSelectionIsTheLatestCell() {
+  using solibre::display::GridEventKind;
+  FakeNodeEvents events;
+  Properties record;
+  record.rows = 10;
+  record.columns = 10;
+  NodeState grid(Kind::kGrid, record, &events);
+  std::uint32_t serial_heard = 0;
+  events.during_grid_event = [&] { serial_heard = grid.Heard().serial; };
+
+  grid.HearGrid(
+      EffectsOf({{7, GridEventKind::kSelected, {4, 5}, false, false, {}},
+                 {8, GridEventKind::kCommitted, {8, 9}, false, false, {}}}));
+
+  Expect(serial_heard == 8);
+  Expect(grid.Heard().selected == Cell{8, 9});
+}
+
+// Covers: spreadsheet R34: an event outside the grid's size is not heard by
+// the app but counts as had, and the last row and column are inside.
+void TestAnEventOutsideTheGridsSizeIsDroppedAfterItsSerialIsRecorded() {
+  using solibre::display::GridEventKind;
+  FakeNodeEvents events;
+  Properties record;
+  record.rows = 5;
+  record.columns = 3;
+  NodeState grid(Kind::kGrid, record, &events);
+
+  grid.HearGrid(
+      EffectsOf({{1, GridEventKind::kSelected, {4, 2}, false, false, {}},
+                 {2, GridEventKind::kSelected, {5, 0}, false, false, {}},
+                 {3, GridEventKind::kCommitted, {0, 3}, false, false, {}},
+                 {4, GridEventKind::kPending, {9, 9}, false, false, {}}}));
+
+  Expect(events.grid_events.size() == 1);
+  Expect(grid.Heard().serial == 4);
+  Expect(grid.Heard().selected == Cell{4, 2});
 }
 
 }  // namespace
 
 int main() {
   TestAGridsEffectsAreHeardInOrderAndTheLatestSerialIsKept();
+  TestTheSerialIsRecordedBeforeTheAppHearsAndTheSelectionIsTheLatestCell();
+  TestAnEventOutsideTheGridsSizeIsDroppedAfterItsSerialIsRecorded();
   TestAGridNodeHoldsItsInputAndNoOtherNodeDoes();
   TestAButtonInAWindowAsksItForTheFocusToo();
   TestABoxAsksForTheFocusOnItsTabStop();

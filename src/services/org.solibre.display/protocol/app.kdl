@@ -23,16 +23,6 @@ interface "app" version=11 max-size=16384 {
     value "end" 1
     value "number" 2
   }
-  enum "grid-event-kind" {
-    value "selected" 0
-    value "start-edit" 1
-    value "pending" 2
-    value "dropped" 3
-    value "opened" 4
-    value "committed" 5
-    value "cancelled" 6
-    value "cleared" 7
-  }
   struct "grid-cell" {
     field "row" "u32" max=999999
     field "column" "u32" max=1023
@@ -608,10 +598,9 @@ interface "app" version=11 max-size=16384 {
   // (spreadsheet R33, R34). `set-cells` sets at most 256 cells, `cells` giving
   // each one's place, alignment and byte count and `texts` their texts joined
   // in order, up to 8,192 bytes in all; the worker answers a transaction's
-  // cells with `cells-set` or `cells-refused`. `grid-event` follows each
-  // selection move, edit start, pending text, dropped edit, opened edit,
-  // commit, cancel and clear, numbered by `serial`, and `select-cell` and
-  // `open-edit` carry the serial the app had seen.
+  // cells with `cells-set` or `cells-refused`. The app's grid editor decides
+  // the selection and the edits, and tells the worker what to draw with
+  // `grid-draw-pending` and `grid-draw-commit`.
   message "set-grid" id=65 from="app" {
     field "window" "u32" min=1 max=2147483647
     field "node" "u32" min=0 max=2147483647
@@ -648,17 +637,6 @@ interface "app" version=11 max-size=16384 {
   message "end-edit" id=69 from="app" {
     field "window" "u32" min=1 max=2147483647
     field "node" "u32" min=0 max=2147483647
-  }
-  message "grid-event" id=70 from="worker" {
-    field "window" "u32" min=1 max=2147483647
-    field "node" "u32" min=0 max=2147483647
-    field "serial" "u32"
-    field "kind" "enum" of="grid-event-kind"
-    field "row" "u32" max=999999
-    field "column" "u32" max=1023
-    field "in-bar" "bool"
-    field "after-input" "bool"
-    field "text" "string" max=1024
   }
   message "cells-set" id=71 from="worker" {
     field "window" "u32" min=1 max=2147483647
@@ -865,8 +843,7 @@ interface "app" version=11 max-size=16384 {
   // A press on a grid's cell area: the cell it hit (`header` when it hit the
   // column or row header of that cell, which scrolling doesn't move), the
   // press `count` and the modifier keys held (1 Super, 2 Shift, 4 Alt,
-  // 8 Ctrl). The app's grid editor takes it in place of `grid-event`
-  // (file-tracking ADR 0039). `node` is the grid for a press on a cell or a
+  // 8 Ctrl). The app's grid editor takes it (file-tracking ADR 0039). `node` is the grid for a press on a cell or a
   // header, and the formula bar's or the open edit field's node for a press
   // on one of those.
   message "grid-pointer" id=97 from="worker" {

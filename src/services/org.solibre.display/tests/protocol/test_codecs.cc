@@ -895,8 +895,6 @@ struct App {
     all.push_back(Make(0, app::SelectCell{2, 10, 5, 3, 7}));
     all.push_back(Make(0, app::OpenEdit{2, 10, 5, 3, 11, "=A1", 8}));
     all.push_back(Make(0, app::EndEdit{2, 10}));
-    all.push_back(Make(1, app::GridEvent{2, 10, 9, app::GridEventKind::kPending,
-                                         4, 2, true, false, "=A"}));
     all.push_back(Make(1, app::CellsSet{2, 10}));
     all.push_back(Make(1, app::CellsRefused{2, 10}));
     all.push_back(Make(1, app::Close{2}));
@@ -1157,15 +1155,6 @@ void TestGridLimits() {
   EXPECT(!Allowed<App>(app::OpenEdit{1, 0, 0, 1024, 0, "", 0}));
   EXPECT(Allowed<App>(app::EndEdit{1, 0}));
   EXPECT(!Allowed<App>(app::EndEdit{0, 0}));
-  EXPECT(Allowed<App>(app::GridEvent{1, 0, 0xFFFFFFFFU,
-                                     app::GridEventKind::kCleared, 999999, 1023,
-                                     true, true, Text(1024)}));
-  EXPECT(!Allowed<App>(app::GridEvent{1, 0, 0, app::GridEventKind::kSelected,
-                                      1000000, 0, false, false, ""}));
-  EXPECT(!Allowed<App>(app::GridEvent{1, 0, 0, app::GridEventKind::kSelected, 0,
-                                      1024, false, false, ""}));
-  EXPECT(!Allowed<App>(app::GridEvent{1, 0, 0, app::GridEventKind::kSelected, 0,
-                                      0, false, false, Text(1025)}));
   EXPECT(Allowed<App>(app::CellsSet{1, 0}));
   EXPECT(!Allowed<App>(app::CellsSet{0, 0}));
   EXPECT(Allowed<App>(app::CellsRefused{1, 0}));

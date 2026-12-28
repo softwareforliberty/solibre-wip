@@ -213,7 +213,6 @@ void Worker::OnPointer(const worker::Pointer &pointer) {
   if (found == shown_.end()) {
     return;
   }
-  found->second.scene.SetGridRoom(outbox_.GridRoomLeft());
   found->second.scene.OnPointer(pointer, output_->Now(), Styled());
   SendSceneEvents(found->first, found->second.scene);
   Flush();
@@ -660,11 +659,6 @@ void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
       ToApp(submitted);
     }
   }
-  for (const app::GridEvent &event : scene.TakeGridEvents()) {
-    if (!app_gone_) {
-      ToApp(event);
-    }
-  }
   for (const app::GridPointer &pointer : scene.TakeGridPointers()) {
     if (!app_gone_) {
       ToApp(pointer);
@@ -685,7 +679,6 @@ void Worker::OnKey(const worker::Key &key) {
   std::uint8_t modifiers = 0;
   std::int32_t focus = -1;
   if (found != shown_.end()) {
-    found->second.scene.SetGridRoom(outbox_.GridRoomLeft());
     taken = found->second.scene.OnKey(key, output_->Now(), Styled());
     if (taken && key.pressed) {
       taken_keys_.insert(key.keysym);
@@ -988,7 +981,6 @@ void Worker::SendGridAnswers(const CommitResult &result) {
     if (shown == shown_.end()) {
       continue;
     }
-    shown->second.scene.SetGridRoom(outbox_.GridRoomLeft());
     shown->second.scene.OnGrid(answer, output_->Now(), Styled());
     SendSceneEvents(answer.window, shown->second.scene);
   }

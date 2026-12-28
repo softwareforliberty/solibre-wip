@@ -678,12 +678,7 @@ void NodeState::HearGrid(const display::GridEffects &effects) {
     }
     heard_.selected = Cell{event.cell.row, event.cell.column};
     if (events_ != nullptr) {
-      // The protocol's kinds are the editor's, in the same order.
-      events_->GridEvent(display::protocol::app::GridEvent{
-          window_ != nullptr ? window_->Id() : 0, id_, event.serial,
-          static_cast<display::protocol::app::GridEventKind>(event.kind),
-          event.cell.row, event.cell.column, event.in_bar, event.after_input,
-          event.text});
+      events_->GridEvent(event);
     }
   }
   grid_unheard_.clear();

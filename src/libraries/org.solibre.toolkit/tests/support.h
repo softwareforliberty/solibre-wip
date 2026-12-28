@@ -24,6 +24,7 @@
 #include "core/ports.h"
 #include "kit/unique_fd.h"
 #include "protocol/app.h"
+#include "scene/grid_editor.h"
 #include "scene/rules.h"
 #include "solibre/memory/memory.h"
 #include "solibre/toolkit/types.h"
@@ -325,7 +326,7 @@ class FakeNodeEvents final : public detail::NodeEvents {
   void AreaCaret(const TextAreaCaret &caret) override {
     area_carets.push_back(caret);
   }
-  void GridEvent(const app::GridEvent &event) override {
+  void GridEvent(const display::GridEvent &event) override {
     grid_events.push_back(event);
     if (during_grid_event) {
       during_grid_event();
@@ -335,7 +336,7 @@ class FakeNodeEvents final : public detail::NodeEvents {
 
   /// The events of a grid in the order they came, and whether each answer to
   /// its cells was a refusal.
-  std::vector<app::GridEvent> grid_events;
+  std::vector<display::GridEvent> grid_events;
   std::vector<bool> grid_answers;
   /// What the handler of a grid's event does besides hearing it.
   std::function<void()> during_grid_event;

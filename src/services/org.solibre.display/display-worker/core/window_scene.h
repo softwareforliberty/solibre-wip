@@ -89,13 +89,6 @@ class WindowScene {
   /// again if it is due (R75).
   void OnTime(std::int64_t now);
 
-  /// How many grid events the app's outbox can still keep, which a key or a
-  /// press that would add more is taken without (R34).
-  void SetGridRoom(std::size_t room) { grid_room_ = room; }
-
-  /// The grid events since the last call, in order, for the app (R34).
-  [[nodiscard]] std::vector<protocol::app::GridEvent> TakeGridEvents();
-
   /// The presses on grids and their fields since the last call, in order,
   /// for the app's grid editor (file-tracking R39).
   [[nodiscard]] std::vector<protocol::app::GridPointer> TakeGridPointers();
@@ -522,9 +515,7 @@ class WindowScene {
 
   Interaction interaction_;
   std::map<NodeId, GridState> grids_;
-  std::vector<protocol::app::GridEvent> grid_events_;
   std::vector<protocol::app::GridPointer> grid_pointers_;
-  std::size_t grid_room_ = scene::kMaxKeptGridEvents;
   std::map<NodeId, AreaState> areas_;
   std::vector<protocol::app::TextViewport> text_viewports_;
   std::vector<protocol::app::TextFocus> area_focus_;

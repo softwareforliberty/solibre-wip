@@ -458,23 +458,6 @@ void Dispatch::On(const display::protocol::app::AreaRefused &refused) {
   }
 }
 
-void Dispatch::On(const display::protocol::app::GridEvent &event) {
-  NodeState *node = FindNode(event.window, event.node);
-  if (node == nullptr || node->Grid() == nullptr) {
-    return;
-  }
-  // The serial is had even by an event dropped below: the app's `Select` and
-  // `OpenEdit` then carry it as seen.
-  node->Heard().serial = event.serial;
-  if (event.row >= node->Props().rows ||
-      event.column >= node->Props().columns) {
-    return;
-  }
-  // Each event is on the selected cell, so the app has now heard it.
-  node->Heard().selected = Cell{event.row, event.column};
-  node->Events()->GridEvent(event);
-}
-
 namespace {
 
 // What the grid's input makes of a press that came on `node`, the grid or its

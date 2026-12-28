@@ -240,7 +240,6 @@ void TestAKeyOnTheGridIsLeftForTheApp() {
   rig.Press('h', "h");
   Expect(!rig.Taken());
   Expect(rig.Pointers().empty());
-  Expect(rig.Scene().TakeGridEvents().empty());
 }
 
 // Covers: spreadsheet R19, R24, file-tracking R39: the pending text the app's

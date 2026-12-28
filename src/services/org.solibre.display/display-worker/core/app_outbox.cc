@@ -161,13 +161,6 @@ bool SameGrid(const app::FromWorker &kept, const Answer &message) {
          SameNode(kept, app::CellsRefused{message.window, message.node});
 }
 
-// Whether a grid event moves the selection or is a pending text, of which the
-// one just before it for the same grid is replaced (R34).
-bool Coalesces(const app::GridEvent &event) {
-  return event.kind == app::GridEventKind::kSelected ||
-         event.kind == app::GridEventKind::kPending;
-}
-
 // Whether the message answers a text area's set or a grid's cell sets.
 bool IsAnswer(const app::FromWorker &message) {
   return HoldsAny<app::AreaSet, app::AreaRefused, app::CellsSet,
@@ -219,7 +212,7 @@ bool AppOutbox::Keeps(const app::FromWorker &message) {
                   app::FieldFocus, app::BoxSized, app::Variant, app::RowsWanted,
                   app::Resized, app::AreaSet, app::AreaRefused, app::FoundApp,
                   app::AppState, app::Dismiss, app::CellsSet, app::CellsRefused,
-                  app::GridEvent, app::TextStep>(message) ||
+                  app::TextStep>(message) ||
          InFocusedSet(message);
 }
 
@@ -277,36 +270,6 @@ void AppOutbox::JoinEdits() {
   }
 }
 
-bool AppOutbox::CoalescesInto(const app::GridEvent &event) const {
-  if (queue_.empty() || !Coalesces(event)) {
-    return false;
-  }
-  const Entry &last = queue_.back();
-  if (last.kind != Entry::Kind::kMessage || !last.message.has_value()) {
-    return false;
-  }
-  const auto *before = std::get_if<app::GridEvent>(&*last.message);
-  return before != nullptr && before->window == event.window &&
-         before->node == event.node && before->kind == event.kind;
-}
-
-std::size_t AppOutbox::KeptGridEvents() const {
-  return static_cast<std::size_t>(
-      std::ranges::count_if(queue_, [](const Entry &entry) {
-        return entry.kind == Entry::Kind::kMessage &&
-               std::holds_alternative<app::GridEvent>(*entry.message);
-      }));
-}
-
-bool AppOutbox::GridRoom(std::size_t events) const {
-  return events <= GridRoomLeft();
-}
-
-std::size_t AppOutbox::GridRoomLeft() const {
-  return scene::kMaxKeptGridEvents -
-         std::min(KeptGridEvents(), scene::kMaxKeptGridEvents);
-}
-
 bool AppOutbox::IsTextStep(const Entry &entry) {
   return entry.kind == Entry::Kind::kMessage && entry.message.has_value() &&
          std::holds_alternative<app::TextStep>(*entry.message);
@@ -339,11 +302,6 @@ void AppOutbox::KeepTextStep(const app::TextStep &step) {
 void AppOutbox::Keep(const app::FromWorker &message) {
   if (const auto *step = std::get_if<app::TextStep>(&message)) {
     KeepTextStep(*step);
-    return;
-  }
-  if (const auto *event = std::get_if<app::GridEvent>(&message);
-      event != nullptr && CoalescesInto(*event)) {
-    queue_.back().message = CopyOf(message);
     return;
   }
   // A `focused-app` starts a new focused set, which the one kept is not.

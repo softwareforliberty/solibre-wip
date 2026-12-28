@@ -8,7 +8,6 @@
 #include <cstdint>
 #include <memory>
 #include <string>
-#include <utility>
 #include <vector>
 
 #include "../../../../../tests/support/check.h"
@@ -65,12 +64,12 @@ struct Sheet {
   TextField &edit = column.Add(std::make_unique<TextField>()).value().get();
 };
 
-app::GridEvent Event(std::uint32_t serial, app::GridEventKind kind,
-                     std::uint32_t row, std::uint32_t column,
-                     std::string text = "", bool in_bar = false,
-                     bool after_input = false) {
-  return app::GridEvent{1,      kGrid,  serial,      kind,           row,
-                        column, in_bar, after_input, std::move(text)};
+// The worker's report of a Down key on the focused grid, which the grid's own
+// input takes as a selection move.
+app::Key DownKey() {
+  constexpr std::uint32_t kDown = 0xff54;
+  return app::Key{
+      1, kDown, "", true, false, 0, static_cast<std::int32_t>(kGrid), 0};
 }
 
 void TestAGridIsOneByOneWithItsDefaultLookAndRole() {
@@ -230,8 +229,7 @@ void TestAnEqualCellIsSentAgainAsTheAppSetIt() {
   });
 
   Expect(sheet.harness.Run(
-             {Messages(app::CellsSet{1, kGrid}),
-              Messages(Event(1, app::GridEventKind::kSelected, 0, 0))}) == 1);
+             {Messages(app::CellsSet{1, kGrid}), Messages(DownKey())}) == 1);
 
   Expect(turn == 1);
   Expect(SentOf<app::SetCells>(sheet.harness.Platform()).size() == 2);
@@ -248,10 +246,9 @@ void TestOneGroupIsOutstandingAndTheNextWaitsForTheAnswer() {
 
   // The first group goes; a selection makes the app set another cell while it
   // is unanswered, which waits; then the answer lets it go.
-  const int status = sheet.harness.Run(
-      {Messages(Event(1, app::GridEventKind::kSelected, 1, 1)),
-       Messages(Event(2, app::GridEventKind::kSelected, 2, 2)),
-       Messages(app::CellsSet{1, kGrid})});
+  const int status =
+      sheet.harness.Run({Messages(DownKey()), Messages(DownKey()),
+                         Messages(app::CellsSet{1, kGrid})});
 
   Expect(status == 1);
   const auto sets = SentOf<app::SetCells>(sheet.harness.Platform());
@@ -313,18 +310,17 @@ void TestANewSessionSendsEveryCellAgainAndTheSelectionAndHearsNothingStale() {
   Expect(sheet.grid.SetCell(0, 0, "a", CellKind::kStart).has_value());
   Expect(sheet.grid.SetCell(3, 3, "b", CellKind::kStart).has_value());
 
-  Expect(sheet.harness.Run(
-             {Messages(app::CellsSet{1, kGrid}),
-              Messages(Event(4, app::GridEventKind::kSelected, 5, 6)),
-              Messages(app::Session{2})}) == 1);
+  Expect(sheet.harness.Run({Messages(app::CellsSet{1, kGrid}),
+                            Messages(DownKey()), Messages(app::Session{2})}) ==
+         1);
 
   const auto sets = SentOf<app::SetCells>(sheet.harness.Platform());
   Expect(sets.size() == 2);
   Expect(sets.at(1).cells.size() == 2 && sets.at(1).texts == "ab");
   const auto selects = SentOf<app::SelectCell>(sheet.harness.Platform());
-  Expect(selects.size() == 1);
-  Expect(selects.at(0).row == 5 && selects.at(0).column == 6 &&
-         selects.at(0).seen == 0);
+  Expect(!selects.empty());
+  Expect(selects.back().row == 1 && selects.back().column == 0 &&
+         selects.back().seen == 0);
 }
 
 // Covers: file-tracking R39: the app's Select goes to the grid's own input,
@@ -354,82 +350,6 @@ void TestSelectOutsideTheGridIsOutOfRange() {
   Expect(Is(sheet.grid.Select(0, 5), Error::kOutOfRange));
   Expect(sheet.grid.Select(4, 4).has_value());
   Expect(sheet.grid.Selected() == Cell{4, 4});
-}
-
-void TestSelectedIsTheCellOfTheLatestEventGivenToTheApp() {
-  Sheet sheet;
-  Expect(sheet.grid.SetSize(10, 10).has_value());
-  std::vector<Cell> selected_in_handlers;
-  sheet.grid.OnPending([&](Cell, const std::string &) {
-    selected_in_handlers.push_back(sheet.grid.Selected());
-  });
-
-  Expect(sheet.harness.Run({Messages(
-             Event(1, app::GridEventKind::kSelected, 2, 3),
-             Event(2, app::GridEventKind::kPending, 4, 5, "x"))}) == 1);
-
-  Expect(selected_in_handlers == std::vector<Cell>{Cell{4, 5}});
-  Expect(sheet.grid.Selected() == Cell{4, 5});
-}
-
-void TestEachHandlerIsGivenTheCellItsEventHappenedOn() {
-  Sheet sheet;
-  Expect(sheet.grid.SetSize(10, 10).has_value());
-  std::string log;
-  const auto name = [](Cell cell) {
-    return std::to_string(cell.row) + "," + std::to_string(cell.column);
-  };
-  sheet.grid.OnSelected([&](Cell cell) { log += "sel " + name(cell) + ";"; });
-  sheet.grid.OnStartEdit([&](Cell cell, bool in_bar) {
-    log += "start " + name(cell) + (in_bar ? " bar;" : ";");
-  });
-  sheet.grid.OnPending([&](Cell cell, const std::string &text) {
-    log += "pending " + name(cell) + " " + text + ";";
-  });
-  sheet.grid.OnDropped([&](Cell cell) { log += "drop " + name(cell) + ";"; });
-  sheet.grid.OnOpened([&](Cell cell, bool in_bar) {
-    log += "open " + name(cell) + (in_bar ? " bar;" : ";");
-  });
-  sheet.grid.OnCommit([&](Cell cell, const GridCommit &commit) {
-    log += "commit " + name(cell) + " " + commit.text +
-           (commit.after_input ? " after;" : ";");
-  });
-  sheet.grid.OnCancel([&](Cell cell) { log += "cancel " + name(cell) + ";"; });
-  sheet.grid.OnClear([&](Cell cell) { log += "clear " + name(cell) + ";"; });
-
-  Expect(sheet.harness.Run({Messages(
-             Event(1, app::GridEventKind::kSelected, 1, 2),
-             Event(2, app::GridEventKind::kStartEdit, 1, 2, "", true),
-             Event(3, app::GridEventKind::kPending, 1, 2, "ab"),
-             Event(4, app::GridEventKind::kDropped, 1, 2),
-             Event(5, app::GridEventKind::kOpened, 1, 2, "", true),
-             Event(6, app::GridEventKind::kCommitted, 1, 2, "z", false, true),
-             Event(7, app::GridEventKind::kCancelled, 1, 2),
-             Event(8, app::GridEventKind::kCleared, 1, 2))}) == 1);
-
-  Expect(log ==
-         "sel 1,2;start 1,2 bar;pending 1,2 ab;drop 1,2;open 1,2 bar;"
-         "commit 1,2 z after;cancel 1,2;clear 1,2;");
-}
-
-void TestAnEventOutsideTheGridsSizeIsNotGivenToTheAppButCountsAsHad() {
-  Sheet sheet;
-  Expect(sheet.grid.SetSize(3, 3).has_value());
-  int heard = 0;
-  sheet.grid.OnSelected([&](Cell) { ++heard; });
-  sheet.grid.OnCommit([&](Cell, const GridCommit &) { ++heard; });
-  sheet.grid.OnSelected([&](Cell) {
-    ++heard;
-    Expect(sheet.grid.Select(1, 1).has_value());
-  });
-
-  Expect(sheet.harness.Run(
-             {Messages(Event(9, app::GridEventKind::kCommitted, 5, 5, "lost"),
-                       Event(10, app::GridEventKind::kSelected, 0, 1))}) == 1);
-
-  Expect(heard == 1);
-  const auto selects = SentOf<app::SelectCell>(sheet.harness.Platform());
-  Expect(selects.size() == 1 && selects.at(0).row == 1);
 }
 
 // Covers: file-tracking R39: the app's OpenEdit goes to the grid's input,
@@ -593,9 +513,6 @@ int main() {
   TestANewSessionSendsEveryCellAgainAndTheSelectionAndHearsNothingStale();
   TestSelectGoesToTheInputWhichDrawsItAndTellsTheApp();
   TestSelectOutsideTheGridIsOutOfRange();
-  TestSelectedIsTheCellOfTheLatestEventGivenToTheApp();
-  TestEachHandlerIsGivenTheCellItsEventHappenedOn();
-  TestAnEventOutsideTheGridsSizeIsNotGivenToTheAppButCountsAsHad();
   TestOpenEditNamesItsCellAndFieldAndSetsTheFieldsText();
   TestOpenEditOnACellThatIsNotSelectedIsIgnored();
   TestOpenEditCutsItsTextAt1024BytesOnACharacterBoundary();

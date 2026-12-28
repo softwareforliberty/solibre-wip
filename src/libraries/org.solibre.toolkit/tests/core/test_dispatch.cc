@@ -24,6 +24,7 @@
 #include "core/typing_steps.h"
 #include "core/window_model.h"
 #include "protocol/app.h"
+#include "scene/grid_editor.h"
 #include "scene/rules.h"
 #include "solibre/toolkit/modifiers.h"
 #include "solibre/toolkit/types.h"
@@ -636,89 +637,7 @@ struct GridFixture : Fixture {
                .has_value());
     node->InputResize(rows, columns);
   }
-
-  [[nodiscard]] app::GridEvent Event(std::uint32_t serial,
-                                     app::GridEventKind kind, std::uint32_t row,
-                                     std::uint32_t column) const {
-    return app::GridEvent{1,      node->Id(), serial, kind,         row,
-                          column, false,      false,  std::string()};
-  }
 };
-
-void TestAGridEventsAreGivenToTheNodeInOrderWithTheirSerials() {
-  GridFixture fixture(10, 10);
-
-  fixture.dispatch.Handle(
-      fixture.Event(1, app::GridEventKind::kSelected, 2, 3));
-  fixture.dispatch.Handle(
-      fixture.Event(2, app::GridEventKind::kStartEdit, 2, 3));
-  fixture.dispatch.Handle(fixture.Event(3, app::GridEventKind::kPending, 2, 3));
-  fixture.dispatch.Handle(fixture.Event(4, app::GridEventKind::kCleared, 2, 3));
-
-  Expect(fixture.events.grid_events.size() == 4);
-  Expect(fixture.events.grid_events.at(0).kind ==
-         app::GridEventKind::kSelected);
-  Expect(fixture.events.grid_events.at(1).kind ==
-         app::GridEventKind::kStartEdit);
-  Expect(fixture.events.grid_events.at(2).kind == app::GridEventKind::kPending);
-  Expect(fixture.events.grid_events.at(3).kind == app::GridEventKind::kCleared);
-  Expect(fixture.events.grid_events.at(0).row == 2 &&
-         fixture.events.grid_events.at(0).column == 3);
-  Expect(fixture.node->Heard().serial == 4);
-}
-
-void TestTheSerialIsRecordedBeforeTheAppHearsOfTheEvent() {
-  GridFixture fixture(10, 10);
-  std::uint32_t serial_heard = 0;
-  fixture.events.during_grid_event = [&] {
-    serial_heard = fixture.node->Heard().serial;
-  };
-
-  fixture.dispatch.Handle(
-      fixture.Event(7, app::GridEventKind::kSelected, 1, 1));
-
-  Expect(serial_heard == 7);
-}
-
-void TestTheSelectionIsTheCellOfTheLatestEventHeard() {
-  GridFixture fixture(10, 10);
-  Expect(fixture.node->Heard().selected == Cell{0, 0});
-
-  fixture.dispatch.Handle(
-      fixture.Event(1, app::GridEventKind::kSelected, 4, 5));
-  fixture.dispatch.Handle(fixture.Event(2, app::GridEventKind::kPending, 6, 7));
-  fixture.dispatch.Handle(
-      fixture.Event(3, app::GridEventKind::kCommitted, 8, 9));
-
-  Expect(fixture.node->Heard().selected == Cell{8, 9});
-}
-
-void TestAnEventOutsideTheGridsSizeIsDroppedAfterItsSerialIsRecorded() {
-  GridFixture fixture(5, 3);
-
-  fixture.dispatch.Handle(
-      fixture.Event(1, app::GridEventKind::kSelected, 2, 2));
-  // The grid shrank since the worker sent these.
-  fixture.dispatch.Handle(
-      fixture.Event(2, app::GridEventKind::kSelected, 5, 0));
-  fixture.dispatch.Handle(
-      fixture.Event(3, app::GridEventKind::kCommitted, 0, 3));
-  fixture.dispatch.Handle(fixture.Event(4, app::GridEventKind::kPending, 9, 9));
-
-  Expect(fixture.events.grid_events.size() == 1);
-  Expect(fixture.node->Heard().serial == 4);
-  // An event outside the grid is not the selection.
-  Expect(fixture.node->Heard().selected == Cell{2, 2});
-}
-
-void TestTheLastRowAndColumnAreInsideTheGrid() {
-  GridFixture fixture(5, 3);
-
-  fixture.dispatch.Handle(
-      fixture.Event(1, app::GridEventKind::kSelected, 4, 2));
-
-  Expect(fixture.events.grid_events.size() == 1);
-}
 
 // Covers: file-tracking R39: a key on the focused grid goes to its input,
 // which moves the selection and tells the app and the worker, and is not the
@@ -732,7 +651,7 @@ void TestAKeyOnTheFocusedGridGoesToItsInputAndIsTaken() {
   fixture.dispatch.Handle(app::Key{1, kDown, "", false, false, 0, focus, 0});
 
   Expect(fixture.events.grid_events.size() == 1);
-  Expect(fixture.events.grid_events.at(0).row == 1);
+  Expect(fixture.events.grid_events.at(0).cell.row == 1);
   Expect(fixture.node->Heard().selected == Cell{1, 0});
   Expect(fixture.window_events.keys.empty());
   Expect(fixture.node->Input()->Editor().Selected().row == 1);
@@ -773,22 +692,7 @@ void TestAGridPointerGoesToTheInput() {
   fixture.dispatch.Handle(app::GridPointer{1, grid, 3, 2, false, 2, 0, 0});
   Expect(fixture.events.grid_events.size() == 2);
   Expect(fixture.events.grid_events.at(1).kind ==
-         app::GridEventKind::kStartEdit);
-}
-
-void TestAGridEventForAnotherNodeOrAnUnknownOneIsIgnored() {
-  Fixture field;
-  field.dispatch.Handle(app::GridEvent{1, field.node->Id(), 1,
-                                       app::GridEventKind::kSelected, 0, 0,
-                                       false, false, std::string()});
-  field.dispatch.Handle(app::GridEvent{1, 77, 1, app::GridEventKind::kSelected,
-                                       0, 0, false, false, std::string()});
-  field.dispatch.Handle(app::GridEvent{9, field.node->Id(), 1,
-                                       app::GridEventKind::kSelected, 0, 0,
-                                       false, false, std::string()});
-
-  Expect(field.events.grid_events.empty());
-  Expect(field.node->Heard().serial == 0);
+         solibre::display::GridEventKind::kStartEdit);
 }
 
 // jscpd:ignore-start (a test names what it sets up)
@@ -1124,15 +1028,9 @@ int main() {
   TestABoxSizeIsToldToItsNode();
   TestAFieldFocusIsKeptAndToldToItsNodeWhenItChanges();
   TestAFieldFocusForAnUnknownNodeOrANodeThatIsNoFieldIsIgnored();
-  TestAGridEventsAreGivenToTheNodeInOrderWithTheirSerials();
-  TestTheSerialIsRecordedBeforeTheAppHearsOfTheEvent();
-  TestTheSelectionIsTheCellOfTheLatestEventHeard();
-  TestAnEventOutsideTheGridsSizeIsDroppedAfterItsSerialIsRecorded();
-  TestTheLastRowAndColumnAreInsideTheGrid();
   TestAKeyOnTheFocusedGridGoesToItsInputAndIsTaken();
   TestAKeyTheGridDoesNotTakeIsTheWindows();
   TestAGridPointerGoesToTheInput();
-  TestAGridEventForAnotherNodeOrAnUnknownOneIsIgnored();
   TestAnAnswerToAnOutstandingGroupIsGivenToTheNode();
   TestARefusalMarksTheGroupsCellsChangedAndIsGivenToTheNode();
   TestAnAnswerNoGroupWaitsForTellsTheNodeNothing();

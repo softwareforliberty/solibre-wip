@@ -148,7 +148,7 @@ class WidgetNode final : public NodeEvents {
   /// cells.
   void SetGridHandlers(std::shared_ptr<GridHandlers> handlers);
   /// Runs the grid event handler.
-  void GridEvent(const display::protocol::app::GridEvent &event) override;
+  void GridEvent(const display::GridEvent &event) override;
   /// Runs the grid answer handler.
   void GridAnswer(bool refused) override;
   /// Sets what takes the window's keys for the node, which takes them while

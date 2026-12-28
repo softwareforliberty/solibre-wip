@@ -7,8 +7,10 @@
 
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../../../../../tests/support/check.h"
@@ -17,6 +19,7 @@
 #include "core/node_state.h"
 #include "core/rows.h"
 #include "protocol/app.h"
+#include "scene/grid_editor.h"
 #include "scene/rules.h"
 #include "solibre/toolkit/modifiers.h"
 #include "solibre/toolkit/types.h"
@@ -25,7 +28,9 @@ namespace {
 
 namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
+using solibre::toolkit::Cell;
 using solibre::toolkit::Click;
+using solibre::toolkit::GridCommit;
 using solibre::toolkit::Modifier;
 using solibre::toolkit::Modifiers;
 namespace edit = solibre::toolkit::detail::edit;
@@ -243,7 +248,57 @@ void TestAFailedFocusRingEditPutsBackEveryNodeChanged() {
 
 }  // namespace
 
+// Covers: spreadsheet R34: each handler is given the cell its event happened
+// on, and the text and flags of the event that has them.
+void TestEachGridHandlerIsGivenTheCellItsEventHappenedOn() {
+  using solibre::display::GridEvent;
+  using solibre::display::GridEventKind;
+  using solibre::toolkit::detail::GridHandlers;
+  WidgetNode node(Kind::kGrid, Properties{});
+  auto on = std::make_shared<GridHandlers>();
+  std::string log;
+  const auto name = [](Cell cell) {
+    return std::to_string(cell.row) + "," + std::to_string(cell.column);
+  };
+  on->selected = [&](Cell cell) { log += "sel " + name(cell) + ";"; };
+  on->start_edit = [&](Cell cell, bool in_bar) {
+    log += "start " + name(cell) + (in_bar ? " bar;" : ";");
+  };
+  on->pending = [&](Cell cell, const std::string &text) {
+    log += "pending " + name(cell) + " " + text + ";";
+  };
+  on->dropped = [&](Cell cell) { log += "drop " + name(cell) + ";"; };
+  on->opened = [&](Cell cell, bool in_bar) {
+    log += "open " + name(cell) + (in_bar ? " bar;" : ";");
+  };
+  on->commit = [&](Cell cell, const GridCommit &commit) {
+    log += "commit " + name(cell) + " " + commit.text +
+           (commit.after_input ? " after;" : ";");
+  };
+  on->cancel = [&](Cell cell) { log += "cancel " + name(cell) + ";"; };
+  on->clear = [&](Cell cell) { log += "clear " + name(cell) + ";"; };
+  node.SetGridHandlers(on);
+
+  const auto event = [](GridEventKind kind, std::string text, bool in_bar,
+                        bool after_input) {
+    return GridEvent{1, kind, {1, 2}, in_bar, after_input, std::move(text)};
+  };
+  node.GridEvent(event(GridEventKind::kSelected, "", false, false));
+  node.GridEvent(event(GridEventKind::kStartEdit, "", true, false));
+  node.GridEvent(event(GridEventKind::kPending, "ab", false, false));
+  node.GridEvent(event(GridEventKind::kDropped, "", false, false));
+  node.GridEvent(event(GridEventKind::kOpened, "", true, false));
+  node.GridEvent(event(GridEventKind::kCommitted, "z", false, true));
+  node.GridEvent(event(GridEventKind::kCancelled, "", false, false));
+  node.GridEvent(event(GridEventKind::kCleared, "", false, false));
+
+  Expect(log ==
+         "sel 1,2;start 1,2 bar;pending 1,2 ab;drop 1,2;open 1,2 bar;"
+         "commit 1,2 z after;cancel 1,2;clear 1,2;");
+}
+
 int main() {
+  TestEachGridHandlerIsGivenTheCellItsEventHappenedOn();
   TestTheFocusNodesAreTheInputNodeAndTheInnerNodesAdded();
   TestAFocusNodeAddedLaterTakesTheCurrentRingSetting();
   TestAFailedFocusRingEditPutsBackEveryNodeChanged();

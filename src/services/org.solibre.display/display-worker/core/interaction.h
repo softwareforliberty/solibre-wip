@@ -98,27 +98,17 @@ struct BarCall {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
-/// What a key or a press asks of a grid's `GridEditor`, which the owner makes
-/// the call of (R20, R34): a key of the focused grid, a key of an open edit's
-/// field, a press on the grid (its place in device pixels in the window and
-/// its click count), a press on the formula bar with no edit open, or a press
-/// on an open edit's field.
+/// What a press asks of the app's grid editor, which the owner tells it as a
+/// `grid-pointer` (R20, R34): a press on the grid (its place in device pixels
+/// in the window and its click count), on the formula bar with no edit open,
+/// or on an open edit's field.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // A plain value that the owner reads.
 struct GridInput {
-  enum class Kind : std::uint8_t {
-    kKey,
-    kEditKey,
-    kPress,
-    kBarPress,
-    kFieldPress
-  };
-  Kind kind = Kind::kKey;
-  /// The grid for a key or a press on it, else the field.
+  enum class Kind : std::uint8_t { kPress, kBarPress, kFieldPress };
+  Kind kind = Kind::kPress;
+  /// The grid for a press on it, else the field.
   NodeId node = 0;
-  GridKey key = GridKey::kOther;
-  /// A typed text.
-  std::string text;
   double x = 0;
   double y = 0;
   int count = 1;

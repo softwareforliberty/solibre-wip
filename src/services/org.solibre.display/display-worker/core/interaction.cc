@@ -415,7 +415,7 @@ bool Interaction::PressGridPart(const ResolvedNode &node, double x, double y,
   input.x = x;
   input.y = y;
   input.count = *kind == GridInput::Kind::kPress ? CountClick(node.id) : 1;
-  effects.grid_inputs.push_back(std::move(input));
+  effects.grid_inputs.push_back(input);
   if (*kind == GridInput::Kind::kFieldPress) {
     // The press places the caret of the open edit's field.
     FieldEdit edit;

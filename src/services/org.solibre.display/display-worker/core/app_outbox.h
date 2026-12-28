@@ -56,14 +56,6 @@ class AppOutbox {
   /// keeps them), and dropped otherwise.
   void Send(const protocol::app::FromWorker &message);
 
-  /// Whether the outbox can keep `events` more grid events: at most 4,096 are
-  /// kept for an app that can't take them (R34). A selection move or a pending
-  /// text replaces the one just before it for the same grid, and counts once.
-  [[nodiscard]] bool GridRoom(std::size_t events) const;
-
-  /// How many more grid events `GridRoom` takes.
-  [[nodiscard]] std::size_t GridRoomLeft() const;
-
   /// Sends the edit of text area `node` of `window` that took `serial`, as an
   /// `area-edited`, after every message kept before it; an edit the
   /// connection can't take is kept (R9).
@@ -130,10 +122,6 @@ class AppOutbox {
   /// list or window.
   [[nodiscard]] static bool Same(const protocol::app::FromWorker &kept,
                                  const protocol::app::FromWorker &message);
-  /// Whether the event replaces the last kept message, a move or a pending
-  /// text of the same grid.
-  [[nodiscard]] bool CoalescesInto(const protocol::app::GridEvent &event) const;
-  [[nodiscard]] std::size_t KeptGridEvents() const;
   [[nodiscard]] static bool Keeps(const protocol::app::FromWorker &message);
   [[nodiscard]] static bool IsTextStep(const Entry &entry);
   void KeepTextStep(const protocol::app::TextStep &step);
