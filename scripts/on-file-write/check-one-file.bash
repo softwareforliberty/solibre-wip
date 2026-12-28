@@ -243,6 +243,14 @@ findings_in() {
 # own work (W105).
 readonly INCLUDERS_LINT_JOBS=2
 
+# The CPU weight of a write's lint in the background, out of the default
+# 100, as the audit's (SOLIBRE_RUN_WEIGHT): the commit gate a vibe waits on
+# takes the processors first. A builder's 41 writes in a gate's first three
+# minutes started lints at the gate's own weight, beside its clang-tidy and
+# compiles on a machine of 4 fast and 6 slow cores, where that lint took
+# 82 s a source, 12 s alone (files-app, 2026-12-28).
+readonly WRITE_LINT_CPU_WEIGHT=10
+
 # Lints in the background the sources given, the other includers of the
 # headers written: a header's change can break a source nobody wrote, as
 # moving a declaration to another header fails an includer's include check,
@@ -290,7 +298,8 @@ lint_includers_later() {
   shasum -a 256 -- "${headers[@]}" >"${record}/files" || return 1
   shasum -a 256 -- "${sources[@]}" >"${record}/inputs" || return 1
   : >"${record}/whole"
-  env -u SOLIBRE_RUN TIDY_JOBS_MAX="${INCLUDERS_LINT_JOBS}" nohup \
+  env -u SOLIBRE_RUN TIDY_JOBS_MAX="${INCLUDERS_LINT_JOBS}" \
+    SOLIBRE_RUN_WEIGHT="${WRITE_LINT_CPU_WEIGHT}" nohup \
     "$(dirname -- "${BASH_SOURCE[0]}")/lint-in-background.bash" \
     "${record}" </dev/null >/dev/null 2>&1 &
   printf '%s\n' "$!" >"${record}/pid"
@@ -386,7 +395,7 @@ cxx_lint_written() {
   shasum -a 256 -- "${lint[@]}" >"${record}/inputs" || return 1
   # Apart from this check's files and output, so it outlives the check; and
   # in a run of its own, as this check's close ends every step of its run.
-  env -u SOLIBRE_RUN nohup \
+  env -u SOLIBRE_RUN SOLIBRE_RUN_WEIGHT="${WRITE_LINT_CPU_WEIGHT}" nohup \
     "$(dirname -- "${BASH_SOURCE[0]}")/lint-in-background.bash" \
     "${record}" </dev/null >/dev/null 2>&1 &
   printf '%s\n' "$!" >"${record}/pid"

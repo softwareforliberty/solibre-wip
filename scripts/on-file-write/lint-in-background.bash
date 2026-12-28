@@ -170,6 +170,12 @@ main() {
   instance::open command || return
   # shellcheck disable=SC2034 # The gate's dev, sourced above, reads it.
   RUN_OPENED=1
+  # Beside a gate of this checkout, one clang-tidy at a time: its memory
+  # count can't see the gate's, whose steps run in process spaces of their
+  # own (scripts/lib/jobs-by-memory.sh), so it took its full count of jobs
+  # beside the gate's own (files-app, 2026-12-28).
+  # shellcheck disable=SC2034 # cxx_lint_run, sourced above, reads it.
+  ! late_lint_gate_runs "${PWD}" || TIDY_JOBS_MAX=1
   cxx_lint_files "${sources[@]}" >"${record}/output" 2>&1 || status=$?
   for other in ${taken[@]+"${taken[@]}"}; do
     write_findings "${other}" "${record}/output" "${status}"
