@@ -231,43 +231,87 @@ lint_plan() {
   done
 }
 
-# Lints every group of the caller's group_flags and group_sources side by
-# side, with the flags given before each group's own, and prints each group's
-# findings in the groups' order once all ended. Fails when any group did.
+# Lints every group of the caller's group_flags and group_sources, with the
+# flags given before each group's own, in one pool in the container
+# (scripts/lib/clang-tidy-pool.bash), and prints each group's findings in
+# the groups' order once all ended, a group with findings as a failure of
+# its own too (step::report_now). One scripts/lib/clang-tidy-with-cache.sh
+# a source skips one that was clean before with the same inputs, by content,
+# in every run (lint-test-caches R1), and runs clang-tidy on the rest in one
+# of the TIDY_JOBS slots (scripts/lib/run-in-a-job-slot.sh; cxx_lint_files
+# counts them from the processors and the free memory), so a lint whose
+# sources are clean isn't held to the memory's count (W85). The pool keeps
+# the key checks and the clang-tidys together to the machine's processors:
+# a pool a group started 3,000 processes (files-app, 2026-12-27).
+# TIDY_IMAGE_ID, which cxx_lint_files sets, keys what the sources read
+# outside the checkout; tidy_used is cxx_lint_files': the full lint's
+# running list, or empty. Fails when any group did.
 # Globals:
-#   group_flags, group_sources (the caller's), TIDY_JOBS, TIDY_SLOTS
+#   group_flags, group_sources (the caller's), TIDY_JOBS, TIDY_SLOTS,
+#   CLEANUP_DIR
 # Arguments:
 #   The flags every group takes.
 cxx_lint_groups() {
-  local name group_flag_words status=0 index
-  lint_pids=()
-  lint_outs=()
+  local name number=0 jobs='' source output status=0
+  local -a names=() pool_env=()
   for name in $(printf '%s\n' "${!group_sources[@]}" | LC_ALL=C sort); do
-    IFS=$'\x1f' read -ra group_flag_words <<<"${group_flags[${name}]}"
-    # shellcheck disable=SC2086 # The group's sources are one word each.
-    cxx_lint_start "${name}" "$@" "${group_flag_words[@]}" -- \
-      ${group_sources[${name}]}
+    number=$((number + 1))
+    # shellcheck disable=SC2034 # report_lint_groups reads it by name.
+    names[number]="${name}"
+    pool_env+=("TIDY_POOL_FLAGS_${number}=${group_flags[${name}]}")
+    for source in ${group_sources[${name}]}; do
+      jobs+="${number}"$'\t'"${source}"$'\n'
+    done
   done
-  for index in "${!lint_pids[@]}"; do
-    wait "${lint_pids[index]}" || status=1
-    cat -- "${lint_outs[index]}"
-    rm -f -- "${lint_outs[index]}"
-  done
+  output="$(mktemp "${CLEANUP_DIR}/tidy-pool.XXXXXX")" || return 1
+  dev_obj env TIDY_POOL_JOBS="${jobs}" "${pool_env[@]}" \
+    TIDY_CACHE="${TIDY_CACHE}" STORE="${STORE}" TIDY_JOBS="${TIDY_JOBS}" \
+    TIDY_SLOTS="${TIDY_SLOTS}" SOLIBRE_IMAGE_ID="packages:${TIDY_IMAGE_ID}" \
+    TIDY_USED="${tidy_used:-}" bash scripts/lib/clang-tidy-pool.bash \
+    --config="${NATIVE_CXX_CFG}" "$@" >"${output}" || status=1
+  report_lint_groups names <"${output}" || status=1
+  rm -f -- "${output}"
   return "${status}"
 }
 
-# Starts linting one group in the background, its findings going to a file of
-# their own; cxx_lint_groups waits for it and prints them.
-# Globals:
-#   lint_pids, lint_outs (changed), CLEANUP_DIR
+# Prints the pool's report (scripts/lib/clang-tidy-pool.bash) on stdin
+# group by group: each group's findings, and a group that failed as a
+# failure of its own (step::report_now), so the gate's watch hears of it.
+# Fails when any group did.
 # Arguments:
-#   cxx_lint_group's.
-cxx_lint_start() {
-  local out
-  out="$(mktemp "${CLEANUP_DIR}/tidy-group.XXXXXX")" || return 1
-  cxx_lint_group "$@" >"${out}" &
-  lint_pids+=("$!")
-  lint_outs+=("${out}")
+#   The name of the array of the groups' names, by number.
+report_lint_groups() {
+  local -n group_names="$1"
+  local line number group_status seconds findings='' current='' status=0
+  local -r group_re='^@@group ([0-9]+) ([0-9]+) ([0-9]+)$'
+  while IFS= read -r line || [[ -n "${line}" ]]; do
+    if [[ "${line}" =~ ${group_re} ]]; then
+      report_lint_group "${current}" "${group_status:-0}" "${seconds:-0}" \
+        "${findings}" || status=1
+      number="${BASH_REMATCH[1]}"
+      group_status="${BASH_REMATCH[2]}"
+      seconds="${BASH_REMATCH[3]}"
+      current="${group_names[number]}"
+      findings=''
+      continue
+    fi
+    findings+="${line}"$'\n'
+  done
+  report_lint_group "${current}" "${group_status:-0}" "${seconds:-0}" \
+    "${findings}" || status=1
+  return "${status}"
+}
+
+# Prints one group's findings, and reports them as a failure when the group
+# failed. Nothing for no group.
+# Arguments:
+#   The group's name, its status, its seconds, its findings.
+report_lint_group() {
+  [[ -n "$1" ]] || return 0
+  printf '%s' "$4"
+  [[ "$2" != 0 ]] || return 0
+  step::report_now 'c++ lint' "in $1, $3 s" "${4%$'\n'}"
+  return 1
 }
 
 # What c++ lint reads: the C++ sources and headers, those the build generates
@@ -279,53 +323,11 @@ cxx_lint_start() {
 readonly CXX_LINT_INPUTS=(
   'src/*' 'vendor/*' 'config/*' 'tests/support/*' 'Makefile' '.clang-tidy'
   '.clang-format' 'scripts/lib/clang-tidy-with-cache.sh'
+  'scripts/lib/clang-tidy-pool.bash' 'scripts/lib/run-in-a-job-slot.sh'
   'scripts/lib/clang-tidy-cache-owners.sh' 'tools/kdlnodes/*'
   'tools/pathgen/*' 'tools/identgen/*' 'tools/protogen/*' 'tools/icongen/*'
   'tools/store/*' 'tools/inputtrace/*'
 )
-
-# Runs clang-tidy over the files after the "--", with the flags before it;
-# the first argument names the group in its report. One
-# scripts/lib/clang-tidy-with-cache.sh per file, as many at once as the
-# processors, which skips a file that was clean before with the same inputs,
-# by content, in every run (lint-test-caches R1), and runs clang-tidy on the
-# rest in one of the TIDY_JOBS slots every group shares
-# (scripts/lib/run-in-a-job-slot.sh; cxx_lint_files counts them from the
-# processors and the free memory), so a lint whose sources are clean isn't
-# held to the memory's count (W85). TIDY_IMAGE_ID, which cxx_lint_files sets, keys what the sources read
-# outside the checkout.
-cxx_lint_group() {
-  local name="$1" flags=() sources
-  shift
-  while [[ "$1" != -- ]]; do
-    flags+=("$1")
-    shift
-  done
-  shift
-  sources=("$@")
-  # shellcheck disable=SC2016 # The container's shell expands these.
-  local -r tidy_all='printf "%s\n" ${SOURCES} |
-    xargs -P "$(nproc)" -I{} \
-      sh scripts/lib/clang-tidy-with-cache.sh {} "$@"'
-  # A group's findings, which clang-tidy prints on stdout, are printed at
-  # once as a failure of their own (step::report_now), so the gate's watch
-  # hears of them while the other groups are linted. tidy_used is
-  # cxx_lint_files': the full lint's running list, or empty.
-  local findings started="${SECONDS}" status=0
-  findings="$(mktemp "${CLEANUP_DIR}/tidy.XXXXXX")" || return 1
-  dev_obj env SOURCES="${sources[*]}" TIDY_CACHE="${TIDY_CACHE}" \
-    STORE="${STORE}" TIDY_JOBS="${TIDY_JOBS}" TIDY_SLOTS="${TIDY_SLOTS}" \
-    SOLIBRE_IMAGE_ID="packages:${TIDY_IMAGE_ID}" \
-    TIDY_USED="${tidy_used:-}" sh -c "${tidy_all}" sh \
-    --config="${NATIVE_CXX_CFG}" "${flags[@]}" >"${findings}" || status=$?
-  cat -- "${findings}"
-  if ((status != 0)); then
-    step::report_now 'c++ lint' "in ${name}, $((SECONDS - started)) s" \
-      "$(<"${findings}")"
-  fi
-  rm -f -- "${findings}"
-  return "${status}"
-}
 
 # Builds what the lint's flags name and prints them: sets flags_line, the
 # flags every C++ file takes, and writes the plan of each kind's flags
