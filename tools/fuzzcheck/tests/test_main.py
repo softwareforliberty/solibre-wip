@@ -64,7 +64,12 @@ class FakeEdges:
         return Merge(added=0, over=False, error=None)
 
     def explore(
-        self, harness: Harness, seconds: int, folders: Sequence[Path], finds: Path
+        self,
+        harness: Harness,
+        seconds: int,
+        folders: Sequence[Path],
+        finds: Path,
+        processes: int = 1,
     ) -> Run:
         return self.replay(harness, folders, finds)
 

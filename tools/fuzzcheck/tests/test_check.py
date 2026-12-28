@@ -35,6 +35,7 @@ class FakeEdges:
         self.runs: dict[str, Run] = {}
         self.input_count = 40
         self.merges: dict[str, Merge] = {}
+        self.processes: dict[str, int] = {}
 
     def pass_key(self, harness: Harness, week: str) -> str:
         self.calls.append(("pass_key", harness.name, week))
@@ -65,11 +66,17 @@ class FakeEdges:
         return self.merges.get(harness.name, Merge(added=0, over=False, error=None))
 
     def explore(
-        self, harness: Harness, seconds: int, folders: Sequence[Path], finds: Path
+        self,
+        harness: Harness,
+        seconds: int,
+        folders: Sequence[Path],
+        finds: Path,
+        processes: int = 1,
     ) -> Run:
         self.calls.append(
             ("explore", harness.name, str(seconds), *map(str, folders), str(finds))
         )
+        self.processes[harness.name] = processes
         return self._run(harness.name)
 
     def replay(self, harness: Harness, folders: Sequence[Path], finds: Path) -> Run:
@@ -103,6 +110,7 @@ def _check(
     *,
     built: Sequence[str] | None = None,
     settings: core.Settings | None = None,
+    processors: int = 1,
 ) -> list[str]:
     results = run_check(
         settings or _settings(),
@@ -111,6 +119,7 @@ def _check(
         [_harness(name) for name in names],
         set(names if built is None else built),
         edges,
+        processors=processors,
     )
     return [result.line for result in results]
 
@@ -159,6 +168,15 @@ def test_the_one_explored_harness_gets_the_whole_budget() -> None:
     edges.passed.update({"key-b": "x", "key-c": "x"})
     _check(edges, ["a", "b", "c"])
     assert [call[2] for call in edges.calls if call[0] == "explore"] == ["600"]
+
+
+# Covers: fuzz-memory R5
+def test_a_lone_explored_harness_forks_over_every_processor_for_less_time() -> None:
+    edges = FakeEdges()
+    edges.passed.update({"key-b": "x", "key-c": "x"})
+    _check(edges, ["a", "b", "c"], processors=10)
+    assert [call[2] for call in edges.calls if call[0] == "explore"] == ["60"]
+    assert edges.processes == {"a": 10}
 
 
 # Covers: fuzz-memory R6
@@ -409,10 +427,15 @@ class _MeetingEdges(FakeEdges):
         self.meeting = threading.Barrier(parties, timeout=5)
 
     def explore(
-        self, harness: Harness, seconds: int, folders: Sequence[Path], finds: Path
+        self,
+        harness: Harness,
+        seconds: int,
+        folders: Sequence[Path],
+        finds: Path,
+        processes: int = 1,
     ) -> Run:
         self.meeting.wait()
-        return super().explore(harness, seconds, folders, finds)
+        return super().explore(harness, seconds, folders, finds, processes)
 
 
 def test_harnesses_run_at_once_with_their_results_in_order() -> None:

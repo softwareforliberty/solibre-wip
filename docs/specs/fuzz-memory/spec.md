@@ -85,11 +85,16 @@ reads its results, use it. It joins the ideas
 
 ### Time
 
-- **R5:** With `FUZZ_TIME` unset or empty, each explored harness runs
-  `max(60, B / n)` seconds, rounded down, where `B` is `FUZZ_BUDGET`
-  (default 600) and `n` the number of harnesses explored in this check.
-  Acceptance: with the default budget, 1 explored harness runs 600 s, 4
-  run 150 s each, 16 run 60 s each.
+- **R5:** With `FUZZ_TIME` unset or empty, each explored harness runs in
+  `f = max(1, p / n)` processes, rounded down, libFuzzer's fork mode when
+  `f` is over 1, for `max(60, B / n / f)` seconds, rounded down, where `B`
+  is `FUZZ_BUDGET` (default 600), `n` the number of harnesses explored in
+  this check and `p` the processors the check may use. Each harness so
+  keeps its share of the budget in processor time, and the check runs at
+  most `p` processes at once, as when `p` or more harnesses explore.
+  Acceptance: with the default budget and 10 processors, 1 explored
+  harness runs 60 s in 10 processes, 4 run 75 s in 2 each, 16 run 60 s in
+  one each; with 1 processor, 1 runs 600 s and 4 run 150 s each.
 - **R6:** With `FUZZ_TIME` set and not empty, each explored harness runs
   that many seconds and `FUZZ_BUDGET`, still checked by R7, is not used
   (two-instances R48, now for explored harnesses only). A run under 60 seconds writes no pass
@@ -327,3 +332,4 @@ None.
 | 2026-12-06 | R15, R16, R17, R18 | A harness that did not build keeps its finds folder; a failure to run make or the store prints `fuzz: <reason>`, no result lines, exit 1; make's and the merges' output goes to stderr as it runs | spec-reviewer 1, 3, 4 (rebuild 1) |
 | 2026-12-13 | R2 | The pass key now covers the harness's sources and pin files in place of its build key, falling back to the build key; see fuzz-explore R1, R4 | fuzz-explore |
 | 2026-12-13 | R2 | Paths moved by source-layout. Renamed by source-layout. | source-layout R14, R36. |
+| 2026-12-28 | R5 | Fewer explored harnesses than processors each fuzz in fork mode over their share of them, for as much less time. | A lone explored harness ran 600 s on one processor while the others idled (process audit, 2026-12-28). |

@@ -159,12 +159,25 @@ def _check(
             built,
             edges,
             map_each=pool.map,
+            processors=wiring.jobs,
         )
+
+
+def _processors() -> int:
+    """Return the processors this process may run on, its CPU set's if any.
+
+    A checkout's container may be held to some of the machine's CPUs
+    (build/instance-cpus), which os.cpu_count doesn't see.
+    """
+    try:
+        return len(os.sched_getaffinity(0)) or 1
+    except AttributeError:
+        return os.cpu_count() or 1
 
 
 def main() -> int:
     """Run the fuzz check against the real Makefile, store and libFuzzer."""
-    wiring = Wiring(make.harnesses, make.build, _make_edges, os.cpu_count() or 1)
+    wiring = Wiring(make.harnesses, make.build, _make_edges, _processors())
     today = datetime.now(tz=timezone.utc).date()
     return run(sys.argv[1:], os.environ, today, wiring)
 

@@ -95,6 +95,25 @@ def test_a_share_under_the_floor_is_the_floor(
     assert core.seconds(_settings(budget=budget), explored) == expected
 
 
+# Covers: fuzz-memory R5
+@pytest.mark.parametrize(
+    ("explored", "processors", "processes", "expected"),
+    [(1, 10, 10, 60), (4, 10, 2, 75), (16, 10, 1, 60), (1, 1, 1, 600), (3, 8, 2, 100)],
+)
+def test_fewer_harnesses_than_processors_fork_over_their_share(
+    explored: int, processors: int, processes: int, expected: int
+) -> None:
+    settings = _settings()
+
+    assert core.forks(settings, explored, processors) == processes
+    assert core.seconds(settings, explored, processes) == expected
+
+
+# Covers: fuzz-memory R5, R6
+def test_a_set_time_never_forks() -> None:
+    assert core.forks(_settings(time=7), 1, 10) == 1
+
+
 # Covers: fuzz-memory R6
 @pytest.mark.parametrize("explored", [1, 4, 16])
 def test_a_set_time_is_each_harness_s_time_whatever_the_budget(

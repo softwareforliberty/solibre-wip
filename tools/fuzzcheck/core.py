@@ -72,19 +72,43 @@ def parse_settings(env: Mapping[str, str]) -> Settings:
     )
 
 
-def seconds(settings: Settings, explored: int) -> int:
+def forks(settings: Settings, explored: int, processors: int) -> int:
+    """Return how many processes each explored harness runs in (R5).
+
+    With the time shared out of the budget and fewer harnesses explored than
+    processors, each runs in libFuzzer's fork mode over its share of them: a
+    lone explored harness ran 600 s on one processor while the rest idled.
+
+    Args:
+        settings: The check's settings.
+        explored: The number of harnesses explored in this check.
+        processors: The processors the check may use.
+
+    Returns:
+        The processes, 1 for a set time or as many harnesses as processors.
+    """
+    if settings.time is not None:
+        return 1
+    return max(1, processors // max(explored, 1))
+
+
+def seconds(settings: Settings, explored: int, processes: int = 1) -> int:
     """Return the seconds each explored harness runs.
 
     Args:
         settings: The check's settings.
         explored: The number of harnesses explored in this check.
+        processes: The processes each runs in (forks), which share its part of
+            the budget.
 
     Returns:
-        The set time, or an equal share of the budget, at least a minute.
+        The set time, or an equal share of the budget over the processes, at
+        least a minute.
     """
     if settings.time is not None:
         return settings.time
-    return max(MIN_PASS_SECONDS, settings.budget // max(explored, 1))
+    share = settings.budget // max(explored, 1) // max(processes, 1)
+    return max(MIN_PASS_SECONDS, share)
 
 
 def iso_week(day: date) -> str:

@@ -15,6 +15,7 @@ from tools.fuzzcheck.core import (
     Kind,
     Outcome,
     Settings,
+    forks,
     outcome,
     records_pass,
     result_line,
@@ -113,9 +114,17 @@ class Edges(Protocol):
         ...
 
     def explore(
-        self, harness: Harness, seconds: int, folders: Sequence[Path], finds: Path
+        self,
+        harness: Harness,
+        seconds: int,
+        folders: Sequence[Path],
+        finds: Path,
+        processes: int = 1,
     ) -> Run:
-        """Search for new inputs for some seconds, over the folders."""
+        """Search for new inputs for some seconds, over the folders.
+
+        With processes over 1, in libFuzzer's fork mode over that many.
+        """
         ...
 
     def replay(self, harness: Harness, folders: Sequence[Path], finds: Path) -> Run:
@@ -133,12 +142,14 @@ def run_check(
     map_each: Callable[
         [Callable[[Harness], Result], Sequence[Harness]], Iterable[Result]
     ] = map,
+    processors: int = 1,
 ) -> list[Result]:
     """Explore or replay each harness and say how each went.
 
-    Each harness runs as one process for its whole time, so a map_each that
-    runs several at once, one a processor, gives each the same time in less
-    of it.
+    Each harness runs for its whole time, so a map_each that runs several at
+    once, one a processor, gives each the same time in less of it; with fewer
+    explored than processors, each runs in fork mode over its share of them,
+    for as much less time (forks, R5).
 
     Args:
         settings: The check's settings.
@@ -149,6 +160,8 @@ def run_check(
         edges: The calls this makes of the world.
         map_each: Maps the check of one harness over them all, in order; the
             built-in map checks one at a time.
+        processors: The processors the check may use, which map_each runs
+            as many harnesses at once as.
 
     Returns:
         One result for each harness, in order. A harness that fails or did not
@@ -161,7 +174,8 @@ def run_check(
     }
     passed = {name: edges.passed_commit(key) for name, key in keys.items()}
     explored = {name for name, was in passed.items() if settings.explore_all or not was}
-    time = seconds(settings, len(explored))
+    processes = forks(settings, len(explored), processors)
+    time = seconds(settings, len(explored), processes)
 
     def check_one(harness: Harness) -> Result:
         log = None
@@ -169,7 +183,7 @@ def run_check(
             harness_outcome = _outcome(built=False)
         elif harness.name in explored:
             harness_outcome, log = _explore(
-                harness, keys[harness.name], commit, time, edges
+                harness, keys[harness.name], commit, (time, processes), edges
             )
         else:
             harness_outcome, log = _replay(harness, passed[harness.name], edges)
@@ -219,10 +233,15 @@ def _replay(harness: Harness, commit: str | None, edges: Edges) -> tuple[Outcome
 
 
 def _explore(
-    harness: Harness, key: str, commit: str, time: int, edges: Edges
+    harness: Harness,
+    key: str,
+    commit: str,
+    how_long: tuple[int, int],
+    edges: Edges,
 ) -> tuple[Outcome, Path]:
+    time, processes = how_long
     finds = edges.empty_finds(harness.name)
-    run = edges.explore(harness, time, _folders(harness, edges), finds)
+    run = edges.explore(harness, time, _folders(harness, edges), finds, processes)
     merge = edges.merge(harness, run.inputs) if run.inputs else None
     # Asked again, after the merge, so the corpus counted is the merged one.
     merged_folders = _folders(harness, edges)

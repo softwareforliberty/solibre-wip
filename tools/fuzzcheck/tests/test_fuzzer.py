@@ -108,18 +108,37 @@ def test_a_replay_saves_a_find_and_names_it(
     assert "AddressSanitizer" in run.log.read_text(encoding="utf-8")
 
 
-# Covers: fuzz-memory R15
+# Covers: fuzz-memory R5, R10
+def test_an_explore_in_fork_mode_adds_its_inputs_to_the_scratch_folder(
+    fuzzer: Fuzzer, safe_program: Path, tmp_path: Path
+) -> None:
+    harness = make_harness(tmp_path, safe_program, one="a", two="q")
+    seeds_before = snapshot(harness.seeds)
+
+    run = fuzzer.explore(harness, 3, [harness.seeds], fuzzer.empty_finds("fuzz_a"), 2)
+
+    assert (run.status, run.find) == (0, None)
+    assert run.inputs is not None
+    assert any(run.inputs.iterdir())
+    assert snapshot(harness.seeds) == seeds_before
+    assert "-fork=2" in run.log.read_text(encoding="utf-8")
+
+
+# Covers: fuzz-memory R5, R15
+@pytest.mark.parametrize("processes", [1, 2])
 def test_an_explore_that_meets_a_failing_input_saves_it(
-    fuzzer: Fuzzer, program: Path, tmp_path: Path
+    fuzzer: Fuzzer, program: Path, tmp_path: Path, processes: int
 ) -> None:
     harness = make_harness(tmp_path, program, bad="BUG!")
     finds = fuzzer.empty_finds("fuzz_a")
 
-    run = fuzzer.explore(harness, 3, [harness.seeds], finds)
+    run = fuzzer.explore(harness, 3, [harness.seeds], finds, processes)
 
     assert run.status != 0
     assert run.find is not None
-    assert (finds / run.find).read_bytes() == b"BUG!"
+    # In fork mode a child mutates the seed before it meets it, so the find is
+    # some input the harness traps on.
+    assert (finds / run.find).read_bytes().startswith(b"BUG")
 
 
 # Covers: fuzz-memory R11

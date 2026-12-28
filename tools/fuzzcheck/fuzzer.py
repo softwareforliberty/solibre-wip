@@ -6,6 +6,7 @@ here, with the store's merge.
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from collections.abc import Sequence
@@ -15,6 +16,8 @@ from tools.fuzzcheck.check import Harness, Run
 from tools.fuzzcheck.core import RUN_OPTIONS
 
 _FIND_PREFIXES = ("crash-", "timeout-", "leak-", "oom-")
+# The fork mode's own function, whose allocation LLVM 18 leaks.
+_FORK_FRAME = "fuzzer::FuzzWithFork"
 
 
 class Fuzzer:
@@ -44,18 +47,26 @@ class Fuzzer:
         )
 
     def explore(
-        self, harness: Harness, seconds: int, folders: Sequence[Path], finds: Path
+        self,
+        harness: Harness,
+        seconds: int,
+        folders: Sequence[Path],
+        finds: Path,
+        processes: int = 1,
     ) -> Run:
         """Search for new inputs for some seconds, over the folders.
 
         The run's new inputs go to an empty folder of its own, which comes first
-        so libFuzzer writes there, and to no folder of the corpora.
+        so libFuzzer writes there, and to no folder of the corpora; in fork
+        mode, too, libFuzzer adds each child's new inputs to the first folder.
 
         Args:
             harness: The harness to run.
             seconds: How long to search.
             folders: The seed corpus and the fuzz corpus's version, if any.
             finds: The folder libFuzzer saves a failing input to.
+            processes: How many processes search, in libFuzzer's fork mode
+                when over 1 (fuzz-memory R5).
 
         Returns:
             What the run left, with the folder of the inputs it added.
@@ -64,6 +75,8 @@ class Fuzzer:
         shutil.rmtree(inputs, ignore_errors=True)
         inputs.mkdir()
         options = [f"-max_total_time={seconds}"]
+        if processes > 1:
+            options.append(f"-fork={processes}")
         return self._run(harness, options, [inputs, *folders], finds, inputs)
 
     def replay(self, harness: Harness, folders: Sequence[Path], finds: Path) -> Run:
@@ -95,11 +108,30 @@ class Fuzzer:
             f"-artifact_prefix={finds}/",
             *map(str, folders),
         ]
+        env = None
+        if any(option.startswith("-fork=") for option in options):
+            env = self._fork_environment()
         with log.open("wb") as output:
             done = subprocess.run(  # noqa: S603 - the program is the Makefile's own
-                command, check=False, stdout=output, stderr=subprocess.STDOUT
+                command, check=False, stdout=output, stderr=subprocess.STDOUT, env=env
             )
         return Run(status=done.returncode, find=_find(finds), log=log, inputs=inputs)
+
+    def _fork_environment(self) -> dict[str, str]:
+        """Return the environment of a fork mode run.
+
+        LLVM 18's fork mode leaks an allocation of its own when its parent
+        ends, which LeakSanitizer reported as the run's failure with no find.
+        The suppression names only frames under fuzzer::FuzzWithFork, which no
+        child's stack holds, so a leak in a harness still fails its child.
+        """
+        suppressions = self._scratch / "fork-leak.supp"
+        suppressions.write_text(f"leak:{_FORK_FRAME}\n", encoding="utf-8")
+        env = dict(os.environ)
+        given = env.get("LSAN_OPTIONS")
+        option = f"suppressions={suppressions}"
+        env["LSAN_OPTIONS"] = f"{given}:{option}" if given else option
+        return env
 
 
 def _find(finds: Path) -> str | None:
