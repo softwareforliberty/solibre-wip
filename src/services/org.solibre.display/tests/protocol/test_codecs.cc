@@ -1040,6 +1040,10 @@ struct App {
         Make(0, app::ChangeAreaTextOut{
                     2, 8, 6, 5, 0, 0, "", {fds->Next(), 100000000}, 0, 0}));
     all.push_back(Make(0, app::SetCaret{2, 8, 3, 1}));
+    all.push_back(Make(1, app::GridPointer{2, 10, 5, 3, true, 2, 4, 99}));
+    all.push_back(
+        Make(0, app::GridDrawPending{2, 10, true, true, false, "=A"}));
+    all.push_back(Make(0, app::GridDrawCommit{2, 10, 5, 3, true, "x"}));
     all.push_back(Make(0, app::SetAreaTextOut{2, 8, 5, {-1, 0}, 6}));
     all.push_back(Make(1, app::AreaSet{2, 8, 6}));
     all.push_back(
@@ -1216,6 +1220,21 @@ void TestTextProtocolLimits() {
       app::ChangeAreaTextOut{1, 0, 0, 0, 0, 0, "", {fds.Next(), 0}, 0, 0}));
   EXPECT(Allowed<App>(app::SetCaret{1, 0, most, most}));
   EXPECT(!Allowed<App>(app::SetCaret{0, 0, 0, 0}));
+  EXPECT(
+      Allowed<App>(app::GridPointer{1, 0, 999999, 1023, false, 255, 15, most}));
+  EXPECT(!Allowed<App>(app::GridPointer{0, 0, 0, 0, false, 1, 0, 0}));
+  EXPECT(!Allowed<App>(app::GridPointer{1, 0, 1000000, 0, false, 1, 0, 0}));
+  EXPECT(!Allowed<App>(app::GridPointer{1, 0, 0, 1024, false, 1, 0, 0}));
+  EXPECT(
+      Allowed<App>(app::GridDrawPending{1, 0, true, true, true, Text(1024)}));
+  EXPECT(!Allowed<App>(
+      app::GridDrawPending{1, 0, true, false, false, Text(1025)}));
+  EXPECT(!Allowed<App>(app::GridDrawPending{0, 0, false, false, false, ""}));
+  EXPECT(
+      Allowed<App>(app::GridDrawCommit{1, 0, 999999, 1023, true, Text(1024)}));
+  EXPECT(!Allowed<App>(app::GridDrawCommit{1, 0, 1000000, 0, false, ""}));
+  EXPECT(!Allowed<App>(app::GridDrawCommit{1, 0, 0, 1024, false, ""}));
+  EXPECT(!Allowed<App>(app::GridDrawCommit{1, 0, 0, 0, false, Text(1025)}));
 }
 
 void TestTextAreaLimits() {

@@ -7,9 +7,13 @@
 #define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_GRID_VIEW_H_
 
 #include <cstdint>
+#include <map>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "grid_cells.h"
@@ -74,6 +78,42 @@ struct EditFieldPlace {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
+/// What the app's grid editor has told the worker to draw: the selected cell,
+/// the pending text and the commit texts, the alternative to a `GridEditor`
+/// as the source a `GridView` reads.
+class GridDrawn {
+ public:
+  void Select(scene::CellPos cell) { selected_ = cell; }
+  /// The selected cell draws `text`, in the bar or the cell.
+  void SetPending(std::string_view text, bool by_typing, bool in_bar) {
+    pending_ = PendingText{std::string(text), by_typing, in_bar};
+  }
+  void ClearPending() { pending_.reset(); }
+  /// `cell` draws `text` until the app sets it.
+  void SetCommit(scene::CellPos cell, std::string_view text, bool after_input);
+  /// The app set these cells: their commit texts are dropped.
+  void CellsSet(std::span<const scene::CellPos> cells);
+
+  [[nodiscard]] scene::CellPos Selected() const { return selected_; }
+  [[nodiscard]] std::optional<PendingView> Pending() const;
+  [[nodiscard]] std::optional<CommitView> CommitText(scene::CellPos cell) const;
+
+ private:
+  struct PendingText {
+    std::string text;
+    bool by_typing = false;
+    bool in_bar = false;
+  };
+  struct CommitDrawn {
+    std::string text;
+    bool after_input = false;
+  };
+  scene::CellPos selected_;
+  std::optional<PendingText> pending_;
+  /// By row and column.
+  std::map<std::pair<std::uint32_t, std::uint32_t>, CommitDrawn> commits_;
+};
+
 class GridView {
  public:
   GridView(std::uint32_t rows, std::uint32_t columns)
@@ -101,6 +141,11 @@ class GridView {
   /// until the scale changes or `ForgetFits` says the font did.
   [[nodiscard]] GridShown Shown(const GridCells &cells,
                                 const GridEditor &editor,
+                                const TextMeasure &measure, double scale,
+                                std::int64_t now);
+
+  /// The same, from what the app drew.
+  [[nodiscard]] GridShown Shown(const GridCells &cells, const GridDrawn &drawn,
                                 const TextMeasure &measure, double scale,
                                 std::int64_t now);
 
@@ -137,9 +182,16 @@ class GridView {
                                   std::int64_t now) const;
   /// The text a cell draws: its own, a number fitted, then what a pending or
   /// committed edit changes of it.
+  /// `Source` is a `GridEditor` or a `GridDrawn`; both defined in the .cc.
+  template <typename Source>
   [[nodiscard]] std::string TextOf(scene::CellPos cell, const GridCells &cells,
-                                   const GridEditor &editor,
+                                   const Source &source,
                                    const TextMeasure &measure, bool &at_end);
+  template <typename Source>
+  [[nodiscard]] GridShown ShownFrom(const GridCells &cells,
+                                    const Source &source,
+                                    const TextMeasure &measure, double scale,
+                                    std::int64_t now);
   [[nodiscard]] const std::string &FitOf(std::string_view digits,
                                          const TextMeasure &measure);
 

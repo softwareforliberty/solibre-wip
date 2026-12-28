@@ -26,11 +26,13 @@
 namespace {
 
 using solibre::display::GridCells;
+using solibre::display::GridDrawn;
 using solibre::display::GridEditor;
 using solibre::display::GridGroup;
 using solibre::display::GridKey;
 using solibre::display::GridShown;
 using solibre::display::GridView;
+using solibre::display::scene::CellBox;
 using solibre::display::scene::CellPos;
 using solibre::display::scene::DefaultRopeAllocator;
 using solibre::testing::Expect;
@@ -68,8 +70,13 @@ struct Sheet {
     return view.Shown(cells, editor, EightEach, scale, now);
   }
 
+  GridShown ShownDrawn(std::int64_t now = 0, double scale = 1) {
+    return view.Shown(cells, drawn, EightEach, scale, now);
+  }
+
   GridCells cells;
   GridEditor editor;
+  GridDrawn drawn;
   GridView view;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
@@ -203,6 +210,35 @@ void TestACommitThatFollowsTheInputIsDrawnAfterTheShownText() {
   Expect(sheet.editor.Key(GridKey::kText, "4", 100).events.size() == 1);
   Expect(sheet.editor.Key(GridKey::kEnter, "", 100).events.size() == 2);
   Expect(TextAt(sheet.Shown(), 0, 0) == "34");
+}
+
+void TestWhatTheAppDrewSelectsAndShowsTheSameAsTheEditor() {
+  Sheet sheet;
+  sheet.Set(0, 0, "3", kNumber);
+  sheet.Set(1, 1, "old");
+  sheet.drawn.Select({1, 1});
+  Expect(sheet.ShownDrawn().selection.x == CellBox({1, 1}).x);
+  Expect(sheet.ShownDrawn().columns[1].selected);
+  Expect(sheet.ShownDrawn().rows[1].selected);
+  sheet.drawn.SetPending("ab", true, false);
+  Expect(TextAt(sheet.ShownDrawn(), 1, 1) == "ab");
+  sheet.drawn.SetPending("ab", false, true);
+  Expect(TextAt(sheet.ShownDrawn(), 1, 1) == "oldab");
+  Expect(TextAt(sheet.ShownDrawn(), 0, 0) == "3");
+  sheet.drawn.ClearPending();
+  Expect(TextAt(sheet.ShownDrawn(), 1, 1) == "old");
+}
+
+void TestADrawnCommitShowsUntilTheCellIsSet() {
+  Sheet sheet;
+  sheet.Set(0, 0, "3", kNumber);
+  sheet.drawn.SetCommit({0, 0}, "4", true);
+  Expect(TextAt(sheet.ShownDrawn(), 0, 0) == "34");
+  sheet.drawn.SetCommit({0, 0}, "5", false);
+  Expect(TextAt(sheet.ShownDrawn(), 0, 0) == "5");
+  const auto set = std::to_array<CellPos>({{0, 0}});
+  sheet.drawn.CellsSet(set);
+  Expect(TextAt(sheet.ShownDrawn(), 0, 0) == "3");
 }
 
 void TestHeadersAreLettersAndNumbersWithTheSelectedOneMarked() {
@@ -378,6 +414,8 @@ int main() {
   TestAnEmptyTypedPendingEditDrawsNothing();
   TestACommitTextIsDrawnUntilTheCellIsSet();
   TestACommitThatFollowsTheInputIsDrawnAfterTheShownText();
+  TestWhatTheAppDrewSelectsAndShowsTheSameAsTheEditor();
+  TestADrawnCommitShowsUntilTheCellIsSet();
   TestHeadersAreLettersAndNumbersWithTheSelectedOneMarked();
   TestHeadersScrollOnlyAlongTheirAxis();
   TestARevealScrollsTheLeastItMust();

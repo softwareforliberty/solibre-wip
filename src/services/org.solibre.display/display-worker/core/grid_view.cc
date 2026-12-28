@@ -3,6 +3,8 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -110,9 +112,10 @@ const std::string &GridView::FitOf(std::string_view digits,
       .first->second;
 }
 
+template <typename Source>
 std::string GridView::TextOf(CellPos cell, const GridCells &cells,
-                             const GridEditor &editor,
-                             const TextMeasure &measure, bool &at_end) {
+                             const Source &source, const TextMeasure &measure,
+                             bool &at_end) {
   std::string text;
   at_end = false;
   if (const auto held = cells.At(cell)) {
@@ -120,13 +123,13 @@ std::string GridView::TextOf(CellPos cell, const GridCells &cells,
                                            : std::string(held->text);
     at_end = held->kind != CellKind::kStart;
   }
-  if (const auto commit = editor.CommitText(cell)) {
+  if (const auto commit = source.CommitText(cell)) {
     text = commit->after_input ? text + std::string(commit->text)
                                : std::string(commit->text);
     at_end = false;
   }
-  if (const auto pending = editor.Pending();
-      pending.has_value() && editor.Selected() == cell) {
+  if (const auto pending = source.Pending();
+      pending.has_value() && source.Selected() == cell) {
     text = pending->by_typing ? std::string(pending->text)
                               : text + std::string(pending->text);
     at_end = false;
@@ -164,9 +167,10 @@ GridBarShown GridView::BarY(const GridBox &area, std::int64_t now) const {
   return bar;
 }
 
-GridShown GridView::Shown(const GridCells &cells, const GridEditor &editor,
-                          const TextMeasure &measure, double scale,
-                          std::int64_t now) {
+template <typename Source>
+GridShown GridView::ShownFrom(const GridCells &cells, const Source &source,
+                              const TextMeasure &measure, double scale,
+                              std::int64_t now) {
   if (scale != scale_) {
     fits_.clear();
     scale_ = scale;
@@ -177,7 +181,7 @@ GridShown GridView::Shown(const GridCells &cells, const GridEditor &editor,
   const double scroll_y = y_.Offset(now);
   shown.bar_x = BarX(shown.area, now);
   shown.bar_y = BarY(shown.area, now);
-  shown.selection = scene::CellBox(editor.Selected());
+  shown.selection = scene::CellBox(source.Selected());
   shown.selection.x -= scroll_x;
   shown.selection.y -= scroll_y;
   if (shown.area.width <= 0 || shown.area.height <= 0) {
@@ -197,7 +201,7 @@ GridShown GridView::Shown(const GridCells &cells, const GridEditor &editor,
     box.x -= scroll_x;
     box.y = 0;
     shown.columns.push_back(
-        {scene::ColumnName(column), box, column == editor.Selected().column});
+        {scene::ColumnName(column), box, column == source.Selected().column});
   }
   for (std::uint32_t row = first_row; row <= last_row; ++row) {
     GridBox box = scene::CellBox({row, 0});
@@ -205,13 +209,13 @@ GridShown GridView::Shown(const GridCells &cells, const GridEditor &editor,
     box.width = kGridRowHeaderWidth;
     box.y -= scroll_y;
     shown.rows.push_back(
-        {std::to_string(row + 1), box, row == editor.Selected().row});
+        {std::to_string(row + 1), box, row == source.Selected().row});
   }
   for (std::uint32_t row = first_row; row <= last_row; ++row) {
     for (std::uint32_t column = first_column; column <= last_column; ++column) {
       GridCellShown one;
       one.cell = {row, column};
-      one.text = TextOf(one.cell, cells, editor, measure, one.at_end);
+      one.text = TextOf(one.cell, cells, source, measure, one.at_end);
       if (one.text.empty()) {
         continue;
       }
@@ -222,6 +226,44 @@ GridShown GridView::Shown(const GridCells &cells, const GridEditor &editor,
     }
   }
   return shown;
+}
+
+GridShown GridView::Shown(const GridCells &cells, const GridEditor &editor,
+                          const TextMeasure &measure, double scale,
+                          std::int64_t now) {
+  return ShownFrom(cells, editor, measure, scale, now);
+}
+
+GridShown GridView::Shown(const GridCells &cells, const GridDrawn &drawn,
+                          const TextMeasure &measure, double scale,
+                          std::int64_t now) {
+  return ShownFrom(cells, drawn, measure, scale, now);
+}
+
+std::optional<PendingView> GridDrawn::Pending() const {
+  return pending_.transform([](const PendingText &held) {
+    return PendingView{held.text, held.by_typing, held.in_bar};
+  });
+}
+
+std::optional<CommitView> GridDrawn::CommitText(CellPos cell) const {
+  const auto found = commits_.find({cell.row, cell.column});
+  if (found == commits_.end()) {
+    return std::nullopt;
+  }
+  return CommitView{found->second.text, found->second.after_input};
+}
+
+void GridDrawn::SetCommit(CellPos cell, std::string_view text,
+                          bool after_input) {
+  commits_.insert_or_assign({cell.row, cell.column},
+                            CommitDrawn{std::string(text), after_input});
+}
+
+void GridDrawn::CellsSet(std::span<const CellPos> cells) {
+  for (const CellPos cell : cells) {
+    commits_.erase({cell.row, cell.column});
+  }
 }
 
 EditFieldPlace GridView::EditFieldBox(CellPos cell, std::int64_t now) const {

@@ -862,4 +862,40 @@ interface "app" version=11 max-size=16384 {
     field "caret" "u64" max=9223372036854775807
     field "anchor" "u64" max=9223372036854775807
   }
+  // A press on a grid's cell area: the cell it hit (`header` when it hit the
+  // column or row header of that cell, which scrolling doesn't move), the
+  // press `count` and the modifier keys held (1 Super, 2 Shift, 4 Alt,
+  // 8 Ctrl). The app's grid editor takes it in place of `grid-event`
+  // (file-tracking ADR 0039).
+  message "grid-pointer" id=97 from="worker" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "row" "u32" max=999999
+    field "column" "u32" max=1023
+    field "header" "bool"
+    field "count" "u8" min=1 max=255
+    field "modifiers" "u8"
+    field "time" "u64" max=9223372036854775807
+  }
+  // What a grid draws of an edit the app's editor holds: the pending text of
+  // the selected cell (`present` false drops it; `by-typing` draws it in
+  // place of the cell's text, `in-bar` is an edit started in the bar).
+  message "grid-draw-pending" id=98 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "present" "bool"
+    field "by-typing" "bool"
+    field "in-bar" "bool"
+    field "text" "string" max=1024
+  }
+  // The text a commit draws on a cell until `set-cells` sets that cell;
+  // `after-input` appends it to the cell's text.
+  message "grid-draw-commit" id=99 from="app" {
+    field "window" "u32" min=1 max=2147483647
+    field "node" "u32" min=0 max=2147483647
+    field "row" "u32" max=999999
+    field "column" "u32" max=1023
+    field "after-input" "bool"
+    field "text" "string" max=1024
+  }
 }
