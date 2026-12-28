@@ -84,6 +84,13 @@ lint_record_path() {
 readonly LINT_WHOLE_INPUTS=('*.kdl' '*.svg' '*.mk' '*.py' '*/.clang-tidy'
   '*/.clang-format')
 readonly LINT_UNREAD=('*.md' '*/Doxyfile')
+# The lint's inputs that only run its jobs and keep its cache's owners,
+# which change no finding: a change to one runs the lint, of the sources a
+# commit reaches, not every source's. A change to the pool once had a
+# commit look up all 911 sources and lint 230 again, beside its tests, for
+# a 56-minute gate (files-app, 2026-12-28).
+readonly LINT_TOOLING=('scripts/lib/clang-tidy-pool.bash'
+  'scripts/lib/run-in-a-job-slot.sh' 'scripts/lib/clang-tidy-cache-owners.sh')
 
 # Writes what the record holds for this run's plan and the tree given.
 # Globals:
@@ -140,9 +147,12 @@ lint_since_record() {
 
 # Narrows the caller's groups to the sources whose result can differ from
 # the tree given first's, now the tree given second (R28): a changed
-# source, the sources that include a changed file, however deep, and those
-# whose flags changed; or leaves every source, saying why in LINT_SCOPE,
-# when the old tree is gone or a change reaches every source.
+# source, the nearest sources that include a changed file
+# (cxx_includers_by_names --nearest), and those whose flags changed; or
+# leaves every source, saying why in LINT_SCOPE, when the old tree is gone
+# or a change reaches every source. The sources that include a changed file
+# only further away are the audit's: its run of every check lints every
+# source, and the cache knows them changed by their inputs.
 # Globals:
 #   group_flags, group_sources (the caller's, changed), CXX_LINT_INPUTS,
 #   LINT_WHOLE, LINT_SCOPE (set)
@@ -171,7 +181,8 @@ lint_narrow() {
         reach+=("${file}")
         ;;
       *)
-        if path_matches "${file}" "${CXX_LINT_INPUTS[@]}"; then
+        if path_matches "${file}" "${CXX_LINT_INPUTS[@]}" \
+          && ! path_matches "${file}" "${LINT_TOOLING[@]}"; then
           LINT_SCOPE="every source: ${file} changed"
           return 0
         fi
@@ -194,8 +205,7 @@ lint_narrow() {
         || wanted[${source}]=1
     done < <(
       printf '%s\n' "${reach[@]}"
-      cxx_includers_of "${reach[@]}"
-      cxx_includers_by_names "${reach[@]}"
+      cxx_includers_by_names --nearest "${reach[@]}"
     )
   fi
   for name in "${!group_sources[@]}"; do
@@ -212,7 +222,7 @@ lint_narrow() {
   count="${#wanted[@]}"
   LINT_WHOLE=0
   LINT_SCOPE="${count} of ${total} sources: those the changes since its last"
-  LINT_SCOPE+=' clean lint reach'
+  LINT_SCOPE+=' clean lint reach nearest; the audit lints the rest'
 }
 
 # Keeps the record of a run that found nothing (lint-test-caches R28).
@@ -375,15 +385,26 @@ quoted_include_of() {
 # in quotes or angle brackets, or include a file that does, however deep,
 # once each: cxx_includers_by_name's test, for many files in one git grep a
 # round (lint-test-caches R28). A file of the same name included the same
-# way elsewhere is looked up for nothing, never missed.
+# way elsewhere is looked up for nothing, never missed. With --nearest, it
+# goes deeper from a file given only while no C++ source includes it yet:
+# a commit's lint lints those nearest sources, which hold most of the
+# findings a change brings (include-cleaner's), and leaves the rest of the
+# sources that include it, however deep, to the audit's lint of every
+# source.
 # Arguments:
-#   The files, as paths from the checkout's root.
+#   --nearest (optional), then the files, as paths from the checkout's root.
 cxx_includers_by_names() {
+  local nearest=''
+  if [[ "${1:-}" == --nearest ]]; then
+    nearest=1
+    shift
+  fi
   local file include name names target beside
   local -a round=("$@") next
-  local -A seen=() by_name=()
+  local -A seen=() by_name=() root=() reached=()
   for file; do
     seen[${file}]=1
+    root[${file}]="${file}"
   done
   while ((${#round[@]} > 0)); do
     by_name=()
@@ -412,6 +433,8 @@ cxx_includers_by_names() {
         fi
         [[ -z "${seen[${file}]:-}" ]] || break
         seen[${file}]=1
+        root[${file}]="${root[${target}]}"
+        [[ "${file}" != *.cc ]] || reached[${root[${file}]}]=1
         printf '%s\n' "${file}"
         next+=("${file}")
         break
@@ -419,7 +442,11 @@ cxx_includers_by_names() {
     done < <(git grep --untracked -I -o -E \
       "#include [\"<]([^\">]*/)?(${names})[\">]" \
       -- 'src/*.cc' 'src/*.h' 'src/*.c' 'tests/*.cc' 'tests/*.h' 'tests/*.c')
-    round=(${next[@]+"${next[@]}"})
+    round=()
+    for file in ${next[@]+"${next[@]}"}; do
+      [[ -n "${nearest}" && -n "${reached[${root[${file}]}]:-}" ]] \
+        || round+=("${file}")
+    done
   done
 }
 

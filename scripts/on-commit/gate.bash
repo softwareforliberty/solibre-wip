@@ -1000,8 +1000,9 @@ run_fast_checks() {
 #
 # The checks of seconds come first, so a finding of theirs refuses the commit
 # before C++ lint and the builds start: cppcheck once failed 1,155 s into a
-# run, after 11 s of its own work (2026-12-27). The fuzz builds then build
-# beside C++ lint, which a commit's run runs in the background.
+# run, after 11 s of its own work (2026-12-27). In a run of every check, the
+# fuzz builds then build beside C++ lint; a commit's run leaves them to the
+# audit.
 run_slow_checks() {
   next_slow_check || return 0
   check_c_compile "${c_files[@]}"
