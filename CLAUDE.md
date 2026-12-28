@@ -27,10 +27,10 @@ while an audit holds the heavy slot.
    format, the Python, Makefile, YAML and TOML linters, duplication,
    complexity, static analysis, the rules and whether every breach in
    `scripts/breaches/` still applies, over everything that differs from
-   `HEAD`, staged or not, and reports the clang-tidy findings of the C++
-   files you wrote whose lints have finished. It names the lints still
-   running and doesn't wait for them: the commit's gate lints those
-   sources. vibes lets its builder run it, unlike `--static`.
+   `HEAD`, staged or not. It also reports the clang-tidy findings of the
+   C++ files you wrote, waiting up to five minutes for lints still running;
+   it fails naming any that run longer, so run it again once they end.
+   vibes lets its builder run it, unlike `--static`.
 2. **Fix what it reports** and run it again. Done when it passes; then
    commit.
 

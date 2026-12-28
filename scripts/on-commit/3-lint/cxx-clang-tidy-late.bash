@@ -10,8 +10,8 @@
 # were lost, and the gate found them minutes into c++ lint (W103: two
 # refusals in a day). This check prints a record's findings while every file
 # it names is as it was linted, and drops a record once one has changed. It
-# waits for a lint still running, as the gate would run the same lint, but
-# for none in an --only quick run: the commit's own c++ lint runs them. A
+# waits for a lint still running, as the gate would run the same lint, and
+# an --only quick run fails when one still runs at the end of its wait. A
 # header's other includers, linted in the background too (W105), are
 # reported the same way, but never waited for, and never by a write's check.
 #
@@ -73,11 +73,18 @@ late_lint_ended() {
 # it skips and then marks the records it already printed, and leaves the
 # includers' records to the gate: their findings are in files the builder
 # didn't write, and printed on every write after, they filled builders'
-# context (2026-12-27).
+# context (2026-12-27). With "strict", as an --only quick run runs it, a
+# write's lint still running at the deadline fails it too.
 # Arguments:
-#   The seconds to wait for lints still running, then optionally "once".
+#   The seconds to wait for lints still running, then optionally "once" or
+#   "strict".
 late_lint_report() {
-  local wait_seconds="$1" once="${2:-}" record lines status=0
+  local wait_seconds="$1" once='' strict='' record lines status=0
+  case "${2:-}" in
+    once) once=1 ;;
+    strict) strict=1 ;;
+    *) ;;
+  esac
   local deadline=$((SECONDS + wait_seconds))
   for record in "${LATE_LINT_DIR}"/*/; do
     record="${record%/}"
@@ -100,9 +107,16 @@ late_lint_report() {
         continue
       fi
     elif ! late_lint_ended "${record}" "${deadline}"; then
-      [[ ! -d "${record}" ]] \
-        || printf 'still linting %s: the gate lints it\n' \
+      [[ -d "${record}" ]] || continue
+      if [[ -n "${strict}" ]]; then
+        printf 'still linting %s after %d s: run this again once it ends\n' \
+          "$(cut -d ' ' -f 3- -- "${record}/files" | paste -sd ' ' -)" \
+          "${wait_seconds}"
+        status=1
+      else
+        printf 'still linting %s: the gate lints it\n' \
           "$(cut -d ' ' -f 3- -- "${record}/files" | paste -sd ' ' -)"
+      fi
       continue
     fi
     if [[ ! -s "${record}/findings" ]]; then
@@ -288,16 +302,20 @@ late_lint_stop_for_gate() {
 }
 
 # Reports the findings of every write's lint that ran past its time. An
-# --only quick run waits for none still running, and names them: the
-# commit's c++ lint runs the same sources. Waiting, it sat at its 300 s
-# limit behind a builder's queued lints, where its own checks took 20 s,
-# and then reported nothing of them (files-app I2a, 2026-12-28).
+# --only quick run fails when one still runs at the deadline, naming it.
+# Passing then, as it did for a day, it let a builder that read only its
+# failures commit, and the commit's c++ lint refused at the same finding up
+# to 44 minutes in (files-app, 2026-12-28). It once sat at the deadline
+# behind a builder's queued lints (I2a, 2026-12-28), which now run as one
+# (scripts/on-file-write/lint-in-background.bash).
 # Globals:
 #   ONLY_CHECK, LATE_LINT_WAIT_SECONDS
 late_lint() {
-  local wait_seconds="${LATE_LINT_WAIT_SECONDS}"
-  [[ "${ONLY_CHECK:-}" != quick ]] || wait_seconds=0
-  late_lint_report "${wait_seconds}"
+  if [[ "${ONLY_CHECK:-}" == quick ]]; then
+    late_lint_report "${LATE_LINT_WAIT_SECONDS}" strict
+  else
+    late_lint_report "${LATE_LINT_WAIT_SECONDS}"
+  fi
 }
 
 # Checks the late lints' findings, on the host, beside the other checks.
