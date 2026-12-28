@@ -3,8 +3,8 @@
 # Task: reports the findings of a write's clang-tidy that ran past its time
 #
 # scripts/on-file-write/check-one-file.bash gives a write's clang-tidy
-# TIDY_ON_WRITE_SECONDS. A lint that runs longer, as a header's through a
-# large source does, goes on in the background
+# TIDY_ON_WRITE_SECONDS, none by default. A lint that runs longer, which is
+# every one then, goes on in the background
 # (scripts/on-file-write/lint-in-background.bash) and keeps its findings in a
 # record under LATE_LINT_DIR, with each written file's hash. Before, they
 # were lost, and the gate found them minutes into c++ lint (W103: two
@@ -72,16 +72,11 @@ late_lint_report() {
     record="${record%/}"
     [[ -d "${record}" ]] || continue
     [[ -z "${once}" || ! -e "${record}/whole" ]] || continue
-    # A lint of a file written again since is out of date: never waited for.
-    # So is one whose sources linted changed or went since, as when a
-    # header's includers were edited or moved after the header was written
-    # (2026-12-26). A record from before `inputs` has none to check. Its lint
+    # A lint out of date (late_lint_stale) is never waited for. Its lint
     # is stopped with it: left running with no record, nothing could stop it
     # later, and three such lints ran on beside the gate that would have
     # stopped them (files-app, 2026-12-27).
-    if ! shasum -a 256 --status -c -- "${record}/files" 2>/dev/null \
-      || { [[ -e "${record}/inputs" ]] \
-        && ! shasum -a 256 --status -c -- "${record}/inputs" 2>/dev/null; }; then
+    if late_lint_stale "${record}"; then
       late_lint_drop "${record}"
       continue
     fi
@@ -108,8 +103,7 @@ late_lint_report() {
       printf 'clang-tidy of the other includers of %s, written earlier:\n' \
         "$(cut -d ' ' -f 3- -- "${record}/files" | paste -sd ' ' -)"
     else
-      printf 'clang-tidy of an earlier write, which ran past %s s:\n' \
-        "${TIDY_ON_WRITE_SECONDS:-50}"
+      printf 'clang-tidy of an earlier write, which its check left running:\n'
     fi
     head -n "${LATE_LINT_LINES}" -- "${record}/findings"
     lines="$(wc -l <"${record}/findings")"
@@ -134,6 +128,33 @@ late_lint_stop_tree() {
     late_lint_stop_tree "${child}"
   done
   kill "$1" 2>/dev/null || true
+}
+
+# Succeeds when a record's lint is out of date: a file written has changed
+# since, or a source linted has changed or gone, as when a header's includers
+# were edited or moved after the header was written (2026-12-26). A record
+# from before `inputs` has none to check.
+# Arguments:
+#   The record's folder.
+late_lint_stale() {
+  ! shasum -a 256 --status -c -- "$1/files" 2>/dev/null \
+    || { [[ -e "$1/inputs" ]] \
+      && ! shasum -a 256 --status -c -- "$1/inputs" 2>/dev/null; }
+}
+
+# Drops every write's lint under the checkout's root given that is out of
+# date (late_lint_stale), stopping it when it still runs. A builder's edits
+# to one file in a row each start a lint, and a write's check no longer
+# waits for its own: those of the earlier edits would run on for nothing.
+# Arguments:
+#   The checkout's root.
+late_lint_drop_stale() {
+  local record
+  for record in "$1/${LATE_LINT_DIR}"/lint.*/; do
+    record="${record%/}"
+    [[ -d "${record}" ]] || continue
+    ! late_lint_stale "${record}" || late_lint_drop "${record}"
+  done
 }
 
 # Removes a record, first stopping its lint when it still runs, with every

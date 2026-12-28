@@ -5,9 +5,10 @@
 # Run clang-tidy, as c++ lint does, on the sources a record names, and keep
 # the findings in the files written: the lint that
 # scripts/on-file-write/check-one-file.bash starts for each C++ write. It
-# runs apart from the write's check, so a lint past TIDY_ON_WRITE_SECONDS
-# goes on after that check returns, and the gate's `late c++ lint` check
-# (scripts/on-commit/3-lint/cxx-clang-tidy-late.bash) reports what it found.
+# runs apart from the write's check, which returns without waiting for it
+# (TIDY_ON_WRITE_SECONDS), and the next write's check, or the gate's
+# `late c++ lint` check (scripts/on-commit/3-lint/cxx-clang-tidy-late.bash),
+# reports what it found.
 #
 # Usage: scripts/on-file-write/lint-in-background.bash <record>
 #
@@ -53,10 +54,47 @@ finding_files() {
   done
 }
 
+# The lock a written file's lint holds while it runs, a folder holding its
+# process id: one runs at a time. A write's check no longer waits for its
+# lint, so a builder's edits in a row would each start one beside the gate,
+# and four lints at once had left a gate's compiles too little memory
+# (files-app, 2026-12-27). A header's includers' lint (whole) takes none: it
+# is one at a time already.
+readonly WRITE_LINT_LOCK="${LATE_LINT_DIR}/write-lint.lock"
+
+# Waits until this lint holds WRITE_LINT_LOCK, taking over one whose holder is
+# gone. Fails when a file the record names changes while it waits: its lint
+# is out of date, and the write that changed it has started another.
+# Arguments:
+#   The record's folder.
+take_write_lint_turn() {
+  local record="$1" holder
+  until mkdir -- "${WRITE_LINT_LOCK}" 2>/dev/null; do
+    holder="$(cat -- "${WRITE_LINT_LOCK}/pid" 2>/dev/null)" || holder=''
+    if { [[ -n "${holder}" ]] && ! kill -0 "${holder}" 2>/dev/null; } \
+      || [[ -n "$(find "${WRITE_LINT_LOCK}" -maxdepth 0 -mmin +10 2>/dev/null)" ]]; then
+      rm -rf -- "${WRITE_LINT_LOCK}"
+      continue
+    fi
+    shasum -a 256 --status -c -- "${record}/files" 2>/dev/null || return 1
+    sleep 0.5
+  done
+  printf '%s\n' "$$" >"${WRITE_LINT_LOCK}/pid"
+}
+
+# Gives WRITE_LINT_LOCK up, when this lint holds it.
+give_write_lint_turn() {
+  [[ "$(cat -- "${WRITE_LINT_LOCK}/pid" 2>/dev/null)" != "$$" ]] \
+    || rm -rf -- "${WRITE_LINT_LOCK}"
+}
+
 main() {
   local record="$1" status=0
   local -a sources files
   cd -- "$(git rev-parse --show-toplevel)"
+  if [[ ! -e "${record}/whole" ]]; then
+    take_write_lint_turn "${record}" || return 0
+  fi
   mapfile -t sources <"${record}/sources"
   mapfile -t files < <(cut -d ' ' -f 3- -- "${record}/files")
   instance::open command || return
@@ -89,6 +127,7 @@ main() {
   fi
   printf '%s\n' "${status}" >"${record}/status.new"
   mv -- "${record}/status.new" "${record}/status"
+  give_write_lint_turn
 }
 
 # shellcheck source=scripts/lib/script-log.sh

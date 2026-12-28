@@ -29,10 +29,13 @@ set -euo pipefail
 # shellcheck source=/dev/null # The gate's functions, checked with it.
 source "$(dirname -- "${BASH_SOURCE[0]}")/../on-commit/gate.bash"
 
-# The most seconds a write's clang-tidy may take before it is left to the
-# gate: vibes' hook gives this whole script 60 s, and the other checks of a
-# C++ file take 2 to 3 s (W95). The environment may set fewer.
-readonly TIDY_ON_WRITE_SECONDS="${TIDY_ON_WRITE_SECONDS:-50}"
+# The seconds a write's check waits for its clang-tidy before it leaves it to
+# run on, for the next write's check or --only quick to report: none. A
+# builder waits for the whole check, and waiting up to 50 s took a third of
+# its time, 37% of it on lints of files it wrote again in the same message,
+# whose findings were then out of date (files-app, 2026-12-28). The
+# environment may set more.
+readonly TIDY_ON_WRITE_SECONDS="${TIDY_ON_WRITE_SECONDS:-0}"
 
 # The folder of each run's log, from the checkout's root, and how many
 # minutes a log is kept.
@@ -293,17 +296,49 @@ lint_includers_later() {
   printf '%s\n' "$!" >"${record}/pid"
 }
 
-# Lints the C++ files written as c++ lint does (W95), so a finding shows when
-# the file is written rather than minutes into the gate: a source itself, and
-# a header through one source whose last build read it, a source outside the
-# render tests first, as those take the most time and memory (W93). It prints
-# only the findings in the files given. A source c++ lint doesn't lint
-# natively, and a header no build has read yet, are left to the gate. The
-# lint runs apart (lint-in-background.bash) with a record in LATE_LINT_DIR:
-# one over TIDY_ON_WRITE_SECONDS goes on after this returns, and the gate's
-# `late c++ lint` check, which --only quick runs, reports its findings
-# (W103). A header's other includers are linted in the background
-# (lint_includers_later, W105).
+# Prints the includer of a header to lint it through: the source of its own
+# name beside it, else its test, else the shortest of the others, whose lint
+# is likely the quickest. The first by name had been an app's integration
+# test: 80% of header writes ran into the time a write's lint is given, at
+# 52 to 62 s, where the header's own source took 22 s (2026-12-28).
+# Arguments:
+#   The header, then its includers.
+nearest_includer() {
+  local header="$1" base includer
+  shift
+  base="${header##*/}"
+  base="${base%.h}"
+  for includer; do
+    [[ "${includer}" != "${header%.h}.cc" ]] || {
+      printf '%s\n' "${includer}"
+      return
+    }
+  done
+  for includer; do
+    [[ "${includer##*/}" != "test_${base}.cc" ]] || {
+      printf '%s\n' "${includer}"
+      return
+    }
+  done
+  for includer; do
+    [[ ! -f "${includer}" ]] || printf '%s %s\n' \
+      "$(wc -c <"${includer}")" "${includer}"
+  done | LC_ALL=C sort -n | sed -n '1s/^ *[0-9]* //p' | grep . \
+    || printf '%s\n' "$1"
+}
+
+# Lints the C++ files written as c++ lint does (W95), so a finding shows soon
+# after the file is written rather than minutes into the gate: a source
+# itself, and a header through one source whose last build read it
+# (nearest_includer), a source outside the render tests first, as those take
+# the most time and memory (W93). It prints only the findings in the files
+# given. A source c++ lint doesn't lint natively, and a header no build has
+# read yet, are left to the gate. The lint runs apart
+# (lint-in-background.bash) with a record in LATE_LINT_DIR: one over
+# TIDY_ON_WRITE_SECONDS, which is every one by default, goes on after this
+# returns, and the next write's check, or the gate's `late c++ lint` check,
+# which --only quick runs, reports its findings (W103). A header's other
+# includers are linted in the background (lint_includers_later, W105).
 # Globals:
 #   LATE_LINT_DIR
 # Arguments:
@@ -323,13 +358,17 @@ cxx_lint_written() {
         others+=("${includers[@]}")
         mapfile -t light < <(printf '%s\n' "${includers[@]}" | grep -v '/render/')
         ((${#light[@]} == 0)) || includers=("${light[@]}")
-        ((${#includers[@]} == 0)) || sources+=("${includers[0]}")
+        ((${#includers[@]} == 0)) \
+          || sources+=("$(nearest_includer "${file}" "${includers[@]}")")
         ;;
       *) ;;
     esac
   done
-  # The lints of earlier writes of the header's includers are out of date.
+  # The lints of earlier writes of the header's includers are out of date,
+  # and so is every earlier write's lint of a file changed since: stopped
+  # before this one starts, rather than left to use the CPU it needs.
   late_lint_drop_reaching "${PWD}" "${others[@]}"
+  late_lint_drop_stale "${PWD}"
   mapfile -t lint < <(cxx_host_only "${sources[@]}")
   ((${#lint[@]} > 0)) || return 0
   # Every other includer, in the background: none is linted twice.
@@ -459,8 +498,8 @@ main() {
   ((${#cxx_files[@]} == 0)) \
     || quiet_check 'c++ lint' cxx_lint_written "${cxx_files[@]}"
   [[ ! -e "${CLEANUP_DIR}/tidy-written.left" ]] \
-    || script_log_note "c++ lint: over ${TIDY_ON_WRITE_SECONDS} s," \
-      'going on; --only quick reports it'
+    || script_log_note "c++ lint: running on past ${TIDY_ON_WRITE_SECONDS} s;" \
+      'the next write or --only quick reports it'
   # What an earlier write's lint found after its check returned, once.
   quiet_check 'late c++ lint' late_lint_report 0 once
   quiet_check 'yaml lint' on_files yamllint --strict -- "${yaml_files[@]}"
