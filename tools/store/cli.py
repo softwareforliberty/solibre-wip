@@ -8,31 +8,11 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from tools.store import corpora, entries, seeds, trim, unit_records
-from tools.store.builds import Build, build_entry
-from tools.store.code_tree import code_tree
+# Each command imports the modules it uses itself: the build runs the store
+# thousands of times a gate, a compile or a link at a time, and importing
+# every module took some 15 ms of each run more than a compile's own.
+from tools.store import entries
 from tools.store.errors import CommandNotFoundError, CorpusError, StoreError
-from tools.store.key import python_key
-from tools.store.marks import forget_gone, mark_used
-from tools.store.plans import (
-    ProgramKeys,
-    parse_builds,
-    parse_keys,
-    parse_shared,
-    plan,
-    take,
-)
-from tools.store.programs import link_notes, link_program
-from tools.store.records import (
-    pass_key,
-    record_file,
-    record_pass,
-    show,
-    text_key,
-    todo,
-)
-from tools.store.units import CompileOptions, compile_unit, object_files
-from tools.store.vendor import fill, missing, prune
 
 _USAGE = "usage: --store <dir> <command>"
 _LINK_USAGE = (
@@ -147,6 +127,8 @@ def _passing_not_found(work: Callable[[], int]) -> int:
 
 
 def _compile(store: Path, args: Sequence[str]) -> int:
+    from tools.store.units import CompileOptions, compile_unit
+
     parsed = _parse(args, frozenset({"--lazy"}))
     unit = parsed.one("--unit", _COMPILE_USAGE)
     deps = parsed.one("--deps", _COMPILE_USAGE)
@@ -171,6 +153,8 @@ def _compile(store: Path, args: Sequence[str]) -> int:
 
 
 def _inputs(store: Path, args: Sequence[str]) -> int:
+    from tools.store import unit_records
+
     parsed = _parse(args)
     images, roots = parsed.all("--image"), parsed.all("--root")
     code = parsed.all("--code")
@@ -213,6 +197,14 @@ def _read(path: Path) -> bytes:
 
 
 def _plan(store: Path, args: Sequence[str]) -> int:
+    from tools.store.plans import (
+        ProgramKeys,
+        parse_builds,
+        parse_keys,
+        parse_shared,
+        plan,
+    )
+
     names = frozenset({"--image", "--root", "--keys", "--builds", "--shared"})
     options, rest = _split(args, names, _PLAN_USAGE)
     if rest:
@@ -239,6 +231,8 @@ def _plan(store: Path, args: Sequence[str]) -> int:
 
 
 def _take(store: Path, args: Sequence[str]) -> int:
+    from tools.store.plans import take
+
     names = frozenset({"--program-key", "--exe"})
     options, rest = _split(args, names, _TAKE_USAGE)
     key, exe = (
@@ -254,6 +248,8 @@ def _take(store: Path, args: Sequence[str]) -> int:
 
 
 def _link(store: Path, args: Sequence[str]) -> int:
+    from tools.store.programs import link_program
+
     parsed = _parse(args, frozenset({"--archive", "--lazy"}))
     program = parsed.one("--program", _LINK_USAGE)
     exe = parsed.one("--exe", _LINK_USAGE)
@@ -271,6 +267,8 @@ def _link(store: Path, args: Sequence[str]) -> int:
 
 
 def _build(store: Path, args: Sequence[str]) -> int:
+    from tools.store.builds import Build, build_entry
+
     parsed = _parse(args)
     names = parsed.all("--name")
     if len(names) != 1 or "/" in names[0] or not parsed.command:
@@ -289,6 +287,8 @@ def _build(store: Path, args: Sequence[str]) -> int:
 
 
 def _objects(store: Path, args: Sequence[str]) -> int:
+    from tools.store.units import object_files
+
     if not args:
         raise StoreError(_OBJECTS_USAGE)
     for found in object_files(store, [Path(name) for name in args]):
@@ -297,6 +297,8 @@ def _objects(store: Path, args: Sequence[str]) -> int:
 
 
 def _notes(store: Path, args: Sequence[str]) -> int:
+    from tools.store.programs import link_notes
+
     options = dict(zip(args[::2], args[1::2], strict=False))
     if len(args) != 4 or set(options) != {"--program", "--into"}:
         raise StoreError(_NOTES_USAGE)
@@ -330,6 +332,8 @@ def _one(options: dict[str, list[str]], name: str, usage: str = _RECORDS_USAGE) 
 
 
 def _records_todo(store: Path, args: Sequence[str]) -> int:
+    from tools.store.records import todo
+
     options, rest = _split(args, frozenset({"--data", "--image"}))
     data, image = Path(_one(options, "--data")), _one(options, "--image")
     for program in todo(store, [Path(name) for name in rest], data, image):
@@ -338,6 +342,8 @@ def _records_todo(store: Path, args: Sequence[str]) -> int:
 
 
 def _records_pass(store: Path, args: Sequence[str]) -> int:
+    from tools.store.records import pass_key, record_pass
+
     names = frozenset({"--data", "--image", "--file", "--key"})
     options, rest = _split(args, names)
     files = [Path(name) for name in options.get("--file", [])]
@@ -354,6 +360,8 @@ def _records_pass(store: Path, args: Sequence[str]) -> int:
 
 
 def _records_show(store: Path, args: Sequence[str]) -> int:
+    from tools.store.records import show
+
     options, rest = _split(args, frozenset({"--data", "--image", "--name"}))
     data, image = Path(_one(options, "--data")), _one(options, "--image")
     name = _one(options, "--name")
@@ -365,6 +373,8 @@ def _records_show(store: Path, args: Sequence[str]) -> int:
 
 
 def _records_file(store: Path, args: Sequence[str]) -> int:
+    from tools.store.records import record_file
+
     if len(args) != 2:
         raise StoreError(_RECORDS_USAGE)
     found = record_file(store, args[0], args[1])
@@ -374,6 +384,8 @@ def _records_file(store: Path, args: Sequence[str]) -> int:
 
 
 def _records_key(args: Sequence[str]) -> int:
+    from tools.store.records import text_key
+
     options, rest = _split(args, frozenset({"--text", "--file"}))
     if rest:
         raise StoreError(_RECORDS_USAGE)
@@ -400,6 +412,8 @@ def _records(store: Path, args: Sequence[str]) -> int:
 
 
 def _vendor_prune(store: Path, args: Sequence[str]) -> int:
+    from tools.store.vendor import prune
+
     dry_run = "--dry-run" in args
     rest = [word for word in args if word != "--dry-run"]
     if "--keep" not in rest:
@@ -418,6 +432,8 @@ def _vendor_prune(store: Path, args: Sequence[str]) -> int:
 
 
 def _vendor(store: Path, args: Sequence[str]) -> int:
+    from tools.store.vendor import fill, missing
+
     if not args:
         raise StoreError(_VENDOR_USAGE)
     command, rest = args[0], args[1:]
@@ -435,6 +451,8 @@ def _vendor(store: Path, args: Sequence[str]) -> int:
 
 
 def _seed_prune(store: Path, args: Sequence[str]) -> int:
+    from tools.store import seeds
+
     if len(args) % 2 or not set(args[::2]) <= {"--keep"}:
         raise StoreError(_SEED_USAGE)
     for commit in seeds.seed_prune(store, args[1::2]):
@@ -443,6 +461,8 @@ def _seed_prune(store: Path, args: Sequence[str]) -> int:
 
 
 def _seed_list(store: Path, args: Sequence[str]) -> int:
+    from tools.store import seeds
+
     if args:
         raise StoreError(_SEED_USAGE)
     for commit in seeds.seed_list(store):
@@ -451,6 +471,8 @@ def _seed_list(store: Path, args: Sequence[str]) -> int:
 
 
 def _seed_prepare(store: Path, args: Sequence[str]) -> int:
+    from tools.store import seeds
+
     if len(args) != 1:
         raise StoreError(_SEED_USAGE)
     seeds.seed_prepare(store, args[0], sys.stdin.buffer)
@@ -458,6 +480,8 @@ def _seed_prepare(store: Path, args: Sequence[str]) -> int:
 
 
 def _seed_publish(store: Path, args: Sequence[str]) -> int:
+    from tools.store import seeds
+
     if len(args) != 1:
         raise StoreError(_SEED_USAGE)
     seeds.seed_publish(store, args[0])
@@ -465,6 +489,8 @@ def _seed_publish(store: Path, args: Sequence[str]) -> int:
 
 
 def _seed_abandon(store: Path, args: Sequence[str]) -> int:
+    from tools.store import seeds
+
     if args:
         raise StoreError(_SEED_USAGE)
     seeds.seed_abandon(store)
@@ -488,6 +514,8 @@ def _seed(store: Path, args: Sequence[str]) -> int:
 
 
 def _fuzz_path(store: Path, args: Sequence[str]) -> int:
+    from tools.store import corpora
+
     if len(args) != 1:
         raise StoreError(_FUZZ_USAGE)
     found = corpora.current(store, args[0])
@@ -497,6 +525,8 @@ def _fuzz_path(store: Path, args: Sequence[str]) -> int:
 
 
 def _fuzz_merge(store: Path, args: Sequence[str]) -> int:
+    from tools.store import corpora
+
     if not args or args[0].startswith("-"):
         raise StoreError(_FUZZ_USAGE)
     parsed = _parse(args[1:])
@@ -519,6 +549,8 @@ def _fuzz(store: Path, args: Sequence[str]) -> int:
 
 
 def _rootfs(store: Path, args: Sequence[str]) -> int:
+    from tools.store import seeds
+
     if len(args) != 2:
         raise StoreError(_ROOTFS_USAGE)
     command, name = args
@@ -539,6 +571,8 @@ def _rootfs(store: Path, args: Sequence[str]) -> int:
 
 def _cap_gb(args: Sequence[str], usage: str) -> int:
     """Return the cap from ``--cap-gb`` or the environment, or the default."""
+    from tools.store import trim
+
     if args and (len(args) != 2 or args[0] != "--cap-gb"):
         raise StoreError(usage)
     value = args[1] if args else os.environ.get(trim.CAP_VARIABLE)
@@ -570,6 +604,8 @@ def _trim_options(args: Sequence[str]) -> tuple[int, float | None, bool]:
 
 
 def _trim(store: Path, args: Sequence[str]) -> int:
+    from tools.store import trim
+
     cap, keep_since, unless_recent = _trim_options(args)
     if unless_recent and trim.trimmed_lately(store, cap_gb=cap):
         return 0
@@ -610,12 +646,16 @@ def _roots_and_skip(
 
 
 def _use(store: Path, args: Sequence[str]) -> int:
+    from tools.store.marks import mark_used
+
     roots, skip = _roots_and_skip(args, _USE_USAGE)
     mark_used(store, roots, skip)
     return 0
 
 
 def _forget(store: Path, args: Sequence[str]) -> int:
+    from tools.store.marks import forget_gone
+
     roots, skip = _roots_and_skip(args, _FORGET_USAGE)
     if forget_gone(store, roots, skip) is None:
         return _NOT_SWEPT_STATUS
@@ -623,6 +663,8 @@ def _forget(store: Path, args: Sequence[str]) -> int:
 
 
 def _size(store: Path, args: Sequence[str]) -> int:
+    from tools.store import trim
+
     if args:
         raise StoreError(_SIZE_USAGE)
     cap = trim.parse_cap(os.environ.get(trim.CAP_VARIABLE))
@@ -635,6 +677,9 @@ _PYTHON_KEY_USAGE = "usage: python-key <file>"
 
 def _python_key(_store: Path, args: Sequence[str]) -> int:
     """Print the key of a Python file's code (mutation-speed R2)."""
+    from tools.store.code_tree import code_tree
+    from tools.store.key import python_key
+
     if len(args) != 1:
         raise StoreError(_PYTHON_KEY_USAGE)
     text = _read(Path(args[0])).decode("utf-8", "surrogateescape")

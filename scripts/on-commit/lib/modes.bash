@@ -22,11 +22,13 @@
 # --only quick had passed (W107). The static analyses take 2 to 19 s with
 # cppcheck's build folder; cppcheck's unusedFunction alone refused three of
 # one vibe's commits in a day, each after minutes of C++ lint (2026-12-27).
+# The Python lint and dead code checks take a second; dead code refused a
+# commit --only quick had passed (2026-12-28).
 readonly QUICK_CHECKS=('breaches apply' 'duplication' 'c complexity'
   'python complexity' 'c format' 'c++ format' 'shell format' 'python format'
-  'toml format' 'dockerfile format' 'make lint' 'yaml lint' 'toml lint'
-  'step imports' 'sandbox imports' 'api docs' 'opengrep'
-  'c static analysis' 'c++ static analysis')
+  'python lint' 'python dead code' 'toml format' 'dockerfile format'
+  'make lint' 'yaml lint' 'toml lint' 'step imports' 'sandbox imports'
+  'api docs' 'opengrep' 'c static analysis' 'c++ static analysis')
 
 # Sets the run's mode and the check named from the arguments, or prints the
 # usage and fails with status 2. The forms are none, --all, --static,
@@ -206,7 +208,7 @@ runs_check() {
   wants "$@" || return 1
   if [[ -n "${QUICK_PASSED}" ]] && is_quick "$@"; then
     [[ "${2:-}" == rule ]] \
-      || printf "skipped: %s: vibes' quick run passed this tree\n" "$1"
+      || printf 'skipped: %s: a quick run passed this tree\n' "$1"
     return 1
   fi
   [[ -z "${ONLY_CHECK}" ]] || ONLY_RAN=1

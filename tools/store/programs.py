@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import hashlib
 import subprocess
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -10,7 +9,7 @@ from pathlib import Path
 
 from tools.store import entries
 from tools.store.errors import StoreError
-from tools.store.identity import tool_identity
+from tools.store.identity import file_digest, tool_identity
 from tools.store.key import key_args, program_key, without_outputs
 from tools.store.units import KEY_SUFFIX, OBJECTS, is_lazy, write_key_file
 
@@ -114,8 +113,8 @@ def _gone(key_file: Path, object_keys: Mapping[Path, str]) -> str:
 
 
 def _file_digest(path: Path) -> str:
-    """Digest a file's bytes."""
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    """Digest a file's bytes, as the step's other links already may have."""
+    return file_digest(path)
 
 
 def _search_folders(args: Sequence[str]) -> list[Path]:
