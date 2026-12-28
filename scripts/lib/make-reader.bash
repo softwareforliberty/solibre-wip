@@ -724,18 +724,68 @@ _mr_add_rule() {
 make_reader::load() {
   [[ -z "${_MR_LOADED_ONCE}" ]] || return 0
   _MR_LOADED_ONCE=1
-  if [[ -n "${MAKE_READER_STATE:-}" && -s "${MAKE_READER_STATE}" ]]; then
-    _mr_restore
+  local state=''
+  if [[ -n "${MAKE_READER_CACHE:-}" ]]; then
+    state="${MAKE_READER_CACHE}/$(_mr_key).state"
+  fi
+  if [[ -n "${state}" ]] && _mr_wait_for "${state}"; then
+    _mr_restore "${state}"
+    _MR_RAW[CURDIR]="${PWD}"
     return 0
   fi
   _mr_read_all
-  if [[ -n "${MAKE_READER_STATE:-}" ]]; then _mr_save; fi
+  [[ -z "${state}" ]] || _mr_save "${state}"
 }
 
-# Writes what the load read to the file MAKE_READER_STATE names, so the gate's
-# next check that reads the Makefile restores it, not reads it again.
+# Prints the key of what a load reads: the reader's code, the Makefile,
+# every .mk file and the kind map, and the names of the files and folders
+# under the checkout's own trees, as the state keeps what its globs matched.
+# Each bundle rule read the Makefile again, 11 to 17 s of a quick run's
+# checks, for a Makefile that seldom changes (2026-12-28).
+_mr_key() {
+  {
+    cat -- "${BASH_SOURCE[0]}" "${BASH_SOURCE[0]%/*}/kind-map.bash" Makefile
+    kind_map::entries
+    find src tests tools config scripts -name '*.mk' -type f \
+      | LC_ALL=C sort | xargs cat --
+    find src tests tools config \( -type f -o -type d \) -print \
+      | LC_ALL=C sort
+  } 2>/dev/null | git hash-object --stdin
+}
+
+# Succeeds when the state given is there to restore, waiting while another
+# check reads the Makefile for it, as the gate starts the bundle rules side
+# by side. Fails when this one is to read it, then holding the state's lock:
+# a folder beside it naming the reader's pid. A lock whose reader is gone is
+# taken over; after a minute, this one reads the Makefile anyway.
+# Arguments:
+#   The state's file.
+_mr_wait_for() {
+  local state="$1" lock="$1.lock" holder tries=0
+  mkdir -p -- "${state%/*}" || return 1
+  while [[ ! -s "${state}" ]]; do
+    if mkdir -- "${lock}" 2>/dev/null; then
+      printf '%s\n' "$$" >"${lock}/pid"
+      return 1
+    fi
+    holder="$(cat -- "${lock}/pid" 2>/dev/null)" || holder=''
+    if [[ -n "${holder}" ]] && ! kill -0 "${holder}" 2>/dev/null; then
+      rm -rf -- "${lock}"
+      continue
+    fi
+    ((tries < 600)) || return 1
+    tries=$((tries + 1))
+    sleep 0.1
+  done
+}
+
+# Writes what the load read to the state given, so the next check that reads
+# the same Makefile and files restores it, not reads it again; drops its
+# lock, and states not used for two days.
+# Arguments:
+#   The state's file.
 _mr_save() {
-  local name flags file="${MAKE_READER_STATE}"
+  local name flags file="$1"
   local -a state=()
   for name in "${!_MR_@}"; do
     # declare -p begins "declare -<flags> ": a readonly one can't be restored.
@@ -745,12 +795,18 @@ _mr_save() {
   done
   # A file of its own, moved whole, so a reader never sees half of it.
   declare -p "${state[@]}" >"${file}.$$" && mv -- "${file}.$$" "${file}"
+  rm -rf -- "${file}.lock"
+  find "${file%/*}" -name '*.state' -mtime +1 -delete 2>/dev/null || true
 }
 
-# Reads back what _mr_save wrote, into the globals the reader keeps.
+# Reads back what _mr_save wrote to the state given, into the globals the
+# reader keeps.
+# Arguments:
+#   The state's file.
 _mr_restore() {
   # shellcheck disable=SC1090 # The file is the one _mr_save wrote.
-  source <(sed 's/^declare /declare -g /' "${MAKE_READER_STATE}")
+  source <(sed 's/^declare /declare -g /' "$1")
+  touch -- "$1"
 }
 
 # Reads the Makefile and every file it includes.

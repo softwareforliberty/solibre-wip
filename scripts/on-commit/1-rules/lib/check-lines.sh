@@ -1474,7 +1474,7 @@ app_denied() {
   case "$1" in
     */org.solibre.files/* | */org.solibre.text-editor/* | \
       */org.solibre.spreadsheet/* | */org.solibre.demo/*)
-      denied+="$(pinned_places_denied)"
+      denied+="${PINNED_PLACES_DENIED-$(pinned_places_denied)}"
       ;;
     *) ;;
   esac
@@ -1986,6 +1986,11 @@ main() {
     return
   fi
 
+  # app_denied reads it for each file: its two git ls-files a file took 1.9
+  # of the rule's 2.3 s (2026-12-28).
+  if [[ "${rule}" == app-include ]]; then
+    PINNED_PLACES_DENIED="$(pinned_places_denied)"
+  fi
   local status=0
   (($# == 0)) || scan_files "${rule}" "$@" || status=$?
   ((status != 2)) || script_fail 'a file could not be read: see above' 2

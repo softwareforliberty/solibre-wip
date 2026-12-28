@@ -945,10 +945,12 @@ if [[ -z "${VIBES_RULES_BITE:-}" ]] \
   activity::open "${0#./}" "$@"
 fi
 readonly BACKGROUND_DIR="${CLEANUP_DIR}"
-# The three bundle checks read the Makefile once between them: the first saves
-# what the reader read here, in the run's folder, and the others restore it
-# (source-layout Q3).
-export MAKE_READER_STATE="${CLEANUP_DIR}/make-reader.state"
+# The bundle checks read the Makefile once between them, and once for every
+# run while the Makefile and the files it reads stay the same: the first
+# saves what the reader read in the checkout's build folder, keyed by them,
+# and the others restore it (source-layout Q3).
+MAKE_READER_CACHE="${VIBES_GATE_CHECKOUT:-$(git rev-parse --show-toplevel)}"
+export MAKE_READER_CACHE+=/build/make-reader
 
 # Each helper's limit on lines of code, over its own sources, the code both
 # helpers share and the facts they share with the core, less the shared message
