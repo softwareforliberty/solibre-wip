@@ -48,6 +48,8 @@
 # STORE_PYTHON (default /opt/solibre-python/bin/python). TIDY_SLOTS names
 # the folder of job slots, and TIDY_JOBS how many, that clang-tidy waits for
 # (scripts/lib/run-in-a-job-slot.sh); without TIDY_SLOTS it runs at once.
+# It exits 75, having linted nothing, when the slot runner started no
+# clang-tidy because the pool stopped (JOB_SLOT_STOP).
 #
 # Guides: languages/SH
 
@@ -300,6 +302,10 @@ main() {
     used "${key}"
     remember_code
   fi
+  # 75: the slot runner started no clang-tidy, as the pool stopped
+  # (JOB_SLOT_STOP).
+  [ "${status}" -ne 75 ] \
+    || script_fail "${source_file} not linted: the lint stopped" 75
   [ "${status}" -eq 0 ] \
     || script_fail "clang-tidy found problems in ${source_file}" "${status}"
   return 0

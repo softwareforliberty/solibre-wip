@@ -30,12 +30,29 @@
 # --one is a worker's run: it lints one job, "<number><tab><group
 # number><tab><source>", into <folder>/<number>.out and .end.
 #
+# With TIDY_POOL_STOP=1, as a commit's lint runs it, the pool stops at its
+# first finding: the clang-tidys running finish, and no other starts
+# (JOB_SLOT_STOP, scripts/lib/run-in-a-job-slot.sh). A commit's gate stops
+# at its first failed check, and its lint went on over the rest of up to
+# 907 sources first: its twelve refusals in a day took 4.9 hours, ten of
+# them 13 to 44 minutes in (files-app, 2026-12-28). The sources most likely
+# to fail come first, TIDY_POOL_FIRST of them, and take the slots ahead of
+# the others (JOB_SLOT_AHEAD): xargs starts the processors plus TIDY_JOBS
+# at once, which took the slots in no order. The last line then says how
+# many sources the pool left unlinted.
+#
 # Guides: languages/BASH
 
 set -euo pipefail
 
+# The status of a job the pool stopped before it linted (TIDY_POOL_STOP),
+# as scripts/lib/clang-tidy-with-cache.sh exits then.
+readonly NOT_LINTED=75
+
 # Lints one job, its findings and its end ("<group> <status> <seconds>") in
-# files of its own under the pool's folder, named by the job's number.
+# files of its own under the pool's folder, named by the job's number. In a
+# pool that stops (JOB_SLOT_STOP), a job starts nothing once it stopped, and
+# a job that fails stops it.
 # Arguments:
 #   The pool's folder, the job, then the arguments every group takes.
 lint_one() {
@@ -44,22 +61,38 @@ lint_one() {
   shift 2
   local flags_name="TIDY_POOL_FLAGS_${group}" own=()
   IFS=$'\x1f' read -r -a own <<<"${!flags_name:-}"
-  sh "${0%/*}/clang-tidy-with-cache.sh" "${source}" "$@" \
-    ${own[@]+"${own[@]}"} >"${folder}/${number}.out" || status=$?
+  if ((number <= ${TIDY_POOL_FIRST:-0})); then
+    export JOB_SLOT_FIRST=1
+  fi
+  if [[ -n "${JOB_SLOT_STOP:-}" && -e "${JOB_SLOT_STOP}" ]]; then
+    status="${NOT_LINTED}"
+    : >"${folder}/${number}.out"
+  else
+    sh "${0%/*}/clang-tidy-with-cache.sh" "${source}" "$@" \
+      ${own[@]+"${own[@]}"} >"${folder}/${number}.out" || status=$?
+  fi
+  if [[ -n "${JOB_SLOT_STOP:-}" && "${status}" != 0 &&
+    "${status}" != "${NOT_LINTED}" ]]; then
+    : >"${JOB_SLOT_STOP}"
+  fi
   printf '%s %s %s\n' "${group}" "${status}" "$(date +%s)" \
     >"${folder}/${number}.end"
 }
 
 # Prints, in the groups' order, each group's line and findings, from the
-# jobs' files.
+# jobs' files, then how many sources a pool that stopped left unlinted. A
+# job left unlinted fails no group.
 # Arguments:
 #   The pool's folder, the second the pool started.
 report_groups() {
-  local folder="$1" started="$2" number group status ended
+  local folder="$1" started="$2" number group status ended unlinted=0
   local -A group_status=() group_end=() group_jobs=()
   while IFS=$'\t' read -r number group _; do
     read -r _ status ended <"${folder}/${number}.end"
-    if [[ "${status}" != 0 ]]; then
+    if [[ "${status}" == "${NOT_LINTED}" ]]; then
+      unlinted=$((unlinted + 1))
+      : "${group_status[${group}]:=0}"
+    elif [[ "${status}" != 0 ]]; then
       group_status[${group}]=1
     else
       : "${group_status[${group}]:=0}"
@@ -74,6 +107,10 @@ report_groups() {
       cat -- "${folder}/${number}.out"
     done
   done < <(printf '%s\n' "${!group_status[@]}" | sort -n)
+  if ((unlinted > 0)); then
+    printf 'Stopped at the first finding: %d sources not linted.\n' \
+      "${unlinted}"
+  fi
 }
 
 main() {
@@ -87,6 +124,12 @@ main() {
   started="$(date +%s)"
   awk 'NF { printf "%d\t%s\n", NR, $0 }' <<<"${TIDY_POOL_JOBS}" \
     >"${folder}/jobs"
+  if [[ "${TIDY_POOL_STOP:-}" == 1 ]]; then
+    export JOB_SLOT_STOP="${folder}/stop"
+  fi
+  if ((${TIDY_POOL_FIRST:-0} > 0)); then
+    export JOB_SLOT_AHEAD="${folder}/ahead"
+  fi
   xargs -r -d '\n' -P "$(($(nproc) + ${TIDY_JOBS:-1}))" -I{} \
     bash "$0" --one "${folder}" {} "$@" <"${folder}/jobs"
   report_groups "${folder}" "${started}"

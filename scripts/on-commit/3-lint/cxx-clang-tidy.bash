@@ -526,26 +526,44 @@ lint_plan() {
 # a pool a group started 3,000 processes (files-app, 2026-12-27).
 # TIDY_IMAGE_ID, which cxx_lint_files sets, keys what the sources read
 # outside the checkout; tidy_used is cxx_lint_files': the full lint's
-# running list, or empty. Fails when any group did.
+# running list, or empty. Fails when any group did. A commit's lint
+# (lint_stops_at_finding) lints first the sources lint_first_sources names,
+# and stops at its first finding.
 # Globals:
 #   group_flags, group_sources (the caller's), TIDY_JOBS, TIDY_SLOTS,
 #   CLEANUP_DIR
 # Arguments:
 #   The flags every group takes.
 cxx_lint_groups() {
-  local name number=0 jobs='' source output status=0
+  local name number=0 jobs='' jobs_first='' source output status=0 stop=0
+  local first_count=0
   local -a names=() pool_env=()
+  local -A first=()
+  if lint_stops_at_finding; then
+    stop=1
+    while IFS= read -r source; do
+      [[ -z "${source}" ]] || first[${source}]=1
+    done < <(lint_first_sources)
+  fi
   for name in $(printf '%s\n' "${!group_sources[@]}" | LC_ALL=C sort); do
     number=$((number + 1))
     # shellcheck disable=SC2034 # report_lint_groups reads it by name.
     names[number]="${name}"
     pool_env+=("TIDY_POOL_FLAGS_${number}=${group_flags[${name}]}")
     for source in ${group_sources[${name}]}; do
-      jobs+="${number}"$'\t'"${source}"$'\n'
+      if [[ -n "${first[${source}]:-}" ]]; then
+        jobs_first+="${number}"$'\t'"${source}"$'\n'
+        first_count=$((first_count + 1))
+      else
+        jobs+="${number}"$'\t'"${source}"$'\n'
+      fi
     done
   done
+  jobs="${jobs_first}${jobs}"
   output="$(mktemp "${CLEANUP_DIR}/tidy-pool.XXXXXX")" || return 1
-  dev_obj env TIDY_POOL_JOBS="${jobs}" "${pool_env[@]}" \
+  ((stop == 0)) || pool_env+=("TIDY_POOL_FIRST=${first_count}")
+  dev_obj env TIDY_POOL_JOBS="${jobs}" TIDY_POOL_STOP="${stop}" \
+    "${pool_env[@]}" \
     TIDY_CACHE="${TIDY_CACHE}" STORE="${STORE}" TIDY_JOBS="${TIDY_JOBS}" \
     TIDY_SLOTS="${TIDY_SLOTS}" SOLIBRE_IMAGE_ID="packages:${TIDY_IMAGE_ID}" \
     TIDY_USED="${tidy_used:-}" bash scripts/lib/clang-tidy-pool.bash \
@@ -553,6 +571,34 @@ cxx_lint_groups() {
   report_lint_groups names <"${output}" || status=1
   rm -f -- "${output}"
   return "${status}"
+}
+
+# Succeeds in a commit's run of the gate, whose lint stops at its first
+# finding (TIDY_POOL_STOP, scripts/lib/clang-tidy-pool.bash): the gate
+# refuses the commit at it, and the gate's other runs, a write's lint and
+# the by-hand lint report every finding.
+# Globals:
+#   GATE_MODE, ONLY_CHECK (both unset outside the gate)
+lint_stops_at_finding() {
+  [[ "${GATE_MODE:-}" == commit && -z "${ONLY_CHECK:-}" ]]
+}
+
+# Prints the sources a commit's lint lints first, as most likely to fail:
+# those the change touches, and those that include a header it touches by
+# name, the ones its moves and deletions leave with an unused include or
+# with none for a name (misc-include-cleaner): each of the five of twelve
+# lint refusals in a day that were read had one (files-app, 2026-12-28).
+# Globals:
+#   CHANGED_LIST (changed_files, scripts/on-commit/lib/changes.bash)
+lint_first_sources() {
+  local file
+  while IFS= read -r file; do
+    case "${file}" in
+      *.cc) printf '%s\n' "${file}" ;;
+      *.h) cxx_includers_by_name "${file}" ;;
+      *) ;;
+    esac
+  done < <(changed_files) | LC_ALL=C sort -u
 }
 
 # Prints the pool's report (scripts/lib/clang-tidy-pool.bash) on stdin

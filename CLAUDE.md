@@ -15,9 +15,11 @@ findings come at your next write's check or at the quick checks.
 
 The commit gate refuses a commit for any finding. It runs its fastest
 checks first and stops at the first refusal: a format or rule finding
-refuses in about a minute and a half, one in clang-tidy or the tests 18 to
-27 minutes in, and a passing run takes up to 38 minutes (files-app,
-2026-12-28), longer while an audit holds the heavy slot.
+refuses in about a minute and a half; clang-tidy lints the files you
+changed, and those that include a header you changed, before the rest, and
+stops at its first finding; a test failure refuses 18 to 27 minutes in;
+and a passing run takes up to 38 minutes (files-app, 2026-12-28), longer
+while an audit holds the heavy slot.
 
 1. **Run the quick checks:** run `scripts/on-commit/gate.bash --only quick`
    from the checkout's root, after your last edit and before every commit,
