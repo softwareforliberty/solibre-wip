@@ -23,12 +23,12 @@ refuses in about a minute and a half, one in clang-tidy or the tests 18 to
    from the checkout's root, after your last edit and before every commit,
    a retry after a refused gate included. In under a minute it runs
    format, the Python, Makefile, YAML and TOML linters, duplication,
-   complexity, static analysis, the rules and whether every breach in `scripts/breaches/`
-   still applies, over everything that differs from `HEAD`, staged or not,
-   and reports the clang-tidy findings of the C++ files you wrote whose
-   lints have finished. It names the lints still running and doesn't wait
-   for them: the commit's gate lints those sources. vibes lets its builder
-   run it, unlike `--static`.
+   complexity, static analysis, the rules and whether every breach in
+   `scripts/breaches/` still applies, over everything that differs from
+   `HEAD`, staged or not, and reports the clang-tidy findings of the C++
+   files you wrote whose lints have finished. It names the lints still
+   running and doesn't wait for them: the commit's gate lints those
+   sources. vibes lets its builder run it, unlike `--static`.
 2. **Fix what it reports** and run it again. Done when it passes; then
    commit.
 
