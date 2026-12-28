@@ -1788,11 +1788,11 @@ void AddArea(Worker &worker, bool joins_undo = true) {
   Apply(worker, app::Commit{});
 }
 
-app::SetAreaText SetAreaTextOf(std::uint32_t seen) {
+app::SetAreaText SetAreaTextOf(std::uint32_t serial) {
   app::SetAreaText set;
   set.window = 1;
   set.node = 5;
-  set.seen = seen;
+  set.serial = serial;
   set.text.bytes = 5;
   return set;
 }
@@ -1809,20 +1809,6 @@ void TestASetAreaTextIsMappedAndAnsweredAtTheCommit() {
   Expect(rig.output.Count("app area-set") == 0);
   Apply(rig.worker, app::Commit{});
   Expect(rig.output.Count("app area-set 1 5") == 1);
-}
-
-// Covers: text-editor R10: a newer seen is a protocol error.
-void TestASetThatHasSeenMoreThanTheAreaHasEditedIsAProblemOfTheApp() {
-  Rig rig;
-  MakeWindow(rig.worker);
-  AddArea(rig.worker);
-  rig.output.SayAreaText("hello");
-  Apply(rig.worker, SetAreaTextOf(0));
-  Apply(rig.worker, app::Commit{});
-  rig.output.ForgetLog();
-  // Not one the worker could have: a newer seen is a protocol error.
-  const auto newer = rig.worker.OnApp(SetAreaTextOf(1));
-  Expect(!newer.has_value());
 }
 
 // Covers: text-editor R10: a text that isn't text is a protocol error.
@@ -1855,147 +1841,87 @@ void FocusedArea(Rig &rig, bool joins_undo = true) {
   FocusAndForget(rig);
 }
 
-// Covers: text-editor R5, R9: typed text in a focused area is sent to the app
-// as an `area-edited` with the area's next serial, and no `key`.
-void TestTextTypedInAFocusedAreaIsSentAsAnAreaEdited() {
+// Covers: file-tracking R39, R40: typed text in a focused area is the app's
+// `key`, and the worker sends no `area-edited` and no `area-caret`.
+void TestTextTypedInAFocusedAreaIsSentToTheAppAsAKey() {
   Rig rig;
   FocusedArea(rig);
   Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", true}).has_value());
   Expect(rig.worker.OnCore(worker::Key{1, 0x62, "b", true}).has_value());
-  Expect(rig.output.Count("app key") == 0);
-  Expect(rig.output.Log().size() >= 2);
-  Expect(rig.output.Count("app area-edited 1 5 serial 1 [0,0) \"a\"") == 1);
-  Expect(rig.output.Count("app area-edited 1 5 serial 2 [1,1) \"b\"") == 1);
-}
-
-// Covers: text-editor R9, R11: edits go on while the connection is full, and
-// are sent in order when it can take them.
-void TestAreaEditsMadeWhileTheConnectionIsFullAreSentLaterInOrder() {
-  Rig rig;
-  FocusedArea(rig);
-  rig.output.SetAppRoom(0);
-  Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", true}).has_value());
-  Expect(rig.worker.OnCore(worker::Key{1, 0x62, "b", true}).has_value());
-  Expect(rig.worker.WantsAppWritable());
-  rig.output.SetAppRoom(-1);
-  rig.worker.OnAppWritable();
-  Expect(rig.output.Index("app area-edited 1 5 serial 1") <
-         rig.output.Index("app area-edited 1 5 serial 2"));
-  Expect(rig.output.Count("app area-edited") == 2);
-}
-
-// Covers: text-editor R9: a seal that fails is tried again at the worker's
-// deadline.
-void TestAnAreaEditedWhoseSealFailsIsTriedAgainAtTheWorkersDeadline() {
-  Rig rig;
-  // An area kept out of the undo stack, whose edits join into one.
-  FocusedArea(rig, false);
-  rig.output.SetAppRoom(0);
-  const std::string thirty_two(32, 'x');
-  for (int i = 0; i < 257; ++i) {
-    Expect(
-        rig.worker.OnCore(worker::Key{1, 0x78, thirty_two, true}).has_value());
-  }
-  rig.output.SetAppRoom(-1);
-  rig.output.FailSeals(12);
-  rig.output.ForgetLog();
-  rig.worker.OnAppWritable();
+  Expect(rig.output.Count("app key") == 2);
   Expect(rig.output.Count("app area-edited") == 0);
-  const auto due = rig.worker.NextDeadline();
-  Expect(due.has_value());
-  rig.output.FailSeals(0);
-  rig.output.Advance(200'000);
-  rig.worker.OnTime();
-  Expect(rig.output.Count("app area-edited") >= 1);
+  Expect(rig.output.Count("app area-caret") == 0);
 }
 
-// ----- A text area's caret report (toolkit-polish R44).
-
-// Covers: toolkit-polish R44: each event that moves the caret is followed by
-// an `area-caret`.
-void TestEachKeyThatMovesTheCaretIsFollowedByACaretReport() {
-  Rig rig;
+// An area 5 holding "hello" at serial 1, and a log that starts anew.
+void AnAreaHoldingHello(Rig &rig) {
   FocusedArea(rig);
-  Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", true}).has_value());
-  Expect(rig.output.Count("app area-caret 1 5 1:2 sel 0 of 1") == 1);
-  Expect(rig.worker.OnCore(worker::Key{1, 0x62, "b", true}).has_value());
-  Expect(rig.output.Count("app area-caret 1 5 1:3 sel 0 of 1") == 1);
-  Expect(rig.output.Count("app area-caret") == 2);
-}
-
-// Covers: toolkit-polish R44: a stalled app holds one report per area, the
-// latest.
-void TestAStalledAppHoldsOnlyTheLatestReportOfAnArea() {
-  Rig rig;
-  FocusedArea(rig);
-  rig.output.SetAppRoom(0);
-  for (const char *letter : {"a", "b", "c"}) {
-    Expect(rig.worker.OnCore(worker::Key{1, 0x61, letter, true}).has_value());
-  }
-  rig.output.SetAppRoom(-1);
-  rig.worker.OnAppWritable();
-  Expect(rig.output.Count("app area-caret") == 1);
-  Expect(rig.output.Count("app area-caret 1 5 1:4 sel 0 of 1") == 1);
-}
-
-// Sets area 5's text to two lines and commits: one caret report follows.
-void SetTheTextAndCommit(Rig &rig) {
-  rig.output.SayAreaText("he\nlo");
-  Apply(rig.worker, SetAreaTextOf(0));
+  rig.output.SayAreaText("hello");
+  Apply(rig.worker, SetAreaTextOf(1));
   Apply(rig.worker, app::Commit{});
-  Expect(rig.output.Count("app area-caret 1 5 1:1 sel 0 of 2") == 1);
+  rig.output.ForgetLog();
 }
 
-// Covers: toolkit-polish R44: a commit that sets the text is followed by a
-// report, though no input came.
-void TestACommitThatSetsTheTextIsFollowedByACaretReport() {
-  Rig rig;
-  FocusedArea(rig);
-  SetTheTextAndCommit(rig);
+// A change of area 5 made on the text of `after`: `!` at the end, the text
+// of `serial`.
+app::ChangeAreaText ExclaimedOn(std::uint32_t after, std::uint32_t serial) {
+  app::ChangeAreaText change;
+  change.window = 1;
+  change.node = 5;
+  change.serial = serial;
+  change.after = after;
+  change.start = 5;
+  change.end = 5;
+  change.text = "!";
+  change.caret = 6;
+  change.anchor = 6;
+  return change;
 }
 
-// Covers: toolkit-polish R44: a window made in the commit that sets its
-// area's text is followed by a report, though no input came.
-void TestAWindowMadeInTheCommitThatSetsItsTextIsFollowedByACaretReport() {
+// Covers: file-tracking R40, R45: the worker applies the change the toolkit
+// made and tells the toolkit the area's shown part, with the serial of the
+// text it holds; it answers a change it held with nothing.
+void TestAChangeTheToolkitMadeIsAppliedAndTheViewportIsTold() {
   Rig rig;
-  Apply(rig.worker, app::CreateWindow{1, "t", 100, 80, 64, 64, false});
-  Apply(rig.worker, Added(5, app::NodeKind::kTextArea));
-  auto area = Placed<app::SetTextArea>(5, 0, 0, 80, 40);
-  area.font = "font.body";
-  area.item.enabled = true;
-  Apply(rig.worker, area);
-  SetTheTextAndCommit(rig);
-}
-
-// Types in the focused area while the app takes nothing, so its caret report
-// is kept; then `change` is applied and committed, the app takes messages
-// again, and the carets it was sent are counted.
-std::size_t CaretsSentAfter(app::FromApp change) {
-  Rig rig;
-  FocusedArea(rig);
-  rig.output.SetAppRoom(0);
-  Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", true}).has_value());
-  Apply(rig.worker, std::move(change));
+  AnAreaHoldingHello(rig);
+  Apply(rig.worker, ExclaimedOn(1, 2));
   Apply(rig.worker, app::Commit{});
-  rig.output.SetAppRoom(-1);
-  rig.worker.OnAppWritable();
-  return rig.output.Count("app area-caret");
+  Expect(rig.output.Count("app area-refused") == 0);
+  Expect(rig.output.Count("app area-set") == 0);
+  const std::size_t told = rig.output.Index("app text-viewport 1 5");
+  Expect(told < rig.output.Log().size());
+  Expect(rig.output.Log().at(told).ends_with(" serial 2"));
 }
 
-// Covers: toolkit-polish R44: a destroyed window's kept report is dropped.
-void TestADestroyedWindowsKeptReportIsNeverSent() {
-  Expect(CaretsSentAfter(app::DestroyWindow{1}) == 0);
+// Covers: file-tracking R40: a change made on another text than the one the
+// worker holds is left out and answered with nothing.
+void TestAChangeMadeOnAnotherTextIsLeftOutAndNotAnswered() {
+  Rig rig;
+  AnAreaHoldingHello(rig);
+  Expect(rig.worker.OnApp(ExclaimedOn(0, 2)).has_value());
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("app area-refused") == 0);
 }
 
-// Covers: toolkit-polish R44: a removed area's kept report is dropped.
-void TestARemovedAreasKeptReportIsNeverSent() {
-  Expect(CaretsSentAfter(app::NodeRemove{1, 5}) == 0);
+// Covers: file-tracking R40: a change outside the text is a problem of the
+// app.
+void TestAChangeOutsideTheTextIsAProblemOfTheApp() {
+  Rig rig;
+  AnAreaHoldingHello(rig);
+  auto change = ExclaimedOn(1, 2);
+  change.start = 9;
+  change.end = 9;
+  Expect(!rig.worker.OnApp(std::move(change)).has_value());
 }
 
-// Covers: toolkit-polish R44: a commit that changes nothing of the area keeps
-// its report, to send when the app can take it.
-void TestACommitThatLeavesTheAreaKeepsItsKeptReport() {
-  Expect(CaretsSentAfter(app::SetTitle{1, "again"}) == 1);
+// Covers: file-tracking R40: the set's answer carries its serial.
+void TestTheAnswerOfASetCarriesItsSerial() {
+  Rig rig;
+  FocusedArea(rig);
+  rig.output.SayAreaText("hello");
+  Apply(rig.worker, SetAreaTextOf(7));
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("app area-set 1 5 serial 7") == 1);
 }
 
 // ----- A text area's bounds through the worker (text-editor R11, R45).
@@ -2029,9 +1955,14 @@ std::size_t ShapedForTheSameEvents(std::size_t bytes) {
   FocusAndForget(rig);
   rig.output.SetAppRoom(0);
   rig.output.ForgetShaped();
-  // Typing, a press, a scroll with the pointer over the area, and undo.
-  SendKeyEvent(rig, 0x61, "a");
-  SendKeyEvent(rig, 0x62, "b");
+  // Two changes of the toolkit's, a press, a scroll with the pointer over the
+  // area, and undo.
+  Apply(rig.worker, ExclaimedOn(0, 1));
+  Apply(rig.worker, app::Commit{});
+  Apply(rig.worker, ExclaimedOn(1, 2));
+  Apply(rig.worker, app::Commit{});
+  rig.output.Advance(100'000);
+  rig.worker.OnTime();
   Expect(rig.worker
              .OnCore(worker::Pointer{1, worker::PointerKind::kPress,
                                      worker::Button::kLeft, 30 * 256, 10 * 256,
@@ -3452,44 +3383,9 @@ void TestAnUndoTextOrTextBreakOfNoFieldIsAProtocolError() {
   Expect(!rig.worker.OnApp(app::UndoText{9, 7, 1, false}).has_value());
 }
 
-// Covers: toolkit-parts R51, Limits: a long run typed while the app can't
-// take messages keeps at most 4,096 `text-step`, and the field's older ones
-// become one `cleared`.
-void TestALongRunWhileTheAppIsBusyKeepsAtMost4096TextSteps() {
-  Rig rig;
-  FocusedArea(rig);
-  rig.output.SetAppRoom(0);
-  // A letter and its Backspace, so the field stays one letter long and a key
-  // costs the same at the end as at the start.
-  for (int i = 0; i < 2500; ++i) {
-    Expect(rig.worker.OnCore(worker::Key{1, 0x78, "x", true}).has_value());
-    Expect(rig.worker.OnCore(worker::Key{1, 0xff08, "", true}).has_value());
-  }
-  rig.output.SetAppRoom(-1);
-  rig.output.ForgetLog();
-  rig.worker.OnAppWritable();
-  Expect(rig.output.Count("app text-step 1 5 0 cleared") == 1);
-  Expect(rig.output.Count("app text-step") <= 4096);
-  Expect(rig.output.Count("app text-step") > 100);
-}
-
-// Covers: toolkit-parts R51: Super+Z in a joined text area is the app's too.
-void TestSuperZInAJoinedAreaAsksTheApp() {
-  Rig rig;
-  FocusedArea(rig);
-  Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", true}).has_value());
-  rig.output.ForgetLog();
-  Expect(rig.worker.OnCore(worker::Key{1, 0xffeb, "", true}).has_value());
-  Expect(rig.worker.OnCore(worker::Key{1, 0x7a, "", true}).has_value());
-  Expect(rig.output.Count("app undo-asked 1 undo") == 1);
-  Expect(rig.output.Count("app area-edited") == 0);
-}
-
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
-  TestALongRunWhileTheAppIsBusyKeepsAtMost4096TextSteps();
-  TestSuperZInAJoinedAreaAsksTheApp();
   TestAnUndoTextOrTextBreakOfNoFieldIsAProtocolError();
   TestAPopUpIsPlacedBelowItsAnchorAndOwnedByItsWindow();
   TestAPopUpAtAPointIsAtThePoint();
@@ -3646,19 +3542,13 @@ int main() {
   TestASurfacesPixelsComeThroughThePort();
   TestASurfaceThePortCannotMapIsAProblemOfTheApp();
   TestASetAreaTextIsMappedAndAnsweredAtTheCommit();
-  TestASetThatHasSeenMoreThanTheAreaHasEditedIsAProblemOfTheApp();
   TestASetOfBytesThatAreNoTextIsAProblemOfTheApp();
   TestASetTheWorkerCannotMapIsAProblemOfTheApp();
-  TestTextTypedInAFocusedAreaIsSentAsAnAreaEdited();
-  TestAreaEditsMadeWhileTheConnectionIsFullAreSentLaterInOrder();
-  TestAnAreaEditedWhoseSealFailsIsTriedAgainAtTheWorkersDeadline();
-  TestEachKeyThatMovesTheCaretIsFollowedByACaretReport();
-  TestAStalledAppHoldsOnlyTheLatestReportOfAnArea();
-  TestACommitThatSetsTheTextIsFollowedByACaretReport();
-  TestAWindowMadeInTheCommitThatSetsItsTextIsFollowedByACaretReport();
-  TestADestroyedWindowsKeptReportIsNeverSent();
-  TestARemovedAreasKeptReportIsNeverSent();
-  TestACommitThatLeavesTheAreaKeepsItsKeptReport();
+  TestTextTypedInAFocusedAreaIsSentToTheAppAsAKey();
+  TestAChangeTheToolkitMadeIsAppliedAndTheViewportIsTold();
+  TestAChangeMadeOnAnotherTextIsLeftOutAndNotAnswered();
+  TestAChangeOutsideTheTextIsAProblemOfTheApp();
+  TestTheAnswerOfASetCarriesItsSerial();
   TestTheBytesShapedForTheSameEventsAreEqualIn1MiBAnd128MiB();
   TestADestroyedWindowIsGoneAndItsBuffersAreDropped();
   TestAWindowDestroyedAndMadeAgainIsGoneThenNewWithBuffersOfItsOwn();

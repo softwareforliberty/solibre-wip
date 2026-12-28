@@ -35,8 +35,6 @@
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "rule_unicode.h"
-#include "scene/area_caret.h"
-#include "scene/area_editor.h"
 #include "scene/text_layout.h"
 
 // The numbers are the cases' boxes and sizes.
@@ -2301,7 +2299,6 @@ void TestHoveredIsOnlyForButtonsThatAskedAndEndsWithTheButton() {
 
 // ----- Text areas (text-editor R2 to R10, R45).
 
-using solibre::display::AreaChange;
 using solibre::display::MappedText;
 using KeyMessage = solibre::display::protocol::worker::Key;
 
@@ -2323,14 +2320,15 @@ void AddArea(Rig &rig, bool enabled = true, const std::string &padding = "",
   Expect(rig.Trees().Apply(area).has_value());
 }
 
-// The text the app sets in area 5, seen having seen `seen`.
-void SetAreaTextOf(Rig &rig, const std::string &text, std::uint32_t seen = 0) {
+// The text the app sets in area 5, of `serial`.
+void SetAreaTextOf(Rig &rig, const std::string &text,
+                   std::uint32_t serial = 0) {
   auto keeper = std::make_shared<const std::string>(text);
   const std::string_view bytes(*keeper);
   app::SetAreaText set;
   set.window = 1;
   set.node = 5;
-  set.seen = seen;
+  set.serial = serial;
   Expect(rig.Trees()
              .Apply(std::move(set), {}, MappedText{keeper, bytes})
              .has_value());
@@ -2347,19 +2345,35 @@ void ShownArea(Rig &rig, const std::string &text, bool enabled = true,
   (void)rig.Frame();
 }
 
-// What the worker does with the edits the scene gives: writes each into the
-// trees and tells the scene. The changes made.
-std::vector<AreaChange> Played(Rig &rig) {
-  std::vector<AreaChange> made;
-  for (auto &taken : rig.Scene().TakeAreaChanges()) {
-    Expect(taken.node == 5);
-    Expect(rig.Trees()
-               .ApplyAreaEdit(1, taken.node, taken.change.text)
-               .has_value());
-    rig.Scene().AreaEdited(taken.node, taken.change, kNow, rig.Styled());
-    made.push_back(std::move(taken.change));
-  }
-  return made;
+// What the toolkit does for the edits it makes of area 5: the range
+// `[start, end)` of the text of `after` is replaced by `inserted`, giving the
+// text of `serial`, with the caret after it; committed.
+void ChangeText(Rig &rig, std::uint32_t after, std::uint32_t serial,
+                std::uint64_t start, std::uint64_t end,
+                const std::string &inserted, std::uint64_t caret) {
+  app::ChangeAreaText change;
+  change.caret = caret;
+  change.anchor = caret;
+  change.text = inserted;
+  change.start = start;
+  change.end = end;
+  change.after = after;
+  change.serial = serial;
+  change.node = 5;
+  change.window = 1;
+  Expect(rig.Trees().Apply(std::move(change), {}, MappedText{}).has_value());
+  rig.Commit();
+}
+
+// What the toolkit does to move the caret of area 5: committed.
+void MoveCaret(Rig &rig, std::uint64_t caret, std::uint64_t anchor) {
+  app::SetCaret move;
+  move.window = 1;
+  move.node = 5;
+  move.caret = caret;
+  move.anchor = anchor;
+  Expect(rig.Trees().Apply(move).has_value());
+  rig.Commit();
 }
 
 bool Typed(Rig &rig, const std::string &text, std::uint32_t keysym = 0x61) {
@@ -2367,17 +2381,13 @@ bool Typed(Rig &rig, const std::string &text, std::uint32_t keysym = 0x61) {
                            rig.Styled());
 }
 
-// Covers: text-editor R5, R9: text typed in a focused area is an edit the
-// worker writes into the trees.
-void TestTextTypedInAFocusedAreaIsAnEditOfItsText() {
+// Covers: file-tracking R39: a key typed in a focused area is not the
+// worker's to take: the app hears it, and the worker makes no edit.
+void TestTextTypedInAFocusedAreaIsTheAppsToHandle() {
   Rig rig;
   ShownArea(rig, "");
-  Expect(Typed(rig, "a"));
-  const std::vector<AreaChange> made = Played(rig);
-  Expect(made.size() == 1);
-  Expect(made.at(0).start == 0 && made.at(0).end == 0);
-  Expect(made.at(0).inserted.Size() == 1);
-  Expect(rig.Trees().Text(1, 5).Size() == 1);
+  Expect(!Typed(rig, "a"));
+  Expect(rig.Trees().Text(1, 5).Size() == 0);
 }
 
 // Covers: text-editor R2: the shown lines are the paragraphs of the text.
@@ -2389,142 +2399,101 @@ void TestTheShownLinesAreTheParagraphsOfTheText() {
   Expect(Resolved(rig, 5).area_lines.at(1).origin.y == 10 + 16);
 }
 
-// Covers: text-editor R6: a press puts the caret at the boundary nearest it,
-// where typing then goes.
-void TestAPressPutsTheCaretAtTheNearestBoundaryAndTypingGoesThere() {
+// Covers: file-tracking R39, R44: a press is the app's to place: the worker
+// gives the paragraph it is in and the point within it, and the release.
+void TestAPressIsGivenToTheAppAsAPointInAParagraph() {
   Rig rig;
   ShownArea(rig, "abcd");
+  (void)rig.Scene().TakeTextPointers();
   Pointer(rig, solibre::display::protocol::worker::PointerKind::kPress, 31, 15);
   Pointer(rig, solibre::display::protocol::worker::PointerKind::kRelease, 31,
           15);
-  (void)Typed(rig, "X");
-  const std::vector<AreaChange> made = Played(rig);
-  Expect(made.size() == 1);
-  Expect(made.at(0).start == 2);
+  const auto pointers = rig.Scene().TakeTextPointers();
+  Expect(pointers.size() == 2);
+  Expect(pointers.at(0).node == 5);
+  Expect(pointers.at(0).kind == app::TextPointerKind::kPress);
+  Expect(pointers.at(0).paragraph == 0);
+  Expect(pointers.at(0).x == 21 && pointers.at(0).y == 5);
+  Expect(pointers.at(1).kind == app::TextPointerKind::kRelease);
 }
 
-// Presses page down in the shown area, checks the caret stays where it was in
-// the view, types an X and returns what the area reports.
-std::vector<AreaChange> PagedDownAndTyped(Rig &rig) {
-  const double before = Resolved(rig, 5).caret.y;
-  Expect(
-      rig.Scene().OnKey(KeyMessage{1, 0xff56, "", true}, kNow, rig.Styled()));
-  (void)rig.Frame();
-  Expect(std::abs(Resolved(rig, 5).caret.y - before) < 1e-6);
-  (void)Typed(rig, "X");
-  return Played(rig);
+// Covers: file-tracking R39, R44: a disabled area gives the app no press.
+void TestADisabledAreaGivesTheAppNoPress() {
+  Rig rig;
+  ShownArea(rig, "abc", false);
+  Pointer(rig, solibre::display::protocol::worker::PointerKind::kPress, 31, 15);
+  Expect(rig.Scene().TakeTextPointers().empty());
 }
 
-// Types six new lines in the shown area and returns its node once framed.
-const solibre::display::ResolvedNode &AfterSixNewlines(Rig &rig) {
-  for (int i = 0; i < 6; ++i) {
-    (void)Typed(rig, "\n", kReturn);
-    (void)Played(rig);
-  }
-  (void)rig.Frame();
-  return Resolved(rig, 5);
-}
-
-// Covers: text-editor R7: after an edit the area scrolls the least that shows
-// the caret's line.
-void TestTheAreaScrollsTheLeastThatShowsTheCaretAfterAnEdit() {
+// Covers: file-tracking R45: after a change the toolkit made, the area draws
+// its caret and scrolls the least that shows it.
+void TestTheAreaScrollsTheLeastThatShowsTheCaretAfterAChange() {
   Rig rig;
   ShownArea(rig, "");
-  const solibre::display::ResolvedNode &area = AfterSixNewlines(rig);
+  ChangeText(rig, 0, 1, 0, 0, "\n\n\n\n\n\n", 6);
+  (void)rig.Frame();
+  const solibre::display::ResolvedNode &area = Resolved(rig, 5);
   Expect(!area.caret.Empty());
   Expect(area.caret.y >= 10);
   Expect(area.caret.y + area.caret.height <= 50);
 }
 
-// Covers: text-editor R5: a page is the area's height less one visual line,
-// and the area scrolls as far as the caret moves.
-void TestAPageKeyMovesTheCaretAndScrollsByAPageLessALine() {
-  Rig rig;
-  ShownArea(rig, "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12");
-  (void)rig.Frame();
-  // The caret is two lines down, as the height less a line holds two, and is
-  // where the first was in the view.
-  const std::vector<AreaChange> made = PagedDownAndTyped(rig);
-  Expect(made.size() == 1 && made.at(0).start == 4);
-}
-
-// Covers: text-editor R10: a set puts the caret at the start.
+// Covers: text-editor R10, file-tracking R40: a set puts the caret at the
+// start of the text, where the toolkit's copy has it.
 void TestASetPutsTheCaretAtTheStart() {
   Rig rig;
   ShownArea(rig, "abc");
-  Pointer(rig, solibre::display::protocol::worker::PointerKind::kPress, 50, 15);
-  Pointer(rig, solibre::display::protocol::worker::PointerKind::kRelease, 50,
-          15);
+  MoveCaret(rig, 3, 3);
   SetAreaTextOf(rig, "xyz");
   rig.Commit();
   (void)rig.Frame();
-  (void)Typed(rig, "Q");
-  const std::vector<AreaChange> made = Played(rig);
-  Expect(made.size() == 1);
-  Expect(made.at(0).start == 0);
+  Expect(Near(Resolved(rig, 5).caret.x, 10));
 }
 
-// The report of area 5 in what `TakeAreaCarets` gives, if it holds one.
-std::optional<solibre::display::CaretReport> ReportOf(
-    const solibre::display::WindowScene::AreaCarets &taken) {
-  for (const auto &[node, report] : taken.reports) {
-    if (node == 5) {
-      return report;
-    }
-  }
-  return std::nullopt;
-}
-
-// Covers: toolkit-polish R44: an area reports its caret once, then again only
-// when the caret, the selection or the text has changed.
-void TestAnAreaReportsItsCaretOnceAndAgainWhenItMoves() {
-  using solibre::display::CaretReport;
+// Covers: file-tracking R45: the caret is where the toolkit last put it, and
+// a commit of something else moves nothing.
+void TestAnAreaKeepsTheCaretTheToolkitPutsThroughAnotherCommit() {
   Rig rig;
-  ShownArea(rig, "ab\ncd");
-  const auto first = rig.Scene().TakeAreaCarets();
-  Expect(first.reports.size() == 1);
-  Expect(ReportOf(first) == CaretReport(1, 1, 0, 2));
-  Expect(rig.Scene().TakeAreaCarets().reports.empty());
-  Expect(Typed(rig, "X"));
-  (void)Played(rig);
-  const auto typed = rig.Scene().TakeAreaCarets();
-  Expect(typed.reports.size() == 1);
-  Expect(ReportOf(typed) == CaretReport(1, 2, 0, 2));
-  Expect(rig.Scene().TakeAreaCarets().reports.empty());
-}
-
-// Covers: toolkit-polish R44: a set text is reported at the commit, with no
-// input.
-void TestASetTextIsReportedWithNoInput() {
-  using solibre::display::CaretReport;
-  Rig rig;
-  ShownArea(rig, "ab\ncd");
-  (void)rig.Scene().TakeAreaCarets();
-  SetAreaTextOf(rig, "1\n2\n3");
+  ShownArea(rig, "abcd");
+  MoveCaret(rig, 2, 2);
+  (void)rig.Frame();
+  Expect(Near(Resolved(rig, 5).caret.x, 30));
+  rig.Box(7, 80, 60);
   rig.Commit();
-  Expect(ReportOf(rig.Scene().TakeAreaCarets()) == CaretReport(1, 1, 0, 3));
+  (void)rig.Frame();
+  Expect(Near(Resolved(rig, 5).caret.x, 30));
 }
 
-// Covers: toolkit-polish R44: an area a commit removed is given as gone once,
-// with no report.
-void TestARemovedAreaIsGivenAsGoneOnce() {
+// Covers: file-tracking R45: the app is told the shown size and the top
+// shown paragraph when they change, and not otherwise.
+void TestTheAppIsToldTheShownPartOfAnAreaWhenItChanges() {
   Rig rig;
-  ShownArea(rig, "ab");
-  (void)rig.Scene().TakeAreaCarets();
-  Expect(rig.Trees().Apply(app::NodeRemove{1, 5}).has_value());
-  rig.Commit();
-  const auto taken = rig.Scene().TakeAreaCarets();
-  Expect(taken.reports.empty());
-  Expect(taken.gone == std::vector<solibre::display::NodeId>{5});
-  Expect(rig.Scene().TakeAreaCarets().gone.empty());
+  ShownArea(rig, "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12");
+  const auto first = rig.Scene().TakeTextViewports();
+  Expect(first.size() == 1);
+  Expect(first.at(0).node == 5 && first.at(0).window == 1);
+  Expect(first.at(0).width == 60 && first.at(0).height == 40);
+  Expect(first.at(0).top_paragraph == 0 && first.at(0).top_y == 0);
+  (void)rig.Frame();
+  Expect(rig.Scene().TakeTextViewports().empty());
+  Pointer(rig, solibre::display::protocol::worker::PointerKind::kMotion, 30,
+          30);
+  ScrollBy(rig, ScrollSourceKind::kWheel, 120);
+  (void)rig.Frame(kNow + 400 * kMs);
+  const auto scrolled = rig.Scene().TakeTextViewports();
+  Expect(scrolled.size() == 1);
+  Expect(scrolled.at(0).top_paragraph > 0 || scrolled.at(0).top_y > 0);
 }
 
-// Covers: text-editor R4: a disabled area takes no edit.
-void TestADisabledAreaTakesNoEdit() {
+// Covers: file-tracking R40: the focus an area takes is told as a
+// `text-focus` alone.
+void TestAnAreasFocusIsTheTextInputsToHear() {
   Rig rig;
-  ShownArea(rig, "abc", false);
-  (void)Typed(rig, "a");
-  Expect(rig.Scene().TakeAreaChanges().empty());
+  ShownArea(rig, "abc");
+  const auto focus = rig.Scene().TakeAreaFocus();
+  Expect(!focus.empty());
+  Expect(focus.back().node == 5 && focus.back().focused);
+  Expect(rig.Scene().TakeFieldFocus().empty());
 }
 
 // Covers: text-editor R2, R4: a tall text scrolls by the wheel, and a disabled
@@ -2655,11 +2624,13 @@ void TestAPressFindsTheBoundaryUnderItFromThePaddedCorner() {
   (void)rig.Frame();
   // The pointer is in units: 31 are 62 pixels, 34 right of the text's left
   // edge, which is 3 letters.
+  (void)rig.Scene().TakeTextPointers();
   Pointer(rig, PointerKind::kPress, 31, 15);
   Pointer(rig, PointerKind::kRelease, 31, 15);
-  (void)Typed(rig, "X");
-  const std::vector<AreaChange> made = Played(rig);
-  Expect(made.size() == 1 && made.at(0).start == 3);
+  const auto pointers = rig.Scene().TakeTextPointers();
+  Expect(pointers.size() == 2);
+  Expect(pointers.at(0).paragraph == 0);
+  Expect(pointers.at(0).x == 34 && pointers.at(0).y == 2);
 }
 
 // Covers: text-editor R6: a press finds the line under it from where the area
@@ -2672,29 +2643,24 @@ void TestAPressFindsTheLineUnderItFromTheScrolledOffset() {
   const std::int64_t later = kNow + 400 * kMs;
   (void)rig.Frame(later);
   // A notch is 48 units, 96 pixels, 6 lines: the press is on the 7th.
+  (void)rig.Scene().TakeTextPointers();
   Pointer(rig, PointerKind::kPress, 15, 18, later);
   Pointer(rig, PointerKind::kRelease, 15, 18, later);
-  (void)Typed(rig, "X");
-  const std::vector<AreaChange> made = Played(rig);
-  Expect(made.size() == 1 && made.at(0).start == 12);
+  const auto pointers = rig.Scene().TakeTextPointers();
+  Expect(pointers.size() == 2);
+  Expect(pointers.at(0).paragraph == 12);
+  // Within the line, the part of the scroll that is no whole line.
+  Expect(pointers.at(0).y >= 0 && pointers.at(0).y < 16);
 }
 
-// Covers: text-editor R5, R7: a page key at 2 pixels a unit moves the caret by
-// the box's height less a line and scrolls as far.
-void TestAPageKeyAtAScaleOf2ScrollsAsFarAsTheCaretMoves() {
-  Rig rig(2);
-  ShownPaddedArea(rig);
-  const std::vector<AreaChange> made = PagedDownAndTyped(rig);
-  Expect(made.size() == 1 && made.at(0).start == 6);
-}
-
-// Covers: text-editor R7: after an edit the area scrolls the least that shows
-// the caret's line, in pixels.
+// Covers: file-tracking R45: after a change the area scrolls the least that
+// shows the caret's line, in pixels.
 void TestTheCaretIsRevealedAtAScaleOf2WithAPadding() {
   Rig rig(2);
   ShownArea(rig, "", true, "4");
-  const solibre::display::ResolvedNode &area = AfterSixNewlines(rig);
-  Expect(Near(area.caret.y, 28 + 64 - 16));
+  ChangeText(rig, 0, 1, 0, 0, "\n\n\n\n\n\n", 6);
+  (void)rig.Frame();
+  Expect(Near(Resolved(rig, 5).caret.y, 28 + 64 - 16));
 }
 
 // ----- Text areas: what keeps them, what moves them and what wants a frame.
@@ -2728,52 +2694,26 @@ void TestTextTheAppSetsScrollsTheAreaToTheTop() {
   Expect(Near(Resolved(rig, 5).area_lines.at(0).origin.y, 10));
 }
 
-// Covers: text-editor R5: an arrow key moves the caret and not the area, which
-// only a page key scrolls.
-void TestAnArrowKeyDoesNotScrollTheArea() {
-  Rig rig;
-  ShownArea(rig, NumberedLines(12));
-  const double before = Resolved(rig, 5).caret.y;
-  Expect(
-      rig.Scene().OnKey(KeyMessage{1, 0xff54, "", true}, kNow, rig.Styled()));
-  (void)rig.Frame();
-  Expect(Near(Resolved(rig, 5).caret.y, before + 16));
-}
-
-// Covers: text-editor R6: an area keeps its caret through a commit that
-// changes something else.
-void TestAnAreaKeepsItsCaretThroughACommitOfSomethingElse() {
-  Rig rig;
-  ShownArea(rig, "abcd");
-  Pointer(rig, PointerKind::kPress, 31, 15);
-  Pointer(rig, PointerKind::kRelease, 31, 15);
-  rig.Box(7, 80, 60);
-  rig.Commit();
-  (void)rig.Frame();
-  (void)Typed(rig, "X");
-  const std::vector<AreaChange> made = Played(rig);
-  Expect(made.size() == 1 && made.at(0).start == 2);
-}
-
-// Covers: text-editor R6: while a press is held below the shown lines the area
-// scrolls a line every 50 ms and the selection follows.
-void TestAPressHeldBelowTheAreaScrollsItAndExtendsTheSelection() {
+// Covers: file-tracking R45: while a press is held below the shown lines the
+// area scrolls a line every 50 ms and the app is told a drag to the line the
+// scroll made the last shown.
+void TestAPressHeldBelowTheAreaScrollsItAndGivesTheAppADragToTheLastLine() {
   Rig rig;
   ShownArea(rig, NumberedLines(12));
   Pointer(rig, PointerKind::kPress, 31, 15);
   Pointer(rig, PointerKind::kMotion, 31, 70);
+  (void)rig.Scene().TakeTextPointers();
   // Not due until 50 ms on.
   rig.Scene().OnTime(kNow + 49 * kMs);
   Expect(Resolved(rig, 5).area_lines.size() == 3);
-  // One line down: the selection reaches the fourth line, as it is the last
-  // shown.
+  Expect(rig.Scene().TakeTextPointers().empty());
+  // One line down: the drag reaches the fourth line, as it is the last shown.
   rig.Scene().OnTime(kNow + 50 * kMs);
   (void)rig.Frame(kNow + 50 * kMs);
-  Pointer(rig, PointerKind::kRelease, 31, 70, kNow + 50 * kMs);
-  (void)Typed(rig, "X");
-  const std::vector<AreaChange> made = Played(rig);
-  Expect(made.size() == 1);
-  Expect(made.at(0).start == 1 && made.at(0).end == 7);
+  const auto pointers = rig.Scene().TakeTextPointers();
+  Expect(pointers.size() == 1);
+  Expect(pointers.at(0).kind == app::TextPointerKind::kDrag);
+  Expect(pointers.at(0).paragraph == 6);
 }
 
 }  // namespace
@@ -2796,27 +2736,23 @@ int main() {
   TestDraggingTheThumbAtAScaleOf2MovesTheListByTheSameShare();
   TestAnAreasCaretBlinksAndOnlyAChangeWantsAFrame();
   TestTextTheAppSetsScrollsTheAreaToTheTop();
-  TestAnArrowKeyDoesNotScrollTheArea();
-  TestAnAreaKeepsItsCaretThroughACommitOfSomethingElse();
-  TestAPressHeldBelowTheAreaScrollsItAndExtendsTheSelection();
+  TestAPressHeldBelowTheAreaScrollsItAndGivesTheAppADragToTheLastLine();
   TestAPaddedAreaAtAScaleOf2LaysItsLinesOutInPixels();
   TestTheLinesShownFillTheHeightLessThePaddingInPixels();
   TestTheTextScrollsToItsEndAtTheBottomOfTheBoxLessItsPadding();
   TestAPressFindsTheBoundaryUnderItFromThePaddedCorner();
   TestAPressFindsTheLineUnderItFromTheScrolledOffset();
-  TestAPageKeyAtAScaleOf2ScrollsAsFarAsTheCaretMoves();
   TestTheCaretIsRevealedAtAScaleOf2WithAPadding();
-  TestAPageKeyMovesTheCaretAndScrollsByAPageLessALine();
   TestTheShownTextMovesOnlyWhenTheAreaScrolls();
-  TestTextTypedInAFocusedAreaIsAnEditOfItsText();
+  TestTextTypedInAFocusedAreaIsTheAppsToHandle();
   TestTheShownLinesAreTheParagraphsOfTheText();
-  TestAPressPutsTheCaretAtTheNearestBoundaryAndTypingGoesThere();
-  TestTheAreaScrollsTheLeastThatShowsTheCaretAfterAnEdit();
+  TestAPressIsGivenToTheAppAsAPointInAParagraph();
+  TestADisabledAreaGivesTheAppNoPress();
+  TestTheAreaScrollsTheLeastThatShowsTheCaretAfterAChange();
   TestASetPutsTheCaretAtTheStart();
-  TestAnAreaReportsItsCaretOnceAndAgainWhenItMoves();
-  TestASetTextIsReportedWithNoInput();
-  TestARemovedAreaIsGivenAsGoneOnce();
-  TestADisabledAreaTakesNoEdit();
+  TestAnAreaKeepsTheCaretTheToolkitPutsThroughAnotherCommit();
+  TestTheAppIsToldTheShownPartOfAnAreaWhenItChanges();
+  TestAnAreasFocusIsTheTextInputsToHear();
   TestATallTextScrollsByTheWheelEvenWhenTheAreaIsDisabled();
   TestANewSceneWantsItsFirstFrameWhichDamagesTheWholeBuffer();
   TestANewFrameIsWantedByACommitAndDamagesWhatItChanged();

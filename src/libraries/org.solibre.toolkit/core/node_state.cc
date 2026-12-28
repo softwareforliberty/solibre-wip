@@ -525,9 +525,14 @@ bool NodeState::AnswerArea(std::optional<AreaRefusal> refusal) {
   }
   if (area_->HasUnsent()) {
     AreaSetQueued();
+  } else if (!refusal) {
+    // The worker put its caret at the end of the text it took; this says
+    // where the copy's caret is, which the keys that follow move from.
+    AreaOut moved;
+    moved.caret = area_->Caret();
+    moved.anchor = area_->Anchor();
+    QueueAreaOut(std::move(moved));
   }
-  // TODO: file-tracking step H - queue a set-caret to the end of the text
-  // after a successful answer, once the worker handles set-caret.
   return true;
 }
 

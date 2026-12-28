@@ -13,6 +13,7 @@
 #include <expected>
 #include <string>
 #include <string_view>
+#include <utility>
 
 #include "drawing/geometry.h"
 #include "scene/area_layout.h"
@@ -36,6 +37,16 @@ class DrawnText {
   /// A field's text is at most this many bytes.
   static constexpr std::size_t kMaxFieldBytes = 1024;
 
+  /// No text, at serial 0.
+  DrawnText() = default;
+  /// An area's text as the worker holds it: its `serial`, caret and anchor.
+  DrawnText(scene::TextRope text, std::uint32_t serial, std::size_t caret,
+            std::size_t anchor)
+      : text_(std::move(text)),
+        caret_(caret),
+        anchor_(anchor),
+        serial_(serial) {}
+
   /// The text, and the caret and the anchor of the selection, in bytes.
   [[nodiscard]] const scene::TextRope &Text() const { return text_; }
   [[nodiscard]] std::size_t Caret() const { return caret_; }
@@ -54,12 +65,13 @@ class DrawnText {
   /// range `[start, end)` replaced by `inserted`. A change made on another
   /// text than the one applied last is ignored; a range outside the text, or
   /// a caret or anchor that is not on a character boundary of the text after
-  /// the change, is a problem, and the text is as it was.
-  [[nodiscard]] Result ChangeAreaText(std::uint32_t serial, std::uint32_t after,
-                                      std::uint64_t start, std::uint64_t end,
-                                      std::string_view inserted,
-                                      std::uint64_t caret,
-                                      std::uint64_t anchor);
+  /// the change, is a problem, and the text is as it was. The text it makes
+  /// comes from `allocator`.
+  [[nodiscard]] Result ChangeAreaText(
+      std::uint32_t serial, std::uint32_t after, std::uint64_t start,
+      std::uint64_t end, std::string_view inserted, std::uint64_t caret,
+      std::uint64_t anchor,
+      scene::RopeAllocator &allocator = scene::DefaultRopeAllocator());
   /// A move of the caret and the anchor alone.
   [[nodiscard]] Result SetCaret(std::uint64_t caret, std::uint64_t anchor);
 

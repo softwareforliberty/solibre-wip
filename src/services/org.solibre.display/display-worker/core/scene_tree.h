@@ -203,12 +203,14 @@ struct MappedText {
   friend bool operator==(const MappedText &, const MappedText &) = default;
 };
 
-/// A `set-area-text` that waits for its commit: the serial the app had seen
-/// and the text, which is checked as text (R10).
-struct PendingSet {
-  std::uint32_t seen = 0;
-  MappedText text;
-  friend bool operator==(const PendingSet &, const PendingSet &) = default;
+/// What the worker answers the app of a text it was sent of `serial` that the
+/// commit tells it: `area-set` for the app's set, or `area-refused` for a set
+/// or a change the worker could not hold for want of memory (file-tracking
+/// R40).
+struct SetAnswer {
+  std::uint32_t serial = 0;
+  std::optional<protocol::app::AreaRefusal> refusal;
+  friend bool operator==(const SetAnswer &, const SetAnswer &) = default;
 };
 
 /// A text area: the look of a field, and the text it keeps for the app, which
@@ -217,15 +219,20 @@ struct PendingSet {
 struct AreaProps {
   Container container;
   scene::TextRope text;
-  /// The latest edit's serial; 0 before any (R9).
+  /// The serial of the text the toolkit sent last and the worker applied; 0
+  /// before any (file-tracking R40).
   std::uint32_t serial = 0;
+  /// The caret and the end of the selection that stays put, as bytes of the
+  /// text, on character boundaries of it; at its end after a set.
+  std::size_t caret = 0;
+  std::size_t anchor = 0;
   std::string font;
   std::string colour;
   /// Whether the area's steps are the app's undo stack's (R51).
   bool joins_undo = true;
-  /// The set kept for the commit, in the pending copy alone; no edit writes
-  /// over it.
-  std::optional<PendingSet> pending;
+  /// What the commit answers of the texts sent since the last one, in the
+  /// pending copy alone.
+  std::vector<SetAnswer> answers;
   /// How many sets the text has had, which a commit reports as a change of
   /// the text even when a set leaves it equal (R10).
   std::uint32_t sets = 0;
@@ -498,6 +505,8 @@ struct ChangedWindow {
 struct AreaAnswer {
   WindowId window = 0;
   NodeId node = 0;
+  /// The serial of the text answered.
+  std::uint32_t serial = 0;
   std::optional<protocol::app::AreaRefusal> refusal;
 };
 
@@ -605,12 +614,6 @@ class SceneTrees {
   void SetRopeAllocator(scene::RopeAllocator &allocator) {
     allocator_ = &allocator;
   }
-
-  /// The worker's edit of a text area (R9): the text it is now, written into
-  /// the pending and committed copies and never over a pending set. It gives
-  /// the edit's serial, or nothing when the window or node isn't a text area.
-  [[nodiscard]] std::optional<std::uint32_t> ApplyAreaEdit(
-      WindowId window, NodeId node, const scene::TextRope &after);
 
   /// Throws away every pending change, and every window created since the
   /// last commit: the pending trees are the committed ones again.
@@ -755,6 +758,12 @@ class SceneTrees {
       const protocol::app::SetSurface &message, const SurfacePixels &pixels);
   std::expected<void, std::string> Handle(
       const protocol::app::SetAreaText &message, const MappedText &text);
+  /// An area's change and caret move, applied as `DrawnText` takes them
+  /// (file-tracking R40).
+  std::expected<void, std::string> Handle(
+      const protocol::app::ChangeAreaText &message, const MappedText &text);
+  std::expected<void, std::string> Handle(
+      const protocol::app::SetCaret &message);
   std::expected<void, std::string> Handle(
       const protocol::app::SetGrid &message);
   std::expected<void, std::string> Handle(
@@ -826,6 +835,10 @@ class SceneTrees {
   /// The pending node of that kind, marked touched.
   std::expected<Node *, std::string> Target(WindowId window, NodeId node,
                                             protocol::app::NodeKind kind);
+
+  /// The props of the pending text area, marked touched.
+  std::expected<AreaProps *, std::string> AreaTarget(WindowId window,
+                                                     NodeId node);
 
   /// The pending node of any kind, marked touched.
   std::expected<Node *, std::string> TargetAny(WindowId window, NodeId node);

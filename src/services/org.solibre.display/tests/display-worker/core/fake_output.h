@@ -502,13 +502,24 @@ class FakeWorkerOutput final : public WorkerOutput {
     namespace app = protocol::app;
     if (const auto *set = std::get_if<app::AreaSet>(&message)) {
       return "area-set " + std::to_string(set->window) + " " +
-             std::to_string(set->node);
+             std::to_string(set->node) + " serial " +
+             std::to_string(set->serial);
+    }
+    if (const auto *viewport = std::get_if<app::TextViewport>(&message)) {
+      return "text-viewport " + std::to_string(viewport->window) + " " +
+             std::to_string(viewport->node) + " " +
+             std::to_string(viewport->width) + "x" +
+             std::to_string(viewport->height) + " top " +
+             std::to_string(viewport->top_paragraph) + "+" +
+             std::to_string(viewport->top_y) + " serial " +
+             std::to_string(viewport->serial);
     }
     if (const auto *refused = std::get_if<app::AreaRefused>(&message)) {
       return "area-refused " + std::to_string(refused->window) + " " +
              std::to_string(refused->node) +
              (refused->reason == app::AreaRefusal::kStale ? " stale"
-                                                          : " memory");
+                                                          : " memory") +
+             " serial " + std::to_string(refused->serial);
     }
     if (const auto *set = std::get_if<app::CellsSet>(&message)) {
       return "cells-set " + std::to_string(set->window) + " " +

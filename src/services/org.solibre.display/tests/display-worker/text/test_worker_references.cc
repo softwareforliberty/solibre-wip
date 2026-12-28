@@ -6,6 +6,7 @@
 // Unicode edge, and a transition at 0, 50% and 100% of its duration on a fake
 // clock. `make update-references` rewrites them.
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -86,7 +87,8 @@ class Window {
         theme_(ShippedTheme()),
         files_(MemoryFonts::Vendored(theme_)),
         fonts_(Open(theme_, files_, scale)),
-        layouter_(fonts_, unicode_, scale) {
+        layouter_(fonts_, unicode_, scale),
+        scale_(scale) {
     Expect(trees_.Apply(app::CreateWindow{1, "t", width, height, 64, 64, false})
                .has_value());
     (void)trees_.Commit();
@@ -225,15 +227,63 @@ class Window {
   }
 
   // The pointer, at (`x`, `y`) device pixels, with the left button.
+  // The scene tells the app where it was pressed and dragged, as a paragraph
+  // and a place in it; the toolkit makes the selection of it, and so does
+  // this, from the lines shown, and the area draws it.
   void Pointer(solibre::display::protocol::worker::PointerKind kind, int x,
                int y) {
     scene_->OnPointer(
         {1, kind, solibre::display::protocol::worker::Button::kLeft, x * 256,
          y * 256, 0},
         0, Style());
+    (void)scene_->Frame(0, Style());
+    for (const auto &pointer : scene_->TakeTextPointers()) {
+      if (pointer.kind == app::TextPointerKind::kRelease) {
+        continue;
+      }
+      const std::size_t byte =
+          ByteAt(x * scale_, y * scale_, pointer.paragraph);
+      if (pointer.kind == app::TextPointerKind::kPress) {
+        anchor_ = byte;
+      }
+      caret_ = byte;
+    }
+  }
+
+  // The selection of the presses and drags so far is the area's.
+  void Select() {
+    Add(app::SetCaret{1, 1, caret_, anchor_});
+    Commit();
+    (void)scene_->Frame(0, Style());
   }
 
  private:
+  // The byte of the grapheme boundary nearest the device pixel (`x`, `y`) in
+  // the lines shown, the paragraph they are of starting at `paragraph`.
+  [[nodiscard]] std::size_t ByteAt(double x, double y,
+                                   std::size_t paragraph) const {
+    for (const auto &node : scene_->Shown().nodes) {
+      for (const auto &shown : node.area_lines) {
+        const auto &line = shown.layout->lines.at(shown.index);
+        if (y < shown.origin.y || y >= shown.origin.y + line.height) {
+          continue;
+        }
+        const double from_left = x - shown.origin.x;
+        std::size_t best = line.begin;
+        double nearest = 1e18;
+        for (const auto &stop : shown.layout->stops) {
+          const double gap = std::abs(stop.x - from_left);
+          if (stop.line == shown.index && gap < nearest) {
+            nearest = gap;
+            best = stop.byte;
+          }
+        }
+        return paragraph + best;
+      }
+    }
+    return paragraph;
+  }
+
   template <typename Message>
   void Add(Message message) {
     if constexpr (requires { message.node; }) {
@@ -260,6 +310,9 @@ class Window {
   TextLayouter layouter_;
   std::unique_ptr<WindowScene> scene_;
   std::set<std::uint32_t> seen_;
+  double scale_;
+  std::size_t anchor_ = 0;
+  std::size_t caret_ = 0;
 };
 
 Look Row(app::Justify justify, app::Align align) {
@@ -442,6 +495,7 @@ void TestTheTextAreaCasesMatchTheirReferences() {
     window.Pointer(Kind::kPress, at(30), at(50));
     window.Pointer(Kind::kMotion, at(110), at(66));
     window.Pointer(Kind::kRelease, at(110), at(66));
+    window.Select();
     Expect(MatchesReference(scale == 1.0 ? "text-area" : "text-area-2",
                             window.Drawn()));
   }

@@ -160,8 +160,9 @@ bool AreaCopy::Answered(std::optional<AreaRefusal> refusal) {
     body_ = outstanding_->text;
     // The editor's place and the texts kept for presses were of the old text.
     epoch_ += 1;
-    caret_ = body_->Size();
-    anchor_ = caret_;
+    // A set text has the caret at its start (text-editor R10).
+    caret_ = 0;
+    anchor_ = 0;
   }
   outstanding_.reset();
   return true;

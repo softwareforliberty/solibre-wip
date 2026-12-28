@@ -363,17 +363,20 @@ void Interaction::MoveFocus(std::optional<NodeId> to,
 void Interaction::SetFocus(std::optional<NodeId> to, const ResolvedFrame &frame,
                            Effects &effects) {
   if (focus_ && focus_is_field_) {
-    effects.field_focus.push_back({*focus_, false});
+    effects.field_focus.push_back({*focus_, false, focus_is_area_});
   }
   focus_ = to;
   focus_is_field_ = false;
+  focus_is_area_ = false;
   if (!to) {
     return;
   }
   const ResolvedNode *control = FindEnabled(frame, *to);
-  focus_is_field_ = control != nullptr && control->kind == NodeKind::kField;
+  focus_is_area_ = control != nullptr && control->kind == NodeKind::kTextArea;
+  focus_is_field_ = focus_is_area_ ||
+                    (control != nullptr && control->kind == NodeKind::kField);
   if (focus_is_field_) {
-    effects.field_focus.push_back({*to, true});
+    effects.field_focus.push_back({*to, true, focus_is_area_});
   }
 }
 
@@ -456,7 +459,7 @@ Effects Interaction::Press(const ResolvedFrame &frame, double x, double y,
     AreaEdit edit;
     edit.kind = AreaEdit::Kind::kPress;
     edit.node = *hit;
-    edit.shift = Shift();
+    edit.modifiers = HeldModifiers();
     edit.x = x;
     edit.y = y;
     edit.time = time;
@@ -620,6 +623,8 @@ void Interaction::DragText(const ResolvedNode &node, double x, double y,
     drag.node = node.id;
     drag.x = x;
     drag.y = y;
+    drag.time = event_time_;
+    drag.modifiers = HeldModifiers();
     effects.area_edits.push_back(drag);
   }
 }
@@ -766,34 +771,6 @@ std::optional<FieldEdit> Interaction::EditOf(const KeyInput &key,
   return std::nullopt;
 }
 
-std::optional<AreaEdit> Interaction::AreaEditOf(const KeyInput &key,
-                                                NodeId area) const {
-  const Modifiers held{Shift(), Control(), Super(), Alt()};
-  AreaEdit edit;
-  edit.node = area;
-  if (const std::optional<TextCommand> command =
-          TextCommandOf(key.keysym, held, TextTarget::kArea)) {
-    edit.kind = AreaEdit::Kind::kKey;
-    edit.key = *command;
-    edit.shift = Shift();
-    return edit;
-  }
-  if (Control() || Super() || Alt()) {
-    return std::nullopt;
-  }
-  edit.kind = AreaEdit::Kind::kInsert;
-  if (IsEnter(key.keysym)) {
-    edit.text = "\n";
-  } else if (key.keysym == keysym::kTab) {
-    edit.text = "\t";
-  } else if (IsPrintable(key.text)) {
-    edit.text = std::string(key.text);
-  } else {
-    return std::nullopt;
-  }
-  return edit;
-}
-
 protocol::worker::CursorShape CursorOver(const ResolvedNode *node) {
   if (node == nullptr) {
     return worker::CursorShape::kArrow;
@@ -828,6 +805,7 @@ Effects Interaction::PressKey(const KeyInput &key, const ResolvedFrame &frame) {
     // A focus the frame no longer holds, before a commit has pruned it.
     focus_.reset();
     focus_is_field_ = false;
+    focus_is_area_ = false;
   }
   if (key_presses_.contains(key.keysym)) {
     // The held key's repeat: the button is pressed already.
@@ -1088,20 +1066,14 @@ bool Interaction::PressControl(const KeyInput &key, const ResolvedNode &node,
 
 bool Interaction::EditFocused(const KeyInput &key, const ResolvedNode &node,
                               Effects &effects) const {
-  if (IsPlainField(node)) {
+  if (IsPlainField(node) || node.kind == NodeKind::kTextArea) {
+    // The toolkit's text input edits these: the app hears the key.
     return false;
   }
   if (node.kind == NodeKind::kField) {
     const std::optional<FieldEdit> edit = EditOf(key, node.id);
     if (edit) {
       effects.edits.push_back(*edit);
-    }
-    return edit.has_value();
-  }
-  if (node.kind == NodeKind::kTextArea) {
-    const std::optional<AreaEdit> edit = AreaEditOf(key, node.id);
-    if (edit) {
-      effects.area_edits.push_back(*edit);
     }
     return edit.has_value();
   }
@@ -1251,10 +1223,11 @@ Effects Interaction::Retain(const std::function<NodeState(NodeId)> &state) {
   }
   if (focus_ && unusable(*focus_)) {
     if (focus_is_field_ && state(*focus_) == NodeState::kDisabled) {
-      effects.field_focus.push_back({*focus_, false});
+      effects.field_focus.push_back({*focus_, false, focus_is_area_});
     }
     focus_.reset();
     focus_is_field_ = false;
+    focus_is_area_ = false;
   }
   std::erase_if(key_presses_,
                 [&](const auto &entry) { return unusable(entry.second); });

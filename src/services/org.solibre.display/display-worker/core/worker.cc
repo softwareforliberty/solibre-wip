@@ -316,8 +316,7 @@ std::expected<void, std::string> Worker::OnUndoText(
   if (found == shown_.end() || !IsTextNode(message.window, message.node)) {
     return Problem("an undo of a node that is no field or area");
   }
-  found->second.scene.UndoText(message.node, message.serial, message.redo,
-                               output_->Now(), Styled());
+  found->second.scene.UndoText(message.node, message.serial, message.redo);
   SendSceneEvents(message.window, found->second.scene);
   Flush();
   return {};
@@ -572,6 +571,12 @@ void Worker::SendFieldFocus(WindowScene &scene) {
       ToApp(app::TextFocus{change.window, change.node, change.focused});
     }
   }
+  // A text area's focus is the toolkit's text input's alone.
+  for (const app::TextFocus &change : scene.TakeAreaFocus()) {
+    if (!app_gone_) {
+      ToApp(change);
+    }
+  }
 }
 
 // File-tracking R39: the presses and drags on plain fields, which the
@@ -621,33 +626,13 @@ void Worker::SendDividers(WindowId window, WindowScene &scene) {
   }
 }
 
-// An area's edit is written into the trees, which give its serial, and then
-// sent in order, or kept in groups (R9).
-void Worker::SendAreaChanges(WindowId window, WindowScene &scene) {
-  for (const AreaChangeOf &made : scene.TakeAreaChanges()) {
-    const auto serial =
-        trees_.ApplyAreaEdit(window, made.node, made.change.text);
-    if (!serial) {
-      continue;
-    }
-    scene.AreaEdited(made.node, made.change, output_->Now(), Styled());
+// File-tracking R45: the shown size and the top shown paragraph of each text
+// area whose view changed, which the toolkit places presses and the caret's
+// vertical moves by.
+void Worker::SendTextViewports(WindowScene &scene) {
+  for (const app::TextViewport &viewport : scene.TakeTextViewports()) {
     if (!app_gone_) {
-      outbox_.SendAreaEdit(window, made.node, *serial, made.change);
-    }
-  }
-}
-
-// The caret of each text area that moved or whose text changed, after the
-// edits it follows (toolkit-polish R44).
-void Worker::SendAreaCarets(WindowId window, WindowScene &scene) {
-  const WindowScene::AreaCarets taken = scene.TakeAreaCarets();
-  for (const NodeId node : taken.gone) {
-    outbox_.DropCaret(window, node);
-  }
-  for (const auto &[node, report] : taken.reports) {
-    if (!app_gone_) {
-      ToApp(app::AreaCaret{window, node, report.line, report.column,
-                           report.selected, report.lines});
+      ToApp(viewport);
     }
   }
 }
@@ -660,9 +645,7 @@ void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
   SendTextPointers(scene);
   SendFlips(window, scene);
   SendDividers(window, scene);
-  SendAreaChanges(window, scene);
-  SendAreaCarets(window, scene);
-  SendTextSteps(window, scene.TakeAreaSteps());
+  SendTextViewports(scene);
   SendUndoAsked(window, scene);
   const PopUpMenu *menu = trees_.MenuOf(window);
   for (const app::Region &event : scene.TakeEvents()) {
@@ -895,6 +878,13 @@ std::expected<void, std::string> Worker::OnScene(app::FromApp message) {
     }
     return trees_.Apply(message, {}, *text);
   }
+  if (auto *change = std::get_if<app::ChangeAreaText>(&message)) {
+    auto text = output_->MapAreaText(std::move(change->text_memfd));
+    if (!text) {
+      return Problem(text.error());
+    }
+    return trees_.Apply(message, {}, *text);
+  }
   auto *surface = std::get_if<app::SetSurface>(&message);
   if (surface == nullptr) {
     return trees_.Apply(message);
@@ -942,18 +932,15 @@ void Worker::Commit() {
     SendFieldFocus(shown_.at(changed.id).scene);
   }
   AskScenes(result);
-  // A set text moves its caret whatever input came (toolkit-polish R44).
-  for (const ChangedWindow &changed : result.changed) {
-    SendAreaCarets(changed.id, shown_.at(changed.id).scene);
-  }
   for (const auto &[id, title] : result.retitled) {
     Announce(worker::WindowTitle{id, title});
   }
   for (const AreaAnswer &answer : result.areas) {
     if (answer.refusal) {
-      ToApp(app::AreaRefused{answer.window, answer.node, *answer.refusal});
+      ToApp(app::AreaRefused{answer.window, answer.node, *answer.refusal,
+                             answer.serial});
     } else {
-      ToApp(app::AreaSet{answer.window, answer.node});
+      ToApp(app::AreaSet{answer.window, answer.node, answer.serial});
     }
   }
   SendGridAnswers(result);
@@ -1212,9 +1199,7 @@ void Worker::Prepare(WindowId id, Shown &shown) {
       shown.scene.Frame(started, Styled()).Intersect(shown.buffers.Size()));
   SendCursor(id, shown.scene);
   SendFieldFocus(shown.scene);
-  // The frame registers the areas of a window made in this commit, which
-  // `Commit` found none of (toolkit-polish R44).
-  SendAreaCarets(id, shown.scene);
+  SendTextViewports(shown.scene);
   SendBoxSizes(shown.scene);
   // The outbox is closed once the app is gone, so this sends it nothing then.
   for (const app::RowsWanted &wanted : shown.scene.TakeRowsWanted()) {

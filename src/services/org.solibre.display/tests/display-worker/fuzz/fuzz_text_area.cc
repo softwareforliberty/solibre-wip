@@ -2,8 +2,8 @@
 // R2 to R10, R42 to R44): the first two bytes say how many of the following
 // bytes are the area's text, which is skipped if it is not text, and each three
 // bytes after them are a key, a pointer event, a scroll or the clock moving.
-// Whatever the events, the area's text stays text, every edit the scene makes
-// is one the trees take, and the frames hold finite lines.
+// Whatever the events, the area's text stays text, the scene makes no edit of
+// it (the toolkit does), and the frames hold finite lines.
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -146,18 +146,15 @@ class Rig {
                      now_);
   }
 
-  // Time moves, the held button scrolls, the frame is made, and the edits the
-  // scene made are written into the trees as the worker writes them.
+  // Time moves, the held button scrolls, the frame is made, and the points and
+  // the shown part the scene tells the app are taken, as the worker takes them
+  // (R40: the toolkit makes every edit, so the scene makes none).
   void Settle(std::int64_t advance) {
     now_ += advance;
     scene_->OnTime(now_);
-    for (auto &taken : scene_->TakeAreaChanges()) {
-      Require(taken.node == kArea);
-      Require(trees_.ApplyAreaEdit(kWindow, taken.node, taken.change.text)
-                  .has_value());
-      scene_->AreaEdited(taken.node, taken.change, now_, styling_);
-    }
     (void)scene_->Frame(now_, styling_);
+    (void)scene_->TakeTextViewports();
+    (void)scene_->TakeTextPointers();
     CheckState();
   }
 

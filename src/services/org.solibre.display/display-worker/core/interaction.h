@@ -45,25 +45,23 @@ struct FieldEdit {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
-/// An edit of a text area that the window's owner makes through the area's
-/// `AreaEditor` (text-editor R5, R6). Pointer places are device pixels in the
-/// window, and `time` is the pointer event's, in microseconds (desktop R73).
+/// A press, drag or release on a text area, which the window's owner turns
+/// into the `text-pointer` the app's text input places the caret by
+/// (file-tracking R39). Pointer places are device pixels in the window, and
+/// `time` is the pointer event's, in microseconds (desktop R73).
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // A plain value that the owner reads.
 struct AreaEdit {
-  enum class Kind : std::uint8_t { kKey, kInsert, kPress, kDrag, kRelease };
-  Kind kind = Kind::kKey;
+  enum class Kind : std::uint8_t { kPress, kDrag, kRelease };
+  Kind kind = Kind::kPress;
   NodeId node = 0;
-  /// A key's, and whether Shift was held (a key or a press).
-  TextCommand key = TextCommand::kLeft;
-  bool shift = false;
-  /// Typed text, Enter's U+000A or Tab's U+0009.
-  std::string text;
   /// A press's or a drag's place.
   double x = 0;
   double y = 0;
-  /// A press's time.
+  /// The pointer event's time.
   std::uint64_t time = 0;
+  /// The modifier keys held, as `text-pointer` has them.
+  std::uint8_t modifiers = 0;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -133,6 +131,9 @@ struct GridInput {
 struct FieldFocus {
   NodeId node = 0;
   bool focused = false;
+  /// The node is a text area, whose focus only the toolkit's text input
+  /// hears (file-tracking R40).
+  bool area = false;
   friend bool operator==(const FieldFocus &, const FieldFocus &) = default;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
@@ -380,11 +381,6 @@ class Interaction {
   [[nodiscard]] bool Control() const;
   [[nodiscard]] bool Super() const;
   [[nodiscard]] bool Alt() const;
-  /// The edit a key press makes of the focused text area: a key of the Text
-  /// keys and Area keys, Enter or Tab as text, or typed text; none for a key
-  /// that goes to the app, which is any with Control held.
-  [[nodiscard]] std::optional<AreaEdit> AreaEditOf(const KeyInput &key,
-                                                   NodeId area) const;
   /// The edit a key press makes of the focused field, if it is one.
   [[nodiscard]] std::optional<FieldEdit> EditOf(const KeyInput &key,
                                                 NodeId field) const;
@@ -416,8 +412,10 @@ class Interaction {
   /// Whether the pointer is over the pressed node.
   bool pressed_over_ = false;
   std::optional<NodeId> focus_;
-  /// Whether the focused control is a field.
+  /// Whether the focused control is a field or a text area, and whether it
+  /// is a text area.
   bool focus_is_field_ = false;
+  bool focus_is_area_ = false;
   /// The field the app asked for, kept until the window gains keyboard
   /// focus and a frame (files-app R37).
   std::optional<NodeId> requested_;

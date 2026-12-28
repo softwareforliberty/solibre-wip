@@ -257,7 +257,7 @@ void TestAnAreaSetMakesTheSetTextTheTextWithNoEditHandlerCalled() {
 }
 
 // Covers: toolkit-polish R44
-void TestATextTheWorkerTookHasTheCaretAtItsEndWithTheTextsLines() {
+void TestATextTheWorkerTookHasTheCaretAtItsStartWithTheTextsLines() {
   Harness harness;
   auto &area = ContentOf<TextArea>(harness, harness.App());
   Expect(area.Caret() == TextAreaCaret{});
@@ -266,7 +266,7 @@ void TestATextTheWorkerTookHasTheCaretAtItsEndWithTheTextsLines() {
 
   const TextAreaCaret caret = area.Caret();
 
-  Expect(caret == (TextAreaCaret{3, 6, 0, 3}));
+  Expect(caret == (TextAreaCaret{1, 1, 0, 3}));
 }
 
 // An `area-caret` for the first node of the window.
@@ -496,7 +496,7 @@ int main() {
   TestASetWaitsWhileAnEarlierOneIsNotAnswered();
   TestEachAreaEditFollowsTheCopyAndCallsOnEditedOnce();
   TestAnAreaSetMakesTheSetTextTheTextWithNoEditHandlerCalled();
-  TestATextTheWorkerTookHasTheCaretAtItsEndWithTheTextsLines();
+  TestATextTheWorkerTookHasTheCaretAtItsStartWithTheTextsLines();
   TestACaretReportIsTheCaretAndCallsOnCaretChangedOnlyWhenItDiffers();
   TestOnHeldComesAfterTheSetAndBeforeALaterTypedEdit();
   TestOnHeldWaitsForTheNewestSetWhenOneWaitsBehindTheAnswered();

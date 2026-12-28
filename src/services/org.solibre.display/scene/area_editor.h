@@ -93,6 +93,20 @@ class AreaEditor {
   void DragTo(const PointF &at, double view_top, double view_height,
               std::int64_t now, AreaLines &lines);
 
+  /// A press at `at` that the worker only holds for the auto-scroll, while
+  /// the app's text input places the caret (file-tracking R45).
+  void Hold(const PointF &at);
+
+  /// `DragTo` without moving the caret: the pointer is at `at`, and the
+  /// auto-scroll is due when it is outside `[view_top, view_top +
+  /// view_height)`.
+  void Track(const PointF &at, double view_top, double view_height,
+             std::int64_t now);
+
+  /// Where the pointer lies, in the content, after the last `AutoScroll` gave
+  /// its scroll: at the line the scroll made the first or last shown.
+  [[nodiscard]] PointF AutoScrolledTo() const { return scrolled_to_; }
+
   /// The button is up.
   void Release();
 
@@ -201,6 +215,7 @@ class AreaEditor {
   // and while that is out of the lines shown the time the next line scrolls.
   bool holding_ = false;
   PointF drag_;
+  PointF scrolled_to_;
   std::optional<std::int64_t> next_scroll_;
 };
 

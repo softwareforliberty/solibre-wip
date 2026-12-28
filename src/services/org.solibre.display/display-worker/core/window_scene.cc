@@ -19,6 +19,7 @@
 #include "drawing/geometry.h"
 #include "drawing/glyphs.h"
 #include "drawing/theme.h"
+#include "drawn_text.h"
 #include "frame.h"
 #include "grid_editor.h"
 #include "grid_view.h"
@@ -31,11 +32,9 @@
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "rows.h"
-#include "scene/area_caret.h"
 #include "scene/area_editor.h"
 #include "scene/area_layout.h"
 #include "scene/area_layout_lines.h"
-#include "scene/area_lines.h"
 #include "scene/field_editor.h"
 #include "scene/text_keys.h"
 #include "scene/text_layout.h"
@@ -51,9 +50,8 @@
 namespace solibre::display {
 namespace {
 
-bool IsPageKey(TextCommand key) {
-  return key == TextCommand::kPageUp || key == TextCommand::kPageDown;
-}
+// The text input's event times are milliseconds, the scene's microseconds.
+constexpr std::uint64_t kMicrosPerMilli = 1000;
 
 // Whether the committed tree has the node, and it takes input. A hidden node
 // takes none, so a focused control in it loses focus (R70).
@@ -232,8 +230,13 @@ void WindowScene::Apply(const Effects &effects, std::int64_t now) {
   dividers_.insert(dividers_.end(), effects.dividers.begin(),
                    effects.dividers.end());
   stale_ = stale_ || !effects.dividers.empty();
-  field_focus_.insert(field_focus_.end(), effects.field_focus.begin(),
-                      effects.field_focus.end());
+  for (const FieldFocus &change : effects.field_focus) {
+    if (change.area) {
+      area_focus_.push_back({id_, change.node, change.focused});
+    } else {
+      field_focus_.push_back(change);
+    }
+  }
   text_pointers_.insert(text_pointers_.end(), effects.text_pointers.begin(),
                         effects.text_pointers.end());
   for (const BarCall &call : effects.bars) {
@@ -412,6 +415,21 @@ void WindowScene::AutoScrollAreas(std::int64_t now) {
     if (const auto delta =
             state.editor.AutoScroll(now, offset, height, lines)) {
       scroller->second.ScrollBy(*delta / scale, now);
+      // The selection runs to the line the scroll made the first or last
+      // shown: the app's text input is told as a drag there.
+      const auto place = DrawnText::PlaceOfPress(*state.layout, props.text,
+                                                 state.editor.AutoScrolledTo());
+      protocol::app::TextPointer drag;
+      drag.window = id_;
+      drag.node = id;
+      drag.kind = protocol::app::TextPointerKind::kDrag;
+      drag.paragraph = place.paragraph;
+      drag.x = static_cast<std::int32_t>(std::lround(place.x));
+      drag.y = static_cast<std::int32_t>(std::lround(place.y));
+      drag.serial = props.serial;
+      drag.count = 1;
+      drag.time = static_cast<std::uint64_t>(now) / kMicrosPerMilli;
+      text_pointers_.push_back(drag);
     }
     stale_ = true;
   }
@@ -790,8 +808,9 @@ WindowScene::AreaState &WindowScene::AreaOf(NodeId id, const AreaProps &props) {
   const auto [found, made] = areas_.try_emplace(id);
   if (made) {
     found->second.sets = props.sets;
+    found->second.serial = props.serial;
+    found->second.editor.Select(props.anchor, props.caret);
   }
-  found->second.editor.JoinUndo(props.joins_undo);
   return found->second;
 }
 
@@ -839,20 +858,47 @@ void WindowScene::UpdateAreaExtent(NodeId id, AreaState &state,
   }
 }
 
-void WindowScene::RevealCaret(NodeId id, AreaState &state,
-                              const AreaProps &props,
-                              const AreaGeometry &geometry, std::int64_t now) {
+double WindowScene::RevealCaret(NodeId id, const AreaProps &props,
+                                AreaState &state, double offset, double height,
+                                std::int64_t now) {
   const auto scroller = scrollers_.find(id);
-  if (state.layout == nullptr || scroller == scrollers_.end()) {
-    return;
+  if (scroller == scrollers_.end()) {
+    return offset;
   }
   AreaLayoutLines lines(*state.layout, props.text);
-  const double offset = scroller->second.Offset(now) * geometry.scale;
-  if (const auto target =
-          state.editor.Reveal(offset, geometry.inner_height, lines)) {
-    scroller->second.ScrollBy((*target - offset) / geometry.scale, now);
+  const auto target = state.editor.Reveal(offset, height, lines);
+  if (!target) {
+    return offset;
   }
-  stale_ = true;
+  scroller->second.ScrollBy((*target - offset) / state.scale, now);
+  return scroller->second.Offset(now) * state.scale;
+}
+
+void WindowScene::NoteViewport(NodeId id, AreaState &state,
+                               const AreaProps &props, double width,
+                               double height, double offset) {
+  constexpr double kMostPixels = 65536;
+  const auto span = state.layout->LaidSpanAt(props.text, offset);
+  protocol::app::TextViewport viewport;
+  viewport.window = id_;
+  viewport.node = id;
+  viewport.width = static_cast<std::int32_t>(std::min(width, kMostPixels));
+  viewport.height = static_cast<std::int32_t>(std::min(height, kMostPixels));
+  viewport.top_paragraph = span.start;
+  viewport.top_y = static_cast<std::int32_t>(std::lround(offset - span.top));
+  viewport.serial = props.serial;
+  const auto &told = state.told;
+  if (told && told->width == viewport.width &&
+      told->height == viewport.height &&
+      told->top_paragraph == viewport.top_paragraph &&
+      told->top_y == viewport.top_y && told->serial == viewport.serial) {
+    return;
+  }
+  state.told = viewport;
+  std::erase_if(text_viewports_, [id](const protocol::app::TextViewport &old) {
+    return old.node == id;
+  });
+  text_viewports_.push_back(viewport);
 }
 
 std::optional<WindowScene::AreaContext> WindowScene::ContextOf(
@@ -877,65 +923,46 @@ std::optional<WindowScene::AreaContext> WindowScene::ContextOf(
   return context;
 }
 
-std::optional<AreaChange> WindowScene::RunAreaEdit(const AreaEdit &edit,
-                                                   const AreaContext &context,
-                                                   std::int64_t now) {
-  AreaState &state = *context.state;
-  const AreaGeometry &geometry = context.geometry;
-  const AreaProps &props = *context.props;
-  AreaLayoutLines lines(*context.layout, props.text);
-  const double offset = context.scroller->Offset(now) * geometry.scale;
-  const PointF at{edit.x - geometry.origin.x,
-                  edit.y - geometry.origin.y + offset};
-  switch (edit.kind) {
-    case AreaEdit::Kind::kKey: {
-      // A page is the area's height less one visual line, and the area
-      // scrolls as far as the caret moves.
-      const LinePlace was = lines.PlaceOf(state.editor.Caret());
-      auto change = state.editor.Key(
-          edit.key, edit.shift, now, props.text, lines,
-          std::max(was.height, geometry.inner_height - was.height));
-      if (!change && IsPageKey(edit.key)) {
-        const LinePlace now_at = lines.PlaceOf(state.editor.Caret());
-        context.scroller->ScrollBy((now_at.top - was.top) / geometry.scale,
-                                   now);
-      }
-      return change;
-    }
-    case AreaEdit::Kind::kInsert:
-      return state.editor.Insert(edit.text, now, props.text);
-    case AreaEdit::Kind::kPress:
-      state.editor.PressAt(at, edit.shift, static_cast<std::int64_t>(edit.time),
-                           geometry.scale, lines);
-      break;
-    case AreaEdit::Kind::kDrag:
-      state.editor.DragTo(at, offset, geometry.inner_height, now, lines);
-      break;
-    case AreaEdit::Kind::kRelease:
-      state.editor.Release();
-      break;
-  }
-  return std::nullopt;
-}
-
 void WindowScene::EditArea(const AreaEdit &edit, std::int64_t now,
                            const Styling &styling) {
   const auto context = ContextOf(edit.node, styling);
   if (!context) {
     return;
   }
-  if (AsksTheApp(context->state->editor.Joins(),
-                 edit.kind == AreaEdit::Kind::kKey, edit.key)) {
-    undo_asked_.push_back(edit.key == TextCommand::kRedo);
-    stale_ = true;
-    return;
+  AreaState &state = *context->state;
+  const AreaGeometry &geometry = context->geometry;
+  const double offset = context->scroller->Offset(now) * geometry.scale;
+  const PointF at{edit.x - geometry.origin.x,
+                  edit.y - geometry.origin.y + offset};
+  protocol::app::TextPointer pointer;
+  pointer.window = id_;
+  pointer.node = edit.node;
+  pointer.count = 1;
+  pointer.modifiers = edit.modifiers;
+  pointer.time = edit.time / kMicrosPerMilli;
+  pointer.serial = context->props->serial;
+  switch (edit.kind) {
+    case AreaEdit::Kind::kPress:
+      pointer.kind = protocol::app::TextPointerKind::kPress;
+      state.editor.Hold(at);
+      break;
+    case AreaEdit::Kind::kDrag:
+      pointer.kind = protocol::app::TextPointerKind::kDrag;
+      state.editor.Track(at, offset, geometry.inner_height, now);
+      break;
+    case AreaEdit::Kind::kRelease:
+      pointer.kind = protocol::app::TextPointerKind::kRelease;
+      state.editor.Release();
+      break;
   }
-  if (auto change = RunAreaEdit(edit, *context, now)) {
-    area_changes_.push_back({edit.node, *std::move(change)});
-  } else {
-    RevealCaret(edit.node, *context->state, *context->props, context->geometry,
-                now);
+  if (edit.kind != AreaEdit::Kind::kRelease) {
+    const auto place =
+        DrawnText::PlaceOfPress(*context->layout, context->props->text, at);
+    pointer.paragraph = place.paragraph;
+    pointer.x = static_cast<std::int32_t>(std::lround(place.x));
+    pointer.y = static_cast<std::int32_t>(std::lround(place.y));
   }
+  text_pointers_.push_back(pointer);
   stale_ = true;
 }
 
@@ -955,52 +982,30 @@ std::vector<std::pair<NodeId, TextStepEvent>> StepsOf(Editors &editors) {
 
 }  // namespace
 
-void WindowScene::UndoText(NodeId node, std::uint32_t serial, bool redo,
-                           std::int64_t now, const Styling &styling) {
+void WindowScene::UndoText(NodeId node, std::uint32_t serial, bool redo) {
   const Node *found = tree_->Find(node);
-  if (found == nullptr) {
+  const auto *field =
+      found == nullptr ? nullptr : std::get_if<FieldProps>(&found->props);
+  if (field == nullptr) {
     return;
   }
-  if (const auto *field = std::get_if<FieldProps>(&found->props)) {
-    FieldEditor &editor = EditorOf(node, *field);
-    const FieldView view{field->text, &empty_layout_, shown_.scale};
-    if (auto text = editor.UndoSerial(serial, redo, view)) {
-      editors_.at(node).text = *text;
-      changes_.push_back({node, *std::move(text)});
-      stale_ = true;
-    }
-    return;
+  FieldEditor &editor = EditorOf(node, *field);
+  const FieldView view{field->text, &empty_layout_, shown_.scale};
+  if (auto text = editor.UndoSerial(serial, redo, view)) {
+    editors_.at(node).text = *text;
+    changes_.push_back({node, *std::move(text)});
+    stale_ = true;
   }
-  const auto *area = std::get_if<AreaProps>(&found->props);
-  const auto context =
-      area == nullptr ? std::nullopt : ContextOf(node, styling);
-  if (!context) {
-    return;
-  }
-  if (auto change =
-          context->state->editor.UndoSerial(serial, redo, area->text)) {
-    area_changes_.push_back({node, *std::move(change)});
-  }
-  stale_ = true;
-  NoteEvent(now, false);
 }
 
 void WindowScene::TextBreak(NodeId node, std::uint32_t serial) {
   if (const auto field = editors_.find(node); field != editors_.end()) {
     field->second.editor.TextBreak(serial);
   }
-  if (const auto area = areas_.find(node); area != areas_.end()) {
-    area->second.editor.TextBreak(serial);
-  }
 }
 
 void WindowScene::EndTypingRuns() {
   for (auto &entry : editors_) {
-    if (entry.second.editor.Joins()) {
-      entry.second.editor.TextBreak();
-    }
-  }
-  for (auto &entry : areas_) {
     if (entry.second.editor.Joins()) {
       entry.second.editor.TextBreak();
     }
@@ -1011,66 +1016,16 @@ std::vector<std::pair<NodeId, TextStepEvent>> WindowScene::TakeFieldSteps() {
   return StepsOf(editors_);
 }
 
-std::vector<std::pair<NodeId, TextStepEvent>> WindowScene::TakeAreaSteps() {
-  return StepsOf(areas_);
-}
-
 std::vector<bool> WindowScene::TakeUndoAsked() {
   return std::exchange(undo_asked_, {});
 }
 
-WindowScene::AreaCarets WindowScene::TakeAreaCarets() {
-  AreaCarets taken;
-  std::erase_if(reported_carets_, [this, &taken](const auto &entry) {
-    const bool gone = !areas_.contains(entry.first);
-    if (gone) {
-      taken.gone.push_back(entry.first);
-    }
-    return gone;
-  });
-  for (const auto &[id, state] : areas_) {
-    const Node *node = tree_->Find(id);
-    const auto *props =
-        node == nullptr ? nullptr : std::get_if<AreaProps>(&node->props);
-    if (props == nullptr) {
-      continue;
-    }
-    const std::array<std::uint64_t, 4> key{state.editor.Caret(),
-                                           state.editor.Anchor(), props->serial,
-                                           props->sets};
-    // An area not reported yet is reported, whatever its key.
-    const auto [sent, first] = reported_carets_.try_emplace(id, key);
-    if (!first && sent->second == key) {
-      continue;
-    }
-    sent->second = key;
-    taken.reports.emplace_back(
-        id, CaretOf(props->text, state.editor.Caret(), state.editor.Anchor()));
-  }
-  return taken;
+std::vector<protocol::app::TextViewport> WindowScene::TakeTextViewports() {
+  return std::exchange(text_viewports_, {});
 }
 
-std::vector<AreaChangeOf> WindowScene::TakeAreaChanges() {
-  return std::exchange(area_changes_, {});
-}
-
-void WindowScene::AreaEdited(NodeId node, const AreaChange &change,
-                             std::int64_t now, const Styling &styling) {
-  const auto context = ContextOf(node, styling);
-  if (!context) {
-    return;
-  }
-  const AreaGeometry &geometry = context->geometry;
-  const double offset = context->scroller->Offset(now) * geometry.scale;
-  const double shift =
-      context->layout->Edited(context->props->text, change.start, change.end,
-                              change.inserted.Size(), offset);
-  if (shift != 0) {
-    context->scroller->Shift(shift / geometry.scale, now);
-  }
-  UpdateAreaExtent(node, *context->state, *context->props, geometry,
-                   context->box_height, now);
-  RevealCaret(node, *context->state, *context->props, geometry, now);
+std::vector<protocol::app::TextFocus> WindowScene::TakeAreaFocus() {
+  return std::exchange(area_focus_, {});
 }
 
 const WindowScene::AreaState *WindowScene::FocusedArea() const {
@@ -1099,6 +1054,9 @@ std::optional<AreaView> WindowScene::ShownArea(NodeId id, double width,
   const bool focused = interaction_.Focused() == id;
   const double scale = styling.text->Scale();
   double offset = scroller->second.Offset(now) * scale;
+  if (std::exchange(state.reveal, false)) {
+    offset = RevealCaret(id, *props, state, offset, height, now);
+  }
   AreaShown laid = layout.LinesIn(
       props->text, offset, height,
       focused ? std::optional(state.editor.Caret()) : std::nullopt);
@@ -1106,6 +1064,7 @@ std::optional<AreaView> WindowScene::ShownArea(NodeId id, double width,
     scroller->second.Shift(laid.shift / scale, now);
     offset = scroller->second.Offset(now) * scale;
   }
+  NoteViewport(id, state, *props, width, height, offset);
   AreaView view;
   view.lines = std::move(laid.lines);
   view.offset = offset;
@@ -1136,19 +1095,30 @@ void WindowScene::NoteAreas(const ChangedWindow &changed, std::int64_t now) {
     if (!change.text || found == areas_.end()) {
       continue;
     }
-    const auto &props = std::get<AreaProps>(tree_->Find(change.node)->props);
-    AreaState &state = found->second;
-    if (props.sets == state.sets) {
-      continue;
-    }
-    // The app set the text: the caret goes to its start, the undo steps go
-    // and the area scrolls to the top (R10).
-    state.sets = props.sets;
-    state.editor.TextSet();
+    NoteAreaChange(change.node,
+                   std::get<AreaProps>(tree_->Find(change.node)->props),
+                   found->second, now);
+  }
+}
+
+void WindowScene::NoteAreaChange(NodeId node, const AreaProps &props,
+                                 AreaState &state, std::int64_t now) {
+  // The toolkit moved the caret or changed the text: the area draws them and
+  // scrolls the least that shows the caret (file-tracking R45).
+  state.editor.Select(props.anchor, props.caret);
+  state.editor.Touch(now);
+  state.reveal = true;
+  if (props.serial != state.serial || props.sets != state.sets) {
+    state.serial = props.serial;
     if (state.layout != nullptr) {
       state.layout->SetText(props.text);
     }
-    if (const auto scroller = scrollers_.find(change.node);
+  }
+  if (props.sets != state.sets) {
+    // The app set the text: the area scrolls to the top (R10).
+    state.sets = props.sets;
+    state.reveal = false;
+    if (const auto scroller = scrollers_.find(node);
         scroller != scrollers_.end()) {
       scroller->second.ScrollBy(-std::numeric_limits<double>::max(), now);
     }

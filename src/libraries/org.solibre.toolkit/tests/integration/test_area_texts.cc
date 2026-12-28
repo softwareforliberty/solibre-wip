@@ -258,7 +258,7 @@ void TestATextTheWorkerTookStartsTheKeptTextsAgain() {
   (void)rig.model.Flush();
   Expect(rig.node->AnswerArea(std::nullopt));
   Expect(rig.Press(kLowerA, "b", kNone, 200));
-  Expect(rig.node->Area()->Body()->Copy(0, 3).value_or("") == "xyb");
+  Expect(rig.node->Area()->Body()->Copy(0, 3).value_or("") == "bxy");
   Expect(rig.texts.KeptChanges(rig.Key()) == 1);
 }
 

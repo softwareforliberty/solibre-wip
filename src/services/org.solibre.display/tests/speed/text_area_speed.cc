@@ -6,9 +6,10 @@
 // by HarfBuzz with the real Unicode edge, every frame rasterised. For each text
 // it times, through the worker's core as the worker drives it, the first frame
 // after the `set-area-text` (on the native `IsText` path and with the scalar
-// path's check in its place), each of 200 keys typed at the text's middle and a
-// Super+Down and a Super+Up, and the toolkit's copy applying each of those 200
-// `area-edited`. Every figure is printed; one over its target fails the run.
+// path's check in its place), each of 200 `change-area-text` of a key typed at
+// the text's middle (applied, committed, the caret revealed and the frame
+// drawn), and the toolkit's copy applying each of those 200 `area-edited`.
+// Every figure is printed; one over its target fails the run.
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -40,10 +41,7 @@
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
 #include "protocol/app.h"
-#include "protocol/worker.h"
 #include "render/cpu_renderer.h"
-#include "scene/area_editor.h"
-#include "scene/keysyms.h"
 #include "scene/text_check.h"
 #include "scene/text_layout.h"
 #include "scene/text_rope.h"
@@ -57,8 +55,6 @@
 namespace {
 
 namespace app = solibre::display::protocol::app;
-namespace worker = solibre::display::protocol::worker;
-namespace keysym = solibre::display::keysym;
 namespace scene = solibre::display::scene;
 namespace toolkit = solibre::toolkit::detail;
 using Clock = std::chrono::steady_clock;
@@ -79,9 +75,8 @@ constexpr int kAreaWidth = 640;
 constexpr int kAreaHeight = 400;
 constexpr int kAreaOrigin = 10;
 constexpr double kScale = 2;
-constexpr int kSubunit = 256;
 constexpr std::int64_t kMicrosPerStep = 1000;
-constexpr int kKeys = 200;
+constexpr std::size_t kKeys = 200;
 
 // The targets, from Q3.
 constexpr double kFirstFrameLimitMs = 100.0;
@@ -223,72 +218,43 @@ class Rig {
     app::SetAreaText set;
     set.window = kWindow;
     set.node = kArea;
-    Check(trees_.Apply(std::move(set), {}, text_).has_value());
+    set.serial = serial_;
+    Show(std::move(set));
+    return Clock::now() - begin;
+  }
+
+  // The toolkit's `change-area-text` of one letter at byte `at` arrives, as
+  // the toolkit sends it for a key: the worker applies it, commits, reveals
+  // the caret and shows the frame. Gives the time that took. A move of the
+  // caret by Super+Down or Super+Up is the toolkit's too, so it is no key of
+  // the worker's to time.
+  Clock::duration Type(std::size_t at) {
+    const auto begin = Clock::now();
+    app::ChangeAreaText change;
+    change.window = kWindow;
+    change.node = kArea;
+    change.after = serial_;
+    change.serial = ++serial_;
+    change.start = at;
+    change.end = at;
+    change.text = "a";
+    change.caret = at + 1;
+    change.anchor = at + 1;
+    now_ += kMicrosPerStep;
+    Show(std::move(change));
+    return Clock::now() - begin;
+  }
+
+ private:
+  // The message arrives, is committed, and the frame is made and drawn.
+  void Show(app::FromApp message) {
+    Check(trees_.Apply(message, {}, text_).has_value());
     const solibre::display::CommitResult result = trees_.Commit();
     const solibre::display::ChangedWindow none;
     scene_->OnCommit(trees_.Committed(kWindow)->tree,
                      result.changed.empty() ? none : result.changed.front(),
                      now_, styling_);
     Draw(scene_->Frame(now_, styling_));
-    return Clock::now() - begin;
-  }
-
-  // The area is scrolled by `dy` points of a finger.
-  void ScrollBy(int dy) {
-    Pointer(worker::PointerKind::kMotion, kAreaWidth / 2, kAreaHeight / 2);
-    scene_->OnScroll({kWindow, worker::ScrollSource::kFinger, 0, dy, false},
-                     now_);
-    Settle();
-  }
-
-  // A press at the area's centre, released: the caret goes there.
-  void ClickCentre() {
-    Pointer(worker::PointerKind::kPress, kAreaWidth / 2, kAreaHeight / 2);
-    Pointer(worker::PointerKind::kRelease, kAreaWidth / 2, kAreaHeight / 2);
-    Settle();
-  }
-
-  // Types `typed` and gives where it was inserted and the time the key took
-  // to lay out and draw, with the edit written into the trees.
-  struct Typed {
-    solibre::display::AreaChange change;
-    Clock::duration took{};
-  };
-  Typed Type(std::string_view typed) {
-    const auto begin = Clock::now();
-    (void)scene_->OnKey(
-        worker::Key{kWindow, keysym::kLowerA, std::string(typed), true, false},
-        now_, styling_);
-    auto changes = Settle();
-    const Clock::duration took = Clock::now() - begin;
-    Check(changes.size() == 1);
-    return {std::move(changes.front()), took};
-  }
-
-  // A movement key with Super held, and the time that took.
-  Clock::duration SuperKey(std::uint32_t key) {
-    Key(keysym::kSuperLeft, true);
-    const auto begin = Clock::now();
-    Key(key, true);
-    Settle();
-    const Clock::duration took = Clock::now() - begin;
-    Key(key, false);
-    Key(keysym::kSuperLeft, false);
-    return took;
-  }
-
- private:
-  void Key(std::uint32_t key, bool pressed) {
-    (void)scene_->OnKey(worker::Key{kWindow, key, "", pressed, false}, now_,
-                        styling_);
-  }
-
-  void Pointer(worker::PointerKind kind, int x, int y) {
-    now_ += kMicrosPerStep;
-    scene_->OnPointer(
-        {kWindow, kind, worker::Button::kLeft, (x + kAreaOrigin) * kSubunit,
-         (y + kAreaOrigin) * kSubunit},
-        now_, styling_);
   }
 
   // Draws the damaged part of the window and rasterises it.
@@ -303,22 +269,8 @@ class Rig {
     renderer_.Render(list, damage, target);
   }
 
-  // Writes the edits the scene made into the trees, as the worker does, then
-  // makes and draws the frame; gives the edits.
-  std::vector<solibre::display::AreaChange> Settle() {
-    now_ += kMicrosPerStep;
-    std::vector<solibre::display::AreaChange> made;
-    for (auto &taken : scene_->TakeAreaChanges()) {
-      Check(trees_.ApplyAreaEdit(kWindow, taken.node, taken.change.text)
-                .has_value());
-      scene_->AreaEdited(taken.node, taken.change, now_, styling_);
-      made.push_back(std::move(taken.change));
-    }
-    Draw(scene_->Frame(now_, styling_));
-    return made;
-  }
-
   solibre::display::MappedText text_;
+  std::uint32_t serial_ = 1;
   solibre::display::SceneTrees trees_;
   solibre::display::Theme theme_;
   MemoryFonts files_;
@@ -352,42 +304,11 @@ class HeapMemory final : public toolkit::TextMemory {
   }
 };
 
-// Scrolls the area by `points` of a finger, in events of a size one can hold.
-void ScrollPoints(Rig &rig, double points) {
-  constexpr double kMostAtOnce = 1e9;
-  while (points != 0) {
-    const double now = std::clamp(points, -kMostAtOnce, kMostAtOnce);
-    rig.ScrollBy(static_cast<int>(now));
-    points -= now;
-  }
-}
-
-// Moves the caret to the middle of the text: scrolls by the distance that a
-// typed character's place in the text says is left, a few times over.
-std::size_t PlaceCaretAtMiddle(Rig &rig, std::size_t size) {
-  const auto target = static_cast<double>(size) / 2;
-  constexpr double kCloseEnough = static_cast<double>(kLongParagraph) / 4;
-  double points = 0;
-  double bytes = 0;
-  double step = 4e6;
-  for (int attempt = 0; attempt < 12; ++attempt) {
-    ScrollPoints(rig, step);
-    rig.ClickCentre();
-    const auto at = static_cast<double>(rig.Type("x").change.start);
-    if (std::abs(at - target) < kCloseEnough) {
-      return static_cast<std::size_t>(at);
-    }
-    points += step;
-    const double rate = at > 0 ? at / points : bytes / points;
-    if (rate <= 0) {
-      step *= 4;
-      continue;
-    }
-    bytes = at;
-    step = (target - at) / rate;
-  }
-  std::fputs("text-area-speed: the caret did not reach the middle\n", stderr);
-  std::exit(2);
+// The text's middle, at the start of a line: the texts are ASCII, so every
+// byte is a boundary.
+std::size_t MiddleOf(std::string_view text) {
+  const std::size_t line = text.find('\n', text.size() / 2);
+  return line == std::string_view::npos ? text.size() / 2 : line + 1;
 }
 
 struct Figures {
@@ -419,7 +340,7 @@ Figures Measure(const solibre::display::MappedText &text) {
   std::println("  IsText of the text: scalar {:.1f} ms, native {:.1f} ms",
                scalar_check, native_check);
 
-  const std::size_t caret = PlaceCaretAtMiddle(rig, bytes.size());
+  const std::size_t caret = MiddleOf(bytes);
   std::println("  caret at byte {} of {}", caret, bytes.size());
   std::vector<double> keys;
   std::vector<double> applies;
@@ -429,26 +350,20 @@ Figures Measure(const solibre::display::MappedText &text) {
   (void)copy.TakeToSend();
   Check(copy.Answered(std::nullopt));
   std::uint32_t serial = 0;
-  for (int i = 0; i < kKeys; ++i) {
-    auto typed = rig.Type("a");
-    keys.push_back(Milliseconds(typed.took));
+  for (std::size_t i = 0; i < kKeys; ++i) {
+    keys.push_back(Milliseconds(rig.Type(caret + i)));
     app::AreaEdited edited;
     edited.window = kWindow;
     edited.node = kArea;
     edited.serial = ++serial;
-    edited.start = typed.change.start;
-    edited.end = typed.change.end;
-    edited.text = solibre::display::testing::Joined(typed.change.inserted);
+    edited.start = caret + i;
+    edited.end = caret + i;
+    edited.text = "a";
     const auto begin = Clock::now();
     const auto applied = copy.Apply(edited, memory);
     applies.push_back(Milliseconds(Clock::now() - begin));
     Check(applied.has_value());
   }
-  const double down = Milliseconds(rig.SuperKey(keysym::kDown));
-  const double up = Milliseconds(rig.SuperKey(keysym::kUp));
-  std::println("  Super+Down {:.1f} ms, Super+Up {:.1f} ms", down, up);
-  keys.push_back(down);
-  keys.push_back(up);
   figures.key_p95 = P95(keys);
   figures.apply_p95 = P95(applies);
   return figures;

@@ -369,11 +369,14 @@ std::expected<void, std::string> SceneTrees::Apply(
   }
   const auto *surface = std::get_if<protocol::app::SetSurface>(&message);
   const auto *set = std::get_if<protocol::app::SetAreaText>(&message);
+  const auto *change = std::get_if<protocol::app::ChangeAreaText>(&message);
   std::expected<void, std::string> done;
   if (surface != nullptr) {
     done = Handle(*surface, pixels);
   } else if (set != nullptr) {
     done = Handle(*set, text);
+  } else if (change != nullptr) {
+    done = Handle(*change, text);
   } else {
     done = std::visit([this](const auto &one) { return Handle(one); }, message);
   }
@@ -812,6 +815,15 @@ std::expected<Node *, std::string> SceneTrees::Target(WindowId window,
     return Problem("node " + Number(node) + " is of another kind");
   }
   return target;
+}
+
+std::expected<AreaProps *, std::string> SceneTrees::AreaTarget(WindowId window,
+                                                               NodeId node) {
+  const auto target = Target(window, node, NodeKind::kTextArea);
+  if (!target) {
+    return Problem(target.error());
+  }
+  return &std::get<AreaProps>((*target)->props);
 }
 
 namespace {
@@ -1510,45 +1522,75 @@ std::optional<GridAnswer> SceneTrees::DecideGrid(GridProps &grid) {
 
 std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::SetAreaText &m, const MappedText &text) {
-  auto target = Target(m.window, m.node, NodeKind::kTextArea);
+  const auto target = AreaTarget(m.window, m.node);
   if (!target) {
     return Problem(target.error());
   }
-  auto &area = std::get<AreaProps>((*target)->props);
-  if (m.seen > area.serial) {
-    return Problem("seen is newer than the text area's latest edit");
-  }
+  AreaProps &area = **target;
   if (!scene::IsText(text.bytes)) {
     return Problem("the text is not text");
   }
-  area.pending = PendingSet{m.seen, text};
+  // The text is held at once, so the changes that follow in the transaction
+  // are made on it; the worker never refuses it as stale (file-tracking R40).
+  SetAnswer answer{m.serial, std::nullopt};
+  if (auto rope =
+          scene::TextRope::FromMapping(text.keeper, text.bytes, *allocator_)) {
+    area.text = *std::move(rope);
+    ++area.sets;
+    area.serial = m.serial;
+    // A set text has the caret at its start (text-editor R10).
+    area.caret = 0;
+    area.anchor = 0;
+  } else {
+    answer.refusal = protocol::app::AreaRefusal::kMemory;
+  }
+  area.answers.push_back(answer);
   return {};
 }
 
-std::optional<std::uint32_t> SceneTrees::ApplyAreaEdit(
-    WindowId window, NodeId node, const scene::TextRope &after) {
-  // The text area a tree's node is, when it is one.
-  const auto area_of = [](Tree &tree, NodeId id) -> AreaProps * {
-    Node *found = tree.Mutable(id);
-    return found == nullptr ? nullptr : std::get_if<AreaProps>(&found->props);
-  };
-  const auto shown = committed_.find(window);
-  if (shown == committed_.end()) {
-    return std::nullopt;
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::ChangeAreaText &m, const MappedText &text) {
+  const auto target = AreaTarget(m.window, m.node);
+  if (!target) {
+    return Problem(target.error());
   }
-  AreaProps *area = area_of(shown->second.tree, node);
-  if (area == nullptr) {
-    return std::nullopt;
+  if (!scene::IsText(m.text) || !scene::IsText(text.bytes)) {
+    return Problem("the text is not text");
   }
-  area->text = after;
-  const std::uint32_t serial = ++area->serial;
-  if (const auto pending = pending_.find(window); pending != pending_.end()) {
-    if (AreaProps *copy = area_of(pending->second.window.tree, node)) {
-      copy->text = after;
-      copy->serial = serial;
-    }
+  AreaProps &area = **target;
+  DrawnText drawn(area.text, area.serial, area.caret, area.anchor);
+  const std::string_view inserted = text.bytes.empty() ? m.text : text.bytes;
+  const auto done =
+      drawn.ChangeAreaText(m.serial, m.after, m.start, m.end, inserted, m.caret,
+                           m.anchor, *allocator_);
+  if (!done) {
+    return Problem(done.error().reason);
   }
-  return serial;
+  if (*done == DrawnText::Outcome::kNoMemory) {
+    area.answers.push_back({m.serial, protocol::app::AreaRefusal::kMemory});
+  } else if (*done == DrawnText::Outcome::kApplied) {
+    area.text = drawn.Text();
+    area.serial = drawn.Serial();
+    area.caret = drawn.Caret();
+    area.anchor = drawn.Anchor();
+  }
+  return {};
+}
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::SetCaret &m) {
+  const auto target = AreaTarget(m.window, m.node);
+  if (!target) {
+    return Problem(target.error());
+  }
+  AreaProps &area = **target;
+  DrawnText drawn(area.text, area.serial, area.caret, area.anchor);
+  if (const auto done = drawn.SetCaret(m.caret, m.anchor); !done) {
+    return Problem(done.error().reason);
+  }
+  area.caret = drawn.Caret();
+  area.anchor = drawn.Anchor();
+  return {};
 }
 
 void SceneTrees::DecideSets(CommitResult &result) {
@@ -1557,22 +1599,12 @@ void SceneTrees::DecideSets(CommitResult &result) {
       Node *found = pending.window.tree.Mutable(node);
       auto *area =
           found == nullptr ? nullptr : std::get_if<AreaProps>(&found->props);
-      if (area == nullptr || !area->pending) {
+      if (area == nullptr) {
         continue;
       }
-      const PendingSet set = *area->pending;
-      area->pending.reset();
-      AreaAnswer answer{id, node, std::nullopt};
-      if (set.seen != area->serial) {
-        answer.refusal = protocol::app::AreaRefusal::kStale;
-      } else if (auto rope = scene::TextRope::FromMapping(
-                     set.text.keeper, set.text.bytes, *allocator_)) {
-        area->text = *std::move(rope);
-        ++area->sets;
-      } else {
-        answer.refusal = protocol::app::AreaRefusal::kMemory;
+      for (const SetAnswer &answer : std::exchange(area->answers, {})) {
+        result.areas.push_back({id, node, answer.serial, answer.refusal});
       }
-      result.areas.push_back(answer);
     }
   }
 }
@@ -2062,6 +2094,8 @@ struct TextKey {
   /// A field's caret and anchor.
   std::size_t caret = 0;
   std::size_t anchor = 0;
+  /// The serial of an area's text.
+  std::uint32_t serial = 0;
   friend bool operator==(const TextKey &, const TextKey &) = default;
 };
 
@@ -2117,7 +2151,7 @@ void AddProps(Keys &keys, const FieldProps &p) {
 }
 void AddProps(Keys &keys, const AreaProps &p) {
   AddEditableProps(keys, p);
-  keys.text = {"", "", p.font, p.sets};
+  keys.text = {"", "", p.font, p.sets, p.caret, p.anchor, p.serial};
 }
 void AddProps(Keys &keys, const SwitchProps &p) { keys.paint.on = p.on; }
 void AddProps(Keys &keys, const ChoiceProps &p) {

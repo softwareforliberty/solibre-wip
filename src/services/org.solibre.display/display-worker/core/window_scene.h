@@ -26,7 +26,6 @@
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "rows.h"
-#include "scene/area_caret.h"
 #include "scene/area_editor.h"
 #include "scene/area_layout.h"
 #include "scene/field_editor.h"
@@ -58,16 +57,6 @@ struct Styling {
 struct FieldChange {
   NodeId node = 0;
   std::string text;
-};
-// NOLINTEND(misc-non-private-member-variables-in-classes)
-
-/// An edit of a text area's text that an event made: the area's node and the
-/// change, which the owner writes into the trees before `AreaEdited` (R9).
-// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
-// A plain value that the owner reads.
-struct AreaChangeOf {
-  NodeId node = 0;
-  AreaChange change;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -151,8 +140,7 @@ class WindowScene {
   /// The app asked to undo or redo the step `serial` of the field or area
   /// `node` that joins its undo stack (toolkit-parts R51): the edit it makes
   /// comes out with the others, and a step that isn't the top one is stale.
-  void UndoText(NodeId node, std::uint32_t serial, bool redo, std::int64_t now,
-                const Styling &styling);
+  void UndoText(NodeId node, std::uint32_t serial, bool redo);
 
   /// The app ends the typing run of `node`, if its last step is `serial`.
   void TextBreak(NodeId node, std::uint32_t serial);
@@ -161,45 +149,22 @@ class WindowScene {
   /// a new step: the worker calls it before it sends the app other input.
   void EndTypingRuns();
 
-  /// The reports of the joined fields' steps and of the joined areas' since
-  /// the last call, by node: the worker sends each after the edits it
-  /// follows.
+  /// The reports of the joined grid fields' steps since the last call, by
+  /// node: the worker sends each after the edits it follows.
   [[nodiscard]] std::vector<std::pair<NodeId, TextStepEvent>> TakeFieldSteps();
-  [[nodiscard]] std::vector<std::pair<NodeId, TextStepEvent>> TakeAreaSteps();
 
-  /// The Super+Z (false) and Super+Shift+Z (true) that a joined field or area
+  /// The Super+Z (false) and Super+Shift+Z (true) that a joined grid field
   /// took, in order: the app's stack, not the field, orders the undo.
   [[nodiscard]] std::vector<bool> TakeUndoAsked();
 
-  /// The edits of the text areas that events made since the last call, in
-  /// order (R9). The owner writes each into the trees (`ApplyAreaEdit`), then
-  /// gives it to `AreaEdited`.
-  [[nodiscard]] std::vector<AreaChangeOf> TakeAreaChanges();
+  /// The shown size and top shown paragraph of each text area whose view
+  /// changed since the last call, as the app is told (file-tracking R45);
+  /// `window` is the scene's.
+  [[nodiscard]] std::vector<protocol::app::TextViewport> TakeTextViewports();
 
-  /// What `TakeAreaCarets` gives.
-  // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
-  // A plain value that the worker sends.
-  struct AreaCarets {
-    /// The areas whose caret, anchor or text changed since their last
-    /// report, with the report, by node.
-    std::vector<std::pair<NodeId, CaretReport>> reports;
-    /// The areas whose last report was made and that a commit has removed
-    /// since.
-    std::vector<NodeId> gone;
-  };
-  // NOLINTEND(misc-non-private-member-variables-in-classes)
-
-  /// The caret reports to send now (toolkit-polish R44): one for each text
-  /// area whose caret, anchor or text changed since its last report, and the
-  /// areas a commit removed.
-  [[nodiscard]] AreaCarets TakeAreaCarets();
-
-  /// The owner wrote `change` into the committed tree's text of area `node`:
-  /// the area's layout follows it, the scroll offset moves with what its
-  /// paragraphs above the shown text changed in height, and the area scrolls
-  /// the least that shows the caret's line (R7, R45).
-  void AreaEdited(NodeId node, const AreaChange &change, std::int64_t now,
-                  const Styling &styling);
+  /// The text areas whose keyboard focus changed since the last call, in
+  /// order, as the toolkit's text input is told (file-tracking R40).
+  [[nodiscard]] std::vector<protocol::app::TextFocus> TakeAreaFocus();
 
   /// The cursor shape the pointer is over, when it is not the one given the
   /// last time: `text` over an enabled field, `pointer` over an enabled link,
@@ -473,6 +438,12 @@ class WindowScene {
     FontId font = 0;
     double width = 0;
     std::uint32_t sets = 0;
+    /// The serial of the text the layout was made of, and whether the caret
+    /// is to be scrolled into view at the next frame (file-tracking R45).
+    std::uint32_t serial = 0;
+    bool reveal = false;
+    /// What the app was last told of the shown part (`text-viewport`).
+    std::optional<protocol::app::TextViewport> told;
     /// The content's height, with the paddings, in units, as the scroller
     /// was last given it.
     double content = 0;
@@ -506,10 +477,6 @@ class WindowScene {
   /// scroller or the Unicode edge is missing.
   [[nodiscard]] std::optional<AreaContext> ContextOf(NodeId id,
                                                      const Styling &styling);
-  /// Carries out `edit` through the area's editor, giving the change it made
-  /// to the text.
-  [[nodiscard]] static std::optional<AreaChange> RunAreaEdit(
-      const AreaEdit &edit, const AreaContext &context, std::int64_t now);
 
   /// The area's state, made with its editor when it has none.
   AreaState &AreaOf(NodeId id, const AreaProps &props);
@@ -527,11 +494,20 @@ class WindowScene {
   void UpdateAreaExtent(NodeId id, AreaState &state, const AreaProps &props,
                         const AreaGeometry &geometry, double box_height,
                         std::int64_t now);
-  /// Makes one edit through the area's editor.
+  /// Turns a press, drag or release on an area into the `text-pointer` the
+  /// app's text input places the caret by, the point as the paragraph it is
+  /// in and the x and y within it (file-tracking R39, R44), and holds the
+  /// press for the area's auto-scroll (R6).
   void EditArea(const AreaEdit &edit, std::int64_t now, const Styling &styling);
-  /// Scrolls the area the least that shows its caret's line (R7).
-  void RevealCaret(NodeId id, AreaState &state, const AreaProps &props,
-                   const AreaGeometry &geometry, std::int64_t now);
+  /// Scrolls the area the least that shows its caret's line (R7, R45), with
+  /// the layout of the shown part, `offset` device pixels from the top; the
+  /// new offset.
+  double RevealCaret(NodeId id, const AreaProps &props, AreaState &state,
+                     double offset, double height, std::int64_t now);
+  /// Notes the shown part of the area for the app's `text-viewport` when it
+  /// changed.
+  void NoteViewport(NodeId id, AreaState &state, const AreaProps &props,
+                    double width, double height, double offset);
   /// What the area shows between its paddings, which are `width` by `height`
   /// device pixels (R2).
   [[nodiscard]] std::optional<AreaView> ShownArea(NodeId id, double width,
@@ -541,6 +517,9 @@ class WindowScene {
   /// The areas the commit changed: a set resets the editor, the layout and
   /// the scroll; one gone or disabled lets go of its press.
   void NoteAreas(const ChangedWindow &changed, std::int64_t now);
+  /// An area whose text, caret or anchor the toolkit changed.
+  void NoteAreaChange(NodeId node, const AreaProps &props, AreaState &state,
+                      std::int64_t now);
   /// Scrolls each area whose held press is outside its lines and due (R6).
   void AutoScrollAreas(std::int64_t now);
   /// The focused area, once it has an editor.
@@ -551,10 +530,8 @@ class WindowScene {
   std::vector<protocol::app::GridEvent> grid_events_;
   std::size_t grid_room_ = scene::kMaxKeptGridEvents;
   std::map<NodeId, AreaState> areas_;
-  std::vector<AreaChangeOf> area_changes_;
-  // What each area's last report was made from: its caret, anchor, edit
-  // serial and sets.
-  std::map<NodeId, std::array<std::uint64_t, 4>> reported_carets_;
+  std::vector<protocol::app::TextViewport> text_viewports_;
+  std::vector<protocol::app::TextFocus> area_focus_;
   /// The layout of a text of no bytes, which a field with no text is edited
   /// by. A member, because a function's static would take a guard's call to
   /// the kernel when first used, which the worker's filter does not allow.

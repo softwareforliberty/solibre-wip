@@ -126,8 +126,15 @@ void AreaEditor::PressAt(const PointF &at, bool shift, std::int64_t event_time,
   caret_ = last;
 }
 
-void AreaEditor::DragTo(const PointF &at, double view_top, double view_height,
-                        std::int64_t now, AreaLines &lines) {
+void AreaEditor::Hold(const PointF &at) {
+  history_.Break();
+  holding_ = true;
+  drag_ = at;
+  next_scroll_.reset();
+}
+
+void AreaEditor::Track(const PointF &at, double view_top, double view_height,
+                       std::int64_t now) {
   if (!holding_) {
     return;
   }
@@ -139,6 +146,15 @@ void AreaEditor::DragTo(const PointF &at, double view_top, double view_height,
   } else if (!next_scroll_) {
     next_scroll_ = now + kAutoScrollInterval;
   }
+}
+
+void AreaEditor::DragTo(const PointF &at, double view_top, double view_height,
+                        std::int64_t now, AreaLines &lines) {
+  if (!holding_) {
+    return;
+  }
+  Track(at, view_top, view_height, now);
+  const double view_bottom = view_top + view_height;
   const double y =
       std::clamp(at.y, view_top, std::max(view_top, view_bottom - 1));
   caret_ = lines.BoundaryAt({at.x, y});
@@ -163,7 +179,8 @@ std::optional<double> AreaEditor::AutoScroll(std::int64_t now, double view_top,
   // The line the scroll makes the first or the last shown.
   const double y =
       above ? view_top + delta + 1 : view_top + view_height + delta - 1;
-  caret_ = lines.BoundaryAt({drag_.x, std::max(y, 0.0)});
+  scrolled_to_ = {drag_.x, std::max(y, 0.0)};
+  caret_ = lines.BoundaryAt(scrolled_to_);
   return delta;
 }
 

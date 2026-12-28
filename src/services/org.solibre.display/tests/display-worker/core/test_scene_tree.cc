@@ -139,6 +139,21 @@ class FailingAllocator final : public RopeAllocator {
   void Deallocate(void * /*memory*/, std::size_t /*bytes*/) override {}
 };
 
+// A rope allocator that gives memory until it is told to fail.
+class SwitchedAllocator final : public RopeAllocator {
+ public:
+  void Fail() { failing_ = true; }
+  void *Allocate(std::size_t bytes) override {
+    return failing_ ? nullptr : DefaultRopeAllocator().Allocate(bytes);
+  }
+  void Deallocate(void *memory, std::size_t bytes) override {
+    DefaultRopeAllocator().Deallocate(memory, bytes);
+  }
+
+ private:
+  bool failing_ = false;
+};
+
 // A rope allocator that counts what it gives.
 class CountingAllocator final : public RopeAllocator {
  public:
@@ -2288,12 +2303,6 @@ MappedText Mapped(const std::string &text) {
   return MappedText{std::move(keeper), bytes};
 }
 
-TextRope RopeOf(std::string_view text) {
-  auto made = TextRope::FromBytes(text);
-  Expect(made.has_value());
-  return made.value_or(TextRope());
-}
-
 std::string FlatOf(const TextRope &rope) {
   std::string flat;
   rope.ForEachChunk(0, rope.Size(),
@@ -2301,23 +2310,47 @@ std::string FlatOf(const TextRope &rope) {
   return flat;
 }
 
-// A set of the area 5 of window 1, which has seen `seen`.
-app::SetAreaText SetOf(std::uint32_t seen, std::uint32_t node = 5) {
+// A set of the area 5 of window 1, of `serial`.
+app::SetAreaText SetOf(std::uint32_t serial, std::uint32_t node = 5) {
   app::SetAreaText message;
   message.window = 1;
   message.node = node;
-  message.seen = seen;
+  message.serial = serial;
   return message;
 }
 
-// Whether the trees take a set of area 5 to `text`.
-bool SetsTo(SceneTrees &trees, const std::string &text, std::uint32_t seen) {
-  return trees.Apply(SetOf(seen), {}, Mapped(text)).has_value();
+// Whether the trees take a set of area 5 to `text`, of `serial`.
+bool SetsTo(SceneTrees &trees, const std::string &text, std::uint32_t serial) {
+  return trees.Apply(SetOf(serial), {}, Mapped(text)).has_value();
 }
 
 std::string SetSays(SceneTrees &trees, const std::string &text,
-                    std::uint32_t seen, std::uint32_t node = 5) {
-  const auto done = trees.Apply(SetOf(seen, node), {}, Mapped(text));
+                    std::uint32_t serial, std::uint32_t node = 5) {
+  const auto done = trees.Apply(SetOf(serial, node), {}, Mapped(text));
+  return done ? "ok" : done.error();
+}
+
+// A change of area 5 of window 1 made on the text of `after`: `[start, end)`
+// replaced by `inserted`, the result the text of `serial`, the caret after it.
+app::ChangeAreaText ChangeOf(std::uint32_t after, std::uint32_t serial,
+                             std::uint64_t start, std::uint64_t end,
+                             const std::string &inserted, std::uint64_t caret) {
+  app::ChangeAreaText change;
+  change.window = 1;
+  change.node = 5;
+  change.serial = serial;
+  change.after = after;
+  change.start = start;
+  change.end = end;
+  change.text = inserted;
+  change.caret = caret;
+  change.anchor = caret;
+  return change;
+}
+
+// What the trees say of a change of area 5: "ok", or the problem.
+std::string ChangeSays(SceneTrees &trees, app::ChangeAreaText change) {
+  const auto done = trees.Apply(std::move(change), {}, MappedText{});
   return done ? "ok" : done.error();
 }
 
@@ -2339,8 +2372,10 @@ void TestASetIsDecidedAtTheCommitAndAnswered() {
   Expect(FlatOf(trees.Text(1, 5)) == "hello\nworld");
   const AreaAnswer *answer = AnswerOf(result, 5);
   Expect(answer != nullptr && !answer->refusal.has_value());
-  // A set takes no serial.
-  Expect(PropsOf<AreaProps>(trees, 1, 5).serial == 0U);
+  // The set's text has its serial, and the caret is at its start.
+  const auto &props = PropsOf<AreaProps>(trees, 1, 5);
+  Expect(props.serial == 0U);
+  Expect(props.caret == 0U && props.anchor == 0U);
   Expect(trees.Commit().areas.empty());
 }
 
@@ -2356,9 +2391,9 @@ void TestAWindowCreatedWithASetShowsItsTextAtOnce() {
   Expect(AnswerOf(result, 5) != nullptr);
 }
 
-// Covers: text-editor R10: a node of its kind, text that is text, a seen not
-// newer than the serial.
-void TestASetNeedsAnAreaAndATextAndASeenNotNewer() {
+// Covers: text-editor R10, file-tracking R40: a node of its kind and text that
+// is text; no set is stale.
+void TestASetNeedsAnAreaAndAText() {
   SceneTrees trees = Shown();
   Expect(Takes(trees, Add(1, 5, 0, NodeKind::kField)));
   Expect(SetSays(trees, "x", 0) == "node 5 is of another kind");
@@ -2367,38 +2402,38 @@ void TestASetNeedsAnAreaAndATextAndASeenNotNewer() {
   Expect(SetSays(trees, std::string("a\0b", 3), 0, 6) ==
          "the text is not text");
   Expect(SetSays(trees, "a\xFF", 0, 6) == "the text is not text");
-  Expect(SetSays(trees, "x", 1, 6) ==
-         "seen is newer than the text area's latest edit");
+  Expect(SetSays(trees, "x", 7, 6) == "ok");
   Expect(SetSays(trees, "ok", 0, 6) == "ok");
   Expect(SetSays(trees, "", 0, 6) == "ok");
 }
 
-// Covers: text-editor R10: an edit between a set's arrival and its commit
-// makes it stale, and the edit stays.
-void TestAnEditBetweenASetAndItsCommitMakesItStale() {
+// Covers: file-tracking R40: a change made on a set's text in the same
+// transaction is applied to it, and the set is answered with its serial.
+void TestAChangeAfterASetInATransactionIsMadeOnTheSetText() {
   SceneTrees trees = WithAnArea();
-  Expect(SetsTo(trees, "set", 0));
-  Expect(trees.ApplyAreaEdit(1, 5, RopeOf("typed")) == 1U);
+  Expect(SetsTo(trees, "set", 1));
+  Expect(ChangeSays(trees, ChangeOf(1, 2, 3, 3, "!", 4)) == "ok");
   const CommitResult result = trees.Commit();
+  Expect(FlatOf(trees.Text(1, 5)) == "set!");
+  const auto &props = PropsOf<AreaProps>(trees, 1, 5);
+  Expect(props.serial == 2U && props.caret == 4U && props.anchor == 4U);
   const AreaAnswer *answer = AnswerOf(result, 5);
-  Expect(answer != nullptr && answer->refusal == app::AreaRefusal::kStale);
-  Expect(FlatOf(trees.Text(1, 5)) == "typed");
-  Expect(PropsOf<AreaProps>(trees, 1, 5).serial == 1U);
-  Expect(NodeOf(result, 1, 5) == nullptr || !NodeOf(result, 1, 5)->text);
+  Expect(answer != nullptr && answer->serial == 1U &&
+         !answer->refusal.has_value());
 }
 
-// Covers: text-editor R10: a set that has seen the latest edit sets.
-void TestASetThatHasSeenTheLatestEditSetsAndAnOlderOneIsStale() {
+// Covers: file-tracking R40: a set of any serial sets: the worker never
+// refuses one as stale.
+void TestASetOfAnySerialSetsAndNoSetIsStale() {
   SceneTrees trees = WithAnArea();
-  Expect(trees.ApplyAreaEdit(1, 5, RopeOf("a")) == 1U);
-  Expect(trees.ApplyAreaEdit(1, 5, RopeOf("ab")) == 2U);
-  Expect(SetsTo(trees, "new", 2));
+  Expect(SetsTo(trees, "new", 5));
   Expect(AnswerOf(trees.Commit(), 5)->refusal == std::nullopt);
-  Expect(FlatOf(trees.Text(1, 5)) == "new");
-  Expect(SetsTo(trees, "older", 1));
-  const CommitResult stale = trees.Commit();
-  Expect(AnswerOf(stale, 5)->refusal == app::AreaRefusal::kStale);
-  Expect(FlatOf(trees.Text(1, 5)) == "new");
+  Expect(SetsTo(trees, "older", 3));
+  const CommitResult again = trees.Commit();
+  Expect(AnswerOf(again, 5)->refusal == std::nullopt);
+  Expect(AnswerOf(again, 5)->serial == 3U);
+  Expect(FlatOf(trees.Text(1, 5)) == "older");
+  Expect(PropsOf<AreaProps>(trees, 1, 5).serial == 3U);
 }
 
 // Covers: text-editor R10: a set of the text already held still resets.
@@ -2413,14 +2448,15 @@ void TestASetOfTheTextAlreadyHeldStillResets() {
   Expect(change != nullptr && change->text);
 }
 
-// Covers: text-editor R10: the newest set of a transaction is the one decided.
+// Covers: text-editor R10, file-tracking R40: the newest set of a transaction
+// is the text, and each set is answered, as the toolkit counts them.
 void TestTheNewestSetOfATransactionIsTheOneDecided() {
   SceneTrees trees = WithAnArea();
   Expect(SetsTo(trees, "one", 0));
   Expect(SetsTo(trees, "two", 0));
   const CommitResult result = trees.Commit();
   Expect(FlatOf(trees.Text(1, 5)) == "two");
-  Expect(result.areas.size() == 1U);
+  Expect(result.areas.size() == 2U);
 }
 
 // Covers: text-editor R10: no answer for a node that is gone.
@@ -2475,20 +2511,74 @@ void TestThePendingAndCommittedTreesShareTheRope() {
   Expect(trees.Text(1, 5).Size() == 100000U);
 }
 
-// Covers: text-editor R9: an edit's serial is the next, in both copies, and
-// survives commits; a node that is no area has none.
-void TestAnAreaEditTakesTheNextSerialAndSurvivesACommit() {
+// Covers: file-tracking R40: a change takes its serial, caret and anchor, and
+// survives a commit; the text it is made on is the text the worker holds.
+void TestAnAreaChangeTakesItsSerialAndCaretAndSurvivesACommit() {
   SceneTrees trees = WithAnArea();
-  Expect(trees.ApplyAreaEdit(1, 5, RopeOf("typed")) == 1U);
+  Expect(ChangeSays(trees, ChangeOf(0, 1, 0, 0, "typed", 5)) == "ok");
   Expect(Takes(trees, Add(1, 6, 0)));
   (void)trees.Commit();
   Expect(FlatOf(trees.Text(1, 5)) == "typed");
-  Expect(trees.ApplyAreaEdit(1, 5, RopeOf("typed!")) == 2U);
-  Expect(trees.ApplyAreaEdit(1, 6, RopeOf("x")) == std::nullopt);
-  Expect(trees.ApplyAreaEdit(2, 5, RopeOf("x")) == std::nullopt);
-  // The edit is in the pending copy too: a set that has seen it sets.
-  Expect(SetsTo(trees, "set", 2));
-  Expect(AnswerOf(trees.Commit(), 5)->refusal == std::nullopt);
+  Expect(ChangeSays(trees, ChangeOf(1, 2, 5, 5, "!", 6)) == "ok");
+  Expect(ChangeSays(trees, ChangeOf(2, 3, 0, 1, "T", 1)) == "ok");
+  (void)trees.Commit();
+  Expect(FlatOf(trees.Text(1, 5)) == "Typed!");
+  Expect(PropsOf<AreaProps>(trees, 1, 5).serial == 3U);
+}
+
+// Covers: file-tracking R40: a change made on another text than the one the
+// worker holds is left out, and one outside the text is a problem.
+void TestAChangeOnAnotherTextIsIgnoredAndOneOutsideTheTextIsAProblem() {
+  SceneTrees trees = WithAnArea();
+  Expect(SetsTo(trees, "abc", 4));
+  Expect(ChangeSays(trees, ChangeOf(3, 5, 0, 1, "X", 1)) == "ok");
+  (void)trees.Commit();
+  Expect(PropsOf<AreaProps>(trees, 1, 5).serial == 4U);
+  Expect(ChangeSays(trees, ChangeOf(4, 5, 2, 9, "X", 1)) ==
+         "a change's range is outside the text");
+  Expect(ChangeSays(trees, ChangeOf(4, 5, 0, 1, "\xC3\xA9", 1)) ==
+         "the caret is not in the changed text");
+  (void)trees.Commit();
+  Expect(FlatOf(trees.Text(1, 5)) == "abc");
+}
+
+// Covers: file-tracking R40: a change the worker can't hold for want of
+// memory changes nothing and is refused for memory with its serial; the
+// changes made on it are then left out.
+void TestAChangeThatCannotBeHeldIsRefusedForMemory() {
+  // The rope keeps the allocator it was made with, which fails from now on.
+  SwitchedAllocator switched;
+  SceneTrees trees = WithAnArea();
+  trees.SetRopeAllocator(switched);
+  Expect(SetsTo(trees, "kept", 1));
+  (void)trees.Commit();
+  switched.Fail();
+  const std::string lost(8192, 'l');
+  Expect(ChangeSays(trees, ChangeOf(1, 2, 0, 0, lost, lost.size())) == "ok");
+  Expect(ChangeSays(trees, ChangeOf(2, 3, 0, 0, "later", 5)) == "ok");
+  const CommitResult result = trees.Commit();
+  const AreaAnswer *answer = AnswerOf(result, 5);
+  Expect(answer != nullptr && answer->refusal == app::AreaRefusal::kMemory);
+  Expect(answer->serial == 2U && result.areas.size() == 1U);
+  Expect(FlatOf(trees.Text(1, 5)) == "kept");
+}
+
+// Covers: file-tracking R40, R45: a caret move takes the caret and anchor on
+// character boundaries of the text alone.
+void TestASetCaretTakesBoundariesOfTheText() {
+  SceneTrees trees = WithAnArea();
+  Expect(SetsTo(trees, "a\xC3\xA9", 1));
+  app::SetCaret move;
+  move.window = 1;
+  move.node = 5;
+  move.caret = 1;
+  move.anchor = 3;
+  Expect(trees.Apply(move).has_value());
+  move.caret = 2;
+  Expect(trees.Apply(move).error() == "the caret is not in the text");
+  (void)trees.Commit();
+  const auto &props = PropsOf<AreaProps>(trees, 1, 5);
+  Expect(props.caret == 1U && props.anchor == 3U);
 }
 
 void TestATransitionAndAnAnimationAreChangesOfTheNodeInUse() {
@@ -3350,16 +3440,19 @@ int main() {
   TestAChangedTextAreaIsReportedLikeAField();
   TestASetIsDecidedAtTheCommitAndAnswered();
   TestAWindowCreatedWithASetShowsItsTextAtOnce();
-  TestASetNeedsAnAreaAndATextAndASeenNotNewer();
-  TestAnEditBetweenASetAndItsCommitMakesItStale();
-  TestASetThatHasSeenTheLatestEditSetsAndAnOlderOneIsStale();
+  TestASetNeedsAnAreaAndAText();
+  TestAChangeAfterASetInATransactionIsMadeOnTheSetText();
+  TestASetOfAnySerialSetsAndNoSetIsStale();
   TestASetOfTheTextAlreadyHeldStillResets();
   TestTheNewestSetOfATransactionIsTheOneDecided();
   TestASetOfAnAreaRemovedBeforeTheCommitIsNotAnswered();
   TestDroppingThePendingChangesDropsAPendingSet();
   TestASetThatCannotBeHeldIsRefusedForMemory();
   TestThePendingAndCommittedTreesShareTheRope();
-  TestAnAreaEditTakesTheNextSerialAndSurvivesACommit();
+  TestAnAreaChangeTakesItsSerialAndCaretAndSurvivesACommit();
+  TestAChangeOnAnotherTextIsIgnoredAndOneOutsideTheTextIsAProblem();
+  TestAChangeThatCannotBeHeldIsRefusedForMemory();
+  TestASetCaretTakesBoundariesOfTheText();
   TestATransitionAndAnAnimationAreChangesOfTheNodeInUse();
   TestAnAnimationsEndsAreOfItsPropertysKind();
   TestTheMotionMessagesAreCountedAsChangesBeforeACommit();

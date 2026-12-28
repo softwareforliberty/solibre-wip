@@ -64,15 +64,16 @@ DrawnText::Result DrawnText::SetAreaText(scene::TextRope text,
 DrawnText::Result DrawnText::ChangeAreaText(
     std::uint32_t serial, std::uint32_t after, std::uint64_t start,
     std::uint64_t end, std::string_view inserted, std::uint64_t caret,
-    std::uint64_t anchor) {
+    std::uint64_t anchor, scene::RopeAllocator &allocator) {
   if (after != serial_) {
     return Outcome::kIgnored;
   }
   if (start > end || end > text_.Size()) {
     return std::unexpected(Problem{"a change's range is outside the text"});
   }
-  auto changed = text_.Replace(static_cast<std::size_t>(start),
-                               static_cast<std::size_t>(end), inserted);
+  auto changed =
+      text_.Replace(static_cast<std::size_t>(start),
+                    static_cast<std::size_t>(end), inserted, allocator);
   if (!changed) {
     return Outcome::kNoMemory;
   }

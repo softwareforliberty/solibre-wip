@@ -388,15 +388,35 @@ class Loopback final : public detail::Platform,
     if (const auto *area = std::get_if<app::SetAreaTextOut>(&message)) {
       // The text goes as its size alone: the worker's fake output gives the
       // text it maps, which a test says with `SayAreaText`.
-      app::SetAreaText set;
-      set.window = area->window;
-      set.node = area->node;
-      set.seen = area->seen;
-      set.text.bytes = area->text.bytes;
-      const auto done = stage_->Core().OnApp(std::move(set));
-      if (!done) {
-        rejected_.push_back(done.error());
-      }
+      const auto made = [area] {
+        app::SetAreaText set;
+        set.window = area->window;
+        set.node = area->node;
+        set.text.bytes = area->text.bytes;
+        set.serial = area->serial;
+        return set;
+      };
+      FollowArea(made(), made().text.bytes);
+      GiveCore(made());
+      return true;
+    }
+    if (const auto *change = std::get_if<app::ChangeAreaTextOut>(&message)) {
+      const auto made = [change] {
+        app::ChangeAreaText made;
+        made.window = change->window;
+        made.node = change->node;
+        made.serial = change->serial;
+        made.after = change->after;
+        made.start = change->start;
+        made.end = change->end;
+        made.text = change->text;
+        made.text_memfd.bytes = change->text_memfd.bytes;
+        made.caret = change->caret;
+        made.anchor = change->anchor;
+        return made;
+      };
+      FollowArea(made(), made().text_memfd.bytes);
+      GiveCore(made());
       return true;
     }
     auto taken = ToWorker(message);
@@ -409,6 +429,29 @@ class Loopback final : public detail::Platform,
       rejected_.push_back(done.error());
     }
     return true;
+  }
+
+  // A text area's set or change goes to the mirror with the text the worker's
+  // fake output maps for a memfd of `bytes`.
+  template <typename Message>
+  void FollowArea(Message message, std::uint64_t bytes) {
+    app::Memfd memfd;
+    memfd.bytes = bytes;
+    auto mapped = stage_->Output().MapAreaText(std::move(memfd));
+    Expect(mapped.has_value());
+    if (mapped) {
+      Expect(mirror_.Apply(app::FromApp(std::move(message)), {}, *mapped)
+                 .has_value());
+    }
+  }
+
+  // A message the core takes, its refusal kept.
+  template <typename Message>
+  void GiveCore(Message message) {
+    const auto done = stage_->Core().OnApp(std::move(message));
+    if (!done) {
+      rejected_.push_back(done.error());
+    }
   }
 
   // A surface as the worker takes it: the memory is not sent, only its size.
@@ -459,6 +502,8 @@ class Loopback final : public detail::Platform,
   void Follow(const app::FromApp &message) {
     if (std::holds_alternative<app::Commit>(message)) {
       (void)mirror_.Commit();
+    } else if (std::holds_alternative<app::SetCaret>(message)) {
+      // The mirror only lays out: where the caret is draws nothing there.
     } else if (!std::holds_alternative<app::Hello>(message) &&
                !std::holds_alternative<app::Join>(message) &&
                !std::holds_alternative<app::Pong>(message) &&

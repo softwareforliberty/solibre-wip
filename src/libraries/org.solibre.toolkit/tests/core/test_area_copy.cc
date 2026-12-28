@@ -316,7 +316,7 @@ void TestAnAnsweredSetPutsTheCaretAtItsEndAndStartsAnotherEpoch() {
   Expect(copy.Set("newer", memory).has_value() && copy.TakeToSend());
   Expect(copy.Answered(std::nullopt));
   Expect(copy.Epoch() != before);
-  Expect(copy.Caret() == 5 && copy.Anchor() == 5);
+  Expect(copy.Caret() == 0 && copy.Anchor() == 0);
 }
 
 void TestARefusedSetLeavesTheTextAndFreesTheOutstandingSet() {

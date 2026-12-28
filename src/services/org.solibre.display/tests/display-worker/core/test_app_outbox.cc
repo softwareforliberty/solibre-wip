@@ -412,9 +412,9 @@ void TestTheNewestAnswerOfAnAreaIsKeptInPlaceAndIsABarrier() {
   full.outbox.Send(app::AreaRefused{1, 5, app::AreaRefusal::kStale});
   full.outbox.Send(app::AreaSet{1, 6});
   full.GiveRoomAndWrite();
-  Expect(full.output.Log() ==
-         (Log{Edited(1, 0, 0, "a"), Edited(2, 1, 1, "b"),
-              "app area-refused 1 5 stale", "app area-set 1 6"}));
+  Expect(full.output.Log() == (Log{Edited(1, 0, 0, "a"), Edited(2, 1, 1, "b"),
+                                   "app area-refused 1 5 stale serial 0",
+                                   "app area-set 1 6 serial 0"}));
 }
 
 void TestNothingGoesAheadOfAKeptAreaEdit() {
