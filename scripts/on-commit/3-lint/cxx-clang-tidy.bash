@@ -61,11 +61,6 @@ cxx_lint_prepare() {
   read -ra flags <<<"${flags_line}"
   lint_plan "${plan}" "${sources[@]}" || return 1
   rm -f -- "${plan}"
-  # The key of each source's inputs stands for what it reads outside the
-  # checkout by the versions of the packages that install the system headers
-  # and the toolchain (W50), so an apt pin bump elsewhere keeps every clean
-  # result.
-  TIDY_IMAGE_ID="$(dev_obj sh -c "${TIDY_PACKAGES}")" || return 1
 }
 
 # The second part of cxx_lint_files: lints the groups cxx_lint_prepare
@@ -349,19 +344,87 @@ readonly CXX_LINT_INPUTS=(
 )
 
 # Builds what the lint's flags name and prints them: sets flags_line, the
-# flags every C++ file takes, and writes the plan of each kind's flags
-# (_print-lint-flags) to the file given.
+# flags every C++ file takes, and TIDY_IMAGE_ID, and writes the plan of each
+# kind's flags (_print-lint-flags) to the file given. They are kept in the
+# build tree under lint_flags_key, and taken from there while it holds: four
+# makes, each reading the whole Makefile, took a median 8 s of every write's
+# lint, 23 s at p90 (2026-12-28), for flags that change only with the build.
+# The key of each source's inputs stands for what it reads outside the
+# checkout by the versions of the packages that install the system headers
+# and the toolchain, TIDY_IMAGE_ID (W50), so an apt pin bump elsewhere keeps
+# every clean result.
 # Arguments:
 #   The plan's file.
 # Globals:
-#   flags_line (set; cxx_lint_files' local)
+#   flags_line (set; cxx_lint_files' local), TIDY_IMAGE_ID (set),
+#   LINT_FLAGS_CACHE
 lint_flags() {
-  dev_obj make -s _libcxx-native _headers _protogen >/dev/null || return 1
-  flags_line="$(dev_obj make -s _print-cxx-flags)" || return 1
+  local key status
+  key="$(lint_flags_key)" || key=none
+  lint_flags_cached "${key}" "$1" && return 0
   # The native FreeType, HarfBuzz, libunibreak and SheenBidi, whose headers
-  # some kinds name, are built first.
-  dev_obj make -s _harfbuzz-native _unicode-native >/dev/null || return 1
-  dev_obj make -s _print-lint-flags >"$1"
+  # some kinds name, are built before the plan is printed.
+  # shellcheck disable=SC2016 # The step's shell expands these.
+  dev_obj sh -c 'set -e
+    folder="$1"
+    mkdir -p -- "${folder}"
+    rm -f -- "${folder}/key"
+    make -s _libcxx-native _headers _protogen >/dev/null
+    make -s _print-cxx-flags >"${folder}/flags"
+    make -s _harfbuzz-native _unicode-native >/dev/null
+    make -s _print-lint-flags >"${folder}/plan"
+    sh -c "$3" >"${folder}/packages"
+    [ "$2" = none ] || printf "%s\n" "$2" >"${folder}/key"' \
+    sh "${LINT_FLAGS_CACHE}" "${key}" "${TIDY_PACKAGES}" || return 1
+  lint_flags_cached "${key}" "$1"
+  status=$?
+  ((status == 0)) || echo 'the lint flags just made could not be read' >&2
+  return "${status}"
+}
+
+# Where lint_flags keeps what it made, in the build tree its makes build in,
+# so a build tree emptied takes it away with what they built.
+readonly LINT_FLAGS_CACHE='build/obj/lint-flags'
+
+# Prints the key of what lint_flags makes: the instance's image, and every
+# file the checkout's build may read but the C++ sources' and headers'
+# contents (the Makefile, the build's configs, the KDL files the headers are
+# generated from, the vendor folders' files), each by its time and size; and
+# the C++ files' names, which say what each kind builds. A file changed in
+# place in the same second, to the same size, is missed: the makes run again
+# whenever any of these changes otherwise. Run in the checkout's root.
+lint_flags_key() {
+  {
+    instance::image_id || return
+    git ls-files -co --exclude-standard -z -- ':!:*.cc' ':!:*.h' ':!:*.md' \
+      | perl -0 -ne 'chomp; my @s = stat($_); print "$s[9] $s[7] $_\n"' \
+      || return
+    git ls-files -co --exclude-standard -- '*.cc' '*.h' || return
+  } | shasum -a 256 | cut -d ' ' -f 1
+}
+
+# Sets flags_line and TIDY_IMAGE_ID, and writes the plan to the file given,
+# from what lint_flags kept under the key given; fails when it kept none.
+# Arguments:
+#   The key, and the plan's file.
+lint_flags_cached() {
+  local answer packages
+  [[ "$1" != none ]] || return 1
+  # shellcheck disable=SC2016 # The step's shell expands these.
+  {
+    IFS= read -r answer && [[ "${answer}" == kept ]] || return 1
+    IFS= read -r flags_line && IFS= read -r packages || return 1
+    cat >"$2" || return 1
+  } < <(dev_obj sh -c 'folder="$1"
+    if [ "$(cat -- "${folder}/key" 2>/dev/null)" != "$2" ]; then
+      echo none
+      exit 0
+    fi
+    echo kept
+    cat -- "${folder}/flags" "${folder}/packages" "${folder}/plan"' \
+    sh "${LINT_FLAGS_CACHE}" "$1")
+  [[ -n "${flags_line}" && -n "${packages}" ]] || return 1
+  TIDY_IMAGE_ID="${packages}"
 }
 
 # Runs a command holding LINT_FLAGS_LOCK, a folder made as a lock: the write
