@@ -19,11 +19,14 @@
 # builds the API pages only when a public header or a Doxyfile changed, in a
 # second or so; it refused three of one vibe's commits in a day (W103).
 # `opengrep` scans the change's files in 1 to 3 s; it refused a commit that
-# --only quick had passed (W107).
+# --only quick had passed (W107). The static analyses take 2 to 19 s with
+# cppcheck's build folder; cppcheck's unusedFunction alone refused three of
+# one vibe's commits in a day, each after minutes of C++ lint (2026-12-27).
 readonly QUICK_CHECKS=('breaches apply' 'duplication' 'c complexity'
   'python complexity' 'c format' 'c++ format' 'shell format' 'python format'
   'toml format' 'dockerfile format' 'make lint' 'yaml lint' 'toml lint'
-  'step imports' 'sandbox imports' 'api docs' 'opengrep')
+  'step imports' 'sandbox imports' 'api docs' 'opengrep'
+  'c static analysis' 'c++ static analysis')
 
 # Sets the run's mode and the check named from the arguments, or prints the
 # usage and fails with status 2. The forms are none, --all, --static,

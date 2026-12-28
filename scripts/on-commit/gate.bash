@@ -995,25 +995,56 @@ run_fast_checks() {
 #
 # In a run of every check (--all), the audit's or check-all's, each gives
 # waiting commit gates a turn first (gate_turn, heavy-turns R6).
+#
+# The checks of seconds come first, so a finding of theirs refuses the commit
+# before C++ lint and the builds start: cppcheck once failed 1,155 s into a
+# run, after 11 s of its own work (2026-12-27). The fuzz builds then build
+# beside C++ lint, which a commit's run runs in the background.
 run_slow_checks() {
-  gate_turn
+  next_slow_check || return 0
   check_c_compile "${c_files[@]}"
-  gate_turn
+  next_slow_check || return 0
   check_c_static_analysis "${c_files[@]}"
-  gate_turn
-  check_cxx_lint "${cxx_host_files[@]}"
-  gate_turn
+  next_slow_check || return 0
   check_cxx_static_analysis "${cxx_host_files[@]}"
-  gate_turn
-  check_python_types "${py_files[@]}"
-  gate_turn
+  next_slow_check || return 0
   check_config_compile_fail
-  gate_turn
-  check_fuzz_programs
-  gate_turn
+  next_slow_check || return 0
   check_test_data_reads
-  gate_turn
+  next_slow_check || return 0
+  check_python_types "${py_files[@]}"
+  next_slow_check || return 0
+  check_cxx_lint "${cxx_host_files[@]}"
+  next_slow_check || return 0
+  check_fuzz_programs
+  next_slow_check || return 0
   check_unit_tests
+}
+
+# Gives waiting gates a turn (gate_turn), then fails, saying so once, when a
+# commit's run has a check that failed already, in the foreground or in the
+# background: the commit is refused, and the checks not yet started would
+# only cost their time, the tests' minutes most of all. Checks already
+# started finish, so what they built warms the next run. A run of every check
+# reports every finding, and --only runs what it names.
+# Globals:
+#   GATE_MODE, ONLY_CHECK, BACKGROUND_DIR, failed, STOPPED_EARLY (set)
+next_slow_check() {
+  gate_turn
+  [[ "${GATE_MODE}" == commit && -z "${ONLY_CHECK}" ]] || return 0
+  [[ -n "${STOPPED_EARLY}" ]] && return 1
+  local refused=(${failed[@]+"${failed[@]}"}) file name
+  for file in "${BACKGROUND_DIR}"/background.*.failed; do
+    [[ -e "${file}" ]] || continue
+    name="${file%.failed}"
+    refused+=("${background_names[${name##*.}]}")
+  done
+  ((${#refused[@]} > 0)) || return 0
+  STOPPED_EARLY=1
+  printf '%s\n' "Started no more checks: ${refused[*]} failed, so the" \
+    'commit is refused. Fix them, run scripts/on-commit/gate.bash' \
+    '--only quick, and commit again.'
+  return 1
 }
 
 # Succeeds, saying so, when a fast check failed in a run of every check: the
@@ -1064,7 +1095,11 @@ main() {
   else
     run_slow_checks
     finish_background
-    gate_view_holds
+    if [[ -n "${STOPPED_EARLY}" ]]; then
+      keep_stopped_gate_view
+    else
+      gate_view_holds
+    fi
   fi
   only_check_ran || script_fail "--only ran ${ONLY_CHECK}, which failed" "$?"
   step::print_slowest

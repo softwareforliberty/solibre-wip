@@ -399,6 +399,36 @@ keep_last_gate_view() {
   return 0
 }
 
+# Keeps the view after a gate copy's run that stopped before its tests step
+# because a slow check failed (next_slow_check). Its test objects are the
+# last run's, built from the content in the record before; what this run's
+# earlier steps built, from the files that changed since. So the record kept
+# holds the content before for each file that did not change, and for each
+# that did, a hash no content has: the next copy gives such a file a new time,
+# and make builds again whatever reads it, from either run (W98).
+# Globals:
+#   VIBES_GATE_CHECKOUT, VIBES_RULES_BITE (optional), ONLY_CHECK,
+#   INSTANCE_KEEP_VIEW (optional)
+keep_stopped_gate_view() {
+  local checkout="${VIBES_GATE_CHECKOUT:-}" hash path
+  [[ -n "${checkout}" && -z "${ONLY_CHECK}" && -z "${VIBES_RULES_BITE:-}" &&
+    -n "${INSTANCE_KEEP_VIEW:-}" ]] || return 0
+  local record="${checkout}/build/gate-copy-sources"
+  [[ -f "${record}.before" && -f "${record}" ]] || return 0
+  local -A before=()
+  while IFS=' ' read -r -d '' hash path; do
+    before[${path}]="${hash}"
+  done <"${record}.before"
+  while IFS=' ' read -r -d '' hash path; do
+    [[ "${before[${path}]:-}" == "${hash}" ]] || hash=changed
+    printf '%s %s\0' "${hash}" "${path}"
+  done <"${record}" >"${record}.kept" \
+    && mv -- "${record}.kept" "${record}" \
+    && : >"${checkout}/build/gate-copy-view" \
+    || echo 'could not keep the gate copy'"'"'s view' >&2
+  return 0
+}
+
 # Gives each file named the access and change times of the file of the same
 # path in a folder, as touch -r does, but in one process: one touch a file
 # cost seconds over every tracked file. Arguments: the folder, then the paths.
