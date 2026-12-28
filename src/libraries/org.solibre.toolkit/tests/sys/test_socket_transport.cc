@@ -128,7 +128,7 @@ void TestAnAreaTextCarriesItsSealedMemoryByDescriptor() {
   app::SetAreaTextOut set;
   set.window = 1;
   set.node = 2;
-  set.seen = 5;
+  set.serial = 5;
   set.text = {-1, 64};
 
   Expect(transport.Send(Message{set}, &memory));
@@ -140,7 +140,7 @@ void TestAnAreaTextCarriesItsSealedMemoryByDescriptor() {
   const auto *got =
       message ? std::get_if<app::SetAreaText>(&*message) : nullptr;
   Expect(got != nullptr);
-  Expect(got != nullptr && got->seen == 5 && got->text.bytes == 64);
+  Expect(got != nullptr && got->serial == 5 && got->text.bytes == 64);
   Expect(got != nullptr && got->text.fd.Valid());
 }
 

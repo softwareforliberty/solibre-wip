@@ -8,7 +8,6 @@
 // jscpd:ignore-start (each test names the symbols it uses)
 #include <algorithm>
 #include <cstdint>
-#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -233,20 +232,6 @@ void TestTheStatusBarShowsTheAddressBelowTheGrid() {
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner)
 
-// Covers: toolkit-parts R54 (R51): the formula bar and the edit field are
-// kept out of the window's undo stack, which Spreadsheet's own steps fill.
-void TestTheFormulaBarAndTheEditFieldStayOutOfTheUndoStack() {
-  SheetRig rig;
-
-  rig.GoCleanly();
-
-  const auto fields = NodesOf(rig, app::NodeKind::kField, kWindow);
-  Expect(fields.size() == 2);
-  for (const std::uint32_t node : fields) {
-    Expect(FieldJoinsUndo(rig, node) == std::optional<bool>(false));
-  }
-}
-
 int main() {
   TestTheWindowIsAsTheSpecSays();
   TestTheAddressFollowsTheSelection();
@@ -256,6 +241,5 @@ int main() {
   TestTheFormulaBarsTextFollowsIntoTheEditField();
   TestEscapeEndsAnEditWithNoChange();
   TestTheAddressBoxAndTheFormulaBarAreAToolbar();
-  TestTheFormulaBarAndTheEditFieldStayOutOfTheUndoStack();
   return check_status();
 }

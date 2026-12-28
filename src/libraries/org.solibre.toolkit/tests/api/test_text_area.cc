@@ -7,10 +7,8 @@
 #include "solibre/toolkit/text_area.h"
 
 #include <cstddef>
-#include <cstdint>
 #include <string>
 #include <string_view>
-#include <utility>
 #include <vector>
 
 #include "../../../../../tests/support/check.h"
@@ -111,7 +109,7 @@ void TestSetTextSendsOneSetWithTheSerialZeroAndSealedMemory() {
 
   const auto sent = SentOf<app::SetAreaTextOut>(harness.Platform());
   Expect(sent.size() == 1);
-  Expect(sent.at(0).seen == 0 && sent.at(0).text.bytes == 7);
+  Expect(sent.at(0).text.bytes == 7);
   Expect(harness.Platform().text.sealed.size() == 1);
   Expect(harness.Platform().text.sealed.at(0) == "one\ntwo");
   Expect(harness.Platform().SentWithPixels() == 1);
@@ -198,46 +196,8 @@ void TestASetWaitsWhileAnEarlierOneIsNotAnswered() {
   Expect(SentOf<app::SetAreaTextOut>(harness.Platform()).size() == 1);
 }
 
-// An `area-edited` for the first node of the window, of the text area.
-app::AreaEdited Edited(std::uint32_t serial, std::uint64_t start,
-                       std::uint64_t end, std::string text) {
-  app::AreaEdited edited;
-  edited.window = 1;
-  edited.node = 1;
-  edited.serial = serial;
-  edited.start = start;
-  edited.end = end;
-  edited.text = std::move(text);
-  return edited;
-}
-
 std::string Joined(const AreaText &text) {
   return text.Copy(0, text.Size()).value();
-}
-
-void TestEachAreaEditFollowsTheCopyAndCallsOnEditedOnce() {
-  Harness harness;
-  auto &area = ContentOf<TextArea>(harness, harness.App());
-  struct Heard {
-    std::size_t start;
-    std::size_t end;
-    std::string inserted;
-    std::string text_then;
-  };
-  std::vector<Heard> heard;
-  area.OnEdited([&](std::size_t start, std::size_t end, const AreaText &text) {
-    heard.push_back({start, end, Joined(text), Joined(area.Text())});
-  });
-
-  Expect(harness.Run({Messages(Edited(1, 0, 0, "hello")),
-                      Messages(Edited(2, 1, 3, "ipp"))}) == 1);
-
-  Expect(heard.size() == 2);
-  Expect(heard.at(0).start == 0 && heard.at(0).end == 0);
-  Expect(heard.at(0).inserted == "hello" && heard.at(0).text_then == "hello");
-  Expect(heard.at(1).start == 1 && heard.at(1).end == 3);
-  Expect(heard.at(1).inserted == "ipp" && heard.at(1).text_then == "hipplo");
-  Expect(Joined(area.Text()) == "hipplo");
 }
 
 void TestAnAreaSetMakesTheSetTextTheTextWithNoEditHandlerCalled() {
@@ -278,30 +238,25 @@ void TestARefusedSetCallsOnRefusedAndKeepsTheText() {
   area.OnHeld([&held] { ++held; });
   Expect(area.SetText("never held").has_value());
 
-  Expect(harness.Run({Messages(Edited(1, 0, 0, "mine")),
-                      Messages(app::AreaRefused{
-                          1, 1, app::AreaRefusal::kStale})}) == 1);
+  Expect(harness.Run({Messages(
+             app::AreaRefused{1, 1, app::AreaRefusal::kStale})}) == 1);
 
   Expect(refused.size() == 1 && refused.at(0) == AreaRefusal::kStale);
-  Expect(Joined(area.Text()) == "mine");
+  Expect(Joined(area.Text()).empty());
   Expect(held == 0);
 }
 
 // Covers: file-tracking R33
-void TestOnHeldComesAfterTheSetAndBeforeALaterTypedEdit() {
+void TestOnHeldComesAfterTheSetWithTheSetTextHeld() {
   Harness harness;
   auto &area = ContentOf<TextArea>(harness, harness.App());
   std::vector<std::string> heard;
   area.OnHeld([&] { heard.push_back("held " + Joined(area.Text())); });
-  area.OnEdited([&](std::size_t, std::size_t, const AreaText &text) {
-    heard.push_back("edited " + Joined(text));
-  });
   Expect(area.SetText("reloaded").has_value());
 
-  Expect(harness.Run({Messages(app::AreaSet{1, 1}),
-                      Messages(Edited(1, 8, 8, "!"))}) == 1);
+  Expect(harness.Run({Messages(app::AreaSet{1, 1})}) == 1);
 
-  Expect(heard == (std::vector<std::string>{"held reloaded", "edited !"}));
+  Expect(heard == (std::vector<std::string>{"held reloaded"}));
 }
 
 // Covers: file-tracking R33
@@ -345,82 +300,38 @@ void TestAMemoryRefusalIsNoMemory() {
   Expect(refused.size() == 1 && refused.at(0) == AreaRefusal::kNoMemory);
 }
 
-void TestTheWaitingSetIsSentWithTheSerialOfTheLastEdit() {
-  Harness harness;
-  auto &area = ContentOf<TextArea>(harness, harness.App());
-  SetFirstAndPostSecond(harness, area);
-
-  Expect(harness.Run({Messages(Edited(7, 0, 0, "typed")),
-                      Messages(app::AreaSet{1, 1})}) == 1);
-
-  const auto sent = SentOf<app::SetAreaTextOut>(harness.Platform());
-  Expect(sent.size() == 2);
-  Expect(sent.at(0).seen == 0 && sent.at(0).text.bytes == 5);
-  Expect(sent.at(1).seen == 7 && sent.at(1).text.bytes == 6);
-}
-
-void TestAnEditInsertedFromAMemfdIsReadWithoutCopying() {
-  Harness harness;
-  auto &area = ContentOf<TextArea>(harness, harness.App());
-  std::string heard;
-  area.OnEdited([&heard](std::size_t, std::size_t, const AreaText &text) {
-    heard = Joined(text);
-  });
-  app::AreaEdited edited = Edited(1, 0, 0, "");
-  edited.text_memfd = harness.Platform().text.Provide("a long insertion");
-
-  Expect(harness.Run({Messages(std::move(edited))}) == 1);
-
-  Expect(heard == "a long insertion");
-  Expect(Joined(area.Text()) == "a long insertion");
-}
-
-void TestAnEditTheToolkitCannotHoldEndsRunWithOutOfMemory() {
-  Harness harness;
-  (void)ContentOf<TextArea>(harness, harness.App());
-  app::AreaEdited edited = Edited(1, 0, 0, "");
-  edited.text_memfd = harness.Platform().text.Provide("lost");
-  harness.Platform().text.fail_map = true;
-
-  Expect(harness.Run({Messages(std::move(edited))}) == 1);
-
-  Expect(harness.App().LastFailure() == "out of memory");
-}
-
 // The worker's hello and session that start a new session.
 app::Session NewSession() { return app::Session{1}; }
 
-void TestANewSessionSendsAnEditedAreasCopyAgainAtSerialZero() {
+// jscpd:ignore-start (each case sets a text, has it answered and starts a
+// session)
+void TestANewSessionSendsTheAnsweredCopyAgainAtSerialZero() {
   Harness harness;
   auto &area = ContentOf<TextArea>(harness, harness.App());
+  Expect(area.SetText("hello").has_value());
 
-  Expect(harness.Run({Messages(Edited(3, 0, 0, "hello")),
+  Expect(harness.Run({Messages(app::AreaSet{1, 1}),
                       Messages(app::Hello{app::kMinVersion, app::kMaxVersion},
                                NewSession())}) == 1);
 
   const auto sent = SentOf<app::SetAreaTextOut>(harness.Platform());
-  Expect(sent.size() == 1);
-  Expect(sent.at(0).seen == 0 && sent.at(0).text.bytes == 5);
+  Expect(sent.size() == 2);
+  Expect(sent.at(1).text.bytes == 5 && sent.at(1).serial == 0);
   Expect(harness.Platform().text.sealed.back() == "hello");
   Expect(Joined(area.Text()) == "hello");
 }
 
-void TestTheReplayedTextIsAnsweredAndEditsGoOnFromSerialOne() {
+void TestTheReplayedTextIsAnswered() {
   Harness harness;
   auto &area = ContentOf<TextArea>(harness, harness.App());
-  std::vector<std::string> inserted;
-  area.OnEdited([&inserted](std::size_t, std::size_t, const AreaText &text) {
-    inserted.push_back(Joined(text));
-  });
+  Expect(area.SetText("hello").has_value());
 
-  Expect(harness.Run({Messages(Edited(3, 0, 0, "hello")),
+  Expect(harness.Run({Messages(app::AreaSet{1, 1}),
                       Messages(app::Hello{app::kMinVersion, app::kMaxVersion},
                                NewSession()),
-                      Messages(app::AreaSet{1, 1}),
-                      Messages(Edited(1, 5, 5, "!"))}) == 1);
+                      Messages(app::AreaSet{1, 1})}) == 1);
 
-  Expect(Joined(area.Text()) == "hello!");
-  Expect(inserted.size() == 2 && inserted.at(1) == "!");
+  Expect(Joined(area.Text()) == "hello");
 }
 
 void TestASetNotAnsweredBeforeANewSessionIsSentAgain() {
@@ -433,15 +344,17 @@ void TestASetNotAnsweredBeforeANewSessionIsSentAgain() {
 
   const auto sent = SentOf<app::SetAreaTextOut>(harness.Platform());
   Expect(sent.size() == 2);
-  Expect(sent.at(1).seen == 0 && sent.at(1).text.bytes == 12);
+  Expect(sent.at(1).text.bytes == 12);
 }
+// jscpd:ignore-end
 
 void TestACopyThatCannotBeSealedAgainEndsRunWithOutOfMemory() {
   Harness harness;
-  (void)ContentOf<TextArea>(harness, harness.App());
+  auto &area = ContentOf<TextArea>(harness, harness.App());
+  Expect(area.SetText("lost").has_value());
   harness.Platform().text.fail_seal = true;
 
-  Expect(harness.Run({Messages(Edited(1, 0, 0, "lost")),
+  Expect(harness.Run({Messages(app::AreaSet{1, 1}),
                       Messages(app::Hello{app::kMinVersion, app::kMaxVersion},
                                NewSession())}) == 1);
 
@@ -463,19 +376,15 @@ int main() {
   TestSetTextBeforeTheApplicationIsConnectedIsNotConnected();
   TestOnlyTheNewestSetOfATurnIsSent();
   TestASetWaitsWhileAnEarlierOneIsNotAnswered();
-  TestEachAreaEditFollowsTheCopyAndCallsOnEditedOnce();
   TestAnAreaSetMakesTheSetTextTheTextWithNoEditHandlerCalled();
   TestATextTheWorkerTookHasTheCaretAtItsStartWithTheTextsLines();
-  TestOnHeldComesAfterTheSetAndBeforeALaterTypedEdit();
+  TestOnHeldComesAfterTheSetWithTheSetTextHeld();
   TestOnHeldWaitsForTheNewestSetWhenOneWaitsBehindTheAnswered();
   TestOnRefusedWaitsForTheNewestSetWhenOneWaitsBehindTheRefused();
   TestARefusedSetCallsOnRefusedAndKeepsTheText();
   TestAMemoryRefusalIsNoMemory();
-  TestTheWaitingSetIsSentWithTheSerialOfTheLastEdit();
-  TestAnEditInsertedFromAMemfdIsReadWithoutCopying();
-  TestAnEditTheToolkitCannotHoldEndsRunWithOutOfMemory();
-  TestANewSessionSendsAnEditedAreasCopyAgainAtSerialZero();
-  TestTheReplayedTextIsAnsweredAndEditsGoOnFromSerialOne();
+  TestANewSessionSendsTheAnsweredCopyAgainAtSerialZero();
+  TestTheReplayedTextIsAnswered();
   TestASetNotAnsweredBeforeANewSessionIsSentAgain();
   TestACopyThatCannotBeSealedAgainEndsRunWithOutOfMemory();
   return check_status();

@@ -144,9 +144,6 @@ void WindowScene::Apply(const Effects &effects, std::int64_t now) {
   for (const protocol::app::Region &region : effects.events) {
     events_.push_back(region);
   }
-  for (const protocol::app::Submitted &submitted : effects.submitted) {
-    submitted_.push_back(submitted);
-  }
   flips_.insert(flips_.end(), effects.flips.begin(), effects.flips.end());
   dividers_.insert(dividers_.end(), effects.dividers.begin(),
                    effects.dividers.end());
@@ -632,10 +629,6 @@ std::vector<NodeId> WindowScene::TakeFlips() {
 
 std::vector<DividerMove> WindowScene::TakeDividers() {
   return std::exchange(dividers_, {});
-}
-
-std::vector<protocol::app::Submitted> WindowScene::TakeSubmitted() {
-  return std::exchange(submitted_, {});
 }
 
 std::vector<protocol::app::Region> WindowScene::TakeEvents() {

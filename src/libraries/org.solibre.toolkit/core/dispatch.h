@@ -11,7 +11,6 @@
 
 #include "active_stack.h"
 #include "node_state.h"
-#include "ports.h"
 #include "protocol/app.h"
 #include "text_events.h"
 #include "window_model.h"
@@ -24,21 +23,15 @@ using WindowMap = std::map<std::uint32_t, WindowModel *>;
 class Dispatch {
  public:
   /// A dispatch over `windows` that puts into `closing` each window whose
-  /// close the app allows, maps the memory of text areas' edits through
-  /// `memory`, and tells the undo stacks of `stacks` what the worker says of
-  /// their fields. All four outlive it.
+  /// close the app allows, and ends the typing runs of the undo stacks of
+  /// `stacks` as the messages say. All three outlive it.
   Dispatch(const WindowMap &windows, std::set<std::uint32_t> &closing,
-           TextMemory &memory, ActiveStack &stacks)
-      : windows_(&windows),
-        closing_(&closing),
-        memory_(&memory),
-        stacks_(&stacks) {}
+           ActiveStack &stacks)
+      : windows_(&windows), closing_(&closing), stacks_(&stacks) {}
 
   /// Gives `message` to the events it names; a message that names nothing the
-  /// toolkit holds, or that is not one of these, changes nothing. False when
-  /// the toolkit could not hold a text area's edit, which it left out of its
-  /// copy.
-  bool Handle(const display::protocol::app::FromWorker &message);
+  /// toolkit holds, or that is not one of these, changes nothing.
+  void Handle(const display::protocol::app::FromWorker &message);
 
   /// From now on the keys, presses, focus and shown sizes of fields and
   /// areas go to `text`, which outlives this, the answers to an area's text
@@ -65,8 +58,6 @@ class Dispatch {
                                     std::uint32_t node) const;
 
   void On(const display::protocol::app::Region &region);
-  void On(const display::protocol::app::Edited &edited);
-  void On(const display::protocol::app::Submitted &submitted);
   void On(const display::protocol::app::RowsWanted &wanted);
   void On(const display::protocol::app::Resized &resized);
   void On(const display::protocol::app::Close &close);
@@ -78,13 +69,11 @@ class Dispatch {
   void On(const display::protocol::app::FieldFocus &focus);
   void On(const display::protocol::app::Key &key);
   void On(const display::protocol::app::Focus &focus);
-  void On(const display::protocol::app::AreaEdited &edited);
   void On(const display::protocol::app::AreaSet &set);
   void On(const display::protocol::app::AreaRefused &refused);
   void On(const display::protocol::app::GridPointer &pointer);
   void On(const display::protocol::app::CellsSet &set);
   void On(const display::protocol::app::CellsRefused &refused);
-  void On(const display::protocol::app::TextStep &step);
   void On(const display::protocol::app::TextPointer &pointer);
   void On(const display::protocol::app::TextFocus &focus);
   void On(const display::protocol::app::TextViewport &viewport);
@@ -93,7 +82,6 @@ class Dispatch {
 
   const WindowMap *windows_;
   std::set<std::uint32_t> *closing_;
-  TextMemory *memory_;
   ActiveStack *stacks_;
   TextEvents *text_ = nullptr;
   // The keys a field or area took and has not seen released: their repeats
@@ -101,9 +89,6 @@ class Dispatch {
   std::set<std::uint32_t> taken_;
   // The same for the keys a grid's input took.
   std::set<std::uint32_t> grid_taken_;
-  // Whether the message just handled was held: false for an edit that could
-  // not be.
-  bool held_ = true;
 };
 
 }  // namespace solibre::toolkit::detail

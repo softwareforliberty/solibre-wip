@@ -3,7 +3,7 @@
 // toolkit-parts R32, R52
 //
 // What the worker sends its app when the app's connection is full: the
-// newest `edited` of each field, `rows-wanted` of each list and `resized` of
+// newest `flipped` of each switch, `rows-wanted` of each list and `resized` of
 // each window are kept, and one due `ping`, which goes first; every other
 // message is dropped, and nothing is sent out of order.
 #include "core/app_outbox.h"
@@ -49,20 +49,20 @@ void TestMessagesTheConnectionTakesGoAtOnceInOrder() {
   FakeWorkerOutput output;
   AppOutbox outbox(output);
   outbox.Send(app::Region{1, 4, app::RegionKind::kPressed, 0});
-  outbox.Send(app::Edited{1, 5, 2, "ab"});
+  outbox.Send(app::Flipped{1, 5, 2, true});
   outbox.Send(app::Resized{1, 300, 200});
 
   Expect(output.Log() ==
-         (Log{"app region 4 pressed", "app edited 1 5 serial 2 ab",
+         (Log{"app region 4 pressed", "app flipped 1 5 serial 2 on",
               "app resized 1 300x200"}));
   Expect(!outbox.WantsWritable());
 }
 
 void TestAFullConnectionKeepsTheNewestOfEachFieldListAndWindow() {
   FullConnection full;
-  full.outbox.Send(app::Edited{1, 5, 1, "a"});
-  full.outbox.Send(app::Edited{1, 6, 1, "x"});
-  full.outbox.Send(app::Edited{1, 5, 2, "ab"});
+  full.outbox.Send(app::Flipped{1, 5, 1, false});
+  full.outbox.Send(app::Flipped{1, 6, 1, false});
+  full.outbox.Send(app::Flipped{1, 5, 2, true});
   full.outbox.Send(app::RowsWanted{1, 7, 0, 9});
   full.outbox.Send(app::RowsWanted{1, 7, 10, 19});
   full.outbox.Send(app::Resized{1, 300, 200});
@@ -73,7 +73,7 @@ void TestAFullConnectionKeepsTheNewestOfEachFieldListAndWindow() {
   full.GiveRoomAndWrite();
 
   Expect(full.output.Log() ==
-         (Log{"app edited 1 6 serial 1 x", "app edited 1 5 serial 2 ab",
+         (Log{"app flipped 1 6 serial 1 off", "app flipped 1 5 serial 2 on",
               "app rows-wanted 1 7 10-19", "app resized 2 100x100",
               "app resized 1 320x240"}));
   Expect(!full.outbox.WantsWritable());
@@ -85,7 +85,6 @@ void TestAFullConnectionDropsEveryOtherMessage() {
   full.outbox.Send(app::Key{1, 65, "a", true});
   full.outbox.Send(app::Focus{1, true});
   full.outbox.Send(app::Close{1});
-  full.outbox.Send(app::Submitted{1, 5});
 
   Expect(!full.outbox.WantsWritable());
   full.GiveRoomAndWrite();
@@ -94,32 +93,32 @@ void TestAFullConnectionDropsEveryOtherMessage() {
 
 void TestAMessageNeverGoesAheadOfOneKept() {
   FullConnection full;
-  full.outbox.Send(app::Edited{1, 5, 1, "a"});
+  full.outbox.Send(app::Flipped{1, 5, 1, true});
   // The connection drains, but the kept message goes first.
   full.output.SetAppRoom(-1);
   full.outbox.Send(app::Region{1, 4, app::RegionKind::kClicked, 1});
-  full.outbox.Send(app::Edited{1, 6, 1, "b"});
+  full.outbox.Send(app::Flipped{1, 6, 1, false});
   Expect(full.output.Log().empty());
 
   Expect(!full.outbox.OnWritable().has_value());
   Expect(full.output.Log() ==
-         (Log{"app edited 1 5 serial 1 a", "app edited 1 6 serial 1 b"}));
+         (Log{"app flipped 1 5 serial 1 on", "app flipped 1 6 serial 1 off"}));
 }
 
 void TestAConnectionThatTakesSomeKeepsTheRest() {
   FullConnection full;
-  full.outbox.Send(app::Edited{1, 5, 1, "a"});
-  full.outbox.Send(app::Edited{1, 6, 1, "b"});
-  full.outbox.Send(app::Edited{1, 7, 1, "c"});
+  full.outbox.Send(app::Flipped{1, 5, 1, true});
+  full.outbox.Send(app::Flipped{1, 6, 1, false});
+  full.outbox.Send(app::Flipped{1, 7, 1, true});
 
   full.output.SetAppRoom(2);
   Expect(!full.outbox.OnWritable().has_value());
   Expect(full.output.Log() ==
-         (Log{"app edited 1 5 serial 1 a", "app edited 1 6 serial 1 b"}));
+         (Log{"app flipped 1 5 serial 1 on", "app flipped 1 6 serial 1 off"}));
   Expect(full.outbox.WantsWritable());
 
   full.GiveRoomAndWrite();
-  Expect(full.output.Log().back() == "app edited 1 7 serial 1 c");
+  Expect(full.output.Log().back() == "app flipped 1 7 serial 1 on");
   Expect(!full.outbox.WantsWritable());
 }
 
@@ -135,13 +134,14 @@ void TestAPingTheConnectionTakesIsReportedAtOnce() {
 
 void TestAPingTheConnectionCannotTakeIsKeptAndSentFirst() {
   FullConnection full;
-  full.outbox.Send(app::Edited{1, 5, 1, "a"});
+  full.outbox.Send(app::Flipped{1, 5, 1, true});
   Expect(!full.outbox.SendPing(4).has_value());
   Expect(full.outbox.WantsWritable());
 
   full.output.SetAppRoom(-1);
   Expect(full.outbox.OnWritable() == std::optional<std::uint32_t>(4));
-  Expect(full.output.Log() == (Log{"app ping 4", "app edited 1 5 serial 1 a"}));
+  Expect(full.output.Log() ==
+         (Log{"app ping 4", "app flipped 1 5 serial 1 on"}));
   Expect(!full.outbox.WantsWritable());
 }
 
@@ -158,7 +158,7 @@ void TestAKeptPingStaysKeptUntilTheConnectionTakesIt() {
 
 void TestAPingWaitsBehindMessagesKeptBeforeIt() {
   FullConnection full;
-  full.outbox.Send(app::Edited{1, 5, 1, "a"});
+  full.outbox.Send(app::Flipped{1, 5, 1, true});
   full.output.SetAppRoom(-1);
   // The connection can take it now, but a kept message is waiting: the ping
   // is kept with it, and goes first, as the ping always does.
@@ -180,7 +180,7 @@ void TestTakeGaveSaysWhetherAnyMessageWasGivenSinceTheLastCall() {
 
 void TestAClosedOutboxKeepsAndSendsNothing() {
   FullConnection full;
-  full.outbox.Send(app::Edited{1, 5, 1, "a"});
+  full.outbox.Send(app::Flipped{1, 5, 1, true});
   Expect(!full.outbox.SendPing(2).has_value());
   full.outbox.Close();
 
@@ -233,18 +233,6 @@ void TestOneAboutIsKeptForAConnectionThatIsFull() {
   Expect(full.outbox.WantsWritable());
   full.GiveRoomAndWrite();
   Expect(full.output.Log() == Log{"app about"});
-}
-
-// Covers: toolkit-parts R52: an `undo-asked` is kept with the `picked`, in
-// order, and counted with them.
-void TestAnUndoAskedIsKeptInOrderWithThePicked() {
-  FullConnection full;
-  full.outbox.Send(app::Picked{7});
-  full.outbox.Send(app::UndoAsked{2, false});
-  full.outbox.Send(app::UndoAsked{2, true});
-  full.GiveRoomAndWrite();
-  Expect((full.output.Log() == Log{"app picked 7", "app undo-asked 2 undo",
-                                   "app undo-asked 2 redo"}));
 }
 
 // Covers: toolkit-parts R25: a pop-up's answer is kept for an app whose
@@ -415,11 +403,11 @@ void TestAFullConnectionKeepsTheNewestFieldFocusOfEachField() {
 void TestAFullConnectionKeepsTheNewestVariant() {
   FullConnection full;
   full.outbox.Send(app::Variant{app::ThemeVariant::kDark});
-  full.outbox.Send(app::Edited{1, 5, 1, "a"});
+  full.outbox.Send(app::Flipped{1, 5, 1, true});
   full.outbox.Send(app::Variant{app::ThemeVariant::kLight});
   full.GiveRoomAndWrite();
   Expect(full.output.Log() ==
-         (Log{"app edited 1 5 serial 1 a", "app variant light"}));
+         (Log{"app flipped 1 5 serial 1 on", "app variant light"}));
 }
 
 // Covers: spreadsheet R34: the newest cells-set or cells-refused of a grid.
@@ -433,50 +421,13 @@ void TestAFullConnectionKeepsTheNewestCellsAnswerOfEachGrid() {
   Expect(full.output.Log() == (Log{"app cells-set 1 6", "app cells-set 1 5"}));
 }
 
-// Covers: toolkit-parts R51, R52: a `text-step` is kept in order, and the
-// `edited` of a field kept on either side of one stay on their sides.
-void TestATextStepIsKeptInOrderAndIsABarrierToTheNewestEdited() {
-  FullConnection full;
-  using Change = app::UndoChange;
-  full.outbox.Send(app::Edited{1, 5, 1, "a"});
-  full.outbox.Send(app::TextStep{1, 5, 1, Change::kAdded});
-  full.outbox.Send(app::Edited{1, 5, 2, "ab"});
-  full.outbox.Send(app::TextStep{1, 5, 1, Change::kMerged});
-  full.outbox.Send(app::Edited{1, 5, 3, "abc"});
-  full.GiveRoomAndWrite();
-  Expect(full.output.Log() ==
-         (Log{"app edited 1 5 serial 1 a", "app text-step 1 5 1 added",
-              "app edited 1 5 serial 2 ab", "app text-step 1 5 1 merged",
-              "app edited 1 5 serial 3 abc"}));
-}
-
-// Covers: toolkit-parts R51, Limits: past 4,096 kept `text-step`, the field's
-// own are replaced by one `cleared`, so the stack drops its steps.
-void TestPast4096TextStepsAFieldsAreReplacedByCleared() {
-  FullConnection full;
-  using Change = app::UndoChange;
-  full.outbox.Send(app::TextStep{1, 6, 1, Change::kAdded});
-  for (std::uint32_t step = 1; step < 4096; ++step) {
-    full.outbox.Send(app::TextStep{1, 5, step, Change::kAdded});
-  }
-  full.outbox.Send(app::TextStep{1, 5, 4096, Change::kAdded});
-  full.GiveRoomAndWrite();
-  const Log &log = full.output.Log();
-  Expect(log.size() == 2);
-  Expect(log.at(0) == "app text-step 1 6 1 added");
-  Expect(log.at(1) == "app text-step 1 5 0 cleared");
-}
-
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
   TestTheNewestAnswerOfAnAreaIsKeptInPlace();
-  TestATextStepIsKeptInOrderAndIsABarrierToTheNewestEdited();
-  TestPast4096TextStepsAFieldsAreReplacedByCleared();
   TestAPopUpAnswerIsKeptForAConnectionThatIsFull();
   TestOneAboutIsKeptForAConnectionThatIsFull();
-  TestAnUndoAskedIsKeptInOrderWithThePicked();
   TestAFullConnectionKeepsTheNewestFlippedOfEachSwitch();
   TestAFullConnectionKeepsTheNewestChosenOfEachChoice();
   TestAFullConnectionKeepsTheNewestDividedOfEachDivider();

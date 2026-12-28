@@ -853,15 +853,10 @@ struct App {
                                  "/bundles/org.solibre.text-editor", true}));
     all.push_back(
         Make(0, app::SetTextArea{2, 8, SampleItem(), SampleContainer(),
-                                 "font.mono", "colour", true}));
+                                 "font.mono", "colour"}));
     all.push_back(Make(
-        0, app::SetAreaTextOut{2, 8, 5, {fds->Next(), 9223372036854775807LL}}));
-    all.push_back(Make(0, app::SetAreaTextOut{2, 8, 0, {-1, 0}}));
-    all.push_back(
-        Make(1, app::AreaEditedOut{
-                    2, 8, 3, 0, 9223372036854775807LL, "typed", {-1, 0}}));
-    all.push_back(Make(
-        1, app::AreaEditedOut{2, 8, 4, 10, 20, "", {fds->Next(), 100000000}}));
+        0, app::SetAreaTextOut{2, 8, {fds->Next(), 9223372036854775807LL}}));
+    all.push_back(Make(0, app::SetAreaTextOut{2, 8, {-1, 0}}));
     all.push_back(Make(1, app::AreaSet{2, 8}));
     all.push_back(Make(1, app::AreaRefused{2, 8, app::AreaRefusal::kMemory}));
     all.push_back(Make(1, app::AreaRefused{2, 8, app::AreaRefusal::kStale}));
@@ -908,9 +903,9 @@ struct App {
         0, app::SetList{2, 6, SampleItem(), SampleContainer(), 1000000, 1024}));
     all.push_back(
         Make(0, app::SetField{2, 7, SampleItem(), SampleContainer(), "text",
-                              "hint", "font.body", "colour", 1024, 9, true}));
+                              "hint", "font.body", "colour", 1024, true}));
     all.push_back(Make(0, app::SetField{2, 7, SampleItem(), SampleContainer(),
-                                        "", "", "", "", 1, 0, false}));
+                                        "", "", "", "", 1, false}));
     all.push_back(Make(0, app::FocusField{2, 7}));
     all.push_back(Make(0, app::ClearFocus{2}));
     all.push_back(Make(0, app::ScrollToRow{2, 6, 999999}));
@@ -924,8 +919,6 @@ struct App {
                              app::Easing::kEaseOut, 1000, true}));
     all.push_back(Make(0, app::StopAnimation{2, 1, app::Property::kFill}));
     all.push_back(Make(0, app::Pong{0xFFFFFFF3U}));
-    all.push_back(Make(1, app::Edited{2, 7, 9, "typed"}));
-    all.push_back(Make(1, app::Submitted{2, 7}));
     all.push_back(Make(1, app::RowsWanted{2, 6, 0, 999999}));
     all.push_back(Make(1, app::Resized{2, 320, 200}));
     all.push_back(Make(1, app::Ping{0xFFFFFFF3U}));
@@ -974,12 +967,12 @@ struct App {
         Make(0, app::SetBox{2, 0, SampleItem(), SampleContainer(),
                             app::Direction::kRow, app::Justify::kSpaceBetween,
                             app::Align::kStretch, "gap", true}));
-    all.push_back(Make(
-        0, app::SetField{2, 7, SampleItem(), SampleContainer(), "text", "hint",
-                         "font.body", "colour", 1024, 9, true, false}));
+    all.push_back(
+        Make(0, app::SetField{2, 7, SampleItem(), SampleContainer(), "text",
+                              "hint", "font.body", "colour", 1024, false}));
     all.push_back(
         Make(0, app::SetTextArea{2, 8, SampleItem(), SampleContainer(),
-                                 "font.mono", "colour", false}));
+                                 "font.mono", "colour"}));
     all.push_back(Make(1, app::Environment{256, 1920, 1080, false,
                                            "/bundles/org.solibre.files", false,
                                            false, SampleAbout()}));
@@ -991,15 +984,6 @@ struct App {
     all.push_back(Make(1, app::PopUpAnswer{2147483647, 0}));
     all.push_back(Make(1, app::About{}));
     all.push_back(Make(0, app::OpenAbout{15}));
-    all.push_back(Make(0, app::UndoText{2, 8, 0xFFFFFFFFU, true}));
-    all.push_back(Make(0, app::TextBreak{2, 7, 3}));
-    for (const app::UndoChange change :
-         {app::UndoChange::kAdded, app::UndoChange::kMerged,
-          app::UndoChange::kUndone, app::UndoChange::kRedone,
-          app::UndoChange::kStale, app::UndoChange::kCleared}) {
-      all.push_back(Make(1, app::TextStep{2, 8, 4, change}));
-    }
-    all.push_back(Make(1, app::UndoAsked{2, true}));
     // Version 9: the choice, divider, tooltip, scroll-to and box-size
     // messages, and the fields the earlier ones gained.
     all.push_back(Make(
@@ -1040,7 +1024,7 @@ struct App {
     all.push_back(
         Make(0, app::GridDrawPending{2, 10, true, true, false, "=A"}));
     all.push_back(Make(0, app::GridDrawCommit{2, 10, 5, 3, true, "x"}));
-    all.push_back(Make(0, app::SetAreaTextOut{2, 8, 5, {-1, 0}, 6}));
+    all.push_back(Make(0, app::SetAreaTextOut{2, 8, {-1, 0}, 6}));
     all.push_back(Make(1, app::AreaSet{2, 8, 6}));
     all.push_back(
         Make(1, app::AreaRefused{2, 8, app::AreaRefusal::kMemory, 6}));
@@ -1227,16 +1211,11 @@ void TestTextProtocolLimits() {
 void TestTextAreaLimits() {
   Descriptors fds;
   const std::int64_t most = 9223372036854775807LL;
-  EXPECT(Allowed<App>(app::SetAreaTextOut{1, 0, 0, {fds.Next(), most}}));
-  EXPECT(Allowed<App>(app::SetAreaTextOut{1, 0, 0, {-1, 0}}));
-  EXPECT(!Allowed<App>(app::SetAreaTextOut{0, 0, 0, {-1, 0}}));
-  EXPECT(!Allowed<App>(app::SetAreaTextOut{1, 0, 0, {fds.Next(), 0}}));
-  EXPECT(!Allowed<App>(app::SetAreaTextOut{1, 0, 0, {-1, 5}}));
-  EXPECT(Allowed<App>(app::AreaEditedOut{1, 0, 0, 0, most, "", {-1, 0}}));
-  EXPECT(Allowed<App>(app::AreaEditedOut{1, 0, 0, 0, 0, Text(8192), {-1, 0}}));
-  EXPECT(!Allowed<App>(app::AreaEditedOut{1, 0, 0, 0, 0, Text(8193), {-1, 0}}));
-  EXPECT(!Allowed<App>(app::AreaEditedOut{0, 0, 0, 0, 0, "", {-1, 0}}));
-  EXPECT(!Allowed<App>(app::AreaEditedOut{1, 0, 0, 0, 0, "", {fds.Next(), 0}}));
+  EXPECT(Allowed<App>(app::SetAreaTextOut{1, 0, {fds.Next(), most}}));
+  EXPECT(Allowed<App>(app::SetAreaTextOut{1, 0, {-1, 0}}));
+  EXPECT(!Allowed<App>(app::SetAreaTextOut{0, 0, {-1, 0}}));
+  EXPECT(!Allowed<App>(app::SetAreaTextOut{1, 0, {fds.Next(), 0}}));
+  EXPECT(!Allowed<App>(app::SetAreaTextOut{1, 0, {-1, 5}}));
   EXPECT(Allowed<App>(app::OpenDocument{"/a"}));
   EXPECT(Allowed<App>(app::OpenDocument{Text(4095)}));
   EXPECT(!Allowed<App>(app::OpenDocument{Text(4096)}));
@@ -1643,8 +1622,8 @@ void TestAppKindLimits() {
   list.rows = 1000001;
   EXPECT(!Allowed<App>(list));
 
-  app::SetField field{1, 1, app::Item{}, app::Container{}, "", "", "", "",
-                      1, 0, true};
+  app::SetField field{1,  1, app::Item{}, app::Container{}, "", "", "",
+                      "", 1, true};
   EXPECT(Allowed<App>(field));
   field.max_length = 1024;
   field.text = Text(1024);
@@ -1700,11 +1679,6 @@ void TestAppMotionLimits() {
 
 // What the worker sends: an edit's text, a rows range and a resize.
 void TestAppWorkerMessageLimits() {
-  EXPECT(Allowed<App>(app::Edited{1, 0, 0, Text(1024)}));
-  EXPECT(!Allowed<App>(app::Edited{1, 0, 0, Text(1025)}));
-  EXPECT(!Allowed<App>(app::Edited{0, 0, 0, ""}));
-  EXPECT(Allowed<App>(app::Submitted{1, kIdMax}));
-  EXPECT(!Allowed<App>(app::Submitted{1, kIdMax + 1}));
   EXPECT(Allowed<App>(app::RowsWanted{1, 1, 0, 999999}));
   EXPECT(!Allowed<App>(app::RowsWanted{1, 1, 0, 1000000}));
   EXPECT(!Allowed<App>(app::RowsWanted{1, 1, 1000000, 0}));

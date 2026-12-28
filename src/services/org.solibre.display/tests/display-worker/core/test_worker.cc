@@ -874,7 +874,6 @@ void TestEnterOnTheFirstFieldGoesToTheAppAsAKeyAndSubmitsNothing() {
   AddButtonAndField(rig);
   FocusAndForget(rig);
   SendKey(rig, kReturn, true);
-  Expect(rig.output.Count("app submitted") == 0);
   Expect(rig.output.Count("app key 1  down focus 7") == 1);
   SendKey(rig, kReturn, false);
   Expect(rig.output.Count("app key") == 2);
@@ -892,7 +891,6 @@ void TestTypedTextAndFieldKeysOnAFocusedFieldReachTheAppAsKeys() {
   Expect(rig.worker.OnCore(worker::Key{1, 0xff51, "", true}).has_value());
   Expect(rig.worker.OnCore(worker::Key{1, 0xff51, "", false}).has_value());
   Expect(rig.output.Count("app key") == 4);
-  Expect(rig.output.Count("app edited") == 0);
 }
 
 // Covers: file-tracking R39, R40: a press on a plain field gives the app the
@@ -1443,19 +1441,6 @@ void TestFlipsGoOnWhileTheAppCannotTakeMessages() {
   Expect(rig.output.Count("app flipped 1 5 serial 2 off") == 1);
 }
 
-// Covers: toolkit-demo R35: a `set-field` that has seen more than the field's
-// latest edit is the app's mistake.
-void TestASetFieldThatHasSeenAnEditThereWasNotIsAMistakeOfTheApp() {
-  Rig rig;
-  AddButtonAndField(rig);
-  app::SetField later;
-  later.window = 1;
-  later.node = 7;
-  later.seen = 9;
-  later.max_length = 10;
-  Expect(!rig.worker.OnApp(later).has_value());
-}
-
 // Covers: toolkit-demo R36: a repeat of a taken key is the scene's again, and
 // a repeat of a key no control takes goes to the app as a press.
 void TestRepeatsAreRoutedAsPressesByWhoTookTheKey() {
@@ -1778,12 +1763,11 @@ void TestASurfaceThePortCannotMapIsAProblemOfTheApp() {
 }
 
 // A text area 5 in window 1, shown.
-void AddArea(Worker &worker, bool joins_undo = true) {
+void AddArea(Worker &worker) {
   Apply(worker, Added(5, app::NodeKind::kTextArea));
   auto area = Placed<app::SetTextArea>(5, 0, 0, 80, 40);
   area.font = "font.body";
   area.item.enabled = true;
-  area.joins_undo = joins_undo;
   Apply(worker, area);
   Apply(worker, app::Commit{});
 }
@@ -1834,9 +1818,9 @@ void TestASetTheWorkerCannotMapIsAProblemOfTheApp() {
 }
 
 // A shown text area 5, focused, and a log that starts anew.
-void FocusedArea(Rig &rig, bool joins_undo = true) {
+void FocusedArea(Rig &rig) {
   MakeWindow(rig.worker);
-  AddArea(rig.worker, joins_undo);
+  AddArea(rig.worker);
   LetTheBuffersGo(rig);
   FocusAndForget(rig);
 }
@@ -3510,7 +3494,6 @@ int main() {
   TestATooltipShowsWithNothingFromTheApp();
   TestASetSwitchOfANewerSeenIsAProblemOfTheApp();
   TestFlipsGoOnWhileTheAppCannotTakeMessages();
-  TestASetFieldThatHasSeenAnEditThereWasNotIsAMistakeOfTheApp();
   TestRepeatsAreRoutedAsPressesByWhoTookTheKey();
   TestTheWorkerSendsTheCursorShapeWhenItChanges();
   TestTheAppIsToldWhenThePointerComesOntoAndLeavesAButtonThatAsked();

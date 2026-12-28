@@ -424,17 +424,6 @@ bool NodeState::SetFocused(bool focused) {
   return std::exchange(focused_, focused) != focused;
 }
 
-void NodeState::Accept(const std::string &text, std::uint32_t serial) {
-  props_.text = text;
-  props_.seen = serial;
-  model_.text = text;
-  model_.caret = std::min(model_.caret, text.size());
-  model_.anchor = std::min(model_.anchor, text.size());
-  if (window_ != nullptr) {
-    window_->Recount(*this, TextBytesOf(kind_, props_));
-  }
-}
-
 bool NodeState::FollowModel() {
   if (kind_ != scene::Kind::kField) {
     return false;

@@ -44,16 +44,15 @@ void KeptMessages::DropOpens() {
 
 namespace {
 
-// The kinds counted together, which an app answers one a time: a pick, an
-// undo it asked for and a pop-up's answer.
+// The kinds counted together, which an app answers one a time: a pick and a
+// pop-up's answer.
 bool IsCounted(MessageKind kind) {
-  return kind == MessageKind::kPicked || kind == MessageKind::kUndoAsked ||
-         kind == MessageKind::kPopUpAnswer;
+  return kind == MessageKind::kPicked || kind == MessageKind::kPopUpAnswer;
 }
 
 }  // namespace
 
-bool KeptMessages::Keep(MessageKind kind, std::uint32_t item, bool redo,
+bool KeptMessages::Keep(MessageKind kind, std::uint32_t item,
                         std::uint32_t window) {
   const bool counted = IsCounted(kind);
   const auto held = static_cast<std::size_t>(
@@ -63,7 +62,6 @@ bool KeptMessages::Keep(MessageKind kind, std::uint32_t item, bool redo,
   const bool room = counted ? held < kMaxKeptPicked : held == 0;
   if (room) {
     kept_.emplace_back(kind, counted ? item : 0, std::string{},
-                       kind == MessageKind::kUndoAsked && redo,
                        kind == MessageKind::kPopUpAnswer ? window : 0);
   }
   return room;

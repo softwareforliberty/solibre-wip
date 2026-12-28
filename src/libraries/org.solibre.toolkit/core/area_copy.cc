@@ -13,7 +13,6 @@
 
 #include "area_text_body.h"
 #include "ports.h"
-#include "protocol/app.h"
 #include "scene/area_caret.h"
 #include "scene/text_check.h"
 #include "scene/text_rope.h"
@@ -25,45 +24,11 @@ namespace {
 namespace scene = display::scene;
 using Rope = std::expected<scene::TextRope, scene::NoMemory>;
 
-// The bytes an edit inserts as a rope: shared with the worker's memfd when it
-// has one, else copied from the message.
-Rope InsertedBy(const display::protocol::app::AreaEdited &edited,
-                TextMemory &memory, scene::RopeAllocator &allocator) {
-  if (edited.text_memfd.bytes == 0) {
-    return scene::TextRope::FromBytes(edited.text, allocator);
-  }
-  const auto mapped = memory.Map(edited.text_memfd);
-  if (!mapped) {
-    return std::unexpected(scene::NoMemory{});
-  }
-  return scene::TextRope::FromMapping(mapped->keeper, mapped->bytes, allocator);
-}
-
 }  // namespace
 
 AreaCopy::AreaCopy(scene::RopeAllocator &allocator)
     : allocator_(&allocator),
       body_(std::make_shared<const AreaTextBody>(scene::TextRope())) {}
-
-std::expected<AppliedEdit, scene::NoMemory> AreaCopy::Apply(
-    const display::protocol::app::AreaEdited &edited, TextMemory &memory) {
-  const scene::TextRope &text = body_->Rope();
-  const std::size_t size = text.Size();
-  const std::size_t end = std::min<std::size_t>(edited.end, size);
-  const std::size_t start = std::min<std::size_t>(edited.start, end);
-  const Rope inserted = InsertedBy(edited, memory, *allocator_);
-  if (!inserted) {
-    return std::unexpected(scene::NoMemory{});
-  }
-  const Rope next = text.Replace(start, end, *inserted, *allocator_);
-  if (!next) {
-    return std::unexpected(scene::NoMemory{});
-  }
-  body_ = std::make_shared<const AreaTextBody>(*next);
-  serial_ = edited.serial;
-  return AppliedEdit{start, end,
-                     std::make_shared<const AreaTextBody>(*inserted)};
-}
 
 TextAreaCaret AreaCopy::Report() const {
   const display::CaretReport report =
@@ -114,7 +79,7 @@ std::optional<OutgoingSet> AreaCopy::TakeToSend() {
   }
   KeptSet kept = std::move(*waiting_);
   waiting_.reset();
-  OutgoingSet outgoing{kept.memory, serial_, kept.bytes, 0};
+  OutgoingSet outgoing{kept.memory, kept.bytes, 0};
   outgoing.serial = NextSerial();
   outstanding_ = std::move(kept);
   return outgoing;
@@ -147,7 +112,7 @@ std::expected<std::optional<OutgoingSet>, Error> AreaCopy::Replay(
   }
   // The new session's text is the one of serial 0, which the worker's area
   // starts at.
-  OutgoingSet outgoing{replayed->memory, 0, replayed->bytes, 0};
+  OutgoingSet outgoing{replayed->memory, replayed->bytes, 0};
   outstanding_ = std::move(replayed);
   return outgoing;
 }

@@ -8,7 +8,7 @@
 // after the `set-area-text` (on the native `IsText` path and with the scalar
 // path's check in its place), each of 200 `change-area-text` of a key typed at
 // the text's middle (applied, committed, the caret revealed and the frame
-// drawn), and the toolkit's copy applying each of those 200 `area-edited`.
+// drawn), and the toolkit's copy applying each of those 200 typed keys.
 // Every figure is printed; one over its target fails the run.
 #include <algorithm>
 #include <array>
@@ -36,6 +36,7 @@
 #include "core/area_copy.h"
 #include "core/ports.h"
 #include "core/scene_tree.h"
+#include "core/typing_record.h"
 #include "core/window_scene.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
@@ -349,18 +350,17 @@ Figures Measure(const solibre::display::MappedText &text) {
   Check(copy.Set(bytes, memory).has_value());
   (void)copy.TakeToSend();
   Check(copy.Answered(std::nullopt));
-  std::uint32_t serial = 0;
   for (std::size_t i = 0; i < kKeys; ++i) {
     keys.push_back(Milliseconds(rig.Type(caret + i)));
-    app::AreaEdited edited;
-    edited.window = kWindow;
-    edited.node = kArea;
-    edited.serial = ++serial;
-    edited.start = caret + i;
-    edited.end = caret + i;
-    edited.text = "a";
+    const toolkit::TextChange typed{.start = caret + i,
+                                    .removed = {},
+                                    .inserted = "a",
+                                    .caret_before = caret + i,
+                                    .anchor_before = caret + i,
+                                    .caret_after = caret + i + 1,
+                                    .anchor_after = caret + i + 1};
     const auto begin = Clock::now();
-    const auto applied = copy.Apply(edited, memory);
+    const auto applied = copy.ApplyChange(typed, false);
     applies.push_back(Milliseconds(Clock::now() - begin));
     Check(applied.has_value());
   }

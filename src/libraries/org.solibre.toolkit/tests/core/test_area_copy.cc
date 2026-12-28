@@ -1,25 +1,23 @@
 // Covers: text-editor R10, R12, R39, Q3
 //
-// The toolkit's copy of a text area's text: each `area-edited` applied to it,
-// inline or from a memfd the worker sealed, mapped and never copied, with the
-// last serial applied, and a change it cannot hold leaving the copy as it was.
+// The toolkit's copy of a text area's text: each change applied to it and
+// reversed, a change it cannot hold leaving the copy as it was, and the sets
+// the app sends and the worker answers.
 #include "core/area_copy.h"
 
 #include <cstddef>
 #include <cstdint>
-#include <memory>
+#include <expected>
 #include <new>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../support.h"
 #include "core/area_text_body.h"
 #include "core/typing_record.h"
-#include "protocol/app.h"
 #include "scene/text_rope.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/types.h"
@@ -29,7 +27,6 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
-namespace app = solibre::display::protocol::app;
 namespace scene = solibre::display::scene;
 using solibre::testing::Expect;
 using solibre::toolkit::AreaRefusal;
@@ -60,20 +57,21 @@ class FailingAllocator final : public scene::RopeAllocator {
   std::size_t calls_ = 0;
 };
 
-app::AreaEdited Edit(std::uint32_t serial, std::uint64_t start,
-                     std::uint64_t end, std::string text) {
-  app::AreaEdited edited;
-  edited.window = 1;
-  edited.node = 2;
-  edited.serial = serial;
-  edited.start = start;
-  edited.end = end;
-  edited.text = std::move(text);
-  return edited;
-}
-
 std::string TextOf(const AreaCopy &copy) {
   return copy.Body()->Copy(0, copy.Body()->Size()).value();
+}
+
+// Types `text` at the start of `copy`, as one change with the caret after it.
+std::expected<void, scene::NoMemory> Type(AreaCopy &copy,
+                                          std::string_view text) {
+  return copy.ApplyChange(TextChange{.start = 0,
+                                     .removed = {},
+                                     .inserted = text,
+                                     .caret_before = 0,
+                                     .anchor_before = 0,
+                                     .caret_after = text.size(),
+                                     .anchor_after = text.size()},
+                          false);
 }
 
 void TestACopyStartsEmptyAtSerialZero() {
@@ -83,89 +81,44 @@ void TestACopyStartsEmptyAtSerialZero() {
   Expect(copy.Serial() == 0);
 }
 
-void TestAnInlineEditIsAppliedAndItsSerialKept() {
+void TestAChangeCoveringTheWholeTextReplacesIt() {
   AreaCopy copy;
-  FakeTextMemory memory;
+  Expect(Type(copy, "old text").has_value());
 
-  const auto first = copy.Apply(Edit(1, 0, 0, "hello"), memory);
-  Expect(first.has_value());
-  Expect(first->start == 0 && first->end == 0);
-  Expect(first->inserted->Copy(0, 5).value() == "hello");
-  const auto second = copy.Apply(Edit(4, 1, 3, "ipp"), memory);
-  Expect(second.has_value());
-  Expect(second->start == 1 && second->end == 3);
-
-  Expect(TextOf(copy) == "hipplo");
-  Expect(copy.Serial() == 4);
-}
-
-void TestAnEditCoveringTheWholeTextReplacesIt() {
-  AreaCopy copy;
-  FakeTextMemory memory;
-  Expect(copy.Apply(Edit(1, 0, 0, "old text"), memory).has_value());
-
-  Expect(copy.Apply(Edit(2, 0, 8, "new"), memory).has_value());
+  Expect(copy.ApplyChange(TextChange{.start = 0,
+                                     .removed = "old text",
+                                     .inserted = "new",
+                                     .caret_after = 3,
+                                     .anchor_after = 3},
+                          false)
+             .has_value());
 
   Expect(TextOf(copy) == "new");
 }
 
-void TestAnEditFromAMemfdIsMappedNotCopied() {
-  AreaCopy copy;
-  FakeTextMemory memory;
-  Expect(copy.Apply(Edit(1, 0, 0, "ab"), memory).has_value());
-  const std::string inserted(100000, 'x');
-  app::AreaEdited edited = Edit(2, 1, 1, "");
-  edited.text_memfd = memory.Provide(inserted);
-  const auto mapped = memory.Map(edited.text_memfd);
-  Expect(mapped.has_value());
-
-  const auto applied = copy.Apply(edited, memory);
-
-  Expect(applied.has_value());
-  Expect(copy.Body()->Size() == 100002);
-  Expect(copy.Serial() == 2);
-  Expect(applied->inserted->Size() == inserted.size());
-  const char *first_byte = nullptr;
-  applied->inserted->ForEachChunk([&first_byte](std::string_view chunk) {
-    first_byte = first_byte == nullptr ? chunk.data() : first_byte;
-  });
-  Expect(first_byte == mapped->bytes.data());
-}
-
-void TestAMemfdThatCannotBeMappedChangesNothing() {
-  AreaCopy copy;
-  FakeTextMemory memory;
-  Expect(copy.Apply(Edit(1, 0, 0, "kept"), memory).has_value());
-  app::AreaEdited edited = Edit(2, 0, 4, "");
-  edited.text_memfd = memory.Provide("replacement");
-  memory.fail_map = true;
-
-  const auto applied = copy.Apply(edited, memory);
-
-  Expect(!applied.has_value());
-  Expect(TextOf(copy) == "kept");
-  Expect(copy.Serial() == 1);
-}
-
 void TestEveryAllocationThatFailsLeavesTheCopyAsItWas() {
-  FakeTextMemory memory;
   std::size_t failures = 0;
   for (std::size_t fail_at = 0; fail_at < 64; ++fail_at) {
     FailingAllocator allocator(fail_at);
     AreaCopy copy(allocator);
-    const auto first = copy.Apply(Edit(1, 0, 0, "start"), memory);
-    if (!first) {
-      Expect(copy.Body()->Size() == 0 && copy.Serial() == 0);
+    if (!Type(copy, "start")) {
+      Expect(copy.Body()->Size() == 0);
       ++failures;
       continue;
     }
-    const auto second = copy.Apply(Edit(2, 1, 4, "ELL"), memory);
-    if (!second) {
-      Expect(TextOf(copy) == "start" && copy.Serial() == 1);
+    const bool changed = copy.ApplyChange(TextChange{.start = 1,
+                                                     .removed = "tar",
+                                                     .inserted = "ELL",
+                                                     .caret_after = 4,
+                                                     .anchor_after = 4},
+                                          false)
+                             .has_value();
+    if (!changed) {
+      Expect(TextOf(copy) == "start");
       ++failures;
       continue;
     }
-    Expect(TextOf(copy) == "sELLt" && copy.Serial() == 2);
+    Expect(TextOf(copy) == "sELLt");
   }
 
   Expect(failures > 0);
@@ -218,10 +171,10 @@ void TestASetThatCannotBeSealedOrHeldIsNoMemoryAndKeptNowhere() {
   }
 }
 
-void TestASetIsSentWithTheSerialOfTheLastEditAndItsMemory() {
+void TestASetIsSentWithItsMemory() {
   AreaCopy copy;
   FakeTextMemory memory;
-  Expect(copy.Apply(Edit(7, 0, 0, "abc"), memory).has_value());
+  Expect(Type(copy, "abc").has_value());
   Expect(copy.Set("replacement", memory).has_value());
   Expect(copy.HasUnsent());
 
@@ -231,7 +184,6 @@ void TestASetIsSentWithTheSerialOfTheLastEditAndItsMemory() {
   if (!sent) {
     return;
   }
-  Expect(sent->seen == 7);
   Expect(sent->bytes == 11);
   Expect(sent->memory != nullptr);
   Expect(!copy.HasUnsent());
@@ -241,16 +193,16 @@ void TestASetIsSentWithTheSerialOfTheLastEditAndItsMemory() {
 void TestASetTakesTheNextSerialAndTheNextSetTheOneAfter() {
   AreaCopy copy;
   FakeTextMemory memory;
-  Expect(copy.Apply(Edit(7, 0, 0, "abc"), memory).has_value());
+  Expect(Type(copy, "abc").has_value());
   Expect(copy.Set("one", memory).has_value());
   const auto first = copy.TakeToSend();
-  Expect(first.has_value() && first->serial == 8);
-  Expect(copy.Serial() == 8);
+  Expect(first.has_value() && first->serial == 1);
+  Expect(copy.Serial() == 1);
   Expect(copy.Answered(std::nullopt));
   Expect(copy.Set("two", memory).has_value());
   const auto second = copy.TakeToSend();
-  Expect(second.has_value() && second->serial == 9);
-  Expect(copy.NextSerial() == 10);
+  Expect(second.has_value() && second->serial == 2);
+  Expect(copy.NextSerial() == 3);
 }
 
 void TestAnEmptySetIsSentWithNoMemory() {
@@ -288,7 +240,7 @@ void TestOnlyOneSetIsOutstandingAndTheNewestWaits() {
 void TestTheTextBecomesTheSetTextWhenTheWorkerAnswersSet() {
   AreaCopy copy;
   FakeTextMemory memory;
-  Expect(copy.Apply(Edit(3, 0, 0, "old"), memory).has_value());
+  Expect(Type(copy, "old").has_value());
   const auto set = copy.Set("new", memory);
   Expect(set.has_value() && copy.TakeToSend().has_value());
   Expect(TextOf(copy) == "old");
@@ -297,14 +249,13 @@ void TestTheTextBecomesTheSetTextWhenTheWorkerAnswersSet() {
 
   Expect(TextOf(copy) == "new");
   Expect(copy.Body() == *set);
-  // The set took the serial after the last edit's.
-  Expect(copy.Serial() == 4);
+  Expect(copy.Serial() == 1);
 }
 
 void TestAnAnsweredSetPutsTheCaretAtItsEndAndStartsAnotherEpoch() {
   AreaCopy copy;
   FakeTextMemory memory;
-  Expect(copy.Apply(Edit(3, 0, 0, "old"), memory).has_value());
+  Expect(Type(copy, "old").has_value());
   copy.SetSelection(1, 0);
   Expect(copy.Set("newer", memory).has_value() && copy.TakeToSend());
   const std::uint32_t before = copy.Epoch();
@@ -322,7 +273,7 @@ void TestAnAnsweredSetPutsTheCaretAtItsEndAndStartsAnotherEpoch() {
 void TestARefusedSetLeavesTheTextAndFreesTheOutstandingSet() {
   AreaCopy copy;
   FakeTextMemory memory;
-  Expect(copy.Apply(Edit(3, 0, 0, "old"), memory).has_value());
+  Expect(Type(copy, "old").has_value());
   Expect(copy.Set("new", memory).has_value());
   Expect(copy.TakeToSend().has_value());
 
@@ -340,10 +291,9 @@ void TestAnAnswerWithNoOutstandingSetChangesNothing() {
   Expect(TextOf(copy).empty());
 }
 
-// The copy takes the edit "typed" at serial 5, then a set of "older set", which
-// is sent.
+// The copy takes the typed "typed", then a set of "older set", which is sent.
 void TypeThenSetOlderAndSend(AreaCopy &copy, FakeTextMemory &memory) {
-  Expect(copy.Apply(Edit(5, 0, 0, "typed"), memory).has_value());
+  Expect(Type(copy, "typed").has_value());
   Expect(copy.Set("older set", memory).has_value());
   Expect(copy.TakeToSend().has_value());
 }
@@ -364,7 +314,7 @@ void TestAReplaySendsTheCurrentCopyNeverTheLastSetAtSerialZero() {
   if (!set) {
     return;
   }
-  Expect(set->seen == 0 && set->bytes == 5);
+  Expect(set->bytes == 5);
   Expect(set->memory != nullptr);
   Expect(memory.sealed.back() == "typed");
   Expect(copy.Serial() == 0);
@@ -386,13 +336,13 @@ void TestTheReplayedSetIsOutstandingAndTheOldOneFollowsItsAnswer() {
   if (!next) {
     return;
   }
-  Expect(next->seen == 0 && next->bytes == 9);
+  Expect(next->bytes == 9);
 }
 
 void TestAWaitingSetStillFollowsTheReplayedOne() {
   AreaCopy copy;
   FakeTextMemory memory;
-  Expect(copy.Apply(Edit(2, 0, 0, "kept"), memory).has_value());
+  Expect(Type(copy, "kept").has_value());
   Expect(copy.Set("first", memory).has_value());
   Expect(copy.TakeToSend().has_value());
   Expect(copy.Set("newest", memory).has_value());
@@ -424,7 +374,7 @@ void TestAnOutstandingSetOfAnEmptyCopyIsSentAgain() {
 
   Expect(replayed.has_value() && !replayed->has_value());
   const auto again = copy.TakeToSend();
-  Expect(again.has_value() && again->bytes == 12 && again->seen == 0);
+  Expect(again.has_value() && again->bytes == 12);
 }
 
 void TestAReplayThatCannotSealChangesNothing() {
@@ -436,15 +386,14 @@ void TestAReplayThatCannotSealChangesNothing() {
   const auto replayed = copy.Replay(memory);
 
   Expect(!replayed.has_value() && replayed.error() == Error::kNoMemory);
-  Expect(copy.Serial() == 6);
+  Expect(copy.Serial() == 1);
   Expect(!copy.HasUnsent());
 }
 
 // Covers: file-tracking R40
 void TestAChangeIsAppliedWithItsCaretsAndReversedWithTheOldOnes() {
   AreaCopy copy;
-  FakeTextMemory memory;
-  Expect(copy.Apply(Edit(1, 0, 0, "hello"), memory).has_value());
+  Expect(Type(copy, "hello").has_value());
 
   const TextChange change{.start = 1,
                           .removed = "el",
@@ -467,9 +416,8 @@ void TestAChangeIsAppliedWithItsCaretsAndReversedWithTheOldOnes() {
 // Covers: toolkit-polish R44, file-tracking R40
 void TestTheCaretReportComesFromTheCopysTextCaretAndAnchor() {
   AreaCopy copy;
-  FakeTextMemory memory;
   Expect(copy.Report() == solibre::toolkit::TextAreaCaret{});
-  Expect(copy.Apply(Edit(1, 0, 0, "ab\ncd"), memory).has_value());
+  Expect(Type(copy, "ab\ncd").has_value());
   copy.SetSelection(4, 1);
   const solibre::toolkit::TextAreaCaret report = copy.Report();
   Expect(report.line == 2 && report.column == 2);
@@ -481,15 +429,12 @@ void TestTheCaretReportComesFromTheCopysTextCaretAndAnchor() {
 
 int main() {
   TestACopyStartsEmptyAtSerialZero();
-  TestAnInlineEditIsAppliedAndItsSerialKept();
-  TestAnEditCoveringTheWholeTextReplacesIt();
-  TestAnEditFromAMemfdIsMappedNotCopied();
-  TestAMemfdThatCannotBeMappedChangesNothing();
+  TestAChangeCoveringTheWholeTextReplacesIt();
   TestEveryAllocationThatFailsLeavesTheCopyAsItWas();
   TestASetIsCheckedOnceSealedAndGivenTheTextItWillBecome();
   TestASetThatIsNotTextIsRefusedAndKeptNowhere();
   TestASetThatCannotBeSealedOrHeldIsNoMemoryAndKeptNowhere();
-  TestASetIsSentWithTheSerialOfTheLastEditAndItsMemory();
+  TestASetIsSentWithItsMemory();
   TestAChangeIsAppliedWithItsCaretsAndReversedWithTheOldOnes();
   TestASetTakesTheNextSerialAndTheNextSetTheOneAfter();
   TestAnEmptySetIsSentWithNoMemory();

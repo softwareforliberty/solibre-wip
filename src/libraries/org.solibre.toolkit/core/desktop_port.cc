@@ -83,27 +83,6 @@ std::expected<void, Error> DesktopPort::SetVariant(Variant variant) {
                                    : app::ThemeVariant::kLight});
 }
 
-std::expected<void, Error> DesktopPort::UndoText(std::uint32_t window,
-                                                 std::uint32_t node,
-                                                 std::uint32_t serial,
-                                                 bool redo) {
-  if (!Within(app::kUndoTextWindow, window) ||
-      !Within(app::kUndoTextNode, node)) {
-    return std::unexpected(Error::kOutOfRange);
-  }
-  return Queue(app::UndoText{window, node, serial, redo});
-}
-
-std::expected<void, Error> DesktopPort::TextBreak(std::uint32_t window,
-                                                  std::uint32_t node,
-                                                  std::uint32_t serial) {
-  if (!Within(app::kTextBreakWindow, window) ||
-      !Within(app::kTextBreakNode, node)) {
-    return std::unexpected(Error::kOutOfRange);
-  }
-  return Queue(app::TextBreak{window, node, serial});
-}
-
 std::expected<void, Error> DesktopPort::OpenPopUp(
     std::uint32_t pop_up, std::uint32_t owner, int anchor, Point at,
     std::vector<app::MenuItem> items, int beside) {

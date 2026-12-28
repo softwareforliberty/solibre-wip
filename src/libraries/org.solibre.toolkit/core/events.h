@@ -163,14 +163,6 @@ class StackEvents {
   StackEvents &operator=(StackEvents &&) = delete;
   virtual ~StackEvents() = default;
 
-  /// The wire's word for how a step's history changed.
-  using Change = display::protocol::app::UndoChange;
-
-  /// The worker reported a change of the step `serial` of a joined field's
-  /// history, in the order it came.
-  virtual void TextStep(const FieldKey &field, Change change,
-                        std::uint32_t serial) = 0;
-
   /// A text field lost keyboard focus: its Typing steps go.
   virtual void Forget(const FieldKey &field) = 0;
 

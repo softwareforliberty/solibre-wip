@@ -108,9 +108,6 @@ inline constexpr int kMaxDividerUnits = 4096;
 /// set limit may be (R45).
 inline constexpr std::size_t kMaxUndoNameBytes = 59;
 inline constexpr std::size_t kMaxUndoLimit = 1000;
-/// The `text-step` reports a worker keeps for an app that can't take them
-/// (R51): past it the field's history is cleared.
-inline constexpr std::size_t kMaxKeptTextSteps = 4096;
 /// The longest text a value is parsed from: the schema's longest string for a
 /// property value.
 inline constexpr unsigned kMaxValueBytes = 64;

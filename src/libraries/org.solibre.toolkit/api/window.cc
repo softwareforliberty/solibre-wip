@@ -72,7 +72,6 @@ void detail::CoreAccess::SetWindowStack(Window &window,
   StackLink &link = registry->Acquire(*window.application_, stack);
   node.ReleaseStack();
   node.SetStack(stack, *registry);
-  node.Model().SetStacked(true);
   node.Core().Stacks().SetStack(id, static_cast<StackEvents *>(&link));
 }
 

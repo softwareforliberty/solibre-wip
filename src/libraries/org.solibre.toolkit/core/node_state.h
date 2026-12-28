@@ -284,10 +284,6 @@ class NodeState {
   /// sent once. The error for the rule broken, and nothing changes.
   [[nodiscard]] std::expected<void, Error> AddMotion(MotionMessage message);
 
-  /// Keeps the text of an edit the worker made, with its serial, without
-  /// sending it back (R35). Of a field.
-  void Accept(const std::string &text, std::uint32_t serial);
-
   /// Keeps the state of a flip the worker made, with its serial, without
   /// sending it back (system-settings R14). Of a switch.
   void Flip(bool on, std::uint32_t serial);
@@ -407,9 +403,8 @@ class NodeState {
   /// with it. Whether the text changed; none for another kind of node.
   bool FollowModel();
 
-  /// Sets a field to `text`, an amendment of the latest edit, which is sent
-  /// with that edit's serial. False, and nothing changes, when the text breaks
-  /// a rule.
+  /// Sets a field to `text`, an amendment of the latest edit. False, and
+  /// nothing changes, when the text breaks a rule.
   [[nodiscard]] bool Amend(const std::string &text);
 
   /// A field's model: its text, caret and anchor as the toolkit holds them

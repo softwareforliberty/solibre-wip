@@ -1175,14 +1175,13 @@ app::SetList List(std::uint32_t node, std::uint32_t rows) {
   return message;
 }
 
-app::SetField Field(std::uint32_t node, std::string text, std::uint32_t seen,
+app::SetField Field(std::uint32_t node, std::string text,
                     std::uint16_t max_length = 100) {
   app::SetField message;
   message.window = 1;
   message.node = node;
   message.text = std::move(text);
   message.max_length = max_length;
-  message.seen = seen;
   return message;
 }
 
@@ -1359,46 +1358,16 @@ void TestEveryStringValueIsParsedOnceAndABadOneIsAProblem() {
   }
 }
 
-void TestAFieldsTextIsAtMostItsMaxLengthWhenSeenIsTheLatestSerial() {
+void TestAFieldsTextIsAtMostItsMaxLength() {
   SceneTrees trees = Shown();
   Expect(Takes(trees, Add(1, 5, 0, NodeKind::kField)));
-  Expect(Takes(trees, Field(5, "abc", 0, 3)));
-  Expect(Says(trees, Field(5, "abcd", 0, 3)) ==
+  Expect(Takes(trees, Field(5, "abc", 3)));
+  Expect(Says(trees, Field(5, "abcd", 3)) ==
          "field text is longer than its max-length");
   // Code points count, not bytes.
-  Expect(Takes(trees, Field(5, "\xC3\xA9\xC3\xA9\xC3\xA9", 0, 3)));
+  Expect(Takes(trees, Field(5, "\xC3\xA9\xC3\xA9\xC3\xA9", 3)));
   (void)trees.Commit();
   Expect(PropsOf<FieldProps>(trees, 1, 5).text == "\xC3\xA9\xC3\xA9\xC3\xA9");
-}
-
-void TestAnEditsSerialDecidesWhetherASetFieldSetsTheText() {
-  SceneTrees trees = Shown();
-  Expect(Takes(trees, Add(1, 5, 0, NodeKind::kField)));
-  Expect(Takes(trees, Field(5, "start", 0)));
-  (void)trees.Commit();
-  const std::optional<std::uint32_t> first = trees.ApplyEdit(1, 5, "one");
-  const std::optional<std::uint32_t> second = trees.ApplyEdit(1, 5, "two");
-  Expect(first == 1U && second == 2U);
-  Expect(PropsOf<FieldProps>(trees, 1, 5).text == "two");
-  // An older seen keeps the text, past a lower max-length too, and applies
-  // the other properties.
-  app::SetField older = Field(5, "stale", 1, 1);
-  older.placeholder = "hint";
-  older.container.fill = "accent";
-  Expect(Takes(trees, older));
-  (void)trees.Commit();
-  const auto field = PropsOf<FieldProps>(trees, 1, 5);
-  Expect(field.text == "two");
-  Expect(field.placeholder == "hint");
-  Expect(field.container.fill == "accent");
-  Expect(field.max_length == 1);
-  // The latest serial sets the text; a newer one is a protocol error.
-  Expect(Says(trees, Field(5, "ab", 3)) ==
-         "seen is newer than the field's latest edit");
-  Expect(Takes(trees, Field(5, "fixed", 2, 10)));
-  (void)trees.Commit();
-  Expect(PropsOf<FieldProps>(trees, 1, 5).text == "fixed");
-  Expect(PropsOf<FieldProps>(trees, 1, 5).serial == 2);
 }
 
 // Covers: file-tracking R39: a field's whole text with its caret and anchor is
@@ -1409,7 +1378,7 @@ void TestASetFieldTextIsCheckedAndAppliedAtTheCommit() {
   SceneTrees trees = Shown();
   Expect(Takes(trees, Add(1, 5, 0, NodeKind::kField)));
   Expect(Takes(trees, Add(1, 6, 0, NodeKind::kBox)));
-  Expect(Takes(trees, Field(5, "start", 0)));
+  Expect(Takes(trees, Field(5, "start")));
   (void)trees.Commit();
   Expect(PropsOf<FieldProps>(trees, 1, 5).text == "start");
   Expect(PropsOf<FieldProps>(trees, 1, 5).caret == 5);
@@ -1435,7 +1404,7 @@ void TestASetFieldTextIsCheckedAndAppliedAtTheCommit() {
 void TestASetFieldTextOverTheMaxLengthIsRefusedAndASetFieldMovesTheCaret() {
   SceneTrees trees = Shown();
   Expect(Takes(trees, Add(1, 5, 0, NodeKind::kField)));
-  app::SetField set = Field(5, "ab", 0);
+  app::SetField set = Field(5, "ab");
   set.max_length = 3;
   Expect(Takes(trees, set));
   Expect(!Says(trees, app::SetFieldText{1, 5, "abcd", 0, 0}).empty());
@@ -1453,7 +1422,7 @@ void TestASetFieldTextOverTheMaxLengthIsRefusedAndASetFieldMovesTheCaret() {
 SceneTrees ShownWithACommittedField() {
   SceneTrees trees = Shown();
   Expect(Takes(trees, Add(1, 5, 0, NodeKind::kField)));
-  Expect(Takes(trees, Field(5, "", 0)));
+  Expect(Takes(trees, Field(5, "")));
   (void)trees.Commit();
   return trees;
 }
@@ -1463,7 +1432,7 @@ SceneTrees ShownWithACommittedField() {
 void TestAFieldMayStayOutOfFirstFocus() {
   SceneTrees trees = ShownWithACommittedField();
   Expect(PropsOf<FieldProps>(trees, 1, 5).first_focus);
-  app::SetField later = Field(5, "", 0);
+  app::SetField later = Field(5, "");
   later.first_focus = false;
   Expect(Takes(trees, later));
   (void)trees.Commit();
@@ -1596,16 +1565,6 @@ void TestDroppingThePendingChangesDropsTheRequests() {
   trees.DropPending();
   const CommitResult result = trees.Commit();
   Expect(result.focus.empty() && result.scrolls.empty());
-}
-
-void TestAnEditSurvivesACommitOfAnOtherChange() {
-  SceneTrees trees = ShownWithACommittedField();
-  Expect(trees.ApplyEdit(1, 5, "typed") == 1U);
-  Expect(Takes(trees, Add(1, 6, 0)));
-  (void)trees.Commit();
-  Expect(PropsOf<FieldProps>(trees, 1, 5).text == "typed");
-  Expect(trees.ApplyEdit(1, 6, "x") == std::nullopt);
-  Expect(trees.ApplyEdit(2, 5, "x") == std::nullopt);
 }
 
 // ----- Own enabled setting and the box flags (toolkit-polish).
@@ -3419,11 +3378,9 @@ int main() {
   TestABoxKeepsItsFocusStopAndReportSizeAndAStopOutsideItIsAProblem();
   TestARoleIsAnAccessibilityRoleOrEmpty();
   TestEveryStringValueIsParsedOnceAndABadOneIsAProblem();
-  TestAFieldsTextIsAtMostItsMaxLengthWhenSeenIsTheLatestSerial();
-  TestAnEditsSerialDecidesWhetherASetFieldSetsTheText();
+  TestAFieldsTextIsAtMostItsMaxLength();
   TestASetFieldTextIsCheckedAndAppliedAtTheCommit();
   TestASetFieldTextOverTheMaxLengthIsRefusedAndASetFieldMovesTheCaret();
-  TestAnEditSurvivesACommitOfAnOtherChange();
   TestAFieldMayStayOutOfFirstFocus();
   TestAFocusRequestNamesAFieldAndAClearAWindowInUse();
   TestAScrollNamesAListOfTheWindow();

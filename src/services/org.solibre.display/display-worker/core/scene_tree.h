@@ -177,16 +177,12 @@ struct TextProps {
 struct FieldProps {
   Container container;
   std::string text;
-  /// The latest edit's serial; 0 before any (R35).
-  std::uint32_t serial = 0;
   std::string placeholder;
   std::string font;
   std::string colour;
   std::uint16_t max_length = 1;
   /// Whether the field may take its window's first focus (files-app R42).
   bool first_focus = true;
-  /// Whether the field's steps are the app's undo stack's (R51).
-  bool joins_undo = true;
   /// The caret and the end of the selection that stays put, as bytes of the
   /// text, which the toolkit sends with the text (file-tracking R39). Both are
   /// on character boundaries of the text, and at its end for a text a
@@ -228,8 +224,6 @@ struct AreaProps {
   std::size_t anchor = 0;
   std::string font;
   std::string colour;
-  /// Whether the area's steps are the app's undo stack's (R51).
-  bool joins_undo = true;
   /// What the commit answers of the texts sent since the last one, in the
   /// pending copy alone.
   std::vector<SetAnswer> answers;
@@ -693,13 +687,6 @@ class SceneTrees {
   /// the node isn't an enabled divider.
   [[nodiscard]] std::optional<DividerChange> Divide(WindowId window,
                                                     NodeId node, int width);
-
-  /// The worker's edit of a field's text (R35), written into the pending and
-  /// committed copies so a commit never loses it. It gives the edit's serial,
-  /// or nothing when the window or node isn't a field.
-  [[nodiscard]] std::optional<std::uint32_t> ApplyEdit(WindowId window,
-                                                       NodeId node,
-                                                       const std::string &text);
 
  private:
   /// A window being changed: its tree, whether it was created since the

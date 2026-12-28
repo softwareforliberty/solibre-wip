@@ -1,7 +1,7 @@
-// The toolkit's copy of one text area's text (text-editor R12): each
-// `area-edited` applied to it, the serial of the last, and the sets of its
-// text that wait for the worker's answer. Pure: the memory it maps comes
-// through the `TextMemory` port.
+// The toolkit's copy of one text area's text (text-editor R12): each change
+// applied to it, the serial of the last, and the sets of its text that wait
+// for the worker's answer. Pure: the memory it seals comes through the
+// `TextMemory` port.
 #ifndef SOLIBRE_TOOLKIT_CORE_AREA_COPY_H_
 #define SOLIBRE_TOOLKIT_CORE_AREA_COPY_H_
 
@@ -39,8 +39,6 @@ struct AppliedEdit {
 struct OutgoingSet {
   /// The sealed memory that holds the text; null for an empty text.
   std::shared_ptr<const SealedPixels> memory;
-  /// The serial of the last edit the copy has applied.
-  std::uint32_t seen = 0;
   /// The text's size in bytes.
   std::uint64_t bytes = 0;
   /// The serial of this text: the changes made on it name it as their
@@ -65,7 +63,7 @@ class AreaCopy {
   [[nodiscard]] display::scene::RopeAllocator &Allocator() const {
     return *allocator_;
   }
-  /// The serial of the last `area-edited` applied, or 0.
+  /// The serial of the last change or set taken, or 0.
   [[nodiscard]] std::uint32_t Serial() const { return serial_; }
   /// Which text the copy holds, as a count: another when the text became one
   /// the editor and the kept texts knew nothing of (a set the worker took,
@@ -73,12 +71,6 @@ class AreaCopy {
   [[nodiscard]] std::uint32_t Epoch() const { return epoch_; }
   /// The serial of the next change or set, which the copy has now taken.
   [[nodiscard]] std::uint32_t NextSerial() { return ++serial_; }
-
-  /// Applies `edited` to the text: its bytes inline, or mapped through
-  /// `memory` from its `text-memfd` and shared, never copied. `NoMemory` when
-  /// the change cannot be held or mapped, and then nothing has changed.
-  [[nodiscard]] std::expected<AppliedEdit, display::scene::NoMemory> Apply(
-      const display::protocol::app::AreaEdited &edited, TextMemory &memory);
 
   /// The caret and the anchor, in bytes, as the last `ApplyChange` left
   /// them; 0 before any.
@@ -106,8 +98,8 @@ class AreaCopy {
   [[nodiscard]] std::expected<std::shared_ptr<const AreaTextBody>, Error> Set(
       std::string_view text, TextMemory &memory);
   /// A new session: the worker knows nothing of the text. Seals the current
-  /// copy, never the last set's text, to send with `seen` 0 and makes it the
-  /// outstanding set, and resets the last serial applied to 0. A set that was
+  /// copy, never the last set's text, to send and makes it the outstanding
+  /// set, and resets the last serial to 0. A set that was
   /// outstanding is kept to be sent after the answer, unless a newer one
   /// waits; a set that waits keeps waiting. None to send for an empty copy.
   /// `kNoMemory`, with nothing changed, when the copy cannot be sealed.

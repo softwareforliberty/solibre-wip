@@ -1160,6 +1160,4 @@ Effects Interaction::Retain(const std::function<NodeState(NodeId)> &state) {
   return effects;
 }
 
-bool IsModifierKey(std::uint32_t keysym) { return ModifierBit(keysym) != 0; }
-
 }  // namespace solibre::display

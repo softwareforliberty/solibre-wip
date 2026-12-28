@@ -18,7 +18,6 @@
 #include "../../../../../tests/support/cxx/failing_memory.h"
 #include "core/typing_record.h"
 #include "core/typing_steps.h"
-#include "protocol/app.h"
 
 // The values are the cases' own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
@@ -30,7 +29,6 @@ using solibre::testing::Expect;
 using solibre::testing::FailingMemory;
 using solibre::toolkit::detail::FieldKey;
 using solibre::toolkit::detail::TextChange;
-using solibre::toolkit::detail::TextHistory;
 using solibre::toolkit::detail::TextModel;
 using solibre::toolkit::detail::TypingSteps;
 using solibre::undo::UndoStack;
@@ -256,42 +254,44 @@ void TestTheTypingStepsGoBeforeTheStackWithOrWithoutAReset() {
 }
 
 // jscpd:ignore-end
-/// A worker that writes down what it was asked.
-class FakeHistory final : public TextHistory {
- public:
-  void UndoText(const FieldKey &field, std::uint32_t serial,
-                bool redo) override {
-    asked.push_back(std::string(redo ? "redo " : "undo ") +
-                    std::to_string(field.node) + " " + std::to_string(serial));
-  }
-  void TextBreak(const FieldKey &field, std::uint32_t serial) override {
-    asked.push_back("break " + std::to_string(field.node) + " " +
-                    std::to_string(serial));
-  }
-  std::vector<std::string> asked;
-};
 
-// Covers: file-tracking R40, toolkit-parts R51: while the worker still holds
-// some fields' text, a break and a window's removal tell it of those fields
-// only, and each step is undone where its field's text is.
-void TestStepsOfTheModelAndOfTheWorkerLiveSideBySide() {
+// An app step between two Typing steps keeps the order they came in.
+void TestATypingStepAndAnAppStepKeepTheOrderTheyCameIn() {
   FailingMemory memory;
   FakeModel model;
-  FakeHistory worker;
   UndoStack stack(memory);
-  TypingSteps typing(stack, worker, model);
-  Expect(typing.OnEdit(kField, Typed(0, "ab"), 1, 100));
-  typing.OnReport(kOther, solibre::display::protocol::app::UndoChange::kAdded,
-                  5);
-  typing.BreakAll();
-  Expect(worker.asked == std::vector<std::string>{"break 4 5"});
-  Expect(stack.Undo().has_value());
-  Expect(worker.asked.back() == "undo 4 5");
-  Expect(stack.Undo().has_value());
-  Expect(model.Last() == "reverse 3 0 [] [ab]");
+  TypingSteps typing(stack, model);
+  int undone = 0;
+  Expect(typing.OnEdit(kField, Typed(0, "a"), 1, 100));
+  Expect(stack
+             .Register("Set",
+                       [&undone] {
+                         ++undone;
+                         return solibre::undo::UndoResult::kChanged;
+                       })
+             .has_value());
+  Expect(typing.OnEdit(kField, Typed(1, "b"), 2, 200));
+  stack.EndTurn();
+  Expect(stack.Undo().has_value() && model.Last() == "reverse 3 1 [] [b]");
+  Expect(stack.Undo().has_value() && undone == 1);
+  Expect(stack.Undo().has_value() && model.Last() == "reverse 3 0 [] [a]");
+  Expect(!stack.CanUndo());
+}
+
+// Fields of one node id in two windows are two fields, and a window's going
+// drops the steps of its fields only.
+void TestForgettingAWindowDropsItsFieldsStepsOnly() {
+  FailingMemory memory;
+  FakeModel model;
+  UndoStack stack(memory);
+  TypingSteps typing(stack, model);
+  const FieldKey elsewhere{2, 3};
+  Expect(typing.OnEdit(kField, Typed(0, "a"), 1, 100));
+  Expect(typing.OnEdit(elsewhere, Typed(0, "x"), 1, 100));
   typing.ForgetWindow(1);
-  // Only the worker's field is told of the window's going.
-  Expect(worker.asked.size() == 3 && worker.asked.back() == "break 4 5");
+  Expect(stack.Undo().has_value());
+  Expect(model.Last() == "reverse 3 0 [] [x]");
+  Expect(!stack.CanUndo());
 }
 
 }  // namespace
@@ -310,6 +310,7 @@ int main() {
   TestAJoinTheMemoryCannotHoldDropsTheFieldsStepsAndTheMark();
   TestEveryAllocationFailingInTurnLeavesNoLeak();
   TestTheTypingStepsGoBeforeTheStackWithOrWithoutAReset();
-  TestStepsOfTheModelAndOfTheWorkerLiveSideBySide();
+  TestATypingStepAndAnAppStepKeepTheOrderTheyCameIn();
+  TestForgettingAWindowDropsItsFieldsStepsOnly();
   return check_status();
 }

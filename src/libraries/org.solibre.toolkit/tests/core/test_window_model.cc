@@ -54,6 +54,9 @@ using solibre::toolkit::testing::FakeTextMemory;
 using solibre::toolkit::testing::FakeWindowEvents;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::MakeNode;
+// jscpd:ignore-start (each file names the symbols it uses)
+using solibre::toolkit::testing::SeedArea;
+// jscpd:ignore-end
 namespace edit = solibre::toolkit::detail::edit;
 using Kind = scene::Kind;
 using Node = std::unique_ptr<NodeState>;
@@ -200,7 +203,7 @@ void TestEachKindIsSetWithItsOwnMessage() {
   Expect(!As<app::SetButton>(out.at(1)).item.enabled);
   const auto &set_field = As<app::SetField>(out.at(3));
   Expect(set_field.text == "abc" && set_field.placeholder == "hint");
-  Expect(set_field.max_length == 10 && set_field.seen == 0);
+  Expect(set_field.max_length == 10);
   const auto &set_list = As<app::SetList>(out.at(7));
   Expect(set_list.rows == 5 && set_list.row_height == 30);
 }
@@ -229,7 +232,7 @@ void TestATextAreaIsAddedSetAndItsTextSentOnce() {
   Expect(set.container.fill == "text-area.fill" && set.font == "font.mono");
   Expect(set.colour == "text.body" && !set.item.enabled);
   const auto &text = As<app::SetAreaTextOut>(out.at(2));
-  Expect(text.node == area->Id() && text.seen == 0 && text.text.bytes == 5);
+  Expect(text.node == area->Id() && text.text.bytes == 5);
   Expect(out.at(2).pixels != nullptr);
   Expect(window.Send().empty());
 }
@@ -274,10 +277,7 @@ Node EditedArea(Window &window, FakeTextMemory &memory,
                 const std::string &text) {
   window.model.SetTextMemory(memory);
   Node area = Add(window.model.Root(), Kind::kTextArea);
-  app::AreaEdited edited;
-  edited.serial = 4;
-  edited.text = text;
-  Expect(area->Area()->Apply(edited, memory).has_value());
+  SeedArea(*area->Area(), text, memory);
   (void)window.Send();
   return area;
 }
@@ -292,7 +292,7 @@ void TestAReplayGivesAnEditedAreaItsCopyAtSerialZero() {
   Expect(CountOf<app::SetTextArea>(out) == 1);
   Expect(CountOf<app::SetAreaTextOut>(out) == 1);
   const auto &set = As<app::SetAreaTextOut>(out.at(out.size() - 1));
-  Expect(set.node == area->Id() && set.seen == 0 && set.text.bytes == 10);
+  Expect(set.node == area->Id() && set.text.bytes == 10);
   Expect(memory.sealed.back() == "typed text");
   Expect(area->Area()->Serial() == 0);
   Expect(!window.model.TakeTextLost());
@@ -805,49 +805,26 @@ void TestASetFieldTextGoesOutWithTheCaretAtItsEnd() {
   }
   Expect(window.Send().empty());
 
-  field->Accept("héllo!", 3);
-  Expect(field->Model()->text == "héllo!");
-  Expect(window.Send().empty());
+  // The toolkit's own text input changes the model; the record follows it.
+  field->Model()->text = "héllo!";
+  Expect(field->FollowModel());
+  (void)window.Send();
+  Expect(field->Props().text == "héllo!");
   Expect(edit::SetFieldText(*field, "héllo!").has_value());
   Expect(CountOf<app::SetFieldText>(window.Send()) == 0);
-  Expect(CountOf<app::SetFieldText>(window.model.Replay()) == 0);
 }
 
-void TestAReplayStartsEveryFieldsSeenAtZero() {
+void TestAReplaySendsEachFieldsLatestText() {
   Window window;
   const Node field = Add(window.model.Root(), Kind::kField);
   Expect(field->Edit([](Properties &p) { p.text = "hello"; }).has_value());
-  field->Accept("hello!", 7);
-  Expect(field->Props().seen == 7);
+  field->Model()->text = "hello!";
+  Expect(field->FollowModel());
   (void)window.Send();
 
   const auto out = window.model.Replay();
   Expect(CountOf<app::SetField>(out) == 1);
-  Expect(As<app::SetField>(out.at(3)).seen == 0);
   Expect(As<app::SetField>(out.at(3)).text == "hello!");
-  Expect(field->Props().seen == 0);
-}
-
-// Covers: toolkit-demo R56: a field the user edited and the app then moved is
-// a new node to the worker, whose edit serial is 0, so it is sent with `seen`
-// 0.
-void TestAMovedEditedFieldIsSentWithSeenZero() {
-  Window window;
-  const Node field = Add(window.model.Root(), Kind::kField);
-  Expect(field->Edit([](Properties &p) { p.text = "hello"; }).has_value());
-  (void)window.Send();
-  field->Accept("hello!", 3);
-  window.model.Root().Release(*field);
-  Expect(window.model.Root().Adopt(*field).has_value());
-
-  const auto out = window.Send();
-  Expect(CountOf<app::SetField>(out) == 1);
-  Expect(field->Props().seen == 0);
-  for (const auto &message : out) {
-    if (Is<app::SetField>(message)) {
-      Expect(As<app::SetField>(message).seen == 0);
-    }
-  }
 }
 
 void TestAReplayOfANodeNotYetSentGivesItWhole() {
@@ -1623,31 +1600,22 @@ void TestResizingRecordsTheLatestSize() {
   Expect(window.model.CurrentSize() == (Size{500, 350}));
 }
 
-void TestAFieldEditIsAcceptedThenMaybeAmendedWithItsSerial() {
+void TestAFieldAmendmentIsSentAndOneThatBreaksARuleIsNot() {
   Window window;
   const Node field = Add(window.model.Root(), Kind::kField);
   Expect(field->Edit([](Properties &p) { p.max_length = 5; }).has_value());
   (void)window.Send();
 
-  // An accepted edit: the record follows it, and nothing is sent.
-  field->Accept("abc", 4);
-  Expect(field->Props().text == "abc" && field->Props().seen == 4);
-  Expect(window.Send().empty());
-  // An amendment is sent with that edit's serial.
-  field->Accept("abcd", 5);
   Expect(field->Amend("ab"));
   const auto out = window.Send();
-  Expect(out.size() == 2);
   Expect(As<app::SetField>(out.at(0)).text == "ab");
-  Expect(As<app::SetField>(out.at(0)).seen == 5);
   Expect(CountOf<app::SetFieldText>(out) == 1);
-  // An amendment that breaks a rule is not applied: the edit stands.
-  field->Accept("abcde", 6);
+  // An amendment that breaks a rule is not applied: the text stands.
   Expect(!field->Amend("toolong"));
-  Expect(field->Props().text == "abcde" && field->Props().seen == 6);
+  Expect(field->Props().text == "ab");
   Expect(window.Send().empty());
-  // An accepted edit is counted as text the window holds.
-  Expect(window.model.Counts().text_bytes == 5);
+  // The text is counted as text the window holds.
+  Expect(window.model.Counts().text_bytes == 2);
 }
 
 void TestARecordBuiltOutsideAWindowIsTestedWhenItsSubtreeJoins() {
@@ -1947,31 +1915,6 @@ void TestAGridMayReplaceTheGridItHolds() {
                  Error::kLimit));
 }
 
-// Covers: toolkit-parts R51: a field or text area is sent as joining the
-// undo stack only while its window has one and the app hasn't kept it out.
-void TestAFieldAndAnAreaAreSentJoiningOnlyWithAStackAndNotKeptOut() {
-  Window window;
-  const Node field = Add(window.model.Root(), Kind::kField);
-  const Node area = Add(window.model.Root(), Kind::kTextArea);
-  auto out = window.Send();
-  Expect(!As<app::SetField>(out.at(3)).joins_undo);
-  Expect(CountOf<app::SetTextArea>(out) == 1);
-  Expect(!As<app::SetTextArea>(out.at(5)).joins_undo);
-
-  window.model.SetStacked(true);
-  out = window.Send();
-  Expect(CountOf<app::SetField>(out) == 1 &&
-         CountOf<app::SetTextArea>(out) == 1);
-  Expect(As<app::SetField>(out.at(0)).joins_undo);
-  Expect(As<app::SetTextArea>(out.at(1)).joins_undo);
-
-  Expect(field->Edit([](Properties &p) { p.joins_undo = false; }).has_value());
-  out = window.Send();
-  Expect(CountOf<app::SetField>(out) == 1);
-  Expect(!As<app::SetField>(out.at(0)).joins_undo);
-  Expect(window.Send().empty());
-}
-
 // Covers: toolkit-parts R51: a field or text area that leaves the window is
 // told to the window's events, a box is not.
 void TestAFieldOrAreaLeavingTheWindowIsToldToItsEvents() {
@@ -2166,8 +2109,7 @@ int main() {
   TestTheLiveIdsStayBoundedWhileWidgetsComeAndGo();
   TestAReplayGivesTheWholeWindowAtItsLatestSize();
   TestASetFieldTextGoesOutWithTheCaretAtItsEnd();
-  TestAReplayStartsEveryFieldsSeenAtZero();
-  TestAMovedEditedFieldIsSentWithSeenZero();
+  TestAReplaySendsEachFieldsLatestText();
   TestAReplayOfANodeNotYetSentGivesItWhole();
   TestAReplayBringsNoRemoveOfWhatTheOldWorkerHeld();
   TestASubtreeBuiltOutsideJoinsWithItsIdsInOrder();
@@ -2226,10 +2168,9 @@ int main() {
   TestAGridMayReplaceTheGridItHolds();
   TestTheRootIsTheWindowsNodeWithTheWindowRole();
   TestResizingRecordsTheLatestSize();
-  TestAFieldEditIsAcceptedThenMaybeAmendedWithItsSerial();
+  TestAFieldAmendmentIsSentAndOneThatBreaksARuleIsNot();
   TestARefusedEditLeavesTheWindowsCountsAlone();
   TestAReplacementThatCannotJoinLeavesAnOldChildOfAnyBigSizeAlone();
-  TestAFieldAndAnAreaAreSentJoiningOnlyWithAStackAndNotKeptOut();
   TestAFieldOrAreaLeavingTheWindowIsToldToItsEvents();
   return check_status();
 }

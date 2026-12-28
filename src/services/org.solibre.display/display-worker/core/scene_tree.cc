@@ -1055,25 +1055,16 @@ std::expected<void, std::string> SceneTrees::Handle(
     return Problem(common.error());
   }
   const FieldProps &was = std::get<FieldProps>((*target)->props);
-  if (m.seen > was.serial) {
-    return Problem("seen is newer than the field's latest edit");
-  }
-  // An older `seen` keeps the text, whatever the new `max-length` is.
-  const bool sets_text = m.seen == was.serial;
-  if (sets_text) {
-    if (const auto fits = scene::CheckFieldText(m.text, m.max_length); !fits) {
-      return Broke(fits.error());
-    }
+  if (const auto fits = scene::CheckFieldText(m.text, m.max_length); !fits) {
+    return Broke(fits.error());
   }
   FieldProps field{std::move(common->container),
-                   sets_text ? m.text : was.text,
-                   was.serial,
+                   m.text,
                    m.placeholder,
                    m.font,
                    m.colour,
                    m.max_length,
-                   m.first_focus,
-                   m.joins_undo};
+                   m.first_focus};
   // A text this set changes puts the caret at its end, as the app's set does;
   // the toolkit's `set-field-text` that follows may say otherwise.
   const bool changes_text = field.text != was.text;
@@ -1280,7 +1271,6 @@ std::expected<void, std::string> SceneTrees::Handle(
   area.container = std::move(common->container);
   area.font = m.font;
   area.colour = m.colour;
-  area.joins_undo = m.joins_undo;
   (*target)->item = std::move(common->item);
   (*target)->props = std::move(area);
   return {};
@@ -1871,36 +1861,6 @@ void SceneTrees::EndAnimation(WindowId window, NodeId node,
       }
     }
   }
-}
-
-std::optional<std::uint32_t> SceneTrees::ApplyEdit(WindowId window, NodeId node,
-                                                   const std::string &text) {
-  // The field a tree's node is, when it is one.
-  const auto field_of = [](Tree &tree, NodeId id) -> FieldProps * {
-    Node *found = tree.Mutable(id);
-    return found == nullptr ? nullptr : std::get_if<FieldProps>(&found->props);
-  };
-  const auto shown = committed_.find(window);
-  if (shown == committed_.end()) {
-    return std::nullopt;
-  }
-  FieldProps *field = field_of(shown->second.tree, node);
-  if (field == nullptr) {
-    return std::nullopt;
-  }
-  ++field->serial;
-  field->text = text;
-  const std::uint32_t serial = field->serial;
-  if (const auto pending = pending_.find(window); pending != pending_.end()) {
-    if (FieldProps *copy = field_of(pending->second.window.tree, node)) {
-      Replace(pending->second.counts.text_bytes,
-              copy->text.size() + copy->placeholder.size(),
-              text.size() + copy->placeholder.size());
-      copy->serial = serial;
-      copy->text = text;
-    }
-  }
-  return serial;
 }
 
 std::vector<NodeId> RadioGroupOf(const Tree &tree, NodeId id) {

@@ -19,15 +19,16 @@ can be sandboxed to it.
 
 ## Why the worker holds a text area's text
 
-An editor's text can be 100 MiB, and a hung app's window must still take
-typing. So a text area's text is the worker's: a persistent tree of chunks
-(decision record 0011), where an edit shares every chunk it does not change,
-so nothing is copied outside the edited range and undo keeps the earlier trees
-for free. The worker lays out and draws only the paragraphs on show, and tells
-the app of each edit with `area-edited`; the app's own copy, in the toolkit,
-follows. The text reaches the worker through a `memfd`, so no path is opened
-and no byte is copied twice, and an app is never sent more of the text than the
-range an edit changed.
+An editor's text can be 100 MiB, and a hung app's window must still scroll and
+blink its caret. So the worker keeps the text it draws: a persistent tree of
+chunks (decision record 0011), where a change shares every chunk it does not
+change, so nothing is copied outside the changed range. The worker lays out
+and draws only the paragraphs on show. It edits nothing: the app's toolkit
+applies each key to its own copy and sends the worker the change as
+`change-area-text`, so the two copies agree and the app's undo steps are the
+toolkit's. The text reaches the worker through a `memfd`, so no path is opened
+and no byte is copied twice, and the app sends no more of the text than the
+range a change touched.
 
 ## Why the core opens documents
 

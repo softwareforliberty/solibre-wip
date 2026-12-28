@@ -12,19 +12,18 @@
 #include "core/area_copy.h"
 #include "core/typing_record.h"
 #include "core/typing_steps.h"
-#include "protocol/app.h"
 
 // The offsets and bytes below are test data.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
-namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
 using solibre::toolkit::detail::AreaCopy;
 using solibre::toolkit::detail::AreaModels;
 using solibre::toolkit::detail::FieldKey;
 using solibre::toolkit::detail::TextChange;
 using solibre::toolkit::testing::FakeTextMemory;
+using solibre::toolkit::testing::SeedArea;
 
 constexpr FieldKey kFirst{1, 3};
 constexpr FieldKey kSecond{1, 4};
@@ -35,10 +34,7 @@ std::string TextOf(const AreaCopy &copy) {
 
 void Seed(AreaCopy &copy, const std::string &text) {
   FakeTextMemory memory;
-  app::AreaEdited edited;
-  edited.serial = 1;
-  edited.text = text;
-  Expect(copy.Apply(edited, memory).has_value());
+  SeedArea(copy, text, memory);
 }
 
 void TestAnEditIsAppliedAndReversedOnTheCopyOfItsField() {

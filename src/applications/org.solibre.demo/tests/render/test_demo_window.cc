@@ -21,7 +21,9 @@
 #include "../../../../../tests/support/cxx/pipe.h"
 #include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.file-operations/tests/support/fakes.h"
+#include "../../../../libraries/org.solibre.toolkit/tests/api/edit_field.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/api/harness.h"
+#include "../../../../libraries/org.solibre.toolkit/tests/api/in_turns.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/fake_platform.h"
 #include "config_watch.h"
 #include "core/pages.h"
@@ -55,11 +57,14 @@ using solibre::toolkit::Application;
 using solibre::toolkit::Error;
 using solibre::toolkit::SidebarMode;
 using solibre::toolkit::testing::Batch;
+using solibre::toolkit::testing::EditField;
 using solibre::toolkit::testing::Failed;
 using solibre::toolkit::testing::FakePlatform;
+using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
+using solibre::toolkit::testing::SubmitField;
 using std::chrono::seconds;
 
 // The window's id, and the places of the pages in the sidebar.
@@ -125,27 +130,6 @@ void TestOnlyTheTextFieldTakesTheFirstFocus() {
     }
   }
   Expect(first == 1);
-}
-
-// Covers: toolkit-parts R57: the demo's fields join its window's undo stack.
-void TestTheDemosFieldsJoinItsWindowsStack() {
-  Demo demo;
-
-  Expect(demo.harness.Run() == 1);
-
-  const auto &platform = demo.harness.Platform();
-  for (const char *placeholder : {"Type something", "Digits only"}) {
-    const std::uint32_t node =
-        solibre::demo::testing::FieldNode(platform, placeholder);
-    Expect(node != 0);
-    bool joins = false;
-    for (const auto &set : SentOf<app::SetField>(platform)) {
-      if (set.node == node) {
-        joins = set.joins_undo;
-      }
-    }
-    Expect(joins);
-  }
 }
 
 // Covers: toolkit-demo R58: the freeze button sleeps ten seconds once for
@@ -376,10 +360,11 @@ void TestSearchingSwitchShowsTheControlsPageAtItsSwitchSection() {
   const Ids ids = IdsOfTheDemo();
   Demo demo;
 
-  Expect(
-      demo.harness.Run({Wide(ids),
-                        Messages(app::Edited{kWindow, ids.search, 1, "Switch"}),
-                        Messages(app::Submitted{kWindow, ids.search})}) == 1);
+  InTurns(demo.harness,
+          {[] {},
+           [&] { EditField(demo.harness, kWindow, ids.search, "", "Switch"); },
+           [&] { SubmitField(demo.harness, kWindow, ids.search); }, [] {}},
+          {Wide(ids)});
 
   ExpectControlsScrolledToSwitch(demo);
 }
@@ -1164,8 +1149,9 @@ void TestTheShortBarSampleSaysNoSearchThenTheSearch() {
 
   Demo demo;
   Expect(demo.window->ShowPage(kWindowParts).has_value());
-  Expect(demo.harness.Run({Messages(app::Edited{kWindow, search, 1, "abc"})}) ==
-         1);
+  InTurns(demo.harness,
+          {[] {}, [&] { EditField(demo.harness, kWindow, search, "", "abc"); },
+           [] {}});
 
   Expect(LastTextOf(demo.harness.Platform(), text) == "Search: abc");
 }
@@ -1334,7 +1320,6 @@ int main() {
   TestReopenWithNoRoomForAWindowSaysNothing();
   TestTheWindowIsDemoSizedAndResizable();
   TestOnlyTheTextFieldTakesTheFirstFocus();
-  TestTheDemosFieldsJoinItsWindowsStack();
   TestTheFreezeButtonSleepsTenSecondsOnceForEachClick();
   TestClosingTheWindowDoesNotEndTheLoop();
   TestTheDemoIsNotMadeOnAnApplicationThatIsNotConnected();

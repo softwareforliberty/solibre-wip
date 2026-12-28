@@ -152,7 +152,6 @@ CoreMessage WireOf(const scene::KeptMessage &message) {
       return worker::Open{message.path};
     case scene::MessageKind::kAbout:
       return worker::About{};
-    case scene::MessageKind::kUndoAsked:
     case scene::MessageKind::kPopUpAnswer:
       // The worker's own report to its app, which the core never keeps: a bug.
       std::abort();

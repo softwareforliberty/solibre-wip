@@ -15,7 +15,9 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../fake_platform.h"
+#include "edit_field.h"
 #include "harness.h"
+#include "in_turns.h"
 #include "protocol/app.h"
 #include "solibre/toolkit/search_field.h"
 // jscpd:ignore-end
@@ -30,10 +32,13 @@ namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
 using solibre::toolkit::SearchField;
 using solibre::toolkit::testing::ContentOf;
+using solibre::toolkit::testing::EditField;
 using solibre::toolkit::testing::Harness;
+using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
+using solibre::toolkit::testing::SubmitField;
 // jscpd:ignore-end
 
 constexpr std::uint32_t kEscape = 0xff1b;
@@ -106,13 +111,16 @@ void TestTheClearButtonFollowsTheTextWhateverChangedIt() {
   Harness harness;
   SearchField &search = ContentOf<SearchField>(harness);
   Expect(search.SetText("abc").has_value());
-  Expect(harness.Run({Messages(app::Edited{1, kField, 1, ""})}) == 1);
+  InTurns(
+      harness,
+      {[] {}, [&harness] { EditField(harness, 1, kField, "abc", ""); }, [] {}});
   Expect(SentOf<app::NodeRemove>(harness.Platform()).size() == 1);
   Expect(SentOf<app::NodeRemove>(harness.Platform()).at(0).node == 3);
 
   Harness second;
   const SearchField &other = ContentOf<SearchField>(second);
-  Expect(second.Run({Messages(app::Edited{1, kField, 1, "x"})}) == 1);
+  InTurns(second,
+          {[] {}, [&second] { EditField(second, 1, kField, "", "x"); }, [] {}});
   Expect(SentOf<app::NodeAdd>(second.Platform()).size() == 5);
   Expect(other.Text() == "x");
 }
@@ -178,7 +186,8 @@ void TestATextFieldsCallsReachTheField() {
   int submits = 0;
   search.OnSubmitted([&submits] { ++submits; });
 
-  Expect(harness.Run({Messages(app::Submitted{1, kField})}) == 1);
+  InTurns(harness,
+          {[] {}, [&harness] { SubmitField(harness, 1, kField); }, [] {}});
 
   const auto field = LastFor<app::SetField>(harness.Platform(), kField);
   Expect(field.placeholder == "Find" && field.max_length == 5);

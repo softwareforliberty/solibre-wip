@@ -146,12 +146,10 @@ class Rig {
   // A field of `width` by 20 at (x, y) that holds `text` and takes ten code
   // points.
   void Field(std::uint32_t node, int x, int y, const std::string &text = "",
-             int width = 30, std::uint32_t seen = 0, bool first_focus = true,
-             bool focus_ring = true) {
+             int width = 30, bool first_focus = true, bool focus_ring = true) {
     Ensure(node, app::NodeKind::kField);
     auto field = Placed<app::SetField>(node, x, y, width, 20);
     field.text = text;
-    field.seen = seen;
     field.max_length = 10;
     field.item.enabled = true;
     field.item.focus_ring = focus_ring;
@@ -1442,7 +1440,7 @@ void TestAListRemovedDuringADragEndsItAndItsDeadlines() {
 void TestAFocusRequestMovesTheFocusAndTellsOfTheFields() {
   Rig rig;
   rig.Field(5, 10, 10);
-  rig.Field(6, 50, 10, "", 30, 0, false);
+  rig.Field(6, 50, 10, "", 30, false);
   rig.CommitAndFocus();
   (void)rig.Frame();
   Expect(FocusTold(rig) == Strings{"5:on"});
@@ -1479,7 +1477,7 @@ void TestAFocusRequestWaitsForTheWindowsKeyboardFocus() {
 // is applied in its first frame.
 void TestAFocusRequestOfTheCommitThatMadeTheFieldIsTakenInTheFirstFrame() {
   Rig rig;
-  rig.Field(5, 10, 10, "", 30, 0, false);
+  rig.Field(5, 10, 10, "", 30, false);
   rig.Commit();
   rig.Scene().OnFocus(true, kNow);
   rig.Scene().RequestFocus(5);
@@ -1749,7 +1747,7 @@ void TestAFieldWithItsRingOffStillTakesTheFocusByClick() {
   using Kind = solibre::display::protocol::worker::PointerKind;
   Rig rig;
   rig.Button(5, 10, 10);
-  rig.Field(6, 50, 10, "", 30, 0, false, false);
+  rig.Field(6, 50, 10, "", 30, false, false);
   rig.CommitAndFocus();
   Pointer(rig, Kind::kPress, 60, 20);
   Pointer(rig, Kind::kRelease, 60, 20);
@@ -1914,7 +1912,6 @@ void TestEnterOnAFocusedFieldIsNotTakenAndSubmitsNothing() {
   rig.Field(6, 50, 10);
   rig.CommitAndFocus();
   Expect(!Key(rig, kReturn));
-  Expect(rig.Scene().TakeSubmitted().empty());
 }
 
 void TestAHoverOrAPressWantsAFrameAndMovesTheButtonsFillOverTheStateTime() {

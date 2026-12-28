@@ -7,6 +7,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <expected>
 #include <functional>
 #include <map>
@@ -175,6 +176,20 @@ class FakeTextMemory final : public detail::TextMemory {
   std::map<int, std::shared_ptr<const std::string>> provided_;
 };
 
+/// Gives `copy` the text `text` as a worker of a new session holds it: set,
+/// answered, and at serial 0, with the caret at its start.
+inline void SeedArea(detail::AreaCopy &copy, const std::string &text,
+                     detail::TextMemory &memory) {
+  const auto set = copy.Set(text, memory);
+  if (!set || !copy.TakeToSend() || !copy.Answered(std::nullopt)) {
+    std::abort();
+  }
+  const auto replayed = copy.Replay(memory);
+  if (!replayed || (replayed->has_value() && !copy.Answered(std::nullopt))) {
+    std::abort();
+  }
+}
+
 /// Icon files held in memory, which keep the paths that were read.
 class FakeIconFiles final : public detail::IconFiles {
  public:
@@ -268,13 +283,6 @@ class FakeEditSteps final : public detail::EditSteps {
 /// A stack that writes down what it was asked.
 class FakeStack final : public detail::StackEvents {
  public:
-  void TextStep(const detail::FieldKey &field, app::UndoChange change,
-                std::uint32_t serial) override {
-    steps.push_back(std::to_string(field.window) + "/" +
-                    std::to_string(field.node) + " " +
-                    std::to_string(static_cast<int>(change)) + " " +
-                    std::to_string(serial));
-  }
   void Forget(const detail::FieldKey &field) override {
     steps.push_back("forget " + std::to_string(field.window) + "/" +
                     std::to_string(field.node));

@@ -763,26 +763,19 @@ void TestTheSearchButtonOfAnAutoSidebarAtAMediumWidthOpensTheOverlayOnTheField()
   Expect(!sent.Focused().empty() && sent.Focused().back() == sent.Field());
 }
 
-// Covers: R16, R20: Escape in a search field that has text empties it and keeps
-// the overlay open; Escape once it is empty closes the overlay.
-void TestEscapeInTheSearchFieldEmptiesItBeforeItClosesTheOverlay() {
+// Covers: R16, R20: Escape in an empty search field closes the overlay. (That
+// Escape in one with text empties it first is the search field's own case,
+// tests/api/test_search_field.cc: the fake worker has no fonts to type with.)
+void TestEscapeInAnEmptySearchFieldClosesTheOverlay() {
   const Phase open = [](const Sent &first) {
     return std::vector<Batch>{Resized(600), Click(first.Tip("Search"))};
   };
-  const Phase type_and_escape = [](const Sent &opened) {
+  const Phase focus_and_escape = [](const Sent &opened) {
     return std::vector<Batch>{
         Messages(app::FieldFocus{1, opened.Field(), true}),
-        Messages(app::Edited{1, opened.Field(), 1, "z"}),
         EscapeOn(opened.Field())};
   };
-  const Sent kept = Phased(AutoModeWithSearch, {open, type_and_escape});
-  Expect(kept.ListShown());
-
-  const Phase escape_again = [](const Sent &opened) {
-    return std::vector<Batch>{EscapeOn(opened.Field())};
-  };
-  const Sent closed =
-      Phased(AutoModeWithSearch, {open, type_and_escape, escape_again});
+  const Sent closed = Phased(AutoModeWithSearch, {open, focus_and_escape});
   Expect(!closed.ListShown());
 }
 
@@ -833,7 +826,7 @@ int main() {
   TestOpeningTheOverlayFocusesItsListAndClosingGivesTheFocusBack();
   TestTheSearchButtonOfACompactSidebarSwitchesToFullAndFocusesTheField();
   TestTheSearchButtonOfAnAutoSidebarAtAMediumWidthOpensTheOverlayOnTheField();
-  TestEscapeInTheSearchFieldEmptiesItBeforeItClosesTheOverlay();
+  TestEscapeInAnEmptySearchFieldClosesTheOverlay();
   TestTheSelectionStaysWhileTheOverlayOpensAndCloses();
   return check_status();
 }

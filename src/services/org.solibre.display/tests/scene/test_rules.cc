@@ -380,7 +380,6 @@ void TestTheNewLimitsAreTheSpecs() {
   Expect(scene::kMaxTabTitleBytes == 32);
   Expect(scene::kMaxUndoNameBytes == 59);
   Expect(scene::kMaxUndoLimit == 1000);
-  Expect(scene::kMaxKeptTextSteps == 4096);
 }
 
 // Covers: toolkit-showcase R47, Limits: a tooltip is empty or 1 to 255 bytes

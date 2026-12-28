@@ -62,7 +62,6 @@ using solibre::toolkit::detail::WindowModel;
 using solibre::toolkit::detail::WindowSpec;
 using solibre::toolkit::testing::FakeNodeEvents;
 using solibre::toolkit::testing::FakePlatform;
-using solibre::toolkit::testing::FakeStack;
 using solibre::toolkit::testing::FakeWindowEvents;
 using solibre::toolkit::testing::Handshake;
 using solibre::toolkit::testing::MakeNode;
@@ -71,7 +70,7 @@ using std::chrono::milliseconds;
 using Kind = scene::Kind;
 
 // The messages' names in the order of the variant that holds them.
-constexpr std::array<std::string_view, 54> kNames{"hello",
+constexpr std::array<std::string_view, 52> kNames{"hello",
                                                   "join",
                                                   "create-window",
                                                   "destroy-window",
@@ -112,8 +111,6 @@ constexpr std::array<std::string_view, 54> kNames{"hello",
                                                   "select-cell",
                                                   "open-edit",
                                                   "end-edit",
-                                                  "undo-text",
-                                                  "text-break",
                                                   "open-pop-up",
                                                   "open-about",
                                                   "set-tooltip",
@@ -536,37 +533,6 @@ class PongWatcher final : public QuietEvents {
   const FakePlatform *platform_;
 };
 
-// Covers: text-editor R12: an `area-edited` the toolkit cannot hold ends `Run`
-// with `out of memory`, and one it can hold changes the copy.
-void TestAnAreaEditTheToolkitCannotHoldEndsTheLoopWithOutOfMemory() {
-  Loop loop;
-  Win win(loop.core);
-  FakeNodeEvents events;
-  const auto area = std::make_unique<solibre::toolkit::detail::NodeState>(
-      Kind::kTextArea, Properties{}, &events);
-  Expect(win.model.Root().Adopt(*area).has_value());
-  (void)loop.Connect();
-  app::AreaEdited held;
-  held.window = win.model.Id();
-  held.node = area->Id();
-  held.serial = 1;
-  held.text = "kept";
-  Expect(!loop.core.Turn(Messages(std::move(held))).has_value());
-  Expect(area->Area()->Serial() == 1);
-  app::AreaEdited lost;
-  lost.window = win.model.Id();
-  lost.node = area->Id();
-  lost.serial = 2;
-  lost.text_memfd = loop.platform.text.Provide("lost");
-  loop.platform.text.fail_map = true;
-
-  const auto status = loop.core.Turn(Messages(std::move(lost)));
-
-  Expect(status == 1);
-  Expect(loop.core.Failure() == "out of memory");
-  Expect(area->Area()->Serial() == 1);
-}
-
 // Covers: text-editor R14: an `open` goes to the app when it takes opens; until
 // it does the core keeps up to 8 and drops a ninth.
 void TestAnOpenTheAppTakesIsNotKept() {
@@ -753,7 +719,8 @@ void TestANewSessionReplaysEveryWindowInOneTransaction() {
   const auto field = MakeNode(Kind::kField);
   Expect(first.model.Root().Adopt(*field).has_value());
   (void)loop.Connect();
-  field->Accept("typed", 7);
+  Expect(field->Edit([](Properties &p) { p.text = "typed"; }).has_value());
+  (void)first.model.Flush();
   Expect(!loop.core.Turn(Messages(app::Resized{first.model.Id(), 640, 480}))
               .has_value());
   loop.platform.ClearSent();
@@ -766,7 +733,7 @@ void TestANewSessionReplaysEveryWindowInOneTransaction() {
   const auto &create = std::get<app::CreateWindow>(loop.platform.Sent().at(2));
   Expect(create.width == 640 && create.height == 480);
   const auto &set = std::get<app::SetField>(loop.platform.Sent().at(5));
-  Expect(set.text == "typed" && set.seen == 0);
+  Expect(set.text == "typed");
   Expect(loop.platform.Count<app::Commit>() == 1);
   // What the old worker held is not sent again after the replay.
   loop.platform.ClearSent();
@@ -1202,35 +1169,6 @@ void TestTheAppIsToldTheTurnEndsAfterThePostsAndBeforeTheFlush() {
   Expect(Trace(loop.platform) == "set-menu commit");
 }
 
-// Covers: toolkit-parts R50, R52: an undo the worker asks for goes to the
-// stack of the window that last had focus among those with one, else the
-// app's.
-void TestAnUndoTheWorkerAsksForGoesToTheActiveStack() {
-  Loop loop;
-  FakeStack own;
-  FakeStack other;
-  loop.app.app_stack = &own;
-  const Win first(loop.core);
-  const Win second(loop.core);
-  (void)loop.Connect();
-  const std::uint32_t one = first.model.Id();
-  const std::uint32_t two = second.model.Id();
-
-  (void)loop.core.Turn(Messages(app::UndoAsked{one, false}));
-  Expect((own.asked == std::vector<bool>{false}));
-
-  loop.core.Stacks().SetStack(two, &other);
-  (void)loop.core.Turn(Messages(app::Focus{two, true}));
-  (void)loop.core.Turn(Messages(app::UndoAsked{two, true}));
-  Expect((other.asked == std::vector<bool>{true}));
-  Expect(own.asked.size() == 1);
-
-  // A window that goes no longer gives its stack.
-  loop.core.Unregister(two);
-  (void)loop.core.Turn(Messages(app::UndoAsked{one, true}));
-  Expect((own.asked == std::vector<bool>{false, true}));
-}
-
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -1242,7 +1180,6 @@ int main() {
   TestAHelloNoVersionAgreesWithEndsTheLoop();
   TestAnOpenTheAppTakesIsNotKept();
   TestOpensTheAppDoesNotTakeAreKeptUpToEightInOrder();
-  TestAnAreaEditTheToolkitCannotHoldEndsTheLoopWithOutOfMemory();
   TestTheFirstTransactionIsHeldUntilTheSession();
   TestChangesAfterTheSessionAreOneTransactionWithOneCommit();
   TestATurnWithNothingChangedSendsNothing();
@@ -1288,6 +1225,5 @@ int main() {
   TestARunEndsWithOneWhenTheConnectionEnds();
   TestWindowIdsCountFromOneAndAreNeverReused();
   TestTheAppIsToldTheTurnEndsAfterThePostsAndBeforeTheFlush();
-  TestAnUndoTheWorkerAsksForGoesToTheActiveStack();
   return check_status();
 }

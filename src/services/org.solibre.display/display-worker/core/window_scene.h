@@ -156,9 +156,6 @@ class WindowScene {
   /// sets in the trees and tells the app (toolkit-showcase R9).
   [[nodiscard]] std::vector<DividerMove> TakeDividers();
 
-  /// The fields that Enter submitted since the last call (R25).
-  [[nodiscard]] std::vector<protocol::app::Submitted> TakeSubmitted();
-
   /// The rows its lists want from the app, which the frames since the last
   /// call found due (R42).
   [[nodiscard]] std::vector<protocol::app::RowsWanted> TakeRowsWanted();
@@ -483,7 +480,6 @@ class WindowScene {
   std::vector<protocol::app::TextViewport> text_viewports_;
   std::vector<protocol::app::TextFocus> area_focus_;
   std::vector<protocol::app::Region> events_;
-  std::vector<protocol::app::Submitted> submitted_;
   std::vector<NodeId> flips_;
   std::vector<DividerMove> dividers_;
   /// The scrolls asked to scroll to a node, the last of each (R12).

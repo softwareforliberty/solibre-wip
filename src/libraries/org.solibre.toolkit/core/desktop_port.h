@@ -57,20 +57,6 @@ class DesktopPort {
   /// checked (system-settings R15). The caller has seen to the theme right.
   [[nodiscard]] std::expected<void, Error> SetVariant(Variant variant);
 
-  /// Asks the worker to undo (or, with `redo`, redo) the step `serial` of the
-  /// field or text area `node` of `window` (toolkit-parts R51), checked as
-  /// `Activate` is.
-  [[nodiscard]] std::expected<void, Error> UndoText(std::uint32_t window,
-                                                    std::uint32_t node,
-                                                    std::uint32_t serial,
-                                                    bool redo);
-  /// Asks the worker to end the typing run of the field or text area `node`
-  /// of `window` if its step is still `serial` (R46, R51), checked as
-  /// `Activate` is.
-  [[nodiscard]] std::expected<void, Error> TextBreak(std::uint32_t window,
-                                                     std::uint32_t node,
-                                                     std::uint32_t serial);
-
   /// Asks the worker to open the pop-up menu `open` (toolkit-parts R24),
   /// checked as `Activate` is.
   [[nodiscard]] std::expected<void, Error> OpenPopUp(

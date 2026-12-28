@@ -179,43 +179,6 @@ void TestASetVariantInAFullTransactionIsRefused() {
   Expect(port.Flush().empty());
 }
 
-// Covers: toolkit-parts R51: a field's step undone or redone, and its typing
-// run ended, are requests in order that count in the transaction.
-void TestATextUndoAndABreakAreQueuedAsTheirMessages() {
-  PendingChanges pending;
-  DesktopPort port(pending);
-  Expect(port.UndoText(2, 3, 7, false).has_value());
-  Expect(port.UndoText(2, 3, 7, true).has_value());
-  Expect(port.TextBreak(4, 0, 9).has_value());
-  Expect(pending.Count() == 3);
-
-  const std::vector<Outbound> sent = port.Flush();
-  Expect(sent.size() == 3);
-  Expect(sent.size() == 3 && Is<app::UndoText>(sent.at(0)) &&
-         As<app::UndoText>(sent.at(0)).window == 2 &&
-         As<app::UndoText>(sent.at(0)).node == 3 &&
-         As<app::UndoText>(sent.at(0)).serial == 7 &&
-         !As<app::UndoText>(sent.at(0)).redo);
-  Expect(sent.size() == 3 && Is<app::UndoText>(sent.at(1)) &&
-         As<app::UndoText>(sent.at(1)).redo);
-  Expect(sent.size() == 3 && Is<app::TextBreak>(sent.at(2)) &&
-         As<app::TextBreak>(sent.at(2)).window == 4 &&
-         As<app::TextBreak>(sent.at(2)).node == 0 &&
-         As<app::TextBreak>(sent.at(2)).serial == 9);
-}
-
-void TestATextRequestOutsideTheBoundsOrInAFullTransactionQueuesNothing() {
-  PendingChanges pending;
-  DesktopPort port(pending);
-  Expect(Gives(port.UndoText(0, 0, 1, false), Error::kOutOfRange));
-  Expect(Gives(port.TextBreak(kLastItem + 1, 0, 1), Error::kOutOfRange));
-  Expect(Gives(port.TextBreak(1, kLastItem + 1, 1), Error::kOutOfRange));
-  pending.Add(scene::kMaxChanges);
-  Expect(Gives(port.UndoText(1, 0, 1, false), Error::kTooManyChanges));
-  Expect(Gives(port.TextBreak(1, 0, 1), Error::kTooManyChanges));
-  Expect(port.Flush().empty());
-}
-
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -230,7 +193,5 @@ int main() {
   TestAnOpenDocumentInAFullTransactionIsRefused();
   TestASetVariantIsQueuedAsItsMessageAndCounts();
   TestASetVariantInAFullTransactionIsRefused();
-  TestATextUndoAndABreakAreQueuedAsTheirMessages();
-  TestATextRequestOutsideTheBoundsOrInAFullTransactionQueuesNothing();
   return check_status();
 }

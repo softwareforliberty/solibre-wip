@@ -1,18 +1,16 @@
 #include "app_outbox.h"
 
 #include <algorithm>
-#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <optional>
+#include <string>
 #include <type_traits>
 #include <utility>
 #include <variant>
-#include <vector>
 
 #include "protocol/app.h"
 #include "scene/kept_messages.h"
-#include "scene/limits.h"
 
 namespace solibre::display {
 namespace {
@@ -52,16 +50,9 @@ std::optional<scene::KeptMessage> KeptOf(const app::FromWorker &message) {
   if (std::holds_alternative<app::About>(message)) {
     return scene::KeptMessage{scene::MessageKind::kAbout, 0};
   }
-  if (const auto *asked = std::get_if<app::UndoAsked>(&message)) {
-    return scene::KeptMessage{
-        scene::MessageKind::kUndoAsked, asked->window, {}, asked->redo};
-  }
   if (const auto *answer = std::get_if<app::PopUpAnswer>(&message)) {
-    return scene::KeptMessage{scene::MessageKind::kPopUpAnswer,
-                              answer->item,
-                              {},
-                              false,
-                              answer->pop_up};
+    return scene::KeptMessage{scene::MessageKind::kPopUpAnswer, answer->item,
+                              std::string{}, answer->pop_up};
   }
   return std::nullopt;
 }
@@ -79,8 +70,6 @@ app::FromWorker MessageOf(const scene::KeptMessage &kept) {
       return app::Open{kept.path};
     case scene::MessageKind::kAbout:
       return app::About{};
-    case scene::MessageKind::kUndoAsked:
-      return app::UndoAsked{kept.item, kept.redo};
     case scene::MessageKind::kPopUpAnswer:
       return app::PopUpAnswer{kept.window, kept.item};
     case scene::MessageKind::kPicked:
@@ -94,7 +83,7 @@ bool KeepMessage(scene::KeptMessages &messages,
                  const scene::KeptMessage &kept) {
   return kept.kind == scene::MessageKind::kOpen
              ? messages.KeepOpen(kept.path)
-             : messages.Keep(kept.kind, kept.item, kept.redo, kept.window);
+             : messages.Keep(kept.kind, kept.item, kept.window);
 }
 
 // Whether `kept` is a message of type `Kind` that `message` is too, for the
@@ -176,19 +165,17 @@ std::optional<app::FromWorker> CopyOf(const app::FromWorker &message) {
 }
 
 bool AppOutbox::Keeps(const app::FromWorker &message) {
-  return HoldsAny<app::Edited, app::Flipped, app::Chosen, app::Divided,
-                  app::FieldFocus, app::BoxSized, app::Variant, app::RowsWanted,
-                  app::Resized, app::AreaSet, app::AreaRefused, app::FoundApp,
-                  app::AppState, app::Dismiss, app::CellsSet, app::CellsRefused,
-                  app::TextStep>(message) ||
+  return HoldsAny<app::Flipped, app::Chosen, app::Divided, app::FieldFocus,
+                  app::BoxSized, app::Variant, app::RowsWanted, app::Resized,
+                  app::AreaSet, app::AreaRefused, app::FoundApp, app::AppState,
+                  app::Dismiss, app::CellsSet, app::CellsRefused>(message) ||
          InFocusedSet(message);
 }
 
 bool AppOutbox::Same(const app::FromWorker &kept,
                      const app::FromWorker &message) {
-  if (SameAnyNode<app::Edited, app::Flipped, app::Chosen, app::Divided,
-                  app::FieldFocus, app::BoxSized, app::RowsWanted>(kept,
-                                                                   message)) {
+  if (SameAnyNode<app::Flipped, app::Chosen, app::Divided, app::FieldFocus,
+                  app::BoxSized, app::RowsWanted>(kept, message)) {
     return true;
   }
   if (IsAnswer(message)) {
@@ -208,47 +195,11 @@ bool AppOutbox::Same(const app::FromWorker &kept,
          SameKey(kept, *resized, [](const auto &one) { return one.window; });
 }
 
-bool AppOutbox::IsTextStep(const Entry &entry) {
-  return entry.kind == Entry::Kind::kMessage && entry.message.has_value() &&
-         std::holds_alternative<app::TextStep>(*entry.message);
-}
-
-// R51: at most 4,096 `text-step` are kept; past that a field's own are
-// replaced by one `cleared`, so its stack drops what it can no longer follow.
-void AppOutbox::KeepTextStep(const app::TextStep &step) {
-  const auto kept =
-      static_cast<std::size_t>(std::ranges::count_if(queue_, IsTextStep));
-  if (kept < scene::kMaxKeptTextSteps) {
-    queue_.push_back({Entry::Kind::kMessage, app::FromWorker{step}});
-    return;
-  }
-  std::erase_if(queue_, [&](const Entry &older) {
-    if (!IsTextStep(older)) {
-      return false;
-    }
-    const auto &other = std::get<app::TextStep>(*older.message);
-    return other.window == step.window && other.node == step.node;
-  });
-  queue_.push_back({Entry::Kind::kMessage,
-                    app::FromWorker{app::TextStep{step.window, step.node, 0,
-                                                  app::UndoChange::kCleared}}});
-}
-
 void AppOutbox::Keep(const app::FromWorker &message) {
-  if (const auto *step = std::get_if<app::TextStep>(&message)) {
-    KeepTextStep(*step);
-    return;
-  }
   // A `focused-app` starts a new focused set, which the one kept is not.
   const bool starts_set = std::holds_alternative<app::FocusedApp>(message);
-  // A kept `text-step` is a barrier: nothing before it is replaced by what
-  // comes after it, so a field's `edited` and its steps stay in order.
-  const auto last_step =
-      std::ranges::find_if(queue_.rbegin(), queue_.rend(), IsTextStep);
-  const auto from =
-      last_step == queue_.rend() ? queue_.begin() : last_step.base();
   const auto dropped =
-      std::remove_if(from, queue_.end(), [&](const Entry &older) {
+      std::remove_if(queue_.begin(), queue_.end(), [&](const Entry &older) {
         return older.kind == Entry::Kind::kMessage &&
                (starts_set ? InFocusedSet(*older.message)
                            : Same(*older.message, message));

@@ -97,38 +97,17 @@ void TestOneAboutIsKept() {
   Expect(taken.at(1).kind == MessageKind::kQuit);
 }
 
-// Covers: toolkit-parts R51, R14: the undo-asked of a window, and whether it
-// is a redo, wait with the picked, 32 together.
-void TestUndoAskedsAreKeptWithTheirWindowAndRedoCountedWithThePicked() {
-  KeptMessages kept;
-  Expect(kept.Keep(MessageKind::kUndoAsked, 5, false));
-  Expect(kept.Keep(MessageKind::kUndoAsked, 5, true));
-  Expect(kept.Keep(MessageKind::kPicked, 9));
-  const std::vector<KeptMessage> taken = kept.Take();
-  Expect(taken.size() == 3);
-  Expect(taken.at(0).kind == MessageKind::kUndoAsked && taken.at(0).item == 5 &&
-         !taken.at(0).redo);
-  Expect(taken.at(1).kind == MessageKind::kUndoAsked && taken.at(1).redo);
-  Expect(taken.at(2) == KeptMessage{MessageKind::kPicked, 9});
-  Expect(!(taken.at(0) == taken.at(1)));
-}
-
-void TestPickedAndUndoAskedShareTheLimitOf32() {
+void TestPickedAndPopUpAnswersShareTheLimitOf32() {
   KeptMessages kept;
   for (std::uint32_t item = 1; item <= 20; ++item) {
     Expect(kept.Keep(MessageKind::kPicked, item));
   }
-  for (std::uint32_t window = 1; window <= 12; ++window) {
-    Expect(kept.Keep(MessageKind::kUndoAsked, window, false));
+  for (std::uint32_t pop_up = 1; pop_up <= 12; ++pop_up) {
+    Expect(kept.Keep(MessageKind::kPopUpAnswer, 1, pop_up));
   }
   Expect(!kept.Keep(MessageKind::kPicked, 21));
-  Expect(!kept.Keep(MessageKind::kUndoAsked, 13, true));
+  Expect(!kept.Keep(MessageKind::kPopUpAnswer, 1, 13));
   Expect(kept.Take().size() == 32);
-  KeptMessages again;
-  for (std::uint32_t window = 1; window <= 32; ++window) {
-    Expect(again.Keep(MessageKind::kUndoAsked, window, true));
-  }
-  Expect(!again.Keep(MessageKind::kPicked, 1));
 }
 
 void TestEightOpensAreKeptInOrderWithTheirPathsAndANinthIsDropped() {
@@ -245,8 +224,7 @@ int main() {
   TestTheKindsComeOutInTheOrderTheyWereKept();
   TestA33rdPickedIsDropped();
   TestOneAboutIsKept();
-  TestUndoAskedsAreKeptWithTheirWindowAndRedoCountedWithThePicked();
-  TestPickedAndUndoAskedShareTheLimitOf32();
+  TestPickedAndPopUpAnswersShareTheLimitOf32();
   TestEightOpensAreKeptInOrderWithTheirPathsAndANinthIsDropped();
   TestItSaysWhetherAnOpenIsKept();
   TestDroppingTheOpensKeepsTheOtherMessages();

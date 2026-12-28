@@ -306,13 +306,6 @@ class Loopback final : public detail::Platform,
       detail::Received received;
       received.messages = stage_->Output().TakeToApp();
       GiveTheLayout(received.messages);
-      // The worker wrote each edit into its trees; the mirror does the same.
-      for (const app::FromWorker &message : received.messages) {
-        if (const auto *edited = std::get_if<app::Edited>(&message)) {
-          Expect(mirror_.ApplyEdit(edited->window, edited->node, edited->text)
-                     .has_value());
-        }
-      }
       if (!received.messages.empty()) {
         return received;
       }
@@ -493,9 +486,7 @@ class Loopback final : public detail::Platform,
            std::holds_alternative<app::OpenPopUp>(message) ||
            std::holds_alternative<app::Pick>(message) ||
            std::holds_alternative<app::RaiseWindow>(message) ||
-           std::holds_alternative<app::OpenDocument>(message) ||
-           std::holds_alternative<app::UndoText>(message) ||
-           std::holds_alternative<app::TextBreak>(message);
+           std::holds_alternative<app::OpenDocument>(message);
   }
 
   // The same scene messages into a copy of the trees, to lay it out.

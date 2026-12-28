@@ -69,7 +69,7 @@ ToolkitCore::ToolkitCore(Platform &platform, AppEvents &app)
       app_(&app),
       timers_(platform.Time()),
       posts_(platform.Wakeup()),
-      dispatch_(windows_, closing_, platform.Text(), stacks_),
+      dispatch_(windows_, closing_, stacks_),
       requests_(changes_),
       layouts_(platform.Fonts()),
       field_texts_(windows_, stacks_, layouts_) {
@@ -295,10 +295,8 @@ void ToolkitCore::Handle(const app::FromWorker &message) {
     app_->OnVariant(variant->variant == app::ThemeVariant::kDark
                         ? Variant::kDark
                         : Variant::kLight);
-  } else if (!HandleForApp(message) && !desktop_.Handle(message) &&
-             !dispatch_.Handle(message)) {
-    // An edit of a text area the copy cannot hold (text-editor R12).
-    Fail("out of memory");
+  } else if (!HandleForApp(message) && !desktop_.Handle(message)) {
+    dispatch_.Handle(message);
   }
 }
 
@@ -319,19 +317,12 @@ bool ToolkitCore::HandleForApp(const app::FromWorker &message) {
   return true;
 }
 
-// The answers a pop-up menu waits for and an undo the active stack orders.
+// The answers a pop-up menu waits for.
 bool ToolkitCore::HandleForStacks(const app::FromWorker &message) {
   if (const auto *answer = std::get_if<app::PopUpAnswer>(&message)) {
     // An answer nothing waits for is no one's: it was answered already.
     [[maybe_unused]] const bool waited =
         pop_ups_.Answer(answer->pop_up, answer->item);
-    return true;
-  }
-  if (const auto *asked = std::get_if<app::UndoAsked>(&message)) {
-    // The active stack orders it, as it orders its menu items' picks (R50).
-    if (StackEvents *stack = stacks_.PickAs(app_->AppStack())) {
-      stack->UndoAsked(asked->redo);
-    }
     return true;
   }
   return false;

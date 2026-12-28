@@ -30,18 +30,15 @@ namespace {
 
 namespace app = display::protocol::app;
 
-// The messages that leave a typing run alone (toolkit-parts R51): a field's or
-// area's own edits, step reports and caret, field and window focus, hover,
-// resize, rows wanted, the answers to the app's own text, and the Text
-// protocol's focus and shown size. A key is judged by what took it.
+// The messages that leave a typing run alone (toolkit-parts R51): the answers
+// to the app's own text, field and window focus, hover, resize, rows wanted,
+// and the Text protocol's focus and shown size. A key is judged by what took
+// it.
 template <typename Message>
-constexpr bool kLeavesRun = std::is_same_v<Message, app::Edited> ||
-                            std::is_same_v<Message, app::AreaEdited> ||
-                            std::is_same_v<Message, app::AreaSet> ||
+constexpr bool kLeavesRun = std::is_same_v<Message, app::AreaSet> ||
                             std::is_same_v<Message, app::AreaRefused> ||
                             std::is_same_v<Message, app::CellsSet> ||
                             std::is_same_v<Message, app::CellsRefused> ||
-                            std::is_same_v<Message, app::TextStep> ||
                             std::is_same_v<Message, app::FieldFocus> ||
                             std::is_same_v<Message, app::TextFocus> ||
                             std::is_same_v<Message, app::TextViewport> ||
@@ -73,13 +70,11 @@ void Dispatch::BreakRuns(const display::protocol::app::FromWorker &message) {
       message);
 }
 
-bool Dispatch::Handle(const display::protocol::app::FromWorker &message) {
-  held_ = true;
+void Dispatch::Handle(const display::protocol::app::FromWorker &message) {
   if (text_ != nullptr) {
     BreakRuns(message);
   }
   std::visit([this](const auto &one) { On(one); }, message);
-  return held_;
 }
 
 WindowModel *Dispatch::FindWindow(std::uint32_t window) const {
@@ -98,31 +93,6 @@ void Dispatch::On(const display::protocol::app::Region &region) {
     node->Events()->Region(
         region.kind,
         Click{region.count, Modifiers::FromBits(region.modifiers)});
-  }
-}
-
-void Dispatch::On(const display::protocol::app::Edited &edited) {
-  NodeState *node = FindNode(edited.window, edited.node);
-  if (node == nullptr) {
-    return;
-  }
-  // The record follows the edit first, so the app's callback reads it.
-  node->Accept(edited.text, edited.serial);
-  const auto amended = node->Events()->Edited(edited.text);
-  if (!amended) {
-    return;
-  }
-  // The handler may have removed its field or its window: the node is found
-  // again, never kept across the call.
-  if (NodeState *still = FindNode(edited.window, edited.node)) {
-    // An amendment that breaks a rule is dropped: the edit stands.
-    [[maybe_unused]] const bool applied = still->Amend(*amended);
-  }
-}
-
-void Dispatch::On(const display::protocol::app::Submitted &submitted) {
-  if (const NodeState *node = FindNode(submitted.window, submitted.node)) {
-    node->Events()->Submitted();
   }
 }
 
@@ -375,12 +345,6 @@ void Dispatch::On(const display::protocol::app::Focus &focus) {
   }
 }
 
-void Dispatch::On(const display::protocol::app::TextStep &step) {
-  if (auto *stack = stacks_->StackAs<StackEvents>(step.window)) {
-    stack->TextStep(FieldKey{step.window, step.node}, step.change, step.serial);
-  }
-}
-
 void Dispatch::On(const display::protocol::app::TextPointer &pointer) {
   if (text_ != nullptr && FindWindow(pointer.window) != nullptr) {
     text_->Pointer(FieldKey{pointer.window, pointer.node}, pointer);
@@ -397,20 +361,6 @@ void Dispatch::On(const display::protocol::app::TextViewport &viewport) {
   if (text_ != nullptr && FindWindow(viewport.window) != nullptr) {
     text_->Viewport(FieldKey{viewport.window, viewport.node}, viewport);
   }
-}
-
-void Dispatch::On(const display::protocol::app::AreaEdited &edited) {
-  NodeState *node = FindNode(edited.window, edited.node);
-  if (node == nullptr || node->Area() == nullptr) {
-    return;
-  }
-  // The copy follows the edit first, so the app's callback reads it.
-  const auto applied = node->Area()->Apply(edited, *memory_);
-  if (!applied) {
-    held_ = false;
-    return;
-  }
-  node->Events()->AreaEdited(*applied);
 }
 
 void Dispatch::On(const display::protocol::app::AreaSet &set) {

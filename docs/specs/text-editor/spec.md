@@ -746,7 +746,7 @@ Before boot 2's rows, the smoke test writes `/users/user/downloads/notes.txt`,
     `set-area-text`'s arrival;
   - it lays out and draws each of 200 keys typed at the text's middle, and
     each of a Super+Down and a Super+Up, with a p95 of at most 33.0 ms;
-  - the toolkit applies each of those 200 `area-edited` to its copy with a
+  - the toolkit applies each of those 200 typed keys to its copy with a
     p95 of at most 1.0 ms.
 
   Each figure is printed, and a higher one fails. These targets cover

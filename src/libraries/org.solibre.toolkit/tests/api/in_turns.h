@@ -18,13 +18,14 @@ namespace solibre::toolkit::testing {
 /// the handshake, the next in the turn after it. `later[i]` is what the
 /// worker sends in the turn that runs the function `i + 1`, handled before it.
 /// The run ends when the script does, with the status 1.
-inline void InTurns(Harness &harness, std::vector<std::function<void()>> turns,
-                    std::vector<Batch> later = {}) {
+template <typename AnyHarness>
+void InTurns(AnyHarness &harness, std::vector<std::function<void()>> turns,
+             std::vector<Batch> later = {}) {
   const std::size_t count = turns.size();
   auto shared =
       std::make_shared<std::vector<std::function<void()>>>(std::move(turns));
   auto step = std::make_shared<std::function<void(std::size_t)>>();
-  Harness *where = &harness;
+  AnyHarness *where = &harness;
   *step = [where, shared, step](std::size_t at) {
     if (at >= shared->size()) {
       return;

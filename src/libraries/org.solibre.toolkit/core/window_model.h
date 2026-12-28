@@ -154,10 +154,6 @@ class WindowModel {
   [[nodiscard]] const display::scene::WindowCounts &Counts() const {
     return counts_;
   }
-  /// Sets whether the window has an undo stack, which the fields and text
-  /// areas that haven't been kept out of it join (R51): each is sent again
-  /// when that changes.
-  void SetStacked(bool stacked);
   /// Whether the worker has been told of the window.
   [[nodiscard]] bool Created() const { return created_; }
   /// Whether `Flush` has anything to send.
@@ -300,7 +296,6 @@ class WindowModel {
   std::vector<std::uint32_t> removed_;
   std::vector<std::uint32_t> release_after_flush_;
   bool created_ = false;
-  bool stacked_ = false;
   TextMemory *memory_ = nullptr;
   bool text_lost_ = false;
   std::vector<std::uint32_t> refused_grids_;

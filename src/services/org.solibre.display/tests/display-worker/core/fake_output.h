@@ -562,20 +562,11 @@ class FakeWorkerOutput final : public WorkerOutput {
     if (const auto *focus = std::get_if<app::Focus>(&message)) {
       return std::string("focus ") + (focus->focused ? "in" : "out");
     }
-    if (const auto *edited = std::get_if<app::Edited>(&message)) {
-      return "edited " + std::to_string(edited->window) + " " +
-             std::to_string(edited->node) + " serial " +
-             std::to_string(edited->serial) + " " + edited->text;
-    }
     if (auto area = DescribeArea(message)) {
       return *area;
     }
     if (auto switching = DescribeSwitching(message)) {
       return *switching;
-    }
-    if (const auto *submitted = std::get_if<app::Submitted>(&message)) {
-      return "submitted " + std::to_string(submitted->window) + " " +
-             std::to_string(submitted->node);
     }
     if (const auto *wanted = std::get_if<app::RowsWanted>(&message)) {
       return "rows-wanted " + std::to_string(wanted->window) + " " +
@@ -647,17 +638,6 @@ class FakeWorkerOutput final : public WorkerOutput {
     namespace app = protocol::app;
     if (std::holds_alternative<app::About>(message)) {
       return "about";
-    }
-    if (const auto *asked = std::get_if<app::UndoAsked>(&message)) {
-      return "undo-asked " + std::to_string(asked->window) +
-             (asked->redo ? " redo" : " undo");
-    }
-    if (const auto *step = std::get_if<app::TextStep>(&message)) {
-      static const std::array<const char *, 6> kChanges = {
-          "added", "merged", "undone", "redone", "stale", "cleared"};
-      return "text-step " + std::to_string(step->window) + " " +
-             std::to_string(step->node) + " " + std::to_string(step->serial) +
-             " " + kChanges.at(static_cast<std::size_t>(step->change));
     }
     if (const auto *answer = std::get_if<app::PopUpAnswer>(&message)) {
       return "pop-up-answer " + std::to_string(answer->pop_up) + " " +

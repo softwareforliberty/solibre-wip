@@ -60,14 +60,6 @@ interface "app" version=11 max-size=16384 {
     value "menu" 3
     value "panel" 4
   }
-  enum "undo-change" {
-    value "added" 0
-    value "merged" 1
-    value "undone" 2
-    value "redone" 3
-    value "stale" 4
-    value "cleared" 5
-  }
   enum "run-state" {
     value "stopped" 0
     value "starting" 1
@@ -363,11 +355,8 @@ interface "app" version=11 max-size=16384 {
     field "font" "string" max=64
     field "colour" "string" max=64
     field "max-length" "u16" min=1 max=1024
-    field "seen" "u32"
     // False keeps the field out of its window's first focus (files-app R42).
     field "first-focus" "bool" default=#true
-    // Whether the worker keeps the field's typing as undo steps (R51).
-    field "joins-undo" "bool" default=#true
   }
   message "set-transition" id=20 from="app" {
     field "window" "u32" min=1 max=2147483647
@@ -394,16 +383,6 @@ interface "app" version=11 max-size=16384 {
   }
   message "pong" id=23 from="app" {
     field "serial" "u32"
-  }
-  message "edited" id=24 from="worker" {
-    field "window" "u32" min=1 max=2147483647
-    field "node" "u32" min=0 max=2147483647
-    field "serial" "u32"
-    field "text" "string" max=1024
-  }
-  message "submitted" id=25 from="worker" {
-    field "window" "u32" min=1 max=2147483647
-    field "node" "u32" min=0 max=2147483647
   }
   message "rows-wanted" id=26 from="worker" {
     field "window" "u32" min=1 max=2147483647
@@ -500,8 +479,8 @@ interface "app" version=11 max-size=16384 {
   message "raise-window" id=49 from="app" {
     field "window" "u32" min=1 max=2147483647
   }
-  // A text area keeps its text in the worker: `set-area-text` sets it, and
-  // `area-edited` follows each edit the worker made (text-editor R9, R10).
+  // A text area keeps its text in the worker for drawing: `set-area-text`
+  // sets it (text-editor R9, R10).
   message "set-text-area" id=50 from="app" {
     field "window" "u32" min=1 max=2147483647
     field "node" "u32" min=0 max=2147483647
@@ -509,26 +488,13 @@ interface "app" version=11 max-size=16384 {
     field "container" "struct" of="container"
     field "font" "string" max=64
     field "colour" "string" max=64
-    field "joins-undo" "bool" default=#true
   }
   message "set-area-text" id=51 from="app" {
     field "window" "u32" min=1 max=2147483647
     field "node" "u32" min=0 max=2147483647
-    field "seen" "u32"
     field "text" "memfd" max=9223372036854775807 optional=#true
     // The app's serial of this text (file-tracking R40).
     field "serial" "u32" default=0
-  }
-  // `text` is inline up to 8,192 bytes; a longer insertion goes in
-  // `text-memfd`, sealed, and `text` is then empty.
-  message "area-edited" id=52 from="worker" {
-    field "window" "u32" min=1 max=2147483647
-    field "node" "u32" min=0 max=2147483647
-    field "serial" "u32"
-    field "start" "u64" max=9223372036854775807
-    field "end" "u64" max=9223372036854775807
-    field "text" "string" max=8192
-    field "text-memfd" "memfd" max=9223372036854775807 optional=#true
   }
   message "area-set" id=53 from="worker" {
     field "window" "u32" min=1 max=2147483647
@@ -669,31 +635,6 @@ interface "app" version=11 max-size=16384 {
   }
   message "open-about" id=76 from="app" {
     field "app" "u32" max=15
-  }
-  // The undo stack's messages (R51): `undo-text` undoes or redoes a field's or
-  // area's step, `text-break` ends a field's typing run when its step is
-  // still `serial`, and the worker reports each change of its history as
-  // `text-step`, and a Super+Z the app's stack must order as `undo-asked`.
-  message "undo-text" id=77 from="app" {
-    field "window" "u32" min=1 max=2147483647
-    field "node" "u32" min=0 max=2147483647
-    field "serial" "u32"
-    field "redo" "bool"
-  }
-  message "text-break" id=78 from="app" {
-    field "window" "u32" min=1 max=2147483647
-    field "node" "u32" min=0 max=2147483647
-    field "serial" "u32"
-  }
-  message "text-step" id=79 from="worker" {
-    field "window" "u32" min=1 max=2147483647
-    field "node" "u32" min=0 max=2147483647
-    field "serial" "u32"
-    field "change" "enum" of="undo-change"
-  }
-  message "undo-asked" id=80 from="worker" {
-    field "window" "u32" min=1 max=2147483647
-    field "redo" "bool"
   }
   // A checkbox or a radio option flips at once in the worker; `chosen` tells
   // the app, and `seen` of `set-choice` is the latest serial the app has

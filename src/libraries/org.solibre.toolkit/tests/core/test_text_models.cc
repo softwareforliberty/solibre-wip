@@ -13,14 +13,12 @@
 #include "core/field_model.h"
 #include "core/typing_record.h"
 #include "core/typing_steps.h"
-#include "protocol/app.h"
 
 // The offsets and bytes below are test data.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
 // jscpd:ignore-start (each file names the symbols it uses and seeds its copy)
-namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
 using solibre::toolkit::detail::AreaCopy;
 using solibre::toolkit::detail::FieldKey;
@@ -28,6 +26,7 @@ using solibre::toolkit::detail::FieldModel;
 using solibre::toolkit::detail::TextChange;
 using solibre::toolkit::detail::TextModels;
 using solibre::toolkit::testing::FakeTextMemory;
+using solibre::toolkit::testing::SeedArea;
 
 constexpr FieldKey kArea{1, 3};
 constexpr FieldKey kField{1, 4};
@@ -38,10 +37,7 @@ std::string TextOf(const AreaCopy &copy) {
 
 void Seed(AreaCopy &copy, const std::string &text) {
   FakeTextMemory memory;
-  app::AreaEdited edited;
-  edited.serial = 1;
-  edited.text = text;
-  Expect(copy.Apply(edited, memory).has_value());
+  SeedArea(copy, text, memory);
 }
 
 // jscpd:ignore-end

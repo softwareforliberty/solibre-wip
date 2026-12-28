@@ -17,7 +17,9 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../fake_platform.h"
+#include "edit_field.h"
 #include "harness.h"
+#include "in_turns.h"
 #include "protocol/app.h"
 #include "solibre/toolkit/box.h"
 #include "solibre/toolkit/button.h"
@@ -49,6 +51,9 @@ using solibre::toolkit::TextAlign;
 using solibre::toolkit::TextField;
 using solibre::toolkit::Window;
 using solibre::toolkit::Wrap;
+using solibre::toolkit::testing::EditField;
+using solibre::toolkit::testing::InTurns;
+using solibre::toolkit::testing::SubmitField;
 // jscpd:ignore-start (each file names the harness symbols it uses)
 using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::Harness;
@@ -383,7 +388,7 @@ void TestAFieldHasTheFieldLookTheRoleAndItsPlaceholderAsItsLabel() {
   Expect(set.container.radius == "field.radius");
   Expect(set.container.padding_top == "8" && set.container.padding_left == "8");
   Expect(set.font == "font.body" && set.colour == "text.body");
-  Expect(set.item.enabled && set.max_length == 1024 && set.seen == 0);
+  Expect(set.item.enabled && set.max_length == 1024);
 }
 
 void TestAFieldsSettersSendTheValuesOfTheInterface() {
@@ -418,7 +423,15 @@ void TestATextPastTheMaximumLengthAndAMaximumBelowTheTextAreRefused() {
   Expect(set.text == "12345" && set.max_length == 5);
 }
 
-void TestAnEditIsKeptAndItsAmendmentIsSentWithTheEditsSerial() {
+// Edits the field 1 of the harness's window from `previous` to `text`, in a
+// turn of its own.
+void TypeIn(Harness &harness, const std::string &previous,
+            const std::string &text) {
+  InTurns(harness,
+          {[] {}, [&] { EditField(harness, 1, 1, previous, text); }, [] {}});
+}
+
+void TestAnEditIsKeptAndItsAmendmentIsSent() {
   Harness harness;
   TextField &field = ContentOf<TextField>(harness);
   std::vector<std::string> edits;
@@ -434,13 +447,13 @@ void TestAnEditIsKeptAndItsAmendmentIsSentWithTheEditsSerial() {
         return digits;
       });
 
-  Expect(harness.Run({Messages(app::Edited{1, 1, 7, "12ab"})}) == 1);
+  TypeIn(harness, "", "12ab");
 
   Expect(edits == std::vector<std::string>{"12ab"});
   Expect(field.Text() == "12");
   const auto sets = SentOf<app::SetField>(harness.Platform());
   Expect(sets.size() == 2);
-  Expect(sets.at(1).text == "12" && sets.at(1).seen == 7);
+  Expect(sets.at(1).text == "12");
 }
 
 void TestAnEditThatTheAppLeavesAloneSendsNothingBack() {
@@ -448,11 +461,10 @@ void TestAnEditThatTheAppLeavesAloneSendsNothingBack() {
   TextField &field = ContentOf<TextField>(harness);
   field.OnEdited([](const std::string &) { return std::nullopt; });
 
-  Expect(harness.Run({Messages(app::Edited{1, 1, 3, "abc"})}) == 1);
+  TypeIn(harness, "", "abc");
 
   Expect(field.Text() == "abc");
   Expect(SentOf<app::SetField>(harness.Platform()).size() == 1);
-  Expect(harness.Platform().Count<app::Commit>() == 1);
 }
 
 void TestAnEditWithNoHandlerIsKeptAndEnterReachesItsHandler() {
@@ -460,13 +472,13 @@ void TestAnEditWithNoHandlerIsKeptAndEnterReachesItsHandler() {
   const TextField &field = ContentOf<TextField>(harness);
   int submits = 0;
 
-  Expect(harness.Run({Messages(app::Edited{1, 1, 1, "xyz"})}) == 1);
+  TypeIn(harness, "", "xyz");
   Expect(field.Text() == "xyz");
 
   Harness second;
   TextField &other = ContentOf<TextField>(second);
   other.OnSubmitted([&submits] { ++submits; });
-  Expect(second.Run({Messages(app::Submitted{1, 1})}) == 1);
+  InTurns(second, {[] {}, [&second] { SubmitField(second, 1, 1); }, [] {}});
   Expect(submits == 1);
 }
 
@@ -478,7 +490,7 @@ void TestAnAmendmentThatBreaksARuleIsDroppedAndTheEditStands() {
     return std::optional<std::string>("way too long");
   });
 
-  Expect(harness.Run({Messages(app::Edited{1, 1, 2, "abc"})}) == 1);
+  TypeIn(harness, "", "abc");
 
   Expect(field.Text() == "abc");
 }
@@ -601,7 +613,7 @@ int main() {
   TestAFieldHasTheFieldLookTheRoleAndItsPlaceholderAsItsLabel();
   TestAFieldsSettersSendTheValuesOfTheInterface();
   TestATextPastTheMaximumLengthAndAMaximumBelowTheTextAreRefused();
-  TestAnEditIsKeptAndItsAmendmentIsSentWithTheEditsSerial();
+  TestAnEditIsKeptAndItsAmendmentIsSent();
   TestAnEditThatTheAppLeavesAloneSendsNothingBack();
   TestAnEditWithNoHandlerIsKeptAndEnterReachesItsHandler();
   TestAnAmendmentThatBreaksARuleIsDroppedAndTheEditStands();

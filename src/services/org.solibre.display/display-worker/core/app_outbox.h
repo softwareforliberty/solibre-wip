@@ -84,8 +84,6 @@ class AppOutbox {
   [[nodiscard]] static bool Same(const protocol::app::FromWorker &kept,
                                  const protocol::app::FromWorker &message);
   [[nodiscard]] static bool Keeps(const protocol::app::FromWorker &message);
-  [[nodiscard]] static bool IsTextStep(const Entry &entry);
-  void KeepTextStep(const protocol::app::TextStep &step);
   void Keep(const protocol::app::FromWorker &message);
   /// Sends the queue front to back; whether all of it went.
   [[nodiscard]] bool Flush();

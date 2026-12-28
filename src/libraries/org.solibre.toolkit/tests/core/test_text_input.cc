@@ -26,7 +26,6 @@
 #include "core/text_keys.h"
 #include "core/typing_steps.h"
 #include "drawing/geometry.h"
-#include "protocol/app.h"
 #include "scene/area_lines.h"
 #include "scene/text_layout.h"
 #include "scene/text_rope.h"
@@ -35,7 +34,6 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 namespace {
 
-namespace app = solibre::display::protocol::app;
 using solibre::display::AreaLines;
 using solibre::display::CaretStop;
 using solibre::display::LinePlace;
@@ -59,6 +57,7 @@ using solibre::toolkit::detail::TextInput;
 using solibre::toolkit::detail::TextOut;
 using solibre::toolkit::detail::TypingSteps;
 using solibre::toolkit::testing::FakeTextMemory;
+using solibre::toolkit::testing::SeedArea;
 using solibre::undo::UndoStack;
 
 constexpr FieldKey kArea{1, 3};
@@ -216,10 +215,7 @@ class RowGeometry final : public AreaGeometry {
 /// An area holding `text`, its model, the stack's steps and an input.
 struct Rig {
   explicit Rig(const std::string &text) : stack(memory), steps(stack, models) {
-    app::AreaEdited edited;
-    edited.serial = 0;
-    edited.text = text;
-    Expect(copy.Apply(edited, texts).has_value());
+    SeedArea(copy, text, texts);
     models.Add(kArea, copy);
     input.AddArea(kArea, copy, pending, geometry);
   }

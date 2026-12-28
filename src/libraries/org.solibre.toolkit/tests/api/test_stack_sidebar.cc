@@ -16,7 +16,9 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "edit_field.h"
 #include "harness.h"
+#include "in_turns.h"
 #include "protocol/app.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/label.h"
@@ -39,14 +41,17 @@ using solibre::toolkit::testing::Batch;
 using solibre::toolkit::testing::Build;
 using solibre::toolkit::testing::ButtonOf;
 using solibre::toolkit::testing::Click;
+using solibre::toolkit::testing::EditField;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Icon;
+using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::NodeOf;
 using solibre::toolkit::testing::Rig;
 using solibre::toolkit::testing::SentOf;
+using solibre::toolkit::testing::SubmitField;
 // jscpd:ignore-end
 
 constexpr const char *kFill = solibre::toolkit::testing::kRowFill;
@@ -206,6 +211,14 @@ void TestAFooterPageLeavesTheListAndSelectsNoRowOfIt() {
   Expect(ButtonOf(harness, "Beta").container.fill == kFill);
 }
 
+// The turns that edit the empty search field `field` to `text`, then Enter.
+std::vector<std::function<void()>> EditedThenSubmitted(
+    Harness &harness, std::uint32_t field, const std::string &text) {
+  return {[] {},
+          [&harness, field, text] { EditField(harness, 1, field, "", text); },
+          [&harness, field] { SubmitField(harness, 1, field); }, [] {}};
+}
+
 // Covers: R16: Enter in the search field selects the first row that matches.
 void TestEnterInTheSearchFieldSelectsTheFirstMatchingRow() {
   Harness harness;
@@ -213,8 +226,7 @@ void TestEnterInTheSearchFieldSelectsTheFirstMatchingRow() {
   rig.sidebar->SetSearch(true);
   const std::uint32_t field = SearchNode();
 
-  Expect(harness.Run({Messages(app::Edited{1, field, 1, "zebra"}),
-                      Messages(app::Submitted{1, field})}) == 1);
+  InTurns(harness, EditedThenSubmitted(harness, field, "zebra"));
 
   Expect(rig.stack->Shown() == 1);
 }
@@ -277,14 +289,6 @@ void SearchWithGammaShown(const Rig &rig) {
   Expect(rig.stack->SetShown(2).has_value());
 }
 
-// An edit of the search field of a rig `prepare` sets up to `text`, then Enter.
-std::vector<Batch> EditedThenSubmitted(const Prepare &prepare,
-                                       const std::string &text) {
-  const std::uint32_t field = FieldIn(prepare);
-  return {Messages(app::Edited{1, field, 1, text}),
-          Messages(app::Submitted{1, field})};
-}
-
 // Covers: R16: with no row matching, Enter changes nothing and the handler
 // hears nothing.
 void TestEnterWithNoMatchingRowChangesNothing() {
@@ -292,8 +296,9 @@ void TestEnterWithNoMatchingRowChangesNothing() {
   int heard = 0;
   prepared.rig.stack->OnShown([&heard](std::size_t /*index*/) { ++heard; });
 
-  Expect(prepared.harness.Run(
-             EditedThenSubmitted(SearchWithGammaShown, "qqq")) == 1);
+  InTurns(prepared.harness,
+          EditedThenSubmitted(prepared.harness, FieldIn(SearchWithGammaShown),
+                              "qqq"));
 
   Expect(prepared.rig.stack->Shown() == 2 && heard == 0);
   Expect(IsHidden(prepared.harness, ButtonOf(prepared.harness, "Alpha").node));
@@ -303,8 +308,9 @@ void TestEnterWithNoMatchingRowChangesNothing() {
 void TestEnterShowsTheFirstPageWhenTwoMatch() {
   Prepared prepared(SearchWithGammaShown);
 
-  Expect(prepared.harness.Run(EditedThenSubmitted(SearchWithGammaShown, "a")) ==
-         1);
+  InTurns(prepared.harness,
+          EditedThenSubmitted(prepared.harness, FieldIn(SearchWithGammaShown),
+                              "a"));
 
   Expect(prepared.rig.stack->Shown() == 0);
 }
@@ -401,8 +407,11 @@ void TestTurningTheSearchOffShowsEveryRowAgain() {
   rig.stack->OnShown(
       [&rig](std::size_t /*index*/) { rig.sidebar->SetSearch(false); });
 
-  Expect(harness.Run(
-             {Messages(app::Edited{1, field, 1, "gamma"}), Click(gamma)}) == 1);
+  InTurns(
+      harness,
+      {[] {}, [&harness, field] { EditField(harness, 1, field, "", "gamma"); },
+       [] {}},
+      {Messages(), Messages(), Click(gamma)});
 
   Expect(!IsHidden(harness, ButtonOf(harness, "Alpha").node));
   Expect(!IsHidden(harness, ButtonOf(harness, "Beta").node));
@@ -463,8 +472,11 @@ void TestASearchThatMatchesNothingLeavesTheFooterRowsShown() {
   Prepared prepared(SearchWithHelpInTheFooter);
   const std::uint32_t field = FieldIn(SearchWithHelpInTheFooter);
 
-  Expect(prepared.harness.Run({Messages(app::Edited{1, field, 1, "qqq"})}) ==
-         1);
+  InTurns(prepared.harness, {[] {},
+                             [&prepared, field] {
+                               EditField(prepared.harness, 1, field, "", "qqq");
+                             },
+                             [] {}});
 
   Expect(IsHidden(prepared.harness, ButtonOf(prepared.harness, "Alpha").node));
   Expect(!IsHidden(prepared.harness, ButtonOf(prepared.harness, "Help").node));

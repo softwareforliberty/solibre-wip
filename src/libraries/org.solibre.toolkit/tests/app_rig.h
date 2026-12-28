@@ -125,19 +125,6 @@ std::string FieldText(const Rig &rig, std::uint32_t node) {
   return text;
 }
 
-/// Whether the field `node` joins the window's undo stack by the last set the
-/// app sent it, empty when it sent none.
-template <typename Rig>
-std::optional<bool> FieldJoinsUndo(const Rig &rig, std::uint32_t node) {
-  std::optional<bool> joins;
-  for (const auto &set : Sent<app::SetField>(rig)) {
-    if (set.node == node) {
-      joins = set.joins_undo;
-    }
-  }
-  return joins;
-}
-
 /// Whether some text the app set says `text` somewhere in it.
 template <typename Rig>
 bool SaidContaining(const Rig &rig, const std::string &text) {

@@ -528,11 +528,6 @@ void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
       ToApp(event);
     }
   }
-  for (const app::Submitted &submitted : scene.TakeSubmitted()) {
-    if (!app_gone_) {
-      ToApp(submitted);
-    }
-  }
   for (const app::GridPointer &pointer : scene.TakeGridPointers()) {
     if (!app_gone_) {
       ToApp(pointer);

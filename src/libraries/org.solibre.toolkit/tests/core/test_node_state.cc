@@ -290,18 +290,18 @@ void TestAWindowCountsTheTextOfItsNodesAndRefusesMoreThanItsLimit() {
   Expect(window.model.Counts().text_bytes == kKilobyte * 256 - 1);
 }
 
-void TestAnAcceptedEditIsKeptAndCountedWithoutBeingSentBack() {
+void TestAFollowedModelIsKeptAndCounted() {
   Window window;
   const Node field = Add(window.model.Root(), Kind::kField);
-  field->Accept("abcdef", 7);
+  field->Model()->text = "abcdef";
+  Expect(field->FollowModel());
   Expect(field->Props().text == "abcdef");
-  Expect(field->Props().seen == 7);
   Expect(window.model.Counts().text_bytes == 6);
   // A field in no window counts for no window.
   NodeState detached_field(Kind::kField, Properties{}, nullptr);
-  detached_field.Accept("xy", 1);
+  detached_field.Model()->text = "xy";
+  Expect(detached_field.FollowModel());
   Expect(detached_field.Props().text == "xy");
-  Expect(detached_field.Props().seen == 1);
 }
 
 void TestAFlipIsKeptWithItsSerialAndNotSentBack() {
@@ -577,7 +577,7 @@ int main() {
   TestASubtreeIsEachNodeBeforeItsChildren();
   TestANodeThatJoinsAWindowTakesItsIdAndLeavesWithItsParent();
   TestAWindowCountsTheTextOfItsNodesAndRefusesMoreThanItsLimit();
-  TestAnAcceptedEditIsKeptAndCountedWithoutBeingSentBack();
+  TestAFollowedModelIsKeptAndCounted();
   TestAFlipIsKeptWithItsSerialAndNotSentBack();
   TestAnAmendmentIsAnEditUnlessItIsTheTextThereIsOrBreaksARule();
   TestAMotionOfAPropertyReplacesTheOneItHadAndEachKindStandsApart();

@@ -48,7 +48,7 @@ strings `rules`, `model`, `layout`, `variant`, `options`.
 ## The `app` interface
 
 Messages, by direction. From the worker: `session`, `region`, `key`, `focus`,
-`close`, `edited`, `submitted`, `rows-wanted`, `resized`, `ping`. From the app:
+`close`, `rows-wanted`, `resized`, `ping`. From the app:
 `join`, `create-window`, `destroy-window`, `node-add`, `node-remove`, `set-box`,
 `set-text`, `set-surface`, `set-region`, `set-button`, `set-scroll`, `set-list`,
 `set-field`, `set-transition`, `animate`, `stop-animation`, `commit`, `pong`.
@@ -123,6 +123,13 @@ count of font files) and one `text-font` for each file, which the worker sends
 after `environment` when the app joins, and again when its core's theme
 changes. The toolkit lays text out with them, at `environment`'s scale, as the
 worker draws it (R44).
+The worker edits no text and keeps no undo history, so the messages that
+reported or ordered its edits are gone, with the fields that numbered them:
+`edited`, `submitted`, `area-edited`, `undo-text`, `text-break`, `text-step`
+and `undo-asked`, the `undo-change` enum, `seen` of `set-field` and
+`set-area-text`, and `joins-undo` of `set-field` and `set-text-area`. A key
+reaches the app as `key` or `text-pointer`, and the toolkit says what changed
+with `set-field-text`, `change-area-text` and `set-caret`.
 Windows stack, bottom to top, as toolkit-parts R13 says: normal windows, each
 directly followed by the windows it owns; the focused app's panel windows, which
 the other apps' leave hidden but in place; the desktop's `bar` and `dock`; then
@@ -189,23 +196,20 @@ app, `<app id> <pid> <state> <focused> <windows>`.
 | Text in one window's tree | 256 KiB |
 | Text areas | 4 per window |
 | A text area's text | none but memory |
-| Undo steps | 100 per area or field |
 | `open`s kept for a busy or hung app | 8 |
 
 ## Text areas
 
 A `text-area` node holds multi-line text, shown wrapped to its width in the
-theme's `font.mono`. The worker holds the text, in a persistent tree of chunks
-so an edit copies nothing outside the changed range, lays out only the
-paragraphs it shows and edits, and applies each key and press itself, so a
-hung app's area still takes typing. A tab is a gap to a stop every 4 spaces; a
-control other than tab and line feed is drawn as U+FFFD. The app sets the
-text only through `set-area-text` (a `memfd` holding UTF-8 with no NUL) and
-reads the worker's edits from `area-edited`: the byte range the edit
-replaced, in the text as it stood before it, and the bytes put there, inline
-up to 8,192 bytes and in a sealed `memfd` above. A set the worker cannot hold
-is answered `area-refused` with `memory`, and one made from a copy older than
-an edit made since is `area-refused` with `stale`.
+theme's `font.mono`. The worker holds the text it draws, in a persistent tree
+of chunks so a change copies nothing outside the changed range, and lays out
+and draws only the paragraphs it shows, so a hung app's area still scrolls and
+blinks. It edits nothing: the toolkit in the app applies each key and press
+and sends the change as `change-area-text`. A tab is a gap to a stop every 4
+spaces; a control other than tab and line feed is drawn as U+FFFD. The app
+sets the text through `set-area-text` (a `memfd` holding UTF-8 with no NUL and
+the set's serial). The worker answers `area-set` with that serial, or
+`area-refused` with `memory` when it cannot hold the text.
 
 ## Text keys
 

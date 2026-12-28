@@ -54,6 +54,7 @@ using solibre::toolkit::detail::Properties;
 using solibre::toolkit::detail::WindowModel;
 // jscpd:ignore-end
 using solibre::toolkit::detail::WindowSpec;
+// jscpd:ignore-start (each file names the symbols it uses)
 using solibre::toolkit::testing::As;
 using solibre::toolkit::testing::FakeNodeEvents;
 using solibre::toolkit::testing::FakeStack;
@@ -61,6 +62,7 @@ using solibre::toolkit::testing::FakeTextMemory;
 using solibre::toolkit::testing::FakeWindowEvents;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::MakeNode;
+// jscpd:ignore-end
 using Kind = scene::Kind;
 
 // One window with a node of the kind the dispatch addresses; the tests read
@@ -75,7 +77,7 @@ struct Fixture {
   std::set<std::uint32_t> closing;
   FakeTextMemory memory;
   ActiveStack stacks;
-  Dispatch dispatch{windows, closing, memory, stacks};
+  Dispatch dispatch{windows, closing, stacks};
   FakeNodeEvents events;
   std::unique_ptr<NodeState> node;
 
@@ -89,13 +91,12 @@ struct Fixture {
 // One window with no events, which the dispatch addresses.
 struct Bare {
   std::set<std::uint32_t> closing;
-  FakeTextMemory memory;
   PendingChanges pending;
   WindowModel model{1, WindowSpec{"Title", {400, 300}, {200, 100}, true},
                     nullptr, pending};
   std::map<std::uint32_t, WindowModel *> windows{{1, &model}};
   ActiveStack stacks;
-  Dispatch dispatch{windows, closing, memory, stacks};
+  Dispatch dispatch{windows, closing, stacks};
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -127,8 +128,6 @@ void TestAMessageForAnUnknownWindowOrNodeIsIgnored() {
   fixture.dispatch.Handle(
       app::Region{9, fixture.node->Id(), app::RegionKind::kClicked, 1});
   fixture.dispatch.Handle(app::Region{1, 77, app::RegionKind::kClicked, 1});
-  fixture.dispatch.Handle(app::Edited{9, fixture.node->Id(), 1, "x"});
-  fixture.dispatch.Handle(app::Submitted{1, 77});
   fixture.dispatch.Handle(app::RowsWanted{9, 1, 0, 3});
   fixture.dispatch.Handle(app::Resized{9, 500, 400});
   fixture.dispatch.Handle(app::Close{9});
@@ -146,99 +145,10 @@ void TestANodeWithNoEventsIsIgnored() {
   const auto bare = MakeNode(Kind::kField);
   Expect(fixture.model.Root().Adopt(*bare).has_value());
 
-  fixture.dispatch.Handle(app::Edited{1, bare->Id(), 1, "x"});
   fixture.dispatch.Handle(
       app::Region{1, bare->Id(), app::RegionKind::kClicked, 1});
 
   Expect(bare->Props().text.empty());
-}
-
-void TestAnAcceptedEditIsKeptWithItsSerialAndSendsNothing() {
-  Fixture fixture;
-  fixture.dispatch.Handle(app::Edited{1, fixture.node->Id(), 4, "abc"});
-
-  Expect(fixture.events.edits.size() == 1);
-  Expect(fixture.events.edits.at(0) == "abc");
-  Expect(fixture.node->Props().text == "abc");
-  Expect(fixture.node->Props().seen == 4);
-  Expect(fixture.model.Flush().empty());
-}
-
-void TestAnAmendedEditIsSentAsASetFieldWithThatEditsSerial() {
-  Fixture fixture;
-  fixture.events.amended = "ABC";
-  fixture.dispatch.Handle(app::Edited{1, fixture.node->Id(), 4, "abc"});
-
-  Expect(fixture.node->Props().text == "ABC");
-  const auto out = fixture.model.Flush();
-  Expect(out.size() == 2);
-  Expect(As<app::SetField>(out.at(0)).text == "ABC");
-  Expect(As<app::SetField>(out.at(0)).seen == 4);
-  Expect(As<app::SetFieldText>(out.at(1)).text == "ABC");
-}
-
-void TestAnAmendmentEqualToTheEditSendsNothing() {
-  Fixture fixture;
-  fixture.events.amended = "abc";
-  fixture.dispatch.Handle(app::Edited{1, fixture.node->Id(), 4, "abc"});
-
-  Expect(fixture.model.Flush().empty());
-  Expect(fixture.node->Props().seen == 4);
-}
-
-void TestAnAmendmentThatBreaksARuleIsDroppedAndTheEditStands() {
-  Fixture fixture;
-  Expect(
-      fixture.node->Edit([](Properties &p) { p.max_length = 3; }).has_value());
-  (void)fixture.model.Flush();
-  fixture.events.amended = "toolong";
-  fixture.dispatch.Handle(app::Edited{1, fixture.node->Id(), 5, "abc"});
-
-  Expect(fixture.node->Props().text == "abc");
-  Expect(fixture.node->Props().seen == 5);
-  Expect(fixture.model.Flush().empty());
-}
-
-void TestAFieldThatRemovesItselfInItsHandlerIsNotAmended() {
-  Fixture fixture;
-  const std::uint32_t id = fixture.node->Id();
-  fixture.events.amended = "ABC";
-  fixture.events.during_edit = [&fixture] { fixture.node.reset(); };
-  fixture.dispatch.Handle(app::Edited{1, id, 4, "abc"});
-
-  Expect(fixture.events.edits.size() == 1);
-  for (const auto &out : fixture.model.Flush()) {
-    Expect(!Is<app::SetField>(out));
-  }
-}
-
-void TestAWindowThatClosesInAnEditHandlerIsNotAmended() {
-  Fixture fixture;
-  const std::uint32_t id = fixture.node->Id();
-  fixture.events.amended = "ABC";
-  fixture.events.during_edit = [&fixture] { fixture.windows.clear(); };
-  fixture.dispatch.Handle(app::Edited{1, id, 4, "abc"});
-
-  Expect(fixture.node->Props().text == "abc");
-  Expect(fixture.model.Flush().empty());
-}
-
-void TestALaterSetTextCarriesTheLatestSerial() {
-  Fixture fixture;
-  fixture.dispatch.Handle(app::Edited{1, fixture.node->Id(), 8, "abc"});
-  Expect(
-      fixture.node->Edit([](Properties &p) { p.text = "reset"; }).has_value());
-
-  const auto out = fixture.model.Flush();
-  Expect(As<app::SetField>(out.at(0)).seen == 8);
-}
-
-void TestASubmitReachesTheField() {
-  Fixture fixture;
-  fixture.dispatch.Handle(app::Submitted{1, fixture.node->Id()});
-  fixture.dispatch.Handle(app::Submitted{1, fixture.node->Id()});
-
-  Expect(fixture.events.submits == 2);
 }
 
 // A list of 100 rows with the rows `held` built under it.
@@ -415,73 +325,17 @@ std::string AreaText(const Fixture &fixture) {
   return body->Copy(0, body->Size()).value();
 }
 
-app::AreaEdited AreaEdit(const Fixture &fixture, std::uint32_t serial,
-                         std::uint64_t start, std::uint64_t end,
-                         std::string text) {
-  app::AreaEdited edited;
-  edited.window = 1;
-  edited.node = fixture.node->Id();
-  edited.serial = serial;
-  edited.start = start;
-  edited.end = end;
-  edited.text = std::move(text);
-  return edited;
-}
-
-void TestAnAreaEditFollowsTheCopyBeforeTheAppHearsOfIt() {
-  Fixture fixture(Kind::kTextArea);
-
-  Expect(fixture.dispatch.Handle(
-      app::FromWorker(AreaEdit(fixture, 1, 0, 0, "hello"))));
-  Expect(fixture.dispatch.Handle(
-      app::FromWorker(AreaEdit(fixture, 2, 1, 3, "ipp"))));
-
-  Expect(AreaText(fixture) == "hipplo");
-  Expect(fixture.node->Area()->Serial() == 2);
-  Expect(fixture.events.area_edits.size() == 2);
-  const auto &second = fixture.events.area_edits.at(1);
-  Expect(second.start == 1 && second.end == 3);
-  Expect(second.inserted->Copy(0, 3).value() == "ipp");
-}
-
-void TestAnAreaEditFromAMemfdIsMappedThroughTheMemory() {
-  Fixture fixture(Kind::kTextArea);
-  app::AreaEdited edited = AreaEdit(fixture, 1, 0, 0, "");
-  edited.text_memfd = fixture.memory.Provide("from the memfd");
-
-  Expect(fixture.dispatch.Handle(app::FromWorker(std::move(edited))));
-
-  Expect(AreaText(fixture) == "from the memfd");
-  Expect(fixture.memory.maps == 1);
-}
-
-void TestAnAreaEditTheCopyCannotHoldIsReportedAndChangesNothing() {
-  Fixture fixture(Kind::kTextArea);
-  Expect(fixture.dispatch.Handle(
-      app::FromWorker(AreaEdit(fixture, 1, 0, 0, "kept"))));
-  app::AreaEdited edited = AreaEdit(fixture, 2, 0, 4, "");
-  edited.text_memfd = fixture.memory.Provide("replacement");
-  fixture.memory.fail_map = true;
-
-  Expect(!fixture.dispatch.Handle(app::FromWorker(std::move(edited))));
-
-  Expect(AreaText(fixture) == "kept");
-  Expect(fixture.events.area_edits.size() == 1);
-}
-
-void TestAnAreaEditForANodeThatIsNoAreaIsIgnored() {
+void TestAnAreaAnswerForANodeThatIsNoAreaIsIgnored() {
   Fixture fixture(Kind::kField);
 
-  Expect(fixture.dispatch.Handle(
-      app::FromWorker(AreaEdit(fixture, 1, 0, 0, "x"))));
   fixture.dispatch.Handle(app::AreaSet{1, fixture.node->Id()});
   fixture.dispatch.Handle(
       app::AreaRefused{1, fixture.node->Id(), app::AreaRefusal::kStale});
 
-  Expect(fixture.events.area_edits.empty());
   Expect(fixture.events.area_refusals.empty());
 }
 
+// jscpd:ignore-start (each case sets an area's text and has the worker answer)
 void TestAnAreaSetMakesTheSetTextTheCopyAndCallsNoEditHandler() {
   Fixture fixture(Kind::kTextArea);
   Expect(fixture.node->Area()->Set("the set text", fixture.memory).has_value());
@@ -500,8 +354,9 @@ void TestAnAreaSetMakesTheSetTextTheCopyAndCallsNoEditHandler() {
 
 void TestARefusedSetKeepsTheCopyAndTellsTheAppWhy() {
   Fixture fixture(Kind::kTextArea);
-  Expect(fixture.dispatch.Handle(
-      app::FromWorker(AreaEdit(fixture, 1, 0, 0, "old"))));
+  Expect(fixture.node->Area()->Set("old", fixture.memory).has_value());
+  Expect(fixture.node->Area()->TakeToSend().has_value());
+  fixture.dispatch.Handle(app::AreaSet{1, fixture.node->Id()});
   Expect(fixture.node->Area()->Set("new", fixture.memory).has_value());
   Expect(fixture.node->Area()->TakeToSend().has_value());
 
@@ -512,6 +367,7 @@ void TestARefusedSetKeepsTheCopyAndTellsTheAppWhy() {
   Expect(fixture.events.area_refusals.size() == 1);
   Expect(fixture.events.area_refusals.at(0) == AreaRefusal::kStale);
 }
+// jscpd:ignore-end
 
 void TestAnAnswerNoSetWaitsForTellsTheAppNothing() {
   Fixture fixture(Kind::kTextArea);
@@ -738,33 +594,6 @@ void TestOnlyAGridHoldsACopyOfCells() {
   Expect(grid.node->Grid() != nullptr);
 }
 
-// Covers: toolkit-parts R51: a `text-step` goes to the stack of the field's
-// window, keyed by the window and the node, and to no other.
-void TestATextStepGoesToTheStackOfTheFieldsWindow() {
-  Fixture fixture;
-  FakeStack stack;
-  fixture.stacks.SetStack(1, &stack);
-  fixture.dispatch.Handle(
-      app::TextStep{1, fixture.node->Id(), 7, app::UndoChange::kAdded});
-  fixture.dispatch.Handle(
-      app::TextStep{1, fixture.node->Id(), 7, app::UndoChange::kMerged});
-
-  Expect(stack.steps.size() == 2);
-  Expect(stack.steps.size() == 2 &&
-         stack.steps.at(0) ==
-             "1/" + std::to_string(fixture.node->Id()) + " 0 7");
-  Expect(stack.steps.size() == 2 &&
-         stack.steps.at(1) ==
-             "1/" + std::to_string(fixture.node->Id()) + " 1 7");
-}
-
-void TestATextStepForAWindowWithNoStackIsIgnored() {
-  Fixture fixture;
-  fixture.dispatch.Handle(app::TextStep{1, 3, 7, app::UndoChange::kAdded});
-  fixture.dispatch.Handle(app::TextStep{9, 3, 7, app::UndoChange::kAdded});
-  Expect(fixture.stacks.Stack(1) == nullptr);
-}
-
 // Covers: toolkit-parts R51: a text field losing keyboard focus drops its
 // Typing steps; gaining it, or any other kind of node, drops nothing.
 void TestATextFieldLosingFocusIsForgottenByItsStack() {
@@ -874,11 +703,10 @@ void TestEachMessageR51ListsBreaksTheRunsFirst() {
   fixture.stacks.SetStack(1, &stack);
   const std::uint32_t id = fixture.node->Id();
   fixture.dispatch.Handle(app::Region{1, id, app::RegionKind::kClicked, 1});
-  fixture.dispatch.Handle(app::Submitted{1, id});
   fixture.dispatch.Handle(app::Close{1});
   fixture.dispatch.Handle(app::TextPointer{1, id, app::TextPointerKind::kPress,
                                            0, 5, 5, 0, 1, kNoModifiers, 10});
-  Expect(stack.steps == (std::vector<std::string>(4, "break")));
+  Expect(stack.steps == (std::vector<std::string>(3, "break")));
   stack.steps.clear();
 
   fixture.dispatch.Handle(app::Hovered{1, id, true});
@@ -990,14 +818,6 @@ int main() {
   TestAButtonsClickReachesItThroughARegion();
   TestAMessageForAnUnknownWindowOrNodeIsIgnored();
   TestANodeWithNoEventsIsIgnored();
-  TestAnAcceptedEditIsKeptWithItsSerialAndSendsNothing();
-  TestAnAmendedEditIsSentAsASetFieldWithThatEditsSerial();
-  TestAnAmendmentEqualToTheEditSendsNothing();
-  TestAnAmendmentThatBreaksARuleIsDroppedAndTheEditStands();
-  TestAFieldThatRemovesItselfInItsHandlerIsNotAmended();
-  TestAWindowThatClosesInAnEditHandlerIsNotAmended();
-  TestALaterSetTextCarriesTheLatestSerial();
-  TestASubmitReachesTheField();
   TestRowsWantedGivesTheRowsToBuildAndToDrop();
   TestRowsWantedForRowsAlreadyHeldCallsNothing();
   TestRowsWantedNeverReachesPastTheListsRows();
@@ -1012,10 +832,7 @@ int main() {
   TestAKeyAndAClickCarryTheModifiersTheWorkerSent();
   TestAWindowWithNoEventsHearsNoKeyOrFocus();
   TestTheSessionsOwnMessagesAreLeftAlone();
-  TestAnAreaEditFollowsTheCopyBeforeTheAppHearsOfIt();
-  TestAnAreaEditFromAMemfdIsMappedThroughTheMemory();
-  TestAnAreaEditTheCopyCannotHoldIsReportedAndChangesNothing();
-  TestAnAreaEditForANodeThatIsNoAreaIsIgnored();
+  TestAnAreaAnswerForANodeThatIsNoAreaIsIgnored();
   TestAnAreaSetMakesTheSetTextTheCopyAndCallsNoEditHandler();
   TestARefusedSetKeepsTheCopyAndTellsTheAppWhy();
   TestAnAnswerNoSetWaitsForTellsTheAppNothing();
@@ -1035,8 +852,6 @@ int main() {
   TestARefusalMarksTheGroupsCellsChangedAndIsGivenToTheNode();
   TestAnAnswerNoGroupWaitsForTellsTheNodeNothing();
   TestOnlyAGridHoldsACopyOfCells();
-  TestATextStepGoesToTheStackOfTheFieldsWindow();
-  TestATextStepForAWindowWithNoStackIsIgnored();
   TestATextFieldLosingFocusIsForgottenByItsStack();
   TestAWindowGainingFocusMakesItsStackActive();
   TestNothingBreaksARunBeforeTheTextInputIsSet();

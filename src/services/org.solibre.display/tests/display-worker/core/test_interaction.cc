@@ -1702,10 +1702,8 @@ void TestEnterOnAFocusedFieldIsNotTakenAndSubmitsNothing() {
   const Effects down = interaction.OnKey(Key(keys::kReturn), frame);
   Expect(!down.taken);
   Expect(down.events.empty());
-  Expect(down.submitted.empty());
   const Effects up = interaction.OnKey(Key(keys::kReturn, false), frame);
   Expect(!up.taken);
-  Expect(up.submitted.empty());
 }
 
 void TestOtherKeysOnAFocusedFieldOrButtonGoToTheApp() {
@@ -2021,14 +2019,14 @@ void TestAnAreaTakesNoKeyAndMakesNoEdit() {
   for (const std::uint32_t keysym : table) {
     const Effects effects = interaction.OnKey(Key(keysym), frame);
     Expect(!effects.taken);
-    Expect(effects.area_edits.empty() && effects.submitted.empty());
+    Expect(effects.area_edits.empty());
     Expect(!interaction.OnKey(Key(keysym, false), frame).taken);
   }
   for (const std::uint32_t keysym :
        {keys::kReturn, keys::kKeypadEnter, keys::kTab}) {
     const Effects effects = interaction.OnKey(Key(keysym), frame);
     Expect(!effects.taken && effects.area_edits.empty());
-    Expect(effects.submitted.empty() && interaction.Focused() == kArea);
+    Expect(interaction.Focused() == kArea);
   }
   const Effects typed = interaction.OnKey(Typed(keys::kLowerA, "a"), frame);
   Expect(!typed.taken && typed.area_edits.empty());
@@ -2561,7 +2559,7 @@ void TestTheFirstFocusIsTheGrid() {
 }
 
 // Covers: spreadsheet R34: a grid's keys go to its editor in the app, as
-// `key`s, and are never a traversal or a `submitted`.
+// `key`s, and are never a traversal.
 void TestAFocusedGridsKeysGoToItsEditorAndAreTaken() {
   const ResolvedFrame frame = GridFrame();
   struct Row {
@@ -2583,7 +2581,6 @@ void TestAFocusedGridsKeysGoToItsEditorAndAreTaken() {
     // The key goes to the app's grid editor, as a `key`: nothing here acts.
     Expect(!effects.taken);
     Expect(effects.grid_inputs.empty());
-    Expect(effects.submitted.empty());
     Expect(interaction.Focused() == 2U);
     Expect(!interaction.OnKey(Key(row.keysym, false), frame).taken);
   }
@@ -2626,7 +2623,7 @@ ResolvedFrame OpenEditFrame(bool in_bar) {
 
 // Covers: spreadsheet R20, R34, toolkit-demo R25: an open edit's fields take
 // Enter, Tab, Escape, Up and Down for the editor, which hears them as `key`s,
-// never `submitted` or a traversal; Left, Right and text edit the field.
+// never a traversal; Left, Right and text edit the field.
 void TestAnOpenEditsFieldsTakeTheEditKeysForTheEditor() {
   for (const bool in_bar : {false, true}) {
     const ResolvedFrame frame = OpenEditFrame(in_bar);
@@ -2646,7 +2643,7 @@ void TestAnOpenEditsFieldsTakeTheEditKeysForTheEditor() {
           Row{keys::kDown, GridKey::kDown}}) {
       const Effects effects = interaction.OnKey(Key(row.keysym), frame);
       // The key goes to the app's grid editor, as a `key`.
-      Expect(!effects.taken && effects.submitted.empty());
+      Expect(!effects.taken);
       Expect(effects.grid_inputs.empty());
       Expect(interaction.Focused() == field);
     }
@@ -2772,16 +2769,6 @@ void TestAGridsHorizontalBarTakesAPressAndDragsHorizontally() {
          !down.bars.back().horizontal);
 }
 
-// Covers: toolkit-parts R51: a modifier key alone is told from any other.
-void TestOnlyAModifierKeyIsAModifierKey() {
-  Expect(solibre::display::IsModifierKey(0xffe1));
-  Expect(solibre::display::IsModifierKey(0xffeb));
-  Expect(solibre::display::IsModifierKey(0xffe9));
-  Expect(solibre::display::IsModifierKey(0xffe3));
-  Expect(!solibre::display::IsModifierKey(0x61));
-  Expect(!solibre::display::IsModifierKey(0xff09));
-}
-
 // ----- Linked labels (toolkit-polish R17).
 
 // The label 30 of the field 13, at (100, 0) of 40 by 8.
@@ -2875,7 +2862,6 @@ void TestAClickOnALabelDoesNothingWhileEitherEndIsDisabled() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
-  TestOnlyAModifierKeyIsAModifierKey();
   TestOnlyAClickedEventCarriesACountAndAFirstClickIsOne();
   TestAClickWithinHalfASecondOfTheLastOnTheSameNodeCountsOneMore();
   TestTheHalfSecondIsFromPressToPressAndIncludesItsEnd();
