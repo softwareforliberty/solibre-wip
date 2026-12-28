@@ -44,7 +44,7 @@ unit_tests() {
   # shellcheck disable=SC2016 # The container's shell expands these.
   trimmed_after dev_obj sh scripts/lib/again-if-killed-for-memory.sh sh -c \
     'make "${1:--j$(sh scripts/lib/jobs-by-memory.sh compile)}" _cxx-coverage TESTDIR="$(mktemp -d)" \
-      TEST_OBJ="$2-cov" CXX_BUILD_FLAGS=--coverage SOLIBRE_IMAGE_ID="$3"' \
+      TEST_OBJ="$2-cov" CXX_COVERAGE=1 SOLIBRE_IMAGE_ID="$3"' \
     sh "${JOBS:+-j${JOBS}}" "$(gate_test_folder)" "${image_id}"
 }
 

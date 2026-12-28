@@ -1084,11 +1084,20 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # runtime's headers and library; only a link takes -stdlib=libc++, which
     # a compile would report as unused.
     TEST_CXX ?= clang++-18
-    # Two builds of them: under the sanitizers, which run every test, and with
-    # --coverage alone, whose counters gcovr reads. UBSan's checks are branches
-    # no test takes, so they would fail the branch floor.
+    # Two builds of them: under the sanitizers, which run every test, and, with
+    # CXX_COVERAGE set, with coverage alone, whose counters gcovr reads. UBSan's
+    # checks are branches no test takes, so they would fail the branch floor.
+    # The coverage build is optimized (-O1): the slowest render tests ran five
+    # to six times faster (test_demo_boxes 86 s to 15 s), where the audit's
+    # coverage pass took 33 min. Its code has more branches, the compiler's,
+    # and the same tests covered 80.5% of them, where they covered 81.5% at
+    # -O0, so the C++ report's floor is a point under the C one's in
+    # gcovr.cfg: CXX_BRANCH_FLOOR (the user's choice, 2026-12-28).
     CXX_SANITIZE := -fsanitize=address,undefined -fno-sanitize-recover=undefined
-    CXX_BUILD_FLAGS ?= $(CXX_SANITIZE)
+    CXX_COVERAGE_FLAGS := --coverage -O1
+    CXX_BRANCH_FLOOR := 79
+    CXX_COVERAGE ?=
+    CXX_BUILD_FLAGS ?= $(if $(CXX_COVERAGE),$(CXX_COVERAGE_FLAGS),$(CXX_SANITIZE))
     # Line tables only: the sanitizers' reports still name each frame's
     # function, file and line, and a render test's program is about a third
     # smaller than with full debug info, most of which was its strings (W38).
@@ -1757,11 +1766,13 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 
     # Merges the coverage files of the test programs given, $(1), each in the
     # record of its pass (or, for a program that ran now, in the run's folder),
-    # into one report against gcovr.cfg's floors. $(2) names the report. Its
-    # key is the programs' record keys, gcovr.cfg and gcovr's version: a
-    # report that passed before on the same is printed again instead of made
-    # again, in a full run too (gate-speed R4, lint-test-caches R9). A report that passes is
-    # kept as a record; one under the floor never is.
+    # into one report against gcovr.cfg's floors. $(2) names the report; $(3),
+    # when given, holds gcovr options of the report's own, such as a floor of
+    # its own. Its key is the programs' record keys, gcovr.cfg, $(3) and
+    # gcovr's version: a report that passed before on the same is printed
+    # again instead of made again, in a full run too (gate-speed R4,
+    # lint-test-caches R9). A report that passes is kept as a record; one
+    # under the floor never is.
     define coverage
 	programs="$(1)"; tracefiles=; texts=; \
 	shown="$$($(call records_by_data,show --name cov.json,$(1)))" \
@@ -1776,11 +1787,11 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	done; \
 	report="$(COUNTERS)/coverage-$(2).txt"; \
 	$(if $(SOLIBRE_IMAGE_ID),rk="$$($(RECORDS) key --file gcovr.cfg \
-	  --text "$$(gcovr --version)" $$texts)" || exit 1; \
+	  --text "$$(gcovr --version)" $(if $(3),--text '$(3)') $$texts)" || exit 1; \
 	kept="$$($(RECORDS) file "$$rk" "$${report##*/}")" || exit 1; \
 	if [ -n "$$kept" ]; then cat "$$kept"; exit 0; fi;) \
 	mkdir -p "$(COUNTERS)"; \
-	gcovr --root . $$tracefiles >"$$report" 2>&1; status=$$?; \
+	gcovr --root . $(3) $$tracefiles >"$$report" 2>&1; status=$$?; \
 	cat "$$report"; \
 	[ "$$status" -eq 0 ] || exit "$$status"; \
 	$(if $(SOLIBRE_IMAGE_ID),$(RECORDS) pass --key "$$rk" --file "$$report")
@@ -1946,12 +1957,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	$(call run_tests,$(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN)),)
 	$(if $(C_PROGRAMS_RUN),$(call coverage,$(addprefix $(TEST_OBJ)/,$(C_PROGRAMS_RUN)),c))
 	$(if $(and $(TEST_ALL),$(CXX_PROGRAMS_RUN)),$(MAKE) _cxx-coverage TEST_OBJ=$(TEST_OBJ)-cov \
-		CXX_BUILD_FLAGS=--coverage)
+		CXX_COVERAGE=1)
 
-    # The C++ programs built with --coverage, run, and read by gcovr against the
-    # same floor as the C ones. Made by _c-tests, with another TEST_OBJ, only
-    # when TEST_ALL is set: a commit run skips this pass, a full run and the
-    # audit make it.
+    # The C++ programs built for coverage (CXX_COVERAGE), run, and read by
+    # gcovr against CXX_BRANCH_FLOOR. Made by _c-tests, with another TEST_OBJ,
+    # only when TEST_ALL is set: a commit run skips this pass, a full run and
+    # the audit make it.
     .PHONY: _cxx-coverage-build
     _cxx-coverage-build: | _prune-tests _references $(TEST_SUMS)
 	$(call build_in_two_passes,$(CXX_PROGRAMS_RUN),)
@@ -1959,7 +1970,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     .PHONY: _cxx-coverage
     _cxx-coverage: _cxx-coverage-build | _prune-tests _references $(TEST_SUMS)
 	$(call run_tests,$(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN)),llvm-cov-18 gcov)
-	$(call coverage,$(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN)),cxx)
+	$(call coverage,$(addprefix $(TEST_OBJ)/,$(CXX_PROGRAMS_RUN)),cxx,--fail-under-branch $(CXX_BRANCH_FLOOR))
 
     .PHONY: _print-test-programs
     _print-test-programs:

@@ -582,9 +582,10 @@ Alternatives considered, each an unattended decision:
     programs' coverage with GCC's `gcov` and, in a second `gcovr` run, the
     C++ programs' with `llvm-cov-18 gcov`, as Clang's notes differ. UBSan's
     checks are branches no test takes, so the C++ programs gcovr reads are a
-    second build of them in `TEST_OBJ-cov`, with `--coverage` and no
-    sanitizer (`CXX_BUILD_FLAGS`); the sanitizer build runs every one of them
-    as well. Both have the 80% branch floor.
+    second build of them in `TEST_OBJ-cov`, with `--coverage -O1` and no
+    sanitizer (`CXX_COVERAGE`); the sanitizer build runs every one of them
+    as well. The C report has the 80% branch floor of `gcovr.cfg`, the C++
+    one `CXX_BRANCH_FLOOR`, 79%: `-O1` adds the compiler's branches.
   - `check-lines.sh` changes:
     - `build-steps` gains the new work folders;
     - `fetch` gains `unzip`;
@@ -1021,3 +1022,4 @@ Each is checked in `scripts/check` unless it says otherwise.
 | 2026-11-12 | gui-check | `sys/readiness.h` holds `WaitReadable(fd, Deadline)`, the one bounded wait that `ChildProcess`, `LibinputSession` and the hotplug watcher share; `InitialDevices()` goes on past events that are not device adds, as the design says. | rebuild 6.5: the audit's jscpd (a duplicate poll loop) and lizard (the watcher's complexity) |
 | 2026-11-12 | Gates and tests | The body states the test objects' dependency rule (the `.d` headers, the pruning before any compile); the unused `cxx_headers` macro is gone. | rebuild review 2: architecture-reviewer |
 | 2026-12-13 | Approach, C++ runtime: `src/libraries/org.llvm.libcxx/`, components `libcxx` and `libcxx-native`, Vendored libraries: `src/<kind>/<bundle>/build.mk` and the `meson_library` template, Our libudev: `src/libraries/org.solibre.udev/`, gui-check: `src/commands/org.solibre.gui-check/`, Fonts: `src/<kind>/<font bundle>/build.mk` and `manifest.kdl`, Build: the Makefile, Gates and tests: `scripts/check`, `scripts/audit`, `scripts/check-lines.sh`, configs, `tests/`, Testing, Boundary rules, Change log | Paths moved by source-layout. | source-layout R14. |
+| 2026-12-28 | Gates and tests | The C++ coverage build is `--coverage -O1` (`CXX_COVERAGE`), and the C++ report's branch floor is 79% (`CXX_BRANCH_FLOOR`); the C report keeps 80%. | The slowest render tests ran five to six times faster at `-O1` (`test_demo_boxes` 86 s to 15 s; the audit's coverage pass took 33 min), and the same tests covered 80.5% of its branches against 81.5% at `-O0`, as the compiler adds branches: the user chose the lower floor. |
