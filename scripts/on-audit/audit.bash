@@ -1046,12 +1046,49 @@ body_folder() {
 # Returns:
 #   The script's status.
 smoke_test() {
-  local out="${CLEANUP_DIR}/smoke-test.out" status=0
+  local out="${CLEANUP_DIR}/smoke-test.out" status=0 key=''
+  key="$(smoke_key)" || key=''
+  if [[ -n "${key}" && -e "${SMOKE_PASSED}/${key}" ]]; then
+    printf 'smoke test: passed before on the same disk, kernel, scripts and QEMU (key %s)\n' \
+      "${key}" | tee -a -- "${RESULTS}"
+    return 0
+  fi
   at_start_priority scripts/on-audit/boot-smoke-test-qemu.sh >"${out}" || status=$?
   cat -- "${out}"
   grep -E '^(  time  |boot [a-z0-9]+: [0-9]+ s$|smoke test: )' "${out}" \
     >>"${RESULTS}" || true
+  if ((status == 0)) && [[ -n "${key}" ]]; then
+    mkdir -p -- "${SMOKE_PASSED}" && : >"${SMOKE_PASSED}/${key}" || true
+  fi
   return "${status}"
+}
+
+# The audit's records of the smoke tests that passed, one empty file a key
+# (smoke_key), in the repository's common folder, which its worktrees
+# share. Set by audit_run.
+SMOKE_PASSED=''
+
+# Prints the key of the smoke test of this tree's build: the disk, kernel and
+# initramfs it boots, by their bytes; the scripts, command line, references
+# and tools it reads, by their committed blobs; and QEMU's version and UEFI
+# firmware. The same key boots the same bytes the same way, so a key that
+# passed passes: an audit after a change that left the disk as it was booted
+# it again, 4 minutes (process audit, 2026-12-28). Fails, printing nothing,
+# when a file can't be read or one the test reads has uncommitted changes.
+smoke_key() {
+  local -r read=(scripts/on-audit scripts/during-make scripts/lib config
+    tests/smoke tools/imagecmp)
+  local qemu disk blobs version firmware
+  [[ -z "$(git status --porcelain -- "${read[@]}")" ]] || return 1
+  qemu="$(brew --prefix qemu 2>/dev/null)" || return 1
+  disk="$(openssl dgst -sha256 -r build/solibre.img build/bzImage \
+    build/initramfs.cpio)" || return 1
+  blobs="$(git ls-files -s -- "${read[@]}")" || return 1
+  version="$("${qemu}/bin/qemu-system-x86_64" --version)" || return 1
+  firmware="$(openssl dgst -sha256 -r "${qemu}/share/qemu/edk2-x86_64-code.fd")" \
+    || return 1
+  printf '%s\n' "${disk}" "${blobs}" "${version}" "${firmware}" \
+    | openssl dgst -sha256 -r | cut -d ' ' -f 1
 }
 
 # The checks of the audit, in order.
@@ -1099,6 +1136,7 @@ audit_run() {
   # Each check's seconds in the last run of these checks, in the repository's
   # common folder, as an audit's worktree goes when it ends.
   CHECK_SECONDS="$(git rev-parse --path-format=absolute --git-common-dir)"
+  SMOKE_PASSED="${CHECK_SECONDS}/solibre-smoke-passed"
   CHECK_SECONDS+="/solibre-${checks}-seconds"
   rm -f -- "${CHECK_SECONDS}.new"
   start_run run --audit

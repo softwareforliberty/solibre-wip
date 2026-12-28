@@ -165,6 +165,17 @@ audit keeps each row's time in its log. Whoever runs the audit or
   `Now: smoke-speed R2.` (config rows run between their kill rows). Each
   such spec gains a change log row naming this requirement, and
   `docs/README.md` lists `smoke-speed` among its specs.
+- **R16:** The audit's smoke step skips the smoke test, saying so with
+  its key in the check's result lines, when a smoke test with the same key
+  passed before. The key covers the built disk, kernel and initramfs by
+  their bytes; the files under `scripts/on-audit`, `scripts/during-make`,
+  `scripts/lib`, `config`, `tests/smoke` and `tools/imagecmp` by their
+  committed blobs; and QEMU's version and UEFI firmware. A pass leaves an
+  empty file named by its key in `solibre-smoke-passed/` of the
+  repository's common folder, which its worktrees share. With any of
+  those files changed and not committed there is no key, and the test
+  runs. `make smoke` always runs it. Acceptance: by hand, a second audit of
+  a tree whose disk didn't change skips the smoke test.
 
 ## Interfaces
 
@@ -243,3 +254,4 @@ None.
 | --- | --- | --- | --- |
 | 2026-12-13 | R7 | A comparer failure has its own status, 3, so a comparison that expects a mismatch (`demo animates`) fails on it instead of passing | spec-reviewer round 1. |
 | 2026-12-14 | Names and citations | Renamed by source-layout. | source-layout R25. |
+| 2026-12-28 | R16 | The audit skips a smoke test whose disk, kernel, scripts and QEMU passed before. | An audit after a change that left the disk as it was booted it again, 4 minutes (process audit, 2026-12-28). |
