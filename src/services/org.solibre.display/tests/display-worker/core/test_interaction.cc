@@ -46,7 +46,6 @@
 namespace {
 
 using solibre::display::Effects;
-using solibre::display::FieldEdit;
 using solibre::display::FieldFocus;
 using solibre::display::FrameInputs;
 using solibre::display::Interaction;
@@ -1751,14 +1750,14 @@ void TestAPlainFieldTakesNoKeyAndMakesNoEdit() {
   for (const auto &[keysym, field_key] : EditingKeys()) {
     const Effects effects = interaction.OnKey(Key(keysym), frame);
     Expect(!effects.taken);
-    Expect(effects.edits.empty() && effects.events.empty());
+    Expect(effects.events.empty());
     Expect(!interaction.OnKey(Key(keysym, false), frame).taken);
   }
   const Effects typed = interaction.OnKey(Typed(keys::kLowerA, "a"), frame);
-  Expect(!typed.taken && typed.edits.empty());
+  Expect(!typed.taken);
   (void)interaction.OnKey(Key(keys::kSuperLeft), frame);
   const Effects undo = interaction.OnKey(Key(keys::kLowerZ), frame);
-  Expect(!undo.taken && undo.edits.empty());
+  Expect(!undo.taken);
   (void)interaction.OnKey(Key(keys::kSuperLeft, false), frame);
   (void)interaction.OnKey(Key(keys::kControlRight), frame);
   Expect(!interaction.OnKey(Key(keys::kLeft), frame).taken);
@@ -1787,7 +1786,7 @@ void TestFieldKeysAndTextAreTheAppsWhenNoFieldIsFocused() {
   FocusTheButton(interaction, frame);
   const Effects on_button = interaction.OnKey(Key(keys::kLeft), frame);
   Expect(!on_button.taken);
-  Expect(on_button.edits.empty());
+  Expect(on_button.text_pointers.empty());
   Expect(!interaction.OnKey(Typed(keys::kLowerA, "a"), frame).taken);
 }
 
@@ -1813,7 +1812,6 @@ void TestAPressOnAFieldIsATextPointerAtItsPointAndAShiftPressSaysSo() {
       At(worker::PointerKind::kPress, 20, 80, worker::Button::kLeft, 7'000),
       frame);
   Expect(press.events.empty());
-  Expect(press.edits.empty());
   Expect(press.text_pointers.size() == 1);
   const app::TextPointer &pointer = press.text_pointers.at(0);
   Expect(pointer.window == 1 && pointer.node == 13);
@@ -1838,7 +1836,6 @@ void TestMotionWithAFieldPressedDragsEvenOutsideItAndStopsAtTheRelease() {
   const Effects drag = interaction.OnPointer(
       At(worker::PointerKind::kMotion, 150, 5, worker::Button::kLeft, 9'000),
       frame);
-  Expect(drag.edits.empty());
   Expect(drag.text_pointers.size() == 1);
   const app::TextPointer &pointer = drag.text_pointers.at(0);
   Expect(pointer.node == 13 && pointer.kind == app::TextPointerKind::kDrag);
@@ -1853,9 +1850,9 @@ void TestAPressOnAButtonOrARegionMakesNoEdit() {
   const ResolvedFrame frame = fixture.Frame();
   Interaction interaction(1);
   Expect(interaction.OnPointer(At(worker::PointerKind::kPress, 110, 70), frame)
-             .edits.empty());
+             .text_pointers.empty());
   Expect(interaction.OnPointer(At(worker::PointerKind::kMotion, 20, 80), frame)
-             .edits.empty());
+             .text_pointers.empty());
 }
 
 // Text areas, which the scene's trees don't hold yet: the fixture's frame
@@ -1906,7 +1903,7 @@ void TestAPressOnAnEnabledTextAreaFocusesItAndGivesAPressEdit() {
       At(worker::PointerKind::kPress, 120, 90, worker::Button::kLeft, 7000),
       frame);
   Expect(interaction.Focused() == kArea);
-  Expect(effects.events.empty() && effects.edits.empty());
+  Expect(effects.events.empty());
   const AreaEdit edit = OnlyAreaEdit(effects);
   Expect(edit.kind == AreaEdit::Kind::kPress && edit.node == kArea);
   Expect(edit.x == 120 && edit.y == 90 && edit.time == 7000);
@@ -2031,7 +2028,7 @@ void TestAnAreaTakesNoKeyAndMakesNoEdit() {
                              {keys::kPageDown, TextCommand::kPageDown}});
   for (const auto &[keysym, command] : table) {
     const Effects effects = interaction.OnKey(Key(keysym), frame);
-    Expect(!effects.taken && effects.edits.empty());
+    Expect(!effects.taken);
     Expect(effects.area_edits.empty() && effects.submitted.empty());
     Expect(!interaction.OnKey(Key(keysym, false), frame).taken);
   }
@@ -2088,8 +2085,7 @@ void TestAFocusedFieldDoesNotTakeTheAreaKeys() {
   for (const std::uint32_t keysym :
        {keys::kUp, keys::kDown, keys::kPageUp, keys::kPageDown}) {
     const Effects effects = interaction.OnKey(Key(keysym), frame);
-    Expect(!effects.taken && effects.edits.empty() &&
-           effects.area_edits.empty());
+    Expect(!effects.taken && effects.area_edits.empty());
   }
 }
 
@@ -2595,7 +2591,7 @@ void TestAFocusedGridsKeysGoToItsEditorAndAreTaken() {
     // The key goes to the app's grid editor, as a `key`: nothing here acts.
     Expect(!effects.taken);
     Expect(effects.grid_inputs.empty());
-    Expect(effects.submitted.empty() && effects.edits.empty());
+    Expect(effects.submitted.empty());
     Expect(interaction.Focused() == 2U);
     Expect(!interaction.OnKey(Key(row.keysym, false), frame).taken);
   }
@@ -2659,13 +2655,15 @@ void TestAnOpenEditsFieldsTakeTheEditKeysForTheEditor() {
       const Effects effects = interaction.OnKey(Key(row.keysym), frame);
       // The key goes to the app's grid editor, as a `key`.
       Expect(!effects.taken && effects.submitted.empty());
-      Expect(effects.grid_inputs.empty() && effects.edits.empty());
+      Expect(effects.grid_inputs.empty());
       Expect(interaction.Focused() == field);
     }
+    // Left and text are the app's to edit the field with (file-tracking R39):
+    // the worker takes neither, and edits nothing.
     const Effects left = interaction.OnKey(Key(keys::kLeft), frame);
-    Expect(left.grid_inputs.empty() && left.edits.size() == 1);
+    Expect(left.grid_inputs.empty() && !left.taken);
     const Effects typed = interaction.OnKey(KeyInput{'x', "x", true}, frame);
-    Expect(typed.grid_inputs.empty() && typed.edits.size() == 1);
+    Expect(typed.grid_inputs.empty() && !typed.taken);
   }
 }
 
@@ -2710,13 +2708,13 @@ void TestAPressOnTheBarWithNoEditOpenReachesTheEditorAndTheHiddenFieldTakesNone(
   Expect(bar.grid_inputs.size() == 1);
   Expect(bar.grid_inputs.at(0).kind == GridInput::Kind::kBarPress);
   Expect(bar.grid_inputs.at(0).node == 3U);
-  Expect(bar.edits.empty() && !bar.reveal.has_value());
+  Expect(bar.text_pointers.empty() && !bar.reveal.has_value());
   Expect(!interaction.Focused().has_value());
   (void)interaction.OnPointer(At(worker::PointerKind::kRelease, 20, 105),
                               frame);
   const Effects hidden =
       interaction.OnPointer(At(worker::PointerKind::kPress, 70, 105), frame);
-  Expect(hidden.grid_inputs.empty() && hidden.edits.empty());
+  Expect(hidden.grid_inputs.empty() && hidden.text_pointers.empty());
 }
 
 // Covers: spreadsheet R20, R34: a press on an open edit's field places its
@@ -2731,8 +2729,11 @@ void TestAPressOnAnOpenEditsFieldEditsAndTellsTheEditor() {
     Expect(effects.grid_inputs.size() == 1);
     Expect(effects.grid_inputs.at(0).kind == GridInput::Kind::kFieldPress);
     Expect(effects.grid_inputs.at(0).node == field);
-    Expect(effects.edits.size() == 1 &&
-           effects.edits.at(0).kind == FieldEdit::Kind::kPress);
+    // The caret is the app's to place: the press is sent as a text pointer.
+    Expect(effects.text_pointers.size() == 1);
+    Expect(effects.text_pointers.at(0).node == field);
+    Expect(effects.text_pointers.at(0).kind ==
+           solibre::display::protocol::app::TextPointerKind::kPress);
     Expect(!interaction.Focused().has_value());
   }
 }

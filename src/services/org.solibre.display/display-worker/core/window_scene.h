@@ -150,10 +150,6 @@ class WindowScene {
   /// node: the worker sends each after the edits it follows.
   [[nodiscard]] std::vector<std::pair<NodeId, TextStepEvent>> TakeFieldSteps();
 
-  /// The Super+Z (false) and Super+Shift+Z (true) that a joined grid field
-  /// took, in order: the app's stack, not the field, orders the undo.
-  [[nodiscard]] std::vector<bool> TakeUndoAsked();
-
   /// The shown size and top shown paragraph of each text area whose view
   /// changed since the last call, as the app is told (file-tracking R45);
   /// `window` is the scene's.
@@ -411,10 +407,6 @@ class WindowScene {
   /// differs from the scene's puts the caret at its end at the next frame.
   void NoteSetTexts(const ChangedWindow &changed);
 
-  /// Makes one edit through the field's editor.
-  void EditField(const FieldEdit &edit, std::int64_t now,
-                 const Styling &styling);
-
   // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
   // A plain record that the scene alone reads.
   /// A text area's editor, its layout once it has one, and what it was laid
@@ -566,8 +558,6 @@ class WindowScene {
   /// its node.
   std::map<NodeId, Editing> editors_;
   std::vector<FieldChange> changes_;
-  /// The `redo` of each Super+Z a joined field or area took.
-  std::vector<bool> undo_asked_;
   /// One scroller for each scroll or list of the tree, by the node, and the
   /// scroll that a finger's gesture is moving, until it lifts.
   std::map<NodeId, Scroller> scrollers_;

@@ -18,32 +18,11 @@
 #include "frame.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
-#include "scene/field_editor.h"
 #include "scene/grid_editor.h"
-#include "scene/text_keys.h"
 #include "scene_tree.h"
 #include "tokens.h"
 
 namespace solibre::display {
-
-/// An edit of a field that the window's owner makes through the field's
-/// `FieldEditor` (R29 to R32). Pointer places are device pixels in the
-/// window.
-// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
-// A plain value that the owner reads.
-struct FieldEdit {
-  enum class Kind : std::uint8_t { kKey, kInsert, kPress, kDrag };
-  Kind kind = Kind::kKey;
-  NodeId node = 0;
-  /// A key's, and whether Shift was held (a key or a press).
-  TextCommand key = TextCommand::kLeft;
-  bool shift = false;
-  /// Typed text.
-  std::string text;
-  /// A press's or a drag's place.
-  double x = 0;
-};
-// NOLINTEND(misc-non-private-member-variables-in-classes)
 
 /// A press, drag or release on a text area, which the window's owner turns
 /// into the `text-pointer` the app's text input places the caret by
@@ -145,10 +124,7 @@ struct DividerMove {
 struct Effects {
   /// Region events for the app, in order.
   std::vector<protocol::app::Region> events;
-  /// Edits of the grids' fields, in order: a plain field is edited by the
-  /// toolkit.
-  std::vector<FieldEdit> edits;
-  /// The presses and drags on plain fields, as `text-pointer` for the app, in
+  /// The presses and drags on fields, as `text-pointer` for the app, in
   /// order (file-tracking R39).
   std::vector<protocol::app::TextPointer> text_pointers;
   /// Edits of text areas, in order.
@@ -322,10 +298,6 @@ class Interaction {
   /// whether it did.
   [[nodiscard]] bool PressControl(const KeyInput &key, const ResolvedNode &node,
                                   Effects &effects);
-  /// Makes the edit a key press makes of the focused field or text area, and
-  /// whether it made one.
-  [[nodiscard]] bool EditFocused(const KeyInput &key, const ResolvedNode &node,
-                                 Effects &effects) const;
   /// The drag of the pressed field or text area `node` to `x`, `y`.
   void DragText(const ResolvedNode &node, double x, double y,
                 Effects &effects) const;
@@ -371,9 +343,6 @@ class Interaction {
   [[nodiscard]] bool Control() const;
   [[nodiscard]] bool Super() const;
   [[nodiscard]] bool Alt() const;
-  /// The edit a key press makes of the focused field, if it is one.
-  [[nodiscard]] std::optional<FieldEdit> EditOf(const KeyInput &key,
-                                                NodeId field) const;
 
   WindowId window_;
   /// Where the pointer is in device pixels, while it is over the window.

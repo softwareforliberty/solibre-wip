@@ -35,7 +35,6 @@
 #include "scene/area_layout_lines.h"
 #include "scene/field_editor.h"
 #include "scene/grid_editor.h"
-#include "scene/text_keys.h"
 #include "scene/text_layout.h"
 #include "scene/theme_fonts.h"
 #include "scene/undo_history.h"
@@ -108,33 +107,6 @@ std::vector<FieldChange> WindowScene::TakeChanges() {
 
 namespace {
 
-// What one edit does to a field's editor, and the text it gives when it
-// changes the text.
-std::optional<std::string> Edited(FieldEditor &editor, const FieldEdit &edit,
-                                  double origin_x, std::uint16_t max_length,
-                                  std::int64_t now, const FieldView &view) {
-  switch (edit.kind) {
-    case FieldEdit::Kind::kKey:
-      return editor.Key(edit.key, edit.shift, view, now);
-    case FieldEdit::Kind::kInsert:
-      return editor.Insert(edit.text, max_length, view, now);
-    case FieldEdit::Kind::kPress:
-      editor.PressAt(edit.x - origin_x, edit.shift, now, view);
-      break;
-    case FieldEdit::Kind::kDrag:
-      editor.DragTo(edit.x - origin_x, view);
-      break;
-  }
-  return std::nullopt;
-}
-
-// R51: a key that undoes or redoes, in a field or area that joins the app's
-// stack, is the app's to order: it is sent as `undo-asked`, not done.
-bool AsksTheApp(bool joins, bool is_key, TextCommand key) {
-  return joins && is_key &&
-         (key == TextCommand::kUndo || key == TextCommand::kRedo);
-}
-
 // What one call asked of a scroll bar's scroller; `y` is the pointer's in the
 // node's units.
 void CallBar(Scroller &scroller, const BarCall &call, double y,
@@ -170,45 +142,8 @@ void CallBar(Scroller &scroller, const BarCall &call, double y,
 
 }  // namespace
 
-void WindowScene::EditField(const FieldEdit &edit, std::int64_t now,
-                            const Styling &styling) {
-  const Node *node = tree_->Find(edit.node);
-  const auto *props =
-      node == nullptr ? nullptr : std::get_if<FieldProps>(&node->props);
-  const ResolvedNode *shown = ShownNode(shown_, edit.node);
-  if (props == nullptr || shown == nullptr) {
-    return;
-  }
-  // The field's current text is laid out now, not taken from the last frame,
-  // which R46's pacing may have left at an older text (R34). A field with no
-  // text has the layout of none.
-  const std::shared_ptr<const TextLayout> laid =
-      props->text.empty() ? nullptr
-                          : LayFieldText(*styling.theme, *props,
-                                         shown->box.width, *styling.text);
-  const TextLayout *layout = laid == nullptr ? &empty_layout_ : laid.get();
-  FieldEditor &editor = EditorOf(edit.node, *props);
-  const FieldView view{props->text, layout, shown_.scale};
-  if (AsksTheApp(editor.Joins(), edit.kind == FieldEdit::Kind::kKey,
-                 edit.key)) {
-    undo_asked_.push_back(edit.key == TextCommand::kRedo);
-    stale_ = true;
-    return;
-  }
-  std::optional<std::string> text =
-      Edited(editor, edit, shown->text_origin.x, props->max_length, now, view);
-  if (text) {
-    editors_.at(edit.node).text = *text;
-    changes_.push_back({edit.node, std::move(*text)});
-  }
-  stale_ = true;
-}
-
 void WindowScene::ApplyEdits(const Effects &effects, std::int64_t now,
                              const Styling &styling) {
-  for (const FieldEdit &edit : effects.edits) {
-    EditField(edit, now, styling);
-  }
   for (const AreaEdit &edit : effects.area_edits) {
     EditArea(edit, now, styling);
   }
@@ -1013,10 +948,6 @@ void WindowScene::EndTypingRuns() {
 
 std::vector<std::pair<NodeId, TextStepEvent>> WindowScene::TakeFieldSteps() {
   return StepsOf(editors_);
-}
-
-std::vector<bool> WindowScene::TakeUndoAsked() {
-  return std::exchange(undo_asked_, {});
 }
 
 std::vector<protocol::app::TextViewport> WindowScene::TakeTextViewports() {

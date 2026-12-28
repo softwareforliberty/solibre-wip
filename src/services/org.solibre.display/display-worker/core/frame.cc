@@ -1100,14 +1100,6 @@ class Resolver {
 
 }  // namespace
 
-std::shared_ptr<const TextLayout> LayFieldText(const Theme &theme,
-                                               const FieldProps &props,
-                                               double box_width,
-                                               TextLayouter &text) {
-  return text.Lay(FieldSpecOf(theme, props, false),
-                  FieldInnerWidth(theme, props, box_width, text.Scale()));
-}
-
 void ResolveFrame(const FrameInputs &inputs, ResolvedFrame &frame) {
   Resolver(inputs).Run(frame);
 }

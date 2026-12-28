@@ -26,24 +26,6 @@ namespace solibre::display::testing {
   return joined;
 }
 
-/// A rope of `text`.
-[[nodiscard]] inline scene::TextRope RopeOf(std::string_view text) {
-  auto made = scene::TextRope::FromBytes(text);
-  solibre::testing::Expect(made.has_value());
-  return made.value_or(scene::TextRope());
-}
-
-/// An edit of `text`: `[start, end)` becomes `put`. The text is the text
-/// after.
-[[nodiscard]] inline AreaChange EditOf(scene::TextRope &text, std::size_t start,
-                                       std::size_t end, std::string_view put) {
-  const auto after = text.Replace(start, end, put);
-  solibre::testing::Expect(after.has_value());
-  AreaChange change{start, end, RopeOf(put), after.value_or(text)};
-  text = change.text;
-  return change;
-}
-
 /// Commits the trees and shows window `window` of them: its first frame is
 /// made, and then it is given the focus.
 [[nodiscard]] inline std::unique_ptr<WindowScene> ShownFocused(

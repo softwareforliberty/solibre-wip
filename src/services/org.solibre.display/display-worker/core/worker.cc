@@ -293,14 +293,6 @@ void Worker::SendTextSteps(
   }
 }
 
-void Worker::SendUndoAsked(WindowId window, WindowScene &scene) {
-  for (const bool redo : scene.TakeUndoAsked()) {
-    if (!app_gone_) {
-      ToApp(app::UndoAsked{window, redo});
-    }
-  }
-}
-
 bool Worker::IsTextNode(WindowId window, NodeId node) const {
   const Window *found = trees_.Committed(window);
   const Node *shown = found == nullptr ? nullptr : found->tree.Find(node);
@@ -645,7 +637,6 @@ void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
   SendFlips(window, scene);
   SendDividers(window, scene);
   SendTextViewports(scene);
-  SendUndoAsked(window, scene);
   const PopUpMenu *menu = trees_.MenuOf(window);
   for (const app::Region &event : scene.TakeEvents()) {
     if (menu != nullptr) {

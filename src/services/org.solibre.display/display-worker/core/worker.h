@@ -191,7 +191,6 @@ class Worker {
   void SendTextSteps(
       WindowId window,
       const std::vector<std::pair<NodeId, TextStepEvent>> &steps);
-  void SendUndoAsked(WindowId window, WindowScene &scene);
   /// The app's `undo-text` and `text-break`, for a field or area of a shown
   /// window.
   std::expected<void, std::string> OnUndoText(

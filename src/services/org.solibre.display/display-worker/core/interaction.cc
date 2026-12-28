@@ -9,7 +9,6 @@
 #include <map>
 #include <optional>
 #include <ranges>
-#include <string>
 #include <utility>
 #include <vector>
 
@@ -22,7 +21,6 @@
 #include "scene/grid_editor.h"
 #include "scene/keysyms.h"
 #include "scene/rules.h"
-#include "scene/text_keys.h"
 #include "scene_tree.h"
 #include "tokens.h"
 
@@ -84,12 +82,6 @@ bool Takes(const ResolvedNode &node) {
           IsGrabbable(node) || node.kind == NodeKind::kField ||
           node.kind == NodeKind::kTextArea || Flips(node.kind) ||
           node.kind == NodeKind::kGrid || node.label_for >= 0);
-}
-
-// Whether a node is a field the toolkit edits: not a grid's bar or open edit,
-// which the worker's editor still edits.
-bool IsPlainField(const ResolvedNode &node) {
-  return node.kind == NodeKind::kField && !node.grid_edit && !node.grid_bar;
 }
 
 // Whether a node sends region events: a field takes the press and sends none.
@@ -417,13 +409,9 @@ bool Interaction::PressGridPart(const ResolvedNode &node, double x, double y,
   input.count = *kind == GridInput::Kind::kPress ? CountClick(node.id) : 1;
   effects.grid_inputs.push_back(input);
   if (*kind == GridInput::Kind::kFieldPress) {
-    // The press places the caret of the open edit's field.
-    FieldEdit edit;
-    edit.kind = FieldEdit::Kind::kPress;
-    edit.node = node.id;
-    edit.shift = Shift();
-    edit.x = x;
-    effects.edits.push_back(edit);
+    // The app's text input places the caret of the open edit's field.
+    effects.text_pointers.push_back(
+        TextPointerOf(node, protocol::app::TextPointerKind::kPress, x));
   }
   return true;
 }
@@ -604,19 +592,13 @@ void Interaction::Drag(const ResolvedFrame &frame, NodeId pressed, double x,
   }
 }
 
-// The drag of a pressed field or text area: a plain field's is the toolkit's
-// to make, a grid's field and an area's are the worker's.
+// The drag of a pressed field or text area: a field's is the toolkit's to
+// make, an area's the worker's.
 void Interaction::DragText(const ResolvedNode &node, double x, double y,
                            Effects &effects) const {
-  if (IsPlainField(node)) {
+  if (node.kind == NodeKind::kField) {
     effects.text_pointers.push_back(
         TextPointerOf(node, protocol::app::TextPointerKind::kDrag, x));
-  } else if (node.kind == NodeKind::kField) {
-    FieldEdit drag;
-    drag.kind = FieldEdit::Kind::kDrag;
-    drag.node = node.id;
-    drag.x = x;
-    effects.edits.push_back(drag);
   } else if (node.kind == NodeKind::kTextArea) {
     AreaEdit drag;
     drag.kind = AreaEdit::Kind::kDrag;
@@ -747,28 +729,6 @@ bool Interaction::Super() const {
 
 bool Interaction::Alt() const {
   return (modifiers_ & (kAltLeftBit | kAltRightBit)) != 0;
-}
-
-std::optional<FieldEdit> Interaction::EditOf(const KeyInput &key,
-                                             NodeId field) const {
-  const Modifiers held{Shift(), Control(), Super(), Alt()};
-  if (const std::optional<TextCommand> command =
-          TextCommandOf(key.keysym, held, TextTarget::kField)) {
-    FieldEdit edit;
-    edit.kind = FieldEdit::Kind::kKey;
-    edit.node = field;
-    edit.key = *command;
-    edit.shift = Shift();
-    return edit;
-  }
-  if (!Control() && !Super() && !Alt() && IsPrintable(key.text)) {
-    FieldEdit edit;
-    edit.kind = FieldEdit::Kind::kInsert;
-    edit.node = field;
-    edit.text = std::string(key.text);
-    return edit;
-  }
-  return std::nullopt;
 }
 
 protocol::worker::CursorShape CursorOver(const ResolvedNode *node) {
@@ -937,8 +897,9 @@ bool Interaction::TabMovesFocus(const KeyInput &key, const ResolvedFrame &frame,
   return true;
 }
 
-// A key pressed with a control focused: Space or Enter presses a button,
-// Enter submits a field, and any other key of the Text keys table edits it.
+// A key pressed with a control focused: Space or Enter presses a button or
+// flips a switch. Any other key, in a field or text area, is the toolkit's
+// text input's: it edits, submits or leaves it.
 void Interaction::PressFocused(const KeyInput &key, const ResolvedFrame &frame,
                                Effects &effects) {
   const ResolvedNode *focused = focus_ ? FindEnabled(frame, *focus_) : nullptr;
@@ -949,18 +910,9 @@ void Interaction::PressFocused(const KeyInput &key, const ResolvedFrame &frame,
     effects.taken = true;
     return;
   }
-  if (!PressControl(key, *focused, effects)) {
-    if (IsPlainField(*focused)) {
-      // The toolkit's text input hears the key: it edits, submits or leaves it.
-      return;
-    }
-    if (focused->kind == NodeKind::kField && IsEnter(key.keysym)) {
-      effects.submitted.push_back({window_, focused->id});
-    } else if (!EditFocused(key, *focused, effects)) {
-      return;
-    }
+  if (PressControl(key, *focused, effects)) {
+    effects.taken = true;
   }
-  effects.taken = true;
 }
 
 namespace {
@@ -1052,22 +1004,6 @@ bool Interaction::PressControl(const KeyInput &key, const ResolvedNode &node,
   }
   effects.redraw = true;
   return true;
-}
-
-bool Interaction::EditFocused(const KeyInput &key, const ResolvedNode &node,
-                              Effects &effects) const {
-  if (IsPlainField(node) || node.kind == NodeKind::kTextArea) {
-    // The toolkit's text input edits these: the app hears the key.
-    return false;
-  }
-  if (node.kind == NodeKind::kField) {
-    const std::optional<FieldEdit> edit = EditOf(key, node.id);
-    if (edit) {
-      effects.edits.push_back(*edit);
-    }
-    return edit.has_value();
-  }
-  return false;
 }
 
 Effects Interaction::ReleaseKey(const KeyInput &key,
