@@ -38,16 +38,27 @@ tidy_owner() {
 # the change touches none of CXX_LINT_INPUTS;
 # scripts/by-hand/run-clang-tidy-on-files.sh lints the files it is given.
 cxx_lint_files() {
-  local sources=() file flags_line flags
+  local flags=()
+  local -A group_flags=() group_sources=()
+  cxx_lint_prepare "$@" || return 1
+  cxx_lint_run
+}
+
+# The first part of cxx_lint_files: builds what the flags name, which runs
+# make in the build tree, and plans the groups. Sets the caller's flags,
+# group_flags and group_sources, and TIDY_IMAGE_ID; leaves no group when no
+# C++ source is given.
+# Arguments:
+#   cxx_lint_files'.
+cxx_lint_prepare() {
+  local sources=() file flags_line plan
   for file; do
     [[ "${file}" != *.cc ]] || sources+=("${file}")
   done
   ((${#sources[@]} > 0)) || return 0
-  local plan
   plan="$(mktemp "${CLEANUP_DIR}/lint-flags.XXXXXX")" || return 1
   lint_flags_locked lint_flags "${plan}" || return 1
   read -ra flags <<<"${flags_line}"
-  local -A group_flags=() group_sources=()
   lint_plan "${plan}" "${sources[@]}" || return 1
   rm -f -- "${plan}"
   # The key of each source's inputs stands for what it reads outside the
@@ -55,7 +66,15 @@ cxx_lint_files() {
   # and the toolchain (W50), so an apt pin bump elsewhere keeps every clean
   # result.
   TIDY_IMAGE_ID="$(dev_obj sh -c "${TIDY_PACKAGES}")" || return 1
-  # A full lint's running list of the clean keys, which cxx_lint_group
+}
+
+# The second part of cxx_lint_files: lints the groups cxx_lint_prepare
+# planned, which runs no make, so it can run beside the gate's later checks.
+# Globals:
+#   flags, group_flags, group_sources (the caller's), TIDY_OWNER
+cxx_lint_run() {
+  ((${#group_sources[@]} > 0)) || return 0
+  # A full lint's running list of the clean keys, which cxx_lint_groups
   # passes on, and which becomes TIDY_OWNER's list at the end.
   local tidy_used=''
   if [[ -n "${TIDY_OWNER}" ]]; then
@@ -367,8 +386,40 @@ lint_flags_locked() {
 }
 
 # Lints the C++ sources the native compile builds, when the change touches one
-# of CXX_LINT_INPUTS.
+# of CXX_LINT_INPUTS. In a commit's run its clang-tidys run beside the later
+# checks, the test build among them (lint_beside); a run that gives turns
+# (gate_gives_turns) lints first, alone, as its turns let other gates run.
 check_cxx_lint() {
-  on_change 'c++ lint' check CXX_LINT_INPUTS -- \
-    cxx_lint_files "$@"
+  local how=lint_beside
+  ! gate_gives_turns || how=check
+  on_change 'c++ lint' "${how}" CXX_LINT_INPUTS -- cxx_lint_files "$@"
+}
+
+# Runs c++ lint's setup, which runs make in the build tree, now, and its
+# clang-tidys in the background (start_background) beside the checks after
+# it: lint and the test build, each 6 to 12 minutes, ran one after the
+# other, neither using every processor (files-app, 2026-12-27). Each sizes
+# its jobs by the memory left (scripts/lib/jobs-by-memory.sh), which counts
+# the other's running jobs. The setup comes first so its make and the later
+# checks' never rewrite the same settings at once (2026-12-26). A setup that
+# fails fails the check, with its output.
+# Globals:
+#   failed (set), CLEANUP_DIR
+# Arguments:
+#   The check's name, "cxx_lint_files", then the files.
+lint_beside() {
+  local name="$1" started="${SECONDS}" output status=0
+  shift 2
+  local flags=()
+  local -A group_flags=() group_sources=()
+  open_run
+  output="$(mktemp "${CLEANUP_DIR}/lint-setup.XXXXXX")" || return 1
+  cxx_lint_prepare "$@" >"${output}" 2>&1 || status=$?
+  if ((status != 0)); then
+    step::start "${name}"
+    step::report "${name}" "${status}" "${started}" "$(<"${output}")"
+    failed+=("${name}")
+    return 0
+  fi
+  start_background "${name}" cxx_lint_run
 }
