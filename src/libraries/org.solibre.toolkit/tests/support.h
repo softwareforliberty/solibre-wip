@@ -20,11 +20,11 @@
 
 #include "core/area_copy.h"
 #include "core/events.h"
+#include "core/grid_editor.h"
 #include "core/node_state.h"
 #include "core/ports.h"
 #include "kit/unique_fd.h"
 #include "protocol/app.h"
-#include "scene/grid_editor.h"
 #include "scene/rules.h"
 #include "solibre/memory/memory.h"
 #include "solibre/toolkit/types.h"

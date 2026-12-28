@@ -11,14 +11,14 @@
 #include <vector>
 
 #include "area_copy.h"
+#include "area_editor.h"
 #include "area_pending.h"
 #include "drawing/geometry.h"
+#include "field_editor.h"
 #include "field_model.h"
-#include "scene/area_editor.h"
 #include "scene/area_lines.h"
-#include "scene/field_editor.h"
-#include "scene/text_keys.h"
 #include "scene/text_rope.h"
+#include "text_keys.h"
 #include "typing_record.h"
 #include "typing_steps.h"
 

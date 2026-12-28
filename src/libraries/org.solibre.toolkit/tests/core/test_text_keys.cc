@@ -3,13 +3,13 @@
 // The Text keys and Area keys tables: each row with its modifiers, Super
 // either Super key and Alt either Alt key, AltGr and Meta not Alt, a Control
 // combination none, and the Area keys only for an area.
-#include "scene/text_keys.h"
+#include "core/text_keys.h"
 
 #include <cstdint>
 #include <optional>
 
-#include "../../../../../../tests/support/check.h"
-#include "../../../../../../tests/support/cxx/expect.h"
+#include "../../../../../tests/support/check.h"
+#include "../../../../../tests/support/cxx/expect.h"
 #include "scene/keysyms.h"
 
 namespace {

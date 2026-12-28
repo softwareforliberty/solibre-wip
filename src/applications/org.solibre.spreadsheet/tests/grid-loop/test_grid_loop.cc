@@ -18,10 +18,11 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../../tests/support/cxx/failing_memory.h"
 #include "core/address.h"
+#include "core/grid_editor.h"
 #include "core/sheet.h"
 #include "core/sheet_session.h"
-#include "scene/grid_editor.h"
 #include "scene/grid_geometry.h"
+#include "scene/grid_keys.h"
 #include "sheet_fixtures.h"
 #include "step_fixtures.h"
 

@@ -26,8 +26,9 @@
 #include "ports.h"
 #include "protocol/app.h"
 // jscpd:ignore-end
-#include "scene/grid_editor.h"
+#include "grid_editor.h"
 #include "scene/grid_geometry.h"
+#include "scene/grid_keys.h"
 #include "scene/rules.h"
 #include "scene/values.h"
 #include "window_model.h"

@@ -1,8 +1,8 @@
 // The Text keys and Area keys tables (text-editor R42, R43): which key, with
 // which modifiers, moves or edits the text of a focused field or text area.
 // Fields and areas both read it. Pure.
-#ifndef SOLIBRE_DISPLAY_SCENE_TEXT_KEYS_H_
-#define SOLIBRE_DISPLAY_SCENE_TEXT_KEYS_H_
+#ifndef SOLIBRE_TOOLKIT_CORE_TEXT_KEYS_H_
+#define SOLIBRE_TOOLKIT_CORE_TEXT_KEYS_H_
 
 #include <cstdint>
 #include <optional>
@@ -60,4 +60,4 @@ enum class TextTarget : std::uint8_t { kField, kArea };
 
 }  // namespace solibre::display
 
-#endif  // SOLIBRE_DISPLAY_SCENE_TEXT_KEYS_H_
+#endif  // SOLIBRE_TOOLKIT_CORE_TEXT_KEYS_H_

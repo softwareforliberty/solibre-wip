@@ -7,12 +7,12 @@
 #include <string_view>
 #include <utility>
 
-#include "area_lines.h"
 #include "drawing/geometry.h"
-#include "field_editor.h"
-#include "selection.h"
+#include "scene/area_lines.h"
+#include "scene/printable.h"
+#include "scene/selection.h"
+#include "scene/text_rope.h"
 #include "text_keys.h"
-#include "text_rope.h"
 #include "undo_history.h"
 
 namespace solibre::display {

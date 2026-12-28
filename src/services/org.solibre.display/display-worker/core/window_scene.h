@@ -28,7 +28,7 @@
 #include "protocol/worker.h"
 #include "rows.h"
 #include "scene/area_layout.h"
-#include "scene/grid_editor.h"
+#include "scene/grid_keys.h"
 #include "scene/limits.h"
 #include "scene/text_layout.h"
 #include "scene/unicode.h"

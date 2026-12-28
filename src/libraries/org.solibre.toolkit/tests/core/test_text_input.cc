@@ -23,11 +23,11 @@
 #include "core/area_pending.h"
 #include "core/field_model.h"
 #include "core/text_input.h"
+#include "core/text_keys.h"
 #include "core/typing_steps.h"
 #include "drawing/geometry.h"
 #include "protocol/app.h"
 #include "scene/area_lines.h"
-#include "scene/text_keys.h"
 #include "scene/text_layout.h"
 #include "scene/text_rope.h"
 

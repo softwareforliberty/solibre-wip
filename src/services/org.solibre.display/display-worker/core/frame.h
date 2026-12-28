@@ -23,7 +23,7 @@
 #include "protocol/app.h"
 #include "scene/area_layout.h"
 #include "scene/area_lines.h"
-#include "scene/grid_editor.h"
+#include "scene/grid_keys.h"
 #include "scene/text_layout.h"
 #include "scene_tree.h"
 #include "tokens.h"

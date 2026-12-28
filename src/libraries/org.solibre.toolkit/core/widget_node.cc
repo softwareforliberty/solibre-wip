@@ -15,11 +15,11 @@
 
 #include "area_copy.h"
 #include "edits.h"
+#include "grid_editor.h"
 #include "node_state.h"
 #include "ports.h"
 #include "protocol/app.h"
 #include "rows.h"
-#include "scene/grid_editor.h"
 
 namespace solibre::toolkit::detail {
 

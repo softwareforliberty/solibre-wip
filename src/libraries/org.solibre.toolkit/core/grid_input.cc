@@ -6,11 +6,12 @@
 #include <optional>
 #include <string_view>
 
+#include "grid_editor.h"
 #include "protocol/app.h"
-#include "scene/field_editor.h"
-#include "scene/grid_editor.h"
 #include "scene/grid_geometry.h"
+#include "scene/grid_keys.h"
 #include "scene/keysyms.h"
+#include "scene/printable.h"
 
 namespace solibre::toolkit::detail {
 

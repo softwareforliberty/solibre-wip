@@ -5,8 +5,8 @@
 // are ignored when a move or an edit change it hadn't seen came first. The
 // caller gives each call the room the app's outbox has for events, and a key
 // or press that would add more takes no effect. Pure.
-#ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_GRID_EDITOR_H_
-#define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_GRID_EDITOR_H_
+#ifndef SOLIBRE_TOOLKIT_CORE_GRID_EDITOR_H_
+#define SOLIBRE_TOOLKIT_CORE_GRID_EDITOR_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -16,29 +16,10 @@
 #include <string_view>
 #include <vector>
 
-#include "grid_geometry.h"
+#include "scene/grid_geometry.h"
+#include "scene/grid_keys.h"
 
 namespace solibre::display {
-
-/// The keys a grid acts on, as `Interaction` maps them (R16, R19, R20, R22).
-enum class GridKey : std::uint8_t {
-  kLeft,
-  kRight,
-  kUp,
-  kDown,
-  kTab,
-  kShiftTab,
-  kEnter,
-  kShiftEnter,
-  kEscape,
-  kBackSpace,
-  kDelete,
-  kF2,
-  /// Printable text, given beside the key.
-  kText,
-  /// Any other key: it changes nothing.
-  kOther,
-};
 
 /// What a grid tells the app (R34), in the order they happened.
 enum class GridEventKind : std::uint8_t {
@@ -66,9 +47,6 @@ struct GridEvent {
   friend bool operator==(const GridEvent &, const GridEvent &) = default;
 };
 
-/// The fields an edit lives in.
-enum class GridField : std::uint8_t { kEditField, kBar };
-
 /// Where the focus goes.
 enum class GridFocus : std::uint8_t { kNone, kGrid, kEditField, kBar };
 
@@ -89,21 +67,6 @@ struct OpenedEdit {
   /// character boundary.
   std::string text;
   GridEffects effects;
-};
-
-/// The pending edit, as drawn.
-struct PendingView {
-  std::string_view text;
-  /// Started by typing: the text is drawn in place of the shown text, not
-  /// after it.
-  bool by_typing = false;
-  bool in_bar = false;
-};
-
-/// The text a commit draws until the app sets its cell.
-struct CommitView {
-  std::string_view text;
-  bool after_input = false;
 };
 
 class GridEditor {

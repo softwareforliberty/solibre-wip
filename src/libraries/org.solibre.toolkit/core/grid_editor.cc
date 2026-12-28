@@ -10,8 +10,9 @@
 #include <utility>
 #include <vector>
 
-#include "grid_geometry.h"
-#include "limits.h"  // NOLINT(modernize-deprecated-headers)
+#include "scene/grid_geometry.h"
+#include "scene/grid_keys.h"
+#include "scene/limits.h"
 
 namespace solibre::display {
 namespace {

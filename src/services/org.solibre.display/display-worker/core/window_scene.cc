@@ -34,7 +34,7 @@
 #include "rows.h"
 #include "scene/area_layout.h"
 #include "scene/area_layout_lines.h"
-#include "scene/grid_editor.h"
+#include "scene/grid_keys.h"
 #include "scene/text_layout.h"
 #include "scene/theme_fonts.h"
 #include "scene/values.h"

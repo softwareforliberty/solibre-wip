@@ -7,7 +7,7 @@
 
 #include <solibre/memory/memory.h>
 
-#include "scene/field_editor.h"
+#include "scene/printable.h"
 
 namespace solibre::toolkit::detail {
 

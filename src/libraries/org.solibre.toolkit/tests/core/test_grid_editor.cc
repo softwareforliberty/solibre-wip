@@ -3,7 +3,8 @@
 // A grid's selection, pending edit, open edit and the events it tells the
 // app, with no app: every key and press, the serial rules of the app's calls,
 // and the room the outbox has.
-#include "scene/grid_editor.h"
+#include "core/grid_editor.h"
+#include "scene/grid_keys.h"
 
 #include <array>
 #include <cstddef>
@@ -12,8 +13,8 @@
 #include <string>
 #include <string_view>
 
-#include "../../../../../../tests/support/check.h"
-#include "../../../../../../tests/support/cxx/expect.h"
+#include "../../../../../tests/support/check.h"
+#include "../../../../../tests/support/cxx/expect.h"
 #include "scene/grid_geometry.h"
 
 // The numbers are the cases' cells, serials and sizes.

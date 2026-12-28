@@ -1443,7 +1443,7 @@ app_allowed() {
 # also the toolkit's public headers, the app framework's and core/; only
 # main.cc also the pin port; its tests also the shared test helpers. Its
 # sources have no sys/. Only tests/grid-loop/ also names the scene's
-# grid_editor.h and grid_geometry.h.
+# grid_keys.h and grid_geometry.h.
 spreadsheet_allowed() {
   local std='<[a-z0-9_]+>' own='"[^"/]*"'
   local memory='<solibre/memory/memory\.h>'
@@ -1465,7 +1465,7 @@ spreadsheet_allowed() {
     */tests/grid-loop/*)
       printf 'include[[:space:]]+(%s|%s|%s|%s|%s' "${std}" "${own}" \
         "${library_headers}" "${core}" "${harness}"
-      printf '|"scene/grid_(editor|geometry)\\.h")'
+      printf '|"scene/grid_(geometry|keys)\\.h")'
       ;;
     # The run's test also drives the loop's watch with a pipe and reads what the
     # app sent (adoption R1), as Text Editor's run test does.
@@ -1525,7 +1525,7 @@ app_denied() {
   esac
   case "$1" in
     */org.solibre.spreadsheet/tests/grid-loop/*) denied+="$(worker_core_denied)" ;;
-    */org.solibre.spreadsheet/*) denied+='|"scene/grid_editor\.h"' ;;
+    */org.solibre.spreadsheet/*) denied+='|"core/grid_editor\.h"' ;;
     *) ;;
   esac
   printf 'include[[:space:]]+(%s)' "${denied}"

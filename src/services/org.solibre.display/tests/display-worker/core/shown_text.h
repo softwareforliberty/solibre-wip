@@ -12,7 +12,6 @@
 #include "../../../../../../tests/support/cxx/expect.h"
 #include "core/scene_tree.h"
 #include "core/window_scene.h"
-#include "scene/area_editor.h"
 #include "scene/text_rope.h"
 
 namespace solibre::display::testing {

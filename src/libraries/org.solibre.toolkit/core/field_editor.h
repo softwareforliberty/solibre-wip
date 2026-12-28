@@ -5,8 +5,8 @@
 // `TextLayout`, whose caret stops are the grapheme boundaries and whose
 // segments are the words. Caret and anchor are always grapheme boundaries of
 // the text it was last given. Pure.
-#ifndef SOLIBRE_DISPLAY_SCENE_FIELD_EDITOR_H_
-#define SOLIBRE_DISPLAY_SCENE_FIELD_EDITOR_H_
+#ifndef SOLIBRE_TOOLKIT_CORE_FIELD_EDITOR_H_
+#define SOLIBRE_TOOLKIT_CORE_FIELD_EDITOR_H_
 
 #include <cstddef>
 #include <cstdint>
@@ -16,10 +16,10 @@
 #include <utility>
 #include <vector>
 
-#include "caret_blink.h"
 #include "press_counter.h"
+#include "scene/caret_blink.h"
+#include "scene/text_layout.h"
 #include "text_keys.h"
-#include "text_layout.h"
 #include "undo_history.h"
 
 namespace solibre::display {
@@ -38,14 +38,6 @@ struct FieldView {
 
 /// The most bytes a field holds (Limits).
 inline constexpr std::size_t kFieldMaxBytes = 1024;
-
-/// Whether `text` is printable (display-core R23's rule): well-formed UTF-8
-/// with no code point below U+0020 and none from U+007F to U+009F, and not
-/// empty.
-[[nodiscard]] bool IsPrintable(std::string_view text);
-
-/// How many code points `text` holds (well-formed UTF-8).
-[[nodiscard]] std::size_t CodePoints(std::string_view text);
 
 /// The text and selection of one single-line field, and the edits to it.
 class FieldEditor {
@@ -168,4 +160,4 @@ class FieldEditor {
 
 }  // namespace solibre::display
 
-#endif  // SOLIBRE_DISPLAY_SCENE_FIELD_EDITOR_H_
+#endif  // SOLIBRE_TOOLKIT_CORE_FIELD_EDITOR_H_

@@ -13,12 +13,13 @@
 #include <solibre/toolkit/types.h>
 
 #include "events.h"
+#include "grid_editor.h"
 #include "grid_input.h"
 #include "node_state.h"
 #include "protocol/app.h"
 #include "rows.h"
-#include "scene/grid_editor.h"
 #include "scene/grid_geometry.h"
+#include "scene/grid_keys.h"
 #include "scene/rules.h"
 #include "typing_steps.h"
 #include "window_model.h"

@@ -11,10 +11,10 @@
 #include <solibre/toolkit/types.h>
 
 #include "area_copy.h"
+#include "grid_editor.h"
 #include "ports.h"
 #include "protocol/app.h"
 #include "rows.h"
-#include "scene/grid_editor.h"
 #include "typing_steps.h"
 
 namespace solibre::toolkit::detail {

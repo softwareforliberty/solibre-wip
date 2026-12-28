@@ -18,8 +18,8 @@
 
 #include "grid_cells.h"
 #include "number_fit.h"
-#include "scene/grid_editor.h"
 #include "scene/grid_geometry.h"
+#include "scene/grid_keys.h"
 #include "scroller.h"
 
 namespace solibre::display {

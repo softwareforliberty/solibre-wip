@@ -2,12 +2,12 @@
 //
 // The press count: within 500 ms by event time and 4 units in both axes of
 // the last press, its count plus one; any other press counts 1.
-#include "scene/press_counter.h"
+#include "core/press_counter.h"
 
 #include <cstdint>
 
-#include "../../../../../../tests/support/check.h"
-#include "../../../../../../tests/support/cxx/expect.h"
+#include "../../../../../tests/support/check.h"
+#include "../../../../../tests/support/cxx/expect.h"
 
 // The numbers are the cases' places and times.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

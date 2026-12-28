@@ -18,7 +18,7 @@
 #include "frame.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
-#include "scene/grid_editor.h"
+#include "scene/grid_keys.h"
 #include "scene_tree.h"
 #include "tokens.h"
 

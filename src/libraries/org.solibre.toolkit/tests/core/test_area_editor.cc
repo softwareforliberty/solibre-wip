@@ -5,7 +5,7 @@
 // moves, a selection collapsing or moving from its start or end, undo and
 // redo of rope slices with typing merged, and an edit the memory can't hold
 // changing nothing.
-#include "scene/area_editor.h"
+#include "core/area_editor.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -14,16 +14,16 @@
 #include <string_view>
 #include <utility>
 
-#include "../../../../../../tests/support/check.h"
-#include "../../../../../../tests/support/cxx/expect.h"
-#include "../../drawing/fixtures.h"
-#include "rule_unicode.h"
+#include "../../../../../tests/support/check.h"
+#include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../services/org.solibre.display/tests/display-worker/core/rule_unicode.h"
+#include "../../../../services/org.solibre.display/tests/drawing/fixtures.h"
+#include "core/text_keys.h"
+#include "core/undo_history.h"
 #include "scene/area_layout.h"
 #include "scene/area_layout_lines.h"
-#include "scene/text_keys.h"
 #include "scene/text_layout.h"
 #include "scene/text_rope.h"
-#include "scene/undo_history.h"
 
 // The numbers are the fake shaper's: 10 pixels for each code point and a line
 // of 16, so that 100 pixels hold 10 code points, and the cases' texts.

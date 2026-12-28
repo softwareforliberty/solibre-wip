@@ -7,7 +7,7 @@ index b73f38e5..c12caf9d 100644
 +++ b/Makefile
 @@ -851,6 +851,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
      CXX_ALSO_spreadsheet-grid-loop = \
-         $(DISPLAY_SRC_DIR)/scene/grid_editor.cc \
+         $(TOOLKIT_SRC_DIR)/core/grid_editor.cc \
          $(DISPLAY_SRC_DIR)/scene/grid_geometry.cc
 +    CXX_INCLUDES_spreadsheet-core := -I$(TOOLKIT_SRC_DIR)
      # System Settings has no layers: its views and its run (not its main.cc)

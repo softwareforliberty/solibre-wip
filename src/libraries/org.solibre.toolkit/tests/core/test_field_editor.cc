@@ -6,8 +6,8 @@
 // 1,024 bytes, a caret that is always on a grapheme boundary, presses, drags
 // and double presses by the nearest boundary, and the sideways scroll that
 // moves the least it must, and the caret's blink.
-#include "scene/field_editor.h"
-#include "scene/text_keys.h"
+#include "core/field_editor.h"
+#include "core/text_keys.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -18,10 +18,10 @@
 #include <string_view>
 #include <utility>
 
-#include "../../../../../../tests/support/check.h"
-#include "../../../../../../tests/support/cxx/expect.h"
-#include "../../drawing/fixtures.h"
-#include "rule_unicode.h"
+#include "../../../../../tests/support/check.h"
+#include "../../../../../tests/support/cxx/expect.h"
+#include "../../../../services/org.solibre.display/tests/display-worker/core/rule_unicode.h"
+#include "../../../../services/org.solibre.display/tests/drawing/fixtures.h"
 #include "scene/text_layout.h"
 
 // The numbers are the cases' texts, positions and times.
@@ -654,17 +654,6 @@ void TestTheScrollNeverLeavesAGapWhenTheTextShrinksOrFits() {
   Expect(rig.Editor().Scroll(rig.View(), 500) == 0);
 }
 
-void TestPrintableTextAndCodePointsFollowDisplayCoresRule() {
-  Expect(solibre::display::IsPrintable("a"));
-  Expect(solibre::display::IsPrintable("é€😀"));
-  Expect(!solibre::display::IsPrintable(""));
-  Expect(!solibre::display::IsPrintable("\x1f"));
-  Expect(!solibre::display::IsPrintable("\xC2\x9F"));
-  Expect(solibre::display::IsPrintable("\xC2\xA0"));
-  Expect(solibre::display::CodePoints("é€😀") == 3);
-  Expect(solibre::display::CodePoints("abc") == 3);
-}
-
 // Covers: toolkit-demo R28: shown 500 ms, hidden 500 ms, in turn, starting
 // shown when the field takes the focus.
 void TestTheCaretIsShownFirstThenBlinksEvery500Milliseconds() {
@@ -796,7 +785,6 @@ int main() {
   TestARightToLeftGraphemesCaretStopIsItsVisualEdge();
   TestTheScrollMovesTheLeastThatKeepsTheCaretInsideTheBox();
   TestTheScrollNeverLeavesAGapWhenTheTextShrinksOrFits();
-  TestPrintableTextAndCodePointsFollowDisplayCoresRule();
   TestTheCaretIsShownFirstThenBlinksEvery500Milliseconds();
   TestThereIsNoCaretAndNoDeadlineInAWindowWithoutKeyboardFocus();
   TestTheNextBlinkIsTheNextTimeTheCaretChanges();

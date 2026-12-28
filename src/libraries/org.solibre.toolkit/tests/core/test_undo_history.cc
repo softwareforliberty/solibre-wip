@@ -4,14 +4,14 @@
 // another key, a press or a pause of a second comes between; a new edit
 // dropping every redo; `Clear`; each step's serial, which `Record` reports
 // and `UndoIf` and `RedoIf` take.
-#include "scene/undo_history.h"
+#include "core/undo_history.h"
 
 #include <cstddef>
 #include <cstdint>
 #include <string>
 
-#include "../../../../../../tests/support/check.h"
-#include "../../../../../../tests/support/cxx/expect.h"
+#include "../../../../../tests/support/check.h"
+#include "../../../../../tests/support/cxx/expect.h"
 
 // The numbers are the cases' offsets and times.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

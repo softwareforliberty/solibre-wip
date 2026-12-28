@@ -13,8 +13,8 @@
 #include "number_fit.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
-#include "scene/grid_editor.h"
 #include "scene/grid_geometry.h"
+#include "scene/grid_keys.h"
 #include "scroller.h"
 
 namespace solibre::display {

@@ -1046,15 +1046,14 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(CXX_LIBS_demo-render) $(FILE_CHOOSER_NATIVE_LIBS)
     CXX_DEPS_spreadsheet-render = $(CXX_DEPS_demo-render) \
         $(APP_FRAMEWORK_NATIVE_STAMP) $(FILE_CHOOSER_NATIVE_DEPS)
-    # The grid editor against Spreadsheet's session, which names
-    # scene/grid_editor.h and scene/grid_geometry.h (design, Boundary rules),
+    # The grid editor against Spreadsheet's session, which names the toolkit's
+    # core/grid_editor.h and scene/grid_geometry.h (design, Boundary rules),
     # and the core tests' fixtures.
     CXX_INCLUDES_spreadsheet-grid-loop = -I$(DISPLAY_SRC_DIR) \
-        -I$(DISPLAY_SRC_DIR)/display-worker \
-        -I$(SPREADSHEET_SRC_DIR)/tests/core -I$(TOOLKIT_SRC_DIR)/include \
-        $(MEMORY_INCLUDES)
+        -I$(TOOLKIT_SRC_DIR) -I$(SPREADSHEET_SRC_DIR)/tests/core \
+        -I$(TOOLKIT_SRC_DIR)/include $(MEMORY_INCLUDES)
     CXX_ALSO_spreadsheet-grid-loop = \
-        $(DISPLAY_SRC_DIR)/scene/grid_editor.cc \
+        $(TOOLKIT_SRC_DIR)/core/grid_editor.cc \
         $(DISPLAY_SRC_DIR)/scene/grid_geometry.cc
     # System Settings has no layers: its views and its run (not its main.cc)
     # over the toolkit's own sources and a fake platform, as the toolkit's API

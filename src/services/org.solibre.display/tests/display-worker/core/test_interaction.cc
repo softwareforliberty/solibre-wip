@@ -35,9 +35,8 @@
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "rule_unicode.h"
-#include "scene/grid_editor.h"
+#include "scene/grid_keys.h"
 #include "scene/keysyms.h"
-#include "scene/text_keys.h"
 #include "scene/text_layout.h"
 // jscpd:ignore-end
 
@@ -52,7 +51,6 @@ using solibre::display::Interaction;
 using solibre::display::KeyInput;
 using solibre::display::NodeId;
 using solibre::display::NodeState;
-using solibre::display::TextCommand;
 // jscpd:ignore-start (each file names the symbols it uses)
 using solibre::display::AreaEdit;
 using solibre::display::PixelRect;
@@ -1727,16 +1725,12 @@ KeyInput Typed(std::uint32_t keysym, std::string_view text) {
   return {keysym, text, true};
 }
 
-using KeyTable = std::vector<std::pair<std::uint32_t, TextCommand>>;
+using KeyTable = std::vector<std::uint32_t>;
 
 // The keys that edit a field and a text area alike, with no modifier held.
 KeyTable EditingKeys() {
-  return {{keys::kLeft, TextCommand::kLeft},
-          {keys::kRight, TextCommand::kRight},
-          {keys::kHome, TextCommand::kLineStart},
-          {keys::kEnd, TextCommand::kLineEnd},
-          {keys::kBackSpace, TextCommand::kBackspace},
-          {keys::kDelete, TextCommand::kDelete}};
+  return {keys::kLeft, keys::kRight,     keys::kHome,
+          keys::kEnd,  keys::kBackSpace, keys::kDelete};
 }
 
 // Covers: file-tracking R39: a plain field edits nothing in the worker: no
@@ -1747,7 +1741,7 @@ void TestAPlainFieldTakesNoKeyAndMakesNoEdit() {
   const ResolvedFrame frame = fixture.Frame();
   Interaction interaction(1);
   Gain(interaction, frame);
-  for (const auto &[keysym, field_key] : EditingKeys()) {
+  for (const std::uint32_t keysym : EditingKeys()) {
     const Effects effects = interaction.OnKey(Key(keysym), frame);
     Expect(!effects.taken);
     Expect(effects.events.empty());
@@ -2022,11 +2016,9 @@ void TestAnAreaTakesNoKeyAndMakesNoEdit() {
   Interaction interaction(1);
   FocusTheArea(interaction, frame);
   KeyTable table = EditingKeys();
-  table.insert(table.end(), {{keys::kUp, TextCommand::kUp},
-                             {keys::kDown, TextCommand::kDown},
-                             {keys::kPageUp, TextCommand::kPageUp},
-                             {keys::kPageDown, TextCommand::kPageDown}});
-  for (const auto &[keysym, command] : table) {
+  table.insert(table.end(),
+               {keys::kUp, keys::kDown, keys::kPageUp, keys::kPageDown});
+  for (const std::uint32_t keysym : table) {
     const Effects effects = interaction.OnKey(Key(keysym), frame);
     Expect(!effects.taken);
     Expect(effects.area_edits.empty() && effects.submitted.empty());
