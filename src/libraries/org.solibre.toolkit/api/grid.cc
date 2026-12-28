@@ -23,7 +23,6 @@
 #include "core/node_state.h"
 #include "core/widget_node.h"
 #include "core_access.h"
-
 namespace solibre::toolkit {
 
 namespace {
@@ -74,6 +73,7 @@ std::expected<void, Error> Grid::SetSize(std::uint32_t rows,
     return edited;
   }
   state.Grid()->Resize(rows, columns);
+  state.InputResize(rows, columns);
   Cell &selected = state.Heard().selected;
   selected.row = std::min(selected.row, rows - 1);
   selected.column = std::min(selected.column, columns - 1);
@@ -102,6 +102,8 @@ std::expected<void, Error> Grid::SetCell(std::uint32_t row,
       !held) {
     return held;
   }
+  // The app's cell replaces what the editor drew for it.
+  state.InputCellSet(Cell{row, column});
   state.GridQueued();
   return {};
 }

@@ -19,6 +19,7 @@
 #include "../support.h"
 #include "core/window_model.h"
 #include "protocol/app.h"
+#include "scene/grid_editor.h"
 #include "scene/rules.h"
 #include "solibre/toolkit/error.h"
 
@@ -39,6 +40,7 @@ using solibre::toolkit::detail::Properties;
 using solibre::toolkit::detail::TextBytesOf;
 using solibre::toolkit::detail::WindowModel;
 using solibre::toolkit::detail::WindowSpec;
+using solibre::toolkit::testing::FakeNodeEvents;
 using solibre::toolkit::testing::FakeWindowEvents;
 using Kind = scene::Kind;
 using Node = std::unique_ptr<NodeState>;
@@ -450,9 +452,62 @@ void TestSettingTheFocusSaysWhetherItChanged() {
   Expect(!field.SetFocused(false));
 }
 
+// Covers: spreadsheet R16, file tracking R39: a grid holds the input that
+// keeps its selection, as large as its record says, and no other node does.
+void TestAGridNodeHoldsItsInputAndNoOtherNodeDoes() {
+  Properties record;
+  record.rows = 3;
+  record.columns = 4;
+  const NodeState grid(Kind::kGrid, record, nullptr);
+  Expect(grid.Input() != nullptr);
+  for (int i = 0; i < 5; ++i) {
+    (void)grid.Input()->Editor().Key(solibre::display::GridKey::kDown, "",
+                                     SIZE_MAX);
+  }
+  Expect(grid.Input()->Editor().Selected().row == 2);
+
+  const NodeState box(Kind::kBox, Properties{}, nullptr);
+  Expect(box.Input() == nullptr);
+}
+
+// Covers: spreadsheet R34: what a grid's input did is heard by the node's
+// events in order, each with its serial, and the latest serial and cell are
+// kept for the app's next `Select`.
+void TestAGridsEffectsAreHeardInOrderAndTheLatestSerialIsKept() {
+  FakeNodeEvents events;
+  Properties record;
+  record.rows = 10;
+  record.columns = 10;
+  NodeState grid(Kind::kGrid, record, &events);
+  solibre::display::GridEffects effects;
+  effects.events.push_back({4,
+                            solibre::display::GridEventKind::kSelected,
+                            {2, 3},
+                            false,
+                            false,
+                            {}});
+  effects.events.push_back({5,
+                            solibre::display::GridEventKind::kStartEdit,
+                            {2, 3},
+                            false,
+                            true,
+                            {}});
+
+  grid.HearGrid(effects);
+
+  Expect(events.grid_events.size() == 2);
+  Expect(events.grid_events.at(0).kind == app::GridEventKind::kSelected);
+  Expect(events.grid_events.at(1).kind == app::GridEventKind::kStartEdit);
+  Expect(events.grid_events.at(1).after_input);
+  Expect(grid.Heard().serial == 5);
+  Expect(grid.Heard().selected.row == 2 && grid.Heard().selected.column == 3);
+}
+
 }  // namespace
 
 int main() {
+  TestAGridsEffectsAreHeardInOrderAndTheLatestSerialIsKept();
+  TestAGridNodeHoldsItsInputAndNoOtherNodeDoes();
   TestAButtonInAWindowAsksItForTheFocusToo();
   TestABoxAsksForTheFocusOnItsTabStop();
   TestAFieldsTextAndPlaceholderAndALabelAreHeldToTheirLimitsExactly();

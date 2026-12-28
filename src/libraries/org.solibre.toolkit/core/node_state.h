@@ -25,6 +25,7 @@
 #include "events.h"
 #include "field_model.h"
 #include "grid_copy.h"
+#include "grid_input.h"
 #include "ports.h"
 #include "protocol/app.h"
 #include "scene/rules.h"
@@ -339,6 +340,16 @@ class NodeState {
   /// Replaces an empty grid's copy by one that builds in `memory`, so a
   /// test can make a group fail to build. Does nothing for another kind.
   void UseGridMemory(memory::MemoryPort &memory);
+  /// A grid's input, which keeps its selection and edits; null for any other
+  /// kind of node.
+  [[nodiscard]] GridInput *Input() const { return input_.get(); }
+  /// Tells a grid's input the app set `cell`, so it draws no text of its own
+  /// there, and that the grid's size is now `rows` by `columns`.
+  void InputCellSet(Cell cell);
+  void InputResize(std::uint32_t rows, std::uint32_t columns);
+  /// Gives the node's events what a grid's input did, in order, each event
+  /// with its serial and cell, which are then what the toolkit has heard.
+  void HearGrid(const display::GridEffects &effects);
   /// What the toolkit has heard of a grid's worker (spreadsheet R34).
   struct GridHeard {
     /// The serial of the latest grid event, which `select-cell` and
@@ -416,6 +427,8 @@ class NodeState {
   bool props_dirty_ = false;
   // A grid's copy of its cells and what it has heard; null for any other kind.
   std::unique_ptr<GridCopy> grid_;
+  // A grid's input, built with its record's size; null for any other kind.
+  std::unique_ptr<GridInput> input_;
   // The control a text names, and the texts that name a control, in link
   // order.
   NodeState *label_for_ = nullptr;

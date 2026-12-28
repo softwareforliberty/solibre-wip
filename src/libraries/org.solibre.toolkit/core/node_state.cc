@@ -7,6 +7,7 @@
 #include <expected>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <variant>
@@ -20,9 +21,12 @@
 #include "area_out.h"
 #include "events.h"
 #include "grid_copy.h"
+#include "grid_input.h"
 #include "ports.h"
 #include "protocol/app.h"
 // jscpd:ignore-end
+#include "scene/grid_editor.h"
+#include "scene/grid_geometry.h"
 #include "scene/rules.h"
 #include "scene/values.h"
 #include "window_model.h"
@@ -163,6 +167,10 @@ NodeState::NodeState(scene::Kind kind, Properties properties,
                                            : nullptr),
       grid_(kind == scene::Kind::kGrid ? std::make_unique<GridCopy>()
                                        : nullptr),
+      input_(
+          kind == scene::Kind::kGrid
+              ? std::make_unique<GridInput>(properties.rows, properties.columns)
+              : nullptr),
       props_(std::move(properties)),
       kind_(kind) {
   model_ = {props_.text, props_.text.size(), props_.text.size()};
@@ -497,6 +505,35 @@ void NodeState::QueueOpenEdit(Cell cell, const NodeState &field,
                               std::string text) {
   QueueGridCall(display::protocol::app::OpenEdit{
       0, 0, cell.row, cell.column, field.Id(), std::move(text), heard_.serial});
+}
+
+void NodeState::InputCellSet(Cell cell) {
+  const display::scene::CellPos set{cell.row, cell.column};
+  input_->Editor().CellsSet(std::span(&set, 1));
+}
+
+void NodeState::InputResize(std::uint32_t rows, std::uint32_t columns) {
+  input_->Editor().Resize(rows, columns);
+}
+
+void NodeState::HearGrid(const display::GridEffects &effects) {
+  for (const display::GridEvent &event : effects.events) {
+    // The serial is had even by an event for a cell outside the grid, as the
+    // worker's events were.
+    heard_.serial = event.serial;
+    if (event.cell.row >= props_.rows || event.cell.column >= props_.columns) {
+      continue;
+    }
+    heard_.selected = Cell{event.cell.row, event.cell.column};
+    if (events_ != nullptr) {
+      // The protocol's kinds are the editor's, in the same order.
+      events_->GridEvent(display::protocol::app::GridEvent{
+          window_ != nullptr ? window_->Id() : 0, id_, event.serial,
+          static_cast<display::protocol::app::GridEventKind>(event.kind),
+          event.cell.row, event.cell.column, event.in_bar, event.after_input,
+          event.text});
+    }
+  }
 }
 
 void NodeState::QueueEndEdit() {

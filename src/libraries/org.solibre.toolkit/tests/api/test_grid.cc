@@ -14,8 +14,12 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../fake_platform.h"
+#include "api/core_access.h"
+#include "core/node_state.h"
 #include "harness.h"
 #include "protocol/app.h"
+#include "scene/grid_editor.h"
+#include "scene/grid_geometry.h"
 #include "solibre/toolkit/column.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/grid.h"
@@ -37,6 +41,7 @@ using solibre::toolkit::Error;
 using solibre::toolkit::Grid;
 using solibre::toolkit::GridCommit;
 using solibre::toolkit::TextField;
+using solibre::toolkit::detail::CoreAccess;
 // jscpd:ignore-end
 // jscpd:ignore-start (each file names the harness symbols it uses)
 using solibre::toolkit::testing::ContentOf;
@@ -515,10 +520,30 @@ void TestAGridThatIsRemovedLetsAnotherBePlaced() {
   Expect(again.has_value());
 }
 
+// A cell typed into and committed shows its typed text until the app sets the
+// cell; a smaller size drops the cells past it.
+void TestSettingACellDropsItsCommitTextAndAResizeKeepsTheEditorInStep() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(100, 100).has_value());
+  solibre::display::GridEditor &editor =
+      CoreAccess::StateOf(sheet.grid).Input()->Editor();
+  (void)editor.Key(solibre::display::GridKey::kText, "7", SIZE_MAX);
+  (void)editor.Key(solibre::display::GridKey::kEnter, "", SIZE_MAX);
+  Expect(editor.CommitText({0, 0}).has_value());
+
+  Expect(sheet.grid.SetCell(0, 0, "7", CellKind::kNumber).has_value());
+  Expect(!editor.CommitText({0, 0}).has_value());
+
+  (void)editor.Select({60, 70}, 99);
+  Expect(sheet.grid.SetSize(10, 20).has_value());
+  Expect(editor.Selected() == solibre::display::scene::CellPos{9, 19});
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
 
 int main() {
+  TestSettingACellDropsItsCommitTextAndAResizeKeepsTheEditorInStep();
   TestAGridIsOneByOneWithItsDefaultLookAndRole();
   TestAGridAsksForItsSelectionAsItsFocusIndicator();
   TestTheSizeIsOneToAMillionRowsAndOneTo1024Columns();
