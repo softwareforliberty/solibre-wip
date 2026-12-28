@@ -10,7 +10,8 @@
 # were lost, and the gate found them minutes into c++ lint (W103: two
 # refusals in a day). This check prints a record's findings while every file
 # it names is as it was linted, and drops a record once one has changed. It
-# waits for a lint still running, as the gate would run the same lint. A
+# waits for a lint still running, as the gate would run the same lint, but
+# for none in an --only quick run: the commit's own c++ lint runs them. A
 # header's other includers, linted in the background too (W105), are
 # reported the same way, but never waited for, and never by a write's check.
 #
@@ -38,15 +39,25 @@ readonly LATE_LINT_WAIT_SECONDS="${LATE_LINT_WAIT_SECONDS:-300}"
 # the one line that said a rule failed (2026-12-26).
 readonly LATE_LINT_LINES=60
 
+# Prints the process that lints a record: the one whose lint took it into its
+# own (`leader`, scripts/on-file-write/lint-in-background.bash), or else its
+# own.
+# Arguments:
+#   The record's folder.
+late_lint_process() {
+  cat -- "$1/leader" 2>/dev/null || cat -- "$1/pid" 2>/dev/null || true
+}
+
 # Succeeds when a record's lint has ended, waiting for it until the deadline
-# while its process lives. A record whose process is gone with no status was
-# stopped: it is removed.
+# while the process that lints it lives (late_lint_process). A record whose
+# process is gone with no status was stopped: it is removed.
 # Arguments:
 #   The record's folder, then the deadline in SECONDS.
 late_lint_ended() {
   local record="$1" deadline="$2" pid
-  pid="$(cat -- "${record}/pid" 2>/dev/null)" || pid=''
   while [[ ! -e "${record}/status" ]]; do
+    # Read again each time: another lint may take the record meanwhile.
+    pid="$(late_lint_process "${record}")"
     if [[ -z "${pid}" ]] || ! kill -0 "${pid}" 2>/dev/null; then
       [[ -e "${record}/status" ]] || rm -rf -- "${record:?}"
       return 1
@@ -160,13 +171,15 @@ late_lint_drop_stale() {
 # Removes a record, first stopping its lint when it still runs, with every
 # process under it, so its shell, waiting on none, ends its run, which ends
 # its steps in the container. Its pid is trusted only while the record has
-# no status and the process is lint-in-background.bash.
+# no status and the process is lint-in-background.bash. A record another
+# lint took into its own (`leader`) is only removed: that lint goes on for
+# the others it took, and skips this one.
 # Arguments:
 #   The record's folder.
 late_lint_drop() {
   local record="$1" pid
   pid="$(cat -- "${record}/pid" 2>/dev/null)" || pid=''
-  if [[ -n "${pid}" && ! -e "${record}/status" ]] \
+  if [[ -n "${pid}" && ! -e "${record}/status" && ! -e "${record}/leader" ]] \
     && [[ "$(ps -o command= -p "${pid}" 2>/dev/null)" == *lint-in-background.bash* ]]; then
     late_lint_stop_tree "${pid}"
   fi
@@ -274,9 +287,17 @@ late_lint_stop_for_gate() {
   late_lint_stop_includers "${root}" || true
 }
 
-# Reports the findings of every write's lint that ran past its time.
+# Reports the findings of every write's lint that ran past its time. An
+# --only quick run waits for none still running, and names them: the
+# commit's c++ lint runs the same sources. Waiting, it sat at its 300 s
+# limit behind a builder's queued lints, where its own checks took 20 s,
+# and then reported nothing of them (files-app I2a, 2026-12-28).
+# Globals:
+#   ONLY_CHECK, LATE_LINT_WAIT_SECONDS
 late_lint() {
-  late_lint_report "${LATE_LINT_WAIT_SECONDS}"
+  local wait_seconds="${LATE_LINT_WAIT_SECONDS}"
+  [[ "${ONLY_CHECK:-}" != quick ]] || wait_seconds=0
+  late_lint_report "${wait_seconds}"
 }
 
 # Checks the late lints' findings, on the host, beside the other checks.

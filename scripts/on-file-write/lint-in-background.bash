@@ -64,12 +64,15 @@ readonly WRITE_LINT_LOCK="${LATE_LINT_DIR}/write-lint.lock"
 
 # Waits until this lint holds WRITE_LINT_LOCK, taking over one whose holder is
 # gone. Fails when a file the record names changes while it waits: its lint
-# is out of date, and the write that changed it has started another.
+# is out of date, and the write that changed it has started another. Fails
+# too once the lint holding the lock took the record into its own (its
+# `leader` file, take_waiting_records), before or as this one took the lock.
 # Arguments:
 #   The record's folder.
 take_write_lint_turn() {
   local record="$1" holder
   until mkdir -- "${WRITE_LINT_LOCK}" 2>/dev/null; do
+    [[ ! -e "${record}/leader" ]] || return 1
     holder="$(cat -- "${WRITE_LINT_LOCK}/pid" 2>/dev/null)" || holder=''
     if { [[ -n "${holder}" ]] && ! kill -0 "${holder}" 2>/dev/null; } \
       || [[ -n "$(find "${WRITE_LINT_LOCK}" -maxdepth 0 -mmin +10 2>/dev/null)" ]]; then
@@ -80,6 +83,72 @@ take_write_lint_turn() {
     sleep 0.5
   done
   printf '%s\n' "$$" >"${WRITE_LINT_LOCK}/pid"
+  if [[ -e "${record}/leader" ]]; then
+    give_write_lint_turn
+    return 1
+  fi
+}
+
+# Takes every other write's lint still waiting for its turn into this one,
+# and prints their records' folders: each gets a `leader` file naming this
+# process, and its own process, seeing it, ends without linting. One at a
+# time, a builder's 18 writes in 6 minutes queued lints that ran past the
+# quick checks' 300 s wait (files-app I2a, 2026-12-28); together their
+# sources run in c++ lint's one pool, sized by the memory left. A record not
+# yet whole (no pid), out of date, ended or an includers' lint is left.
+# Arguments:
+#   This lint's record's folder.
+take_waiting_records() {
+  local own="$1" other
+  for other in "${LATE_LINT_DIR}"/lint.*/; do
+    other="${other%/}"
+    [[ "${other}" != "${own}" && -s "${other}/pid" && -s "${other}/sources" ]] \
+      || continue
+    [[ ! -e "${other}/status" && ! -e "${other}/leader" ]] || continue
+    ! late_lint_stale "${other}" || continue
+    printf '%s\n' "$$" >"${other}/leader" || continue
+    printf '%s\n' "${other}"
+  done
+}
+
+# Writes a record's findings, from the output of the lint that ran its
+# sources, and then its status. A record removed meanwhile, as out of date,
+# is skipped.
+# Arguments:
+#   The record's folder, the lint's output, its status, then "own" for the
+#   record of the lint that ran, which alone takes the findings in the
+#   headers changed since HEAD and the end of a failure with none.
+write_findings() {
+  local record="$1" output="$2" status="$3" own="${4:-}"
+  local -a files=()
+  [[ -d "${record}" ]] || return 0
+  mapfile -t files < <(cut -d ' ' -f 3- -- "${record}/files" 2>/dev/null)
+  # An includers' lint keeps the findings in every file (W105); a written
+  # file's, those in the headers changed since HEAD too: a new header no
+  # build has read yet is linted only through such a source (W108).
+  if ((status != 0)) && [[ -e "${record}/whole" ]]; then
+    mapfile -t files < <(finding_files <"${output}")
+  elif ((status != 0)) && [[ -n "${own}" ]]; then
+    mapfile -t -O "${#files[@]}" files < <(changed_headers)
+  fi
+  if ((status != 0)); then
+    findings_in "${files[@]}" <"${output}" >"${record}/findings" || return 0
+    # A failure with no finding at all keeps the end of its output, as
+    # nothing else says why it failed; findings only in other files are
+    # the gate's. The whole output stays in the record.
+    if [[ -n "${own}" && ! -s "${record}/findings" ]] \
+      && ! grep -qE ': (warning|error): ' "${output}"; then
+      {
+        tail -n "${FAILURE_LINES}" -- "${output}"
+        printf '(the last %d lines; all of it in %s)\n' \
+          "${FAILURE_LINES}" "${output}"
+      } >"${record}/findings"
+    fi
+  else
+    : >"${record}/findings" || return 0
+  fi
+  printf '%s\n' "${status}" >"${record}/status.new" \
+    && mv -- "${record}/status.new" "${record}/status" || true
 }
 
 # Gives WRITE_LINT_LOCK up, when this lint holds it.
@@ -89,44 +158,23 @@ give_write_lint_turn() {
 }
 
 main() {
-  local record="$1" status=0
-  local -a sources files
+  local record="$1" status=0 other
+  local -a sources taken=()
   cd -- "$(git rev-parse --show-toplevel)"
   if [[ ! -e "${record}/whole" ]]; then
     take_write_lint_turn "${record}" || return 0
+    mapfile -t taken < <(take_waiting_records "${record}")
   fi
-  mapfile -t sources <"${record}/sources"
-  mapfile -t files < <(cut -d ' ' -f 3- -- "${record}/files")
+  mapfile -t sources < <(cat -- "${record}/sources" \
+    "${taken[@]/%//sources}" 2>/dev/null | LC_ALL=C sort -u)
   instance::open command || return
   # shellcheck disable=SC2034 # The gate's dev, sourced above, reads it.
   RUN_OPENED=1
   cxx_lint_files "${sources[@]}" >"${record}/output" 2>&1 || status=$?
-  # An includers' lint keeps the findings in every file (W105); a written
-  # file's, those in the headers changed since HEAD too: a new header no
-  # build has read yet is linted only through such a source (W108).
-  if ((status != 0)) && [[ -e "${record}/whole" ]]; then
-    mapfile -t files < <(finding_files <"${record}/output")
-  elif ((status != 0)); then
-    mapfile -t -O "${#files[@]}" files < <(changed_headers)
-  fi
-  if ((status != 0)); then
-    findings_in "${files[@]}" <"${record}/output" >"${record}/findings"
-    # A failure with no finding at all keeps the end of its output, as
-    # nothing else says why it failed; findings only in other files are
-    # the gate's. The whole output stays in the record.
-    if [[ ! -s "${record}/findings" ]] \
-      && ! grep -qE ': (warning|error): ' "${record}/output"; then
-      {
-        tail -n "${FAILURE_LINES}" -- "${record}/output"
-        printf '(the last %d lines; all of it in %s/output)\n' \
-          "${FAILURE_LINES}" "${record}"
-      } >"${record}/findings"
-    fi
-  else
-    : >"${record}/findings"
-  fi
-  printf '%s\n' "${status}" >"${record}/status.new"
-  mv -- "${record}/status.new" "${record}/status"
+  for other in ${taken[@]+"${taken[@]}"}; do
+    write_findings "${other}" "${record}/output" "${status}"
+  done
+  write_findings "${record}" "${record}/output" "${status}" own
   give_write_lint_turn
 }
 
