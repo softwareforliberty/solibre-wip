@@ -346,11 +346,11 @@ class Interaction {
       double x) const;
   /// Moves the focus when `key` is Tab and the focused control lets it, and
   /// whether it did.
-  /// Makes the call a key makes of the focused grid or open edit field, and
-  /// whether it did: such a key is never a `key` for the app, a traversal or a
+  /// Whether `key` is one the focused grid or open edit field's editor acts
+  /// on: it goes to the app as a `key`, and is never a traversal or a
   /// `submitted` (R20, R34).
-  [[nodiscard]] bool GridKeys(const KeyInput &key, const ResolvedFrame &frame,
-                              Effects &effects) const;
+  [[nodiscard]] bool GridKeys(const KeyInput &key,
+                              const ResolvedFrame &frame) const;
   [[nodiscard]] std::optional<GridKey> GridKeyOf(const KeyInput &key) const;
   [[nodiscard]] std::optional<GridKey> EditKeyOf(const KeyInput &key) const;
   [[nodiscard]] bool TabMovesFocus(const KeyInput &key,

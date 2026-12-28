@@ -1468,6 +1468,39 @@ std::expected<void, std::string> SceneTrees::Handle(
                   });
 }
 
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::GridDrawPending &m) {
+  return WithGrid(m.window, m.node,
+                  [&](GridProps &grid) -> std::expected<void, std::string> {
+                    if (!scene::IsText(m.text)) {
+                      return Problem("the text is not text");
+                    }
+                    GridCall call;
+                    call.kind = GridCall::Kind::kPending;
+                    call.text = m.text;
+                    call.present = m.present;
+                    call.by_typing = m.by_typing;
+                    call.in_bar = m.in_bar;
+                    grid.calls.push_back(std::move(call));
+                    return {};
+                  });
+}
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::GridDrawCommit &m) {
+  return WithGrid(m.window, m.node, [&](GridProps &grid) {
+    if (!scene::IsText(m.text)) {
+      return std::expected<void, std::string>(Problem("the text is not text"));
+    }
+    GridCall call;
+    call.kind = GridCall::Kind::kCommit;
+    call.cell = {m.row, m.column};
+    call.text = m.text;
+    call.after_input = m.after_input;
+    return KeepCall(grid, std::move(call));
+  });
+}
+
 void SceneTrees::DecideGrids(CommitResult &result) {
   for (auto &[id, pending] : pending_) {
     for (const NodeId node : pending.touched) {

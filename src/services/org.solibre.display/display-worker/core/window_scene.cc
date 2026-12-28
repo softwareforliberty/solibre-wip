@@ -214,7 +214,7 @@ void WindowScene::ApplyEdits(const Effects &effects, std::int64_t now,
     EditArea(edit, now, styling);
   }
   for (const GridInput &input : effects.grid_inputs) {
-    ApplyGridInput(input, now, styling);
+    ApplyGridInput(input, now);
   }
   Apply(effects, now);
 }
@@ -1413,7 +1413,7 @@ void WindowScene::NoteGrids(std::int64_t now) {
     if (state.rows != props->rows || state.columns != props->columns) {
       state.rows = props->rows;
       state.columns = props->columns;
-      state.editor.Resize(props->rows, props->columns);
+      state.drawn.Resize(props->rows, props->columns);
       state.view.Resize(props->rows, props->columns, now);
     }
     kept.emplace(id, std::move(state));
@@ -1435,163 +1435,71 @@ std::optional<NodeId> WindowScene::BarOf(NodeId grid) const {
   return static_cast<NodeId>(props->bar);
 }
 
-std::optional<NodeId> WindowScene::FieldOf(const GridState &state, NodeId grid,
-                                           GridField field) const {
-  return field == GridField::kBar ? BarOf(grid) : state.edit_field;
+std::vector<protocol::app::GridPointer> WindowScene::TakeGridPointers() {
+  return std::exchange(grid_pointers_, {});
 }
 
-std::string WindowScene::FieldTextOf(std::optional<NodeId> field) const {
-  if (!field) {
-    return {};
+// A press the app's grid editor takes: on the grid, the cell or header at its
+// place in the window, or on the grid's bar or edit field, which the pointer
+// names by the field's node (file-tracking R39).
+void WindowScene::ApplyGridInput(const GridInput &input, std::int64_t now) {
+  constexpr int kMaxPressCount = 255;
+  protocol::app::GridPointer pointer;
+  pointer.window = id_;
+  pointer.node = input.node;
+  pointer.count = 1;
+  pointer.modifiers = HeldModifiers();
+  pointer.time = static_cast<std::uint64_t>(now) / kMicrosPerMilli;
+  if (input.kind == GridInput::Kind::kPress) {
+    const auto found = grids_.find(input.node);
+    const ResolvedNode *node = ShownNode(shown_, input.node);
+    if (found == grids_.end() || node == nullptr) {
+      return;
+    }
+    const GridState &state = found->second;
+    const scene::GridHit hit = scene::CellAt(
+        input.x / shown_.scale - node->box.x,
+        input.y / shown_.scale - node->box.y, state.view.ScrollX(now),
+        state.view.ScrollY(now), state.rows, state.columns);
+    pointer.header = hit.kind != scene::GridHit::Kind::kCell;
+    pointer.row = pointer.header ? 0 : hit.cell.row;
+    pointer.column = pointer.header ? 0 : hit.cell.column;
+    pointer.count =
+        static_cast<std::uint8_t>(std::clamp(input.count, 1, kMaxPressCount));
   }
-  if (const auto found = editors_.find(*field); found != editors_.end()) {
-    return found->second.text;
-  }
-  const Node *node = tree_->Find(*field);
-  const auto *props =
-      node == nullptr ? nullptr : std::get_if<FieldProps>(&node->props);
-  return props == nullptr ? std::string() : props->text;
+  grid_pointers_.push_back(pointer);
 }
 
-// Puts a text in a field as an edit of the worker's does, which the owner
-// writes into the trees and tells the app of, the caret after it.
-void WindowScene::SetFieldText(NodeId field, const std::string &text) {
-  const Node *node = tree_->Find(field);
-  const auto *props =
-      node == nullptr ? nullptr : std::get_if<FieldProps>(&node->props);
-  if (props == nullptr) {
-    return;
-  }
-  Editing &editing = editors_.try_emplace(field, *props).first->second;
-  editing.text = text;
-  editing.set_by_app = true;
-  changes_.push_back({field, text});
-}
-
-void WindowScene::ApplyGridEffects(NodeId grid, GridState &state,
-                                   const GridEffects &effects,
-                                   std::int64_t now) {
-  for (const GridEvent &event : effects.events) {
-    protocol::app::GridEvent told;
-    told.window = id_;
-    told.node = grid;
-    told.serial = event.serial;
-    told.kind = static_cast<protocol::app::GridEventKind>(event.kind);
-    told.row = event.cell.row;
-    told.column = event.cell.column;
-    told.in_bar = event.in_bar;
-    told.after_input = event.after_input;
-    told.text = event.text;
-    grid_events_.push_back(std::move(told));
-  }
-  if (effects.reveal) {
-    state.view.Reveal(state.editor.Selected(), now);
-  }
-  std::optional<NodeId> focus;
-  switch (effects.focus) {
-    case GridFocus::kNone:
+// One of the app's calls on a grid, as the commit made it (R33, R34).
+void WindowScene::ApplyGridCall(NodeId grid, GridState &state,
+                                const GridCall &call, std::int64_t now) {
+  switch (call.kind) {
+    case GridCall::Kind::kSelect:
+      state.drawn.Select(call.cell);
+      state.view.Reveal(call.cell, now);
       break;
-    case GridFocus::kGrid:
-      focus = grid;
+    case GridCall::Kind::kOpen: {
+      const bool in_bar = BarOf(grid) == call.field;
+      if (!in_bar) {
+        state.edit_field = call.field;
+      }
+      state.open = in_bar ? GridField::kBar : GridField::kEditField;
       break;
-    case GridFocus::kEditField:
-      focus = state.edit_field;
+    }
+    case GridCall::Kind::kEnd:
+      state.open.reset();
       break;
-    case GridFocus::kBar:
-      focus = BarOf(grid);
+    case GridCall::Kind::kPending:
+      if (call.present) {
+        state.drawn.SetPending(call.text, call.by_typing, call.in_bar);
+      } else {
+        state.drawn.ClearPending();
+      }
+      break;
+    case GridCall::Kind::kCommit:
+      state.drawn.SetCommit(call.cell, call.text, call.after_input);
       break;
   }
-  if (focus) {
-    Apply(interaction_.FocusNode(*focus, shown_), now);
-  }
-  stale_ = stale_ || effects.redraw || effects.reveal;
-}
-
-std::optional<NodeId> WindowScene::GridOf(const GridInput &input) const {
-  if (input.kind == GridInput::Kind::kKey ||
-      input.kind == GridInput::Kind::kPress) {
-    return input.node;
-  }
-  // The grid a field belongs to: the one it is the bar or the edit field of.
-  const auto owner = std::ranges::find_if(grids_, [&](const auto &entry) {
-    return entry.second.edit_field == input.node ||
-           BarOf(entry.first) == input.node;
-  });
-  if (owner == grids_.end()) {
-    return std::nullopt;
-  }
-  return owner->first;
-}
-
-void WindowScene::ApplyGridInput(const GridInput &input, std::int64_t now,
-                                 const Styling & /*styling*/) {
-  const std::optional<NodeId> owner = GridOf(input);
-  if (!owner.has_value()) {
-    return;
-  }
-  const NodeId grid = *owner;
-  const auto found = grids_.find(grid);
-  if (found == grids_.end()) {
-    return;
-  }
-  GridState &state = found->second;
-  GridEffects effects;
-  switch (input.kind) {
-    case GridInput::Kind::kKey:
-      effects = state.editor.Key(input.key, input.text, grid_room_);
-      break;
-    case GridInput::Kind::kEditKey:
-      effects =
-          state.editor.EditKey(input.key, FieldTextOf(input.node), grid_room_);
-      break;
-    case GridInput::Kind::kBarPress:
-      effects = state.editor.BarPressed(grid_room_);
-      break;
-    case GridInput::Kind::kFieldPress:
-      effects = state.editor.FieldPressed(
-          BarOf(grid) == input.node ? GridField::kBar : GridField::kEditField);
-      break;
-    case GridInput::Kind::kPress:
-      effects = PressGrid(grid, state, input, now);
-      break;
-  }
-  ApplyGridEffects(grid, state, effects, now);
-}
-
-// A press on the grid at a place in the window: the cell or header there.
-GridEffects WindowScene::PressGrid(NodeId grid, GridState &state,
-                                   const GridInput &input, std::int64_t now) {
-  const ResolvedNode *node = ShownNode(shown_, grid);
-  if (node == nullptr) {
-    return {};
-  }
-  const scene::GridHit hit = scene::CellAt(
-      input.x / shown_.scale - node->box.x,
-      input.y / shown_.scale - node->box.y, state.view.ScrollX(now),
-      state.view.ScrollY(now), state.rows, state.columns);
-  const std::optional<GridField> open = state.editor.OpenField();
-  const std::string text =
-      open ? FieldTextOf(FieldOf(state, grid, *open)) : std::string();
-  return state.editor.Press(hit, input.count, text, grid_room_);
-}
-
-// The app's `open-edit`: the field holds the app's text and then the pending
-// text, and takes the focus (R20, R34).
-void WindowScene::OpenGridEdit(NodeId grid, GridState &state,
-                               const GridCall &call, std::int64_t now) {
-  const GridField asked =
-      BarOf(grid) == call.field ? GridField::kBar : GridField::kEditField;
-  if (asked == GridField::kEditField) {
-    state.edit_field = call.field;
-  }
-  auto opened = state.editor.OpenEdit(call.cell, asked, call.text, call.seen);
-  if (!opened) {
-    return;
-  }
-  if (const auto field = FieldOf(state, grid, opened->field)) {
-    SetFieldText(*field, opened->text);
-  }
-  ApplyGridEffects(grid, state, opened->effects, now);
 }
 
 void WindowScene::OnGrid(const GridAnswer &answer, std::int64_t now,
@@ -1603,36 +1511,10 @@ void WindowScene::OnGrid(const GridAnswer &answer, std::int64_t now,
   }
   GridState &state = found->second;
   if (answer.set == GridSet::kSet) {
-    state.editor.CellsSet(answer.cells);
+    state.drawn.CellsSet(answer.cells);
   }
   for (const GridCall &call : answer.calls) {
-    // A call that would add events past the room the app's outbox has takes
-    // no effect, as a key's would not: a stopped app's calls can't make the
-    // worker keep events without end (Limits).
-    if (grid_room_ == 0) {
-      break;
-    }
-    const std::size_t kept_before = grid_events_.size();
-    switch (call.kind) {
-      case GridCall::Kind::kSelect:
-        ApplyGridEffects(answer.node, state,
-                         state.editor.Select(call.cell, call.seen), now);
-        break;
-      case GridCall::Kind::kOpen:
-        OpenGridEdit(answer.node, state, call, now);
-        break;
-      case GridCall::Kind::kEnd: {
-        const std::optional<GridField> open = state.editor.OpenField();
-        ApplyGridEffects(
-            answer.node, state,
-            state.editor.EndEdit(
-                open ? FieldTextOf(FieldOf(state, answer.node, *open))
-                     : std::string()),
-            now);
-        break;
-      }
-    }
-    grid_room_ -= std::min(grid_room_, grid_events_.size() - kept_before);
+    ApplyGridCall(answer.node, state, call, now);
   }
   stale_ = true;
 }
@@ -1657,12 +1539,12 @@ std::optional<GridPlace> WindowScene::PlaceOfGrid(NodeId id, std::int64_t now,
   };
   GridPlace place;
   place.shown =
-      state.view.Shown(*props->cells, state.editor, measure, scale, now);
+      state.view.Shown(*props->cells, state.drawn, measure, scale, now);
   place.edit_field = state.edit_field;
   place.bar = BarOf(id);
-  place.open = state.editor.OpenField();
+  place.open = state.open;
   if (place.open == GridField::kEditField) {
-    place.edit = state.view.EditFieldBox(state.editor.Selected(), now);
+    place.edit = state.view.EditFieldBox(state.drawn.Selected(), now);
   }
   return place;
 }

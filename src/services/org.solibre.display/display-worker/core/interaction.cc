@@ -812,7 +812,7 @@ Effects Interaction::PressKey(const KeyInput &key, const ResolvedFrame &frame) {
     effects.taken = true;
     return effects;
   }
-  if (!GridKeys(key, frame, effects) && !TabMovesFocus(key, frame, effects)) {
+  if (!GridKeys(key, frame) && !TabMovesFocus(key, frame, effects)) {
     PressFocused(key, frame, effects);
   }
   if (effects.taken) {
@@ -902,8 +902,8 @@ std::optional<GridKey> Interaction::EditKeyOf(const KeyInput &key) const {
                                                                 : std::nullopt;
 }
 
-bool Interaction::GridKeys(const KeyInput &key, const ResolvedFrame &frame,
-                           Effects &effects) const {
+bool Interaction::GridKeys(const KeyInput &key,
+                           const ResolvedFrame &frame) const {
   const ResolvedNode *focused = focus_ ? FindEnabled(frame, *focus_) : nullptr;
   if (focused == nullptr) {
     return false;
@@ -912,20 +912,10 @@ bool Interaction::GridKeys(const KeyInput &key, const ResolvedFrame &frame,
   if (!grid && !focused->grid_edit) {
     return false;
   }
-  const std::optional<GridKey> grid_key =
-      grid ? GridKeyOf(key) : EditKeyOf(key);
-  if (!grid_key) {
-    return false;
-  }
-  GridInput input;
-  input.kind = grid ? GridInput::Kind::kKey : GridInput::Kind::kEditKey;
-  input.node = focused->id;
-  input.key = *grid_key;
-  input.text = grid && *grid_key == GridKey::kText ? std::string(key.text)
-                                                   : std::string();
-  effects.grid_inputs.push_back(std::move(input));
-  effects.taken = true;
-  return true;
+  // A key the grid editor maps is the app's grid editor's: it is not taken
+  // here, so it goes to the app with the focused node, and nothing else acts
+  // on it (R16, R20).
+  return (grid ? GridKeyOf(key) : EditKeyOf(key)).has_value();
 }
 
 bool Interaction::TabMovesFocus(const KeyInput &key, const ResolvedFrame &frame,

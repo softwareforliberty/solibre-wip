@@ -12,6 +12,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -370,11 +371,30 @@ class NodeState {
   void QueueGridCall(Message call);
   /// The calls to the grid not yet sent, which the sender then clears.
   [[nodiscard]] std::vector<Message> &GridCalls() { return grid_calls_; }
-  /// Queues the grid's calls to the worker (spreadsheet R34), carrying the
-  /// serial of the latest event the app has heard of.
-  void QueueSelect(Cell cell);
-  void QueueOpenEdit(Cell cell, const NodeState &field, std::string text);
-  void QueueEndEdit();
+  /// The app's `Select` of `cell`, given to the grid's input, which draws it
+  /// and tells the events (file-tracking R39).
+  void SelectGridCell(Cell cell);
+  /// The app's `OpenEdit` on `cell` in `field`, which then holds `text` and
+  /// the pending text, or the bar when an edit began there; nothing when the
+  /// input ignores it. The error is that of setting the field's text.
+  [[nodiscard]] std::expected<void, Error> OpenGridEdit(Cell cell,
+                                                        NodeState &field,
+                                                        std::string_view text);
+  /// The app's `EndEdit`: commits the open edit, if one is.
+  void EndGridEdit();
+  /// What a grid's input did: its events are heard in order, what the worker
+  /// draws of it is queued, and the focus it asks for is requested.
+  void TakeGridEffects(const display::GridEffects &effects);
+  /// The text of the field a grid's edit is open in, or none when none is.
+  [[nodiscard]] std::string OpenFieldText() const;
+  /// The grid's field an edit is open in, null when none is.
+  [[nodiscard]] NodeState *OpenField() const;
+  /// Types `text` at the caret of the open edit's field, for a key that came
+  /// before the worker had moved the focus to the field. The app hears the
+  /// field edited. False when no edit is open.
+  [[nodiscard]] bool TypeIntoOpenField(std::string_view text) const;
+  /// Whether `field` is the bar or the last edit field of this grid.
+  [[nodiscard]] bool OwnsField(const NodeState &field) const;
   /// The field that is a grid's formula bar, or null; the field it names
   /// being a grid's bar until it or the grid goes.
   [[nodiscard]] const NodeState *Bar() const { return bar_; }
@@ -429,6 +449,26 @@ class NodeState {
   std::unique_ptr<GridCopy> grid_;
   // A grid's input, built with its record's size; null for any other kind.
   std::unique_ptr<GridInput> input_;
+  // What the worker has been told to draw of the grid's input, so only a
+  // change is queued: the selected cell, and the pending text.
+  struct DrawnPending {
+    std::string text;
+    bool by_typing = false;
+    bool in_bar = false;
+    friend bool operator==(const DrawnPending &,
+                           const DrawnPending &) = default;
+  };
+  void QueuePendingDraw();
+  [[nodiscard]] NodeState *FocusOfGrid(display::GridFocus focus);
+  bool drawn_open_ = false;
+  display::scene::CellPos drawn_selected_;
+  std::optional<DrawnPending> drawn_pending_;
+  // The edit field the app last opened an edit in, by id.
+  std::optional<std::uint32_t> edit_field_;
+  // Events a grid's input made, waiting to be heard once the handler that is
+  // hearing others returns.
+  std::vector<display::GridEvent> grid_unheard_;
+  bool grid_hearing_ = false;
   // The control a text names, and the texts that name a control, in link
   // order.
   NodeState *label_for_ = nullptr;

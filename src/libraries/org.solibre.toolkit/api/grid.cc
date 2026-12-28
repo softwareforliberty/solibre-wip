@@ -31,6 +31,10 @@ namespace {
 constexpr unsigned char kContinuationMask = 0xC0U;
 constexpr unsigned char kContinuation = 0x80U;
 
+// The most messages one call of the app makes of the worker: the selection,
+// the pending text, a commit, the open edit and its field's text.
+constexpr std::size_t kGridMessages = 5;
+
 // The text of `text` cut at `limit` bytes, on a character boundary.
 std::string CutAt(std::string_view text, std::size_t limit) {
   if (text.size() <= limit) {
@@ -115,12 +119,11 @@ std::expected<void, Error> Grid::Select(std::uint32_t row,
     return std::unexpected(Error::kOutOfRange);
   }
   if (state.Window() != nullptr) {
-    if (const auto room = state.CheckRoom(1); !room) {
+    if (const auto room = state.CheckRoom(kGridMessages); !room) {
       return room;
     }
-    state.QueueSelect(Cell{row, column});
   }
-  state.Heard().selected = Cell{row, column};
+  state.SelectGridCell(Cell{row, column});
   return {};
 }
 
@@ -140,24 +143,23 @@ std::expected<void, Error> Grid::OpenEdit(std::uint32_t row,
                                           std::uint32_t column,
                                           TextField &field,
                                           std::string_view text) {
-  const detail::NodeState &edit = detail::CoreAccess::StateOf(field);
+  detail::NodeState &edit = detail::CoreAccess::StateOf(field);
   detail::NodeState &state = Node().State();
   if (row >= state.Props().rows || column >= state.Props().columns ||
       state.Window() == nullptr || state.Window() != edit.Window()) {
     return std::unexpected(Error::kOutOfRange);
   }
-  if (const auto room = state.CheckRoom(1); !room) {
+  if (const auto room = state.CheckRoom(kGridMessages); !room) {
     return room;
   }
-  state.QueueOpenEdit(Cell{row, column}, edit,
-                      CutAt(text, detail::kMaxEditBytes));
-  return {};
+  return state.OpenGridEdit(Cell{row, column}, edit,
+                            CutAt(text, detail::kMaxEditBytes));
 }
 
 void Grid::EndEdit() {
   detail::NodeState &state = Node().State();
-  if (state.Window() != nullptr && state.CheckRoom(1).has_value()) {
-    state.QueueEndEdit();
+  if (state.Window() != nullptr && state.CheckRoom(kGridMessages).has_value()) {
+    state.EndGridEdit();
   }
 }
 

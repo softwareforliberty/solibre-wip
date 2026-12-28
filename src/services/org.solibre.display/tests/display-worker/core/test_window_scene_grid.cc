@@ -1,8 +1,10 @@
-// Covers: spreadsheet R13, R14, R16, R17, R19, R20, R21, R24, R33, R34
+// Covers: spreadsheet R13, R14, R16, R17, R19, R20, R21, R24, R33, R34,
+// file-tracking R39
 //
-// A window with a grid: its keys, presses and scrolling answered by the
-// worker with no app reading, the events it tells the app, the edit field
-// kept over its cell while the app hangs, and the cells it draws.
+// A window with a grid: its keys forwarded and its presses told to the app's
+// grid editor, scrolling answered by the worker with no app reading, what the
+// editor draws, the edit field kept over its cell while the app hangs, and the
+// cells it draws.
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -104,12 +106,12 @@ class Rig {
   }
 
   // The grid as the app sends it with the sizes and selection-focus, applied
-  // and shown, then focused by a press on a cell.
+  // and shown, then focused as the app's `focus-field` does.
   void ShowGrid(std::uint32_t rows, std::uint32_t columns,
                 bool selection_focus) {
     Grid(rows, columns, selection_focus);
     Commit();
-    Click(48 + 100 + 10, 40 + 24 + 5);
+    Ask(app::FocusField{1, kGrid});
   }
 
   void WindowFocus(bool focused) {
@@ -194,8 +196,8 @@ class Rig {
 
   void Settle(std::int64_t now) { (void)scene_->Frame(now, styling_); }
 
-  [[nodiscard]] std::vector<app::GridEvent> Events() {
-    return scene_->TakeGridEvents();
+  [[nodiscard]] std::vector<app::GridPointer> Pointers() {
+    return scene_->TakeGridPointers();
   }
   [[nodiscard]] WindowScene &Scene() { return *scene_; }
   [[nodiscard]] bool Taken() const { return taken_; }
@@ -228,100 +230,53 @@ class Rig {
   bool taken_ = false;
 };
 
-using Kind = app::GridEventKind;
-
-// Covers: spreadsheet R16, R24, R34: the arrow keys move the selection with
-// the app never reading, each move one `selected` with the next serial, and
-// the grid has the first focus.
-void TestArrowKeysMoveTheSelectionAndTellTheApp() {
+// Covers: file-tracking R39: the grid's keys are not taken here: they go to
+// the app's grid editor as `key`s, and the worker tells it nothing of them.
+void TestAKeyOnTheGridIsLeftForTheApp() {
   Rig rig;
+  rig.Ask(app::FocusField{1, kGrid});
   rig.Press(keys::kDown);
-  rig.Press(keys::kRight);
-  const auto events = rig.Events();
-  Expect(events.size() == 2);
-  Expect(events.at(0).kind == Kind::kSelected && events.at(0).serial == 1);
-  Expect(events.at(0).row == 1 && events.at(0).column == 0);
-  Expect(events.at(1).serial == 2 && events.at(1).row == 1 &&
-         events.at(1).column == 1);
-  Expect(events.at(0).window == 1 && events.at(0).node == kGrid);
-  Expect(rig.Taken());
-  Expect(rig.Events().empty());
+  Expect(!rig.Taken());
+  rig.Press('h', "h");
+  Expect(!rig.Taken());
+  Expect(rig.Pointers().empty());
+  Expect(rig.Scene().TakeGridEvents().empty());
 }
 
-// Covers: spreadsheet R19, R24: typing on a cell shows the text in it at once
-// with no app, and tells the app the pending text, the first of which starts
-// the edit.
-void TestTypingShowsTheTextInTheCellAtOnceAndTellsTheApp() {
+// Covers: spreadsheet R19, R24, file-tracking R39: the pending text the app's
+// editor draws shows in the cell at once, and goes when the app drops it.
+void TestThePendingTextTheAppDrawsShowsInTheCell() {
   Rig rig;
   const std::size_t before = rig.TextParts();
-  rig.Press('h', "h");
-  rig.Press('i', "i");
+  rig.Ask(app::GridDrawPending{1, kGrid, true, true, false, "hi"});
   Expect(rig.TextParts() == before + 1);
-  const auto events = rig.Events();
-  Expect(events.size() == 2);
-  Expect(events.at(0).kind == Kind::kPending && events.at(0).text == "h");
-  Expect(events.at(1).kind == Kind::kPending && events.at(1).text == "hi");
+  rig.Ask(app::GridDrawPending{1, kGrid, false, false, false, ""});
+  Expect(rig.TextParts() == before);
 }
 
-// Covers: spreadsheet R34: a key that would add events past the room the app's
-// outbox has takes no effect.
-void TestAKeyTakesNoEffectWithNoRoomForItsEvents() {
+// Covers: spreadsheet R33, file-tracking R39: a commit text the app's editor
+// draws shows until the app sets that cell.
+void TestACommitTheAppDrawsShowsUntilTheCellIsSet() {
   Rig rig;
-  rig.Scene().SetGridRoom(0);
-  rig.Press(keys::kDown);
-  Expect(rig.Events().empty());
-  rig.Scene().SetGridRoom(1);
-  rig.Press(keys::kDown);
-  Expect(rig.Events().size() == 1);
+  const std::size_t before = rig.TextParts();
+  rig.Ask(app::GridDrawCommit{1, kGrid, 0, 0, false, "4"});
+  Expect(rig.TextParts() == before + 1);
+  rig.SetCell(0, 0, "");
+  Expect(rig.TextParts() == before);
 }
 
-// Covers: spreadsheet R34, Limits: the app's own opening and ending of an edit
-// add events too, so with no room for them they take no effect, as a key's
-// would not, and a stopped app can't make the worker keep without end.
-void TestTheAppsEditCallsTakeNoEffectWithNoRoomForTheirEvents() {
+// Covers: spreadsheet R20, R34, file-tracking R39: the app opens an edit in
+// the edit field, which is then over the cell with the cell's size, and
+// ending the edit hides it.
+void TestTheAppsOpenEditShowsTheEditFieldOverItsCell() {
   Rig rig;
-  rig.Press('a', "a");
-  const std::uint32_t seen = rig.Events().back().serial;
-  rig.Scene().SetGridRoom(0);
-  rig.Ask(app::OpenEdit{1, kGrid, 0, 0, kEdit, "", seen});
-  Expect(rig.Events().empty());
-  rig.Scene().SetGridRoom(1);
-  rig.Ask(app::OpenEdit{1, kGrid, 0, 0, kEdit, "", seen});
-  Expect(rig.Events().size() == 1);
-  rig.Scene().SetGridRoom(0);
-  rig.Ask(app::EndEdit{1, kGrid});
-  Expect(rig.Events().empty());
-  rig.Scene().SetGridRoom(1);
-  rig.Ask(app::EndEdit{1, kGrid});
-  Expect(rig.Events().size() == 1);
-}
-
-// Covers: spreadsheet R20, R34: the app opens the edit with the pending text,
-// the edit field holds it over the cell and has the focus, Enter commits it
-// with the field's text and moves down, and the grid has the focus again.
-void TestTheAppsOpenEditPutsThePendingTextInTheEditField() {
-  Rig rig;
-  rig.Press('a', "a");
-  const auto typed = rig.Events();
-  const std::uint32_t seen = typed.back().serial;
-  rig.Ask(app::OpenEdit{1, kGrid, 0, 0, kEdit, "", seen});
-  const auto opened = rig.Events();
-  Expect(opened.size() == 1 && opened.at(0).kind == Kind::kOpened);
-  Expect(!opened.at(0).in_bar);
-  const auto changes = rig.Scene().TakeChanges();
-  Expect(changes.size() == 1 && changes.at(0).node == kEdit &&
-         changes.at(0).text == "a");
-  Expect(!rig.Scene().Shown().nodes.empty());
+  rig.Ask(app::OpenEdit{1, kGrid, 0, 0, kEdit, "", 0});
   Expect(!rig.Node(kEdit).hidden);
   // The field is over cell 0, 0 (48, 24 in the grid, at (0, 40) in the window).
   Expect(rig.Node(kEdit).box.x == 48 && rig.Node(kEdit).box.y == 64);
   Expect(rig.Node(kEdit).box.width == 100 && rig.Node(kEdit).box.height == 24);
   Expect(rig.Node(kEdit).grid_edit);
-  rig.Press(keys::kReturn);
-  const auto done = rig.Events();
-  Expect(done.size() == 2);
-  Expect(done.at(0).kind == Kind::kCommitted);
-  Expect(done.at(1).kind == Kind::kSelected && done.at(1).row == 1);
+  rig.Ask(app::EndEdit{1, kGrid});
   Expect(rig.Node(kEdit).hidden);
 }
 
@@ -334,32 +289,23 @@ void Glide(Rig &rig) {
 }
 
 // Covers: spreadsheet R21: scrolled wholly out of view, the open edit stays
-// open and focused with nothing shown that takes a press, and Enter still
-// commits it, the app never reading.
-void TestTheEditFieldStaysOpenAndFocusedScrolledOutOfView() {
+// open with nothing shown that takes a press.
+void TestTheEditFieldStaysOpenScrolledOutOfView() {
   Rig rig;
-  rig.Press('a', "a");
-  rig.Ask(app::OpenEdit{1, kGrid, 0, 0, kEdit, "", rig.Events().back().serial});
-  (void)rig.Events();
+  rig.Ask(app::OpenEdit{1, kGrid, 0, 0, kEdit, "", 0});
   Expect(!rig.Node(kEdit).visible.Empty());
   rig.Scroll(0, 12000);
   Glide(rig);
   Expect(rig.Node(kEdit).grid_edit && rig.Node(kEdit).visible.Empty());
   Expect(!rig.Node(kEdit).hidden);
-  Expect(rig.Scene().TakeGridEvents().empty());
-  rig.Press(keys::kReturn);
-  const auto events = rig.Events();
-  Expect(!events.empty() && events.front().kind == Kind::kCommitted);
 }
 
 // Covers: spreadsheet R13, R21: the edit field is kept over its cell as the
 // grid scrolls, clipped to the cell area (the grid less its headers).
 void TestTheEditFieldFollowsItsCellWhileTheGridScrolls() {
   Rig rig;
-  rig.Press(keys::kDown);
-  rig.Press('a', "a");
-  rig.Ask(app::OpenEdit{1, kGrid, 1, 0, kEdit, "", rig.Events().back().serial});
-  (void)rig.Events();
+  rig.Ask(app::SelectCell{1, kGrid, 1, 0, 0});
+  rig.Ask(app::OpenEdit{1, kGrid, 1, 0, kEdit, "", 0});
   const double was = rig.Node(kEdit).box.y;
   rig.Scroll(0, 1200);
   Glide(rig);
@@ -367,7 +313,6 @@ void TestTheEditFieldFollowsItsCellWhileTheGridScrolls() {
   Expect(field.box.y < was - 9.9 && field.box.y > was - 10.1);
   // The cell's top is above the area, which cuts it.
   Expect(field.visible.y >= 40 + 24);
-  Expect(rig.Scene().TakeGridEvents().empty());
 }
 
 // Covers: spreadsheet R13: a horizontal wheel scrolls across, and a vertical
@@ -398,63 +343,40 @@ void TestCellsSetAreDrawn() {
   Expect(rig.TextParts() == before + 2);
 }
 
-// Covers: spreadsheet R19, R34: the app's `select-cell` that has seen the
-// latest event moves the selection and tells the app nothing of it, and a
-// stale one is ignored.
-void TestTheAppsSelectMovesWhatItHasSeen() {
+// Covers: spreadsheet R17, file-tracking R39: the app's `select-cell` selects
+// the cell and scrolls it into view.
+void TestTheAppsSelectRevealsTheCell() {
   Rig rig;
-  rig.Press(keys::kDown);
-  const auto events = rig.Events();
-  rig.Ask(app::SelectCell{1, kGrid, 7, 3, events.back().serial});
-  Expect(rig.Events().empty());
-  rig.Press(keys::kDown);
-  Expect(rig.Events().back().row == 8);
-  rig.Ask(app::SelectCell{1, kGrid, 0, 0, 0});
-  rig.Press(keys::kDown);
-  Expect(rig.Events().back().row == 9);
+  rig.SetCell(60, 0, "low");
+  const std::size_t before = rig.TextParts();
+  rig.Ask(app::SelectCell{1, kGrid, 60, 0, 0});
+  Glide(rig);
+  Expect(rig.TextParts() > before);
 }
 
-// Covers: spreadsheet R19, R34: a press on a cell selects it, one of count 2
-// starts an edit, and a press on the bar with no edit starts one in the bar.
-void TestPressesSelectAndStartEdits() {
+// Covers: spreadsheet R19, R34, file-tracking R39: a press on a cell is told
+// to the app's editor with its cell, count and modifiers, a press on a header
+// as a header press, and a press on the bar by the bar's node.
+void TestPressesAreToldToTheAppsEditor() {
   Rig rig;
   // Cell 2, 1: x 48 + 100 + 10, y 40 + 24 + 24 * 2 + 5.
   rig.Click(48 + 100 + 10, 40 + 24 + 48 + 5);
-  auto events = rig.Events();
-  Expect(events.size() == 1 && events.at(0).kind == Kind::kSelected);
-  Expect(events.at(0).row == 2 && events.at(0).column == 1);
+  auto pointers = rig.Pointers();
+  Expect(pointers.size() == 1 && pointers.at(0).node == kGrid);
+  Expect(!pointers.at(0).header && pointers.at(0).count == 1);
+  Expect(pointers.at(0).row == 2 && pointers.at(0).column == 1);
+  Expect(pointers.at(0).window == 1);
   rig.Click(48 + 100 + 10, 40 + 24 + 48 + 5, 2);
-  events = rig.Events();
-  Expect(!events.empty() && events.back().kind == Kind::kStartEdit);
-  rig.Press(keys::kEscape);
-  (void)rig.Events();
-  rig.Click(10, 10);
-  events = rig.Events();
-  Expect(!events.empty() && events.back().kind == Kind::kStartEdit &&
-         events.back().in_bar);
-}
-
-// Covers: spreadsheet R16, R34: a header press is no cell, and a grid made
-// smaller keeps the selection in it.
-void TestAHeaderPressSelectsNothingAndAShrinkMovesTheSelection() {
-  Rig rig;
+  pointers = rig.Pointers();
+  // The first press of this click follows the one before it.
+  Expect(pointers.size() == 2 && pointers.at(0).count == 2 &&
+         pointers.at(1).count == 3);
   rig.Click(10, 40 + 5);
-  Expect(rig.Events().empty());
-  for (int i = 0; i < 20; ++i) {
-    rig.Press(keys::kDown);
-  }
-  (void)rig.Events();
-  rig.Ask([] {
-    auto grid = Placed<app::SetGrid>(kGrid, 0, 40, 300, 200);
-    grid.rows = 5;
-    grid.columns = 3;
-    grid.item.enabled = true;
-    grid.bar = kBar;
-    return grid;
-  }());
-  rig.Press(keys::kUp);
-  const auto events = rig.Events();
-  Expect(events.size() == 1 && events.at(0).row == 3);
+  pointers = rig.Pointers();
+  Expect(pointers.size() == 1 && pointers.at(0).header);
+  rig.Click(10, 10);
+  pointers = rig.Pointers();
+  Expect(pointers.size() == 1 && pointers.at(0).node == kBar);
 }
 
 // Covers: toolkit-polish R21, R24: a focused grid that asks for its selection
@@ -494,18 +416,16 @@ void TestAFocusedGridWithNoRowsDrawsTheRing() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
-  TestTheAppsEditCallsTakeNoEffectWithNoRoomForTheirEvents();
-  TestArrowKeysMoveTheSelectionAndTellTheApp();
-  TestTypingShowsTheTextInTheCellAtOnceAndTellsTheApp();
-  TestAKeyTakesNoEffectWithNoRoomForItsEvents();
-  TestTheAppsOpenEditPutsThePendingTextInTheEditField();
-  TestTheEditFieldStaysOpenAndFocusedScrolledOutOfView();
+  TestAKeyOnTheGridIsLeftForTheApp();
+  TestThePendingTextTheAppDrawsShowsInTheCell();
+  TestACommitTheAppDrawsShowsUntilTheCellIsSet();
+  TestTheAppsOpenEditShowsTheEditFieldOverItsCell();
+  TestTheEditFieldStaysOpenScrolledOutOfView();
   TestTheEditFieldFollowsItsCellWhileTheGridScrolls();
   TestScrollingAcrossAndDownBringsCellsIntoView();
   TestCellsSetAreDrawn();
-  TestTheAppsSelectMovesWhatItHasSeen();
-  TestPressesSelectAndStartEdits();
-  TestAHeaderPressSelectsNothingAndAShrinkMovesTheSelection();
+  TestTheAppsSelectRevealsTheCell();
+  TestPressesAreToldToTheAppsEditor();
   TestAFocusedGridWithSelectionFocusDrawsNoRingAndTheActiveOutline();
   TestAGridWithoutFocusDrawsTheInactiveOutline();
   TestAFocusedGridWithNoRowsDrawsTheRing();

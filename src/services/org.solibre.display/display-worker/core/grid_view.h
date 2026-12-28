@@ -94,6 +94,10 @@ class GridDrawn {
   /// The app set these cells: their commit texts are dropped.
   void CellsSet(std::span<const scene::CellPos> cells);
 
+  /// The grid is now `rows` by `columns`: the selection is held inside it and
+  /// the commit texts are dropped.
+  void Resize(std::uint32_t rows, std::uint32_t columns);
+
   [[nodiscard]] scene::CellPos Selected() const { return selected_; }
   [[nodiscard]] std::optional<PendingView> Pending() const;
   [[nodiscard]] std::optional<CommitView> CommitText(scene::CellPos cell) const;

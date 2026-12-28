@@ -3244,6 +3244,38 @@ void TestGridCallsAreCheckedOnReceiptAndKeptInOrder() {
   Expect(trees.Commit().grids.empty());
 }
 
+// Covers: file-tracking R39: what the app's grid editor draws is kept in order
+// with the grid's other calls.
+void TestGridDrawMessagesAreKeptInOrderWithTheGridCalls() {
+  SceneTrees trees = WithAGrid();
+  Expect(Takes(trees, app::GridDrawPending{1, 5, true, true, false, "ab"}));
+  Expect(Takes(trees, app::GridDrawCommit{1, 5, 2, 1, true, "cd"}));
+  Expect(Takes(trees, app::GridDrawPending{1, 5, false, false, false, ""}));
+  const CommitResult result = trees.Commit();
+  const GridAnswer *answer = GridAnswerOf(result);
+  Expect(answer != nullptr && answer->calls.size() == 3);
+  if (answer != nullptr && answer->calls.size() == 3) {
+    Expect(answer->calls[0].kind == GridCall::Kind::kPending);
+    Expect(answer->calls[0].present && answer->calls[0].by_typing);
+    Expect(!answer->calls[0].in_bar && answer->calls[0].text == "ab");
+    Expect(answer->calls[1].kind == GridCall::Kind::kCommit);
+    Expect(answer->calls[1].cell.row == 2 && answer->calls[1].cell.column == 1);
+    Expect(answer->calls[1].after_input && answer->calls[1].text == "cd");
+    Expect(answer->calls[2].kind == GridCall::Kind::kPending);
+    Expect(!answer->calls[2].present);
+  }
+}
+
+// Covers: file-tracking R39: a commit text for a cell outside the grid, or a
+// draw message for a node that isn't a grid, is a protocol error.
+void TestAGridDrawOutsideTheGridIsAProtocolError() {
+  SceneTrees trees = WithAGrid();
+  Expect(Says(trees, app::GridDrawCommit{1, 5, 10, 0, false, "x"}) ==
+         "cell 10, 0 is outside the grid");
+  Expect(Says(trees, app::GridDrawPending{1, 4, true, true, false, "x"}) ==
+         "node 4 is of another kind");
+}
+
 // Covers: spreadsheet R34, Errors: a call to a cell outside the grid, a field
 // that isn't one of the window, or a node that isn't a grid is a protocol
 // error.
@@ -3485,6 +3517,8 @@ int main() {
   TestAShrinkOfAFullTableAllocatesNothing();
   TestGridCallsAreCheckedOnReceiptAndKeptInOrder();
   TestAGridCallOutsideTheGridOrWithABadFieldIsAProtocolError();
+  TestGridDrawMessagesAreKeptInOrderWithTheGridCalls();
+  TestAGridDrawOutsideTheGridIsAProtocolError();
   TestEachGridCallIsOnePendingChange();
   TestTheCopiesOfAGridShareItsTable();
   return check_status();

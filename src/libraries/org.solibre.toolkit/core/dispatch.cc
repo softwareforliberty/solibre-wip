@@ -13,9 +13,12 @@
 #include <solibre/toolkit/types.h>
 
 #include "events.h"
+#include "grid_input.h"
 #include "node_state.h"
 #include "protocol/app.h"
 #include "rows.h"
+#include "scene/grid_editor.h"
+#include "scene/grid_geometry.h"
 #include "scene/rules.h"
 #include "typing_steps.h"
 #include "window_model.h"
@@ -283,8 +286,73 @@ bool Dispatch::TextTakes(const display::protocol::app::Key &key) {
   return false;
 }
 
+namespace {
+
+// What the grid's input makes of `key`, which came with the focus on
+// `focused`, the grid itself or its open field: nothing when it takes none.
+std::optional<display::GridEffects> GridKeyEffects(
+    NodeState &grid, const NodeState &focused,
+    const display::protocol::app::Key &key) {
+  if (&grid != &focused) {
+    return grid.OpenField() == &focused
+               ? std::optional(grid.Input()->EditKey(key, grid.OpenFieldText()))
+               : std::nullopt;
+  }
+  if (grid.Input()->Editor().OpenField().has_value()) {
+    return grid.Input()->EditKey(key, grid.OpenFieldText());
+  }
+  return grid.Input()->Key(key);
+}
+
+// The grid the focused node of `key` is, or is the bar or open field of.
+NodeState *GridOfKey(const WindowModel *window,
+                     const display::protocol::app::Key &key) {
+  if (window == nullptr || key.focus < 0) {
+    return nullptr;
+  }
+  NodeState *focused = window->Find(static_cast<std::uint32_t>(key.focus));
+  if (focused == nullptr) {
+    return nullptr;
+  }
+  return focused->Input() != nullptr ? focused : window->GridOwning(*focused);
+}
+
+}  // namespace
+
+bool Dispatch::GridTakes(const display::protocol::app::Key &key) {
+  if (!key.pressed) {
+    return grid_taken_.erase(key.keysym) != 0;
+  }
+  const WindowModel *window = FindWindow(key.window);
+  NodeState *grid = GridOfKey(window, key);
+  if (grid == nullptr) {
+    return false;
+  }
+  NodeState &focused = *window->Find(static_cast<std::uint32_t>(key.focus));
+  // An edit opened before the worker moved the focus to its field: the text
+  // typed meanwhile is the field's.
+  if (grid == &focused && grid->Input()->Editor().OpenField().has_value() &&
+      GridKeyOf(key) == display::GridKey::kText) {
+    grid_taken_.insert(key.keysym);
+    return grid->TypeIntoOpenField(key.text);
+  }
+  const std::optional<display::GridEffects> effects =
+      GridKeyEffects(*grid, focused, key);
+  if (!effects) {
+    return false;
+  }
+  grid_taken_.insert(key.keysym);
+  // A key that is no modifier's alone ends the typing runs (R51).
+  BreakRuns(key.window);
+  grid->TakeGridEffects(*effects);
+  return true;
+}
+
 void Dispatch::On(const display::protocol::app::Key &key) {
   const WindowModel *window = FindWindow(key.window);
+  if (window != nullptr && GridTakes(key)) {
+    return;
+  }
   if (text_ != nullptr && window != nullptr && TextTakes(key)) {
     return;
   }
@@ -405,6 +473,53 @@ void Dispatch::On(const display::protocol::app::GridEvent &event) {
   // Each event is on the selected cell, so the app has now heard it.
   node->Heard().selected = Cell{event.row, event.column};
   node->Events()->GridEvent(event);
+}
+
+namespace {
+
+// What the grid's input makes of a press that came on `node`, the grid or its
+// bar or open edit's field: nothing for a press outside the grid.
+std::optional<display::GridEffects> PressEffects(
+    NodeState &grid, const NodeState &node,
+    const display::protocol::app::GridPointer &pointer) {
+  GridInput &input = *grid.Input();
+  if (&grid != &node) {
+    if (grid.OpenField() == &node) {
+      return input.FieldPress(&node == grid.Bar()
+                                  ? display::GridField::kBar
+                                  : display::GridField::kEditField);
+    }
+    return &node == grid.Bar() ? std::optional(input.BarPress()) : std::nullopt;
+  }
+  const bool inside =
+      pointer.row < grid.Props().rows && pointer.column < grid.Props().columns;
+  if (!pointer.header && !inside) {
+    return std::nullopt;
+  }
+  const display::scene::GridHit hit{pointer.header
+                                        ? display::scene::GridHit::Kind::kHeader
+                                        : display::scene::GridHit::Kind::kCell,
+                                    {pointer.row, pointer.column}};
+  return input.Press(hit, pointer.count, grid.OpenFieldText());
+}
+
+}  // namespace
+
+// A press on a grid, or on its bar or open edit's field, which the worker
+// names by the field's node: the grid's input decides what it does.
+void Dispatch::On(const display::protocol::app::GridPointer &pointer) {
+  const WindowModel *window = FindWindow(pointer.window);
+  NodeState *node = window == nullptr ? nullptr : window->Find(pointer.node);
+  if (node == nullptr) {
+    return;
+  }
+  NodeState *grid = node->Input() != nullptr ? node : window->GridOwning(*node);
+  if (grid == nullptr) {
+    return;
+  }
+  if (const auto effects = PressEffects(*grid, *node, pointer)) {
+    grid->TakeGridEffects(*effects);
+  }
 }
 
 void Dispatch::On(const display::protocol::app::CellsSet &set) {

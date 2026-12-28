@@ -49,6 +49,12 @@ class GridInput {
                                            int count,
                                            std::string_view field_text);
 
+  /// A press on the formula bar with no edit open.
+  [[nodiscard]] display::GridEffects BarPress();
+
+  /// A press on one of the open edit's fields, which takes the focus.
+  [[nodiscard]] display::GridEffects FieldPress(display::GridField field);
+
   [[nodiscard]] display::GridEditor &Editor() { return editor_; }
   [[nodiscard]] const display::GridEditor &Editor() const { return editor_; }
 

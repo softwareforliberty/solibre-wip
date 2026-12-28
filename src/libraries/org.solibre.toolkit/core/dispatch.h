@@ -53,6 +53,10 @@ class Dispatch {
   /// Gives `key` to the text input: whether it took it. A key it did not take
   /// ends the typing runs unless it is a modifier key alone.
   bool TextTakes(const display::protocol::app::Key &key);
+  /// Gives `key` to the input of the focused grid, or of the grid whose open
+  /// edit's field is focused: whether it took it. A release of a key it took
+  /// is taken too (file-tracking R39).
+  bool GridTakes(const display::protocol::app::Key &key);
   /// Ends the typing runs of `window`'s stack.
   void BreakRuns(std::uint32_t window) const;
   [[nodiscard]] WindowModel *FindWindow(std::uint32_t window) const;
@@ -79,6 +83,7 @@ class Dispatch {
   void On(const display::protocol::app::AreaCaret &caret);
   void On(const display::protocol::app::AreaRefused &refused);
   void On(const display::protocol::app::GridEvent &event);
+  void On(const display::protocol::app::GridPointer &pointer);
   void On(const display::protocol::app::CellsSet &set);
   void On(const display::protocol::app::CellsRefused &refused);
   void On(const display::protocol::app::TextStep &step);
@@ -96,6 +101,8 @@ class Dispatch {
   // The keys a field or area took and has not seen released: their repeats
   // and releases end no run.
   std::set<std::uint32_t> taken_;
+  // The same for the keys a grid's input took.
+  std::set<std::uint32_t> grid_taken_;
   // Whether the message just handled was held: false for an edit that could
   // not be.
   bool held_ = true;

@@ -146,6 +146,8 @@ class WindowModel {
   [[nodiscard]] NodeState &Root() { return root_; }
   /// The node with the id, or null.
   [[nodiscard]] NodeState *Find(std::uint32_t node) const;
+  /// The grid whose formula bar or edit field `field` is, or null.
+  [[nodiscard]] NodeState *GridOwning(const NodeState &field) const;
   /// How many nodes the window holds, the root included.
   [[nodiscard]] std::size_t NodeCount() const { return counts_.nodes; }
   /// What the window holds that the scene limits.

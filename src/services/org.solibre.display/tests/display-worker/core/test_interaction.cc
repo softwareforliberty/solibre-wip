@@ -2572,8 +2572,8 @@ void TestTheFirstFocusIsTheGrid() {
   Expect(effects.reveal == 2U);
 }
 
-// Covers: spreadsheet R34: a grid's keys go to its editor, and are never a
-// `key`, a traversal or a `submitted`.
+// Covers: spreadsheet R34: a grid's keys go to its editor in the app, as
+// `key`s, and are never a traversal or a `submitted`.
 void TestAFocusedGridsKeysGoToItsEditorAndAreTaken() {
   const ResolvedFrame frame = GridFrame();
   struct Row {
@@ -2592,15 +2592,12 @@ void TestAFocusedGridsKeysGoToItsEditorAndAreTaken() {
         Row{keys::kDelete, GridKey::kDelete}, Row{keys::kF2, GridKey::kF2}}) {
     Interaction interaction = FocusedGrid(frame);
     const Effects effects = interaction.OnKey(Key(row.keysym), frame);
-    Expect(effects.taken);
-    Expect(effects.grid_inputs.size() == 1);
-    Expect(effects.grid_inputs.at(0).kind == GridInput::Kind::kKey);
-    Expect(effects.grid_inputs.at(0).node == 2U);
-    Expect(effects.grid_inputs.at(0).key == row.key);
-    Expect(effects.submitted.empty());
+    // The key goes to the app's grid editor, as a `key`: nothing here acts.
+    Expect(!effects.taken);
+    Expect(effects.grid_inputs.empty());
+    Expect(effects.submitted.empty() && effects.edits.empty());
     Expect(interaction.Focused() == 2U);
-    // The release is the worker's too.
-    Expect(interaction.OnKey(Key(row.keysym, false), frame).taken);
+    Expect(!interaction.OnKey(Key(row.keysym, false), frame).taken);
   }
 }
 
@@ -2617,18 +2614,13 @@ void TestModifiedKeysAndTextOfAFocusedGrid() {
     Expect(effects.grid_inputs.empty());
     Expect(!effects.taken);
   }
-  Expect(interaction.OnKey(Key(keys::kTab), frame).grid_inputs.at(0).key ==
-         GridKey::kShiftTab);
-  Expect(interaction.OnKey(Key(keys::kReturn), frame).grid_inputs.at(0).key ==
-         GridKey::kShiftEnter);
-  Expect(interaction.OnKey(KeyInput{'A', "A", true}, frame)
-             .grid_inputs.at(0)
-             .text == "A");
+  // Shift+Tab moves no focus: it is a grid key, which goes to the app.
+  Expect(!interaction.OnKey(Key(keys::kTab), frame).taken);
+  Expect(interaction.Focused() == 2U);
+  Expect(!interaction.OnKey(Key(keys::kReturn), frame).taken);
+  Expect(!interaction.OnKey(KeyInput{'A', "A", true}, frame).taken);
   (void)interaction.OnKey(Key(keys::kShiftLeft, false), frame);
-  const Effects typed = interaction.OnKey(KeyInput{'a', "a", true}, frame);
-  Expect(typed.grid_inputs.size() == 1 &&
-         typed.grid_inputs.at(0).key == GridKey::kText &&
-         typed.grid_inputs.at(0).text == "a" && typed.taken);
+  Expect(!interaction.OnKey(KeyInput{'a', "a", true}, frame).taken);
   (void)interaction.OnKey(Key(keys::kControlLeft), frame);
   const Effects control = interaction.OnKey(KeyInput{'c', "c", true}, frame);
   Expect(control.grid_inputs.empty() && !control.taken);
@@ -2645,8 +2637,8 @@ ResolvedFrame OpenEditFrame(bool in_bar) {
 }
 
 // Covers: spreadsheet R20, R34, toolkit-demo R25: an open edit's fields take
-// Enter, Tab, Escape, Up and Down for the editor, never `submitted`, a
-// traversal or a `key`; Left, Right and text edit the field.
+// Enter, Tab, Escape, Up and Down for the editor, which hears them as `key`s,
+// never `submitted` or a traversal; Left, Right and text edit the field.
 void TestAnOpenEditsFieldsTakeTheEditKeysForTheEditor() {
   for (const bool in_bar : {false, true}) {
     const ResolvedFrame frame = OpenEditFrame(in_bar);
@@ -2665,11 +2657,9 @@ void TestAnOpenEditsFieldsTakeTheEditKeysForTheEditor() {
           Row{keys::kEscape, GridKey::kEscape}, Row{keys::kUp, GridKey::kUp},
           Row{keys::kDown, GridKey::kDown}}) {
       const Effects effects = interaction.OnKey(Key(row.keysym), frame);
-      Expect(effects.taken && effects.submitted.empty());
-      Expect(effects.grid_inputs.size() == 1);
-      Expect(effects.grid_inputs.at(0).kind == GridInput::Kind::kEditKey);
-      Expect(effects.grid_inputs.at(0).node == field);
-      Expect(effects.grid_inputs.at(0).key == row.key);
+      // The key goes to the app's grid editor, as a `key`.
+      Expect(!effects.taken && effects.submitted.empty());
+      Expect(effects.grid_inputs.empty() && effects.edits.empty());
       Expect(interaction.Focused() == field);
     }
     const Effects left = interaction.OnKey(Key(keys::kLeft), frame);

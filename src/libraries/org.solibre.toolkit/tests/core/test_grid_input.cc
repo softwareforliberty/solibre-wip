@@ -157,6 +157,20 @@ void TestAPressOnAnotherCellMovesTheSelectionThere() {
   Expect(effects.focus == solibre::display::GridFocus::kGrid);
 }
 
+// Passed at once: BarPress and FieldPress hand the editor's calls on.
+void TestPressesOnTheBarAndTheOpenEditsFieldAreTheEditors() {
+  GridInput input(10, 10);
+  const auto started = input.BarPress();
+  Expect(started.events.size() == 1 &&
+         started.events[0].kind == GridEventKind::kStartEdit &&
+         started.events[0].in_bar);
+  Expect(input.FieldPress(solibre::display::GridField::kBar).focus ==
+         solibre::display::GridFocus::kNone);
+  OpenEdit(input, "7");
+  Expect(input.FieldPress(solibre::display::GridField::kEditField).focus ==
+         solibre::display::GridFocus::kEditField);
+}
+
 void TestShiftWithAnArrowIsNoGridKey() {
   Expect(!GridKeyOf(KeyOf(keysym::kLeft, kShift)));
 }
@@ -178,6 +192,7 @@ int main() {
   TestEnterInAnOpenEditsFieldCommitsItAndMovesDown();
   TestAKeyTheFieldDoesNotTakeIsNotTaken();
   TestAPressOnAnotherCellMovesTheSelectionThere();
+  TestPressesOnTheBarAndTheOpenEditsFieldAreTheEditors();
   TestShiftWithAnArrowIsNoGridKey();
   return check_status();
 }

@@ -327,25 +327,24 @@ void TestANewSessionSendsEveryCellAgainAndTheSelectionAndHearsNothingStale() {
          selects.at(0).seen == 0);
 }
 
-void TestSelectSendsTheCellWithTheSerialLastHeard() {
+// Covers: file-tracking R39: the app's Select goes to the grid's own input,
+// which tells the worker to draw the selection and tells the app's handler.
+void TestSelectGoesToTheInputWhichDrawsItAndTellsTheApp() {
   Sheet sheet;
   Expect(sheet.grid.SetSize(10, 10).has_value());
-  bool called = false;
-  sheet.grid.OnSelected([&](Cell) {
-    called = true;
-    Expect(sheet.grid.Select(7, 8).has_value());
-  });
+  std::vector<Cell> selected;
+  sheet.grid.OnSelected([&](Cell cell) { selected.push_back(cell); });
+  Expect(sheet.grid.Select(7, 8).has_value());
 
-  Expect(sheet.harness.Run(
-             {Messages(Event(3, app::GridEventKind::kSelected, 1, 2))}) == 1);
+  Expect(sheet.harness.Run() == 1);
 
-  Expect(called);
   const auto selects = SentOf<app::SelectCell>(sheet.harness.Platform());
   Expect(selects.size() == 1);
   Expect(selects.at(0).window == 1 && selects.at(0).node == kGrid);
-  Expect(selects.at(0).row == 7 && selects.at(0).column == 8 &&
-         selects.at(0).seen == 3);
+  Expect(selects.at(0).row == 7 && selects.at(0).column == 8);
   Expect(sheet.grid.Selected() == Cell{7, 8});
+  // The app made the move, so it is told nothing of it.
+  Expect(selected.empty());
 }
 
 void TestSelectOutsideTheGridIsOutOfRange() {
@@ -430,28 +429,48 @@ void TestAnEventOutsideTheGridsSizeIsNotGivenToTheAppButCountsAsHad() {
 
   Expect(heard == 1);
   const auto selects = SentOf<app::SelectCell>(sheet.harness.Platform());
-  Expect(selects.size() == 1 && selects.at(0).seen == 10);
+  Expect(selects.size() == 1 && selects.at(0).row == 1);
 }
 
-void TestOpenEditNamesItsCellFieldTextAndTheSerialHeard() {
+// Covers: file-tracking R39: the app's OpenEdit goes to the grid's input,
+// which opens the edit if the cell is the selected one: the worker is told the
+// cell and field, and the field's text is set.
+void TestOpenEditNamesItsCellAndFieldAndSetsTheFieldsText() {
   Sheet sheet;
   Expect(sheet.grid.SetSize(10, 10).has_value());
   Expect(sheet.grid.SetFormulaBar(sheet.bar).has_value());
-  sheet.grid.OnStartEdit([&](Cell cell, bool) {
-    Expect(sheet.grid.OpenEdit(cell.row, cell.column, sheet.edit, "=1+2")
-               .has_value());
-  });
+  std::vector<Cell> opened;
+  sheet.grid.OnOpened([&](Cell cell, bool) { opened.push_back(cell); });
+  // The nodes are announced first: a field's text then goes by itself.
+  Expect(sheet.harness.Run() == 1);
+  Expect(sheet.grid.Select(2, 3).has_value());
+  Expect(sheet.grid.OpenEdit(2, 3, sheet.edit, "=1+2").has_value());
 
-  Expect(sheet.harness.Run(
-             {Messages(Event(6, app::GridEventKind::kStartEdit, 2, 3))}) == 1);
+  Expect(sheet.harness.Run() == 1);
 
   const auto set = LastFor<app::SetGrid>(sheet.harness.Platform(), kGrid);
   Expect(set.bar == static_cast<std::int32_t>(kBar));
   const auto opens = SentOf<app::OpenEdit>(sheet.harness.Platform());
   Expect(opens.size() == 1);
   Expect(opens.at(0).node == kGrid && opens.at(0).row == 2 &&
-         opens.at(0).column == 3 && opens.at(0).field == kEditField &&
-         opens.at(0).text == "=1+2" && opens.at(0).seen == 6);
+         opens.at(0).column == 3 && opens.at(0).field == kEditField);
+  const auto texts = SentOf<app::SetFieldText>(sheet.harness.Platform());
+  Expect(texts.size() == 1 && texts.at(0).node == kEditField &&
+         texts.at(0).text == "=1+2");
+  Expect(opened.size() == 1 && opened.at(0) == Cell{2, 3});
+}
+
+// Covers: file-tracking R39: an open of a cell that isn't the selected one is
+// ignored.
+void TestOpenEditOnACellThatIsNotSelectedIsIgnored() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(10, 10).has_value());
+  Expect(sheet.grid.OpenEdit(2, 3, sheet.edit, "x").has_value());
+
+  Expect(sheet.harness.Run() == 1);
+
+  Expect(SentOf<app::OpenEdit>(sheet.harness.Platform()).empty());
+  Expect(SentOf<app::SetFieldText>(sheet.harness.Platform()).empty());
 }
 
 void TestOpenEditCutsItsTextAt1024BytesOnACharacterBoundary() {
@@ -459,12 +478,13 @@ void TestOpenEditCutsItsTextAt1024BytesOnACharacterBoundary() {
   Expect(sheet.grid.SetSize(10, 10).has_value());
   // 1,023 bytes, then a two byte character that would end at 1,025.
   const std::string text = std::string(1023, 'a') + "\xc3\xa9" + "tail";
+  Expect(sheet.harness.Run() == 1);
   Expect(sheet.grid.OpenEdit(0, 0, sheet.edit, text).has_value());
 
   Expect(sheet.harness.Run() == 1);
 
-  const auto opens = SentOf<app::OpenEdit>(sheet.harness.Platform());
-  Expect(opens.size() == 1 && opens.at(0).text == std::string(1023, 'a'));
+  const auto texts = SentOf<app::SetFieldText>(sheet.harness.Platform());
+  Expect(texts.size() == 1 && texts.at(0).text == std::string(1023, 'a'));
 }
 
 void TestOpenEditOutsideTheGridOrTheWindowIsOutOfRange() {
@@ -477,8 +497,18 @@ void TestOpenEditOutsideTheGridOrTheWindowIsOutOfRange() {
   Expect(Is(sheet.grid.SetFormulaBar(stray), Error::kOutOfRange));
 }
 
-void TestEndEditSendsEndEdit() {
+// Covers: file-tracking R39: EndEdit commits the open edit with the field's
+// text, which the app hears and the worker is told of; with no edit open it
+// sends nothing.
+void TestEndEditCommitsTheOpenEditAndTellsTheWorker() {
   Sheet sheet;
+  Expect(sheet.grid.SetSize(10, 10).has_value());
+  std::vector<std::string> committed;
+  sheet.grid.OnCommit([&](Cell, const GridCommit &commit) {
+    committed.push_back(commit.text);
+  });
+  sheet.grid.EndEdit();
+  Expect(sheet.grid.OpenEdit(0, 0, sheet.edit, "=7").has_value());
   sheet.grid.EndEdit();
 
   Expect(sheet.harness.Run() == 1);
@@ -486,6 +516,9 @@ void TestEndEditSendsEndEdit() {
   const auto ends = SentOf<app::EndEdit>(sheet.harness.Platform());
   Expect(ends.size() == 1 && ends.at(0).node == kGrid &&
          ends.at(0).window == 1);
+  const auto draws = SentOf<app::GridDrawCommit>(sheet.harness.Platform());
+  Expect(draws.size() == 1 && draws.at(0).text == "=7");
+  Expect(committed.size() == 1 && committed.at(0) == "=7");
 }
 
 void TestSetEnabledIsInTheRecord() {
@@ -558,15 +591,16 @@ int main() {
   TestARefusedGroupGoesAgainAsTheAppLastSetItWithTheNextCell();
   TestAHeldGroupIsToldToTheAppAndARefusedOneIsNot();
   TestANewSessionSendsEveryCellAgainAndTheSelectionAndHearsNothingStale();
-  TestSelectSendsTheCellWithTheSerialLastHeard();
+  TestSelectGoesToTheInputWhichDrawsItAndTellsTheApp();
   TestSelectOutsideTheGridIsOutOfRange();
   TestSelectedIsTheCellOfTheLatestEventGivenToTheApp();
   TestEachHandlerIsGivenTheCellItsEventHappenedOn();
   TestAnEventOutsideTheGridsSizeIsNotGivenToTheAppButCountsAsHad();
-  TestOpenEditNamesItsCellFieldTextAndTheSerialHeard();
+  TestOpenEditNamesItsCellAndFieldAndSetsTheFieldsText();
+  TestOpenEditOnACellThatIsNotSelectedIsIgnored();
   TestOpenEditCutsItsTextAt1024BytesOnACharacterBoundary();
   TestOpenEditOutsideTheGridOrTheWindowIsOutOfRange();
-  TestEndEditSendsEndEdit();
+  TestEndEditCommitsTheOpenEditAndTellsTheWorker();
   TestSetEnabledIsInTheRecord();
   TestASecondGridInAWindowIsRefusedWithLimitAndNotPlaced();
   TestAGridThatIsRemovedLetsAnotherBePlaced();

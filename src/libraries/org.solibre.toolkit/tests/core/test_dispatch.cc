@@ -634,6 +634,7 @@ struct GridFixture : Fixture {
                  p.columns = columns;
                })
                .has_value());
+    node->InputResize(rows, columns);
   }
 
   [[nodiscard]] app::GridEvent Event(std::uint32_t serial,
@@ -717,6 +718,62 @@ void TestTheLastRowAndColumnAreInsideTheGrid() {
       fixture.Event(1, app::GridEventKind::kSelected, 4, 2));
 
   Expect(fixture.events.grid_events.size() == 1);
+}
+
+// Covers: file-tracking R39: a key on the focused grid goes to its input,
+// which moves the selection and tells the app and the worker, and is not the
+// window's key; the key's release is not either.
+void TestAKeyOnTheFocusedGridGoesToItsInputAndIsTaken() {
+  GridFixture fixture(10, 10);
+  const auto focus = static_cast<std::int32_t>(fixture.node->Id());
+  constexpr std::uint32_t kDown = 0xff54;
+
+  fixture.dispatch.Handle(app::Key{1, kDown, "", true, false, 0, focus, 0});
+  fixture.dispatch.Handle(app::Key{1, kDown, "", false, false, 0, focus, 0});
+
+  Expect(fixture.events.grid_events.size() == 1);
+  Expect(fixture.events.grid_events.at(0).row == 1);
+  Expect(fixture.node->Heard().selected == Cell{1, 0});
+  Expect(fixture.window_events.keys.empty());
+  Expect(fixture.node->Input()->Editor().Selected().row == 1);
+}
+
+// Covers: file-tracking R39: a key the grid takes none of, or one on another
+// node, is the window's.
+void TestAKeyTheGridDoesNotTakeIsTheWindows() {
+  GridFixture fixture(10, 10);
+  const auto focus = static_cast<std::int32_t>(fixture.node->Id());
+  constexpr std::uint32_t kControlC = 'c';
+
+  fixture.dispatch.Handle(
+      app::Key{1, kControlC, "c", true, false, 8, focus, 0});
+  fixture.dispatch.Handle(app::Key{1, 0xff54, "", true, false, 0, -1, 0});
+
+  Expect(fixture.window_events.keys.size() == 2);
+  Expect(fixture.events.grid_events.empty());
+}
+
+// Covers: file-tracking R39: a press the worker names by cell is the input's:
+// a press on another cell selects it, and a press on a header, or outside the
+// grid, selects nothing.
+void TestAGridPointerGoesToTheInput() {
+  GridFixture fixture(10, 10);
+  const std::uint32_t grid = fixture.node->Id();
+
+  fixture.dispatch.Handle(app::GridPointer{1, grid, 3, 2, false, 1, 0, 0});
+  Expect(fixture.events.grid_events.size() == 1);
+  Expect(fixture.node->Heard().selected == Cell{3, 2});
+
+  fixture.dispatch.Handle(app::GridPointer{1, grid, 0, 0, true, 1, 0, 0});
+  fixture.dispatch.Handle(app::GridPointer{1, grid, 10, 0, false, 1, 0, 0});
+  fixture.dispatch.Handle(app::GridPointer{1, 77, 0, 0, false, 1, 0, 0});
+  Expect(fixture.events.grid_events.size() == 1);
+
+  // A double press on the selected cell starts an edit.
+  fixture.dispatch.Handle(app::GridPointer{1, grid, 3, 2, false, 2, 0, 0});
+  Expect(fixture.events.grid_events.size() == 2);
+  Expect(fixture.events.grid_events.at(1).kind ==
+         app::GridEventKind::kStartEdit);
 }
 
 void TestAGridEventForAnotherNodeOrAnUnknownOneIsIgnored() {
@@ -1072,6 +1129,9 @@ int main() {
   TestTheSelectionIsTheCellOfTheLatestEventHeard();
   TestAnEventOutsideTheGridsSizeIsDroppedAfterItsSerialIsRecorded();
   TestTheLastRowAndColumnAreInsideTheGrid();
+  TestAKeyOnTheFocusedGridGoesToItsInputAndIsTaken();
+  TestAKeyTheGridDoesNotTakeIsTheWindows();
+  TestAGridPointerGoesToTheInput();
   TestAGridEventForAnotherNodeOrAnUnknownOneIsIgnored();
   TestAnAnswerToAnOutstandingGroupIsGivenToTheNode();
   TestARefusalMarksTheGroupsCellsChangedAndIsGivenToTheNode();

@@ -737,6 +737,14 @@ class FakeWorkerOutput final : public WorkerOutput {
              std::to_string(caret->selected) + " of " +
              std::to_string(caret->lines);
     }
+    if (const auto *pointer = std::get_if<app::GridPointer>(&message)) {
+      return "grid-pointer " + std::to_string(pointer->window) + " " +
+             std::to_string(pointer->node) + " " +
+             std::to_string(pointer->row) + ":" +
+             std::to_string(pointer->column) +
+             (pointer->header ? " header " : " cell ") +
+             std::to_string(pointer->count);
+    }
     return "close " + std::to_string(std::get<app::Close>(message).window);
   }
 

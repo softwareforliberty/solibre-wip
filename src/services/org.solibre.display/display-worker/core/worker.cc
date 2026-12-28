@@ -665,6 +665,11 @@ void Worker::SendSceneEvents(WindowId window, WindowScene &scene) {
       ToApp(event);
     }
   }
+  for (const app::GridPointer &pointer : scene.TakeGridPointers()) {
+    if (!app_gone_) {
+      ToApp(pointer);
+    }
+  }
   SendHovered(scene);
   // Last: the answer may close the window, and with it `scene`.
   AnswerMenuPick();

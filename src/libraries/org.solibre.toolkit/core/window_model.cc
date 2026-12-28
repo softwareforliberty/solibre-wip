@@ -35,6 +35,13 @@ namespace {
 
 namespace app = display::protocol::app;
 namespace scene = display::scene;
+
+// A message with a window and a node to name.
+template <typename Call>
+concept NamesItsNode = requires(Call &call, std::uint32_t id) {
+  call.window = id;
+  call.node = id;
+};
 using Result = std::expected<void, Error>;
 
 // The messages a node costs when it joins a window: its add and its set.
@@ -496,6 +503,13 @@ Result WindowModel::SetTitle(std::string title) {
 NodeState *WindowModel::Find(std::uint32_t node) const {
   const auto found = nodes_.find(node);
   return found == nodes_.end() ? nullptr : found->second;
+}
+
+NodeState *WindowModel::GridOwning(const NodeState &field) const {
+  const auto owner = std::ranges::find_if(nodes_, [&](const auto &entry) {
+    return entry.second->OwnsField(field);
+  });
+  return owner == nodes_.end() ? nullptr : owner->second;
 }
 
 bool WindowModel::Dirty() const {
@@ -1021,16 +1035,15 @@ void WindowModel::EmitGrid(NodeState &node, std::vector<Outbound> &out) {
     }
   }
   for (Message &call : node.GridCalls()) {
-    if (auto *select = std::get_if<app::SelectCell>(&call)) {
-      select->window = id_;
-      select->node = node.Id();
-    } else if (auto *open = std::get_if<app::OpenEdit>(&call)) {
-      open->window = id_;
-      open->node = node.Id();
-    } else if (auto *end = std::get_if<app::EndEdit>(&call)) {
-      end->window = id_;
-      end->node = node.Id();
-    }
+    // Each call a grid queues names its window and node, which it didn't know.
+    std::visit(
+        [&](auto &message) {
+          if constexpr (NamesItsNode<decltype(message)>) {
+            message.window = id_;
+            message.node = node.Id();
+          }
+        },
+        call);
     out.push_back({std::move(call), nullptr});
   }
   node.GridCalls().clear();

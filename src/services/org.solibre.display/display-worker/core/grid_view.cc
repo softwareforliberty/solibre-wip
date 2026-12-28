@@ -266,6 +266,12 @@ void GridDrawn::CellsSet(std::span<const CellPos> cells) {
   }
 }
 
+void GridDrawn::Resize(std::uint32_t rows, std::uint32_t columns) {
+  selected_.row = std::min(selected_.row, rows - 1);
+  selected_.column = std::min(selected_.column, columns - 1);
+  commits_.clear();
+}
+
 EditFieldPlace GridView::EditFieldBox(CellPos cell, std::int64_t now) const {
   EditFieldPlace place;
   place.box = scene::CellBox(cell);

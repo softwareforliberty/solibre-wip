@@ -270,14 +270,28 @@ struct DividerProps {
 /// One of the app's grid calls on a node, kept until the commit and given to
 /// the window in the order the app made them (R34).
 struct GridCall {
-  enum class Kind : std::uint8_t { kSelect, kOpen, kEnd };
+  enum class Kind : std::uint8_t {
+    kSelect,
+    kOpen,
+    kEnd,
+    /// The pending text to draw, or none (`grid-draw-pending`).
+    kPending,
+    /// A commit's text to draw on `cell` (`grid-draw-commit`).
+    kCommit
+  };
   Kind kind = Kind::kSelect;
   scene::CellPos cell;
-  /// An `open-edit`'s field node and text.
+  /// An `open-edit`'s field node and text, a pending or commit text.
   NodeId field = 0;
   std::string text;
   /// The serial of the latest grid event the app had seen.
   std::uint32_t seen = 0;
+  /// A pending text draws (false drops it), in place of the cell's text, in
+  /// the bar; a commit follows the cell's input.
+  bool present = false;
+  bool by_typing = false;
+  bool in_bar = false;
+  bool after_input = false;
   friend bool operator==(const GridCall &, const GridCall &) = default;
 };
 
@@ -774,6 +788,10 @@ class SceneTrees {
       const protocol::app::OpenEdit &message);
   std::expected<void, std::string> Handle(
       const protocol::app::EndEdit &message);
+  std::expected<void, std::string> Handle(
+      const protocol::app::GridDrawPending &message);
+  std::expected<void, std::string> Handle(
+      const protocol::app::GridDrawCommit &message);
   /// Runs `use` on the pending grid `node` of `window`, or gives the problem
   /// with it.
   template <typename Use>

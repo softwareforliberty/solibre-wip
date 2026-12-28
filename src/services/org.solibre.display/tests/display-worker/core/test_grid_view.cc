@@ -241,6 +241,15 @@ void TestADrawnCommitShowsUntilTheCellIsSet() {
   Expect(TextAt(sheet.ShownDrawn(), 0, 0) == "3");
 }
 
+void TestAResizeHoldsWhatWasDrawnInsideTheGrid() {
+  Sheet sheet;
+  sheet.drawn.Select({5, 6});
+  sheet.drawn.SetCommit({0, 0}, "4", false);
+  sheet.drawn.Resize(3, 4);
+  Expect(sheet.drawn.Selected() == CellPos{2, 3});
+  Expect(!sheet.drawn.CommitText({0, 0}).has_value());
+}
+
 void TestHeadersAreLettersAndNumbersWithTheSelectedOneMarked() {
   Sheet sheet;
   const auto moved = sheet.editor.Press(
@@ -416,6 +425,7 @@ int main() {
   TestACommitThatFollowsTheInputIsDrawnAfterTheShownText();
   TestWhatTheAppDrewSelectsAndShowsTheSameAsTheEditor();
   TestADrawnCommitShowsUntilTheCellIsSet();
+  TestAResizeHoldsWhatWasDrawnInsideTheGrid();
   TestHeadersAreLettersAndNumbersWithTheSelectedOneMarked();
   TestHeadersScrollOnlyAlongTheirAxis();
   TestARevealScrollsTheLeastItMust();

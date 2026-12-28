@@ -96,6 +96,10 @@ class WindowScene {
   /// The grid events since the last call, in order, for the app (R34).
   [[nodiscard]] std::vector<protocol::app::GridEvent> TakeGridEvents();
 
+  /// The presses on grids and their fields since the last call, in order,
+  /// for the app's grid editor (file-tracking R39).
+  [[nodiscard]] std::vector<protocol::app::GridPointer> TakeGridPointers();
+
   /// A commit decided a grid's cell sets and the app's calls: the cells set
   /// are shown at once, and its selection and edit calls are made in order
   /// (R33, R34).
@@ -326,14 +330,14 @@ class WindowScene {
   // A plain record that the scene alone reads.
   struct GridState {
     GridState(std::uint32_t rows_in, std::uint32_t columns_in)
-        : editor(rows_in, columns_in),
-          view(rows_in, columns_in),
-          rows(rows_in),
-          columns(columns_in) {}
-    GridEditor editor;
+        : view(rows_in, columns_in), rows(rows_in), columns(columns_in) {}
+    /// What the app's grid editor has told the worker to draw.
+    GridDrawn drawn;
     GridView view;
     /// The edit field the app last opened an edit in.
     std::optional<NodeId> edit_field;
+    /// The field an edit is open in, as the app's `open-edit` said.
+    std::optional<GridField> open;
     std::uint32_t rows;
     std::uint32_t columns;
   };
@@ -346,24 +350,15 @@ class WindowScene {
                   std::int64_t now);
   [[nodiscard]] bool CanScroll(NodeId id, const protocol::worker::Scroll &event,
                                std::int64_t now) const;
-  [[nodiscard]] std::optional<NodeId> GridOf(const GridInput &input) const;
-  [[nodiscard]] GridEffects PressGrid(NodeId grid, GridState &state,
-                                      const GridInput &input, std::int64_t now);
-  void ApplyGridInput(const GridInput &input, std::int64_t now,
-                      const Styling &styling);
-  void ApplyGridEffects(NodeId grid, GridState &state,
-                        const GridEffects &effects, std::int64_t now);
-  void OpenGridEdit(NodeId grid, GridState &state, const GridCall &call,
-                    std::int64_t now);
+  /// Tells the app of a press the grid took, as a `grid-pointer`.
+  void ApplyGridInput(const GridInput &input, std::int64_t now);
+  /// One of the app's draw and edit calls on a grid.
+  void ApplyGridCall(NodeId grid, GridState &state, const GridCall &call,
+                     std::int64_t now);
   [[nodiscard]] std::optional<GridPlace> PlaceOfGrid(NodeId id,
                                                      std::int64_t now,
                                                      const Styling &styling);
   [[nodiscard]] std::optional<NodeId> BarOf(NodeId grid) const;
-  [[nodiscard]] std::optional<NodeId> FieldOf(const GridState &state,
-                                              NodeId grid,
-                                              GridField field) const;
-  [[nodiscard]] std::string FieldTextOf(std::optional<NodeId> field) const;
-  void SetFieldText(NodeId field, const std::string &text);
   void ApplyGridBar(const BarCall &call, GridState &state,
                     const ResolvedNode &node, std::int64_t now);
 
@@ -528,6 +523,7 @@ class WindowScene {
   Interaction interaction_;
   std::map<NodeId, GridState> grids_;
   std::vector<protocol::app::GridEvent> grid_events_;
+  std::vector<protocol::app::GridPointer> grid_pointers_;
   std::size_t grid_room_ = scene::kMaxKeptGridEvents;
   std::map<NodeId, AreaState> areas_;
   std::vector<protocol::app::TextViewport> text_viewports_;

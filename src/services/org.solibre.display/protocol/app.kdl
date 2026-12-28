@@ -866,7 +866,9 @@ interface "app" version=11 max-size=16384 {
   // column or row header of that cell, which scrolling doesn't move), the
   // press `count` and the modifier keys held (1 Super, 2 Shift, 4 Alt,
   // 8 Ctrl). The app's grid editor takes it in place of `grid-event`
-  // (file-tracking ADR 0039).
+  // (file-tracking ADR 0039). `node` is the grid for a press on a cell or a
+  // header, and the formula bar's or the open edit field's node for a press
+  // on one of those.
   message "grid-pointer" id=97 from="worker" {
     field "window" "u32" min=1 max=2147483647
     field "node" "u32" min=0 max=2147483647

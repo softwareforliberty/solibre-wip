@@ -629,6 +629,11 @@ text, and `Grid` takes a selection as a cell so a range can follow.
 
   Now: toolkit-showcase R45, Reference cases: a focused field's border is the
   orange `focus` token, so the `sheet-window` reference is retaken.
+
+  Now: file-tracking switch step I2b, Reference cases: the toolkit's grid
+  input opens the edit as the formula is typed, so the `sheet-window`
+  reference shows the open edit field, focused and ringed, scrolled to its
+  caret, with the formula in the bar, and is retaken.
 - **R47:** Boot 2 runs [Smoke test](#smoke-test)'s rows; every reference
   showing the dock is retaken with its new tile.
 
@@ -1115,3 +1120,4 @@ None.
 | 2026-12-24 | Document window | A `Now: adoption R16` line: the address box and formula bar are the toolkit's toolbar with no edge line; `sheet window`, the sheet boxes and four smoke references are retaken | adoption R16, build batch 3, entry 3. |
 | 2026-12-25 | Out of scope, Document window | A `Now: toolkit-polish R35, R45` line: a status bar is in scope; one label shows the selected cell's address | toolkit-polish R41 (build batch 4, entry 4.4) |
 | 2026-12-25 | R25, R52, R53, Toolkit API (`Document`, `DocumentController`, `DocumentFiles`, `FileChoosers`) | `Now: app-framework R8, R10, R16, R18` lines: the document layer and `FileChoosers` are the app framework's, `main.cc` makes the windows with `MakeFileChoosers`, and Spreadsheet links the toolkit, the undo library and the app framework and no file library; behavior unchanged | app-framework R26, build batch 3, entry 3. |
+| 2026-12-28 | R46 | A `Now: file-tracking switch step I2b` line: the toolkit's grid input opens the edit while the formula is typed, so the `sheet-window` reference is retaken, showing the open edit field and the formula in the bar | file-tracking I2b (build batch 6, step I2b) |
