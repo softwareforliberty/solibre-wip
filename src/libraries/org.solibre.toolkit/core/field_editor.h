@@ -14,13 +14,11 @@
 #include <string>
 #include <string_view>
 #include <utility>
-#include <vector>
 
 #include "press_counter.h"
 #include "scene/caret_blink.h"
 #include "scene/text_layout.h"
 #include "text_keys.h"
-#include "undo_history.h"
 
 namespace solibre::display {
 
@@ -46,14 +44,13 @@ class FieldEditor {
   /// no selection.
   explicit FieldEditor(std::size_t end = 0) : caret_(end), anchor_(end) {}
 
-  /// A key of the Text keys table (text-editor R42), at `now` microseconds.
-  /// `shift` extends the selection from where it began, or without one starts
-  /// it at the caret; a move without it clears the selection. In a field its
-  /// one line is the whole text. Gives the new text of a key that changed it
-  /// (a deletion, an undo or a redo, R44). The Area keys do nothing.
+  /// A key of the Text keys table (text-editor R42). `shift` extends the
+  /// selection from where it began, or without one starts it at the caret; a
+  /// move without it clears the selection. In a field its one line is the
+  /// whole text. Gives the new text of a key that changed it (a deletion).
+  /// The Area keys, Undo and Redo do nothing: the undo stack undoes (R44).
   [[nodiscard]] std::optional<std::string> Key(TextCommand key, bool shift,
-                                               const FieldView &view,
-                                               std::int64_t now);
+                                               const FieldView &view);
 
   /// Typed text (R30, R29): it replaces the selection and the caret goes
   /// after it. Gives the new text, unless the typed text is not printable or
@@ -61,8 +58,7 @@ class FieldEditor {
   /// bytes, when nothing changes.
   [[nodiscard]] std::optional<std::string> Insert(std::string_view typed,
                                                   std::uint16_t max_length,
-                                                  const FieldView &view,
-                                                  std::int64_t now);
+                                                  const FieldView &view);
 
   /// A left press at `x` device pixels in the layout (R32): the caret to the
   /// nearest boundary; with `shift`, the selection extends to it; a second
@@ -79,31 +75,15 @@ class FieldEditor {
   /// there, else go to the nearest one before.
   void Settle(const FieldView &view);
 
-  /// The text was set by the app (R35): the caret to its end, nothing
-  /// selected, and no undo steps left (R44).
+  /// The text was set by the app (R35): the caret to its end and nothing
+  /// selected.
   void TextChanged(const FieldView &view);
 
   /// The model of the field moved the caret and anchor outside the editor, as
   /// the app's undo or an earlier text does: they are now `caret` and
   /// `anchor`, snapped to the boundaries of the view's text. The presses'
-  /// count and the history stay.
+  /// count stays.
   void Select(std::size_t caret, std::size_t anchor, const FieldView &view);
-
-  /// Joins the field's history to the toolkit's undo stack (toolkit-parts
-  /// R51): from now it reports each step in `TakeEvents`.
-  void JoinUndo(bool joins) { reports_.Join(joins); }
-  [[nodiscard]] bool Joins() const { return reports_.Joins(); }
-
-  /// Undoes or redoes the step with `serial` as the toolkit asked, giving the
-  /// new text; nothing, and a `stale` report, when it isn't the top step.
-  [[nodiscard]] std::optional<std::string> UndoSerial(std::uint32_t serial,
-                                                      bool redo,
-                                                      const FieldView &view);
-
-  /// The reports since the last call, in order.
-  [[nodiscard]] std::vector<TextStepEvent> TakeEvents() {
-    return reports_.Take();
-  }
 
   /// The field took the focus at `now` (microseconds), or its window took
   /// keyboard focus: the caret starts shown (R28).
@@ -137,14 +117,7 @@ class FieldEditor {
 
  private:
   [[nodiscard]] std::optional<std::string> Delete(TextCommand key,
-                                                  const FieldView &view,
-                                                  std::int64_t now);
-  /// Undoes or redoes the next step, giving the text it makes.
-  [[nodiscard]] std::optional<std::string> Step(bool undo,
-                                                const FieldView &view);
-  [[nodiscard]] std::optional<std::string> Apply(
-      const UndoStep<std::string> &step, bool undo, const FieldView &view);
-  void ClearHistory() { reports_.Cleared(history_.Clear()); }
+                                                  const FieldView &view);
   /// The editor's own caret and anchor on the boundaries of the view's text.
   void Snap(const FieldView &view);
 
@@ -154,8 +127,6 @@ class FieldEditor {
   /// The presses' count, for a double press, and the caret's blink.
   PressCounter presses_;
   CaretBlink blink_;
-  UndoHistory<std::string> history_;
-  StepReports reports_;
 };
 
 }  // namespace solibre::display

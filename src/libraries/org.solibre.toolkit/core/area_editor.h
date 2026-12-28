@@ -1,9 +1,9 @@
 // A text area's editing state (text-editor R5 to R9, Text keys, Area keys):
 // the caret and the end of the selection that stays put, the horizontal place
-// Up and Down keep, the undo steps, and the keys and typed text that turn
-// them into edits. It holds no text: each call takes the current rope and the
-// area's lines, and gives the edit it makes as an `AreaChange`, which the
-// area's owner applies. An edit it can't hold changes nothing. Pure.
+// Up and Down keep, and the keys and typed text that turn them into edits. It
+// holds no text: each call takes the current rope and the area's lines, and
+// gives the edit it makes as an `AreaChange`, which the area's owner applies.
+// An edit it can't hold changes nothing. Pure.
 #ifndef SOLIBRE_TOOLKIT_CORE_AREA_EDITOR_H_
 #define SOLIBRE_TOOLKIT_CORE_AREA_EDITOR_H_
 
@@ -12,30 +12,14 @@
 #include <optional>
 #include <string_view>
 #include <utility>
-#include <vector>
 
 #include "drawing/geometry.h"
 #include "press_counter.h"
 #include "scene/area_lines.h"
 #include "scene/text_rope.h"
 #include "text_keys.h"
-#include "undo_history.h"
 
 namespace solibre::display {
-
-/// A rope's step text for the undo history: a rope slice, joined by sharing.
-template <>
-struct UndoText<scene::TextRope> {
-  static std::size_t Size(const scene::TextRope &text) { return text.Size(); }
-  static std::optional<scene::TextRope> Join(const scene::TextRope &first,
-                                             const scene::TextRope &second) {
-    auto joined = first.Replace(first.Size(), first.Size(), second);
-    if (!joined) {
-      return std::nullopt;
-    }
-    return *joined;
-  }
-};
 
 /// An edit of the text: `[start, end)` of the text before became `inserted`,
 /// and `text` is the text after, which the editor has built so that applying
@@ -58,21 +42,18 @@ class AreaEditor {
       scene::RopeAllocator &allocator = scene::DefaultRopeAllocator())
       : allocator_(&allocator) {}
 
-  /// A key of the Text keys and Area keys tables (R5, R8), at `now`
-  /// microseconds. `shift` extends the selection from where it began; with
-  /// a selection and none, a move collapses it, but Up and Page Up move from
-  /// its start and Down and Page Down from its end. A page is `page` device
-  /// pixels. Gives the edit a deletion, an undo or a redo makes.
+  /// A key of the Text keys and Area keys tables (R5, R8). `shift` extends
+  /// the selection from where it began; with a selection and none, a move
+  /// collapses it, but Up and Page Up move from its start and Down and Page
+  /// Down from its end. A page is `page` device pixels. Gives the edit a
+  /// deletion makes; Undo and Redo do nothing, as the undo stack undoes (R8).
   [[nodiscard]] std::optional<AreaChange> Key(TextCommand key, bool shift,
-                                              std::int64_t now,
                                               const scene::TextRope &text,
                                               AreaLines &lines, double page);
 
   /// Text typed, Enter or Tab (R5): it replaces the selection and the caret
-  /// goes after it; printable text typed one after another is one undo step
-  /// (R8).
+  /// goes after it.
   [[nodiscard]] std::optional<AreaChange> Insert(std::string_view typed,
-                                                 std::int64_t now,
                                                  const scene::TextRope &text);
 
   /// A left press at `at` (R6), `event_time` its microseconds by desktop
@@ -94,23 +75,8 @@ class AreaEditor {
   /// The button is up.
   void Release();
 
-  /// Joins the area's history to the toolkit's undo stack (toolkit-parts
-  /// R51): from now it reports each step in `TakeEvents`.
-  void JoinUndo(bool joins) { reports_.Join(joins); }
-  [[nodiscard]] bool Joins() const { return reports_.Joins(); }
-
-  /// Undoes or redoes the step with `serial` as the toolkit asked, giving the
-  /// edit; nothing, and a `stale` report, when it isn't the top step.
-  [[nodiscard]] std::optional<AreaChange> UndoSerial(
-      std::uint32_t serial, bool redo, const scene::TextRope &text);
-
-  /// The reports since the last call, in order.
-  [[nodiscard]] std::vector<TextStepEvent> TakeEvents() {
-    return reports_.Take();
-  }
-
-  /// R10: the app set the text, so the caret is at its start, nothing is
-  /// selected and no undo step is left.
+  /// R10: the app set the text, so the caret is at its start and nothing is
+  /// selected.
   void TextSet();
 
   /// The caret and the selection's other end, set as a press sets them.
@@ -130,14 +96,10 @@ class AreaEditor {
   [[nodiscard]] std::optional<AreaChange> Replace(const scene::TextRope &text,
                                                   std::size_t start,
                                                   std::size_t end,
-                                                  scene::TextRope inserted,
-                                                  std::int64_t now, bool typed);
+                                                  scene::TextRope inserted);
   [[nodiscard]] std::optional<AreaChange> Delete(TextCommand key,
-                                                 std::int64_t now,
                                                  const scene::TextRope &text,
                                                  AreaLines &lines);
-  [[nodiscard]] std::optional<AreaChange> Step(bool undo,
-                                               const scene::TextRope &text);
   /// Where a move key takes the caret from where it is.
   [[nodiscard]] std::size_t Target(TextCommand key, bool shift,
                                    AreaLines &lines, double page);
@@ -150,14 +112,6 @@ class AreaEditor {
   std::size_t anchor_ = 0;
   /// The caret's x that Up and Down keep, while they follow each other.
   std::optional<double> goal_;
-  UndoHistory<scene::TextRope> history_;
-  StepReports reports_;
-  void ClearHistory() { reports_.Cleared(history_.Clear()); }
-  [[nodiscard]] bool Fits(const UndoStep<scene::TextRope> &step, bool undo,
-                          const scene::TextRope &text);
-  [[nodiscard]] std::optional<AreaChange> Apply(
-      const UndoStep<scene::TextRope> &step, bool undo,
-      const scene::TextRope &text);
   PressCounter presses_;
   // A press holds the button until `Release`.
   bool holding_ = false;

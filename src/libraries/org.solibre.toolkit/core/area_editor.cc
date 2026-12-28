@@ -9,11 +9,9 @@
 
 #include "drawing/geometry.h"
 #include "scene/area_lines.h"
-#include "scene/printable.h"
 #include "scene/selection.h"
 #include "scene/text_rope.h"
 #include "text_keys.h"
-#include "undo_history.h"
 
 namespace solibre::display {
 namespace {
@@ -85,14 +83,12 @@ void AreaEditor::Select(std::size_t anchor, std::size_t caret) {
   anchor_ = anchor;
   caret_ = caret;
   goal_.reset();
-  history_.Break();
 }
 
 void AreaEditor::TextSet() {
   caret_ = 0;
   anchor_ = 0;
   goal_.reset();
-  ClearHistory();
 }
 
 void AreaEditor::Clamp(const scene::TextRope &text) {
@@ -103,7 +99,6 @@ void AreaEditor::Clamp(const scene::TextRope &text) {
 void AreaEditor::PressAt(const PointF &at, bool shift, std::int64_t event_time,
                          double scale, AreaLines &lines) {
   const std::uint8_t count = presses_.Press(at, event_time, scale);
-  history_.Break();
   goal_.reset();
   holding_ = true;
   if (shift || count == 1) {
@@ -137,19 +132,12 @@ void AreaEditor::Release() { holding_ = false; }
 std::optional<AreaChange> AreaEditor::Replace(const scene::TextRope &text,
                                               std::size_t start,
                                               std::size_t end,
-                                              scene::TextRope inserted,
-                                              std::int64_t now, bool typed) {
-  auto removed = text.Slice(start, end, *allocator_);
-  if (!removed) {
-    return std::nullopt;
-  }
+                                              scene::TextRope inserted) {
   auto after = text.Replace(start, end, inserted, *allocator_);
   if (!after) {
     return std::nullopt;
   }
   const std::size_t caret = start + inserted.Size();
-  reports_.Report(history_.Record(
-      {start, *removed, inserted, caret_, anchor_, caret, caret}, typed, now));
   caret_ = caret;
   anchor_ = caret;
   goal_.reset();
@@ -157,7 +145,6 @@ std::optional<AreaChange> AreaEditor::Replace(const scene::TextRope &text,
 }
 
 std::optional<AreaChange> AreaEditor::Insert(std::string_view typed,
-                                             std::int64_t now,
                                              const scene::TextRope &text) {
   Clamp(text);
   if (typed.empty()) {
@@ -168,11 +155,10 @@ std::optional<AreaChange> AreaEditor::Insert(std::string_view typed,
     return std::nullopt;
   }
   const auto [start, end] = Selection().value_or(std::pair{caret_, caret_});
-  return Replace(text, start, end, *std::move(inserted), now,
-                 IsPrintable(typed));
+  return Replace(text, start, end, *std::move(inserted));
 }
 
-std::optional<AreaChange> AreaEditor::Delete(TextCommand key, std::int64_t now,
+std::optional<AreaChange> AreaEditor::Delete(TextCommand key,
                                              const scene::TextRope &text,
                                              AreaLines &lines) {
   std::pair<std::size_t, std::size_t> range{caret_, caret_};
@@ -190,80 +176,7 @@ std::optional<AreaChange> AreaEditor::Delete(TextCommand key, std::int64_t now,
   if (range.first == range.second) {
     return std::nullopt;
   }
-  return Replace(text, range.first, range.second, scene::TextRope(), now,
-                 false);
-}
-
-std::optional<AreaChange> AreaEditor::Step(bool undo,
-                                           const scene::TextRope &text) {
-  const auto step = undo ? history_.Undo() : history_.Redo();
-  if (!step) {
-    return std::nullopt;
-  }
-  auto change = Apply(*step, undo, text);
-  if (!change && !Fits(*step, undo, text)) {
-    return std::nullopt;
-  }
-  if (!change) {
-    // The step is left to try again.
-    (void)(undo ? history_.Redo() : history_.Undo());
-  }
-  return change;
-}
-
-// R51: the toolkit's undo or redo of the step `serial`, when that is the top
-// step; a step it can't hold is stale, which the report tells it.
-std::optional<AreaChange> AreaEditor::UndoSerial(std::uint32_t serial,
-                                                 bool redo,
-                                                 const scene::TextRope &text) {
-  Clamp(text);
-  const auto step = redo ? history_.RedoIf(serial) : history_.UndoIf(serial);
-  if (!step) {
-    reports_.Report(TextStepKind::kStale, serial);
-    return std::nullopt;
-  }
-  auto change = Apply(*step, !redo, text);
-  if (change) {
-    reports_.Report(redo ? TextStepKind::kRedone : TextStepKind::kUndone,
-                    serial);
-    return change;
-  }
-  if (Fits(*step, !redo, text)) {
-    (void)(redo ? history_.Undo() : history_.Redo());
-  }
-  reports_.Report(TextStepKind::kStale, serial);
-  return std::nullopt;
-}
-
-// Whether the step's text is in the area; a step that isn't, which the
-// area's own edits never make, empties the history.
-bool AreaEditor::Fits(const UndoStep<scene::TextRope> &step, bool undo,
-                      const scene::TextRope &text) {
-  const scene::TextRope &gone = undo ? step.inserted : step.removed;
-  if (step.start + gone.Size() <= text.Size()) {
-    return true;
-  }
-  ClearHistory();
-  return false;
-}
-
-std::optional<AreaChange> AreaEditor::Apply(
-    const UndoStep<scene::TextRope> &step, bool undo,
-    const scene::TextRope &text) {
-  if (!Fits(step, undo, text)) {
-    return std::nullopt;
-  }
-  const scene::TextRope &gone = undo ? step.inserted : step.removed;
-  const scene::TextRope &back = undo ? step.removed : step.inserted;
-  const std::size_t end = step.start + gone.Size();
-  auto after = text.Replace(step.start, end, back, *allocator_);
-  if (!after) {
-    return std::nullopt;
-  }
-  caret_ = undo ? step.caret_before : step.caret_after;
-  anchor_ = undo ? step.anchor_before : step.anchor_after;
-  goal_.reset();
-  return AreaChange{step.start, end, back, *std::move(after)};
+  return Replace(text, range.first, range.second, scene::TextRope());
 }
 
 std::size_t AreaEditor::Target(TextCommand key, bool shift, AreaLines &lines,
@@ -310,17 +223,15 @@ std::size_t AreaEditor::Vertical(TextCommand key, bool shift, AreaLines &lines,
 }
 
 std::optional<AreaChange> AreaEditor::Key(TextCommand key, bool shift,
-                                          std::int64_t now,
                                           const scene::TextRope &text,
                                           AreaLines &lines, double page) {
   Clamp(text);
   if (key == TextCommand::kUndo || key == TextCommand::kRedo) {
-    return Step(key == TextCommand::kUndo, text);
+    return std::nullopt;
   }
   if (IsDeletion(key)) {
-    return Delete(key, now, text, lines);
+    return Delete(key, text, lines);
   }
-  history_.Break();
   if (!IsVertical(key)) {
     goal_.reset();
   }

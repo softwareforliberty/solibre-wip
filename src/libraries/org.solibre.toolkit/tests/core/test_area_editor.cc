@@ -1,10 +1,9 @@
-// Covers: text-editor R5, R8, R9, R39; toolkit-parts R51
+// Covers: text-editor R5, R8, R9, R39
 //
 // A text area's editor: typed text, Enter and Tab, the Text keys and Area keys
 // over the area's real lines, the horizontal place Up and Down keep, page
-// moves, a selection collapsing or moving from its start or end, undo and
-// redo of rope slices with typing merged, and an edit the memory can't hold
-// changing nothing.
+// moves, a selection collapsing or moving from its start or end, no undo of
+// its own, and an edit the memory can't hold changing nothing.
 #include "core/area_editor.h"
 
 #include <cstddef>
@@ -19,7 +18,6 @@
 #include "../../../../services/org.solibre.display/tests/display-worker/core/rule_unicode.h"
 #include "../../../../services/org.solibre.display/tests/drawing/fixtures.h"
 #include "core/text_keys.h"
-#include "core/undo_history.h"
 #include "scene/area_layout.h"
 #include "scene/area_layout_lines.h"
 #include "scene/text_layout.h"
@@ -37,8 +35,6 @@ using solibre::display::AreaLayout;
 using solibre::display::AreaLayoutLines;
 using solibre::display::TextCommand;
 using solibre::display::TextLayouter;
-using solibre::display::TextStepEvent;
-using solibre::display::TextStepKind;
 using solibre::display::scene::DefaultRopeAllocator;
 using solibre::display::scene::RopeAllocator;
 using solibre::display::scene::TextRope;
@@ -109,20 +105,15 @@ class Rig {
   [[nodiscard]] bool Selected(std::size_t first, std::size_t last) const {
     return editor_.Selection() == Range(first, last);
   }
-  void SetTime(std::int64_t microseconds) { clock_ = microseconds; }
 
   std::optional<AreaChange> Key(TextCommand key, bool shift = false,
                                 double page = 48) {
     AreaLayoutLines lines(area_, rope_);
-    return Applied(editor_.Key(key, shift, clock_, rope_, lines, page));
-  }
-
-  std::optional<AreaChange> UndoSerial(std::uint32_t serial, bool redo) {
-    return Applied(editor_.UndoSerial(serial, redo, rope_));
+    return Applied(editor_.Key(key, shift, rope_, lines, page));
   }
 
   std::optional<AreaChange> Insert(std::string_view typed) {
-    return Applied(editor_.Insert(typed, clock_, rope_));
+    return Applied(editor_.Insert(typed, rope_));
   }
 
   void Press(double x, double y, bool shift = false, std::int64_t time = 0) {
@@ -156,7 +147,6 @@ class Rig {
   AreaLayout area_;
   AreaEditor editor_;
   TextRope rope_;
-  std::int64_t clock_ = 0;
 };
 
 // Presses the key, and checks that the caret is then at `caret`.
@@ -429,103 +419,22 @@ void TestPageMovesFromTheSelectionsStartAndEndAndKeepTheHorizontalPlace() {
   Expect(rig.Caret() == 21);
 }
 
-void TestUndoRestoresTheTextTheCaretAndTheSelection() {
+// The undo stack undoes and redoes (R8), so the editor keeps no history.
+void TestUndoAndRedoKeysChangeNothingInTheEditor() {
   Rig rig("abcd");
   rig.Select(1, 3);
   Expect(rig.Key(TextCommand::kBackspace).has_value());
   Expect(rig.Text() == "ad");
-  const AreaChange undone = Made(rig.Key(TextCommand::kUndo));
-  Expect(undone.start == 1 && undone.end == 1);
-  Expect(Contents(undone.inserted) == "bc");
-  Expect(rig.Text() == "abcd");
-  Expect(rig.Caret() == 3 && rig.Selected(1, 3));
-  const AreaChange redone = Made(rig.Key(TextCommand::kRedo));
-  Expect(redone.start == 1 && redone.end == 3);
-  Expect(redone.inserted.Size() == 0);
+  Expect(IsIgnored(rig, TextCommand::kUndo));
+  Expect(IsIgnored(rig, TextCommand::kRedo));
   Expect(rig.Text() == "ad" && rig.Caret() == 1);
 }
 
-void TestWithNothingToUndoOrRedoTheKeyDoesNothing() {
-  Rig rig("abc");
-  Expect(IsIgnored(rig, TextCommand::kUndo));
-  Expect(IsIgnored(rig, TextCommand::kRedo));
-  Expect(rig.Text() == "abc");
-}
-
-void TestTypingInARowIsOneStepUntilAPauseOrAnotherKey() {
-  Rig rig("");
-  Expect(rig.Insert("a").has_value());
-  rig.SetTime(100 * kMs);
-  Expect(rig.Insert("b").has_value());
-  rig.SetTime(200 * kMs);
-  Expect(rig.Insert("c").has_value());
-  rig.SetTime(2 * kSecond);
-  Expect(rig.Insert("d").has_value());
-  (void)rig.Key(TextCommand::kLeft);
-  Expect(rig.Insert("e").has_value());
-  Expect(rig.Text() == "abced");
-  (void)rig.Key(TextCommand::kUndo);
-  Expect(rig.Text() == "abcd");
-  (void)rig.Key(TextCommand::kUndo);
-  Expect(rig.Text() == "abc");
-  (void)rig.Key(TextCommand::kUndo);
-  Expect(rig.Text().empty());
-}
-
-void TestEnterEndsAStepOfTyping() {
-  Rig rig("");
-  Expect(rig.Insert("a").has_value());
-  Expect(rig.Insert("\n").has_value());
-  Expect(rig.Insert("b").has_value());
-  Expect(rig.Insert("c").has_value());
-  (void)rig.Key(TextCommand::kUndo);
-  Expect(rig.Text() == "a\n");
-  (void)rig.Key(TextCommand::kUndo);
-  Expect(rig.Text() == "a");
-}
-
-void TestAPauseOfASecondEndsAStepAndOneOf999MillisecondsDoesNot() {
-  Rig rig("");
-  Expect(rig.Insert("a").has_value());
-  rig.SetTime(999 * kMs);
-  Expect(rig.Insert("b").has_value());
-  rig.SetTime(999 * kMs + kSecond);
-  Expect(rig.Insert("c").has_value());
-  (void)rig.Key(TextCommand::kUndo);
-  Expect(rig.Text() == "ab");
-  (void)rig.Key(TextCommand::kUndo);
-  Expect(rig.Text().empty());
-}
-
-void TestANewEditDropsTheRedo() {
+void TestATextSetByTheAppPutsTheCaretAtTheStart() {
   Rig rig("abc");
   rig.At(3);
-  (void)rig.Key(TextCommand::kBackspace);
-  (void)rig.Key(TextCommand::kUndo);
-  Expect(rig.Insert("x").has_value());
-  Expect(!rig.Key(TextCommand::kRedo).has_value());
-  Expect(rig.Text() == "abcx");
-}
-
-void TestAHundredStepsAreKept() {
-  Rig many(std::string(150, 'a'));
-  many.At(150);
-  for (int i = 0; i < 150; ++i) {
-    (void)many.Key(TextCommand::kBackspace);
-  }
-  for (int i = 0; i < 130; ++i) {
-    (void)many.Key(TextCommand::kUndo);
-  }
-  Expect(many.Text().size() == 100);
-}
-
-void TestATextSetByTheAppPutsTheCaretAtTheStartAndForgetsTheSteps() {
-  Rig rig("abc");
-  rig.At(3);
-  (void)rig.Key(TextCommand::kBackspace);
   rig.Editor().TextSet();
   Expect(rig.Caret() == 0 && !rig.Editor().Selection().has_value());
-  Expect(!rig.Key(TextCommand::kUndo).has_value());
 }
 
 void TestAnEditTheMemoryCantHoldChangesNothing() {
@@ -539,13 +448,6 @@ void TestAnEditTheMemoryCantHoldChangesNothing() {
   allocator.failing = false;
   Expect(rig.Insert("x").has_value());
   Expect(rig.Text() == "abxcd");
-  // An undo that can't be held leaves the step to try again.
-  allocator.failing = true;
-  Expect(!rig.Key(TextCommand::kUndo).has_value());
-  Expect(rig.Text() == "abxcd" && rig.Caret() == 3);
-  allocator.failing = false;
-  Expect(rig.Key(TextCommand::kUndo).has_value());
-  Expect(rig.Text() == "abcd" && rig.Caret() == 2);
 }
 
 // "foo bar" and "baz": 10 pixels a code point; the first line is y 0 to 16.
@@ -640,47 +542,10 @@ void TestDraggingAfterTheReleaseMovesNothing() {
   Expect(rig.Caret() == caret);
 }
 
-// Covers: toolkit-parts R51: a joined area reports each step, undoes the
-// step the app names and none other, and reports a text set as cleared.
-void TestAJoinedAreaReportsItsStepsAndUndoesTheOneNamed() {
-  Rig rig("");
-  rig.Editor().JoinUndo(true);
-  (void)rig.Insert("a");
-  (void)rig.Insert("b");
-  const auto steps = rig.Editor().TakeEvents();
-  Expect(steps.size() == 2);
-  Expect(steps.at(0) == TextStepEvent{TextStepKind::kAdded, 1});
-  Expect(steps.at(1) == TextStepEvent{TextStepKind::kMerged, 1});
-  Expect(!rig.UndoSerial(9, false).has_value());
-  Expect(rig.Text() == "ab");
-  Expect(rig.UndoSerial(1, false).has_value());
-  Expect(rig.Text().empty());
-  Expect(rig.UndoSerial(1, true).has_value());
-  Expect(rig.Text() == "ab");
-  const auto after = rig.Editor().TakeEvents();
-  Expect(after.size() == 3);
-  Expect(after.at(0) == TextStepEvent{TextStepKind::kStale, 9});
-  Expect(after.at(1) == TextStepEvent{TextStepKind::kUndone, 1});
-  Expect(after.at(2) == TextStepEvent{TextStepKind::kRedone, 1});
-  rig.Editor().TextSet();
-  const auto cleared = rig.Editor().TakeEvents();
-  Expect(cleared.size() == 1);
-  Expect(cleared.at(0) == TextStepEvent{TextStepKind::kCleared, 0});
-}
-
-// Covers: toolkit-parts R51: an area kept out reports nothing.
-void TestAnAreaKeptOutReportsNothing() {
-  Rig rig("");
-  (void)rig.Insert("a");
-  Expect(rig.Editor().TakeEvents().empty());
-}
-
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
-  TestAJoinedAreaReportsItsStepsAndUndoesTheOneNamed();
-  TestAnAreaKeptOutReportsNothing();
   TestTypedTextIsInsertedAtTheCaretAndTheCaretGoesAfterIt();
   TestTypedTextReplacesTheSelection();
   TestEnterAndTabAreTextInsertedLikeAnyOther();
@@ -704,14 +569,8 @@ int main() {
   TestAPageMovesByTheHeightAsUpAndDownDo();
   TestAPageBeyondTheTextGoesToItsStartOrEnd();
   TestPageMovesFromTheSelectionsStartAndEndAndKeepTheHorizontalPlace();
-  TestUndoRestoresTheTextTheCaretAndTheSelection();
-  TestWithNothingToUndoOrRedoTheKeyDoesNothing();
-  TestTypingInARowIsOneStepUntilAPauseOrAnotherKey();
-  TestEnterEndsAStepOfTyping();
-  TestAPauseOfASecondEndsAStepAndOneOf999MillisecondsDoesNot();
-  TestANewEditDropsTheRedo();
-  TestAHundredStepsAreKept();
-  TestATextSetByTheAppPutsTheCaretAtTheStartAndForgetsTheSteps();
+  TestUndoAndRedoKeysChangeNothingInTheEditor();
+  TestATextSetByTheAppPutsTheCaretAtTheStart();
   TestAnEditTheMemoryCantHoldChangesNothing();
   TestAPressPutsTheCaretAtTheNearestBoundary();
   TestAPressWithShiftExtendsTheSelectionToTheNearestBoundary();

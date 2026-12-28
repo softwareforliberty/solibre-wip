@@ -34,7 +34,6 @@ void StackLink::Apply(const FieldKey &field, const TextChange &change,
   if (const auto texts = CoreAccess::Texts(*application_)) {
     texts->get().Apply(field, change, reverse);
   }
-  models_.Apply(field, change, reverse);
 }
 
 void StackLink::BreakAll() { typing_.BreakAll(); }

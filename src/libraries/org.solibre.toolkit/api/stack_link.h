@@ -13,7 +13,6 @@
 #include <solibre/undo/undo_stack.h>
 
 #include "core/events.h"
-#include "core/text_models.h"
 #include "core/typing_record.h"
 #include "core/typing_steps.h"
 
@@ -49,15 +48,14 @@ class StackLink final : public StackEvents, public TextModel {
   void UndoAsked(bool redo) override;
   [[nodiscard]] EditSteps &Steps() override { return typing_; }
 
-  /// The models of the fields and areas of this stack, which its Typing steps
-  /// of their own edits change.
+  /// Changes the field or area of this stack, as its Typing steps of their own
+  /// edits do.
   void Apply(const FieldKey &field, const TextChange &change,
              bool reverse) override;
 
  private:
   Application *application_;
   undo::UndoStack *stack_;
-  TextModels models_;
   TypingSteps typing_;
   std::size_t users_ = 0;
 };

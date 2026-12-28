@@ -38,6 +38,12 @@ std::string BytesOf(const scene::TextRope &rope, std::size_t start,
 
 constexpr std::int64_t kMicros = 1000;
 
+/// Whether a key is Undo or Redo, which the undo stack takes, not the editor.
+bool IsUndoKey(display::TextCommand command) {
+  return command == display::TextCommand::kUndo ||
+         command == display::TextCommand::kRedo;
+}
+
 /// R46: how many inputs wait for the layout.
 constexpr std::size_t kMaxWaiting = 1024;
 
@@ -148,9 +154,9 @@ bool TextInput::Type(const FieldKey &area, std::string_view typed,
   return Submit([this, area, text = std::string(typed), time] {
     return InArea(
         area,
-        [&text, time](Area &held, const scene::TextRope &rope,
-                      display::AreaLines & /*lines*/) {
-          return held.editor->Insert(text, time * kMicros, rope);
+        [&text](Area &held, const scene::TextRope &rope,
+                display::AreaLines & /*lines*/) {
+          return held.editor->Insert(text, rope);
         },
         time);
   });
@@ -184,17 +190,15 @@ display::PointF TextInput::PointOf(const Area &held, display::AreaLines &lines,
 
 bool TextInput::KeyInArea(const FieldKey &area, display::TextCommand command,
                           bool shift, std::int64_t time) {
-  // The undo stack undoes and redoes, not the area's own history.
-  if (command == display::TextCommand::kUndo ||
-      command == display::TextCommand::kRedo) {
+  if (IsUndoKey(command)) {
     return false;
   }
   return Submit([this, area, command, shift, time] {
     return InArea(
         area,
-        [command, shift, time](Area &held, const scene::TextRope &rope,
-                               display::AreaLines &lines) {
-          return held.editor->Key(command, shift, time * kMicros, rope, lines,
+        [command, shift](Area &held, const scene::TextRope &rope,
+                         display::AreaLines &lines) {
+          return held.editor->Key(command, shift, rope, lines,
                                   held.geometry->ViewHeight());
         },
         time);
@@ -415,9 +419,8 @@ bool TextInput::TypeInField(const FieldKey &field, std::string_view typed,
   return Submit([this, field, text = std::string(typed), time] {
     return InField(
         field,
-        [&text, time](Field &held, const display::FieldView &view) {
-          return held.editor->Insert(text, held.max_length, view,
-                                     time * kMicros);
+        [&text](Field &held, const display::FieldView &view) {
+          return held.editor->Insert(text, held.max_length, view);
         },
         time);
   });
@@ -425,16 +428,14 @@ bool TextInput::TypeInField(const FieldKey &field, std::string_view typed,
 
 bool TextInput::KeyInField(const FieldKey &field, display::TextCommand command,
                            bool shift, std::int64_t time) {
-  // The undo stack undoes and redoes, not the field's own history.
-  if (command == display::TextCommand::kUndo ||
-      command == display::TextCommand::kRedo) {
+  if (IsUndoKey(command)) {
     return false;
   }
   return Submit([this, field, command, shift, time] {
     return InField(
         field,
-        [command, shift, time](Field &held, const display::FieldView &view) {
-          return held.editor->Key(command, shift, view, time * kMicros);
+        [command, shift](Field &held, const display::FieldView &view) {
+          return held.editor->Key(command, shift, view);
         },
         time);
   });

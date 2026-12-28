@@ -54,15 +54,13 @@ class Rig {
 
   [[nodiscard]] FieldView View() const { return {text_, layout_.get(), 1}; }
   [[nodiscard]] FieldEditor &Editor() { return editor_; }
-  // The time of the next key, in microseconds.
-  void SetTime(std::int64_t microseconds) { clock_us_ = microseconds; }
   [[nodiscard]] const FieldEditor &Editor() const { return editor_; }
   [[nodiscard]] const std::string &Text() const { return text_; }
 
   // The key applied as the scene does: a new text is laid out and settled.
   // The text the key gave, if it changed it, which the app is told.
   std::optional<std::string> Key(TextCommand key, bool shift = false) {
-    auto text = editor_.Key(key, shift, View(), clock_us_);
+    auto text = editor_.Key(key, shift, View());
     if (text) {
       Replace(*text);
     }
@@ -71,7 +69,7 @@ class Rig {
 
   // Typed text, refused when nothing changed; whether it was taken.
   bool Insert(std::string_view typed, std::uint16_t max_length = 100) {
-    auto text = editor_.Insert(typed, max_length, View(), clock_us_);
+    auto text = editor_.Insert(typed, max_length, View());
     if (!text) {
       return false;
     }
@@ -108,7 +106,6 @@ class Rig {
   std::string text_;
   std::shared_ptr<const TextLayout> layout_;
   FieldEditor editor_;
-  std::int64_t clock_us_ = 0;
 };
 
 void TestAFieldsEditorStartsWithTheCaretAtTheEndAndNothingSelected() {
@@ -324,92 +321,17 @@ void TestTheAreaKeysDoNothingInAField() {
   Expect(rig.Text() == "abc");
 }
 
-void TestUndoRestoresTheTextTheCaretAndTheSelection() {
+// The undo stack undoes and redoes (R44), so the editor keeps no history.
+void TestUndoAndRedoKeysChangeNothingInTheEditor() {
   Rig rig("abcd", 1);
   rig.Key(TextCommand::kRight, true);
   rig.Key(TextCommand::kRight, true);
-  Expect(rig.Selected(1, 3));
   rig.Key(TextCommand::kBackspace);
   Expect(rig.Text() == "ad");
-  rig.Key(TextCommand::kUndo);
-  Expect(rig.Text() == "abcd");
-  Expect(rig.Editor().Anchor() == 1 && rig.Editor().Caret() == 3);
-  rig.Key(TextCommand::kRedo);
-  Expect(rig.Text() == "ad");
-  Expect(rig.Editor().Caret() == 1 && !rig.Editor().Selection().has_value());
-}
-
-void TestUndoAndRedoGiveTheNewTextSoTheAppIsToldOfEach() {
-  Rig rig("abc");
-  Expect(rig.Insert("d"));
-  Expect(rig.Key(TextCommand::kUndo) == "abc");
-  Expect(rig.Key(TextCommand::kRedo) == "abcd");
-}
-
-void TestWithNothingToUndoOrRedoTheKeyDoesNothing() {
-  Rig rig("abc");
   Expect(!rig.Key(TextCommand::kUndo).has_value());
   Expect(!rig.Key(TextCommand::kRedo).has_value());
-  Expect(rig.Editor().Caret() == 3);
-}
-
-void TestTypingInARowIsOneStepUntilAPauseOrAnotherKey() {
-  Rig rig("");
-  Expect(rig.Insert("a"));
-  rig.SetTime(100 * kMs);
-  Expect(rig.Insert("b"));
-  rig.SetTime(200 * kMs);
-  Expect(rig.Insert("c"));
-  rig.SetTime(2 * kSecond);
-  Expect(rig.Insert("d"));
-  rig.Key(TextCommand::kLeft);
-  Expect(rig.Insert("e"));
-  Expect(rig.Text() == "abced");
-  rig.Key(TextCommand::kUndo);
-  Expect(rig.Text() == "abcd");
-  rig.Key(TextCommand::kUndo);
-  Expect(rig.Text() == "abc");
-  rig.Key(TextCommand::kUndo);
-  Expect(rig.Text().empty());
-}
-
-void TestAPressBreaksTheTypingStep() {
-  Rig rig("");
-  Expect(rig.Insert("a"));
-  rig.Press(10);
-  Expect(rig.Insert("b"));
-  rig.Key(TextCommand::kUndo);
-  Expect(rig.Text() == "a");
-}
-
-void TestANewEditDropsTheRedo() {
-  Rig rig("abc");
-  rig.Key(TextCommand::kBackspace);
-  rig.Key(TextCommand::kUndo);
-  Expect(rig.Text() == "abc");
-  Expect(rig.Insert("x"));
-  rig.Key(TextCommand::kRedo);
-  Expect(rig.Text() == "abcx");
-}
-
-void TestAHundredUndoStepsAreKept() {
-  Rig rig(std::string(150, 'a'));
-  for (int i = 0; i < 150; ++i) {
-    rig.Key(TextCommand::kBackspace);
-  }
-  Expect(rig.Text().empty());
-  for (int i = 0; i < 120; ++i) {
-    rig.Key(TextCommand::kUndo);
-  }
-  Expect(rig.Text().size() == 100);
-}
-
-void TestATextSetByTheAppClearsTheUndoSteps() {
-  Rig rig("abc");
-  rig.Key(TextCommand::kBackspace);
-  rig.Editor().TextChanged(rig.View());
-  rig.Key(TextCommand::kUndo);
-  Expect(rig.Text() == "ab");
+  Expect(rig.Text() == "ad");
+  Expect(rig.Editor().Caret() == 1 && !rig.Editor().Selection().has_value());
 }
 
 void TestSelectPutsTheCaretAndAnchorWhereTheModelHasThemOnBoundaries() {
@@ -755,14 +677,7 @@ int main() {
   TestAltDeletionsPassNonWordSegmentsAndPreferASelection();
   TestTheTextKeysMoveToTheEndsOfTheText();
   TestTheAreaKeysDoNothingInAField();
-  TestUndoRestoresTheTextTheCaretAndTheSelection();
-  TestUndoAndRedoGiveTheNewTextSoTheAppIsToldOfEach();
-  TestWithNothingToUndoOrRedoTheKeyDoesNothing();
-  TestTypingInARowIsOneStepUntilAPauseOrAnotherKey();
-  TestAPressBreaksTheTypingStep();
-  TestANewEditDropsTheRedo();
-  TestAHundredUndoStepsAreKept();
-  TestATextSetByTheAppClearsTheUndoSteps();
+  TestUndoAndRedoKeysChangeNothingInTheEditor();
   TestSelectPutsTheCaretAndAnchorWhereTheModelHasThemOnBoundaries();
   TestSelectAllSelectsTheWholeTextAndChangesNothing();
   TestTypedTextIsInsertedAtTheCaretAndReplacesTheSelection();

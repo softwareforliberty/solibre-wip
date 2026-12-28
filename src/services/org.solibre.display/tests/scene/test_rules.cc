@@ -259,7 +259,6 @@ void TestTheLimitsOfAGridAreTheSpecs() {
 void TestTheLimitsOfTextAreasAndOpensAreTheSpecs() {
   Expect(scene::kMaxTextAreas == 4);
   Expect(scene::kMaxAreaEditInlineBytes == 8192);
-  Expect(scene::kMaxUndoSteps == 100);
   Expect(scene::kMaxKeptOpens == 8);
   Expect(scene::kMaxOpenPathBytes == 4095);
 }

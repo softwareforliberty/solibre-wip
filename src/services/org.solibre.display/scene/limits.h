@@ -33,8 +33,6 @@ inline constexpr std::size_t kMaxTextAreas = 4;
 /// The most bytes of a text change's inserted text that go inline; more go in
 /// a memfd.
 inline constexpr std::size_t kMaxAreaEditInlineBytes = 8192;
-/// A text area's or a field's undo steps (R8, R44).
-inline constexpr std::size_t kMaxUndoSteps = 100;
 /// Grids in one window (spreadsheet Limits).
 inline constexpr std::size_t kMaxGrids = 1;
 /// A grid's rows and columns (spreadsheet Toolkit API).

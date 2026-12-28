@@ -14,7 +14,6 @@
 #include "scene/text_layout.h"
 #include "scene/unicode.h"
 #include "text_keys.h"
-#include "undo_history.h"
 
 namespace solibre::display {
 namespace {
@@ -190,7 +189,6 @@ void FieldEditor::TextChanged(const FieldView &view) {
   caret_ = view.text.size();
   anchor_ = caret_;
   presses_.Reset();
-  ClearHistory();
   Snap(view);
 }
 
@@ -204,8 +202,7 @@ void FieldEditor::Select(std::size_t caret, std::size_t anchor,
 // A deleting key: the selection goes, else what the key deletes from the
 // caret; the text without it, or nothing when no whole code points are cut.
 std::optional<std::string> FieldEditor::Delete(TextCommand key,
-                                               const FieldView &view,
-                                               std::int64_t now) {
+                                               const FieldView &view) {
   const auto selection = Selection();
   const auto [first, last] =
       selection ? *selection : DeletedFrom(key, caret_, view);
@@ -214,79 +211,22 @@ std::optional<std::string> FieldEditor::Delete(TextCommand key,
     return std::nullopt;
   }
   std::string text(view.text);
-  UndoStep<std::string> step{
-      first, text.substr(first, last - first), "", caret_, anchor_, first,
-      first};
   text.erase(first, last - first);
-  reports_.Report(history_.Record(std::move(step), false, now));
   caret_ = first;
   anchor_ = first;
   return text;
 }
 
-// R44: the next undo or redo step as a new text, the caret and selection as
-// the step says. A step that doesn't fit the text, which the field's own
-// edits never make, empties the history.
-std::optional<std::string> FieldEditor::Step(bool undo, const FieldView &view) {
-  const auto step = undo ? history_.Undo() : history_.Redo();
-  if (!step) {
-    return std::nullopt;
-  }
-  return Apply(*step, undo, view);
-}
-
-// R51: the toolkit's undo or redo of the step `serial`, when that is the top
-// step; otherwise the step is stale, which the report tells it.
-std::optional<std::string> FieldEditor::UndoSerial(std::uint32_t serial,
-                                                   bool redo,
-                                                   const FieldView &view) {
-  Snap(view);
-  const auto step = redo ? history_.RedoIf(serial) : history_.UndoIf(serial);
-  if (!step) {
-    reports_.Report(TextStepKind::kStale, serial);
-    return std::nullopt;
-  }
-  std::optional<std::string> text = Apply(*step, !redo, view);
-  if (text) {
-    reports_.Report(redo ? TextStepKind::kRedone : TextStepKind::kUndone,
-                    serial);
-  } else {
-    reports_.Report(TextStepKind::kStale, serial);
-  }
-  return text;
-}
-
-std::optional<std::string> FieldEditor::Apply(const UndoStep<std::string> &step,
-                                              bool undo,
-                                              const FieldView &view) {
-  const std::string &gone = undo ? step.inserted : step.removed;
-  const std::string &back = undo ? step.removed : step.inserted;
-  if (step.start + gone.size() > view.text.size() ||
-      view.text.substr(step.start, gone.size()) != gone) {
-    ClearHistory();
-    return std::nullopt;
-  }
-  std::string text(view.text);
-  text.replace(step.start, gone.size(), back);
-  caret_ = undo ? step.caret_before : step.caret_after;
-  anchor_ = undo ? step.anchor_before : step.anchor_after;
-  return text;
-}
-
 std::optional<std::string> FieldEditor::Key(TextCommand key, bool shift,
-                                            const FieldView &view,
-                                            std::int64_t now) {
+                                            const FieldView &view) {
   Snap(view);
-  if (IsAreaKey(key)) {
+  if (IsAreaKey(key) || key == TextCommand::kUndo ||
+      key == TextCommand::kRedo) {
     return std::nullopt;
-  }
-  if (key == TextCommand::kUndo || key == TextCommand::kRedo) {
-    return Step(key == TextCommand::kUndo, view);
   }
   if (Deletes(key)) {
-    return Delete(key, view, now);
+    return Delete(key, view);
   }
-  history_.Break();
   if (key == TextCommand::kSelectAll) {
     anchor_ = 0;
     caret_ = view.text.size();
@@ -305,8 +245,7 @@ std::optional<std::string> FieldEditor::Key(TextCommand key, bool shift,
 
 std::optional<std::string> FieldEditor::Insert(std::string_view typed,
                                                std::uint16_t max_length,
-                                               const FieldView &view,
-                                               std::int64_t now) {
+                                               const FieldView &view) {
   Snap(view);
   if (!IsPrintable(typed)) {
     return std::nullopt;
@@ -324,11 +263,6 @@ std::optional<std::string> FieldEditor::Insert(std::string_view typed,
   std::string text;
   text.reserve(bytes);
   text.append(before).append(typed).append(after);
-  reports_.Report(history_.Record(
-      {first, std::string(view.text.substr(first, last - first)),
-       std::string(typed), caret_, anchor_, first + typed.size(),
-       first + typed.size()},
-      true, now));
   caret_ = first + typed.size();
   anchor_ = caret_;
   return text;
@@ -337,7 +271,6 @@ std::optional<std::string> FieldEditor::Insert(std::string_view typed,
 void FieldEditor::PressAt(double x, bool shift, std::int64_t now,
                           const FieldView &view) {
   Snap(view);
-  history_.Break();
   const std::uint8_t count = presses_.Press({x, 0}, now, view.scale);
   if (!shift && count >= 2) {
     const auto [first, last] = SegmentAt(view, x);

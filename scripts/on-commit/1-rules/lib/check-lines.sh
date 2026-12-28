@@ -279,7 +279,7 @@ rule_regex() {
     # core, whatever folder the include names.
     worker-no-editing)
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"([^"]*/)?'
-      printf '(field_editor|area_editor|grid_editor|text_keys|undo_history'
+      printf '(field_editor|area_editor|grid_editor|text_keys'
       printf '|press_counter)\\.h"'
       ;;
     # The process helper reads no manifest, so it includes no KDL header.
