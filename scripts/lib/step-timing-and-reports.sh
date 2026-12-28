@@ -191,13 +191,32 @@ step::report() {
   report="$(printf '%s:\n%s' "$(step::end "$1" "$2" "$3")" "$4")"
   printf '%s\n' "${report}"
   [[ -z "${STEP_FAILURE_LOG:-}" ]] \
-    || head -n "${STEP_FAILURE_LINES}" <<<"${report}" >>"${STEP_FAILURE_LOG}" \
+    || step::findings <<<"${report}" >>"${STEP_FAILURE_LOG}" \
     || true
 }
 
 # The lines of a failed step's output that STEP_FAILURE_LOG keeps: enough for
 # the first findings of a lint, not a whole failed build's.
 readonly STEP_FAILURE_LINES=60
+
+#######################################
+# Print, from a failed step's report read, its end line, then its first
+# STEP_FAILURE_LINES distinct lines that look like findings, or, when none
+# does, its first lines. A failed build's or test run's first lines are make's
+# commands and the time lines of its steps; its findings come thousands of
+# lines later, and half the refusals kept held none (2026-12-28).
+#######################################
+step::findings() {
+  awk -v most="${STEP_FAILURE_LINES}" '
+    NR == 1 { print; next }
+    NR <= most { first[NR] = $0 }
+    /(error|warning|fatal): |check failed|program failed|FAILED|Error [0-9]|^\[[^]]*\] ==> / {
+      if (!seen[$0]++ && kept < most) { print; kept++ }
+    }
+    END {
+      if (kept == 0) for (i = 2; i <= most && i in first; i++) print first[i]
+    }'
+}
 
 #######################################
 # Print the start and end lines of the steps inside a passing step, from its
