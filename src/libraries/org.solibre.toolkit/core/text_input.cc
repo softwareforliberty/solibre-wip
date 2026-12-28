@@ -105,8 +105,7 @@ void TextInput::AddArea(const FieldKey &area, AreaCopy &copy,
                         .copy = &copy,
                         .pending = &pending,
                         .geometry = &geometry,
-                        .editor = std::make_unique<display::AreaEditor>(),
-                        .serial = 0});
+                        .editor = std::make_unique<display::AreaEditor>()});
 }
 
 bool TextInput::Submit(Work work) {
@@ -273,14 +272,14 @@ bool TextInput::AreaEdited(Area &held,
   if (!held.copy->ApplyChange(change, false)) {
     return false;
   }
-  const std::uint32_t after = held.serial;
-  held.serial += 1;
-  held.pending->Changed(held.serial, after, before, made->start, made->end,
+  // The copy counts the serials: a set of the app's took one too.
+  const std::uint32_t after = held.copy->Serial();
+  const std::uint32_t serial = held.copy->NextSerial();
+  held.pending->Changed(serial, after, before, made->start, made->end,
                         inserted.size());
   // A step the stack cannot hold is lost; the text stays as typed.
-  [[maybe_unused]] const bool kept =
-      steps_->OnEdit(area, change, held.serial, time);
-  out_->ChangeArea(area, AreaChangeOut{.serial = held.serial,
+  [[maybe_unused]] const bool kept = steps_->OnEdit(area, change, serial, time);
+  out_->ChangeArea(area, AreaChangeOut{.serial = serial,
                                        .after = after,
                                        .start = made->start,
                                        .end = made->end,

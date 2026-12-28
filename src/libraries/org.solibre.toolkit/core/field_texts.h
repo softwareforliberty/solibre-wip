@@ -77,6 +77,14 @@ class FieldTexts final : public TextEvents,
              bool reverse) override;
 
  private:
+  /// A step of the area's own edits was undone or redone: its copy takes the
+  /// change, as a new one made after the last.
+  void ApplyToArea(const FieldKey &area, const TextChange &change,
+                   bool reverse);
+
+  /// The app hears where the area's caret is, read from its copy.
+  void ReportCaret(const FieldKey &area);
+
   // What the input sends: a field's text and caret, and its submission.
   void ChangeArea(const FieldKey &area, const AreaChangeOut &change) override;
   void SetField(const FieldKey &field, std::string_view text, std::size_t caret,
@@ -139,6 +147,8 @@ class FieldTexts final : public TextEvents,
   struct HeldArea {
     FieldKey area;
     const AreaCopy *copy = nullptr;
+    /// The copy's `Epoch` when the input took it.
+    std::uint32_t epoch = 0;
     std::unique_ptr<AreaPending> pending;
     std::unique_ptr<AreaView> view;
   };

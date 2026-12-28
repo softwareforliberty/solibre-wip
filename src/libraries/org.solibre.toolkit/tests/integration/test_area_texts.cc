@@ -8,9 +8,11 @@
 // jscpd:ignore-start (the fixture of the field's tests, over an area)
 #include <unistd.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -18,9 +20,11 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../support.h"
 #include "core/active_stack.h"
+#include "core/edits.h"
 #include "core/field_texts.h"
 #include "core/node_state.h"
 #include "core/text_layouts.h"
+#include "core/typing_record.h"
 #include "core/typing_steps.h"
 #include "core/window_model.h"
 #include "kit/unique_fd.h"
@@ -33,6 +37,7 @@
 namespace {
 
 namespace app = solibre::display::protocol::app;
+namespace edit = solibre::toolkit::detail::edit;
 using solibre::kit::UniqueFd;
 using solibre::testing::Expect;
 using solibre::toolkit::detail::ActiveStack;
@@ -46,6 +51,7 @@ using solibre::toolkit::detail::WindowSpec;
 using solibre::toolkit::testing::As;
 using solibre::toolkit::testing::FakeNodeEvents;
 using solibre::toolkit::testing::FakeStack;
+using solibre::toolkit::testing::FakeTextMemory;
 using solibre::toolkit::testing::FakeWindowEvents;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::MakeNode;
@@ -160,6 +166,102 @@ void TestAnAreaSetFreesTheTextsKeptForPresses() {
   Expect(rig.texts.KeptChanges(rig.Key()) == 0);
 }
 
+// A set of the app's takes a serial of the copy; the changes typed after the
+// worker answered it are made on it.
+void TestTypingAfterAnAnsweredSetIsMadeOnTheSetsSerial() {
+  Rig rig;
+  FakeTextMemory memory;
+  Expect(edit::SetAreaText(*rig.node, "ab", memory).has_value());
+  const auto sent = rig.model.Flush();
+  Expect(As<app::SetAreaTextOut>(sent.at(sent.size() - 1)).serial == 1);
+  Expect(rig.node->AnswerArea(std::nullopt));
+  rig.texts.AreaSet(rig.Key(), 1);
+  Expect(rig.Press(kLowerA, "c", kNone, 100));
+  const auto out = rig.model.Flush();
+  Expect(!out.empty() && Is<app::ChangeAreaTextOut>(out.at(out.size() - 1)));
+  const auto &change = As<app::ChangeAreaTextOut>(out.at(out.size() - 1));
+  Expect(change.after == 1 && change.serial == 2);
+  Expect(rig.texts.KeptChanges(rig.Key()) == 1);
+}
+
+// The app hears where the caret is from the copy: after a typed key, a move
+// and an undone step.
+void TestTheAppHearsTheCaretFromTheCopyAfterEachEditAndMove() {
+  Rig rig;
+  Expect(rig.Press(kReturn, "\r", kNone, 100));
+  Expect(rig.Press(kLowerA, "a", kNone, 200));
+  Expect(!rig.events.area_carets.empty());
+  const auto typed = rig.events.area_carets.back();
+  Expect(typed.line == 2 && typed.column == 2 && typed.lines == 2);
+  Expect(rig.Press(kLeft, "", kNone, 300));
+  const auto moved = rig.events.area_carets.back();
+  Expect(moved.line == 2 && moved.column == 1 && moved.selected == 0);
+  const std::size_t heard = rig.events.area_carets.size();
+  rig.texts.Apply(rig.Key(),
+                  solibre::toolkit::detail::TextChange{.start = 1,
+                                                       .removed = "",
+                                                       .inserted = "a",
+                                                       .caret_before = 1,
+                                                       .anchor_before = 1,
+                                                       .caret_after = 2,
+                                                       .anchor_after = 2},
+                  true);
+  Expect(rig.events.area_carets.size() == heard + 1);
+  Expect(rig.events.area_carets.back().lines == 2);
+}
+
+// Undoing a typed step is a new change of the text: it takes the next serial,
+// goes to the worker, is kept for presses and the app hears it.
+void TestAnUndoneStepIsANewChangeOfTheAreaSentToTheWorker() {
+  Rig rig;
+  Expect(rig.Press(kLowerA, "a", kNone, 100));
+  (void)rig.model.Flush();
+  const solibre::toolkit::detail::TextChange typed{.start = 0,
+                                                   .removed = "",
+                                                   .inserted = "a",
+                                                   .caret_before = 0,
+                                                   .anchor_before = 0,
+                                                   .caret_after = 1,
+                                                   .anchor_after = 1};
+  rig.texts.Apply(rig.Key(), typed, true);
+  Expect(rig.node->Area()->Body()->Size() == 0 &&
+         rig.node->Area()->Caret() == 0);
+  Expect(rig.events.area_edits.size() == 2);
+  Expect(rig.texts.KeptChanges(rig.Key()) == 2);
+  const auto out = rig.model.Flush();
+  Expect(out.size() == 1 && Is<app::ChangeAreaTextOut>(out.at(0)));
+  if (out.size() == 1 && Is<app::ChangeAreaTextOut>(out.at(0))) {
+    const auto &change = As<app::ChangeAreaTextOut>(out.at(0));
+    Expect(change.serial == 2 && change.after == 1 && change.text.empty());
+    Expect(change.start == 0 && change.end == 1 && change.caret == 0);
+  }
+  rig.texts.Apply(rig.Key(), typed, false);
+  Expect(rig.node->Area()->Body()->Size() == 1 &&
+         rig.node->Area()->Caret() == 1);
+  const auto again = rig.model.Flush();
+  Expect(again.size() == 1 && Is<app::ChangeAreaTextOut>(again.at(0)));
+  if (again.size() == 1 && Is<app::ChangeAreaTextOut>(again.at(0))) {
+    const auto &change = As<app::ChangeAreaTextOut>(again.at(0));
+    Expect(change.serial == 3 && change.after == 2 && change.text == "a");
+    Expect(change.start == 0 && change.end == 0 && change.caret == 1);
+  }
+}
+
+// The text the worker took is one the kept texts and the editor know nothing
+// of: the next key starts them again.
+void TestATextTheWorkerTookStartsTheKeptTextsAgain() {
+  Rig rig;
+  FakeTextMemory memory;
+  Expect(rig.Press(kLowerA, "a", kNone, 100));
+  Expect(rig.texts.KeptChanges(rig.Key()) == 1);
+  Expect(edit::SetAreaText(*rig.node, "xy", memory).has_value());
+  (void)rig.model.Flush();
+  Expect(rig.node->AnswerArea(std::nullopt));
+  Expect(rig.Press(kLowerA, "b", kNone, 200));
+  Expect(rig.node->Area()->Body()->Copy(0, 3).value_or("") == "xyb");
+  Expect(rig.texts.KeptChanges(rig.Key()) == 1);
+}
+
 void TestAViewportOfAnOlderTextMovesWithTheChangesAfterIt() {
   Rig rig;
   TypeAbThenPressAtTheStart(rig);
@@ -216,6 +318,10 @@ int main() {
   TestEnterTypesANewlineAndAMoveOnlySendsTheCaret();
   TestAPressPlacesTheCaretAndTypingGoesThere();
   TestAnAreaSetFreesTheTextsKeptForPresses();
+  TestTypingAfterAnAnsweredSetIsMadeOnTheSetsSerial();
+  TestAnUndoneStepIsANewChangeOfTheAreaSentToTheWorker();
+  TestTheAppHearsTheCaretFromTheCopyAfterEachEditAndMove();
+  TestATextTheWorkerTookStartsTheKeptTextsAgain();
   TestAViewportOfAnOlderTextMovesWithTheChangesAfterIt();
   TestAnEditWaitsForTheFontsAndThenGoesThrough();
   TestAJoinedAreasEditsGoToItsStacksStepsAndUndoAsksTheStack();

@@ -491,6 +491,10 @@ void TestAnAreaSetMakesTheSetTextTheCopyAndCallsNoEditHandler() {
   Expect(AreaText(fixture) == "the set text");
   Expect(fixture.events.area_edits.empty());
   Expect(fixture.events.area_refusals.empty());
+  // The caret went to the end of the text the copy became.
+  Expect(fixture.events.area_carets.size() == 1);
+  Expect(!fixture.events.area_carets.empty() &&
+         fixture.events.area_carets.back().column == 13);
 }
 
 void TestARefusedSetKeepsTheCopyAndTellsTheAppWhy() {

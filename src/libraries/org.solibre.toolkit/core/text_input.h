@@ -217,7 +217,6 @@ class TextInput {
     AreaPending *pending = nullptr;
     AreaGeometry *geometry = nullptr;
     std::unique_ptr<display::AreaEditor> editor;
-    std::uint32_t serial = 0;
   };
 
   [[nodiscard]] Area *Find(const FieldKey &area);

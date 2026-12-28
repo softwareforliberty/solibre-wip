@@ -89,6 +89,9 @@ class AreaCopy {
     caret_ = caret;
     anchor_ = anchor;
   }
+  /// Where the caret is, in the units of `TextAreaCaret`: its 1-based line
+  /// and column, the code points selected and the lines the text has.
+  [[nodiscard]] TextAreaCaret Report() const;
   /// Puts `change` on the text, or takes it off when `reverse`, and sets the
   /// caret and the anchor to those after it, or before it when reversed.
   /// `NoMemory`, with nothing changed, when the text cannot be held.

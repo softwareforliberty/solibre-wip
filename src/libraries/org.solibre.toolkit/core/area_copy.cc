@@ -14,6 +14,7 @@
 #include "area_text_body.h"
 #include "ports.h"
 #include "protocol/app.h"
+#include "scene/area_caret.h"
 #include "scene/text_check.h"
 #include "scene/text_rope.h"
 #include "typing_record.h"
@@ -62,6 +63,12 @@ std::expected<AppliedEdit, scene::NoMemory> AreaCopy::Apply(
   serial_ = edited.serial;
   return AppliedEdit{start, end,
                      std::make_shared<const AreaTextBody>(*inserted)};
+}
+
+TextAreaCaret AreaCopy::Report() const {
+  const display::CaretReport report =
+      display::CaretOf(body_->Rope(), caret_, anchor_);
+  return {report.line, report.column, report.selected, report.lines};
 }
 
 std::expected<void, scene::NoMemory> AreaCopy::ApplyChange(

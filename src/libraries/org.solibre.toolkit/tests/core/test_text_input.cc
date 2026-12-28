@@ -217,7 +217,7 @@ class RowGeometry final : public AreaGeometry {
 struct Rig {
   explicit Rig(const std::string &text) : stack(memory), steps(stack, models) {
     app::AreaEdited edited;
-    edited.serial = 1;
+    edited.serial = 0;
     edited.text = text;
     Expect(copy.Apply(edited, texts).has_value());
     models.Add(kArea, copy);

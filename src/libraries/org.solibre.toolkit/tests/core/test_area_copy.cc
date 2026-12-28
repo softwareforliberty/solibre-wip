@@ -464,6 +464,18 @@ void TestAChangeIsAppliedWithItsCaretsAndReversedWithTheOldOnes() {
   Expect(copy.Caret() == 3 && copy.Anchor() == 1);
 }
 
+// Covers: toolkit-polish R44, file-tracking R40
+void TestTheCaretReportComesFromTheCopysTextCaretAndAnchor() {
+  AreaCopy copy;
+  FakeTextMemory memory;
+  Expect(copy.Report() == solibre::toolkit::TextAreaCaret{});
+  Expect(copy.Apply(Edit(1, 0, 0, "ab\ncd"), memory).has_value());
+  copy.SetSelection(4, 1);
+  const solibre::toolkit::TextAreaCaret report = copy.Report();
+  Expect(report.line == 2 && report.column == 2);
+  Expect(report.selected == 3 && report.lines == 2);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -492,5 +504,6 @@ int main() {
   TestAReplayOfAnEmptyCopyWithNoSetSendsNothing();
   TestAnOutstandingSetOfAnEmptyCopyIsSentAgain();
   TestAReplayThatCannotSealChangesNothing();
+  TestTheCaretReportComesFromTheCopysTextCaretAndAnchor();
   return check_status();
 }

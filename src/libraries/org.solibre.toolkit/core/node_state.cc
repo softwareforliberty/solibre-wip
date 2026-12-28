@@ -526,6 +526,8 @@ bool NodeState::AnswerArea(std::optional<AreaRefusal> refusal) {
   if (area_->HasUnsent()) {
     AreaSetQueued();
   }
+  // TODO: file-tracking step H - queue a set-caret to the end of the text
+  // after a successful answer, once the worker handles set-caret.
   return true;
 }
 

@@ -322,6 +322,9 @@ class FakeNodeEvents final : public detail::NodeEvents {
   void AreaRefused(AreaRefusal reason) override {
     area_refusals.push_back(reason);
   }
+  void AreaCaret(const TextAreaCaret &caret) override {
+    area_carets.push_back(caret);
+  }
   void GridEvent(const app::GridEvent &event) override {
     grid_events.push_back(event);
     if (during_grid_event) {
@@ -340,6 +343,8 @@ class FakeNodeEvents final : public detail::NodeEvents {
   /// The edits of a text area, as applied, and the sets refused.
   std::vector<detail::AppliedEdit> area_edits;
   std::vector<AreaRefusal> area_refusals;
+  /// The caret reports of a text area, in order.
+  std::vector<TextAreaCaret> area_carets;
 
   std::vector<bool> hovers;
   /// The state each flip of a switch left it in, which differed from before.

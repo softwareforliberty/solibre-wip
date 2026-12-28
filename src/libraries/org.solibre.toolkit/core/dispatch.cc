@@ -363,6 +363,8 @@ void Dispatch::On(const display::protocol::app::AreaSet &set) {
     // The copy has the text before the app hears it holds it; and a set that
     // waits behind this one is the text last given, which is not yet held.
     if (node->AnswerArea(std::nullopt) && !node->Area()->HasUnsent()) {
+      // The caret went to the end of the text, which the app hears.
+      node->Events()->AreaCaret(node->Area()->Report());
       node->Events()->AreaHeld();
     }
   }

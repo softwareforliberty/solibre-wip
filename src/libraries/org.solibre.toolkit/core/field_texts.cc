@@ -94,13 +94,16 @@ NodeState *FieldTexts::ReadyArea(const FieldKey &area) {
   }
   AreaCopy &copy = *node->Area();
   HeldArea *now = held == areas_.end() ? nullptr : &*held;
-  if (now == nullptr || now->copy != &copy) {
+  // A text the editor and the kept texts knew nothing of (a set the worker
+  // took, a new session) starts them again.
+  if (now == nullptr || now->copy != &copy || now->epoch != copy.Epoch()) {
     if (now == nullptr) {
       now = &areas_.emplace_back();
       now->area = area;
       now->view = std::make_unique<AreaView>(*layouts_, 0);
     }
     now->copy = &copy;
+    now->epoch = copy.Epoch();
     now->pending = std::make_unique<AreaPending>();
     input_.AddArea(area, copy, *now->pending, *now->view);
   }
@@ -349,9 +352,41 @@ void FieldTexts::AreaRefused(const FieldKey & /*area*/,
 void FieldTexts::Apply(const FieldKey &field, const TextChange &change,
                        bool reverse) {
   NodeState *node = FieldNode(field);
-  if (node != nullptr && ApplyToField(*node->Model(), change, reverse)) {
-    Follow(field);
+  if (node != nullptr) {
+    if (ApplyToField(*node->Model(), change, reverse)) {
+      Follow(field);
+    }
+    return;
   }
+  if (ReadyArea(field) != nullptr) {
+    ApplyToArea(field, change, reverse);
+  }
+}
+
+void FieldTexts::ApplyToArea(const FieldKey &area, const TextChange &change,
+                             bool reverse) {
+  const auto held = std::ranges::find_if(
+      areas_, [&area](const HeldArea &one) { return one.area == area; });
+  AreaCopy &copy = *AreaNode(area)->Area();
+  const std::string_view taken = reverse ? change.inserted : change.removed;
+  const std::string_view put = reverse ? change.removed : change.inserted;
+  const display::scene::TextRope before = copy.Body()->Rope();
+  const std::size_t start = std::min(change.start, before.Size());
+  const std::size_t end = std::min(start + taken.size(), before.Size());
+  if (!copy.ApplyChange(change, reverse)) {
+    return;
+  }
+  // A reversal is a new change of the text, made on the one before it.
+  const std::uint32_t after = copy.Serial();
+  const std::uint32_t serial = copy.NextSerial();
+  held->pending->Changed(serial, after, before, start, end, put.size());
+  ChangeArea(area, AreaChangeOut{.serial = serial,
+                                 .after = after,
+                                 .start = start,
+                                 .end = end,
+                                 .text = put,
+                                 .caret = copy.Caret(),
+                                 .anchor = copy.Anchor()});
 }
 
 void FieldTexts::ChangeArea(const FieldKey &area, const AreaChangeOut &change) {
@@ -378,6 +413,15 @@ void FieldTexts::ChangeArea(const FieldKey &area, const AreaChangeOut &change) {
         AppliedEdit{change.start, change.end,
                     std::make_shared<const AreaTextBody>(*inserted)});
   }
+  ReportCaret(area);
+}
+
+void FieldTexts::ReportCaret(const FieldKey &area) {
+  // A handler may have removed its area: the node is found again.
+  if (const NodeState *node = AreaNode(area);
+      node != nullptr && node->Events() != nullptr) {
+    node->Events()->AreaCaret(node->Area()->Report());
+  }
 }
 
 void FieldTexts::SetCaret(const FieldKey &area, std::size_t caret,
@@ -391,6 +435,7 @@ void FieldTexts::SetCaret(const FieldKey &area, std::size_t caret,
                                .text = {},
                                .caret = caret,
                                .anchor = anchor});
+    ReportCaret(area);
   }
 }
 
