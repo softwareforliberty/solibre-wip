@@ -16,7 +16,7 @@
 #include <string_view>
 #include <vector>
 
-#include "scene/grid_geometry.h"
+#include "grid_geometry.h"
 
 namespace solibre::display {
 
@@ -222,4 +222,4 @@ class GridEditor {
 
 }  // namespace solibre::display
 
-#endif  // SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_GRID_EDITOR_H_
+#endif  // SOLIBRE_DISPLAY_SCENE_GRID_EDITOR_H_

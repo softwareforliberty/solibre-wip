@@ -1442,8 +1442,8 @@ app_allowed() {
 # rules): its core names standard headers and its own; its views and main.cc
 # also the toolkit's public headers, the app framework's and core/; only
 # main.cc also the pin port; its tests also the shared test helpers. Its
-# sources have no sys/. Only tests/grid-loop/ also names the worker's core/grid_editor.h and
-# scene/grid_geometry.h.
+# sources have no sys/. Only tests/grid-loop/ also names the scene's
+# grid_editor.h and grid_geometry.h.
 spreadsheet_allowed() {
   local std='<[a-z0-9_]+>' own='"[^"/]*"'
   local memory='<solibre/memory/memory\.h>'
@@ -1465,7 +1465,7 @@ spreadsheet_allowed() {
     */tests/grid-loop/*)
       printf 'include[[:space:]]+(%s|%s|%s|%s|%s' "${std}" "${own}" \
         "${library_headers}" "${core}" "${harness}"
-      printf '|"scene/grid_geometry\\.h")'
+      printf '|"scene/grid_(editor|geometry)\\.h")'
       ;;
     # The run's test also drives the loop's watch with a pipe and reads what the
     # app sent (adoption R1), as Text Editor's run test does.
@@ -1525,20 +1525,19 @@ app_denied() {
   esac
   case "$1" in
     */org.solibre.spreadsheet/tests/grid-loop/*) denied+="$(worker_core_denied)" ;;
-    */org.solibre.spreadsheet/*) denied+='|"core/grid_editor\.h"' ;;
+    */org.solibre.spreadsheet/*) denied+='|"scene/grid_editor\.h"' ;;
     *) ;;
   esac
   printf 'include[[:space:]]+(%s)' "${denied}"
 }
 
-# Prints, as a regex alternative, every header of the worker's core/ but
-# grid_editor.h, which Spreadsheet's grid-loop tests may name and Spreadsheet's
-# own core/ cannot be mistaken for: the folder name is the same. Prints
-# nothing when the worker has none.
+# Prints, as a regex alternative, every header of the worker's core/, which
+# Spreadsheet's own core/ cannot be mistaken for: the folder name is the same.
+# Prints nothing when the worker has none.
 worker_core_denied() {
   local names
   names="$(git ls-files 'src/services/org.solibre.display/display-worker/core/*.h' \
-    | sed -e 's|.*/||' -e 's|[.]|\\.|g' | grep -vxF 'grid_editor\.h' \
+    | sed -e 's|.*/||' -e 's|[.]|\\.|g' \
     | paste -sd '|' - || true)"
   [[ -z "${names}" ]] || printf '|"core/(%s)"' "${names}"
 }

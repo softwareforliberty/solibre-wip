@@ -15,9 +15,9 @@
 #include "../../../../../../tests/support/check.h"
 #include "../../../../../../tests/support/cxx/expect.h"
 #include "core/grid_cells.h"
-#include "core/grid_editor.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
+#include "scene/grid_editor.h"
 #include "scene/grid_geometry.h"
 #include "scene/text_rope.h"
 

@@ -3,7 +3,7 @@
 // A grid's selection, pending edit, open edit and the events it tells the
 // app, with no app: every key and press, the serial rules of the app's calls,
 // and the room the outbox has.
-#include "core/grid_editor.h"
+#include "scene/grid_editor.h"
 
 #include <array>
 #include <cstddef>

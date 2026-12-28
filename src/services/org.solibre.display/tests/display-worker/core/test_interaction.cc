@@ -10,6 +10,7 @@
 // release, and the hover.
 #include "core/interaction.h"
 
+// jscpd:ignore-start (each test names the headers it uses)
 #include <algorithm>
 #include <cstdint>
 #include <functional>
@@ -25,7 +26,6 @@
 #include "../../../../../../tests/support/cxx/expect.h"
 #include "../../drawing/fixtures.h"
 #include "core/frame.h"
-#include "core/grid_editor.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
 #include "core/tokens.h"
@@ -35,9 +35,11 @@
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "rule_unicode.h"
+#include "scene/grid_editor.h"
 #include "scene/keysyms.h"
 #include "scene/text_keys.h"
 #include "scene/text_layout.h"
+// jscpd:ignore-end
 
 // The numbers are the cases' boxes and points.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

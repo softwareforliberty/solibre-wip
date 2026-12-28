@@ -8,10 +8,10 @@
 #include <utility>
 
 #include "grid_cells.h"
-#include "grid_editor.h"
 #include "number_fit.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
+#include "scene/grid_editor.h"
 #include "scene/grid_geometry.h"
 #include "scroller.h"
 

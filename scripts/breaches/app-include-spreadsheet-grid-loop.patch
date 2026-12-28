@@ -1,4 +1,4 @@
-Rule: Spreadsheet's grid-loop tests name no display header but grid_editor.h and grid_geometry.h
+Rule: Spreadsheet's grid-loop tests name no display header but the scene's grid_editor.h and grid_geometry.h
 Fails with: ==> the apps use only the public toolkit API failed (
 Reads: scripts/on-commit/1-rules/lib/check-lines.sh
 diff --git a/src/applications/org.solibre.spreadsheet/tests/grid-loop/breach.cc b/src/applications/org.solibre.spreadsheet/tests/grid-loop/breach.cc
