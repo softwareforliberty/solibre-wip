@@ -86,16 +86,18 @@ def test_seed_trees_and_root_file_systems_are_not_entries(tmp_path: Path) -> Non
     assert all(path.is_dir() for path in kept)
 
 
-def test_a_store_under_its_cap_is_left_as_it_is(tmp_path: Path) -> None:
+def test_a_store_at_most_ninety_percent_of_its_cap_is_left_as_it_is(
+    tmp_path: Path,
+) -> None:
     folder = make_entry(tmp_path, key_of(1), 2)
 
-    result = trim.trim(tmp_path, cap_gb=2)
+    result = trim.trim(tmp_path, cap_gb=3)
 
     assert result.removed == 0
     assert folder.is_dir()
 
 
-def test_a_store_over_its_cap_loses_the_oldest_used_first_down_to_ninety_percent(
+def test_a_store_over_its_cap_loses_the_oldest_used_first_down_to_eighty_percent(
     tmp_path: Path,
 ) -> None:
     oldest = make_entry(tmp_path, key_of(1), 3, used_ago=5 * HOUR)
@@ -105,14 +107,31 @@ def test_a_store_over_its_cap_loses_the_oldest_used_first_down_to_ninety_percent
 
     result = trim.trim(tmp_path, cap_gb=10)
 
-    # 12 GB is over 10; 9 GB (after one) is at most 90% of 10, so one goes.
-    assert result.removed == 1
-    assert result.freed == 3 * GB
-    assert result.size == 9 * GB
+    # 12 GB is over 10; 6 GB (after two) is at most 80% of 10, so two go.
+    assert result.removed == 2
+    assert result.freed == 6 * GB
+    assert result.size == 6 * GB
     assert not oldest.exists()
-    assert middle.is_dir()
+    assert not middle.exists()
     assert newest.is_dir()
     assert other.is_dir()
+
+
+def test_a_store_between_ninety_percent_and_its_cap_is_trimmed_to_eighty(
+    tmp_path: Path,
+) -> None:
+    folders = [
+        make_entry(tmp_path, key_of(number), 2, used_ago=(9 - number) * HOUR)
+        for number in range(1, 6)
+    ]
+
+    # 10 GB is under the cap of 11 but over 90% of it; 8 GB is under 80%.
+    result = trim.trim(tmp_path, cap_gb=11)
+
+    assert result.removed == 1
+    assert not folders[0].exists()
+    assert all(folder.is_dir() for folder in folders[1:])
+    assert trim.trimmed_lately(tmp_path, cap_gb=11)
 
 
 def test_trimming_goes_on_until_the_store_is_at_most_ninety_percent(
@@ -586,9 +605,9 @@ def test_the_size_trim_removes_unit_entries_least_recently_used_first(
 
     result = trim.trim(tmp_path, cap_gb=10)
 
-    assert result.removed == 1
-    assert not oldest.exists()
-    assert (middle.is_dir(), newest.is_dir(), other.is_dir()) == (True, True, True)
+    assert result.removed == 2
+    assert (oldest.exists(), middle.exists()) == (False, False)
+    assert (newest.is_dir(), other.is_dir()) == (True, True)
 
 
 def test_a_unit_entry_unused_for_fourteen_days_is_not_expired_under_the_cap(

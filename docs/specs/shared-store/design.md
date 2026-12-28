@@ -474,8 +474,9 @@ that needs it (rebuild plan), which stops for a decision if it fails:
   `VENDOR_SRC`, rename → every later container mounts the folder
   read-only.
 - **Trim (R33, R34):** `store trim` takes the `trim` lock without waiting
-  (held: return); sums entry sizes; if over the cap, `discard`s entries
-  oldest use first, skipping uses in the last hour, until under 90%;
+  (held: return); sums entry sizes; if over 90% of the cap, `discard`s
+  entries oldest use first, skipping uses in the last hour, until under 80%
+  (store-trim-interval R3);
   prints R33's lines.
 - **Prune (R36 to R39), migration (R40):** host only, through Docker's
   listings, removing nothing under `DRY_RUN` or without `--remove`.

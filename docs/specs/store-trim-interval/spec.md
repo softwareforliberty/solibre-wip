@@ -12,7 +12,7 @@ just done.
 ## Requirements
 
 - **R1:** `python -m tools.store trim --unless-recent` does nothing, and says
-  nothing, when the last full trim ended less than 10 minutes ago and left
+  nothing, when the last full trim ended less than an hour ago and left
   the store's entries at most 90% of the cap. Every full trim records when it
   ended and the size it left in the store's `last-trim` file. When that file
   is missing or can't be read, the trim runs. A trim without the option
@@ -21,10 +21,16 @@ just done.
   `scripts/on-commit/lib/run.bash`) passes `--unless-recent`. The audit's
   trim after the mutation tests, which may have built hundreds of programs,
   doesn't.
+- **R3:** A full trim that finds the store's entries over 90% of the cap,
+  under it or not, removes them in order of last use, oldest first, until
+  they are at most 80% of it, by shared-store R33's other rules.
 
-Why 10% of the cap: at the default 250 GB that is 25 GB, more than any run
-other than a whole-tree build writes in ten minutes. The cap is a soft limit,
-and the next full trim brings the store back under it.
+Why 10% of the cap, and 20% left by a trim: a trim had left the store at
+90% and the runs that followed grew it past that within minutes, so it sat
+between 90% and the cap, where no trim stood in for the next, and every gate
+scanned it (2026-12-28). A trim now leaves 50 GB at the default 250 GB, more
+than the runs of an hour other than whole-tree builds write. The cap is a
+soft limit, and the next full trim brings the store back under it.
 
 ## Out of scope
 
@@ -34,3 +40,4 @@ and the next full trim brings the store back under it.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-28 | R1, R3 | A trim stands in for an hour, and one over 90% trims to 80% | The store sat between 90% and its cap, so every gate scanned it, 5 to 9 s (the user approved, 2026-12-28) |

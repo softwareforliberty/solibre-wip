@@ -332,9 +332,9 @@ read-only by the first entry of the rebuild plan and written here.
 - **R33:** The store's cap is 50 GB, and `SOLIBRE_STORE_CAP_GB` sets it
   in whole GB (any other value prints `store: SOLIBRE_STORE_CAP_GB must be a whole
   number of GB, not '<value>'` on stderr and exits 2).
-  Trimming a store over its cap removes entries in order of last use,
-  oldest first, until the store is at most 90% of the cap, never an entry
-  used in the last hour, and prints `store: trimmed <n> entries, <x> GB;
+  Trimming a store over 90% of its cap removes entries in order of last
+  use, oldest first, until the store is at most 80% of the cap
+  (store-trim-interval R3), never an entry used in the last hour, and prints `store: trimmed <n> entries, <x> GB;
   <y> GB of <cap> GB`. A store still over its cap after that prints
   `store: <y> GB is over the cap of <cap> GB in entries used in the last
   hour; raise SOLIBRE_STORE_CAP_GB` on stderr; neither fails the run.

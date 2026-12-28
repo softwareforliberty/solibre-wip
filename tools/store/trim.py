@@ -21,7 +21,12 @@ KINDS = ("objects", "programs", "builds", UNITS, RECORDS)
 GRACE_SECONDS = 3600
 STALE_SECONDS = 24 * 3600
 RECORD_EXPIRY_SECONDS = 14 * 24 * 3600
-TARGET_PERCENT = 90
+# A full trim that finds the entries over TRIGGER_PERCENT of the cap removes
+# the oldest used down to TARGET_PERCENT (store-trim-interval R3): the store
+# sat between 90% and the cap, where a run's trim never stood in for the
+# next (R1), so every gate scanned it, 5 to 9 s (2026-12-28).
+TRIGGER_PERCENT = 90
+TARGET_PERCENT = 80
 TRIM_LOCK = "trim"
 # Touched by a trim that removes an entry, so a work folder can tell its key
 # files may name removed entries (marks.forget_gone).
@@ -37,8 +42,8 @@ SIZES = "sizes"
 # that trim is younger than RECENT_SECONDS and left more than a tenth of the
 # cap free (store-trim-interval R1).
 LAST_TRIM = "last-trim"
-RECENT_SECONDS = 600
-RECENT_ROOM_PERCENT = 10
+RECENT_SECONDS = 3600
+RECENT_ROOM_PERCENT = 100 - TRIGGER_PERCENT
 
 
 @dataclass(frozen=True)
@@ -305,11 +310,13 @@ def trim(
     now: float | None = None,
     keep_since: float | None = None,
 ) -> Trimmed:
-    """Remove the entries used longest ago while the store is over its cap.
+    """Remove the entries used longest ago while the store is near its cap.
 
-    Pass records unused for 14 days go first, over the cap or not. Then
-    entries go oldest use first until the store holds at most 90% of the
-    cap, never a pass record, never one used in the last hour and never one
+    Pass records unused for 14 days go first, over the cap or not. Then,
+    when the entries are over TRIGGER_PERCENT of the cap, entries go oldest
+    use first until the store holds at most TARGET_PERCENT of the cap, so
+    the trims of the next hour's runs can skip their scans (R1), never a
+    pass record, never one used in the last hour and never one
     used since ``keep_since``, when given: a run that began then keeps what
     it used, however long it has run, so a whole-tree run's own trim never
     evicts its first entries (follow-up 8). Stages
@@ -335,7 +342,7 @@ def trim(
         expired, expired_bytes = _expire_records(store, moment)
         found, marks = _scan_measured(store)
         total = sum(entry.size for entry in found)
-        if total <= cap_gb * BYTES_PER_GB:
+        if total <= cap_gb * BYTES_PER_GB * TRIGGER_PERCENT // 100:
             _remember(store, found, marks, moment, total)
             return Trimmed(
                 removed=expired,
