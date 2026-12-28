@@ -162,64 +162,6 @@ class FakeWorkerOutput final : public WorkerOutput {
     }
     return true;
   }
-  /// An `area-edited` sent in its `Out` form: the connection takes it when it
-  /// has room, as any message, and it is logged as `app area-edited <window>
-  /// <node> serial <serial> [<start>,<end>) "<inline text>"` or `... memfd
-  /// <bytes>`. Its descriptor is only borrowed.
-  bool ToApp(const protocol::app::AreaEditedOut &message) override {
-    if (app_room_ == 0) {
-      return false;
-    }
-    app_room_ = app_room_ > 0 ? app_room_ - 1 : app_room_;
-    std::string line = "app area-edited " + std::to_string(message.window) +
-                       " " + std::to_string(message.node) + " serial " +
-                       std::to_string(message.serial) + " [" +
-                       std::to_string(message.start) + "," +
-                       std::to_string(message.end) + ") ";
-    line += message.text_memfd.bytes == 0
-                ? "\"" + message.text + "\""
-                : "memfd " + std::to_string(message.text_memfd.bytes);
-    log_.push_back(line);
-    edited_.push_back(
-        {message.text, message.text_memfd.fd, message.text_memfd.bytes});
-    // An app joined to the worker is told an inline edit; one that went in
-    // sealed memory has no descriptor to hand on.
-    if (message.text_memfd.bytes == 0) {
-      protocol::app::AreaEdited told;
-      told.window = message.window;
-      told.node = message.node;
-      told.serial = message.serial;
-      told.start = message.start;
-      told.end = message.end;
-      told.text = message.text;
-      to_app_.emplace_back(std::move(told));
-    }
-    return true;
-  }
-  /// An `area-edited` the connection took: its inline text, the descriptor
-  /// it borrowed and the bytes in it.
-  struct TakenEdit {
-    std::string text;
-    int memfd = -1;
-    std::uint64_t memfd_bytes = 0;
-  };
-  [[nodiscard]] const std::vector<TakenEdit> &TakenEdits() const {
-    return edited_;
-  }
-  /// Seals made so far, and the `errno` the next ones fail with (0: none).
-  [[nodiscard]] int Seals() const { return seals_; }
-  void FailSeals(int error) { seal_error_ = error; }
-  std::expected<protocol::app::Memfd, int> SealAreaText(
-      const scene::TextRope &text) override {
-    ++seals_;
-    if (seal_error_ != 0) {
-      return std::unexpected(seal_error_);
-    }
-    protocol::app::Memfd memfd;
-    memfd.fd = kit::UniqueFd(::memfd_create("fake", MFD_CLOEXEC));
-    memfd.bytes = text.Size();
-    return memfd;
-  }
   /// The messages the app's connection took since the last call, which a test
   /// that joins an app to the worker hands to it.
   std::vector<protocol::app::FromWorker> TakeToApp() {
@@ -721,13 +663,6 @@ class FakeWorkerOutput final : public WorkerOutput {
       return "pop-up-answer " + std::to_string(answer->pop_up) + " " +
              std::to_string(answer->item);
     }
-    if (const auto *caret = std::get_if<app::AreaCaret>(&message)) {
-      return "area-caret " + std::to_string(caret->window) + " " +
-             std::to_string(caret->node) + " " + std::to_string(caret->line) +
-             ":" + std::to_string(caret->column) + " sel " +
-             std::to_string(caret->selected) + " of " +
-             std::to_string(caret->lines);
-    }
     if (const auto *pointer = std::get_if<app::GridPointer>(&message)) {
       return "grid-pointer " + std::to_string(pointer->window) + " " +
              std::to_string(pointer->node) + " " +
@@ -748,9 +683,6 @@ class FakeWorkerOutput final : public WorkerOutput {
   std::shared_ptr<const std::string> area_text_ =
       std::make_shared<const std::string>();
   std::string area_text_problem_;
-  std::vector<TakenEdit> edited_;
-  int seals_ = 0;
-  int seal_error_ = 0;
   std::string map_problem_;
   std::string theme_problem_;
   std::string pixels_problem_;

@@ -255,10 +255,10 @@ void TestTheTextAreaHasItsFocusRingOff() {
 }
 
 // Covers: toolkit-polish R36: the bar says the caret's place, the lines and
-// the selection the worker reports, with no grouping of digits.
+// the selection of the toolkit's copy of the text, once the worker holds it.
 void TestTheBarSaysWhereTheCaretIs() {
   namespace app = solibre::display::protocol::app;
-  app::AreaCaret report;
+  app::AreaSet held;
   {
     // The ids of the text area are those of a first run.
     Controlled first;
@@ -266,17 +266,13 @@ void TestTheBarSaysWhereTheCaretIs() {
     const auto areas = solibre::toolkit::testing::SentOf<app::SetTextArea>(
         first.harness.Platform());
     Expect(areas.size() == 1);
-    report.window = areas.front().window;
-    report.node = areas.front().node;
+    held.window = areas.front().window;
+    held.node = areas.front().node;
   }
-  report.line = 2;
-  report.column = 3;
-  report.selected = 4;
-  report.lines = 12000;
   Controlled controlled;
 
-  Expect(controlled.harness.Run(
-             {solibre::toolkit::testing::Messages(report)}) == 1);
+  Expect(controlled.harness.Run({solibre::toolkit::testing::Messages(held)}) ==
+         1);
 
   const auto texts = solibre::toolkit::testing::SentOf<app::SetText>(
       controlled.harness.Platform());
@@ -284,9 +280,9 @@ void TestTheBarSaysWhereTheCaretIs() {
     return std::ranges::any_of(
         texts, [&wanted](const auto &set) { return set.text == wanted; });
   };
-  Expect(said("Ln 2, Col 3"));
-  Expect(said("12000 lines"));
-  Expect(said("4 selected"));
+  Expect(said("Ln 1, Col 1"));
+  Expect(said("1 line"));
+  Expect(said(""));
 }
 
 // The number of boxes of `window` the app hid, in all it sent.

@@ -1015,8 +1015,6 @@ struct App {
     all.push_back(Make(0, app::SetTooltip{2, 4, "", 2147483647}));
     all.push_back(Make(0, app::ScrollTo{2, 5, 9}));
     all.push_back(Make(1, app::BoxSized{2, 5, 65536, 0}));
-    all.push_back(Make(1, app::AreaCaret{2, 8, 3, 9, 4, 12}));
-    all.push_back(Make(1, app::AreaCaret{2, 8, 1, 1, 0, 1}));
     // Version 11: the theme and fonts the toolkit lays text out with.
     all.push_back(Make(
         1,
@@ -1714,17 +1712,6 @@ void TestAppWorkerMessageLimits() {
   EXPECT(!Allowed<App>(app::Resized{1, 63, 64}));
   EXPECT(!Allowed<App>(app::Resized{1, 64, 4097}));
   EXPECT(Allowed<App>(app::Ping{0}));
-  // Covers: toolkit-polish R44: a caret is a line and column from 1.
-  constexpr std::uint64_t kLargest = 9223372036854775807ULL;
-  EXPECT(Allowed<App>(app::AreaCaret{1, 0, 1, 1, 0, 1}));
-  EXPECT(Allowed<App>(
-      app::AreaCaret{1, 0, kLargest, kLargest, kLargest, kLargest}));
-  EXPECT(!Allowed<App>(app::AreaCaret{0, 0, 1, 1, 0, 1}));
-  EXPECT(!Allowed<App>(app::AreaCaret{1, 0, 0, 1, 0, 1}));
-  EXPECT(!Allowed<App>(app::AreaCaret{1, 0, 1, 0, 0, 1}));
-  EXPECT(!Allowed<App>(app::AreaCaret{1, 0, 1, 1, 0, 0}));
-  EXPECT(!Allowed<App>(app::AreaCaret{1, 0, kLargest + 1, 1, 0, 1}));
-  EXPECT(!Allowed<App>(app::AreaCaret{1, 0, 1, 1, kLargest + 1, 1}));
 }
 
 app::SetSurfaceOut ValidSurface(Descriptors *fds) {

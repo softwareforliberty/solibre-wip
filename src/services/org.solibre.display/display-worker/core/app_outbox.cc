@@ -4,22 +4,15 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
-#include <map>
 #include <optional>
-#include <set>
-#include <string>
-#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
 
-#include "area_edits.h"
 #include "protocol/app.h"
-#include "scene/area_editor.h"
 #include "scene/kept_messages.h"
 #include "scene/limits.h"
-#include "scene/text_rope.h"
 
 namespace solibre::display {
 namespace {
@@ -31,11 +24,6 @@ template <typename... Kinds>
 bool HoldsAny(const app::FromWorker &message) {
   return (std::holds_alternative<Kinds>(message) || ...);
 }
-
-/// The first retry of a seal, and the longest wait between two, in
-/// microseconds (R9).
-constexpr std::int64_t kFirstRetry = 100'000;
-constexpr std::int64_t kLongestRetry = 1'000'000;
 
 // Whether the message is one of a focused set, which a `focused-app` starts.
 bool InFocusedSet(const app::FromWorker &message) {
@@ -68,13 +56,6 @@ std::optional<scene::KeptMessage> KeptOf(const app::FromWorker &message) {
     return scene::KeptMessage{
         scene::MessageKind::kUndoAsked, asked->window, {}, asked->redo};
   }
-  if (const auto *caret = std::get_if<app::AreaCaret>(&message)) {
-    scene::KeptMessage kept{
-        scene::MessageKind::kAreaCaret, 0, {}, false, caret->window};
-    kept.caret = {caret->node, caret->line, caret->column, caret->selected,
-                  caret->lines};
-    return kept;
-  }
   if (const auto *answer = std::get_if<app::PopUpAnswer>(&message)) {
     return scene::KeptMessage{scene::MessageKind::kPopUpAnswer,
                               answer->item,
@@ -102,10 +83,6 @@ app::FromWorker MessageOf(const scene::KeptMessage &kept) {
       return app::UndoAsked{kept.item, kept.redo};
     case scene::MessageKind::kPopUpAnswer:
       return app::PopUpAnswer{kept.window, kept.item};
-    case scene::MessageKind::kAreaCaret:
-      return app::AreaCaret{kept.window,         kept.caret.node,
-                            kept.caret.line,     kept.caret.column,
-                            kept.caret.selected, kept.caret.lines};
     case scene::MessageKind::kPicked:
       break;
   }
@@ -183,15 +160,6 @@ bool SameAnswer(const app::FromWorker &kept, const app::FromWorker &message) {
       message);
 }
 
-// The text of a rope.
-std::string TextOf(const scene::TextRope &rope) {
-  std::string text;
-  text.reserve(rope.Size());
-  rope.ForEachChunk(0, rope.Size(),
-                    [&text](std::string_view piece) { text.append(piece); });
-  return text;
-}
-
 }  // namespace
 
 std::optional<app::FromWorker> CopyOf(const app::FromWorker &message) {
@@ -240,36 +208,6 @@ bool AppOutbox::Same(const app::FromWorker &kept,
          SameKey(kept, *resized, [](const auto &one) { return one.window; });
 }
 
-void AppOutbox::Barrier() {
-  for (auto &[key, edits] : areas_) {
-    edits.Barrier();
-  }
-}
-
-// Joins each area's groups that no message separates in the queue: a group
-// joins the area's one before it, passing over other areas' groups, whose
-// edits don't depend on its own. A message in between keeps them apart.
-void AppOutbox::JoinEdits() {
-  std::map<AreaKey, std::size_t> groups;
-  std::set<AreaKey> open;
-  for (auto entry = queue_.begin(); entry != queue_.end();) {
-    if (entry->kind != Entry::Kind::kEdits) {
-      open.clear();
-      ++entry;
-      continue;
-    }
-    std::size_t &count = groups[entry->area];
-    if (open.contains(entry->area)) {
-      areas_.at(entry->area).Join(count - 1);
-      entry = queue_.erase(entry);
-      continue;
-    }
-    open.insert(entry->area);
-    ++count;
-    ++entry;
-  }
-}
-
 bool AppOutbox::IsTextStep(const Entry &entry) {
   return entry.kind == Entry::Kind::kMessage && entry.message.has_value() &&
          std::holds_alternative<app::TextStep>(*entry.message);
@@ -281,8 +219,7 @@ void AppOutbox::KeepTextStep(const app::TextStep &step) {
   const auto kept =
       static_cast<std::size_t>(std::ranges::count_if(queue_, IsTextStep));
   if (kept < scene::kMaxKeptTextSteps) {
-    queue_.push_back({Entry::Kind::kMessage, app::FromWorker{step}, {}});
-    Barrier();
+    queue_.push_back({Entry::Kind::kMessage, app::FromWorker{step}});
     return;
   }
   std::erase_if(queue_, [&](const Entry &older) {
@@ -294,9 +231,7 @@ void AppOutbox::KeepTextStep(const app::TextStep &step) {
   });
   queue_.push_back({Entry::Kind::kMessage,
                     app::FromWorker{app::TextStep{step.window, step.node, 0,
-                                                  app::UndoChange::kCleared}},
-                    {}});
-  Barrier();
+                                                  app::UndoChange::kCleared}}});
 }
 
 void AppOutbox::Keep(const app::FromWorker &message) {
@@ -318,14 +253,9 @@ void AppOutbox::Keep(const app::FromWorker &message) {
                (starts_set ? InFocusedSet(*older.message)
                            : Same(*older.message, message));
       });
-  const bool replaced = dropped != queue_.end();
   queue_.erase(dropped, queue_.end());
-  if (replaced) {
-    JoinEdits();
-  }
   if (auto copy = CopyOf(message)) {
-    queue_.push_back({Entry::Kind::kMessage, std::move(copy), {}});
-    Barrier();
+    queue_.push_back({Entry::Kind::kMessage, std::move(copy)});
   }
 }
 
@@ -344,86 +274,14 @@ bool AppOutbox::SendEntry(const Entry &entry) {
   return true;
 }
 
-AppOutbox::Sent AppOutbox::SendEdit(const AreaKey &area, std::uint32_t serial,
-                                    const AreaChange &change) {
-  app::AreaEditedOut edited;
-  edited.window = area.first;
-  edited.node = area.second;
-  edited.serial = serial;
-  edited.start = change.start;
-  edited.end = change.end;
-  if (change.inserted.Size() <= scene::kMaxAreaEditInlineBytes) {
-    edited.text = TextOf(change.inserted);
-    return output_->ToApp(edited) ? Sent::kTaken : Sent::kRefused;
-  }
-  // The memfd lives only as long as this send, taken or not.
-  const auto sealed = output_->SealAreaText(change.inserted);
-  if (!sealed) {
-    return Sent::kSealFailed;
-  }
-  retry_delay_ = 0;
-  edited.text_memfd = app::BorrowedMemfd{sealed->fd.Get(), sealed->bytes};
-  return output_->ToApp(edited) ? Sent::kTaken : Sent::kRefused;
-}
-
-void AppOutbox::SealFailed() {
-  retry_delay_ = retry_delay_ == 0 ? kFirstRetry
-                                   : std::min(retry_delay_ * 2, kLongestRetry);
-  retry_at_ = output_->Now() + retry_delay_;
-}
-
-void AppOutbox::KeepEdit(const AreaKey &area, std::uint32_t serial,
-                         const AreaChange &change) {
-  if (areas_[area].Add(serial, change)) {
-    queue_.push_back({Entry::Kind::kEdits, std::nullopt, area});
-  }
-}
-
-bool AppOutbox::FlushEdits(const AreaKey &area) {
-  const auto found = areas_.find(area);
-  if (found == areas_.end()) {
-    return true;
-  }
-  AreaEdits &edits = found->second;
-  while (const KeptEdit *edit = edits.Front()) {
-    const Sent sent = SendEdit(area, edit->serial, edit->change);
-    if (sent == Sent::kSealFailed) {
-      SealFailed();
-    }
-    if (sent != Sent::kTaken) {
-      return false;
-    }
-    if (edits.Pop()) {
-      break;
-    }
-  }
-  if (edits.Empty()) {
-    areas_.erase(found);
-  }
-  return true;
-}
-
 bool AppOutbox::Flush() {
   while (!queue_.empty()) {
     const Entry &front = queue_.front();
-    const bool went = front.kind == Entry::Kind::kEdits ? FlushEdits(front.area)
-                                                        : SendEntry(front);
-    if (!went) {
+    if (!SendEntry(front)) {
       return false;
     }
     queue_.pop_front();
   }
-  return true;
-}
-
-// A caret replaces the one kept for its area, or the oldest at the cap, which
-// frees their places in the queue; one is always kept, so the queue gains the
-// one place.
-bool AppOutbox::KeepKept(const scene::KeptMessage &kept) {
-  if (kept.kind != scene::MessageKind::kAreaCaret) {
-    return KeepMessage(messages_, kept);
-  }
-  FreePlaces(messages_.KeepAreaCaret(kept.window, kept.caret));
   return true;
 }
 
@@ -437,60 +295,12 @@ void AppOutbox::Send(const app::FromWorker &message) {
     return;
   }
   if (const auto kept = KeptOf(message)) {
-    if (KeepKept(*kept)) {
-      queue_.push_back({Entry::Kind::kKept, std::nullopt, {}});
-      Barrier();
+    if (KeepMessage(messages_, *kept)) {
+      queue_.push_back({Entry::Kind::kKept, std::nullopt});
     }
   } else if (Keeps(message)) {
     Keep(message);
   }
-}
-
-void AppOutbox::FreePlaces(const std::vector<std::size_t> &places) {
-  if (places.empty()) {
-    return;
-  }
-  // The queue holds one `kKept` entry for each message kept, in order: the
-  // places name them by their number among those.
-  std::size_t kept = 0;
-  std::size_t next = 0;
-  std::erase_if(queue_, [&](const Entry &entry) {
-    if (entry.kind != Entry::Kind::kKept) {
-      return false;
-    }
-    const bool freed = next < places.size() && places.at(next) == kept;
-    next += freed ? 1 : 0;
-    ++kept;
-    return freed;
-  });
-  JoinEdits();
-}
-
-void AppOutbox::DropCarets(std::uint32_t window) {
-  FreePlaces(messages_.DropCarets(window));
-}
-
-void AppOutbox::DropCaret(std::uint32_t window, std::uint32_t node) {
-  FreePlaces(messages_.DropCaret(window, node));
-}
-
-void AppOutbox::SendAreaEdit(std::uint32_t window, std::uint32_t node,
-                             std::uint32_t serial, const AreaChange &change) {
-  if (closed_) {
-    return;
-  }
-  gave_ = true;
-  const AreaKey area{window, node};
-  if (!ping_.has_value() && queue_.empty()) {
-    const Sent sent = SendEdit(area, serial, change);
-    if (sent == Sent::kTaken) {
-      return;
-    }
-    if (sent == Sent::kSealFailed) {
-      SealFailed();
-    }
-  }
-  KeepEdit(area, serial, change);
 }
 
 std::optional<std::uint32_t> AppOutbox::SendPing(std::uint32_t serial) {
@@ -514,19 +324,8 @@ std::optional<std::uint32_t> AppOutbox::OnWritable() {
     taken = ping_;
     ping_.reset();
   }
-  // A failed seal is tried again at its deadline, whatever the room.
-  if (!retry_at_) {
-    static_cast<void>(Flush());
-  }
-  return taken;
-}
-
-void AppOutbox::OnTime() {
-  if (closed_ || !retry_at_ || output_->Now() < *retry_at_) {
-    return;
-  }
-  retry_at_.reset();
   static_cast<void>(Flush());
+  return taken;
 }
 
 bool AppOutbox::TakeGave() { return std::exchange(gave_, false); }
@@ -534,10 +333,8 @@ bool AppOutbox::TakeGave() { return std::exchange(gave_, false); }
 void AppOutbox::Close() {
   closed_ = true;
   queue_.clear();
-  areas_.clear();
   static_cast<void>(messages_.Take());
   ping_.reset();
-  retry_at_.reset();
 }
 
 }  // namespace solibre::display

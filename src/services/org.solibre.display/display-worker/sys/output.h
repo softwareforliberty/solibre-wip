@@ -32,10 +32,6 @@ class Output final : public WorkerOutput {
   std::expected<bool, std::string> ToCore(
       const ToCoreMessage &message) override;
   [[nodiscard]] bool ToApp(const protocol::app::FromWorker &message) override;
-  [[nodiscard]] bool ToApp(
-      const protocol::app::AreaEditedOut &message) override;
-  [[nodiscard]] std::expected<protocol::app::Memfd, int> SealAreaText(
-      const scene::TextRope &text) override;
   [[nodiscard]] std::expected<std::string, std::string> MapText(
       protocol::worker::Memfd &&text) override;
   [[nodiscard]] std::expected<SurfacePixels, std::string> MapPixels(

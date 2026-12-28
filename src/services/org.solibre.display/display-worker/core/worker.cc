@@ -1142,7 +1142,6 @@ void Worker::DropBuffers(const Shown &shown) {
 
 void Worker::Remove(WindowId id) {
   focused_.erase(id);
-  outbox_.DropCarets(id);
   if (pop_up_ == id) {
     pop_up_.reset();
   }
@@ -1264,7 +1263,6 @@ void Worker::Flush() {
 std::optional<std::int64_t> Worker::NextDeadline() {
   // The outstanding ping's 5 seconds are the one timer an idle worker has.
   std::optional<std::int64_t> deadline = Earlier(pings_.Deadline(), menus_due_);
-  deadline = Earlier(deadline, outbox_.RetryDue());
   if (Handshaking() || layouter_ == nullptr) {
     return deadline;
   }
@@ -1300,7 +1298,6 @@ void Worker::OnTime() {
   if (menus_due_ && *menus_due_ <= output_->Now()) {
     SendMenus();
   }
-  outbox_.OnTime();
   for (auto &entry : shown_) {
     entry.second.scene.OnTime(output_->Now());
   }

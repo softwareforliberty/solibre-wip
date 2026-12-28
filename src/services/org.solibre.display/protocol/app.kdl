@@ -754,17 +754,6 @@ interface "app" version=11 max-size=16384 {
     field "width" "i32" min=0 max=65536
     field "height" "i32" min=0 max=65536
   }
-  // A text area's caret, after each event and commit in which it, the
-  // selection or the text changed (toolkit-polish R44): the line and column
-  // from 1, the selection's code points and the line count.
-  message "area-caret" id=88 from="worker" {
-    field "window" "u32" min=1 max=2147483647
-    field "node" "u32" min=0 max=2147483647
-    field "line" "u64" min=1 max=9223372036854775807
-    field "column" "u64" min=1 max=9223372036854775807
-    field "selected" "u64" max=9223372036854775807
-    field "lines" "u64" min=1 max=9223372036854775807
-  }
   // What the toolkit lays text out with, as the worker draws it (file-tracking
   // R44): the theme's text and its `fonts` font files, each in a `text-font`
   // that follows, in the order `worker.kdl`'s `theme` and `font` give them.

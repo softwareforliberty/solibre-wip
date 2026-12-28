@@ -95,11 +95,10 @@ text, and `Grid` takes a selection as a cell so a range can follow.
 - **Edit field:** the `TextField` an edit opens in over its cell
   ([Document window](#document-window)); the edit is in it and the
   formula bar (R21), its **fields**.
-- **Grid event:** each thing a grid tells the app (R34), kept by the
-  worker until the app reads it; a pending text change kept right after
-  another pending text change for the same grid, or a selection move
-  right after another selection move for it, replaces that one instead
-  of adding one.
+- **Grid event:** each thing a grid tells the app (R34). `Now: file-tracking
+  R46:` the toolkit's grid input makes each one from the keys and the
+  worker's `grid-pointer`, in order; no `grid-event` message crosses the
+  wire, and nothing is kept for the app by the worker.
 - **Line break:** CR LF, a lone CR or a lone LF, each one line break.
 - **CSV field:** a field as RFC 4180 means it, one value of a record;
   distinct from a field, the text control.
@@ -1121,3 +1120,4 @@ None.
 | 2026-12-25 | Out of scope, Document window | A `Now: toolkit-polish R35, R45` line: a status bar is in scope; one label shows the selected cell's address | toolkit-polish R41 (build batch 4, entry 4.4) |
 | 2026-12-25 | R25, R52, R53, Toolkit API (`Document`, `DocumentController`, `DocumentFiles`, `FileChoosers`) | `Now: app-framework R8, R10, R16, R18` lines: the document layer and `FileChoosers` are the app framework's, `main.cc` makes the windows with `MakeFileChoosers`, and Spreadsheet links the toolkit, the undo library and the app framework and no file library; behavior unchanged | app-framework R26, build batch 3, entry 3. |
 | 2026-12-28 | R46 | A `Now: file-tracking switch step I2b` line: the toolkit's grid input opens the edit while the formula is typed, so the `sheet-window` reference is retaken, showing the open edit field and the formula in the bar | file-tracking I2b (build batch 6, step I2b) |
+| 2026-12-28 | Glossary (Grid event) | A `Now: file-tracking R46` line: the worker keeps no grid events for the app; `grid-event` is gone | file-tracking J (build batch 7a) |

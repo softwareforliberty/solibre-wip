@@ -189,7 +189,6 @@ app, `<app id> <pid> <state> <focused> <windows>`.
 | Text in one window's tree | 256 KiB |
 | Text areas | 4 per window |
 | A text area's text | none but memory |
-| Edits a worker keeps for an area it cannot send | 256 in a run, or 64 KiB of inserted text, then one covering `area-edited` |
 | Undo steps | 100 per area or field |
 | `open`s kept for a busy or hung app | 8 |
 

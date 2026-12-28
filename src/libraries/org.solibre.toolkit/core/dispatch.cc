@@ -36,7 +36,6 @@ namespace app = display::protocol::app;
 template <typename Message>
 constexpr bool kLeavesRun = std::is_same_v<Message, app::Edited> ||
                             std::is_same_v<Message, app::AreaEdited> ||
-                            std::is_same_v<Message, app::AreaCaret> ||
                             std::is_same_v<Message, app::AreaSet> ||
                             std::is_same_v<Message, app::AreaRefused> ||
                             std::is_same_v<Message, app::CellsSet> ||
@@ -411,15 +410,6 @@ void Dispatch::On(const display::protocol::app::AreaEdited &edited) {
     return;
   }
   node->Events()->AreaEdited(*applied);
-}
-
-void Dispatch::On(const display::protocol::app::AreaCaret &caret) {
-  NodeState *node = FindNode(caret.window, caret.node);
-  if (node == nullptr || node->Area() == nullptr) {
-    return;
-  }
-  node->Events()->AreaCaret(
-      TextAreaCaret{caret.line, caret.column, caret.selected, caret.lines});
 }
 
 void Dispatch::On(const display::protocol::app::AreaSet &set) {

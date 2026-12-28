@@ -80,7 +80,6 @@ class Dispatch {
   void On(const display::protocol::app::Focus &focus);
   void On(const display::protocol::app::AreaEdited &edited);
   void On(const display::protocol::app::AreaSet &set);
-  void On(const display::protocol::app::AreaCaret &caret);
   void On(const display::protocol::app::AreaRefused &refused);
   void On(const display::protocol::app::GridPointer &pointer);
   void On(const display::protocol::app::CellsSet &set);

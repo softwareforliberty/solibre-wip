@@ -28,7 +28,6 @@
 #include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
-#include "scene/text_rope.h"
 #include "shared/sealed.h"
 #include "shared/transport.h"
 #include "sys/process.h"
@@ -127,26 +126,6 @@ bool Output::ToApp(const protocol::app::FromWorker &message) {
   return std::visit(
       [this](const auto &concrete) { return SendToApp(Packet(concrete)); },
       message);
-}
-
-bool Output::ToApp(const protocol::app::AreaEditedOut &message) {
-  return SendToApp(Packet(message));
-}
-
-std::expected<protocol::app::Memfd, int> Output::SealAreaText(
-    const scene::TextRope &text) {
-  std::vector<std::string_view> pieces;
-  text.ForEachChunk(0, text.Size(), [&pieces](std::string_view piece) {
-    pieces.push_back(piece);
-  });
-  auto sealed = SealPieces(pieces);
-  if (!sealed) {
-    return std::unexpected(sealed.error());
-  }
-  protocol::app::Memfd memfd;
-  memfd.fd = *std::move(sealed);
-  memfd.bytes = text.Size();
-  return memfd;
 }
 
 std::expected<std::string, std::string> Output::MapText(

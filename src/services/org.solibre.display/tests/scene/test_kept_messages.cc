@@ -13,7 +13,6 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
-#include "scene/limits.h"
 
 // The numbers are the spec's limits.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -21,19 +20,10 @@ namespace {
 
 namespace scene = solibre::display::scene;
 using scene::IsOpenablePath;
-using scene::KeptCaret;
 using scene::KeptMessage;
 using scene::KeptMessages;
 using scene::MessageKind;
 using solibre::testing::Expect;
-
-/// The place-th kept message, or a plain one past the end, so a test whose
-/// code is wrong fails on its assertion instead of aborting.
-const KeptMessage &Nth(const std::vector<KeptMessage> &taken,
-                       std::size_t place) {
-  static const KeptMessage kNone{MessageKind::kAbout, 4242};
-  return place < taken.size() ? taken.at(place) : kNone;
-}
 
 void TestNothingIsKeptAtFirst() {
   KeptMessages kept;
@@ -244,84 +234,6 @@ void TestTheOldestMessageIsGivenAndDroppedOneAtATime() {
   Expect(kept.Empty());
 }
 
-// Covers: toolkit-polish R44: a report replacing the area's kept one goes
-// after what is kept, and says which place it freed.
-void TestACaretReplacesTheOneKeptForItsAreaAndGoesLast() {
-  KeptMessages kept;
-  Expect(kept.Keep(MessageKind::kQuit));
-  Expect(kept.KeepAreaCaret(1, {5, 1, 1, 0, 1}).empty());
-  Expect(kept.Keep(MessageKind::kPicked, 7));
-  Expect(kept.KeepAreaCaret(1, {6, 1, 1, 0, 1}).empty());
-  const std::vector<std::size_t> freed = kept.KeepAreaCaret(1, {5, 2, 3, 4, 9});
-  Expect(freed == std::vector<std::size_t>{1});
-  const std::vector<KeptMessage> taken = kept.Take();
-  Expect(taken.size() == 4);
-  Expect(Nth(taken, 0).kind == MessageKind::kQuit);
-  Expect(Nth(taken, 1).kind == MessageKind::kPicked);
-  Expect(Nth(taken, 2).caret.node == 6U);
-  Expect(Nth(taken, 3).kind == MessageKind::kAreaCaret);
-  Expect(Nth(taken, 3).window == 1U);
-  Expect((Nth(taken, 3).caret == KeptCaret{5, 2, 3, 4, 9}));
-}
-
-// Covers: toolkit-polish R44
-void TestTheSameNodeOfAnotherWindowIsAnotherArea() {
-  KeptMessages kept;
-  Expect(kept.KeepAreaCaret(1, {5, 1, 1, 0, 1}).empty());
-  Expect(kept.KeepAreaCaret(2, {5, 1, 1, 0, 1}).empty());
-  Expect(kept.Take().size() == 2);
-}
-
-// Covers: toolkit-polish R44: a window's carets go when it is destroyed.
-void TestDroppingAWindowsCaretsKeepsTheOthers() {
-  KeptMessages kept;
-  Expect(kept.Keep(MessageKind::kQuit));
-  Expect(kept.KeepAreaCaret(1, {5, 1, 1, 0, 1}).empty());
-  Expect(kept.KeepAreaCaret(2, {5, 1, 1, 0, 1}).empty());
-  Expect(kept.KeepAreaCaret(1, {6, 1, 1, 0, 1}).empty());
-  Expect(kept.DropCarets(1) == (std::vector<std::size_t>{1, 3}));
-  Expect(kept.DropCarets(1).empty());
-  const std::vector<KeptMessage> taken = kept.Take();
-  Expect(taken.size() == 2);
-  Expect(Nth(taken, 0).kind == MessageKind::kQuit);
-  Expect(Nth(taken, 1).window == 2U);
-}
-
-// Covers: toolkit-polish R44: an area's caret goes when its node is removed.
-void TestDroppingOneAreasCaretKeepsTheOthers() {
-  KeptMessages kept;
-  Expect(kept.KeepAreaCaret(1, {5, 1, 1, 0, 1}).empty());
-  Expect(kept.KeepAreaCaret(1, {6, 1, 1, 0, 1}).empty());
-  Expect(kept.DropCaret(1, 5) == std::vector<std::size_t>{0});
-  Expect(kept.DropCaret(1, 5).empty());
-  Expect(kept.DropCaret(2, 6).empty());
-  const std::vector<KeptMessage> taken = kept.Take();
-  Expect(taken.size() == 1);
-  Expect(Nth(taken, 0).caret.node == 6U);
-}
-
-// Covers: toolkit-polish R44: at most `kMaxKeptCarets`, the oldest dropped.
-void TestMoreAreasThanTheCapKeepExactlyTheCapAndDropTheOldest() {
-  KeptMessages kept;
-  const std::size_t cap = scene::kMaxKeptCarets;
-  for (std::size_t area = 0; area < cap; ++area) {
-    Expect(
-        kept.KeepAreaCaret(static_cast<std::uint32_t>(area / 4),
-                           {static_cast<std::uint32_t>(area % 4), 1, 1, 0, 1})
-            .empty());
-  }
-  Expect(kept.Keep(MessageKind::kQuit));
-  // One more area: the oldest, kept first, goes from place 0.
-  const std::vector<std::size_t> freed =
-      kept.KeepAreaCaret(1000, {1, 1, 1, 0, 1});
-  Expect(freed == std::vector<std::size_t>{0});
-  const std::vector<KeptMessage> taken = kept.Take();
-  Expect(taken.size() == cap + 1);
-  Expect(Nth(taken, 0).window == 0U && Nth(taken, 0).caret.node == 1U);
-  Expect(Nth(taken, cap - 1).kind == MessageKind::kQuit);
-  Expect(Nth(taken, cap).window == 1000U);
-}
-
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -341,10 +253,5 @@ int main() {
   TestAnOpenablePathIsAbsoluteAndOneToFourThousandNinetyFiveBytes();
   TestItIsEmptyUntilSomethingIsKeptAndAfterTheTake();
   TestTakeEmptiesWhatIsKeptSoItCanBeKeptAgain();
-  TestACaretReplacesTheOneKeptForItsAreaAndGoesLast();
-  TestTheSameNodeOfAnotherWindowIsAnotherArea();
-  TestDroppingAWindowsCaretsKeepsTheOthers();
-  TestDroppingOneAreasCaretKeepsTheOthers();
-  TestMoreAreasThanTheCapKeepExactlyTheCapAndDropTheOldest();
   return check_status();
 }
