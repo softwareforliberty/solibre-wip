@@ -31,7 +31,6 @@
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "rows.h"
-#include "scene/area_editor.h"
 #include "scene/area_layout.h"
 #include "scene/area_layout_lines.h"
 #include "scene/field_editor.h"

@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "area_drawing.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
 #include "drawing/theme.h"
@@ -25,7 +26,6 @@
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "rows.h"
-#include "scene/area_editor.h"
 #include "scene/area_layout.h"
 #include "scene/field_editor.h"
 #include "scene/grid_editor.h"
@@ -421,7 +421,7 @@ class WindowScene {
   /// out for: the font, the width in device pixels, and the number of sets
   /// its text has had.
   struct AreaState {
-    AreaEditor editor;
+    AreaDrawing editor;
     std::unique_ptr<AreaLayout> layout;
     FontId font = 0;
     double width = 0;

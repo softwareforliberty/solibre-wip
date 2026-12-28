@@ -221,11 +221,11 @@ bool TextInput::DragInArea(const FieldKey &area, const AreaPoint &at,
   return Submit([this, area, at, time] {
     return InArea(
         area,
-        [at, time](Area &held, const scene::TextRope &rope,
-                   display::AreaLines &lines) {
-          held.editor->DragTo(
-              PointOf(held, lines, at), held.geometry->ViewTop(rope),
-              held.geometry->ViewHeight(), time * kMicros, lines);
+        [at](Area &held, const scene::TextRope &rope,
+             display::AreaLines &lines) {
+          held.editor->DragTo(PointOf(held, lines, at),
+                              held.geometry->ViewTop(rope),
+                              held.geometry->ViewHeight(), lines);
           return std::optional<display::AreaChange>();
         },
         time);

@@ -15,7 +15,6 @@
 #include <vector>
 
 #include "area_lines.h"
-#include "caret_blink.h"
 #include "drawing/geometry.h"
 #include "press_counter.h"
 #include "text_keys.h"
@@ -88,46 +87,12 @@ class AreaEditor {
   /// The pointer moves with the button held, to `at`, while the area shows
   /// `[view_top, view_top + view_height)` of its content: the selection runs
   /// from where the press began to the boundary nearest the point, as near
-  /// as the shown lines. Above or below them, `AutoScroll` follows from the
-  /// next 50 ms.
+  /// as the shown lines. The worker scrolls above or below them (R6).
   void DragTo(const PointF &at, double view_top, double view_height,
-              std::int64_t now, AreaLines &lines);
-
-  /// A press at `at` that the worker only holds for the auto-scroll, while
-  /// the app's text input places the caret (file-tracking R45).
-  void Hold(const PointF &at);
-
-  /// `DragTo` without moving the caret: the pointer is at `at`, and the
-  /// auto-scroll is due when it is outside `[view_top, view_top +
-  /// view_height)`.
-  void Track(const PointF &at, double view_top, double view_height,
-             std::int64_t now);
-
-  /// Where the pointer lies, in the content, after the last `AutoScroll` gave
-  /// its scroll: at the line the scroll made the first or last shown.
-  [[nodiscard]] PointF AutoScrolledTo() const { return scrolled_to_; }
+              AreaLines &lines);
 
   /// The button is up.
   void Release();
-
-  /// R6: while the button is held above or below the shown lines, every 50 ms
-  /// one visual line of scroll, which it gives (negative above), extending the
-  /// selection to the line the scroll makes the first or last shown. Nothing
-  /// when none is due.
-  [[nodiscard]] std::optional<double> AutoScroll(std::int64_t now,
-                                                 double view_top,
-                                                 double view_height,
-                                                 AreaLines &lines);
-
-  /// When `AutoScroll` next has a line to give.
-  [[nodiscard]] std::optional<std::int64_t> NextDeadline() const {
-    return holding_ ? next_scroll_ : std::nullopt;
-  }
-
-  /// R7: the scroll offset that shows the caret's whole visual line in
-  /// `view_height`, moving the least from `offset`; nothing when it shows.
-  [[nodiscard]] std::optional<double> Reveal(double offset, double view_height,
-                                             AreaLines &lines) const;
 
   /// Joins the area's history to the toolkit's undo stack (toolkit-parts
   /// R51): from now it reports each step in `TakeEvents`.
@@ -147,17 +112,6 @@ class AreaEditor {
   /// The reports since the last call, in order.
   [[nodiscard]] std::vector<TextStepEvent> TakeEvents() {
     return reports_.Take();
-  }
-
-  /// The caret's blink (toolkit-demo R28): as a field's.
-  void TakeFocus(std::int64_t now) { blink_.TakeFocus(now); }
-  void Touch(std::int64_t now) { blink_.Touch(now); }
-  [[nodiscard]] bool CaretShown(std::int64_t now, bool focused) const {
-    return blink_.Shown(now, focused);
-  }
-  [[nodiscard]] std::optional<std::int64_t> NextBlink(std::int64_t now,
-                                                      bool focused) const {
-    return blink_.NextChange(now, focused);
   }
 
   /// R10: the app set the text, so the caret is at its start, nothing is
@@ -210,13 +164,8 @@ class AreaEditor {
       const UndoStep<scene::TextRope> &step, bool undo,
       const scene::TextRope &text);
   PressCounter presses_;
-  CaretBlink blink_;
-  // A press holds the button until `Release`, at the last point it moved to,
-  // and while that is out of the lines shown the time the next line scrolls.
+  // A press holds the button until `Release`.
   bool holding_ = false;
-  PointF drag_;
-  PointF scrolled_to_;
-  std::optional<std::int64_t> next_scroll_;
 };
 
 }  // namespace solibre::display

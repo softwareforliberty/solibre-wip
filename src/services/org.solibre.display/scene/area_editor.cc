@@ -18,10 +18,6 @@
 namespace solibre::display {
 namespace {
 
-// R6: held above or below the shown lines, a scroll of a line this often, in
-// microseconds.
-constexpr std::int64_t kAutoScrollInterval = 50'000;
-
 bool IsDeletion(TextCommand key) {
   return key == TextCommand::kBackspace || key == TextCommand::kDelete ||
          key == TextCommand::kWordBackspace || key == TextCommand::kWordDelete;
@@ -110,8 +106,6 @@ void AreaEditor::PressAt(const PointF &at, bool shift, std::int64_t event_time,
   history_.Break();
   goal_.reset();
   holding_ = true;
-  drag_ = at;
-  next_scroll_.reset();
   if (shift || count == 1) {
     caret_ = lines.BoundaryAt(at);
     if (!shift) {
@@ -126,34 +120,11 @@ void AreaEditor::PressAt(const PointF &at, bool shift, std::int64_t event_time,
   caret_ = last;
 }
 
-void AreaEditor::Hold(const PointF &at) {
-  history_.Break();
-  holding_ = true;
-  drag_ = at;
-  next_scroll_.reset();
-}
-
-void AreaEditor::Track(const PointF &at, double view_top, double view_height,
-                       std::int64_t now) {
-  if (!holding_) {
-    return;
-  }
-  drag_ = at;
-  const double view_bottom = view_top + view_height;
-  const bool outside = at.y < view_top || at.y >= view_bottom;
-  if (!outside) {
-    next_scroll_.reset();
-  } else if (!next_scroll_) {
-    next_scroll_ = now + kAutoScrollInterval;
-  }
-}
-
 void AreaEditor::DragTo(const PointF &at, double view_top, double view_height,
-                        std::int64_t now, AreaLines &lines) {
+                        AreaLines &lines) {
   if (!holding_) {
     return;
   }
-  Track(at, view_top, view_height, now);
   const double view_bottom = view_top + view_height;
   const double y =
       std::clamp(at.y, view_top, std::max(view_top, view_bottom - 1));
@@ -161,40 +132,7 @@ void AreaEditor::DragTo(const PointF &at, double view_top, double view_height,
   goal_.reset();
 }
 
-void AreaEditor::Release() {
-  holding_ = false;
-  next_scroll_.reset();
-}
-
-std::optional<double> AreaEditor::AutoScroll(std::int64_t now, double view_top,
-                                             double view_height,
-                                             AreaLines &lines) {
-  if (!holding_ || !next_scroll_ || now < *next_scroll_) {
-    return std::nullopt;
-  }
-  next_scroll_ = now + kAutoScrollInterval;
-  const bool above = drag_.y < view_top;
-  const double line = lines.PlaceOf(caret_).height;
-  const double delta = above ? -line : line;
-  // The line the scroll makes the first or the last shown.
-  const double y =
-      above ? view_top + delta + 1 : view_top + view_height + delta - 1;
-  scrolled_to_ = {drag_.x, std::max(y, 0.0)};
-  caret_ = lines.BoundaryAt(scrolled_to_);
-  return delta;
-}
-
-std::optional<double> AreaEditor::Reveal(double offset, double view_height,
-                                         AreaLines &lines) const {
-  const LinePlace place = lines.PlaceOf(caret_);
-  if (place.top < offset) {
-    return place.top;
-  }
-  if (place.top + place.height > offset + view_height) {
-    return place.top + place.height - view_height;
-  }
-  return std::nullopt;
-}
+void AreaEditor::Release() { holding_ = false; }
 
 std::optional<AreaChange> AreaEditor::Replace(const scene::TextRope &text,
                                               std::size_t start,
