@@ -409,6 +409,7 @@ check_rules() {
   local helper_core_files device_files process_files common_files render_files
   local render_dependants text_dependants devices_dependants sys_dependants
   local display_top_files program_core_files drawing_files worker_files
+  local worker_edit_files
   local client_files protocol_files sandbox_files_of_display config_core_files
   local config_file_files config_service_core_files config_client_files
   local config_service_files config_registry_files config_lib_folders
@@ -459,6 +460,8 @@ check_rules() {
     "${PROCESS_DIR}/core/*" "${COMMON_DIR}/core/*")
   mapfile -t display_files < <(source_files "${DISPLAY_CORE_DIR}/*")
   mapfile -t worker_files < <(source_files "${WORKER_DIR}/*")
+  mapfile -t worker_edit_files < <(source_files "${WORKER_DIR}/*" \
+    "${DISPLAY_DIR}/tests/display-worker/*")
   mapfile -t worker_core_files < <(source_files "${WORKER_DIR}/core/*")
   mapfile -t client_files < <(source_files "${CLIENT_DIR}/*")
   mapfile -t program_core_files < <(source_files "${DISPLAY_CORE_DIR}/core/*" \
@@ -731,6 +734,8 @@ check_rules() {
     scripts/on-commit/1-rules/lib/check-lines.sh display-config-include "${display_config_files[@]}"
   host_check 'worker includes stay in its folder' \
     scripts/on-commit/1-rules/lib/check-lines.sh worker-escape "${worker_files[@]}"
+  host_check 'the worker and its tests include no text editor' \
+    scripts/on-commit/1-rules/lib/check-lines.sh worker-no-editing "${worker_edit_files[@]}"
   host_check 'test client includes stay in its folder' \
     scripts/on-commit/1-rules/lib/check-lines.sh client-escape "${client_files[@]}"
   protocol_files=("${device_files[@]}" "${process_files[@]}"

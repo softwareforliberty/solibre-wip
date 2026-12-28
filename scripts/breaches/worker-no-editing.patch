@@ -1,0 +1,10 @@
+Rule: the worker and its tests include no text editor
+Fails with: ==> the worker and its tests include no text editor failed (
+Reads: scripts/on-commit/1-rules/lib/check-lines.sh
+diff --git a/src/services/org.solibre.display/display-worker/core/breach.cc b/src/services/org.solibre.display/display-worker/core/breach.cc
+new file mode 100644
+index 00000000..1a3e5612
+--- /dev/null
++++ b/src/services/org.solibre.display/display-worker/core/breach.cc
+@@ -0,0 +1 @@
++#include "field_editor.h"
