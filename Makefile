@@ -1093,7 +1093,13 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     # and the same tests covered 80.5% of them, where they covered 81.5% at
     # -O0, so the C++ report's floor is a point under the C one's in
     # gcovr.cfg: CXX_BRANCH_FLOOR (the user's choice, 2026-12-28).
-    CXX_SANITIZE := -fsanitize=address,undefined -fno-sanitize-recover=undefined
+    # The sanitized build is optimized (-O1) too: test_demo_boxes ran 117 s
+    # at -O0 and 15 s at -O1, for a cold build of it 10% longer (204 s to
+    # 224 s), and -O1 is the level ASan's own documents advise. Frame
+    # pointers and sibling calls are kept, so a report names every frame.
+    # The native libraries it builds under the sanitizers take it too.
+    CXX_SANITIZE := -fsanitize=address,undefined -fno-sanitize-recover=undefined \
+        -O1 -fno-omit-frame-pointer -fno-optimize-sibling-calls
     CXX_COVERAGE_FLAGS := --coverage -O1
     CXX_BRANCH_FLOOR := 79
     CXX_COVERAGE ?=
