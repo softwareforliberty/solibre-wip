@@ -328,6 +328,8 @@ cxx_lint_written() {
       *) ;;
     esac
   done
+  # The lints of earlier writes of the header's includers are out of date.
+  late_lint_drop_reaching "${PWD}" "${others[@]}"
   mapfile -t lint < <(cxx_host_only "${sources[@]}")
   ((${#lint[@]} > 0)) || return 0
   # Every other includer, in the background: none is linted twice.

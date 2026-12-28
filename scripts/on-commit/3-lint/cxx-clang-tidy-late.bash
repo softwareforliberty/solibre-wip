@@ -174,6 +174,28 @@ late_lint_stop_includers() {
   done
 }
 
+# Stops the lints of earlier writes (lint.*) that linted one of the sources
+# given and removes their records (late_lint_drop): a header those sources
+# include was written since, so their findings may no longer hold. Their
+# own `inputs` hold only the sources, not what the sources include: a test
+# written first, red on a member its header did not have yet, kept failing
+# the quick checks after the header gained it (files-app, 2026-12-27).
+# Globals:
+#   LATE_LINT_DIR
+# Arguments:
+#   The checkout's root, then the sources, as paths from its root.
+late_lint_drop_reaching() {
+  local root="$1" record
+  shift
+  (($# > 0)) || return 0
+  for record in "${root}/${LATE_LINT_DIR}"/lint.*/; do
+    record="${record%/}"
+    [[ -f "${record}/sources" ]] || continue
+    grep -qxF -f <(printf '%s\n' "$@") -- "${record}/sources" || continue
+    late_lint_drop "${record}"
+  done
+}
+
 # Prints the headers and sources of a checkout's includers' lints that have
 # not ended, as "header <path>" and "source <path>" lines, and stops and
 # removes them (late_lint_drop), for a new one to lint them all.
