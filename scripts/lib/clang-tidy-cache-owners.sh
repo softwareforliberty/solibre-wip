@@ -14,10 +14,13 @@
 #          scripts/by-hand/prune-gone-checkout-instances.sh.
 #
 # Usage: clang-tidy-cache-owners.sh record <owner>
+#        clang-tidy-cache-owners.sh add <owner>
 #        clang-tidy-cache-owners.sh drop <owner>...
 #        clang-tidy-cache-owners.sh keep <owner>...
 #
-# record ends a full lint: its running list becomes the owner's list. drop
+# record ends a full lint: its running list becomes the owner's list. add
+# ends a lint of the sources a change reaches: its running list joins the
+# owner's list. drop
 # removes the lists of the owners named, and keep those of every owner not
 # named, printing "tidy-cache owner <owner>" for each; either then deletes
 # every key that no list, running or not, holds. A key deleted is only a
@@ -29,7 +32,7 @@
 
 set -eu
 
-readonly USAGE='usage: clang-tidy-cache-owners.sh record <owner> | drop <owner>... | keep <owner>...'
+readonly USAGE='usage: clang-tidy-cache-owners.sh record <owner> | add <owner> | drop <owner>... | keep <owner>...'
 readonly CACHE="${TIDY_CACHE:-/tidy-cache}"
 
 usage() {
@@ -51,6 +54,21 @@ record() {
   fi
   mv -- "${_record_new}" "${CACHE}/owners/$1"
   rm -f -- "${_record_run}"
+}
+
+# Adds the running list of the owner given to its list, sorted, once each,
+# by a rename: a lint of only the sources a change reaches
+# (lint-test-caches R28) took the rest as clean from the list's keys, which
+# it keeps.
+add() {
+  mkdir -p -- "${CACHE}/owners"
+  _add_run="${CACHE}/owners/$1.run"
+  _add_new="${CACHE}/owners/$1.new.$$"
+  for _add_list in "${CACHE}/owners/$1" "${_add_run}"; do
+    [ ! -f "${_add_list}" ] || cat -- "${_add_list}"
+  done | LC_ALL=C sort -u >"${_add_new}"
+  mv -- "${_add_new}" "${CACHE}/owners/$1"
+  rm -f -- "${_add_run}"
 }
 
 # Prints and, unless DRY_RUN is set, removes the list of the owner given.
@@ -121,6 +139,10 @@ main() {
     record)
       [ "$#" -eq 1 ] || usage
       record "$1"
+      ;;
+    add)
+      [ "$#" -eq 1 ] || usage
+      add "$1"
       ;;
     drop)
       [ "$#" -ge 1 ] || usage

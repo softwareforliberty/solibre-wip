@@ -240,6 +240,24 @@ the result: vibes' commit gate, its check-all and audit, and developers.
   nothing more than before. Acceptance: `tools/store/tests/test_lazy.py`;
   by hand, a gate after a trim took a passed program's entries prints no
   compile of it.
+- **R28:** A commit's `c++ lint` that finds nothing records, in
+  `build/lint-passed` of the checkout, the image's packages, the tree it
+  linted and each source's flags. The next commit's lint, and `--only c++
+  lint`, analyse or look up only the sources whose result can differ from
+  that tree's: a changed or new source; every source that includes a
+  changed or removed header, by its last compile's `.d` file or by the
+  header's name, through the headers that include it by name; and every
+  source whose flags changed. Every source is looked up when there is no
+  record, the record's tree is gone, the packages or the flags every
+  source takes changed, or any of the lint's inputs that is not a C or
+  C++ file under `src/` or `tests/` changed. The record is from the tree
+  the lint saw, not from HEAD, so a rebase that brings together a header
+  and a source that were never linted together lints them. `--all`,
+  `--static` and the audit look up every source, and only a lint that
+  looked up every source replaces its owner's list (shared-tidy-cache R2);
+  a narrower one adds its keys to the list. Acceptance: by hand, a commit
+  changing one source lints that source alone; one changing a header
+  lints its includers; one changing `.clang-tidy` lints every source.
 
 ## Interfaces
 
@@ -342,3 +360,4 @@ None.
 | 2026-12-13 | R26, Assumptions | A C++ test program's link names the native libc++, and the Bash requirements are checked by hand. | The stamps leaving the test data (R12) left libc++ in no program's key, which R10 needs; there are no bats tests. |
 | 2026-12-13 | R26, Assumptions | Paths moved by source-layout. | source-layout R14. |
 | 2026-12-17 | R27 | Test programs are built in two passes, lazily first, and only the ones that run are built for real. | W36: at the store's cap, gates spent up to 40 min rebuilding programs that then ran none (`tests 0 run, N passed before`). |
+| 2026-12-28 | R28 | A commit's lint looks up only the sources a change since its last clean lint's tree can reach. | Every commit looked up all 907 sources, 854 of them clean before: 72 s of keys beside the test build (process audit, 2026-12-28). |

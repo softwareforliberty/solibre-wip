@@ -49,8 +49,10 @@ R18); the header filter (a task of its own); the compiler cache.
     `/tidy-cache` when unset.
 - **R2:** A full lint ends by replacing its owner's list with the keys of
   every source it found clean, or took as clean from the cache; a source
-  with a finding has no key. Other runs, such as `scripts/tidy-one`, leave
-  the lists alone.
+  with a finding has no key. A commit's lint that looks up only the
+  sources its change reaches (lint-test-caches R28) adds its keys to the
+  list instead. Other runs, such as `scripts/tidy-one`, leave the lists
+  alone.
   - Accept: after a full lint of two clean sources, the owner's list holds
     exactly their two keys.
 - **R3:** Every write to the shared cache is whole or not at all, so two
@@ -101,3 +103,4 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-28 | R2 | A commit's lint of the sources its change reaches adds its keys to the owner's list. | lint-test-caches R28: such a lint took the other sources as clean from the list's keys, which must stay. |

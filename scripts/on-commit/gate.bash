@@ -1079,8 +1079,9 @@ main() {
   start_tree="$(full_run_pass::clean_tree)"
   set_names
   # The run opens lazily, before the first step (open_run).
-  # Every run lints every C++ host source, so its clean keys are its
-  # checkout's whole list (shared-tidy-cache R2).
+  # A run that looks up every C++ host source makes its clean keys its
+  # checkout's whole list; a commit's, which looks up only those its change
+  # reaches, adds them (shared-tidy-cache R2, lint-test-caches R28).
   TIDY_OWNER="$(tidy_owner)"
 
   # shellcheck disable=SC2034 # list_check_files sets them, the checks read them.

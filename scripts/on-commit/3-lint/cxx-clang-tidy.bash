@@ -41,6 +41,7 @@ cxx_lint_files() {
   local flags=()
   local -A group_flags=() group_sources=()
   cxx_lint_prepare "$@" || return 1
+  [[ -z "${LINT_SCOPE}" ]] || printf 'c++ lint: looks up %s\n' "${LINT_SCOPE}"
   cxx_lint_run
 }
 
@@ -52,6 +53,9 @@ cxx_lint_files() {
 #   cxx_lint_files'.
 cxx_lint_prepare() {
   local sources=() file flags_line plan
+  LINT_RECORD_NEW=''
+  LINT_WHOLE=1
+  LINT_SCOPE=''
   for file; do
     [[ "${file}" != *.cc ]] || sources+=("${file}")
   done
@@ -61,6 +65,164 @@ cxx_lint_prepare() {
   read -ra flags <<<"${flags_line}"
   lint_plan "${plan}" "${sources[@]}" || return 1
   rm -f -- "${plan}"
+  [[ -z "${TIDY_OWNER}" ]] || lint_since_record
+}
+
+# The record of this checkout's last c++ lint that found nothing, from the
+# gate: the image's packages, the tree it linted and each source's flags
+# (lint-test-caches R28). Its lines are tab-separated: "t" and the tree,
+# "i" and the packages' id, "c" and the flags every source takes, "g", a
+# group and its flags, and "s", a source and its group.
+lint_record_path() {
+  printf '%s\n' "${VIBES_GATE_CHECKOUT:-.}/build/lint-passed"
+}
+
+# The lint's inputs under src/ and tests/ that a source's .d file doesn't
+# name, as they change every source's settings or the headers the build
+# makes from them (R28): a change to one looks up every source. Markdown
+# and Doxyfiles no compile reads.
+readonly LINT_WHOLE_INPUTS=('*.kdl' '*.svg' '*.mk' '*.py' '*/.clang-tidy'
+  '*/.clang-format')
+readonly LINT_UNREAD=('*.md' '*/Doxyfile')
+
+# Writes what the record holds for this run's plan and the tree given.
+# Globals:
+#   flags, group_flags, group_sources (the caller's), TIDY_IMAGE_ID
+lint_record() {
+  local name source
+  printf 't\t%s\ni\t%s\nc\t%s\n' "$1" "${TIDY_IMAGE_ID}" "${flags[*]}"
+  for name in "${!group_sources[@]}"; do
+    printf 'g\t%s\t%s\n' "${name}" "${group_flags[${name}]}"
+    for source in ${group_sources[${name}]}; do
+      printf 's\t%s\t%s\n' "${source}" "${name}"
+    done
+  done
+}
+
+# Writes the record a clean run keeps (LINT_RECORD_NEW), then, in a
+# commit's run, narrows the caller's groups to the sources whose result can
+# differ from the last record's tree (lint_narrow), unless a change reaches
+# them all (R28). Says which in LINT_SCOPE.
+# Globals:
+#   group_flags, group_sources (the caller's, changed), GATE_MODE,
+#   CLEANUP_DIR, LINT_RECORD_NEW, LINT_WHOLE, LINT_SCOPE (set)
+lint_since_record() {
+  local tree record kind key value old_tree='' old_image='' old_common=''
+  local -A old_group=() old_flags=()
+  tree="$(seen_tree)" || return 0
+  LINT_RECORD_NEW="$(mktemp "${CLEANUP_DIR}/lint-passed.XXXXXX")" || return 1
+  lint_record "${tree}" >"${LINT_RECORD_NEW}" || return 1
+  [[ "${GATE_MODE}" == commit ]] || return 0
+  record="$(lint_record_path)"
+  if [[ ! -f "${record}" ]]; then
+    LINT_SCOPE='every source: no clean lint of this checkout is recorded'
+    return 0
+  fi
+  # shellcheck disable=SC2034 # lint_narrow reads the arrays by name.
+  while IFS=$'\t' read -r kind key value; do
+    case "${kind}" in
+      t) old_tree="${key}" ;;
+      i) old_image="${key}" ;;
+      c) old_common="${key}" ;;
+      g) old_flags[${key}]="${value}" ;;
+      s) old_group[${key}]="${value}" ;;
+      *) ;;
+    esac
+  done <"${record}"
+  if [[ "${old_image}" != "${TIDY_IMAGE_ID}" ]]; then
+    LINT_SCOPE='every source: the packages changed since its last clean lint'
+  elif [[ "${old_common}" != "${flags[*]}" ]]; then
+    LINT_SCOPE='every source: the flags every source takes changed'
+  else
+    lint_narrow "${old_tree}" "${tree}" old_group old_flags
+  fi
+}
+
+# Narrows the caller's groups to the sources whose result can differ from
+# the tree given first's, now the tree given second (R28): a changed
+# source, the sources that include a changed file, however deep, and those
+# whose flags changed; or leaves every source, saying why in LINT_SCOPE,
+# when the old tree is gone or a change reaches every source.
+# Globals:
+#   group_flags, group_sources (the caller's, changed), CXX_LINT_INPUTS,
+#   LINT_WHOLE, LINT_SCOPE (set)
+# Arguments:
+#   The old tree, the new tree, then the names of the record's arrays of
+#   each source's group and each group's flags.
+lint_narrow() {
+  local -n was_group="$3" was_flags="$4"
+  local list file name source kept total=0 count=0
+  local -a reach=()
+  local -A wanted=() planned=()
+  if ! list="$(git -c core.quotePath=false diff --name-only --no-renames \
+    "$1" "$2" -- 2>/dev/null)"; then
+    LINT_SCOPE='every source: the tree of its last clean lint is gone'
+    return 0
+  fi
+  while IFS= read -r file; do
+    [[ -n "${file}" ]] || continue
+    case "${file}" in
+      src/* | tests/*)
+        ! path_matches "${file}" "${LINT_UNREAD[@]}" || continue
+        if path_matches "${file}" "${LINT_WHOLE_INPUTS[@]}"; then
+          LINT_SCOPE="every source: ${file} changed"
+          return 0
+        fi
+        reach+=("${file}")
+        ;;
+      *)
+        if path_matches "${file}" "${CXX_LINT_INPUTS[@]}"; then
+          LINT_SCOPE="every source: ${file} changed"
+          return 0
+        fi
+        ;;
+    esac
+  done <<<"${list}"
+  for name in "${!group_sources[@]}"; do
+    for source in ${group_sources[${name}]}; do
+      planned[${source}]="${name}"
+      total=$((total + 1))
+      if [[ "${was_group[${source}]:-}" != "${name}" ||
+        "${was_flags[${name}]-unset}" != "${group_flags[${name}]}" ]]; then
+        wanted[${source}]=1
+      fi
+    done
+  done
+  if ((${#reach[@]} > 0)); then
+    while IFS= read -r source; do
+      [[ -z "${source}" || -z "${planned[${source}]:-}" ]] \
+        || wanted[${source}]=1
+    done < <(
+      printf '%s\n' "${reach[@]}"
+      cxx_includers_of "${reach[@]}"
+      cxx_includers_by_names "${reach[@]}"
+    )
+  fi
+  for name in "${!group_sources[@]}"; do
+    kept=''
+    for source in ${group_sources[${name}]}; do
+      [[ -z "${wanted[${source}]:-}" ]] || kept+="${kept:+ }${source}"
+    done
+    if [[ -n "${kept}" ]]; then
+      group_sources[${name}]="${kept}"
+    else
+      unset 'group_sources[${name}]' 'group_flags[${name}]'
+    fi
+  done
+  count="${#wanted[@]}"
+  LINT_WHOLE=0
+  LINT_SCOPE="${count} of ${total} sources: those the changes since its last"
+  LINT_SCOPE+=' clean lint reach'
+}
+
+# Keeps the record of a run that found nothing (lint-test-caches R28).
+# Globals:
+#   LINT_RECORD_NEW
+lint_keep_record() {
+  local record
+  [[ -n "${LINT_RECORD_NEW:-}" && -f "${LINT_RECORD_NEW}" ]] || return 0
+  record="$(lint_record_path)"
+  mkdir -p -- "${record%/*}" && mv -f -- "${LINT_RECORD_NEW}" "${record}"
 }
 
 # The second part of cxx_lint_files: lints the groups cxx_lint_prepare
@@ -68,7 +230,10 @@ cxx_lint_prepare() {
 # Globals:
 #   flags, group_flags, group_sources (the caller's), TIDY_OWNER
 cxx_lint_run() {
-  ((${#group_sources[@]} > 0)) || return 0
+  if ((${#group_sources[@]} == 0)); then
+    lint_keep_record
+    return 0
+  fi
   # A full lint's running list of the clean keys, which cxx_lint_groups
   # passes on, and which becomes TIDY_OWNER's list at the end.
   local tidy_used=''
@@ -105,9 +270,14 @@ cxx_lint_run() {
   fi
   dev_obj rm -rf -- "${TIDY_SLOTS}" || status=1
   if [[ -n "${TIDY_OWNER}" ]]; then
+    # A lint of only the sources a change reaches adds its keys to the
+    # owner's list, whose others it took as clean (lint-test-caches R28).
+    local owners=record
+    [[ "${LINT_WHOLE:-1}" == 1 ]] || owners=add
     dev_obj env TIDY_CACHE="${TIDY_CACHE}" sh scripts/lib/clang-tidy-cache-owners.sh \
-      record "${TIDY_OWNER}"
+      "${owners}" "${TIDY_OWNER}"
   fi
+  ((status != 0)) || lint_keep_record
   return "${status}"
 }
 
@@ -154,6 +324,103 @@ cxx_includers_by_name() {
     fi
   done < <(git grep --untracked -I -o -E "#include \"([^\"]*/)?${name}\"" \
     -- 'src/*.cc' 'tests/*.cc') | LC_ALL=C sort -u
+}
+
+# Prints the relative path given with its "." and "dir/.." parts folded
+# away, as the compiler finds the file.
+# Arguments:
+#   The path.
+path_folded() {
+  local part
+  local -a parts=()
+  local IFS=/
+  for part in $1; do
+    case "${part}" in
+      '' | .) ;;
+      ..)
+        if ((${#parts[@]} > 0)) && [[ "${parts[-1]}" != .. ]]; then
+          unset 'parts[-1]'
+        else
+          parts+=(..)
+        fi
+        ;;
+      *) parts+=("${part}") ;;
+    esac
+  done
+  printf '%s\n' "${parts[*]}"
+}
+
+# Prints the file a quoted include names, when it is beside the includer
+# or under one of its folders: the compiler looks beside it first, and the
+# Makefile's include folders are a bundle's own top and include/. A header
+# of the same name elsewhere, such as each bundle's client.h, isn't it.
+# Prints nothing when no such folder holds it.
+# Arguments:
+#   The includer, then its #include line.
+quoted_include_of() {
+  local folder="${1%/*}" name="${2#*\"}" found
+  name="${name%\"}"
+  while [[ -n "${folder}" ]]; do
+    found="$(path_folded "${folder}/${name}")"
+    if [[ -f "${found}" ]]; then
+      printf '%s\n' "${found}"
+      return 0
+    fi
+    [[ "${folder}" == */* ]] || return 0
+    folder="${folder%/*}"
+  done
+}
+
+# Prints the C and C++ files that include one of the files given by name,
+# in quotes or angle brackets, or include a file that does, however deep,
+# once each: cxx_includers_by_name's test, for many files in one git grep a
+# round (lint-test-caches R28). A file of the same name included the same
+# way elsewhere is looked up for nothing, never missed.
+# Arguments:
+#   The files, as paths from the checkout's root.
+cxx_includers_by_names() {
+  local file include name names target beside
+  local -a round=("$@") next
+  local -A seen=() by_name=()
+  for file; do
+    seen[${file}]=1
+  done
+  while ((${#round[@]} > 0)); do
+    by_name=()
+    for file in "${round[@]}"; do
+      by_name[${file##*/}]+=" ${file}"
+    done
+    names="$(printf '%s\n' "${!by_name[@]}" \
+      | sed 's/[][\.*^$+?(){}|]/\\&/g' | paste -sd '|' -)"
+    next=()
+    while IFS=: read -r file include; do
+      beside=''
+      [[ "${include}" != *\"* ]] || beside="$(quoted_include_of "${file}" \
+        "${include}")"
+      include="${include#*[\"<]}"
+      include="${include%[\">]}"
+      while [[ "${include}" == ../* || "${include}" == ./* ]]; do
+        include="${include#*/}"
+      done
+      name="${include##*/}"
+      for target in ${by_name[${name}]:-}; do
+        if [[ -n "${beside}" ]]; then
+          [[ "${target}" == "${beside}" ]] || continue
+        else
+          [[ "${target}" == "${include}" || "${target}" == */"${include}" ]] \
+            || continue
+        fi
+        [[ -z "${seen[${file}]:-}" ]] || break
+        seen[${file}]=1
+        printf '%s\n' "${file}"
+        next+=("${file}")
+        break
+      done
+    done < <(git grep --untracked -I -o -E \
+      "#include [\"<]([^\">]*/)?(${names})[\">]" \
+      -- 'src/*.cc' 'src/*.h' 'src/*.c' 'tests/*.cc' 'tests/*.h' 'tests/*.c')
+    round=(${next[@]+"${next[@]}"})
+  done
 }
 
 # Prints those of the sources given that c++ lint lints natively
@@ -484,5 +751,6 @@ lint_beside() {
     failed+=("${name}")
     return 0
   fi
+  [[ -z "${LINT_SCOPE}" ]] || printf '%s: looks up %s\n' "${name}" "${LINT_SCOPE}"
   start_background "${name}" cxx_lint_run
 }
