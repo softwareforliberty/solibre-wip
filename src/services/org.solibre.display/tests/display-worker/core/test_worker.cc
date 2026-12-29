@@ -2839,15 +2839,25 @@ void TestTheCoreIsToldAWindowsKindAndPlace() {
 }
 
 // The desktop's bar, 1920 by 28, holding a title (node 3) at 100, 0 of 60 by
-// 28, and a fitted menu anchored to it, built from its three items (R27).
-void MakeABarAndAnAnchoredMenu(Worker &worker) {
+// 28.
+void MakeABar(Worker &worker) {
   Apply(worker, app::CreateWindow{1, "bar", 1920, 28, 64, 64, false,
                                   app::WindowKind::kBar, 0, 0, -1});
   Apply(worker, Added(3, app::NodeKind::kBox));
   Apply(worker, Placed<app::SetBox>(3, 100, 0, 60, 28));
   Apply(worker, app::Commit{});
-  app::CreateWindow menu{2, "menu", 0, 0, 64, 64, false, app::WindowKind::kMenu,
-                         7, 7,      3};
+}
+
+// A fitted menu 2 anchored to the bar's title, with no item yet.
+app::CreateWindow AnchoredMenu() {
+  return app::CreateWindow{
+      2, "menu", 0, 0, 64, 64, false, app::WindowKind::kMenu, 7, 7, 3};
+}
+
+// The bar and the menu anchored to it, built from its three items (R27).
+void MakeABarAndAnAnchoredMenu(Worker &worker) {
+  MakeABar(worker);
+  app::CreateWindow menu = AnchoredMenu();
   menu.items = {
       {7, "Open", true, ""}, {0, "", true, ""}, {8, "Quit", true, ""}};
   Apply(worker, menu);
@@ -3565,6 +3575,36 @@ void TestADesktopMenuReportsPicksAndEscapeAndStaysOpen() {
   Expect(rig.output.Count("core window-gone") == 0);
 }
 
+// The bar, and a fitted menu 2 anchored in it of Open (7) and a submenu item
+// Recent (10) of One (11) and Two (12), which opens in the reserved window 3.
+void MakeAMenuWithASubmenu(Worker &worker) {
+  MakeABar(worker);
+  app::CreateWindow menu = AnchoredMenu();
+  menu.items = {{7, "Open", true, ""},
+                {10, "Recent", true, "", false, false, true}};
+  menu.submenu_window = 3;
+  Apply(worker, menu);
+  Apply(worker,
+        app::MenuItems{
+            1, 2, 10, 2, {{11, "One", true, ""}, {12, "Two", true, ""}}});
+  Apply(worker, app::MenuItemsEnd{1, 2, 10});
+  Apply(worker, app::Commit{});
+}
+
+// Covers: file-tracking R36: a click on a submenu item opens its submenu in
+// the window the app reserved, owned by the menu, and picks nothing.
+void TestAClickOnASubmenuItemOpensItsSubmenuWindow() {
+  DesktopRig rig;
+  MakeAMenuWithASubmenu(rig.worker);
+  rig.output.ForgetLog();
+  // Open is 5 to 29 high, Recent 29 to 53.
+  ClickInMenuAt(rig.worker, 2, 40);
+  Expect(LoggedPart(rig.output, "core window 3 \"\" "));
+  Expect(LoggedPart(rig.output, " menu at "));
+  Expect(LoggedPart(rig.output, " owner 2"));
+  Expect(rig.output.Count("app pop-up-answer") == 0);
+}
+
 // Covers: toolkit-parts R27: a window of another kind with items is a
 // protocol error, and no node message names a built menu. A `menu` window
 // with no item is one too.
@@ -3617,6 +3657,7 @@ int main() {
   TestNoNodeMessageNamesAPopUpWindow();
   TestADesktopPopUpIsAProtocolError();
   TestTheLargestPopUpIsWithinTheBounds();
+  TestAClickOnASubmenuItemOpensItsSubmenuWindow();
   TestADesktopMenuReportsPicksAndEscapeAndStaysOpen();
   TestAMenuWindowHasItsItemsAndNoOtherWindowHasAny();
   TestAKeyCarriesTheModifiersHeldAsItIsSent();

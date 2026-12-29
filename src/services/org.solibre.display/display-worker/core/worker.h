@@ -26,6 +26,7 @@
 #include "scene/text_layout.h"
 #include "scene/unicode.h"
 #include "scene_tree.h"
+#include "submenu_window.h"
 #include "window_buffers.h"
 #include "window_scene.h"
 #include "worker_output.h"
@@ -264,6 +265,25 @@ class Worker {
   /// Builds a menu again when its scroll changed what it shows.
   void RebuildMenuIfStale(WindowId window);
   void AnswerMenuPick();
+  /// Opens the submenu of the item `item` of the menu window `window`, in the
+  /// window its menu reserved, closing any other submenu (R36).
+  void OpenSubmenu(WindowId window, std::uint32_t item);
+  /// Closes the open submenu, if one is.
+  void CloseSubmenu();
+
+  /// A menu window's open submenu: the menu, its item and the window it is in.
+  struct OpenSubmenuOf {
+    WindowId menu = 0;
+    std::uint32_t item = 0;
+    WindowId window = 0;
+  };
+
+  void ShowSubmenu(const OpenSubmenuOf &open, const SubmenuBox &box,
+                   double top);
+  /// Whether the submenu of the item `item` of `window` is open.
+  [[nodiscard]] bool SubmenuIsOpen(WindowId window, std::uint32_t item) const {
+    return submenu_ && submenu_->menu == window && submenu_->item == item;
+  }
 
   WorkerOutput *output_;
   UnicodeText *text_;
@@ -309,6 +329,10 @@ class Worker {
   /// The pick of a menu window that its scene's events came to, answered when
   /// they have all been taken, since the answer may close the window.
   std::optional<std::pair<WindowId, std::uint32_t>> menu_pick_;
+  /// The submenu item a click on a menu window's scene asked to open, which is
+  /// opened with the pick, and the submenu that is open.
+  std::optional<std::pair<WindowId, std::uint32_t>> submenu_asked_;
+  std::optional<OpenSubmenuOf> submenu_;
   /// When a refused menu set is due again, in the microseconds of
   /// `WorkerOutput::Now()`.
   std::optional<std::int64_t> menus_due_;

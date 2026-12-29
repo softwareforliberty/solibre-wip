@@ -1062,6 +1062,12 @@ void Worker::Remove(WindowId id) {
   if (pop_up_ == id) {
     pop_up_.reset();
   }
+  // A menu window closing closes its submenu (R36).
+  if (submenu_ && submenu_->window == id) {
+    submenu_.reset();
+  } else if (submenu_ && submenu_->menu == id) {
+    CloseSubmenu();
+  }
   // Its window closing closes its pop-up menu (R25).
   if (pop_up_) {
     const Window *pop_up = trees_.Committed(*pop_up_);

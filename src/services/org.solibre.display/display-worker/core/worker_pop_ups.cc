@@ -20,6 +20,7 @@
 #include "scene/rules.h"
 #include "scene_tree.h"
 #include "scroller.h"
+#include "submenu_window.h"
 #include "window_scene.h"
 #include "worker.h"
 
@@ -31,6 +32,20 @@ namespace app = protocol::app;
 
 std::unexpected<std::string> Refused(scene::Rule rule) {
   return std::unexpected(std::string(scene::Describe(rule)));
+}
+
+// The menu of the submenu item `item` of `menu`, when it has one.
+std::optional<PopUpMenu> SubmenuMenu(const PopUpMenu &menu,
+                                     std::uint32_t item) {
+  auto items = menu.SubmenuOf(item);
+  if (!items) {
+    return std::nullopt;
+  }
+  auto made = PopUpMenu::Make(*std::move(items));
+  if (!made) {
+    return std::nullopt;
+  }
+  return *std::move(made);
 }
 
 }  // namespace
@@ -213,13 +228,74 @@ void Worker::OnMenuRegion(WindowId window, const PopUpMenu &menu,
   if (const auto item = menu.Press(event.region)) {
     menu_pick_ = std::pair{window, *item};
   }
+  if (const auto item = menu.OpensSubmenu(event.region)) {
+    submenu_asked_ = std::pair{window, *item};
+  }
 }
 
-// Answers the pick that the events taken came to, now that their scene is no
-// longer in use.
+// Answers the pick that the events taken came to, and opens the submenu they
+// asked for, now that their scene is no longer in use.
 void Worker::AnswerMenuPick() {
   if (const auto pick = std::exchange(menu_pick_, std::nullopt)) {
     AnswerMenu(pick->first, pick->second);
+  }
+  if (const auto asked = std::exchange(submenu_asked_, std::nullopt)) {
+    OpenSubmenu(asked->first, asked->second);
+  }
+}
+
+// R36: the submenu of a menu window's item opens beside the menu, level with
+// the item, unless the item's submenu is open already.
+void Worker::OpenSubmenu(WindowId window, std::uint32_t item) {
+  if (SubmenuIsOpen(window, item)) {
+    return;
+  }
+  const Window *menu_window = trees_.Committed(window);
+  const PopUpMenu *menu = trees_.MenuOf(window);
+  if (menu_window == nullptr || menu == nullptr ||
+      menu_window->submenu_window == 0) {
+    return;
+  }
+  auto made = SubmenuMenu(*menu, item);
+  const auto top = menu->TopOf(item);
+  if (!made || !top) {
+    return;
+  }
+  const WindowId id = menu_window->submenu_window;
+  const SubmenuBox box{menu_window->x, menu_window->y,
+                       menu_window->tree.Width(), menu_window->tree.Height()};
+  if (screen_height_ > 0) {
+    made->Fit(screen_height_ - box.y - *top);
+  }
+  CloseSubmenu();
+  if (!trees_.CreateSubmenu(id, window, *std::move(made))) {
+    return;
+  }
+  ShowSubmenu(OpenSubmenuOf{window, item, id}, box, *top);
+}
+
+// Places the made submenu window beside its menu `box`, level with its item
+// `top` below the menu's top, and shows it.
+void Worker::ShowSubmenu(const OpenSubmenuOf &open, const SubmenuBox &box,
+                         double top) {
+  const SizeD content = ContentSize(*trees_.Committed(open.window));
+  const SubmenuBox size{0, 0, static_cast<int>(std::ceil(content.width)),
+                        static_cast<int>(std::ceil(content.height))};
+  const SubmenuBox placed = PlaceSubmenu(
+      box, top, size, SubmenuBox{0, 0, screen_width_, screen_height_});
+  trees_.Fit(open.window, placed.x, placed.y, placed.width, placed.height);
+  submenu_ = open;
+  if (!Show(open.window, *trees_.Committed(open.window))) {
+    submenu_.reset();
+    return;
+  }
+  Flush();
+}
+
+void Worker::CloseSubmenu() {
+  if (const auto open = std::exchange(submenu_, std::nullopt)) {
+    trees_.Discard(open->window);
+    Remove(open->window);
   }
 }
 

@@ -2562,28 +2562,49 @@ std::expected<void, std::string> SceneTrees::CreatePopUp(WindowId id,
                                                          WindowId owner, int x,
                                                          int y,
                                                          PopUpMenu menu) {
+  Window window = BuiltWindow(protocol::app::WindowKind::kNormal, owner, x, y);
+  window.pop_up = true;
+  return CreateBuilt(id, std::move(window), std::move(menu));
+}
+
+std::expected<void, std::string> SceneTrees::CreateSubmenu(WindowId id,
+                                                           WindowId owner,
+                                                           PopUpMenu menu) {
+  return CreateBuilt(id,
+                     BuiltWindow(protocol::app::WindowKind::kMenu, owner, 0, 0),
+                     std::move(menu));
+}
+
+// A window of no size that the worker builds, which takes its content's.
+Window SceneTrees::BuiltWindow(protocol::app::WindowKind kind, WindowId owner,
+                               int x, int y) {
+  // The worker protocol's least minimum, which the encoder takes; the core
+  // keeps such a window at its own size, so a menu smaller than this is still
+  // shown at the size its items need.
+  Window window{"",
+                Tree(0, 0),
+                scene::kMinWindowSide,
+                scene::kMinWindowSide,
+                false,
+                kind,
+                x,
+                y,
+                -1,
+                0,
+                owner};
+  window.built = true;
+  return window;
+}
+
+std::expected<void, std::string> SceneTrees::CreateBuilt(WindowId id,
+                                                         Window window,
+                                                         PopUpMenu menu) {
   if (pending_.contains(id) || committed_.contains(id)) {
     return Problem("window " + Number(id) + " is in use");
   }
   if (const auto room = scene::CheckWindowCount(pending_.size()); !room) {
     return Broke(room.error());
   }
-  // The worker protocol's least minimum, which the encoder takes; the core
-  // keeps a pop-up at its own size, so a menu smaller than this is still shown
-  // at the size its items need.
-  Window window{"",
-                Tree(0, 0),
-                scene::kMinWindowSide,
-                scene::kMinWindowSide,
-                false,
-                protocol::app::WindowKind::kNormal,
-                x,
-                y,
-                -1,
-                0,
-                owner};
-  window.pop_up = true;
-  window.built = true;
   pending_.emplace(id, Pending{std::move(window), false, {}, {}, {}, {}, {}});
   if (auto built = BuildMenu(id, std::move(menu)); !built) {
     pending_.erase(id);

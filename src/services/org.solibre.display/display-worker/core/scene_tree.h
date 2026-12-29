@@ -659,6 +659,13 @@ class SceneTrees {
                                                              int x, int y,
                                                              PopUpMenu menu);
 
+  /// Makes the submenu window `id` of a menu window, which owns it: a `menu`
+  /// window of no size, built from `menu`, committed at once and placed by the
+  /// worker (R36).
+  [[nodiscard]] std::expected<void, std::string> CreateSubmenu(WindowId id,
+                                                               WindowId owner,
+                                                               PopUpMenu menu);
+
   /// The menu of a committed window the worker built: a pop-up, or a `menu`
   /// window made from items. Nothing for any other window.
   [[nodiscard]] const PopUpMenu *MenuOf(WindowId id) const;
@@ -756,6 +763,11 @@ class SceneTrees {
   [[nodiscard]] std::expected<void, std::string> SetSubmenu(
       const protocol::app::MenuItemsEnd &end,
       std::optional<std::vector<scene::MenuItemSpec>> items);
+  [[nodiscard]] static Window BuiltWindow(protocol::app::WindowKind kind,
+                                          WindowId owner, int x, int y);
+  [[nodiscard]] std::expected<void, std::string> CreateBuilt(WindowId id,
+                                                             Window window,
+                                                             PopUpMenu menu);
   [[nodiscard]] std::expected<void, std::string> SetWindowSubmenu(
       const protocol::app::MenuItemsEnd &end,
       std::optional<std::vector<scene::MenuItemSpec>> items);
