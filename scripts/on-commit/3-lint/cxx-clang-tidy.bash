@@ -603,11 +603,18 @@ cxx_lint_groups() {
 # Succeeds in a commit's run of the gate, whose lint stops at its first
 # finding (TIDY_POOL_STOP, scripts/lib/clang-tidy-pool.bash): the gate
 # refuses the commit at it, and the gate's other runs, a write's lint and
-# the by-hand lint report every finding.
+# the by-hand lint report every finding. So does the run of every check on a
+# vibe/ branch, whose commits run only the quick checks (vibes' gate-light):
+# that run is vibes' handoff gate, once a batch, and a finding it left
+# unreported costs the batch another run of 16 to 23 minutes: two files'
+# findings the 14:33 run stopped before refused the 15:56 one (files-app,
+# 2026-12-29).
 # Globals:
-#   GATE_MODE, ONLY_CHECK (both unset outside the gate)
+#   GATE_MODE, ONLY_CHECK (both unset outside the gate),
+#   VIBES_GATE_CHECKOUT (optional)
 lint_stops_at_finding() {
-  [[ "${GATE_MODE:-}" == commit && -z "${ONLY_CHECK:-}" ]]
+  [[ "${GATE_MODE:-}" == commit && -z "${ONLY_CHECK:-}" ]] || return 1
+  [[ "$(git -C "${VIBES_GATE_CHECKOUT:-.}" branch --show-current 2>/dev/null)" != vibe/* ]]
 }
 
 # Prints the sources a commit's lint lints first, as most likely to fail:

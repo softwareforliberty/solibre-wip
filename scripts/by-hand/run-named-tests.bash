@@ -78,11 +78,31 @@ run_programs() {
       BUILT="${built}" && exit 0
     test -e "${built}" || exit 3
     exit 1' sh "$*" "$(gate_test_folder)" || status=$?
-  if ((status == 3)); then
-    printf '%s\n' "test-one: the tests didn't build, so this isn't red: finish the stub they call" >&2
-    script_log_reason 'the tests did not build'
-  fi
   return "${status}"
+}
+
+# Prints each name given that names no test program (list_programs).
+unknown_programs() {
+  local known name
+  known=" $(list_programs | cut -d ' ' -f 1 | tr '\n' ' ') "
+  for name; do
+    [[ "${known}" == *" ${name} "* ]] || printf '%s\n' "${name}"
+  done
+}
+
+# Says why the programs didn't build: a name given that names no test
+# program, which exits 2, or else the tests' own code. The names are checked
+# only then: listing the programs reads the whole Makefile, about 4 of the
+# 12 s a run spent with nothing to build (2026-12-29).
+# Arguments:
+#   The test programs named, as given.
+explain_no_build() {
+  local unknown
+  unknown="$(unknown_programs "$@")"
+  [[ -z "${unknown}" ]] \
+    || die "no test program ${unknown//$'\n'/, }; scripts/by-hand/run-named-tests.bash lists them"
+  printf '%s\n' "test-one: the tests didn't build, so this isn't red: finish the stub they call" >&2
+  script_log_reason 'the tests did not build'
 }
 
 # Runs the given Python test files or folders, quietly. Returns 2 when a name
@@ -117,10 +137,9 @@ main() {
     list_programs
     return
   fi
-  local test found known
-  local -a python=() programs=()
+  local test found
+  local -a python=() programs=() named=()
   local -A wanted=()
-  known=" $(list_programs | cut -d ' ' -f 1 | tr '\n' ' ') "
   for test; do
     case "${test}" in
       *.bats | *.bats::*)
@@ -143,7 +162,7 @@ main() {
         python+=("${test}")
         ;;
       */*)
-        [[ "${known}" == *" ${test} "* ]] || die "no test program ${test}; scripts/by-hand/run-named-tests.bash lists them"
+        named+=("${test}")
         programs+=("${test}")
         ;;
       *)
@@ -169,6 +188,7 @@ main() {
   if ((${#unique[@]} > 0)); then
     part=0
     run_programs "${unique[@]}" || part=$?
+    ((part != 3)) || explain_no_build ${named[@]+"${named[@]}"}
     ((part <= status)) || status="${part}"
   fi
   return "${status}"
