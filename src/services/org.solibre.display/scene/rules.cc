@@ -46,7 +46,7 @@ struct Described {
   Rule rule;
   std::string_view text;
 };
-constexpr std::array<Described, 46> kDescribed{{
+constexpr std::array<Described, 45> kDescribed{{
     {Rule::kTooManyChanges, "more than 4096 changes before a commit"},
     {Rule::kTooManyWindows, "more than 256 windows"},
     {Rule::kWindowTooWide, "window is more than 8192 device pixels across"},
@@ -75,7 +75,6 @@ constexpr std::array<Described, 46> kDescribed{{
     {Rule::kTooManyMenus, "more than 8 further menus"},
     {Rule::kMenuTitleInvalid,
      "menu title is not 1 to 64 bytes of display text"},
-    {Rule::kTooManyMenuItems, "more than 32 items in a menu"},
     {Rule::kMenuItemInvalid,
      "item id is above 2147483647 or its title is not at most 64 bytes of "
      "display text, empty for a separator"},

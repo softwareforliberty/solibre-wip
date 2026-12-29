@@ -58,7 +58,6 @@ enum class Rule : std::uint8_t {
   kUnknownRole,
   kTooManyMenus,
   kMenuTitleInvalid,
-  kTooManyMenuItems,
   kMenuItemInvalid,
   kMenuItemRepeated,
   kShortcutInvalid,

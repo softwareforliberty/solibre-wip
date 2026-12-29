@@ -250,6 +250,16 @@ void TestASelectInADisabledContainerTakesNoKeyAndOpensNothing() {
   Expect(select->Selected() == std::optional<int>(2));
 }
 
+// Covers: file-tracking R42: no count of options bounds a select.
+void TestASelectHoldsMoreThan32Options() {
+  Harness harness;
+  Select<int> select(harness.App());
+  for (int option = 0; option < 40; ++option) {
+    Expect(select.AddOption("Option", option).has_value());
+  }
+  Expect(select.AddSeparator().has_value());
+}
+
 void TestADisabledSelectIsSentDisabled() {
   Harness harness;
   Select<int> &select = PlaceSelect(harness);
@@ -275,6 +285,7 @@ int main() {
   TestUpAndDownSkipADisabledOption();
   TestKeysWhileTheMenuIsOpenAndOnADisabledSelectAreLeftAlone();
   TestASelectInADisabledContainerTakesNoKeyAndOpensNothing();
+  TestASelectHoldsMoreThan32Options();
   TestADisabledSelectIsSentDisabled();
   return check_status();
 }

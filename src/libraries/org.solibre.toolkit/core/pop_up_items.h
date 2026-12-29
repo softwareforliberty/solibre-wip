@@ -21,11 +21,10 @@ class PopUpItems {
  public:
   /// Adds an item at the end: `title` 1 to 64 bytes and `shortcut` at most 16
   /// bytes, each of display text. `Error::kOutOfRange` for either outside
-  /// that, and for a thirty-third entry; nothing is added then.
+  /// that; nothing is added then. No count of entries bounds the list.
   [[nodiscard]] std::expected<void, Error> AddItem(std::string title,
                                                    std::string shortcut);
-  /// Adds a separator at the end; `Error::kOutOfRange` for a thirty-third
-  /// entry.
+  /// Adds a separator at the end.
   [[nodiscard]] std::expected<void, Error> AddSeparator();
   /// Sets whether the item at `index`, from 0, is enabled. `Error::kOutOfRange`
   /// for an index that is no item: a separator's, or past the last.

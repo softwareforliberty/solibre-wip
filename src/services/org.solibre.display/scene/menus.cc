@@ -275,9 +275,6 @@ Check CheckPopUpItems(const std::vector<MenuItemSpec> &items) {
   if (items.empty()) {
     return Broken(Rule::kMenuHasNoItems);
   }
-  if (items.size() > kMaxMenuItems) {
-    return Broken(Rule::kTooManyMenuItems);
-  }
   std::set<std::uint32_t> ids;
   for (const MenuItemSpec &item : items) {
     if (const Check shape = CheckItemShape(item, ids, true); !shape) {
@@ -303,9 +300,6 @@ Check CheckMenus(const AppMenus &menus) {
   for (const MenuSpec &menu : menus.Menus()) {
     if (!IsTitle(menu.title, false)) {
       return Broken(Rule::kMenuTitleInvalid);
-    }
-    if (menu.items.size() > kMaxMenuItems) {
-      return Broken(Rule::kTooManyMenuItems);
     }
     for (const MenuItemSpec &item : menu.items) {
       if (const auto checked = CheckItem(item, ids, shortcuts); !checked) {

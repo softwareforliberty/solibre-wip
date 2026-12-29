@@ -1,7 +1,7 @@
 // Covers: toolkit-parts R24, R26
 //
 // What a pop-up menu holds: items each with a title, a shortcut text and
-// whether it is enabled, or a separator, 1 to 32 of them; the ids the worker
+// whether it is enabled, or a separator, any number of them; the ids the worker
 // answers with, and the item each answer names.
 // jscpd:ignore-start (each file names the headers it uses, as the include check
 // asks)
@@ -74,14 +74,14 @@ void TestTheTitleAndShortcutRangesGiveOutOfRange() {
   Expect(items.Size() == 1);
 }
 
-void TestAThirtyThirdItemGivesOutOfRangeAndChangesNothing() {
+void TestNoCountOfItemsBoundsTheList() {
   PopUpItems items;
-  for (int count = 0; count < 32; ++count) {
+  for (int count = 0; count < 100; ++count) {
     Expect(items.AddItem("Item", "").has_value());
   }
-  Expect(items.AddItem("More", "").error() == Error::kOutOfRange);
-  Expect(items.AddSeparator().error() == Error::kOutOfRange);
-  Expect(items.Size() == 32);
+  Expect(items.AddSeparator().has_value());
+  Expect(items.Size() == 101);
+  Expect(items.Wire().has_value() && items.Wire()->size() == 101);
 }
 
 void TestEnablingAnItemThatIsNotThereOrIsASeparatorIsRefused() {
@@ -127,7 +127,7 @@ int main() {
   TestAnAnswerNamesTheItemItIsTheIdOf();
   TestNoItemsAreRefusedWhenSent();
   TestTheTitleAndShortcutRangesGiveOutOfRange();
-  TestAThirtyThirdItemGivesOutOfRangeAndChangesNothing();
+  TestNoCountOfItemsBoundsTheList();
   TestEnablingAnItemThatIsNotThereOrIsASeparatorIsRefused();
   return check_status();
 }

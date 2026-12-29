@@ -319,7 +319,7 @@ struct Mapping {
   Error error;
 };
 
-constexpr std::array<Mapping, 46> kMappings{{
+constexpr std::array<Mapping, 45> kMappings{{
     {scene::Rule::kTooManyChanges, Error::kTooManyChanges},
     {scene::Rule::kTooManyWindows, Error::kTooManyWindows},
     {scene::Rule::kWindowTooWide, Error::kWindowTooWide},
@@ -344,7 +344,6 @@ constexpr std::array<Mapping, 46> kMappings{{
     {scene::Rule::kUnknownRole, Error::kUnknownRole},
     {scene::Rule::kTooManyMenus, Error::kTooManyMenus},
     {scene::Rule::kMenuTitleInvalid, Error::kMenuTitleInvalid},
-    {scene::Rule::kTooManyMenuItems, Error::kTooManyMenuItems},
     {scene::Rule::kMenuItemInvalid, Error::kMenuItemInvalid},
     {scene::Rule::kMenuItemRepeated, Error::kMenuItemRepeated},
     {scene::Rule::kShortcutInvalid, Error::kShortcutInvalid},

@@ -109,11 +109,12 @@ void TestACallThatBreaksARuleGivesItsErrorAndSendsNothing() {
   for (int each = 0; each < 31; ++each) {
     Expect(menu.AddItem("Item").has_value());
   }
-  Expect(Is(menu.AddItem("Last"), Error::kTooManyMenuItems));
+  // No count of items bounds a menu (file-tracking R42).
+  Expect(menu.AddItem("Last").has_value());
 
   const auto sets = RunTwoTurns(harness);
   Expect(sets.size() == 8);
-  Expect(sets.at(0).items.size() == 32);
+  Expect(sets.at(0).items.size() == 33);
   Expect(sets.at(0).items.at(0).title == "Item");
   Expect(sets.at(0).items.at(0).shortcut == "Super+K");
 }

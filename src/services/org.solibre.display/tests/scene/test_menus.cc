@@ -142,20 +142,17 @@ void TestAnAppHoldsAtMostEightMenusOf32ItemsEach() {
   Expect(menus.Set(8, Menu("Menu", {})));
   Expect(Fails(menus, Rule::kTooManyMenus));
 
+  // No count of items bounds a menu: memory alone does (file-tracking R42).
   std::vector<MenuItemSpec> items;
-  for (std::uint32_t at = 1; at <= 32; ++at) {
+  for (std::uint32_t at = 1; at <= 1000; ++at) {
     items.push_back(Item(at));
   }
   Expect(Passes(Only(Menu("Menu", items))));
-  items.push_back(Item(33));
-  Expect(Fails(Only(Menu("Menu", items)), Rule::kTooManyMenuItems));
 }
 
-void TestSeparatorsCountAsItems() {
-  std::vector<MenuItemSpec> items(32, Separator());
+void TestAMenuOfOnlySeparatorsHasNoCountLimitEither() {
+  const std::vector<MenuItemSpec> items(1000, Separator());
   Expect(Passes(Only(Menu("Menu", items))));
-  items.push_back(Separator());
-  Expect(Fails(Only(Menu("Menu", items)), Rule::kTooManyMenuItems));
 }
 
 void TestATitleIs1To64BytesOfDisplayText() {
@@ -337,13 +334,11 @@ void TestMatchGivesTheEnabledItemWithThatShortcutAndNoOther() {
 
 // Covers: toolkit-parts R26: a pop-up menu's items are 1 to 32, titles 1 to 64
 // bytes of display text, shortcut texts at most 16 bytes of display text.
-void TestAPopUpHolds1To32Items() {
+void TestAPopUpHoldsOneOrMoreItems() {
   Expect(scene::CheckPopUpItems({Item(1)}).has_value());
-  Expect(scene::CheckPopUpItems(Items(32)).has_value());
+  Expect(scene::CheckPopUpItems(Items(1000)).has_value());
   const auto none = scene::CheckPopUpItems({});
   Expect(!none.has_value() && none.error() == Rule::kMenuHasNoItems);
-  const auto many = scene::CheckPopUpItems(Items(33));
-  Expect(!many.has_value() && many.error() == Rule::kTooManyMenuItems);
 }
 
 void TestAPopUpItemsTitleIs1To64BytesOfDisplayTextAndASeparatorsIsEmpty() {
@@ -438,11 +433,10 @@ void TestAMenuHasTheGutterWhenAnyItemIsCheckable() {
 void TestTheCheckColumnIs16Units() { Expect(scene::kMenuCheckColumn == 16); }
 
 void TestEveryMenuRuleHasAProblemText() {
-  for (const Rule rule :
-       {Rule::kTooManyMenus, Rule::kMenuTitleInvalid, Rule::kTooManyMenuItems,
-        Rule::kMenuItemInvalid, Rule::kMenuItemRepeated, Rule::kShortcutInvalid,
-        Rule::kShortcutRepeated, Rule::kMenuHasNoItems,
-        Rule::kCheckedNotCheckable}) {
+  for (const Rule rule : {Rule::kTooManyMenus, Rule::kMenuTitleInvalid,
+                          Rule::kMenuItemInvalid, Rule::kMenuItemRepeated,
+                          Rule::kShortcutInvalid, Rule::kShortcutRepeated,
+                          Rule::kMenuHasNoItems, Rule::kCheckedNotCheckable}) {
     Expect(!scene::Describe(rule).empty());
   }
 }
@@ -461,7 +455,7 @@ int main() {
   TestDisplayTextIsValidUtf8WithNoControlOrBidiControl();
   TestDisplayTextIsRefusedWhenItIsNotValidUtf8();
   TestAnAppHoldsAtMostEightMenusOf32ItemsEach();
-  TestSeparatorsCountAsItems();
+  TestAMenuOfOnlySeparatorsHasNoCountLimitEither();
   TestATitleIs1To64BytesOfDisplayText();
   TestAnItemTitleIsAtMost64BytesOfDisplayTextAndASeparatorsIsEmpty();
   TestAnItemIdIsAtMost2ToThe31MinusOne();
@@ -473,7 +467,7 @@ int main() {
   TestSettingsIsAFlagKeptApartFromTheMenus();
   TestFindGivesAnItemEnabledOrNotAndNeverASeparator();
   TestMatchGivesTheEnabledItemWithThatShortcutAndNoOther();
-  TestAPopUpHolds1To32Items();
+  TestAPopUpHoldsOneOrMoreItems();
   TestAPopUpItemsTitleIs1To64BytesOfDisplayTextAndASeparatorsIsEmpty();
   TestAPopUpItemsShortcutTextIsAtMost16BytesOfDisplayText();
   TestTheMenuLooksSizesGiveTheLargestPopUp();

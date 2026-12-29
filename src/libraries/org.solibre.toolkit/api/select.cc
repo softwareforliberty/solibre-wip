@@ -34,7 +34,6 @@ namespace solibre::toolkit {
 namespace {
 
 constexpr int kChevronSide = 16;
-constexpr std::size_t kMostEntries = 32;
 // The keysyms of xkb for the arrow keys.
 constexpr std::uint32_t kUpKeysym = 0xff52;
 constexpr std::uint32_t kDownKeysym = 0xff54;
@@ -118,9 +117,6 @@ SelectCore::~SelectCore() { LeaveParent(); }
 
 std::expected<void, Error> SelectCore::AddOptionTitle(std::string title) {
   State &state = *state_;
-  if (state.titles.size() >= kMostEntries) {
-    return std::unexpected(Error::kOutOfRange);
-  }
   if (const auto added = state.menu.AddItem(title, "", state.titles.size());
       !added) {
     return added;

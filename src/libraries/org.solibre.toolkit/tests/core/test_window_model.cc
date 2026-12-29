@@ -1585,8 +1585,6 @@ void TestEveryRuleMapsToItsOwnError() {
          Error::kTooManyMenus);
   Expect(solibre::toolkit::detail::ErrorFor(scene::Rule::kMenuTitleInvalid) ==
          Error::kMenuTitleInvalid);
-  Expect(solibre::toolkit::detail::ErrorFor(scene::Rule::kTooManyMenuItems) ==
-         Error::kTooManyMenuItems);
   Expect(solibre::toolkit::detail::ErrorFor(scene::Rule::kMenuItemInvalid) ==
          Error::kMenuItemInvalid);
   Expect(solibre::toolkit::detail::ErrorFor(scene::Rule::kMenuItemRepeated) ==

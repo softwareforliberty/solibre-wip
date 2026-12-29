@@ -46,12 +46,11 @@ class SOLIBRE_TOOLKIT_EXPORT PopUpMenuCore final {
 
   /// Adds an item after the others: `title` 1 to 64 bytes and `shortcut` at
   /// most 16 bytes, each of display text, which binds no key.
-  /// `Error::kOutOfRange` for either outside that or a thirty-third entry;
-  /// nothing is added then.
+  /// `Error::kOutOfRange` for either outside that; nothing is added then. No
+  /// count of entries bounds the menu.
   [[nodiscard]] std::expected<void, Error> AddItem(std::string title,
                                                    std::string shortcut);
-  /// Adds a separator after the others; `Error::kOutOfRange` for a
-  /// thirty-third entry.
+  /// Adds a separator after the others.
   [[nodiscard]] std::expected<void, Error> AddSeparator();
   /// Sets whether the entry at `index`, from 0 and counting separators, is
   /// enabled. `Error::kOutOfRange` for a separator or an index past the last.

@@ -586,6 +586,10 @@ void DisplayModel::Dispatch(WorkerState &state, worker::FromWorker &message) {
           [&](const worker::MenusBegin &) { state.OnMenusBegin(); },
           [&](const worker::Menu &menu) { state.OnMenu(menu); },
           [&](const worker::MenusEnd &end) { StoreMenus(state, end); },
+          // The batched lists are the core's to pass on once it takes them
+          // (file-tracking entry 29): until then a worker sends none.
+          [](const worker::MenuItems &) {},
+          [](const worker::MenuItemsEnd &) {},
           [&](const worker::Activate &activate) {
             Answer(state, sessions_.Activate(activate.app, now_));
           },

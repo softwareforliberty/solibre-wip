@@ -38,10 +38,9 @@ class SOLIBRE_TOOLKIT_EXPORT SelectCore : public Widget {
   ~SelectCore() override;
 
   /// Adds an option titled `title`, 1 to 64 bytes. `Error::kOutOfRange` for a
-  /// title outside that or a thirty-third entry. The first option added is
-  /// selected.
+  /// title outside that. The first option added is selected.
   [[nodiscard]] std::expected<void, Error> AddOptionTitle(std::string title);
-  /// Adds a separator. `Error::kOutOfRange` for a thirty-third entry.
+  /// Adds a separator.
   [[nodiscard]] std::expected<void, Error> AddSeparatorEntry();
   /// Sets whether the entry at `index` is enabled. `Error::kOutOfRange` for a
   /// separator or an index past the last. Disabling the selected entry keeps

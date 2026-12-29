@@ -18,7 +18,6 @@ namespace {
 
 namespace app = display::protocol::app;
 
-constexpr std::size_t kMostEntries = 32;
 constexpr std::size_t kMostTitleBytes = 64;
 constexpr std::size_t kMostShortcutBytes = 16;
 
@@ -73,9 +72,7 @@ std::optional<std::size_t> PopUpItems::IndexOf(std::uint32_t id) const {
 }
 
 std::expected<void, Error> PopUpItems::Add(app::MenuItem entry) {
-  if (entries_.size() >= kMostEntries) {
-    return std::unexpected(Error::kOutOfRange);
-  }
+  // Memory alone bounds the list (file-tracking R42).
   entries_.push_back(std::move(entry));
   return {};
 }

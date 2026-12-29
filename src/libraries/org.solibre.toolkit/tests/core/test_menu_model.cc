@@ -176,8 +176,9 @@ void TestACallThatBreaksAMenuRuleGivesItsErrorAndChangesNothing() {
   Expect(GatheredMenus(replay).at(0).items.at(0).title == "Item");
 }
 
-// Covers: desktop R49: at most 8 menus and 32 items, separators counted.
-void TestTheCountsOfMenusAndItemsAreLimited() {
+// Covers: desktop R49, file-tracking R42: at most 8 menus, and no count of
+// items.
+void TestTheCountOfMenusIsLimitedButNotOfItems() {
   MenuModel model;
   std::uint32_t last = 0;
   for (int each = 0; each < 8; ++each) {
@@ -188,10 +189,14 @@ void TestTheCountsOfMenusAndItemsAreLimited() {
     static_cast<void>(Item(model, last, "Item " + std::to_string(each)));
   }
   Expect(model.AddSeparator(last).has_value());
-  Expect(
-      Refused(model.AddItem(last, "Too many", ""), Error::kTooManyMenuItems));
-  Expect(Refused(model.AddSeparator(last), Error::kTooManyMenuItems));
-  Expect(CountOf<app::SetMenu>(model.Flush()) == 8);
+  // No count of items bounds a menu: a list of 70 goes in three batches.
+  for (int each = 0; each < 38; ++each) {
+    static_cast<void>(Item(model, last, "More " + std::to_string(each)));
+  }
+  const std::vector<Outbound> sent = model.Flush();
+  Expect(CountOf<app::SetMenu>(sent) == 8);
+  Expect(CountOf<app::MenuItems>(sent) == 3);
+  Expect(GatheredMenus(sent).back().items.size() == 70);
 }
 
 // Covers: desktop R49: an item's shortcut may move to another item once the
@@ -362,7 +367,7 @@ int main() {
   TestOnlyAChangedMenuIsSentAgain();
   TestAnItemCheckedFalseIsCheckableAndUncheckingSendsAgain();
   TestACallThatBreaksAMenuRuleGivesItsErrorAndChangesNothing();
-  TestTheCountsOfMenusAndItemsAreLimited();
+  TestTheCountOfMenusIsLimitedButNotOfItems();
   TestAShortcutIsFreedByItsItemLettingItGo();
   TestRemovingAMenuTakesThatMenuAloneAndTheLaterOnesMoveUp();
   TestRemovingTheLastMenuSendsOneRemoveAndAnUnsentOneNothing();
