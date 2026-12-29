@@ -20,9 +20,10 @@
 # The build runs in Docker through the Makefile; the smoke test needs QEMU
 # on the host (brew install qemu).
 #
-# Its first check is the gate's run of every check (gate.bash --all), which
-# fails the audit when any check fails, so vibes runs this audit in place of
-# its check-all and counts a passed audit as a passed check-all (vibes 0.18.0).
+# After the image's build and smoke test, it runs the gate's run of every
+# check (gate.bash --all), which fails the audit when any check fails, so
+# vibes runs this audit in place of its check-all and counts a passed audit
+# as a passed check-all (vibes 0.18.0).
 #
 # Audit: runs-check
 # Guides: build/Make data/TOML data/YAML languages/BASH languages/C
@@ -1093,12 +1094,16 @@ smoke_key() {
     | openssl dgst -sha256 -r | cut -d ' ' -f 1
 }
 
-# The checks of the audit, in order.
+# The checks of the audit, in order. The image's build and smoke test come
+# before the gate's run of every check: the handoff gate builds no image, and
+# an audit's build failed 73 minutes in, at a link the 155-second build
+# found, behind the gate's run (files-app, 2026-12-29). They need nothing
+# the gate's run makes.
 audit_checks() {
-  gate_step
   check 'build' make build
   check 'no-change build' no_change_build
   check 'smoke test' smoke_test
+  gate_step
   check 'udev imports' udev_imports
   check 'helper imports' helper_imports
   check 'c++ edges' cxx_edges

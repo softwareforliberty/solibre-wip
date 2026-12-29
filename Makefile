@@ -2050,10 +2050,12 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
 	@:
 
     # Builds the test programs in T, in TEST_OBJ, for scripts/by-hand/run-named-tests.bash: no
-    # pruning, pass marker or coverage report (R9).
+    # pruning, pass marker or coverage report (R9). The script gives
+    # TEST_PROGRAMS=$(T) and an empty PRUNE_BEFORE_BUILD on the command line,
+    # so one make reads the Makefile: a make run again inside this one read
+    # it a second time, for every program, about a second (2026-12-29).
     .PHONY: _test-one-build
-    _test-one-build: | _references
-	$(MAKE) -s _c-test-programs 'TEST_PROGRAMS=$(T)' PRUNE_BEFORE_BUILD=
+    _test-one-build: _c-test-programs | _references
 
     # Builds the test programs in T, then runs them as run_tests does. Once they are
     # built it makes the file BUILT names, when given, so test-one can tell a
@@ -3738,7 +3740,9 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     # through _print-fuzz-harnesses.
     FUZZ_OBJ     := $(OBJ)/fuzz
     FUZZ_ARCH    := $(shell uname -m)
-    FUZZ_RUNTIME  = $(shell $(TEST_CXX) -print-resource-dir)/lib/linux/libclang_rt.fuzzer-$(FUZZ_ARCH).a
+    # Once a read: each of the 21 harnesses' rules expanded it, a compiler
+    # run each, 0.14 s of every make's 0.95 s read (2026-12-29).
+    FUZZ_RUNTIME := $(shell $(TEST_CXX) -print-resource-dir)/lib/linux/libclang_rt.fuzzer-$(FUZZ_ARCH).a
     FUZZ_STDCXX_ABI := 6
     FUZZ_STDCXX  := /usr/lib/$(FUZZ_ARCH)-linux-gnu/libstdc++.so.$(FUZZ_STDCXX_ABI)
     FUZZ_CPPFLAGS = -I$(SERVICE_KIT_SRC_DIR)

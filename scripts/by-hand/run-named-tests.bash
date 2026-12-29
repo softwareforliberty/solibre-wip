@@ -74,7 +74,8 @@ run_programs() {
   # are built tells a build that failed (3) from a test that failed (1).
   # shellcheck disable=SC2016 # The container's shell expands these.
   trimmed_after dev_obj sh -c 'built="$(mktemp -u)" &&
-    make -s -j"$(sh scripts/lib/jobs-by-memory.sh compile)" _test-one T="$1" TESTDIR="$(mktemp -d)" TEST_OBJ="$2" \
+    make -s -j"$(sh scripts/lib/jobs-by-memory.sh compile)" _test-one T="$1" \
+      TEST_PROGRAMS="$1" PRUNE_BEFORE_BUILD= TESTDIR="$(mktemp -d)" TEST_OBJ="$2" \
       BUILT="${built}" && exit 0
     test -e "${built}" || exit 3
     exit 1' sh "$*" "$(gate_test_folder)" || status=$?

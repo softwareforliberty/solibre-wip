@@ -36,21 +36,43 @@ c_static_analysis() {
       --inline-suppr --error-exitcode=1 ${flags} \"\$@\""' "${build_dir}" "$@"
 }
 
-# Runs Cppcheck over the given C++ files.
+# Runs Cppcheck over the given C++ files, with the headers the build
+# generates made afresh in a folder of the step's own, as the C files' are
+# (INIT_FLAGS): in a plain step the checkout's build/obj is the host's, which
+# the build tree's volume hides from every build, so it held the headers of
+# six days before, and cppcheck refused code at a protocol message's member
+# the protocol had dropped (2026-12-29). Making them takes 1.4 s, or 0.5 s
+# when they are made.
 cxx_static_analysis() {
   (($# > 0)) || return 0
   local build_dir
   build_dir="$(cppcheck_build_dir cxx)"
   # shellcheck disable=SC2016 # The step's shell expands these.
-  dev sh -c "${CPPCHECK_STRICT}"'build_dir="$1"
+  dev sh -c "${CPPCHECK_STRICT}"'set -eu
+    build_dir="$1"
     shift
+    obj="$(mktemp -d)"
+    make -s _headers _protogen OBJ="${obj}" >&2
+    # Each include folder under build/obj becomes the same one under obj,
+    # in its place.
+    for arg; do
+      shift
+      case "${arg}" in
+        -Ibuild/obj/*) arg="-I${obj}/${arg#-Ibuild/obj/}" ;;
+        *) ;;
+      esac
+      set -- "$@" "${arg}"
+    done
     if [ -n "${build_dir}" ]; then
-      mkdir -p -- "${build_dir}" || exit
+      mkdir -p -- "${build_dir}"
       set -- "--cppcheck-build-dir=${build_dir}" "$@"
     fi
+    status=0
     cppcheck_strict --std=c++20 --language=c++ --quiet \
       --enable=warning,portability,unusedFunction --inline-suppr \
-      --error-exitcode=1 "$@"' sh "${build_dir}" "${CXX_INCLUDES[@]}" "$@"
+      --error-exitcode=1 "$@" || status=$?
+    rm -rf -- "${obj}"
+    exit "${status}"' sh "${build_dir}" "${CXX_INCLUDES[@]}" "$@"
 }
 
 # Analyses the C sources, when the change touches what the C build reads.
