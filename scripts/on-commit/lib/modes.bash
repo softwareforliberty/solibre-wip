@@ -30,6 +30,16 @@ readonly QUICK_CHECKS=('breaches apply' 'duplication' 'c complexity'
   'make lint' 'yaml lint' 'toml lint' 'step imports' 'sandbox imports'
   'api docs' 'opengrep' 'c static analysis' 'c++ static analysis')
 
+# The quick checks that `--only quick` starts in the background, beside the
+# others, rather than one after another: those that only read the tree, each
+# in a step of its own, and build nothing, so none waits on or changes what
+# another reads. The checks that run make (step imports, sandbox imports, api
+# docs, make lint) stay in turn. Run in turn, a quick run took 35 s where its
+# slowest check took 12 s (files-app, 77 runs, 2026-12-29).
+readonly QUICK_IN_BACKGROUND=('c format' 'c++ format' 'shell format'
+  'python format' 'python lint' 'toml format' 'dockerfile format' 'yaml lint'
+  'toml lint' 'opengrep' 'c static analysis' 'c++ static analysis')
+
 # Sets the run's mode and the check named from the arguments, or prints the
 # usage and fails with status 2. The forms are none, --all, --static,
 # --only <name>, and --all and --only <name> in either order (R5): --only
@@ -204,6 +214,21 @@ record_quick_pass() {
 
 # Set by note_quick_start for an `--only quick` run: its HEAD and tree.
 QUICK_START=''
+
+# Succeeds when an `--only quick` run starts the check named in the
+# background (QUICK_IN_BACKGROUND).
+# Globals:
+#   ONLY_CHECK
+# Arguments:
+#   The check's name.
+quick_in_background() {
+  [[ "${ONLY_CHECK}" == quick ]] || return 1
+  local name
+  for name in "${QUICK_IN_BACKGROUND[@]}"; do
+    [[ "${name}" != "$1" ]] || return 0
+  done
+  return 1
+}
 
 # Succeeds when this run runs the check named: every check does, or with
 # --only the one named, or those of `--only quick`, which are then recorded

@@ -51,11 +51,17 @@ on_change() {
 # Runs one check between its start and end lines, printing its output only
 # when it fails, and the time lines of the steps inside it either way. It
 # keeps its seconds in step_seconds. With --only, it runs only the check
-# named. It opens the run first, when none is open.
+# named. It opens the run first, when none is open. In an `--only quick` run,
+# a check that only reads the tree starts in the background instead
+# (quick_in_background), as background does.
 check() {
   runs_check "$1" || return 0
   ! skipped_for_docs "$1" || return 0
   open_run
+  if quick_in_background "$1"; then
+    start_background "$@"
+    return 0
+  fi
   step::run "$@" || failed+=("$1")
 }
 
