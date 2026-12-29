@@ -422,7 +422,7 @@ std::optional<display::GridEffects> PressEffects(
                                         ? display::scene::GridHit::Kind::kHeader
                                         : display::scene::GridHit::Kind::kCell,
                                     {pointer.row, pointer.column}};
-  return input.Press(hit, pointer.count, grid.OpenFieldText());
+  return input.Press(hit, pointer.time, grid.OpenFieldText());
 }
 
 }  // namespace

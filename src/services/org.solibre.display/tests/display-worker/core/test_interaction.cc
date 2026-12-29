@@ -2657,7 +2657,7 @@ void TestAnOpenEditsFieldsTakeTheEditKeysForTheEditor() {
 }
 
 // Covers: spreadsheet R21, R34: a press on the grid goes to its editor with
-// its place and count, and moves no focus itself.
+// its place, each press the same, and moves no focus itself.
 void TestAPressOnTheGridGoesToTheEditorAndMovesNoFocus() {
   const ResolvedFrame frame = GridFrame();
   Interaction interaction(1);
@@ -2670,7 +2670,6 @@ void TestAPressOnTheGridGoesToTheEditorAndMovesNoFocus() {
   Expect(first.grid_inputs.at(0).kind == GridInput::Kind::kPress);
   Expect(first.grid_inputs.at(0).node == 2U);
   Expect(first.grid_inputs.at(0).x == 30 && first.grid_inputs.at(0).y == 40);
-  Expect(first.grid_inputs.at(0).count == 1);
   Expect(!first.reveal.has_value());
   Expect(interaction.Focused() == 4U);
   (void)interaction.OnPointer(At(worker::PointerKind::kRelease, 30, 40), frame);
@@ -2678,7 +2677,7 @@ void TestAPressOnTheGridGoesToTheEditorAndMovesNoFocus() {
       At(worker::PointerKind::kPress, 30, 40, worker::Button::kLeft, 2000),
       frame);
   (void)interaction.OnPointer(At(worker::PointerKind::kRelease, 30, 40), frame);
-  Expect(second.grid_inputs.at(0).count == 2);
+  Expect(second.grid_inputs.size() == 1);
   Expect(first.events.empty() && second.events.empty());
 }
 

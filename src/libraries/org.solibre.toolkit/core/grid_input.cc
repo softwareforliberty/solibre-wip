@@ -1,5 +1,6 @@
 #include "grid_input.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <limits>
@@ -142,7 +143,15 @@ std::optional<display::GridEffects> GridInput::EditKey(
 }
 
 display::GridEffects GridInput::Press(const display::scene::GridHit &hit,
-                                      int count, std::string_view field_text) {
+                                      std::uint64_t time,
+                                      std::string_view field_text) {
+  constexpr std::uint64_t kDoublePressMillis = 500;
+  constexpr int kMostPresses = 255;
+  const bool again = last_ && last_->kind == hit.kind &&
+                     last_->cell == hit.cell && time >= last_->time &&
+                     time - last_->time <= kDoublePressMillis;
+  const int count = again ? std::min(last_->count + 1, kMostPresses) : 1;
+  last_ = LastPress{hit.kind, hit.cell, time, count};
   return editor_.Press(hit, count, field_text, kNoLimit);
 }
 

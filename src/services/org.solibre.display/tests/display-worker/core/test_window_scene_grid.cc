@@ -354,7 +354,7 @@ void TestTheAppsSelectRevealsTheCell() {
 }
 
 // Covers: spreadsheet R19, R34, file-tracking R39: a press on a cell is told
-// to the app's editor with its cell, count and modifiers, a press on a header
+// to the app's editor with its cell and modifiers, a press on a header
 // as a header press, and a press on the bar by the bar's node.
 void TestPressesAreToldToTheAppsEditor() {
   Rig rig;
@@ -367,9 +367,9 @@ void TestPressesAreToldToTheAppsEditor() {
   Expect(pointers.at(0).window == 1);
   rig.Click(48 + 100 + 10, 40 + 24 + 48 + 5, 2);
   pointers = rig.Pointers();
-  // The first press of this click follows the one before it.
-  Expect(pointers.size() == 2 && pointers.at(0).count == 2 &&
-         pointers.at(1).count == 3);
+  // The worker counts none: the app's editor counts them by their times.
+  Expect(pointers.size() == 2 && pointers.at(0).count == 1 &&
+         pointers.at(1).count == 1);
   rig.Click(10, 40 + 5);
   pointers = rig.Pointers();
   Expect(pointers.size() == 1 && pointers.at(0).header);

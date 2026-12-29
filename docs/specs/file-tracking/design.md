@@ -71,9 +71,8 @@ field's steps drop by key, merged by the keys' event times. See
 **For fields, areas and grids the worker keeps only drawing state.** It
 edits nothing, a grid's selection included; switches, checkboxes, radio
 groups and dividers still change in it, out of scope (R39). It keeps scroll places, the caret's blink, hover and
-pressed looks and a grid's press counts (a field's and an area's are the
-toolkit's, ADR 0039), because each is how something looks or
-how input arrives, and none changes what the app holds; keyboard focus
+pressed looks (press counts are the toolkit's, a grid's too, ADR 0039),
+because each is how something looks, and none changes what the app holds; keyboard focus
 stays too, as out of this task's scope.
 
 **Layout is the same code on both sides.** The worker's text layout
@@ -924,3 +923,4 @@ None.
 | 2026-12-29 | Text protocol, Worker outbox, Typing steps | `area-refused`'s `stale` is gone (`memory` is value 0), as is `AreaRefusal::kStale`; the outbox keeps input in order to 1,024, the newest `text-viewport` per node, and `area-set` and `area-refused` apart; `EditSteps::Dropped` and `FieldTexts::AreaRefused` put an area back on the text before a refused change; `AreaCopy` keeps the serial of the text it holds apart from the newest serial taken; `NodeState::AnswerArea` and `AreaCopy::Answered` take the answer's serial. The interface versions stay | entry 22: R46, R40 |
 | 2026-12-29 | Toolkit menus, Public headers | `Menu` keeps master's layout: its entry ids and `Submenu` objects live in the application's private state, not in `Menu` (the Q2 row said it gained `submenus_`); `AreaRefusal::kStale` stays declared, as the Q2 row says, so the 2026-12-29 row above means it is never given; a menu's entries each hold room from the memory port until they go, a removal needing none (R42) | rebuild-1 spec-reviewer 4, architecture-reviewer 7 |
 | 2026-12-29 | Text protocol, Grid | `select-cell` and `open-edit` lose their `seen` field, as ADR 0039 says every `seen` goes (the grid's own serial gating stays inside the toolkit, between the editor and the app's handlers); the interface versions stay app 12 and worker 11, this task's | rebuild-1 project-docs-reviewer 4 |
+| 2026-12-29 | R39, R45, Worker, Toolkit grid | The toolkit counts a grid's presses too, as ADR 0039 says: the worker sends every `grid-pointer` with a count of 1 and its `time` in milliseconds; the grid's input counts a press on the same place within 500 ms as the last one's count plus one (it was the worker's per-grid count, whatever the place); the worker keeps no press count | rebuild-1 project-docs-reviewer 2, architecture-reviewer 3 |

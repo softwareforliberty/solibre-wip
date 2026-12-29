@@ -297,9 +297,9 @@ libraries' headers and docs.
   draw; a hung Spreadsheet doesn't move between cells, as on macOS. For
   fields, text areas and the grid, the worker edits nothing and keeps no
   state of its own but what drawing needs: scroll places, the caret's
-  blink, hover and pressed looks, and a grid's press counts, which are how
-  input looks or arrives, not what it changes. A field's and an area's press
-  counts are the toolkit's, from the presses' event times (ADR 0039). Keyboard focus, Tab order and the
+  blink, hover and pressed looks, which are how input looks, not what it
+  changes. Press counts, of a field, an area and a grid, are the toolkit's,
+  from the presses' event times (ADR 0039). Keyboard focus, Tab order and the
   other controls the worker changes without the app stay the worker's in
   this task (Out of scope).
 - **R40:** The toolkit keeps the undo steps in the app:

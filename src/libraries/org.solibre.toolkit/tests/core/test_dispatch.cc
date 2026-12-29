@@ -544,11 +544,25 @@ void TestAGridPointerGoesToTheInput() {
   fixture.dispatch.Handle(app::GridPointer{1, 77, 0, 0, false, 1, 0, 0});
   Expect(fixture.events.grid_events.size() == 1);
 
-  // A double press on the selected cell starts an edit.
-  fixture.dispatch.Handle(app::GridPointer{1, grid, 3, 2, false, 2, 0, 0});
+  // The worker sends every press with a count of 1; the input counts them: a
+  // second press on the selected cell within 500 ms starts an edit.
+  fixture.dispatch.Handle(app::GridPointer{1, grid, 3, 2, false, 1, 0, 100});
   Expect(fixture.events.grid_events.size() == 2);
   Expect(fixture.events.grid_events.at(1).kind ==
          solibre::display::GridEventKind::kStartEdit);
+}
+
+// Covers: file-tracking R39 (ADR 0039): the toolkit counts a grid's presses by
+// their times: one past 500 ms, or on another cell, counts 1 again.
+void TestAGridsPressesAreCountedByTheirTimes() {
+  GridFixture fixture(8, 8);
+  const std::uint32_t grid = fixture.node->Id();
+  fixture.dispatch.Handle(app::GridPointer{1, grid, 3, 2, false, 1, 0, 0});
+  fixture.dispatch.Handle(app::GridPointer{1, grid, 3, 2, false, 1, 0, 600});
+  Expect(fixture.events.grid_events.size() == 1);
+  fixture.dispatch.Handle(app::GridPointer{1, grid, 4, 2, false, 1, 0, 700});
+  fixture.dispatch.Handle(app::GridPointer{1, grid, 4, 2, false, 1, 0, 800});
+  Expect(fixture.events.grid_events.size() == 3);
 }
 
 // jscpd:ignore-start (a test names what it sets up)
@@ -848,6 +862,7 @@ int main() {
   TestAKeyOnTheFocusedGridGoesToItsInputAndIsTaken();
   TestAKeyTheGridDoesNotTakeIsTheWindows();
   TestAGridPointerGoesToTheInput();
+  TestAGridsPressesAreCountedByTheirTimes();
   TestAnAnswerToAnOutstandingGroupIsGivenToTheNode();
   TestARefusalMarksTheGroupsCellsChangedAndIsGivenToTheNode();
   TestAnAnswerNoGroupWaitsForTellsTheNodeNothing();

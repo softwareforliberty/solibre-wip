@@ -43,10 +43,12 @@ class GridInput {
   [[nodiscard]] std::optional<display::GridEffects> EditKey(
       const display::protocol::app::Key &key, std::string_view field_text);
 
-  /// A press of `count` on the grid at `hit`; `field_text` is the open edit's
-  /// text, which a press on another cell commits.
+  /// A press on the grid at `hit`, at `time` milliseconds by the event;
+  /// `field_text` is the open edit's text, which a press on another cell
+  /// commits. The input counts the presses (ADR 0039): one on the same place
+  /// within 500 ms of the last is that press's count plus one, up to 255.
   [[nodiscard]] display::GridEffects Press(const display::scene::GridHit &hit,
-                                           int count,
+                                           std::uint64_t time,
                                            std::string_view field_text);
 
   /// A press on the formula bar with no edit open.
@@ -59,7 +61,16 @@ class GridInput {
   [[nodiscard]] const display::GridEditor &Editor() const { return editor_; }
 
  private:
+  // The last counted press: where it was, when, and its count.
+  struct LastPress {
+    display::scene::GridHit::Kind kind;
+    display::scene::CellPos cell;
+    std::uint64_t time;
+    int count;
+  };
+
   display::GridEditor editor_;
+  std::optional<LastPress> last_;
 };
 
 }  // namespace solibre::toolkit::detail

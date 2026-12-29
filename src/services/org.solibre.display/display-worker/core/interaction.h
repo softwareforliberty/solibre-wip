@@ -90,7 +90,6 @@ struct GridInput {
   NodeId node = 0;
   double x = 0;
   double y = 0;
-  int count = 1;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 

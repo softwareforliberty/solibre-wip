@@ -1289,10 +1289,10 @@ std::vector<protocol::app::GridPointer> WindowScene::TakeGridPointers() {
 // place in the window, or on the grid's bar or edit field, which the pointer
 // names by the field's node (file-tracking R39).
 void WindowScene::ApplyGridInput(const GridInput &input, std::int64_t now) {
-  constexpr int kMaxPressCount = 255;
   protocol::app::GridPointer pointer;
   pointer.window = id_;
   pointer.node = input.node;
+  // The app's grid input counts the presses, from their times (ADR 0039).
   pointer.count = 1;
   pointer.modifiers = HeldModifiers();
   pointer.time = static_cast<std::uint64_t>(now) / kMicrosPerMilli;
@@ -1310,8 +1310,6 @@ void WindowScene::ApplyGridInput(const GridInput &input, std::int64_t now) {
     pointer.header = hit.kind != scene::GridHit::Kind::kCell;
     pointer.row = pointer.header ? 0 : hit.cell.row;
     pointer.column = pointer.header ? 0 : hit.cell.column;
-    pointer.count =
-        static_cast<std::uint8_t>(std::clamp(input.count, 1, kMaxPressCount));
   }
   grid_pointers_.push_back(pointer);
 }
