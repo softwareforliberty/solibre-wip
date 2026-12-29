@@ -8,7 +8,6 @@
 #include <variant>
 
 #include "input_events.h"
-#include "scene/menus.h"
 
 namespace solibre::display {
 
