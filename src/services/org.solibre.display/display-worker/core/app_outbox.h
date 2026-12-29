@@ -5,8 +5,11 @@
 // field, `flipped` of each switch, `field-focus` of each field, `rows-wanted`
 // of each list and `resized` of each window, the newest `variant`, an app's
 // `quit`, `reopen`, `settings`, `picked` and `open` by
-// `scene/kept_messages.h`, the newest `area-set` or `area-refused` of each
-// text area, every `text-step` in order (at most 4,096, past them a field's
+// `scene/kept_messages.h`, the newest `area-set` and the newest `area-refused`
+// of each text area, the newest `text-viewport` of each node, every `key`,
+// `text-pointer`, `text-focus` and `grid-pointer` in order (at most 1,024, a
+// drag replacing the drag kept last of its node), every `text-step` in order
+// (at most 4,096, past them a field's
 // own replaced by one `cleared`), the newest `cells-set` or `cells-refused` of
 // each grid, and for the desktop the newest `found-app` and `app-state` of
 // each app, the newest focused set and one `dismiss`; all others are dropped.
@@ -40,7 +43,9 @@ class AppOutbox {
   /// it. A message the connection can't take is kept if it is an `edited`, a
   /// `flipped`, a `field-focus`, a `rows-wanted` or a `resized` (replacing the
   /// one kept for the same field, switch, list or window), an `area-set` or
-  /// `area-refused` (replacing the one kept for the same area), a desktop
+  /// `area-refused` (each replacing the same kind kept for the same area), a
+  /// `text-viewport` (replacing the one of its node), a `key`, `text-pointer`,
+  /// `text-focus` or `grid-pointer` (in order, up to 1,024), a desktop
   /// message (a `found-app` or `app-state` replacing the one for the same app,
   /// a `focused-app` dropping the focused set kept before it, one `dismiss`),
   /// or a `quit`, `reopen`, `settings`, `picked` or `open` (as `KeptMessages`
@@ -85,6 +90,8 @@ class AppOutbox {
                                  const protocol::app::FromWorker &message);
   [[nodiscard]] static bool Keeps(const protocol::app::FromWorker &message);
   void Keep(const protocol::app::FromWorker &message);
+  /// Keeps input to a field, area or grid after those kept, up to 1,024 of it.
+  void KeepInput(const protocol::app::FromWorker &message);
   /// Sends the queue front to back; whether all of it went.
   [[nodiscard]] bool Flush();
   /// A queue entry's message, sent; whether the connection took it.

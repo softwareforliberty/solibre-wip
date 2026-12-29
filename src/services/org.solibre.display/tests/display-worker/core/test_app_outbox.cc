@@ -82,13 +82,37 @@ void TestAFullConnectionKeepsTheNewestOfEachFieldListAndWindow() {
 void TestAFullConnectionDropsEveryOtherMessage() {
   FullConnection full;
   full.outbox.Send(app::Region{1, 4, app::RegionKind::kClicked, 1});
-  full.outbox.Send(app::Key{1, 65, "a", true});
   full.outbox.Send(app::Focus{1, true});
   full.outbox.Send(app::Close{1});
 
   Expect(!full.outbox.WantsWritable());
   full.GiveRoomAndWrite();
   Expect(full.output.Log().empty());
+}
+
+// Covers: file-tracking R46: the input to a field, area or grid is kept in
+// order, up to 1,024, and the 1,025th is dropped.
+void TestInputToTextIsKeptInOrderUpTo1024() {
+  FullConnection full;
+  full.outbox.Send(app::Key{1, 65, "a", true});
+  full.outbox.Send(app::TextPointer{1, 5, app::TextPointerKind::kPress});
+  full.outbox.Send(app::TextFocus{1, 5, true});
+  full.outbox.Send(app::GridPointer{1, 6, 0, 0, false, 1});
+  for (int more = 4; more < 1030; ++more) {
+    full.outbox.Send(app::Key{1, 66, "b", true});
+  }
+  full.GiveRoomAndWrite();
+
+  const Log log = full.output.Log();
+  Expect(log.size() == 1024);
+  if (log.size() != 1024) {
+    return;
+  }
+  Expect(log.at(0) == "app key 1 a down");
+  Expect(log.at(1) == "app text-pointer 1 5 press x 0");
+  Expect(log.at(2) == "app text-focus 1 5 on");
+  Expect(log.at(3) == "app grid-pointer 1 6 0:0 cell 1");
+  Expect(log.back() == "app key 1 b down");
 }
 
 void TestAMessageNeverGoesAheadOfOneKept() {
@@ -300,18 +324,41 @@ void TestAFocusedAppStartsANewFocusedSetAndOneDismissIsKept() {
            "app focused-menu 0 Edit", "app focused-menus-end", "app dismiss"}));
 }
 
-// Covers: text-editor R9: the answer kept for an area is the newest, in the
-// place it was kept.
-void TestTheNewestAnswerOfAnAreaIsKeptInPlace() {
+// Covers: text-editor R9, file-tracking R46: the newest `area-set` and the
+// newest `area-refused` kept for an area are kept apart, each in the place it
+// was kept.
+void TestTheNewestAnswerOfAnAreaIsKeptApartFromARefusal() {
   FullConnection full;
-  full.outbox.Send(app::AreaSet{1, 5});
+  full.outbox.Send(app::AreaSet{1, 5, 1});
   full.outbox.Send(app::Open{"/one"});
-  full.outbox.Send(app::AreaRefused{1, 5, app::AreaRefusal::kStale});
+  full.outbox.Send(app::AreaRefused{1, 5, app::AreaRefusal::kMemory, 2});
+  full.outbox.Send(app::AreaSet{1, 5, 3});
+  full.outbox.Send(app::AreaRefused{1, 5, app::AreaRefusal::kMemory, 4});
   full.outbox.Send(app::AreaSet{1, 6});
   full.GiveRoomAndWrite();
-  Expect(full.output.Log() ==
-         (Log{"app open /one", "app area-refused 1 5 stale serial 0",
-              "app area-set 1 6 serial 0"}));
+  Expect(full.output.Log() == (Log{"app open /one", "app area-set 1 5 serial 3",
+                                   "app area-refused 1 5 memory serial 4",
+                                   "app area-set 1 6 serial 0"}));
+}
+
+// Covers: file-tracking R46: a drag replaces the drag kept last for the same
+// node, and the newest `text-viewport` of each node is kept.
+void TestADragAndAViewportReplaceTheOnesKeptForTheirNode() {
+  FullConnection full;
+  full.outbox.Send(app::TextViewport{1, 5, 100, 50, 0, 0, 1});
+  full.outbox.Send(app::TextPointer{1, 5, app::TextPointerKind::kDrag, 0, 1, 1,
+                                    0, 1, 0, 10});
+  full.outbox.Send(app::TextPointer{1, 5, app::TextPointerKind::kDrag, 0, 2, 2,
+                                    0, 1, 0, 20});
+  full.outbox.Send(app::TextViewport{1, 5, 100, 60, 0, 0, 2});
+  full.GiveRoomAndWrite();
+  const Log log = full.output.Log();
+  Expect(log.size() == 2);
+  if (log.size() != 2) {
+    return;
+  }
+  Expect(log.at(0) == "app text-pointer 1 5 drag x 2");
+  Expect(log.at(1) == "app text-viewport 1 5 100x60 top 0+0 serial 2");
 }
 
 // Covers: system-settings R12, R28: a `flipped` goes at once, and while the
@@ -425,7 +472,8 @@ void TestAFullConnectionKeepsTheNewestCellsAnswerOfEachGrid() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
-  TestTheNewestAnswerOfAnAreaIsKeptInPlace();
+  TestTheNewestAnswerOfAnAreaIsKeptApartFromARefusal();
+  TestADragAndAViewportReplaceTheOnesKeptForTheirNode();
   TestAPopUpAnswerIsKeptForAConnectionThatIsFull();
   TestOneAboutIsKeptForAConnectionThatIsFull();
   TestAFullConnectionKeepsTheNewestFlippedOfEachSwitch();
@@ -438,6 +486,7 @@ int main() {
   TestAFullConnectionKeepsTheNewestOfEachFieldListAndWindow();
   TestAFullConnectionDropsEveryOtherMessage();
   TestAMessageNeverGoesAheadOfOneKept();
+  TestInputToTextIsKeptInOrderUpTo1024();
   TestAConnectionThatTakesSomeKeepsTheRest();
   TestAPingTheConnectionTakesIsReportedAtOnce();
   TestAPingTheConnectionCannotTakeIsKeptAndSentFirst();

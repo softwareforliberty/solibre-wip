@@ -111,13 +111,30 @@ bool SameAnyNode(const app::FromWorker &kept, const app::FromWorker &message) {
           ...);
 }
 
-// Whether `kept` is an answer for the text area of `message`, a set or a
-// refusal, of which only the newest is kept.
-template <typename Answer>
-bool SameArea(const app::FromWorker &kept, const Answer &message) {
-  return SameNode(kept, app::AreaSet{message.window, message.node}) ||
-         SameNode(kept, app::AreaRefused{message.window, message.node,
-                                         app::AreaRefusal::kStale});
+// The most input to a field, area or grid kept for an app, in order (R46).
+constexpr std::size_t kMaxKeptInput = 1024;
+
+// Whether the message is input to a field, area or grid, which is kept in
+// order and counted.
+bool IsInput(const app::FromWorker &message) {
+  return HoldsAny<app::Key, app::TextPointer, app::TextFocus, app::GridPointer>(
+      message);
+}
+
+// The message, if it is a `text-pointer` drag.
+const app::TextPointer *DragOf(const app::FromWorker &message) {
+  const auto *pointer = std::get_if<app::TextPointer>(&message);
+  return pointer != nullptr && pointer->kind == app::TextPointerKind::kDrag
+             ? pointer
+             : nullptr;
+}
+
+// Whether both are drags of the same node.
+bool ReplacesDrag(const app::FromWorker &kept, const app::FromWorker &message) {
+  const auto *older = DragOf(kept);
+  const auto *newer = DragOf(message);
+  return older != nullptr && newer != nullptr &&
+         older->window == newer->window && older->node == newer->node;
 }
 
 // Whether `kept` is an answer for the grid of `message`, a set or a refusal.
@@ -141,7 +158,7 @@ bool SameAnswer(const app::FromWorker &kept, const app::FromWorker &message) {
           using Answer = std::remove_cvref_t<decltype(answer)>;
           constexpr bool kGrid = std::is_same_v<Answer, app::CellsSet> ||
                                  std::is_same_v<Answer, app::CellsRefused>;
-          return kGrid ? SameGrid(kept, answer) : SameArea(kept, answer);
+          return kGrid ? SameGrid(kept, answer) : SameNode(kept, answer);
         } else {
           return false;
         }
@@ -168,14 +185,16 @@ bool AppOutbox::Keeps(const app::FromWorker &message) {
   return HoldsAny<app::Flipped, app::Chosen, app::Divided, app::FieldFocus,
                   app::BoxSized, app::Variant, app::RowsWanted, app::Resized,
                   app::AreaSet, app::AreaRefused, app::FoundApp, app::AppState,
-                  app::Dismiss, app::CellsSet, app::CellsRefused>(message) ||
-         InFocusedSet(message);
+                  app::Dismiss, app::CellsSet, app::CellsRefused,
+                  app::TextViewport>(message) ||
+         IsInput(message) || InFocusedSet(message);
 }
 
 bool AppOutbox::Same(const app::FromWorker &kept,
                      const app::FromWorker &message) {
   if (SameAnyNode<app::Flipped, app::Chosen, app::Divided, app::FieldFocus,
-                  app::BoxSized, app::RowsWanted>(kept, message)) {
+                  app::BoxSized, app::RowsWanted, app::TextViewport>(kept,
+                                                                     message)) {
     return true;
   }
   if (IsAnswer(message)) {
@@ -195,7 +214,27 @@ bool AppOutbox::Same(const app::FromWorker &kept,
          SameKey(kept, *resized, [](const auto &one) { return one.window; });
 }
 
+void AppOutbox::KeepInput(const app::FromWorker &message) {
+  // A drag replaces the drag kept last for the same node, in its place.
+  if (!queue_.empty() && queue_.back().message.has_value() &&
+      ReplacesDrag(*queue_.back().message, message)) {
+    queue_.back().message = CopyOf(message);
+    return;
+  }
+  const auto kept =
+      std::count_if(queue_.begin(), queue_.end(), [](const Entry &entry) {
+        return entry.message.has_value() && IsInput(*entry.message);
+      });
+  if (static_cast<std::size_t>(kept) < kMaxKeptInput) {
+    queue_.push_back({Entry::Kind::kMessage, CopyOf(message)});
+  }
+}
+
 void AppOutbox::Keep(const app::FromWorker &message) {
+  if (IsInput(message)) {
+    KeepInput(message);
+    return;
+  }
   // A `focused-app` starts a new focused set, which the one kept is not.
   const bool starts_set = std::holds_alternative<app::FocusedApp>(message);
   const auto dropped =
