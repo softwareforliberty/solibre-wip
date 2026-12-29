@@ -490,14 +490,19 @@ bool AppSessions::FeedDesktop(const AppsView &view, Millis now) {
   if (!view_->DesktopReady()) {
     return false;
   }
-  for (const DesktopMessage &message : feed_.Changes(model_.Apps(), view)) {
-    if (!output_->SendToDesktop(message)) {
-      retry_ = now + kRetry;
-      return false;
-    }
-    feed_.Taken(message);
+  const auto changes = feed_.Changes(model_.Apps(), view);
+  const bool all_taken =
+      std::ranges::all_of(changes, [this](const DesktopMessage &message) {
+        if (!output_->SendToDesktop(message)) {
+          return false;
+        }
+        feed_.Taken(message);
+        return true;
+      });
+  if (!all_taken) {
+    retry_ = now + kRetry;
   }
-  return true;
+  return all_taken;
 }
 
 // File-tracking R42: the focused app's worker is asked for its menus once the
@@ -507,13 +512,12 @@ void AppSessions::AskMenus(Millis now) {
   if (!ask_) {
     return;
   }
-  if (model_.Focused() != ask_ || !model_.Running(*ask_)) {
+  if (model_.Focused() != ask_ || !model_.Running(*ask_) ||
+      output_->SendMenus(*ask_)) {
     ask_.reset();
-  } else if (output_->SendMenus(*ask_)) {
-    ask_.reset();
-  } else {
-    retry_ = now + kRetry;
+    return;
   }
+  retry_ = now + kRetry;
 }
 
 void AppSessions::NoteRecord(const std::string &text, Millis now) {

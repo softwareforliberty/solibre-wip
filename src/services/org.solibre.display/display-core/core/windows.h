@@ -388,6 +388,10 @@ class WindowStack {
   [[nodiscard]] std::vector<WindowKey> GroupOf(const WindowKey &key) const;
   /// The focused app's topmost shown window, if it has one.
   [[nodiscard]] std::optional<WindowKey> TopmostOfFocusedApp() const;
+  /// The menu window that gets the focus when the focused menu window `key`
+  /// goes: the menu window it is a submenu of (R36); else none.
+  [[nodiscard]] std::optional<WindowKey> FocusBackOf(
+      const WindowKey &key) const;
 
   int width_;
   int height_;

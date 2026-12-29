@@ -1140,6 +1140,11 @@ void DisplayModel::EraseWindow(const WindowKey &key) {
   const WorkerId worker = window->worker;
   if (const auto closed = stack_.Remove(key)) {
     pending_ = PendingFocus{true, worker, closed->returned};
+  } else if (const auto back = stack_.Focused(); focused && back) {
+    // A submenu that closes while its menu window stays gives it the focus.
+    if (const Window *owner = stack_.Find(*back)) {
+      SendTo(owner->worker, worker::Focus{owner->key.id, true});
+    }
   } else if (focused) {
     pending_ = PendingFocus{false, worker, std::nullopt};
   }

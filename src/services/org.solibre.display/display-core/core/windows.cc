@@ -598,9 +598,24 @@ void WindowStack::MoveBy(const WindowKey &key, int dx, int dy) {
   box.y = std::clamp(box.y + dy, kLeastContentTop, height_);
 }
 
+// A submenu has the focus its menu window gave it, and gives it back (R36).
+std::optional<WindowKey> WindowStack::FocusBackOf(const WindowKey &key) const {
+  const Window *submenu = Find(key);
+  if (submenu == nullptr || !IsMenu(submenu->kind) || !submenu->owner) {
+    return std::nullopt;
+  }
+  const Window *owner = Find(*submenu->owner);
+  if (owner == nullptr || !IsMenu(owner->kind)) {
+    return std::nullopt;
+  }
+  return owner->key;
+}
+
 std::optional<MenuClosed> WindowStack::Remove(const WindowKey &key) {
   const Window *removed = Find(key);
   const bool menu = removed != nullptr && IsMenu(removed->kind);
+  const std::optional<WindowKey> focus_back =
+      focus_ == key ? FocusBackOf(key) : std::nullopt;
   std::erase_if(windows_, [&key](const Window &w) { return w.key == key; });
   // What it owned stays where it is, as a root, until its app closes it.
   for (Window &window : windows_) {
@@ -609,7 +624,7 @@ std::optional<MenuClosed> WindowStack::Remove(const WindowKey &key) {
     }
   }
   if (focus_ == key) {
-    focus_.reset();
+    focus_ = focus_back;
   }
   if (return_ == key) {
     return_.reset();

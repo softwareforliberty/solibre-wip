@@ -3417,20 +3417,40 @@ void TestAMenuSwitchedInOneBatchGivesFocusToNoWindowBetween() {
   CHECK(rig.model.FocusCalls().asked == before.asked);
 }
 
+// The desktop shows the menu window 4, a submenu of the menu window 3.
+void OpenSubmenu(Rig &rig, const TwoApps &two) {
+  worker::Window submenu{4, "s", 100, 80};
+  submenu.kind = worker::WindowKind::kMenu;
+  submenu.owner = 3;
+  rig.model.OnWorker(two.world.desktop.worker, submenu, 0);
+}
+
 // Covers: file-tracking R36, ADR 0040: a submenu is a menu window that names
 // its menu window as its owner, and is stacked above it
 void TestAMenuWindowMayNameAMenuWindowAsItsOwner() {
   Rig rig;
   const TwoApps two = OpenTwoApps(rig);
   const WindowKey menu = OpenMenu(rig, two.world, 3);
-  worker::Window submenu{4, "s", 100, 80};
-  submenu.kind = worker::WindowKind::kMenu;
-  submenu.owner = 3;
-  rig.model.OnWorker(two.world.desktop.worker, submenu, 0);
+  OpenSubmenu(rig, two);
   const auto *shown = Shown(rig, WindowKey{two.world.desktop.app, 4});
   CHECK(shown->owner == std::optional(menu));
   CHECK(rig.model.Windows().BottomToTop().back().key ==
         (WindowKey{two.world.desktop.app, 4}));
+}
+
+// Covers: file-tracking R36, desktop R26: a submenu that closes while its menu
+// window stays gives the keyboard focus back to it, so Escape still reaches it
+void TestASubmenuThatClosesGivesItsMenuWindowTheFocusBack() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  const WindowKey menu = OpenMenu(rig, two.world, 3);
+  OpenSubmenu(rig, two);
+  CHECK(rig.model.Windows().Focused() ==
+        std::optional(WindowKey{two.world.desktop.app, 4}));
+  GoneOf(rig, two.world.desktop, 4);
+  CHECK(rig.model.Windows().Focused() == std::optional(menu));
+  rig.model.OnInput(KeyPress{"", 0xff1b, 1, false, 0xff1b, 0xff1b}, 100);
+  CHECK(rig.output.To<worker::Key>(two.world.desktop.worker).size() == 1);
 }
 
 // Covers: file-tracking R36, ADR 0040: a menu window's owner is a menu window,
@@ -4312,6 +4332,7 @@ int main() {
   TestAnotherWorkersMessageGivesTheFocusBackBeforeItIsHandled();
   TestAMenuSwitchedInOneBatchGivesFocusToNoWindowBetween();
   TestAMenuWindowMayNameAMenuWindowAsItsOwner();
+  TestASubmenuThatClosesGivesItsMenuWindowTheFocusBack();
   TestAMenuWindowOwnedByAnythingButAMenuWindowIsAProtocolError();
   TestAMenuShownBeforeTheOldOneIsRemovedKeepsTheReturnWindow();
   TestAMenuRemovedAndANormalWindowShownNextFocusesTheNewWindow();
