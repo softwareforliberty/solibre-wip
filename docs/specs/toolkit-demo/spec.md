@@ -338,6 +338,9 @@ desktop and later GUI tasks, and the developer through `make run` and
   stays shown, until the next key or pointer event to the
   window, once 10 seconds have passed since the later of the last such
   event and the field taking the focus.
+  Now: file-tracking R39, R44 to R46: the toolkit edits the field and places
+  its caret by the worker's layout; the worker draws the caret and keeps
+  blinking it while the app is hung.
 - **R29:** A selection is drawn behind its text in `field.selection`. Typing
   replaces the selection. Any edit or caret move without Shift clears it.
 - **R30:** A key press whose text is printable (display-core R23's rule)
@@ -1445,3 +1448,4 @@ None.
 | 2026-12-24 | R23, R26, App interface, Demo window, Reference cases, Smoke test | `Now: toolkit-showcase` lines already in the spec without a row: a stack sidebar's search field takes no first focus (R31); the keys of R4 and R24 on the new widgets; `app` version 9 and its messages (Q2); the 900 × 640 demo window of the sidebar; the demo reference cases; the demo smoke rows | docs-reviewer rebuild-1, toolkit-showcase R31, R43, R44 |
 | 2026-12-24 | Messages | A `Now: adoption R2` line: two more lines, the pinned-places service unreachable and its config unwatchable, after which the demo carries on | adoption R2, build batch 3, entry 2. |
 | 2026-12-24 | R3 | A `Now: app-framework R6` line: the toolkit also links the undo library | builder (app-framework batch 2) |
+| 2026-12-29 | R28 | A `Now: file-tracking R39, R44 to R46` line: the toolkit edits a field and places its caret; the worker draws and blinks it | file-tracking entry 26 |

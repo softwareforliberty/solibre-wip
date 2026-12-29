@@ -22,8 +22,10 @@ toolkit sends: it keeps a copy of each text to draw and scroll, takes each
 change as a range and its replacement, draws carets and selections, and
 forwards keys and presses with their event times. It edits nothing and
 keeps no state of its own but what drawing needs: scroll places, the
-caret's blink, hover and pressed looks and press counts, each how
-something looks or how input arrives, none changing what the app holds.
+caret's blink, hover and pressed looks, each how something looks, none
+changing what the app holds. Press counts (double and triple presses) are
+the toolkit's, from the presses' event times; the worker sends each press
+with a count of 1.
 Keyboard focus also stays in the worker for now.
 
 The toolkit places the caret with the same layout code the worker draws

@@ -60,23 +60,26 @@ handled yet.
 ## A grid shows texts, and the app owns the sheet
 
 A `Grid` holds only the shown text of each cell the app has set: what a sheet
-means by those texts stays in the app. Like a text area's edits, a grid's
-selection, edit start and typing happen in the scene worker, which numbers
-each event and keeps them until the app reads them, so no key typed while the
-app was busy is lost. The app's own `Select` and `OpenEdit` carry the number
-of the latest event it has heard of, so the worker ignores a call that the
-user's later keys have overtaken.
+means by those texts stays in the app. A grid's selection and edit field
+are the toolkit's: the worker forwards keys as `key` and presses as
+`grid-pointer`, the toolkit decides what they mean, and the worker draws and
+scrolls the cells. The worker keeps the app's input in order, up to 1,024
+messages, while the app is busy, so no key typed meanwhile is lost.
 
-## A text area's text lives in the worker
+## A text area's text is edited in the app and drawn by the worker
 
-A text area is the one widget whose text the app does not hold. The worker
-edits it, lays out only the paragraphs it shows, and tells the app of each edit
-as a change: which bytes were replaced and by what. The toolkit keeps a copy
-that follows those changes, sharing its bytes with every `AreaText` handle, so
-a text of any size is neither copied nor re-sent. The app's own `SetText` is
-asked of the worker and answered, one at a time, by its serial: the worker
-refuses a change only when it has no memory for it, and the copy then goes
-back to the text the worker last applied. A new session sends the toolkit's copy again.
+The toolkit edits every field and area: it applies each key and press to its
+own copy of the text, places the caret by the layout the worker draws, makes
+the undo steps (typing runs of one second or less are one step, as the keys'
+event times say), and sends the worker the change. The worker holds the text
+only to lay out the paragraphs it shows and draw them, and to scroll and blink
+the caret when the app is hung. The toolkit's copy shares its bytes with every
+`AreaText` handle, so a text of any size is neither copied nor re-sent. The
+app's own `SetText` is asked of the worker and answered, one at a time, by its
+serial. The worker refuses a text only when it has no memory for it, and the
+toolkit then puts the text back and drops the steps made since. A new session
+sends the toolkit's copy again. Presses are counted by the toolkit's
+`PressCounter`, not the worker.
 
 ## Focus and scrolling are asked for, then applied by the worker
 

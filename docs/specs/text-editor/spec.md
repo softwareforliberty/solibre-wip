@@ -180,6 +180,9 @@ task 11.
   keeps at most 100 steps, dropping the oldest. With nothing to undo or
   redo, the key does nothing.
   Now: toolkit-parts R60: Super+Z and Super+Shift+Z are the Edit menu's Undo and Redo, which act on the text area through the document's undo stack (toolkit-parts R56).
+  Now: file-tracking R40: the undo steps are the toolkit's, kept in the app
+  (typing runs of one second or less are one step by the keys' event times);
+  a field or area kept out of every stack keeps up to 100 steps of its own.
 - **R9:** Each edit is shown in the next frame without the app, as
   toolkit-demo R34 says of fields, and gets the area's next serial. The
   worker then tells the app of it, in order, by `area-edited`. While the
@@ -196,6 +199,9 @@ task 11.
   every message for an area, its copy of the text is the worker's,
   whatever the app's pauses, and no message's size grows with the text
   outside the range an edit changed.
+  Now: file-tracking R39, R45: the toolkit applies each edit to its own copy
+  and sends the worker the change; the worker draws it, and a hung app's area
+  still scrolls and blinks.
 - **R10:** A `set-area-text` is decided as its transaction commits: one
   whose `seen` is then the area's latest serial (or 0 before its first
   edit) sets its text, putting the caret at the start,
@@ -234,6 +240,8 @@ task 11.
 
 ### Toolkit
 
+  Now: file-tracking R40, R44: the field's steps are the toolkit's, and its
+  Super+Z works in a field kept out of the window's stack.
 - **R12:** The toolkit gains `TextArea`, the opening calls and
   `Window::Raise` of [Toolkit API](#toolkit-api). `TextArea::Text()` is the
   toolkit's copy, which follows each `area-edited` before `OnEdited` is
@@ -892,3 +900,4 @@ None.
 | 2026-12-25 | R4, Document window, Menus | `Now: toolkit-polish R36, R43, R45, R56` lines: the document text area has its focus ring off; the bar is full-width and holds the caret's line and column, the line count, the selection's length and the encoding and ending; a `View` menu with a checkable `Status Bar` item shows or hides it | toolkit-polish R41 (build batch 4, entry 4.4) |
 | 2026-12-25 | R18, Toolkit API, Save and Open windows | `Now: app-framework R8, R10, R16, R18` lines: the document layer and `FileChoosers` are the app framework's, the windows are made by `MakeFileChoosers`, and Text Editor links the toolkit, the undo library and the app framework and no file library; behavior unchanged | app-framework R26, build batch 3, entry 3. |
 | 2026-12-26 | R20, R21, R24, R25, File menu, Save and Open windows, Alerts | `Now: file-tracking` lines: tracking of a moved, deleted or changed file, Open Recent, the Changed alert; the document is read again into its window on Reload | file-tracking entry 16 |
+| 2026-12-29 | R8, R9, R44 | `Now: file-tracking` lines: the toolkit edits and keeps the undo steps in the app; the worker draws, and a hung app's area still scrolls and blinks | file-tracking entry 26 |

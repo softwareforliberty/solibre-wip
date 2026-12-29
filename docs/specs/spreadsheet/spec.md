@@ -227,6 +227,8 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   up. A move past the sheet's edge leaves the selection where it is. Any
   other key on the grid, Shift+arrows, Home, End, Page Up and Page Down
   included, changes nothing, except as R19 and R22 say.
+  Now: file-tracking R45, R46: the toolkit moves the selection; the worker
+  forwards the keys and presses and draws.
 - **R17:** After each selection move, the grid scrolls the least it must to
   show the whole selected cell.
 - **R18:** The address box shows the selected cell's address and the
@@ -517,6 +519,9 @@ text, and `Grid` takes a selection as a cell so a range can follow.
 
 ### Theme
 
+  Now: file-tracking R39, R45, R46: the grid's selection, pending edit and
+  open edit are the toolkit's; the worker draws the cells and sends
+  `grid-pointer` for presses.
 - **R35:** The shipped theme gains [Theme additions](#theme-additions);
   display-core's, scene-workers' and toolkit-demo's theme rules hold with
   them.
@@ -1121,3 +1126,4 @@ None.
 | 2026-12-25 | R25, R52, R53, Toolkit API (`Document`, `DocumentController`, `DocumentFiles`, `FileChoosers`) | `Now: app-framework R8, R10, R16, R18` lines: the document layer and `FileChoosers` are the app framework's, `main.cc` makes the windows with `MakeFileChoosers`, and Spreadsheet links the toolkit, the undo library and the app framework and no file library; behavior unchanged | app-framework R26, build batch 3, entry 3. |
 | 2026-12-28 | R46 | A `Now: file-tracking switch step I2b` line: the toolkit's grid input opens the edit while the formula is typed, so the `sheet-window` reference is retaken, showing the open edit field and the formula in the bar | file-tracking I2b (build batch 6, step I2b) |
 | 2026-12-28 | Glossary (Grid event) | A `Now: file-tracking R46` line: the worker keeps no grid events for the app; `grid-event` is gone | file-tracking J (build batch 7a) |
+| 2026-12-29 | R16, R34 | `Now: file-tracking R45, R46` lines: the grid's selection and edit are the toolkit's; the worker draws | file-tracking entry 26 |

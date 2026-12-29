@@ -145,7 +145,7 @@ length, is dropped and the edit stands.
 ## Keep work off the event loop
 
 While a callback runs, the window's app is busy. The scene worker keeps the
-window responding (it redraws, scrolls, edits fields and animates), but a
+window responding (it redraws, scrolls, blinks the caret and animates), but a
 callback that blocks for 5 seconds makes the window show as not responding.
 Do slow work on another thread and bring the result back with `Post`:
 

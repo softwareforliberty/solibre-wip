@@ -529,6 +529,8 @@ widgets](#stock-widgets) says.
   `BeginGroup` or `EndGroup` while the stack's Undo or Redo runs give
   `kOutOfRange`, changing nothing: Solibre's own rule, where NSUndoManager
   raises and QUndoStack does nothing (source: research/undo-managers.md).
+  Now: file-tracking R40: typing steps are the toolkit's, each a step of its
+  own, merged by the keys' event times.
 - **R45:** A stack has no limit of steps unless the app sets one of 1 to
   1,000 (`kOutOfRange` outside), as NSUndoManager and QUndoStack have none
   by default (source: research/undo-managers.md); a stack over its limit
@@ -604,6 +606,8 @@ widgets](#stock-widgets) says.
   step the stack cannot hold for want of memory is not on the stack; the
   field's older steps then answer `stale` and go (R48). A field kept out
   undoes as text-editor R8 and R44 say.
+  Now: file-tracking R40: a field or area that joins no stack has a stack of
+  its own, of up to 100 steps, held by the toolkit.
 - **R52:** An Undo or Redo asked of a stack while its app is not responding
   or stopped acts, in order, when the app next handles it, as the core
   keeps `picked` (desktop R28), Super+Z and Super+Shift+Z in a field or
@@ -1177,3 +1181,4 @@ None.
 | 2026-12-24 | R43, R55, R57, `Window` and `UndoStack` rows of Toolkit API | `Now: app-framework R2 to R6` lines: the undo stack is the public undo library's, the items are `toolkit::AddUndoItems`, `Window` gains `OnClosed` | builder (app-framework batch 2) |
 | 2026-12-25 | R20, Out of scope, Toolkit API (`StatusBar`), Stock widgets (Status bar, Link) | `Now: toolkit-polish` lines: the two status bar styles and sizes, the shown setting, the bars of Text Editor and Spreadsheet, and the Link's disabled color | toolkit-polish R41 (build batch 4, entry 4.3) |
 | 2026-12-25 | R41, R43, R53, R60, R61, `Application` row | `Now: app-framework` lines: the chooser port and `Document` are the app framework's, Text Editor's choosers come from `MakeFileChoosers`, the R43 line names R43 to R52 only, and `Application::UndoStack()` gives an `undo::UndoStack` | project-docs-reviewer, spec-reviewer (app-framework rebuild-1) |
+| 2026-12-29 | R44, R51 | `Now: file-tracking R40` lines: typing steps are the toolkit's, and a field or area kept out of every stack has a stack of its own | file-tracking entry 26 |
