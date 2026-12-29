@@ -1,8 +1,8 @@
 #include "workers.h"
 
 #include <algorithm>
-#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <iterator>
 #include <map>
 #include <memory>
@@ -26,6 +26,12 @@ namespace {
 namespace worker = protocol::worker;
 
 std::string Number(std::uint32_t value) { return std::to_string(value); }
+
+// The core names no scene header but the menus (display-escape), so a rule
+// broken is told by its number and not its wording.
+std::string RuleProblem(std::string_view what, std::uint32_t rule) {
+  return std::string(what) + " break Limits rule " + Number(rule);
+}
 
 // Whether the message is a request only the desktop makes (desktop R34).
 bool IsDesktopRequest(const worker::FromWorker &message) {
@@ -442,14 +448,6 @@ std::optional<std::string> WorkerState::CheckMenusEnd(
   return std::nullopt;
 }
 
-// The core names no scene header but the menus (display-escape), so a rule
-// broken is told by its number and not its wording.
-namespace {
-std::string RuleProblem(std::string_view what, std::uint32_t rule) {
-  return std::string(what) + " break Limits rule " + Number(rule);
-}
-}  // namespace
-
 std::optional<std::string> WorkerState::CheckMenu(
     const worker::Menu &menu) const {
   if (!in_set_) {
@@ -485,10 +483,8 @@ WorkerState::ListFor(std::uint32_t target, std::uint32_t list) {
   if (!counting_ || target != menus_seen_) {
     return std::unexpected("menu-items outside its menu");
   }
-  const std::uint32_t next =
-      counting_->own_ended ? counting_->submenus.at(counting_->next_submenu)
-                           : 0;
-  if (list != next) {
+  // The own list is named 0, a submenu's list by its item, which is not 0.
+  if ((list != 0) != counting_->own_ended) {
     return std::unexpected(
         "menu-items of a list that is not the next of its menu");
   }
@@ -518,11 +514,8 @@ std::optional<std::string> WorkerState::OnMenuItems(
     return "menu-items past their count";
   }
   if (!open.own_ended) {
-    for (const scene::MenuItemSpec &item : items) {
-      if (item.is_submenu) {
-        open.submenus.push_back(item.item);
-      }
-    }
+    open.submenus_owed += static_cast<std::uint32_t>(
+        std::ranges::count_if(items, &scene::MenuItemSpec::is_submenu));
   }
   return std::nullopt;
 }
@@ -541,11 +534,11 @@ std::optional<std::string> WorkerState::OnMenuItemsEnd(
   }
   open.list.reset();
   if (open.own_ended) {
-    ++open.next_submenu;
+    --open.submenus_owed;
   } else {
     open.own_ended = true;
   }
-  if (open.next_submenu == open.submenus.size()) {
+  if (open.submenus_owed == 0) {
     counting_.reset();
     ++menus_seen_;
   }

@@ -291,12 +291,13 @@ class WorkerState {
     ResizeState resize{WindowSize{}};
   };
 
-  /// The menu whose lists are coming: its own list's count, the submenu
-  /// items whose lists follow its own, and the list being counted.
+  /// The menu whose lists are coming: its own list's count, how many submenu
+  /// lists are still owed after its own (the core keeps no id: the lists'
+  /// names are checked by the workers that take them), and the list being
+  /// counted.
   struct Counting {
     std::uint32_t count = 0;
-    std::vector<std::uint32_t> submenus;
-    std::size_t next_submenu = 0;
+    std::uint32_t submenus_owed = 0;
     bool own_ended = false;
     std::optional<scene::ItemCount> list;
   };

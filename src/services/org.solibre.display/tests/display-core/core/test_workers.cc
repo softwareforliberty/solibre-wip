@@ -775,6 +775,30 @@ void TestASubmenuItemsListFollowsTheMenusOwn() {
   Expect(!state.Check(HeadOf(1, 1)).has_value());
 }
 
+// Covers: file-tracking R42, gui.md "Bounded core": the core counts the submenu
+// lists a menu still owes and remembers none of their ids, so what it holds
+// for a menu does not grow with its items; the lists' names are the app's
+// worker's and the desktop's to check.
+void TestTheCoreCountsTheSubmenuListsOwedAndHoldsNoIds() {
+  WorkerState state(1, 1, 1.0);
+  state.OnMenusBegin();
+  state.OnMenu(HeadOf(0, 2));
+  worker::MenuItems own = BatchOf(0, 0, 2, 1, 2);
+  for (worker::MenuItem &item : own.items) {
+    item.submenu = true;
+  }
+  Expect(!state.OnMenuItems(own).has_value());
+  Expect(!state.OnMenuItemsEnd({0, 0}).has_value());
+  // Two lists are owed, whatever their names, never the own list's name.
+  Expect(state.OnMenuItems(BatchOf(0, 0, 1, 7, 1)).has_value());
+  Expect(!state.OnMenuItems(BatchOf(0, 9, 1, 7, 1)).has_value());
+  Expect(!state.OnMenuItemsEnd({0, 9}).has_value());
+  Expect(state.Check(HeadOf(1, 1)).has_value());
+  Expect(!state.OnMenuItems(BatchOf(0, 4, 1, 7, 1)).has_value());
+  Expect(!state.OnMenuItemsEnd({0, 4}).has_value());
+  Expect(!state.Check(HeadOf(1, 1)).has_value());
+}
+
 // Covers: desktop R22, R34: a `menu` or a `menus-end` with no `menus-begin`
 // before it, and one the set's own state doesn't allow, is a protocol error.
 void TestAMenuOrAnEndOutsideASetIsRefused() {
@@ -944,6 +968,7 @@ int main() {
   TestAMenuPastTheEighthIsRefused();
   TestABatchMustBeTheNextAndAddUpAndKeepItsItemsWithinLimits();
   TestASubmenuItemsListFollowsTheMenusOwn();
+  TestTheCoreCountsTheSubmenuListsOwedAndHoldsNoIds();
   TestAMenuOrAnEndOutsideASetIsRefused();
   TestAMenuMustBeTheNextWithATitle();
   TestASetCutOffPartwayThenSentWholeIsCountedWithNoError();

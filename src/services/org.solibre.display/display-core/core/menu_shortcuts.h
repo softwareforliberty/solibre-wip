@@ -14,7 +14,8 @@
 
 namespace solibre::display {
 
-/// How many shortcuts there are: the 72 keys less Super+Q and Super+W.
+/// How many shortcuts there are: `scene::ParseShortcut`'s 36 keys, with and
+/// without Shift (72), less Super+Q and Super+W.
 inline constexpr std::size_t kMaxMenuShortcuts = 70;
 
 class MenuShortcuts {
@@ -23,8 +24,7 @@ class MenuShortcuts {
   /// short leaves the table in use as it was.
   void Begin();
   /// Adds the shortcut of each enabled item (a submenu's items too) with a
-  /// valid one, to the table
-  /// being built, up to `kMaxMenuShortcuts` in all.
+  /// valid one, to the table being built, up to `kMaxMenuShortcuts` in all.
   void Add(const std::vector<scene::MenuItemSpec> &items);
   /// Puts the table built in use.
   void End();
