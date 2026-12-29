@@ -21,7 +21,7 @@ std::vector<app::MenuItem> ItemsOf(const std::vector<worker::MenuItem> &items) {
   given.reserve(items.size());
   for (const worker::MenuItem &item : items) {
     given.push_back({item.item, item.title, item.enabled, item.shortcut,
-                     item.checkable, item.checked});
+                     item.checkable, item.checked, item.submenu});
   }
   return given;
 }
@@ -82,7 +82,15 @@ std::optional<app::FromWorker> DesktopMessageOf(
     return app::FocusedApp{focused->app, focused->settings};
   }
   if (const auto *menu = std::get_if<worker::FocusedMenu>(&message)) {
-    return app::FocusedMenu{menu->menu, menu->title, ItemsOf(menu->items)};
+    return app::FocusedMenu{menu->menu, menu->title, ItemsOf(menu->items),
+                            menu->count};
+  }
+  if (const auto *batch = std::get_if<worker::FocusedMenuItems>(&message)) {
+    return app::FocusedMenuItems{batch->target, batch->list, batch->count,
+                                 ItemsOf(batch->items)};
+  }
+  if (const auto *end = std::get_if<worker::FocusedMenuItemsEnd>(&message)) {
+    return app::FocusedMenuItemsEnd{end->target, end->list};
   }
   if (std::holds_alternative<worker::FocusedMenusEnd>(message)) {
     return app::FocusedMenusEnd{};

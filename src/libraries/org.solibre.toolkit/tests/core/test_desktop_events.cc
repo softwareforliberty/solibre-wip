@@ -203,6 +203,35 @@ void TestAFocusedSetIsGatheredIntoOneCall() {
                  MenuInfo{"Two", {MenuItemInfo{0, std::nullopt, true, ""}}}}}));
 }
 
+// Covers: file-tracking R42: a menu's items come in batches, each added to the
+// menu it targets; a submenu's batch is counted and left out for now.
+void TestABatchedMenuIsGatheredIntoOneCall() {
+  DesktopEvents events;
+  Heard heard;
+  Listen(events, heard);
+  events.On(app::FocusedApp{2, false});
+  events.On(app::FocusedMenu{0, "File", {}, 3});
+  events.On(app::FocusedMenuItems{0, 0, 3, {app::MenuItem{1, "A", true, ""}}});
+  events.On(app::FocusedMenuItems{
+      0,
+      0,
+      3,
+      {app::MenuItem{2, "B", true, ""}, app::MenuItem{0, "", true, ""}}});
+  events.On(app::FocusedMenuItemsEnd{0, 0});
+  events.On(app::FocusedMenuItems{0, 2, 1, {app::MenuItem{9, "C", true, ""}}});
+  events.On(app::FocusedMenuItemsEnd{0, 2});
+  events.On(app::FocusedMenusEnd{});
+  Expect(heard.focused.size() == 1);
+  Expect(Is(
+      heard.focused, 0,
+      FocusedAppInfo{2,
+                     false,
+                     {MenuInfo{"File",
+                               {MenuItemInfo{1, "A", true, ""},
+                                MenuItemInfo{2, "B", true, ""},
+                                MenuItemInfo{0, std::nullopt, true, ""}}}}}));
+}
+
 // Covers: toolkit-polish R46: a checkable item's mark reaches the desktop,
 // and an item that isn't checkable has none.
 void TestACheckableItemsMarkIsGivenAndOthersHaveNone() {
@@ -312,6 +341,7 @@ int main() {
   TestOnlyTheNewestOfEachAppIsKept();
   TestWhatWasGivenIsNotGivenAgain();
   TestAFocusedSetIsGatheredIntoOneCall();
+  TestABatchedMenuIsGatheredIntoOneCall();
   TestACheckableItemsMarkIsGivenAndOthersHaveNone();
   TestNoFocusedAppIsNoPlace();
   TestASetThatBeganAfterAnEarlierOneStartsAgainFromNothing();

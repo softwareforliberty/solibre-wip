@@ -6,6 +6,7 @@
 #include <type_traits>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include <solibre/toolkit/types.h>
 
@@ -41,6 +42,15 @@ void GiveKept(const Handler &handler, Kept &kept) {
   const Handler copy = handler;
   for (const auto &entry : std::exchange(kept, {})) {
     copy(entry.second);
+  }
+}
+
+// Adds the items to the end of the menu's.
+void AddItems(MenuInfo &menu, const std::vector<app::MenuItem> &items) {
+  for (const app::MenuItem &item : items) {
+    menu.items.push_back(
+        {item.item, NoneIfEmpty(item.title), item.enabled, item.shortcut,
+         item.checkable ? std::optional<bool>(item.checked) : std::nullopt});
   }
 }
 
@@ -88,6 +98,8 @@ bool DesktopEvents::Handle(const app::FromWorker &message) {
                       std::is_same_v<One, app::AppState> ||
                       std::is_same_v<One, app::FocusedApp> ||
                       std::is_same_v<One, app::FocusedMenu> ||
+                      std::is_same_v<One, app::FocusedMenuItems> ||
+                      std::is_same_v<One, app::FocusedMenuItemsEnd> ||
                       std::is_same_v<One, app::FocusedMenusEnd> ||
                       std::is_same_v<One, app::Dismiss>) {
           On(one);
@@ -130,13 +142,17 @@ void DesktopEvents::On(const app::FocusedApp &focused) {
 
 void DesktopEvents::On(const app::FocusedMenu &menu) {
   MenuInfo info{menu.title, {}};
-  for (const app::MenuItem &item : menu.items) {
-    info.items.push_back(
-        {item.item, NoneIfEmpty(item.title), item.enabled, item.shortcut,
-         item.checkable ? std::optional<bool>(item.checked) : std::nullopt});
-  }
+  AddItems(info, menu.items);
   gathering_.menus.push_back(std::move(info));
 }
+
+void DesktopEvents::On(const app::FocusedMenuItems &batch) {
+  if (batch.list == 0 && batch.target < gathering_.menus.size()) {
+    AddItems(gathering_.menus.at(batch.target), batch.items);
+  }
+}
+
+void DesktopEvents::On(const app::FocusedMenuItemsEnd & /*end*/) {}
 
 void DesktopEvents::On(const app::FocusedMenusEnd & /*end*/) {
   FocusedAppInfo whole = std::exchange(gathering_, {});

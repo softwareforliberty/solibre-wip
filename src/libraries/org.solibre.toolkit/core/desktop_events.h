@@ -45,6 +45,11 @@ class DesktopEvents {
   void On(const display::protocol::app::FocusedApp &focused);
   /// A `focused-menu`, a further menu of the set.
   void On(const display::protocol::app::FocusedMenu &menu);
+  /// A `focused-menu-items`, a batch of a menu's items; the batch of a
+  /// submenu's list is left out for now.
+  void On(const display::protocol::app::FocusedMenuItems &batch);
+  /// A `focused-menu-items-end`, which ends a list: nothing to do.
+  void On(const display::protocol::app::FocusedMenuItemsEnd &end);
   /// A `focused-menus-end`, which ends the set: it is given at once, or kept
   /// for the handler.
   void On(const display::protocol::app::FocusedMenusEnd &end);

@@ -2384,6 +2384,17 @@ void TestTheMenusAreSentAgainAfterANewChannelsHandshake() {
   Expect(rig.output.Count("core menus-end 1") == 1);
 }
 
+// Covers: file-tracking R42: the core's `send-menus` makes the set go again.
+void TestSendMenusMakesTheSetGoAgain() {
+  Rig rig;
+  Apply(rig.worker, MenuOf(0, 1));
+  Apply(rig.worker, app::Commit{});
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::SendMenus{}).has_value());
+  Expect(rig.output.Count("core menus-begin") == 1);
+  Expect(rig.output.Count("core menus-end 1") == 1);
+}
+
 // Covers: desktop R22: a set the channel refused part of stops at the first
 // refusal, and goes again whole 16 ms later.
 void TestARefusedMenuSetStopsAndGoesAgainWholeSixteenMillisecondsLater() {
@@ -2908,6 +2919,9 @@ void TestTheDesktopsRequestsReachTheCore() {
 // `picked`, and the app that is not responding gets them when it can.
 void TestAnAppIsSentTheCoresQuitReopenSettingsAndPicked() {
   Rig rig;
+  Apply(rig.worker, MenuOf(0, 9));
+  Apply(rig.worker, app::Commit{});
+  rig.output.ForgetLog();
   Expect(rig.worker.OnCore(worker::Quit{}).has_value());
   Expect(rig.worker.OnCore(worker::Reopen{}).has_value());
   Expect(rig.worker.OnCore(worker::Settings{}).has_value());
@@ -2918,6 +2932,9 @@ void TestAnAppIsSentTheCoresQuitReopenSettingsAndPicked() {
 
 void TestAPickedIsKeptWhileTheAppsConnectionIsFull() {
   Rig rig;
+  Apply(rig.worker, MenuOf(0, 9));
+  Apply(rig.worker, app::Commit{});
+  rig.output.ForgetLog();
   rig.output.SetAppRoom(0);
   Expect(rig.worker.OnCore(worker::Picked{9}).has_value());
   Expect(rig.output.Log().empty());
@@ -2926,6 +2943,22 @@ void TestAPickedIsKeptWhileTheAppsConnectionIsFull() {
   rig.worker.OnAppWritable();
   Expect(WithoutPings(rig.output.Log()) == Log{"app picked 9"});
   Expect(!rig.worker.WantsAppWritable());
+}
+
+// Covers: file-tracking R42: a pick of an item the app's menus don't hold, or
+// hold disabled, is dropped.
+void TestAPickedOfAnItemNotHeldIsDropped() {
+  Rig rig;
+  Apply(rig.worker, MenuOf(0, 9));
+  Apply(rig.worker,
+        app::SetMenu{1, "Edit", {app::MenuItem{7, "Off", false, ""}}});
+  Apply(rig.worker, app::Commit{});
+  rig.output.ForgetLog();
+  Expect(rig.worker.OnCore(worker::Picked{8}).has_value());
+  Expect(rig.worker.OnCore(worker::Picked{7}).has_value());
+  Expect(WithoutPings(rig.output.Log()).empty());
+  Expect(rig.worker.OnCore(worker::Picked{9}).has_value());
+  Expect(WithoutPings(rig.output.Log()) == Log{"app picked 9"});
 }
 
 // Covers: desktop R34: an app that is not the desktop sends no request of the
@@ -3648,6 +3681,8 @@ int main() {
   TestAMenuTransactionThatBreaksALimitIsAProtocolError();
   TestMenusTheAppLeftUncommittedAreNeverSent();
   TestTheMenusAreSentAgainAfterANewChannelsHandshake();
+  TestSendMenusMakesTheSetGoAgain();
+  TestAPickedOfAnItemNotHeldIsDropped();
   TestARefusedMenuSetStopsAndGoesAgainWholeSixteenMillisecondsLater();
   TestARefusedMenuSetIsTriedAgainAndANewSetReplacesIt();
   return check_status();

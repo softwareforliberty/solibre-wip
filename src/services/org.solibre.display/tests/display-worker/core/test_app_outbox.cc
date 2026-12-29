@@ -324,6 +324,26 @@ void TestAFocusedAppStartsANewFocusedSetAndOneDismissIsKept() {
            "app focused-menu 0 Edit", "app focused-menus-end", "app dismiss"}));
 }
 
+// Covers: file-tracking R42: a focused set's batches are kept with it, and a
+// `focused-app` drops the last set's.
+void TestAFocusedSetsBatchesAreKeptWithItAndDroppedByTheNext() {
+  FullConnection full;
+  full.output.SetAppRoom(1);
+  full.outbox.Send(app::FocusedApp{1, false});
+  full.outbox.Send(app::FocusedMenu{0, "File", {}, 1});
+  full.outbox.Send(app::FocusedMenuItems{0, 0, 1, {}});
+  full.outbox.Send(app::FocusedMenuItemsEnd{0, 0});
+  full.outbox.Send(app::FocusedApp{2, false});
+  full.outbox.Send(app::FocusedMenu{0, "Edit", {}, 1});
+  full.outbox.Send(app::FocusedMenuItems{0, 0, 1, {}});
+  full.outbox.Send(app::FocusedMenuItemsEnd{0, 0});
+  full.GiveRoomAndWrite();
+  Expect(
+      full.output.Log() ==
+      (Log{"app focused-app 1", "app focused-app 2", "app focused-menu 0 Edit",
+           "app focused-menu-items 0 0 0", "app focused-menu-items-end 0 0"}));
+}
+
 // Covers: text-editor R9, file-tracking R46: the newest `area-set` and the
 // newest `area-refused` kept for an area are kept apart, each in the place it
 // was kept.
@@ -499,6 +519,7 @@ int main() {
   TestKeptAppMessagesGoBeforeLaterOnesAndTheRestStayKept();
   TestTheNewestFoundAppAndStateOfEachAppAreKept();
   TestAFocusedAppStartsANewFocusedSetAndOneDismissIsKept();
+  TestAFocusedSetsBatchesAreKeptWithItAndDroppedByTheNext();
   TestAFullConnectionKeepsTheNewestCellsAnswerOfEachGrid();
   return check_status();
 }

@@ -1,6 +1,7 @@
 #include "app_outbox.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <deque>
 #include <optional>
@@ -27,6 +28,8 @@ bool HoldsAny(const app::FromWorker &message) {
 bool InFocusedSet(const app::FromWorker &message) {
   return std::holds_alternative<app::FocusedApp>(message) ||
          std::holds_alternative<app::FocusedMenu>(message) ||
+         std::holds_alternative<app::FocusedMenuItems>(message) ||
+         std::holds_alternative<app::FocusedMenuItemsEnd>(message) ||
          std::holds_alternative<app::FocusedMenusEnd>(message);
 }
 
@@ -216,10 +219,12 @@ bool AppOutbox::Same(const app::FromWorker &kept,
 
 void AppOutbox::KeepInput(const app::FromWorker &message) {
   // A drag replaces the drag kept last for the same node, in its place.
-  if (!queue_.empty() && queue_.back().message.has_value() &&
-      ReplacesDrag(*queue_.back().message, message)) {
-    queue_.back().message = CopyOf(message);
-    return;
+  if (!queue_.empty()) {
+    std::optional<app::FromWorker> &last = queue_.back().message;
+    if (last.has_value() && ReplacesDrag(*last, message)) {
+      last = CopyOf(message);
+      return;
+    }
   }
   const auto kept =
       std::count_if(queue_.begin(), queue_.end(), [](const Entry &entry) {

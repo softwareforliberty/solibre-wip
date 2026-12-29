@@ -238,33 +238,51 @@ void AppMenus::RemoveFrom(std::size_t index) {
   }
 }
 
-const MenuItemSpec *AppMenus::Find(std::uint32_t item) const {
-  if (item == 0) {
-    return nullptr;
-  }
-  for (const MenuSpec &menu : menus_) {
-    for (const MenuItemSpec &candidate : menu.items) {
-      if (candidate.item == item) {
-        return &candidate;
+namespace {
+
+// The first item of the menus, a submenu's items after the submenu item
+// itself, that `wanted` accepts.
+template <typename Wanted>
+const MenuItemSpec *FirstItem(const std::vector<MenuSpec> &menus,
+                              const Wanted &wanted) {
+  for (const MenuSpec &menu : menus) {
+    for (const MenuItemSpec &item : menu.items) {
+      if (wanted(item)) {
+        return &item;
+      }
+      const auto inner = std::ranges::find_if(item.submenu, wanted);
+      if (inner != item.submenu.end()) {
+        return &*inner;
       }
     }
   }
   return nullptr;
 }
 
-std::optional<std::uint32_t> AppMenus::Match(const Shortcut &shortcut) const {
-  for (const MenuSpec &menu : menus_) {
-    for (const MenuItemSpec &item : menu.items) {
-      if (!item.enabled || item.shortcut.empty()) {
-        continue;
-      }
-      const auto parsed = ParseShortcut(item.shortcut);
-      if (parsed && *parsed == shortcut) {
-        return item.item;
-      }
-    }
+}  // namespace
+
+const MenuItemSpec *AppMenus::Find(std::uint32_t item) const {
+  if (item == 0) {
+    return nullptr;
   }
-  return std::nullopt;
+  return FirstItem(menus_, [item](const MenuItemSpec &candidate) {
+    return candidate.item == item;
+  });
+}
+
+std::optional<std::uint32_t> AppMenus::Match(const Shortcut &shortcut) const {
+  const MenuItemSpec *const found =
+      FirstItem(menus_, [&shortcut](const MenuItemSpec &item) {
+        if (!item.enabled || item.shortcut.empty()) {
+          return false;
+        }
+        const auto parsed = ParseShortcut(item.shortcut);
+        return parsed && *parsed == shortcut;
+      });
+  if (found == nullptr) {
+    return std::nullopt;
+  }
+  return found->item;
 }
 
 bool HasCheckGutter(const std::vector<MenuItemSpec> &items) {

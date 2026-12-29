@@ -662,6 +662,15 @@ class FakeWorkerOutput final : public WorkerOutput {
     if (const auto *menu = std::get_if<app::FocusedMenu>(&message)) {
       return "focused-menu " + std::to_string(menu->menu) + " " + menu->title;
     }
+    if (const auto *batch = std::get_if<app::FocusedMenuItems>(&message)) {
+      return "focused-menu-items " + std::to_string(batch->target) + " " +
+             std::to_string(batch->list) + " " +
+             std::to_string(batch->items.size());
+    }
+    if (const auto *end = std::get_if<app::FocusedMenuItemsEnd>(&message)) {
+      return "focused-menu-items-end " + std::to_string(end->target) + " " +
+             std::to_string(end->list);
+    }
     if (std::holds_alternative<app::FocusedMenusEnd>(message)) {
       return "focused-menus-end";
     }

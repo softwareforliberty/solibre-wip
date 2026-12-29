@@ -170,6 +170,26 @@ void TestTheDesktopIsSentAnItemsCheck() {
   Expect(!menu.items.at(2).checkable && !menu.items.at(2).checked);
 }
 
+// Covers: file-tracking R42: the desktop is sent the focused set's batches,
+// each with its target, list, count and the items' submenu mark.
+void TestTheDesktopIsSentTheFocusedSetsBatches() {
+  const AppRole role(true);
+  const auto menu = std::get<app::FocusedMenu>(
+      Relayed(role, worker::FocusedMenu{1, "File", {}, 3}));
+  Expect(menu.count == 3);
+  const auto batch = std::get<app::FocusedMenuItems>(Relayed(
+      role, worker::FocusedMenuItems{1,
+                                     0,
+                                     3,
+                                     {worker::MenuItem{4, "Recent", true, "",
+                                                       false, false, true}}}));
+  Expect(batch.target == 1 && batch.list == 0 && batch.count == 3);
+  Expect(batch.items.size() == 1 && batch.items.at(0).submenu);
+  const auto end = std::get<app::FocusedMenuItemsEnd>(
+      Relayed(role, worker::FocusedMenuItemsEnd{1, 4}));
+  Expect(end.target == 1 && end.list == 4);
+}
+
 // Covers: desktop R27, R33, R34: the desktop is sent the found apps, their
 // states and the focused set, as the app interface's.
 void TestTheDesktopIsSentItsMessagesAsTheAppInterfacesOwn() {
@@ -283,6 +303,7 @@ int main() {
   TestAnyOtherMessageOfTheAppIsNotARequest();
   TestAnyAppIsSentQuitReopenSettingsAndPicked();
   TestTheDesktopIsSentAnItemsCheck();
+  TestTheDesktopIsSentTheFocusedSetsBatches();
   TestTheDesktopIsSentItsMessagesAsTheAppInterfacesOwn();
   TestAnAppThatIsNotTheDesktopIsSentNoneOfTheDesktopsMessages();
   TestAnyOtherMessageOfTheCoreIsNotRelayed();

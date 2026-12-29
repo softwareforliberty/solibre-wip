@@ -393,6 +393,10 @@ std::expected<void, std::string> Worker::OnReady(worker::FromCore message) {
     OnOpen(open->path);
     return {};
   }
+  if (std::holds_alternative<worker::SendMenus>(message)) {
+    SendMenus();
+    return {};
+  }
   const auto relayed = RelayToApp(message);
   if (!relayed) {
     return Problem(relayed.error());
@@ -414,6 +418,14 @@ std::expected<bool, std::string> Worker::RelayToApp(
   const std::optional<app::FromWorker> &relayed = *given;
   if (!relayed) {
     return false;
+  }
+  // File-tracking R42: a pick of an item the app doesn't hold, or holds
+  // disabled, goes no further.
+  if (const auto *picked = std::get_if<worker::Picked>(&message)) {
+    const scene::MenuItemSpec *const held = trees_.Menus().Find(picked->item);
+    if (held == nullptr || !held->enabled) {
+      return true;
+    }
   }
   if (!app_gone_) {
     ToApp(*relayed);

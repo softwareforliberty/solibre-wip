@@ -319,6 +319,18 @@ void TestFindGivesAnItemEnabledOrNotAndNeverASeparator() {
   Expect(menus.Find(3) == nullptr);
 }
 
+// Covers: file-tracking R29: a submenu's items are found and matched too.
+void TestFindAndMatchLookIntoSubmenuItems() {
+  AppMenus menus;
+  MenuItemSpec recent = Item(1, "Recent");
+  recent.is_submenu = true;
+  recent.submenu = {Item(5, "One", "Super+K")};
+  Expect(menus.Set(0, Menu("A", {recent})));
+  const MenuItemSpec *const found = menus.Find(5);
+  Expect(found != nullptr && found->title == "One");
+  Expect(menus.Match(Shortcut{'K', false}) == std::optional<std::uint32_t>(5));
+}
+
 void TestMatchGivesTheEnabledItemWithThatShortcutAndNoOther() {
   AppMenus menus;
   MenuItemSpec off = Item(3, "Off", "Super+L");
@@ -466,6 +478,7 @@ int main() {
   TestRemoveFromRemovesThatMenuAndEveryLaterOne();
   TestSettingsIsAFlagKeptApartFromTheMenus();
   TestFindGivesAnItemEnabledOrNotAndNeverASeparator();
+  TestFindAndMatchLookIntoSubmenuItems();
   TestMatchGivesTheEnabledItemWithThatShortcutAndNoOther();
   TestAPopUpHoldsOneOrMoreItems();
   TestAPopUpItemsTitleIs1To64BytesOfDisplayTextAndASeparatorsIsEmpty();
