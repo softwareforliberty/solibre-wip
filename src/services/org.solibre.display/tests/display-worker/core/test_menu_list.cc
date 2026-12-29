@@ -93,12 +93,33 @@ void TestAnEndBeforeTheListIsWholeOrOfAnotherListIsAProblem() {
   Expect(!list.Gathering());
 }
 
-void TestAnEntryThatOpensASubmenuIsAProblemForNow() {
+// Covers: file-tracking R29, R42: an entry that opens a submenu is held as
+// one, its own items not yet known.
+void TestAnEntryThatOpensASubmenuIsHeldAsOne() {
   MenuList list;
   Expect(list.Begin(0, 2, 1).has_value());
   auto batch = Batch(1, 1, 1);
   batch.items.at(0).submenu = true;
-  Expect(!list.Add(batch).has_value());
+  Expect(list.Add(batch).has_value());
+  const auto whole = list.End(kEnd);
+  Expect(whole.has_value() && whole->has_value());
+  Expect(whole->value().at(0).is_submenu &&
+         whole->value().at(0).submenu.empty());
+}
+
+// Covers: file-tracking R29, R42: a submenu's list is gathered as a menu's,
+// named by its item's id.
+void TestASubmenuListGathersByTheIdOfItsItem() {
+  MenuList list;
+  Expect(list.Begin(0, 2, 2, 7).has_value());
+  auto batch = Batch(8, 2, 2);
+  batch.list = 7;
+  Expect(list.Add(batch).has_value());
+  const auto whole = list.End(app::MenuItemsEnd{0, 2, 7});
+  Expect(whole.has_value() && whole->has_value());
+  Expect(whole->value().size() == 2 && whole->value().at(1).item == 9);
+  Expect(list.Begin(0, 2, 0, 7).has_value());
+  Expect(!list.End(kEnd).has_value());
 }
 
 void TestDroppingTheListGivesNothingAtItsEnd() {
@@ -134,7 +155,8 @@ int main() {
   TestABatchOfAnotherListOrCountIsAProblem();
   TestABatchPastTheCountIsAProblem();
   TestAnEndBeforeTheListIsWholeOrOfAnotherListIsAProblem();
-  TestAnEntryThatOpensASubmenuIsAProblemForNow();
+  TestAnEntryThatOpensASubmenuIsHeldAsOne();
+  TestASubmenuListGathersByTheIdOfItsItem();
   TestDroppingTheListGivesNothingAtItsEnd();
   TestAListTheMemoryCantHoldIsDroppedAndItsEndGivesNothing();
   return check_status();

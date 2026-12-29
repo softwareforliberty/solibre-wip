@@ -25,20 +25,23 @@ class MenuList {
       scene::ItemList::CanHold can_hold = &scene::ItemList::HeapCanHold)
       : can_hold_(can_hold) {}
 
-  /// Begins the list of `kind` and `target` that comes to `count` entries.
+  /// Begins the list of `kind` and `target` that comes to `count` entries:
+  /// its own list when `list` is 0, else the submenu of the item `list`.
   /// A problem when another list is still gathering, since an app sends one
   /// list at a time.
   [[nodiscard]] std::expected<void, std::string> Begin(std::uint8_t kind,
                                                        std::uint32_t target,
-                                                       std::uint32_t count);
+                                                       std::uint32_t count,
+                                                       std::uint32_t list = 0);
 
   /// Whether a list has begun and not ended.
   [[nodiscard]] bool Gathering() const { return gathering_.has_value(); }
 
   /// Takes a batch of the list gathering. A problem for a batch of another
-  /// list or another count, for an entry that opens a submenu, and for one
-  /// that passes the count. A list the memory can't hold is dropped, and its
-  /// later batches are taken without being kept.
+  /// list or another count, and for one that passes the count. An entry that
+  /// opens a submenu is held with no items: its list comes apart. A list the
+  /// memory can't hold is dropped, and its later batches are taken without
+  /// being kept.
   [[nodiscard]] std::expected<void, std::string> Add(
       const protocol::app::MenuItems &batch);
 
@@ -56,6 +59,7 @@ class MenuList {
   struct Open {
     std::uint8_t kind;
     std::uint32_t target;
+    std::uint32_t list;
     std::uint32_t count;
     scene::ItemList items;
     bool dropped = false;

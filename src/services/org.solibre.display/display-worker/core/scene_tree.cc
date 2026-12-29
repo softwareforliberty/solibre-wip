@@ -436,14 +436,59 @@ std::expected<void, std::string> SceneTrees::Handle(
 
 std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::MenuItems &message) {
+  // A submenu's list has no begin: its first batch begins it.
+  if (message.list != 0 && !gathering_.Gathering()) {
+    if (auto begun = gathering_.Begin(message.kind, message.target,
+                                      message.count, message.list);
+        !begun) {
+      return begun;
+    }
+  }
   return gathering_.Add(message);
+}
+
+// Holds `items` as the submenu of the item `end.list` of the pending menu
+// `end.target`; none when the memory couldn't hold the list, so the last one
+// shown stays.
+std::expected<void, std::string> SceneTrees::SetSubmenu(
+    const protocol::app::MenuItemsEnd &end,
+    std::optional<std::vector<scene::MenuItemSpec>> items) {
+  if (end.kind != 0 || end.target >= pending_menus_.Menus().size()) {
+    return Problem("a submenu's list is of no menu that is set");
+  }
+  scene::MenuSpec spec = pending_menus_.Menus().at(end.target);
+  const auto holder =
+      std::ranges::find_if(spec.items, [&end](const scene::MenuItemSpec &item) {
+        return item.item == end.list && item.is_submenu;
+      });
+  if (holder == spec.items.end()) {
+    return Problem("menu-items-end names item " + Number(end.list) +
+                   ", which opens no submenu");
+  }
+  if (!items) {
+    return {};
+  }
+  holder->submenu = *std::move(items);
+  static_cast<void>(pending_menus_.Set(end.target, std::move(spec)));
+  return {};
 }
 
 std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::MenuItemsEnd &message) {
+  if (message.list != 0 && !gathering_.Gathering()) {
+    // A submenu with no item has no batch: its end alone is the list.
+    if (auto begun =
+            gathering_.Begin(message.kind, message.target, 0, message.list);
+        !begun) {
+      return begun;
+    }
+  }
   auto list = gathering_.End(message);
   if (!list) {
     return std::unexpected(std::move(list.error()));
+  }
+  if (message.list != 0) {
+    return SetSubmenu(message, *std::move(list));
   }
   const auto menu = std::exchange(held_menu_, std::nullopt);
   const auto window = std::exchange(held_window_, std::nullopt);

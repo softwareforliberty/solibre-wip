@@ -15,18 +15,15 @@ namespace solibre::display {
 
 namespace {
 
-// The entries of a batch as the scene holds them; a problem for one that
-// opens a submenu, which no list takes yet.
-std::expected<std::vector<scene::MenuItemSpec>, std::string> SpecsOf(
+// The entries of a batch as the scene holds them; one that opens a submenu
+// has no items yet, its list comes apart.
+std::vector<scene::MenuItemSpec> SpecsOf(
     const protocol::app::MenuItems &batch) {
   std::vector<scene::MenuItemSpec> specs;
   specs.reserve(batch.items.size());
   for (const protocol::app::MenuItem &item : batch.items) {
-    if (item.submenu) {
-      return std::unexpected("a submenu's list is not taken yet");
-    }
     specs.push_back({item.item, item.title, item.enabled, item.shortcut,
-                     item.checkable, item.checked});
+                     item.checkable, item.checked, item.submenu});
   }
   return specs;
 }
@@ -35,18 +32,20 @@ std::expected<std::vector<scene::MenuItemSpec>, std::string> SpecsOf(
 
 std::expected<void, std::string> MenuList::Begin(std::uint8_t kind,
                                                  std::uint32_t target,
-                                                 std::uint32_t count) {
+                                                 std::uint32_t count,
+                                                 std::uint32_t list) {
   if (gathering_) {
     return std::unexpected("a list of menu items begins while another is open");
   }
-  gathering_ = Open{kind, target, count, scene::ItemList(count, can_hold_)};
+  gathering_ =
+      Open{kind, target, list, count, scene::ItemList(count, can_hold_)};
   return {};
 }
 
 std::expected<void, std::string> MenuList::Add(
     const protocol::app::MenuItems &batch) {
   if (!gathering_ || batch.kind != gathering_->kind ||
-      batch.target != gathering_->target || batch.list != 0) {
+      batch.target != gathering_->target || batch.list != gathering_->list) {
     return std::unexpected("menu-items is of no list that has begun");
   }
   if (batch.count != gathering_->count) {
@@ -55,11 +54,7 @@ std::expected<void, std::string> MenuList::Add(
   if (gathering_->dropped) {
     return {};
   }
-  const auto specs = SpecsOf(batch);
-  if (!specs) {
-    return std::unexpected(specs.error());
-  }
-  const auto added = gathering_->items.Add(*specs);
+  const auto added = gathering_->items.Add(SpecsOf(batch));
   if (added) {
     return {};
   }
@@ -73,7 +68,7 @@ std::expected<void, std::string> MenuList::Add(
 std::expected<std::optional<std::vector<scene::MenuItemSpec>>, std::string>
 MenuList::End(const protocol::app::MenuItemsEnd &end) {
   if (!gathering_ || end.kind != gathering_->kind ||
-      end.target != gathering_->target || end.list != 0) {
+      end.target != gathering_->target || end.list != gathering_->list) {
     return std::unexpected("menu-items-end is of no list that has begun");
   }
   const bool dropped = gathering_->dropped;

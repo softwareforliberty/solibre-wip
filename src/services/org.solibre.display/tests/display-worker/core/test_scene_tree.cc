@@ -2879,6 +2879,32 @@ void TestAMenuIsSetAtTheEndOfItsListAndAnOpenListIsAProblemAtTheCommit() {
   Expect(trees.Menus().Menus().size() == 1);
 }
 
+// Covers: file-tracking R29, R42: a submenu item's list follows its menu's,
+// named by the item's id, and is held in that item at the commit; a list of
+// an item that opens no submenu is a protocol error.
+void TestASubmenuListIsHeldInItsItem() {
+  SceneTrees trees = Shown();
+  Expect(trees.Apply(app::SetMenu{0, "Menu", {}, 1}).has_value());
+  Expect(trees
+             .Apply(app::MenuItems{
+                 0, 0, 0, 1, {{5, "Recent", true, "", false, false, true}}})
+             .has_value());
+  Expect(trees.Apply(app::MenuItemsEnd{0, 0, 0}).has_value());
+  Expect(trees
+             .Apply(app::MenuItems{
+                 0, 0, 5, 2, {{6, "A", true, ""}, {7, "B", true, ""}}})
+             .has_value());
+  Expect(trees.Apply(app::MenuItemsEnd{0, 0, 5}).has_value());
+  Expect(trees.CheckPendingMenus().has_value());
+  static_cast<void>(trees.Commit());
+  const auto &items = trees.Menus().Menus().at(0).items;
+  Expect(items.size() == 1 && items.at(0).submenu.size() == 2);
+  Expect(items.at(0).submenu.at(1).item == 7);
+  // No item 6 opens a submenu.
+  Expect(trees.Apply(app::SetMenu{0, "Menu", {}, 1}).has_value());
+  Expect(!trees.Apply(app::MenuItemsEnd{0, 0, 6}).has_value());
+}
+
 // Covers: desktop R22: a `set-menu` past the working copy's count, and a
 // ninth menu, are protocol errors, so the copy never holds more than 8.
 void TestASetMenuPastTheCountIsAProblemAndNeverMoreThanEightAreHeld() {
@@ -3489,6 +3515,7 @@ int main() {
   TestAMenuSetThatBreaksALimitIsAProblemAtTheCommit();
   TestACheckedItemThatIsNotCheckableIsAProblemAtTheCommit();
   TestAMenuIsSetAtTheEndOfItsListAndAnOpenListIsAProblemAtTheCommit();
+  TestASubmenuListIsHeldInItsItem();
   TestASetMenuPastTheCountIsAProblemAndNeverMoreThanEightAreHeld();
   TestDroppingThePendingChangesDropsTheMenuCalls();
   TestAWindowHoldsOneGridAndAGridHoldsNothing();

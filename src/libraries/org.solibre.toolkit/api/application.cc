@@ -33,6 +33,7 @@
 #include "core/pop_up_answers.h"
 #include "core/ports.h"
 #include "core/toolkit_core.h"
+#include "core/typing_steps.h"
 #include "core/watches.h"
 #include "core/window_model.h"
 #include "core_access.h"

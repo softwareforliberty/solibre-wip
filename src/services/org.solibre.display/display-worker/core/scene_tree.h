@@ -728,6 +728,9 @@ class SceneTrees {
       const protocol::app::MenuItems &message);
   std::expected<void, std::string> Handle(
       const protocol::app::MenuItemsEnd &message);
+  [[nodiscard]] std::expected<void, std::string> SetSubmenu(
+      const protocol::app::MenuItemsEnd &end,
+      std::optional<std::vector<scene::MenuItemSpec>> items);
   /// The window's owner, or 0 for none.
   [[nodiscard]] static WindowId OwnerOf(
       const protocol::app::CreateWindow &message);
