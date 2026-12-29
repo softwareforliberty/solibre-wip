@@ -1,7 +1,10 @@
 #include "pop_up_menu.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <limits>
+#include <numeric>
 #include <optional>
 #include <string>
 #include <utility>
@@ -25,8 +28,12 @@ constexpr const char *kItemPadding = "12";
 constexpr const char *kItemGap = "16";
 constexpr const char *kSeparatorInset = "8";
 constexpr int kLineHeight = 1;
+constexpr double kBorderWidth = 1;
 // U+2713, a check mark.
 constexpr const char *kCheckMark = "\xE2\x9C\x93";
+// U+25B2 and U+25BC, the arrows of a scrolling menu's end rows.
+constexpr const char *kArrowAbove = "\xE2\x96\xB2";
+constexpr const char *kArrowBelow = "\xE2\x96\xBC";
 
 app::Item RoleItem(const char *role) {
   app::Item item;
@@ -44,7 +51,16 @@ app::Item StretchItem(const char *role = "group") {
 // then its record, then its children.
 class Builder {
  public:
-  explicit Builder(std::uint32_t window) : window_(window) {}
+  /// Numbers the nodes it adds from `first`.
+  Builder(std::uint32_t window, std::uint32_t first)
+      : window_(window), next_(first) {}
+
+  void Remove(std::uint32_t node) {
+    out_.emplace_back(app::NodeRemove{window_, node});
+  }
+
+  /// The number the next node has.
+  [[nodiscard]] std::uint32_t Next() const { return next_; }
 
   std::uint32_t Add(std::uint32_t parent, app::NodeKind kind) {
     const std::uint32_t id = next_++;
@@ -102,18 +118,21 @@ class Builder {
 
  private:
   std::uint32_t window_;
-  std::uint32_t next_ = 1;
+  std::uint32_t next_;
   std::vector<app::FromApp> out_;
 };
 
 // The root: the window's own box, node 0, and under it the column that the
 // window takes its size from, at most `kMaxPopUpWidth` wide.
-std::uint32_t AddRoot(Builder &build) {
+std::uint32_t AddRoot(Builder &build, int height) {
   build.Box(0, RoleItem("window"), {}, app::Direction::kColumn,
             app::Justify::kStart, app::Align::kStretch);
   const std::uint32_t column = build.Add(0, app::NodeKind::kBox);
   app::Item item = RoleItem("group");
   item.grow = 0;
+  if (height > 0) {
+    item.height = height;
+  }
   item.align_self = app::AlignSelf::kStart;
   item.min_width = scene::kMenuLeastWidth;
   item.max_width = scene::kMaxPopUpWidth;
@@ -145,6 +164,17 @@ void AddSeparator(Builder &build, std::uint32_t column) {
   fill.fill = "menu.separator";
   build.Box(line, line_item, fill, app::Direction::kNone, app::Justify::kStart,
             app::Align::kStart);
+}
+
+// An arrow row of a menu that scrolls (R43): a row as high as an item with the
+// arrow, centered. It is no button, so it picks, hovers and closes nothing.
+void AddArrow(Builder &build, std::uint32_t column, const char *arrow) {
+  const std::uint32_t row = build.Add(column, app::NodeKind::kBox);
+  app::Item row_item = StretchItem();
+  row_item.height = scene::kMenuItemHeight;
+  build.Box(row, row_item, {}, app::Direction::kRow, app::Justify::kCentre,
+            app::Align::kCentre);
+  build.Label(build.Add(row, app::NodeKind::kText), arrow, "menu.text", 0);
 }
 
 // An item: a button holding a row of its title and, at the far end, its
@@ -183,6 +213,21 @@ std::uint32_t AddItem(Builder &build, std::uint32_t column,
   return button;
 }
 
+// A menu with no room given has all it needs.
+constexpr double kRoomless = std::numeric_limits<double>::max();
+
+double HeightOf(const scene::MenuItemSpec &item) {
+  return item.item == 0 ? scene::kMenuSeparatorHeight : scene::kMenuItemHeight;
+}
+
+// The items' heights together, without the padding round them.
+double ItemsHeight(const std::vector<scene::MenuItemSpec> &items) {
+  return std::accumulate(items.begin(), items.end(), 0.0,
+                         [](double sum, const scene::MenuItemSpec &item) {
+                           return sum + HeightOf(item);
+                         });
+}
+
 }  // namespace
 
 std::expected<PopUpMenu, scene::Rule> PopUpMenu::Make(
@@ -192,6 +237,11 @@ std::expected<PopUpMenu, scene::Rule> PopUpMenu::Make(
   }
   return PopUpMenu(std::move(items));
 }
+
+PopUpMenu::PopUpMenu(std::vector<scene::MenuItemSpec> items)
+    : items_(std::move(items)),
+      scroll_(ItemsHeight(items_), kRoomless),
+      room_(kRoomless) {}
 
 std::expected<PopUpMenu, scene::Rule> PopUpMenu::FromWire(
     const std::vector<app::MenuItem> &items) {
@@ -207,10 +257,22 @@ std::expected<PopUpMenu, scene::Rule> PopUpMenu::FromWire(
 std::vector<app::FromApp> PopUpMenu::Build(std::uint32_t window) {
   buttons_.clear();
   checked_.clear();
-  Builder build(window);
-  const std::uint32_t column = AddRoot(build);
+  Builder build(window, next_node_);
+  if (column_ != 0) {
+    build.Remove(column_);
+  }
+  built_ = ViewNow();
+  // A menu that scrolls is as tall as its room; one that fits, as its items.
+  const bool scrolls = built_.above || built_.below;
+  const std::uint32_t column =
+      AddRoot(build, scrolls ? static_cast<int>(room_) : 0);
+  column_ = column;
   const bool any_checked = scene::HasCheckGutter(items_);
-  for (const scene::MenuItemSpec &item : items_) {
+  if (built_.above) {
+    AddArrow(build, column, kArrowAbove);
+  }
+  for (std::size_t i = built_.first; i < built_.end; ++i) {
+    const scene::MenuItemSpec &item = items_.at(i);
     if (item.item == 0) {
       AddSeparator(build, column);
       continue;
@@ -223,7 +285,68 @@ std::vector<app::FromApp> PopUpMenu::Build(std::uint32_t window) {
       checked_.emplace(button, item.checked);
     }
   }
+  if (built_.below) {
+    AddArrow(build, column, kArrowBelow);
+  }
+  next_node_ = build.Next();
   return build.Take();
+}
+
+void PopUpMenu::Fit(double room) {
+  room_ = room;
+  scroll_ = MenuScroll(ItemsHeight(items_),
+                       room - scene::kMenuPadding - scene::kMenuPadding);
+}
+
+void PopUpMenu::Scroll(double dy) { scroll_.Wheel(dy); }
+
+void PopUpMenu::Rest(double y, std::int64_t now) {
+  // The rows lie inside the border and the padding, at the menu's ends.
+  constexpr double kEdge = scene::kMenuPadding + kBorderWidth;
+  constexpr double kRow = scene::kMenuItemHeight;
+  auto arrow = MenuScroll::Arrow::kNone;
+  if (y >= kEdge && y < kEdge + kRow) {
+    arrow = MenuScroll::Arrow::kAbove;
+  } else if (y >= room_ - kEdge - kRow && y < room_ - kEdge) {
+    arrow = MenuScroll::Arrow::kBelow;
+  }
+  scroll_.Rest(arrow, now);
+}
+
+bool PopUpMenu::Step(std::int64_t now) { return scroll_.Step(now) && Stale(); }
+
+std::optional<std::int64_t> PopUpMenu::NextDeadline() const {
+  return scroll_.NextDeadline();
+}
+
+bool PopUpMenu::Stale() const {
+  const View now = ViewNow();
+  return now.first != built_.first || now.end != built_.end ||
+         now.above != built_.above || now.below != built_.below;
+}
+
+// The first shown item is the first that starts at or below the scroll's
+// offset, so the last offset shows the last item whole; the shown items are
+// those that then fit between the arrow rows.
+PopUpMenu::View PopUpMenu::ViewNow() const {
+  View view;
+  view.above = scroll_.ArrowAbove();
+  view.below = scroll_.ArrowBelow();
+  double top = 0;
+  while (view.first < items_.size() && top < scroll_.Offset()) {
+    top += HeightOf(items_.at(view.first++));
+  }
+  const double arrows =
+      scene::kMenuItemHeight * ((view.above ? 1 : 0) + (view.below ? 1 : 0));
+  const double viewport = scroll_.Height() - arrows;
+  view.end = view.first;
+  for (double used = 0; view.end < items_.size(); ++view.end) {
+    used += HeightOf(items_.at(view.end));
+    if (used > viewport) {
+      break;
+    }
+  }
+  return view;
 }
 
 std::optional<bool> PopUpMenu::CheckedState(std::uint32_t node) const {

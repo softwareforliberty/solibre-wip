@@ -211,6 +211,7 @@ std::expected<void, std::string> Worker::TakeHandshake(
     screen_height_ = handshake.screen_height;
   }
   trees_.SetScale(scale_);
+  trees_.SetScreenHeight(screen_height_);
   layouter_ = std::make_unique<TextLayouter>(output_->Shaper(), *text_, scale_);
   Restyle();
   SetVariant(variant_);
@@ -239,6 +240,11 @@ void Worker::OnPointer(const worker::Pointer &pointer) {
   const auto found = shown_.find(pointer.window);
   if (found == shown_.end()) {
     return;
+  }
+  if (PopUpMenu *menu = trees_.ScrollableMenuOf(pointer.window)) {
+    // R43: the pointer on an arrow row of a menu steps its items.
+    constexpr double kPointerSteps = 256;
+    menu->Rest(pointer.y / kPointerSteps, output_->Now());
   }
   found->second.scene.OnPointer(pointer, output_->Now(), Styled());
   SendSceneEvents(found->first, found->second.scene);
@@ -362,6 +368,7 @@ bool Worker::OnState(const worker::FromCore &message) {
   if (const auto *screen = std::get_if<worker::Screen>(&message)) {
     screen_width_ = screen->width;
     screen_height_ = screen->height;
+    trees_.SetScreenHeight(screen_height_);
     if (app_ != nullptr && app_->Joined()) {
       SendEnvironment();
     }
@@ -608,6 +615,10 @@ void Worker::OnKey(const worker::Key &key) {
 
 // The window's scene says which node a scroll moves (R38).
 void Worker::OnScroll(const worker::Scroll &scroll) {
+  if (PopUpMenu *menu = trees_.ScrollableMenuOf(scroll.window)) {
+    OnMenuScroll(*menu, scroll);
+    return;
+  }
   const auto found = shown_.find(scroll.window);
   if (found == shown_.end()) {
     return;
@@ -1168,7 +1179,8 @@ void Worker::Flush() {
 
 std::optional<std::int64_t> Worker::NextDeadline() {
   // The outstanding ping's 5 seconds are the one timer an idle worker has.
-  std::optional<std::int64_t> deadline = Earlier(pings_.Deadline(), menus_due_);
+  std::optional<std::int64_t> deadline =
+      Earlier(Earlier(pings_.Deadline(), menus_due_), trees_.MenuDeadline());
   if (Handshaking() || layouter_ == nullptr) {
     return deadline;
   }
@@ -1207,8 +1219,21 @@ void Worker::OnTime() {
   for (auto &entry : shown_) {
     entry.second.scene.OnTime(output_->Now());
   }
+  StepMenus();
   Flush();
   EndEvent();
+}
+
+// R43: the scroll steps of the menus whose pointer rests on an arrow row.
+void Worker::StepMenus() {
+  const std::vector<WindowId> stale = trees_.StepMenus(output_->Now());
+  bool rebuilt = false;
+  for (const WindowId window : stale) {
+    rebuilt = trees_.RebuildMenu(window).has_value() || rebuilt;
+  }
+  if (rebuilt) {
+    Commit();
+  }
 }
 
 Styling Worker::Styled() { return {&theme_, layouter_.get(), text_}; }

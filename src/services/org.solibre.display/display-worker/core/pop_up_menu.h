@@ -5,6 +5,7 @@
 #ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_POP_UP_MENU_H_
 #define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_POP_UP_MENU_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <map>
@@ -12,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "menu_scroll.h"
 #include "protocol/app.h"
 #include "scene/menus.h"
 #include "scene/rules.h"
@@ -39,6 +41,30 @@ class PopUpMenu {
   /// it is added, for `Press`.
   [[nodiscard]] std::vector<protocol::app::FromApp> Build(std::uint32_t window);
 
+  /// Gives the menu `room` units of height, from its top down to the
+  /// screen's bottom (R43): a menu taller than that builds only the items it
+  /// shows, between arrow rows. Before `Build`; a menu given no room has all
+  /// the room it needs.
+  void Fit(double room);
+
+  /// A scroll of the wheel or a finger by `dy` units over the menu.
+  void Scroll(double dy);
+
+  /// The pointer is `y` units below the menu's top at `now` (R43): on an
+  /// arrow row, the items step toward it every 50 ms, which `Step` takes.
+  void Rest(double y, std::int64_t now);
+
+  /// Takes the step due at `now`, if one is, and says whether the menu is to
+  /// be built again.
+  [[nodiscard]] bool Step(std::int64_t now);
+
+  /// When the next step is due; nothing when the pointer is on no arrow row.
+  [[nodiscard]] std::optional<std::int64_t> NextDeadline() const;
+
+  /// Whether the shown items or the arrow rows differ from the last `Build`'s:
+  /// the menu is to be built again.
+  [[nodiscard]] bool Stale() const;
+
   /// The item a press on `node` picks: that of the enabled item whose button
   /// the node is, as of the last `Build`. Nothing for a separator, a disabled
   /// item or any other node.
@@ -55,10 +81,28 @@ class PopUpMenu {
   }
 
  private:
-  explicit PopUpMenu(std::vector<scene::MenuItemSpec> items)
-      : items_(std::move(items)) {}
+  /// What a build shows: the items `[first, end)` and the arrow rows.
+  struct View {
+    std::size_t first = 0;
+    std::size_t end = 0;
+    bool above = false;
+    bool below = false;
+  };
+
+  explicit PopUpMenu(std::vector<scene::MenuItemSpec> items);
+
+  /// What the menu shows now, by its room and scroll.
+  [[nodiscard]] View ViewNow() const;
 
   std::vector<scene::MenuItemSpec> items_;
+  MenuScroll scroll_;
+  /// The room's height, which the items are given 8 units of padding less of.
+  double room_;
+  View built_;
+  /// The node the next build numbers its first by, and the column the last
+  /// build made, which the next takes out; 0 before the first.
+  std::uint32_t next_node_ = 1;
+  std::uint32_t column_ = 0;
   /// The id of each enabled item, by its button's node.
   std::map<std::uint32_t, std::uint32_t> buttons_;
   /// The checked state of each checkable item, by its button's node.

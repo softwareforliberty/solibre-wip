@@ -8,6 +8,7 @@
 // shortcuts, end in an ellipsis when they are cut.
 #include "core/pop_up_menu.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -302,10 +303,133 @@ void TestTheWireItemsKeepTheirCheck() {
   Expect(checks == 1);
 }
 
+// Covers: file-tracking R43: 30 items of 24 units, titled "Item 0" on.
+Items ManyItems() {
+  Items items;
+  for (std::uint32_t i = 0; i < 30; ++i) {
+    items.push_back({i + 1, "Item " + std::to_string(i), true, ""});
+  }
+  return items;
+}
+
+// Covers: file-tracking R43: the room is 8 for the padding, 24 for the arrow
+// row below and 9 items of 24.
+void TestATallMenuBuildsOnlyTheItemsItsRoomShows() {
+  auto made = PopUpMenu::Make(ManyItems());
+  made->Fit(8 + 24 + (9 * 24));
+  Expect(Added(made->Build(1), app::NodeKind::kButton).size() == 9);
+}
+
+// The titles the messages set, in order.
+std::vector<std::string> TitlesOf(const std::vector<app::FromApp> &messages) {
+  std::vector<std::string> titles;
+  for (const app::SetText &text : TextsOf(messages)) {
+    titles.push_back(text.text);
+  }
+  return titles;
+}
+
+constexpr const char *kDown = "\xE2\x96\xBC";
+
+// Covers: file-tracking R43: the shown room is 8 + 24 + 9 * 24, and the `▼`
+// row stands under the items while items lie below.
+void TestATallMenuHasAnArrowRowWhereItemsLieBeyond() {
+  auto made = PopUpMenu::Make(ManyItems());
+  made->Fit(8 + 24 + (9 * 24));
+  const auto titles = TitlesOf(made->Build(1));
+  Expect(titles.size() == 10);
+  Expect(titles.front() == "Item 0");
+  Expect(titles.back() == kDown);
+}
+
+constexpr const char *kUp = "\xE2\x96\xB2";
+
+// Covers: file-tracking R43: a scroll moves the shown items, the `▲` row
+// shows above them, and the menu is to be built again.
+void TestAScrollShowsLaterItemsUnderAnArrowRowAbove() {
+  auto made = PopUpMenu::Make(ManyItems());
+  made->Fit(8 + 24 + (9 * 24));
+  static_cast<void>(made->Build(1));
+  Expect(!made->Stale());
+  made->Scroll(48);
+  Expect(made->Stale());
+  const auto titles = TitlesOf(made->Build(1));
+  Expect(!made->Stale());
+  Expect(titles.size() == 10);
+  Expect(titles.front() == kUp);
+  Expect(titles.at(1) == "Item 2");
+  Expect(titles.back() == kDown);
+}
+
+// Covers: file-tracking R43: a menu built again takes its last column out and
+// numbers its new nodes after every node it made before.
+void TestBuildingAgainReplacesTheColumnWithNewNodes() {
+  auto made = PopUpMenu::Make(ManyItems());
+  made->Fit(8 + 24 + (9 * 24));
+  const auto first = made->Build(1);
+  made->Scroll(48);
+  const auto again = made->Build(1);
+  const auto *removal = std::get_if<app::NodeRemove>(again.data());
+  Expect(removal != nullptr);
+  Expect(removal != nullptr && removal->node == 1);
+  NodeId last = 0;
+  for (const NodeId node : Added(first, app::NodeKind::kText)) {
+    last = std::max(last, node);
+  }
+  for (const NodeId node : Added(again, app::NodeKind::kBox)) {
+    Expect(node > last);
+  }
+}
+
+// Covers: file-tracking R43: the room is 248 high, so the `▼` row, the last 24
+// units inside the 4 of padding and the 1 of border, is from 219 to 243.
+void TestRestingOnAnArrowRowStepsTheItemsEvery50Milliseconds() {
+  constexpr std::int64_t kMs = 1000;
+  auto made = PopUpMenu::Make(ManyItems());
+  made->Fit(248);
+  static_cast<void>(made->Build(1));
+  made->Rest(100, 1000 * kMs);
+  Expect(!made->NextDeadline().has_value());
+  made->Rest(230, 2000 * kMs);
+  Expect(made->NextDeadline() == 2050 * kMs);
+  Expect(made->Step(2050 * kMs));
+  Expect(made->Stale());
+  made->Rest(100, 2060 * kMs);
+  Expect(!made->NextDeadline().has_value());
+}
+
+// Covers: file-tracking R43: a menu that scrolls is as tall as its room, and
+// one that fits is as tall as its items.
+void TestAScrollingMenuIsAsTallAsItsRoom() {
+  const auto heights = [](PopUpMenu &menu) {
+    std::vector<int> found;
+    for (const app::FromApp &message : menu.Build(1)) {
+      if (const auto *box = std::get_if<app::SetBox>(&message);
+          box != nullptr && box->item.height > 0) {
+        found.push_back(box->item.height);
+      }
+    }
+    return found;
+  };
+  auto tall = PopUpMenu::Make(ManyItems());
+  tall->Fit(248);
+  const auto tall_heights = heights(*tall);
+  Expect(std::ranges::count(tall_heights, 248) == 1);
+  auto small = Menu();
+  small.Fit(248);
+  Expect(std::ranges::count(heights(small), 248) == 0);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestATallMenuBuildsOnlyTheItemsItsRoomShows();
+  TestATallMenuHasAnArrowRowWhereItemsLieBeyond();
+  TestAScrollShowsLaterItemsUnderAnArrowRowAbove();
+  TestBuildingAgainReplacesTheColumnWithNewNodes();
+  TestRestingOnAnArrowRowStepsTheItemsEvery50Milliseconds();
+  TestAScrollingMenuIsAsTallAsItsRoom();
   TestTheWireItemsKeepTheirCheck();
   TestACheckedItemMakesACheckColumnBeforeEveryTitle();
   TestACheckableItemReservesTheGutterUnchecked();

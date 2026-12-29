@@ -2861,6 +2861,31 @@ void TestAnAnchoredMenuIsFittedAndPlacedBelowItsAnchorInTheBar() {
   Expect(LoggedPart(rig.output, " menu at 100,28"));
 }
 
+// Covers: file-tracking R43: a menu-bar menu taller than the screen below the
+// bar, at 28, is as high as that room.
+void TestAMenuTallerThanTheScreenIsAsHighAsItsRoom() {
+  DesktopRig rig;
+  Apply(rig.worker, app::CreateWindow{1, "bar", 1920, 28, 64, 64, false,
+                                      app::WindowKind::kBar, 0, 0, -1});
+  Apply(rig.worker, Added(3, app::NodeKind::kBox));
+  Apply(rig.worker, Placed<app::SetBox>(3, 100, 0, 60, 28));
+  Apply(rig.worker, app::Commit{});
+  app::CreateWindow menu{2, "menu", 0, 0, 64, 64, false, app::WindowKind::kMenu,
+                         7, 7,      3};
+  for (std::uint32_t i = 0; i < 100; ++i) {
+    menu.items.push_back({i + 1, "Item " + std::to_string(i), true, ""});
+  }
+  Apply(rig.worker, menu);
+  Apply(rig.worker, app::Commit{});
+  const auto &windows = rig.output.SentWindows();
+  Expect(!windows.empty());
+  if (windows.empty()) {
+    return;
+  }
+  Expect(windows.back().window == 2);
+  Expect(windows.back().height == 1080 - 28);
+}
+
 void TestAMenuStaysWhereItWasMadeWhenItsAnchorMovesAfterwards() {
   DesktopRig rig;
   MakeABarAndAnAnchoredMenu(rig.worker);
@@ -3019,6 +3044,35 @@ void TestAPopUpAtAPointIsAtThePoint() {
   FocusedOwner(rig);
   Apply(rig.worker, app::OpenPopUp{5, 1, -1, 12, 34, PopUpItems()});
   Expect(LoggedPart(rig.output, " pop-up at 12,34 buttons 0 owner 1"));
+}
+
+// A pop-up of 100 items, titled "Item 0" on.
+Items ManyPopUpItems() {
+  Items items;
+  for (std::uint32_t i = 0; i < 100; ++i) {
+    items.push_back({i + 1, "Item " + std::to_string(i), true, ""});
+  }
+  return items;
+}
+
+// The focused owner's pop-up 5 of 100 items, at 12, 34, is open.
+void OpenATallPopUp(Rig &rig) {
+  FocusedOwner(rig);
+  Apply(rig.worker, app::OpenPopUp{5, 1, -1, 12, 34, ManyPopUpItems()});
+}
+
+// Covers: file-tracking R43: a pop-up taller than the screen below its top is
+// as high as that room, which is 1,080 less 34.
+void TestAPopUpTallerThanTheScreenIsAsHighAsItsRoom() {
+  Rig rig;
+  OpenATallPopUp(rig);
+  const auto &windows = rig.output.SentWindows();
+  Expect(!windows.empty());
+  if (windows.empty()) {
+    return;
+  }
+  Expect(windows.back().window == 5);
+  Expect(windows.back().height == 1080 - 34);
 }
 
 // Whether the encoder takes every `window` message the core channel took, as
@@ -3305,14 +3359,52 @@ void TestASecondPopUpClosesTheFirstAnsweringNone() {
 }
 
 // A click at (20, 16) of the window, which is in the first item of a menu.
-void ClickInFirstItem(Worker &worker, std::uint32_t window) {
+void ClickInMenuAt(Worker &worker, std::uint32_t window, int y) {
   for (const auto kind :
        {worker::PointerKind::kPress, worker::PointerKind::kRelease}) {
     Expect(worker
                .OnCore(worker::Pointer{window, kind, worker::Button::kLeft,
-                                       20 * 256, 16 * 256})
+                                       20 * 256, y * 256})
                .has_value());
   }
+}
+
+void ClickInFirstItem(Worker &worker, std::uint32_t window) {
+  ClickInMenuAt(worker, window, 16);
+}
+
+// Covers: file-tracking R43: the pointer on the `▼` row of a pop-up 1,046 high,
+// at 1,029, moves the items an item's height every 50 ms, so after two steps
+// the first item shown is item 2, which a click at 40 picks.
+void TestThePointerOnTheArrowRowScrollsEvery50Milliseconds() {
+  Rig rig;
+  OpenATallPopUp(rig);
+  Expect(
+      rig.worker
+          .OnCore(worker::Pointer{5, worker::PointerKind::kMotion,
+                                  worker::Button::kLeft, 20 * 256, 1029 * 256})
+          .has_value());
+  Expect(rig.output.Count("app pop-up-answer") == 0);
+  for (int step = 0; step < 2; ++step) {
+    rig.output.Advance(50'000);
+    rig.worker.OnTime();
+  }
+  ClickInMenuAt(rig.worker, 5, 40);
+  Expect(rig.output.Count("app pop-up-answer 5 3") == 1);
+}
+
+// Covers: file-tracking R43: a wheel notch over a menu moves its items 48
+// units, two items, and the `▲` row stands above them, so the first item shown
+// is item 2, which a click at 40 picks.
+void TestAWheelNotchOverATallPopUpScrollsItsItems() {
+  Rig rig;
+  OpenATallPopUp(rig);
+  Expect(rig.worker
+             .OnCore(
+                 worker::Scroll{5, worker::ScrollSource::kWheel, 0, 120, false})
+             .has_value());
+  ClickInMenuAt(rig.worker, 5, 40);
+  Expect(rig.output.Count("app pop-up-answer 5 3") == 1);
 }
 
 // Covers: toolkit-parts R25: a click on an enabled item answers it and closes
@@ -3495,6 +3587,9 @@ void TestAMenuWindowHasItsItemsAndNoOtherWindowHasAny() {
 int main() {
   TestAPopUpIsPlacedBelowItsAnchorAndOwnedByItsWindow();
   TestAPopUpAtAPointIsAtThePoint();
+  TestAPopUpTallerThanTheScreenIsAsHighAsItsRoom();
+  TestAWheelNotchOverATallPopUpScrollsItsItems();
+  TestThePointerOnTheArrowRowScrollsEvery50Milliseconds();
   TestAPopUpsWindowMessageIsOneTheEncoderTakes();
   TestAPopUpSmallerThanTheMinimumKeepsTheSizeItsItemsNeed();
   TestAPopUpBelowAButtonIsOneTheEncoderTakes();
@@ -3564,6 +3659,7 @@ int main() {
   TestOnlyTheDesktopMakesWindowsOfTheDesktopsKinds();
   TestTheCoreIsToldAWindowsKindAndPlace();
   TestAnAnchoredMenuIsFittedAndPlacedBelowItsAnchorInTheBar();
+  TestAMenuTallerThanTheScreenIsAsHighAsItsRoom();
   TestAMenuStaysWhereItWasMadeWhenItsAnchorMovesAfterwards();
   TestTheWindowMessageCarriesTheMinimumAndResizable();
   TestAResizeIsAnsweredByResizedThenNewBuffersThenAFrame();

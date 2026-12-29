@@ -257,6 +257,12 @@ class Worker {
   void OnMenuRegion(WindowId window, const PopUpMenu &menu,
                     const protocol::app::Region &event);
   void OnMenuKey(const protocol::worker::Key &key);
+  /// R43: a scroll over a menu moves its items.
+  void OnMenuScroll(PopUpMenu &menu, const protocol::worker::Scroll &scroll);
+  /// Takes the scroll steps of the menus that are due.
+  void StepMenus();
+  /// Builds a menu again when its scroll changed what it shows.
+  void RebuildMenuIfStale(WindowId window);
   void AnswerMenuPick();
 
   WorkerOutput *output_;

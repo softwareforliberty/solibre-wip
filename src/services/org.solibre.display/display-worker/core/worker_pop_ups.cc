@@ -16,8 +16,10 @@
 #include "pop_up_menu.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
+#include "scene/menus.h"
 #include "scene/rules.h"
 #include "scene_tree.h"
+#include "scroller.h"
 #include "window_scene.h"
 #include "worker.h"
 
@@ -78,6 +80,11 @@ std::expected<void, std::string> Worker::OnOpenPopUp(
   const auto place = PopUpPlace(open);
   if (!place) {
     return std::unexpected(place.error());
+  }
+  // R43: a menu taller than the room from its top to the screen's bottom
+  // scrolls.
+  if (screen_height_ > 0) {
+    menu->Fit(screen_height_ - place->second);
   }
   ClosePopUp(0);
   if (!focused_.contains(open.owner)) {
@@ -211,6 +218,28 @@ void Worker::AnswerMenuPick() {
   if (const auto pick = std::exchange(menu_pick_, std::nullopt)) {
     AnswerMenu(pick->first, pick->second);
   }
+}
+
+// R43: a wheel notch moves the items as far as it moves any other content, and
+// a finger or touchpad scroll by its points.
+void Worker::OnMenuScroll(PopUpMenu &menu,
+                          const protocol::worker::Scroll &scroll) {
+  constexpr double kPoints = 256;
+  menu.Scroll(scroll.source == protocol::worker::ScrollSource::kWheel
+                  ? scroll.dy / kWheelNotch * kWheelNotchUnits
+                  : scroll.dy / kPoints);
+  RebuildMenuIfStale(scroll.window);
+}
+
+void Worker::RebuildMenuIfStale(WindowId window) {
+  const PopUpMenu *menu = trees_.MenuOf(window);
+  if (menu == nullptr || !menu->Stale()) {
+    return;
+  }
+  if (const auto built = trees_.RebuildMenu(window); !built) {
+    return;
+  }
+  Commit();
 }
 
 // A key of a menu's window: Escape closes it, answering none; no other key goes

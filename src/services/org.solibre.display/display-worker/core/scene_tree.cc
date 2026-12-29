@@ -584,6 +584,16 @@ std::expected<void, std::string> SceneTrees::Handle(
   return {};
 }
 
+// R43: a menu window's room runs from its top, the bar's bottom for an
+// anchored menu, to the screen's bottom.
+void SceneTrees::FitToScreen(PopUpMenu &menu,
+                             const protocol::app::CreateWindow &message) const {
+  constexpr int kBarBottom = 28;
+  if (screen_height_ > 0) {
+    menu.Fit(screen_height_ - (message.anchor >= 0 ? kBarBottom : message.y));
+  }
+}
+
 std::expected<void, std::string> SceneTrees::Create(
     const protocol::app::CreateWindow &message,
     std::vector<scene::MenuItemSpec> items) {
@@ -627,6 +637,7 @@ std::expected<void, std::string> SceneTrees::Create(
   }
   // Checked in `OptionsProblem`, so the menu is made.
   auto menu = PopUpMenu::Make(std::move(items));
+  FitToScreen(*menu, message);
   return BuildMenu(message.window, *std::move(menu));
 }
 
@@ -2549,6 +2560,43 @@ const PopUpMenu *SceneTrees::MenuOf(WindowId id) const {
   return found == built_menus_.end() || !committed_.contains(id)
              ? nullptr
              : &found->second;
+}
+
+PopUpMenu *SceneTrees::ScrollableMenuOf(WindowId id) {
+  const auto found = built_menus_.find(id);
+  return found == built_menus_.end() || !committed_.contains(id)
+             ? nullptr
+             : &found->second;
+}
+
+std::optional<std::int64_t> SceneTrees::MenuDeadline() const {
+  std::optional<std::int64_t> due;
+  for (const auto &[id, menu] : built_menus_) {
+    if (const auto next = menu.NextDeadline()) {
+      due = due ? std::min(*due, *next) : *next;
+    }
+  }
+  return due;
+}
+
+std::vector<WindowId> SceneTrees::StepMenus(std::int64_t now) {
+  std::vector<WindowId> stale;
+  for (auto &[id, menu] : built_menus_) {
+    if (menu.Step(now)) {
+      stale.push_back(id);
+    }
+  }
+  return stale;
+}
+
+std::expected<void, std::string> SceneTrees::RebuildMenu(WindowId id) {
+  const auto found = built_menus_.find(id);
+  if (found == built_menus_.end() || !pending_.contains(id)) {
+    return {};
+  }
+  PopUpMenu menu = std::move(found->second);
+  built_menus_.erase(found);
+  return BuildMenu(id, std::move(menu));
 }
 
 const Window *SceneTrees::Committed(WindowId id) const {

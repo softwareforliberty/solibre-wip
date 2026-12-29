@@ -600,6 +600,10 @@ class SceneTrees {
   /// Sets the scale the next `create-window` is checked at.
   void SetScale(double scale) { scale_ = scale; }
 
+  /// Sets the screen's height, which a menu window's room is cut at (R43);
+  /// 0 while not known, which leaves a menu all the room it needs.
+  void SetScreenHeight(int height) { screen_height_ = height; }
+
   /// What the app is, which says whether it may make desktop windows,
   /// which only the desktop may (desktop R34). The role outlives the trees.
   void SetRole(const AppRole &role) { role_ = &role; }
@@ -655,6 +659,21 @@ class SceneTrees {
   /// The menu of a committed window the worker built: a pop-up, or a `menu`
   /// window made from items. Nothing for any other window.
   [[nodiscard]] const PopUpMenu *MenuOf(WindowId id) const;
+
+  /// As `MenuOf`, which the worker scrolls (R43).
+  [[nodiscard]] PopUpMenu *ScrollableMenuOf(WindowId id);
+
+  /// When a menu's next scroll step is due; nothing when none is.
+  [[nodiscard]] std::optional<std::int64_t> MenuDeadline() const;
+
+  /// Takes the scroll step each menu has due at `now`, and gives the menus
+  /// that are to be built again.
+  [[nodiscard]] std::vector<WindowId> StepMenus(std::int64_t now);
+
+  /// Builds the committed menu `id` again, from the items its scroll shows,
+  /// in the window's pending tree, for the next commit. Nothing for a window
+  /// that is no menu.
+  std::expected<void, std::string> RebuildMenu(WindowId id);
 
   /// Drops a window of the worker's own making, pending and committed, as the
   /// app's next commit would a destroyed one.
@@ -714,6 +733,9 @@ class SceneTrees {
   /// Builds the tree of a window from the menu: the worker's own messages.
   [[nodiscard]] std::expected<void, std::string> BuildMenu(WindowId window,
                                                            PopUpMenu menu);
+  /// Gives a menu window's menu the room it has on the screen (R43).
+  void FitToScreen(PopUpMenu &menu,
+                   const protocol::app::CreateWindow &message) const;
   [[nodiscard]] std::optional<std::string> SizeProblem(
       const protocol::app::CreateWindow &message) const;
   [[nodiscard]] std::optional<std::string> OptionsProblem(
@@ -878,6 +900,7 @@ class SceneTrees {
   [[nodiscard]] std::int64_t DevicePixelsOf(int width, int height) const;
 
   double scale_;
+  int screen_height_ = 0;
   scene::RopeAllocator *allocator_ = &scene::DefaultRopeAllocator();
   const AppRole *role_ = nullptr;
   /// Whether the messages being applied are the worker's own, which may name a
