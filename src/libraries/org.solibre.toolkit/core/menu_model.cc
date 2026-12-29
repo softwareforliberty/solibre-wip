@@ -127,11 +127,7 @@ std::expected<void, Error> MenuModel::CheckEntry(const Item &item,
 }
 
 std::expected<MenuModel::Room, Error> MenuModel::Take(std::size_t bytes) const {
-  const auto block = memory_->Allocate(bytes);
-  if (!block) {
-    return std::unexpected(Error::kNoMemory);
-  }
-  return Room(*memory_, *block, bytes);
+  return Room::Take(*memory_, bytes);
 }
 
 std::size_t MenuModel::BytesOf(const Item &item) {

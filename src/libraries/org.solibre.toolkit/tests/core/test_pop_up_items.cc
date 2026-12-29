@@ -15,6 +15,7 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../support.h"
 // jscpd:ignore-end
 
 // The numbers are the ranges of R26 and item ids.
@@ -120,7 +121,40 @@ void TestAnItemNeverSetIsNotCheckable() {
   Expect(wire.has_value() && !wire->at(0).checkable);
 }
 
+// Covers: file-tracking R42: an entry the port has no room for gives
+// kNoMemory and changes nothing.
+void TestAnEntryWithoutMemoryGivesNoMemoryAndChangesNothing() {
+  solibre::toolkit::testing::SwitchedMemory memory;
+  PopUpItems items(memory);
+  Expect(items.AddItem("First", "").has_value());
+  memory.Fail(true);
+  Expect(items.AddItem("Second", "").error() == Error::kNoMemory);
+  Expect(items.AddSeparator().error() == Error::kNoMemory);
+  Expect(items.Size() == 1);
+  memory.Fail(false);
+  Expect(items.AddItem("Second", "").has_value());
+  Expect(items.Size() == 2);
+}
+
+// Covers: file-tracking R42: each entry holds room from the port until the
+// items go.
+void TestEachEntryHoldsRoomFromThePortUntilTheItemsGo() {
+  solibre::toolkit::testing::SwitchedMemory memory;
+  {
+    PopUpItems items(memory);
+    Expect(memory.Held() == 0);
+    Expect(items.AddItem("First", "").has_value());
+    const std::size_t one = memory.Held();
+    Expect(one > 0);
+    Expect(items.AddSeparator().has_value());
+    Expect(memory.Held() > one);
+  }
+  Expect(memory.Held() == 0);
+}
+
 int main() {
+  TestAnEntryWithoutMemoryGivesNoMemoryAndChangesNothing();
+  TestEachEntryHoldsRoomFromThePortUntilTheItemsGo();
   TestSettingTheMarkMakesTheItemCheckable();
   TestAnItemNeverSetIsNotCheckable();
   TestItemsGetIdsFromOneAndSeparatorsGetNone();

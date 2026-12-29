@@ -11,17 +11,26 @@
 #include <string>
 #include <vector>
 
+#include <solibre/memory/memory.h>
 #include <solibre/toolkit/error.h>
 
+#include "memory_room.h"
 #include "protocol/app.h"
 
 namespace solibre::toolkit::detail {
 
 class PopUpItems {
  public:
+  /// Items whose entries take their memory from `memory`, which outlives
+  /// them: an entry it can't give room for gives `Error::kNoMemory` and
+  /// changes nothing (file-tracking R42).
+  explicit PopUpItems(memory::MemoryPort &memory = memory::HeapMemory())
+      : memory_(&memory) {}
+
   /// Adds an item at the end: `title` 1 to 64 bytes and `shortcut` at most 16
   /// bytes, each of display text. `Error::kOutOfRange` for either outside
-  /// that; nothing is added then. No count of entries bounds the list.
+  /// that; nothing is added then. No count of entries bounds the list; the
+  /// memory port does.
   [[nodiscard]] std::expected<void, Error> AddItem(std::string title,
                                                    std::string shortcut);
   /// Adds a separator at the end.
@@ -51,7 +60,14 @@ class PopUpItems {
   [[nodiscard]] std::expected<void, Error> Add(
       display::protocol::app::MenuItem entry);
 
-  std::vector<display::protocol::app::MenuItem> entries_;
+  // An entry as the worker takes it, with the room the port gave for it.
+  struct Entry {
+    display::protocol::app::MenuItem wire;
+    MemoryRoom room;
+  };
+
+  std::vector<Entry> entries_;
+  memory::MemoryPort *memory_;
 };
 
 }  // namespace solibre::toolkit::detail

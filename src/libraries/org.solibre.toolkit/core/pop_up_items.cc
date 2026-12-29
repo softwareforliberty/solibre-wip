@@ -11,6 +11,7 @@
 #include <solibre/toolkit/error.h>
 
 #include "display_text.h"
+#include "memory_room.h"
 #include "protocol/app.h"
 
 namespace solibre::toolkit::detail {
@@ -40,20 +41,20 @@ std::expected<void, Error> PopUpItems::AddSeparator() {
 
 std::expected<void, Error> PopUpItems::SetChecked(std::size_t index,
                                                   bool checked) {
-  if (index >= entries_.size() || entries_.at(index).item == 0) {
+  if (index >= entries_.size() || entries_.at(index).wire.item == 0) {
     return std::unexpected(Error::kOutOfRange);
   }
-  entries_.at(index).checkable = true;
-  entries_.at(index).checked = checked;
+  entries_.at(index).wire.checkable = true;
+  entries_.at(index).wire.checked = checked;
   return {};
 }
 
 std::expected<void, Error> PopUpItems::SetEnabled(std::size_t index,
                                                   bool enabled) {
-  if (index >= entries_.size() || entries_.at(index).item == 0) {
+  if (index >= entries_.size() || entries_.at(index).wire.item == 0) {
     return std::unexpected(Error::kOutOfRange);
   }
-  entries_.at(index).enabled = enabled;
+  entries_.at(index).wire.enabled = enabled;
   return {};
 }
 
@@ -61,19 +62,28 @@ std::expected<std::vector<app::MenuItem>, Error> PopUpItems::Wire() const {
   if (entries_.empty()) {
     return std::unexpected(Error::kOutOfRange);
   }
-  return entries_;
+  std::vector<app::MenuItem> wire;
+  wire.reserve(entries_.size());
+  for (const Entry &entry : entries_) {
+    wire.push_back(entry.wire);
+  }
+  return wire;
 }
 
 std::optional<std::size_t> PopUpItems::IndexOf(std::uint32_t id) const {
-  if (id == 0 || id > entries_.size() || entries_.at(id - 1).item != id) {
+  if (id == 0 || id > entries_.size() || entries_.at(id - 1).wire.item != id) {
     return std::nullopt;
   }
   return id - 1;
 }
 
 std::expected<void, Error> PopUpItems::Add(app::MenuItem entry) {
-  // Memory alone bounds the list (file-tracking R42).
-  entries_.push_back(std::move(entry));
+  auto room = MemoryRoom::Take(
+      *memory_, sizeof(Entry) + entry.title.size() + entry.shortcut.size());
+  if (!room) {
+    return std::unexpected(room.error());
+  }
+  entries_.push_back(Entry{std::move(entry), *std::move(room)});
   return {};
 }
 

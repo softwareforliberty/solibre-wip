@@ -19,6 +19,7 @@
 #include <solibre/memory/memory.h>
 #include <solibre/toolkit/error.h>
 
+#include "memory_room.h"
 #include "ports.h"
 #include "protocol/app.h"
 #include "scene/menus.h"
@@ -91,37 +92,7 @@ class MenuModel {
 
  private:
   // Room the memory port gave for an entry, given back when the entry goes.
-  class Room {
-   public:
-    Room() = default;
-    Room(memory::MemoryPort &port, void *block, std::size_t bytes)
-        : held_(Held{&port, block, bytes}) {}
-    Room(const Room &) = delete;
-    Room &operator=(const Room &) = delete;
-    Room(Room &&other) noexcept : held_(std::exchange(other.held_, {})) {}
-    Room &operator=(Room &&other) noexcept {
-      if (this != &other) {
-        Release();
-        held_ = std::exchange(other.held_, {});
-      }
-      return *this;
-    }
-    ~Room() { Release(); }
-
-   private:
-    struct Held {
-      memory::MemoryPort *port;
-      void *block;
-      std::size_t bytes;
-    };
-    void Release() {
-      if (held_) {
-        held_->port->Free(held_->block, held_->bytes);
-        held_.reset();
-      }
-    }
-    std::optional<Held> held_;
-  };
+  using Room = MemoryRoom;
   struct Item {  // NOLINT(misc-no-recursion): holds its submenu items
     std::uint32_t id = 0;
     std::string title;
