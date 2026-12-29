@@ -17,7 +17,6 @@
 
 #include "drawing/geometry.h"
 #include "scene/area_layout.h"
-#include "scene/area_lines.h"
 #include "scene/text_rope.h"
 
 namespace solibre::display {
@@ -58,15 +57,12 @@ class DrawnText {
   /// anchor on character boundaries of it.
   [[nodiscard]] Result SetFieldText(std::string_view text, std::uint64_t caret,
                                     std::uint64_t anchor);
-  /// An area's whole text, of `serial`: held whenever memory allows, the
-  /// caret and the anchor kept where they can be, else at the end.
-  [[nodiscard]] Result SetAreaText(scene::TextRope text, std::uint32_t serial);
   /// An area's change, of serial `serial`, made on the text of `after`: the
   /// range `[start, end)` replaced by `inserted`. A change made on another
-  /// text than the one applied last is ignored; a range outside the text, or
-  /// a caret or anchor that is not on a character boundary of the text after
-  /// the change, is a problem, and the text is as it was. The text it makes
-  /// comes from `allocator`.
+  /// text than the one applied last is ignored; a range outside the text or
+  /// not on character boundaries of it, or a caret or anchor that is not on a
+  /// character boundary of the text after the change, is a problem, and the
+  /// text is as it was. The text it makes comes from `allocator`.
   [[nodiscard]] Result ChangeAreaText(
       std::uint32_t serial, std::uint32_t after, std::uint64_t start,
       std::uint64_t end, std::string_view inserted, std::uint64_t caret,
@@ -74,11 +70,6 @@ class DrawnText {
       scene::RopeAllocator &allocator = scene::DefaultRopeAllocator());
   /// A move of the caret and the anchor alone.
   [[nodiscard]] Result SetCaret(std::uint64_t caret, std::uint64_t anchor);
-
-  /// The top of the content that shows the caret's line by the least
-  /// scroll from `top`, in a view `height` tall.
-  [[nodiscard]] static double RevealedTop(AreaLines &lines, std::size_t caret,
-                                          double top, double height);
 
   /// Where a press at `point` of the content lies: the start of the span it
   /// is in, and the point from that span's top and the text's left edge.

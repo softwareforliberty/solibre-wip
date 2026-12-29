@@ -72,39 +72,39 @@ void TestACaretPastTheEndOrOffABoundaryIsAProblem() {
   Expect(Is(drawn.SetFieldText("", 0, 0), Outcome::kApplied));
 }
 
-void TestAnAreasWholeTextIsHeldWithItsSerial() {
-  DrawnText drawn;
-  Expect(Is(drawn.SetAreaText(Rope("one\ntwo"), 5), Outcome::kApplied));
-  Expect(drawn.Text() == Rope("one\ntwo") && drawn.Serial() == 5);
-  Expect(drawn.Caret() == 7 && drawn.Anchor() == 7);
-}
-
 void TestAChangeMadeOnTheTextAppliedLastIsApplied() {
-  DrawnText drawn;
-  Expect(Is(drawn.SetAreaText(Rope("hello world"), 1), Outcome::kApplied));
+  DrawnText drawn(Rope("hello world"), 1, 0, 0);
   Expect(Is(drawn.ChangeAreaText(2, 1, 0, 5, "bye", 3, 3), Outcome::kApplied));
   Expect(drawn.Text() == Rope("bye world") && drawn.Serial() == 2);
   Expect(drawn.Caret() == 3 && drawn.Anchor() == 3);
 }
 
 void TestAChangeMadeOnAnotherTextIsIgnored() {
-  DrawnText drawn;
-  Expect(Is(drawn.SetAreaText(Rope("hello"), 1), Outcome::kApplied));
+  DrawnText drawn(Rope("hello"), 1, 0, 0);
   Expect(Is(drawn.ChangeAreaText(4, 3, 0, 1, "j", 1, 1), Outcome::kIgnored));
   Expect(drawn.Text() == Rope("hello") && drawn.Serial() == 1);
 }
 
 void TestARangeOutsideTheTextIsAProblemAndTheTextIsAsItWas() {
-  DrawnText drawn;
-  Expect(Is(drawn.SetAreaText(Rope("hello"), 1), Outcome::kApplied));
+  DrawnText drawn(Rope("hello"), 1, 0, 0);
   Expect(!drawn.ChangeAreaText(2, 1, 3, 6, "", 0, 0).has_value());
   Expect(!drawn.ChangeAreaText(2, 1, 4, 3, "", 0, 0).has_value());
   Expect(drawn.Text() == Rope("hello") && drawn.Serial() == 1);
 }
 
+// A change that starts or ends inside a character would leave a text that is
+// not UTF-8, which the worker never holds.
+void TestARangeInsideACharacterIsAProblemAndTheTextIsAsItWas() {
+  DrawnText drawn(Rope("aéb"), 1, 0, 0);
+  // 'é' is bytes 1 and 2: removing byte 1 alone, or from byte 2.
+  Expect(!drawn.ChangeAreaText(2, 1, 1, 2, "", 1, 1).has_value());
+  Expect(!drawn.ChangeAreaText(2, 1, 2, 3, "", 2, 2).has_value());
+  Expect(drawn.Text() == Rope("aéb") && drawn.Serial() == 1);
+  Expect(Is(drawn.ChangeAreaText(2, 1, 1, 3, "e", 2, 2), Outcome::kApplied));
+}
+
 void TestTheCaretOfAChangeIsCheckedAgainstTheTextAfterIt() {
-  DrawnText drawn;
-  Expect(Is(drawn.SetAreaText(Rope("hello"), 1), Outcome::kApplied));
+  DrawnText drawn(Rope("hello"), 1, 0, 0);
   // After the change the text is "hi", so a caret at 4 is past its end.
   Expect(!drawn.ChangeAreaText(2, 1, 0, 5, "hi", 4, 4).has_value());
   Expect(drawn.Text() == Rope("hello"));
@@ -112,8 +112,7 @@ void TestTheCaretOfAChangeIsCheckedAgainstTheTextAfterIt() {
 }
 
 void TestACaretMoveAloneChecksTheCaretAndTheAnchor() {
-  DrawnText drawn;
-  Expect(Is(drawn.SetAreaText(Rope("aéb"), 1), Outcome::kApplied));
+  DrawnText drawn(Rope("aéb"), 1, 0, 0);
   Expect(Is(drawn.SetCaret(3, 0), Outcome::kApplied));
   Expect(drawn.Caret() == 3 && drawn.Anchor() == 0);
   Expect(!drawn.SetCaret(2, 0).has_value());
@@ -137,18 +136,6 @@ struct Layout {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
-void TestTheCaretIsRevealedByTheLeastScroll() {
-  Layout l("aaaa bbbb cccc\nxy");
-  AreaLayoutLines lines(l.area, l.rope);
-  // The caret at byte 15 is on the third line, whose bottom is `bottom`.
-  const auto third = lines.PlaceOf(15);
-  const double bottom = third.top + third.height;
-  Expect(DrawnText::RevealedTop(lines, 15, 0, bottom) == 0);
-  Expect(DrawnText::RevealedTop(lines, 15, 0, bottom - 10) == 10);
-  Expect(DrawnText::RevealedTop(lines, 0, 20, 32) == 0);
-  Expect(DrawnText::RevealedTop(lines, 15, 0, bottom + 50) == 0);
-}
-
 void TestAPressIsTheParagraphsStartAndThePointWithinIt() {
   Layout l("aaaa bbbb cccc\nxy");
   // The first paragraph holds two lines, 0 to 32; the second starts at 15.
@@ -167,13 +154,12 @@ int main() {
   TestAFieldTextIsHeldWithItsCaretAndAnchor();
   TestAFieldTextOver1024BytesOrNotUtf8IsAProblem();
   TestACaretPastTheEndOrOffABoundaryIsAProblem();
-  TestAnAreasWholeTextIsHeldWithItsSerial();
   TestAChangeMadeOnTheTextAppliedLastIsApplied();
   TestAChangeMadeOnAnotherTextIsIgnored();
   TestARangeOutsideTheTextIsAProblemAndTheTextIsAsItWas();
+  TestARangeInsideACharacterIsAProblemAndTheTextIsAsItWas();
   TestTheCaretOfAChangeIsCheckedAgainstTheTextAfterIt();
   TestACaretMoveAloneChecksTheCaretAndTheAnchor();
-  TestTheCaretIsRevealedByTheLeastScroll();
   TestAPressIsTheParagraphsStartAndThePointWithinIt();
   return check_status();
 }

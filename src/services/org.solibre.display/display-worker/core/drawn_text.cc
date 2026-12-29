@@ -1,6 +1,5 @@
 #include "drawn_text.h"
 
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string_view>
@@ -8,7 +7,6 @@
 
 #include "drawing/geometry.h"
 #include "scene/area_layout.h"
-#include "scene/area_lines.h"
 #include "scene/text_check.h"
 #include "scene/text_rope.h"
 
@@ -51,16 +49,6 @@ DrawnText::Result DrawnText::SetFieldText(std::string_view text,
   return Outcome::kApplied;
 }
 
-DrawnText::Result DrawnText::SetAreaText(scene::TextRope text,
-                                         std::uint32_t serial) {
-  text_ = std::move(text);
-  serial_ = serial;
-  // The caret and the anchor stay where they can; the app sends them again.
-  caret_ = text_.Size();
-  anchor_ = text_.Size();
-  return Outcome::kApplied;
-}
-
 DrawnText::Result DrawnText::ChangeAreaText(
     std::uint32_t serial, std::uint32_t after, std::uint64_t start,
     std::uint64_t end, std::string_view inserted, std::uint64_t caret,
@@ -70,6 +58,10 @@ DrawnText::Result DrawnText::ChangeAreaText(
   }
   if (start > end || end > text_.Size()) {
     return std::unexpected(Problem{"a change's range is outside the text"});
+  }
+  if (!OnBoundary(text_, start) || !OnBoundary(text_, end)) {
+    return std::unexpected(
+        Problem{"a change's range is not on character boundaries"});
   }
   auto changed =
       text_.Replace(static_cast<std::size_t>(start),
@@ -95,16 +87,6 @@ DrawnText::Result DrawnText::SetCaret(std::uint64_t caret,
   caret_ = static_cast<std::size_t>(caret);
   anchor_ = static_cast<std::size_t>(anchor);
   return Outcome::kApplied;
-}
-
-double DrawnText::RevealedTop(AreaLines &lines, std::size_t caret, double top,
-                              double height) {
-  const LinePlace place = lines.PlaceOf(caret);
-  if (place.top < top) {
-    return place.top;
-  }
-  const double bottom = place.top + place.height;
-  return bottom > top + height ? std::max(0.0, bottom - height) : top;
 }
 
 DrawnText::PressPlace DrawnText::PlaceOfPress(AreaLayout &layout,
