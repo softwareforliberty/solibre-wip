@@ -5,9 +5,9 @@
 // told as `set-menu`, `remove-menu` and `set-app` messages.
 #include "core/menu_model.h"
 
-#include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <expected>
 #include <string>
 #include <vector>
@@ -19,6 +19,28 @@
 #include "core/ports.h"
 #include "protocol/app.h"
 #include "solibre/toolkit/error.h"
+
+// The bytes the program has asked of the heap through `new`, which the
+// work-proportional test below reads: the program's own replacement of
+// `new` and `delete`, over `malloc`.
+namespace {
+std::size_t g_requested_bytes = 0;  // NOLINT(readability-identifier-naming)
+}  // namespace
+
+// NOLINTBEGIN(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory,misc-new-delete-overloads)
+void *operator new(std::size_t bytes) {
+  g_requested_bytes += bytes;
+  void *block = std::malloc(bytes);
+  if (block == nullptr) {
+    std::abort();
+  }
+  return block;
+}
+void operator delete(void *block) noexcept { std::free(block); }
+void operator delete(void *block, std::size_t /*bytes*/) noexcept {
+  std::free(block);
+}
+// NOLINTEND(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory,misc-new-delete-overloads)
 
 // The numbers are the menu Limits and arbitrary values in them.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -244,17 +266,19 @@ void TestEachEntryHoldsRoomFromThePortUntilItGoes() {
   Expect(memory.Held() == 0);
 }
 
-// Covers: file-tracking R42: a menu of 10,000 entries is built in the time
-// its size asks, not in its square.
-void TestAMenuOfTenThousandEntriesIsBuiltQuickly() {
+// Covers: file-tracking R42: a menu of 10,000 entries is built in the work its
+// size asks, not its square: the bytes asked of the heap for it stay a few
+// times the menu's own size (a copy of the menu on each add would ask for
+// some 50 million entries' worth, thousands of times that).
+void TestAMenuOfTenThousandEntriesIsBuiltInWorkProportionalToItsSize() {
   MenuModel model;
   const std::uint32_t menu = Menu(model, "Big");
-  const auto start = std::chrono::steady_clock::now();
+  const std::size_t before = g_requested_bytes;
   for (int each = 0; each < 10000; ++each) {
     Expect(model.AddItem(menu, "Item " + std::to_string(each), "").has_value());
   }
-  const auto taken = std::chrono::steady_clock::now() - start;
-  Expect(taken < std::chrono::seconds(2));
+  const std::size_t asked = g_requested_bytes - before;
+  Expect(asked <= 64 * 1024 * 1024);
   Expect(GatheredMenus(model.Flush()).back().items.size() == 10000);
 }
 
@@ -429,7 +453,7 @@ int main() {
   TestTheCountOfMenusIsLimitedButNotOfItems();
   TestAnEntryWithoutMemoryGivesNoMemoryAndChangesNothing();
   TestEachEntryHoldsRoomFromThePortUntilItGoes();
-  TestAMenuOfTenThousandEntriesIsBuiltQuickly();
+  TestAMenuOfTenThousandEntriesIsBuiltInWorkProportionalToItsSize();
   TestAShortcutIsFreedByItsItemLettingItGo();
   TestRemovingAMenuTakesThatMenuAloneAndTheLaterOnesMoveUp();
   TestRemovingTheLastMenuSendsOneRemoveAndAnUnsentOneNothing();
