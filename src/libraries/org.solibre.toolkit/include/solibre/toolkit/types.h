@@ -393,7 +393,7 @@ struct AppStateInfo {
 };
 
 /// An item of a menu the focused app declared.
-struct MenuItemInfo {
+struct MenuItemInfo {  // NOLINT(misc-no-recursion): copying copies the submenu
   /// Its id, 0 for a separator.
   std::uint32_t item = 0;
   /// Its title, or none for a separator.
@@ -405,8 +405,14 @@ struct MenuItemInfo {
   /// Whether it shows its check mark, or none for an item that isn't
   /// checkable.
   std::optional<bool> checked = std::nullopt;
+  /// Whether it opens a submenu (file-tracking R29).
+  bool is_submenu = false;
+  /// The submenu's items, none of which opens one.
+  // NOLINTNEXTLINE(readability-redundant-member-init): the compiler asks for it
+  std::vector<MenuItemInfo> submenu = {};
 
   /// Whether both are the same.
+  // NOLINTNEXTLINE(misc-no-recursion): compares the submenu's items too
   bool operator==(const MenuItemInfo &other) const = default;
 };
 

@@ -232,6 +232,29 @@ void TestABatchedMenuIsGatheredIntoOneCall() {
                                 MenuItemInfo{0, std::nullopt, true, ""}}}}}));
 }
 
+// Covers: file-tracking R29, R36: a submenu item reaches the desktop with the
+// items of its list, which follows the menu's own.
+void TestASubmenuItemIsGivenWithItsItems() {
+  DesktopEvents events;
+  Heard heard;
+  Listen(events, heard);
+  events.On(app::FocusedApp{2, false});
+  events.On(app::FocusedMenu{
+      0, "File", {app::MenuItem{5, "Recent", true, "", false, false, true}}});
+  events.On(app::FocusedMenuItems{
+      0,
+      5,
+      2,
+      {app::MenuItem{6, "A", true, ""}, app::MenuItem{7, "B", true, ""}}});
+  events.On(app::FocusedMenuItemsEnd{0, 5});
+  events.On(app::FocusedMenusEnd{});
+  Expect(heard.focused.size() == 1);
+  const MenuItemInfo recent = heard.focused.at(0).menus.at(0).items.at(0);
+  Expect(recent.is_submenu);
+  Expect(recent.submenu.size() == 2);
+  Expect(recent.submenu.at(1).item == 7);
+}
+
 // Covers: toolkit-polish R46: a checkable item's mark reaches the desktop,
 // and an item that isn't checkable has none.
 void TestACheckableItemsMarkIsGivenAndOthersHaveNone() {
@@ -335,6 +358,7 @@ void TestAnAppWithNoIconHasNone() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestASubmenuItemIsGivenWithItsItems();
   TestMessagesAreGivenAsTheValuesTheyCarryWhenHandlersAreSet();
   TestEveryRunStateIsMapped();
   TestWhatCameBeforeAHandlerIsGivenWhenItIsSet();

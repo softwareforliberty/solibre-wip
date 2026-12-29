@@ -1,6 +1,8 @@
 #include "desktop_events.h"
 
+#include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <optional>
 #include <type_traits>
@@ -46,11 +48,26 @@ void GiveKept(const Handler &handler, Kept &kept) {
 }
 
 // Adds the items to the end of the menu's.
-void AddItems(MenuInfo &menu, const std::vector<app::MenuItem> &items) {
+void AddItems(std::vector<MenuItemInfo> &to,
+              const std::vector<app::MenuItem> &items) {
   for (const app::MenuItem &item : items) {
-    menu.items.push_back(
+    to.push_back(
         {item.item, NoneIfEmpty(item.title), item.enabled, item.shortcut,
-         item.checkable ? std::optional<bool>(item.checked) : std::nullopt});
+         item.checkable ? std::optional<bool>(item.checked) : std::nullopt,
+         item.submenu});
+  }
+}
+
+// The items of the submenu item `holder` of the menu, which are `items`; none
+// are added when no item of the menu opens a submenu with that id.
+void AddSubmenuItems(MenuInfo &menu, std::uint32_t holder,
+                     const std::vector<app::MenuItem> &items) {
+  const auto found =
+      std::ranges::find_if(menu.items, [holder](const MenuItemInfo &item) {
+        return item.is_submenu && item.item == holder;
+      });
+  if (found != menu.items.end()) {
+    AddItems(found->submenu, items);
   }
 }
 
@@ -142,13 +159,19 @@ void DesktopEvents::On(const app::FocusedApp &focused) {
 
 void DesktopEvents::On(const app::FocusedMenu &menu) {
   MenuInfo info{menu.title, {}};
-  AddItems(info, menu.items);
+  AddItems(info.items, menu.items);
   gathering_.menus.push_back(std::move(info));
 }
 
 void DesktopEvents::On(const app::FocusedMenuItems &batch) {
-  if (batch.list == 0 && batch.target < gathering_.menus.size()) {
-    AddItems(gathering_.menus.at(batch.target), batch.items);
+  if (batch.target >= gathering_.menus.size()) {
+    return;
+  }
+  MenuInfo &menu = gathering_.menus.at(batch.target);
+  if (batch.list == 0) {
+    AddItems(menu.items, batch.items);
+  } else {
+    AddSubmenuItems(menu, batch.list, batch.items);
   }
 }
 
