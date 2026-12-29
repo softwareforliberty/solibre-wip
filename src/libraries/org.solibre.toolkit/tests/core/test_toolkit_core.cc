@@ -71,7 +71,7 @@ using std::chrono::milliseconds;
 using Kind = scene::Kind;
 
 // The messages' names in the order of the variant that holds them.
-constexpr std::array<std::string_view, 52> kNames{"hello",
+constexpr std::array<std::string_view, 54> kNames{"hello",
                                                   "join",
                                                   "create-window",
                                                   "destroy-window",
@@ -122,7 +122,9 @@ constexpr std::array<std::string_view, 52> kNames{"hello",
                                                   "change-area-text",
                                                   "set-caret",
                                                   "grid-draw-pending",
-                                                  "grid-draw-commit"};
+                                                  "grid-draw-commit",
+                                                  "menu-items",
+                                                  "menu-items-end"};
 static_assert(kNames.size() == std::variant_size_v<Message>);
 
 // What was sent, by name, one space between.

@@ -505,6 +505,13 @@ class Loopback final : public detail::Platform,
   // Whether the message is a request of the core, the desktop's or a
   // document's, or one of a text area's history, which no scene holds.
   static bool IsRequest(const app::FromApp &message) {
+    // A pop-up's list, which the worker keeps and no scene holds.
+    if (const auto *batch = std::get_if<app::MenuItems>(&message)) {
+      return batch->kind == 2;
+    }
+    if (const auto *end = std::get_if<app::MenuItemsEnd>(&message)) {
+      return end->kind == 2;
+    }
     return std::holds_alternative<app::Activate>(message) ||
            std::holds_alternative<app::QuitApp>(message) ||
            std::holds_alternative<app::OpenSettings>(message) ||

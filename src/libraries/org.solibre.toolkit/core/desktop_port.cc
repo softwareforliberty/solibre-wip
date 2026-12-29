@@ -10,6 +10,7 @@
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/types.h>
 
+#include "item_batches.h"
 #include "ports.h"
 #include "protocol/app.h"
 
@@ -85,9 +86,21 @@ std::expected<void, Error> DesktopPort::SetVariant(Variant variant) {
 
 std::expected<void, Error> DesktopPort::OpenPopUp(
     std::uint32_t pop_up, std::uint32_t owner, int anchor, Point at,
-    std::vector<app::MenuItem> items, int beside) {
-  return Queue(app::OpenPopUp{pop_up, owner, anchor, at.x, at.y,
-                              std::move(items), beside});
+    const std::vector<app::MenuItem> &items, int beside) {
+  const auto queued =
+      Queue(app::OpenPopUp{pop_up,
+                           owner,
+                           anchor,
+                           at.x,
+                           at.y,
+                           {},
+                           beside,
+                           static_cast<std::uint32_t>(items.size())});
+  if (queued) {
+    // The list is no change of its own, so it needs no room (R42).
+    AppendItemBatches(ListOf::kPopUp, pop_up, items, waiting_);
+  }
+  return queued;
 }
 
 std::vector<Outbound> DesktopPort::Flush() {

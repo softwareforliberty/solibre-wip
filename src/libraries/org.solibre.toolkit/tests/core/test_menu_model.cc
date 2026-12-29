@@ -12,6 +12,7 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../menu_lists.h"
 #include "../support.h"
 #include "core/ports.h"
 #include "protocol/app.h"
@@ -28,6 +29,7 @@ using solibre::toolkit::detail::MenuModel;
 using solibre::toolkit::detail::Outbound;
 using solibre::toolkit::testing::As;
 using solibre::toolkit::testing::CountOf;
+using solibre::toolkit::testing::GatheredMenus;
 using solibre::toolkit::testing::Is;
 
 // One menu with the title, and its key.
@@ -63,12 +65,19 @@ void TestAMenuIsSentOnceWithItsItemsAtTheFlush() {
 
   const std::vector<Outbound> sent = model.Flush();
 
-  Expect(sent.size() == 1 && Is<app::SetMenu>(sent.at(0)));
+  Expect(sent.size() == 3 && Is<app::SetMenu>(sent.at(0)));
   const auto &set = As<app::SetMenu>(sent.at(0));
-  Expect(set.menu == 0 && set.title == "File" && set.items.size() == 2);
-  Expect(set.items.at(0).item == open && set.items.at(0).title == "Open");
-  Expect(!set.items.at(0).enabled && set.items.at(0).shortcut == "Super+O");
-  Expect(set.items.at(1).item == 0);
+  Expect(set.menu == 0 && set.title == "File" && set.items.empty());
+  Expect(set.count == 2);
+  Expect(Is<app::MenuItems>(sent.at(1)));
+  const auto &batch = As<app::MenuItems>(sent.at(1));
+  Expect(batch.kind == 0 && batch.target == 0 && batch.list == 0);
+  Expect(batch.count == 2 && batch.items.size() == 2);
+  Expect(batch.items.at(0).item == open && batch.items.at(0).title == "Open");
+  Expect(!batch.items.at(0).enabled && batch.items.at(0).shortcut == "Super+O");
+  Expect(batch.items.at(1).item == 0);
+  Expect(Is<app::MenuItemsEnd>(sent.at(2)));
+  Expect(As<app::MenuItemsEnd>(sent.at(2)).target == 0);
   Expect(model.Flush().empty());
 }
 
@@ -82,7 +91,7 @@ void TestTheFirstCheckMakesAnItemCheckableAndIsSent() {
   Expect(model.SetItemChecked(bars, true).has_value());
 
   const std::vector<Outbound> sent = model.Flush();
-  const auto &set = As<app::SetMenu>(sent.at(0));
+  const auto set = GatheredMenus(sent).at(0);
 
   Expect(set.items.at(0).checkable && set.items.at(0).checked);
   Expect(!set.items.at(1).checkable && !set.items.at(1).checked);
@@ -97,13 +106,13 @@ void TestAnItemCheckedFalseIsCheckableAndUncheckingSendsAgain() {
   const auto bars = Item(model, view, "Bars");
   Expect(model.SetItemChecked(bars, false).has_value());
   const std::vector<Outbound> sent = model.Flush();
-  Expect(As<app::SetMenu>(sent.at(0)).items.at(0).checkable);
-  Expect(!As<app::SetMenu>(sent.at(0)).items.at(0).checked);
+  Expect(GatheredMenus(sent).at(0).items.at(0).checkable);
+  Expect(!GatheredMenus(sent).at(0).items.at(0).checked);
 
   Expect(model.SetItemChecked(bars, true).has_value());
   Expect(model.SetItemChecked(bars, false).has_value());
   const std::vector<Outbound> resent = model.Flush();
-  Expect(resent.size() == 1 && Is<app::SetMenu>(resent.at(0)));
+  Expect(CountOf<app::SetMenu>(resent) == 1 && Is<app::SetMenu>(resent.at(0)));
   Expect(!model.IsItemChecked(bars));
 }
 
@@ -119,12 +128,12 @@ void TestOnlyAChangedMenuIsSentAgain() {
   Expect(model.SetItemTitle(item, "Renamed").has_value());
   const std::vector<Outbound> sent = model.Flush();
 
-  Expect(sent.size() == 1);
-  Expect(As<app::SetMenu>(sent.at(0)).menu == 1);
-  Expect(As<app::SetMenu>(sent.at(0)).items.at(0).title == "Renamed");
+  Expect(GatheredMenus(sent).size() == 1);
+  Expect(GatheredMenus(sent).at(0).menu == 1);
+  Expect(GatheredMenus(sent).at(0).items.at(0).title == "Renamed");
   Expect(model.SetMenuTitle(first, "First").has_value());
   Expect(model.SetItemShortcut(item, "Super+Shift+K").has_value());
-  Expect(model.Flush().size() == 2);
+  Expect(CountOf<app::SetMenu>(model.Flush()) == 2);
 }
 
 // Covers: desktop R49: a call that would break a rule changes nothing and
@@ -162,9 +171,9 @@ void TestACallThatBreaksAMenuRuleGivesItsErrorAndChangesNothing() {
   // Nothing changed, so nothing is sent, and a replay holds what there was.
   Expect(model.Flush().empty());
   const std::vector<Outbound> replay = model.Replay();
-  Expect(replay.size() == 1);
-  Expect(As<app::SetMenu>(replay.at(0)).items.size() == 1);
-  Expect(As<app::SetMenu>(replay.at(0)).items.at(0).title == "Item");
+  Expect(GatheredMenus(replay).size() == 1);
+  Expect(GatheredMenus(replay).at(0).items.size() == 1);
+  Expect(GatheredMenus(replay).at(0).items.at(0).title == "Item");
 }
 
 // Covers: desktop R49: at most 8 menus and 32 items, separators counted.
@@ -213,7 +222,7 @@ void TestRemovingAMenuTakesThatMenuAloneAndTheLaterOnesMoveUp() {
   model.RemoveMenu(second);
   const std::vector<Outbound> sent = model.Flush();
 
-  Expect(sent.size() == 2);
+  Expect(CountOf<app::SetMenu>(sent) == 1);
   Expect(Is<app::RemoveMenu>(sent.at(0)));
   Expect(As<app::RemoveMenu>(sent.at(0)).menu == 1);
   Expect(Is<app::SetMenu>(sent.at(1)));
@@ -223,7 +232,8 @@ void TestRemovingAMenuTakesThatMenuAloneAndTheLaterOnesMoveUp() {
   Expect(model.SetItemTitle(kept, "Still").has_value());
   Expect(model.AddItem(third, "More", "").has_value());
   const std::vector<Outbound> later = model.Flush();
-  Expect(later.size() == 1 && As<app::SetMenu>(later.at(0)).menu == 1);
+  Expect(CountOf<app::SetMenu>(later) == 1 &&
+         As<app::SetMenu>(later.at(0)).menu == 1);
   Expect(model.SetMenuTitle(first, "Same").has_value());
   // The gone menu is not found any more.
   Expect(Refused(model.SetMenuTitle(second, "Gone"), Error::kMenuTitleInvalid));
@@ -260,7 +270,7 @@ void TestAMenuAddedAfterARemovalIsSentAfterIt() {
   static_cast<void>(Menu(model, "Three"));
   const std::vector<Outbound> sent = model.Flush();
 
-  Expect(sent.size() == 2);
+  Expect(CountOf<app::SetMenu>(sent) == 1);
   Expect(Is<app::RemoveMenu>(sent.at(0)) && Is<app::SetMenu>(sent.at(1)));
   Expect(As<app::SetMenu>(sent.at(1)).menu == 1);
   Expect(As<app::SetMenu>(sent.at(1)).title == "Three");
@@ -333,10 +343,10 @@ void TestAReplayHoldsEveryMenuAtItsPlaceAndUsesUpWhatWasWaiting() {
 
   const std::vector<Outbound> replay = model.Replay();
 
-  Expect(replay.size() == 2);
+  Expect(replay.size() == 4);
   Expect(As<app::SetMenu>(replay.at(0)).menu == 0);
   Expect(As<app::SetMenu>(replay.at(0)).title == "Second");
-  Expect(Is<app::SetApp>(replay.at(1)));
+  Expect(Is<app::SetApp>(replay.at(3)));
   Expect(model.Flush().empty());
   // A new menu goes after the replayed ones.
   static_cast<void>(Menu(model, "Third"));

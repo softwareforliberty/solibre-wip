@@ -61,7 +61,8 @@ class DesktopPort {
   /// checked as `Activate` is.
   [[nodiscard]] std::expected<void, Error> OpenPopUp(
       std::uint32_t pop_up, std::uint32_t owner, int anchor, Point at,
-      std::vector<display::protocol::app::MenuItem> items, int beside = -1);
+      const std::vector<display::protocol::app::MenuItem> &items,
+      int beside = -1);
 
   /// The requests waiting, in order, then none.
   [[nodiscard]] std::vector<Outbound> Flush();

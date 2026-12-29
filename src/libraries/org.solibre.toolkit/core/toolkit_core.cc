@@ -18,6 +18,7 @@
 #include <solibre/toolkit/types.h>
 
 #include "events.h"
+#include "item_batches.h"
 #include "node_state.h"
 #include "ports.h"
 #include "protocol/app.h"
@@ -167,12 +168,15 @@ void AppendTransactions(std::vector<Outbound> messages,
                         std::vector<Outbound> &out) {
   std::size_t changes = 0;
   for (Outbound &message : messages) {
-    if (changes == scene::kMaxChanges) {
+    // A list's batches and end are no change of their own, and no split falls
+    // inside a list (R42).
+    const bool is_list_part = IsListPart(message.message);
+    if (!is_list_part && changes == scene::kMaxChanges) {
       out.push_back({app::Commit{}, nullptr});
       changes = 0;
     }
     out.push_back(std::move(message));
-    ++changes;
+    changes += is_list_part ? 0 : 1;
   }
   if (changes > 0) {
     out.push_back({app::Commit{}, nullptr});
@@ -187,7 +191,9 @@ void SortRequests(std::vector<Outbound> requests,
                   std::vector<Outbound> &transaction,
                   std::vector<Outbound> &after) {
   for (Outbound &request : requests) {
-    const bool later = std::holds_alternative<app::OpenPopUp>(request.message);
+    const bool later =
+        std::holds_alternative<app::OpenPopUp>(request.message) ||
+        PopUpListOf(request.message).has_value();
     (later ? after : transaction).push_back(std::move(request));
   }
 }
@@ -415,12 +421,18 @@ bool ToolkitCore::PopUpCanOpen(const app::OpenPopUp &open) const {
 // never runs in the middle of this one's flush (R14, R26).
 void ToolkitCore::AnswerGonePopUps(std::vector<Outbound> &requests) {
   std::vector<Outbound> kept;
+  std::set<std::uint32_t> gone;
   for (Outbound &request : requests) {
     const auto *open = std::get_if<app::OpenPopUp>(&request.message);
+    const auto listed = PopUpListOf(request.message);
+    if (listed && gone.contains(*listed)) {
+      continue;
+    }
     if (open == nullptr || PopUpCanOpen(*open)) {
       kept.push_back(std::move(request));
       continue;
     }
+    gone.insert(open->pop_up);
     posts_.Post([this, id = open->pop_up] { pop_ups_.Answer(id, 0); });
   }
   requests = std::move(kept);

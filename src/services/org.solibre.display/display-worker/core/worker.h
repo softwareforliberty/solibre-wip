@@ -19,6 +19,7 @@
 #include "app_session.h"
 #include "core_session.h"
 #include "drawing/theme.h"
+#include "menu_list.h"
 #include "ping.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
@@ -235,8 +236,17 @@ class Worker {
   void SendSynced();
   void CloseWindow(WindowId id);
   void ExitWhenDone();
-  std::expected<void, std::string> OnOpenPopUp(
+  /// The begin of a pop-up's list, whose entries follow (R42).
+  std::expected<void, std::string> OnBeginPopUp(
       const protocol::app::OpenPopUp &open);
+  std::expected<void, std::string> OnPopUpBatch(
+      const protocol::app::MenuItems &batch);
+  std::expected<void, std::string> OnPopUpEnd(
+      const protocol::app::MenuItemsEnd &end);
+  /// Opens the pop-up `open` with its whole list.
+  std::expected<void, std::string> OnOpenPopUp(
+      const protocol::app::OpenPopUp &open,
+      std::vector<scene::MenuItemSpec> items);
   std::expected<std::pair<int, int>, std::string> PopUpPlace(
       const protocol::app::OpenPopUp &open);
   std::expected<std::pair<int, int>, std::string> AnchorPlace(
@@ -287,6 +297,9 @@ class Worker {
   std::set<WindowId> focused_;
   /// The app's pop-up menu that is open, if one is (R25).
   std::optional<WindowId> pop_up_;
+  /// The pop-up whose list is gathering, and the list (R42).
+  std::optional<protocol::app::OpenPopUp> popping_;
+  MenuList popping_items_;
   /// The pick of a menu window that its scene's events came to, answered when
   /// they have all been taken, since the answer may close the window.
   std::optional<std::pair<WindowId, std::uint32_t>> menu_pick_;

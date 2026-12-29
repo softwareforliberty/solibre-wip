@@ -364,6 +364,13 @@ std::expected<void, std::string> SceneTrees::Handle(const Other & /*message*/) {
 std::expected<void, std::string> SceneTrees::Apply(
     const protocol::app::FromApp &message, const SurfacePixels &pixels,
     const MappedText &text) {
+  // A list's batches and end are no change of their own (R42).
+  if (const auto *batch = std::get_if<protocol::app::MenuItems>(&message)) {
+    return Handle(*batch);
+  }
+  if (const auto *end = std::get_if<protocol::app::MenuItemsEnd>(&message)) {
+    return Handle(*end);
+  }
   if (const auto room = scene::CheckChanges(changes_); !room) {
     return Broke(room.error());
   }
@@ -407,24 +414,52 @@ void SceneTrees::DropPending() {
         id, Pending{window, false, {}, {}, CountsOf(window.tree), {}, {}});
   }
   pending_menus_ = menus_;
+  gathering_.Drop();
+  held_menu_.reset();
+  held_window_.reset();
   changes_ = 0;
 }
 
+// The begin of a menu's list: the entries follow as `menu-items` and the
+// menu is set at `menu-items-end` (R42).
 std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::SetMenu &message) {
   if (message.menu >= scene::kMaxMenus) {
     return Broke(scene::Rule::kTooManyMenus);
   }
-  scene::MenuSpec spec{message.title, {}};
-  for (const protocol::app::MenuItem &item : message.items) {
-    spec.items.push_back({item.item, item.title, item.enabled, item.shortcut,
-                          item.checkable, item.checked});
+  if (auto begun = gathering_.Begin(0, message.menu, message.count); !begun) {
+    return begun;
   }
-  if (!pending_menus_.Set(message.menu, std::move(spec))) {
-    return Problem("set-menu " + Number(message.menu) +
-                   " is past the menus of the app");
-  }
+  held_menu_ = message;
   return {};
+}
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::MenuItems &message) {
+  return gathering_.Add(message);
+}
+
+std::expected<void, std::string> SceneTrees::Handle(
+    const protocol::app::MenuItemsEnd &message) {
+  auto list = gathering_.End(message);
+  if (!list) {
+    return std::unexpected(std::move(list.error()));
+  }
+  const auto menu = std::exchange(held_menu_, std::nullopt);
+  const auto window = std::exchange(held_window_, std::nullopt);
+  if (!*list) {
+    // The memory can't hold it, so the last list shown stays.
+    return {};
+  }
+  if (menu) {
+    if (!pending_menus_.Set(menu->menu,
+                            scene::MenuSpec{menu->title, **std::move(list)})) {
+      return Problem("set-menu " + Number(menu->menu) +
+                     " is past the menus of the app");
+    }
+    return {};
+  }
+  return Create(*window, **std::move(list));
 }
 
 std::expected<void, std::string> SceneTrees::Handle(
@@ -440,6 +475,11 @@ std::expected<void, std::string> SceneTrees::Handle(
 }
 
 std::expected<void, std::string> SceneTrees::CheckPendingMenus() {
+  if (gathering_.Gathering()) {
+    // A list left open at the commit is never made (R42).
+    DropPending();
+    return Problem("a list of menu items is still open at the commit");
+  }
   const auto checked = scene::CheckMenus(pending_menus_);
   if (!checked) {
     pending_menus_ = menus_;
@@ -453,17 +493,21 @@ namespace {
 // Whether the kind is one of the desktop's: a `bar`, a `dock` or a `menu`.
 // R27: a `menu` window has its items, and no other window has any; they are
 // the rules of a pop-up's.
-std::optional<std::string> ItemsProblem(const protocol::app::CreateWindow &m) {
+std::optional<std::string> ItemsProblem(
+    const protocol::app::CreateWindow &m,
+    const std::vector<scene::MenuItemSpec> &items) {
   const bool is_menu = m.kind == protocol::app::WindowKind::kMenu;
   const auto has_items = scene::CheckWindowHasItems(
       is_menu ? scene::WindowKind::kMenu : scene::WindowKind::kNormal,
-      !m.items.empty());
+      !items.empty());
   if (!has_items) {
     return std::string(scene::Describe(has_items.error()));
   }
-  if (const auto items = PopUpMenu::FromWire(m.items);
-      !items && !m.items.empty()) {
-    return std::string(scene::Describe(items.error()));
+  if (items.empty()) {
+    return std::nullopt;
+  }
+  if (const auto checked = scene::CheckPopUpItems(items); !checked) {
+    return std::string(scene::Describe(checked.error()));
   }
   return std::nullopt;
 }
@@ -476,15 +520,35 @@ bool IsDesktopKind(protocol::app::WindowKind kind) {
 
 }  // namespace
 
+// A menu window's items come after it, as a list: it is made at the list's
+// end (R42). Any other window is made at once.
 std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::CreateWindow &message) {
+  if (message.kind != protocol::app::WindowKind::kMenu) {
+    if (!message.items.empty() || message.count != 0) {
+      const auto has_items =
+          scene::CheckWindowHasItems(scene::WindowKind::kNormal, true);
+      return Problem(std::string(scene::Describe(has_items.error())));
+    }
+    return Create(message, {});
+  }
+  if (auto begun = gathering_.Begin(1, message.window, message.count); !begun) {
+    return begun;
+  }
+  held_window_ = message;
+  return {};
+}
+
+std::expected<void, std::string> SceneTrees::Create(
+    const protocol::app::CreateWindow &message,
+    std::vector<scene::MenuItemSpec> items) {
   if (pending_.contains(message.window)) {
     return Problem("window " + Number(message.window) + " is in use");
   }
   if (const auto room = scene::CheckWindowCount(pending_.size()); !room) {
     return Broke(room.error());
   }
-  if (const auto problem = OptionsProblem(message)) {
+  if (const auto problem = OptionsProblem(message, items)) {
     return Problem(*problem);
   }
   if (const auto problem = SizeProblem(message)) {
@@ -509,15 +573,15 @@ std::expected<void, std::string> SceneTrees::Handle(
                 message.x,         message.y,
                 message.anchor,    message.buttons,
                 OwnerOf(message)};
-  window.built = !message.items.empty();
+  window.built = !items.empty();
   const scene::WindowCounts counts = CountsOf(window.tree);
   pending_.emplace(message.window,
                    Pending{std::move(window), true, {}, {}, counts, {}, {}});
-  if (message.items.empty()) {
+  if (items.empty()) {
     return {};
   }
   // Checked in `OptionsProblem`, so the menu is made.
-  auto menu = PopUpMenu::FromWire(message.items);
+  auto menu = PopUpMenu::Make(std::move(items));
   return BuildMenu(message.window, *std::move(menu));
 }
 
@@ -567,7 +631,8 @@ WindowId SceneTrees::OwnerOf(const protocol::app::CreateWindow &m) {
 // R14: a panel window is not the desktop's, and an owner is the sender's own
 // shown normal window, and not the desktop's.
 std::optional<std::string> SceneTrees::OptionsProblem(
-    const protocol::app::CreateWindow &m) const {
+    const protocol::app::CreateWindow &m,
+    const std::vector<scene::MenuItemSpec> &items) const {
   using protocol::app::WindowKind;
   const bool from_desktop = role_ != nullptr && role_->Desktop();
   if (m.kind == WindowKind::kPanel) {
@@ -575,7 +640,7 @@ std::optional<std::string> SceneTrees::OptionsProblem(
       return std::string(scene::Describe(fits.error()));
     }
   }
-  if (const auto problem = ItemsProblem(m)) {
+  if (const auto problem = ItemsProblem(m, items)) {
     return problem;
   }
   if (m.owner < 0) {

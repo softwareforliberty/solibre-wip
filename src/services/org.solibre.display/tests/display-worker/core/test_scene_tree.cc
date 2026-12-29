@@ -21,6 +21,7 @@
 
 #include "../../../../../../tests/support/check.h"
 #include "../../../../../../tests/support/cxx/expect.h"
+#include "menu_batches.h"
 #include "placed.h"
 #include "protocol/app.h"
 #include "scene/text_rope.h"
@@ -119,17 +120,26 @@ app::SetText Text(std::uint32_t window, std::uint32_t node, std::string text) {
   return message;
 }
 
+// The message's problem, or `ok`. A menu's list goes in batches.
+std::string Says(SceneTrees &trees, const FromApp &message,
+                 const SurfacePixels &pixels = {}) {
+  const auto batches = solibre::display::testing::InBatches(message);
+  if (!batches) {
+    const auto done = trees.Apply(message, pixels);
+    return done ? "ok" : done.error();
+  }
+  for (const FromApp &one : *batches) {
+    if (const auto done = trees.Apply(one, pixels); !done) {
+      return done.error();
+    }
+  }
+  return "ok";
+}
+
 // Applies the message, saying whether the trees took it.
 bool Takes(SceneTrees &trees, const FromApp &message,
            const SurfacePixels &pixels = {}) {
-  return trees.Apply(message, pixels).has_value();
-}
-
-// The message's problem, or `ok`.
-std::string Says(SceneTrees &trees, const FromApp &message,
-                 const SurfacePixels &pixels = {}) {
-  const auto done = trees.Apply(message, pixels);
-  return done ? "ok" : done.error();
+  return Says(trees, message, pixels) == "ok";
 }
 
 // A rope allocator that has no memory.
@@ -2847,6 +2857,28 @@ void TestACheckedItemThatIsNotCheckableIsAProblemAtTheCommit() {
   Expect(kept.checkable && kept.checked);
 }
 
+// Covers: file-tracking R42: a menu is set at the end of its list, not at its
+// begin, and a list left open at the commit is a protocol error that sets
+// nothing.
+void TestAMenuIsSetAtTheEndOfItsListAndAnOpenListIsAProblemAtTheCommit() {
+  SceneTrees trees = Shown();
+  // Sent as they are, not turned into a list.
+  Expect(trees.Apply(app::SetMenu{0, "Menu", {}, 2}).has_value());
+  Expect(trees.Apply(app::MenuItems{0, 0, 0, 2, {{1, "A", true, ""}}})
+             .has_value());
+  Expect(!trees.CheckPendingMenus().has_value());
+  Expect(trees.Menus().Menus().empty());
+
+  trees.DropPending();
+  Expect(trees.Apply(app::SetMenu{0, "Menu", {}, 1}).has_value());
+  Expect(trees.Apply(app::MenuItems{0, 0, 0, 1, {{1, "A", true, ""}}})
+             .has_value());
+  Expect(trees.Apply(app::MenuItemsEnd{0, 0, 0}).has_value());
+  Expect(trees.CheckPendingMenus().has_value());
+  static_cast<void>(trees.Commit());
+  Expect(trees.Menus().Menus().size() == 1);
+}
+
 // Covers: desktop R22: a `set-menu` past the working copy's count, and a
 // ninth menu, are protocol errors, so the copy never holds more than 8.
 void TestASetMenuPastTheCountIsAProblemAndNeverMoreThanEightAreHeld() {
@@ -2859,8 +2891,7 @@ void TestASetMenuPastTheCountIsAProblemAndNeverMoreThanEightAreHeld() {
   trees.DropPending();
   // Thousands of uncommitted calls: each is a replacement or a refusal.
   for (std::uint32_t call = 0; call < 5000; ++call) {
-    const auto applied = trees.Apply(MenuOf(call, call + 1));
-    Expect(applied.has_value() == (call < 8));
+    Expect(Takes(trees, MenuOf(call, call + 1)) == (call < 8));
   }
   Expect(trees.CheckPendingMenus().has_value());
   static_cast<void>(trees.Commit());
@@ -3457,6 +3488,7 @@ int main() {
   TestATransactionValidOnlyAsAWholeIsTaken();
   TestAMenuSetThatBreaksALimitIsAProblemAtTheCommit();
   TestACheckedItemThatIsNotCheckableIsAProblemAtTheCommit();
+  TestAMenuIsSetAtTheEndOfItsListAndAnOpenListIsAProblemAtTheCommit();
   TestASetMenuPastTheCountIsAProblemAndNeverMoreThanEightAreHeld();
   TestDroppingThePendingChangesDropsTheMenuCalls();
   TestAWindowHoldsOneGridAndAGridHoldsNothing();

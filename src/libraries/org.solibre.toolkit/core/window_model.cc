@@ -23,6 +23,7 @@
 #include "events.h"
 #include "field_model.h"
 #include "grid_copy.h"
+#include "item_batches.h"
 #include "node_state.h"
 #include "ports.h"
 #include "protocol/app.h"
@@ -1074,7 +1075,7 @@ std::vector<Outbound> WindowModel::Flush() {
     return out;
   }
   if (!created_) {
-    out.push_back({Message{Creation()}, nullptr});
+    AppendCreation(out);
     created_ = true;
   }
   if (title_dirty_) {
@@ -1183,7 +1184,7 @@ void WindowModel::EmitScrolls(std::vector<Outbound> &out) {
 
 std::vector<Outbound> WindowModel::Replay() {
   std::vector<Outbound> out;
-  out.push_back({Creation(), nullptr});
+  AppendCreation(out);
   created_ = true;
   title_dirty_ = false;
   removed_.clear();
@@ -1235,7 +1236,15 @@ app::CreateWindow WindowModel::Creation() const {
       spec_.anchor,
       spec_.buttons,
       spec_.owner ? static_cast<std::int32_t>(*spec_.owner) : -1,
-      spec_.items};
+      {},
+      static_cast<std::uint32_t>(spec_.items.size())};
+}
+
+void WindowModel::AppendCreation(std::vector<Outbound> &out) const {
+  out.push_back({Message{Creation()}, nullptr});
+  if (!spec_.items.empty()) {
+    AppendItemBatches(ListOf::kWindow, id_, spec_.items, out);
+  }
 }
 
 Message WindowModel::Destroy() const { return app::DestroyWindow{id_}; }

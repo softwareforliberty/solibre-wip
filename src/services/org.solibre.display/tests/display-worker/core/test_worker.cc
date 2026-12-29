@@ -28,6 +28,7 @@
 #include "fake_output.h"
 #include "fake_unicode.h"
 #include "kit/unique_fd.h"
+#include "menu_batches.h"
 #include "placed.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
@@ -89,8 +90,29 @@ void Join(Worker &worker, std::uint32_t session = 3) {
   Expect(worker.OnApp(app::Join{session}).has_value());
 }
 
+// A menu's list goes in batches.
 void Apply(Worker &worker, app::FromApp message) {
-  Expect(worker.OnApp(std::move(message)).has_value());
+  auto batches = solibre::display::testing::InBatches(message);
+  if (!batches) {
+    Expect(worker.OnApp(std::move(message)).has_value());
+    return;
+  }
+  for (app::FromApp &one : *batches) {
+    Expect(worker.OnApp(std::move(one)).has_value());
+  }
+}
+
+// Whether the worker took the message, and every message of a menu's list.
+bool TakesAll(Worker &worker, app::FromApp message) {
+  auto batches = solibre::display::testing::InBatches(message);
+  if (!batches) {
+    return worker.OnApp(std::move(message)).has_value();
+  }
+  bool all = true;
+  for (app::FromApp &one : *batches) {
+    all = worker.OnApp(std::move(one)).has_value() && all;
+  }
+  return all;
 }
 
 void MakeWindow(Worker &worker, std::uint32_t id = 1, int width = 100,
@@ -3297,7 +3319,12 @@ void TestAPopUpTheRulesRefuseIsAProtocolError() {
   Rig rig;
   FocusedOwner(rig);
   const auto refused = [&](app::OpenPopUp open) {
-    Expect(!rig.worker.OnApp(std::move(open)).has_value());
+    bool failed = false;
+    auto batches = solibre::display::testing::InBatches(open);
+    for (app::FromApp &one : *batches) {
+      failed = !rig.worker.OnApp(std::move(one)).has_value() || failed;
+    }
+    Expect(failed);
   };
   refused(app::OpenPopUp{5, 1, 6, 0, 0, {}});
   refused(app::OpenPopUp{5, 9, 6, 0, 0, PopUpItems()});
@@ -3327,7 +3354,7 @@ void TestADesktopPopUpIsAProtocolError() {
   Apply(rig.worker, app::CreateWindow{1, "t", 100, 80, 64, 64, false});
   Apply(rig.worker, app::Commit{});
   Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
-  Expect(!rig.worker.OnApp(PopUpBelow(5, 1, -1)).has_value());
+  Expect(!TakesAll(rig.worker, PopUpBelow(5, 1, -1)));
 }
 
 // The digits a text starts with, as a number.
@@ -3394,7 +3421,7 @@ void TestAMenuWindowHasItsItemsAndNoOtherWindowHasAny() {
   Expect(!rig.worker.OnApp(add).has_value());
   const app::CreateWindow bare{
       5, "menu", 0, 0, 64, 64, false, app::WindowKind::kMenu, 0, 0, 3};
-  Expect(!rig.worker.OnApp(bare).has_value());
+  Expect(!TakesAll(rig.worker, bare));
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

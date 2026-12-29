@@ -273,6 +273,8 @@ class WindowModel {
   void EmitLateStops(std::vector<Outbound> &out);
   // The message that makes the window, at the latest size.
   [[nodiscard]] display::protocol::app::CreateWindow Creation() const;
+  // The creation, and a menu window's list after it.
+  void AppendCreation(std::vector<Outbound> &out) const;
 
   std::uint32_t id_;
   WindowSpec spec_;

@@ -8,12 +8,14 @@
 #include <cstdlib>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
 
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../fake_platform.h"
+#include "../menu_lists.h"
 #include "api/testing.h"
 #include "core/ports.h"
 #include "protocol/app.h"
@@ -23,9 +25,9 @@
 
 namespace solibre::toolkit::testing {
 
-/// The messages of a type that were sent, in order.
+/// The messages of a type that were sent, as they were, in order.
 template <typename Type>
-[[nodiscard]] std::vector<Type> SentOf(const FakePlatform &platform) {
+[[nodiscard]] std::vector<Type> SentRaw(const FakePlatform &platform) {
   std::vector<Type> found;
   for (const detail::Message &message : platform.Sent()) {
     if (const auto *one = std::get_if<Type>(&message)) {
@@ -33,6 +35,23 @@ template <typename Type>
     }
   }
   return found;
+}
+
+/// The messages of a type that were sent, in order. A `set-menu` and an
+/// `open-pop-up` come with their lists gathered from the batches after them
+/// (file-tracking R42), so a test reads a menu as one thing.
+template <typename Type>
+[[nodiscard]] std::vector<Type> SentOf(const FakePlatform &platform) {
+  namespace app = display::protocol::app;
+  if constexpr (std::is_same_v<Type, app::SetMenu>) {
+    return GatheredMenus(platform.Sent());
+  } else if constexpr (std::is_same_v<Type, app::OpenPopUp>) {
+    return GatheredPopUps(platform.Sent());
+  } else if constexpr (std::is_same_v<Type, app::CreateWindow>) {
+    return GatheredWindows(platform.Sent());
+  } else {
+    return SentRaw<Type>(platform);
+  }
 }
 
 /// The one message of a type that was sent for the node, or none made.

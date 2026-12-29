@@ -27,6 +27,7 @@
 #include "../../../../libraries/org.solibre.file-chooser/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.file-operations/tests/support/fakes.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
+#include "../../../../libraries/org.solibre.toolkit/tests/menu_lists.h"
 #include "../../../../services/org.solibre.display/tests/render/reference.h"
 #include "core/layout.h"
 #include "core/scene_tree.h"
@@ -147,11 +148,10 @@ std::size_t Destroyed(const Rig &rig, std::uint32_t window) {
 std::optional<app::SetMenu> MenuNamed(const Rig &rig,
                                       const std::string &title) {
   std::optional<app::SetMenu> found;
-  for (const auto &message : rig.Loop().Sent()) {
-    if (const auto *menu = std::get_if<app::SetMenu>(&message)) {
-      if (menu->title == title) {
-        found = *menu;
-      }
+  for (const auto &menu :
+       solibre::toolkit::testing::GatheredMenus(rig.Loop().Sent())) {
+    if (menu.title == title) {
+      found = menu;
     }
   }
   return found;

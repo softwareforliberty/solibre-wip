@@ -22,6 +22,7 @@
 
 #include "app_role.h"
 #include "grid_cells.h"
+#include "menu_list.h"
 #include "pop_up_menu.h"
 #include "protocol/app.h"
 #include "scene/grid_geometry.h"
@@ -716,7 +717,17 @@ class SceneTrees {
   [[nodiscard]] std::optional<std::string> SizeProblem(
       const protocol::app::CreateWindow &message) const;
   [[nodiscard]] std::optional<std::string> OptionsProblem(
-      const protocol::app::CreateWindow &message) const;
+      const protocol::app::CreateWindow &message,
+      const std::vector<scene::MenuItemSpec> &items) const;
+  /// Makes the window, a menu window with its whole list of `items`.
+  [[nodiscard]] std::expected<void, std::string> Create(
+      const protocol::app::CreateWindow &message,
+      std::vector<scene::MenuItemSpec> items);
+  /// A list's batches and its end (R42).
+  std::expected<void, std::string> Handle(
+      const protocol::app::MenuItems &message);
+  std::expected<void, std::string> Handle(
+      const protocol::app::MenuItemsEnd &message);
   /// The window's owner, or 0 for none.
   [[nodiscard]] static WindowId OwnerOf(
       const protocol::app::CreateWindow &message);
@@ -879,6 +890,11 @@ class SceneTrees {
   /// changes.
   scene::AppMenus menus_;
   scene::AppMenus pending_menus_;
+  /// The list of a menu or a menu window now gathering, and the begin it
+  /// belongs to (R42): a `set-menu` or a menu window's `create-window`.
+  MenuList gathering_;
+  std::optional<protocol::app::SetMenu> held_menu_;
+  std::optional<protocol::app::CreateWindow> held_window_;
 };
 
 }  // namespace solibre::display

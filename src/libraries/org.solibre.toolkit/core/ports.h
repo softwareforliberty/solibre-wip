@@ -53,7 +53,8 @@ using Message = std::variant<
     display::protocol::app::SetDivider, display::protocol::app::SetFieldText,
     display::protocol::app::ChangeAreaTextOut, display::protocol::app::SetCaret,
     display::protocol::app::GridDrawPending,
-    display::protocol::app::GridDrawCommit>;
+    display::protocol::app::GridDrawCommit, display::protocol::app::MenuItems,
+    display::protocol::app::MenuItemsEnd>;
 
 /// A point of the steady clock.
 using TimePoint = std::chrono::steady_clock::time_point;

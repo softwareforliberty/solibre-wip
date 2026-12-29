@@ -137,7 +137,7 @@ std::expected<void, Error> PopUpMenuCore::Open(std::uint32_t owner, int anchor,
     return std::unexpected(Error::kNotConnected);
   }
   if (const auto queued =
-          requests->OpenPopUp(*id, owner, anchor, at, *std::move(wire), beside);
+          requests->OpenPopUp(*id, owner, anchor, at, *wire, beside);
       !queued) {
     return queued;
   }

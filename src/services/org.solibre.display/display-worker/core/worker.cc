@@ -82,6 +82,12 @@ worker::Window Described(WindowId id, const Window &window, int width,
           window.owner};
 }
 
+// The most entries the old `menu` holds on the wire.
+constexpr std::size_t kWireMost = 32;
+
+// The `kind` of a pop-up's list in `menu-items` (R42).
+constexpr std::uint8_t kPopUpList = 2;
+
 // The menus as the core is to have them: a `menu` for each, between a
 // begin and an end.
 std::vector<ToCoreMessage> MenuSet(const scene::AppMenus &menus) {
@@ -90,7 +96,11 @@ std::vector<ToCoreMessage> MenuSet(const scene::AppMenus &menus) {
   std::uint32_t index = 0;
   for (const scene::MenuSpec &spec : menus.Menus()) {
     worker::Menu menu{index++, spec.title, {}};
-    for (const scene::MenuItemSpec &item : spec.items) {
+    // The core's `menu` still holds 32 entries on the wire: the rest of a
+    // longer list goes in batches once the core takes them (entry 29).
+    for (std::size_t at = 0; at < std::min(spec.items.size(), kWireMost);
+         ++at) {
+      const scene::MenuItemSpec &item = spec.items.at(at);
       menu.items.push_back({item.item, item.title, item.enabled, item.shortcut,
                             item.checkable, item.checked});
     }
@@ -694,7 +704,15 @@ std::optional<std::expected<void, std::string>> Worker::OnOwnMessage(
     return OnPong(*pong);
   }
   if (const auto *open = std::get_if<app::OpenPopUp>(&message)) {
-    return OnOpenPopUp(*open);
+    return OnBeginPopUp(*open);
+  }
+  if (const auto *batch = std::get_if<app::MenuItems>(&message);
+      batch != nullptr && batch->kind == kPopUpList) {
+    return OnPopUpBatch(*batch);
+  }
+  if (const auto *end = std::get_if<app::MenuItemsEnd>(&message);
+      end != nullptr && end->kind == kPopUpList) {
+    return OnPopUpEnd(*end);
   }
   return std::nullopt;
 }

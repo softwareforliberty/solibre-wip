@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "loopback_platform.h"
+#include "menu_lists.h"
 #include "scene/grid_geometry.h"
 
 // The numbers are ids, sizes and keysyms.
@@ -94,12 +95,10 @@ void AskToQuit(Rig &rig) {
 template <typename Rig>
 void PickMenuItem(Rig &rig, const std::string &title) {
   std::optional<std::uint32_t> found;
-  for (const auto &message : rig.Loop().Sent()) {
-    if (const auto *set = std::get_if<app::SetMenu>(&message)) {
-      for (const auto &item : set->items) {
-        if (item.title == title) {
-          found = item.item;
-        }
+  for (const auto &set : GatheredMenus(rig.Loop().Sent())) {
+    for (const auto &item : set.items) {
+      if (item.title == title) {
+        found = item.item;
       }
     }
   }

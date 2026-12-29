@@ -51,6 +51,7 @@ using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
+using solibre::toolkit::testing::SentRaw;
 // jscpd:ignore-end
 
 // A menu of First (10), a separator and a disabled Third (30).
@@ -104,6 +105,15 @@ void TestShowBelowAWidgetSendsTheItemsOnce() {
   Fill(menu);
 
   InTurns(harness, {[] {}, [&] { Expect(menu.Show(anchor).has_value()); }});
+
+  // The list comes after its begin, as a batch and its end (R42).
+  const auto begun = SentRaw<app::OpenPopUp>(harness.Platform());
+  Expect(begun.size() == 1 && begun.at(0).items.empty());
+  Expect(begun.at(0).count == 3);
+  const auto batches = SentOf<app::MenuItems>(harness.Platform());
+  Expect(batches.size() == 1 && batches.at(0).kind == 2);
+  Expect(batches.at(0).target == 2 && batches.at(0).count == 3);
+  Expect(SentOf<app::MenuItemsEnd>(harness.Platform()).size() == 1);
 
   const auto opens = SentOf<app::OpenPopUp>(harness.Platform());
   Expect(opens.size() == 1);

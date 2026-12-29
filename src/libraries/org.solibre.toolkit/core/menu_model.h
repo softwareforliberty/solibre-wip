@@ -102,7 +102,8 @@ class MenuModel {
   template <typename Change>
   [[nodiscard]] std::expected<void, Error> EditItem(std::uint32_t id,
                                                     const Change &change);
-  [[nodiscard]] Outbound SetOf(std::size_t index) const;
+  /// Appends the menu at `index` as `set-menu`, its batches and their end.
+  void AppendSetOf(std::size_t index, std::vector<Outbound> &out) const;
 
   std::vector<Menu> menus_;
   std::uint32_t next_key_ = 1;

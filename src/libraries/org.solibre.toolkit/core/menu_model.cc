@@ -12,6 +12,7 @@
 
 #include <solibre/toolkit/error.h>
 
+#include "item_batches.h"
 #include "ports.h"
 #include "protocol/app.h"
 #include "scene/menus.h"
@@ -208,17 +209,21 @@ void MenuModel::Picked(std::uint32_t id) {
   }
 }
 
-Outbound MenuModel::SetOf(std::size_t index) const {
+void MenuModel::AppendSetOf(std::size_t index,
+                            std::vector<Outbound> &out) const {
   const Menu &menu = menus_.at(index);
-  app::SetMenu set;
-  set.menu = static_cast<std::uint32_t>(index);
-  set.title = menu.title;
+  std::vector<app::MenuItem> items;
+  items.reserve(menu.items.size());
   for (const Item &item : menu.items) {
-    set.items.push_back({item.id, item.title, item.enabled, item.shortcut,
-                         item.checked.has_value(),
-                         item.checked.value_or(false)});
+    items.push_back({item.id, item.title, item.enabled, item.shortcut,
+                     item.checked.has_value(), item.checked.value_or(false)});
   }
-  return {Message{std::move(set)}, nullptr};
+  const auto target = static_cast<std::uint32_t>(index);
+  out.push_back(
+      {Message{app::SetMenu{
+           target, menu.title, {}, static_cast<std::uint32_t>(items.size())}},
+       nullptr});
+  AppendItemBatches(ListOf::kMenu, target, items, out);
 }
 
 std::vector<Outbound> MenuModel::Flush() {
@@ -231,7 +236,7 @@ std::vector<Outbound> MenuModel::Flush() {
   removed_from_.reset();
   for (std::size_t each = 0; each < menus_.size(); ++each) {
     if (dirty_.contains(menus_.at(each).key)) {
-      out.push_back(SetOf(each));
+      AppendSetOf(each, out);
     }
   }
   dirty_.clear();
@@ -246,7 +251,7 @@ std::vector<Outbound> MenuModel::Flush() {
 std::vector<Outbound> MenuModel::Replay() {
   std::vector<Outbound> out;
   for (std::size_t each = 0; each < menus_.size(); ++each) {
-    out.push_back(SetOf(each));
+    AppendSetOf(each, out);
   }
   if (settings_) {
     out.push_back({Message{app::SetApp{true}}, nullptr});

@@ -1448,6 +1448,31 @@ void TestTheCreationCarriesTheKindThePlaceAndTheAnchor() {
   }
 }
 
+// Covers: file-tracking R42: a menu window's list follows its creation as
+// batches and an end, in a first flush and in a replay, the creation naming
+// the count.
+void TestAMenuWindowsListFollowsItsCreationInBatches() {
+  PendingChanges pending;
+  FakeWindowEvents events;
+  WindowSpec spec = Desktop(WindowKind::kMenu, {0, 0});
+  spec.items = {{1, "Open", true, "", false, false, false},
+                {0, "", true, "", false, false, false}};
+  WindowModel model{7, spec, &events, pending};
+
+  const auto flushed = model.Flush();
+  const auto replayed = model.Replay();
+
+  for (const auto &out : {flushed, replayed}) {
+    Expect(out.size() >= 3);
+    const auto &create = As<app::CreateWindow>(out.at(0));
+    Expect(create.items.empty() && create.count == 2);
+    const auto &batch = As<app::MenuItems>(out.at(1));
+    Expect(batch.kind == 1 && batch.target == 7 && batch.count == 2);
+    Expect(batch.items.size() == 2 && batch.items.at(0).title == "Open");
+    Expect(As<app::MenuItemsEnd>(out.at(2)).target == 7);
+  }
+}
+
 // Covers: desktop R35: a normal window is `normal`, at no place, anchored to
 // nothing.
 void TestANormalWindowIsSentAsNormalWithNoAnchor() {
@@ -2156,6 +2181,7 @@ int main() {
   TestAMenuWindowIsFittedAndTheDesktopHasTwo();
   TestADesktopWindowsPlaceIsWithinTheScreensBounds();
   TestTheCreationCarriesTheKindThePlaceAndTheAnchor();
+  TestAMenuWindowsListFollowsItsCreationInBatches();
   TestANormalWindowIsSentAsNormalWithNoAnchor();
   TestATitleSetAfterTheWindowIsSentIsSentOnceAsSetTitle();
   TestTheLatestTitleIsInTheCreationAndInAReplay();

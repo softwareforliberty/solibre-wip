@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "drawing/geometry.h"
 #include "frame.h"
@@ -35,12 +36,42 @@ std::unexpected<std::string> Refused(scene::Rule rule) {
 // R14, R24, R26: the app's pop-up, below its anchor or at its point, of the
 // owner it is shown in. A pop-up open already is closed first, answering none
 // (R25); one whose owner has not the keyboard focus answers none at once.
-std::expected<void, std::string> Worker::OnOpenPopUp(
+std::expected<void, std::string> Worker::OnBeginPopUp(
     const app::OpenPopUp &open) {
+  if (auto begun = popping_items_.Begin(2, open.pop_up, open.count); !begun) {
+    return begun;
+  }
+  popping_ = open;
+  return {};
+}
+
+std::expected<void, std::string> Worker::OnPopUpBatch(
+    const app::MenuItems &batch) {
+  return popping_items_.Add(batch);
+}
+
+// The pop-up opens once its list is whole; one the memory can't hold is
+// answered with none (R42).
+std::expected<void, std::string> Worker::OnPopUpEnd(
+    const app::MenuItemsEnd &end) {
+  auto list = popping_items_.End(end);
+  const auto open = std::exchange(popping_, std::nullopt);
+  if (!list) {
+    return std::unexpected(std::move(list.error()));
+  }
+  if (!*list) {
+    ToApp(app::PopUpAnswer{open->pop_up, 0});
+    return {};
+  }
+  return OnOpenPopUp(*open, **std::move(list));
+}
+
+std::expected<void, std::string> Worker::OnOpenPopUp(
+    const app::OpenPopUp &open, std::vector<scene::MenuItemSpec> items) {
   if (const auto from = scene::CheckPopUpFrom(role_.Desktop()); !from) {
     return Refused(from.error());
   }
-  auto menu = PopUpMenu::FromWire(open.items);
+  auto menu = PopUpMenu::Make(std::move(items));
   if (!menu) {
     return Refused(menu.error());
   }
