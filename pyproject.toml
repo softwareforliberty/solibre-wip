@@ -11,6 +11,7 @@ testpaths = [
   "tools/sbom/tests",
   "tools/inputtrace/tests",
   "tools/mutationscope/tests",
+  "tools/gatelogic/tests",
 ]
 addopts = ["--import-mode=importlib"]
 markers = ["subprocess: runs a tool with python -m, in a process of its own"]
@@ -76,6 +77,7 @@ source = [
   "tools/fuzzcheck",
   "tools/inputtrace",
   "tools/mutationscope",
+  "tools/gatelogic",
 ]
 
 omit = ["tools/*/tests/*"]

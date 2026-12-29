@@ -1189,8 +1189,11 @@ keep_quick_times() {
     && mv -- "${log}.new" "${log}" || true
 }
 
-# The lines of build/quick-times.log kept: some hundred quick runs.
-readonly QUICK_TIMES_KEPT_LINES=15000
+# The lines of build/quick-times.log kept: some 1,200 quick runs, a vibe's
+# whole run. A run writes some 100 lines, one a rule, so 15,000 lines kept
+# only seven hours of the files-app vibe (2026-12-29); this many make a log
+# of some 11 MB.
+readonly QUICK_TIMES_KEPT_LINES=120000
 
 # Runs only when executed, so the tests can source the functions.
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

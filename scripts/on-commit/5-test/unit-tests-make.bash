@@ -75,6 +75,13 @@ python_test_folders() {
     return 0
   fi
   while IFS= read -r file; do
+    # The gate's own scripts, which the gate logic's tests run.
+    case "${file}" in
+      scripts/on-commit/* | scripts/on-file-write/* | scripts/by-hand/*)
+        run[gatelogic]=1
+        ;;
+      *) ;;
+    esac
     [[ "${file}" == tools/*/* ]] || continue
     name="${file#tools/}"
     run[${name%%/*}]=1
