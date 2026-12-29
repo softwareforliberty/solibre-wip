@@ -1926,6 +1926,20 @@ void SendKeyEvent(Rig &rig, std::uint32_t keysym, const std::string &text) {
   Expect(rig.worker.OnCore(worker::Key{1, keysym, text, false}).has_value());
 }
 
+// A press and its release in the text area, near its top.
+void ClickInTheArea(Rig &rig) {
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kPress,
+                                     worker::Button::kLeft, 30 * 256, 10 * 256,
+                                     1000})
+             .has_value());
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kRelease,
+                                     worker::Button::kLeft, 30 * 256, 10 * 256,
+                                     2000})
+             .has_value());
+}
+
 // The bytes shaped for the same keys, presses, scrolls and frames over a text
 // of `bytes` bytes, with the app's connection full throughout.
 std::size_t ShapedForTheSameEvents(std::size_t bytes) {
@@ -1947,16 +1961,7 @@ std::size_t ShapedForTheSameEvents(std::size_t bytes) {
   Apply(rig.worker, app::Commit{});
   rig.output.Advance(100'000);
   rig.worker.OnTime();
-  Expect(rig.worker
-             .OnCore(worker::Pointer{1, worker::PointerKind::kPress,
-                                     worker::Button::kLeft, 30 * 256, 10 * 256,
-                                     1000})
-             .has_value());
-  Expect(rig.worker
-             .OnCore(worker::Pointer{1, worker::PointerKind::kRelease,
-                                     worker::Button::kLeft, 30 * 256, 10 * 256,
-                                     2000})
-             .has_value());
+  ClickInTheArea(rig);
   Expect(rig.worker
              .OnCore(worker::Scroll{1, worker::ScrollSource::kWheel, 0, -240,
                                     false})
@@ -1979,6 +1984,48 @@ void TestTheBytesShapedForTheSameEventsAreEqualIn1MiBAnd128MiB() {
   const std::size_t large = ShapedForTheSameEvents(std::size_t{128} << 20);
   Expect(small > 0);
   Expect(small == large);
+}
+
+// Covers: file-tracking R46: a text area of an app whose connection is full
+// still scrolls with the wheel and blinks its caret, each in a frame of the
+// worker's own.
+void TestAHungAppsAreaStillScrollsAndBlinks() {
+  Rig rig;
+  MakeWindow(rig.worker);
+  AddArea(rig.worker);
+  const auto text = RepeatedLines(std::size_t{1} << 16);
+  rig.output.SayAreaTextShared(text);
+  auto set = SetAreaTextOf(0);
+  set.text.bytes = text->size();
+  Apply(rig.worker, std::move(set));
+  Apply(rig.worker, app::Commit{});
+  LetTheBuffersGo(rig);
+  FocusAndForget(rig);
+  // A click in the area focuses it.
+  ClickInTheArea(rig);
+  LetTheBuffersGo(rig);
+  // The app's connection is full from here on.
+  rig.output.SetAppRoom(0);
+  std::size_t frames = rig.output.Count("core frame");
+  Expect(rig.worker
+             .OnCore(worker::Pointer{1, worker::PointerKind::kMotion,
+                                     worker::Button::kLeft, 31 * 256, 11 * 256,
+                                     3000})
+             .has_value());
+  Expect(rig.worker
+             .OnCore(
+                 worker::Scroll{1, worker::ScrollSource::kWheel, 0, 240, false})
+             .has_value());
+  rig.output.Advance(300'000);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core frame") > frames);
+  LetTheBuffersGo(rig);
+  frames = rig.output.Count("core frame");
+  const auto deadline = rig.worker.NextDeadline();
+  Expect(deadline.has_value());
+  rig.output.Advance(deadline.value_or(0) - rig.output.Now());
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core frame") == frames + 1);
 }
 
 void TestADestroyedWindowIsGoneAndItsBuffersAreDropped() {
@@ -3515,6 +3562,7 @@ int main() {
   TestAChangeOutsideTheTextIsAProblemOfTheApp();
   TestTheAnswerOfASetCarriesItsSerial();
   TestTheBytesShapedForTheSameEventsAreEqualIn1MiBAnd128MiB();
+  TestAHungAppsAreaStillScrollsAndBlinks();
   TestADestroyedWindowIsGoneAndItsBuffersAreDropped();
   TestAWindowDestroyedAndMadeAgainIsGoneThenNewWithBuffersOfItsOwn();
   TestABufferThePortCannotMakeEndsTheWorker();

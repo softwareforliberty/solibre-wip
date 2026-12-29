@@ -2711,10 +2711,42 @@ void TestAPressHeldBelowTheAreaScrollsItAndGivesTheAppADragToTheLastLine() {
   Expect(pointers.at(0).paragraph == 6);
 }
 
+// Covers: file-tracking R46: a finger moves a text area's text at once, the
+// worker's alone.
+void TestAFingerScrollsATextArea() {
+  Rig rig;
+  ShownArea(rig, NumberedLines(30));
+  Pointer(rig, PointerKind::kMotion, 30, 30);
+  (void)rig.Frame();
+  const double before = Resolved(rig, 5).area_lines.at(0).origin.y;
+  for (int i = 0; i < 5; ++i) {
+    ScrollBy(rig, ScrollSourceKind::kFinger, 6 * 256, false,
+             kNow + (10 + 20 * i) * kMs);
+  }
+  (void)rig.Frame(kNow + 90 * kMs);
+  Expect(Resolved(rig, 5).area_lines.at(0).origin.y < before - 10);
+}
+
+// Covers: file-tracking R46: a text area's scroll bar drags its text, the
+// worker's alone.
+void TestATextAreasScrollBarDragsItsText() {
+  Rig rig;
+  ShownArea(rig, NumberedLines(30));
+  Pointer(rig, PointerKind::kMotion, 67, 12);
+  (void)rig.Frame();
+  const double before = Resolved(rig, 5).area_lines.at(0).origin.y;
+  Pointer(rig, PointerKind::kPress, 67, 12);
+  Pointer(rig, PointerKind::kMotion, 67, 30);
+  (void)rig.Frame(kNow + kMs);
+  Expect(Resolved(rig, 5).area_lines.at(0).origin.y < before);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAFingerScrollsATextArea();
+  TestATextAreasScrollBarDragsItsText();
   TestAFocusedFieldInABoxDisabledLaterLosesTheFocusAndTellsTheApp();
   TestAFieldInADisabledBoxTakesNeitherTheFirstFocusNorTab();
   TestARegionInADisabledBoxTakesNoPress();
