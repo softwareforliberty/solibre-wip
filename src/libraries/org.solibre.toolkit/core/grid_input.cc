@@ -11,8 +11,6 @@
 #include "protocol/app.h"
 #include "scene/grid_geometry.h"
 #include "scene/grid_keys.h"
-#include "scene/keysyms.h"
-#include "scene/printable.h"
 
 namespace solibre::toolkit::detail {
 
@@ -44,85 +42,17 @@ class Held {
 // The outbox here has no limit on the events a call adds.
 constexpr std::size_t kNoLimit = std::numeric_limits<std::size_t>::max();
 
-std::optional<GridKey> ArrowOf(std::uint32_t keysym) {
-  switch (keysym) {
-    case display::keysym::kLeft:
-      return GridKey::kLeft;
-    case display::keysym::kRight:
-      return GridKey::kRight;
-    case display::keysym::kUp:
-      return GridKey::kUp;
-    case display::keysym::kDown:
-      return GridKey::kDown;
-    default:
-      return std::nullopt;
-  }
-}
-
-// Tab and Enter, with or without Shift (ISO_Left_Tab is Shift+Tab).
-std::optional<GridKey> TabOrEnterOf(std::uint32_t keysym, bool shift) {
-  if (keysym == display::keysym::kIsoLeftTab) {
-    return GridKey::kShiftTab;
-  }
-  if (keysym == display::keysym::kTab) {
-    return shift ? GridKey::kShiftTab : GridKey::kTab;
-  }
-  if (keysym == display::keysym::kReturn ||
-      keysym == display::keysym::kKeypadEnter) {
-    return shift ? GridKey::kShiftEnter : GridKey::kEnter;
-  }
-  return std::nullopt;
-}
-
 }  // namespace
 
 std::optional<GridKey> GridKeyOf(const app::Key &key) {
   const Held held(key.modifiers);
-  if (held.Command()) {
-    return std::nullopt;
-  }
-  if (const auto leaving = TabOrEnterOf(key.keysym, held.Shift())) {
-    return leaving;
-  }
-  switch (key.keysym) {
-    case display::keysym::kBackSpace:
-      return GridKey::kBackSpace;
-    case display::keysym::kDelete:
-      return GridKey::kDelete;
-    case display::keysym::kF2:
-      return GridKey::kF2;
-    case display::keysym::kEscape:
-      return GridKey::kEscape;
-    default:
-      break;
-  }
-  // Shift with an arrow selects, which a grid does not (R16).
-  if (const auto arrow = ArrowOf(key.keysym)) {
-    return held.Shift() ? std::nullopt : arrow;
-  }
-  return display::IsPrintable(key.text) ? std::optional(GridKey::kText)
-                                        : std::nullopt;
+  return display::GridKeyFor(key.keysym, key.text, held.Shift(),
+                             held.Command());
 }
 
 std::optional<GridKey> EditKeyOf(const app::Key &key) {
-  const std::optional<GridKey> grid_key = GridKeyOf(key);
-  if (!grid_key) {
-    return std::nullopt;
-  }
-  switch (*grid_key) {
-    case GridKey::kTab:
-    case GridKey::kShiftTab:
-    case GridKey::kEnter:
-    case GridKey::kShiftEnter:
-    // Up and Down, which a field of one line gives no other use.
-    case GridKey::kUp:
-    case GridKey::kDown:
-      return grid_key;
-    case GridKey::kEscape:
-      return Held(key.modifiers).Shift() ? std::nullopt : grid_key;
-    default:
-      return std::nullopt;
-  }
+  const Held held(key.modifiers);
+  return display::EditKeyFor(key.keysym, held.Shift(), held.Command());
 }
 
 std::optional<display::GridEffects> GridInput::Key(const app::Key &key) {

@@ -780,85 +780,16 @@ Effects Interaction::PressKey(const KeyInput &key, const ResolvedFrame &frame) {
   return effects;
 }
 
-namespace {
-
-struct KeyAndGridKey {
-  std::uint32_t keysym;
-  GridKey key;
-};
-
-// The keys of a focused grid that have no modifier but Shift.
-constexpr std::array<KeyAndGridKey, 4> kArrows{{
-    {keysym::kLeft, GridKey::kLeft},
-    {keysym::kRight, GridKey::kRight},
-    {keysym::kUp, GridKey::kUp},
-    {keysym::kDown, GridKey::kDown},
-}};
-constexpr std::array<KeyAndGridKey, 4> kEditing{{
-    {keysym::kBackSpace, GridKey::kBackSpace},
-    {keysym::kDelete, GridKey::kDelete},
-    {keysym::kF2, GridKey::kF2},
-    {keysym::kEscape, GridKey::kEscape},
-}};
-
-template <std::size_t Size>
-std::optional<GridKey> Lookup(const std::array<KeyAndGridKey, Size> &table,
-                              std::uint32_t keysym) {
-  const auto *found = std::ranges::find(table, keysym, &KeyAndGridKey::keysym);
-  return found == table.end() ? std::nullopt : std::optional(found->key);
-}
-
-// Tab and Enter, with or without Shift (ISO_Left_Tab is Shift+Tab).
-std::optional<GridKey> TabOrEnterKey(std::uint32_t keysym, bool shift) {
-  if (keysym == keysym::kIsoLeftTab) {
-    return GridKey::kShiftTab;
-  }
-  if (keysym == keysym::kTab) {
-    return shift ? GridKey::kShiftTab : GridKey::kTab;
-  }
-  if (IsEnter(keysym)) {
-    return shift ? GridKey::kShiftEnter : GridKey::kEnter;
-  }
-  return std::nullopt;
-}
-
-}  // namespace
-
+// The rules are the scene's, which the toolkit's grid acts on as well.
 std::optional<GridKey> Interaction::GridKeyOf(const KeyInput &key) const {
-  if (Control() || Super() || Alt()) {
-    return std::nullopt;
-  }
-  // Shift with an arrow selects, which a grid does not (R16).
-  if (const auto arrow = Lookup(kArrows, key.keysym)) {
-    return Shift() ? std::nullopt : arrow;
-  }
-  if (const auto editing = Lookup(kEditing, key.keysym)) {
-    return editing;
-  }
-  if (const std::optional<GridKey> edit = EditKeyOf(key)) {
-    return edit;
-  }
-  return IsPrintable(key.text) ? std::optional(GridKey::kText) : std::nullopt;
+  return GridKeyFor(key.keysym, key.text, Shift(),
+                    Control() || Super() || Alt());
 }
 
 // The keys that end or leave an open edit (R20): Enter, Tab, Escape, and Up
 // and Down, which a field of one line gives no other use.
 std::optional<GridKey> Interaction::EditKeyOf(const KeyInput &key) const {
-  if (Control() || Super() || Alt()) {
-    return std::nullopt;
-  }
-  if (const auto leaving = TabOrEnterKey(key.keysym, Shift())) {
-    return leaving;
-  }
-  if (Shift()) {
-    return std::nullopt;
-  }
-  if (key.keysym == keysym::kEscape) {
-    return GridKey::kEscape;
-  }
-  const auto vertical = Lookup(kArrows, key.keysym);
-  return vertical == GridKey::kUp || vertical == GridKey::kDown ? vertical
-                                                                : std::nullopt;
+  return EditKeyFor(key.keysym, Shift(), Control() || Super() || Alt());
 }
 
 bool Interaction::GridKeys(const KeyInput &key,

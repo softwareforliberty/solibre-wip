@@ -5,6 +5,7 @@
 #define SOLIBRE_DISPLAY_SCENE_GRID_KEYS_H_
 
 #include <cstdint>
+#include <optional>
 #include <string_view>
 
 namespace solibre::display {
@@ -28,6 +29,20 @@ enum class GridKey : std::uint8_t {
   /// Any other key: it changes nothing.
   kOther,
 };
+
+/// The grid key a key is, on a focused grid, from its keysym and its text:
+/// arrows without Shift, Tab and Enter with or without it, Escape, BackSpace,
+/// Delete, F2 and printable text; none for any key with Control, Super or Alt
+/// held (`command`). The worker uses it to leave such keys to the app, and the
+/// toolkit's grid acts on them, so the two never disagree.
+[[nodiscard]] std::optional<GridKey> GridKeyFor(std::uint32_t keysym,
+                                                std::string_view text,
+                                                bool shift, bool command);
+
+/// The grid key of a key in an open edit's field (R20): Tab and Enter with or
+/// without Shift, Escape without it, and Up and Down.
+[[nodiscard]] std::optional<GridKey> EditKeyFor(std::uint32_t keysym,
+                                                bool shift, bool command);
 
 /// The fields an edit lives in.
 enum class GridField : std::uint8_t { kEditField, kBar };

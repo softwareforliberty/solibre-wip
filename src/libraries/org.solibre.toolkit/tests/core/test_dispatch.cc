@@ -535,14 +535,14 @@ void TestAGridPointerGoesToTheInput() {
   GridFixture fixture(10, 10);
   const std::uint32_t grid = fixture.node->Id();
 
-  fixture.dispatch.Handle(app::GridPointer{1, grid, 3, 2, false, 1, 0, 0});
-  Expect(fixture.events.grid_events.size() == 1);
-  Expect(fixture.node->Heard().selected == Cell{3, 2});
-
   fixture.dispatch.Handle(app::GridPointer{1, grid, 0, 0, true, 1, 0, 0});
   fixture.dispatch.Handle(app::GridPointer{1, grid, 10, 0, false, 1, 0, 0});
   fixture.dispatch.Handle(app::GridPointer{1, 77, 0, 0, false, 1, 0, 0});
+  Expect(fixture.events.grid_events.empty());
+
+  fixture.dispatch.Handle(app::GridPointer{1, grid, 3, 2, false, 1, 0, 0});
   Expect(fixture.events.grid_events.size() == 1);
+  Expect(fixture.node->Heard().selected == Cell{3, 2});
 
   // The worker sends every press with a count of 1; the input counts them: a
   // second press on the selected cell within 500 ms starts an edit.
