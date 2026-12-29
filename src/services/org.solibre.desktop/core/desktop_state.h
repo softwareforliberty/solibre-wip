@@ -127,6 +127,10 @@ class DesktopState {
   /// A press on a row of the open menu (R27): the menu closes and the row's
   /// request is made, unless the row is disabled or a separator.
   [[nodiscard]] Effects PressItem(std::size_t title, std::size_t row);
+  /// A press on item `item` of the submenu of row `row` of the open menu
+  /// (file-tracking R36): as `PressItem`, with the submenu item's request.
+  [[nodiscard]] Effects PressSubmenuItem(std::size_t title, std::size_t row,
+                                         std::size_t item);
   /// A press on a tile: it activates its app (R38), unless a menu is open,
   /// when it only closes it (R26).
   [[nodiscard]] Effects PressTile(std::size_t tile);

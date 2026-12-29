@@ -22,14 +22,20 @@ inline constexpr std::uint32_t kQuitItem = 3;
 /// An item of a menu as the bar's menu window shows it.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // Plain values that the views read.
-struct Item {
+struct Item {  // NOLINT(misc-no-recursion): copying copies the submenu's items
   std::uint32_t id = kSeparatorItem;
   std::string title;
   bool enabled = true;
   std::string shortcut;
   // Whether it shows its check mark, or none for an item that isn't checkable.
   std::optional<bool> checked = std::nullopt;
+  // Whether it opens a submenu, which holds its items (file-tracking R29,
+  // R36); none of them opens one.
+  bool is_submenu = false;
+  // NOLINTNEXTLINE(readability-redundant-member-init): the compiler asks for it
+  std::vector<Item> submenu = {};
 
+  // NOLINTNEXTLINE(misc-no-recursion): compares the submenu's items too
   [[nodiscard]] bool operator==(const Item &) const = default;
 };
 

@@ -7,6 +7,7 @@
 #include "core/desktop_state.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <variant>
@@ -352,16 +353,19 @@ void TestANewScreenSizeClosesTheOpenMenuAndTheSameSizeDoesNot() {
 
 // Picking an item (R27) and the About windows (R39).
 
+// The effects close the menu and pick `item` of the app at place 0.
+void ExpectPicks(const Effects &effects, std::uint32_t item) {
+  Expect(effects.close_menu);
+  Expect(std::holds_alternative<Pick>(effects.request));
+  Expect(As<Pick>(effects.request).app == 0);
+  Expect(As<Pick>(effects.request).item == item);
+}
+
 void TestAnAppsOwnItemPicksIt() {
   DesktopState state = MakeFocused();
   Ignore(state.PressTitle(2));
 
-  const Effects effects = state.PressItem(2, 0);
-
-  Expect(effects.close_menu);
-  Expect(std::holds_alternative<Pick>(effects.request));
-  Expect(As<Pick>(effects.request).app == 0);
-  Expect(As<Pick>(effects.request).item == 10);
+  ExpectPicks(state.PressItem(2, 0), 10);
   Expect(!state.Open());
 }
 
@@ -374,6 +378,47 @@ void TestADisabledItemASeparatorAndARowThereIsNotDoNothing() {
   ExpectNothing(state.PressItem(2, 3));
   ExpectNothing(state.PressItem(2, 99));
   // The menu stays open.
+  Expect(state.Open() == std::optional<std::size_t>(2));
+}
+
+// A File menu of Open (10), a submenu Recent (12) of A (20), a separator and a
+// disabled B (21), and a disabled submenu Off (13) of C (22).
+DesktopState MakeFocusedWithSubmenus() {
+  Item recent{12, "Recent", true, {}};
+  recent.is_submenu = true;
+  recent.submenu = {Item{20, "A", true, {}}, Item{0, {}, false, {}},
+                    Item{21, "B", false, {}}};
+  Item off{13, "Off", false, {}};
+  off.is_submenu = true;
+  off.submenu = {Item{22, "C", true, {}}};
+  DesktopState state = MakeState();
+  Ignore(state.OnFocusedApp(
+      0, true, {Menu{"File", {Item{10, "Open", true, {}}, recent, off}}}));
+  return state;
+}
+
+// Covers: file-tracking R36: a pick in a submenu closes the menu and asks the
+// app for the item as a menu item's pick does; a press on the submenu item
+// itself, a separator, a disabled item and a place there is not do nothing.
+void TestAPickInASubmenuPicksItsItem() {
+  DesktopState state = MakeFocusedWithSubmenus();
+  Ignore(state.PressTitle(2));
+
+  ExpectPicks(state.PressSubmenuItem(2, 1, 0), 20);
+  Expect(!state.Open());
+}
+
+void TestAPressThatPicksNothingInASubmenuLeavesTheMenuOpen() {
+  DesktopState state = MakeFocusedWithSubmenus();
+  Ignore(state.PressTitle(2));
+
+  ExpectNothing(state.PressSubmenuItem(2, 1, 1));
+  ExpectNothing(state.PressSubmenuItem(2, 1, 2));
+  ExpectNothing(state.PressSubmenuItem(2, 1, 9));
+  ExpectNothing(state.PressSubmenuItem(2, 0, 0));
+  ExpectNothing(state.PressSubmenuItem(2, 2, 0));
+  ExpectNothing(state.PressSubmenuItem(1, 1, 0));
+  ExpectNothing(state.PressItem(2, 1));
   Expect(state.Open() == std::optional<std::size_t>(2));
 }
 
@@ -604,6 +649,8 @@ int main() {
   TestANewScreenSizeClosesTheOpenMenuAndTheSameSizeDoesNot();
   TestAnAppsOwnItemPicksIt();
   TestADisabledItemASeparatorAndARowThereIsNotDoNothing();
+  TestAPickInASubmenuPicksItsItem();
+  TestAPressThatPicksNothingInASubmenuLeavesTheMenuOpen();
   TestARowOfAMenuThatIsNotOpenDoesNothing();
   TestTheAppMenuQuitsAndOpensSettingsOfTheFocusedApp();
   TestSettingsDoesNothingWhileTheAppDoesNotHandleIt();

@@ -220,11 +220,31 @@ Effects DesktopState::PressItem(std::size_t title, std::size_t row) {
     return {};
   }
   const Item &item = menu.items[row];
-  if (item.id == kSeparatorItem || !item.enabled) {
+  if (item.id == kSeparatorItem || !item.enabled || item.is_submenu) {
     return {};
   }
   Effects effects = CloseOpen();
   effects.request = ItemRequest(title, item.id);
+  return effects;
+}
+
+Effects DesktopState::PressSubmenuItem(std::size_t title, std::size_t row,
+                                       std::size_t item) {
+  if (open_ != title) {
+    return {};
+  }
+  const Menu menu = MenuAt(title);
+  if (row >= menu.items.size() || !menu.items[row].is_submenu ||
+      !menu.items[row].enabled) {
+    return {};
+  }
+  const std::vector<Item> &items = menu.items[row].submenu;
+  if (item >= items.size() || items[item].id == kSeparatorItem ||
+      !items[item].enabled) {
+    return {};
+  }
+  Effects effects = CloseOpen();
+  effects.request = ItemRequest(title, items[item].id);
   return effects;
 }
 
