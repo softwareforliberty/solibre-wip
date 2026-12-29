@@ -181,6 +181,15 @@ struct DocumentController::Impl {
   /// Writes the recent documents when they differ from those kept, after
   /// asking where each tracked document's file is (R10, R26).
   void KeepRecent();
+  /// Makes the File menu's Open Recent submenu in `menu`, after the item
+  /// before it (R19; open_recent.cc).
+  void AddRecentMenu(toolkit::Menu &menu);
+  /// Rebuilds the Open Recent submenu when the recent documents differ from
+  /// what it shows (R22, R25).
+  void RebuildRecentMenu();
+  /// Picking the Open Recent entry of `path`: nothing at the path drops the
+  /// entry first, then the path is opened (R23).
+  void OpenRecent(const std::string &path);
   [[nodiscard]] detail::Location WhereIs(detail::DocId doc) const;
   /// The folder the Save window `effect` shows begins in (R11): the one the
   /// state gave, but a deleted document's last folder only while it is below
@@ -247,6 +256,9 @@ struct DocumentController::Impl {
   toolkit::MenuItem *close_ = nullptr;
   toolkit::MenuItem *save_ = nullptr;
   toolkit::MenuItem *save_as_ = nullptr;
+  // The Open Recent submenu, and the paths it shows once built.
+  toolkit::Submenu *recent_menu_ = nullptr;
+  std::optional<std::vector<std::string>> shown_recent_;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 

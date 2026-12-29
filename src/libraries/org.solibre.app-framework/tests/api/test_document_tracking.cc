@@ -58,7 +58,7 @@ const std::string kChangedStart =
 constexpr std::uint32_t kDocument = 2;
 constexpr std::uint32_t kWindow = 2;
 // The File menu's Save.
-constexpr std::uint32_t kSave = 4;
+constexpr std::uint32_t kSave = 6;
 
 DocumentOptions Options() {
   DocumentOptions options;

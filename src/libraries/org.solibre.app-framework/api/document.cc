@@ -190,6 +190,7 @@ void DocumentController::Impl::BuildMenus() {
                               Guarded([this] { Apply(state_.New()); })));
     static_cast<void>(AddItem(menu, "Open\xE2\x80\xA6", "Super+O",
                               Guarded([this] { Apply(state_.OpenWindow()); })));
+    AddRecentMenu(menu);
     Ignore(menu.AddSeparator());
     close_ = AddItem(menu, "Close Window", "", Guarded([this] {
                        if (const auto doc = state_.FocusedDocument()) {

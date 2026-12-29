@@ -442,6 +442,20 @@ class DocumentRig {
     return enabled;
   }
 
+  /// The items of the submenu item `title` of the menu `menu`, as the worker
+  /// was last sent its list; none when there is no such list.
+  [[nodiscard]] std::vector<app::MenuItem> SubmenuItems(
+      const std::string &menu, const std::string &title) {
+    const std::uint32_t list = ItemId(menu, title);
+    std::vector<app::MenuItem> items;
+    for (const auto &batch : SentOf<app::MenuItems>(harness.Platform())) {
+      if (batch.list == list) {
+        items = batch.items;
+      }
+    }
+    return items;
+  }
+
   /// The titles of the windows created, in order.
   [[nodiscard]] std::vector<std::string> WindowTitles() {
     std::vector<std::string> titles;

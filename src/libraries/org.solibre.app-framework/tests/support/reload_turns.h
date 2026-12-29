@@ -32,8 +32,8 @@ inline constexpr std::uint32_t kDocument = 2;
 inline constexpr std::uint32_t kWindow = 2;
 inline constexpr std::uint32_t kAlertWindow = 3;
 // The Edit menu's Undo and Redo.
-inline constexpr std::uint32_t kUndo = 6;
-inline constexpr std::uint32_t kRedo = 7;
+inline constexpr std::uint32_t kUndo = 8;
+inline constexpr std::uint32_t kRedo = 9;
 // The buttons of the Changed alert: Keep As-Is, then Reload.
 inline constexpr std::uint32_t kKeepAsIs = 4;
 inline constexpr std::uint32_t kReload = 6;

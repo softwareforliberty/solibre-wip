@@ -26,7 +26,7 @@ namespace app = solibre::display::protocol::app;
 using solibre::testing::Expect;
 
 // The File menu's Close.
-constexpr std::uint32_t kCloseItem = 3;
+constexpr std::uint32_t kCloseItem = 5;
 
 const std::string kNoMemoryAlert =
     "\xE2\x80\x9Cnotes.txt\xE2\x80\x9D can't be opened because there isn't "

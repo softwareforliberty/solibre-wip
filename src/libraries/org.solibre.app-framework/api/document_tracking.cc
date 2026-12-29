@@ -178,6 +178,7 @@ void DocumentController::Impl::KeepRecent() {
   if (recent_.Paths() != kept_ && recent_store_->Store(recent_.Paths())) {
     kept_ = recent_.Paths();
   }
+  RebuildRecentMenu();
 }
 
 // R11: the Save window of a deleted document begins in its file's last folder

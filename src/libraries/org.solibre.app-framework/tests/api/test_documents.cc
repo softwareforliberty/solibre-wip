@@ -71,11 +71,11 @@ app::Region ClickOn(std::uint32_t window, std::uint32_t node) {
 // `Edit` menu's.
 constexpr std::uint32_t kNew = 1;
 constexpr std::uint32_t kOpen = 2;
-constexpr std::uint32_t kCloseWindow = 3;
-constexpr std::uint32_t kSave = 4;
-constexpr std::uint32_t kSaveAs = 5;
-constexpr std::uint32_t kUndo = 6;
-constexpr std::uint32_t kRedo = 7;
+constexpr std::uint32_t kCloseWindow = 5;
+constexpr std::uint32_t kSave = 6;
+constexpr std::uint32_t kSaveAs = 7;
+constexpr std::uint32_t kUndo = 8;
+constexpr std::uint32_t kRedo = 9;
 
 // The rig with the file of notes in it, and its controller started.
 void StartWithNotes(DocumentRig &rig) {
@@ -144,9 +144,9 @@ void TestStartMakesOneUntitledWindowAndTheFileMenuFirst() {
   for (const auto &item : menus.at(0).items) {
     titles.push_back(item.title);
   }
-  Expect(titles == (std::vector<std::string>{"New", "Open\xE2\x80\xA6", "",
-                                             "Close Window", "Save",
-                                             "Save As\xE2\x80\xA6"}));
+  Expect(titles == (std::vector<std::string>{"New", "Open\xE2\x80\xA6",
+                                             "Open Recent", "", "Close Window",
+                                             "Save", "Save As\xE2\x80\xA6"}));
   Expect(rig.Enabled("File", "Save") && rig.Enabled("File", "Close Window"));
 }
 
