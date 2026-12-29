@@ -1115,6 +1115,7 @@ main() {
   step::print_slowest
   leave_full_run_pass "${start_tree}"
   record_quick_pass "${#failed[@]}"
+  keep_quick_times
 
   if ((${#failed[@]} > 0)); then
     keep_refusal
@@ -1158,6 +1159,38 @@ keep_refusal() {
 
 # The lines of build/gate-refusals.log kept: some fifty refusals.
 readonly REFUSALS_KEPT_LINES=3000
+
+# Adds an `--only quick` run's checks to the end of the checkout's
+# build/quick-times.log, one line each, tab-separated: when it ended, the
+# branch, passed or failed, the seconds, and the check, with a line for the
+# whole run named "(run)". It keeps the last QUICK_TIMES_KEPT_LINES lines.
+# A builder's quick run, and vibes' light gate, print only whether they
+# passed, which left the time of each check unknown (2026-12-29). Never
+# fails the run.
+# Globals:
+#   ONLY_CHECK, VIBES_RULES_BITE (optional), VIBES_GATE_CHECKOUT (optional),
+#   failed, step_seconds
+keep_quick_times() {
+  [[ "${ONLY_CHECK}" == quick && -z "${VIBES_RULES_BITE:-}" ]] || return 0
+  local checkout="${VIBES_GATE_CHECKOUT:-.}" when branch result=passed name
+  local log="${checkout}/build/quick-times.log"
+  when="$(date '+%Y-%m-%d %H:%M:%S')"
+  branch="$(git -C "${checkout}" branch --show-current 2>/dev/null)"
+  ((${#failed[@]} == 0)) || result=failed
+  {
+    printf '%s\t%s\t%s\t%s\t(run)\n' "${when}" "${branch}" "${result}" \
+      "${SECONDS}"
+    for name in "${!step_seconds[@]}"; do
+      printf '%s\t%s\t%s\t%s\t%s\n' "${when}" "${branch}" "${result}" \
+        "${step_seconds[${name}]}" "${name}"
+    done
+  } >>"${log}" 2>/dev/null || return 0
+  tail -n "${QUICK_TIMES_KEPT_LINES}" -- "${log}" >"${log}.new" \
+    && mv -- "${log}.new" "${log}" || true
+}
+
+# The lines of build/quick-times.log kept: some hundred quick runs.
+readonly QUICK_TIMES_KEPT_LINES=15000
 
 # Runs only when executed, so the tests can source the functions.
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then

@@ -346,14 +346,18 @@ nearest_includer() {
 # (lint-in-background.bash) with a record in LATE_LINT_DIR: one over
 # TIDY_ON_WRITE_SECONDS, which is every one by default, goes on after this
 # returns, and the next write's check, or the gate's `late c++ lint` check,
-# which --only quick runs, reports its findings (W103). A header's other
-# includers are linted in the background (lint_includers_later, W105).
+# which --only quick runs, reports its findings (W103). A header's nearest
+# other includers are linted in the background (lint_includers_later, W105),
+# those the gate lints (cxx_includers_by_names --nearest); the audit lints
+# the rest. Every includer had been, 132 sources for one toolkit header,
+# beside the builder's work and again at the header's next write.
 # Globals:
 #   LATE_LINT_DIR
 # Arguments:
 #   The C++ sources and headers written, as paths from the checkout's root.
 cxx_lint_written() {
   local file sources=() includers=() lint=() light=() headers=() others=()
+  local reaching=() nearest=()
   for file; do
     case "${file}" in
       *.cc) sources+=("${file}") ;;
@@ -364,7 +368,10 @@ cxx_lint_written() {
           || mapfile -t includers < <(cxx_includers_by_name "${file}")
         mapfile -t includers < <(cxx_host_only "${includers[@]}")
         ((${#includers[@]} == 0)) || headers+=("${file}")
-        others+=("${includers[@]}")
+        reaching+=("${includers[@]}")
+        mapfile -t nearest < <(cxx_includers_by_names --nearest "${file}")
+        mapfile -t nearest < <(cxx_host_only "${nearest[@]}")
+        others+=("${nearest[@]}")
         mapfile -t light < <(printf '%s\n' "${includers[@]}" | grep -v '/render/')
         ((${#light[@]} == 0)) || includers=("${light[@]}")
         ((${#includers[@]} == 0)) \
@@ -376,7 +383,7 @@ cxx_lint_written() {
   # The lints of earlier writes of the header's includers are out of date,
   # and so is every earlier write's lint of a file changed since: stopped
   # before this one starts, rather than left to use the CPU it needs.
-  late_lint_drop_reaching "${PWD}" "${others[@]}"
+  late_lint_drop_reaching "${PWD}" "${reaching[@]}"
   late_lint_drop_stale "${PWD}"
   mapfile -t lint < <(cxx_host_only "${sources[@]}")
   ((${#lint[@]} > 0)) || return 0
