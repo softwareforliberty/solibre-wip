@@ -9,6 +9,8 @@
 #include <string_view>
 #include <vector>
 
+#include <solibre/toolkit/types.h>
+
 #include "area_copy.h"
 #include "area_out.h"
 #include "area_pending.h"
