@@ -118,14 +118,24 @@ void TestAReadOfAShownSheetLeavesTheUndoStackAsItWas() {
   Harness harness;
   SheetDocument document(harness.App(), solibre::memory::HeapMemory());
   ReadAndShow(document, "1\r\n");
+  // A step the stack already holds, as an edit of a cell leaves.
+  bool held = false;
   bool kept = false;
   harness.App().Post([&] {
+    solibre::undo::UndoStack &stack = document.UndoStack();
+    Expect(stack
+               .Register("Typing",
+                         [] { return solibre::undo::UndoResult::kNothing; })
+               .has_value());
+    stack.EndTurn();
+    held = stack.CanUndo() && !stack.IsClean();
     Expect(document.Read(BytesOf("2\r\n")).has_value());
-    kept = !document.UndoStack().CanUndo() && document.UndoStack().IsClean();
+    kept = stack.CanUndo() && !stack.IsClean() && stack.UndoName() == "Typing";
   });
 
   Expect(harness.Run({Messages()}) == 1);
 
+  Expect(held);
   Expect(kept);
 }
 

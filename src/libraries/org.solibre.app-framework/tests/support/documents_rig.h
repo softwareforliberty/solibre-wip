@@ -488,6 +488,19 @@ class DocumentRig {
         sets, [&text](const auto &set) { return set.text == text; });
   }
 
+  /// The fill the last record sent for button `node` of window `window` gave
+  /// it; empty when none was sent.
+  [[nodiscard]] std::string FillOfButton(std::uint32_t window,
+                                         std::uint32_t node) {
+    std::string fill;
+    for (const auto &set : SentOf<app::SetButton>(harness.Platform())) {
+      if (set.window == window && set.node == node) {
+        fill = set.container.fill;
+      }
+    }
+    return fill;
+  }
+
   /// Whether some label sent to the worker begins with `text`.
   [[nodiscard]] bool SaidTextStartingWith(const std::string &text) {
     const auto sets = SentOf<app::SetText>(harness.Platform());

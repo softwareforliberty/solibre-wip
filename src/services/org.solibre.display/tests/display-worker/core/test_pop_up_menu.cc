@@ -342,6 +342,33 @@ void TestATallMenuHasAnArrowRowWhereItemsLieBeyond() {
   Expect(titles.back() == kDown);
 }
 
+// Covers: file-tracking R43: the arrow is `menu.text`, centered in a row as
+// high as an item, which is a box and no button.
+void TestAnArrowIsCenteredInMenuTextInARowAsHighAsAnItem() {
+  auto made = PopUpMenu::Make(ManyItems());
+  made->Fit(8 + 24 + (9 * 24));
+  const auto messages = made->Build(1);
+  std::size_t arrows = 0;
+  for (const app::SetText &text : TextsOf(messages)) {
+    if (text.text == kDown) {
+      ++arrows;
+      Expect(text.colour == "menu.text");
+    }
+  }
+  Expect(arrows == 1);
+  std::size_t rows = 0;
+  for (const app::FromApp &message : messages) {
+    const auto *box = std::get_if<app::SetBox>(&message);
+    if (box != nullptr && box->justify == app::Justify::kCentre &&
+        box->align == app::Align::kCentre) {
+      ++rows;
+      Expect(box->item.height == 24);
+    }
+  }
+  Expect(rows == 1);
+  Expect(Added(messages, app::NodeKind::kButton).size() == 9);
+}
+
 constexpr const char *kUp = "\xE2\x96\xB2";
 
 // Covers: file-tracking R43: a scroll moves the shown items, the `▲` row
@@ -379,6 +406,21 @@ void TestBuildingAgainReplacesTheColumnWithNewNodes() {
   for (const NodeId node : Added(again, app::NodeKind::kBox)) {
     Expect(node > last);
   }
+}
+
+// Covers: file-tracking R43, R36: a submenu's top is level with its item's top
+// as shown, below the 5 of border and padding and the `▲` row once the menu
+// is scrolled; an item scrolled out of view has none.
+void TestAScrolledMenuGivesTheTopOfAnItemAsShown() {
+  auto made = PopUpMenu::Make(ManyItems());
+  made->Fit(8 + 24 + (9 * 24));
+  static_cast<void>(made->Build(1));
+  Expect(made->TopOf(1) == 5.0);
+  made->Scroll(48);
+  static_cast<void>(made->Build(1));
+  Expect(!made->TopOf(1).has_value() && !made->TopOf(2).has_value());
+  Expect(made->TopOf(3) == 5.0 + 24);
+  Expect(made->TopOf(4) == 5.0 + 24 + 24);
 }
 
 // Covers: file-tracking R43: the room is 248 high, so the `▼` row, the last 24
@@ -517,6 +559,8 @@ int main() {
   TestASubmenuItemDrawsAnArrowInItsShortcutsPlace();
   TestATallMenuBuildsOnlyTheItemsItsRoomShows();
   TestATallMenuHasAnArrowRowWhereItemsLieBeyond();
+  TestAnArrowIsCenteredInMenuTextInARowAsHighAsAnItem();
+  TestAScrolledMenuGivesTheTopOfAnItemAsShown();
   TestAScrollShowsLaterItemsUnderAnArrowRowAbove();
   TestBuildingAgainReplacesTheColumnWithNewNodes();
   TestRestingOnAnArrowRowStepsTheItemsEvery50Milliseconds();

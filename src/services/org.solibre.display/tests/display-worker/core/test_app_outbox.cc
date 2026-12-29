@@ -381,6 +381,21 @@ void TestADragAndAViewportReplaceTheOnesKeptForTheirNode() {
   Expect(log.at(1) == "app text-viewport 1 5 100x60 top 0+0 serial 2");
 }
 
+// Covers: file-tracking R46: drags coalesce only in a row: a drag after a key
+// is kept as its own message, and all three go in order.
+void TestADragAfterAKeyIsNotCoalescedWithTheDragBeforeIt() {
+  FullConnection full;
+  full.outbox.Send(app::TextPointer{1, 5, app::TextPointerKind::kDrag, 0, 1, 1,
+                                    0, 1, 0, 10});
+  full.outbox.Send(app::Key{1, 65, "a", true});
+  full.outbox.Send(app::TextPointer{1, 5, app::TextPointerKind::kDrag, 0, 2, 2,
+                                    0, 1, 0, 20});
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log() ==
+         (Log{"app text-pointer 1 5 drag x 1", "app key 1 a down",
+              "app text-pointer 1 5 drag x 2"}));
+}
+
 // Covers: system-settings R12, R28: a `flipped` goes at once, and while the
 // connection is full only the newest of each switch is kept, in the order
 // kept.
@@ -494,6 +509,7 @@ void TestAFullConnectionKeepsTheNewestCellsAnswerOfEachGrid() {
 int main() {
   TestTheNewestAnswerOfAnAreaIsKeptApartFromARefusal();
   TestADragAndAViewportReplaceTheOnesKeptForTheirNode();
+  TestADragAfterAKeyIsNotCoalescedWithTheDragBeforeIt();
   TestAPopUpAnswerIsKeptForAConnectionThatIsFull();
   TestOneAboutIsKeptForAConnectionThatIsFull();
   TestAFullConnectionKeepsTheNewestFlippedOfEachSwitch();

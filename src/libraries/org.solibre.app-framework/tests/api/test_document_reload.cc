@@ -5,7 +5,10 @@
 // snapshot and the bytes read are the stack's memory, and what can't be had
 // leaves a reload with no step.
 #include <cstddef>
+#include <cstdint>
+#include <functional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "../../../../../tests/support/check.h"
@@ -21,7 +24,9 @@ namespace {
 
 namespace app = solibre::display::protocol::app;
 using solibre::appframework::testing::ChangedThenPress;
+using solibre::appframework::testing::ClickOn;
 using solibre::appframework::testing::DocumentRig;
+using solibre::appframework::testing::kAlertWindow;
 using solibre::appframework::testing::kChangedStart;
 using solibre::appframework::testing::kEdited;
 using solibre::appframework::testing::kKeepAsIs;
@@ -34,7 +39,11 @@ using solibre::appframework::testing::OpenNotesThen;
 using solibre::appframework::testing::Reads;
 using solibre::appframework::testing::ReloadOptions;
 using solibre::appframework::testing::ReportChanged;
+using solibre::appframework::testing::Turns;
 using solibre::testing::Expect;
+
+constexpr std::uint32_t kReturnKeysym = 0xff0d;
+constexpr std::uint32_t kEscapeKeysym = 0xff1b;
 
 void TestAChangedFileShowsTheAlertAndReloadIsOneUndoStep() {
   DocumentRig rig(ReloadOptions());
@@ -100,6 +109,76 @@ void TestKeepAsIsLeavesTheContentAndMakesTheDocumentEdited() {
   DocumentRig rig(ReloadOptions());
 
   OpenNotesThen(rig, ChangedThenPress([&] { ReportChanged(rig); }, kKeepAsIs));
+
+  Expect(rig.TitleOf(kWindow) == "notes.txt" + kEdited);
+  Expect(Reads(rig) == (std::vector<std::string>{"read hello"}));
+}
+
+// The turns of a change `before` makes, the Changed alert it shows, and
+// `keysym` pressed in the alert, then, when the key leaves the alert shown,
+// Keep As-Is clicked, and the document's window has the focus again.
+Turns ChangedThenKey(std::function<void()> before, std::uint32_t keysym,
+                     bool alert_stays) {
+  Turns turns = {{std::move(before), {}},
+                 {nullptr, {}},
+                 {nullptr, {}},
+                 {nullptr, {app::Key{kAlertWindow, keysym, "", true, false}}},
+                 {nullptr, {}}};
+  if (alert_stays) {
+    turns.push_back({nullptr, {ClickOn(kAlertWindow, kKeepAsIs)}});
+    turns.push_back({nullptr, {}});
+  }
+  turns.push_back({nullptr, {app::Focus{kWindow, true}}});
+  turns.push_back({nullptr, {}});
+  return turns;
+}
+
+// R34: an edited document that can't undo the reload gets Reload as the
+// destructive button and no default, so Enter reloads nothing and throws
+// nothing away.
+void TestAReloadThatCantBeUndoneIsDestructiveAndEnterDoesNothing() {
+  DocumentRig rig(ReloadOptions());
+
+  OpenNotesThen(rig, ChangedThenKey(
+                         [&] {
+                           rig.log.alive.at(1)->Edit(true);
+                           rig.log.memory.refusing = true;
+                           ReportChanged(rig);
+                         },
+                         kReturnKeysym, true));
+
+  Expect(rig.FillOfButton(kAlertWindow, kReload) == "button.destructive.fill");
+  Expect(rig.FillOfButton(kAlertWindow, kKeepAsIs) == "button.fill");
+  Expect(Reads(rig) == (std::vector<std::string>{"read hello"}));
+}
+
+// R34, R14: with the reload undoable, Reload is the default button, which
+// Enter presses.
+void TestWhenTheReloadCanBeUndoneEnterPressesReload() {
+  DocumentRig rig(ReloadOptions());
+
+  OpenNotesThen(rig, ChangedThenKey(
+                         [&] {
+                           rig.log.alive.at(1)->Edit(true);
+                           rig.files.contents[kNotes] = "world";
+                           ReportChanged(rig);
+                         },
+                         kReturnKeysym, false));
+
+  Expect(rig.FillOfButton(kAlertWindow, kReload) == "button.fill");
+  Expect(Reads(rig).size() == 2);
+}
+
+// R14: Keep As-Is is the cancel button, which Escape presses.
+void TestEscapePressesKeepAsIs() {
+  DocumentRig rig(ReloadOptions());
+
+  OpenNotesThen(rig, ChangedThenKey(
+                         [&] {
+                           rig.files.contents[kNotes] = "world";
+                           ReportChanged(rig);
+                         },
+                         kEscapeKeysym, false));
 
   Expect(rig.TitleOf(kWindow) == "notes.txt" + kEdited);
   Expect(Reads(rig) == (std::vector<std::string>{"read hello"}));
@@ -305,6 +384,9 @@ int main() {
   TestUndoReloadGivesBackTheContentAndRedoTheNewBytes();
   TestAReloadsSnapshotAndReadBytesAreCountedByTheStack();
   TestKeepAsIsLeavesTheContentAndMakesTheDocumentEdited();
+  TestAReloadThatCantBeUndoneIsDestructiveAndEnterDoesNothing();
+  TestWhenTheReloadCanBeUndoneEnterPressesReload();
+  TestEscapePressesKeepAsIs();
   TestAFailedReadShowsTheOpenAlertAndKeepsTheContent();
   TestADocumentThatRefusesTheNewBytesShowsTheOpenAlert();
   TestTheAlertSaysTheReloadCantBeUndoneWhenTheSnapshotCantBeHeld();
