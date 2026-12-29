@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <expected>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -124,6 +125,19 @@ inline constexpr int kMaxPopUpHeight =
 /// item, and shortcut texts of display text at most 16 bytes, which bind no
 /// key. The first rule broken, in the order of the items.
 [[nodiscard]] Check CheckPopUpItems(const std::vector<MenuItemSpec> &items);
+
+/// One batch of a menu's list (file-tracking R42), checked alone, since the
+/// display core holds no menu to check it against: each item's id and title,
+/// its shortcut when it has one, and a submenu item's shortcut and nesting.
+/// Ids and shortcuts held once across the whole set are not checked here.
+/// `in_submenu` is whether the batch is a submenu's list. The first rule
+/// broken, in the order of the items.
+[[nodiscard]] Check CheckItemBatch(std::span<const MenuItemSpec> batch,
+                                   bool in_submenu);
+
+/// The head of menu `index` of a set (file-tracking R42): there are at most 8
+/// menus, and a title is 1 to 64 bytes of display text.
+[[nodiscard]] Check CheckMenuHead(std::size_t index, std::string_view title);
 
 /// Every Limits rule over the whole set: at most 8 menus of at most 32
 /// items, titles and ids, shortcuts valid, and ids and shortcuts held by one

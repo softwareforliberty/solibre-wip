@@ -309,6 +309,37 @@ Check CheckPopUpItems(const std::vector<MenuItemSpec> &items) {
   return {};
 }
 
+Check CheckItemBatch(std::span<const MenuItemSpec> batch, bool in_submenu) {
+  std::set<std::uint32_t> ids;
+  for (const MenuItemSpec &item : batch) {
+    if (const Check shape = CheckItemShape(item, ids, false); !shape) {
+      return shape;
+    }
+    if (item.is_submenu && in_submenu) {
+      return Broken(Rule::kMenuItemInvalid);
+    }
+    if (item.is_submenu && !item.shortcut.empty()) {
+      return Broken(Rule::kShortcutInvalid);
+    }
+    if (!item.shortcut.empty()) {
+      if (const auto parsed = ParseShortcut(item.shortcut); !parsed) {
+        return Broken(parsed.error());
+      }
+    }
+  }
+  return {};
+}
+
+Check CheckMenuHead(std::size_t index, std::string_view title) {
+  if (index >= kMaxMenus) {
+    return Broken(Rule::kTooManyMenus);
+  }
+  if (!IsTitle(title, false)) {
+    return Broken(Rule::kMenuTitleInvalid);
+  }
+  return {};
+}
+
 Check CheckMenus(const AppMenus &menus) {
   if (menus.Menus().size() > kMaxMenus) {
     return Broken(Rule::kTooManyMenus);

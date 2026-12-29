@@ -441,6 +441,57 @@ void TestAMenuHasTheGutterWhenAnyItemIsCheckable() {
   Expect(scene::HasCheckGutter({Checkable(1, true), Separator()}));
 }
 
+// Whether the batch fails with that rule.
+bool BatchFails(const std::vector<MenuItemSpec> &batch, bool in_submenu,
+                Rule rule) {
+  const auto check = scene::CheckItemBatch(batch, in_submenu);
+  return !check.has_value() && check.error() == rule;
+}
+
+// Covers: file-tracking R42: a batch is checked alone, item by item.
+void TestABatchIsCheckedItemByItem() {
+  Expect(scene::CheckItemBatch(Items(3), false).has_value());
+  Expect(scene::CheckItemBatch(Items(0), false).has_value());
+  Expect(
+      BatchFails({Item(1), Item(2), Item(1)}, false, Rule::kMenuItemRepeated));
+  Expect(
+      BatchFails({Item(1), Item(0x80000000U)}, false, Rule::kMenuItemInvalid));
+  Expect(BatchFails({Item(1, "A", "Super+Q")}, false, Rule::kShortcutInvalid));
+  const std::vector<MenuItemSpec> good{Item(1, "A", "Super+Shift+K")};
+  Expect(scene::CheckItemBatch(good, false).has_value());
+}
+
+// A submenu item with an id and a title.
+MenuItemSpec SubmenuItem(std::uint32_t id, std::string shortcut = "") {
+  MenuItemSpec item = Item(id, "More", std::move(shortcut));
+  item.is_submenu = true;
+  return item;
+}
+
+// Covers: file-tracking R42: a submenu item takes no shortcut, and a
+// submenu's list holds no submenu item.
+void TestABatchKeepsSubmenusFlat() {
+  const std::vector<MenuItemSpec> plain{SubmenuItem(1)};
+  Expect(scene::CheckItemBatch(plain, false).has_value());
+  Expect(
+      BatchFails({SubmenuItem(1, "Super+A")}, false, Rule::kShortcutInvalid));
+  Expect(BatchFails({Item(1), SubmenuItem(2)}, true, Rule::kMenuItemInvalid));
+  Expect(scene::CheckItemBatch(Items(2), true).has_value());
+}
+
+// Covers: file-tracking R42: a menu's head is checked as it begins.
+void TestAMenuHeadIsOneOfEightWithATitle() {
+  Expect(scene::CheckMenuHead(0, "File").has_value());
+  Expect(scene::CheckMenuHead(7, "File").has_value());
+  const auto too_many = scene::CheckMenuHead(8, "File");
+  Expect(!too_many.has_value() && too_many.error() == Rule::kTooManyMenus);
+  const auto empty = scene::CheckMenuHead(0, "");
+  Expect(!empty.has_value() && empty.error() == Rule::kMenuTitleInvalid);
+  const auto long_title = scene::CheckMenuHead(0, std::string(65, 'a'));
+  Expect(!long_title.has_value() &&
+         long_title.error() == Rule::kMenuTitleInvalid);
+}
+
 // Covers: toolkit-showcase R25: the look's check column is 16 units.
 void TestTheCheckColumnIs16Units() { Expect(scene::kMenuCheckColumn == 16); }
 
@@ -486,6 +537,9 @@ int main() {
   TestTheMenuLooksSizesGiveTheLargestPopUp();
   TestACheckedItemMustBeCheckable();
   TestAMenuHasTheGutterWhenAnyItemIsCheckable();
+  TestABatchIsCheckedItemByItem();
+  TestABatchKeepsSubmenusFlat();
+  TestAMenuHeadIsOneOfEightWithATitle();
   TestTheCheckColumnIs16Units();
   TestEveryMenuRuleHasAProblemText();
   return check_status();
