@@ -3416,6 +3416,31 @@ void TestAWheelNotchOverATallPopUpScrollsItsItems() {
   Expect(rig.output.Count("app pop-up-answer 5 3") == 1);
 }
 
+// Covers: file-tracking R43: a finger or touchpad scroll of 48 units' points
+// moves a menu's items as far as a wheel notch does, so the first item shown is
+// item 2, which a click at 40 picks.
+void TestAFingerScrollOverATallPopUpScrollsItsItemsByItsPoints() {
+  Rig rig;
+  OpenATallPopUp(rig);
+  Expect(rig.worker
+             .OnCore(worker::Scroll{5, worker::ScrollSource::kFinger, 0,
+                                    48 * 256, false})
+             .has_value());
+  ClickInMenuAt(rig.worker, 5, 40);
+  Expect(rig.output.Count("app pop-up-answer 5 3") == 1);
+}
+
+// Covers: file-tracking R43: an arrow row picks nothing, hovers nothing and
+// closes nothing: a press and a release on it leave the pop-up open and
+// answer nothing.
+void TestAnArrowRowPicksNothingAndClosesNothing() {
+  Rig rig;
+  OpenATallPopUp(rig);
+  ClickInMenuAt(rig.worker, 5, 1029);
+  Expect(rig.output.Count("app pop-up-answer") == 0);
+  Expect(rig.output.Count("core window-gone 5") == 0);
+}
+
 // Covers: file-tracking R43, scene-workers R24: a menu's scroll builds its own
 // window only; what the app has sent and not committed is not shown, by a wheel
 // notch or by an arrow row's step.
@@ -3713,6 +3738,8 @@ int main() {
   TestAPopUpAtAPointIsAtThePoint();
   TestAPopUpTallerThanTheScreenIsAsHighAsItsRoom();
   TestAWheelNotchOverATallPopUpScrollsItsItems();
+  TestAFingerScrollOverATallPopUpScrollsItsItemsByItsPoints();
+  TestAnArrowRowPicksNothingAndClosesNothing();
   TestAMenusScrollDoesNotShowTheAppsUncommittedChange();
   TestThePointerOnTheArrowRowScrollsEvery50Milliseconds();
   TestAPopUpsWindowMessageIsOneTheEncoderTakes();
