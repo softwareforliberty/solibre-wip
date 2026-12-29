@@ -45,7 +45,8 @@ MenuItem &AddItem(Menu &menu, const std::string &title,
 }
 
 // Runs two turns, and gives the menus sent.
-std::vector<app::SetMenu> RunTwoTurns(Harness &harness) {
+std::vector<solibre::toolkit::testing::Listed<app::SetMenu>> RunTwoTurns(
+    Harness &harness) {
   Expect(harness.Run({Messages(), Messages()}) == 1);
   return SentOf<app::SetMenu>(harness.Platform());
 }

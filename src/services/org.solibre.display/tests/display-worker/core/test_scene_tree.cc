@@ -75,15 +75,17 @@ FromApp Create(std::uint32_t window, int width = 100, int height = 80,
 }
 // A window of the desktop's kinds, at `x`, `y`, anchored to a node of the bar
 // when `anchor` isn't -1 (desktop R34, R35).
-FromApp CreateKind(std::uint32_t window, app::WindowKind kind, int width,
-                   int height, int x = 0, int y = 0, int anchor = -1) {
+solibre::display::testing::Listed CreateKind(std::uint32_t window,
+                                             app::WindowKind kind, int width,
+                                             int height, int x = 0, int y = 0,
+                                             int anchor = -1) {
   app::CreateWindow create{window, "t",  width, height, 64,    64,
                            false,  kind, x,     y,      anchor};
   // A menu has its items (R27).
   if (kind == app::WindowKind::kMenu) {
-    create.items = {{1, "Item", true, ""}};
+    return {create, {{1, "Item", true, ""}}};
   }
-  return create;
+  return {create, {}};
 }
 FromApp Destroy(std::uint32_t window) { return app::DestroyWindow{window}; }
 FromApp Add(std::uint32_t window, std::uint32_t node, std::uint32_t parent,
@@ -121,14 +123,10 @@ app::SetText Text(std::uint32_t window, std::uint32_t node, std::string text) {
 }
 
 // The message's problem, or `ok`. A menu's list goes in batches.
-std::string Says(SceneTrees &trees, const FromApp &message,
+std::string Says(SceneTrees &trees,
+                 const solibre::display::testing::Listed &listed,
                  const SurfacePixels &pixels = {}) {
-  const auto batches = solibre::display::testing::InBatches(message);
-  if (!batches) {
-    const auto done = trees.Apply(message, pixels);
-    return done ? "ok" : done.error();
-  }
-  for (const FromApp &one : *batches) {
+  for (const FromApp &one : solibre::display::testing::InBatches(listed)) {
     if (const auto done = trees.Apply(one, pixels); !done) {
       return done.error();
     }
@@ -136,7 +134,25 @@ std::string Says(SceneTrees &trees, const FromApp &message,
   return "ok";
 }
 
+// The window's problem, or `ok`; a menu window's list is empty.
+std::string Says(SceneTrees &trees, const app::CreateWindow &message,
+                 const SurfacePixels &pixels = {}) {
+  return Says(trees, solibre::display::testing::Listed{message, {}}, pixels);
+}
+
+// The message's problem, or `ok`.
+std::string Says(SceneTrees &trees, const FromApp &message,
+                 const SurfacePixels &pixels = {}) {
+  const auto done = trees.Apply(message, pixels);
+  return done ? "ok" : done.error();
+}
+
 // Applies the message, saying whether the trees took it.
+bool Takes(SceneTrees &trees, const solibre::display::testing::Listed &listed,
+           const SurfacePixels &pixels = {}) {
+  return Says(trees, listed, pixels) == "ok";
+}
+
 bool Takes(SceneTrees &trees, const FromApp &message,
            const SurfacePixels &pixels = {}) {
   return Says(trees, message, pixels) == "ok";
@@ -2778,10 +2794,10 @@ void TestANodeAddedWithAnAnimationReportsItAsStarted() {
 }
 
 // A `set-menu` of one item, whose id and shortcut a case chooses.
-FromApp MenuOf(std::uint32_t menu, std::uint32_t item,
-               const std::string &shortcut = "") {
-  return app::SetMenu{
-      menu, "Menu", {app::MenuItem{item, "Item", true, shortcut}}};
+solibre::display::testing::Listed MenuOf(std::uint32_t menu, std::uint32_t item,
+                                         const std::string &shortcut = "") {
+  return {app::SetMenu{menu, "Menu", 0},
+          {app::MenuItem{item, "Item", true, shortcut}}};
 }
 
 // Covers: desktop R22: the menu calls are applied to the transaction's
@@ -2847,7 +2863,8 @@ void TestACheckedItemThatIsNotCheckableIsAProblemAtTheCommit() {
   SceneTrees trees = Shown();
   const auto marked = [](bool checkable) {
     app::MenuItem item{1, "Item", true, "", checkable, true};
-    return FromApp{app::SetMenu{0, "Menu", {item}}};
+    return solibre::display::testing::Listed{app::SetMenu{0, "Menu", 0},
+                                             {item}};
   };
   Expect(Takes(trees, marked(false)));
   Expect(!trees.CheckPendingMenus().has_value());
@@ -2865,14 +2882,14 @@ void TestACheckedItemThatIsNotCheckableIsAProblemAtTheCommit() {
 void TestAMenuIsSetAtTheEndOfItsListAndAnOpenListIsAProblemAtTheCommit() {
   SceneTrees trees = Shown();
   // Sent as they are, not turned into a list.
-  Expect(trees.Apply(app::SetMenu{0, "Menu", {}, 2}).has_value());
+  Expect(trees.Apply(app::SetMenu{0, "Menu", 2}).has_value());
   Expect(trees.Apply(app::MenuItems{0, 0, 0, 2, {{1, "A", true, ""}}})
              .has_value());
   Expect(!trees.CheckPendingMenus().has_value());
   Expect(trees.Menus().Menus().empty());
 
   trees.DropPending();
-  Expect(trees.Apply(app::SetMenu{0, "Menu", {}, 1}).has_value());
+  Expect(trees.Apply(app::SetMenu{0, "Menu", 1}).has_value());
   Expect(trees.Apply(app::MenuItems{0, 0, 0, 1, {{1, "A", true, ""}}})
              .has_value());
   Expect(trees.Apply(app::MenuItemsEnd{0, 0, 0}).has_value());
@@ -2886,7 +2903,7 @@ void TestAMenuIsSetAtTheEndOfItsListAndAnOpenListIsAProblemAtTheCommit() {
 // an item that opens no submenu is a protocol error.
 void TestASubmenuListIsHeldInItsItem() {
   SceneTrees trees = Shown();
-  Expect(trees.Apply(app::SetMenu{0, "Menu", {}, 1}).has_value());
+  Expect(trees.Apply(app::SetMenu{0, "Menu", 1}).has_value());
   Expect(trees
              .Apply(app::MenuItems{
                  0, 0, 0, 1, {{5, "Recent", true, "", false, false, true}}})
@@ -2903,7 +2920,7 @@ void TestASubmenuListIsHeldInItsItem() {
   Expect(items.size() == 1 && items.at(0).submenu.size() == 2);
   Expect(items.at(0).submenu.at(1).item == 7);
   // No item 6 opens a submenu.
-  Expect(trees.Apply(app::SetMenu{0, "Menu", {}, 1}).has_value());
+  Expect(trees.Apply(app::SetMenu{0, "Menu", 1}).has_value());
   Expect(!trees.Apply(app::MenuItemsEnd{0, 0, 6}).has_value());
 }
 
@@ -3352,7 +3369,7 @@ void TestAMenuWindowIsBuiltFromItsItems() {
   // A menu with no items is refused: its tree is built from them.
   Expect(Says(trees, bare) != "ok");
   app::CreateWindow normal{1, "t", 100, 80, 64, 64, false};
-  normal.items = {{1, "Item", true, ""}};
+  normal.count = 1;
   Expect(Says(trees, normal) != "ok");
   Expect(Says(trees, CreateKind(2, app::WindowKind::kMenu, 100, 68)) == "ok");
   (void)trees.Commit();
@@ -3362,11 +3379,10 @@ void TestAMenuWindowIsBuiltFromItsItems() {
 }
 
 // A menu window `window` whose one item, 5, opens a submenu.
-app::CreateWindow MenuWithSubmenu(std::uint32_t window) {
-  app::CreateWindow menu{window, "t", 100,   68,
-                         64,     64,  false, app::WindowKind::kMenu};
-  menu.items = {{5, "Recent", true, "", false, false, true}};
-  return menu;
+solibre::display::testing::Listed MenuWithSubmenu(std::uint32_t window) {
+  const app::CreateWindow menu{window, "t", 100,   68,
+                               64,     64,  false, app::WindowKind::kMenu};
+  return {menu, {{5, "Recent", true, "", false, false, true}}};
 }
 
 // Covers: file-tracking R29, R36: a menu window may hold submenu items, which
@@ -3395,11 +3411,12 @@ void TestASubmenuListIsHeldByItsMenuWindow() {
 // in, none when the app reserved none.
 void TestAMenuWindowKeepsItsSubmenuWindow() {
   SceneTrees trees = ForTheDesktop();
-  app::CreateWindow menu = MenuWithSubmenu(1);
-  menu.submenu_window = 2;
+  auto menu = MenuWithSubmenu(1);
+  auto &head = std::get<app::CreateWindow>(menu.head);
+  head.submenu_window = 2;
   Expect(Says(trees, menu) == "ok");
-  menu.window = 3;
-  menu.submenu_window = -1;
+  head.window = 3;
+  head.submenu_window = -1;
   Expect(Says(trees, menu) == "ok");
   static_cast<void>(trees.Commit());
   Expect(trees.Committed(1)->submenu_window == 2);

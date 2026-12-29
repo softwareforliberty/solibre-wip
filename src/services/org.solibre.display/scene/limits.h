@@ -70,9 +70,8 @@ inline constexpr double kMaxSpacing = 1000.0;
 inline constexpr double kMaxDurationMs = 10000.0;
 /// An opacity, from 0.
 inline constexpr double kMaxOpacity = 255.0;
-/// An app's further menus, and the items one menu holds (R22, R49).
+/// An app's further menus (R22, R49).
 inline constexpr std::size_t kMaxMenus = 8;
-inline constexpr std::size_t kMaxMenuItems = 32;
 /// A menu's or an item's title, in bytes of display text.
 inline constexpr std::size_t kMaxMenuTitleBytes = 64;
 /// A shortcut's text, such as `Super+Shift+K`, with room to spare.

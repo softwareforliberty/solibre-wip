@@ -347,9 +347,7 @@ class FakeWorkerOutput final : public WorkerOutput {
       return "menus-begin";
     }
     if (const auto *menu = std::get_if<worker::Menu>(&message)) {
-      return "menu " + std::to_string(menu->menu) + " \"" + menu->title +
-             "\" " + std::to_string(menu->items.size()) + " items" +
-             DescribeChecks(*menu);
+      return DescribeMenu(*menu, {});
     }
     if (const auto *end = std::get_if<worker::MenusEnd>(&message)) {
       return "menus-end " + std::to_string(end->count) +
@@ -398,16 +396,26 @@ class FakeWorkerOutput final : public WorkerOutput {
 
   // ` checks 0:on 1:off` for the checkable items of a menu, by place, and
   // nothing for a menu with none.
-  static std::string DescribeChecks(const protocol::worker::Menu &menu) {
+  static std::string DescribeChecks(
+      const std::vector<protocol::worker::MenuItem> &items) {
     std::string checks;
-    for (std::size_t place = 0; place < menu.items.size(); ++place) {
-      const auto &item = menu.items.at(place);
+    for (std::size_t place = 0; place < items.size(); ++place) {
+      const auto &item = items.at(place);
       if (item.checkable) {
         checks += (checks.empty() ? " checks " : " ") + std::to_string(place) +
                   (item.checked ? ":on" : ":off");
       }
     }
     return checks;
+  }
+
+  // The line of a menu whose own list is `items`, which may not have come.
+  static std::string DescribeMenu(
+      const protocol::worker::Menu &menu,
+      const std::vector<protocol::worker::MenuItem> &items) {
+    return "menu " + std::to_string(menu.menu) + " \"" + menu.title + "\" " +
+           std::to_string(items.empty() ? menu.count : items.size()) +
+           " items" + DescribeChecks(items);
   }
 
   static bool IsMenuMessage(const ToCoreMessage &message) {
@@ -434,18 +442,18 @@ class FakeWorkerOutput final : public WorkerOutput {
   // the batches' sizes are kept apart.
   void Record(const ToCoreMessage &message) {
     namespace worker = protocol::worker;
-    if (const auto *menu = std::get_if<worker::Menu>(&message);
-        menu != nullptr && menu->items.empty()) {
+    if (const auto *menu = std::get_if<worker::Menu>(&message)) {
       held_menu_ = *menu;
+      held_items_.clear();
     } else if (const auto *batch = std::get_if<worker::MenuItems>(&message)) {
       menu_batches_.emplace_back(batch->list, batch->items.size());
       if (held_menu_ && batch->list == 0) {
-        held_menu_->items.insert(held_menu_->items.end(), batch->items.begin(),
-                                 batch->items.end());
+        held_items_.insert(held_items_.end(), batch->items.begin(),
+                           batch->items.end());
       }
     } else if (const auto *end = std::get_if<worker::MenuItemsEnd>(&message)) {
       if (held_menu_ && end->list == 0) {
-        log_.push_back("core " + Describe(ToCoreMessage{*held_menu_}));
+        log_.push_back("core " + DescribeMenu(*held_menu_, held_items_));
         held_menu_.reset();
       }
     } else {
@@ -708,6 +716,7 @@ class FakeWorkerOutput final : public WorkerOutput {
   std::string menu_refusal_;
   int menu_refusals_ = 0;
   std::optional<protocol::worker::Menu> held_menu_;
+  std::vector<protocol::worker::MenuItem> held_items_;
   std::vector<std::pair<std::uint32_t, std::size_t>> menu_batches_;
   std::string text_ = SampleThemeText();
   std::shared_ptr<const std::string> area_text_ =

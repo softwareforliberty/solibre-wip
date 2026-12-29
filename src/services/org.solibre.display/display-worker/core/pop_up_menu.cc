@@ -126,7 +126,7 @@ class Builder {
 };
 
 // The root: the window's own box, node 0, and under it the column that the
-// window takes its size from, at most `kMaxPopUpWidth` wide.
+// window takes its size from, at most `kMenuMostWidth` wide.
 std::uint32_t AddRoot(Builder &build, int height) {
   build.Box(0, RoleItem("window"), {}, app::Direction::kColumn,
             app::Justify::kStart, app::Align::kStretch);
@@ -138,7 +138,7 @@ std::uint32_t AddRoot(Builder &build, int height) {
   }
   item.align_self = app::AlignSelf::kStart;
   item.min_width = scene::kMenuLeastWidth;
-  item.max_width = scene::kMaxPopUpWidth;
+  item.max_width = scene::kMenuMostWidth;
   app::Container look;
   look.fill = "menu.fill";
   look.border = "menu.border";

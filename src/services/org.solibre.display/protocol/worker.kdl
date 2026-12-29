@@ -1,5 +1,5 @@
 // The worker interface: the core and one scene worker (scene-workers R1).
-interface "worker" version=10 max-size=8192 {
+interface "worker" version=11 max-size=8192 {
   side "core"
   side "worker"
 
@@ -199,8 +199,7 @@ interface "worker" version=10 max-size=8192 {
   message "menu" id=25 from="worker" {
     field "menu" "u32" max=7
     field "title" "string" min=1 max=64
-    field "items" "list" of="menu-item" max=32
-    // The menu's whole count when its list comes in `menu-items` batches.
+    // The menu's whole count: its list comes in `menu-items` batches.
     field "count" "u32"
   }
   message "menus-end" id=26 from="worker" {
@@ -236,7 +235,6 @@ interface "worker" version=10 max-size=8192 {
   message "focused-menu" id=34 from="core" {
     field "menu" "u32" max=7
     field "title" "string" min=1 max=64
-    field "items" "list" of="menu-item" max=32
     field "count" "u32"
   }
   message "focused-menus-end" id=35 from="core" {
@@ -277,7 +275,7 @@ interface "worker" version=10 max-size=8192 {
   message "open-about" id=47 from="worker" {
     field "app" "u32" max=15
   }
-  // A menu's list in batches (file-tracking R42), beside the old `items`:
+  // A menu's list in batches (file-tracking R42):
   // `target` the menu index, `list` 0 for its own list or a submenu item's
   // id, `count` the list's whole count, the same in every batch.
   message "menu-items" id=48 from="worker" {

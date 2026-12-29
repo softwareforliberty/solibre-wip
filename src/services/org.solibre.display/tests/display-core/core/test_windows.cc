@@ -1169,23 +1169,23 @@ void TestAPopUpOfNoSizeOrTooBigOrOfAWindowThatIsThereIsAFault() {
   WindowStack stack(800, 600);
   stack.Place(kOwner, "o", 100, 80);
   // The screen bounds a pop-up, not a count of items (file-tracking R43).
-  constexpr int kMaxPopUpWidth = 800;
-  constexpr int kMaxPopUpHeight = 600;
+  constexpr int kScreenWidth = 800;
+  constexpr int kScreenHeight = 600;
   Expect(PlacePop(stack, kPopUp, kOwner, PixelRect{0, 0, 0, 10}) ==
          PopUpPlace::kProtocolError);
   Expect(PlacePop(stack, kPopUp, kOwner, PixelRect{0, 0, 10, 0}) ==
          PopUpPlace::kProtocolError);
   Expect(PlacePop(stack, kPopUp, kOwner,
-                  PixelRect{0, 0, 100, kMaxPopUpHeight + 1}) ==
+                  PixelRect{0, 0, 100, kScreenHeight + 1}) ==
          PopUpPlace::kProtocolError);
-  Expect(PlacePop(stack, kPopUp, kOwner,
-                  PixelRect{0, 0, kMaxPopUpWidth + 1, 100}) ==
-         PopUpPlace::kProtocolError);
+  Expect(
+      PlacePop(stack, kPopUp, kOwner, PixelRect{0, 0, kScreenWidth + 1, 100}) ==
+      PopUpPlace::kProtocolError);
   Expect(PlacePop(stack, kOwner, kOwner) == PopUpPlace::kProtocolError);
   Expect(PlacePop(stack, kPopUp, kOwner,
-                  PixelRect{0, 0, kMaxPopUpWidth, kMaxPopUpHeight}) ==
+                  PixelRect{0, 0, kScreenWidth, kScreenHeight}) ==
          PopUpPlace::kPlaced);
-  Expect(stack.Find(kPopUp)->content.height == kMaxPopUpHeight);
+  Expect(stack.Find(kPopUp)->content.height == kScreenHeight);
 }
 
 void TestAPopUpIsAboveEveryWindowAndTheStackNamesIt() {

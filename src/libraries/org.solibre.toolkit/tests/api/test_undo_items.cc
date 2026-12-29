@@ -76,7 +76,8 @@ void PostACountStep(Harness &harness, Counter &counter) {
 
 // The last `set-menu` for the Edit menu: its items' titles and enabled
 // states.
-const app::SetMenu &LastEdit(const std::vector<app::SetMenu> &sets) {
+const auto &LastEdit(
+    const std::vector<solibre::toolkit::testing::Listed<app::SetMenu>> &sets) {
   return sets.back();
 }
 

@@ -176,7 +176,7 @@ void TestTheDesktopIsSentAnItemsCheck() {
 void TestTheDesktopIsSentTheFocusedSetsBatches() {
   const AppRole role(true);
   const auto menu = std::get<app::FocusedMenu>(
-      Relayed(role, worker::FocusedMenu{1, "File", {}, 3}));
+      Relayed(role, worker::FocusedMenu{1, "File", 3}));
   Expect(menu.count == 3);
   const auto batch = std::get<app::FocusedMenuItems>(Relayed(
       role, worker::FocusedMenuItems{1,
@@ -208,7 +208,7 @@ void TestTheDesktopIsSentItsMessagesAsTheAppInterfacesOwn() {
       std::get<app::FocusedApp>(Relayed(role, worker::FocusedApp{-1, true}));
   Expect(focused.app == -1 && focused.settings);
   const auto menu = std::get<app::FocusedMenu>(
-      Relayed(role, worker::FocusedMenu{1, "File", {}, 1}));
+      Relayed(role, worker::FocusedMenu{1, "File", 1}));
   Expect(menu.menu == 1 && menu.title == "File" && menu.count == 1);
   const auto batch = std::get<app::FocusedMenuItems>(Relayed(
       role, worker::FocusedMenuItems{
@@ -230,7 +230,7 @@ void TestAnAppThatIsNotTheDesktopIsSentNoneOfTheDesktopsMessages() {
   Expect(!role.ToApp(worker::AppState{0, worker::RunState::kStopped, 0})
               .has_value());
   Expect(!role.ToApp(worker::FocusedApp{0, false}).has_value());
-  Expect(!role.ToApp(worker::FocusedMenu{0, "m", {}}).has_value());
+  Expect(!role.ToApp(worker::FocusedMenu{0, "m", 0}).has_value());
   Expect(!role.ToApp(worker::FocusedMenusEnd{}).has_value());
   Expect(!role.ToApp(worker::Dismiss{}).has_value());
 }

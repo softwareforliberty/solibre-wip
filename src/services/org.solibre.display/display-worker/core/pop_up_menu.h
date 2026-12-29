@@ -41,7 +41,7 @@ class PopUpMenu {
 
   /// The messages that build the menu's scene in `window`: node 0 is the
   /// root, and the nodes after it are numbered in the order they are added.
-  /// The menu is at most `kMaxPopUpWidth` wide; a title, then a shortcut,
+  /// The menu is at most `kMenuMostWidth` wide; a title, then a shortcut,
   /// that doesn't fit ends in an ellipsis. Each button's id is recorded as
   /// it is added, for `Press`.
   [[nodiscard]] std::vector<protocol::app::FromApp> Build(std::uint32_t window);

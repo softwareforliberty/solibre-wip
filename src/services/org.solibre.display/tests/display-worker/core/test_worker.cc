@@ -59,7 +59,7 @@ void Handshake(Worker &worker, bool first, std::uint32_t scale = 256,
                worker::ThemeVariant variant = worker::ThemeVariant::kLight,
                const worker::AboutValues &about = {}) {
   if (hello) {
-    Expect(worker.OnCore(worker::Hello{10, 10}).has_value());
+    Expect(worker.OnCore(worker::Hello{11, 11}).has_value());
   }
   if (first) {
     Expect(worker
@@ -86,30 +86,25 @@ void Handshake(Worker &worker, bool first, std::uint32_t scale = 256,
 
 // The app's side: it answers `session 3`, then makes window 1, 100 by 80.
 void Join(Worker &worker, std::uint32_t session = 3) {
-  Expect(worker.OnApp(app::Hello{11, 11}).has_value());
+  Expect(worker.OnApp(app::Hello{12, 12}).has_value());
   Expect(worker.OnApp(app::Join{session}).has_value());
 }
 
-// A menu's list goes in batches.
 void Apply(Worker &worker, app::FromApp message) {
-  auto batches = solibre::display::testing::InBatches(message);
-  if (!batches) {
-    Expect(worker.OnApp(std::move(message)).has_value());
-    return;
-  }
-  for (app::FromApp &one : *batches) {
+  Expect(worker.OnApp(std::move(message)).has_value());
+}
+
+// A menu's list goes in batches.
+void Apply(Worker &worker, const solibre::display::testing::Listed &listed) {
+  for (app::FromApp &one : solibre::display::testing::InBatches(listed)) {
     Expect(worker.OnApp(std::move(one)).has_value());
   }
 }
 
-// Whether the worker took the message, and every message of a menu's list.
-bool TakesAll(Worker &worker, app::FromApp message) {
-  auto batches = solibre::display::testing::InBatches(message);
-  if (!batches) {
-    return worker.OnApp(std::move(message)).has_value();
-  }
+// Whether the worker took every message of a menu's list.
+bool TakesAll(Worker &worker, const solibre::display::testing::Listed &listed) {
   bool all = true;
-  for (app::FromApp &one : *batches) {
+  for (app::FromApp &one : solibre::display::testing::InBatches(listed)) {
     all = worker.OnApp(std::move(one)).has_value() && all;
   }
   return all;
@@ -222,7 +217,7 @@ void TestOnlyTheOneJoinOpensTheAppsPacketsToDecoding() {
 
 void TestAMessageOfTheCoresAfterTheHandshakeThatIsNotOneToActOnIsAProblem() {
   Rig rig;
-  const auto problem = rig.worker.OnCore(worker::Hello{10, 10});
+  const auto problem = rig.worker.OnCore(worker::Hello{11, 11});
   Expect(!problem.has_value());
   Expect(problem.error() == "unexpected message");
 }
@@ -427,7 +422,7 @@ void CloseWindowOneAfterTheAppEnded(Rig &rig) {
 void ReconnectUntilTheHandshake(Rig &rig) {
   rig.worker.OnChannelLost();
   rig.worker.OnReconnected();
-  Expect(rig.worker.OnCore(worker::Hello{10, 10}).has_value());
+  Expect(rig.worker.OnCore(worker::Hello{11, 11}).has_value());
   rig.output.ForgetLog();
 }
 
@@ -2279,9 +2274,10 @@ void TestAListThatHoldsNoRowsAsksTheAppForThemBeforeThePing() {
 }
 
 // A `set-menu` of one item.
-app::SetMenu MenuOf(std::uint32_t menu, std::uint32_t item,
-                    const std::string &title = "File") {
-  return app::SetMenu{menu, title, {app::MenuItem{item, "Item", true, ""}}};
+solibre::display::testing::Listed MenuOf(std::uint32_t menu, std::uint32_t item,
+                                         const std::string &title = "File") {
+  return {app::SetMenu{menu, title, 0},
+          {app::MenuItem{item, "Item", true, ""}}};
 }
 
 // Covers: desktop R22: the app menus are sent after the commit that changed
@@ -2306,9 +2302,7 @@ void TestTheMenusAreSentAfterTheCommitThatChangedThem() {
 // Covers: toolkit-polish R46: an item's check goes to the core with its menu.
 void TestAnItemsCheckIsSentToTheCoreWithItsMenu() {
   Rig rig;
-  Apply(rig.worker,
-        app::SetMenu{0,
-                     "Show",
+  Apply(rig.worker, {app::SetMenu{0, "Show", 0},
                      {app::MenuItem{4, "Grid", true, "", false, false},
                       app::MenuItem{5, "Ruler", true, "", true, true},
                       app::MenuItem{6, "Guides", true, "", true, false}}});
@@ -2325,7 +2319,7 @@ void TestALongMenuIsSentToTheCoreInBatches() {
   for (std::uint32_t item = 1; item <= 40; ++item) {
     items.push_back({item, "Item", true, ""});
   }
-  Apply(rig.worker, app::SetMenu{0, "Long", items});
+  Apply(rig.worker, {app::SetMenu{0, "Long", 0}, items});
   Apply(rig.worker, app::Commit{});
   using Batches = std::vector<std::pair<std::uint32_t, std::size_t>>;
   Expect((rig.output.MenuBatches() == Batches{{0, 32}, {0, 8}}));
@@ -2339,7 +2333,7 @@ void TestASubmenusListFollowsItsMenusOwn() {
   const auto send = [&](app::FromApp message) {
     Expect(rig.worker.OnApp(std::move(message)).has_value());
   };
-  send(app::SetMenu{0, "File", {}, 1});
+  send(app::SetMenu{0, "File", 1});
   send(app::MenuItems{
       0, 0, 0, 1, {{5, "Recent", true, "", false, false, true}}});
   send(app::MenuItemsEnd{0, 0, 0});
@@ -2857,10 +2851,9 @@ app::CreateWindow AnchoredMenu() {
 // The bar and the menu anchored to it, built from its three items (R27).
 void MakeABarAndAnAnchoredMenu(Worker &worker) {
   MakeABar(worker);
-  app::CreateWindow menu = AnchoredMenu();
-  menu.items = {
-      {7, "Open", true, ""}, {0, "", true, ""}, {8, "Quit", true, ""}};
-  Apply(worker, menu);
+  Apply(worker,
+        {AnchoredMenu(),
+         {{7, "Open", true, ""}, {0, "", true, ""}, {8, "Quit", true, ""}}});
   Apply(worker, app::Commit{});
 }
 
@@ -2880,8 +2873,7 @@ void TestAMenuTallerThanTheScreenIsAsHighAsItsRoom() {
   Apply(rig.worker, Added(3, app::NodeKind::kBox));
   Apply(rig.worker, Placed<app::SetBox>(3, 100, 0, 60, 28));
   Apply(rig.worker, app::Commit{});
-  app::CreateWindow menu{2, "menu", 0, 0, 64, 64, false, app::WindowKind::kMenu,
-                         7, 7,      3};
+  solibre::display::testing::Listed menu{AnchoredMenu(), {}};
   for (std::uint32_t i = 0; i < 100; ++i) {
     menu.items.push_back({i + 1, "Item " + std::to_string(i), true, ""});
   }
@@ -2986,7 +2978,7 @@ void TestAPickedOfAnItemNotHeldIsDropped() {
   Rig rig;
   Apply(rig.worker, MenuOf(0, 9));
   Apply(rig.worker,
-        app::SetMenu{1, "Edit", {app::MenuItem{7, "Off", false, ""}}});
+        {app::SetMenu{1, "Edit", 0}, {app::MenuItem{7, "Off", false, ""}}});
   Apply(rig.worker, app::Commit{});
   rig.output.ForgetLog();
   Expect(rig.worker.OnCore(worker::Picked{8}).has_value());
@@ -3017,9 +3009,10 @@ Items PopUpItems() {
       {7, "Copy", true, "Super+C"}, {0, "", true, ""}, {8, "Paste", true, ""}};
 }
 
-app::OpenPopUp PopUpBelow(std::uint32_t pop_up, std::uint32_t owner,
-                          std::int32_t anchor) {
-  return app::OpenPopUp{pop_up, owner, anchor, 0, 0, PopUpItems()};
+solibre::display::testing::Listed PopUpBelow(std::uint32_t pop_up,
+                                             std::uint32_t owner,
+                                             std::int32_t anchor) {
+  return {app::OpenPopUp{pop_up, owner, anchor, 0, 0, -1, 0}, PopUpItems()};
 }
 
 // A window 1 with a button, node 6, from (40, 10) of 30 by 20, that has the
@@ -3052,7 +3045,7 @@ void TestAPopUpIsPlacedBelowItsAnchorAndOwnedByItsWindow() {
 void TestAPopUpAtAPointIsAtThePoint() {
   Rig rig;
   FocusedOwner(rig);
-  Apply(rig.worker, app::OpenPopUp{5, 1, -1, 12, 34, PopUpItems()});
+  Apply(rig.worker, {app::OpenPopUp{5, 1, -1, 12, 34, -1, 0}, PopUpItems()});
   Expect(LoggedPart(rig.output, " pop-up at 12,34 buttons 0 owner 1"));
 }
 
@@ -3068,7 +3061,8 @@ Items ManyPopUpItems() {
 // The focused owner's pop-up 5 of 100 items, at 12, 34, is open.
 void OpenATallPopUp(Rig &rig) {
   FocusedOwner(rig);
-  Apply(rig.worker, app::OpenPopUp{5, 1, -1, 12, 34, ManyPopUpItems()});
+  Apply(rig.worker,
+        {app::OpenPopUp{5, 1, -1, 12, 34, -1, 0}, ManyPopUpItems()});
 }
 
 // Covers: file-tracking R43: a pop-up taller than the screen below its top is
@@ -3093,12 +3087,18 @@ bool EveryWindowEncodes(const FakeWorkerOutput &output) {
       [](const worker::Window &window) { return Encode(window).has_value(); });
 }
 
+// The focused owner's pop-up 5 of one item, Copy, at 12, 34, is open.
+void OpenACopyPopUp(Rig &rig) {
+  FocusedOwner(rig);
+  Apply(rig.worker,
+        {app::OpenPopUp{5, 1, -1, 12, 34, -1, 0}, {{7, "Copy", true, ""}}});
+}
+
 // Covers: debug-popup-kills-worker R1: a pop-up's window message is one the
 // encoder takes.
 void TestAPopUpsWindowMessageIsOneTheEncoderTakes() {
   Rig rig;
-  FocusedOwner(rig);
-  Apply(rig.worker, app::OpenPopUp{5, 1, -1, 12, 34, {{7, "Copy", true, ""}}});
+  OpenACopyPopUp(rig);
   Expect(LoggedPart(rig.output, "core window 5 \"\" "));
   Expect(EveryWindowEncodes(rig.output));
 }
@@ -3110,8 +3110,7 @@ constexpr int kLeastWindowHeight = 64;
 // least keeps the size its items need.
 void TestAPopUpSmallerThanTheMinimumKeepsTheSizeItsItemsNeed() {
   Rig rig;
-  FocusedOwner(rig);
-  Apply(rig.worker, app::OpenPopUp{5, 1, -1, 12, 34, {{7, "Copy", true, ""}}});
+  OpenACopyPopUp(rig);
   const auto &windows = rig.output.SentWindows();
   Expect(!windows.empty());
   if (windows.empty()) {
@@ -3187,8 +3186,8 @@ void OpenPopUpBesideButtonSix(Rig &rig, int y) {
   OpenPopUpBelowAButtonAt(rig, 60, y);
   Expect(rig.worker.OnCore(worker::Close{5}).has_value());
   rig.output.ForgetLog();
-  app::OpenPopUp open = PopUpBelow(6, 1, 8);
-  open.beside = 6;
+  auto open = PopUpBelow(6, 1, 8);
+  std::get<app::OpenPopUp>(open.head).beside = 6;
   Apply(rig.worker, open);
 }
 
@@ -3486,22 +3485,17 @@ void TestAPopUpClosesWhileItsAppIsStopped() {
 void TestAPopUpTheRulesRefuseIsAProtocolError() {
   Rig rig;
   FocusedOwner(rig);
-  const auto refused = [&](app::OpenPopUp open) {
-    bool failed = false;
-    auto batches = solibre::display::testing::InBatches(open);
-    for (app::FromApp &one : *batches) {
-      failed = !rig.worker.OnApp(std::move(one)).has_value() || failed;
-    }
-    Expect(failed);
+  const auto refused = [&](const app::OpenPopUp &head, const Items &items) {
+    Expect(!TakesAll(rig.worker, {head, items}));
   };
-  refused(app::OpenPopUp{5, 1, 6, 0, 0, {}});
-  refused(app::OpenPopUp{5, 9, 6, 0, 0, PopUpItems()});
-  refused(app::OpenPopUp{5, 1, 99, 0, 0, PopUpItems()});
-  refused(app::OpenPopUp{5, 1, -1, 500, 0, PopUpItems()});
+  refused(app::OpenPopUp{5, 1, 6, 0, 0, -1, 0}, {});
+  refused(app::OpenPopUp{5, 9, 6, 0, 0, -1, 0}, PopUpItems());
+  refused(app::OpenPopUp{5, 1, 99, 0, 0, -1, 0}, PopUpItems());
+  refused(app::OpenPopUp{5, 1, -1, 500, 0, -1, 0}, PopUpItems());
   Items repeated = PopUpItems();
   repeated.at(2).item = 7;
-  refused(app::OpenPopUp{5, 1, 6, 0, 0, repeated});
-  refused(app::OpenPopUp{1, 1, 6, 0, 0, PopUpItems()});
+  refused(app::OpenPopUp{5, 1, 6, 0, 0, -1, 0}, repeated);
+  refused(app::OpenPopUp{1, 1, 6, 0, 0, -1, 0}, PopUpItems());
   Expect(rig.output.Count("core window 5") == 0);
 }
 
@@ -3545,7 +3539,7 @@ void TestTheLargestPopUpIsWithinTheBounds() {
   for (std::uint32_t i = 1; i <= 32; ++i) {
     items.push_back({i, std::string(64, 'W'), true, "Super+Shift+W"});
   }
-  Apply(rig.worker, app::OpenPopUp{5, 1, 6, 0, 0, items});
+  Apply(rig.worker, {app::OpenPopUp{5, 1, 6, 0, 0, -1, 0}, items});
   const Log &log = rig.output.Log();
   const auto found = std::ranges::find_if(log, [](const std::string &line) {
     return line.starts_with("core window 5 ");
@@ -3580,11 +3574,11 @@ void TestADesktopMenuReportsPicksAndEscapeAndStaysOpen() {
 void MakeAMenuWithASubmenu(Worker &worker) {
   MakeABar(worker);
   app::CreateWindow menu = AnchoredMenu();
-  menu.items = {{7, "Open", true, ""},
-                {0, "", true, ""},
-                {10, "Recent", true, "", false, false, true}};
   menu.submenu_window = 3;
-  Apply(worker, menu);
+  Apply(worker, {menu,
+                 {{7, "Open", true, ""},
+                  {0, "", true, ""},
+                  {10, "Recent", true, "", false, false, true}}});
   Apply(worker,
         app::MenuItems{
             1, 2, 10, 2, {{11, "One", true, ""}, {12, "Two", true, ""}}});
@@ -3678,14 +3672,14 @@ void TestAMenuWindowHasItsItemsAndNoOtherWindowHasAny() {
   DesktopRig rig;
   MakeABarAndAnAnchoredMenu(rig.worker);
   app::CreateWindow normal{4, "t", 100, 80, 64, 64, false};
-  normal.items = PopUpItems();
+  normal.count = 1;
   Expect(!rig.worker.OnApp(normal).has_value());
   auto add = Added(40, app::NodeKind::kBox);
   add.window = 2;
   Expect(!rig.worker.OnApp(add).has_value());
   const app::CreateWindow bare{
       5, "menu", 0, 0, 64, 64, false, app::WindowKind::kMenu, 0, 0, 3};
-  Expect(!TakesAll(rig.worker, bare));
+  Expect(!TakesAll(rig.worker, {bare, {}}));
 }
 
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

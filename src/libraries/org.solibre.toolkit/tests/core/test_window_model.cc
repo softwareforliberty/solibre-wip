@@ -1465,7 +1465,7 @@ void TestAMenuWindowsListFollowsItsCreationInBatches() {
   for (const auto &out : {flushed, replayed}) {
     Expect(out.size() >= 3);
     const auto &create = As<app::CreateWindow>(out.at(0));
-    Expect(create.items.empty() && create.count == 2);
+    Expect(create.count == 2);
     const auto &batch = As<app::MenuItems>(out.at(1));
     Expect(batch.kind == 1 && batch.target == 7 && batch.count == 2);
     Expect(batch.items.size() == 2 && batch.items.at(0).title == "Open");

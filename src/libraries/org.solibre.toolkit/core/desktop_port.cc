@@ -88,13 +88,7 @@ std::expected<void, Error> DesktopPort::OpenPopUp(
     std::uint32_t pop_up, std::uint32_t owner, int anchor, Point at,
     const std::vector<app::MenuItem> &items, int beside) {
   const auto queued =
-      Queue(app::OpenPopUp{pop_up,
-                           owner,
-                           anchor,
-                           at.x,
-                           at.y,
-                           {},
-                           beside,
+      Queue(app::OpenPopUp{pop_up, owner, anchor, at.x, at.y, beside,
                            static_cast<std::uint32_t>(items.size())});
   if (queued) {
     // The list is no change of its own, so it needs no room (R42).

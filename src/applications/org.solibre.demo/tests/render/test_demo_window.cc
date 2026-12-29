@@ -25,6 +25,7 @@
 #include "../../../../libraries/org.solibre.toolkit/tests/api/harness.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/api/in_turns.h"
 #include "../../../../libraries/org.solibre.toolkit/tests/fake_platform.h"
+#include "../../../../libraries/org.solibre.toolkit/tests/menu_lists.h"
 #include "config_watch.h"
 #include "core/pages.h"
 #include "demo_probes.h"
@@ -197,9 +198,9 @@ void TestTheDemoHasOneEditMenuOfUndoAndRedo() {
 
 // The last `set-menu` of the menu titled `title`; the first message made, with
 // no items, when the demo sent none.
-app::SetMenu LastMenuTitled(const FakePlatform &platform,
-                            const std::string &title) {
-  app::SetMenu last;
+solibre::toolkit::testing::Listed<app::SetMenu> LastMenuTitled(
+    const FakePlatform &platform, const std::string &title) {
+  solibre::toolkit::testing::Listed<app::SetMenu> last;
   for (const auto &set : SentOf<app::SetMenu>(platform)) {
     if (set.title == title) {
       last = set;

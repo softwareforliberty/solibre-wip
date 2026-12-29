@@ -47,7 +47,7 @@ app::AppState State(std::uint32_t place, app::RunState state,
 void FocusSet(DesktopEvents &events, std::int32_t place, bool settings,
               const std::string &menu) {
   events.On(app::FocusedApp{place, settings});
-  events.On(app::FocusedMenu{0, menu, {}, 1});
+  events.On(app::FocusedMenu{0, menu, 1});
   events.On(app::FocusedMenuItems{
       0, 0, 1, {app::MenuItem{7, "Open", true, "Super+O"}}});
   events.On(app::FocusedMenuItemsEnd{0, 0});
@@ -191,8 +191,8 @@ void TestAFocusedSetIsGatheredIntoOneCall() {
 
   events.On(app::FocusedApp{3, false});
   Expect(heard.focused.empty());
-  events.On(app::FocusedMenu{0, "One", {}, 0});
-  events.On(app::FocusedMenu{1, "Two", {}, 1});
+  events.On(app::FocusedMenu{0, "One", 0});
+  events.On(app::FocusedMenu{1, "Two", 1});
   events.On(app::FocusedMenuItems{1, 0, 1, {app::MenuItem{0, "", true, ""}}});
   events.On(app::FocusedMenuItemsEnd{1, 0});
   Expect(heard.focused.empty());
@@ -214,7 +214,7 @@ void TestABatchedMenuIsGatheredIntoOneCall() {
   Heard heard;
   Listen(events, heard);
   events.On(app::FocusedApp{2, false});
-  events.On(app::FocusedMenu{0, "File", {}, 3});
+  events.On(app::FocusedMenu{0, "File", 3});
   events.On(app::FocusedMenuItems{0, 0, 3, {app::MenuItem{1, "A", true, ""}}});
   events.On(app::FocusedMenuItems{
       0,
@@ -243,7 +243,7 @@ void TestASubmenuItemIsGivenWithItsItems() {
   Heard heard;
   Listen(events, heard);
   events.On(app::FocusedApp{2, false});
-  events.On(app::FocusedMenu{0, "File", {}, 1});
+  events.On(app::FocusedMenu{0, "File", 1});
   events.On(app::FocusedMenuItems{
       0, 0, 1, {app::MenuItem{5, "Recent", true, "", false, false, true}}});
   events.On(app::FocusedMenuItemsEnd{0, 0});
@@ -268,7 +268,7 @@ void TestACheckableItemsMarkIsGivenAndOthersHaveNone() {
   Heard heard;
   Listen(events, heard);
   events.On(app::FocusedApp{0, false});
-  events.On(app::FocusedMenu{0, "View", {}, 3});
+  events.On(app::FocusedMenu{0, "View", 3});
   events.On(app::FocusedMenuItems{
       0,
       0,

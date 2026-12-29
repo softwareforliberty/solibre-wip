@@ -342,7 +342,7 @@ void TestASyncedMustAnswerTheOutstandingSync() {
   Expect(rig.state.Clock().AfterSend(0) == 1);
   Expect(rig.Ok(worker::Synced{1}));
   Expect(!rig.Ok(worker::Synced{2}));
-  Expect(rig.Ok(worker::Hello{10, 10}));
+  Expect(rig.Ok(worker::Hello{11, 11}));
   Expect(rig.Ok(worker::AppGone{}));
 }
 
@@ -659,7 +659,7 @@ void TestTheTableMakesTheDesktopsWorkerADesktopOne() {
 
 // The head of menu `index`, whose own list holds `count` items.
 worker::Menu HeadOf(std::uint32_t index, std::uint32_t count) {
-  return worker::Menu{index, "Menu", {}, count};
+  return worker::Menu{index, "Menu", count};
 }
 
 // A batch of `size` items numbered from `first`, of list `list` of menu
@@ -796,7 +796,7 @@ void TestAMenuMustBeTheNextWithATitle() {
   WorkerState state(1, 1, 1.0);
   state.OnMenusBegin();
   Expect(state.Check(HeadOf(1, 1)).has_value());
-  Expect(state.Check(worker::Menu{0, "", {}, 1}).has_value());
+  Expect(state.Check(worker::Menu{0, "", 1}).has_value());
   Expect(!state.Check(HeadOf(0, 1)).has_value());
   state.OnMenu(HeadOf(0, 1));
   Expect(state.Check(HeadOf(1, 1)).has_value());

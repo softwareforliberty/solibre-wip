@@ -600,7 +600,7 @@ bool IsDesktopKind(protocol::app::WindowKind kind) {
 std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::CreateWindow &message) {
   if (message.kind != protocol::app::WindowKind::kMenu) {
-    if (!message.items.empty() || message.count != 0) {
+    if (message.count != 0) {
       const auto has_items =
           scene::CheckWindowHasItems(scene::WindowKind::kNormal, true);
       return Problem(std::string(scene::Describe(has_items.error())));

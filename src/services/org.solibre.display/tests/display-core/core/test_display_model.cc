@@ -316,7 +316,7 @@ class Rig {
                          processes::Reply{processes::ReplyStatus::kOk,
                                           static_cast<std::uint32_t>(100 + id)},
                          0);
-    model.OnWorker(id, worker::Hello{10, 10}, 0);
+    model.OnWorker(id, worker::Hello{11, 11}, 0);
     if (settle) {
       Settle(id);
     }
@@ -441,7 +441,7 @@ class Rig {
         processes::Reply{processes::ReplyStatus::kOk,
                          static_cast<std::uint32_t>(100 + next)},
         now);
-    model.OnWorker(next, worker::Hello{10, 10}, now);
+    model.OnWorker(next, worker::Hello{11, 11}, now);
     Settle(next, now);
     return next;
   }
@@ -1042,7 +1042,7 @@ void TestAMessageBeforeHelloIsAProtocolError() {
 void TestHelloWithNoCommonVersionIsAProtocolError() {
   Rig rig;
   const WorkerId id = rig.Start(321);
-  rig.model.OnWorker(id, worker::Hello{11, 12}, 0);
+  rig.model.OnWorker(id, worker::Hello{12, 13}, 0);
   CHECK(
       rig.output.printed ==
       std::vector<std::string>{"display-core: worker 321: no common version"});
@@ -1107,7 +1107,7 @@ WorkerId ConnectDesktop(Rig &rig) {
       StartsDesktop{}, processes::Reply{processes::ReplyStatus::kOk, 800}, 0);
   rig.model.OnProcessReply(
       StartsWorker{id}, processes::Reply{processes::ReplyStatus::kOk, 801}, 0);
-  rig.model.OnWorker(id, worker::Hello{10, 10}, 0);
+  rig.model.OnWorker(id, worker::Hello{11, 11}, 0);
   rig.Settle(id);
   return id;
 }
@@ -1413,8 +1413,7 @@ void TestADesktopWindowFromAnotherWorkerIsAProtocolError() {
 }
 
 worker::Menu OneMenu(std::uint32_t index) {
-  return worker::Menu{
-      index, "File", {worker::MenuItem{index + 1, "Open", true, ""}}};
+  return worker::Menu{index, "File", 1};
 }
 
 // Sends menu `index` as the worker does (file-tracking R42): its head, its
@@ -1423,7 +1422,7 @@ void SendMenu(Rig &rig, WorkerId id, std::uint32_t index,
               const std::string &title,
               const std::vector<worker::MenuItem> &items) {
   const auto count = static_cast<std::uint32_t>(items.size());
-  rig.model.OnWorker(id, worker::Menu{index, title, {}, count}, 0);
+  rig.model.OnWorker(id, worker::Menu{index, title, count}, 0);
   for (std::size_t from = 0; from < items.size(); from += 32) {
     const auto last = std::min(from + 32, items.size());
     worker::MenuItems batch{index, 0, count, {}};
@@ -3019,7 +3018,7 @@ Connected ConnectStarted(Rig &rig, const ProcessPurpose &purpose,
       processes::Reply{processes::ReplyStatus::kOk,
                        static_cast<std::uint32_t>(100 + id)},
       0);
-  rig.model.OnWorker(id, worker::Hello{10, 10}, 0);
+  rig.model.OnWorker(id, worker::Hello{11, 11}, 0);
   rig.Settle(id);
   return {id, connection};
 }
@@ -3912,7 +3911,7 @@ void TestABatchedMenuSetThenAShortcutOfItsLastItemSendsPicked() {
   const Connected &top = two.world.apps.at(1);
   // jscpd:ignore-end
   rig.model.OnWorker(top.worker, worker::MenusBegin{}, 0);
-  rig.model.OnWorker(top.worker, worker::Menu{0, "Long", {}, 40}, 0);
+  rig.model.OnWorker(top.worker, worker::Menu{0, "Long", 40}, 0);
   for (std::uint32_t from = 1; from <= 40; from += 32) {
     worker::MenuItems batch{0, 0, 40, {}};
     for (std::uint32_t item = from; item < std::min(from + 32, 41U); ++item) {
@@ -3967,7 +3966,7 @@ void TestTheFocusedAppsSetPassesToTheDesktopsWorker() {
   CHECK(told);
   const auto heads = rig.output.To<worker::FocusedMenu>(desktop);
   const bool head = heads.size() == 1 && heads.at(0).title == "File" &&
-                    heads.at(0).items.empty() && heads.at(0).count == 1;
+                    heads.at(0).count == 1;
   CHECK(head);
   CHECK(rig.output.To<worker::FocusedMenuItems>(desktop).size() == 1);
   CHECK(rig.output.To<worker::FocusedMenuItemsEnd>(desktop).size() == 1);

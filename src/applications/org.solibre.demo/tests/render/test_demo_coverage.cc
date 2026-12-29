@@ -144,7 +144,7 @@ bool MenuBarHoldsItems(Rig &rig) {
   Expect(rig.harness.Run() == 1);
   const auto menus = SentOf<app::SetMenu>(rig.harness.Platform());
   return std::ranges::any_of(
-      menus, [](const app::SetMenu &menu) { return !menu.items.empty(); });
+      menus, [](const auto &menu) { return !menu.items.empty(); });
 }
 
 // Whether a click on the button with `title` makes a window or a pop-up of

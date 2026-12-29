@@ -67,7 +67,7 @@ void TestAMenuIsSentOnceWithItsItemsAtTheFlush() {
 
   Expect(sent.size() == 3 && Is<app::SetMenu>(sent.at(0)));
   const auto &set = As<app::SetMenu>(sent.at(0));
-  Expect(set.menu == 0 && set.title == "File" && set.items.empty());
+  Expect(set.menu == 0 && set.title == "File");
   Expect(set.count == 2);
   Expect(Is<app::MenuItems>(sent.at(1)));
   const auto &batch = As<app::MenuItems>(sent.at(1));

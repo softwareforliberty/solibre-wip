@@ -238,8 +238,8 @@ void TestInterfaceVersionsAndSizes() {
   EXPECT(devices::kMaxSize == 512);
   EXPECT(processes::kMinVersion == 3 && processes::kMaxVersion == 3);
   EXPECT(processes::kMaxSize == 1024);
-  EXPECT(worker::kMinVersion == 10 && worker::kMaxVersion == 10);
-  EXPECT(app::kMinVersion == 11 && app::kMaxVersion == 11);
+  EXPECT(worker::kMinVersion == 11 && worker::kMaxVersion == 11);
+  EXPECT(app::kMinVersion == 12 && app::kMaxVersion == 12);
   EXPECT(app::kMaxSize == 16384);
 }
 
@@ -409,7 +409,7 @@ struct Worker {
   static constexpr const char *kName = "worker";
   using Hello = worker::Hello;
   static constexpr std::size_t kMaxSize = worker::kMaxSize;
-  static constexpr int kVersion = 10;
+  static constexpr int kVersion = 11;
   static auto DecodeFirst(Incoming &&incoming) {
     return worker::DecodeFromCore(std::move(incoming));
   }
@@ -464,12 +464,7 @@ struct Worker {
                                  "/bundles/org.solibre.files", "icons/files"}));
     all.push_back(Make(0, worker::AppState{15, worker::RunState::kRunning, 8}));
     all.push_back(Make(0, worker::FocusedApp{-1, true}));
-    all.push_back(
-        Make(0, worker::FocusedMenu{
-                    7,
-                    "File",
-                    {worker::MenuItem{2147483647, "Open", true, "Super+O"},
-                     worker::MenuItem{0, "", false, ""}}}));
+    all.push_back(Make(0, worker::FocusedMenu{7, "File", 2}));
     all.push_back(Make(0, worker::FocusedMenusEnd{}));
     all.push_back(Make(0, worker::FocusedMenuItems{
                               7,
@@ -511,11 +506,7 @@ struct Worker {
     all.push_back(Make(1, worker::NotResponding{}));
     all.push_back(Make(1, worker::Responding{}));
     all.push_back(Make(1, worker::MenusBegin{}));
-    all.push_back(Make(
-        1, worker::Menu{7,
-                        "File",
-                        {worker::MenuItem{2147483647, "Open", true, "Super+O"},
-                         worker::MenuItem{0, "", false, ""}}}));
+    all.push_back(Make(1, worker::Menu{7, "File", 2}));
     all.push_back(
         Make(1, worker::MenuItems{7,
                                   2147483647,
@@ -805,16 +796,11 @@ app::Container SampleContainer() {
 
 app::AboutValues SampleAbout() { return SampleAboutOf<app::AboutValues>(); }
 
-std::vector<app::MenuItem> SampleMenuItems() {
-  return {app::MenuItem{2147483647, "Open", true, "Super+O", true, true},
-          app::MenuItem{0, "", false, ""}};
-}
-
 struct App {
   static constexpr const char *kName = "app";
   using Hello = app::Hello;
   static constexpr std::size_t kMaxSize = app::kMaxSize;
-  static constexpr int kVersion = 11;
+  static constexpr int kVersion = 12;
   static auto DecodeFirst(Incoming &&incoming) {
     return app::DecodeFromApp(std::move(incoming));
   }
@@ -936,11 +922,7 @@ struct App {
     all.push_back(Make(1, app::RowsWanted{2, 6, 0, 999999}));
     all.push_back(Make(1, app::Resized{2, 320, 200}));
     all.push_back(Make(1, app::Ping{0xFFFFFFF3U}));
-    all.push_back(Make(
-        0, app::SetMenu{7,
-                        "File",
-                        {app::MenuItem{2147483647, "Open", true, "Super+O"},
-                         app::MenuItem{0, "", false, ""}}}));
+    all.push_back(Make(0, app::SetMenu{7, "File", 2}));
     all.push_back(Make(0, app::RemoveMenu{7}));
     // Batched lists (file-tracking R42).
     all.push_back(
@@ -968,11 +950,7 @@ struct App {
                               "/bundles/org.solibre.files", "icons/files"}));
     all.push_back(Make(1, app::AppState{15, app::RunState::kRunning, 8}));
     all.push_back(Make(1, app::FocusedApp{-1, true}));
-    all.push_back(Make(
-        1, app::FocusedMenu{7,
-                            "File",
-                            {app::MenuItem{2147483647, "Open", true, "Super+O"},
-                             app::MenuItem{0, "", false, ""}}}));
+    all.push_back(Make(1, app::FocusedMenu{7, "File", 2}));
     all.push_back(Make(1, app::FocusedMenusEnd{}));
     all.push_back(Make(
         1, app::FocusedMenuItems{7,
@@ -989,10 +967,9 @@ struct App {
     all.push_back(
         Make(0, app::CreateWindow{5, "Inspector", 240, 200, 64, 64, false,
                                   app::WindowKind::kPanel, 0, 0, -1, 3, 2}));
-    all.push_back(
-        Make(0, app::CreateWindow{6, "Menu", 0, 0, 64, 64, false,
-                                  app::WindowKind::kMenu, 8192, 8192,
-                                  2147483647, 1, -1, SampleMenuItems()}));
+    all.push_back(Make(0, app::CreateWindow{6, "Menu", 0, 0, 64, 64, false,
+                                            app::WindowKind::kMenu, 8192, 8192,
+                                            2147483647, 1, -1, 2}));
     all.push_back(
         Make(0, app::SetBox{2, 0, SampleItem(), SampleContainer(),
                             app::Direction::kRow, app::Justify::kSpaceBetween,
@@ -1006,10 +983,9 @@ struct App {
     all.push_back(Make(1, app::Environment{256, 1920, 1080, false,
                                            "/bundles/org.solibre.files", false,
                                            false, SampleAbout()}));
-    all.push_back(
-        Make(0, app::OpenPopUp{7, 2, -1, 8192, 8192, SampleMenuItems()}));
-    all.push_back(Make(0, app::OpenPopUp{2147483647, 2147483647, 2147483647, 0,
-                                         0, SampleMenuItems()}));
+    all.push_back(Make(0, app::OpenPopUp{7, 2, -1, 8192, 8192, -1, 2}));
+    all.push_back(Make(
+        0, app::OpenPopUp{2147483647, 2147483647, 2147483647, 0, 0, -1, 2}));
     all.push_back(Make(1, app::PopUpAnswer{7, 2147483647}));
     all.push_back(Make(1, app::PopUpAnswer{2147483647, 0}));
     all.push_back(Make(1, app::About{}));
@@ -1063,8 +1039,7 @@ struct App {
                             app::Direction::kRow, app::Justify::kSpaceBetween,
                             app::Align::kStretch, "gap", true, 7, true}));
     all.push_back(Make(1, app::Key{2, 0x1000061, "a", true, false, 15, 9}));
-    all.push_back(Make(0, app::OpenPopUp{7, 2, -1, 8192, 8192,
-                                         SampleMenuItems(), 2147483647}));
+    all.push_back(Make(0, app::OpenPopUp{7, 2, -1, 8192, 8192, 2147483647, 2}));
     return all;
   }
 };
@@ -1261,10 +1236,9 @@ void TestTextAreaLimits() {
   EXPECT(!Allowed<Worker>(worker::OpenDocument{""}));
 }
 
-// Desktop R22, Limits: a menu is 0 to 7 with a title of 1 to 64 bytes and at
-// most 32 items, whose titles are at most 64 bytes and shortcuts at most 16.
-template <typename Menu, typename Item>
-void CheckMenuLimits(Menu menu, const Item &item) {
+// Desktop R22, Limits: a menu is 0 to 7 with a title of 1 to 64 bytes.
+template <typename Menu>
+void CheckMenuLimits(Menu menu) {
   using Side =
       std::conditional_t<std::is_same_v<Menu, app::SetMenu>, App, Worker>;
   EXPECT(Allowed<Side>(menu));
@@ -1277,35 +1251,31 @@ void CheckMenuLimits(Menu menu, const Item &item) {
   EXPECT(!Allowed<Side>(menu));
   menu.title = Text(64);
   EXPECT(Allowed<Side>(menu));
-  menu.items.assign(32, item);
-  EXPECT(Allowed<Side>(menu));
-  menu.items.push_back(item);
-  EXPECT(!Allowed<Side>(menu));
-  menu.items.assign(1, item);
-  menu.items[0].title = Text(65);
-  EXPECT(!Allowed<Side>(menu));
-  menu.items[0].title = Text(64);
-  menu.items[0].shortcut = Text(17);
-  EXPECT(!Allowed<Side>(menu));
 }
 
 void TestMenuLimits() {
-  CheckMenuLimits(app::SetMenu{0, "File", {}},
-                  app::MenuItem{1, "Open", true, "Super+O"});
-  CheckMenuLimits(worker::Menu{0, "File", {}},
-                  worker::MenuItem{1, "Open", true, "Super+O"});
+  CheckMenuLimits(app::SetMenu{0, "File", 0});
+  CheckMenuLimits(worker::Menu{0, "File", 0});
   EXPECT(Allowed<App>(app::RemoveMenu{7}));
   EXPECT(!Allowed<App>(app::RemoveMenu{8}));
   EXPECT(Allowed<Worker>(worker::MenusEnd{false, 8}));
   EXPECT(!Allowed<Worker>(worker::MenusEnd{false, 9}));
-  EXPECT(!Allowed<App>(
-      app::SetMenu{0, "x", {app::MenuItem{2147483648U, "", true, ""}}}));
 }
 
 // File-tracking R42: a list of any count crosses in batches of at most 32
-// items; the old messages hold no more than 32 and a pop-up may hold none.
+// items, whose ids, titles and shortcuts have limits; a pop-up may hold none.
 void TestBatchedMenuLimits() {
   const app::MenuItem item{1, "Open", true, ""};
+  EXPECT(!Allowed<App>(
+      app::MenuItems{0, 0, 0, 1, {app::MenuItem{2147483648U, "", true, ""}}}));
+  EXPECT(!Allowed<App>(
+      app::MenuItems{0, 0, 0, 1, {app::MenuItem{1, Text(65), true, ""}}}));
+  EXPECT(Allowed<App>(
+      app::MenuItems{0, 0, 0, 1, {app::MenuItem{1, Text(64), true, ""}}}));
+  EXPECT(!Allowed<App>(
+      app::MenuItems{0, 0, 0, 1, {app::MenuItem{1, "x", true, Text(17)}}}));
+  EXPECT(Allowed<App>(
+      app::MenuItems{0, 0, 0, 1, {app::MenuItem{1, "x", true, Text(16)}}}));
   app::MenuItems batch{2, 5, 0, 10000, std::vector<app::MenuItem>(32, item)};
   EXPECT(Allowed<App>(batch));
   batch.items.push_back(item);
@@ -1317,7 +1287,7 @@ void TestBatchedMenuLimits() {
   EXPECT(Allowed<Worker>(worker::MenuItems{7, 0, 10000, {}}));
   EXPECT(!Allowed<Worker>(worker::MenuItems{8, 0, 1, {}}));
   EXPECT(!Allowed<Worker>(worker::FocusedMenuItemsEnd{8, 0}));
-  EXPECT(Allowed<App>(app::OpenPopUp{7, 2, -1, 0, 0, {}}));
+  EXPECT(Allowed<App>(app::OpenPopUp{7, 2, -1, 0, 0, -1, 0}));
 }
 
 // Desktop R27, R28, R33, R34, R39, Limits: the desktop's messages name an app

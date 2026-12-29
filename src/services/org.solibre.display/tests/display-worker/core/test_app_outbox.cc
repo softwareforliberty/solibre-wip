@@ -311,10 +311,10 @@ void TestAFocusedAppStartsANewFocusedSetAndOneDismissIsKept() {
   FullConnection full;
   full.output.SetAppRoom(1);
   full.outbox.Send(app::FocusedApp{1, false});
-  full.outbox.Send(app::FocusedMenu{0, "File", {}});
+  full.outbox.Send(app::FocusedMenu{0, "File", 0});
   full.outbox.Send(app::Dismiss{});
   full.outbox.Send(app::FocusedApp{2, true});
-  full.outbox.Send(app::FocusedMenu{0, "Edit", {}});
+  full.outbox.Send(app::FocusedMenu{0, "Edit", 0});
   full.outbox.Send(app::FocusedMenusEnd{});
   full.outbox.Send(app::Dismiss{});
   full.GiveRoomAndWrite();
@@ -330,11 +330,11 @@ void TestAFocusedSetsBatchesAreKeptWithItAndDroppedByTheNext() {
   FullConnection full;
   full.output.SetAppRoom(1);
   full.outbox.Send(app::FocusedApp{1, false});
-  full.outbox.Send(app::FocusedMenu{0, "File", {}, 1});
+  full.outbox.Send(app::FocusedMenu{0, "File", 1});
   full.outbox.Send(app::FocusedMenuItems{0, 0, 1, {}});
   full.outbox.Send(app::FocusedMenuItemsEnd{0, 0});
   full.outbox.Send(app::FocusedApp{2, false});
-  full.outbox.Send(app::FocusedMenu{0, "Edit", {}, 1});
+  full.outbox.Send(app::FocusedMenu{0, "Edit", 1});
   full.outbox.Send(app::FocusedMenuItems{0, 0, 1, {}});
   full.outbox.Send(app::FocusedMenuItemsEnd{0, 0});
   full.GiveRoomAndWrite();

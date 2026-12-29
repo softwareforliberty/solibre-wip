@@ -416,15 +416,13 @@ void TestAPopUpItemsShortcutTextIsAtMost16BytesOfDisplayText() {
 }
 
 // Covers: toolkit-parts R24, ADR 0027: the look's sizes, and the largest
-// pop-up they give, which the worker builds within and the core checks.
-void TestTheMenuLooksSizesGiveTheLargestPopUp() {
+// pop-up's width, which the worker builds within.
+void TestTheMenuLooksSizesGiveTheLargestPopUpWidth() {
   Expect(scene::kMenuItemHeight == 24);
   Expect(scene::kMenuSeparatorHeight == 9);
   Expect(scene::kMenuPadding == 4);
   Expect(scene::kMenuLeastWidth == 160);
   Expect(scene::kMenuMostWidth == 480);
-  Expect(scene::kMaxPopUpWidth == 480);
-  Expect(scene::kMaxPopUpHeight == 32 * 24 + 2 * 4);
 }
 
 // An item that is checkable and checked or not.
@@ -555,7 +553,7 @@ int main() {
   TestAPopUpHoldsOneOrMoreItems();
   TestAPopUpItemsTitleIs1To64BytesOfDisplayTextAndASeparatorsIsEmpty();
   TestAPopUpItemsShortcutTextIsAtMost16BytesOfDisplayText();
-  TestTheMenuLooksSizesGiveTheLargestPopUp();
+  TestTheMenuLooksSizesGiveTheLargestPopUpWidth();
   TestACheckedItemMustBeCheckable();
   TestAMenuHasTheGutterWhenAnyItemIsCheckable();
   TestABatchIsCheckedItemByItem();

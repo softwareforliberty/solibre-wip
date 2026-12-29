@@ -41,7 +41,7 @@ template <typename Type>
 /// `open-pop-up` come with their lists gathered from the batches after them
 /// (file-tracking R42), so a test reads a menu as one thing.
 template <typename Type>
-[[nodiscard]] std::vector<Type> SentOf(const FakePlatform &platform) {
+[[nodiscard]] auto SentOf(const FakePlatform &platform) {
   namespace app = display::protocol::app;
   if constexpr (std::is_same_v<Type, app::SetMenu>) {
     return GatheredMenus(platform.Sent());

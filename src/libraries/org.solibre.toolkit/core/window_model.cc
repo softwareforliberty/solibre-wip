@@ -1235,7 +1235,6 @@ app::CreateWindow WindowModel::Creation() const {
       spec_.anchor,
       spec_.buttons,
       spec_.owner ? static_cast<std::int32_t>(*spec_.owner) : -1,
-      {},
       static_cast<std::uint32_t>(spec_.items.size()),
       spec_.submenu_window ? static_cast<std::int32_t>(*spec_.submenu_window)
                            : -1};

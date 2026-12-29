@@ -110,12 +110,6 @@ inline constexpr int kMenuMostWidth = 480;
 /// The column before every title of a pop-up that has a checked item, which
 /// holds the check mark (toolkit-showcase R25).
 inline constexpr int kMenuCheckColumn = 16;
-/// The most a pop-up's content box may be: 32 items of the item height, and
-/// the padding above and below them, high, and the most width, wide.
-inline constexpr int kMaxPopUpWidth = kMenuMostWidth;
-inline constexpr int kMaxPopUpHeight =
-    static_cast<int>(kMaxMenuItems) * kMenuItemHeight + (2 * kMenuPadding);
-
 /// Whether a menu keeps the check gutter: it holds a checkable item
 /// (toolkit-polish R48), the one statement of the rule.
 [[nodiscard]] bool HasCheckGutter(const std::vector<MenuItemSpec> &items);

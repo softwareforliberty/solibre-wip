@@ -306,7 +306,7 @@ void TestWithNoThemeTheShaperGivesNothing() {
 // message, and a full one is `EAGAIN`, not waited for.
 void TestMessagesGoToTheCoreAndTheAppAndAFullAppIsNotTaken() {
   Rig rig;
-  Expect(rig.output.ToCore(worker::Hello{10, 10}) == true);
+  Expect(rig.output.ToCore(worker::Hello{11, 11}) == true);
   Expect(Is<worker::Hello>(NextToCore(rig.core.peer.Get())));
   Expect(rig.output.ToApp(app::Close{4}));
   Expect(Is<app::Close>(NextToApp(rig.app.peer.Get())));
@@ -404,7 +404,7 @@ void TestAMessageTheEncoderRefusesIsWrittenAndNotSent() {
          "display-worker: cannot send window: min-width out of range\n");
   Expect(!sent.has_value());
   // Nothing was sent: the next message the core reads is the one after.
-  Expect(rig.output.ToCore(worker::Hello{10, 10}) == true);
+  Expect(rig.output.ToCore(worker::Hello{11, 11}) == true);
   Expect(Is<worker::Hello>(NextToCore(rig.core.peer.Get())));
 }
 

@@ -108,7 +108,7 @@ void TestShowBelowAWidgetSendsTheItemsOnce() {
 
   // The list comes after its begin, as a batch and its end (R42).
   const auto begun = SentRaw<app::OpenPopUp>(harness.Platform());
-  Expect(begun.size() == 1 && begun.at(0).items.empty());
+  Expect(begun.size() == 1);
   Expect(begun.at(0).count == 3);
   const auto batches = SentOf<app::MenuItems>(harness.Platform());
   Expect(batches.size() == 1 && batches.at(0).kind == 2);
@@ -168,8 +168,8 @@ void TestTheAnswerIsTheValueOfThePickedItemOnce() {
 // applied in order, shown below a button; what the worker was asked to open.
 // An index that is a separator or past the end must be refused: that is the
 // refusal of R25, so it is checked here, and the entry is left as it was.
-std::vector<app::OpenPopUp> OpensAfterChecking(
-    const std::vector<std::pair<std::size_t, bool>> &checks) {
+std::vector<solibre::toolkit::testing::Listed<app::OpenPopUp>>
+OpensAfterChecking(const std::vector<std::pair<std::size_t, bool>> &checks) {
   Harness harness;
   Button &anchor = WindowWithButton(harness);
   PopUpMenu<int> menu(harness.App());

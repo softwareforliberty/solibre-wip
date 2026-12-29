@@ -116,7 +116,7 @@ std::vector<ToCoreMessage> MenuSet(const scene::AppMenus &menus) {
   std::uint32_t index = 0;
   for (const scene::MenuSpec &spec : menus.Menus()) {
     set.emplace_back(worker::Menu{
-        index, spec.title, {}, static_cast<std::uint32_t>(spec.items.size())});
+        index, spec.title, static_cast<std::uint32_t>(spec.items.size())});
     AppendList(index, 0, spec.items, set);
     for (const scene::MenuItemSpec &item : spec.items) {
       if (item.is_submenu) {

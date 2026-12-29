@@ -628,7 +628,7 @@ void DisplayModel::OnMenusBegin(WorkerState &state) {
 
 void DisplayModel::OnMenu(WorkerState &state, const worker::Menu &menu) {
   state.OnMenu(menu);
-  PassOn(state, worker::FocusedMenu{menu.menu, menu.title, {}, menu.count});
+  PassOn(state, worker::FocusedMenu{menu.menu, menu.title, menu.count});
 }
 
 void DisplayModel::OnMenuItems(WorkerState &state,

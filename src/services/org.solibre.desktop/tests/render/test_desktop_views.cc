@@ -266,7 +266,7 @@ void TellMenu(Stage &stage, std::uint32_t index, const std::string &title,
               std::vector<worker_if::MenuItem> items) {
   const auto count = static_cast<std::uint32_t>(items.size());
   Expect(stage.Core()
-             .OnCore(worker_if::FocusedMenu{index, title, {}, count})
+             .OnCore(worker_if::FocusedMenu{index, title, count})
              .has_value());
   Expect(stage.Core()
              .OnCore(

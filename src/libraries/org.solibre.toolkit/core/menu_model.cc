@@ -309,8 +309,8 @@ void MenuModel::AppendSetOf(std::size_t index,
   const auto items = WireItems(menu.items);
   const auto target = static_cast<std::uint32_t>(index);
   out.push_back(
-      {Message{app::SetMenu{
-           target, menu.title, {}, static_cast<std::uint32_t>(items.size())}},
+      {Message{app::SetMenu{target, menu.title,
+                            static_cast<std::uint32_t>(items.size())}},
        nullptr});
   AppendItemBatches(ListOf::kMenu, target, items, out);
   // The lists of the submenu items follow, each named by its item's id.

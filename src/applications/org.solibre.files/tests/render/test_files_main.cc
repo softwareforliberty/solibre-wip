@@ -145,9 +145,9 @@ std::size_t Destroyed(const Rig &rig, std::uint32_t window) {
 }
 
 // The menu of that title as the toolkit last sent it.
-std::optional<app::SetMenu> MenuNamed(const Rig &rig,
-                                      const std::string &title) {
-  std::optional<app::SetMenu> found;
+std::optional<solibre::toolkit::testing::Listed<app::SetMenu>> MenuNamed(
+    const Rig &rig, const std::string &title) {
+  std::optional<solibre::toolkit::testing::Listed<app::SetMenu>> found;
   for (const auto &menu :
        solibre::toolkit::testing::GatheredMenus(rig.Loop().Sent())) {
     if (menu.title == title) {
@@ -162,7 +162,9 @@ std::optional<app::MenuItem> ItemNamed(const Rig &rig,
                                        const std::string &title) {
   for (const char *menu : {"File", "Edit", "View", "Go"}) {
     for (const auto &item :
-         MenuNamed(rig, menu).value_or(app::SetMenu{}).items) {
+         MenuNamed(rig, menu)
+             .value_or(solibre::toolkit::testing::Listed<app::SetMenu>{})
+             .items) {
       if (item.title == title) {
         return item;
       }
@@ -205,7 +207,10 @@ void Reopen(Rig &rig) {
 // The titles and shortcuts of a menu's items in order, a separator as `-`.
 std::vector<std::string> ItemsOf(const Rig &rig, const std::string &menu) {
   std::vector<std::string> items;
-  for (const auto &item : MenuNamed(rig, menu).value_or(app::SetMenu{}).items) {
+  for (const auto &item :
+       MenuNamed(rig, menu)
+           .value_or(solibre::toolkit::testing::Listed<app::SetMenu>{})
+           .items) {
     items.push_back(item.title.empty() ? "-"
                                        : item.title + "|" + item.shortcut);
   }

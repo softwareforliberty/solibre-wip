@@ -176,7 +176,7 @@ void TestHandlersAreGivenWhatComesAfterTheyAreSet() {
       {Messages(
           app::FoundApp{0, 1, "org.files", "Files", "/files", "files"},
           app::AppState{0, app::RunState::kRunning, 2},
-          app::FocusedApp{0, true}, app::FocusedMenu{0, "File", {}, 1},
+          app::FocusedApp{0, true}, app::FocusedMenu{0, "File", 1},
           app::FocusedMenuItems{0, 0, 1, {app::MenuItem{5, "Open", true, ""}}},
           app::FocusedMenuItemsEnd{0, 0}, app::FocusedMenusEnd{},
           app::Dismiss{})});
@@ -216,7 +216,7 @@ void TestHandlersAreGivenWhatCameBeforeTheyWereSet() {
                 app::FoundApp{0, 2, "org.a", "A", "/a", ""},
                 app::AppState{0, app::RunState::kStarting, 0},
                 app::AppState{0, app::RunState::kRunning, 3},
-                app::FocusedApp{0, false}, app::FocusedMenu{0, "Menu", {}},
+                app::FocusedApp{0, false}, app::FocusedMenu{0, "Menu", 0},
                 app::FocusedMenusEnd{}, app::Dismiss{})});
 
   Expect(status == 1);

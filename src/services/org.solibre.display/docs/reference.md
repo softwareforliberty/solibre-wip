@@ -116,8 +116,11 @@ and holds its checked state in the worker's tree; any other item keeps the role
 `menu-item`. A menu that holds a checkable item keeps a check gutter on every
 item (a 16-unit column for the mark, then the item's 16-unit gap), and a
 checked item draws `✓` there in its title's color.
-Version 11 of `app` and version 10 of `worker` (file-tracking, rising in place
-as before) add the Text protocol, which text editing in the app needs. From the
+Version 12 of `app` and version 11 of `worker` (file-tracking, rising in place
+as before) add the Text protocol, which text editing in the app needs, and the
+menu lists in batches (`menu-items`, `focused-menu-items`), which replace the
+`items` of `set-menu`, `focused-menu`, `open-pop-up` and a menu window's
+`create-window`, and `menu`: a head carries a `count`. From the
 worker, `text-theme` (the theme's text in a sealed `memfd`, its variant and the
 count of font files) and one `text-font` for each file, which the worker sends
 after `environment` when the app joins, and again when its core's theme

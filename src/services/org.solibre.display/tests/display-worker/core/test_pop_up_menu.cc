@@ -136,7 +136,7 @@ void TestTheLargestMenuIsWithinTheBoundsAndItsTextsAreCutWithAnEllipsis() {
     }
   }
   Expect(root.has_value());
-  Expect(root->item.max_width == scene::kMaxPopUpWidth);
+  Expect(root->item.max_width == scene::kMenuMostWidth);
   Expect(texts == 64);
 }
 
