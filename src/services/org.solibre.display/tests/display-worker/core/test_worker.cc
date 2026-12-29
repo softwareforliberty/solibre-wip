@@ -2962,9 +2962,11 @@ void TestARefusedMenusDroppedIsSentAgainSixteenMillisecondsLater() {
   rig.output.SetCoreRoom(0);
   GiveAFocusedSetTooLongToKeep(rig);
   rig.output.SetAppRoom(-1);
+  const std::int64_t refused = rig.output.Now();
   rig.worker.OnAppWritable();
   Expect(rig.output.Count("core menus-dropped") == 0);
-  Expect(rig.worker.NextDeadline().has_value());
+  Expect(rig.worker.NextDeadline() ==
+         std::optional<std::int64_t>(refused + 16000));
   rig.output.SetCoreRoom(-1);
   rig.output.Advance(15000);
   rig.worker.OnTime();
@@ -2972,6 +2974,21 @@ void TestARefusedMenusDroppedIsSentAgainSixteenMillisecondsLater() {
   rig.output.Advance(1000);
   rig.worker.OnTime();
   Expect(rig.output.Count("core menus-dropped") == 1);
+}
+
+// Covers: file-tracking R42: a `menus-dropped` waiting to be sent again is not
+// sent once the app is gone.
+void TestARetryOfMenusDroppedIsNotSentOnceTheAppIsGone() {
+  DesktopRig rig;
+  rig.output.SetCoreRoom(0);
+  GiveAFocusedSetTooLongToKeep(rig);
+  rig.output.SetAppRoom(-1);
+  rig.worker.OnAppWritable();
+  rig.worker.OnAppGone();
+  rig.output.SetCoreRoom(-1);
+  rig.output.Advance(16000);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core menus-dropped") == 0);
 }
 
 // Covers: desktop R28, R39: the desktop's requests reach the core.
@@ -3983,6 +4000,7 @@ int main() {
   TestSendMenusMakesTheSetGoAgain();
   TestTheDesktopsDroppedFocusedSetIsAskedForAgainOnceItsConnectionDrains();
   TestARefusedMenusDroppedIsSentAgainSixteenMillisecondsLater();
+  TestARetryOfMenusDroppedIsNotSentOnceTheAppIsGone();
   TestAPickedOfAnItemNotHeldIsDropped();
   TestARefusedMenuSetStopsAndGoesAgainWholeSixteenMillisecondsLater();
   TestARefusedMenuSetIsTriedAgainAndANewSetReplacesIt();

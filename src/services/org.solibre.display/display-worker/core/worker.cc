@@ -837,6 +837,8 @@ void Worker::OnAppGone() {
   app_gone_ = true;
   // Nothing more is sent the app, no ping and no mark (R48).
   outbox_.Close();
+  // A retry of `menus-dropped` was for the app that is gone.
+  ask_due_.reset();
   pings_.AppGone();
   // What the app left uncommitted is never shown (R24), whoever closes a
   // window after.
