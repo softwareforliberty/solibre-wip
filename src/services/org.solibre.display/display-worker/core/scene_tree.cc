@@ -481,20 +481,17 @@ std::expected<void, std::string> SceneTrees::SetSubmenu(
   if (end.kind != kMenuBarList || end.target >= pending_menus_.Menus().size()) {
     return Problem("a submenu's list is of no menu that is set");
   }
-  scene::MenuSpec spec = pending_menus_.Menus().at(end.target);
-  const auto holder =
-      std::ranges::find_if(spec.items, [&end](const scene::MenuItemSpec &item) {
-        return item.item == end.list && item.is_submenu;
-      });
-  if (holder == spec.items.end()) {
+  if (!items) {
+    // The memory couldn't hold the list: the entries last shown stay (R42).
+    const scene::MenuItemSpec *shown = menus_.Find(end.list);
+    items = shown != nullptr && shown->is_submenu
+                ? shown->submenu
+                : std::vector<scene::MenuItemSpec>();
+  }
+  if (!pending_menus_.SetSubmenu(end.target, end.list, *std::move(items))) {
     return Problem("menu-items-end names item " + Number(end.list) +
                    ", which opens no submenu");
   }
-  if (!items) {
-    return {};
-  }
-  holder->submenu = *std::move(items);
-  static_cast<void>(pending_menus_.Set(end.target, std::move(spec)));
   return {};
 }
 

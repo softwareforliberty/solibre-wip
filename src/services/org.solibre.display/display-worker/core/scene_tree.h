@@ -631,6 +631,13 @@ class SceneTrees {
     allocator_ = &allocator;
   }
 
+  /// Gathers the menu lists that follow by `can_hold`, the heap's by
+  /// default, which a test gives its own to run out of memory with. Between
+  /// two lists only.
+  void SetMenuMemory(scene::ItemList::CanHold can_hold) {
+    gathering_ = MenuList(can_hold);
+  }
+
   /// Throws away every pending change, and every window created since the
   /// last commit: the pending trees are the committed ones again.
   void DropPending();

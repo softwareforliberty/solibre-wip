@@ -242,6 +242,22 @@ bool AppMenus::Set(std::size_t index, MenuSpec spec) {
   return true;
 }
 
+bool AppMenus::SetSubmenu(std::size_t index, std::uint32_t item,
+                          std::vector<MenuItemSpec> items) {
+  if (index >= menus_.size()) {
+    return false;
+  }
+  auto &own = menus_.at(index).items;
+  const auto holder = std::ranges::find_if(own, [item](const MenuItemSpec &s) {
+    return s.item == item && s.is_submenu;
+  });
+  if (holder == own.end()) {
+    return false;
+  }
+  holder->submenu = std::move(items);
+  return true;
+}
+
 void AppMenus::RemoveFrom(std::size_t index) {
   if (index < menus_.size()) {
     menus_.erase(menus_.begin() + static_cast<std::ptrdiff_t>(index),

@@ -2898,30 +2898,62 @@ void TestAMenuIsSetAtTheEndOfItsListAndAnOpenListIsAProblemAtTheCommit() {
   Expect(trees.Menus().Menus().size() == 1);
 }
 
-// Covers: file-tracking R29, R42: a submenu item's list follows its menu's,
-// named by the item's id, and is held in that item at the commit; a list of
-// an item that opens no submenu is a protocol error.
-void TestASubmenuListIsHeldInItsItem() {
-  SceneTrees trees = Shown();
+// Sends menu 0 with the submenu item 5, which has no list yet.
+void SendRecentMenuAlone(SceneTrees &trees) {
   Expect(trees.Apply(app::SetMenu{0, "Menu", 1}).has_value());
   Expect(trees
              .Apply(app::MenuItems{
                  0, 0, 0, 1, {{5, "Recent", true, "", false, false, true}}})
              .has_value());
   Expect(trees.Apply(app::MenuItemsEnd{0, 0, 0}).has_value());
-  Expect(trees
-             .Apply(app::MenuItems{
-                 0, 0, 5, 2, {{6, "A", true, ""}, {7, "B", true, ""}}})
+}
+
+// Sends the list of the item 5, of one item `first`.
+void SendRecentList(SceneTrees &trees, std::uint32_t first) {
+  Expect(trees.Apply(app::MenuItems{0, 0, 5, 1, {{first, "A", true, ""}}})
              .has_value());
   Expect(trees.Apply(app::MenuItemsEnd{0, 0, 5}).has_value());
+}
+
+// Checks and commits the menus sent, and gives the first menu's items.
+const std::vector<solibre::display::scene::MenuItemSpec> &CommittedItems(
+    SceneTrees &trees) {
   Expect(trees.CheckPendingMenus().has_value());
   static_cast<void>(trees.Commit());
-  const auto &items = trees.Menus().Menus().at(0).items;
-  Expect(items.size() == 1 && items.at(0).submenu.size() == 2);
-  Expect(items.at(0).submenu.at(1).item == 7);
+  return trees.Menus().Menus().at(0).items;
+}
+
+// Covers: file-tracking R29, R42: a submenu item's list follows its menu's,
+// named by the item's id, and is held in that item at the commit; a list of
+// an item that opens no submenu is a protocol error.
+void TestASubmenuListIsHeldInItsItem() {
+  SceneTrees trees = Shown();
+  SendRecentMenuAlone(trees);
+  SendRecentList(trees, 7);
+  const auto &items = CommittedItems(trees);
+  Expect(items.size() == 1 && items.at(0).submenu.size() == 1);
+  Expect(items.at(0).submenu.at(0).item == 7);
   // No item 6 opens a submenu.
   Expect(trees.Apply(app::SetMenu{0, "Menu", 1}).has_value());
   Expect(!trees.Apply(app::MenuItemsEnd{0, 0, 6}).has_value());
+}
+
+bool CanHoldNothing(std::size_t /*bytes*/) { return false; }
+
+// Covers: file-tracking R42: a submenu list the memory can't hold leaves the
+// entries the item last showed, and the menu's own list is the new one.
+void TestASubmenuListTheMemoryCannotHoldKeepsTheEntriesLastShown() {
+  SceneTrees trees = Shown();
+  SendRecentMenuAlone(trees);
+  SendRecentList(trees, 6);
+  static_cast<void>(CommittedItems(trees));
+
+  SendRecentMenuAlone(trees);
+  trees.SetMenuMemory(&CanHoldNothing);
+  SendRecentList(trees, 7);
+  const auto &items = CommittedItems(trees);
+  Expect(items.size() == 1 && items.at(0).submenu.size() == 1);
+  Expect(!items.at(0).submenu.empty() && items.at(0).submenu.at(0).item == 6);
 }
 
 // Covers: desktop R22: a `set-menu` past the working copy's count, and a
@@ -3583,6 +3615,7 @@ int main() {
   TestACheckedItemThatIsNotCheckableIsAProblemAtTheCommit();
   TestAMenuIsSetAtTheEndOfItsListAndAnOpenListIsAProblemAtTheCommit();
   TestASubmenuListIsHeldInItsItem();
+  TestASubmenuListTheMemoryCannotHoldKeepsTheEntriesLastShown();
   TestASetMenuPastTheCountIsAProblemAndNeverMoreThanEightAreHeld();
   TestDroppingThePendingChangesDropsTheMenuCalls();
   TestAWindowHoldsOneGridAndAGridHoldsNothing();

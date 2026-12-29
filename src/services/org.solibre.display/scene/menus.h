@@ -78,6 +78,11 @@ class AppMenus {
   /// Replaces menu `index`, or adds one at the end when `index` is the
   /// count. Returns false, changing nothing, past the count.
   [[nodiscard]] bool Set(std::size_t index, MenuSpec spec);
+  /// Puts `items` in the submenu of the item `item` of menu `index`, which
+  /// no other item or menu feels. Returns false, changing nothing, when no
+  /// such menu holds a submenu item of that id.
+  [[nodiscard]] bool SetSubmenu(std::size_t index, std::uint32_t item,
+                                std::vector<MenuItemSpec> items);
   /// Removes menu `index` and every later one.
   void RemoveFrom(std::size_t index);
   void SetSettings(bool handles) { settings_ = handles; }
