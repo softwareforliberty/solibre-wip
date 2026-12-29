@@ -3430,9 +3430,9 @@ void TestAFingerScrollOverATallPopUpScrollsItsItemsByItsPoints() {
   Expect(rig.output.Count("app pop-up-answer 5 3") == 1);
 }
 
-// Covers: file-tracking R43: an arrow row picks nothing, hovers nothing and
-// closes nothing: a press and a release on it leave the pop-up open and
-// answer nothing.
+// Covers: file-tracking R43: an arrow row picks nothing and closes
+// nothing (what it hovers is the scroll tests'): a press and a release on it
+// leave the pop-up open and answer nothing.
 void TestAnArrowRowPicksNothingAndClosesNothing() {
   Rig rig;
   OpenATallPopUp(rig);

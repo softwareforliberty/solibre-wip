@@ -112,6 +112,20 @@ void TestARunEndsWhereGrowingItWouldPassTheStacksByteLimit() {
   Expect(model.Last() == "reverse 3 2 [] [" + more + "]");
 }
 
+// Covers: file-tracking R40: a key that fits within the limit joins the run.
+void TestAKeyThatFitsWithinTheByteLimitJoinsTheRun() {
+  FailingMemory memory;
+  FakeModel model;
+  UndoStack stack(memory);
+  TypingSteps typing(stack, model);
+  Expect(typing.OnEdit(kField, Typed(0, "a"), 1, 100));
+  stack.SetByteLimit(stack.HeldBytes() + 100);
+  Expect(typing.OnEdit(kField, Typed(1, "b"), 2, 200));
+  Expect(stack.Undo().has_value());
+  Expect(model.Last() == "reverse 3 0 [] [ab]");
+  Expect(!stack.CanUndo());
+}
+
 // Covers: file-tracking R40, R47: the test asks for the room the text really
 // takes, which doubles, not for the keystroke's bytes.
 void TestARunEndsWhereItsTextWouldDoubleItsRoomPastTheLimit() {
@@ -350,6 +364,7 @@ int main() {
   TestAnEditIsATypingStepWhoseUndoReversesItOnTheModel();
   TestKeysWithinASecondJoinOneStepAndALaterKeyStartsAnother();
   TestARunEndsWhereGrowingItWouldPassTheStacksByteLimit();
+  TestAKeyThatFitsWithinTheByteLimitJoinsTheRun();
   TestARunEndsWhereItsTextWouldDoubleItsRoomPastTheLimit();
   TestARunWithNoByteLimitNeverEndsForItsSize();
   TestAJoinMakesTheStackNotCleanAtItsMark();
