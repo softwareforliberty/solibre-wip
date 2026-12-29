@@ -302,15 +302,18 @@ class Loopback final : public detail::Platform,
   [[nodiscard]] detail::Received Wait(
       std::optional<detail::TimePoint> /*deadline*/,
       const std::vector<int> & /*watched*/) override {
+    EndTurn();
     for (;;) {
       detail::Received received;
       received.messages = stage_->Output().TakeToApp();
       GiveTheLayout(received.messages);
       if (!received.messages.empty()) {
+        BeginTurn();
         return received;
       }
       if (woken_) {
         woken_ = false;
+        BeginTurn();
         return received;
       }
       if (idle_ && idle_()) {
@@ -342,6 +345,17 @@ class Loopback final : public detail::Platform,
   [[nodiscard]] const std::vector<std::string> &Rejected() const {
     return rejected_;
   }
+  /// Starts adding up the time the toolkit takes in its turns: what each turn
+  /// takes between the wait that gave it its messages and the next wait, but
+  /// for what its sends take in the worker and the mirror.
+  void MeasureToolkitTime() { timing_ = true; }
+  /// The time the toolkit's turns took so far, in nanoseconds, as far as the
+  /// last wait.
+  [[nodiscard]] std::int64_t ToolkitNanoseconds() const {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(toolkit_)
+        .count();
+  }
+
   /// The scene the worker was given, committed as it was.
   [[nodiscard]] const display::SceneTrees &Mirror() const { return mirror_; }
   /// The icon files the app reads, which a test fills.
@@ -373,6 +387,18 @@ class Loopback final : public detail::Platform,
 
   bool Send(const detail::Message &message,
             const detail::SealedPixels *pixels) override {
+    if (!timing_) {
+      return Deliver(message, pixels);
+    }
+    const auto began = TimingClock::now();
+    const bool done = Deliver(message, pixels);
+    away_ += TimingClock::now() - began;
+    return done;
+  }
+
+  // The toolkit's message goes to the worker and the mirror.
+  bool Deliver(const detail::Message &message,
+               const detail::SealedPixels *pixels) {
     sent_.push_back(message);
     if (const auto *surface = std::get_if<app::SetSurfaceOut>(&message)) {
       SendSurface(*surface, sealer_.PixelsOf(pixels));
@@ -508,6 +534,24 @@ class Loopback final : public detail::Platform,
   }
   void Wake() override { woken_ = true; }
 
+  using TimingClock = std::chrono::steady_clock;
+
+  // A turn of the toolkit begins when a wait gives it its messages.
+  void BeginTurn() {
+    if (timing_) {
+      turn_began_ = TimingClock::now();
+      away_ = {};
+    }
+  }
+
+  // The turn ends at the next wait, and costs what it took less the sends.
+  void EndTurn() {
+    if (timing_ && turn_began_) {
+      toolkit_ += TimingClock::now() - *turn_began_ - away_;
+      turn_began_.reset();
+    }
+  }
+
   Stage *stage_;
   display::AppRole role_;
   display::SceneTrees mirror_;
@@ -521,6 +565,10 @@ class Loopback final : public detail::Platform,
   std::vector<detail::Message> sent_;
   std::vector<std::string> rejected_;
   bool woken_ = false;
+  bool timing_ = false;
+  std::optional<TimingClock::time_point> turn_began_;
+  TimingClock::duration away_{};
+  TimingClock::duration toolkit_{};
 };
 
 /// Connects `application` over `platform`, waiting for the first

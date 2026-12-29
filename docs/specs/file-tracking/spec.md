@@ -687,10 +687,14 @@ the first 10.
   the worker to the frame showing it, the toolkit's handling included,
   with a p95 of at most 33.0 ms; and the toolkit's handling of each
   (applying it, making or merging its step, sending its change) with a p95
-  of at most 1.0 ms. Typing 200 keys at the end of a field holding 1,000
-  bytes, arrival to frame, has a p95 of at most 16.7 ms. text-editor R45's
+  of at most 1.0 ms. 200 keys at the end of a field holding 1,000 bytes,
+  alternating a printable key and Backspace so the field stays within its
+  1,024 bytes, arrival to frame, have a p95 of at most 16.7 ms.
+  text-editor R45's
   counts hold for the toolkit's layout and shaping too. Each figure is
-  printed, and a higher one fails.
+  printed, and a higher one fails; beside each p95, the first key's figure
+  and the maximum are printed, and so is a key typed after the caret moves
+  into a long paragraph neither side has laid out.
 
 ## Constraints
 
@@ -798,3 +802,4 @@ None.
 | 2026-12-28 | Text protocol | The Gone list is done in the schema: `edited`, `submitted`, `area-edited`, `undo-text`, `text-break`, `text-step`, `undo-asked`, the `undo-change` enum, `seen` of `set-field` and `set-area-text` and `joins-undo` of `set-field` and `set-text-area` no longer exist; the versions stay app 11 and worker 10; the toolkit decides on its own, not by a message, which fields join their window's stack (entry 23) | entry 24 (J step 4): dead messages and their code deleted |
 | 2026-12-28 | R39, R45 | The grid's open edit field and formula bar are fields like any other: the worker forwards their keys as `key` and their presses and drags as `text-pointer` (a press on one also as `grid-pointer`), edits nothing in them and sends no `edited`; the toolkit's text input edits them and sends their text, caret and selection by `set-field-text`. No protocol row is added | entry 23 (J, grid fields): the last place the worker edited text; the design's `GridInput` over a toolkit editor is the toolkit's existing field input, which already holds every `field` node |
 | 2026-12-29 | R46, R40, Text protocol | Entry 22: the app's input to fields, areas and grids (`key`, `text-pointer`, `text-focus`, `grid-pointer`) is kept in order to 1,024 while its connection is full, a drag replacing the drag kept last of its node; the newest `text-viewport` of each node, and the newest `area-set` and `area-refused` of each area apart, are kept; `area-refused`'s `stale` and the toolkit's `AreaRefusal::kStale` are gone from the schema and the API (`memory` is value 0); an answer is taken for the outstanding set by its serial, and a refusal of a change puts the area back on the text before it, drops its steps and tells the app | R39 made the stale refusal impossible; the Gone list named it |
+| 2026-12-29 | Q5 | The field case alternates a key and Backspace within 1,024 bytes; the first key, the maximum and a key in a never-laid-out long paragraph are printed | spike-1 spec-reviewer 5, performance-reviewer 1 |

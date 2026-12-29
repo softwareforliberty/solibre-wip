@@ -3981,6 +3981,17 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
         $(TOOLKIT_SRC_DIR)/core/grid_copy.cc \
         $(wildcard $(SPREADSHEET_SRC_DIR)/core/*.cc) \
         $(DISPLAY_SRC_DIR)/tests/speed/sheet_speed.cc
+    # text-app-speed adds the toolkit, which the worker answers over an `app`
+    # connection held in memory (file-tracking Q5), and the undo library its
+    # text fields and areas keep their steps in.
+    TEXT_APP_UNDO_SOURCES = $(wildcard $(UNDO_SRC_DIR)/core/*.cc \
+        $(UNDO_SRC_DIR)/api/*.cc)
+    TEXT_APP_SPEED_SOURCES = $(SPEED_COMMON_SOURCES) \
+        $(wildcard $(TOOLKIT_SRC_DIR)/core/*.cc $(TOOLKIT_SRC_DIR)/api/*.cc \
+        $(TOOLKIT_SRC_DIR)/sys/*.cc) $(TEXT_APP_UNDO_SOURCES) \
+        $(DISPLAY_SRC_DIR)/tests/speed/text_app_speed.cc
+    TEXT_APP_UNDO_UNITS = $(patsubst %.cc,$(SPEED_OBJ)/units/%.key,$(TEXT_APP_UNDO_SOURCES))
+    TEXT_APP_SPEED_UNITS = $(patsubst %.cc,$(SPEED_OBJ)/units/%.key,$(TEXT_APP_SPEED_SOURCES))
     SPEED_UNITS    = $(patsubst %.cc,$(SPEED_OBJ)/units/%.key,$(SPEED_SOURCES))
     SHEET_SPEED_UNITS = $(patsubst %.cc,$(SPEED_OBJ)/units/%.key,$(SHEET_SPEED_SOURCES))
     SPEED_HEADERS  = $(wildcard $(DISPLAY_SRC_DIR)/display-worker/core/*.h \
@@ -3991,7 +4002,11 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
         $(DISPLAY_SRC_DIR)/tests/render/*.h tests/support/check.h \
         $(DISPLAY_SRC_DIR)/tests/display-worker/core/placed.h \
         $(DISPLAY_SRC_DIR)/tests/display-worker/core/shown_text.h \
-        $(SPREADSHEET_SRC_DIR)/core/*.h) \
+        $(SPREADSHEET_SRC_DIR)/core/*.h $(TOOLKIT_SRC_DIR)/api/*.h \
+        $(TOOLKIT_SRC_DIR)/sys/*.h $(TOOLKIT_SRC_DIR)/tests/*.h \
+        $(TOOLKIT_SRC_DIR)/include/solibre/toolkit/*.h \
+        $(UNDO_SRC_DIR)/include/solibre/undo/*.h \
+        $(DISPLAY_SRC_DIR)/tests/speed/*.h) $(PATHS_H) \
         $(PROTOGEN_DIR)/app.h $(PROTOGEN_DIR)/worker.h $(CXX_DEPS_unicode) \
         $(CXX_DEPS_display-text)
     # The toolkit's folder is searched before the worker's: the program names
@@ -4001,12 +4016,17 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
         -I$(TOOLKIT_SRC_DIR)/include $(MEMORY_INCLUDES) $(UNDO_INCLUDES) \
         -I$(DISPLAY_SRC_DIR)/display-worker \
         -I$(KDL_SRC_DIR) -I$(PROTOGEN_OUT) $(NATIVE_UNICODE_INCLUDES) \
-        $(NATIVE_TEXT_INCLUDES) -I$(SPREADSHEET_SRC_DIR)
-    SPEED_FLAGS    = --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg $(CXX_LANGUAGE) \
+        $(NATIVE_TEXT_INCLUDES) -I$(SPREADSHEET_SRC_DIR) \
+        -I$(TOOLKIT_SRC_DIR)/tests -I$(OBJ)/include
+    SPEED_FLAGS  = --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg $(CXX_LANGUAGE) \
         $(CXX_WARNINGS) -O2 -g -DNDEBUG $(SPEED_CPPFLAGS)
 
     $(SPEED_OBJ)/units/%.key: %.cc $(SPEED_HEADERS) $(NATIVE_CXX_DEPS)
 	$(unit_compile) $(TEST_CXX) $(SPEED_FLAGS) -c -o $(@:.key=.o) $<
+
+    # The undo library's units name `core/undo_steps.h` from its own folder.
+    $(TEXT_APP_UNDO_UNITS): $(SPEED_OBJ)/units/%.key: %.cc $(SPEED_HEADERS) $(NATIVE_CXX_DEPS)
+	$(unit_compile) $(TEST_CXX) $(SPEED_FLAGS) -I$(UNDO_SRC_DIR) -c -o $(@:.key=.o) $<
 
     -include $(wildcard $(SPEED_OBJ)/units/*/*/*/*.d $(SPEED_OBJ)/units/*/*/*/*/*.d \
         $(SPEED_OBJ)/units/*/*/*/*/*/*.d $(SPEED_OBJ)/units/*/*/*/*/*/*/*.d)
@@ -4016,14 +4036,28 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
 	$(call program_link,$@,$(SPEED_OBJ)/text-area-speed) $(TEST_CXX) $(SPEED_FLAGS) \
 		$(SPEED_UNITS) $(NATIVE_UNICODE_LIBS) $(NATIVE_TEXT_LIBS) $(TEST_CXX_LINK)
 
-    # Builds the program alone, so the audit builds it with every processor
-    # before it runs it at the timed check's priority.
-    .PHONY: _text-area-speed-build
-    _text-area-speed-build: $(call stamped,speed-text-area-speed).key
+    $(call stamped,speed-text-app-speed).key: $(TEXT_APP_SPEED_UNITS) \
+        $(call missing,$(SPEED_OBJ)/text-app-speed)
+	$(call program_link,$@,$(SPEED_OBJ)/text-app-speed) $(TEST_CXX) $(SPEED_FLAGS) \
+		$(TEXT_APP_SPEED_UNITS) $(NATIVE_UNICODE_LIBS) $(NATIVE_TEXT_LIBS) $(TEST_CXX_LINK)
 
+    # Builds the programs alone, so the audit builds them with every processor
+    # before it runs them at the timed check's priority.
+    .PHONY: _text-area-speed-build
+    _text-area-speed-build: $(call stamped,speed-text-area-speed).key \
+        $(call stamped,speed-text-app-speed).key
+
+    # The worker alone, then the toolkit and the worker together (Q5): one
+    # over its target fails the check.
     .PHONY: _text-area-speed
-    _text-area-speed: $(call stamped,speed-text-area-speed).key
+    _text-area-speed: _text-area-speed-build
 	$(SPEED_OBJ)/text-area-speed
+	$(SPEED_OBJ)/text-app-speed
+
+    # A run of the joined program on small texts, to show it works.
+    .PHONY: _text-app-speed-quick
+    _text-app-speed-quick: $(call stamped,speed-text-app-speed).key
+	$(SPEED_OBJ)/text-app-speed --quick
 
     # ── sheet-speed (spreadsheet Q3) ──────────────────────────────────────────
     # The same native program, built the same way, that times Spreadsheet's core

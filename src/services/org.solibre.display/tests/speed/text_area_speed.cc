@@ -10,19 +10,15 @@
 // the text's middle (applied, committed, the caret revealed and the frame
 // drawn), and the toolkit's copy applying each of those 200 typed keys.
 // Every figure is printed; one over its target fails the run.
-#include <algorithm>
 #include <array>
 #include <chrono>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
 #include <cstdlib>
 #include <expected>
 #include <memory>
 #include <optional>
 #include <print>
-#include <ratio>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -48,6 +44,7 @@
 #include "scene/text_rope.h"
 #include "shared/sealed.h"
 #include "solibre/toolkit/error.h"
+#include "speed_support.h"
 #include "text/fonts.h"
 #include "text/unicode.h"
 
@@ -64,10 +61,14 @@ using solibre::display::testing::Image;
 using solibre::display::testing::MemoryFonts;
 using solibre::display::testing::Placed;
 
-constexpr std::size_t kMiB = std::size_t{1} << 20;
+namespace speed = solibre::display::testing::speed;
+using speed::Check;
+using speed::kMiB;
+using speed::Milliseconds;
+using speed::P95;
+
 constexpr std::size_t kTextBytes = 128 * kMiB;
 constexpr std::size_t kLongParagraph = kMiB;
-constexpr std::size_t kMostParagraph = 4096;
 constexpr std::uint32_t kWindow = 1;
 constexpr std::uint32_t kArea = 5;
 constexpr int kWindowWidth = 700;
@@ -85,79 +86,14 @@ constexpr double kKeyLimitMs = 33.0;
 constexpr double kApplyLimitMs = 1.0;
 constexpr double kRopeBuildLimitMs = 100.0;
 
-double Milliseconds(Clock::duration span) {
-  return std::chrono::duration<double, std::milli>(span).count();
-}
-
-// The 95th percentile of `samples`, nearest rank.
-double P95(std::vector<double> samples) {
-  std::ranges::sort(samples);
-  const auto rank = static_cast<std::size_t>(
-      std::ceil(0.95 * static_cast<double>(samples.size())));
-  return samples.at(std::max<std::size_t>(rank, 1) - 1);
-}
-
-// A reproducible stream of numbers.
-class Numbers {
- public:
-  std::uint32_t Next() {
-    state_ = state_ * 6364136223846793005ULL + 1442695040888963407ULL;
-    return static_cast<std::uint32_t>(state_ >> 33);
-  }
-
- private:
-  std::uint64_t state_ = 12345;
-};
-
-// Words of one to ten letters, `bytes` of them, ending in a line feed.
-void AppendParagraph(std::string &text, std::size_t bytes, Numbers &numbers) {
-  const std::size_t stop = text.size() + bytes - 1;
-  while (text.size() < stop) {
-    const std::size_t length = numbers.Next() % 10 + 1;
-    for (std::size_t i = 0; i < length && text.size() < stop; ++i) {
-      text.push_back(static_cast<char>('a' + numbers.Next() % 26));
-    }
-    if (text.size() < stop) {
-      text.push_back(' ');
-    }
-  }
-  text.push_back('\n');
-}
-
 // 128 MiB of prose in paragraphs of up to 4 KiB, but for 1 MiB at the middle.
 std::string Prose() {
-  Numbers numbers;
-  std::string text;
-  text.reserve(kTextBytes + kMostParagraph);
-  const std::size_t middle = (kTextBytes - kLongParagraph) / 2;
-  while (text.size() < kTextBytes) {
-    if (text.size() >= middle && text.size() < middle + kMostParagraph) {
-      AppendParagraph(text, kLongParagraph, numbers);
-    } else {
-      AppendParagraph(text, 200 + numbers.Next() % (kMostParagraph - 200),
-                      numbers);
-    }
-  }
-  return text;
+  return speed::Prose(kTextBytes, kLongParagraph,
+                      (kTextBytes - kLongParagraph) / 2);
 }
 
 // 128 MiB of lines of 10 to 60 bytes.
-std::string ShortLines() {
-  Numbers numbers;
-  std::string text;
-  text.reserve(kTextBytes + kMostParagraph);
-  while (text.size() < kTextBytes) {
-    AppendParagraph(text, 10 + numbers.Next() % 50, numbers);
-  }
-  return text;
-}
-
-void Check(bool holds) {
-  if (!holds) {
-    std::fputs("text-area-speed: the measurement went wrong\n", stderr);
-    std::exit(2);
-  }
-}
+std::string ShortLines() { return speed::ShortLines(kTextBytes); }
 
 // `text` in a memfd sealed against writing and mapped read-only, as the worker
 // maps a `set-area-text`'s memory; the heap copy is not kept.

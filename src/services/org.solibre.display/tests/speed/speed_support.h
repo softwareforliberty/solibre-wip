@@ -1,0 +1,106 @@
+// What the speed programs share: durations, the 95th percentile, a
+// reproducible stream of numbers, and the texts they time.
+#ifndef SRC_SERVICES_ORG_SOLIBRE_DISPLAY_TESTS_SPEED_SPEED_SUPPORT_H_
+#define SRC_SERVICES_ORG_SOLIBRE_DISPLAY_TESTS_SPEED_SPEED_SUPPORT_H_
+
+#include <algorithm>
+#include <chrono>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+// The numbers are the generator's constants and the texts' sizes.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace solibre::display::testing::speed {
+
+using Clock = std::chrono::steady_clock;
+
+inline constexpr std::size_t kMiB = std::size_t{1} << 20;
+/// The longest paragraph of the prose but for the one long paragraph.
+inline constexpr std::size_t kMostParagraph = 4096;
+
+inline double Milliseconds(Clock::duration span) {
+  return std::chrono::duration<double, std::milli>(span).count();
+}
+
+/// The 95th percentile of `samples`, nearest rank.
+inline double P95(std::vector<double> samples) {
+  std::ranges::sort(samples);
+  const auto rank = static_cast<std::size_t>(
+      std::ceil(0.95 * static_cast<double>(samples.size())));
+  return samples.at(std::max<std::size_t>(rank, 1) - 1);
+}
+
+/// Ends the run when a measurement went wrong, as no figure of it is one.
+inline void Check(bool holds) {
+  if (!holds) {
+    std::fputs("speed: the measurement went wrong\n", stderr);
+    std::exit(2);
+  }
+}
+
+/// A reproducible stream of numbers.
+class Numbers {
+ public:
+  std::uint32_t Next() {
+    state_ = state_ * 6364136223846793005ULL + 1442695040888963407ULL;
+    return static_cast<std::uint32_t>(state_ >> 33);
+  }
+
+ private:
+  std::uint64_t state_ = 12345;
+};
+
+/// Words of one to ten letters, `bytes` of them, ending in a line feed.
+inline void AppendParagraph(std::string &text, std::size_t bytes,
+                            Numbers &numbers) {
+  const std::size_t stop = text.size() + bytes - 1;
+  while (text.size() < stop) {
+    const std::size_t length = numbers.Next() % 10 + 1;
+    for (std::size_t i = 0; i < length && text.size() < stop; ++i) {
+      text.push_back(static_cast<char>('a' + numbers.Next() % 26));
+    }
+    if (text.size() < stop) {
+      text.push_back(' ');
+    }
+  }
+  text.push_back('\n');
+}
+
+/// `total` bytes of prose in paragraphs of up to 4 KiB, but for one of
+/// `long_paragraph` bytes where `long_at` bytes of text come before it.
+inline std::string Prose(std::size_t total, std::size_t long_paragraph,
+                         std::size_t long_at) {
+  Numbers numbers;
+  std::string text;
+  text.reserve(total + kMostParagraph);
+  while (text.size() < total) {
+    if (text.size() >= long_at && text.size() < long_at + kMostParagraph) {
+      AppendParagraph(text, long_paragraph, numbers);
+    } else {
+      AppendParagraph(text, 200 + numbers.Next() % (kMostParagraph - 200),
+                      numbers);
+    }
+  }
+  return text;
+}
+
+/// `total` bytes of lines of 10 to 60 bytes.
+inline std::string ShortLines(std::size_t total) {
+  Numbers numbers;
+  std::string text;
+  text.reserve(total + kMostParagraph);
+  while (text.size() < total) {
+    AppendParagraph(text, 10 + numbers.Next() % 50, numbers);
+  }
+  return text;
+}
+
+}  // namespace solibre::display::testing::speed
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+#endif  // SRC_SERVICES_ORG_SOLIBRE_DISPLAY_TESTS_SPEED_SPEED_SUPPORT_H_
