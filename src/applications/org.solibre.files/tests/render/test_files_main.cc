@@ -560,6 +560,28 @@ void TestSuperZInTheRenameFieldUndoesItsTyping() {
   rig.RunWithNothingRejected();
 }
 
+// jscpd:ignore-start (the two Super+Z cases press the same chord)
+// Covers: file-tracking R40: Super+Z in the rename field before any typing
+// changes nothing.
+void TestSuperZInTheRenameFieldBeforeTypingChangesNothing() {
+  Rig rig(ArrangeNotes);
+  FocusAndSelectTheFirstRow(rig);
+  StartRenaming(rig);
+  rig.Loop().Then([&rig] {
+    PressKey(rig, 1, kSuperL);
+    PressKey(rig, 1, kLetterZ, "z");
+    ReleaseKey(rig, 1, kLetterZ);
+    ReleaseKey(rig, 1, kSuperL);
+  });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] {
+    Expect((FieldTexts(rig, 1) == std::vector<std::string>{"", "a.txt"}));
+    Expect(!ItemEnabled(rig, "Undo"));
+  });
+  rig.RunWithNothingRejected();
+}
+// jscpd:ignore-end
+
 // Covers: files-app R5, R6: an edit to a name that breaks a rule shows its
 // message in the status bar, and Escape closes the field and restores the
 // status text, renaming nothing.
@@ -1420,6 +1442,7 @@ int main() {
   TestReopenAlwaysOpensAWindow();
   TestF2StartsARenameAndEnterRenamesTheEntry();
   TestSuperZInTheRenameFieldUndoesItsTyping();
+  TestSuperZInTheRenameFieldBeforeTypingChangesNothing();
   TestABadNameShowsItsMessageAndEscapeClosesTheField();
   TestNewFolderMakesTheFolderAndStartsItsRename();
   TestSuperBackSpaceMovesToTheTrashAndUndoPutsItBack();
