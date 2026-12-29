@@ -3581,6 +3581,7 @@ void MakeAMenuWithASubmenu(Worker &worker) {
   MakeABar(worker);
   app::CreateWindow menu = AnchoredMenu();
   menu.items = {{7, "Open", true, ""},
+                {0, "", true, ""},
                 {10, "Recent", true, "", false, false, true}};
   menu.submenu_window = 3;
   Apply(worker, menu);
@@ -3597,12 +3598,31 @@ void TestAClickOnASubmenuItemOpensItsSubmenuWindow() {
   DesktopRig rig;
   MakeAMenuWithASubmenu(rig.worker);
   rig.output.ForgetLog();
-  // Open is 5 to 29 high, Recent 29 to 53.
+  // Open is 5 to 29 high, the separator 29 to 38, Recent 38 to 62.
   ClickInMenuAt(rig.worker, 2, 40);
   Expect(LoggedPart(rig.output, "core window 3 \"\" "));
   Expect(LoggedPart(rig.output, " menu at "));
   Expect(LoggedPart(rig.output, " owner 2"));
   Expect(rig.output.Count("app pop-up-answer") == 0);
+}
+
+// The pointer moves to `y` of the window.
+void MovePointerInMenuTo(Worker &worker, std::uint32_t window, int y) {
+  Expect(worker
+             .OnCore(worker::Pointer{window, worker::PointerKind::kMotion,
+                                     worker::Button::kLeft, 20 * 256, y * 256})
+             .has_value());
+}
+
+// Covers: file-tracking R36: the pointer coming onto an enabled submenu item
+// opens its submenu at once.
+void TestThePointerOnASubmenuItemOpensItsSubmenuWindow() {
+  DesktopRig rig;
+  MakeAMenuWithASubmenu(rig.worker);
+  rig.output.ForgetLog();
+  MovePointerInMenuTo(rig.worker, 2, 50);
+  Expect(LoggedPart(rig.output, "core window 3 \"\" "));
+  Expect(LoggedPart(rig.output, " owner 2"));
 }
 
 // Covers: toolkit-parts R27: a window of another kind with items is a
@@ -3658,6 +3678,7 @@ int main() {
   TestADesktopPopUpIsAProtocolError();
   TestTheLargestPopUpIsWithinTheBounds();
   TestAClickOnASubmenuItemOpensItsSubmenuWindow();
+  TestThePointerOnASubmenuItemOpensItsSubmenuWindow();
   TestADesktopMenuReportsPicksAndEscapeAndStaysOpen();
   TestAMenuWindowHasItsItemsAndNoOtherWindowHasAny();
   TestAKeyCarriesTheModifiersHeldAsItIsSent();

@@ -292,6 +292,20 @@ void Worker::ShowSubmenu(const OpenSubmenuOf &open, const SubmenuBox &box,
   Flush();
 }
 
+void Worker::HoverMenuRow(const protocol::worker::Pointer &pointer) {
+  constexpr double kPointerSteps = 256;
+  const Window *window = trees_.Committed(pointer.window);
+  const PopUpMenu *menu = trees_.MenuOf(pointer.window);
+  if (pointer.kind != protocol::worker::PointerKind::kMotion ||
+      window == nullptr || menu == nullptr || window->submenu_window == 0) {
+    return;
+  }
+  const auto row = menu->RowAt(pointer.y / kPointerSteps);
+  if (row && row->opens_submenu) {
+    OpenSubmenu(pointer.window, row->item);
+  }
+}
+
 void Worker::CloseSubmenu() {
   if (const auto open = std::exchange(submenu_, std::nullopt)) {
     trees_.Discard(open->window);

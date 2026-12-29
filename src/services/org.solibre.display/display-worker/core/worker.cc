@@ -248,6 +248,7 @@ void Worker::OnPointer(const worker::Pointer &pointer) {
   }
   found->second.scene.OnPointer(pointer, output_->Now(), Styled());
   SendSceneEvents(found->first, found->second.scene);
+  HoverMenuRow(pointer);
   Flush();
 }
 

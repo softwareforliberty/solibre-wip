@@ -268,6 +268,9 @@ class Worker {
   /// Opens the submenu of the item `item` of the menu window `window`, in the
   /// window its menu reserved, closing any other submenu (R36).
   void OpenSubmenu(WindowId window, std::uint32_t item);
+  /// The pointer moved over a menu window: its row opens or closes the submenu
+  /// (R36).
+  void HoverMenuRow(const protocol::worker::Pointer &pointer);
   /// Closes the open submenu, if one is.
   void CloseSubmenu();
 
