@@ -22,10 +22,11 @@ enum class ListOf : std::uint8_t {
 
 /// Appends to `out` the batches of `items`, the whole list of `target`, each
 /// naming the list's count, and the end that closes it. An empty list gives
-/// the end alone.
+/// the end alone. `list` is 0 for the target's own list, or the id of the
+/// submenu item whose list this is.
 void AppendItemBatches(ListOf kind, std::uint32_t target,
                        std::span<const display::protocol::app::MenuItem> items,
-                       std::vector<Outbound> &out);
+                       std::vector<Outbound> &out, std::uint32_t list = 0);
 
 /// Whether the message is a `menu-items` or a `menu-items-end`, of any list.
 [[nodiscard]] bool IsListPart(const Message &message);

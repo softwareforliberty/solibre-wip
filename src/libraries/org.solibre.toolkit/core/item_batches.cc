@@ -25,18 +25,19 @@ constexpr std::size_t kMostPerBatch = 32;
 
 void AppendItemBatches(ListOf kind, std::uint32_t target,
                        std::span<const app::MenuItem> items,
-                       std::vector<Outbound> &out) {
+                       std::vector<Outbound> &out, std::uint32_t list) {
   const auto kind_value = static_cast<std::uint8_t>(kind);
   for (std::size_t from = 0; from < items.size(); from += kMostPerBatch) {
     const auto batch =
         items.subspan(from, std::min(kMostPerBatch, items.size() - from));
     out.push_back(
         {Message{app::MenuItems{
-             kind_value, target, 0, static_cast<std::uint32_t>(items.size()),
+             kind_value, target, list, static_cast<std::uint32_t>(items.size()),
              std::vector<app::MenuItem>(batch.begin(), batch.end())}},
          nullptr});
   }
-  out.push_back({Message{app::MenuItemsEnd{kind_value, target, 0}}, nullptr});
+  out.push_back(
+      {Message{app::MenuItemsEnd{kind_value, target, list}}, nullptr});
 }
 
 bool IsListPart(const Message &message) {

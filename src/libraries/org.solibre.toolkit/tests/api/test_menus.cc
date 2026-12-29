@@ -25,6 +25,7 @@ using solibre::testing::Expect;
 using solibre::toolkit::Error;
 using solibre::toolkit::Menu;
 using solibre::toolkit::MenuItem;
+using solibre::toolkit::Submenu;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::Messages;
@@ -149,6 +150,93 @@ void TestRemovingAMenuLeavesTheLaterMenusAndTheirObjectsValid() {
   Expect(harness.Platform().Count<app::Commit>() == 2);
 }
 
+// jscpd:ignore-start (each case makes the same menu and submenu)
+// Covers: file-tracking R29: a submenu item is sent in its menu's list, and
+// its items follow as a list of their own named by the item's id.
+void TestASubmenuItemIsSentWithAListOfItsOwn() {
+  Harness harness;
+  Menu &file = AddMenu(harness, "File");
+  auto made = file.AddSubmenu("Open Recent");
+  Expect(made.has_value());
+  Submenu &recent = made->second.get();
+  Expect(recent.AddItem("One").has_value());
+  Expect(recent.AddSeparator().has_value());
+
+  const auto sets = RunTwoTurns(harness);
+  Expect(sets.size() == 1 && sets.at(0).count == 1);
+  Expect(sets.at(0).items.size() == 1 && sets.at(0).items.at(0).submenu);
+  Expect(sets.at(0).items.at(0).title == "Open Recent");
+  const auto id = sets.at(0).items.at(0).item;
+  const auto batches = SentOf<app::MenuItems>(harness.Platform());
+  Expect(batches.size() == 2 && batches.at(1).list == id);
+  Expect(batches.at(1).count == 2 && batches.at(1).items.size() == 2);
+  Expect(batches.at(1).items.at(0).title == "One");
+  Expect(batches.at(1).items.at(1).item == 0);
+  const auto ends = SentOf<app::MenuItemsEnd>(harness.Platform());
+  Expect(ends.size() == 2 && ends.at(0).list == 0 && ends.at(1).list == id);
+}
+
+// Covers: file-tracking R29: RemoveAt takes away an item, a separator or a
+// submenu item with its list, the later entries move up, and a place with no
+// entry gives `kOutOfRange` and changes nothing.
+void TestRemovingAnEntryMovesTheLaterOnesUp() {
+  Harness harness;
+  Menu &file = AddMenu(harness, "File");
+  MenuItem &first = AddItem(file, "First");
+  Expect(file.AddSeparator().has_value());
+  auto made = file.AddSubmenu("Recent");
+  Expect(made.has_value());
+  Expect(made->second.get().AddItem("One").has_value());
+  MenuItem &last = AddItem(file, "Last");
+  Expect(file.Size() == 4);
+
+  Expect(file.RemoveAt(1).has_value());
+  Expect(file.RemoveAt(1).has_value());
+  Expect(Is(file.RemoveAt(2), Error::kOutOfRange));
+  Expect(file.Size() == 2);
+  Expect(last.SetTitle("Final").has_value());
+  Expect(first.SetTitle("Start").has_value());
+
+  const auto sets = RunTwoTurns(harness);
+  Expect(sets.size() == 1 && sets.at(0).items.size() == 2);
+  Expect(sets.at(0).items.at(0).title == "Start");
+  Expect(sets.at(0).items.at(1).title == "Final");
+  Expect(SentOf<app::MenuItems>(harness.Platform()).size() == 1);
+}
+
+// Covers: file-tracking R29: a submenu's RemoveAt and Size work as a menu's,
+// and its list is sent again, whole, once changed.
+void TestRemovingAnEntryOfASubmenuSendsItsListAgain() {
+  Harness harness;
+  Menu &file = AddMenu(harness, "File");
+  auto made = file.AddSubmenu("Recent");
+  Expect(made.has_value());
+  Submenu &recent = made->second.get();
+  Expect(recent.AddItem("One").has_value());
+  Expect(recent.AddSeparator().has_value());
+  MenuItem &two = recent.AddItem("Two")->get();
+  Expect(recent.Size() == 3 && file.Size() == 1);
+
+  Expect(recent.RemoveAt(1).has_value());
+  Expect(Is(recent.RemoveAt(2), Error::kOutOfRange));
+  Expect(recent.Size() == 2 && two.SetTitle("Second").has_value());
+
+  Expect(harness.Run({Messages(), Messages()}) == 1);
+  const auto batches = SentOf<app::MenuItems>(harness.Platform());
+  Expect(batches.size() == 2 && batches.at(1).items.size() == 2);
+  Expect(batches.at(1).items.at(1).title == "Second");
+}
+
+// Covers: file-tracking R29: a submenu item takes no shortcut.
+void TestASubmenuItemTakesNoShortcut() {
+  Harness harness;
+  auto made = AddMenu(harness, "File").AddSubmenu("Recent");
+  Expect(made.has_value());
+  Expect(Is(made->first.get().SetShortcut("Super+K"), Error::kOutOfRange));
+  Expect(made->first.get().SetShortcut("").has_value());
+}
+// jscpd:ignore-end
+
 // Covers: desktop R50: a new session is sent the menus and `set-app` again.
 void TestANewSessionIsSentTheMenusAndSetAppAgain() {
   Harness harness;
@@ -219,6 +307,10 @@ int main() {
   TestACheckedItemIsSentCheckableAndReadBack();
   TestACallThatBreaksARuleGivesItsErrorAndSendsNothing();
   TestRemovingAMenuLeavesTheLaterMenusAndTheirObjectsValid();
+  TestASubmenuItemIsSentWithAListOfItsOwn();
+  TestRemovingAnEntryMovesTheLaterOnesUp();
+  TestRemovingAnEntryOfASubmenuSendsItsListAgain();
+  TestASubmenuItemTakesNoShortcut();
   TestANewSessionIsSentTheMenusAndSetAppAgain();
   TestAPickedItemCallsItsHandler();
   TestAHandlerMayRemoveItsOwnMenu();

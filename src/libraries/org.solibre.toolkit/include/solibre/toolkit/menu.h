@@ -3,11 +3,13 @@
 #ifndef SOLIBRE_TOOLKIT_MENU_H_
 #define SOLIBRE_TOOLKIT_MENU_H_
 
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <solibre/toolkit/error.h>
@@ -17,6 +19,7 @@ namespace solibre::toolkit {
 
 class Application;
 class Menu;
+class Submenu;
 
 namespace detail {
 class CoreAccess;
@@ -53,12 +56,47 @@ class SOLIBRE_TOOLKIT_EXPORT MenuItem final {
 
  private:
   friend class Menu;
+  friend class Submenu;
 
   MenuItem(Application &application, std::uint32_t id)
       : application_(&application), id_(id) {}
 
   Application *application_;
   std::uint32_t id_;
+};
+
+/// The items of a submenu item. The menu that holds the submenu item owns it.
+/// Submenus nest one level only, so it has no `AddSubmenu`.
+class SOLIBRE_TOOLKIT_EXPORT Submenu final {
+ public:
+  Submenu(const Submenu &) = delete;
+  Submenu &operator=(const Submenu &) = delete;
+  Submenu(Submenu &&) = delete;
+  Submenu &operator=(Submenu &&) = delete;
+  ~Submenu();
+
+  /// Adds an item after the others, as `Menu::AddItem` does.
+  [[nodiscard]] std::expected<std::reference_wrapper<MenuItem>, Error> AddItem(
+      std::string title, std::string shortcut = {});
+  /// Adds a separator after the others.
+  [[nodiscard]] std::expected<void, Error> AddSeparator();
+  /// Removes the entry at `index`, as `Menu::RemoveAt` does.
+  [[nodiscard]] std::expected<void, Error> RemoveAt(std::size_t index);
+  /// How many entries the submenu has.
+  [[nodiscard]] std::size_t Size() const;
+
+ private:
+  friend class Menu;
+
+  Submenu(Application &application, std::uint32_t key, std::uint32_t id)
+      : application_(&application), key_(key), id_(id) {}
+
+  Application *application_;
+  // The key of its menu, and the id of the submenu item that opens it.
+  std::uint32_t key_;
+  std::uint32_t id_;
+  std::vector<std::uint32_t> entries_;
+  std::vector<std::unique_ptr<MenuItem>> items_;
 };
 
 /// A further menu. The application owns it, and it owns its items.
@@ -76,6 +114,19 @@ class SOLIBRE_TOOLKIT_EXPORT Menu final {
       std::string title, std::string shortcut = {});
   /// Adds a separator after the others.
   [[nodiscard]] std::expected<void, Error> AddSeparator();
+  /// Adds an item after the others that opens a submenu, with `title` as
+  /// `MenuItem::SetTitle` takes it, and gives the item and its submenu, which
+  /// the menu owns, or the rule that was broken. The item takes no shortcut.
+  [[nodiscard]] std::expected<std::pair<std::reference_wrapper<MenuItem>,
+                                        std::reference_wrapper<Submenu>>,
+                              Error>
+  AddSubmenu(std::string title);
+  /// Removes the entry at `index`, an item, a separator or a submenu item,
+  /// and destroys the item and, for a submenu item, its submenu; the later
+  /// entries move up a place. `kOutOfRange` for a place with no entry.
+  [[nodiscard]] std::expected<void, Error> RemoveAt(std::size_t index);
+  /// How many entries the menu has: items, separators and submenu items.
+  [[nodiscard]] std::size_t Size() const;
   /// Sets the menu's title: 1 to 64 bytes of display text.
   [[nodiscard]] std::expected<void, Error> SetTitle(std::string title);
   /// Takes this menu away, and destroys it and its items; no other menu is
@@ -92,7 +143,10 @@ class SOLIBRE_TOOLKIT_EXPORT Menu final {
 
   Application *application_;
   std::uint32_t key_;
+  // The ids of the entries in order, 0 for a separator.
+  std::vector<std::uint32_t> entries_;
   std::vector<std::unique_ptr<MenuItem>> items_;
+  std::vector<std::unique_ptr<Submenu>> submenus_;
 };
 
 }  // namespace solibre::toolkit

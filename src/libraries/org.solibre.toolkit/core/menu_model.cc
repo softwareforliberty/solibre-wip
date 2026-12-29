@@ -27,6 +27,18 @@ namespace scene = display::scene;
 
 }  // namespace
 
+std::vector<app::MenuItem> MenuModel::WireItems(
+    const std::vector<Item> &items) {
+  std::vector<app::MenuItem> wire;
+  wire.reserve(items.size());
+  for (const Item &item : items) {
+    wire.push_back({item.id, item.title, item.enabled, item.shortcut,
+                    item.checked.has_value(), item.checked.value_or(false),
+                    item.submenu});
+  }
+  return wire;
+}
+
 std::optional<std::size_t> MenuModel::IndexOf(std::uint32_t key) const {
   const auto found = std::ranges::find(menus_, key, &Menu::key);
   if (found == menus_.end()) {
@@ -45,19 +57,72 @@ std::optional<MenuModel::Place> MenuModel::Find(std::uint32_t id) const {
     if (found != items.end()) {
       return Place{menu, static_cast<std::size_t>(found - items.begin())};
     }
+    for (std::size_t each = 0; each < items.size(); ++each) {
+      const auto &inner = items.at(each).items;
+      const auto in = std::ranges::find(inner, id, &Item::id);
+      if (in != inner.end()) {
+        return Place{menu, static_cast<std::size_t>(in - inner.begin()), each};
+      }
+    }
   }
   return std::nullopt;
+}
+
+const MenuModel::Item &MenuModel::At(const Place &place) const {
+  const Item &top =
+      menus_.at(place.menu).items.at(place.in_submenu.value_or(place.item));
+  return place.in_submenu ? top.items.at(place.item) : top;
+}
+
+MenuModel::Item &MenuModel::At(Menu &menu, const Place &place) {
+  Item &top = menu.items.at(place.in_submenu.value_or(place.item));
+  return place.in_submenu ? top.items.at(place.item) : top;
+}
+
+template <typename Change>
+std::expected<void, Error> MenuModel::EditList(std::uint32_t key,
+                                               std::uint32_t submenu,
+                                               const Change &change) {
+  const auto index = IndexOf(key);
+  if (!index) {
+    return std::unexpected(Error::kMenuItemInvalid);
+  }
+  Menu next = menus_.at(*index);
+  if (submenu == 0) {
+    if (const auto changed = change(next.items); !changed) {
+      return changed;
+    }
+    return Replace(*index, std::move(next));
+  }
+  const auto holder = std::ranges::find(next.items, submenu, &Item::id);
+  if (holder == next.items.end() || !holder->submenu) {
+    return std::unexpected(Error::kMenuItemInvalid);
+  }
+  if (const auto changed = change(holder->items); !changed) {
+    return changed;
+  }
+  return Replace(*index, std::move(next));
 }
 
 std::expected<void, Error> MenuModel::Check(std::size_t index,
                                             const Menu &candidate) const {
   scene::AppMenus whole;
-  const auto spec_of = [](const Menu &menu) {
+  const auto item_spec = [](const Item &item) {
+    return scene::MenuItemSpec{item.id,
+                               item.title,
+                               item.enabled,
+                               item.shortcut,
+                               item.checked.has_value(),
+                               item.checked.value_or(false),
+                               item.submenu};
+  };
+  const auto spec_of = [&item_spec](const Menu &menu) {
     scene::MenuSpec spec{menu.title, {}};
     for (const Item &item : menu.items) {
-      spec.items.push_back({item.id, item.title, item.enabled, item.shortcut,
-                            item.checked.has_value(),
-                            item.checked.value_or(false)});
+      auto &made = spec.items.emplace_back(item_spec(item));
+      for (const Item &inner : item.items) {
+        made.submenu.push_back(item_spec(inner));
+      }
     }
     return spec;
   };
@@ -119,30 +184,55 @@ void MenuModel::RemoveMenu(std::uint32_t key) {
 
 std::expected<std::uint32_t, Error> MenuModel::AddItem(std::uint32_t key,
                                                        std::string title,
-                                                       std::string shortcut) {
-  const auto index = IndexOf(key);
-  if (!index) {
-    return std::unexpected(Error::kMenuItemInvalid);
-  }
-  Menu next = menus_.at(*index);
-  const std::uint32_t id = next_item_;
-  next.items.push_back(
-      {id, std::move(title), true, std::move(shortcut), nullptr, std::nullopt});
-  if (const auto replaced = Replace(*index, std::move(next)); !replaced) {
-    return std::unexpected(replaced.error());
+                                                       std::string shortcut,
+                                                       std::uint32_t submenu) {
+  return AddEntry(
+      key, submenu,
+      {0, std::move(title), true, std::move(shortcut), nullptr, std::nullopt});
+}
+
+std::expected<std::uint32_t, Error> MenuModel::AddEntry(std::uint32_t key,
+                                                        std::uint32_t submenu,
+                                                        Item entry) {
+  entry.id = next_item_;
+  const auto id = entry.id;
+  const auto added = EditList(key, submenu, [&](std::vector<Item> &items) {
+    items.push_back(std::move(entry));
+    return std::expected<void, Error>();
+  });
+  if (!added) {
+    return std::unexpected(added.error());
   }
   ++next_item_;
   return id;
 }
 
-std::expected<void, Error> MenuModel::AddSeparator(std::uint32_t key) {
-  const auto index = IndexOf(key);
-  if (!index) {
-    return std::unexpected(Error::kMenuItemInvalid);
-  }
-  Menu next = menus_.at(*index);
-  next.items.push_back({0, {}, true, {}, nullptr, std::nullopt});
-  return Replace(*index, std::move(next));
+std::expected<void, Error> MenuModel::AddSeparator(std::uint32_t key,
+                                                   std::uint32_t submenu) {
+  return EditList(key, submenu, [](std::vector<Item> &items) {
+    items.push_back({0, {}, true, {}, nullptr, std::nullopt});
+    return std::expected<void, Error>();
+  });
+}
+
+std::expected<std::uint32_t, Error> MenuModel::AddSubmenu(std::uint32_t key,
+                                                          std::string title) {
+  return AddEntry(key, 0,
+                  {0, std::move(title), true, {}, nullptr, std::nullopt, true});
+}
+
+std::expected<void, Error> MenuModel::RemoveAt(std::uint32_t key,
+                                               std::size_t index,
+                                               std::uint32_t submenu) {
+  return EditList(
+      key, submenu,
+      [index](std::vector<Item> &items) -> std::expected<void, Error> {
+        if (index >= items.size()) {
+          return std::unexpected(Error::kOutOfRange);
+        }
+        items.erase(items.begin() + static_cast<std::ptrdiff_t>(index));
+        return {};
+      });
 }
 
 template <typename Change>
@@ -153,7 +243,7 @@ std::expected<void, Error> MenuModel::EditItem(std::uint32_t id,
     return std::unexpected(Error::kMenuItemInvalid);
   }
   Menu next = menus_.at(place->menu);
-  change(next.items.at(place->item));
+  change(At(next, *place));
   return Replace(place->menu, std::move(next));
 }
 
@@ -169,6 +259,11 @@ std::expected<void, Error> MenuModel::SetItemEnabled(std::uint32_t id,
 
 std::expected<void, Error> MenuModel::SetItemShortcut(std::uint32_t id,
                                                       std::string shortcut) {
+  // A submenu item opens its submenu: no key picks it.
+  if (const auto place = Find(id);
+      place && At(*place).submenu && !shortcut.empty()) {
+    return std::unexpected(Error::kOutOfRange);
+  }
   return EditItem(
       id, [&shortcut](Item &item) { item.shortcut = std::move(shortcut); });
 }
@@ -180,12 +275,12 @@ std::expected<void, Error> MenuModel::SetItemChecked(std::uint32_t id,
 
 bool MenuModel::IsItemChecked(std::uint32_t id) const {
   const auto place = Find(id);
-  return place && menus_.at(place->menu).items.at(place->item).checked == true;
+  return place && At(*place).checked == true;
 }
 
 void MenuModel::SetHandler(std::uint32_t id, std::function<void()> handler) {
   if (const auto place = Find(id)) {
-    menus_.at(place->menu).items.at(place->item).handler = std::move(handler);
+    At(menus_.at(place->menu), *place).handler = std::move(handler);
   }
 }
 
@@ -202,8 +297,7 @@ void MenuModel::Picked(std::uint32_t id) {
     return;
   }
   // A copy, as the handler may set another in its place.
-  const std::function<void()> handler =
-      menus_.at(place->menu).items.at(place->item).handler;
+  const std::function<void()> handler = At(*place).handler;
   if (handler) {
     handler();
   }
@@ -212,18 +306,20 @@ void MenuModel::Picked(std::uint32_t id) {
 void MenuModel::AppendSetOf(std::size_t index,
                             std::vector<Outbound> &out) const {
   const Menu &menu = menus_.at(index);
-  std::vector<app::MenuItem> items;
-  items.reserve(menu.items.size());
-  for (const Item &item : menu.items) {
-    items.push_back({item.id, item.title, item.enabled, item.shortcut,
-                     item.checked.has_value(), item.checked.value_or(false)});
-  }
+  const auto items = WireItems(menu.items);
   const auto target = static_cast<std::uint32_t>(index);
   out.push_back(
       {Message{app::SetMenu{
            target, menu.title, {}, static_cast<std::uint32_t>(items.size())}},
        nullptr});
   AppendItemBatches(ListOf::kMenu, target, items, out);
+  // The lists of the submenu items follow, each named by its item's id.
+  for (const Item &item : menu.items) {
+    if (item.submenu) {
+      AppendItemBatches(ListOf::kMenu, target, WireItems(item.items), out,
+                        item.id);
+    }
+  }
 }
 
 std::vector<Outbound> MenuModel::Flush() {

@@ -1,10 +1,13 @@
 #include <solibre/toolkit/menu.h>
 
+#include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <functional>
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/error.h>
@@ -42,6 +45,8 @@ void MenuItem::OnPicked(std::function<void()> handler) {
 
 Menu::~Menu() = default;
 
+// jscpd:ignore-start (a menu and a submenu hold their entries the same way)
+
 std::expected<std::reference_wrapper<MenuItem>, Error> Menu::AddItem(
     std::string title, std::string shortcut) {
   const auto id = detail::CoreAccess::Menus(*application_)
@@ -51,12 +56,90 @@ std::expected<std::reference_wrapper<MenuItem>, Error> Menu::AddItem(
   }
   // The constructor is private to this class, so make_unique cannot call it.
   items_.push_back(std::unique_ptr<MenuItem>(new MenuItem(*application_, *id)));
+  entries_.push_back(*id);
   return std::ref(*items_.back());
 }
 
 std::expected<void, Error> Menu::AddSeparator() {
-  return detail::CoreAccess::Menus(*application_).AddSeparator(key_);
+  const auto added =
+      detail::CoreAccess::Menus(*application_).AddSeparator(key_);
+  if (added) {
+    entries_.push_back(0);
+  }
+  return added;
 }
+
+std::expected<std::pair<std::reference_wrapper<MenuItem>,
+                        std::reference_wrapper<Submenu>>,
+              Error>
+Menu::AddSubmenu(std::string title) {
+  const auto id = detail::CoreAccess::Menus(*application_)
+                      .AddSubmenu(key_, std::move(title));
+  if (!id) {
+    return std::unexpected(id.error());
+  }
+  // The constructors are private to these classes, so make_unique cannot call
+  // them.
+  items_.push_back(std::unique_ptr<MenuItem>(new MenuItem(*application_, *id)));
+  submenus_.push_back(
+      std::unique_ptr<Submenu>(new Submenu(*application_, key_, *id)));
+  entries_.push_back(*id);
+  return std::pair{std::ref(*items_.back()), std::ref(*submenus_.back())};
+}
+
+std::expected<void, Error> Menu::RemoveAt(std::size_t index) {
+  const auto removed =
+      detail::CoreAccess::Menus(*application_).RemoveAt(key_, index);
+  if (!removed) {
+    return removed;
+  }
+  const std::uint32_t id = entries_.at(index);
+  entries_.erase(entries_.begin() + static_cast<std::ptrdiff_t>(index));
+  std::erase_if(items_, [id](const auto &item) { return item->id_ == id; });
+  std::erase_if(submenus_, [id](const auto &sub) { return sub->id_ == id; });
+  return {};
+}
+
+std::size_t Menu::Size() const { return entries_.size(); }
+
+Submenu::~Submenu() = default;
+
+std::expected<std::reference_wrapper<MenuItem>, Error> Submenu::AddItem(
+    std::string title, std::string shortcut) {
+  const auto id =
+      detail::CoreAccess::Menus(*application_)
+          .AddItem(key_, std::move(title), std::move(shortcut), id_);
+  if (!id) {
+    return std::unexpected(id.error());
+  }
+  items_.push_back(std::unique_ptr<MenuItem>(new MenuItem(*application_, *id)));
+  entries_.push_back(*id);
+  return std::ref(*items_.back());
+}
+
+std::expected<void, Error> Submenu::AddSeparator() {
+  const auto added =
+      detail::CoreAccess::Menus(*application_).AddSeparator(key_, id_);
+  if (added) {
+    entries_.push_back(0);
+  }
+  return added;
+}
+
+std::expected<void, Error> Submenu::RemoveAt(std::size_t index) {
+  const auto removed =
+      detail::CoreAccess::Menus(*application_).RemoveAt(key_, index, id_);
+  if (!removed) {
+    return removed;
+  }
+  const std::uint32_t id = entries_.at(index);
+  entries_.erase(entries_.begin() + static_cast<std::ptrdiff_t>(index));
+  std::erase_if(items_, [id](const auto &item) { return item->id_ == id; });
+  return {};
+}
+
+std::size_t Submenu::Size() const { return entries_.size(); }
+// jscpd:ignore-end
 
 std::expected<void, Error> Menu::SetTitle(std::string title) {
   return detail::CoreAccess::Menus(*application_)

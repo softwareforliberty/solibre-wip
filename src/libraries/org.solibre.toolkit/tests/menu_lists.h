@@ -14,7 +14,8 @@
 namespace solibre::toolkit::testing {
 
 /// The `Begin` messages of `messages`, in order, each holding the entries of
-/// the batches of `kind` (0 menu, 1 menu window, 2 pop-up) that followed it.
+/// the batches of `kind` (0 menu, 1 menu window, 2 pop-up) that followed it,
+/// of its own list: a submenu's batches (`list` not 0) are left out.
 template <typename Begin>
 [[nodiscard]] std::vector<Begin> Gathered(
     const std::vector<detail::Message> &messages, std::uint8_t kind) {
@@ -24,7 +25,8 @@ template <typename Begin>
     if (const auto *one = std::get_if<Begin>(&message)) {
       begun.push_back(*one);
     } else if (const auto *batch = std::get_if<app::MenuItems>(&message);
-               batch != nullptr && batch->kind == kind && !begun.empty()) {
+               batch != nullptr && batch->kind == kind && batch->list == 0 &&
+               !begun.empty()) {
       begun.back().items.insert(begun.back().items.end(), batch->items.begin(),
                                 batch->items.end());
     }

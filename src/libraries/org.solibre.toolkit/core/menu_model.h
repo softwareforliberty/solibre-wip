@@ -17,6 +17,7 @@
 #include <solibre/toolkit/error.h>
 
 #include "ports.h"
+#include "protocol/app.h"
 #include "scene/menus.h"
 
 namespace solibre::toolkit::detail {
@@ -32,11 +33,24 @@ class MenuModel {
   /// keys and their items' ids. A key that names no menu changes nothing.
   void RemoveMenu(std::uint32_t key);
 
-  /// Adds an item with a new id to the end of the menu, and gives the id.
+  /// Adds an item with a new id to the end of the menu, or of the submenu of
+  /// that item id when `submenu` is not 0, and gives the id.
   [[nodiscard]] std::expected<std::uint32_t, Error> AddItem(
-      std::uint32_t key, std::string title, std::string shortcut);
-  /// Adds a separator, which has no id, to the end of the menu.
-  [[nodiscard]] std::expected<void, Error> AddSeparator(std::uint32_t key);
+      std::uint32_t key, std::string title, std::string shortcut,
+      std::uint32_t submenu = 0);
+  /// Adds a separator, which has no id, to the end of the menu or submenu.
+  [[nodiscard]] std::expected<void, Error> AddSeparator(
+      std::uint32_t key, std::uint32_t submenu = 0);
+  /// Adds an item that opens a submenu, with a new id, to the end of the menu,
+  /// and gives the id, which names its submenu.
+  [[nodiscard]] std::expected<std::uint32_t, Error> AddSubmenu(
+      std::uint32_t key, std::string title);
+  /// Removes the entry at `index` of the menu, or of the submenu of the item
+  /// `submenu` when that is not 0, a submenu item with its submenu.
+  /// `kOutOfRange` for a place with no entry.
+  [[nodiscard]] std::expected<void, Error> RemoveAt(std::uint32_t key,
+                                                    std::size_t index,
+                                                    std::uint32_t submenu = 0);
   [[nodiscard]] std::expected<void, Error> SetItemTitle(std::uint32_t id,
                                                         std::string title);
   [[nodiscard]] std::expected<void, Error> SetItemEnabled(std::uint32_t id,
@@ -67,7 +81,7 @@ class MenuModel {
   [[nodiscard]] std::vector<Outbound> Replay();
 
  private:
-  struct Item {
+  struct Item {  // NOLINT(misc-no-recursion): copying copies submenu items
     std::uint32_t id = 0;
     std::string title;
     bool enabled = true;
@@ -75,20 +89,43 @@ class MenuModel {
     std::function<void()> handler;
     // None until first set: then the item is checkable for good.
     std::optional<bool> checked;
+    // Whether the item opens a submenu, whose items are `items`.
+    bool submenu = false;
+    // The initializer keeps -Wmissing-field-initializers quiet.
+    // NOLINTNEXTLINE(readability-redundant-member-init)
+    std::vector<Item> items = {};
   };
   struct Menu {
     std::uint32_t key = 0;
     std::string title;
     std::vector<Item> items;
   };
-  // Where an item is: its menu's index and its own.
+  // Where an item is: its menu's index and its own, and for an item of a
+  // submenu, the place of the submenu item that holds it.
   struct Place {
     std::size_t menu = 0;
     std::size_t item = 0;
+    std::optional<std::size_t> in_submenu = std::nullopt;
   };
 
+  /// Adds `entry` with a new id to the menu or submenu, and gives the id.
+  [[nodiscard]] std::expected<std::uint32_t, Error> AddEntry(
+      std::uint32_t key, std::uint32_t submenu, Item entry);
+  /// The items as `menu-items` carries them.
+  [[nodiscard]] static std::vector<display::protocol::app::MenuItem> WireItems(
+      const std::vector<Item> &items);
   [[nodiscard]] std::optional<std::size_t> IndexOf(std::uint32_t key) const;
   [[nodiscard]] std::optional<Place> Find(std::uint32_t id) const;
+  /// The item at `place`, which `Find` gave.
+  [[nodiscard]] const Item &At(const Place &place) const;
+  [[nodiscard]] static Item &At(Menu &menu, const Place &place);
+  /// Changes the list the menu `key` holds, or the submenu of the item
+  /// `submenu` when that is not 0, with `change`, when the whole still holds
+  /// every rule.
+  template <typename Change>
+  [[nodiscard]] std::expected<void, Error> EditList(std::uint32_t key,
+                                                    std::uint32_t submenu,
+                                                    const Change &change);
   /// Tests the whole with the menu at `index` as `candidate`, or after the
   /// others when `index` is their count.
   [[nodiscard]] std::expected<void, Error> Check(std::size_t index,
