@@ -5,6 +5,8 @@
 // told as `set-menu`, `remove-menu` and `set-app` messages.
 #include "core/menu_model.h"
 
+#include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <string>
@@ -211,11 +213,49 @@ void TestAnEntryWithoutMemoryGivesNoMemoryAndChangesNothing() {
   Expect(Refused(model.AddItem(menu, "Open", ""), Error::kNoMemory));
   Expect(Refused(model.AddSeparator(menu), Error::kNoMemory));
   Expect(Refused(model.AddSubmenu(menu, "Recent"), Error::kNoMemory));
-  Expect(Refused(model.RemoveAt(menu, 0), Error::kNoMemory));
+  Expect(Refused(model.SetItemTitle(1, "Newer"), Error::kNoMemory));
   Expect(model.Flush().empty());
   memory.Fail(false);
   Expect(model.AddItem(menu, "Open", "").has_value());
   Expect(GatheredMenus(model.Flush()).back().items.size() == 2);
+}
+
+// Covers: file-tracking R42: the port is asked for each entry's room, which
+// goes back when the entry does; taking an entry away needs none.
+void TestEachEntryHoldsRoomFromThePortUntilItGoes() {
+  solibre::toolkit::testing::SwitchedMemory memory;
+  {
+    MenuModel model(memory);
+    Expect(memory.Held() == 0);
+    const std::uint32_t menu = Menu(model, "File");
+    const std::size_t menu_only = memory.Held();
+    Expect(menu_only > 0);
+    static_cast<void>(Item(model, menu, "New"));
+    Expect(memory.Held() > menu_only);
+    memory.Fail(true);
+    Expect(model.RemoveAt(menu, 0).has_value());
+    memory.Fail(false);
+    Expect(memory.Held() == menu_only);
+    static_cast<void>(Item(model, menu, "Open"));
+    model.RemoveMenu(menu);
+    Expect(memory.Held() == 0);
+    static_cast<void>(Menu(model, "Edit"));
+  }
+  Expect(memory.Held() == 0);
+}
+
+// Covers: file-tracking R42: a menu of 10,000 entries is built in the time
+// its size asks, not in its square.
+void TestAMenuOfTenThousandEntriesIsBuiltQuickly() {
+  MenuModel model;
+  const std::uint32_t menu = Menu(model, "Big");
+  const auto start = std::chrono::steady_clock::now();
+  for (int each = 0; each < 10000; ++each) {
+    Expect(model.AddItem(menu, "Item " + std::to_string(each), "").has_value());
+  }
+  const auto taken = std::chrono::steady_clock::now() - start;
+  Expect(taken < std::chrono::seconds(2));
+  Expect(GatheredMenus(model.Flush()).back().items.size() == 10000);
 }
 
 // Covers: desktop R49: an item's shortcut may move to another item once the
@@ -388,6 +428,8 @@ int main() {
   TestACallThatBreaksAMenuRuleGivesItsErrorAndChangesNothing();
   TestTheCountOfMenusIsLimitedButNotOfItems();
   TestAnEntryWithoutMemoryGivesNoMemoryAndChangesNothing();
+  TestEachEntryHoldsRoomFromThePortUntilItGoes();
+  TestAMenuOfTenThousandEntriesIsBuiltQuickly();
   TestAShortcutIsFreedByItsItemLettingItGo();
   TestRemovingAMenuTakesThatMenuAloneAndTheLaterOnesMoveUp();
   TestRemovingTheLastMenuSendsOneRemoveAndAnUnsentOneNothing();

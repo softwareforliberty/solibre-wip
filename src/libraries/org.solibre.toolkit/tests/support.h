@@ -39,16 +39,23 @@ namespace app = display::protocol::app;
 class SwitchedMemory final : public memory::MemoryPort {
  public:
   void Fail(bool failing) { failing_ = failing; }
+  /// The bytes given and not yet given back.
+  [[nodiscard]] std::size_t Held() const { return held_; }
   std::optional<void *> Allocate(std::size_t bytes) override {
-    return failing_ ? std::nullopt
-                    : std::optional<void *>(::operator new(bytes));
+    if (!failing_) {
+      held_ = held_ + bytes;
+      return ::operator new(bytes);
+    }
+    return std::nullopt;
   }
   void Free(void *memory, std::size_t bytes) override {
+    held_ = held_ - bytes;
     ::operator delete(memory, bytes);
   }
 
  private:
   bool failing_ = false;
+  std::size_t held_ = 0;
 };
 namespace scene = display::scene;
 using detail::NodeState;

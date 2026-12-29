@@ -174,6 +174,8 @@ struct __attribute__((visibility("hidden"))) Application::Impl final
   std::function<void(const std::string &)> on_open;
   detail::MenuModel menus;
   std::vector<std::unique_ptr<Menu>> menu_objects;
+  // What each menu keeps besides its items, by the menu.
+  std::map<const Menu *, detail::MenuEntries> menu_entries;
   detail::IconCache icons;
   // The images that show an icon, which each environment shows again.
   detail::ImageSet images;
@@ -226,6 +228,11 @@ detail::MenuModel &detail::CoreAccess::Menus(Application &application) {
   return application.impl_->menus;
 }
 
+detail::MenuEntries &detail::CoreAccess::EntriesOf(Application &application,
+                                                   const Menu &menu) {
+  return application.impl_->menu_entries[&menu];
+}
+
 void detail::CoreAccess::RemoveMenu(Application &application, Menu &menu) {
   auto &objects = application.impl_->menu_objects;
   const auto found = std::ranges::find_if(
@@ -235,6 +242,7 @@ void detail::CoreAccess::RemoveMenu(Application &application, Menu &menu) {
   }
   application.impl_->undo.RemoveMenu(menu);
   application.impl_->menus.RemoveMenu(menu.key_);
+  application.impl_->menu_entries.erase(&menu);
   objects.erase(found);
 }
 

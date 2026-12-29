@@ -4,6 +4,7 @@
 // each call sends, what each rule gives and changes nothing of, the menus sent
 // again on a new session, and `picked` calling its item's handler.
 #include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -21,6 +22,12 @@
 namespace {
 
 namespace app = solibre::display::protocol::app;
+
+// Covers: file-tracking Q2 (ADR 0016): `Menu` has the layout it had before
+// submenus: its application, its key and its items, and nothing more.
+static_assert(sizeof(solibre::toolkit::Menu) ==
+              2 * sizeof(void *) + sizeof(std::vector<std::unique_ptr<int>>));
+
 using solibre::testing::Expect;
 using solibre::toolkit::Error;
 using solibre::toolkit::Menu;

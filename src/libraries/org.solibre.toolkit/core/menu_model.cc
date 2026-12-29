@@ -6,6 +6,7 @@
 #include <expected>
 #include <functional>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -79,103 +80,100 @@ MenuModel::Item &MenuModel::At(Menu &menu, const Place &place) {
   return place.in_submenu ? top.items.at(place.item) : top;
 }
 
-template <typename Change>
-std::expected<void, Error> MenuModel::EditList(std::uint32_t key,
-                                               std::uint32_t submenu,
-                                               const Change &change) {
+std::expected<MenuModel::List, Error> MenuModel::ListFor(
+    std::uint32_t key, std::uint32_t submenu) {
   const auto index = IndexOf(key);
   if (!index) {
     return std::unexpected(Error::kMenuItemInvalid);
   }
-  // The copy below needs as much room as the menu holds now.
-  if (!Holds(menus_.at(*index))) {
-    return std::unexpected(Error::kNoMemory);
-  }
-  Menu next = menus_.at(*index);
+  Menu &menu = menus_.at(*index);
   if (submenu == 0) {
-    if (const auto changed = change(next.items); !changed) {
-      return changed;
-    }
-    return Replace(*index, std::move(next));
+    return List{&menu, &menu.items, false};
   }
-  const auto holder = std::ranges::find(next.items, submenu, &Item::id);
-  if (holder == next.items.end() || !holder->submenu) {
+  const auto holder = std::ranges::find(menu.items, submenu, &Item::id);
+  if (holder == menu.items.end() || !holder->submenu) {
     return std::unexpected(Error::kMenuItemInvalid);
   }
-  if (const auto changed = change(holder->items); !changed) {
-    return changed;
-  }
-  return Replace(*index, std::move(next));
+  return List{&menu, &holder->items, true};
 }
 
-std::expected<void, Error> MenuModel::Check(std::size_t index,
-                                            const Menu &candidate) const {
-  scene::AppMenus whole;
-  const auto item_spec = [](const Item &item) {
-    return scene::MenuItemSpec{item.id,
-                               item.title,
-                               item.enabled,
-                               item.shortcut,
-                               item.checked.has_value(),
-                               item.checked.value_or(false),
-                               item.submenu};
-  };
-  const auto spec_of = [&item_spec](const Menu &menu) {
-    scene::MenuSpec spec{menu.title, {}};
-    for (const Item &item : menu.items) {
-      auto &made = spec.items.emplace_back(item_spec(item));
-      for (const Item &inner : item.items) {
-        made.submenu.push_back(item_spec(inner));
-      }
-    }
-    return spec;
-  };
-  for (std::size_t each = 0; each < menus_.size(); ++each) {
-    static_cast<void>(
-        whole.Set(each, spec_of(each == index ? candidate : menus_.at(each))));
-  }
-  if (index == menus_.size()) {
-    static_cast<void>(whole.Set(index, spec_of(candidate)));
-  }
-  return Mapped(scene::CheckMenus(whole));
-}
-
-bool MenuModel::Holds(const Menu &menu) const {
-  // The entries, submenu entries included, and the title.
-  std::size_t bytes = menu.title.size() + sizeof(Menu);
-  for (const Item &item : menu.items) {
-    bytes += (1 + item.items.size()) * sizeof(Item);
-  }
-  // The port is asked for the whole room at once, then gets it back: a copy of
-  // the menu is made only once it says it has it.
-  const auto room = memory_->Allocate(bytes);
-  if (room) {
-    memory_->Free(*room, bytes);
-  }
-  return room.has_value();
-}
-
-std::expected<void, Error> MenuModel::Replace(std::size_t index, Menu next) {
-  if (const auto checked = Check(index, next); !checked) {
+std::expected<void, Error> MenuModel::CheckEntry(const Item &item,
+                                                 bool in_submenu) const {
+  const scene::MenuItemSpec spec{item.id,
+                                 item.title,
+                                 item.enabled,
+                                 item.shortcut,
+                                 item.checked.has_value(),
+                                 item.checked.value_or(false),
+                                 item.submenu};
+  if (const auto checked = Mapped(scene::CheckItemBatch(
+          std::span<const scene::MenuItemSpec>(&spec, 1), in_submenu));
+      !checked) {
     return checked;
   }
-  if (!Holds(next)) {
-    return std::unexpected(Error::kNoMemory);
+  if (item.shortcut.empty()) {
+    return {};
   }
-  dirty_.insert(next.key);
-  menus_.at(index) = std::move(next);
+  // The batch check parsed it already.
+  const auto parsed = scene::ParseShortcut(item.shortcut);
+  if (!parsed) {
+    return std::unexpected(Error::kShortcutInvalid);
+  }
+  const auto held = shortcuts_.find({parsed->key, parsed->shift});
+  if (held != shortcuts_.end() && held->second != item.id) {
+    return std::unexpected(ErrorFor(scene::Rule::kShortcutRepeated));
+  }
   return {};
 }
 
+std::expected<MenuModel::Room, Error> MenuModel::Take(std::size_t bytes) const {
+  const auto block = memory_->Allocate(bytes);
+  if (!block) {
+    return std::unexpected(Error::kNoMemory);
+  }
+  return Room(*memory_, *block, bytes);
+}
+
+std::size_t MenuModel::BytesOf(const Item &item) {
+  return sizeof(Item) + item.title.size() + item.shortcut.size();
+}
+
+void MenuModel::HoldShortcut(std::uint32_t id, const std::string &shortcut) {
+  if (const auto parsed = scene::ParseShortcut(shortcut)) {
+    shortcuts_[{parsed->key, parsed->shift}] = id;
+  }
+}
+
+void MenuModel::LetGo(std::uint32_t id, const std::string &shortcut) {
+  const auto parsed = scene::ParseShortcut(shortcut);
+  if (!parsed) {
+    return;
+  }
+  const auto held = shortcuts_.find({parsed->key, parsed->shift});
+  if (held != shortcuts_.end() && held->second == id) {
+    shortcuts_.erase(held);
+  }
+}
+
+void MenuModel::LetGoOf(const Item &item) {
+  LetGo(item.id, item.shortcut);
+  for (const Item &inner : item.items) {
+    LetGo(inner.id, inner.shortcut);
+  }
+}
+
 std::expected<std::uint32_t, Error> MenuModel::AddMenu(std::string title) {
-  Menu menu{next_key_, std::move(title), {}};
-  if (const auto checked = Check(menus_.size(), menu); !checked) {
+  if (const auto checked = Mapped(scene::CheckMenuHead(menus_.size(), title));
+      !checked) {
     return std::unexpected(checked.error());
   }
-  ++next_key_;
-  dirty_.insert(menu.key);
-  const std::uint32_t key = menu.key;
-  menus_.push_back(std::move(menu));
+  auto room = Take(sizeof(Menu) + title.size());
+  if (!room) {
+    return std::unexpected(room.error());
+  }
+  const std::uint32_t key = next_key_++;
+  dirty_.insert(key);
+  menus_.push_back({key, std::move(title), {}, *std::move(room)});
   return key;
 }
 
@@ -185,15 +183,28 @@ std::expected<void, Error> MenuModel::SetMenuTitle(std::uint32_t key,
   if (!index) {
     return std::unexpected(Error::kMenuTitleInvalid);
   }
-  Menu next = menus_.at(*index);
-  next.title = std::move(title);
-  return Replace(*index, std::move(next));
+  if (const auto checked = Mapped(scene::CheckMenuHead(*index, title));
+      !checked) {
+    return checked;
+  }
+  auto room = Take(sizeof(Menu) + title.size());
+  if (!room) {
+    return std::unexpected(room.error());
+  }
+  Menu &menu = menus_.at(*index);
+  menu.title = std::move(title);
+  menu.room = *std::move(room);
+  dirty_.insert(key);
+  return {};
 }
 
 void MenuModel::RemoveMenu(std::uint32_t key) {
   const auto index = IndexOf(key);
   if (!index) {
     return;
+  }
+  for (const Item &item : menus_.at(*index).items) {
+    LetGoOf(item);
   }
   dirty_.erase(key);
   menus_.erase(menus_.begin() + static_cast<std::ptrdiff_t>(*index));
@@ -208,53 +219,68 @@ std::expected<std::uint32_t, Error> MenuModel::AddItem(std::uint32_t key,
                                                        std::string title,
                                                        std::string shortcut,
                                                        std::uint32_t submenu) {
-  return AddEntry(
-      key, submenu,
-      {0, std::move(title), true, std::move(shortcut), nullptr, std::nullopt});
+  return AddEntry(key, submenu,
+                  {next_item_, std::move(title), true, std::move(shortcut),
+                   nullptr, std::nullopt});
 }
 
 std::expected<std::uint32_t, Error> MenuModel::AddEntry(std::uint32_t key,
                                                         std::uint32_t submenu,
                                                         Item entry) {
-  entry.id = next_item_;
-  const auto id = entry.id;
-  const auto added = EditList(key, submenu, [&](std::vector<Item> &items) {
-    items.push_back(std::move(entry));
-    return std::expected<void, Error>();
-  });
-  if (!added) {
-    return std::unexpected(added.error());
+  const auto list = ListFor(key, submenu);
+  if (!list) {
+    return std::unexpected(list.error());
   }
-  ++next_item_;
+  if (const auto checked = CheckEntry(entry, list->in_submenu); !checked) {
+    return std::unexpected(checked.error());
+  }
+  auto room = Take(BytesOf(entry));
+  if (!room) {
+    return std::unexpected(room.error());
+  }
+  entry.room = *std::move(room);
+  const std::uint32_t id = entry.id;
+  HoldShortcut(id, entry.shortcut);
+  list->items->push_back(std::move(entry));
+  dirty_.insert(key);
+  if (id != 0) {
+    ++next_item_;
+  }
   return id;
 }
 
 std::expected<void, Error> MenuModel::AddSeparator(std::uint32_t key,
                                                    std::uint32_t submenu) {
-  return EditList(key, submenu, [](std::vector<Item> &items) {
-    items.push_back({0, {}, true, {}, nullptr, std::nullopt});
-    return std::expected<void, Error>();
-  });
+  const auto added =
+      AddEntry(key, submenu, {0, {}, true, {}, nullptr, std::nullopt});
+  if (!added) {
+    return std::unexpected(added.error());
+  }
+  return {};
 }
 
 std::expected<std::uint32_t, Error> MenuModel::AddSubmenu(std::uint32_t key,
                                                           std::string title) {
-  return AddEntry(key, 0,
-                  {0, std::move(title), true, {}, nullptr, std::nullopt, true});
+  return AddEntry(
+      key, 0,
+      {next_item_, std::move(title), true, {}, nullptr, std::nullopt, true});
 }
 
 std::expected<void, Error> MenuModel::RemoveAt(std::uint32_t key,
                                                std::size_t index,
                                                std::uint32_t submenu) {
-  return EditList(
-      key, submenu,
-      [index](std::vector<Item> &items) -> std::expected<void, Error> {
-        if (index >= items.size()) {
-          return std::unexpected(Error::kOutOfRange);
-        }
-        items.erase(items.begin() + static_cast<std::ptrdiff_t>(index));
-        return {};
-      });
+  const auto list = ListFor(key, submenu);
+  if (!list) {
+    return std::unexpected(list.error());
+  }
+  if (index >= list->items->size()) {
+    return std::unexpected(Error::kOutOfRange);
+  }
+  const auto at = list->items->begin() + static_cast<std::ptrdiff_t>(index);
+  LetGoOf(*at);
+  list->items->erase(at);
+  dirty_.insert(key);
+  return {};
 }
 
 template <typename Change>
@@ -264,9 +290,33 @@ std::expected<void, Error> MenuModel::EditItem(std::uint32_t id,
   if (!place) {
     return std::unexpected(Error::kMenuItemInvalid);
   }
-  Menu next = menus_.at(place->menu);
-  change(At(next, *place));
-  return Replace(place->menu, std::move(next));
+  Menu &menu = menus_.at(place->menu);
+  Item &item = At(menu, *place);
+  Look before{item.title, item.enabled, item.shortcut, item.checked};
+  change(item);
+  const auto undo = [&item, &before] {
+    item.title = std::move(before.title);
+    item.enabled = before.enabled;
+    item.shortcut = std::move(before.shortcut);
+    item.checked = before.checked;
+  };
+  if (const auto checked = CheckEntry(item, place->in_submenu.has_value());
+      !checked) {
+    undo();
+    return checked;
+  }
+  auto room = Take(BytesOf(item));
+  if (!room) {
+    undo();
+    return std::unexpected(room.error());
+  }
+  if (item.shortcut != before.shortcut) {
+    LetGo(id, before.shortcut);
+    HoldShortcut(id, item.shortcut);
+  }
+  item.room = *std::move(room);
+  dirty_.insert(menu.key);
+  return {};
 }
 
 std::expected<void, Error> MenuModel::SetItemTitle(std::uint32_t id,

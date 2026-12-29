@@ -8,8 +8,10 @@
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <set>
+#include <vector>
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/error.h>
@@ -51,10 +53,21 @@ class ImageSet {
   std::set<Image *> images_;
 };
 
+/// What a `Menu` keeps besides its items, held by the application so that
+/// the public class keeps the layout it had (ADR 0016): its entries' ids in
+/// order, 0 for a separator, and the submenus it owns.
+struct MenuEntries {
+  std::vector<std::uint32_t> ids;
+  std::vector<std::unique_ptr<Submenu>> submenus;
+};
+
 class CoreAccess {
  public:
   /// The model of the application's menus.
   [[nodiscard]] static MenuModel &Menus(Application &application);
+  /// The entries `menu` keeps, which the application holds for it.
+  [[nodiscard]] static MenuEntries &EntriesOf(Application &application,
+                                              const Menu &menu);
   /// Takes `menu` out of the application's menus and destroys it, with its
   /// items.
   static void RemoveMenu(Application &application, Menu &menu);

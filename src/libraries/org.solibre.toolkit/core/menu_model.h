@@ -9,9 +9,11 @@
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <map>
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <solibre/memory/memory.h>
@@ -88,7 +90,39 @@ class MenuModel {
   [[nodiscard]] std::vector<Outbound> Replay();
 
  private:
-  struct Item {  // NOLINT(misc-no-recursion): copying copies submenu items
+  // Room the memory port gave for an entry, given back when the entry goes.
+  class Room {
+   public:
+    Room() = default;
+    Room(memory::MemoryPort &port, void *block, std::size_t bytes)
+        : held_(Held{&port, block, bytes}) {}
+    Room(const Room &) = delete;
+    Room &operator=(const Room &) = delete;
+    Room(Room &&other) noexcept : held_(std::exchange(other.held_, {})) {}
+    Room &operator=(Room &&other) noexcept {
+      if (this != &other) {
+        Release();
+        held_ = std::exchange(other.held_, {});
+      }
+      return *this;
+    }
+    ~Room() { Release(); }
+
+   private:
+    struct Held {
+      memory::MemoryPort *port;
+      void *block;
+      std::size_t bytes;
+    };
+    void Release() {
+      if (held_) {
+        held_->port->Free(held_->block, held_->bytes);
+        held_.reset();
+      }
+    }
+    std::optional<Held> held_;
+  };
+  struct Item {  // NOLINT(misc-no-recursion): holds its submenu items
     std::uint32_t id = 0;
     std::string title;
     bool enabled = true;
@@ -101,11 +135,29 @@ class MenuModel {
     // The initializer keeps -Wmissing-field-initializers quiet.
     // NOLINTNEXTLINE(readability-redundant-member-init)
     std::vector<Item> items = {};
+    // What the port gave for the entry's own bytes.
+    // NOLINTNEXTLINE(readability-redundant-member-init)
+    Room room = {};
   };
   struct Menu {
     std::uint32_t key = 0;
     std::string title;
     std::vector<Item> items;
+    // NOLINTNEXTLINE(readability-redundant-member-init)
+    Room room = {};
+  };
+  // The list an entry goes in: the items of a menu, or of a submenu item.
+  struct List {
+    Menu *menu;
+    std::vector<Item> *items;
+    bool in_submenu;
+  };
+  // What an item's own fields were before a change, for putting them back.
+  struct Look {
+    std::string title;
+    bool enabled;
+    std::string shortcut;
+    std::optional<bool> checked;
   };
   // Where an item is: its menu's index and its own, and for an item of a
   // submenu, the place of the submenu item that holds it.
@@ -126,34 +178,37 @@ class MenuModel {
   /// The item at `place`, which `Find` gave.
   [[nodiscard]] const Item &At(const Place &place) const;
   [[nodiscard]] static Item &At(Menu &menu, const Place &place);
-  /// Changes the list the menu `key` holds, or the submenu of the item
-  /// `submenu` when that is not 0, with `change`, when the whole still holds
-  /// every rule.
-  template <typename Change>
-  [[nodiscard]] std::expected<void, Error> EditList(std::uint32_t key,
-                                                    std::uint32_t submenu,
-                                                    const Change &change);
-  /// Tests the whole with the menu at `index` as `candidate`, or after the
-  /// others when `index` is their count.
-  [[nodiscard]] std::expected<void, Error> Check(std::size_t index,
-                                                 const Menu &candidate) const;
-  /// Replaces the menu at `index` by `next` when the whole still holds every
-  /// rule, and marks it to be sent.
-  [[nodiscard]] std::expected<void, Error> Replace(std::size_t index,
-                                                   Menu next);
-  /// Changes the item `id` names with `change` when its whole menu still
-  /// holds every rule.
+  /// The list the menu `key` holds, or the submenu of the item `submenu`
+  /// when that is not 0; `kMenuItemInvalid` for none.
+  [[nodiscard]] std::expected<List, Error> ListFor(std::uint32_t key,
+                                                   std::uint32_t submenu);
+  /// Tests `item` alone, as it would stand in a list: its own rules, and its
+  /// shortcut against those the other items hold. Each change is tested on
+  /// what it touches, not on the whole, so a menu is built in linear time.
+  [[nodiscard]] std::expected<void, Error> CheckEntry(const Item &item,
+                                                      bool in_submenu) const;
+  /// Takes room for `bytes` from the port: `kNoMemory` when it has none.
+  [[nodiscard]] std::expected<Room, Error> Take(std::size_t bytes) const;
+  /// The bytes an item, and a menu, ask of the port.
+  [[nodiscard]] static std::size_t BytesOf(const Item &item);
+  /// Notes that the item `id` holds `shortcut`, if it is one; and that it no
+  /// longer does.
+  void HoldShortcut(std::uint32_t id, const std::string &shortcut);
+  void LetGo(std::uint32_t id, const std::string &shortcut);
+  /// Lets go of the shortcuts of `item` and of the items of its submenu.
+  void LetGoOf(const Item &item);
+  /// Changes the item `id` names in place with `change`, undoing it when the
+  /// item no longer holds every rule or the port has no room for it.
   template <typename Change>
   [[nodiscard]] std::expected<void, Error> EditItem(std::uint32_t id,
                                                     const Change &change);
   /// Appends the menu at `index` as `set-menu`, its batches and their end.
   void AppendSetOf(std::size_t index, std::vector<Outbound> &out) const;
 
-  /// Whether the port gives room for `menu`'s entries.
-  [[nodiscard]] bool Holds(const Menu &menu) const;
-
   memory::MemoryPort *memory_;
   std::vector<Menu> menus_;
+  // The id of the item that holds each shortcut, across every menu.
+  std::map<std::pair<char, bool>, std::uint32_t> shortcuts_;
   std::uint32_t next_key_ = 1;
   std::uint32_t next_item_ = 1;
   // The keys of the menus to send again.

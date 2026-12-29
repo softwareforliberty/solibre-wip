@@ -143,10 +143,9 @@ class SOLIBRE_TOOLKIT_EXPORT Menu final {
 
   Application *application_;
   std::uint32_t key_;
-  // The ids of the entries in order, 0 for a separator.
-  std::vector<std::uint32_t> entries_;
+  // The layout is the one it had before submenus (ADR 0016): the entries'
+  // ids and the submenus are kept by the application, `detail::MenuEntries`.
   std::vector<std::unique_ptr<MenuItem>> items_;
-  std::vector<std::unique_ptr<Submenu>> submenus_;
 };
 
 }  // namespace solibre::toolkit

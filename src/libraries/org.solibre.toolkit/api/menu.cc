@@ -56,7 +56,7 @@ std::expected<std::reference_wrapper<MenuItem>, Error> Menu::AddItem(
   }
   // The constructor is private to this class, so make_unique cannot call it.
   items_.push_back(std::unique_ptr<MenuItem>(new MenuItem(*application_, *id)));
-  entries_.push_back(*id);
+  detail::CoreAccess::EntriesOf(*application_, *this).ids.push_back(*id);
   return std::ref(*items_.back());
 }
 
@@ -64,7 +64,7 @@ std::expected<void, Error> Menu::AddSeparator() {
   const auto added =
       detail::CoreAccess::Menus(*application_).AddSeparator(key_);
   if (added) {
-    entries_.push_back(0);
+    detail::CoreAccess::EntriesOf(*application_, *this).ids.push_back(0);
   }
   return added;
 }
@@ -81,10 +81,12 @@ Menu::AddSubmenu(std::string title) {
   // The constructors are private to these classes, so make_unique cannot call
   // them.
   items_.push_back(std::unique_ptr<MenuItem>(new MenuItem(*application_, *id)));
-  submenus_.push_back(
+  detail::MenuEntries &kept =
+      detail::CoreAccess::EntriesOf(*application_, *this);
+  kept.submenus.push_back(
       std::unique_ptr<Submenu>(new Submenu(*application_, key_, *id)));
-  entries_.push_back(*id);
-  return std::pair{std::ref(*items_.back()), std::ref(*submenus_.back())};
+  kept.ids.push_back(*id);
+  return std::pair{std::ref(*items_.back()), std::ref(*kept.submenus.back())};
 }
 
 std::expected<void, Error> Menu::RemoveAt(std::size_t index) {
@@ -93,14 +95,19 @@ std::expected<void, Error> Menu::RemoveAt(std::size_t index) {
   if (!removed) {
     return removed;
   }
-  const std::uint32_t id = entries_.at(index);
-  entries_.erase(entries_.begin() + static_cast<std::ptrdiff_t>(index));
+  detail::MenuEntries &kept =
+      detail::CoreAccess::EntriesOf(*application_, *this);
+  const std::uint32_t id = kept.ids.at(index);
+  kept.ids.erase(kept.ids.begin() + static_cast<std::ptrdiff_t>(index));
   std::erase_if(items_, [id](const auto &item) { return item->id_ == id; });
-  std::erase_if(submenus_, [id](const auto &sub) { return sub->id_ == id; });
+  std::erase_if(kept.submenus,
+                [id](const auto &sub) { return sub->id_ == id; });
   return {};
 }
 
-std::size_t Menu::Size() const { return entries_.size(); }
+std::size_t Menu::Size() const {
+  return detail::CoreAccess::EntriesOf(*application_, *this).ids.size();
+}
 
 Submenu::~Submenu() = default;
 
