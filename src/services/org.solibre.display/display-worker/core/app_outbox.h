@@ -100,6 +100,11 @@ class AppOutbox {
   /// Keeps a message of a focused set, which `focused-app` starts anew; past
   /// 1,024 kept messages the set is dropped whole, and so is the rest of it.
   void KeepFocused(const protocol::app::FromWorker &message);
+  /// Applies the focused set's rules to `message`, which `Send` was given,
+  /// whether it is sent or kept: a `focused-app` ends the drop and the set
+  /// kept; whether `message` is to go on, which is not so for the rest of a
+  /// dropped set.
+  [[nodiscard]] bool AdmitFocused(const protocol::app::FromWorker &message);
   void DropFocusedSet();
   /// Keeps input to a field, area or grid after those kept, up to 1,024 of it.
   void KeepInput(const protocol::app::FromWorker &message);
@@ -112,8 +117,13 @@ class AppOutbox {
   std::deque<Entry> queue_;
   scene::KeptMessages messages_;
   std::optional<std::uint32_t> ping_;
+  /// How many messages of the focused set are in `queue_`.
   std::size_t focused_kept_ = 0;
+  /// The focused set passed its bound and was dropped: the rest of its
+  /// messages are dropped, until the next `focused-app`.
   bool focused_dropped_ = false;
+  /// The core is to be asked for the dropped set again, once `queue_` is
+  /// empty.
   bool menus_lost_ = false;
   bool gave_ = false;
   bool closed_ = false;

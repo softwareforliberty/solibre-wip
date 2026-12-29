@@ -5,10 +5,10 @@
 #include <cstdint>
 #include <deque>
 #include <optional>
-#include <string>
 #include <type_traits>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include "protocol/app.h"
 #include "scene/kept_messages.h"
@@ -262,16 +262,20 @@ void AppOutbox::DropFocusedSet() {
   focused_kept_ = 0;
 }
 
-void AppOutbox::KeepFocused(const app::FromWorker &message) {
+bool AppOutbox::AdmitFocused(const app::FromWorker &message) {
   // A `focused-app` starts a new focused set, which the one kept is not.
   if (std::holds_alternative<app::FocusedApp>(message)) {
     DropFocusedSet();
     focused_dropped_ = false;
     // The core sends this set whole, so there is nothing to ask for.
     menus_lost_ = false;
-  } else if (focused_dropped_) {
-    return;
-  } else if (focused_kept_ >= kMaxKeptFocused) {
+    return true;
+  }
+  return !focused_dropped_;
+}
+
+void AppOutbox::KeepFocused(const app::FromWorker &message) {
+  if (focused_kept_ >= kMaxKeptFocused) {
     // R42: an app's menu may not grow what is kept without bound. The desktop
     // keeps the entries it last showed, and once the connection has taken
     // what is kept, the worker has the core ask again (`WantsMenus`).
@@ -321,6 +325,10 @@ void AppOutbox::Send(const app::FromWorker &message) {
     return;
   }
   gave_ = true;
+  // R42: the rules of a focused set hold however its messages go.
+  if (InFocusedSet(message) && !AdmitFocused(message)) {
+    return;
+  }
   // A message never goes ahead of one kept before it.
   if (!ping_.has_value() && queue_.empty() && output_->ToApp(message)) {
     return;
@@ -366,6 +374,7 @@ void AppOutbox::Close() {
   queue_.clear();
   static_cast<void>(messages_.Take());
   ping_.reset();
+  menus_lost_ = false;
 }
 
 }  // namespace solibre::display

@@ -482,12 +482,15 @@ libraries' headers and docs.
   connection is full, the desktop's worker keeps at most 1,024 messages
   of the focused set (`focused-app`, `focused-menu`, `focused-menu-items`,
   `focused-menu-items-end`, `focused-menus-end`); a set that passes that
-  is dropped whole, and so are the rest of its messages. Once the
+  is dropped whole, and so are the rest of its messages, even when the
+  connection could take them at once, until the next `focused-app`. Once the
   connection has taken all that is kept, the worker sends the core
   `menus-dropped` (worker interface 11), and the core asks the focused
   app's worker for its menus again with `send-menus`, so the whole set
   comes again, from its `focused-app`; until then the desktop shows the
-  entries it last had. A pop-up menu still needs at least 1 item, an empty one
+  entries it last had. This bounds the backlog for a connection that is
+  full, not a menu's length (ADR 0041): the set is asked for again once
+  the connection has room. A pop-up menu still needs at least 1 item, an empty one
   giving `Error::kOutOfRange` as toolkit-parts R24 says. Each list of
   entries crosses the protocol in batches (Menu protocol), so no
   message's size limits its length.
@@ -863,3 +866,4 @@ None.
 | 2026-12-29 | R29, Text protocol | A submenu offers no call to add a submenu item (not an `kOutOfRange` one); the Text protocol body says app 12, worker 11 | rebuild-1 spec-reviewer 10, 11 |
 | 2026-12-29 | R40, R47, Framework and toolkit names, Q2 | `StandIns::Fits(bytes)` and the memory library's `GrowthBytes` are named as additions; a typing run asks `Fits` for the growth its text's reserve takes, doubling included, not the keystroke's bytes; ADR 0040 records `MenuItemInfo`'s layout change under ADR 0016 | rebuild-2 architecture-reviewer, spec-reviewer 1 and 2, resource-leak-reviewer 1 |
 | 2026-12-29 | R42, Menu protocol | The desktop's worker keeps at most 1,024 messages of the focused set for a desktop whose connection is full; past that it drops the set whole and, once the connection has taken what is kept, sends the core `menus-dropped` (worker 11), which asks the focused app for its menus again, so the desktop never keeps another app's menus after the focus moved | round-3 spec-reviewer 1: the outbox's bound had no spec and its "the core asks again" had no path |
+| 2026-12-29 | R42 | The rule that a dropped set's other messages are dropped holds whether the connection could have taken them at once or not, and a `focused-app` ends it however it is sent | rebuild-4 bug-reviewer 1: messages sent straight to the connection skipped the rule |

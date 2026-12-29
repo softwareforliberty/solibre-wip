@@ -403,6 +403,45 @@ void TestTheSetAfterADroppedOneIsKept() {
          (Log{"app focused-app 2", "app focused-menu 0 Edit"}));
 }
 
+// Covers: file-tracking R42: the core is asked for a dropped set again only
+// once the connection has taken everything kept.
+void TestTheCoreIsAskedOnlyOnceEverythingKeptIsSent() {
+  FullConnection full;
+  full.outbox.Send(app::TextViewport{1, 5, 100, 50, 0, 0, 1});
+  SendAHugeFocusedSet(full);
+  Expect(!full.outbox.WantsMenus());
+  full.GiveRoomAndWrite();
+  Expect(full.outbox.WantsMenus());
+}
+
+// Covers: file-tracking R42: once a set is dropped, the connection having
+// room again, a `focused-app` sent at once starts a new set, whose messages
+// are kept when the connection fills again.
+void TestAFocusedAppSentAtOnceEndsTheDropForTheSetItStarts() {
+  FullConnection full;
+  SendAHugeFocusedSet(full);
+  full.GiveRoomAndWrite();
+  full.outbox.AskedMenus();
+  full.outbox.Send(app::FocusedApp{2, false});
+  full.output.SetAppRoom(0);
+  full.outbox.Send(app::FocusedMenu{0, "Edit", 1});
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log() ==
+         (Log{"app focused-app 2", "app focused-menu 0 Edit"}));
+}
+
+// Covers: file-tracking R42: the rest of a dropped set is dropped even when
+// the connection could take it at once.
+void TestTheRestOfADroppedSetIsDroppedEvenWhenTheConnectionHasRoom() {
+  FullConnection full;
+  SendAHugeFocusedSet(full);
+  full.GiveRoomAndWrite();
+  full.outbox.Send(app::FocusedMenuItems{0, 0, 1, {}});
+  full.outbox.Send(app::FocusedMenuItemsEnd{0, 0});
+  full.outbox.Send(app::FocusedMenusEnd{});
+  Expect(full.output.Log().empty());
+}
+
 // Covers: text-editor R9, file-tracking R46: the newest `area-set` and the
 // newest `area-refused` kept for an area are kept apart, each in the place it
 // was kept.
@@ -566,11 +605,6 @@ void TestAFullConnectionKeepsTheNewestCellsAnswerOfEachGrid() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
-  TestAFocusedSetPastTheBoundIsDropped();
-  TestADroppedFocusedSetIsToBeAskedForAgain();
-  TestAskingForTheSetAgainIsDoneOnce();
-  TestAFocusedAppAfterTheDropNeedsNoAsking();
-  TestTheSetAfterADroppedOneIsKept();
   TestTheNewestAnswerOfAnAreaIsKeptApartFromARefusal();
   TestADragAndAViewportReplaceTheOnesKeptForTheirNode();
   TestADragAfterAKeyIsNotCoalescedWithTheDragBeforeIt();
@@ -600,6 +634,14 @@ int main() {
   TestTheNewestFoundAppAndStateOfEachAppAreKept();
   TestAFocusedAppStartsANewFocusedSetAndOneDismissIsKept();
   TestAFocusedSetsBatchesAreKeptWithItAndDroppedByTheNext();
+  TestAFocusedSetPastTheBoundIsDropped();
+  TestADroppedFocusedSetIsToBeAskedForAgain();
+  TestAskingForTheSetAgainIsDoneOnce();
+  TestAFocusedAppAfterTheDropNeedsNoAsking();
+  TestTheSetAfterADroppedOneIsKept();
+  TestAFocusedAppSentAtOnceEndsTheDropForTheSetItStarts();
+  TestTheRestOfADroppedSetIsDroppedEvenWhenTheConnectionHasRoom();
+  TestTheCoreIsAskedOnlyOnceEverythingKeptIsSent();
   TestAFullConnectionKeepsTheNewestCellsAnswerOfEachGrid();
   return check_status();
 }
