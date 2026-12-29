@@ -91,6 +91,10 @@ void TestAnEndBeforeTheListIsWholeOrOfAnotherListIsAProblem() {
   Expect(!list.End(app::MenuItemsEnd{0, 3, 0}).has_value());
   Expect(!list.End(kEnd).has_value());
   Expect(!list.Gathering());
+  // A whole list is not ended by the end of another's.
+  Expect(list.Begin(0, 2, 1).has_value());
+  Expect(list.Add(Batch(1, 1, 1)).has_value());
+  Expect(!list.End(app::MenuItemsEnd{0, 3, 0}).has_value());
 }
 
 // Covers: file-tracking R29, R42: an entry that opens a submenu is held as

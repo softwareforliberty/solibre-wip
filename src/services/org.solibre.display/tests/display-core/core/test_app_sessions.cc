@@ -634,6 +634,12 @@ void TestAnAskAgainReachesOnlyTheFocusedApp() {
   rig.sessions.AskAgain(0);
   rig.sessions.Pump(30);
   Expect(rig.output.asked == std::vector<std::size_t>{0});
+  // Another app's ask doesn't replace the focused app's, still waiting.
+  rig.Clear();
+  rig.sessions.AskAgain(0);
+  rig.sessions.AskAgain(1);
+  rig.sessions.Pump(35);
+  Expect(rig.output.asked == std::vector<std::size_t>{0});
   rig.Clear();
   rig.sessions.OnDesktopConnectionEnded();
   rig.sessions.Pump(40);
