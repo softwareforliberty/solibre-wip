@@ -1349,7 +1349,7 @@ void TestASecondPopUpOrOneTooBigIsAProtocolError() {
   CHECK(rig.output.printed.size() == 1);
   Rig big;
   const WorkerId other = OneWindowApp(big);
-  big.model.OnWorker(other, PopUpWindow(2, 1, 481), 0);
+  big.model.OnWorker(other, PopUpWindow(2, 1, 4000), 0);
   CHECK(big.output.printed.size() == 1);
 }
 

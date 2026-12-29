@@ -12,7 +12,6 @@
 #include <vector>
 
 #include "drawing/geometry.h"
-#include "scene/menus.h"
 
 namespace solibre::display {
 
@@ -408,8 +407,7 @@ bool WindowStack::PopUpFits(const WindowKey &key,
     return w.key.app == key.app && w.kind == WindowKind::kPopUp;
   });
   const bool sized = place.width >= 1 && place.height >= 1 &&
-                     place.width <= scene::kMaxPopUpWidth &&
-                     place.height <= scene::kMaxPopUpHeight;
+                     place.width <= width_ && place.height <= height_;
   return !second && sized && Find(key) == nullptr;
 }
 

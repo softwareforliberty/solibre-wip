@@ -280,7 +280,7 @@ class WindowStack {
   /// `CanOwn` accepts and that has the keyboard focus (R26): else `kClosed`,
   /// which the caller closes, and nothing is placed. A window of the key
   /// already, a second pop-up of the app, one with no size or larger than
-  /// `kMaxPopUpWidth` by `kMaxPopUpHeight`, and an owner that isn't the app's
+  /// the screen, and an owner that isn't the app's
   /// own shown normal window are `kProtocolError`.
   [[nodiscard]] PopUpPlaced PlacePopUp(const WindowKey &key,
                                        const WindowKey &owner,

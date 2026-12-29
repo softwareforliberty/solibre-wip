@@ -1168,8 +1168,9 @@ void TestASecondPopUpOfAnAppIsAFaultUntilTheFirstIsClosed() {
 void TestAPopUpOfNoSizeOrTooBigOrOfAWindowThatIsThereIsAFault() {
   WindowStack stack(800, 600);
   stack.Place(kOwner, "o", 100, 80);
-  using solibre::display::scene::kMaxPopUpHeight;
-  using solibre::display::scene::kMaxPopUpWidth;
+  // The screen bounds a pop-up, not a count of items (file-tracking R43).
+  constexpr int kMaxPopUpWidth = 800;
+  constexpr int kMaxPopUpHeight = 600;
   Expect(PlacePop(stack, kPopUp, kOwner, PixelRect{0, 0, 0, 10}) ==
          PopUpPlace::kProtocolError);
   Expect(PlacePop(stack, kPopUp, kOwner, PixelRect{0, 0, 10, 0}) ==
