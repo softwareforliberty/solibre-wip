@@ -21,7 +21,8 @@
 #            config-client-files|scene-include|unicode-include|
 #            toolkit-public-include|toolkit-escape|app-include|node-kinds|
 #            toolkit-below|unique-fd-copies|app-modifiers|focus-color|
-#            window-kind-frame|worker-no-editing|own-enabled|toolkit-own-enabled|
+#            window-kind-frame|worker-no-editing|core-no-menus|own-enabled|
+#            toolkit-own-enabled|
 #            disabled-color|cross-tests|
 #            files-config-include|files-kdl-include|card-layout-copies|
 #            no-foreign-display|cleanup-trap|image-build-tag|store-writes|store-entry|
@@ -69,7 +70,7 @@ USAGE+=$'config-client-escape|config-registry-wire|config-service-escape|'
 USAGE+=$'kit-escape|\n\tconfig-path-io|config-lib-kdl|config-client-files|scene-include|'
 USAGE+=$'\n\tunicode-include|toolkit-public-include|toolkit-escape|app-include|'
 USAGE+=$'node-kinds|\n\ttoolkit-below|unique-fd-copies|app-modifiers|'
-USAGE+=$'focus-color|window-kind-frame|worker-no-editing|'
+USAGE+=$'focus-color|window-kind-frame|worker-no-editing|core-no-menus|'
 USAGE+=$'own-enabled|toolkit-own-enabled|disabled-color|'
 USAGE+=$'cross-tests|'
 USAGE+=$'\n\tfiles-config-include|files-kdl-include|card-layout-copies|'
@@ -281,6 +282,12 @@ rule_regex() {
       printf '^[[:space:]]*#[[:space:]]*include[[:space:]]+"([^"]*/)?'
       printf '(field_editor|area_editor|grid_editor|text_keys'
       printf '|press_counter)\\.h"'
+      ;;
+    # The display core holds no menu (file-tracking R42): it counts a set's
+    # batches and keeps shortcuts, so it names none of the scene's menu
+    # holders, whatever header would give them.
+    core-no-menus)
+      printf '\\b(AppMenus|MenuSpec|ItemList)\\b'
       ;;
     # The process helper reads no manifest, so it includes no KDL header.
     helper-no-kdl)
