@@ -22,7 +22,8 @@ class MenuShortcuts {
   /// Starts a new table, dropping one that was begun and not ended: a set cut
   /// short leaves the table in use as it was.
   void Begin();
-  /// Adds the shortcut of each enabled item with a valid one, to the table
+  /// Adds the shortcut of each enabled item (a submenu's items too) with a
+  /// valid one, to the table
   /// being built, up to `kMaxMenuShortcuts` in all.
   void Add(const std::vector<scene::MenuItemSpec> &items);
   /// Puts the table built in use.
@@ -33,6 +34,8 @@ class MenuShortcuts {
       const scene::Shortcut &shortcut) const;
 
  private:
+  void AddItem(const scene::MenuItemSpec &item);
+
   using Entry = std::pair<scene::Shortcut, std::uint32_t>;
   std::vector<Entry> in_use_;
   std::vector<Entry> building_;

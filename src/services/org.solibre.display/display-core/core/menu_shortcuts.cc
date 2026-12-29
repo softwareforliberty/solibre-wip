@@ -33,15 +33,26 @@ void MenuShortcuts::Begin() {
 
 void MenuShortcuts::Add(const std::vector<scene::MenuItemSpec> &items) {
   for (const scene::MenuItemSpec &item : items) {
+    AddItem(item);
     if (!item.enabled) {
       continue;
     }
-    // The first item with a shortcut keeps it, so there are at most as many
-    // entries as there are keys.
-    const auto parsed = scene::ParseShortcut(item.shortcut);
-    if (parsed && !IdOf(building_, *parsed)) {
-      building_.emplace_back(*parsed, item.item);
+    // A submenu's items are not themselves submenus.
+    for (const scene::MenuItemSpec &sub : item.submenu) {
+      AddItem(sub);
     }
+  }
+}
+
+void MenuShortcuts::AddItem(const scene::MenuItemSpec &item) {
+  if (!item.enabled) {
+    return;
+  }
+  // The first item with a shortcut keeps it, so there are at most as many
+  // entries as there are keys.
+  const auto parsed = scene::ParseShortcut(item.shortcut);
+  if (parsed && !IdOf(building_, *parsed)) {
+    building_.emplace_back(*parsed, item.item);
   }
 }
 

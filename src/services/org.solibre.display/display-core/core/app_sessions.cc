@@ -206,16 +206,13 @@ AppSessions::Problem AppSessions::OpenAbout(std::size_t app) {
   return std::nullopt;
 }
 
-// R27, R34: an enabled item of the focused app, which `pick` names.
+// R27, R34: an item of the focused app, which `pick` names. The core holds no
+// menu: the app's worker drops an item that isn't enabled (file-tracking R29).
 AppSessions::Problem AppSessions::Pick(std::size_t app, std::uint32_t item) {
   if (Problem past = Past(app)) {
     return past;
   }
-  if (model_.Focused() != app || !model_.Running(app)) {
-    return std::nullopt;
-  }
-  const scene::MenuItemSpec *found = model_.Menus(app).Find(item);
-  if (found != nullptr && found->enabled) {
+  if (model_.Focused() == app && model_.Running(app)) {
     Send(app, scene::MessageKind::kPicked, item);
   }
   return std::nullopt;
@@ -391,7 +388,8 @@ bool AppSessions::OnKey(const InputEvent &event, Millis now) {
   const std::optional<std::size_t> focused = model_.Focused();
   ShortcutFocus focus;
   if (focused && model_.Running(*focused)) {
-    focus.menus = &model_.Menus(*focused);
+    focus.shortcuts = &model_.Shortcuts(*focused);
+    focus.settings = model_.Menus(*focused).Settings();
   }
   focus.window = HasNormalWindow(snapshot, TargetOf(snapshot));
   const ShortcutResult result = shortcuts_.OnKey(event, focus);

@@ -107,7 +107,17 @@ const scene::AppMenus &AppModel::Menus(std::size_t index) const {
 }
 
 void AppModel::SetMenus(std::size_t index, scene::AppMenus menus) {
-  runs_.at(index).menus = std::move(menus);
+  Slot &slot = runs_.at(index);
+  slot.shortcuts.Begin();
+  for (const scene::MenuSpec &menu : menus.Menus()) {
+    slot.shortcuts.Add(menu.items);
+  }
+  slot.shortcuts.End();
+  slot.menus = std::move(menus);
+}
+
+const MenuShortcuts &AppModel::Shortcuts(std::size_t index) const {
+  return runs_.at(index).shortcuts;
 }
 
 AppsView AppModel::Snapshot(std::span<const AppFacts> facts) const {

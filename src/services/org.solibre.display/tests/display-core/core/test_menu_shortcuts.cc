@@ -80,9 +80,23 @@ void TestTheFirstItemWithAShortcutKeepsIt() {
   Expect(!shortcuts.Match(Shortcut{'Q', false}).has_value());
 }
 
+// The items of a submenu have their shortcuts too (file-tracking R29).
+void TestASubmenuItemsShortcutIsKept() {
+  MenuItemSpec parent = Item(1, "");
+  parent.is_submenu = true;
+  parent.submenu = {Item(2, "Super+K"), Item(3, "Super+L", false)};
+  MenuShortcuts shortcuts;
+  shortcuts.Begin();
+  shortcuts.Add({parent});
+  shortcuts.End();
+  Expect(shortcuts.Match(Shortcut{'K', false}) == Id(2));
+  Expect(!shortcuts.Match(Shortcut{'L', false}).has_value());
+}
+
 }  // namespace
 
 int main() {
+  TestASubmenuItemsShortcutIsKept();
   TestATableEndedMatchesItsItemsShortcuts();
   TestADisabledItemsShortcutIsLeftOut();
   TestASetCutShortLeavesTheOldTable();

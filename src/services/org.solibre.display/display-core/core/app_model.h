@@ -14,6 +14,7 @@
 
 #include "document_format.h"
 #include "found_apps.h"
+#include "menu_shortcuts.h"
 #include "scene/menus.h"
 
 namespace solibre::display {
@@ -120,6 +121,8 @@ class AppModel {
   /// takes them.
   [[nodiscard]] const scene::AppMenus &Menus(std::size_t index) const;
   void SetMenus(std::size_t index, scene::AppMenus menus);
+  /// The shortcuts of the app's enabled menu items, which `SetMenus` builds.
+  [[nodiscard]] const MenuShortcuts &Shortcuts(std::size_t index) const;
 
   /// The apps as the desktop and the record see them, given each one's
   /// window count and whether its worker says it is not responding, in dock
@@ -135,6 +138,7 @@ class AppModel {
     Run run = Run::kStopped;
     std::int32_t pid = 0;
     scene::AppMenus menus;
+    MenuShortcuts shortcuts;
   };
   // NOLINTEND(misc-non-private-member-variables-in-classes)
 

@@ -492,11 +492,14 @@ void TestSettingsAndPickReachOnlyWhatTheyShould() {
          SentAt(rig, 0).kind == MessageKind::kPicked &&
          SentAt(rig, 0).item == 4);
   rig.output.sent.clear();
-  // A disabled item, one that isn't there, a separator and an app that isn't
-  // the focused one are ignored.
+  // The core holds no menu: a pick of the focused app goes on whatever the
+  // item, and the app's worker drops one that isn't enabled (file-tracking
+  // R29). An app that isn't the focused one gets none.
   static_cast<void>(rig.sessions.Pick(0, 5));
   static_cast<void>(rig.sessions.Pick(0, 9));
-  static_cast<void>(rig.sessions.Pick(0, 0));
+  Expect(rig.output.sent.size() == 2 && SentAt(rig, 0).item == 5 &&
+         SentAt(rig, 1).item == 9);
+  rig.output.sent.clear();
   static_cast<void>(rig.sessions.Pick(1, 4));
   // An app that doesn't handle Settings, or doesn't run, gets none.
   static_cast<void>(rig.sessions.OpenSettings(1));

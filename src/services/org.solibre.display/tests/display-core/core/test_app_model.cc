@@ -157,6 +157,20 @@ void TestARunsMenusGoWithItsEnd() {
   Expect(!model.Menus(0).Settings());
 }
 
+// R42: the shortcuts of the enabled items, submenu items too, go with the run.
+void TestARunsMenuShortcutsAreBuiltFromItsMenus() {
+  AppModel model(Three());
+  Run(model, 0);
+  solibre::display::scene::AppMenus menus;
+  static_cast<void>(menus.Set(0, {"Edit", {{7, "Copy", true, "Super+C"}}}));
+  model.SetMenus(0, menus);
+  const solibre::display::scene::Shortcut copy{'C', false};
+  Expect(model.Shortcuts(0).Match(copy) == std::optional<std::uint32_t>(7));
+  Expect(!model.Shortcuts(1).Match(copy).has_value());
+  static_cast<void>(model.Ended(40));
+  Expect(!model.Shortcuts(0).Match(copy).has_value());
+}
+
 void TestTheSnapshotGivesEachAppsStateWindowsAndPid() {
   AppModel model(Three());
   Run(model, 0);
@@ -291,6 +305,7 @@ int main() {
   TestQuitSendsWhenResponsiveAndForceQuitsWhenNot();
   TestTheFocusedAppIsKeptUntilItIsChanged();
   TestARunsMenusGoWithItsEnd();
+  TestARunsMenuShortcutsAreBuiltFromItsMenus();
   TestTheSnapshotGivesEachAppsStateWindowsAndPid();
   TestARunningAppThatRespondsIsRunningAndAStoppedOneStopped();
   TestTheSnapshotCarriesTheFocusedAppsMenus();

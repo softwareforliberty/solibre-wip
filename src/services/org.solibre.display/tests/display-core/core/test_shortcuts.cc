@@ -8,7 +8,7 @@
 #include <cstdint>
 
 #include "core/input_events.h"
-#include "scene/menus.h"
+#include "core/menu_shortcuts.h"
 
 #include "../../../../../../tests/support/check.h"
 #include "../../../../../../tests/support/cxx/expect.h"
@@ -19,10 +19,10 @@ namespace {
 
 using solibre::display::KeyPress;
 using solibre::display::KeyRelease;
+using solibre::display::MenuShortcuts;
 using solibre::display::ShortcutAction;
 using solibre::display::ShortcutFocus;
 using solibre::display::Shortcuts;
-using solibre::display::scene::AppMenus;
 using solibre::testing::Expect;
 
 constexpr std::uint32_t kSuper = 0xffeb;
@@ -61,20 +61,31 @@ KeyPress Letter(char letter, std::uint32_t code) {
              static_cast<std::uint32_t>(letter - 'a' + 'A'));
 }
 
-AppMenus Menus() {
-  AppMenus menus;
-  static_cast<void>(menus.Set(0, {"Edit",
-                                  {{1, "Copy", true, "Super+C"},
-                                   {2, "Redo", true, "Super+Shift+Z"},
-                                   {3, "Off", false, "Super+O"},
-                                   {4, "One", true, "Super+1"},
-                                   {5, "Bang", true, "Super+Shift+1"}}}));
-  menus.SetSettings(true);
+// What the focused app's menus come to for the shortcuts.
+struct FocusMenus {
+  MenuShortcuts shortcuts;
+  bool settings = true;
+};
+
+FocusMenus MakeMenus() {
+  FocusMenus menus;
+  menus.shortcuts.Begin();
+  menus.shortcuts.Add({{1, "Copy", true, "Super+C"},
+                       {2, "Redo", true, "Super+Shift+Z"},
+                       {3, "Off", false, "Super+O"},
+                       {4, "One", true, "Super+1"},
+                       {5, "Bang", true, "Super+Shift+1"}});
+  menus.shortcuts.End();
   return menus;
 }
 
-ShortcutFocus Focus(const AppMenus *menus, bool window = true) {
-  return {menus, window};
+ShortcutFocus Focus(const FocusMenus *menus, bool window = true) {
+  if (menus == nullptr) {
+    return {.window = window};
+  }
+  return {.shortcuts = &menus->shortcuts,
+          .settings = menus->settings,
+          .window = window};
 }
 
 void Hold(Shortcuts &shortcuts, std::uint32_t keysym, std::uint32_t code,
@@ -84,7 +95,7 @@ void Hold(Shortcuts &shortcuts, std::uint32_t keysym, std::uint32_t code,
 }
 
 void TestSuperQQuitsTheFocusedAppAndItsRepeatsAndReleaseDoNothing() {
-  const AppMenus menus = Menus();
+  const FocusMenus menus = MakeMenus();
   const ShortcutFocus focus = Focus(&menus);
   Shortcuts shortcuts;
   Hold(shortcuts, kSuper, kSuperCode, focus);
@@ -109,7 +120,7 @@ void TestSuperQWithNoFocusedAppGoesOn() {
 }
 
 void TestSuperWClosesTheFocusedWindowOnlyWhenThereIsOne() {
-  const AppMenus menus = Menus();
+  const FocusMenus menus = MakeMenus();
   Shortcuts shortcuts;
   Hold(shortcuts, kSuper, kSuperCode, Focus(&menus));
   const auto without = shortcuts.OnKey(Letter('w', 17), Focus(nullptr, false));
@@ -120,7 +131,7 @@ void TestSuperWClosesTheFocusedWindowOnlyWhenThereIsOne() {
 }
 
 void TestSuperCommaOpensSettingsOnlyWhileTheAppHandlesThem() {
-  AppMenus menus = Menus();
+  FocusMenus menus = MakeMenus();
   Shortcuts shortcuts;
   Hold(shortcuts, kSuper, kSuperCode, Focus(&menus));
   const KeyPress comma = Key(',', 51, ',', ';');
@@ -128,14 +139,14 @@ void TestSuperCommaOpensSettingsOnlyWhileTheAppHandlesThem() {
   Expect(taken.taken && taken.action &&
          taken.action->kind == ShortcutAction::Kind::kSettings);
   static_cast<void>(shortcuts.OnKey(KeyRelease{',', 51}, Focus(&menus)));
-  menus.SetSettings(false);
+  menus.settings = false;
   Expect(!shortcuts.OnKey(comma, Focus(&menus)).taken);
 }
 
 // Covers: text-editor R43: the core takes an app item's Super+Shift+Z before
 // anything else sees the press.
 void TestAnItemsShortcutPicksItWhenEnabledAndWithExactlyItsModifiers() {
-  const AppMenus menus = Menus();
+  const FocusMenus menus = MakeMenus();
   const ShortcutFocus focus = Focus(&menus);
   Shortcuts shortcuts;
   Hold(shortcuts, kSuper, kSuperCode, focus);
@@ -156,7 +167,7 @@ void TestAnItemsShortcutPicksItWhenEnabledAndWithExactlyItsModifiers() {
 }
 
 void TestADisabledItemsShortcutGoesOn() {
-  const AppMenus menus = Menus();
+  const FocusMenus menus = MakeMenus();
   const ShortcutFocus focus = Focus(&menus);
   Shortcuts shortcuts;
   Hold(shortcuts, kSuper, kSuperCode, focus);
@@ -164,7 +175,7 @@ void TestADisabledItemsShortcutGoesOn() {
 }
 
 void TestCtrlOrAltHeldToTheSuperShortcutMakesItNoShortcut() {
-  const AppMenus menus = Menus();
+  const FocusMenus menus = MakeMenus();
   const ShortcutFocus focus = Focus(&menus);
   Shortcuts ctrl;
   Hold(ctrl, kSuper, kSuperCode, focus);
@@ -181,7 +192,7 @@ void TestCtrlOrAltHeldToTheSuperShortcutMakesItNoShortcut() {
 }
 
 void TestSuperAloneAndAReleasedModifierTakeNothing() {
-  const AppMenus menus = Menus();
+  const FocusMenus menus = MakeMenus();
   const ShortcutFocus focus = Focus(&menus);
   Shortcuts shortcuts;
   Hold(shortcuts, kSuper, kSuperCode, focus);
@@ -191,13 +202,13 @@ void TestSuperAloneAndAReleasedModifierTakeNothing() {
 
 void TestOtherEventsAreNotTaken() {
   Shortcuts shortcuts;
-  const AppMenus menus = Menus();
+  const FocusMenus menus = MakeMenus();
   Expect(!shortcuts.OnKey(solibre::display::PointerMotion{1, 1}, Focus(&menus))
               .taken);
 }
 
 void TestSuperShiftOneOnAUSLayoutAndSuperOneOnAZERTY() {
-  const AppMenus menus = Menus();
+  const FocusMenus menus = MakeMenus();
   const ShortcutFocus focus = Focus(&menus);
   Shortcuts us;
   Hold(us, kSuper, kSuperCode, focus);
@@ -213,7 +224,7 @@ void TestSuperShiftOneOnAUSLayoutAndSuperOneOnAZERTY() {
 }
 
 void TestSuperCommaOnAUSLayout() {
-  const AppMenus menus = Menus();
+  const FocusMenus menus = MakeMenus();
   Shortcuts shortcuts;
   Hold(shortcuts, kSuper, kSuperCode, Focus(&menus));
   const auto settings = shortcuts.OnKey(Key(',', 51, ',', '<'), Focus(&menus));
@@ -222,7 +233,7 @@ void TestSuperCommaOnAUSLayout() {
 }
 
 void TestALayoutSwitchedToRussianStillGivesQAndCommaFromItsFallbackLevels() {
-  const AppMenus menus = Menus();
+  const FocusMenus menus = MakeMenus();
   const ShortcutFocus focus = Focus(&menus);
   Shortcuts shortcuts;
   Hold(shortcuts, kSuper, kSuperCode, focus);
@@ -237,7 +248,7 @@ void TestALayoutSwitchedToRussianStillGivesQAndCommaFromItsFallbackLevels() {
 }
 
 void TestAKeyWhoseLevelsAreNoShortcutKeyIsNeverTaken() {
-  const AppMenus menus = Menus();
+  const FocusMenus menus = MakeMenus();
   const ShortcutFocus focus = Focus(&menus);
   Shortcuts shortcuts;
   Hold(shortcuts, kSuper, kSuperCode, focus);
@@ -256,7 +267,7 @@ void TestTheShortcutKeysAreLettersDigitsAndTheComma() {
 }
 
 void TestAPressWithNoLevelsFallsBackToItsKeysym() {
-  const AppMenus menus = Menus();
+  const FocusMenus menus = MakeMenus();
   const ShortcutFocus focus = Focus(&menus);
   Shortcuts shortcuts;
   Hold(shortcuts, kSuper, kSuperCode, focus);

@@ -43,7 +43,7 @@ std::optional<char> PressKey(const KeyPress &press) {
 }
 
 // Whether the focus is an app, whose menus there are.
-bool HasApp(const ShortcutFocus &focus) { return focus.menus != nullptr; }
+bool HasApp(const ShortcutFocus &focus) { return focus.shortcuts != nullptr; }
 
 // What Super and the key do without Shift: Q quits the app and W closes the
 // window, which each is the focus of, and comma opens the app's settings.
@@ -55,7 +55,7 @@ std::optional<ShortcutAction> Unshifted(char key, const ShortcutFocus &focus) {
   if (key == 'W' && focus.window) {
     return ShortcutAction{ShortcutAction::Kind::kCloseWindow, 0};
   }
-  if (key == ',' && app && focus.menus->Settings()) {
+  if (key == ',' && app && focus.settings) {
     return ShortcutAction{ShortcutAction::Kind::kSettings, 0};
   }
   return std::nullopt;
@@ -129,7 +129,7 @@ std::optional<ShortcutAction> Shortcuts::Match(
     }
   }
   if (app && *key != ',') {
-    if (const auto item = focus.menus->Match({*key, shift})) {
+    if (const auto item = focus.shortcuts->Match({*key, shift})) {
       return ShortcutAction{ShortcutAction::Kind::kPick, *item};
     }
   }

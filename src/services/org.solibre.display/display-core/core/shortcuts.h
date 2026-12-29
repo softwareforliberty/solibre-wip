@@ -12,7 +12,7 @@
 #include <set>
 
 #include "input_events.h"
-#include "scene/menus.h"
+#include "menu_shortcuts.h"
 
 namespace solibre::display {
 
@@ -32,8 +32,10 @@ struct ShortcutAction {
 
 /// What the focused app and window allow, given with each key.
 struct ShortcutFocus {
-  /// The focused app's menus, or null with no focused app.
-  const scene::AppMenus *menus = nullptr;
+  /// The focused app's menu shortcuts, or null with no focused app.
+  const MenuShortcuts *shortcuts = nullptr;
+  /// Whether the focused app handles Settings.
+  bool settings = false;
   /// Whether a window has keyboard focus.
   bool window = false;
 };

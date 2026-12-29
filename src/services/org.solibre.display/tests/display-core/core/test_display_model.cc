@@ -3911,11 +3911,12 @@ void TestTheDesktopsPickSendsTheFocusedAppPicked() {
   const auto picked = rig.output.To<worker::Picked>(top.worker);
   const bool is_open = picked.size() == 1 && picked.at(0).item == 3;
   CHECK(is_open);
-  // An item the menus do not have, and an app that does not have the focus,
-  // are ignored.
+  // The core holds no menu, so an item the menus do not have goes on too, and
+  // the app's worker drops it (file-tracking R29); an app that does not have
+  // the focus gets none.
   rig.model.OnWorker(two.world.desktop.worker, worker::Pick{1, 4}, 0);
   rig.model.OnWorker(two.world.desktop.worker, worker::Pick{0, 3}, 0);
-  CHECK(rig.output.To<worker::Picked>(top.worker).size() == 1);
+  CHECK(rig.output.To<worker::Picked>(top.worker).size() == 2);
   CHECK(rig.output.To<worker::Picked>(two.world.apps.at(0).worker).empty());
   CHECK(rig.output.printed.empty());
 }
