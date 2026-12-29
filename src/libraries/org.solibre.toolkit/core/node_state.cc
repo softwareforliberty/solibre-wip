@@ -691,8 +691,9 @@ void NodeState::SetBar(NodeState *bar) {
   }
 }
 
-bool NodeState::AnswerArea(std::optional<AreaRefusal> refusal) {
-  if (!area_ || !area_->Answered(refusal)) {
+bool NodeState::AnswerArea(std::optional<AreaRefusal> refusal,
+                           std::uint32_t serial) {
+  if (!area_ || !area_->Answered(refusal, serial)) {
     return false;
   }
   if (area_->HasUnsent()) {

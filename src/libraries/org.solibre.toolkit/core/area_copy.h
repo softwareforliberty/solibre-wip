@@ -64,13 +64,21 @@ class AreaCopy {
     return *allocator_;
   }
   /// The serial of the last change or set taken, or 0.
-  [[nodiscard]] std::uint32_t Serial() const { return serial_; }
+  [[nodiscard]] std::uint32_t Serial() const { return text_serial_; }
   /// Which text the copy holds, as a count: another when the text became one
   /// the editor and the kept texts knew nothing of (a set the worker took,
   /// a new session).
   [[nodiscard]] std::uint32_t Epoch() const { return epoch_; }
   /// The serial of the next change or set, which the copy has now taken.
-  [[nodiscard]] std::uint32_t NextSerial() { return ++serial_; }
+  [[nodiscard]] std::uint32_t NextSerial() {
+    text_serial_ = ++serial_;
+    return text_serial_;
+  }
+  /// The worker refused the changes after the text of serial `serial`: the
+  /// copy goes back to `text`, which is that text, and the next change is
+  /// made on it, while its own serial is still a new one. The caret and the
+  /// anchor stay within the text.
+  void PutBack(const display::scene::TextRope &text, std::uint32_t serial);
 
   /// The caret and the anchor, in bytes, as the last `ApplyChange` left
   /// them; 0 before any.
@@ -112,8 +120,10 @@ class AreaCopy {
   [[nodiscard]] std::optional<OutgoingSet> TakeToSend();
   /// The worker answered the outstanding set: `area-set` when `refusal` is
   /// none, which makes its text the copy's, else `area-refused`. False, and
-  /// nothing changes, when no set was outstanding.
-  bool Answered(std::optional<AreaRefusal> refusal);
+  /// nothing changes, when no set was outstanding, or when `serial`, which
+  /// is not 0, is not the outstanding set's: a refusal names it, an
+  /// `area-set` names the newest serial applied, which is not before it.
+  bool Answered(std::optional<AreaRefusal> refusal, std::uint32_t serial = 0);
 
  private:
   // A set kept until the worker has answered it.
@@ -121,11 +131,16 @@ class AreaCopy {
     std::shared_ptr<const SealedPixels> memory;
     std::uint64_t bytes = 0;
     std::shared_ptr<const AreaTextBody> text;
+    /// The serial the set was sent with, 0 for a replayed one.
+    std::uint32_t serial = 0;
   };
 
   display::scene::RopeAllocator *allocator_;
   std::shared_ptr<const AreaTextBody> body_;
+  // The newest serial taken, and the serial of the text the copy holds,
+  // which a refusal sets back.
   std::uint32_t serial_ = 0;
+  std::uint32_t text_serial_ = 0;
   std::uint32_t epoch_ = 0;
   std::size_t caret_ = 0;
   std::size_t anchor_ = 0;

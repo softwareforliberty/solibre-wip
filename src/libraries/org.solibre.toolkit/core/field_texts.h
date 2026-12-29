@@ -101,6 +101,7 @@ class FieldTexts final : public TextEvents,
   // The Typing steps the field's edits go to.
   [[nodiscard]] bool OnEdit(const FieldKey &field, const TextChange &change,
                             std::uint32_t serial, std::int64_t time) override;
+  void Dropped(const FieldKey &field, std::uint32_t after) override;
   void Forget(const FieldKey &field) override;
 
   /// A key of the Text keys table in `field`, a field or an area: an undo or

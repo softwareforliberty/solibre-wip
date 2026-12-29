@@ -330,7 +330,7 @@ void TestAnAreaAnswerForANodeThatIsNoAreaIsIgnored() {
 
   fixture.dispatch.Handle(app::AreaSet{1, fixture.node->Id()});
   fixture.dispatch.Handle(
-      app::AreaRefused{1, fixture.node->Id(), app::AreaRefusal::kStale});
+      app::AreaRefused{1, fixture.node->Id(), app::AreaRefusal::kMemory});
 
   Expect(fixture.events.area_refusals.empty());
 }
@@ -361,11 +361,11 @@ void TestARefusedSetKeepsTheCopyAndTellsTheAppWhy() {
   Expect(fixture.node->Area()->TakeToSend().has_value());
 
   fixture.dispatch.Handle(
-      app::AreaRefused{1, fixture.node->Id(), app::AreaRefusal::kStale});
+      app::AreaRefused{1, fixture.node->Id(), app::AreaRefusal::kMemory});
 
   Expect(AreaText(fixture) == "old");
   Expect(fixture.events.area_refusals.size() == 1);
-  Expect(fixture.events.area_refusals.at(0) == AreaRefusal::kStale);
+  Expect(fixture.events.area_refusals.at(0) == AreaRefusal::kNoMemory);
 }
 // jscpd:ignore-end
 
@@ -374,7 +374,7 @@ void TestAnAnswerNoSetWaitsForTellsTheAppNothing() {
 
   fixture.dispatch.Handle(app::AreaSet{1, fixture.node->Id()});
   fixture.dispatch.Handle(
-      app::AreaRefused{1, fixture.node->Id(), app::AreaRefusal::kMemory});
+      app::AreaRefused{1, fixture.node->Id(), app::AreaRefusal::kMemory, 2});
 
   Expect(fixture.events.area_refusals.empty());
   Expect(AreaText(fixture).empty());

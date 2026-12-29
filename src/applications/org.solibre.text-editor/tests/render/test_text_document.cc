@@ -233,13 +233,6 @@ void TestATextTheWorkerHadNoMemoryForShowsItsAlert() {
       solibre::display::protocol::app::AreaRefusal::kMemory));
 }
 
-// Covers: toolkit-parts R60: a text the worker refused as stale, after an edit
-// of its own, is no alert: the window stays.
-void TestAStaleTextShowsNoAlert() {
-  Expect(!SaysNoMemoryAfterARefusalFor(
-      solibre::display::protocol::app::AreaRefusal::kStale));
-}
-
 // Covers: toolkit-polish R56: the document's text area has its focus ring off,
 // as its caret shows the focus.
 void TestTheTextAreaHasItsFocusRingOff() {
@@ -540,7 +533,6 @@ int main() {
   TestBytesThatAreNotUtf8AreNotText();
   TestEveryLengthOfUtf8AtItsEdgesIsText();
   TestATextTheWorkerHadNoMemoryForShowsItsAlert();
-  TestAStaleTextShowsNoAlert();
   TestAnEditedDocumentWindowMatchesItsReference();
   TestAnEditedDocumentWindowMatchesItsDarkReference();
   TestTheAlertsMatchTheirReference();

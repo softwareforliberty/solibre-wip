@@ -458,10 +458,8 @@ class FakeWorkerOutput final : public WorkerOutput {
     }
     if (const auto *refused = std::get_if<app::AreaRefused>(&message)) {
       return "area-refused " + std::to_string(refused->window) + " " +
-             std::to_string(refused->node) +
-             (refused->reason == app::AreaRefusal::kStale ? " stale"
-                                                          : " memory") +
-             " serial " + std::to_string(refused->serial);
+             std::to_string(refused->node) + " memory serial " +
+             std::to_string(refused->serial);
     }
     if (const auto *set = std::get_if<app::CellsSet>(&message)) {
       return "cells-set " + std::to_string(set->window) + " " +

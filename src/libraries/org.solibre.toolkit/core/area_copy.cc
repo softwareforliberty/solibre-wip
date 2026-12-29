@@ -53,6 +53,15 @@ std::expected<void, scene::NoMemory> AreaCopy::ApplyChange(
   return {};
 }
 
+void AreaCopy::PutBack(const scene::TextRope &text, std::uint32_t serial) {
+  body_ = std::make_shared<const AreaTextBody>(text);
+  text_serial_ = serial;
+  // The editor's place and the texts kept for presses were of the old text.
+  epoch_ += 1;
+  caret_ = std::min(caret_, body_->Size());
+  anchor_ = std::min(anchor_, body_->Size());
+}
+
 std::expected<std::shared_ptr<const AreaTextBody>, Error> AreaCopy::Set(
     std::string_view text, TextMemory &memory) {
   if (!scene::IsText(text)) {
@@ -81,6 +90,7 @@ std::optional<OutgoingSet> AreaCopy::TakeToSend() {
   waiting_.reset();
   OutgoingSet outgoing{kept.memory, kept.bytes, 0};
   outgoing.serial = NextSerial();
+  kept.serial = outgoing.serial;
   outstanding_ = std::move(kept);
   return outgoing;
 }
@@ -105,6 +115,7 @@ std::expected<std::optional<OutgoingSet>, Error> AreaCopy::Replay(
   }
   outstanding_.reset();
   serial_ = 0;
+  text_serial_ = 0;
   // The worker knows none of the changes made or kept for presses.
   epoch_ += 1;
   if (!replayed) {
@@ -117,8 +128,13 @@ std::expected<std::optional<OutgoingSet>, Error> AreaCopy::Replay(
   return outgoing;
 }
 
-bool AreaCopy::Answered(std::optional<AreaRefusal> refusal) {
+bool AreaCopy::Answered(std::optional<AreaRefusal> refusal,
+                        std::uint32_t serial) {
   if (!outstanding_) {
+    return false;
+  }
+  if (serial != 0 && (refusal ? serial != outstanding_->serial
+                              : serial < outstanding_->serial)) {
     return false;
   }
   if (!refusal) {

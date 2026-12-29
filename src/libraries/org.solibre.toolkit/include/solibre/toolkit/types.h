@@ -524,8 +524,6 @@ struct Environment {
 
 /// Why the worker did not set a text area's text (text-editor R10).
 enum class AreaRefusal : std::uint8_t {
-  /// An edit was made first: the text was set from an older copy.
-  kStale,
   /// The worker could not hold the text.
   kNoMemory,
 };

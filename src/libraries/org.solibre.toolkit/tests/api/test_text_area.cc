@@ -239,9 +239,9 @@ void TestARefusedSetCallsOnRefusedAndKeepsTheText() {
   Expect(area.SetText("never held").has_value());
 
   Expect(harness.Run({Messages(
-             app::AreaRefused{1, 1, app::AreaRefusal::kStale})}) == 1);
+             app::AreaRefused{1, 1, app::AreaRefusal::kMemory})}) == 1);
 
-  Expect(refused.size() == 1 && refused.at(0) == AreaRefusal::kStale);
+  Expect(refused.size() == 1 && refused.at(0) == AreaRefusal::kNoMemory);
   Expect(Joined(area.Text()).empty());
   Expect(held == 0);
 }
@@ -281,23 +281,11 @@ void TestOnRefusedWaitsForTheNewestSetWhenOneWaitsBehindTheRefused() {
   SetFirstAndPostSecond(harness, area);
 
   Expect(harness.Run(
-             {Messages(app::AreaRefused{1, 1, app::AreaRefusal::kStale}),
+             {Messages(app::AreaRefused{1, 1, app::AreaRefusal::kMemory}),
               Messages(app::AreaRefused{1, 1, app::AreaRefusal::kMemory})}) ==
          1);
 
   Expect(refused == (std::vector<AreaRefusal>{AreaRefusal::kNoMemory}));
-}
-
-void TestAMemoryRefusalIsNoMemory() {
-  Harness harness;
-  std::vector<AreaRefusal> refused;
-  auto &area = AreaKeepingRefusals(harness, refused);
-  Expect(area.SetText("too big").has_value());
-
-  Expect(harness.Run({Messages(
-             app::AreaRefused{1, 1, app::AreaRefusal::kMemory})}) == 1);
-
-  Expect(refused.size() == 1 && refused.at(0) == AreaRefusal::kNoMemory);
 }
 
 // The worker's hello and session that start a new session.
@@ -382,7 +370,6 @@ int main() {
   TestOnHeldWaitsForTheNewestSetWhenOneWaitsBehindTheAnswered();
   TestOnRefusedWaitsForTheNewestSetWhenOneWaitsBehindTheRefused();
   TestARefusedSetCallsOnRefusedAndKeepsTheText();
-  TestAMemoryRefusalIsNoMemory();
   TestANewSessionSendsTheAnsweredCopyAgainAtSerialZero();
   TestTheReplayedTextIsAnswered();
   TestASetNotAnsweredBeforeANewSessionIsSentAgain();

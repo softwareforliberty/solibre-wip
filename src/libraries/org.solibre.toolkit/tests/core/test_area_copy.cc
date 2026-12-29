@@ -277,7 +277,7 @@ void TestARefusedSetLeavesTheTextAndFreesTheOutstandingSet() {
   Expect(copy.Set("new", memory).has_value());
   Expect(copy.TakeToSend().has_value());
 
-  Expect(copy.Answered(AreaRefusal::kStale));
+  Expect(copy.Answered(AreaRefusal::kNoMemory));
   Expect(TextOf(copy) == "old");
   Expect(copy.Set("again", memory).has_value());
   Expect(copy.TakeToSend().has_value());

@@ -59,6 +59,9 @@ class EditSteps {
                                     const TextChange &change,
                                     std::uint32_t serial,
                                     std::int64_t time) = 0;
+  /// The worker refused every change after `after`: `field`'s steps made
+  /// after it go, and its next typing starts a step of its own.
+  virtual void Dropped(const FieldKey &field, std::uint32_t after) = 0;
   /// `field`'s steps and key go.
   virtual void Forget(const FieldKey &field) = 0;
 };
@@ -73,6 +76,7 @@ class NoSteps final : public EditSteps {
                             std::int64_t /*time*/) override {
     return true;
   }
+  void Dropped(const FieldKey & /*field*/, std::uint32_t /*after*/) override {}
   void Forget(const FieldKey & /*field*/) override {}
 };
 
@@ -104,7 +108,7 @@ class TypingSteps final : public EditSteps {
 
   /// The worker refused every change after `after`: the field's steps made
   /// after it go, and its next typing starts a step of its own (R40).
-  void Dropped(const FieldKey &field, std::uint32_t after);
+  void Dropped(const FieldKey &field, std::uint32_t after) override;
 
   /// An app registered a step of its own, or the stack was marked clean: the
   /// next typing in every field that has steps starts a step of its own

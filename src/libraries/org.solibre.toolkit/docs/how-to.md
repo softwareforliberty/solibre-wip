@@ -191,7 +191,7 @@ area->OnEdited([&](std::size_t start, std::size_t end, const AreaText &text) {
   // The bytes [start, end) of the text before this edit became `text`;
   // area->Text() already holds the result.
 });
-area->OnRefused([](AreaRefusal reason) { /* kStale or kNoMemory */ });
+area->OnRefused([](AreaRefusal reason) { /* kNoMemory */ });
 area->OnHeld([] { /* the worker holds the text SetText gave */ });
 const auto set = area->SetText(contents);   // kTextInvalid if not text
 ```

@@ -371,7 +371,8 @@ void Dispatch::On(const display::protocol::app::AreaSet &set) {
   if (NodeState *node = FindNode(set.window, set.node)) {
     // The copy has the text before the app hears it holds it; and a set that
     // waits behind this one is the text last given, which is not yet held.
-    if (node->AnswerArea(std::nullopt) && !node->Area()->HasUnsent()) {
+    if (node->AnswerArea(std::nullopt, set.serial) &&
+        !node->Area()->HasUnsent()) {
       // The caret went to the end of the text, which the app hears.
       node->Events()->AreaCaret(node->Area()->Report());
       node->Events()->AreaHeld();
@@ -388,14 +389,11 @@ void Dispatch::On(const display::protocol::app::AreaRefused &refused) {
   if (node == nullptr) {
     return;
   }
-  const AreaRefusal reason =
-      refused.reason == display::protocol::app::AreaRefusal::kStale
-          ? AreaRefusal::kStale
-          : AreaRefusal::kNoMemory;
   // A refusal of a set that a newer one waits behind is not heard: the newer
-  // set's answer is.
-  if (node->AnswerArea(reason) && !node->Area()->HasUnsent()) {
-    node->Events()->AreaRefused(reason);
+  // set's answer is. A refusal of a change is the text input's, above.
+  if (node->AnswerArea(AreaRefusal::kNoMemory, refused.serial) &&
+      !node->Area()->HasUnsent()) {
+    node->Events()->AreaRefused(AreaRefusal::kNoMemory);
   }
 }
 

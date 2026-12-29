@@ -859,7 +859,6 @@ struct App {
     all.push_back(Make(0, app::SetAreaTextOut{2, 8, {-1, 0}}));
     all.push_back(Make(1, app::AreaSet{2, 8}));
     all.push_back(Make(1, app::AreaRefused{2, 8, app::AreaRefusal::kMemory}));
-    all.push_back(Make(1, app::AreaRefused{2, 8, app::AreaRefusal::kStale}));
     all.push_back(
         Make(0, app::OpenDocument{"/users/user/downloads/notes.txt"}));
     all.push_back(Make(1, app::Open{"/users/user/downloads/notes.txt"}));

@@ -343,10 +343,20 @@ void FieldTexts::AreaSet(const FieldKey &area, std::uint32_t serial) {
   }
 }
 
-void FieldTexts::AreaRefused(const FieldKey & /*area*/,
-                             std::uint32_t /*serial*/) {
-  // TODO: file-tracking entry 22 - put the area back on the text the worker
-  // last applied, drop the steps of the refused changes and tell the app.
+void FieldTexts::AreaRefused(const FieldKey &area, std::uint32_t serial) {
+  const auto held = std::ranges::find_if(
+      areas_, [&area](const HeldArea &one) { return one.area == area; });
+  NodeState *node = AreaNode(area);
+  if (held == areas_.end() || node == nullptr) {
+    return;
+  }
+  const auto refusal = held->pending->Refused(serial);
+  if (!refusal) {
+    return;
+  }
+  node->Area()->PutBack(refusal->text, refusal->serial);
+  Dropped(area, refusal->serial);
+  node->Events()->AreaRefused(AreaRefusal::kNoMemory);
 }
 
 void FieldTexts::Apply(const FieldKey &field, const TextChange &change,
@@ -496,6 +506,10 @@ EditSteps &FieldTexts::StepsOf(const FieldKey &field) {
 bool FieldTexts::OnEdit(const FieldKey &field, const TextChange &change,
                         std::uint32_t serial, std::int64_t time) {
   return StepsOf(field).OnEdit(field, change, serial, time);
+}
+
+void FieldTexts::Dropped(const FieldKey &field, std::uint32_t after) {
+  StepsOf(field).Dropped(field, after);
 }
 
 void FieldTexts::Forget(const FieldKey &field) { StepsOf(field).Forget(field); }

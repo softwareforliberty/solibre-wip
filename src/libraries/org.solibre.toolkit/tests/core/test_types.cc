@@ -91,10 +91,6 @@ void TestTheDocumentErrorsAreValuesOfTheErrorType() {
   Expect(Error::kPathInvalid != Error::kTextInvalid);
 }
 
-void TestAnAreaIsRefusedAsStaleOrForMemory() {
-  Expect(AreaRefusal::kStale != AreaRefusal::kNoMemory);
-}
-
 void TestAnEnvironmentIsNotOpeningUntilTheWorkerSaysSo() {
   Expect(!Environment{}.opening);
 }
@@ -115,7 +111,6 @@ int main() {
   TestASizeComparesBothSides();
   TestTheConnectionErrorsAreTwoValuesOfTheErrorType();
   TestTheDocumentErrorsAreValuesOfTheErrorType();
-  TestAnAreaIsRefusedAsStaleOrForMemory();
   TestAnEnvironmentIsNotOpeningUntilTheWorkerSaysSo();
   TestAnEnvironmentHasNoThemeRightUntilTheWorkerSaysSo();
   return check_status();

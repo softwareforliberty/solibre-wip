@@ -271,12 +271,18 @@ class FakeEditSteps final : public detail::EditSteps {
         std::to_string(serial) + " " + std::to_string(time));
     return true;
   }
+  void Dropped(const detail::FieldKey &field, std::uint32_t after) override {
+    dropped.push_back(std::to_string(field.window) + "/" +
+                      std::to_string(field.node) + " after " +
+                      std::to_string(after));
+  }
   void Forget(const detail::FieldKey &field) override {
     forgotten.push_back(std::to_string(field.window) + "/" +
                         std::to_string(field.node));
   }
 
   std::vector<std::string> edits;
+  std::vector<std::string> dropped;
   std::vector<std::string> forgotten;
 };
 

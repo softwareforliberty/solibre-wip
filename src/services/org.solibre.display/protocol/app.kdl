@@ -44,8 +44,7 @@ interface "app" version=11 max-size=16384 {
     value "end" 2
   }
   enum "area-refusal" {
-    value "stale" 0
-    value "memory" 1
+    value "memory" 0
   }
   enum "region-kind" {
     value "pressed" 0

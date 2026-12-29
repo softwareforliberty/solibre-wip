@@ -184,6 +184,28 @@ void TestTypingAfterAnAnsweredSetIsMadeOnTheSetsSerial() {
   Expect(rig.texts.KeptChanges(rig.Key()) == 1);
 }
 
+// Covers: file-tracking R46: a refused change puts the copy back on the text
+// before it, forgets it and the changes after it, and the app hears it; the
+// next change is made on the text the worker applied last.
+void TestARefusedChangePutsTheCopyBackAndTheNextChangeIsMadeAfterIt() {
+  Rig rig;
+  Expect(rig.Press(kLowerA, "a", kNone, 100));
+  Expect(rig.Press(kLowerA, "b", kNone, 200));
+  (void)rig.model.Flush();
+  rig.texts.AreaRefused(rig.Key(), 1);
+  Expect(rig.node->Area()->Body()->Size() == 0);
+  Expect(rig.texts.KeptChanges(rig.Key()) == 0);
+  Expect(rig.events.area_refusals.size() == 1);
+  Expect(rig.Press(kLowerA, "c", kNone, 300));
+  const auto out = rig.model.Flush();
+  Expect(!out.empty() && Is<app::ChangeAreaTextOut>(out.at(out.size() - 1)));
+  if (out.empty()) {
+    return;
+  }
+  const auto &change = As<app::ChangeAreaTextOut>(out.at(out.size() - 1));
+  Expect(change.after == 0 && change.serial == 3);
+}
+
 // The app hears where the caret is from the copy: after a typed key, a move
 // and an undone step.
 void TestTheAppHearsTheCaretFromTheCopyAfterEachEditAndMove() {
@@ -320,6 +342,7 @@ int main() {
   TestAnAreaSetFreesTheTextsKeptForPresses();
   TestTypingAfterAnAnsweredSetIsMadeOnTheSetsSerial();
   TestAnUndoneStepIsANewChangeOfTheAreaSentToTheWorker();
+  TestARefusedChangePutsTheCopyBackAndTheNextChangeIsMadeAfterIt();
   TestTheAppHearsTheCaretFromTheCopyAfterEachEditAndMove();
   TestATextTheWorkerTookStartsTheKeptTextsAgain();
   TestAViewportOfAnOlderTextMovesWithTheChangesAfterIt();

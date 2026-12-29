@@ -72,8 +72,9 @@ class SOLIBRE_TOOLKIT_EXPORT TextArea final : public Widget {
   /// draws.
   void OnCaretChanged(std::function<void(const TextAreaCaret &)> handler);
   /// Sets what runs, on the thread of the event loop, when the worker refuses
-  /// a text `SetText` gave, which leaves `Text()` as it was: `kStale` when an
-  /// edit came first, `kNoMemory` when the worker could not hold the text.
+  /// a text `SetText` gave, which leaves `Text()` as it was, or an edit the
+  /// text was changed by, which puts `Text()` back on the text before it:
+  /// `kNoMemory`, when the worker could not hold the text.
   void OnRefused(std::function<void(AreaRefusal reason)> handler);
   /// Sets what runs, on the thread of the event loop, when the worker holds a
   /// text `SetText` gave (it answered `area-set`): `Text()` is then that text,

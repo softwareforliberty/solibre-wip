@@ -74,9 +74,9 @@ edits it, lays out only the paragraphs it shows, and tells the app of each edit
 as a change: which bytes were replaced and by what. The toolkit keeps a copy
 that follows those changes, sharing its bytes with every `AreaText` handle, so
 a text of any size is neither copied nor re-sent. The app's own `SetText` is
-asked of the worker and answered, one at a time, because an edit may come
-first: then the worker refuses it as stale and the app's copy is never ahead of
-the worker's. A new session sends the toolkit's copy again.
+asked of the worker and answered, one at a time, by its serial: the worker
+refuses a change only when it has no memory for it, and the copy then goes
+back to the text the worker last applied. A new session sends the toolkit's copy again.
 
 ## Focus and scrolling are asked for, then applied by the worker
 

@@ -302,8 +302,8 @@ class NodeState {
   void AreaSetQueued();
   /// The worker answered the outstanding set of the text area's text, as
   /// `AreaCopy::Answered` says, and a set that waited is queued to go next.
-  /// False when no set was outstanding.
-  bool AnswerArea(std::optional<AreaRefusal> refusal);
+  /// False when no set was outstanding, or the answer is of another serial.
+  bool AnswerArea(std::optional<AreaRefusal> refusal, std::uint32_t serial = 0);
   /// Keeps `message`, an edit of the text area's text the toolkit made, to
   /// send in order; a move of the caret right after another replaces it.
   void QueueAreaOut(AreaOut message);
