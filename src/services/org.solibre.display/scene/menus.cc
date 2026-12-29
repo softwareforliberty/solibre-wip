@@ -6,6 +6,7 @@
 #include <expected>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -156,6 +157,25 @@ Check CheckLeaf(const MenuItemSpec &item, std::set<std::uint32_t> &ids,
   return {};
 }
 
+// Checks a submenu item: its shape, no shortcut, and each of its items by
+// `check_inner`, which holds ids once across the whole menu.
+template <typename CheckInner>
+Check CheckSubmenuItem(const MenuItemSpec &item, std::set<std::uint32_t> &ids,
+                       bool titled, CheckInner check_inner) {
+  if (const Check shape = CheckItemShape(item, ids, titled); !shape) {
+    return shape;
+  }
+  if (!item.shortcut.empty()) {
+    return Broken(Rule::kShortcutInvalid);
+  }
+  for (const MenuItemSpec &inner : item.submenu) {
+    if (const Check checked = check_inner(inner); !checked) {
+      return checked;
+    }
+  }
+  return {};
+}
+
 // Checks one item of a menu, a submenu item with its items, which are plain
 // ones: ids and shortcuts are held once across the whole menu.
 Check CheckItem(const MenuItemSpec &item, std::set<std::uint32_t> &ids,
@@ -163,18 +183,9 @@ Check CheckItem(const MenuItemSpec &item, std::set<std::uint32_t> &ids,
   if (!item.is_submenu) {
     return CheckLeaf(item, ids, shortcuts);
   }
-  if (const Check shape = CheckItemShape(item, ids, false); !shape) {
-    return shape;
-  }
-  if (!item.shortcut.empty()) {
-    return Broken(Rule::kShortcutInvalid);
-  }
-  for (const MenuItemSpec &inner : item.submenu) {
-    if (const Check checked = CheckLeaf(inner, ids, shortcuts); !checked) {
-      return checked;
-    }
-  }
-  return {};
+  return CheckSubmenuItem(item, ids, false, [&](const MenuItemSpec &inner) {
+    return CheckLeaf(inner, ids, shortcuts);
+  });
 }
 
 // Whether a key may end a shortcut: a letter or a digit, but not Q or W
@@ -289,24 +300,54 @@ bool HasCheckGutter(const std::vector<MenuItemSpec> &items) {
   return std::ranges::any_of(items, &MenuItemSpec::checkable);
 }
 
-Check CheckPopUpItems(const std::vector<MenuItemSpec> &items) {
+namespace {
+
+// A plain item of a pop-up or a menu window: it opens no submenu, and its
+// shortcut is text to show.
+Check CheckShownItem(const MenuItemSpec &item, std::set<std::uint32_t> &ids) {
+  if (const Check shape = CheckItemShape(item, ids, true); !shape) {
+    return shape;
+  }
+  if (item.is_submenu || !item.submenu.empty()) {
+    return Broken(Rule::kMenuItemInvalid);
+  }
+  if (item.shortcut.size() > kMaxShortcutBytes ||
+      !IsDisplayText(item.shortcut)) {
+    return Broken(Rule::kShortcutInvalid);
+  }
+  return {};
+}
+
+// The items of a pop-up or of a menu window, whose items may open submenus
+// when `submenus` is set: a submenu item has no shortcut and plain items.
+Check CheckShownItems(const std::vector<MenuItemSpec> &items, bool submenus) {
   if (items.empty()) {
     return Broken(Rule::kMenuHasNoItems);
   }
   std::set<std::uint32_t> ids;
   for (const MenuItemSpec &item : items) {
-    if (const Check shape = CheckItemShape(item, ids, true); !shape) {
-      return shape;
-    }
-    if (item.is_submenu || !item.submenu.empty()) {
-      return Broken(Rule::kMenuItemInvalid);
-    }
-    if (item.shortcut.size() > kMaxShortcutBytes ||
-        !IsDisplayText(item.shortcut)) {
-      return Broken(Rule::kShortcutInvalid);
+    const Check checked =
+        submenus && item.is_submenu
+            ? CheckSubmenuItem(item, ids, true,
+                               [&](const MenuItemSpec &inner) {
+                                 return CheckShownItem(inner, ids);
+                               })
+            : CheckShownItem(item, ids);
+    if (!checked) {
+      return checked;
     }
   }
   return {};
+}
+
+}  // namespace
+
+Check CheckPopUpItems(const std::vector<MenuItemSpec> &items) {
+  return CheckShownItems(items, false);
+}
+
+Check CheckMenuWindowItems(const std::vector<MenuItemSpec> &items) {
+  return CheckShownItems(items, true);
 }
 
 Check CheckItemBatch(std::span<const MenuItemSpec> batch, bool in_submenu) {

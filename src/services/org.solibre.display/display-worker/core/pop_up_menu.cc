@@ -1,5 +1,6 @@
 #include "pop_up_menu.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -34,6 +35,8 @@ constexpr const char *kCheckMark = "\xE2\x9C\x93";
 // U+25B2 and U+25BC, the arrows of a scrolling menu's end rows.
 constexpr const char *kArrowAbove = "\xE2\x96\xB2";
 constexpr const char *kArrowBelow = "\xE2\x96\xBC";
+// U+203A, the mark of a submenu item.
+const std::string kSubmenuArrow = "\xE2\x80\xBA";
 
 app::Item RoleItem(const char *role) {
   app::Item item;
@@ -206,8 +209,11 @@ std::uint32_t AddItem(Builder &build, std::uint32_t column,
   // With a check column the title takes the room, so it stays by the mark.
   build.Label(build.Add(content, app::NodeKind::kText), item.title, "menu.text",
               1, 0, check_column ? 1 : 0);
-  if (!item.shortcut.empty()) {
-    build.Label(build.Add(content, app::NodeKind::kText), item.shortcut,
+  // A submenu item has no shortcut: its arrow is in the shortcut's place
+  // (file-tracking R36).
+  const std::string &trailing = item.is_submenu ? kSubmenuArrow : item.shortcut;
+  if (!trailing.empty()) {
+    build.Label(build.Add(content, app::NodeKind::kText), trailing,
                 "menu.shortcut", 0);
   }
   return button;
@@ -238,6 +244,14 @@ std::expected<PopUpMenu, scene::Rule> PopUpMenu::Make(
   return PopUpMenu(std::move(items));
 }
 
+std::expected<PopUpMenu, scene::Rule> PopUpMenu::MakeMenuWindow(
+    std::vector<scene::MenuItemSpec> items) {
+  if (const auto checked = scene::CheckMenuWindowItems(items); !checked) {
+    return std::unexpected(checked.error());
+  }
+  return PopUpMenu(std::move(items));
+}
+
 PopUpMenu::PopUpMenu(std::vector<scene::MenuItemSpec> items)
     : items_(std::move(items)),
       scroll_(ItemsHeight(items_), kRoomless),
@@ -256,6 +270,7 @@ std::expected<PopUpMenu, scene::Rule> PopUpMenu::FromWire(
 
 std::vector<app::FromApp> PopUpMenu::Build(std::uint32_t window) {
   buttons_.clear();
+  submenus_.clear();
   checked_.clear();
   Builder build(window, next_node_);
   if (column_ != 0) {
@@ -278,18 +293,23 @@ std::vector<app::FromApp> PopUpMenu::Build(std::uint32_t window) {
       continue;
     }
     const std::uint32_t button = AddItem(build, column, item, any_checked);
-    if (item.enabled) {
-      buttons_.emplace(button, item.item);
-    }
-    if (item.checkable) {
-      checked_.emplace(button, item.checked);
-    }
+    Record(button, item);
   }
   if (built_.below) {
     AddArrow(build, column, kArrowBelow);
   }
   next_node_ = build.Next();
   return build.Take();
+}
+
+// What a press, a hover or a check on the item's button node means.
+void PopUpMenu::Record(std::uint32_t button, const scene::MenuItemSpec &item) {
+  if (item.enabled) {
+    (item.is_submenu ? submenus_ : buttons_).emplace(button, item.item);
+  }
+  if (item.checkable) {
+    checked_.emplace(button, item.checked);
+  }
 }
 
 void PopUpMenu::Fit(double room) {
@@ -352,6 +372,38 @@ PopUpMenu::View PopUpMenu::ViewNow() const {
 std::optional<bool> PopUpMenu::CheckedState(std::uint32_t node) const {
   const auto found = checked_.find(node);
   if (found == checked_.end()) {
+    return std::nullopt;
+  }
+  return found->second;
+}
+
+std::optional<std::vector<scene::MenuItemSpec>> PopUpMenu::SubmenuOf(
+    std::uint32_t item) const {
+  const auto found =
+      std::ranges::find_if(items_, [item](const scene::MenuItemSpec &spec) {
+        return spec.is_submenu && spec.item == item;
+      });
+  if (found == items_.end()) {
+    return std::nullopt;
+  }
+  return found->submenu;
+}
+
+std::optional<double> PopUpMenu::TopOf(std::uint32_t item) const {
+  double top = kBorderWidth + scene::kMenuPadding +
+               (built_.above ? scene::kMenuItemHeight : 0);
+  for (std::size_t i = built_.first; i < built_.end; ++i) {
+    if (item != 0 && items_.at(i).item == item) {
+      return top;
+    }
+    top += HeightOf(items_.at(i));
+  }
+  return std::nullopt;
+}
+
+std::optional<std::uint32_t> PopUpMenu::OpensSubmenu(std::uint32_t node) const {
+  const auto found = submenus_.find(node);
+  if (found == submenus_.end()) {
     return std::nullopt;
   }
   return found->second;

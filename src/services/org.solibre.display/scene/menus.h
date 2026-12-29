@@ -126,6 +126,13 @@ inline constexpr int kMaxPopUpHeight =
 /// key. The first rule broken, in the order of the items.
 [[nodiscard]] Check CheckPopUpItems(const std::vector<MenuItemSpec> &items);
 
+/// A desktop menu window's items (R29, R36): those of a pop-up, and a
+/// submenu item may stand among them, with no shortcut and plain items of its
+/// own, ids held once across the menu and its submenus. The first rule
+/// broken, in the order of the items.
+[[nodiscard]] Check CheckMenuWindowItems(
+    const std::vector<MenuItemSpec> &items);
+
 /// One batch of a menu's list (file-tracking R42), checked alone, since the
 /// display core holds no menu to check it against: each item's id and title,
 /// its shortcut when it has one, and a submenu item's shortcut and nesting.

@@ -30,6 +30,11 @@ class PopUpMenu {
   [[nodiscard]] static std::expected<PopUpMenu, scene::Rule> Make(
       std::vector<scene::MenuItemSpec> items);
 
+  /// A desktop menu window's menu: as `Make`, and submenu items may stand
+  /// among its items, which `CheckMenuWindowItems` accepts (R29, R36).
+  [[nodiscard]] static std::expected<PopUpMenu, scene::Rule> MakeMenuWindow(
+      std::vector<scene::MenuItemSpec> items);
+
   /// As `Make`, from the items of an `open-pop-up` or a `create-window`.
   [[nodiscard]] static std::expected<PopUpMenu, scene::Rule> FromWire(
       const std::vector<protocol::app::MenuItem> &items);
@@ -70,6 +75,20 @@ class PopUpMenu {
   /// item or any other node.
   [[nodiscard]] std::optional<std::uint32_t> Press(std::uint32_t node) const;
 
+  /// The id of the submenu item whose button the node is, as of the last
+  /// `Build`: an enabled one. A press on it picks nothing (R36).
+  [[nodiscard]] std::optional<std::uint32_t> OpensSubmenu(
+      std::uint32_t node) const;
+
+  /// The items of the submenu item `item`; nothing for any other id.
+  [[nodiscard]] std::optional<std::vector<scene::MenuItemSpec>> SubmenuOf(
+      std::uint32_t item) const;
+
+  /// The distance in units from the menu window's top to the top of the
+  /// item `item` as the last `Build` shows it; nothing for an id that isn't
+  /// shown (R36 puts a submenu's top level with it).
+  [[nodiscard]] std::optional<double> TopOf(std::uint32_t item) const;
+
   /// The checked state a checkable item's button node holds, as of the last
   /// `Build` (toolkit-polish R50): true for a checked item, false for an
   /// unchecked one. Nothing for any other node.
@@ -91,6 +110,9 @@ class PopUpMenu {
 
   explicit PopUpMenu(std::vector<scene::MenuItemSpec> items);
 
+  /// Keeps what the item's button node means, as of the build.
+  void Record(std::uint32_t button, const scene::MenuItemSpec &item);
+
   /// What the menu shows now, by its room and scroll.
   [[nodiscard]] View ViewNow() const;
 
@@ -105,6 +127,8 @@ class PopUpMenu {
   std::uint32_t column_ = 0;
   /// The id of each enabled item, by its button's node.
   std::map<std::uint32_t, std::uint32_t> buttons_;
+  /// The id of each enabled submenu item, by its button's node.
+  std::map<std::uint32_t, std::uint32_t> submenus_;
   /// The checked state of each checkable item, by its button's node.
   std::map<std::uint32_t, bool> checked_;
 };

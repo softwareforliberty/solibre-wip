@@ -423,7 +423,77 @@ void TestAScrollingMenuIsAsTallAsItsRoom() {
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
+Items WithASubmenu() {
+  Items items = SomeItems();
+  scene::MenuItemSpec recent{10, "Open Recent", true, ""};
+  recent.is_submenu = true;
+  recent.submenu = {{11, "One", true, ""}, {12, "Two", true, ""}};
+  items.push_back(recent);
+  return items;
+}
+
+// Covers: file-tracking R36: a submenu item is drawn as an item, its title at
+// the left and `›` at the right in its shortcut's place and color, with no
+// shortcut.
+void TestASubmenuItemDrawsAnArrowInItsShortcutsPlace() {
+  auto made = PopUpMenu::MakeMenuWindow(WithASubmenu());
+  Expect(made.has_value());
+  const auto texts = TextsOf(made->Build(1));
+  // Copy 2, Paste 2, Delete 1, Open Recent 2.
+  Expect(texts.size() == 7);
+  Expect(texts.at(5).text == "Open Recent");
+  Expect(texts.at(6).text == "\xE2\x80\xBA");
+  Expect(texts.at(6).colour == "menu.shortcut");
+}
+
+// Covers: file-tracking R36: an enabled submenu item's button opens its
+// submenu and picks nothing; a disabled one does neither.
+void TestASubmenuItemsButtonOpensItsSubmenuAndPicksNothing() {
+  Items items = WithASubmenu();
+  scene::MenuItemSpec off{13, "Off", false, ""};
+  off.is_submenu = true;
+  off.submenu = {{14, "Never", true, ""}};
+  items.push_back(off);
+  auto made = PopUpMenu::MakeMenuWindow(items);
+  Expect(made.has_value());
+  const auto buttons = Added(made->Build(1), app::NodeKind::kButton);
+  Expect(buttons.size() == 5);
+  Expect(!made->OpensSubmenu(buttons.at(0)).has_value());
+  Expect(made->OpensSubmenu(buttons.at(3)) == 10U);
+  Expect(!made->Press(buttons.at(3)).has_value());
+  Expect(!made->OpensSubmenu(buttons.at(4)).has_value());
+  Expect(!made->Press(buttons.at(4)).has_value());
+}
+
+// Covers: file-tracking R36
+void TestASubmenuItemHoldsItsItems() {
+  auto made = PopUpMenu::MakeMenuWindow(WithASubmenu());
+  Expect(made.has_value());
+  const auto items = made->SubmenuOf(10).value_or(Items{});
+  Expect(items.size() == 2);
+  Expect(items.at(1).title == "Two");
+  Expect(!made->SubmenuOf(7).has_value());
+  Expect(!made->SubmenuOf(99).has_value());
+}
+
+// Covers: file-tracking R36: the submenu's top is level with its item's top,
+// which lies below the border, the padding and the items before it.
+void TestAnItemsTopIsBelowTheBorderThePaddingAndTheItemsBeforeIt() {
+  auto made = PopUpMenu::MakeMenuWindow(WithASubmenu());
+  Expect(made.has_value());
+  static_cast<void>(made->Build(1));
+  // Copy 24, a separator 9, Paste 24 and Delete 24 come first.
+  Expect(made->TopOf(7) == 5.0);
+  Expect(made->TopOf(8) == 5.0 + 24 + 9);
+  Expect(made->TopOf(10) == 5.0 + 24 + 9 + 24 + 24);
+  Expect(!made->TopOf(99).has_value());
+}
+
 int main() {
+  TestASubmenuItemHoldsItsItems();
+  TestAnItemsTopIsBelowTheBorderThePaddingAndTheItemsBeforeIt();
+  TestASubmenuItemsButtonOpensItsSubmenuAndPicksNothing();
+  TestASubmenuItemDrawsAnArrowInItsShortcutsPlace();
   TestATallMenuBuildsOnlyTheItemsItsRoomShows();
   TestATallMenuHasAnArrowRowWhereItemsLieBeyond();
   TestAScrollShowsLaterItemsUnderAnArrowRowAbove();

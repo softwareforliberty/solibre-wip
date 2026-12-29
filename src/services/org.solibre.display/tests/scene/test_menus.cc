@@ -257,6 +257,26 @@ void TestAPopUpHoldsNoSubmenu() {
   Expect(!check.has_value() && check.error() == Rule::kMenuItemInvalid);
 }
 
+// Covers: file-tracking R29, R36: a menu window holds submenu items of plain
+// items, no shortcut on a submenu item, ids once across the menu.
+void TestAMenuWindowHoldsSubmenusOfPlainItems() {
+  const auto fails = [](const std::vector<MenuItemSpec> &items, Rule rule) {
+    const auto check = scene::CheckMenuWindowItems(items);
+    return !check.has_value() && check.error() == rule;
+  };
+  Expect(scene::CheckMenuWindowItems({Item(1), Submenu(2, {Item(3)})})
+             .has_value());
+  Expect(fails({}, Rule::kMenuHasNoItems));
+  Expect(fails({Item(1), Submenu(2, {Item(1)})}, Rule::kMenuItemRepeated));
+  Expect(fails({Submenu(2, {Submenu(3, {Item(4)})})}, Rule::kMenuItemInvalid));
+  MenuItemSpec keyed = Submenu(2, {Item(3)});
+  keyed.shortcut = "Super+K";
+  Expect(fails({keyed}, Rule::kShortcutInvalid));
+  MenuItemSpec untitled = Submenu(2, {Item(3)});
+  untitled.title = "";
+  Expect(fails({untitled}, Rule::kMenuItemInvalid));
+}
+
 void TestASetIsCheckedAsAWholeSoNoStagingOrderMatters() {
   // Menu 1 repeats menu 0's id however the two came to be set.
   AppMenus first;
@@ -512,6 +532,7 @@ int main() {
   TestASubmenuInASubmenuIsRefused();
   TestASubmenuItemHasNoShortcutAndAPlainItemNoSubmenu();
   TestAPopUpHoldsNoSubmenu();
+  TestAMenuWindowHoldsSubmenusOfPlainItems();
   TestAShortcutIsSuperOrSuperShiftThenALetterOrDigit();
   TestAnyOtherShortcutIsInvalid();
   TestSuperQAndSuperWAreRefused();
