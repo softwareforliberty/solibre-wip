@@ -4651,6 +4651,10 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     # R44), as the worker does, for the layout the app places the caret by.
     TOOLKIT_LINKS     := $(FREETYPE_BUNDLE) $(HARFBUZZ_BUNDLE) \
         $(LIBUNIBREAK_BUNDLE) $(SHEENBIDI_BUNDLE) $(LIBCXX_BUNDLE) $(UNDO_BUNDLE)
+    # A program that links the toolkit finds these in their build folders to
+    # check what the toolkit needs in turn (rpath-link only).
+    TOOLKIT_TEXT_BUNDLES := $(FREETYPE_BUNDLE) $(HARFBUZZ_BUNDLE) \
+        $(LIBUNIBREAK_BUNDLE) $(SHEENBIDI_BUNDLE)
     TOOLKIT_LIBRARIES  = $(foreach b,$(filter-out $(LIBCXX_BUNDLE) $(UNDO_BUNDLE),$(TOOLKIT_LINKS)),\
         $(BUNDLES)/$(b)/$(call list_file,$(firstword $($(b)_FILES))))
     TOOLKIT_FILE      := $(BUNDLES)/$(TOOLKIT_BUNDLE)/$(TOOLKIT_LIB)
@@ -5303,7 +5307,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
 	$(call program_link,$@,$(DEMO_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
 		$(DIGESTS)/undo $(DIGESTS)/file-operations $(DIGESTS)/file-chooser \
 		$(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
-		$(call library_ldflags,$(DEMO_LINKS)) $(DEMO_OBJECTS) $(PINNED_PLACES_LIB) \
+		$(call library_ldflags,$(DEMO_LINKS),$(TOOLKIT_TEXT_BUNDLES)) $(DEMO_OBJECTS) $(PINNED_PLACES_LIB) \
 		$(KIT_LIB) $(TOOLKIT_FILE) $(UNDO_FILE) $(FILE_CHOOSER_FILE) \
 		$(FILE_OPERATIONS_FILE) $(DEMO_LINK_LIBS)
 
@@ -5360,7 +5364,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
         $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(DESKTOP_PROGRAM))
 	$(call program_link,$@,$(DESKTOP_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
 		$(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
-		$(call library_ldflags,$(DESKTOP_LINKS),$(UNDO_BUNDLE)) $(DESKTOP_OBJECTS) $(TOOLKIT_FILE) \
+		$(call library_ldflags,$(DESKTOP_LINKS),$(UNDO_BUNDLE) $(TOOLKIT_TEXT_BUNDLES)) $(DESKTOP_OBJECTS) $(TOOLKIT_FILE) \
 		$(DESKTOP_LINK_LIBS)
 
     $(call stamped,desktop): $(DESKTOP_KEY) $(call missing,$(DESKTOP_FILE))
@@ -5412,7 +5416,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
         $(DIGESTS)/undo $(DIGESTS)/file-operations $(DIGESTS)/file-chooser $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(FILES_PROGRAM))
 	$(call program_link,$@,$(FILES_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
 		$(DIGESTS)/undo $(DIGESTS)/file-operations $(DIGESTS)/file-chooser $(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
-		$(call library_ldflags,$(FILES_LINKS)) $(FILES_OBJECTS) $(CONFIG_LIB) $(PINNED_PLACES_LIB) $(KDL_LIB) $(KIT_LIB) \
+		$(call library_ldflags,$(FILES_LINKS),$(TOOLKIT_TEXT_BUNDLES)) $(FILES_OBJECTS) $(CONFIG_LIB) $(PINNED_PLACES_LIB) $(KDL_LIB) $(KIT_LIB) \
 		$(TOOLKIT_FILE) $(UNDO_FILE) $(FILE_CHOOSER_FILE) $(FILE_OPERATIONS_FILE) $(FILES_LINK_LIBS)
 
     $(call stamped,files): $(FILES_KEY) $(call missing,$(FILES_FILE))
@@ -5469,7 +5473,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
         $(DIGESTS)/undo $(DIGESTS)/app-framework $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(TEXT_EDITOR_PROGRAM))
 	$(call program_link,$@,$(TEXT_EDITOR_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
 		$(DIGESTS)/undo $(DIGESTS)/app-framework $(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
-		$(call library_ldflags,$(TEXT_EDITOR_LINKS),$(FILE_CHOOSER_BUNDLE) $(FILE_OPERATIONS_BUNDLE)) $(TEXT_EDITOR_OBJECTS) $(PINNED_PLACES_LIB) $(KIT_LIB) \
+		$(call library_ldflags,$(TEXT_EDITOR_LINKS),$(FILE_CHOOSER_BUNDLE) $(FILE_OPERATIONS_BUNDLE) $(TOOLKIT_TEXT_BUNDLES)) $(TEXT_EDITOR_OBJECTS) $(PINNED_PLACES_LIB) $(KIT_LIB) \
 		$(TOOLKIT_FILE) $(UNDO_FILE) $(APP_FRAMEWORK_FILE) $(TEXT_EDITOR_LINK_LIBS)
 
     $(call stamped,text-editor): $(TEXT_EDITOR_KEY) $(call missing,$(TEXT_EDITOR_FILE))
@@ -5528,7 +5532,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
         $(DIGESTS)/undo $(DIGESTS)/app-framework $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(SPREADSHEET_PROGRAM))
 	$(call program_link,$@,$(SPREADSHEET_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
 		$(DIGESTS)/undo $(DIGESTS)/app-framework $(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
-		$(call library_ldflags,$(SPREADSHEET_LINKS),$(FILE_CHOOSER_BUNDLE) $(FILE_OPERATIONS_BUNDLE)) $(SPREADSHEET_OBJECTS) $(PINNED_PLACES_LIB) $(KIT_LIB) $(TOOLKIT_FILE) \
+		$(call library_ldflags,$(SPREADSHEET_LINKS),$(FILE_CHOOSER_BUNDLE) $(FILE_OPERATIONS_BUNDLE) $(TOOLKIT_TEXT_BUNDLES)) $(SPREADSHEET_OBJECTS) $(PINNED_PLACES_LIB) $(KIT_LIB) $(TOOLKIT_FILE) \
 		$(UNDO_FILE) $(APP_FRAMEWORK_FILE) $(SPREADSHEET_LINK_LIBS)
 
     $(call stamped,spreadsheet): $(SPREADSHEET_KEY) $(call missing,$(SPREADSHEET_FILE))
@@ -5580,7 +5584,7 @@ cxx=$$1; shift; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" && objs=;
         $(call link_digests,$(LIBCXX_BUNDLE)) $(call missing,$(SYSTEM_SETTINGS_PROGRAM))
 	$(call program_link,$@,$(SYSTEM_SETTINGS_PROGRAM),$(call digest_text,$(DIGESTS)/toolkit \
 		$(call link_digests,$(LIBCXX_BUNDLE)))) $(CXX_TARGET_DRIVER) \
-		$(call library_ldflags,$(SYSTEM_SETTINGS_LINKS),$(UNDO_BUNDLE)) $(SYSTEM_SETTINGS_OBJECTS) $(TOOLKIT_FILE) \
+		$(call library_ldflags,$(SYSTEM_SETTINGS_LINKS),$(UNDO_BUNDLE) $(TOOLKIT_TEXT_BUNDLES)) $(SYSTEM_SETTINGS_OBJECTS) $(TOOLKIT_FILE) \
 		$(SYSTEM_SETTINGS_LINK_LIBS)
 
     $(call stamped,system-settings): $(SYSTEM_SETTINGS_KEY) $(call missing,$(SYSTEM_SETTINGS_FILE))

@@ -156,7 +156,7 @@ class Rig {
     set.window = kWindow;
     set.node = kArea;
     set.serial = serial_;
-    Show(std::move(set));
+    Show(std::move(set), text_);
     return Clock::now() - begin;
   }
 
@@ -178,14 +178,16 @@ class Rig {
     change.caret = at + 1;
     change.anchor = at + 1;
     now_ += kMicrosPerStep;
-    Show(std::move(change));
+    Show(std::move(change), {});
     return Clock::now() - begin;
   }
 
  private:
-  // The message arrives, is committed, and the frame is made and drawn.
-  void Show(app::FromApp message) {
-    Check(trees_.Apply(message, {}, text_).has_value());
+  // The message arrives with the memory it names, if any (only a
+  // `set-area-text` names the text; a change carries its letter), is committed,
+  // and the frame is made and drawn.
+  void Show(app::FromApp message, const solibre::display::MappedText &memory) {
+    Check(trees_.Apply(message, {}, memory).has_value());
     const solibre::display::CommitResult result = trees_.Commit();
     const solibre::display::ChangedWindow none;
     scene_->OnCommit(trees_.Committed(kWindow)->tree,
