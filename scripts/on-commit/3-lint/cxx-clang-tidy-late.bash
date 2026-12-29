@@ -86,7 +86,13 @@ late_lint_report() {
     *) ;;
   esac
   local deadline=$((SECONDS + wait_seconds))
-  for record in "${LATE_LINT_DIR}"/*/; do
+  # Records only: the write lints' lock (WRITE_LINT_LOCK) is a folder here
+  # too, which, read as a stale record, had its holder stopped, and the
+  # findings of every source it linted lost: a quick run that waited out
+  # its time and the next write's check each stopped the running lint, and
+  # three of files-app's full gates were refused at findings it had dropped
+  # (2026-12-29).
+  for record in "${LATE_LINT_DIR}"/{lint,includers}.*/; do
     record="${record%/}"
     [[ -d "${record}" ]] || continue
     [[ -z "${once}" || ! -e "${record}/whole" ]] || continue
