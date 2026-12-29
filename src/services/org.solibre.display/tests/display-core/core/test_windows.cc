@@ -24,7 +24,6 @@
 #include "core/pixels.h"
 #include "drawing/draw_list.h"
 #include "drawing/geometry.h"
-#include "scene/menus.h"
 #include "window_geometry_checks.h"
 
 // The screen, the boxes and the points are the cases' own.
