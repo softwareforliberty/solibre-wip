@@ -1115,7 +1115,8 @@ smoke::demo_continue() {
 # window not responding within 8 seconds of it, and the window shows the mark
 # (`frozen-marked`); the release does nothing the screen shows. The demo
 # goes on, shows the Text page and is stopped again: a click 4 pixels in from
-# the field's right edge and the keys `abc` still type. It goes on, shows
+# the field's right edge and the keys `abc` wait for the app (file-tracking
+# R46), so the field shows what it had. It goes on, shows
 # the Collections page and is stopped again: the wheel still scrolls the
 # list, which shows its placeholder rows.
 step_demo_frozen() {
