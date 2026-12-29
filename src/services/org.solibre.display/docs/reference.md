@@ -116,6 +116,7 @@ and holds its checked state in the worker's tree; any other item keeps the role
 `menu-item`. A menu that holds a checkable item keeps a check gutter on every
 item (a 16-unit column for the mark, then the item's 16-unit gap), and a
 checked item draws `✓` there in its title's color.
+
 Version 12 of `app` and version 11 of `worker` (file-tracking, rising in place
 as before) add the Text protocol, which text editing in the app needs, and the
 menu lists in batches (`menu-items`, `focused-menu-items`), which replace the
@@ -178,7 +179,8 @@ of text, that the worker holds whole or answers with `cells-refused` (`cells-set
 otherwise); `select-cell`, `open-edit` and `end-edit` are the app's calls, the
 first two carrying the serial `seen` of the latest event the app had heard of;
 the app's grid editor decides each selection move and edit, and tells the worker
-what to draw with `grid-draw-pending` and `grid-draw-commit`. A window holds one `grid`. Its colours are the `grid.*` roles.
+what to draw with `grid-draw-pending` and `grid-draw-commit`. A window holds
+one `grid`. Its colors are the `grid.*` roles.
 
 ## The theme right and the stored variant
 
@@ -208,6 +210,13 @@ app, `<app id> <pid> <state> <focused> <windows>`.
 | Text areas | 4 per window |
 | A text area's text | none but memory |
 | `open`s kept for a busy or hung app | 8 |
+| `key`, `text-pointer`, `text-focus` and `grid-pointer` kept for a busy or hung app | 1,024 |
+
+A busy or hung app's input is kept in the order it came, up to that many
+messages, and what comes later is dropped. A drag replaces the drag kept last
+of its node, when it is the last message kept, so a long drag is one message.
+The newest `text-viewport` of each node is kept besides, replacing the one
+kept before.
 
 ## Text areas
 

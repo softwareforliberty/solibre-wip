@@ -13,7 +13,7 @@ namespace solibre::display {
 
 class Unicode final : public UnicodeText {
  public:
-  /// Initialises libunibreak's tables. Build it before the sandbox: it makes
+  /// Initializes libunibreak's tables. Build it before the sandbox: it makes
   /// no analysis then, and every later call allocates only.
   Unicode();
 

@@ -30,8 +30,8 @@ struct Shortcut {
 };
 
 /// An item of a menu. A separator has item 0 and no title.
-struct MenuItemSpec {  // NOLINT(misc-no-recursion): copying copies submenu
-                       // items
+// NOLINTNEXTLINE(misc-no-recursion): copying copies the submenu items
+struct MenuItemSpec {
   std::uint32_t item = 0;
   std::string title;
   bool enabled = true;
@@ -145,8 +145,8 @@ inline constexpr int kMenuCheckColumn = 16;
 /// menus, and a title is 1 to 64 bytes of display text.
 [[nodiscard]] Check CheckMenuHead(std::size_t index, std::string_view title);
 
-/// Every Limits rule over the whole set: at most 8 menus of at most 32
-/// items, titles and ids, shortcuts valid, and ids and shortcuts held by one
+/// Every Limits rule over the whole set: at most 8 menus, items with titles
+/// and ids, shortcuts valid, and ids and shortcuts held by one
 /// item each across all the menus. The first rule broken, in the order
 /// of the menus.
 [[nodiscard]] Check CheckMenus(const AppMenus &menus);

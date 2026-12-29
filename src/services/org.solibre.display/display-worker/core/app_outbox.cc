@@ -226,10 +226,9 @@ void AppOutbox::KeepInput(const app::FromWorker &message) {
       return;
     }
   }
-  const auto kept =
-      std::count_if(queue_.begin(), queue_.end(), [](const Entry &entry) {
-        return entry.message.has_value() && IsInput(*entry.message);
-      });
+  const auto kept = std::ranges::count_if(queue_, [](const Entry &entry) {
+    return entry.message.has_value() && IsInput(*entry.message);
+  });
   if (static_cast<std::size_t>(kept) < kMaxKeptInput) {
     queue_.push_back({Entry::Kind::kMessage, CopyOf(message)});
   }
@@ -242,13 +241,11 @@ void AppOutbox::Keep(const app::FromWorker &message) {
   }
   // A `focused-app` starts a new focused set, which the one kept is not.
   const bool starts_set = std::holds_alternative<app::FocusedApp>(message);
-  const auto dropped =
-      std::remove_if(queue_.begin(), queue_.end(), [&](const Entry &older) {
-        return older.kind == Entry::Kind::kMessage &&
-               (starts_set ? InFocusedSet(*older.message)
-                           : Same(*older.message, message));
-      });
-  queue_.erase(dropped, queue_.end());
+  std::erase_if(queue_, [&](const Entry &older) {
+    return older.kind == Entry::Kind::kMessage &&
+           (starts_set ? InFocusedSet(*older.message)
+                       : Same(*older.message, message));
+  });
   if (auto copy = CopyOf(message)) {
     queue_.push_back({Entry::Kind::kMessage, std::move(copy)});
   }

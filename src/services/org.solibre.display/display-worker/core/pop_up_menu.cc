@@ -226,7 +226,7 @@ double HeightOf(const scene::MenuItemSpec &item) {
   return item.item == 0 ? scene::kMenuSeparatorHeight : scene::kMenuItemHeight;
 }
 
-// The items' heights together, without the padding round them.
+// The items' heights together, without the padding around them.
 double ItemsHeight(const std::vector<scene::MenuItemSpec> &items) {
   return std::accumulate(items.begin(), items.end(), 0.0,
                          [](double sum, const scene::MenuItemSpec &item) {
