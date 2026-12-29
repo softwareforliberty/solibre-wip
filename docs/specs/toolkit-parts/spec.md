@@ -543,7 +543,7 @@ widgets](#stock-widgets) says.
   runs, as in QUndoStack and SerenityOS's `UndoStack` (source:
   research/undo-managers.md), or has been undone and redone, which is
   Solibre's own rule.
-- **R47:** `RemoveAll()` destroys every step, undo and redo, running none, as
+- **R47:** Now: file-tracking R40: the steps are the toolkit's, in the app, and a field or area kept out of every stack has a stack of its own of up to 100 steps. `RemoveAll()` destroys every step, undo and redo, running none, as
   NSUndoManager's `removeAllActions` does, for an app that replaces what
   its steps change (R54), losing the clean mark, and giving `kOutOfRange`
   with a group open or a reversal running. `SetClean()` marks the stack's place, as a save does; the stack
@@ -559,7 +559,7 @@ widgets](#stock-widgets) says.
   runs no more of the step, which is dropped; what the reversals that ran
   before it registered becomes the redo (or undo) step as R43 says, and
   with none run before it nothing does.
-- **R49:** Registering a step the app makes either gives `kNoMemory` before
+- **R49:** Now: file-tracking R40: typing runs of one second or less are one step, by the keys' event times. Registering a step the app makes either gives `kNoMemory` before
   the app changes anything, leaving the stack as it was, or holds the
   step, which then joins the stack without failing: its memory comes
   through a memory port (R58). While Undo or Redo runs, each reversal may
@@ -573,7 +573,7 @@ widgets](#stock-widgets) says.
   prepared change (R54), so a reversal never fails for want of memory and
   Undo and Redo never need memory they didn't hold. Typing steps are as
   R51 says.
-- **R50:** The toolkit's ready-made Undo and Redo items act on the active
+- **R50:** Now: file-tracking R40: the items undo the typing steps of the focused field or area as well. The toolkit's ready-made Undo and Redo items act on the active
   stack: `Undo <name>` and `Redo <name>`, `Undo` and `Redo` for a step with
   no name, as QUndoStack titles them (source: research/undo-managers.md),
   or `Undo` and `Redo` disabled with no step or no active stack, which is
@@ -677,7 +677,7 @@ widgets](#stock-widgets) says.
 
 ### Text Editor onto the document layer
 
-- **R60:** Text Editor is a `Document` subclass under `DocumentController`,
+- **R60:** Now: file-tracking R19 to R25: the controller also keeps Open Recent, and R44: the toolkit's editor holds the text. Text Editor is a `Document` subclass under `DocumentController`,
   as Spreadsheet is, its own reading and line endings
   (`core/document_text.h`) kept. Its `titles`, `save_name`, `document_files`,
   `file_calls`, `editor_state`'s save-changes flow, `alert_window`,
@@ -743,6 +743,8 @@ widgets](#stock-widgets) says.
 ## Interfaces
 
 ### App interface
+
+Now: file-tracking R29, R42: `menu-items` and `menu-items-end` carry each menu and submenu list in batches of at most 32 beside `count`, and `open-pop-up` takes the same; the old `items` stay declared.
 
 `app` version 8, `worker` version 7; the design names the messages.
 
@@ -1184,4 +1186,5 @@ None.
 | 2026-12-25 | R20, Out of scope, Toolkit API (`StatusBar`), Stock widgets (Status bar, Link) | `Now: toolkit-polish` lines: the two status bar styles and sizes, the shown setting, the bars of Text Editor and Spreadsheet, and the Link's disabled color | toolkit-polish R41 (build batch 4, entry 4.3) |
 | 2026-12-25 | R41, R43, R53, R60, R61, `Application` row | `Now: app-framework` lines: the chooser port and `Document` are the app framework's, Text Editor's choosers come from `MakeFileChoosers`, the R43 line names R43 to R52 only, and `Application::UndoStack()` gives an `undo::UndoStack` | project-docs-reviewer, spec-reviewer (app-framework rebuild-1) |
 | 2026-12-29 | R24, R26, `open-pop-up`, Limits | `Now: file-tracking R42` lines: a pop-up menu holds any number of items, sent in batches after an `open-pop-up` with a `count` | file-tracking entry 33 |
+| 2026-12-29 | R47, R49, R50, R60, App interface | `Now: file-tracking` lines: typing steps are the toolkit's, Open Recent, batched menu lists | file-tracking entry 26 (evidence fix) |
 | 2026-12-29 | R44, R51 | `Now: file-tracking R40` lines: typing steps are the toolkit's, and a field or area kept out of every stack has a stack of its own | file-tracking entry 26 |

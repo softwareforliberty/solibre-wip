@@ -236,7 +236,7 @@ text, and `Grid` takes a selection as a cell so a range can follow.
 
 ### Editing
 
-- **R19:** An edit starts on the selected cell when, while no edit is open
+- **R19:** Now: file-tracking R39, R45: the toolkit's grid input starts the edit and edits the field; the worker draws. An edit starts on the selected cell when, while no edit is open
   or pending:
   - printable text is typed on the grid with no Super, Alt or Ctrl held:
     the edit holds that text, replacing the input;
@@ -284,7 +284,7 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   selected; 1,100 `a`s typed while stopped open an edit holding 1,024; with
   4,096 grid events kept, the last a clear, a press on another cell
   changes nothing, and after the app reads, one selects it.
-- **R20:** While editing, the focused one of the edit's fields takes Text
+- **R20:** Now: file-tracking R39: the edit field and the formula bar are plain toolkit fields the app edits. While editing, the focused one of the edit's fields takes Text
   keys (text-editor) and these, in place of toolkit-demo R23's traversal,
   R25's `submitted` and R26's `key`: Enter commits and moves down,
   Shift+Enter commits and moves up, Up and Down commit and move up and
@@ -312,7 +312,7 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   presses. The edit field takes at most 1,024 bytes, and a cell whose
   input holds line breaks (Definitions) starts its edit with each as one
   space.
-- **R22:** BackSpace or Delete, while no edit is open or pending, clears
+- **R22:** Now: file-tracking R39: the toolkit's grid input takes the key, and the app clears the cell. BackSpace or Delete, while no edit is open or pending, clears
   the selected cell: its input becomes empty and R10 recalculates.
 - **R23:** The Edit menu ([Menus](#menus)), the document layer's (R52),
   holds Undo (Super+Z) and Redo (Super+Shift+Z), acting on the document
@@ -691,6 +691,8 @@ name       = letters                        (a function's, or R4's #NAME?)
 
 ### App interface
 
+Now: file-tracking R39, R45, R46: the grid's pointer and draw messages are the toolkit's grid input's, and the worker keeps its own drawing state; the menu lists cross in batches (R42).
+
 `app`, version 7. Version 6's messages stay, and gain the `grid` node: its
 cells' shown texts and `CellKind`s set by the app, in bounded messages,
 only those that changed; the selection, the formula bar, opening an edit
@@ -918,6 +920,7 @@ CR LF `=SUM(A1:A2)` CR LF. These rows follow `editor quit`:
 
 ## Assumptions
 
+- Now: file-tracking R39: the toolkit, not the worker, edits the grid's fields.
 - The address box only shows the address; typing an address to jump there
   comes later.
 - A text cell can't hold an input in number syntax or starting with `=`;
@@ -1129,5 +1132,6 @@ None.
 | 2026-12-25 | R25, R52, R53, Toolkit API (`Document`, `DocumentController`, `DocumentFiles`, `FileChoosers`) | `Now: app-framework R8, R10, R16, R18` lines: the document layer and `FileChoosers` are the app framework's, `main.cc` makes the windows with `MakeFileChoosers`, and Spreadsheet links the toolkit, the undo library and the app framework and no file library; behavior unchanged | app-framework R26, build batch 3, entry 3. |
 | 2026-12-28 | R46 | A `Now: file-tracking switch step I2b` line: the toolkit's grid input opens the edit while the formula is typed, so the `sheet-window` reference is retaken, showing the open edit field and the formula in the bar | file-tracking I2b (build batch 6, step I2b) |
 | 2026-12-28 | Glossary (Grid event) | A `Now: file-tracking R46` line: the worker keeps no grid events for the app; `grid-event` is gone | file-tracking J (build batch 7a) |
+| 2026-12-29 | R19, R20, R22, App interface, Assumptions | `Now: file-tracking R39, R45, R46` lines: the toolkit's grid input edits; the worker draws | file-tracking entry 26 (evidence fix) |
 | 2026-12-29 | R52 | A `Now: file-tracking R19 to R27, R33` line: the document layer follows files and keeps the recent documents, so the `File` menu has Open Recent | file-tracking entry 33 |
 | 2026-12-29 | R16, R34 | `Now: file-tracking R45, R46` lines: the grid's selection and edit are the toolkit's; the worker draws | file-tracking entry 26 |

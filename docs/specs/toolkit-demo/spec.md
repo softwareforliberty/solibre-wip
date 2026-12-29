@@ -348,6 +348,7 @@ desktop and later GUI tasks, and the developer through `make run` and
   than its `max-length` code points or 1,024 bytes, when nothing changes.
   Now: text-editor R5, R42: printable text typed with Super or Alt held
   (not AltGr) is not inserted and goes to the app.
+  Now: file-tracking R39, R44 to R46: the toolkit's text input inserts the text into its copy of the field, and the worker draws; R31 to R34 are the same.
 - **R31:** The keys of [Field keys](#field-keys) act as that table says,
   each moving by graphemes in logical order; Shift with a move extends the
   selection from where it began.
@@ -379,6 +380,7 @@ desktop and later GUI tasks, and the developer through `make run` and
   text even past a lower `max-length`. A newer `seen` is a protocol error.
   So an app amends or rejects an edit by setting the text with that edit's
   serial.
+  Now: file-tracking R33, R39: the toolkit applies a set to its own copy of the field, and `kMemory` replaces `stale` as the refusal.
 - **R36:** Every key the keymap marks as repeating, held 500 ms, repeats
   every 33 ms until its release, another key's press or the loss of
   keyboard focus; the core sends each repeat as `key` with `repeat` true,
@@ -509,6 +511,7 @@ desktop and later GUI tasks, and the developer through `make run` and
   R31), every behaviour of R11 to R47 and R72 to R75 goes on in its
   windows, and its
   windows close as scene-workers R40 and R41 say.
+  Now: file-tracking R46: the keys of a hung app's fields wait for it in order; drawing, scrolling and blinking go on.
   Now: text-editor R11: the text area's behaviours of R2 to R10 and R45
   also go on.
   Now: toolkit-parts R11, R12: its panel windows and dialogs stay where the
@@ -684,6 +687,8 @@ desktop and later GUI tasks, and the developer through `make run` and
 ## Interfaces
 
 ### App interface
+
+Now: file-tracking R33, R39, R42: the field and area messages are the toolkit's, which edits and keeps its copy; the menu lists cross in `menu-items` batches.
 
 `app`, version 2, `max-size` 16384 (Now: desktop R34, R42: version 3, with
 the changes of desktop's App interface; files-app R39: version 6, with
@@ -1448,4 +1453,5 @@ None.
 | 2026-12-24 | R23, R26, App interface, Demo window, Reference cases, Smoke test | `Now: toolkit-showcase` lines already in the spec without a row: a stack sidebar's search field takes no first focus (R31); the keys of R4 and R24 on the new widgets; `app` version 9 and its messages (Q2); the 900 × 640 demo window of the sidebar; the demo reference cases; the demo smoke rows | docs-reviewer rebuild-1, toolkit-showcase R31, R43, R44 |
 | 2026-12-24 | Messages | A `Now: adoption R2` line: two more lines, the pinned-places service unreachable and its config unwatchable, after which the demo carries on | adoption R2, build batch 3, entry 2. |
 | 2026-12-24 | R3 | A `Now: app-framework R6` line: the toolkit also links the undo library | builder (app-framework batch 2) |
+| 2026-12-29 | R30 to R35, R49, App interface | `Now: file-tracking` lines: the toolkit edits fields, `kMemory` replaces `stale`, a hung app's keys wait in order | file-tracking entry 26 (evidence fix) |
 | 2026-12-29 | R28 | A `Now: file-tracking R39, R44 to R46` line: the toolkit edits a field and places its caret; the worker draws and blinks it | file-tracking entry 26 |

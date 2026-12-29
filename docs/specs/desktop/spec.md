@@ -19,6 +19,8 @@ dock app, "Toolkit Demo". gui.md changes first (R1). The users are app
 authors, through the toolkit, the next two desktop tasks, and the
 developer through `make run` and `make smoke-test`.
 
+Now: file-tracking R29, R36, R42, R43: the menus may hold submenus one level deep and any number of items, sent in batches; the core holds only the focused app's shortcuts, and the desktop's worker draws, scrolls and opens them.
+
 ## Scope
 
 **In scope:**
@@ -1427,4 +1429,5 @@ None.
 | 2026-12-25 | Scope, Menus | A `Now: toolkit-polish R46, R48, R49` line: menu bar menus may have checked items, and every item of a menu holding a checkable item keeps the check gutter; checked items leave the out-of-scope list | toolkit-polish R41 (build batch 4, entry 4.1) |
 | 2026-12-24 | Smoke test | A `Now: toolkit-showcase R44` line already in the spec without a row: every reference showing the demo's window shows the sidebar | docs-reviewer rebuild-1, toolkit-showcase R44 |
 | 2026-12-24 | About windows | A `Now: adoption R9` line: the About window's column is the toolkit's card layout, centered both ways, with the card's padding | adoption R9, build batch 1, entry 6. |
+| 2026-12-29 | Summary | A `Now: file-tracking` line: submenus, any number of items in batches, scrolling menus (the task row is in gui.md, not this spec) | file-tracking entry 26 (evidence fix) |
 | 2026-12-29 | Out of scope, R22, R26, R27, Menus, App interface, Limits | `Now: file-tracking R29, R36, R42, R43` lines: submenus one level deep, menu lists in batches with no 32-item limit, scrolling menus, three menu windows | file-tracking entry 33 |

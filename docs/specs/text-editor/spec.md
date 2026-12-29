@@ -14,6 +14,8 @@ leaving Ctrl to apps. gui.md changes first (R1). The users are the user,
 through `make run`; app authors, through the toolkit; and the developer,
 through `make smoke-test`. Task 8, `terminal`, comes next.
 
+Now: file-tracking R39, R44 to R46: the toolkit's text input edits the field's and area's text and keeps their undo steps; the worker draws the caret and selection and scrolls, and a hung app's keys wait for it in order.
+
 Now: system-settings R1, R27: `system-settings` is task 8 and `terminal`,
 the next, is task 9.
 
@@ -160,6 +162,7 @@ task 11.
   U+000A; Tab, inserting U+0009; and the keys of [Text keys](#text-keys)
   and [Area keys](#area-keys). Shift+Tab moves the focus back
   (toolkit-demo R23). An edit the worker can't hold changes nothing.
+  Now: file-tracking R39: the toolkit inserts the text into its copy of the area, and the worker sends the key on and draws the result.
 - **R6:** A left press puts the caret at the grapheme boundary nearest the
   pointer; moving with the button held selects from there, and while the
   pointer is held above or below the area, it scrolls one visual line
@@ -213,8 +216,10 @@ task 11.
   error. A text the
   worker can't hold changes nothing, and the worker sends `area-refused`
   `memory`.
+  Now: file-tracking R33, R39: the toolkit applies a set to its own copy and holds the app's set text until the area is told; `stale` is no longer given, and a refusal for want of memory is `kMemory`, value 0.
 - **R11:** While the app is not responding, stopped or gone, every
   behaviour of R2 to R10 and R45 goes on, as toolkit-demo R49 says.
+  Now: file-tracking R39, R46: the keys wait for the app in order, as on macOS, while the worker keeps drawing, scrolling and blinking.
   Now: toolkit-parts R60: a `TextDocument` under the toolkit's `DocumentController` reads, writes and shows the text; the app's refusals are `Refusal` values.
   Now: app-framework R8: `Document`, `DocumentController` and `Refusal` are the app framework's, not the toolkit's.
 
@@ -233,6 +238,7 @@ task 11.
   Super+Shift+Z gives that key to the item in its windows, as a Mac menu's
   key equivalent does. This changes desktop R29's last sentence to say
   Ctrl stays the apps', and Super's text keys the fields' and areas'.
+  Now: file-tracking R42: the core holds the shortcuts of the focused app's enabled items, and the toolkit takes the text keys.
 - **R44:** A focused field undoes and redoes as R8 says of an area, its
   undo steps cleared whenever the app sets its text, each undo and redo
   sending `edited`.
@@ -451,6 +457,8 @@ task 11.
 
 ### App interface
 
+Now: file-tracking R33, R39: the app's text messages are the toolkit's, which edits and keeps its own copy; the worker's `set-area-text` and `area-set` stay, and `area-refused` has no `stale`.
+
 `app`, version 4. Version 3's messages stay, with these changes. Byte
 offsets and `memfd` sizes in these messages are 64-bit, so no text is
 limited by the wire below memory.
@@ -541,7 +549,7 @@ Added to desktop's [Toolkit API](../desktop/spec.md#toolkit-api):
 | Class | Calls |
 | --- | --- |
 | `AreaText` | a text area's text, read-only, sharing its bytes with the toolkit's copy: `Size()`; `ForEachChunk(visit)`, calling `visit` with each chunk's bytes in order; `Copy(begin, end)`, giving those bytes as a `std::string`, `kOutOfRange` for a range past `Size()` or `begin` after `end`, or `kNoMemory`; `==` |
-| `TextArea` | constructed with the `Application`, as `Image` is; `SetText(text)`, giving the `AreaText` that `Text()` becomes on `area-set`, or `kTextInvalid` for one that isn't text and `kNoMemory` for one the toolkit can't hold; `Text()`, an `AreaText`; `SetFont`, `SetColour`, `SetEnabled`, `SetPadding`; `OnEdited(handler(start, end, text))`, `text` an `AreaText`; `OnRefused(handler(reason))` (R10, R12). Default look: fill `text-area.fill`, padding 8, `font.mono`, `text.body`, role `text-area` |
+| `TextArea` | constructed with the `Application`, as `Image` is; `SetText(text)`, giving the `AreaText` that `Text()` becomes on `area-set`, or `kTextInvalid` for one that isn't text and `kNoMemory` for one the toolkit can't hold; `Text()`, an `AreaText`; `SetFont`, `SetColour`, `SetEnabled`, `SetPadding`; `OnEdited(handler(start, end, text))`, `text` an `AreaText`; `OnRefused(handler(reason))` (R10, R12; Now: file-tracking R33, R39: the toolkit's text input edits the area, and a refusal reason is `kNoMemory`, never stale). Default look: fill `text-area.fill`, padding 8, `font.mono`, `text.body`, role `text-area` |
 | `Application` | `OnOpen(handler(path))`, the `open`s that came before it is set, up to 8, a later one dropped, given at once; `StartedToOpen()`, `environment`'s `opening`; `OpenDocument(path)`, giving `kPathInvalid` for a path R14 refuses |
 | `Window` | `Raise()` (R16) |
 
@@ -682,7 +690,7 @@ Accessibility roles gain `text-area`. A `TextArea`'s label is empty unless
 | Limit | Value |
 | --- | --- |
 | A text area's text | none but memory (R2); not counted in toolkit-demo's 256 KiB of a window's text. Now: toolkit-parts R60: a file the toolkit can't hold is refused with `No memory`, as before |
-| Text areas | 4 per window |
+| Text areas | 4 per window. Now: file-tracking R33: a refusal for want of memory is `kMemory`, and no `stale` refusal is given |
 | Pending area edits kept by a worker | 256 per area in each run between other kept messages, or 64 KiB of inserted text, then one `area-edited` covering that run (R9) |
 | Undo steps | 100 per area or field (R8, R44) |
 | `open`s kept for a busy or hung app | 8 (R15) |
@@ -761,6 +769,7 @@ Before boot 2's rows, the smoke test writes `/users/user/downloads/notes.txt`,
   documents whose paragraphs are each at most 1 MiB; a longer paragraph,
   such as a one-line minified file, edits as R2 to R10 say but has no speed
   target.
+  Now: file-tracking R44: the typing figures measure the toolkit's own editor joined to the worker.
 - **Q4:** desktop Q3, Q4 and Q8 hold, boot 2's with Text Editor's rows.
 - **Q5:** `make smoke-test` meets desktop Q5's 7 minutes.
 - **Q6:** Each helper still holds at most seat-helper-split Q3's 2,000
@@ -900,4 +909,5 @@ None.
 | 2026-12-25 | R4, Document window, Menus | `Now: toolkit-polish R36, R43, R45, R56` lines: the document text area has its focus ring off; the bar is full-width and holds the caret's line and column, the line count, the selection's length and the encoding and ending; a `View` menu with a checkable `Status Bar` item shows or hides it | toolkit-polish R41 (build batch 4, entry 4.4) |
 | 2026-12-25 | R18, Toolkit API, Save and Open windows | `Now: app-framework R8, R10, R16, R18` lines: the document layer and `FileChoosers` are the app framework's, the windows are made by `MakeFileChoosers`, and Text Editor links the toolkit, the undo library and the app framework and no file library; behavior unchanged | app-framework R26, build batch 3, entry 3. |
 | 2026-12-26 | R20, R21, R24, R25, File menu, Save and Open windows, Alerts | `Now: file-tracking` lines: tracking of a moved, deleted or changed file, Open Recent, the Changed alert; the document is read again into its window on Reload | file-tracking entry 16 |
+| 2026-12-29 | Summary, R5, R10, R11, R43, Q3, Limits, App interface, `TextArea` row | `Now: file-tracking` lines: the toolkit edits and times typing, the keys wait in order for a hung app, `kMemory` replaces `stale` | file-tracking entry 26 (evidence fix) |
 | 2026-12-29 | R8, R9, R44 | `Now: file-tracking` lines: the toolkit edits and keeps the undo steps in the app; the worker draws, and a hung app's area still scrolls and blinks | file-tracking entry 26 |
