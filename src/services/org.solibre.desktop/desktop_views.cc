@@ -53,14 +53,24 @@ App AppOf(const toolkit::FoundAppInfo &found) {
              Run::kStopped, 0};
 }
 
+// The core's item of a menu of the focused app, as the state keeps it.
+// NOLINTNEXTLINE(misc-no-recursion): an item holds its submenu's items
+Item ItemOf(const toolkit::MenuItemInfo &item) {
+  Item made{item.item,    item.title.value_or(""), item.enabled, item.shortcut,
+            item.checked, item.is_submenu};
+  for (const toolkit::MenuItemInfo &inner : item.submenu) {
+    made.submenu.push_back(ItemOf(inner));
+  }
+  return made;
+}
+
 // The core's menus of the focused app, as the state keeps them.
 std::vector<Menu> MenusOf(const std::vector<toolkit::MenuInfo> &menus) {
   std::vector<Menu> made;
   for (const toolkit::MenuInfo &menu : menus) {
     Menu one{menu.title, {}};
     for (const toolkit::MenuItemInfo &item : menu.items) {
-      one.items.push_back(Item{item.item, item.title.value_or(""), item.enabled,
-                               item.shortcut, item.checked});
+      one.items.push_back(ItemOf(item));
     }
     made.push_back(std::move(one));
   }
@@ -85,7 +95,13 @@ DesktopViews::DesktopViews(toolkit::Application &application,
                                   Apply(state_.PressItem(*title, row));
                                 }
                               },
-                              [this] { Apply(state_.Escape()); }}),
+                              [this] { Apply(state_.Escape()); },
+                              [this](std::size_t row, std::size_t item) {
+                                if (const auto title = state_.Open()) {
+                                  Apply(state_.PressSubmenuItem(*title, row,
+                                                                item));
+                                }
+                              }}),
       dock_(application, desktop,
             [this](std::size_t tile) { Apply(state_.PressTile(tile)); }),
       about_(application, desktop, [this] { state_.OnAboutClosed(); }) {}

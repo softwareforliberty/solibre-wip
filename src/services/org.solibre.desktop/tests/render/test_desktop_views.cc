@@ -542,6 +542,54 @@ void TestAnEnabledItemPicksAndADisabledOneDoesNothing() {
   Expect(rig.Loop().Rejected().empty());
 }
 
+// Covers: file-tracking R36: an item of a submenu, opened by a press on its
+// item in the menu, is picked as the menu's items are, and the press that
+// opened it picks nothing.
+void TestAnItemOfASubmenuPicksIt() {
+  Rig rig;
+  rig.Loop().Then([&rig] {
+    TellApps(rig.Worker());
+    Expect(rig.Worker()
+               .Core()
+               .OnCore(worker_if::FocusedApp{0, false})
+               .has_value());
+    Expect(rig.Worker()
+               .Core()
+               .OnCore(worker_if::FocusedMenu{
+                   0,
+                   "File",
+                   {{1, "New Window", true, ""},
+                    {5, "Open Recent", true, "", false, false, true}}})
+               .has_value());
+    Expect(rig.Worker()
+               .Core()
+               .OnCore(worker_if::FocusedMenuItems{
+                   0,
+                   5,
+                   2,
+                   {{6, "First File", true, ""}, {7, "Second", true, ""}}})
+               .has_value());
+    Expect(rig.Worker()
+               .Core()
+               .OnCore(worker_if::FocusedMenuItemsEnd{0, 5})
+               .has_value());
+    Expect(
+        rig.Worker().Core().OnCore(worker_if::FocusedMenusEnd{}).has_value());
+  });
+  rig.Loop().Then([&rig] { ClickTitle(rig, "File"); });
+  rig.Loop().Then([&rig] { ClickItem(rig, "Open Recent"); });
+  // The worker builds the submenu, so the app's mirror holds none of it: its
+  // second row, below the first at 5 to 29, is pressed by its place.
+  rig.Loop().Then([&rig] {
+    const Announced submenu = Need(rig.Output(), "menu");
+    Click(rig.Worker(), solibre::display::RectF{10, 35, 60, 10}, submenu.id);
+  });
+  Expect(rig.Run() == 1);
+  const FakeWorkerOutput &output = rig.Output();
+  Expect(output.Count("core pick 0 5") == 0);
+  Expect(output.Count("core pick 0 7") == 1);
+}
+
 // Covers: desktop R38, R26: a press on a tile activates its app, and with a
 // menu open only closes the menu.
 void TestAPressOnATileActivatesItsAppUnlessAMenuIsOpen() {
@@ -995,6 +1043,7 @@ int main() {
   TestAPressOnTheBarOutsideATitleAndEscapeCloseTheMenu();
   TestAFurtherMenusCheckedItemShowsItsMark();
   TestAnEnabledItemPicksAndADisabledOneDoesNothing();
+  TestAnItemOfASubmenuPicksIt();
   TestAPressOnATileActivatesItsAppUnlessAMenuIsOpen();
   TestAboutSolibreIsOneWindowAndItsCloseButtonClosesIt();
   TestAnAppsAboutIsAskedOfTheAppAndOpensNoDesktopWindow();

@@ -26,6 +26,8 @@ class MenuView {
   struct Presses {
     std::function<void(std::size_t)> item;
     std::function<void()> escape;
+    /// A press on the item of a row's submenu: the row, then the item.
+    std::function<void(std::size_t, std::size_t)> submenu_item;
   };
 
   /// A menu window made by `desktop`, over `application`, both of which

@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/desktop.h>
@@ -43,6 +44,19 @@ std::string Cut(std::string text, std::size_t most) {
   return text;
 }
 
+// The items of the submenu of `item`, as the menu window takes them: an empty
+// title is a separator.
+std::vector<toolkit::MenuWindowItem> SubmenuItemsOf(const Item &item) {
+  std::vector<toolkit::MenuWindowItem> made;
+  made.reserve(item.submenu.size());
+  for (const Item &inner : item.submenu) {
+    const bool separator = inner.id == kSeparatorItem;
+    made.push_back({separator ? std::string() : Cut(inner.title, kMaxTitle),
+                    inner.enabled, Cut(inner.shortcut, kMaxShortcut)});
+  }
+  return made;
+}
+
 }  // namespace
 
 MenuView::MenuView(toolkit::Application &application, toolkit::Desktop &desktop,
@@ -57,23 +71,35 @@ bool MenuView::Open(const toolkit::Widget &anchor, const Menu &menu) {
   const Items *self = items.get();
   items->OnAnswer(
       [this, self](std::optional<std::size_t> row) { Answer(self, row); });
+  std::vector<toolkit::MenuWindowSubmenu> submenus;
+  // The row each entry of the pop-up menu shows.
+  std::vector<std::size_t> rows;
   for (std::size_t row = 0; row < menu.items.size(); ++row) {
     const Item &item = menu.items[row];
     if (item.id == kSeparatorItem) {
       Ignore(items->AddSeparator());
+      rows.push_back(row);
       continue;
     }
     // An item the pop-up menu refuses is left out; the others keep their rows.
     if (items->AddItem(Cut(item.title, kMaxTitle),
                        Cut(item.shortcut, kMaxShortcut), row)) {
       const std::size_t entry = items->Core().Size() - 1;
+      rows.push_back(row);
       Ignore(items->SetEnabled(entry, item.enabled));
       if (item.checked) {
         Ignore(items->SetChecked(entry, *item.checked));
       }
+      if (item.is_submenu && !item.submenu.empty()) {
+        submenus.push_back({entry, SubmenuItemsOf(item)});
+      }
     }
   }
-  auto made = desktop_->CreateMenuWindow(anchor, items->Core());
+  auto made = desktop_->CreateMenuWindow(
+      anchor, items->Core(), submenus,
+      [this, rows = std::move(rows)](std::size_t at, std::size_t item) {
+        presses_.submenu_item(rows.at(at), item);
+      });
   if (!made) {
     return false;
   }
