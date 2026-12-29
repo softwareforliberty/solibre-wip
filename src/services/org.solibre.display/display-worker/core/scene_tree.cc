@@ -448,12 +448,34 @@ std::expected<void, std::string> SceneTrees::Handle(
   return gathering_.Add(message);
 }
 
+// Holds `items` as the submenu of the item `end.list` of the menu window
+// `end.target`, which a submenu list follows.
+std::expected<void, std::string> SceneTrees::SetWindowSubmenu(
+    const protocol::app::MenuItemsEnd &end,
+    std::optional<std::vector<scene::MenuItemSpec>> items) {
+  const auto menu = built_menus_.find(end.target);
+  if (menu == built_menus_.end()) {
+    return Problem("a submenu's list is of no menu window that is made");
+  }
+  if (!items) {
+    return {};
+  }
+  if (!menu->second.SetSubmenu(end.list, *std::move(items))) {
+    return Problem("menu-items-end names item " + Number(end.list) +
+                   ", which opens no submenu");
+  }
+  return {};
+}
+
 // Holds `items` as the submenu of the item `end.list` of the pending menu
 // `end.target`; none when the memory couldn't hold the list, so the last one
 // shown stays.
 std::expected<void, std::string> SceneTrees::SetSubmenu(
     const protocol::app::MenuItemsEnd &end,
     std::optional<std::vector<scene::MenuItemSpec>> items) {
+  if (end.kind == 1) {
+    return SetWindowSubmenu(end, std::move(items));
+  }
   if (end.kind != 0 || end.target >= pending_menus_.Menus().size()) {
     return Problem("a submenu's list is of no menu that is set");
   }
@@ -559,7 +581,7 @@ std::optional<std::string> ItemsProblem(
   if (items.empty()) {
     return std::nullopt;
   }
-  if (const auto checked = scene::CheckPopUpItems(items); !checked) {
+  if (const auto checked = scene::CheckMenuWindowItems(items); !checked) {
     return std::string(scene::Describe(checked.error()));
   }
   return std::nullopt;
@@ -602,6 +624,17 @@ void SceneTrees::FitToScreen(PopUpMenu &menu,
   }
 }
 
+namespace {
+
+// The window the message's menu opens its submenu in, or 0 for none.
+WindowId SubmenuWindowOf(const protocol::app::CreateWindow &message) {
+  return message.submenu_window < 0
+             ? 0
+             : static_cast<WindowId>(message.submenu_window);
+}
+
+}  // namespace
+
 // NOLINTNEXTLINE(misc-no-recursion): a menu window's build applies messages
 std::expected<void, std::string> SceneTrees::Create(
     const protocol::app::CreateWindow &message,
@@ -638,6 +671,7 @@ std::expected<void, std::string> SceneTrees::Create(
                 message.anchor,    message.buttons,
                 OwnerOf(message)};
   window.built = !items.empty();
+  window.submenu_window = SubmenuWindowOf(message);
   const scene::WindowCounts counts = CountsOf(window.tree);
   pending_.emplace(message.window,
                    Pending{std::move(window), true, {}, {}, counts, {}, {}});
@@ -645,7 +679,7 @@ std::expected<void, std::string> SceneTrees::Create(
     return {};
   }
   // Checked in `OptionsProblem`, so the menu is made.
-  auto menu = PopUpMenu::Make(std::move(items));
+  auto menu = PopUpMenu::MakeMenuWindow(std::move(items));
   FitToScreen(*menu, message);
   return BuildMenu(message.window, *std::move(menu));
 }

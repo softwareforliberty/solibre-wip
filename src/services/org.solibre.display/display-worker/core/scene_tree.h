@@ -427,6 +427,9 @@ struct Window {
   /// Whether the worker builds the tree from `items`, a pop-up's or a desktop
   /// `menu`'s, so that no node message of the app may name it (ADR 0027).
   bool built = false;
+  /// The window a `menu`'s submenu opens in, which the app reserved (R36), or
+  /// 0 for none.
+  WindowId submenu_window = 0;
 };
 
 /// A property that has a transition and changed: its value before the commit.
@@ -751,6 +754,9 @@ class SceneTrees {
   std::expected<void, std::string> Handle(
       const protocol::app::MenuItemsEnd &message);
   [[nodiscard]] std::expected<void, std::string> SetSubmenu(
+      const protocol::app::MenuItemsEnd &end,
+      std::optional<std::vector<scene::MenuItemSpec>> items);
+  [[nodiscard]] std::expected<void, std::string> SetWindowSubmenu(
       const protocol::app::MenuItemsEnd &end,
       std::optional<std::vector<scene::MenuItemSpec>> items);
   /// The window's owner, or 0 for none.

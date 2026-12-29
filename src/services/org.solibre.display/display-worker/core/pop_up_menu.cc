@@ -377,16 +377,35 @@ std::optional<bool> PopUpMenu::CheckedState(std::uint32_t node) const {
   return found->second;
 }
 
+namespace {
+
+// The submenu item `item` among `items`, or their end.
+template <typename Items>
+auto FindSubmenuItem(Items &items, std::uint32_t item) {
+  return std::ranges::find_if(items, [item](const scene::MenuItemSpec &spec) {
+    return spec.is_submenu && spec.item == item;
+  });
+}
+
+}  // namespace
+
 std::optional<std::vector<scene::MenuItemSpec>> PopUpMenu::SubmenuOf(
     std::uint32_t item) const {
-  const auto found =
-      std::ranges::find_if(items_, [item](const scene::MenuItemSpec &spec) {
-        return spec.is_submenu && spec.item == item;
-      });
+  const auto found = FindSubmenuItem(items_, item);
   if (found == items_.end()) {
     return std::nullopt;
   }
   return found->submenu;
+}
+
+bool PopUpMenu::SetSubmenu(std::uint32_t item,
+                           std::vector<scene::MenuItemSpec> items) {
+  const auto found = FindSubmenuItem(items_, item);
+  if (found == items_.end()) {
+    return false;
+  }
+  found->submenu = std::move(items);
+  return true;
 }
 
 std::optional<double> PopUpMenu::TopOf(std::uint32_t item) const {

@@ -84,6 +84,11 @@ class PopUpMenu {
   [[nodiscard]] std::optional<std::vector<scene::MenuItemSpec>> SubmenuOf(
       std::uint32_t item) const;
 
+  /// Holds `items` as the submenu of the submenu item `item`; false for any
+  /// other id.
+  [[nodiscard]] bool SetSubmenu(std::uint32_t item,
+                                std::vector<scene::MenuItemSpec> items);
+
   /// The distance in units from the menu window's top to the top of the
   /// item `item` as the last `Build` shows it; nothing for an id that isn't
   /// shown (R36 puts a submenu's top level with it).

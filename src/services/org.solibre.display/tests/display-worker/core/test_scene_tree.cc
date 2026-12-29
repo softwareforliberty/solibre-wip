@@ -3361,10 +3361,58 @@ void TestAMenuWindowIsBuiltFromItsItems() {
   Expect(Says(trees, Add(2, 40, 0)) != "ok");
 }
 
+// A menu window `window` whose one item, 5, opens a submenu.
+app::CreateWindow MenuWithSubmenu(std::uint32_t window) {
+  app::CreateWindow menu{window, "t", 100,   68,
+                         64,     64,  false, app::WindowKind::kMenu};
+  menu.items = {{5, "Recent", true, "", false, false, true}};
+  return menu;
+}
+
+// Covers: file-tracking R29, R36: a menu window may hold submenu items, which
+// a pop-up's items may not.
+void TestAMenuWindowMayHoldASubmenuItem() {
+  SceneTrees trees = ForTheDesktop();
+  Expect(Says(trees, MenuWithSubmenu(1)) == "ok");
+}
+
+// Covers: file-tracking R29, R36: a submenu's list after a menu window's is
+// held by that window's menu.
+void TestASubmenuListIsHeldByItsMenuWindow() {
+  SceneTrees trees = ForTheDesktop();
+  Expect(Says(trees, MenuWithSubmenu(1)) == "ok");
+  Expect(Says(trees,
+              app::MenuItems{
+                  1, 1, 5, 2, {{6, "A", true, ""}, {7, "B", true, ""}}}) ==
+         "ok");
+  Expect(Says(trees, app::MenuItemsEnd{1, 1, 5}) == "ok");
+  static_cast<void>(trees.Commit());
+  const auto items = trees.MenuOf(1)->SubmenuOf(5);
+  Expect(items.has_value() && items->size() == 2);
+}
+
+// Covers: file-tracking R36: a menu window keeps the window its submenu opens
+// in, none when the app reserved none.
+void TestAMenuWindowKeepsItsSubmenuWindow() {
+  SceneTrees trees = ForTheDesktop();
+  app::CreateWindow menu = MenuWithSubmenu(1);
+  menu.submenu_window = 2;
+  Expect(Says(trees, menu) == "ok");
+  menu.window = 3;
+  menu.submenu_window = -1;
+  Expect(Says(trees, menu) == "ok");
+  static_cast<void>(trees.Commit());
+  Expect(trees.Committed(1)->submenu_window == 2);
+  Expect(trees.Committed(3)->submenu_window == 0);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAMenuWindowMayHoldASubmenuItem();
+  TestASubmenuListIsHeldByItsMenuWindow();
+  TestAMenuWindowKeepsItsSubmenuWindow();
   TestADividerInADisabledBoxDoesNotDivide();
   TestAChoiceInADisabledBoxChangesNothing();
   TestAMenuWindowIsBuiltFromItsItems();
