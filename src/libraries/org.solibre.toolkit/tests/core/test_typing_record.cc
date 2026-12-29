@@ -6,6 +6,7 @@
 
 #include <cstddef>
 #include <memory>
+#include <string>
 #include <string_view>
 
 #include "../../../../../tests/support/check.h"
@@ -18,6 +19,7 @@ namespace {
 
 using solibre::testing::Expect;
 using solibre::testing::FailingMemory;
+using solibre::toolkit::detail::kRunMostBytes;
 using solibre::toolkit::detail::MergeResult;
 using solibre::toolkit::detail::TextChange;
 using solibre::toolkit::detail::TypingRecord;
@@ -90,6 +92,19 @@ void TestTypingMoreThanASecondLaterIsASeparateStep() {
   Expect(record->Change().inserted == "a");
 }
 
+// Covers: file-tracking R40, R47: a run holds at most `kRunMostBytes` of typed
+// text; the key past it is a step of its own, so one step never outgrows the
+// stack's byte limit.
+void TestARunEndsWhereItWouldPassItsMostBytes() {
+  FailingMemory memory;
+  const std::string most(kRunMostBytes - 1, 'a');
+  const auto record = TypingRecord::Make(memory, Typed(0, most), 0);
+  Expect(record->Merge(Typed(most.size(), "b"), 10) == MergeResult::kMerged);
+  Expect(record->Merge(Typed(most.size() + 1, "c"), 20) ==
+         MergeResult::kSeparate);
+  Expect(record->Change().inserted.size() == kRunMostBytes);
+}
+
 void TestTypingAwayFromTheCaretIsASeparateStep() {
   FailingMemory memory;
   const auto record = TypingRecord::Make(memory, Typed(0, "a"), 0);
@@ -144,6 +159,7 @@ int main() {
   TestTypingAtTheCaretWithinASecondJoinsTheRun();
   TestTheSecondIsCountedFromTheLastKeyNotTheFirst();
   TestTypingMoreThanASecondLaterIsASeparateStep();
+  TestARunEndsWhereItWouldPassItsMostBytes();
   TestTypingAwayFromTheCaretIsASeparateStep();
   TestADeletionAndNonPrintableTextAreSeparateSteps();
   TestARecordThatReplacedASelectionKeepsWhatItRemovedWhenTypingJoins();

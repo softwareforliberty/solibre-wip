@@ -315,7 +315,9 @@ libraries' headers and docs.
   - Printable insertions typed one after another at the caret, with no
     other key, press or pause of 1 second between by the keys' event times
     (the `key` time of the [Text protocol](#text-protocol)), make one step (text-editor R8), so a busy app catching
-    up makes the same steps as an idle one; a run also ends at every
+    up makes the same steps as an idle one; a run holds at most 1 MiB of
+    typed text, and the key that would pass it starts the next step, so no
+    one step outgrows the stack's byte limit (R47); a run also ends at every
     message toolkit-parts R51 lists as ending it, at a save, and at a step
     the app registers of its own. A text field's steps drop when keyboard
     focus leaves it.
@@ -807,3 +809,5 @@ None.
 | 2026-12-29 | Q5 | The field case alternates a key and Backspace within 1,024 bytes; the first key, the maximum and a key in a never-laid-out long paragraph are printed | spike-1 spec-reviewer 5, performance-reviewer 1 |
 | 2026-12-29 | R42, Menu protocol | The inline `items` of `set-menu`, `focused-menu`, `open-pop-up`, a menu window's `create-window` and the worker's `menu` are gone from both interfaces: a head carries its `count`, and the list comes in `menu-items` or `focused-menu-items` batches; `kMaxMenuItems`, `kMaxPopUpWidth` and `kMaxPopUpHeight` are gone (a pop-up's width is `kMenuMostWidth`); the interface versions are app 12 and worker 11 | entry 32: the old menu lists go |
 | 2026-12-29 | R39, R45, Text protocol | The toolkit counts a field's and an area's presses by their event times (ADR 0039), so the worker's `text-pointer` carries a count of 1; the worker keeps the counts of a grid's presses only. The spec and design said the worker counts all | rebuild-1 fix (project-docs, spec and architecture reviewers: the code and ADR 0039 agree, the spec didn't) |
+| 2026-12-29 | R39, R45 | The toolkit counts a grid's presses too (the worker sends each with a count of 1), so the worker keeps no press count | rebuild-1 project-docs-reviewer 2: ADR 0039 says the toolkit counts all presses |
+| 2026-12-29 | R40, R47 | A typing run holds at most 1 MiB of typed text; the key past it starts the next step (undoing a run longer than that takes two undos) | rebuild-1 resource-leak-reviewer 1: a run's one step grew without bound |

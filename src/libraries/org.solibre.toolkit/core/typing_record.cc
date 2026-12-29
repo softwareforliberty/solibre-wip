@@ -68,6 +68,7 @@ MergeResult TypingRecord::Merge(const TextChange &change, std::int64_t time) {
       change.start == body_->start + body_->inserted.view().size() &&
       change.caret_before == body_->caret_after && time >= body_->time &&
       time - body_->time <= kRunMilliseconds &&
+      body_->inserted.view().size() + change.inserted.size() <= kRunMostBytes &&
       display::IsPrintable(change.inserted);
   if (!continues) {
     return MergeResult::kSeparate;

@@ -35,6 +35,11 @@ struct TextChange {
 /// How long after the last key a typed key still joins the run.
 inline constexpr std::int64_t kRunMilliseconds = 1000;
 
+/// The most bytes a run holds of typed text: a key that would take it past
+/// this starts a step of its own, so that no one step grows with the typing
+/// (1 MiB, far more than anyone types without a pause).
+inline constexpr std::size_t kRunMostBytes = std::size_t{1} << 20;
+
 /// What `TypingRecord::Merge` did.
 enum class MergeResult : std::uint8_t {
   /// The change joined the record.
