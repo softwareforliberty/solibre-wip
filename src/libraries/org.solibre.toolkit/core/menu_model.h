@@ -14,6 +14,7 @@
 #include <string>
 #include <vector>
 
+#include <solibre/memory/memory.h>
 #include <solibre/toolkit/error.h>
 
 #include "ports.h"
@@ -24,6 +25,12 @@ namespace solibre::toolkit::detail {
 
 class MenuModel {
  public:
+  /// A model whose lists take their memory from `memory`, which outlives it:
+  /// a change it can't give room for gives `kNoMemory` and changes nothing
+  /// (file-tracking R42).
+  explicit MenuModel(memory::MemoryPort &memory = memory::HeapMemory())
+      : memory_(&memory) {}
+
   /// Adds a menu after the others, and gives its key, which names it until it
   /// is removed.
   [[nodiscard]] std::expected<std::uint32_t, Error> AddMenu(std::string title);
@@ -142,6 +149,10 @@ class MenuModel {
   /// Appends the menu at `index` as `set-menu`, its batches and their end.
   void AppendSetOf(std::size_t index, std::vector<Outbound> &out) const;
 
+  /// Whether the port gives room for `menu`'s entries.
+  [[nodiscard]] bool Holds(const Menu &menu) const;
+
+  memory::MemoryPort *memory_;
   std::vector<Menu> menus_;
   std::uint32_t next_key_ = 1;
   std::uint32_t next_item_ = 1;

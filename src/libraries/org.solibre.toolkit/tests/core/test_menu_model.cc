@@ -199,6 +199,25 @@ void TestTheCountOfMenusIsLimitedButNotOfItems() {
   Expect(GatheredMenus(sent).back().items.size() == 70);
 }
 
+// Covers: file-tracking R42: an entry the port can't give room for gives
+// kNoMemory and changes nothing; the same call succeeds once it can.
+void TestAnEntryWithoutMemoryGivesNoMemoryAndChangesNothing() {
+  solibre::toolkit::testing::SwitchedMemory memory;
+  MenuModel model(memory);
+  const std::uint32_t menu = Menu(model, "File");
+  static_cast<void>(Item(model, menu, "New"));
+  static_cast<void>(model.Flush());
+  memory.Fail(true);
+  Expect(Refused(model.AddItem(menu, "Open", ""), Error::kNoMemory));
+  Expect(Refused(model.AddSeparator(menu), Error::kNoMemory));
+  Expect(Refused(model.AddSubmenu(menu, "Recent"), Error::kNoMemory));
+  Expect(Refused(model.RemoveAt(menu, 0), Error::kNoMemory));
+  Expect(model.Flush().empty());
+  memory.Fail(false);
+  Expect(model.AddItem(menu, "Open", "").has_value());
+  Expect(GatheredMenus(model.Flush()).back().items.size() == 2);
+}
+
 // Covers: desktop R49: an item's shortcut may move to another item once the
 // first has let it go.
 void TestAShortcutIsFreedByItsItemLettingItGo() {
@@ -368,6 +387,7 @@ int main() {
   TestAnItemCheckedFalseIsCheckableAndUncheckingSendsAgain();
   TestACallThatBreaksAMenuRuleGivesItsErrorAndChangesNothing();
   TestTheCountOfMenusIsLimitedButNotOfItems();
+  TestAnEntryWithoutMemoryGivesNoMemoryAndChangesNothing();
   TestAShortcutIsFreedByItsItemLettingItGo();
   TestRemovingAMenuTakesThatMenuAloneAndTheLaterOnesMoveUp();
   TestRemovingTheLastMenuSendsOneRemoveAndAnUnsentOneNothing();

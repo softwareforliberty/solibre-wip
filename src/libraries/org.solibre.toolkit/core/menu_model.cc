@@ -87,6 +87,10 @@ std::expected<void, Error> MenuModel::EditList(std::uint32_t key,
   if (!index) {
     return std::unexpected(Error::kMenuItemInvalid);
   }
+  // The copy below needs as much room as the menu holds now.
+  if (!Holds(menus_.at(*index))) {
+    return std::unexpected(Error::kNoMemory);
+  }
   Menu next = menus_.at(*index);
   if (submenu == 0) {
     if (const auto changed = change(next.items); !changed) {
@@ -136,9 +140,27 @@ std::expected<void, Error> MenuModel::Check(std::size_t index,
   return Mapped(scene::CheckMenus(whole));
 }
 
+bool MenuModel::Holds(const Menu &menu) const {
+  // The entries, submenu entries included, and the title.
+  std::size_t bytes = menu.title.size() + sizeof(Menu);
+  for (const Item &item : menu.items) {
+    bytes += (1 + item.items.size()) * sizeof(Item);
+  }
+  // The port is asked for the whole room at once, then gets it back: a copy of
+  // the menu is made only once it says it has it.
+  const auto room = memory_->Allocate(bytes);
+  if (room) {
+    memory_->Free(*room, bytes);
+  }
+  return room.has_value();
+}
+
 std::expected<void, Error> MenuModel::Replace(std::size_t index, Menu next) {
   if (const auto checked = Check(index, next); !checked) {
     return checked;
+  }
+  if (!Holds(next)) {
+    return std::unexpected(Error::kNoMemory);
   }
   dirty_.insert(next.key);
   menus_.at(index) = std::move(next);
