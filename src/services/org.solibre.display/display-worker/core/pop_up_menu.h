@@ -84,6 +84,18 @@ class PopUpMenu {
   [[nodiscard]] std::optional<std::vector<scene::MenuItemSpec>> SubmenuOf(
       std::uint32_t item) const;
 
+  /// A row of the shown items: the item's id, 0 for a separator, and whether
+  /// it is an enabled submenu item.
+  struct Row {
+    std::uint32_t item = 0;
+    bool opens_submenu = false;
+    friend bool operator==(const Row &, const Row &) = default;
+  };
+
+  /// The row `y` units below the menu's top lies in, as the last `Build`
+  /// shows it; nothing on the padding, an arrow row or past the items.
+  [[nodiscard]] std::optional<Row> RowAt(double y) const;
+
   /// Holds `items` as the submenu of the submenu item `item`; false for any
   /// other id.
   [[nodiscard]] bool SetSubmenu(std::uint32_t item,

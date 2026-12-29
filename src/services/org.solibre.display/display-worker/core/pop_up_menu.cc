@@ -408,6 +408,22 @@ bool PopUpMenu::SetSubmenu(std::uint32_t item,
   return true;
 }
 
+std::optional<PopUpMenu::Row> PopUpMenu::RowAt(double y) const {
+  double top = kBorderWidth + scene::kMenuPadding +
+               (built_.above ? scene::kMenuItemHeight : 0);
+  for (std::size_t i = built_.first; i < built_.end; ++i) {
+    const scene::MenuItemSpec &item = items_.at(i);
+    top += HeightOf(item);
+    if (y < top) {
+      return y < top - HeightOf(item)
+                 ? std::nullopt
+                 : std::optional<Row>{
+                       Row{item.item, item.is_submenu && item.enabled}};
+    }
+  }
+  return std::nullopt;
+}
+
 std::optional<double> PopUpMenu::TopOf(std::uint32_t item) const {
   double top = kBorderWidth + scene::kMenuPadding +
                (built_.above ? scene::kMenuItemHeight : 0);

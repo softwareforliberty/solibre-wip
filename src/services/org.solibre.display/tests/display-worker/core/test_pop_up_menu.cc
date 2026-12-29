@@ -432,6 +432,16 @@ Items WithASubmenu() {
   return items;
 }
 
+// As `WithASubmenu`, and a disabled submenu item, 13, after it.
+Items WithADisabledSubmenuToo() {
+  Items items = WithASubmenu();
+  scene::MenuItemSpec off{13, "Off", false, ""};
+  off.is_submenu = true;
+  off.submenu = {{14, "Never", true, ""}};
+  items.push_back(off);
+  return items;
+}
+
 // Covers: file-tracking R36: a submenu item is drawn as an item, its title at
 // the left and `›` at the right in its shortcut's place and color, with no
 // shortcut.
@@ -449,12 +459,7 @@ void TestASubmenuItemDrawsAnArrowInItsShortcutsPlace() {
 // Covers: file-tracking R36: an enabled submenu item's button opens its
 // submenu and picks nothing; a disabled one does neither.
 void TestASubmenuItemsButtonOpensItsSubmenuAndPicksNothing() {
-  Items items = WithASubmenu();
-  scene::MenuItemSpec off{13, "Off", false, ""};
-  off.is_submenu = true;
-  off.submenu = {{14, "Never", true, ""}};
-  items.push_back(off);
-  auto made = PopUpMenu::MakeMenuWindow(items);
+  auto made = PopUpMenu::MakeMenuWindow(WithADisabledSubmenuToo());
   Expect(made.has_value());
   const auto buttons = Added(made->Build(1), app::NodeKind::kButton);
   Expect(buttons.size() == 5);
@@ -489,7 +494,23 @@ void TestAnItemsTopIsBelowTheBorderThePaddingAndTheItemsBeforeIt() {
   Expect(!made->TopOf(99).has_value());
 }
 
+// Covers: file-tracking R36: the row under the pointer, by the menu's own
+// geometry: an item, a separator (item 0), or none on the padding and past the
+// items; only an enabled submenu item opens a submenu.
+void TestTheRowAtAHeightIsAnItemASeparatorOrNone() {
+  auto made = PopUpMenu::MakeMenuWindow(WithADisabledSubmenuToo());
+  Expect(made.has_value());
+  static_cast<void>(made->Build(1));
+  Expect(made->RowAt(10) == PopUpMenu::Row{7, false});
+  Expect(made->RowAt(30) == PopUpMenu::Row{0, false});
+  Expect(made->RowAt(100) == PopUpMenu::Row{10, true});
+  Expect(made->RowAt(120) == PopUpMenu::Row{13, false});
+  Expect(!made->RowAt(2).has_value());
+  Expect(!made->RowAt(200).has_value());
+}
+
 int main() {
+  TestTheRowAtAHeightIsAnItemASeparatorOrNone();
   TestASubmenuItemHoldsItsItems();
   TestAnItemsTopIsBelowTheBorderThePaddingAndTheItemsBeforeIt();
   TestASubmenuItemsButtonOpensItsSubmenuAndPicksNothing();
