@@ -4,11 +4,10 @@
 #include <cstdint>
 #include <optional>
 #include <span>
-#include <utility>
 #include <vector>
 
 #include "document_format.h"
-#include "scene/menus.h"
+#include "menu_shortcuts.h"
 
 namespace solibre::display {
 
