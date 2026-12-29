@@ -88,6 +88,10 @@ class AppOutbox {
                                  const protocol::app::FromWorker &message);
   [[nodiscard]] static bool Keeps(const protocol::app::FromWorker &message);
   void Keep(const protocol::app::FromWorker &message);
+  /// Keeps a message of a focused set, which `focused-app` starts anew; past
+  /// 1,024 kept messages the set is dropped whole, and so is the rest of it.
+  void KeepFocused(const protocol::app::FromWorker &message);
+  void DropFocusedSet();
   /// Keeps input to a field, area or grid after those kept, up to 1,024 of it.
   void KeepInput(const protocol::app::FromWorker &message);
   /// Sends the queue front to back; whether all of it went.
@@ -99,6 +103,8 @@ class AppOutbox {
   std::deque<Entry> queue_;
   scene::KeptMessages messages_;
   std::optional<std::uint32_t> ping_;
+  std::size_t focused_kept_ = 0;
+  bool focused_dropped_ = false;
   bool gave_ = false;
   bool closed_ = false;
 };

@@ -344,6 +344,34 @@ void TestAFocusedSetsBatchesAreKeptWithItAndDroppedByTheNext() {
            "app focused-menu-items 0 0 0", "app focused-menu-items-end 0 0"}));
 }
 
+// Covers: file-tracking R42: a focused set that grows past 1,024 kept messages
+// is dropped whole, with the rest of its messages, and the next set is kept.
+void SendAHugeFocusedSet(FullConnection &full) {
+  full.outbox.Send(app::FocusedApp{1, false});
+  full.outbox.Send(app::FocusedMenu{0, "File", 5000});
+  for (int batch = 0; batch < 5000; ++batch) {
+    full.outbox.Send(app::FocusedMenuItems{0, 0, 1, {}});
+  }
+  full.outbox.Send(app::FocusedMenuItemsEnd{0, 0});
+}
+
+void TestAFocusedSetPastTheBoundIsDropped() {
+  FullConnection full;
+  SendAHugeFocusedSet(full);
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log().empty());
+}
+
+void TestTheSetAfterADroppedOneIsKept() {
+  FullConnection full;
+  SendAHugeFocusedSet(full);
+  full.outbox.Send(app::FocusedApp{2, false});
+  full.outbox.Send(app::FocusedMenu{0, "Edit", 1});
+  full.GiveRoomAndWrite();
+  Expect(full.output.Log() ==
+         (Log{"app focused-app 2", "app focused-menu 0 Edit"}));
+}
+
 // Covers: text-editor R9, file-tracking R46: the newest `area-set` and the
 // newest `area-refused` kept for an area are kept apart, each in the place it
 // was kept.
@@ -507,6 +535,8 @@ void TestAFullConnectionKeepsTheNewestCellsAnswerOfEachGrid() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAFocusedSetPastTheBoundIsDropped();
+  TestTheSetAfterADroppedOneIsKept();
   TestTheNewestAnswerOfAnAreaIsKeptApartFromARefusal();
   TestADragAndAViewportReplaceTheOnesKeptForTheirNode();
   TestADragAfterAKeyIsNotCoalescedWithTheDragBeforeIt();

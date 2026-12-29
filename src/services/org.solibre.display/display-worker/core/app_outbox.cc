@@ -117,6 +117,10 @@ bool SameAnyNode(const app::FromWorker &kept, const app::FromWorker &message) {
 // The most input to a field, area or grid kept for an app, in order (R46).
 constexpr std::size_t kMaxKeptInput = 1024;
 
+// The most messages of one focused menu set kept for an app (R42): 1,024
+// batches of 32 entries, far more than any menu holds.
+constexpr std::size_t kMaxKeptFocused = 1024;
+
 // Whether the message is input to a field, area or grid, which is kept in
 // order and counted.
 bool IsInput(const app::FromWorker &message) {
@@ -239,15 +243,42 @@ void AppOutbox::Keep(const app::FromWorker &message) {
     KeepInput(message);
     return;
   }
-  // A `focused-app` starts a new focused set, which the one kept is not.
-  const bool starts_set = std::holds_alternative<app::FocusedApp>(message);
+  if (InFocusedSet(message)) {
+    KeepFocused(message);
+    return;
+  }
   std::erase_if(queue_, [&](const Entry &older) {
-    return older.kind == Entry::Kind::kMessage &&
-           (starts_set ? InFocusedSet(*older.message)
-                       : Same(*older.message, message));
+    return older.kind == Entry::Kind::kMessage && Same(*older.message, message);
   });
   if (auto copy = CopyOf(message)) {
     queue_.push_back({Entry::Kind::kMessage, std::move(copy)});
+  }
+}
+
+void AppOutbox::DropFocusedSet() {
+  std::erase_if(queue_, [](const Entry &older) {
+    return older.kind == Entry::Kind::kMessage && InFocusedSet(*older.message);
+  });
+  focused_kept_ = 0;
+}
+
+void AppOutbox::KeepFocused(const app::FromWorker &message) {
+  // A `focused-app` starts a new focused set, which the one kept is not.
+  if (std::holds_alternative<app::FocusedApp>(message)) {
+    DropFocusedSet();
+    focused_dropped_ = false;
+  } else if (focused_dropped_) {
+    return;
+  } else if (focused_kept_ >= kMaxKeptFocused) {
+    // R42: an app's menu may not grow what is kept without bound. The desktop
+    // keeps the entries it last showed, and the core asks again.
+    DropFocusedSet();
+    focused_dropped_ = true;
+    return;
+  }
+  if (auto copy = CopyOf(message)) {
+    queue_.push_back({Entry::Kind::kMessage, std::move(copy)});
+    ++focused_kept_;
   }
 }
 
@@ -271,6 +302,10 @@ bool AppOutbox::Flush() {
     const Entry &front = queue_.front();
     if (!SendEntry(front)) {
       return false;
+    }
+    if (front.message.has_value() && InFocusedSet(*front.message) &&
+        focused_kept_ > 0) {
+      --focused_kept_;
     }
     queue_.pop_front();
   }
