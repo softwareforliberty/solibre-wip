@@ -471,6 +471,14 @@ struct Worker {
                     {worker::MenuItem{2147483647, "Open", true, "Super+O"},
                      worker::MenuItem{0, "", false, ""}}}));
     all.push_back(Make(0, worker::FocusedMenusEnd{}));
+    all.push_back(Make(0, worker::FocusedMenuItems{
+                              7,
+                              2147483647,
+                              10000,
+                              {worker::MenuItem{2147483647, "More", true, "",
+                                                false, false, true}}}));
+    all.push_back(Make(0, worker::FocusedMenuItemsEnd{7, 2147483647}));
+    all.push_back(Make(0, worker::SendMenus{}));
     all.push_back(Make(0, worker::Dismiss{}));
     // Version 7 (toolkit-parts R14).
     all.push_back(Make(0, worker::Start{0xFFFFFFF3U, false, "/bundles/x", false,
@@ -508,6 +516,13 @@ struct Worker {
                         "File",
                         {worker::MenuItem{2147483647, "Open", true, "Super+O"},
                          worker::MenuItem{0, "", false, ""}}}));
+    all.push_back(
+        Make(1, worker::MenuItems{7,
+                                  2147483647,
+                                  10000,
+                                  {worker::MenuItem{2147483647, "More", true,
+                                                    "", false, false, true}}}));
+    all.push_back(Make(1, worker::MenuItemsEnd{7, 0}));
     all.push_back(Make(1, worker::MenusEnd{true, 8}));
     all.push_back(Make(1, worker::Activate{15}));
     all.push_back(Make(1, worker::QuitApp{0}));
@@ -927,6 +942,15 @@ struct App {
                         {app::MenuItem{2147483647, "Open", true, "Super+O"},
                          app::MenuItem{0, "", false, ""}}}));
     all.push_back(Make(0, app::RemoveMenu{7}));
+    // Batched lists (file-tracking R42).
+    all.push_back(
+        Make(0, app::MenuItems{2,
+                               2147483647,
+                               2147483647,
+                               10000,
+                               {app::MenuItem{2147483647, "More", true, "",
+                                              false, false, true}}}));
+    all.push_back(Make(0, app::MenuItemsEnd{2, 2147483647, 2147483647}));
     all.push_back(Make(0, app::SetApp{true}));
     all.push_back(Make(0, app::Activate{15}));
     all.push_back(Make(0, app::QuitApp{0}));
@@ -950,6 +974,13 @@ struct App {
                             {app::MenuItem{2147483647, "Open", true, "Super+O"},
                              app::MenuItem{0, "", false, ""}}}));
     all.push_back(Make(1, app::FocusedMenusEnd{}));
+    all.push_back(Make(
+        1, app::FocusedMenuItems{7,
+                                 2147483647,
+                                 10000,
+                                 {app::MenuItem{2147483647, "More", true, "",
+                                                false, false, true}}}));
+    all.push_back(Make(1, app::FocusedMenuItemsEnd{7, 2147483647}));
     all.push_back(Make(1, app::Dismiss{}));
     // Version 8 (toolkit-parts R14).
     all.push_back(Make(1, app::Key{2, 0x1000061, "a", true, false, 15}));
@@ -1269,6 +1300,24 @@ void TestMenuLimits() {
   EXPECT(!Allowed<Worker>(worker::MenusEnd{false, 9}));
   EXPECT(!Allowed<App>(
       app::SetMenu{0, "x", {app::MenuItem{2147483648U, "", true, ""}}}));
+}
+
+// File-tracking R42: a list of any count crosses in batches of at most 32
+// items; the old messages hold no more than 32 and a pop-up may hold none.
+void TestBatchedMenuLimits() {
+  const app::MenuItem item{1, "Open", true, ""};
+  app::MenuItems batch{2, 5, 0, 10000, std::vector<app::MenuItem>(32, item)};
+  EXPECT(Allowed<App>(batch));
+  batch.items.push_back(item);
+  EXPECT(!Allowed<App>(batch));
+  EXPECT(!Allowed<App>(app::MenuItems{3, 5, 0, 1, {}}));
+  EXPECT(Allowed<App>(app::MenuItemsEnd{2, 2147483647, 2147483647}));
+  EXPECT(!Allowed<App>(app::MenuItemsEnd{3, 0, 0}));
+  EXPECT(!Allowed<App>(app::MenuItemsEnd{0, 2147483648U, 0}));
+  EXPECT(Allowed<Worker>(worker::MenuItems{7, 0, 10000, {}}));
+  EXPECT(!Allowed<Worker>(worker::MenuItems{8, 0, 1, {}}));
+  EXPECT(!Allowed<Worker>(worker::FocusedMenuItemsEnd{8, 0}));
+  EXPECT(Allowed<App>(app::OpenPopUp{7, 2, -1, 0, 0, {}}));
 }
 
 // Desktop R27, R28, R33, R34, R39, Limits: the desktop's messages name an app
@@ -1942,6 +1991,7 @@ int main() {
   TestSwitchAndVariantLimits();
   TestGridLimits();
   TestMenuLimits();
+  TestBatchedMenuLimits();
   TestFocusAndScrollLimits();
   TestDesktopMessageLimits();
   TestAppNodeIdLimits();

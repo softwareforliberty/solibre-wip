@@ -74,6 +74,8 @@ interface "app" version=11 max-size=16384 {
     // is checked; a checked item is checkable.
     field "checkable" "bool"
     field "checked" "bool"
+    // Whether the item opens a submenu whose list follows (file-tracking R29).
+    field "submenu" "bool"
   }
   enum "overlay" {
     value "none" 0
@@ -226,6 +228,11 @@ interface "app" version=11 max-size=16384 {
     field "owner" "i32" min=-1 max=2147483647 default=-1
     // A `menu` window's items: 1 to 32 for a `menu`, none for any other kind.
     field "items" "list" of="menu-item" max=32
+    // A `menu` window's whole count when its list comes in `menu-items`
+    // batches, else 0.
+    field "count" "u32"
+    // The reserved window a submenu opens in, or -1 for none.
+    field "submenu-window" "i32" min=-1 max=2147483647 default=-1
   }
   message "destroy-window" id=4 from="app" {
     field "window" "u32" min=1 max=2147483647
@@ -401,6 +408,8 @@ interface "app" version=11 max-size=16384 {
     field "menu" "u32" max=7
     field "title" "string" min=1 max=64
     field "items" "list" of="menu-item" max=32
+    // The menu's whole count when its list comes in `menu-items` batches.
+    field "count" "u32"
   }
   message "remove-menu" id=30 from="app" {
     field "menu" "u32" max=7
@@ -448,6 +457,7 @@ interface "app" version=11 max-size=16384 {
     field "menu" "u32" max=7
     field "title" "string" min=1 max=64
     field "items" "list" of="menu-item" max=32
+    field "count" "u32"
   }
   message "focused-menus-end" id=41 from="worker" {
   }
@@ -621,10 +631,12 @@ interface "app" version=11 max-size=16384 {
     field "anchor" "i32" min=-1 max=2147483647 default=-1
     field "x" "i32" min=0 max=8192
     field "y" "i32" min=0 max=8192
-    field "items" "list" of="menu-item" min=1 max=32
+    field "items" "list" of="menu-item" max=32
     // -1, or a node whose trailing edge the menu sits 4 units after, its top
     // at the anchor's (toolkit-showcase R17).
     field "beside" "i32" min=-1 max=2147483647 default=-1
+    // The whole count when the items come in `menu-items` batches.
+    field "count" "u32"
   }
   message "pop-up-answer" id=74 from="worker" {
     field "pop-up" "u32" min=1 max=2147483647
@@ -805,5 +817,33 @@ interface "app" version=11 max-size=16384 {
     field "column" "u32" max=1023
     field "after-input" "bool"
     field "text" "string" max=1024
+  }
+  // A menu's list in batches (file-tracking R42), beside the old `items`:
+  // `kind` 0 a menu-bar menu, 1 a menu window, 2 a pop-up; `target` the menu
+  // index or the window; `list` 0 for the menu's own list or the id of the
+  // submenu item whose list this is; `count` the list's whole count, the same
+  // in every batch. `menu-items-end` closes the list.
+  message "menu-items" id=100 from="app" {
+    field "kind" "u8" max=2
+    field "target" "u32" max=2147483647
+    field "list" "u32" max=2147483647
+    field "count" "u32"
+    field "items" "list" of="menu-item" max=32
+  }
+  message "menu-items-end" id=101 from="app" {
+    field "kind" "u8" max=2
+    field "target" "u32" max=2147483647
+    field "list" "u32" max=2147483647
+  }
+  // The same two for the focused app's menu, from the worker.
+  message "focused-menu-items" id=102 from="worker" {
+    field "target" "u32" max=7
+    field "list" "u32" max=2147483647
+    field "count" "u32"
+    field "items" "list" of="menu-item" max=32
+  }
+  message "focused-menu-items-end" id=103 from="worker" {
+    field "target" "u32" max=7
+    field "list" "u32" max=2147483647
   }
 }

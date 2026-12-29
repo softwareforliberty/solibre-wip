@@ -52,6 +52,7 @@ interface "worker" version=10 max-size=8192 {
     field "shortcut" "string" max=16
     field "checkable" "bool"
     field "checked" "bool"
+    field "submenu" "bool"
   }
   // An app's About values (toolkit-parts R31), each a string of its rule's
   // most and empty when absent.
@@ -199,6 +200,8 @@ interface "worker" version=10 max-size=8192 {
     field "menu" "u32" max=7
     field "title" "string" min=1 max=64
     field "items" "list" of="menu-item" max=32
+    // The menu's whole count when its list comes in `menu-items` batches.
+    field "count" "u32"
   }
   message "menus-end" id=26 from="worker" {
     field "settings" "bool"
@@ -234,6 +237,7 @@ interface "worker" version=10 max-size=8192 {
     field "menu" "u32" max=7
     field "title" "string" min=1 max=64
     field "items" "list" of="menu-item" max=32
+    field "count" "u32"
   }
   message "focused-menus-end" id=35 from="core" {
   }
@@ -272,5 +276,31 @@ interface "worker" version=10 max-size=8192 {
   }
   message "open-about" id=47 from="worker" {
     field "app" "u32" max=15
+  }
+  // A menu's list in batches (file-tracking R42), beside the old `items`:
+  // `target` the menu index, `list` 0 for its own list or a submenu item's
+  // id, `count` the list's whole count, the same in every batch.
+  message "menu-items" id=48 from="worker" {
+    field "target" "u32" max=7
+    field "list" "u32" max=2147483647
+    field "count" "u32"
+    field "items" "list" of="menu-item" max=32
+  }
+  message "menu-items-end" id=49 from="worker" {
+    field "target" "u32" max=7
+    field "list" "u32" max=2147483647
+  }
+  message "focused-menu-items" id=50 from="core" {
+    field "target" "u32" max=7
+    field "list" "u32" max=2147483647
+    field "count" "u32"
+    field "items" "list" of="menu-item" max=32
+  }
+  message "focused-menu-items-end" id=51 from="core" {
+    field "target" "u32" max=7
+    field "list" "u32" max=2147483647
+  }
+  // Asks the worker to send its menus again, in batches.
+  message "send-menus" id=52 from="core" {
   }
 }
