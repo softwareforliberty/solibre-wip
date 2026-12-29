@@ -3416,6 +3416,30 @@ void TestAWheelNotchOverATallPopUpScrollsItsItems() {
   Expect(rig.output.Count("app pop-up-answer 5 3") == 1);
 }
 
+// Covers: file-tracking R43, scene-workers R24: a menu's scroll builds its own
+// window only; what the app has sent and not committed is not shown, by a wheel
+// notch or by an arrow row's step.
+void TestAMenusScrollDoesNotShowTheAppsUncommittedChange() {
+  Rig rig;
+  OpenATallPopUp(rig);
+  Apply(rig.worker, app::SetTitle{1, "Half sent"});
+  Expect(rig.worker
+             .OnCore(
+                 worker::Scroll{5, worker::ScrollSource::kWheel, 0, 120, false})
+             .has_value());
+  Expect(rig.output.Count("core window-title") == 0);
+  Expect(
+      rig.worker
+          .OnCore(worker::Pointer{5, worker::PointerKind::kMotion,
+                                  worker::Button::kLeft, 20 * 256, 1029 * 256})
+          .has_value());
+  rig.output.Advance(50'000);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core window-title") == 0);
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("core window-title 1 \"Half sent\"") == 1);
+}
+
 // Covers: toolkit-parts R25: a click on an enabled item answers it and closes
 // the pop-up; nothing goes to the app but the answer.
 void TestAClickOnAnItemAnswersItAndClosesThePopUp() {
@@ -3689,6 +3713,7 @@ int main() {
   TestAPopUpAtAPointIsAtThePoint();
   TestAPopUpTallerThanTheScreenIsAsHighAsItsRoom();
   TestAWheelNotchOverATallPopUpScrollsItsItems();
+  TestAMenusScrollDoesNotShowTheAppsUncommittedChange();
   TestThePointerOnTheArrowRowScrollsEvery50Milliseconds();
   TestAPopUpsWindowMessageIsOneTheEncoderTakes();
   TestAPopUpSmallerThanTheMinimumKeepsTheSizeItsItemsNeed();

@@ -832,8 +832,9 @@ void Worker::OnAppGone() {
 
 // ----- Windows, buffers and frames.
 
-void Worker::Commit() {
-  const CommitResult result = trees_.Commit();
+void Worker::Commit() { Present(trees_.Commit()); }
+
+void Worker::Present(const CommitResult &result) {
   for (const WindowId id : result.destroyed) {
     Remove(id);
   }
@@ -1234,12 +1235,10 @@ void Worker::OnTime() {
 // R43: the scroll steps of the menus whose pointer rests on an arrow row.
 void Worker::StepMenus() {
   const std::vector<WindowId> stale = trees_.StepMenus(output_->Now());
-  bool rebuilt = false;
   for (const WindowId window : stale) {
-    rebuilt = trees_.RebuildMenu(window).has_value() || rebuilt;
-  }
-  if (rebuilt) {
-    Commit();
+    if (trees_.RebuildMenu(window).has_value()) {
+      Present(trees_.CommitMenu(window));
+    }
   }
 }
 

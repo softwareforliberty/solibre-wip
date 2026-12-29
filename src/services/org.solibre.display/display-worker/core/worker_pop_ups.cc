@@ -339,7 +339,7 @@ void Worker::RebuildMenuIfStale(WindowId window) {
   if (const auto built = trees_.RebuildMenu(window); !built) {
     return;
   }
-  Commit();
+  Present(trees_.CommitMenu(window));
 }
 
 // A key of a menu's window: Escape closes it, answering none; no other key goes

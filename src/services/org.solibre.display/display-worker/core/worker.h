@@ -133,6 +133,9 @@ class Worker {
   /// serial of a ping the connection took.
   void SendPing(std::optional<std::uint32_t> serial);
   void Commit();
+  /// Shows what a commit made visible: new, changed and gone windows, and the
+  /// answers the app waits for.
+  void Present(const CommitResult &result);
   /// Sends the core the menus of the app as a whole set, unless a new
   /// channel is in its handshake, which `Reshow` sends it after. Stops at
   /// the first message the channel refuses and tries the whole set again

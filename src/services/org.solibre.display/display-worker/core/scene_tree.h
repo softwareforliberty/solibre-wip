@@ -685,6 +685,10 @@ class SceneTrees {
   /// that is no menu.
   std::expected<void, std::string> RebuildMenu(WindowId id);
 
+  /// Makes the rebuilt menu window `id` visible and nothing else: the app's
+  /// other pending changes wait for its own commit (R24).
+  [[nodiscard]] CommitResult CommitMenu(WindowId id);
+
   /// Drops a window of the worker's own making, pending and committed, as the
   /// app's next commit would a destroyed one.
   void Discard(WindowId id);

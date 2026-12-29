@@ -2665,6 +2665,18 @@ std::expected<void, std::string> SceneTrees::RebuildMenu(WindowId id) {
   return BuildMenu(id, std::move(menu));
 }
 
+CommitResult SceneTrees::CommitMenu(WindowId id) {
+  CommitResult result;
+  const auto found = pending_.find(id);
+  if (found == pending_.end() || found->second.fresh ||
+      !committed_.contains(id)) {
+    return result;
+  }
+  CommitKept(id, found->second, result);
+  found->second.touched.clear();
+  return result;
+}
+
 const Window *SceneTrees::Committed(WindowId id) const {
   const auto found = committed_.find(id);
   return found == committed_.end() ? nullptr : &found->second;
