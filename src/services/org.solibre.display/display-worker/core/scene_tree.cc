@@ -361,6 +361,7 @@ std::expected<void, std::string> SceneTrees::Handle(const Other & /*message*/) {
   return Problem("not a change of a scene");
 }
 
+// NOLINTNEXTLINE(misc-no-recursion): a menu window's build applies messages
 std::expected<void, std::string> SceneTrees::Apply(
     const protocol::app::FromApp &message, const SurfacePixels &pixels,
     const MappedText &text) {
@@ -473,6 +474,7 @@ std::expected<void, std::string> SceneTrees::SetSubmenu(
   return {};
 }
 
+// NOLINTNEXTLINE(misc-no-recursion): the end of a window's list builds it
 std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::MenuItemsEnd &message) {
   if (message.list != 0 && !gathering_.Gathering()) {
@@ -496,15 +498,21 @@ std::expected<void, std::string> SceneTrees::Handle(
     // The memory can't hold it, so the last list shown stays.
     return {};
   }
+  // Held when `!*list` was false above.
+  // NOLINTNEXTLINE(bugprone-unchecked-optional-access)
+  auto items = std::move(**list);
   if (menu) {
     if (!pending_menus_.Set(menu->menu,
-                            scene::MenuSpec{menu->title, **std::move(list)})) {
+                            scene::MenuSpec{menu->title, std::move(items)})) {
       return Problem("set-menu " + Number(menu->menu) +
                      " is past the menus of the app");
     }
     return {};
   }
-  return Create(*window, **std::move(list));
+  if (!window) {
+    return {};
+  }
+  return Create(*window, std::move(items));
 }
 
 std::expected<void, std::string> SceneTrees::Handle(
@@ -594,6 +602,7 @@ void SceneTrees::FitToScreen(PopUpMenu &menu,
   }
 }
 
+// NOLINTNEXTLINE(misc-no-recursion): a menu window's build applies messages
 std::expected<void, std::string> SceneTrees::Create(
     const protocol::app::CreateWindow &message,
     std::vector<scene::MenuItemSpec> items) {
@@ -642,6 +651,7 @@ std::expected<void, std::string> SceneTrees::Create(
 }
 
 // Applies the messages that build a menu's tree, which are the worker's own.
+// NOLINTNEXTLINE(misc-no-recursion): they are applied by `Apply`
 std::expected<void, std::string> SceneTrees::BuildMenu(WindowId window,
                                                        PopUpMenu menu) {
   building_ = true;

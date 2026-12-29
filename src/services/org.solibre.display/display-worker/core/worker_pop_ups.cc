@@ -62,9 +62,12 @@ std::expected<void, std::string> Worker::OnPopUpEnd(
     return std::unexpected(std::move(list.error()));
   }
   if (!*list) {
+    // `popping_` is held while a list is gathered.
+    // NOLINTNEXTLINE(bugprone-unchecked-optional-access)
     ToApp(app::PopUpAnswer{open->pop_up, 0});
     return {};
   }
+  // NOLINTNEXTLINE(bugprone-unchecked-optional-access)
   return OnOpenPopUp(*open, **std::move(list));
 }
 
