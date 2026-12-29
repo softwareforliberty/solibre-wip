@@ -71,7 +71,8 @@ field's steps drop by key, merged by the keys' event times. See
 **For fields, areas and grids the worker keeps only drawing state.** It
 edits nothing, a grid's selection included; switches, checkboxes, radio
 groups and dividers still change in it, out of scope (R39). It keeps scroll places, the caret's blink, hover and
-pressed looks and press counts, because each is how something looks or
+pressed looks and a grid's press counts (a field's and an area's are the
+toolkit's, ADR 0039), because each is how something looks or
 how input arrives, and none changes what the app holds; keyboard focus
 stays too, as out of this task's scope.
 
@@ -271,8 +272,9 @@ headers and the entry headers the Boundary rules allow.
   - `core/field_editor`, `core/area_editor`, `core/text_keys`,
     `core/selection` (moved from the worker's core): each applies a key,
     press, drag or Typing step's change to the model, over the shared
-    layout, and gives the change to send. `press_counter` and
-    `caret_blink` stay in the worker (R45).
+    layout, and gives the change to send. `press_counter` is the toolkit's
+    (it counts a field's and an area's presses by their event times, ADR
+    0039); `caret_blink` stays in the worker (R45).
   - `core/area_copy` becomes the area's model alone: the text
     (`TextRope`), caret and selection, and the serial of the text it
     holds. `core/area_view` (new): the layout cache and the shown width,
@@ -419,7 +421,7 @@ headers and the entry headers the Boundary rules allow.
   after the change;
   revealing the caret by the shared layout, and turning a press or drag
   into the pressed visual line's paragraph start and the x and y within
-  that paragraph, with the press count (`press_counter`); while a drag is
+  that paragraph, with a press count of 1 (the toolkit counts); while a drag is
   held above or below an area, it scrolls it every 50 ms, each step
   sending a drag `text-pointer` at the pointer's place in the new
   scroll (Press flow).
@@ -837,7 +839,7 @@ Guides: the brief's.
 | R42 | Toolkit menus (`menu_model`, `item_batches`, `pop_up_items`), Scene rules (`ItemList`, `ItemCount`), Protocol (`send-menus`), Display core (`MenuShortcuts`), Desktop |
 | R43 | Scene worker (`menu_scroll`, `pop_up_menu`), Display core (pop-up bound) |
 | R44 | Shared text layout, Toolkit text editing (`text_layouts`, `area_view`, `area_pending::MapForward`, `sys/text_fonts`), Protocol (`text-theme`, `text-pointer`, `text-viewport`) |
-| R45 | Scene worker (`drawn_text`, `caret_blink`, `press_counter`) |
+| R45 | Scene worker (`drawn_text`, `caret_blink`) |
 | R46 | Scene rules (`kept_messages`), Scene worker (`interaction`, `app_outbox`) |
 | Q1 | File watcher, App framework (`document_tracking`), Testing |
 | Q2 | Public headers reviewed, Testing (audit) |

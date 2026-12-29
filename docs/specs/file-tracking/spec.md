@@ -297,8 +297,9 @@ libraries' headers and docs.
   draw; a hung Spreadsheet doesn't move between cells, as on macOS. For
   fields, text areas and the grid, the worker edits nothing and keeps no
   state of its own but what drawing needs: scroll places, the caret's
-  blink, hover and pressed looks, and press counts, which are how input
-  looks or arrives, not what it changes. Keyboard focus, Tab order and the
+  blink, hover and pressed looks, and a grid's press counts, which are how
+  input looks or arrives, not what it changes. A field's and an area's press
+  counts are the toolkit's, from the presses' event times (ADR 0039). Keyboard focus, Tab order and the
   other controls the worker changes without the app stay the worker's in
   this task (Out of scope).
 - **R40:** The toolkit keeps the undo steps in the app:
@@ -610,7 +611,8 @@ R46; message and field names are the design's where not given:
   gains the event's time in milliseconds; presses, drags and releases on a
   field or area come as one message naming its node, the point as the
   pressed line's paragraph (the byte where it starts) and the x and y
-  within that paragraph, the press count, the modifiers and the time; a
+  within that paragraph, a press count of 1 (the toolkit counts double and
+  triple presses by the times), the modifiers and the time; a
   field's or area's gain and loss of keyboard focus come
   in order with its keys (R40); each field's and area's shown width and
   height, and an area's scroll place as its top shown paragraph and the y
@@ -804,3 +806,4 @@ None.
 | 2026-12-29 | R46, R40, Text protocol | Entry 22: the app's input to fields, areas and grids (`key`, `text-pointer`, `text-focus`, `grid-pointer`) is kept in order to 1,024 while its connection is full, a drag replacing the drag kept last of its node; the newest `text-viewport` of each node, and the newest `area-set` and `area-refused` of each area apart, are kept; `area-refused`'s `stale` and the toolkit's `AreaRefusal::kStale` are gone from the schema and the API (`memory` is value 0); an answer is taken for the outstanding set by its serial, and a refusal of a change puts the area back on the text before it, drops its steps and tells the app | R39 made the stale refusal impossible; the Gone list named it |
 | 2026-12-29 | Q5 | The field case alternates a key and Backspace within 1,024 bytes; the first key, the maximum and a key in a never-laid-out long paragraph are printed | spike-1 spec-reviewer 5, performance-reviewer 1 |
 | 2026-12-29 | R42, Menu protocol | The inline `items` of `set-menu`, `focused-menu`, `open-pop-up`, a menu window's `create-window` and the worker's `menu` are gone from both interfaces: a head carries its `count`, and the list comes in `menu-items` or `focused-menu-items` batches; `kMaxMenuItems`, `kMaxPopUpWidth` and `kMaxPopUpHeight` are gone (a pop-up's width is `kMenuMostWidth`); the interface versions are app 12 and worker 11 | entry 32: the old menu lists go |
+| 2026-12-29 | R39, R45, Text protocol | The toolkit counts a field's and an area's presses by their event times (ADR 0039), so the worker's `text-pointer` carries a count of 1; the worker keeps the counts of a grid's presses only. The spec and design said the worker counts all | rebuild-1 fix (project-docs, spec and architecture reviewers: the code and ADR 0039 agree, the spec didn't) |

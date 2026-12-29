@@ -107,8 +107,9 @@ flip does, such as changing the variant, waits for the app too.
 selection, typing and undo steps in text fields, multi-line text areas and
 grids are edited by the toolkit, which lays the text out with the worker's
 code to place the caret, and tells the worker what to draw. The worker draws
-the caret and selection and scrolls, keeps the blink, hover and press
-counts, and edits nothing. Keys, presses and focus reach the app in order,
+the caret and selection and scrolls, keeps the blink and hover and a grid's
+press counts, and edits nothing; the toolkit counts a field's and an area's
+presses by their times (ADR 0039). Keys, presses and focus reach the app in order,
 so a busy or hung app takes no typing until it handles them, as on macOS.
 The app can amend or reject an edit, such as a number field that refuses
 letters. Text is edited with Super and Alt as on a Mac, Ctrl being left to
