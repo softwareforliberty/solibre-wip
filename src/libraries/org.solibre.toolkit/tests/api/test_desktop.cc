@@ -508,7 +508,7 @@ void TestAMenuWindowSendsItsSubmenusAsListsAfterItsOwn() {
     return;
   }
   Expect(sub->kind == 1 && sub->target == 3 && sub->count == 3);
-  Expect(sub->items.at(0).title == "A" && sub->items.at(2).enabled == false);
+  Expect(sub->items.at(0).title == "A" && !sub->items.at(2).enabled);
   const auto own = std::ranges::find_if(lists, [](const app::MenuItems &list) {
     return list.list == 0 && list.target == 3;
   });
@@ -544,6 +544,36 @@ void TestAPickInASubmenuIsReportedAndClosesTheMenuWindow() {
   Expect(SentOf<app::DestroyWindow>(harness.Platform()).size() == 1);
 }
 
+// Covers: file-tracking R36: an answer that comes after the menu window has
+// closed reaches no one: nothing is picked and no window is closed.
+void TestAnAnswerAfterTheMenuWindowClosedReachesNoOne() {
+  Harness harness(true);
+  Desktop desktop(harness.App());
+  PopUpMenu<int> menu(harness.App());
+  FillTwoItems(menu);
+  std::size_t picks = 0;
+  const int status = RunAfterHandshake(
+      harness,
+      [&] {
+        const Bar bar = MakeBar(desktop);
+        if (bar.button == nullptr) {
+          return;
+        }
+        auto made = desktop.CreateMenuWindow(
+            *bar.button, menu.Core(),
+            {solibre::toolkit::MenuWindowSubmenu{1, {{"A", true, ""}}}},
+            [&picks](std::size_t, std::size_t) { ++picks; });
+        Expect(made.has_value());
+        if (made) {
+          made->get().Close();
+        }
+      },
+      {Messages(app::PopUpAnswer{3, 3})});
+
+  Expect(status == 1);
+  Expect(picks == 0);
+}
+
 // Covers: file-tracking R36: a place past the menu, a separator's, one given
 // twice and a submenu with no item make nothing.
 void TestASubmenuAtNoItemMakesNoWindow() {
@@ -559,9 +589,8 @@ void TestASubmenuAtNoItemMakesNoWindow() {
     if (bar.button == nullptr) {
       return;
     }
-    const auto makes = [&](std::vector<MenuWindowSubmenu> submenus) {
-      return desktop.CreateMenuWindow(*bar.button, menu.Core(),
-                                      std::move(submenus),
+    const auto makes = [&](const std::vector<MenuWindowSubmenu> &submenus) {
+      return desktop.CreateMenuWindow(*bar.button, menu.Core(), submenus,
                                       [](std::size_t, std::size_t) {});
     };
     const std::vector<solibre::toolkit::MenuWindowItem> one{{"A", true, ""}};
@@ -658,6 +687,7 @@ int main() {
   TestAMenuWindowSendsItsSubmenusAsListsAfterItsOwn();
   TestAPickInASubmenuIsReportedAndClosesTheMenuWindow();
   TestASubmenuAtNoItemMakesNoWindow();
+  TestAnAnswerAfterTheMenuWindowClosedReachesNoOne();
   TestEveryCallIsRefusedOffTheDesktopsConnection();
   TestACallBeforeTheEnvironmentIsRefusedAsNotTheDesktops();
   TestHandlersAreGivenWhatComesAfterTheyAreSet();

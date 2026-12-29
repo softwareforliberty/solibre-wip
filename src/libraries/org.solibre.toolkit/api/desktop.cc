@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <memory>
 #include <utility>
 #include <vector>
 
@@ -19,6 +20,7 @@
 #include "core/desktop_port.h"
 #include "core/window_model.h"
 #include "core_access.h"
+#include "window_node.h"
 
 namespace solibre::toolkit {
 namespace {
@@ -81,11 +83,20 @@ std::expected<std::vector<detail::SubmenuPlace>, Error> AddSubmenus(
 
 // What takes the answers of a menu window that are a submenu's items: it runs
 // `pick` with the submenu's place and the item's, closes `window` and says it
-// took the answer; any other answer is left to the menu.
+// took the answer; any other answer is left to the menu. A submenu's answer
+// that comes after `window` closed, however it closed, is taken and reaches
+// no one: the window may be gone by then.
 std::function<bool(std::uint32_t)> SubmenuPicks(
     std::vector<detail::SubmenuPlace> places,
     std::function<void(std::size_t, std::size_t)> pick, Window &window) {
-  return [places = std::move(places), pick = std::move(pick),
+  const auto open = std::make_shared<bool>(true);
+  const std::weak_ptr<bool> watching = open;
+  detail::CoreAccess::NodeOf(window).OnClosing(watching, [watching] {
+    if (const auto held = watching.lock()) {
+      *held = false;
+    }
+  });
+  return [places = std::move(places), pick = std::move(pick), open,
           &window](std::uint32_t item) {
     const auto found =
         std::ranges::find_if(places, [item](const detail::SubmenuPlace &place) {
@@ -93,6 +104,9 @@ std::function<bool(std::uint32_t)> SubmenuPicks(
         });
     if (found == places.end()) {
       return false;
+    }
+    if (!*open) {
+      return true;
     }
     pick(found->at, item - found->first);
     window.Close();
