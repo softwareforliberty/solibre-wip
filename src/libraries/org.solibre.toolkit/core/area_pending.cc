@@ -33,15 +33,6 @@ std::optional<AreaPending::Refusal> AreaPending::Refused(std::uint32_t serial) {
   return refusal;
 }
 
-std::optional<display::scene::TextRope> AreaPending::TextAt(
-    std::uint32_t serial) const {
-  const auto found = std::ranges::find(changes_, serial, &Change::after);
-  if (found == changes_.end()) {
-    return std::nullopt;
-  }
-  return found->before;
-}
-
 std::size_t AreaPending::MapForward(std::uint32_t serial,
                                     std::size_t offset) const {
   for (const Change &change : changes_) {

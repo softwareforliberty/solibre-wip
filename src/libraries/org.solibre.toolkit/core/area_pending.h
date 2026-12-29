@@ -40,10 +40,6 @@ class AreaPending {
   /// forgotten. None when no change of `serial` is kept.
   [[nodiscard]] std::optional<Refusal> Refused(std::uint32_t serial);
 
-  /// The text of serial `serial`, if a change made on it is kept.
-  [[nodiscard]] std::optional<display::scene::TextRope> TextAt(
-      std::uint32_t serial) const;
-
   /// The place in the model's text of byte `offset` of the text of serial
   /// `serial`: through each kept change made after it, an offset before a
   /// replaced range stays, one inside goes to the range's start, one after

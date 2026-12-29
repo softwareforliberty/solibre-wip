@@ -60,9 +60,6 @@ void TestAnAnswerFreesTheTextsBeforeIt() {
   pending.Changed(4, 3, Rope("abc"), 0, 0, 1);
   pending.Set(3);
   Expect(pending.Count() == 1);
-  Expect(!pending.TextAt(1).has_value() && !pending.TextAt(2).has_value());
-  const auto kept = pending.TextAt(3);
-  Expect(kept && *kept == Rope("abc"));
 }
 
 void TestAThousandChangesAreKept() {
@@ -71,8 +68,6 @@ void TestAThousandChangesAreKept() {
     pending.Changed(serial, serial - 1, Rope("x"), 0, 0, 1);
   }
   Expect(pending.Count() == 1098);
-  const auto first = pending.TextAt(1);
-  Expect(first.has_value());
 }
 
 void TestAnOffsetMapsForwardBeforeInsideAndAfterAChange() {

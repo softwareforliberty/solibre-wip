@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -19,11 +20,11 @@
 #include "../../../../../tests/support/cxx/failing_memory.h"
 #include "../support.h"
 #include "core/area_copy.h"
-#include "core/area_models.h"
 #include "core/area_pending.h"
 #include "core/field_model.h"
 #include "core/text_input.h"
 #include "core/text_keys.h"
+#include "core/typing_record.h"
 #include "core/typing_steps.h"
 #include "drawing/geometry.h"
 #include "scene/area_lines.h"
@@ -46,14 +47,15 @@ using solibre::testing::FailingMemory;
 using solibre::toolkit::detail::AreaChangeOut;
 using solibre::toolkit::detail::AreaCopy;
 using solibre::toolkit::detail::AreaGeometry;
-using solibre::toolkit::detail::AreaModels;
 using solibre::toolkit::detail::AreaPending;
 using solibre::toolkit::detail::AreaPoint;
 using solibre::toolkit::detail::FieldKey;
 using solibre::toolkit::detail::FieldLayouts;
 using solibre::toolkit::detail::FieldModel;
 using solibre::toolkit::detail::NoSteps;
+using solibre::toolkit::detail::TextChange;
 using solibre::toolkit::detail::TextInput;
+using solibre::toolkit::detail::TextModel;
 using solibre::toolkit::detail::TextOut;
 using solibre::toolkit::detail::TypingSteps;
 using solibre::toolkit::testing::FakeTextMemory;
@@ -212,11 +214,28 @@ class RowGeometry final : public AreaGeometry {
   bool ready = true;
 };
 
+/// The model of the one area a test types in: the stack's steps put an edit
+/// on its copy, or take it off. A field has none, and nothing happens.
+class AreaModel final : public TextModel {
+ public:
+  void Hold(AreaCopy &copy) { copy_ = std::ref(copy); }
+  void Apply(const FieldKey & /*field*/, const TextChange &change,
+             bool reverse) override {
+    if (copy_) {
+      // A copy that cannot hold the text keeps the text it had.
+      static_cast<void>(copy_->get().ApplyChange(change, reverse));
+    }
+  }
+
+ private:
+  std::optional<std::reference_wrapper<AreaCopy>> copy_;
+};
+
 /// An area holding `text`, its model, the stack's steps and an input.
 struct Rig {
   explicit Rig(const std::string &text) : stack(memory), steps(stack, models) {
     SeedArea(copy, text, texts);
-    models.Add(kArea, copy);
+    models.Hold(copy);
     input.AddArea(kArea, copy, pending, geometry);
   }
   [[nodiscard]] std::string Text() const {
@@ -228,7 +247,7 @@ struct Rig {
   AreaCopy copy;
   AreaPending pending;
   RowGeometry geometry;
-  AreaModels models;
+  AreaModel models;
   UndoStack stack;
   TypingSteps steps;
   Sent sent;
@@ -281,7 +300,7 @@ struct FieldRig {
   }
 
   FailingMemory memory;
-  AreaModels models;
+  AreaModel models;
   UndoStack stack;
   TypingSteps steps;
   Sent sent;

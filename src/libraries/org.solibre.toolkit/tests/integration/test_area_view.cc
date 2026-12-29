@@ -57,26 +57,8 @@ void TestNothingIsPlacedBeforeTheLayoutIsMade() {
   AreaView view(layouts, kSampleBodyId);
   view.SetViewport(100, 100, 0, 0);
   const TextRope text = Rope("abc");
-  Expect(!view.BoundaryAt(text, 0, 5, 5).has_value());
   Expect(!view.Top(text).has_value());
   Expect(!view.HasLayout());
-}
-
-void TestAPressIsPlacedAsTheWorkersLayoutPlacesIt() {
-  Maker maker;
-  TextLayouts layouts(maker);
-  MakeLayout(layouts, 1.0);
-  AreaView view(layouts, kSampleBodyId);
-  view.SetViewport(100, 100, 0, 0);
-  const TextRope text = Rope("aaaa bbbb cccc\nxy");
-
-  WorkerLayout worker(1.0, 100);
-  AreaLayoutLines lines(worker.area, text);
-  const auto second = lines.PlaceOf(15);
-  const auto placed = view.BoundaryAt(text, 15, 12, 2);
-  Expect(placed.has_value());
-  Expect(placed == lines.BoundaryAt({12, second.top + 2}));
-  Expect(view.HasLayout());
 }
 
 void TestTheTopIsTheTopParagraphsTopAndTheYWithinIt() {
@@ -90,6 +72,7 @@ void TestTheTopIsTheTopParagraphsTopAndTheYWithinIt() {
   WorkerLayout worker(1.0, 100);
   AreaLayoutLines lines(worker.area, text);
   Expect(view.Top(text) == lines.PlaceOf(15).top + 3);
+  Expect(view.HasLayout());
 }
 
 void TestANewThemeMakesTheLayoutAnew() {
@@ -99,12 +82,14 @@ void TestANewThemeMakesTheLayoutAnew() {
   AreaView view(layouts, kSampleBodyId);
   view.SetViewport(100, 100, 0, 0);
   const TextRope text = Rope("aaaa bbbb cccc");
-  const auto before = view.BoundaryAt(text, 0, 95, 1);
+  const auto before = view.Lines(text);
+  Expect(before != nullptr);
+  const std::size_t before_at = before->BoundaryAt({95, 1});
   MakeLayout(layouts, 2.0);
-  const auto after = view.BoundaryAt(text, 0, 95, 1);
-  Expect(before.has_value() && after.has_value());
+  const auto after = view.Lines(text);
+  Expect(after != nullptr);
   // At twice the size the same point is over half the text.
-  Expect(before.value_or(0) > after.value_or(0));
+  Expect(before_at > after->BoundaryAt({95, 1}));
 }
 
 void TestTheEditorReadsTheLinesTheScaleAndTheShownHeight() {
@@ -131,7 +116,6 @@ void TestTheEditorReadsTheLinesTheScaleAndTheShownHeight() {
 int main() {
   TestTheViewportIsWhatTheWorkerSaid();
   TestNothingIsPlacedBeforeTheLayoutIsMade();
-  TestAPressIsPlacedAsTheWorkersLayoutPlacesIt();
   TestTheTopIsTheTopParagraphsTopAndTheYWithinIt();
   TestANewThemeMakesTheLayoutAnew();
   TestTheEditorReadsTheLinesTheScaleAndTheShownHeight();

@@ -26,7 +26,6 @@
 #include "scene/theme_fonts.h"
 #include "text_input.h"
 #include "text_keys.h"
-#include "text_models.h"
 #include "typing_record.h"
 #include "typing_steps.h"
 
@@ -50,6 +49,22 @@ display::Modifiers ModifiersOf(std::uint8_t modifiers) {
 bool IsEnter(std::uint32_t keysym) {
   return keysym == display::keysym::kReturn ||
          keysym == display::keysym::kKeypadEnter;
+}
+
+// Puts `change` on a field's model, or takes it off when `reverse`: false
+// when the change does not fit the text.
+bool ApplyToField(FieldModel &model, const TextChange &change, bool reverse) {
+  // Applied, the change turns `removed` into `inserted`; reversed, back.
+  const std::string_view taken = reverse ? change.inserted : change.removed;
+  const std::string_view given = reverse ? change.removed : change.inserted;
+  if (change.start > model.text.size() ||
+      taken.size() > model.text.size() - change.start) {
+    return false;
+  }
+  model.text.replace(change.start, taken.size(), given);
+  model.caret = reverse ? change.caret_before : change.caret_after;
+  model.anchor = reverse ? change.anchor_before : change.anchor_after;
+  return true;
 }
 
 }  // namespace

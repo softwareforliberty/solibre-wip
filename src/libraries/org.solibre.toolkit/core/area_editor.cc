@@ -85,12 +85,6 @@ void AreaEditor::Select(std::size_t anchor, std::size_t caret) {
   goal_.reset();
 }
 
-void AreaEditor::TextSet() {
-  caret_ = 0;
-  anchor_ = 0;
-  goal_.reset();
-}
-
 void AreaEditor::Clamp(const scene::TextRope &text) {
   caret_ = std::min(caret_, text.Size());
   anchor_ = std::min(anchor_, text.Size());

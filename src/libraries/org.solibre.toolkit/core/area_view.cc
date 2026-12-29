@@ -27,17 +27,6 @@ void AreaView::SetViewport(double width, double height,
   top_y_ = top_y;
 }
 
-std::optional<std::size_t> AreaView::BoundaryAt(
-    const display::scene::TextRope &text, std::size_t paragraph, double x,
-    double y) {
-  display::AreaLayout *area = Layout();
-  if (area == nullptr) {
-    return std::nullopt;
-  }
-  display::AreaLayoutLines lines(*area, text);
-  return lines.BoundaryAt({x, lines.PlaceOf(paragraph).top + y});
-}
-
 std::unique_ptr<display::AreaLines> AreaView::Lines(
     const display::scene::TextRope &text) {
   display::AreaLayout *area = Layout();

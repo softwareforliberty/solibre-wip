@@ -155,19 +155,6 @@ std::pair<std::size_t, std::size_t> SegmentAt(const FieldView &view, double x) {
 
 }  // namespace
 
-void FieldEditor::TakeFocus(std::int64_t now) { blink_.TakeFocus(now); }
-
-void FieldEditor::Touch(std::int64_t now) { blink_.Touch(now); }
-
-bool FieldEditor::CaretShown(std::int64_t now, bool focused) const {
-  return blink_.Shown(now, focused);
-}
-
-std::optional<std::int64_t> FieldEditor::NextBlink(std::int64_t now,
-                                                   bool focused) const {
-  return blink_.NextChange(now, focused);
-}
-
 std::optional<std::pair<std::size_t, std::size_t>> FieldEditor::Selection()
     const {
   return SelectionBetween(caret_, anchor_);
@@ -181,15 +168,6 @@ void FieldEditor::Snap(const FieldView &view) {
       --*byte;
     }
   }
-}
-
-void FieldEditor::Settle(const FieldView &view) { Snap(view); }
-
-void FieldEditor::TextChanged(const FieldView &view) {
-  caret_ = view.text.size();
-  anchor_ = caret_;
-  presses_.Reset();
-  Snap(view);
 }
 
 void FieldEditor::Select(std::size_t caret, std::size_t anchor,
@@ -288,18 +266,6 @@ void FieldEditor::PressAt(double x, bool shift, std::int64_t now,
 void FieldEditor::DragTo(double x, const FieldView &view) {
   Snap(view);
   caret_ = view.layout->HitTest(x);
-}
-
-double FieldEditor::Scroll(const FieldView &view, double inner_width) {
-  const double x = view.layout->CaretX(caret_);
-  if (x < scroll_) {
-    scroll_ = x;
-  } else if (x > scroll_ + inner_width) {
-    scroll_ = x - inner_width;
-  }
-  const double most = std::max(0.0, view.layout->width - inner_width);
-  scroll_ = std::clamp(scroll_, 0.0, most);
-  return scroll_;
 }
 
 }  // namespace solibre::display

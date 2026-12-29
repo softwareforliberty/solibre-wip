@@ -430,13 +430,6 @@ void TestUndoAndRedoKeysChangeNothingInTheEditor() {
   Expect(rig.Text() == "ad" && rig.Caret() == 1);
 }
 
-void TestATextSetByTheAppPutsTheCaretAtTheStart() {
-  Rig rig("abc");
-  rig.At(3);
-  rig.Editor().TextSet();
-  Expect(rig.Caret() == 0 && !rig.Editor().Selection().has_value());
-}
-
 void TestAnEditTheMemoryCantHoldChangesNothing() {
   SometimesFailing allocator;
   Rig rig("abcd", allocator);
@@ -570,7 +563,6 @@ int main() {
   TestAPageBeyondTheTextGoesToItsStartOrEnd();
   TestPageMovesFromTheSelectionsStartAndEndAndKeepTheHorizontalPlace();
   TestUndoAndRedoKeysChangeNothingInTheEditor();
-  TestATextSetByTheAppPutsTheCaretAtTheStart();
   TestAnEditTheMemoryCantHoldChangesNothing();
   TestAPressPutsTheCaretAtTheNearestBoundary();
   TestAPressWithShiftExtendsTheSelectionToTheNearestBoundary();

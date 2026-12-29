@@ -1,6 +1,6 @@
-// A field's editing state (R28 to R33, R35; text-editor R42, R44): the caret
-// and the end of the selection that stays put, the sideways scroll that keeps
-// the caret in the box, and the last press for a double press. It edits by
+// A field's editing state (R29 to R33; text-editor R42, R44): the caret and
+// the end of the selection that stays put, and the last press for a double
+// press. The worker keeps the blink and the scroll. It edits by
 // graphemes in logical order, and by words, over the field's text and its
 // `TextLayout`, whose caret stops are the grapheme boundaries and whose
 // segments are the words. Caret and anchor are always grapheme boundaries of
@@ -16,7 +16,6 @@
 #include <utility>
 
 #include "press_counter.h"
-#include "scene/caret_blink.h"
 #include "scene/text_layout.h"
 #include "text_keys.h"
 
@@ -70,38 +69,11 @@ class FieldEditor {
   /// selection runs from where the press began to the nearest boundary.
   void DragTo(double x, const FieldView &view);
 
-  /// The text changed under the editor, as an edit of the editor's own
-  /// does: caret and anchor stay where they were when the text has a boundary
-  /// there, else go to the nearest one before.
-  void Settle(const FieldView &view);
-
-  /// The text was set by the app (R35): the caret to its end and nothing
-  /// selected.
-  void TextChanged(const FieldView &view);
-
   /// The model of the field moved the caret and anchor outside the editor, as
   /// the app's undo or an earlier text does: they are now `caret` and
   /// `anchor`, snapped to the boundaries of the view's text. The presses'
   /// count stays.
   void Select(std::size_t caret, std::size_t anchor, const FieldView &view);
-
-  /// The field took the focus at `now` (microseconds), or its window took
-  /// keyboard focus: the caret starts shown (R28).
-  void TakeFocus(std::int64_t now);
-
-  /// A key or pointer event of the window at `now` (R28).
-  void Touch(std::int64_t now);
-
-  /// Whether the caret is shown at `now`: 500 ms shown and 500 ms hidden in
-  /// turn from the focus while the window has keyboard focus (`focused`),
-  /// and shown for good 10 seconds after the later of the last event and the
-  /// focus (R28).
-  [[nodiscard]] bool CaretShown(std::int64_t now, bool focused) const;
-
-  /// When the caret next changes, after `now`, while it blinks; nothing when
-  /// it does not (R46).
-  [[nodiscard]] std::optional<std::int64_t> NextBlink(std::int64_t now,
-                                                      bool focused) const;
 
   /// The selected bytes, `[first, last)`, or nothing when none is.
   [[nodiscard]] std::optional<std::pair<std::size_t, std::size_t>> Selection()
@@ -111,10 +83,6 @@ class FieldEditor {
   [[nodiscard]] std::size_t Anchor() const { return anchor_; }
   [[nodiscard]] std::size_t Caret() const { return caret_; }
 
-  /// The sideways scroll, in device pixels, after moving it the least that
-  /// keeps the caret inside `inner_width` device pixels (R33).
-  [[nodiscard]] double Scroll(const FieldView &view, double inner_width);
-
  private:
   [[nodiscard]] std::optional<std::string> Delete(TextCommand key,
                                                   const FieldView &view);
@@ -123,10 +91,8 @@ class FieldEditor {
 
   std::size_t caret_ = 0;
   std::size_t anchor_ = 0;
-  double scroll_ = 0;
-  /// The presses' count, for a double press, and the caret's blink.
+  /// The presses' count, for a double press.
   PressCounter presses_;
-  CaretBlink blink_;
 };
 
 }  // namespace solibre::display

@@ -50,12 +50,6 @@ class AreaView final : public AreaGeometry {
   [[nodiscard]] std::size_t TopParagraph() const { return top_paragraph_; }
   [[nodiscard]] double TopY() const { return top_y_; }
 
-  /// The byte of `text` nearest the point `(x, y)` within the paragraph
-  /// that starts at byte `paragraph`; none when no layout is made yet.
-  [[nodiscard]] std::optional<std::size_t> BoundaryAt(
-      const display::scene::TextRope &text, std::size_t paragraph, double x,
-      double y);
-
   /// The top of the content that the worker shows, in the layout's own
   /// units; none when no layout is made yet.
   [[nodiscard]] std::optional<double> Top(const display::scene::TextRope &text);

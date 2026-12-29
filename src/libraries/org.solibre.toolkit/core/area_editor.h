@@ -75,10 +75,6 @@ class AreaEditor {
   /// The button is up.
   void Release();
 
-  /// R10: the app set the text, so the caret is at its start and nothing is
-  /// selected.
-  void TextSet();
-
   /// The caret and the selection's other end, set as a press sets them.
   void Select(std::size_t anchor, std::size_t caret);
 
