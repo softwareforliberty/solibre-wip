@@ -3418,6 +3418,38 @@ void TestAMenuSwitchedInOneBatchGivesFocusToNoWindowBetween() {
   CHECK(rig.model.FocusCalls().asked == before.asked);
 }
 
+// Covers: file-tracking R36, ADR 0040: a submenu is a menu window that names
+// its menu window as its owner, and is stacked above it
+void TestAMenuWindowMayNameAMenuWindowAsItsOwner() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  const WindowKey menu = OpenMenu(rig, two.world, 3);
+  worker::Window submenu{4, "s", 100, 80};
+  submenu.kind = worker::WindowKind::kMenu;
+  submenu.owner = 3;
+  rig.model.OnWorker(two.world.desktop.worker, submenu, 0);
+  const auto *shown = Shown(rig, WindowKey{two.world.desktop.app, 4});
+  CHECK(shown->owner == std::optional(menu));
+  CHECK(rig.model.Windows().BottomToTop().back().key ==
+        (WindowKey{two.world.desktop.app, 4}));
+}
+
+// Covers: file-tracking R36, ADR 0040: a menu window's owner is a menu window,
+// and no other window
+void TestAMenuWindowOwnedByAnythingButAMenuWindowIsAProtocolError() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  OpenBarAndDock(rig, two.world.desktop.worker);
+  OpenMenu(rig, two.world, 3);
+  worker::Window submenu{4, "s", 100, 80};
+  submenu.kind = worker::WindowKind::kMenu;
+  submenu.owner = 1;
+  rig.model.OnWorker(two.world.desktop.worker, submenu, 0);
+  CHECK(rig.output.printed.size() == 1);
+  CHECK(rig.model.Windows().Find(WindowKey{two.world.desktop.app, 4}) ==
+        nullptr);
+}
+
 // Covers: desktop R26: a menu shown first and then the old one removed
 void TestAMenuShownBeforeTheOldOneIsRemovedKeepsTheReturnWindow() {
   Rig rig;
@@ -3931,7 +3963,8 @@ void TestTheFocusedAppsSetPassesToTheDesktopsWorker() {
   SendMenu(rig, top.worker, 0, "File", {worker::MenuItem{3, "Open", true, ""}});
   rig.model.OnWorker(top.worker, worker::MenusEnd{false, 1}, 0);
   const auto apps = rig.output.To<worker::FocusedApp>(desktop);
-  CHECK(!apps.empty() && apps.back().app == 1);
+  const bool told = !apps.empty() && apps.back().app == 1;
+  CHECK(told);
   const auto heads = rig.output.To<worker::FocusedMenu>(desktop);
   const bool head = heads.size() == 1 && heads.at(0).title == "File" &&
                     heads.at(0).items.empty() && heads.at(0).count == 1;
@@ -4279,6 +4312,8 @@ int main() {
   TestAMenuClosedWithNothingAfterItReturnsFocusAtTheNextEvent();
   TestAnotherWorkersMessageGivesTheFocusBackBeforeItIsHandled();
   TestAMenuSwitchedInOneBatchGivesFocusToNoWindowBetween();
+  TestAMenuWindowMayNameAMenuWindowAsItsOwner();
+  TestAMenuWindowOwnedByAnythingButAMenuWindowIsAProtocolError();
   TestAMenuShownBeforeTheOldOneIsRemovedKeepsTheReturnWindow();
   TestAMenuRemovedAndANormalWindowShownNextFocusesTheNewWindow();
   TestANormalWindowShownBeforeTheMenuIsRemovedGetsTheFocusBack();

@@ -274,6 +274,8 @@ class DisplayModel final : public FrameSource,
   [[nodiscard]] bool OwnerIsValid(const WorkerState &state,
                                   const WindowKey &key,
                                   const protocol::worker::Window &opened);
+  [[nodiscard]] bool MenuOwnerIsValid(const WorkerState &state,
+                                      const protocol::worker::Window &opened);
   /// R26: closes the menu that is open, an app's pop-up or the desktop's.
   void CloseMenus();
   /// Tells the worker of a new window it has the keyboard focus, and the

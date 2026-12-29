@@ -38,7 +38,6 @@
 #include "router.h"
 #include "scene.h"
 #include "scene/kept_messages.h"
-#include "scene/menus.h"
 #include "session.h"
 #include "startup.h"
 #include "variant_store.h"
@@ -799,6 +798,23 @@ void DisplayModel::CloseMenus() {
   }
 }
 
+// ADR 0040: a submenu is a menu window owned by a menu window; else a
+// protocol error, and false.
+bool DisplayModel::MenuOwnerIsValid(const WorkerState &state,
+                                    const worker::Window &opened) {
+  if (opened.kind != worker::WindowKind::kMenu || opened.owner == 0) {
+    return true;
+  }
+  const Window *owner = stack_.Find(WindowKey{state.App(), opened.owner});
+  if (owner != nullptr && owner->kind == WindowKind::kMenu) {
+    return true;
+  }
+  OnProtocolError(state.Id(), "window " + std::to_string(opened.window) +
+                                  " has owner " + std::to_string(opened.owner) +
+                                  ", which is not a menu window");
+  return false;
+}
+
 // A window that is new has the keyboard focus, which `before` had.
 void DisplayModel::GiveFocusTo(WorkerId worker, std::uint32_t window,
                                const std::optional<WindowKey> &before) {
@@ -816,6 +832,9 @@ void DisplayModel::ShowDesktopWindow(WorkerState &state, const WindowKey &key,
                                      const worker::Window &opened,
                                      const std::optional<WindowKey> &before) {
   const PixelRect place{opened.x, opened.y, opened.width, opened.height};
+  if (!MenuOwnerIsValid(state, opened)) {
+    return;
+  }
   // A menu shown in the sync that removed the shown one takes over the window
   // focus was to return to, so that window sees no focus in between (R26).
   std::optional<WindowKey> takes_over;
@@ -830,6 +849,9 @@ void DisplayModel::ShowDesktopWindow(WorkerState &state, const WindowKey &key,
     return;
   }
   window->worker = state.Id();
+  if (opened.owner != 0) {
+    window->owner = WindowKey{state.App(), opened.owner};
+  }
   startup_.FirstWindowShown();
   state.OnWindow(opened);
   session_.DamageUnits(window->content);
