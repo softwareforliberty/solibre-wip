@@ -3625,6 +3625,52 @@ void TestThePointerOnASubmenuItemOpensItsSubmenuWindow() {
   Expect(LoggedPart(rig.output, " owner 2"));
 }
 
+// Covers: file-tracking R36: the pointer coming onto another item of the menu
+// closes the submenu.
+void TestThePointerOnAnotherItemClosesTheSubmenu() {
+  DesktopRig rig;
+  MakeAMenuWithASubmenu(rig.worker);
+  MovePointerInMenuTo(rig.worker, 2, 50);
+  rig.output.ForgetLog();
+  MovePointerInMenuTo(rig.worker, 2, 10);
+  Expect(rig.output.Count("core window-gone 3") == 1);
+}
+
+// Covers: file-tracking R36: the pointer on the menu's padding leaves the
+// submenu open, and on a separator closes it.
+void TestThePointerOnPaddingKeepsTheSubmenuAndOnASeparatorClosesIt() {
+  DesktopRig rig;
+  MakeAMenuWithASubmenu(rig.worker);
+  MovePointerInMenuTo(rig.worker, 2, 50);
+  rig.output.ForgetLog();
+  MovePointerInMenuTo(rig.worker, 2, 2);
+  Expect(rig.output.Count("core window-gone 3") == 0);
+  MovePointerInMenuTo(rig.worker, 2, 33);
+  Expect(rig.output.Count("core window-gone 3") == 1);
+}
+
+// Covers: file-tracking R36: whatever closes the menu closes its submenu.
+void TestDestroyingTheMenuClosesItsSubmenu() {
+  DesktopRig rig;
+  MakeAMenuWithASubmenu(rig.worker);
+  MovePointerInMenuTo(rig.worker, 2, 50);
+  rig.output.ForgetLog();
+  Apply(rig.worker, app::DestroyWindow{2});
+  Apply(rig.worker, app::Commit{});
+  Expect(rig.output.Count("core window-gone 3") == 1);
+}
+
+// Covers: file-tracking R36: a pick in the submenu answers the app for the
+// menu window, with the item picked.
+void TestAPickInTheSubmenuAnswersForItsMenu() {
+  DesktopRig rig;
+  MakeAMenuWithASubmenu(rig.worker);
+  MovePointerInMenuTo(rig.worker, 2, 50);
+  rig.output.ForgetLog();
+  ClickInFirstItem(rig.worker, 3);
+  Expect(rig.output.Count("app pop-up-answer 2 11") == 1);
+}
+
 // Covers: toolkit-parts R27: a window of another kind with items is a
 // protocol error, and no node message names a built menu. A `menu` window
 // with no item is one too.
@@ -3679,6 +3725,10 @@ int main() {
   TestTheLargestPopUpIsWithinTheBounds();
   TestAClickOnASubmenuItemOpensItsSubmenuWindow();
   TestThePointerOnASubmenuItemOpensItsSubmenuWindow();
+  TestThePointerOnAnotherItemClosesTheSubmenu();
+  TestThePointerOnPaddingKeepsTheSubmenuAndOnASeparatorClosesIt();
+  TestDestroyingTheMenuClosesItsSubmenu();
+  TestAPickInTheSubmenuAnswersForItsMenu();
   TestADesktopMenuReportsPicksAndEscapeAndStaysOpen();
   TestAMenuWindowHasItsItemsAndNoOtherWindowHasAny();
   TestAKeyCarriesTheModifiersHeldAsItIsSent();

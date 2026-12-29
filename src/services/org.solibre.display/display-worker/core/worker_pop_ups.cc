@@ -214,7 +214,9 @@ void Worker::AnswerMenu(WindowId window, std::uint32_t item) {
     ClosePopUp(item);
     Flush();
   } else if (!app_gone_) {
-    ToApp(app::PopUpAnswer{window, item});
+    // A pick in a submenu is answered for its menu, which the app knows (R36).
+    const bool in_submenu = submenu_ && submenu_->window == window;
+    ToApp(app::PopUpAnswer{in_submenu ? submenu_->menu : window, item});
   }
 }
 
@@ -301,8 +303,13 @@ void Worker::HoverMenuRow(const protocol::worker::Pointer &pointer) {
     return;
   }
   const auto row = menu->RowAt(pointer.y / kPointerSteps);
-  if (row && row->opens_submenu) {
+  if (!row) {
+    return;
+  }
+  if (row->opens_submenu) {
     OpenSubmenu(pointer.window, row->item);
+  } else if (submenu_ && submenu_->menu == pointer.window) {
+    CloseSubmenu();
   }
 }
 
