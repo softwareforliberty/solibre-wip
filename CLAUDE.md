@@ -21,6 +21,8 @@ stops at its first finding; a test failure refuses 18 to 27 minutes in;
 and a passing run takes up to 38 minutes (files-app, 2026-12-28), longer
 while an audit holds the heavy slot. The audit lints every other source a
 change reaches and builds the fuzz harnesses, which a commit leaves out.
+On a vibe/ branch a commit runs only the quick checks (vibes' gate-light),
+and the whole gate runs at each builder handoff (vibes' bin/full-gate).
 
 1. **Run the quick checks:** run `scripts/on-commit/gate.bash --only quick`
    from the checkout's root, after your last edit and before every commit,
