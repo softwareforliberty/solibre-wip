@@ -723,7 +723,8 @@ std::optional<std::string> SceneTrees::DesktopWindowProblem(
   const auto count = std::ranges::count_if(pending_, [&m](const auto &entry) {
     return entry.second.window.kind == m.kind;
   });
-  if (count >= (m.kind == WindowKind::kMenu ? 2 : 1)) {
+  // A menu, its submenu and a menu of the dock's own: three (R36).
+  if (count >= (m.kind == WindowKind::kMenu ? 3 : 1)) {
     return "more desktop windows of its kind than the limit";
   }
   if (m.anchor >= 0) {

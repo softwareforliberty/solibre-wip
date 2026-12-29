@@ -19,7 +19,6 @@
 #include "../pixel_leases.h"
 #include "core/pixels.h"
 #include "protocol/worker.h"
-#include "scene/menus.h"
 
 // The sizes, ids and times are the cases' own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -619,10 +618,15 @@ void TestTheDesktopMayHoldOneBarOneDockAndTwoMenus() {
       !desktop.Check(DesktopWindow(4, worker::WindowKind::kMenu)).has_value());
   desktop.OnWindow(
       std::get<worker::Window>(DesktopWindow(4, worker::WindowKind::kMenu)));
+  // A menu, its submenu and a menu of the dock's own (R36, ADR 0039).
   Expect(
-      desktop.Check(DesktopWindow(5, worker::WindowKind::kMenu)).has_value());
+      !desktop.Check(DesktopWindow(5, worker::WindowKind::kMenu)).has_value());
+  desktop.OnWindow(
+      std::get<worker::Window>(DesktopWindow(5, worker::WindowKind::kMenu)));
+  Expect(
+      desktop.Check(DesktopWindow(6, worker::WindowKind::kMenu)).has_value());
   // Normal windows are not counted with them.
-  Expect(!desktop.Check(DesktopWindow(5, worker::WindowKind::kNormal))
+  Expect(!desktop.Check(DesktopWindow(6, worker::WindowKind::kNormal))
               .has_value());
 }
 
@@ -635,6 +639,8 @@ void TestAGoneOrRemovedDesktopWindowFreesItsPlaceForItsKind() {
       std::get<worker::Window>(DesktopWindow(2, worker::WindowKind::kMenu)));
   desktop.OnWindow(
       std::get<worker::Window>(DesktopWindow(3, worker::WindowKind::kMenu)));
+  desktop.OnWindow(
+      std::get<worker::Window>(DesktopWindow(5, worker::WindowKind::kMenu)));
   Expect(
       desktop.Check(DesktopWindow(4, worker::WindowKind::kMenu)).has_value());
   static_cast<void>(desktop.RemoveWindow(2));

@@ -436,7 +436,7 @@ void TestTheDesktopsWindowsKeepTheirKindAndPlace() {
   Expect(trees.Committed(3)->x == 8 && trees.Committed(3)->y == 9);
 }
 
-void TestOnlyOneBarOneDockAndTwoMenusAtATime() {
+void TestOnlyOneBarOneDockAndThreeMenusAtATime() {
   SceneTrees trees = ForTheDesktop();
   Expect(Says(trees, CreateKind(1, app::WindowKind::kBar, 100, 28)) == "ok");
   Expect(Says(trees, CreateKind(2, app::WindowKind::kBar, 100, 28)) ==
@@ -446,11 +446,13 @@ void TestOnlyOneBarOneDockAndTwoMenusAtATime() {
          "more desktop windows of its kind than the limit");
   Expect(Says(trees, CreateKind(5, app::WindowKind::kMenu, 100, 68)) == "ok");
   Expect(Says(trees, CreateKind(6, app::WindowKind::kMenu, 100, 68)) == "ok");
-  Expect(Says(trees, CreateKind(7, app::WindowKind::kMenu, 100, 68)) ==
+  // A menu, its submenu and a menu of the dock's own (R36).
+  Expect(Says(trees, CreateKind(7, app::WindowKind::kMenu, 100, 68)) == "ok");
+  Expect(Says(trees, CreateKind(8, app::WindowKind::kMenu, 100, 68)) ==
          "more desktop windows of its kind than the limit");
   // A destroyed one makes room.
   Expect(Says(trees, Destroy(6)) == "ok");
-  Expect(Says(trees, CreateKind(7, app::WindowKind::kMenu, 100, 68)) == "ok");
+  Expect(Says(trees, CreateKind(8, app::WindowKind::kMenu, 100, 68)) == "ok");
 }
 
 void TestADesktopWindowOfNoSizeNeedsAnAnchorAndANormalOneNeedsItsMinimum() {
@@ -3374,7 +3376,7 @@ int main() {
   TestAButtonKeepsItsHoverEventsAndASurfaceItsAlpha();
   TestAnAppThatIsNotTheDesktopMakesNormalWindowsOnly();
   TestTheDesktopsWindowsKeepTheirKindAndPlace();
-  TestOnlyOneBarOneDockAndTwoMenusAtATime();
+  TestOnlyOneBarOneDockAndThreeMenusAtATime();
   TestADesktopWindowOfNoSizeNeedsAnAnchorAndANormalOneNeedsItsMinimum();
   TestAWindowKeepsItsButtonsAndItsOwner();
   TestAnAppMakesPanelWindowsAndTheDesktopDoesNot();

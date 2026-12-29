@@ -201,7 +201,8 @@ std::optional<std::string> WorkerState::CheckKind(
     return "window " + Number(window.window) +
            " is a desktop window, from an app that is not the desktop";
   }
-  const std::size_t most = window.kind == worker::WindowKind::kMenu ? 2 : 1;
+  // A menu, its submenu and a menu of the dock's own: three (R36).
+  const std::size_t most = window.kind == worker::WindowKind::kMenu ? 3 : 1;
   const auto open = std::ranges::count_if(windows_, [&](const auto &entry) {
     return entry.second.kind == window.kind && !entry.second.removed;
   });

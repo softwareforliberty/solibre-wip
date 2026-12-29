@@ -457,7 +457,7 @@ Result WindowModel::CheckWindow(const WindowSpec &spec, std::size_t windows,
 // none of.
 Result WindowModel::CheckDesktopWindow(const WindowSpec &spec,
                                        std::size_t of_kind) {
-  const std::size_t most = spec.kind == WindowKind::kMenu ? 2 : 1;
+  const std::size_t most = spec.kind == WindowKind::kMenu ? 3 : 1;
   if (of_kind >= most) {
     return std::unexpected(Error::kTooManyDesktopWindows);
   }

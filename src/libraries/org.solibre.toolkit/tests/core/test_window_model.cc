@@ -1373,7 +1373,7 @@ WindowSpec Desktop(WindowKind kind, Size size) {
 }
 
 // Covers: desktop R34, R35: a bar or a dock has the floor of its kind
-// and no minimum of its own, and the desktop has one of each and two menus.
+// and no minimum of its own, and the desktop has one of each and three menus.
 void TestADesktopWindowHasItsKindsFloorAndLimit() {
   const auto bar = Desktop(WindowKind::kBar, {1280, 28});
   Expect(WindowModel::CheckWindow(bar, 0, 0).has_value());
@@ -1398,13 +1398,13 @@ void TestADesktopWindowHasItsKindsFloorAndLimit() {
 }
 
 // Covers: desktop R35: a menu window is fitted, so it has no size, and
-// the desktop has two.
-void TestAMenuWindowIsFittedAndTheDesktopHasTwo() {
+// the desktop has three: a menu, its submenu and a menu of the dock's own.
+void TestAMenuWindowIsFittedAndTheDesktopHasThree() {
   WindowSpec menu = Desktop(WindowKind::kMenu, {0, 0});
   menu.anchor = 3;
   Expect(WindowModel::CheckWindow(menu, 0, 0).has_value());
-  Expect(WindowModel::CheckWindow(menu, 2, 1).has_value());
-  Expect(Refused(WindowModel::CheckWindow(menu, 2, 2),
+  Expect(WindowModel::CheckWindow(menu, 2, 2).has_value());
+  Expect(Refused(WindowModel::CheckWindow(menu, 3, 3),
                  Error::kTooManyDesktopWindows));
 }
 
@@ -2176,7 +2176,7 @@ int main() {
   TestTheDevicePixelsOfAllTheWindowsAreCheckedBeforeAWindowIsMade();
   TestWindowRulesAreCheckedBeforeAWindowIsMade();
   TestADesktopWindowHasItsKindsFloorAndLimit();
-  TestAMenuWindowIsFittedAndTheDesktopHasTwo();
+  TestAMenuWindowIsFittedAndTheDesktopHasThree();
   TestADesktopWindowsPlaceIsWithinTheScreensBounds();
   TestTheCreationCarriesTheKindThePlaceAndTheAnchor();
   TestAMenuWindowsListFollowsItsCreationInBatches();
