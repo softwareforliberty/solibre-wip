@@ -82,29 +82,48 @@ worker::Window Described(WindowId id, const Window &window, int width,
           window.owner};
 }
 
-// The most entries the old `menu` holds on the wire.
-constexpr std::size_t kWireMost = 32;
+// The most entries a `menu-items` batch holds.
+constexpr std::size_t kBatchMost = 32;
 
 // The `kind` of a pop-up's list in `menu-items` (R42).
 constexpr std::uint8_t kPopUpList = 2;
 
-// The menus as the core is to have them: a `menu` for each, between a
-// begin and an end.
+// A list of `items` as batches of `menu-items` and the end, `list` 0 for the
+// menu's own or the id of the submenu item it belongs to.
+void AppendList(std::uint32_t menu, std::uint32_t list,
+                const std::vector<scene::MenuItemSpec> &items,
+                std::vector<ToCoreMessage> &set) {
+  for (std::size_t from = 0; from < items.size(); from += kBatchMost) {
+    worker::MenuItems batch{
+        menu, list, static_cast<std::uint32_t>(items.size()), {}};
+    const std::size_t stop = std::min(items.size(), from + kBatchMost);
+    for (std::size_t at = from; at < stop; ++at) {
+      const scene::MenuItemSpec &item = items.at(at);
+      batch.items.push_back({item.item, item.title, item.enabled, item.shortcut,
+                             item.checkable, item.checked, item.is_submenu});
+    }
+    set.emplace_back(std::move(batch));
+  }
+  set.emplace_back(worker::MenuItemsEnd{menu, list});
+}
+
+// The menus as the core is to have them: for each, its `menu` with the
+// count, the lists of its items and of its submenus, between a begin and an
+// end.
 std::vector<ToCoreMessage> MenuSet(const scene::AppMenus &menus) {
   std::vector<ToCoreMessage> set;
   set.emplace_back(worker::MenusBegin{});
   std::uint32_t index = 0;
   for (const scene::MenuSpec &spec : menus.Menus()) {
-    worker::Menu menu{index++, spec.title, {}};
-    // The core's `menu` still holds 32 entries on the wire: the rest of a
-    // longer list goes in batches once the core takes them (entry 29).
-    for (std::size_t at = 0; at < std::min(spec.items.size(), kWireMost);
-         ++at) {
-      const scene::MenuItemSpec &item = spec.items.at(at);
-      menu.items.push_back({item.item, item.title, item.enabled, item.shortcut,
-                            item.checkable, item.checked});
+    set.emplace_back(worker::Menu{
+        index, spec.title, {}, static_cast<std::uint32_t>(spec.items.size())});
+    AppendList(index, 0, spec.items, set);
+    for (const scene::MenuItemSpec &item : spec.items) {
+      if (item.is_submenu) {
+        AppendList(index, item.item, item.submenu, set);
+      }
     }
-    set.emplace_back(std::move(menu));
+    ++index;
   }
   set.emplace_back(worker::MenusEnd{
       menus.Settings(), static_cast<std::uint32_t>(menus.Menus().size())});

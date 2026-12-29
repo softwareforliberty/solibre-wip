@@ -34,6 +34,7 @@ using ToCoreMessage =
                  protocol::worker::NotResponding, protocol::worker::Responding,
                  protocol::worker::Cursor, protocol::worker::Resized,
                  protocol::worker::MenusBegin, protocol::worker::Menu,
+                 protocol::worker::MenuItems, protocol::worker::MenuItemsEnd,
                  protocol::worker::MenusEnd, protocol::worker::Activate,
                  protocol::worker::QuitApp, protocol::worker::OpenSettings,
                  protocol::worker::Pick, protocol::worker::RaiseWindow,

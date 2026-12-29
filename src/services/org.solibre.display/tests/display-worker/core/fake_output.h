@@ -132,14 +132,19 @@ class FakeWorkerOutput final : public WorkerOutput {
     if (const auto *window = std::get_if<protocol::worker::Window>(&message)) {
       windows_.push_back(*window);
     }
-    if (IsMenuMessage(message)) {
+    if (CountsAgainstRoom(message)) {
       if (core_room_ == 0) {
         return false;
       }
       core_room_ = core_room_ > 0 ? core_room_ - 1 : core_room_;
     }
-    log_.push_back("core " + Describe(message));
+    Record(message);
     return true;
+  }
+  /// The (list, size) of each `menu-items` batch the worker sent, in order.
+  [[nodiscard]] const std::vector<std::pair<std::uint32_t, std::size_t>> &
+  MenuBatches() const {
+    return menu_batches_;
   }
   /// The clock, which a draw advances by its cost (microseconds).
   std::int64_t Now() override { return now_; }
@@ -409,7 +414,43 @@ class FakeWorkerOutput final : public WorkerOutput {
     namespace worker = protocol::worker;
     return std::holds_alternative<worker::MenusBegin>(message) ||
            std::holds_alternative<worker::Menu>(message) ||
+           std::holds_alternative<worker::MenuItems>(message) ||
+           std::holds_alternative<worker::MenuItemsEnd>(message) ||
            std::holds_alternative<worker::MenusEnd>(message);
+  }
+
+  // The core channel's room is spent by a begin, a menu's own list (its
+  // `menu`, batches and end count as one) and an end.
+  static bool CountsAgainstRoom(const ToCoreMessage &message) {
+    namespace worker = protocol::worker;
+    if (const auto *end = std::get_if<worker::MenuItemsEnd>(&message)) {
+      return end->list == 0;
+    }
+    return std::holds_alternative<worker::MenusBegin>(message) ||
+           std::holds_alternative<worker::MenusEnd>(message);
+  }
+
+  // A menu's `menu`, batches and end are one line, that of the old `menu`;
+  // the batches' sizes are kept apart.
+  void Record(const ToCoreMessage &message) {
+    namespace worker = protocol::worker;
+    if (const auto *menu = std::get_if<worker::Menu>(&message);
+        menu != nullptr && menu->items.empty()) {
+      held_menu_ = *menu;
+    } else if (const auto *batch = std::get_if<worker::MenuItems>(&message)) {
+      menu_batches_.emplace_back(batch->list, batch->items.size());
+      if (held_menu_ && batch->list == 0) {
+        held_menu_->items.insert(held_menu_->items.end(), batch->items.begin(),
+                                 batch->items.end());
+      }
+    } else if (const auto *end = std::get_if<worker::MenuItemsEnd>(&message)) {
+      if (held_menu_ && end->list == 0) {
+        log_.push_back("core " + Describe(ToCoreMessage{*held_menu_}));
+        held_menu_.reset();
+      }
+    } else {
+      log_.push_back("core " + Describe(message));
+    }
   }
 
   // ` bar at 0,0` for a window of the desktop's kinds, and nothing for a
@@ -657,6 +698,8 @@ class FakeWorkerOutput final : public WorkerOutput {
   std::string window_refusal_;
   std::string menu_refusal_;
   int menu_refusals_ = 0;
+  std::optional<protocol::worker::Menu> held_menu_;
+  std::vector<std::pair<std::uint32_t, std::size_t>> menu_batches_;
   std::string text_ = SampleThemeText();
   std::shared_ptr<const std::string> area_text_ =
       std::make_shared<const std::string>();

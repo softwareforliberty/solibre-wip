@@ -105,7 +105,13 @@ worker::RunState WireOf(RunState state) {
 // The wire's `focused-menu` for a menu of the focused app.
 worker::FocusedMenu WireOf(const DesktopFocusedMenu &menu) {
   worker::FocusedMenu wire{menu.menu, menu.spec.title, {}};
+  // The old `focused-menu` holds 32 items: the rest goes in batches once the
+  // core passes them on (entry 29's next step).
+  constexpr std::size_t kWireMost = 32;
   for (const scene::MenuItemSpec &item : menu.spec.items) {
+    if (wire.items.size() == kWireMost) {
+      break;
+    }
     wire.items.push_back({item.item, item.title, item.enabled, item.shortcut,
                           item.checkable, item.checked});
   }
@@ -586,10 +592,16 @@ void DisplayModel::Dispatch(WorkerState &state, worker::FromWorker &message) {
           [&](const worker::MenusBegin &) { state.OnMenusBegin(); },
           [&](const worker::Menu &menu) { state.OnMenu(menu); },
           [&](const worker::MenusEnd &end) { StoreMenus(state, end); },
-          // The batched lists are the core's to pass on once it takes them
-          // (file-tracking entry 29): until then a worker sends none.
-          [](const worker::MenuItems &) {},
-          [](const worker::MenuItemsEnd &) {},
+          [&](const worker::MenuItems &batch) {
+            if (const auto problem = state.OnMenuItems(batch)) {
+              OnProtocolError(state.Id(), *problem);
+            }
+          },
+          [&](const worker::MenuItemsEnd &end) {
+            if (const auto problem = state.OnMenuItemsEnd(end)) {
+              OnProtocolError(state.Id(), *problem);
+            }
+          },
           [&](const worker::Activate &activate) {
             Answer(state, sessions_.Activate(activate.app, now_));
           },

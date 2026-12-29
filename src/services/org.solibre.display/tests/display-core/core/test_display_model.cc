@@ -3851,6 +3851,34 @@ void TestAFoundAppsMenuSetThenItsShortcutSendsPicked() {
   CHECK(rig.output.To<worker::Key>(top.worker).size() == 1);
 }
 
+// Covers: file-tracking R42: a menu's batches make its whole list, so the
+// shortcut of the 40th item picks it, and the set is no protocol error.
+void TestABatchedMenuSetThenAShortcutOfItsLastItemSendsPicked() {
+  // jscpd:ignore-start (the same rig as the tests beside it)
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  const Connected &top = two.world.apps.at(1);
+  // jscpd:ignore-end
+  rig.model.OnWorker(top.worker, worker::MenusBegin{}, 0);
+  rig.model.OnWorker(top.worker, worker::Menu{0, "Long", {}, 40}, 0);
+  for (std::uint32_t from = 1; from <= 40; from += 32) {
+    worker::MenuItems batch{0, 0, 40, {}};
+    for (std::uint32_t item = from; item < std::min(from + 32, 41U); ++item) {
+      batch.items.push_back({item, "Item", true, item == 40 ? "Super+O" : ""});
+    }
+    rig.model.OnWorker(top.worker, std::move(batch), 0);
+  }
+  rig.model.OnWorker(top.worker, worker::MenuItemsEnd{0, 0}, 0);
+  rig.model.OnWorker(top.worker, worker::MenusEnd{false, 1}, 0);
+  rig.model.OnInput(SuperPress(), 100);
+  rig.model.OnInput(LetterPress('o', 24), 100);
+  CHECK(rig.output.printed.empty());
+  const auto picked = rig.output.To<worker::Picked>(top.worker);
+  CHECK(picked.size() == 1);
+  const bool is_last = picked.size() == 1 && picked.at(0).item == 40;
+  CHECK(is_last);
+}
+
 // Covers: toolkit-polish R46: the desktop is sent each item's check.
 void TestTheDesktopIsSentTheFocusedAppsChecks() {
   Rig rig;
@@ -4033,6 +4061,7 @@ int main() {
   TestRaiseWindowOfAnotherConnectionsWindowIsAProtocolError();
   TestTheDesktopIsSentTheFoundAppsAndTheirStates();
   TestAFoundAppsMenuSetThenItsShortcutSendsPicked();
+  TestABatchedMenuSetThenAShortcutOfItsLastItemSendsPicked();
   TestTheDesktopIsSentTheFocusedAppsChecks();
   TestTheDesktopsPickSendsTheFocusedAppPicked();
   TestTheDesktopsQuitAppAsksOrSignalsTheApp();

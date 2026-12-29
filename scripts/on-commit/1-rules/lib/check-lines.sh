@@ -882,7 +882,7 @@ rule_allowed() {
     display-escape)
       printf 'include[[:space:]]+("(core|render|text|sys|devices|shared'
       printf '|drawing|protocol|kit)/[^"/]*"'
-      printf '|"scene/(menus|kept_messages)\\.h")'
+      printf '|"scene/(menus|item_list|kept_messages)\\.h")'
       ;;
     worker-escape)
       printf 'include[[:space:]]+"(core|sys|shared|protocol|drawing|render'

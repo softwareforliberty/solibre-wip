@@ -697,6 +697,30 @@ void TestATakenSetKeepsAnItemsCheck() {
   Expect(item.checkable && item.checked);
 }
 
+// A batch of `size` items numbered from `first`, of the list `list` of menu 0.
+worker::MenuItems BatchOf(std::uint32_t list, std::uint32_t count,
+                          std::uint32_t first, std::uint32_t size) {
+  worker::MenuItems batch{0, list, count, {}};
+  for (std::uint32_t item = first; item < first + size; ++item) {
+    batch.items.push_back({item, "Item", true, ""});
+  }
+  return batch;
+}
+
+// Covers: file-tracking R42: a menu's batches are held whole until its end.
+void TestABatchedMenuIsTakenWhole() {
+  WorkerState state(1, 1, 1.0);
+  state.OnMenusBegin();
+  const worker::Menu begin{0, "Long", {}, 40};
+  Expect(!state.Check(begin).has_value());
+  state.OnMenu(begin);
+  Expect(!state.OnMenuItems(BatchOf(0, 40, 1, 32)).has_value());
+  Expect(!state.OnMenuItems(BatchOf(0, 40, 33, 8)).has_value());
+  Expect(!state.OnMenuItemsEnd({0, 0}).has_value());
+  Expect(!state.Check(worker::MenusEnd{false, 1}).has_value());
+  Expect(state.TakeMenus(false).Menus()[0].items.size() == 40);
+}
+
 // Covers: desktop R22, R34: a `menu` or a `menus-end` with no `menus-begin`
 // before it, and one the set's own state doesn't allow, is a protocol error.
 void TestAMenuOrAnEndOutsideASetIsRefused() {
@@ -867,6 +891,7 @@ int main() {
   TestTheTableMakesTheDesktopsWorkerADesktopOne();
   TestAMenuSetIsTakenWholeAtItsEnd();
   TestATakenSetKeepsAnItemsCheck();
+  TestABatchedMenuIsTakenWhole();
   TestAMenuOrAnEndOutsideASetIsRefused();
   TestAMenuMustBeTheNextAndKeepTheSetWithinLimits();
   TestASetCutOffPartwayThenSentWholeIsTakenWithNoError();

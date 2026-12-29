@@ -85,6 +85,9 @@ inline constexpr bool kIsMenuMessage =
     std::is_same_v<std::remove_cvref_t<Message>,
                    protocol::worker::MenusBegin> ||
     std::is_same_v<std::remove_cvref_t<Message>, protocol::worker::Menu> ||
+    std::is_same_v<std::remove_cvref_t<Message>, protocol::worker::MenuItems> ||
+    std::is_same_v<std::remove_cvref_t<Message>,
+                   protocol::worker::MenuItemsEnd> ||
     std::is_same_v<std::remove_cvref_t<Message>, protocol::worker::MenusEnd>;
 
 }  // namespace

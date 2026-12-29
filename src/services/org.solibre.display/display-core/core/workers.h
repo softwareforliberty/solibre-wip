@@ -16,6 +16,7 @@
 
 #include "pixels.h"
 #include "protocol/worker.h"
+#include "scene/item_list.h"
 #include "scene/menus.h"
 #include "windows.h"
 
@@ -163,8 +164,19 @@ class WorkerState {
   /// drops any part held; each checked `menu` is added, and `TakeMenus` gives
   /// the finished set at a checked `menus-end` (desktop R22). A set is the
   /// worker's, so it ends with the worker.
-  void OnMenusBegin() { building_ = scene::AppMenus{}; }
+  void OnMenusBegin() {
+    building_ = scene::AppMenus{};
+    gathering_.reset();
+  }
   void OnMenu(const protocol::worker::Menu &menu);
+  /// A `menu` that holds no items is the begin of its lists (R42): its own
+  /// list's batches, its end, then the same for each submenu item in turn.
+  /// The problem when a batch or an end isn't the next of them, doesn't add
+  /// up to the count, or leaves the set past Limits' rules.
+  [[nodiscard]] std::optional<std::string> OnMenuItems(
+      const protocol::worker::MenuItems &batch);
+  [[nodiscard]] std::optional<std::string> OnMenuItemsEnd(
+      const protocol::worker::MenuItemsEnd &end);
   [[nodiscard]] scene::AppMenus TakeMenus(bool settings);
 
   /// The worker sent a checked `window`.
@@ -269,6 +281,23 @@ class WorkerState {
     ResizeState resize{WindowSize{}};
   };
 
+  /// The menu whose lists are coming: its title, its count, the submenu
+  /// items whose lists follow its own, and the list being gathered.
+  struct Gathering {
+    scene::MenuSpec spec;
+    std::uint32_t count = 0;
+    std::vector<std::uint32_t> submenus;
+    std::size_t next_submenu = 0;
+    bool own_ended = false;
+    std::optional<scene::ItemList> list;
+  };
+
+  /// The problem when `target` and `list` aren't those of the next list.
+  [[nodiscard]] std::optional<std::string> CheckList(std::uint32_t target,
+                                                     std::uint32_t list) const;
+  /// Puts the gathered menu in the set once its last list ended.
+  [[nodiscard]] std::optional<std::string> FinishMenu();
+
   [[nodiscard]] std::optional<std::string> CheckWindow(
       const protocol::worker::Window &window) const;
   /// Desktop R34 and R35: a desktop window is the desktop's alone, one `bar`,
@@ -323,6 +352,7 @@ class WorkerState {
   std::map<std::uint32_t, Buffer> buffers_;
   std::map<std::uint32_t, std::uint32_t> pending_;
   std::optional<scene::AppMenus> building_;
+  std::optional<Gathering> gathering_;
   std::int32_t pid_ = 0;
   bool agreed_ = false;
   bool app_gone_ = false;

@@ -2317,6 +2317,39 @@ void TestAnItemsCheckIsSentToTheCoreWithItsMenu() {
          1);
 }
 
+// Covers: file-tracking R42: a long menu goes to the core in batches of 32,
+// none of its items cut.
+void TestALongMenuIsSentToTheCoreInBatches() {
+  Rig rig;
+  std::vector<app::MenuItem> items;
+  for (std::uint32_t item = 1; item <= 40; ++item) {
+    items.push_back({item, "Item", true, ""});
+  }
+  Apply(rig.worker, app::SetMenu{0, "Long", items});
+  Apply(rig.worker, app::Commit{});
+  using Batches = std::vector<std::pair<std::uint32_t, std::size_t>>;
+  Expect((rig.output.MenuBatches() == Batches{{0, 32}, {0, 8}}));
+  Expect(rig.output.Count("core menu 0 \"Long\" 40 items") == 1);
+}
+
+// Covers: file-tracking R42, R29: a submenu's list follows its menu's own.
+void TestASubmenusListFollowsItsMenusOwn() {
+  Rig rig;
+  // The lists are written out: `Apply` turns a `set-menu` into one list.
+  const auto send = [&](app::FromApp message) {
+    Expect(rig.worker.OnApp(std::move(message)).has_value());
+  };
+  send(app::SetMenu{0, "File", {}, 1});
+  send(app::MenuItems{
+      0, 0, 0, 1, {{5, "Recent", true, "", false, false, true}}});
+  send(app::MenuItemsEnd{0, 0, 0});
+  send(app::MenuItems{0, 0, 5, 2, {{6, "A", true, ""}, {7, "B", true, ""}}});
+  send(app::MenuItemsEnd{0, 0, 5});
+  send(app::Commit{});
+  using Batches = std::vector<std::pair<std::uint32_t, std::size_t>>;
+  Expect((rig.output.MenuBatches() == Batches{{0, 1}, {5, 2}}));
+}
+
 // Covers: desktop R22, R49: a transaction that breaks a Limits rule as a
 // whole is a protocol error at its commit, and sends nothing.
 void TestAMenuTransactionThatBreaksALimitIsAProtocolError() {
@@ -3610,6 +3643,8 @@ int main() {
   TestALostChannelDropsTheSyncItWasToAnswer();
   TestTheMenusAreSentAfterTheCommitThatChangedThem();
   TestAnItemsCheckIsSentToTheCoreWithItsMenu();
+  TestALongMenuIsSentToTheCoreInBatches();
+  TestASubmenusListFollowsItsMenusOwn();
   TestAMenuTransactionThatBreaksALimitIsAProtocolError();
   TestMenusTheAppLeftUncommittedAreNeverSent();
   TestTheMenusAreSentAgainAfterANewChannelsHandshake();

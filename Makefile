@@ -834,6 +834,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
     CXX_ALSO_display-core     := $(CXX_ALSO_KDL) \
         $(wildcard $(DISPLAY_SRC_DIR)/shared/*.cc) $(PROTOGEN_DIR)/worker.cc \
         $(DISPLAY_SRC_DIR)/scene/menus.cc \
+        $(DISPLAY_SRC_DIR)/scene/item_list.cc \
         $(DISPLAY_SRC_DIR)/scene/kept_messages.cc
     CXX_ALSO_display-protocol = $(PROTOGEN_DIR)/all_types.cc \
         $(addprefix $(PROTOGEN_DIR)/,$(addsuffix .cc,$(PROTOCOLS)))
@@ -4372,6 +4373,7 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
     DISPLAY_OBJECTS   := $(patsubst $(DISPLAY_CORE_SRC_DIR)/%.cc,$(DISPLAY_WORK)/%.key,$(DISPLAY_SOURCES)) \
         $(patsubst $(SHARED_SRC_DIR)/%.cc,$(DISPLAY_WORK)/shared/%.key,$(DISPLAY_SHARED)) \
         $(DISPLAY_WORK)/scene/menus.key $(DISPLAY_WORK)/scene/kept_messages.key \
+        $(DISPLAY_WORK)/scene/item_list.key \
         $(addprefix $(DISPLAY_WORK)/protocol/,$(addsuffix .key,$(DISPLAY_CODECS)))
     # The prefixes' include folders of the libraries whose headers it reads.
     DISPLAY_LIBRARY_INCLUDES = $(UDEV_PREFIX)/include $(LIBINPUT_PREFIX)/include \
@@ -4467,6 +4469,9 @@ dest="$$DESTDIR$$STORE_PREFIX"; mkdir -p "$$dest"; while test $$# -gt 0; do cp "
 	$(unit_compile) $(CXX_TARGET) $(DISPLAY_CXXFLAGS) -c -o $(@:.key=.o) $<
 
     $(DISPLAY_WORK)/scene/kept_messages.key: $(DISPLAY_SRC_DIR)/scene/kept_messages.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
+	$(unit_compile) $(CXX_TARGET) $(DISPLAY_CXXFLAGS) -c -o $(@:.key=.o) $<
+
+    $(DISPLAY_WORK)/scene/item_list.key: $(DISPLAY_SRC_DIR)/scene/item_list.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
 	$(unit_compile) $(CXX_TARGET) $(DISPLAY_CXXFLAGS) -c -o $(@:.key=.o) $<
 
     $(DISPLAY_WORK)/protocol/%.key: $(PROTOGEN_DIR)/%.cc $(DISPLAY_OBJECT_DEPS) | $(DISPLAY_ORDER)
