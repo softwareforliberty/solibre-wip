@@ -1,10 +1,12 @@
 #include <solibre/toolkit/desktop.h>
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <functional>
 #include <utility>
+#include <vector>
 
 #include <solibre/toolkit/application.h>
 #include <solibre/toolkit/error.h>
@@ -52,6 +54,50 @@ std::expected<detail::WindowSpec, Error> MenuSpecFor(const Widget &anchor) {
       SpecOf(kMenuTitle, detail::WindowKind::kMenu, Point{0, 0}, Size{0, 0});
   spec.anchor = static_cast<int>(node);
   return spec;
+}
+
+// Makes the item of each submenu's place a submenu item of `spec`, and adds
+// the submenu's list, whose items are numbered after the menu's own. None of
+// them when a place is past the items, a separator's or given twice, or a
+// submenu has no item.
+std::expected<std::vector<detail::SubmenuPlace>, Error> AddSubmenus(
+    detail::WindowSpec &spec, const std::vector<MenuWindowSubmenu> &submenus) {
+  auto next = static_cast<std::uint32_t>(spec.items.size()) + 1;
+  std::vector<detail::SubmenuPlace> places;
+  for (const MenuWindowSubmenu &submenu : submenus) {
+    std::vector<detail::SubmenuEntry> entries;
+    entries.reserve(submenu.items.size());
+    for (const MenuWindowItem &item : submenu.items) {
+      entries.push_back({item.title, item.enabled, item.shortcut});
+    }
+    const auto place = detail::AddSubmenu(spec, submenu.at, entries, next);
+    if (!place) {
+      return std::unexpected(place.error());
+    }
+    places.push_back(*place);
+  }
+  return places;
+}
+
+// What takes the answers of a menu window that are a submenu's items: it runs
+// `pick` with the submenu's place and the item's, closes `window` and says it
+// took the answer; any other answer is left to the menu.
+std::function<bool(std::uint32_t)> SubmenuPicks(
+    std::vector<detail::SubmenuPlace> places,
+    std::function<void(std::size_t, std::size_t)> pick, Window &window) {
+  return [places = std::move(places), pick = std::move(pick),
+          &window](std::uint32_t item) {
+    const auto found =
+        std::ranges::find_if(places, [item](const detail::SubmenuPlace &place) {
+          return item >= place.first && item - place.first < place.count;
+        });
+    if (found == places.end()) {
+      return false;
+    }
+    pick(found->at, item - found->first);
+    window.Close();
+    return true;
+  };
 }
 
 }  // namespace
@@ -152,6 +198,13 @@ std::expected<std::reference_wrapper<Window>, Error> Desktop::CreateWindow(
 
 std::expected<std::reference_wrapper<Window>, Error> Desktop::CreateMenuWindow(
     const Widget &anchor, PopUpMenuCore &menu) {
+  return CreateMenuWindow(anchor, menu, {}, {});
+}
+
+std::expected<std::reference_wrapper<Window>, Error> Desktop::CreateMenuWindow(
+    const Widget &anchor, PopUpMenuCore &menu,
+    const std::vector<MenuWindowSubmenu> &submenus,
+    std::function<void(std::size_t, std::size_t)> on_submenu_pick) {
   if (const auto ready = Ready(); !ready) {
     return std::unexpected(ready.error());
   }
@@ -162,9 +215,22 @@ std::expected<std::reference_wrapper<Window>, Error> Desktop::CreateMenuWindow(
   if (const auto filled = menu.Fill(*spec); !filled) {
     return std::unexpected(filled.error());
   }
+  auto places = AddSubmenus(*spec, submenus);
+  if (!places) {
+    return std::unexpected(places.error());
+  }
+  if (!submenus.empty()) {
+    spec->submenu_window = detail::CoreAccess::NewWindowId(*application_);
+    if (!spec->submenu_window) {
+      return std::unexpected(Error::kNotConnected);
+    }
+  }
   auto made = detail::CoreAccess::MakeWindow(*application_, *std::move(spec));
   if (made) {
-    menu.Listen(detail::CoreAccess::WindowId(made->get()));
+    Window &window = made->get();
+    menu.Listen(
+        detail::CoreAccess::WindowId(window),
+        SubmenuPicks(*std::move(places), std::move(on_submenu_pick), window));
   }
   return made;
 }

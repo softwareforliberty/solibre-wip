@@ -8,6 +8,7 @@
 // asks)
 #include "solibre/toolkit/desktop.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <functional>
 #include <memory>
@@ -368,7 +369,8 @@ void TestADesktopWindowThatBreaksARuleIsNotMade() {
 }
 
 // Covers: desktop R35: a menu window is anchored to a widget of the bar,
-// sized to its content, and the desktop has two.
+// sized to its content, and the desktop has three (a menu, its submenu's
+// window and the dock's own, file-tracking R36).
 void TestAMenuWindowIsAnchoredToAWidgetOfTheBar() {
   Harness harness(true);
   Desktop desktop(harness.App());
@@ -379,15 +381,16 @@ void TestAMenuWindowIsAnchoredToAWidgetOfTheBar() {
     if (bar.button == nullptr) {
       return;
     }
-    Expect(desktop.CreateMenuWindow(*bar.button, items->Core()).has_value());
-    Expect(desktop.CreateMenuWindow(*bar.button, items->Core()).has_value());
+    for (int made = 0; made < 3; ++made) {
+      Expect(desktop.CreateMenuWindow(*bar.button, items->Core()).has_value());
+    }
     Expect(Is(desktop.CreateMenuWindow(*bar.button, items->Core()),
               Error::kTooManyDesktopWindows));
   });
 
   Expect(status == 1);
   const auto creations = SentOf<app::CreateWindow>(harness.Platform());
-  Expect(creations.size() == 3);
+  Expect(creations.size() == 4);
   for (std::size_t each = 1; each < creations.size(); ++each) {
     Expect(creations.at(each).kind == app::WindowKind::kMenu);
     Expect(creations.at(each).anchor == 1);
@@ -437,6 +440,139 @@ void TestAMenuWindowOverAPopUpMenuCarriesItsItemsAndAnswers() {
     Expect(set.window != 2);
   }
   Expect(answers == (std::vector<std::optional<int>>{30}));
+}
+
+// A menu of First (value 10) and Second (20), as the submenu tests make.
+void FillTwoItems(PopUpMenu<int> &menu) {
+  Expect(menu.AddItem("First", "", 10).has_value());
+  Expect(menu.AddItem("Second", "", 20).has_value());
+}
+
+// Whether `desktop` makes a menu window of `menu` below the bar's button, whose
+// second item opens the submenu of `items`.
+bool MakesWithSubmenu(Desktop &desktop, const Bar &bar, PopUpMenu<int> &menu,
+                      std::vector<solibre::toolkit::MenuWindowItem> items,
+                      std::function<void(std::size_t, std::size_t)> pick) {
+  return bar.button != nullptr &&
+         desktop
+             .CreateMenuWindow(
+                 *bar.button, menu.Core(),
+                 {solibre::toolkit::MenuWindowSubmenu{1, std::move(items)}},
+                 std::move(pick))
+             .has_value();
+}
+
+// Runs the harness, which makes a bar and a menu window of `menu` below its
+// button whose second item opens the submenu of `items`, and has `later`
+// answered.
+int RunMakingASubmenu(Harness &harness, Desktop &desktop, PopUpMenu<int> &menu,
+                      std::vector<solibre::toolkit::MenuWindowItem> items,
+                      std::function<void(std::size_t, std::size_t)> pick,
+                      const Batches &later = {}) {
+  return RunAfterHandshake(
+      harness,
+      [&] {
+        const Bar bar = MakeBar(desktop);
+        Expect(MakesWithSubmenu(desktop, bar, menu, std::move(items),
+                                std::move(pick)));
+      },
+      later);
+}
+
+// Covers: file-tracking R29, R36: a submenu names the item of its place as a
+// submenu item, the window reserved for it, and its items as a list of the
+// menu window after the menu's own.
+void TestAMenuWindowSendsItsSubmenusAsListsAfterItsOwn() {
+  Harness harness(true);
+  Desktop desktop(harness.App());
+  PopUpMenu<int> menu(harness.App());
+  FillTwoItems(menu);
+
+  const int status =
+      RunMakingASubmenu(harness, desktop, menu,
+                        {{"A", true, ""}, {"", true, ""}, {"B", false, ""}},
+                        [](std::size_t, std::size_t) {});
+
+  Expect(status == 1);
+  const auto creations = SentOf<app::CreateWindow>(harness.Platform());
+  Expect(creations.size() == 2);
+  // The bar is window 1, the reserved window 2 and the menu window 3.
+  Expect(creations.at(1).submenu_window == 2);
+  Expect(creations.at(1).count == 2);
+  const auto lists = SentOf<app::MenuItems>(harness.Platform());
+  const auto sub = std::ranges::find_if(
+      lists, [](const app::MenuItems &list) { return list.list == 2; });
+  Expect(sub != lists.end());
+  if (sub == lists.end()) {
+    return;
+  }
+  Expect(sub->kind == 1 && sub->target == 3 && sub->count == 3);
+  Expect(sub->items.at(0).title == "A" && sub->items.at(2).enabled == false);
+  const auto own = std::ranges::find_if(lists, [](const app::MenuItems &list) {
+    return list.list == 0 && list.target == 3;
+  });
+  Expect(own != lists.end() && own->items.at(1).submenu);
+}
+
+// Covers: file-tracking R36: a pick in a submenu runs `on_submenu_pick` with
+// the submenu's place and the item's, closes the menu window and gives the
+// menu no answer; a pick of the menu's own item answers as it did.
+void TestAPickInASubmenuIsReportedAndClosesTheMenuWindow() {
+  Harness harness(true);
+  Desktop desktop(harness.App());
+  PopUpMenu<int> menu(harness.App());
+  FillTwoItems(menu);
+  std::vector<std::optional<int>> answers;
+  menu.OnAnswer(
+      [&answers](std::optional<int> value) { answers.push_back(value); });
+  std::vector<std::pair<std::size_t, std::size_t>> picks;
+
+  // The bar is window 1, the reserved window 2 and the menu window 3; the
+  // submenu's items are 3 and 4, and the menu's own 1 and 2.
+  const int status = RunMakingASubmenu(
+      harness, desktop, menu, {{"A", true, ""}, {"B", true, ""}},
+      [&picks](std::size_t at, std::size_t item) {
+        picks.emplace_back(at, item);
+      },
+      {Messages(app::PopUpAnswer{3, 4}, app::PopUpAnswer{9, 3})});
+
+  Expect(status == 1);
+  Expect(picks.size() == 1 &&
+         picks.at(0) == std::pair<std::size_t, std::size_t>(1, 1));
+  Expect(answers.empty());
+  Expect(SentOf<app::DestroyWindow>(harness.Platform()).size() == 1);
+}
+
+// Covers: file-tracking R36: a place past the menu, a separator's, one given
+// twice and a submenu with no item make nothing.
+void TestASubmenuAtNoItemMakesNoWindow() {
+  Harness harness(true);
+  Desktop desktop(harness.App());
+  PopUpMenu<int> menu(harness.App());
+  FillTwoItems(menu);
+  Expect(menu.AddSeparator().has_value());
+  using solibre::toolkit::MenuWindowSubmenu;
+
+  const int status = RunAfterHandshake(harness, [&] {
+    const Bar bar = MakeBar(desktop);
+    if (bar.button == nullptr) {
+      return;
+    }
+    const auto makes = [&](std::vector<MenuWindowSubmenu> submenus) {
+      return desktop.CreateMenuWindow(*bar.button, menu.Core(),
+                                      std::move(submenus),
+                                      [](std::size_t, std::size_t) {});
+    };
+    const std::vector<solibre::toolkit::MenuWindowItem> one{{"A", true, ""}};
+    Expect(Is(makes({MenuWindowSubmenu{2, one}}), Error::kOutOfRange));
+    Expect(Is(makes({MenuWindowSubmenu{3, one}}), Error::kOutOfRange));
+    Expect(Is(makes({MenuWindowSubmenu{0, one}, MenuWindowSubmenu{0, one}}),
+              Error::kOutOfRange));
+    Expect(Is(makes({MenuWindowSubmenu{0, {}}}), Error::kOutOfRange));
+  });
+
+  Expect(status == 1);
+  Expect(SentOf<app::CreateWindow>(harness.Platform()).size() == 1);
 }
 
 // Covers: desktop R68: a widget outside the bar's window, or the bar's own
@@ -518,6 +654,9 @@ void TestTheDesktopsWindowsCountAgainstTheWindowLimit() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestAMenuWindowSendsItsSubmenusAsListsAfterItsOwn();
+  TestAPickInASubmenuIsReportedAndClosesTheMenuWindow();
+  TestASubmenuAtNoItemMakesNoWindow();
   TestEveryCallIsRefusedOffTheDesktopsConnection();
   TestACallBeforeTheEnvironmentIsRefusedAsNotTheDesktops();
   TestHandlersAreGivenWhatComesAfterTheyAreSet();

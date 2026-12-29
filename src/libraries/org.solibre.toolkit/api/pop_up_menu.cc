@@ -154,15 +154,17 @@ std::expected<void, Error> PopUpMenuCore::Fill(detail::WindowSpec &spec) const {
   return {};
 }
 
-void PopUpMenuCore::Listen(std::uint32_t id) {
+void PopUpMenuCore::Listen(std::uint32_t id,
+                           std::function<bool(std::uint32_t)> before) {
   detail::PopUpAnswers *const answers =
       detail::CoreAccess::PopUps(*application_);
   if (answers == nullptr) {
     return;
   }
-  answers->Wait(id, [held = std::weak_ptr<State>(state_)](std::uint32_t item) {
+  answers->Wait(id, [held = std::weak_ptr<State>(state_),
+                     before = std::move(before)](std::uint32_t item) {
     const auto state = held.lock();
-    if (!state) {
+    if (!state || (before && before(item))) {
       return;
     }
     const auto handler = state->handler;

@@ -99,8 +99,9 @@ class SOLIBRE_TOOLKIT_EXPORT PopUpMenuCore final {
   // Puts the items in the spec of the menu window; `Error::kOutOfRange` for
   // none.
   [[nodiscard]] std::expected<void, Error> Fill(detail::WindowSpec &spec) const;
-  // Has the answer of the pop-up or menu window `id` run `OnPicked`.
-  void Listen(std::uint32_t id);
+  // Has the answer of the pop-up or menu window `id` run `OnPicked`, unless
+  // `before` takes the item first, by returning true.
+  void Listen(std::uint32_t id, std::function<bool(std::uint32_t)> before = {});
 
   Application *application_;
   std::shared_ptr<State> state_;

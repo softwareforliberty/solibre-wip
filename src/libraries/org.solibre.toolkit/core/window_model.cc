@@ -1236,7 +1236,9 @@ app::CreateWindow WindowModel::Creation() const {
       spec_.buttons,
       spec_.owner ? static_cast<std::int32_t>(*spec_.owner) : -1,
       {},
-      static_cast<std::uint32_t>(spec_.items.size())};
+      static_cast<std::uint32_t>(spec_.items.size()),
+      spec_.submenu_window ? static_cast<std::int32_t>(*spec_.submenu_window)
+                           : -1};
 }
 
 void WindowModel::AppendCreation(std::vector<Outbound> &out) const {
@@ -1244,6 +1246,31 @@ void WindowModel::AppendCreation(std::vector<Outbound> &out) const {
   if (!spec_.items.empty()) {
     AppendItemBatches(ListOf::kWindow, id_, spec_.items, out);
   }
+  for (const SubmenuList &submenu : spec_.submenus) {
+    AppendItemBatches(ListOf::kWindow, id_, submenu.items, out, submenu.item);
+  }
+}
+
+std::expected<SubmenuPlace, Error> AddSubmenu(
+    WindowSpec &spec, std::size_t at, std::span<const SubmenuEntry> entries,
+    std::uint32_t &next) {
+  if (at >= spec.items.size() || entries.empty()) {
+    return std::unexpected(Error::kOutOfRange);
+  }
+  app::MenuItem &holder = spec.items.at(at);
+  if (holder.item == 0 || holder.submenu) {
+    return std::unexpected(Error::kOutOfRange);
+  }
+  holder.submenu = true;
+  const SubmenuPlace place{at, next, entries.size()};
+  SubmenuList list{holder.item, {}};
+  for (const SubmenuEntry &entry : entries) {
+    list.items.push_back({entry.title.empty() ? 0 : next, entry.title,
+                          entry.enabled, entry.shortcut});
+    ++next;
+  }
+  spec.submenus.push_back(std::move(list));
+  return place;
 }
 
 Message WindowModel::Destroy() const { return app::DestroyWindow{id_}; }

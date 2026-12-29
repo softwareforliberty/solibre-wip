@@ -11,6 +11,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -69,6 +70,29 @@ enum class WindowKind : std::uint8_t {
 // Plain values: their members are their interface.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 
+/// The list of items a submenu item of a menu window opens (file-tracking
+/// R36): the item's id and the items.
+struct SubmenuList {
+  std::uint32_t item = 0;
+  std::vector<display::protocol::app::MenuItem> items;
+};
+
+/// An item of a submenu, as the desktop gives it: an empty title is a
+/// separator.
+struct SubmenuEntry {
+  std::string title;
+  bool enabled = true;
+  std::string shortcut;
+};
+
+/// The ids a submenu's items answer with: `first` for its first entry, then one
+/// more for each, and its holder's place in the menu.
+struct SubmenuPlace {
+  std::size_t at = 0;
+  std::uint32_t first = 0;
+  std::size_t count = 0;
+};
+
 /// What a window is made with.
 struct WindowSpec {
   /// The title, 1 to 128 bytes.
@@ -93,9 +117,22 @@ struct WindowSpec {
   /// A menu window's items, 1 to 32 (toolkit-parts R27); none for any other.
   // NOLINTNEXTLINE(readability-redundant-member-init): the compiler asks for it
   std::vector<display::protocol::app::MenuItem> items = {};
+  /// The window a menu's submenu opens in, which no window of the app is, and
+  /// the lists of its submenu items, sent after the menu's own (R36).
+  std::optional<std::uint32_t> submenu_window = std::nullopt;
+  // NOLINTNEXTLINE(readability-redundant-member-init): the compiler asks for it
+  std::vector<SubmenuList> submenus = {};
 };
 
 // NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// Makes the item of `spec` at `at` a submenu item that opens `entries`,
+/// whose items are numbered from `next`, which then follows them: the place
+/// of its answers. `Error::kOutOfRange` for a place past the items, a
+/// separator's or one that is a submenu item already, and for no entry.
+[[nodiscard]] std::expected<SubmenuPlace, Error> AddSubmenu(
+    WindowSpec &spec, std::size_t at, std::span<const SubmenuEntry> entries,
+    std::uint32_t &next);
 
 class WindowModel {
  public:

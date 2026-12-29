@@ -10,6 +10,8 @@
 #include <cstdint>
 #include <expected>
 #include <functional>
+#include <string>
+#include <vector>
 
 #include <solibre/toolkit/error.h>
 #include <solibre/toolkit/export.h>
@@ -34,6 +36,25 @@ enum class DesktopWindowKind : std::uint8_t {
   kBar,
   /// The dock.
   kDock,
+};
+
+/// An item of a submenu of a menu window: a title, whether it is enabled and
+/// a shortcut text; an empty title is a separator.
+struct MenuWindowItem {
+  /// The title, 1 to 64 bytes; empty for a separator.
+  std::string title;
+  /// Whether the item can be picked.
+  bool enabled = true;
+  /// The shortcut text shown at the right, at most 16 bytes.
+  std::string shortcut;
+};
+
+/// The items of the submenu of the item of a menu window at `at`.
+struct MenuWindowSubmenu {
+  /// The place in the menu, from 0, of the item that becomes the submenu item.
+  std::size_t at = 0;
+  /// The submenu's items, at least one.
+  std::vector<MenuWindowItem> items;
 };
 
 /// The desktop's calls, over an `Application`, which must outlive it. Each
@@ -111,6 +132,19 @@ class SOLIBRE_TOOLKIT_EXPORT Desktop final {
   /// making nothing.
   [[nodiscard]] std::expected<std::reference_wrapper<Window>, Error>
   CreateMenuWindow(const Widget &anchor, PopUpMenuCore &menu);
+
+  /// As above, and each of `submenus` makes the item of `menu` at its `at`, a
+  /// place from 0, a submenu item that opens its items in a second window the
+  /// call reserves (file-tracking R29, R36). A pick in a submenu runs
+  /// `on_submenu_pick` with that `at` and the place of the item in the
+  /// submenu, closes the menu window and its submenu, and gives `menu` no
+  /// answer. `Error::kOutOfRange` for an `at` past the menu or at a
+  /// separator, a submenu with no item or an empty title; nothing is made.
+  [[nodiscard]] std::expected<std::reference_wrapper<Window>, Error>
+  CreateMenuWindow(
+      const Widget &anchor, PopUpMenuCore &menu,
+      const std::vector<MenuWindowSubmenu> &submenus,
+      std::function<void(std::size_t at, std::size_t item)> on_submenu_pick);
 
  private:
   [[nodiscard]] std::expected<void, Error> Ready() const;
