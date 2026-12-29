@@ -716,7 +716,7 @@ WindowScene::AreaState &WindowScene::AreaOf(NodeId id, const AreaProps &props) {
   if (made) {
     found->second.sets = props.sets;
     found->second.serial = props.serial;
-    found->second.editor.Select(props.anchor, props.caret);
+    found->second.editor.Select(props.caret, props.anchor);
   }
   return found->second;
 }
@@ -958,7 +958,7 @@ void WindowScene::NoteAreaChange(NodeId node, const AreaProps &props,
                                  AreaState &state, std::int64_t now) {
   // The toolkit moved the caret or changed the text: the area draws them and
   // scrolls the least that shows the caret (file-tracking R45).
-  state.editor.Select(props.anchor, props.caret);
+  state.editor.Select(props.caret, props.anchor);
   state.editor.Touch(now);
   state.reveal = true;
   if (props.serial != state.serial || props.sets != state.sets) {

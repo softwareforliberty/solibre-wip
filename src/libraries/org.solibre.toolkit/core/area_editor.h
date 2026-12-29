@@ -76,7 +76,7 @@ class AreaEditor {
   void Release();
 
   /// The caret and the selection's other end, set as a press sets them.
-  void Select(std::size_t anchor, std::size_t caret);
+  void Select(std::size_t caret, std::size_t anchor);
 
   /// The caret, and the end of the selection that does not move, as bytes.
   [[nodiscard]] std::size_t Caret() const { return caret_; }

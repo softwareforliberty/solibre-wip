@@ -98,11 +98,11 @@ void TestTheCaretAndSelectionAreThoseTheAppGave() {
   Rig rig;
   Expect(rig.Drawing().Caret() == 0);
   Expect(!rig.Drawing().Selection().has_value());
-  rig.Drawing().Select(2, 11);
+  rig.Drawing().Select(11, 2);
   Expect(rig.Drawing().Caret() == 11);
   Expect((rig.Drawing().Selection() ==
           std::pair<std::size_t, std::size_t>{2, 11}));
-  rig.Drawing().Select(11, 2);
+  rig.Drawing().Select(2, 11);
   Expect(rig.Drawing().Caret() == 2);
   Expect((rig.Drawing().Selection() ==
           std::pair<std::size_t, std::size_t>{2, 11}));

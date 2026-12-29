@@ -19,7 +19,7 @@ constexpr std::int64_t kAutoScrollInterval = 50'000;
 
 }  // namespace
 
-void AreaDrawing::Select(std::size_t anchor, std::size_t caret) {
+void AreaDrawing::Select(std::size_t caret, std::size_t anchor) {
   anchor_ = anchor;
   caret_ = caret;
 }

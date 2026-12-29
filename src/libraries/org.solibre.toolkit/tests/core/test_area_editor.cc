@@ -100,7 +100,7 @@ class Rig {
   [[nodiscard]] std::size_t Caret() const { return editor_.Caret(); }
   void At(std::size_t caret) { editor_.Select(caret, caret); }
   void Select(std::size_t anchor, std::size_t caret) {
-    editor_.Select(anchor, caret);
+    editor_.Select(caret, anchor);
   }
   [[nodiscard]] bool Selected(std::size_t first, std::size_t last) const {
     return editor_.Selection() == Range(first, last);

@@ -145,7 +145,7 @@ TextInput::Area *TextInput::Find(const FieldKey &area) {
 void TextInput::Sync(Area &held) {
   if (held.editor->Caret() != held.copy->Caret() ||
       held.editor->Anchor() != held.copy->Anchor()) {
-    held.editor->Select(held.copy->Anchor(), held.copy->Caret());
+    held.editor->Select(held.copy->Caret(), held.copy->Anchor());
   }
 }
 

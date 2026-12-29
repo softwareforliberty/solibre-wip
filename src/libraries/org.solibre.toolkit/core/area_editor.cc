@@ -79,7 +79,7 @@ std::optional<std::pair<std::size_t, std::size_t>> AreaEditor::Selection()
   return SelectionBetween(caret_, anchor_);
 }
 
-void AreaEditor::Select(std::size_t anchor, std::size_t caret) {
+void AreaEditor::Select(std::size_t caret, std::size_t anchor) {
   anchor_ = anchor;
   caret_ = caret;
   goal_.reset();
