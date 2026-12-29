@@ -72,6 +72,10 @@ enum class Error : std::uint8_t {
   kTooManyMenus,
   /// A menu title that is not 1 to 64 bytes of display text.
   kMenuTitleInvalid,
+  /// A 33rd item in a menu, separators counted. Declared only, so no later
+  /// value shifts (ADR 0016): no menu has an item limit now, and it is never
+  /// given.
+  kTooManyMenuItems,
   /// An item id above 2147483647, or a title that is not at most 64 bytes of
   /// display text, or not empty for a separator.
   kMenuItemInvalid,

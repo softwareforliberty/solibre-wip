@@ -530,6 +530,9 @@ struct Environment {
 
 /// Why the worker did not set a text area's text (text-editor R10).
 enum class AreaRefusal : std::uint8_t {
+  /// An edit was made first: the text was set from an older copy. Declared
+  /// only, so `kNoMemory` keeps its value (ADR 0016): it is never given.
+  kStale,
   /// The worker could not hold the text.
   kNoMemory,
 };
