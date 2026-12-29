@@ -130,22 +130,24 @@ QUICK_PASSED=''
 # So does one the agent ran itself, as CLAUDE.md has it do before every
 # commit: an `--only quick` that passes records the HEAD it ran on and the
 # tree of every file it saw (record_quick_pass), and a commit's run on the
-# same HEAD whose staged tree is that tree skips them as well. So does an
+# same HEAD whose files are that tree skips them as well. So does an
 # `--only quick` run on the files of a tree that passed: vibes' light gate
 # (gate-light, vibes 0.21.0) runs right after the builder's own quick run.
+# The tree compared is every file the run sees, staged or not, so a change
+# no quick run saw never skips them. A rules-bite proof never does: its
+# copy holds the breach unstaged, and the checks must run to catch it (a
+# full gate in one took the checkout's quick pass and missed
+# library-reach-undo, 2026-12-29).
 # Globals:
 #   VIBES_GATE_QUICK_PASSED, VIBES_GATE_CHECKOUT (optional), GATE_MODE,
 #   ONLY_CHECK, QUICK_PASSED (set), VIBES_RULES_BITE (optional)
 note_quick_passed() {
   QUICK_PASSED=''
+  [[ -z "${VIBES_RULES_BITE:-}" ]] || return 0
+  [[ "${GATE_MODE}" == commit &&
+    (-z "${ONLY_CHECK}" || "${ONLY_CHECK}" == quick) ]] || return 0
   local tree who
-  if [[ "${GATE_MODE}" == commit && -z "${ONLY_CHECK}" ]]; then
-    tree="$(git write-tree 2>/dev/null)" || return 0
-  elif [[ "${ONLY_CHECK}" == quick && -z "${VIBES_RULES_BITE:-}" ]]; then
-    tree="$(seen_tree)" || return 0
-  else
-    return 0
-  fi
+  tree="$(seen_tree)" || return 0
   if [[ -n "${VIBES_GATE_QUICK_PASSED:-}" &&
     "${tree}" == "${VIBES_GATE_QUICK_PASSED}" ]]; then
     who="vibes' quick run"
