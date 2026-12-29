@@ -105,12 +105,10 @@ class FallibleVector {
     if (count <= capacity_) {
       return true;
     }
-    const std::size_t most =
-        std::numeric_limits<std::size_t>::max() / sizeof(T);
-    if (count > most) {
+    if (count > MostValues()) {
       return false;
     }
-    std::size_t room = std::max(count, std::min(capacity_ * 2, most));
+    std::size_t room = RoomFor(count);
     std::optional<void *> block = memory_->Allocate(room * sizeof(T));
     if (!block.has_value() && room > count) {
       // Only the doubling was too much: what was asked for may still be there.
@@ -137,13 +135,10 @@ class FallibleVector {
     if (count <= capacity_) {
       return 0;
     }
-    const std::size_t most =
-        std::numeric_limits<std::size_t>::max() / sizeof(T);
-    if (count > most) {
+    if (count > MostValues()) {
       return std::numeric_limits<std::size_t>::max();
     }
-    const std::size_t room = std::max(count, std::min(capacity_ * 2, most));
-    return (room - capacity_) * sizeof(T);
+    return (RoomFor(count) - capacity_) * sizeof(T);
   }
   /// Adds `value` at the end; false, changing nothing, when there is no room
   /// for it.
@@ -270,6 +265,15 @@ class FallibleVector {
   [[nodiscard]] MemoryPort &memory() const { return *memory_; }
 
  private:
+  // The most values a size_t of bytes holds.
+  [[nodiscard]] static constexpr std::size_t MostValues() {
+    return std::numeric_limits<std::size_t>::max() / sizeof(T);
+  }
+  // The room a reserve of `count` (more than there is, and no more than
+  // `MostValues`) asks for first: twice the room there is, or `count`.
+  [[nodiscard]] std::size_t RoomFor(std::size_t count) const {
+    return std::max(count, std::min(capacity_ * 2, MostValues()));
+  }
   // Gives the room back; the values are gone already.
   void FreeBlock() {
     if (data_ != nullptr) {

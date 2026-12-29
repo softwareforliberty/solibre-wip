@@ -487,7 +487,8 @@ WorkerState::ListFor(std::uint32_t target, std::uint32_t list) {
     return std::unexpected("menu-items outside its menu");
   }
   // The own list is named 0, a submenu's list by its item, which is not 0.
-  if ((list != 0) != counting_->own_ended) {
+  const bool is_own_list = list == 0;
+  if (is_own_list == counting_->own_ended) {
     return std::unexpected(
         "menu-items of a list that is not the next of its menu");
   }

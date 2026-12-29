@@ -43,13 +43,13 @@ class SwitchedMemory final : public memory::MemoryPort {
   [[nodiscard]] std::size_t Held() const { return held_; }
   std::optional<void *> Allocate(std::size_t bytes) override {
     if (!failing_) {
-      held_ = held_ + bytes;
+      held_ += bytes;
       return ::operator new(bytes);
     }
     return std::nullopt;
   }
   void Free(void *memory, std::size_t bytes) override {
-    held_ = held_ - bytes;
+    held_ -= bytes;
     ::operator delete(memory, bytes);
   }
 
