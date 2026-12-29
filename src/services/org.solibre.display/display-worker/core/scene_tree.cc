@@ -21,6 +21,7 @@
 #include "drawing/geometry.h"
 #include "drawn_text.h"
 #include "grid_cells.h"
+#include "menu_list.h"
 #include "pop_up_menu.h"
 #include "protocol/app.h"
 #include "scene/grid_geometry.h"
@@ -428,7 +429,8 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (message.menu >= scene::kMaxMenus) {
     return Broke(scene::Rule::kTooManyMenus);
   }
-  if (auto begun = gathering_.Begin(0, message.menu, message.count); !begun) {
+  if (auto begun = gathering_.Begin(kMenuBarList, message.menu, message.count);
+      !begun) {
     return begun;
   }
   held_menu_ = message;
@@ -473,10 +475,10 @@ std::expected<void, std::string> SceneTrees::SetWindowSubmenu(
 std::expected<void, std::string> SceneTrees::SetSubmenu(
     const protocol::app::MenuItemsEnd &end,
     std::optional<std::vector<scene::MenuItemSpec>> items) {
-  if (end.kind == 1) {
+  if (end.kind == kMenuWindowList) {
     return SetWindowSubmenu(end, std::move(items));
   }
-  if (end.kind != 0 || end.target >= pending_menus_.Menus().size()) {
+  if (end.kind != kMenuBarList || end.target >= pending_menus_.Menus().size()) {
     return Problem("a submenu's list is of no menu that is set");
   }
   scene::MenuSpec spec = pending_menus_.Menus().at(end.target);
@@ -607,7 +609,9 @@ std::expected<void, std::string> SceneTrees::Handle(
     }
     return Create(message, {});
   }
-  if (auto begun = gathering_.Begin(1, message.window, message.count); !begun) {
+  if (auto begun =
+          gathering_.Begin(kMenuWindowList, message.window, message.count);
+      !begun) {
     return begun;
   }
   held_window_ = message;

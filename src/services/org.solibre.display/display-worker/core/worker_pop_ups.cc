@@ -13,6 +13,7 @@
 #include "drawing/geometry.h"
 #include "frame.h"
 #include "layout.h"
+#include "menu_list.h"
 #include "pop_up_menu.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
@@ -55,7 +56,8 @@ std::optional<PopUpMenu> SubmenuMenu(const PopUpMenu &menu,
 // (R25); one whose owner has not the keyboard focus answers none at once.
 std::expected<void, std::string> Worker::OnBeginPopUp(
     const app::OpenPopUp &open) {
-  if (auto begun = popping_items_.Begin(2, open.pop_up, open.count); !begun) {
+  if (auto begun = popping_items_.Begin(kPopUpList, open.pop_up, open.count);
+      !begun) {
     return begun;
   }
   popping_ = open;

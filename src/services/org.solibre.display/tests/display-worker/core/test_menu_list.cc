@@ -7,10 +7,15 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
+#include <optional>
+#include <string>
+#include <vector>
 
 #include "../../../../../../tests/support/check.h"
 #include "../../../../../../tests/support/cxx/expect.h"
 #include "protocol/app.h"
+#include "scene/menus.h"
 
 // The numbers are a menu's target and ids, and a count of a few entries.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -19,6 +24,15 @@ namespace {
 namespace app = solibre::display::protocol::app;
 using solibre::display::MenuList;
 using solibre::testing::Expect;
+
+// The items of a list that ended whole, or none.
+const std::vector<solibre::display::scene::MenuItemSpec> &ItemsOf(
+    const std::expected<
+        std::optional<std::vector<solibre::display::scene::MenuItemSpec>>,
+        std::string> &ended) {
+  static const std::vector<solibre::display::scene::MenuItemSpec> kNone;
+  return ended && *ended ? **ended : kNone;
+}
 
 // A batch of `count` items from the id `first`, of the menu 2's list.
 app::MenuItems Batch(std::uint32_t first, std::uint32_t size,
@@ -46,8 +60,8 @@ void TestBatchesGatherIntoTheWholeListAtItsEnd() {
   const auto whole = list.End(kEnd);
 
   Expect(whole.has_value() && whole->has_value());
-  Expect(whole->value().size() == 5);
-  Expect(whole->value().at(4).item == 5);
+  Expect(ItemsOf(whole).size() == 5);
+  Expect(ItemsOf(whole).at(4).item == 5);
   Expect(!list.Gathering());
 }
 
@@ -55,7 +69,8 @@ void TestAnEmptyListEndsWithNoBatch() {
   MenuList list;
   Expect(list.Begin(0, 2, 0).has_value());
   const auto whole = list.End(kEnd);
-  Expect(whole.has_value() && whole->has_value() && whole->value().empty());
+  Expect(whole.has_value() && whole->has_value());
+  Expect(ItemsOf(whole).empty());
 }
 
 void TestABeginWhileAnotherListIsOpenIsAProblem() {
@@ -107,8 +122,8 @@ void TestAnEntryThatOpensASubmenuIsHeldAsOne() {
   Expect(list.Add(batch).has_value());
   const auto whole = list.End(kEnd);
   Expect(whole.has_value() && whole->has_value());
-  Expect(whole->value().at(0).is_submenu &&
-         whole->value().at(0).submenu.empty());
+  Expect(ItemsOf(whole).at(0).is_submenu &&
+         ItemsOf(whole).at(0).submenu.empty());
 }
 
 // Covers: file-tracking R29, R42: a submenu's list is gathered as a menu's,
@@ -121,7 +136,7 @@ void TestASubmenuListGathersByTheIdOfItsItem() {
   Expect(list.Add(batch).has_value());
   const auto whole = list.End(app::MenuItemsEnd{0, 2, 7});
   Expect(whole.has_value() && whole->has_value());
-  Expect(whole->value().size() == 2 && whole->value().at(1).item == 9);
+  Expect(ItemsOf(whole).size() == 2 && ItemsOf(whole).at(1).item == 9);
   Expect(list.Begin(0, 2, 0, 7).has_value());
   Expect(!list.End(kEnd).has_value());
 }

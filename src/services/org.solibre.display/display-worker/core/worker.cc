@@ -22,6 +22,7 @@
 #include "drawing/theme.h"
 #include "interaction.h"
 #include "layout.h"
+#include "menu_list.h"
 #include "motion.h"
 #include "pop_up_menu.h"
 #include "protocol/app.h"
@@ -84,9 +85,6 @@ worker::Window Described(WindowId id, const Window &window, int width,
 
 // The most entries a `menu-items` batch holds.
 constexpr std::size_t kBatchMost = 32;
-
-// The `kind` of a pop-up's list in `menu-items` (R42).
-constexpr std::uint8_t kPopUpList = 2;
 
 // A list of `items` as batches of `menu-items` and the end, `list` 0 for the
 // menu's own or the id of the submenu item it belongs to.

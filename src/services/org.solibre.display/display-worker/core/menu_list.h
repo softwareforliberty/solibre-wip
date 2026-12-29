@@ -17,6 +17,12 @@
 
 namespace solibre::display {
 
+/// The `kind` of a list in `menu-items` and `menu-items-end` (R42): a menu of
+/// the menu bar, a menu window's, or a pop-up's.
+inline constexpr std::uint8_t kMenuBarList = 0;
+inline constexpr std::uint8_t kMenuWindowList = 1;
+inline constexpr std::uint8_t kPopUpList = 2;
+
 class MenuList {
  public:
   /// A gatherer whose lists are held when `can_hold` says the memory is
