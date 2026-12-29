@@ -73,6 +73,29 @@ void TestABatchTheMemoryCantHoldIsRefusedAndTheListIsAsItWas() {
   Expect(!whole.has_value() && whole.error() == ListFault::kCount);
 }
 
+// The bytes the probe was asked last.
+std::size_t &Asked() {
+  static std::size_t bytes = 0;
+  return bytes;
+}
+
+bool HoldsAndNotesWhatItWasAsked(std::size_t bytes) {
+  Asked() = bytes;
+  return true;
+}
+
+// The vector grows by more than the batch, and each item holds strings:
+// the probe asks for both, so a list that passes it can grow.
+void TestTheProbeAsksForTheGrowthAndTheStringsOfTheBatch() {
+  ItemList list(40, &HoldsAndNotesWhatItWasAsked);
+  const auto first = Items(1, 8);
+  Expect(list.Add(first).has_value());
+  const auto second = Items(9, 1);
+  Expect(list.Add(second).has_value());
+  // The 8 items' room doubled for the 9th, and the 9th's title.
+  Expect(Asked() >= 16 * sizeof(MenuItemSpec) + 4);
+}
+
 void TestACountCompletesOnlyWhenItsBatchesAddUp() {
   ItemCount count(10'000);
   Expect(!count.Complete());
@@ -95,6 +118,7 @@ void TestABatchPastTheCountIsNotCounted() {
 }  // namespace
 
 int main() {
+  TestTheProbeAsksForTheGrowthAndTheStringsOfTheBatch();
   TestACountCompletesOnlyWhenItsBatchesAddUp();
   TestABatchPastTheCountIsNotCounted();
   TestABatchTheMemoryCantHoldIsRefusedAndTheListIsAsItWas();
