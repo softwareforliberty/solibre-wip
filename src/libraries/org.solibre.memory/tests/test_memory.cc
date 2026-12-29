@@ -81,6 +81,24 @@ void TestAReserveThatDoublingCannotFillIsGivenExactly() {
   Expect(!values.Reserve(151));
 }
 
+// The growth a reserve will take counts the doubling, none within the room
+// (file-tracking R40).
+void TestGrowthBytesCountsTheDoubledRoom() {
+  FallibleVector<int> values(HeapMemory());
+  Expect(values.GrowthBytes(0) == 0);
+  Expect(values.GrowthBytes(3) == 3 * sizeof(int));
+  Expect(values.Reserve(10));
+  Expect(values.GrowthBytes(10) == 0);
+  Expect(values.GrowthBytes(11) == 10 * sizeof(int));
+  Expect(values.GrowthBytes(25) == 15 * sizeof(int));
+  Expect(values.GrowthBytes(static_cast<std::size_t>(-1)) ==
+         static_cast<std::size_t>(-1));
+  FallibleText text(HeapMemory());
+  Expect(text.Append("abcd"));
+  Expect(text.GrowthBytes(0) == 0);
+  Expect(text.GrowthBytes(1) == 4);
+}
+
 // A push to a full vector is given the one more value when only the doubling
 // is more than the memory has (spreadsheet R49).
 void TestAPushThatDoublingCannotFillIsGivenOneMore() {
@@ -294,6 +312,7 @@ int main() {
   TestPoppingAnEmptyVectorDoesNothing();
   TestAVectorOfValuesThatMoveKeepsThemWhileItGrowsAndDestroysEach();
   TestAReserveThatDoublingCannotFillIsGivenExactly();
+  TestGrowthBytesCountsTheDoubledRoom();
   TestAPushThatDoublingCannotFillIsGivenOneMore();
   TestAVectorInsertsAndErasesInPlaceInRoomItReserved();
   TestAnIndexPastTheEndStopsTheProgram();

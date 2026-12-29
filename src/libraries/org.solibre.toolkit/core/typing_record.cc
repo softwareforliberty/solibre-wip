@@ -62,6 +62,10 @@ TextChange TypingRecord::Change() const {
           .anchor_after = body_->anchor_after};
 }
 
+std::size_t TypingRecord::GrowthBytes(std::size_t added) const {
+  return body_->inserted.GrowthBytes(added);
+}
+
 MergeResult TypingRecord::Merge(const TextChange &change, std::int64_t time,
                                 bool fits) {
   const bool continues =

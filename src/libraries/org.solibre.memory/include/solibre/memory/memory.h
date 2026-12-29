@@ -130,6 +130,21 @@ class FallibleVector {
     capacity_ = room;
     return true;
   }
+  /// The bytes more that `Reserve(count)` would take from the port in all:
+  /// none when there is room already, and the most a size_t holds when no
+  /// room that large can be.
+  [[nodiscard]] std::size_t GrowthBytes(std::size_t count) const {
+    if (count <= capacity_) {
+      return 0;
+    }
+    const std::size_t most =
+        std::numeric_limits<std::size_t>::max() / sizeof(T);
+    if (count > most) {
+      return std::numeric_limits<std::size_t>::max();
+    }
+    const std::size_t room = std::max(count, std::min(capacity_ * 2, most));
+    return (room - capacity_) * sizeof(T);
+  }
   /// Adds `value` at the end; false, changing nothing, when there is no room
   /// for it.
   [[nodiscard]] bool PushBack(T value) {
@@ -295,6 +310,11 @@ class FallibleText {
   /// Makes room for `size` bytes in all, so that views stay valid while the
   /// text grows to it.
   [[nodiscard]] bool Reserve(std::size_t size) { return bytes_.Reserve(size); }
+  /// The bytes more that `Append` of `added` bytes would take from the port:
+  /// none when there is room already.
+  [[nodiscard]] std::size_t GrowthBytes(std::size_t added) const {
+    return bytes_.GrowthBytes(bytes_.size() + added);
+  }
   /// Empties the text, keeping the room.
   void Clear() { bytes_.Clear(); }
   /// Empties the text and frees the room.

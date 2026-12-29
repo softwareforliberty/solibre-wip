@@ -265,7 +265,11 @@ headers and the entry headers the Boundary rules allow.
   (2^32 - 1), free for apps, and `kFirstToolkitOwner` (2^32, window above
   node); the toolkit and the framework key their steps with their own
   constant. `undo_stack.h`: `SetByteLimit(std::size_t bytes)` (0 for
-  none) and `HeldBytes() const -> std::size_t` beside `SetLimit` (R47).
+  none) and `HeldBytes() const -> std::size_t` beside `SetLimit` (R47);
+  `stand_ins.h`: `Fits(std::size_t bytes) const -> bool` (R40). The memory
+  library's `FallibleVector::GrowthBytes(count)` and
+  `FallibleText::GrowthBytes(added)` give the room a reserve would take,
+  doubling included, which `TypingRecord::GrowthBytes` passes to `Fits`.
   `UndoSteps` wraps the port it is given in a private `CountingPort`,
   which adds and subtracts each block's size; the stack's `Memory()`, and
   so `StandIns().Memory()`, is that wrapper, no longer the given port, so
@@ -660,7 +664,7 @@ headers and the entry headers the Boundary rules allow.
 | Library | Change | Review |
 | --- | --- | --- |
 | File-operations | `watcher.h` | New names only; ports take no nullable pointer (ADR 0023). |
-| Undo | `StandIns::Restore`, owner constants, `UndoStack::SetByteLimit`, `UndoStack::HeldBytes` | Three exported members and `constexpr` names; `UndoStack` holds its state behind its pimpl, and `StandIns` lives in the stack's Impl, so no layout. The export map's `solibre::undo::*` covers them. |
+| Undo | `StandIns::Restore`, `StandIns::Fits`, owner constants, `UndoStack::SetByteLimit`, `UndoStack::HeldBytes` | Four exported members (`Fits` says whether bytes more keep the stack within its byte limit, so a typing run ends where its text's growth would pass it, R40) and `constexpr` names; `UndoStack` holds its state behind its pimpl, and `StandIns` lives in the stack's Impl, so no layout. The export map's `solibre::undo::*` covers them. |
 | App framework | constructor overload, `recent_store.h`, `Document::Accepted` | No virtual added, no data member, no layout change; an app that never calls `Accepted` keeps today's `Refused`; `Read`'s meaning per ADR 0038. The map's `solibre::appframework::*` covers them. |
 | Toolkit | `MenuItemInfo` gains `is_submenu` and `submenu` (a layout change: it is reached only on the desktop's path, `kNotDesktop` for any other connection, as toolkit-polish's `checked` was, and the desktop is built with the toolkit, so no app built apart holds one), `Submenu`, `Menu::AddSubmenu`/`RemoveAt`/`Size`, `MenuWindowItem`, `MenuWindowSubmenu`, the `CreateMenuWindow` overload, `Application::AppId` (an optional, ADR 0023), `TextArea::OnHeld`; `TextField`, `TextArea` comments | New names; submenus of a menu window are on `desktop.h`'s desktop-only path, so `PopUpMenuCore` gains none; `MenuItem`, `PopUpMenu<T>`, `TextField`, `TextArea` keep their members; `Menu` keeps the layout it has on master (`application_`, `key_`, `items_`; ADR 0016): a menu's entry ids and its `Submenu` objects are held by the application's private state, keyed by the menu (`detail::MenuEntries`), and a test pins `sizeof(Menu)`; `Submenu` is a new class; `AreaRefusal::kStale` and `Error::kTooManyMenuItems` stay declared (values unshifted), never given. |
 
@@ -1024,3 +1028,4 @@ None.
 | 2026-12-29 | R39, R45, Worker, Toolkit grid | The toolkit counts a grid's presses too, as ADR 0039 says: the worker sends every `grid-pointer` with a count of 1 and its `time` in milliseconds; the grid's input counts a press on the same place within 500 ms as the last one's count plus one (it was the worker's per-grid count, whatever the place); the worker keeps no press count | rebuild-1 project-docs-reviewer 2, architecture-reviewer 3 |
 | 2026-12-29 | Approach, Undo, App framework, App framework core, Flows, Boundary types, Testing, Traceability | The spike's corrections brought over: a reversal whose `Read` fails registers a twin of itself and `Document::Undo`, `Redo` and `OnAsked` restore it; one `StepKey` per reload, kept in the document's `Entry` with `last_read`; `Document::Accepted()` from `TextArea::OnHeld` (Spreadsheet's first cell sets only) ends a reload's refusable time, a later refusal losing the clean mark and showing No memory; the edge reserves the snapshot as the alert shows and copies the bytes read into the stack's memory; Save changes' Save and Reload locate first; byte accounting by a `CountingPort`, `SetByteLimit`, `HeldBytes`, the defaults set in `Document`'s constructor; the state folder walked with `openat` and `O_NOFOLLOW`; the undo docs. The ADR numbers stay 0038 to 0041 | rebuild-1 spec-reviewer 1: plan entries 12, 14, 15, 16 named them and the diff against the spike showed them missing |
 | 2026-12-29 | Public headers | The Toolkit row lists `MenuItemInfo`'s new `is_submenu` and `submenu`, with why the layout change is acceptable (desktop-only path, built with the toolkit) | rebuild-1 project-docs-reviewer 7 |
+| 2026-12-29 | Undo, Public headers | `StandIns::Fits` (four exported members) and the memory library's `GrowthBytes`; `TypingRecord::GrowthBytes` is what the typing run asks `Fits`; ADR 0040 carries the `MenuItemInfo` reason | rebuild-2 architecture-reviewer, spec-reviewer 1 and 2, resource-leak-reviewer 1 |

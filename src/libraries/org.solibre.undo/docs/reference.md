@@ -43,6 +43,7 @@ A stack is not copyable or movable.
 | `MarkDirty()`, `LoseClean()` | the clean mark's two rules for a change with no step |
 | `OnBreak(f)` | runs after each step the app registers |
 | `Memory()` | the memory the stack's steps are in: a port that counts over the one the stack was given, so what is allocated through it counts toward `HeldBytes` and the byte limit |
+| `Fits(bytes)` | whether `bytes` more allocated through `Memory()` keep the held bytes within the byte limit; always, with none set. For a step that grows, as a typing run does |
 | `Reset()` | drops every keyed step and the `OnBreak` handler |
 
 A `StepKey` is an owner and a detail; owner 0 is no owner and is never

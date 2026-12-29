@@ -18,8 +18,8 @@ grows.
 
 | Name | What it is |
 | --- | --- |
-| `FallibleVector<T>` | A growable array. `Reserve`, `PushBack`, `Append` may fail; `PushReserved`, `InsertReserved` never fail, in room `Reserve` made. `EraseIf`, `PopBack`, `Truncate`, `Clear` and `Release` never allocate. `size`, `empty`, `data`, `view`, `items` and `operator[]` read it. |
-| `FallibleText` | Bytes of text. `Assign`, `Append` and `Reserve` may fail; `Clear` and `Release` never. `view()` is the text, which stays until it changes. |
+| `FallibleVector<T>` | A growable array. `Reserve`, `PushBack`, `Append` may fail; `PushReserved`, `InsertReserved` never fail, in room `Reserve` made. `EraseIf`, `PopBack`, `Truncate`, `Clear` and `Release` never allocate. `GrowthBytes(count)` says what `Reserve(count)` would take from the port. `size`, `empty`, `data`, `view`, `items` and `operator[]` read it. |
+| `FallibleText` | Bytes of text. `Assign`, `Append` and `Reserve` may fail; `Clear` and `Release` never. `GrowthBytes(added)` says what an `Append` of that many bytes would take. `view()` is the text, which stays until it changes. |
 | `FallibleArray<T>` | A fixed array in one allocation. `Build(memory, size, make)` makes the values from `make(index)`, keeping the old array on failure. |
 
 `operator[]` takes an index below the size: the debug and sanitizer builds stop

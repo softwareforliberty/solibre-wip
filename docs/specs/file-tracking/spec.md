@@ -591,8 +591,13 @@ store; a recent store header; the app's id from `Application`; a
 `Document` call telling the framework the window holds what was set
 (R33); a text area handler run when the worker holds the text set,
 as the grid's `OnHeld` is; an undo stack byte limit beside its
-count limit, with the bytes the stack holds (R47); and `StandIns::Restore`
-with named step-key owner ranges (R15, R30). One existing call changes what
+count limit, with the bytes the stack holds (R47); `StandIns::Restore`
+with named step-key owner ranges (R15, R30); `StandIns::Fits(bytes)`,
+whether that many bytes more allocated through the stack's memory keep it
+within its byte limit (always, with none set), which the toolkit asks for
+the room a typing run's text would take, doubling included (R40); and the
+memory library's `GrowthBytes(count)` on `FallibleVector` and
+`FallibleText`, what a reserve would take from the port (R40). One existing call changes what
 it returns: `StandIns().Memory()` gives a counting port over the port the
 stack was given, allocating through it as before, so what is allocated
 there counts toward the byte limit (R47).
@@ -847,3 +852,4 @@ None.
 | 2026-12-29 | R47, R30, R32, Interfaces | The undo docs say what the byte limit counts and the keep-the-step pattern of a failing reversal; the native tests cover R47; `StandIns::Restore`, the step-key owner ranges and the counting `StandIns().Memory()` are named | spike-2 spec-reviewer 2; spec-10 spec-reviewer 1, brought over |
 | 2026-12-29 | R2, R5 | Only a regular file at the last path is Changed (any other reads as Deleted); a path naming no regular file is refused with `EINVAL` | rebuild-1 spec-reviewer 9: the watcher's behavior, tested, was undescribed |
 | 2026-12-29 | R29, Text protocol | A submenu offers no call to add a submenu item (not an `kOutOfRange` one); the Text protocol body says app 12, worker 11 | rebuild-1 spec-reviewer 10, 11 |
+| 2026-12-29 | R40, R47, Framework and toolkit names, Q2 | `StandIns::Fits(bytes)` and the memory library's `GrowthBytes` are named as additions; a typing run asks `Fits` for the growth its text's reserve takes, doubling included, not the keystroke's bytes; ADR 0040 records `MenuItemInfo`'s layout change under ADR 0016 | rebuild-2 architecture-reviewer, spec-reviewer 1 and 2, resource-leak-reviewer 1 |

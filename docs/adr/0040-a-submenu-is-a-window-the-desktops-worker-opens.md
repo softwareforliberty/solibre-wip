@@ -1,6 +1,6 @@
 # 40. A submenu is a window the desktop's worker opens, under an id the desktop reserves
 
-Amends 0024 and 0027.
+Amends 0016, 0024 and 0027.
 
 A menu bar submenu, such as Open Recent (file-tracking R29, R36), opens the
 moment the pointer comes onto its item and sits beside its menu, outside
@@ -29,3 +29,14 @@ worker's.
   desktop's turn, and the desktop's rules for closing would have a second
   window to follow.
 - **Ids the worker picks itself:** they could clash with the desktop's own.
+
+## Consequences
+
+- **`MenuItemInfo`'s layout changes (an amendment to 0016).** The public
+  toolkit struct `MenuItemInfo` gains `is_submenu` and `submenu`, which
+  the desktop reads to make a menu window holding a submenu item. The
+  struct is reached only on the desktop's path (`kNotDesktop` for any
+  other connection), as toolkit-polish's `checked` was, and the desktop is
+  built with the toolkit, so no app built apart holds one. The change
+  breaks no app, so the ABI promise of 0016 is kept where it is made to
+  apps. `Menu` keeps the layout it has on master; a test pins its size.

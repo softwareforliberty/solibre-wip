@@ -62,11 +62,16 @@ class TypingRecord {
   /// changes.
   [[nodiscard]] TextChange Change() const;
 
+  /// The bytes more the record's text would take from the memory port to
+  /// hold `added` bytes more, room that doubles included: what `Merge`'s
+  /// `fits` must be asked about.
+  [[nodiscard]] std::size_t GrowthBytes(std::size_t added) const;
+
   /// Joins `change`, made at `time`, to the record when it continues the
   /// run: a printable insertion where the record's caret is, no more than
   /// `kRunMilliseconds` after the record's last time, and `fits`: the stack
-  /// can hold the bytes it adds within its byte limit, so that no one step
-  /// outgrows the limit (R40).
+  /// can hold the growth of `GrowthBytes` within its byte limit, so that no
+  /// one step outgrows the limit (R40).
   [[nodiscard]] MergeResult Merge(const TextChange &change, std::int64_t time,
                                   bool fits);
 
