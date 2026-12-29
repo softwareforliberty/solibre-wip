@@ -285,6 +285,67 @@ void TestAnOpenChooserIsClosedWithItsWindow() {
   Expect(!choosers.Shown().empty() && choosers.Shown().at(0)->closed);
 }
 
+// The node of the field that has `placeholder`, or 0.
+std::uint32_t FieldWith(const DemoJoined &joined,
+                        const std::string &placeholder) {
+  for (const auto &message : joined.loop->Sent()) {
+    const auto *set = std::get_if<app::SetField>(&message);
+    if (set != nullptr && set->placeholder == placeholder) {
+      return set->node;
+    }
+  }
+  return 0;
+}
+
+// The text the app last gave the field `node`.
+std::string TextGiven(const DemoJoined &joined, std::uint32_t node) {
+  std::string text;
+  for (const auto &message : joined.loop->Sent()) {
+    if (const auto *set = std::get_if<app::SetField>(&message);
+        set != nullptr && set->node == node) {
+      text = set->text;
+    } else if (const auto *change = std::get_if<app::SetFieldText>(&message);
+               change != nullptr && change->node == node) {
+      text = change->text;
+    }
+  }
+  return text;
+}
+
+// A key of the field `node`, pressed with `modifiers` held.
+void KeyTo(DemoJoined &joined, std::uint32_t node, std::uint32_t keysym,
+           const std::string &text, std::uint8_t modifiers) {
+  joined.stage.Output().ToApp(app::Key{kWindow, keysym, text, true, false,
+                                       modifiers,
+                                       static_cast<std::int32_t>(node), 1});
+}
+
+// Covers: toolkit-parts R57, file-tracking R40: the demo's fields join its
+// window's stack, so Super+Z in one undoes its typing and the field shows the
+// text before it.
+void TestSuperZInADemoFieldUndoesItsTyping() {
+  constexpr std::uint32_t kLetterA = 0x61;
+  constexpr std::uint32_t kLetterZ = 0x7a;
+  constexpr std::uint8_t kSuper = 1;
+  DemoJoined joined(1.0);
+  std::uint32_t field = 0;
+  joined.loop->Then([&joined, &field] {
+    field = FieldWith(joined, "Type something");
+    Expect(field != 0);
+    KeyTo(joined, field, kLetterA, "a", 0);
+  });
+  joined.loop->Then([&joined, &field] {
+    Expect(TextGiven(joined, field) == "a");
+    KeyTo(joined, field, kLetterZ, "z", kSuper);
+  });
+  joined.loop->Then([] {});
+  joined.loop->Then(
+      [&joined, &field] { Expect(TextGiven(joined, field).empty()); });
+
+  Expect(joined.Run() == 1);
+  Expect(joined.loop->Rejected().empty());
+}
+
 }  // namespace
 
 int main() {
@@ -295,6 +356,7 @@ int main() {
   TestASecondOpenRaisesTheOpenWindowAndItsAnswerIsTheCaption();
   TestTheSaveWindowsAnswerIsTheCaption();
   TestAnOpenChooserIsClosedWithItsWindow();
+  TestSuperZInADemoFieldUndoesItsTyping();
   return check_status();
 }
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)

@@ -5,8 +5,10 @@
 // losing focus or leaving its window drops its steps, and a window moving to
 // another stack leaves them. (The keys' own steps are in
 // tests/integration/test_field_texts.cc, where the fonts can lay text out.)
+#include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <string>
 #include <string_view>
 
 #include "../../../../../tests/support/check.h"
@@ -58,7 +60,8 @@ struct Rig {
 
   // The typing of `text` at the start of the field, as the text input makes
   // it, held by `stack`.
-  void Type(UndoStack &stack, std::string_view text) {
+  void Type(UndoStack &stack, std::string_view text, std::uint32_t serial = 1,
+            std::int64_t time = 0) {
     const TextChange change{.start = 0,
                             .removed = {},
                             .inserted = text,
@@ -68,7 +71,7 @@ struct Rig {
                             .anchor_after = text.size()};
     Expect(CoreAccess::EventsOf(harness.App(), stack)
                ->Steps()
-               .OnEdit(FieldKey{kWindow, kField}, change, 1, 0));
+               .OnEdit(FieldKey{kWindow, kField}, change, serial, time));
   }
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
@@ -145,6 +148,46 @@ void TestAWindowMovedToAnotherStackLeavesItsSteps() {
 
 // jscpd:ignore-end
 
+// Covers: file-tracking R40
+void TestAKeptOutFieldsOwnStackHoldsItsStepsUntilTheFieldGoes() {
+  Rig rig;
+  auto &registry = *CoreAccess::Undo(rig.harness.App());
+  const FieldKey key{kWindow, kField};
+  UndoStack &own = registry.OwnStackOf(rig.harness.App(), key).Stack();
+  rig.Type(own, "ab");
+  Expect(own.CanUndo());
+  Expect(&registry.OwnStackOf(rig.harness.App(), key).Stack() == &own);
+  registry.OwnStackGone(key);
+  Expect(!registry.OwnStackOf(rig.harness.App(), key).Stack().CanUndo());
+}
+
+// Covers: file-tracking R40
+void TestAnOwnStackKeepsAHundredStepsAtMost() {
+  Rig rig;
+  const FieldKey key{kWindow, kField};
+  auto &registry = *CoreAccess::Undo(rig.harness.App());
+  UndoStack &own = registry.OwnStackOf(rig.harness.App(), key).Stack();
+  constexpr std::size_t kTyped = 101;
+  constexpr std::size_t kKept = 100;
+  std::size_t undone = 0;
+  InTurns(rig.harness,
+          {[] {},
+           [&] {
+             Expect(rig.field.SetText(std::string(kTyped, 'a')).has_value());
+             // Each a second apart, so none joins the step before it.
+             for (std::size_t i = 0; i < kTyped; ++i) {
+               rig.Type(own, "a", static_cast<std::uint32_t>(i + 1),
+                        static_cast<std::int64_t>(i) * 2000);
+             }
+           },
+           [&] {
+             while (own.CanUndo() && own.Undo().has_value()) {
+               ++undone;
+             }
+           },
+           [&] { Expect(undone == kKept); }});
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -153,5 +196,7 @@ int main() {
   TestATextFieldLosingFocusDropsItsSteps();
   TestAFieldLeavingItsWindowDropsItsSteps();
   TestAWindowMovedToAnotherStackLeavesItsSteps();
+  TestAKeptOutFieldsOwnStackHoldsItsStepsUntilTheFieldGoes();
+  TestAnOwnStackKeepsAHundredStepsAtMost();
   return check_status();
 }

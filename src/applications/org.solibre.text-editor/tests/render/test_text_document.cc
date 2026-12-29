@@ -124,6 +124,21 @@ void TestUndoTakesAnEditBackAndRedoRepeatsIt() {
   rig.GoCleanly();
 }
 
+// Covers: file-tracking R40 (acceptance), toolkit-parts R56: Super+Z in the
+// area undoes its typing as the toolkit's own text input made it, with the
+// document's stack, and the title is no longer Edited.
+void TestSuperZInTheAreaUndoesItsTyping() {
+  TextRig rig;
+  rig.Loop().Then([&rig] { TypeInto(rig, 1, "x"); });
+  rig.Loop().Then([&rig] { Expect(TitleOf(rig, 1) == "Untitled" + kEdited); });
+  rig.Loop().Then(
+      [&rig] { solibre::toolkit::testing::PressUndoChord(rig, 1); });
+  rig.Loop().Then([] {});
+  rig.Loop().Then([&rig] { Expect(TitleOf(rig, 1) == "Untitled"); });
+
+  rig.GoCleanly();
+}
+
 // Covers: toolkit-parts R56 (text-editor Definitions, Edited): edited follows
 // the clean mark, so typing the saved text again leaves the title Edited.
 void TestRetypingTheSavedTextLeavesTheTitleEdited() {
@@ -520,6 +535,7 @@ int main() {
   TestSavingKeepsTheFilesLineEnding();
   TestALoneCrEndingIsKept();
   TestUndoTakesAnEditBackAndRedoRepeatsIt();
+  TestSuperZInTheAreaUndoesItsTyping();
   TestRetypingTheSavedTextLeavesTheTitleEdited();
   TestAFileThatIsNotTextShowsItsAlert();
   TestTheStatusBarShowsTheFilesEnding();

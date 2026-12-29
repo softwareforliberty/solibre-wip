@@ -21,6 +21,7 @@
 #include "area_pending.h"
 #include "area_view.h"
 #include "dispatch.h"
+#include "events.h"
 #include "node_state.h"
 #include "protocol/app.h"
 #include "scene/text_layout.h"
@@ -39,10 +40,11 @@ class FieldTexts final : public TextEvents,
                          private EditSteps {
  public:
   /// The text input of the fields of `windows`, whose stacks `stacks` names
-  /// and whose fields are laid out by `layouts`; all three outlive it.
+  /// and whose fields are laid out by `layouts`, with the stacks `own` keeps
+  /// for the fields no window stack holds; all four outlive it.
   FieldTexts(const WindowMap &windows, const ActiveStack &stacks,
-             TextLayouts &layouts)
-      : windows_(&windows), stacks_(&stacks), layouts_(&layouts) {}
+             TextLayouts &layouts, OwnStacks &own)
+      : windows_(&windows), stacks_(&stacks), layouts_(&layouts), own_(&own) {}
 
   /// The layout was made: what waited for it is done now, in order.
   void LayoutReady() { input_.Resume(); }
@@ -125,7 +127,12 @@ class FieldTexts final : public TextEvents,
   /// Registers the field with the input, again when its model is another or
   /// its limit changed; the node, or null, which ends a registration.
   [[nodiscard]] NodeState *Ready(const FieldKey &field);
-  /// The steps of the stack the field's window has, when the field joins it.
+  /// The stack of the field's window, when the field joins it, else null.
+  [[nodiscard]] StackEvents *JoinedStack(const FieldKey &field) const;
+  /// The stack of the field's window when the field joins it, else the field's
+  /// own.
+  [[nodiscard]] StackEvents &StackOf(const FieldKey &field);
+  /// The steps of `StackOf` the field.
   [[nodiscard]] EditSteps &StepsOf(const FieldKey &field);
   /// The node follows its model, and the app hears of a changed text; its
   /// amendment is set.
@@ -134,7 +141,7 @@ class FieldTexts final : public TextEvents,
   const WindowMap *windows_;
   const ActiveStack *stacks_;
   TextLayouts *layouts_;
-  NoSteps none_;
+  OwnStacks *own_;
   /// What the input holds of each field, to tell another model or limit from
   /// the same.
   struct Registered {

@@ -348,6 +348,7 @@ constexpr std::uint32_t kBackSpace = 0xff08;
 constexpr std::uint32_t kF2 = 0xffbf;
 constexpr std::uint32_t kSuperL = solibre::display::keysym::kSuperLeft;
 constexpr std::uint32_t kLetterX = 0x78;
+constexpr std::uint32_t kLetterZ = 0x7a;
 constexpr std::uint32_t kSlash = 0x2f;
 
 const std::string kItems = kHome + "/library/trash/items";
@@ -530,6 +531,31 @@ void TestF2StartsARenameAndEnterRenamesTheEntry() {
   rig.Loop().Then([&rig] {
     Expect(rig.disk.Has(kHome + "/a.txtx") && !rig.disk.Has(kHome + "/a.txt"));
     Expect(ItemEnabled(rig, "Undo Rename"));
+  });
+  rig.RunWithNothingRejected();
+}
+
+// Covers: file-tracking R40, files-app R4: the rename field is kept out of the
+// window's stack and has one of its own: Super+Z in it undoes the typing,
+// putting the name back, and renames nothing.
+void TestSuperZInTheRenameFieldUndoesItsTyping() {
+  Rig rig(ArrangeNotes);
+  FocusAndSelectTheFirstRow(rig);
+  StartRenaming(rig);
+  rig.Loop().Then([&rig] { PressKey(rig, 1, kLetterX, "x"); });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] {
+    Expect((FieldTexts(rig, 1) == std::vector<std::string>{"", "a.txtx"}));
+    PressKey(rig, 1, kSuperL);
+    PressKey(rig, 1, kLetterZ, "z");
+    ReleaseKey(rig, 1, kLetterZ);
+    ReleaseKey(rig, 1, kSuperL);
+  });
+  Wait(rig, 1);
+  rig.Loop().Then([&rig] {
+    Expect((FieldTexts(rig, 1) == std::vector<std::string>{"", "a.txt"}));
+    Expect(rig.disk.Has(kHome + "/a.txt"));
+    Expect(!ItemEnabled(rig, "Undo"));
   });
   rig.RunWithNothingRejected();
 }
@@ -1393,6 +1419,7 @@ int main() {
   TestAWindowClosedByItsButtonIsForgotten();
   TestReopenAlwaysOpensAWindow();
   TestF2StartsARenameAndEnterRenamesTheEntry();
+  TestSuperZInTheRenameFieldUndoesItsTyping();
   TestABadNameShowsItsMessageAndEscapeClosesTheField();
   TestNewFolderMakesTheFolderAndStartsItsRename();
   TestSuperBackSpaceMovesToTheTrashAndUndoPutsItBack();

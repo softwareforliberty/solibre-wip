@@ -72,7 +72,7 @@ ToolkitCore::ToolkitCore(Platform &platform, AppEvents &app)
       dispatch_(windows_, closing_, stacks_),
       requests_(changes_),
       layouts_(platform.Fonts()),
-      field_texts_(windows_, stacks_, layouts_) {
+      field_texts_(windows_, stacks_, layouts_, app) {
   dispatch_.SetTextEvents(&field_texts_);
 }
 

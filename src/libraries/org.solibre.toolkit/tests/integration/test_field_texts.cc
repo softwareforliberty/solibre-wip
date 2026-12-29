@@ -48,6 +48,7 @@ using solibre::toolkit::detail::WindowModel;
 using solibre::toolkit::detail::WindowSpec;
 using solibre::toolkit::testing::As;
 using solibre::toolkit::testing::FakeNodeEvents;
+using solibre::toolkit::testing::FakeOwnStacks;
 using solibre::toolkit::testing::FakeStack;
 using solibre::toolkit::testing::FakeWindowEvents;
 using solibre::toolkit::testing::Is;
@@ -78,6 +79,11 @@ struct Rig {
   }
 
   [[nodiscard]] FieldKey Key() const { return {1, node->Id()}; }
+  // The window has a stack, which the field does not join.
+  void KeepOut() {
+    stacks.SetStack(1, &window_stack);
+    Expect(node->Edit([](Properties &p) { p.joins_undo = false; }).has_value());
+  }
   // A key of `keysym` and `text` pressed at `time`.
   bool Press(std::uint32_t keysym, const std::string &text, std::uint8_t mods,
              std::uint64_t time) {
@@ -103,7 +109,9 @@ struct Rig {
   FakeNodeEvents events;
   std::unique_ptr<NodeState> node{
       MakeNode(solibre::display::scene::Kind::kField, &events)};
-  FieldTexts texts{windows, stacks, layouts};
+  FakeOwnStacks own;
+  FakeStack window_stack;
+  FieldTexts texts{windows, stacks, layouts, own};
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -179,15 +187,41 @@ void TestAJoinedFieldsEditsGoToItsStacksStepsAndLosingFocusEndsThem() {
   Expect(!stack.edit_steps.forgotten.empty());
 }
 
-void TestAFieldThatJoinsNoStackLeavesNoStep() {
+// jscpd:ignore-start (each case types a letter in a field kept out)
+// Covers: file-tracking R40
+void TestAFieldThatJoinsNoStackHasStepsOnAStackOfItsOwnNotTheWindows() {
   Rig rig;
-  FakeStack stack;
-  rig.stacks.SetStack(1, &stack);
-  Expect(
-      rig.node->Edit([](Properties &p) { p.joins_undo = false; }).has_value());
+  rig.KeepOut();
   Expect(rig.Press(kLowerA, "a", kNone, 100));
-  Expect(stack.edit_steps.edits.empty());
+  const std::string name = "1/" + std::to_string(rig.node->Id());
+  Expect(rig.window_stack.edit_steps.edits.empty());
+  Expect(rig.own.stack.edit_steps.edits ==
+         std::vector<std::string>{name + " >a 1 100"});
   Expect(rig.node->Props().text == "a");
+}
+
+// Covers: file-tracking R40
+void TestTheOwnStackOfAFieldGoesWithItsFocusAndWithTheField() {
+  Rig rig;
+  rig.KeepOut();
+  Expect(rig.Press(kLowerA, "a", kNone, 100));
+  const std::string name = "1/" + std::to_string(rig.node->Id());
+  rig.texts.Focus(rig.Key(), false);
+  Expect(rig.own.gone == std::vector<std::string>{name});
+  Expect(rig.Press(kLowerA, "b", kNone, 200));
+  rig.texts.Left(rig.Key());
+  Expect(rig.own.gone == (std::vector<std::string>{name, name}));
+}
+
+// jscpd:ignore-end
+// Covers: file-tracking R40
+void TestUndoAndRedoKeysAskTheOwnStackOfAFieldThatJoinsNoStack() {
+  Rig rig;
+  rig.KeepOut();
+  Expect(rig.Press(kLowerZ, "z", kSuper, 100));
+  Expect(rig.Press(kLowerZ, "Z", kSuper | 2, 200));
+  Expect(rig.window_stack.asked.empty());
+  Expect(rig.own.stack.asked == (std::vector<bool>{false, true}));
 }
 
 void TestUndoAndRedoKeysAskTheWindowsStackOfAJoinedField() {
@@ -238,7 +272,9 @@ int main() {
   TestAPressPlacesTheCaretAndTypingGoesThere();
   TestAnEditWaitsForTheFontsAndThenGoesThrough();
   TestAJoinedFieldsEditsGoToItsStacksStepsAndLosingFocusEndsThem();
-  TestAFieldThatJoinsNoStackLeavesNoStep();
+  TestAFieldThatJoinsNoStackHasStepsOnAStackOfItsOwnNotTheWindows();
+  TestUndoAndRedoKeysAskTheOwnStackOfAFieldThatJoinsNoStack();
+  TestTheOwnStackOfAFieldGoesWithItsFocusAndWithTheField();
   TestUndoAndRedoKeysAskTheWindowsStackOfAJoinedField();
   TestAnUndoOfAStepChangesTheModelAndTheAppHearsIt();
   TestAFieldThatLeftTakesNoKey();

@@ -185,14 +185,32 @@ class StackEvents {
 };
 
 /// What the core asks of the application.
-class AppEvents {
+/// The stacks of the fields and text areas kept out of every stack, one each
+/// (file-tracking R40): the app holds them, as it holds the others.
+class OwnStacks {
+ public:
+  OwnStacks() = default;
+  OwnStacks(const OwnStacks &) = delete;
+  OwnStacks &operator=(const OwnStacks &) = delete;
+  OwnStacks(OwnStacks &&) = delete;
+  OwnStacks &operator=(OwnStacks &&) = delete;
+  virtual ~OwnStacks() = default;
+
+  /// What tells the stack of `field`, made when none is yet.
+  [[nodiscard]] virtual StackEvents &OwnStackOf(const FieldKey &field) = 0;
+
+  /// `field` left its window or lost focus: its stack goes, with its steps.
+  virtual void OwnStackGone(const FieldKey &field) = 0;
+};
+
+class AppEvents : public OwnStacks {
  public:
   AppEvents() = default;
   AppEvents(const AppEvents &) = delete;
   AppEvents &operator=(const AppEvents &) = delete;
   AppEvents(AppEvents &&) = delete;
   AppEvents &operator=(AppEvents &&) = delete;
-  virtual ~AppEvents() = default;
+  ~AppEvents() override = default;
 
   /// The window's destruction was sent: destroy its object.
   virtual void DestroyWindow(std::uint32_t window) = 0;

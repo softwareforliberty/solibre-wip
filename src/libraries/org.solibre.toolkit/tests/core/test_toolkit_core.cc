@@ -52,6 +52,7 @@ using solibre::toolkit::Environment;
 using solibre::toolkit::Size;
 using solibre::toolkit::Variant;
 using solibre::toolkit::detail::AppEvents;
+using solibre::toolkit::detail::FieldKey;
 using solibre::toolkit::detail::Message;
 using solibre::toolkit::detail::Outbound;
 using solibre::toolkit::detail::Properties;
@@ -168,6 +169,10 @@ class FakeApp final : public AppEvents {
     return takes_opens;
   }
   [[nodiscard]] StackEvents *AppStack() override { return app_stack; }
+  [[nodiscard]] StackEvents &OwnStackOf(const FieldKey & /*field*/) override {
+    return own_stack;
+  }
+  void OwnStackGone(const FieldKey & /*field*/) override {}
   void EndTurn() override {
     ends.emplace_back("end");
     if (menu_at_end) {
@@ -176,6 +181,7 @@ class FakeApp final : public AppEvents {
   }
 
   StackEvents *app_stack = nullptr;
+  solibre::toolkit::testing::FakeStack own_stack;
   std::vector<std::string> ends;
   bool menu_at_end = false;
 

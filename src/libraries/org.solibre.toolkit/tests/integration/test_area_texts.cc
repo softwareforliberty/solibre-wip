@@ -45,11 +45,13 @@ using solibre::toolkit::detail::FieldKey;
 using solibre::toolkit::detail::FieldTexts;
 using solibre::toolkit::detail::NodeState;
 using solibre::toolkit::detail::PendingChanges;
+using solibre::toolkit::detail::Properties;
 using solibre::toolkit::detail::TextLayouts;
 using solibre::toolkit::detail::WindowModel;
 using solibre::toolkit::detail::WindowSpec;
 using solibre::toolkit::testing::As;
 using solibre::toolkit::testing::FakeNodeEvents;
+using solibre::toolkit::testing::FakeOwnStacks;
 using solibre::toolkit::testing::FakeStack;
 using solibre::toolkit::testing::FakeTextMemory;
 using solibre::toolkit::testing::FakeWindowEvents;
@@ -105,7 +107,8 @@ struct Rig {
   FakeNodeEvents events;
   std::unique_ptr<NodeState> node{
       MakeNode(solibre::display::scene::Kind::kTextArea, &events)};
-  FieldTexts texts{windows, stacks, layouts};
+  FakeOwnStacks own;
+  FieldTexts texts{windows, stacks, layouts, own};
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 // jscpd:ignore-end
@@ -322,6 +325,24 @@ void TestAJoinedAreasEditsGoToItsStacksStepsAndUndoAsksTheStack() {
   Expect(!stack.edit_steps.forgotten.empty());
 }
 
+// Covers: file-tracking R40
+void TestAnAreaKeptOutOfEveryStackHasAStackOfItsOwnThatGoesWithIt() {
+  Rig rig;
+  FakeStack stack;
+  rig.stacks.SetStack(1, &stack);
+  Expect(
+      rig.node->Edit([](Properties &p) { p.joins_undo = false; }).has_value());
+  Expect(rig.Press(kLowerA, "a", kNone, 100));
+  const std::string name = "1/" + std::to_string(rig.node->Id());
+  Expect(stack.edit_steps.edits.empty());
+  Expect(rig.own.stack.edit_steps.edits ==
+         std::vector<std::string>{name + " >a 1 100"});
+  Expect(rig.Press(kLowerZ, "z", kSuper, 200));
+  Expect(rig.own.stack.asked == std::vector<bool>{false});
+  rig.texts.Left(rig.Key());
+  Expect(!rig.own.gone.empty());
+}
+
 void TestAnAreaThatLeftTakesNoKey() {
   Rig rig;
   const FieldKey gone{1, rig.node->Id() + 40};
@@ -348,6 +369,7 @@ int main() {
   TestAViewportOfAnOlderTextMovesWithTheChangesAfterIt();
   TestAnEditWaitsForTheFontsAndThenGoesThrough();
   TestAJoinedAreasEditsGoToItsStacksStepsAndUndoAsksTheStack();
+  TestAnAreaKeptOutOfEveryStackHasAStackOfItsOwnThatGoesWithIt();
   TestAnAreaThatLeftTakesNoKey();
   return check_status();
 }

@@ -53,6 +53,15 @@ void PressKey(Rig &rig, std::uint32_t window, std::uint32_t keysym,
   Expect(rig.Worker().Core().OnCore(key).has_value());
 }
 
+/// Super+Z in `window`: the left Super key, then Z.
+template <typename Rig>
+void PressUndoChord(Rig &rig, std::uint32_t window) {
+  constexpr std::uint32_t kSuperLeftKey = 0xffeb;
+  constexpr std::uint32_t kLetterZ = 0x7a;
+  PressKey(rig, window, kSuperLeftKey);
+  PressKey(rig, window, kLetterZ, "z");
+}
+
 /// Gives `window` the focus, then types each character of `text` as a key.
 template <typename Rig>
 void TypeInto(Rig &rig, std::uint32_t window, const std::string &text) {

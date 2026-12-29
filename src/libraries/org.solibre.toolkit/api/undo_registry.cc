@@ -2,6 +2,7 @@
 
 // jscpd:ignore-start (a source names what its header names)
 #include <algorithm>
+#include <cstddef>
 #include <functional>
 #include <memory>
 #include <string>
@@ -19,6 +20,9 @@
 namespace solibre::toolkit::detail {
 
 namespace {
+
+// How many steps the stack of a field kept out of every stack holds (R40).
+constexpr std::size_t kOwnStackSteps = 100;
 
 // `Undo <name>`, or `Undo` for a step with no name.
 std::string TitleOf(std::string_view verb, std::string_view name) {
@@ -88,6 +92,31 @@ undo::UndoStack &UndoRegistry::AppStack(Application &application) {
 
 StackEvents *UndoRegistry::AppStackEvents() const {
   return app_stack_ ? EventsOf(*app_stack_) : nullptr;
+}
+
+StackLink &UndoRegistry::OwnStackOf(Application &application,
+                                    const FieldKey &field) {
+  const auto found = std::ranges::find_if(
+      own_stacks_, [&field](const Own &own) { return own.field == field; });
+  if (found != own_stacks_.end()) {
+    return *Find(*found->stack);
+  }
+  Own &own = own_stacks_.emplace_back(
+      Own{.field = field, .stack = std::make_unique<undo::UndoStack>()});
+  // Within the stack's range, so it holds.
+  static_cast<void>(own.stack->SetLimit(kOwnStackSteps));
+  return Acquire(application, *own.stack);
+}
+
+void UndoRegistry::OwnStackGone(const FieldKey &field) {
+  const auto found = std::ranges::find_if(
+      own_stacks_, [&field](const Own &own) { return own.field == field; });
+  if (found == own_stacks_.end()) {
+    return;
+  }
+  // The link lets go before the stack it names goes.
+  Release(*found->stack);
+  own_stacks_.erase(found);
 }
 
 void UndoRegistry::AddItems(Menu &menu, MenuItem &undo, MenuItem &redo) {

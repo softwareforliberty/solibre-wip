@@ -305,6 +305,26 @@ class FakeStack final : public detail::StackEvents {
   FakeEditSteps edit_steps;
 };
 
+/// The own stacks of kept-out fields: one fake stack for them all, and the
+/// fields whose stacks were asked for and let go.
+class FakeOwnStacks final : public detail::OwnStacks {
+ public:
+  [[nodiscard]] detail::StackEvents &OwnStackOf(
+      const detail::FieldKey &field) override {
+    asked_for.push_back(std::to_string(field.window) + "/" +
+                        std::to_string(field.node));
+    return stack;
+  }
+  void OwnStackGone(const detail::FieldKey &field) override {
+    gone.push_back(std::to_string(field.window) + "/" +
+                   std::to_string(field.node));
+  }
+
+  FakeStack stack;
+  std::vector<std::string> asked_for;
+  std::vector<std::string> gone;
+};
+
 /// A node's events that record what they heard, and answer as told.
 class FakeNodeEvents final : public detail::NodeEvents {
  public:

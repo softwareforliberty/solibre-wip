@@ -37,6 +37,7 @@ using solibre::toolkit::testing::kReturnKey;
 using solibre::toolkit::testing::NodesOf;
 using solibre::toolkit::testing::ParentOf;
 using solibre::toolkit::testing::PressKey;
+using solibre::toolkit::testing::PressUndoChord;
 using solibre::toolkit::testing::TextNode;
 namespace app = solibre::toolkit::testing::app;
 using solibre::toolkit::testing::TheCreatedWindow;
@@ -134,11 +135,11 @@ void TestTheEditFieldsTextFollowsIntoTheFormulaBar() {
   rig.GoCleanly();
 }
 
-// Covers: spreadsheet R21: each edit in the formula bar shows in the edit
-// field.
-void TestTheFormulaBarsTextFollowsIntoTheEditField() {
-  SheetRig rig;
-  rig.Loop().Then([&rig] { TypeInto(rig, kWindow, "=1"); });
+// Commits `first` to the first cell, selects it again, and types `more` in the
+// formula bar after clicking it.
+void TypeInTheBarAfterCommitting(SheetRig &rig, const std::string &first,
+                                 const std::string &more) {
+  rig.Loop().Then([&rig, first] { TypeInto(rig, kWindow, first); });
   rig.Loop().Then([&rig] { PressKey(rig, kWindow, kReturnKey); });
   rig.Loop().Then([&rig] { PressKey(rig, kWindow, kUpKey); });
   rig.Loop().Then([&rig] {
@@ -148,7 +149,33 @@ void TestTheFormulaBarsTextFollowsIntoTheEditField() {
         rig.Loop().Mirror().Committed(kWindow)->tree, kWindowSize);
     FocusAndClick(rig.Worker(), BoxOf(layout, fields.front()), kWindow);
   });
-  rig.Loop().Then([&rig] { TypeInto(rig, kWindow, "+2"); });
+  rig.Loop().Then([&rig, more] { TypeInto(rig, kWindow, more); });
+}
+
+// Covers: toolkit-parts R54 (R51), file-tracking R40: the edit field is kept
+// out of the window's undo stack and has one of its own: Super+Z in it undoes
+// the typing, and the formula bar follows.
+void TestSuperZInTheEditFieldUndoesTheTypingAndTheBarFollows() {
+  SheetRig rig;
+  TypeInTheBarAfterCommitting(rig, "=1", "+2");
+  rig.Loop().Then([&rig] {
+    Expect(FieldGiven(rig, false) == "=1+2");
+    PressUndoChord(rig, kWindow);
+  });
+  rig.Loop().Then([] {});
+  rig.Loop().Then([&rig] {
+    Expect(FieldGiven(rig, true) == "=1");
+    Expect(FieldGiven(rig, false) == "=1");
+  });
+
+  rig.GoCleanly();
+}
+
+// Covers: spreadsheet R21: each edit in the formula bar shows in the edit
+// field.
+void TestTheFormulaBarsTextFollowsIntoTheEditField() {
+  SheetRig rig;
+  TypeInTheBarAfterCommitting(rig, "=1", "+2");
   rig.Loop().Then([&rig] {
     // What the user typed in the bar is what the app gave the edit field.
     Expect(FieldGiven(rig, false) == "=1+2");
@@ -238,6 +265,7 @@ int main() {
   TestTheStatusBarShowsTheAddressBelowTheGrid();
   TestATypedFormulaIsCommittedAndShownInTheBar();
   TestTheEditFieldsTextFollowsIntoTheFormulaBar();
+  TestSuperZInTheEditFieldUndoesTheTypingAndTheBarFollows();
   TestTheFormulaBarsTextFollowsIntoTheEditField();
   TestEscapeEndsAnEditWithNoChange();
   TestTheAddressBoxAndTheFormulaBarAreAToolbar();

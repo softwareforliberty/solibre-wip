@@ -147,6 +147,15 @@ struct __attribute__((visibility("hidden"))) Application::Impl final
     return true;
   }
 
+  [[nodiscard]] detail::StackEvents &OwnStackOf(
+      const detail::FieldKey &field) override {
+    return undo.OwnStackOf(*owner, field);
+  }
+
+  void OwnStackGone(const detail::FieldKey &field) override {
+    undo.OwnStackGone(field);
+  }
+
   std::unique_ptr<detail::Platform> platform;
   std::unique_ptr<detail::ToolkitCore> core;
   Environment environment;

@@ -167,6 +167,8 @@ void FieldTexts::Left(const FieldKey &field) {
   if (area != areas_.end()) {
     input_.RemoveArea(field);
     areas_.erase(area);
+    // Whatever stack of its own the area had goes with it.
+    own_->OwnStackGone(field);
   }
 }
 
@@ -192,11 +194,9 @@ void FieldTexts::CommandKey(const FieldKey &field, const NodeState &node,
                             std::int64_t time) {
   if (command == display::TextCommand::kUndo ||
       command == display::TextCommand::kRedo) {
-    // The stack undoes: a field that joins none changes nothing.
-    if (auto *stack = stacks_->StackAs<StackEvents>(field.window);
-        stack != nullptr && node.Props().joins_undo) {
-      stack->UndoAsked(command == display::TextCommand::kRedo);
-    }
+    // The stack undoes: the window's for a field that joins it, else the
+    // field's own.
+    StackOf(field).UndoAsked(command == display::TextCommand::kRedo);
     return;
   }
   [[maybe_unused]] const bool changed =
@@ -493,14 +493,21 @@ std::shared_ptr<const display::TextLayout> FieldTexts::Lay(
                                   std::numeric_limits<double>::infinity());
 }
 
-EditSteps &FieldTexts::StepsOf(const FieldKey &field) {
+StackEvents *FieldTexts::JoinedStack(const FieldKey &field) const {
   const NodeState *node = TextNode(field);
-  if (node != nullptr && node->Props().joins_undo) {
-    if (auto *stack = stacks_->StackAs<StackEvents>(field.window)) {
-      return stack->Steps();
-    }
+  if (node == nullptr || !node->Props().joins_undo) {
+    return nullptr;
   }
-  return none_;
+  return stacks_->StackAs<StackEvents>(field.window);
+}
+
+StackEvents &FieldTexts::StackOf(const FieldKey &field) {
+  StackEvents *joined = JoinedStack(field);
+  return joined != nullptr ? *joined : own_->OwnStackOf(field);
+}
+
+EditSteps &FieldTexts::StepsOf(const FieldKey &field) {
+  return StackOf(field).Steps();
 }
 
 bool FieldTexts::OnEdit(const FieldKey &field, const TextChange &change,
@@ -512,6 +519,13 @@ void FieldTexts::Dropped(const FieldKey &field, std::uint32_t after) {
   StepsOf(field).Dropped(field, after);
 }
 
-void FieldTexts::Forget(const FieldKey &field) { StepsOf(field).Forget(field); }
+void FieldTexts::Forget(const FieldKey &field) {
+  if (StackEvents *joined = JoinedStack(field); joined != nullptr) {
+    joined->Steps().Forget(field);
+  } else {
+    // A field's own stack goes with its steps.
+    own_->OwnStackGone(field);
+  }
+}
 
 }  // namespace solibre::toolkit::detail

@@ -15,6 +15,7 @@
 #include <solibre/undo/undo_stack.h>
 
 #include "core/events.h"
+#include "core/typing_steps.h"
 #include "stack_link.h"
 
 namespace solibre::toolkit::detail {
@@ -54,6 +55,13 @@ class UndoRegistry {
   /// The events of the application's own stack, or null before it is made.
   [[nodiscard]] StackEvents *AppStackEvents() const;
 
+  /// The stack of `field`, a field or text area kept out of every stack,
+  /// made on first use with a limit of 100 steps.
+  [[nodiscard]] StackLink &OwnStackOf(Application &application,
+                                      const FieldKey &field);
+  /// `field` is gone: so is its stack.
+  void OwnStackGone(const FieldKey &field);
+
   /// Remembers that `menu` has the ready-made items `undo` and `redo`.
   void AddItems(Menu &menu, MenuItem &undo, MenuItem &redo);
   /// `menu` is going: its items are no more.
@@ -80,8 +88,15 @@ class UndoRegistry {
   [[nodiscard]] StackLink *Find(const undo::UndoStack &stack) const;
   void Show(const UndoView &view);
 
-  // First, so that it goes last, after the links that name it.
+  // The stack of a field or text area kept out of every stack.
+  struct Own {
+    FieldKey field;
+    std::unique_ptr<undo::UndoStack> stack;
+  };
+
+  // First, so that they go last, after the links that name them.
   std::unique_ptr<undo::UndoStack> app_stack_;
+  std::vector<Own> own_stacks_;
   std::vector<Items> items_;
   std::vector<std::unique_ptr<StackLink>> links_;
 };
