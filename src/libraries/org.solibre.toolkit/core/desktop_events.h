@@ -9,6 +9,7 @@
 #include <map>
 #include <optional>
 
+#include <solibre/memory/memory.h>
 #include <solibre/toolkit/types.h>
 
 #include "protocol/app.h"
@@ -17,6 +18,12 @@ namespace solibre::toolkit::detail {
 
 class DesktopEvents {
  public:
+  /// Events whose gathered menus take their room from `memory`, which
+  /// outlives it: a focused set it can't give room for is dropped whole, and
+  /// the desktop keeps the set it last showed (file-tracking R42).
+  explicit DesktopEvents(memory::MemoryPort &memory = memory::HeapMemory())
+      : memory_(&memory) {}
+
   /// Sets what hears each found app, and gives it each one that came before,
   /// the newest of each app, in dock order. An empty handler hears nothing and
   /// leaves what came kept.
@@ -45,8 +52,8 @@ class DesktopEvents {
   void On(const display::protocol::app::FocusedApp &focused);
   /// A `focused-menu`, a further menu of the set.
   void On(const display::protocol::app::FocusedMenu &menu);
-  /// A `focused-menu-items`, a batch of a menu's items; the batch of a
-  /// submenu's list is left out for now.
+  /// A `focused-menu-items`, a batch of a menu's items, or of the list of the
+  /// submenu item it names.
   void On(const display::protocol::app::FocusedMenuItems &batch);
   /// A `focused-menu-items-end`, which ends a list: nothing to do.
   void On(const display::protocol::app::FocusedMenuItemsEnd &end);
@@ -57,6 +64,10 @@ class DesktopEvents {
   void On(const display::protocol::app::Dismiss &dismiss);
 
  private:
+  /// Whether the memory gives `bytes`, which it takes back at once.
+  [[nodiscard]] bool Fits(std::size_t bytes) const;
+
+  memory::MemoryPort *memory_;
   std::function<void(const FoundAppInfo &)> on_found_app_;
   std::function<void(const AppStateInfo &)> on_app_state_;
   std::function<void(const FocusedAppInfo &)> on_focused_app_;
@@ -67,6 +78,10 @@ class DesktopEvents {
   // The set being gathered, and the newest whole one waiting for a handler.
   FocusedAppInfo gathering_;
   std::optional<FocusedAppInfo> focused_;
+  // Whether the set being gathered can't be held, and so is dropped at its
+  // end; and where each submenu item of it is: its menu and the item's id.
+  bool dropped_ = false;
+  std::map<std::pair<std::size_t, std::uint32_t>, std::size_t> submenu_at_;
 };
 
 }  // namespace solibre::toolkit::detail

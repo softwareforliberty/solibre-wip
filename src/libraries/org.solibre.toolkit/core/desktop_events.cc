@@ -13,6 +13,7 @@
 #include <solibre/toolkit/types.h>
 
 #include "protocol/app.h"
+#include "scene/limits.h"
 #include "values.h"
 
 namespace solibre::toolkit::detail {
@@ -58,20 +59,26 @@ void AddItems(std::vector<MenuItemInfo> &to,
   }
 }
 
-// The items of the submenu item `holder` of the menu, which are `items`; none
-// are added when no item of the menu opens a submenu with that id.
-void AddSubmenuItems(MenuInfo &menu, std::uint32_t holder,
-                     const std::vector<app::MenuItem> &items) {
-  const auto found =
-      std::ranges::find_if(menu.items, [holder](const MenuItemInfo &item) {
-        return item.is_submenu && item.item == holder;
-      });
-  if (found != menu.items.end()) {
-    AddItems(found->submenu, items);
+// The room the items ask of the memory: each with its strings, twice over for
+// the growth of the list that takes them.
+std::size_t RoomFor(std::size_t held, const std::vector<app::MenuItem> &items) {
+  std::size_t bytes = 2 * (held + items.size()) * sizeof(MenuItemInfo);
+  for (const app::MenuItem &item : items) {
+    bytes += item.title.size() + item.shortcut.size();
   }
+  return bytes;
 }
 
 }  // namespace
+
+bool DesktopEvents::Fits(std::size_t bytes) const {
+  const auto room = memory_->Allocate(bytes);
+  if (!room) {
+    return false;
+  }
+  memory_->Free(*room, bytes);
+  return true;
+}
 
 void DesktopEvents::OnFoundApp(
     std::function<void(const FoundAppInfo &)> handler) {
@@ -151,6 +158,8 @@ void DesktopEvents::On(const app::AppState &state) {
 
 void DesktopEvents::On(const app::FocusedApp &focused) {
   gathering_ = FocusedAppInfo{};
+  submenu_at_.clear();
+  dropped_ = false;
   if (focused.app >= 0) {
     gathering_.app = static_cast<std::size_t>(focused.app);
   }
@@ -158,25 +167,58 @@ void DesktopEvents::On(const app::FocusedApp &focused) {
 }
 
 void DesktopEvents::On(const app::FocusedMenu &menu) {
+  // At most the menus a set may have; a worker that sends more is not heard.
+  if (dropped_ || gathering_.menus.size() >= display::scene::kMaxMenus ||
+      !Fits(2 * (gathering_.menus.size() + 1) * sizeof(MenuInfo) +
+            menu.title.size())) {
+    dropped_ = true;
+    return;
+  }
   gathering_.menus.push_back(MenuInfo{menu.title, {}});
 }
 
 void DesktopEvents::On(const app::FocusedMenuItems &batch) {
-  if (batch.target >= gathering_.menus.size()) {
+  if (dropped_ || batch.target >= gathering_.menus.size()) {
     return;
   }
   MenuInfo &menu = gathering_.menus.at(batch.target);
   if (batch.list == 0) {
+    if (!Fits(RoomFor(menu.items.size(), batch.items))) {
+      dropped_ = true;
+      return;
+    }
+    const std::size_t first = menu.items.size();
     AddItems(menu.items, batch.items);
-  } else {
-    AddSubmenuItems(menu, batch.list, batch.items);
+    for (std::size_t each = 0; each < batch.items.size(); ++each) {
+      if (batch.items.at(each).submenu) {
+        submenu_at_[{batch.target, batch.items.at(each).item}] = first + each;
+      }
+    }
+    return;
   }
+  // A submenu's list, found by the item that opens it, none when no item of
+  // the menu does.
+  const auto holder = submenu_at_.find({batch.target, batch.list});
+  if (holder == submenu_at_.end()) {
+    return;
+  }
+  MenuItemInfo &item = menu.items.at(holder->second);
+  if (!Fits(RoomFor(item.submenu.size(), batch.items))) {
+    dropped_ = true;
+    return;
+  }
+  AddItems(item.submenu, batch.items);
 }
 
 void DesktopEvents::On(const app::FocusedMenuItemsEnd & /*end*/) {}
 
 void DesktopEvents::On(const app::FocusedMenusEnd & /*end*/) {
   FocusedAppInfo whole = std::exchange(gathering_, {});
+  submenu_at_.clear();
+  if (std::exchange(dropped_, false)) {
+    // The set that can't be held is not shown: the last one stays.
+    return;
+  }
   if (!on_focused_app_) {
     focused_ = std::move(whole);
     return;

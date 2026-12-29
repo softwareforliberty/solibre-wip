@@ -14,6 +14,7 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../support.h"
 #include "protocol/app.h"
 #include "solibre/toolkit/types.h"
 
@@ -208,7 +209,7 @@ void TestAFocusedSetIsGatheredIntoOneCall() {
 }
 
 // Covers: file-tracking R42: a menu's items come in batches, each added to the
-// menu it targets; a submenu's batch is counted and left out for now.
+// menu it targets, and a batch of a list no submenu item opens is left out.
 void TestABatchedMenuIsGatheredIntoOneCall() {
   DesktopEvents events;
   Heard heard;
@@ -234,6 +235,30 @@ void TestABatchedMenuIsGatheredIntoOneCall() {
                                {MenuItemInfo{1, "A", true, ""},
                                 MenuItemInfo{2, "B", true, ""},
                                 MenuItemInfo{0, std::nullopt, true, ""}}}}}));
+}
+
+// Covers: file-tracking R42: a focused set the desktop can't hold for want of
+// memory is dropped whole, and it keeps the set it last showed.
+void TestASetThatCannotBeHeldIsDroppedAndTheLastKept() {
+  solibre::toolkit::testing::SwitchedMemory memory;
+  DesktopEvents events(memory);
+  Heard heard;
+  Listen(events, heard);
+  FocusSet(events, 3, false, "One");
+  Expect(heard.focused.size() == 1);
+
+  events.On(app::FocusedApp{4, false});
+  events.On(app::FocusedMenu{0, "Two", 1});
+  memory.Fail(true);
+  events.On(app::FocusedMenuItems{
+      0, 0, 1, {app::MenuItem{7, "Open", true, "Super+O"}}});
+  memory.Fail(false);
+  events.On(app::FocusedMenuItemsEnd{0, 0});
+  events.On(app::FocusedMenusEnd{});
+  Expect(heard.focused.size() == 1);
+
+  FocusSet(events, 5, false, "Three");
+  Expect(heard.focused.size() == 2);
 }
 
 // Covers: file-tracking R29, R36: a submenu item reaches the desktop with the
@@ -368,6 +393,7 @@ void TestAnAppWithNoIconHasNone() {
 
 int main() {
   TestASubmenuItemIsGivenWithItsItems();
+  TestASetThatCannotBeHeldIsDroppedAndTheLastKept();
   TestMessagesAreGivenAsTheValuesTheyCarryWhenHandlersAreSet();
   TestEveryRunStateIsMapped();
   TestWhatCameBeforeAHandlerIsGivenWhenItIsSet();
