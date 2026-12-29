@@ -82,8 +82,7 @@ std::optional<app::FromWorker> DesktopMessageOf(
     return app::FocusedApp{focused->app, focused->settings};
   }
   if (const auto *menu = std::get_if<worker::FocusedMenu>(&message)) {
-    return app::FocusedMenu{menu->menu, menu->title, ItemsOf(menu->items),
-                            menu->count};
+    return app::FocusedMenu{menu->menu, menu->title, {}, menu->count};
   }
   if (const auto *batch = std::get_if<worker::FocusedMenuItems>(&message)) {
     return app::FocusedMenuItems{batch->target, batch->list, batch->count,

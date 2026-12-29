@@ -461,9 +461,6 @@ std::optional<std::string> WorkerState::CheckMenu(
   if (menu.menu != menus_seen_) {
     return "menu is not the next of its set";
   }
-  if (!menu.items.empty()) {
-    return "menu with items, which come in menu-items";
-  }
   if (const auto head = scene::CheckMenuHead(menu.menu, menu.title); !head) {
     return RuleProblem("menus", static_cast<std::uint32_t>(head.error()));
   }

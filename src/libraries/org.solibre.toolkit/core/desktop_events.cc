@@ -158,9 +158,7 @@ void DesktopEvents::On(const app::FocusedApp &focused) {
 }
 
 void DesktopEvents::On(const app::FocusedMenu &menu) {
-  MenuInfo info{menu.title, {}};
-  AddItems(info.items, menu.items);
-  gathering_.menus.push_back(std::move(info));
+  gathering_.menus.push_back(MenuInfo{menu.title, {}});
 }
 
 void DesktopEvents::On(const app::FocusedMenuItems &batch) {

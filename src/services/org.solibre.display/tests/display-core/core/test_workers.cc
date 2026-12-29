@@ -790,15 +790,12 @@ void TestAMenuOrAnEndOutsideASetIsRefused() {
   Expect(state.Check(HeadOf(0, 1)).has_value());
 }
 
-// Covers: desktop R22, R49: each menu is the next of its set, holds no items
-// inline, has a title, and comes after the lists of the one before it.
-void TestAMenuMustBeTheNextWithATitleAndNoInlineItems() {
+// Covers: desktop R22, R49: each menu is the next of its set, has a title, and
+// comes after the lists of the one before it.
+void TestAMenuMustBeTheNextWithATitle() {
   WorkerState state(1, 1, 1.0);
   state.OnMenusBegin();
   Expect(state.Check(HeadOf(1, 1)).has_value());
-  const worker::Menu inline_items{
-      0, "Menu", {worker::MenuItem{1, "Item", true, ""}}, 1};
-  Expect(state.Check(inline_items).has_value());
   Expect(state.Check(worker::Menu{0, "", {}, 1}).has_value());
   Expect(!state.Check(HeadOf(0, 1)).has_value());
   state.OnMenu(HeadOf(0, 1));
@@ -948,7 +945,7 @@ int main() {
   TestABatchMustBeTheNextAndAddUpAndKeepItsItemsWithinLimits();
   TestASubmenuItemsListFollowsTheMenusOwn();
   TestAMenuOrAnEndOutsideASetIsRefused();
-  TestAMenuMustBeTheNextWithATitleAndNoInlineItems();
+  TestAMenuMustBeTheNextWithATitle();
   TestASetCutOffPartwayThenSentWholeIsCountedWithNoError();
   TestTheDesktopsRequestsAreOnlyForTheDesktopsConnection();
   TestARaiseNamesANormalWindowOfTheDesktopsOwn();

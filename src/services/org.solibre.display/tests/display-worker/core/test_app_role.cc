@@ -157,17 +157,18 @@ void TestAnyAppIsSentQuitReopenSettingsAndPicked() {
 // was declared.
 void TestTheDesktopIsSentAnItemsCheck() {
   const AppRole role(true);
-  const auto menu = std::get<app::FocusedMenu>(Relayed(
-      role,
-      worker::FocusedMenu{1,
-                          "View",
-                          {worker::MenuItem{4, "Wrap", true, "", true, true},
-                           worker::MenuItem{5, "Ruler", true, "", true, false},
-                           worker::MenuItem{6, "Open", true, ""}}}));
-  Expect(menu.items.size() == 3);
-  Expect(menu.items.at(0).checkable && menu.items.at(0).checked);
-  Expect(menu.items.at(1).checkable && !menu.items.at(1).checked);
-  Expect(!menu.items.at(2).checkable && !menu.items.at(2).checked);
+  const auto batch = std::get<app::FocusedMenuItems>(
+      Relayed(role, worker::FocusedMenuItems{
+                        1,
+                        0,
+                        3,
+                        {worker::MenuItem{4, "Wrap", true, "", true, true},
+                         worker::MenuItem{5, "Ruler", true, "", true, false},
+                         worker::MenuItem{6, "Open", true, ""}}}));
+  Expect(batch.items.size() == 3);
+  Expect(batch.items.at(0).checkable && batch.items.at(0).checked);
+  Expect(batch.items.at(1).checkable && !batch.items.at(1).checked);
+  Expect(!batch.items.at(2).checkable && !batch.items.at(2).checked);
 }
 
 // Covers: file-tracking R42: the desktop is sent the focused set's batches,
@@ -206,12 +207,14 @@ void TestTheDesktopIsSentItsMessagesAsTheAppInterfacesOwn() {
   const auto focused =
       std::get<app::FocusedApp>(Relayed(role, worker::FocusedApp{-1, true}));
   Expect(focused.app == -1 && focused.settings);
-  const auto menu = std::get<app::FocusedMenu>(Relayed(
-      role, worker::FocusedMenu{
-                1, "File", {worker::MenuItem{4, "Open", true, "Super+O"}}}));
-  Expect(menu.menu == 1 && menu.title == "File" && menu.items.size() == 1);
+  const auto menu = std::get<app::FocusedMenu>(
+      Relayed(role, worker::FocusedMenu{1, "File", {}, 1}));
+  Expect(menu.menu == 1 && menu.title == "File" && menu.count == 1);
+  const auto batch = std::get<app::FocusedMenuItems>(Relayed(
+      role, worker::FocusedMenuItems{
+                1, 0, 1, {worker::MenuItem{4, "Open", true, "Super+O"}}}));
   const app::MenuItem item =
-      menu.items.empty() ? app::MenuItem{} : menu.items.at(0);
+      batch.items.empty() ? app::MenuItem{} : batch.items.at(0);
   Expect(item.item == 4 && item.title == "Open" && item.enabled);
   Expect(item.shortcut == "Super+O");
   Expect(std::holds_alternative<app::FocusedMenusEnd>(

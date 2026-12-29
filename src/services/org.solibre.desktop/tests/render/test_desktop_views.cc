@@ -261,14 +261,28 @@ void TellState(Stage &stage, std::uint32_t app, worker_if::RunState state) {
   Expect(stage.Core().OnCore(worker_if::AppState{app, state, 1}).has_value());
 }
 
+// The focused set's menu `index` titled `title`, whose one batch holds `items`.
+void TellMenu(Stage &stage, std::uint32_t index, const std::string &title,
+              std::vector<worker_if::MenuItem> items) {
+  const auto count = static_cast<std::uint32_t>(items.size());
+  Expect(stage.Core()
+             .OnCore(worker_if::FocusedMenu{index, title, {}, count})
+             .has_value());
+  Expect(stage.Core()
+             .OnCore(
+                 worker_if::FocusedMenuItems{index, 0, count, std::move(items)})
+             .has_value());
+  Expect(stage.Core()
+             .OnCore(worker_if::FocusedMenuItemsEnd{index, 0})
+             .has_value());
+}
+
 // The focused app, whether it handles Settings, and a `File` menu of `file`.
 void TellFocus(Stage &stage, int app, bool settings,
                std::vector<worker_if::MenuItem> file = {}) {
   Expect(stage.Core().OnCore(worker_if::FocusedApp{app, settings}).has_value());
   if (!file.empty()) {
-    Expect(stage.Core()
-               .OnCore(worker_if::FocusedMenu{0, "File", std::move(file)})
-               .has_value());
+    TellMenu(stage, 0, "File", std::move(file));
   }
   Expect(stage.Core().OnCore(worker_if::FocusedMenusEnd{}).has_value());
 }
@@ -279,10 +293,7 @@ void TellMenus(Stage &stage, int app, const std::vector<std::string> &titles) {
   Expect(stage.Core().OnCore(worker_if::FocusedApp{app, false}).has_value());
   std::uint32_t index = 0;
   for (const std::string &title : titles) {
-    Expect(stage.Core()
-               .OnCore(worker_if::FocusedMenu{
-                   index++, title, {{1, "Item", true, "", false, false}}})
-               .has_value());
+    TellMenu(stage, index++, title, {{1, "Item", true, "", false, false}});
   }
   Expect(stage.Core().OnCore(worker_if::FocusedMenusEnd{}).has_value());
 }
@@ -553,14 +564,9 @@ void TestAnItemOfASubmenuPicksIt() {
                .Core()
                .OnCore(worker_if::FocusedApp{0, false})
                .has_value());
-    Expect(rig.Worker()
-               .Core()
-               .OnCore(worker_if::FocusedMenu{
-                   0,
-                   "File",
-                   {{1, "New Window", true, ""},
-                    {5, "Open Recent", true, "", false, false, true}}})
-               .has_value());
+    TellMenu(rig.Worker(), 0, "File",
+             {{1, "New Window", true, ""},
+              {5, "Open Recent", true, "", false, false, true}});
     Expect(rig.Worker()
                .Core()
                .OnCore(worker_if::FocusedMenuItems{

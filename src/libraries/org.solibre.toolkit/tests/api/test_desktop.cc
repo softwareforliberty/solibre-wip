@@ -176,9 +176,10 @@ void TestHandlersAreGivenWhatComesAfterTheyAreSet() {
       {Messages(
           app::FoundApp{0, 1, "org.files", "Files", "/files", "files"},
           app::AppState{0, app::RunState::kRunning, 2},
-          app::FocusedApp{0, true},
-          app::FocusedMenu{0, "File", {app::MenuItem{5, "Open", true, ""}}},
-          app::FocusedMenusEnd{}, app::Dismiss{})});
+          app::FocusedApp{0, true}, app::FocusedMenu{0, "File", {}, 1},
+          app::FocusedMenuItems{0, 0, 1, {app::MenuItem{5, "Open", true, ""}}},
+          app::FocusedMenuItemsEnd{0, 0}, app::FocusedMenusEnd{},
+          app::Dismiss{})});
 
   Expect(status == 1);
   Expect(found.size() == 1 && found.front().name == "Files");
