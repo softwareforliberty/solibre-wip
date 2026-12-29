@@ -24,8 +24,11 @@
 # arguments, joined by the unit separator, which follow the arguments given.
 # For each group, in order, it prints a line "@@group <number> <status>
 # <seconds>", the seconds from the pool's start to its last source's end,
-# then the group's findings. It exits 0; each group's status says whether
-# it failed. The environment clang-tidy-with-cache.sh reads (TIDY_CACHE,
+# then the group's findings; then a line "@@source <status> <source>" for
+# each source, its clang-tidy-with-cache.sh status, or 75 for one the pool
+# left unlinted, which keeps the gate's list of the sources it refused
+# (lint_note_refused). It exits 0; each group's status says whether it
+# failed. The environment clang-tidy-with-cache.sh reads (TIDY_CACHE,
 # STORE, SOLIBRE_IMAGE_ID, TIDY_SLOTS, TIDY_JOBS, TIDY_USED) passes through.
 # --one is a worker's run: it lints one job, "<number><tab><group
 # number><tab><source>", into <folder>/<number>.out and .end.
@@ -80,15 +83,17 @@ lint_one() {
 }
 
 # Prints, in the groups' order, each group's line and findings, from the
-# jobs' files, then how many sources a pool that stopped left unlinted. A
-# job left unlinted fails no group.
+# jobs' files, then each source's status, then how many sources a pool that
+# stopped left unlinted. A job left unlinted fails no group.
 # Arguments:
 #   The pool's folder, the second the pool started.
 report_groups() {
-  local folder="$1" started="$2" number group status ended unlinted=0
+  local folder="$1" started="$2" number group source status ended unlinted=0
   local -A group_status=() group_end=() group_jobs=()
-  while IFS=$'\t' read -r number group _; do
+  local -a sources=()
+  while IFS=$'\t' read -r number group source; do
     read -r _ status ended <"${folder}/${number}.end"
+    sources+=("${status} ${source}")
     if [[ "${status}" == "${NOT_LINTED}" ]]; then
       unlinted=$((unlinted + 1))
       : "${group_status[${group}]:=0}"
@@ -107,6 +112,7 @@ report_groups() {
       cat -- "${folder}/${number}.out"
     done
   done < <(printf '%s\n' "${!group_status[@]}" | sort -n)
+  ((${#sources[@]} == 0)) || printf '@@source %s\n' "${sources[@]}"
   if ((unlinted > 0)); then
     printf 'Stopped at the first finding: %d sources not linted.\n' \
       "${unlinted}"

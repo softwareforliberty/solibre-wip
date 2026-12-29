@@ -23,12 +23,14 @@
 # cppcheck's build folder; cppcheck's unusedFunction alone refused three of
 # one vibe's commits in a day, each after minutes of C++ lint (2026-12-27).
 # The Python lint and dead code checks take a second; dead code refused a
-# commit --only quick had passed (2026-12-28).
+# commit --only quick had passed (2026-12-28). `refused c++ lint` lints only
+# the sources the gate's lint refused (check_refused_lint), none most runs.
 readonly QUICK_CHECKS=('breaches apply' 'duplication' 'c complexity'
   'python complexity' 'c format' 'c++ format' 'shell format' 'python format'
   'python lint' 'python dead code' 'toml format' 'dockerfile format'
   'make lint' 'yaml lint' 'toml lint' 'step imports' 'sandbox imports'
-  'api docs' 'opengrep' 'c static analysis' 'c++ static analysis')
+  'api docs' 'opengrep' 'c static analysis' 'c++ static analysis'
+  'refused c++ lint')
 
 # The quick checks that `--only quick` starts in the background, beside the
 # others, rather than one after another: those that only read the tree, each

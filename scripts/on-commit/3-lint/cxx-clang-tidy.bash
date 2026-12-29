@@ -3,14 +3,16 @@
 # Task: lints the C++ sources with clang-tidy, through its shared cache
 #
 # clang-tidy over the C++ sources the native compile can build, each with
-# its program's flags, skipping a source clean before with the same inputs.
+# its program's flags, skipping a source clean before with the same inputs;
+# and, in --only quick runs, the sources it refused, until they lint clean.
 #
-# When:    on every commit, and in --all and --static runs.
+# When:    on every commit, and in --all, --static and --only quick runs.
 # How:     sourced by scripts/on-commit/gate.bash, which runs it.
 # Used by: scripts/on-commit/gate.bash, scripts/by-hand/run-clang-tidy-on-files.sh.
 #
 # Guides: languages/BASH
 # Gate check: c++ lint
+# Gate check: refused c++ lint
 
 # The lock the lints of one checkout take while make prints their flags
 # (lint_flags_locked).
@@ -566,6 +568,9 @@ cxx_lint_groups() {
   local first_count=0
   local -a names=() pool_env=()
   local -A first=()
+  # Each source's status, which report_lint_groups sets by name.
+  # shellcheck disable=SC2034 # lint_note_refused reads it by name.
+  local -A source_status=()
   if lint_stops_at_finding; then
     stop=1
     while IFS= read -r source; do
@@ -595,9 +600,95 @@ cxx_lint_groups() {
     TIDY_SLOTS="${TIDY_SLOTS}" SOLIBRE_IMAGE_ID="packages:${TIDY_IMAGE_ID}" \
     TIDY_USED="${tidy_used:-}" bash scripts/lib/clang-tidy-pool.bash \
     --config="${NATIVE_CXX_CFG}" "$@" >"${output}" || status=1
-  report_lint_groups names <"${output}" || status=1
+  report_lint_groups names source_status <"${output}" || status=1
   rm -f -- "${output}"
+  lint_note_refused source_status || true
   return "${status}"
+}
+
+# The file, in the checkout's build tree, of the C++ sources the gate's lint
+# refused and no lint of the gate has found clean since, one a line. vibes'
+# handoff gate lints every source a batch reaches, while its builders' quick
+# runs lint only the files they write: a fixer left one of the 24 findings
+# of a handoff gate's lint in a file it never opened, and the next handoff
+# gate refused at it 27 minutes in (files-app, 2026-12-29). The quick checks
+# lint them again (check_refused_lint).
+lint_refused_path() {
+  printf '%s\n' "${VIBES_GATE_CHECKOUT:-.}/build/lint-refused"
+}
+
+# Keeps the list of refused sources (lint_refused_path) after a lint of the
+# gate's c++ lint or its quick checks, which set LINT_NOTES_REFUSED: adds
+# each source that failed, and takes away each found clean and each the
+# checkout no longer holds. A source the pool left unlinted stays as it
+# was. A write's lint keeps none, as the quick checks report it
+# (late c++ lint); nor does a rules-bite proof, whose breaches are no
+# checkout's.
+# Globals:
+#   LINT_NOTES_REFUSED, VIBES_RULES_BITE, VIBES_GATE_CHECKOUT (optional)
+# Arguments:
+#   The name of the array of each source's status.
+lint_note_refused() {
+  [[ -n "${LINT_NOTES_REFUSED:-}" && -z "${VIBES_RULES_BITE:-}" ]] || return 0
+  local -n statuses="$1"
+  local path new source checkout="${VIBES_GATE_CHECKOUT:-.}"
+  local -A still_refused=()
+  path="$(lint_refused_path)"
+  if [[ -f "${path}" ]]; then
+    while IFS= read -r source; do
+      [[ -z "${source}" ]] || still_refused[${source}]=1
+    done <"${path}"
+  fi
+  for source in "${!statuses[@]}"; do
+    case "${statuses[${source}]}" in
+      0) unset 'still_refused[${source}]' ;;
+      75) ;;
+      *) still_refused[${source}]=1 ;;
+    esac
+  done
+  mkdir -p -- "${path%/*}" && new="$(mktemp "${path}.XXXXXX")" || return 1
+  for source in "${!still_refused[@]}"; do
+    [[ ! -f "${checkout}/${source}" ]] || printf '%s\n' "${source}"
+  done | LC_ALL=C sort >"${new}"
+  mv -f -- "${new}" "${path}"
+}
+
+# Prints the sources the gate's lint refused (lint_refused_path) that the
+# checkout still holds.
+lint_refused_sources() {
+  local source path
+  path="$(lint_refused_path)"
+  [[ -f "${path}" ]] || return 0
+  while IFS= read -r source; do
+    [[ -z "${source}" || ! -f "${source}" ]] || printf '%s\n' "${source}"
+  done <"${path}"
+}
+
+# Lints, in an --only quick run, the sources the gate's lint refused and has
+# not found clean since (lint_refused_path), unchanged ones too: a builder's
+# quick run then fails at a finding it left, in seconds, rather than the
+# next handoff gate in half an hour. Each is linted whole, with no record
+# of the last clean lint to narrow it, and the cache skips one found clean
+# with the same inputs, as a write's lint of the fix leaves it. Nothing to
+# lint, it runs no container. A run of every check lints them as c++ lint.
+# Globals:
+#   ONLY_CHECK
+check_refused_lint() {
+  [[ -n "${ONLY_CHECK}" ]] && runs_check 'refused c++ lint' || return 0
+  local sources=()
+  mapfile -t sources < <(lint_refused_sources)
+  ((${#sources[@]} > 0)) || return 0
+  check 'refused c++ lint' refused_lint "${sources[@]}"
+}
+
+# Lints the sources given as check_refused_lint does: with no owner of the
+# shared cache, so no record of a clean lint, and keeping the list.
+refused_lint() {
+  # shellcheck disable=SC2034 # cxx_lint_files and lint_note_refused read them.
+  local TIDY_OWNER='' LINT_NOTES_REFUSED=1
+  printf 'refused c++ lint: %s\n' \
+    "the gate's lint refused these, and has not found them clean since: $*"
+  cxx_lint_files "$@"
 }
 
 # Succeeds in a commit's run of the gate, whose lint stops at its first
@@ -637,15 +728,23 @@ lint_first_sources() {
 
 # Prints the pool's report (scripts/lib/clang-tidy-pool.bash) on stdin
 # group by group: each group's findings, and a group that failed as a
-# failure of its own (step::report_now), so the gate's watch hears of it.
-# Fails when any group did.
+# failure of its own (step::report_now), so the gate's watch hears of it,
+# and sets each source's status in the array named second. Fails when any
+# group did.
 # Arguments:
-#   The name of the array of the groups' names, by number.
+#   The name of the array of the groups' names, by number, then of the
+#   associative array of each source's status.
 report_lint_groups() {
-  local -n group_names="$1"
-  local line number group_status seconds findings='' current='' status=0
+  local -n group_names="$1" statuses="$2"
+  local line number group_status seconds findings='' current='' status=0 source
   local -r group_re='^@@group ([0-9]+) ([0-9]+) ([0-9]+)$'
+  local -r source_re='^@@source ([0-9]+) (.+)$'
   while IFS= read -r line || [[ -n "${line}" ]]; do
+    if [[ "${line}" =~ ${source_re} ]]; then
+      source="${BASH_REMATCH[2]}"
+      statuses["${source}"]="${BASH_REMATCH[1]}"
+      continue
+    fi
     if [[ "${line}" =~ ${group_re} ]]; then
       report_lint_group "${current}" "${group_status:-0}" "${seconds:-0}" \
         "${findings}" || status=1
@@ -799,8 +898,10 @@ lint_flags_locked() {
 # of CXX_LINT_INPUTS. In a commit's run its clang-tidys run beside the later
 # checks, the test build among them (lint_beside); a run that gives turns
 # (gate_gives_turns) lints first, alone, as its turns let other gates run.
+# It keeps the list of the sources it refused (lint_note_refused).
 check_cxx_lint() {
-  local how=lint_beside
+  # shellcheck disable=SC2034 # lint_note_refused reads it.
+  local how=lint_beside LINT_NOTES_REFUSED=1
   ! gate_gives_turns || how=check
   on_change 'c++ lint' "${how}" CXX_LINT_INPUTS -- cxx_lint_files "$@"
 }

@@ -33,7 +33,9 @@ bin/full-gate); the audit covers the review rounds.
    `scripts/breaches/` still applies, over everything that differs from
    `HEAD`, staged or not. It also reports the clang-tidy findings of the
    C++ files you wrote, waiting up to five minutes for lints still running;
-   it fails naming any that run longer, so run it again once they end.
+   it fails naming any that run longer, so run it again once they end. It
+   lints again each source the gate's last C++ lint refused, until it
+   lints clean: fix those even in files you never opened.
    vibes lets its builder run it, unlike `--static`.
 2. **Fix what it reports** and run it again. Done when it passes; then
    commit.

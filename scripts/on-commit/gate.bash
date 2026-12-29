@@ -997,6 +997,7 @@ run_fast_checks() {
   check_cxx_risky_functions "${cxx_files[@]}"
   check_api_docs "${docs_files[@]}"
   check_late_lint
+  check_refused_lint
   check_yaml_lint "${yaml_files[@]}"
   check_opengrep
   check_python_format "${py_files[@]}"
