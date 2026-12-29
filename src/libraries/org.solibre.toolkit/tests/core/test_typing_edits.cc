@@ -94,6 +94,37 @@ void TestKeysWithinASecondJoinOneStepAndALaterKeyStartsAnother() {
   Expect(!stack.CanUndo());
 }
 
+// Covers: file-tracking R40, R47: a run ends only where growing it would take
+// the stack past its byte limit; the key past it is a step of its own.
+void TestARunEndsWhereGrowingItWouldPassTheStacksByteLimit() {
+  FailingMemory memory;
+  FakeModel model;
+  UndoStack stack(memory);
+  TypingSteps typing(stack, model);
+  Expect(typing.OnEdit(kField, Typed(0, "a"), 1, 100));
+  stack.SetByteLimit(stack.HeldBytes() + 100);
+  // One more byte fits, and joins the run.
+  Expect(typing.OnEdit(kField, Typed(1, "b"), 2, 200));
+  // Five hundred more would pass the limit: a step of its own.
+  const std::string more(500, 'c');
+  Expect(typing.OnEdit(kField, Typed(2, more), 3, 300));
+  Expect(stack.Undo().has_value());
+  Expect(model.Last() == "reverse 3 2 [] [" + more + "]");
+}
+
+// Covers: file-tracking R40: with no byte limit a run never ends for size.
+void TestARunWithNoByteLimitNeverEndsForItsSize() {
+  FailingMemory memory;
+  FakeModel model;
+  UndoStack stack(memory);
+  TypingSteps typing(stack, model);
+  Expect(typing.OnEdit(kField, Typed(0, "a"), 1, 100));
+  const std::string more(5000, 'c');
+  Expect(typing.OnEdit(kField, Typed(1, more), 2, 200));
+  Expect(stack.Undo().has_value());
+  Expect(model.Last() == "reverse 3 0 [] [a" + more + "]");
+}
+
 void TestAJoinMakesTheStackNotCleanAtItsMark() {
   FailingMemory memory;
   FakeModel model;
@@ -300,6 +331,8 @@ void TestForgettingAWindowDropsItsFieldsStepsOnly() {
 int main() {
   TestAnEditIsATypingStepWhoseUndoReversesItOnTheModel();
   TestKeysWithinASecondJoinOneStepAndALaterKeyStartsAnother();
+  TestARunEndsWhereGrowingItWouldPassTheStacksByteLimit();
+  TestARunWithNoByteLimitNeverEndsForItsSize();
   TestAJoinMakesTheStackNotCleanAtItsMark();
   TestABreakEndsTheRunOfEveryField();
   TestTwoFieldsHaveRunsOfTheirOwn();

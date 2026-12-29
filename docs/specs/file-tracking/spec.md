@@ -335,9 +335,11 @@ libraries' headers and docs.
   - Printable insertions typed one after another at the caret, with no
     other key, press or pause of 1 second between by the keys' event times
     (the `key` time of the [Text protocol](#text-protocol)), make one step (text-editor R8), so a busy app catching
-    up makes the same steps as an idle one; a run holds at most 1 MiB of
-    typed text, and the key that would pass it starts the next step, so no
-    one step outgrows the stack's byte limit (R47); a run also ends at every
+    up makes the same steps as an idle one; a run ends where growing it
+    would take the stack past its byte limit (250 MiB by default, or what
+    the app set with `SetByteLimit`; with none set it never ends for size),
+    the key that would pass it starting the next step, after which the
+    oldest steps go as R47 says, so no one step outgrows the limit; a run also ends at every
     message toolkit-parts R51 lists as ending it, at a save, and at a step
     the app registers of its own. A text field's steps drop when keyboard
     focus leaves it.
@@ -837,7 +839,7 @@ None.
 | 2026-12-29 | R42, Menu protocol | The inline `items` of `set-menu`, `focused-menu`, `open-pop-up`, a menu window's `create-window` and the worker's `menu` are gone from both interfaces: a head carries its `count`, and the list comes in `menu-items` or `focused-menu-items` batches; `kMaxMenuItems`, `kMaxPopUpWidth` and `kMaxPopUpHeight` are gone (a pop-up's width is `kMenuMostWidth`); the interface versions are app 12 and worker 11 | entry 32: the old menu lists go |
 | 2026-12-29 | R39, R45, Text protocol | The toolkit counts a field's and an area's presses by their event times (ADR 0039), so the worker's `text-pointer` carries a count of 1; the worker keeps the counts of a grid's presses only. The spec and design said the worker counts all | rebuild-1 fix (project-docs, spec and architecture reviewers: the code and ADR 0039 agree, the spec didn't) |
 | 2026-12-29 | R39, R45 | The toolkit counts a grid's presses too (the worker sends each with a count of 1), so the worker keeps no press count | rebuild-1 project-docs-reviewer 2: ADR 0039 says the toolkit counts all presses |
-| 2026-12-29 | R40, R47 | A typing run holds at most 1 MiB of typed text; the key past it starts the next step (undoing a run longer than that takes two undos) | rebuild-1 resource-leak-reviewer 1: a run's one step grew without bound |
+| 2026-12-29 | R40, R47 | A typing run ends where growing it would take the stack past its byte limit (250 MiB by default, or the app's `SetByteLimit`; none set, never); the key past it starts the next step. This replaces the fixed 1 MiB cap of the same day, by the user's decision | rebuild-1 resource-leak-reviewer 1: a run's one step grew without bound |
 | 2026-12-29 | R15 | A failed Undo or Redo of Reload is put back when it comes through the framework (Edit items, Super+Z, `Document::Undo`/`Redo`), not through the stack called directly | spike-2 spec-reviewer 5, brought over by rebuild-1 spec-reviewer 1 |
 | 2026-12-29 | R33, R37, R28, Interfaces | A refusal is the reload's only until the app reports the window holds what `Read` gave; later refusals keep the window open with No memory; first content refused still closes it; Spreadsheet reports no refusal after its first content, its grid resending refused cells (spreadsheet R49) | spike-1 bug-reviewer 4, architecture-reviewer 5; spike-2 spec-reviewer 1: brought over by rebuild-1 spec-reviewer 1 |
 | 2026-12-29 | R34 | The snapshot and the kept copy of the bytes read are held in the undo stack's memory; either failing takes the no-step path | spike-1 resource-leak-reviewer 1, brought over |

@@ -112,6 +112,12 @@ class SOLIBRE_UNDO_EXPORT StandIns final {
   /// allocated through it is freed before the stack is destroyed.
   [[nodiscard]] memory::MemoryPort &Memory() const;
 
+  /// Whether `bytes` more allocated through `Memory` would keep the stack's
+  /// held bytes within its byte limit (`UndoStack::SetByteLimit`); always,
+  /// when none is set. For a step that grows, as typing does, to end where
+  /// it would pass the limit, since the stack drops only older steps.
+  [[nodiscard]] bool Fits(std::size_t bytes) const;
+
   /// Drops every keyed step, unrun, and the `OnBreak` handler, as the stack's
   /// destruction does: for an owner whose reversals name something that goes
   /// before the stack does.

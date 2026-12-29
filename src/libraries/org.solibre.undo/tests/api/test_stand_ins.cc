@@ -443,6 +443,18 @@ void TestAStackHasExactlyOneSetOfStandInsOverItsMemory() {
   Expect(memory.live() == 0);
 }
 
+// Covers: file-tracking R40: bytes fit while the held ones plus them are within
+// the byte limit, and always with none set.
+void TestFitsSaysWhetherMoreBytesStayWithinTheByteLimit() {
+  UndoStack stack;
+  Expect(stack.StandIns().Fits(1000000));
+  stack.SetByteLimit(stack.HeldBytes() + 100);
+  Expect(stack.StandIns().Fits(100));
+  Expect(!stack.StandIns().Fits(101));
+  stack.SetByteLimit(0);
+  Expect(stack.StandIns().Fits(1000000));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
@@ -473,5 +485,6 @@ int main() {
   TestRestoreRefusesWhileTheStackRuns();
   TestTheStepKeyOwnerRangesAreDisjointAndInOrder();
   TestAStackHasExactlyOneSetOfStandInsOverItsMemory();
+  TestFitsSaysWhetherMoreBytesStayWithinTheByteLimit();
   return check_status();
 }

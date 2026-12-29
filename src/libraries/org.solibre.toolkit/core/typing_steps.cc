@@ -54,7 +54,10 @@ bool TypingSteps::OnEdit(const FieldKey &field, const TextChange &change,
                          std::uint32_t serial, std::int64_t time) {
   Field *known = Find(field);
   if (known != nullptr && known->open) {
-    switch (known->record->Merge(change, time)) {
+    // A run grows only while the stack can hold what it adds within its byte
+    // limit; the stack drops only older steps (R40).
+    switch (known->record->Merge(change, time,
+                                 stand_ins_->Fits(change.inserted.size()))) {
       case MergeResult::kMerged:
         known->serial = serial;
         stand_ins_->MarkDirty();

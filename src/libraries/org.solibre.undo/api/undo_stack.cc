@@ -255,6 +255,10 @@ memory::MemoryPort &StandIns::Memory() const {
   return stack_->impl_->steps.Memory();
 }
 
+bool StandIns::Fits(std::size_t bytes) const {
+  return stack_->impl_->steps.Fits(bytes);
+}
+
 void StandIns::Reset() {
   stack_->impl_->steps.DropIf([](const detail::StepKey &) { return true; });
   stack_->impl_->on_break = nullptr;

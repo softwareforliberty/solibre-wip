@@ -188,6 +188,11 @@ class UndoSteps {
   /// limit) as far as dropping undo steps can, as `SetLimit` does for their
   /// count.
   void SetByteLimit(std::size_t bytes);
+  /// Whether `bytes` more held through `Memory` would stay within the byte
+  /// limit; always, with none set.
+  [[nodiscard]] bool Fits(std::size_t bytes) const {
+    return byte_limit_ == 0 || memory_.Held() + bytes <= byte_limit_;
+  }
 
   /// Destroys every step, undo, redo and waiting, running none, and loses the
   /// clean mark; `kOutOfRange` while a group is open or a reversal runs.

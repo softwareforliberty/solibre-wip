@@ -35,11 +35,6 @@ struct TextChange {
 /// How long after the last key a typed key still joins the run.
 inline constexpr std::int64_t kRunMilliseconds = 1000;
 
-/// The most bytes a run holds of typed text: a key that would take it past
-/// this starts a step of its own, so that no one step grows with the typing
-/// (1 MiB, far more than anyone types without a pause).
-inline constexpr std::size_t kRunMostBytes = std::size_t{1} << 20;
-
 /// What `TypingRecord::Merge` did.
 enum class MergeResult : std::uint8_t {
   /// The change joined the record.
@@ -69,8 +64,11 @@ class TypingRecord {
 
   /// Joins `change`, made at `time`, to the record when it continues the
   /// run: a printable insertion where the record's caret is, no more than
-  /// `kRunMilliseconds` after the record's last time.
-  [[nodiscard]] MergeResult Merge(const TextChange &change, std::int64_t time);
+  /// `kRunMilliseconds` after the record's last time, and `fits`: the stack
+  /// can hold the bytes it adds within its byte limit, so that no one step
+  /// outgrows the limit (R40).
+  [[nodiscard]] MergeResult Merge(const TextChange &change, std::int64_t time,
+                                  bool fits);
 
  private:
   struct Body;
