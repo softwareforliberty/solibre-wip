@@ -19,9 +19,10 @@ cleanup     scripts/on-worktree-removal/remove-instance-and-views.bash
 quick       scripts/on-commit/quick.bash
 # On vibe/ branches a commit runs only the quick checks (vibes 0.21.0),
 # in the checkout, and skips them when the builder's quick run passed the
-# same tree; the gate runs at each builder handoff, and gate-handoff is
-# left to its default, the gate, whose commit mode lints the changed
-# sources and their nearest includers and leaves the fuzz builds to the
-# audit.
+# same tree. At each builder handoff vibes runs gate-handoff, the gate,
+# whose commit mode lints the changed sources and their nearest includers
+# and leaves the fuzz builds to the audit. It is named, as vibes 0.21.0's
+# default for a project without one is scripts/check, not the gate's line.
 gate-light  scripts/on-commit/quick.bash
+gate-handoff scripts/on-commit/gate.bash
 gate-tree   scripts/on-commit/lib/ scripts/on-commit/1-rules/breaches-git-apply.bash scripts/on-commit/2-format/ scripts/on-commit/3-lint/ scripts/on-commit/4-compile/ scripts/on-commit/5-test/
