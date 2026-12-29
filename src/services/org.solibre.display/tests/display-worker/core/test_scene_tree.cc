@@ -3162,7 +3162,7 @@ void TestAnEmptyTextClearsAHeldCell() {
 void TestDroppingThePendingChangesDropsTheGroup() {
   SceneTrees trees = WithAGrid();
   Expect(Takes(trees, CellsOf(5, {{0, 0, "a"}})));
-  Expect(Takes(trees, app::SelectCell{1, 5, 1, 1, 0}));
+  Expect(Takes(trees, app::SelectCell{1, 5, 1, 1}));
   trees.DropPending();
   const CommitResult result = trees.Commit();
   Expect(HeldAt(trees, 0, 0) == "none");
@@ -3291,21 +3291,20 @@ void TestAShrinkOfAFullTableAllocatesNothing() {
 // kept in order, each one pending change.
 void TestGridCallsAreCheckedOnReceiptAndKeptInOrder() {
   SceneTrees trees = WithAGrid();
-  Expect(Takes(trees, app::SelectCell{1, 5, 2, 1, 7}));
-  Expect(Takes(trees, app::OpenEdit{1, 5, 2, 1, 4, "=1", 7}));
+  Expect(Takes(trees, app::SelectCell{1, 5, 2, 1}));
+  Expect(Takes(trees, app::OpenEdit{1, 5, 2, 1, 4, "=1"}));
   Expect(Takes(trees, app::EndEdit{1, 5}));
-  Expect(Takes(trees, app::SelectCell{1, 5, 0, 0, 9}));
+  Expect(Takes(trees, app::SelectCell{1, 5, 0, 0}));
   const CommitResult result = trees.Commit();
   const GridAnswer *answer = GridAnswerOf(result);
   Expect(answer != nullptr && answer->calls.size() == 4);
   if (answer != nullptr && answer->calls.size() == 4) {
     Expect(answer->calls[0].kind == GridCall::Kind::kSelect);
-    Expect(answer->calls[0].cell.row == 2 && answer->calls[0].seen == 7);
+    Expect(answer->calls[0].cell.row == 2);
     Expect(answer->calls[1].kind == GridCall::Kind::kOpen);
     Expect(answer->calls[1].field == 4 && answer->calls[1].text == "=1");
     Expect(answer->calls[2].kind == GridCall::Kind::kEnd);
     Expect(answer->calls[3].kind == GridCall::Kind::kSelect);
-    Expect(answer->calls[3].seen == 9);
   }
   Expect(answer != nullptr && !answer->set.has_value());
   Expect(trees.Commit().grids.empty());
@@ -3348,20 +3347,20 @@ void TestAGridDrawOutsideTheGridIsAProtocolError() {
 // error.
 void TestAGridCallOutsideTheGridOrWithABadFieldIsAProtocolError() {
   SceneTrees trees = WithAGrid();
-  Expect(Says(trees, app::SelectCell{1, 5, 10, 0, 0}) ==
+  Expect(Says(trees, app::SelectCell{1, 5, 10, 0}) ==
          "cell 10, 0 is outside the grid");
-  Expect(Says(trees, app::SelectCell{1, 5, 0, 5, 0}) ==
+  Expect(Says(trees, app::SelectCell{1, 5, 0, 5}) ==
          "cell 0, 5 is outside the grid");
-  Expect(Says(trees, app::OpenEdit{1, 5, 0, 0, 9, "", 0}) ==
+  Expect(Says(trees, app::OpenEdit{1, 5, 0, 0, 9, ""}) ==
          "node 9 is not in use");
-  Expect(Says(trees, app::OpenEdit{1, 5, 0, 0, 0, "", 0}) ==
+  Expect(Says(trees, app::OpenEdit{1, 5, 0, 0, 0, ""}) ==
          "node 0 is not a field");
-  Expect(Says(trees, app::OpenEdit{1, 5, 0, 0, 5, "", 0}) ==
+  Expect(Says(trees, app::OpenEdit{1, 5, 0, 0, 5, ""}) ==
          "node 5 is not a field");
-  Expect(Says(trees, app::SelectCell{1, 4, 0, 0, 0}) ==
+  Expect(Says(trees, app::SelectCell{1, 4, 0, 0}) ==
          "node 4 is of another kind");
   Expect(Says(trees, app::EndEdit{1, 4}) == "node 4 is of another kind");
-  Expect(Says(trees, app::OpenEdit{1, 4, 0, 0, 4, "", 0}) ==
+  Expect(Says(trees, app::OpenEdit{1, 4, 0, 0, 4, ""}) ==
          "node 4 is of another kind");
   Expect(Says(trees, app::EndEdit{1, 9}) == "node 9 is not in use");
 }

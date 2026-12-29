@@ -1593,8 +1593,7 @@ std::expected<void, std::string> KeepCall(GridProps &grid, GridCall call) {
 std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::SelectCell &m) {
   return WithGrid(m.window, m.node, [&](GridProps &grid) {
-    return KeepCall(
-        grid, {GridCall::Kind::kSelect, {m.row, m.column}, 0, {}, m.seen});
+    return KeepCall(grid, {GridCall::Kind::kSelect, {m.row, m.column}, 0, {}});
   });
 }
 
@@ -1609,8 +1608,7 @@ std::expected<void, std::string> SceneTrees::Handle(
       return std::expected<void, std::string>(Problem("the text is not text"));
     }
     return KeepCall(
-        grid,
-        {GridCall::Kind::kOpen, {m.row, m.column}, m.field, m.text, m.seen});
+        grid, {GridCall::Kind::kOpen, {m.row, m.column}, m.field, m.text});
   });
 }
 

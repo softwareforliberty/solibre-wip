@@ -279,8 +279,6 @@ struct GridCall {
   /// An `open-edit`'s field node and text, a pending or commit text.
   NodeId field = 0;
   std::string text;
-  /// The serial of the latest grid event the app had seen.
-  std::uint32_t seen = 0;
   /// A pending text draws (false drops it), in place of the cell's text, in
   /// the bar; a commit follows the cell's input.
   bool present = false;

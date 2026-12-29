@@ -269,7 +269,7 @@ void TestACommitTheAppDrawsShowsUntilTheCellIsSet() {
 // ending the edit hides it.
 void TestTheAppsOpenEditShowsTheEditFieldOverItsCell() {
   Rig rig;
-  rig.Ask(app::OpenEdit{1, kGrid, 0, 0, kEdit, "", 0});
+  rig.Ask(app::OpenEdit{1, kGrid, 0, 0, kEdit, ""});
   Expect(!rig.Node(kEdit).hidden);
   // The field is over cell 0, 0 (48, 24 in the grid, at (0, 40) in the window).
   Expect(rig.Node(kEdit).box.x == 48 && rig.Node(kEdit).box.y == 64);
@@ -291,7 +291,7 @@ void Glide(Rig &rig) {
 // open with nothing shown that takes a press.
 void TestTheEditFieldStaysOpenScrolledOutOfView() {
   Rig rig;
-  rig.Ask(app::OpenEdit{1, kGrid, 0, 0, kEdit, "", 0});
+  rig.Ask(app::OpenEdit{1, kGrid, 0, 0, kEdit, ""});
   Expect(!rig.Node(kEdit).visible.Empty());
   rig.Scroll(0, 12000);
   Glide(rig);
@@ -303,8 +303,8 @@ void TestTheEditFieldStaysOpenScrolledOutOfView() {
 // grid scrolls, clipped to the cell area (the grid less its headers).
 void TestTheEditFieldFollowsItsCellWhileTheGridScrolls() {
   Rig rig;
-  rig.Ask(app::SelectCell{1, kGrid, 1, 0, 0});
-  rig.Ask(app::OpenEdit{1, kGrid, 1, 0, kEdit, "", 0});
+  rig.Ask(app::SelectCell{1, kGrid, 1, 0});
+  rig.Ask(app::OpenEdit{1, kGrid, 1, 0, kEdit, ""});
   const double was = rig.Node(kEdit).box.y;
   rig.Scroll(0, 1200);
   Glide(rig);
@@ -348,7 +348,7 @@ void TestTheAppsSelectRevealsTheCell() {
   Rig rig;
   rig.SetCell(60, 0, "low");
   const std::size_t before = rig.TextParts();
-  rig.Ask(app::SelectCell{1, kGrid, 60, 0, 0});
+  rig.Ask(app::SelectCell{1, kGrid, 60, 0});
   Glide(rig);
   Expect(rig.TextParts() > before);
 }

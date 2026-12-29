@@ -989,7 +989,7 @@ void WindowModel::EmitGridCopy(NodeState &node,
   const Cell selected = node.Heard().selected;
   if (selected != Cell{0, 0} && node.GridCalls().empty()) {
     out.push_back(
-        {app::SelectCell{id_, node.Id(), selected.row, selected.column, 0},
+        {app::SelectCell{id_, node.Id(), selected.row, selected.column},
          nullptr});
   }
 }

@@ -511,7 +511,7 @@ std::expected<void, Error> NodeState::OpenGridEdit(Cell cell, NodeState &field,
     edit_field_ = target.Id();
   }
   QueueGridCall(display::protocol::app::OpenEdit{
-      0, 0, cell.row, cell.column, target.Id(), {}, heard_.serial});
+      0, 0, cell.row, cell.column, target.Id(), {}});
   drawn_open_ = true;
   TakeGridEffects(opened->effects);
   return target.Edit(
@@ -621,8 +621,7 @@ void NodeState::TakeGridEffects(const display::GridEffects &effects) {
   drawn_open_ = open;
   const display::scene::CellPos selected = input_->Editor().Selected();
   if (effects.reveal || selected != drawn_selected_) {
-    QueueGridCall(
-        app::SelectCell{0, 0, selected.row, selected.column, heard_.serial});
+    QueueGridCall(app::SelectCell{0, 0, selected.row, selected.column});
     drawn_selected_ = selected;
   }
   NodeState *focus = FocusOfGrid(effects.focus);

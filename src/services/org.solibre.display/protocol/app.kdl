@@ -592,7 +592,6 @@ interface "app" version=12 max-size=16384 {
     field "node" "u32" min=0 max=2147483647
     field "row" "u32" max=999999
     field "column" "u32" max=1023
-    field "seen" "u32"
   }
   // `field` is the `field` node the edit opens in: the grid's `bar` or the
   // edit field after it.
@@ -603,7 +602,6 @@ interface "app" version=12 max-size=16384 {
     field "column" "u32" max=1023
     field "field" "u32" min=0 max=2147483647
     field "text" "string" max=1024
-    field "seen" "u32"
   }
   message "end-edit" id=69 from="app" {
     field "window" "u32" min=1 max=2147483647

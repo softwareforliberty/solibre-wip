@@ -3,8 +3,7 @@
 // The grid through the public API: its default look, size and bounds, each
 // call's errors, the cells it sends as groups of `set-cells` in the turn's
 // transaction, one group outstanding at a time and sent again when refused or
-// in a new session, its calls to the worker with the serial last heard as
-// `seen`, and each handler given the cell its event happened on.
+// in a new session, and each handler given the cell its event happened on.
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -320,8 +319,7 @@ void TestANewSessionSendsEveryCellAgainAndTheSelectionAndHearsNothingStale() {
   Expect(sets.at(1).cells.size() == 2 && sets.at(1).texts == "ab");
   const auto selects = SentOf<app::SelectCell>(sheet.harness.Platform());
   Expect(!selects.empty());
-  Expect(selects.back().row == 1 && selects.back().column == 0 &&
-         selects.back().seen == 0);
+  Expect(selects.back().row == 1 && selects.back().column == 0);
 }
 
 // Covers: file-tracking R39: the app's Select goes to the grid's own input,

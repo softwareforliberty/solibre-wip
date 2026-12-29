@@ -887,8 +887,8 @@ struct App {
                     {app::GridCell{0, 0, app::CellKind::kNumber, 3},
                      app::GridCell{999999, 1023, app::CellKind::kNumber, 256}},
                     "abcdef"}));
-    all.push_back(Make(0, app::SelectCell{2, 10, 5, 3, 7}));
-    all.push_back(Make(0, app::OpenEdit{2, 10, 5, 3, 11, "=A1", 8}));
+    all.push_back(Make(0, app::SelectCell{2, 10, 5, 3}));
+    all.push_back(Make(0, app::OpenEdit{2, 10, 5, 3, 11, "=A1"}));
     all.push_back(Make(0, app::EndEdit{2, 10}));
     all.push_back(Make(1, app::CellsSet{2, 10}));
     all.push_back(Make(1, app::CellsRefused{2, 10}));
@@ -1131,15 +1131,15 @@ void TestGridLimits() {
       1, 0, std::vector<app::GridCell>(256, app::GridCell{}), ""}));
   EXPECT(!Allowed<App>(app::SetCells{
       1, 0, std::vector<app::GridCell>(257, app::GridCell{}), ""}));
-  EXPECT(Allowed<App>(app::SelectCell{1, 0, 999999, 1023, 0xFFFFFFFFU}));
-  EXPECT(!Allowed<App>(app::SelectCell{1, 0, 1000000, 0, 0}));
-  EXPECT(!Allowed<App>(app::SelectCell{1, 0, 0, 1024, 0}));
-  EXPECT(Allowed<App>(
-      app::OpenEdit{1, 0, 999999, 1023, 2147483647, Text(1024), 0}));
-  EXPECT(!Allowed<App>(app::OpenEdit{1, 0, 0, 0, 0, Text(1025), 0}));
-  EXPECT(!Allowed<App>(app::OpenEdit{1, 0, 0, 0, 2147483648U, "", 0}));
-  EXPECT(!Allowed<App>(app::OpenEdit{1, 0, 1000000, 0, 0, "", 0}));
-  EXPECT(!Allowed<App>(app::OpenEdit{1, 0, 0, 1024, 0, "", 0}));
+  EXPECT(Allowed<App>(app::SelectCell{1, 0, 999999, 1023}));
+  EXPECT(!Allowed<App>(app::SelectCell{1, 0, 1000000, 0}));
+  EXPECT(!Allowed<App>(app::SelectCell{1, 0, 0, 1024}));
+  EXPECT(
+      Allowed<App>(app::OpenEdit{1, 0, 999999, 1023, 2147483647, Text(1024)}));
+  EXPECT(!Allowed<App>(app::OpenEdit{1, 0, 0, 0, 0, Text(1025)}));
+  EXPECT(!Allowed<App>(app::OpenEdit{1, 0, 0, 0, 2147483648U, ""}));
+  EXPECT(!Allowed<App>(app::OpenEdit{1, 0, 1000000, 0, 0, ""}));
+  EXPECT(!Allowed<App>(app::OpenEdit{1, 0, 0, 1024, 0, ""}));
   EXPECT(Allowed<App>(app::EndEdit{1, 0}));
   EXPECT(!Allowed<App>(app::EndEdit{0, 0}));
   EXPECT(Allowed<App>(app::CellsSet{1, 0}));
