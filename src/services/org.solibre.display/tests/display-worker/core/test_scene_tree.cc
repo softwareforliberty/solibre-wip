@@ -3395,8 +3395,8 @@ void TestTheCopiesOfAGridShareItsTable() {
 // the app may name.
 void TestAMenuWindowIsBuiltFromItsItems() {
   SceneTrees trees = ForTheDesktop();
-  app::CreateWindow bare{1, "t", 100, 28, 64, 64, false, app::WindowKind::kMenu,
-                         0, 0,   -1};
+  const app::CreateWindow bare{
+      1, "t", 100, 28, 64, 64, false, app::WindowKind::kMenu, 0, 0, -1};
   // A menu with no items is refused: its tree is built from them.
   Expect(Says(trees, bare) != "ok");
   app::CreateWindow normal{1, "t", 100, 80, 64, 64, false};

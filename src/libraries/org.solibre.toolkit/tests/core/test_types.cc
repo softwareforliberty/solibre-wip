@@ -15,7 +15,6 @@
 namespace {
 
 using solibre::testing::Expect;
-using solibre::toolkit::AreaRefusal;
 using solibre::toolkit::Duration;
 using solibre::toolkit::Environment;
 using solibre::toolkit::Error;

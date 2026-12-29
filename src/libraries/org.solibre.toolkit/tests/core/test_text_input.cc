@@ -10,6 +10,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -223,7 +224,7 @@ class AreaModel final : public TextModel {
              bool reverse) override {
     if (copy_) {
       // A copy that cannot hold the text keeps the text it had.
-      static_cast<void>(copy_->get().ApplyChange(change, reverse));
+      std::ignore = copy_->get().ApplyChange(change, reverse);
     }
   }
 

@@ -19,6 +19,7 @@
 
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
+#include "../menu_lists.h"
 #include "harness.h"
 #include "in_turns.h"
 #include "protocol/app.h"

@@ -32,6 +32,7 @@
 #include "core/node_state.h"
 #include "core/ports.h"
 #include "core/rows.h"
+#include "core/typing_steps.h"
 #include "core/window_model.h"
 #include "kit/unique_fd.h"
 #include "protocol/app.h"

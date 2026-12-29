@@ -23,6 +23,7 @@
 #include "events.h"
 #include "grid_copy.h"
 #include "grid_input.h"
+#include "grid_session.h"
 #include "ports.h"
 #include "protocol/app.h"
 // jscpd:ignore-end
@@ -604,10 +605,11 @@ NodeState *NodeState::FocusOfGrid(display::GridFocus focus) {
       return nullptr;
     case display::GridFocus::kGrid:
       return this;
-    case display::GridFocus::kEditField:
-      return window_ != nullptr && session_->EditField()
-                 ? window_->Find(*session_->EditField())
-                 : nullptr;
+    case display::GridFocus::kEditField: {
+      const std::optional<std::uint32_t> field = session_->EditField();
+      return window_ != nullptr && field.has_value() ? window_->Find(*field)
+                                                     : nullptr;
+    }
     case display::GridFocus::kBar:
       return bar_;
   }

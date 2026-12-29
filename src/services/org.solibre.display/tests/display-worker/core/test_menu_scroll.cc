@@ -21,8 +21,9 @@ constexpr std::int64_t kMs = 1000;
 // Takes each step when it is due, until none is.
 void StepWhileDue(MenuScroll &menu) {
   std::int64_t now = 0;
-  while (menu.NextDeadline() && now < 5000 * kMs) {
-    now = *menu.NextDeadline();
+  for (auto due = menu.NextDeadline(); due.has_value() && now < 5000 * kMs;
+       due = menu.NextDeadline()) {
+    now = *due;
     Expect(menu.Step(now));
   }
 }

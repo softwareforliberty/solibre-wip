@@ -14,6 +14,7 @@
 #include "ports.h"
 #include "protocol/app.h"
 #include "scene/grid_geometry.h"
+#include "scene/grid_keys.h"
 
 namespace solibre::toolkit::detail {
 

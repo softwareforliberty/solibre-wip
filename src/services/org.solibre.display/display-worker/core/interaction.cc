@@ -1,7 +1,6 @@
 #include "interaction.h"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -19,7 +18,6 @@
 #include "protocol/worker.h"
 #include "scene/grid_keys.h"
 #include "scene/keysyms.h"
-#include "scene/printable.h"
 #include "scene/rules.h"
 #include "scene_tree.h"
 #include "tokens.h"

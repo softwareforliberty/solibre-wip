@@ -31,7 +31,11 @@ const std::vector<solibre::display::scene::MenuItemSpec> &ItemsOf(
         std::optional<std::vector<solibre::display::scene::MenuItemSpec>>,
         std::string> &ended) {
   static const std::vector<solibre::display::scene::MenuItemSpec> kNone;
-  return ended && *ended ? **ended : kNone;
+  if (!ended.has_value()) {
+    return kNone;
+  }
+  const auto &items = ended.value();
+  return items.has_value() ? items.value() : kNone;
 }
 
 // A batch of `count` items from the id `first`, of the menu 2's list.

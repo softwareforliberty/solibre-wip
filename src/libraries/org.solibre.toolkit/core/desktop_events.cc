@@ -1,8 +1,6 @@
 #include "desktop_events.h"
 
-#include <algorithm>
 #include <cstddef>
-#include <cstdint>
 #include <functional>
 #include <optional>
 #include <type_traits>

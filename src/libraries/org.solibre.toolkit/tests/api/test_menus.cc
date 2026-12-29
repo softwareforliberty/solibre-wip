@@ -11,6 +11,7 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../fake_platform.h"
+#include "../menu_lists.h"
 #include "harness.h"
 #include "protocol/app.h"
 #include "solibre/toolkit/application.h"

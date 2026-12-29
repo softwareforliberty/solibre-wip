@@ -1,6 +1,8 @@
 #include "menu_scroll.h"
 
 #include <algorithm>
+#include <cstdint>
+#include <optional>
 
 #include "scene/menus.h"
 

@@ -17,6 +17,7 @@
 #include "ports.h"
 #include "protocol/app.h"
 #include "scene/menus.h"
+#include "scene/rules.h"
 #include "window_model.h"
 
 namespace solibre::toolkit::detail {
@@ -247,12 +248,8 @@ std::expected<std::uint32_t, Error> MenuModel::AddEntry(std::uint32_t key,
 
 std::expected<void, Error> MenuModel::AddSeparator(std::uint32_t key,
                                                    std::uint32_t submenu) {
-  const auto added =
-      AddEntry(key, submenu, {0, {}, true, {}, nullptr, std::nullopt});
-  if (!added) {
-    return std::unexpected(added.error());
-  }
-  return {};
+  return AddEntry(key, submenu, {0, {}, true, {}, nullptr, std::nullopt})
+      .transform([](std::uint32_t) {});
 }
 
 std::expected<std::uint32_t, Error> MenuModel::AddSubmenu(std::uint32_t key,
