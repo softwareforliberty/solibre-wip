@@ -134,10 +134,13 @@ Check CheckItemShape(const MenuItemSpec &item, std::set<std::uint32_t> &ids,
 
 // Checks one item against the ids and shortcuts held so far, which it adds
 // itself to.
-Check CheckItem(const MenuItemSpec &item, std::set<std::uint32_t> &ids,
+Check CheckLeaf(const MenuItemSpec &item, std::set<std::uint32_t> &ids,
                 std::vector<Shortcut> &shortcuts) {
   if (const Check shape = CheckItemShape(item, ids, false); !shape) {
     return shape;
+  }
+  if (item.is_submenu || !item.submenu.empty()) {
+    return Broken(Rule::kMenuItemInvalid);
   }
   if (item.shortcut.empty()) {
     return {};
@@ -150,6 +153,27 @@ Check CheckItem(const MenuItemSpec &item, std::set<std::uint32_t> &ids,
     return Broken(Rule::kShortcutRepeated);
   }
   shortcuts.push_back(*parsed);
+  return {};
+}
+
+// Checks one item of a menu, a submenu item with its items, which are plain
+// ones: ids and shortcuts are held once across the whole menu.
+Check CheckItem(const MenuItemSpec &item, std::set<std::uint32_t> &ids,
+                std::vector<Shortcut> &shortcuts) {
+  if (!item.is_submenu) {
+    return CheckLeaf(item, ids, shortcuts);
+  }
+  if (const Check shape = CheckItemShape(item, ids, false); !shape) {
+    return shape;
+  }
+  if (!item.shortcut.empty()) {
+    return Broken(Rule::kShortcutInvalid);
+  }
+  for (const MenuItemSpec &inner : item.submenu) {
+    if (const Check checked = CheckLeaf(inner, ids, shortcuts); !checked) {
+      return checked;
+    }
+  }
   return {};
 }
 
@@ -258,6 +282,9 @@ Check CheckPopUpItems(const std::vector<MenuItemSpec> &items) {
   for (const MenuItemSpec &item : items) {
     if (const Check shape = CheckItemShape(item, ids, true); !shape) {
       return shape;
+    }
+    if (item.is_submenu || !item.submenu.empty()) {
+      return Broken(Rule::kMenuItemInvalid);
     }
     if (item.shortcut.size() > kMaxShortcutBytes ||
         !IsDisplayText(item.shortcut)) {

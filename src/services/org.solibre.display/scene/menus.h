@@ -29,7 +29,8 @@ struct Shortcut {
 };
 
 /// An item of a menu. A separator has item 0 and no title.
-struct MenuItemSpec {
+struct MenuItemSpec {  // NOLINT(misc-no-recursion): copying copies submenu
+                       // items
   std::uint32_t item = 0;
   std::string title;
   bool enabled = true;
@@ -40,6 +41,13 @@ struct MenuItemSpec {
   /// Whether the mark shows (toolkit-showcase R25); a rule broken unless the
   /// item is checkable.
   bool checked = false;
+  /// Whether the item opens a submenu (file-tracking R29); `submenu` holds
+  /// its items, none of which is a submenu.
+  bool is_submenu = false;
+  // The initializer keeps -Wmissing-field-initializers quiet.
+  // NOLINTNEXTLINE(readability-redundant-member-init)
+  std::vector<MenuItemSpec> submenu = {};
+  // NOLINTNEXTLINE(misc-no-recursion): compares the submenu items too
   friend bool operator==(const MenuItemSpec &, const MenuItemSpec &) = default;
 };
 

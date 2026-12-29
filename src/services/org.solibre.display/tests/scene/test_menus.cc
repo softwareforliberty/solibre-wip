@@ -221,6 +221,45 @@ void TestShortcutsAreValidAndUniqueAcrossTheMenus() {
   Expect(Fails(menus, Rule::kShortcutRepeated));
 }
 
+// A submenu item with these items under it.
+MenuItemSpec Submenu(std::uint32_t id, std::vector<MenuItemSpec> items) {
+  MenuItemSpec item = Item(id, "Sub");
+  item.is_submenu = true;
+  item.submenu = std::move(items);
+  return item;
+}
+
+void TestASubmenuHoldsItemsWhoseIdsAndShortcutsAreUniqueAcrossTheMenus() {
+  Expect(Passes(Only(
+      Menu("M", {Submenu(1, {Item(2), Item(3, "C", "Super+K")}), Item(4)}))));
+  Expect(Fails(Only(Menu("M", {Submenu(1, {Item(2)}), Item(2)})),
+               Rule::kMenuItemRepeated));
+  Expect(
+      Fails(Only(Menu("M", {Submenu(1, {Item(1)})})), Rule::kMenuItemRepeated));
+  Expect(Fails(Only(Menu("M", {Item(1, "A", "Super+K"),
+                               Submenu(2, {Item(3, "C", "Super+K")})})),
+               Rule::kShortcutRepeated));
+}
+
+void TestASubmenuInASubmenuIsRefused() {
+  Expect(Fails(Only(Menu("M", {Submenu(1, {Submenu(2, {Item(3)})})})),
+               Rule::kMenuItemInvalid));
+}
+
+void TestASubmenuItemHasNoShortcutAndAPlainItemNoSubmenu() {
+  MenuItemSpec keyed = Submenu(1, {Item(2)});
+  keyed.shortcut = "Super+K";
+  Expect(Fails(Only(Menu("M", {keyed})), Rule::kShortcutInvalid));
+  MenuItemSpec plain = Item(1);
+  plain.submenu = {Item(2)};
+  Expect(Fails(Only(Menu("M", {plain})), Rule::kMenuItemInvalid));
+}
+
+void TestAPopUpHoldsNoSubmenu() {
+  const auto check = scene::CheckPopUpItems({Item(1), Submenu(2, {Item(3)})});
+  Expect(!check.has_value() && check.error() == Rule::kMenuItemInvalid);
+}
+
 void TestASetIsCheckedAsAWholeSoNoStagingOrderMatters() {
   // Menu 1 repeats menu 0's id however the two came to be set.
   AppMenus first;
@@ -412,6 +451,10 @@ void TestEveryMenuRuleHasAProblemText() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
 int main() {
+  TestASubmenuHoldsItemsWhoseIdsAndShortcutsAreUniqueAcrossTheMenus();
+  TestASubmenuInASubmenuIsRefused();
+  TestASubmenuItemHasNoShortcutAndAPlainItemNoSubmenu();
+  TestAPopUpHoldsNoSubmenu();
   TestAShortcutIsSuperOrSuperShiftThenALetterOrDigit();
   TestAnyOtherShortcutIsInvalid();
   TestSuperQAndSuperWAreRefused();
