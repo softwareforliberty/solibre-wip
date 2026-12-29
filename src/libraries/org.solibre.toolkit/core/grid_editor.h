@@ -1,8 +1,8 @@
 // A grid's selection, pending edit, commit texts and open edit, and the
-// events it tells the app (spreadsheet R16, R19, R20, R22, R34). The worker
-// keeps all of it, so a grid answers keys and presses with no app: the app's
-// `Select` and `OpenEdit` carry the serial of the last event it had seen, and
-// are ignored when a move or an edit change it hadn't seen came first. The
+// events it tells the app (spreadsheet R16, R19, R20, R22, R34). The app's
+// toolkit keeps all of it (file-tracking R39); the app's `Select` and
+// `OpenEdit` carry the serial of the last event it had heard, and are ignored
+// when a move or an edit change it hadn't heard came first. The
 // caller gives each call the room the app's outbox has for events, and a key
 // or press that would add more takes no effect. Pure.
 #ifndef SOLIBRE_TOOLKIT_CORE_GRID_EDITOR_H_
@@ -185,4 +185,4 @@ class GridEditor {
 
 }  // namespace solibre::display
 
-#endif  // SOLIBRE_DISPLAY_SCENE_GRID_EDITOR_H_
+#endif  // SOLIBRE_TOOLKIT_CORE_GRID_EDITOR_H_

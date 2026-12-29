@@ -479,14 +479,16 @@ void TestSettingACellDropsItsCommitTextAndAResizeKeepsTheEditorInStep() {
   Expect(sheet.grid.SetSize(100, 100).has_value());
   solibre::display::GridEditor &editor =
       CoreAccess::StateOf(sheet.grid).Input()->Editor();
-  (void)editor.Key(solibre::display::GridKey::kText, "7", SIZE_MAX);
-  (void)editor.Key(solibre::display::GridKey::kEnter, "", SIZE_MAX);
+  static_cast<void>(
+      editor.Key(solibre::display::GridKey::kText, "7", SIZE_MAX));
+  static_cast<void>(
+      editor.Key(solibre::display::GridKey::kEnter, "", SIZE_MAX));
   Expect(editor.CommitText({0, 0}).has_value());
 
   Expect(sheet.grid.SetCell(0, 0, "7", CellKind::kNumber).has_value());
   Expect(!editor.CommitText({0, 0}).has_value());
 
-  (void)editor.Select({60, 70}, 99);
+  static_cast<void>(editor.Select({60, 70}, 99));
   Expect(sheet.grid.SetSize(10, 20).has_value());
   Expect(editor.Selected() == solibre::display::scene::CellPos{9, 19});
 }

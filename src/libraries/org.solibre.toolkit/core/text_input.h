@@ -2,7 +2,7 @@
 // (file-tracking R39, R40): the editor of each area, run over the model the
 // toolkit holds, gives the change; the change goes on the model's text, into
 // the kept ropes, to the Typing steps, and out to the worker as one message.
-// Pure. Not wired yet: typing still goes through the worker.
+// Pure.
 #ifndef SOLIBRE_TOOLKIT_CORE_TEXT_INPUT_H_
 #define SOLIBRE_TOOLKIT_CORE_TEXT_INPUT_H_
 

@@ -184,7 +184,6 @@ class StackEvents {
   [[nodiscard]] virtual EditSteps &Steps() = 0;
 };
 
-/// What the core asks of the application.
 /// The stacks of the fields and text areas kept out of every stack, one each
 /// (file-tracking R40): the app holds them, as it holds the others.
 class OwnStacks {
@@ -203,6 +202,7 @@ class OwnStacks {
   virtual void OwnStackGone(const FieldKey &field) = 0;
 };
 
+/// What the core asks of the application.
 class AppEvents : public OwnStacks {
  public:
   AppEvents() = default;

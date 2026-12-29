@@ -23,6 +23,7 @@
 #include "core/node_state.h"
 #include "core/widget_node.h"
 #include "core_access.h"
+
 namespace solibre::toolkit {
 
 namespace {
