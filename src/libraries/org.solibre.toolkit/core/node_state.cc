@@ -169,10 +169,10 @@ NodeState::NodeState(scene::Kind kind, Properties properties,
                                            : nullptr),
       grid_(kind == scene::Kind::kGrid ? std::make_unique<GridCopy>()
                                        : nullptr),
-      input_(
-          kind == scene::Kind::kGrid
-              ? std::make_unique<GridInput>(properties.rows, properties.columns)
-              : nullptr),
+      session_(kind == scene::Kind::kGrid
+                   ? std::make_unique<GridSession>(properties.rows,
+                                                   properties.columns)
+                   : nullptr),
       props_(std::move(properties)),
       kind_(kind) {
   model_ = {props_.text, props_.text.size(), props_.text.size()};
@@ -488,9 +488,9 @@ void NodeState::QueueGridCall(Message call) {
 }
 
 void NodeState::SelectGridCell(Cell cell) {
-  heard_.selected = cell;
-  TakeGridEffects(
-      input_->Editor().Select({cell.row, cell.column}, heard_.serial));
+  session_->Heard().selected = cell;
+  TakeGridEffects(session_->Input().Editor().Select({cell.row, cell.column},
+                                                    session_->Heard().serial));
 }
 
 std::expected<void, Error> NodeState::OpenGridEdit(Cell cell, NodeState &field,
@@ -498,8 +498,8 @@ std::expected<void, Error> NodeState::OpenGridEdit(Cell cell, NodeState &field,
   const display::GridField asked = &field == bar_
                                        ? display::GridField::kBar
                                        : display::GridField::kEditField;
-  auto opened = input_->Editor().OpenEdit({cell.row, cell.column}, asked, text,
-                                          heard_.serial);
+  auto opened = session_->Input().Editor().OpenEdit(
+      {cell.row, cell.column}, asked, text, session_->Heard().serial);
   if (!opened) {
     return {};
   }
@@ -508,34 +508,36 @@ std::expected<void, Error> NodeState::OpenGridEdit(Cell cell, NodeState &field,
       opened->field == display::GridField::kBar && bar_ != nullptr ? *bar_
                                                                    : field;
   if (&target != bar_) {
-    edit_field_ = target.Id();
+    session_->SetEditField(target.Id());
   }
   QueueGridCall(display::protocol::app::OpenEdit{
       0, 0, cell.row, cell.column, target.Id(), {}});
-  drawn_open_ = true;
+  session_->EditOpened();
   TakeGridEffects(opened->effects);
   return target.Edit(
       [&](Properties &record) { record.text = std::move(opened->text); });
 }
 
 void NodeState::EndGridEdit() {
-  if (!input_->Editor().OpenField().has_value()) {
+  if (!session_->Input().Editor().OpenField().has_value()) {
     return;
   }
   // `TakeGridEffects` tells the worker the edit has ended.
-  TakeGridEffects(input_->Editor().EndEdit(OpenFieldText()));
+  TakeGridEffects(session_->Input().Editor().EndEdit(OpenFieldText()));
 }
 
 NodeState *NodeState::OpenField() const {
-  const std::optional<display::GridField> open = input_->Editor().OpenField();
+  const std::optional<display::GridField> open =
+      session_->Input().Editor().OpenField();
   if (!open) {
     return nullptr;
   }
   if (*open == display::GridField::kBar) {
     return bar_;
   }
-  return window_ != nullptr && edit_field_ ? window_->Find(*edit_field_)
-                                           : nullptr;
+  const auto edit_field = session_->EditField();
+  return window_ != nullptr && edit_field ? window_->Find(*edit_field)
+                                          : nullptr;
 }
 
 bool NodeState::TypeIntoOpenField(std::string_view text) const {
@@ -562,13 +564,13 @@ std::string NodeState::OpenFieldText() const {
 }
 
 bool NodeState::OwnsField(const NodeState &field) const {
-  return input_ != nullptr && (&field == bar_ || (edit_field_.has_value() &&
-                                                  field.id_ == *edit_field_));
+  return session_ != nullptr &&
+         (&field == bar_ || session_->EditField() == field.id_);
 }
 
 void NodeState::InputCellSet(Cell cell) {
   const display::scene::CellPos set{cell.row, cell.column};
-  input_->Editor().CellsSet(std::span(&set, 1));
+  session_->Input().Editor().CellsSet(std::span(&set, 1));
   // A commit text queued for the cell would draw over the app's text.
   std::erase_if(grid_calls_, [&](const Message &call) {
     const auto *commit =
@@ -579,50 +581,15 @@ void NodeState::InputCellSet(Cell cell) {
 }
 
 void NodeState::InputResize(std::uint32_t rows, std::uint32_t columns) {
-  input_->Editor().Resize(rows, columns);
+  session_->Input().Editor().Resize(rows, columns);
   std::erase_if(grid_calls_, [](const Message &call) {
     return std::holds_alternative<display::protocol::app::GridDrawCommit>(call);
   });
 }
 
-// Tells the worker the editor's pending text when it changed from what the
-// worker draws.
-void NodeState::QueuePendingDraw() {
-  const std::optional<display::PendingView> pending =
-      input_->Editor().Pending();
-  std::optional<DrawnPending> now;
-  if (pending) {
-    now = DrawnPending{std::string(pending->text), pending->by_typing,
-                       pending->in_bar};
-  }
-  if (now == drawn_pending_) {
-    return;
-  }
-  QueueGridCall(display::protocol::app::GridDrawPending{
-      0, 0, now.has_value(), now && now->by_typing, now && now->in_bar,
-      now ? now->text : std::string()});
-  drawn_pending_ = std::move(now);
-}
-
 void NodeState::TakeGridEffects(const display::GridEffects &effects) {
-  namespace app = display::protocol::app;
-  for (const display::GridEvent &event : effects.events) {
-    if (event.kind == display::GridEventKind::kCommitted) {
-      QueueGridCall(app::GridDrawCommit{0, 0, event.cell.row, event.cell.column,
-                                        event.after_input, event.text});
-    }
-  }
-  QueuePendingDraw();
-  // The edit the worker was told is open ended with a key or a press.
-  const bool open = input_->Editor().OpenField().has_value();
-  if (drawn_open_ && !open) {
-    QueueGridCall(app::EndEdit{0, 0});
-  }
-  drawn_open_ = open;
-  const display::scene::CellPos selected = input_->Editor().Selected();
-  if (effects.reveal || selected != drawn_selected_) {
-    QueueGridCall(app::SelectCell{0, 0, selected.row, selected.column});
-    drawn_selected_ = selected;
+  for (Message &call : session_->Told(effects)) {
+    QueueGridCall(std::move(call));
   }
   NodeState *focus = FocusOfGrid(effects.focus);
   if (focus != nullptr && window_ != nullptr) {
@@ -638,8 +605,9 @@ NodeState *NodeState::FocusOfGrid(display::GridFocus focus) {
     case display::GridFocus::kGrid:
       return this;
     case display::GridFocus::kEditField:
-      return window_ != nullptr && edit_field_ ? window_->Find(*edit_field_)
-                                               : nullptr;
+      return window_ != nullptr && session_->EditField()
+                 ? window_->Find(*session_->EditField())
+                 : nullptr;
     case display::GridFocus::kBar:
       return bar_;
   }
@@ -647,31 +615,12 @@ NodeState *NodeState::FocusOfGrid(display::GridFocus focus) {
 }
 
 void NodeState::HearGrid(const display::GridEffects &effects) {
-  grid_unheard_.insert(grid_unheard_.end(), effects.events.begin(),
-                       effects.events.end());
-  if (grid_hearing_) {
-    // A handler of the events being heard acted on the grid: the events it
-    // made are heard after, in order, once the handler returns.
-    return;
-  }
-  grid_hearing_ = true;
-  // By index: a handler may add events, which invalidate iterators.
-  // NOLINTNEXTLINE(modernize-loop-convert)
-  for (std::size_t at = 0; at < grid_unheard_.size(); ++at) {
-    const display::GridEvent event = grid_unheard_.at(at);
-    // The serial is had even by an event for a cell outside the grid, as the
-    // worker's events were.
-    heard_.serial = event.serial;
-    if (event.cell.row >= props_.rows || event.cell.column >= props_.columns) {
-      continue;
-    }
-    heard_.selected = Cell{event.cell.row, event.cell.column};
-    if (events_ != nullptr) {
-      events_->GridEvent(event);
-    }
-  }
-  grid_unheard_.clear();
-  grid_hearing_ = false;
+  session_->Hear(effects, props_.rows, props_.columns,
+                 [this](const display::GridEvent &event) {
+                   if (events_ != nullptr) {
+                     events_->GridEvent(event);
+                   }
+                 });
 }
 
 void NodeState::SetBar(NodeState *bar) {

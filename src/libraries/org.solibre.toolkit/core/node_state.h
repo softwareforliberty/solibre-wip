@@ -27,6 +27,7 @@
 #include "field_model.h"
 #include "grid_copy.h"
 #include "grid_input.h"
+#include "grid_session.h"
 #include "ports.h"
 #include "protocol/app.h"
 #include "scene/rules.h"
@@ -339,7 +340,9 @@ class NodeState {
   void UseGridMemory(memory::MemoryPort &memory);
   /// A grid's input, which keeps its selection and edits; null for any other
   /// kind of node.
-  [[nodiscard]] GridInput *Input() const { return input_.get(); }
+  [[nodiscard]] GridInput *Input() const {
+    return session_ == nullptr ? nullptr : &session_->Input();
+  }
   /// Tells a grid's input the app set `cell`, so it draws no text of its own
   /// there, and that the grid's size is now `rows` by `columns`.
   void InputCellSet(Cell cell);
@@ -347,16 +350,9 @@ class NodeState {
   /// Gives the node's events what a grid's input did, in order, each event
   /// with its serial and cell, which are then what the toolkit has heard.
   void HearGrid(const display::GridEffects &effects);
-  /// What the toolkit has heard of a grid's worker (spreadsheet R34).
-  struct GridHeard {
-    /// The serial of the latest grid event, which `select-cell` and
-    /// `open-edit` carry as `seen`, one outside the grid's size included.
-    std::uint32_t serial = 0;
-    /// The selected cell as the latest move said, or the app's own `Select`.
-    Cell selected;
-  };
-  [[nodiscard]] GridHeard &Heard() { return heard_; }
-  [[nodiscard]] const GridHeard &Heard() const { return heard_; }
+  /// What the toolkit has heard of a grid's worker; only for a grid.
+  [[nodiscard]] GridHeard &Heard() { return session_->Heard(); }
+  [[nodiscard]] const GridHeard &Heard() const { return session_->Heard(); }
   /// Tells the window that a grid's cells wait to be sent, once for all that
   /// are set before they go.
   void GridQueued();
@@ -442,28 +438,10 @@ class NodeState {
   bool props_dirty_ = false;
   // A grid's copy of its cells and what it has heard; null for any other kind.
   std::unique_ptr<GridCopy> grid_;
-  // A grid's input, built with its record's size; null for any other kind.
-  std::unique_ptr<GridInput> input_;
-  // What the worker has been told to draw of the grid's input, so only a
-  // change is queued: the selected cell, and the pending text.
-  struct DrawnPending {
-    std::string text;
-    bool by_typing = false;
-    bool in_bar = false;
-    friend bool operator==(const DrawnPending &,
-                           const DrawnPending &) = default;
-  };
-  void QueuePendingDraw();
+  // A grid's input and what it has told and been heard, built with its
+  // record's size; null for any other kind.
+  std::unique_ptr<GridSession> session_;
   [[nodiscard]] NodeState *FocusOfGrid(display::GridFocus focus);
-  bool drawn_open_ = false;
-  display::scene::CellPos drawn_selected_;
-  std::optional<DrawnPending> drawn_pending_;
-  // The edit field the app last opened an edit in, by id.
-  std::optional<std::uint32_t> edit_field_;
-  // Events a grid's input made, waiting to be heard once the handler that is
-  // hearing others returns.
-  std::vector<display::GridEvent> grid_unheard_;
-  bool grid_hearing_ = false;
   // The control a text names, and the texts that name a control, in link
   // order.
   NodeState *label_for_ = nullptr;
@@ -486,7 +464,6 @@ class NodeState {
   FieldModel model_;
   std::uint32_t id_ = 0;
   std::uint32_t row_ = 0;
-  GridHeard heard_;
   display::scene::Kind kind_;
   bool grid_queued_ = false;
   // The app set a field's text, which the worker is yet to be sent whole.
