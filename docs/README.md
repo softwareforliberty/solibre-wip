@@ -140,6 +140,10 @@ Why the system is built as it is, one record for each decision, in `adr/`:
 - [0035 Widgets go in the toolkit; shared non-UI parts in public libraries](adr/0035-widgets-go-in-the-toolkit-shared-non-ui-parts-in-public-libraries.md)
 - [0036 The memory port is a header-only public library](adr/0036-the-memory-port-is-a-header-only-public-library.md)
 - [0037 The worker passes a node's enabled state down the tree](adr/0037-the-worker-passes-a-nodes-enabled-state-down-the-tree.md)
+- [0038 `Document::Read` also replaces an open document's content](adr/0038-document-read-replaces-an-open-documents-content.md)
+- [0039 Text editing and its undo steps live in the app; the worker draws](adr/0039-text-editing-lives-in-the-app.md)
+- [0040 A submenu is a window the desktop's worker opens, under an id the desktop reserves](adr/0040-a-submenu-is-a-window-the-desktops-worker-opens.md)
+- [0041 The display core passes menus on without holding them](adr/0041-the-display-core-passes-menus-on-without-holding-them.md)
 
 ## Specs
 
@@ -157,6 +161,7 @@ Each task's spec, and the design that follows it, are in `specs/<task>/`:
 - [display-core](specs/display-core/)
 - [fewer-audit-containers](specs/fewer-audit-containers/) (overtaken by two-instances)
 - [file-libraries](specs/file-libraries/)
+- [file-tracking](specs/file-tracking/)
 - [files-app](specs/files-app/)
 - [filesystem-hierarchy](specs/filesystem-hierarchy/)
 - [fuzz-explore](specs/fuzz-explore/)

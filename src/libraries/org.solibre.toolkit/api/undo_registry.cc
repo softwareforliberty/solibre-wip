@@ -7,6 +7,7 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <vector>
 
 #include <solibre/toolkit/application.h>
@@ -14,6 +15,7 @@
 #include <solibre/undo/undo_stack.h>
 
 #include "core/events.h"
+#include "core/typing_steps.h"
 #include "stack_link.h"
 // jscpd:ignore-end
 
@@ -104,7 +106,7 @@ StackLink &UndoRegistry::OwnStackOf(Application &application,
   Own &own = own_stacks_.emplace_back(
       Own{.field = field, .stack = std::make_unique<undo::UndoStack>()});
   // Within the stack's range, so it holds.
-  static_cast<void>(own.stack->SetLimit(kOwnStackSteps));
+  std::ignore = own.stack->SetLimit(kOwnStackSteps);
   return Acquire(application, *own.stack);
 }
 

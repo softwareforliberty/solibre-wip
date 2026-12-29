@@ -36,8 +36,9 @@ if (auto menu = application.AddMenu("Edit")) {
 
 Both calls give a `std::expected`, which holds an error when the title is not
 display text or a limit is passed. Your app tells its scene worker about the
-menu, and the worker keeps it for the desktop to draw. A menu has at most 32
-items and the app has at most 8 menus beside the app menu.
+menu, and the worker keeps it for the desktop to draw. A menu holds any
+number of items, bound only by memory, and the app has at most 8 menus
+beside the app menu.
 [The toolkit's reference](../../../libraries/org.solibre.toolkit/docs/reference.md) lists the
 calls.
 

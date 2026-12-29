@@ -109,7 +109,10 @@ libraries' headers and docs.
     the link count and the file at its last path as above, and Changed
     when its modification time or size differs, so a write in place lost
     with the queue still shows (a change of times alone then reads as
-    Changed, as it can't be told from a write).
+    Changed, as it can't be told from a write);
+  - only a regular file at the last path counts as the file there: a file
+    of another kind there (such as a FIFO renamed over it) reads as
+    Deleted.
 - **R3:** A watch is made of an open file by its path and the identity
   (device, inode) the caller read; when the file at that path is no longer
   that identity, the watch is made of the file now there and the call's
@@ -122,7 +125,8 @@ libraries' headers and docs.
   call finds comes only in that call's result (R3, R7).
 - **R5:** Making a watch that the system refuses (a limit, a path gone, a
   permission) gives the system's error number and watches nothing; the
-  other watches go on.
+  other watches go on. A path that names no regular file (a FIFO, a
+  device, a folder) is refused with `EINVAL`.
 - **R6:** A watch can be moved to the file now at a path (after the
   caller's own safe save swapped a new file in), reporting nothing for that
   swap, and ended; ending it reports nothing more for it and releases what
@@ -205,7 +209,10 @@ libraries' headers and docs.
   is restored), the document keeping its content, edited, and
   shows No memory. An Undo or Redo of Reload whose `Read` fails at the
   call leaves the content as it was and the step where it was, as the Edit
-  menu drops an error; one refused later leaves the content as R40 puts
+  menu drops an error, when it comes through the framework: the Edit
+  items, Super+Z, or `Document`'s own `Undo` and `Redo`; an app calling
+  its undo stack's `Undo` or `Redo` itself gets the step moved across, and
+  `document.h` says so. One refused later leaves the content as R40 puts
   it back, and the step goes back where it was while it is still the
   latest step undone or redone, and is otherwise gone.
 - **R33:** A document's `Read` works on an open document, not only before
@@ -217,21 +224,34 @@ libraries' headers and docs.
   the window refuses the content after `Read` returned, as a text area's
   set does when the worker can't hold it (R40), the app reports it to the
   framework, which treats it as a failed `Read` (R15); how is the
-  design's, with no class layout or virtual change. Where the caret,
+  design's, with no class layout or virtual change. A refusal counts as
+  the reload's only until the app tells the framework the window holds
+  what `Read` gave. Once the window has held its content, a refusal at any
+  other time, such as of a change the toolkit put back (R40), shows No
+  memory and the window stays, its content as the toolkit left it; before
+  the window first holds its content, it closes as on master. Spreadsheet's
+  grid never refuses a reload's cells for good: it keeps refused cells and
+  sends them again with the next cell sets (spreadsheet R49), so after
+  its window first holds its content Spreadsheet reports no refusal and a
+  reload there is never taken back. Where the caret,
   selection and scroll go is the app's; Text Editor and Spreadsheet put
   them as an open does. `document.h` and the framework's docs say so
   (ADR 0016, R37).
 - **R37:** A new decision record, amending ADR 0016's stable-ABI promise
   for this one case, gives the user's 2026-12-25 choice, `Read`'s old
-  contract (staging for `Show`) and new one (R33), and Q2's fallback for
-  an app whose `Read` only stages. ADR 0016's Status line gains
+  contract (staging for `Show`) and new one (R33), the call telling the
+  framework the window holds what was set and that only a refusal before
+  it is the reload's, later ones showing No memory and keeping the window,
+  and Q2's fallback for an app whose `Read` only stages. ADR 0016's Status line gains
   `amended by <its number>`, and the record opens `Amends 0016.`, as ADR
   0035 does.
 - **R38:** Removed: the worker no longer holds text history (R39), so no
   set that keeps it is needed (user, 2026-12-25).
 - **R34:** When the snapshot's memory can't be had as the Changed alert
   shows, the alert says the reload can't be undone ([Alerts](#alerts)).
-  When it can't be had at the press, or the `Reload` step can't be pushed
+  The snapshot and the copy of the bytes read kept with the step are held
+  in the undo stack's memory (ADR 0034). When either can't be had at the
+  press, or the `Reload` step can't be pushed
   for want of memory, the reload still goes ahead, no step is pushed and
   the undo stack is emptied, the document not edited. The steps a stack
   keeps are bound as R47 says.
@@ -426,7 +446,7 @@ libraries' headers and docs.
   `/virtual/processes/cmdline`, as About Solibre reads it; the app id the
   manifest's, as the display's `environment` gives it. Missing folders on
   that path are made, mode 0700. With no app id (no bundle started the
-  app) or an edition id that isn't 1 to 64 bytes of `a` to `z`, `0` to `9`
+  app), an app id holding `/` or starting with `.`, or an edition id that isn't 1 to 64 bytes of `a` to `z`, `0` to `9`
   and `-` (`EditionOf` gives an empty one when there is none), the list is
   kept in memory for the run.
 
@@ -434,7 +454,8 @@ libraries' headers and docs.
 
 - **R28:** Text Editor and Spreadsheet gain R8 to R27 with no change to
   their sources but their documents' `Read`, which today only stages
-  content for `Show` and changes to meet R33; their behavior otherwise is unchanged, and every existing
+  content for `Show` and changes to meet R33, and the report that the
+  window holds what was set (R33); their behavior otherwise is unchanged, and every existing
   test passes unchanged except where R19's new item is seen or a test
   drives the worker's editing, which R39 moves to the toolkit. Each render
   or smoke reference retaken names its cause in a change log row.
@@ -443,8 +464,9 @@ libraries' headers and docs.
   separator or submenu item, its later entries moving up; the desktop's
   menu bar draws and opens submenus without the app, as it draws menus
   now, through the [Menu protocol](#menu-protocol). Submenus nest one
-  level only. Adding a submenu item to a submenu, and removing an entry
-  that isn't there, give `Error::kOutOfRange` and change nothing. Pop-up
+  level only. A submenu offers no call to add a submenu item (its
+  `menu.h` comment says so), and removing an entry that isn't there gives
+  `Error::kOutOfRange` and changes nothing. Pop-up
   menus gain no submenus.
 - **R42:** A menu-bar menu, a submenu and a pop-up menu each hold any
   number of items and separators, bound only by memory, as macOS sets no
@@ -491,7 +513,12 @@ libraries' headers and docs.
   wiring the watcher without the app framework: making it, putting its
   descriptor on the loop with `Application::Watch`, and handling each
   report. Its reference and explanation cover R1 to R7; the app
-  framework's docs cover R8 to R27 and R33 to R35, the toolkit's
+  framework's docs cover R8 to R27, R33 to R35 and R47's defaults, the
+  undo library's reference and how-to R47's byte limit, what it counts
+  (step data allocated through `StandIns().Memory()`, which is no longer
+  the port the stack was given), and a failing reversal that keeps its
+  step (it registers a twin of itself and returns `kChanged`, its owner
+  calling `StandIns::Restore` once `Undo` or `Redo` returns), the toolkit's
   reference and explanation R29, R39, R40, R42 to R46, and the desktop's
   and display service's references R36, R42, R43, R45 and R46.
 - **R31:** `docs/architecture/gui.md`'s Deferred list drops "reloading a
@@ -537,7 +564,7 @@ libraries' headers and docs.
   row saying the worker edits; and the display service's, toolkit's and
   undo library's docs where they say the worker edits text or keeps its
   history (R39 to R41, R44 to R46).
-- **R32:** The native tests cover R1 to R29, R33 to R36, R39, R40, R42 to R46 with fakes and name `Covers:
+- **R32:** The native tests cover R1 to R29, R33 to R36, R39, R40, R42 to R47 with fakes and name `Covers:
   file-tracking Rn`; integration tests run the system watcher on real files
   in a temporary folder for R2 to R7.
 
@@ -600,7 +627,7 @@ rising by one if needed. The versions' other messages stay, but for the
 
 ### Text protocol
 
-On the same versions (`app` 10, `worker` 9), for R39, R40 and R44 to
+On the same versions (`app` 12, `worker` 11), for R39, R40 and R44 to
 R46; message and field names are the design's where not given:
 
 - **Gone:** `edited`, `area-edited`, `submitted`, `undo-text`, `text-break`,
@@ -811,3 +838,10 @@ None.
 | 2026-12-29 | R39, R45, Text protocol | The toolkit counts a field's and an area's presses by their event times (ADR 0039), so the worker's `text-pointer` carries a count of 1; the worker keeps the counts of a grid's presses only. The spec and design said the worker counts all | rebuild-1 fix (project-docs, spec and architecture reviewers: the code and ADR 0039 agree, the spec didn't) |
 | 2026-12-29 | R39, R45 | The toolkit counts a grid's presses too (the worker sends each with a count of 1), so the worker keeps no press count | rebuild-1 project-docs-reviewer 2: ADR 0039 says the toolkit counts all presses |
 | 2026-12-29 | R40, R47 | A typing run holds at most 1 MiB of typed text; the key past it starts the next step (undoing a run longer than that takes two undos) | rebuild-1 resource-leak-reviewer 1: a run's one step grew without bound |
+| 2026-12-29 | R15 | A failed Undo or Redo of Reload is put back when it comes through the framework (Edit items, Super+Z, `Document::Undo`/`Redo`), not through the stack called directly | spike-2 spec-reviewer 5, brought over by rebuild-1 spec-reviewer 1 |
+| 2026-12-29 | R33, R37, R28, Interfaces | A refusal is the reload's only until the app reports the window holds what `Read` gave; later refusals keep the window open with No memory; first content refused still closes it; Spreadsheet reports no refusal after its first content, its grid resending refused cells (spreadsheet R49) | spike-1 bug-reviewer 4, architecture-reviewer 5; spike-2 spec-reviewer 1: brought over by rebuild-1 spec-reviewer 1 |
+| 2026-12-29 | R34 | The snapshot and the kept copy of the bytes read are held in the undo stack's memory; either failing takes the no-step path | spike-1 resource-leak-reviewer 1, brought over |
+| 2026-12-29 | R27 | An app id holding `/` or starting with `.` keeps the list in memory | spike-1 spec-reviewer 14, brought over |
+| 2026-12-29 | R47, R30, R32, Interfaces | The undo docs say what the byte limit counts and the keep-the-step pattern of a failing reversal; the native tests cover R47; `StandIns::Restore`, the step-key owner ranges and the counting `StandIns().Memory()` are named | spike-2 spec-reviewer 2; spec-10 spec-reviewer 1, brought over |
+| 2026-12-29 | R2, R5 | Only a regular file at the last path is Changed (any other reads as Deleted); a path naming no regular file is refused with `EINVAL` | rebuild-1 spec-reviewer 9: the watcher's behavior, tested, was undescribed |
+| 2026-12-29 | R29, Text protocol | A submenu offers no call to add a submenu item (not an `kOutOfRange` one); the Text protocol body says app 12, worker 11 | rebuild-1 spec-reviewer 10, 11 |

@@ -380,7 +380,7 @@ desktop and later GUI tasks, and the developer through `make run` and
   text even past a lower `max-length`. A newer `seen` is a protocol error.
   So an app amends or rejects an edit by setting the text with that edit's
   serial.
-  Now: file-tracking R33, R39: the toolkit applies a set to its own copy of the field, and `kMemory` replaces `stale` as the refusal.
+  Now: file-tracking R33, R39: the toolkit applies a set to its own copy of the field, and `kNoMemory` (its value unchanged; `kStale` stays declared, never given) replaces `stale` as the refusal.
 - **R36:** Every key the keymap marks as repeating, held 500 ms, repeats
   every 33 ms until its release, another key's press or the loss of
   keyboard focus; the core sends each repeat as `key` with `repeat` true,
@@ -774,7 +774,7 @@ after layout, not moving others), and the item properties of
 | `scroll` | container | exactly one, its content, laid out at the scroll's width and its content height; clipped |
 | `list` | container; `rows` (0 to 1,000,000); `row-height` (1 to 1,024) | rows, each laid out at the list's width and `row-height`; clipped |
 | `text` | `text` (at most 4,096 bytes); `font`; `colour`; `align` (`start`, `centre`, `end`); `wrap` (`none`, `words`); `max-lines` (0 to 1,000); `overflow` (`clip`, `ellipsis`) | none |
-| `field` | container less `clip` (always clipped); `text` (at most 1,024 bytes); `placeholder` (at most 256 bytes, drawn in `field.placeholder` while empty); `font`; `colour`; `max-length` (1 to 1,024 code points); `enabled`; `seen` (R35) | none |
+| `field` | container less `clip` (always clipped); `text` (at most 1,024 bytes); `placeholder` (at most 256 bytes, drawn in `field.placeholder` while empty); `font`; `colour`; `max-length` (1 to 1,024 code points); `enabled`; `seen` (R35; Now: file-tracking R39: gone, the toolkit edits the field and no set carries a serial) | none |
 | `surface`, `region` | version 1's | none |
 
 Now: text-editor (Scene nodes): also `text-area`: container less `clip`
@@ -859,7 +859,7 @@ scene-workers' [Limits](../scene-workers/spec.md#limits) gain:
 | --- | --- |
 | Transitions and running animations per window | 256 |
 | Text bytes in one window's committed tree | 256 KiB |
-| Pending `edited`, `rows-wanted`, `resized` and `ping` kept by a worker | one per field, list and window, and one `ping` (R34, R42, R47, R48); a grid's events, up to 4,096 in order, and one `cells-set` or `cells-refused` per grid (Now: spreadsheet R34) |
+| Pending `edited`, `rows-wanted`, `resized` and `ping` kept by a worker | one per field, list and window, and one `ping` (R34, R42, R47, R48); a grid's events, up to 4,096 in order, and one `cells-set` or `cells-refused` per grid (Now: spreadsheet R34). Now: file-tracking R46: no `edited` is pending any more (the toolkit edits); the worker keeps a busy app's `key`, `text-pointer`, `text-focus` and `grid-pointer` input in order up to 1,024, the newest `text-viewport` per node, and the rest as before |
 | A `resize` outstanding to a worker | one (R47) |
 | A `resized` | only answering the outstanding `resize`, at its size |
 | A `cursor` | naming one of the worker's windows that has had `window` and isn't gone |
@@ -1453,5 +1453,7 @@ None.
 | 2026-12-24 | R23, R26, App interface, Demo window, Reference cases, Smoke test | `Now: toolkit-showcase` lines already in the spec without a row: a stack sidebar's search field takes no first focus (R31); the keys of R4 and R24 on the new widgets; `app` version 9 and its messages (Q2); the 900 × 640 demo window of the sidebar; the demo reference cases; the demo smoke rows | docs-reviewer rebuild-1, toolkit-showcase R31, R43, R44 |
 | 2026-12-24 | Messages | A `Now: adoption R2` line: two more lines, the pinned-places service unreachable and its config unwatchable, after which the demo carries on | adoption R2, build batch 3, entry 2. |
 | 2026-12-24 | R3 | A `Now: app-framework R6` line: the toolkit also links the undo library | builder (app-framework batch 2) |
-| 2026-12-29 | R30 to R35, R49, App interface | `Now: file-tracking` lines: the toolkit edits fields, `kMemory` replaces `stale`, a hung app's keys wait in order | file-tracking entry 26 (evidence fix) |
+| 2026-12-29 | R30 to R35, R49, App interface | `Now: file-tracking` lines: the toolkit edits fields, `kNoMemory` replaces `stale`, a hung app's keys wait in order | file-tracking entry 26 (evidence fix) |
+| 2026-12-29 | R35 | The `Now:` line names the refusal `kNoMemory`, its value unchanged with `kStale` kept declared, not `kMemory` (ADR 0016's stable ABI) | file-tracking rebuild-1 project-docs-reviewer 3 |
+| 2026-12-29 | Scene nodes (`field`), Limits | `Now: file-tracking` lines on the `field` row (`seen` gone) and the pending-messages Limits row (no `edited`; input kept in order to 1,024) | file-tracking rebuild-1 project-docs-reviewer 5 |
 | 2026-12-29 | R28 | A `Now: file-tracking R39, R44 to R46` line: the toolkit edits a field and places its caret; the worker draws and blinks it | file-tracking entry 26 |

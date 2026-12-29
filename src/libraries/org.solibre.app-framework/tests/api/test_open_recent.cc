@@ -3,6 +3,7 @@
 // The File menu's Open Recent submenu through the public API, over a fake
 // watcher and a fake recent store: its entries newest first, then a separator
 // and Clear Menu, rebuilt as the list changes; a pick opens the file.
+#include <cerrno>
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -14,11 +15,13 @@
 #include "../support/documents_rig.h"
 #include "protocol/app.h"
 #include "solibre/app-framework/document.h"
+#include "solibre/app-framework/document_files.h"
 
 namespace {
 
 namespace app = solibre::display::protocol::app;
 using solibre::appframework::DocumentOptions;
+using solibre::appframework::ReadFailure;
 using solibre::appframework::testing::DocumentRig;
 using solibre::testing::Expect;
 
@@ -124,6 +127,22 @@ void TestPickingAnEntryWhoseFileIsGoneDropsItAndShowsTheAlert() {
   Expect(RecentTitles(rig) == (Titles{"other.txt", "", "Clear Menu"}));
 }
 
+// R23: another failure than a missing file keeps the entry, and shows the
+// alert.
+void TestPickingAnEntryThatCantBeReadKeepsItAndShowsTheAlert() {
+  DocumentRig rig(Options());
+  StartWithRecent(rig, {kNotes, kOther});
+
+  PickThen(rig, kFirstEntry, [&rig] {
+    rig.files.failures[kNotes] =
+        ReadFailure{.kind = ReadFailure::Kind::kError, .error = EACCES};
+  });
+
+  Expect(rig.SaidTextStartingWith(
+      "\xE2\x80\x9Cnotes.txt\xE2\x80\x9D can't be opened: Permission denied"));
+  Expect(rig.recent.held == (Titles{kNotes, kOther}));
+}
+
 // R25: Clear Menu empties the list, and is then disabled.
 void TestClearMenuEmptiesTheList() {
   DocumentRig rig(Options());
@@ -142,6 +161,7 @@ void TestClearMenuEmptiesTheList() {
 int main() {
   TestPickingAnEntryOpensItsFile();
   TestPickingAnEntryWhoseFileIsGoneDropsItAndShowsTheAlert();
+  TestPickingAnEntryThatCantBeReadKeepsItAndShowsTheAlert();
   TestClearMenuEmptiesTheList();
   TestTheSubmenuListsTheRecentDocumentsThenClearMenu();
   TestAnEmptyListShowsOnlyAClearMenuThatIsDisabled();

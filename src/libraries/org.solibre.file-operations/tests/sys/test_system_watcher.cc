@@ -18,6 +18,7 @@
 #include <filesystem>
 #include <fstream>
 #include <ios>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <string>
@@ -529,12 +530,54 @@ void TestARenameARemovalAndAWriteEachReportWithinASecond(
   Expect(watcher->TakeReports().size() == 1);
 }
 
+// The descriptors this process holds now (Q3); the listing's own is counted
+// each time alike.
+std::size_t OpenDescriptors() {
+  return static_cast<std::size_t>(
+      std::distance(std::filesystem::directory_iterator("/proc/self/fd"),
+                    std::filesystem::directory_iterator()));
+}
+
+// Passes at once: the descriptors were already as Q3 says; the test is the
+// evidence a leak or a second descriptor per watch would break.
+void TestAWatcherHoldsOneDescriptorAndOneMoreForEachWatch(
+    const ScratchTree &tree) {
+  tree.File("a.txt");
+  tree.File("b.txt");
+  const std::string first = tree.Root() + "/a.txt";
+  const std::string second = tree.Root() + "/b.txt";
+  const std::size_t before = OpenDescriptors();
+
+  auto watcher = Opened();
+  const std::size_t opened = OpenDescriptors();
+  Expect(watcher->Watch(first, IdentityOf(first), kKey).has_value());
+  const std::size_t watching = OpenDescriptors();
+  Expect(watcher->Watch(second, IdentityOf(second), kKey + 1).has_value());
+  const std::size_t two = OpenDescriptors();
+  SafeSave(tree, "a.txt");
+  Expect(watcher->Follow(kKey, first).has_value());
+  const std::size_t followed = OpenDescriptors();
+  watcher->End(kKey);
+  watcher->End(kKey + 1);
+  const std::size_t ended = OpenDescriptors();
+  watcher.reset();
+  const std::size_t closed = OpenDescriptors();
+
+  Expect(opened == before + 1);
+  Expect(watching == opened + 1);
+  Expect(two == watching + 1);
+  Expect(followed == two);
+  Expect(ended == opened);
+  Expect(closed == before);
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
   RunTreeCases(
       argc, argv,
-      {TestARenameARemovalAndAWriteEachReportWithinASecond,
+      {TestAWatcherHoldsOneDescriptorAndOneMoreForEachWatch,
+       TestARenameARemovalAndAWriteEachReportWithinASecond,
        TestAnOverflowReportsBothAMoveAndAWriteAndFollowsAFileRenamedOver,
        TestAnOverflowChecksEveryWatchAgain,
        TestAMovedWhoseLinkFailsTheCheckReportsNothingAndThePathIsTheLastOne,

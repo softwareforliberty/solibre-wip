@@ -216,7 +216,7 @@ task 11.
   error. A text the
   worker can't hold changes nothing, and the worker sends `area-refused`
   `memory`.
-  Now: file-tracking R33, R39: the toolkit applies a set to its own copy and holds the app's set text until the area is told; `stale` is no longer given, and a refusal for want of memory is `kMemory`, value 0.
+  Now: file-tracking R33, R39: the toolkit applies a set to its own copy and holds the app's set text until the area is told; `stale` is no longer given, and a refusal for want of memory is `kNoMemory` (its value unchanged; `kStale` stays declared, never given).
 - **R11:** While the app is not responding, stopped or gone, every
   behaviour of R2 to R10 and R45 goes on, as toolkit-demo R49 says.
   Now: file-tracking R39, R46: the keys wait for the app in order, as on macOS, while the worker keeps drawing, scrolling and blinking.
@@ -690,8 +690,8 @@ Accessibility roles gain `text-area`. A `TextArea`'s label is empty unless
 | Limit | Value |
 | --- | --- |
 | A text area's text | none but memory (R2); not counted in toolkit-demo's 256 KiB of a window's text. Now: toolkit-parts R60: a file the toolkit can't hold is refused with `No memory`, as before |
-| Text areas | 4 per window. Now: file-tracking R33: a refusal for want of memory is `kMemory`, and no `stale` refusal is given |
-| Pending area edits kept by a worker | 256 per area in each run between other kept messages, or 64 KiB of inserted text, then one `area-edited` covering that run (R9) |
+| Text areas | 4 per window. Now: file-tracking R33: a refusal for want of memory is `kNoMemory` (its value unchanged; `kStale` stays declared, never given), and no `stale` refusal is given |
+| Pending area edits kept by a worker | 256 per area in each run between other kept messages, or 64 KiB of inserted text, then one `area-edited` covering that run (R9). Now: file-tracking R39, R46: the toolkit edits, so no `area-edited` is kept; a busy app's key, text-pointer and text-focus input is kept in order up to 1,024 |
 | Undo steps | 100 per area or field (R8, R44) |
 | `open`s kept for a busy or hung app | 8 (R15) |
 
@@ -909,5 +909,6 @@ None.
 | 2026-12-25 | R4, Document window, Menus | `Now: toolkit-polish R36, R43, R45, R56` lines: the document text area has its focus ring off; the bar is full-width and holds the caret's line and column, the line count, the selection's length and the encoding and ending; a `View` menu with a checkable `Status Bar` item shows or hides it | toolkit-polish R41 (build batch 4, entry 4.4) |
 | 2026-12-25 | R18, Toolkit API, Save and Open windows | `Now: app-framework R8, R10, R16, R18` lines: the document layer and `FileChoosers` are the app framework's, the windows are made by `MakeFileChoosers`, and Text Editor links the toolkit, the undo library and the app framework and no file library; behavior unchanged | app-framework R26, build batch 3, entry 3. |
 | 2026-12-26 | R20, R21, R24, R25, File menu, Save and Open windows, Alerts | `Now: file-tracking` lines: tracking of a moved, deleted or changed file, Open Recent, the Changed alert; the document is read again into its window on Reload | file-tracking entry 16 |
-| 2026-12-29 | Summary, R5, R10, R11, R43, Q3, Limits, App interface, `TextArea` row | `Now: file-tracking` lines: the toolkit edits and times typing, the keys wait in order for a hung app, `kMemory` replaces `stale` | file-tracking entry 26 (evidence fix) |
+| 2026-12-29 | Summary, R5, R10, R11, R43, Q3, Limits, App interface, `TextArea` row | `Now: file-tracking` lines: the toolkit edits and times typing, the keys wait in order for a hung app, `kNoMemory` replaces `stale` | file-tracking entry 26 (evidence fix) |
+| 2026-12-29 | R10, Limits | The `Now:` lines name the refusal `kNoMemory`, its value unchanged with `kStale` kept declared, not `kMemory` value 0 (ADR 0016's stable ABI); a `Now:` line on the pending-area-edits Limits row | file-tracking rebuild-1 project-docs-reviewer 3, 5 |
 | 2026-12-29 | R8, R9, R44 | `Now: file-tracking` lines: the toolkit edits and keeps the undo steps in the app; the worker draws, and a hung app's area still scrolls and blinks | file-tracking entry 26 |

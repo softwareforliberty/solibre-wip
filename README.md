@@ -520,14 +520,15 @@ every checkout.
   the undo stack, which the toolkit is built over and any app may use alone,
   with its docs in its `docs/`; ADR 0034 says why it is a library of its own.
 - `src/libraries/org.solibre.app-framework/` (namespace `solibre::appframework`)
-  holds the document layer and the Save and Open windows' bridge to the
+  holds the document layer, following each document's file and its recent
+  documents, and the Save and Open windows' bridge to the
   file-chooser library, which Text Editor and Spreadsheet link instead of the
   two file libraries; it is public, with its docs in its `docs/` (the spec in
   `docs/specs/app-framework/`).
 - `src/libraries/org.solibre.file-operations/` (namespace
   `solibre::fileoperations`, no toolkit) holds what works on files: reading a
-  folder, an entry's texts, numbered names, path rules and the operations with
-  the Trash, and `src/libraries/org.solibre.file-chooser/` (namespace
+  folder, an entry's texts, numbered names, path rules, the file watcher and
+  the operations with the Trash, and `src/libraries/org.solibre.file-chooser/` (namespace
   `solibre::filechooser`) the folder list, path bar, sidebar, Go to Folder and
   the Save and Open windows over them and the toolkit; both are public, so any
   app may link them directly; their usage docs are in

@@ -993,7 +993,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(MEMORY_INCLUDES) $(UNDO_INCLUDES) -I$(DISPLAY_SRC_DIR) \
         -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) $(FILE_OPERATIONS_INCLUDES) \
         -DSOLIBRE_BUILT_IN_USER='"$(BUILT_IN_USER)"'
-    CXX_ALSO_app-framework-core =$(DISPLAY_SRC_DIR)/scene/text_check.cc \
+    CXX_ALSO_app-framework-core = $(DISPLAY_SRC_DIR)/scene/text_check.cc \
         $(SERVICE_KIT_SRC_DIR)/kit/edition.cc $(CXX_ALSO_KDL)
     CXX_INCLUDES_app-framework-sys = $(CXX_INCLUDES_app-framework-core)
     CXX_ALSO_app-framework-sys = $(CXX_ALSO_app-framework-core)
@@ -1002,7 +1002,7 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         -I$(TOOLKIT_SRC_DIR)/tests -I$(TOOLKIT_SRC_DIR)/tests/api \
         -I$(SERVICE_KIT_SRC_DIR) -I$(KDL_SRC_DIR) \
         -DSOLIBRE_BUILT_IN_USER='"$(BUILT_IN_USER)"'
-    CXX_ALSO_app-framework-api =$(CXX_ALSO_RENDER) \
+    CXX_ALSO_app-framework-api = $(CXX_ALSO_RENDER) \
         $(SERVICE_KIT_SRC_DIR)/kit/edition.cc
     CXX_LIBS_app-framework-api = $(CXX_LIBS_demo-render)
     CXX_DEPS_app-framework-api = $(CXX_DEPS_demo-render)
@@ -3972,7 +3972,7 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
         $(DISPLAY_SRC_DIR)/shared/*.cc $(DISPLAY_SRC_DIR)/text/*.cc \
         $(DISPLAY_SRC_DIR)/render/*.cc $(KDL_SRC_DIR)/core/*.cc) \
         $(PROTOGEN_DIR)/app.cc $(PROTOGEN_DIR)/worker.cc
-    SPEED_SOURCES  =$(SPEED_COMMON_SOURCES) \
+    SPEED_SOURCES  = $(SPEED_COMMON_SOURCES) \
         $(TOOLKIT_SRC_DIR)/core/area_copy.cc \
         $(TOOLKIT_SRC_DIR)/core/area_text_body.cc \
         $(DISPLAY_SRC_DIR)/tests/speed/text_area_speed.cc
@@ -4019,7 +4019,7 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
         -I$(KDL_SRC_DIR) -I$(PROTOGEN_OUT) $(NATIVE_UNICODE_INCLUDES) \
         $(NATIVE_TEXT_INCLUDES) -I$(SPREADSHEET_SRC_DIR) \
         -I$(TOOLKIT_SRC_DIR)/tests -I$(OBJ)/include
-    SPEED_FLAGS  = --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg $(CXX_LANGUAGE) \
+    SPEED_FLAGS    = --config=$(CURDIR)/$(SETTINGS)/native-cxx.cfg $(CXX_LANGUAGE) \
         $(CXX_WARNINGS) -O2 -g -DNDEBUG $(SPEED_CPPFLAGS)
 
     $(SPEED_OBJ)/units/%.key: %.cc $(SPEED_HEADERS) $(NATIVE_CXX_DEPS)

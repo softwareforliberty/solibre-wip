@@ -282,8 +282,8 @@ Windows (W), Qt (Q) and SerenityOS LibGUI (S), as
   | --- | --- | --- |
   | `set-grid` | app | `item`, `container`, `rows` 1 to 1,000,000, `columns` 1 to 1,024, `enabled`, `bar` (a `field` node, or -1) |
   | `set-cells` | app | `cells` (list of `grid-cell`, max 256), `texts` (max 8,192) |
-  | `select-cell` | app | `row`, `column`, `seen` |
-  | `open-edit` | app | `row`, `column`, `field`, `text` (max 1,024), `seen` |
+  | `select-cell` | app | `row`, `column` (Now: file-tracking R39: `seen` is gone) |
+  | `open-edit` | app | `row`, `column`, `field`, `text` (max 1,024) (Now: file-tracking R39: `seen` is gone) |
   | `end-edit` | app | none |
   | `grid-event` | worker | `serial`, `kind`, `row`, `column`, `in-bar`, `after-input`, `text` (max 1,024) |
   | `cells-set`, `cells-refused` | worker | none |
@@ -975,4 +975,5 @@ header in an `<SP>` view other than `file_chooser`.
 | 2026-12-16 | Approach (Memory a sheet can't hold) | Now: toolkit-parts R58, R54: the port, containers and optional `Allocate` are the toolkit's `memory.h`; `Commit` and `Clear` are `Prepare` and `Swap` | toolkit-parts batch 1 |
 | 2026-12-17 | Approach, Traceability | Now: toolkit-parts R54: `sheet_undo`, `saved` and `document_sheet` go; `sheet_session` keeps each change as a step on its document's stack (a `StepSink` the document is), Edited being the stack's clean mark | toolkit-parts build batch 4 |
 | 2026-12-22 | Save and Open windows | `Now: file-libraries R8, R9`: the windows are the file-chooser library's `FolderChooser`; Files' `browse/` is gone. | file-libraries build batch 4 |
+| 2026-12-29 | Scene protocol (`select-cell`, `open-edit`) | `Now: file-tracking R39` on both rows: `seen` is gone from the wire | rebuild-1 project-docs-reviewer 4 |
 | 2026-12-28 | Scene protocol, Flows | A `Now: file-tracking R46` line: the `grid-event` message and its `grid-event-kind` enum are gone (file-tracking step I2c); the toolkit's grid input makes the events, so the rows and flows naming them are historical | file-tracking J (build batch 7a) |

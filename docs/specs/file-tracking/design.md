@@ -40,7 +40,8 @@ to `DocumentFiles` and no member to `DocumentOptions`. Today's
 recent store itself; a new constructor overload takes a `FileWatcher` and a
 `RecentStore`, which tests and a third-party app may give. Everything else
 is behind the pimpl. An app reports a window's later refusal of what
-`Read` gave with the protected `Refused()` it already has (R33). See
+`Read` gave with the protected `Refused()` it already has, and that the
+window holds it with a new non-virtual `Accepted()` (R33). See
 [0038](../../adr/0038-document-read-replaces-an-open-documents-content.md).
 
 **The pure state decides; the edge asks.** `DocumentState` gains tracking
@@ -51,11 +52,27 @@ controller answers from the watcher. Recent documents are a pure list with
 a KDL reader and writer; the edge reads and writes `recent.kdl`.
 
 **Reload is a keyed step.** The framework registers `Reload` through the
-stack's `StandIns`, so a refusal that comes later, the worker's want of
-memory, can drop it wherever it is (R15). The undo library gains
+stack's `StandIns`, each reload under a key of its own, so a refusal that
+comes later, the worker's want of memory, can drop it wherever it is
+(R15). The undo library gains
 `StandIns::Restore(key)`, which takes a keyed step back across the stack,
 unrun, while it is still the latest step undone or redone, for an Undo or
-Redo of Reload refused later (R15).
+Redo of Reload refused later, and for one whose `Read` fails at the call:
+that reversal registers a twin doing what it did itself, not the
+opposite, and returns `kChanged`, and the base `Document::Undo` and
+`Redo`, and the framework's `OnAsked` handler through which the Edit
+items and the toolkit's Super+Z reach them, call `Restore` once the
+stack returns, putting the step back where it was (R15); a second
+`Restore` returns false and changes nothing, so an override calling the
+stack itself is still covered on the `OnAsked` path. Each reversal tells
+the controller its record is the one whose `Read` ran last, and every
+later answer (the put-back, a refusal, `Accepted()`) goes to that
+record, not to the newest reload. A refusal belongs to a reload only
+until the app calls `Document::Accepted()`, which Text Editor does from
+the toolkit's word that the window holds what `Read` set
+(`TextArea::OnHeld`) (R33); Spreadsheet's grid resends refused cells
+(spreadsheet R49), so it reports no refusal once its window holds its
+first cells.
 
 **Text editing moves to the toolkit; the worker draws** (R39, R40, R44 to
 R46). The worker's field and area editors, text keys and selection rules
@@ -247,7 +264,23 @@ headers and the entry headers the Boundary rules allow.
   `kAppFrameworkOwner` (1), `kFirstAppOwner` (2) to `kLastAppOwner`
   (2^32 - 1), free for apps, and `kFirstToolkitOwner` (2^32, window above
   node); the toolkit and the framework key their steps with their own
-  constant. Exported in `SOLIBRE_UNDO_0`.
+  constant. `undo_stack.h`: `SetByteLimit(std::size_t bytes)` (0 for
+  none) and `HeldBytes() const -> std::size_t` beside `SetLimit` (R47).
+  `UndoSteps` wraps the port it is given in a private `CountingPort`,
+  which adds and subtracts each block's size; the stack's `Memory()`, and
+  so `StandIns().Memory()`, is that wrapper, no longer the given port, so
+  everything allocated through it is counted (nodes, reversal blocks,
+  the stack's spare room, Reload's `FallibleText`s, reserved or in a
+  step) with no per-step record. When a new step is placed or a merge
+  grows one, but not while an Undo or Redo runs, nor at an allocation,
+  `EnforceLimit` drops the oldest undo step and measures again while the
+  count or the held bytes pass a limit, never the newest step nor a redo
+  step, losing the clean mark as `DropOldest` does now; `SetLimit` and
+  `SetByteLimit` enforce at once. Step data held elsewhere is not
+  counted, so the toolkit's typing records, and the
+  framework's reload texts, are allocated through `StandIns().Memory()`;
+  Spreadsheet's own pool isn't, its own 100-step limit bounding it.
+  Exported in `SOLIBRE_UNDO_0`.
 - **Entry points:** as now.
 
 ### Shared text layout: `<DS>/scene/` and `<DS>/text/`
@@ -325,10 +358,18 @@ headers and the entry headers the Boundary rules allow.
   - `api/undo_registry`: a field or area kept out of every stack
     (`SetJoinsUndo(false)`) gets a stack of its own, limit 100, held by the
     registry until the node goes.
-  - `text_field.h`, `text_area.h`: comments only: `SetJoinsUndo` is
+  - `text_field.h`, `text_area.h`: comments: `SetJoinsUndo` is
     toolkit-side; `TextArea::SetText` replaces the text, caret and
     selection at once, leaving the steps (R40); `OnRefused` is given only
-    `kNoMemory`. No member or virtual changes.
+    `kNoMemory` (`AreaRefusal::kStale` stays declared, never given).
+    One new non-virtual member, `TextArea::OnHeld(handler)`,
+    run when `area-set` names the serial of the latest `SetText` and no
+    later set waits unsent (R33); its handler lives in the application's
+    node state, so no layout changes. Both answers follow one rule, said
+    in both comments: a hold or refusal of a set older than the latest
+    `SetText` is reported to neither handler, the latest set's own answer
+    deciding; `OnRefused` reports a refusal of the latest set or of a
+    change made after it.
   - `core/grid_editor` (moved from the worker): the grid's selection, its
     pending edit, commit texts and open edit, applying the grid's keys and
     presses (spreadsheet R16, R19, R20, R22) in `core/grid_copy`, the open
@@ -550,8 +591,12 @@ headers and the entry headers the Boundary rules allow.
   `<solibre/paths.h>`'s `users-user-library-state-editions-edition-id-bundle`,
   the built-in user, `kit::EditionOf` of `/virtual/processes/cmdline`
   (checked 1 to 64 of `a`-`z`, `0`-`9`, `-`) and the app id; folders made
-  0700; `recent.kdl` read (no link followed, at most 64 KiB) and written
-  whole (a 0600 temporary file renamed over it).
+  0700 by walking down from the home folder with `openat(O_DIRECTORY |
+  O_NOFOLLOW)` and `mkdirat`, the app's own folder checked to be a
+  directory the user owns, else the list kept in memory; `recent.kdl`
+  read (no link followed, at most 64 KiB) and written
+  whole (a 0600 temporary file renamed over it), both relative to that
+  folder's descriptor.
 - **Entry points:** none; private.
 
 ### App framework: `<AF>/api/` and its entry headers
@@ -563,8 +608,19 @@ headers and the entry headers the Boundary rules allow.
     both outliving it; the first constructor's comment says it opens the
     system watcher (every document untracked when it can't) and
     `MakeRecentStore(application)`. `Document::Read`'s comment as R33
-    says; `Refused()`'s comment adds that during a reload it is R15's
-    want of memory.
+    says. `Document`'s own constructor sets
+    its stack to `SetLimit(100)` and `SetByteLimit(250 MiB)` right after
+    making it, before a subclass constructor's body runs, and `Bind`
+    sets neither, so a limit the app sets in its constructor or later
+    stays (R47). New protected non-virtual `Accepted()`: the window holds
+    what was last set. `Refused()`'s comment: before the first `Accepted()`
+    the window closes, as now; between a reload's `Read` and the next
+    `Accepted()` it is R15's want of memory; at any other time No memory
+    shows and the window stays (R33). `Undo()` and `Redo()` call
+    `StandIns().Restore` for the record whose `Read` failed at the call
+    once the stack returns; their comments say an override calling the
+    stack itself gets that only through the Edit items and Super+Z
+    (R15).
   - `recent_store.h` (new): `RecentStore` (abstract: `Load() ->
     std::vector<std::string>`, `Store(paths) -> bool`);
     `MakeRecentStore(toolkit::Application &) -> std::unique_ptr<RecentStore>`,
@@ -574,11 +630,24 @@ headers and the entry headers the Boundary rules allow.
     `kUnwatch`, `kLocate` (`Path`, `TrashFolder()`), and gives reports to
     the state. `api/document_reload.cc`: R15, R34: the snapshot reserved as
     the alert shows (a `Write` into a `FallibleText` over the stack's
-    memory), the press's settle, read and `Read`, and `ReloadStep`, a
-    shared record (snapshot, the bytes read, the document) under one
-    `StepKey` per document, registered by `StandIns::Register`; a `Read`
-    that fails at the call or comes back refused (`Refused`) drops or
-    restores it as R15 says. `api/open_recent.cc`:
+    memory, its outcome setting the alert's undoable flag), the press's
+    settle, locate, read and `Read`, the bytes read copied into a
+    `FallibleText` over the same memory, and `ReloadStep`, a
+    shared record (snapshot, the bytes read, the document, refusable)
+    under its own `StepKey`, registered by `StandIns::Register`; a block
+    that can't be had is never given to `Read` as empty content. The
+    document's controller `Entry` holds its reload records by `StepKey`
+    (`weak_ptr`s), its reload count and `last_read`, the key of the
+    record whose `Read` ran last: `Reload` sets it, and each reversal
+    sets it to its own record through a hook into the controller as it
+    runs. A no-step reload (R34) still makes a record, with no step,
+    refusable until `Accepted()`. A `Read` that fails at the call or comes
+    back refused (`Refused`) before `Accepted()` drops or restores
+    `last_read`'s step as R15 says; `Accepted()` clears `last_read`'s
+    refusable flag and gives the state `Accepted(doc)`; every refusal
+    after the window first held its content calls `StandIns().LoseClean()`
+    unless a restored step brings the clean mark back. Closing the
+    document drops its `Entry`, and so all of this, at once. `api/open_recent.cc`:
     the `Open Recent` submenu, rebuilt on each change; picks open; Clear
     Menu.
   - `app-framework.map`: the new names in `SOLIBRE_APP_FRAMEWORK_0`.
@@ -599,10 +668,14 @@ headers and the entry headers the Boundary rules allow.
 
 - **Text Editor** (R28, R33): `Read` on a shown document sets the area's
   text, keeps the line ending read and updates the bar; `OnRefused` calls
-  `Refused()`.
+  `Refused()`; the area's `OnHeld` calls `Accepted()`.
 - **Spreadsheet** (R28, R33): `Read` on a shown document replaces the
   sheet and the grid's rows; its steps name cells by place, so they apply
-  again once Undo Reload's `Read` has put the sheet back.
+  again once Undo Reload's `Read` has put the sheet back. The grid's
+  first answer for the window's first cell sets decides as now: its
+  `OnHeld` calls `Accepted()` once, its `OnRefused` `Refused()`; later
+  answers call neither, the toolkit resending refused cells (spreadsheet
+  R49).
 
 ### Overlap with toolkit-polish
 
@@ -650,7 +723,10 @@ Whichever merges second brings the other onto its model:
   `TextFontsMaker`. Positions cross as a paragraph's start and a y within
   it, never as whole-text y.
 - **Framework to undo:** `StepKey{owner, detail}`: the framework's owner
-  is `kAppFrameworkOwner`, its detail the document's id.
+  is `kAppFrameworkOwner`, its detail the document's id in the high 32
+  bits and that document's reload count in the low 32, so each reload's
+  step is dropped or restored alone; a refusal, a put-back and
+  `Accepted()` find their record through the `Entry`'s `last_read` key.
 - **Menus:** `Submenu` and its items become `MenuItemSpec`s in
   `menu_model`, and wire `menu-item`s with `submenu` in `desktop_events`.
 
@@ -670,10 +746,15 @@ Whichever merges second brings the other onto its model:
   `kLocate` → `Located` (no name: R11, no read) → `kReload`, a Changed since
   the press dropped → snapshot `Write` → `Read`
   file → copy kept → `Document::Read` → `StandIns::Register("Reload")` →
-  `SetClean` (which breaks typing runs) → `Reloaded`.
-- **Undo Reload:** the Edit item or Super+Z → `Document::Undo` → the
-  stack → the step's reversal → `Read(snapshot)`, registering its twin; a
-  failure now, or `area-refused` later → `StandIns::Restore(key)`.
+  `SetClean` (which breaks typing runs) → `Reloaded` → later
+  `Accepted()` ends its refusable time.
+- **Undo Reload:** the Edit item or Super+Z → `OnAsked` →
+  `Document::Undo` → the stack → the step's reversal → `Read(snapshot)`,
+  registering its twin and setting `last_read` to its record; a failure
+  now registers a twin of itself and marks the record, and `Document::Undo`
+  (and `OnAsked` after it) calls `StandIns::Restore(last_read)` once the
+  stack returns; `area-refused` before `Accepted()` →
+  `StandIns::Restore(last_read)`.
 - **Typing** (R39, R40, Q5): the core's `key` → worker `interaction` →
   `key{focus, time}` → toolkit `dispatch` → `text_input` → `area_editor`
   applies it to the model → `TypingSteps::OnEdit` → `StandIns::Register`
@@ -714,7 +795,10 @@ Whichever merges second brings the other onto its model:
 One thread per program, as now. The controller owns its watcher when it
 opened it, and its `DescriptorWatch` goes before the watcher; each watch
 ends with its document. A `ReloadStep` is held by its step's reversal
-alone; the controller keeps a `weak_ptr` and the document's `StepKey`.
+alone; the document's `Entry` keeps a `weak_ptr` by its `StepKey`, an
+expired one meaning no reload's refusal, with the reload count,
+`last_read` and nothing else per document beside it, so a close drops
+them together; `held` is the state's.
 The toolkit's run state lives in `TypingSteps`, a record in its steps,
 each text, caret and selection in its field's or area's model, with the
 area's kept ropes in `area_pending` until `area-set`; the worker's copy is drawn, never
@@ -755,7 +839,11 @@ Guides: the brief's.
   a safe save with a second watch's report still readable after
   `Follow`, R7 after a folder rename and after the name's removal with
   another hard link left (R32).
-- **`undo-api`:** `test_stand_ins` gains `Restore`.
+- **`undo-api`:** `test_stand_ins` gains `Restore`; `test_undo_stack`
+  and core tests gain the byte limit (oldest dropped only as needed, an
+  oversized newest kept alone, none, the clean mark lost, a merge passing
+  it, a reservation held while a step joins, nothing dropped at an Undo
+  or Redo, `HeldBytes`) (R47).
 - **Toolkit:** the worker's editor tests move with the editors and run
   over the toolkit's model (R39); `test_typing_steps` over a fake
   `TextModel` (merge by event time, door, drop after a refusal, memory);
@@ -791,7 +879,16 @@ Guides: the brief's.
 - **App framework:** `test_recent_documents`, `test_recent_file`,
   `test_document_state_tracking`, `test_alert_texts` (core); system store
   over a temporary folder (sys); `test_document_tracking`,
-  `test_document_reload`, `test_open_recent` over the fakes (api).
+  `test_document_reload` (a reversal's failing `Read` leaving the step
+  where it was, through `OnAsked` and a direct `Document::Undo`; two
+  reloads, undone down to the first, whose `Read` then fails at the call
+  and, apart, is refused later; two reloads refused apart, a refusal
+  after `Accepted()` keeping the window, a no-step reload refused losing
+  the clean mark, R34's no-undo alerts, a limit set in a `Document`
+  constructor surviving `Bind`, the defaults of 100 steps and 250 MiB, a
+  closed reloaded document leaving no record), `test_open_recent` over
+  the fakes (api); `test_document_state_tracking` gains `Accepted` and
+  `Refused`'s close-or-No-memory choice (core).
 - **Apps:** Text Editor's and Spreadsheet's render tests of `Read` on a
   shown window and R40's acceptance.
 - **Audit:** the smoke test (Q4); Q1 by `test_system_watcher`'s timing
@@ -826,7 +923,7 @@ Guides: the brief's.
 | R30 | Documents |
 | R31 | Documents |
 | R32 | Testing |
-| R33 | App framework (`document.h`, `document_reload`), Apps |
+| R33 | App framework (`document.h`, `Accepted`, `document_reload`), App framework core (`Accepted`, `Refused`, `held`), Toolkit text editing (`TextArea::OnHeld`), Apps |
 | R34 | App framework (`document_reload`), App framework core (`alert_texts`) |
 | R35 | App framework core |
 | R36 | Scene worker (`pop_up_menu`, `submenu_window`) |
@@ -840,6 +937,7 @@ Guides: the brief's.
 | R44 | Shared text layout, Toolkit text editing (`text_layouts`, `area_view`, `area_pending::MapForward`, `sys/text_fonts`), Protocol (`text-theme`, `text-pointer`, `text-viewport`) |
 | R45 | Scene worker (`drawn_text`, `caret_blink`) |
 | R46 | Scene rules (`kept_messages`), Scene worker (`interaction`, `app_outbox`) |
+| R47 | Undo library (`SetByteLimit`, `HeldBytes`, `CountingPort`, `EnforceLimit`), App framework (defaults in `Document`'s constructor), Toolkit text editing (`typing_steps`' records), Testing |
 | Q1 | File watcher, App framework (`document_tracking`), Testing |
 | Q2 | Public headers reviewed, Testing (audit) |
 | Q3 | File watcher |
@@ -924,3 +1022,4 @@ None.
 | 2026-12-29 | Toolkit menus, Public headers | `Menu` keeps master's layout: its entry ids and `Submenu` objects live in the application's private state, not in `Menu` (the Q2 row said it gained `submenus_`); `AreaRefusal::kStale` stays declared, as the Q2 row says, so the 2026-12-29 row above means it is never given; a menu's entries each hold room from the memory port until they go, a removal needing none (R42) | rebuild-1 spec-reviewer 4, architecture-reviewer 7 |
 | 2026-12-29 | Text protocol, Grid | `select-cell` and `open-edit` lose their `seen` field, as ADR 0039 says every `seen` goes (the grid's own serial gating stays inside the toolkit, between the editor and the app's handlers); the interface versions stay app 12 and worker 11, this task's | rebuild-1 project-docs-reviewer 4 |
 | 2026-12-29 | R39, R45, Worker, Toolkit grid | The toolkit counts a grid's presses too, as ADR 0039 says: the worker sends every `grid-pointer` with a count of 1 and its `time` in milliseconds; the grid's input counts a press on the same place within 500 ms as the last one's count plus one (it was the worker's per-grid count, whatever the place); the worker keeps no press count | rebuild-1 project-docs-reviewer 2, architecture-reviewer 3 |
+| 2026-12-29 | Approach, Undo, App framework, App framework core, Flows, Boundary types, Testing, Traceability | The spike's corrections brought over: a reversal whose `Read` fails registers a twin of itself and `Document::Undo`, `Redo` and `OnAsked` restore it; one `StepKey` per reload, kept in the document's `Entry` with `last_read`; `Document::Accepted()` from `TextArea::OnHeld` (Spreadsheet's first cell sets only) ends a reload's refusable time, a later refusal losing the clean mark and showing No memory; the edge reserves the snapshot as the alert shows and copies the bytes read into the stack's memory; Save changes' Save and Reload locate first; byte accounting by a `CountingPort`, `SetByteLimit`, `HeldBytes`, the defaults set in `Document`'s constructor; the state folder walked with `openat` and `O_NOFOLLOW`; the undo docs. The ADR numbers stay 0038 to 0041 | rebuild-1 spec-reviewer 1: plan entries 12, 14, 15, 16 named them and the diff against the spike showed them missing |

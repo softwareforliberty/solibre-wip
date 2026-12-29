@@ -27,7 +27,7 @@ From the hardware up:
 | --- | --- | --- |
 | Linux | kernel | DRM/KMS for display output, evdev for input |
 | Display core | `org.solibre.display`, one process | Owns the screen and input; composites; draws the cursor and window decorations; routes input between windows; runs window-level animations; broadcasts the theme; watches the workers |
-| Scene workers | `org.solibre.display`, one sandboxed process per app connection | Holds one app's scene; does its layout, theme resolving and service-side behaviours; draws its windows into shared buffers, the text the toolkit edited and placed the caret in included |
+| Scene workers | `org.solibre.display`, one sandboxed process per app connection | Holds one app's scene; does its layout, theme resolving and service-side behaviors; draws its windows into shared buffers, the text the toolkit edited and placed the caret in included |
 | Toolkit | `org.solibre.toolkit`, a library in each app | Gives apps window kinds (normal, panel window, About and pop-up), the stock widgets (among them the sidebar list, split view, page stack and stack sidebar, checkbox, radio group and select, and a tooltip on any widget), the pop-up menu, dialogs, the hooks that use the undo library's stack (ready-made Undo and Redo, fields joining it) and every UI part more than one app could use (ADR 0021), edits the text of fields, text areas and grids and lays it out, with the worker's code, to place the caret, and turns them into scene descriptions and protocol messages |
 | Memory library | `org.solibre.memory`, public, one header with no shared library | The memory port, which says when it can't give memory, and the containers over it that report the same; the toolkit, the apps and the libraries below them allocate through it (ADR 0036) |
 | Undo library | `org.solibre.undo`, public, a shared library with no UI | The undo stack: steps that reverse a change and register their redo, grouped by turn, with names, a limit and a clean mark; the toolkit ends its turns and shows its names in the Edit menu, and any app may use it alone |
@@ -107,9 +107,9 @@ flip does, such as changing the variant, waits for the app too.
 selection, typing and undo steps in text fields, multi-line text areas and
 grids are edited by the toolkit, which lays the text out with the worker's
 code to place the caret, and tells the worker what to draw. The worker draws
-the caret and selection and scrolls, keeps the blink and hover and a grid's
-press counts, and edits nothing; the toolkit counts a field's and an area's
-presses by their times (ADR 0039). Keys, presses and focus reach the app in order,
+the caret and selection and scrolls, keeps the blink and hover, and edits
+nothing; the toolkit counts every press, a grid's too, by its time (ADR
+0039). Keys, presses and focus reach the app in order,
 so a busy or hung app takes no typing until it handles them, as on macOS.
 The app can amend or reject an edit, such as a number field that refuses
 letters. Text is edited with Super and Alt as on a Mac, Ctrl being left to
