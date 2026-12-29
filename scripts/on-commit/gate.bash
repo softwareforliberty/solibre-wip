@@ -61,8 +61,11 @@
 #
 # The vibes gate runs this in a throwaway copy of what's staged, so the
 # checkout may change while it runs (see set_names), and then runs
-# scripts/on-worktree-removal/remove-instance-and-views.bash there.
-# Gate: copy
+# scripts/on-worktree-removal/remove-instance-and-views.bash there. As the
+# handoff gate (gate-handoff in .vibes-entry-points), vibes runs it once a
+# batch's last entry lands rather than at every builder handoff
+# (per-batch, vibes 0.21.1), and leaves the review rounds to the audit.
+# Gate: copy per-batch
 
 set -euo pipefail
 
