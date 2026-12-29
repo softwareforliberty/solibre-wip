@@ -1,15 +1,19 @@
-// Covers: file-tracking R28, R33
+// Covers: file-tracking R28, R33, R40
 //
 // Text Editor's document read again while its window is shown, through the
 // controller over a fake watcher: the text and the line ending replaced, and
 // the refusals of the worker told to the framework, which takes the reload
 // back only while the window has not yet held what `Read` gave.
 // jscpd:ignore-start (each test names the symbols it uses)
+#include <unistd.h>
+
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <solibre/app-framework/document.h>
@@ -19,6 +23,7 @@
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../../../../libraries/org.solibre.app-framework/tests/support/documents_rig.h"
 #include "../../../../libraries/org.solibre.app-framework/tests/support/reload_turns.h"
+#include "kit/unique_fd.h"
 #include "text_document.h"
 #include "view_menu.h"
 // jscpd:ignore-end
@@ -67,7 +72,8 @@ std::uint32_t NotesAreaNode() {
 // Opens the notes holding `before`, lets the window hold it, changes the file
 // to `after`, presses Reload, then runs the turns `then`.
 void ReloadNotes(Reloading &reloading, const std::string &before,
-                 const std::string &after, afx::Turns then = {}) {
+                 const std::string &after, afx::Turns then = {},
+                 afx::Turns typing = {}) {
   afx::DocumentRig &rig = reloading.rig;
   const std::uint32_t node = NotesAreaNode();
   rig.files.contents[afx::kNotes] = before;
@@ -75,6 +81,9 @@ void ReloadNotes(Reloading &reloading, const std::string &before,
   Expect(rig.controller.Start().has_value());
   afx::Turns turns = {{nullptr, {app::Open{afx::kNotes}}},
                       {nullptr, {app::AreaSet{afx::kWindow, node}}}};
+  for (auto &turn : typing) {
+    turns.push_back(std::move(turn));
+  }
   for (auto &turn : afx::ChangedThenPress(
            [&rig, after] {
              rig.files.contents[afx::kNotes] = after;
@@ -96,6 +105,56 @@ std::vector<std::uint64_t> NotesTextSizes(Reloading &reloading) {
     }
   }
   return sizes;
+}
+
+// The text the notes' text area held after each change the app sent of it,
+// in order: a text set (sealed, so read from the memory's seals in turn) or a
+// change of a range.
+std::vector<std::string> NotesTextHistory(Reloading &reloading) {
+  auto &platform = reloading.rig.harness.Platform();
+  std::vector<std::string> history;
+  std::string text;
+  std::size_t seals = 0;
+  for (const auto &message : platform.Sent()) {
+    if (const auto *set = std::get_if<app::SetAreaTextOut>(&message)) {
+      const std::string &sealed = platform.text.sealed.at(seals++);
+      if (set->window == afx::kWindow) {
+        text = sealed;
+        history.push_back(text);
+      }
+    } else if (const auto *change =
+                   std::get_if<app::ChangeAreaTextOut>(&message)) {
+      if (change->window == afx::kWindow) {
+        text.replace(change->start, change->end - change->start, change->text);
+        history.push_back(text);
+      }
+    }
+  }
+  return history;
+}
+
+// The turns of a user who types `a`, then `b` after a pause of over a second,
+// in the notes' text area `node`: the worker's theme and font first, which
+// the toolkit waits for before it edits.
+afx::Turns TypeAThenBAfterAPause(Reloading &reloading, std::uint32_t node) {
+  const auto key = [node](char letter, std::uint64_t time) {
+    const std::string text(1, letter);
+    return app::Key{afx::kWindow,
+                    static_cast<std::uint32_t>(letter),
+                    text,
+                    true,
+                    false,
+                    0,
+                    static_cast<std::int32_t>(node),
+                    time};
+  };
+  auto &text = reloading.rig.harness.Platform().text;
+  return {{nullptr,
+           {app::TextTheme{text.Provide("theme"), app::ThemeVariant::kLight, 1},
+            app::TextFont{solibre::kit::UniqueFd(::dup(1))},
+            app::Focus{afx::kWindow, true}}},
+          {nullptr, {key('a', 100)}},
+          {nullptr, {key('b', 1500)}}};
 }
 
 const std::string kNoMemoryAlert =
@@ -149,6 +208,29 @@ void TestAReloadTheWindowHeldKeepsItsStep() {
   Expect(reloading.rig.TitleOf(afx::kWindow) == "notes.txt");
 }
 
+// Covers: file-tracking R40 (acceptance), R15: type `a`, then `b` after a
+// pause, Reload a file holding `xyz`, then Undo Reload and Undo twice: the
+// window reads `ab`, `a`, then nothing, each typed letter a step of its own.
+void TestTypedStepsAndTheReloadUndoOneByOne() {
+  Reloading reloading;
+  const std::uint32_t node = NotesAreaNode();
+  // The window holds the reloaded text before the first Undo.
+  afx::Turns undo = {{nullptr, {}},
+                     {nullptr, {}},
+                     {nullptr, {app::AreaSet{afx::kWindow, node}}},
+                     {nullptr, {}}};
+  for (int step = 0; step < 3; ++step) {
+    undo.push_back({nullptr, {app::Picked{afx::kUndo}}});
+    undo.push_back({nullptr, {}});
+  }
+
+  ReloadNotes(reloading, "", "xyz", std::move(undo),
+              TypeAThenBAfterAPause(reloading, node));
+
+  Expect(NotesTextHistory(reloading) ==
+         (std::vector<std::string>{"", "a", "ab", "xyz", "ab", "a", ""}));
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-include-cleaner,misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
@@ -156,5 +238,6 @@ int main() {
   TestAReloadReplacesTheShownTextAndTheEnding();
   TestARefusalBeforeTheWindowHeldTheReloadTakesTheReloadBack();
   TestAReloadTheWindowHeldKeepsItsStep();
+  TestTypedStepsAndTheReloadUndoOneByOne();
   return check_status();
 }
