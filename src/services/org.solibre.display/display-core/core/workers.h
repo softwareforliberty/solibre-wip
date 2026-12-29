@@ -7,6 +7,8 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
+#include <functional>
 #include <map>
 #include <memory>
 #include <optional>
@@ -21,6 +23,10 @@
 #include "windows.h"
 
 namespace solibre::display {
+
+/// The wire's menu items as the scene's, for a check or a shortcut.
+[[nodiscard]] std::vector<scene::MenuItemSpec> ItemsOf(
+    const std::vector<protocol::worker::MenuItem> &items);
 
 /// The sync of [Definitions](spec.md#definitions) for one worker: the core
 /// sends `sync` after any message but `sync` and `release` while none is
@@ -160,24 +166,28 @@ class WorkerState {
   /// core removed (R41), which the core drops with its descriptors.
   [[nodiscard]] bool Ignores(const protocol::worker::FromWorker &message) const;
 
-  /// A menu set the worker sends is built here from its `menus-begin`, which
-  /// drops any part held; each checked `menu` is added, and `TakeMenus` gives
-  /// the finished set at a checked `menus-end` (desktop R22). A set is the
-  /// worker's, so it ends with the worker.
-  void OnMenusBegin() {
-    building_ = scene::AppMenus{};
-    gathering_.reset();
-  }
+  /// A menu set the worker sends is counted here as it passes, never held
+  /// (file-tracking R42): `menus-begin` drops any part counted, a checked
+  /// `menu` begins its lists, and `OnMenusEnd` closes the set at a checked
+  /// `menus-end` (desktop R22). A set is the worker's, so it ends with the
+  /// worker.
+  void OnMenusBegin();
   void OnMenu(const protocol::worker::Menu &menu);
-  /// A `menu` that holds no items is the begin of its lists (R42): its own
-  /// list's batches, its end, then the same for each submenu item in turn.
-  /// The problem when a batch or an end isn't the next of them, doesn't add
-  /// up to the count, or leaves the set past Limits' rules.
+  /// A `menu` is the begin of its lists: its own list's batches, its end,
+  /// then the same for each submenu item in turn. The problem when a batch or
+  /// an end isn't the next of them, doesn't add up to the count, or breaks a
+  /// Limits rule of its own items.
   [[nodiscard]] std::optional<std::string> OnMenuItems(
       const protocol::worker::MenuItems &batch);
   [[nodiscard]] std::optional<std::string> OnMenuItemsEnd(
       const protocol::worker::MenuItemsEnd &end);
-  [[nodiscard]] scene::AppMenus TakeMenus(bool settings);
+  void OnMenusEnd();
+
+  /// Whether the core is passing the set being counted on to the desktop's
+  /// worker: it does for the focused app's, until the focus moves or the
+  /// desktop's worker refuses a message.
+  [[nodiscard]] bool Passing() const { return passing_; }
+  void SetPassing(bool passing) { passing_ = passing; }
 
   /// The worker sent a checked `window`.
   void OnWindow(const protocol::worker::Window &window);
@@ -281,22 +291,20 @@ class WorkerState {
     ResizeState resize{WindowSize{}};
   };
 
-  /// The menu whose lists are coming: its title, its count, the submenu
-  /// items whose lists follow its own, and the list being gathered.
-  struct Gathering {
-    scene::MenuSpec spec;
+  /// The menu whose lists are coming: its own list's count, the submenu
+  /// items whose lists follow its own, and the list being counted.
+  struct Counting {
     std::uint32_t count = 0;
     std::vector<std::uint32_t> submenus;
     std::size_t next_submenu = 0;
     bool own_ended = false;
-    std::optional<scene::ItemList> list;
+    std::optional<scene::ItemCount> list;
   };
 
-  /// The problem when `target` and `list` aren't those of the next list.
-  [[nodiscard]] std::optional<std::string> CheckList(std::uint32_t target,
-                                                     std::uint32_t list) const;
-  /// Puts the gathered menu in the set once its last list ended.
-  [[nodiscard]] std::optional<std::string> FinishMenu();
+  /// The menu being counted when `target` and `list` are those of its next
+  /// list, else the problem.
+  [[nodiscard]] std::expected<std::reference_wrapper<Counting>, std::string>
+  ListFor(std::uint32_t target, std::uint32_t list);
 
   [[nodiscard]] std::optional<std::string> CheckWindow(
       const protocol::worker::Window &window) const;
@@ -351,8 +359,11 @@ class WorkerState {
   std::map<std::uint32_t, Open> windows_;
   std::map<std::uint32_t, Buffer> buffers_;
   std::map<std::uint32_t, std::uint32_t> pending_;
-  std::optional<scene::AppMenus> building_;
-  std::optional<Gathering> gathering_;
+  bool in_set_ = false;
+  /// The menus whose lists all ended, which is the index of the next menu.
+  std::uint32_t menus_seen_ = 0;
+  std::optional<Counting> counting_;
+  bool passing_ = false;
   std::int32_t pid_ = 0;
   bool agreed_ = false;
   bool app_gone_ = false;

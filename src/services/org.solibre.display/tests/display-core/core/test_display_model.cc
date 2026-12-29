@@ -1417,18 +1417,40 @@ worker::Menu OneMenu(std::uint32_t index) {
       index, "File", {worker::MenuItem{index + 1, "Open", true, ""}}};
 }
 
+// Sends menu `index` as the worker does (file-tracking R42): its head, its
+// items in batches of 32, and the end of the list.
+void SendMenu(Rig &rig, WorkerId id, std::uint32_t index,
+              const std::string &title,
+              const std::vector<worker::MenuItem> &items) {
+  const auto count = static_cast<std::uint32_t>(items.size());
+  rig.model.OnWorker(id, worker::Menu{index, title, {}, count}, 0);
+  for (std::size_t from = 0; from < items.size(); from += 32) {
+    const auto last = std::min(from + 32, items.size());
+    worker::MenuItems batch{index, 0, count, {}};
+    batch.items.assign(items.begin() + static_cast<std::ptrdiff_t>(from),
+                       items.begin() + static_cast<std::ptrdiff_t>(last));
+    rig.model.OnWorker(id, std::move(batch), 0);
+  }
+  rig.model.OnWorker(id, worker::MenuItemsEnd{index, 0}, 0);
+}
+
+void SendOneMenu(Rig &rig, WorkerId id, std::uint32_t index) {
+  SendMenu(rig, id, index, "File",
+           {worker::MenuItem{index + 1, "Open", true, ""}});
+}
+
 // Covers: desktop R22: a menu set from its `menus-begin` to its `menus-end`
 // is taken, a set cut off partway then sent whole as well.
 void TestAMenuSetFromAWorkerIsTakenWithNoError() {
   Rig rig;
   const WorkerId id = rig.Connect(5);
   rig.model.OnWorker(id, worker::MenusBegin{}, 0);
-  rig.model.OnWorker(id, OneMenu(0), 0);
-  rig.model.OnWorker(id, OneMenu(1), 0);
+  SendOneMenu(rig, id, 0);
+  SendOneMenu(rig, id, 1);
   // Cut off here by a refusal: the whole set comes again.
   rig.model.OnWorker(id, worker::MenusBegin{}, 0);
-  rig.model.OnWorker(id, OneMenu(0), 0);
-  rig.model.OnWorker(id, OneMenu(1), 0);
+  SendOneMenu(rig, id, 0);
+  SendOneMenu(rig, id, 1);
   rig.model.OnWorker(id, worker::MenusEnd{true, 2}, 0);
   CHECK(rig.output.printed.empty());
   CHECK(rig.output.requests.empty());
@@ -3826,10 +3848,8 @@ void TestTheDesktopIsSentTheFoundAppsAndTheirStates() {
 // the `menus-end` of the app's worker.
 void SetTheAppsMenu(Rig &rig, const Connected &app) {
   rig.model.OnWorker(app.worker, worker::MenusBegin{}, 0);
-  rig.model.OnWorker(
-      app.worker,
-      worker::Menu{0, "File", {worker::MenuItem{3, "Open", true, "Super+O"}}},
-      0);
+  SendMenu(rig, app.worker, 0, "File",
+           {worker::MenuItem{3, "Open", true, "Super+O"}});
   rig.model.OnWorker(app.worker, worker::MenusEnd{false, 1}, 0);
 }
 
@@ -3885,19 +3905,82 @@ void TestTheDesktopIsSentTheFocusedAppsChecks() {
   const TwoApps two = OpenTwoApps(rig);
   const Connected &top = two.world.apps.at(1);
   rig.model.OnWorker(top.worker, worker::MenusBegin{}, 0);
-  rig.model.OnWorker(
-      top.worker,
-      worker::Menu{
-          0, "View", {worker::MenuItem{3, "Wrap", true, "", true, true}}},
-      0);
+  SendMenu(rig, top.worker, 0, "View",
+           {worker::MenuItem{3, "Wrap", true, "", true, true}});
   rig.model.OnWorker(top.worker, worker::MenusEnd{false, 1}, 0);
-  const auto menus =
-      rig.output.To<worker::FocusedMenu>(two.world.desktop.worker);
-  CHECK(!menus.empty());
-  const bool checked = !menus.empty() && menus.back().items.size() == 1 &&
-                       menus.back().items.at(0).checkable &&
-                       menus.back().items.at(0).checked;
+  const auto batches =
+      rig.output.To<worker::FocusedMenuItems>(two.world.desktop.worker);
+  CHECK(!batches.empty());
+  const bool checked = !batches.empty() && batches.back().items.size() == 1 &&
+                       batches.back().items.at(0).checkable &&
+                       batches.back().items.at(0).checked;
   CHECK(checked);
+}
+
+// Covers: file-tracking R42: the focused app's set goes to the desktop's
+// worker as it comes: the focused app, each menu's head, its batches and
+// end, and the end of the set.
+void TestTheFocusedAppsSetPassesToTheDesktopsWorker() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  const Connected &top = two.world.apps.at(1);
+  const WorkerId desktop = two.world.desktop.worker;
+  // The app is asked for its menus when it takes the focus; the set it
+  // sends comes to the desktop's worker whole, never held by the core.
+  rig.model.OnWorker(top.worker, worker::MenusBegin{}, 0);
+  SendMenu(rig, top.worker, 0, "File", {worker::MenuItem{3, "Open", true, ""}});
+  rig.model.OnWorker(top.worker, worker::MenusEnd{false, 1}, 0);
+  const auto apps = rig.output.To<worker::FocusedApp>(desktop);
+  CHECK(!apps.empty() && apps.back().app == 1);
+  const auto heads = rig.output.To<worker::FocusedMenu>(desktop);
+  const bool head = heads.size() == 1 && heads.at(0).title == "File" &&
+                    heads.at(0).items.empty() && heads.at(0).count == 1;
+  CHECK(head);
+  CHECK(rig.output.To<worker::FocusedMenuItems>(desktop).size() == 1);
+  CHECK(rig.output.To<worker::FocusedMenuItemsEnd>(desktop).size() == 1);
+  CHECK(!rig.output.To<worker::FocusedMenusEnd>(desktop).empty());
+  // An app that is not focused has its set counted and dropped.
+  const std::size_t before = rig.output.To<worker::FocusedMenu>(desktop).size();
+  const Connected &first = two.world.apps.at(0);
+  rig.model.OnWorker(first.worker, worker::MenusBegin{}, 0);
+  SendMenu(rig, first.worker, 0, "File",
+           {worker::MenuItem{3, "Open", true, ""}});
+  rig.model.OnWorker(first.worker, worker::MenusEnd{false, 1}, 0);
+  CHECK(rig.output.To<worker::FocusedMenu>(desktop).size() == before);
+  CHECK(rig.output.printed.empty());
+}
+
+// Covers: file-tracking R42: the app that takes the focus is asked for its
+// menus, once, and the app that does not have it is not.
+void TestTheAppThatTakesTheFocusIsSentSendMenus() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  CHECK(rig.output.To<worker::SendMenus>(two.world.apps.at(1).worker).size() ==
+        1);
+  CHECK(rig.output.To<worker::SendMenus>(two.world.apps.at(0).worker).size() ==
+        1);
+  CHECK(rig.output.printed.empty());
+}
+
+// Covers: file-tracking R42: a list of 10,000 items passes batch by batch, and
+// the core holds none of it: its count is checked, never the items.
+void TestATenThousandItemMenuPassesBatchByBatch() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  const Connected &top = two.world.apps.at(1);
+  std::vector<worker::MenuItem> items;
+  for (std::uint32_t item = 1; item <= 10000; ++item) {
+    items.push_back({item, "Item", true, ""});
+  }
+  rig.model.OnWorker(top.worker, worker::MenusBegin{}, 0);
+  SendMenu(rig, top.worker, 0, "Long", items);
+  rig.model.OnWorker(top.worker, worker::MenusEnd{false, 1}, 0);
+  CHECK(rig.output.printed.empty());
+  const auto batches =
+      rig.output.To<worker::FocusedMenuItems>(two.world.desktop.worker);
+  CHECK(batches.size() == 313);
+  CHECK(!rig.output.To<worker::FocusedMenusEnd>(two.world.desktop.worker)
+             .empty());
 }
 
 // Covers: desktop R27, R28, R34: the desktop's `pick` of the focused app's
@@ -4064,6 +4147,9 @@ int main() {
   TestAFoundAppsMenuSetThenItsShortcutSendsPicked();
   TestABatchedMenuSetThenAShortcutOfItsLastItemSendsPicked();
   TestTheDesktopIsSentTheFocusedAppsChecks();
+  TestTheFocusedAppsSetPassesToTheDesktopsWorker();
+  TestTheAppThatTakesTheFocusIsSentSendMenus();
+  TestATenThousandItemMenuPassesBatchByBatch();
   TestTheDesktopsPickSendsTheFocusedAppPicked();
   TestTheDesktopsQuitAppAsksOrSignalsTheApp();
   TestTheDesktopsOpenSettingsSendsSettingsToAnAppThatHandlesThem();

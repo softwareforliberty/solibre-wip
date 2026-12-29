@@ -102,21 +102,19 @@ QuitAction AppModel::Quit(std::size_t index, bool responsive) const {
   return responsive ? QuitAction::kQuit : QuitAction::kForceQuit;
 }
 
-const scene::AppMenus &AppModel::Menus(std::size_t index) const {
-  return runs_.at(index).menus;
+bool AppModel::Settings(std::size_t index) const {
+  return runs_.at(index).settings;
 }
 
-void AppModel::SetMenus(std::size_t index, scene::AppMenus menus) {
-  Slot &slot = runs_.at(index);
-  slot.shortcuts.Begin();
-  for (const scene::MenuSpec &menu : menus.Menus()) {
-    slot.shortcuts.Add(menu.items);
-  }
-  slot.shortcuts.End();
-  slot.menus = std::move(menus);
+void AppModel::SetSettings(std::size_t index, bool handles) {
+  runs_.at(index).settings = handles;
 }
 
 const MenuShortcuts &AppModel::Shortcuts(std::size_t index) const {
+  return runs_.at(index).shortcuts;
+}
+
+MenuShortcuts &AppModel::Shortcuts(std::size_t index) {
   return runs_.at(index).shortcuts;
 }
 
@@ -149,7 +147,7 @@ AppsView AppModel::Snapshot(std::span<const AppFacts> facts) const {
   }
   view.focused.app = focused_;
   if (focused_) {
-    view.focused.menus = runs_.at(*focused_).menus;
+    view.focused.settings = runs_.at(*focused_).settings;
   }
   return view;
 }

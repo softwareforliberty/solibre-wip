@@ -101,6 +101,9 @@ class SessionOutput {
   [[nodiscard]] virtual bool SendToApp(std::size_t app,
                                        const scene::KeptMessage &message) = 0;
   [[nodiscard]] virtual bool SendToDesktop(const DesktopMessage &message) = 0;
+  /// Asks the found app's worker to send its menus (`send-menus`); whether
+  /// the connection took it.
+  [[nodiscard]] virtual bool SendMenus(std::size_t app) = 0;
   /// Raises every window of the keys above the other normal windows, in
   /// order, and focuses the topmost.
   virtual void RaiseAndFocus(const std::vector<WindowKey> &keys) = 0;
@@ -176,8 +179,24 @@ class AppSessions {
 
   /// The found app showed a window.
   void OnWindowShown(std::size_t app);
-  /// R22: the found app's menus, a set its worker ended.
-  void OnMenus(std::size_t app, scene::AppMenus menus);
+  /// R22, file-tracking R42: the found app's menu set passes the core, which
+  /// keeps only its enabled items' shortcuts and whether the app handles
+  /// Settings. A set begins, its batches (an item's submenu items too) come,
+  /// and the end gives the Settings flag: whether it changed, which asks the
+  /// app's worker for its menus again, since the desktop has been told the
+  /// old flag.
+  void OnMenusBegin(std::size_t app);
+  void OnMenuItems(std::size_t app,
+                   const std::vector<scene::MenuItemSpec> &items);
+  [[nodiscard]] bool OnMenusEnd(std::size_t app, bool settings);
+  /// Whether the found app handles Settings, as its last set said.
+  [[nodiscard]] bool Settings(std::size_t app) const {
+    return model_.Settings(app);
+  }
+  /// The desktop's worker refused a message of the focused app's set, or
+  /// needs the set again: asks the app's worker to send its menus once the
+  /// desktop takes messages. Nothing for an app that isn't focused.
+  void AskAgain(std::size_t app);
   /// R15: the window with keyboard focus is `window`, or none; the focused
   /// app follows it.
   void OnFocused(const std::optional<WindowKey> &window);
@@ -222,7 +241,12 @@ class AppSessions {
   void RunShortcut(const ShortcutAction &action,
                    const WindowSnapshot &snapshot);
   void Apply(const FocusAnswer &answer);
-  void FeedDesktop(const AppsView &view, Millis now);
+  /// Whether the desktop took everything it was proposed.
+  [[nodiscard]] bool FeedDesktop(const AppsView &view, Millis now);
+  /// Sets the focused app, asking its worker for its menus when it changed
+  /// to an app.
+  void SetFocused(std::optional<std::size_t> app);
+  void AskMenus(Millis now);
   void NoteRecord(const std::string &text, Millis now);
 
   const WindowView *view_;
@@ -240,6 +264,9 @@ class AppSessions {
   std::optional<std::string> text_;
   std::optional<Millis> record_due_;
   std::optional<Millis> retry_;
+  /// The focused app whose worker is to be asked for its menus, once the
+  /// desktop's worker has been fed.
+  std::optional<std::size_t> ask_;
 };
 
 }  // namespace solibre::display

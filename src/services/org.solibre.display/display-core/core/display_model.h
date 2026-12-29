@@ -52,8 +52,10 @@ using CoreMessage = std::variant<
     protocol::worker::Settings, protocol::worker::Picked,
     protocol::worker::Open, protocol::worker::FoundApp,
     protocol::worker::AppState, protocol::worker::FocusedApp,
-    protocol::worker::FocusedMenu, protocol::worker::FocusedMenusEnd,
-    protocol::worker::Dismiss, protocol::worker::About>;
+    protocol::worker::FocusedMenu, protocol::worker::FocusedMenuItems,
+    protocol::worker::FocusedMenuItemsEnd, protocol::worker::FocusedMenusEnd,
+    protocol::worker::Dismiss, protocol::worker::About,
+    protocol::worker::SendMenus>;
 
 /// What the model does to the world: the edge implements it over the worker
 /// channels, the helpers, the kernel log and the runtime folder, and the
@@ -308,7 +310,19 @@ class DisplayModel final : public FrameSource,
                          const protocol::worker::Frame &frame);
   void Handle(WorkerState &state, const protocol::worker::Frame &frame);
   void OnAppGone(WorkerState &state);
-  void StoreMenus(WorkerState &state, const protocol::worker::MenusEnd &end);
+  /// The index of the found app the worker is the connection of.
+  [[nodiscard]] std::optional<std::size_t> FoundAppOf(
+      const WorkerState &state) const;
+  /// Desktop R22, file-tracking R42: the focused app's menu set goes on to
+  /// the desktop's worker as it comes, a message at a time.
+  void OnMenusBegin(WorkerState &state);
+  void OnMenu(WorkerState &state, const protocol::worker::Menu &menu);
+  void OnMenuItems(WorkerState &state,
+                   const protocol::worker::MenuItems &batch);
+  void OnMenuItemsEnd(WorkerState &state,
+                      const protocol::worker::MenuItemsEnd &end);
+  void OnMenusEnd(WorkerState &state, const protocol::worker::MenusEnd &end);
+  void PassOn(WorkerState &state, const CoreMessage &message);
   void Answer(const WorkerState &state, const AppSessions::Problem &problem);
   /// The worker of the connection that has been sent its opening messages
   /// and is not being killed, which is the one a message for its app may go
@@ -369,6 +383,7 @@ class DisplayModel final : public FrameSource,
   [[nodiscard]] bool SendToApp(std::size_t app,
                                const scene::KeptMessage &message) override;
   [[nodiscard]] bool SendToDesktop(const DesktopMessage &message) override;
+  [[nodiscard]] bool SendMenus(std::size_t app) override;
   void RaiseAndFocus(const std::vector<WindowKey> &keys) override;
   void FocusWindow(const std::optional<WindowKey> &key) override;
   void CloseWindow(const WindowKey &key) override;

@@ -146,24 +146,22 @@ void TestTheFocusedAppIsKeptUntilItIsChanged() {
   Expect(!model.Focused().has_value());
 }
 
-void TestARunsMenusGoWithItsEnd() {
+void TestARunsSettingsFlagGoesWithItsEnd() {
   AppModel model(Three());
   Run(model, 0);
-  solibre::display::scene::AppMenus menus;
-  menus.SetSettings(true);
-  model.SetMenus(0, menus);
-  Expect(model.Menus(0).Settings() && !model.Menus(1).Settings());
+  model.SetSettings(0, true);
+  Expect(model.Settings(0) && !model.Settings(1));
   static_cast<void>(model.Ended(40));
-  Expect(!model.Menus(0).Settings());
+  Expect(!model.Settings(0));
 }
 
-// R42: the shortcuts of the enabled items, submenu items too, go with the run.
-void TestARunsMenuShortcutsAreBuiltFromItsMenus() {
+// R42: the shortcuts of the enabled items go with the run.
+void TestARunsMenuShortcutsAreKeptWithItsRun() {
   AppModel model(Three());
   Run(model, 0);
-  solibre::display::scene::AppMenus menus;
-  static_cast<void>(menus.Set(0, {"Edit", {{7, "Copy", true, "Super+C"}}}));
-  model.SetMenus(0, menus);
+  model.Shortcuts(0).Begin();
+  model.Shortcuts(0).Add({{7, "Copy", true, "Super+C"}});
+  model.Shortcuts(0).End();
   const solibre::display::scene::Shortcut copy{'C', false};
   Expect(model.Shortcuts(0).Match(copy) == std::optional<std::uint32_t>(7));
   Expect(!model.Shortcuts(1).Match(copy).has_value());
@@ -200,17 +198,15 @@ void TestARunningAppThatRespondsIsRunningAndAStoppedOneStopped() {
   Expect(!view.focused.app.has_value());
 }
 
-void TestTheSnapshotCarriesTheFocusedAppsMenus() {
+void TestTheSnapshotCarriesTheFocusedAppsSettingsFlag() {
   AppModel model(Three());
   Run(model, 2);
-  solibre::display::scene::AppMenus menus;
-  menus.SetSettings(true);
-  model.SetMenus(2, menus);
+  model.SetSettings(2, true);
   model.Focused(2);
   const std::vector<AppFacts> facts(3);
-  Expect(model.Snapshot(facts).focused.menus.Settings());
+  Expect(model.Snapshot(facts).focused.settings);
   model.Focused(1);
-  Expect(!model.Snapshot(facts).focused.menus.Settings());
+  Expect(!model.Snapshot(facts).focused.settings);
 }
 
 void TestTheRecordHasALinePerRunningAppInDockOrder() {
@@ -304,11 +300,11 @@ int main() {
   TestAPendingStartIsNotEndedByAPid();
   TestQuitSendsWhenResponsiveAndForceQuitsWhenNot();
   TestTheFocusedAppIsKeptUntilItIsChanged();
-  TestARunsMenusGoWithItsEnd();
-  TestARunsMenuShortcutsAreBuiltFromItsMenus();
+  TestARunsSettingsFlagGoesWithItsEnd();
+  TestARunsMenuShortcutsAreKeptWithItsRun();
   TestTheSnapshotGivesEachAppsStateWindowsAndPid();
   TestARunningAppThatRespondsIsRunningAndAStoppedOneStopped();
-  TestTheSnapshotCarriesTheFocusedAppsMenus();
+  TestTheSnapshotCarriesTheFocusedAppsSettingsFlag();
   TestTheRecordHasALinePerRunningAppInDockOrder();
   TestTheRecordHasNoLineForAPendingStartOrAStoppedApp();
   return check_status();

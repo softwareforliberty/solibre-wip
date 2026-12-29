@@ -12,7 +12,6 @@
 
 #include "core/app_model.h"
 #include "core/found_apps.h"
-#include "scene/menus.h"
 
 #include "../../../../../../tests/support/check.h"
 #include "../../../../../../tests/support/cxx/expect.h"
@@ -25,7 +24,6 @@ using solibre::display::AppsView;
 using solibre::display::DesktopAppState;
 using solibre::display::DesktopFeed;
 using solibre::display::DesktopFocusedApp;
-using solibre::display::DesktopFocusedMenu;
 using solibre::display::DesktopFocusedMenusEnd;
 using solibre::display::DesktopFoundApp;
 using solibre::display::DesktopMessage;
@@ -121,23 +119,20 @@ void TestAMessageTheOutputRefusedIsProposedAgain() {
   Expect(state != nullptr && state->app == 1);
 }
 
-void TestTheFocusedSetCarriesTheAppItsSettingsAndEachMenu() {
+// File-tracking R42: the feed's focused set holds no menu, which pass through
+// the core from the app.
+void TestTheFocusedSetCarriesTheAppAndItsSettingsFlagAlone() {
   DesktopFeed feed;
   TakeAll(feed, feed.Changes(Two(), View()));
   AppsView view = View();
   view.focused.app = 1;
-  view.focused.menus.SetSettings(true);
-  static_cast<void>(
-      view.focused.menus.Set(0, {"Edit", {{7, "Copy", true, "Super+C"}}}));
+  view.focused.settings = true;
   view.apps[1].focused = true;
   const auto messages = feed.Changes(Two(), view);
-  Expect(messages.size() == 3);
+  Expect(messages.size() == 2);
   const auto *app = At<DesktopFocusedApp>(messages, 0);
   Expect(app != nullptr && app->app == 1 && app->settings);
-  const auto *menu = At<DesktopFocusedMenu>(messages, 1);
-  Expect(menu != nullptr && menu->menu == 0 && menu->spec.title == "Edit" &&
-         menu->spec.items.size() == 1 && menu->spec.items[0].item == 7);
-  Expect(At<DesktopFocusedMenusEnd>(messages, 2) != nullptr);
+  Expect(At<DesktopFocusedMenusEnd>(messages, 1) != nullptr);
 }
 
 void TestAFocusedSetTakenInPartIsProposedAgainWhole() {
@@ -145,31 +140,26 @@ void TestAFocusedSetTakenInPartIsProposedAgainWhole() {
   TakeAll(feed, feed.Changes(Two(), View()));
   AppsView view = View();
   view.focused.app = 0;
-  static_cast<void>(view.focused.menus.Set(0, {"Edit", {}}));
   const auto set = feed.Changes(Two(), view);
-  Expect(set.size() == 3);
-  if (set.size() < 2) {
+  Expect(set.size() == 2);
+  if (set.empty()) {
     return;
   }
   feed.Taken(set[0]);
-  feed.Taken(set[1]);
   const auto again = feed.Changes(Two(), view);
-  Expect(again.size() == 3 && At<DesktopFocusedApp>(again, 0) != nullptr &&
-         At<DesktopFocusedMenusEnd>(again, 2) != nullptr);
+  Expect(again.size() == 2 && At<DesktopFocusedApp>(again, 0) != nullptr &&
+         At<DesktopFocusedMenusEnd>(again, 1) != nullptr);
   TakeAll(feed, again);
   Expect(feed.Changes(Two(), view).empty());
 }
 
-void TestAChangedFocusedSetIsProposedWholeNotInParts() {
+void TestAChangedSettingsFlagProposesTheFocusedSetAgain() {
   DesktopFeed feed;
   AppsView view = View();
   TakeAll(feed, feed.Changes(Two(), view));
-  static_cast<void>(view.focused.menus.Set(0, {"A", {}}));
-  static_cast<void>(view.focused.menus.Set(1, {"B", {}}));
-  TakeAll(feed, feed.Changes(Two(), view));
-  view.focused.menus.RemoveFrom(1);
+  view.focused.settings = true;
   const auto messages = feed.Changes(Two(), view);
-  Expect(messages.size() == 3);
+  Expect(messages.size() == 2);
 }
 
 void TestAResetProposesEverythingAgain() {
@@ -187,9 +177,9 @@ int main() {
   TestOnlyChangesAreProposedOnceTheMessagesAreTaken();
   TestAPendingStartIsToldAsStarting();
   TestAMessageTheOutputRefusedIsProposedAgain();
-  TestTheFocusedSetCarriesTheAppItsSettingsAndEachMenu();
+  TestTheFocusedSetCarriesTheAppAndItsSettingsFlagAlone();
   TestAFocusedSetTakenInPartIsProposedAgainWhole();
-  TestAChangedFocusedSetIsProposedWholeNotInParts();
+  TestAChangedSettingsFlagProposesTheFocusedSetAgain();
   TestAResetProposesEverythingAgain();
   return check_status();
 }

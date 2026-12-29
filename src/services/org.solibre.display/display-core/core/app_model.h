@@ -47,10 +47,12 @@ struct AppFacts {
   bool not_responding = false;
 };
 
-/// The focused app, as the desktop is told: its index (or none) and its menus.
+/// The focused app, as the desktop is told: its index (or none) and whether
+/// it handles Settings. Its menus pass through the core as the app's worker
+/// sends them.
 struct FocusedView {
   std::optional<std::size_t> app;
-  scene::AppMenus menus;
+  bool settings = false;
   friend bool operator==(const FocusedView &, const FocusedView &) = default;
 };
 
@@ -117,12 +119,14 @@ class AppModel {
   void Focused(std::optional<std::size_t> index) { focused_ = index; }
   [[nodiscard]] std::optional<std::size_t> Focused() const { return focused_; }
 
-  /// The menus and Settings flag the app's run declared (R22); a run's end
-  /// takes them.
-  [[nodiscard]] const scene::AppMenus &Menus(std::size_t index) const;
-  void SetMenus(std::size_t index, scene::AppMenus menus);
-  /// The shortcuts of the app's enabled menu items, which `SetMenus` builds.
+  /// Whether the app's run declared it handles Settings (R22); a run's end
+  /// takes it.
+  [[nodiscard]] bool Settings(std::size_t index) const;
+  void SetSettings(std::size_t index, bool handles);
+  /// The shortcuts of the app's enabled menu items, which the batches of its
+  /// menu sets build as they pass; a run's end takes them.
   [[nodiscard]] const MenuShortcuts &Shortcuts(std::size_t index) const;
+  [[nodiscard]] MenuShortcuts &Shortcuts(std::size_t index);
 
   /// The apps as the desktop and the record see them, given each one's
   /// window count and whether its worker says it is not responding, in dock
@@ -137,7 +141,7 @@ class AppModel {
   struct Slot {
     Run run = Run::kStopped;
     std::int32_t pid = 0;
-    scene::AppMenus menus;
+    bool settings = false;
     MenuShortcuts shortcuts;
   };
   // NOLINTEND(misc-non-private-member-variables-in-classes)

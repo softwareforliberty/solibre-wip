@@ -27,21 +27,6 @@ namespace worker = protocol::worker;
 
 std::string Number(std::uint32_t value) { return std::to_string(value); }
 
-std::vector<scene::MenuItemSpec> ItemsOf(
-    const std::vector<worker::MenuItem> &items) {
-  std::vector<scene::MenuItemSpec> specs;
-  specs.reserve(items.size());
-  for (const worker::MenuItem &item : items) {
-    specs.push_back({item.item, item.title, item.enabled, item.shortcut,
-                     item.checkable, item.checked, item.submenu});
-  }
-  return specs;
-}
-
-scene::MenuSpec SpecOf(const worker::Menu &menu) {
-  return {menu.title, ItemsOf(menu.items)};
-}
-
 // Whether the message is a request only the desktop makes (desktop R34).
 bool IsDesktopRequest(const worker::FromWorker &message) {
   return std::holds_alternative<worker::Activate>(message) ||
@@ -52,6 +37,17 @@ bool IsDesktopRequest(const worker::FromWorker &message) {
 }
 
 }  // namespace
+
+std::vector<scene::MenuItemSpec> ItemsOf(
+    const std::vector<worker::MenuItem> &items) {
+  std::vector<scene::MenuItemSpec> specs;
+  specs.reserve(items.size());
+  for (const worker::MenuItem &item : items) {
+    specs.push_back({item.item, item.title, item.enabled, item.shortcut,
+                     item.checkable, item.checked, item.submenu});
+  }
+  return specs;
+}
 
 std::uint32_t SyncClock::Send(Millis now) {
   outstanding_ = ++last_;
@@ -439,131 +435,128 @@ std::optional<std::string> WorkerState::CheckOpen(
 
 std::optional<std::string> WorkerState::CheckMenusEnd(
     const worker::MenusEnd &end) const {
-  if (!building_ || gathering_ || building_->Menus().size() != end.count) {
+  if (!in_set_ || counting_ || menus_seen_ != end.count) {
     return "menus-end outside a menu set, or with another count";
   }
   return std::nullopt;
 }
 
-// The set so far with the menu added, which the Limits rules hold across all
-// the menus, not the menu alone.
+// The core names no scene header but the menus (display-escape), so a rule
+// broken is told by its number and not its wording.
+namespace {
+std::string RuleProblem(std::string_view what, std::uint32_t rule) {
+  return std::string(what) + " break Limits rule " + Number(rule);
+}
+}  // namespace
+
 std::optional<std::string> WorkerState::CheckMenu(
     const worker::Menu &menu) const {
-  if (!building_) {
+  if (!in_set_) {
     return "menu outside a menu set";
   }
-  if (gathering_) {
+  if (counting_) {
     return "menu before the lists of the one before it ended";
   }
-  if (menu.menu != building_->Menus().size()) {
+  if (menu.menu != menus_seen_) {
     return "menu is not the next of its set";
   }
-  scene::AppMenus with = *building_;
-  static_cast<void>(with.Set(menu.menu, SpecOf(menu)));
-  if (const auto checked = scene::CheckMenus(with); !checked) {
-    // The core names no scene header but the menus (display-escape), so it
-    // has the rule's number and not its wording.
-    return "menus break Limits rule " +
-           Number(static_cast<std::uint32_t>(checked.error()));
+  if (!menu.items.empty()) {
+    return "menu with items, which come in menu-items";
+  }
+  if (const auto head = scene::CheckMenuHead(menu.menu, menu.title); !head) {
+    return RuleProblem("menus", static_cast<std::uint32_t>(head.error()));
   }
   return std::nullopt;
+}
+
+void WorkerState::OnMenusBegin() {
+  in_set_ = true;
+  menus_seen_ = 0;
+  counting_.reset();
 }
 
 void WorkerState::OnMenu(const worker::Menu &menu) {
-  if (!building_) {
-    return;
-  }
-  if (menu.items.empty()) {
-    gathering_ = Gathering{{menu.title, {}}, menu.count, {}, 0, false, {}};
-  } else {
-    static_cast<void>(building_->Set(menu.menu, SpecOf(menu)));
+  if (in_set_) {
+    counting_.emplace();
+    counting_->count = menu.count;
   }
 }
 
-std::optional<std::string> WorkerState::CheckList(std::uint32_t target,
-                                                  std::uint32_t list) const {
-  if (!building_ || !gathering_ || target != building_->Menus().size()) {
-    return "menu-items outside its menu";
+std::expected<std::reference_wrapper<WorkerState::Counting>, std::string>
+WorkerState::ListFor(std::uint32_t target, std::uint32_t list) {
+  if (!counting_ || target != menus_seen_) {
+    return std::unexpected("menu-items outside its menu");
   }
   const std::uint32_t next =
-      gathering_->own_ended ? gathering_->submenus.at(gathering_->next_submenu)
-                            : 0;
+      counting_->own_ended ? counting_->submenus.at(counting_->next_submenu)
+                           : 0;
   if (list != next) {
-    return "menu-items of a list that is not the next of its menu";
+    return std::unexpected(
+        "menu-items of a list that is not the next of its menu");
   }
-  return std::nullopt;
+  return std::ref(*counting_);
 }
 
 std::optional<std::string> WorkerState::OnMenuItems(
     const worker::MenuItems &batch) {
-  if (const auto problem = CheckList(batch.target, batch.list)) {
-    return problem;
+  const auto found = ListFor(batch.target, batch.list);
+  if (!found) {
+    return found.error();
   }
-  if (!gathering_->list) {
-    if (!gathering_->own_ended && batch.count != gathering_->count) {
+  Counting &open = found->get();
+  if (!open.list) {
+    if (!open.own_ended && batch.count != open.count) {
       return "menu-items with another count than its menu";
     }
-    gathering_->list.emplace(batch.count);
+    open.list.emplace(batch.count);
   }
-  const auto added = gathering_->list->Add(ItemsOf(batch.items));
-  if (!added) {
-    return added.error() == scene::ListFault::kCount
-               ? "menu-items past their count"
-               : "menu-items more than memory holds";
+  const std::vector<scene::MenuItemSpec> items = ItemsOf(batch.items);
+  if (const auto checked = scene::CheckItemBatch(items, open.own_ended);
+      !checked) {
+    return RuleProblem("menu-items",
+                       static_cast<std::uint32_t>(checked.error()));
+  }
+  if (!open.list->Add(items.size())) {
+    return "menu-items past their count";
+  }
+  if (!open.own_ended) {
+    for (const scene::MenuItemSpec &item : items) {
+      if (item.is_submenu) {
+        open.submenus.push_back(item.item);
+      }
+    }
   }
   return std::nullopt;
 }
 
 std::optional<std::string> WorkerState::OnMenuItemsEnd(
     const worker::MenuItemsEnd &end) {
-  if (const auto problem = CheckList(end.target, end.list)) {
-    return problem;
+  const auto found = ListFor(end.target, end.list);
+  if (!found) {
+    return found.error();
   }
-  Gathering &open = *gathering_;
-  scene::ItemList list = open.list
-                             ? *std::move(open.list)
-                             : scene::ItemList(open.own_ended ? 0 : open.count);
-  open.list.reset();
-  auto whole = list.Finish();
-  if (!whole) {
+  Counting &open = found->get();
+  const scene::ItemCount list =
+      open.list.value_or(scene::ItemCount(open.own_ended ? 0 : open.count));
+  if (!list.Complete()) {
     return "menu-items-end short of its count";
   }
+  open.list.reset();
   if (open.own_ended) {
-    const auto held = std::ranges::find_if(
-        open.spec.items,
-        [&](const scene::MenuItemSpec &item) { return item.item == end.list; });
-    held->submenu = *std::move(whole);
     ++open.next_submenu;
   } else {
     open.own_ended = true;
-    open.spec.items = *std::move(whole);
-    for (const scene::MenuItemSpec &item : open.spec.items) {
-      if (item.is_submenu) {
-        open.submenus.push_back(item.item);
-      }
-    }
   }
-  return open.next_submenu == open.submenus.size() ? FinishMenu()
-                                                   : std::nullopt;
-}
-
-std::optional<std::string> WorkerState::FinishMenu() {
-  scene::AppMenus with = *building_;
-  static_cast<void>(with.Set(with.Menus().size(), std::move(gathering_->spec)));
-  gathering_.reset();
-  if (const auto checked = scene::CheckMenus(with); !checked) {
-    return "menus break Limits rule " +
-           Number(static_cast<std::uint32_t>(checked.error()));
+  if (open.next_submenu == open.submenus.size()) {
+    counting_.reset();
+    ++menus_seen_;
   }
-  building_ = std::move(with);
   return std::nullopt;
 }
 
-scene::AppMenus WorkerState::TakeMenus(bool settings) {
-  scene::AppMenus menus = building_.value_or(scene::AppMenus{});
-  menus.SetSettings(settings);
-  building_.reset();
-  return menus;
+void WorkerState::OnMenusEnd() {
+  in_set_ = false;
+  counting_.reset();
 }
 
 bool WorkerState::Ignores(const worker::FromWorker &message) const {

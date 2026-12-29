@@ -5,6 +5,7 @@
 // its messages, its buffers and the lease each holds, and its sync clock.
 #include "core/workers.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -650,116 +651,162 @@ void TestTheTableMakesTheDesktopsWorkerADesktopOne() {
   Expect(table.Add(2, 1.0, true).Desktop());
 }
 
-worker::Menu MenuOf(std::uint32_t index, std::uint32_t item,
-                    const std::string &shortcut = "") {
-  return worker::Menu{
-      index, "Menu", {worker::MenuItem{item, "Item", true, shortcut}}};
+// The head of menu `index`, whose own list holds `count` items.
+worker::Menu HeadOf(std::uint32_t index, std::uint32_t count) {
+  return worker::Menu{index, "Menu", {}, count};
 }
 
-// Takes a whole set the way the core does: `menus-begin`, each `menu` and
-// `menus-end`, each checked first. Whether every message passed.
-bool TakeSet(WorkerState &state, const std::vector<worker::Menu> &menus,
-             bool settings = false) {
-  bool passed = !state.Check(worker::MenusBegin{}).has_value();
-  state.OnMenusBegin();
-  for (const worker::Menu &menu : menus) {
-    passed = !state.Check(menu).has_value() && passed;
-    state.OnMenu(menu);
-  }
-  return !state
-              .Check(worker::MenusEnd{settings,
-                                      static_cast<std::uint32_t>(menus.size())})
-              .has_value() &&
-         passed;
-}
-
-// Covers: desktop R22
-void TestAMenuSetIsTakenWholeAtItsEnd() {
-  WorkerState state(1, 1, 1.0);
-  Expect(TakeSet(state, {MenuOf(0, 1), MenuOf(1, 2)}, true));
-  const solibre::display::scene::AppMenus menus = state.TakeMenus(true);
-  Expect(menus.Menus().size() == 2);
-  Expect(menus.Menus()[1].items[0].item == 2);
-  Expect(menus.Settings());
-  // An empty set is a set: the app has no further menus.
-  Expect(TakeSet(state, {}));
-  Expect(state.TakeMenus(false).Menus().empty());
-}
-
-// Covers: toolkit-polish R46: a taken set keeps each item's check.
-void TestATakenSetKeepsAnItemsCheck() {
-  WorkerState state(1, 1, 1.0);
-  const worker::Menu menu{
-      0, "View", {worker::MenuItem{1, "Wrap", true, "", true, true}}};
-  Expect(TakeSet(state, {menu}));
-  const solibre::display::scene::AppMenus menus = state.TakeMenus(false);
-  const auto &item = menus.Menus()[0].items[0];
-  Expect(item.checkable && item.checked);
-}
-
-// A batch of `size` items numbered from `first`, of the list `list` of menu 0.
-worker::MenuItems BatchOf(std::uint32_t list, std::uint32_t count,
-                          std::uint32_t first, std::uint32_t size) {
-  worker::MenuItems batch{0, list, count, {}};
+// A batch of `size` items numbered from `first`, of list `list` of menu
+// `target`, whose list holds `count`.
+worker::MenuItems BatchOf(std::uint32_t target, std::uint32_t list,
+                          std::uint32_t count, std::uint32_t first,
+                          std::uint32_t size) {
+  worker::MenuItems batch{target, list, count, {}};
   for (std::uint32_t item = first; item < first + size; ++item) {
     batch.items.push_back({item, "Item", true, ""});
   }
   return batch;
 }
 
-// Covers: file-tracking R42: a menu's batches are held whole until its end.
-void TestABatchedMenuIsTakenWhole() {
+// Counts one menu of `count` plain items in batches of 32, each checked first
+// as the core does. Whether every message passed.
+bool CountMenu(WorkerState &state, std::uint32_t index, std::uint32_t count) {
+  const worker::Menu head = HeadOf(index, count);
+  bool passed = !state.Check(head).has_value();
+  state.OnMenu(head);
+  for (std::uint32_t first = 1; first <= count; first += 32) {
+    const std::uint32_t size = std::min(32U, count - first + 1);
+    passed =
+        !state.OnMenuItems(BatchOf(index, 0, count, first, size)).has_value() &&
+        passed;
+  }
+  return !state.OnMenuItemsEnd({index, 0}).has_value() && passed;
+}
+
+// Counts a whole set of `menus` menus of one item each, the way the core
+// does: `menus-begin`, each menu and `menus-end`. Whether every message
+// passed.
+bool CountSet(WorkerState &state, std::uint32_t menus) {
+  bool passed = !state.Check(worker::MenusBegin{}).has_value();
+  state.OnMenusBegin();
+  for (std::uint32_t index = 0; index < menus; ++index) {
+    passed = CountMenu(state, index, 1) && passed;
+  }
+  const bool ended = !state.Check(worker::MenusEnd{false, menus}).has_value();
+  state.OnMenusEnd();
+  return ended && passed;
+}
+
+// Covers: desktop R22, file-tracking R42: a set is counted menu by menu and
+// ends with the count of its menus.
+void TestAMenuSetIsCountedMenuByMenu() {
+  WorkerState state(1, 1, 1.0);
+  Expect(CountSet(state, 2));
+  // An empty set is a set: the app has no further menus.
+  Expect(CountSet(state, 0));
+  Expect(CountSet(state, 8));
+}
+
+// Covers: file-tracking R42: a menu's batches are counted, never held, so a
+// list of any count passes.
+void TestABatchedMenuIsCountedNotHeld() {
   WorkerState state(1, 1, 1.0);
   state.OnMenusBegin();
-  const worker::Menu begin{0, "Long", {}, 40};
-  Expect(!state.Check(begin).has_value());
-  state.OnMenu(begin);
-  Expect(!state.OnMenuItems(BatchOf(0, 40, 1, 32)).has_value());
-  Expect(!state.OnMenuItems(BatchOf(0, 40, 33, 8)).has_value());
-  Expect(!state.OnMenuItemsEnd({0, 0}).has_value());
+  Expect(CountMenu(state, 0, 40));
   Expect(!state.Check(worker::MenusEnd{false, 1}).has_value());
-  Expect(state.TakeMenus(false).Menus()[0].items.size() == 40);
+  Expect(CountMenu(state, 1, 10000));
+  Expect(!state.Check(worker::MenusEnd{false, 2}).has_value());
+}
+
+// Covers: desktop R49: at most 8 menus.
+void TestAMenuPastTheEighthIsRefused() {
+  WorkerState state(1, 1, 1.0);
+  state.OnMenusBegin();
+  for (std::uint32_t index = 0; index < 8; ++index) {
+    Expect(CountMenu(state, index, 1));
+  }
+  Expect(state.Check(HeadOf(8, 1)).has_value());
+}
+
+// Covers: file-tracking R42: a batch is of the next list of its menu, adds up
+// to its count, and keeps its own items within Limits.
+void TestABatchMustBeTheNextAndAddUpAndKeepItsItemsWithinLimits() {
+  WorkerState state(1, 1, 1.0);
+  Expect(state.OnMenuItems(BatchOf(0, 0, 2, 1, 2)).has_value());
+  state.OnMenusBegin();
+  state.OnMenu(HeadOf(0, 2));
+  // Another menu, another list, another count than the menu's.
+  Expect(state.OnMenuItems(BatchOf(1, 0, 2, 1, 2)).has_value());
+  Expect(state.OnMenuItems(BatchOf(0, 5, 2, 1, 2)).has_value());
+  Expect(state.OnMenuItems(BatchOf(0, 0, 3, 1, 2)).has_value());
+  // Past the count, and an item that breaks a rule.
+  Expect(state.OnMenuItems(BatchOf(0, 0, 2, 1, 3)).has_value());
+  worker::MenuItems bad = BatchOf(0, 0, 2, 1, 1);
+  bad.items[0].shortcut = "Super+Q";
+  Expect(state.OnMenuItems(bad).has_value());
+  Expect(!state.OnMenuItems(BatchOf(0, 0, 2, 1, 1)).has_value());
+  // The end short of the count.
+  Expect(state.OnMenuItemsEnd({0, 0}).has_value());
+  Expect(!state.OnMenuItems(BatchOf(0, 0, 2, 2, 1)).has_value());
+  Expect(!state.OnMenuItemsEnd({0, 0}).has_value());
+}
+
+// Covers: file-tracking R42: a menu with a submenu item has that item's list
+// after its own, and the menu is done after it.
+void TestASubmenuItemsListFollowsTheMenusOwn() {
+  WorkerState state(1, 1, 1.0);
+  state.OnMenusBegin();
+  state.OnMenu(HeadOf(0, 2));
+  worker::MenuItems own = BatchOf(0, 0, 2, 1, 2);
+  own.items[1].submenu = true;
+  Expect(!state.OnMenuItems(own).has_value());
+  Expect(!state.OnMenuItemsEnd({0, 0}).has_value());
+  // Still inside menu 0: the submenu's list is next, not menu 1.
+  Expect(state.Check(HeadOf(1, 1)).has_value());
+  Expect(state.OnMenuItems(BatchOf(0, 0, 1, 7, 1)).has_value());
+  Expect(!state.OnMenuItems(BatchOf(0, 2, 1, 7, 1)).has_value());
+  Expect(!state.OnMenuItemsEnd({0, 2}).has_value());
+  Expect(!state.Check(HeadOf(1, 1)).has_value());
 }
 
 // Covers: desktop R22, R34: a `menu` or a `menus-end` with no `menus-begin`
 // before it, and one the set's own state doesn't allow, is a protocol error.
 void TestAMenuOrAnEndOutsideASetIsRefused() {
   WorkerState state(1, 1, 1.0);
-  Expect(state.Check(MenuOf(0, 1)).has_value());
+  Expect(state.Check(HeadOf(0, 1)).has_value());
   Expect(state.Check(worker::MenusEnd{false, 0}).has_value());
   state.OnMenusBegin();
-  Expect(!state.Check(MenuOf(0, 1)).has_value());
+  Expect(!state.Check(HeadOf(0, 1)).has_value());
   // The count must be the menus since `menus-begin`.
   Expect(state.Check(worker::MenusEnd{false, 1}).has_value());
-  // A taken set ends: nothing more belongs to it.
-  static_cast<void>(state.TakeMenus(false));
-  Expect(state.Check(MenuOf(0, 1)).has_value());
+  // A set that ended: nothing more belongs to it.
+  state.OnMenusEnd();
+  Expect(state.Check(HeadOf(0, 1)).has_value());
 }
 
-// Covers: desktop R22, R49: each menu is the next of its set and keeps the
-// set inside Limits' rules, across all its menus.
-void TestAMenuMustBeTheNextAndKeepTheSetWithinLimits() {
+// Covers: desktop R22, R49: each menu is the next of its set, holds no items
+// inline, has a title, and comes after the lists of the one before it.
+void TestAMenuMustBeTheNextWithATitleAndNoInlineItems() {
   WorkerState state(1, 1, 1.0);
   state.OnMenusBegin();
-  Expect(state.Check(MenuOf(1, 1)).has_value());
-  state.OnMenu(MenuOf(0, 1, "Super+A"));
-  Expect(state.Check(MenuOf(0, 2)).has_value());
-  // An item id, or a shortcut, another menu holds.
-  Expect(state.Check(MenuOf(1, 1)).has_value());
-  Expect(state.Check(MenuOf(1, 2, "Super+A")).has_value());
-  Expect(state.Check(MenuOf(1, 2, "Super+Q")).has_value());
-  Expect(!state.Check(MenuOf(1, 2, "Super+B")).has_value());
+  Expect(state.Check(HeadOf(1, 1)).has_value());
+  const worker::Menu inline_items{
+      0, "Menu", {worker::MenuItem{1, "Item", true, ""}}, 1};
+  Expect(state.Check(inline_items).has_value());
+  Expect(state.Check(worker::Menu{0, "", {}, 1}).has_value());
+  Expect(!state.Check(HeadOf(0, 1)).has_value());
+  state.OnMenu(HeadOf(0, 1));
+  Expect(state.Check(HeadOf(1, 1)).has_value());
+  Expect(state.Check(worker::MenusEnd{false, 0}).has_value());
 }
 
 // Covers: desktop R22: a set cut off partway is dropped at the next
-// `menus-begin`, and the whole set sent again is taken with no error.
-void TestASetCutOffPartwayThenSentWholeIsTakenWithNoError() {
+// `menus-begin`, and the whole set sent again is counted with no error.
+void TestASetCutOffPartwayThenSentWholeIsCountedWithNoError() {
   WorkerState state(1, 1, 1.0);
   state.OnMenusBegin();
-  state.OnMenu(MenuOf(0, 1));
-  state.OnMenu(MenuOf(1, 2));
-  Expect(TakeSet(state, {MenuOf(0, 1), MenuOf(1, 2), MenuOf(2, 3)}));
-  Expect(state.TakeMenus(false).Menus().size() == 3);
+  state.OnMenu(HeadOf(0, 1));
+  Expect(CountSet(state, 3));
 }
 
 // Covers: desktop R34: the desktop's requests come from the desktop's worker
@@ -889,12 +936,14 @@ int main() {
   TestTheDesktopMayHoldOneBarOneDockAndTwoMenus();
   TestAGoneOrRemovedDesktopWindowFreesItsPlaceForItsKind();
   TestTheTableMakesTheDesktopsWorkerADesktopOne();
-  TestAMenuSetIsTakenWholeAtItsEnd();
-  TestATakenSetKeepsAnItemsCheck();
-  TestABatchedMenuIsTakenWhole();
+  TestAMenuSetIsCountedMenuByMenu();
+  TestABatchedMenuIsCountedNotHeld();
+  TestAMenuPastTheEighthIsRefused();
+  TestABatchMustBeTheNextAndAddUpAndKeepItsItemsWithinLimits();
+  TestASubmenuItemsListFollowsTheMenusOwn();
   TestAMenuOrAnEndOutsideASetIsRefused();
-  TestAMenuMustBeTheNextAndKeepTheSetWithinLimits();
-  TestASetCutOffPartwayThenSentWholeIsTakenWithNoError();
+  TestAMenuMustBeTheNextWithATitleAndNoInlineItems();
+  TestASetCutOffPartwayThenSentWholeIsCountedWithNoError();
   TestTheDesktopsRequestsAreOnlyForTheDesktopsConnection();
   TestARaiseNamesANormalWindowOfTheDesktopsOwn();
   TestAnAppRaisesOnlyItsOwnNormalWindow();

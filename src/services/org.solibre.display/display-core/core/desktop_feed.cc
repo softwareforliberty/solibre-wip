@@ -9,7 +9,6 @@
 
 #include "app_model.h"
 #include "found_apps.h"
-#include "scene/menus.h"
 
 namespace solibre::display {
 
@@ -24,14 +23,8 @@ RunState Told(RunState state) {
 
 std::vector<DesktopMessage> FocusedSet(const FocusedView &view) {
   std::vector<DesktopMessage> set;
-  set.emplace_back(
-      DesktopFocusedApp{view.app ? static_cast<std::int32_t>(*view.app) : -1,
-                        view.menus.Settings()});
-  const std::vector<scene::MenuSpec> &menus = view.menus.Menus();
-  for (std::size_t each = 0; each < menus.size(); ++each) {
-    set.emplace_back(
-        DesktopFocusedMenu{static_cast<std::uint32_t>(each), menus[each]});
-  }
+  set.emplace_back(DesktopFocusedApp{
+      view.app ? static_cast<std::int32_t>(*view.app) : -1, view.settings});
   set.emplace_back(DesktopFocusedMenusEnd{});
   return set;
 }

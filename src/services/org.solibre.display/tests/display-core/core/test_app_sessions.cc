@@ -49,8 +49,8 @@ using solibre::display::WindowKey;
 using solibre::display::WindowKind;
 using solibre::display::WindowSnapshot;
 using solibre::display::WindowView;
-using solibre::display::scene::AppMenus;
 using solibre::display::scene::KeptMessage;
+using solibre::display::scene::MenuItemSpec;
 using solibre::display::scene::MessageKind;
 using solibre::testing::Expect;
 
@@ -98,6 +98,8 @@ class FakeOutput : public SessionOutput {
   std::vector<std::string> lines;
   std::vector<std::pair<std::size_t, KeptMessage>> sent;
   std::vector<DesktopMessage> desktop;
+  /// The apps asked for their menus, in order.
+  std::vector<std::size_t> asked;
   std::vector<std::string> records;
   // Whether the connection takes messages, per app and for the desktop.
   bool apps_take = true;
@@ -121,6 +123,13 @@ class FakeOutput : public SessionOutput {
     const ActionScope scope(active);
     if (apps_take) {
       sent.emplace_back(app, message);
+    }
+    return apps_take;
+  }
+  bool SendMenus(std::size_t app) override {
+    const ActionScope scope(active);
+    if (apps_take) {
+      asked.push_back(app);
     }
     return apps_take;
   }
@@ -210,11 +219,20 @@ struct Rig {
     sessions.OnBundleReply(app, pid, 0);
   }
 
+  // The app's menu set passes the core: one list of `items`, and the flag.
+  void Menus(std::size_t app, bool settings,
+             const std::vector<MenuItemSpec> &items) {
+    sessions.OnMenusBegin(app);
+    sessions.OnMenuItems(app, items);
+    static_cast<void>(sessions.OnMenusEnd(app, settings));
+  }
+
   void Clear() {
     output.log.clear();
     output.lines.clear();
     output.sent.clear();
     output.desktop.clear();
+    output.asked.clear();
   }
 };
 
@@ -368,7 +386,9 @@ void TestAnAppIndexJustPastTheFoundAppsIsIgnoredByTheRepliesAndEvents() {
   const std::size_t past = rig.sessions.Apps().Size();
   rig.sessions.OnBundleReply(past, 77, 10);
   rig.sessions.OnWindowShown(past);
-  rig.sessions.OnMenus(past, AppMenus());
+  rig.sessions.OnMenusBegin(past);
+  rig.sessions.OnMenuItems(past, {});
+  Expect(!rig.sessions.OnMenusEnd(past, true));
   Expect(LogOf(rig).empty());
   Expect(rig.output.lines.empty());
   Expect(rig.sessions.Pids().empty());
@@ -477,11 +497,7 @@ void TestSettingsAndPickReachOnlyWhatTheyShould() {
   rig.Run(0, 40);
   rig.Window(1, Connection::kFoundApp, 0);
   rig.sessions.OnFocused(WindowKey{1, 1});
-  AppMenus menus;
-  menus.SetSettings(true);
-  static_cast<void>(
-      menus.Set(0, {"M", {{4, "Go", true, ""}, {5, "No", false, ""}}}));
-  rig.sessions.OnMenus(0, menus);
+  rig.Menus(0, true, {{4, "Go", true, ""}, {5, "No", false, ""}});
   rig.Clear();
   static_cast<void>(rig.sessions.OpenSettings(0));
   Expect(rig.output.sent.size() == 1 &&
@@ -571,14 +587,86 @@ void TestATakenPressWithAMenuShownDismissesItFirstThenActsOnTheReturnWindow() {
   Expect(LogOf(rig) == "close 7\n");
 }
 
+// Covers: file-tracking R42: a focus change to an app asks its worker for its
+// menus, once the desktop's worker has taken what it was proposed.
+void TestAFocusChangeAsksTheAppForItsMenusOnceTheDesktopTookTheFeed() {
+  Rig rig;
+  rig.Run(0, 40);
+  rig.Window(1, Connection::kFoundApp, 0);
+  rig.view.desktop_ready = false;
+  rig.sessions.OnFocused(WindowKey{1, 1});
+  rig.sessions.Pump(10);
+  Expect(rig.output.asked.empty());
+  rig.view.desktop_ready = true;
+  rig.sessions.Pump(20);
+  Expect(rig.output.asked == std::vector<std::size_t>{0});
+  rig.sessions.Pump(30);
+  Expect(rig.output.asked.size() == 1);
+}
+
+// Covers: file-tracking R42: a worker with no channel is asked again later.
+void TestTheAskIsKeptWhileTheAppsWorkerHasNoChannel() {
+  Rig rig;
+  rig.Run(0, 40);
+  rig.Window(1, Connection::kFoundApp, 0);
+  rig.output.apps_take = false;
+  rig.sessions.OnFocused(WindowKey{1, 1});
+  rig.sessions.Pump(10);
+  Expect(rig.output.asked.empty());
+  rig.output.apps_take = true;
+  rig.sessions.OnTime(26);
+  Expect(rig.output.asked == std::vector<std::size_t>{0});
+}
+
+// Covers: file-tracking R42: a set that the desktop's worker refused, or a
+// new desktop, is asked for again, for the focused app alone.
+void TestAnAskAgainReachesOnlyTheFocusedApp() {
+  Rig rig;
+  rig.Run(0, 40);
+  rig.Run(1, 41);
+  rig.Window(1, Connection::kFoundApp, 0);
+  rig.sessions.OnFocused(WindowKey{1, 1});
+  rig.sessions.Pump(10);
+  rig.Clear();
+  rig.sessions.AskAgain(1);
+  rig.sessions.Pump(20);
+  Expect(rig.output.asked.empty());
+  rig.sessions.AskAgain(0);
+  rig.sessions.Pump(30);
+  Expect(rig.output.asked == std::vector<std::size_t>{0});
+  rig.Clear();
+  rig.sessions.OnDesktopConnectionEnded();
+  rig.sessions.Pump(40);
+  Expect(rig.output.asked == std::vector<std::size_t>{0});
+}
+
+// Covers: file-tracking R42: a set that changes whether the app handles
+// Settings is asked for again, since the desktop was told the old flag.
+void TestASetThatChangesTheSettingsFlagIsAskedForAgain() {
+  Rig rig;
+  rig.Run(0, 40);
+  rig.Window(1, Connection::kFoundApp, 0);
+  rig.sessions.OnFocused(WindowKey{1, 1});
+  rig.sessions.Pump(10);
+  rig.Clear();
+  rig.sessions.OnMenusBegin(0);
+  Expect(rig.sessions.OnMenusEnd(0, true));
+  Expect(rig.sessions.Settings(0));
+  rig.sessions.Pump(20);
+  Expect(rig.output.asked == std::vector<std::size_t>{0});
+  rig.Clear();
+  rig.sessions.OnMenusBegin(0);
+  Expect(!rig.sessions.OnMenusEnd(0, true));
+  rig.sessions.Pump(30);
+  Expect(rig.output.asked.empty());
+}
+
 void TestAnItemsShortcutPicksItForTheFocusedApp() {
   Rig rig;
   rig.Run(1, 41);
   rig.Window(1, Connection::kFoundApp, 1);
   rig.sessions.OnFocused(WindowKey{1, 1});
-  AppMenus menus;
-  static_cast<void>(menus.Set(0, {"M", {{6, "Copy", true, "Super+C"}}}));
-  rig.sessions.OnMenus(1, menus);
+  rig.Menus(1, false, {{6, "Copy", true, "Super+C"}});
   rig.view.snapshot.focused = WindowKey{1, 1};
   rig.Clear();
   HoldSuper(rig);
@@ -595,9 +683,7 @@ void TestMessagesAreKeptWhileTheWorkerHasNoChannelThenSentInOrder() {
   static_cast<void>(rig.sessions.Quit(0));
   static_cast<void>(rig.sessions.Quit(0));
   rig.view.snapshot.apps[0].not_responding = false;
-  AppMenus menus;
-  menus.SetSettings(true);
-  rig.sessions.OnMenus(0, menus);
+  rig.Menus(0, true, {});
   static_cast<void>(rig.sessions.OpenSettings(0));
   rig.sessions.OnTime(1000);
   // Still no channel: tried again 16 ms later.
@@ -948,6 +1034,10 @@ int main() {
   TestTheFocusedAppStoppingWithNoAppRunningMakesTheFocusedAppNone();
   TestTheFocusedAppFollowsTheWindowThatHasKeyboardFocus();
   TestSettingsAndPickReachOnlyWhatTheyShould();
+  TestAFocusChangeAsksTheAppForItsMenusOnceTheDesktopTookTheFeed();
+  TestTheAskIsKeptWhileTheAppsWorkerHasNoChannel();
+  TestAnAskAgainReachesOnlyTheFocusedApp();
+  TestASetThatChangesTheSettingsFlagIsAskedForAgain();
   TestOpenAboutSendsAboutToARunningAppOnly();
   TestSuperQQuitsTheFocusedAppAndTheKeyGoesNoFurther();
   TestSuperQWithNoFocusedAppGoesOnAndSuperWClosesTheFocusedWindow();

@@ -106,11 +106,11 @@ AppSessions::Problem AppSessions::Activate(std::size_t app, Millis now) {
       break;
     case Activation::kRaise:
       output_->RaiseAndFocus(KeysOf(snapshot, app));
-      model_.Focused(app);
+      SetFocused(app);
       break;
     case Activation::kReopen:
       output_->FocusWindow(std::nullopt);
-      model_.Focused(app);
+      SetFocused(app);
       Send(app, scene::MessageKind::kReopen);
       break;
   }
@@ -188,7 +188,7 @@ AppSessions::Problem AppSessions::OpenSettings(std::size_t app) {
   if (Problem past = Past(app)) {
     return past;
   }
-  if (model_.Running(app) && model_.Menus(app).Settings()) {
+  if (model_.Running(app) && model_.Settings(app)) {
     Send(app, scene::MessageKind::kSettings);
   }
   return std::nullopt;
@@ -312,6 +312,11 @@ void AppSessions::OnDesktopConnectionEnded() {
     output_->Signal(desktop_pid_, kSigKill);
   }
   feed_.Reset();
+  // A new desktop is told the focused app and none of its menus: they come
+  // again from the app.
+  if (const auto focused = model_.Focused()) {
+    AskAgain(*focused);
+  }
 }
 
 void AppSessions::OnEnded(std::int32_t pid, Millis now) {
@@ -348,10 +353,45 @@ void AppSessions::OnWindowShown(std::size_t app) {
   }
 }
 
-void AppSessions::OnMenus(std::size_t app, scene::AppMenus menus) {
+void AppSessions::OnMenusBegin(std::size_t app) {
   if (app < model_.Size()) {
-    model_.SetMenus(app, std::move(menus));
+    model_.Shortcuts(app).Begin();
   }
+}
+
+void AppSessions::OnMenuItems(std::size_t app,
+                              const std::vector<scene::MenuItemSpec> &items) {
+  if (app < model_.Size()) {
+    model_.Shortcuts(app).Add(items);
+  }
+}
+
+bool AppSessions::OnMenusEnd(std::size_t app, bool settings) {
+  if (app >= model_.Size()) {
+    return false;
+  }
+  model_.Shortcuts(app).End();
+  if (model_.Settings(app) == settings) {
+    return false;
+  }
+  model_.SetSettings(app, settings);
+  AskAgain(app);
+  return true;
+}
+
+void AppSessions::AskAgain(std::size_t app) {
+  if (model_.Focused() == app) {
+    ask_ = app;
+  }
+}
+
+// The focused app is `app`: its worker is asked for its menus, which the
+// desktop's worker is then given as they pass.
+void AppSessions::SetFocused(std::optional<std::size_t> app) {
+  if (app && app != model_.Focused() && model_.Running(*app)) {
+    ask_ = app;
+  }
+  model_.Focused(app);
 }
 
 void AppSessions::Apply(const FocusAnswer &answer) {
@@ -361,9 +401,9 @@ void AppSessions::Apply(const FocusAnswer &answer) {
     output_->FocusWindow(std::nullopt);
   }
   if (answer.app == FocusChange::kSet) {
-    model_.Focused(answer.app_index);
+    SetFocused(answer.app_index);
   } else if (answer.app == FocusChange::kNone) {
-    model_.Focused(std::nullopt);
+    SetFocused(std::nullopt);
   }
 }
 
@@ -375,9 +415,9 @@ void AppSessions::OnFocused(const std::optional<WindowKey> &window) {
                                                   .window = window,
                                                   .focused_app = std::nullopt});
   if (answer.app == FocusChange::kSet) {
-    model_.Focused(answer.app_index);
+    SetFocused(answer.app_index);
   } else if (answer.app == FocusChange::kNone) {
-    model_.Focused(std::nullopt);
+    SetFocused(std::nullopt);
   }
 }
 
@@ -389,7 +429,7 @@ bool AppSessions::OnKey(const InputEvent &event, Millis now) {
   ShortcutFocus focus;
   if (focused && model_.Running(*focused)) {
     focus.shortcuts = &model_.Shortcuts(*focused);
-    focus.settings = model_.Menus(*focused).Settings();
+    focus.settings = model_.Settings(*focused);
   }
   focus.window = HasNormalWindow(snapshot, TargetOf(snapshot));
   const ShortcutResult result = shortcuts_.OnKey(event, focus);
@@ -446,16 +486,33 @@ AppsView AppSessions::ViewOf(const WindowSnapshot &snapshot) const {
 
 // R34: sends the desktop's worker what it has not been told, until its
 // connection refuses one.
-void AppSessions::FeedDesktop(const AppsView &view, Millis now) {
+bool AppSessions::FeedDesktop(const AppsView &view, Millis now) {
   if (!view_->DesktopReady()) {
-    return;
+    return false;
   }
   for (const DesktopMessage &message : feed_.Changes(model_.Apps(), view)) {
     if (!output_->SendToDesktop(message)) {
       retry_ = now + kRetry;
-      return;
+      return false;
     }
     feed_.Taken(message);
+  }
+  return true;
+}
+
+// File-tracking R42: the focused app's worker is asked for its menus once the
+// desktop's worker has taken what it was proposed, which clears its menus
+// first; the set then passes through the core to it.
+void AppSessions::AskMenus(Millis now) {
+  if (!ask_) {
+    return;
+  }
+  if (model_.Focused() != ask_ || !model_.Running(*ask_)) {
+    ask_.reset();
+  } else if (output_->SendMenus(*ask_)) {
+    ask_.reset();
+  } else {
+    retry_ = now + kRetry;
   }
 }
 
@@ -473,7 +530,9 @@ void AppSessions::NoteRecord(const std::string &text, Millis now) {
 void AppSessions::Pump(Millis now) {
   const AppsView view = ViewOf(view_->Snapshot());
   retry_.reset();
-  FeedDesktop(view, now);
+  if (FeedDesktop(view, now)) {
+    AskMenus(now);
+  }
   for (std::size_t app = 0; app < kept_.size(); ++app) {
     if (FlushKept(app)) {
       retry_ = now + kRetry;

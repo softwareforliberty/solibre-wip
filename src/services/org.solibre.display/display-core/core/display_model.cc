@@ -102,22 +102,6 @@ worker::RunState WireOf(RunState state) {
   return worker::RunState::kNotResponding;
 }
 
-// The wire's `focused-menu` for a menu of the focused app.
-worker::FocusedMenu WireOf(const DesktopFocusedMenu &menu) {
-  worker::FocusedMenu wire{menu.menu, menu.spec.title, {}};
-  // The old `focused-menu` holds 32 items: the rest goes in batches once the
-  // core passes them on (entry 29's next step).
-  constexpr std::size_t kWireMost = 32;
-  for (const scene::MenuItemSpec &item : menu.spec.items) {
-    if (wire.items.size() == kWireMost) {
-      break;
-    }
-    wire.items.push_back({item.item, item.title, item.enabled, item.shortcut,
-                          item.checkable, item.checked});
-  }
-  return wire;
-}
-
 // The messages the core's own values are on the wire.
 CoreMessage WireOf(const DesktopMessage &message) {
   return std::visit(
@@ -132,9 +116,6 @@ CoreMessage WireOf(const DesktopMessage &message) {
           },
           [](const DesktopFocusedApp &focused) -> CoreMessage {
             return worker::FocusedApp{focused.app, focused.settings};
-          },
-          [](const DesktopFocusedMenu &menu) -> CoreMessage {
-            return WireOf(menu);
           },
           [](const DesktopFocusedMenusEnd & /*end*/) -> CoreMessage {
             return worker::FocusedMenusEnd{};
@@ -589,19 +570,11 @@ void DisplayModel::Dispatch(WorkerState &state, worker::FromWorker &message) {
           [&](const worker::AppGone &) { OnAppGone(state); },
           [&](const worker::NotResponding &) { SetNotResponding(state, true); },
           [&](const worker::Responding &) { SetNotResponding(state, false); },
-          [&](const worker::MenusBegin &) { state.OnMenusBegin(); },
-          [&](const worker::Menu &menu) { state.OnMenu(menu); },
-          [&](const worker::MenusEnd &end) { StoreMenus(state, end); },
-          [&](const worker::MenuItems &batch) {
-            if (const auto problem = state.OnMenuItems(batch)) {
-              OnProtocolError(state.Id(), *problem);
-            }
-          },
-          [&](const worker::MenuItemsEnd &end) {
-            if (const auto problem = state.OnMenuItemsEnd(end)) {
-              OnProtocolError(state.Id(), *problem);
-            }
-          },
+          [&](const worker::MenusBegin &) { OnMenusBegin(state); },
+          [&](const worker::Menu &menu) { OnMenu(state, menu); },
+          [&](const worker::MenusEnd &end) { OnMenusEnd(state, end); },
+          [&](const worker::MenuItems &batch) { OnMenuItems(state, batch); },
+          [&](const worker::MenuItemsEnd &end) { OnMenuItemsEnd(state, end); },
           [&](const worker::Activate &activate) {
             Answer(state, sessions_.Activate(activate.app, now_));
           },
@@ -628,13 +601,89 @@ void DisplayModel::Dispatch(WorkerState &state, worker::FromWorker &message) {
       message);
 }
 
-// Desktop R22: a menu set that ended is the app's new menus. Only a found
-// app's are kept: no other connection has a tile or an app menu.
-void DisplayModel::StoreMenus(WorkerState &state, const worker::MenusEnd &end) {
-  scene::AppMenus menus = state.TakeMenus(end.settings);
+std::optional<std::size_t> DisplayModel::FoundAppOf(
+    const WorkerState &state) const {
   const AppState *app = apps_.Find(state.App());
   if (app != nullptr && app->kind == Connection::kFoundApp) {
-    sessions_.OnMenus(app->index, std::move(menus));
+    return app->index;
+  }
+  return std::nullopt;
+}
+
+// Desktop R22, file-tracking R42: a set the focused app sends goes on to the
+// desktop's worker as it comes, beginning with the focused app and whether it
+// handles Settings. Only a found app's set counts: no other connection has a
+// tile or an app menu.
+void DisplayModel::OnMenusBegin(WorkerState &state) {
+  state.OnMenusBegin();
+  state.SetPassing(false);
+  const auto app = FoundAppOf(state);
+  if (!app) {
+    return;
+  }
+  sessions_.OnMenusBegin(*app);
+  state.SetPassing(sessions_.FocusedApp() == app);
+  PassOn(state, worker::FocusedApp{static_cast<std::int32_t>(*app),
+                                   sessions_.Settings(*app)});
+}
+
+void DisplayModel::OnMenu(WorkerState &state, const worker::Menu &menu) {
+  state.OnMenu(menu);
+  PassOn(state, worker::FocusedMenu{menu.menu, menu.title, {}, menu.count});
+}
+
+void DisplayModel::OnMenuItems(WorkerState &state,
+                               const worker::MenuItems &batch) {
+  if (const auto problem = state.OnMenuItems(batch)) {
+    OnProtocolError(state.Id(), *problem);
+    return;
+  }
+  if (const auto app = FoundAppOf(state)) {
+    sessions_.OnMenuItems(*app, ItemsOf(batch.items));
+  }
+  PassOn(state, worker::FocusedMenuItems{batch.target, batch.list, batch.count,
+                                         batch.items});
+}
+
+void DisplayModel::OnMenuItemsEnd(WorkerState &state,
+                                  const worker::MenuItemsEnd &end) {
+  if (const auto problem = state.OnMenuItemsEnd(end)) {
+    OnProtocolError(state.Id(), *problem);
+    return;
+  }
+  PassOn(state, worker::FocusedMenuItemsEnd{end.target, end.list});
+}
+
+// The set ends. When it changes whether the app handles Settings, the desktop
+// has been told the old flag: the set is not ended there, and comes again.
+void DisplayModel::OnMenusEnd(WorkerState &state, const worker::MenusEnd &end) {
+  state.OnMenusEnd();
+  const auto app = FoundAppOf(state);
+  if (!app) {
+    return;
+  }
+  if (!sessions_.OnMenusEnd(*app, end.settings)) {
+    PassOn(state, worker::FocusedMenusEnd{});
+  }
+  state.SetPassing(false);
+}
+
+// Sends the desktop's worker the next message of the set being passed. The
+// set stops passing when the focus moved off its app, or when the desktop's
+// worker takes no message: the app is then asked for its menus again.
+void DisplayModel::PassOn(WorkerState &state, const CoreMessage &message) {
+  if (!state.Passing()) {
+    return;
+  }
+  const auto app = FoundAppOf(state);
+  if (!app || sessions_.FocusedApp() != app) {
+    state.SetPassing(false);
+    return;
+  }
+  const auto desktop = ReadyWorker(apps_.Desktop());
+  if (!desktop || !SendTo(*desktop, message)) {
+    state.SetPassing(false);
+    sessions_.AskAgain(*app);
   }
 }
 
@@ -1780,6 +1829,13 @@ bool DisplayModel::SendToApp(std::size_t app,
                              const scene::KeptMessage &message) {
   const auto id = ReadyWorker(apps_.FoundApp(app));
   return id && SendTo(*id, WireOf(message));
+}
+
+// File-tracking R42: `send-menus` for a found app's worker; false while it has
+// no channel.
+bool DisplayModel::SendMenus(std::size_t app) {
+  const auto id = ReadyWorker(apps_.FoundApp(app));
+  return id && SendTo(*id, worker::SendMenus{});
 }
 
 // Desktop R34: a message for the desktop, to its worker, which the feed then

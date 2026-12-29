@@ -16,7 +16,6 @@
 
 #include "app_model.h"
 #include "found_apps.h"
-#include "scene/menus.h"
 
 namespace solibre::display {
 
@@ -49,12 +48,6 @@ struct DesktopFocusedApp {
   bool settings = false;
 };
 
-/// One of its menus (`focused-menu`).
-struct DesktopFocusedMenu {
-  std::uint32_t menu = 0;
-  scene::MenuSpec spec;
-};
-
 /// The end of a focused set (`focused-menus-end`).
 struct DesktopFocusedMenusEnd {};
 
@@ -65,7 +58,7 @@ struct DesktopDismiss {};
 /// What the feed proposes sending the desktop's worker.
 using DesktopMessage =
     std::variant<DesktopFoundApp, DesktopAppState, DesktopFocusedApp,
-                 DesktopFocusedMenu, DesktopFocusedMenusEnd, DesktopDismiss>;
+                 DesktopFocusedMenusEnd, DesktopDismiss>;
 
 class DesktopFeed {
  public:
@@ -90,7 +83,8 @@ class DesktopFeed {
   bool in_set_ = false;
 };
 
-/// The messages that tell a focused set, from its `focused-app` to its end.
+/// The messages that tell a focused set, from its `focused-app` to its end:
+/// no menus, which pass through the core as the focused app sends them.
 [[nodiscard]] std::vector<DesktopMessage> FocusedSet(const FocusedView &view);
 
 }  // namespace solibre::display
