@@ -334,6 +334,9 @@ class FakeWorkerOutput final : public WorkerOutput {
     if (std::holds_alternative<worker::Responding>(message)) {
       return "responding";
     }
+    if (std::holds_alternative<worker::MenusDropped>(message)) {
+      return "menus-dropped";
+    }
     if (const auto *cursor = std::get_if<worker::Cursor>(&message)) {
       std::string shape = " arrow";
       if (cursor->shape == worker::CursorShape::kText) {
@@ -428,14 +431,15 @@ class FakeWorkerOutput final : public WorkerOutput {
   }
 
   // The core channel's room is spent by a begin, a menu's own list (its
-  // `menu`, batches and end count as one) and an end.
+  // `menu`, batches and end count as one), an end and a `menus-dropped`.
   static bool CountsAgainstRoom(const ToCoreMessage &message) {
     namespace worker = protocol::worker;
     if (const auto *end = std::get_if<worker::MenuItemsEnd>(&message)) {
       return end->list == 0;
     }
     return std::holds_alternative<worker::MenusBegin>(message) ||
-           std::holds_alternative<worker::MenusEnd>(message);
+           std::holds_alternative<worker::MenusEnd>(message) ||
+           std::holds_alternative<worker::MenusDropped>(message);
   }
 
   // A menu's `menu`, batches and end are one line, that of the old `menu`;

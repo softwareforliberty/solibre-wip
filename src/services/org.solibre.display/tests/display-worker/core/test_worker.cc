@@ -2929,6 +2929,51 @@ void TestTheCoresDesktopMessagesReachTheDesktop() {
               "app focused-menus-end", "app dismiss"}));
 }
 
+// Gives the desktop, whose connection is full, a focused set too long to keep.
+void GiveAFocusedSetTooLongToKeep(DesktopRig &rig) {
+  rig.output.SetAppRoom(0);
+  Expect(rig.worker.OnCore(worker::FocusedApp{0, false}).has_value());
+  Expect(rig.worker.OnCore(worker::FocusedMenu{0, "File", 2000}).has_value());
+  for (int batch = 0; batch < 2000; ++batch) {
+    Expect(rig.worker.OnCore(worker::FocusedMenuItems{0, 0, 2000, {}})
+               .has_value());
+  }
+}
+
+// Covers: file-tracking R42: a focused set dropped for a full connection is
+// asked for again, once the connection has taken what is kept, and once.
+void TestTheDesktopsDroppedFocusedSetIsAskedForAgainOnceItsConnectionDrains() {
+  DesktopRig rig;
+  GiveAFocusedSetTooLongToKeep(rig);
+  Expect(rig.worker.WantsAppWritable());
+  Expect(rig.output.Count("core menus-dropped") == 0);
+  rig.output.SetAppRoom(-1);
+  rig.worker.OnAppWritable();
+  Expect(rig.output.Count("core menus-dropped") == 1);
+  rig.worker.OnAppWritable();
+  Expect(rig.output.Count("core menus-dropped") == 1);
+  Expect(!rig.worker.WantsAppWritable());
+}
+
+// Covers: file-tracking R42: a `menus-dropped` the core's channel refuses is
+// sent again 16 ms later.
+void TestARefusedMenusDroppedIsSentAgainSixteenMillisecondsLater() {
+  DesktopRig rig;
+  rig.output.SetCoreRoom(0);
+  GiveAFocusedSetTooLongToKeep(rig);
+  rig.output.SetAppRoom(-1);
+  rig.worker.OnAppWritable();
+  Expect(rig.output.Count("core menus-dropped") == 0);
+  Expect(rig.worker.NextDeadline().has_value());
+  rig.output.SetCoreRoom(-1);
+  rig.output.Advance(15000);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core menus-dropped") == 0);
+  rig.output.Advance(1000);
+  rig.worker.OnTime();
+  Expect(rig.output.Count("core menus-dropped") == 1);
+}
+
 // Covers: desktop R28, R39: the desktop's requests reach the core.
 void TestTheDesktopsRequestsReachTheCore() {
   DesktopRig rig;
@@ -3936,6 +3981,8 @@ int main() {
   TestMenusTheAppLeftUncommittedAreNeverSent();
   TestTheMenusAreSentAgainAfterANewChannelsHandshake();
   TestSendMenusMakesTheSetGoAgain();
+  TestTheDesktopsDroppedFocusedSetIsAskedForAgainOnceItsConnectionDrains();
+  TestARefusedMenusDroppedIsSentAgainSixteenMillisecondsLater();
   TestAPickedOfAnItemNotHeldIsDropped();
   TestARefusedMenuSetStopsAndGoesAgainWholeSixteenMillisecondsLater();
   TestARefusedMenuSetIsTriedAgainAndANewSetReplacesIt();

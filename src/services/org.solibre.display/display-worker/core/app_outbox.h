@@ -58,13 +58,22 @@ class AppOutbox {
   /// Whether the outbox holds anything for the connection to take, so the loop
   /// waits for it to be writable.
   [[nodiscard]] bool WantsWritable() const {
-    return ping_.has_value() || !queue_.empty();
+    return ping_.has_value() || !queue_.empty() || menus_lost_;
   }
 
   /// The connection can take messages: the kept ping first, then the queue in
   /// the order it was kept, until the connection can't take one. The serial
   /// of the kept ping if it was taken now.
   [[nodiscard]] std::optional<std::uint32_t> OnWritable();
+
+  /// Whether a focused set was dropped and nothing else is kept, so the core
+  /// is to be asked for the set again.
+  [[nodiscard]] bool WantsMenus() const {
+    return menus_lost_ && queue_.empty();
+  }
+
+  /// The core was asked for the dropped set again.
+  void AskedMenus() { menus_lost_ = false; }
 
   /// Whether `Send` was given any message since the last call, however it
   /// ended: sent, kept or dropped.
@@ -105,6 +114,7 @@ class AppOutbox {
   std::optional<std::uint32_t> ping_;
   std::size_t focused_kept_ = 0;
   bool focused_dropped_ = false;
+  bool menus_lost_ = false;
   bool gave_ = false;
   bool closed_ = false;
 };

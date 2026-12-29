@@ -141,6 +141,8 @@ class Worker {
   /// the first message the channel refuses and tries the whole set again
   /// 16 ms later (desktop R22).
   void SendMenus();
+  /// Sends the core `menus-dropped`, trying again 16 ms after a refusal.
+  void AskMenusAgain();
   /// Announces the window and makes its buffers; false, with the window
   /// forgotten, when the encoder refused its `window` message.
   bool Show(WindowId id, const Window &window);
@@ -342,6 +344,8 @@ class Worker {
   /// When a refused menu set is due again, in the microseconds of
   /// `WorkerOutput::Now()`.
   std::optional<std::int64_t> menus_due_;
+  /// When a refused `menus-dropped` is due again, in the same time.
+  std::optional<std::int64_t> ask_due_;
   std::optional<std::uint32_t> sync_;
 };
 

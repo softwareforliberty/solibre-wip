@@ -574,6 +574,13 @@ void DisplayModel::Dispatch(WorkerState &state, worker::FromWorker &message) {
           [&](const worker::MenusEnd &end) { OnMenusEnd(state, end); },
           [&](const worker::MenuItems &batch) { OnMenuItems(state, batch); },
           [&](const worker::MenuItemsEnd &end) { OnMenuItemsEnd(state, end); },
+          [&](const worker::MenusDropped &) {
+            // File-tracking R42: the desktop's worker dropped the focused
+            // set, which the focused app's worker is asked to send again.
+            if (const auto focused = sessions_.FocusedApp()) {
+              sessions_.AskAgain(*focused);
+            }
+          },
           [&](const worker::Activate &activate) {
             Answer(state, sessions_.Activate(activate.app, now_));
           },

@@ -515,6 +515,7 @@ struct Worker {
                                                     "", false, false, true}}}));
     all.push_back(Make(1, worker::MenuItemsEnd{7, 0}));
     all.push_back(Make(1, worker::MenusEnd{true, 8}));
+    all.push_back(Make(1, worker::MenusDropped{}));
     all.push_back(Make(1, worker::Activate{15}));
     all.push_back(Make(1, worker::QuitApp{0}));
     all.push_back(Make(1, worker::OpenSettings{7}));

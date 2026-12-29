@@ -267,13 +267,17 @@ void AppOutbox::KeepFocused(const app::FromWorker &message) {
   if (std::holds_alternative<app::FocusedApp>(message)) {
     DropFocusedSet();
     focused_dropped_ = false;
+    // The core sends this set whole, so there is nothing to ask for.
+    menus_lost_ = false;
   } else if (focused_dropped_) {
     return;
   } else if (focused_kept_ >= kMaxKeptFocused) {
     // R42: an app's menu may not grow what is kept without bound. The desktop
-    // keeps the entries it last showed, and the core asks again.
+    // keeps the entries it last showed, and once the connection has taken
+    // what is kept, the worker has the core ask again (`WantsMenus`).
     DropFocusedSet();
     focused_dropped_ = true;
+    menus_lost_ = true;
     return;
   }
   if (auto copy = CopyOf(message)) {

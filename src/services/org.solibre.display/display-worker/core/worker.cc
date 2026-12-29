@@ -339,6 +339,22 @@ void Worker::OnAppWritable() {
   if (const auto taken = outbox_.OnWritable()) {
     pings_.Taken(*taken);
   }
+  // File-tracking R42: the desktop can take messages again, so the core is to
+  // send the focused set it dropped.
+  if (outbox_.WantsMenus()) {
+    outbox_.AskedMenus();
+    AskMenusAgain();
+  }
+}
+
+// Tells the core the focused set was dropped; a refusal is tried again 16 ms
+// later.
+void Worker::AskMenusAgain() {
+  ask_due_.reset();
+  const auto sent = output_->ToCore(worker::MenusDropped{});
+  if (sent && !*sent) {
+    ask_due_ = output_->Now() + kMenuRetry;
+  }
 }
 
 // Gives an input message of the core to its handler; false for any other.
@@ -695,6 +711,7 @@ void Worker::OnChannelLost() {
   sync_.reset();
   // The new channel is sent the set whole after its handshake.
   menus_due_.reset();
+  ask_due_.reset();
 }
 
 void Worker::OnReconnected() {
@@ -1186,7 +1203,8 @@ void Worker::Flush() {
 std::optional<std::int64_t> Worker::NextDeadline() {
   // The outstanding ping's 5 seconds are the one timer an idle worker has.
   std::optional<std::int64_t> deadline =
-      Earlier(Earlier(pings_.Deadline(), menus_due_), trees_.MenuDeadline());
+      Earlier(Earlier(Earlier(pings_.Deadline(), menus_due_), ask_due_),
+              trees_.MenuDeadline());
   if (Handshaking() || layouter_ == nullptr) {
     return deadline;
   }
@@ -1221,6 +1239,9 @@ void Worker::OnTime() {
   }
   if (menus_due_ && *menus_due_ <= output_->Now()) {
     SendMenus();
+  }
+  if (ask_due_ && *ask_due_ <= output_->Now()) {
+    AskMenusAgain();
   }
   for (auto &entry : shown_) {
     entry.second.scene.OnTime(output_->Now());

@@ -344,8 +344,6 @@ void TestAFocusedSetsBatchesAreKeptWithItAndDroppedByTheNext() {
            "app focused-menu-items 0 0 0", "app focused-menu-items-end 0 0"}));
 }
 
-// Covers: file-tracking R42: a focused set that grows past 1,024 kept messages
-// is dropped whole, with the rest of its messages, and the next set is kept.
 void SendAHugeFocusedSet(FullConnection &full) {
   full.outbox.Send(app::FocusedApp{1, false});
   full.outbox.Send(app::FocusedMenu{0, "File", 5000});
@@ -355,6 +353,8 @@ void SendAHugeFocusedSet(FullConnection &full) {
   full.outbox.Send(app::FocusedMenuItemsEnd{0, 0});
 }
 
+// Covers: file-tracking R42: a focused set that grows past 1,024 kept messages
+// is dropped whole, with the rest of its messages.
 void TestAFocusedSetPastTheBoundIsDropped() {
   FullConnection full;
   SendAHugeFocusedSet(full);
@@ -362,6 +362,37 @@ void TestAFocusedSetPastTheBoundIsDropped() {
   Expect(full.output.Log().empty());
 }
 
+// Covers: file-tracking R42: a dropped set is to be asked for again, so the
+// outbox waits for the connection to be writable, and says so once the queue
+// is empty.
+void TestADroppedFocusedSetIsToBeAskedForAgain() {
+  FullConnection full;
+  SendAHugeFocusedSet(full);
+  Expect(full.outbox.WantsWritable());
+  Expect(full.outbox.WantsMenus());
+}
+
+// Covers: file-tracking R42: once asked for, the set is not asked for again.
+void TestAskingForTheSetAgainIsDoneOnce() {
+  FullConnection full;
+  SendAHugeFocusedSet(full);
+  full.outbox.AskedMenus();
+  Expect(!full.outbox.WantsMenus());
+  Expect(!full.outbox.WantsWritable());
+}
+
+// Covers: file-tracking R42: a new `focused-app` after the drop is a set the
+// core sends whole, so nothing is to be asked for.
+void TestAFocusedAppAfterTheDropNeedsNoAsking() {
+  FullConnection full;
+  SendAHugeFocusedSet(full);
+  full.outbox.Send(app::FocusedApp{2, false});
+  full.GiveRoomAndWrite();
+  Expect(!full.outbox.WantsMenus());
+  Expect(!full.outbox.WantsWritable());
+}
+
+// Covers: file-tracking R42: the set after a dropped one is kept.
 void TestTheSetAfterADroppedOneIsKept() {
   FullConnection full;
   SendAHugeFocusedSet(full);
@@ -536,6 +567,9 @@ void TestAFullConnectionKeepsTheNewestCellsAnswerOfEachGrid() {
 
 int main() {
   TestAFocusedSetPastTheBoundIsDropped();
+  TestADroppedFocusedSetIsToBeAskedForAgain();
+  TestAskingForTheSetAgainIsDoneOnce();
+  TestAFocusedAppAfterTheDropNeedsNoAsking();
   TestTheSetAfterADroppedOneIsKept();
   TestTheNewestAnswerOfAnAreaIsKeptApartFromARefusal();
   TestADragAndAViewportReplaceTheOnesKeptForTheirNode();

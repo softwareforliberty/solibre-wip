@@ -165,7 +165,12 @@ gathering for it in the desktop's worker's `ItemList`, and the core
 sends no further batch of a list it stopped passing on, whether focus
 moved or the desktop's worker could not take a batch. In the second case
 the core asks again once the desktop's worker can take messages, at most
-once per focus change or set. A `pick` goes to the app's worker, which
+once per focus change or set. The desktop's worker's outbox keeps at
+most 1,024 messages of the focused set for a desktop whose connection is
+full and drops a larger set whole (R42); when the connection then
+drains, the worker sends the core `menus-dropped`, and the core asks the
+focused app for its menus again with `send-menus`, the set coming whole
+from its `focused-app`. A `pick` goes to the app's worker, which
 checks the item is held and enabled before sending `picked`, as the core
 did, so a stale shortcut table picks nothing. The worker's `pop_up_menu`
 builds both the desktop's menus and apps' pop-up menus (ADR 0027), so
@@ -546,7 +551,10 @@ headers and the entry headers the Boundary rules allow.
   field. `worker.kdl` 9: `menu` and
   `focused-menu` take the same `count`, `menu-items` and
   `menu-items-end`, and `menu-item` the `submenu` flag; new `send-menus`
-  (core): the worker sends its app's `menu` set again; `window` of kind
+  (core): the worker sends its app's `menu` set again; new
+  `menus-dropped` (worker): the desktop's worker dropped a focused set it
+  could not keep, and the core asks the focused app for its menus again;
+  `window` of kind
   `menu` may name a `menu` owner.
 
 ### Desktop: `<DT>`
@@ -665,6 +673,7 @@ headers and the entry headers the Boundary rules allow.
 | --- | --- | --- |
 | File-operations | `watcher.h` | New names only; ports take no nullable pointer (ADR 0023). |
 | Undo | `StandIns::Restore`, `StandIns::Fits`, owner constants, `UndoStack::SetByteLimit`, `UndoStack::HeldBytes` | Four exported members (`Fits` says whether bytes more keep the stack within its byte limit, so a typing run ends where its text's growth would pass it, R40) and `constexpr` names; `UndoStack` holds its state behind its pimpl, and `StandIns` lives in the stack's Impl, so no layout. The export map's `solibre::undo::*` covers them. |
+| Memory | `GrowthBytes` on `FallibleVector` and `FallibleText` | New inline const members of the header-only library, no data member, no layout change; a typing run asks them, through `StandIns::Fits`, for the bytes its text's growth takes (R40). |
 | App framework | constructor overload, `recent_store.h`, `Document::Accepted` | No virtual added, no data member, no layout change; an app that never calls `Accepted` keeps today's `Refused`; `Read`'s meaning per ADR 0038. The map's `solibre::appframework::*` covers them. |
 | Toolkit | `MenuItemInfo` gains `is_submenu` and `submenu` (a layout change: it is reached only on the desktop's path, `kNotDesktop` for any other connection, as toolkit-polish's `checked` was, and the desktop is built with the toolkit, so no app built apart holds one), `Submenu`, `Menu::AddSubmenu`/`RemoveAt`/`Size`, `MenuWindowItem`, `MenuWindowSubmenu`, the `CreateMenuWindow` overload, `Application::AppId` (an optional, ADR 0023), `TextArea::OnHeld`; `TextField`, `TextArea` comments | New names; submenus of a menu window are on `desktop.h`'s desktop-only path, so `PopUpMenuCore` gains none; `MenuItem`, `PopUpMenu<T>`, `TextField`, `TextArea` keep their members; `Menu` keeps the layout it has on master (`application_`, `key_`, `items_`; ADR 0016): a menu's entry ids and its `Submenu` objects are held by the application's private state, keyed by the menu (`detail::MenuEntries`), and a test pins `sizeof(Menu)`; `Submenu` is a new class; `AreaRefusal::kStale` and `Error::kTooManyMenuItems` stay declared (values unshifted), never given. |
 

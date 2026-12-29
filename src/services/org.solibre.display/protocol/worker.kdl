@@ -301,4 +301,9 @@ interface "worker" version=11 max-size=8192 {
   // Asks the worker to send its menus again, in batches.
   message "send-menus" id=52 from="core" {
   }
+  // The desktop's worker dropped a focused set it could not keep for a
+  // connection that was full, and can take one again: the core asks the
+  // focused app's worker for its menus again.
+  message "menus-dropped" id=53 from="worker" {
+  }
 }

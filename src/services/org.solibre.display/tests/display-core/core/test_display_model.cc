@@ -4002,16 +4002,41 @@ void TestTheFocusedAppsSetPassesToTheDesktopsWorker() {
   CHECK(rig.output.printed.empty());
 }
 
+// How many `send-menus` the core has sent the app of the two at `place`.
+std::size_t SendMenusSentTo(const Rig &rig, const TwoApps &two,
+                            std::size_t place) {
+  return rig.output.To<worker::SendMenus>(two.world.apps.at(place).worker)
+      .size();
+}
+
 // Covers: file-tracking R42: the app that takes the focus is asked for its
 // menus, once, and the app that does not have it is not.
 void TestTheAppThatTakesTheFocusIsSentSendMenus() {
   Rig rig;
   const TwoApps two = OpenTwoApps(rig);
-  CHECK(rig.output.To<worker::SendMenus>(two.world.apps.at(1).worker).size() ==
-        1);
-  CHECK(rig.output.To<worker::SendMenus>(two.world.apps.at(0).worker).size() ==
-        1);
+  CHECK(SendMenusSentTo(rig, two, 1) == 1);
+  CHECK(SendMenusSentTo(rig, two, 0) == 1);
   CHECK(rig.output.printed.empty());
+}
+
+// Covers: file-tracking R42: the desktop's `menus-dropped` has the focused app
+// asked for its menus again, and no other app is.
+void TestTheDesktopsMenusDroppedAsksTheFocusedAppForItsMenusAgain() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  rig.model.OnWorker(two.world.desktop.worker, worker::MenusDropped{}, 0);
+  CHECK(SendMenusSentTo(rig, two, 1) == 2);
+  CHECK(SendMenusSentTo(rig, two, 0) == 1);
+  CHECK(rig.output.printed.empty());
+}
+
+// Covers: file-tracking R42: an app that is not the desktop sends no
+// `menus-dropped`.
+void TestAnAppsMenusDroppedIsAProtocolError() {
+  Rig rig;
+  const TwoApps two = OpenTwoApps(rig);
+  rig.model.OnWorker(two.world.apps.at(1).worker, worker::MenusDropped{}, 0);
+  CHECK(!rig.output.printed.empty());
 }
 
 // Covers: file-tracking R42: a list of 10,000 items passes batch by batch, and
@@ -4201,6 +4226,8 @@ int main() {
   TestTheDesktopIsSentTheFocusedAppsChecks();
   TestTheFocusedAppsSetPassesToTheDesktopsWorker();
   TestTheAppThatTakesTheFocusIsSentSendMenus();
+  TestTheDesktopsMenusDroppedAsksTheFocusedAppForItsMenusAgain();
+  TestAnAppsMenusDroppedIsAProtocolError();
   TestATenThousandItemMenuPassesBatchByBatch();
   TestTheDesktopsPickSendsTheFocusedAppPicked();
   TestTheDesktopsQuitAppAsksOrSignalsTheApp();

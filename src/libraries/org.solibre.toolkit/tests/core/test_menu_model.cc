@@ -24,13 +24,15 @@
 // work-proportional test below reads: the program's own replacement of
 // `new` and `delete`, over `malloc`.
 namespace {
-std::size_t g_requested_bytes = 0;  // NOLINT(readability-identifier-naming)
+// NOLINTNEXTLINE(readability-identifier-naming,cppcoreguidelines-avoid-non-const-global-variables)
+std::size_t g_requested_bytes = 0;
 }  // namespace
 
 // NOLINTBEGIN(cppcoreguidelines-no-malloc,cppcoreguidelines-owning-memory,misc-new-delete-overloads)
 void *operator new(std::size_t bytes) {
   g_requested_bytes += bytes;
-  void *block = std::malloc(bytes);
+  // `new` of no bytes still gives a block of its own.
+  void *block = std::malloc(bytes == 0 ? 1 : bytes);
   if (block == nullptr) {
     std::abort();
   }
@@ -278,7 +280,7 @@ void TestAMenuOfTenThousandEntriesIsBuiltInWorkProportionalToItsSize() {
     Expect(model.AddItem(menu, "Item " + std::to_string(each), "").has_value());
   }
   const std::size_t asked = g_requested_bytes - before;
-  Expect(asked <= 64 * 1024 * 1024);
+  Expect(asked <= std::size_t{64} * 1024 * 1024);
   Expect(GatheredMenus(model.Flush()).back().items.size() == 10000);
 }
 

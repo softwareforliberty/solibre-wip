@@ -218,6 +218,14 @@ of its node, when it is the last message kept, so a long drag is one message.
 The newest `text-viewport` of each node is kept besides, replacing the one
 kept before.
 
+For a desktop whose connection is full, the desktop's worker also keeps at most
+1,024 messages of the focused set (`focused-app`, `focused-menu`,
+`focused-menu-items`, `focused-menu-items-end`, `focused-menus-end`). A set that
+passes that is dropped whole, with the rest of its messages. When the connection
+has taken what is kept, the worker sends the core `menus-dropped`, and the core
+asks the focused app for its menus again, so the set comes whole from its
+`focused-app`.
+
 ## Text areas
 
 A `text-area` node holds multi-line text, shown wrapped to its width in the

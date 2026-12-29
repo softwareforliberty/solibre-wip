@@ -39,7 +39,8 @@ using ToCoreMessage =
                  protocol::worker::QuitApp, protocol::worker::OpenSettings,
                  protocol::worker::Pick, protocol::worker::RaiseWindow,
                  protocol::worker::OpenDocument, protocol::worker::WindowTitle,
-                 protocol::worker::SetVariant, protocol::worker::OpenAbout>;
+                 protocol::worker::SetVariant, protocol::worker::OpenAbout,
+                 protocol::worker::MenusDropped>;
 
 class WorkerOutput {
  public:
