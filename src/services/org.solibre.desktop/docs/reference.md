@@ -16,7 +16,17 @@ app closes it.
 | --- | --- |
 | `Solibre` | `About Solibre` |
 | `<app name>` | `About <name>`, `Settings…` (Super+,), `Quit <name>` (Super+Q); `Force Quit <name>` while the app is not responding |
-| further menus | what the app declared, at most 32 items each, as separators, titles, enabled or not, and shortcuts |
+| further menus | what the app declared, any number of items each, as separators, titles, enabled or not, shortcuts and submenu items |
+
+A submenu item shows `›` where a shortcut would be. The pointer coming onto
+an enabled one opens its submenu in a menu window beside it, its top level
+with the item's, and the pointer coming onto another item or a separator of the
+same menu closes it; a click on it picks nothing. A submenu is one level deep.
+
+A menu taller than its room on screen scrolls: a `▲` row shows at its top while
+items lie above and a `▼` row at its bottom while items lie below, the items
+moving one item's height every 50 ms while the pointer rests on an arrow row,
+and by the wheel. An arrow row picks nothing.
 
 An app's menus, those of the menu bar and its pop-up menus alike, may have
 checked items. An app marks an item checkable with its first `SetChecked`, and
@@ -91,7 +101,7 @@ dock order: `<app id> <pid> <state> <focused> <windows>`, the state being
 | Apps found | 16 |
 | Windows of an app | 256 (the display's limit for an app connection) |
 | Further menus of an app | 8 |
-| Items of a menu | 32 |
+| Items of a menu | any number, bound only by memory |
 | A manifest | 4 KiB |
 | An icon file | 40 KiB |
 

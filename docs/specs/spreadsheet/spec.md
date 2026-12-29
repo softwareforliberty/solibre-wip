@@ -497,6 +497,9 @@ text, and `Grid` takes a selection as a cell so a range can follow.
   Now: app-framework R8, R9: the document layer is the public app
   framework's (`solibre::appframework`, `<solibre/app-framework/document.h>`),
   not the toolkit's; what it does is unchanged.
+  Now: file-tracking R19 to R27, R33: the document layer also follows each
+  document's file and keeps the recent documents, so the `File` menu has
+  Open Recent after `Open…`.
 - **R53:** The document layer shows the Save and Open windows through
   `FileChoosers`, a port the app gives it (Toolkit API). Spreadsheet's are
   text-editor's [Save and Open windows](../text-editor/spec.md#save-and-open-windows),
@@ -1126,4 +1129,5 @@ None.
 | 2026-12-25 | R25, R52, R53, Toolkit API (`Document`, `DocumentController`, `DocumentFiles`, `FileChoosers`) | `Now: app-framework R8, R10, R16, R18` lines: the document layer and `FileChoosers` are the app framework's, `main.cc` makes the windows with `MakeFileChoosers`, and Spreadsheet links the toolkit, the undo library and the app framework and no file library; behavior unchanged | app-framework R26, build batch 3, entry 3. |
 | 2026-12-28 | R46 | A `Now: file-tracking switch step I2b` line: the toolkit's grid input opens the edit while the formula is typed, so the `sheet-window` reference is retaken, showing the open edit field and the formula in the bar | file-tracking I2b (build batch 6, step I2b) |
 | 2026-12-28 | Glossary (Grid event) | A `Now: file-tracking R46` line: the worker keeps no grid events for the app; `grid-event` is gone | file-tracking J (build batch 7a) |
+| 2026-12-29 | R52 | A `Now: file-tracking R19 to R27, R33` line: the document layer follows files and keeps the recent documents, so the `File` menu has Open Recent | file-tracking entry 33 |
 | 2026-12-29 | R16, R34 | `Now: file-tracking R45, R46` lines: the grid's selection and edit are the toolkit's; the worker draws | file-tracking entry 26 |

@@ -126,6 +126,14 @@ count of font files) and one `text-font` for each file, which the worker sends
 after `environment` when the app joins, and again when its core's theme
 changes. The toolkit lays text out with them, at `environment`'s scale, as the
 worker draws it (R44).
+A menu item may be a submenu item (`submenu`): its items follow the menu's own
+as a list of their own, in `menu-items` batches whose `list` is the item's id,
+and a `create-window` of a menu window names the submenu's window
+(`submenu-window`). The worker draws `›` on a submenu item and opens its menu
+window beside it, up to three menu windows at once (R36). A menu or pop-up
+menu taller than its room scrolls: the worker draws `▲` and `▼` rows, moves
+the items one item's height every 50 ms while the pointer rests on one, and by
+the wheel (R43). A list has no count limit but memory (R42).
 The worker edits no text and keeps no undo history, so the messages that
 reported or ordered its edits are gone, with the fields that numbered them:
 `edited`, `submitted`, `area-edited`, `undo-text`, `text-break`, `text-step`

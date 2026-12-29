@@ -134,6 +134,16 @@ Checkboxes and radio groups, like switches, flip in the worker at once and
 tell the app. Tooltips are drawn by the worker inside the window after the
 tree, so they appear while the app is busy.
 
+## Menus
+
+A menu holds any number of entries, as macOS's do, so the toolkit sends each
+list in batches and holds no count of its own: only memory bounds it (R42). A
+submenu item, one level deep, carries its items as a list of their own; the
+desktop draws and opens it without the app, and a pick of one of its items
+reaches the app like any other. A menu taller than its room scrolls in the
+worker (R43). The File menu's Open Recent is a submenu the app framework
+rebuilds as the recent documents change.
+
 ## Not done yet
 
 The text clipboard, a toolkit manifest format, wrapping containers and grids,

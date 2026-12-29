@@ -771,6 +771,13 @@ Now: toolkit-showcase (the `app` interface is version 9 and `worker` version
 `open-pop-up` gains `beside`; `cursor-shape` gains `across`; the messages
 `set-choice`, `chosen`, `set-divider`, `divided`, `set-tooltip`, `scroll-to`
 and `box-sized` are new; the versions' other messages stay).
+Now: file-tracking Menu protocol (the `app` interface is version 12 and
+`worker` version 11, each risen in place: the menu lists cross in batches,
+`menu-items`, `menu-items-end`, `focused-menu-items` and
+`focused-menu-items-end`, and the heads `set-menu`, `focused-menu`, `menu`,
+`open-pop-up` and a menu window's `create-window` carry a `count` in place of
+`items`; a submenu item and `create-window`'s `submenu-window` are new; the
+Text protocol's messages are new too).
 Now: toolkit-polish App interface (the `app` interface is version 10 and
 `worker` version 9, each risen in place, the earlier version's messages not
 kept: `item` gains `enabled`, `selection-focus`, `focus-ring` and `overlay`;
@@ -1466,4 +1473,5 @@ None.
 | 2026-12-22 | Interfaces and messages | A `Now: toolkit-showcase` line: the `app` interface is version 9 and `worker` version 8, with the new node kinds, fields and messages | toolkit-showcase Q2, R9, R12, R17, R22 to R25, R47 (build batch 1, entry 1.2) |
 | 2026-12-23 | Scene nodes, Tree rules | `Now: toolkit-showcase` lines: the divider and the tooltip, and the rules of `set-divider`, `scroll-to` and `set-tooltip` | toolkit-showcase R9, R12, R47 (build batch 2, entries 2.4 to 2.7) |
 | 2026-12-25 | R6, Interfaces and messages, Scene nodes | `Now: toolkit-polish` lines: a full connection also keeps the newest `area-caret` of each text area (R44); the `app` interface is version 10 and `worker` version 9; the nodes' own enabled setting, inner-selection focus, focus ring setting, label link, overlay with its half-width cap, chosen corners and edges, the caret report and the checkable item's role | toolkit-polish R41 (build batch 4, entry 4.1) |
+| 2026-12-29 | Interfaces and messages | A `Now: file-tracking Menu protocol` line: the `app` interface is version 12 and `worker` version 11, with the menu lists in batches | file-tracking entry 33 |
 | 2026-12-29 | R6 | A `Now: file-tracking R46` line: a full connection keeps the app's input to fields, areas and grids in order, up to 1,024 | file-tracking entry 26 |

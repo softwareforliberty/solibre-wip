@@ -49,6 +49,8 @@ developer through `make run` and `make smoke-test`.
   system, a clock and status items in the menu bar, keyboard navigation of
   menus, submenus, and dragging from a title into a menu (checked items
   are in scope since toolkit-polish R46).
+  Now: file-tracking R29, R36: submenus are in scope, one level deep, opened
+  by the pointer; keyboard navigation of them and dragging stay out.
 - Arranging, pinning or removing tiles, names shown on hover, launch
   animations, and a translucent or rounded dock.
 - In Files: opening files (task 7), dates, live updates, going above the
@@ -288,6 +290,10 @@ developer through `make run` and `make smoke-test`.
   `commit`. Its worker keeps them and the core relays them to the desktop,
   so they need no answer from the app. One that breaks
   [Limits](#limits) is a protocol error.
+  Now: file-tracking R29, R42: a menu's items cross in batches (`menu-items`,
+  then `menu-items-end`) after its `set-menu`, which carries their `count`,
+  and a submenu item's items follow as a list of their own; the 32-item limit
+  is gone.
 - **R23:** The menu bar shows, left to right, the System menu's title,
   then, with a focused app, the app menu's title (its name) and its
   further menus' titles in order, as [Menu bar](#menu-bar) draws them.
@@ -316,10 +322,15 @@ developer through `make run` and `make smoke-test`.
   keyboard focus the core would make while a menu is open (a window shown,
   R16's move, R17's raise or R72's move) first closes the menu as Escape
   does, and focus then goes where that change says.
+  Now: file-tracking R36: the pointer on an enabled submenu item opens its
+  submenu in a menu window beside it; a press outside every menu window
+  closes the menu and its submenu.
 - **R27:** A left click on an enabled item closes its menu and picks it: an
   app's own item sends that app `picked` with its id; the System menu's
   and app menu's act as R24 and R25 say. A click on a disabled item or a
   separator does nothing.
+  Now: file-tracking R36: a click on a submenu item picks nothing and
+  closes nothing; a click on an item of a submenu picks it as for any item.
 - **R28:** A menu of an app that is not responding, paused (`SIGSTOP`) or
   gone still
   opens, and its items still pick: About and Quit act at once, and a
@@ -707,7 +718,7 @@ toolkit's stock icons, read from the theme's folder in the same way (R31).
 | `create-window` | app | version 2's, and `kind` (`normal`, `bar`, `dock`, `menu`); `x`, `y` (0 to 8192, used for `bar`, `dock` and an unanchored `menu`); `anchor` (a node, or none). An anchored `menu` gives width and height 0 and an `anchor` naming a node of the desktop's `bar` window, and is placed and sized as [Menus](#menus) says, its `x` and `y` ignored. A protocol error: an `anchor` naming no node, or a node outside the `bar` window or before it exists, or with a width or height other than 0, or on another kind; a width or height of 0 anywhere else, a `menu` with no `anchor` included; a second `bar` or `dock`, or a third `menu`, while the others exist ([Limits](#limits)) |
 | `set-surface` | app | version 2's, and `alpha` (R41) |
 | `set-button` | app | version 2's, and `hover-events`: true when the app asks for `hovered` for this button (`Button::OnHovered` set) |
-| `set-menu` | app | `menu` (0 to 7, at most the app's count of further menus: replacing that menu, or adding one at the end; a higher one is a protocol error); `title` (1 to 64 bytes of display text); `items`, at most 32, each `item` (0 for a separator, else 1 to 2³¹ − 1), `title` (at most 64 bytes of display text, empty for a separator), `enabled` and `shortcut` (empty, or as [Limits](#limits) says) |
+| `set-menu` | app | `menu` (0 to 7, at most the app's count of further menus: replacing that menu, or adding one at the end; a higher one is a protocol error); `title` (1 to 64 bytes of display text); `items`, at most 32, each `item` (0 for a separator, else 1 to 2³¹ − 1), `title` (at most 64 bytes of display text, empty for a separator), `enabled` and `shortcut` (empty, or as [Limits](#limits) says). Now: file-tracking R42: no `items`; `count` says how many `menu-items` entries follow |
 | `remove-menu` | app | `menu`: removes it and every later one |
 | `set-app` | app | `settings` |
 | `set-title` | app | `window`; `title`, as `create-window`'s: the window's new title, in its title bar and the record, at the next `commit` |
@@ -724,7 +735,7 @@ The desktop's messages, which only its connection sends or gets (R34):
 | `found-app` | worker | `app` (its place in dock order, 0 to 15); `count` (the number of found apps, 1 to 16); `id`; `name`; `bundle` (its folder's path, at most 255 bytes); `icon` (empty for none); one for each found app |
 | `app-state` | worker | `app`; `state` (`stopped`; `starting`, from its start's request until its first window is shown; `running`; `not-responding`); `windows` (0 to 256, scene-workers' Limits) |
 | `focused-app` | worker | `app` (−1 for none); `settings` (R25) |
-| `focused-menu`, `focused-menus-end` | worker | the focused app's further menus, as `set-menu`'s fields, then their end |
+| `focused-menu`, `focused-menus-end` | worker | the focused app's further menus, as `set-menu`'s fields, then their end. Now: file-tracking R42: with a `count` of items, which follow as `focused-menu-items` and `focused-menu-items-end` |
 | `dismiss` | worker | none: while a `menu` window is shown, a press outside the desktop's windows or on the `dock`, a change of keyboard focus the core would make, or a taken press (R26, R29) |
 | `activate`, `quit-app`, `open-settings` | desktop | `app` |
 | `pick` | desktop | `app`; `item` |
@@ -835,6 +846,12 @@ items in `create-window`, no widgets, and the worker builds the menu from them
 in this look; a menu is at most 480 units wide, an item's title, then its
 shortcut, cut to fit ending in an ellipsis. The worker reports a pick and
 Escape as `pop-up-answer`, and the desktop closes the window.
+
+Now: file-tracking R36, R42, R43: a submenu item draws `›` in its shortcut's
+place and opens its submenu beside it, the submenu's top level with the
+item's; a menu has any number of items, and one taller than its room on
+screen scrolls with `▲` and `▼` rows, by the wheel, and while the pointer
+rests on an arrow row.
 
 Now: toolkit-parts R27 (Menus): each menu is a `PopUpMenu` over
 `Desktop::CreateMenuWindow(anchor, menu)`, whose answer is the row picked or
@@ -967,10 +984,10 @@ Accessibility roles gain `menu-bar`, `menu`, `menu-item` and `toolbar`.
 
 | Limit | Value |
 | --- | --- |
-| An app's further menus | 8; 32 items each; titles of at most 64 bytes of display text |
+| An app's further menus | 8; 32 items each; titles of at most 64 bytes of display text. Now: file-tracking R42: any number of items, bound only by memory |
 | Item ids | unique among one app's menus, separators' 0 aside |
 | A shortcut | `Super+` or `Super+Shift+`, then `A` to `Z` or `0` to `9`; not `Super+Q` or `Super+W`; unique among one app's items |
-| Desktop windows | the desktop's only: one `bar`, one `dock`, at most 2 `menu` |
+| Desktop windows | the desktop's only: one `bar`, one `dock`, at most 2 `menu`. Now: file-tracking R36: at most 3, the third a submenu |
 | `open`s kept for a busy or hung app | Now: text-editor R15: 8 |
 | Found apps | 16 |
 | Unidentified connections | 8 of the core's 16 app connections (R8) |
@@ -1410,3 +1427,4 @@ None.
 | 2026-12-25 | Scope, Menus | A `Now: toolkit-polish R46, R48, R49` line: menu bar menus may have checked items, and every item of a menu holding a checkable item keeps the check gutter; checked items leave the out-of-scope list | toolkit-polish R41 (build batch 4, entry 4.1) |
 | 2026-12-24 | Smoke test | A `Now: toolkit-showcase R44` line already in the spec without a row: every reference showing the demo's window shows the sidebar | docs-reviewer rebuild-1, toolkit-showcase R44 |
 | 2026-12-24 | About windows | A `Now: adoption R9` line: the About window's column is the toolkit's card layout, centered both ways, with the card's padding | adoption R9, build batch 1, entry 6. |
+| 2026-12-29 | Out of scope, R22, R26, R27, Menus, App interface, Limits | `Now: file-tracking R29, R36, R42, R43` lines: submenus one level deep, menu lists in batches with no 32-item limit, scrolling menus, three menu windows | file-tracking entry 33 |

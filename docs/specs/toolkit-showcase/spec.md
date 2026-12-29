@@ -244,7 +244,7 @@ pinned-folders are the specs in `docs/specs/<name>/spec.md`.
   picking one selects it, retitles the button and tells the app; nothing
   chosen changes nothing. Both wait for the app, as a pop-up menu's answer
   does. Its options are 1 to 32 titles and separators as a pop-up menu's
-  items, each enabled or not, each with the app's value; it can be
+  items (Now: file-tracking R42: 1 or more, bound only by memory), each enabled or not, each with the app's value; it can be
   disabled. The first option added is selected unless set; with no option
   the button shows only its chevron and a click opens nothing.
   `SetSelected` of a value it doesn't have or of a disabled option, and
@@ -663,4 +663,5 @@ None.
 | 2026-12-24 | Reference cases, R32 | The `tooltip` case is the toolkit's own 320 × 160 window, not the Controls page; the select is named by a `Sidebar mode` caption above it | Fix round 1 (spec-reviewer 1, 2): R48 is checked by a native test, and the case drew a synthetic window |
 | 2026-12-24 | R41 | A `Now: adoption R2` line: the demo's Save and Open windows show the pinned folders and follow their changes | adoption R2, build batch 3, entry 2. |
 | 2026-12-25 | R25, Stock widgets, Out of scope | `Now: toolkit-polish` lines: every item of a menu holding a checkable item keeps the check gutter and menu bar menus may have checked items; every disabled choice reads as disabled; a ring draws above the window's content and a grid with a selected cell draws none | toolkit-polish R41 (build batch 4, entry 4.3) |
+| 2026-12-29 | R24 | A `Now: file-tracking R42` line: a `Select` holds any number of options | file-tracking entry 33 |
 | 2026-12-25 | R41 | A `Now: app-framework R17, R29` line: both file libraries are public and the demo links both, over the file-chooser library's own chooser types | app-framework R26, build batch 3, entry 3. |

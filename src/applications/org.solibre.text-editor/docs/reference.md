@@ -18,6 +18,7 @@ is one for Text Editor. Asking for one that is shown raises it.
 | --- | --- | --- |
 | New | Super+N | opens an untitled document |
 | Open… | Super+O | the Open window |
+| Open Recent | none | a submenu of the recent documents, newest first, then `Clear Menu`; a pick opens that file |
 | Close Window | Super+W | the document window that last had the focus |
 | Save | Super+S | the same; an untitled document acts as Save As |
 | Save As… | Super+Shift+S | the same |

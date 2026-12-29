@@ -289,7 +289,8 @@ widgets](#stock-widgets) says.
 
 ### Pop-up menu
 
-- **R24:** `PopUpMenu` holds 1 to 32 items, each a title, an optional
+- **R24:** `PopUpMenu` holds 1 to 32 items (Now: file-tracking R42: 1 or
+  more, bound only by memory), each a title, an optional
   shortcut text drawn at its end, whether it is enabled, and the app's
   value, or a separator. `Show` opens it below a widget of a shown window,
   its left at the widget's left, or with its top-left at a point in a
@@ -314,7 +315,8 @@ widgets](#stock-widgets) says.
 - **R26:** A pop-up menu belongs to the window it is shown in, the
   widget's or the point's, and one shown while that window hasn't keyboard
   focus closes at once, answering none. A title outside 1 to 64 bytes of
-  display text, a shortcut text over 16 bytes, no items or more than 32, a
+  display text, a shortcut text over 16 bytes, no items or more than 32
+  (Now: file-tracking R42: no items only), a
   widget in no shown window or in a hidden box (R70), a window that is
   closing in this turn, and a point outside its window's content give
   `kOutOfRange`, showing nothing. A shortcut text binds no key.
@@ -749,7 +751,7 @@ widgets](#stock-widgets) says.
 | `key` (worker) | gains `modifiers`: Super, Shift, Alt, Ctrl as bits |
 | `region` `clicked` (worker) | gains `modifiers` |
 | `create-window` (app) | gains `buttons` (close, minimize, zoom), `owner` (a window of the sender, or none) and kind `panel`; a dialog is a `normal` window with an `owner` |
-| pop-up menu | app to worker: open at a node, or at a point of a window, with its items; worker to app: the picked item, or none, once |
+| pop-up menu | app to worker: open at a node, or at a point of a window, with its items; worker to app: the picked item, or none, once. Now: file-tracking R42: `open-pop-up` has a `count`, and the items follow in `menu-items` batches |
 | `about` (worker) | none (R32) |
 | `cursor-shape` (`worker` protocol, worker to core) | gains `pointer` (2) (R74) |
 | node `role` (app) | gains `link` (R72) |
@@ -956,7 +958,7 @@ boot 2 rows after `app about`:
 | Limit | Value |
 | --- | --- |
 | Watched descriptors | 64 per application |
-| Pop-up menus | one open per app; 32 items, titles 1 to 64 bytes, shortcut texts at most 16; at most 480 units wide |
+| Pop-up menus | one open per app; 32 items (Now: file-tracking R42: any number), titles 1 to 64 bytes, shortcut texts at most 16; at most 480 units wide |
 | Undo steps | none by default; a set limit 1 to 1,000 per stack |
 | Tabs | 1 to 16 per tab view, titles 1 to 32 bytes |
 | Undo step names | 1 to 59 bytes of display text |
@@ -1181,4 +1183,5 @@ None.
 | 2026-12-24 | R43, R55, R57, `Window` and `UndoStack` rows of Toolkit API | `Now: app-framework R2 to R6` lines: the undo stack is the public undo library's, the items are `toolkit::AddUndoItems`, `Window` gains `OnClosed` | builder (app-framework batch 2) |
 | 2026-12-25 | R20, Out of scope, Toolkit API (`StatusBar`), Stock widgets (Status bar, Link) | `Now: toolkit-polish` lines: the two status bar styles and sizes, the shown setting, the bars of Text Editor and Spreadsheet, and the Link's disabled color | toolkit-polish R41 (build batch 4, entry 4.3) |
 | 2026-12-25 | R41, R43, R53, R60, R61, `Application` row | `Now: app-framework` lines: the chooser port and `Document` are the app framework's, Text Editor's choosers come from `MakeFileChoosers`, the R43 line names R43 to R52 only, and `Application::UndoStack()` gives an `undo::UndoStack` | project-docs-reviewer, spec-reviewer (app-framework rebuild-1) |
+| 2026-12-29 | R24, R26, `open-pop-up`, Limits | `Now: file-tracking R42` lines: a pop-up menu holds any number of items, sent in batches after an `open-pop-up` with a `count` | file-tracking entry 33 |
 | 2026-12-29 | R44, R51 | `Now: file-tracking R40` lines: typing steps are the toolkit's, and a field or area kept out of every stack has a stack of its own | file-tracking entry 26 |
