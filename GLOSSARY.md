@@ -404,6 +404,21 @@ gives each cell, and the text typed on a cell, and holds no values of its
 own.
 _Avoid:_ table, table view, data grid
 
+**Cell editor:**
+The text field a grid makes and owns, which an edit opens in over its
+cell. It's styled as the cell: no frame, the cell's fill and font, and its
+text where the cell's text is drawn. Earlier specs call it Spreadsheet's
+edit field.
+_Avoid:_ field editor, in-cell editor, overlay field
+
+**Linked field:**
+A text field an app links to a grid with `SetLinkedField`, in which an
+edit of the selected cell can open as well as in the cell editor; the grid
+keeps the two in step while an edit is open, and what the field shows
+otherwise is the app's. Spreadsheet's formula bar is one. Earlier specs
+call it the grid's formula bar.
+_Avoid:_ formula bar (outside Spreadsheet), bar, buddy field
+
 **Sheet:**
 The cells of one Spreadsheet document, addressed by column letter and row
 number, such as `B7`.
