@@ -252,6 +252,19 @@ instance::run_weight() {
   _instance::run_weight "$1"
 }
 
+# Starts this run's view from a copy of another view, before any step has
+# used it: an audit's from the gate view (scripts/lib/checkout-times.sh's
+# keep_audit_view_record). It copies only when the other view's hold is free
+# now and a check passes while it is held. Needs the run opened.
+# Arguments:
+#   The view to copy, then the check and its arguments.
+# Returns:
+#   0 when copied; 3 when the hold was busy or the check failed; another
+#   status when the copy failed, and the run's view is then open and empty.
+instance::copy_view() {
+  _instance::copy_view "$@"
+}
+
 # Removes the checkout's instance, or in a child worktree empties its folder in
 # its parent's work volume (R30). Opens nothing: it needs no instance to run.
 instance::remove() {

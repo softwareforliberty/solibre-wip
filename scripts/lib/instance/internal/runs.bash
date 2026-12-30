@@ -181,6 +181,30 @@ _instance::open_folders() {
 }
 
 #######################################
+# Starts the run's view from a copy of another (instance::copy_view). The
+# other view's hold is taken shared, and only if free now: a gate copy's run
+# holds its view for the whole run, and an audit waiting for one would only
+# lose the time it means to save.
+# Globals:
+#   INSTANCE_VIEW
+# Arguments:
+#   The view to copy, then the check and its arguments.
+#######################################
+_instance::copy_view() {
+  local from="$1" status=0
+  shift
+  [[ -n "${INSTANCE_VIEW}" && "${from}" != "${INSTANCE_VIEW}" ]] || return 1
+  _instance::try_hold "${from}" shared || return
+  if "$@"; then
+    _instance::setup copy-view "${from}" "${INSTANCE_VIEW}" || status=$?
+  else
+    status=3
+  fi
+  _instance::unhold "${from}" shared
+  return "${status}"
+}
+
+#######################################
 # Prints, NUL separated, the tracked files of the tree as one tar, with the
 # times they have, for a gate copy's files to reach the instance (flow 5). The
 # host's tar leaves its own metadata out.

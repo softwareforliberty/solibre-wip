@@ -29,7 +29,23 @@ instance_context() { printf '%s\\n' "${PARENT}" name "${KIND}" child; }
 cd "${CHILD}"
 take_parent_times || exit
 printf 'keep=%s\\n' "${INSTANCE_KEEP_VIEW:-}"
+printf 'gate=%s\\n' "${AUDIT_VIEW_GATE_RECORD:-}"
 """
+
+# The run's open, after the take: the copy of the gate view stands in for
+# the instance's, running the check as the instance's does while it holds
+# the gate view, and ending as COPY says when the check passes.
+_OPEN = """
+instance::copy_view() {
+  shift
+  "$@" || return 3
+  return "${COPY:-0}"
+}
+keep_audit_view_record || exit
+"""
+
+GATE_RECORD = Path("build/gate-copy-sources")
+GATE_MARK = Path("build/gate-copy-view")
 
 
 def _blob(folder: Path, name: str) -> str:
@@ -56,9 +72,11 @@ def child(checkout: Path) -> Path:
     return checkout.parent / "child"
 
 
-def _take(child: Path, kind: str = "audit", **env: str) -> Outcome:
+def _take(
+    child: Path, kind: str = "audit", before: str = "", after: str = "", **env: str
+) -> Outcome:
     return run_bash(
-        _TAKE,
+        before + _TAKE + after,
         cwd=child.parent,
         sources=[TIMES],
         env={
@@ -173,12 +191,7 @@ def test_a_file_edited_in_the_tree_keeps_its_new_time_and_is_marked(
 def test_too_many_differences_start_the_view_empty(child: Path) -> None:
     parent = child.parent / "checkout"
     _record(parent / RECORD, {"a.txt": "changed"})
-    outcome = run_bash(
-        "AUDIT_VIEW_MOST_CHANGED=1\n" + _TAKE,
-        cwd=child.parent,
-        sources=[TIMES],
-        env={"PARENT": str(parent), "CHILD": str(child), "KIND": "audit"},
-    )
+    outcome = _take(child, before="AUDIT_VIEW_MOST_CHANGED=1\n")
     assert outcome.status == 0, outcome.output
     assert "keep=\n" in outcome.output
     assert not (parent / RECORD).exists()
@@ -198,6 +211,120 @@ def test_the_times_are_taken_once_a_tree(child: Path) -> None:
     )
     assert outcome.status == 0, outcome.output
     assert not _old(child / "a.txt")
+
+
+def _gate_view(parent: Path, entries: dict[str, str]) -> None:
+    _record(parent / GATE_RECORD, entries)
+    (parent / GATE_MARK).touch()
+
+
+def _take_and_open(child: Path, script: str = "", **env: str) -> Outcome:
+    return _take(child, after=script + _OPEN, **env)
+
+
+def test_a_first_audit_starts_from_a_gate_view_of_its_tree(child: Path) -> None:
+    parent = child.parent / "checkout"
+    names = ("a.txt", "b.txt", ".gitignore")
+    blobs = {n: _blob(child, n) for n in names}
+    _gate_view(parent, blobs)
+    outcome = _take_and_open(child)
+    assert outcome.status == 0, outcome.output
+    assert "keep=\n" in outcome.output
+    assert "gate=\n" not in outcome.output
+    assert "the audit view starts from the gate view" in outcome.output
+    assert _old(child / "a.txt")
+    assert _old(child / "b.txt")
+    assert _read(parent / RECORD) == blobs
+    assert not (parent / "build/audit-view-sources.new").exists()
+    assert not (parent / "build/audit-view-sources.seed").exists()
+    assert not (parent / "build/audit-view-sources.gate").exists()
+
+
+def test_a_file_unlike_the_gate_view_keeps_its_new_time_and_is_marked(
+    child: Path,
+) -> None:
+    parent = child.parent / "checkout"
+    _gate_view(
+        parent,
+        {"a.txt": _blob(child, "a.txt"), "b.txt": "0" * 40, ".gitignore": "x"},
+    )
+    outcome = _take_and_open(child)
+    assert outcome.status == 0, outcome.output
+    assert _old(child / "a.txt")
+    assert not _old(child / "b.txt")
+    recorded = _read(parent / RECORD)
+    assert recorded["b.txt"] == "changed"
+    assert recorded["a.txt"] == _blob(child, "a.txt")
+
+
+def test_an_unmarked_gate_view_is_not_planned_from(child: Path) -> None:
+    parent = child.parent / "checkout"
+    _record(parent / GATE_RECORD, {"a.txt": _blob(child, "a.txt")})
+    outcome = _take(child)
+    assert outcome.status == 0, outcome.output
+    assert "gate=\n" in outcome.output
+    assert _old(child / "b.txt")
+    assert not (parent / "build/audit-view-sources.seed").exists()
+
+
+def test_a_gate_view_too_unlike_the_tree_is_not_planned_from(
+    child: Path,
+) -> None:
+    parent = child.parent / "checkout"
+    _gate_view(parent, {"a.txt": "changed"})
+    outcome = _take(child, before="AUDIT_VIEW_MOST_CHANGED=1\n")
+    assert outcome.status == 0, outcome.output
+    assert "gate=\n" in outcome.output
+    assert _old(child / "a.txt")
+
+
+@pytest.mark.parametrize(
+    "between",
+    [
+        pytest.param('rm "${PARENT}/build/gate-copy-view"\n', id="mark-gone"),
+        pytest.param(
+            'printf "x a.txt\\0" >"${PARENT}/build/gate-copy-sources"\n',
+            id="record-changed",
+        ),
+    ],
+)
+def test_a_gate_view_changed_since_the_plan_is_not_copied(
+    child: Path, between: str
+) -> None:
+    parent = child.parent / "checkout"
+    names = ("a.txt", "b.txt", ".gitignore")
+    _gate_view(parent, {n: _blob(child, n) for n in names})
+    outcome = _take_and_open(child, between)
+    assert outcome.status == 0, outcome.output
+    assert "the audit view starts from the gate view" not in outcome.output
+    assert _read(parent / RECORD) == {n: _blob(child, n) for n in names}
+    assert not (parent / "build/audit-view-sources.seed").exists()
+
+
+def test_a_failed_copy_leaves_the_record_of_an_empty_start(child: Path) -> None:
+    parent = child.parent / "checkout"
+    _gate_view(
+        parent,
+        {"a.txt": _blob(child, "a.txt"), "b.txt": "0" * 40, ".gitignore": "x"},
+    )
+    outcome = _take_and_open(child, COPY="1")
+    assert outcome.status == 0, outcome.output
+    assert "the audit view starts from the gate view" not in outcome.output
+    assert _read(parent / RECORD)["b.txt"] == _blob(child, "b.txt")
+    assert not (parent / "build/audit-view-sources.seed").exists()
+
+
+def test_a_kept_audit_view_does_not_start_from_the_gate_view(
+    child: Path,
+) -> None:
+    parent = child.parent / "checkout"
+    names = ("a.txt", "b.txt", ".gitignore")
+    _record(parent / RECORD, {n: _blob(child, n) for n in names})
+    _gate_view(parent, {n: _blob(child, n) for n in names})
+    outcome = _take(child)
+    assert outcome.status == 0, outcome.output
+    assert "keep=1\n" in outcome.output
+    assert "gate=\n" in outcome.output
 
 
 def test_a_check_all_tree_keeps_no_record(child: Path) -> None:

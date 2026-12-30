@@ -803,6 +803,37 @@ cmd_open_view() {
     "${RUN_DIR}/$1" || die "cannot mount the $1 view"
 }
 
+# Mounts a view whose upper starts as a copy of another view's: an audit's
+# from the gate view a vibe's last handoff gate left, built from nearly the
+# audit's tree (scripts/lib/checkout-times.sh's keep_audit_view_record). Both
+# views have the same lower layers, so the copy holds what the other view
+# held. cp -a keeps the overlay's whiteouts and trusted.overlay attributes
+# and every time. The caller holds both views and has checked what the other
+# holds. A copy that fails leaves the view mounted and empty, and fails.
+# Arguments: the view to copy, then the view.
+cmd_copy_view() {
+  [ "$(mode)" = checkout ] || die 'no views in the shared instance'
+  [ "$#" -eq 2 ] && [ "$1" != "$2" ] || die 'usage: copy-view <from> <view>'
+  for _cv_view in "$1" "$2"; do
+    case "${_cv_view}" in
+      gate | audit | check-all | base) ;;
+      *) die "no view ${_cv_view}" ;;
+    esac
+  done
+  if mountpoint -q "${RUN_DIR}/$2"; then
+    umount -l "${RUN_DIR}/$2"
+  fi
+  rm -rf "${WORK:?}/$2" "${STATE:?}/copy-$2"
+  if [ -d "${WORK}/$1" ] && cp -a "${WORK}/$1" "${STATE}/copy-$2" \
+    && mv "${STATE}/copy-$2" "${WORK}/$2"; then
+    cmd_open_view --reuse "$2"
+    return 0
+  fi
+  rm -rf "${STATE:?}/copy-$2"
+  cmd_open_view "$2"
+  die "cannot copy the $1 view"
+}
+
 # Empties a folder of the work volume, never the build tree or the sandbox's
 # own state. Arguments: the folder.
 cmd_empty() {
@@ -1150,12 +1181,13 @@ exec "$@"'
 
 main() {
   [ "$#" -gt 0 ] \
-    || die 'usage: step-sandbox init|open-view|empty|end-run|run|weight|log|log-read'
+    || die 'usage: step-sandbox init|open-view|copy-view|empty|end-run|run|weight|log|log-read'
   _main_cmd=$1
   shift
   case "${_main_cmd}" in
     init) cmd_init "$@" ;;
     open-view) cmd_open_view "$@" ;;
+    copy-view) cmd_copy_view "$@" ;;
     empty) cmd_empty "$@" ;;
     end-run) cmd_end_run "$@" ;;
     vendor-in-use) cmd_vendor_in_use ;;

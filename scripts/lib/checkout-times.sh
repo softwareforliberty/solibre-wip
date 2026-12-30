@@ -112,6 +112,11 @@ AUDIT_VIEW_RECORD=build/audit-view-sources
 # anyway, and a file marked changed has its includers keyed again at every
 # audit until the view starts empty.
 AUDIT_VIEW_MOST_CHANGED=300
+# The gate view's record and mark, in the same checkout, which
+# scripts/on-commit/lib/run.bash keeps: while the mark is there and no gate
+# copy's run holds the view, the gate view holds what the record says.
+GATE_VIEW_RECORD=build/gate-copy-sources
+GATE_VIEW_MARK=build/gate-copy-view
 
 # Keeps an audit's view between audits. vibes makes the audit's worktree
 # afresh for each audit, and the view used to be emptied with it, so each
@@ -123,44 +128,119 @@ AUDIT_VIEW_MOST_CHANGED=300
 # takes the parent's time only when it also holds what the record says, and
 # the record left marks each file that differs changed, which holds however
 # the audit ends, as the view may keep objects built from its content
-# before. Otherwise the view starts empty, and the record goes until the run
-# has emptied it (keep_audit_view_record): what a view emptied first holds
-# was all built from this tree.
+# before. Otherwise the view starts empty, or from the gate view
+# (plan_gate_view_start), and the record goes until the run has opened it
+# (keep_audit_view_record): what a view emptied first holds was all built
+# from this tree.
 # Globals:
 #   TREE_BLOBS, PARENT_SAME (read and changed), AUDIT_VIEW_MOST_CHANGED,
 #   INSTANCE_KEEP_VIEW (set, exported, when the view is kept)
 # Arguments:
 #   The record.
 take_audit_view_times() {
-  local record="$1" hash path differ=0
-  local -A recorded=()
-  if [[ -f "${record}" ]]; then
-    while IFS=' ' read -r -d '' hash path; do
-      recorded[${path}]="${hash}"
-    done <"${record}"
-  fi
-  for path in "${!TREE_BLOBS[@]}"; do
-    [[ "${recorded[${path}]:-}" == "${TREE_BLOBS[${path}]}" ]] || differ=$((differ + 1))
-  done
+  local record="$1"
+  read_view_record "${record}"
   mkdir -p -- "${record%/*}" || return 1
-  if [[ ! -f "${record}" ]] || ((differ > AUDIT_VIEW_MOST_CHANGED)); then
+  if [[ ! -f "${record}" ]] || (($(count_unlike_record) > AUDIT_VIEW_MOST_CHANGED)); then
     rm -f -- "${record}" || return 1
-    write_tree_record "${record}.new"
+    write_tree_record "${record}.new" || return 1
+    plan_gate_view_start "${record}"
     return
   fi
-  local -a kept=()
-  for path in ${PARENT_SAME[@]+"${PARENT_SAME[@]}"}; do
-    [[ "${recorded[${path}]:-}" != "${TREE_BLOBS[${path}]}" ]] || kept+=("${path}")
-  done
-  PARENT_SAME=(${kept[@]+"${kept[@]}"})
-  # A file the record lacks is marked too: an audit before the last may have
-  # built from other content of it, before the last audit's tree dropped it.
-  for path in "${!TREE_BLOBS[@]}"; do
-    [[ "${recorded[${path}]:-}" == "${TREE_BLOBS[${path}]}" ]] \
-      || TREE_BLOBS[${path}]=changed
-  done
+  narrow_to_record
   write_tree_record "${record}.new" && mv -- "${record}.new" "${record}" || return 1
   export INSTANCE_KEEP_VIEW=1
+}
+
+# Reads a record of blobs (AUDIT_VIEW_RECORD's form) into RECORDED, which is
+# left empty when there is no such file.
+# Globals:
+#   RECORDED (set)
+# Arguments:
+#   The record.
+read_view_record() {
+  local hash path
+  declare -gA RECORDED=()
+  [[ -f "$1" ]] || return 0
+  while IFS=' ' read -r -d '' hash path; do
+    RECORDED[${path}]="${hash}"
+  done <"$1"
+}
+
+# Prints how many of the tree's files hold other content than RECORDED says.
+# Globals:
+#   TREE_BLOBS, RECORDED
+count_unlike_record() {
+  local path differ=0
+  for path in "${!TREE_BLOBS[@]}"; do
+    [[ "${RECORDED[${path}]:-}" == "${TREE_BLOBS[${path}]}" ]] || differ=$((differ + 1))
+  done
+  printf '%s\n' "${differ}"
+}
+
+# Keeps, of the files that may take the parent's times, those that also hold
+# what RECORDED says the view was built from, and marks each file of the tree
+# unlike it changed. A file the record lacks is marked too: an audit before
+# the last may have built from other content of it, before the last audit's
+# tree dropped it.
+# Globals:
+#   TREE_BLOBS, PARENT_SAME (read and changed), RECORDED
+narrow_to_record() {
+  local path
+  local -a kept=()
+  for path in ${PARENT_SAME[@]+"${PARENT_SAME[@]}"}; do
+    [[ "${RECORDED[${path}]:-}" != "${TREE_BLOBS[${path}]}" ]] || kept+=("${path}")
+  done
+  PARENT_SAME=(${kept[@]+"${kept[@]}"})
+  for path in "${!TREE_BLOBS[@]}"; do
+    [[ "${RECORDED[${path}]:-}" == "${TREE_BLOBS[${path}]}" ]] \
+      || TREE_BLOBS[${path}]=changed
+  done
+}
+
+# Plans, for an audit view that would start empty, to start it from the gate
+# view instead: a vibe's last handoff gate built it from nearly the audit's
+# tree, and an empty view made a task's first audit key again every test unit
+# that changed since the parent's own build, about 5.5 minutes for each of its
+# two test passes. When the gate view is marked and its record differs from
+# the tree by at most AUDIT_VIEW_MOST_CHANGED files, the files take the
+# parent's times only where they hold what the gate view was built from, and
+# the view's record for that start waits beside the one for an empty start.
+# Either holds: fewer files with the parent's times only builds more. The run
+# copies the view once open, if the gate view still holds what this read
+# (keep_audit_view_record). The gate's record is read from a copy, so the
+# hash checked then is of what this read.
+# Globals:
+#   TREE_BLOBS, PARENT_SAME (read and changed), RECORDED (set),
+#   AUDIT_VIEW_MOST_CHANGED, GATE_VIEW_RECORD, GATE_VIEW_MARK,
+#   AUDIT_VIEW_GATE_RECORD (set, exported, when planned)
+# Arguments:
+#   The audit view's record, in build/ beside the gate view's.
+plan_gate_view_start() {
+  local record="$1" parent="${1%/"${AUDIT_VIEW_RECORD}"}" seen hash
+  seen="${record}.gate"
+  [[ -f "${parent}/${GATE_VIEW_MARK}" ]] || return 0
+  cp -- "${parent}/${GATE_VIEW_RECORD}" "${seen}" 2>/dev/null || return 0
+  hash="$(git hash-object --no-filters -- "${seen}")" || return 0
+  read_view_record "${seen}"
+  (($(count_unlike_record) <= AUDIT_VIEW_MOST_CHANGED)) || return 0
+  narrow_to_record
+  write_tree_record "${record}.seed" || return 1
+  export AUDIT_VIEW_GATE_RECORD="${hash}"
+}
+
+# Succeeds when the gate view holds what a gate record of this hash says: the
+# record is that one and the view is marked. Run while the gate view is held,
+# with the hash first, so a gate copy's run that starts meanwhile, which takes
+# the mark away before it changes the record, is seen.
+# Globals:
+#   GATE_VIEW_RECORD, GATE_VIEW_MARK
+# Arguments:
+#   The checkout, the record's hash.
+gate_view_holds_record() {
+  local now
+  now="$(git hash-object --no-filters -- "$1/${GATE_VIEW_RECORD}" 2>/dev/null)" \
+    && [[ "${now}" == "$2" && -f "$1/${GATE_VIEW_MARK}" ]]
 }
 
 # Writes the tree's record of blobs (AUDIT_VIEW_RECORD's form).
@@ -176,13 +256,26 @@ write_tree_record() {
 }
 
 # Leaves an audit's record of its tree once its run has opened the audit
-# view, emptied, when take_audit_view_times did not keep it.
+# view, when take_audit_view_times did not keep it. When it planned to start
+# the view from the gate view (plan_gate_view_start), the view, opened empty,
+# takes a copy of the gate view first, if the gate view still holds what was
+# planned from and no gate copy's run holds it now; the record left is the
+# one for the start the view had.
 # Globals:
-#   AUDIT_VIEW_RECORD
+#   AUDIT_VIEW_RECORD, AUDIT_VIEW_GATE_RECORD (optional, unset)
 keep_audit_view_record() {
   local -a ctx=()
   mapfile -t ctx < <(instance_context "${PWD}")
   ((${#ctx[@]} == 4)) && [[ "${ctx[2]}" == audit ]] || return 0
-  local record="${ctx[0]}/${AUDIT_VIEW_RECORD}"
+  local record="${ctx[0]}/${AUDIT_VIEW_RECORD}" hash="${AUDIT_VIEW_GATE_RECORD:-}"
+  unset AUDIT_VIEW_GATE_RECORD
+  rm -f -- "${record}.gate"
+  if [[ -n "${hash}" && -f "${record}.seed" ]] \
+    && instance::copy_view gate gate_view_holds_record "${ctx[0]}" "${hash}"; then
+    printf 'the audit view starts from the gate view\n'
+    mv -- "${record}.seed" "${record}" && rm -f -- "${record}.new"
+    return
+  fi
+  rm -f -- "${record}.seed"
   [[ ! -f "${record}.new" ]] || mv -- "${record}.new" "${record}"
 }

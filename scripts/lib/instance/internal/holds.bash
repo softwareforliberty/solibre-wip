@@ -176,9 +176,7 @@ _instance::hold() {
   _instance::check_order "${name}" || return 1
   while :; do
     status=0
-    out="$(_instance::locked "${name}" take "${mode}" \
-      "$(_instance::hold_id)" "${0##*/}" "$$" "$(_instance::proc_start "$$")")" \
-      || status=$?
+    out="$(_instance::take_once "${name}" "${mode}")" || status=$?
     case "${status}" in
       0)
         _INSTANCE_HOLDS+=("${name}:${mode}")
@@ -204,6 +202,43 @@ _instance::hold() {
         ;;
     esac
   done
+}
+
+# Tries a hold's take once, for this shell. Prints, when the hold is busy,
+# "<script> <pid>" of a holder in the way.
+# Arguments:
+#   The hold's name, its mode.
+# Returns:
+#   0 when taken, 3 when busy, another status when the lock can't be taken.
+_instance::take_once() {
+  _instance::locked "$1" take "$2" \
+    "$(_instance::hold_id)" "${0##*/}" "$$" "$(_instance::proc_start "$$")"
+}
+
+#######################################
+# Takes a hold only if no holder is in its way now, for work that is worth
+# doing only without a wait (instance::copy_view).
+# Globals:
+#   INSTANCE_HOLD_ID, _INSTANCE_HOLDS (set)
+# Arguments:
+#   The hold's name, its mode.
+# Returns:
+#   0 once held; 3 when busy; 1 when the order forbids it or the lock can't
+#   be taken.
+#######################################
+_instance::try_hold() {
+  local status=0
+  _instance::check_order "$1" || return 1
+  _instance::take_once "$1" "$2" >/dev/null || status=$?
+  case "${status}" in
+    0) _INSTANCE_HOLDS+=("$1:$2") ;;
+    3) ;;
+    *)
+      instance::err "cannot take the $1 hold"
+      status=1
+      ;;
+  esac
+  return "${status}"
 }
 
 # Drops one hold this shell took.
