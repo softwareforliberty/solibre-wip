@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <memory>
 #include <optional>
@@ -56,6 +57,9 @@ struct StatusBar::State {
   std::optional<detail::TimePoint> timer_at;
   // The pending timer, to cancel it, when the application has a timer queue.
   std::optional<detail::TimerHandle> timer;
+  // Counts the timers the bar has set, so a timer that runs can tell whether
+  // it is the pending one or an older one already taken out to run.
+  std::uint64_t generation = 0;
   detail::StatusMessage message;
 
   // Puts what the bar says to show on screen: a full-width bar's message in
@@ -91,6 +95,11 @@ struct StatusBar::State {
     if (timer) {
       detail::CoreAccess::CancelTimer(*application, *timer);
     }
+    ForgetTimer();
+  }
+
+  // Drops what the bar knows of its pending timer, without cancelling it.
+  void ForgetTimer() {
     timer.reset();
     timer_at.reset();
   }
@@ -112,6 +121,7 @@ struct StatusBar::State {
     }
     state->CancelTimer();
     state->timer_at = *deadline;
+    const std::uint64_t generation = ++state->generation;
     const auto left = *deadline - detail::CoreAccess::Now(*state->application);
     // Whole milliseconds, rounded up so the timer never fires early.
     auto wait = std::chrono::duration_cast<std::chrono::milliseconds>(left);
@@ -120,23 +130,23 @@ struct StatusBar::State {
     }
     state->timer = detail::CoreAccess::SetTimer(
         *state->application, std::max(wait, std::chrono::milliseconds{0}),
-        [life = std::weak_ptr<State>(state)] {
+        [life = std::weak_ptr<State>(state), generation] {
           if (const auto alive = life.lock()) {
-            Tick(alive);
+            Tick(alive, generation);
           }
         });
   }
 
   // Ends the message when its time has come, and waits again for the
-  // deadline of one that is still running.
-  static void Tick(const std::shared_ptr<State> &state) {
+  // deadline of one that is still running. `generation` names the timer that
+  // ran.
+  static void Tick(const std::shared_ptr<State> &state,
+                   std::uint64_t generation) {
     const detail::TimePoint now = detail::CoreAccess::Now(*state->application);
-    const auto pending = state->timer_at;
-    if (pending && now >= *pending) {
-      // This timer has run: it is no longer waiting, so there is none to
-      // cancel.
-      state->timer.reset();
-      state->timer_at.reset();
+    if (generation == state->generation) {
+      // The pending timer has run: it is no longer waiting, so there is none
+      // to cancel. An older timer that runs leaves the newer one alone.
+      state->ForgetTimer();
     }
     if (state->message.Expire(now)) {
       state->Show();

@@ -85,6 +85,14 @@ StatusBar &MakeShort(Harness &harness) {
   return ContentOf<StatusBar>(harness, harness.App(), StatusBarStyle::Short());
 }
 
+// A short bar that is the window's content, so the app can take it away.
+StatusBar &MakeShortIn(Harness &harness, auto &window) {
+  auto content = window.SetContent(
+      std::make_unique<StatusBar>(harness.App(), StatusBarStyle::Short()));
+  Expect(content.has_value());
+  return content->get();
+}
+
 // Covers: toolkit-polish R26
 void TestABarMadeWithNoStyleIsFullWidthAndSmall() {
   Harness harness;
@@ -240,19 +248,59 @@ void TestADurationOutOfRangeShowsNothingNew() {
 }
 
 // Covers: status-bar-timer-cancel R7
-void TestATimerThatOutlivesTheBarDoesNothing() {
+void TestDestroyingABarCancelsItsTimer() {
   Harness harness;
   auto &window = harness.MakeWindow();
-  auto content = window.SetContent(
-      std::make_unique<StatusBar>(harness.App(), StatusBarStyle::Short()));
-  Expect(content.has_value());
-  Expect(content->get().ShowMessage("Copied", seconds{1}).has_value());
+  StatusBar &bar = MakeShortIn(harness, window);
+  Expect(bar.ShowMessage("Copied", seconds{1}).has_value());
   Expect(Waiting(harness) == 1);
   Expect(window.SetContent(std::make_unique<Label>("Other")).has_value());
   Expect(Waiting(harness) == 0);
   Expect(Begin(harness) == 1);
 
   Expect(RunAfter(harness, seconds{2}) == 1);
+}
+
+// Covers: status-bar-timer-cancel R7
+void TestATimerTakenOutToRunWhenTheBarGoesFindsTheBarGone() {
+  Harness harness;
+  auto &window = harness.MakeWindow();
+  StatusBar &bar = MakeShortIn(harness, window);
+  int later = 0;
+  // Set first, so it runs first in the batch with the bar's timer, and takes
+  // the bar away after that timer has been taken out of the queue.
+  harness.App().After(seconds{1}, [&] {
+    Expect(window.SetContent(std::make_unique<Label>("Other")).has_value());
+  });
+  harness.App().After(seconds{2}, [&later] { ++later; });
+  Expect(bar.ShowMessage("Copied", seconds{1}).has_value());
+  Expect(Begin(harness) == 1);
+
+  Expect(RunAfter(harness, seconds{1}) == 1);
+  Expect(Waiting(harness) == 1);
+  Expect(RunAfter(harness, seconds{1}) == 1);
+  Expect(later == 1);
+}
+
+// Covers: status-bar-timer-cancel R5, R6
+void TestAnOldTimerRunningLeavesTheNewerOneAlone() {
+  Harness harness;
+  StatusBar &bar = MakeShort(harness);
+  // Set first, so it runs first in the batch with the bar's timer: it sets a
+  // newer timer, and the clock moves past that timer's deadline, before the
+  // bar's old timer runs.
+  harness.App().After(seconds{1}, [&] {
+    bar.ClearMessage();
+    Expect(bar.ShowMessage("Newer", milliseconds{100}).has_value());
+    harness.Platform().Advance(milliseconds{200});
+  });
+  Expect(bar.ShowMessage("Older", seconds{1}).has_value());
+  Expect(Begin(harness) == 1);
+
+  Expect(RunAfter(harness, seconds{1}) == 1);
+
+  Expect(TextShown(harness).empty());
+  Expect(Waiting(harness) == 0);
 }
 
 // The text nodes the app sent, in the order they were added.
@@ -533,34 +581,53 @@ void TestMessagesEndingSoonerAndSoonerLeaveOneTimerWaiting() {
 }
 
 // Covers: status-bar-timer-cancel R6
-void TestABarShowingNoMessageHasNoTimerWaiting() {
+void TestAClearedMessageLeavesNoTimerWaiting() {
   Harness harness;
   StatusBar &bar = MakeShort(harness);
   Expect(Begin(harness) == 1);
-
   Expect(bar.ShowMessage("Cleared", seconds{5}).has_value());
   Expect(Waiting(harness) == 1);
+
   bar.ClearMessage();
-  Expect(Waiting(harness) == 0);
 
+  Expect(Waiting(harness) == 0);
+}
+
+// Covers: status-bar-timer-cancel R6
+void TestAMessageWithNoDurationLeavesNoTimerWaiting() {
+  Harness harness;
+  StatusBar &bar = MakeShort(harness);
+  Expect(Begin(harness) == 1);
   Expect(bar.ShowMessage("Timed", seconds{5}).has_value());
-  Expect(bar.ShowMessage("Kept", std::nullopt).has_value());
-  Expect(Waiting(harness) == 0);
 
+  Expect(bar.ShowMessage("Kept", std::nullopt).has_value());
+
+  Expect(Waiting(harness) == 0);
+}
+
+// Covers: status-bar-timer-cancel R6
+void TestAMessageThatEndedLeavesNoTimerWaiting() {
+  Harness harness;
+  StatusBar &bar = MakeShort(harness);
+  Expect(Begin(harness) == 1);
   Expect(bar.ShowMessage("Ends", seconds{1}).has_value());
+
   Expect(RunAfter(harness, seconds{1}) == 1);
+
   Expect(TextShown(harness).empty());
   Expect(Waiting(harness) == 0);
 }
 
 // Covers: status-bar-timer-cancel R8
 void TestDestroyingAnApplicationHoldingATimedMessageEndsCleanly() {
-  {
-    Harness harness;
-    StatusBar &bar = MakeShort(harness);
-    Expect(bar.ShowMessage("Showing", seconds{5}).has_value());
-    Expect(Begin(harness) == 1);
-  }
+  Harness harness;
+  StatusBar &bar = MakeShort(harness);
+  Expect(bar.ShowMessage("Showing", seconds{5}).has_value());
+  Expect(Begin(harness) == 1);
+}
+
+// Covers: status-bar-timer-cancel R8
+void TestABarOnAnUnconnectedApplicationSetsAndCancelsNothing() {
   // The application connected to nothing: a bar on it has no timer queue.
   solibre::toolkit::Application application;
   StatusBar bar(application, StatusBarStyle::Short());
@@ -573,8 +640,11 @@ void TestDestroyingAnApplicationHoldingATimedMessageEndsCleanly() {
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
 
 int main() {
-  TestABarShowingNoMessageHasNoTimerWaiting();
+  TestAClearedMessageLeavesNoTimerWaiting();
+  TestAMessageWithNoDurationLeavesNoTimerWaiting();
+  TestAMessageThatEndedLeavesNoTimerWaiting();
   TestDestroyingAnApplicationHoldingATimedMessageEndsCleanly();
+  TestABarOnAnUnconnectedApplicationSetsAndCancelsNothing();
   TestMessagesEndingSoonerAndSoonerLeaveOneTimerWaiting();
   TestAMessageOnASmallFullWidthBarTakesTheWidgetsPlace();
   TestAMessageOnALargeFullWidthBarTakesTheWidgetsPlace();
@@ -594,7 +664,9 @@ int main() {
   TestTheTextSetMeanwhileShowsOnceTheMessageGoes();
   TestALaterMessageRestartsTheDuration();
   TestADurationOutOfRangeShowsNothingNew();
-  TestATimerThatOutlivesTheBarDoesNothing();
+  TestDestroyingABarCancelsItsTimer();
+  TestATimerTakenOutToRunWhenTheBarGoesFindsTheBarGone();
+  TestAnOldTimerRunningLeavesTheNewerOneAlone();
   TestAFullWidthBarSpansItsParentAndIsTwentyTwoOrThirtyTwoHigh();
   TestAFullWidthBarHoldsItsWidgetsInOrderAsAToolbarDoes();
   TestARemovedWidgetIsGivenBackAndClearDestroysTheRest();

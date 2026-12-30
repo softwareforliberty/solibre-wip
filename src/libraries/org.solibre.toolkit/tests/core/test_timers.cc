@@ -114,10 +114,9 @@ void TestTheOthersKeepTheirOrderAndDeadlinesTiesIncluded() {
 void TestCancellingATimerThatHasGoneCancelsNoOther() {
   FakePlatform platform;
   Timers timers(platform.Time());
-  int ran = 0;
-  const auto first = timers.After(milliseconds{10}, [&] { ++ran; });
-  const auto second = timers.After(milliseconds{20}, [&] { ++ran; });
-  timers.After(milliseconds{30}, [&] { ++ran; });
+  const auto first = timers.After(milliseconds{10}, [] {});
+  const auto second = timers.After(milliseconds{20}, [] {});
+  timers.After(milliseconds{30}, [] {});
   platform.Advance(milliseconds{10});
   const auto taken = timers.TakeDue();
   Expect(taken.size() == 1);
