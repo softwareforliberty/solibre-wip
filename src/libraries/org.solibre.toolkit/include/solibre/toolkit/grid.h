@@ -68,20 +68,14 @@ class SOLIBRE_TOOLKIT_EXPORT Grid final : public Widget {
   /// a press on it starts one. `kOutOfRange` for a field
   /// outside the grid's window.
   [[nodiscard]] std::expected<void, Error> SetLinkedField(TextField &field);
-  /// Opens an edit of the cell in `field`, the edit field or the linked field,
-  /// holding `text`, cut at 1,024 bytes on a character boundary, then the
-  /// pending text; ignored by the worker unless the cell is the selected one
-  /// and no move or dropped edit that the app hadn't yet had came first.
-  /// `kOutOfRange` for a cell outside the grid or a field outside its window.
-  [[nodiscard]] std::expected<void, Error> OpenEdit(std::uint32_t row,
-                                                    std::uint32_t column,
-                                                    TextField &field,
-                                                    std::string_view text);
   /// Opens an edit of the cell in the grid's cell editor, or in its linked
-  /// field, by `place`, as the form above does, holding `text`. The other
-  /// field is set to `text` too, and the grid keeps the two in step while the
-  /// edit is open. `kOutOfRange` for a cell outside the grid, a grid in no
-  /// window, and `kLinkedField` with no linked field set; nothing opens then.
+  /// field, by `place`, holding `text`, cut at 1,024 bytes on a character
+  /// boundary, then the pending text; ignored by the worker unless the cell
+  /// is the selected one and no move or dropped edit that the app hadn't yet
+  /// had came first. The other field is set to the same text, and the grid
+  /// keeps the two in step while the edit is open. `kOutOfRange` for a cell
+  /// outside the grid, a grid in no window, and `kLinkedField` with no linked
+  /// field set; nothing opens then.
   [[nodiscard]] std::expected<void, Error> OpenEdit(std::uint32_t row,
                                                     std::uint32_t column,
                                                     EditPlace place,

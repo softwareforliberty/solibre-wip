@@ -43,14 +43,6 @@ class GridSession {
   [[nodiscard]] GridHeard &Heard() { return heard_; }
   [[nodiscard]] const GridHeard &Heard() const { return heard_; }
 
-  /// The edit field the app last opened an edit in, by id; none before any.
-  [[nodiscard]] std::optional<std::uint32_t> EditField() const {
-    return edit_field_;
-  }
-  void SetEditField(std::uint32_t id) { edit_field_ = id; }
-  /// The app now opens edits in the grid's own cell editor.
-  void ClearEditField() { edit_field_.reset(); }
-
   /// Notes that the worker is told an edit is open.
   void EditOpened() { drawn_open_ = true; }
 
@@ -84,7 +76,6 @@ class GridSession {
 
   GridInput input_;
   GridHeard heard_;
-  std::optional<std::uint32_t> edit_field_;
   bool drawn_open_ = false;
   display::scene::CellPos drawn_selected_;
   std::optional<DrawnPending> drawn_pending_;

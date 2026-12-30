@@ -83,7 +83,7 @@ version (spec, Interfaces).
 - **Depends on:** the scene rules and geometry, and `protocol/app.h`.
 - **Interface:**
   - **`NodeState`:**
-    - `OpenGridEdit(Cell, GridField, text)` replaces the form that takes a
+    - `OpenGridEdit(Cell, EditPlace, text)` replaces the form that takes a
       `NodeState &`. After setting the text of the field the edit opened
       in, it sets the other field to that text, unless the other can't
       hold it (R8).
@@ -372,3 +372,4 @@ None new.
 | --- | --- | --- | --- |
 | 2026-12-30 | Display worker | Drawing step 2: the cell editor's text and selection are clipped to its box less its side paddings | `DrawText` clipped a field's glyphs to its whole box, so scrolled text showed in the paddings, against R5 |
 | 2026-12-30 | Toolkit grid core | `UserEdited` takes a `NodeFinder` from its caller, which finds the node again by id after the handler | `NodeState` has no way to find a window by id, and the handler may destroy the window; `FieldTexts` and `Dispatch` already hold the window map |
+| 2026-12-30 | Toolkit grid core | `OpenGridEdit` takes the public `EditPlace`, not `GridField` | The toolkit's layer rule forbids `api/` including `scene/`, so `Grid::OpenEdit` can't name `GridField`; the core maps the place itself |

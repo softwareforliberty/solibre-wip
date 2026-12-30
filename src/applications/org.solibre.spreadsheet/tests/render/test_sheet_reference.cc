@@ -1,7 +1,7 @@
 // Covers: spreadsheet R46, Reference cases (`sheet window`)
 //
 // The document window over the whole scene worker: an edited window editing a
-// formula, the edit field over its cell, matches its reference, and the boxes
+// formula, the cell editor over its cell, matches its reference, and the boxes
 // of the cells and the formula bar, as the smoke test clicks them, are written
 // by name.
 // jscpd:ignore-start (each test names the symbols it uses)
@@ -44,7 +44,7 @@ constexpr std::uint32_t kWindow = 1;
 constexpr SizeD kWindowSize{.width = 800, .height = 560};
 
 // Commits `5` to the first cell, which edits the document, then types a
-// formula into the cell below, which opens the edit field over it.
+// formula into the cell below, which opens the cell editor over it.
 void EditAFormula(SheetRig &rig) {
   rig.Loop().Then([&rig] { TypeInto(rig, kWindow, "5"); });
   rig.Loop().Then([&rig] { PressKey(rig, kWindow, kReturnKey); });

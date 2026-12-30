@@ -560,6 +560,30 @@ void TestAGridInADisabledBoxTakesNoFirstFocus() {
   Expect(solibre::display::FirstField(scene.Resolved()) == 2);
 }
 
+// jscpd:ignore-start (a test names what it sets up)
+// Covers: grid-cell-editor R3: a grid's field child, its cell editor, is hidden
+// while the worker has no place for the grid, as it is while no edit is open.
+void TestAGridWithNoPlaceHidesItsCellEditor() {
+  Scene scene;
+  scene.Box(1, 0, 0, 0, 100, 100, "", 255, false, true);
+  scene.Field(4, 0, 100, 0, 80, 30);
+  scene.Add(2, 1, NodeKind::kGrid);
+  auto grid = Placed<app::SetGrid>(2, 0, 0, 80, 80);
+  grid.rows = 10;
+  grid.columns = 3;
+  grid.linked_field = 4;
+  Expect(scene.Trees().Apply(grid).has_value());
+  scene.Add(3, 2, NodeKind::kField);
+  Expect(
+      scene.Trees().Apply(Placed<app::SetField>(3, 0, 0, 40, 20)).has_value());
+
+  const ResolvedFrame frame = scene.Resolved();
+
+  Expect(Node(frame, 3).hidden && Node(frame, 3).visible.Empty());
+}
+
+// jscpd:ignore-end
+
 // The colour of a text of `colour` in a box that is enabled or not.
 Colour TextColourIn(const std::string &colour, bool enabled) {
   Scene scene;
@@ -2061,6 +2085,7 @@ int main() {
   TestADisabledTextDrawsInTheSharedDisabledColour();
   TestADisabledContainersControlDrawsNoHoverOrPressedLook();
   TestAGridInADisabledBoxTakesNoFirstFocus();
+  TestAGridWithNoPlaceHidesItsCellEditor();
   TestASwitchsTextDimsWhenItIsDisabled();
   TestABoxsFillDrawsUnchangedWhenDisabled();
   TestAContainersBorderDrawsUnchangedWhenDisabled();

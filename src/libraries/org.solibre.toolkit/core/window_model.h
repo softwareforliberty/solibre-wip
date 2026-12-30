@@ -183,7 +183,7 @@ class WindowModel {
   [[nodiscard]] NodeState &Root() { return root_; }
   /// The node with the id, or null.
   [[nodiscard]] NodeState *Find(std::uint32_t node) const;
-  /// The grid whose linked field or edit field `field` is, or null.
+  /// The grid whose linked field or cell editor `field` is, or null.
   [[nodiscard]] NodeState *GridOwning(const NodeState &field) const;
   /// How many nodes the window holds, the root included.
   [[nodiscard]] std::size_t NodeCount() const { return counts_.nodes; }

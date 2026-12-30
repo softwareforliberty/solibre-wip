@@ -62,12 +62,12 @@ std::vector<std::uint32_t> TextNodes(const SheetRig &rig,
   return nodes;
 }
 
-// The text the app last gave the formula bar, or the edit field.
+// The text the app last gave the linked field, or the grid's cell editor.
 std::string FieldGiven(const SheetRig &rig, bool bar) {
   const auto fields = NodesOf(rig, app::NodeKind::kField, kWindow);
-  // The formula bar, the grid's cell editor, and the edit field.
-  Expect(fields.size() == 3);
-  return fields.size() == 3
+  // The linked field, then the grid's cell editor.
+  Expect(fields.size() == 2);
+  return fields.size() == 2
              ? FieldText(rig, bar ? fields.front() : fields.back())
              : std::string();
 }
@@ -112,7 +112,7 @@ void TestATypedFormulaIsCommittedAndShownInTheBar() {
   rig.Loop().Then([] {});
   rig.Loop().Then([&rig] {
     const auto fields = NodesOf(rig, app::NodeKind::kField, kWindow);
-    Expect(fields.size() == 3);
+    Expect(fields.size() == 2);
     // The formula bar, the first field, shows the input of the selected cell.
     Expect(!fields.empty() && FieldText(rig, fields.front()) == "=1+2");
     Expect(TitleOf(rig, kWindow) == "Untitled" + kEdited);
@@ -121,13 +121,13 @@ void TestATypedFormulaIsCommittedAndShownInTheBar() {
   rig.GoCleanly();
 }
 
-// Covers: spreadsheet R21: each edit in the edit field shows in the formula
-// bar, the text typed before the edit opened included.
+// Covers: spreadsheet R21: each edit in the cell editor shows in the linked
+// field, the text typed before the edit opened included.
 void TestTheEditFieldsTextFollowsIntoTheFormulaBar() {
   SheetRig rig;
   rig.Loop().Then([&rig] { TypeInto(rig, kWindow, "=1"); });
   rig.Loop().Then([&rig] {
-    // The text the app gave the bar is what the edit field holds.
+    // The text the app gave the bar is what the cell editor holds.
     Expect(FieldGiven(rig, true) == "=1");
     TypeInto(rig, kWindow, "+2");
   });
@@ -145,7 +145,7 @@ void TypeInTheBarAfterCommitting(SheetRig &rig, const std::string &first,
   rig.Loop().Then([&rig] { PressKey(rig, kWindow, kUpKey); });
   rig.Loop().Then([&rig] {
     const auto fields = NodesOf(rig, app::NodeKind::kField, kWindow);
-    Expect(fields.size() == 3);
+    Expect(fields.size() == 2);
     const auto layout = rig.Worker().Laid(
         rig.Loop().Mirror().Committed(kWindow)->tree, kWindowSize);
     FocusAndClick(rig.Worker(), BoxOf(layout, fields.front()), kWindow);
@@ -153,7 +153,7 @@ void TypeInTheBarAfterCommitting(SheetRig &rig, const std::string &first,
   rig.Loop().Then([&rig, more] { TypeInto(rig, kWindow, more); });
 }
 
-// Covers: toolkit-parts R54 (R51), file-tracking R40: the edit field is kept
+// Covers: toolkit-parts R54 (R51), file-tracking R40: the cell editor is kept
 // out of the window's undo stack and has one of its own: Super+Z in it undoes
 // the typing, and the formula bar follows.
 void TestSuperZInTheEditFieldUndoesTheTypingAndTheBarFollows() {
@@ -172,13 +172,13 @@ void TestSuperZInTheEditFieldUndoesTheTypingAndTheBarFollows() {
   rig.GoCleanly();
 }
 
-// Covers: spreadsheet R21: each edit in the formula bar shows in the edit
-// field.
+// Covers: spreadsheet R21: each edit in the linked field shows in the cell
+// editor.
 void TestTheFormulaBarsTextFollowsIntoTheEditField() {
   SheetRig rig;
   TypeInTheBarAfterCommitting(rig, "=1", "+2");
   rig.Loop().Then([&rig] {
-    // What the user typed in the bar is what the app gave the edit field.
+    // What the user typed in the bar is what the cell editor holds.
     Expect(FieldGiven(rig, false) == "=1+2");
   });
 
@@ -208,7 +208,7 @@ void TestTheAddressBoxAndTheFormulaBarAreAToolbar() {
       rig.Loop().Mirror().Committed(kWindow)->tree, kWindowSize);
   const auto fields = NodesOf(rig, app::NodeKind::kField, kWindow);
   const auto grids = NodesOf(rig, app::NodeKind::kGrid, kWindow);
-  Expect(fields.size() == 3 && grids.size() == 1);
+  Expect(fields.size() == 2 && grids.size() == 1);
   const auto address = BoxOf(layout, TextNodes(rig, "A1").front());
   const auto bar = BoxOf(layout, fields.front());
   const auto grid = BoxOf(layout, grids.front());

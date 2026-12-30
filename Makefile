@@ -1345,6 +1345,8 @@ ifneq ($(filter _%,$(MAKECMDGOALS)),)
         $(APP_FRAMEWORK_SRC_DIR)/api,document.cc document_effects.cc)
     TEST_SUBJECT_demo-render/test_demo_window := $(call joined_sources, \
         $(DEMO_SRC_DIR),demo_window.cc run_demo.cc)
+    TEST_SUBJECT_demo-render/test_grid_edits := \
+        $(DEMO_SRC_DIR)/pages/grid_edits.cc
     TEST_SUBJECT_desktop-render/test_desktop_views := $(call joined_sources, \
         $(DESKTOP_SRC_DIR),about_view.cc bar_view.cc desktop_views.cc \
         dock_view.cc menu_view.cc view_support.cc)

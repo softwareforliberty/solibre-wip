@@ -41,6 +41,7 @@
 #include "drawing/theme.h"
 #include "protocol/app.h"
 #include "render/cpu_renderer.h"
+#include "scene/grid_keys.h"
 #include "scene/text_layout.h"
 #include "scene/text_rope.h"
 #include "scene/theme_fonts.h"
@@ -1152,6 +1153,7 @@ Image GridCase(double scale, Variant variant = Variant::kLight,
   using solibre::display::GridPlace;
   using solibre::display::GridView;
   SceneTrees trees(1);
+  // jscpd:ignore-start (the grid cases set their windows up alike)
   Expect(trees
              .Apply(app::CreateWindow{.window = 1,
                                       .title = "grid",
@@ -1162,8 +1164,8 @@ Image GridCase(double scale, Variant variant = Variant::kLight,
                                       .resizable = false})
              .has_value());
   AddField(trees, 2, 8, 8, "", "Formula", true);
-  AddField(trees, 3, 8, 8, "", "", true);
   Expect(trees.Apply(Added(4, app::NodeKind::kGrid)).has_value());
+  // jscpd:ignore-end
   auto grid = Placed<app::SetGrid>(4, 8, 40, 384, 192);
   grid.rows = 100;
   grid.columns = 12;
@@ -1213,7 +1215,6 @@ Image GridCase(double scale, Variant variant = Variant::kLight,
     }
     GridPlace place;
     place.shown = view.Shown(cells, drawn, measure, drawing.Scale(), 0);
-    place.edit_field = 3;
     place.linked_field = 2;
     return place;
   };
@@ -1308,7 +1309,6 @@ Image GridEditCase(double scale) {
     GridPlace place;
     place.shown = view.Shown(cells, drawn, measure, drawing.Scale(), 0);
     place.cell_editor = kCellEditorNode;
-    place.edit_field = kCellEditorNode;
     place.open = solibre::display::GridField::kCellEditor;
     place.edit = view.EditFieldBox(drawn.Selected(), 0);
     return place;

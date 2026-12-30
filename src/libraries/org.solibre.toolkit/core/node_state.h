@@ -373,12 +373,6 @@ class NodeState {
   /// The app's `Select` of `cell`, given to the grid's input, which draws it
   /// and tells the events (file-tracking R39).
   void SelectGridCell(Cell cell);
-  /// The app's `OpenEdit` on `cell` in `field`, which then holds `text` and
-  /// the pending text, or the linked field when an edit began there; nothing
-  /// when the input ignores it. The error is that of setting the field's text.
-  [[nodiscard]] std::expected<void, Error> OpenGridEdit(Cell cell,
-                                                        NodeState &field,
-                                                        std::string_view text);
   /// The app's `OpenEdit` on `cell` in the cell editor or the linked field,
   /// which then hold `text` and the pending text, or the linked field when an
   /// edit began there; nothing when the input ignores it. The other field is
@@ -403,7 +397,7 @@ class NodeState {
                                        const NodeFinder &find) const;
   /// The grid's own field, its cell editor, null for any other kind.
   [[nodiscard]] NodeState *CellEditor() const;
-  /// Whether `field` is the linked field or the last edit field of this grid.
+  /// Whether `field` is the linked field or the cell editor of this grid.
   [[nodiscard]] bool OwnsField(const NodeState &field) const;
   /// The field that is a grid's linked field, or null; the field it names
   /// being a grid's linked field until it or the grid goes.
@@ -472,9 +466,6 @@ class NodeState {
   // record's size; null for any other kind.
   std::unique_ptr<GridSession> session_;
   [[nodiscard]] NodeState *FocusOfGrid(display::GridFocus focus);
-  // The field an edit in the cell editor is in: the edit field the app gave
-  // the old `OpenEdit`, else the grid's own child; null for neither.
-  [[nodiscard]] NodeState *CellEditorField() const;
   // Tells the worker an edit of `cell` opened in `target`, and the input's
   // effects of it are taken.
   void AnnounceGridEdit(Cell cell, const NodeState &target,

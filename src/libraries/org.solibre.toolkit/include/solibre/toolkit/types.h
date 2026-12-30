@@ -583,7 +583,7 @@ enum class CellKind : std::uint8_t {
 
 /// Where an edit is, which is where it started or opened.
 enum class EditPlace : std::uint8_t {
-  /// In the cell (the edit field, for now).
+  /// In the cell, in the grid's cell editor.
   kCell,
   /// In the linked field.
   kLinkedField,

@@ -512,32 +512,6 @@ void NodeState::AnnounceGridEdit(Cell cell, const NodeState &target,
   TakeGridEffects(effects);
 }
 
-// jscpd:ignore-start (the form that takes a field goes with Spreadsheet's)
-std::expected<void, Error> NodeState::OpenGridEdit(Cell cell, NodeState &field,
-                                                   std::string_view text) {
-  const display::GridField asked = &field == linked_
-                                       ? display::GridField::kLinkedField
-                                       : display::GridField::kCellEditor;
-  auto opened = session_->Input().Editor().OpenEdit(
-      {.row = cell.row, .column = cell.column}, asked, text,
-      session_->Heard().serial);
-  if (!opened) {
-    return {};
-  }
-  // An edit pressed in the linked field during pending opens there.
-  NodeState &target =
-      opened->field == display::GridField::kLinkedField && linked_ != nullptr
-          ? *linked_
-          : field;
-  if (&target != linked_) {
-    session_->SetEditField(target.Id());
-  }
-  AnnounceGridEdit(cell, target, opened->effects);
-  return target.Edit(
-      [&](Properties &record) { record.text = std::move(opened->text); });
-}
-// jscpd:ignore-end
-
 std::expected<void, Error> NodeState::OpenGridEdit(Cell cell, EditPlace place,
                                                    std::string_view text) {
   const display::GridField asked = place == EditPlace::kLinkedField
@@ -556,7 +530,6 @@ std::expected<void, Error> NodeState::OpenGridEdit(Cell cell, EditPlace place,
   if (target == nullptr) {
     return {};
   }
-  session_->ClearEditField();
   AnnounceGridEdit(cell, *target, opened->effects);
   const std::string shown = opened->text;
   const auto set = target->Edit(
@@ -586,7 +559,7 @@ NodeState *NodeState::OpenField() const {
   if (*open == display::GridField::kLinkedField) {
     return linked_;
   }
-  return CellEditorField();
+  return CellEditor();
 }
 
 bool NodeState::TypeIntoOpenField(std::string_view text,
@@ -614,19 +587,8 @@ NodeState *NodeState::CellEditor() const {
                                                            : nullptr;
 }
 
-NodeState *NodeState::CellEditorField() const {
-  // The edit field an app opened with the old `OpenEdit` stands in for the
-  // cell editor until that form goes.
-  const auto outside = session_->EditField();
-  if (outside.has_value()) {
-    return window_ != nullptr ? window_->Find(*outside) : nullptr;
-  }
-  return CellEditor();
-}
-
 bool NodeState::OwnsField(const NodeState &field) const {
-  return session_ != nullptr && (&field == linked_ || &field == CellEditor() ||
-                                 session_->EditField() == field.id_);
+  return session_ != nullptr && (&field == linked_ || &field == CellEditor());
 }
 
 void NodeState::InputCellSet(Cell cell) {
@@ -666,7 +628,7 @@ NodeState *NodeState::FocusOfGrid(display::GridFocus focus) {
     case display::GridFocus::kGrid:
       return this;
     case display::GridFocus::kCellEditor:
-      return CellEditorField();
+      return CellEditor();
     case display::GridFocus::kLinkedField:
       return linked_;
   }
@@ -746,9 +708,7 @@ void NodeState::UserEdited(const NodeFinder &find) {
 }
 
 void NodeState::MirrorGridEdit(const NodeState &field) {
-  // An edit opened with the old `OpenEdit` is kept in step by the app.
-  if (!session_->Input().Editor().OpenField().has_value() ||
-      session_->EditField().has_value()) {
+  if (!session_->Input().Editor().OpenField().has_value()) {
     return;
   }
   NodeState *other = &field == linked_ ? CellEditor() : linked_;

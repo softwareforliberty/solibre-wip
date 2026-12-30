@@ -20,6 +20,7 @@
 
 #include "core/pages.h"
 #include "demo_result.h"
+#include "pages/grid_edits.h"
 #include "pages/page_host.h"
 #include "pages/section.h"
 
@@ -58,7 +59,8 @@ Result<void> AddList(Column &section) {
               list->get().SetHeight(Length::Units(kListHeight))});
 }
 
-// The Grid section: 8 columns of 50 rows of numbers, in a grid 240 high.
+// The Grid section: 8 columns of 50 rows of numbers, in a grid 240 high,
+// whose cells can be edited.
 Result<void> AddGrid(const PageHost &host, Column &section) {
   const auto grid = AddTo(section, std::make_unique<toolkit::Grid>(host.App()));
   if (!grid) {
@@ -67,16 +69,19 @@ Result<void> AddGrid(const PageHost &host, Column &section) {
   if (const auto sized = grid->get().SetSize(kGridRows, kGridColumns); !sized) {
     return std::unexpected(sized.error());
   }
+  const auto cells = std::make_shared<DemoGridCells>();
   for (std::uint32_t row = 0; row < kGridRows; ++row) {
     for (std::uint32_t column = 0; column < kGridColumns; ++column) {
-      if (const auto set = grid->get().SetCell(
-              row, column, std::to_string(row * kGridColumns + column),
-              toolkit::CellKind::kNumber);
+      const std::string shown = std::to_string(row * kGridColumns + column);
+      if (const auto set = grid->get().SetCell(row, column, shown,
+                                               toolkit::CellKind::kNumber);
           !set) {
         return std::unexpected(set.error());
       }
+      cells->Set(row, column, shown);
     }
   }
+  WatchGridEdits(grid->get(), cells);
   return grid->get().SetHeight(Length::Units(kGridHeight));
 }
 

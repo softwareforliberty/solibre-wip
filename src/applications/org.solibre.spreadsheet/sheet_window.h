@@ -1,6 +1,6 @@
 // One sheet's window (spreadsheet R13, R18, R21, R26, R49, Document window):
-// the address box, the formula bar, and the grid with the edit field over its
-// cell. It is a thin adapter: the grid's events go to the document's
+// the address box, the linked field, and the grid with its cell editor over
+// the cell. It is a thin adapter: the grid's events go to the document's
 // `SheetSession`, and the session's operations become calls on the grid.
 #ifndef SOLIBRE_SPREADSHEET_SHEET_WINDOW_H_
 #define SOLIBRE_SPREADSHEET_SHEET_WINDOW_H_
@@ -72,8 +72,6 @@ class SheetWindow final : private SessionOps {
   [[nodiscard]] bool Build(toolkit::Window &window);
   void WatchGrid();
   void WatchAnswers();
-  void Mirror(bool in_bar, const std::string &text);
-  void Follow(bool from_bar, const std::string &text);
 
   toolkit::Application *application_;
   SheetSession *session_;
@@ -83,15 +81,10 @@ class SheetWindow final : private SessionOps {
   toolkit::Label *address_ = nullptr;
   toolkit::Label *status_address_ = nullptr;
   toolkit::TextField *bar_ = nullptr;
-  toolkit::TextField *edit_ = nullptr;
   // Until the grid answers the window's first cell sets, a refusal is theirs
   // (R26); after, the toolkit sends the cells again (R49).
   bool first_ = false;
   int cells_set_ = 0;
-  // The text the app last opened an edit with, and the pending text it will
-  // hold after it.
-  std::string opened_;
-  std::string pending_;
 };
 
 }  // namespace solibre::spreadsheet

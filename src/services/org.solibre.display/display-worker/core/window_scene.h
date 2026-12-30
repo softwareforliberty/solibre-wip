@@ -291,8 +291,6 @@ class WindowScene {
     /// What the app's grid editor has told the worker to draw.
     GridDrawn drawn;
     GridView view;
-    /// The edit field the app last opened an edit in.
-    std::optional<NodeId> edit_field;
     /// The field an edit is open in, as the app's `open-edit` said.
     std::optional<GridField> open;
     std::uint32_t rows;

@@ -32,7 +32,7 @@
 #include "solibre/toolkit/types.h"
 
 // The numbers are ids, cells and serials: the column is node 1, the grid 2,
-// its cell editor 3, the linked field 4 and the edit field 5.
+// its cell editor 3 and the linked field 4.
 // jscpd:ignore-start (each file names the symbols it uses)
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
 namespace {
@@ -63,15 +63,14 @@ using solibre::toolkit::testing::SentOf;
 constexpr std::uint32_t kGrid = 2;
 constexpr std::uint32_t kCellEditor = 3;
 constexpr std::uint32_t kLinkedField = 4;
-constexpr std::uint32_t kEditField = 5;
 
-// A window holding a column of the grid and two fields, which the tests reach.
+// A window holding a column of the grid and a linked field, which the tests
+// reach.
 struct Sheet {
   Harness harness;
   Column &column = ContentOf<Column>(harness);
   Grid &grid = column.Add(std::make_unique<Grid>(harness.App())).value().get();
   TextField &linked = column.Add(std::make_unique<TextField>()).value().get();
-  TextField &edit = column.Add(std::make_unique<TextField>()).value().get();
 };
 
 // The worker's report of a Down key on the focused grid, which the grid's own
@@ -402,7 +401,7 @@ void TestOpenEditNamesItsCellAndFieldAndSetsTheFieldsText() {
   // The nodes are announced first: a field's text then goes by itself.
   Expect(sheet.harness.Run() == 1);
   Expect(sheet.grid.Select(2, 3).has_value());
-  Expect(sheet.grid.OpenEdit(2, 3, sheet.edit, "=1+2").has_value());
+  Expect(sheet.grid.OpenEdit(2, 3, EditPlace::kCell, "=1+2").has_value());
 
   Expect(sheet.harness.Run() == 1);
 
@@ -411,10 +410,10 @@ void TestOpenEditNamesItsCellAndFieldAndSetsTheFieldsText() {
   const auto opens = SentOf<app::OpenEdit>(sheet.harness.Platform());
   Expect(opens.size() == 1);
   Expect(opens.at(0).node == kGrid && opens.at(0).row == 2 &&
-         opens.at(0).column == 3 && opens.at(0).field == kEditField);
-  const auto texts = SentOf<app::SetFieldText>(sheet.harness.Platform());
-  Expect(texts.size() == 1 && texts.at(0).node == kEditField &&
-         texts.at(0).text == "=1+2");
+         opens.at(0).column == 3 && opens.at(0).field == kCellEditor);
+  Expect(
+      LastFor<app::SetFieldText>(sheet.harness.Platform(), kCellEditor).text ==
+      "=1+2");
   Expect(opened.size() == 1 && opened.at(0) == Cell{.row = 2, .column = 3});
 }
 
@@ -456,7 +455,7 @@ void TestAPressOnTheLinkedFieldDuringAPendingEditStartsItThere() {
 void TestOpenEditOnACellThatIsNotSelectedIsIgnored() {
   Sheet sheet;
   Expect(sheet.grid.SetSize(10, 10).has_value());
-  Expect(sheet.grid.OpenEdit(2, 3, sheet.edit, "x").has_value());
+  Expect(sheet.grid.OpenEdit(2, 3, EditPlace::kCell, "x").has_value());
 
   Expect(sheet.harness.Run() == 1);
 
@@ -470,21 +469,23 @@ void TestOpenEditCutsItsTextAt1024BytesOnACharacterBoundary() {
   // 1,023 bytes, then a two byte character that would end at 1,025.
   const std::string text = std::string(1023, 'a') + "\xc3\xa9" + "tail";
   Expect(sheet.harness.Run() == 1);
-  Expect(sheet.grid.OpenEdit(0, 0, sheet.edit, text).has_value());
+  Expect(sheet.grid.OpenEdit(0, 0, EditPlace::kCell, text).has_value());
 
   Expect(sheet.harness.Run() == 1);
 
   const auto texts = SentOf<app::SetFieldText>(sheet.harness.Platform());
-  Expect(texts.size() == 1 && texts.at(0).text == std::string(1023, 'a'));
+  Expect(texts.size() == 1 && texts.at(0).node == kCellEditor &&
+         texts.at(0).text == std::string(1023, 'a'));
 }
 
 void TestOpenEditOutsideTheGridOrTheWindowIsOutOfRange() {
   Sheet sheet;
   Expect(sheet.grid.SetSize(5, 5).has_value());
   TextField stray;
-  Expect(Is(sheet.grid.OpenEdit(5, 0, sheet.edit, ""), Error::kOutOfRange));
-  Expect(Is(sheet.grid.OpenEdit(0, 5, sheet.edit, ""), Error::kOutOfRange));
-  Expect(Is(sheet.grid.OpenEdit(0, 0, stray, ""), Error::kOutOfRange));
+  Expect(
+      Is(sheet.grid.OpenEdit(5, 0, EditPlace::kCell, ""), Error::kOutOfRange));
+  Expect(
+      Is(sheet.grid.OpenEdit(0, 5, EditPlace::kCell, ""), Error::kOutOfRange));
   Expect(Is(sheet.grid.SetLinkedField(stray), Error::kOutOfRange));
 }
 
@@ -499,7 +500,7 @@ void TestEndEditCommitsTheOpenEditAndTellsTheWorker() {
     committed.push_back(commit.text);
   });
   sheet.grid.EndEdit();
-  Expect(sheet.grid.OpenEdit(0, 0, sheet.edit, "=7").has_value());
+  Expect(sheet.grid.OpenEdit(0, 0, EditPlace::kCell, "=7").has_value());
   sheet.grid.EndEdit();
 
   Expect(sheet.harness.Run() == 1);
@@ -520,7 +521,7 @@ void TestAGridMakesItsCellEditorAsItsOneFieldChild() {
   Expect(sheet.harness.Run() == 1);
 
   const auto adds = SentOf<app::NodeAdd>(sheet.harness.Platform());
-  Expect(adds.size() == 5);
+  Expect(adds.size() == 4);
   if (adds.size() < 4) {
     return;
   }
@@ -633,16 +634,19 @@ void TestAGridIsRefusedWithTooManyNodesWhenItsCellEditorHasNoRoom() {
 void TestATextTypedIntoTheOpenEditBeforeTheFocusMovesIsAmendedByTheHandler() {
   Sheet sheet;
   Expect(sheet.grid.SetSize(10, 10).has_value());
-  sheet.edit.OnEdited([](const std::string &text) {
+  Expect(sheet.grid.SetLinkedField(sheet.linked).has_value());
+  sheet.linked.OnEdited([](const std::string &text) {
     return std::optional<std::string>(text + "!");
   });
 
-  InTurns(
-      sheet.harness,
-      {[] {},
-       [&] { Expect(sheet.grid.OpenEdit(0, 0, sheet.edit, "ab").has_value()); },
-       [&] { Expect(sheet.edit.Text() == "abc!"); }},
-      {Messages(), Messages(KeyOnTheGrid('c', "c"))});
+  InTurns(sheet.harness,
+          {[] {},
+           [&] {
+             Expect(sheet.grid.OpenEdit(0, 0, EditPlace::kLinkedField, "ab")
+                        .has_value());
+           },
+           [&] { Expect(sheet.linked.Text() == "abc!"); }},
+          {Messages(), Messages(KeyOnTheGrid('c', "c"))});
 }
 
 // The text the cell editor holds, which no app sees.

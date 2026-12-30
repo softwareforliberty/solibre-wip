@@ -64,9 +64,9 @@ constexpr std::uint32_t kLinkedField = 3;
 constexpr std::uint32_t kEdit = 4;
 
 // Window 1 of 400 by 300 holding a field 3 (the linked field) at (0, 0), a
-// field 4 (the edit field) at (0, 20), and a grid 5 of 100 rows by 30 columns
-// at (0, 40), 300 by 200: 252 across and 164 down for cells and no more than
-// that, once the bars and the headers are taken.
+// grid 5 of 100 rows by 30 columns at (0, 40), 300 by 200: 252 across and 164
+// down for cells and no more than that, once the bars and the headers are
+// taken. The grid's child is the field 4, its cell editor.
 class Rig {
  public:
   Rig()
@@ -76,8 +76,8 @@ class Rig {
         styling_{.theme = &theme_, .text = &layouter_, .unicode = &unicode_} {
     Expect(trees_.Apply(FixedWindow(400, 300)).has_value());
     AddField(kLinkedField, 0);
-    AddField(kEdit, 20);
     Expect(trees_.Apply(Added(kGrid, app::NodeKind::kGrid)).has_value());
+    AddField(kEdit, 20, kGrid);
     Grid(100, 30);
     (void)trees_.Commit();
     scene_ = std::make_unique<WindowScene>(1, trees_.Committed(1)->tree);
@@ -86,8 +86,9 @@ class Rig {
     (void)scene_->Frame(kNow, styling_);
   }
 
-  void AddField(std::uint32_t node, int y) {
-    Expect(trees_.Apply(Added(node, app::NodeKind::kField)).has_value());
+  void AddField(std::uint32_t node, int y, std::uint32_t parent = 0) {
+    Expect(
+        trees_.Apply(Added(node, app::NodeKind::kField, parent)).has_value());
     auto field = Placed<app::SetField>(node, 0, y, 100, 20);
     field.max_length = 1024;
     field.item.enabled = true;

@@ -1372,10 +1372,7 @@ void WindowScene::ApplyGridCall(NodeId grid, GridState &state,
     case GridCall::Kind::kOpen:
       if (LinkedFieldOf(grid) == call.field) {
         state.open = GridField::kLinkedField;
-      } else if (IsField(call.field)) {
-        // The grid's own cell editor, or until the apps drop it an outside
-        // field of the window.
-        state.edit_field = call.field;
+      } else if (CellEditorOf(grid) == call.field) {
         state.open = GridField::kCellEditor;
       }
       break;
@@ -1434,7 +1431,6 @@ std::optional<GridPlace> WindowScene::PlaceOfGrid(NodeId id, std::int64_t now,
   place.shown =
       state.view.Shown(*props->cells, state.drawn, measure, scale, now);
   place.cell_editor = CellEditorOf(id);
-  place.edit_field = state.edit_field;
   place.linked_field = LinkedFieldOf(id);
   place.open = state.open;
   if (place.open == GridField::kCellEditor) {

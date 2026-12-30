@@ -160,24 +160,6 @@ std::expected<void, Error> Grid::SetLinkedField(TextField &field) {
   return {};
 }
 
-// jscpd:ignore-start (the form that takes a field goes with Spreadsheet's)
-std::expected<void, Error> Grid::OpenEdit(std::uint32_t row,
-                                          std::uint32_t column,
-                                          TextField &field,
-                                          std::string_view text) {
-  detail::NodeState &edit = detail::CoreAccess::StateOf(field);
-  detail::NodeState &state = Node().State();
-  if (!CanOpenIn(state, row, column) || state.Window() != edit.Window()) {
-    return std::unexpected(Error::kOutOfRange);
-  }
-  if (const auto room = state.CheckRoom(kGridMessages); !room) {
-    return room;
-  }
-  return state.OpenGridEdit(Cell{.row = row, .column = column}, edit,
-                            CutAt(text, detail::kMaxEditBytes));
-}
-// jscpd:ignore-end
-
 std::expected<void, Error> Grid::OpenEdit(std::uint32_t row,
                                           std::uint32_t column, EditPlace place,
                                           std::string_view text) {

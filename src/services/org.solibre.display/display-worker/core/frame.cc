@@ -210,6 +210,7 @@ class Resolver {
     if (!places_.empty()) {
       PlaceGridFields(entries, frame);
     }
+    HideUnplacedCellEditors(entries, frame);
     frame.has_dividers =
         std::ranges::any_of(frame.nodes, [](const ResolvedNode &node) {
           return node.kind == NodeKind::kDivider;
@@ -634,9 +635,6 @@ class Resolver {
       if (place.cell_editor) {
         PlaceCellEditor(entries, frame, shown, place, *place.cell_editor);
       }
-      if (place.edit_field && place.edit_field != place.cell_editor) {
-        PlaceCellEditor(entries, frame, shown, place, *place.edit_field);
-      }
       const std::size_t linked = place.linked_field
                                      ? IndexOf(entries, *place.linked_field)
                                      : entries.size();
@@ -648,7 +646,24 @@ class Resolver {
     }
   }
 
-  // The field `editor`, which the grid holds or the app gave it: over its
+  // A field in a grid the worker has no place for shows nothing: the grid's
+  // cell editor is hidden until the grid is placed (R3).
+  void HideUnplacedCellEditors(const std::vector<Placement> &entries,
+                               ResolvedFrame &frame) {
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+      const std::size_t parent = entries.at(i).parent;
+      ResolvedNode &field = frame.nodes.at(i);
+      if (field.kind == NodeKind::kField && parent != i &&
+          frame.nodes.at(parent).kind == NodeKind::kGrid &&
+          !places_.contains(entries.at(parent).id)) {
+        field.hidden = true;
+        field.visible = {};
+        field.ring = {};
+      }
+    }
+  }
+
+  // The grid's cell editor `editor`: over its
   // cell, on the box the grid draws the cell in, while the edit is open in it,
   // and hidden from the first frame otherwise (R3, R5, R6).
   void PlaceCellEditor(const std::vector<Placement> &entries,
@@ -658,8 +673,7 @@ class Resolver {
     if (at == entries.size()) {
       return;
     }
-    const bool open =
-        place.open == GridField::kCellEditor && place.edit_field == editor;
+    const bool open = place.open == GridField::kCellEditor;
     if (!open) {
       ResolvedNode &field = frame.nodes.at(at);
       field.hidden = true;
