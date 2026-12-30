@@ -1,6 +1,6 @@
 # 16. Library visibility is a manifest property, not a folder
 
-Status: amended by 0038 and 0040
+Status: amended by 0038, 0040 and 0043
 
 Some libraries are for any app, a promise of a stable ABI, and some only
 for the bundles that use them today, such as FreeType for the display. Each

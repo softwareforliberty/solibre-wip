@@ -271,7 +271,9 @@ still takes one. Every other call is unchanged.
 
 If the design changes a message or node of the app interface beyond R16's
 renames, it goes up one version, keeping the earlier version's messages
-(toolkit-showcase, App interface).
+(toolkit-showcase, App interface). A widened tree rule with no message
+change, such as a `grid` node holding one `field` child, keeps the version:
+the `app` interface stays at version 12.
 
 ## Quality requirements
 
@@ -324,3 +326,4 @@ None.
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-30 | Interfaces | A widened tree rule with no message change keeps the `app` interface at version 12. | The user's answer to the design's open question on the interface's version. |
