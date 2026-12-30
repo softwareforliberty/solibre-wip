@@ -1,7 +1,8 @@
 // The not-responding watch of one app (R48, R49): when a ping is due, which
 // one is outstanding and since when, and when the app has not answered for 5
 // seconds. It reads no clock and sets no timer: the worker gives it the time
-// and asks for its deadline. Pure.
+// and asks for its deadline. Pure. It owns the worker's one ping serial
+// sequence, which the settle pings share (steadier-speed-checks R19).
 #ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_PING_H_
 #define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_PING_H_
 
@@ -35,6 +36,12 @@ class PingWatch {
   /// the due one waits for its pong.
   [[nodiscard]] std::optional<std::uint32_t> AfterEvent(std::int64_t now,
                                                         bool sent_to_app);
+
+  /// The next serial of the worker's one sequence, for a settle ping.
+  [[nodiscard]] std::uint32_t TakeSerial();
+
+  /// Whether the outstanding watch ping has serial `serial`.
+  [[nodiscard]] bool Awaits(std::uint32_t serial) const;
 
   /// The connection took the ping `serial`, at once or once it could.
   void Taken(std::uint32_t serial);

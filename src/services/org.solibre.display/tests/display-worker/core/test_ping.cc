@@ -1,4 +1,4 @@
-// Covers: toolkit-demo R46, R48, R49
+// Covers: toolkit-demo R46, R48, R49; steadier-speed-checks R19
 //
 // The not-responding watch: a ping is due after an event that sent the app a
 // message, goes at once while none is outstanding, and one unanswered for 5
@@ -141,6 +141,28 @@ void TestSerialsCountUpFromZero() {
          std::optional<std::uint32_t>(2));
 }
 
+void TestATakenSerialIsNeverTheWatchsNext() {
+  PingWatch watch;
+  Expect(watch.TakeSerial() == 0);
+  Expect(watch.TakeSerial() == 1);
+  Expect(watch.AfterEvent(kSecond, true) == std::optional<std::uint32_t>(2));
+  Expect(watch.Awaits(2));
+  Expect(!watch.Awaits(0));
+  Expect(!watch.Awaits(1));
+}
+
+void TestTakingASerialLeavesTheWatchAsItWas() {
+  PingWatch watch = Pinged();
+  Expect(watch.TakeSerial() == 1);
+  Expect(watch.Deadline() == std::optional<std::int64_t>(6 * kSecond));
+  Expect(watch.Awaits(0));
+  Expect(!watch.NotResponding());
+  const auto result = watch.Pong(0, 2 * kSecond);
+  Expect(result.has_value());
+  Expect(!result->ping.has_value());
+  Expect(!watch.Awaits(0));
+}
+
 void TestOnceTheAppIsGoneThereIsNoPingNoMarkAndNoTimer() {
   PingWatch watch = Pinged();
   Expect(!watch.AfterEvent(2 * kSecond, true).has_value());
@@ -174,6 +196,8 @@ int main() {
   TestAPongOfNoOutstandingPingIsAProtocolError();
   TestAPongOfAPingTheConnectionHasNotTakenIsAProtocolError();
   TestSerialsCountUpFromZero();
+  TestATakenSerialIsNeverTheWatchsNext();
+  TestTakingASerialLeavesTheWatchAsItWas();
   TestOnceTheAppIsGoneThereIsNoPingNoMarkAndNoTimer();
   TestAMarkedAppThatIsGoneIsNoLongerMarked();
   return check_status();

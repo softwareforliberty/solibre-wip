@@ -22,6 +22,12 @@ std::optional<std::uint32_t> PingWatch::AfterEvent(std::int64_t now,
   return outstanding_;
 }
 
+std::uint32_t PingWatch::TakeSerial() { return next_++; }
+
+bool PingWatch::Awaits(std::uint32_t serial) const {
+  return outstanding_ == serial;
+}
+
 void PingWatch::Taken(std::uint32_t serial) {
   if (outstanding_ == serial) {
     taken_ = true;
