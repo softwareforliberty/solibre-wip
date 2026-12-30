@@ -613,9 +613,7 @@ void DisplayModel::Dispatch(WorkerState &state, worker::FromWorker &message) {
               sessions_.AskAgain(*focused);
             }
           },
-          [&](const worker::Settled &) {
-            OnProtocolError(state.Id(), "settled with no settle outstanding");
-          },
+          [&](const worker::Settled &settled) { Handle(state, settled); },
           [&](const worker::Activate &activate) {
             Answer(state, sessions_.Activate(activate.app, now_));
           },
@@ -995,6 +993,19 @@ void DisplayModel::Handle(WorkerState &state,
     session_.DamageUnits(FrameGeometry(stack_.Find(key)->content).title_bar);
     MarkRecord();
   }
+}
+
+// The worker handled everything sent before its oldest `settle`: each window
+// it had then shows one more settle (steadier-speed-checks R19). `Check`
+// already refused a `settled` with none outstanding.
+void DisplayModel::Handle(WorkerState &state,
+                          const worker::Settled & /*settled*/) {
+  for (const std::uint32_t id : state.OnSettled()) {
+    if (Window *window = stack_.Find(WindowKey{.app = state.App(), .id = id})) {
+      ++window->settled_count;
+    }
+  }
+  MarkRecord();
 }
 
 void DisplayModel::Handle(WorkerState &state, const worker::Resized &resized) {

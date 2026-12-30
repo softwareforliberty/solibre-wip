@@ -310,6 +310,7 @@ class DisplayModel final : public FrameSource,
   void SettleFocus();
   void Handle(WorkerState &state, const protocol::worker::WindowGone &gone);
   void Handle(WorkerState &state, const protocol::worker::Cursor &cursor);
+  void Handle(WorkerState &state, const protocol::worker::Settled &settled);
   void Handle(WorkerState &state, const protocol::worker::Resized &resized);
   void Handle(WorkerState &state, const protocol::worker::WindowTitle &titled);
   /// Sends the window's worker a `resize` to the size the stack has for it,

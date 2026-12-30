@@ -7,6 +7,7 @@
 
 // jscpd:ignore-start (each file names the standard headers it uses)
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <variant>
 #include <vector>
@@ -16,6 +17,7 @@
 #include "core/input_events.h"
 #include "core/windows.h"
 #include "model_rig.h"
+#include "protocol/worker.h"
 
 // The ids, sizes and times are the cases' own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -152,6 +154,51 @@ void TestASettleTheConnectionRefusesIsNotCountedAsSent() {
   CHECK(!rig.output.printed.empty());
 }
 
+const solibre::display::Window *WindowOf(const Rig &rig, std::uint32_t id) {
+  return rig.model.Windows().Find(WindowKey{.app = 1, .id = id});
+}
+
+void TestASettledRaisesEachWindowOfTheWorkerByOne() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  rig.Open(id, 2, 5);
+  rig.model.OnSettleRequest({}, 10);
+  rig.Settle(id, 10);
+  rig.model.OnWorker(id, worker::Settled{}, 20);
+  CHECK(WindowOf(rig, 1)->settled_count == 1);
+  CHECK(WindowOf(rig, 2)->settled_count == 1);
+}
+
+void TestASettledDoesNotRaiseAWindowMadeAfterItsSettle() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  rig.model.OnSettleRequest({}, 10);
+  rig.Open(id, 2, 15);
+  rig.model.OnWorker(id, worker::Settled{}, 20);
+  CHECK(WindowOf(rig, 1)->settled_count == 1);
+  CHECK(WindowOf(rig, 2)->settled_count == 0);
+}
+
+void TestARiseInTheSettledCountMarksTheRecordChanged() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  rig.model.OnTime(20);
+  CHECK(rig.output.records.back() == "101 1 40 72 200 100 1 ok 0 0 w\n");
+  rig.model.OnSettleRequest({}, 30);
+  rig.Settle(id, 30);
+  rig.model.OnWorker(id, worker::Settled{}, 40);
+  rig.model.OnTime(1100);
+  CHECK(rig.output.records.back() == "101 1 40 72 200 100 1 ok 0 1 w\n");
+}
+
+void TestASettledWithNoSettleOutstandingIsAProtocolError() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  rig.model.OnWorker(id, worker::Settled{}, 20);
+  CHECK(!rig.output.printed.empty());
+  CHECK(WindowOf(rig, 1)->settled_count == 0);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -166,5 +213,9 @@ int main() {
   TestOneSettleGoesToEachWorkerWithAWindowAfterTheMessagesBefore();
   TestNoSettleGoesToAWorkerWithNoPidOrNoWindow();
   TestASettleTheConnectionRefusesIsNotCountedAsSent();
+  TestASettledRaisesEachWindowOfTheWorkerByOne();
+  TestASettledDoesNotRaiseAWindowMadeAfterItsSettle();
+  TestARiseInTheSettledCountMarksTheRecordChanged();
+  TestASettledWithNoSettleOutstandingIsAProtocolError();
   return check_status();
 }
