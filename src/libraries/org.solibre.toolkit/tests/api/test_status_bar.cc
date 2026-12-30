@@ -6,6 +6,7 @@
 // jscpd:ignore-start (each file names the headers it uses, as the include check
 // asks)
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -16,8 +17,10 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../fake_platform.h"
+#include "api/core_access.h"
 #include "harness.h"
 #include "protocol/app.h"
+#include "solibre/toolkit/application.h"
 #include "solibre/toolkit/button.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/label.h"
@@ -58,6 +61,12 @@ int RunAfter(Harness &harness, milliseconds time) {
   harness.Platform().Advance(time);
   harness.Platform().script.push_back(Messages());
   return harness.App().Run();
+}
+
+// How many timers wait in the application's timer queue: the bars are its only
+// users here.
+std::size_t Waiting(Harness &harness) {
+  return solibre::toolkit::detail::CoreAccess::TimersWaiting(harness.App());
 }
 
 // Runs the loop's first turn: the handshake, then one empty wait.
@@ -230,6 +239,7 @@ void TestADurationOutOfRangeShowsNothingNew() {
   Expect(TextShown(harness) == "text");
 }
 
+// Covers: status-bar-timer-cancel R7
 void TestATimerThatOutlivesTheBarDoesNothing() {
   Harness harness;
   auto &window = harness.MakeWindow();
@@ -237,7 +247,9 @@ void TestATimerThatOutlivesTheBarDoesNothing() {
       std::make_unique<StatusBar>(harness.App(), StatusBarStyle::Short()));
   Expect(content.has_value());
   Expect(content->get().ShowMessage("Copied", seconds{1}).has_value());
+  Expect(Waiting(harness) == 1);
   Expect(window.SetContent(std::make_unique<Label>("Other")).has_value());
+  Expect(Waiting(harness) == 0);
   Expect(Begin(harness) == 1);
 
   Expect(RunAfter(harness, seconds{2}) == 1);
@@ -492,7 +504,7 @@ void TestOneTimerWaitsForTheCurrentDeadline() {
          harness.Platform().Now() + seconds{2});
 }
 
-// Covers: toolkit-polish R32
+// Covers: toolkit-polish R32, status-bar-timer-cancel R4
 void TestALaterMessageThatEndsSoonerStillEndsOnTime() {
   Harness harness;
   StatusBar &bar = MakeShort(harness);
@@ -500,14 +512,70 @@ void TestALaterMessageThatEndsSoonerStillEndsOnTime() {
   Expect(bar.ShowMessage("Short", seconds{1}).has_value());
   Expect(Begin(harness) == 1);
 
+  Expect(RunAfter(harness, milliseconds{999}) == 1);
+  Expect(TextShown(harness) == "Short");
+  Expect(RunAfter(harness, milliseconds{1}) == 1);
+  Expect(TextShown(harness).empty());
+}
+
+// Covers: status-bar-timer-cancel R5
+void TestMessagesEndingSoonerAndSoonerLeaveOneTimerWaiting() {
+  Harness harness;
+  StatusBar &bar = MakeShort(harness);
+  for (int seconds_left = 100; seconds_left >= 1; --seconds_left) {
+    Expect(bar.ShowMessage("Msg", seconds{seconds_left}).has_value());
+  }
+  Expect(Begin(harness) == 1);
+
+  Expect(Waiting(harness) == 1);
+  Expect(harness.Platform().deadlines.back() ==
+         harness.Platform().Now() + seconds{1});
+}
+
+// Covers: status-bar-timer-cancel R6
+void TestABarShowingNoMessageHasNoTimerWaiting() {
+  Harness harness;
+  StatusBar &bar = MakeShort(harness);
+  Expect(Begin(harness) == 1);
+
+  Expect(bar.ShowMessage("Cleared", seconds{5}).has_value());
+  Expect(Waiting(harness) == 1);
+  bar.ClearMessage();
+  Expect(Waiting(harness) == 0);
+
+  Expect(bar.ShowMessage("Timed", seconds{5}).has_value());
+  Expect(bar.ShowMessage("Kept", std::nullopt).has_value());
+  Expect(Waiting(harness) == 0);
+
+  Expect(bar.ShowMessage("Ends", seconds{1}).has_value());
   Expect(RunAfter(harness, seconds{1}) == 1);
   Expect(TextShown(harness).empty());
+  Expect(Waiting(harness) == 0);
+}
+
+// Covers: status-bar-timer-cancel R8
+void TestDestroyingAnApplicationHoldingATimedMessageEndsCleanly() {
+  {
+    Harness harness;
+    StatusBar &bar = MakeShort(harness);
+    Expect(bar.ShowMessage("Showing", seconds{5}).has_value());
+    Expect(Begin(harness) == 1);
+  }
+  // The application connected to nothing: a bar on it has no timer queue.
+  solibre::toolkit::Application application;
+  StatusBar bar(application, StatusBarStyle::Short());
+  Expect(bar.ShowMessage("Showing", seconds{5}).has_value());
+  bar.ClearMessage();
+  Expect(bar.ShowMessage("Showing", seconds{5}).has_value());
 }
 
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
 
 int main() {
+  TestABarShowingNoMessageHasNoTimerWaiting();
+  TestDestroyingAnApplicationHoldingATimedMessageEndsCleanly();
+  TestMessagesEndingSoonerAndSoonerLeaveOneTimerWaiting();
   TestAMessageOnASmallFullWidthBarTakesTheWidgetsPlace();
   TestAMessageOnALargeFullWidthBarTakesTheWidgetsPlace();
   TestAMessageOver4096BytesIsRefusedOnEitherStyle();

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <functional>
@@ -32,6 +33,7 @@
 #include "core/platform.h"
 #include "core/pop_up_answers.h"
 #include "core/ports.h"
+#include "core/timers.h"
 #include "core/toolkit_core.h"
 #include "core/typing_steps.h"
 #include "core/watches.h"
@@ -327,6 +329,30 @@ std::optional<std::uint32_t> detail::CoreAccess::NewWindowId(
 detail::TimePoint detail::CoreAccess::Now(Application &application) {
   return application.impl_->core ? application.impl_->core->Now()
                                  : detail::TimePoint{};
+}
+
+// `impl_` is null while the application is being destroyed, when a widget
+// going can still cancel a timer.
+std::optional<detail::TimerHandle> detail::CoreAccess::SetTimer(
+    Application &application, std::chrono::milliseconds delay,
+    std::function<void()> function) {
+  if (!application.impl_ || !application.impl_->core) {
+    return std::nullopt;
+  }
+  return application.impl_->core->After(delay, std::move(function));
+}
+
+void detail::CoreAccess::CancelTimer(Application &application,
+                                     const TimerHandle &handle) {
+  if (application.impl_ && application.impl_->core) {
+    application.impl_->core->CancelTimer(handle);
+  }
+}
+
+std::size_t detail::CoreAccess::TimersWaiting(Application &application) {
+  return application.impl_ && application.impl_->core
+             ? application.impl_->core->TimersWaiting()
+             : 0;
 }
 
 bool detail::CoreAccess::IsDesktop(const Application &application) {

@@ -155,8 +155,11 @@ change.
 - **R13:** Removed: deferred by the user on 2026-12-26 until file-tracking
   merges, because a true bound needs a timer cancel in `application.cc`,
   which file-tracking also changes.
+  Now: status-bar-timer-cancel R4.
 - **R14:** Removed: deferred with R13.
+  Now: status-bar-timer-cancel R5, R6.
 - **R15:** Removed: deferred with R13.
+  Now: status-bar-timer-cancel R7, R8.
 
 ### Focus ring rollback
 
@@ -253,3 +256,4 @@ None.
 | 2026-12-26 | R6 | "Show message" link, not "either button". | The page has one "Show message" link, on the small full-width sample. |
 | 2026-12-26 | R5 | Test list: the test's full-width bar holds widgets, and a message is replaced by a later one. | A bar holding widgets hid its row for a message, so its parent's content width changed, which a bar without widgets does not show. |
 | 2026-12-26 | R5 | A full-width bar asks for no width of its own; its parent gives it the width. | The lane that keeps a message from resizing neighbors also stops the bar's widgets widening a content-sized parent; a reader could take the clipping for a bug. |
+| 2026-12-30 | R13 to R15 | Each removed requirement gets a `Now:` line: R13 to status-bar-timer-cancel R4, R14 to R5 and R6, R15 to R7 and R8. | The deferred timer bound is now specified and built by status-bar-timer-cancel. |

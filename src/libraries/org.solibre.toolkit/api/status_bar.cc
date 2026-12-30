@@ -23,6 +23,7 @@
 #include "core/node_state.h"
 #include "core/ports.h"
 #include "core/status_message.h"
+#include "core/timers.h"
 #include "core/widget_node.h"
 #include "core_access.h"
 #include "edge_line.h"
@@ -53,6 +54,8 @@ struct StatusBar::State {
   bool message_row_joined = false;
   // When the bar's one pending timer fires, if one is pending.
   std::optional<detail::TimePoint> timer_at;
+  // The pending timer, to cancel it, when the application has a timer queue.
+  std::optional<detail::TimerHandle> timer;
   detail::StatusMessage message;
 
   // Puts what the bar says to show on screen: a full-width bar's message in
@@ -82,16 +85,32 @@ struct StatusBar::State {
         detail::Parts::Hide(*bar, !shown || nothing);
   }
 
-  // Makes sure a timer is pending that fires no later than the message's
-  // deadline: the bar keeps one, which sets itself again for the deadline
-  // current when it fires, and a message ending sooner than the pending timer
-  // adds one more.
+  // Stops the pending timer, if there is one (R6, R7). Does nothing for one
+  // that has run, and when the application has no timer queue (R8).
+  void CancelTimer() {
+    if (timer) {
+      detail::CoreAccess::CancelTimer(*application, *timer);
+    }
+    timer.reset();
+    timer_at.reset();
+  }
+
+  // Makes sure one timer is pending that fires no later than the message's
+  // deadline, and none when the message has no deadline: a pending timer that
+  // fires at or before the deadline stays, and sets itself again for the
+  // deadline current when it fires; one that would fire after it is
+  // cancelled, so the bar never has two (R5, R6).
   static void Arm(const std::shared_ptr<State> &state) {
     const auto deadline = state->message.Deadline();
-    const auto pending = state->timer_at;
-    if (!deadline || (pending && *pending <= *deadline)) {
+    if (!deadline) {
+      state->CancelTimer();
       return;
     }
+    const auto pending = state->timer_at;
+    if (pending && *pending <= *deadline) {
+      return;
+    }
+    state->CancelTimer();
     state->timer_at = *deadline;
     const auto left = *deadline - detail::CoreAccess::Now(*state->application);
     // Whole milliseconds, rounded up so the timer never fires early.
@@ -99,12 +118,13 @@ struct StatusBar::State {
     if (wait < left) {
       wait += std::chrono::milliseconds{1};
     }
-    state->application->After(std::max(wait, std::chrono::milliseconds{0}),
-                              [life = std::weak_ptr<State>(state)] {
-                                if (const auto alive = life.lock()) {
-                                  Tick(alive);
-                                }
-                              });
+    state->timer = detail::CoreAccess::SetTimer(
+        *state->application, std::max(wait, std::chrono::milliseconds{0}),
+        [life = std::weak_ptr<State>(state)] {
+          if (const auto alive = life.lock()) {
+            Tick(alive);
+          }
+        });
   }
 
   // Ends the message when its time has come, and waits again for the
@@ -113,6 +133,9 @@ struct StatusBar::State {
     const detail::TimePoint now = detail::CoreAccess::Now(*state->application);
     const auto pending = state->timer_at;
     if (pending && now >= *pending) {
+      // This timer has run: it is no longer waiting, so there is none to
+      // cancel.
+      state->timer.reset();
       state->timer_at.reset();
     }
     if (state->message.Expire(now)) {
@@ -174,7 +197,10 @@ StatusBar::StatusBar(Application &application, StatusBarStyle style)
   }
 }
 
-StatusBar::~StatusBar() { LeaveParent(); }
+StatusBar::~StatusBar() {
+  state_->CancelTimer();
+  LeaveParent();
+}
 
 void StatusBar::Clear() { row_->Clear(); }
 
@@ -205,6 +231,7 @@ std::expected<void, Error> StatusBar::ShowMessage(
 void StatusBar::ClearMessage() {
   state_->message.Clear();
   state_->Show();
+  State::Arm(state_);
 }
 
 std::expected<void, Error> StatusBar::SetEdgeLine(bool on) {

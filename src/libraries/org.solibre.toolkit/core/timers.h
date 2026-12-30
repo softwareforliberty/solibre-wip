@@ -3,6 +3,7 @@
 #define SOLIBRE_TOOLKIT_CORE_TIMERS_H_
 
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <map>
@@ -42,6 +43,9 @@ class Timers {
   /// was taken out by `TakeDue` or was cancelled already. The cost is that of
   /// `After`: a keyed lookup, never a scan (status-bar-timer-cancel Q1).
   void Cancel(const TimerHandle &handle);
+
+  /// How many functions wait.
+  [[nodiscard]] std::size_t Waiting() const { return queue_.size(); }
 
   /// The earliest deadline, if any function waits.
   [[nodiscard]] std::optional<TimePoint> Next() const;

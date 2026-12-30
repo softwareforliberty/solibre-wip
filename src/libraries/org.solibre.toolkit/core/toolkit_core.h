@@ -85,8 +85,14 @@ class ToolkitCore {
   /// Runs `function` on the loop's thread, in the order posted, after the
   /// worker's messages of a turn. From any thread.
   void Post(std::function<void()> function);
-  /// Runs `function` on the loop's thread once `delay` has passed.
-  void After(std::chrono::milliseconds delay, std::function<void()> function);
+  /// Runs `function` on the loop's thread once `delay` has passed; the handle
+  /// names the timer for `CancelTimer`.
+  TimerHandle After(std::chrono::milliseconds delay,
+                    std::function<void()> function);
+  /// Stops the timer `handle` names, if it still waits.
+  void CancelTimer(const TimerHandle &handle) { timers_.Cancel(handle); }
+  /// How many timers wait, for the tests.
+  [[nodiscard]] std::size_t TimersWaiting() const { return timers_.Waiting(); }
   /// Ends `Run` with `code` at the end of the turn. The first code stands.
   void Quit(int code);
   /// Closes every window at the end of this turn (desktop R47).

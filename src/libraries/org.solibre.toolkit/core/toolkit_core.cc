@@ -23,6 +23,7 @@
 #include "ports.h"
 #include "protocol/app.h"
 #include "scene/limits.h"
+#include "timers.h"
 #include "values.h"
 #include "watches.h"
 #include "window_model.h"
@@ -114,9 +115,9 @@ void ToolkitCore::Post(std::function<void()> function) {
   posts_.Post(std::move(function));
 }
 
-void ToolkitCore::After(std::chrono::milliseconds delay,
-                        std::function<void()> function) {
-  timers_.After(delay, std::move(function));
+TimerHandle ToolkitCore::After(std::chrono::milliseconds delay,
+                               std::function<void()> function) {
+  return timers_.After(delay, std::move(function));
 }
 
 void ToolkitCore::Quit(int code) {

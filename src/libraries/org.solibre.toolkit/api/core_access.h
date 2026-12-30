@@ -5,6 +5,8 @@
 #ifndef SOLIBRE_TOOLKIT_API_CORE_ACCESS_H_
 #define SOLIBRE_TOOLKIT_API_CORE_ACCESS_H_
 
+#include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <functional>
@@ -29,6 +31,7 @@
 #include "core/menu_model.h"
 #include "core/pop_up_answers.h"
 #include "core/ports.h"
+#include "core/timers.h"
 #include "core/window_model.h"
 #include "undo_registry.h"
 
@@ -100,6 +103,18 @@ class CoreAccess {
   /// The time now, by the application's clock; the epoch before it is
   /// connected.
   [[nodiscard]] static TimePoint Now(Application &application);
+  /// Sets a timer like `Application::After`, and names it for `CancelTimer`;
+  /// none when the application has no timer queue: before it is connected, or
+  /// while it is destroyed.
+  [[nodiscard]] static std::optional<TimerHandle> SetTimer(
+      Application &application, std::chrono::milliseconds delay,
+      std::function<void()> function);
+  /// Stops the timer `handle` names, if it still waits. Does nothing when the
+  /// application has no timer queue.
+  static void CancelTimer(Application &application, const TimerHandle &handle);
+  /// How many timers wait; none before the application is connected. For the
+  /// tests.
+  [[nodiscard]] static std::size_t TimersWaiting(Application &application);
   /// Whether the latest `environment` says this is the desktop's connection.
   [[nodiscard]] static bool IsDesktop(const Application &application);
   /// Makes a window of any kind, which the application owns, after the rules
