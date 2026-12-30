@@ -593,9 +593,9 @@ class Resolver {
     }
   }
 
-  // The fields of the grids: the edit field over its cell, clipped to the cell
-  // area, where an edit is open in it, and hidden where none is; the linked
-  // field and an open edit's fields marked (R20, R21).
+  // The fields of the grids: the cell editor over its cell, clipped to the
+  // cell area, where an edit is open in it, and hidden where none is; the
+  // linked field and an open edit's fields marked (R20, R21).
   void PlaceGridFields(const std::vector<Placement> &entries,
                        ResolvedFrame &frame) {
     for (const auto &[grid, place] : places_) {
@@ -604,8 +604,11 @@ class Resolver {
         continue;
       }
       const ResolvedNode shown = frame.nodes.at(at);
-      if (place.edit_field) {
-        PlaceEditField(entries, frame, shown, place);
+      if (place.cell_editor) {
+        PlaceCellEditor(entries, frame, shown, place, *place.cell_editor);
+      }
+      if (place.edit_field && place.edit_field != place.cell_editor) {
+        PlaceCellEditor(entries, frame, shown, place, *place.edit_field);
       }
       const std::size_t linked = place.linked_field
                                      ? IndexOf(entries, *place.linked_field)
@@ -618,17 +621,19 @@ class Resolver {
     }
   }
 
-  void PlaceEditField(const std::vector<Placement> &entries,
-                      ResolvedFrame &frame, const ResolvedNode &grid,
-                      const GridPlace &place) {
-    if (!place.edit_field.has_value()) {
-      return;
-    }
-    const std::size_t at = IndexOf(entries, *place.edit_field);
+  // The field `editor`, which the grid holds or the app gave it: over its
+  // cell, on the box the grid draws the cell in, while the edit is open in it,
+  // and hidden from the first frame otherwise (R3, R5, R6).
+  void PlaceCellEditor(const std::vector<Placement> &entries,
+                       ResolvedFrame &frame, const ResolvedNode &grid,
+                       const GridPlace &place, NodeId editor) {
+    const std::size_t at = IndexOf(entries, editor);
     if (at == entries.size()) {
       return;
     }
-    if (place.open != GridField::kCellEditor) {
+    const bool open =
+        place.open == GridField::kCellEditor && place.edit_field == editor;
+    if (!open) {
       ResolvedNode &field = frame.nodes.at(at);
       field.hidden = true;
       field.visible = {};
@@ -644,12 +649,14 @@ class Resolver {
       field.ring = {};
       return;
     }
-    const scene::GridBox &cell = place.edit.box;
     const scene::GridBox &area = place.shown.area;
-    box_override_ = RectF{.x = grid.box.x + cell.x,
-                          .y = grid.box.y + cell.y,
-                          .width = cell.width,
-                          .height = cell.height};
+    // The box the grid draws the cell in, so the two texts meet (R6).
+    const PixelRect cell = CellDeviceBox(
+        place.edit.box, {.x = grid.box.x, .y = grid.box.y}, scale_);
+    box_override_ = RectF{.x = cell.x / scale_,
+                          .y = cell.y / scale_,
+                          .width = cell.width / scale_,
+                          .height = cell.height / scale_};
     clip_override_ = DeviceOf({.x = grid.box.x + area.x,
                                .y = grid.box.y + area.y,
                                .width = area.width,

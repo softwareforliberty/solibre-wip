@@ -316,6 +316,10 @@ class WindowScene {
                                                      std::int64_t now,
                                                      const Styling &styling);
   [[nodiscard]] std::optional<NodeId> LinkedFieldOf(NodeId grid) const;
+  /// The field the grid holds as its cell editor, if it holds one.
+  [[nodiscard]] std::optional<NodeId> CellEditorOf(NodeId grid) const;
+  /// Whether `id` names a field of the window.
+  [[nodiscard]] bool IsField(NodeId id) const;
   void ApplyGridBar(const BarCall &call, GridState &state,
                     const ResolvedNode &node, std::int64_t now);
 

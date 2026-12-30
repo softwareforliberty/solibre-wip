@@ -43,6 +43,12 @@ struct GridCanvas {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
+/// A box of the grid's units in device pixels, given the grid's top left in
+/// units from the window's and the pixels in a unit, each edge rounded to the
+/// nearest: where the grid draws a cell, and so where its cell editor lies.
+[[nodiscard]] PixelRect CellDeviceBox(const scene::GridBox &box,
+                                      const PointF &origin, double scale);
+
 /// The parts of the grid, back to front: its fill, the cells' texts cut to
 /// the cell area and to their cells, the lines between cells, the selection's
 /// outline, then the headers over them, with the corner (R14).

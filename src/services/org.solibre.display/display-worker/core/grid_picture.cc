@@ -26,6 +26,10 @@ constexpr double kSelectionUnits = 2;
 // Half a device pixel, to round to the nearest.
 constexpr double kHalf = 0.5;
 
+[[nodiscard]] int Round(double value) {
+  return static_cast<int>(std::floor(value + kHalf));
+}
+
 // Draws the parts of one grid.
 class Painter {
  public:
@@ -48,18 +52,9 @@ class Painter {
   }
 
  private:
-  [[nodiscard]] static int Round(double value) {
-    return static_cast<int>(std::floor(value + kHalf));
-  }
-
-  // A box of the grid's units in device pixels, edges rounded to the nearest.
+  // A box of the grid's units in device pixels.
   [[nodiscard]] PixelRect Device(const GridBox &box) const {
-    const double scale = canvas_->scale;
-    const int left = Round((canvas_->origin.x + box.x) * scale);
-    const int top = Round((canvas_->origin.y + box.y) * scale);
-    const int right = Round((canvas_->origin.x + box.x + box.width) * scale);
-    const int bottom = Round((canvas_->origin.y + box.y + box.height) * scale);
-    return FromEdges(left, top, right, bottom);
+    return CellDeviceBox(box, canvas_->origin, canvas_->scale);
   }
 
   void Fill(const PixelRect &rect, Colour colour, const PixelRect &clip) {
@@ -201,6 +196,15 @@ class Painter {
 };
 
 }  // namespace
+
+PixelRect CellDeviceBox(const GridBox &box, const PointF &origin,
+                        double scale) {
+  const int left = Round((origin.x + box.x) * scale);
+  const int top = Round((origin.y + box.y) * scale);
+  const int right = Round((origin.x + box.x + box.width) * scale);
+  const int bottom = Round((origin.y + box.y + box.height) * scale);
+  return FromEdges(left, top, right, bottom);
+}
 
 std::vector<GridPart> PictureOf(const GridShown &shown,
                                 const GridColours &colours,

@@ -314,12 +314,14 @@ struct AreaView {
 using AreasOf = std::function<std::optional<AreaView>(NodeId, double, double)>;
 
 /// What a grid shows, for the frame: the parts in the grid's units from its
-/// top left, as scrolled, the nodes of its fields, which of them holds an open
-/// edit, and where the open edit field is (R21).
+/// top left, as scrolled, the nodes of its fields (its own cell editor, the
+/// edit field of an app that has none, the linked field), which of them holds
+/// an open edit, and where the open edit field is (R21).
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 // A plain value that one resolve reads.
 struct GridPlace {
   GridShown shown;
+  std::optional<NodeId> cell_editor;
   std::optional<NodeId> edit_field;
   std::optional<NodeId> linked_field;
   std::optional<GridField> open;

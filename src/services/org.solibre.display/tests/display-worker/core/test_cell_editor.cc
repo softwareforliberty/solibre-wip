@@ -1,0 +1,361 @@
+// Covers: grid-cell-editor R3, R5, R6, R7
+//
+// A grid with the cell editor it holds as a child, as the toolkit makes it:
+// where the worker puts it over its cell, when it is hidden, the outline that
+// marks the cell, and where its text sits inside its padding.
+#include <cstddef>
+#include <cstdint>
+#include <memory>
+#include <string>
+#include <vector>
+
+#include "../../../../../../tests/support/check.h"
+#include "../../../../../../tests/support/cxx/expect.h"
+#include "../../drawing/fixtures.h"
+#include "core/frame.h"
+#include "core/scene_tree.h"
+#include "core/window_scene.h"
+#include "drawing/geometry.h"
+#include "drawing/theme.h"
+#include "placed.h"
+#include "protocol/app.h"
+#include "protocol/worker.h"
+#include "rule_unicode.h"
+#include "scene/text_layout.h"
+
+// The numbers are the cases' boxes, cells and times.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+namespace {
+
+// jscpd:ignore-start (each file names the symbols it uses)
+using solibre::display::CommitResult;
+using solibre::display::GridAnswer;
+using solibre::display::PointF;
+using solibre::display::SceneTrees;
+using solibre::display::Styling;
+using solibre::display::TextLayouter;
+using solibre::display::Theme;
+using solibre::display::WindowScene;
+using solibre::display::testing::Added;
+using solibre::display::testing::FakeShaper;
+using solibre::display::testing::Placed;
+using solibre::display::testing::RuleUnicode;
+using solibre::display::testing::SampleTheme;
+using solibre::testing::Expect;
+namespace app = solibre::display::protocol::app;
+namespace worker = solibre::display::protocol::worker;
+// jscpd:ignore-end
+using solibre::display::testing::FixedWindow;
+
+constexpr std::int64_t kNow = 1000;
+// Longer than a scroll takes to glide to its end.
+constexpr std::int64_t kGlide = 2000;
+constexpr std::uint32_t kLinked = 3;
+constexpr std::uint32_t kCell = 4;
+constexpr std::uint32_t kGrid = 5;
+
+// Window 1 of 400 by 300 holding a linked field 3 at (0, 0) and a grid 5 of
+// 100 rows by 30 columns at (0, 40), 300 by 200, whose child is the cell
+// editor 4, with the look the toolkit gives it: the grid's fill, no border,
+// radius or ring, and 4 units of padding at the sides.
+// jscpd:ignore-start (the rig is built as the other window scene tests' are)
+class Rig {
+ public:
+  explicit Rig(double scale = 1)
+      : trees_(1),
+        layouter_(shaper_, unicode_, scale),
+        theme_(SampleTheme()),
+        styling_{.theme = &theme_, .text = &layouter_, .unicode = &unicode_} {
+    Expect(trees_.Apply(FixedWindow(400, 300)).has_value());
+    Expect(trees_.Apply(Added(kLinked, app::NodeKind::kField)).has_value());
+    auto linked = Placed<app::SetField>(kLinked, 0, 0, 100, 20);
+    linked.max_length = 1024;
+    linked.item.enabled = true;
+    Expect(trees_.Apply(linked).has_value());
+    Expect(trees_.Apply(Added(kGrid, app::NodeKind::kGrid)).has_value());
+    auto grid = Placed<app::SetGrid>(kGrid, 0, 40, 300, 200);
+    grid.rows = 100;
+    grid.columns = 30;
+    grid.item.enabled = true;
+    grid.linked_field = kLinked;
+    Expect(trees_.Apply(grid).has_value());
+    Expect(
+        trees_.Apply(Added(kCell, app::NodeKind::kField, kGrid)).has_value());
+    SetCellEditorText("");
+    (void)trees_.Commit();
+    scene_ = std::make_unique<WindowScene>(1, trees_.Committed(1)->tree);
+    (void)scene_->Frame(kNow, styling_);
+    scene_->OnFocus(true, kNow);
+    (void)scene_->Frame(kNow, styling_);
+  }
+
+  // The cell editor's look, holding `text`.
+  void SetCellEditorText(const std::string &text) {
+    auto field = Placed<app::SetField>(kCell, 0, 0, 100, 24);
+    field.container.fill = "grid.fill";
+    field.container.border_width = 0;
+    field.container.radius = "";
+    field.container.padding_left = "4";
+    field.container.padding_right = "4";
+    field.container.padding_top = "0";
+    field.container.padding_bottom = "0";
+    field.item.focus_ring = false;
+    field.font = "font.body";
+    field.colour = "text.body";
+    field.text = text;
+    field.max_length = 1024;
+    field.item.enabled = true;
+    Expect(trees_.Apply(field).has_value());
+  }
+
+  // The app's cells, committed, answered and shown.
+  void SetCell(std::uint32_t row, std::uint32_t column, const std::string &text,
+               app::CellKind kind = app::CellKind::kStart) {
+    app::SetCells set;
+    set.window = 1;
+    set.node = kGrid;
+    set.cells.push_back({.row = row,
+                         .column = column,
+                         .kind = kind,
+                         .bytes = static_cast<std::uint32_t>(text.size())});
+    set.texts = text;
+    Expect(trees_.Apply(set).has_value());
+    Commit();
+  }
+
+  // What the app asked of the grid, committed and told to the scene.
+  template <typename Message>
+  void Ask(const Message &message) {
+    Expect(trees_.Apply(message).has_value());
+    Commit();
+  }
+
+  // The app's opening of an edit of the first cell of `row` in the field
+  // `field`.
+  void Open(std::uint32_t field, std::uint32_t row = 0) {
+    Ask(app::OpenEdit{.window = 1,
+                      .node = kGrid,
+                      .row = row,
+                      .column = 0,
+                      .field = field,
+                      .text = ""});
+  }
+
+  void Commit() {
+    const CommitResult result = trees_.Commit();
+    const solibre::display::ChangedWindow none;
+    scene_->OnCommit(trees_.Committed(1)->tree,
+                     result.changed.empty() ? none : result.changed.front(),
+                     now_, styling_);
+    for (const GridAnswer &answer : result.grids) {
+      scene_->OnGrid(answer, now_, styling_);
+    }
+    (void)scene_->Frame(now_, styling_);
+  }
+
+  // The glyph origins of the grid's first text, in device pixels: the grid
+  // draws its cells' texts before its headers', so with one cell showing text
+  // it is that cell's.
+  [[nodiscard]] std::vector<PointF> CellTextOrigins() const {
+    std::vector<PointF> origins;
+    for (const auto &part : Node(kGrid).grid_parts) {
+      if (part.text == nullptr) {
+        continue;
+      }
+      for (const auto &line : part.text->lines) {
+        for (const auto &placed : line.runs) {
+          origins.push_back({.x = part.origin.x + line.x + placed.x,
+                             .y = part.origin.y + line.top + line.ascender});
+        }
+      }
+      break;
+    }
+    return origins;
+  }
+
+  // The glyph origins of the cell editor's text, in device pixels.
+  [[nodiscard]] std::vector<PointF> CellEditorTextOrigins() const {
+    std::vector<PointF> origins;
+    const auto &node = Node(kCell);
+    if (node.text == nullptr) {
+      return origins;
+    }
+    for (const auto &line : node.text->lines) {
+      for (const auto &placed : line.runs) {
+        origins.push_back({.x = node.text_origin.x + line.x + placed.x,
+                           .y = node.text_origin.y + line.top + line.ascender});
+      }
+    }
+    return origins;
+  }
+
+  // A wheel scroll over the grid, glided to its end.
+  void Scroll(std::int32_t dy) {
+    scene_->OnPointer(worker::Pointer{.window = 1,
+                                      .kind = worker::PointerKind::kMotion,
+                                      .button = worker::Button::kLeft,
+                                      .x = 100 * 256,
+                                      .y = 100 * 256,
+                                      .time = 0},
+                      kNow, styling_);
+    scene_->OnScroll(worker::Scroll{.window = 1,
+                                    .source = worker::ScrollSource::kWheel,
+                                    .dx = 0,
+                                    .dy = dy,
+                                    .stop = false},
+                     kNow);
+    for (std::int64_t at = kNow; at < kNow + kGlide; at += 16) {
+      scene_->OnTime(at);
+      (void)scene_->Frame(at, styling_);
+    }
+    now_ = kNow + kGlide;
+    (void)scene_->Frame(now_, styling_);
+  }
+
+  [[nodiscard]] const solibre::display::ResolvedNode &Node(
+      std::uint32_t id) const {
+    static const solibre::display::ResolvedNode kNone{};
+    for (const auto &node : scene_->Shown().nodes) {
+      if (node.id == id) {
+        return node;
+      }
+    }
+    return kNone;
+  }
+
+ private:
+  SceneTrees trees_;
+  FakeShaper shaper_;
+  RuleUnicode unicode_;
+  TextLayouter layouter_;
+  Theme theme_;
+  Styling styling_;
+  std::unique_ptr<WindowScene> scene_;
+  std::int64_t now_ = kNow;
+};
+
+// jscpd:ignore-end
+
+bool SameOrigins(const std::vector<PointF> &left,
+                 const std::vector<PointF> &right) {
+  if (left.size() != right.size()) {
+    return false;
+  }
+  for (std::size_t i = 0; i < left.size(); ++i) {
+    if (left.at(i).x != right.at(i).x || left.at(i).y != right.at(i).y) {
+      return false;
+    }
+  }
+  return true;
+}
+
+// Covers: grid-cell-editor R6: the cell editor draws the `5` the grid showed
+// as pending at the same device pixel.
+void TestTheCellEditorDrawsPendingTextWhereTheGridDid(double scale) {
+  Rig rig(scale);
+  rig.Ask(app::GridDrawPending{.window = 1,
+                               .node = kGrid,
+                               .present = true,
+                               .by_typing = true,
+                               .in_linked_field = false,
+                               .text = "5"});
+  const auto before = rig.CellTextOrigins();
+  Expect(!before.empty());
+  rig.SetCellEditorText("5");
+  rig.Open(kCell);
+  Expect(!rig.Node(kCell).hidden);
+  Expect(SameOrigins(rig.CellEditorTextOrigins(), before));
+}
+
+// Covers: grid-cell-editor R6: the cell editor draws the text F2 opens it with
+// where the grid drew it as the cell's.
+void TestTheCellEditorDrawsAnOpenedTextWhereTheGridDid(double scale) {
+  Rig rig(scale);
+  rig.SetCell(0, 0, "hello");
+  const auto before = rig.CellTextOrigins();
+  Expect(!before.empty());
+  rig.SetCellEditorText("hello");
+  rig.Open(kCell);
+  Expect(SameOrigins(rig.CellEditorTextOrigins(), before));
+}
+
+// Covers: grid-cell-editor R6: where a scroll leaves a cell between device
+// pixels, the cell editor still draws its text where the grid draws the
+// cell's.
+void TestTheCellEditorFollowsTheGridsRoundingWhileScrolled(double scale) {
+  Rig rig(scale);
+  rig.SetCell(2, 0, "hello");
+  rig.Ask(app::SelectCell{.window = 1, .node = kGrid, .row = 2, .column = 0});
+  rig.Scroll(1000);
+  const auto before = rig.CellTextOrigins();
+  Expect(!before.empty());
+  rig.SetCellEditorText("hello");
+  rig.Open(kCell, 2);
+  Expect(SameOrigins(rig.CellEditorTextOrigins(), before));
+}
+
+// Covers: grid-cell-editor R3: the cell editor is hidden from the first frame
+// while no edit is open, shown over its cell while one is, and hidden again
+// when it ends.
+void TestTheCellEditorIsHiddenWhileNoEditIsOpen() {
+  Rig rig;
+  Expect(rig.Node(kCell).hidden && rig.Node(kCell).visible.Empty());
+  rig.Open(kCell);
+  Expect(!rig.Node(kCell).hidden && rig.Node(kCell).grid_edit);
+  // The cell 0, 0 is at (48, 24) in the grid, which is at (0, 40).
+  Expect(rig.Node(kCell).box.x == 48 && rig.Node(kCell).box.y == 64);
+  Expect(rig.Node(kCell).box.width == 100 && rig.Node(kCell).box.height == 24);
+  rig.Ask(app::EndEdit{.window = 1, .node = kGrid});
+  Expect(rig.Node(kCell).hidden && rig.Node(kCell).visible.Empty());
+}
+
+// Covers: grid-cell-editor R3: an edit open in the linked field leaves the
+// cell editor hidden.
+void TestTheCellEditorIsHiddenWhileTheEditIsInTheLinkedField() {
+  Rig rig;
+  rig.Open(kLinked);
+  Expect(rig.Node(kCell).hidden && !rig.Node(kCell).grid_edit);
+  Expect(rig.Node(kLinked).grid_edit);
+}
+
+// Covers: grid-cell-editor R3: scrolled, the cell editor follows its cell,
+// clipped to the cell area (the grid less its headers).
+void TestTheCellEditorFollowsItsCellWhileTheGridScrolls() {
+  Rig rig;
+  rig.Ask(app::SelectCell{.window = 1, .node = kGrid, .row = 1, .column = 0});
+  rig.Open(kCell, 1);
+  const double was = rig.Node(kCell).box.y;
+  rig.Scroll(1200);
+  const auto &field = rig.Node(kCell);
+  Expect(field.box.y < was - 9.9 && field.box.y > was - 10.1);
+  // The cell's top is above the area, which cuts it.
+  Expect(field.visible.y >= 40 + 24);
+}
+
+// Covers: grid-cell-editor R3: scrolled wholly out of view, the open edit
+// stays open and focused with nothing shown that takes a press.
+void TestTheCellEditorStaysOpenScrolledOutOfView() {
+  Rig rig;
+  rig.Open(kCell);
+  Expect(!rig.Node(kCell).visible.Empty());
+  rig.Scroll(12000);
+  Expect(rig.Node(kCell).grid_edit && rig.Node(kCell).visible.Empty());
+  Expect(!rig.Node(kCell).hidden);
+}
+
+}  // namespace
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+
+int main() {
+  TestTheCellEditorDrawsPendingTextWhereTheGridDid(1);
+  TestTheCellEditorDrawsPendingTextWhereTheGridDid(2);
+  TestTheCellEditorDrawsAnOpenedTextWhereTheGridDid(1);
+  TestTheCellEditorDrawsAnOpenedTextWhereTheGridDid(2);
+  TestTheCellEditorFollowsTheGridsRoundingWhileScrolled(1);
+  TestTheCellEditorFollowsTheGridsRoundingWhileScrolled(2);
+  TestTheCellEditorIsHiddenWhileNoEditIsOpen();
+  TestTheCellEditorIsHiddenWhileTheEditIsInTheLinkedField();
+  TestTheCellEditorFollowsItsCellWhileTheGridScrolls();
+  TestTheCellEditorStaysOpenScrolledOutOfView();
+  return check_status();
+}

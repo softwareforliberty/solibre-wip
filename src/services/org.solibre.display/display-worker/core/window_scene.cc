@@ -1300,6 +1300,24 @@ void WindowScene::NoteGrids(std::int64_t now) {
   grids_ = std::move(kept);
 }
 
+bool WindowScene::IsField(NodeId id) const {
+  const Node *node = tree_->Find(id);
+  return node != nullptr && node->kind == protocol::app::NodeKind::kField;
+}
+
+std::optional<NodeId> WindowScene::CellEditorOf(NodeId grid) const {
+  const Node *node = tree_->Find(grid);
+  if (node == nullptr) {
+    return std::nullopt;
+  }
+  const auto found = std::ranges::find_if(
+      node->children, [&](NodeId child) { return IsField(child); });
+  if (found == node->children.end()) {
+    return std::nullopt;
+  }
+  return *found;
+}
+
 std::optional<NodeId> WindowScene::LinkedFieldOf(NodeId grid) const {
   const Node *node = tree_->Find(grid);
   const auto *props =
@@ -1351,15 +1369,16 @@ void WindowScene::ApplyGridCall(NodeId grid, GridState &state,
       state.drawn.Select(call.cell);
       state.view.Reveal(call.cell, now);
       break;
-    case GridCall::Kind::kOpen: {
-      const bool in_linked_field = LinkedFieldOf(grid) == call.field;
-      if (!in_linked_field) {
+    case GridCall::Kind::kOpen:
+      if (LinkedFieldOf(grid) == call.field) {
+        state.open = GridField::kLinkedField;
+      } else if (IsField(call.field)) {
+        // The grid's own cell editor, or until the apps drop it an outside
+        // field of the window.
         state.edit_field = call.field;
+        state.open = GridField::kCellEditor;
       }
-      state.open =
-          in_linked_field ? GridField::kLinkedField : GridField::kCellEditor;
       break;
-    }
     case GridCall::Kind::kEnd:
       state.open.reset();
       break;
@@ -1414,6 +1433,7 @@ std::optional<GridPlace> WindowScene::PlaceOfGrid(NodeId id, std::int64_t now,
   GridPlace place;
   place.shown =
       state.view.Shown(*props->cells, state.drawn, measure, scale, now);
+  place.cell_editor = CellEditorOf(id);
   place.edit_field = state.edit_field;
   place.linked_field = LinkedFieldOf(id);
   place.open = state.open;
