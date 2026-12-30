@@ -694,6 +694,34 @@ void TestOpenEditInALinkedFieldThatLeftTheWindowIsOutOfRange() {
   Expect(SentOf<app::OpenEdit>(sheet.harness.Platform()).empty());
 }
 
+// Covers: grid-cell-editor R2: an edit pressed in the linked field during a
+// pending edit opens in the cell editor when the linked field has left the
+// window since, holding the pending text.
+void TestAPendingLinkedFieldPressOpensInTheCellEditorOnceItLeftTheWindow() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(10, 10).has_value());
+  Expect(sheet.grid.SetLinkedField(sheet.linked).has_value());
+  bool opened = false;
+  // A start handler, as an app has, which leaves the edit to the test.
+  sheet.grid.OnStartEdit([](Cell, EditPlace) {});
+
+  InTurns(sheet.harness,
+          {[] {}, [] {},
+           [&] {
+             Expect(sheet.column.Remove(sheet.linked).has_value());
+             opened =
+                 sheet.grid.OpenEdit(0, 0, EditPlace::kCell, "").has_value();
+           },
+           [] {}},
+          {Messages(KeyOnTheGrid('5', "5")), Messages(PressOn(kLinkedField)),
+           Messages(), Messages()});
+
+  Expect(opened);
+  const auto opens = SentOf<app::OpenEdit>(sheet.harness.Platform());
+  Expect(opens.size() == 1 && opens.at(0).field == kCellEditor);
+  Expect(CellEditorText(sheet) == "5");
+}
+
 // Covers: grid-cell-editor R2, R8: an edit opened in the cell editor opens
 // there, and the linked field is set to its text.
 void TestAnEditOpenedInTheCellEditorSetsTheLinkedFieldToo() {
@@ -976,6 +1004,7 @@ int main() {
   TestATextTypedIntoTheOpenEditBeforeTheFocusMovesIsAmendedByTheHandler();
   TestOpenEditByPlaceRefusesWhatR2Says();
   TestOpenEditInALinkedFieldThatLeftTheWindowIsOutOfRange();
+  TestAPendingLinkedFieldPressOpensInTheCellEditorOnceItLeftTheWindow();
   TestAnEditOpenedInTheCellEditorSetsTheLinkedFieldToo();
   TestAnEditOpenedInTheLinkedFieldSetsTheCellEditorToo();
   TestALinkedFieldThatCannotHoldTheTextStaysAsItWas();

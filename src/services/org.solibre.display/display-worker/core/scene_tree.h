@@ -288,10 +288,10 @@ struct GridCall {
   friend bool operator==(const GridCall &, const GridCall &) = default;
 };
 
-/// A grid: its look, its size and its bar, and its cells, which the pending
-/// and committed copies of the node share: `SceneTrees` makes them with its
-/// allocator, keeps a transaction's cell sets in `group` as they arrive, and
-/// changes `cells` only at the commit (R33). The selection and the edit are
+/// A grid: its look, its size and its linked field, and its cells, which the
+/// pending and committed copies of the node share: `SceneTrees` makes them with
+/// its allocator, keeps a transaction's cell sets in `group` as they arrive,
+/// and changes `cells` only at the commit (R33). The selection and the edit are
 /// the window's own.
 struct GridProps {
   Container container;
