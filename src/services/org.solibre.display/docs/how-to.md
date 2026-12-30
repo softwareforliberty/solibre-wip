@@ -56,5 +56,7 @@ example, `keyboard layout="gb"`. They are read once, when the core starts.
 ## Read the window record
 
 `core/windows`, under the display's runtime folder, lists each window, one
-line: worker pid, window id, x, y, width, height, focused (0 or 1), state and
-title. The state is `ok`, `not-responding` or `unresponsive`.
+line: worker pid, window id, x, y, width, height, focused (0 or 1), state, input,
+settled and title. The state is `ok`, `not-responding` or `unresponsive`.
+Input counts the pointer buttons and keys the core has sent the window's
+worker, and settled the settles its app has answered, each from 0.

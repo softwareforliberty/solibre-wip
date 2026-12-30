@@ -142,6 +142,16 @@ and `undo-asked`, the `undo-change` enum, `seen` of `set-field` and
 `set-area-text`, and `joins-undo` of `set-field` and `set-text-area`. A key
 reaches the app as `key` or `text-pointer`, and the toolkit says what changed
 with `set-field-text`, `change-area-text` and `set-caret`.
+
+Version 12 of `worker` (steadier-speed-checks, rising in place) adds `settle`
+from the core and `settled` from the worker, with no fields: a round trip the
+smoke flow uses to know an app has handled what was sent before it. On
+SIGUSR1 the core reads the input waiting for it, then sends `settle` to each
+worker with a window. The worker sends its app a `ping` for it, and sends
+`settled` when the app's `pong` answers that ping. A full app connection
+keeps up to 16 of these pings, in order; a 17th is dropped and never answered.
+A `settled` with no `settle` outstanding is a protocol error.
+
 Windows stack, bottom to top, as toolkit-parts R13 says: normal windows, each
 directly followed by the windows it owns; the focused app's panel windows, which
 the other apps' leave hidden but in place; the desktop's `bar` and `dock`; then
@@ -199,7 +209,12 @@ prints `display-core: cannot keep the variant: <the library's message>` and keep
 the variant in memory alone.
 
 The core also keeps `core/apps` beside `core/windows`: one line for each running
-app, `<app id> <pid> <state> <focused> <windows>`.
+app, `<app id> <pid> <state> <focused> <windows>`. A line of `core/windows` is
+`<worker pid> <window id> <x> <y> <width> <height> <focused> <state> <input>
+<settled> <title>`: `<input>` counts the pointer button presses and releases
+and the key presses, repeats and releases the core has sent the window's
+worker, and `<settled>` the settles its app has answered, each from 0 since the
+window was made.
 
 | Limit | Value |
 | --- | --- |

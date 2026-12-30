@@ -243,8 +243,8 @@ no protocol change.
   onto the generator.
 - **Versioned interfaces:** each interface has an explicit version, and
   the two sides agree on versions when they connect. The `app` interface
-  is at version 12 and the `worker` interface at version 11 (Now:
-  file-tracking Text and Menu protocols).
+  is at version 12 and the `worker` interface at version 12 (Now:
+  file-tracking Text and Menu protocols; steadier-speed-checks R19, R21).
 - **Transport:** a Unix socket for messages. Bulk data, such as images,
   raw surfaces and long text, goes in `memfd` shared memory, whose file
   descriptors are passed with `SCM_RIGHTS`.

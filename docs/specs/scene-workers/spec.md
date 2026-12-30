@@ -194,6 +194,9 @@ the developer through `make run` and `make smoke-test`.
   Now: file-tracking R46: a full connection keeps the app's input to fields,
   areas and grids in order, up to 1,024 messages, a drag replacing the drag
   kept last of its node.
+  Now: steadier-speed-checks R19, R21: a full app connection keeps up to 16
+  settle pings, in order, each sent after every message kept before it; a
+  17th is dropped.
 - **R7:** A generated encoder refuses a value its field doesn't allow,
   giving an error instead of a message, so no side sends what R4 rejects.
 
@@ -787,6 +790,10 @@ menu; the `set-` messages of a button, field, text area, switch, grid, choice
 and divider lose their own `enabled`; the message `area-caret` is new, from the
 worker).
 
+Now: steadier-speed-checks R19, R21: `worker` version 12: `settle` from core
+and `settled` from worker, with no fields (risen in place, its other messages
+as they are).
+
 Lengths are in logical units, points in 1/256 logical units, as `i32`.
 Windows' and nodes' positions and sizes are lengths; `pointer`'s `x` and
 `y` are points. Strings are UTF-8. No message carries more than two
@@ -878,6 +885,10 @@ Now: toolkit-demo Limits (a `resize` outstanding to a worker is one, and a
 `resized` only answers it at its size; after it a window's buffers are of
 its new size, at most 2 of them, the old-size ones the core holds not
 counting and released once the core shows a frame of the new size).
+
+Now: steadier-speed-checks R19 (a `settled` is allowed only while a `settle`
+is outstanding to that worker, and answers the oldest; any other is a
+protocol error, R35).
 
 Now: seat-helper-split R9 (the process helper, claimed processes included).
 ### Scene nodes
@@ -1059,6 +1070,15 @@ Now: seat-helper-split R9 (a pid from the process helper); toolkit-demo R48
 (the state `not-responding`); desktop R26, R35 (the desktop's windows, the
 `bar`, `dock` and `menu`, have no line, and `focused` is `0` on every line
 while a `menu` window is shown, as it has the keyboard).
+
+Now: steadier-speed-checks R19, R20: the `<input>` and `<settled>` columns,
+after `<state>` and before the title: `<input>` counts the pointer button
+presses and releases and the key presses, repeats and releases display-core
+has sent the window's worker since the window was made, and `<settled>` the
+settles the window's app has answered since then, each from 0 and a whole
+number. The line is then
+`<worker pid> <window id> <x> <y> <width> <height> <focused> <state> <input> <settled> <title>`,
+and a rise of either is a change the file is replaced for within 1 second.
 
 ### Test client window
 
@@ -1475,3 +1495,4 @@ None.
 | 2026-12-25 | R6, Interfaces and messages, Scene nodes | `Now: toolkit-polish` lines: a full connection also keeps the newest `area-caret` of each text area (R44); the `app` interface is version 10 and `worker` version 9; the nodes' own enabled setting, inner-selection focus, focus ring setting, label link, overlay with its half-width cap, chosen corners and edges, the caret report and the checkable item's role | toolkit-polish R41 (build batch 4, entry 4.1) |
 | 2026-12-29 | Interfaces and messages | A `Now: file-tracking Menu protocol` line: the `app` interface is version 12 and `worker` version 11, with the menu lists in batches | file-tracking entry 33 |
 | 2026-12-29 | R6 | A `Now: file-tracking R46` line: a full connection keeps the app's input to fields, areas and grids in order, up to 1,024 | file-tracking entry 26 |
+| 2026-12-30 | R6, Interfaces and messages, Limits, Window record | `Now: steadier-speed-checks` lines: a full app connection keeps up to 16 settle pings in order; `worker` version 12 with `settle` and `settled`; a `settled` needs a `settle` outstanding to that worker; the `<input>` and `<settled>` columns of the window record | steadier-speed-checks R19, R20, R21 (build batch 10, entry 10.1) |

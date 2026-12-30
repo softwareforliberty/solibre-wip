@@ -511,6 +511,10 @@ desktop and later GUI tasks, and the developer through `make run` and
   mark ([Decorations](#decorations)), the record gives them state
   `not-responding`, and the core prints
   `display-core: app of worker <pid> is not responding`.
+  Now: steadier-speed-checks R19, R21: a `pong` may also answer the oldest
+  settle ping, which the worker sends on `settle`. Settle pings are never the
+  watch's ping: they make no ping due, and neither start nor end the 5 s
+  watch.
 - **R49:** While the app is not responding, stopped or gone (scene-workers
   R31), every behaviour of R11 to R47 and R72 to R75 goes on in its
   windows, and its
@@ -874,7 +878,7 @@ scene-workers' [Limits](../scene-workers/spec.md#limits) gain:
 | A `resize` outstanding to a worker | one (R47) |
 | A `resized` | only answering the outstanding `resize`, at its size |
 | A `cursor` | naming one of the worker's windows that has had `window` and isn't gone |
-| A `pong` | its serial the outstanding ping's (R48) |
+| A `pong` | its serial the outstanding ping's (R48). Now: steadier-speed-checks R19, R21: or the oldest settle ping's |
 | Text areas | 4 per window; a text area's text is not counted in the 256 KiB of a window's text (Now: text-editor, Limits) |
 | Grids | 1 per window (Now: spreadsheet, Limits); a grid's shown texts are not counted in the 256 KiB of a window's text; a cell's shown text is 256 bytes, a `set-cells` 256 cells and 8,192 bytes of text; grid events kept for an app 4,096 |
 | A window's buffers after `resized` | at most 2 of its new size, each checked as scene-workers' row says; the old-size ones the core still holds don't count towards the 2, are released by the core once it shows a frame of the new size, and may then be closed; all of them are closed when the window goes |
@@ -1469,3 +1473,4 @@ None.
 | 2026-12-29 | Scene nodes (`field`), Limits | `Now: file-tracking` lines on the `field` row (`seen` gone) and the pending-messages Limits row (no `edited`; input kept in order to 1,024) | file-tracking rebuild-1 project-docs-reviewer 5 |
 | 2026-12-29 | R28 | A `Now: file-tracking R39, R44 to R46` line: the toolkit edits a field and places its caret; the worker draws and blinks it | file-tracking entry 26 |
 | 2026-12-30 | R23, R24, Scene nodes (`grid`), Tree rules | `Now: grid-cell-editor` lines: the grid's cell editor takes no traversal focus while closed and draws no ring; `bar` is `linked-field`; a `grid` holds one `field` child | grid-cell-editor R14, build batch 5, entry 5.1 |
+| 2026-12-30 | R48, Limits | `Now: steadier-speed-checks` lines: a `pong` may also answer the oldest settle ping, which is never the watch's ping | steadier-speed-checks R19, R21 (build batch 10, entry 10.2) |
