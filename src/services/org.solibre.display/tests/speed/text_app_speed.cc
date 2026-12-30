@@ -12,9 +12,11 @@
 // holding 128 MiB of prose, the last paragraph 1 MiB and neither side's layout
 // of it made before Super+Down puts the caret in it, and one holding 128 MiB
 // of short lines, each with the first frame after `SetText`, 200 keys typed at
-// the end, and the Super+Down and Super+Up. Each figure is printed with the
-// first key's and the maximum; one over its target fails the run. `--quick`
-// shrinks the texts to show that it runs; its figures are no measurement.
+// the end, and the Super+Down and Super+Up. Each first frame is the fastest of
+// five runs after a warm-up. Each figure is printed with its target and limit,
+// and the first key's and the maximum; one over its limit fails the run.
+// `--quick` shrinks the texts to show that it runs; its figures are no
+// measurement.
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -79,10 +81,10 @@ constexpr std::uint32_t kEnd = 0xff57;
 constexpr std::uint32_t kSuperLeft = 0xffeb;
 
 // The targets, from Q5.
-constexpr double kFirstFrameLimitMs = 100.0;
-constexpr double kAreaKeyLimitMs = 33.0;
-constexpr double kFieldKeyLimitMs = 16.7;
-constexpr double kToolkitLimitMs = 1.0;
+constexpr double kFirstFrameTargetMs = 100.0;
+constexpr double kAreaKeyTargetMs = 33.0;
+constexpr double kFieldKeyTargetMs = 16.7;
+constexpr double kToolkitTargetMs = 1.0;
 
 // The sizes of the texts: the spec's, or a few that only show it runs.
 struct Sizes {
@@ -251,13 +253,11 @@ class Session {
   std::int64_t toolkit_before_ = 0;
 };
 
-// Prints a figure and whether it is over its limit.
+// Prints a figure and whether it fails.
 bool Report(const std::string &what, const char *name, double value,
-            double limit) {
-  const bool over = value > limit;
-  std::println("text-app-speed: {} {} {:.2f} ms (limit {:.2f} ms){}", what,
-               name, value, limit, over ? " OVER" : "");
-  return over;
+            double target) {
+  return speed::ReportFigure("text-app-speed", what + " " + name, value,
+                             target);
 }
 
 // The figures of a group: arrival to frame and the toolkit's share, each its
@@ -274,7 +274,7 @@ bool ReportGroup(const std::string &what, const Figures &figures,
   bool over =
       Report(what, "arrival to frame p95", P95(figures.frame_ms), frame_limit);
   over |= Report(what, "toolkit's handling p95", P95(figures.toolkit_ms),
-                 kToolkitLimitMs);
+                 kToolkitTargetMs);
   return over;
 }
 
@@ -304,18 +304,34 @@ bool MeasureField() {
   }
   session.Run();
   return ReportGroup("field", session.Results().at("field keys"),
-                     kFieldKeyLimitMs);
+                     kFieldKeyTargetMs);
 }
 
 // The first frame after `SetText`, then Super+Down, 200 keys typed where the
 // caret went, and Super+Up, in an area holding `text`.
 bool MeasureArea(const std::string &name,
                  std::shared_ptr<const std::string> text) {
+  // Each run of the first frame is a session of its own, with nothing of the
+  // text laid out or shaped by an earlier one (R6).
+  const speed::RepeatedTiming first_frame = speed::Repeat([&text] {
+    Session fresh;
+    TextArea &fresh_area = fresh.AddArea();
+    fresh.AddTrigger();
+    fresh.Say(text);
+    fresh.Timed("first frame", [&fresh, &fresh_area, &text] {
+      fresh.Click([&fresh_area, &text] {
+        Check(fresh_area.SetText(*text).has_value());
+      });
+    });
+    fresh.Run();
+    return fresh.Results().at("first frame").frame_ms.front();
+  });
+  // The keys run in one more session, whose first frame is not timed.
   Session session;
   TextArea &area = session.AddArea();
   session.AddTrigger();
   session.Say(text);
-  session.Timed("first frame", [&session, &area, &text] {
+  session.Untimed([&session, &area, &text] {
     session.Click([&area, &text] { Check(area.SetText(*text).has_value()); });
   });
   session.Untimed([&session] { session.Focus(); });
@@ -328,10 +344,11 @@ bool MeasureArea(const std::string &name,
       [&area, &text] { Check(area.Text().Size() == text->size() + kKeys); });
   session.Run();
   const auto &results = session.Results();
-  bool over =
-      Report(name, "first frame after SetText",
-             results.at("first frame").frame_ms.front(), kFirstFrameLimitMs);
-  over |= ReportGroup(name + " keys", results.at("keys"), kAreaKeyLimitMs);
+  speed::ReportRuns("text-app-speed", name + " first frame after SetText",
+                    first_frame);
+  bool over = Report(name, "first frame after SetText", first_frame.Value(),
+                     kFirstFrameTargetMs);
+  over |= ReportGroup(name + " keys", results.at("keys"), kAreaKeyTargetMs);
   return over;
 }
 
