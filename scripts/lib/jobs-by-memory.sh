@@ -14,7 +14,10 @@
 # and a rules-bite proof's build, or a commit's tests and the audit's, side
 # by side in one container. Each running clang-tidy, clang or cc1 process is
 # counted at its kind's peak less what it holds now, so a pool counted while
-# another's jobs are still small leaves room for their growth (W85).
+# another's jobs are still small leaves room for their growth (W85). A pool
+# in another sandboxed step, whose processes this one cannot see, counts
+# through the claim its step wrote, less what that step holds now
+# (memory-budget R5).
 #
 # When:    whenever a run below starts a pool of jobs; never run alone by a
 #          person.
@@ -47,7 +50,10 @@
 # it for a second try, a compile or clang-tidy pool gets one job.
 # JOBS_RESERVE_MB (default 1024) is kept free for the run's own shells, make
 # and the engine. MEMINFO names the file to read (default /proc/meminfo) and
-# PROC the process folder (default /proc), for the tests.
+# PROC the process folder (default /proc), for the tests. JOBS_CLAIMS names
+# the folder of claims, JOBS_CLAIM this step's and JOBS_CLAIM_CGROUP its
+# cgroup: the step sandbox sets all three; with no JOBS_CLAIMS there are
+# no claims.
 #
 # Guides: languages/SH
 
@@ -97,6 +103,42 @@ growth_mb() {
     END { printf "%d\n", sum }'
 }
 
+# Prints in MB what the other steps' pools have claimed and do not hold yet:
+# for each claim in JOBS_CLAIMS but this step's own, the MB it claimed less
+# what its step's cgroup holds now, when that is more. A step's processes
+# are in a namespace of their own, so growth_mb never sees another step's
+# compiles: a gate's lint and test build, two steps, each counted 0 MB of the
+# other's and sized 6 x 1100 and 6 x 1250 MB against 8.5 GB free
+# (2026-12-30). Nothing when no folder of claims is given.
+claimed_mb() {
+  [ -n "${JOBS_CLAIMS:-}" ] || {
+    echo 0
+    return 0
+  }
+  for claim in "${JOBS_CLAIMS}"/*.claim; do
+    [ -f "${claim}" ] || continue
+    [ "${claim}" != "${JOBS_CLAIMS}/${JOBS_CLAIM:-}.claim" ] || continue
+    read -r claimed cgroup <"${claim}" 2>/dev/null || continue
+    held=0
+    if [ -r "${cgroup}/memory.current" ]; then
+      held="$(cat -- "${cgroup}/memory.current")"
+    fi
+    printf '%s %s\n' "${claimed}" "${held}"
+  done | awk '{ left = $1 - $2 / 1048576; if (left > 0) sum += left }
+    END { printf "%d\n", sum }'
+}
+
+# Writes this step's claim: the MB its pool may take, and its cgroup, which
+# says what the step holds. One claim a step, the last pool's; the sandbox
+# removes it when the step ends. Arguments: the MB.
+write_claim() {
+  [ -n "${JOBS_CLAIMS:-}" ] && [ -n "${JOBS_CLAIM:-}" ] || return 0
+  printf '%s %s\n' "$1" "${JOBS_CLAIM_CGROUP:-}" \
+    >"${JOBS_CLAIMS}/${JOBS_CLAIM}.tmp" \
+    && mv -f -- "${JOBS_CLAIMS}/${JOBS_CLAIM}.tmp" \
+      "${JOBS_CLAIMS}/${JOBS_CLAIM}.claim"
+}
+
 # Prints, on stderr, the count and why, so a run's log shows when memory held
 # its jobs back: a gate's test build ran one compile at a time for 21 min
 # with no line that said so (2026-12-27). It is a time line, as
@@ -133,11 +175,20 @@ main() {
     return 0
   fi
   reserve="${JOBS_RESERVE_MB:-1024}"
+  # Two pools that start in the same second each read the claims, size
+  # themselves and write their own one at a time, so the second counts the
+  # first's.
+  if [ -n "${JOBS_CLAIMS:-}" ] && [ -d "${JOBS_CLAIMS}" ]; then
+    exec 9>"${JOBS_CLAIMS}/lock"
+    flock 9
+  fi
   growth="$(growth_mb)"
-  fit=$(((available - reserve - growth) / peak))
+  claimed="$(claimed_mb)"
+  fit=$(((available - reserve - growth - claimed) / peak))
   [ "${fit}" -ge 1 ] || fit=1
   [ "${fit}" -le "${cpus}" ] || fit="${cpus}"
-  note "$1" "${fit} of ${cpus}" "${available} MB free, less ${reserve} MB kept and ${growth} MB the running compiles and lints may still take, at ${peak} MB a job"
+  write_claim "$((fit * peak))"
+  note "$1" "${fit} of ${cpus}" "${available} MB free, less ${reserve} MB kept, ${growth} MB the running compiles and lints may still take and ${claimed} MB other steps' pools claimed, at ${peak} MB a job"
   echo "${fit}"
 }
 

@@ -1094,7 +1094,7 @@ main() {
   if docs_only; then
     DOCS_ONLY=1
     printf '%s\n' 'Only Markdown or .claude/ settings changed: the secrets scan' \
-      'and the host checks run.'
+      'and the host checks run, of the line rules those over a changed file.'
   fi
   local start_tree
   start_tree="$(full_run_pass::clean_tree)"

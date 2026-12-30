@@ -287,6 +287,28 @@ docs_only() {
   [[ -n "${found}" && -z "${other}" ]]
 }
 
+# Succeeds when a docs-only commit run leaves out the boundary rule given as
+# its command: a rule of check-lines.sh over files of which none changed. A
+# line rule finds only lines in its files, so it finds nothing new where the
+# change left them alone, and a deleted file takes lines away; every rule ran
+# for commits of Markdown alone, 18 to 34 s of a light gate (2026-12-30).
+# A rule over a changed file, the old-names scan of a document among them,
+# and any other host check still run. Arguments: the rule's command.
+# Globals:
+#   DOCS_ONLY
+rule_reads_no_change() {
+  local file rule_file
+  [[ -n "${DOCS_ONLY}" &&
+    "$1" == scripts/on-commit/1-rules/lib/check-lines.sh ]] || return 1
+  shift 2
+  while IFS= read -r file; do
+    [[ -n "${file}" ]] || continue
+    for rule_file in "$@"; do
+      [[ "${rule_file}" != "${file}" ]] || return 1
+    done
+  done < <(changed_files)
+}
+
 # Succeeds when a docs-only commit run leaves out the check named: every
 # container check but the secrets scan, unless --only names it.
 # Globals:

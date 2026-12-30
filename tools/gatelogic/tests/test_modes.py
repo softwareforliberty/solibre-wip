@@ -77,3 +77,48 @@ def test_a_rules_bite_proof_never_takes_a_quick_runs_pass(checkout: Path) -> Non
     output = _commit_after_quick_run(checkout, "VIBES_RULES_BITE=1")
 
     assert "skips=\n" in output, output
+
+
+_LINE_RULE = "scripts/on-commit/1-rules/lib/check-lines.sh"
+
+
+def _rule_skips(checkout: Path, *, docs_only: bool, rule: str) -> bool:
+    (checkout / "notes.md").write_text("notes\n", encoding="utf-8")
+    outcome = run_bash(
+        f"DOCS_ONLY={'1' if docs_only else ''}\nremember_changes\n"
+        f"rule_reads_no_change {rule}",
+        cwd=checkout,
+        sources=["scripts/on-commit/lib/changes.bash", MODES],
+    )
+    return outcome.status == 0
+
+
+def test_a_documents_commit_skips_a_line_rule_over_files_it_left_alone(
+    checkout: Path,
+) -> None:
+    # Commits of Markdown alone ran every boundary rule, 18 to 34 s of a
+    # light gate, though a line rule finds nothing new in files that did not
+    # change (2026-12-30).
+    assert _rule_skips(checkout, docs_only=True, rule=f"{_LINE_RULE} r9 a.txt")
+
+
+def test_a_documents_commit_runs_a_line_rule_over_a_changed_file(
+    checkout: Path,
+) -> None:
+    assert not _rule_skips(
+        checkout, docs_only=True, rule=f"{_LINE_RULE} old-names a.txt notes.md"
+    )
+
+
+def test_a_documents_commit_runs_a_rule_that_is_no_line_rule(
+    checkout: Path,
+) -> None:
+    assert not _rule_skips(
+        checkout,
+        docs_only=True,
+        rule="scripts/on-commit/1-rules/lib/check-bundles.sh",
+    )
+
+
+def test_a_commit_of_code_runs_every_rule(checkout: Path) -> None:
+    assert not _rule_skips(checkout, docs_only=False, rule=f"{_LINE_RULE} r9 a.txt")

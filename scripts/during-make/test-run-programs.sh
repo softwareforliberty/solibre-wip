@@ -90,23 +90,42 @@ run_one() {
 }
 
 #######################################
-# Writes the coverage file of the counters folder given, beside it, from
-# under the root, printing gcovr's errors only when it fails. gcovr runs gcov
-# in the root, where gcov writes and gcovr then deletes a <source>.gcov file
-# for each source; two programs of the same sources would take each other's
-# files, so one gcovr runs at a time, under the run's coverage lock.
+# Writes the coverage file of the counters folder given, beside it, printing
+# gcovr's errors only when it fails. gcovr runs gcov in its root, where gcov
+# writes and gcovr then deletes a <source>.gcov file for each source, so two
+# programs of the same sources would take each other's files there. Each
+# program's gcovr therefore has a root of its own: a folder of links to the
+# checkout's top entries, through which the sources' relative paths, as the
+# compiler recorded them, resolve as they do in the checkout. Its coverage
+# file is the same, byte for byte, as one written in the checkout under a
+# lock was, and programs no longer wait on each other for it: 443 under the
+# lock took 80 minutes of an audit (2026-12-30).
 #######################################
 write_coverage() {
-  set -- "$1" --root . --fail-under-branch 0 --json "$1.cov/cov.json"
+  case "$1" in
+    /*) _write_coverage_counters="$1" ;;
+    *) _write_coverage_counters="$(pwd)/$1" ;;
+  esac
+  _write_coverage_root="${_write_coverage_counters}.cov/root"
+  _write_coverage_err="${_write_coverage_counters}.cov/err"
+  rm -rf -- "${_write_coverage_root}"
+  mkdir -p -- "${_write_coverage_root}" || return 1
+  for _write_coverage_entry in "$(pwd)"/* "$(pwd)"/.[!.]*; do
+    [ -e "${_write_coverage_entry}" ] || continue
+    ln -s -- "${_write_coverage_entry}" "${_write_coverage_root}/" || return 1
+  done
+  set -- --config "$(pwd)/gcovr.cfg" --root . --fail-under-branch 0 \
+    --json "${_write_coverage_counters}.cov/cov.json"
   if [ -n "${GCOV_TOOL:-}" ]; then
     set -- "$@" --gcov-executable "${GCOV_TOOL}"
   fi
-  mkdir -p -- "$1.cov"
-  _write_coverage_err="$1.cov/err"
-  _write_coverage_counters="$1"
-  shift
-  flock "${TESTDIR}/coverage.lock" gcovr "$@" "${_write_coverage_counters}" \
-    >/dev/null 2>"${_write_coverage_err}" && return 0
+  _write_coverage_status=0
+  (cd -- "${_write_coverage_root}" \
+    && exec gcovr "$@" "${_write_coverage_counters}") \
+    >/dev/null 2>"${_write_coverage_err}" || _write_coverage_status=$?
+  # Only links: removing them leaves the checkout as it was.
+  rm -rf -- "${_write_coverage_root}"
+  [ "${_write_coverage_status}" -ne 0 ] || return 0
   cat -- "${_write_coverage_err}"
   return 1
 }

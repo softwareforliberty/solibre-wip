@@ -540,7 +540,8 @@ bwrap_options() {
     --die-with-parent \
     --ro-bind /sys /sys --ro-bind /proc/sys /proc/sys \
     --ro-bind "${CGROUP}" "${CGROUP}" \
-    --dev-bind "${step_tmp}" /tmp
+    --dev-bind "${step_tmp}" /tmp \
+    --bind "${RUN_DIR}/claims" /run/claims
   os_binds "$1"
   store_binds
   printf '%s\n' --chdir "${cwd}"
@@ -679,9 +680,13 @@ setup_cgroups() {
   done <<EOF
 ${_cg_pids}
 EOF
-  printf '+pids +cpu +cpuset\n' >"${CGROUP}/cgroup.subtree_control" \
+  # memory only counts, so each step's memory.stat says what it holds, which
+  # scripts/lib/jobs-by-memory.sh takes off another step's claim; no step has
+  # a memory limit.
+  printf '+pids +cpu +cpuset +memory\n' >"${CGROUP}/cgroup.subtree_control" \
     || die 'cannot set up the cgroups'
-  printf '+pids +cpu +cpuset\n' >"${CGROUP}/runs/cgroup.subtree_control" \
+  printf '+pids +cpu +cpuset +memory\n' \
+    >"${CGROUP}/runs/cgroup.subtree_control" \
     || die 'cannot set up the cgroups'
 }
 
@@ -730,7 +735,7 @@ init_locked() {
     mount -t tmpfs -o mode=755 tmpfs "${RUN_DIR}" \
       || die 'cannot mount /run/solibre'
   fi
-  mkdir -p "${RUN_DIR}/runs"
+  mkdir -p "${RUN_DIR}/runs" "${RUN_DIR}/claims"
   setup_cgroups
   if [ "$1" = shared ]; then
     printf 'shared\n' >"${RUN_DIR}/mode"
@@ -761,12 +766,13 @@ cmd_init() {
   ) 9>"${RUN_DIR}.lock"
 }
 
-# Mounts a run's view: one overlay whose lower layers are the work volume's
-# obj/ and then the checkout's seed tree, the same two layers the checkout's
-# overlay joins, and whose upper is the view's own folder, emptied first (R12,
-# R14). obj/ is the upper of the mounted checkout overlay, which the kernel
-# warns about and allows. With --keep a view that is mounted stays as it is,
-# for a command that is not a run, which only needs one to look through.
+# Mounts a run's view: one overlay whose lower layers are a copy of the work
+# volume's obj/, taken as the view opens, and then the checkout's seed tree,
+# the same two layers the checkout's overlay joins, and whose upper is the
+# view's own folder, emptied first (R12, R14). obj/ is the upper of the
+# mounted checkout overlay, which goes on changing while the view is open.
+# With --keep a view that is mounted stays as it is, for a command that is
+# not a run, which only needs one to look through.
 # With --reuse the upper keeps what the last run built, for a gate copy whose
 # last run ended having built from the content the copy's times are taken
 # against (the gate's take_checkout_times): make then builds only what
@@ -796,20 +802,30 @@ cmd_open_view() {
   if [ -z "${_ov_reuse}" ]; then
     rm -rf "${WORK:?}/$1"
   fi
-  rm -rf "${STATE:?}/$1-work"
+  rm -rf "${STATE:?}/$1-work" "${STATE:?}/$1-lower"
   mkdir -p "${WORK}/$1" "${STATE}/$1-work" "${RUN_DIR}/$1"
+  # The view's lower layer is a copy of obj/ as it is now, not obj/ itself:
+  # the checkout's own steps go on writing obj/, and an overlay reads its
+  # lower layers live, so a builder's compile of a newer tree reached a gate
+  # copy's build half way through, which linked its test programs from
+  # objects of two trees and failed eight tests that pass (2026-12-30). cp -a
+  # keeps the whiteouts, the trusted.overlay attributes and every time; obj/
+  # is a few hundred MB, which takes seconds.
+  cp -a "${WORK}/obj" "${STATE}/$1-lower" \
+    || die "cannot copy the build tree for the $1 view"
   mount -t overlay overlay -o \
-    "lowerdir=${WORK}/obj:$(seed_lower),upperdir=${WORK}/$1,workdir=${STATE}/$1-work,redirect_dir=on" \
+    "lowerdir=${STATE}/$1-lower:$(seed_lower),upperdir=${WORK}/$1,workdir=${STATE}/$1-work,redirect_dir=on" \
     "${RUN_DIR}/$1" || die "cannot mount the $1 view"
 }
 
 # Mounts a view whose upper starts as a copy of another view's: an audit's
 # from the gate view a vibe's last handoff gate left, built from nearly the
 # audit's tree (scripts/lib/checkout-times.sh's keep_audit_view_record). Both
-# views have the same lower layers, so the copy holds what the other view
-# held. cp -a keeps the overlay's whiteouts and trusted.overlay attributes
-# and every time. The caller holds both views and has checked what the other
-# holds. A copy that fails leaves the view mounted and empty, and fails.
+# views' lower layers are copies of obj/ and the same seed tree, so the copy
+# holds what the other view held. cp -a keeps the overlay's whiteouts and
+# trusted.overlay attributes and every time. The caller holds both views and
+# has checked what the other holds. A copy that fails leaves the view mounted
+# and empty, and fails.
 # Arguments: the view to copy, then the view.
 cmd_copy_view() {
   [ "$(mode)" = checkout ] || die 'no views in the shared instance'
@@ -900,6 +916,7 @@ cmd_end_run() {
   wait_for_setups "$1"
   rm -rf "${RUN_DIR:?}/runs/$1" "${WORK}/scratch/steps/$1" \
     "${WORK}/scratch/own/$1" "/var/tmp/solibre/$1"
+  rm -f "${RUN_DIR}/claims/$1."*
 }
 
 # Prints the vendor folders the running steps see, one a line, each once: the
@@ -1073,7 +1090,7 @@ end_step_log() {
 end_step() {
   _end_status=$?
   end_step_log "${_end_status}"
-  rm -f "${step_record}"
+  rm -f "${step_record}" "${RUN_DIR}/claims/${run}.${step}".*
   rm -rf "${step_tmp}" "${step_merged}" "${step_scratch}"
   rmdir "${CGROUP}/runs/${run}/${step}" 2>/dev/null || true
 }
@@ -1107,7 +1124,7 @@ check_obj_open() {
 # the run's weight, which may be empty.
 make_cgroup() {
   make_run_cgroup "$1" "$5"
-  printf '+pids +cpu\n' >"${CGROUP}/runs/$1/cgroup.subtree_control" \
+  printf '+pids +cpu +memory\n' >"${CGROUP}/runs/$1/cgroup.subtree_control" \
     || die "cannot make the cgroup of run $1"
   mkdir "${CGROUP}/runs/$1/$2" || die "cannot make the cgroup of step $2"
   if [ -n "$3" ]; then
@@ -1141,8 +1158,17 @@ start_step() {
   STEP_LOWER="$(root_lower)" || exit "$?"
   _start_os="$(os_source)" || exit "$?"
   _start_bwrap="$(bwrap_options "${_start_os}")" || exit "$?"
-  mkdir -p "${step_dir}/steps" "${step_tmp}" "${step_merged}" "${step_scratch}"
+  mkdir -p "${step_dir}/steps" "${step_tmp}" "${step_merged}" "${step_scratch}" \
+    "${RUN_DIR}/claims"
   make_cgroup "${run}" "${step}" "${pids}" "${cpus}" "${weight}"
+  # Every step of the container sees the one folder of claims, where each
+  # pool of jobs a step starts says the memory it plans to take, and names
+  # its own claim after its run and step (scripts/lib/jobs-by-memory.sh): the
+  # steps' processes are in namespaces of their own, so no step sees
+  # another's compiles, only, in the step's cgroup, what each holds. end_step
+  # takes the step's claim away.
+  export JOBS_CLAIMS=/run/claims JOBS_CLAIM="${run}.${step}"
+  export JOBS_CLAIM_CGROUP="${CGROUP}/runs/${run}/${step}"
   step_vendor_folders >"${step_record}"
   STEP_TMP_OPTS="$(tmp_options)"
   STEP_MEMORY=''

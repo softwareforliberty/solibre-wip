@@ -69,9 +69,11 @@ check() {
 # run, so --only of it touches no Docker (R9). A host check only reads the
 # tree, a boundary rule and a bundle check alike, so it runs in the
 # background, at most RULE_JOBS at once, beside the checks after it, the
-# tests included.
+# tests included. A commit of documents leaves out the line rules over files
+# it left alone (rule_reads_no_change).
 host_check() {
   runs_check "$1" rule || return 0
+  ! rule_reads_no_change "${@:2}" || return 0
   wait_for_rule_slot
   start_background "$@"
   rule_pids+=("$!")

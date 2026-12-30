@@ -32,6 +32,15 @@ test program, `display-core/test_display_model`, 243 MB, most others
   job too. The reserve is `JOBS_RESERVE_MB`, 1024 by default. With
   no `MemAvailable` line in `/proc/meminfo` (or `MEMINFO`, for tests), it
   prints the processors.
+- **R5:** In a sandboxed step, R1 also takes off what other steps' pools of
+  the same container claimed and do not hold yet. Each call writes its
+  step's claim, its count times its peak, to the folder `JOBS_CLAIMS`
+  names, under a lock, and later calls take off each other step's claim
+  less what that step's cgroup holds (`memory.current`); the step sandbox
+  removes a claim when its step ends. A step's processes are in a namespace
+  of their own, so the growth of R1 never saw another step's: a gate's lint
+  and unit-test build sized 6 × 1100 and 6 × 1250 MB against 8.5 GB free,
+  in the same second (2026-12-30). Outside a step it is as R1 says.
 - **R2:** Each pool below takes its size from R1, unless a variable already
   names it:
   - the gate's C++ lint and the Makefile's edge lint: `tidy`;
@@ -56,3 +65,4 @@ test program, `display-core/test_display_model`, 243 MB, most others
 
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
+| 2026-12-30 | R5 | Pools of other steps count through claims. | Two steps' pools sized themselves against the same free memory. |
