@@ -346,7 +346,7 @@ void TestASyncedMustAnswerTheOutstandingSync() {
   Expect(rig.state.Clock().AfterSend(0) == 1);
   Expect(rig.Ok(worker::Synced{1}));
   Expect(!rig.Ok(worker::Synced{2}));
-  Expect(rig.Ok(worker::Hello{.min_version = 11, .max_version = 11}));
+  Expect(rig.Ok(worker::Hello{.min_version = 12, .max_version = 12}));
   Expect(rig.Ok(worker::AppGone{}));
 }
 

@@ -239,7 +239,7 @@ void TestInterfaceVersionsAndSizes() {
   EXPECT(devices::kMaxSize == 512);
   EXPECT(processes::kMinVersion == 3 && processes::kMaxVersion == 3);
   EXPECT(processes::kMaxSize == 1024);
-  EXPECT(worker::kMinVersion == 11 && worker::kMaxVersion == 11);
+  EXPECT(worker::kMinVersion == 12 && worker::kMaxVersion == 12);
   EXPECT(app::kMinVersion == 12 && app::kMaxVersion == 12);
   EXPECT(app::kMaxSize == 16384);
 }
@@ -440,7 +440,7 @@ struct Worker {
   static constexpr const char *kName = "worker";
   using Hello = worker::Hello;
   static constexpr std::size_t kMaxSize = worker::kMaxSize;
-  static constexpr int kVersion = 11;
+  static constexpr int kVersion = 12;
   static auto DecodeFirst(Incoming &&incoming) {
     return worker::DecodeFromCore(std::move(incoming));
   }
@@ -550,6 +550,8 @@ struct Worker {
                                         .theme = false,
                                         .about = SampleWorkerAbout()}));
     all.push_back(Make(0, worker::About{}));
+    // Version 12 (steadier-speed-checks R21).
+    all.push_back(Make(0, worker::Settle{}));
     all.push_back(Make(1, worker::Hello{.min_version = 8, .max_version = 8}));
     all.push_back(Make(1, worker::Synced{0xDEADBEEFU}));
     all.push_back(Make(1, worker::Window{.window = 0x7FFFFF02U,
@@ -639,6 +641,7 @@ struct Worker {
     all.push_back(Make(1, worker::SetVariant{ThemeVariant::kDark}));
     all.push_back(Make(
         1, worker::WindowTitle{.window = 2147483647, .title = "Documents"}));
+    all.push_back(Make(1, worker::Settled{}));
     return all;
   }
 };

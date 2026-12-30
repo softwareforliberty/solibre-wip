@@ -41,7 +41,7 @@ inline void Handshake(Worker &worker, bool first, std::uint32_t scale = 256,
   if (hello) {
     solibre::testing::Expect(worker
                                  .OnCore(protocol::worker::Hello{
-                                     .min_version = 11, .max_version = 11})
+                                     .min_version = 12, .max_version = 12})
                                  .has_value());
   }
   if (first) {

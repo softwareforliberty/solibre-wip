@@ -307,7 +307,7 @@ void TestWithNoThemeTheShaperGivesNothing() {
 void TestMessagesGoToTheCoreAndTheAppAndAFullAppIsNotTaken() {
   Rig rig;
   Expect(rig.output.ToCore(
-             worker::Hello{.min_version = 11, .max_version = 11}) == true);
+             worker::Hello{.min_version = 12, .max_version = 12}) == true);
   Expect(Is<worker::Hello>(NextToCore(rig.core.peer.Get())));
   Expect(rig.output.ToApp(app::Close{4}));
   Expect(Is<app::Close>(NextToApp(rig.app.peer.Get())));
@@ -407,7 +407,7 @@ void TestAMessageTheEncoderRefusesIsWrittenAndNotSent() {
   Expect(!sent.has_value());
   // Nothing was sent: the next message the core reads is the one after.
   Expect(rig.output.ToCore(
-             worker::Hello{.min_version = 11, .max_version = 11}) == true);
+             worker::Hello{.min_version = 12, .max_version = 12}) == true);
   Expect(Is<worker::Hello>(NextToCore(rig.core.peer.Get())));
 }
 

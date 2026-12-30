@@ -601,6 +601,9 @@ void DisplayModel::Dispatch(WorkerState &state, worker::FromWorker &message) {
               sessions_.AskAgain(*focused);
             }
           },
+          [&](const worker::Settled &) {
+            OnProtocolError(state.Id(), "settled with no settle outstanding");
+          },
           [&](const worker::Activate &activate) {
             Answer(state, sessions_.Activate(activate.app, now_));
           },

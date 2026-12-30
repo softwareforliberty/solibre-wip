@@ -1,5 +1,5 @@
 // The worker interface: the core and one scene worker (scene-workers R1).
-interface "worker" version=11 max-size=8192 {
+interface "worker" version=12 max-size=8192 {
   side "core"
   side "worker"
 
@@ -305,5 +305,12 @@ interface "worker" version=11 max-size=8192 {
   // connection that was full, and can take one again: the core asks the
   // focused app's worker for its menus again.
   message "menus-dropped" id=53 from="worker" {
+  }
+  // Asks the worker to answer `settled` once it has handled everything sent
+  // before (steadier-speed-checks R21).
+  message "settle" id=54 from="core" {
+  }
+  // The answer to `settle`: everything sent before it has been handled.
+  message "settled" id=55 from="worker" {
   }
 }

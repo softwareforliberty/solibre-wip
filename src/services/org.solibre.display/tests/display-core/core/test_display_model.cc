@@ -32,7 +32,6 @@
 #include "core/input_events.h"
 #include "core/messages.h"
 #include "core/process_queue.h"
-#include "core/scene.h"
 #include "core/session.h"
 #include "core/startup.h"
 #include "core/windows.h"
@@ -693,7 +692,7 @@ WorkerId ConnectDesktop(Rig &rig) {
   const WorkerId id = rig.output.starts.at(0).second;
   rig.model.OnProcessReply(StartsDesktop{}, OkReply(800), 0);
   rig.model.OnProcessReply(StartsWorker{id}, OkReply(801), 0);
-  rig.model.OnWorker(id, worker::Hello{.min_version = 11, .max_version = 11},
+  rig.model.OnWorker(id, worker::Hello{.min_version = 12, .max_version = 12},
                      0);
   rig.Settle(id);
   return id;
@@ -2682,7 +2681,7 @@ Connected ConnectStarted(Rig &rig, const ProcessPurpose &purpose,
   rig.model.OnProcessReply(purpose, OkReply(pid), 0);
   rig.model.OnProcessReply(StartsWorker{id},
                            OkReply(static_cast<std::uint32_t>(100 + id)), 0);
-  rig.model.OnWorker(id, worker::Hello{.min_version = 11, .max_version = 11},
+  rig.model.OnWorker(id, worker::Hello{.min_version = 12, .max_version = 12},
                      0);
   rig.Settle(id);
   return {.worker = id, .app = connection};
