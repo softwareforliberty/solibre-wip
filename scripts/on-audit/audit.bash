@@ -82,7 +82,8 @@ readonly DEFAULT_CPU_WEIGHT=100
 RESULTS=""
 
 # The file of each check's seconds in the last run that ran them all
-# (checks_left); audit_run names it.
+# (checks_left); audit_run names it. A script that runs check without
+# audit_run, such as scripts/by-hand/scan-dev-image-for-cves.sh, keeps none.
 CHECK_SECONDS=""
 
 failed=()
@@ -97,7 +98,8 @@ check() {
   heavy_turn::maybe audit "$(checks_left "$1")"
   : >"${RESULTS}"
   step::run "$@" || failed+=("$1")
-  printf '%s\t%s\n' "${step_seconds[$1]:-0}" "$1" >>"${CHECK_SECONDS}.new"
+  [[ -z "${CHECK_SECONDS}" ]] \
+    || printf '%s\t%s\n' "${step_seconds[$1]:-0}" "$1" >>"${CHECK_SECONDS}.new"
   sed -e 's/^/  /' "${RESULTS}"
 }
 
