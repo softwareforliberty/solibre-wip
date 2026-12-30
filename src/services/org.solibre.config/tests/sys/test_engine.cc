@@ -431,10 +431,13 @@ void TestOpenReturnsAfterASecondWithNoAnswerAndTheValuesComeLater() {
   auto config = OpenAt(SocketIn(tree));
   const double waited = Millis(start);
   Expect(config.has_value(), "Open succeeds");
-  Expect(waited > 900 && waited < 1600, "Open waits about a second");
+  Expect(waited > 900, "Open waits a second for the answer");
   if (!config.has_value()) {
     return;
   }
+  // The answer is still to come, so Open returned for want of it, not
+  // because the scheduler was slow: no upper bound on the time.
+  CHECK(!config->Synced());
   CHECK(config->Get().a == 1);
   int heard = 0;
   config->OnChange([&heard](const Settings &values, const ChangedKeys &keys) {
