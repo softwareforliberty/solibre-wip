@@ -2,7 +2,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <map>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -52,6 +51,11 @@ void SetShown(toolkit::Grid &grid, DemoGridCells &cells, toolkit::Cell cell,
 
 }  // namespace
 
+std::string CommittedText(std::string_view shown,
+                          const toolkit::GridCommit &commit) {
+  return commit.after_input ? std::string(shown) + commit.text : commit.text;
+}
+
 std::string DemoGridCells::Shown(std::uint32_t row,
                                  std::uint32_t column) const {
   const auto found = shown_.find({row, column});
@@ -82,10 +86,8 @@ void WatchGridEdits(toolkit::Grid &grid,
   });
   grid.OnCommit(
       [watched, cells](toolkit::Cell cell, const toolkit::GridCommit &commit) {
-        std::string text = commit.text;
-        if (commit.after_input) {
-          text = cells->Shown(cell.row, cell.column) + text;
-        }
+        std::string text =
+            CommittedText(cells->Shown(cell.row, cell.column), commit);
         SetShown(*watched, *cells, cell, CutAtMost(std::move(text)));
       });
   grid.OnClear([watched, cells](toolkit::Cell cell) {

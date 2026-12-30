@@ -67,7 +67,7 @@ struct GridShown {
   GridBarShown bar_y;
 };
 
-/// Where the edit field is: the cell's box in the grid's units as scrolled,
+/// Where the cell editor is: the cell's box in the grid's units as scrolled,
 /// the part of it the cell area shows, and whether that part has any area.
 struct EditFieldPlace {
   scene::GridBox box;
@@ -146,7 +146,7 @@ class GridView {
                                 const TextMeasure &measure, double scale,
                                 std::int64_t now);
 
-  /// The edit field of `cell`.
+  /// The cell editor of `cell`.
   [[nodiscard]] EditFieldPlace EditFieldBox(scene::CellPos cell,
                                             std::int64_t now) const;
 

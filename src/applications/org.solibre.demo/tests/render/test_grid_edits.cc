@@ -25,6 +25,7 @@
 namespace {
 
 namespace app = solibre::display::protocol::app;
+using solibre::demo::CommittedText;
 using solibre::demo::DemoGridCells;
 using solibre::demo::WatchGridEdits;
 using solibre::testing::Expect;
@@ -205,17 +206,12 @@ void TestACommitOfNothingClearsTheCell() {
 }
 
 // Covers: grid-cell-editor R12: a commit with `after_input` sets the cell's
-// shown text followed by the commit's text.
+// shown text followed by the commit's text, and one without sets its text
+// alone. The demo opens every edit as it starts, so no edit reaches a commit
+// before it opens: the rule is checked on its own.
 void TestACommitAfterInputJoinsTheShownTextAndTheInput() {
-  DemoSheet sheet("7");
-
-  sheet.Run({Messages(KeyOn(kGrid, kF2, "")),
-             Messages(KeyOn(kGrid, kLetter, "5")),
-             Messages(KeyOn(kGrid, kEnter, "\r"))});
-
-  const auto sets = sheet.Sets();
-  Expect(!sets.empty());
-  Expect(!sets.empty() && sets.back().texts == "75");
+  Expect(CommittedText("7", {.text = "5", .after_input = true}) == "75");
+  Expect(CommittedText("7", {.text = "5", .after_input = false}) == "5");
 }
 
 // Covers: grid-cell-editor R12: the text is cut at 256 bytes on a character

@@ -82,7 +82,7 @@ using solibre::display::testing::Placed;
 
 constexpr std::uint32_t kWindow = 1;
 constexpr std::uint32_t kLinkedField = 3;
-constexpr std::uint32_t kEdit = 4;
+constexpr std::uint32_t kCellEditor = 4;
 constexpr std::uint32_t kGrid = 5;
 constexpr int kWindowWidth = 800;
 constexpr int kWindowHeight = 560;
@@ -328,8 +328,8 @@ class Rig {
                                        .resizable = false})
               .has_value());
     AddField(kLinkedField, 0);
-    AddField(kEdit, kBarHeight / 2);
     Check(trees_.Apply(Added(kGrid, app::NodeKind::kGrid)).has_value());
+    AddField(kCellEditor, kBarHeight / 2, kGrid);
     auto grid = Placed<app::SetGrid>(kGrid, 0, kGridTop, kWindowWidth,
                                      kWindowHeight - kGridTop);
     grid.rows = sp::kRows;
@@ -403,8 +403,8 @@ class Rig {
     return *std::move(fonts);
   }
 
-  void AddField(std::uint32_t node, int y) {
-    Check(trees_.Apply(Added(node, app::NodeKind::kField)).has_value());
+  void AddField(std::uint32_t node, int y, std::uint32_t parent = 0) {
+    Check(trees_.Apply(Added(node, app::NodeKind::kField, parent)).has_value());
     auto field = Placed<app::SetField>(node, 0, y, 100, 20);
     field.max_length = 1024;
     field.item.enabled = true;

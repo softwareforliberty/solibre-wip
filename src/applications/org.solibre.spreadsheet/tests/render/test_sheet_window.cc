@@ -123,7 +123,7 @@ void TestATypedFormulaIsCommittedAndShownInTheBar() {
 
 // Covers: spreadsheet R21: each edit in the cell editor shows in the linked
 // field, the text typed before the edit opened included.
-void TestTheEditFieldsTextFollowsIntoTheFormulaBar() {
+void TestTheCellEditorsTextFollowsIntoTheFormulaBar() {
   SheetRig rig;
   rig.Loop().Then([&rig] { TypeInto(rig, kWindow, "=1"); });
   rig.Loop().Then([&rig] {
@@ -265,7 +265,7 @@ int main() {
   TestTheAddressFollowsTheSelection();
   TestTheStatusBarShowsTheAddressBelowTheGrid();
   TestATypedFormulaIsCommittedAndShownInTheBar();
-  TestTheEditFieldsTextFollowsIntoTheFormulaBar();
+  TestTheCellEditorsTextFollowsIntoTheFormulaBar();
   TestSuperZInTheEditFieldUndoesTheTypingAndTheBarFollows();
   TestTheFormulaBarsTextFollowsIntoTheEditField();
   TestEscapeEndsAnEditWithNoChange();

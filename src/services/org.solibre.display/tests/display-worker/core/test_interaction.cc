@@ -1165,7 +1165,7 @@ void TestAPressOnNothingAlsoKeepsThePointerFromTheBand() {
          (Bars{BarKind::kDragBegin}));
 }
 
-void TestALeaveDuringADragKeepsTheDragAndALinkedFieldPressTakesNoOtherPress() {
+void TestALeaveDuringADragKeepsTheDragAndABarPressTakesNoOtherPress() {
   const ResolvedFrame frame = BarFrame();
   Interaction interaction(1);
   (void)Press(interaction, frame, 104, 30);
@@ -1183,7 +1183,7 @@ void TestALeaveDuringADragKeepsTheDragAndALinkedFieldPressTakesNoOtherPress() {
          BarKind::kDragEnd);
 }
 
-void TestARemovedNodeEndsItsLinkedFieldPressAndForgetsItsHover() {
+void TestARemovedNodeEndsItsBarPressAndForgetsItsHover() {
   const ResolvedFrame frame = BarFrame();
   Interaction interaction(1);
   (void)Press(interaction, frame, 104, 30);
@@ -2589,8 +2589,8 @@ ResolvedNode GridNode(std::uint32_t id,
   return node;
 }
 
-// The window 0, a grid 2 at (10, 10) of 100 by 80, a bar field 3 at (10, 100),
-// an edit field 4 at (60, 100) that is hidden: no edit is open.
+// The window 0, a grid 2 at (10, 10) of 100 by 80, a linked field 3 at (10,
+// 100), a cell editor 4 at (60, 100) that is hidden: no edit is open.
 ResolvedFrame GridFrame() {
   ResolvedFrame frame;
   frame.content = {.x = 0, .y = 0, .width = 200, .height = 200};
@@ -2691,7 +2691,7 @@ void TestModifiedKeysAndTextOfAFocusedGrid() {
   Expect(interaction.OnKey(Key(keys::kLeft), frame).grid_inputs.empty());
 }
 
-// An open edit in the edit field 4, which is now shown over its cell.
+// An open edit in the cell editor 4, which is now shown over its cell.
 ResolvedFrame OpenEditFrame(bool in_linked_field) {
   ResolvedFrame frame = GridFrame();
   frame.nodes.at(3).hidden = false;
@@ -2766,7 +2766,7 @@ void TestAPressOnTheGridGoesToTheEditorAndMovesNoFocus() {
 // Covers: spreadsheet R19, R34: a press on the linked field with no edit open
 // is a `LinkedFieldPressed`, which moves no focus by itself; the hidden edit
 // field takes no press.
-void TestAPressOnTheBarWithNoEditOpenReachesTheEditorAndTheHiddenFieldTakesNone() {
+void TestAPressOnTheLinkedFieldWithNoEditOpenReachesTheEditorAndTheHiddenFieldTakesNone() {
   ResolvedFrame frame = GridFrame();
   frame.nodes.at(2).hidden = false;
   frame.nodes.at(2).visible = frame.nodes.at(2).device;
@@ -2967,8 +2967,8 @@ int main() {
   TestAPressOfAnotherButtonInTheBandDoesNothing();
   TestAPressThatBeganOutsideTheBandKeepsThePointerUntilItsRelease();
   TestAPressOnNothingAlsoKeepsThePointerFromTheBand();
-  TestALeaveDuringADragKeepsTheDragAndALinkedFieldPressTakesNoOtherPress();
-  TestARemovedNodeEndsItsLinkedFieldPressAndForgetsItsHover();
+  TestALeaveDuringADragKeepsTheDragAndABarPressTakesNoOtherPress();
+  TestARemovedNodeEndsItsBarPressAndForgetsItsHover();
   TestAScrollOverTheBandIsForItsNodeBeforeTheOnesUnderIt();
   TestTheScrollTargetsAreTheScrollsAndListsUnderThePointerInnermostFirst();
   TestTheScrollTargetsFollowEveryKindOfPointerEventAndEndAtItsLeave();
@@ -3082,7 +3082,7 @@ int main() {
   TestModifiedKeysAndTextOfAFocusedGrid();
   TestAnOpenEditsFieldsTakeTheEditKeysForTheEditor();
   TestAPressOnTheGridGoesToTheEditorAndMovesNoFocus();
-  TestAPressOnTheBarWithNoEditOpenReachesTheEditorAndTheHiddenFieldTakesNone();
+  TestAPressOnTheLinkedFieldWithNoEditOpenReachesTheEditorAndTheHiddenFieldTakesNone();
   TestAPressOnAnOpenEditsFieldEditsAndTellsTheEditor();
   TestAGridIsAScrollTargetAndShowsTheArrow();
   TestAGridsHorizontalBarTakesAPressAndDragsHorizontally();

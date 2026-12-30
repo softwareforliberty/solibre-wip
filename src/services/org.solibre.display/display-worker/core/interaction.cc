@@ -386,7 +386,7 @@ void Interaction::SetFocus(std::optional<NodeId> to, const ResolvedFrame &frame,
 namespace {
 
 // The call a press on the node makes of a grid's editor, if it is on the grid,
-// its bar with no edit open, or an open edit's field.
+// its linked field with no edit open, or an open edit's field.
 std::optional<GridInput::Kind> GridPressKind(const ResolvedNode &node) {
   if (node.kind == NodeKind::kGrid) {
     return GridInput::Kind::kPress;
@@ -403,9 +403,9 @@ std::optional<GridInput::Kind> GridPressKind(const ResolvedNode &node) {
 
 }  // namespace
 
-// A press on a grid, its bar with no edit open, or an open edit's field: the
-// editor decides, and moves the focus by its effects (R20, R34). Whether the
-// node is one of them.
+// A press on a grid, its linked field with no edit open, or an open edit's
+// field: the editor decides, and moves the focus by its effects (R20, R34).
+// Whether the node is one of them.
 bool Interaction::PressGridPart(const ResolvedNode &node, double x, double y,
                                 Effects &effects) {
   const std::optional<GridInput::Kind> kind = GridPressKind(node);

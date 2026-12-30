@@ -160,7 +160,7 @@ void TestAPressOnAnotherCellMovesTheSelectionThere() {
 }
 
 // Passed at once: LinkedFieldPress and FieldPress hand the editor's calls on.
-void TestPressesOnTheBarAndTheOpenEditsFieldAreTheEditors() {
+void TestPressesOnTheLinkedFieldAndTheOpenEditsFieldAreTheEditors() {
   GridInput input(10, 10);
   const auto started = input.LinkedFieldPress();
   Expect(started.events.size() == 1 &&
@@ -194,7 +194,7 @@ int main() {
   TestEnterInAnOpenEditsFieldCommitsItAndMovesDown();
   TestAKeyTheFieldDoesNotTakeIsNotTaken();
   TestAPressOnAnotherCellMovesTheSelectionThere();
-  TestPressesOnTheBarAndTheOpenEditsFieldAreTheEditors();
+  TestPressesOnTheLinkedFieldAndTheOpenEditsFieldAreTheEditors();
   TestShiftWithAnArrowIsNoGridKey();
   return check_status();
 }

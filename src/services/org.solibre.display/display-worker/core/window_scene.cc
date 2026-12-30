@@ -1333,8 +1333,8 @@ std::vector<protocol::app::GridPointer> WindowScene::TakeGridPointers() {
 }
 
 // A press the app's grid editor takes: on the grid, the cell or header at its
-// place in the window, or on the grid's bar or edit field, which the pointer
-// names by the field's node (file-tracking R39).
+// place in the window, or on the grid's linked field or cell
+// editor, which the pointer names by the field's node (file-tracking R39).
 void WindowScene::ApplyGridInput(const GridInput &input, std::int64_t now) {
   protocol::app::GridPointer pointer;
   pointer.window = id_;

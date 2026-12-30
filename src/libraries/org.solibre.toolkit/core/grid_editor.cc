@@ -393,7 +393,8 @@ GridEffects GridEditor::Select(CellPos cell, std::uint32_t seen) {
 
 std::optional<OpenedEdit> GridEditor::OpenEdit(CellPos cell, GridField field,
                                                std::string_view text,
-                                               std::uint32_t seen) {
+                                               std::uint32_t seen,
+                                               bool linked_usable) {
   if (open_.has_value() || cell != selected_ || move_serial_ > seen ||
       drop_serial_ > seen) {
     return std::nullopt;
@@ -403,9 +404,9 @@ std::optional<OpenedEdit> GridEditor::OpenEdit(CellPos cell, GridField field,
   if (pending_.has_value()) {
     opened.text += Cut(pending_->text, kMaxPendingBytes - opened.text.size());
     // A press on the linked field during the pending edit, which the app
-    // hadn't seen when it asked for the edit field, opens it in the linked
+    // hadn't seen when it asked for the cell editor, opens it in the linked
     // field.
-    if (pending_->in_linked_field) {
+    if (pending_->in_linked_field && linked_usable) {
       field = GridField::kLinkedField;
     }
     pending_.reset();

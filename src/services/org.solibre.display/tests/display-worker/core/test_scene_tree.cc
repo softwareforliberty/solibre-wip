@@ -3267,8 +3267,8 @@ void TestAWindowHoldsOneGridAndAGridHoldsNothing() {
   Expect(Takes(trees, Add(1, 6, 0, NodeKind::kGrid)));
 }
 
-// Covers: spreadsheet R34: set-grid's size, its bar, always clipped.
-void TestSetGridKeepsItsSizeBarAndClipsAlways() {
+// Covers: spreadsheet R34: set-grid's size, its linked field, always clipped.
+void TestSetGridKeepsItsSizeLinkedFieldAndClipsAlways() {
   SceneTrees trees = WithAGrid();
   const GridProps &grid = GridPropsOf(trees);
   Expect(grid.rows == 10 && grid.columns == 5);
@@ -3282,7 +3282,7 @@ void TestSetGridKeepsItsSizeBarAndClipsAlways() {
 }
 
 // Covers: spreadsheet R34: the linked field is a field of the grid's window.
-void TestTheBarIsAFieldOfTheWindow() {
+void TestTheLinkedFieldIsAFieldOfTheWindow() {
   SceneTrees trees = WithAGrid();
   Expect(Takes(trees, Create(2)));
   Expect(Takes(trees, Add(2, 3, 0, NodeKind::kField)));
@@ -3919,8 +3919,8 @@ int main() {
   TestASetMenuPastTheCountIsAProblemAndNeverMoreThanEightAreHeld();
   TestDroppingThePendingChangesDropsTheMenuCalls();
   TestAWindowHoldsOneGridAndAGridHoldsNothing();
-  TestSetGridKeepsItsSizeBarAndClipsAlways();
-  TestTheBarIsAFieldOfTheWindow();
+  TestSetGridKeepsItsSizeLinkedFieldAndClipsAlways();
+  TestTheLinkedFieldIsAFieldOfTheWindow();
   TestCellsAreSetAtTheCommitAndAnswered();
   TestSeveralSetsOfATransactionAreOneGroupAnsweredOnce();
   TestACellSetIsCheckedOnReceipt();

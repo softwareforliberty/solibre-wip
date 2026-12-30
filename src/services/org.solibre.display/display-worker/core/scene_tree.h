@@ -847,7 +847,7 @@ class SceneTrees {
   template <typename Use>
   std::expected<void, std::string> WithGrid(WindowId window, NodeId node,
                                             Use use);
-  /// What is wrong with a node as a grid's bar or an edit's field, when
+  /// What is wrong with a node as a grid's linked field or cell editor, when
   /// something is: it is a `field` of the pending tree of the window.
   [[nodiscard]] std::optional<std::string> FieldProblem(WindowId window,
                                                         NodeId node);

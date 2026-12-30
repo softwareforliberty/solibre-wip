@@ -1,7 +1,8 @@
 // One sheet's window (spreadsheet R13, R18, R21, R26, R49, Document window):
-// the address box, the linked field, and the grid with its cell editor over
-// the cell. It is a thin adapter: the grid's events go to the document's
-// `SheetSession`, and the session's operations become calls on the grid.
+// the address box, the formula bar (the grid's linked field), and the grid with
+// its cell editor over the cell. It is a thin adapter: the grid's events go to
+// the document's `SheetSession`, and the session's operations become calls on
+// the grid.
 #ifndef SOLIBRE_SPREADSHEET_SHEET_WINDOW_H_
 #define SOLIBRE_SPREADSHEET_SHEET_WINDOW_H_
 

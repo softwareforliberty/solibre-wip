@@ -211,7 +211,6 @@ void TestAWindowHoldsFourTextAreas() {
   Expect(Fails(counts.CheckTextArea(), Rule::kTooManyTextAreas));
 }
 
-// A grid is a control, so it is held as a field is.
 // Covers: grid-cell-editor R1: a grid holds one field, its cell editor, and
 // nothing else.
 void TestAGridHoldsOneFieldAndNothingElse() {
@@ -224,6 +223,7 @@ void TestAGridHoldsOneFieldAndNothingElse() {
                Rule::kParentHoldsNothing));
 }
 
+// A grid is a control, so it is held as a field is.
 void TestAGridsParentRulesAreAFields() {
   for (const Kind parent :
        {Kind::kBox, Kind::kButton, Kind::kScroll, Kind::kList, Kind::kText,

@@ -76,7 +76,10 @@ grid opens real edits.
   1,024-byte cut, a press on the linked field during a pending edit opening
   it there, and when it is ignored. It gives `kOutOfRange` for a cell
   outside the grid, for a grid in no window, and for `kLinkedField` with no
-  linked field set. Nothing opens then.
+  linked field set or one no longer in the grid's window. Nothing opens then.
+  A press on the linked field during a pending edit opens the edit there only
+  while the linked field is set and in the window; else it opens in the cell
+  editor.
 - **R3:** The cell editor behaves as spreadsheet R19 to R21 and R34 say of
   the edit field: its keys, commit and cancel, and moves; its 1,024 bytes
   and line breaks; its place over the cell, clipped to the cell area while
@@ -327,3 +330,4 @@ None.
 | Date | Ids | Change | Why |
 | --- | --- | --- | --- |
 | 2026-12-30 | Interfaces | A widened tree rule with no message change keeps the `app` interface at version 12. | The user's answer to the design's open question on the interface's version. |
+| 2026-12-30 | R2 | A linked field taken out of the window is no place for `OpenEdit`, which gives `kOutOfRange`; a pending linked-field press then opens in the cell editor | Review: the toolkit and the worker disagreed about which field held the edit, so typing went to a detached field |

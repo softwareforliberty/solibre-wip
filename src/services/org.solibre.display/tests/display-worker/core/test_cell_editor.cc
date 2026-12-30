@@ -5,6 +5,7 @@
 // marks the cell, and where its text sits inside its padding.
 // jscpd:ignore-start (the includes, names and rig are the other window scene
 // tests')
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -362,15 +363,9 @@ class Rig {
 
 bool SameOrigins(const std::vector<PointF> &left,
                  const std::vector<PointF> &right) {
-  if (left.size() != right.size()) {
-    return false;
-  }
-  for (std::size_t i = 0; i < left.size(); ++i) {
-    if (left.at(i).x != right.at(i).x || left.at(i).y != right.at(i).y) {
-      return false;
-    }
-  }
-  return true;
+  return std::ranges::equal(left, right, [](const PointF &a, const PointF &b) {
+    return a.x == b.x && a.y == b.y;
+  });
 }
 
 // Covers: grid-cell-editor R6: the cell editor draws the `5` the grid showed

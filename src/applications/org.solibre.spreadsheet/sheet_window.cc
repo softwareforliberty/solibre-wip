@@ -110,7 +110,7 @@ SheetWindow::Show(const std::string &title) {
   return shown;
 }
 
-// The window's column: the address box and the linked field, then the grid,
+// The window's column: the address box and the formula bar, then the grid,
 // which fills the rest and owns the cell editor over its cell.
 bool SheetWindow::Build(toolkit::Window &window) {
   const auto content = window.SetContent(std::make_unique<toolkit::Column>());
@@ -148,7 +148,7 @@ bool SheetWindow::Build(toolkit::Window &window) {
   Ignore(address_->SetWidth(toolkit::Length::Units(kAddressWidth)));
   bar_ = &bar->get();
   // The sheet's own steps are on the window's stack (R54): what is typed in
-  // the linked field or the cell editor joins none (R51).
+  // the formula bar or the cell editor joins none (R51).
   bar_->SetJoinsUndo(false);
   Ignore(bar_->SetGrow(1));
   grid_ = &grid->get();
@@ -240,7 +240,7 @@ void SheetWindow::Select(Address cell) {
   Ignore(grid_->Select(RowOf(cell), ColumnOf(cell)));
 }
 
-// Opens the edit on the selected cell, in the linked field or in the cell
+// Opens the edit on the selected cell, in the formula bar or in the cell
 // editor over the cell (R21), which the grid fills with the pending text.
 void SheetWindow::OpenEdit(bool in_bar, std::string_view text) {
   const toolkit::Cell cell = grid_->Selected();

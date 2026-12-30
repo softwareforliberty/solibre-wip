@@ -253,7 +253,7 @@ void TestAPressOfCount2StartsAPendingEditOnTheSelectedCell() {
   Expect(!other.Pending().has_value());
 }
 
-void TestALinkedFieldPressStartsAPendingEditInTheBar() {
+void TestALinkedFieldPressStartsAPendingEditInTheLinkedField() {
   GridEditor editor = Centered();
   const GridEffects effects = editor.LinkedFieldPressed(kRoom);
   Expect(Events(effects) == "start-edit@2,2");
@@ -496,7 +496,7 @@ void TestAfterAMoveBackSpaceActsOnTheNewlySelectedCell() {
 
 // ---- The open edit and the app's calls (R20, R23, R34, R49) -------------
 
-// A grid with C3 selected and an edit opened on it in the edit field, the
+// A grid with C3 selected and an edit opened on it in the cell editor, the
 // app having seen every event so far.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 struct Opened {
@@ -522,7 +522,7 @@ void TestOpenEditOpensAFieldHoldingTheTextAndTakesTheFocus() {
   Expect(editor.OpenField() == GridField::kCellEditor);
 }
 
-void TestOpenEditInTheBarFocusesTheBar() {
+void TestOpenEditInTheLinkedFieldFocusesIt() {
   GridEditor editor = Centered();
   const auto opened = editor.OpenEdit(
       {.row = 2, .column = 2}, GridField::kLinkedField, "x", editor.Serial());
@@ -581,11 +581,18 @@ void TestOpenEditCutsEachTextAt1024BytesOnACharacterBoundary() {
   Expect(joined->text.size() == 1022);
 }
 
-void TestOpenEditOpensInTheBarWhenTheBarWasPressedDuringPending() {
-  GridEditor editor = Centered();
+// An editor with a pending edit typed on C3 and the linked field pressed
+// since, and the serial the app had when it asked to open it.
+std::uint32_t PressTheLinkedFieldDuringPending(GridEditor &editor) {
   Expect(Events(Type(editor, "5")) == "pending@2,2");
   const std::uint32_t seen = editor.Serial();
   Expect(Events(editor.LinkedFieldPressed(kRoom)) == "start-edit@2,2");
+  return seen;
+}
+
+void TestOpenEditOpensInTheLinkedFieldWhenItWasPressedDuringPending() {
+  GridEditor editor = Centered();
+  const std::uint32_t seen = PressTheLinkedFieldDuringPending(editor);
   const auto opened = editor.OpenEdit({.row = 2, .column = 2},
                                       GridField::kCellEditor, "", seen);
   Expect(opened.has_value());
@@ -593,6 +600,21 @@ void TestOpenEditOpensInTheBarWhenTheBarWasPressedDuringPending() {
   Expect(opened->text == "5");
   Expect(opened->effects.focus == GridFocus::kLinkedField);
   Expect(opened->effects.events.at(0).in_linked_field);
+}
+
+// Covers: grid-cell-editor R2: with no usable linked field, a press on it
+// during the pending edit opens the edit in the cell editor, so the editor and
+// its fields agree.
+void TestOpenEditStaysInTheCellEditorWhenTheLinkedFieldIsUnusable() {
+  GridEditor editor = Centered();
+  const std::uint32_t seen = PressTheLinkedFieldDuringPending(editor);
+  const auto opened =
+      editor.OpenEdit({.row = 2, .column = 2}, GridField::kCellEditor, "", seen,
+                      /*linked_usable=*/false);
+  Expect(opened.has_value());
+  Expect(opened->field == GridField::kCellEditor);
+  Expect(editor.OpenField() == GridField::kCellEditor);
+  Expect(opened->effects.focus == GridFocus::kCellEditor);
 }
 
 void TestOpenEditIsIgnoredOnAnotherCell() {
@@ -899,7 +921,7 @@ int main() {
   TestTypingStartsAPendingEditAndTellsTheWholeTextEachTime();
   TestF2StartsAPendingEditHoldingNoText();
   TestAPressOfCount2StartsAPendingEditOnTheSelectedCell();
-  TestALinkedFieldPressStartsAPendingEditInTheBar();
+  TestALinkedFieldPressStartsAPendingEditInTheLinkedField();
   TestALinkedFieldPressDuringAPendingEditTellsAgainAndKeepsTheText();
   TestBackSpaceRemovesTheLastCharacterOfThePendingText();
   TestDeleteAndF2DoNothingDuringAPendingEdit();
@@ -921,11 +943,12 @@ int main() {
   TestACommitTextIsReplacedByTheNextCommitOfItsCellAndDroppedOnItsSet();
   TestAfterAMoveBackSpaceActsOnTheNewlySelectedCell();
   TestOpenEditOpensAFieldHoldingTheTextAndTakesTheFocus();
-  TestOpenEditInTheBarFocusesTheBar();
+  TestOpenEditInTheLinkedFieldFocusesIt();
   TestOpenEditTakesEveryBitOfThePendingText();
   TestOpenEditPutsThePendingTextAfterTheAppsText();
   TestOpenEditCutsEachTextAt1024BytesOnACharacterBoundary();
-  TestOpenEditOpensInTheBarWhenTheBarWasPressedDuringPending();
+  TestOpenEditOpensInTheLinkedFieldWhenItWasPressedDuringPending();
+  TestOpenEditStaysInTheCellEditorWhenTheLinkedFieldIsUnusable();
   TestOpenEditIsIgnoredOnAnotherCell();
   TestOpenEditIsIgnoredAfterAnUnseenMoveOrDrop();
   TestOpenEditIsNotIgnoredForAnUnseenPendingChangeOrCommitOnTheCell();

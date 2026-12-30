@@ -28,6 +28,11 @@ class DemoGridCells {
   std::map<std::pair<std::uint32_t, std::uint32_t>, std::string> shown_;
 };
 
+/// The text a commit sets the cell to: the commit's text, after the cell's
+/// `shown` text when the commit follows input made before the edit opened.
+[[nodiscard]] std::string CommittedText(std::string_view shown,
+                                        const toolkit::GridCommit &commit);
+
 /// Sets `grid`'s handlers for starting, typing, committing and clearing an
 /// edit, which read and keep `cells`. The handlers live as long as the grid,
 /// and so does `cells`, which they share.

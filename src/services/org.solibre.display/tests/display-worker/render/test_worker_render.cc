@@ -1142,9 +1142,9 @@ void TestEveryDamageFrameOfTheClientMatchesAFullRedrawAtScaleOneAndAHalf() {
   ExpectDamageFramesMatch(Variant::kDark, 1.5);
 }
 
-// A grid of 100 rows by 12 columns in a window with its bar over it: a few
-// cells of text, numbers and an error, the selection on cell C2... (2, 1) with
-// the text typed into it pending, both scroll bars, and the headers.
+// A grid of 100 rows by 12 columns in a window with its linked field over it: a
+// few cells of text, numbers and an error, the selection on cell C2... (2, 1)
+// with the text typed into it pending, both scroll bars, and the headers.
 Image GridCase(double scale, Variant variant = Variant::kLight,
                bool focused = false, bool focus_ring = true) {
   using solibre::display::GridCells;

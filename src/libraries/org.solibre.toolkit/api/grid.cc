@@ -165,7 +165,7 @@ std::expected<void, Error> Grid::OpenEdit(std::uint32_t row,
                                           std::string_view text) {
   detail::NodeState &state = Node().State();
   if (!CanOpenIn(state, row, column) ||
-      (place == EditPlace::kLinkedField && state.LinkedField() == nullptr)) {
+      (place == EditPlace::kLinkedField && !state.HasUsableLinkedField())) {
     return std::unexpected(Error::kOutOfRange);
   }
   if (const auto room = state.CheckRoom(kGridMessages); !room) {

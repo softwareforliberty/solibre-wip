@@ -11,7 +11,7 @@
 namespace solibre::display {
 
 /// Whether the node takes the focus: an enabled button, field, switch, text
-/// area or grid, but not a grid's edit field while no edit is open in it.
+/// area or grid, but not a grid's cell editor while no edit is open in it.
 [[nodiscard]] bool Focusable(const ResolvedNode &node);
 
 /// The focusable node after `current` in tree order, wrapping round to the

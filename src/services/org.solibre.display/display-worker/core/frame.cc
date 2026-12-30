@@ -663,9 +663,9 @@ class Resolver {
     }
   }
 
-  // The grid's cell editor `editor`: over its
-  // cell, on the box the grid draws the cell in, while the edit is open in it,
-  // and hidden from the first frame otherwise (R3, R5, R6).
+  // The grid's cell editor `editor`: over its cell, on the box the grid draws
+  // the cell in, while the edit is open in it, and hidden from the first frame
+  // otherwise (R3, R5, R6).
   void PlaceCellEditor(const std::vector<Placement> &entries,
                        ResolvedFrame &frame, const ResolvedNode &grid,
                        const GridPlace &place, NodeId editor) {

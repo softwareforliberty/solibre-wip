@@ -191,7 +191,8 @@ version (spec, Interfaces).
 
 - **Job:** R12.
   - `WatchGridEdits(Grid &, cells)` sets the grid's `OnStartEdit`,
-    `OnPending`, `OnCommit`, `OnCancel` and `OnClear` handlers.
+    `OnPending`, `OnCommit` and `OnClear` handlers; `CommittedText` joins the
+    cell's shown text and a commit's text when it has `after_input`.
   - The handlers live as long as the page's grid, holding a shared
     `DemoGridCells`: each cell's shown text, cut at 256 bytes on a
     character boundary, with `after_input` joined.
@@ -315,7 +316,7 @@ None new.
 - **Spreadsheet:** its window tests and the `sheet window` reference pin
   R10 and R11. `tests/grid-loop/test_grid_loop.cc` changes only in names
   (R16, R17).
-- **Demo:** `tests/core/test_grid_edits.cc`, against the toolkit's fake
+- **Demo:** `tests/render/test_grid_edits.cc`, against the toolkit's fake
   worker, pins R12.
 
 ## Traceability
@@ -373,3 +374,4 @@ None new.
 | 2026-12-30 | Display worker | Drawing step 2: the cell editor's text and selection are clipped to its box less its side paddings | `DrawText` clipped a field's glyphs to its whole box, so scrolled text showed in the paddings, against R5 |
 | 2026-12-30 | Toolkit grid core | `UserEdited` takes a `NodeFinder` from its caller, which finds the node again by id after the handler | `NodeState` has no way to find a window by id, and the handler may destroy the window; `FieldTexts` and `Dispatch` already hold the window map |
 | 2026-12-30 | Toolkit grid core | `OpenGridEdit` takes the public `EditPlace`, not `GridField` | The toolkit's layer rule forbids `api/` including `scene/`, so `Grid::OpenEdit` can't name `GridField`; the core maps the place itself |
+| 2026-12-30 | Demo | `WatchGridEdits` sets no `OnCancel` handler (R12 names none); the test is `tests/render/test_grid_edits.cc`; the after-input rule is the free function `CommittedText`, tested on its own | The demo opens every edit as it starts, so no commit reaches it before the edit opens and only a direct call proves the rule |

@@ -65,8 +65,8 @@ class SOLIBRE_TOOLKIT_EXPORT Grid final : public Widget {
   /// event given to it, or of its own `Select` made since.
   [[nodiscard]] Cell Selected() const;
   /// Sets the field linked to the grid: it shows the selected cell's edit, and
-  /// a press on it starts one. `kOutOfRange` for a field
-  /// outside the grid's window.
+  /// a press on it starts one.
+  /// `kOutOfRange` for a field outside the grid's window.
   [[nodiscard]] std::expected<void, Error> SetLinkedField(TextField &field);
   /// Opens an edit of the cell in the grid's cell editor, or in its linked
   /// field, by `place`, holding `text`, cut at 1,024 bytes on a character

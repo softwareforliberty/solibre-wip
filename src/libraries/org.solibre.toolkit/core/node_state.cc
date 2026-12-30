@@ -519,7 +519,7 @@ std::expected<void, Error> NodeState::OpenGridEdit(Cell cell, EditPlace place,
                                        : display::GridField::kCellEditor;
   auto opened = session_->Input().Editor().OpenEdit(
       {.row = cell.row, .column = cell.column}, asked, text,
-      session_->Heard().serial);
+      session_->Heard().serial, HasUsableLinkedField());
   if (!opened) {
     return {};
   }
@@ -528,18 +528,16 @@ std::expected<void, Error> NodeState::OpenGridEdit(Cell cell, EditPlace place,
   NodeState *target = in_linked ? linked_ : CellEditor();
   NodeState *other = in_linked ? CellEditor() : linked_;
   if (target == nullptr) {
-    return {};
+    return std::unexpected(Error::kOutOfRange);
   }
   AnnounceGridEdit(cell, *target, opened->effects);
-  const std::string shown = opened->text;
-  const auto set = target->Edit(
-      [&](Properties &record) { record.text = std::move(opened->text); });
   if (other != nullptr) {
     // A field that can't hold the text stays as it was (R8).
     [[maybe_unused]] const auto mirrored =
-        other->Edit([&](Properties &record) { record.text = shown; });
+        other->Edit([&](Properties &record) { record.text = opened->text; });
   }
-  return set;
+  return target->Edit(
+      [&](Properties &record) { record.text = std::move(opened->text); });
 }
 
 void NodeState::EndGridEdit() {
@@ -715,10 +713,9 @@ void NodeState::MirrorGridEdit(const NodeState &field) {
   if (other == nullptr) {
     return;
   }
-  const std::string text = field.props_.text;
   // A field that can't hold the text stays as it was (R8).
   [[maybe_unused]] const auto mirrored =
-      other->Edit([&](Properties &record) { record.text = text; });
+      other->Edit([&](Properties &record) { record.text = field.props_.text; });
 }
 
 bool NodeState::Amend(const std::string &text) {

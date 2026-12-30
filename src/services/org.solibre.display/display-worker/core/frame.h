@@ -143,7 +143,7 @@ struct ResolvedNode {
   PixelRect band_x;
   PixelRect thumb_x;
   /// The field that holds an open grid edit, whose keys are the grid's (R20),
-  /// the grid's linked field, and the edit field of a grid while no edit is
+  /// the grid's linked field, and the cell editor of a grid while no edit is
   /// open in it, which takes no press and no traversal focus (R21).
   bool grid_edit = false;
   bool grid_linked = false;

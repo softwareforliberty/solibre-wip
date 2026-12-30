@@ -402,6 +402,10 @@ class NodeState {
   /// The field that is a grid's linked field, or null; the field it names
   /// being a grid's linked field until it or the grid goes.
   [[nodiscard]] const NodeState *LinkedField() const { return linked_; }
+  /// Whether a linked field is set and still in the grid's window.
+  [[nodiscard]] bool HasUsableLinkedField() const {
+    return linked_ != nullptr && linked_->Window() == window_;
+  }
   /// Makes `linked`, which may be null, the grid's linked field, in place of
   /// any other, and has the window send the grid's record again.
   void SetLinkedField(NodeState *linked);

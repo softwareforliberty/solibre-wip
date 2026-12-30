@@ -3,7 +3,7 @@
 //
 // A window with a grid: its keys forwarded and its presses told to the app's
 // grid editor, scrolling answered by the worker with no app reading, what the
-// editor draws, the edit field kept over its cell while the app hangs, and the
+// editor draws, the cell editor kept over its cell while the app hangs, and the
 // cells it draws.
 #include <algorithm>
 #include <cstddef>
@@ -61,7 +61,7 @@ using solibre::display::testing::FixedWindow;
 constexpr std::int64_t kNow = 1000;
 constexpr std::uint32_t kGrid = 5;
 constexpr std::uint32_t kLinkedField = 3;
-constexpr std::uint32_t kEdit = 4;
+constexpr std::uint32_t kCellEditor = 4;
 
 // Window 1 of 400 by 300 holding a field 3 (the linked field) at (0, 0), a
 // grid 5 of 100 rows by 30 columns at (0, 40), 300 by 200: 252 across and 164
@@ -77,7 +77,7 @@ class Rig {
     Expect(trees_.Apply(FixedWindow(400, 300)).has_value());
     AddField(kLinkedField, 0);
     Expect(trees_.Apply(Added(kGrid, app::NodeKind::kGrid)).has_value());
-    AddField(kEdit, 20, kGrid);
+    AddField(kCellEditor, 20, kGrid);
     Grid(100, 30);
     (void)trees_.Commit();
     scene_ = std::make_unique<WindowScene>(1, trees_.Committed(1)->tree);
@@ -296,29 +296,31 @@ void TestACommitTheAppDrawsShowsUntilTheCellIsSet() {
 }
 
 // The app's opening of an edit of the cell of `row` in the first column, in
-// the edit field, with no text.
+// the cell editor, with no text.
 app::OpenEdit EditOfRow(std::uint32_t row) {
   return app::OpenEdit{.window = 1,
                        .node = kGrid,
                        .row = row,
                        .column = 0,
-                       .field = kEdit,
+                       .field = kCellEditor,
                        .text = ""};
 }
 
 // Covers: spreadsheet R20, R34, file-tracking R39: the app opens an edit in
-// the edit field, which is then over the cell with the cell's size, and
+// the cell editor, which is then over the cell with the cell's size, and
 // ending the edit hides it.
-void TestTheAppsOpenEditShowsTheEditFieldOverItsCell() {
+void TestTheAppsOpenEditShowsTheCellEditorOverItsCell() {
   Rig rig;
   rig.Ask(EditOfRow(0));
-  Expect(!rig.Node(kEdit).hidden);
+  Expect(!rig.Node(kCellEditor).hidden);
   // The field is over cell 0, 0 (48, 24 in the grid, at (0, 40) in the window).
-  Expect(rig.Node(kEdit).box.x == 48 && rig.Node(kEdit).box.y == 64);
-  Expect(rig.Node(kEdit).box.width == 100 && rig.Node(kEdit).box.height == 24);
-  Expect(rig.Node(kEdit).grid_edit);
+  Expect(rig.Node(kCellEditor).box.x == 48 &&
+         rig.Node(kCellEditor).box.y == 64);
+  Expect(rig.Node(kCellEditor).box.width == 100 &&
+         rig.Node(kCellEditor).box.height == 24);
+  Expect(rig.Node(kCellEditor).grid_edit);
   rig.Ask(app::EndEdit{.window = 1, .node = kGrid});
-  Expect(rig.Node(kEdit).hidden);
+  Expect(rig.Node(kCellEditor).hidden);
 }
 
 // Runs the clock to the end of a scroll's glide.
@@ -331,26 +333,27 @@ void Glide(Rig &rig) {
 
 // Covers: spreadsheet R21: scrolled wholly out of view, the open edit stays
 // open with nothing shown that takes a press.
-void TestTheEditFieldStaysOpenScrolledOutOfView() {
+void TestTheCellEditorStaysOpenScrolledOutOfView() {
   Rig rig;
   rig.Ask(EditOfRow(0));
-  Expect(!rig.Node(kEdit).visible.Empty());
+  Expect(!rig.Node(kCellEditor).visible.Empty());
   rig.Scroll(0, 12000);
   Glide(rig);
-  Expect(rig.Node(kEdit).grid_edit && rig.Node(kEdit).visible.Empty());
-  Expect(!rig.Node(kEdit).hidden);
+  Expect(rig.Node(kCellEditor).grid_edit &&
+         rig.Node(kCellEditor).visible.Empty());
+  Expect(!rig.Node(kCellEditor).hidden);
 }
 
-// Covers: spreadsheet R13, R21: the edit field is kept over its cell as the
+// Covers: spreadsheet R13, R21: the cell editor is kept over its cell as the
 // grid scrolls, clipped to the cell area (the grid less its headers).
-void TestTheEditFieldFollowsItsCellWhileTheGridScrolls() {
+void TestTheCellEditorFollowsItsCellWhileTheGridScrolls() {
   Rig rig;
   rig.Ask(app::SelectCell{.window = 1, .node = kGrid, .row = 1, .column = 0});
   rig.Ask(EditOfRow(1));
-  const double was = rig.Node(kEdit).box.y;
+  const double was = rig.Node(kCellEditor).box.y;
   rig.Scroll(0, 1200);
   Glide(rig);
-  const auto &field = rig.Node(kEdit);
+  const auto &field = rig.Node(kCellEditor);
   Expect(field.box.y < was - 9.9 && field.box.y > was - 10.1);
   // The cell's top is above the area, which cuts it.
   Expect(field.visible.y >= 40 + 24);
@@ -461,9 +464,9 @@ int main() {
   TestAKeyOnTheGridIsLeftForTheApp();
   TestThePendingTextTheAppDrawsShowsInTheCell();
   TestACommitTheAppDrawsShowsUntilTheCellIsSet();
-  TestTheAppsOpenEditShowsTheEditFieldOverItsCell();
-  TestTheEditFieldStaysOpenScrolledOutOfView();
-  TestTheEditFieldFollowsItsCellWhileTheGridScrolls();
+  TestTheAppsOpenEditShowsTheCellEditorOverItsCell();
+  TestTheCellEditorStaysOpenScrolledOutOfView();
+  TestTheCellEditorFollowsItsCellWhileTheGridScrolls();
   TestScrollingAcrossAndDownBringsCellsIntoView();
   TestCellsSetAreDrawn();
   TestTheAppsSelectRevealsTheCell();

@@ -108,11 +108,13 @@ class GridEditor {
   /// The app's `open-edit` on `cell` in `field`, holding `text` then the
   /// pending text, which it takes; nothing when the cell isn't the selected
   /// one, an edit is open, or a move or a drop the app hadn't seen came
-  /// first. An edit pressed in the linked field during pending opens there.
+  /// first. An edit pressed in the linked field during pending opens there,
+  /// unless `linked_usable` is false: the app has no linked field to open in.
   [[nodiscard]] std::optional<OpenedEdit> OpenEdit(scene::CellPos cell,
                                                    GridField field,
                                                    std::string_view text,
-                                                   std::uint32_t seen);
+                                                   std::uint32_t seen,
+                                                   bool linked_usable = true);
 
   /// The app's `end-edit`: commits the open edit, whose field holds
   /// `field_text`, with no move.

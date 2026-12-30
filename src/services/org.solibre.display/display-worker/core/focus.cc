@@ -16,9 +16,9 @@ namespace {
 
 using protocol::app::NodeKind;
 
-// Whether the node is of a kind that takes the focus, and enabled; a grid's
-// hidden edit field is, though traversal skips it, since the frame that shows
-// it open comes after the call that opens it.
+// Whether the node is of a kind that takes the focus, and enabled; X// hidden
+// cell editor is, though traversal skips it, since the frame that shows it open
+// comes after the call that opens it.
 bool TakesFocus(const ResolvedNode &node) {
   return (node.kind == NodeKind::kButton || node.kind == NodeKind::kField ||
           node.kind == NodeKind::kTextArea || node.kind == NodeKind::kSwitch ||
