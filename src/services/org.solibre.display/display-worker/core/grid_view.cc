@@ -23,6 +23,7 @@ namespace {
 using protocol::app::CellKind;
 using scene::CellPos;
 using scene::GridBox;
+using scene::kGridCellPadding;
 using scene::kGridColumnHeaderHeight;
 using scene::kGridColumnWidth;
 using scene::kGridRowHeaderWidth;

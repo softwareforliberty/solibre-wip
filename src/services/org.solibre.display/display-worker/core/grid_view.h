@@ -27,8 +27,6 @@ namespace solibre::display {
 /// A scroll bar's thickness, in units, which the cell area leaves to each
 /// bar that shows.
 inline constexpr double kGridBarThickness = 12;
-/// A cell's padding, in units (R14).
-inline constexpr double kGridCellPadding = 4;
 /// The most fitted numbers a view keeps, which it forgets when it is full.
 inline constexpr std::size_t kMostFittedNumbers = 2048;
 

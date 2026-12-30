@@ -873,7 +873,8 @@ void TestANodeNeedsAFreeIdAndABoxParentThatIsInUse() {
   Expect(Says(trees, Add(1, 6, 9)) == "node 9 is not in use");
   Expect(Takes(trees, Add(1, 7, 0, NodeKind::kText)));
   Expect(Says(trees, Add(1, 8, 7)) ==
-         "parent is a text, field, surface or region");
+         "parent is a text, field, surface or region, or a grid that holds its "
+         "field");
   Expect(Takes(trees, Add(1, 8, 5)));
 }
 
@@ -1285,10 +1286,12 @@ void TestTheNewKindsHoldTheChildrenTheTreeRulesSay() {
   Expect(Says(trees, Add(1, 12, 2, NodeKind::kBox)) ==
          "a scroll holds one child");
   Expect(Says(trees, Add(1, 12, 10, NodeKind::kBox)) ==
-         "parent is a text, field, surface or region");
+         "parent is a text, field, surface or region, or a grid that holds its "
+         "field");
   Expect(Takes(trees, Add(1, 13, 0, NodeKind::kField)));
   Expect(Says(trees, Add(1, 14, 13)) ==
-         "parent is a text, field, surface or region");
+         "parent is a text, field, surface or region, or a grid that holds its "
+         "field");
 }
 
 void TestAListsRowsAreBelowItsRowsAndEachHeldOnce() {
@@ -1790,7 +1793,8 @@ void TestASwitchFollowsTheTreeRulesOfAField() {
   Expect(Takes(trees, Add(1, 11, 2, NodeKind::kSwitch)));
   Expect(Takes(trees, Add(1, 12, 0, NodeKind::kSwitch)));
   Expect(Says(trees, Add(1, 13, 12)) ==
-         "parent is a text, field, surface or region");
+         "parent is a text, field, surface or region, or a grid that holds its "
+         "field");
 }
 
 // Covers: system-settings R13
@@ -2296,9 +2300,11 @@ void TestATextAreaFollowsTheTreeRulesOfAField() {
          "a control is under a button");
   Expect(Takes(trees, Add(1, 11, 0, NodeKind::kTextArea)));
   Expect(Says(trees, Add(1, 12, 11)) ==
-         "parent is a text, field, surface or region");
+         "parent is a text, field, surface or region, or a grid that holds its "
+         "field");
   Expect(Says(trees, Add(1, 12, 11, NodeKind::kTextArea)) ==
-         "parent is a text, field, surface or region");
+         "parent is a text, field, surface or region, or a grid that holds its "
+         "field");
   Expect(Takes(trees, Add(1, 13, 2, NodeKind::kTextArea)));
   Expect(Takes(trees, Add(1, 14, 3, NodeKind::kTextArea)));
 }

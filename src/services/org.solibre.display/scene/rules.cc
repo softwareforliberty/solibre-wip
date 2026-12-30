@@ -60,7 +60,8 @@ constexpr std::array<Described, 45> kDescribed{{
     {.rule = Rule::kTooManyNodes, .text = "more than 4096 nodes in a window"},
     {.rule = Rule::kTooDeep, .text = "node is deeper than 32"},
     {.rule = Rule::kParentHoldsNothing,
-     .text = "parent is a text, field, surface or region"},
+     .text = "parent is a text, field, surface or region, or a grid that "
+             "holds its field"},
     {.rule = Rule::kControlUnderButton, .text = "a control is under a button"},
     {.rule = Rule::kScrollHoldsOne, .text = "a scroll holds one child"},
     {.rule = Rule::kRowOutOfRange, .text = "row is not below the list's rows"},
@@ -213,6 +214,11 @@ Check CheckDepth(int parent_depth) {
 }
 
 Check CheckChild(Kind parent, Kind child, std::size_t parent_children) {
+  if (parent == Kind::kGrid) {
+    // A grid holds one field, its cell editor, and nothing else.
+    return Require(child == Kind::kField && parent_children == 0,
+                   Rule::kParentHoldsNothing);
+  }
   if (!IsContainer(parent)) {
     return Broken(Rule::kParentHoldsNothing);
   }

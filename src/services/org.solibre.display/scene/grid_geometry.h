@@ -14,6 +14,8 @@ inline constexpr double kGridColumnWidth = 100;
 inline constexpr double kGridRowHeight = 24;
 inline constexpr double kGridRowHeaderWidth = 48;
 inline constexpr double kGridColumnHeaderHeight = 24;
+/// A cell's padding, in units (R14).
+inline constexpr double kGridCellPadding = 4;
 
 /// A cell, counted from zero.
 struct CellPos {

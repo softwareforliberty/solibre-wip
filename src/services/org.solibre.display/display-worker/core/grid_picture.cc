@@ -19,6 +19,7 @@ namespace solibre::display {
 namespace {
 
 using scene::GridBox;
+using scene::kGridCellPadding;
 
 // The selection's outline is 2 units wide, inside the cell's box.
 constexpr double kSelectionUnits = 2;

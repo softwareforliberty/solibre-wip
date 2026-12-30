@@ -212,10 +212,22 @@ void TestAWindowHoldsFourTextAreas() {
 }
 
 // A grid is a control, so it is held as a field is.
+// Covers: grid-cell-editor R1: a grid holds one field, its cell editor, and
+// nothing else.
+void TestAGridHoldsOneFieldAndNothingElse() {
+  Expect(Passes(scene::CheckChild(Kind::kGrid, Kind::kField, 0)));
+  Expect(Fails(scene::CheckChild(Kind::kGrid, Kind::kField, 1),
+               Rule::kParentHoldsNothing));
+  Expect(Fails(scene::CheckChild(Kind::kGrid, Kind::kText, 0),
+               Rule::kParentHoldsNothing));
+  Expect(Fails(scene::CheckChild(Kind::kGrid, Kind::kGrid, 0),
+               Rule::kParentHoldsNothing));
+}
+
 void TestAGridsParentRulesAreAFields() {
   for (const Kind parent :
        {Kind::kBox, Kind::kButton, Kind::kScroll, Kind::kList, Kind::kText,
-        Kind::kField, Kind::kGrid, Kind::kSurface, Kind::kRegion}) {
+        Kind::kField, Kind::kSurface, Kind::kRegion}) {
     for (const std::size_t held : {std::size_t{0}, std::size_t{1}}) {
       const auto grid = scene::CheckChild(parent, Kind::kGrid, held);
       const auto field = scene::CheckChild(parent, Kind::kField, held);
@@ -225,8 +237,6 @@ void TestAGridsParentRulesAreAFields() {
   }
   Expect(Fails(scene::CheckChild(Kind::kButton, Kind::kGrid, 0),
                Rule::kControlUnderButton));
-  Expect(Fails(scene::CheckChild(Kind::kGrid, Kind::kText, 0),
-               Rule::kParentHoldsNothing));
   Expect(Passes(scene::CheckChild(Kind::kBox, Kind::kGrid, 3)));
 }
 
@@ -485,6 +495,7 @@ void TestEveryRuleHasAProblemText() {
 
 int main() {
   TestTheCountsPassBelowTheirLimitAndFailAt();
+  TestAGridHoldsOneFieldAndNothingElse();
   TestAGridsParentRulesAreAFields();
   TestAWindowHoldsOneGrid();
   TestAGridsLinkedFieldAndCellEditorAreFieldNodes();
