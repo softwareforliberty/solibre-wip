@@ -6,7 +6,10 @@
 #include "core/display_model.h"
 
 // jscpd:ignore-start (each file names the standard headers it uses)
+#include <cstddef>
 #include <string>
+#include <variant>
+#include <vector>
 // jscpd:ignore-end
 
 #include "../../../../../../tests/support/check.h"
@@ -18,6 +21,9 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
+namespace worker = solibre::display::protocol::worker;
+
+using solibre::display::InputEvent;
 using solibre::display::KeyPress;
 using solibre::display::KeyRelease;
 using solibre::display::WindowKey;
@@ -85,6 +91,67 @@ void TestARiseInTheInputCountMarksTheRecordChanged() {
   CHECK(rig.output.records.back() == "101 1 40 72 200 100 1 ok 1 0 w\n");
 }
 
+// The index of the first message of type T the fake output was sent, or the
+// number of messages when none was.
+template <typename T>
+std::size_t FirstIndexOf(const Rig &rig) {
+  std::size_t index = 0;
+  for (const auto &item : rig.output.sent) {
+    if (std::holds_alternative<T>(item.message)) {
+      return index;
+    }
+    ++index;
+  }
+  return index;
+}
+
+void TestTheEventsOfASettleRequestAreSentBeforeAnySettle() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  const std::vector<InputEvent> events{
+      KeyPress{.text = "a", .keysym = 0x61, .keycode = 30},
+      KeyRelease{.keysym = 0x61, .keycode = 30}};
+  rig.model.OnSettleRequest(events, 10);
+  CHECK(rig.output.To<worker::Key>(id).size() == 2);
+  CHECK(rig.output.To<worker::Settle>(id).size() == 1);
+  CHECK(FirstIndexOf<worker::Key>(rig) < FirstIndexOf<worker::Settle>(rig));
+  CHECK(TheWindow(rig)->input_count == 2);
+}
+
+void TestOneSettleGoesToEachWorkerWithAWindowAfterTheMessagesBefore() {
+  Rig rig;
+  const auto [first, second] = rig.ConnectTwoWithWindows();
+  const std::size_t before = rig.output.sent.size();
+  rig.model.OnSettleRequest({}, 10);
+  CHECK(rig.output.To<worker::Settle>(first).size() == 1);
+  CHECK(rig.output.To<worker::Settle>(second).size() == 1);
+  // The request sent nothing before its first settle.
+  CHECK(FirstIndexOf<worker::Settle>(rig) == before);
+}
+
+void TestNoSettleGoesToAWorkerWithNoPidOrNoWindow() {
+  Rig rig;
+  rig.Adopt();
+  const WorkerId no_pid = rig.output.starts.back().second;
+  const WorkerId no_window = rig.Connect(6);
+  rig.model.OnSettleRequest({}, 10);
+  CHECK(rig.output.To<worker::Settle>(no_pid).empty());
+  CHECK(rig.output.To<worker::Settle>(no_window).empty());
+  CHECK(rig.output.Of<worker::Settle>().empty());
+}
+
+void TestASettleTheConnectionRefusesIsNotCountedAsSent() {
+  Rig rig;
+  const WorkerId id = rig.ConnectWithWindow();
+  rig.output.accepting = false;
+  rig.model.OnSettleRequest({}, 10);
+  CHECK(!rig.output.refused.empty());
+  rig.output.accepting = true;
+  // The settle was dropped, so a `settled` answers none.
+  rig.model.OnWorker(id, worker::Settled{}, 20);
+  CHECK(!rig.output.printed.empty());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -95,5 +162,9 @@ int main() {
   TestInputToOneWindowLeavesAnotherWindowsCountAsItWas();
   TestAnEventTheConnectionRefusesIsNotCounted();
   TestARiseInTheInputCountMarksTheRecordChanged();
+  TestTheEventsOfASettleRequestAreSentBeforeAnySettle();
+  TestOneSettleGoesToEachWorkerWithAWindowAfterTheMessagesBefore();
+  TestNoSettleGoesToAWorkerWithNoPidOrNoWindow();
+  TestASettleTheConnectionRefusesIsNotCountedAsSent();
   return check_status();
 }

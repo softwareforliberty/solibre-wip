@@ -11,6 +11,7 @@
 #include <map>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <utility>
 #include <variant>
@@ -55,7 +56,7 @@ using CoreMessage = std::variant<
     protocol::worker::FocusedMenu, protocol::worker::FocusedMenuItems,
     protocol::worker::FocusedMenuItemsEnd, protocol::worker::FocusedMenusEnd,
     protocol::worker::Dismiss, protocol::worker::About,
-    protocol::worker::SendMenus>;
+    protocol::worker::SendMenus, protocol::worker::Settle>;
 
 /// What the model does to the world: the edge implements it over the worker
 /// channels, the helpers, the kernel log and the runtime folder, and the
@@ -193,6 +194,11 @@ class DisplayModel final : public FrameSource,
   /// An input event: the pointer moves first, then the router sends the event
   /// to the card, to a window's worker, or to a move or a close (R38 to R40).
   void OnInput(const InputEvent &event, Millis now);
+  /// The settle request (steadier-speed-checks R19): handles each of the
+  /// input events waiting as `OnInput` does, then sends one `settle` to each
+  /// worker that has a pid and a window, behind everything sent it so far. A
+  /// `settle` the connection can't take is dropped and not counted as sent.
+  void OnSettleRequest(std::span<const InputEvent> events, Millis now);
   /// Sends `close` to the window's worker, and removes the window if it is
   /// still there 3 seconds later (R41).
   void CloseWindow(const WindowKey &key, Millis now);

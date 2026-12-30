@@ -10,6 +10,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <variant>
@@ -1273,6 +1274,20 @@ void DisplayModel::OnInput(const InputEvent &event, Millis now) {
   TrackKeyRepeat(event, now);
   UpdateCursor();
   MarkRecord();
+}
+
+void DisplayModel::OnSettleRequest(std::span<const InputEvent> events,
+                                   Millis now) {
+  for (const InputEvent &event : events) {
+    OnInput(event, now);
+  }
+  now_ = now;
+  for (WorkerState &state : workers_.All()) {
+    if (state.Pid() != 0 && state.WindowCount() > 0 &&
+        SendTo(state.Id(), worker::Settle{})) {
+      state.SettleSent();
+    }
+  }
 }
 
 // A key the shortcuts take goes no further; a taken press ends the repeat of
