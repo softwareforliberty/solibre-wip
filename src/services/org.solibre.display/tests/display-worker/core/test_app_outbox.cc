@@ -1,6 +1,6 @@
 // Covers: spreadsheet R34; toolkit-demo R34, R42, R47, R48, scene-workers R6;
 // desktop R28, R33, R34; system-settings R8, R12, R28; files-app R44;
-// toolkit-parts R32, R52
+// toolkit-parts R32, R52; steadier-speed-checks R19
 //
 // What the worker sends its app when the app's connection is full: the
 // newest `flipped` of each switch, `rows-wanted` of each list and `resized` of
@@ -37,7 +37,7 @@ struct FullConnection {
   // The connection takes everything now, and the outbox writes what it holds.
   void GiveRoomAndWrite() {
     output.SetAppRoom(-1);
-    Expect(!outbox.OnWritable().has_value());
+    Expect(outbox.OnWritable().empty());
   }
 
   FakeWorkerOutput output;
@@ -168,7 +168,7 @@ void TestAMessageNeverGoesAheadOfOneKept() {
       app::Flipped{.window = 1, .node = 6, .serial = 1, .on = false});
   Expect(full.output.Log().empty());
 
-  Expect(!full.outbox.OnWritable().has_value());
+  Expect(full.outbox.OnWritable().empty());
   Expect(full.output.Log() ==
          (Log{"app flipped 1 5 serial 1 on", "app flipped 1 6 serial 1 off"}));
 }
@@ -183,7 +183,7 @@ void TestAConnectionThatTakesSomeKeepsTheRest() {
       app::Flipped{.window = 1, .node = 7, .serial = 1, .on = true});
 
   full.output.SetAppRoom(2);
-  Expect(!full.outbox.OnWritable().has_value());
+  Expect(full.outbox.OnWritable().empty());
   Expect(full.output.Log() ==
          (Log{"app flipped 1 5 serial 1 on", "app flipped 1 6 serial 1 off"}));
   Expect(full.outbox.WantsWritable());
@@ -212,7 +212,7 @@ void TestAPingTheConnectionCannotTakeIsKeptAndSentFirst() {
   Expect(full.outbox.WantsWritable());
 
   full.output.SetAppRoom(-1);
-  Expect(full.outbox.OnWritable() == std::optional<std::uint32_t>(4));
+  Expect(full.outbox.OnWritable() == std::vector<std::uint32_t>{4});
   Expect(full.output.Log() ==
          (Log{"app ping 4", "app flipped 1 5 serial 1 on"}));
   Expect(!full.outbox.WantsWritable());
@@ -222,10 +222,10 @@ void TestAKeptPingStaysKeptUntilTheConnectionTakesIt() {
   FullConnection full;
   Expect(!full.outbox.SendPing(4).has_value());
 
-  Expect(!full.outbox.OnWritable().has_value());
+  Expect(full.outbox.OnWritable().empty());
   Expect(full.outbox.WantsWritable());
   full.output.SetAppRoom(1);
-  Expect(full.outbox.OnWritable() == std::optional<std::uint32_t>(4));
+  Expect(full.outbox.OnWritable() == std::vector<std::uint32_t>{4});
   Expect(full.output.Log() == (Log{"app ping 4"}));
 }
 
@@ -238,6 +238,85 @@ void TestAPingWaitsBehindMessagesKeptBeforeIt() {
   // is kept with it, and goes first, as the ping always does.
   Expect(!full.outbox.SendPing(9).has_value());
   Expect(full.output.Log().empty());
+}
+
+void TestASettlePingGoesAtOnceWhenNothingIsKept() {
+  FakeWorkerOutput output;
+  AppOutbox outbox(output);
+  Expect(outbox.SendSettlePing(7) == AppOutbox::SettleSend::kSent);
+  Expect(output.Log() == (Log{"app ping 7"}));
+  Expect(!outbox.WantsWritable());
+}
+
+void TestASettlePingGoesAfterTheKeptMessages() {
+  FullConnection full;
+  full.outbox.Send(
+      app::Flipped{.window = 1, .node = 5, .serial = 1, .on = true});
+  full.output.SetAppRoom(-1);
+  Expect(full.outbox.SendSettlePing(7) == AppOutbox::SettleSend::kKept);
+  Expect(full.output.Log().empty());
+  Expect(full.outbox.WantsWritable());
+
+  Expect(full.outbox.OnWritable() == std::vector<std::uint32_t>{7});
+  Expect(full.output.Log() ==
+         (Log{"app flipped 1 5 serial 1 on", "app ping 7"}));
+  Expect(!full.outbox.WantsWritable());
+}
+
+void TestTheDueWatchPingStillGoesBeforeASettlePing() {
+  FullConnection full;
+  Expect(!full.outbox.SendPing(4).has_value());
+  Expect(full.outbox.SendSettlePing(5) == AppOutbox::SettleSend::kKept);
+
+  full.output.SetAppRoom(-1);
+  Expect(full.outbox.OnWritable() == (std::vector<std::uint32_t>{4, 5}));
+  Expect(full.output.Log() == (Log{"app ping 4", "app ping 5"}));
+}
+
+void TestSixteenSettlePingsAreKeptAndASeventeenthIsDropped() {
+  FullConnection full;
+  for (std::uint32_t serial = 0; serial < 16; ++serial) {
+    Expect(full.outbox.SendSettlePing(serial) == AppOutbox::SettleSend::kKept);
+  }
+  Expect(full.outbox.SendSettlePing(16) == AppOutbox::SettleSend::kDropped);
+
+  full.output.SetAppRoom(-1);
+  const std::vector<std::uint32_t> taken = full.outbox.OnWritable();
+  Expect(taken.size() == 16);
+  const Log log = full.output.Log();
+  Expect(log.size() == 16);
+  if (log.size() != 16) {
+    return;
+  }
+  Expect(log.back() == "app ping 15");
+}
+
+void TestASettlePingIsNotAMessageGiven() {
+  FakeWorkerOutput output;
+  AppOutbox outbox(output);
+  output.SetAppRoom(0);
+  Expect(outbox.SendSettlePing(1) == AppOutbox::SettleSend::kKept);
+  Expect(!outbox.TakeGave());
+  output.SetAppRoom(-1);
+  Expect(outbox.OnWritable() == std::vector<std::uint32_t>{1});
+  Expect(!outbox.TakeGave());
+}
+
+void TestOnWritableReturnsTheSerialsInTheOrderTheyWereSent() {
+  FullConnection full;
+  Expect(!full.outbox.SendPing(2).has_value());
+  full.outbox.Send(
+      app::Flipped{.window = 1, .node = 5, .serial = 1, .on = true});
+  Expect(full.outbox.SendSettlePing(3) == AppOutbox::SettleSend::kKept);
+  full.outbox.Send(
+      app::Flipped{.window = 1, .node = 6, .serial = 2, .on = true});
+  Expect(full.outbox.SendSettlePing(4) == AppOutbox::SettleSend::kKept);
+
+  full.output.SetAppRoom(-1);
+  Expect(full.outbox.OnWritable() == (std::vector<std::uint32_t>{2, 3, 4}));
+  Expect(full.output.Log() ==
+         (Log{"app ping 2", "app flipped 1 5 serial 1 on", "app ping 3",
+              "app flipped 1 6 serial 2 on", "app ping 4"}));
 }
 
 void TestTakeGaveSaysWhetherAnyMessageWasGivenSinceTheLastCall() {
@@ -265,7 +344,7 @@ void TestAClosedOutboxKeepsAndSendsNothing() {
   full.outbox.Send(app::Region{
       .window = 1, .region = 4, .kind = app::RegionKind::kPressed, .count = 0});
   Expect(!full.outbox.SendPing(3).has_value());
-  Expect(!full.outbox.OnWritable().has_value());
+  Expect(full.outbox.OnWritable().empty());
   Expect(full.output.Log().empty());
   Expect(!full.outbox.WantsWritable());
 }
@@ -332,7 +411,7 @@ void TestKeptAppMessagesGoBeforeLaterOnesAndTheRestStayKept() {
   full.outbox.Send(app::Picked{2});
   full.outbox.Send(app::Picked{3});
   full.output.SetAppRoom(2);
-  Expect(!full.outbox.OnWritable().has_value());
+  Expect(full.outbox.OnWritable().empty());
   Expect(full.output.Log() == (Log{"app picked 1", "app picked 2"}));
   Expect(full.outbox.WantsWritable());
   full.outbox.Send(app::Picked{4});
@@ -710,6 +789,12 @@ int main() {
   TestAPingTheConnectionCannotTakeIsKeptAndSentFirst();
   TestAKeptPingStaysKeptUntilTheConnectionTakesIt();
   TestAPingWaitsBehindMessagesKeptBeforeIt();
+  TestASettlePingGoesAtOnceWhenNothingIsKept();
+  TestASettlePingGoesAfterTheKeptMessages();
+  TestTheDueWatchPingStillGoesBeforeASettlePing();
+  TestSixteenSettlePingsAreKeptAndASeventeenthIsDropped();
+  TestASettlePingIsNotAMessageGiven();
+  TestOnWritableReturnsTheSerialsInTheOrderTheyWereSent();
   TestTakeGaveSaysWhetherAnyMessageWasGivenSinceTheLastCall();
   TestAClosedOutboxKeepsAndSendsNothing();
   TestAPickedWaitsForAConnectionThatIsFull();

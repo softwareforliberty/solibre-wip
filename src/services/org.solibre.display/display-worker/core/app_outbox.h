@@ -11,7 +11,9 @@
 // drag replacing the drag kept last of its node), the newest `cells-set` or
 // `cells-refused` of each grid, and for the desktop the newest `found-app` and
 // `app-state` of each app, the newest focused set and one `dismiss`; all others
-// are dropped. One due `ping` is kept apart and goes first. Pure.
+// are dropped. One due `ping` is kept apart and goes first. A settle ping
+// (steadier-speed-checks R19) goes after everything sent or kept before it,
+// and is kept in the queue in order, up to 16, a 17th being dropped. Pure.
 #ifndef SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_APP_OUTBOX_H_
 #define SOLIBRE_DISPLAY_DISPLAY_WORKER_CORE_APP_OUTBOX_H_
 
@@ -55,6 +57,15 @@ class AppOutbox {
   /// sent first when the connection can. Only one is ever kept.
   [[nodiscard]] std::optional<std::uint32_t> SendPing(std::uint32_t serial);
 
+  /// What became of a settle ping.
+  enum class SettleSend : std::uint8_t { kSent, kKept, kDropped };
+
+  /// Sends a settle ping after the messages sent or kept so far, in order
+  /// with them: `kSent` when the connection took it at once, `kKept` when it
+  /// is kept in the queue to go when it can (at most 16 are kept), and
+  /// `kDropped` for a 17th. It does not count as a message given (`TakeGave`).
+  [[nodiscard]] SettleSend SendSettlePing(std::uint32_t serial);
+
   /// Whether the outbox holds anything for the connection to take, so the loop
   /// waits for it to be writable.
   [[nodiscard]] bool WantsWritable() const {
@@ -63,8 +74,8 @@ class AppOutbox {
 
   /// The connection can take messages: the kept ping first, then the queue in
   /// the order it was kept, until the connection can't take one. The serial
-  /// of the kept ping if it was taken now.
-  [[nodiscard]] std::optional<std::uint32_t> OnWritable();
+  /// of every ping taken now, in the order it was sent.
+  [[nodiscard]] std::vector<std::uint32_t> OnWritable();
 
   /// Whether a focused set was dropped and nothing else is kept, so the core
   /// is to be asked for the set again.
@@ -86,9 +97,11 @@ class AppOutbox {
   /// One place of the queue: a message kept as it is, or the next of the
   /// `KeptMessages`.
   struct Entry {
-    enum class Kind : std::uint8_t { kMessage, kKept };
+    enum class Kind : std::uint8_t { kMessage, kKept, kSettlePing };
     Kind kind = Kind::kMessage;
     std::optional<protocol::app::FromWorker> message;
+    /// The serial of a settle ping.
+    std::uint32_t serial = 0;
   };
 
   /// Whether `message` replaces `kept`: the same kind for the same field,
@@ -108,8 +121,9 @@ class AppOutbox {
   void DropFocusedSet();
   /// Keeps input to a field, area or grid after those kept, up to 1,024 of it.
   void KeepInput(const protocol::app::FromWorker &message);
-  /// Sends the queue front to back; whether all of it went.
-  [[nodiscard]] bool Flush();
+  /// Sends the queue front to back, adding the serial of each settle ping
+  /// taken to `pings`; whether all of it went.
+  [[nodiscard]] bool Flush(std::vector<std::uint32_t> &pings);
   /// A queue entry's message, sent; whether the connection took it.
   [[nodiscard]] bool SendEntry(const Entry &entry);
 

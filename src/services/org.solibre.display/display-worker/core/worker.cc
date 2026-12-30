@@ -362,8 +362,8 @@ bool Worker::WantsAppWritable() const {
 }
 
 void Worker::OnAppWritable() {
-  if (const auto taken = outbox_.OnWritable()) {
-    pings_.Taken(*taken);
+  for (const std::uint32_t serial : outbox_.OnWritable()) {
+    pings_.Taken(serial);
   }
   // File-tracking R42: the desktop can take messages again, so the core is to
   // send the focused set it dropped.

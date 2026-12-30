@@ -8,6 +8,7 @@
 #include <type_traits>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include "protocol/app.h"
 #include "scene/kept_messages.h"
@@ -119,6 +120,10 @@ constexpr std::size_t kMaxKeptInput = 1024;
 // The most messages of one focused menu set kept for an app (R42): 1,024
 // batches of 32 entries, far more than any menu holds.
 constexpr std::size_t kMaxKeptFocused = 1024;
+
+// The most settle pings kept for an app (steadier-speed-checks R19): the
+// core has few settles outstanding at once.
+constexpr std::size_t kMaxKeptSettlePings = 16;
 
 // Whether the message is input to a field, area or grid, which is kept in
 // order and counted.
@@ -293,6 +298,9 @@ void AppOutbox::KeepFocused(const app::FromWorker &message) {
 }
 
 bool AppOutbox::SendEntry(const Entry &entry) {
+  if (entry.kind == Entry::Kind::kSettlePing) {
+    return output_->ToApp(app::Ping{entry.serial});
+  }
   if (entry.message.has_value()) {
     return output_->ToApp(*entry.message);
   }
@@ -307,11 +315,14 @@ bool AppOutbox::SendEntry(const Entry &entry) {
   return true;
 }
 
-bool AppOutbox::Flush() {
+bool AppOutbox::Flush(std::vector<std::uint32_t> &pings) {
   while (!queue_.empty()) {
     const Entry &front = queue_.front();
     if (!SendEntry(front)) {
       return false;
+    }
+    if (front.kind == Entry::Kind::kSettlePing) {
+      pings.push_back(front.serial);
     }
     if (front.message.has_value() && InFocusedSet(*front.message) &&
         focused_kept_ > 0) {
@@ -356,16 +367,37 @@ std::optional<std::uint32_t> AppOutbox::SendPing(std::uint32_t serial) {
   return std::nullopt;
 }
 
-std::optional<std::uint32_t> AppOutbox::OnWritable() {
-  std::optional<std::uint32_t> taken;
+AppOutbox::SettleSend AppOutbox::SendSettlePing(std::uint32_t serial) {
+  if (closed_) {
+    return SettleSend::kDropped;
+  }
+  // The watch's due ping goes first, so a kept one holds this one back too.
+  if (queue_.empty() && !ping_.has_value() &&
+      output_->ToApp(app::Ping{serial})) {
+    return SettleSend::kSent;
+  }
+  const auto kept = std::ranges::count_if(queue_, [](const Entry &entry) {
+    return entry.kind == Entry::Kind::kSettlePing;
+  });
+  if (std::cmp_greater_equal(kept, kMaxKeptSettlePings)) {
+    return SettleSend::kDropped;
+  }
+  queue_.push_back({.kind = Entry::Kind::kSettlePing,
+                    .message = std::nullopt,
+                    .serial = serial});
+  return SettleSend::kKept;
+}
+
+std::vector<std::uint32_t> AppOutbox::OnWritable() {
+  std::vector<std::uint32_t> taken;
   if (ping_) {
     if (!output_->ToApp(app::Ping{*ping_})) {
-      return std::nullopt;
+      return taken;
     }
-    taken = ping_;
+    taken.push_back(*ping_);
     ping_.reset();
   }
-  static_cast<void>(Flush());
+  static_cast<void>(Flush(taken));
   return taken;
 }
 
