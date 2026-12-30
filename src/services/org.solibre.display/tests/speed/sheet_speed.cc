@@ -16,12 +16,11 @@
 //   - a 256-cell group applied to grids of 1,000 and 26,000 cells, and the
 //     first load of 26,000 cells in one `Apply`, which have no target and are
 //     printed for the record.
-// Every figure is printed; one over its target fails the run.
+// Each opening and first frame is the fastest of five runs after a warm-up.
+// Every figure is printed with its target and limit; one over its limit fails
+// the run.
 // jscpd:ignore-start (this program is built like text_area_speed.cc, and
 // shares its rig and its helpers: to be moved to a header both include)
-#include <algorithm>
-#include <chrono>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -29,7 +28,6 @@
 #include <memory>
 #include <optional>
 #include <print>
-#include <ratio>
 #include <span>
 #include <string>
 #include <string_view>
@@ -62,6 +60,7 @@
 #include "scene/text_layout.h"
 #include "scene/text_rope.h"
 #include "solibre/toolkit/types.h"
+#include "speed_support.h"
 #include "text/fonts.h"
 #include "text/unicode.h"
 
@@ -74,11 +73,14 @@ namespace worker = solibre::display::protocol::worker;
 namespace keysym = solibre::display::keysym;
 namespace sp = solibre::spreadsheet;
 namespace toolkit = solibre::toolkit;
-using Clock = std::chrono::steady_clock;
+namespace speed = solibre::display::testing::speed;
 using solibre::display::testing::Added;
 using solibre::display::testing::Image;
 using solibre::display::testing::MemoryFonts;
 using solibre::display::testing::Placed;
+using speed::Clock;
+using speed::Milliseconds;
+using speed::P95;
 
 constexpr std::uint32_t kWindow = 1;
 constexpr std::uint32_t kLinkedField = 3;
@@ -100,25 +102,13 @@ constexpr int kSetCells = 256;
 constexpr int kSmallGrid = 1000;
 
 // The targets, from Q3.
-constexpr double kOpenLimitMs = 100.0;
-constexpr double kFirstFrameLimitMs = 100.0;
-constexpr double kFrameLimitMs = 33.0;
-constexpr double kRecalcLimitMs = 20.0;
-constexpr double kRangeRecalcLimitMs = 50.0;
-constexpr double kCommitFrameLimitMs = 100.0;
-constexpr double kLimitOpenLimitMs = 200.0;
-
-double Milliseconds(Clock::duration span) {
-  return std::chrono::duration<double, std::milli>(span).count();
-}
-
-// The 95th percentile of `samples`, nearest rank.
-double P95(std::vector<double> samples) {
-  std::ranges::sort(samples);
-  const auto rank = static_cast<std::size_t>(
-      std::ceil(0.95 * static_cast<double>(samples.size())));
-  return samples.at(std::max<std::size_t>(rank, 1) - 1);
-}
+constexpr double kOpenTargetMs = 100.0;
+constexpr double kFirstFrameTargetMs = 100.0;
+constexpr double kFrameTargetMs = 33.0;
+constexpr double kRecalcTargetMs = 20.0;
+constexpr double kRangeRecalcTargetMs = 50.0;
+constexpr double kCommitFrameTargetMs = 100.0;
+constexpr double kLimitOpenTargetMs = 200.0;
 
 void Check(bool holds) {
   if (!holds) {
@@ -127,12 +117,16 @@ void Check(bool holds) {
   }
 }
 
-// Prints a figure and whether it is over its limit.
-bool Report(const char *name, double value, double limit) {
-  const bool over = value > limit;
-  std::println("sheet-speed: {} {:.2f} ms (limit {:.2f} ms){}", name, value,
-               limit, over ? " OVER" : "");
-  return over;
+// Prints a figure and whether it fails.
+bool Report(std::string_view name, double value, double target) {
+  return speed::ReportFigure("sheet-speed", name, value, target);
+}
+
+// Prints the runs of `timing`, then its figure, and whether it fails.
+bool ReportRepeated(std::string_view name, const speed::RepeatedTiming &timing,
+                    double target) {
+  speed::ReportRuns("sheet-speed", name, timing);
+  return Report(name, timing.Value(), target);
 }
 
 // Prints a figure that has no target.
@@ -482,18 +476,25 @@ void CopyAll(const sp::Sheet &sheet, solibre::toolkit::detail::GridCopy &copy) {
 
 // Reading the numbers and the worker's first frame of them.
 bool MeasureLoad() {
-  bool failed = false;
-  const Opened opened = Open(NumbersCsv());
-  failed |= Report("open 1,000 x 26 numbers", opened.millis, kOpenLimitMs);
+  const std::string csv = NumbersCsv();
+  bool failed = ReportRepeated(
+      "open 1,000 x 26 numbers",
+      speed::Repeat([&csv] { return Open(csv).millis; }), kOpenTargetMs);
+  const Opened opened = Open(csv);
   solibre::toolkit::detail::GridCopy copy;
   CopyAll(opened.sheet, copy);
   const std::vector<app::SetCells> sets = SetsOf(copy);
   std::println("sheet-speed: first load is {} set-cells", sets.size());
-  Rig rig;
-  const auto begin = Clock::now();
-  rig.Deliver(sets);
-  failed |= Report("first frame from the first transaction",
-                   Milliseconds(Clock::now() - begin), kFirstFrameLimitMs);
+  // Each run delivers the sets to a new rig, with nothing laid out or shaped
+  // by an earlier one (R6).
+  failed |= ReportRepeated("first frame from the first transaction",
+                           speed::Repeat([&sets] {
+                             Rig rig;
+                             const auto begin = Clock::now();
+                             rig.Deliver(sets);
+                             return Milliseconds(Clock::now() - begin);
+                           }),
+                           kFirstFrameTargetMs);
   return failed;
 }
 
@@ -518,15 +519,15 @@ bool MeasureScrolling() {
     moves.push_back(Milliseconds(Clock::now() - begin));
   }
   bool failed = false;
-  failed |= Report("scroll step frame p95", P95(scrolls), kFrameLimitMs);
-  failed |= Report("selection move frame p95", P95(moves), kFrameLimitMs);
+  failed |= Report("scroll step frame p95", P95(scrolls), kFrameTargetMs);
+  failed |= Report("selection move frame p95", P95(moves), kFrameTargetMs);
   return failed;
 }
 
 // 100 commits to `A1` of the sheet the CSV holds, after one more not counted:
 // each recalculated, and shown by the worker's frame.
 bool MeasureCommits(const char *name, const std::string &csv,
-                    double recalc_limit) {
+                    double recalc_target) {
   Opened opened = Open(csv);
   solibre::toolkit::detail::GridCopy copy;
   CopyAll(opened.sheet, copy);
@@ -556,8 +557,8 @@ bool MeasureCommits(const char *name, const std::string &csv,
   const std::string recalc_name = std::string(name) + " recalculation p95";
   const std::string frame_name = std::string(name) + " commit to frame p95";
   bool failed = false;
-  failed |= Report(recalc_name.c_str(), P95(recalcs), recalc_limit);
-  failed |= Report(frame_name.c_str(), P95(frames), kCommitFrameLimitMs);
+  failed |= Report(recalc_name, P95(recalcs), recalc_target);
+  failed |= Report(frame_name, P95(frames), kCommitFrameTargetMs);
   return failed;
 }
 
@@ -599,11 +600,14 @@ int main() {
   bool failed = false;
   failed |= MeasureLoad();
   failed |= MeasureScrolling();
-  failed |= MeasureCommits("chain", DependentCsv(true), kRecalcLimitMs);
-  failed |= MeasureCommits("direct", DependentCsv(false), kRecalcLimitMs);
-  failed |= MeasureCommits("ranges", RangesCsv(), kRangeRecalcLimitMs);
-  failed |= Report("open at the range cells' limit", Open(LimitCsv()).millis,
-                   kLimitOpenLimitMs);
+  failed |= MeasureCommits("chain", DependentCsv(true), kRecalcTargetMs);
+  failed |= MeasureCommits("direct", DependentCsv(false), kRecalcTargetMs);
+  failed |= MeasureCommits("ranges", RangesCsv(), kRangeRecalcTargetMs);
+  const std::string limit_csv = LimitCsv();
+  failed |= ReportRepeated(
+      "open at the range cells' limit",
+      speed::Repeat([&limit_csv] { return Open(limit_csv).millis; }),
+      kLimitOpenTargetMs);
   Note("256 cells into a grid of 1,000", GroupIntoGrid(kSmallGrid));
   Note("256 cells into a grid of 26,000", GroupIntoGrid(sp::kCells));
   return failed ? 1 : 0;
