@@ -1225,6 +1225,114 @@ Image GridCase(double scale, Variant variant = Variant::kLight,
   return image;
 }
 
+// A grid of 100 rows by 12 columns, 400 by 240, with an edit open over the
+// cell B2 (1, 1), a `kStart` cell holding `hello`, in the cell editor the grid
+// holds, which has the focus and its caret after the text: the cell editor
+// drawn as the cell, in the grid's fill with no border, radius or ring, and
+// the selection's outline over it (grid-cell-editor R5, R7).
+Image GridEditCase(double scale) {
+  using solibre::display::FieldDrawing;
+  using solibre::display::FieldShown;
+  using solibre::display::GridCells;
+  using solibre::display::GridDrawn;
+  using solibre::display::GridGroup;
+  using solibre::display::GridPlace;
+  using solibre::display::GridView;
+  using solibre::display::TextLayout;
+  constexpr std::uint32_t kGridNode = 1;
+  constexpr std::uint32_t kCellEditorNode = 2;
+  const std::string text = "hello";
+  SceneTrees trees(1);
+  Expect(trees
+             .Apply(app::CreateWindow{.window = 1,
+                                      .title = "grid edit",
+                                      .width = 400,
+                                      .height = 240,
+                                      .min_width = 64,
+                                      .min_height = 64,
+                                      .resizable = false})
+             .has_value());
+  Expect(trees.Apply(Added(kGridNode, app::NodeKind::kGrid)).has_value());
+  auto grid = Placed<app::SetGrid>(kGridNode, 0, 0, 400, 240);
+  grid.rows = 100;
+  grid.columns = 12;
+  grid.item.enabled = true;
+  grid.item.focus_ring = false;
+  grid.linked_field = -1;
+  Expect(trees.Apply(grid).has_value());
+  Expect(trees.Apply(Added(kCellEditorNode, app::NodeKind::kField, kGridNode))
+             .has_value());
+  auto editor = Placed<app::SetField>(kCellEditorNode, 0, 0, 100, 24);
+  editor.container.fill = "grid.fill";
+  editor.container.border_width = 0;
+  editor.container.radius = "";
+  editor.container.padding_left = "4";
+  editor.container.padding_right = "4";
+  editor.container.padding_top = "0";
+  editor.container.padding_bottom = "0";
+  editor.item.focus_ring = false;
+  editor.font = "font.body";
+  editor.colour = "text.body";
+  editor.text = text;
+  editor.max_length = 1024;
+  editor.item.enabled = true;
+  Expect(trees.Apply(editor).has_value());
+  (void)trees.Commit();
+  const auto &tree = trees.Committed(1)->tree;
+  Drawing drawing(Variant::kLight, scale);
+  const solibre::display::StatesOf states =
+      StatesOfCase(0, 0, kCellEditorNode, 0);
+  solibre::display::scene::RopeAllocator &allocator =
+      solibre::display::scene::DefaultRopeAllocator();
+  GridCells cells(allocator);
+  GridGroup group(allocator);
+  Expect(group.Add(
+      {.row = 0, .column = 0, .kind = app::CellKind::kStart, .text = "Item"}));
+  Expect(group.Add(
+      {.row = 1, .column = 1, .kind = app::CellKind::kStart, .text = text}));
+  Expect(group.Add(
+      {.row = 2, .column = 1, .kind = app::CellKind::kNumber, .text = "12"}));
+  Expect(cells.Apply(group));
+  GridDrawn drawn;
+  GridView view(100, 12);
+  view.SetBox(400, 240, 0);
+  drawn.Select({.row = 1, .column = 1});
+  const solibre::display::TextMeasure measure = [&](std::string_view cell) {
+    return drawing.Width(cell);
+  };
+  const solibre::display::GridsOf grids =
+      [&](solibre::display::NodeId node) -> std::optional<GridPlace> {
+    if (node != kGridNode) {
+      return std::nullopt;
+    }
+    GridPlace place;
+    place.shown = view.Shown(cells, drawn, measure, drawing.Scale(), 0);
+    place.cell_editor = kCellEditorNode;
+    place.edit_field = kCellEditorNode;
+    place.open = solibre::display::GridField::kCellEditor;
+    place.edit = view.EditFieldBox(drawn.Selected(), 0);
+    return place;
+  };
+  const solibre::display::FieldsOf fields =
+      [&](solibre::display::NodeId node, const TextLayout &layout,
+          double inner) -> std::optional<FieldShown> {
+    if (node != kCellEditorNode) {
+      return std::nullopt;
+    }
+    FieldDrawing field(text.size());
+    FieldShown shown;
+    shown.scroll = field.Scroll(layout, inner);
+    shown.caret = field.Caret();
+    return shown;
+  };
+  const Image image = drawing.Whole(tree, {.states = &states,
+                                           .fields = &fields,
+                                           .scrolls = nullptr,
+                                           .grids = &grids});
+  Expect(image.width == static_cast<int>(400 * scale));
+  return image;
+}
+
 // Covers: toolkit-polish R21, R55: a focused grid draws its selected cell's
 // outline and no ring, so with its focus ring off it looks the same.
 void TestAFocusedGridWithItsRingOffLooksAsWithItOn() {
@@ -1676,6 +1784,13 @@ void TestTheGridCaseMatchesItsReferencesAtScalesOneAndTwo() {
   Expect(MatchesReference("grid-2", GridCase(2)));
 }
 
+// Covers: grid-cell-editor R13, R5, R7: the grid with an edit open over a cell
+// matches its reference at scales one and two.
+void TestTheGridEditCaseMatchesItsReferencesAtScalesOneAndTwo() {
+  Expect(MatchesReference("grid-edit", GridEditCase(1)));
+  Expect(MatchesReference("grid-edit-2", GridEditCase(2)));
+}
+
 // Covers: toolkit-polish R22, Q1: a grid without focus draws its selected
 // cell's outline in the inactive role, in the light variant (`grid`, above) and
 // the dark one.
@@ -1703,6 +1818,7 @@ int main() {
   TestTheListCaseMatchesItsReference();
   TestTheScrollBarCaseMatchesItsReference();
   TestTheGridCaseMatchesItsReferencesAtScalesOneAndTwo();
+  TestTheGridEditCaseMatchesItsReferencesAtScalesOneAndTwo();
   TestAnUnfocusedGridMatchesItsDarkReference();
   TestAFocusedGridWithNoRowsMatchesItsReferences();
   TestAFocusedGridWithItsRingOffLooksAsWithItOn();

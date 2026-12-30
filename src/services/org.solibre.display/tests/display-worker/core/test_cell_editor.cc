@@ -6,7 +6,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include "../../../../../../tests/support/check.h"
@@ -15,7 +17,10 @@
 #include "core/frame.h"
 #include "core/scene_tree.h"
 #include "core/window_scene.h"
+#include "drawing/colour.h"
+#include "drawing/draw_list.h"
 #include "drawing/geometry.h"
+#include "drawing/roles.h"
 #include "drawing/theme.h"
 #include "placed.h"
 #include "protocol/app.h"
@@ -28,18 +33,26 @@
 namespace {
 
 // jscpd:ignore-start (each file names the symbols it uses)
+using solibre::display::ColourRole;
 using solibre::display::CommitResult;
+using solibre::display::DrawList;
+using solibre::display::FillRect;
+using solibre::display::FillRoundedRect;
+using solibre::display::FocusRequest;
 using solibre::display::GridAnswer;
 using solibre::display::PointF;
+using solibre::display::Region;
 using solibre::display::SceneTrees;
 using solibre::display::Styling;
 using solibre::display::TextLayouter;
 using solibre::display::Theme;
+using solibre::display::Variant;
 using solibre::display::WindowScene;
 using solibre::display::testing::Added;
 using solibre::display::testing::FakeShaper;
 using solibre::display::testing::Placed;
 using solibre::display::testing::RuleUnicode;
+using solibre::display::testing::SampleColour;
 using solibre::display::testing::SampleTheme;
 using solibre::testing::Expect;
 namespace app = solibre::display::protocol::app;
@@ -150,6 +163,11 @@ class Rig {
     for (const GridAnswer &answer : result.grids) {
       scene_->OnGrid(answer, now_, styling_);
     }
+    for (const FocusRequest &request : result.focus) {
+      scene_->RequestFocus(request.node);
+    }
+    // A focus the app asked for is given in this frame and shown in the next.
+    (void)scene_->Frame(now_, styling_);
     (void)scene_->Frame(now_, styling_);
   }
 
@@ -187,6 +205,49 @@ class Rig {
       }
     }
     return origins;
+  }
+
+  [[nodiscard]] std::optional<std::uint32_t> Focused() const {
+    return scene_->FocusedControl();
+  }
+
+  void WindowFocus(bool focused) {
+    scene_->OnFocus(focused, now_);
+    (void)scene_->Frame(now_, styling_);
+  }
+
+  // The commands that draw the whole window.
+  [[nodiscard]] DrawList Drawn() const {
+    DrawList list;
+    scene_->Draw(list, Region(scene_->Shown().content));
+    return list;
+  }
+
+  // The place in `list` of the first fill of the sample theme's `role` that
+  // is a plain rectangle, or the list's size when it has none.
+  [[nodiscard]] static std::size_t FirstStrip(const DrawList &list,
+                                              ColourRole role) {
+    const auto wanted = SampleColour(role, Variant::kLight);
+    for (std::size_t i = 0; i < list.size(); ++i) {
+      const auto *fill = std::get_if<FillRect>(&list.at(i));
+      if (fill != nullptr && fill->colour == wanted) {
+        return i;
+      }
+    }
+    return list.size();
+  }
+
+  // The place in `list` of the fill that is the cell editor's box.
+  [[nodiscard]] std::size_t CellEditorFill(const DrawList &list) const {
+    const auto &box = Node(kCell).device;
+    for (std::size_t i = 0; i < list.size(); ++i) {
+      const auto *fill = std::get_if<FillRoundedRect>(&list.at(i));
+      if (fill != nullptr && fill->rect.x == box.x && fill->rect.y == box.y &&
+          fill->rect.width == box.width) {
+        return i;
+      }
+    }
+    return list.size();
   }
 
   // A wheel scroll over the grid, glided to its end.
@@ -343,6 +404,45 @@ void TestTheCellEditorStaysOpenScrolledOutOfView() {
   Expect(!rig.Node(kCell).hidden);
 }
 
+// Covers: grid-cell-editor R7: the outline is in `grid.selection` while the
+// cell editor has the focus, and in the inactive color while the linked field
+// has it or the window is not active.
+void TestTheOutlineFollowsTheFocusOfTheCellEditor() {
+  Rig rig;
+  const auto list = [&] { return rig.Drawn(); };
+  rig.Open(kCell);
+  rig.Ask(app::FocusField{.window = 1, .node = kCell});
+  Expect(rig.Focused() == kCell);
+  Expect(Rig::FirstStrip(list(), ColourRole::kGridSelection) < list().size());
+  Expect(Rig::FirstStrip(list(), ColourRole::kGridSelectionInactive) ==
+         list().size());
+  rig.WindowFocus(false);
+  Expect(Rig::FirstStrip(list(), ColourRole::kGridSelectionInactive) <
+         list().size());
+  Expect(Rig::FirstStrip(list(), ColourRole::kGridSelection) == list().size());
+  rig.WindowFocus(true);
+  rig.Ask(app::FocusField{.window = 1, .node = kLinked});
+  Expect(Rig::FirstStrip(list(), ColourRole::kGridSelectionInactive) <
+         list().size());
+  Expect(Rig::FirstStrip(list(), ColourRole::kGridSelection) == list().size());
+}
+
+// Covers: grid-cell-editor R7: the outline is drawn after the cell editor's
+// fill, so the fill never covers it.
+void TestTheOutlineIsDrawnOverTheCellEditorsFill() {
+  Rig rig;
+  rig.Open(kCell);
+  // The outline is in the inactive color unless the cell editor is focused,
+  // which tells it from any other fill apart.
+  rig.Ask(app::FocusField{.window = 1, .node = kLinked});
+  const auto list = rig.Drawn();
+  const std::size_t fill = rig.CellEditorFill(list);
+  const std::size_t strip =
+      Rig::FirstStrip(list, ColourRole::kGridSelectionInactive);
+  Expect(fill < list.size() && strip < list.size());
+  Expect(strip > fill);
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -357,5 +457,7 @@ int main() {
   TestTheCellEditorIsHiddenWhileTheEditIsInTheLinkedField();
   TestTheCellEditorFollowsItsCellWhileTheGridScrolls();
   TestTheCellEditorStaysOpenScrolledOutOfView();
+  TestTheOutlineFollowsTheFocusOfTheCellEditor();
+  TestTheOutlineIsDrawnOverTheCellEditorsFill();
   return check_status();
 }

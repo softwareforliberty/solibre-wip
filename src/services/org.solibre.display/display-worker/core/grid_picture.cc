@@ -1,9 +1,11 @@
 #include "grid_picture.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -37,8 +39,7 @@ class Painter {
           TextLayouter &text)
       : colours_(&colours), canvas_(&canvas), text_(&text) {}
 
-  [[nodiscard]] std::vector<GridPart> Paint(const GridShown &shown) {
-    parts_.clear();
+  [[nodiscard]] GridPicture Paint(const GridShown &shown) {
     Fill(canvas_->box, colours_->fill, canvas_->clip);
     const PixelRect area = Device(shown.area);
     const PixelRect clip = Intersect(canvas_->clip, area);
@@ -46,9 +47,9 @@ class Painter {
       Cell(cell, clip);
     }
     Lines(shown, clip);
-    Outline(shown.selection, clip);
     Headers(shown);
-    return std::move(parts_);
+    Outline(shown.selection, clip);
+    return {.parts = std::move(parts_), .outline = std::move(outline_)};
   }
 
  private:
@@ -57,15 +58,24 @@ class Painter {
     return CellDeviceBox(box, canvas_->origin, canvas_->scale);
   }
 
-  void Fill(const PixelRect &rect, Colour colour, const PixelRect &clip) {
+  // A filled rectangle, unless it shows nothing.
+  [[nodiscard]] static std::optional<GridPart> Strip(const PixelRect &rect,
+                                                     Colour colour,
+                                                     const PixelRect &clip) {
     if (rect.Empty() || colour.alpha == 0) {
-      return;
+      return std::nullopt;
     }
     GridPart part;
     part.rect = rect;
     part.fill = colour;
     part.clip = clip;
-    parts_.push_back(std::move(part));
+    return part;
+  }
+
+  void Fill(const PixelRect &rect, Colour colour, const PixelRect &clip) {
+    if (auto part = Strip(rect, colour, clip)) {
+      parts_.push_back(*std::move(part));
+    }
   }
 
   // A text laid out on one line, placed in `box`: from its left padding, from
@@ -123,25 +133,28 @@ class Painter {
     }
   }
 
-  // The selected cell's outline, in four strips, over the lines.
+  // The selected cell's outline, in four strips of their own: the picture's
+  // outline, which is drawn over whatever lies on the cell.
   void Outline(const GridBox &selection, const PixelRect &area) {
     const PixelRect box = Device(selection);
     const int thick = std::max(1, Round(kSelectionUnits * canvas_->scale));
     const Colour colour = colours_->selection;
-    Fill({.x = box.x, .y = box.y, .width = box.width, .height = thick}, colour,
-         area);
-    Fill({.x = box.x,
-          .y = box.Bottom() - thick,
-          .width = box.width,
-          .height = thick},
-         colour, area);
-    Fill({.x = box.x, .y = box.y, .width = thick, .height = box.height}, colour,
-         area);
-    Fill({.x = box.Right() - thick,
-          .y = box.y,
-          .width = thick,
-          .height = box.height},
-         colour, area);
+    const std::array<PixelRect, 4> strips{
+        PixelRect{.x = box.x, .y = box.y, .width = box.width, .height = thick},
+        PixelRect{.x = box.x,
+                  .y = box.Bottom() - thick,
+                  .width = box.width,
+                  .height = thick},
+        PixelRect{.x = box.x, .y = box.y, .width = thick, .height = box.height},
+        PixelRect{.x = box.Right() - thick,
+                  .y = box.y,
+                  .width = thick,
+                  .height = box.height}};
+    for (const PixelRect &strip : strips) {
+      if (auto part = Strip(strip, colour, area)) {
+        outline_.push_back(*std::move(part));
+      }
+    }
   }
 
   // The headers over the cells, which scroll under them, and the corner.
@@ -193,6 +206,7 @@ class Painter {
   const GridCanvas *canvas_;
   TextLayouter *text_;
   std::vector<GridPart> parts_;
+  std::vector<GridPart> outline_;
 };
 
 }  // namespace
@@ -206,9 +220,8 @@ PixelRect CellDeviceBox(const GridBox &box, const PointF &origin,
   return FromEdges(left, top, right, bottom);
 }
 
-std::vector<GridPart> PictureOf(const GridShown &shown,
-                                const GridColours &colours,
-                                const GridCanvas &canvas, TextLayouter &text) {
+GridPicture PictureOf(const GridShown &shown, const GridColours &colours,
+                      const GridCanvas &canvas, TextLayouter &text) {
   return Painter(colours, canvas, text).Paint(shown);
 }
 

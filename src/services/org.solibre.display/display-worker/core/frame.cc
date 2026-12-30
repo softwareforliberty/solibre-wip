@@ -549,8 +549,8 @@ class Resolver {
         .header_fill = colour("grid.header.fill"),
         .header_text = colour("grid.header.text"),
         .header_selected = colour("grid.header.selected"),
-        .selection = colour(look_.states.focus ? "grid.selection"
-                                               : "grid.selection.inactive"),
+        .selection = colour(GridFocused(*place) ? "grid.selection"
+                                                : "grid.selection.inactive"),
         .text = colour("text.body")};
     GridCanvas canvas;
     canvas.origin = {.x = out.box.x, .y = out.box.y};
@@ -558,9 +558,22 @@ class Resolver {
     canvas.box = out.device;
     canvas.clip = out.child_clip;
     canvas.font = ResolveFont(theme, "");
-    out.grid_parts = PictureOf(place->shown, colours, canvas, *inputs_->text);
+    GridPicture picture =
+        PictureOf(place->shown, colours, canvas, *inputs_->text);
+    out.grid_parts = std::move(picture.parts);
+    out.grid_outline = std::move(picture.outline);
     ResolveGridBars(place->shown, out);
     places_.emplace(id, *std::move(place));
+  }
+
+  // Whether the grid or its cell editor has the keyboard focus, which the
+  // selection's outline shows (R7).
+  [[nodiscard]] bool GridFocused(const GridPlace &place) const {
+    if (look_.states.focus) {
+      return true;
+    }
+    return place.cell_editor && inputs_->states != nullptr &&
+           *inputs_->states && (*inputs_->states)(*place.cell_editor).focus;
   }
 
   void ResolveGridBars(const GridShown &shown, ResolvedNode &out) const {

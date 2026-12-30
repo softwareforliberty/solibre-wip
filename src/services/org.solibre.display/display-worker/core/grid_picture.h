@@ -49,13 +49,21 @@ struct GridCanvas {
 [[nodiscard]] PixelRect CellDeviceBox(const scene::GridBox &box,
                                       const PointF &origin, double scale);
 
+/// What a grid draws: its parts, and the selection's outline apart, as it is
+/// drawn over the cell editor when one lies on the selected cell (R7).
+struct GridPicture {
+  std::vector<GridPart> parts;
+  std::vector<GridPart> outline;
+};
+
 /// The parts of the grid, back to front: its fill, the cells' texts cut to
-/// the cell area and to their cells, the lines between cells, the selection's
-/// outline, then the headers over them, with the corner (R14).
-[[nodiscard]] std::vector<GridPart> PictureOf(const GridShown &shown,
-                                              const GridColours &colours,
-                                              const GridCanvas &canvas,
-                                              TextLayouter &text);
+/// the cell area and to their cells, the lines between cells, then the
+/// headers over them, with the corner (R14); and the four strips of the
+/// selection's outline, to draw after them and the cell editor.
+[[nodiscard]] GridPicture PictureOf(const GridShown &shown,
+                                    const GridColours &colours,
+                                    const GridCanvas &canvas,
+                                    TextLayouter &text);
 
 }  // namespace solibre::display
 

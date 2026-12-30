@@ -420,6 +420,13 @@ void DrawOverlays(DrawList &list, const ResolvedNode &node,
   if (!node.indicator.Empty() && Meets(damage, node.indicator)) {
     DrawIndicator(list, node);
   }
+  for (const GridPart &strip : node.grid_outline) {
+    if (Meets(damage, strip.rect)) {
+      list.emplace_back(FillRect{.rect = AsRect(strip.rect),
+                                 .colour = strip.fill,
+                                 .clip = strip.clip});
+    }
+  }
   if (BarDrawn(node, damage)) {
     DrawBar(list, node);
   }

@@ -134,6 +134,9 @@ struct ResolvedNode {
   /// A grid's drawn parts, back to front, and its horizontal scroll bar (the
   /// vertical one is `band` and `thumb`, with the same colours).
   std::vector<GridPart> grid_parts;
+  /// The four strips of the outline of a grid's selected cell, drawn after
+  /// the nodes, over a cell editor that lies on the cell (R7).
+  std::vector<GridPart> grid_outline;
   PixelRect band_x;
   PixelRect thumb_x;
   /// The field that holds an open grid edit, whose keys are the grid's (R20),

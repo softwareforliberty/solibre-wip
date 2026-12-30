@@ -119,12 +119,12 @@ class Rig {
     Settle(kNow);
   }
 
-  // Whether any part of the grid is filled with the sample theme's colour.
+  // Whether the grid's outline is filled with the sample theme's colour.
   [[nodiscard]] bool Draws(ColourRole role) const {
     const Colour wanted = SampleColour(role, Variant::kLight);
-    const auto &parts = Node(kGrid).grid_parts;
+    const auto &outline = Node(kGrid).grid_outline;
     return std::ranges::any_of(
-        parts, [&](const auto &part) { return part.fill == wanted; });
+        outline, [&](const auto &part) { return part.fill == wanted; });
   }
 
   // The app's cells, committed, answered and shown.
