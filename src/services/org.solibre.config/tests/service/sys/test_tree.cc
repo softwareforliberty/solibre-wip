@@ -563,8 +563,8 @@ void TestAFolderIsListedWhenTheLowestFreeDescriptorIsZero(
 // the entry is never as it should be.
 Tree WalkOfAnotherOwner(const Layout &layout, FakeLog &log) {
   return Tree(
-      layout, Owner{kForeign, kForeign}, [](std::string_view) { return false; },
-      log);
+      layout, Owner{.uid = kForeign, .gid = kForeign},
+      [](std::string_view) { return false; }, log);
 }
 
 void TestAFolderThatIsNeverRightIsRepairedThreeTimesThenFails(

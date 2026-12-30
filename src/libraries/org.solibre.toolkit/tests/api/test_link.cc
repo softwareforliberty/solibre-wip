@@ -40,7 +40,10 @@ constexpr std::uint32_t kText = 2;
 constexpr std::uint32_t kLine = 3;
 
 app::Region Click() {
-  return app::Region{1, kLink, app::RegionKind::kClicked, 1};
+  return app::Region{.window = 1,
+                     .region = kLink,
+                     .kind = app::RegionKind::kClicked,
+                     .count = 1};
 }
 
 void TestALinkIsAButtonInTheLinkRoleOverItsUnderlinedText() {

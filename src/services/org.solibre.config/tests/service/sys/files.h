@@ -35,7 +35,8 @@ inline constexpr unsigned kPermissionBits = 07777;
 /// The scope roots of a test's folder: its edition's `root`, and a machine
 /// folder beside it.
 inline ScopeRoots EditionRoots(const fs::path &root) {
-  return ScopeRoots{root.string(), (root / "../machine").string()};
+  return ScopeRoots{.edition = root.string(),
+                    .machine = (root / "../machine").string()};
 }
 
 /// The folder a test's edition root is made in, under the scratch folder.

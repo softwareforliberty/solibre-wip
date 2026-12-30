@@ -49,7 +49,7 @@ class SessionSource final : public FrameSource {
   void OnTime(FrameStats::Millis now) override {
     times.push_back(now);
     if (move_on_time) {
-      session_->MovePointer(PointerMotion{5, 5});
+      session_->MovePointer(PointerMotion{.dx = 5, .dy = 5});
     }
   }
   [[nodiscard]] std::optional<FrameStats::Millis> NextDeadline()
@@ -71,7 +71,9 @@ class SessionSource final : public FrameSource {
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 class Fixture {
  public:
-  Fixture() : session(ScreenGeometry{1280, 800, 1}, SampleTheme(), shaper) {}
+  Fixture()
+      : session(ScreenGeometry{.width = 1280, .height = 800, .scale = 1},
+                SampleTheme(), shaper) {}
 
   // Does what the loop does with a step that says to draw: builds the frame,
   // and tells the pump it was presented.
@@ -112,7 +114,7 @@ void TestNothingIsDrawnWhileNothingChanged() {
 void TestNothingIsDrawnWhileAFlipIsPending() {
   Fixture f;
   f.Present(f.pump.AfterInput(0), 2.0, true, 10);
-  f.session.MovePointer(PointerMotion{5, 5});
+  f.session.MovePointer(PointerMotion{.dx = 5, .dy = 5});
   CHECK(f.session.WantsFrame());
   CHECK(!f.pump.AfterInput(0).draw);
   CHECK(!f.pump.AfterTimer(500).draw);
@@ -121,8 +123,8 @@ void TestNothingIsDrawnWhileAFlipIsPending() {
 void TestTheFlipEventReleasesTheWaitingFrameIntoTheOtherBuffer() {
   Fixture f;
   f.Present(f.pump.AfterInput(0), 2.0, true, 10);
-  f.session.MovePointer(PointerMotion{5, 5});
-  f.session.MovePointer(PointerMotion{5, 5});
+  f.session.MovePointer(PointerMotion{.dx = 5, .dy = 5});
+  f.session.MovePointer(PointerMotion{.dx = 5, .dy = 5});
   CHECK(!f.pump.AfterInput(0).draw);
   const PumpStep step = f.pump.AfterFlip(20);
   CHECK(step.draw == 0);
@@ -132,7 +134,7 @@ void TestTheBuffersAlternate() {
   Fixture f;
   std::size_t expected = 1;
   for (int i = 0; i < 6; ++i) {
-    f.session.MovePointer(PointerMotion{5, 5});
+    f.session.MovePointer(PointerMotion{.dx = 5, .dy = 5});
     const PumpStep step = i == 0 ? f.pump.AfterInput(0) : f.pump.AfterFlip(i);
     CHECK(step.draw == expected);
     if (!step.draw) {
@@ -178,7 +180,7 @@ void TestATimerBeforeTheWriteIsDueArmsItAgain() {
   Fixture f;
   f.Present(f.pump.AfterInput(0), 2.0, false, 100);
   f.stats.Attempted(100, true);
-  f.session.MovePointer(PointerMotion{5, 5});
+  f.session.MovePointer(PointerMotion{.dx = 5, .dy = 5});
   CHECK(f.pump.AfterFlip(150).draw == 0);
   f.Present(f.pump.AfterInput(0), 2.0, false, 150);
   const PumpStep early = f.pump.AfterTimer(500);
@@ -217,7 +219,7 @@ void TestADamagedRectangleIsDrawnLikeAnyChange() {
   Fixture f;
   f.Present(f.pump.AfterInput(0), 2.0, false, 100);
   CHECK(!f.pump.AfterFlip(110).draw);
-  f.session.Damage({10, 10, 20, 20});
+  f.session.Damage({.x = 10, .y = 10, .width = 20, .height = 20});
   CHECK(f.pump.AfterInput(0).draw == 0);
 }
 

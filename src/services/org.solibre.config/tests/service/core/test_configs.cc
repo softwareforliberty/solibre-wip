@@ -352,7 +352,8 @@ void TestAWritePastTheValuesLimitIsRefusedWholeAndAppliesNothing() {
   std::vector<PathValue> keys;
   for (int i = 0; i < 9; ++i) {
     const std::string name = "k" + std::to_string(i);
-    tree.Add(KeyEntry(name, Kind{Base::kString, false}, Value::String(""), 0));
+    tree.Add(KeyEntry(name, Kind{.base = Base::kString, .list = false},
+                      Value::String(""), 0));
     keys.push_back(Path(name, Value::String(std::string(3800, 'v'))));
   }
   rig.Open(kA, tree);

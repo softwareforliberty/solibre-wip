@@ -24,8 +24,10 @@ using protocol::app::NodeKind;
 constexpr double kRingUnits = 2.0;
 
 RectF AsRect(const PixelRect &rect) {
-  return {static_cast<double>(rect.x), static_cast<double>(rect.y),
-          static_cast<double>(rect.width), static_cast<double>(rect.height)};
+  return {.x = static_cast<double>(rect.x),
+          .y = static_cast<double>(rect.y),
+          .width = static_cast<double>(rect.width),
+          .height = static_cast<double>(rect.height)};
 }
 
 // Whether any rectangle of the damage meets the rectangle.
@@ -47,24 +49,33 @@ void DrawBox(DrawList &list, const ResolvedNode &node) {
   const bool rounded = AllOn(node.corners);
   if (node.fill.alpha > 0) {
     if (rounded) {
-      list.emplace_back(
-          FillRoundedRect{box, node.radius, node.fill, node.clip});
+      list.emplace_back(FillRoundedRect{.rect = box,
+                                        .radius = node.radius,
+                                        .colour = node.fill,
+                                        .clip = node.clip});
     } else {
-      list.emplace_back(FillPolygon{BoxOutline(box, node.radius, node.corners),
-                                    node.fill, node.clip});
+      list.emplace_back(
+          FillPolygon{.points = BoxOutline(box, node.radius, node.corners),
+                      .colour = node.fill,
+                      .clip = node.clip});
     }
   }
   if (node.border_width <= 0 || node.border.alpha == 0) {
     return;
   }
   if (rounded && AllOn(node.edges)) {
-    list.emplace_back(StrokeRoundedRect{box, node.radius, node.border_width,
-                                        node.border, node.clip});
+    list.emplace_back(StrokeRoundedRect{.rect = box,
+                                        .radius = node.radius,
+                                        .width = node.border_width,
+                                        .colour = node.border,
+                                        .clip = node.clip});
     return;
   }
   for (std::vector<PointF> &polygon : BorderPolygons(
            box, node.radius, node.corners, node.edges, node.border_width)) {
-    list.emplace_back(FillPolygon{std::move(polygon), node.border, node.clip});
+    list.emplace_back(FillPolygon{.points = std::move(polygon),
+                                  .colour = node.border,
+                                  .clip = node.clip});
   }
 }
 
@@ -73,8 +84,10 @@ void DrawKnob(DrawList &list, const ResolvedNode &node) {
   if (node.knob.Empty() || node.knob_colour.alpha == 0) {
     return;
   }
-  list.emplace_back(FillRoundedRect{AsRect(node.knob), node.knob_radius,
-                                    node.knob_colour, node.clip});
+  list.emplace_back(FillRoundedRect{.rect = AsRect(node.knob),
+                                    .radius = node.knob_radius,
+                                    .colour = node.knob_colour,
+                                    .clip = node.clip});
 }
 
 // The lines of a node's text, each run from its place on the line's baseline.
@@ -84,12 +97,12 @@ void DrawText(DrawList &list, const ResolvedNode &node) {
   }
   for (const TextLine &line : node.text->lines) {
     for (const PlacedRun &placed : line.runs) {
-      list.emplace_back(
-          DrawGlyphs{placed.run,
-                     {node.text_origin.x + line.x + placed.x,
-                      node.text_origin.y + line.top + line.ascender},
-                     node.colour,
-                     node.visible});
+      list.emplace_back(DrawGlyphs{
+          .run = placed.run,
+          .origin = {.x = node.text_origin.x + line.x + placed.x,
+                     .y = node.text_origin.y + line.top + line.ascender},
+          .colour = node.colour,
+          .clip = node.visible});
     }
   }
 }
@@ -103,11 +116,12 @@ void DrawAreaText(DrawList &list, const ResolvedNode &node) {
   for (const AreaLineShown &shown : node.area_lines) {
     const TextLine &line = shown.layout->lines.at(shown.index);
     for (const PlacedRun &placed : line.runs) {
-      list.emplace_back(DrawGlyphs{
-          placed.run,
-          {shown.origin.x + line.x + placed.x, shown.origin.y + line.ascender},
-          node.colour,
-          node.child_clip});
+      list.emplace_back(
+          DrawGlyphs{.run = placed.run,
+                     .origin = {.x = shown.origin.x + line.x + placed.x,
+                                .y = shown.origin.y + line.ascender},
+                     .colour = node.colour,
+                     .clip = node.child_clip});
     }
   }
 }
@@ -116,12 +130,14 @@ void DrawSurface(DrawList &list, const ResolvedNode &node) {
   if (node.pixels == nullptr) {
     return;
   }
-  list.emplace_back(
-      DrawImage{{*node.pixels, node.pixel_width, node.pixel_height,
-                 node.pixel_width, node.pixels_alpha},
-                node.device,
-                node.clip,
-                node.opacity});
+  list.emplace_back(DrawImage{.source = {.pixels = *node.pixels,
+                                         .width = node.pixel_width,
+                                         .height = node.pixel_height,
+                                         .stride = node.pixel_width,
+                                         .premultiplied = node.pixels_alpha},
+                              .dest = node.device,
+                              .clip = node.clip,
+                              .alpha = node.opacity});
 }
 
 // A list's rows that its app has not built, each a box in one colour, clipped
@@ -131,8 +147,10 @@ void DrawPlaceholders(DrawList &list, const ResolvedNode &node) {
     return;
   }
   for (const PixelRect &rect : node.placeholders) {
-    list.emplace_back(
-        FillRoundedRect{AsRect(rect), 0, node.placeholder, node.child_clip});
+    list.emplace_back(FillRoundedRect{.rect = AsRect(rect),
+                                      .radius = 0,
+                                      .colour = node.placeholder,
+                                      .clip = node.child_clip});
   }
 }
 
@@ -142,8 +160,9 @@ void DrawSelection(DrawList &list, const ResolvedNode &node) {
     return;
   }
   for (const PixelRect &rect : node.selection) {
-    list.emplace_back(
-        FillRect{AsRect(rect), node.selection_colour, node.child_clip});
+    list.emplace_back(FillRect{.rect = AsRect(rect),
+                               .colour = node.selection_colour,
+                               .clip = node.child_clip});
   }
 }
 
@@ -152,29 +171,39 @@ void DrawCaret(DrawList &list, const ResolvedNode &node) {
   if (node.caret.Empty() || node.caret_colour.alpha == 0) {
     return;
   }
-  list.emplace_back(
-      FillRect{AsRect(node.caret), node.caret_colour, node.child_clip});
+  list.emplace_back(FillRect{.rect = AsRect(node.caret),
+                             .colour = node.caret_colour,
+                             .clip = node.child_clip});
 }
 
 // The ring of the focused control, 2 units wide around its box (R24).
 void DrawRing(DrawList &list, const ResolvedNode &node, double scale) {
   const double grow = kRingUnits * scale;
   const PixelRect &base = node.RingBox();
-  const RectF outer{base.x - grow, base.y - grow, base.width + 2 * grow,
-                    base.height + 2 * grow};
+  const RectF outer{.x = base.x - grow,
+                    .y = base.y - grow,
+                    .width = base.width + 2 * grow,
+                    .height = base.height + 2 * grow};
   if (AllOn(node.corners) || &base != &node.device) {
-    list.emplace_back(StrokeRoundedRect{outer, node.ring_radius, grow,
-                                        node.ring_colour, node.clip});
+    list.emplace_back(StrokeRoundedRect{.rect = outer,
+                                        .radius = node.ring_radius,
+                                        .width = grow,
+                                        .colour = node.ring_colour,
+                                        .clip = node.clip});
     return;
   }
   // A corner that is off has a square ring; the polygon is the ring's center
   // line, half its width inside its outer edge (R53).
   const double half = grow / 2;
-  const RectF centre{outer.x + half, outer.y + half, outer.width - grow,
-                     outer.height - grow};
-  list.emplace_back(
-      StrokePolygon{BoxOutline(centre, node.ring_radius - half, node.corners),
-                    grow, node.ring_colour, node.clip});
+  const RectF centre{.x = outer.x + half,
+                     .y = outer.y + half,
+                     .width = outer.width - grow,
+                     .height = outer.height - grow};
+  list.emplace_back(StrokePolygon{
+      .points = BoxOutline(centre, node.ring_radius - half, node.corners),
+      .width = grow,
+      .colour = node.ring_colour,
+      .clip = node.clip});
 }
 
 // A scroll or list's indicator, a thumb over its content, clipped to its box
@@ -183,8 +212,9 @@ void DrawIndicator(DrawList &list, const ResolvedNode &node) {
   if (node.indicator.Empty() || node.indicator_colour.alpha == 0) {
     return;
   }
-  list.emplace_back(
-      FillRect{AsRect(node.indicator), node.indicator_colour, node.child_clip});
+  list.emplace_back(FillRect{.rect = AsRect(node.indicator),
+                             .colour = node.indicator_colour,
+                             .clip = node.child_clip});
 }
 
 // A scroll or list's scroll bar: its track over the band and its thumb with
@@ -195,10 +225,13 @@ void DrawBar(DrawList &list, const ResolvedNode &node) {
     if (band.Empty()) {
       continue;
     }
-    list.emplace_back(
-        FillRect{AsRect(band), node.track_colour, node.child_clip});
-    list.emplace_back(FillRoundedRect{AsRect(thumb), node.thumb_radius,
-                                      node.thumb_colour, node.child_clip});
+    list.emplace_back(FillRect{.rect = AsRect(band),
+                               .colour = node.track_colour,
+                               .clip = node.child_clip});
+    list.emplace_back(FillRoundedRect{.rect = AsRect(thumb),
+                                      .radius = node.thumb_radius,
+                                      .colour = node.thumb_colour,
+                                      .clip = node.child_clip});
   }
 }
 
@@ -208,16 +241,18 @@ void DrawGrid(DrawList &list, const ResolvedNode &node) {
   DrawBox(list, node);
   for (const GridPart &part : node.grid_parts) {
     if (part.text == nullptr) {
-      list.emplace_back(FillRect{AsRect(part.rect), part.fill, part.clip});
+      list.emplace_back(FillRect{
+          .rect = AsRect(part.rect), .colour = part.fill, .clip = part.clip});
       continue;
     }
     for (const TextLine &line : part.text->lines) {
       for (const PlacedRun &placed : line.runs) {
-        list.emplace_back(DrawGlyphs{placed.run,
-                                     {part.origin.x + line.x + placed.x,
-                                      part.origin.y + line.top + line.ascender},
-                                     part.colour,
-                                     part.clip});
+        list.emplace_back(DrawGlyphs{
+            .run = placed.run,
+            .origin = {.x = part.origin.x + line.x + placed.x,
+                       .y = part.origin.y + line.top + line.ascender},
+            .colour = part.colour,
+            .clip = part.clip});
       }
     }
   }
@@ -232,31 +267,35 @@ void DrawChoiceMark(DrawList &list, const ResolvedNode &node) {
   const RectF box = AsRect(node.choice_box);
   const double unit = node.choice_unit;
   const auto at = [&](double x, double y) {
-    return PointF{box.x + x * unit, box.y + y * unit};
+    return PointF{.x = box.x + x * unit, .y = box.y + y * unit};
   };
   switch (node.choice_mark) {
     case ResolvedNode::ChoiceMark::kCheck:
-      list.emplace_back(StrokePolygon{{at(4, 8.5), at(7, 11.5)},
-                                      2 * unit,
-                                      node.choice_mark_colour,
-                                      node.clip});
-      list.emplace_back(StrokePolygon{{at(7, 11.5), at(12, 5)},
-                                      2 * unit,
-                                      node.choice_mark_colour,
-                                      node.clip});
+      list.emplace_back(StrokePolygon{.points = {at(4, 8.5), at(7, 11.5)},
+                                      .width = 2 * unit,
+                                      .colour = node.choice_mark_colour,
+                                      .clip = node.clip});
+      list.emplace_back(StrokePolygon{.points = {at(7, 11.5), at(12, 5)},
+                                      .width = 2 * unit,
+                                      .colour = node.choice_mark_colour,
+                                      .clip = node.clip});
       break;
     case ResolvedNode::ChoiceMark::kDash:
-      list.emplace_back(
-          FillRect{{box.x + 4 * unit, box.y + 7 * unit, 8 * unit, 2 * unit},
-                   node.choice_mark_colour,
-                   node.clip});
+      list.emplace_back(FillRect{.rect = {.x = box.x + 4 * unit,
+                                          .y = box.y + 7 * unit,
+                                          .width = 8 * unit,
+                                          .height = 2 * unit},
+                                 .colour = node.choice_mark_colour,
+                                 .clip = node.clip});
       break;
     case ResolvedNode::ChoiceMark::kDot:
-      list.emplace_back(FillRoundedRect{
-          {box.x + 5 * unit, box.y + 5 * unit, 6 * unit, 6 * unit},
-          3 * unit,
-          node.choice_mark_colour,
-          node.clip});
+      list.emplace_back(FillRoundedRect{.rect = {.x = box.x + 5 * unit,
+                                                 .y = box.y + 5 * unit,
+                                                 .width = 6 * unit,
+                                                 .height = 6 * unit},
+                                        .radius = 3 * unit,
+                                        .colour = node.choice_mark_colour,
+                                        .clip = node.clip});
       break;
     case ResolvedNode::ChoiceMark::kNone:
       break;
@@ -275,11 +314,16 @@ void DrawChoice(DrawList &list, const ResolvedNode &node) {
   }
   const RectF box = AsRect(node.choice_box);
   if (node.choice_fill.alpha > 0) {
-    list.emplace_back(
-        FillRoundedRect{box, node.choice_radius, node.choice_fill, node.clip});
+    list.emplace_back(FillRoundedRect{.rect = box,
+                                      .radius = node.choice_radius,
+                                      .colour = node.choice_fill,
+                                      .clip = node.clip});
   }
-  list.emplace_back(StrokeRoundedRect{box, node.choice_radius, node.choice_unit,
-                                      node.choice_border, node.clip});
+  list.emplace_back(StrokeRoundedRect{.rect = box,
+                                      .radius = node.choice_radius,
+                                      .width = node.choice_unit,
+                                      .colour = node.choice_border,
+                                      .clip = node.clip});
   DrawChoiceMark(list, node);
 }
 
@@ -288,22 +332,28 @@ void DrawChoice(DrawList &list, const ResolvedNode &node) {
 void DrawTooltip(DrawList &list, const ResolvedTooltip &tooltip,
                  const PixelRect &window) {
   const RectF box = AsRect(tooltip.box);
-  list.emplace_back(FillRoundedRect{box, tooltip.radius, tooltip.fill, window});
+  list.emplace_back(FillRoundedRect{.rect = box,
+                                    .radius = tooltip.radius,
+                                    .colour = tooltip.fill,
+                                    .clip = window});
   if (tooltip.border_width > 0 && tooltip.border.alpha > 0) {
-    list.emplace_back(StrokeRoundedRect{
-        box, tooltip.radius, tooltip.border_width, tooltip.border, window});
+    list.emplace_back(StrokeRoundedRect{.rect = box,
+                                        .radius = tooltip.radius,
+                                        .width = tooltip.border_width,
+                                        .colour = tooltip.border,
+                                        .clip = window});
   }
   if (tooltip.text == nullptr || tooltip.colour.alpha == 0) {
     return;
   }
   for (const TextLine &line : tooltip.text->lines) {
     for (const PlacedRun &placed : line.runs) {
-      list.emplace_back(
-          DrawGlyphs{placed.run,
-                     {tooltip.text_origin.x + line.x + placed.x,
-                      tooltip.text_origin.y + line.top + line.ascender},
-                     tooltip.colour,
-                     tooltip.box});
+      list.emplace_back(DrawGlyphs{
+          .run = placed.run,
+          .origin = {.x = tooltip.text_origin.x + line.x + placed.x,
+                     .y = tooltip.text_origin.y + line.top + line.ascender},
+          .colour = tooltip.colour,
+          .clip = tooltip.box});
     }
   }
 }
@@ -406,8 +456,9 @@ void DrawLayer(DrawList &list, const ResolvedFrame &frame, const Region &damage,
 
 void DrawFrame(DrawList &list, const ResolvedFrame &frame,
                const Region &damage) {
-  list.emplace_back(
-      FillRect{AsRect(frame.content), frame.background, std::nullopt});
+  list.emplace_back(FillRect{.rect = AsRect(frame.content),
+                             .colour = frame.background,
+                             .clip = std::nullopt});
   DrawLayer(list, frame, damage, false);
   DrawLayer(list, frame, damage, true);
   // The tooltip is over everything (toolkit-showcase R47).
@@ -421,8 +472,10 @@ PixelRect DeviceBounds(const RectF &box, double scale) {
 }
 
 PixelRect BufferSize(const Tree &tree, double scale) {
-  return {0, 0, DevicePixels(tree.Width(), scale),
-          DevicePixels(tree.Height(), scale)};
+  return {.x = 0,
+          .y = 0,
+          .width = DevicePixels(tree.Width(), scale),
+          .height = DevicePixels(tree.Height(), scale)};
 }
 
 }  // namespace solibre::display

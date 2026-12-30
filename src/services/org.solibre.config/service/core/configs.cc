@@ -205,7 +205,8 @@ void Configs::FlushBatch(double now) {
       continue;
     }
     flushed.push_back(&entry);
-    batch.push_back(PendingWrite{entry.Where(), std::move(*text)});
+    batch.push_back(
+        PendingWrite{.address = entry.Where(), .text = std::move(*text)});
     if (batch.size() == kFlushChunk) {
       flush();
     }

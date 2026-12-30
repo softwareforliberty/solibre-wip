@@ -65,7 +65,7 @@ Pair Connected(const ScratchTree &tree) {
     return Pair{};
   }
   CHECK(Listen(bound->Get()).has_value());
-  Pair pair{std::move(*bound), ConnectTo(path)};
+  Pair pair{.listener = std::move(*bound), .client = ConnectTo(path)};
   CHECK(pair.client.Valid());
   return pair;
 }
@@ -368,7 +368,7 @@ void TestSendNeverWaitsForAPeerThatDoesNotRead(const ScratchTree &tree) {
   }
   constexpr int kMostMessages = 100000;
   constexpr auto kPatience = std::chrono::seconds(1);
-  const timeval limit{3, 0};
+  const timeval limit{.tv_sec = 3, .tv_usec = 0};
   // SOL_SOCKET and SO_SNDTIMEO come from the headers behind <sys/socket.h>.
   // NOLINTNEXTLINE(misc-include-cleaner)
   ::setsockopt(accepted->fd.Get(), SOL_SOCKET, SO_SNDTIMEO, &limit,

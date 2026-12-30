@@ -216,21 +216,25 @@ class FakeLog : public Log {
 inline SchemaTree SettingsTree() {
   SchemaTree tree;
   tree.version = 2;
-  tree.Add(KeyEntry("a", Kind{Base::kString, false}, Value::String("x"), 0));
-  KeySpec number = KeyEntry("n", Kind{Base::kInt, false}, Value::Int(1), 0);
+  tree.Add(KeyEntry("a", Kind{.base = Base::kString, .list = false},
+                    Value::String("x"), 0));
+  KeySpec number =
+      KeyEntry("n", Kind{.base = Base::kInt, .list = false}, Value::Int(1), 0);
   number.constraints.has_range = true;
   number.constraints.int_min = 0;
   number.constraints.int_max = 10;
   tree.Add(number);
   tree.Add(KeyEntry("g", Kind{}, Value::Bool(false), 0, true));
-  tree.Add(KeyEntry("g/b", Kind{Base::kBool, false}, Value::Bool(true), 1));
+  tree.Add(KeyEntry("g/b", Kind{.base = Base::kBool, .list = false},
+                    Value::Bool(true), 1));
   return tree;
 }
 
 /// `SettingsTree` with one more key, so a different shape.
 inline SchemaTree WiderSettingsTree() {
   SchemaTree tree = SettingsTree();
-  tree.Add(KeyEntry("extra", Kind{Base::kBool, false}, Value::Bool(false), 0));
+  tree.Add(KeyEntry("extra", Kind{.base = Base::kBool, .list = false},
+                    Value::Bool(false), 0));
   return tree;
 }
 

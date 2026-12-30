@@ -149,7 +149,8 @@ std::vector<CaseParagraph> ParagraphsOf(const BreakCase &c,
       }
       current.opportunities.push_back(current.content_end);
       paragraphs.push_back(current);
-      current = CaseParagraph{next, next, {}};
+      current = CaseParagraph{
+          .begin = next, .content_end = next, .opportunities = {}};
     } else if (gap && graphemes[next]) {
       current.opportunities.push_back(next);
     }
@@ -509,7 +510,7 @@ void TestTheEllipsisIsTheFontsOwnGlyph() {
   Expect(cut->lines.at(0).width <= 80);
   Expect(cut->lines.at(0).width < whole->lines.at(0).width);
   const auto ellipsis = real.GetFonts().ShapeRun(
-      FaceRef{real.Body(), std::nullopt}, "\xE2\x80\xA6",
+      FaceRef{.token = real.Body(), .fallback = std::nullopt}, "\xE2\x80\xA6",
       solibre::display::Direction::kLeftToRight, 0);
   const auto &runs = cut->lines.at(0).runs;
   Expect(runs.size() >= 2);
@@ -527,9 +528,9 @@ void TestAnEmojiKeepsNotoColorEmojisAdvanceAndDrawsNothing() {
   const auto &runs = layout->lines.at(0).runs;
   Expect(runs.size() == 3);
   // The emoji font's fallback: the last of the shipped theme's six.
-  const auto emoji =
-      real.GetFonts().ShapeRun(FaceRef{real.Body(), 5}, "\xF0\x9F\x98\x80",
-                               solibre::display::Direction::kLeftToRight, 0);
+  const auto emoji = real.GetFonts().ShapeRun(
+      FaceRef{.token = real.Body(), .fallback = 5}, "\xF0\x9F\x98\x80",
+      solibre::display::Direction::kLeftToRight, 0);
   Expect(emoji.advance > 8);
   Expect(runs.at(1).run->glyphs.size() == 1);
   Expect(runs.at(1).run->advance == emoji.advance);
@@ -543,9 +544,9 @@ void TestKerningIsKeptAcrossSpaces() {
   RealText real;
   const std::string text = "To Ta Wa";
   const auto layout = real.Lay(text, kInfinity);
-  const ShapedRun whole =
-      real.GetFonts().ShapeRun(FaceRef{real.Body(), std::nullopt}, text,
-                               solibre::display::Direction::kLeftToRight, 0);
+  const ShapedRun whole = real.GetFonts().ShapeRun(
+      FaceRef{.token = real.Body(), .fallback = std::nullopt}, text,
+      solibre::display::Direction::kLeftToRight, 0);
   Expect(layout->lines.at(0).runs.size() == 1);
   Expect(std::abs(layout->lines.at(0).width - whole.advance) < 1e-9);
   Expect(std::abs(layout->lines.at(0).runs.at(0).run->advance - whole.advance) <

@@ -43,7 +43,10 @@ std::optional<Colour> ParseColour(std::string_view text) {
     }
     channels.at(i) = *byte;
   }
-  return Colour{channels[0], channels[1], channels[2], channels[3]};
+  return Colour{.red = channels[0],
+                .green = channels[1],
+                .blue = channels[2],
+                .alpha = channels[3]};
 }
 
 }  // namespace solibre::display

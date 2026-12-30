@@ -59,7 +59,11 @@ bool Refused(const std::expected<void, Error> &result, Error error) {
 struct Window {
   PendingChanges pending;
   FakeWindowEvents events;
-  WindowModel model{1, WindowSpec{"Title", {400, 300}, {200, 100}, true},
+  WindowModel model{1,
+                    WindowSpec{.title = "Title",
+                               .size = {.width = 400, .height = 300},
+                               .minimum = {.width = 200, .height = 100},
+                               .resizable = true},
                     &events, pending};
 
   // Sends what is pending, as the loop does at the end of a turn.
@@ -132,7 +136,8 @@ void TestAChildGoesLastOrBeforeAChildOfTheSameParent() {
   Expect(first->Parent() == &parent);
 
   const Node before_second =
-      AddWith(parent, Kind::kBox, Properties{}, Placement{second.get(), 0});
+      AddWith(parent, Kind::kBox, Properties{},
+              Placement{.before = second.get(), .row = 0});
   Expect(parent.Children().size() == 3);
   Expect(parent.Children().at(0) == first.get());
   Expect(parent.Children().at(1) == before_second.get());
@@ -141,7 +146,7 @@ void TestAChildGoesLastOrBeforeAChildOfTheSameParent() {
   // A node that is not a child of the parent is no place to go before.
   const NodeState stranger(Kind::kBox, Properties{}, nullptr);
   NodeState extra(Kind::kBox, Properties{}, nullptr);
-  Expect(Refused(parent.Adopt(extra, Placement{&stranger, 0}),
+  Expect(Refused(parent.Adopt(extra, Placement{.before = &stranger, .row = 0}),
                  Error::kBeforeNotAChild));
   Expect(parent.Children().size() == 3);
   Expect(extra.Parent() == nullptr);
@@ -149,36 +154,39 @@ void TestAChildGoesLastOrBeforeAChildOfTheSameParent() {
 
 void TestAListPlacesItsChildrenByRow() {
   NodeState list(Kind::kList, ListOf(5), nullptr);
-  const Node at_two =
-      AddWith(list, Kind::kBox, Properties{}, Placement{nullptr, 2});
+  const Node at_two = AddWith(list, Kind::kBox, Properties{},
+                              Placement{.before = nullptr, .row = 2});
   Expect(at_two->Row() == 2);
-  const Node at_three =
-      AddWith(list, Kind::kBox, Properties{}, Placement{nullptr, 3});
+  const Node at_three = AddWith(list, Kind::kBox, Properties{},
+                                Placement{.before = nullptr, .row = 3});
   Expect(at_three->Row() == 3);
 
   NodeState held(Kind::kBox, Properties{}, nullptr);
-  Expect(Refused(list.Adopt(held, Placement{nullptr, 2}), Error::kRowHeld));
+  Expect(Refused(list.Adopt(held, Placement{.before = nullptr, .row = 2}),
+                 Error::kRowHeld));
   NodeState past(Kind::kBox, Properties{}, nullptr);
-  Expect(
-      Refused(list.Adopt(past, Placement{nullptr, 5}), Error::kRowOutOfRange));
+  Expect(Refused(list.Adopt(past, Placement{.before = nullptr, .row = 5}),
+                 Error::kRowOutOfRange));
   // A row below the others' is free, and no `before` is given under a list.
   NodeState lowest(Kind::kBox, Properties{}, nullptr);
-  Expect(Refused(list.Adopt(lowest, Placement{at_two.get(), 0}),
-                 Error::kBeforeUnderList));
-  Expect(list.Adopt(lowest, Placement{nullptr, 0}).has_value());
+  Expect(
+      Refused(list.Adopt(lowest, Placement{.before = at_two.get(), .row = 0}),
+              Error::kBeforeUnderList));
+  Expect(
+      list.Adopt(lowest, Placement{.before = nullptr, .row = 0}).has_value());
   Expect(lowest.Row() == 0);
   Expect(list.Children().size() == 3);
 }
 
 void TestARowIsOnlyAListChildsAndGoesWhenTheChildLeaves() {
   NodeState box(Kind::kBox, Properties{}, nullptr);
-  const Node child =
-      AddWith(box, Kind::kBox, Properties{}, Placement{nullptr, 3});
+  const Node child = AddWith(box, Kind::kBox, Properties{},
+                             Placement{.before = nullptr, .row = 3});
   Expect(child->Row() == 0);
 
   NodeState list(Kind::kList, ListOf(5), nullptr);
   NodeState row(Kind::kBox, Properties{}, nullptr);
-  Expect(list.Adopt(row, Placement{nullptr, 4}).has_value());
+  Expect(list.Adopt(row, Placement{.before = nullptr, .row = 4}).has_value());
   Expect(row.Row() == 4);
   list.Release(row);
   Expect(row.Row() == 0);
@@ -186,13 +194,13 @@ void TestARowIsOnlyAListChildsAndGoesWhenTheChildLeaves() {
   Expect(list.Children().empty());
   // The row is free for another child.
   NodeState again(Kind::kBox, Properties{}, nullptr);
-  Expect(list.Adopt(again, Placement{nullptr, 4}).has_value());
+  Expect(list.Adopt(again, Placement{.before = nullptr, .row = 4}).has_value());
 }
 
 void TestAListsRowCountStaysAboveTheHighestRowAChildHolds() {
   NodeState list(Kind::kList, ListOf(5), nullptr);
-  const Node at_three =
-      AddWith(list, Kind::kBox, Properties{}, Placement{nullptr, 3});
+  const Node at_three = AddWith(list, Kind::kBox, Properties{},
+                                Placement{.before = nullptr, .row = 3});
   Expect(Refused(list.Edit([](Properties &p) { p.rows = 3; }),
                  Error::kRowsBelowChild));
   Expect(list.Props().rows == 5);
@@ -484,18 +492,18 @@ void TestAGridsEffectsAreHeardInOrderAndTheLatestSerialIsKept() {
   record.columns = 10;
   NodeState grid(Kind::kGrid, record, &events);
   solibre::display::GridEffects effects;
-  effects.events.push_back({4,
-                            solibre::display::GridEventKind::kSelected,
-                            {2, 3},
-                            false,
-                            false,
-                            {}});
-  effects.events.push_back({5,
-                            solibre::display::GridEventKind::kStartEdit,
-                            {2, 3},
-                            false,
-                            true,
-                            {}});
+  effects.events.push_back({.serial = 4,
+                            .kind = solibre::display::GridEventKind::kSelected,
+                            .cell = {.row = 2, .column = 3},
+                            .in_bar = false,
+                            .after_input = false,
+                            .text = {}});
+  effects.events.push_back({.serial = 5,
+                            .kind = solibre::display::GridEventKind::kStartEdit,
+                            .cell = {.row = 2, .column = 3},
+                            .in_bar = false,
+                            .after_input = true,
+                            .text = {}});
 
   grid.HearGrid(effects);
 
@@ -528,12 +536,21 @@ void TestTheSerialIsRecordedBeforeTheAppHearsAndTheSelectionIsTheLatestCell() {
   std::uint32_t serial_heard = 0;
   events.during_grid_event = [&] { serial_heard = grid.Heard().serial; };
 
-  grid.HearGrid(
-      EffectsOf({{7, GridEventKind::kSelected, {4, 5}, false, false, {}},
-                 {8, GridEventKind::kCommitted, {8, 9}, false, false, {}}}));
+  grid.HearGrid(EffectsOf({{.serial = 7,
+                            .kind = GridEventKind::kSelected,
+                            .cell = {.row = 4, .column = 5},
+                            .in_bar = false,
+                            .after_input = false,
+                            .text = {}},
+                           {.serial = 8,
+                            .kind = GridEventKind::kCommitted,
+                            .cell = {.row = 8, .column = 9},
+                            .in_bar = false,
+                            .after_input = false,
+                            .text = {}}}));
 
   Expect(serial_heard == 8);
-  Expect(grid.Heard().selected == Cell{8, 9});
+  Expect(grid.Heard().selected == Cell{.row = 8, .column = 9});
 }
 
 // Covers: spreadsheet R34: an event outside the grid's size is not heard by
@@ -546,15 +563,34 @@ void TestAnEventOutsideTheGridsSizeIsDroppedAfterItsSerialIsRecorded() {
   record.columns = 3;
   NodeState grid(Kind::kGrid, record, &events);
 
-  grid.HearGrid(
-      EffectsOf({{1, GridEventKind::kSelected, {4, 2}, false, false, {}},
-                 {2, GridEventKind::kSelected, {5, 0}, false, false, {}},
-                 {3, GridEventKind::kCommitted, {0, 3}, false, false, {}},
-                 {4, GridEventKind::kPending, {9, 9}, false, false, {}}}));
+  grid.HearGrid(EffectsOf({{.serial = 1,
+                            .kind = GridEventKind::kSelected,
+                            .cell = {.row = 4, .column = 2},
+                            .in_bar = false,
+                            .after_input = false,
+                            .text = {}},
+                           {.serial = 2,
+                            .kind = GridEventKind::kSelected,
+                            .cell = {.row = 5, .column = 0},
+                            .in_bar = false,
+                            .after_input = false,
+                            .text = {}},
+                           {.serial = 3,
+                            .kind = GridEventKind::kCommitted,
+                            .cell = {.row = 0, .column = 3},
+                            .in_bar = false,
+                            .after_input = false,
+                            .text = {}},
+                           {.serial = 4,
+                            .kind = GridEventKind::kPending,
+                            .cell = {.row = 9, .column = 9},
+                            .in_bar = false,
+                            .after_input = false,
+                            .text = {}}}));
 
   Expect(events.grid_events.size() == 1);
   Expect(grid.Heard().serial == 4);
-  Expect(grid.Heard().selected == Cell{4, 2});
+  Expect(grid.Heard().selected == Cell{.row = 4, .column = 2});
 }
 
 }  // namespace

@@ -256,10 +256,12 @@ Effects Interaction::BarOver(std::optional<NodeId> band,
   Effects effects;
   if (band != bar_over_) {
     if (bar_over_) {
-      effects.bars.push_back({BarCall::Kind::kLeave, *bar_over_, y});
+      effects.bars.push_back(
+          {.kind = BarCall::Kind::kLeave, .node = *bar_over_, .y = y});
     }
     if (band) {
-      effects.bars.push_back({BarCall::Kind::kOver, *band, y});
+      effects.bars.push_back(
+          {.kind = BarCall::Kind::kOver, .node = *band, .y = y});
     }
     bar_over_ = band;
   }
@@ -297,9 +299,12 @@ Effects Interaction::PressBar(NodeId band, const ResolvedFrame &frame, double x,
               Holds(bar_horizontal_ ? node->thumb_x : node->thumb, x, y);
   bar_press_ = band;
   thumb_hover_.reset();
-  effects.bars.push_back(
-      {bar_drag_ ? BarCall::Kind::kDragBegin : BarCall::Kind::kPageBegin, band,
-       y, x, bar_horizontal_});
+  effects.bars.push_back({.kind = bar_drag_ ? BarCall::Kind::kDragBegin
+                                            : BarCall::Kind::kPageBegin,
+                          .node = band,
+                          .y = y,
+                          .x = x,
+                          .horizontal = bar_horizontal_});
   static_cast<void>(Hover(std::nullopt));
   effects.redraw = true;
   return effects;
@@ -309,8 +314,11 @@ Effects Interaction::PressBar(NodeId band, const ResolvedFrame &frame, double x,
 Effects Interaction::ReleaseBar(NodeId node, double x, double y) {
   Effects effects;
   effects.bars.push_back(
-      {bar_drag_ ? BarCall::Kind::kDragEnd : BarCall::Kind::kPageEnd, node, y,
-       x, bar_horizontal_});
+      {.kind = bar_drag_ ? BarCall::Kind::kDragEnd : BarCall::Kind::kPageEnd,
+       .node = node,
+       .y = y,
+       .x = x,
+       .horizontal = bar_horizontal_});
   effects.redraw = true;
   bar_press_.reset();
   bar_drag_ = false;
@@ -332,7 +340,10 @@ void Interaction::EndKeyPresses(const ResolvedFrame &frame, Effects &effects) {
   for (const auto &[key, node] : key_presses_) {
     const ResolvedNode *held = FindEnabled(frame, node);
     if (held != nullptr && !Flips(held->kind)) {
-      effects.events.push_back({window_, node, RegionKind::kReleased, 0});
+      effects.events.push_back({.window = window_,
+                                .region = node,
+                                .kind = RegionKind::kReleased,
+                                .count = 0});
     }
   }
   effects.redraw = effects.redraw || !key_presses_.empty();
@@ -353,7 +364,8 @@ void Interaction::MoveFocus(std::optional<NodeId> to,
 void Interaction::SetFocus(std::optional<NodeId> to, const ResolvedFrame &frame,
                            Effects &effects) {
   if (focus_ && focus_is_field_) {
-    effects.field_focus.push_back({*focus_, false, focus_is_area_});
+    effects.field_focus.push_back(
+        {.node = *focus_, .focused = false, .area = focus_is_area_});
   }
   focus_ = to;
   focus_is_field_ = false;
@@ -366,7 +378,8 @@ void Interaction::SetFocus(std::optional<NodeId> to, const ResolvedFrame &frame,
   focus_is_field_ = focus_is_area_ ||
                     (control != nullptr && control->kind == NodeKind::kField);
   if (focus_is_field_) {
-    effects.field_focus.push_back({*to, true, focus_is_area_});
+    effects.field_focus.push_back(
+        {.node = *to, .focused = true, .area = focus_is_area_});
   }
 }
 
@@ -429,7 +442,8 @@ Effects Interaction::Press(const ResolvedFrame &frame, double x, double y,
   pressed_over_ = true;
   effects.redraw = Visual(frame, hit);
   if (node->kind == NodeKind::kDivider) {
-    grab_ = DividerGrab{x, node->divider_width, node->divider_width};
+    grab_ = DividerGrab{
+        .x = x, .width = node->divider_width, .last = node->divider_width};
     return effects;
   }
   if (PressGridPart(*node, x, y, effects)) {
@@ -451,7 +465,10 @@ Effects Interaction::Press(const ResolvedFrame &frame, double x, double y,
     effects.area_edits.push_back(edit);
   }
   if (SendsEvents(*node)) {
-    effects.events.push_back({window_, *hit, RegionKind::kPressed, 0});
+    effects.events.push_back({.window = window_,
+                              .region = *hit,
+                              .kind = RegionKind::kPressed,
+                              .count = 0});
   }
   return effects;
 }
@@ -481,10 +498,16 @@ Effects Interaction::Release(const ResolvedFrame &frame, double x, double y) {
   if (node == nullptr || !SendsEvents(*node)) {
     return effects;
   }
-  effects.events.push_back({window_, id, RegionKind::kReleased, 0});
+  effects.events.push_back({.window = window_,
+                            .region = id,
+                            .kind = RegionKind::kReleased,
+                            .count = 0});
   if (Holds(node->visible, x, y)) {
-    effects.events.push_back(
-        {window_, id, RegionKind::kClicked, CountClick(id), HeldModifiers()});
+    effects.events.push_back({.window = window_,
+                              .region = id,
+                              .kind = RegionKind::kClicked,
+                              .count = CountClick(id),
+                              .modifiers = HeldModifiers()});
   }
   return effects;
 }
@@ -523,7 +546,7 @@ std::uint8_t Interaction::CountClick(NodeId node) {
   const std::uint8_t count = again ? static_cast<std::uint8_t>(std::min<int>(
                                          last_click_->count + 1, kMostClicks))
                                    : 1;
-  last_click_ = LastClick{node, press_time_, count};
+  last_click_ = LastClick{.node = node, .time = press_time_, .count = count};
   return count;
 }
 
@@ -543,7 +566,7 @@ Effects Interaction::OnPointer(const worker::Pointer &event,
   if (event.kind == worker::PointerKind::kLeave) {
     pointer_.reset();
   } else {
-    pointer_ = PointF{x, y};
+    pointer_ = PointF{.x = x, .y = y};
   }
   switch (event.kind) {
     case worker::PointerKind::kEnter:
@@ -564,8 +587,11 @@ Effects Interaction::Motion(const ResolvedFrame &frame, double x, double y) {
     // A press on the bar has the pointer wherever it goes (R74, R75).
     Effects effects;
     effects.bars.push_back(
-        {bar_drag_ ? BarCall::Kind::kDragTo : BarCall::Kind::kPageTo,
-         *bar_press_, y, x, bar_horizontal_});
+        {.kind = bar_drag_ ? BarCall::Kind::kDragTo : BarCall::Kind::kPageTo,
+         .node = *bar_press_,
+         .y = y,
+         .x = x,
+         .horizontal = bar_horizontal_});
     return effects;
   }
   Effects effects = Refresh(frame, x, y);
@@ -625,7 +651,7 @@ void Interaction::DragDivider(const ResolvedNode &node, double x, double scale,
     return;
   }
   grab_->last = width;
-  effects.dividers.push_back({node.id, width});
+  effects.dividers.push_back({.node = node.id, .width = width});
 }
 
 Effects Interaction::Leave(const ResolvedFrame &frame, double y) {
@@ -869,9 +895,10 @@ std::vector<const ResolvedNode *> RadioGroupIn(const ResolvedFrame &frame,
       index = siblings.size();
     }
     siblings.push_back(&node);
-    kinds.push_back({node.kind == NodeKind::kChoice ? scene::Kind::kChoice
-                                                    : scene::Kind::kBox,
-                     static_cast<scene::ChoiceShape>(node.choice_shape)});
+    kinds.push_back(
+        {.kind = node.kind == NodeKind::kChoice ? scene::Kind::kChoice
+                                                : scene::Kind::kBox,
+         .shape = static_cast<scene::ChoiceShape>(node.choice_shape)});
   }
   std::vector<const ResolvedNode *> group;
   for (const std::size_t at : scene::RadioGroup(kinds, index)) {
@@ -928,7 +955,10 @@ bool Interaction::PressControl(const KeyInput &key, const ResolvedNode &node,
   }
   key_presses_[key.keysym] = node.id;
   if (node.kind == NodeKind::kButton) {
-    effects.events.push_back({window_, node.id, RegionKind::kPressed, 0});
+    effects.events.push_back({.window = window_,
+                              .region = node.id,
+                              .kind = RegionKind::kPressed,
+                              .count = 0});
   }
   effects.redraw = true;
   return true;
@@ -949,11 +979,17 @@ Effects Interaction::ReleaseKey(const KeyInput &key,
   if (released != nullptr && Flips(released->kind)) {
     effects.flips.push_back(node);
   } else if (released != nullptr) {
-    effects.events.push_back({window_, node, RegionKind::kReleased, 0});
+    effects.events.push_back({.window = window_,
+                              .region = node,
+                              .kind = RegionKind::kReleased,
+                              .count = 0});
     // A key has no input time: it is one click, and the next starts again.
     last_click_.reset();
-    effects.events.push_back(
-        {window_, node, RegionKind::kClicked, 1, HeldModifiers()});
+    effects.events.push_back({.window = window_,
+                              .region = node,
+                              .kind = RegionKind::kClicked,
+                              .count = 1,
+                              .modifiers = HeldModifiers()});
   }
   return effects;
 }
@@ -1077,7 +1113,8 @@ Effects Interaction::Retain(const std::function<NodeState(NodeId)> &state) {
   }
   if (focus_ && unusable(*focus_)) {
     if (focus_is_field_ && state(*focus_) == NodeState::kDisabled) {
-      effects.field_focus.push_back({*focus_, false, focus_is_area_});
+      effects.field_focus.push_back(
+          {.node = *focus_, .focused = false, .area = focus_is_area_});
     }
     focus_.reset();
     focus_is_field_ = false;

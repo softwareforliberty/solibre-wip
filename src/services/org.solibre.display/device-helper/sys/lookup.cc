@@ -87,7 +87,7 @@ std::expected<DeviceFacts, int> Lookup::Describe(std::string_view path) const {
   const std::optional<std::string> subsystem =
       LinkName(ReadLink(JoinPath({char_link, "subsystem"})));
   if (sysname && subsystem) {
-    facts.link = DeviceLink{*subsystem, *sysname};
+    facts.link = DeviceLink{.subsystem = *subsystem, .sysname = *sysname};
   }
   return facts;
 }

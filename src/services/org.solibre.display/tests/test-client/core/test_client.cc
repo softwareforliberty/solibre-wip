@@ -67,19 +67,23 @@ Client Fresh() { return {"Notes", kSwatchFd}; }
 // message's needs.
 Client Notes() {
   Client client = Fresh();
-  Expect(!client.Handle(app::Hello{12, 12}).exit.has_value());
+  Expect(!client.Handle(app::Hello{.min_version = 12, .max_version = 12})
+              .exit.has_value());
   return client;
 }
 
 app::FromWorker Click(std::uint32_t window = 1,
                       std::uint32_t region = d::kButtonRegion,
                       app::RegionKind kind = app::RegionKind::kClicked) {
-  return app::Region{window, region, kind};
+  return app::Region{.window = window, .region = region, .kind = kind};
 }
 
 app::FromWorker KeyPress(std::string text, std::uint32_t keysym = 0x61,
                          bool pressed = true, std::uint32_t window = 1) {
-  return app::Key{window, keysym, std::move(text), pressed};
+  return app::Key{.window = window,
+                  .keysym = keysym,
+                  .text = std::move(text),
+                  .pressed = pressed};
 }
 
 std::string Typed(Client &client, const std::string &text) {
@@ -424,14 +428,16 @@ void TestACloseOfAnotherWindowIsIgnored() {
 
 void TestAHelloOfACommonVersionIsAnsweredWithNothing() {
   Client client = Notes();
-  const ClientStep step = client.Handle(app::Hello{12, 12});
+  const ClientStep step =
+      client.Handle(app::Hello{.min_version = 12, .max_version = 12});
   Expect(step.send.empty());
   Expect(!step.exit.has_value());
 }
 
 void TestAHelloWithNoCommonVersionEndsItWithAProblem() {
   Client client = Notes();
-  const ClientStep step = client.Handle(app::Hello{13, 14});
+  const ClientStep step =
+      client.Handle(app::Hello{.min_version = 13, .max_version = 14});
   Expect(step.exit == std::optional<int>(1));
   Expect(step.problem == "no common version");
 }
@@ -447,17 +453,21 @@ void TestTheFirstMessageMustBeAHelloOfACommonVersion() {
     Expect(step.send.empty());
   }
   Client none = Fresh();
-  const ClientStep step = none.Handle(app::Hello{13, 14});
+  const ClientStep step =
+      none.Handle(app::Hello{.min_version = 13, .max_version = 14});
   Expect(step.exit == std::optional<int>(1));
   Expect(step.problem == "no common version");
   Client good = Fresh();
-  Expect(!good.Handle(app::Hello{12, 12}).exit.has_value());
+  Expect(!good.Handle(app::Hello{.min_version = 12, .max_version = 12})
+              .exit.has_value());
 }
 
 void TestOnlyTheFirstMessageHasToBeAHello() {
   Client client = Fresh();
-  Expect(!client.Handle(app::Hello{12, 12}).exit.has_value());
-  Expect(!client.Handle(app::Focus{1, true}).exit.has_value());
+  Expect(!client.Handle(app::Hello{.min_version = 12, .max_version = 12})
+              .exit.has_value());
+  Expect(!client.Handle(app::Focus{.window = 1, .focused = true})
+              .exit.has_value());
 }
 
 // The title is the one argument after the program's name, of 1 to 64 bytes.
@@ -478,7 +488,8 @@ void TestTheTitleIsOneArgumentOfOneToSixtyFourBytes() {
 
 void TestAFocusChangeIsIgnored() {
   Client client = Notes();
-  const ClientStep step = client.Handle(app::Focus{1, true});
+  const ClientStep step =
+      client.Handle(app::Focus{.window = 1, .focused = true});
   Expect(step.send.empty());
   Expect(!step.exit.has_value());
 }

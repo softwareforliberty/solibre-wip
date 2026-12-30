@@ -55,11 +55,11 @@ struct Settings {
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
 cfg::Schema<Settings> SettingsSchema() {
-  auto schema =
-      cfg::Schema<Settings>::Builder(1)
-          .Key("count", &Settings::count, cfg::Range<std::int64_t>{0, 100})
-          .Key("name", &Settings::name, cfg::MaxLength{16})
-          .Build();
+  auto schema = cfg::Schema<Settings>::Builder(1)
+                    .Key("count", &Settings::count,
+                         cfg::Range<std::int64_t>{.min = 0, .max = 100})
+                    .Key("name", &Settings::name, cfg::MaxLength{16})
+                    .Build();
   // The schema is fixed in this file, so it builds or the test is wrong.
   return *schema;
 }
@@ -103,7 +103,7 @@ void TestOpenAtASocketPathReachesTheServiceAtThatPath() {
                                               SettingsSchema());
     Expect(config.has_value());
     if (config.has_value()) {
-      Expect(config->Get() == Settings{5, "five"});
+      Expect(config->Get() == Settings{.count = 5, .name = "five"});
       Expect(config->Synced());
     }
   }
@@ -164,7 +164,7 @@ void TestValuesBeforeTheDeadlineEndTheWaitSyncedWithTheListenersCalled() {
     config->AwaitSynced(Clock::now() + std::chrono::seconds(3));
 
     Expect(config->Synced());
-    Expect(config->Get() == Settings{5, "five"});
+    Expect(config->Get() == Settings{.count = 5, .name = "five"});
     Expect(heard == 1);
   }
   Expect(service.Finished());
@@ -197,7 +197,7 @@ void TestLateValuesEndTheWaitAtTheDeadline() {
     Expect(!config->Synced());
     Expect(config->Get() == Settings{});
     config->AwaitSynced(Clock::now() + std::chrono::seconds(3));
-    Expect(config->Get() == Settings{5, "five"});
+    Expect(config->Get() == Settings{.count = 5, .name = "five"});
   }
   Expect(service.Finished());
 }
@@ -211,7 +211,9 @@ void TestAWaitBegunSyncedOrLateDispatchesOnceAndReturns() {
       return false;
     }
     peer->Send(cfg::ServiceMessage(
-        cfg::Changed{1, {cfg::KeyValue{"count", cfg::Value::Int(9)}}}));
+        cfg::Changed{.handle = 1,
+                     .changed = {cfg::KeyValue{.path = "count",
+                                               .value = cfg::Value::Int(9)}}}));
     return peer->Closed(3000);
   });
   {
@@ -280,7 +282,7 @@ void TestTheWaitSendsAnUnansweredEditAndReturnsOnceItIsAnswered() {
       return false;
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(300));
-    peer->Send(cfg::ServiceMessage(cfg::Written{1, {}}));
+    peer->Send(cfg::ServiceMessage(cfg::Written{.handle = 1, .rejected = {}}));
     return peer->Closed(3000);
   });
   {
@@ -342,7 +344,8 @@ void TestTheWaitEndsPromptlyAfterTheValuesCome() {
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(1300));
     std::ofstream(stamp) << Clock::now().time_since_epoch().count();
-    peer->Send(cfg::ServiceMessage(cfg::Opened{1, Wire(5, "five")}));
+    peer->Send(cfg::ServiceMessage(
+        cfg::Opened{.handle = 1, .values = Wire(5, "five")}));
     return peer->Closed(3000);
   });
   {
@@ -429,7 +432,7 @@ void TestAGrantedOpenGivesTheServicesConfigAndSaysNothing() {
     const auto config = cfg::Config<Settings>::OpenOrInMemory(
         OptionsAt(SocketIn(tree)), SettingsSchema(), kLead);
 
-    Expect(config.Get() == Settings{5, "five"});
+    Expect(config.Get() == Settings{.count = 5, .name = "five"});
     Expect(config.EventFd() >= 0);
   }
   Expect(captured.Text().empty());
@@ -487,7 +490,7 @@ void TestAnInMemoryConfigKeepsItsOwnEditsAndMakesNoConnection() {
     Expect(config.EventFd() == -1);
 
     Expect(config.Edit([](Settings &held) { held.count = 7; }).empty());
-    Expect(config.Get() == Settings{7, "x"});
+    Expect(config.Get() == Settings{.count = 7, .name = "x"});
     const auto kept = config.Edit([](Settings &held) { held.count = 500; });
     Expect(kept.size() == 1 && kept.front() == "count");
     Expect(config.Get().count == 7);

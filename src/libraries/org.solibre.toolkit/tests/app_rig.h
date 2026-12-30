@@ -29,7 +29,11 @@ inline constexpr int kScreenHeight = 720;
 
 /// The stage of an app started from `bundle`: one display at scale 1.
 inline StageOptions AppStage(const std::string &bundle, double scale = 1) {
-  return StageOptions{scale, false, bundle, kScreenWidth, kScreenHeight};
+  return StageOptions{.scale = scale,
+                      .desktop = false,
+                      .bundle = bundle,
+                      .screen_width = kScreenWidth,
+                      .screen_height = kScreenHeight};
 }
 
 /// Makes the rig settle the worker each turn and keep the frames it draws.
@@ -42,15 +46,18 @@ void KeepFrames(Rig &rig) {
 /// Gives `window` the keyboard focus.
 template <typename Rig>
 void FocusWindow(Rig &rig, std::uint32_t window) {
-  Expect(
-      rig.Worker().Core().OnCore(worker_if::Focus{window, true}).has_value());
+  Expect(rig.Worker()
+             .Core()
+             .OnCore(worker_if::Focus{.window = window, .focused = true})
+             .has_value());
 }
 
 /// A key of `window`, with the text it makes.
 template <typename Rig>
 void PressKey(Rig &rig, std::uint32_t window, std::uint32_t keysym,
               const std::string &text = "") {
-  const worker_if::Key key{window, keysym, text, true};
+  const worker_if::Key key{
+      .window = window, .keysym = keysym, .text = text, .pressed = true};
   Expect(rig.Worker().Core().OnCore(key).has_value());
 }
 
@@ -173,8 +180,12 @@ display::RectF GridCellBox(Rig &rig, std::uint32_t window,
   const auto layout =
       rig.Worker().Laid(rig.Loop().Mirror().Committed(window)->tree, size);
   const display::RectF grid = BoxOf(layout, grids.front());
-  const display::scene::GridBox cell = display::scene::CellBox({row, column});
-  return {grid.x + cell.x, grid.y + cell.y, cell.width, cell.height};
+  const display::scene::GridBox cell =
+      display::scene::CellBox({.row = row, .column = column});
+  return {.x = grid.x + cell.x,
+          .y = grid.y + cell.y,
+          .width = cell.width,
+          .height = cell.height};
 }
 
 /// The titles of the windows the app made, in order.
@@ -235,7 +246,7 @@ CreatedWindow TheCreatedWindow(const Rig &rig) {
 /// Makes every window the display allows, so that it refuses the next.
 template <typename Rig>
 void FillTheDisplayWithWindows(Rig &rig) {
-  const Size small{64, 64};
+  const Size small{.width = 64, .height = 64};
   while (rig.joined.application.CreateWindow("w", small, {.minimum = small})
              .has_value()) {
   }

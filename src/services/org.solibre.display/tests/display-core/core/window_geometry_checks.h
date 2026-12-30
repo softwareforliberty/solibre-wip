@@ -116,13 +116,18 @@ inline std::string Specified(const GeometryCase &window, double x, double y) {
 // Every half unit of the window's surroundings is what the spec says.
 inline void CheckEveryPointOver(const GeometryCase &window) {
   WindowStack stack(800, 600);
-  Window *placed = stack.Place(
-      WindowKey{1, 1}, "w", window.content.width, window.content.height,
-      PixelRect{window.content.x, window.content.y, 0, 0});
+  Window *placed = stack.Place(WindowKey{.app = 1, .id = 1}, "w",
+                               window.content.width, window.content.height,
+                               PixelRect{.x = window.content.x,
+                                         .y = window.content.y,
+                                         .width = 0,
+                                         .height = 0});
   solibre::testing::Expect(placed != nullptr);
   placed->resizable = window.resizable;
   placed->buttons = TitleBarButtons::FromBits(window.close ? 1 : 6);
-  const GeometryCase wanted{placed->content, window.close, window.resizable};
+  const GeometryCase wanted{.content = placed->content,
+                            .close = window.close,
+                            .resizable = window.resizable};
   const PixelRect &box = placed->content;
   // Every half unit, counted in halves.
   for (int half_y = 2 * (box.y - 40); half_y < 2 * (box.y + box.height + 12);
@@ -131,7 +136,7 @@ inline void CheckEveryPointOver(const GeometryCase &window) {
          ++half_x) {
       const double x = half_x / 2.0;
       const double y = half_y / 2.0;
-      const std::string got = NameOf(stack.At(PointF{x, y}));
+      const std::string got = NameOf(stack.At(PointF{.x = x, .y = y}));
       solibre::testing::Expect(got == Specified(wanted, x, y),
                                got + " but " + Specified(wanted, x, y) +
                                    " at " + std::to_string(x) + ", " +
@@ -144,8 +149,14 @@ inline void CheckEveryPointOver(const GeometryCase &window) {
 inline void CheckEveryPointOverEachKindOfWindow() {
   for (const bool close : {true, false}) {
     for (const bool resizable : {true, false}) {
-      CheckEveryPointOver({PixelRect{100, 100, 60, 40}, close, resizable});
-      CheckEveryPointOver({PixelRect{100, 100, 14, 10}, close, resizable});
+      CheckEveryPointOver(
+          {.content = PixelRect{.x = 100, .y = 100, .width = 60, .height = 40},
+           .close = close,
+           .resizable = resizable});
+      CheckEveryPointOver(
+          {.content = PixelRect{.x = 100, .y = 100, .width = 14, .height = 10},
+           .close = close,
+           .resizable = resizable});
     }
   }
 }

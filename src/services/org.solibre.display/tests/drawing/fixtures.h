@@ -128,9 +128,10 @@ inline std::string ColourToken(int index) {
 
 /// What that token is in the light variant.
 inline Colour LightToken(int index) {
-  return {static_cast<std::uint8_t>(10 + index),
-          static_cast<std::uint8_t>(20 + index),
-          static_cast<std::uint8_t>(30 + index), 255};
+  return {.red = static_cast<std::uint8_t>(10 + index),
+          .green = static_cast<std::uint8_t>(20 + index),
+          .blue = static_cast<std::uint8_t>(30 + index),
+          .alpha = 255};
 }
 
 /// The colour `SampleTheme` gives a colour role in a variant.
@@ -138,9 +139,10 @@ inline Colour SampleColour(ColourRole role, Variant variant) {
   const auto i = static_cast<std::uint8_t>(IndexOf(role));
   const auto base =
       static_cast<std::uint8_t>(variant == Variant::kLight ? 10 : 110);
-  return {static_cast<std::uint8_t>(base + i),
-          static_cast<std::uint8_t>(base + 10 + i),
-          static_cast<std::uint8_t>(base + 20 + i), 255};
+  return {.red = static_cast<std::uint8_t>(base + i),
+          .green = static_cast<std::uint8_t>(base + 10 + i),
+          .blue = static_cast<std::uint8_t>(base + 20 + i),
+          .alpha = 255};
 }
 
 /// The ids `SampleTheme`'s font tokens have: their places among the tokens'
@@ -194,7 +196,8 @@ class FakeShaper : public TextShaper {
     run.descender = -4 * scale_;
     const std::shared_ptr<const GlyphMask> mask = Mask();
     for (std::size_t i = 0; i < text.size(); ++i) {
-      run.glyphs.push_back({mask, 10.0 * scale_ * static_cast<double>(i), 0});
+      run.glyphs.push_back(
+          {.mask = mask, .x = 10.0 * scale_ * static_cast<double>(i), .y = 0});
     }
     run.advance = 10.0 * scale_ * static_cast<double>(text.size());
     return run;
@@ -225,7 +228,8 @@ class FakeShaper : public TextShaper {
   }
 
   FontMetrics Metrics(FontId font) override {
-    return {(font == kSampleTitleId ? 16 : 12) * scale_, -4 * scale_};
+    return {.ascender = (font == kSampleTitleId ? 16 : 12) * scale_,
+            .descender = -4 * scale_};
   }
 
   /// `adjust` added to the advance of `first` when `second` follows it in a
@@ -236,7 +240,10 @@ class FakeShaper : public TextShaper {
 
   ShapedRun ShapeRun(FaceRef face, std::string_view text, Direction direction,
                      Script script) override {
-    run_calls_.push_back({face, std::string(text), direction, script});
+    run_calls_.push_back({.face = face,
+                          .text = std::string(text),
+                          .direction = direction,
+                          .script = script});
     ShapedRun run;
     if (face.token >= kSampleFonts ||
         (face.fallback && *face.fallback >= fallbacks_)) {
@@ -259,7 +266,11 @@ class FakeShaper : public TextShaper {
         const auto pair = kerning_.find({here, *next});
         advance += pair == kerning_.end() ? 0 : pair->second;
       }
-      run.glyphs.push_back({Mask(), 0, 0, advance * scale_, starts.at(i)});
+      run.glyphs.push_back({.mask = Mask(),
+                            .x_offset = 0,
+                            .y_offset = 0,
+                            .advance = advance * scale_,
+                            .cluster = starts.at(i)});
       run.advance += advance * scale_;
     }
     if (direction == Direction::kRightToLeft) {

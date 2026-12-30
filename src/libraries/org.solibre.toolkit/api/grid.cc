@@ -104,12 +104,13 @@ std::expected<void, Error> Grid::SetCell(std::uint32_t row,
       return room;
     }
   }
-  if (const auto held = state.Grid()->Set(Cell{row, column}, shown, kind);
+  if (const auto held =
+          state.Grid()->Set(Cell{.row = row, .column = column}, shown, kind);
       !held) {
     return held;
   }
   // The app's cell replaces what the editor drew for it.
-  state.InputCellSet(Cell{row, column});
+  state.InputCellSet(Cell{.row = row, .column = column});
   state.GridQueued();
   return {};
 }
@@ -125,7 +126,7 @@ std::expected<void, Error> Grid::Select(std::uint32_t row,
       return room;
     }
   }
-  state.SelectGridCell(Cell{row, column});
+  state.SelectGridCell(Cell{.row = row, .column = column});
   return {};
 }
 
@@ -154,7 +155,7 @@ std::expected<void, Error> Grid::OpenEdit(std::uint32_t row,
   if (const auto room = state.CheckRoom(kGridMessages); !room) {
     return room;
   }
-  return state.OpenGridEdit(Cell{row, column}, edit,
+  return state.OpenGridEdit(Cell{.row = row, .column = column}, edit,
                             CutAt(text, detail::kMaxEditBytes));
 }
 

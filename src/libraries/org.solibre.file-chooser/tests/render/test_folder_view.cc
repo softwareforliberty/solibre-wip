@@ -88,7 +88,11 @@ const std::string kBundle = "/system/current/applications/other.app";
 struct Rig : JoinedRig {
   explicit Rig(FolderView::Features features = {},
                Reach reach = Reach::kWithoutTrash)
-      : JoinedRig(StageOptions{1, false, kBundle, 1280, 720}),
+      : JoinedRig(StageOptions{.scale = 1,
+                               .desktop = false,
+                               .bundle = kBundle,
+                               .screen_width = 1280,
+                               .screen_height = 720}),
         browser(PlacesOf(kHome), folders, selection, reach),
         view(joined.application, browser, selection, features,
              [this] { ++turns; }) {
@@ -101,8 +105,9 @@ struct Rig : JoinedRig {
     // The browser read the folder before it had entries: read it again.
     browser.ShowFolder(kHome);
     joined.loop->WhenIdle([this] { return Worker().Settle(); });
-    auto made = joined.application.CreateWindow("Pick", {480, 320},
-                                                {.minimum = {240, 160}});
+    auto made = joined.application.CreateWindow(
+        "Pick", {.width = 480, .height = 320},
+        {.minimum = {.width = 240, .height = 160}});
     Expect(made.has_value());
     window = &made->get();
     auto row = std::make_unique<solibre::toolkit::Row>();
@@ -291,7 +296,8 @@ void TestARowShowsTheIconOfItsKind() {
 // A click on the middle of a node, which is below no list.
 void ClickNode(Rig &rig, NodeId node) {
   Expect(node != 0);
-  const auto layout = rig.Worker().Laid(SceneOf(rig), SizeD{480, 320});
+  const auto layout =
+      rig.Worker().Laid(SceneOf(rig), SizeD{.width = 480, .height = 320});
   Click(rig.Worker(), BoxOf(layout, node), kWindow);
 }
 
@@ -470,7 +476,8 @@ void ClickRow(Rig &rig, std::uint32_t row, std::uint64_t time_ms = 0) {
   const Tree &scene = SceneOf(rig);
   const NodeId button = RowButton(scene, row);
   Expect(button != 0);
-  const auto layout = rig.Worker().Laid(scene, SizeD{480, 320});
+  const auto layout =
+      rig.Worker().Laid(scene, SizeD{.width = 480, .height = 320});
   auto box = BoxOf(layout, button);
   const auto list = BoxOf(layout, ListOf(scene));
   box.x += list.x;
@@ -493,7 +500,10 @@ void PressOnWorker(Rig &rig, std::uint32_t keysym,
                    const std::string &text = "") {
   Expect(rig.Worker()
              .Core()
-             .OnCore(worker_if::Key{kWindow, keysym, text, true})
+             .OnCore(worker_if::Key{.window = kWindow,
+                                    .keysym = keysym,
+                                    .text = text,
+                                    .pressed = true})
              .has_value());
 }
 
@@ -508,7 +518,7 @@ void TestTheSidebarsKeysShowThePlaceTheySelect() {
     rig.folders.Set(desktop, {});
     Expect(rig.Worker()
                .Core()
-               .OnCore(worker_if::Focus{kWindow, true})
+               .OnCore(worker_if::Focus{.window = kWindow, .focused = true})
                .has_value());
     ClickNode(rig, ButtonHolding(SceneOf(rig), "Desktop"));
   });
@@ -662,7 +672,8 @@ void TestARowClickTellsTheOwnerWhetherTheRowWasSelected() {
   std::vector<Seen> clicks;
   rig.view.OnRowClicked(
       [&clicks](std::size_t row, std::uint32_t count, bool was_selected) {
-        clicks.push_back({row, count, was_selected});
+        clicks.push_back(
+            {.row = row, .count = count, .was_selected = was_selected});
       });
   rig.Loop().Then([&rig] { ClickRow(rig, 1, 1000); });
   rig.Loop().Then([&rig] { ClickRow(rig, 1, 3000); });
@@ -773,7 +784,8 @@ void TestTheContentColumnKeepsItsPlaceAtEachRefresh() {
   });
   rig.Loop().Then([&rig] {
     const Tree &scene = SceneOf(rig);
-    const auto layout = rig.Worker().Laid(scene, SizeD{480, 320});
+    const auto layout =
+        rig.Worker().Laid(scene, SizeD{.width = 480, .height = 320});
     const auto status = solibre::testing::TextsOf(scene, "Status bar");
     Expect(status.size() == 1);
     Expect(BoxOf(layout, status.front()).y >=

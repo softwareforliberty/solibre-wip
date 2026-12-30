@@ -51,7 +51,7 @@ inline SocketPair MakeSocketPair() {
   // fcntl is variadic in its C declaration.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
   ::fcntl(fds[1], F_SETFL, O_NONBLOCK);
-  return {kit::UniqueFd(fds[0]), kit::UniqueFd(fds[1])};
+  return {.mine = kit::UniqueFd(fds[0]), .peer = kit::UniqueFd(fds[1])};
 }
 
 /// A memfd holding the bytes.
@@ -88,9 +88,10 @@ inline void SendBytes(int fd, const std::vector<std::uint8_t> &bytes) {
 inline void SendHandshake(int fd, bool first, std::uint32_t scale = 256,
                           std::uint32_t session = 3) {
   namespace worker = protocol::worker;
-  SendTo(fd, worker::Hello{11, 11});
+  SendTo(fd, worker::Hello{.min_version = 11, .max_version = 11});
   if (first) {
-    SendTo(fd, worker::Start{session, false, ""});
+    SendTo(fd,
+           worker::Start{.session = session, .desktop = false, .bundle = ""});
   }
   const std::string text = ShippedThemeText();
   auto theme = LoadTheme(text);

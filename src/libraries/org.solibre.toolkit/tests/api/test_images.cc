@@ -48,7 +48,11 @@ constexpr std::size_t Square(std::size_t side) { return side * side; }
 
 // The worker's environment at `scale` in 256ths.
 app::Environment At(std::uint32_t scale) {
-  return app::Environment{scale, 1280, 720, false, ""};
+  return app::Environment{.scale = scale,
+                          .width = 1280,
+                          .height = 720,
+                          .desktop = false,
+                          .bundle = ""};
 }
 
 // An image of the harness's app, whose pixels the platform can seal.

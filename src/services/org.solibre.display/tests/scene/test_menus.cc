@@ -37,10 +37,15 @@ std::string Bytes(std::initializer_list<unsigned char> bytes) {
 // An enabled item with an id, a title and a shortcut.
 MenuItemSpec Item(std::uint32_t id, std::string title = "Item",
                   std::string shortcut = "") {
-  return {id, std::move(title), true, std::move(shortcut)};
+  return {.item = id,
+          .title = std::move(title),
+          .enabled = true,
+          .shortcut = std::move(shortcut)};
 }
 
-MenuItemSpec Separator() { return {0, "", true, ""}; }
+MenuItemSpec Separator() {
+  return {.item = 0, .title = "", .enabled = true, .shortcut = ""};
+}
 
 // `count` enabled items, with ids from 1.
 std::vector<MenuItemSpec> Items(std::uint32_t count) {
@@ -52,7 +57,7 @@ std::vector<MenuItemSpec> Items(std::uint32_t count) {
 }
 
 MenuSpec Menu(std::string title, std::vector<MenuItemSpec> items) {
-  return {std::move(title), std::move(items)};
+  return {.title = std::move(title), .items = std::move(items)};
 }
 
 // Whether the set of menus fails with that rule.
@@ -348,7 +353,8 @@ void TestFindAndMatchLookIntoSubmenuItems() {
   Expect(menus.Set(0, Menu("A", {recent})));
   const MenuItemSpec *const found = menus.Find(5);
   Expect(found != nullptr && found->title == "One");
-  Expect(menus.Match(Shortcut{'K', false}) == std::optional<std::uint32_t>(5));
+  Expect(menus.Match(Shortcut{.key = 'K', .shift = false}) ==
+         std::optional<std::uint32_t>(5));
 }
 
 void TestMatchGivesTheEnabledItemWithThatShortcutAndNoOther() {
@@ -358,10 +364,12 @@ void TestMatchGivesTheEnabledItemWithThatShortcutAndNoOther() {
   Expect(menus.Set(
       0, Menu("A", {Item(1, "A", "Super+K"), Item(2, "B", "Super+Shift+K"), off,
                     Item(4, "No shortcut")})));
-  Expect(menus.Match(Shortcut{'K', false}) == std::optional<std::uint32_t>(1));
-  Expect(menus.Match(Shortcut{'K', true}) == std::optional<std::uint32_t>(2));
-  Expect(!menus.Match(Shortcut{'L', false}).has_value());
-  Expect(!menus.Match(Shortcut{'M', false}).has_value());
+  Expect(menus.Match(Shortcut{.key = 'K', .shift = false}) ==
+         std::optional<std::uint32_t>(1));
+  Expect(menus.Match(Shortcut{.key = 'K', .shift = true}) ==
+         std::optional<std::uint32_t>(2));
+  Expect(!menus.Match(Shortcut{.key = 'L', .shift = false}).has_value());
+  Expect(!menus.Match(Shortcut{.key = 'M', .shift = false}).has_value());
 }
 
 // Covers: toolkit-parts R26: a pop-up menu's items are 1 to 32, titles 1 to 64
@@ -387,9 +395,13 @@ void TestAPopUpItemsTitleIs1To64BytesOfDisplayTextAndASeparatorsIsEmpty() {
       scene::CheckPopUpItems({Item(1, Bytes({0xE2, 0x80, 0xAE}))});
   Expect(!bidi.has_value() && bidi.error() == Rule::kMenuItemInvalid);
   // A separator is item 0 with no title; with one, it is invalid.
-  Expect(scene::CheckPopUpItems({Item(1), MenuItemSpec{0, "", false, ""}})
+  Expect(scene::CheckPopUpItems(
+             {Item(1),
+              MenuItemSpec{
+                  .item = 0, .title = "", .enabled = false, .shortcut = ""}})
              .has_value());
-  const auto titled = scene::CheckPopUpItems({MenuItemSpec{0, "x", false, ""}});
+  const auto titled = scene::CheckPopUpItems({MenuItemSpec{
+      .item = 0, .title = "x", .enabled = false, .shortcut = ""}});
   Expect(!titled.has_value() && titled.error() == Rule::kMenuItemInvalid);
   const auto high = scene::CheckPopUpItems({Item(2147483648U)});
   Expect(!high.has_value() && high.error() == Rule::kMenuItemInvalid);

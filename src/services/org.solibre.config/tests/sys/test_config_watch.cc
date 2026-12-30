@@ -92,8 +92,12 @@ void TestEachHandlerCallsItsConfigsDispatch() {
   int sidebar = 0;
   int windows = 0;
   const std::vector<WatchedConfig> configs{
-      {"sidebar", 5, [&sidebar] { ++sidebar; }},
-      {"windows", 6, [&windows] { ++windows; }}};
+      {.name = "sidebar",
+       .descriptor = 5,
+       .dispatch = [&sidebar] { ++sidebar; }},
+      {.name = "windows", .descriptor = 6, .dispatch = [&windows] {
+         ++windows;
+       }}};
   const ConfigWatches<FakeLoop> watches(loop, "files", configs,
                                         [](const std::string &) {});
 
@@ -109,8 +113,9 @@ void TestEachHandlerCallsItsConfigsDispatch() {
 void TestADescriptorOfMinusOneMakesNoWatchAndNoLine() {
   FakeLoop loop;
   std::vector<std::string> said;
-  const std::vector<WatchedConfig> configs{{"sidebar", -1, [] {}},
-                                           {"windows", 6, [] {}}};
+  const std::vector<WatchedConfig> configs{
+      {.name = "sidebar", .descriptor = -1, .dispatch = [] {}},
+      {.name = "windows", .descriptor = 6, .dispatch = [] {}}};
 
   const ConfigWatches<FakeLoop> watches(
       loop, "files", configs,
@@ -127,7 +132,10 @@ void TestARefusedWatchSaysItsLineAndTheRestAreWatched() {
   std::vector<std::string> said;
   int windows = 0;
   const std::vector<WatchedConfig> configs{
-      {"sidebar", 5, [] {}}, {"windows", 6, [&windows] { ++windows; }}};
+      {.name = "sidebar", .descriptor = 5, .dispatch = [] {}},
+      {.name = "windows", .descriptor = 6, .dispatch = [&windows] {
+         ++windows;
+       }}};
 
   const ConfigWatches<FakeLoop> watches(
       loop, "files", configs,
@@ -143,8 +151,9 @@ void TestARefusedWatchSaysItsLineAndTheRestAreWatched() {
 // Destroying the helper ends every watch it made.
 void TestDestroyingTheHelperEndsEveryWatch() {
   FakeLoop loop;
-  const std::vector<WatchedConfig> configs{{"sidebar", 5, [] {}},
-                                           {"windows", 6, [] {}}};
+  const std::vector<WatchedConfig> configs{
+      {.name = "sidebar", .descriptor = 5, .dispatch = [] {}},
+      {.name = "windows", .descriptor = 6, .dispatch = [] {}}};
   {
     const ConfigWatches<FakeLoop> watches(loop, "files", configs,
                                           [](const std::string &) {});

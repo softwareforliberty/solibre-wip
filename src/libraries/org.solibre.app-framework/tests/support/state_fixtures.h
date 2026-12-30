@@ -57,7 +57,8 @@ inline Effects OpenWith(DocumentState &state, const std::string &path,
 /// recent documents (R8, R20).
 inline DocId OpenFile(DocumentState &state, const std::string &path,
                       std::uint64_t inode) {
-  const Effects shown = OpenWith(state, path, FileId{1, inode});
+  const Effects shown =
+      OpenWith(state, path, FileId{.device = 1, .inode = inode});
   ExpectKinds(shown, {Kind::kShowDocument, Kind::kWatch, Kind::kRecentAdd});
   return shown.empty() ? 0 : shown.front().doc;
 }

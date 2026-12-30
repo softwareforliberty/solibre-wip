@@ -63,6 +63,12 @@ using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
 // jscpd:ignore-end
 
+// A `region` of the button that is window 1's content, of `kind`, and of the
+// `count`th click.
+app::Region ButtonRegion(app::RegionKind kind, std::uint8_t count = 0) {
+  return app::Region{.window = 1, .region = 1, .kind = kind, .count = count};
+}
+
 void TestALabelHasTheBodyLookTheLabelRoleAndItsTextAsItsLabel() {
   Harness harness;
   (void)ContentOf<Label>(harness, std::string("Toolkit demo"));
@@ -216,9 +222,9 @@ void TestAClickOnAButtonRunsItsHandlerOnce() {
   button.OnClicked([&clicks] { ++clicks; });
 
   const int status =
-      harness.Run({Messages(app::Region{1, 1, app::RegionKind::kPressed, 0}),
-                   Messages(app::Region{1, 1, app::RegionKind::kReleased, 0}),
-                   Messages(app::Region{1, 1, app::RegionKind::kClicked, 1})});
+      harness.Run({Messages(ButtonRegion(app::RegionKind::kPressed)),
+                   Messages(ButtonRegion(app::RegionKind::kReleased)),
+                   Messages(ButtonRegion(app::RegionKind::kClicked, 1))});
 
   Expect(status == 1);
   Expect(clicks == 1);
@@ -231,10 +237,10 @@ void TestAClickHandlerThatTakesTheCountIsGivenIt() {
   std::vector<std::uint32_t> counts;
   button.OnClicked([&counts](Click click) { counts.push_back(click.count); });
 
-  Expect(harness.Run(
-             {Messages(app::Region{1, 1, app::RegionKind::kPressed, 0}),
-              Messages(app::Region{1, 1, app::RegionKind::kClicked, 1}),
-              Messages(app::Region{1, 1, app::RegionKind::kClicked, 2})}) == 1);
+  Expect(harness.Run({Messages(ButtonRegion(app::RegionKind::kPressed)),
+                      Messages(ButtonRegion(app::RegionKind::kClicked, 1)),
+                      Messages(ButtonRegion(app::RegionKind::kClicked, 2))}) ==
+         1);
 
   Expect(counts == (std::vector<std::uint32_t>{1, 2}));
 }
@@ -251,8 +257,11 @@ void TestAClickHandlerIsGivenTheModifiersAndTheLastHandlerRuns() {
   button.OnClicked([&clicks](Click click) { clicks.push_back(click); });
 
   constexpr std::uint8_t kAlt = 4;
-  Expect(harness.Run({Messages(
-             app::Region{1, 1, app::RegionKind::kClicked, 1, kAlt})}) == 1);
+  Expect(harness.Run({Messages(app::Region{.window = 1,
+                                           .region = 1,
+                                           .kind = app::RegionKind::kClicked,
+                                           .count = 1,
+                                           .modifiers = kAlt})}) == 1);
 
   Expect(plain == 0);
   Expect(clicks.size() == 1);
@@ -267,8 +276,8 @@ void TestAHandlerThatChangesAWidgetSendsItInTheSameTransaction() {
   button.OnClicked(
       [&button] { Expect(button.SetText("Clicked").has_value()); });
 
-  Expect(harness.Run(
-             {Messages(app::Region{1, 1, app::RegionKind::kClicked, 1})}) == 1);
+  Expect(harness.Run({Messages(ButtonRegion(app::RegionKind::kClicked, 1))}) ==
+         1);
 
   const auto texts = SentOf<app::SetText>(harness.Platform());
   Expect(texts.size() == 2);
@@ -287,9 +296,11 @@ void TestAButtonHearsThePointerComeAndGoOnlyWhileItAsks() {
   Expect(button.OnHovered([&hovers](bool inside) { hovers.push_back(inside); })
              .has_value());
 
-  Expect(harness.Run({Messages(app::Hovered{1, 1, true}),
-                      Messages(app::Hovered{1, 1, false}),
-                      Messages(app::Hovered{1, 7, true})}) == 1);
+  Expect(harness.Run(
+             {Messages(app::Hovered{.window = 1, .node = 1, .inside = true}),
+              Messages(app::Hovered{.window = 1, .node = 1, .inside = false}),
+              Messages(
+                  app::Hovered{.window = 1, .node = 7, .inside = true})}) == 1);
 
   Expect(hovers == (std::vector<bool>{true, false}));
   Expect(LastFor<app::SetButton>(harness.Platform(), 1).hover_events);
@@ -299,7 +310,8 @@ void TestAButtonHearsThePointerComeAndGoOnlyWhileItAsks() {
   int heard = 0;
   Expect(other.OnHovered([&heard](bool) { ++heard; }).has_value());
   Expect(other.OnHovered({}).has_value());
-  Expect(quiet.Run({Messages(app::Hovered{1, 1, true})}) == 1);
+  Expect(quiet.Run({Messages(
+             app::Hovered{.window = 1, .node = 1, .inside = true})}) == 1);
   Expect(heard == 0);
   Expect(!LastFor<app::SetButton>(quiet.Platform(), 1).hover_events);
 }
@@ -510,7 +522,8 @@ void TestAFocusRequestIsSentAfterTheTurnsMessagesAndHeardBack() {
   Expect(!field.HasFocus());
   field.Focus();
 
-  Expect(harness.Run({Messages(app::FieldFocus{1, 1, true})}) == 1);
+  Expect(harness.Run({Messages(
+             app::FieldFocus{.window = 1, .node = 1, .focused = true})}) == 1);
 
   const auto focus = SentOf<app::FocusField>(harness.Platform());
   Expect(focus.size() == 1 && focus.at(0).window == 1 && focus.at(0).node == 1);
@@ -541,8 +554,10 @@ void TestAFieldHearsItLoseTheFocusAndKeepsTheLatest() {
   std::vector<bool> heard;
   Hear(field, heard);
 
-  Expect(harness.Run({Messages(app::FieldFocus{1, 1, true}),
-                      Messages(app::FieldFocus{1, 1, false})}) == 1);
+  Expect(harness.Run({Messages(app::FieldFocus{
+                          .window = 1, .node = 1, .focused = true}),
+                      Messages(app::FieldFocus{
+                          .window = 1, .node = 1, .focused = false})}) == 1);
 
   Expect((heard == std::vector<bool>{true, false}));
   Expect(!field.HasFocus());

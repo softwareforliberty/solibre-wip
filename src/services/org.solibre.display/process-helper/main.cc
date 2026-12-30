@@ -44,9 +44,11 @@ using solibre::display::Programs;
 // jscpd:ignore-start (both helpers report a failure alike, and name the same
 // identities: the same budgets)
 constexpr solibre::display::LayoutIds kIds{
-    {SOLIBRE_IDENTITY_DISPLAY_UID, SOLIBRE_IDENTITY_DISPLAY_GID},
-    {SOLIBRE_IDENTITY_DISPLAY_WORKER_UID, SOLIBRE_IDENTITY_DISPLAY_WORKER_GID},
-    {SOLIBRE_IDENTITY_APP_UID, SOLIBRE_IDENTITY_APP_GID}};
+    .display = {.uid = SOLIBRE_IDENTITY_DISPLAY_UID,
+                .gid = SOLIBRE_IDENTITY_DISPLAY_GID},
+    .worker = {.uid = SOLIBRE_IDENTITY_DISPLAY_WORKER_UID,
+               .gid = SOLIBRE_IDENTITY_DISPLAY_WORKER_GID},
+    .app = {.uid = SOLIBRE_IDENTITY_APP_UID, .gid = SOLIBRE_IDENTITY_APP_GID}};
 
 // The bundles the worker and the test client, and the desktop, are in.
 constexpr std::string_view kDisplayBundle = "org.solibre.display";
@@ -87,14 +89,15 @@ std::expected<Programs, int> OpenPrograms() {
   }
   const std::string folder = solibre::display::JoinPath(
       {SOLIBRE_PATH_SYSTEM_CURRENT_SERVICES, kDisplayBundle});
-  const Ids worker{kIds.worker.uid, kIds.worker.gid};
-  const Ids app{kIds.app.uid, kIds.app.gid};
-  const Ids desktop{SOLIBRE_IDENTITY_DESKTOP_UID, SOLIBRE_IDENTITY_DESKTOP_GID};
+  const Ids worker{.uid = kIds.worker.uid, .gid = kIds.worker.gid};
+  const Ids app{.uid = kIds.app.uid, .gid = kIds.app.gid};
+  const Ids desktop{.uid = SOLIBRE_IDENTITY_DESKTOP_UID,
+                    .gid = SOLIBRE_IDENTITY_DESKTOP_GID};
   Programs opened{{
-      {{}, worker, solibre::display::kWorkerCommand},
-      {{}, app, solibre::display::kTestClientCommand},
-      {{}, app, solibre::display::kAppCommand},
-      {{}, desktop, solibre::display::kDesktopCommand},
+      {.image = {}, .ids = worker, .name = solibre::display::kWorkerCommand},
+      {.image = {}, .ids = app, .name = solibre::display::kTestClientCommand},
+      {.image = {}, .ids = app, .name = solibre::display::kAppCommand},
+      {.image = {}, .ids = desktop, .name = solibre::display::kDesktopCommand},
   }};
   const std::string desktop_folder = solibre::display::JoinPath(
       {SOLIBRE_PATH_SYSTEM_CURRENT_SERVICES, kDesktopBundle});

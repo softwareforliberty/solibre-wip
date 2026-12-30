@@ -87,18 +87,19 @@ std::expected<std::unique_ptr<Engine>, Error> Engine::Open(
     const SchemaTree &tree, const Options &options,
     const std::string &socket_path) {
   if (!IsAppId(options.app)) {
-    return std::unexpected(
-        Error{Refusal::kInvalidName, "the app id breaks its rule"});
+    return std::unexpected(Error{.refusal = Refusal::kInvalidName,
+                                 .message = "the app id breaks its rule"});
   }
   if (!IsConfigName(options.name)) {
-    return std::unexpected(
-        Error{Refusal::kInvalidName, "the config name breaks its rule"});
+    return std::unexpected(Error{.refusal = Refusal::kInvalidName,
+                                 .message = "the config name breaks its rule"});
   }
   std::unique_ptr<Engine> engine(
       new Engine(tree, SessionOptionsOf(options), socket_path));
   if (!engine->MakeDescriptors()) {
     return std::unexpected(
-        Error{Refusal::kLimit, "no descriptor for the event loop"});
+        Error{.refusal = Refusal::kLimit,
+              .message = "no descriptor for the event loop"});
   }
   engine->Connect(kit::NowMs());
   engine->WaitForOpen();

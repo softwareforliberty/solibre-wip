@@ -111,16 +111,16 @@ struct AboutRule {
 };
 
 constexpr std::array<AboutRule, 10> kAboutRules{{
-    {"version", &AboutKeys::version, 32},
-    {"build", &AboutKeys::build, 32},
-    {"developer", &AboutKeys::developer, 64},
-    {"summary", &AboutKeys::summary, 255},
-    {"copyright", &AboutKeys::copyright, 128},
-    {"website", &AboutKeys::website, 0},
-    {"support", &AboutKeys::support, 0},
-    {"issues", &AboutKeys::issues, 0},
-    {"license", &AboutKeys::license, 64},
-    {"credits", &AboutKeys::credits, 512},
+    {.key = "version", .member = &AboutKeys::version, .most = 32},
+    {.key = "build", .member = &AboutKeys::build, .most = 32},
+    {.key = "developer", .member = &AboutKeys::developer, .most = 64},
+    {.key = "summary", .member = &AboutKeys::summary, .most = 255},
+    {.key = "copyright", .member = &AboutKeys::copyright, .most = 128},
+    {.key = "website", .member = &AboutKeys::website, .most = 0},
+    {.key = "support", .member = &AboutKeys::support, .most = 0},
+    {.key = "issues", .member = &AboutKeys::issues, .most = 0},
+    {.key = "license", .member = &AboutKeys::license, .most = 64},
+    {.key = "credits", .member = &AboutKeys::credits, .most = 512},
 }};
 
 // A property's text, or nothing when it is absent or not a plain string.
@@ -134,7 +134,8 @@ Property Find(const kdl::Node &node, std::string_view name) {
     if (key == name) {
       const bool plain =
           !value.type && std::holds_alternative<std::string>(value.data);
-      return {true, plain ? &std::get<std::string>(value.data) : nullptr};
+      return {.present = true,
+              .text = plain ? &std::get<std::string>(value.data) : nullptr};
     }
   }
   return {};
@@ -224,10 +225,13 @@ std::expected<Manifest, std::string> ManifestOf(const kdl::Node &node) {
   if (!about) {
     return std::unexpected(std::move(about.error()));
   }
-  return Manifest{*id.text,         *name.text,
-                  *entry.text,      icon.present ? *icon.text : std::string(),
-                  formats,          rights.present,
-                  std::move(*about)};
+  return Manifest{.id = *id.text,
+                  .name = *name.text,
+                  .entry = *entry.text,
+                  .icon = icon.present ? *icon.text : std::string(),
+                  .opens = formats,
+                  .theme_right = rights.present,
+                  .about = std::move(*about)};
 }
 
 }  // namespace

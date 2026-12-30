@@ -47,7 +47,10 @@ inline DocumentOptions ReloadOptions() {
 inline display::protocol::app::Region ClickOn(std::uint32_t window,
                                               std::uint32_t node) {
   return display::protocol::app::Region{
-      window, node, display::protocol::app::RegionKind::kClicked, 1};
+      .window = window,
+      .region = node,
+      .kind = display::protocol::app::RegionKind::kClicked,
+      .count = 1};
 }
 
 // Reports, as the watcher would, that the document's file changed.
@@ -65,7 +68,8 @@ inline void OpenNotesThen(DocumentRig &rig, Turns turns) {
   solibre::testing::Expect(rig.controller.Start().has_value());
   turns.insert(
       turns.begin(),
-      DocumentRig::Turn{nullptr, {display::protocol::app::Open{kNotes}}});
+      DocumentRig::Turn{.act = nullptr,
+                        .sent = {display::protocol::app::Open{kNotes}}});
   solibre::testing::Expect(rig.Turns(std::move(turns)) == 1);
 }
 
@@ -76,15 +80,17 @@ inline Turns ChangedThenPress(std::function<void()> before,
                               std::uint32_t button, Turns after = {},
                               std::function<void()> at_press = nullptr,
                               std::uint32_t alert = kAlertWindow) {
-  Turns turns = {{std::move(before), {}},
-                 {nullptr, {}},
-                 {nullptr, {}},
-                 {std::move(at_press), {ClickOn(alert, button)}},
-                 {nullptr, {}},
+  Turns turns = {{.act = std::move(before), .sent = {}},
+                 {.act = nullptr, .sent = {}},
+                 {.act = nullptr, .sent = {}},
+                 {.act = std::move(at_press), .sent = {ClickOn(alert, button)}},
+                 {.act = nullptr, .sent = {}},
                  // The alert's window ends, and the document's has the focus
                  // again.
-                 {nullptr, {display::protocol::app::Focus{kWindow, true}}},
-                 {nullptr, {}}};
+                 {.act = nullptr,
+                  .sent = {display::protocol::app::Focus{.window = kWindow,
+                                                         .focused = true}}},
+                 {.act = nullptr, .sent = {}}};
   for (auto &turn : after) {
     turns.push_back(std::move(turn));
   }

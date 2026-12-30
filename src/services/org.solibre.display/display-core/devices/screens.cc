@@ -56,7 +56,8 @@ std::expected<std::vector<ScreenDevice>, std::string> ListScreens() {
         Text(udev_device_get_sysname(device.get()));
     const std::string_view node = Text(udev_device_get_devnode(device.get()));
     if (IsScreenDevice("drm", sysname) && !node.empty()) {
-      found.push_back({std::string(sysname), std::string(node)});
+      found.push_back(
+          {.sysname = std::string(sysname), .devnode = std::string(node)});
     }
   }
   return OrderScreens(std::move(found));

@@ -61,7 +61,7 @@ void SidebarStrip::Set(
     button->OnClicked([this, at] { Click(at); });
     const auto added = column_->Add(std::move(button));
     if (added) {
-      entries_.push_back({row, &added->get()});
+      entries_.push_back({.row = row, .button = &added->get()});
     }
   }
 }

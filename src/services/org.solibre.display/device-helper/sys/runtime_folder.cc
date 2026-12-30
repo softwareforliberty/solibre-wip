@@ -54,7 +54,9 @@ class Maker {
   [[nodiscard]] RuntimeFolderError Failure(RuntimeFolderError::Kind kind,
                                            std::string_view relative,
                                            int error) const {
-    return RuntimeFolderError{kind, JoinPath({machine_path_, relative}), error};
+    return RuntimeFolderError{.kind = kind,
+                              .path = JoinPath({machine_path_, relative}),
+                              .error = error};
   }
   [[nodiscard]] int ParentFd(std::string_view relative) const {
     if (relative.empty()) {

@@ -31,12 +31,16 @@ std::expected<void, Error> PopUpItems::AddItem(std::string title,
       !IsDisplayText(shortcut)) {
     return std::unexpected(Error::kOutOfRange);
   }
-  return Add(app::MenuItem{static_cast<std::uint32_t>(entries_.size() + 1),
-                           std::move(title), true, std::move(shortcut)});
+  return Add(
+      app::MenuItem{.item = static_cast<std::uint32_t>(entries_.size() + 1),
+                    .title = std::move(title),
+                    .enabled = true,
+                    .shortcut = std::move(shortcut)});
 }
 
 std::expected<void, Error> PopUpItems::AddSeparator() {
-  return Add(app::MenuItem{0, {}, true, {}});
+  return Add(
+      app::MenuItem{.item = 0, .title = {}, .enabled = true, .shortcut = {}});
 }
 
 std::expected<void, Error> PopUpItems::SetChecked(std::size_t index,
@@ -83,7 +87,7 @@ std::expected<void, Error> PopUpItems::Add(app::MenuItem entry) {
   if (!room) {
     return std::unexpected(room.error());
   }
-  entries_.push_back(Entry{std::move(entry), *std::move(room)});
+  entries_.push_back(Entry{.wire = std::move(entry), .room = *std::move(room)});
   return {};
 }
 

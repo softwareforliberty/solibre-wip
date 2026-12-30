@@ -21,7 +21,8 @@ constexpr std::uint32_t kA = 30;
 constexpr std::uint32_t kB = 48;
 
 KeyPress Press(std::uint32_t keycode, bool repeats) {
-  return KeyPress{"x", 0x78, keycode, repeats};
+  return KeyPress{
+      .text = "x", .keysym = 0x78, .keycode = keycode, .repeats = repeats};
 }
 
 void TestAKeyHeldFiveHundredMillisecondsRepeatsEveryThirtyThree() {

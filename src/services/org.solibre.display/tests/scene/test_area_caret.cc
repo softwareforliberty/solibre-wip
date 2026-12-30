@@ -32,26 +32,33 @@ TextRope Made(const std::string &bytes) {
 
 void TestAnEmptyTextIsLineOneColumnOneOfOneLine() {
   const TextRope text = Made("");
-  Expect(CaretOf(text, 0, 0) == (CaretReport{1, 1, 0, 1}));
+  Expect(CaretOf(text, 0, 0) ==
+         (CaretReport{.line = 1, .column = 1, .selected = 0, .lines = 1}));
 }
 
 void TestTheColumnCountsCodePointsAndATabAsOne() {
   const TextRope text = Made("ab\tc\nxy");
-  Expect(CaretOf(text, 0, 0) == (CaretReport{1, 1, 0, 2}));
-  Expect(CaretOf(text, 3, 3) == (CaretReport{1, 4, 0, 2}));
-  Expect(CaretOf(text, 6, 6) == (CaretReport{2, 2, 0, 2}));
+  Expect(CaretOf(text, 0, 0) ==
+         (CaretReport{.line = 1, .column = 1, .selected = 0, .lines = 2}));
+  Expect(CaretOf(text, 3, 3) ==
+         (CaretReport{.line = 1, .column = 4, .selected = 0, .lines = 2}));
+  Expect(CaretOf(text, 6, 6) ==
+         (CaretReport{.line = 2, .column = 2, .selected = 0, .lines = 2}));
 }
 
 void TestACrLfIsOneBreakAndOneSelectedPoint() {
   const TextRope text = Made("a\r\nb\r\nc");
-  Expect(CaretOf(text, 3, 3) == (CaretReport{2, 1, 0, 3}));
-  Expect(CaretOf(text, 6, 1) == (CaretReport{3, 1, 3, 3}));
+  Expect(CaretOf(text, 3, 3) ==
+         (CaretReport{.line = 2, .column = 1, .selected = 0, .lines = 3}));
+  Expect(CaretOf(text, 6, 1) ==
+         (CaretReport{.line = 3, .column = 1, .selected = 3, .lines = 3}));
 }
 
 void TestACombiningMarkIsItsOwnCodePoint() {
   // "e" and U+0301, then "x".
   const TextRope text = Made("e\xCC\x81x");
-  Expect(CaretOf(text, 3, 3) == (CaretReport{1, 3, 0, 1}));
+  Expect(CaretOf(text, 3, 3) ==
+         (CaretReport{.line = 1, .column = 3, .selected = 0, .lines = 1}));
 }
 
 void TestTheSelectionIsTheSameWhicheverEndIsTheCaret() {
@@ -62,12 +69,14 @@ void TestTheSelectionIsTheSameWhicheverEndIsTheCaret() {
 
 void TestAFinalBreakStartsAnEmptyLastLine() {
   const TextRope text = Made("ab\n");
-  Expect(CaretOf(text, 3, 3) == (CaretReport{2, 1, 0, 2}));
+  Expect(CaretOf(text, 3, 3) ==
+         (CaretReport{.line = 2, .column = 1, .selected = 0, .lines = 2}));
 }
 
 void TestOffsetsPastTheEndAreTheEnd() {
   const TextRope text = Made("ab");
-  Expect(CaretOf(text, 99, 99) == (CaretReport{1, 3, 0, 1}));
+  Expect(CaretOf(text, 99, 99) ==
+         (CaretReport{.line = 1, .column = 3, .selected = 0, .lines = 1}));
 }
 
 /// Where `text`'s byte `at` is held in memory.

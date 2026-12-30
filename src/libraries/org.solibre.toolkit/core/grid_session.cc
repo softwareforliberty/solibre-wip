@@ -22,15 +22,20 @@ void GridSession::TellPending(std::vector<Message> &calls) {
   const std::optional<display::PendingView> pending = input_.Editor().Pending();
   std::optional<DrawnPending> now;
   if (pending) {
-    now = DrawnPending{std::string(pending->text), pending->by_typing,
-                       pending->in_bar};
+    now = DrawnPending{.text = std::string(pending->text),
+                       .by_typing = pending->by_typing,
+                       .in_bar = pending->in_bar};
   }
   if (now == drawn_pending_) {
     return;
   }
   calls.emplace_back(display::protocol::app::GridDrawPending{
-      0, 0, now.has_value(), now && now->by_typing, now && now->in_bar,
-      now ? now->text : std::string()});
+      .window = 0,
+      .node = 0,
+      .present = now.has_value(),
+      .by_typing = now && now->by_typing,
+      .in_bar = now && now->in_bar,
+      .text = now ? now->text : std::string()});
   drawn_pending_ = std::move(now);
 }
 
@@ -39,21 +44,27 @@ std::vector<Message> GridSession::Told(const display::GridEffects &effects) {
   std::vector<Message> calls;
   for (const display::GridEvent &event : effects.events) {
     if (event.kind == display::GridEventKind::kCommitted) {
-      calls.emplace_back(app::GridDrawCommit{0, 0, event.cell.row,
-                                             event.cell.column,
-                                             event.after_input, event.text});
+      calls.emplace_back(app::GridDrawCommit{.window = 0,
+                                             .node = 0,
+                                             .row = event.cell.row,
+                                             .column = event.cell.column,
+                                             .after_input = event.after_input,
+                                             .text = event.text});
     }
   }
   TellPending(calls);
   // The edit the worker was told is open ended with a key or a press.
   const bool open = input_.Editor().OpenField().has_value();
   if (drawn_open_ && !open) {
-    calls.emplace_back(app::EndEdit{0, 0});
+    calls.emplace_back(app::EndEdit{.window = 0, .node = 0});
   }
   drawn_open_ = open;
   const display::scene::CellPos selected = input_.Editor().Selected();
   if (effects.reveal || selected != drawn_selected_) {
-    calls.emplace_back(app::SelectCell{0, 0, selected.row, selected.column});
+    calls.emplace_back(app::SelectCell{.window = 0,
+                                       .node = 0,
+                                       .row = selected.row,
+                                       .column = selected.column});
     drawn_selected_ = selected;
   }
   return calls;
@@ -80,7 +91,7 @@ void GridSession::Hear(
     if (event.cell.row >= rows || event.cell.column >= columns) {
       continue;
     }
-    heard_.selected = Cell{event.cell.row, event.cell.column};
+    heard_.selected = Cell{.row = event.cell.row, .column = event.cell.column};
     hear(event);
   }
   unheard_.clear();

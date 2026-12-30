@@ -78,7 +78,8 @@ void Service::OnAccept() {
     return;
   }
   const int fd = accepted->fd.Get();
-  connections_.emplace(conn, Connection{std::move(accepted->fd), false});
+  connections_.emplace(
+      conn, Connection{.fd = std::move(accepted->fd), .writable = false});
   if (!loop_
            .Watch(fd, [this, conn](
                           std::uint32_t events) { OnConnection(conn, events); })

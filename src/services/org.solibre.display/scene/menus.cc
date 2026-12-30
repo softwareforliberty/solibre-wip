@@ -43,13 +43,13 @@ constexpr std::uint32_t kLastSurrogate = 0xDFFF;
 // The lead byte's shape, or nothing for a byte that leads no sequence.
 std::optional<Lead> LeadOf(std::uint8_t byte) {
   if (byte >= 0xC0 && byte < 0xE0) {
-    return Lead{0x1F, 1, 0x80};
+    return Lead{.payload_mask = 0x1F, .continuations = 1, .lowest = 0x80};
   }
   if (byte >= 0xE0 && byte < 0xF0) {
-    return Lead{0x0F, 2, 0x800};
+    return Lead{.payload_mask = 0x0F, .continuations = 2, .lowest = 0x800};
   }
   if (byte >= 0xF0 && byte < 0xF8) {
-    return Lead{0x07, 3, 0x10000};
+    return Lead{.payload_mask = 0x07, .continuations = 3, .lowest = 0x10000};
   }
   return std::nullopt;
 }

@@ -52,13 +52,16 @@ inline KeySpec GroupSpec(const std::string &path) {
 inline SchemaTree NestedTree() {
   SchemaTree tree;
   tree.version = 2;
-  tree.Add(
-      KeyEntry("foo", Kind{Base::kString, false}, Value::String("bar"), 0));
+  tree.Add(KeyEntry("foo", Kind{.base = Base::kString, .list = false},
+                    Value::String("bar"), 0));
   tree.Add(KeyEntry("g", Kind{}, Value::Bool(false), 0, true));
-  tree.Add(KeyEntry("g/a", Kind{Base::kInt, false}, Value::Int(1), 1));
+  tree.Add(KeyEntry("g/a", Kind{.base = Base::kInt, .list = false},
+                    Value::Int(1), 1));
   tree.Add(KeyEntry("g/h", Kind{}, Value::Bool(false), 1, true));
-  tree.Add(KeyEntry("g/h/b", Kind{Base::kBool, false}, Value::Bool(true), 2));
-  tree.Add(KeyEntry("last", Kind{Base::kDouble, false}, Value::Double(2.5), 0));
+  tree.Add(KeyEntry("g/h/b", Kind{.base = Base::kBool, .list = false},
+                    Value::Bool(true), 2));
+  tree.Add(KeyEntry("last", Kind{.base = Base::kDouble, .list = false},
+                    Value::Double(2.5), 0));
   return tree;
 }
 

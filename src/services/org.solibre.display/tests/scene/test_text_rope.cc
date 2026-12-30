@@ -224,9 +224,12 @@ void TestReplacementsAcrossChunksAreTheStrings() {
   };
   const std::string small = "z\n";
   const std::vector<Edit> edits = {
-      {kChunk - 2, kChunk + 2, &small},   {kChunk, kChunk, &big},
-      {0, bytes.size(), &small},          {5, bytes.size() - 5, &big},
-      {kChunk - 1, 2 * kChunk + 1, &big}, {bytes.size(), bytes.size(), &small}};
+      {.start = kChunk - 2, .end = kChunk + 2, .inserted = &small},
+      {.start = kChunk, .end = kChunk, .inserted = &big},
+      {.start = 0, .end = bytes.size(), .inserted = &small},
+      {.start = 5, .end = bytes.size() - 5, .inserted = &big},
+      {.start = kChunk - 1, .end = 2 * kChunk + 1, .inserted = &big},
+      {.start = bytes.size(), .end = bytes.size(), .inserted = &small}};
 
   for (const Edit &edit : edits) {
     std::string expected = bytes;

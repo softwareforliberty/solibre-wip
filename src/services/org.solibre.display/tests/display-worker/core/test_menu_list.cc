@@ -47,12 +47,18 @@ app::MenuItems Batch(std::uint32_t first, std::uint32_t size,
   batch.list = 0;
   batch.count = whole;
   for (std::uint32_t id = first; id < first + size; ++id) {
-    batch.items.push_back({id, "Item", true, "", false, false, false});
+    batch.items.push_back({.item = id,
+                           .title = "Item",
+                           .enabled = true,
+                           .shortcut = "",
+                           .checkable = false,
+                           .checked = false,
+                           .submenu = false});
   }
   return batch;
 }
 
-const app::MenuItemsEnd kEnd{0, 2, 0};
+const app::MenuItemsEnd kEnd{.kind = 0, .target = 2, .list = 0};
 
 void TestBatchesGatherIntoTheWholeListAtItsEnd() {
   MenuList list;
@@ -107,13 +113,15 @@ void TestAnEndBeforeTheListIsWholeOrOfAnotherListIsAProblem() {
   Expect(!list.End(kEnd).has_value());
   Expect(list.Begin(0, 2, 3).has_value());
   Expect(list.Add(Batch(1, 2, 3)).has_value());
-  Expect(!list.End(app::MenuItemsEnd{0, 3, 0}).has_value());
+  Expect(!list.End(app::MenuItemsEnd{.kind = 0, .target = 3, .list = 0})
+              .has_value());
   Expect(!list.End(kEnd).has_value());
   Expect(!list.Gathering());
   // A whole list is not ended by the end of another's.
   Expect(list.Begin(0, 2, 1).has_value());
   Expect(list.Add(Batch(1, 1, 1)).has_value());
-  Expect(!list.End(app::MenuItemsEnd{0, 3, 0}).has_value());
+  Expect(!list.End(app::MenuItemsEnd{.kind = 0, .target = 3, .list = 0})
+              .has_value());
 }
 
 // Covers: file-tracking R29, R42: an entry that opens a submenu is held as
@@ -138,7 +146,8 @@ void TestASubmenuListGathersByTheIdOfItsItem() {
   auto batch = Batch(8, 2, 2);
   batch.list = 7;
   Expect(list.Add(batch).has_value());
-  const auto whole = list.End(app::MenuItemsEnd{0, 2, 7});
+  const auto whole =
+      list.End(app::MenuItemsEnd{.kind = 0, .target = 2, .list = 7});
   Expect(whole.has_value() && whole->has_value());
   Expect(ItemsOf(whole).size() == 2 && ItemsOf(whole).at(1).item == 9);
   Expect(list.Begin(0, 2, 0, 7).has_value());

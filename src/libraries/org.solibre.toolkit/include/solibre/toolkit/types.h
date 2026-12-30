@@ -32,9 +32,11 @@ struct Size {
 /// A width or a height: `auto`, which is the content's size, or units.
 struct Length {
   /// `auto`: the content's size.
-  static constexpr Length Auto() { return Length{true, 0}; }
+  static constexpr Length Auto() { return Length{.is_auto = true, .units = 0}; }
   /// `units` logical units.
-  static constexpr Length Units(int units) { return Length{false, units}; }
+  static constexpr Length Units(int units) {
+    return Length{.is_auto = false, .units = units};
+  }
 
   /// Whether the length is `auto`.
   bool is_auto = true;
@@ -49,10 +51,12 @@ struct Length {
 /// of the parent's box less its padding.
 struct Offset {
   /// `amount` logical units.
-  static constexpr Offset Units(double amount) { return Offset{amount, false}; }
+  static constexpr Offset Units(double amount) {
+    return Offset{.amount = amount, .percent = false};
+  }
   /// `amount` percent of the parent's box.
   static constexpr Offset Percent(double amount) {
-    return Offset{amount, true};
+    return Offset{.amount = amount, .percent = true};
   }
 
   /// The units, or the percentage.
@@ -69,11 +73,12 @@ struct Offset {
 struct Duration {
   /// The theme's role or token `role`, such as `motion.fade`.
   static Duration Role(std::string role) {
-    return Duration{std::move(role), std::chrono::milliseconds{0}};
+    return Duration{.role = std::move(role),
+                    .time = std::chrono::milliseconds{0}};
   }
   /// `time` milliseconds.
   static Duration Milliseconds(std::chrono::milliseconds time) {
-    return Duration{{}, time};
+    return Duration{.role = {}, .time = time};
   }
 
   /// The role or token, or empty when the duration is in milliseconds.
@@ -88,9 +93,13 @@ struct Duration {
 /// A spacing or a radius: a role or token of the theme, or units.
 struct Metric {
   /// The theme's role or token `role`, such as `card.padding`.
-  static Metric Role(std::string role) { return Metric{std::move(role), 0}; }
+  static Metric Role(std::string role) {
+    return Metric{.role = std::move(role), .units = 0};
+  }
   /// `amount` logical units.
-  static Metric Units(int amount) { return Metric{{}, amount}; }
+  static Metric Units(int amount) {
+    return Metric{.role = {}, .units = amount};
+  }
 
   /// The role or token, or empty when the metric is in units.
   std::string role;

@@ -78,7 +78,8 @@ void TestTheAlertOfAnEditedDocumentSaysSo() {
 
 void TestAChangedOfADocumentWithNoWatchOrNoneIsIgnored() {
   DocumentState state;
-  const DocId doc = OpenWith(state, kNotes, FileId{1, 10}).front().doc;
+  const DocId doc =
+      OpenWith(state, kNotes, FileId{.device = 1, .inode = 10}).front().doc;
 
   Expect(state.Changed(doc).empty());
   Expect(state.Changed(99).empty());
@@ -274,7 +275,7 @@ void TestASaveThatSucceedsMeanwhileDropsTheWaitingAlert() {
   ExpectKinds(state.SaveChosen(window, "/users/user", "a.txt", false),
               {Kind::kCloseDialog, Kind::kWrite});
 
-  const Effects written = state.Written(doc, FileId{1, 20});
+  const Effects written = state.Written(doc, FileId{.device = 1, .inode = 20});
 
   Expect(state.Alerts().empty());
   for (const auto &effect : written) {
@@ -289,7 +290,7 @@ void TestAChangedWhileASaveIsInProgressIsDropped() {
   WriteStarted(state, doc);
 
   Expect(state.Changed(doc).empty());
-  const Effects written = state.Written(doc, FileId{1, 20});
+  const Effects written = state.Written(doc, FileId{.device = 1, .inode = 20});
 
   for (const auto &effect : written) {
     Expect(effect.kind != Kind::kShowAlert);

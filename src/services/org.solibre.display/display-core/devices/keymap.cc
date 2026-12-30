@@ -62,7 +62,8 @@ std::uint32_t LevelSym(xkb_keymap *keymap, xkb_keycode_t code,
 
 Levels LevelsIn(xkb_keymap *keymap, xkb_keycode_t code,
                 xkb_layout_index_t layout) {
-  return {LevelSym(keymap, code, layout, 0), LevelSym(keymap, code, layout, 1)};
+  return {.first = LevelSym(keymap, code, layout, 0),
+          .second = LevelSym(keymap, code, layout, 1)};
 }
 
 bool GivesShortcutKey(const Levels &levels) {
@@ -112,10 +113,11 @@ std::expected<std::unique_ptr<Keymap>, std::string> Keymap::Compile(
   }
   xkb_context_set_log_level(impl->context.get(), XKB_LOG_LEVEL_CRITICAL);
   // A name left empty takes xkbcommon's default for it.
-  const xkb_rule_names names = {
-      NameOrDefault(settings.rules), NameOrDefault(settings.model),
-      NameOrDefault(settings.layout), NameOrDefault(settings.variant),
-      NameOrDefault(settings.options)};
+  const xkb_rule_names names = {.rules = NameOrDefault(settings.rules),
+                                .model = NameOrDefault(settings.model),
+                                .layout = NameOrDefault(settings.layout),
+                                .variant = NameOrDefault(settings.variant),
+                                .options = NameOrDefault(settings.options)};
   impl->keymap.reset(xkb_keymap_new_from_names(impl->context.get(), &names,
                                                XKB_KEYMAP_COMPILE_NO_FLAGS));
   if (impl->keymap) {
@@ -132,12 +134,16 @@ InputEvent Keymap::Key(std::uint32_t evdev_code, bool pressed) {
   xkb_state *const state = impl_->state.get();
   const xkb_keycode_t code = evdev_code + kEvdevOffset;
   const std::uint32_t keysym = xkb_state_key_get_one_sym(state, code);
-  InputEvent event = KeyRelease{keysym, evdev_code};
+  InputEvent event = KeyRelease{.keysym = keysym, .keycode = evdev_code};
   if (pressed) {
     const bool repeats = xkb_keymap_key_repeats(impl_->keymap.get(), code) != 0;
     const Levels levels = ShortcutLevels(impl_->keymap.get(), state, code);
-    event = KeyPress{TextOf(state, code), keysym,       evdev_code, repeats,
-                     levels.first,        levels.second};
+    event = KeyPress{.text = TextOf(state, code),
+                     .keysym = keysym,
+                     .keycode = evdev_code,
+                     .repeats = repeats,
+                     .level1 = levels.first,
+                     .level2 = levels.second};
   }
   xkb_state_update_key(state, code, pressed ? XKB_KEY_DOWN : XKB_KEY_UP);
   return event;

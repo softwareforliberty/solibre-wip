@@ -84,7 +84,7 @@ void AppTable::AwaitWindows(AppId app,
   }
   state->awaited.clear();
   for (const std::uint32_t window : windows) {
-    state->awaited.push_back({window, now + kRecreate});
+    state->awaited.push_back({.window = window, .deadline = now + kRecreate});
   }
 }
 
@@ -100,7 +100,7 @@ std::vector<AppTable::Expired> AppTable::TakeExpired(Millis now) {
   for (auto &[app, state] : apps_) {
     for (const Awaited &item : state.awaited) {
       if (item.deadline <= now) {
-        expired.push_back({app, item.window});
+        expired.push_back({.app = app, .window = item.window});
       }
     }
     std::erase_if(state.awaited,

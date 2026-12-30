@@ -20,6 +20,7 @@
 #include "edit_field.h"
 #include "harness.h"
 #include "in_turns.h"
+#include "key_down.h"
 #include "protocol/app.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/label.h"
@@ -38,7 +39,6 @@ using solibre::testing::Expect;
 using solibre::toolkit::Error;
 using solibre::toolkit::Label;
 using solibre::toolkit::StackSidebar;
-using solibre::toolkit::testing::Batch;
 using solibre::toolkit::testing::Build;
 using solibre::toolkit::testing::ButtonOf;
 using solibre::toolkit::testing::Click;
@@ -47,6 +47,7 @@ using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Icon;
 using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::Is;
+using solibre::toolkit::testing::KeyDownOn;
 using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::NodeOf;
@@ -101,9 +102,17 @@ void TestAPageOutOfRangeOrARowTheListRefusesIsRefusedAndKeepsTheOldRow() {
   Harness harness;
   Rig rig = Build(harness);
 
-  Expect(Is(rig.sidebar->SetPage(3, {"Delta", Icon(), {}, {}, {}}),
+  Expect(Is(rig.sidebar->SetPage(3, {.title = "Delta",
+                                     .icon = Icon(),
+                                     .header = {},
+                                     .keywords = {},
+                                     .children = {}}),
             Error::kOutOfRange));
-  Expect(Is(rig.sidebar->SetPage(0, {"", Icon(), {}, {}, {}}),
+  Expect(Is(rig.sidebar->SetPage(0, {.title = "",
+                                     .icon = Icon(),
+                                     .header = {},
+                                     .keywords = {},
+                                     .children = {}}),
             Error::kOutOfRange));
   Expect(harness.Run() == 1);
 
@@ -341,11 +350,6 @@ constexpr std::uint32_t kKeyHome = 0xff50;
 constexpr std::uint32_t kKeyUp = 0xff52;
 constexpr std::uint32_t kKeyDown = 0xff54;
 constexpr std::uint32_t kKeyEnd = 0xff57;
-
-Batch KeyDownOn(std::uint32_t keysym, std::uint32_t focus) {
-  return Messages(app::Key{1, keysym, "", true, false, 0,
-                           static_cast<std::int32_t>(focus)});
-}
 
 // Covers: R15: Up, Down, Home and End move the focus among the footer rows,
 // which stop at their ends, and the row the focus is on is the footer's Tab

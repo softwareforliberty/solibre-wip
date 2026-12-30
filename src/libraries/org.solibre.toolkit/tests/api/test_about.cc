@@ -42,7 +42,11 @@ using solibre::toolkit::testing::SentOf;
 
 // An `environment` whose About values are the demo's.
 app::Environment DemoEnvironment() {
-  app::Environment environment{256, 1280, 720, false, "/b.app"};
+  app::Environment environment{.scale = 256,
+                               .width = 1280,
+                               .height = 720,
+                               .desktop = false,
+                               .bundle = "/b.app"};
   environment.about.name = "Demo";
   environment.about.id = "org.solibre.demo";
   environment.about.version = "1.2";
@@ -150,14 +154,16 @@ void TestAQuitClosesTheOpenAboutWindow() {
 void TestTheAboutWindowCountsTowardTheMostWindows() {
   Harness harness;
   for (int each = 0; each < 255; ++each) {
-    (void)harness.MakeWindow(Size{64, 64}, Size{64, 64});
+    (void)harness.MakeWindow(Size{.width = 64, .height = 64},
+                             Size{.width = 64, .height = 64});
   }
 
   InTurns(harness,
           {[] {},
            [&] {
              Expect(harness.App().ShowAbout().has_value());
-             Expect(Is(harness.App().CreateWindow("More", Size{64, 64}, {}),
+             Expect(Is(harness.App().CreateWindow(
+                           "More", Size{.width = 64, .height = 64}, {}),
                        Error::kTooManyWindows));
            }},
           {Messages(DemoEnvironment())});

@@ -89,14 +89,26 @@ class Window {
         fonts_(Open(theme_, files_, scale)),
         layouter_(fonts_, unicode_, scale),
         scale_(scale) {
-    Expect(trees_.Apply(app::CreateWindow{1, "t", width, height, 64, 64, false})
+    Expect(trees_
+               .Apply(app::CreateWindow{.window = 1,
+                                        .title = "t",
+                                        .width = width,
+                                        .height = height,
+                                        .min_width = 64,
+                                        .min_height = 64,
+                                        .resizable = false})
                .has_value());
     (void)trees_.Commit();
   }
 
   void Box(std::uint32_t node, std::uint32_t parent, const Look &look) {
     if (node != 0 && !Added(node)) {
-      Add(app::NodeAdd{1, node, parent, app::NodeKind::kBox, 0, 0});
+      Add(app::NodeAdd{.window = 1,
+                       .node = node,
+                       .parent = parent,
+                       .kind = app::NodeKind::kBox,
+                       .row = 0,
+                       .before = 0});
     }
     app::SetBox box;
     box.window = 1;
@@ -126,7 +138,12 @@ class Window {
             const Look &look, app::TextWrap wrap = app::TextWrap::kWords,
             int max_lines = 0, app::Overflow overflow = app::Overflow::kClip,
             app::TextAlign align = app::TextAlign::kStart) {
-    Add(app::NodeAdd{1, node, parent, app::NodeKind::kText, 0, 0});
+    Add(app::NodeAdd{.window = 1,
+                     .node = node,
+                     .parent = parent,
+                     .kind = app::NodeKind::kText,
+                     .row = 0,
+                     .before = 0});
     app::SetText set;
     set.window = 1;
     set.node = node;
@@ -183,7 +200,12 @@ class Window {
   // font, holding `text`, shown and focused, with a frame drawn.
   void TextArea(int x, int y, int width, int height, const std::string &text,
                 bool focus_ring = true) {
-    Add(app::NodeAdd{1, 1, 0, app::NodeKind::kTextArea, 0, 0});
+    Add(app::NodeAdd{.window = 1,
+                     .node = 1,
+                     .parent = 0,
+                     .kind = app::NodeKind::kTextArea,
+                     .row = 0,
+                     .before = 0});
     app::SetTextArea area;
     area.window = 1;
     area.node = 1;
@@ -209,7 +231,9 @@ class Window {
     app::SetAreaText set;
     set.window = 1;
     set.node = 1;
-    Expect(trees_.Apply(std::move(set), {}, MappedText{keeper, bytes})
+    Expect(trees_
+               .Apply(std::move(set), {},
+                      MappedText{.keeper = keeper, .bytes = bytes})
                .has_value());
     Commit(0);
     (void)scene_->Frame(0, Style());
@@ -220,8 +244,11 @@ class Window {
   // A finger scrolls the area by `dy` device pixels, which shows its bar.
   void Scroll(int dy) {
     scene_->OnScroll(
-        {1, solibre::display::protocol::worker::ScrollSource::kFinger, 0, dy,
-         false},
+        {.window = 1,
+         .source = solibre::display::protocol::worker::ScrollSource::kFinger,
+         .dx = 0,
+         .dy = dy,
+         .stop = false},
         0);
     (void)scene_->Frame(0, Style());
   }
@@ -233,8 +260,12 @@ class Window {
   void Pointer(solibre::display::protocol::worker::PointerKind kind, int x,
                int y) {
     scene_->OnPointer(
-        {1, kind, solibre::display::protocol::worker::Button::kLeft, x * 256,
-         y * 256, 0},
+        {.window = 1,
+         .kind = kind,
+         .button = solibre::display::protocol::worker::Button::kLeft,
+         .x = x * 256,
+         .y = y * 256,
+         .time = 0},
         0, Style());
     (void)scene_->Frame(0, Style());
     for (const auto &pointer : scene_->TakeTextPointers()) {
@@ -252,7 +283,8 @@ class Window {
 
   // The selection of the presses and drags so far is the area's.
   void Select() {
-    Add(app::SetCaret{1, 1, caret_, anchor_});
+    Add(app::SetCaret{
+        .window = 1, .node = 1, .caret = caret_, .anchor = anchor_});
     Commit();
     (void)scene_->Frame(0, Style());
   }
@@ -294,7 +326,9 @@ class Window {
   [[nodiscard]] bool Added(std::uint32_t node) const {
     return seen_.contains(node);
   }
-  Styling Style() { return {&theme_, &layouter_, &unicode_}; }
+  Styling Style() {
+    return {.theme = &theme_, .text = &layouter_, .unicode = &unicode_};
+  }
 
   static Fonts Open(const Theme &theme, MemoryFonts &files, double scale) {
     auto fonts = Fonts::Load(theme, scale, files);
@@ -449,8 +483,11 @@ void TestTheAnimationCaseMatchesItsReference() {
     box.fill = "#e04040";
     window.Box(node, 0, box);
     Expect(window.Trees()
-               .Apply(app::SetTransition{1, node, app::Property::kFill, "1000",
-                                         app::Easing::kLinear})
+               .Apply(app::SetTransition{.window = 1,
+                                         .node = node,
+                                         .property = app::Property::kFill,
+                                         .duration = "1000",
+                                         .easing = app::Easing::kLinear})
                .has_value());
   }
   window.Commit(0);

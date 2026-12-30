@@ -53,6 +53,11 @@ struct PixelRect {
 /// The smallest rectangle that holds both. An empty one adds nothing.
 [[nodiscard]] PixelRect Bounding(const PixelRect &a, const PixelRect &b);
 
+/// The pixels from the edge `left` to `right` and from `top` to `bottom`. It
+/// keeps its place at `left` and `top`, but has no width, or no height, where
+/// the far edge is not past the near one.
+[[nodiscard]] PixelRect FromEdges(int left, int top, int right, int bottom);
+
 /// The smallest whole-pixel rectangle that holds `rect`.
 [[nodiscard]] PixelRect RoundOut(const RectF &rect);
 

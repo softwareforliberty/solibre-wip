@@ -60,7 +60,7 @@ struct WindowOptions {
   bool resizable = true;
   /// The smallest size the window may be resized to: from 64 up to the
   /// window's size.
-  Size minimum{kLeastWindowSide, kLeastWindowSide};
+  Size minimum{.width = kLeastWindowSide, .height = kLeastWindowSide};
 };
 
 // NOLINTEND(misc-non-private-member-variables-in-classes)

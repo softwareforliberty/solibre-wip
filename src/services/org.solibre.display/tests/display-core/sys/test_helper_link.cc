@@ -158,7 +158,8 @@ struct Connected {
 };
 
 Connected Connect(const ListeningHelper &helper) {
-  Connected connected{HelperLink(helper.Path()), UniqueFd()};
+  Connected connected{.link = HelperLink(helper.Path()),
+                      .helper_side = UniqueFd()};
   Expect(connected.link.TryConnect().has_value());
   connected.helper_side = helper.Accept();
   return connected;

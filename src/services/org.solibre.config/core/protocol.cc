@@ -416,7 +416,7 @@ std::vector<KeyValue> GetKeyValues(In &in) {
   std::vector<KeyValue> pairs;
   for (std::size_t i = 0; i < count && in.Ok(); ++i) {
     std::string path = in.Str();
-    pairs.push_back(KeyValue{std::move(path), GetValue(in)});
+    pairs.push_back(KeyValue{.path = std::move(path), .value = GetValue(in)});
   }
   return pairs;
 }
@@ -429,7 +429,7 @@ Kind GetKind(In &in, std::uint8_t byte) {
     in.Fail("unknown tag");
     return Kind{};
   }
-  return Kind{kBases.at(base), (byte & kListBit) != 0};
+  return Kind{.base = kBases.at(base), .list = (byte & kListBit) != 0};
 }
 
 // The constraints and default of a key, after its name.
@@ -503,12 +503,12 @@ MigrationOp GetOp(In &in) {
     case kMoveTag: {
       std::string from = in.Str();
       std::string to = in.Str();
-      return MoveOp{std::move(from), std::move(to)};
+      return MoveOp{.from = std::move(from), .to = std::move(to)};
     }
     case kDropTag:
       return DropOp{in.Str()};
     case kMapEnumTag: {
-      MapEnumOp map{in.Str(), {}};
+      MapEnumOp map{.path = in.Str(), .map = {}};
       const std::size_t count = in.Count(kMaxOps);
       for (std::size_t i = 0; i < count && in.Ok(); ++i) {
         std::string from = in.Str();
@@ -519,11 +519,13 @@ MigrationOp GetOp(In &in) {
     case kConvertTag: {
       std::string path = in.Str();
       const std::size_t conversion = in.U8();
-      if (conversion >= kConversions.size()) {
+      const bool known = conversion < kConversions.size();
+      if (!known) {
         in.Fail("unknown tag");
-        return ConvertOp{std::move(path), kConversions.front()};
       }
-      return ConvertOp{std::move(path), kConversions.at(conversion)};
+      return ConvertOp{.path = std::move(path),
+                       .conversion = known ? kConversions.at(conversion)
+                                           : kConversions.front()};
     }
     default:
       in.Fail("unknown tag");

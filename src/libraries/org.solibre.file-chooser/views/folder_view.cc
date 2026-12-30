@@ -91,7 +91,7 @@ std::unique_ptr<toolkit::Label> MakeNameText(const std::string &text,
                    .value_or(std::make_unique<toolkit::Label>(text));
   Ignore(label->SetOverflow(toolkit::Overflow::kEllipsis));
   Ignore(label->SetGrow(1));
-  Ignore(label->SetMinSize({0, 0}));
+  Ignore(label->SetMinSize({.width = 0, .height = 0}));
   return label;
 }
 
@@ -207,11 +207,11 @@ void FolderView::BuildPlaces() {
   entries.reserve(places_.size());
   for (const SidebarButton &place : places_) {
     entries.emplace_back(toolkit::SidebarRow<std::size_t>{
-        place.label,
-        toolkit::RowIcon::Stock(StockIconOf(place.role)),
-        entries.size(),
-        {},
-        {}});
+        .title = place.label,
+        .icon = toolkit::RowIcon::Stock(StockIconOf(place.role)),
+        .value = entries.size(),
+        .keywords = {},
+        .children = {}});
   }
   Ignore(places_list_->SetRows(std::move(entries)));
 }
@@ -314,10 +314,12 @@ void FolderView::BuildHeader() {
   };
   const ViewOptions &options = browser_->Options();
   const std::array<Part, 4> parts{
-      {{"Name", Column::kName, 0},
-       {"Kind", Column::kKind, kKindWidth},
-       {"Size", Column::kSize, kSizeWidth},
-       {"Modified", Column::kModified, kModifiedWidth}}};
+      {{.name = "Name", .column = Column::kName, .width = 0},
+       {.name = "Kind", .column = Column::kKind, .width = kKindWidth},
+       {.name = "Size", .column = Column::kSize, .width = kSizeWidth},
+       {.name = "Modified",
+        .column = Column::kModified,
+        .width = kModifiedWidth}}};
   for (const Part &part : parts) {
     if (part.column == Column::kModified && !features_.modified_column) {
       continue;
@@ -336,7 +338,7 @@ void FolderView::BuildHeader() {
     Ignore(button->SetContent(std::move(text)));
     if (part.width == 0) {
       Ignore(button->SetGrow(1));
-      Ignore(button->SetMinSize({0, 0}));
+      Ignore(button->SetMinSize({.width = 0, .height = 0}));
     } else {
       Ignore(button->SetWidth(Length::Units(part.width)));
       Ignore(button->SetShrink(0));
@@ -647,7 +649,8 @@ toolkit::TextField *FolderView::OpenField(const std::string &text) {
   if (!holder->Add(std::move(frame))) {
     return nullptr;
   }
-  field_row_ = FieldRow{at, holder, shown, entry};
+  field_row_ =
+      FieldRow{.row = at, .holder = holder, .shown = shown, .field = entry};
   entry->Focus();
   return entry;
 }

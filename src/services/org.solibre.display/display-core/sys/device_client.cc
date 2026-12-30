@@ -130,8 +130,8 @@ std::expected<DeviceHandle, int> DeviceClient::Open(const std::string &path,
   if (path.size() > kMaxOpenPath) {
     return std::unexpected(ENAMETOOLONG);
   }
-  const auto request = devices::Encode(
-      devices::Open{static_cast<std::uint32_t>(flags & ~O_CLOEXEC), path});
+  const auto request = devices::Encode(devices::Open{
+      .flags = static_cast<std::uint32_t>(flags & ~O_CLOEXEC), .path = path});
   if (const auto sent = Transmit(request); !sent) {
     return std::unexpected(sent.error());
   }
@@ -140,8 +140,9 @@ std::expected<DeviceHandle, int> DeviceClient::Open(const std::string &path,
     return std::unexpected(answer.error());
   }
   if (auto *opened = std::get_if<devices::Opened>(&*answer)) {
-    return DeviceHandle{std::move(opened->descriptor), opened->handle,
-                        Generation()};
+    return DeviceHandle{.fd = std::move(opened->descriptor),
+                        .handle = opened->handle,
+                        .generation = Generation()};
   }
   const auto *reply = std::get_if<devices::Reply>(&*answer);
   if (reply != nullptr && reply->status == devices::ReplyStatus::kError) {

@@ -119,22 +119,31 @@ void ExpectOrder(std::vector<ScreenDevice> screens,
 }
 
 void TestScreensComeInCardNumberOrder() {
-  ExpectOrder({{"card2", "b"}, {"card0", "a"}, {"card1", "c"}},
+  ExpectOrder({{.sysname = "card2", .devnode = "b"},
+               {.sysname = "card0", .devnode = "a"},
+               {.sysname = "card1", .devnode = "c"}},
               "card0=a card1=c card2=b");
 }
 
 void TestScreensAreOrderedByNumberNotByName() {
-  ExpectOrder({{"card10", "x"}, {"card9", "y"}, {"card100", "z"}},
+  ExpectOrder({{.sysname = "card10", .devnode = "x"},
+               {.sysname = "card9", .devnode = "y"},
+               {.sysname = "card100", .devnode = "z"}},
               "card9=y card10=x card100=z");
 }
 
 void TestNamesThatAreNotScreensAreLeftOut() {
-  ExpectOrder({{"renderD128", "r"}, {"card1", "a"}, {"card", "n"}}, "card1=a");
+  ExpectOrder({{.sysname = "renderD128", .devnode = "r"},
+               {.sysname = "card1", .devnode = "a"},
+               {.sysname = "card", .devnode = "n"}},
+              "card1=a");
   ExpectOrder({}, "");
 }
 
 void TestScreensOfOneNumberKeepTheirOrder() {
-  ExpectOrder({{"card01", "p"}, {"card1", "q"}, {"card0", "r"}},
+  ExpectOrder({{.sysname = "card01", .devnode = "p"},
+               {.sysname = "card1", .devnode = "q"},
+               {.sysname = "card0", .devnode = "r"}},
               "card0=r card01=p card1=q");
 }
 

@@ -20,6 +20,7 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "harness.h"
+#include "key_down.h"
 #include "protocol/app.h"
 #include "solibre/toolkit/column.h"
 #include "solibre/toolkit/error.h"
@@ -47,6 +48,7 @@ using solibre::toolkit::testing::Batch;
 using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Is;
+using solibre::toolkit::testing::KeyDownOn;
 using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
@@ -60,7 +62,11 @@ SidebarEntry<int> Header(std::string title) {
 }
 
 SidebarEntry<int> Page(std::string title, int value) {
-  return SidebarRow<int>{std::move(title), std::nullopt, value, {}, {}};
+  return SidebarRow<int>{.title = std::move(title),
+                         .icon = std::nullopt,
+                         .value = value,
+                         .keywords = {},
+                         .children = {}};
 }
 
 // A list of the header Pages, the rows Text (1) and Controls (2), the header
@@ -99,7 +105,10 @@ std::uint32_t NodeOf(const std::string &title) {
 }
 
 Batch Click(std::uint32_t node) {
-  return Messages(app::Region{1, node, app::RegionKind::kClicked, 1});
+  return Messages(app::Region{.window = 1,
+                              .region = node,
+                              .kind = app::RegionKind::kClicked,
+                              .count = 1});
 }
 
 void TestEachPageRowIsAButtonOfItsTitleAndAHeaderIsATextInTheWindowTitleFont() {
@@ -226,13 +235,19 @@ void TestARowThatIsRefusedChangesNothing() {
     many.push_back(Page("Row", each));
   }
   Expect(Is(list.SetRows(std::move(many)), Error::kOutOfRange));
-  Expect(
-      Is(list.SetRows({SidebarRow<int>{
-             "Words", std::nullopt, 1, std::vector<std::string>(17, "k"), {}}}),
-         Error::kOutOfRange));
-  Expect(Is(
-      list.SetRows({SidebarRow<int>{"Icon", RowIcon::Bundle(""), 1, {}, {}}}),
-      Error::kOutOfRange));
+  Expect(Is(list.SetRows(
+                {SidebarRow<int>{.title = "Words",
+                                 .icon = std::nullopt,
+                                 .value = 1,
+                                 .keywords = std::vector<std::string>(17, "k"),
+                                 .children = {}}}),
+            Error::kOutOfRange));
+  Expect(Is(list.SetRows({SidebarRow<int>{.title = "Icon",
+                                          .icon = RowIcon::Bundle(""),
+                                          .value = 1,
+                                          .keywords = {},
+                                          .children = {}}}),
+            Error::kOutOfRange));
   Expect(list.Selected() == std::optional<int>(1));
   Expect(harness.Run() == 1);
 
@@ -254,11 +269,13 @@ SidebarList<int> &PlaceTree(Harness &harness) {
   entries.push_back(Header("Content"));
   entries.push_back(Page("Text", 1));
   SidebarRow<int> controls{
-      "Controls",
-      std::nullopt,
-      2,
-      {"buttons"},
-      {{"Checkbox", 21, {}}, {"Radio group", 22, {"options"}}}};
+      .title = "Controls",
+      .icon = std::nullopt,
+      .value = 2,
+      .keywords = {"buttons"},
+      .children = {
+          {.title = "Checkbox", .value = 21, .keywords = {}},
+          {.title = "Radio group", .value = 22, .keywords = {"options"}}}};
   entries.emplace_back(std::move(controls));
   entries.push_back(Page("Sidebar", 3));
   Expect(made->SetRows(std::move(entries)).has_value());
@@ -294,11 +311,6 @@ bool RowHidden(Harness &harness, std::uint32_t node) {
   }
   Expect(false);
   return false;
-}
-
-Batch KeyDownOn(std::uint32_t keysym, std::uint32_t focus) {
-  return Messages(app::Key{1, keysym, "", true, false, 0,
-                           static_cast<std::int32_t>(focus)});
 }
 
 // A window of `PlaceTree`, the node of each of its buttons by label, and the
@@ -593,15 +605,21 @@ void TestRightExpandsAParentAndLeftMovesFromAChildToItsParent() {
 
 void TestAKeyWithTheFocusOutsideTheListOrAReleaseIsNotTaken() {
   Tree tree;
-  app::Key release{1,
-                   kDown,
-                   "",
-                   false,
-                   false,
-                   0,
-                   static_cast<std::int32_t>(tree.Node("Text"))};
+  app::Key release{.window = 1,
+                   .keysym = kDown,
+                   .text = "",
+                   .pressed = false,
+                   .repeat = false,
+                   .modifiers = 0,
+                   .focus = static_cast<std::int32_t>(tree.Node("Text"))};
 
-  Expect(tree.harness.Run({Messages(app::Key{1, kDown, "", true, false, 0, -1}),
+  Expect(tree.harness.Run({Messages(app::Key{.window = 1,
+                                             .keysym = kDown,
+                                             .text = "",
+                                             .pressed = true,
+                                             .repeat = false,
+                                             .modifiers = 0,
+                                             .focus = -1}),
                            Messages(release)}) == 1);
 
   Expect(tree.heard.empty() && !tree.list.Selected());
@@ -624,15 +642,22 @@ void TestARowWithAStockIconShowsItAndAnUnreadableIconKeepsItsPlaceEmpty() {
   harness.Platform().icons.AddThemeIcon("/theme", "sidebar", 16);
   auto made = std::make_unique<SidebarList<int>>(harness.App());
   std::vector<SidebarEntry<int>> entries;
-  entries.emplace_back(
-      SidebarRow<int>{"With",
-                      RowIcon::Stock(solibre::toolkit::StockIcon::kSidebar),
-                      1,
-                      {},
-                      {}});
-  entries.emplace_back(
-      SidebarRow<int>{"Missing", RowIcon::Bundle("missing"), 2, {}, {}});
-  entries.emplace_back(SidebarRow<int>{"Plain", std::nullopt, 3, {}, {}});
+  entries.emplace_back(SidebarRow<int>{
+      .title = "With",
+      .icon = RowIcon::Stock(solibre::toolkit::StockIcon::kSidebar),
+      .value = 1,
+      .keywords = {},
+      .children = {}});
+  entries.emplace_back(SidebarRow<int>{.title = "Missing",
+                                       .icon = RowIcon::Bundle("missing"),
+                                       .value = 2,
+                                       .keywords = {},
+                                       .children = {}});
+  entries.emplace_back(SidebarRow<int>{.title = "Plain",
+                                       .icon = std::nullopt,
+                                       .value = 3,
+                                       .keywords = {},
+                                       .children = {}});
   Expect(made->SetRows(std::move(entries)).has_value());
   Expect(harness.MakeWindow().SetContent(std::move(made)).has_value());
 

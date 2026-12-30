@@ -34,7 +34,7 @@ constexpr app::CellKind kNumber = app::CellKind::kNumber;
 // The text and kind of a cell as held, or `none` for an unset one.
 std::string Held(const GridCells &cells, std::uint32_t row,
                  std::uint32_t column) {
-  const auto held = cells.At(CellPos{row, column});
+  const auto held = cells.At(CellPos{.row = row, .column = column});
   if (!held) {
     return "none";
   }
@@ -46,8 +46,8 @@ void TestAGroupSetsEachOfItsCells() {
   TrackingAllocator allocator;
   GridCells cells(allocator);
   GridGroup group(allocator);
-  Expect(group.Add({0, 0, kStart, "one"}));
-  Expect(group.Add({3, 2, kNumber, "2.5"}));
+  Expect(group.Add({.row = 0, .column = 0, .kind = kStart, .text = "one"}));
+  Expect(group.Add({.row = 3, .column = 2, .kind = kNumber, .text = "2.5"}));
   Expect(group.Size() == 2);
   Expect(cells.Apply(group));
   Expect(Held(cells, 0, 0) == "one/0");
@@ -60,7 +60,7 @@ void TestAppliedTextsMoveOutOfTheGroupAndNothingIsCopied() {
   TrackingAllocator allocator;
   GridCells cells(allocator);
   GridGroup group(allocator);
-  Expect(group.Add({0, 0, kStart, "text"}));
+  Expect(group.Add({.row = 0, .column = 0, .kind = kStart, .text = "text"}));
   const std::size_t before = allocator.Live();
   Expect(cells.Apply(group));
   // The table is the one new block; the text and the group's array are
@@ -73,8 +73,8 @@ void TestALaterSetOfACellWinsWithinAGroup() {
   TrackingAllocator allocator;
   GridCells cells(allocator);
   GridGroup group(allocator);
-  Expect(group.Add({1, 1, kStart, "a"}));
-  Expect(group.Add({1, 1, kEnd, "b"}));
+  Expect(group.Add({.row = 1, .column = 1, .kind = kStart, .text = "a"}));
+  Expect(group.Add({.row = 1, .column = 1, .kind = kEnd, .text = "b"}));
   Expect(cells.Apply(group));
   Expect(Held(cells, 1, 1) == "b/1");
   Expect(cells.Size() == 1);
@@ -84,10 +84,10 @@ void TestAnEmptyTextClearsTheCell() {
   TrackingAllocator allocator;
   GridCells cells(allocator);
   GridGroup first(allocator);
-  Expect(first.Add({2, 2, kStart, "x"}));
+  Expect(first.Add({.row = 2, .column = 2, .kind = kStart, .text = "x"}));
   Expect(cells.Apply(first));
   GridGroup second(allocator);
-  Expect(second.Add({2, 2, kStart, ""}));
+  Expect(second.Add({.row = 2, .column = 2, .kind = kStart, .text = ""}));
   Expect(cells.Apply(second));
   Expect(Held(cells, 2, 2) == "none");
   Expect(cells.Size() == 0);
@@ -98,10 +98,11 @@ void TestASetOverAHeldCellReplacesItsTextAndKind() {
   TrackingAllocator allocator;
   GridCells cells(allocator);
   GridGroup first(allocator);
-  Expect(first.Add({0, 5, kStart, "long text"}));
+  Expect(
+      first.Add({.row = 0, .column = 5, .kind = kStart, .text = "long text"}));
   Expect(cells.Apply(first));
   GridGroup second(allocator);
-  Expect(second.Add({0, 5, kNumber, "7"}));
+  Expect(second.Add({.row = 0, .column = 5, .kind = kNumber, .text = "7"}));
   Expect(cells.Apply(second));
   Expect(Held(cells, 0, 5) == "7/2");
   Expect(cells.Bytes() == 1);
@@ -114,7 +115,10 @@ void TestTheTableGrowsWithManyCells() {
   for (std::uint32_t batch = 0; batch < 10; ++batch) {
     GridGroup group(allocator);
     for (std::uint32_t i = 0; i < 100; ++i) {
-      Expect(group.Add({batch * 100 + i, i % 26, kStart, "c"}));
+      Expect(group.Add({.row = batch * 100 + i,
+                        .column = i % 26,
+                        .kind = kStart,
+                        .text = "c"}));
     }
     Expect(cells.Apply(group));
   }
@@ -127,16 +131,16 @@ void TestAGroupWhoseAddFailedIsRefusedAndChangesNothing() {
   TrackingAllocator allocator;
   GridCells cells(allocator);
   GridGroup base(allocator);
-  Expect(base.Add({0, 0, kStart, "keep"}));
+  Expect(base.Add({.row = 0, .column = 0, .kind = kStart, .text = "keep"}));
   Expect(cells.Apply(base));
   GridGroup group(allocator);
-  Expect(group.Add({1, 1, kStart, "x"}));
+  Expect(group.Add({.row = 1, .column = 1, .kind = kStart, .text = "x"}));
   allocator.FailFrom(0);
-  Expect(!group.Add({2, 2, kStart, "y"}));
+  Expect(!group.Add({.row = 2, .column = 2, .kind = kStart, .text = "y"}));
   allocator.FailNone();
   Expect(group.Refused());
   // Once refused, a group takes no more, and never applies.
-  Expect(!group.Add({3, 3, kStart, "z"}));
+  Expect(!group.Add({.row = 3, .column = 3, .kind = kStart, .text = "z"}));
   Expect(!cells.Apply(group));
   Expect(Held(cells, 0, 0) == "keep/0");
   Expect(Held(cells, 1, 1) == "none");
@@ -155,7 +159,9 @@ void TestEveryAllocationOfAddFailingInTurnFreesAll() {
       allocator.FailAt(failing);
       bool all = true;
       for (std::uint32_t i = 0; i < 20; ++i) {
-        all = group.Add({i, 0, kStart, "text"}) && all;
+        all = group.Add(
+                  {.row = i, .column = 0, .kind = kStart, .text = "text"}) &&
+              all;
       }
       allocator.FailNone();
       Expect(all == !group.Refused());
@@ -173,12 +179,12 @@ void TestEveryAllocationOfApplyFailingInTurnChangesNothing() {
       GridCells cells(allocator);
       GridGroup old(allocator);
       for (std::uint32_t i = 0; i < 5; ++i) {
-        Expect(old.Add({i, 0, kStart, "old"}));
+        Expect(old.Add({.row = i, .column = 0, .kind = kStart, .text = "old"}));
       }
       Expect(cells.Apply(old));
       GridGroup group(allocator);
       for (std::uint32_t i = 0; i < 40; ++i) {
-        Expect(group.Add({i, 0, kEnd, "new"}));
+        Expect(group.Add({.row = i, .column = 0, .kind = kEnd, .text = "new"}));
       }
       allocator.FailAt(failing);
       const bool applied = cells.Apply(group);
@@ -202,7 +208,7 @@ void TestAnApplyAllocatesOnlyTheTablesGrowth() {
   GridCells cells(allocator);
   GridGroup group(allocator);
   for (std::uint32_t i = 0; i < 30; ++i) {
-    Expect(group.Add({i, 0, kStart, "t"}));
+    Expect(group.Add({.row = i, .column = 0, .kind = kStart, .text = "t"}));
   }
   allocator.FailNone();
   Expect(cells.Apply(group));
@@ -210,7 +216,7 @@ void TestAnApplyAllocatesOnlyTheTablesGrowth() {
   Expect(allocator.Allocations() == 1);
   GridGroup again(allocator);
   for (std::uint32_t i = 0; i < 30; ++i) {
-    Expect(again.Add({i, 0, kStart, "u"}));
+    Expect(again.Add({.row = i, .column = 0, .kind = kStart, .text = "u"}));
   }
   allocator.FailNone();
   Expect(cells.Apply(again));
@@ -222,10 +228,11 @@ void TestDropPastRemovesTheGroupsCellsOutsideTheNewSize() {
   TrackingAllocator allocator;
   GridCells cells(allocator);
   GridGroup group(allocator);
-  Expect(group.Add({0, 0, kStart, "in"}));
-  Expect(group.Add({5, 0, kStart, "row out"}));
-  Expect(group.Add({0, 5, kStart, "column out"}));
-  Expect(group.Add({4, 4, kStart, "edge"}));
+  Expect(group.Add({.row = 0, .column = 0, .kind = kStart, .text = "in"}));
+  Expect(group.Add({.row = 5, .column = 0, .kind = kStart, .text = "row out"}));
+  Expect(
+      group.Add({.row = 0, .column = 5, .kind = kStart, .text = "column out"}));
+  Expect(group.Add({.row = 4, .column = 4, .kind = kStart, .text = "edge"}));
   group.DropPast(5, 5);
   Expect(group.Size() == 2);
   Expect(cells.Apply(group));
@@ -240,7 +247,7 @@ void TestResizeDropsHeldCellsPastTheSizeAndAllocatesNothing() {
   GridCells cells(allocator);
   GridGroup group(allocator);
   for (std::uint32_t row = 0; row < 10; ++row) {
-    Expect(group.Add({row, row, kStart, "d"}));
+    Expect(group.Add({.row = row, .column = row, .kind = kStart, .text = "d"}));
   }
   Expect(cells.Apply(group));
   allocator.FailFrom(0);
@@ -259,7 +266,10 @@ void TestAShrinkOfAFullTableThenAGroupStillApplies() {
     for (std::uint32_t batch = 0; batch < 20; ++batch) {
       GridGroup group(allocator);
       for (std::uint32_t i = 0; i < 100; ++i) {
-        Expect(group.Add({batch * 100 + i, 0, kStart, "full"}));
+        Expect(group.Add({.row = batch * 100 + i,
+                          .column = 0,
+                          .kind = kStart,
+                          .text = "full"}));
       }
       Expect(cells.Apply(group));
     }
@@ -268,7 +278,7 @@ void TestAShrinkOfAFullTableThenAGroupStillApplies() {
     Expect(cells.Size() == 10);
     GridGroup group(allocator);
     for (std::uint32_t i = 0; i < 10; ++i) {
-      Expect(group.Add({i, 0, kEnd, "after"}));
+      Expect(group.Add({.row = i, .column = 0, .kind = kEnd, .text = "after"}));
     }
     Expect(cells.Apply(group));
     Expect(Held(cells, 9, 0) == "after/1");
@@ -283,10 +293,12 @@ void TestAGroupAndATableGiveEverythingBack() {
   {
     GridCells cells(allocator);
     GridGroup group(allocator);
-    Expect(group.Add({0, 0, kStart, "applied"}));
+    Expect(
+        group.Add({.row = 0, .column = 0, .kind = kStart, .text = "applied"}));
     Expect(cells.Apply(group));
     GridGroup unapplied(allocator);
-    Expect(unapplied.Add({1, 1, kStart, "never applied"}));
+    Expect(unapplied.Add(
+        {.row = 1, .column = 1, .kind = kStart, .text = "never applied"}));
   }
   Expect(allocator.Live() == 0);
   Expect(allocator.LiveBytes() == 0);
@@ -295,11 +307,12 @@ void TestAGroupAndATableGiveEverythingBack() {
 void TestAGroupListsItsCellsInOrder() {
   TrackingAllocator allocator;
   GridGroup group(allocator);
-  Expect(group.Add({4, 1, kStart, "a"}));
-  Expect(group.Add({0, 9, kEnd, ""}));
+  Expect(group.Add({.row = 4, .column = 1, .kind = kStart, .text = "a"}));
+  Expect(group.Add({.row = 0, .column = 9, .kind = kEnd, .text = ""}));
   const auto cells = group.Cells();
   Expect(cells.size() == 2);
-  Expect(cells.at(0) == CellPos{4, 1} && cells.at(1) == CellPos{0, 9});
+  Expect(cells.at(0) == CellPos{.row = 4, .column = 1} &&
+         cells.at(1) == CellPos{.row = 0, .column = 9});
 }
 
 void TestNumberSyntaxIsAFiniteNumberAndNothingElse() {

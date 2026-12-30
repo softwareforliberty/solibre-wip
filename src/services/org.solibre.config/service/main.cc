@@ -44,8 +44,9 @@ config::AccessPolicy Policy() {
   config::AccessPolicy policy;
   policy.app_uid = SOLIBRE_IDENTITY_APP_UID;
   policy.systems = {
-      {SOLIBRE_IDENTITY_DISPLAY_UID, SOLIBRE_DISPLAY_BUNDLE},
-      {SOLIBRE_IDENTITY_PINNED_PLACES_UID, SOLIBRE_PINNED_PLACES_BUNDLE}};
+      {.uid = SOLIBRE_IDENTITY_DISPLAY_UID, .bundle = SOLIBRE_DISPLAY_BUNDLE},
+      {.uid = SOLIBRE_IDENTITY_PINNED_PLACES_UID,
+       .bundle = SOLIBRE_PINNED_PLACES_BUNDLE}};
   policy.reserved = {SOLIBRE_DISPLAY_BUNDLE, SOLIBRE_ACCOUNTS_BUNDLE,
                      SOLIBRE_PINNED_PLACES_BUNDLE};
   return policy;

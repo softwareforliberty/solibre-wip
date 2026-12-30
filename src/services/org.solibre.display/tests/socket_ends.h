@@ -24,7 +24,7 @@ inline Ends MakeEnds() {
   std::array<int, 2> fds{};
   Expect(::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, fds.data()) ==
          0);
-  return {kit::UniqueFd(fds[0]), kit::UniqueFd(fds[1])};
+  return {.client = kit::UniqueFd(fds[0]), .worker = kit::UniqueFd(fds[1])};
 }
 
 }  // namespace solibre::display::testing

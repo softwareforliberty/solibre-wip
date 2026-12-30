@@ -14,9 +14,10 @@ constexpr std::uint32_t kLetters = 26;
 }  // namespace
 
 GridBox CellBox(CellPos cell) {
-  return {kGridRowHeaderWidth + kGridColumnWidth * cell.column,
-          kGridColumnHeaderHeight + kGridRowHeight * cell.row, kGridColumnWidth,
-          kGridRowHeight};
+  return {.x = kGridRowHeaderWidth + kGridColumnWidth * cell.column,
+          .y = kGridColumnHeaderHeight + kGridRowHeight * cell.row,
+          .width = kGridColumnWidth,
+          .height = kGridRowHeight};
 }
 
 GridHit CellAt(double x, double y, double scroll_x, double scroll_y,
@@ -25,7 +26,7 @@ GridHit CellAt(double x, double y, double scroll_x, double scroll_y,
     return {};
   }
   if (x < kGridRowHeaderWidth || y < kGridColumnHeaderHeight) {
-    return {GridHit::Kind::kHeader, {}};
+    return {.kind = GridHit::Kind::kHeader, .cell = {}};
   }
   const double column =
       std::floor((x - kGridRowHeaderWidth + scroll_x) / kGridColumnWidth);
@@ -34,9 +35,9 @@ GridHit CellAt(double x, double y, double scroll_x, double scroll_y,
   if (column < 0 || row < 0 || column >= columns || row >= rows) {
     return {};
   }
-  return {
-      GridHit::Kind::kCell,
-      {static_cast<std::uint32_t>(row), static_cast<std::uint32_t>(column)}};
+  return {.kind = GridHit::Kind::kCell,
+          .cell = {.row = static_cast<std::uint32_t>(row),
+                   .column = static_cast<std::uint32_t>(column)}};
 }
 
 std::string ColumnName(std::uint32_t column) {

@@ -49,38 +49,52 @@ using solibre::testing::Expect;
 
 // The window the point is over, or a key of no window.
 WindowKey OwnerAt(const WindowStack &stack, double x, double y) {
-  const std::optional<Hit> hit = stack.At(PointF{x, y});
+  const std::optional<Hit> hit = stack.At(PointF{.x = x, .y = y});
   return hit ? hit->window : WindowKey{};
 }
 
-constexpr WindowKey kA{1, 1};
-constexpr WindowKey kB{1, 2};
-constexpr WindowKey kC{2, 1};
+constexpr WindowKey kA{.app = 1, .id = 1};
+constexpr WindowKey kB{.app = 1, .id = 2};
+constexpr WindowKey kC{.app = 2, .id = 1};
 
 void TestTheFirstWindowIsAt40And72AndEachNextOne32RightAndDown() {
   WindowStack stack(800, 600);
   const Window *first = stack.Place(kA, "a", 100, 80);
-  Expect(first != nullptr && first->content == PixelRect{40, 72, 100, 80});
+  Expect(first != nullptr &&
+         first->content ==
+             PixelRect{.x = 40, .y = 72, .width = 100, .height = 80});
   const Window *second = stack.Place(kB, "b", 50, 50);
-  Expect(second != nullptr && second->content == PixelRect{72, 104, 50, 50});
+  Expect(second != nullptr &&
+         second->content ==
+             PixelRect{.x = 72, .y = 104, .width = 50, .height = 50});
   const Window *third = stack.Place(kC, "c", 60, 60);
-  Expect(third != nullptr && third->content == PixelRect{104, 136, 60, 60});
+  Expect(third != nullptr &&
+         third->content ==
+             PixelRect{.x = 104, .y = 136, .width = 60, .height = 60});
 }
 
 void TestAWindowWhoseFrameWouldLeaveTheScreenStartsAgainAt40And72() {
   WindowStack stack(200, 400);
-  Expect(stack.Place(kA, "a", 100, 80)->content == PixelRect{40, 72, 100, 80});
+  Expect(stack.Place(kA, "a", 100, 80)->content ==
+         PixelRect{.x = 40, .y = 72, .width = 100, .height = 80});
   // 72 + 32 + 80 would put the frame's bottom past 200 only when taller.
-  Expect(stack.Place(kB, "b", 100, 80)->content == PixelRect{72, 104, 100, 80});
-  Expect(stack.Place(kC, "c", 100, 80)->content == PixelRect{40, 72, 100, 80});
+  Expect(stack.Place(kB, "b", 100, 80)->content ==
+         PixelRect{.x = 72, .y = 104, .width = 100, .height = 80});
+  Expect(stack.Place(kC, "c", 100, 80)->content ==
+         PixelRect{.x = 40, .y = 72, .width = 100, .height = 80});
 }
 
 void TestAWindowGivenItsPlaceKeepsItAndLeavesTheOrderAlone() {
   WindowStack stack(800, 600);
-  Expect(stack.Place(kA, "a", 100, 80)->content == PixelRect{40, 72, 100, 80});
-  const Window *kept = stack.Place(kB, "b", 30, 30, PixelRect{300, 200, 0, 0});
-  Expect(kept != nullptr && kept->content == PixelRect{300, 200, 30, 30});
-  Expect(stack.Place(kC, "c", 60, 60)->content == PixelRect{72, 104, 60, 60});
+  Expect(stack.Place(kA, "a", 100, 80)->content ==
+         PixelRect{.x = 40, .y = 72, .width = 100, .height = 80});
+  const Window *kept = stack.Place(
+      kB, "b", 30, 30, PixelRect{.x = 300, .y = 200, .width = 0, .height = 0});
+  Expect(kept != nullptr &&
+         kept->content ==
+             PixelRect{.x = 300, .y = 200, .width = 30, .height = 30});
+  Expect(stack.Place(kC, "c", 60, 60)->content ==
+         PixelRect{.x = 72, .y = 104, .width = 60, .height = 60});
 }
 
 void TestAWindowThatIsThereAlreadyIsNotPlacedAgain() {
@@ -109,7 +123,7 @@ void TestRaisingMovesAWindowToTheTopAndKeepsTheOrderOfTheRest() {
   const auto &order = stack.BottomToTop();
   Expect(order.at(0).key == kB && order.at(1).key == kC &&
          order.at(2).key == kA);
-  stack.Raise(WindowKey{9, 9});
+  stack.Raise(WindowKey{.app = 9, .id = 9});
   Expect(stack.BottomToTop().back().key == kA);
 }
 
@@ -141,14 +155,15 @@ void TestRemovingTheFocusedWindowLeavesNoneFocused() {
 // title bar (100, 72) 200 by 28, its close square (106, 76) 20 by 20.
 WindowStack OneWindow() {
   WindowStack stack(800, 600);
-  stack.Place(kA, "a", 200, 100, PixelRect{100, 100, 0, 0});
+  stack.Place(kA, "a", 200, 100,
+              PixelRect{.x = 100, .y = 100, .width = 0, .height = 0});
   return stack;
 }
 
 void TestAPointIsOverTheContentTheCloseButtonTheTitleBarOrTheBorder() {
   const WindowStack stack = OneWindow();
   const auto part = [&stack](double x, double y) {
-    const std::optional<Hit> hit = stack.At(PointF{x, y});
+    const std::optional<Hit> hit = stack.At(PointF{.x = x, .y = y});
     return hit ? std::optional<Part>(hit->part) : std::nullopt;
   };
   Expect(part(150, 150) == Part::kContent);
@@ -168,8 +183,10 @@ void TestAPointIsOverTheContentTheCloseButtonTheTitleBarOrTheBorder() {
 
 void TestTheTopmostWindowThePointIsInWins() {
   WindowStack stack(800, 600);
-  stack.Place(kA, "a", 200, 100, PixelRect{100, 100, 0, 0});
-  stack.Place(kB, "b", 200, 100, PixelRect{150, 120, 0, 0});
+  stack.Place(kA, "a", 200, 100,
+              PixelRect{.x = 100, .y = 100, .width = 0, .height = 0});
+  stack.Place(kB, "b", 200, 100,
+              PixelRect{.x = 150, .y = 120, .width = 0, .height = 0});
   Expect(OwnerAt(stack, 160, 130) == kB);
   Expect(OwnerAt(stack, 110, 110) == kA);
   stack.Raise(kA);
@@ -178,19 +195,24 @@ void TestTheTopmostWindowThePointIsInWins() {
 
 void TestAMoveKeeps32UnitsOfTheTitleBarOnTheScreen() {
   WindowStack stack(800, 600);
-  stack.Place(kA, "a", 200, 100, PixelRect{100, 100, 0, 0});
+  stack.Place(kA, "a", 200, 100,
+              PixelRect{.x = 100, .y = 100, .width = 0, .height = 0});
   stack.MoveBy(kA, 10, -5);
-  Expect(stack.Find(kA)->content == PixelRect{110, 95, 200, 100});
+  Expect(stack.Find(kA)->content ==
+         PixelRect{.x = 110, .y = 95, .width = 200, .height = 100});
   stack.MoveBy(kA, -1000, -1000);
-  Expect(stack.Find(kA)->content == PixelRect{-168, 57, 200, 100});
+  Expect(stack.Find(kA)->content ==
+         PixelRect{.x = -168, .y = 57, .width = 200, .height = 100});
   stack.MoveBy(kA, 5000, 5000);
-  Expect(stack.Find(kA)->content == PixelRect{768, 600, 200, 100});
-  stack.MoveBy(WindowKey{9, 9}, 1, 1);
+  Expect(stack.Find(kA)->content ==
+         PixelRect{.x = 768, .y = 600, .width = 200, .height = 100});
+  stack.MoveBy(WindowKey{.app = 9, .id = 9}, 1, 1);
 }
 
 void TestANarrowWindowKeepsItsWholeTitleBarHorizontally() {
   WindowStack stack(800, 600);
-  stack.Place(kA, "a", 20, 20, PixelRect{100, 100, 0, 0});
+  stack.Place(kA, "a", 20, 20,
+              PixelRect{.x = 100, .y = 100, .width = 0, .height = 0});
   stack.MoveBy(kA, -1000, 0);
   Expect(stack.Find(kA)->content.x == 0);
 }
@@ -212,20 +234,24 @@ void TestAWindowHoldsItsLeaseUntilItIsRemoved() {
 }
 
 void TestAFrameIsTheContentWithItsTitleBarAndBorder() {
-  const PixelRect frame = FrameOf(PixelRect{100, 100, 200, 100});
-  Expect(frame == PixelRect{99, 71, 202, 130});
+  const PixelRect frame =
+      FrameOf(PixelRect{.x = 100, .y = 100, .width = 200, .height = 100});
+  Expect(frame == PixelRect{.x = 99, .y = 71, .width = 202, .height = 130});
 }
 
 // A resizable window at (100, 100), 200 by 100, minimum 64 by 64: its frame is
 // (99, 71) to (301, 201), so its resize band is 5 units outside that.
 WindowStack ResizableWindow() {
   WindowStack stack(800, 600);
-  stack.Place(kA, "a", 200, 100, PixelRect{100, 100, 0, 0})->resizable = true;
+  stack
+      .Place(kA, "a", 200, 100,
+             PixelRect{.x = 100, .y = 100, .width = 0, .height = 0})
+      ->resizable = true;
   return stack;
 }
 
 std::optional<ResizeEdge> EdgeAt(const WindowStack &stack, double x, double y) {
-  const std::optional<Hit> hit = stack.At(PointF{x, y});
+  const std::optional<Hit> hit = stack.At(PointF{.x = x, .y = y});
   if (!hit || hit->part != Part::kResize) {
     return std::nullopt;
   }
@@ -276,12 +302,13 @@ void TestTheBandWithin12UnitsOfACornerGivesTheCorner() {
 // and the frame itself is never in it.
 void TestOnlyAResizableWindowHasABandAndTheFrameIsNotInIt() {
   WindowStack fixed(800, 600);
-  fixed.Place(kA, "a", 200, 100, PixelRect{100, 100, 0, 0});
-  Expect(!fixed.At(PointF{303, 150}).has_value());
+  fixed.Place(kA, "a", 200, 100,
+              PixelRect{.x = 100, .y = 100, .width = 0, .height = 0});
+  Expect(!fixed.At(PointF{.x = 303, .y = 150}).has_value());
   const WindowStack stack = ResizableWindow();
-  const std::optional<Hit> border = stack.At(PointF{300.5, 150});
+  const std::optional<Hit> border = stack.At(PointF{.x = 300.5, .y = 150});
   Expect(border && border->part == Part::kBorder);
-  const std::optional<Hit> edge = stack.At(PointF{303, 150});
+  const std::optional<Hit> edge = stack.At(PointF{.x = 303, .y = 150});
   Expect(edge && edge->window == kA && edge->part == Part::kResize);
 }
 
@@ -289,12 +316,16 @@ void TestOnlyAResizableWindowHasABandAndTheFrameIsNotInIt() {
 // before a window below it and after a window above it.
 void TestABandTakesThePointerAfterWindowsAboveAndBeforeThoseBelow() {
   WindowStack stack(800, 600);
-  stack.Place(kB, "b", 200, 100, PixelRect{250, 100, 0, 0});
-  stack.Place(kA, "a", 200, 100, PixelRect{100, 100, 0, 0})->resizable = true;
+  stack.Place(kB, "b", 200, 100,
+              PixelRect{.x = 250, .y = 100, .width = 0, .height = 0});
+  stack
+      .Place(kA, "a", 200, 100,
+             PixelRect{.x = 100, .y = 100, .width = 0, .height = 0})
+      ->resizable = true;
   // A's right band is over B's content, and A is above B.
   Expect(EdgeAt(stack, 303, 150) == ResizeEdge::kRight);
   stack.Raise(kB);
-  const std::optional<Hit> over = stack.At(PointF{303, 150});
+  const std::optional<Hit> over = stack.At(PointF{.x = 303, .y = 150});
   Expect(over && over->window == kB && over->part == Part::kContent);
 }
 
@@ -302,29 +333,29 @@ void TestResizingFromTheRightEdgeChangesOnlyTheWidth() {
   WindowStack stack = ResizableWindow();
   const PixelRect start = stack.Find(kA)->content;
   const PixelRect grown = stack.Resize(kA, ResizeEdge::kRight, start, 30, 999);
-  Expect(grown == PixelRect{100, 100, 230, 100});
+  Expect(grown == PixelRect{.x = 100, .y = 100, .width = 230, .height = 100});
   Expect(stack.Find(kA)->content == grown);
   Expect(stack.Resize(kA, ResizeEdge::kBottom, start, 999, -20) ==
-         PixelRect{100, 100, 200, 80});
+         PixelRect{.x = 100, .y = 100, .width = 200, .height = 80});
 }
 
 void TestResizingFromTheLeftOrTopEdgeMovesTheOppositeEdgeNever() {
   WindowStack stack = ResizableWindow();
   const PixelRect start = stack.Find(kA)->content;
   Expect(stack.Resize(kA, ResizeEdge::kLeft, start, -20, 0) ==
-         PixelRect{80, 100, 220, 100});
+         PixelRect{.x = 80, .y = 100, .width = 220, .height = 100});
   Expect(stack.Resize(kA, ResizeEdge::kLeft, start, 30, 0) ==
-         PixelRect{130, 100, 170, 100});
+         PixelRect{.x = 130, .y = 100, .width = 170, .height = 100});
   Expect(stack.Resize(kA, ResizeEdge::kTop, start, 0, -30) ==
-         PixelRect{100, 70, 200, 130});
+         PixelRect{.x = 100, .y = 70, .width = 200, .height = 130});
   Expect(stack.Resize(kA, ResizeEdge::kTopLeft, start, 10, 10) ==
-         PixelRect{110, 110, 190, 90});
+         PixelRect{.x = 110, .y = 110, .width = 190, .height = 90});
   Expect(stack.Resize(kA, ResizeEdge::kBottomRight, start, 10, 10) ==
-         PixelRect{100, 100, 210, 110});
+         PixelRect{.x = 100, .y = 100, .width = 210, .height = 110});
   Expect(stack.Resize(kA, ResizeEdge::kTopRight, start, 10, 10) ==
-         PixelRect{100, 110, 210, 90});
+         PixelRect{.x = 100, .y = 110, .width = 210, .height = 90});
   Expect(stack.Resize(kA, ResizeEdge::kBottomLeft, start, 10, 10) ==
-         PixelRect{110, 100, 190, 110});
+         PixelRect{.x = 110, .y = 100, .width = 190, .height = 110});
 }
 
 // Covers: toolkit-demo R47: the size stays between the window's minimum and
@@ -335,15 +366,15 @@ void TestAResizeKeepsTheMinimumAndTheMostOf4096Units() {
   stack.Find(kA)->min_height = 90;
   const PixelRect start = stack.Find(kA)->content;
   Expect(stack.Resize(kA, ResizeEdge::kRight, start, -500, 0) ==
-         PixelRect{100, 100, 120, 100});
+         PixelRect{.x = 100, .y = 100, .width = 120, .height = 100});
   Expect(stack.Resize(kA, ResizeEdge::kLeft, start, 500, 0) ==
-         PixelRect{180, 100, 120, 100});
+         PixelRect{.x = 180, .y = 100, .width = 120, .height = 100});
   Expect(stack.Resize(kA, ResizeEdge::kTop, start, 0, 500) ==
-         PixelRect{100, 110, 200, 90});
+         PixelRect{.x = 100, .y = 110, .width = 200, .height = 90});
   Expect(stack.Resize(kA, ResizeEdge::kBottomRight, start, 9000, 9000) ==
-         PixelRect{100, 100, 4096, 4096});
+         PixelRect{.x = 100, .y = 100, .width = 4096, .height = 4096});
   Expect(stack.Resize(kA, ResizeEdge::kLeft, start, -9000, 0) ==
-         PixelRect{-3796, 100, 4096, 100});
+         PixelRect{.x = -3796, .y = 100, .width = 4096, .height = 100});
 }
 
 // Covers: toolkit-demo R47: at least 32 units of the title bar stay on screen.
@@ -353,49 +384,58 @@ void TestAResizeKeepsTheTitleBarOnTheScreen() {
   // The top edge goes no higher than the frame's top at the menu bar's bottom
   // edge (R40), and the bottom edge stays where it was.
   Expect(stack.Resize(kA, ResizeEdge::kTop, start, 0, -500) ==
-         PixelRect{100, 57, 200, 143});
+         PixelRect{.x = 100, .y = 57, .width = 200, .height = 143});
   // A left edge dragged right keeps 32 units of the title bar on the screen,
   // as far as the right edge allows.
   WindowStack right(800, 600);
-  right.Place(kA, "a", 200, 100, PixelRect{700, 100, 0, 0})->resizable = true;
+  right
+      .Place(kA, "a", 200, 100,
+             PixelRect{.x = 700, .y = 100, .width = 0, .height = 0})
+      ->resizable = true;
   const PixelRect far = right.Find(kA)->content;
   Expect(right.Resize(kA, ResizeEdge::kLeft, far, 1000, 0) ==
-         PixelRect{768, 100, 132, 100});
+         PixelRect{.x = 768, .y = 100, .width = 132, .height = 100});
 }
 
 // Covers: toolkit-demo R47: a window's device pixels stay within 8,192 along
 // an edge.
 void TestAResizeKeepsEachEdgeWithin8192DevicePixels() {
   WindowStack stack(800, 600, 3);
-  stack.Place(kA, "a", 200, 100, PixelRect{100, 100, 0, 0})->resizable = true;
+  stack
+      .Place(kA, "a", 200, 100,
+             PixelRect{.x = 100, .y = 100, .width = 0, .height = 0})
+      ->resizable = true;
   const PixelRect start = stack.Find(kA)->content;
   // 2,730 units are 8,190 device pixels; 2,731 are 8,193.
   Expect(stack.Resize(kA, ResizeEdge::kBottomRight, start, 9000, 9000) ==
-         PixelRect{100, 100, 2730, 2730});
+         PixelRect{.x = 100, .y = 100, .width = 2730, .height = 2730});
 }
 
 // Covers: toolkit-demo R47: the windows of an app connection together have at
 // most 64 Mi device pixels.
 void TestAResizeKeepsTheAppsWindowsWithin64MiDevicePixels() {
-  WindowStack stack(800, 600);
-  stack.Place(kA, "a", 200, 100, PixelRect{100, 100, 0, 0})->resizable = true;
+  WindowStack stack = ResizableWindow();
   for (std::uint32_t id = 2; id <= 4; ++id) {
-    stack.Place(WindowKey{1, id}, "big", 4096, 4096, PixelRect{0, 100, 0, 0});
+    stack.Place(WindowKey{.app = 1, .id = id}, "big", 4096, 4096,
+                PixelRect{.x = 0, .y = 100, .width = 0, .height = 0});
   }
-  stack.Place(WindowKey{1, 5}, "half", 4096, 2048, PixelRect{0, 100, 0, 0});
+  stack.Place(WindowKey{.app = 1, .id = 5}, "half", 4096, 2048,
+              PixelRect{.x = 0, .y = 100, .width = 0, .height = 0});
   // Another app's windows are not counted.
-  stack.Place(kC, "other", 4096, 4096, PixelRect{0, 100, 0, 0});
+  stack.Place(kC, "other", 4096, 4096,
+              PixelRect{.x = 0, .y = 100, .width = 0, .height = 0});
   const PixelRect start = stack.Find(kA)->content;
   // 64 Mi less 3 x 16 Mi and 8 Mi leaves 8 Mi: 4,096 wide has 2,048 high.
   Expect(stack.Resize(kA, ResizeEdge::kBottomRight, start, 9000, 9000) ==
-         PixelRect{100, 100, 4096, 2048});
+         PixelRect{.x = 100, .y = 100, .width = 4096, .height = 2048});
   Expect(stack.Resize(kA, ResizeEdge::kBottom, start, 0, 9000) ==
-         PixelRect{100, 100, 200, 4096});
+         PixelRect{.x = 100, .y = 100, .width = 200, .height = 4096});
 }
 
 void TestResizingAWindowThatIsNotResizableOrNotThereChangesNothing() {
   WindowStack stack(800, 600);
-  stack.Place(kA, "a", 200, 100, PixelRect{100, 100, 0, 0});
+  stack.Place(kA, "a", 200, 100,
+              PixelRect{.x = 100, .y = 100, .width = 0, .height = 0});
   const PixelRect start = stack.Find(kA)->content;
   Expect(stack.Resize(kA, ResizeEdge::kRight, start, 30, 0) == start);
   Expect(stack.Find(kA)->content == start);
@@ -419,26 +459,45 @@ void TestAWindowWhoseFrameReachesIntoTheBottom68UnitsStartsAgain() {
   stack.Place(kB, "b", 100, 163);
   stack.Place(kC, "c", 100, 163);
   // 168 + 163 + 1 is 332, the top of the band.
-  Expect(stack.Place(WindowKey{3, 1}, "d", 100, 163)->content ==
-         PixelRect{136, 168, 100, 163});
+  Expect(stack.Place(WindowKey{.app = 3, .id = 1}, "d", 100, 163)->content ==
+         PixelRect{.x = 136, .y = 168, .width = 100, .height = 163});
   WindowStack over(800, 400);
   over.Place(kA, "a", 100, 164);
   over.Place(kB, "b", 100, 164);
   over.Place(kC, "c", 100, 164);
-  Expect(over.Place(WindowKey{3, 1}, "d", 100, 164)->content ==
-         PixelRect{40, 72, 100, 164});
+  Expect(over.Place(WindowKey{.app = 3, .id = 1}, "d", 100, 164)->content ==
+         PixelRect{.x = 40, .y = 72, .width = 100, .height = 164});
 }
 
-constexpr WindowKey kBar{9, 1};
-constexpr WindowKey kDock{9, 2};
-constexpr WindowKey kMenu{9, 3};
-constexpr WindowKey kOtherMenu{9, 4};
+constexpr WindowKey kBar{.app = 9, .id = 1};
+constexpr WindowKey kDock{.app = 9, .id = 2};
+constexpr WindowKey kMenu{.app = 9, .id = 3};
+constexpr WindowKey kOtherMenu{.app = 9, .id = 4};
+
+// The bar `kBar` along the top of an 800 by 600 screen, 28 high.
+void PlaceBar(WindowStack &stack) {
+  stack.PlaceDesktop(kBar, WindowKind::kBar, "",
+                     PixelRect{.x = 0, .y = 0, .width = 800, .height = 28});
+}
+
+// The menu `kMenu`, 100 by 100, just below the bar at its left end.
+void PlaceMenu(WindowStack &stack) {
+  stack.PlaceDesktop(kMenu, WindowKind::kMenu, "",
+                     PixelRect{.x = 0, .y = 28, .width = 100, .height = 100});
+}
+
+// The dock `kDock`, 100 by 68, at the bottom left of an 800 by 600 screen.
+void PlaceDock(WindowStack &stack) {
+  stack.PlaceDesktop(kDock, WindowKind::kDock, "",
+                     PixelRect{.x = 0, .y = 532, .width = 100, .height = 68});
+}
 
 void TestAWindowIsNormalUntilTheDesktopPlacesAnother() {
   WindowStack stack(800, 600);
   Expect(stack.Place(kA, "a", 10, 10)->kind == WindowKind::kNormal);
   const Window *bar =
-      stack.PlaceDesktop(kBar, WindowKind::kBar, "", PixelRect{0, 0, 800, 28});
+      stack.PlaceDesktop(kBar, WindowKind::kBar, "",
+                         PixelRect{.x = 0, .y = 0, .width = 800, .height = 28});
   Expect(bar != nullptr && bar->kind == WindowKind::kBar);
   Expect(stack.PlaceDesktop(kBar, WindowKind::kBar, "", PixelRect{}) ==
          nullptr);
@@ -447,25 +506,31 @@ void TestAWindowIsNormalUntilTheDesktopPlacesAnother() {
 
 void TestADesktopWindowIsKeptOnTheScreenMovedLeftAndUp() {
   WindowStack stack(800, 600);
-  const Window *menu = stack.PlaceDesktop(kMenu, WindowKind::kMenu, "",
-                                          PixelRect{780, 500, 100, 200});
-  Expect(menu->content == PixelRect{700, 400, 100, 200});
-  const Window *dock = stack.PlaceDesktop(kDock, WindowKind::kDock, "",
-                                          PixelRect{-30, -5, 300, 68});
-  Expect(dock->content == PixelRect{0, 0, 300, 68});
-  const Window *tall = stack.PlaceDesktop(kBar, WindowKind::kBar, "",
-                                          PixelRect{50, 50, 900, 700});
-  Expect(tall->content == PixelRect{0, 0, 900, 700});
+  const Window *menu = stack.PlaceDesktop(
+      kMenu, WindowKind::kMenu, "",
+      PixelRect{.x = 780, .y = 500, .width = 100, .height = 200});
+  Expect(menu->content ==
+         PixelRect{.x = 700, .y = 400, .width = 100, .height = 200});
+  const Window *dock = stack.PlaceDesktop(
+      kDock, WindowKind::kDock, "",
+      PixelRect{.x = -30, .y = -5, .width = 300, .height = 68});
+  Expect(dock->content ==
+         PixelRect{.x = 0, .y = 0, .width = 300, .height = 68});
+  const Window *tall = stack.PlaceDesktop(
+      kBar, WindowKind::kBar, "",
+      PixelRect{.x = 50, .y = 50, .width = 900, .height = 700});
+  Expect(tall->content ==
+         PixelRect{.x = 0, .y = 0, .width = 900, .height = 700});
 }
 
 void TestThreeLayersNormalWindowsThenTheBarAndDockThenMenus() {
   WindowStack stack(800, 600);
   stack.Place(kA, "a", 10, 10);
-  stack.PlaceDesktop(kBar, WindowKind::kBar, "", PixelRect{0, 0, 800, 28});
+  PlaceBar(stack);
   stack.Place(kB, "b", 10, 10);
-  stack.PlaceDesktop(kMenu, WindowKind::kMenu, "", PixelRect{0, 28, 100, 100});
+  PlaceMenu(stack);
   stack.PlaceDesktop(kDock, WindowKind::kDock, "",
-                     PixelRect{100, 532, 200, 68});
+                     PixelRect{.x = 100, .y = 532, .width = 200, .height = 68});
   stack.Place(kC, "c", 10, 10);
   const auto &order = stack.BottomToTop();
   Expect(order.size() == 6);
@@ -477,34 +542,37 @@ void TestThreeLayersNormalWindowsThenTheBarAndDockThenMenus() {
 
 void TestADesktopWindowHasNoFrameAndAMenuIsAboveTheRest() {
   WindowStack stack(800, 600);
-  stack.Place(kA, "a", 200, 100, PixelRect{100, 100, 0, 0});
+  stack.Place(kA, "a", 200, 100,
+              PixelRect{.x = 100, .y = 100, .width = 0, .height = 0});
   stack.PlaceDesktop(kDock, WindowKind::kDock, "",
-                     PixelRect{100, 300, 200, 68});
-  Expect(FrameOfWindow(*stack.Find(kDock)) == PixelRect{100, 300, 200, 68});
+                     PixelRect{.x = 100, .y = 300, .width = 200, .height = 68});
+  Expect(FrameOfWindow(*stack.Find(kDock)) ==
+         PixelRect{.x = 100, .y = 300, .width = 200, .height = 68});
   Expect(FrameOfWindow(*stack.Find(kA)) ==
-         FrameOf(PixelRect{100, 100, 200, 100}));
+         FrameOf(PixelRect{.x = 100, .y = 100, .width = 200, .height = 100}));
   // No border, title bar or resize area round it.
-  Expect(!stack.At(PointF{99, 310}).has_value());
-  Expect(!stack.At(PointF{150, 299}).has_value());
-  const std::optional<Hit> top_left = stack.At(PointF{100, 300});
+  Expect(!stack.At(PointF{.x = 99, .y = 310}).has_value());
+  Expect(!stack.At(PointF{.x = 150, .y = 299}).has_value());
+  const std::optional<Hit> top_left = stack.At(PointF{.x = 100, .y = 300});
   Expect(top_left.has_value() && top_left->part == Part::kContent);
-  const std::optional<Hit> bottom_right = stack.At(PointF{299, 367});
+  const std::optional<Hit> bottom_right = stack.At(PointF{.x = 299, .y = 367});
   Expect(bottom_right.has_value() && bottom_right->part == Part::kContent);
   stack.Find(kDock)->resizable = true;
-  Expect(!stack.At(PointF{97, 330}).has_value());
+  Expect(!stack.At(PointF{.x = 97, .y = 330}).has_value());
   // A normal window under a menu is hidden by it.
-  stack.PlaceDesktop(kMenu, WindowKind::kMenu, "", PixelRect{110, 110, 50, 50});
+  stack.PlaceDesktop(kMenu, WindowKind::kMenu, "",
+                     PixelRect{.x = 110, .y = 110, .width = 50, .height = 50});
   Expect(OwnerAt(stack, 120, 120) == kMenu);
 }
 
 void TestADesktopWindowDoesNotTakeTheFocusButAMenuDoes() {
   WindowStack stack(800, 600);
   stack.Place(kA, "a", 10, 10);
-  stack.PlaceDesktop(kBar, WindowKind::kBar, "", PixelRect{0, 0, 800, 28});
-  stack.PlaceDesktop(kDock, WindowKind::kDock, "", PixelRect{0, 532, 100, 68});
+  PlaceBar(stack);
+  PlaceDock(stack);
   Expect(stack.Focused() == kA);
   Expect(!stack.MenuShown());
-  stack.PlaceDesktop(kMenu, WindowKind::kMenu, "", PixelRect{0, 28, 100, 100});
+  PlaceMenu(stack);
   Expect(stack.MenuShown());
   Expect(stack.Focused() == kMenu);
 }
@@ -513,8 +581,8 @@ void TestARaiseNeverMovesAWindowAboveTheDesktopsOrADesktopWindow() {
   WindowStack stack(800, 600);
   stack.Place(kA, "a", 10, 10);
   stack.Place(kB, "b", 10, 10);
-  stack.PlaceDesktop(kBar, WindowKind::kBar, "", PixelRect{0, 0, 800, 28});
-  stack.PlaceDesktop(kDock, WindowKind::kDock, "", PixelRect{0, 532, 100, 68});
+  PlaceBar(stack);
+  PlaceDock(stack);
   stack.Raise(kA);
   Expect(stack.BottomToTop().at(1).key == kA);
   Expect(stack.BottomToTop().at(2).key == kBar);
@@ -525,13 +593,13 @@ void TestARaiseNeverMovesAWindowAboveTheDesktopsOrADesktopWindow() {
 
 void TestRaiseAllLiftsTheKeysAboveTheOtherNormalWindowsInTheirOrder() {
   WindowStack stack(800, 600);
-  const WindowKey d{2, 2};
+  const WindowKey d{.app = 2, .id = 2};
   stack.Place(kA, "a", 10, 10);
   stack.Place(kB, "b", 10, 10);
   stack.Place(kC, "c", 10, 10);
   stack.Place(d, "d", 10, 10);
-  stack.PlaceDesktop(kBar, WindowKind::kBar, "", PixelRect{0, 0, 800, 28});
-  stack.RaiseAll({kC, kA, kBar, WindowKey{7, 7}});
+  PlaceBar(stack);
+  stack.RaiseAll({kC, kA, kBar, WindowKey{.app = 7, .id = 7}});
   const auto &order = stack.BottomToTop();
   Expect(order.size() == 5);
   Expect(order.at(0).key == kB && order.at(1).key == d &&
@@ -544,10 +612,13 @@ void TestRaiseAllLiftsTheKeysAboveTheOtherNormalWindowsInTheirOrder() {
 void TestNoFrameIsPlacedOrMovedAboveTheMenuBarsBottomEdge() {
   Expect(kLeastContentTop == 57);
   WindowStack stack(800, 600);
-  const Window *kept = stack.Place(kA, "a", 100, 100, PixelRect{300, 10, 0, 0});
-  Expect(kept->content == PixelRect{300, 57, 100, 100});
+  const Window *kept = stack.Place(
+      kA, "a", 100, 100, PixelRect{.x = 300, .y = 10, .width = 0, .height = 0});
+  Expect(kept->content ==
+         PixelRect{.x = 300, .y = 57, .width = 100, .height = 100});
   Expect(FrameOf(kept->content).y == 28);
-  stack.Place(kB, "b", 100, 100, PixelRect{300, 200, 0, 0});
+  stack.Place(kB, "b", 100, 100,
+              PixelRect{.x = 300, .y = 200, .width = 0, .height = 0});
   stack.MoveBy(kB, 0, -1000);
   Expect(stack.Find(kB)->content.y == 57);
 }
@@ -557,7 +628,7 @@ WindowStack MenuOverA() {
   WindowStack stack(800, 600);
   stack.Place(kB, "b", 10, 10);
   stack.Place(kA, "a", 10, 10);
-  stack.PlaceDesktop(kMenu, WindowKind::kMenu, "", PixelRect{0, 28, 100, 100});
+  PlaceMenu(stack);
   return stack;
 }
 
@@ -607,7 +678,7 @@ void TestARemovedReturnWindowLeavesTheMenusReportNoWindow() {
 
 void TestAMenuShownWithNothingFocusedClosesReportingNoWindow() {
   WindowStack stack(800, 600);
-  stack.PlaceDesktop(kMenu, WindowKind::kMenu, "", PixelRect{0, 28, 100, 100});
+  PlaceMenu(stack);
   Expect(!stack.ReturnWindow().has_value());
   const auto closed = stack.Remove(kMenu);
   Expect(closed.has_value() && !closed->returned.has_value());
@@ -627,7 +698,7 @@ void TestRemovingAWindowThatIsNotAMenuReportsNothing() {
   WindowStack stack = MenuOverA();
   Expect(!stack.Remove(kB).has_value());
   Expect(stack.ReturnWindow() == kA);
-  Expect(!stack.Remove(WindowKey{8, 8}).has_value());
+  Expect(!stack.Remove(WindowKey{.app = 8, .id = 8}).has_value());
 }
 
 // Covers: desktop R26: a menu shown in the sync that removes the shown one
@@ -635,7 +706,7 @@ void TestRemovingAWindowThatIsNotAMenuReportsNothing() {
 void TestAMenuShownBeforeTheShownOneGoesKeepsTheReturnWindow() {
   WindowStack stack = MenuOverA();
   stack.PlaceDesktop(kOtherMenu, WindowKind::kMenu, "",
-                     PixelRect{100, 28, 100, 100});
+                     PixelRect{.x = 100, .y = 28, .width = 100, .height = 100});
   Expect(stack.ReturnWindow() == kA);
   Expect(stack.Focused() == kOtherMenu);
   Expect(!stack.Remove(kMenu).has_value());
@@ -649,7 +720,7 @@ void TestAMenuShownAfterTheShownOneWentTakesOverTheReportedReturnWindow() {
   const auto closed = stack.Remove(kMenu);
   Expect(closed.has_value() && closed->returned == kA);
   stack.PlaceDesktop(kOtherMenu, WindowKind::kMenu, "",
-                     PixelRect{100, 28, 100, 100},
+                     PixelRect{.x = 100, .y = 28, .width = 100, .height = 100},
                      closed.value_or(MenuClosed{}).returned);
   Expect(stack.ReturnWindow() == kA);
   Expect(stack.Focused() == kOtherMenu);
@@ -689,19 +760,19 @@ using solibre::display::WindowKind;
 using solibre::display::WindowStack;
 using solibre::testing::Expect;
 
-constexpr WindowKey kOwner{1, 1};
-constexpr WindowKey kOther{1, 2};
-constexpr WindowKey kDialog{1, 3};
-constexpr WindowKey kNested{1, 4};
-constexpr WindowKey kOtherApp{2, 1};
-constexpr WindowKey kPanel{1, 5};
-constexpr WindowKey kPanelTwo{1, 8};
-constexpr WindowKey kOtherPanel{2, 2};
-constexpr WindowKey kBar{9, 1};
-constexpr WindowKey kPopUp{1, 6};
-constexpr WindowKey kPopUpTwo{1, 7};
-constexpr WindowKey kPopUpOfAnother{2, 9};
-constexpr WindowKey kMenu{9, 2};
+constexpr WindowKey kOwner{.app = 1, .id = 1};
+constexpr WindowKey kOther{.app = 1, .id = 2};
+constexpr WindowKey kDialog{.app = 1, .id = 3};
+constexpr WindowKey kNested{.app = 1, .id = 4};
+constexpr WindowKey kOtherApp{.app = 2, .id = 1};
+constexpr WindowKey kPanel{.app = 1, .id = 5};
+constexpr WindowKey kPanelTwo{.app = 1, .id = 8};
+constexpr WindowKey kOtherPanel{.app = 2, .id = 2};
+constexpr WindowKey kBar{.app = 9, .id = 1};
+constexpr WindowKey kPopUp{.app = 1, .id = 6};
+constexpr WindowKey kPopUpTwo{.app = 1, .id = 7};
+constexpr WindowKey kPopUpOfAnother{.app = 2, .id = 9};
+constexpr WindowKey kMenu{.app = 9, .id = 2};
 
 using Keys = std::vector<WindowKey>;
 
@@ -718,7 +789,7 @@ Keys Order(const WindowStack &stack) {
 // The window a point is over, if one is.
 std::optional<WindowKey> WindowAt(const WindowStack &stack, double x,
                                   double y) {
-  const std::optional<Hit> hit = stack.At(PointF{x, y});
+  const std::optional<Hit> hit = stack.At(PointF{.x = x, .y = y});
   return hit ? std::optional<WindowKey>(hit->window) : std::nullopt;
 }
 
@@ -853,7 +924,7 @@ void TestAnOwnerIsAnExistingShownNormalWindowOfTheSameApp() {
   stack.SetFocusedApp(1);
   PlacePanel(stack, kPanel);
   // No such window; another app's window; a panel window.
-  Expect(PlaceOwned(stack, kDialog, WindowKey{1, 99}) == nullptr);
+  Expect(PlaceOwned(stack, kDialog, WindowKey{.app = 1, .id = 99}) == nullptr);
   Expect(PlaceOwned(stack, kDialog, kOtherApp) == nullptr);
   Expect(PlaceOwned(stack, kDialog, kPanel) == nullptr);
   Expect(!stack.CanOwn(kOtherApp, kDialog));
@@ -864,7 +935,8 @@ void TestAnOwnerIsAnExistingShownNormalWindowOfTheSameApp() {
   Expect(stack.Find(kDialog) == nullptr);
   Expect(PlaceOwned(stack, kDialog, kOwner) != nullptr);
   // A desktop window is no owner.
-  stack.PlaceDesktop(kBar, WindowKind::kBar, "bar", PixelRect{0, 0, 800, 28});
+  stack.PlaceDesktop(kBar, WindowKind::kBar, "bar",
+                     PixelRect{.x = 0, .y = 0, .width = 800, .height = 28});
   Expect(!stack.CanOwn(kBar, kNested));
 }
 
@@ -886,12 +958,14 @@ void TestARaiseAndAPlaceNeverChangeTheWindowCount() {
 
 void TestAPressOverTheOwnerBelowTheDialogHitsTheOwner() {
   WindowStack stack(800, 600);
-  stack.Place(kOwner, "o", 300, 300, PixelRect{100, 100, 0, 0});
-  stack.Place(kDialog, "d", 50, 50, PixelRect{120, 120, 0, 0},
+  stack.Place(kOwner, "o", 300, 300,
+              PixelRect{.x = 100, .y = 100, .width = 0, .height = 0});
+  stack.Place(kDialog, "d", 50, 50,
+              PixelRect{.x = 120, .y = 120, .width = 0, .height = 0},
               WindowKind::kNormal, kOwner);
-  const std::optional<Hit> over_dialog = stack.At(PointF{130, 130});
+  const std::optional<Hit> over_dialog = stack.At(PointF{.x = 130, .y = 130});
   Expect(over_dialog && over_dialog->window == kDialog);
-  const std::optional<Hit> over_owner = stack.At(PointF{300, 300});
+  const std::optional<Hit> over_owner = stack.At(PointF{.x = 300, .y = 300});
   Expect(over_owner && over_owner->window == kOwner);
 }
 
@@ -928,10 +1002,14 @@ void TestAPanelWindowIsAboveEveryNormalWindowOfAnyApp() {
 
 void TestPanelWindowsOfAnAppThatIsNotFocusedAreHiddenAndComeBackInPlace() {
   WindowStack stack(800, 600);
-  stack.Place(kOwner, "o", 100, 80, PixelRect{100, 100, 0, 0});
-  stack.Place(kOtherApp, "y", 100, 80, PixelRect{400, 100, 0, 0});
-  PlacePanel(stack, kPanel, PixelRect{110, 110, 0, 0});
-  PlacePanel(stack, kOtherPanel, PixelRect{410, 110, 0, 0});
+  stack.Place(kOwner, "o", 100, 80,
+              PixelRect{.x = 100, .y = 100, .width = 0, .height = 0});
+  stack.Place(kOtherApp, "y", 100, 80,
+              PixelRect{.x = 400, .y = 100, .width = 0, .height = 0});
+  PlacePanel(stack, kPanel,
+             PixelRect{.x = 110, .y = 110, .width = 0, .height = 0});
+  PlacePanel(stack, kOtherPanel,
+             PixelRect{.x = 410, .y = 110, .width = 0, .height = 0});
   stack.SetFocusedApp(1);
   Expect(!stack.Find(kPanel)->hidden);
   Expect(stack.Find(kOtherPanel)->hidden);
@@ -1000,7 +1078,8 @@ void TestAPanelWindowPlacedHiddenDoesNotKeepTheFocus() {
 void TestHidingTheReturnWindowMovesItToo() {
   WindowStack stack(800, 600);
   PlaceTwoAppsAndAPanel(stack);
-  stack.PlaceDesktop(kMenu, WindowKind::kMenu, "menu", PixelRect{0, 0, 50, 50});
+  stack.PlaceDesktop(kMenu, WindowKind::kMenu, "menu",
+                     PixelRect{.x = 0, .y = 0, .width = 50, .height = 50});
   Expect(stack.ReturnWindow() == kPanel);
   stack.SetFocusedApp(2);
   Expect(stack.ReturnWindow() == kOtherApp);
@@ -1040,14 +1119,17 @@ void TestRemovingAWindowAppliesTheFocusedAppToThePanelWindows() {
 void TestPanelWindowsAreBelowTheBarAndDockAndPopUpsAboveAll() {
   WindowStack stack(800, 600);
   stack.Place(kOwner, "o", 100, 80);
-  stack.PlaceDesktop(kBar, WindowKind::kBar, "bar", PixelRect{0, 0, 800, 28});
+  stack.PlaceDesktop(kBar, WindowKind::kBar, "bar",
+                     PixelRect{.x = 0, .y = 0, .width = 800, .height = 28});
   stack.SetFocusedApp(1);
   PlacePanel(stack, kPanel);
   Expect(Order(stack) == (Keys{kOwner, kPanel, kBar}));
   stack.Focus(kOwner);
   Expect(
-      stack.PlacePopUp(kPopUp, kOwner, PixelRect{10, 40, 100, 100}).outcome ==
-      PopUpPlace::kPlaced);
+      stack
+          .PlacePopUp(kPopUp, kOwner,
+                      PixelRect{.x = 10, .y = 40, .width = 100, .height = 100})
+          .outcome == PopUpPlace::kPlaced);
   Expect(Order(stack) == (Keys{kOwner, kPanel, kBar, kPopUp}));
   Expect(stack.MenuShown());
 }
@@ -1068,10 +1150,12 @@ void TestOnlyANormalAndAPanelWindowHaveAFrame() {
 void TestAPanelWindowHasAFrameLikeANormalOne() {
   WindowStack stack(800, 600);
   stack.SetFocusedApp(1);
-  const Window *panel = PlacePanel(stack, kPanel, PixelRect{100, 100, 0, 0});
+  const Window *panel = PlacePanel(
+      stack, kPanel, PixelRect{.x = 100, .y = 100, .width = 0, .height = 0});
   Expect(panel != nullptr &&
-         FrameOfWindow(*panel) == FrameOf(PixelRect{100, 100, 50, 50}));
-  const std::optional<Hit> title = stack.At(PointF{135, 86});
+         FrameOfWindow(*panel) ==
+             FrameOf(PixelRect{.x = 100, .y = 100, .width = 50, .height = 50}));
+  const std::optional<Hit> title = stack.At(PointF{.x = 135, .y = 86});
   Expect(title && title->window == kPanel && title->part == Part::kTitleBar);
 }
 
@@ -1089,12 +1173,13 @@ void TestTheTitleBarButtonsAreCloseAloneByDefault() {
 
 void TestWithoutTheCloseButtonThePointIsInTheTitleBar() {
   WindowStack stack(800, 600);
-  stack.Place(kOwner, "o", 300, 300, PixelRect{100, 100, 0, 0});
+  stack.Place(kOwner, "o", 300, 300,
+              PixelRect{.x = 100, .y = 100, .width = 0, .height = 0});
   // The close square sits at (106..126, 76..96).
-  const std::optional<Hit> with = stack.At(PointF{116, 86});
+  const std::optional<Hit> with = stack.At(PointF{.x = 116, .y = 86});
   Expect(with && with->part == Part::kCloseButton);
   stack.Find(kOwner)->buttons = TitleBarButtons::FromBits(2);
-  const std::optional<Hit> without = stack.At(PointF{116, 86});
+  const std::optional<Hit> without = stack.At(PointF{.x = 116, .y = 86});
   Expect(without && without->part == Part::kTitleBar);
 }
 
@@ -1102,7 +1187,8 @@ void TestWithoutTheCloseButtonThePointIsInTheTitleBar() {
 
 PopUpPlace PlacePop(WindowStack &stack, const WindowKey &key,
                     const WindowKey &owner,
-                    PixelRect place = PixelRect{10, 40, 100, 100}) {
+                    PixelRect place = PixelRect{
+                        .x = 10, .y = 40, .width = 100, .height = 100}) {
   return stack.PlacePopUp(key, owner, place).outcome;
 }
 
@@ -1110,8 +1196,8 @@ void TestAPopUpIsOwnedByTheWindowItNamesWhenThatHasTheFocus() {
   WindowStack stack(800, 600);
   stack.Place(kOwner, "o", 100, 80);
   stack.Place(kOther, "x", 100, 80);
-  const auto placed =
-      stack.PlacePopUp(kPopUp, kOther, PixelRect{10, 40, 100, 100});
+  const auto placed = stack.PlacePopUp(
+      kPopUp, kOther, PixelRect{.x = 10, .y = 40, .width = 100, .height = 100});
   Expect(placed.outcome == PopUpPlace::kPlaced && placed.window != nullptr);
   Expect(stack.Find(kPopUp)->owner == kOther);
   Expect(stack.MenuShown() && stack.Focused() == kPopUp);
@@ -1130,7 +1216,8 @@ void TestAPopUpOfAWindowWithoutTheKeyboardFocusIsClosedAtOnce() {
   Expect(stack.Find(kPopUp) == nullptr && !stack.MenuShown());
   Expect(stack.Focused() == kOther);
   // A desktop menu holds the focus, so no pop-up is placed.
-  stack.PlaceDesktop(kMenu, WindowKind::kMenu, "menu", PixelRect{0, 0, 50, 50});
+  stack.PlaceDesktop(kMenu, WindowKind::kMenu, "menu",
+                     PixelRect{.x = 0, .y = 0, .width = 50, .height = 50});
   Expect(PlacePop(stack, kPopUp, kOther) == PopUpPlace::kClosed);
 }
 
@@ -1139,7 +1226,7 @@ void TestAPopUpOfAnotherAppsWindowOrOfNoWindowIsAFault() {
   stack.Place(kOwner, "o", 100, 80);
   stack.Place(kOtherApp, "y", 100, 80);
   Expect(PlacePop(stack, kPopUp, kOtherApp) == PopUpPlace::kProtocolError);
-  Expect(PlacePop(stack, kPopUp, WindowKey{1, 99}) ==
+  Expect(PlacePop(stack, kPopUp, WindowKey{.app = 1, .id = 99}) ==
          PopUpPlace::kProtocolError);
   stack.SetFocusedApp(1);
   PlacePanel(stack, kPanel);
@@ -1170,31 +1257,42 @@ void TestAPopUpOfNoSizeOrTooBigOrOfAWindowThatIsThereIsAFault() {
   // The screen bounds a pop-up, not a count of items (file-tracking R43).
   constexpr int kScreenWidth = 800;
   constexpr int kScreenHeight = 600;
-  Expect(PlacePop(stack, kPopUp, kOwner, PixelRect{0, 0, 0, 10}) ==
-         PopUpPlace::kProtocolError);
-  Expect(PlacePop(stack, kPopUp, kOwner, PixelRect{0, 0, 10, 0}) ==
+  Expect(PlacePop(stack, kPopUp, kOwner,
+                  PixelRect{.x = 0, .y = 0, .width = 0, .height = 10}) ==
          PopUpPlace::kProtocolError);
   Expect(PlacePop(stack, kPopUp, kOwner,
-                  PixelRect{0, 0, 100, kScreenHeight + 1}) ==
+                  PixelRect{.x = 0, .y = 0, .width = 10, .height = 0}) ==
+         PopUpPlace::kProtocolError);
+  Expect(PlacePop(
+             stack, kPopUp, kOwner,
+             PixelRect{
+                 .x = 0, .y = 0, .width = 100, .height = kScreenHeight + 1}) ==
          PopUpPlace::kProtocolError);
   Expect(
-      PlacePop(stack, kPopUp, kOwner, PixelRect{0, 0, kScreenWidth + 1, 100}) ==
+      PlacePop(stack, kPopUp, kOwner,
+               PixelRect{
+                   .x = 0, .y = 0, .width = kScreenWidth + 1, .height = 100}) ==
       PopUpPlace::kProtocolError);
   Expect(PlacePop(stack, kOwner, kOwner) == PopUpPlace::kProtocolError);
   Expect(PlacePop(stack, kPopUp, kOwner,
-                  PixelRect{0, 0, kScreenWidth, kScreenHeight}) ==
-         PopUpPlace::kPlaced);
+                  PixelRect{.x = 0,
+                            .y = 0,
+                            .width = kScreenWidth,
+                            .height = kScreenHeight}) == PopUpPlace::kPlaced);
   Expect(stack.Find(kPopUp)->content.height == kScreenHeight);
 }
 
 void TestAPopUpIsAboveEveryWindowAndTheStackNamesIt() {
   WindowStack stack(800, 600);
-  stack.Place(kOwner, "o", 300, 300, PixelRect{100, 100, 0, 0});
-  stack.PlaceDesktop(kBar, WindowKind::kBar, "bar", PixelRect{0, 0, 800, 28});
+  stack.Place(kOwner, "o", 300, 300,
+              PixelRect{.x = 100, .y = 100, .width = 0, .height = 0});
+  stack.PlaceDesktop(kBar, WindowKind::kBar, "bar",
+                     PixelRect{.x = 0, .y = 0, .width = 800, .height = 28});
   Expect(!stack.PopUp().has_value());
-  Expect(PlacePop(stack, kPopUp, kOwner, PixelRect{110, 110, 100, 100}) ==
+  Expect(PlacePop(stack, kPopUp, kOwner,
+                  PixelRect{.x = 110, .y = 110, .width = 100, .height = 100}) ==
          PopUpPlace::kPlaced);
-  const std::optional<Hit> hit = stack.At(PointF{120, 120});
+  const std::optional<Hit> hit = stack.At(PointF{.x = 120, .y = 120});
   Expect(hit && hit->window == kPopUp && hit->part == Part::kContent);
   Expect(stack.PopUp() == kPopUp);
   stack.Remove(kPopUp);

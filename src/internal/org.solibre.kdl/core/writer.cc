@@ -12,6 +12,7 @@
 
 #include <kdl.h>
 
+#include "code_points.h"
 #include "utf8.h"
 
 namespace solibre::kdl {
@@ -48,29 +49,18 @@ bool CanBeBare(std::string_view name) {
   return std::ranges::all_of(name, IsBareChar);
 }
 
-// A span of code points, ends included.
-struct CodePoints {
-  char32_t first;
-  char32_t last;
-};
+// The code points that a quoted string spells with an escape beside
+// `kDisallowedAboveControls`: the C0 controls, NEL, and the line and
+// paragraph separators.
+constexpr std::array<CodePoints, 3> kEscapedControls = {
+    {{.first = 0x0, .last = 0x1f},
+     {.first = 0x85, .last = 0x85},
+     {.first = 0x2028, .last = 0x2029}}};
 
-// The code points that a quoted string spells with an escape, which KDL
-// disallows in the text of a document: the controls, DEL, NEL, the line and
-// paragraph separators, the left-to-right and right-to-left marks, the
-// embeddings and overrides, the isolates, and the byte order mark.
-constexpr std::array<CodePoints, 8> kEscaped = {{{0x0, 0x1f},
-                                                 {0x7f, 0x7f},
-                                                 {0x85, 0x85},
-                                                 {0x2028, 0x2029},
-                                                 {0x200e, 0x200f},
-                                                 {0x202a, 0x202e},
-                                                 {0x2066, 0x2069},
-                                                 {0xfeff, 0xfeff}}};
-
+// Whether a quoted string spells `c` with an escape: the code points that KDL
+// disallows in the text of a document, and the line ends it allows.
 bool NeedsEscape(char32_t c) {
-  return std::ranges::any_of(kEscaped, [c](const CodePoints &range) {
-    return c >= range.first && c <= range.last;
-  });
+  return InRanges(c, kEscapedControls) || InRanges(c, kDisallowedAboveControls);
 }
 
 // The escape of a code point: its letter where KDL has one, `\u{hex}` else.

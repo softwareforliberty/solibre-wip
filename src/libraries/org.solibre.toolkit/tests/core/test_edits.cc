@@ -96,7 +96,11 @@ void TestADividerKeepsItsPaneWidthLimitsAndEnabledState() {
   Expect(row.Adopt(*pane).has_value());
   Expect(row.Adopt(*divider).has_value());
 
-  Expect(SetDivider(*divider, {pane.get(), kWidth, kLeast, kMost, false})
+  Expect(SetDivider(*divider, {.pane = pane.get(),
+                               .width = kWidth,
+                               .least = kLeast,
+                               .most = kMost,
+                               .enabled = false})
              .has_value());
 
   const Properties &record = divider->Props();
@@ -115,11 +119,26 @@ void TestADividerRefusesAPaneThatIsNotASiblingBoxAndLimitsTheWrongWayRound() {
   Expect(row.Adopt(*text).has_value());
   Expect(row.Adopt(*divider).has_value());
 
-  for (const DividerShape &shape :
-       {DividerShape{text.get(), kWidth, kLeast, kMost, true},
-        DividerShape{apart.get(), kWidth, kLeast, kMost, true},
-        DividerShape{nullptr, kWidth, kLeast, kMost, true},
-        DividerShape{pane.get(), kWidth, kMost, kLeast, true}}) {
+  for (const DividerShape &shape : {DividerShape{.pane = text.get(),
+                                                 .width = kWidth,
+                                                 .least = kLeast,
+                                                 .most = kMost,
+                                                 .enabled = true},
+                                    DividerShape{.pane = apart.get(),
+                                                 .width = kWidth,
+                                                 .least = kLeast,
+                                                 .most = kMost,
+                                                 .enabled = true},
+                                    DividerShape{.pane = nullptr,
+                                                 .width = kWidth,
+                                                 .least = kLeast,
+                                                 .most = kMost,
+                                                 .enabled = true},
+                                    DividerShape{.pane = pane.get(),
+                                                 .width = kWidth,
+                                                 .least = kMost,
+                                                 .most = kLeast,
+                                                 .enabled = true}}) {
     const auto refused = SetDivider(*divider, shape);
     Expect(!refused.has_value() && refused.error() == Error::kOutOfRange);
   }

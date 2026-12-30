@@ -23,7 +23,8 @@ MappedText ViewOf(display::Mapping mapping) {
       // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
       reinterpret_cast<const char *>(mapping.Data()), mapping.Size());
   return MappedText{
-      std::make_shared<const display::Mapping>(std::move(mapping)), bytes};
+      .keeper = std::make_shared<const display::Mapping>(std::move(mapping)),
+      .bytes = bytes};
 }
 
 }  // namespace
@@ -42,8 +43,9 @@ std::expected<SealedText, Error> MemfdText::Seal(std::string_view text) {
   if (!mapping) {
     return std::unexpected(Error::kNoMemory);
   }
-  return SealedText{std::make_shared<const SealedMemfd>(*std::move(descriptor)),
-                    ViewOf(*std::move(mapping))};
+  return SealedText{
+      .memory = std::make_shared<const SealedMemfd>(*std::move(descriptor)),
+      .mapped = ViewOf(*std::move(mapping))};
 }
 
 std::expected<MappedText, Error> MemfdText::Map(

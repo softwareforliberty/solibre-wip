@@ -79,7 +79,8 @@ std::string At(const GridEditor &editor) {
 
 GridEffects Press(GridEditor &editor, CellPos cell, int count = 1,
                   std::size_t room = kRoom) {
-  return editor.Press({GridHit::Kind::kCell, cell}, count, "", room);
+  return editor.Press({.kind = GridHit::Kind::kCell, .cell = cell}, count, "",
+                      room);
 }
 
 GridEffects Type(GridEditor &editor, std::string_view text,
@@ -90,7 +91,7 @@ GridEffects Type(GridEditor &editor, std::string_view text,
 // A grid of 10 by 5 with C3 selected.
 GridEditor Centered() {
   GridEditor editor(10, 5);
-  Expect(Press(editor, {2, 2}).events.size() == 1);
+  Expect(Press(editor, {.row = 2, .column = 2}).events.size() == 1);
   return editor;
 }
 
@@ -132,7 +133,7 @@ void TestAMovePastTheSheetsEdgeLeavesTheSelectionAndTellsNothing() {
     Expect(effects.events.empty());
     Expect(At(editor) == "0,0");
   }
-  Expect(Press(editor, {2, 2}).events.size() == 1);
+  Expect(Press(editor, {.row = 2, .column = 2}).events.size() == 1);
   const auto forward = std::to_array<GridKey>(
       {GridKey::kRight, GridKey::kDown, GridKey::kTab, GridKey::kEnter});
   for (const GridKey key : forward) {
@@ -144,7 +145,7 @@ void TestAMovePastTheSheetsEdgeLeavesTheSelectionAndTellsNothing() {
 
 void TestAPressOnACellSelectsItAndTakesTheFocus() {
   GridEditor editor(10, 5);
-  const GridEffects effects = Press(editor, {4, 3});
+  const GridEffects effects = Press(editor, {.row = 4, .column = 3});
   Expect(Events(effects) == "selected@4,3");
   Expect(effects.focus == GridFocus::kGrid);
   Expect(effects.reveal);
@@ -153,7 +154,7 @@ void TestAPressOnACellSelectsItAndTakesTheFocus() {
 
 void TestAPressOnTheSelectedCellOnlyFocuses() {
   GridEditor editor = Centered();
-  const GridEffects effects = Press(editor, {2, 2});
+  const GridEffects effects = Press(editor, {.row = 2, .column = 2});
   Expect(effects.events.empty());
   Expect(effects.focus == GridFocus::kGrid);
 }
@@ -161,7 +162,8 @@ void TestAPressOnTheSelectedCellOnlyFocuses() {
 void TestAPressOnAHeaderOrPastTheSheetChangesNothingButTheFocus() {
   GridEditor editor = Centered();
   for (const auto kind : {GridHit::Kind::kHeader, GridHit::Kind::kNone}) {
-    const GridEffects effects = editor.Press({kind, {0, 0}}, 1, "", kRoom);
+    const GridEffects effects = editor.Press(
+        {.kind = kind, .cell = {.row = 0, .column = 0}}, 1, "", kRoom);
     Expect(effects.events.empty());
     Expect(effects.focus == GridFocus::kGrid);
     Expect(At(editor) == "2,2");
@@ -193,9 +195,9 @@ void TestEachEventNamesItsCellAndTakesTheNextSerial() {
   GridEditor editor(10, 5);
   Expect(editor.Key(GridKey::kDown, "", kRoom).events.at(0).serial == 1);
   Expect(editor.Key(GridKey::kBackSpace, "", kRoom).events.at(0).serial == 2);
-  const GridEffects effects = Press(editor, {7, 1});
+  const GridEffects effects = Press(editor, {.row = 7, .column = 1});
   Expect(effects.events.at(0).serial == 3);
-  Expect(effects.events.at(0).cell == CellPos{7, 1});
+  Expect(effects.events.at(0).cell == CellPos{.row = 7, .column = 1});
   Expect(editor.Serial() == 3);
 }
 
@@ -206,8 +208,9 @@ void TestAKeyWithLessRoomThanItNeedsTakesNoEffect() {
   Expect(editor.Key(GridKey::kBackSpace, "", 0).events.empty());
   Expect(Type(editor, "a", 0).events.empty());
   Expect(editor.Key(GridKey::kF2, "", 0).events.empty());
-  Expect(Press(editor, {0, 0}, 1, 0).events.empty());
-  Expect(Press(editor, {0, 0}, 1, 0).focus == GridFocus::kNone);
+  Expect(Press(editor, {.row = 0, .column = 0}, 1, 0).events.empty());
+  Expect(Press(editor, {.row = 0, .column = 0}, 1, 0).focus ==
+         GridFocus::kNone);
   Expect(At(editor) == "2,2");
   Expect(editor.Serial() == serial);
   Expect(!editor.Pending().has_value());
@@ -241,12 +244,12 @@ void TestF2StartsAPendingEditHoldingNoText() {
 
 void TestAPressOfCount2StartsAPendingEditOnTheSelectedCell() {
   GridEditor editor = Centered();
-  Expect(Events(Press(editor, {2, 2}, 2)) == "start-edit@2,2");
+  Expect(Events(Press(editor, {.row = 2, .column = 2}, 2)) == "start-edit@2,2");
   Expect(editor.Pending().has_value());
   Expect(!editor.Pending()->by_typing);
   // Count 2 on another cell only selects it.
   GridEditor other = Centered();
-  Expect(Events(Press(other, {3, 3}, 2)) == "selected@3,3");
+  Expect(Events(Press(other, {.row = 3, .column = 3}, 2)) == "selected@3,3");
   Expect(!other.Pending().has_value());
 }
 
@@ -296,7 +299,7 @@ void TestAPressOnTheSelectedCellDuringAPendingEditChangesNothing() {
   GridEditor editor = Centered();
   Expect(Events(Type(editor, "x")) == "pending@2,2");
   for (const int count : {1, 2, 3}) {
-    const GridEffects effects = Press(editor, {2, 2}, count);
+    const GridEffects effects = Press(editor, {.row = 2, .column = 2}, count);
     Expect(effects.events.empty());
   }
   Expect(editor.Pending()->text == "x");
@@ -355,10 +358,10 @@ void TestAMoveEndsAPendingEditByTypingWithItsTextThenMoves() {
   Expect(At(editor) == "3,2");
   Expect(!editor.Pending().has_value());
   // The commit's text is drawn in its cell until the app sets it.
-  Expect(editor.CommitText({2, 2}).has_value());
-  Expect(editor.CommitText({2, 2})->text == "5");
-  Expect(!editor.CommitText({2, 2})->after_input);
-  Expect(!editor.CommitText({3, 2}).has_value());
+  Expect(editor.CommitText({.row = 2, .column = 2}).has_value());
+  Expect(editor.CommitText({.row = 2, .column = 2})->text == "5");
+  Expect(!editor.CommitText({.row = 2, .column = 2})->after_input);
+  Expect(!editor.CommitText({.row = 3, .column = 2}).has_value());
 }
 
 void TestAMoveCommitsAnEmptyTypedEditToo() {
@@ -368,7 +371,7 @@ void TestAMoveCommitsAnEmptyTypedEditToo() {
   const GridEffects effects = editor.Key(GridKey::kTab, "", kRoom);
   Expect(Events(effects) == "committed@2,2 selected@2,3");
   Expect(effects.events.at(0).text.empty());
-  Expect(editor.CommitText({2, 2})->text.empty());
+  Expect(editor.CommitText({.row = 2, .column = 2})->text.empty());
 }
 
 void TestAMoveEndsAnF2EditAsACommitFollowingTheInput() {
@@ -379,8 +382,8 @@ void TestAMoveEndsAnF2EditAsACommitFollowingTheInput() {
   Expect(Events(effects) == "committed@2,2 selected@3,2");
   Expect(effects.events.at(0).text == "4");
   Expect(effects.events.at(0).after_input);
-  Expect(editor.CommitText({2, 2})->after_input);
-  Expect(editor.CommitText({2, 2})->text == "4");
+  Expect(editor.CommitText({.row = 2, .column = 2})->after_input);
+  Expect(editor.CommitText({.row = 2, .column = 2})->text == "4");
 }
 
 void TestAnF2EditWithNoTextCommitsUnchanged() {
@@ -409,19 +412,19 @@ void TestEveryMoveKeyEndsAPendingEdit() {
 
 void TestAMoveAtTheEdgeCommitsAndTheSelectionStays() {
   GridEditor editor(1000, 26);
-  Expect(Press(editor, {999, 0}).events.size() == 1);
+  Expect(Press(editor, {.row = 999, .column = 0}).events.size() == 1);
   Expect(Events(Type(editor, "5")) == "pending@999,0");
   const GridEffects effects = editor.Key(GridKey::kEnter, "", kRoom);
   Expect(Events(effects) == "committed@999,0");
   Expect(At(editor) == "999,0");
-  Expect(editor.CommitText({999, 0})->text == "5");
+  Expect(editor.CommitText({.row = 999, .column = 0})->text == "5");
   Expect(!editor.Pending().has_value());
 }
 
 void TestAPressOnAnotherCellEndsAPendingEditAndSelectsIt() {
   GridEditor editor = Centered();
   Expect(Events(Type(editor, "7")) == "pending@2,2");
-  const GridEffects effects = Press(editor, {5, 1});
+  const GridEffects effects = Press(editor, {.row = 5, .column = 1});
   Expect(Events(effects) == "committed@2,2 selected@5,1");
   Expect(At(editor) == "5,1");
   Expect(effects.focus == GridFocus::kGrid);
@@ -430,8 +433,9 @@ void TestAPressOnAnotherCellEndsAPendingEditAndSelectsIt() {
 void TestAPressOnAHeaderDuringAPendingEditChangesNothing() {
   GridEditor editor = Centered();
   Expect(Events(Type(editor, "7")) == "pending@2,2");
-  const GridEffects effects =
-      editor.Press({GridHit::Kind::kHeader, {0, 0}}, 1, "", kRoom);
+  const GridEffects effects = editor.Press(
+      {.kind = GridHit::Kind::kHeader, .cell = {.row = 0, .column = 0}}, 1, "",
+      kRoom);
   Expect(effects.events.empty());
   Expect(editor.Pending().has_value());
 }
@@ -440,7 +444,7 @@ void TestAMoveEndingAPendingEditNeedsRoomForBothEvents() {
   GridEditor editor = Centered();
   Expect(Events(Type(editor, "7")) == "pending@2,2");
   Expect(editor.Key(GridKey::kDown, "", 1).events.empty());
-  Expect(Press(editor, {0, 0}, 1, 1).events.empty());
+  Expect(Press(editor, {.row = 0, .column = 0}, 1, 1).events.empty());
   Expect(editor.Pending().has_value());
   Expect(At(editor) == "2,2");
   Expect(editor.Key(GridKey::kDown, "", 2).events.size() == 2);
@@ -473,11 +477,12 @@ void TestACommitTextIsReplacedByTheNextCommitOfItsCellAndDroppedOnItsSet() {
   Expect(Events(Type(editor, "2")) == "pending@2,2");
   Expect(editor.Key(GridKey::kEnter, "", kRoom).events.size() == 2);
   Expect(editor.Commits() == 1);
-  Expect(editor.CommitText({2, 2})->text == "2");
-  const auto set = std::to_array<CellPos>({{9, 9}, {1, 1}});
+  Expect(editor.CommitText({.row = 2, .column = 2})->text == "2");
+  const auto set = std::to_array<CellPos>(
+      {{.row = 9, .column = 9}, {.row = 1, .column = 1}});
   editor.CellsSet(set);
   Expect(editor.Commits() == 1);
-  const auto set_it = std::to_array<CellPos>({{2, 2}});
+  const auto set_it = std::to_array<CellPos>({{.row = 2, .column = 2}});
   editor.CellsSet(set_it);
   Expect(editor.Commits() == 0);
 }
@@ -497,8 +502,8 @@ void TestAfterAMoveBackSpaceActsOnTheNewlySelectedCell() {
 struct Opened {
   GridEditor editor = Centered();
   Opened() {
-    const auto opened =
-        editor.OpenEdit({2, 2}, GridField::kEditField, "=1", editor.Serial());
+    const auto opened = editor.OpenEdit(
+        {.row = 2, .column = 2}, GridField::kEditField, "=1", editor.Serial());
     Expect(opened.has_value());
   }
 };
@@ -506,8 +511,8 @@ struct Opened {
 
 void TestOpenEditOpensAFieldHoldingTheTextAndTakesTheFocus() {
   GridEditor editor = Centered();
-  const auto opened =
-      editor.OpenEdit({2, 2}, GridField::kEditField, "=1+2", editor.Serial());
+  const auto opened = editor.OpenEdit(
+      {.row = 2, .column = 2}, GridField::kEditField, "=1+2", editor.Serial());
   Expect(opened.has_value());
   Expect(opened->field == GridField::kEditField);
   Expect(opened->text == "=1+2");
@@ -519,8 +524,8 @@ void TestOpenEditOpensAFieldHoldingTheTextAndTakesTheFocus() {
 
 void TestOpenEditInTheBarFocusesTheBar() {
   GridEditor editor = Centered();
-  const auto opened =
-      editor.OpenEdit({2, 2}, GridField::kBar, "x", editor.Serial());
+  const auto opened = editor.OpenEdit({.row = 2, .column = 2}, GridField::kBar,
+                                      "x", editor.Serial());
   Expect(opened.has_value());
   Expect(opened->field == GridField::kBar);
   Expect(opened->effects.focus == GridFocus::kBar);
@@ -534,7 +539,8 @@ void TestOpenEditTakesEveryBitOfThePendingText() {
   // The app saw the first event, then more was typed.
   const std::uint32_t seen = editor.Serial();
   Expect(Events(Type(editor, "67")) == "pending@2,2");
-  const auto opened = editor.OpenEdit({2, 2}, GridField::kEditField, "", seen);
+  const auto opened =
+      editor.OpenEdit({.row = 2, .column = 2}, GridField::kEditField, "", seen);
   Expect(opened.has_value());
   Expect(opened->text == "567");
   Expect(!editor.Pending().has_value());
@@ -544,8 +550,9 @@ void TestOpenEditPutsThePendingTextAfterTheAppsText() {
   GridEditor editor = Centered();
   Expect(Events(editor.Key(GridKey::kF2, "", kRoom)) == "start-edit@2,2");
   Expect(Events(Type(editor, "4")) == "pending@2,2");
-  const auto opened = editor.OpenEdit({2, 2}, GridField::kEditField, "=1+2",
-                                      editor.Serial() - 1);
+  const auto opened =
+      editor.OpenEdit({.row = 2, .column = 2}, GridField::kEditField, "=1+2",
+                      editor.Serial() - 1);
   Expect(opened.has_value());
   Expect(opened->text == "=1+24");
 }
@@ -554,20 +561,22 @@ void TestOpenEditCutsEachTextAt1024BytesOnACharacterBoundary() {
   GridEditor editor = Centered();
   const std::string app_text = std::string(1023, 'a') + "\xC3\xA9";
   const auto opened =
-      editor.OpenEdit({2, 2}, GridField::kEditField, app_text, editor.Serial());
+      editor.OpenEdit({.row = 2, .column = 2}, GridField::kEditField, app_text,
+                      editor.Serial());
   Expect(opened.has_value());
   Expect(opened->text.size() == 1023);
   // A text of exactly 1,024 bytes is whole.
   GridEditor exact = Centered();
   const auto whole =
-      exact.OpenEdit({2, 2}, GridField::kEditField,
+      exact.OpenEdit({.row = 2, .column = 2}, GridField::kEditField,
                      std::string(1022, 'a') + "\xC3\xA9", exact.Serial());
   Expect(whole->text.size() == 1024);
   // The pending text is cut by the room the app's text leaves, the same way.
   GridEditor third = Centered();
   Expect(Events(Type(third, "\xE2\x82\xAC")) == "pending@2,2");
-  const auto joined = third.OpenEdit({2, 2}, GridField::kEditField,
-                                     std::string(1022, 'a'), third.Serial());
+  const auto joined =
+      third.OpenEdit({.row = 2, .column = 2}, GridField::kEditField,
+                     std::string(1022, 'a'), third.Serial());
   Expect(joined.has_value());
   Expect(joined->text.size() == 1022);
 }
@@ -577,7 +586,8 @@ void TestOpenEditOpensInTheBarWhenTheBarWasPressedDuringPending() {
   Expect(Events(Type(editor, "5")) == "pending@2,2");
   const std::uint32_t seen = editor.Serial();
   Expect(Events(editor.BarPressed(kRoom)) == "start-edit@2,2");
-  const auto opened = editor.OpenEdit({2, 2}, GridField::kEditField, "", seen);
+  const auto opened =
+      editor.OpenEdit({.row = 2, .column = 2}, GridField::kEditField, "", seen);
   Expect(opened.has_value());
   Expect(opened->field == GridField::kBar);
   Expect(opened->text == "5");
@@ -587,7 +597,9 @@ void TestOpenEditOpensInTheBarWhenTheBarWasPressedDuringPending() {
 
 void TestOpenEditIsIgnoredOnAnotherCell() {
   GridEditor editor = Centered();
-  Expect(!editor.OpenEdit({2, 3}, GridField::kEditField, "x", editor.Serial())
+  Expect(!editor
+              .OpenEdit({.row = 2, .column = 3}, GridField::kEditField, "x",
+                        editor.Serial())
               .has_value());
   Expect(!editor.OpenField().has_value());
 }
@@ -596,16 +608,24 @@ void TestOpenEditIsIgnoredAfterAnUnseenMoveOrDrop() {
   GridEditor editor = Centered();
   const std::uint32_t seen = editor.Serial();
   Expect(Events(editor.Key(GridKey::kDown, "", kRoom)) == "selected@3,2");
-  Expect(!editor.OpenEdit({2, 2}, GridField::kEditField, "", seen).has_value());
-  Expect(!editor.OpenEdit({3, 2}, GridField::kEditField, "", seen).has_value());
+  Expect(
+      !editor.OpenEdit({.row = 2, .column = 2}, GridField::kEditField, "", seen)
+           .has_value());
+  Expect(
+      !editor.OpenEdit({.row = 3, .column = 2}, GridField::kEditField, "", seen)
+           .has_value());
   GridEditor dropping = Centered();
   Expect(Events(Type(dropping, "a")) == "pending@2,2");
   const std::uint32_t heard = dropping.Serial();
   Expect(Events(dropping.Key(GridKey::kEscape, "", kRoom)) == "dropped@2,2");
   Expect(
-      !dropping.OpenEdit({2, 2}, GridField::kEditField, "", heard).has_value());
+      !dropping
+           .OpenEdit({.row = 2, .column = 2}, GridField::kEditField, "", heard)
+           .has_value());
   // Having seen the drop, the app may open an edit.
-  Expect(dropping.OpenEdit({2, 2}, GridField::kEditField, "", dropping.Serial())
+  Expect(dropping
+             .OpenEdit({.row = 2, .column = 2}, GridField::kEditField, "",
+                       dropping.Serial())
              .has_value());
 }
 
@@ -613,20 +633,24 @@ void TestOpenEditIsNotIgnoredForAnUnseenPendingChangeOrCommitOnTheCell() {
   GridEditor editor = Centered();
   const std::uint32_t seen = editor.Serial();
   Expect(Events(Type(editor, "a")) == "pending@2,2");
-  Expect(editor.OpenEdit({2, 2}, GridField::kEditField, "", seen).has_value());
+  Expect(
+      editor.OpenEdit({.row = 2, .column = 2}, GridField::kEditField, "", seen)
+          .has_value());
 }
 
 void TestOpenEditWhileOpenIsIgnored() {
   Opened open;
   Expect(!open.editor
-              .OpenEdit({2, 2}, GridField::kBar, "again", open.editor.Serial())
+              .OpenEdit({.row = 2, .column = 2}, GridField::kBar, "again",
+                        open.editor.Serial())
               .has_value());
   Expect(open.editor.OpenField() == GridField::kEditField);
 }
 
 void TestSelectMovesTheSelectionAndRevealsItWithNoEvent() {
   GridEditor editor = Centered();
-  const GridEffects effects = editor.Select({6, 4}, editor.Serial());
+  const GridEffects effects =
+      editor.Select({.row = 6, .column = 4}, editor.Serial());
   Expect(effects.events.empty());
   Expect(effects.reveal);
   Expect(effects.redraw);
@@ -636,7 +660,8 @@ void TestSelectMovesTheSelectionAndRevealsItWithNoEvent() {
 void TestSelectDropsAPendingEditAndTellsIt() {
   GridEditor editor = Centered();
   Expect(Events(Type(editor, "a")) == "pending@2,2");
-  const GridEffects effects = editor.Select({6, 4}, editor.Serial());
+  const GridEffects effects =
+      editor.Select({.row = 6, .column = 4}, editor.Serial());
   Expect(Events(effects) == "dropped@2,2");
   Expect(!editor.Pending().has_value());
   Expect(At(editor) == "6,4");
@@ -647,14 +672,14 @@ void TestSelectIsIgnoredAfterAnUnseenMoveEditStartOrPendingChange() {
     GridEditor editor = Centered();
     const std::uint32_t seen = editor.Serial();
     Expect(editor.Key(GridKey::kDown, "", kRoom).events.size() == 1);
-    Expect(editor.Select({0, 0}, seen).events.empty());
+    Expect(editor.Select({.row = 0, .column = 0}, seen).events.empty());
     Expect(At(editor) == "3,2");
   }
   {
     GridEditor editor = Centered();
     const std::uint32_t seen = editor.Serial();
     Expect(editor.Key(GridKey::kF2, "", kRoom).events.size() == 1);
-    const GridEffects effects = editor.Select({0, 0}, seen);
+    const GridEffects effects = editor.Select({.row = 0, .column = 0}, seen);
     Expect(!effects.reveal);
     Expect(At(editor) == "2,2");
     Expect(editor.Pending().has_value());
@@ -663,7 +688,7 @@ void TestSelectIsIgnoredAfterAnUnseenMoveEditStartOrPendingChange() {
     GridEditor editor = Centered();
     const std::uint32_t seen = editor.Serial();
     Expect(Events(Type(editor, "a")) == "pending@2,2");
-    Expect(!editor.Select({0, 0}, seen).reveal);
+    Expect(!editor.Select({.row = 0, .column = 0}, seen).reveal);
     Expect(At(editor) == "2,2");
     Expect(editor.Pending()->text == "a");
   }
@@ -671,10 +696,11 @@ void TestSelectIsIgnoredAfterAnUnseenMoveEditStartOrPendingChange() {
 
 void TestSelectIsIgnoredOutsideTheGridAndWhileAnEditIsOpen() {
   GridEditor editor = Centered();
-  Expect(!editor.Select({10, 0}, editor.Serial()).reveal);
-  Expect(!editor.Select({0, 5}, editor.Serial()).reveal);
+  Expect(!editor.Select({.row = 10, .column = 0}, editor.Serial()).reveal);
+  Expect(!editor.Select({.row = 0, .column = 5}, editor.Serial()).reveal);
   Opened open;
-  Expect(!open.editor.Select({0, 0}, open.editor.Serial()).reveal);
+  Expect(!open.editor.Select({.row = 0, .column = 0}, open.editor.Serial())
+              .reveal);
   Expect(At(open.editor) == "2,2");
 }
 
@@ -685,12 +711,24 @@ void TestEditKeysCommitAndMoveWithTheFieldsText() {
     const char *at;
   };
   const auto cases = std::to_array<Case>({
-      {GridKey::kEnter, "committed@2,2 selected@3,2", "3,2"},
-      {GridKey::kShiftEnter, "committed@2,2 selected@1,2", "1,2"},
-      {GridKey::kDown, "committed@2,2 selected@3,2", "3,2"},
-      {GridKey::kUp, "committed@2,2 selected@1,2", "1,2"},
-      {GridKey::kTab, "committed@2,2 selected@2,3", "2,3"},
-      {GridKey::kShiftTab, "committed@2,2 selected@2,1", "2,1"},
+      {.key = GridKey::kEnter,
+       .events = "committed@2,2 selected@3,2",
+       .at = "3,2"},
+      {.key = GridKey::kShiftEnter,
+       .events = "committed@2,2 selected@1,2",
+       .at = "1,2"},
+      {.key = GridKey::kDown,
+       .events = "committed@2,2 selected@3,2",
+       .at = "3,2"},
+      {.key = GridKey::kUp,
+       .events = "committed@2,2 selected@1,2",
+       .at = "1,2"},
+      {.key = GridKey::kTab,
+       .events = "committed@2,2 selected@2,3",
+       .at = "2,3"},
+      {.key = GridKey::kShiftTab,
+       .events = "committed@2,2 selected@2,1",
+       .at = "2,1"},
   });
   for (const Case &one : cases) {
     Opened open;
@@ -701,14 +739,15 @@ void TestEditKeysCommitAndMoveWithTheFieldsText() {
     Expect(effects.focus == GridFocus::kGrid);
     Expect(At(open.editor) == one.at);
     Expect(!open.editor.OpenField().has_value());
-    Expect(open.editor.CommitText({2, 2})->text == "=A1");
-    Expect(!open.editor.CommitText({2, 2})->after_input);
+    Expect(open.editor.CommitText({.row = 2, .column = 2})->text == "=A1");
+    Expect(!open.editor.CommitText({.row = 2, .column = 2})->after_input);
   }
 }
 
 void TestEditKeysAtTheEdgeCommitAndTheSelectionStays() {
   GridEditor editor(3, 3);
-  Expect(editor.OpenEdit({0, 0}, GridField::kEditField, "", 0).has_value());
+  Expect(editor.OpenEdit({.row = 0, .column = 0}, GridField::kEditField, "", 0)
+             .has_value());
   const GridEffects effects = editor.EditKey(GridKey::kUp, "5", kRoom);
   Expect(Events(effects) == "committed@0,0");
   Expect(effects.focus == GridFocus::kGrid);
@@ -754,26 +793,28 @@ void TestEditKeysWhileNoEditIsOpenDoNothing() {
 
 void TestAPressOnAnotherCellCommitsTheOpenEditAndSelectsIt() {
   Opened open;
-  const GridEffects effects =
-      open.editor.Press({GridHit::Kind::kCell, {4, 4}}, 1, "=B2", kRoom);
+  const GridEffects effects = open.editor.Press(
+      {.kind = GridHit::Kind::kCell, .cell = {.row = 4, .column = 4}}, 1, "=B2",
+      kRoom);
   Expect(Events(effects) == "committed@2,2 selected@4,4");
   Expect(effects.events.at(0).text == "=B2");
   Expect(effects.focus == GridFocus::kGrid);
   Expect(!open.editor.OpenField().has_value());
-  Expect(open.editor.CommitText({2, 2})->text == "=B2");
+  Expect(open.editor.CommitText({.row = 2, .column = 2})->text == "=B2");
   Expect(At(open.editor) == "4,4");
 }
 
 void TestAPressElsewhereDuringAnOpenEditChangesNothingNotEvenTheFocus() {
   Opened open;
   const std::uint32_t serial = open.editor.Serial();
-  const GridEffects on_cell =
-      open.editor.Press({GridHit::Kind::kCell, {2, 2}}, 2, "x", kRoom);
+  const GridEffects on_cell = open.editor.Press(
+      {.kind = GridHit::Kind::kCell, .cell = {.row = 2, .column = 2}}, 2, "x",
+      kRoom);
   Expect(on_cell.events.empty());
   Expect(on_cell.focus == GridFocus::kNone);
   for (const auto kind : {GridHit::Kind::kHeader, GridHit::Kind::kNone}) {
-    const GridEffects effects =
-        open.editor.Press({kind, {0, 0}}, 1, "x", kRoom);
+    const GridEffects effects = open.editor.Press(
+        {.kind = kind, .cell = {.row = 0, .column = 0}}, 1, "x", kRoom);
     Expect(effects.events.empty());
     Expect(effects.focus == GridFocus::kNone);
   }
@@ -783,8 +824,9 @@ void TestAPressElsewhereDuringAnOpenEditChangesNothingNotEvenTheFocus() {
 
 void TestAPressOnAnotherCellDuringAnOpenEditNeedsRoomForTwoEvents() {
   Opened open;
-  const GridEffects effects =
-      open.editor.Press({GridHit::Kind::kCell, {4, 4}}, 1, "x", 1);
+  const GridEffects effects = open.editor.Press(
+      {.kind = GridHit::Kind::kCell, .cell = {.row = 4, .column = 4}}, 1, "x",
+      1);
   Expect(effects.events.empty());
   Expect(effects.focus == GridFocus::kNone);
   Expect(open.editor.OpenField().has_value());
@@ -807,7 +849,7 @@ void TestEndEditCommitsTheOpenEditWithNoMove() {
   Expect(effects.focus == GridFocus::kGrid);
   Expect(At(open.editor) == "2,2");
   Expect(!open.editor.OpenField().has_value());
-  Expect(open.editor.CommitText({2, 2})->text == "=9");
+  Expect(open.editor.CommitText({.row = 2, .column = 2})->text == "=9");
 }
 
 void TestEndEditWithNoEditOpenDoesNothing() {
@@ -827,7 +869,7 @@ void TestResizeKeepsTheSelectionInsideAndDropsCommitTextsPastIt() {
   Expect(editor.Key(GridKey::kEnter, "", kRoom).events.size() == 2);
   editor.Resize(3, 5);
   Expect(At(editor) == "2,2");
-  Expect(editor.CommitText({2, 2}).has_value());
+  Expect(editor.CommitText({.row = 2, .column = 2}).has_value());
   editor.Resize(2, 1);
   Expect(At(editor) == "1,0");
   Expect(editor.Commits() == 0);

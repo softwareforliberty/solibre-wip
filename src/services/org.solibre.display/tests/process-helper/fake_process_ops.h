@@ -48,7 +48,9 @@ class FakeProcessOps : public ProcessOps {
   [[nodiscard]] std::expected<kit::UniqueFd, int> OpenEntry(
       protocol::processes::BundleRoot root, std::string_view folder,
       std::string_view entry) override {
-    opens_.push_back(OpenCall{root, std::string(folder), std::string(entry)});
+    opens_.push_back(OpenCall{.root = root,
+                              .folder = std::string(folder),
+                              .entry = std::string(entry)});
     if (open_error_ != 0) {
       return std::unexpected(open_error_);
     }
@@ -60,9 +62,10 @@ class FakeProcessOps : public ProcessOps {
   [[nodiscard]] std::expected<std::int32_t, int> Start(
       Program program, const kit::UniqueFd &image, std::span<const int> fds,
       std::string_view argument) override {
-    starts_.push_back(StartCall{program, image.Valid(),
-                                std::vector<int>(fds.begin(), fds.end()),
-                                std::string(argument)});
+    starts_.push_back(StartCall{.program = program,
+                                .image = image.Valid(),
+                                .fds = std::vector<int>(fds.begin(), fds.end()),
+                                .argument = std::string(argument)});
     if (start_error_ != 0) {
       return std::unexpected(start_error_);
     }

@@ -200,36 +200,37 @@ void TestTheSampleThemePasses() { ExpectSays("sample", SampleLines(), "ok"); }
 
 void TestAnUnknownNodeOrWrongArgumentsAreMalformed() {
   ExpectNodes({
-      {R"(shadow "x" 1)", kMalformed},
-      {R"(radius "r")", kMalformed},
-      {R"(radius "r" 1 2)", kMalformed},
-      {R"(radius "r" "x")", kMalformed},
-      {R"(radius "r" 1 extra=1)", kMalformed},
-      {R"(radius "r" 1 { })", kMalformed},
-      {R"(spacing "s")", kMalformed},
-      {R"(duration "d" "x")", kMalformed},
-      {R"(role "x")", kMalformed},
-      {R"(role "x" 1)", kMalformed},
-      {R"(role "x" "y" { })", kMalformed},
-      {R"(role "x" "y" k=1)", kMalformed},
+      {.node = R"(shadow "x" 1)", .says = kMalformed},
+      {.node = R"(radius "r")", .says = kMalformed},
+      {.node = R"(radius "r" 1 2)", .says = kMalformed},
+      {.node = R"(radius "r" "x")", .says = kMalformed},
+      {.node = R"(radius "r" 1 extra=1)", .says = kMalformed},
+      {.node = R"(radius "r" 1 { })", .says = kMalformed},
+      {.node = R"(spacing "s")", .says = kMalformed},
+      {.node = R"(duration "d" "x")", .says = kMalformed},
+      {.node = R"(role "x")", .says = kMalformed},
+      {.node = R"(role "x" 1)", .says = kMalformed},
+      {.node = R"(role "x" "y" { })", .says = kMalformed},
+      {.node = R"(role "x" "y" k=1)", .says = kMalformed},
   });
 }
 
 void TestAVariantThatIsNotShapedRightIsMalformed() {
   ExpectNodes({
-      {R"(variant "other" { })", kMalformed},
-      {R"(variant "light")", kMalformed},
-      {R"(variant { })", kMalformed},
-      {R"(variant "light" k=1 { })", kMalformed},
+      {.node = R"(variant "other" { })", .says = kMalformed},
+      {.node = R"(variant "light")", .says = kMalformed},
+      {.node = R"(variant { })", .says = kMalformed},
+      {.node = R"(variant "light" k=1 { })", .says = kMalformed},
   });
 }
 
 void TestATypeAnnotationIsMalformed() {
   ExpectNodes({
-      {R"((t)radius "r" 1)", kMalformed},
-      {R"(radius "r" (t)1)", kMalformed},
-      {R"x(radius (t)"r" 1)x", kMalformed},
-      {Font(R"(bundle="org.a" file="f" size=(t)1 weight=1)"), kMalformed},
+      {.node = R"((t)radius "r" 1)", .says = kMalformed},
+      {.node = R"(radius "r" (t)1)", .says = kMalformed},
+      {.node = R"x(radius (t)"r" 1)x", .says = kMalformed},
+      {.node = Font(R"(bundle="org.a" file="f" size=(t)1 weight=1)"),
+       .says = kMalformed},
   });
 }
 
@@ -237,12 +238,24 @@ void TestAColourNodeIsCheckedAmongItsSiblings() {
   const std::string paper = R"(  color "paper" "#ffffff")";
   const std::string ink = R"(  color "ink" "#000000")";
   ExpectChanges({
-      {paper, R"(  color "paper" "#ffffff" "extra")", "node 1: malformed node"},
-      {ink, R"(  tint "ink" "#000000")", "node 2: malformed node"},
-      {ink, R"(  color "ink" "#000000" { })", "node 2: malformed node"},
-      {ink, R"(  color "ink" 1)", "node 2: malformed node"},
-      {ink, R"(  color "ink" "#000000" k=1)", "node 2: malformed node"},
-      {ink, R"(  (t)color "ink" "#000000")", "node 2: malformed node"},
+      {.from = paper,
+       .to = R"(  color "paper" "#ffffff" "extra")",
+       .says = "node 1: malformed node"},
+      {.from = ink,
+       .to = R"(  tint "ink" "#000000")",
+       .says = "node 2: malformed node"},
+      {.from = ink,
+       .to = R"(  color "ink" "#000000" { })",
+       .says = "node 2: malformed node"},
+      {.from = ink,
+       .to = R"(  color "ink" 1)",
+       .says = "node 2: malformed node"},
+      {.from = ink,
+       .to = R"(  color "ink" "#000000" k=1)",
+       .says = "node 2: malformed node"},
+      {.from = ink,
+       .to = R"(  (t)color "ink" "#000000")",
+       .says = "node 2: malformed node"},
   });
 }
 
@@ -251,16 +264,16 @@ void TestAFontBundleThatBreaksTheBundleIdRuleIsMalformed() {
     return Font("bundle=\"" + bundle + R"(" file="f" size=1 weight=1)");
   };
   ExpectNodes({
-      {font("org.a"), "ok"},
-      {font("o-1.a-b.c9"), "ok"},
-      {font("org"), kMalformed},
-      {font("Org.a"), kMalformed},
-      {font("org.a-"), kMalformed},
-      {font("org.-a"), kMalformed},
-      {font("org..a"), kMalformed},
-      {font("org.a--b"), kMalformed},
-      {font("org.a b"), kMalformed},
-      {font(""), kMalformed},
+      {.node = font("org.a"), .says = "ok"},
+      {.node = font("o-1.a-b.c9"), .says = "ok"},
+      {.node = font("org"), .says = kMalformed},
+      {.node = font("Org.a"), .says = kMalformed},
+      {.node = font("org.a-"), .says = kMalformed},
+      {.node = font("org.-a"), .says = kMalformed},
+      {.node = font("org..a"), .says = kMalformed},
+      {.node = font("org.a--b"), .says = kMalformed},
+      {.node = font("org.a b"), .says = kMalformed},
+      {.node = font(""), .says = kMalformed},
   });
 }
 
@@ -269,82 +282,95 @@ void TestAFontFileThatBreaksItsRuleIsMalformed() {
     return Font(R"(bundle="org.a" file=")" + file + R"(" size=1 weight=1)");
   };
   ExpectNodes({
-      {font("..a"), "ok"},
-      {font("a.ttf"), "ok"},
-      {font("a/b"), kMalformed},
-      {font("/a"), kMalformed},
-      {font("."), kMalformed},
-      {font(".."), kMalformed},
+      {.node = font("..a"), .says = "ok"},
+      {.node = font("a.ttf"), .says = "ok"},
+      {.node = font("a/b"), .says = kMalformed},
+      {.node = font("/a"), .says = kMalformed},
+      {.node = font("."), .says = kMalformed},
+      {.node = font(".."), .says = kMalformed},
   });
 }
 
 void TestAFontWithTheWrongPropertiesIsMalformed() {
   ExpectNodes({
-      {Font(R"(bundle="org.a" file="f" size=1)"), kMalformed},
-      {Font(R"(bundle="org.a" file="f" size=1 weight=1 extra=1)"), kMalformed},
-      {Font(R"(bundle="org.a" file="f" size=1 slant=1)"), kMalformed},
-      {Font(R"(bundle=1 file="f" size=1 weight=1)"), kMalformed},
-      {Font(R"(bundle="org.a" file=1 size=1 weight=1)"), kMalformed},
-      {Font(R"(bundle="org.a" file="f" size="1" weight=1)"), kMalformed},
-      {Font(R"(bundle="org.a" file="f" size=1 weight="1")"), kMalformed},
-      {R"(font bundle="org.a" file="f" size=1 weight=1 x=1)", kMalformed},
-      {Font(R"(bundle="org.a" file="f" size=1 weight=1 { })"), kMalformed},
+      {.node = Font(R"(bundle="org.a" file="f" size=1)"), .says = kMalformed},
+      {.node = Font(R"(bundle="org.a" file="f" size=1 weight=1 extra=1)"),
+       .says = kMalformed},
+      {.node = Font(R"(bundle="org.a" file="f" size=1 slant=1)"),
+       .says = kMalformed},
+      {.node = Font(R"(bundle=1 file="f" size=1 weight=1)"),
+       .says = kMalformed},
+      {.node = Font(R"(bundle="org.a" file=1 size=1 weight=1)"),
+       .says = kMalformed},
+      {.node = Font(R"(bundle="org.a" file="f" size="1" weight=1)"),
+       .says = kMalformed},
+      {.node = Font(R"(bundle="org.a" file="f" size=1 weight="1")"),
+       .says = kMalformed},
+      {.node = R"(font bundle="org.a" file="f" size=1 weight=1 x=1)",
+       .says = kMalformed},
+      {.node = Font(R"(bundle="org.a" file="f" size=1 weight=1 { })"),
+       .says = kMalformed},
   });
 }
 
 void TestANameThatBreaksTheRuleIsInvalid() {
   ExpectNodes({
-      {R"(radius "Bad" 1)", "Bad: invalid name"},
-      {R"(radius "1a" 1)", "1a: invalid name"},
-      {R"(radius "a." 1)", "a.: invalid name"},
-      {R"(radius "a..b" 1)", "a..b: invalid name"},
-      {R"(radius "a-" 1)", "a-: invalid name"},
-      {R"(radius ".a" 1)", ".a: invalid name"},
-      {R"(radius "a_b" 1)", "a_b: invalid name"},
-      {R"(radius "" 1)", ": invalid name"},
-      {R"(radius "a.b-c1" 1)", "ok"},
-      {R"(spacing "Bad" 1)", "Bad: invalid name"},
-      {R"(duration "Bad" 1)", "Bad: invalid name"},
-      {R"(role "Bad" "ink")", "Bad: invalid name"},
+      {.node = R"(radius "Bad" 1)", .says = "Bad: invalid name"},
+      {.node = R"(radius "1a" 1)", .says = "1a: invalid name"},
+      {.node = R"(radius "a." 1)", .says = "a.: invalid name"},
+      {.node = R"(radius "a..b" 1)", .says = "a..b: invalid name"},
+      {.node = R"(radius "a-" 1)", .says = "a-: invalid name"},
+      {.node = R"(radius ".a" 1)", .says = ".a: invalid name"},
+      {.node = R"(radius "a_b" 1)", .says = "a_b: invalid name"},
+      {.node = R"(radius "" 1)", .says = ": invalid name"},
+      {.node = R"(radius "a.b-c1" 1)", .says = "ok"},
+      {.node = R"(spacing "Bad" 1)", .says = "Bad: invalid name"},
+      {.node = R"(duration "Bad" 1)", .says = "Bad: invalid name"},
+      {.node = R"(role "Bad" "ink")", .says = "Bad: invalid name"},
   });
   ExpectChanges({
-      {R"(  color "paper" "#ffffff")", R"(  color "Paper" "#ffffff")",
-       "Paper: invalid name"},
+      {.from = R"(  color "paper" "#ffffff")",
+       .to = R"(  color "Paper" "#ffffff")",
+       .says = "Paper: invalid name"},
   });
 }
 
 void TestAFontNameThatBreaksTheRuleIsInvalid() {
   ExpectNodes({
-      {R"(font "Bad" bundle="org.a" file="f" size=1 weight=1)",
-       "Bad: invalid name"},
+      {.node = R"(font "Bad" bundle="org.a" file="f" size=1 weight=1)",
+       .says = "Bad: invalid name"},
   });
 }
 
 void TestAColourThatIsNotHexIsInvalid() {
   const std::string paper = R"(  color "paper" "#ffffff")";
   ExpectChanges({
-      {paper, R"(  color "paper" "white")", "paper: invalid colour"},
-      {paper, R"(  color "paper" "#fff")", "paper: invalid colour"},
-      {paper, R"(  color "paper" "#FFFFFF80")", "ok"},
+      {.from = paper,
+       .to = R"(  color "paper" "white")",
+       .says = "paper: invalid colour"},
+      {.from = paper,
+       .to = R"(  color "paper" "#fff")",
+       .says = "paper: invalid colour"},
+      {.from = paper, .to = R"(  color "paper" "#FFFFFF80")", .says = "ok"},
   });
 }
 
 void TestARadiusOrSpacingOutOfRangeIsOutOfRange() {
   ExpectNodes({
-      {R"(radius "r" 1000)", "ok"},
-      {R"(radius "r" 1001)", "r: out of range"},
-      {R"(radius "r" -1)", "r: out of range"},
-      {R"(radius "r" 1.5)", "r: out of range"},
-      {R"(spacing "s" 1001)", "s: out of range"},
-      {R"(spacing "s" 0)", "ok"},
+      {.node = R"(radius "r" 1000)", .says = "ok"},
+      {.node = R"(radius "r" 1001)", .says = "r: out of range"},
+      {.node = R"(radius "r" -1)", .says = "r: out of range"},
+      {.node = R"(radius "r" 1.5)", .says = "r: out of range"},
+      {.node = R"(spacing "s" 1001)", .says = "s: out of range"},
+      {.node = R"(spacing "s" 0)", .says = "ok"},
   });
 }
 
 void TestADurationOutOfRangeIsOutOfRange() {
   ExpectNodes({
-      {R"(duration "d" 10000)", "ok"},
-      {R"(duration "d" 10001)", "d: out of range"},
-      {R"(duration "d" 2.5)", "d: out of range"},
+      {.node = R"(duration "d" 10000)", .says = "ok"},
+      {.node = R"(duration "d" 10001)", .says = "d: out of range"},
+      {.node = R"(duration "d" 2.5)", .says = "d: out of range"},
   });
 }
 
@@ -354,53 +380,62 @@ void TestAFontSizeOrWeightOutOfRangeIsOutOfRange() {
                 " weight=" + weight);
   };
   ExpectNodes({
-      {font("512", "1000"), "ok"},
-      {font("1", "1"), "ok"},
-      {font("0", "400"), "g: out of range"},
-      {font("513", "400"), "g: out of range"},
-      {font("14.5", "400"), "g: out of range"},
-      {font("14", "0"), "g: out of range"},
-      {font("14", "1001"), "g: out of range"},
-      {font("14", "400.5"), "g: out of range"},
+      {.node = font("512", "1000"), .says = "ok"},
+      {.node = font("1", "1"), .says = "ok"},
+      {.node = font("0", "400"), .says = "g: out of range"},
+      {.node = font("513", "400"), .says = "g: out of range"},
+      {.node = font("14.5", "400"), .says = "g: out of range"},
+      {.node = font("14", "0"), .says = "g: out of range"},
+      {.node = font("14", "1001"), .says = "g: out of range"},
+      {.node = font("14", "400.5"), .says = "g: out of range"},
   });
 }
 
 void TestAnyTokenRoleOrVariantDefinedTwiceIsADuplicate() {
   ExpectNodes({
-      {R"(radius "round" 5)", "round: duplicate"},
-      {R"(spacing "space" 5)", "space: duplicate"},
-      {RoleLine("card.fill", "paper"), "card.fill: duplicate"},
-      {R"(variant "light" { })", "light: duplicate"},
-      {R"(variant "dark" { })", "dark: duplicate"},
+      {.node = R"(radius "round" 5)", .says = "round: duplicate"},
+      {.node = R"(spacing "space" 5)", .says = "space: duplicate"},
+      {.node = RoleLine("card.fill", "paper"), .says = "card.fill: duplicate"},
+      {.node = R"(variant "light" { })", .says = "light: duplicate"},
+      {.node = R"(variant "dark" { })", .says = "dark: duplicate"},
   });
 }
 
 void TestAnExtraTokenOrRoleDefinedTwiceIsADuplicate() {
   ExpectThemes({
-      {"duration", With(R"(duration "d" 5)", With(R"(duration "d" 5)")),
-       "d: duplicate"},
-      {"font", With(R"(font "plain" bundle="org.a" file="f" size=1 weight=1)"),
-       "plain: duplicate"},
-      {"role",
-       With(RoleLine("extra.role", "paper"),
-            With(RoleLine("extra.role", "paper"))),
-       "extra.role: duplicate"},
+      {.name = "duration",
+       .lines = With(R"(duration "d" 5)", With(R"(duration "d" 5)")),
+       .says = "d: duplicate"},
+      {.name = "font",
+       .lines = With(R"(font "plain" bundle="org.a" file="f" size=1 weight=1)"),
+       .says = "plain: duplicate"},
+      {.name = "role",
+       .lines = With(RoleLine("extra.role", "paper"),
+                     With(RoleLine("extra.role", "paper"))),
+       .says = "extra.role: duplicate"},
   });
   ExpectChanges({
-      {R"(  color "ink" "#000000")", R"(  color "paper" "#000000")",
-       "paper: duplicate"},
+      {.from = R"(  color "ink" "#000000")",
+       .to = R"(  color "paper" "#000000")",
+       .says = "paper: duplicate"},
   });
 }
 
 void TestATokenMayShareANameWithATokenOfAnotherKind() {
-  ExpectNodes({{R"(radius "paper" 1)", "ok"}});
+  ExpectNodes({{.node = R"(radius "paper" 1)", .says = "ok"}});
 }
 
 void TestMissingVariantsAreReportedLightFirst() {
   ExpectThemes({
-      {"neither", {R"(radius "round" 4)"}, "light: missing variant"},
-      {"light only", {R"(variant "light" {)", "}"}, "dark: missing variant"},
-      {"dark only", {R"(variant "dark" {)", "}"}, "light: missing variant"},
+      {.name = "neither",
+       .lines = {R"(radius "round" 4)"},
+       .says = "light: missing variant"},
+      {.name = "light only",
+       .lines = {R"(variant "light" {)", "}"},
+       .says = "dark: missing variant"},
+      {.name = "dark only",
+       .lines = {R"(variant "dark" {)", "}"},
+       .says = "light: missing variant"},
   });
 }
 
@@ -410,8 +445,12 @@ void TestAColourInOneVariantOnlyIsReportedByTheVariantItLacks() {
   Lines in_dark = SampleLines();
   in_dark.insert(in_dark.begin() + 7, R"(  color "extra" "#123456")");
   ExpectThemes({
-      {"light only", in_light, "extra: missing in dark"},
-      {"dark only", in_dark, "extra: missing in light"},
+      {.name = "light only",
+       .lines = in_light,
+       .says = "extra: missing in dark"},
+      {.name = "dark only",
+       .lines = in_dark,
+       .says = "extra: missing in light"},
   });
 }
 
@@ -429,23 +468,32 @@ void TestEveryMissingInDarkComesBeforeAnyMissingInLight() {
       R"(variant "dark" {)",  R"(  color "only-dark" "#000000")",  "}",
       R"(variant "light" {)", R"(  color "only-light" "#000000")", "}"};
   ExpectThemes({
-      {"names in file order", light_first, "zeta: missing in dark"},
-      {"dark before light", dark_first, "only-light: missing in dark"},
+      {.name = "names in file order",
+       .lines = light_first,
+       .says = "zeta: missing in dark"},
+      {.name = "dark before light",
+       .lines = dark_first,
+       .says = "only-light: missing in dark"},
   });
 }
 
 void TestARoleNamingNoTokenOfItsKindIsUnknown() {
   ExpectChanges({
-      {RoleLine("card.fill", "ink"), RoleLine("card.fill", "nothing"),
-       "card.fill: unknown token nothing"},
-      {RoleLine("card.fill", "ink"), RoleLine("card.fill", "round"),
-       "card.fill: unknown token round"},
-      {RoleLine("card.radius", "round"), RoleLine("card.radius", "ink"),
-       "card.radius: unknown token ink"},
-      {RoleLine("card.gap", "space"), RoleLine("card.gap", "round"),
-       "card.gap: unknown token round"},
-      {RoleLine("font.body", "plain"), RoleLine("font.body", "space"),
-       "font.body: unknown token space"},
+      {.from = RoleLine("card.fill", "ink"),
+       .to = RoleLine("card.fill", "nothing"),
+       .says = "card.fill: unknown token nothing"},
+      {.from = RoleLine("card.fill", "ink"),
+       .to = RoleLine("card.fill", "round"),
+       .says = "card.fill: unknown token round"},
+      {.from = RoleLine("card.radius", "round"),
+       .to = RoleLine("card.radius", "ink"),
+       .says = "card.radius: unknown token ink"},
+      {.from = RoleLine("card.gap", "space"),
+       .to = RoleLine("card.gap", "round"),
+       .says = "card.gap: unknown token round"},
+      {.from = RoleLine("font.body", "plain"),
+       .to = RoleLine("font.body", "space"),
+       .says = "font.body: unknown token space"},
   });
 }
 
@@ -453,7 +501,7 @@ void TestARoleMayNameATokenDefinedLater() {
   // The radius token is defined after the roles that name it.
   Lines lines = Without(R"(radius "round" 4)");
   lines.emplace_back(R"(radius "round" 4)");
-  ExpectThemes({{"forward", lines, "ok"}});
+  ExpectThemes({{.name = "forward", .lines = lines, .says = "ok"}});
 }
 
 // The sample theme without each of the `dropped` lines.
@@ -467,32 +515,36 @@ Lines Lacking(const Lines &dropped) {
 
 void TestARoleTheSceneLacksIsReportedInRoleOrder() {
   ExpectThemes({
-      {"one", Lacking({RoleLine("card.gap", "space")}),
-       "card.gap: missing role"},
-      {"two",
-       Lacking(
+      {.name = "one",
+       .lines = Lacking({RoleLine("card.gap", "space")}),
+       .says = "card.gap: missing role"},
+      {.name = "two",
+       .lines = Lacking(
            {RoleLine("font.title", "plain"), RoleLine("card.border", "ink")}),
-       "card.border: missing role"},
-      {"colour before font",
-       Lacking({RoleLine("desktop.background", "ink"),
-                RoleLine("font.title", "plain")}),
-       "desktop.background: missing role"},
-      {"radius before spacing",
-       Lacking(
+       .says = "card.border: missing role"},
+      {.name = "colour before font",
+       .lines = Lacking({RoleLine("desktop.background", "ink"),
+                         RoleLine("font.title", "plain")}),
+       .says = "desktop.background: missing role"},
+      {.name = "radius before spacing",
+       .lines = Lacking(
            {RoleLine("card.radius", "round"), RoleLine("card.gap", "space")}),
-       "card.radius: missing role"},
+       .says = "card.radius: missing role"},
   });
 }
 
 void TestARoleTheSceneDoesNotUseIsOnlyCheckedForItsNameAndDuplicates() {
   ExpectThemes({
-      {"unknown token", With(RoleLine("tooltip.fill", "nothing")), "ok"},
-      {"invalid name", With(RoleLine("Tooltip", "ink")),
-       "Tooltip: invalid name"},
-      {"duplicate",
-       With(RoleLine("tooltip.fill", "ink"),
-            With(RoleLine("tooltip.fill", "ink"))),
-       "tooltip.fill: duplicate"},
+      {.name = "unknown token",
+       .lines = With(RoleLine("tooltip.fill", "nothing")),
+       .says = "ok"},
+      {.name = "invalid name",
+       .lines = With(RoleLine("Tooltip", "ink")),
+       .says = "Tooltip: invalid name"},
+      {.name = "duplicate",
+       .lines = With(RoleLine("tooltip.fill", "ink"),
+                     With(RoleLine("tooltip.fill", "ink"))),
+       .says = "tooltip.fill: duplicate"},
   });
 }
 
@@ -500,9 +552,10 @@ void TestNodeErrorsComeBeforeTheWholeFileChecks() {
   // The theme lacks a role, and ends with a node that is malformed. The
   // sample's last node is gone, and the new one takes its place.
   ExpectThemes(
-      {{"node before whole file",
-        With("shadow", Without(RoleLine("card.gap", "space"))),
-        "node " + std::to_string(SampleNodeCount()) + ": malformed node"}});
+      {{.name = "node before whole file",
+        .lines = With("shadow", Without(RoleLine("card.gap", "space"))),
+        .says =
+            "node " + std::to_string(SampleNodeCount()) + ": malformed node"}});
 }
 
 void TestTheWholeFileChecksRunInTheirOrder() {
@@ -516,13 +569,15 @@ void TestTheWholeFileChecksRunInTheirOrder() {
       RoleLine("card.gap", "space"),
       Replaced(RoleLine("card.fill", "ink"), RoleLine("card.fill", "x")));
   ExpectThemes({
-      {"variant before colours",
-       {R"(variant "light" {)", R"(  color "a" "#000000")", "}"},
-       "dark: missing variant"},
-      {"colours before tokens", missing_before_unknown,
-       "extra: missing in dark"},
-      {"tokens before roles", unknown_before_missing,
-       "card.fill: unknown token x"},
+      {.name = "variant before colours",
+       .lines = {R"(variant "light" {)", R"(  color "a" "#000000")", "}"},
+       .says = "dark: missing variant"},
+      {.name = "colours before tokens",
+       .lines = missing_before_unknown,
+       .says = "extra: missing in dark"},
+      {.name = "tokens before roles",
+       .lines = unknown_before_missing,
+       .says = "card.fill: unknown token x"},
   });
 }
 
@@ -533,7 +588,9 @@ void TestUnknownTokensAreReportedInFileOrder() {
       RoleLine("card.border", "ink"),
       Replaced(RoleLine("card.fill", "ink"), RoleLine("card.fill", "x")));
   lines.insert(lines.begin(), RoleLine("card.border", "y"));
-  ExpectThemes({{"file order", lines, "card.border: unknown token y"}});
+  ExpectThemes({{.name = "file order",
+                 .lines = lines,
+                 .says = "card.border: unknown token y"}});
 }
 
 void TestInvalidKdlIsTheParsersMessage() {
@@ -597,16 +654,18 @@ void TestTheSharedDisabledColourReadsAgainstThePanelInBothVariants() {
   const auto dark = Resolve(theme, Variant::kDark);
   const Colour light_ink = light.At(ColourRole::kTextBodyDisabled);
   const Colour dark_ink = dark.At(ColourRole::kTextBodyDisabled);
-  Expect(light_ink == (Colour{0x8a, 0x93, 0xa3, 255}));
-  Expect(dark_ink == (Colour{0x6b, 0x73, 0x86, 255}));
+  Expect(light_ink ==
+         (Colour{.red = 0x8a, .green = 0x93, .blue = 0xa3, .alpha = 255}));
+  Expect(dark_ink ==
+         (Colour{.red = 0x6b, .green = 0x73, .blue = 0x86, .alpha = 255}));
   Expect(std::abs(ContrastOf(light_ink, light.At(ColourRole::kCardFill)) -
                   3.1) < 0.05);
   Expect(std::abs(ContrastOf(dark_ink, dark.At(ColourRole::kCardFill)) - 3.3) <
          0.05);
   Expect(light.At(ColourRole::kButtonFillDisabled) ==
-         (Colour{0xcf, 0xd5, 0xe0, 255}));
+         (Colour{.red = 0xcf, .green = 0xd5, .blue = 0xe0, .alpha = 255}));
   Expect(dark.At(ColourRole::kButtonFillDisabled) ==
-         (Colour{0x3a, 0x41, 0x50, 255}));
+         (Colour{.red = 0x3a, .green = 0x41, .blue = 0x50, .alpha = 255}));
 }
 
 // The sample followed by spaces, which KDL ignores, up to `size` bytes.
@@ -767,17 +826,20 @@ void TestAnEighthOrARepeatedFallbackIsMalformed() {
 // Covers: toolkit-demo R60
 void TestAFallbackNodeNeedsExactlyItsBundleAndFile() {
   ExpectNodes({
-      {R"(fallback)", kMalformed},
-      {R"(fallback "x")", kMalformed},
-      {R"(fallback bundle="org.a")", kMalformed},
-      {R"(fallback file="a.ttf")", kMalformed},
-      {R"(fallback bundle="org.a" file="a.ttf" size=1)", kMalformed},
-      {R"(fallback bundle="org.a" file="a.ttf" { })", kMalformed},
-      {R"(fallback bundle="org" file="a.ttf")", kMalformed},
-      {R"(fallback bundle="org.a" file="a/b.ttf")", kMalformed},
-      {R"(fallback bundle="org.a" file=3)", kMalformed},
-      {R"((t)fallback bundle="org.a" file="a.ttf")", kMalformed},
-      {R"(fallback bundle="org.a" file="a.ttf")", "ok"},
+      {.node = R"(fallback)", .says = kMalformed},
+      {.node = R"(fallback "x")", .says = kMalformed},
+      {.node = R"(fallback bundle="org.a")", .says = kMalformed},
+      {.node = R"(fallback file="a.ttf")", .says = kMalformed},
+      {.node = R"(fallback bundle="org.a" file="a.ttf" size=1)",
+       .says = kMalformed},
+      {.node = R"(fallback bundle="org.a" file="a.ttf" { })",
+       .says = kMalformed},
+      {.node = R"(fallback bundle="org" file="a.ttf")", .says = kMalformed},
+      {.node = R"(fallback bundle="org.a" file="a/b.ttf")", .says = kMalformed},
+      {.node = R"(fallback bundle="org.a" file=3)", .says = kMalformed},
+      {.node = R"((t)fallback bundle="org.a" file="a.ttf")",
+       .says = kMalformed},
+      {.node = R"(fallback bundle="org.a" file="a.ttf")", .says = "ok"},
   });
 }
 
@@ -805,54 +867,57 @@ void TestFallbackFilesCountTowardsTheEightDistinctFiles() {
 // Covers: toolkit-demo R60
 void TestTheThemeAdditionsAreRequiredAfterTheScenesRoles() {
   ExpectThemes({
-      {"a new colour", Lacking({RoleLine("field.caret", "ink")}),
-       "field.caret: missing role"},
-      {"the spacing", Lacking({RoleLine("scroll.bar.width", "space")}),
-       "scroll.bar.width: missing role"},
-      {"a duration", Lacking({RoleLine("motion.fade", "quick")}),
-       "motion.fade: missing role"},
-      {"the scene's font first",
-       Lacking(
+      {.name = "a new colour",
+       .lines = Lacking({RoleLine("field.caret", "ink")}),
+       .says = "field.caret: missing role"},
+      {.name = "the spacing",
+       .lines = Lacking({RoleLine("scroll.bar.width", "space")}),
+       .says = "scroll.bar.width: missing role"},
+      {.name = "a duration",
+       .lines = Lacking({RoleLine("motion.fade", "quick")}),
+       .says = "motion.fade: missing role"},
+      {.name = "the scene's font first",
+       .lines = Lacking(
            {RoleLine("focus.ring", "ink"), RoleLine("font.title", "plain")}),
-       "font.title: missing role"},
-      {"the scene's spacing before a new colour",
-       Lacking(
+       .says = "font.title: missing role"},
+      {.name = "the scene's spacing before a new colour",
+       .lines = Lacking(
            {RoleLine("progress.bar", "ink"), RoleLine("card.gap", "space")}),
-       "card.gap: missing role"},
-      {"new colours before the spacing",
-       Lacking({RoleLine("scroll.bar.width", "space"),
-                RoleLine("list.row.fill", "ink")}),
-       "list.row.fill: missing role"},
-      {"the spacing before the durations",
-       Lacking({RoleLine("motion.state", "quick"),
-                RoleLine("scroll.bar.width", "space")}),
-       "scroll.bar.width: missing role"},
-      {"durations in the table's order",
-       Lacking({RoleLine("motion.progress", "quick"),
-                RoleLine("motion.scroll", "quick")}),
-       "motion.scroll: missing role"},
+       .says = "card.gap: missing role"},
+      {.name = "new colours before the spacing",
+       .lines = Lacking({RoleLine("scroll.bar.width", "space"),
+                         RoleLine("list.row.fill", "ink")}),
+       .says = "list.row.fill: missing role"},
+      {.name = "the spacing before the durations",
+       .lines = Lacking({RoleLine("motion.state", "quick"),
+                         RoleLine("scroll.bar.width", "space")}),
+       .says = "scroll.bar.width: missing role"},
+      {.name = "durations in the table's order",
+       .lines = Lacking({RoleLine("motion.progress", "quick"),
+                         RoleLine("motion.scroll", "quick")}),
+       .says = "motion.scroll: missing role"},
   });
 }
 
 // Covers: toolkit-demo R60
 void TestADurationRoleNamesADurationToken() {
   ExpectThemes({
-      {"a colour",
-       Replaced(RoleLine("motion.fade", "quick"),
-                RoleLine("motion.fade", "ink")),
-       "motion.fade: unknown token ink"},
-      {"a spacing",
-       Replaced(RoleLine("motion.fade", "quick"),
-                RoleLine("motion.fade", "space")),
-       "motion.fade: unknown token space"},
-      {"a duration for the spacing role",
-       Replaced(RoleLine("scroll.bar.width", "space"),
-                RoleLine("scroll.bar.width", "quick")),
-       "scroll.bar.width: unknown token quick"},
-      {"an unknown token",
-       Replaced(RoleLine("motion.state", "quick"),
-                RoleLine("motion.state", "slow")),
-       "motion.state: unknown token slow"},
+      {.name = "a colour",
+       .lines = Replaced(RoleLine("motion.fade", "quick"),
+                         RoleLine("motion.fade", "ink")),
+       .says = "motion.fade: unknown token ink"},
+      {.name = "a spacing",
+       .lines = Replaced(RoleLine("motion.fade", "quick"),
+                         RoleLine("motion.fade", "space")),
+       .says = "motion.fade: unknown token space"},
+      {.name = "a duration for the spacing role",
+       .lines = Replaced(RoleLine("scroll.bar.width", "space"),
+                         RoleLine("scroll.bar.width", "quick")),
+       .says = "scroll.bar.width: unknown token quick"},
+      {.name = "an unknown token",
+       .lines = Replaced(RoleLine("motion.state", "quick"),
+                         RoleLine("motion.state", "slow")),
+       .says = "motion.state: unknown token slow"},
   });
 }
 
@@ -918,26 +983,26 @@ void TestEachOfTheDesktopsRolesIsRequired() {
 // Covers: desktop R59
 void TestTheDesktopsRolesAreReportedAfterTheOthersInTheirOrder() {
   ExpectThemes({
-      {"after the scene's colours",
-       Lacking({RoleLine("menubar.fill", "ink"),
-                RoleLine("desktop.background", "ink")}),
-       "desktop.background: missing role"},
-      {"after toolkit-demo's colours",
-       Lacking(
+      {.name = "after the scene's colours",
+       .lines = Lacking({RoleLine("menubar.fill", "ink"),
+                         RoleLine("desktop.background", "ink")}),
+       .says = "desktop.background: missing role"},
+      {.name = "after toolkit-demo's colours",
+       .lines = Lacking(
            {RoleLine("menubar.fill", "ink"), RoleLine("progress.bar", "ink")}),
-       "progress.bar: missing role"},
-      {"in the table's order",
-       Lacking(
+       .says = "progress.bar: missing role"},
+      {.name = "in the table's order",
+       .lines = Lacking(
            {RoleLine("dock.active", "ink"), RoleLine("menu.separator", "ink")}),
-       "menu.separator: missing role"},
-      {"the fonts with the fonts",
-       Lacking({RoleLine("font.menu.app", "plain"),
-                RoleLine("font.body", "plain")}),
-       "font.body: missing role"},
-      {"the menu font before the new colours",
-       Lacking(
+       .says = "menu.separator: missing role"},
+      {.name = "the fonts with the fonts",
+       .lines = Lacking({RoleLine("font.menu.app", "plain"),
+                         RoleLine("font.body", "plain")}),
+       .says = "font.body: missing role"},
+      {.name = "the menu font before the new colours",
+       .lines = Lacking(
            {RoleLine("menubar.fill", "ink"), RoleLine("font.menu", "plain")}),
-       "font.menu: missing role"},
+       .says = "font.menu: missing role"},
   });
 }
 
@@ -953,8 +1018,10 @@ void TestTheShippedThemeHasTheDesktopsRoles() {
   const auto dark = Resolve(*theme, Variant::kDark);
   // jscpd:ignore-end
   // The `active` token, a green, light and dark.
-  Expect(light.At(ColourRole::kDockActive) == (Colour{0x2f, 0xa8, 0x4f, 255}));
-  Expect(dark.At(ColourRole::kDockActive) == (Colour{0x3c, 0xc4, 0x63, 255}));
+  Expect(light.At(ColourRole::kDockActive) ==
+         (Colour{.red = 0x2f, .green = 0xa8, .blue = 0x4f, .alpha = 255}));
+  Expect(dark.At(ColourRole::kDockActive) ==
+         (Colour{.red = 0x3c, .green = 0xc4, .blue = 0x63, .alpha = 255}));
   // `dock.running` is the accent.
   Expect(light.At(ColourRole::kDockRunning) ==
          light.At(ColourRole::kButtonFill));
@@ -1154,23 +1221,27 @@ void TestTheShippedThemeHasTheSeparatorDestructiveAndLinkRoles() {
            variant->At(ColourRole::kButtonText));
   }
   Expect(light.At(ColourRole::kButtonDestructiveFill) ==
-         (Colour{0xd2, 0x3f, 0x31, 255}));
+         (Colour{.red = 0xd2, .green = 0x3f, .blue = 0x31, .alpha = 255}));
   Expect(dark.At(ColourRole::kButtonDestructiveFill) ==
-         (Colour{0xe5, 0x53, 0x4b, 255}));
-  Expect(light.At(ColourRole::kLinkText) == (Colour{0x1f, 0x5b, 0xd6, 255}));
-  Expect(dark.At(ColourRole::kLinkText) == (Colour{0x6f, 0xa0, 0xf5, 255}));
-  Expect(light.At(ColourRole::kLinkVisited) == (Colour{0x7a, 0x3f, 0xc4, 255}));
-  Expect(dark.At(ColourRole::kLinkVisited) == (Colour{0xb4, 0x8c, 0xf0, 255}));
+         (Colour{.red = 0xe5, .green = 0x53, .blue = 0x4b, .alpha = 255}));
+  Expect(light.At(ColourRole::kLinkText) ==
+         (Colour{.red = 0x1f, .green = 0x5b, .blue = 0xd6, .alpha = 255}));
+  Expect(dark.At(ColourRole::kLinkText) ==
+         (Colour{.red = 0x6f, .green = 0xa0, .blue = 0xf5, .alpha = 255}));
+  Expect(light.At(ColourRole::kLinkVisited) ==
+         (Colour{.red = 0x7a, .green = 0x3f, .blue = 0xc4, .alpha = 255}));
+  Expect(dark.At(ColourRole::kLinkVisited) ==
+         (Colour{.red = 0xb4, .green = 0x8c, .blue = 0xf0, .alpha = 255}));
   // The hover is the fill 10% lighter, the pressed 10% darker: a mix with
   // white or with black.
   Expect(light.At(ColourRole::kButtonDestructiveFillHover) ==
-         (Colour{0xd6, 0x52, 0x46, 255}));
+         (Colour{.red = 0xd6, .green = 0x52, .blue = 0x46, .alpha = 255}));
   Expect(light.At(ColourRole::kButtonDestructiveFillPressed) ==
-         (Colour{0xbd, 0x39, 0x2c, 255}));
+         (Colour{.red = 0xbd, .green = 0x39, .blue = 0x2c, .alpha = 255}));
   Expect(dark.At(ColourRole::kButtonDestructiveFillHover) ==
-         (Colour{0xe8, 0x64, 0x5d, 255}));
+         (Colour{.red = 0xe8, .green = 0x64, .blue = 0x5d, .alpha = 255}));
   Expect(dark.At(ColourRole::kButtonDestructiveFillPressed) ==
-         (Colour{0xce, 0x4b, 0x43, 255}));
+         (Colour{.red = 0xce, .green = 0x4b, .blue = 0x43, .alpha = 255}));
 }
 
 // Covers: toolkit-showcase R45, Stock widgets: every focus ring and focused
@@ -1185,8 +1256,10 @@ void TestTheShippedThemesFocusRingAndFocusedBorderAreTheFocusToken() {
   const auto light = Resolve(*theme, Variant::kLight);
   const auto dark = Resolve(*theme, Variant::kDark);
   // jscpd:ignore-end
-  Expect(light.At(ColourRole::kFocusRing) == (Colour{0xc8, 0x5a, 0x00, 255}));
-  Expect(dark.At(ColourRole::kFocusRing) == (Colour{0xf5, 0xa0, 0x4a, 255}));
+  Expect(light.At(ColourRole::kFocusRing) ==
+         (Colour{.red = 0xc8, .green = 0x5a, .blue = 0x00, .alpha = 255}));
+  Expect(dark.At(ColourRole::kFocusRing) ==
+         (Colour{.red = 0xf5, .green = 0xa0, .blue = 0x4a, .alpha = 255}));
   for (const auto *variant : {&light, &dark}) {
     Expect(variant->At(ColourRole::kFieldBorderFocus) ==
            variant->At(ColourRole::kFocusRing));

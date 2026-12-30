@@ -48,7 +48,10 @@ void Update(MenuItem &item, const std::string &title, bool enabled,
 UndoView ViewOf(const StackEvents &events) {
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-static-cast-downcast)
   const undo::UndoStack &stack = static_cast<const StackLink &>(events).Stack();
-  return {stack.CanUndo(), stack.CanRedo(), stack.UndoName(), stack.RedoName()};
+  return {.can_undo = stack.CanUndo(),
+          .can_redo = stack.CanRedo(),
+          .undo_name = stack.UndoName(),
+          .redo_name = stack.RedoName()};
 }
 
 }  // namespace

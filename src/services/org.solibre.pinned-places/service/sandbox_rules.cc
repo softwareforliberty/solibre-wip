@@ -24,16 +24,21 @@ namespace {
 
 constexpr std::size_t kPathBytes = 256;
 
+// jscpd:ignore-start (a counterpart of the config service's, each bundle
+// keeping its own)
 // The calls the service makes, and `ioctl`, which fails with `ENOTTY`.
 std::vector<sandbox_rule> Rules() {
   std::vector<sandbox_rule> rules;
-  const auto allow = [&rules](int call) { rules.push_back({call, 0}); };
+  const auto allow = [&rules](int call) {
+    rules.push_back({.syscall = call, .err = 0});
+  };
   // Files: `read`, `write` and `close` for the descriptors, `unlinkat` for
   // the socket on `SIGTERM`.
   allow(SYS_read);
   allow(SYS_write);
   allow(SYS_writev);
   allow(SYS_close);
+  // jscpd:ignore-end
   allow(SYS_unlinkat);
   // The loop: the epoll, the timer and the signal descriptor.
 #ifdef SYS_epoll_wait
@@ -70,7 +75,7 @@ std::vector<sandbox_rule> Rules() {
   allow(SYS_madvise);
   allow(SYS_rt_sigprocmask);
   allow(SYS_exit_group);
-  rules.push_back({SYS_ioctl, ENOTTY});
+  rules.push_back({.syscall = SYS_ioctl, .err = ENOTTY});
   return rules;
 }
 // jscpd:ignore-end

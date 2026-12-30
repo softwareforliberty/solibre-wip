@@ -68,7 +68,8 @@ solibre::display::WorkerId AnsweredWorker(ProcessQueue &queue) {
 
 // Adds a start of the worker `id`, held.
 void AddStart(ProcessQueue &queue, solibre::display::WorkerId id) {
-  Expect(!queue.Add(StartsWorker{id}, StartWorkerRequest{Open(), Open()}));
+  Expect(!queue.Add(StartsWorker{id},
+                    StartWorkerRequest{.app = Open(), .channel = Open()}));
 }
 
 // The workers of the requests `Claimed` gave, in order.
@@ -110,11 +111,13 @@ void TestABundleAndADesktopRequestKeepTheirStringsAndTheHelpersEnd() {
   ProcessQueue queue;
   queue.Connected();
   static_cast<void>(queue.Claimed());
-  Expect(
-      queue.Add(StartsBundle{3},
-                StartBundleRequest{
-                    solibre::display::protocol::processes::BundleRoot::kMachine,
-                    "one.app", "run", Open()}));
+  Expect(queue.Add(
+      StartsBundle{3},
+      StartBundleRequest{
+          .root = solibre::display::protocol::processes::BundleRoot::kMachine,
+          .folder = "one.app",
+          .entry = "run",
+          .app = Open()}));
   const auto *bundle = std::get_if<StartBundleRequest>(&queue.Newest().request);
   Expect(bundle != nullptr && bundle->folder == "one.app" &&
          bundle->entry == "run" && bundle->app.Valid());
@@ -132,11 +135,13 @@ void TestAnAnswerGivesTheBundleTheDesktopAndTheAppSignalTheirPurposes() {
   ProcessQueue queue;
   queue.Connected();
   static_cast<void>(queue.Claimed());
-  Expect(
-      queue.Add(StartsBundle{3}, StartBundleRequest{{}, "a.app", "a", Open()}));
+  Expect(queue.Add(
+      StartsBundle{3},
+      StartBundleRequest{
+          .root = {}, .folder = "a.app", .entry = "a", .app = Open()}));
   Expect(queue.Add(StartsDesktop{}, StartDesktopRequest{Open()}));
-  Expect(queue.Add(SignalsApp{},
-                   solibre::display::protocol::processes::Signal{5, 9}));
+  Expect(queue.Add(SignalsApp{}, solibre::display::protocol::processes::Signal{
+                                     .pid = 5, .signal = 9}));
   const auto first = queue.Answered();
   Expect(first.has_value() && std::holds_alternative<StartsBundle>(*first) &&
          std::get<StartsBundle>(*first).index == 3);
@@ -150,10 +155,12 @@ void TestRepliesAreMatchedToRequestsInTheOrderTheyWereSent() {
   ProcessQueue queue;
   queue.Connected();
   static_cast<void>(queue.Claimed());
-  Expect(queue.Add(StartsWorker{4}, StartWorkerRequest{Open(), Open()}));
+  Expect(queue.Add(StartsWorker{4},
+                   StartWorkerRequest{.app = Open(), .channel = Open()}));
   Expect(queue.Add(StartsApp{2}, StartTestClientRequest{"One"}));
-  Expect(queue.Add(SignalsWorker{9},
-                   solibre::display::protocol::processes::Signal{5, 15}));
+  Expect(queue.Add(
+      SignalsWorker{9},
+      solibre::display::protocol::processes::Signal{.pid = 5, .signal = 15}));
   const auto first = queue.Answered();
   Expect(first.has_value() && WorkerOf(*first) == 4);
   const auto second = queue.Answered();
@@ -173,7 +180,8 @@ void TestAnAnswerClosesTheRequestsDescriptors() {
   const int app_fd = app.Get();
   const int channel_fd = channel.Get();
   Expect(queue.Add(StartsWorker{1},
-                   StartWorkerRequest{std::move(app), std::move(channel)}));
+                   StartWorkerRequest{.app = std::move(app),
+                                      .channel = std::move(channel)}));
   // Sent and not answered: still the queue's, in case it must be sent again.
   Expect(IsOpen(app_fd) && IsOpen(channel_fd));
   static_cast<void>(queue.Answered());
@@ -184,8 +192,10 @@ void TestALostConnectionPutsTheSentRequestsBackInFrontInOrder() {
   ProcessQueue queue;
   queue.Connected();
   static_cast<void>(queue.Claimed());
-  Expect(queue.Add(StartsWorker{1}, StartWorkerRequest{Open(), Open()}));
-  Expect(queue.Add(StartsWorker{2}, StartWorkerRequest{Open(), Open()}));
+  Expect(queue.Add(StartsWorker{1},
+                   StartWorkerRequest{.app = Open(), .channel = Open()}));
+  Expect(queue.Add(StartsWorker{2},
+                   StartWorkerRequest{.app = Open(), .channel = Open()}));
   queue.Lost();
   Expect(queue.Waiting() == 0);
   AddStart(queue, 3);
@@ -201,7 +211,8 @@ void TestTheOrderHoldsAcrossTwoLosses() {
   queue.Connected();
   static_cast<void>(queue.Claimed());
   for (const std::uint32_t id : {1U, 2U, 3U}) {
-    Expect(queue.Add(StartsWorker{id}, StartWorkerRequest{Open(), Open()}));
+    Expect(queue.Add(StartsWorker{id},
+                     StartWorkerRequest{.app = Open(), .channel = Open()}));
   }
   Expect(AnsweredWorker(queue) == 1);
   queue.Lost();
@@ -221,7 +232,8 @@ void TestALostConnectionHoldsRequestsAgainUntilTheNextClaim() {
   queue.Connected();
   static_cast<void>(queue.Claimed());
   queue.Lost();
-  Expect(!queue.Add(StartsWorker{1}, StartWorkerRequest{Open(), Open()}));
+  Expect(!queue.Add(StartsWorker{1},
+                    StartWorkerRequest{.app = Open(), .channel = Open()}));
   Expect(queue.Waiting() == 0);
 }
 

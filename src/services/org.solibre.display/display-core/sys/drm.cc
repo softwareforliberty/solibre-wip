@@ -95,7 +95,7 @@ std::optional<Property> FindProperty(int fd, std::uint32_t object,
     property.prop_id = ids[i];
     if (Ioctl(fd, DRM_IOCTL_MODE_GETPROPERTY, &property) == 0 &&
         std::strcmp(property.name, name) == 0) {
-      return Property{ids[i], values[i]};
+      return Property{.id = ids[i], .value = values[i]};
     }
   }
   return std::nullopt;
@@ -195,8 +195,10 @@ std::expected<Screen, int> Screen::Read(int fd) {
     ConnectorInfo info;
     info.connected = get.connection == kConnected;
     for (const drm_mode_modeinfo &mode : connector.modes) {
-      info.modes.push_back({mode.hdisplay, mode.vdisplay,
-                            (mode.type & DRM_MODE_TYPE_PREFERRED) != 0});
+      info.modes.push_back(
+          {.width = mode.hdisplay,
+           .height = mode.vdisplay,
+           .preferred = (mode.type & DRM_MODE_TYPE_PREFERRED) != 0});
     }
     screen.info_.connectors.push_back(std::move(info));
     screen.connectors_.push_back(std::move(connector));
@@ -285,6 +287,8 @@ std::expected<void, int> Screen::FindProperties() {
     std::uint32_t type;
     const char *name;
   };
+  // A table, one property a row, of Wanted's members in order.
+  // NOLINTBEGIN(modernize-use-designated-initializers)
   const std::array required = std::to_array<Wanted>({
       {&properties_.connector_crtc, connector_, DRM_MODE_OBJECT_CONNECTOR,
        "CRTC_ID"},
@@ -301,6 +305,7 @@ std::expected<void, int> Screen::FindProperties() {
       {&properties_.plane_crtc_w, plane_, DRM_MODE_OBJECT_PLANE, "CRTC_W"},
       {&properties_.plane_crtc_h, plane_, DRM_MODE_OBJECT_PLANE, "CRTC_H"},
   });
+  // NOLINTEND(modernize-use-designated-initializers)
   for (const Wanted &entry : required) {
     const auto found = FindProperty(fd_, entry.object, entry.type, entry.name);
     if (!found) {
@@ -427,10 +432,12 @@ std::expected<void, int> Screen::SetNonBlocking() const {
 
 PixelTarget Screen::Target(std::size_t index) const {
   const Buffer &buffer = buffers_[index];
-  return {std::span<std::uint32_t>(static_cast<std::uint32_t *>(buffer.memory),
-                                   buffer.size / kBytesPerPixel),
-          mode_.hdisplay, mode_.vdisplay,
-          static_cast<int>(buffer.pitch / kBytesPerPixel)};
+  return {.pixels = std::span<std::uint32_t>(
+              static_cast<std::uint32_t *>(buffer.memory),
+              buffer.size / kBytesPerPixel),
+          .width = mode_.hdisplay,
+          .height = mode_.vdisplay,
+          .stride = static_cast<int>(buffer.pitch / kBytesPerPixel)};
 }
 
 std::expected<void, int> Screen::Present(std::size_t index,
@@ -482,7 +489,8 @@ std::uint32_t Screen::AddDamage(AtomicRequest &request,
                                 const Region &kernel) const {
   std::vector<drm_mode_rect> clips;
   for (const PixelRect &rect : kernel.Rects()) {
-    clips.push_back({rect.x, rect.y, rect.Right(), rect.Bottom()});
+    clips.push_back(
+        {.x1 = rect.x, .y1 = rect.y, .x2 = rect.Right(), .y2 = rect.Bottom()});
   }
   if (clips.empty() || properties_.plane_damage == 0) {
     return 0;

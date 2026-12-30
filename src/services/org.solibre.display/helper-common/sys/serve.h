@@ -30,7 +30,9 @@ struct Reaction {
   std::vector<std::string> lines;
 
   /// The reaction that ends the connection with nothing sent.
-  static Reaction Ends() { return {{}, true, false, {}}; }
+  static Reaction Ends() {
+    return {.send = {}, .end = true, .fatal = false, .lines = {}};
+  }
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 

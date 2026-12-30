@@ -43,10 +43,10 @@ using solibre::display::testing::FakeWorkerOutput;
 using FakeOutput = FakeWorkerOutput;
 
 FromCore Hello(std::uint16_t low = 11, std::uint16_t high = 11) {
-  return worker::Hello{low, high};
+  return worker::Hello{.min_version = low, .max_version = high};
 }
 FromCore Start(std::uint32_t session = 3) {
-  return worker::Start{session, false, ""};
+  return worker::Start{.session = session, .desktop = false, .bundle = ""};
 }
 
 // The sample theme names three font files.
@@ -168,8 +168,11 @@ CoreHandshake FinishWithTheLastFont(CoreSession &session) {
 void TestTheHandshakeGivesTheDesktopFlagTheBundleAndTheScreen() {
   FakeOutput output;
   CoreSession session(output, true);
-  ExpectMore(session, Hello(), worker::Start{3, true, "/bundles/desktop"},
-             worker::Screen{1920, 1080}, Theme(), Font(), Font());
+  ExpectMore(session, Hello(),
+             worker::Start{
+                 .session = 3, .desktop = true, .bundle = "/bundles/desktop"},
+             worker::Screen{.width = 1920, .height = 1080}, Theme(), Font(),
+             Font());
   const CoreHandshake handed = FinishWithTheLastFont(session);
   Expect(handed.desktop);
   Expect(handed.bundle == "/bundles/desktop");
@@ -180,8 +183,10 @@ void TestTheHandshakeGivesTheDesktopFlagTheBundleAndTheScreen() {
 void TestTheHandshakeGivesWhetherAnOpenWaitsForTheStart() {
   FakeOutput output;
   CoreSession session(output, true);
-  ExpectMore(session, Hello(), worker::Start{3, false, "", true}, Theme(),
-             Font(), Font());
+  ExpectMore(session, Hello(),
+             worker::Start{
+                 .session = 3, .desktop = false, .bundle = "", .opening = true},
+             Theme(), Font(), Font());
   Expect(FinishWithTheLastFont(session).opening);
   CoreSession other(output, true);
   ExpectMore(other, Hello(), Start(3), Theme(), Font(), Font());
@@ -192,7 +197,12 @@ void TestTheHandshakeGivesWhetherAnOpenWaitsForTheStart() {
 void TestTheHandshakeGivesWhetherTheStartHeldTheThemeRight() {
   FakeOutput output;
   CoreSession session(output, true);
-  ExpectMore(session, Hello(), worker::Start{3, false, "", false, true},
+  ExpectMore(session, Hello(),
+             worker::Start{.session = 3,
+                           .desktop = false,
+                           .bundle = "",
+                           .opening = false,
+                           .theme = true},
              Theme(), Font(), Font());
   Expect(FinishWithTheLastFont(session).theme_right);
   CoreSession other(output, true);
@@ -208,7 +218,13 @@ void TestTheHandshakeGivesTheAboutValuesOfTheStart() {
   about.name = "Files";
   about.id = "org.solibre.files";
   about.version = "1.2";
-  ExpectMore(session, Hello(), worker::Start{3, false, "", false, false, about},
+  ExpectMore(session, Hello(),
+             worker::Start{.session = 3,
+                           .desktop = false,
+                           .bundle = "",
+                           .opening = false,
+                           .theme = false,
+                           .about = about},
              Theme(), Font(), Font());
   const CoreHandshake handed = FinishWithTheLastFont(session);
   Expect(handed.about.name == "Files" && handed.about.version == "1.2");
@@ -229,9 +245,11 @@ void TestAScreenBeforeTheStartOrAfterTheThemeIsAProblem() {
   FakeOutput output;
   CoreSession session(output, true);
   ExpectMore(session, Hello());
-  Expect(Says(session, worker::Screen{1, 1}) == "expected start");
+  Expect(Says(session, worker::Screen{.width = 1, .height = 1}) ==
+         "expected start");
   ExpectMore(session, Start(3), Theme());
-  Expect(Says(session, worker::Screen{1, 1}) == "expected font");
+  Expect(Says(session, worker::Screen{.width = 1, .height = 1}) ==
+         "expected font");
 }
 
 void TestAReconnectHasNoStart() {

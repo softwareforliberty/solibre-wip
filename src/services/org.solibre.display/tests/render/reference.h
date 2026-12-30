@@ -38,7 +38,10 @@ struct Image {
                    static_cast<std::size_t>(height_in),
                fill) {}
 
-  [[nodiscard]] PixelTarget Target() { return {pixels, width, height, width}; }
+  [[nodiscard]] PixelTarget Target() {
+    return {
+        .pixels = pixels, .width = width, .height = height, .stride = width};
+  }
   [[nodiscard]] std::uint32_t At(int x, int y) const {
     return pixels.at(
         (static_cast<std::size_t>(y) * static_cast<std::size_t>(width)) +

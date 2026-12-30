@@ -185,7 +185,7 @@ display::PointF TextInput::PointOf(const Area &held, display::AreaLines &lines,
                                    const AreaPoint &at) {
   const std::size_t paragraph =
       std::min(held.pending->MapForward(at.serial, at.paragraph), lines.Size());
-  return {at.x, lines.PlaceOf(paragraph).top + at.y};
+  return {.x = at.x, .y = lines.PlaceOf(paragraph).top + at.y};
 }
 
 bool TextInput::KeyInArea(const FieldKey &area, display::TextCommand command,
@@ -375,8 +375,9 @@ std::optional<bool> TextInput::InField(const FieldKey &field,
   if (!layout) {
     return std::nullopt;
   }
-  const display::FieldView view{held->model->text, layout.get(),
-                                held->layouts->Scale()};
+  const display::FieldView view{.text = held->model->text,
+                                .layout = layout.get(),
+                                .scale = held->layouts->Scale()};
   // The model moved under the editor when the app set the text or undid a
   // step: the edit starts from the model's caret.
   if (held->editor->Caret() != held->model->caret ||

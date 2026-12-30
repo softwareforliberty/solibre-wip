@@ -34,7 +34,10 @@ AreaCopy::AreaCopy(scene::RopeAllocator &allocator)
 TextAreaCaret AreaCopy::Report() const {
   const display::CaretReport report =
       display::CaretOf(body_->Rope(), caret_, anchor_);
-  return {report.line, report.column, report.selected, report.lines};
+  return {.line = report.line,
+          .column = report.column,
+          .selected = report.selected,
+          .lines = report.lines};
 }
 
 std::expected<void, scene::NoMemory> AreaCopy::ApplyChange(
@@ -79,7 +82,8 @@ std::expected<std::shared_ptr<const AreaTextBody>, Error> AreaCopy::Set(
     return std::unexpected(Error::kNoMemory);
   }
   auto body = std::make_shared<const AreaTextBody>(*rope);
-  waiting_ = KeptSet{std::move(sealed->memory), text.size(), body};
+  waiting_ = KeptSet{
+      .memory = std::move(sealed->memory), .bytes = text.size(), .text = body};
   return body;
 }
 
@@ -89,7 +93,7 @@ std::optional<OutgoingSet> AreaCopy::TakeToSend() {
   }
   KeptSet kept = std::move(*waiting_);
   waiting_.reset();
-  OutgoingSet outgoing{kept.memory, kept.bytes, 0};
+  OutgoingSet outgoing{.memory = kept.memory, .bytes = kept.bytes, .serial = 0};
   outgoing.serial = NextSerial();
   kept.serial = outgoing.serial;
   outstanding_ = std::move(kept);
@@ -109,7 +113,9 @@ std::expected<std::optional<OutgoingSet>, Error> AreaCopy::Replay(
     if (!sealed) {
       return std::unexpected(sealed.error());
     }
-    replayed = KeptSet{std::move(sealed->memory), text->size(), body_};
+    replayed = KeptSet{.memory = std::move(sealed->memory),
+                       .bytes = text->size(),
+                       .text = body_};
   }
   if (outstanding_ && !waiting_) {
     waiting_ = std::move(outstanding_);
@@ -124,7 +130,8 @@ std::expected<std::optional<OutgoingSet>, Error> AreaCopy::Replay(
   }
   // The new session's text is the one of serial 0, which the worker's area
   // starts at.
-  OutgoingSet outgoing{replayed->memory, replayed->bytes, 0};
+  OutgoingSet outgoing{
+      .memory = replayed->memory, .bytes = replayed->bytes, .serial = 0};
   outstanding_ = std::move(replayed);
   return outgoing;
 }

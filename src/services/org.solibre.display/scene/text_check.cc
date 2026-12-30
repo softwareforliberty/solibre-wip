@@ -161,13 +161,16 @@ struct Sequence {
 /// The sequence a lead byte starts, or none when it starts no well-formed one.
 std::optional<Sequence> SequenceOf(std::uint32_t lead) {
   if (lead >= kSecondLead && lead <= kLastSecondLead) {
-    return Sequence{1, lead & kTwoLeadBits, kLeastOfTwo};
+    return Sequence{
+        .extra = 1, .code = lead & kTwoLeadBits, .lowest = kLeastOfTwo};
   }
   if (lead >= kThirdLead && lead <= kLastThirdLead) {
-    return Sequence{2, lead & kThreeLeadBits, kLeastOfThree};
+    return Sequence{
+        .extra = 2, .code = lead & kThreeLeadBits, .lowest = kLeastOfThree};
   }
   if (lead >= kFourthLead && lead <= kLastFourthLead) {
-    return Sequence{3, lead & kFourLeadBits, kLeastOfFour};
+    return Sequence{
+        .extra = 3, .code = lead & kFourLeadBits, .lowest = kLeastOfFour};
   }
   return std::nullopt;
 }

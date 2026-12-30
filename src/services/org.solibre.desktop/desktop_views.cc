@@ -49,15 +49,23 @@ Run RunOf(toolkit::AppRunState state) {
 
 // The core's found app, as the state keeps it.
 App AppOf(const toolkit::FoundAppInfo &found) {
-  return App{found.id,      found.name, found.bundle, found.icon.value_or(""),
-             Run::kStopped, 0};
+  return App{.id = found.id,
+             .name = found.name,
+             .bundle = found.bundle,
+             .icon = found.icon.value_or(""),
+             .run = Run::kStopped,
+             .windows = 0};
 }
 
 // The core's item of a menu of the focused app, as the state keeps it.
 // NOLINTNEXTLINE(misc-no-recursion): an item holds its submenu's items
 Item ItemOf(const toolkit::MenuItemInfo &item) {
-  Item made{item.item,    item.title.value_or(""), item.enabled, item.shortcut,
-            item.checked, item.is_submenu};
+  Item made{.id = item.item,
+            .title = item.title.value_or(""),
+            .enabled = item.enabled,
+            .shortcut = item.shortcut,
+            .checked = item.checked,
+            .is_submenu = item.is_submenu};
   for (const toolkit::MenuItemInfo &inner : item.submenu) {
     made.submenu.push_back(ItemOf(inner));
   }
@@ -68,7 +76,7 @@ Item ItemOf(const toolkit::MenuItemInfo &item) {
 std::vector<Menu> MenusOf(const std::vector<toolkit::MenuInfo> &menus) {
   std::vector<Menu> made;
   for (const toolkit::MenuInfo &menu : menus) {
-    Menu one{menu.title, {}};
+    Menu one{.title = menu.title, .items = {}};
     for (const toolkit::MenuItemInfo &item : menu.items) {
       one.items.push_back(ItemOf(item));
     }
@@ -85,23 +93,30 @@ DesktopViews::DesktopViews(toolkit::Application &application,
       desktop_(&desktop),
       state_(std::move(info)),
       bar_(desktop,
-           BarView::Presses{
-               [this](std::size_t title) { Apply(state_.PressTitle(title)); },
-               [this](std::size_t title) { Apply(state_.HoverTitle(title)); },
-               [this] { Apply(state_.PressBar()); }}),
+           BarView::Presses{.title =
+                                [this](std::size_t title) {
+                                  Apply(state_.PressTitle(title));
+                                },
+                            .hover =
+                                [this](std::size_t title) {
+                                  Apply(state_.HoverTitle(title));
+                                },
+                            .bar = [this] { Apply(state_.PressBar()); }}),
       menu_(application, desktop,
-            MenuView::Presses{[this](std::size_t row) {
-                                if (const auto title = state_.Open()) {
-                                  Apply(state_.PressItem(*title, row));
-                                }
-                              },
-                              [this] { Apply(state_.Escape()); },
-                              [this](std::size_t row, std::size_t item) {
-                                if (const auto title = state_.Open()) {
-                                  Apply(state_.PressSubmenuItem(*title, row,
-                                                                item));
-                                }
-                              }}),
+            MenuView::Presses{.item =
+                                  [this](std::size_t row) {
+                                    if (const auto title = state_.Open()) {
+                                      Apply(state_.PressItem(*title, row));
+                                    }
+                                  },
+                              .escape = [this] { Apply(state_.Escape()); },
+                              .submenu_item =
+                                  [this](std::size_t row, std::size_t item) {
+                                    if (const auto title = state_.Open()) {
+                                      Apply(state_.PressSubmenuItem(*title, row,
+                                                                    item));
+                                    }
+                                  }}),
       dock_(application, desktop,
             [this](std::size_t tile) { Apply(state_.PressTile(tile)); }),
       about_(application, desktop, [this] { state_.OnAboutClosed(); }) {}

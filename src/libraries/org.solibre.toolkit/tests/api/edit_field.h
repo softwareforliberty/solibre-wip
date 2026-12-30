@@ -33,7 +33,8 @@ void EditField(AnyHarness &harness, std::uint32_t window, std::uint32_t node,
                                   .anchor_before = previous.size(),
                                   .caret_after = text.size(),
                                   .anchor_after = text.size()};
-  texts->get().Apply(detail::FieldKey{window, node}, change, false);
+  texts->get().Apply(detail::FieldKey{.window = window, .node = node}, change,
+                     false);
 }
 
 /// Enter in the field `node` of `window`: the app hears it with
@@ -46,9 +47,15 @@ void SubmitField(AnyHarness &harness, std::uint32_t window,
   solibre::testing::Expect(texts.has_value());
   if (texts) {
     solibre::testing::Expect(texts->get().Key(
-        detail::FieldKey{window, node},
-        display::protocol::app::Key{window, kReturn, "\r", true, false, 0,
-                                    static_cast<std::int32_t>(node), 100}));
+        detail::FieldKey{.window = window, .node = node},
+        display::protocol::app::Key{.window = window,
+                                    .keysym = kReturn,
+                                    .text = "\r",
+                                    .pressed = true,
+                                    .repeat = false,
+                                    .modifiers = 0,
+                                    .focus = static_cast<std::int32_t>(node),
+                                    .time = 100}));
   }
 }
 

@@ -110,8 +110,10 @@ struct Rig {
   static app::Region Click(const std::string &title) {
     Rig first;
     Expect(first.harness.Run() == 1);
-    return app::Region{kWindow, ButtonWith(first.harness.Platform(), title),
-                       app::RegionKind::kClicked, 1};
+    return app::Region{.window = kWindow,
+                       .region = ButtonWith(first.harness.Platform(), title),
+                       .kind = app::RegionKind::kClicked,
+                       .count = 1};
   }
 
   DemoHarness harness;

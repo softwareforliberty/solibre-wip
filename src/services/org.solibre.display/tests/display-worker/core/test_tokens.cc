@@ -36,7 +36,7 @@ using solibre::display::testing::SampleColour;
 using solibre::display::testing::SampleThemeText;
 using solibre::testing::Expect;
 
-constexpr Colour kClear{0, 0, 0, 0};
+constexpr Colour kClear{.red = 0, .green = 0, .blue = 0, .alpha = 0};
 
 // The sample theme (colour tokens c0 to c22, radii big, mid and small, fonts
 // body, title and window-title) with more roles and tokens added.
@@ -73,17 +73,17 @@ void TestAColourTokenNamesItsColourInTheVariant() {
   const Theme theme = Extended();
   Expect(ResolveColour(theme, Variant::kLight, "c5") == LightToken(5));
   Expect(ResolveColour(theme, Variant::kDark, "c5") ==
-         (Colour{115, 125, 135, 255}));
+         (Colour{.red = 115, .green = 125, .blue = 135, .alpha = 255}));
 }
 
 void TestAConcreteColourIsRead() {
   const Theme theme = Extended();
   Expect(ResolveColour(theme, Variant::kLight, "#102030") ==
-         (Colour{16, 32, 48, 255}));
+         (Colour{.red = 16, .green = 32, .blue = 48, .alpha = 255}));
   Expect(ResolveColour(theme, Variant::kDark, "#10203040") ==
-         (Colour{16, 32, 48, 64}));
+         (Colour{.red = 16, .green = 32, .blue = 48, .alpha = 64}));
   Expect(ResolveColour(theme, Variant::kLight, "#AABBCC") ==
-         (Colour{170, 187, 204, 255}));
+         (Colour{.red = 170, .green = 187, .blue = 204, .alpha = 255}));
 }
 
 void TestAnythingElseIsATransparentColour() {
@@ -247,7 +247,7 @@ void TestTheTokensStepsApplyToTheRoleFound() {
   Expect(ResolveColour("c5", {.hover = true}, theme, Variant::kLight) ==
          LightToken(5));
   Expect(ResolveColour("#102030", {.pressed = true}, theme, Variant::kLight) ==
-         (Colour{16, 32, 48, 255}));
+         (Colour{.red = 16, .green = 32, .blue = 48, .alpha = 255}));
   Expect(ResolveColour("nothing", {.focus = true}, theme, Variant::kLight) ==
          kClear);
   // The role found is the state's, and the steps apply to it: a state role
@@ -261,42 +261,54 @@ void TestTheTokensStepsApplyToTheRoleFound() {
 
 void TestASpacingIsARoleATokenOrANumber() {
   const Theme theme = Extended();
-  Expect(ResolveSpacing(theme, Quantity{"card.padding", 0}) == 24);
-  Expect(ResolveSpacing(theme, Quantity{"scroll.bar.width", 0}) == 12);
-  Expect(ResolveSpacing(theme, Quantity{"gap", 0}) == 8);
-  Expect(ResolveSpacing(theme, Quantity{"", 5}) == 5);
-  Expect(ResolveSpacing(theme, Quantity{"", 0}) == 0);
-  Expect(ResolveSpacing(theme, Quantity{"", 1000}) == 1000);
+  Expect(ResolveSpacing(theme, Quantity{.name = "card.padding", .number = 0}) ==
+         24);
+  Expect(ResolveSpacing(
+             theme, Quantity{.name = "scroll.bar.width", .number = 0}) == 12);
+  Expect(ResolveSpacing(theme, Quantity{.name = "gap", .number = 0}) == 8);
+  Expect(ResolveSpacing(theme, Quantity{.name = "", .number = 5}) == 5);
+  Expect(ResolveSpacing(theme, Quantity{.name = "", .number = 0}) == 0);
+  Expect(ResolveSpacing(theme, Quantity{.name = "", .number = 1000}) == 1000);
 }
 
 void TestASpacingThatNamesNothingOfItsKindIsZero() {
   const Theme theme = Extended();
   // Unknown, a colour role, a duration token and a radius token.
-  Expect(ResolveSpacing(theme, Quantity{"nothing", 0}) == 0);
-  Expect(ResolveSpacing(theme, Quantity{"card.fill", 0}) == 0);
-  Expect(ResolveSpacing(theme, Quantity{"quick", 0}) == 0);
-  Expect(ResolveSpacing(theme, Quantity{"card.radius", 0}) == 0);
+  Expect(ResolveSpacing(theme, Quantity{.name = "nothing", .number = 0}) == 0);
+  Expect(ResolveSpacing(theme, Quantity{.name = "card.fill", .number = 0}) ==
+         0);
+  Expect(ResolveSpacing(theme, Quantity{.name = "quick", .number = 0}) == 0);
+  Expect(ResolveSpacing(theme, Quantity{.name = "card.radius", .number = 0}) ==
+         0);
   // A role naming a token of another kind falls to a token of the name.
-  Expect(ResolveSpacing(theme, Quantity{"big", 0}) == 0);
+  Expect(ResolveSpacing(theme, Quantity{.name = "big", .number = 0}) == 0);
 }
 
 void TestADurationIsARoleATokenOrANumber() {
   const Theme theme = Extended();
-  Expect(ResolveDuration(theme, Quantity{"motion.state", 0}) == 120);
-  Expect(ResolveDuration(theme, Quantity{"motion.scroll", 0}) == 160);
-  Expect(ResolveDuration(theme, Quantity{"motion.fade", 0}) == 200);
-  Expect(ResolveDuration(theme, Quantity{"motion.progress", 0}) == 1200);
-  Expect(ResolveDuration(theme, Quantity{"progress", 0}) == 1200);
-  Expect(ResolveDuration(theme, Quantity{"", 350}) == 350);
-  Expect(ResolveDuration(theme, Quantity{"", 10000}) == 10000);
+  Expect(ResolveDuration(theme,
+                         Quantity{.name = "motion.state", .number = 0}) == 120);
+  Expect(ResolveDuration(
+             theme, Quantity{.name = "motion.scroll", .number = 0}) == 160);
+  Expect(ResolveDuration(theme, Quantity{.name = "motion.fade", .number = 0}) ==
+         200);
+  Expect(ResolveDuration(
+             theme, Quantity{.name = "motion.progress", .number = 0}) == 1200);
+  Expect(ResolveDuration(theme, Quantity{.name = "progress", .number = 0}) ==
+         1200);
+  Expect(ResolveDuration(theme, Quantity{.name = "", .number = 350}) == 350);
+  Expect(ResolveDuration(theme, Quantity{.name = "", .number = 10000}) ==
+         10000);
 }
 
 void TestADurationThatNamesNothingOfItsKindIsZero() {
   const Theme theme = Extended();
-  Expect(ResolveDuration(theme, Quantity{"nothing", 0}) == 0);
-  Expect(ResolveDuration(theme, Quantity{"card.padding", 0}) == 0);
-  Expect(ResolveDuration(theme, Quantity{"gap", 0}) == 0);
-  Expect(ResolveDuration(theme, Quantity{"card.fill", 0}) == 0);
+  Expect(ResolveDuration(theme, Quantity{.name = "nothing", .number = 0}) == 0);
+  Expect(ResolveDuration(theme,
+                         Quantity{.name = "card.padding", .number = 0}) == 0);
+  Expect(ResolveDuration(theme, Quantity{.name = "gap", .number = 0}) == 0);
+  Expect(ResolveDuration(theme, Quantity{.name = "card.fill", .number = 0}) ==
+         0);
 }
 
 }  // namespace

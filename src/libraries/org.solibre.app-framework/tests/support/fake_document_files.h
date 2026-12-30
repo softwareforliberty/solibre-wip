@@ -30,7 +30,8 @@ class FakeFiles final : public DocumentFiles {
     reads.push_back(path);
     const auto found = files_.find(path);
     if (found == files_.end()) {
-      return std::unexpected(ReadFailure{ReadFailure::Kind::kError, 2});
+      return std::unexpected(
+          ReadFailure{.kind = ReadFailure::Kind::kError, .error = 2});
     }
     FileBytes bytes;
     // The block is `malloc`'d, as the real read's is.
@@ -40,19 +41,19 @@ class FakeFiles final : public DocumentFiles {
     bytes.data.reset(block);
     std::memcpy(block, found->second.data(), found->second.size());
     bytes.size = found->second.size();
-    bytes.file = FileId{1, std::hash<std::string>()(path)};
+    bytes.file = FileId{.device = 1, .inode = std::hash<std::string>()(path)};
     return bytes;
   }
 
   [[nodiscard]] std::expected<FileId, int> Save(const std::string &path,
                                                 const Chunks &chunks,
                                                 bool replace) override {
-    saves.push_back({path, replace});
+    saves.push_back({.path = path, .replace = replace});
     std::string text;
     chunks([&text](std::string_view chunk) { text += chunk; });
     files_[path] = text;
     saved_texts[path] = text;
-    return FileId{1, std::hash<std::string>()(path)};
+    return FileId{.device = 1, .inode = std::hash<std::string>()(path)};
   }
 
   [[nodiscard]] bool Exists(const std::string &folder,

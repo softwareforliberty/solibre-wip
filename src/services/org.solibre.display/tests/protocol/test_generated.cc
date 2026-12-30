@@ -98,7 +98,7 @@ UniqueFd Pipe(UniqueFd *write_end) {
 
 // Whether the read end of a pipe is closed: its write end then polls an error.
 bool ReaderIsClosed(const UniqueFd &write_end) {
-  pollfd poll_fd{write_end.Get(), POLLOUT, 0};
+  pollfd poll_fd{.fd = write_end.Get(), .events = POLLOUT, .revents = 0};
   CHECK(::poll(&poll_fd, 1, 0) == 1);
   return (poll_fd.revents & POLLERR) != 0;
 }
@@ -141,7 +141,8 @@ std::string Rejected(Bytes bytes) {
 }
 
 void TestAHelloEncodesToItsFields() {
-  const auto sent = proto::Encode(proto::Hello{2, 4});
+  const auto sent =
+      proto::Encode(proto::Hello{.min_version = 2, .max_version = 4});
 
   CHECK(sent.has_value());
   if (sent.has_value()) {
@@ -503,7 +504,7 @@ void TestAnEncoderRefusesWhatTheDecoderRejects() {
 void TestAnEncoderRefusesBadTextsAndLists() {
   proto::Texts texts;
   texts.name = "ab";
-  texts.rects.push_back(proto::Rect{0, "a"});
+  texts.rects.push_back(proto::Rect{.x = 0, .label = "a"});
   CHECK(proto::Encode(texts).has_value());
 
   proto::Texts empty_name = texts;
@@ -517,7 +518,7 @@ void TestAnEncoderRefusesBadTextsAndLists() {
   proto::Texts no_rects = texts;
   no_rects.rects.clear();
   proto::Texts many_rects = texts;
-  many_rects.rects.assign(4, proto::Rect{0, "a"});
+  many_rects.rects.assign(4, proto::Rect{.x = 0, .label = "a"});
   proto::Texts bad_element = texts;
   bad_element.rects[0].x = 10;
   proto::Texts bad_label = texts;
@@ -533,8 +534,8 @@ void TestAnEncoderRefusesBadTextsAndLists() {
 void TestAnEncodedListDecodesBack() {
   proto::Texts texts;
   texts.name = "ab";
-  texts.rects.push_back(proto::Rect{-5, "wxyz"});
-  texts.rects.push_back(proto::Rect{9, ""});
+  texts.rects.push_back(proto::Rect{.x = -5, .label = "wxyz"});
+  texts.rects.push_back(proto::Rect{.x = 9, .label = ""});
   const auto sent = proto::Encode(texts);
   CHECK(sent.has_value());
   if (!sent.has_value()) {
@@ -571,7 +572,8 @@ void TestAnOutgoingMessageBorrowsItsDescriptors() {
   UniqueFd pages_write;
   const UniqueFd plain = Pipe(&plain_write);
   const UniqueFd pages = Pipe(&pages_write);
-  const proto::FilesOut files{plain.Get(), {pages.Get(), 9}};
+  const proto::FilesOut files{.plain = plain.Get(),
+                              .pages = {.fd = pages.Get(), .bytes = 9}};
 
   const auto sent = proto::Encode(files);
 
@@ -793,7 +795,8 @@ void TestAnOptionalMemfdWithBytesStillHasItsRange() {
 
 // Covers: text-editor R9, R10
 void TestAnOptionalMemfdWithNoBytesIsEncodedWithoutADescriptor() {
-  CheckEncodedAsTheEmptyChunk(proto::Encode(proto::ChunkOut{5, {-1, 0}}));
+  CheckEncodedAsTheEmptyChunk(
+      proto::Encode(proto::ChunkOut{.tag = 5, .body = {.fd = -1, .bytes = 0}}));
 }
 
 // Covers: text-editor R9, R10
@@ -801,7 +804,8 @@ void TestAnOptionalMemfdWithBytesIsEncodedWithItsDescriptor() {
   UniqueFd write_end;
   const UniqueFd read_end = Pipe(&write_end);
 
-  const auto sent = proto::Encode(proto::ChunkOut{5, {read_end.Get(), 9}});
+  const auto sent = proto::Encode(
+      proto::ChunkOut{.tag = 5, .body = {.fd = read_end.Get(), .bytes = 9}});
 
   CHECK(sent.has_value());
   if (sent.has_value()) {
@@ -847,10 +851,10 @@ void TestAnEncoderTakesAnIntegerAtEitherEndOfItsRange() {
 void TestAStringAndAListAreTakenAtEitherEndOfTheirLengths() {
   proto::Texts texts;
   texts.name = "a";
-  texts.rects.assign(1, proto::Rect{0, "a"});
+  texts.rects.assign(1, proto::Rect{.x = 0, .label = "a"});
   CHECK(proto::Encode(texts).has_value());
   texts.name = "12345678";
-  texts.rects.assign(3, proto::Rect{0, "a"});
+  texts.rects.assign(3, proto::Rect{.x = 0, .label = "a"});
   CHECK(proto::Encode(texts).has_value());
 
   const Bytes one = OneRect();
@@ -895,7 +899,7 @@ void TestAHugeMemfdIsTakenFromOneByteToTheTop() {
   CHECK(Get<proto::HugeFile>(decoded) != nullptr);
 
   CHECK(proto::Encode(proto::HugeFileOut{{0, 1}}).has_value());
-  const auto sent = proto::Encode(proto::HugeFileOut{{0, top}});
+  const auto sent = proto::Encode(proto::HugeFileOut{{.fd = 0, .bytes = top}});
   CHECK(sent.has_value());
   if (sent.has_value()) {
     CHECK(sent->bytes == Raw({7, 255, 255, 255, 255, 255, 255, 255, 127}));

@@ -85,7 +85,8 @@ class GridDrawn {
   void Select(scene::CellPos cell) { selected_ = cell; }
   /// The selected cell draws `text`, in the bar or the cell.
   void SetPending(std::string_view text, bool by_typing, bool in_bar) {
-    pending_ = PendingText{std::string(text), by_typing, in_bar};
+    pending_ = PendingText{
+        .text = std::string(text), .by_typing = by_typing, .in_bar = in_bar};
   }
   void ClearPending() { pending_.reset(); }
   /// `cell` draws `text` until the app sets it.

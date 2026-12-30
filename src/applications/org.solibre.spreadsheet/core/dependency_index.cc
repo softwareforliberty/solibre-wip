@@ -40,10 +40,12 @@ int Decompose(const CellBox &box, std::array<NodeRef, kMostNodesPerBox> &out) {
     auto high = static_cast<std::size_t>(box.row_last) + 1 + kLeafBase;
     while (low < high) {
       if ((low & 1U) != 0) {
-        out[static_cast<std::size_t>(count++)] = {column, low++};
+        out[static_cast<std::size_t>(count++)] = {.column = column,
+                                                  .node = low++};
       }
       if ((high & 1U) != 0) {
-        out[static_cast<std::size_t>(count++)] = {column, --high};
+        out[static_cast<std::size_t>(count++)] = {.column = column,
+                                                  .node = --high};
       }
       low >>= 1U;
       high >>= 1U;

@@ -51,12 +51,20 @@ struct Value {
 
   static Value Empty() { return {}; }
   static Value Number(double n) {
-    return {ValueKind::kNumber, ErrorCode::kValue, n, {}};
+    return {.kind = ValueKind::kNumber,
+            .error = ErrorCode::kValue,
+            .number = n,
+            .text = {}};
   }
   static Value Text(std::string_view t) {
-    return {ValueKind::kText, ErrorCode::kValue, 0, t};
+    return {.kind = ValueKind::kText,
+            .error = ErrorCode::kValue,
+            .number = 0,
+            .text = t};
   }
-  static Value Error(ErrorCode e) { return {ValueKind::kError, e, 0, {}}; }
+  static Value Error(ErrorCode e) {
+    return {.kind = ValueKind::kError, .error = e, .number = 0, .text = {}};
+  }
   [[nodiscard]] bool IsError() const { return kind == ValueKind::kError; }
 };
 

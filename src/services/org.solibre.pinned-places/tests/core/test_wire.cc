@@ -167,7 +167,7 @@ void CheckHello(const Packet &packet, std::uint16_t low, std::uint16_t high) {
 
 void TestHelloCarriesTheVersionsASideSpeaks() {
   CheckHello(EncodeHello(), 1, 1);
-  CheckHello(EncodeHello(Hello{2, 5}), 2, 5);
+  CheckHello(EncodeHello(Hello{.low = 2, .high = 5}), 2, 5);
 }
 
 void TestAPinRequestRoundTrips() {
@@ -191,8 +191,8 @@ void TestAnUnpinRequestRoundTrips() {
 }
 
 void TestAFollowRequestRoundTrips() {
-  const auto event =
-      DecodeClient(EncodeRequest(FollowRequest{"/d", "/e"}), kNoControl);
+  const auto event = DecodeClient(
+      EncodeRequest(FollowRequest{.from = "/d", .to = "/e"}), kNoControl);
   const auto *request = RequestOf<FollowRequest>(event);
   CHECK(request != nullptr);
   if (request != nullptr) {

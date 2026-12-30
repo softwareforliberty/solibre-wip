@@ -21,15 +21,15 @@ using solibre::display::ModeInfo;
 using solibre::display::ScreenInfo;
 
 ModeInfo Mode(int width, bool preferred = false) {
-  return {width, width / 2, preferred};
+  return {.width = width, .height = width / 2, .preferred = preferred};
 }
 
 ScreenInfo Screen(bool master, std::vector<ConnectorInfo> connectors) {
-  return {master, std::move(connectors)};
+  return {.holds_master = master, .connectors = std::move(connectors)};
 }
 
 ConnectorInfo Connected(std::vector<ModeInfo> modes) {
-  return {true, std::move(modes)};
+  return {.connected = true, .modes = std::move(modes)};
 }
 
 // What `ChooseScreen` chose, which a test has already seen is something.
@@ -53,7 +53,7 @@ void TestTheFirstScreenThatHoldsMasterWins() {
 void TestAScreenWithoutAConnectedConnectorWithAModeIsSkipped() {
   const std::array screens = {
       Screen(true, {}),
-      Screen(true, {ConnectorInfo{false, {Mode(800)}}}),
+      Screen(true, {ConnectorInfo{.connected = false, .modes = {Mode(800)}}}),
       Screen(true, {Connected({})}),
       Screen(true, {Connected({Mode(1280)})}),
   };
@@ -79,7 +79,7 @@ void TestItTakesThePreferredModeElseTheFirst() {
 void TestItTakesTheFirstUsableConnector() {
   const std::array screens = {Screen(
       true,
-      {ConnectorInfo{false, {Mode(640)}}, Connected({}),
+      {ConnectorInfo{.connected = false, .modes = {Mode(640)}}, Connected({}),
        Connected({Mode(800), Mode(1024, true)}), Connected({Mode(1280)})})};
   const Choice choice = Chosen(screens);
   CHECK(choice.connector == 2);

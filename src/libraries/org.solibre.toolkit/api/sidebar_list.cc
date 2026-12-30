@@ -77,8 +77,9 @@ std::vector<detail::SidebarRowSpec> SpecsOf(
   std::vector<detail::SidebarRowSpec> specs;
   specs.reserve(rows.size());
   for (const SidebarCoreRow &row : rows) {
-    specs.push_back({static_cast<detail::SidebarRowKind>(row.kind), row.title,
-                     row.keywords});
+    specs.push_back({.kind = static_cast<detail::SidebarRowKind>(row.kind),
+                     .title = row.title,
+                     .keywords = row.keywords});
   }
   return specs;
 }
@@ -242,10 +243,11 @@ std::expected<void, Error> SidebarListCore::SetRows(
   state.parts.clear();
   state.parts.reserve(state.specs.size());
   for (std::size_t place = 0; place < state.specs.size(); ++place) {
-    state.parts.push_back(BuildRow(
-        *state.application, *state.rows_column, state.specs.at(place),
-        {state.rows.HasChildren(place), [this, place] { ClickRow(place); },
-         [this, place] { ToggleRow(place); }}));
+    state.parts.push_back(
+        BuildRow(*state.application, *state.rows_column, state.specs.at(place),
+                 {.has_children = state.rows.HasChildren(place),
+                  .click = [this, place] { ClickRow(place); },
+                  .arrow = [this, place] { ToggleRow(place); }}));
   }
   auto none = std::make_unique<Column>();
   Ignore(none->SetPadding(Metric::Units(12), Metric::Units(8), Metric::Units(4),

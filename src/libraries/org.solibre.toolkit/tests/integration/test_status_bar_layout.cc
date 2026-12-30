@@ -14,10 +14,10 @@
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 #include "../loopback_platform.h"
+#include "../region_click.h"
 #include "api/core_access.h"
 #include "core/layout.h"
 #include "drawing/geometry.h"
-#include "protocol/app.h"
 #include "solibre/toolkit/box.h"
 #include "solibre/toolkit/button.h"
 #include "solibre/toolkit/column.h"
@@ -32,7 +32,6 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
-namespace app = solibre::display::protocol::app;
 using solibre::display::Layout;
 using solibre::display::RectF;
 using solibre::display::SizeD;
@@ -52,10 +51,11 @@ using solibre::toolkit::Widget;
 using solibre::toolkit::detail::CoreAccess;
 using solibre::toolkit::testing::BoxOf;
 using solibre::toolkit::testing::Joined;
+using solibre::toolkit::testing::RegionClicked;
 using solibre::toolkit::testing::StageOptions;
 
 constexpr std::uint32_t kWindow = 1;
-constexpr SizeD kWindowSize{640, 400};
+constexpr SizeD kWindowSize{.width = 640, .height = 400};
 constexpr int kSidebarWidth = 200;
 
 template <typename T>
@@ -64,11 +64,16 @@ void Ignore(const T & /*unused*/) {}
 // A window of one column, which a case fills, and the worker's layout of it.
 class Rig {
  public:
-  Rig() : joined_(StageOptions{1, false, "", 1280, 720}) {
+  Rig()
+      : joined_(StageOptions{.scale = 1,
+                             .desktop = false,
+                             .bundle = "",
+                             .screen_width = 1280,
+                             .screen_height = 720}) {
     joined_.loop->WhenIdle([this] { return joined_.stage.Settle(); });
     auto window = joined_.application.CreateWindow(
-        "Layout", {static_cast<int>(kWindowSize.width),
-                   static_cast<int>(kWindowSize.height)});
+        "Layout", {.width = static_cast<int>(kWindowSize.width),
+                   .height = static_cast<int>(kWindowSize.height)});
     Expect(window.has_value());
     auto content = window->get().SetContent(std::make_unique<Column>());
     Expect(content.has_value());
@@ -145,8 +150,7 @@ class Rig {
   // The click the worker reports on the trigger.
   void Click() {
     joined_.stage.Output().ToApp(
-        app::Region{kWindow, CoreAccess::StateOf(*trigger_).Id(),
-                    app::RegionKind::kClicked, 1});
+        RegionClicked(kWindow, CoreAccess::StateOf(*trigger_).Id()));
   }
 
   Joined joined_;
@@ -289,8 +293,10 @@ class BesideWidget {
 
   Boxes Measure() {
     const Layout layout = rig_.Laid();
-    return {Rig::BoxIn(layout, *frame_), Rig::BoxIn(layout, *beside_),
-            Rig::BoxIn(layout, *room_), Rig::BoxIn(layout, *bar_)};
+    return {.frame = Rig::BoxIn(layout, *frame_),
+            .beside = Rig::BoxIn(layout, *beside_),
+            .room = Rig::BoxIn(layout, *room_),
+            .bar = Rig::BoxIn(layout, *bar_)};
   }
 
   Rig rig_;

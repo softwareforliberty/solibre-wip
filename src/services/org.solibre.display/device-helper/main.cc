@@ -41,9 +41,11 @@ using solibre::display::Power;
 
 // The ids of the identities the runtime folder's table names.
 constexpr solibre::display::LayoutIds kIds{
-    {SOLIBRE_IDENTITY_DISPLAY_UID, SOLIBRE_IDENTITY_DISPLAY_GID},
-    {SOLIBRE_IDENTITY_DISPLAY_WORKER_UID, SOLIBRE_IDENTITY_DISPLAY_WORKER_GID},
-    {SOLIBRE_IDENTITY_APP_UID, SOLIBRE_IDENTITY_APP_GID}};
+    .display = {.uid = SOLIBRE_IDENTITY_DISPLAY_UID,
+                .gid = SOLIBRE_IDENTITY_DISPLAY_GID},
+    .worker = {.uid = SOLIBRE_IDENTITY_DISPLAY_WORKER_UID,
+               .gid = SOLIBRE_IDENTITY_DISPLAY_WORKER_GID},
+    .app = {.uid = SOLIBRE_IDENTITY_APP_UID, .gid = SOLIBRE_IDENTITY_APP_GID}};
 
 // Prints a line and gives the exit status of a failure.
 int Report(std::string_view line) {
@@ -105,8 +107,10 @@ std::expected<Bound, int> MakeFolderAndBind() {
   if (const auto error = solibre::display::KeepOnly({})) {
     return std::unexpected(Fail(error->what, error->error));
   }
-  return Bound{*std::move(stop), *std::move(machine), *std::move(listener),
-               std::move(path)};
+  return Bound{.stop = *std::move(stop),
+               .machine = *std::move(machine),
+               .listener = *std::move(listener),
+               .socket_path = std::move(path)};
 }
 
 }  // namespace

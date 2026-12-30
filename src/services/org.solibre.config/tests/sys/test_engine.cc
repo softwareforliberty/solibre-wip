@@ -88,9 +88,9 @@ using SettingsConfig = Config<Settings>;
 
 Schema<Settings> SettingsSchema() {
   auto schema = Schema<Settings>::Builder(1)
-                    .Key("a", &Settings::a, Range{0, 100})
-                    .Key("b", &Settings::b, Range{0, 100})
-                    .Key("c", &Settings::c, Range{0, 100})
+                    .Key("a", &Settings::a, Range<int>{.min = 0, .max = 100})
+                    .Key("b", &Settings::b, Range<int>{.min = 0, .max = 100})
+                    .Key("c", &Settings::c, Range<int>{.min = 0, .max = 100})
                     .Build();
   CHECK(schema.has_value());
   return *schema;
@@ -182,12 +182,14 @@ bool Handshake(Peer &peer, const std::optional<Values> &values = std::nullopt) {
   }
   Values served = values.value_or(
       solibre::config::Defaults(std::get<solibre::config::Open>(*open).schema));
-  peer.Send(ServiceMessage(solibre::config::Opened{1, std::move(served)}));
+  peer.Send(ServiceMessage(
+      solibre::config::Opened{.handle = 1, .values = std::move(served)}));
   return true;
 }
 
 void SendChanged(Peer &peer, std::vector<KeyValue> keys) {
-  peer.Send(ServiceMessage(solibre::config::Changed{1, std::move(keys)}));
+  peer.Send(ServiceMessage(
+      solibre::config::Changed{.handle = 1, .changed = std::move(keys)}));
 }
 
 // The next message, if it is a write.
@@ -297,8 +299,8 @@ ScriptedService::Script ReconnectsAfter(Provoke provoke) {
 // close.
 ScriptedService::Script SendsTwoChangesOfA() {
   return WithPeer([](Peer &peer) {
-    SendChanged(peer, {KeyValue{"a", Value::Int(10)}});
-    SendChanged(peer, {KeyValue{"a", Value::Int(11)}});
+    SendChanged(peer, {KeyValue{.path = "a", .value = Value::Int(10)}});
+    SendChanged(peer, {KeyValue{.path = "a", .value = Value::Int(11)}});
     return peer.Closed(3000);
   });
 }
@@ -421,7 +423,8 @@ void TestOpenReturnsAfterASecondWithNoAnswerAndTheValuesComeLater() {
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(1300));
     peer->Send(ServiceMessage(solibre::config::Opened{
-        1, Values{Value::Int(5), Value::Int(2), Value::Int(3)}}));
+        .handle = 1,
+        .values = Values{Value::Int(5), Value::Int(2), Value::Int(3)}}));
     return peer->Closed(3000);
   });
   const double start = kit::NowMs();
@@ -450,7 +453,7 @@ void TestEventFdIsReadableWhileDispatchHasWork() {
   ScriptedService service(
       SocketIn(tree), WithPeer([](Peer &peer) {
         std::this_thread::sleep_for(std::chrono::milliseconds(200));
-        SendChanged(peer, {KeyValue{"a", Value::Int(11)}});
+        SendChanged(peer, {KeyValue{.path = "a", .value = Value::Int(11)}});
         return peer.Closed(3000);
       }));
   auto config = OpenAt(SocketIn(tree));
@@ -500,7 +503,7 @@ std::unique_ptr<solibre::config::Engine> OpenEngine(const ScratchTree &tree) {
 ScriptedService::Script ChangesAfter(int delay_ms) {
   return WithPeer([delay_ms](Peer &peer) {
     std::this_thread::sleep_for(std::chrono::milliseconds(delay_ms));
-    SendChanged(peer, {KeyValue{"a", Value::Int(11)}});
+    SendChanged(peer, {KeyValue{.path = "a", .value = Value::Int(11)}});
     return peer.Closed(3000);
   });
 }
@@ -592,8 +595,10 @@ void TestEditsAreSentAndDestroyingAConfigSendsTheMergedOnesAndCloses() {
         const auto last = NextWrite(peer, 3000);
         const auto closed = peer.Next(3000);
         return first.has_value() && last.has_value() &&
-               first->keys == std::vector<KeyValue>{{"a", Value::Int(9)}} &&
-               last->keys == std::vector<KeyValue>{{"b", Value::Int(8)}} &&
+               first->keys == std::vector<KeyValue>{{.path = "a",
+                                                     .value = Value::Int(9)}} &&
+               last->keys == std::vector<KeyValue>{{.path = "b",
+                                                    .value = Value::Int(8)}} &&
                closed.has_value() && std::holds_alternative<Close>(*closed);
       }));
   {
@@ -612,15 +617,15 @@ void TestEditsAreSentAndDestroyingAConfigSendsTheMergedOnesAndCloses() {
 // which would throw away the writes the service had not yet read (R12).
 void TestADestroyedConfigWithAnUnreadServiceMessageStillDeliversItsWrites() {
   const ScratchTree tree(Scratch());
-  ScriptedService service(SocketIn(tree), WithPeer([](Peer &peer) {
-                            SendChanged(peer, {{"a", Value::Int(5)}});
-                            const auto first = NextWrite(peer, 3000);
-                            const auto last = NextWrite(peer, 3000);
-                            const auto closed = peer.Next(3000);
-                            return first.has_value() && last.has_value() &&
-                                   closed.has_value() &&
-                                   std::holds_alternative<Close>(*closed);
-                          }));
+  ScriptedService service(
+      SocketIn(tree), WithPeer([](Peer &peer) {
+        SendChanged(peer, {{.path = "a", .value = Value::Int(5)}});
+        const auto first = NextWrite(peer, 3000);
+        const auto last = NextWrite(peer, 3000);
+        const auto closed = peer.Next(3000);
+        return first.has_value() && last.has_value() && closed.has_value() &&
+               std::holds_alternative<Close>(*closed);
+      }));
   {
     auto config = OpenAt(SocketIn(tree));
     if (!Opened(config)) {
@@ -655,11 +660,12 @@ void TestTwoChangesInOneDispatchEachShowTheEditsMadeBeforeIt() {
   const ScratchTree tree(Scratch());
   ScriptedService service(
       SocketIn(tree), WithPeer([](Peer &peer) {
-        SendChanged(peer, {KeyValue{"a", Value::Int(10)}});
-        SendChanged(peer, {KeyValue{"c", Value::Int(30)}});
+        SendChanged(peer, {KeyValue{.path = "a", .value = Value::Int(10)}});
+        SendChanged(peer, {KeyValue{.path = "c", .value = Value::Int(30)}});
         const auto write = NextWrite(peer, 3000);
         return write.has_value() &&
-               write->keys == std::vector<KeyValue>{{"b", Value::Int(7)}} &&
+               write->keys == std::vector<KeyValue>{{.path = "b",
+                                                     .value = Value::Int(7)}} &&
                peer.Closed(3000);
       }));
   auto config = OpenAt(SocketIn(tree));
@@ -714,8 +720,8 @@ void TestAValueThatFailsTheLibrarysChecksIsServedAsTheDefaultWithNoDrop() {
       return false;
     }
     // 1000 is past a's range of 0 to 100.
-    SendChanged(*peer, {KeyValue{"a", Value::Int(1000)}});
-    SendChanged(*peer, {KeyValue{"b", Value::Int(9)}});
+    SendChanged(*peer, {KeyValue{.path = "a", .value = Value::Int(1000)}});
+    SendChanged(*peer, {KeyValue{.path = "b", .value = Value::Int(9)}});
     // The connection stays: no second one comes, and the client ends it.
     return !AcceptWithin(listener, 400).has_value() && peer->Closed(3000);
   });
@@ -733,7 +739,7 @@ void TestAValueThatFailsTheLibrarysChecksIsServedAsTheDefaultWithNoDrop() {
 
 void TestAMessageThatDoesNotFitTheSchemaDropsTheConnectionAndReconnects() {
   ExpectAReconnectAfter([](Peer &first) {
-    SendChanged(first, {KeyValue{"nope", Value::Int(1)}});
+    SendChanged(first, {KeyValue{.path = "nope", .value = Value::Int(1)}});
   });
 }
 
@@ -758,8 +764,10 @@ void TestListenersRunInTheOrderTheyWereAdded() {
 void TestAServiceMessageTheLibraryCantDecodeDropsTheConnectionAndReconnects() {
   ExpectAReconnectAfter([](Peer &first) {
     // A changed message cut short.
-    std::vector<std::byte> bytes = solibre::config::Encode(ServiceMessage(
-        solibre::config::Changed{1, {KeyValue{"a", Value::Int(10)}}}));
+    std::vector<std::byte> bytes =
+        solibre::config::Encode(ServiceMessage(solibre::config::Changed{
+            .handle = 1,
+            .changed = {KeyValue{.path = "a", .value = Value::Int(10)}}}));
     bytes.resize(bytes.size() - 3);
     first.SendRaw(std::move(bytes));
   });
@@ -785,8 +793,9 @@ bool ResetScript(int listener) {
   if (!write.has_value()) {
     return false;
   }
-  const std::vector<KeyValue> wanted = {KeyValue{"top", Value::Int(1)},
-                                        KeyValue{"inner/deep", Value::Int(2)}};
+  const std::vector<KeyValue> wanted = {
+      KeyValue{.path = "top", .value = Value::Int(1)},
+      KeyValue{.path = "inner/deep", .value = Value::Int(2)}};
   // Everything is at its default now: the second Reset sends nothing.
   return write->keys == wanted && !peer->Next(400).has_value() &&
          peer->Closed(3000);
@@ -1055,8 +1064,10 @@ void TestAMergedEditWakesTheDescriptorWhenItsWindowEnds() {
         const auto first = NextWrite(peer, 3000);
         const auto second = NextWrite(peer, 3000);
         return first.has_value() && second.has_value() &&
-               first->keys == std::vector<KeyValue>{{"a", Value::Int(9)}} &&
-               second->keys == std::vector<KeyValue>{{"b", Value::Int(8)}};
+               first->keys == std::vector<KeyValue>{{.path = "a",
+                                                     .value = Value::Int(9)}} &&
+               second->keys ==
+                   std::vector<KeyValue>{{.path = "b", .value = Value::Int(8)}};
       }));
   auto config = OpenAt(SocketIn(tree));
   if (!Opened(config)) {
@@ -1075,11 +1086,12 @@ void TestAMergedEditWakesTheDescriptorWhenItsWindowEnds() {
 // What the service sent together is all read by one Dispatch.
 void TestOneDispatchReadsEveryMessageTheServiceSentTogether() {
   const ScratchTree tree(Scratch());
-  ScriptedService service(SocketIn(tree), WithPeer([](Peer &peer) {
-                            SendChanged(peer, {KeyValue{"a", Value::Int(11)}});
-                            SendChanged(peer, {KeyValue{"b", Value::Int(12)}});
-                            return peer.Closed(3000);
-                          }));
+  ScriptedService service(
+      SocketIn(tree), WithPeer([](Peer &peer) {
+        SendChanged(peer, {KeyValue{.path = "a", .value = Value::Int(11)}});
+        SendChanged(peer, {KeyValue{.path = "b", .value = Value::Int(12)}});
+        return peer.Closed(3000);
+      }));
   auto config = OpenAt(SocketIn(tree));
   if (!Opened(config)) {
     return;

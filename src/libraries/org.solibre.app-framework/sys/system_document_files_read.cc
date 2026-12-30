@@ -24,7 +24,7 @@ namespace solibre::appframework::detail {
 namespace {
 
 std::unexpected<ReadFailure> Failed(ReadFailure::Kind kind, int error = 0) {
-  return std::unexpected(ReadFailure{kind, error});
+  return std::unexpected(ReadFailure{.kind = kind, .error = error});
 }
 
 // Whether `error` from `open` means the last segment is a symlink, which
@@ -127,8 +127,8 @@ std::expected<FileBytes, ReadFailure> SysDocumentFiles::Read(
   // needs no growth.
   auto read = ReadAll(file.Get(), static_cast<std::size_t>(size) + 1, calls_);
   if (read) {
-    read->file = FileId{static_cast<std::uint64_t>(info.st_dev),
-                        static_cast<std::uint64_t>(info.st_ino)};
+    read->file = FileId{.device = static_cast<std::uint64_t>(info.st_dev),
+                        .inode = static_cast<std::uint64_t>(info.st_ino)};
   }
   return read;
 }

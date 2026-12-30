@@ -29,7 +29,7 @@ undo::UndoResult TypingSteps::Reverse::operator()() const {
   // in the room the stack held for it (R49), so this can't fail.
   const auto opposite = typing_->stand_ins_->Register(
       kTyping, Reverse{typing_, field_, serial_, !redo_, record_},
-      undo::StepKey{Owner(field_), serial_});
+      undo::StepKey{.owner = Owner(field_), .detail = serial_});
   static_cast<void>(opposite);
   return undo::UndoResult::kChanged;
 }
@@ -88,9 +88,9 @@ bool TypingSteps::OnEdit(const FieldKey &field, const TextChange &change,
     }
     known = Find(field);
   }
-  const auto held =
-      stand_ins_->Register(kTyping, Reverse{this, field, serial, false, record},
-                           undo::StepKey{Owner(field), serial});
+  const auto held = stand_ins_->Register(
+      kTyping, Reverse{this, field, serial, false, record},
+      undo::StepKey{.owner = Owner(field), .detail = serial});
   if (!held.has_value()) {
     Lose(field);
     return false;

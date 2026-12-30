@@ -462,6 +462,11 @@ class WindowScene {
                                                   double height,
                                                   std::int64_t now,
                                                   const Styling &styling);
+  /// How the scroller of node `id` shows at `now`: its offset, its bars'
+  /// opacities and its thumb's state, and an area's content. None when the
+  /// node has no scroller.
+  [[nodiscard]] std::optional<ScrollShown> ShownScroll(NodeId id,
+                                                       std::int64_t now) const;
   /// The areas the commit changed: a set resets the editor, the layout and
   /// the scroll; one gone or disabled lets go of its press.
   void NoteAreas(const ChangedWindow &changed, std::int64_t now);

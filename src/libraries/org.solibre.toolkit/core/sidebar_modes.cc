@@ -94,7 +94,7 @@ SidebarPress SidebarModes::PressModeButton() {
   if (setting_.kind != SidebarModeKind::kAuto) {
     setting_.kind =
         to_compact ? SidebarModeKind::kCompact : SidebarModeKind::kFull;
-    return {other, false};
+    return {.tell = other, .focus_search = false};
   }
   if (shown == Natural() && shown == SidebarPaneMode::kCompact) {
     // At a medium width the full list opens over the content.
@@ -120,7 +120,7 @@ SidebarPress SidebarModes::PressSearchButton() {
   }
   if (setting_.kind != SidebarModeKind::kAuto) {
     setting_.kind = SidebarModeKind::kFull;
-    return {SidebarPaneMode::kFull, true};
+    return {.tell = SidebarPaneMode::kFull, .focus_search = true};
   }
   if (button_shown_) {
     // The mode button showed the strip at a wide width: full again.
@@ -128,7 +128,7 @@ SidebarPress SidebarModes::PressSearchButton() {
   } else {
     opener_ = SidebarOpener::kSearchButton;
   }
-  return {std::nullopt, true};
+  return {.tell = std::nullopt, .focus_search = true};
 }
 
 std::optional<SidebarOpener> SidebarModes::CloseOverlay() {

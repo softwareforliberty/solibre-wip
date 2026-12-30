@@ -67,8 +67,8 @@ template <typename Type>
 }
 
 /// The demo window's size and least size, which the tests' windows have.
-inline constexpr Size kSize{560, 640};
-inline constexpr Size kMinimum{360, 480};
+inline constexpr Size kSize{.width = 560, .height = 640};
+inline constexpr Size kMinimum{.width = 360, .height = 480};
 
 /// One wait's messages, written in a braced list: a copy shares them, which a
 /// list needs, and the wait that is scripted takes them.

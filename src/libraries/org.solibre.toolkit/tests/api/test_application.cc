@@ -43,7 +43,9 @@ using solibre::toolkit::Label;
 using solibre::toolkit::Size;
 using solibre::toolkit::Variant;
 using solibre::toolkit::Window;
+using solibre::toolkit::testing::EnvironmentWithTheme;
 using solibre::toolkit::testing::FakePlatform;
+using solibre::toolkit::testing::WorkerHello;
 // jscpd:ignore-start (each test names the headers and symbols it uses)
 using solibre::toolkit::testing::ExpectAnAboutWithNoHandlerShowsTheAboutWindow;
 using solibre::toolkit::testing::
@@ -63,7 +65,8 @@ void TestAnApplicationWithNoDisplayIsNotConnected() {
 
   Expect(Is(application.Connect(), Error::kNotConnected));
   Expect(
-      Is(application.CreateWindow("Demo", {560, 640}, {.minimum = {360, 480}}),
+      Is(application.CreateWindow("Demo", {.width = 560, .height = 640},
+                                  {.minimum = {.width = 360, .height = 480}}),
          Error::kNotConnected));
   Expect(application.Run() == 1);
   // Nothing to run them on, so these change nothing and do not crash.
@@ -106,7 +109,8 @@ void TestASecondConnectIsRefusedAndSendsNothing() {
 void TestAWindowIsCreatedWithItsRootInOneTransaction() {
   Harness harness;
   const auto window =
-      harness.App().CreateWindow("Demo", {560, 640}, {.minimum = {360, 480}});
+      harness.App().CreateWindow("Demo", {.width = 560, .height = 640},
+                                 {.minimum = {.width = 360, .height = 480}});
   Expect(window.has_value());
 
   Expect(harness.Run() == 1);
@@ -133,15 +137,17 @@ void TestTheDevicePixelsOfAllTheWindowsAreLimited() {
   std::vector<std::reference_wrapper<Window>> made;
   for (int i = 0; i < 4; ++i) {
     auto window = application.CreateWindow(
-        "Big", {4096, 4096}, {.resizable = false, .minimum = {64, 64}});
+        "Big", {.width = 4096, .height = 4096},
+        {.resizable = false, .minimum = {.width = 64, .height = 64}});
     Expect(window.has_value());
     if (window) {
       made.push_back(*window);
     }
   }
 
-  Expect(Is(application.CreateWindow("Big", {64, 64},
-                                     {.resizable = false, .minimum = {64, 64}}),
+  Expect(Is(application.CreateWindow(
+                "Big", {.width = 64, .height = 64},
+                {.resizable = false, .minimum = {.width = 64, .height = 64}}),
             Error::kTooManyDevicePixels));
   Expect(harness.Run() == 1);
   Expect(harness.Platform().Count<app::CreateWindow>() == 4);
@@ -151,28 +157,35 @@ void TestEachCallThatBreaksARuleGivesItsErrorAndSendsNothing() {
   Harness harness;
   Application &application = harness.App();
 
-  Expect(Is(application.CreateWindow("", {560, 640}, {.minimum = {360, 480}}),
-            Error::kOutOfRange));
-  Expect(Is(application.CreateWindow(std::string(129, 'a'), {560, 640},
-                                     {.minimum = {360, 480}}),
+  Expect(
+      Is(application.CreateWindow("", {.width = 560, .height = 640},
+                                  {.minimum = {.width = 360, .height = 480}}),
+         Error::kOutOfRange));
+  Expect(Is(application.CreateWindow(
+                std::string(129, 'a'), {.width = 560, .height = 640},
+                {.minimum = {.width = 360, .height = 480}}),
             Error::kOutOfRange));
   Expect(
-      Is(application.CreateWindow("Demo", {4097, 640}, {.minimum = {360, 480}}),
+      Is(application.CreateWindow("Demo", {.width = 4097, .height = 640},
+                                  {.minimum = {.width = 360, .height = 480}}),
          Error::kWindowTooWide));
+  Expect(Is(application.CreateWindow("Demo", {.width = 560, .height = 640},
+                                     {.minimum = {.width = 63, .height = 480}}),
+            Error::kMinimumOutOfRange));
   Expect(
-      Is(application.CreateWindow("Demo", {560, 640}, {.minimum = {63, 480}}),
-         Error::kMinimumOutOfRange));
-  Expect(
-      Is(application.CreateWindow("Demo", {560, 640}, {.minimum = {561, 480}}),
+      Is(application.CreateWindow("Demo", {.width = 560, .height = 640},
+                                  {.minimum = {.width = 561, .height = 480}}),
          Error::kMinimumOutOfRange));
   for (int i = 0; i < 256; ++i) {
     Expect(application
-               .CreateWindow("Demo", {100, 100},
-                             {.resizable = false, .minimum = {64, 64}})
+               .CreateWindow(
+                   "Demo", {.width = 100, .height = 100},
+                   {.resizable = false, .minimum = {.width = 64, .height = 64}})
                .has_value());
   }
-  Expect(Is(application.CreateWindow("Demo", {100, 100},
-                                     {.resizable = false, .minimum = {64, 64}}),
+  Expect(Is(application.CreateWindow(
+                "Demo", {.width = 100, .height = 100},
+                {.resizable = false, .minimum = {.width = 64, .height = 64}}),
             Error::kTooManyWindows));
 
   Expect(harness.Run() == 1);
@@ -334,16 +347,19 @@ void TestTheEnvironmentCallsGiveTheLatestEnvironment() {
   harness.App().OnEnvironment(
       [&heard](const Environment &next) { heard.push_back(next); });
 
-  Expect(harness.Run(
-             {Messages(app::Environment{384, 800, 600, true, "/a.app"})}) == 1);
+  Expect(harness.Run({Messages(app::Environment{.scale = 384,
+                                                .width = 800,
+                                                .height = 600,
+                                                .desktop = true,
+                                                .bundle = "/a.app"})}) == 1);
 
   Expect(harness.App().Scale() == 1.5);
-  Expect(harness.App().ScreenSize() == (Size{800, 600}));
+  Expect(harness.App().ScreenSize() == (Size{.width = 800, .height = 600}));
   Expect(harness.App().BundleFolder() == "/a.app");
   Expect(heard.size() == 2);
   Expect(heard.at(0).scale == 1.0 && !heard.at(0).desktop);
   Expect(heard.at(1).scale == 1.5 && heard.at(1).desktop);
-  Expect(heard.at(1).screen == (Size{800, 600}));
+  Expect(heard.at(1).screen == (Size{.width = 800, .height = 600}));
 }
 
 // Covers: system-settings R15: the variant is light before any `variant`, and
@@ -375,8 +391,7 @@ void TestSetVariantIsSentInTheTransactionWithTheThemeRight() {
     }
   });
 
-  Expect(harness.Run({Messages(
-             app::Environment{256, 1280, 720, false, "", false, true})}) == 1);
+  Expect(harness.Run({Messages(EnvironmentWithTheme())}) == 1);
 
   Expect(results == std::vector<bool>{true});
   const auto sent = SentOf<app::SetVariant>(harness.Platform());
@@ -408,8 +423,12 @@ void TestAnApplicationKnowsWhetherItWasStartedToOpenADocument() {
   Harness harness;
   Expect(!harness.App().StartedToOpen());
 
-  Expect(harness.Run({Messages(
-             app::Environment{256, 800, 600, false, "", true})}) == 1);
+  Expect(harness.Run({Messages(app::Environment{.scale = 256,
+                                                .width = 800,
+                                                .height = 600,
+                                                .desktop = false,
+                                                .bundle = "",
+                                                .opening = true})}) == 1);
 
   Expect(harness.App().StartedToOpen());
 }
@@ -426,7 +445,8 @@ void TestOpensBeforeTheHandlerAreGivenAtOnceAndLaterOnesAsTheyCome() {
   });
   std::vector<solibre::toolkit::testing::Batch> batches;
   batches.emplace_back(solibre::toolkit::testing::NumberedOpens(9));
-  batches.emplace_back(Messages(app::Resized{1, 400, 500}));
+  batches.emplace_back(
+      Messages(app::Resized{.window = 1, .width = 400, .height = 500}));
   batches.emplace_back(Messages(app::Open{"/later"}));
 
   Expect(harness.Run(batches) == 1);
@@ -497,8 +517,7 @@ void TestTheEnvironmentIsUnitUntilOneComes() {
 // A fake worker that answers the hello with a session.
 std::unique_ptr<FakePlatform> WorkerAfterTheHello() {
   auto fake = std::make_unique<FakePlatform>();
-  fake->script.push_back(Messages(
-      app::Hello{app::kMinVersion, app::kMaxVersion}, app::Session{0}));
+  fake->script.push_back(Messages(WorkerHello(), app::Session{0}));
   return fake;
 }
 
@@ -514,7 +533,7 @@ void TestConnectReturnsOnceTheFirstEnvironmentHasCome() {
              .has_value());
 
   Expect(application.Scale() == 1.0);
-  Expect(application.ScreenSize() == (Size{1280, 720}));
+  Expect(application.ScreenSize() == (Size{.width = 1280, .height = 720}));
 }
 
 void TestConnectFailsWhenTheConnectionEndsBeforeTheEnvironment() {
@@ -532,8 +551,7 @@ void TestConnectReturnsKnowingTheVariantThatCameBeforeTheEnvironment() {
   Application application;
   auto fake = WorkerAfterTheHello();
   fake->script.push_back(
-      Messages(app::Variant{app::ThemeVariant::kDark},
-               app::Environment{256, 1280, 720, false, "", false, true}));
+      Messages(app::Variant{app::ThemeVariant::kDark}, EnvironmentWithTheme()));
 
   Expect(solibre::toolkit::detail::Connector::ConnectAwaiting(application,
                                                               std::move(fake))
@@ -598,10 +616,11 @@ void TestANewSessionCreatesTheWindowAgainAtItsLatestSize() {
   Expect(content.has_value());
 
   const int status = harness.Run(
-      {Messages(app::Resized{1, 400, 500}), Messages(app::Session{4})});
+      {Messages(app::Resized{.window = 1, .width = 400, .height = 500}),
+       Messages(app::Session{4})});
 
   Expect(status == 1);
-  Expect(sizes == (std::vector<Size>{{400, 500}}));
+  Expect(sizes == (std::vector<Size>{{.width = 400, .height = 500}}));
   const auto creates = SentOf<app::CreateWindow>(harness.Platform());
   Expect(creates.size() == 2);
   Expect(creates.at(1).width == 400 && creates.at(1).height == 500);
@@ -646,14 +665,30 @@ void TestAWindowHearsItsKeysAndItsFocus() {
       [&keys](const solibre::toolkit::Key &key) { keys.push_back(key); });
   window.OnFocused([&focus](bool focused) { focus.push_back(focused); });
 
-  const int status = harness.Run(
-      {Messages(app::Focus{1, true}, app::Key{1, 0xff1b, "", true, false}),
-       Messages(app::Key{1, 0x61, "a", false, true}, app::Focus{1, false},
-                app::Key{2, 0x62, "b", true, false})});
+  const int status =
+      harness.Run({Messages(app::Focus{.window = 1, .focused = true},
+                            app::Key{.window = 1,
+                                     .keysym = 0xff1b,
+                                     .text = "",
+                                     .pressed = true,
+                                     .repeat = false}),
+                   Messages(app::Key{.window = 1,
+                                     .keysym = 0x61,
+                                     .text = "a",
+                                     .pressed = false,
+                                     .repeat = true},
+                            app::Focus{.window = 1, .focused = false},
+                            app::Key{.window = 2,
+                                     .keysym = 0x62,
+                                     .text = "b",
+                                     .pressed = true,
+                                     .repeat = false})});
 
   Expect(status == 1);
-  Expect(keys == (std::vector<solibre::toolkit::Key>{
-                     {0xff1b, "", true, false}, {0x61, "a", false, true}}));
+  const std::vector<solibre::toolkit::Key> expected{
+      {.keysym = 0xff1b, .text = "", .pressed = true, .repeat = false},
+      {.keysym = 0x61, .text = "a", .pressed = false, .repeat = true}};
+  Expect(keys == expected);
   Expect(focus == (std::vector<bool>{true, false}));
 }
 

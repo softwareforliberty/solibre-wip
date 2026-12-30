@@ -30,7 +30,11 @@ using ::solibre::testing::Expect;
 inline void ExpectAnAboutWithNoHandlerShowsTheAboutWindow() {
   namespace app = solibre::display::protocol::app;
   Harness harness;
-  app::Environment environment{256, 1280, 720, false, "/b.app"};
+  app::Environment environment{.scale = 256,
+                               .width = 1280,
+                               .height = 720,
+                               .desktop = false,
+                               .bundle = "/b.app"};
   environment.about.name = "Demo";
 
   Expect(harness.Run({Messages(environment), Messages(app::About{})}) == 1);
@@ -70,15 +74,16 @@ inline void ExpectOnlyAShownNormalWindowOwnsAPopUpMenu() {
   Window *panel = nullptr;
   InTurns(harness,
           {[&] {
-             auto made = harness.App().CreatePanelWindow(std::nullopt, "Tools",
-                                                         {200, 300});
+             auto made = harness.App().CreatePanelWindow(
+                 std::nullopt, "Tools", {.width = 200, .height = 300});
              Expect(made.has_value());
              panel = &made->get();
            },
            [&] {
              Expect(panel != nullptr);
-             Expect(Is(menu.Show(*panel, Point{1, 1}), Error::kOutOfRange));
-             Expect(menu.Show(normal, Point{1, 1}).has_value());
+             Expect(Is(menu.Show(*panel, Point{.x = 1, .y = 1}),
+                       Error::kOutOfRange));
+             Expect(menu.Show(normal, Point{.x = 1, .y = 1}).has_value());
            }});
 }
 

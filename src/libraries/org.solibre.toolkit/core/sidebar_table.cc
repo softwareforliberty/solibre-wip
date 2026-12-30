@@ -17,14 +17,23 @@ void SidebarTable::Build(const std::vector<std::optional<TablePage>> &pages) {
       continue;
     }
     if (page->header && page->header != header) {
-      rows_.push_back({TableRowKind::kHeader, *page->header, 0, std::nullopt});
+      rows_.push_back({.kind = TableRowKind::kHeader,
+                       .header = *page->header,
+                       .page = 0,
+                       .section = std::nullopt});
     }
     if (page->header) {
       header = page->header;
     }
-    rows_.push_back({TableRowKind::kPage, "", index, std::nullopt});
+    rows_.push_back({.kind = TableRowKind::kPage,
+                     .header = "",
+                     .page = index,
+                     .section = std::nullopt});
     for (std::size_t section = 0; section < page->children; ++section) {
-      rows_.push_back({TableRowKind::kChild, "", index, section});
+      rows_.push_back({.kind = TableRowKind::kChild,
+                       .header = "",
+                       .page = index,
+                       .section = section});
     }
   }
 }

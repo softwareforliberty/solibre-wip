@@ -39,7 +39,8 @@ void TestAnOpenedFileIsWatchedAndPutFirstInTheRecentDocuments() {
   DocumentState state;
   Expect(state.Start(true).empty());
 
-  const Effects effects = OpenWith(state, kNotes, FileId{1, 10});
+  const Effects effects =
+      OpenWith(state, kNotes, FileId{.device = 1, .inode = 10});
 
   ExpectKinds(effects, {Kind::kShowDocument, Kind::kWatch, Kind::kRecentAdd});
   if (effects.size() != 3) {
@@ -47,14 +48,15 @@ void TestAnOpenedFileIsWatchedAndPutFirstInTheRecentDocuments() {
   }
   Expect(effects[1].doc == effects[0].doc);
   Expect(effects[1].path == kNotes);
-  Expect(effects[1].file == std::optional(FileId{1, 10}));
+  Expect(effects[1].file == std::optional(FileId{.device = 1, .inode = 10}));
   Expect(effects[2].path == kNotes);
 }
 
 void TestADocumentIsTrackedOnlyOnceTheEdgeSaysItMadeTheWatch() {
   DocumentState state;
   Expect(state.Start(true).empty());
-  const DocId doc = OpenWith(state, kNotes, FileId{1, 10}).front().doc;
+  const DocId doc =
+      OpenWith(state, kNotes, FileId{.device = 1, .inode = 10}).front().doc;
   Expect(!state.Find(doc)->tracked);
 
   state.Tracked(doc, true);
@@ -93,8 +95,8 @@ void TestTheFirstSaveOfAnUntitledDocumentWatchesAndRecordsItsFile() {
   const DocId doc = state.Start(false).front().doc;
   Expect(!state.Edited(doc, true).empty());
 
-  const Effects written =
-      SavedAs(state, doc, "/users/user/documents", "a.txt", FileId{1, 20});
+  const Effects written = SavedAs(state, doc, "/users/user/documents", "a.txt",
+                                  FileId{.device = 1, .inode = 20});
 
   ExpectKinds(written, {Kind::kRetitle, Kind::kWatch, Kind::kRecentAdd});
   if (written.size() != 3) {
@@ -102,14 +104,15 @@ void TestTheFirstSaveOfAnUntitledDocumentWatchesAndRecordsItsFile() {
   }
   Expect(written[1].doc == doc);
   Expect(written[1].path == "/users/user/documents/a.txt");
-  Expect(written[1].file == std::optional(FileId{1, 20}));
+  Expect(written[1].file == std::optional(FileId{.device = 1, .inode = 20}));
   Expect(written[2].path == "/users/user/documents/a.txt");
 }
 
 // Opens `path` as the file with the inode and has the watch made.
 DocId Tracked(DocumentState &state, const std::string &path,
               std::uint64_t inode) {
-  const DocId doc = OpenWith(state, path, FileId{1, inode}).front().doc;
+  const DocId doc =
+      OpenWith(state, path, FileId{.device = 1, .inode = inode}).front().doc;
   state.Tracked(doc, true);
   return doc;
 }
@@ -134,7 +137,7 @@ void TestASaveOfATrackedDocumentFollowsTheFileItWrote() {
   const DocId doc = AskedToSave(state);
   ExpectKinds(state.Located(doc, {.path = kNotes}), {Kind::kWrite});
 
-  const Effects written = state.Written(doc, FileId{1, 11});
+  const Effects written = state.Written(doc, FileId{.device = 1, .inode = 11});
 
   ExpectKinds(written, {Kind::kRetitle, Kind::kFollow});
   if (written.size() != 2) {
@@ -142,15 +145,16 @@ void TestASaveOfATrackedDocumentFollowsTheFileItWrote() {
   }
   Expect(written[1].doc == doc);
   Expect(written[1].path == kNotes);
-  Expect(state.Find(doc)->file == std::optional(FileId{1, 11}));
+  Expect(state.Find(doc)->file ==
+         std::optional(FileId{.device = 1, .inode = 11}));
 }
 
 void TestASaveAsOfATrackedDocumentFollowsTheNewFileAndRecordsIt() {
   DocumentState state;
   const DocId doc = Tracked(state, kNotes, 10);
 
-  const Effects written =
-      SavedAs(state, doc, "/users/user/documents", "copy.txt", FileId{1, 30});
+  const Effects written = SavedAs(state, doc, "/users/user/documents",
+                                  "copy.txt", FileId{.device = 1, .inode = 30});
 
   ExpectKinds(written, {Kind::kRetitle, Kind::kFollow, Kind::kRecentAdd});
   if (written.size() != 3) {
@@ -162,11 +166,13 @@ void TestASaveAsOfATrackedDocumentFollowsTheNewFileAndRecordsIt() {
 
 void TestASaveToTheSameFileOfADocumentWhoseWatchFailedWatchesNothing() {
   DocumentState state;
-  const DocId doc = OpenWith(state, kNotes, FileId{1, 10}).front().doc;
+  const DocId doc =
+      OpenWith(state, kNotes, FileId{.device = 1, .inode = 10}).front().doc;
   Expect(!state.Edited(doc, true).empty());
   ExpectKinds(Through(state, state.Save(doc)), {Kind::kWrite});
 
-  ExpectKinds(state.Written(doc, FileId{1, 11}), {Kind::kRetitle});
+  ExpectKinds(state.Written(doc, FileId{.device = 1, .inode = 11}),
+              {Kind::kRetitle});
 }
 
 void TestClosingATrackedDocumentEndsItsWatch() {
@@ -194,7 +200,8 @@ void TestAWindowThatIsGoneEndsItsDocumentsWatch() {
 
 void TestADocumentWithNoWatchHasNothingToEnd() {
   DocumentState state;
-  const DocId doc = OpenWith(state, kNotes, FileId{1, 10}).front().doc;
+  const DocId doc =
+      OpenWith(state, kNotes, FileId{.device = 1, .inode = 10}).front().doc;
 
   ExpectKinds(Through(state, state.Close(doc)), {Kind::kCloseDocument});
 }
@@ -264,7 +271,8 @@ void TestTheSaveWindowAfterAMoveStartsFromTheNewPath() {
 
 void TestAMoveOfADocumentWithNoWatchOrNoneIsIgnored() {
   DocumentState state;
-  const DocId doc = OpenWith(state, kNotes, FileId{1, 10}).front().doc;
+  const DocId doc =
+      OpenWith(state, kNotes, FileId{.device = 1, .inode = 10}).front().doc;
 
   Expect(state.Moved(doc, kRenamed).empty());
   Expect(state.Moved(99, kRenamed).empty());
@@ -309,7 +317,8 @@ void TestADeletedFileOfAnEditedDocumentChangesNoTitle() {
 
 void TestADeleteOfADocumentWithNoWatchOrNoneIsIgnored() {
   DocumentState state;
-  const DocId doc = OpenWith(state, kNotes, FileId{1, 10}).front().doc;
+  const DocId doc =
+      OpenWith(state, kNotes, FileId{.device = 1, .inode = 10}).front().doc;
 
   Expect(state.Deleted(doc).empty());
   Expect(state.Deleted(99).empty());
@@ -373,7 +382,8 @@ void TestASaveAsOfADeletedDocumentGivesItAFileAgain() {
 
   // The same name in the same folder: a file made anew.
   const Effects written =
-      SavedAs(state, doc, "/users/user/documents", "notes.txt", FileId{1, 40});
+      SavedAs(state, doc, "/users/user/documents", "notes.txt",
+              FileId{.device = 1, .inode = 40});
 
   ExpectKinds(written, {Kind::kRetitle, Kind::kWatch, Kind::kRecentAdd});
   Expect(!state.Find(doc)->deleted);

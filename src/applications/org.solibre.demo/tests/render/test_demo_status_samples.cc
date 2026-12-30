@@ -95,7 +95,10 @@ void TestShowMessageLeavesEverySampleFrameItsSize() {
     const std::uint32_t link = ButtonWith(shot.Loop(), "Show message");
     Expect(link != 0);
     shot.Joined().stage.Output().ToApp(
-        app::Region{kWindow, link, app::RegionKind::kClicked, 1});
+        app::Region{.window = kWindow,
+                    .region = link,
+                    .kind = app::RegionKind::kClicked,
+                    .count = 1});
   });
   shot.Step([&] { during = Sizes(shot); });
   shot.Wait(kAfterTheMessage);

@@ -90,7 +90,7 @@ std::optional<ListKeyResult> Moved(std::uint32_t keysym, std::uint32_t rows,
     default:
       return std::nullopt;
   }
-  return ListKeyResult{true, rows == 0 ? std::nullopt : row};
+  return ListKeyResult{.taken = true, .select = rows == 0 ? std::nullopt : row};
 }
 
 }  // namespace
@@ -130,7 +130,7 @@ ListKeyResult ListKeys::Press(const Key &key, TimePoint now, std::uint32_t rows,
   if (!text_of_row_ || !TypesText(key.text)) {
     return {};
   }
-  return {true, Search(key.text, now, rows)};
+  return {.taken = true, .select = Search(key.text, now, rows)};
 }
 
 }  // namespace solibre::toolkit::detail

@@ -44,13 +44,24 @@ constexpr std::string_view kXx =
 // libunibreak 6.1's `testSkipsLine`: 34 of LB25 and 1 of XX. It names none for
 // the grapheme and word files.
 constexpr auto kLineSkips = std::to_array<Skip>({
-    {1161, kLb25}, {1163, kLb25}, {1165, kLb25}, {1167, kLb25}, {2873, kLb25},
-    {2875, kLb25}, {4425, kLb25}, {4427, kLb25}, {4473, kLb25}, {4475, kLb25},
-    {4597, kLb25}, {4599, kLb25}, {4645, kLb25}, {4647, kLb25}, {5109, kLb25},
-    {5111, kLb25}, {6149, kLb25}, {6151, kLb25}, {6153, kLb25}, {6155, kLb25},
-    {7477, kLb25}, {7486, kLb25}, {7491, kLb25}, {7576, kLb25}, {7577, kLb25},
-    {7578, kLb25}, {7579, kLb25}, {7580, kLb25}, {7581, kLb25}, {7583, kLb25},
-    {7584, kLb25}, {7585, kLb25}, {7586, kLb25}, {7587, kLb25}, {7681, kXx},
+    {.line = 1161, .reason = kLb25}, {.line = 1163, .reason = kLb25},
+    {.line = 1165, .reason = kLb25}, {.line = 1167, .reason = kLb25},
+    {.line = 2873, .reason = kLb25}, {.line = 2875, .reason = kLb25},
+    {.line = 4425, .reason = kLb25}, {.line = 4427, .reason = kLb25},
+    {.line = 4473, .reason = kLb25}, {.line = 4475, .reason = kLb25},
+    {.line = 4597, .reason = kLb25}, {.line = 4599, .reason = kLb25},
+    {.line = 4645, .reason = kLb25}, {.line = 4647, .reason = kLb25},
+    {.line = 5109, .reason = kLb25}, {.line = 5111, .reason = kLb25},
+    {.line = 6149, .reason = kLb25}, {.line = 6151, .reason = kLb25},
+    {.line = 6153, .reason = kLb25}, {.line = 6155, .reason = kLb25},
+    {.line = 7477, .reason = kLb25}, {.line = 7486, .reason = kLb25},
+    {.line = 7491, .reason = kLb25}, {.line = 7576, .reason = kLb25},
+    {.line = 7577, .reason = kLb25}, {.line = 7578, .reason = kLb25},
+    {.line = 7579, .reason = kLb25}, {.line = 7580, .reason = kLb25},
+    {.line = 7581, .reason = kLb25}, {.line = 7583, .reason = kLb25},
+    {.line = 7584, .reason = kLb25}, {.line = 7585, .reason = kLb25},
+    {.line = 7586, .reason = kLb25}, {.line = 7587, .reason = kLb25},
+    {.line = 7681, .reason = kXx},
 });
 // The UTF-8 of a code point.
 inline std::string Utf8(std::uint32_t code_point) {

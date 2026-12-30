@@ -101,16 +101,16 @@ Reached HelperConnectionBase::OnPidFd() {
   }
   static_cast<void>(state_.Judged(true, clock_->NowMs()));
   ArmNextTry();
-  return {Reached::Kind::kCrashed, 0};
+  return {.kind = Reached::Kind::kCrashed, .error = 0};
 }
 
 Reached HelperConnectionBase::Failed(int error) {
   const double now = clock_->NowMs();
   if (error == EPROTO) {
-    return {Reached::Kind::kGaveUp, error};
+    return {.kind = Reached::Kind::kGaveUp, .error = error};
   }
   if (const auto gave_up = state_.TryFailed(now, error)) {
-    return {Reached::Kind::kGaveUp, *gave_up};
+    return {.kind = Reached::Kind::kGaveUp, .error = *gave_up};
   }
   timer_.Arm(MsUntilNextTry(now));
   return {};
@@ -126,10 +126,10 @@ Reached HelperConnectionBase::OnTimer() {
     }
     // The second ran out: a process that has ended in it is a crash.
     if (state_.Judged(link_.ProcessEnded(), now) == HelperEnd::kStop) {
-      return {Reached::Kind::kStopped, 0};
+      return {.kind = Reached::Kind::kStopped, .error = 0};
     }
     ArmNextTry();
-    return {Reached::Kind::kCrashed, 0};
+    return {.kind = Reached::Kind::kCrashed, .error = 0};
   }
   const std::optional<double> next = state_.NextTry();
   if (!next) {
@@ -140,7 +140,8 @@ Reached HelperConnectionBase::OnTimer() {
     return {};
   }
   const auto tried = Try({});
-  return tried ? Reached{Reached::Kind::kConnected, 0} : Failed(tried.error());
+  return tried ? Reached{.kind = Reached::Kind::kConnected, .error = 0}
+               : Failed(tried.error());
 }
 
 }  // namespace solibre::display

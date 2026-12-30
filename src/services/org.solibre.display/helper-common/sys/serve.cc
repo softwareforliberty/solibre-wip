@@ -40,7 +40,7 @@ bool Ready(const pollfd &entry, int events) {
 }
 
 Result Over(ServeEnd::Kind kind, int error = 0) {
-  return std::unexpected(ServeEnd{kind, error});
+  return std::unexpected(ServeEnd{.kind = kind, .error = error});
 }
 
 class Loop {
@@ -82,11 +82,12 @@ class Loop {
   // is open, and the service's own.
   [[nodiscard]] std::vector<pollfd> Descriptors(int listener,
                                                 int term_fd) const {
-    std::vector<pollfd> fds = {{term_fd, POLLIN, 0},
-                               {listener, POLLIN, 0},
-                               {Open() ? fd_.Get() : -1, POLLIN, 0}};
+    std::vector<pollfd> fds = {
+        {.fd = term_fd, .events = POLLIN, .revents = 0},
+        {.fd = listener, .events = POLLIN, .revents = 0},
+        {.fd = Open() ? fd_.Get() : -1, .events = POLLIN, .revents = 0}};
     for (const int watched : service_->Watched()) {
-      fds.push_back({watched, POLLIN, 0});
+      fds.push_back({.fd = watched, .events = POLLIN, .revents = 0});
     }
     return fds;
   }

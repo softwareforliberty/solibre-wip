@@ -56,9 +56,10 @@ constexpr std::uint32_t kEscape = 0xff1b;
 
 // Don't Save (plain, 0), Cancel (cancel, none) and Save (default, 2).
 Buttons Three() {
-  return {{"Don't Save", ButtonRole::kPlain, 0},
-          {"Cancel", ButtonRole::kCancel, std::nullopt},
-          {"Save", ButtonRole::kDefault, 2}};
+  return {
+      {.title = "Don't Save", .role = ButtonRole::kPlain, .value = 0},
+      {.title = "Cancel", .role = ButtonRole::kCancel, .value = std::nullopt},
+      {.title = "Save", .role = ButtonRole::kDefault, .value = 2}};
 }
 
 // The nodes of the buttons the worker was sent, in the order they were made.
@@ -71,11 +72,18 @@ std::vector<std::uint32_t> ButtonNodes(Harness &harness) {
 }
 
 app::Region Click(std::uint32_t node, std::uint32_t window = 1) {
-  return app::Region{window, node, app::RegionKind::kClicked, 1};
+  return app::Region{.window = window,
+                     .region = node,
+                     .kind = app::RegionKind::kClicked,
+                     .count = 1};
 }
 
 app::Key Press(std::uint32_t keysym, std::uint32_t window = 1) {
-  return app::Key{window, keysym, "", true, false};
+  return app::Key{.window = window,
+                  .keysym = keysym,
+                  .text = "",
+                  .pressed = true,
+                  .repeat = false};
 }
 
 // A prompt of the three buttons, which records its answers: each is the
@@ -181,8 +189,9 @@ void TestTheCancelButtonAnswersNone() {
 
 void TestEnterPressesTheDefaultButtonWhicheverPlaceItHas() {
   Harness harness;
-  const Asked asked = Ask(harness, {{"Save", ButtonRole::kDefault, 7},
-                                    {"Cancel", ButtonRole::kCancel, {}}});
+  const Asked asked = Ask(
+      harness, {{.title = "Save", .role = ButtonRole::kDefault, .value = 7},
+                {.title = "Cancel", .role = ButtonRole::kCancel, .value = {}}});
 
   Expect(harness.Run({Messages(Press(kReturn))}) == 1);
 
@@ -191,8 +200,9 @@ void TestEnterPressesTheDefaultButtonWhicheverPlaceItHas() {
 
 void TestWithNoDefaultEnterDoesNothing() {
   Harness harness;
-  const Asked asked = Ask(harness, {{"Don't Save", ButtonRole::kPlain, 0},
-                                    {"Cancel", ButtonRole::kCancel, {}}});
+  const Asked asked = Ask(
+      harness, {{.title = "Don't Save", .role = ButtonRole::kPlain, .value = 0},
+                {.title = "Cancel", .role = ButtonRole::kCancel, .value = {}}});
 
   Expect(harness.Run({Messages(Press(kReturn))}) == 1);
 
@@ -227,8 +237,9 @@ void TestTheCloseButtonAndSuperWAnswerWithTheCancelButtonsNone() {
 void TestWithNoCancelEscapeAndTheCloseButtonAnswerNone() {
   for (int way = 0; way < 2; ++way) {
     Harness harness;
-    const Asked asked = Ask(harness, {{"No", ButtonRole::kPlain, 0},
-                                      {"Yes", ButtonRole::kDefault, 1}});
+    const Asked asked = Ask(
+        harness, {{.title = "No", .role = ButtonRole::kPlain, .value = 0},
+                  {.title = "Yes", .role = ButtonRole::kDefault, .value = 1}});
 
     if (way == 0) {
       ExpectNoneBy(harness, asked, Press(kEscape));
@@ -240,9 +251,10 @@ void TestWithNoCancelEscapeAndTheCloseButtonAnswerNone() {
 
 void TestADestructiveButtonIsFilledInTheDestructiveRole() {
   Harness harness;
-  const Asked asked =
-      Ask(harness, {{"Cancel", ButtonRole::kCancel, {}},
-                    {"Empty Trash", ButtonRole::kDestructive, 1}});
+  const Asked asked = Ask(
+      harness,
+      {{.title = "Cancel", .role = ButtonRole::kCancel, .value = {}},
+       {.title = "Empty Trash", .role = ButtonRole::kDestructive, .value = 1}});
 
   Expect(harness.Run() == 1);
 
@@ -307,7 +319,8 @@ void TestTheOwnersCloseCallAnswersNone() {
   owner.OnFocused([&owner](bool /*focused*/) { owner.Close(); });
 
   Expect(harness.Run({Messages(), Messages(), Messages(),
-                      Messages(app::Focus{1, true}), Messages()}) == 1);
+                      Messages(app::Focus{.window = 1, .focused = true}),
+                      Messages()}) == 1);
 
   Expect(*asked.answers == (std::vector<std::optional<int>>{std::nullopt}));
   Expect(harness.Platform().Count<app::DestroyWindow>() == 2);
@@ -336,8 +349,9 @@ Asked RunClosingTheDialog(Harness &harness,
   handle = asked.dialog->Handle();
   other.OnFocused([&asked](bool /*focused*/) { asked.dialog->Close(); });
 
-  Expect(harness.Run({Messages(), Messages(app::Focus{1, true}), Messages()}) ==
-         1);
+  Expect(harness.Run({Messages(),
+                      Messages(app::Focus{.window = 1, .focused = true}),
+                      Messages()}) == 1);
   return asked;
 }
 
@@ -387,8 +401,11 @@ void TestAHandleToAnAnsweredDialogDoesNothing() {
   Harness harness;
   const Asked asked = Ask(harness);
   const auto handle = asked.dialog->Handle();
-  Expect(harness.Run({Messages(),
-                      Messages(app::Key{1, kEscape, "", true, false})}) == 1);
+  Expect(harness.Run({Messages(), Messages(app::Key{.window = 1,
+                                                    .keysym = kEscape,
+                                                    .text = "",
+                                                    .pressed = true,
+                                                    .repeat = false})}) == 1);
 
   Expect(!handle.Raise());
   Expect(harness.Platform().Count<app::RaiseWindow>() == 0);
@@ -464,7 +481,8 @@ void TestAShowThatBreaksARuleGivesItsErrorAndShowsNothing() {
   Harness harness;
   const std::string too_long(65, 'a');
   const auto plain = [](std::string title) {
-    return DialogButton<int>{std::move(title), ButtonRole::kPlain, 1};
+    return DialogButton<int>{
+        .title = std::move(title), .role = ButtonRole::kPlain, .value = 1};
   };
   const std::vector<Buttons> bad{
       {},
@@ -472,11 +490,13 @@ void TestAShowThatBreaksARuleGivesItsErrorAndShowsNothing() {
       {plain("")},
       {plain(too_long)},
       // A cancel button with a value, and another without one.
-      {{"a", ButtonRole::kCancel, 1}},
-      {{"a", ButtonRole::kPlain, std::nullopt}},
+      {{.title = "a", .role = ButtonRole::kCancel, .value = 1}},
+      {{.title = "a", .role = ButtonRole::kPlain, .value = std::nullopt}},
       // Two cancel buttons, two default buttons.
-      {{"a", ButtonRole::kCancel, {}}, {"b", ButtonRole::kCancel, {}}},
-      {{"a", ButtonRole::kDefault, 1}, {"b", ButtonRole::kDefault, 2}}};
+      {{.title = "a", .role = ButtonRole::kCancel, .value = {}},
+       {.title = "b", .role = ButtonRole::kCancel, .value = {}}},
+      {{.title = "a", .role = ButtonRole::kDefault, .value = 1},
+       {.title = "b", .role = ButtonRole::kDefault, .value = 2}}};
   for (const Buttons &buttons : bad) {
     Expect(Is(Prompt::Show(harness.App(), std::nullopt, "T", "x", buttons),
               Error::kOutOfRange));
@@ -495,9 +515,10 @@ void TestAShowThatBreaksARuleGivesItsErrorAndShowsNothing() {
 void TestAShowBeforeConnectIsNotConnected() {
   solibre::toolkit::Application application;
 
-  Expect(Is(Prompt::Show(application, std::nullopt, "T", "x",
-                         {{"a", ButtonRole::kPlain, 1}}),
-            Error::kNotConnected));
+  Expect(
+      Is(Prompt::Show(application, std::nullopt, "T", "x",
+                      {{.title = "a", .role = ButtonRole::kPlain, .value = 1}}),
+         Error::kNotConnected));
   Expect(Is(MessageDialog::Show(application, std::nullopt, "T", "x"),
             Error::kNotConnected));
 }
@@ -505,11 +526,13 @@ void TestAShowBeforeConnectIsNotConnected() {
 void TestTheDisplaysRefusalShowsNothingAndCallsNoHandler() {
   Harness harness;
   for (int each = 0; each < 256; ++each) {
-    (void)harness.MakeWindow(Size{64, 64}, Size{64, 64});
+    (void)harness.MakeWindow(Size{.width = 64, .height = 64},
+                             Size{.width = 64, .height = 64});
   }
 
-  const auto shown = Prompt::Show(harness.App(), std::nullopt, "T", "x",
-                                  {{"a", ButtonRole::kPlain, 1}});
+  const auto shown =
+      Prompt::Show(harness.App(), std::nullopt, "T", "x",
+                   {{.title = "a", .role = ButtonRole::kPlain, .value = 1}});
 
   Expect(Is(shown, Error::kTooManyWindows));
   Expect(harness.Run() == 1);

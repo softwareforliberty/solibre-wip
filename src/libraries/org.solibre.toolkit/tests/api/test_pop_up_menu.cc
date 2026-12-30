@@ -134,9 +134,11 @@ void TestShowAtAPointSendsItsPlaceInTheOwnersContent() {
   PopUpMenu<int> menu(harness.App());
   Fill(menu);
 
-  InTurns(
-      harness,
-      {[] {}, [&] { Expect(menu.Show(window, Point{40, 50}).has_value()); }});
+  InTurns(harness,
+          {[] {},
+           [&] {
+             Expect(menu.Show(window, Point{.x = 40, .y = 50}).has_value());
+           }});
 
   const auto opens = SentOf<app::OpenPopUp>(harness.Platform());
   Expect(opens.size() == 1);
@@ -155,9 +157,10 @@ void TestTheAnswerIsTheValueOfThePickedItemOnce() {
           {[] {}, [&] { Expect(menu.Show(anchor).has_value()); }, [] {},
            [&] { Expect(menu.Show(anchor).has_value()); }, [] {},
            [&] { Expect(menu.Show(anchor).has_value()); }, [] {}},
-          {Messages(), Messages(app::PopUpAnswer{2, 1}),
-           Messages(app::PopUpAnswer{2, 3}), Messages(app::PopUpAnswer{3, 0}),
-           Messages(), Messages(app::PopUpAnswer{4, 2})});
+          {Messages(), Messages(app::PopUpAnswer{.pop_up = 2, .item = 1}),
+           Messages(app::PopUpAnswer{.pop_up = 2, .item = 3}),
+           Messages(app::PopUpAnswer{.pop_up = 3, .item = 0}), Messages(),
+           Messages(app::PopUpAnswer{.pop_up = 4, .item = 2})});
 
   // The second answer to the first menu is no answer; the second menu's is
   // none; the third names item 2, a separator's place, which is none too.
@@ -261,7 +264,8 @@ void TestAMenuThatIsGoneHearsNoAnswer() {
   InTurns(harness,
           {[] {}, [&] { Expect(menu->Show(anchor).has_value()); },
            [&] { menu.reset(); }, [] {}},
-          {Messages(), Messages(), Messages(app::PopUpAnswer{2, 1})});
+          {Messages(), Messages(),
+           Messages(app::PopUpAnswer{.pop_up = 2, .item = 1})});
 
   Expect(heard == 0);
 }
@@ -275,25 +279,31 @@ void TestARefusalGivesOutOfRangeAndSendsNothing() {
   PopUpMenu<int> menu(harness.App());
   Fill(menu);
 
-  InTurns(harness,
-          {[&] {
-             // A window made in this turn is not shown until it is over.
-             Window &fresh = harness.MakeWindow();
-             auto held = fresh.SetContent(std::make_unique<Button>("Fresh"));
-             Expect(held.has_value());
-             if (held) {
-               Expect(Is(menu.Show(held->get()), Error::kOutOfRange));
-             }
-             Expect(Is(menu.Show(fresh, Point{1, 1}), Error::kOutOfRange));
-           },
-           [&] {
-             Expect(Is(empty.Show(anchor), Error::kOutOfRange));
-             Expect(Is(menu.Show(loose), Error::kOutOfRange));
-             Expect(Is(menu.Show(window, Point{-1, 5}), Error::kOutOfRange));
-             Expect(Is(menu.Show(window, Point{5, -1}), Error::kOutOfRange));
-             Expect(Is(menu.Show(window, Point{5000, 5}), Error::kOutOfRange));
-             Expect(Is(menu.Show(window, Point{5, 5000}), Error::kOutOfRange));
-           }});
+  InTurns(harness, {[&] {
+                      // A window made in this turn is not shown until it is
+                      // over.
+                      Window &fresh = harness.MakeWindow();
+                      auto held =
+                          fresh.SetContent(std::make_unique<Button>("Fresh"));
+                      Expect(held.has_value());
+                      if (held) {
+                        Expect(Is(menu.Show(held->get()), Error::kOutOfRange));
+                      }
+                      Expect(Is(menu.Show(fresh, Point{.x = 1, .y = 1}),
+                                Error::kOutOfRange));
+                    },
+                    [&] {
+                      Expect(Is(empty.Show(anchor), Error::kOutOfRange));
+                      Expect(Is(menu.Show(loose), Error::kOutOfRange));
+                      Expect(Is(menu.Show(window, Point{.x = -1, .y = 5}),
+                                Error::kOutOfRange));
+                      Expect(Is(menu.Show(window, Point{.x = 5, .y = -1}),
+                                Error::kOutOfRange));
+                      Expect(Is(menu.Show(window, Point{.x = 5000, .y = 5}),
+                                Error::kOutOfRange));
+                      Expect(Is(menu.Show(window, Point{.x = 5, .y = 5000}),
+                                Error::kOutOfRange));
+                    }});
 
   Expect(SentOf<app::OpenPopUp>(harness.Platform()).empty());
 }
@@ -312,10 +322,10 @@ void TestAPointOnTheWindowsEdgesIsInAndJustPastThemOut() {
     return accepted;
   };
 
-  Expect(shown(Point{0, 0}));
-  Expect(shown(Point{559, 639}));
-  Expect(!shown(Point{560, 0}));
-  Expect(!shown(Point{0, 640}));
+  Expect(shown(Point{.x = 0, .y = 0}));
+  Expect(shown(Point{.x = 559, .y = 639}));
+  Expect(!shown(Point{.x = 560, .y = 0}));
+  Expect(!shown(Point{.x = 0, .y = 640}));
 }
 
 void TestTheItemsRangesAreChecked() {
@@ -435,7 +445,7 @@ void TestAShowAtAPointThenCloseOfTheOwnerInOneTurnIsAnsweredNone() {
   Shown shown(harness);
 
   ExpectTurnAnswersNoneAndSendsNothing(harness, shown.menu, [&] {
-    Expect(shown.menu.Show(shown.window, Point{1, 1}).has_value());
+    Expect(shown.menu.Show(shown.window, Point{.x = 1, .y = 1}).has_value());
     shown.window.Close();
   });
 }
@@ -449,7 +459,7 @@ void TestAShowOfAnOwnerThatIsClosingIsRefused() {
            [&] {
              shown.window.Close();
              Expect(Is(shown.menu.Show(*shown.anchor), Error::kOutOfRange));
-             Expect(Is(shown.menu.Show(shown.window, Point{1, 1}),
+             Expect(Is(shown.menu.Show(shown.window, Point{.x = 1, .y = 1}),
                        Error::kOutOfRange));
            }});
 

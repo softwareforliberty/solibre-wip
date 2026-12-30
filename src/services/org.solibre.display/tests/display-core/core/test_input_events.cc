@@ -19,9 +19,10 @@ using solibre::display::PointerButton;
 using solibre::display::PointerMotion;
 
 void TestAKeyPressAndAReleaseKeepTheirKeysym() {
-  const InputEvent press = KeyPress{"a", 0x61};
-  const InputEvent back = KeyPress{"", solibre::display::kKeysymBackSpace};
-  const InputEvent release = KeyRelease{0x61};
+  const InputEvent press = KeyPress{.text = "a", .keysym = 0x61};
+  const InputEvent back =
+      KeyPress{.text = "", .keysym = solibre::display::kKeysymBackSpace};
+  const InputEvent release = KeyRelease{.keysym = 0x61};
   CHECK(std::get<KeyPress>(press).text == "a");
   CHECK(std::get<KeyPress>(press).keysym == 0x61);
   CHECK(std::get<KeyPress>(back).keysym == 0xFF08);
@@ -31,8 +32,11 @@ void TestAKeyPressAndAReleaseKeepTheirKeysym() {
 // Covers: toolkit-demo R36: the key's evdev code and whether it repeats.
 // Covers: toolkit-demo R37: a scroll's source, its amounts and a finger's lift.
 void TestAScrollKeepsItsSourceItsAmountsAndWhetherItStops() {
-  const InputEvent wheel = solibre::display::Scroll{
-      solibre::display::ScrollSource::kWheel, 3, -120, false};
+  const InputEvent wheel =
+      solibre::display::Scroll{.source = solibre::display::ScrollSource::kWheel,
+                               .dx = 3,
+                               .dy = -120,
+                               .stop = false};
   const auto &scroll = std::get<solibre::display::Scroll>(wheel);
   CHECK(scroll.source == solibre::display::ScrollSource::kWheel);
   CHECK(scroll.dx == 3);
@@ -46,8 +50,9 @@ void TestAScrollKeepsItsSourceItsAmountsAndWhetherItStops() {
 }
 
 void TestAKeyKeepsItsKeycodeAndWhetherItRepeats() {
-  const InputEvent press = KeyPress{"a", 0x61, 30, true};
-  const InputEvent release = KeyRelease{0x61, 30};
+  const InputEvent press =
+      KeyPress{.text = "a", .keysym = 0x61, .keycode = 30, .repeats = true};
+  const InputEvent release = KeyRelease{.keysym = 0x61, .keycode = 30};
   CHECK(std::get<KeyPress>(press).keycode == 30);
   CHECK(std::get<KeyPress>(press).repeats);
   CHECK(!std::get<KeyPress>(InputEvent{KeyPress{"a", 0x61}}).repeats);
@@ -55,8 +60,8 @@ void TestAKeyKeepsItsKeycodeAndWhetherItRepeats() {
 }
 
 void TestPointerEventsKeepTheirCoordinates() {
-  const InputEvent motion = PointerMotion{1.5, -2};
-  const InputEvent absolute = PointerAbsolute{0.25, 0.75};
+  const InputEvent motion = PointerMotion{.dx = 1.5, .dy = -2};
+  const InputEvent absolute = PointerAbsolute{.x = 0.25, .y = 0.75};
   CHECK(std::get<PointerMotion>(motion).dx == 1.5);
   CHECK(std::get<PointerMotion>(motion).dy == -2);
   CHECK(std::get<PointerAbsolute>(absolute).x == 0.25);
@@ -64,7 +69,8 @@ void TestPointerEventsKeepTheirCoordinates() {
 }
 
 void TestAButtonEventKeepsWhichButtonAndItsState() {
-  const InputEvent button = PointerButton{Button::kMiddle, true};
+  const InputEvent button =
+      PointerButton{.button = Button::kMiddle, .pressed = true};
   CHECK(std::get<PointerButton>(button).button == Button::kMiddle);
   CHECK(std::get<PointerButton>(button).pressed);
 }

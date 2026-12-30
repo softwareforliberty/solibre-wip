@@ -266,13 +266,14 @@ std::vector<DialogButton<AlertButton>> ShownButtons(
   for (std::size_t each = 0; each < buttons.size(); ++each) {
     const AlertButton button = buttons.at(each);
     if (button == AlertButton::kCancel || button == AlertButton::kKeepAsIs) {
-      shown.push_back(
-          {std::string(detail::ButtonText(button)), ButtonRole::kCancel, {}});
+      shown.push_back({.title = std::string(detail::ButtonText(button)),
+                       .role = ButtonRole::kCancel,
+                       .value = {}});
     } else {
       const bool last = each + 1 == buttons.size();
-      shown.push_back({std::string(detail::ButtonText(button)),
-                       last ? ButtonRole::kDefault : ButtonRole::kPlain,
-                       button});
+      shown.push_back({.title = std::string(detail::ButtonText(button)),
+                       .role = last ? ButtonRole::kDefault : ButtonRole::kPlain,
+                       .value = button});
     }
   }
   if (destructive) {
@@ -294,9 +295,11 @@ Effects DocumentController::Impl::ShowAlert(const Effect &effect) {
   const int flags =
       effect.changed_flags |
       (changed && ReserveSnapshot(effect.doc) ? detail::kChangedUndoable : 0);
-  const std::string text = detail::AlertText(
-      kind, effect.name, effect.error,
-      detail::AlertWords{options_.unreadable, options_.too_big}, flags);
+  const std::string text =
+      detail::AlertText(kind, effect.name, effect.error,
+                        detail::AlertWords{.unreadable = options_.unreadable,
+                                           .too_big = options_.too_big},
+                        flags);
   const auto answered = [this, dialog](AlertButton button) {
     alerts_.erase(dialog);
     Apply(state_.Pressed(dialog, button));
@@ -343,7 +346,8 @@ Effects DocumentController::Impl::ShowChooser(const Effect &effect) {
   if (!shown) {
     return state_.Escaped(dialog);
   }
-  choosers_open_[dialog] = Chooser{std::move(link), std::move(chooser)};
+  choosers_open_[dialog] =
+      Chooser{.link = std::move(link), .chooser = std::move(chooser)};
   return {};
 }
 

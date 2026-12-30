@@ -90,7 +90,7 @@ void TestTheItemSettersSendTheValuesOfTheInterface() {
   Expect(box.SetPosition(10, 20).has_value());
   Expect(box.SetWidth(Length::Units(300)).has_value());
   Expect(box.SetHeight(Length::Auto()).has_value());
-  Expect(box.SetMinSize(Size{40, 50}).has_value());
+  Expect(box.SetMinSize(Size{.width = 40, .height = 50}).has_value());
   Expect(box.SetMaxSize(Length::Units(400), Length::Auto()).has_value());
   Expect(box.SetGrow(3).has_value());
   Expect(box.SetShrink(0).has_value());
@@ -121,7 +121,8 @@ void TestAValueOutsideItsRangeIsRefusedAndNothingChanges() {
   Expect(Is(box.SetWidth(Length::Units(8193)), Error::kOutOfRange));
   Expect(Is(box.SetHeight(Length::Units(-2)), Error::kOutOfRange));
   Expect(Is(box.SetWidth(Length::Units(-1)), Error::kOutOfRange));
-  Expect(Is(box.SetMinSize(Size{-1, 0}), Error::kOutOfRange));
+  Expect(
+      Is(box.SetMinSize(Size{.width = -1, .height = 0}), Error::kOutOfRange));
   Expect(Is(box.SetMaxSize(Length::Units(9000), Length::Auto()),
             Error::kOutOfRange));
   Expect(Is(box.SetGrow(1001), Error::kOutOfRange));
@@ -144,14 +145,15 @@ void TestAValueOutsideItsRangeIsRefusedAndNothingChanges() {
 void TestAMaximumBelowTheMinimumIsRefused() {
   Harness harness;
   Box &box = Content(harness);
-  Expect(box.SetMinSize(Size{100, 100}).has_value());
+  Expect(box.SetMinSize(Size{.width = 100, .height = 100}).has_value());
 
   Expect(Is(box.SetMaxSize(Length::Units(50), Length::Auto()),
             Error::kMaximumBelowMinimum));
   Expect(Is(box.SetMaxSize(Length::Auto(), Length::Units(99)),
             Error::kMaximumBelowMinimum));
   Expect(box.SetMaxSize(Length::Units(100), Length::Units(100)).has_value());
-  Expect(Is(box.SetMinSize(Size{101, 0}), Error::kMaximumBelowMinimum));
+  Expect(Is(box.SetMinSize(Size{.width = 101, .height = 0}),
+            Error::kMaximumBelowMinimum));
 
   Expect(harness.Run() == 1);
   const auto item = LastFor<app::SetBox>(harness.Platform(), kBoxNode).item;

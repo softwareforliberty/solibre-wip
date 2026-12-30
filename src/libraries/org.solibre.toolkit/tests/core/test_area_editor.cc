@@ -118,13 +118,13 @@ class Rig {
 
   void Press(double x, double y, bool shift = false, std::int64_t time = 0) {
     AreaLayoutLines lines(area_, rope_);
-    editor_.PressAt({x, y}, shift, time, 1, lines);
+    editor_.PressAt({.x = x, .y = y}, shift, time, 1, lines);
   }
 
   void Drag(double x, double y, double top = kViewTop,
             double height = kViewHeight) {
     AreaLayoutLines lines(area_, rope_);
-    editor_.DragTo({x, y}, top, height, lines);
+    editor_.DragTo({.x = x, .y = y}, top, height, lines);
   }
 
   // The area shows three lines, the fourth to the sixth.

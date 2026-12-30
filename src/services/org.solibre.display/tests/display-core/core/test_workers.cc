@@ -34,7 +34,8 @@ using solibre::testing::Expect;
 namespace worker = solibre::display::protocol::worker;
 
 worker::FromWorker Window(std::uint32_t id, int width = 100, int height = 80) {
-  return worker::Window{id, "t", width, height};
+  return worker::Window{
+      .window = id, .title = "t", .width = width, .height = height};
 }
 
 worker::Buffer MakeBuffer(std::uint32_t window, std::uint32_t id,
@@ -50,7 +51,10 @@ worker::Buffer MakeBuffer(std::uint32_t window, std::uint32_t id,
 }
 
 worker::Frame MakeFrame(std::uint32_t window, std::uint32_t buffer) {
-  return worker::Frame{window, buffer, {worker::Rect{0, 0, 10, 10}}};
+  return worker::Frame{
+      .window = window,
+      .buffer = buffer,
+      .damage = {worker::Rect{.x = 0, .y = 0, .width = 10, .height = 10}}};
 }
 
 // A worker at scale 1 with window 1 open.
@@ -261,9 +265,10 @@ void TestAWindowTheCoreRemovedIgnoresItsBuffersAndFramesButNotItsGone() {
 // ignored.
 void TestACursorNamesAWindowThatIsOpen() {
   Rig rig;
-  const worker::Cursor cursor{1, worker::CursorShape::kText};
+  const worker::Cursor cursor{.window = 1, .shape = worker::CursorShape::kText};
   Expect(rig.Ok(cursor));
-  Expect(!rig.Ok(worker::Cursor{2, worker::CursorShape::kText}));
+  Expect(!rig.Ok(
+      worker::Cursor{.window = 2, .shape = worker::CursorShape::kText}));
   Expect(!rig.state.Ignores(cursor));
   Expect(rig.state.RemoveWindow(1).empty());
   Expect(rig.state.Ignores(cursor));
@@ -276,9 +281,9 @@ void TestACursorNamesAWindowThatIsOpen() {
 // has had `window` and is not gone, and one the core removed is ignored.
 void TestAWindowTitleNamesAWindowThatIsOpen() {
   Rig rig;
-  const worker::WindowTitle titled{1, "Documents"};
+  const worker::WindowTitle titled{.window = 1, .title = "Documents"};
   Expect(rig.Ok(titled));
-  Expect(!rig.Ok(worker::WindowTitle{2, "Documents"}));
+  Expect(!rig.Ok(worker::WindowTitle{.window = 2, .title = "Documents"}));
   Expect(!rig.state.Ignores(titled));
   Expect(rig.state.RemoveWindow(1).empty());
   Expect(rig.state.Ignores(titled));
@@ -341,7 +346,7 @@ void TestASyncedMustAnswerTheOutstandingSync() {
   Expect(rig.state.Clock().AfterSend(0) == 1);
   Expect(rig.Ok(worker::Synced{1}));
   Expect(!rig.Ok(worker::Synced{2}));
-  Expect(rig.Ok(worker::Hello{11, 11}));
+  Expect(rig.Ok(worker::Hello{.min_version = 11, .max_version = 11}));
   Expect(rig.Ok(worker::AppGone{}));
 }
 
@@ -392,16 +397,18 @@ void TestASyncedThatIsNotTheOutstandingOneChangesNothing() {
 // size wanted is sent once the last is answered.
 void TestOneResizeIsOutstandingAndTheNextWaitsForItsAnswer() {
   Rig rig;
-  const WindowSize wanted{150, 90};
+  const WindowSize wanted{.width = 150, .height = 90};
   Expect(rig.state.NextResize(1, wanted, 0) == wanted);
   rig.state.ResizeSent(1, wanted, true, 0);
-  Expect(!rig.state.NextResize(1, WindowSize{160, 90}, 1).has_value());
-  Expect(rig.Ok(worker::Resized{1, 150, 90}));
-  rig.state.OnResized(worker::Resized{1, 150, 90});
-  Expect(rig.state.NextResize(1, WindowSize{160, 90}, 2) ==
-         WindowSize({160, 90}));
+  Expect(!rig.state.NextResize(1, WindowSize{.width = 160, .height = 90}, 1)
+              .has_value());
+  Expect(rig.Ok(worker::Resized{.window = 1, .width = 150, .height = 90}));
+  rig.state.OnResized(worker::Resized{.window = 1, .width = 150, .height = 90});
+  Expect(rig.state.NextResize(1, WindowSize{.width = 160, .height = 90}, 2) ==
+         WindowSize({.width = 160, .height = 90}));
   // The window's size is the one last sent: nothing to send at it.
-  Expect(!rig.state.NextResize(1, WindowSize{150, 90}, 2).has_value());
+  Expect(!rig.state.NextResize(1, WindowSize{.width = 150, .height = 90}, 2)
+              .has_value());
 }
 
 // Covers: toolkit-demo R47: a `resize` the connection refused is not
@@ -409,79 +416,86 @@ void TestOneResizeIsOutstandingAndTheNextWaitsForItsAnswer() {
 // before.
 void TestARefusedResizeIsDueSixteenMillisecondsAfterTheRefusal() {
   Rig rig;
-  rig.state.ResizeSent(1, WindowSize{150, 90}, false, 100);
+  rig.state.ResizeSent(1, WindowSize{.width = 150, .height = 90}, false, 100);
   Expect(rig.state.ResizeDeadline() == 116);
-  Expect(!rig.state.NextResize(1, WindowSize{160, 90}, 101).has_value());
-  Expect(!rig.state.NextResize(1, WindowSize{160, 90}, 115).has_value());
+  Expect(!rig.state.NextResize(1, WindowSize{.width = 160, .height = 90}, 101)
+              .has_value());
+  Expect(!rig.state.NextResize(1, WindowSize{.width = 160, .height = 90}, 115)
+              .has_value());
   Expect(rig.state.ResizesDue(115).empty());
   Expect(rig.state.ResizesDue(116) == std::vector<std::uint32_t>{1});
-  Expect(rig.state.NextResize(1, WindowSize{160, 90}, 116) ==
-         WindowSize({160, 90}));
+  Expect(rig.state.NextResize(1, WindowSize{.width = 160, .height = 90}, 116) ==
+         WindowSize({.width = 160, .height = 90}));
   // Refused again, it is due 16 ms after that.
-  rig.state.ResizeSent(1, WindowSize{160, 90}, false, 120);
+  rig.state.ResizeSent(1, WindowSize{.width = 160, .height = 90}, false, 120);
   Expect(rig.state.ResizeDeadline() == 136);
   // Taken, nothing is due and the resize is outstanding.
-  rig.state.ResizeSent(1, WindowSize{160, 90}, true, 140);
+  rig.state.ResizeSent(1, WindowSize{.width = 160, .height = 90}, true, 140);
   Expect(!rig.state.ResizeDeadline().has_value());
   Expect(rig.state.ResizesDue(1000).empty());
-  Expect(!rig.state.NextResize(1, WindowSize{170, 90}, 1000).has_value());
+  Expect(!rig.state.NextResize(1, WindowSize{.width = 170, .height = 90}, 1000)
+              .has_value());
 }
 
 // Covers: toolkit-demo R47: none is sent when back at the size last sent, and
 // the due state clears.
 void TestARetryAtTheSizeLastSentSendsNothingAndClearsTheDueState() {
   Rig rig;
-  rig.state.ResizeSent(1, WindowSize{150, 90}, false, 100);
+  rig.state.ResizeSent(1, WindowSize{.width = 150, .height = 90}, false, 100);
   Expect(rig.state.ResizeDeadline() == 116);
   // The window is at 100 by 80, the size last sent: it was never changed.
-  Expect(!rig.state.NextResize(1, WindowSize{100, 80}, 116).has_value());
+  Expect(!rig.state.NextResize(1, WindowSize{.width = 100, .height = 80}, 116)
+              .has_value());
   Expect(!rig.state.ResizeDeadline().has_value());
 }
 
 void TestNoResizeIsDueForAWindowTheCoreRemovedOrThatIsGone() {
   Rig rig;
   rig.Open(2);
-  rig.state.ResizeSent(1, WindowSize{150, 90}, false, 100);
-  rig.state.ResizeSent(2, WindowSize{150, 90}, false, 200);
+  rig.state.ResizeSent(1, WindowSize{.width = 150, .height = 90}, false, 100);
+  rig.state.ResizeSent(2, WindowSize{.width = 150, .height = 90}, false, 200);
   Expect(rig.state.ResizeDeadline() == 116);
   static_cast<void>(rig.state.RemoveWindow(1));
   Expect(rig.state.ResizeDeadline() == 216);
   rig.state.OnWindowGone(2);
   Expect(!rig.state.ResizeDeadline().has_value());
-  Expect(!rig.state.NextResize(2, WindowSize{150, 90}, 300).has_value());
+  Expect(!rig.state.NextResize(2, WindowSize{.width = 150, .height = 90}, 300)
+              .has_value());
 }
 
 // Covers: toolkit-demo Limits: a `resized` only answers the outstanding
 // `resize`, at its size.
 void TestAResizedMustAnswerTheOutstandingResizeAtItsSize() {
   Rig rig;
-  Expect(!rig.Ok(worker::Resized{1, 150, 90}));
-  rig.state.ResizeSent(1, WindowSize{150, 90}, false, 0);
-  Expect(!rig.Ok(worker::Resized{1, 150, 90}));
-  rig.state.ResizeSent(1, WindowSize{150, 90}, true, 0);
-  Expect(!rig.Ok(worker::Resized{1, 151, 90}));
-  Expect(!rig.Ok(worker::Resized{1, 150, 91}));
-  Expect(!rig.Ok(worker::Resized{2, 150, 90}));
-  Expect(rig.Ok(worker::Resized{1, 150, 90}));
-  rig.state.OnResized(worker::Resized{1, 150, 90});
-  Expect(!rig.Ok(worker::Resized{1, 150, 90}));
+  Expect(!rig.Ok(worker::Resized{.window = 1, .width = 150, .height = 90}));
+  rig.state.ResizeSent(1, WindowSize{.width = 150, .height = 90}, false, 0);
+  Expect(!rig.Ok(worker::Resized{.window = 1, .width = 150, .height = 90}));
+  rig.state.ResizeSent(1, WindowSize{.width = 150, .height = 90}, true, 0);
+  Expect(!rig.Ok(worker::Resized{.window = 1, .width = 151, .height = 90}));
+  Expect(!rig.Ok(worker::Resized{.window = 1, .width = 150, .height = 91}));
+  Expect(!rig.Ok(worker::Resized{.window = 2, .width = 150, .height = 90}));
+  Expect(rig.Ok(worker::Resized{.window = 1, .width = 150, .height = 90}));
+  rig.state.OnResized(worker::Resized{.window = 1, .width = 150, .height = 90});
+  Expect(!rig.Ok(worker::Resized{.window = 1, .width = 150, .height = 90}));
 }
 
 void TestAResizedForAWindowTheCoreRemovedIsIgnored() {
   Rig rig;
-  rig.state.ResizeSent(1, WindowSize{150, 90}, true, 0);
+  rig.state.ResizeSent(1, WindowSize{.width = 150, .height = 90}, true, 0);
   static_cast<void>(rig.state.RemoveWindow(1));
-  Expect(rig.state.Ignores(worker::Resized{1, 150, 90}));
-  Expect(!rig.state.Ignores(worker::Resized{2, 150, 90}));
+  Expect(rig.state.Ignores(
+      worker::Resized{.window = 1, .width = 150, .height = 90}));
+  Expect(!rig.state.Ignores(
+      worker::Resized{.window = 2, .width = 150, .height = 90}));
 }
 
 // Covers: toolkit-demo Limits: after `resized` a window's buffers are of its
 // new size.
 void TestBuffersAfterAResizedAreOfTheNewSize() {
   Rig rig;
-  rig.state.ResizeSent(1, WindowSize{150, 90}, true, 0);
+  rig.state.ResizeSent(1, WindowSize{.width = 150, .height = 90}, true, 0);
   Expect(rig.Ok(MakeBuffer(1, 3)));
-  rig.state.OnResized(worker::Resized{1, 150, 90});
+  rig.state.OnResized(worker::Resized{.window = 1, .width = 150, .height = 90});
   Expect(!rig.Ok(MakeBuffer(1, 3)));
   Expect(rig.Ok(MakeBuffer(1, 3, 150, 90, 600)));
 }
@@ -496,8 +510,8 @@ void TestOldSizeBuffersHeldByTheCoreDoNotCountTowardsTheTwoOfTheNewSize() {
   static_cast<void>(rig.state.OnFrame(MakeFrame(1, 1)));
   const auto shown = rig.state.TakePending(1);
   Expect(shown.has_value());
-  rig.state.ResizeSent(1, WindowSize{150, 90}, true, 0);
-  rig.state.OnResized(worker::Resized{1, 150, 90});
+  rig.state.ResizeSent(1, WindowSize{.width = 150, .height = 90}, true, 0);
+  rig.state.OnResized(worker::Resized{.window = 1, .width = 150, .height = 90});
   // The free old-size buffer is gone; the shown one stays for the core.
   Expect(rig.state.BufferCount() == 1);
   Expect(rig.Ok(MakeBuffer(1, 3, 150, 90, 600)));
@@ -524,8 +538,8 @@ void TestAnOldSizeBufferReturnedByTheCoreIsNoLongerKept() {
   if (!shown) {
     return;
   }
-  rig.state.ResizeSent(1, WindowSize{150, 90}, true, 0);
-  rig.state.OnResized(worker::Resized{1, 150, 90});
+  rig.state.ResizeSent(1, WindowSize{.width = 150, .height = 90}, true, 0);
+  rig.state.OnResized(worker::Resized{.window = 1, .width = 150, .height = 90});
   rig.state.Returned(shown->buffer, std::move(shown->lease));
   Expect(rig.state.BufferCount() == 0);
   Expect(rig.alive == 0);
@@ -538,8 +552,8 @@ void TestAnOldSizeFrameNotYetShownIsDroppedWhenAnotherReplacesIt() {
   Rig rig;
   rig.Add(1, 1);
   static_cast<void>(rig.state.OnFrame(MakeFrame(1, 1)));
-  rig.state.ResizeSent(1, WindowSize{150, 90}, true, 0);
-  rig.state.OnResized(worker::Resized{1, 150, 90});
+  rig.state.ResizeSent(1, WindowSize{.width = 150, .height = 90}, true, 0);
+  rig.state.OnResized(worker::Resized{.window = 1, .width = 150, .height = 90});
   Expect(rig.state.HasPending(1));
   rig.state.OnBuffer(MakeBuffer(1, 2, 150, 90, 600),
                      std::make_unique<CountedLease>(&rig.alive));
@@ -555,8 +569,8 @@ void TestAWindowGoneClosesItsOldSizeAndNewSizeBuffers() {
   rig.Add(1, 1);
   static_cast<void>(rig.state.OnFrame(MakeFrame(1, 1)));
   static_cast<void>(rig.state.TakePending(1));
-  rig.state.ResizeSent(1, WindowSize{150, 90}, true, 0);
-  rig.state.OnResized(worker::Resized{1, 150, 90});
+  rig.state.ResizeSent(1, WindowSize{.width = 150, .height = 90}, true, 0);
+  rig.state.OnResized(worker::Resized{.window = 1, .width = 150, .height = 90});
   rig.state.OnBuffer(MakeBuffer(1, 2, 150, 90, 600),
                      std::make_unique<CountedLease>(&rig.alive));
   rig.state.OnWindowGone(1);
@@ -578,7 +592,16 @@ void TestTheTableGivesEachWorkerItsOwnId() {
 
 // A window of the kind, at a place, as the desktop would make it.
 worker::FromWorker DesktopWindow(std::uint32_t id, worker::WindowKind kind) {
-  return worker::Window{id, "d", 100, 20, 64, 64, false, kind, 0, 0};
+  return worker::Window{.window = id,
+                        .title = "d",
+                        .width = 100,
+                        .height = 20,
+                        .min_width = 64,
+                        .min_height = 64,
+                        .resizable = false,
+                        .kind = kind,
+                        .x = 0,
+                        .y = 0};
 }
 
 // Covers: desktop R34, R35
@@ -658,7 +681,7 @@ void TestTheTableMakesTheDesktopsWorkerADesktopOne() {
 
 // The head of menu `index`, whose own list holds `count` items.
 worker::Menu HeadOf(std::uint32_t index, std::uint32_t count) {
-  return worker::Menu{index, "Menu", count};
+  return worker::Menu{.menu = index, .title = "Menu", .count = count};
 }
 
 // A batch of `size` items numbered from `first`, of list `list` of menu
@@ -666,9 +689,11 @@ worker::Menu HeadOf(std::uint32_t index, std::uint32_t count) {
 worker::MenuItems BatchOf(std::uint32_t target, std::uint32_t list,
                           std::uint32_t count, std::uint32_t first,
                           std::uint32_t size) {
-  worker::MenuItems batch{target, list, count, {}};
+  worker::MenuItems batch{
+      .target = target, .list = list, .count = count, .items = {}};
   for (std::uint32_t item = first; item < first + size; ++item) {
-    batch.items.push_back({item, "Item", true, ""});
+    batch.items.push_back(
+        {.item = item, .title = "Item", .enabled = true, .shortcut = ""});
   }
   return batch;
 }
@@ -685,7 +710,8 @@ bool CountMenu(WorkerState &state, std::uint32_t index, std::uint32_t count) {
         !state.OnMenuItems(BatchOf(index, 0, count, first, size)).has_value() &&
         passed;
   }
-  return !state.OnMenuItemsEnd({index, 0}).has_value() && passed;
+  return !state.OnMenuItemsEnd({.target = index, .list = 0}).has_value() &&
+         passed;
 }
 
 // Counts a whole set of `menus` menus of one item each, the way the core
@@ -697,7 +723,9 @@ bool CountSet(WorkerState &state, std::uint32_t menus) {
   for (std::uint32_t index = 0; index < menus; ++index) {
     passed = CountMenu(state, index, 1) && passed;
   }
-  const bool ended = !state.Check(worker::MenusEnd{false, menus}).has_value();
+  const bool ended =
+      !state.Check(worker::MenusEnd{.settings = false, .count = menus})
+           .has_value();
   state.OnMenusEnd();
   return ended && passed;
 }
@@ -718,9 +746,11 @@ void TestABatchedMenuIsCountedNotHeld() {
   WorkerState state(1, 1, 1.0);
   state.OnMenusBegin();
   Expect(CountMenu(state, 0, 40));
-  Expect(!state.Check(worker::MenusEnd{false, 1}).has_value());
+  Expect(!state.Check(worker::MenusEnd{.settings = false, .count = 1})
+              .has_value());
   Expect(CountMenu(state, 1, 10000));
-  Expect(!state.Check(worker::MenusEnd{false, 2}).has_value());
+  Expect(!state.Check(worker::MenusEnd{.settings = false, .count = 2})
+              .has_value());
 }
 
 // Covers: desktop R49: at most 8 menus.
@@ -751,9 +781,9 @@ void TestABatchMustBeTheNextAndAddUpAndKeepItsItemsWithinLimits() {
   Expect(state.OnMenuItems(bad).has_value());
   Expect(!state.OnMenuItems(BatchOf(0, 0, 2, 1, 1)).has_value());
   // The end short of the count.
-  Expect(state.OnMenuItemsEnd({0, 0}).has_value());
+  Expect(state.OnMenuItemsEnd({.target = 0, .list = 0}).has_value());
   Expect(!state.OnMenuItems(BatchOf(0, 0, 2, 2, 1)).has_value());
-  Expect(!state.OnMenuItemsEnd({0, 0}).has_value());
+  Expect(!state.OnMenuItemsEnd({.target = 0, .list = 0}).has_value());
 }
 
 // Covers: file-tracking R42: a menu with a submenu item has that item's list
@@ -765,12 +795,12 @@ void TestASubmenuItemsListFollowsTheMenusOwn() {
   worker::MenuItems own = BatchOf(0, 0, 2, 1, 2);
   own.items[1].submenu = true;
   Expect(!state.OnMenuItems(own).has_value());
-  Expect(!state.OnMenuItemsEnd({0, 0}).has_value());
+  Expect(!state.OnMenuItemsEnd({.target = 0, .list = 0}).has_value());
   // Still inside menu 0: the submenu's list is next, not menu 1.
   Expect(state.Check(HeadOf(1, 1)).has_value());
   Expect(state.OnMenuItems(BatchOf(0, 0, 1, 7, 1)).has_value());
   Expect(!state.OnMenuItems(BatchOf(0, 2, 1, 7, 1)).has_value());
-  Expect(!state.OnMenuItemsEnd({0, 2}).has_value());
+  Expect(!state.OnMenuItemsEnd({.target = 0, .list = 2}).has_value());
   Expect(!state.Check(HeadOf(1, 1)).has_value());
 }
 
@@ -787,14 +817,14 @@ void TestTheCoreCountsTheSubmenuListsOwedAndHoldsNoIds() {
     item.submenu = true;
   }
   Expect(!state.OnMenuItems(own).has_value());
-  Expect(!state.OnMenuItemsEnd({0, 0}).has_value());
+  Expect(!state.OnMenuItemsEnd({.target = 0, .list = 0}).has_value());
   // Two lists are owed, whatever their names, never the own list's name.
   Expect(state.OnMenuItems(BatchOf(0, 0, 1, 7, 1)).has_value());
   Expect(!state.OnMenuItems(BatchOf(0, 9, 1, 7, 1)).has_value());
-  Expect(!state.OnMenuItemsEnd({0, 9}).has_value());
+  Expect(!state.OnMenuItemsEnd({.target = 0, .list = 9}).has_value());
   Expect(state.Check(HeadOf(1, 1)).has_value());
   Expect(!state.OnMenuItems(BatchOf(0, 4, 1, 7, 1)).has_value());
-  Expect(!state.OnMenuItemsEnd({0, 4}).has_value());
+  Expect(!state.OnMenuItemsEnd({.target = 0, .list = 4}).has_value());
   Expect(!state.Check(HeadOf(1, 1)).has_value());
 }
 
@@ -803,11 +833,13 @@ void TestTheCoreCountsTheSubmenuListsOwedAndHoldsNoIds() {
 void TestAMenuOrAnEndOutsideASetIsRefused() {
   WorkerState state(1, 1, 1.0);
   Expect(state.Check(HeadOf(0, 1)).has_value());
-  Expect(state.Check(worker::MenusEnd{false, 0}).has_value());
+  Expect(
+      state.Check(worker::MenusEnd{.settings = false, .count = 0}).has_value());
   state.OnMenusBegin();
   Expect(!state.Check(HeadOf(0, 1)).has_value());
   // The count must be the menus since `menus-begin`.
-  Expect(state.Check(worker::MenusEnd{false, 1}).has_value());
+  Expect(
+      state.Check(worker::MenusEnd{.settings = false, .count = 1}).has_value());
   // A set that ended: nothing more belongs to it.
   state.OnMenusEnd();
   Expect(state.Check(HeadOf(0, 1)).has_value());
@@ -819,11 +851,13 @@ void TestAMenuMustBeTheNextWithATitle() {
   WorkerState state(1, 1, 1.0);
   state.OnMenusBegin();
   Expect(state.Check(HeadOf(1, 1)).has_value());
-  Expect(state.Check(worker::Menu{0, "", 1}).has_value());
+  Expect(state.Check(worker::Menu{.menu = 0, .title = "", .count = 1})
+             .has_value());
   Expect(!state.Check(HeadOf(0, 1)).has_value());
   state.OnMenu(HeadOf(0, 1));
   Expect(state.Check(HeadOf(1, 1)).has_value());
-  Expect(state.Check(worker::MenusEnd{false, 0}).has_value());
+  Expect(
+      state.Check(worker::MenusEnd{.settings = false, .count = 0}).has_value());
 }
 
 // Covers: desktop R22: a set cut off partway is dropped at the next
@@ -842,12 +876,12 @@ void TestTheDesktopsRequestsAreOnlyForTheDesktopsConnection() {
   Expect(app.Check(worker::Activate{0}).has_value());
   Expect(app.Check(worker::QuitApp{0}).has_value());
   Expect(app.Check(worker::OpenSettings{0}).has_value());
-  Expect(app.Check(worker::Pick{0, 1}).has_value());
+  Expect(app.Check(worker::Pick{.app = 0, .item = 1}).has_value());
   const WorkerState desktop(2, 2, 1.0, true);
   Expect(!desktop.Check(worker::Activate{15}).has_value());
   Expect(!desktop.Check(worker::QuitApp{15}).has_value());
   Expect(!desktop.Check(worker::OpenSettings{15}).has_value());
-  Expect(!desktop.Check(worker::Pick{15, 1}).has_value());
+  Expect(!desktop.Check(worker::Pick{.app = 15, .item = 1}).has_value());
 }
 
 // Covers: desktop R34, R39: `raise-window` names a normal window the desktop's

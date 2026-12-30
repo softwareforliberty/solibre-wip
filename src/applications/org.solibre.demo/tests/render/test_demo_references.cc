@@ -81,6 +81,24 @@ std::uint32_t OpenedPopUp(const solibre::toolkit::testing::Loopback &loop) {
   return 0;
 }
 
+// The pop-up the app opened, which must be open: its id. The pointer is then
+// over the pop-up at `y`, in 1/256 units, as the core's first event for its
+// window, which the worker draws it for.
+std::uint32_t HoverOpenedPopUp(Case &shot, std::int32_t y) {
+  const std::uint32_t pop_up = OpenedPopUp(shot.Loop());
+  Expect(pop_up != 0);
+  Expect(shot.Joined()
+             .stage.Core()
+             .OnCore(worker_if::Pointer{.window = pop_up,
+                                        .kind = worker_if::PointerKind::kMotion,
+                                        .button = worker_if::Button::kLeft,
+                                        .x = 24 * 256,
+                                        .y = y,
+                                        .time = 0})
+             .has_value());
+  return pop_up;
+}
+
 // Covers: toolkit-showcase R43: each of the eight pages at the window's size,
 // light.
 void TestEachPageMatchesItsReference() {
@@ -104,7 +122,7 @@ void TestTheDarkTextPageMatchesItsReference() {
 // Covers: toolkit-showcase R43: the window at 640 by 640 units is compact, and
 // a tooltip is shown beside the strip row the pointer rests on.
 void TestTheCompactWindowWithATooltipMatchesItsReference() {
-  Case shot(1, kControls, {640, 640});
+  Case shot(1, kControls, {.width = 640, .height = 640});
   shot.Step([&shot] {
     HoverOver(shot, shot.Box(StripButton(shot.Loop(), "Controls")));
   });
@@ -116,22 +134,12 @@ void TestTheCompactWindowWithATooltipMatchesItsReference() {
 // Covers: toolkit-showcase R43, R17: a click on the Controls row of the
 // compact strip opens the pop-up menu of its children, beside the strip.
 void TestTheCompactPopUpMatchesItsReference() {
-  Case shot(1, kControls, {640, 640});
+  Case shot(1, kControls, {.width = 640, .height = 640});
   shot.Focus();
   std::uint32_t pop_up = 0;
   shot.Step([&shot] { ClickStrip(shot, "Controls"); });
-  shot.Step([&shot, &pop_up] {
-    pop_up = OpenedPopUp(shot.Loop());
-    Expect(pop_up != 0);
-    // The pointer over the pop-up's second row, as the core's first event for
-    // its window, which the worker draws it for.
-    Expect(shot.Joined()
-               .stage.Core()
-               .OnCore(worker_if::Pointer{
-                   pop_up, worker_if::PointerKind::kMotion,
-                   worker_if::Button::kLeft, 24 * 256, 40 * 256, 0})
-               .has_value());
-  });
+  // The pointer over the pop-up's second row.
+  shot.Step([&shot, &pop_up] { pop_up = HoverOpenedPopUp(shot, 40 * 256); });
   shot.Finish();
   Expect(MatchesReference("demo-compact-pop-up", shot.Frame(pop_up)));
 }
@@ -140,11 +148,11 @@ void TestTheCompactPopUpMatchesItsReference() {
 // its sidebar hidden behind the menu button, and the button opens the
 // overlay.
 void TestTheNarrowWindowAndItsOverlayMatchTheirReferences() {
-  Case shot(1, kText, {360, 480});
+  Case shot(1, kText, {.width = 360, .height = 480});
   shot.Finish();
   Expect(MatchesReference("demo-narrow", shot.Tree(Variant::kLight)));
 
-  Case opened(1, kText, {360, 480});
+  Case opened(1, kText, {.width = 360, .height = 480});
   opened.Step([&opened] { ClickRow(opened, "Menu"); });
   opened.Finish();
   Expect(MatchesReference("demo-narrow-overlay", opened.Tree(Variant::kLight)));
@@ -156,12 +164,28 @@ void Type(DemoJoined &joined, std::uint32_t keysym, const std::string &text,
   constexpr std::uint32_t kShift = 0xffe1;
   auto &core = joined.stage.Core();
   if (shifted) {
-    Expect(core.OnCore(worker_if::Key{kWindow, kShift, "", true}).has_value());
+    Expect(core.OnCore(worker_if::Key{.window = kWindow,
+                                      .keysym = kShift,
+                                      .text = "",
+                                      .pressed = true})
+               .has_value());
   }
-  Expect(core.OnCore(worker_if::Key{kWindow, keysym, text, true}).has_value());
-  Expect(core.OnCore(worker_if::Key{kWindow, keysym, text, false}).has_value());
+  Expect(core.OnCore(worker_if::Key{.window = kWindow,
+                                    .keysym = keysym,
+                                    .text = text,
+                                    .pressed = true})
+             .has_value());
+  Expect(core.OnCore(worker_if::Key{.window = kWindow,
+                                    .keysym = keysym,
+                                    .text = text,
+                                    .pressed = false})
+             .has_value());
   if (shifted) {
-    Expect(core.OnCore(worker_if::Key{kWindow, kShift, "", false}).has_value());
+    Expect(core.OnCore(worker_if::Key{.window = kWindow,
+                                      .keysym = kShift,
+                                      .text = "",
+                                      .pressed = false})
+               .has_value());
   }
 }
 
@@ -207,16 +231,7 @@ Image PopUpMenuImage() {
   shot.Step([&shot] { PressButton(shot, "Pop-up menu"); });
   shot.Wait(kScrolled);
   shot.Step([&shot] { PressButton(shot, "Pop-up"); });
-  shot.Step([&shot, &pop_up] {
-    pop_up = OpenedPopUp(shot.Loop());
-    Expect(pop_up != 0);
-    Expect(shot.Joined()
-               .stage.Core()
-               .OnCore(worker_if::Pointer{
-                   pop_up, worker_if::PointerKind::kMotion,
-                   worker_if::Button::kLeft, 24 * 256, kOverSecond, 0})
-               .has_value());
-  });
+  shot.Step([&shot, &pop_up] { pop_up = HoverOpenedPopUp(shot, kOverSecond); });
   shot.Finish();
   return shot.Frame(pop_up);
 }
@@ -230,7 +245,8 @@ Image DialogImage() {
   shot.Step([&shot] {
     Expect(shot.Joined()
                .stage.Core()
-               .OnCore(worker_if::Resize{kDialog, 420, 160})
+               .OnCore(worker_if::Resize{
+                   .window = kDialog, .width = 420, .height = 160})
                .has_value());
   });
   shot.Finish();

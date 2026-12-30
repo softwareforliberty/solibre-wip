@@ -33,26 +33,27 @@ namespace solibre::toolkit::detail {
 /// none.
 [[nodiscard]] inline AboutValues AboutOf(
     const display::protocol::app::AboutValues &sent) {
-  return AboutValues{sent.name,
-                     sent.id,
-                     NoneIfEmpty(sent.icon),
-                     NoneIfEmpty(sent.version),
-                     NoneIfEmpty(sent.build),
-                     NoneIfEmpty(sent.developer),
-                     NoneIfEmpty(sent.summary),
-                     NoneIfEmpty(sent.copyright),
-                     NoneIfEmpty(sent.website),
-                     NoneIfEmpty(sent.support),
-                     NoneIfEmpty(sent.issues),
-                     NoneIfEmpty(sent.license),
-                     NoneIfEmpty(sent.credits)};
+  return AboutValues{.name = sent.name,
+                     .id = sent.id,
+                     .icon = NoneIfEmpty(sent.icon),
+                     .version = NoneIfEmpty(sent.version),
+                     .build = NoneIfEmpty(sent.build),
+                     .developer = NoneIfEmpty(sent.developer),
+                     .summary = NoneIfEmpty(sent.summary),
+                     .copyright = NoneIfEmpty(sent.copyright),
+                     .website = NoneIfEmpty(sent.website),
+                     .support = NoneIfEmpty(sent.support),
+                     .issues = NoneIfEmpty(sent.issues),
+                     .license = NoneIfEmpty(sent.license),
+                     .credits = NoneIfEmpty(sent.credits)};
 }
 
 /// An opacity's range: the byte it is sent in, 0 to 255, which the interface
 /// gives no bounds of its own.
 inline constexpr display::protocol::app::Bounds kOpacityBounds{
-    0, std::numeric_limits<
-           decltype(display::protocol::app::Item::opacity)>::max()};
+    .min = 0,
+    .max = std::numeric_limits<
+        decltype(display::protocol::app::Item::opacity)>::max()};
 
 /// `value` itself, or `Error::kOutOfRange` when it is outside the `bounds` of
 /// the field of the interface it is for, which the caller names, so that each

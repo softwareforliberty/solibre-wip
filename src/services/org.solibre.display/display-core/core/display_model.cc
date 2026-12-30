@@ -81,8 +81,10 @@ WindowKind KindOf(worker::WindowKind kind) {
 
 // A content box in logical units, in device pixels.
 PixelRect DeviceBox(const PixelRect &units, double scale) {
-  return {DevicePixels(units.x, scale), DevicePixels(units.y, scale),
-          DevicePixels(units.width, scale), DevicePixels(units.height, scale)};
+  return {.x = DevicePixels(units.x, scale),
+          .y = DevicePixels(units.y, scale),
+          .width = DevicePixels(units.width, scale),
+          .height = DevicePixels(units.height, scale)};
 }
 
 // The wire's run state for the core's.
@@ -106,15 +108,21 @@ CoreMessage WireOf(const DesktopMessage &message) {
   return std::visit(
       Overloaded{
           [](const DesktopFoundApp &found) -> CoreMessage {
-            return worker::FoundApp{found.app,  found.count,  found.id,
-                                    found.name, found.bundle, found.icon};
+            return worker::FoundApp{.app = found.app,
+                                    .count = found.count,
+                                    .id = found.id,
+                                    .name = found.name,
+                                    .bundle = found.bundle,
+                                    .icon = found.icon};
           },
           [](const DesktopAppState &state) -> CoreMessage {
-            return worker::AppState{state.app, WireOf(state.state),
-                                    state.windows};
+            return worker::AppState{.app = state.app,
+                                    .state = WireOf(state.state),
+                                    .windows = state.windows};
           },
           [](const DesktopFocusedApp &focused) -> CoreMessage {
-            return worker::FocusedApp{focused.app, focused.settings};
+            return worker::FocusedApp{.app = focused.app,
+                                      .settings = focused.settings};
           },
           [](const DesktopFocusedMenusEnd & /*end*/) -> CoreMessage {
             return worker::FocusedMenusEnd{};
@@ -215,10 +223,19 @@ worker::AboutValues DisplayModel::AboutOf(AppId app) const {
   }
   const FoundApp &found = sessions_.Apps().Apps().At(state->index);
   const AboutKeys &keys = found.about;
-  return {found.name,   found.id,       found.icon,   keys.version,
-          keys.build,   keys.developer, keys.summary, keys.copyright,
-          keys.website, keys.support,   keys.issues,  keys.license,
-          keys.credits};
+  return {.name = found.name,
+          .id = found.id,
+          .icon = found.icon,
+          .version = keys.version,
+          .build = keys.build,
+          .developer = keys.developer,
+          .summary = keys.summary,
+          .copyright = keys.copyright,
+          .website = keys.website,
+          .support = keys.support,
+          .issues = keys.issues,
+          .license = keys.license,
+          .credits = keys.credits};
 }
 
 bool DisplayModel::OpeningOf(AppId app) const {
@@ -314,18 +331,21 @@ void DisplayModel::OnProcessReply(const ProcessPurpose &purpose,
   }
   state->SetPid(static_cast<std::int32_t>(reply.value));
   if (state->Killing() != Kill::kNone) {
-    output_->Request(SignalsWorker{id},
-                     processes::Signal{state->Pid(), kSigKill});
+    output_->Request(SignalsWorker{id}, processes::Signal{.pid = state->Pid(),
+                                                          .signal = kSigKill});
     return;
   }
   // The opening messages are one send for the sync.
-  output_->Send(id, worker::Hello{worker::kMinVersion, worker::kMaxVersion});
-  output_->Send(id,
-                worker::Start{apps_.NextSession(state->App()), state->Desktop(),
-                              BundleOf(state->App()), OpeningOf(state->App()),
-                              state->ThemeRight(), AboutOf(state->App())});
-  output_->Send(
-      id, worker::Screen{screen_.LogicalWidth(), screen_.LogicalHeight()});
+  output_->Send(id, worker::Hello{.min_version = worker::kMinVersion,
+                                  .max_version = worker::kMaxVersion});
+  output_->Send(id, worker::Start{.session = apps_.NextSession(state->App()),
+                                  .desktop = state->Desktop(),
+                                  .bundle = BundleOf(state->App()),
+                                  .opening = OpeningOf(state->App()),
+                                  .theme = state->ThemeRight(),
+                                  .about = AboutOf(state->App())});
+  output_->Send(id, worker::Screen{.width = screen_.LogicalWidth(),
+                                   .height = screen_.LogicalHeight()});
   output_->SendTheme(id, CurrentVariant());
   SyncAfterSend(*state);
 }
@@ -361,8 +381,8 @@ void DisplayModel::KillWorker(WorkerId id, Kill kind) {
   }
   state->MarkKill(kind);
   if (state->Pid() != 0) {
-    output_->Request(SignalsWorker{id},
-                     processes::Signal{state->Pid(), kSigKill});
+    output_->Request(SignalsWorker{id}, processes::Signal{.pid = state->Pid(),
+                                                          .signal = kSigKill});
   }
 }
 
@@ -629,13 +649,15 @@ void DisplayModel::OnMenusBegin(WorkerState &state) {
   }
   sessions_.OnMenusBegin(*app);
   state.SetPassing(sessions_.FocusedApp() == app);
-  PassOn(state, worker::FocusedApp{static_cast<std::int32_t>(*app),
-                                   sessions_.Settings(*app)});
+  PassOn(state, worker::FocusedApp{.app = static_cast<std::int32_t>(*app),
+                                   .settings = sessions_.Settings(*app)});
 }
 
 void DisplayModel::OnMenu(WorkerState &state, const worker::Menu &menu) {
   state.OnMenu(menu);
-  PassOn(state, worker::FocusedMenu{menu.menu, menu.title, menu.count});
+  PassOn(state,
+         worker::FocusedMenu{
+             .menu = menu.menu, .title = menu.title, .count = menu.count});
 }
 
 void DisplayModel::OnMenuItems(WorkerState &state,
@@ -647,8 +669,10 @@ void DisplayModel::OnMenuItems(WorkerState &state,
   if (const auto app = FoundAppOf(state)) {
     sessions_.OnMenuItems(*app, ItemsOf(batch.items));
   }
-  PassOn(state, worker::FocusedMenuItems{batch.target, batch.list, batch.count,
-                                         batch.items});
+  PassOn(state, worker::FocusedMenuItems{.target = batch.target,
+                                         .list = batch.list,
+                                         .count = batch.count,
+                                         .items = batch.items});
 }
 
 void DisplayModel::OnMenuItemsEnd(WorkerState &state,
@@ -657,7 +681,8 @@ void DisplayModel::OnMenuItemsEnd(WorkerState &state,
     OnProtocolError(state.Id(), *problem);
     return;
   }
-  PassOn(state, worker::FocusedMenuItemsEnd{end.target, end.list});
+  PassOn(state,
+         worker::FocusedMenuItemsEnd{.target = end.target, .list = end.list});
 }
 
 // The set ends. When it changes whether the app handles Settings, the desktop
@@ -706,14 +731,14 @@ void DisplayModel::Answer(const WorkerState &state,
 // focused as R15 says; one the core removed is no longer there to raise.
 void DisplayModel::Handle(const WorkerState &state,
                           const worker::RaiseWindow &raise) {
-  const WindowKey key{state.App(), raise.window};
+  const WindowKey key{.app = state.App(), .id = raise.window};
   if (stack_.Find(key) != nullptr) {
     RaiseAndFocus({key});
   }
 }
 
 void DisplayModel::Handle(WorkerState &state, const worker::Window &opened) {
-  const WindowKey key{state.App(), opened.window};
+  const WindowKey key{.app = state.App(), .id = opened.window};
   if (Window *existing = stack_.Find(key)) {
     Recreate(state, *existing, opened);
     return;
@@ -740,7 +765,7 @@ void DisplayModel::Handle(WorkerState &state, const worker::Window &opened) {
 bool DisplayModel::OwnerIsValid(const WorkerState &state, const WindowKey &key,
                                 const worker::Window &opened) {
   if (opened.owner == 0 ||
-      stack_.CanOwn(WindowKey{state.App(), opened.owner}, key)) {
+      stack_.CanOwn(WindowKey{.app = state.App(), .id = opened.owner}, key)) {
     return true;
   }
   OnProtocolError(state.Id(), "window " + std::to_string(opened.window) +
@@ -759,7 +784,7 @@ void DisplayModel::ShowAppWindow(WorkerState &state, const WindowKey &key,
   }
   std::optional<WindowKey> owner;
   if (opened.owner != 0) {
-    owner = WindowKey{state.App(), opened.owner};
+    owner = WindowKey{.app = state.App(), .id = opened.owner};
   }
   const bool menu_shown = stack_.MenuShown();
   const WindowKind kind = opened.kind == worker::WindowKind::kPanel
@@ -812,7 +837,8 @@ bool DisplayModel::MenuOwnerIsValid(const WorkerState &state,
   if (opened.kind != worker::WindowKind::kMenu || opened.owner == 0) {
     return true;
   }
-  const Window *owner = stack_.Find(WindowKey{state.App(), opened.owner});
+  const Window *owner =
+      stack_.Find(WindowKey{.app = state.App(), .id = opened.owner});
   if (owner != nullptr && owner->kind == WindowKind::kMenu) {
     return true;
   }
@@ -825,11 +851,16 @@ bool DisplayModel::MenuOwnerIsValid(const WorkerState &state,
 // A window that is new has the keyboard focus, which `before` had.
 void DisplayModel::GiveFocusTo(WorkerId worker, std::uint32_t window,
                                const std::optional<WindowKey> &before) {
+  TakeFocusFrom(before);
+  SendTo(worker, worker::Focus{.window = window, .focused = true});
+}
+
+void DisplayModel::TakeFocusFrom(const std::optional<WindowKey> &before) {
   if (const Window *lost = before ? stack_.Find(*before) : nullptr) {
     session_.DamageUnits(FrameOfWindow(*lost));
-    SendTo(lost->worker, worker::Focus{lost->key.id, false});
+    SendTo(lost->worker,
+           worker::Focus{.window = lost->key.id, .focused = false});
   }
-  SendTo(worker, worker::Focus{window, true});
 }
 
 // Desktop R35: a window of the desktop is placed where it says, above the
@@ -838,7 +869,10 @@ void DisplayModel::GiveFocusTo(WorkerId worker, std::uint32_t window,
 void DisplayModel::ShowDesktopWindow(WorkerState &state, const WindowKey &key,
                                      const worker::Window &opened,
                                      const std::optional<WindowKey> &before) {
-  const PixelRect place{opened.x, opened.y, opened.width, opened.height};
+  const PixelRect place{.x = opened.x,
+                        .y = opened.y,
+                        .width = opened.width,
+                        .height = opened.height};
   if (!MenuOwnerIsValid(state, opened)) {
     return;
   }
@@ -857,7 +891,7 @@ void DisplayModel::ShowDesktopWindow(WorkerState &state, const WindowKey &key,
   }
   window->worker = state.Id();
   if (opened.owner != 0) {
-    window->owner = WindowKey{state.App(), opened.owner};
+    window->owner = WindowKey{.app = state.App(), .id = opened.owner};
   }
   startup_.FirstWindowShown();
   state.OnWindow(opened);
@@ -871,14 +905,16 @@ void DisplayModel::ShowDesktopWindow(WorkerState &state, const WindowKey &key,
 void DisplayModel::ShowPopUp(WorkerState &state, const WindowKey &key,
                              const worker::Window &opened,
                              const std::optional<WindowKey> &before) {
-  const WindowKey owner{state.App(), opened.owner};
+  const WindowKey owner{.app = state.App(), .id = opened.owner};
   // The worker gives the place from its owner's content, which it can't see on
   // the screen; the stack keeps it on the screen (R24).
   const Window *owner_window = stack_.Find(owner);
   const PixelRect origin =
       owner_window != nullptr ? owner_window->content : PixelRect{};
-  const PixelRect place{origin.x + opened.x, origin.y + opened.y, opened.width,
-                        opened.height};
+  const PixelRect place{.x = origin.x + opened.x,
+                        .y = origin.y + opened.y,
+                        .width = opened.width,
+                        .height = opened.height};
   const PopUpPlaced placed = stack_.PlacePopUp(key, owner, place);
   if (placed.outcome == PopUpPlace::kProtocolError) {
     OnProtocolError(state.Id(),
@@ -912,7 +948,8 @@ void DisplayModel::ClosePopUp(WindowKey key) {
 }
 
 void DisplayModel::Handle(WorkerState &state, const worker::Cursor &cursor) {
-  if (Window *window = stack_.Find(WindowKey{state.App(), cursor.window})) {
+  if (Window *window =
+          stack_.Find(WindowKey{.app = state.App(), .id = cursor.window})) {
     window->cursor = cursor.shape;
     UpdateCursor();
   }
@@ -926,7 +963,8 @@ void DisplayModel::UpdateCursor() {
     return;
   }
   const PointF device = session_.PointerPosition();
-  const PointF position{device.x / screen_.scale, device.y / screen_.scale};
+  const PointF position{.x = device.x / screen_.scale,
+                        .y = device.y / screen_.scale};
   const std::optional<Hit> hit = stack_.At(position);
   const Window *window = hit ? stack_.Find(hit->window) : nullptr;
   session_.SetCursorShape(InputRouter::CursorFor(
@@ -937,7 +975,7 @@ void DisplayModel::UpdateCursor() {
 // states it. A window the core has already removed is not in the stack.
 void DisplayModel::Handle(WorkerState &state,
                           const worker::WindowTitle &titled) {
-  const WindowKey key{state.App(), titled.window};
+  const WindowKey key{.app = state.App(), .id = titled.window};
   if (stack_.SetTitle(key, titled.title)) {
     session_.DamageUnits(FrameGeometry(stack_.Find(key)->content).title_bar);
     MarkRecord();
@@ -946,7 +984,7 @@ void DisplayModel::Handle(WorkerState &state,
 
 void DisplayModel::Handle(WorkerState &state, const worker::Resized &resized) {
   state.OnResized(resized);
-  SendResize(WindowKey{state.App(), resized.window});
+  SendResize(WindowKey{.app = state.App(), .id = resized.window});
 }
 
 void DisplayModel::SendResize(const WindowKey &key) {
@@ -956,13 +994,18 @@ void DisplayModel::SendResize(const WindowKey &key) {
   if (state == nullptr || state->Killing() != Kill::kNone) {
     return;
   }
-  const auto size = state->NextResize(
-      key.id, WindowSize{window->content.width, window->content.height}, now_);
+  const auto size =
+      state->NextResize(key.id,
+                        WindowSize{.width = window->content.width,
+                                   .height = window->content.height},
+                        now_);
   if (!size) {
     return;
   }
   const bool taken =
-      SendTo(state->Id(), worker::Resize{key.id, size->width, size->height});
+      SendTo(state->Id(), worker::Resize{.window = key.id,
+                                         .width = size->width,
+                                         .height = size->height});
   state->ResizeSent(key.id, *size, taken, now_);
 }
 
@@ -972,7 +1015,7 @@ void DisplayModel::RetryResizes() {
       continue;
     }
     for (const std::uint32_t window : state.ResizesDue(now_)) {
-      SendResize(WindowKey{state.App(), window});
+      SendResize(WindowKey{.app = state.App(), .id = window});
     }
   }
 }
@@ -990,7 +1033,7 @@ void DisplayModel::Recreate(WorkerState &state, Window &window,
   apps_.Recreated(state.App(), opened.window);
   session_.DamageUnits(FrameOf(window.content));
   if (stack_.Focused() == window.key) {
-    SendTo(state.Id(), worker::Focus{opened.window, true});
+    SendTo(state.Id(), worker::Focus{.window = opened.window, .focused = true});
   }
   // The window keeps the size the core shows, and its new worker is told to
   // make it at that size when it made it at another (R47).
@@ -1001,7 +1044,7 @@ void DisplayModel::Recreate(WorkerState &state, Window &window,
 void DisplayModel::Handle(WorkerState &state, const worker::WindowGone &gone) {
   const WorkerId id = state.Id();
   state.OnWindowGone(gone.window);
-  RemoveWindow(WindowKey{state.App(), gone.window});
+  RemoveWindow(WindowKey{.app = state.App(), .id = gone.window});
   if (state.AppGone() && !HoldsWindowOf(id)) {
     EndWorker(id);
     return;
@@ -1014,10 +1057,11 @@ void DisplayModel::Handle(WorkerState &state, const worker::WindowGone &gone) {
 }
 
 void DisplayModel::Handle(WorkerState &state, worker::Buffer &buffer) {
-  auto lease = mapper_->Map(
-      std::move(buffer.pixels),
-      PixelSize{static_cast<int>(buffer.width), static_cast<int>(buffer.height),
-                static_cast<int>(buffer.stride)});
+  auto lease =
+      mapper_->Map(std::move(buffer.pixels),
+                   PixelSize{.width = static_cast<int>(buffer.width),
+                             .height = static_cast<int>(buffer.height),
+                             .stride = static_cast<int>(buffer.stride)});
   if (!lease) {
     OnProtocolError(state.Id(), lease.error());
     return;
@@ -1031,14 +1075,16 @@ void DisplayModel::RecordWorkerFrame(const WorkerState &state,
                                      const worker::Frame &frame) {
   Region damage;
   for (const worker::Rect &rect : frame.damage) {
-    damage.Add(PixelRect{rect.x, rect.y, rect.width, rect.height});
+    damage.Add(PixelRect{
+        .x = rect.x, .y = rect.y, .width = rect.width, .height = rect.height});
   }
   const bool full = damage.Area() * 2 > state.BufferPixels(frame.buffer);
   stats_->RecordWorker(full, frame.draw_time);
 }
 
 void DisplayModel::Handle(WorkerState &state, const worker::Frame &frame) {
-  Window *window = stack_.Find(WindowKey{state.App(), frame.window});
+  Window *window =
+      stack_.Find(WindowKey{.app = state.App(), .id = frame.window});
   if (window == nullptr) {
     return;
   }
@@ -1048,13 +1094,16 @@ void DisplayModel::Handle(WorkerState &state, const worker::Frame &frame) {
   }
   ClearRestartMark(state, *window);
   const PixelRect box = DeviceBox(window->content, screen_.scale);
-  const PixelRect screen{0, 0, screen_.width, screen_.height};
+  const PixelRect screen{
+      .x = 0, .y = 0, .width = screen_.width, .height = screen_.height};
   const Region above = CoveredAbove(*window);
   bool on_screen = false;
   for (const worker::Rect &rect : frame.damage) {
-    const PixelRect cut = Intersect(
-        PixelRect{box.x + rect.x, box.y + rect.y, rect.width, rect.height},
-        box);
+    const PixelRect cut = Intersect(PixelRect{.x = box.x + rect.x,
+                                              .y = box.y + rect.y,
+                                              .width = rect.width,
+                                              .height = rect.height},
+                                    box);
     session_.Damage(cut);
     const PixelRect visible = Intersect(cut, screen);
     on_screen = on_screen || (!visible.Empty() && !above.Covers(visible));
@@ -1146,14 +1195,17 @@ void DisplayModel::EraseWindow(const WindowKey &key) {
   const bool focused = stack_.Focused() == key;
   const WorkerId worker = window->worker;
   if (const auto closed = stack_.Remove(key)) {
-    pending_ = PendingFocus{true, worker, closed->returned};
+    pending_ = PendingFocus{
+        .menu = true, .worker = worker, .returned = closed->returned};
   } else if (const auto back = stack_.Focused(); focused && back) {
     // A submenu that closes while its menu window stays gives it the focus.
     if (const Window *owner = stack_.Find(*back)) {
-      SendTo(owner->worker, worker::Focus{owner->key.id, true});
+      SendTo(owner->worker,
+             worker::Focus{.window = owner->key.id, .focused = true});
     }
   } else if (focused) {
-    pending_ = PendingFocus{false, worker, std::nullopt};
+    pending_ =
+        PendingFocus{.menu = false, .worker = worker, .returned = std::nullopt};
   }
   closing_.erase(key);
   restarting_.erase(key);
@@ -1199,7 +1251,8 @@ void DisplayModel::OnInput(const InputEvent &event, Millis now) {
   }
   // The pointer is in device pixels; the windows and the router are in logical
   // units.
-  const PointF position{device.x / screen_.scale, device.y / screen_.scale};
+  const PointF position{.x = device.x / screen_.scale,
+                        .y = device.y / screen_.scale};
   for (const Routed &routed : router_.Route(event, position, stack_)) {
     OnRouted(routed);
   }
@@ -1250,8 +1303,11 @@ void DisplayModel::RepeatKey(Millis now) {
     key_repeat_.FocusLost();
     return;
   }
-  SendTo(window->worker,
-         worker::Key{window->key.id, repeat->keysym, repeat->text, true, true});
+  SendTo(window->worker, worker::Key{.window = window->key.id,
+                                     .keysym = repeat->keysym,
+                                     .text = repeat->text,
+                                     .pressed = true,
+                                     .repeat = true});
 }
 
 void DisplayModel::OnRouted(const Routed &routed) {
@@ -1297,7 +1353,8 @@ void DisplayModel::SwitchVariant(Variant variant,
   const worker::ThemeVariant sent = CurrentVariant();
   for (const WorkerState &state : workers_.All()) {
     if (state.Pid() != 0) {
-      SendTo(state.Id(), worker::Variant{sent, requester == state.Id()});
+      SendTo(state.Id(), worker::Variant{.variant = sent,
+                                         .requested = requester == state.Id()});
     }
   }
 }
@@ -1401,7 +1458,7 @@ void DisplayModel::OnTime(Millis now) {
   RetryResizes();
   RemoveUnansweredCloses(now);
   for (const AppTable::Expired &lapsed : apps_.TakeExpired(now)) {
-    RemoveWindow(WindowKey{lapsed.app, lapsed.window});
+    RemoveWindow(WindowKey{.app = lapsed.app, .id = lapsed.window});
   }
   for (WorkerState &state : workers_.All()) {
     CheckWatchdog(state);
@@ -1606,14 +1663,14 @@ bool DisplayModel::DesktopReady() const {
 void DisplayModel::StartBundle(std::size_t app, const FoundApp &found) {
   const auto connection = apps_.Add(0, Connection::kFoundApp, app);
   if (!connection) {
-    failed_starts_.push_back({app, EMFILE});
+    failed_starts_.push_back({.app = app, .error = EMFILE});
     return;
   }
   apps_.Find(*connection)->theme_right = found.theme_right;
   if (const auto started = output_->StartBundle(*connection, app, found);
       !started) {
     apps_.Remove(*connection);
-    failed_starts_.push_back({app, started.error()});
+    failed_starts_.push_back({.app = app, .error = started.error()});
     return;
   }
   StartWorkerFor(*connection);
@@ -1622,20 +1679,22 @@ void DisplayModel::StartBundle(std::size_t app, const FoundApp &found) {
 void DisplayModel::StartDesktop() {
   const auto connection = apps_.Add(0, Connection::kDesktop);
   if (!connection) {
-    failed_starts_.push_back({std::nullopt, EMFILE});
+    failed_starts_.push_back({.app = std::nullopt, .error = EMFILE});
     return;
   }
   if (const auto started = output_->StartDesktop(*connection); !started) {
     apps_.Remove(*connection);
-    failed_starts_.push_back({std::nullopt, started.error()});
+    failed_starts_.push_back({.app = std::nullopt, .error = started.error()});
     return;
   }
   StartWorkerFor(*connection);
 }
 
 void DisplayModel::Signal(std::int32_t pid, std::int32_t signal) {
-  output_->Request(SignalsApp{},
-                   processes::Signal{pid, static_cast<std::uint8_t>(signal)});
+  output_->Request(
+      SignalsApp{},
+      processes::Signal{.pid = pid,
+                        .signal = static_cast<std::uint8_t>(signal)});
 }
 
 void DisplayModel::EndFoundApp(std::size_t app) {
@@ -1675,13 +1734,11 @@ void DisplayModel::FocusWindow(const std::optional<WindowKey> &key) {
     return;
   }
   stack_.Focus(key);
-  if (const Window *lost = before ? stack_.Find(*before) : nullptr) {
-    session_.DamageUnits(FrameOfWindow(*lost));
-    SendTo(lost->worker, worker::Focus{lost->key.id, false});
-  }
+  TakeFocusFrom(before);
   if (const Window *gained = key ? stack_.Find(*key) : nullptr) {
     session_.DamageUnits(FrameOfWindow(*gained));
-    SendTo(gained->worker, worker::Focus{gained->key.id, true});
+    SendTo(gained->worker,
+           worker::Focus{.window = gained->key.id, .focused = true});
   }
 }
 
@@ -1830,7 +1887,8 @@ bool DisplayModel::SyncFocusedApp() {
     session_.DamageUnits(FrameOfWindow(*gained));
     GiveFocusTo(gained->worker, gained->key.id, before);
   } else if (const Window *lost = before ? stack_.Find(*before) : nullptr) {
-    SendTo(lost->worker, worker::Focus{lost->key.id, false});
+    SendTo(lost->worker,
+           worker::Focus{.window = lost->key.id, .focused = false});
   }
   return true;
 }

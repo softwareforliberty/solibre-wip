@@ -219,13 +219,14 @@ struct Devices : CoreAndHelper {
   }
   static std::vector<Sample> Samples(Descriptors *fds) {
     std::vector<Sample> all;
-    all.push_back(Make(0, devices::Hello{1, 1}));
-    all.push_back(Make(0, devices::Open{0x80002U, "/a/b"}));
+    all.push_back(Make(0, devices::Hello{.min_version = 1, .max_version = 1}));
+    all.push_back(Make(0, devices::Open{.flags = 0x80002U, .path = "/a/b"}));
     all.push_back(Make(0, devices::Close{0x7000007U}));
-    all.push_back(Make(1, devices::Hello{1, 1}));
-    all.push_back(
-        Make(1, devices::Reply{devices::ReplyStatus::kError, 0x10000D}));
-    all.push_back(Make(1, devices::OpenedOut{0x7000007U, fds->Next()}));
+    all.push_back(Make(1, devices::Hello{.min_version = 1, .max_version = 1}));
+    all.push_back(Make(1, devices::Reply{.status = devices::ReplyStatus::kError,
+                                         .value = 0x10000D}));
+    all.push_back(Make(1, devices::OpenedOut{.handle = 0x7000007U,
+                                             .descriptor = fds->Next()}));
     all.push_back(Make(1, devices::Stopping{}));
     return all;
   }
@@ -244,7 +245,7 @@ void TestInterfaceVersionsAndSizes() {
 }
 
 void TestDevicesLimits() {
-  devices::Open open{0, "x"};
+  devices::Open open{.flags = 0, .path = "x"};
   EXPECT(Allowed<Devices>(open));
   open.path = Text(255);
   EXPECT(Allowed<Devices>(open));
@@ -281,21 +282,29 @@ struct Processes : CoreAndHelper {
   }
   static std::vector<Sample> Samples(Descriptors *fds) {
     std::vector<Sample> all;
-    all.push_back(Make(0, processes::Hello{3, 3}));
-    all.push_back(Make(
-        0, processes::Claim{{{4321}, {55}}, {{77}, {2147483647}}, {{88}}}));
-    all.push_back(Make(0, processes::StartWorkerOut{fds->Next(), fds->Next()}));
+    all.push_back(
+        Make(0, processes::Hello{.min_version = 3, .max_version = 3}));
+    all.push_back(Make(0, processes::Claim{.workers = {{4321}, {55}},
+                                           .apps = {{77}, {2147483647}},
+                                           .desktop = {{88}}}));
+    all.push_back(Make(0, processes::StartWorkerOut{.app = fds->Next(),
+                                                    .channel = fds->Next()}));
     all.push_back(Make(0, processes::StartTestClient{"Solibre"}));
-    all.push_back(
-        Make(0, processes::StartBundleOut{processes::BundleRoot::kMachine,
-                                          "one.app", "run", fds->Next()}));
+    all.push_back(Make(
+        0, processes::StartBundleOut{.root = processes::BundleRoot::kMachine,
+                                     .folder = "one.app",
+                                     .entry = "run",
+                                     .app = fds->Next()}));
     all.push_back(Make(0, processes::StartDesktopOut{fds->Next()}));
-    all.push_back(Make(0, processes::Signal{4321, 15}));
-    all.push_back(Make(1, processes::Hello{3, 3}));
+    all.push_back(Make(0, processes::Signal{.pid = 4321, .signal = 15}));
     all.push_back(
-        Make(1, processes::Reply{processes::ReplyStatus::kError, 0x10000D}));
+        Make(1, processes::Hello{.min_version = 3, .max_version = 3}));
     all.push_back(
-        Make(1, processes::Ended{4321, processes::EndedHow::kGone, 0}));
+        Make(1, processes::Reply{.status = processes::ReplyStatus::kError,
+                                 .value = 0x10000D}));
+    all.push_back(Make(
+        1, processes::Ended{
+               .pid = 4321, .how = processes::EndedHow::kGone, .value = 0}));
     all.push_back(Make(1, processes::Stopping{}));
     return all;
   }
@@ -305,7 +314,7 @@ struct Processes : CoreAndHelper {
 // pid `pid`.
 processes::Claim ClaimOf(std::size_t count, std::int32_t pid) {
   const std::vector<processes::Process> list(count, processes::Process{pid});
-  return processes::Claim{list, list, {}};
+  return processes::Claim{.workers = list, .apps = list, .desktop = {}};
 }
 
 void TestProcessesLimits() {
@@ -347,9 +356,10 @@ void TestProcessesLimits() {
   EXPECT(Allowed<Processes>(processes::StartDesktopOut{fds.Next()}));
   EXPECT(!Allowed<Processes>(processes::StartDesktopOut{-1}));
   const auto bundle = [&fds](std::string folder, std::string entry) {
-    return processes::StartBundleOut{processes::BundleRoot::kEdition,
-                                     std::move(folder), std::move(entry),
-                                     fds.Next()};
+    return processes::StartBundleOut{.root = processes::BundleRoot::kEdition,
+                                     .folder = std::move(folder),
+                                     .entry = std::move(entry),
+                                     .app = fds.Next()};
   };
   EXPECT(Allowed<Processes>(bundle(Text(255), Text(255))));
   EXPECT(!Allowed<Processes>(bundle(Text(256), "run")));
@@ -405,6 +415,27 @@ worker::AboutValues SampleWorkerAbout() {
   return SampleAboutOf<worker::AboutValues>();
 }
 
+// The one item of either interface's sample batch of menu items: the largest
+// id, opening a submenu.
+template <typename Item>
+Item SampleMenuItem() {
+  return {.item = 2147483647,
+          .title = "More",
+          .enabled = true,
+          .shortcut = "",
+          .checkable = false,
+          .checked = false,
+          .submenu = true};
+}
+
+// `message` once `change` has been made to it: a later version's sample made
+// from an earlier one.
+template <typename Message, typename Change>
+Message With(Message message, const Change &change) {
+  change(message);
+  return message;
+}
+
 struct Worker {
   static constexpr const char *kName = "worker";
   using Hello = worker::Hello;
@@ -426,32 +457,61 @@ struct Worker {
     using worker::PointerKind;
     using worker::ThemeVariant;
     std::vector<Sample> all;
-    all.push_back(Make(0, worker::Hello{8, 8}));
-    all.push_back(Make(0, worker::Start{0xFFFFFFF3U, false, ""}));
-    all.push_back(Make(
-        0, worker::Start{0xFFFFFFF3U, true, "/bundles/org.solibre.files"}));
-    all.push_back(
-        Make(0, worker::Start{0xFFFFFFF3U, false,
-                              "/bundles/org.solibre.text-editor", true}));
-    all.push_back(Make(
-        0, worker::Start{0xFFFFFFF3U, false,
-                         "/bundles/org.solibre.system-settings", false, true}));
-    all.push_back(Make(0, worker::Open{"/users/user/downloads/notes.txt"}));
-    all.push_back(Make(0, worker::Screen{1920, 1080}));
+    all.push_back(Make(0, worker::Hello{.min_version = 8, .max_version = 8}));
     all.push_back(Make(
         0,
-        worker::ThemeOut{{fds->Next(), 40000}, ThemeVariant::kDark, 512, 2}));
+        worker::Start{.session = 0xFFFFFFF3U, .desktop = false, .bundle = ""}));
+    all.push_back(
+        Make(0, worker::Start{.session = 0xFFFFFFF3U,
+                              .desktop = true,
+                              .bundle = "/bundles/org.solibre.files"}));
+    all.push_back(
+        Make(0, worker::Start{.session = 0xFFFFFFF3U,
+                              .desktop = false,
+                              .bundle = "/bundles/org.solibre.text-editor",
+                              .opening = true}));
+    all.push_back(
+        Make(0, worker::Start{.session = 0xFFFFFFF3U,
+                              .desktop = false,
+                              .bundle = "/bundles/org.solibre.system-settings",
+                              .opening = false,
+                              .theme = true}));
+    all.push_back(Make(0, worker::Open{"/users/user/downloads/notes.txt"}));
+    all.push_back(Make(0, worker::Screen{.width = 1920, .height = 1080}));
+    all.push_back(
+        Make(0, worker::ThemeOut{.text = {.fd = fds->Next(), .bytes = 40000},
+                                 .variant = ThemeVariant::kDark,
+                                 .scale = 512,
+                                 .fonts = 2}));
     all.push_back(Make(0, worker::FontOut{fds->Next()}));
-    all.push_back(Make(0, worker::Variant{ThemeVariant::kLight}));
-    all.push_back(Make(0, worker::Variant{ThemeVariant::kDark, true}));
-    all.push_back(Make(0, worker::Pointer{1, PointerKind::kPress, Button::kLeft,
-                                          -256, 512, 0x1122334455667788ULL}));
-    all.push_back(Make(0, worker::Key{2, 0x1000041, "\xC3\xA9", true, false}));
-    all.push_back(Make(0, worker::Key{2, 0x1000041, "\xC3\xA9", true, true}));
-    all.push_back(Make(0, worker::Scroll{2, worker::ScrollSource::kFinger,
-                                         -2147483647 - 1, 2147483647, true}));
-    all.push_back(Make(0, worker::Focus{2, true}));
-    all.push_back(Make(0, worker::Resize{2, 4096, 64}));
+    all.push_back(Make(0, worker::Variant{.variant = ThemeVariant::kLight}));
+    all.push_back(Make(
+        0, worker::Variant{.variant = ThemeVariant::kDark, .requested = true}));
+    all.push_back(Make(0, worker::Pointer{.window = 1,
+                                          .kind = PointerKind::kPress,
+                                          .button = Button::kLeft,
+                                          .x = -256,
+                                          .y = 512,
+                                          .time = 0x1122334455667788ULL}));
+    all.push_back(Make(0, worker::Key{.window = 2,
+                                      .keysym = 0x1000041,
+                                      .text = "\xC3\xA9",
+                                      .pressed = true,
+                                      .repeat = false}));
+    all.push_back(Make(0, worker::Key{.window = 2,
+                                      .keysym = 0x1000041,
+                                      .text = "\xC3\xA9",
+                                      .pressed = true,
+                                      .repeat = true}));
+    all.push_back(
+        Make(0, worker::Scroll{.window = 2,
+                               .source = worker::ScrollSource::kFinger,
+                               .dx = -2147483647 - 1,
+                               .dy = 2147483647,
+                               .stop = true}));
+    all.push_back(Make(0, worker::Focus{.window = 2, .focused = true}));
+    all.push_back(
+        Make(0, worker::Resize{.window = 2, .width = 4096, .height = 64}));
     all.push_back(Make(0, worker::Close{2}));
     all.push_back(Make(0, worker::Sync{0xDEADBEEFU}));
     all.push_back(Make(0, worker::Release{0x7FFFFF04U}));
@@ -460,81 +520,143 @@ struct Worker {
     all.push_back(Make(0, worker::Settings{}));
     all.push_back(Make(0, worker::Picked{2147483647}));
     all.push_back(
-        Make(0, worker::FoundApp{15, 16, "org.solibre.files", "Files",
-                                 "/bundles/org.solibre.files", "icons/files"}));
-    all.push_back(Make(0, worker::AppState{15, worker::RunState::kRunning, 8}));
-    all.push_back(Make(0, worker::FocusedApp{-1, true}));
-    all.push_back(Make(0, worker::FocusedMenu{7, "File", 2}));
+        Make(0, worker::FoundApp{.app = 15,
+                                 .count = 16,
+                                 .id = "org.solibre.files",
+                                 .name = "Files",
+                                 .bundle = "/bundles/org.solibre.files",
+                                 .icon = "icons/files"}));
+    all.push_back(Make(
+        0, worker::AppState{
+               .app = 15, .state = worker::RunState::kRunning, .windows = 8}));
+    all.push_back(Make(0, worker::FocusedApp{.app = -1, .settings = true}));
+    all.push_back(
+        Make(0, worker::FocusedMenu{.menu = 7, .title = "File", .count = 2}));
     all.push_back(Make(0, worker::FocusedMenusEnd{}));
     all.push_back(Make(0, worker::FocusedMenuItems{
-                              7,
-                              2147483647,
-                              10000,
-                              {worker::MenuItem{2147483647, "More", true, "",
-                                                false, false, true}}}));
-    all.push_back(Make(0, worker::FocusedMenuItemsEnd{7, 2147483647}));
+                              .target = 7,
+                              .list = 2147483647,
+                              .count = 10000,
+                              .items = {SampleMenuItem<worker::MenuItem>()}}));
+    all.push_back(
+        Make(0, worker::FocusedMenuItemsEnd{.target = 7, .list = 2147483647}));
     all.push_back(Make(0, worker::SendMenus{}));
     all.push_back(Make(0, worker::Dismiss{}));
     // Version 7 (toolkit-parts R14).
-    all.push_back(Make(0, worker::Start{0xFFFFFFF3U, false, "/bundles/x", false,
-                                        false, SampleWorkerAbout()}));
+    all.push_back(Make(0, worker::Start{.session = 0xFFFFFFF3U,
+                                        .desktop = false,
+                                        .bundle = "/bundles/x",
+                                        .opening = false,
+                                        .theme = false,
+                                        .about = SampleWorkerAbout()}));
     all.push_back(Make(0, worker::About{}));
-    all.push_back(Make(1, worker::Hello{8, 8}));
+    all.push_back(Make(1, worker::Hello{.min_version = 8, .max_version = 8}));
     all.push_back(Make(1, worker::Synced{0xDEADBEEFU}));
-    all.push_back(
-        Make(1, worker::Window{0x7FFFFF02U, "Title", 320, 200, 100, 80, true}));
-    all.push_back(
-        Make(1, worker::Window{3, "", 1, 1, 64, 64, false,
-                               worker::WindowKind::kMenu, 8192, 8192}));
-    all.push_back(
-        Make(1, worker::Window{4, "Inspector", 240, 200, 64, 64, true,
-                               worker::WindowKind::kPanel, 0, 0, 3, 2}));
-    all.push_back(Make(1, worker::Window{5, "", 160, 56, 64, 64, false,
-                                         worker::WindowKind::kPopUp, 8192, 8192,
-                                         1, 2147483647}));
-    all.push_back(Make(1, worker::Cursor{2, worker::CursorShape::kPointer}));
-    all.push_back(Make(1, worker::OpenAbout{15}));
-    all.push_back(Make(1, worker::WindowGone{2}));
+    all.push_back(Make(1, worker::Window{.window = 0x7FFFFF02U,
+                                         .title = "Title",
+                                         .width = 320,
+                                         .height = 200,
+                                         .min_width = 100,
+                                         .min_height = 80,
+                                         .resizable = true}));
+    all.push_back(Make(1, worker::Window{.window = 3,
+                                         .title = "",
+                                         .width = 1,
+                                         .height = 1,
+                                         .min_width = 64,
+                                         .min_height = 64,
+                                         .resizable = false,
+                                         .kind = worker::WindowKind::kMenu,
+                                         .x = 8192,
+                                         .y = 8192}));
+    all.push_back(Make(1, worker::Window{.window = 4,
+                                         .title = "Inspector",
+                                         .width = 240,
+                                         .height = 200,
+                                         .min_width = 64,
+                                         .min_height = 64,
+                                         .resizable = true,
+                                         .kind = worker::WindowKind::kPanel,
+                                         .x = 0,
+                                         .y = 0,
+                                         .buttons = 3,
+                                         .owner = 2}));
+    all.push_back(Make(1, worker::Window{.window = 5,
+                                         .title = "",
+                                         .width = 160,
+                                         .height = 56,
+                                         .min_width = 64,
+                                         .min_height = 64,
+                                         .resizable = false,
+                                         .kind = worker::WindowKind::kPopUp,
+                                         .x = 8192,
+                                         .y = 8192,
+                                         .buttons = 1,
+                                         .owner = 2147483647}));
     all.push_back(Make(
         1,
-        worker::BufferOut{2, 0x7FFFFF04U, {fds->Next(), 4096}, 32, 32, 128}));
+        worker::Cursor{.window = 2, .shape = worker::CursorShape::kPointer}));
+    all.push_back(Make(1, worker::OpenAbout{15}));
+    all.push_back(Make(1, worker::WindowGone{2}));
+    all.push_back(
+        Make(1, worker::BufferOut{.window = 2,
+                                  .buffer = 0x7FFFFF04U,
+                                  .pixels = {.fd = fds->Next(), .bytes = 4096},
+                                  .width = 32,
+                                  .height = 32,
+                                  .stride = 128}));
+    all.push_back(
+        Make(1, worker::Frame{.window = 2,
+                              .buffer = 0x7FFFFF04U,
+                              .damage = {worker::Rect{
+                                  .x = 0, .y = 0, .width = 32, .height = 32}},
+                              .draw_time = 1234}));
+    all.push_back(
+        Make(1, worker::Resized{.window = 2, .width = 64, .height = 4096}));
     all.push_back(Make(
-        1, worker::Frame{2, 0x7FFFFF04U, {worker::Rect{0, 0, 32, 32}}, 1234}));
-    all.push_back(Make(1, worker::Resized{2, 64, 4096}));
-    all.push_back(Make(1, worker::Cursor{2, worker::CursorShape::kText}));
+        1, worker::Cursor{.window = 2, .shape = worker::CursorShape::kText}));
     all.push_back(Make(1, worker::AppGone{}));
     all.push_back(Make(1, worker::NotResponding{}));
     all.push_back(Make(1, worker::Responding{}));
     all.push_back(Make(1, worker::MenusBegin{}));
-    all.push_back(Make(1, worker::Menu{7, "File", 2}));
     all.push_back(
-        Make(1, worker::MenuItems{7,
-                                  2147483647,
-                                  10000,
-                                  {worker::MenuItem{2147483647, "More", true,
-                                                    "", false, false, true}}}));
-    all.push_back(Make(1, worker::MenuItemsEnd{7, 0}));
-    all.push_back(Make(1, worker::MenusEnd{true, 8}));
+        Make(1, worker::Menu{.menu = 7, .title = "File", .count = 2}));
+    all.push_back(Make(
+        1, worker::MenuItems{.target = 7,
+                             .list = 2147483647,
+                             .count = 10000,
+                             .items = {SampleMenuItem<worker::MenuItem>()}}));
+    all.push_back(Make(1, worker::MenuItemsEnd{.target = 7, .list = 0}));
+    all.push_back(Make(1, worker::MenusEnd{.settings = true, .count = 8}));
     all.push_back(Make(1, worker::MenusDropped{}));
     all.push_back(Make(1, worker::Activate{15}));
     all.push_back(Make(1, worker::QuitApp{0}));
     all.push_back(Make(1, worker::OpenSettings{7}));
-    all.push_back(Make(1, worker::Pick{15, 2147483647}));
+    all.push_back(Make(1, worker::Pick{.app = 15, .item = 2147483647}));
     all.push_back(Make(1, worker::RaiseWindow{2147483647}));
     all.push_back(
         Make(1, worker::OpenDocument{"/users/user/downloads/notes.txt"}));
     all.push_back(Make(1, worker::SetVariant{ThemeVariant::kDark}));
-    all.push_back(Make(1, worker::WindowTitle{2147483647, "Documents"}));
+    all.push_back(Make(
+        1, worker::WindowTitle{.window = 2147483647, .title = "Documents"}));
     return all;
   }
 };
 
 worker::ThemeOut ValidTheme(Descriptors *fds) {
-  return {{fds->Next(), 1}, worker::ThemeVariant::kLight, 256, 1};
+  return {.text = {.fd = fds->Next(), .bytes = 1},
+          .variant = worker::ThemeVariant::kLight,
+          .scale = 256,
+          .fonts = 1};
 }
 
 worker::BufferOut ValidBuffer(Descriptors *fds) {
-  return {1, 1, {fds->Next(), 4}, 1, 1, 4};
+  return {.window = 1,
+          .buffer = 1,
+          .pixels = {.fd = fds->Next(), .bytes = 4},
+          .width = 1,
+          .height = 1,
+          .stride = 4};
 }
 
 void TestWorkerThemeLimits() {
@@ -570,8 +692,12 @@ void TestWorkerThemeLimits() {
 // Window and buffer ids run from 1 to 2^31 - 1.
 void TestWorkerIdLimits() {
   Descriptors fds;
-  const worker::Pointer pointer{
-      1, worker::PointerKind::kMotion, worker::Button::kNone, 0, 0, 0};
+  const worker::Pointer pointer{.window = 1,
+                                .kind = worker::PointerKind::kMotion,
+                                .button = worker::Button::kNone,
+                                .x = 0,
+                                .y = 0,
+                                .time = 0};
   worker::Pointer low = pointer;
   low.window = 0;
   worker::Pointer high = pointer;
@@ -584,7 +710,11 @@ void TestWorkerIdLimits() {
   EXPECT(!Allowed<Worker>(past));
   EXPECT(!Allowed<Worker>(worker::Focus{0, true}));
   // Covers: toolkit-demo R37: a scroll names a window from 1 to 2^31 - 1.
-  const worker::Scroll scroll{1, worker::ScrollSource::kWheel, 0, 120, false};
+  const worker::Scroll scroll{.window = 1,
+                              .source = worker::ScrollSource::kWheel,
+                              .dx = 0,
+                              .dy = 120,
+                              .stop = false};
   EXPECT(Allowed<Worker>(scroll));
   EXPECT(!Allowed<Worker>(worker::Scroll{0, scroll.source, 0, 120, false}));
   EXPECT(Allowed<Worker>(worker::Scroll{kIdMax, scroll.source, 0, 120, false}));
@@ -621,7 +751,13 @@ void TestWorkerResizeLimits() {
   EXPECT(!Allowed<Worker>(worker::Resized{kIdMax + 1, 64, 64}));
   EXPECT(!Allowed<Worker>(worker::Resized{1, 63, 64}));
   EXPECT(!Allowed<Worker>(worker::Resized{1, 64, 4097}));
-  worker::Window window{1, "t", 320, 200, 64, 4096, true};
+  worker::Window window{.window = 1,
+                        .title = "t",
+                        .width = 320,
+                        .height = 200,
+                        .min_width = 64,
+                        .min_height = 4096,
+                        .resizable = true};
   EXPECT(Allowed<Worker>(window));
   window.min_width = 63;
   EXPECT(!Allowed<Worker>(window));
@@ -633,13 +769,14 @@ void TestWorkerResizeLimits() {
   window.min_height = 4097;
   EXPECT(!Allowed<Worker>(window));
   // A `window` that gives no minimum has the smallest.
-  const worker::Window plain{1, "t", 320, 200};
+  const worker::Window plain{
+      .window = 1, .title = "t", .width = 320, .height = 200};
   EXPECT(plain.min_width == 64 && plain.min_height == 64 && !plain.resizable);
 }
 
 // Covers: toolkit-demo Limits: a cursor names a window from 1 to 2^31 - 1.
 void TestWorkerCursorLimits() {
-  worker::Cursor cursor{1, worker::CursorShape::kArrow};
+  worker::Cursor cursor{.window = 1, .shape = worker::CursorShape::kArrow};
   EXPECT(Allowed<Worker>(cursor));
   cursor.window = 0;
   EXPECT(!Allowed<Worker>(cursor));
@@ -648,17 +785,18 @@ void TestWorkerCursorLimits() {
 }
 
 void TestWorkerKeyAndWindowLimits() {
-  worker::Key key{1, 0, Text(32), false};
+  worker::Key key{.window = 1, .keysym = 0, .text = Text(32), .pressed = false};
   EXPECT(Allowed<Worker>(key));
   key.text = Text(33);
   EXPECT(!Allowed<Worker>(key));
   key.text = std::string("a\0", 2);
   EXPECT(!Allowed<Worker>(key));
-  worker::Window window{1, Text(128), 64, 64};
+  worker::Window window{
+      .window = 1, .title = Text(128), .width = 64, .height = 64};
   EXPECT(Allowed<Worker>(window));
   window.title = Text(129);
   EXPECT(!Allowed<Worker>(window));
-  window = {1, "", 4096, 4096};
+  window = {.window = 1, .title = "", .width = 4096, .height = 4096};
   EXPECT(Allowed<Worker>(window));
   window.width = 1;
   EXPECT(Allowed<Worker>(window));
@@ -676,7 +814,7 @@ void TestWorkerKeyAndWindowLimits() {
 // The worker's `start` and `screen`, and a window's kind and place, with the
 // bounds of the schema (scene-workers R34, R35).
 void TestWorkerDesktopLimits() {
-  worker::Start start{1, true, Text(255)};
+  worker::Start start{.session = 1, .desktop = true, .bundle = Text(255)};
   EXPECT(Allowed<Worker>(start));
   start.bundle = Text(256);
   EXPECT(!Allowed<Worker>(start));
@@ -686,8 +824,16 @@ void TestWorkerDesktopLimits() {
   EXPECT(!Allowed<Worker>(worker::Screen{1, 0}));
   EXPECT(!Allowed<Worker>(worker::Screen{8193, 1}));
   EXPECT(!Allowed<Worker>(worker::Screen{1, 8193}));
-  worker::Window window{
-      1, "", 64, 64, 64, 64, false, worker::WindowKind::kBar, 8192, 8192};
+  worker::Window window{.window = 1,
+                        .title = "",
+                        .width = 64,
+                        .height = 64,
+                        .min_width = 64,
+                        .min_height = 64,
+                        .resizable = false,
+                        .kind = worker::WindowKind::kBar,
+                        .x = 8192,
+                        .y = 8192};
   EXPECT(Allowed<Worker>(window));
   window.x = 8193;
   EXPECT(!Allowed<Worker>(window));
@@ -730,8 +876,9 @@ void TestWorkerBufferAndFrameLimits() {
 }
 
 void TestWorkerDamageLimits() {
-  const worker::Rect rect{0, 0, 1, 1};
-  worker::Frame frame{1, 1, std::vector<worker::Rect>(16, rect)};
+  const worker::Rect rect{.x = 0, .y = 0, .width = 1, .height = 1};
+  worker::Frame frame{
+      .window = 1, .buffer = 1, .damage = std::vector<worker::Rect>(16, rect)};
   EXPECT(Allowed<Worker>(frame));
   frame.damage.push_back(rect);
   EXPECT(!Allowed<Worker>(frame));
@@ -745,7 +892,8 @@ void TestWorkerDamageLimits() {
   EXPECT(!Allowed<Worker>(worker::Frame{1, 1, {worker::Rect{0, 0, 8193, 1}}}));
   EXPECT(!Allowed<Worker>(worker::Frame{1, 1, {worker::Rect{0, 0, 1, 0}}}));
   // `draw-time`: microseconds from 0 to 10,000,000 (toolkit-demo R8).
-  const std::vector<worker::Rect> one{worker::Rect{0, 0, 1, 1}};
+  const std::vector<worker::Rect> one{
+      worker::Rect{.x = 0, .y = 0, .width = 1, .height = 1}};
   EXPECT(Allowed<Worker>(worker::Frame{1, 1, one, 0}));
   EXPECT(Allowed<Worker>(worker::Frame{1, 1, one, 10000000}));
   EXPECT(!Allowed<Worker>(worker::Frame{1, 1, one, 10000001}));
@@ -797,6 +945,58 @@ app::Container SampleContainer() {
 
 app::AboutValues SampleAbout() { return SampleAboutOf<app::AboutValues>(); }
 
+// A menu window `window` titled `title` at the farthest place, every field of
+// the first version at its limit.
+app::CreateWindow MenuWindow(std::uint32_t window, const std::string &title) {
+  return {.window = window,
+          .title = title,
+          .width = 0,
+          .height = 0,
+          .min_width = 64,
+          .min_height = 64,
+          .resizable = false,
+          .kind = app::WindowKind::kMenu,
+          .x = 8192,
+          .y = 8192,
+          .anchor = 2147483647};
+}
+
+// The sample box of the first version: its later fields at their defaults.
+app::SetBox SampleBox() {
+  return {.window = 2,
+          .node = 0,
+          .item = SampleItem(),
+          .container = SampleContainer(),
+          .direction = app::Direction::kRow,
+          .justify = app::Justify::kSpaceBetween,
+          .align = app::Align::kStretch,
+          .gap = "gap"};
+}
+
+// The sample field, focused first or not.
+app::SetField SampleField(bool first_focus) {
+  return {.window = 2,
+          .node = 7,
+          .item = SampleItem(),
+          .container = SampleContainer(),
+          .text = "text",
+          .placeholder = "hint",
+          .font = "font.body",
+          .colour = "colour",
+          .max_length = 1024,
+          .first_focus = first_focus};
+}
+
+// The sample text area.
+app::SetTextArea SampleTextArea() {
+  return {.window = 2,
+          .node = 8,
+          .item = SampleItem(),
+          .container = SampleContainer(),
+          .font = "font.mono",
+          .colour = "colour"};
+}
+
 struct App {
   static constexpr const char *kName = "app";
   using Hello = app::Hello;
@@ -815,232 +1015,501 @@ struct App {
 
   static std::vector<Sample> Samples(Descriptors *fds) {
     std::vector<Sample> all;
-    all.push_back(Make(0, app::Hello{9, 9}));
+    all.push_back(Make(0, app::Hello{.min_version = 9, .max_version = 9}));
     all.push_back(Make(0, app::Join{0xFFFFFFF3U}));
-    all.push_back(
-        Make(0, app::CreateWindow{2, "Title", 320, 200, 64, 64, true}));
-    all.push_back(Make(
-        0, app::CreateWindow{3, "Menu", 0, 0, 64, 64, false,
-                             app::WindowKind::kMenu, 8192, 8192, 2147483647}));
-    all.push_back(Make(0, app::CreateWindow{4, "Bar", 0, 0, 64, 64, false,
-                                            app::WindowKind::kBar, 0, 0, -1}));
+    all.push_back(Make(0, app::CreateWindow{.window = 2,
+                                            .title = "Title",
+                                            .width = 320,
+                                            .height = 200,
+                                            .min_width = 64,
+                                            .min_height = 64,
+                                            .resizable = true}));
+    all.push_back(Make(0, MenuWindow(3, "Menu")));
+    all.push_back(Make(0, app::CreateWindow{.window = 4,
+                                            .title = "Bar",
+                                            .width = 0,
+                                            .height = 0,
+                                            .min_width = 64,
+                                            .min_height = 64,
+                                            .resizable = false,
+                                            .kind = app::WindowKind::kBar,
+                                            .x = 0,
+                                            .y = 0,
+                                            .anchor = -1}));
     all.push_back(Make(0, app::DestroyWindow{2}));
-    all.push_back(Make(0, app::NodeAdd{2, 0x7FFFFF01U, 0x7FFFFF00U,
-                                       app::NodeKind::kText, 7, 0x7FFFFF02U}));
-    all.push_back(Make(
-        0,
-        app::SetBox{2, 0, SampleItem(), SampleContainer(), app::Direction::kRow,
-                    app::Justify::kSpaceBetween, app::Align::kStretch, "gap"}));
+    all.push_back(Make(0, app::NodeAdd{.window = 2,
+                                       .node = 0x7FFFFF01U,
+                                       .parent = 0x7FFFFF00U,
+                                       .kind = app::NodeKind::kText,
+                                       .row = 7,
+                                       .before = 0x7FFFFF02U}));
+    all.push_back(Make(0, SampleBox()));
+    all.push_back(Make(0, app::SetText{.window = 2,
+                                       .node = 1,
+                                       .item = SampleItem(),
+                                       .text = "Hello",
+                                       .font = "font.body",
+                                       .colour = "colour",
+                                       .align = app::TextAlign::kEnd,
+                                       .wrap = app::TextWrap::kWords,
+                                       .max_lines = 3,
+                                       .overflow = app::Overflow::kEllipsis,
+                                       .label_for = 9}));
     all.push_back(
-        Make(0, app::SetText{2, 1, SampleItem(), "Hello", "font.body", "colour",
-                             app::TextAlign::kEnd, app::TextWrap::kWords, 3,
-                             app::Overflow::kEllipsis, 9}));
+        Make(0, app::SetSurfaceOut{.window = 2,
+                                   .node = 2,
+                                   .item = SampleItem(),
+                                   .pixels = {.fd = fds->Next(), .bytes = 256},
+                                   .pixel_width = 8,
+                                   .pixel_height = 8,
+                                   .stride = 32,
+                                   .alpha = true}));
     all.push_back(
-        Make(0, app::SetSurfaceOut{
-                    2, 2, SampleItem(), {fds->Next(), 256}, 8, 8, 32, true}));
-    all.push_back(Make(0, app::SetRegion{2, 3, SampleItem()}));
-    all.push_back(Make(0, app::NodeRemove{2, 3}));
+        Make(0, app::SetRegion{.window = 2, .node = 3, .item = SampleItem()}));
+    all.push_back(Make(0, app::NodeRemove{.window = 2, .node = 3}));
     all.push_back(Make(0, app::Commit{}));
-    all.push_back(Make(1, app::Hello{9, 9}));
+    all.push_back(Make(1, app::Hello{.min_version = 9, .max_version = 9}));
     all.push_back(Make(1, app::Session{0xFFFFFFF3U}));
-    all.push_back(
-        Make(1, app::Region{2, 0x7FFFFF03U, app::RegionKind::kClicked, 2}));
-    all.push_back(Make(1, app::Key{2, 0x1000061, "a", true}));
-    all.push_back(Make(1, app::Focus{2, false}));
-    all.push_back(Make(1, app::Environment{256, 1920, 1080, true,
-                                           "/bundles/org.solibre.files"}));
-    all.push_back(Make(1, app::Environment{4096, 8192, 8192, false, ""}));
-    all.push_back(
-        Make(1, app::Environment{256, 1920, 1080, false,
-                                 "/bundles/org.solibre.text-editor", true}));
-    all.push_back(
-        Make(0, app::SetTextArea{2, 8, SampleItem(), SampleContainer(),
-                                 "font.mono", "colour"}));
+    all.push_back(Make(1, app::Region{.window = 2,
+                                      .region = 0x7FFFFF03U,
+                                      .kind = app::RegionKind::kClicked,
+                                      .count = 2}));
     all.push_back(Make(
-        0, app::SetAreaTextOut{2, 8, {fds->Next(), 9223372036854775807LL}}));
-    all.push_back(Make(0, app::SetAreaTextOut{2, 8, {-1, 0}}));
-    all.push_back(Make(1, app::AreaSet{2, 8}));
-    all.push_back(Make(1, app::AreaRefused{2, 8, app::AreaRefusal::kMemory}));
+        1,
+        app::Key{
+            .window = 2, .keysym = 0x1000061, .text = "a", .pressed = true}));
+    all.push_back(Make(1, app::Focus{.window = 2, .focused = false}));
+    all.push_back(
+        Make(1, app::Environment{.scale = 256,
+                                 .width = 1920,
+                                 .height = 1080,
+                                 .desktop = true,
+                                 .bundle = "/bundles/org.solibre.files"}));
+    all.push_back(Make(1, app::Environment{.scale = 4096,
+                                           .width = 8192,
+                                           .height = 8192,
+                                           .desktop = false,
+                                           .bundle = ""}));
+    all.push_back(
+        Make(1, app::Environment{.scale = 256,
+                                 .width = 1920,
+                                 .height = 1080,
+                                 .desktop = false,
+                                 .bundle = "/bundles/org.solibre.text-editor",
+                                 .opening = true}));
+    all.push_back(Make(0, SampleTextArea()));
+    all.push_back(Make(
+        0, app::SetAreaTextOut{
+               .window = 2,
+               .node = 8,
+               .text = {.fd = fds->Next(), .bytes = 9223372036854775807LL}}));
+    all.push_back(
+        Make(0, app::SetAreaTextOut{
+                    .window = 2, .node = 8, .text = {.fd = -1, .bytes = 0}}));
+    all.push_back(Make(1, app::AreaSet{.window = 2, .node = 8}));
+    all.push_back(Make(
+        1, app::AreaRefused{
+               .window = 2, .node = 8, .reason = app::AreaRefusal::kMemory}));
     all.push_back(
         Make(0, app::OpenDocument{"/users/user/downloads/notes.txt"}));
     all.push_back(Make(1, app::Open{"/users/user/downloads/notes.txt"}));
     all.push_back(Make(
-        1,
-        app::Environment{256, 1920, 1080, false,
-                         "/bundles/org.solibre.system-settings", false, true}));
-    all.push_back(Make(0, app::NodeAdd{2, 9, 0, app::NodeKind::kSwitch, 0, 0}));
-    all.push_back(Make(0, app::SetSwitch{2, 9, SampleItem(), true, 4}));
-    all.push_back(Make(0, app::SetSwitch{2, 9, SampleItem(), false, 0}));
-    all.push_back(Make(1, app::Flipped{2, 9, 5, true}));
+        1, app::Environment{.scale = 256,
+                            .width = 1920,
+                            .height = 1080,
+                            .desktop = false,
+                            .bundle = "/bundles/org.solibre.system-settings",
+                            .opening = false,
+                            .theme = true}));
+    all.push_back(Make(0, app::NodeAdd{.window = 2,
+                                       .node = 9,
+                                       .parent = 0,
+                                       .kind = app::NodeKind::kSwitch,
+                                       .row = 0,
+                                       .before = 0}));
+    all.push_back(Make(0, app::SetSwitch{.window = 2,
+                                         .node = 9,
+                                         .item = SampleItem(),
+                                         .on = true,
+                                         .seen = 4}));
+    all.push_back(Make(0, app::SetSwitch{.window = 2,
+                                         .node = 9,
+                                         .item = SampleItem(),
+                                         .on = false,
+                                         .seen = 0}));
+    all.push_back(
+        Make(1, app::Flipped{.window = 2, .node = 9, .serial = 5, .on = true}));
     all.push_back(Make(0, app::SetVariant{app::ThemeVariant::kDark}));
     all.push_back(Make(1, app::Variant{app::ThemeVariant::kLight}));
-    all.push_back(Make(0, app::NodeAdd{2, 10, 0, app::NodeKind::kGrid, 0, 0}));
-    all.push_back(Make(
-        0, app::SetGrid{2, 10, SampleItem(), SampleContainer(), 1000, 26, 11}));
-    all.push_back(Make(
-        0, app::SetGrid{2, 10, SampleItem(), SampleContainer(), 1, 1, -1}));
+    all.push_back(Make(0, app::NodeAdd{.window = 2,
+                                       .node = 10,
+                                       .parent = 0,
+                                       .kind = app::NodeKind::kGrid,
+                                       .row = 0,
+                                       .before = 0}));
+    all.push_back(Make(0, app::SetGrid{.window = 2,
+                                       .node = 10,
+                                       .item = SampleItem(),
+                                       .container = SampleContainer(),
+                                       .rows = 1000,
+                                       .columns = 26,
+                                       .bar = 11}));
+    all.push_back(Make(0, app::SetGrid{.window = 2,
+                                       .node = 10,
+                                       .item = SampleItem(),
+                                       .container = SampleContainer(),
+                                       .rows = 1,
+                                       .columns = 1,
+                                       .bar = -1}));
     // A `number` cell whose text is not a number is a seed: the decoder takes
     // it, and the worker refuses the group (spreadsheet R33).
-    all.push_back(
-        Make(0, app::SetCells{
-                    2,
-                    10,
-                    {app::GridCell{0, 0, app::CellKind::kNumber, 3},
-                     app::GridCell{999999, 1023, app::CellKind::kNumber, 256}},
-                    "abcdef"}));
-    all.push_back(Make(0, app::SelectCell{2, 10, 5, 3}));
-    all.push_back(Make(0, app::OpenEdit{2, 10, 5, 3, 11, "=A1"}));
-    all.push_back(Make(0, app::EndEdit{2, 10}));
-    all.push_back(Make(1, app::CellsSet{2, 10}));
-    all.push_back(Make(1, app::CellsRefused{2, 10}));
-    all.push_back(Make(1, app::Close{2}));
-    all.push_back(
-        Make(0, app::SetButton{2, 4, SampleItem(), SampleContainer(),
-                               app::Direction::kColumn, app::Justify::kEnd,
-                               app::Align::kCentre, "gap", true}));
-    all.push_back(
-        Make(0, app::SetScroll{2, 5, SampleItem(), SampleContainer()}));
     all.push_back(Make(
-        0, app::SetList{2, 6, SampleItem(), SampleContainer(), 1000000, 1024}));
-    all.push_back(
-        Make(0, app::SetField{2, 7, SampleItem(), SampleContainer(), "text",
-                              "hint", "font.body", "colour", 1024, true}));
-    all.push_back(Make(0, app::SetField{2, 7, SampleItem(), SampleContainer(),
-                                        "", "", "", "", 1, false}));
-    all.push_back(Make(0, app::FocusField{2, 7}));
+        0, app::SetCells{.window = 2,
+                         .node = 10,
+                         .cells = {app::GridCell{.row = 0,
+                                                 .column = 0,
+                                                 .kind = app::CellKind::kNumber,
+                                                 .bytes = 3},
+                                   app::GridCell{.row = 999999,
+                                                 .column = 1023,
+                                                 .kind = app::CellKind::kNumber,
+                                                 .bytes = 256}},
+                         .texts = "abcdef"}));
+    all.push_back(Make(
+        0, app::SelectCell{.window = 2, .node = 10, .row = 5, .column = 3}));
+    all.push_back(Make(0, app::OpenEdit{.window = 2,
+                                        .node = 10,
+                                        .row = 5,
+                                        .column = 3,
+                                        .field = 11,
+                                        .text = "=A1"}));
+    all.push_back(Make(0, app::EndEdit{.window = 2, .node = 10}));
+    all.push_back(Make(1, app::CellsSet{.window = 2, .node = 10}));
+    all.push_back(Make(1, app::CellsRefused{.window = 2, .node = 10}));
+    all.push_back(Make(1, app::Close{2}));
+    all.push_back(Make(0, app::SetButton{.window = 2,
+                                         .node = 4,
+                                         .item = SampleItem(),
+                                         .container = SampleContainer(),
+                                         .direction = app::Direction::kColumn,
+                                         .justify = app::Justify::kEnd,
+                                         .align = app::Align::kCentre,
+                                         .gap = "gap",
+                                         .hover_events = true}));
+    all.push_back(Make(0, app::SetScroll{.window = 2,
+                                         .node = 5,
+                                         .item = SampleItem(),
+                                         .container = SampleContainer()}));
+    all.push_back(Make(0, app::SetList{.window = 2,
+                                       .node = 6,
+                                       .item = SampleItem(),
+                                       .container = SampleContainer(),
+                                       .rows = 1000000,
+                                       .row_height = 1024}));
+    all.push_back(Make(0, SampleField(true)));
+    all.push_back(Make(0, app::SetField{.window = 2,
+                                        .node = 7,
+                                        .item = SampleItem(),
+                                        .container = SampleContainer(),
+                                        .text = "",
+                                        .placeholder = "",
+                                        .font = "",
+                                        .colour = "",
+                                        .max_length = 1,
+                                        .first_focus = false}));
+    all.push_back(Make(0, app::FocusField{.window = 2, .node = 7}));
     all.push_back(Make(0, app::ClearFocus{2}));
-    all.push_back(Make(0, app::ScrollToRow{2, 6, 999999}));
-    all.push_back(Make(1, app::FieldFocus{2, 7, true}));
-    all.push_back(Make(1, app::FieldFocus{2, 7, false}));
     all.push_back(
-        Make(0, app::SetTransition{2, 1, app::Property::kOffset, "motion.state",
-                                   app::Easing::kEaseInOut}));
+        Make(0, app::ScrollToRow{.window = 2, .node = 6, .row = 999999}));
     all.push_back(
-        Make(0, app::Animate{2, 1, app::Property::kOpacity, "0", "255", "300",
-                             app::Easing::kEaseOut, 1000, true}));
-    all.push_back(Make(0, app::StopAnimation{2, 1, app::Property::kFill}));
+        Make(1, app::FieldFocus{.window = 2, .node = 7, .focused = true}));
+    all.push_back(
+        Make(1, app::FieldFocus{.window = 2, .node = 7, .focused = false}));
+    all.push_back(
+        Make(0, app::SetTransition{.window = 2,
+                                   .node = 1,
+                                   .property = app::Property::kOffset,
+                                   .duration = "motion.state",
+                                   .easing = app::Easing::kEaseInOut}));
+    all.push_back(Make(0, app::Animate{.window = 2,
+                                       .node = 1,
+                                       .property = app::Property::kOpacity,
+                                       .from = "0",
+                                       .to = "255",
+                                       .duration = "300",
+                                       .easing = app::Easing::kEaseOut,
+                                       .repeat = 1000,
+                                       .alternate = true}));
+    all.push_back(
+        Make(0, app::StopAnimation{
+                    .window = 2, .node = 1, .property = app::Property::kFill}));
     all.push_back(Make(0, app::Pong{0xFFFFFFF3U}));
-    all.push_back(Make(1, app::RowsWanted{2, 6, 0, 999999}));
-    all.push_back(Make(1, app::Resized{2, 320, 200}));
+    all.push_back(Make(
+        1,
+        app::RowsWanted{.window = 2, .node = 6, .first = 0, .last = 999999}));
+    all.push_back(
+        Make(1, app::Resized{.window = 2, .width = 320, .height = 200}));
     all.push_back(Make(1, app::Ping{0xFFFFFFF3U}));
-    all.push_back(Make(0, app::SetMenu{7, "File", 2}));
+    all.push_back(
+        Make(0, app::SetMenu{.menu = 7, .title = "File", .count = 2}));
     all.push_back(Make(0, app::RemoveMenu{7}));
     // Batched lists (file-tracking R42).
     all.push_back(
-        Make(0, app::MenuItems{2,
-                               2147483647,
-                               2147483647,
-                               10000,
-                               {app::MenuItem{2147483647, "More", true, "",
-                                              false, false, true}}}));
-    all.push_back(Make(0, app::MenuItemsEnd{2, 2147483647, 2147483647}));
+        Make(0, app::MenuItems{.kind = 2,
+                               .target = 2147483647,
+                               .list = 2147483647,
+                               .count = 10000,
+                               .items = {SampleMenuItem<app::MenuItem>()}}));
+    all.push_back(
+        Make(0, app::MenuItemsEnd{
+                    .kind = 2, .target = 2147483647, .list = 2147483647}));
     all.push_back(Make(0, app::SetApp{true}));
     all.push_back(Make(0, app::Activate{15}));
     all.push_back(Make(0, app::QuitApp{0}));
     all.push_back(Make(0, app::OpenSettings{7}));
-    all.push_back(Make(0, app::Pick{15, 2147483647}));
+    all.push_back(Make(0, app::Pick{.app = 15, .item = 2147483647}));
     all.push_back(Make(0, app::RaiseWindow{2147483647}));
-    all.push_back(Make(0, app::SetTitle{2147483647, "Documents"}));
-    all.push_back(Make(1, app::Hovered{2147483647, 2147483647, true}));
+    all.push_back(
+        Make(0, app::SetTitle{.window = 2147483647, .title = "Documents"}));
+    all.push_back(
+        Make(1, app::Hovered{
+                    .window = 2147483647, .node = 2147483647, .inside = true}));
     all.push_back(Make(1, app::Picked{2147483647}));
     all.push_back(Make(1, app::Settings{}));
     all.push_back(Make(1, app::Quit{}));
     all.push_back(Make(1, app::Reopen{}));
+    all.push_back(Make(1, app::FoundApp{.app = 15,
+                                        .count = 16,
+                                        .id = "org.solibre.files",
+                                        .name = "Files",
+                                        .bundle = "/bundles/org.solibre.files",
+                                        .icon = "icons/files"}));
+    all.push_back(Make(
+        1, app::AppState{
+               .app = 15, .state = app::RunState::kRunning, .windows = 8}));
+    all.push_back(Make(1, app::FocusedApp{.app = -1, .settings = true}));
     all.push_back(
-        Make(1, app::FoundApp{15, 16, "org.solibre.files", "Files",
-                              "/bundles/org.solibre.files", "icons/files"}));
-    all.push_back(Make(1, app::AppState{15, app::RunState::kRunning, 8}));
-    all.push_back(Make(1, app::FocusedApp{-1, true}));
-    all.push_back(Make(1, app::FocusedMenu{7, "File", 2}));
+        Make(1, app::FocusedMenu{.menu = 7, .title = "File", .count = 2}));
     all.push_back(Make(1, app::FocusedMenusEnd{}));
     all.push_back(Make(
-        1, app::FocusedMenuItems{7,
-                                 2147483647,
-                                 10000,
-                                 {app::MenuItem{2147483647, "More", true, "",
-                                                false, false, true}}}));
-    all.push_back(Make(1, app::FocusedMenuItemsEnd{7, 2147483647}));
+        1, app::FocusedMenuItems{.target = 7,
+                                 .list = 2147483647,
+                                 .count = 10000,
+                                 .items = {SampleMenuItem<app::MenuItem>()}}));
+    all.push_back(
+        Make(1, app::FocusedMenuItemsEnd{.target = 7, .list = 2147483647}));
     all.push_back(Make(1, app::Dismiss{}));
     // Version 8 (toolkit-parts R14).
-    all.push_back(Make(1, app::Key{2, 0x1000061, "a", true, false, 15}));
+    all.push_back(Make(1, app::Key{.window = 2,
+                                   .keysym = 0x1000061,
+                                   .text = "a",
+                                   .pressed = true,
+                                   .repeat = false,
+                                   .modifiers = 15}));
+    all.push_back(Make(1, app::Region{.window = 2,
+                                      .region = 0x7FFFFF03U,
+                                      .kind = app::RegionKind::kClicked,
+                                      .count = 2,
+                                      .modifiers = 9}));
+    all.push_back(Make(0, app::CreateWindow{.window = 5,
+                                            .title = "Inspector",
+                                            .width = 240,
+                                            .height = 200,
+                                            .min_width = 64,
+                                            .min_height = 64,
+                                            .resizable = false,
+                                            .kind = app::WindowKind::kPanel,
+                                            .x = 0,
+                                            .y = 0,
+                                            .anchor = -1,
+                                            .buttons = 3,
+                                            .owner = 2}));
     all.push_back(
-        Make(1, app::Region{2, 0x7FFFFF03U, app::RegionKind::kClicked, 2, 9}));
-    all.push_back(
-        Make(0, app::CreateWindow{5, "Inspector", 240, 200, 64, 64, false,
-                                  app::WindowKind::kPanel, 0, 0, -1, 3, 2}));
-    all.push_back(Make(0, app::CreateWindow{6, "Menu", 0, 0, 64, 64, false,
-                                            app::WindowKind::kMenu, 8192, 8192,
-                                            2147483647, 1, -1, 2}));
-    all.push_back(
-        Make(0, app::SetBox{2, 0, SampleItem(), SampleContainer(),
-                            app::Direction::kRow, app::Justify::kSpaceBetween,
-                            app::Align::kStretch, "gap", true}));
-    all.push_back(
-        Make(0, app::SetField{2, 7, SampleItem(), SampleContainer(), "text",
-                              "hint", "font.body", "colour", 1024, false}));
-    all.push_back(
-        Make(0, app::SetTextArea{2, 8, SampleItem(), SampleContainer(),
-                                 "font.mono", "colour"}));
-    all.push_back(Make(1, app::Environment{256, 1920, 1080, false,
-                                           "/bundles/org.solibre.files", false,
-                                           false, SampleAbout()}));
-    all.push_back(Make(0, app::OpenPopUp{7, 2, -1, 8192, 8192, -1, 2}));
+        Make(0, With(MenuWindow(6, "Menu"), [](app::CreateWindow &window) {
+               window.buttons = 1;
+               window.owner = -1;
+               window.count = 2;
+             })));
     all.push_back(Make(
-        0, app::OpenPopUp{2147483647, 2147483647, 2147483647, 0, 0, -1, 2}));
-    all.push_back(Make(1, app::PopUpAnswer{7, 2147483647}));
-    all.push_back(Make(1, app::PopUpAnswer{2147483647, 0}));
+        0, With(SampleBox(), [](app::SetBox &box) { box.hidden = true; })));
+    all.push_back(Make(0, SampleField(false)));
+    all.push_back(Make(0, SampleTextArea()));
+    all.push_back(
+        Make(1, app::Environment{.scale = 256,
+                                 .width = 1920,
+                                 .height = 1080,
+                                 .desktop = false,
+                                 .bundle = "/bundles/org.solibre.files",
+                                 .opening = false,
+                                 .theme = false,
+                                 .about = SampleAbout()}));
+    all.push_back(Make(0, app::OpenPopUp{.pop_up = 7,
+                                         .owner = 2,
+                                         .anchor = -1,
+                                         .x = 8192,
+                                         .y = 8192,
+                                         .beside = -1,
+                                         .count = 2}));
+    all.push_back(Make(0, app::OpenPopUp{.pop_up = 2147483647,
+                                         .owner = 2147483647,
+                                         .anchor = 2147483647,
+                                         .x = 0,
+                                         .y = 0,
+                                         .beside = -1,
+                                         .count = 2}));
+    all.push_back(Make(1, app::PopUpAnswer{.pop_up = 7, .item = 2147483647}));
+    all.push_back(Make(1, app::PopUpAnswer{.pop_up = 2147483647, .item = 0}));
     all.push_back(Make(1, app::About{}));
     all.push_back(Make(0, app::OpenAbout{15}));
     // Version 9: the choice, divider, tooltip, scroll-to and box-size
     // messages, and the fields the earlier ones gained.
+    all.push_back(Make(0, app::SetChoice{.window = 2,
+                                         .node = 11,
+                                         .item = SampleItem(),
+                                         .container = SampleContainer(),
+                                         .direction = app::Direction::kRow,
+                                         .justify = app::Justify::kStart,
+                                         .align = app::Align::kCentre,
+                                         .gap = "gap",
+                                         .shape = app::ChoiceShape::kRadio,
+                                         .state = app::ChoiceState::kMixed,
+                                         .seen = 4}));
+    all.push_back(Make(1, app::Chosen{.window = 2,
+                                      .node = 11,
+                                      .serial = 5,
+                                      .state = app::ChoiceState::kOn}));
+    all.push_back(Make(0, app::SetDivider{.window = 2,
+                                          .node = 12,
+                                          .item = SampleItem(),
+                                          .pane = 7,
+                                          .width = 200,
+                                          .min = 160,
+                                          .max = 320,
+                                          .seen = 3}));
     all.push_back(Make(
-        0, app::SetChoice{2, 11, SampleItem(), SampleContainer(),
-                          app::Direction::kRow, app::Justify::kStart,
-                          app::Align::kCentre, "gap", app::ChoiceShape::kRadio,
-                          app::ChoiceState::kMixed, 4}));
-    all.push_back(Make(1, app::Chosen{2, 11, 5, app::ChoiceState::kOn}));
+        1, app::Divided{.window = 2, .node = 12, .serial = 6, .width = 4096}));
     all.push_back(
-        Make(0, app::SetDivider{2, 12, SampleItem(), 7, 200, 160, 320, 3}));
-    all.push_back(Make(1, app::Divided{2, 12, 6, 4096}));
-    all.push_back(Make(0, app::SetTooltip{2, 4, "Hover me", -1}));
-    all.push_back(Make(0, app::SetTooltip{2, 4, "", 2147483647}));
-    all.push_back(Make(0, app::ScrollTo{2, 5, 9}));
-    all.push_back(Make(1, app::BoxSized{2, 5, 65536, 0}));
-    // Version 11: the theme and fonts the toolkit lays text out with.
+        Make(0, app::SetTooltip{
+                    .window = 2, .node = 4, .text = "Hover me", .beside = -1}));
+    all.push_back(
+        Make(0, app::SetTooltip{
+                    .window = 2, .node = 4, .text = "", .beside = 2147483647}));
+    all.push_back(Make(0, app::ScrollTo{.window = 2, .node = 5, .target = 9}));
     all.push_back(Make(
-        1,
-        app::TextThemeOut{{fds->Next(), 40000}, app::ThemeVariant::kDark, 2}));
+        1, app::BoxSized{.window = 2, .node = 5, .width = 65536, .height = 0}));
+    // Version 11: the theme and fonts the toolkit lays text out with.
+    all.push_back(
+        Make(1, app::TextThemeOut{.text = {.fd = fds->Next(), .bytes = 40000},
+                                  .variant = app::ThemeVariant::kDark,
+                                  .fonts = 2}));
     all.push_back(Make(1, app::TextFontOut{fds->Next()}));
     // The Text protocol beside the old messages (file-tracking R39, R45): a
     // key's time, the pointer, focus and viewport of a field or area, and
     // the app's whole field text, area changes and caret.
+    all.push_back(Make(1, app::Key{.window = 2,
+                                   .keysym = 0x1000061,
+                                   .text = "a",
+                                   .pressed = true,
+                                   .repeat = false,
+                                   .modifiers = 15,
+                                   .focus = 9,
+                                   .time = 123456}));
+    all.push_back(Make(1, app::TextPointer{.window = 2,
+                                           .node = 8,
+                                           .kind = app::TextPointerKind::kDrag,
+                                           .paragraph = 4096,
+                                           .x = -12,
+                                           .y = 34,
+                                           .serial = 7,
+                                           .count = 2,
+                                           .modifiers = 4,
+                                           .time = 99}));
     all.push_back(
-        Make(1, app::Key{2, 0x1000061, "a", true, false, 15, 9, 123456}));
-    all.push_back(Make(1, app::TextPointer{2, 8, app::TextPointerKind::kDrag,
-                                           4096, -12, 34, 7, 2, 4, 99}));
-    all.push_back(Make(1, app::TextFocus{2, 8, true}));
-    all.push_back(Make(1, app::TextViewport{2, 8, 640, 480, 4096, 20, 7}));
-    all.push_back(Make(0, app::SetFieldText{2, 8, "text", 2, 4}));
+        Make(1, app::TextFocus{.window = 2, .node = 8, .focused = true}));
+    all.push_back(Make(1, app::TextViewport{.window = 2,
+                                            .node = 8,
+                                            .width = 640,
+                                            .height = 480,
+                                            .top_paragraph = 4096,
+                                            .top_y = 20,
+                                            .serial = 7}));
     all.push_back(Make(
-        0, app::ChangeAreaTextOut{2, 8, 5, 4, 10, 20, "ab", {-1, 0}, 12, 12}));
+        0,
+        app::SetFieldText{
+            .window = 2, .node = 8, .text = "text", .caret = 2, .anchor = 4}));
+    all.push_back(
+        Make(0, app::ChangeAreaTextOut{.window = 2,
+                                       .node = 8,
+                                       .serial = 5,
+                                       .after = 4,
+                                       .start = 10,
+                                       .end = 20,
+                                       .text = "ab",
+                                       .text_memfd = {.fd = -1, .bytes = 0},
+                                       .caret = 12,
+                                       .anchor = 12}));
     all.push_back(
         Make(0, app::ChangeAreaTextOut{
-                    2, 8, 6, 5, 0, 0, "", {fds->Next(), 100000000}, 0, 0}));
-    all.push_back(Make(0, app::SetCaret{2, 8, 3, 1}));
-    all.push_back(Make(1, app::GridPointer{2, 10, 5, 3, true, 2, 4, 99}));
-    all.push_back(
-        Make(0, app::GridDrawPending{2, 10, true, true, false, "=A"}));
-    all.push_back(Make(0, app::GridDrawCommit{2, 10, 5, 3, true, "x"}));
-    all.push_back(Make(0, app::SetAreaTextOut{2, 8, {-1, 0}, 6}));
-    all.push_back(Make(1, app::AreaSet{2, 8, 6}));
-    all.push_back(
-        Make(1, app::AreaRefused{2, 8, app::AreaRefusal::kMemory, 6}));
-    all.push_back(
-        Make(0, app::SetBox{2, 0, SampleItem(), SampleContainer(),
-                            app::Direction::kRow, app::Justify::kSpaceBetween,
-                            app::Align::kStretch, "gap", true, 7, true}));
-    all.push_back(Make(1, app::Key{2, 0x1000061, "a", true, false, 15, 9}));
-    all.push_back(Make(0, app::OpenPopUp{7, 2, -1, 8192, 8192, 2147483647, 2}));
+                    .window = 2,
+                    .node = 8,
+                    .serial = 6,
+                    .after = 5,
+                    .start = 0,
+                    .end = 0,
+                    .text = "",
+                    .text_memfd = {.fd = fds->Next(), .bytes = 100000000},
+                    .caret = 0,
+                    .anchor = 0}));
+    all.push_back(Make(
+        0, app::SetCaret{.window = 2, .node = 8, .caret = 3, .anchor = 1}));
+    all.push_back(Make(1, app::GridPointer{.window = 2,
+                                           .node = 10,
+                                           .row = 5,
+                                           .column = 3,
+                                           .header = true,
+                                           .count = 2,
+                                           .modifiers = 4,
+                                           .time = 99}));
+    all.push_back(Make(0, app::GridDrawPending{.window = 2,
+                                               .node = 10,
+                                               .present = true,
+                                               .by_typing = true,
+                                               .in_bar = false,
+                                               .text = "=A"}));
+    all.push_back(Make(0, app::GridDrawCommit{.window = 2,
+                                              .node = 10,
+                                              .row = 5,
+                                              .column = 3,
+                                              .after_input = true,
+                                              .text = "x"}));
+    all.push_back(Make(0, app::SetAreaTextOut{.window = 2,
+                                              .node = 8,
+                                              .text = {.fd = -1, .bytes = 0},
+                                              .serial = 6}));
+    all.push_back(Make(1, app::AreaSet{.window = 2, .node = 8, .serial = 6}));
+    all.push_back(Make(1, app::AreaRefused{.window = 2,
+                                           .node = 8,
+                                           .reason = app::AreaRefusal::kMemory,
+                                           .serial = 6}));
+    all.push_back(Make(0, With(SampleBox(), [](app::SetBox &box) {
+                         box.hidden = true;
+                         box.focus_stop = 7;
+                         box.report_size = true;
+                       })));
+    all.push_back(Make(1, app::Key{.window = 2,
+                                   .keysym = 0x1000061,
+                                   .text = "a",
+                                   .pressed = true,
+                                   .repeat = false,
+                                   .modifiers = 15,
+                                   .focus = 9}));
+    all.push_back(Make(0, app::OpenPopUp{.pop_up = 7,
+                                         .owner = 2,
+                                         .anchor = -1,
+                                         .x = 8192,
+                                         .y = 8192,
+                                         .beside = 2147483647,
+                                         .count = 2}));
     return all;
   }
 };
@@ -1054,7 +1523,11 @@ app::SetBox ValidBox() {
 // The app's `environment`: the scale, the screen's size and the bundle's path
 // (scene-workers R42).
 void TestAppEnvironmentLimits() {
-  app::Environment environment{1, 1, 1, false, Text(255)};
+  app::Environment environment{.scale = 1,
+                               .width = 1,
+                               .height = 1,
+                               .desktop = false,
+                               .bundle = Text(255)};
   EXPECT(Allowed<App>(environment));
   environment.bundle = Text(256);
   EXPECT(!Allowed<App>(environment));
@@ -1106,8 +1579,13 @@ void TestFocusAndScrollLimits() {
 void TestGridLimits() {
   const auto set = [](std::uint32_t rows, std::uint32_t columns,
                       std::int32_t bar) {
-    return app::SetGrid{1,    0,       SampleItem(), SampleContainer(),
-                        rows, columns, bar};
+    return app::SetGrid{.window = 1,
+                        .node = 0,
+                        .item = SampleItem(),
+                        .container = SampleContainer(),
+                        .rows = rows,
+                        .columns = columns,
+                        .bar = bar};
   };
   EXPECT(Allowed<App>(set(1, 1, -1)));
   EXPECT(Allowed<App>(set(1000000, 1024, 2147483647)));
@@ -1118,7 +1596,8 @@ void TestGridLimits() {
   EXPECT(!Allowed<App>(set(1, 1, -2)));
   EXPECT(!Allowed<App>(
       app::SetGrid{0, 0, SampleItem(), SampleContainer(), 1, 1, -1}));
-  const app::GridCell last{999999, 1023, app::CellKind::kEnd, 256};
+  const app::GridCell last{
+      .row = 999999, .column = 1023, .kind = app::CellKind::kEnd, .bytes = 256};
   EXPECT(Allowed<App>(app::SetCells{1, 0, {last}, Text(8192)}));
   EXPECT(!Allowed<App>(app::SetCells{1, 0, {last}, Text(8193)}));
   EXPECT(!Allowed<App>(app::SetCells{0, 0, {last}, ""}));
@@ -1155,17 +1634,23 @@ void TestGridLimits() {
 // `worker.kdl`'s `theme` and `font` reach the worker.
 void TestTextThemeLimits() {
   Descriptors fds;
-  app::TextThemeOut theme{{fds.Next(), 65536}, app::ThemeVariant::kLight, 8};
+  app::TextThemeOut theme{.text = {.fd = fds.Next(), .bytes = 65536},
+                          .variant = app::ThemeVariant::kLight,
+                          .fonts = 8};
   EXPECT(Allowed<App>(theme));
   theme.text.bytes = 65537;
   EXPECT(!Allowed<App>(theme));
   theme.text.bytes = 0;
   EXPECT(!Allowed<App>(theme));
-  theme = {{fds.Next(), 1}, app::ThemeVariant::kDark, 0};
+  theme = {.text = {.fd = fds.Next(), .bytes = 1},
+           .variant = app::ThemeVariant::kDark,
+           .fonts = 0};
   EXPECT(!Allowed<App>(theme));
   theme.fonts = 9;
   EXPECT(!Allowed<App>(theme));
-  theme = {{-1, 1}, app::ThemeVariant::kDark, 1};
+  theme = {.text = {.fd = -1, .bytes = 1},
+           .variant = app::ThemeVariant::kDark,
+           .fonts = 1};
   EXPECT(!Allowed<App>(theme));
   EXPECT(Allowed<App>(app::TextFontOut{fds.Next()}));
   EXPECT(!Allowed<App>(app::TextFontOut{-1}));
@@ -1255,8 +1740,8 @@ void CheckMenuLimits(Menu menu) {
 }
 
 void TestMenuLimits() {
-  CheckMenuLimits(app::SetMenu{0, "File", 0});
-  CheckMenuLimits(worker::Menu{0, "File", 0});
+  CheckMenuLimits(app::SetMenu{.menu = 0, .title = "File", .count = 0});
+  CheckMenuLimits(worker::Menu{.menu = 0, .title = "File", .count = 0});
   EXPECT(Allowed<App>(app::RemoveMenu{7}));
   EXPECT(!Allowed<App>(app::RemoveMenu{8}));
   EXPECT(Allowed<Worker>(worker::MenusEnd{false, 8}));
@@ -1266,7 +1751,8 @@ void TestMenuLimits() {
 // File-tracking R42: a list of any count crosses in batches of at most 32
 // items, whose ids, titles and shortcuts have limits; a pop-up may hold none.
 void TestBatchedMenuLimits() {
-  const app::MenuItem item{1, "Open", true, ""};
+  const app::MenuItem item{
+      .item = 1, .title = "Open", .enabled = true, .shortcut = ""};
   EXPECT(!Allowed<App>(
       app::MenuItems{0, 0, 0, 1, {app::MenuItem{2147483648U, "", true, ""}}}));
   EXPECT(!Allowed<App>(
@@ -1277,7 +1763,11 @@ void TestBatchedMenuLimits() {
       app::MenuItems{0, 0, 0, 1, {app::MenuItem{1, "x", true, Text(17)}}}));
   EXPECT(Allowed<App>(
       app::MenuItems{0, 0, 0, 1, {app::MenuItem{1, "x", true, Text(16)}}}));
-  app::MenuItems batch{2, 5, 0, 10000, std::vector<app::MenuItem>(32, item)};
+  app::MenuItems batch{.kind = 2,
+                       .target = 5,
+                       .list = 0,
+                       .count = 10000,
+                       .items = std::vector<app::MenuItem>(32, item)};
   EXPECT(Allowed<App>(batch));
   batch.items.push_back(item);
   EXPECT(!Allowed<App>(batch));
@@ -1351,16 +1841,29 @@ void CheckDesktopRequestLimits(Activate activate, Pick pick, Raise raise,
 
 void TestDesktopMessageLimits() {
   CheckDesktopFeedLimits<Worker>(
-      worker::FoundApp{15, 16, "id", "name", "bundle", "icon"},
-      worker::AppState{15, worker::RunState::kStopped, 8},
-      worker::FocusedApp{15, false});
+      worker::FoundApp{.app = 15,
+                       .count = 16,
+                       .id = "id",
+                       .name = "name",
+                       .bundle = "bundle",
+                       .icon = "icon"},
+      worker::AppState{
+          .app = 15, .state = worker::RunState::kStopped, .windows = 8},
+      worker::FocusedApp{.app = 15, .settings = false});
   CheckDesktopFeedLimits<App>(
-      app::FoundApp{15, 16, "id", "name", "bundle", "icon"},
-      app::AppState{15, app::RunState::kStopped, 8},
-      app::FocusedApp{15, false});
-  CheckDesktopRequestLimits<Worker>(worker::Activate{15}, worker::Pick{15, 1},
+      app::FoundApp{.app = 15,
+                    .count = 16,
+                    .id = "id",
+                    .name = "name",
+                    .bundle = "bundle",
+                    .icon = "icon"},
+      app::AppState{.app = 15, .state = app::RunState::kStopped, .windows = 8},
+      app::FocusedApp{.app = 15, .settings = false});
+  CheckDesktopRequestLimits<Worker>(worker::Activate{15},
+                                    worker::Pick{.app = 15, .item = 1},
                                     worker::RaiseWindow{1}, worker::Picked{1});
-  CheckDesktopRequestLimits<App>(app::Activate{15}, app::Pick{15, 1},
+  CheckDesktopRequestLimits<App>(app::Activate{15},
+                                 app::Pick{.app = 15, .item = 1},
                                  app::RaiseWindow{1}, app::Picked{1});
   EXPECT(Allowed<Worker>(worker::FocusedApp{-1, false}));
   EXPECT(Allowed<App>(app::QuitApp{15}));
@@ -1373,13 +1876,13 @@ void TestDesktopMessageLimits() {
 // Covers: desktop R54: a `window-title` names a window and a title of 1 to
 // 128 bytes, as `create-window`'s is.
 void TestWorkerWindowTitleLimits() {
-  worker::WindowTitle titled{kIdMax, Text(128)};
+  worker::WindowTitle titled{.window = kIdMax, .title = Text(128)};
   EXPECT(Allowed<Worker>(titled));
   titled.title = Text(129);
   EXPECT(!Allowed<Worker>(titled));
   titled.title.clear();
   EXPECT(!Allowed<Worker>(titled));
-  titled = {1, "x"};
+  titled = {.window = 1, .title = "x"};
   EXPECT(Allowed<Worker>(titled));
   titled.window = 0;
   EXPECT(!Allowed<Worker>(titled));
@@ -1390,30 +1893,42 @@ void TestWorkerWindowTitleLimits() {
 // Covers: desktop R54, R26: a `set-title` names a window and a title of 1 to
 // 128 bytes, and a `hovered` a window and a node.
 void TestAppTitleAndHoveredLimits() {
-  app::SetTitle titled{kIdMax, Text(128)};
+  app::SetTitle titled{.window = kIdMax, .title = Text(128)};
   EXPECT(Allowed<App>(titled));
   titled.title = Text(129);
   EXPECT(!Allowed<App>(titled));
   titled.title.clear();
   EXPECT(!Allowed<App>(titled));
-  titled = {1, "x"};
+  titled = {.window = 1, .title = "x"};
   EXPECT(Allowed<App>(titled));
   titled.window = 0;
   EXPECT(!Allowed<App>(titled));
   titled.window = kIdMax + 1;
   EXPECT(!Allowed<App>(titled));
-  app::Hovered hovered{kIdMax, kIdMax, false};
+  app::Hovered hovered{.window = kIdMax, .node = kIdMax, .inside = false};
   EXPECT(Allowed<App>(hovered));
   hovered.window = 0;
   EXPECT(!Allowed<App>(hovered));
-  hovered = {1, 0, true};
+  hovered = {.window = 1, .node = 0, .inside = true};
   EXPECT(Allowed<App>(hovered));
   hovered.node = kIdMax + 1;
   EXPECT(!Allowed<App>(hovered));
 }
 
+// Window 1, titled `x`, of 64 by 64 and at its least: each case of the window
+// limits changes it.
+app::CreateWindow SmallestWindow() {
+  return {.window = 1,
+          .title = "x",
+          .width = 64,
+          .height = 64,
+          .min_width = 64,
+          .min_height = 64,
+          .resizable = false};
+}
+
 void TestAppWindowLimits() {
-  app::CreateWindow window{1, "x", 64, 64, 64, 64, false};
+  app::CreateWindow window = SmallestWindow();
   EXPECT(Allowed<App>(window));
   window.title = Text(128);
   EXPECT(Allowed<App>(window));
@@ -1421,28 +1936,43 @@ void TestAppWindowLimits() {
   EXPECT(!Allowed<App>(window));
   window.title.clear();
   EXPECT(!Allowed<App>(window));
-  window = {kIdMax, "x", 4096, 4096, 64, 64, false};
+  window = SmallestWindow();
+  window.window = kIdMax;
+  window.width = 4096;
+  window.height = 4096;
   EXPECT(Allowed<App>(window));
   window.window = 0;
   EXPECT(!Allowed<App>(window));
   window.window = kIdMax + 1;
   EXPECT(!Allowed<App>(window));
-  window = {1, "x", 0, 0, 64, 64, false};
+  window = SmallestWindow();
+  window.width = 0;
+  window.height = 0;
   EXPECT(Allowed<App>(window));
-  window = {1, "x", -1, 64, 64, 64, false};
+  window = SmallestWindow();
+  window.width = -1;
   EXPECT(!Allowed<App>(window));
-  window = {1, "x", 4097, 64, 64, 64, false};
+  window = SmallestWindow();
+  window.width = 4097;
   EXPECT(!Allowed<App>(window));
-  window = {1, "x", 64, 4097, 64, 64, false};
+  window = SmallestWindow();
+  window.height = 4097;
   EXPECT(!Allowed<App>(window));
-  window = {1, "x", 64, 64, 63, 64, false};
+  window = SmallestWindow();
+  window.min_width = 63;
   EXPECT(!Allowed<App>(window));
-  window = {1, "x", 64, 64, 64, 4097, false};
+  window = SmallestWindow();
+  window.min_height = 4097;
   EXPECT(!Allowed<App>(window));
-  window = {1, "x", 4096, 4096, 4096, 4096, true};
+  window = {.window = 1,
+            .title = "x",
+            .width = 4096,
+            .height = 4096,
+            .min_width = 4096,
+            .min_height = 4096,
+            .resizable = true};
   EXPECT(Allowed<App>(window));
-  window = {1,    "x",  0,         0, 64, 64, false, app::WindowKind::kMenu,
-            8192, 8192, 2147483647};
+  window = MenuWindow(1, "x");
   EXPECT(Allowed<App>(window));
   window.x = 8193;
   EXPECT(!Allowed<App>(window));
@@ -1463,7 +1993,12 @@ void TestAppWindowLimits() {
 void TestAppNodeIdLimits() {
   const auto add = [](std::uint32_t window, std::uint32_t node,
                       std::uint32_t parent) {
-    return app::NodeAdd{window, node, parent, app::NodeKind::kBox, 0, 0};
+    return app::NodeAdd{.window = window,
+                        .node = node,
+                        .parent = parent,
+                        .kind = app::NodeKind::kBox,
+                        .row = 0,
+                        .before = 0};
   };
   EXPECT(Allowed<App>(add(1, 1, 0)));
   EXPECT(Allowed<App>(add(1, kIdMax, kIdMax)));
@@ -1480,7 +2015,12 @@ void TestAppNodeIdLimits() {
 // `node-add`'s `row` and `before`: a row from 0 to 999,999, and a `before`
 // node id of any node.
 void TestAppNodeAddLimits() {
-  app::NodeAdd add{1, 1, 0, app::NodeKind::kButton, 0, 0};
+  app::NodeAdd add{.window = 1,
+                   .node = 1,
+                   .parent = 0,
+                   .kind = app::NodeKind::kButton,
+                   .row = 0,
+                   .before = 0};
   EXPECT(Allowed<App>(add));
   for (const app::NodeKind kind :
        {app::NodeKind::kField, app::NodeKind::kScroll, app::NodeKind::kList}) {
@@ -1501,7 +2041,7 @@ void TestAppNodeAddLimits() {
 // where `auto` or `none` is one, and the strings' lengths.
 void TestAppItemLimits() {
   const auto item_allowed = [](const app::Item &item) {
-    const app::SetRegion region{1, 1, item};
+    const app::SetRegion region{.window = 1, .node = 1, .item = item};
     return Allowed<App>(region);
   };
   EXPECT(item_allowed(app::Item{}));
@@ -1594,8 +2134,17 @@ void TestAppBoxLimits() {
 // Covers: toolkit-polish R15: a text names no control, or one.
 void TestAppLabelForLimits() {
   const auto text = [](std::int32_t label_for) {
-    const app::SetText set{1,  1,  app::Item{}, "", "",       "",
-                           {}, {}, 0,           {}, label_for};
+    const app::SetText set{.window = 1,
+                           .node = 1,
+                           .item = app::Item{},
+                           .text = "",
+                           .font = "",
+                           .colour = "",
+                           .align = {},
+                           .wrap = {},
+                           .max_lines = 0,
+                           .overflow = {},
+                           .label_for = label_for};
     return Allowed<App>(set);
   };
   EXPECT(app::SetText{}.label_for == -1);
@@ -1606,16 +2155,16 @@ void TestAppLabelForLimits() {
 }
 
 void TestAppKindLimits() {
-  app::SetText text{1,
-                    1,
-                    app::Item{},
-                    Text(4096),
-                    Text(64),
-                    Text(64),
-                    app::TextAlign::kStart,
-                    app::TextWrap::kNone,
-                    1000,
-                    app::Overflow::kClip};
+  app::SetText text{.window = 1,
+                    .node = 1,
+                    .item = app::Item{},
+                    .text = Text(4096),
+                    .font = Text(64),
+                    .colour = Text(64),
+                    .align = app::TextAlign::kStart,
+                    .wrap = app::TextWrap::kNone,
+                    .max_lines = 1000,
+                    .overflow = app::Overflow::kClip};
   EXPECT(Allowed<App>(text));
   text.text = Text(4097);
   EXPECT(!Allowed<App>(text));
@@ -1629,7 +2178,12 @@ void TestAppKindLimits() {
   text.max_lines = 1001;
   EXPECT(!Allowed<App>(text));
 
-  app::SetList list{1, 1, app::Item{}, app::Container{}, 1000000, 1};
+  app::SetList list{.window = 1,
+                    .node = 1,
+                    .item = app::Item{},
+                    .container = app::Container{},
+                    .rows = 1000000,
+                    .row_height = 1};
   EXPECT(Allowed<App>(list));
   list.row_height = 1024;
   EXPECT(Allowed<App>(list));
@@ -1641,8 +2195,16 @@ void TestAppKindLimits() {
   list.rows = 1000001;
   EXPECT(!Allowed<App>(list));
 
-  app::SetField field{1,  1, app::Item{}, app::Container{}, "", "", "",
-                      "", 1, true};
+  app::SetField field{.window = 1,
+                      .node = 1,
+                      .item = app::Item{},
+                      .container = app::Container{},
+                      .text = "",
+                      .placeholder = "",
+                      .font = "",
+                      .colour = "",
+                      .max_length = 1,
+                      .first_focus = true};
   EXPECT(Allowed<App>(field));
   field.max_length = 1024;
   field.text = Text(1024);
@@ -1676,9 +2238,15 @@ void TestAppMotionLimits() {
                                           app::Easing::kLinear}));
   EXPECT(!Allowed<App>(app::SetTransition{0, 0, app::Property::kFill, "0",
                                           app::Easing::kLinear}));
-  app::Animate animate{1,        0,   app::Property::kColour, Text(64),
-                       Text(64), "0", app::Easing::kLinear,   1000,
-                       false};
+  app::Animate animate{.window = 1,
+                       .node = 0,
+                       .property = app::Property::kColour,
+                       .from = Text(64),
+                       .to = Text(64),
+                       .duration = "0",
+                       .easing = app::Easing::kLinear,
+                       .repeat = 1000,
+                       .alternate = false};
   EXPECT(Allowed<App>(animate));
   animate.repeat = 1001;
   EXPECT(!Allowed<App>(animate));
@@ -1708,7 +2276,14 @@ void TestAppWorkerMessageLimits() {
 }
 
 app::SetSurfaceOut ValidSurface(Descriptors *fds) {
-  return {1, 1, app::Item{}, {fds->Next(), 4}, 1, 1, 4, false};
+  return {.window = 1,
+          .node = 1,
+          .item = app::Item{},
+          .pixels = {.fd = fds->Next(), .bytes = 4},
+          .pixel_width = 1,
+          .pixel_height = 1,
+          .stride = 4,
+          .alpha = false};
 }
 
 void TestAppSurfaceLimits() {
@@ -1974,17 +2549,26 @@ int main() {
   TestAppMotionLimits();
   TestAppWorkerMessageLimits();
   TestAppSurfaceLimits();
-  CheckText<Devices>(
-      [](const std::string &text) { return Encode(devices::Open{0, text}); });
+  CheckText<Devices>([](const std::string &text) {
+    return Encode(devices::Open{.flags = 0, .path = text});
+  });
   CheckText<Processes>([](const std::string &text) {
     return Encode(processes::StartTestClient{text});
   });
   CheckText<Worker>([](const std::string &text) {
-    return Encode(worker::Window{1, text, kSmallestWindow, kSmallestWindow});
+    return Encode(worker::Window{.window = 1,
+                                 .title = text,
+                                 .width = kSmallestWindow,
+                                 .height = kSmallestWindow});
   });
   CheckText<App>([](const std::string &text) {
-    return Encode(app::CreateWindow{1, text, kSmallestWindow, kSmallestWindow,
-                                    kSmallestWindow, kSmallestWindow, false});
+    return Encode(app::CreateWindow{.window = 1,
+                                    .title = text,
+                                    .width = kSmallestWindow,
+                                    .height = kSmallestWindow,
+                                    .min_width = kSmallestWindow,
+                                    .min_height = kSmallestWindow,
+                                    .resizable = false});
   });
   // The tests run one after another, and the folder only says where a
   // developer's run writes.

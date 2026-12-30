@@ -39,7 +39,7 @@ struct Outcome {
 
 Outcome Run(const Request &request, List list) {
   const std::expected<bool, Refusal> result = Apply(request, list);
-  return {result, std::move(list)};
+  return {.result = result, .list = std::move(list)};
 }
 
 Outcome Pin(const std::string &path, const List &list) {
@@ -61,7 +61,7 @@ List Pins(std::size_t count) {
 
 Outcome Follow(const std::string &from, const std::string &to,
                const List &list) {
-  return Run(FollowRequest{from, to}, list);
+  return Run(FollowRequest{.from = from, .to = to}, list);
 }
 
 Outcome Drop(const std::string &path, const List &list) {

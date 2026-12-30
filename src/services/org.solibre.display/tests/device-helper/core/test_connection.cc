@@ -41,7 +41,8 @@ constexpr std::uint32_t kReadWrite = 2;
 
 Handled Open(Connection &connection, std::string_view path,
              std::uint32_t flags = kReadWrite) {
-  return connection.Handle(devices::Open{flags, std::string(path)});
+  return connection.Handle(
+      devices::Open{.flags = flags, .path = std::string(path)});
 }
 
 Handled Close(Connection &connection, DeviceHandle handle) {

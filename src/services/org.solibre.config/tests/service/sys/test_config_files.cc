@@ -382,9 +382,9 @@ struct SyncLog {
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
 std::vector<PendingWrite> Batch() {
-  return {PendingWrite{Config(2, "settings"), "one\n"},
-          PendingWrite{Config(2, "other"), "two\n"},
-          PendingWrite{Config(3, "settings"), "three\n"}};
+  return {PendingWrite{.address = Config(2, "settings"), .text = "one\n"},
+          PendingWrite{.address = Config(2, "other"), .text = "two\n"},
+          PendingWrite{.address = Config(3, "settings"), .text = "three\n"}};
 }
 
 // A scenario is a run of checks, each a branch to the linter.
@@ -462,8 +462,8 @@ void TestFlushFailsAnItemWhoseFileSyncFailsAndLeavesNoStaging(
     return ++syncs == 1 ? -1 : 0;
   });
   const std::vector<PendingWrite> batch = {
-      PendingWrite{Config(2, "settings"), "new\n"},
-      PendingWrite{Config(2, "other"), "two\n"}};
+      PendingWrite{.address = Config(2, "settings"), .text = "new\n"},
+      PendingWrite{.address = Config(2, "other"), .text = "two\n"}};
   const auto results = files.Flush(batch);
   CHECK(ft::FailedWith(results[0], ENOSPC));
   CHECK(results[1].has_value());

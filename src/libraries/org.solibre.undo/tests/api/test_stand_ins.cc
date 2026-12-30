@@ -41,8 +41,9 @@ struct Writes {
 // Registers a step named `name` that writes `letter` to `order`, under `key`.
 void Hold(UndoStack &stack, const char *name, std::string &order, char letter,
           const StepKey &key) {
-  Expect(
-      stack.StandIns().Register(name, Writes{&order, letter}, key).has_value());
+  Expect(stack.StandIns()
+             .Register(name, Writes{.order = &order, .letter = letter}, key)
+             .has_value());
 }
 
 // A stand-in's reversal that registers its opposite, as a Typing step's does.
@@ -51,7 +52,8 @@ struct Flips {
   bool redo;
   UndoResult operator()() const {
     const auto opposite = stack->StandIns().Register(
-        "Typing", Flips{stack, !redo}, StepKey{2, 1});
+        "Typing", Flips{.stack = stack, .redo = !redo},
+        StepKey{.owner = 2, .detail = 1});
     Expect(opposite.has_value());
     return UndoResult::kChanged;
   }
@@ -61,10 +63,9 @@ void TestAKeyedStepIsAStepOfItsOwnPlacedAboveAnOpenGroupsStep() {
   UndoStack stack;
   std::string order;
   Expect(stack.BeginGroup().has_value());
-  Expect(stack.Register("Outer", Writes{&order, 'O'}).has_value());
-  Expect(stack.StandIns()
-             .Register("Typing", Writes{&order, 'T'}, StepKey{1, 1})
+  Expect(stack.Register("Outer", Writes{.order = &order, .letter = 'O'})
              .has_value());
+  Hold(stack, "Typing", order, 'T', StepKey{.owner = 1, .detail = 1});
   Expect(stack.EndGroup().has_value());
   stack.EndTurn();
   Expect(stack.UndoName() == "Typing");
@@ -76,11 +77,11 @@ void TestAKeyedStepIsAStepOfItsOwnPlacedAboveAnOpenGroupsStep() {
 void TestKeyedStepsAndAppStepsOfOneTurnKeepTheOrderTheyCameIn() {
   UndoStack stack;
   std::string order;
-  Expect(stack.Register("First", Writes{&order, 'A'}).has_value());
-  Expect(stack.StandIns()
-             .Register("Typing", Writes{&order, 'T'}, StepKey{1, 1})
+  Expect(stack.Register("First", Writes{.order = &order, .letter = 'A'})
              .has_value());
-  Expect(stack.Register("Second", Writes{&order, 'B'}).has_value());
+  Hold(stack, "Typing", order, 'T', StepKey{.owner = 1, .detail = 1});
+  Expect(stack.Register("Second", Writes{.order = &order, .letter = 'B'})
+             .has_value());
   stack.EndTurn();
   for (int step = 0; step < 3; ++step) {
     Expect(stack.Undo().has_value());
@@ -92,10 +93,9 @@ void TestAKeyedStepIsKeptWhilePaused() {
   UndoStack stack;
   std::string order;
   stack.Pause();
-  Expect(stack.Register("Paused", Writes{&order, 'P'}).has_value());
-  Expect(stack.StandIns()
-             .Register("Typing", Writes{&order, 'T'}, StepKey{1, 1})
+  Expect(stack.Register("Paused", Writes{.order = &order, .letter = 'P'})
              .has_value());
+  Hold(stack, "Typing", order, 'T', StepKey{.owner = 1, .detail = 1});
   Expect(stack.Resume().has_value());
   stack.EndTurn();
   Expect(stack.Undo().has_value());
@@ -107,8 +107,9 @@ void TestAKeyedStepThatCannotBeHeldGivesNoMemoryAndChangesNothing() {
   UndoStack stack(memory);
   memory.FailFrom(0);
   std::string order;
-  const auto refused =
-      stack.StandIns().Register("Typing", Writes{&order, 'T'}, StepKey{1, 1});
+  const auto refused = stack.StandIns().Register(
+      "Typing", Writes{.order = &order, .letter = 'T'},
+      StepKey{.owner = 1, .detail = 1});
   Expect(!refused.has_value() && refused.error() == Error::kNoMemory);
   memory.FailFrom(-1);
   stack.EndTurn();
@@ -118,7 +119,8 @@ void TestAKeyedStepThatCannotBeHeldGivesNoMemoryAndChangesNothing() {
 void TestAReversalRegistersItsOppositeAsAKeyedStep() {
   UndoStack stack;
   Expect(stack.StandIns()
-             .Register("Typing", Flips{&stack, false}, StepKey{2, 1})
+             .Register("Typing", Flips{.stack = &stack, .redo = false},
+                       StepKey{.owner = 2, .detail = 1})
              .has_value());
   stack.EndTurn();
   Expect(stack.Undo().has_value());
@@ -131,9 +133,9 @@ void TestDropIfDropsEachStepWhoseKeyItAcceptsUnrun() {
   UndoStack stack;
   std::string order;
   auto &stand_ins = stack.StandIns();
-  Hold(stack, "A", order, 'A', StepKey{5, 1});
-  Hold(stack, "B", order, 'B', StepKey{6, 1});
-  Hold(stack, "C", order, 'C', StepKey{5, 2});
+  Hold(stack, "A", order, 'A', StepKey{.owner = 5, .detail = 1});
+  Hold(stack, "B", order, 'B', StepKey{.owner = 6, .detail = 1});
+  Hold(stack, "C", order, 'C', StepKey{.owner = 5, .detail = 2});
   stack.EndTurn();
   stand_ins.DropIf([](const StepKey &key) { return key.owner == 5; });
   Expect(order.empty());
@@ -145,7 +147,9 @@ void TestAStepOfNoOwnerIsNeverOffered() {
   UndoStack stack;
   std::string order;
   auto &stand_ins = stack.StandIns();
-  Expect(stand_ins.Register("None", Writes{&order, 'N'}, StepKey{0, 1})
+  Expect(stand_ins
+             .Register("None", Writes{.order = &order, .letter = 'N'},
+                       StepKey{.owner = 0, .detail = 1})
              .has_value());
   stack.EndTurn();
   stand_ins.DropIf([](const StepKey &) { return true; });
@@ -155,8 +159,10 @@ void TestAStepOfNoOwnerIsNeverOffered() {
 void TestDropIfDropsRedoSteps() {
   UndoStack stack;
   auto &stand_ins = stack.StandIns();
-  Expect(
-      stand_ins.Register("A", Flips{&stack, false}, StepKey{2, 1}).has_value());
+  Expect(stand_ins
+             .Register("A", Flips{.stack = &stack, .redo = false},
+                       StepKey{.owner = 2, .detail = 1})
+             .has_value());
   stack.EndTurn();
   Expect(stack.Undo().has_value() && stack.CanRedo());
   stand_ins.DropIf([](const StepKey &key) { return key.owner == 2; });
@@ -167,7 +173,7 @@ void TestDroppingTheStepAtTheCleanMarkLosesIt() {
   UndoStack stack;
   std::string order;
   auto &stand_ins = stack.StandIns();
-  Hold(stack, "A", order, 'A', StepKey{5, 1});
+  Hold(stack, "A", order, 'A', StepKey{.owner = 5, .detail = 1});
   stack.EndTurn();
   Expect(stack.SetClean().has_value() && stack.IsClean());
   stand_ins.DropIf([](const StepKey &key) { return key.owner == 5; });
@@ -178,7 +184,8 @@ void TestDroppingTheStepAtTheCleanMarkLosesIt() {
 void ExpectSpoiledUntilTheNextMark(void (StandIns::*spoil)()) {
   UndoStack stack;
   std::string order;
-  Expect(stack.Register("A", Writes{&order, 'A'}).has_value());
+  Expect(
+      stack.Register("A", Writes{.order = &order, .letter = 'A'}).has_value());
   stack.EndTurn();
   Expect(stack.SetClean().has_value() && stack.IsClean());
   (stack.StandIns().*spoil)();
@@ -199,7 +206,8 @@ void TestOnBreakRunsAfterEachAppStepAndEachMarkOrRemovalThatSucceeds() {
   std::string order;
   int breaks = 0;
   stack.StandIns().OnBreak([&breaks] { ++breaks; });
-  Expect(stack.Register("App", Writes{&order, 'A'}).has_value());
+  Expect(stack.Register("App", Writes{.order = &order, .letter = 'A'})
+             .has_value());
   Expect(breaks == 1);
   Expect(stack.SetClean().has_value());
   Expect(breaks == 2);
@@ -213,7 +221,8 @@ void TestOnBreakDoesNotRunForAStandIn() {
   stack.StandIns().OnBreak([&breaks] { ++breaks; });
   // A stand-in is not an app's step.
   Expect(stack.StandIns()
-             .Register("Typing", Flips{&stack, false}, StepKey{2, 1})
+             .Register("Typing", Flips{.stack = &stack, .redo = false},
+                       StepKey{.owner = 2, .detail = 1})
              .has_value());
   Expect(breaks == 0);
 }
@@ -233,8 +242,10 @@ void TestOnBreakDoesNotRunForAStepThatFails() {
   std::string order;
   int breaks = 0;
   stack.StandIns().OnBreak([&breaks] { ++breaks; });
-  Expect(stack.Register(std::string(60, 'x'), Writes{&order, 'A'}).error() ==
-         Error::kOutOfRange);
+  Expect(stack
+             .Register(std::string(60, 'x'),
+                       Writes{.order = &order, .letter = 'A'})
+             .error() == Error::kOutOfRange);
   Expect(breaks == 0);
 }
 
@@ -243,7 +254,8 @@ void TestOnBreakDoesNotRunForAReversal() {
   int breaks = 0;
   stack.StandIns().OnBreak([&breaks] { ++breaks; });
   std::string order;
-  Expect(stack.Register("Typed", Writes{&order, 'A'}).has_value());
+  Expect(stack.Register("Typed", Writes{.order = &order, .letter = 'A'})
+             .has_value());
   stack.EndTurn();
   const int before = breaks;
   // What a reversal registers while Undo runs is the opposite, not new work.
@@ -257,9 +269,12 @@ void TestResetDropsTheKeyedStepsAndTheOnBreakHandler() {
   int breaks = 0;
   auto &stand_ins = stack.StandIns();
   stand_ins.OnBreak([&breaks] { ++breaks; });
-  Expect(stack.Register("App", Writes{&order, 'A'}).has_value());
+  Expect(stack.Register("App", Writes{.order = &order, .letter = 'A'})
+             .has_value());
   stack.EndTurn();
-  Expect(stand_ins.Register("Typing", Writes{&order, 'T'}, StepKey{1, 1})
+  Expect(stand_ins
+             .Register("Typing", Writes{.order = &order, .letter = 'T'},
+                       StepKey{.owner = 1, .detail = 1})
              .has_value());
   stack.EndTurn();
   stand_ins.Reset();
@@ -267,7 +282,8 @@ void TestResetDropsTheKeyedStepsAndTheOnBreakHandler() {
   // The keyed step is gone, and the app's stays.
   Expect(stack.UndoName() == "App");
   const int before = breaks;
-  Expect(stack.Register("Again", Writes{&order, 'B'}).has_value());
+  Expect(stack.Register("Again", Writes{.order = &order, .letter = 'B'})
+             .has_value());
   Expect(breaks == before);
 }
 
@@ -281,7 +297,9 @@ struct Twins {
   UndoResult operator()() const {
     order->push_back(letter);
     const auto twin = stack->StandIns().Register(
-        "Reload", Twins{stack, order, key, letter}, key);
+        "Reload",
+        Twins{.stack = stack, .order = order, .key = key, .letter = letter},
+        key);
     Expect(twin.has_value());
     return UndoResult::kChanged;
   }
@@ -291,16 +309,28 @@ struct Twins {
 void HoldTwin(UndoStack &stack, std::string &order, const StepKey &key,
               char letter = 'T') {
   Expect(stack.StandIns()
-             .Register("Reload", Twins{&stack, &order, key, letter}, key)
+             .Register("Reload",
+                       Twins{.stack = &stack,
+                             .order = &order,
+                             .key = key,
+                             .letter = letter},
+                       key)
              .has_value());
+}
+
+// The key (2, 7), with a twin-making step held under it as the stack's last
+// turn.
+StepKey HoldTwinForATurn(UndoStack &stack, std::string &order) {
+  const StepKey key{.owner = 2, .detail = 7};
+  HoldTwin(stack, order, key);
+  stack.EndTurn();
+  return key;
 }
 
 void TestRestorePutsTheLatestUndoneStepBackUnrun() {
   UndoStack stack;
   std::string order;
-  const StepKey key{2, 7};
-  HoldTwin(stack, order, key);
-  stack.EndTurn();
+  const StepKey key = HoldTwinForATurn(stack, order);
   Expect(stack.Undo().has_value() && stack.CanRedo() && !stack.CanUndo());
   Expect(order == "T");
   Expect(stack.StandIns().Restore(key));
@@ -311,9 +341,7 @@ void TestRestorePutsTheLatestUndoneStepBackUnrun() {
 void TestAnAlreadyPutBackStepIsNotRestoredAgain() {
   UndoStack stack;
   std::string order;
-  const StepKey key{2, 7};
-  HoldTwin(stack, order, key);
-  stack.EndTurn();
+  const StepKey key = HoldTwinForATurn(stack, order);
   Expect(stack.Undo().has_value());
   Expect(stack.StandIns().Restore(key));
   Expect(!stack.StandIns().Restore(key));
@@ -323,9 +351,7 @@ void TestAnAlreadyPutBackStepIsNotRestoredAgain() {
 void TestRestoreLeavesTheCleanMarkWhereItWas() {
   UndoStack stack;
   std::string order;
-  const StepKey key{2, 7};
-  HoldTwin(stack, order, key);
-  stack.EndTurn();
+  const StepKey key = HoldTwinForATurn(stack, order);
   Expect(stack.SetClean().has_value() && stack.IsClean());
   Expect(stack.Undo().has_value() && !stack.IsClean());
   Expect(stack.StandIns().Restore(key));
@@ -334,9 +360,9 @@ void TestRestoreLeavesTheCleanMarkWhereItWas() {
 
 void TestRestorePutsTheLatestRedoneStepBackUnrun() {
   UndoStack stack;
-  const StepKey key{2, 1};
+  const StepKey key{.owner = 2, .detail = 1};
   Expect(stack.StandIns()
-             .Register("Typing", Flips{&stack, false}, key)
+             .Register("Typing", Flips{.stack = &stack, .redo = false}, key)
              .has_value());
   stack.EndTurn();
   Expect(stack.Undo().has_value() && stack.Redo().has_value());
@@ -350,8 +376,8 @@ void TestRestorePutsTheLatestRedoneStepBackUnrun() {
 void TestRestoreRefusesAStepThatIsNotTheLatestRun() {
   UndoStack stack;
   std::string order;
-  const StepKey first{2, 1};
-  const StepKey second{2, 2};
+  const StepKey first{.owner = 2, .detail = 1};
+  const StepKey second{.owner = 2, .detail = 2};
   HoldTwin(stack, order, first, 'A');
   HoldTwin(stack, order, second, 'B');
   stack.EndTurn();
@@ -370,11 +396,11 @@ void TestRestoreRefusesAStepThatIsNotTheLatestRun() {
 void TestRestoreNeverMatchesTheNoOwnerKey() {
   UndoStack stack;
   std::string order;
-  const StepKey none{0, 0};
+  const StepKey none{.owner = 0, .detail = 0};
   HoldTwin(stack, order, none);
   stack.EndTurn();
   Expect(stack.Undo().has_value());
-  Expect(!stack.StandIns().Restore(StepKey{0, 0}));
+  Expect(!stack.StandIns().Restore(StepKey{.owner = 0, .detail = 0}));
   Expect(stack.CanRedo() && !stack.CanUndo());
 }
 
@@ -388,7 +414,10 @@ struct RestoresWhileRunning {
   UndoResult operator()() const {
     *answer = stack->StandIns().Restore(other);
     const auto twin = stack->StandIns().Register(
-        "Reload", RestoresWhileRunning{stack, key, other, answer}, key);
+        "Reload",
+        RestoresWhileRunning{
+            .stack = stack, .key = key, .other = other, .answer = answer},
+        key);
     Expect(twin.has_value());
     return UndoResult::kChanged;
   }
@@ -398,12 +427,15 @@ void TestRestoreRefusesWhileTheStackRuns() {
   UndoStack stack;
   std::string order;
   bool answer = true;
-  const StepKey first{2, 1};
-  const StepKey second{2, 2};
+  const StepKey first{.owner = 2, .detail = 1};
+  const StepKey second{.owner = 2, .detail = 2};
   HoldTwin(stack, order, first);
   Expect(stack.StandIns()
              .Register("Asks",
-                       RestoresWhileRunning{&stack, second, first, &answer},
+                       RestoresWhileRunning{.stack = &stack,
+                                            .key = second,
+                                            .other = first,
+                                            .answer = &answer},
                        second)
              .has_value());
   stack.EndTurn();

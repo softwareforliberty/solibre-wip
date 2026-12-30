@@ -165,7 +165,8 @@ UniqueFd ConnectAndGreet(const std::string &socket) {
   UniqueFd client = ConnectWithLimit(socket);
   Expect(client.Valid());
   Expect(Take(client.Get()).has_value());
-  Give(client.Get(), devices::Encode(devices::Hello{1, 1}));
+  Give(client.Get(),
+       devices::Encode(devices::Hello{.min_version = 1, .max_version = 1}));
   return client;
 }
 
@@ -459,7 +460,8 @@ void TestAnInputMadeAgainAfterTheRulesEndsServeWithFatal(
     const UniqueFd client =
         ConnectAndGreet(tree.Root() + "/run/" +
                         std::string(solibre::display::kDeviceSocketPath));
-    Give(client.Get(), devices::Encode(devices::Open{2, "/devs/input/event3"}));
+    Give(client.Get(), devices::Encode(devices::Open{
+                           .flags = 2, .path = "/devs/input/event3"}));
     // The helper ends with no reply to the open.
     Expect(!solibre::display::ReceivePacket(client.Get(), devices::kMaxSize)
                 .has_value());
@@ -492,8 +494,8 @@ void TestAServedHelperOpensClosesAcceptsAgainAndStopsOnSigterm(
   if (Hear(ready.read_end.Get())) {
     {
       const UniqueFd first = ConnectAndGreet(socket);
-      Give(first.Get(),
-           devices::Encode(devices::Open{2, "/devs/input/event3"}));
+      Give(first.Get(), devices::Encode(devices::Open{
+                            .flags = 2, .path = "/devs/input/event3"}));
       const auto opened = Take(first.Get());
       const auto *node =
           opened ? std::get_if<devices::Opened>(&*opened) : nullptr;

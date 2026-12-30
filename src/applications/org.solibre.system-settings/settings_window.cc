@@ -23,7 +23,7 @@ namespace {
 // window, in logical units.
 constexpr std::string_view kTitle = "System Settings";
 constexpr std::string_view kSwitchText = "Dark mode";
-constexpr toolkit::Size kWindowSize{400, 72};
+constexpr toolkit::Size kWindowSize{.width = 400, .height = 72};
 constexpr std::string_view kNotPermitted =
     "not permitted to change the variant";
 

@@ -38,8 +38,8 @@
 namespace solibre::demo {
 namespace {
 
-constexpr toolkit::Size kWindowSize{900, 640};
-constexpr toolkit::Size kWindowMinimum{360, 480};
+constexpr toolkit::Size kWindowSize{.width = 900, .height = 640};
+constexpr toolkit::Size kWindowMinimum{.width = 360, .height = 480};
 constexpr int kNarrow = 520;
 constexpr int kWide = 720;
 
@@ -80,8 +80,11 @@ toolkit::SidebarPage SidebarPageOf(const PageSpec &spec, BuiltPage &built,
   page.children.reserve(spec.sections.size());
   for (std::size_t at = 0; at < spec.sections.size(); ++at) {
     const SectionSpec &section = spec.sections.at(at);
-    page.children.push_back(toolkit::SidebarSection{
-        section.title, section.keywords, view, *built.targets.at(at)});
+    page.children.push_back(
+        toolkit::SidebarSection{.title = section.title,
+                                .keywords = section.keywords,
+                                .view = view,
+                                .target = *built.targets.at(at)});
   }
   return page;
 }

@@ -24,7 +24,8 @@ RunState Told(RunState state) {
 std::vector<DesktopMessage> FocusedSet(const FocusedView &view) {
   std::vector<DesktopMessage> set;
   set.emplace_back(DesktopFocusedApp{
-      view.app ? static_cast<std::int32_t>(*view.app) : -1, view.settings});
+      .app = view.app ? static_cast<std::int32_t>(*view.app) : -1,
+      .settings = view.settings});
   set.emplace_back(DesktopFocusedMenusEnd{});
   return set;
 }
@@ -36,15 +37,20 @@ std::vector<DesktopMessage> DesktopFeed::Changes(const FoundApps &apps,
   for (std::size_t each = 0; each < apps.Size(); ++each) {
     if (each >= found_.size() || !found_[each]) {
       const FoundApp &app = apps.At(each);
-      changes.emplace_back(DesktopFoundApp{static_cast<std::uint32_t>(each),
-                                           count, app.id, app.name, app.path,
-                                           app.icon});
+      changes.emplace_back(
+          DesktopFoundApp{.app = static_cast<std::uint32_t>(each),
+                          .count = count,
+                          .id = app.id,
+                          .name = app.name,
+                          .bundle = app.path,
+                          .icon = app.icon});
     }
   }
   for (std::size_t each = 0; each < view.apps.size(); ++each) {
     const DesktopAppState now{
-        static_cast<std::uint32_t>(each), Told(view.apps[each].state),
-        static_cast<std::uint32_t>(view.apps[each].windows)};
+        .app = static_cast<std::uint32_t>(each),
+        .state = Told(view.apps[each].state),
+        .windows = static_cast<std::uint32_t>(view.apps[each].windows)};
     if (each >= told_.size() || told_[each] != now) {
       changes.emplace_back(now);
     }

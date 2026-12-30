@@ -53,7 +53,7 @@ std::expected<std::optional<Incoming>, int> HelperLink::ReceiveWithin(
     // Rounded up, so that a wait never ends before its bound.
     const auto left = std::chrono::ceil<std::chrono::milliseconds>(
         deadline - std::chrono::steady_clock::now());
-    pollfd waiting{socket_.Get(), POLLIN, 0};
+    pollfd waiting{.fd = socket_.Get(), .events = POLLIN, .revents = 0};
     const int ready = ::poll(
         &waiting, 1, static_cast<int>(std::max<std::int64_t>(left.count(), 0)));
     if (ready > 0) {
@@ -77,7 +77,7 @@ bool HelperLink::ProcessEnded() const {
   if (!pidfd_.Valid()) {
     return false;
   }
-  pollfd waiting{pidfd_.Get(), POLLIN, 0};
+  pollfd waiting{.fd = pidfd_.Get(), .events = POLLIN, .revents = 0};
   return ::poll(&waiting, 1, 0) > 0;
 }
 

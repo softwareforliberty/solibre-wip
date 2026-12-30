@@ -29,7 +29,7 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace solibre::demo::testing {
 
-inline constexpr display::SizeD kWindowSize{900, 640};
+inline constexpr display::SizeD kWindowSize{.width = 900, .height = 640};
 // The split view that holds the sidebar and the pages: the window's content,
 // which asks the worker for its size.
 inline constexpr std::uint32_t kSplit = 1;
@@ -63,12 +63,13 @@ class Case {
       const auto height = static_cast<std::int32_t>(size.height);
       solibre::testing::Expect(
           joined_.stage.Core()
-              .OnCore(display::protocol::worker::Resize{kWindow, width, height})
+              .OnCore(display::protocol::worker::Resize{
+                  .window = kWindow, .width = width, .height = height})
               .has_value());
       // The worker tells the app how wide the split view is, which the
       // sidebar's auto mode follows.
-      joined_.stage.Output().ToApp(
-          display::protocol::app::BoxSized{kWindow, kSplit, width, height});
+      joined_.stage.Output().ToApp(display::protocol::app::BoxSized{
+          .window = kWindow, .node = kSplit, .width = width, .height = height});
     });
   }
 
@@ -88,10 +89,10 @@ class Case {
   // Gives the window the keyboard focus, which a pop-up's owner needs.
   void Focus() {
     Step([this] {
-      solibre::testing::Expect(
-          joined_.stage.Core()
-              .OnCore(display::protocol::worker::Focus{kWindow, true})
-              .has_value());
+      solibre::testing::Expect(joined_.stage.Core()
+                                   .OnCore(display::protocol::worker::Focus{
+                                       .window = kWindow, .focused = true})
+                                   .has_value());
     });
   }
 
@@ -205,7 +206,10 @@ inline void PressButton(Case &shot, const std::string &label) {
   const std::uint32_t button = ButtonLabelled(shot.Loop(), label);
   solibre::testing::Expect(button != 0, label);
   shot.Joined().stage.Output().ToApp(display::protocol::app::Region{
-      kWindow, button, display::protocol::app::RegionKind::kClicked, 1});
+      .window = kWindow,
+      .region = button,
+      .kind = display::protocol::app::RegionKind::kClicked,
+      .count = 1});
 }
 
 // A click on the compact strip's button for the page `title`.

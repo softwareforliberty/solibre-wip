@@ -139,11 +139,11 @@ struct Layout {
 void TestAPressIsTheParagraphsStartAndThePointWithinIt() {
   Layout l("aaaa bbbb cccc\nxy");
   // The first paragraph holds two lines, 0 to 32; the second starts at 15.
-  auto place = DrawnText::PlaceOfPress(l.area, l.rope, {24, 20});
+  auto place = DrawnText::PlaceOfPress(l.area, l.rope, {.x = 24, .y = 20});
   Expect(place.paragraph == 0 && place.x == 24 && place.y == 20);
   AreaLayoutLines lines(l.area, l.rope);
   const double second = lines.PlaceOf(15).top;
-  place = DrawnText::PlaceOfPress(l.area, l.rope, {5, second + 3});
+  place = DrawnText::PlaceOfPress(l.area, l.rope, {.x = 5, .y = second + 3});
   Expect(place.paragraph == 15 && place.x == 5 && place.y == 3);
 }
 

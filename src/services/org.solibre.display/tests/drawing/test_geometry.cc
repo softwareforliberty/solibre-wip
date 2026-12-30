@@ -29,7 +29,8 @@ void TestRoundOutHoldsTheWholeRectangle() {
 }
 
 void TestToDeviceMultipliesEveryLength() {
-  const RectF device = ToDevice(RectF{1, 2, 3, 4}, 1.5);
+  const RectF device =
+      ToDevice(RectF{.x = 1, .y = 2, .width = 3, .height = 4}, 1.5);
   CHECK(device.x == 1.5);
   CHECK(device.y == 3);
   CHECK(device.width == 4.5);
@@ -78,7 +79,7 @@ void TestIntersectAndBounding() {
 }
 
 void TestContains() {
-  const PixelRect rect{0, 0, 10, 10};
+  const PixelRect rect{.x = 0, .y = 0, .width = 10, .height = 10};
   CHECK(rect.Contains({2, 2, 3, 3}));
   CHECK(rect.Contains(rect));
   CHECK(rect.Contains({}));
@@ -90,32 +91,32 @@ void TestContains() {
 
 void TestAddDropsWhatIsInsideAndReplacesWhatItHolds() {
   Region region;
-  region.Add({0, 0, 10, 10});
-  region.Add({2, 2, 3, 3});
+  region.Add({.x = 0, .y = 0, .width = 10, .height = 10});
+  region.Add({.x = 2, .y = 2, .width = 3, .height = 3});
   region.Add(PixelRect{});
   CHECK(region.Rects().size() == 1);
-  region.Add({20, 0, 2, 2});
-  region.Add({21, 0, 1, 1});
+  region.Add({.x = 20, .y = 0, .width = 2, .height = 2});
+  region.Add({.x = 21, .y = 0, .width = 1, .height = 1});
   CHECK(region.Rects().size() == 2);
-  region.Add({-1, -1, 30, 30});
+  region.Add({.x = -1, .y = -1, .width = 30, .height = 30});
   CHECK(region.Rects().size() == 1);
   CHECK(region.Rects()[0] == (PixelRect{-1, -1, 30, 30}));
 }
 
 void TestOverlappingRectanglesAreKept() {
   Region region;
-  region.Add({0, 0, 10, 10});
-  region.Add({5, 5, 10, 10});
+  region.Add({.x = 0, .y = 0, .width = 10, .height = 10});
+  region.Add({.x = 5, .y = 5, .width = 10, .height = 10});
   CHECK(region.Rects().size() == 2);
 }
 
 void TestASeventeenthRectangleMakesOneBoundingRectangle() {
   Region region;
   for (int i = 0; i < 16; ++i) {
-    region.Add({i * 10, 0, 5, 5});
+    region.Add({.x = i * 10, .y = 0, .width = 5, .height = 5});
   }
   CHECK(region.Rects().size() == 16);
-  region.Add({0, 100, 5, 5});
+  region.Add({.x = 0, .y = 100, .width = 5, .height = 5});
   CHECK(region.Rects().size() == 1);
   CHECK(region.Rects()[0] == (PixelRect{0, 0, 155, 105}));
 }
@@ -123,26 +124,28 @@ void TestASeventeenthRectangleMakesOneBoundingRectangle() {
 void TestALongBurstOfMotionStaysWithinSixteenRectangles() {
   Region region;
   for (int i = 0; i < 1000; ++i) {
-    region.Add({(i * 7) % 500, (i * 13) % 300, 13, 20});
+    region.Add(
+        {.x = (i * 7) % 500, .y = (i * 13) % 300, .width = 13, .height = 20});
     CHECK(region.Rects().size() <= Region::kMaxRects);
   }
 }
 
 void TestAddingARegionAddsEachRectangle() {
   Region first;
-  first.Add({0, 0, 2, 2});
+  first.Add({.x = 0, .y = 0, .width = 2, .height = 2});
   Region second;
-  second.Add({10, 10, 2, 2});
-  second.Add({0, 0, 1, 1});
+  second.Add({.x = 10, .y = 10, .width = 2, .height = 2});
+  second.Add({.x = 0, .y = 0, .width = 1, .height = 1});
   first.Add(second);
   CHECK(first.Rects().size() == 2);
 }
 
 void TestIntersectCutsToTheBounds() {
   Region region;
-  region.Add({0, 0, 10, 10});
-  region.Add({20, 20, 10, 10});
-  const Region cut = region.Intersect({5, 5, 20, 20});
+  region.Add({.x = 0, .y = 0, .width = 10, .height = 10});
+  region.Add({.x = 20, .y = 20, .width = 10, .height = 10});
+  const Region cut =
+      region.Intersect({.x = 5, .y = 5, .width = 20, .height = 20});
   CHECK(cut.Rects().size() == 2);
   CHECK(cut.Rects()[0] == (PixelRect{5, 5, 5, 5}));
   CHECK(cut.Rects()[1] == (PixelRect{20, 20, 5, 5}));
@@ -151,8 +154,8 @@ void TestIntersectCutsToTheBounds() {
 
 void TestCoversNeedsOneRectangleToHoldTheWhole() {
   Region region;
-  region.Add({0, 0, 10, 10});
-  region.Add({10, 0, 10, 10});
+  region.Add({.x = 0, .y = 0, .width = 10, .height = 10});
+  region.Add({.x = 10, .y = 0, .width = 10, .height = 10});
   CHECK(region.Covers({2, 2, 5, 5}));
   CHECK(!region.Covers({5, 0, 10, 10}));
   CHECK(!Region().Covers({0, 0, 1, 1}));
@@ -161,27 +164,27 @@ void TestCoversNeedsOneRectangleToHoldTheWhole() {
 void TestAreaCountsAnOverlapOnce() {
   CHECK(Region().Area() == 0);
   Region region;
-  region.Add({0, 0, 10, 10});
+  region.Add({.x = 0, .y = 0, .width = 10, .height = 10});
   CHECK(region.Area() == 100);
-  region.Add({5, 5, 10, 10});
+  region.Add({.x = 5, .y = 5, .width = 10, .height = 10});
   CHECK(region.Area() == 175);
-  region.Add({100, 100, 2, 3});
+  region.Add({.x = 100, .y = 100, .width = 2, .height = 3});
   CHECK(region.Area() == 181);
 }
 
 void TestAreaOfARegionOfSeveralOverlapsIsTheUnion() {
   Region region;
-  region.Add({0, 0, 10, 4});
-  region.Add({0, 2, 10, 4});
-  region.Add({0, 8, 10, 2});
-  region.Add({2, 3, 3, 10});
+  region.Add({.x = 0, .y = 0, .width = 10, .height = 4});
+  region.Add({.x = 0, .y = 2, .width = 10, .height = 4});
+  region.Add({.x = 0, .y = 8, .width = 10, .height = 2});
+  region.Add({.x = 2, .y = 3, .width = 3, .height = 10});
   // Columns 0-2 and 5-10 hold rows 0-6 and 8-10; columns 2-5 hold 0-13.
   CHECK(region.Area() == 7 * 8 + 3 * 13);
 }
 
 void TestARegionOfOneFullScreenRectangle() {
-  Region region({0, 0, 2560, 1600});
-  region.Add({10, 10, 5, 5});
+  Region region({.x = 0, .y = 0, .width = 2560, .height = 1600});
+  region.Add({.x = 10, .y = 10, .width = 5, .height = 5});
   CHECK(region.Rects().size() == 1);
   CHECK(region.Area() == std::int64_t{2560} * 1600);
 }

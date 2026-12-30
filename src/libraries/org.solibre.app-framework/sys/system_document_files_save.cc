@@ -41,10 +41,11 @@ struct Target {
 Target Split(const std::string &path) {
   const std::size_t slash = path.rfind('/');
   if (slash == std::string::npos) {
-    return {".", path};
+    return {.folder = ".", .name = path};
   }
   // The root folder is the path's own first character.
-  return {path.substr(0, slash == 0 ? 1 : slash), path.substr(slash + 1)};
+  return {.folder = path.substr(0, slash == 0 ? 1 : slash),
+          .name = path.substr(slash + 1)};
 }
 
 // The folder at `path`, opened for reading.
@@ -194,8 +195,8 @@ std::expected<FileId, int> SysDocumentFiles::Save(const std::string &path,
   }
   // A failure to flush the folder doesn't undo a save that took.
   static_cast<void>(calls_.fsync(folder.Get()));
-  return FileId{static_cast<std::uint64_t>(info.st_dev),
-                static_cast<std::uint64_t>(info.st_ino)};
+  return FileId{.device = static_cast<std::uint64_t>(info.st_dev),
+                .inode = static_cast<std::uint64_t>(info.st_ino)};
 }
 
 bool SysDocumentFiles::Exists(const std::string &folder,

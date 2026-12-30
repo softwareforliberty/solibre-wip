@@ -70,7 +70,7 @@ std::expected<Schema<Paint>, solibre::config::Error> PaintSchema() {
                                  {Tool::kEraser, "eraser"}});
                g.Key("color", &Paint::InitialStates::color);
                g.Key("stroke-size", &Paint::InitialStates::stroke_size,
-                     Range{0.5, 100.0});
+                     Range<double>{.min = 0.5, .max = 100.0});
              })
       .MigrateFrom(1, {Rename("tool", "initial-states/initial-tool")})
       .Build();
@@ -256,7 +256,8 @@ struct Lists {
 
 std::expected<Schema<Lists>, solibre::config::Error> ListsSchema() {
   return Schema<Lists>::Builder(1)
-      .Key("numbers", &Lists::numbers, MaxCount{5}, Range{0, 9})
+      .Key("numbers", &Lists::numbers, MaxCount{5},
+           Range<int>{.min = 0, .max = 9})
       .Key("tools", &Lists::tools, MaxCount{3},
            OneOf<Tool>{{Tool::kBrush, "brush"}, {Tool::kPen, "pen"}})
       .Key("tags", &Lists::tags, MaxCount{4}, MaxLength{8})
@@ -360,7 +361,9 @@ void TestANameUsedTwiceOrAMemberBoundTwiceIsInvalid() {
 
 void TestARangeThatIsBackwardsIsInvalidAtItsKey() {
   ExpectInvalidSchema<Flat>(
-      Schema<Flat>::Builder(1).Key("count", &Flat::count, Range{9, 1}).Build(),
+      Schema<Flat>::Builder(1)
+          .Key("count", &Flat::count, Range<int>{.min = 9, .max = 1})
+          .Build(),
       "count", 4);
 }
 
@@ -388,10 +391,11 @@ void TestAnEnumNameOrValueUsedTwiceIsInvalidAtItsKeyInsideAGroup() {
 }
 
 void TestADefaultThatFailsItsConstraintsIsInvalidAtItsKey() {
-  ExpectInvalidSchema<Flat>(Schema<Flat>::Builder(1)
-                                .Key("count", &Flat::count, Range{10, 20})
-                                .Build(),
-                            "count", 5);
+  ExpectInvalidSchema<Flat>(
+      Schema<Flat>::Builder(1)
+          .Key("count", &Flat::count, Range<int>{.min = 10, .max = 20})
+          .Build(),
+      "count", 5);
 }
 
 void TestAStepFromAVersionNotBelowTheSchemasIsInvalid() {

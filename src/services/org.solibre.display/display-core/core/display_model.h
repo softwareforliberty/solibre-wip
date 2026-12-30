@@ -283,6 +283,10 @@ class DisplayModel final : public FrameSource,
   /// window that had it (`before`) that it hasn't.
   void GiveFocusTo(WorkerId worker, std::uint32_t window,
                    const std::optional<WindowKey> &before);
+  /// Tells the worker of the window that had the keyboard focus (`before`),
+  /// when there is one still, that it hasn't, and damages its frame, which
+  /// shows the focus.
+  void TakeFocusFrom(const std::optional<WindowKey> &before);
   /// R26: an app's pop-up menu is placed above everything and takes the
   /// keyboard focus, or is closed at once when its owner lacks it.
   void ShowPopUp(WorkerState &state, const WindowKey &key,

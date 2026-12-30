@@ -52,10 +52,22 @@ std::array<Corner, kSides> CornersOf(const RectF &box, double radius,
   const double right = box.x + box.width;
   const double bottom = box.y + box.height;
   return {{
-      {{box.x + at(0), box.y + at(0)}, 2 * kQuarterTurn, at(0), {box.x, box.y}},
-      {{right - at(1), box.y + at(1)}, 3 * kQuarterTurn, at(1), {right, box.y}},
-      {{right - at(2), bottom - at(2)}, 0, at(2), {right, bottom}},
-      {{box.x + at(3), bottom - at(3)}, kQuarterTurn, at(3), {box.x, bottom}},
+      {.centre = {.x = box.x + at(0), .y = box.y + at(0)},
+       .start = 2 * kQuarterTurn,
+       .radius = at(0),
+       .square = {.x = box.x, .y = box.y}},
+      {.centre = {.x = right - at(1), .y = box.y + at(1)},
+       .start = 3 * kQuarterTurn,
+       .radius = at(1),
+       .square = {.x = right, .y = box.y}},
+      {.centre = {.x = right - at(2), .y = bottom - at(2)},
+       .start = 0,
+       .radius = at(2),
+       .square = {.x = right, .y = bottom}},
+      {.centre = {.x = box.x + at(3), .y = bottom - at(3)},
+       .start = kQuarterTurn,
+       .radius = at(3),
+       .square = {.x = box.x, .y = bottom}},
   }};
 }
 
@@ -69,8 +81,8 @@ std::vector<PointF> ArcPoints(const Corner &corner, double radius) {
   points.reserve(kArcSteps + 1);
   for (int step = 0; step <= kArcSteps; ++step) {
     const double angle = corner.start + (kQuarterTurn * step / kArcSteps);
-    points.push_back({corner.centre.x + (radius * std::cos(angle)),
-                      corner.centre.y + (radius * std::sin(angle))});
+    points.push_back({.x = corner.centre.x + (radius * std::cos(angle)),
+                      .y = corner.centre.y + (radius * std::sin(angle))});
   }
   return points;
 }
@@ -98,25 +110,25 @@ std::vector<PointF> EdgeLine(const RectF &box, std::size_t edge, double begin,
   const double bottom = box.y + box.height;
   switch (edge) {
     case 0:  // Top, left to right.
-      return {{box.x + begin, box.y},
-              {right - end, box.y},
-              {right - end, box.y + width},
-              {box.x + begin, box.y + width}};
+      return {{.x = box.x + begin, .y = box.y},
+              {.x = right - end, .y = box.y},
+              {.x = right - end, .y = box.y + width},
+              {.x = box.x + begin, .y = box.y + width}};
     case 1:  // Right, top to bottom.
-      return {{right - width, box.y + begin},
-              {right, box.y + begin},
-              {right, bottom - end},
-              {right - width, bottom - end}};
+      return {{.x = right - width, .y = box.y + begin},
+              {.x = right, .y = box.y + begin},
+              {.x = right, .y = bottom - end},
+              {.x = right - width, .y = bottom - end}};
     case 2:  // Bottom, right to left.
-      return {{box.x + end, bottom - width},
-              {right - begin, bottom - width},
-              {right - begin, bottom},
-              {box.x + end, bottom}};
+      return {{.x = box.x + end, .y = bottom - width},
+              {.x = right - begin, .y = bottom - width},
+              {.x = right - begin, .y = bottom},
+              {.x = box.x + end, .y = bottom}};
     default:  // Left, bottom to top.
-      return {{box.x, box.y + end},
-              {box.x + width, box.y + end},
-              {box.x + width, bottom - begin},
-              {box.x, bottom - begin}};
+      return {{.x = box.x, .y = box.y + end},
+              {.x = box.x + width, .y = box.y + end},
+              {.x = box.x + width, .y = bottom - begin},
+              {.x = box.x, .y = bottom - begin}};
   }
 }
 

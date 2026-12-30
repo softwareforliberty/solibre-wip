@@ -35,8 +35,22 @@ std::optional<std::uint32_t> NextCodePoint(std::string_view text,
     std::uint32_t lowest;
   };
   static constexpr std::array<Lead, 4> kLeads{
-      Lead{0x00, 0x7F, 0, 0x7F, 0}, Lead{0xC2, 0xDF, 1, 0x1F, 0x80},
-      Lead{0xE0, 0xEF, 2, 0x0F, 0x800}, Lead{0xF0, 0xF4, 3, 0x07, 0x10000}};
+      Lead{.first = 0x00, .last = 0x7F, .extra = 0, .mask = 0x7F, .lowest = 0},
+      Lead{.first = 0xC2,
+           .last = 0xDF,
+           .extra = 1,
+           .mask = 0x1F,
+           .lowest = 0x80},
+      Lead{.first = 0xE0,
+           .last = 0xEF,
+           .extra = 2,
+           .mask = 0x0F,
+           .lowest = 0x800},
+      Lead{.first = 0xF0,
+           .last = 0xF4,
+           .extra = 3,
+           .mask = 0x07,
+           .lowest = 0x10000}};
   const auto byte = static_cast<std::uint8_t>(text[at]);
   const auto *lead = std::ranges::find_if(kLeads, [byte](const Lead &each) {
     return byte >= each.first && byte <= each.last;
@@ -68,8 +82,9 @@ bool IsHiddenCodePoint(std::uint32_t code) {
     std::uint32_t last;
   };
   static constexpr std::array<Range, 4> kHidden{
-      Range{0x00, 0x1F}, Range{0x7F, 0x9F}, Range{0x202A, 0x202E},
-      Range{0x2066, 0x2069}};
+      Range{.first = 0x00, .last = 0x1F}, Range{.first = 0x7F, .last = 0x9F},
+      Range{.first = 0x202A, .last = 0x202E},
+      Range{.first = 0x2066, .last = 0x2069}};
   return std::ranges::any_of(kHidden, [code](const Range &each) {
     return code >= each.first && code <= each.last;
   });
@@ -365,7 +380,7 @@ std::expected<UndoSteps::Claimed, Error> UndoSteps::Claim(std::size_t bytes,
     FreeBlock(node);
     return std::unexpected(Error::kNoMemory);
   }
-  return Claimed{node, own};
+  return Claimed{.node = node, .own = own};
 }
 
 bool UndoSteps::MergesIntoTop(const StepList &into) const {

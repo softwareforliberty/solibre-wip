@@ -62,8 +62,8 @@ void StartWithRecent(DocumentRig &rig, const Titles &paths) {
 // Runs a turn in which `item` is picked, after `before`, and one more.
 void PickThen(DocumentRig &rig, std::uint32_t item,
               std::function<void()> before = nullptr) {
-  Expect(rig.Turns({{std::move(before), {app::Picked{item}}}, {nullptr, {}}}) ==
-         1);
+  Expect(rig.Turns({{.act = std::move(before), .sent = {app::Picked{item}}},
+                    {.act = nullptr, .sent = {}}}) == 1);
 }
 
 // R19, R22: the submenu lists the entries newest first, then a separator and
@@ -95,7 +95,8 @@ void TestAnOpenedFileIsShownFirst() {
   rig.files.contents[kNotes] = "hello";
   Expect(rig.controller.Start().has_value());
 
-  Expect(rig.Turns({{nullptr, {app::Open{kNotes}}}, {nullptr, {}}}) == 1);
+  Expect(rig.Turns({{.act = nullptr, .sent = {app::Open{kNotes}}},
+                    {.act = nullptr, .sent = {}}}) == 1);
 
   Expect(RecentTitles(rig) == (Titles{"notes.txt", "", "Clear Menu"}));
   Expect(rig.SubmenuItems("File", "Open Recent").at(2).enabled);

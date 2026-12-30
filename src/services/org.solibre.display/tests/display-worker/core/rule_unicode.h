@@ -67,7 +67,7 @@ class RuleUnicode final : public UnicodeText {
       while (letter && end < text.size() && IsAsciiWordByte(text[end])) {
         ++end;
       }
-      words.push_back({i, end, letter});
+      words.push_back({.begin = i, .end = end, .word = letter});
       i = end;
     }
     return words;
@@ -161,8 +161,10 @@ class RuleUnicode final : public UnicodeText {
     std::vector<Point> points;
     for (std::size_t i = 0; i < text.size(); ++i) {
       if (IsStart(text, i)) {
-        points.push_back(
-            {i, 1, StrongOf(Decode(text, i)), JoinsPrevious(text, i)});
+        points.push_back({.start = i,
+                          .length = 1,
+                          .strong = StrongOf(Decode(text, i)),
+                          .mark = JoinsPrevious(text, i)});
       } else {
         points.back().length += 1;
       }
@@ -243,7 +245,8 @@ class RuleUnicode final : public UnicodeText {
       while (j < levels.size() && levels[j] == levels[i]) {
         ++j;
       }
-      runs.push_back({offset + i, offset + j, levels[i]});
+      runs.push_back(
+          {.begin = offset + i, .end = offset + j, .level = levels[i]});
       i = j;
     }
     std::uint8_t highest = 0;

@@ -68,7 +68,18 @@ SearchField &Filled(Harness &harness, Heard &heard) {
   return search;
 }
 
-app::Key EscapePressed() { return app::Key{1, kEscape, "", true, false}; }
+app::Key EscapePressed() {
+  return app::Key{.window = 1,
+                  .keysym = kEscape,
+                  .text = "",
+                  .pressed = true,
+                  .repeat = false};
+}
+
+// The search field given the keyboard focus.
+app::FieldFocus FieldFocused() {
+  return app::FieldFocus{.window = 1, .node = kField, .focused = true};
+}
 
 void TestASearchFieldIsAFieldInARowWithTheSearchPlaceholder() {
   Harness harness;
@@ -130,8 +141,10 @@ void TestAClickOnTheClearButtonEmptiesTheFieldAndTellsOnEdited() {
   Heard heard;
   const SearchField &search = Filled(harness, heard);
 
-  Expect(harness.Run({Messages(
-             app::Region{1, kRegion, app::RegionKind::kClicked, 1})}) == 1);
+  Expect(harness.Run({Messages(app::Region{.window = 1,
+                                           .region = kRegion,
+                                           .kind = app::RegionKind::kClicked,
+                                           .count = 1})}) == 1);
 
   Expect(search.Text().empty());
   Expect(heard.edits == std::vector<std::string>{""});
@@ -145,8 +158,8 @@ void TestEscapeInTheFocusedFieldEmptiesItAndCallsBothHandlers() {
   Heard heard;
   const SearchField &search = Filled(harness, heard);
 
-  Expect(harness.Run({Messages(app::FieldFocus{1, kField, true}),
-                      Messages(EscapePressed())}) == 1);
+  Expect(harness.Run({Messages(FieldFocused()), Messages(EscapePressed())}) ==
+         1);
 
   Expect(search.Text().empty());
   Expect(heard.edits == std::vector<std::string>{""});
@@ -159,8 +172,8 @@ void TestEscapeInAnEmptyFieldCallsOnlyOnEscape() {
   Heard heard;
   Listen(search, heard);
 
-  Expect(harness.Run({Messages(app::FieldFocus{1, kField, true}),
-                      Messages(EscapePressed())}) == 1);
+  Expect(harness.Run({Messages(FieldFocused()), Messages(EscapePressed())}) ==
+         1);
 
   Expect(heard.edits.empty());
   Expect(heard.escapes == 1);

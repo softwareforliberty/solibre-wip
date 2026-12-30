@@ -27,25 +27,25 @@ std::optional<FrameStats::Millis> FramePump::NextTimer(
 }
 
 PumpStep FramePump::AfterInput(FrameStats::Millis now) const {
-  return {NextDraw(), false, NextTimer(now)};
+  return {.draw = NextDraw(), .write_stats = false, .timer = NextTimer(now)};
 }
 
 PumpStep FramePump::AfterFlip(FrameStats::Millis now) {
   flip_pending_ = false;
-  return {NextDraw(), false, NextTimer(now)};
+  return {.draw = NextDraw(), .write_stats = false, .timer = NextTimer(now)};
 }
 
 PumpStep FramePump::AfterTimer(FrameStats::Millis now) {
   source_->OnTime(now);
   const std::optional<FrameStats::Millis> due = stats_->NextWrite(now);
   if (due && *due <= now) {
-    return {NextDraw(), true, std::nullopt};
+    return {.draw = NextDraw(), .write_stats = true, .timer = std::nullopt};
   }
-  return {NextDraw(), false, NextTimer(now)};
+  return {.draw = NextDraw(), .write_stats = false, .timer = NextTimer(now)};
 }
 
 PumpStep FramePump::AfterWrite(FrameStats::Millis now) const {
-  return {std::nullopt, false, NextTimer(now)};
+  return {.draw = std::nullopt, .write_stats = false, .timer = NextTimer(now)};
 }
 
 PumpStep FramePump::AfterPresent(std::size_t buffer, bool full,
@@ -54,7 +54,7 @@ PumpStep FramePump::AfterPresent(std::size_t buffer, bool full,
   source_->FrameShown(buffer);
   flip_pending_ = true;
   next_buffer_ = buffer == Session::kBuffers - 1 ? 0 : buffer + 1;
-  return {std::nullopt, false, NextTimer(now)};
+  return {.draw = std::nullopt, .write_stats = false, .timer = NextTimer(now)};
 }
 
 }  // namespace solibre::display

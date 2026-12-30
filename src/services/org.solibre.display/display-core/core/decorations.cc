@@ -22,8 +22,10 @@ constexpr int kCloseDiameter = 12;
 constexpr double kCloseRadius = kCloseDiameter / 2.0;
 
 RectF Unit(const PixelRect &box) {
-  return {static_cast<double>(box.x), static_cast<double>(box.y),
-          static_cast<double>(box.width), static_cast<double>(box.height)};
+  return {.x = static_cast<double>(box.x),
+          .y = static_cast<double>(box.y),
+          .width = static_cast<double>(box.width),
+          .height = static_cast<double>(box.height)};
 }
 
 // A box of logical units, in device pixels.
@@ -44,13 +46,26 @@ void DrawBorder(DrawList &list, const FrameBoxes &boxes, const Colour &colour,
                 double scale) {
   const PixelRect &frame = boxes.frame;
   const std::array<PixelRect, 4> strips = {{
-      {frame.x, frame.y, frame.width, kFrameBorder},
-      {frame.x, frame.Bottom() - kFrameBorder, frame.width, kFrameBorder},
-      {frame.x, frame.y, kFrameBorder, frame.height},
-      {frame.Right() - kFrameBorder, frame.y, kFrameBorder, frame.height},
+      {.x = frame.x,
+       .y = frame.y,
+       .width = frame.width,
+       .height = kFrameBorder},
+      {.x = frame.x,
+       .y = frame.Bottom() - kFrameBorder,
+       .width = frame.width,
+       .height = kFrameBorder},
+      {.x = frame.x,
+       .y = frame.y,
+       .width = kFrameBorder,
+       .height = frame.height},
+      {.x = frame.Right() - kFrameBorder,
+       .y = frame.y,
+       .width = kFrameBorder,
+       .height = frame.height},
   }};
   for (const PixelRect &strip : strips) {
-    list.emplace_back(FillRect{Device(strip, scale), colour, std::nullopt});
+    list.emplace_back(FillRect{
+        .rect = Device(strip, scale), .colour = colour, .clip = std::nullopt});
   }
 }
 
@@ -60,16 +75,22 @@ FrameBoxes FrameGeometry(const PixelRect &content) {
   FrameBoxes boxes;
   boxes.frame = FrameOf(content);
   boxes.content = content;
-  boxes.title_bar = {content.x, content.y - kTitleBarHeight, content.width,
-                     kTitleBarHeight};
-  boxes.title_clip = {content.x + (kTitleMargins / 2), boxes.title_bar.y,
-                      content.width - kTitleMargins, kTitleBarHeight};
-  boxes.close_square = {content.x + kCloseCentreX - (kCloseSquare / 2),
-                        content.y - kCloseCentreY - (kCloseSquare / 2),
-                        kCloseSquare, kCloseSquare};
-  boxes.close_circle = {content.x + kCloseCentreX - (kCloseDiameter / 2),
-                        content.y - kCloseCentreY - (kCloseDiameter / 2),
-                        kCloseDiameter, kCloseDiameter};
+  boxes.title_bar = {.x = content.x,
+                     .y = content.y - kTitleBarHeight,
+                     .width = content.width,
+                     .height = kTitleBarHeight};
+  boxes.title_clip = {.x = content.x + (kTitleMargins / 2),
+                      .y = boxes.title_bar.y,
+                      .width = content.width - kTitleMargins,
+                      .height = kTitleBarHeight};
+  boxes.close_square = {.x = content.x + kCloseCentreX - (kCloseSquare / 2),
+                        .y = content.y - kCloseCentreY - (kCloseSquare / 2),
+                        .width = kCloseSquare,
+                        .height = kCloseSquare};
+  boxes.close_circle = {.x = content.x + kCloseCentreX - (kCloseDiameter / 2),
+                        .y = content.y - kCloseCentreY - (kCloseDiameter / 2),
+                        .width = kCloseDiameter,
+                        .height = kCloseDiameter};
   return boxes;
 }
 
@@ -79,9 +100,10 @@ void DrawDecorations(DrawList &list, const Window &window, bool focused,
                      double scale) {
   const FrameBoxes boxes = FrameGeometry(window.content);
   DrawBorder(list, boxes, theme.At(ColourRole::kWindowBorder), scale);
-  list.emplace_back(FillRect{
-      Device(boxes.title_bar, scale),
-      theme.At(TitleFill(window, focused, not_responding)), std::nullopt});
+  list.emplace_back(
+      FillRect{.rect = Device(boxes.title_bar, scale),
+               .colour = theme.At(TitleFill(window, focused, not_responding)),
+               .clip = std::nullopt});
   // `unresponsive` takes precedence: its title is the app's own.
   const bool marked = not_responding && !window.unresponsive;
   const GlyphRun title =
@@ -92,16 +114,18 @@ void DrawDecorations(DrawList &list, const Window &window, bool focused,
                theme.At(ColourRole::kWindowTitleText), clip);
   // A window without the close button draws no circle for it (R10).
   if (window.buttons.HasClose()) {
-    list.emplace_back(
-        FillRoundedRect{Device(boxes.close_circle, scale), kCloseRadius * scale,
-                        theme.At(hovered ? ColourRole::kWindowCloseFillHover
-                                         : ColourRole::kWindowCloseFill),
-                        std::nullopt});
+    list.emplace_back(FillRoundedRect{
+        .rect = Device(boxes.close_circle, scale),
+        .radius = kCloseRadius * scale,
+        .colour = theme.At(hovered ? ColourRole::kWindowCloseFillHover
+                                   : ColourRole::kWindowCloseFill),
+        .clip = std::nullopt});
   }
   if (window.unresponsive) {
-    list.emplace_back(FillRect{Device(boxes.content, scale),
-                               theme.At(ColourRole::kWindowUnresponsiveOverlay),
-                               std::nullopt});
+    list.emplace_back(
+        FillRect{.rect = Device(boxes.content, scale),
+                 .colour = theme.At(ColourRole::kWindowUnresponsiveOverlay),
+                 .clip = std::nullopt});
   }
 }
 

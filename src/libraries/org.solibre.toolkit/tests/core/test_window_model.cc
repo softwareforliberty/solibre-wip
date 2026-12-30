@@ -57,18 +57,17 @@ using solibre::toolkit::testing::MakeNode;
 // jscpd:ignore-start (each file names the symbols it uses)
 using solibre::toolkit::testing::SeedArea;
 // jscpd:ignore-end
+using solibre::toolkit::testing::TitledSpec;
 namespace edit = solibre::toolkit::detail::edit;
 using scene::Kind;
 using Node = std::unique_ptr<NodeState>;
-
-WindowSpec Spec() { return WindowSpec{"Title", {400, 300}, {200, 100}, true}; }
 
 // A window model with its events and its shared change count.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 struct Window {
   PendingChanges pending;
   FakeWindowEvents events;
-  WindowModel model{1, Spec(), &events, pending};
+  WindowModel model{1, TitledSpec(), &events, pending};
 
   // Sends what is pending, as the loop does at the end of a turn.
   auto Send() {
@@ -562,8 +561,9 @@ void TestAChildInsertedBeforeASiblingNamesIt() {
   const Node last = Add(window.model.Root(), Kind::kBox);
   (void)window.Send();
   Node first = MakeNode(Kind::kBox);
-  Expect(
-      window.model.Root().Adopt(*first, Placement{last.get(), 0}).has_value());
+  Expect(window.model.Root()
+             .Adopt(*first, Placement{.before = last.get(), .row = 0})
+             .has_value());
 
   Expect(window.model.Root().Children().at(0) == first.get());
   const auto out = window.Send();
@@ -582,9 +582,12 @@ void TestAddedSiblingsKeepTheirOrderWhateverIsAnnounced() {
   Node new_c = MakeNode(Kind::kBox);
   Node new_d = MakeNode(Kind::kBox);
   NodeState &root = window.model.Root();
-  Expect(root.Adopt(*new_a, Placement{old_one.get(), 0}).has_value());
-  Expect(root.Adopt(*new_b, Placement{old_one.get(), 0}).has_value());
-  Expect(root.Adopt(*new_c, Placement{old_two.get(), 0}).has_value());
+  Expect(root.Adopt(*new_a, Placement{.before = old_one.get(), .row = 0})
+             .has_value());
+  Expect(root.Adopt(*new_b, Placement{.before = old_one.get(), .row = 0})
+             .has_value());
+  Expect(root.Adopt(*new_c, Placement{.before = old_two.get(), .row = 0})
+             .has_value());
   Expect(root.Adopt(*new_d).has_value());
 
   const auto out = window.Send();
@@ -606,8 +609,10 @@ void TestANewSiblingBeforeANewSiblingNamesTheNextAnnouncedOne() {
   Node middle = MakeNode(Kind::kBox);
   Node first = MakeNode(Kind::kBox);
   NodeState &root = window.model.Root();
-  Expect(root.Adopt(*middle, Placement{old_one.get(), 0}).has_value());
-  Expect(root.Adopt(*first, Placement{middle.get(), 0}).has_value());
+  Expect(root.Adopt(*middle, Placement{.before = old_one.get(), .row = 0})
+             .has_value());
+  Expect(root.Adopt(*first, Placement{.before = middle.get(), .row = 0})
+             .has_value());
 
   // Children now: [first, middle, old_one].
   const auto out = window.Send();
@@ -623,7 +628,8 @@ void TestAListChildIsAddedAtItsRowWithNoBefore() {
   Expect(list->Edit([](Properties &p) { p.rows = 100; }).has_value());
   (void)window.Send();
   Node row = MakeNode(Kind::kBox);
-  Expect(list->Adopt(*row, Placement{nullptr, 42}).has_value());
+  Expect(
+      list->Adopt(*row, Placement{.before = nullptr, .row = 42}).has_value());
 
   const auto out = window.Send();
   Expect(As<app::NodeAdd>(out.at(0)).row == 42);
@@ -754,9 +760,10 @@ void TestAReplayGivesTheWholeWindowAtItsLatestSize() {
   const Node first = Add(*outer, Kind::kText);
   const Node second = Add(*outer, Kind::kButton);
   (void)window.Send();
-  window.model.SetSize(Size{640, 480});
+  window.model.SetSize(Size{.width = 640, .height = 480});
   Node middle = MakeNode(Kind::kBox);
-  Expect(outer->Adopt(*middle, Placement{second.get(), 0}).has_value());
+  Expect(outer->Adopt(*middle, Placement{.before = second.get(), .row = 0})
+             .has_value());
   (void)window.Send();
 
   const auto out = window.model.Replay();
@@ -954,18 +961,22 @@ void TestAListRowMustBeBelowTheRowsAndNotHeld() {
   Node same = MakeNode(Kind::kBox);
   Node past = MakeNode(Kind::kBox);
   Node last = MakeNode(Kind::kBox);
-  Expect(list->Adopt(*held, Placement{nullptr, 3}).has_value());
-  Expect(Refused(list->Adopt(*same, Placement{nullptr, 3}), Error::kRowHeld));
-  Expect(Refused(list->Adopt(*past, Placement{nullptr, 10}),
+  Expect(
+      list->Adopt(*held, Placement{.before = nullptr, .row = 3}).has_value());
+  Expect(Refused(list->Adopt(*same, Placement{.before = nullptr, .row = 3}),
+                 Error::kRowHeld));
+  Expect(Refused(list->Adopt(*past, Placement{.before = nullptr, .row = 10}),
                  Error::kRowOutOfRange));
-  Expect(list->Adopt(*last, Placement{nullptr, 9}).has_value());
+  Expect(
+      list->Adopt(*last, Placement{.before = nullptr, .row = 9}).has_value());
 }
 
 void TestARowCountBelowAHeldRowIsRefused() {
   Node list = MakeNode(Kind::kList);
   Expect(list->Edit([](Properties &p) { p.rows = 10; }).has_value());
   Node held = MakeNode(Kind::kBox);
-  Expect(list->Adopt(*held, Placement{nullptr, 7}).has_value());
+  Expect(
+      list->Adopt(*held, Placement{.before = nullptr, .row = 7}).has_value());
 
   Expect(Refused(list->Edit([](Properties &p) { p.rows = 7; }),
                  Error::kRowsBelowChild));
@@ -979,8 +990,9 @@ void TestABeforeThatIsNotAChildOfTheParentIsRefused() {
   Node stray = MakeNode(Kind::kBox);
   Node child = MakeNode(Kind::kBox);
   Expect(other->Adopt(*stray).has_value());
-  Expect(Refused(outer->Adopt(*child, Placement{stray.get(), 0}),
-                 Error::kBeforeNotAChild));
+  Expect(
+      Refused(outer->Adopt(*child, Placement{.before = stray.get(), .row = 0}),
+              Error::kBeforeNotAChild));
   Expect(child->Parent() == nullptr);
 }
 
@@ -989,8 +1001,9 @@ void TestABeforeUnderAListIsRefused() {
   Expect(list->Edit([](Properties &p) { p.rows = 10; }).has_value());
   Node held = MakeNode(Kind::kBox);
   Node child = MakeNode(Kind::kBox);
-  Expect(list->Adopt(*held, Placement{nullptr, 1}).has_value());
-  Expect(Refused(list->Adopt(*child, Placement{held.get(), 2}),
+  Expect(
+      list->Adopt(*held, Placement{.before = nullptr, .row = 1}).has_value());
+  Expect(Refused(list->Adopt(*child, Placement{.before = held.get(), .row = 2}),
                  Error::kBeforeUnderList));
 }
 
@@ -1326,37 +1339,40 @@ void TestAMotionSentBeforeTheNodeJoinsIsSentWithItsAdd() {
 void TestTheDevicePixelsOfAllTheWindowsAreCheckedBeforeAWindowIsMade() {
   constexpr std::int64_t kBudget = 67108864;
   constexpr std::int64_t kSpec = std::int64_t{400} * 300;
-  Expect(WindowModel::CheckWindow(Spec(), 1, 0, kBudget - kSpec).has_value());
-  Expect(Refused(WindowModel::CheckWindow(Spec(), 1, 0, kBudget - kSpec + 1),
-                 Error::kTooManyDevicePixels));
-  Expect(Refused(WindowModel::CheckWindow(Spec(), 1, 0, kBudget - kSpec, 2),
-                 Error::kTooManyDevicePixels));
-  Expect(WindowModel::CheckWindow(Spec(), 1, 0, kBudget - (4 * kSpec), 2)
+  Expect(WindowModel::CheckWindow(TitledSpec(), 1, 0, kBudget - kSpec)
+             .has_value());
+  Expect(
+      Refused(WindowModel::CheckWindow(TitledSpec(), 1, 0, kBudget - kSpec + 1),
+              Error::kTooManyDevicePixels));
+  Expect(
+      Refused(WindowModel::CheckWindow(TitledSpec(), 1, 0, kBudget - kSpec, 2),
+              Error::kTooManyDevicePixels));
+  Expect(WindowModel::CheckWindow(TitledSpec(), 1, 0, kBudget - (4 * kSpec), 2)
              .has_value());
 }
 
 void TestWindowRulesAreCheckedBeforeAWindowIsMade() {
-  Expect(WindowModel::CheckWindow(Spec(), 0).has_value());
-  Expect(
-      Refused(WindowModel::CheckWindow(Spec(), 256), Error::kTooManyWindows));
-  WindowSpec wide = Spec();
-  wide.size = {4097, 300};
+  Expect(WindowModel::CheckWindow(TitledSpec(), 0).has_value());
+  Expect(Refused(WindowModel::CheckWindow(TitledSpec(), 256),
+                 Error::kTooManyWindows));
+  WindowSpec wide = TitledSpec();
+  wide.size = {.width = 4097, .height = 300};
   Expect(Refused(WindowModel::CheckWindow(wide, 0), Error::kWindowTooWide));
-  wide.size = {400, 4097};
+  wide.size = {.width = 400, .height = 4097};
   Expect(Refused(WindowModel::CheckWindow(wide, 0), Error::kWindowTooWide));
   // The side limit itself is allowed, in each direction.
-  wide.size = {4096, 300};
+  wide.size = {.width = 4096, .height = 300};
   Expect(WindowModel::CheckWindow(wide, 0).has_value());
-  wide.size = {400, 4096};
+  wide.size = {.width = 400, .height = 4096};
   Expect(WindowModel::CheckWindow(wide, 0).has_value());
-  WindowSpec small = Spec();
-  small.minimum = {63, 100};
+  WindowSpec small = TitledSpec();
+  small.minimum = {.width = 63, .height = 100};
   Expect(
       Refused(WindowModel::CheckWindow(small, 0), Error::kMinimumOutOfRange));
-  small.minimum = {401, 100};
+  small.minimum = {.width = 401, .height = 100};
   Expect(
       Refused(WindowModel::CheckWindow(small, 0), Error::kMinimumOutOfRange));
-  WindowSpec titled = Spec();
+  WindowSpec titled = TitledSpec();
   titled.title = "";
   Expect(Refused(WindowModel::CheckWindow(titled, 0), Error::kOutOfRange));
   titled.title = std::string(129, 'x');
@@ -1367,7 +1383,10 @@ void TestWindowRulesAreCheckedBeforeAWindowIsMade() {
 
 // A desktop window of the kind, as the desktop makes it.
 WindowSpec Desktop(WindowKind kind, Size size) {
-  WindowSpec spec{"Desktop", size, {64, 64}, false};
+  WindowSpec spec{.title = "Desktop",
+                  .size = size,
+                  .minimum = {.width = 64, .height = 64},
+                  .resizable = false};
   spec.kind = kind;
   return spec;
 }
@@ -1375,22 +1394,26 @@ WindowSpec Desktop(WindowKind kind, Size size) {
 // Covers: desktop R34, R35: a bar or a dock has the floor of its kind
 // and no minimum of its own, and the desktop has one of each and three menus.
 void TestADesktopWindowHasItsKindsFloorAndLimit() {
-  const auto bar = Desktop(WindowKind::kBar, {1280, 28});
+  const auto bar = Desktop(WindowKind::kBar, {.width = 1280, .height = 28});
   Expect(WindowModel::CheckWindow(bar, 0, 0).has_value());
   Expect(Refused(WindowModel::CheckWindow(bar, 0, 1),
                  Error::kTooManyDesktopWindows));
   Expect(
       Refused(WindowModel::CheckWindow(bar, 256, 0), Error::kTooManyWindows));
-  Expect(WindowModel::CheckWindow(Desktop(WindowKind::kDock, {1, 1}), 0, 0)
+  Expect(WindowModel::CheckWindow(
+             Desktop(WindowKind::kDock, {.width = 1, .height = 1}), 0, 0)
              .has_value());
+  Expect(
+      Refused(WindowModel::CheckWindow(
+                  Desktop(WindowKind::kDock, {.width = 1, .height = 0}), 0, 0),
+              Error::kWindowTooSmall));
+  Expect(
+      Refused(WindowModel::CheckWindow(
+                  Desktop(WindowKind::kBar, {.width = 0, .height = 28}), 0, 0),
+              Error::kWindowTooSmall));
   Expect(Refused(
-      WindowModel::CheckWindow(Desktop(WindowKind::kDock, {1, 0}), 0, 0),
-      Error::kWindowTooSmall));
-  Expect(Refused(
-      WindowModel::CheckWindow(Desktop(WindowKind::kBar, {0, 28}), 0, 0),
-      Error::kWindowTooSmall));
-  Expect(Refused(
-      WindowModel::CheckWindow(Desktop(WindowKind::kBar, {4097, 28}), 0, 0),
+      WindowModel::CheckWindow(
+          Desktop(WindowKind::kBar, {.width = 4097, .height = 28}), 0, 0),
       Error::kWindowTooWide));
   WindowSpec untitled = bar;
   untitled.title = "";
@@ -1400,7 +1423,7 @@ void TestADesktopWindowHasItsKindsFloorAndLimit() {
 // Covers: desktop R35: a menu window is fitted, so it has no size, and
 // the desktop has three: a menu, its submenu and a menu of the dock's own.
 void TestAMenuWindowIsFittedAndTheDesktopHasThree() {
-  WindowSpec menu = Desktop(WindowKind::kMenu, {0, 0});
+  WindowSpec menu = Desktop(WindowKind::kMenu, {.width = 0, .height = 0});
   menu.anchor = 3;
   Expect(WindowModel::CheckWindow(menu, 0, 0).has_value());
   Expect(WindowModel::CheckWindow(menu, 2, 2).has_value());
@@ -1410,14 +1433,14 @@ void TestAMenuWindowIsFittedAndTheDesktopHasThree() {
 
 // Covers: desktop R35: a bar or a dock is placed on the screen.
 void TestADesktopWindowsPlaceIsWithinTheScreensBounds() {
-  WindowSpec bar = Desktop(WindowKind::kBar, {1280, 28});
-  bar.at = {8192, 8192};
+  WindowSpec bar = Desktop(WindowKind::kBar, {.width = 1280, .height = 28});
+  bar.at = {.x = 8192, .y = 8192};
   Expect(WindowModel::CheckWindow(bar, 0, 0).has_value());
-  bar.at = {8193, 0};
+  bar.at = {.x = 8193, .y = 0};
   Expect(Refused(WindowModel::CheckWindow(bar, 0, 0), Error::kOutOfRange));
-  bar.at = {0, 8193};
+  bar.at = {.x = 0, .y = 8193};
   Expect(Refused(WindowModel::CheckWindow(bar, 0, 0), Error::kOutOfRange));
-  bar.at = {-1, 0};
+  bar.at = {.x = -1, .y = 0};
   Expect(Refused(WindowModel::CheckWindow(bar, 0, 0), Error::kOutOfRange));
 }
 
@@ -1426,8 +1449,8 @@ void TestADesktopWindowsPlaceIsWithinTheScreensBounds() {
 void TestTheCreationCarriesTheKindThePlaceAndTheAnchor() {
   PendingChanges pending;
   FakeWindowEvents events;
-  WindowSpec spec = Desktop(WindowKind::kMenu, {0, 0});
-  spec.at = {30, 40};
+  WindowSpec spec = Desktop(WindowKind::kMenu, {.width = 0, .height = 0});
+  spec.at = {.x = 30, .y = 40};
   spec.anchor = 5;
   WindowModel model{2, spec, &events, pending};
   Expect(model.Kind() == WindowKind::kMenu);
@@ -1454,9 +1477,21 @@ void TestTheCreationCarriesTheKindThePlaceAndTheAnchor() {
 void TestAMenuWindowsListFollowsItsCreationInBatches() {
   PendingChanges pending;
   FakeWindowEvents events;
-  WindowSpec spec = Desktop(WindowKind::kMenu, {0, 0});
-  spec.items = {{1, "Open", true, "", false, false, false},
-                {0, "", true, "", false, false, false}};
+  WindowSpec spec = Desktop(WindowKind::kMenu, {.width = 0, .height = 0});
+  spec.items = {{.item = 1,
+                 .title = "Open",
+                 .enabled = true,
+                 .shortcut = "",
+                 .checkable = false,
+                 .checked = false,
+                 .submenu = false},
+                {.item = 0,
+                 .title = "",
+                 .enabled = true,
+                 .shortcut = "",
+                 .checkable = false,
+                 .checked = false,
+                 .submenu = false}};
   WindowModel model{7, spec, &events, pending};
 
   const auto flushed = model.Flush();
@@ -1619,9 +1654,9 @@ void TestTheRootIsAColumnThatStretchesItsContent() {
 
 void TestResizingRecordsTheLatestSize() {
   Window window;
-  Expect(window.model.CurrentSize() == (Size{400, 300}));
-  window.model.SetSize(Size{500, 350});
-  Expect(window.model.CurrentSize() == (Size{500, 350}));
+  Expect(window.model.CurrentSize() == (Size{.width = 400, .height = 300}));
+  window.model.SetSize(Size{.width = 500, .height = 350});
+  Expect(window.model.CurrentSize() == (Size{.width = 500, .height = 350}));
 }
 
 void TestAFieldAmendmentIsSentAndOneThatBreaksARuleIsNot() {
@@ -1909,7 +1944,8 @@ void TestAGroupThatCannotBeBuiltSendsNothingNamesItsGridAndGoesNextFlush() {
   grid->UseGridMemory(memory);
   Expect(window.model.Root().Adopt(*grid).has_value());
   Expect(grid->Grid()
-             ->Set({0, 0}, "kept", solibre::toolkit::CellKind::kStart)
+             ->Set({.row = 0, .column = 0}, "kept",
+                   solibre::toolkit::CellKind::kStart)
              .has_value());
   memory.Fail(true);
 

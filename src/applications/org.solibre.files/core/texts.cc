@@ -56,21 +56,32 @@ struct Wording {
 
 // The failures worded `Couldn't <verb> <name>: <cause>`.
 constexpr std::array<Wording, 5> kCaused{{
-    {fileoperations::Reason::kMakeFolder, "make the folder", ""},
-    {fileoperations::Reason::kRename, "rename", ""},
-    {fileoperations::Reason::kMoveToTrash, "move to the Trash", ""},
-    {fileoperations::Reason::kPutBack, "put back", ""},
-    {fileoperations::Reason::kDuplicate, "duplicate", ""},
+    {.reason = fileoperations::Reason::kMakeFolder,
+     .verb = "make the folder",
+     .words = ""},
+    {.reason = fileoperations::Reason::kRename, .verb = "rename", .words = ""},
+    {.reason = fileoperations::Reason::kMoveToTrash,
+     .verb = "move to the Trash",
+     .words = ""},
+    {.reason = fileoperations::Reason::kPutBack,
+     .verb = "put back",
+     .words = ""},
+    {.reason = fileoperations::Reason::kDuplicate,
+     .verb = "duplicate",
+     .words = ""},
 }};
 
 // The failures worded `Couldn't <verb> <name>: <words>`.
 constexpr std::array<Wording, 3> kPlain{{
-    {fileoperations::Reason::kPutBackNoFolder, "put back",
-     "its folder is gone"},
-    {fileoperations::Reason::kTooBig, "duplicate",
-     "it's over 64 MB or 1,000 items"},
-    {fileoperations::Reason::kSpecialFile, "duplicate",
-     "it holds a special file"},
+    {.reason = fileoperations::Reason::kPutBackNoFolder,
+     .verb = "put back",
+     .words = "its folder is gone"},
+    {.reason = fileoperations::Reason::kTooBig,
+     .verb = "duplicate",
+     .words = "it's over 64 MB or 1,000 items"},
+    {.reason = fileoperations::Reason::kSpecialFile,
+     .verb = "duplicate",
+     .words = "it holds a special file"},
 }};
 
 // The failures that each have a wording of their own.
@@ -188,13 +199,13 @@ std::vector<PropertyRow> PropertiesRows(const std::string &path,
     size = count_text;
   }
   return {
-      {"Path", fileoperations::Printable(path)},
-      {"Kind", kind_text},
-      {"Size", size},
-      {"Modified", entry.modified
-                       ? fileoperations::LongDateText(*entry.modified)
-                       : std::string(fileoperations::kDash)},
-      {"Permissions", PermissionsText(entry.mode)},
+      {.label = "Path", .value = fileoperations::Printable(path)},
+      {.label = "Kind", .value = kind_text},
+      {.label = "Size", .value = size},
+      {.label = "Modified",
+       .value = entry.modified ? fileoperations::LongDateText(*entry.modified)
+                               : std::string(fileoperations::kDash)},
+      {.label = "Permissions", .value = PermissionsText(entry.mode)},
   };
 }
 

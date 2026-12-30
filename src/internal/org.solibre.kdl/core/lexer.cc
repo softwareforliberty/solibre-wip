@@ -14,6 +14,7 @@
 
 #include <kdl.h>
 
+#include "code_points.h"
 #include "utf8.h"
 
 namespace solibre::kdl {
@@ -30,47 +31,36 @@ constexpr int kOctal = 8;
 constexpr int kBinary = 2;
 constexpr int kLetterOffset = 10;
 
-struct Range {
-  char32_t first;
-  char32_t last;
-};
-
-template <std::size_t N>
-bool InRanges(char32_t c, const std::array<Range, N> &ranges) {
-  return std::ranges::any_of(ranges, [c](const Range &range) {
-    return c >= range.first && c <= range.last;
-  });
-}
-
 // LF, VT, FF, CR, NEL, LS and PS.
-constexpr std::array<Range, 3> kNewlines = {
-    {{0xa, 0xd}, {0x85, 0x85}, {0x2028, 0x2029}}};
+constexpr std::array<CodePoints, 3> kNewlines = {
+    {{.first = 0xa, .last = 0xd},
+     {.first = 0x85, .last = 0x85},
+     {.first = 0x2028, .last = 0x2029}}};
 
 // The Unicode white space that is not a line end.
-constexpr std::array<Range, 8> kSpaces = {{{0x9, 0x9},
-                                           {0x20, 0x20},
-                                           {0xa0, 0xa0},
-                                           {0x1680, 0x1680},
-                                           {0x2000, 0x200a},
-                                           {0x202f, 0x202f},
-                                           {0x205f, 0x205f},
-                                           {0x3000, 0x3000}}};
+constexpr std::array<CodePoints, 8> kSpaces = {
+    {{.first = 0x9, .last = 0x9},
+     {.first = 0x20, .last = 0x20},
+     {.first = 0xa0, .last = 0xa0},
+     {.first = 0x1680, .last = 0x1680},
+     {.first = 0x2000, .last = 0x200a},
+     {.first = 0x202f, .last = 0x202f},
+     {.first = 0x205f, .last = 0x205f},
+     {.first = 0x3000, .last = 0x3000}}};
 
-// Control characters (but not the line ends), DEL, the direction controls and
-// the byte order mark, which is allowed only first in a document.
-constexpr std::array<Range, 7> kDisallowed = {{{0x0, 0x8},
-                                               {0xe, 0x1f},
-                                               {0x7f, 0x7f},
-                                               {0x200e, 0x200f},
-                                               {0x202a, 0x202e},
-                                               {0x2066, 0x2069},
-                                               {0xfeff, 0xfeff}}};
+// The control characters but the line ends and tab; the rest that is
+// disallowed is `kDisallowedAboveControls`.
+constexpr std::array<CodePoints, 2> kDisallowedControls = {
+    {{.first = 0x0, .last = 0x8}, {.first = 0xe, .last = 0x1f}}};
 
 bool IsNewline(char32_t c) { return InRanges(c, kNewlines); }
 
 bool IsSpace(char32_t c) { return InRanges(c, kSpaces); }
 
-bool IsDisallowed(char32_t c) { return InRanges(c, kDisallowed); }
+bool IsDisallowed(char32_t c) {
+  return InRanges(c, kDisallowedControls) ||
+         InRanges(c, kDisallowedAboveControls);
+}
 
 bool IsIdentifierChar(char32_t c) {
   constexpr std::string_view kExcluded = "\\/(){};[]\"#=";
@@ -84,7 +74,8 @@ bool IsSign(char32_t c) { return c == U'+' || c == U'-'; }
 
 std::unexpected<ParseError> Fail(std::size_t line, std::size_t column,
                                  std::string problem) {
-  return std::unexpected(ParseError{line, column, std::move(problem)});
+  return std::unexpected(ParseError{
+      .line = line, .column = column, .problem = std::move(problem)});
 }
 
 // The whole text must be UTF-8 with no disallowed code point; the lexer then
@@ -99,10 +90,12 @@ std::optional<ParseError> Validate(std::string_view text) {
   while (pos < text.size()) {
     const std::optional<Decoded> decoded = DecodeAt(text, pos);
     if (!decoded) {
-      return ParseError{line, column, "invalid UTF-8"};
+      return ParseError{
+          .line = line, .column = column, .problem = "invalid UTF-8"};
     }
     if (IsDisallowed(decoded->code_point)) {
-      return ParseError{line, column, "disallowed code point"};
+      return ParseError{
+          .line = line, .column = column, .problem = "disallowed code point"};
     }
     pos += decoded->length;
     if (decoded->code_point == U'\r' && pos < text.size() &&
@@ -143,7 +136,7 @@ std::optional<NumberValue> ParseRadix(std::string_view digits, int base) {
   if (digits.empty()) {
     return std::nullopt;
   }
-  NumberValue number{0, true};
+  NumberValue number{.value = 0, .is_integer = true};
   for (std::size_t i = 0; i < digits.size(); ++i) {
     if (digits[i] == '_' && i > 0) {
       continue;
@@ -211,7 +204,8 @@ std::optional<NumberValue> ParseDecimal(std::string_view text) {
       !ReadExponent(text, at, clean, is_integer) || at != text.size()) {
     return std::nullopt;
   }
-  return NumberValue{std::strtod(clean.c_str(), nullptr), is_integer};
+  return NumberValue{.value = std::strtod(clean.c_str(), nullptr),
+                     .is_integer = is_integer};
 }
 
 std::optional<NumberValue> ParseNumber(std::string_view word) {
@@ -290,7 +284,9 @@ class Lexer {
   [[nodiscard]] bool LookingAt(char32_t first, char32_t second) const {
     return Current() == first && CurrentAt(1) == second;
   }
-  [[nodiscard]] Place Here() const { return Place{line_, column_}; }
+  [[nodiscard]] Place Here() const {
+    return Place{.line = line_, .column = column_};
+  }
 
   // Moves past one code point, or past a CR LF pair, keeping the place.
   void Advance();
@@ -447,7 +443,9 @@ std::optional<ParseError> Lexer::LexOne() {
   if (IsIdentifierChar(c)) {
     return LexWord();
   }
-  return ParseError{start.line, start.column, "unexpected character"};
+  return ParseError{.line = start.line,
+                    .column = start.column,
+                    .problem = "unexpected character"};
 }
 
 // Skips white space and block comments.
@@ -506,7 +504,9 @@ std::optional<ParseError> Lexer::LexEscapedLineEnd(Place start) {
     }
     return std::nullopt;
   }
-  return ParseError{start.line, start.column, "unexpected character"};
+  return ParseError{.line = start.line,
+                    .column = start.column,
+                    .problem = "unexpected character"};
 }
 
 // Skips a block comment, which may hold block comments.
@@ -521,7 +521,9 @@ std::optional<ParseError> Lexer::SkipBlockComment(Place start) {
       --depth;
       Advance(2);
     } else if (AtEnd()) {
-      return ParseError{start.line, start.column, "unterminated comment"};
+      return ParseError{.line = start.line,
+                        .column = start.column,
+                        .problem = "unterminated comment"};
     } else {
       Advance();
     }
@@ -554,7 +556,9 @@ std::optional<ParseError> Lexer::LexSlash() {
     Push(TokenKind::kSlashdash, start);
     return std::nullopt;
   }
-  return ParseError{start.line, start.column, "unexpected character"};
+  return ParseError{.line = start.line,
+                    .column = start.column,
+                    .problem = "unexpected character"};
 }
 
 std::optional<ParseError> Lexer::LexWord() {
@@ -567,7 +571,9 @@ std::optional<ParseError> Lexer::LexWord() {
   if (LooksLikeNumber(word)) {
     const std::optional<NumberValue> number = ParseNumber(word);
     if (!number) {
-      return ParseError{start.line, start.column, "invalid number"};
+      return ParseError{.line = start.line,
+                        .column = start.column,
+                        .problem = "invalid number"};
     }
     Push(TokenKind::kNumber, start, std::string(word));
     tokens_.back().number = number->value;
@@ -575,7 +581,8 @@ std::optional<ParseError> Lexer::LexWord() {
     return std::nullopt;
   }
   if (IsKeywordWord(word)) {
-    return ParseError{start.line, start.column, "bare keyword"};
+    return ParseError{
+        .line = start.line, .column = start.column, .problem = "bare keyword"};
   }
   Push(TokenKind::kString, start, std::string(word));
   return std::nullopt;
@@ -599,7 +606,9 @@ std::optional<ParseError> Lexer::LexHash() {
     return LexString(start, hashes, true);
   }
   if (hashes != 1) {
-    return ParseError{start.line, start.column, "invalid keyword"};
+    return ParseError{.line = start.line,
+                      .column = start.column,
+                      .problem = "invalid keyword"};
   }
   Advance();
   return LexKeyword(start);
@@ -622,7 +631,8 @@ std::optional<ParseError> Lexer::LexKeyword(Place start) {
     tokens_.back().number = KeywordNumber(word);
     return std::nullopt;
   }
-  return ParseError{start.line, start.column, "invalid keyword"};
+  return ParseError{
+      .line = start.line, .column = start.column, .problem = "invalid keyword"};
 }
 
 std::optional<ParseError> Lexer::LexQuoted() {
@@ -668,7 +678,8 @@ std::optional<ParseError> Lexer::LexSingleLine(Place start, std::size_t hashes,
       return std::nullopt;
     }
     if (IsNewline(Current())) {
-      return ParseError{line_, column_, "newline in string"};
+      return ParseError{
+          .line = line_, .column = column_, .problem = "newline in string"};
     }
     if (!raw && Current() == U'\\') {
       if (const std::optional<ParseError> error = ReadEscape(start, value)) {
@@ -678,7 +689,9 @@ std::optional<ParseError> Lexer::LexSingleLine(Place start, std::size_t hashes,
       AppendCurrent(value);
     }
   }
-  return ParseError{start.line, start.column, "unterminated string"};
+  return ParseError{.line = start.line,
+                    .column = start.column,
+                    .problem = "unterminated string"};
 }
 
 // An escape at the cursor, which is at the backslash: appends its character,
@@ -687,7 +700,9 @@ std::optional<ParseError> Lexer::ReadEscape(Place start, std::string &value) {
   const Place at = Here();
   Advance();
   if (AtEnd()) {
-    return ParseError{start.line, start.column, "unterminated string"};
+    return ParseError{.line = start.line,
+                      .column = start.column,
+                      .problem = "unterminated string"};
   }
   const char32_t c = Current();
   if (IsSpace(c) || IsNewline(c)) {
@@ -702,7 +717,8 @@ std::optional<ParseError> Lexer::ReadEscape(Place start, std::string &value) {
   const std::size_t index =
       c < kAscii ? kFrom.find(static_cast<char>(c)) : std::string_view::npos;
   if (index == std::string_view::npos) {
-    return ParseError{at.line, at.column, "invalid escape"};
+    return ParseError{
+        .line = at.line, .column = at.column, .problem = "invalid escape"};
   }
   Advance();
   value += kTo[index];
@@ -742,7 +758,8 @@ std::optional<char32_t> Lexer::ReadEscapeDigits() {
 
 std::optional<ParseError> Lexer::ReadUnicodeEscape(Place at,
                                                    std::string &value) {
-  ParseError invalid{at.line, at.column, "invalid escape"};
+  ParseError invalid{
+      .line = at.line, .column = at.column, .problem = "invalid escape"};
   Advance();
   if (Current() != U'{') {
     return invalid;
@@ -788,7 +805,9 @@ std::optional<ParseError> Lexer::ReadUnits(Place start, std::size_t hashes,
                                            bool raw, std::vector<Unit> &units) {
   while (!AtClosing(3, hashes)) {
     if (AtEnd()) {
-      return ParseError{start.line, start.column, "unterminated string"};
+      return ParseError{.line = start.line,
+                        .column = start.column,
+                        .problem = "unterminated string"};
     }
     if (const std::optional<ParseError> error = ReadUnit(start, raw, units)) {
       return error;
@@ -898,8 +917,10 @@ std::optional<ParseError> Lexer::LexMultiLine(Place start, std::size_t hashes,
                                               bool raw) {
   Advance(3);
   if (AtEnd() || !IsNewline(Current())) {
-    return ParseError{start.line, start.column,
-                      "multi-line string needs a line end after its quotes"};
+    return ParseError{
+        .line = start.line,
+        .column = start.column,
+        .problem = "multi-line string needs a line end after its quotes"};
   }
   Advance();
   std::vector<Unit> units;

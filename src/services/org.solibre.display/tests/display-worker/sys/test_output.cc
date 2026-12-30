@@ -306,7 +306,8 @@ void TestWithNoThemeTheShaperGivesNothing() {
 // message, and a full one is `EAGAIN`, not waited for.
 void TestMessagesGoToTheCoreAndTheAppAndAFullAppIsNotTaken() {
   Rig rig;
-  Expect(rig.output.ToCore(worker::Hello{11, 11}) == true);
+  Expect(rig.output.ToCore(
+             worker::Hello{.min_version = 11, .max_version = 11}) == true);
   Expect(Is<worker::Hello>(NextToCore(rig.core.peer.Get())));
   Expect(rig.output.ToApp(app::Close{4}));
   Expect(Is<app::Close>(NextToApp(rig.app.peer.Get())));
@@ -381,7 +382,8 @@ void TestAMenuMessageToAFullCoreChannelIsNotTaken() {
   // The core never reads: its queue fills.
   bool taken = true;
   for (int i = 0; i < 2000 && taken; ++i) {
-    taken = rig.output.ToCore(worker::MenusEnd{false, 0}) == true;
+    taken = rig.output.ToCore(
+                worker::MenusEnd{.settings = false, .count = 0}) == true;
   }
   Expect(!taken);
   Expect(rig.output.ToCore(worker::MenusBegin{}) == false);
@@ -404,7 +406,8 @@ void TestAMessageTheEncoderRefusesIsWrittenAndNotSent() {
          "display-worker: cannot send window: min-width out of range\n");
   Expect(!sent.has_value());
   // Nothing was sent: the next message the core reads is the one after.
-  Expect(rig.output.ToCore(worker::Hello{11, 11}) == true);
+  Expect(rig.output.ToCore(
+             worker::Hello{.min_version = 11, .max_version = 11}) == true);
   Expect(Is<worker::Hello>(NextToCore(rig.core.peer.Get())));
 }
 

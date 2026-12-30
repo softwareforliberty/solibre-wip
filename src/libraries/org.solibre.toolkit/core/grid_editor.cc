@@ -80,7 +80,9 @@ std::optional<PendingView> GridEditor::Pending() const {
   if (!pending_.has_value()) {
     return std::nullopt;
   }
-  return PendingView{pending_->text, pending_->by_typing, pending_->in_bar};
+  return PendingView{.text = pending_->text,
+                     .by_typing = pending_->by_typing,
+                     .in_bar = pending_->in_bar};
 }
 
 std::optional<CommitView> GridEditor::CommitText(CellPos cell) const {
@@ -89,7 +91,7 @@ std::optional<CommitView> GridEditor::CommitText(CellPos cell) const {
   if (found == commits_.end()) {
     return std::nullopt;
   }
-  return CommitView{found->text, found->after_input};
+  return CommitView{.text = found->text, .after_input = found->after_input};
 }
 
 GridEvent &GridEditor::Emit(GridEffects &out, GridEventKind kind,
@@ -140,14 +142,15 @@ std::optional<CellPos> GridEditor::Target(GridKey key) const {
       std::cmp_greater_equal(column, columns_)) {
     return std::nullopt;
   }
-  return CellPos{static_cast<std::uint32_t>(row),
-                 static_cast<std::uint32_t>(column)};
+  return CellPos{.row = static_cast<std::uint32_t>(row),
+                 .column = static_cast<std::uint32_t>(column)};
 }
 
 void GridEditor::Draw(CellPos cell, std::string text, bool after_input) {
   std::erase_if(commits_,
                 [&](const Commit &commit) { return commit.cell == cell; });
-  commits_.push_back({cell, std::move(text), after_input});
+  commits_.push_back(
+      {.cell = cell, .text = std::move(text), .after_input = after_input});
 }
 
 void GridEditor::MoveTo(GridEffects &out, CellPos cell) {
@@ -202,7 +205,9 @@ void GridEditor::KeyWhileIdle(GridEffects &out, GridKey key,
     case GridKey::kText:
       if (!text.empty()) {
         const PendingEdit &started = pending_.emplace(
-            PendingEdit{std::string(Cut(text, kMaxPendingBytes)), true, false});
+            PendingEdit{.text = std::string(Cut(text, kMaxPendingBytes)),
+                        .by_typing = true,
+                        .in_bar = false});
         ChangePending(out, started);
         start_serial_ = serial_;
       }

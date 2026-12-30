@@ -66,7 +66,7 @@ struct Doc {
 
 void TestARegisteredStepJoinsTheStackAtTheTurnsEnd() {
   UndoStack stack;
-  Doc doc{&stack, 0};
+  Doc doc{.stack = &stack, .value = 0};
   bool before = true;
   bool after = false;
   std::string name;
@@ -83,7 +83,7 @@ void TestARegisteredStepJoinsTheStackAtTheTurnsEnd() {
 
 void TestUndoRunsTheReversalAndItsRegistrationIsTheRedo() {
   UndoStack stack;
-  Doc doc{&stack, 1};
+  Doc doc{.stack = &stack, .value = 1};
   bool undone = false;
   bool redone = false;
   InTurns(stack, {[&] { Expect(doc.Set(2, "Count")); },
@@ -102,7 +102,7 @@ void TestUndoRunsTheReversalAndItsRegistrationIsTheRedo() {
 
 void TestARegistrationOutsideUndoDropsTheRedoSteps() {
   UndoStack stack;
-  Doc doc{&stack, 0};
+  Doc doc{.stack = &stack, .value = 0};
   InTurns(stack, {[&] { Expect(doc.Set(1)); },
                   [&] { Expect(stack.Undo().has_value()); },
                   [&] {
@@ -114,7 +114,7 @@ void TestARegistrationOutsideUndoDropsTheRedoSteps() {
 
 void TestEachTurnsRegistrationsAreOneStepNamedAsTheFirstNamed() {
   UndoStack stack;
-  Doc doc{&stack, 0};
+  Doc doc{.stack = &stack, .value = 0};
   InTurns(stack, {[&] {
                     Expect(doc.Set(1, "First"));
                     Expect(doc.Set(2, "Second"));
@@ -183,7 +183,7 @@ void TestANameIsTakenOnlyAsWellFormedUtf8WithNoHiddenCodePoint() {
 // with the error dropped.
 void TestAskUndoAndAskRedoRunTheHandlerOrElseUndoAndRedo() {
   UndoStack stack;
-  Doc doc{&stack, 0};
+  Doc doc{.stack = &stack, .value = 0};
   // With no handler, the stack's own Undo and Redo run.
   InTurns(stack, {[&] { Expect(doc.Set(1)); }, [&] { stack.AskUndo(); },
                   [&] {
@@ -222,7 +222,7 @@ void TestAStepWithNoNameShowsNone() {
 
 void TestOnChangedRunsOnceATurnAndNotWhenNothingChanged() {
   UndoStack stack;
-  Doc doc{&stack, 0};
+  Doc doc{.stack = &stack, .value = 0};
   int calls = 0;
   stack.OnChanged([&calls] { ++calls; });
   std::vector<int> seen;
@@ -263,7 +263,7 @@ void TestARegistrationTheStackCannotHoldGivesNoMemoryAndChangesNothing() {
 void TestAnUndoThatCannotHoldItsRoomGivesNoMemoryAndRunsNothing() {
   FailingMemory memory;
   UndoStack stack(memory);
-  Doc doc{&stack, 0};
+  Doc doc{.stack = &stack, .value = 0};
   bool refused = false;
   InTurns(stack, {[&] { Expect(doc.Set(4)); },
                   [&] {
@@ -298,7 +298,7 @@ void TestTheStacksRulesGiveOutOfRangeAndChangeNothing() {
 
 void TestAStackIsCleanAtItsMarkAndNotAfterAChange() {
   UndoStack stack;
-  Doc doc{&stack, 4};
+  Doc doc{.stack = &stack, .value = 4};
   InTurns(stack, {[&] { Expect(doc.Set(5)); },
                   [&] {
                     Expect(stack.SetClean().has_value());
@@ -335,7 +335,7 @@ void TestAStackIsDestroyedWithItsStepsUnrun() {
 // is open.
 void TestRemovingAllStepsDropsThemUnrunAndLosesTheCleanMark() {
   UndoStack stack;
-  Doc doc{&stack, 0};
+  Doc doc{.stack = &stack, .value = 0};
   int ran = 0;
   InTurns(stack, {[&] {
                     Expect(doc.Set(1));
@@ -366,7 +366,7 @@ void TestRemovingAllStepsDropsThemUnrunAndLosesTheCleanMark() {
 void TestTheByteLimitDropsTheOldestStepsAtOnceAndHeldBytesCountsWhatTheyHold() {
   FailingMemory memory;
   UndoStack stack(memory);
-  Doc doc{&stack, 0};
+  Doc doc{.stack = &stack, .value = 0};
   Expect(stack.HeldBytes() == 0);
   for (int value = 1; value <= 3; ++value) {
     Expect(doc.Set(value));

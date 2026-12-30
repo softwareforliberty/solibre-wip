@@ -59,9 +59,9 @@ using solibre::testing::Expect;
 constexpr double kScale = 2;
 // The window before the smoke test's resize, and after it: its drag takes
 // 20 pixels off each side, ten times.
-constexpr SizeD kFull{900, 640};
-constexpr SizeD kResized{800, 540};
-constexpr SizeD kLeast{360, 480};
+constexpr SizeD kFull{.width = 900, .height = 640};
+constexpr SizeD kResized{.width = 800, .height = 540};
+constexpr SizeD kLeast{.width = 360, .height = 480};
 constexpr std::int64_t kScrolled = 2000000;
 
 // The lines of one box: `<name> <x> <y> <width> <height>`, in device pixels.
@@ -180,10 +180,14 @@ RectF ListThumb(Case &shot) {
   const RectF box = Placed(shot, list);
   const double bar =
       ResolveSpacing(shot.Joined().stage.ThemeOf(),
-                     solibre::display::scene::Quantity{"scroll.bar.width", 0});
+                     solibre::display::scene::Quantity{
+                         .name = "scroll.bar.width", .number = 0});
   const auto thumb =
       Thumb(box.height, shot.Laid().ContentHeight(list).value_or(0), 0);
-  return {box.x + box.width - 2 - (bar - 4), box.y, bar - 4, thumb.length};
+  return {.x = box.x + box.width - 2 - (bar - 4),
+          .y = box.y,
+          .width = bar - 4,
+          .height = thumb.length};
 }
 
 // The progress bar as the sidebar's `Progress bar` row leaves it: the page

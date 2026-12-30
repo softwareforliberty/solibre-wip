@@ -71,7 +71,7 @@ std::expected<bool, Refusal> Pins::Unpin(std::string_view path) {
 std::expected<bool, Refusal> Pins::Follow(std::string_view from,
                                           std::string_view to) {
   return impl_->engine->Request(
-      FollowRequest{std::string(from), std::string(to)});
+      FollowRequest{.from = std::string(from), .to = std::string(to)});
 }
 
 std::expected<bool, Refusal> Pins::Drop(std::string_view path) {

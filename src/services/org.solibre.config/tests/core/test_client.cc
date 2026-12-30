@@ -57,17 +57,21 @@ constexpr std::uint32_t kHandle = 7;
 SchemaTree Tree() {
   SchemaTree tree;
   tree.version = 3;
-  KeySpec a = KeyEntry("a", Kind{Base::kInt, false}, Value::Int(1), 0);
+  KeySpec a =
+      KeyEntry("a", Kind{.base = Base::kInt, .list = false}, Value::Int(1), 0);
   a.constraints.has_range = true;
   a.constraints.int_min = 0;
   a.constraints.int_max = 100;
   tree.Add(a);
-  KeySpec b = KeyEntry("b", Kind{Base::kInt, false}, Value::Int(2), 0);
+  KeySpec b =
+      KeyEntry("b", Kind{.base = Base::kInt, .list = false}, Value::Int(2), 0);
   b.constraints = a.constraints;
   tree.Add(b);
   tree.Add(KeyEntry("g", Kind{}, Value::Bool(false), 0, true));
-  tree.Add(KeyEntry("g/c", Kind{Base::kBool, false}, Value::Bool(false), 1));
-  tree.Add(KeyEntry("text", Kind{Base::kString, false}, Value::String(""), 0));
+  tree.Add(KeyEntry("g/c", Kind{.base = Base::kBool, .list = false},
+                    Value::Bool(false), 1));
+  tree.Add(KeyEntry("text", Kind{.base = Base::kString, .list = false},
+                    Value::String(""), 0));
   return tree;
 }
 
@@ -109,8 +113,10 @@ class Rig {
     Expect(session_.TakeSends().size() == 1, "open");
     const std::vector<Value> values = {Value::Int(a), Value::Int(b),
                                        Value::Bool(false), Value::String("")};
-    Expect(session_.Received(ServiceMessage(Opened{kHandle, values}), now),
-           "opened");
+    Expect(
+        session_.Received(
+            ServiceMessage(Opened{.handle = kHandle, .values = values}), now),
+        "opened");
   }
 
   Paths Edit(std::vector<KeyChange> changes, double now) {
@@ -130,15 +136,19 @@ class Rig {
 
   // The service tells of changes made elsewhere.
   void ChangedElsewhere(std::vector<KeyValue> keys, double now) {
-    Expect(session_.Received(ServiceMessage(Changed{kHandle, std::move(keys)}),
-                             now),
-           "changed");
+    Expect(
+        session_.Received(ServiceMessage(Changed{.handle = kHandle,
+                                                 .changed = std::move(keys)}),
+                          now),
+        "changed");
   }
 
   // The service answers the oldest write, rejecting the given keys.
   void Answer(double now, std::vector<KeyValue> rejected = {}) {
     Expect(session_.Received(
-               ServiceMessage(Written{kHandle, std::move(rejected)}), now),
+               ServiceMessage(
+                   Written{.handle = kHandle, .rejected = std::move(rejected)}),
+               now),
            "written");
   }
 
@@ -256,7 +266,8 @@ struct Strings {
     tree.version = 1;
     for (int i = 0; i < 9; ++i) {
       KeySpec spec = KeyEntry("s" + std::to_string(i),
-                              Kind{Base::kString, false}, Value::String(""), 0);
+                              Kind{.base = Base::kString, .list = false},
+                              Value::String(""), 0);
       spec.constraints.max_length = i == 0 ? 3 : 4096;
       tree.Add(spec);
     }
@@ -607,7 +618,8 @@ void TestAnAnsweredOpenGoesBackToTheFirstWait() {
   static_cast<void>(rig.Session().TakeSends());
   Expect(Takes(rig,
                ServiceMessage(
-                   Opened{kHandle, Opened4(Value::Int(1), Value::Int(2))}),
+                   Opened{.handle = kHandle,
+                          .values = Opened4(Value::Int(1), Value::Int(2))}),
                350),
          "opened");
   rig.Session().Lost(400);
@@ -757,8 +769,11 @@ void TestOverlayLaysThePendingEditsOverAnEventsValues() {
 void TestAnOpenedWithTheWrongNumberOfValuesDoesNotFit() {
   Rig rig;
   TakeWelcome(rig);
-  const bool took = Takes(
-      rig, ServiceMessage(Opened{kHandle, {Value::Int(1), Value::Int(2)}}), 0);
+  const bool took =
+      Takes(rig,
+            ServiceMessage(Opened{.handle = kHandle,
+                                  .values = {Value::Int(1), Value::Int(2)}}),
+            0);
   CHECK(!took);
   rig.ExpectSynced(false);
   ExpectNoEvent(rig);
@@ -874,7 +889,8 @@ void TestTheOpenIsWaitingUntilTheValuesArriveThenReady() {
   CHECK(rig.Session().OpenOutcome().state == OpenState::kWaiting);
   Expect(Takes(rig,
                ServiceMessage(
-                   Opened{kHandle, Opened4(Value::Int(1), Value::Int(2))}),
+                   Opened{.handle = kHandle,
+                          .values = Opened4(Value::Int(1), Value::Int(2))}),
                0),
          "opened");
   CHECK(rig.Session().OpenOutcome().state == OpenState::kReady);

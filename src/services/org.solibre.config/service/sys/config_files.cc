@@ -226,7 +226,7 @@ std::expected<FileText, FileFailure> ConfigFiles::Read(const Address &address) {
   if (!text.has_value()) {
     return std::unexpected(FileFailure{text.error()});
   }
-  return FileText{std::move(*text), ToStamp(file->info)};
+  return FileText{.text = std::move(*text), .stamp = ToStamp(file->info)};
 }
 
 std::expected<std::string, FileFailure> ConfigFiles::MoveAside(
@@ -290,7 +290,7 @@ std::optional<Source> ConfigFiles::FindSource(const Address &address) {
 
 std::expected<Stamp, FileFailure> ConfigFiles::Write(const Address &address,
                                                      std::string_view text) {
-  const PendingWrite item{address, std::string(text)};
+  const PendingWrite item{.address = address, .text = std::string(text)};
   return Flush(std::span(&item, 1)).front();
 }
 

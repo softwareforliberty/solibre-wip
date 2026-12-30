@@ -46,11 +46,11 @@ struct Bezier {
 Bezier BezierOf(Easing easing) {
   switch (easing) {
     case Easing::kEaseIn:
-      return {kEaseStart, 0, 1, 1};
+      return {.x1 = kEaseStart, .y1 = 0, .x2 = 1, .y2 = 1};
     case Easing::kEaseOut:
-      return {0, 0, kEaseEnd, 1};
+      return {.x1 = 0, .y1 = 0, .x2 = kEaseEnd, .y2 = 1};
     case Easing::kEaseInOut:
-      return {kEaseStart, 0, kEaseEnd, 1};
+      return {.x1 = kEaseStart, .y1 = 0, .x2 = kEaseEnd, .y2 = 1};
     case Easing::kLinear:
       break;
   }
@@ -85,30 +85,33 @@ Sample SampleAt(std::int64_t start, std::int64_t duration, bool animation,
   const std::int64_t run = elapsed / duration;
   if (!animation) {
     return run >= 1 ? Sample{}
-                    : Sample{static_cast<double>(elapsed) /
-                                 static_cast<double>(duration),
-                             false};
+                    : Sample{.progress = static_cast<double>(elapsed) /
+                                         static_cast<double>(duration),
+                             .ended = false};
   }
   if (repeat != 0 && std::cmp_greater_equal(run, repeat)) {
     return {};
   }
   const double share =
       static_cast<double>(elapsed % duration) / static_cast<double>(duration);
-  return {alternate && run % 2 == 1 ? 1 - share : share, false};
+  return {.progress = alternate && run % 2 == 1 ? 1 - share : share,
+          .ended = false};
 }
 
 // A colour end, resolved now.
 Colour ColourOf(const AnimatedValue &value, const MotionStyle &style) {
   const auto *colour = std::get_if<ColourValue>(&value);
   if (colour == nullptr) {
-    return {0, 0, 0, 0};
+    return {.red = 0, .green = 0, .blue = 0, .alpha = 0};
   }
   if (colour->rgba) {
-    return {colour->rgba->red, colour->rgba->green, colour->rgba->blue,
-            colour->rgba->alpha};
+    return {.red = colour->rgba->red,
+            .green = colour->rgba->green,
+            .blue = colour->rgba->blue,
+            .alpha = colour->rgba->alpha};
   }
   return style.theme == nullptr
-             ? Colour{0, 0, 0, 0}
+             ? Colour{.red = 0, .green = 0, .blue = 0, .alpha = 0}
              : ResolveColour(*style.theme, style.variant, colour->name);
 }
 
@@ -123,8 +126,8 @@ PointF UnitsOf(const AnimatedValue &value, const SizeD &basis) {
   if (pair == nullptr) {
     return {};
   }
-  return {ResolveOffset(pair->x, basis.width),
-          ResolveOffset(pair->y, basis.height)};
+  return {.x = ResolveOffset(pair->x, basis.width),
+          .y = ResolveOffset(pair->y, basis.height)};
 }
 
 }  // namespace
@@ -154,10 +157,10 @@ double Ease(Easing easing, double progress) {
 }
 
 Colour Mix(const Colour &from, const Colour &to, double amount) {
-  return {Channel(from.red, to.red, amount),
-          Channel(from.green, to.green, amount),
-          Channel(from.blue, to.blue, amount),
-          Channel(from.alpha, to.alpha, amount)};
+  return {.red = Channel(from.red, to.red, amount),
+          .green = Channel(from.green, to.green, amount),
+          .blue = Channel(from.blue, to.blue, amount),
+          .alpha = Channel(from.alpha, to.alpha, amount)};
 }
 
 double Mix(double from, double to, double amount) {
@@ -225,13 +228,17 @@ AnimatedValue ValueNow(const AnimatedValue &from, const AnimatedValue &target,
   if (std::holds_alternative<OffsetPair>(from)) {
     const PointF start = UnitsOf(from, basis);
     const PointF end = UnitsOf(target, basis);
-    return OffsetPair{{Mix(start.x, end.x, eased), false},
-                      {Mix(start.y, end.y, eased), false}};
+    return OffsetPair{
+        .x = {.amount = Mix(start.x, end.x, eased), .percent = false},
+        .y = {.amount = Mix(start.y, end.y, eased), .percent = false}};
   }
   const Colour mixed =
       Mix(ColourOf(from, style), ColourOf(target, style), eased);
-  return ColourValue{
-      {}, scene::Rgba{mixed.red, mixed.green, mixed.blue, mixed.alpha}};
+  return ColourValue{.name = {},
+                     .rgba = scene::Rgba{.red = mixed.red,
+                                         .green = mixed.green,
+                                         .blue = mixed.blue,
+                                         .alpha = mixed.alpha}};
 }
 
 // What a state track shows at `now`: its end, or the eased mix of its ends.
@@ -315,7 +322,7 @@ void Animator::StartAnimation(const Node &node, NodeId id, Property property,
   motion.alternate = spec->second.alternate;
   if (motion.duration <= 0) {
     motions_.erase(key);
-    ended_.push_back({id, property});
+    ended_.push_back({.node = id, .property = property});
     return;
   }
   motions_[key] = std::move(motion);
@@ -334,7 +341,8 @@ std::optional<Animator::Playing> Animator::RunningAt(NodeId node,
   if (sample.ended) {
     return std::nullopt;
   }
-  return Playing{motion, Ease(motion->easing, sample.progress)};
+  return Playing{.motion = motion,
+                 .eased = Ease(motion->easing, sample.progress)};
 }
 
 std::optional<Colour> Animator::Shown(NodeId node, Property property,
@@ -373,13 +381,15 @@ std::optional<PointF> Animator::Shown(NodeId node, Property property,
   const PointF from = UnitsOf(motion.from, basis);
   const PointF to =
       motion.animation ? UnitsOf(motion.to, basis) : UnitsOf(committed, basis);
-  return PointF{Mix(from.x, to.x, run->eased), Mix(from.y, to.y, run->eased)};
+  return PointF{.x = Mix(from.x, to.x, run->eased),
+                .y = Mix(from.y, to.y, run->eased)};
 }
 
 Colour Animator::ShownColour(NodeId node, int slot, const Colour &target,
                              std::int64_t now, double duration_ms) {
-  const auto [found, inserted] =
-      tracks_.try_emplace({node, slot}, Track{target, target, now, 0});
+  const auto [found, inserted] = tracks_.try_emplace(
+      {node, slot},
+      Track{.from = target, .to = target, .start = now, .duration = 0});
   Track &track = found->second;
   if (!inserted && !(target == track.to)) {
     Retarget(track, target, now, duration_ms);
@@ -389,8 +399,9 @@ Colour Animator::ShownColour(NodeId node, int slot, const Colour &target,
 
 double Animator::ShownPlace(NodeId node, double target, std::int64_t now,
                             double duration_ms) {
-  const auto [found, inserted] =
-      places_.try_emplace(node, PlaceTrack{target, target, now, 0});
+  const auto [found, inserted] = places_.try_emplace(
+      node,
+      PlaceTrack{.from = target, .to = target, .start = now, .duration = 0});
   PlaceTrack &track = found->second;
   if (!inserted && target != track.to) {
     Retarget(track, target, now, duration_ms);
@@ -422,7 +433,7 @@ std::vector<EndedMotion> Animator::Ended(std::int64_t now) {
                                motion.repeat, motion.alternate, now)
                           .ended;
     if (done && motion.animation) {
-      ended.push_back({it->first.first, it->first.second});
+      ended.push_back({.node = it->first.first, .property = it->first.second});
     }
     it = done ? motions_.erase(it) : std::next(it);
   }

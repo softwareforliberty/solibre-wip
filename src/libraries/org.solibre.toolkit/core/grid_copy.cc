@@ -214,10 +214,13 @@ std::expected<void, Error> GridCopy::Set(Cell cell, std::string_view text,
     return std::unexpected(Error::kNoMemory);
   }
   if (exists) {
-    cells_[index] = CopiedCell{cell, kind, std::move(*rope), true};
+    cells_[index] = CopiedCell{
+        .cell = cell, .kind = kind, .text = std::move(*rope), .changed = true};
   } else {
-    cells_.InsertReserved(index,
-                          CopiedCell{cell, kind, std::move(*rope), true});
+    cells_.InsertReserved(index, CopiedCell{.cell = cell,
+                                            .kind = kind,
+                                            .text = std::move(*rope),
+                                            .changed = true});
   }
   if (!flagged) {
     changed_.PushReserved(cell);
@@ -245,7 +248,8 @@ const CopiedCell *GridCopy::At(Cell cell) const {
 
 bool GridCopy::Collect(memory::FallibleVector<GroupCell> &cells) {
   const auto add = [&cells](const CopiedCell &held) {
-    cells.PushReserved(GroupCell{held.cell, held.kind, held.text});
+    cells.PushReserved(
+        GroupCell{.cell = held.cell, .kind = held.kind, .text = held.text});
   };
   if (all_changed_) {
     // Every cell with a text, and each clear that is still to be sent.

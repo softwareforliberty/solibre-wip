@@ -313,14 +313,20 @@ AreaLayout::LaidSpan AreaLayout::LaidSpanOf(const scene::TextRope &text,
                                             std::size_t byte) {
   const auto [start, end] = SpanOf(text, std::min(byte, text.Size()));
   const Item &item = Laid(text, start, end);
-  return {start, end, item.layout, TopOf(text, start)};
+  return {.start = start,
+          .end = end,
+          .layout = item.layout,
+          .top = TopOf(text, start)};
 }
 
 AreaLayout::LaidSpan AreaLayout::LaidSpanAt(const scene::TextRope &text,
                                             double y) {
   const auto [start, end] = SpanAt(text, ParagraphAt(text, y), y);
   const Item &item = Laid(text, start, end);
-  return {start, end, item.layout, TopOf(text, start)};
+  return {.start = start,
+          .end = end,
+          .layout = item.layout,
+          .top = TopOf(text, start)};
 }
 
 double AreaLayout::Trim(const std::vector<std::size_t> &keep, std::size_t top) {
@@ -360,8 +366,12 @@ AreaShown AreaLayout::LinesIn(const scene::TextRope &text, double offset,
       const TextLine &line = item.layout->lines.at(i);
       const double line_top = top + line.top;
       if (line_top + line.height > offset && line_top < bottom) {
-        shown.lines.push_back({line_top, start + line.begin, start + line.end,
-                               item.layout, i, start});
+        shown.lines.push_back({.top = line_top,
+                               .begin = start + line.begin,
+                               .end = start + line.end,
+                               .layout = item.layout,
+                               .index = i,
+                               .base = start});
       }
     }
     top += item.height;

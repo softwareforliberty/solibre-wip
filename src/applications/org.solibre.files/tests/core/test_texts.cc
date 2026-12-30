@@ -144,11 +144,12 @@ void TestADocumentsPropertiesGiveItsSizeInBytesToo() {
 
   const Rows rows = PropertiesRows("/users/user/notes.txt", entry, "Text", "");
 
-  Expect(rows == Rows{{"Path", "/users/user/notes.txt"},
-                      {"Kind", "Text"},
-                      {"Size", "1.2 KB (1234 bytes)"},
-                      {"Modified", "1970-01-01 00:00:00 UTC"},
-                      {"Permissions", "rw-r--r-- (644)"}});
+  const Rows expected{{.label = "Path", .value = "/users/user/notes.txt"},
+                      {.label = "Kind", .value = "Text"},
+                      {.label = "Size", .value = "1.2 KB (1234 bytes)"},
+                      {.label = "Modified", .value = "1970-01-01 00:00:00 UTC"},
+                      {.label = "Permissions", .value = "rw-r--r-- (644)"}};
+  Expect(rows == expected);
 }
 
 void TestAFoldersPropertiesGiveItsCount() {

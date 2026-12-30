@@ -59,17 +59,24 @@ void Handshake(Worker &worker, bool first, std::uint32_t scale = 256,
                worker::ThemeVariant variant = worker::ThemeVariant::kLight,
                const worker::AboutValues &about = {}) {
   if (hello) {
-    Expect(worker.OnCore(worker::Hello{11, 11}).has_value());
+    Expect(worker.OnCore(worker::Hello{.min_version = 11, .max_version = 11})
+               .has_value());
   }
   if (first) {
     Expect(worker
-               .OnCore(worker::Start{session, desktop, bundle, opening,
-                                     theme_right, about})
+               .OnCore(worker::Start{.session = session,
+                                     .desktop = desktop,
+                                     .bundle = bundle,
+                                     .opening = opening,
+                                     .theme = theme_right,
+                                     .about = about})
                .has_value());
   }
   if (screen_width > 0) {
-    Expect(
-        worker.OnCore(worker::Screen{screen_width, screen_height}).has_value());
+    Expect(worker
+               .OnCore(worker::Screen{.width = screen_width,
+                                      .height = screen_height})
+               .has_value());
   }
   worker::Theme theme;
   theme.text.bytes = 1;
@@ -86,7 +93,8 @@ void Handshake(Worker &worker, bool first, std::uint32_t scale = 256,
 
 // The app's side: it answers `session 3`, then makes window 1, 100 by 80.
 void Join(Worker &worker, std::uint32_t session = 3) {
-  Expect(worker.OnApp(app::Hello{12, 12}).has_value());
+  Expect(worker.OnApp(app::Hello{.min_version = 12, .max_version = 12})
+             .has_value());
   Expect(worker.OnApp(app::Join{session}).has_value());
 }
 
@@ -110,9 +118,60 @@ bool TakesAll(Worker &worker, const solibre::display::testing::Listed &listed) {
   return all;
 }
 
+// The core's pointer event of `kind` with `button` at (x, y) of `window`, in
+// units, at `time`, which the worker takes.
+void CorePointer(Worker &worker, std::uint32_t window, worker::PointerKind kind,
+                 worker::Button button, int x, int y, std::uint64_t time = 0) {
+  Expect(worker
+             .OnCore(worker::Pointer{.window = window,
+                                     .kind = kind,
+                                     .button = button,
+                                     .x = x * 256,
+                                     .y = y * 256,
+                                     .time = time})
+             .has_value());
+}
+
+// The core's key `keysym`, typing `text`, pressed or released in `window`,
+// which the worker takes.
+void CoreKey(Worker &worker, std::uint32_t window, std::uint32_t keysym,
+             const std::string &text, bool pressed) {
+  Expect(worker
+             .OnCore(worker::Key{.window = window,
+                                 .keysym = keysym,
+                                 .text = text,
+                                 .pressed = pressed})
+             .has_value());
+}
+
+// The core's vertical scroll of `dy` from `source` over `window`, which the
+// worker takes.
+void CoreScroll(Worker &worker, std::uint32_t window,
+                worker::ScrollSource source, int dy) {
+  Expect(worker
+             .OnCore(worker::Scroll{.window = window,
+                                    .source = source,
+                                    .dx = 0,
+                                    .dy = dy,
+                                    .stop = false})
+             .has_value());
+}
+
+// The creation of a fixed normal window `id` titled `title`.
+app::CreateWindow NormalWindow(std::uint32_t id = 1, int width = 100,
+                               int height = 80, std::string title = "t") {
+  return {.window = id,
+          .title = std::move(title),
+          .width = width,
+          .height = height,
+          .min_width = 64,
+          .min_height = 64,
+          .resizable = false};
+}
+
 void MakeWindow(Worker &worker, std::uint32_t id = 1, int width = 100,
                 int height = 80) {
-  Apply(worker, app::CreateWindow{id, "t", width, height, 64, 64, false});
+  Apply(worker, NormalWindow(id, width, height));
   Apply(worker, app::Commit{});
 }
 
@@ -199,7 +258,8 @@ void TestAHandshakeProblemIsTheCoresProblem() {
   FakeWorkerOutput output;
   FakeUnicode unicode;
   Worker worker(output, unicode);
-  const auto problem = worker.OnCore(worker::Start{3, false, ""});
+  const auto problem = worker.OnCore(
+      worker::Start{.session = 3, .desktop = false, .bundle = ""});
   Expect(!problem.has_value());
   Expect(problem.error() == "expected hello");
 }
@@ -217,7 +277,8 @@ void TestOnlyTheOneJoinOpensTheAppsPacketsToDecoding() {
 
 void TestAMessageOfTheCoresAfterTheHandshakeThatIsNotOneToActOnIsAProblem() {
   Rig rig;
-  const auto problem = rig.worker.OnCore(worker::Hello{11, 11});
+  const auto problem =
+      rig.worker.OnCore(worker::Hello{.min_version = 11, .max_version = 11});
   Expect(!problem.has_value());
   Expect(problem.error() == "unexpected message");
 }
@@ -308,14 +369,27 @@ void TestANewThemeLaysEveryWindowOutAgain() {
   Expect(rig.output.ShapeRuns() > runs);
 }
 
+// The node's opacity in window 1 animating from 0 to 100 over a second, for
+// ever.
+app::Animate OpacityForEver(std::uint32_t node) {
+  return {.window = 1,
+          .node = node,
+          .property = app::Property::kOpacity,
+          .from = "0",
+          .to = "100",
+          .duration = "1000",
+          .easing = app::Easing::kLinear,
+          .repeat = 0,
+          .alternate = false};
+}
+
 // A box of 10 by 10 whose opacity animates for ever.
 void AnimateBox(Worker &worker, std::uint32_t node) {
   Apply(worker, Added(node, app::NodeKind::kBox));
   auto box = Placed<app::SetBox>(node, 0, 0, 10, 10);
   box.container.fill = "card.fill";
   Apply(worker, box);
-  Apply(worker, app::Animate{1, node, app::Property::kOpacity, "0", "100",
-                             "1000", app::Easing::kLinear, 0, false});
+  Apply(worker, OpacityForEver(node));
   Apply(worker, app::Commit{});
 }
 
@@ -349,10 +423,9 @@ void TestAMovingWindowsNextFrameIsDueSixteenMillisecondsAfterTheLast() {
 // runs from that commit.
 void TestAWindowCreatedWithAnAnimationRunsItFromItsFirstCommit() {
   Rig rig;
-  Apply(rig.worker, app::CreateWindow{1, "t", 100, 80, 64, 64, false});
+  Apply(rig.worker, NormalWindow());
   Apply(rig.worker, Added(5, app::NodeKind::kBox));
-  Apply(rig.worker, app::Animate{1, 5, app::Property::kOpacity, "0", "100",
-                                 "1000", app::Easing::kLinear, 0, false});
+  Apply(rig.worker, OpacityForEver(5));
   Apply(rig.worker, app::Commit{});
   Expect(rig.worker.OnCore(worker::Release{1}).has_value());
   Expect(rig.worker.NextDeadline().has_value());
@@ -404,8 +477,9 @@ void TestAReleaseOfABufferItDoesNotHoldChangesNothing() {
 // The core turns the theme dark, with the log forgotten before.
 void TurnDark(Rig &rig) {
   rig.output.ForgetLog();
-  Expect(rig.worker.OnCore(worker::Variant{worker::ThemeVariant::kDark})
-             .has_value());
+  Expect(
+      rig.worker.OnCore(worker::Variant{.variant = worker::ThemeVariant::kDark})
+          .has_value());
 }
 
 // The core closes window 1, which the worker answers by ending, after the
@@ -422,7 +496,8 @@ void CloseWindowOneAfterTheAppEnded(Rig &rig) {
 void ReconnectUntilTheHandshake(Rig &rig) {
   rig.worker.OnChannelLost();
   rig.worker.OnReconnected();
-  Expect(rig.worker.OnCore(worker::Hello{11, 11}).has_value());
+  Expect(rig.worker.OnCore(worker::Hello{.min_version = 11, .max_version = 11})
+             .has_value());
   rig.output.ForgetLog();
 }
 
@@ -456,17 +531,13 @@ void AddRegion(Rig &rig) {
 }
 
 void PressRegion(Rig &rig) {
-  Expect(rig.worker
-             .OnCore(worker::Pointer{1, worker::PointerKind::kPress,
-                                     worker::Button::kLeft, 15 * 256, 15 * 256})
-             .has_value());
+  CorePointer(rig.worker, 1, worker::PointerKind::kPress, worker::Button::kLeft,
+              15, 15);
 }
 
 void ReleaseRegion(Rig &rig) {
-  Expect(rig.worker
-             .OnCore(worker::Pointer{1, worker::PointerKind::kRelease,
-                                     worker::Button::kLeft, 15 * 256, 15 * 256})
-             .has_value());
+  CorePointer(rig.worker, 1, worker::PointerKind::kRelease,
+              worker::Button::kLeft, 15, 15);
 }
 
 void TestPointerEventsOfARegionBecomeRegionEventsForTheApp() {
@@ -501,10 +572,8 @@ void TestOnePingStandsForTheEventsWhileOneIsOutstanding() {
 void TestAnEventThatSendsTheAppNothingMakesNoPing() {
   Rig rig;
   AddRegion(rig);
-  Expect(rig.worker
-             .OnCore(worker::Pointer{1, worker::PointerKind::kMotion,
-                                     worker::Button::kNone, 50 * 256, 50 * 256})
-             .has_value());
+  CorePointer(rig.worker, 1, worker::PointerKind::kMotion,
+              worker::Button::kNone, 50, 50);
   TurnDark(rig);
   Expect(rig.output.Count("app ") == 0);
   Expect(!rig.worker.NextDeadline().has_value());
@@ -639,8 +708,18 @@ void TestANotRespondingMarkDuringANewChannelsHandshakeIsToldAfterIt() {
 
 // A window of 100 by 80 that the core may resize, at least 64 by 64.
 void MakeResizableWindow(Worker &worker, std::uint32_t id = 1) {
-  Apply(worker, app::CreateWindow{id, "t", 100, 80, 64, 64, true});
+  app::CreateWindow window = NormalWindow(id);
+  window.resizable = true;
+  Apply(worker, window);
   Apply(worker, app::Commit{});
+}
+
+// The core resizes `window` to 150 by 90, which the worker takes.
+void ResizeTo150By90(Rig &rig, std::uint32_t window = 1) {
+  Expect(
+      rig.worker
+          .OnCore(worker::Resize{.window = window, .width = 150, .height = 90})
+          .has_value());
 }
 
 // Covers: toolkit-demo R47: `window` tells the core the minimum and whether
@@ -658,7 +737,7 @@ void TestAResizeIsAnsweredByResizedThenNewBuffersThenAFrame() {
   Rig rig;
   MakeResizableWindow(rig.worker);
   rig.output.ForgetLog();
-  Expect(rig.worker.OnCore(worker::Resize{1, 150, 90}).has_value());
+  ResizeTo150By90(rig);
   const FakeWorkerOutput &out = rig.output;
   Expect(out.Index("core resized 1 150x90") < out.Index("make 3 150x90"));
   Expect(out.Index("buffer 3 for 1") < out.Index("buffer 4 for 1"));
@@ -673,7 +752,7 @@ void TestOldBuffersAreClosedWhenReleasedAndHeldOnesWhenTheCoreReleasesThem() {
   Rig rig;
   MakeResizableWindow(rig.worker);
   rig.output.ForgetLog();
-  Expect(rig.worker.OnCore(worker::Resize{1, 150, 90}).has_value());
+  ResizeTo150By90(rig);
   // Buffer 2 was the core's to hold never; buffer 1 holds the first frame.
   Expect(rig.output.Count("drop 2") == 1);
   Expect(rig.output.Count("drop 1") == 0);
@@ -689,7 +768,7 @@ void TestOldBuffersAreClosedWhenReleasedAndHeldOnesWhenTheCoreReleasesThem() {
 void TestAWindowGoneWhileItsOldBufferIsHeldClosesEveryBuffer() {
   Rig rig;
   MakeResizableWindow(rig.worker);
-  Expect(rig.worker.OnCore(worker::Resize{1, 150, 90}).has_value());
+  ResizeTo150By90(rig);
   rig.output.ForgetLog();
   Expect(rig.worker.OnCore(worker::Close{1}).has_value());
   Apply(rig.worker, app::DestroyWindow{1});
@@ -706,7 +785,7 @@ void TestASilentAppsWindowStillResizesAndItsResizedIsKept() {
   MakeResizableWindow(rig.worker);
   rig.output.ForgetLog();
   rig.output.SetAppRoom(0);
-  Expect(rig.worker.OnCore(worker::Resize{1, 150, 90}).has_value());
+  ResizeTo150By90(rig);
   Expect(rig.output.Count("core resized 1 150x90") == 1);
   Expect(rig.output.Count("core frame 1 buffer 3 [0,0 150x90]") == 1);
   Expect(rig.output.Count("app resized") == 0);
@@ -721,7 +800,7 @@ void TestAResizeLaysTheTreeOutAtTheNewSize() {
   MakeResizableWindow(rig.worker);
   AddBox(rig.worker, 5);
   rig.output.ForgetLog();
-  Expect(rig.worker.OnCore(worker::Resize{1, 150, 90}).has_value());
+  ResizeTo150By90(rig);
   Expect(rig.output.Count("draw 3 commands") == 1);
   Expect(rig.output.Count("draw 3 commands 2 area 13500") == 1);
 }
@@ -731,7 +810,7 @@ void TestAResizeOfAWindowItDoesNotHaveIsIgnored() {
   Rig rig;
   MakeResizableWindow(rig.worker);
   rig.output.ForgetLog();
-  Expect(rig.worker.OnCore(worker::Resize{2, 150, 90}).has_value());
+  ResizeTo150By90(rig, 2);
   Expect(rig.output.Log().empty());
 }
 
@@ -740,7 +819,7 @@ void TestAResizeOfAWindowItDoesNotHaveIsIgnored() {
 void TestANewCoreChannelIsToldTheResizedWindowAtItsSize() {
   Rig rig;
   MakeResizableWindow(rig.worker);
-  Expect(rig.worker.OnCore(worker::Resize{1, 150, 90}).has_value());
+  ResizeTo150By90(rig);
   Expect(rig.worker.OnCore(worker::Release{1}).has_value());
   rig.worker.OnChannelLost();
   rig.worker.OnReconnected();
@@ -756,7 +835,7 @@ void TestANewCoreChannelIsToldTheResizedWindowAtItsSize() {
 void TestANewCoreChannelDropsTheOldBuffersTheOldChannelHeld() {
   Rig rig;
   MakeResizableWindow(rig.worker);
-  Expect(rig.worker.OnCore(worker::Resize{1, 150, 90}).has_value());
+  ResizeTo150By90(rig);
   rig.worker.OnChannelLost();
   rig.worker.OnReconnected();
   rig.output.ForgetLog();
@@ -768,10 +847,8 @@ void TestAPointerEventForAWindowItDoesNotHaveIsIgnored() {
   Rig rig;
   MakeWindow(rig.worker);
   rig.output.ForgetLog();
-  Expect(rig.worker
-             .OnCore(worker::Pointer{2, worker::PointerKind::kPress,
-                                     worker::Button::kLeft, 15 * 256, 15 * 256})
-             .has_value());
+  CorePointer(rig.worker, 2, worker::PointerKind::kPress, worker::Button::kLeft,
+              15, 15);
   Expect(rig.output.Log().empty());
 }
 
@@ -779,8 +856,9 @@ void TestKeyFocusAndCloseGoToTheAppUnchanged() {
   Rig rig;
   MakeWindow(rig.worker);
   rig.output.ForgetLog();
-  Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", true}).has_value());
-  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  CoreKey(rig.worker, 1, 0x61, "a", true);
+  Expect(rig.worker.OnCore(worker::Focus{.window = 1, .focused = true})
+             .has_value());
   Expect(rig.worker.OnCore(worker::Close{1}).has_value());
   Expect((rig.output.Log() == Log{"app key 1 a down", "app ping 0",
                                   "app focus in", "app close 1"}));
@@ -805,7 +883,8 @@ void AddButtonAndField(Rig &rig) {
 
 // The window takes the keyboard focus and the app answers the worker's ping.
 void FocusTheWindow(Rig &rig) {
-  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  Expect(rig.worker.OnCore(worker::Focus{.window = 1, .focused = true})
+             .has_value());
   Expect(rig.worker.OnApp(app::Pong{0}).has_value());
 }
 
@@ -831,7 +910,7 @@ constexpr std::uint32_t kSpace = 0x20;
 constexpr std::uint32_t kReturn = 0xff0d;
 
 void SendKey(Rig &rig, std::uint32_t keysym, bool pressed) {
-  Expect(rig.worker.OnCore(worker::Key{1, keysym, "", pressed}).has_value());
+  CoreKey(rig.worker, 1, keysym, "", pressed);
 }
 
 // Covers: toolkit-demo R23, R25, R26: a taken key, and its release, never
@@ -903,10 +982,10 @@ void TestTypedTextAndFieldKeysOnAFocusedFieldReachTheAppAsKeys() {
   Rig rig;
   AddButtonAndField(rig);
   FocusAndForget(rig);
-  Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", true}).has_value());
-  Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", false}).has_value());
-  Expect(rig.worker.OnCore(worker::Key{1, 0xff51, "", true}).has_value());
-  Expect(rig.worker.OnCore(worker::Key{1, 0xff51, "", false}).has_value());
+  CoreKey(rig.worker, 1, 0x61, "a", true);
+  CoreKey(rig.worker, 1, 0x61, "a", false);
+  CoreKey(rig.worker, 1, 0xff51, "", true);
+  CoreKey(rig.worker, 1, 0xff51, "", false);
   Expect(rig.output.Count("app key") == 4);
 }
 
@@ -919,10 +998,8 @@ void TestAPressOnAFieldSendsTheFocusAndTheTextPointer() {
   SendKey(rig, kTab, true);
   SendKey(rig, kTab, false);
   rig.output.ForgetLog();
-  Expect(rig.worker
-             .OnCore(worker::Pointer{1, worker::PointerKind::kPress,
-                                     worker::Button::kLeft, 45 * 256, 50 * 256})
-             .has_value());
+  CorePointer(rig.worker, 1, worker::PointerKind::kPress, worker::Button::kLeft,
+              45, 50);
   Expect(rig.output.Count("app field-focus 1 7 on") == 1);
   Expect(rig.output.Count("app text-focus 1 7 on") == 1);
   Expect(rig.output.Count("app text-pointer 1 7 press") == 1);
@@ -934,7 +1011,11 @@ void TestAScrollIsAcceptedAndIsNotAnAppMessage() {
   Rig rig;
   AddButtonAndField(rig);
   rig.output.ForgetLog();
-  const worker::Scroll scroll{1, worker::ScrollSource::kWheel, 0, -120, false};
+  const worker::Scroll scroll{.window = 1,
+                              .source = worker::ScrollSource::kWheel,
+                              .dx = 0,
+                              .dy = -120,
+                              .stop = false};
   Expect(rig.worker.OnCore(scroll).has_value());
   worker::Scroll elsewhere = scroll;
   elsewhere.window = 9;
@@ -972,10 +1053,8 @@ void AnswerPing(Rig &rig, std::size_t &answered) {
 
 // The pointer moves to (50, 30) of window 1.
 void PointerAtFiftyThirty(Rig &rig) {
-  Expect(rig.worker
-             .OnCore(worker::Pointer{1, worker::PointerKind::kMotion,
-                                     worker::Button::kNone, 50 * 256, 30 * 256})
-             .has_value());
+  CorePointer(rig.worker, 1, worker::PointerKind::kMotion,
+              worker::Button::kNone, 50, 30);
 }
 
 // A window with a list of a thousand rows, the pointer over it, and the core
@@ -994,8 +1073,11 @@ void TestAScrollOverAListIsShownInTheNextFrameAndAsksForTheRowsItWants() {
   Rig rig;
   ScrollRig(rig);
   rig.output.ForgetLog();
-  const worker::Scroll finger{1, worker::ScrollSource::kFinger, 0, 200 * 256,
-                              false};
+  const worker::Scroll finger{.window = 1,
+                              .source = worker::ScrollSource::kFinger,
+                              .dx = 0,
+                              .dy = 200 * 256,
+                              .stop = false};
   Expect(rig.worker.OnCore(finger).has_value());
   Expect(rig.output.Count("core frame") == 1);
   // 200 units down shows the rows 10 to 12: wanted from 7 to 15.
@@ -1031,10 +1113,7 @@ void TestAWheelNotchGivesTheWorkerDeadlinesThroughTheEaseTheHoldAndTheFade() {
   AnswerPing(rig, answered);
   Expect(!rig.worker.NextDeadline().has_value());
   const std::int64_t start = rig.output.Now();
-  Expect(rig.worker
-             .OnCore(
-                 worker::Scroll{1, worker::ScrollSource::kWheel, 0, 120, false})
-             .has_value());
+  CoreScroll(rig.worker, 1, worker::ScrollSource::kWheel, 120);
   AnswerPing(rig, answered);
   // It eases: the next frame is due 16 ms after the one just made.
   const auto easing = rig.worker.NextDeadline();
@@ -1063,13 +1142,10 @@ void TestARemovedListEndsItsScrollsDeadlines() {
   ScrollRig(rig);
   std::size_t answered = 0;
   AnswerPing(rig, answered);
-  Expect(rig.worker
-             .OnCore(
-                 worker::Scroll{1, worker::ScrollSource::kWheel, 0, 120, false})
-             .has_value());
+  CoreScroll(rig.worker, 1, worker::ScrollSource::kWheel, 120);
   AnswerPing(rig, answered);
   Expect(rig.worker.NextDeadline().has_value());
-  Apply(rig.worker, app::NodeRemove{1, 7});
+  Apply(rig.worker, app::NodeRemove{.window = 1, .node = 7});
   Apply(rig.worker, app::Commit{});
   Tick(rig, 20000);
   Tick(rig, 20000);
@@ -1085,14 +1161,10 @@ void TestAPressHeldInTheTrackPagesAgainWhenTheWorkerWakesForIt() {
   std::size_t answered = 0;
   AnswerPing(rig, answered);
   const std::int64_t start = rig.output.Now();
-  Expect(rig.worker
-             .OnCore(worker::Pointer{1, worker::PointerKind::kMotion,
-                                     worker::Button::kNone, 94 * 256, 50 * 256})
-             .has_value());
-  Expect(rig.worker
-             .OnCore(worker::Pointer{1, worker::PointerKind::kPress,
-                                     worker::Button::kLeft, 94 * 256, 50 * 256})
-             .has_value());
+  CorePointer(rig.worker, 1, worker::PointerKind::kMotion,
+              worker::Button::kNone, 94, 50);
+  CorePointer(rig.worker, 1, worker::PointerKind::kPress, worker::Button::kLeft,
+              94, 50);
   AnswerPing(rig, answered);
   Tick(rig, 400000);
   const std::size_t paged = rig.output.Count("core frame");
@@ -1103,10 +1175,8 @@ void TestAPressHeldInTheTrackPagesAgainWhenTheWorkerWakesForIt() {
   AnswerPing(rig, answered);
   Expect(rig.worker.NextDeadline().has_value());
   // The release ends the repeat.
-  Expect(rig.worker
-             .OnCore(worker::Pointer{1, worker::PointerKind::kRelease,
-                                     worker::Button::kLeft, 94 * 256, 50 * 256})
-             .has_value());
+  CorePointer(rig.worker, 1, worker::PointerKind::kRelease,
+              worker::Button::kLeft, 94, 50);
   Tick(rig, 50000);
   Tick(rig, 2000000);
   AnswerPing(rig, answered);
@@ -1120,20 +1190,14 @@ void TestARemovedListEndsItsDragAndItsDeadlines() {
   ScrollRig(rig);
   std::size_t answered = 0;
   AnswerPing(rig, answered);
-  Expect(rig.worker
-             .OnCore(worker::Pointer{1, worker::PointerKind::kMotion,
-                                     worker::Button::kNone, 94 * 256, 10 * 256})
-             .has_value());
-  Expect(rig.worker
-             .OnCore(worker::Pointer{1, worker::PointerKind::kPress,
-                                     worker::Button::kLeft, 94 * 256, 10 * 256})
-             .has_value());
-  Apply(rig.worker, app::NodeRemove{1, 7});
+  CorePointer(rig.worker, 1, worker::PointerKind::kMotion,
+              worker::Button::kNone, 94, 10);
+  CorePointer(rig.worker, 1, worker::PointerKind::kPress, worker::Button::kLeft,
+              94, 10);
+  Apply(rig.worker, app::NodeRemove{.window = 1, .node = 7});
   Apply(rig.worker, app::Commit{});
-  Expect(rig.worker
-             .OnCore(worker::Pointer{1, worker::PointerKind::kMotion,
-                                     worker::Button::kNone, 94 * 256, 40 * 256})
-             .has_value());
+  CorePointer(rig.worker, 1, worker::PointerKind::kMotion,
+              worker::Button::kNone, 94, 40);
   Tick(rig, 20000);
   Tick(rig, 20000);
   AnswerPing(rig, answered);
@@ -1156,7 +1220,7 @@ void TestACommitsFocusMessagesMoveTheFocusAndTheAppIsTold() {
   Expect(rig.output.Count("app field-focus 1 7 off") == 1);
   Expect(rig.output.Count("app field-focus") == 1);
   LetTheBuffersGo(rig);
-  Apply(rig.worker, app::FocusField{1, 7});
+  Apply(rig.worker, app::FocusField{.window = 1, .node = 7});
   Apply(rig.worker, app::Commit{});
   Expect(rig.output.Count("app field-focus 1 7 on") == 1);
 }
@@ -1168,13 +1232,14 @@ void TestAFocusMessageThatBreaksR39IsAProblemOfTheApp() {
   Rig rig;
   AddButtonAndField(rig);
   Apply(rig.worker, Added(8, app::NodeKind::kBox));
-  const auto button = rig.worker.OnApp(app::FocusField{1, 8});
+  const auto button = rig.worker.OnApp(app::FocusField{.window = 1, .node = 8});
   Expect(!button.has_value());
   Expect(button.error() == "node 8 is of another kind");
   const auto window = rig.worker.OnApp(app::ClearFocus{2});
   Expect(!window.has_value());
   Expect(window.error() == "window 2 is not in use");
-  const auto scroll = rig.worker.OnApp(app::ScrollToRow{1, 7, 0});
+  const auto scroll =
+      rig.worker.OnApp(app::ScrollToRow{.window = 1, .node = 7, .row = 0});
   Expect(!scroll.has_value());
   Expect(scroll.error() == "node 7 is of another kind");
 }
@@ -1191,7 +1256,7 @@ void TestACommitsScrollToRowIsShownInAFrame() {
   Apply(rig.worker, list);
   Apply(rig.worker, app::Commit{});
   LetTheBuffersGo(rig);
-  Apply(rig.worker, app::ScrollToRow{1, 5, 50});
+  Apply(rig.worker, app::ScrollToRow{.window = 1, .node = 5, .row = 50});
   Apply(rig.worker, app::Commit{});
   Expect(rig.output.Count("core frame") == 1);
 }
@@ -1211,10 +1276,7 @@ void AddSwitch(Rig &rig) {
 void ClickTheSwitch(Rig &rig) {
   for (const auto kind :
        {worker::PointerKind::kPress, worker::PointerKind::kRelease}) {
-    Expect(rig.worker
-               .OnCore(worker::Pointer{1, kind, worker::Button::kLeft, 20 * 256,
-                                       20 * 256})
-               .has_value());
+    CorePointer(rig.worker, 1, kind, worker::Button::kLeft, 20, 20);
   }
 }
 
@@ -1289,10 +1351,7 @@ void AddChoices(Rig &rig) {
 void ClickAt(Rig &rig, int x, int y) {
   for (const auto kind :
        {worker::PointerKind::kPress, worker::PointerKind::kRelease}) {
-    Expect(rig.worker
-               .OnCore(worker::Pointer{1, kind, worker::Button::kLeft, x * 256,
-                                       y * 256})
-               .has_value());
+    CorePointer(rig.worker, 1, kind, worker::Button::kLeft, x, y);
   }
 }
 
@@ -1363,10 +1422,7 @@ void AddSplit(Rig &rig, int seen = 0, int width = 30) {
 
 // A pointer event of window 1 at (x, 40) units.
 void PointerAt(Rig &rig, worker::PointerKind kind, int x) {
-  Expect(rig.worker
-             .OnCore(worker::Pointer{1, kind, worker::Button::kLeft, x * 256,
-                                     40 * 256})
-             .has_value());
+  CorePointer(rig.worker, 1, kind, worker::Button::kLeft, x, 40);
 }
 
 // Covers: toolkit-showcase R9: a drag of the divider tells the app the new
@@ -1417,7 +1473,8 @@ void TestATooltipShowsWithNothingFromTheApp() {
   auto button = Placed<app::SetButton>(5, 10, 30, 20, 20);
   button.item.enabled = true;
   Apply(rig.worker, button);
-  Apply(rig.worker, app::SetTooltip{1, 5, "Save", -1});
+  Apply(rig.worker,
+        app::SetTooltip{.window = 1, .node = 5, .text = "Save", .beside = -1});
   Apply(rig.worker, app::Commit{});
   LetTheBuffersGo(rig);
   PointerAt(rig, worker::PointerKind::kMotion, 15);
@@ -1463,19 +1520,24 @@ void TestFlipsGoOnWhileTheAppCannotTakeMessages() {
 void TestRepeatsAreRoutedAsPressesByWhoTookTheKey() {
   Rig rig;
   AddButtonAndField(rig);
-  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  Expect(rig.worker.OnCore(worker::Focus{.window = 1, .focused = true})
+             .has_value());
   rig.output.ForgetLog();
-  Expect(rig.worker.OnCore(worker::Key{1, 0xffbe, "", true, true}).has_value());
+  Expect(rig.worker
+             .OnCore(worker::Key{.window = 1,
+                                 .keysym = 0xffbe,
+                                 .text = "",
+                                 .pressed = true,
+                                 .repeat = true})
+             .has_value());
   Expect(rig.output.Count("app key") == 1);
   // Covers: desktop R68: the app is told it is a repeat (`Window::OnKey`).
   Expect(rig.output.Count("app key 1  down repeat") == 1);
 }
 
 void MovePointer(Rig &rig, int x, int y) {
-  Expect(rig.worker
-             .OnCore(worker::Pointer{1, worker::PointerKind::kMotion,
-                                     worker::Button::kNone, x * 256, y * 256})
-             .has_value());
+  CorePointer(rig.worker, 1, worker::PointerKind::kMotion,
+              worker::Button::kNone, x, y);
 }
 
 // Covers: toolkit-parts R3: a `key` carries the modifiers held as it is sent.
@@ -1483,11 +1545,11 @@ void TestAKeyCarriesTheModifiersHeldAsItIsSent() {
   Rig rig;
   MakeWindow(rig.worker);
   rig.output.ForgetLog();
-  Expect(rig.worker.OnCore(worker::Key{1, 0xffe1, "", true}).has_value());
-  Expect(rig.worker.OnCore(worker::Key{1, 0xffeb, "", true}).has_value());
-  Expect(rig.worker.OnCore(worker::Key{1, 0x41, "A", true}).has_value());
-  Expect(rig.worker.OnCore(worker::Key{1, 0xffe1, "", false}).has_value());
-  Expect(rig.worker.OnCore(worker::Key{1, 0x41, "A", false}).has_value());
+  CoreKey(rig.worker, 1, 0xffe1, "", true);
+  CoreKey(rig.worker, 1, 0xffeb, "", true);
+  CoreKey(rig.worker, 1, 0x41, "A", true);
+  CoreKey(rig.worker, 1, 0xffe1, "", false);
+  CoreKey(rig.worker, 1, 0x41, "A", false);
   Expect(rig.output.Count("app key 1  down mods 2") == 1);
   Expect(rig.output.Count("app key 1  down mods 3") == 1);
   Expect(rig.output.Count("app key 1 A down mods 3") == 1);
@@ -1499,15 +1561,11 @@ void TestAKeyCarriesTheModifiersHeldAsItIsSent() {
 void TestAClickCarriesTheModifiersHeld() {
   Rig rig;
   AddButtonAndField(rig);
-  Expect(rig.worker.OnCore(worker::Key{1, 0xffe3, "", true}).has_value());
-  Expect(rig.worker
-             .OnCore(worker::Pointer{1, worker::PointerKind::kPress,
-                                     worker::Button::kLeft, 50 * 256, 15 * 256})
-             .has_value());
-  Expect(rig.worker
-             .OnCore(worker::Pointer{1, worker::PointerKind::kRelease,
-                                     worker::Button::kLeft, 50 * 256, 15 * 256})
-             .has_value());
+  CoreKey(rig.worker, 1, 0xffe3, "", true);
+  CorePointer(rig.worker, 1, worker::PointerKind::kPress, worker::Button::kLeft,
+              50, 15);
+  CorePointer(rig.worker, 1, worker::PointerKind::kRelease,
+              worker::Button::kLeft, 50, 15);
   Expect(rig.output.Count("app region 6 pressed") == 1);
   Expect(rig.output.Count("app region 6 clicked mods 8") == 1);
 }
@@ -1517,12 +1575,12 @@ void TestAClickCarriesTheModifiersHeld() {
 void TestAWindowIsToldWithItsButtonsOwnerAndKind() {
   Rig rig;
   MakeWindow(rig.worker);
-  app::CreateWindow dialog{2, "d", 100, 80, 64, 64, false};
+  app::CreateWindow dialog = NormalWindow(2, 100, 80, "d");
   dialog.buttons = 3;
   dialog.owner = 1;
   Apply(rig.worker, dialog);
-  app::CreateWindow panel{3,  "p", 100,   80,
-                          64, 64,  false, app::WindowKind::kPanel};
+  app::CreateWindow panel = NormalWindow(3, 100, 80, "p");
+  panel.kind = app::WindowKind::kPanel;
   Apply(rig.worker, panel);
   Apply(rig.worker, app::Commit{});
   Expect(rig.output.Count("core window 2 \"d\" 100x80 buttons 3 owner 1") == 1);
@@ -1535,7 +1593,7 @@ void TestAWindowIsToldWithItsButtonsOwnerAndKind() {
 void TestAnOwnerThatIsNoShownWindowIsAProtocolError() {
   Rig rig;
   MakeWindow(rig.worker);
-  app::CreateWindow dialog{2, "d", 100, 80, 64, 64, false};
+  app::CreateWindow dialog = NormalWindow(2, 100, 80, "d");
   dialog.owner = 9;
   const auto problem = rig.worker.OnApp(dialog);
   Expect(!problem.has_value());
@@ -1645,14 +1703,15 @@ void TestTheAppIsToldWhenThePointerComesOntoAndLeavesAButtonThatAsked() {
 void TestATitleTheAppSetsIsToldToTheCoreAtItsCommit() {
   Rig rig;
   MakeWindow(rig.worker);
-  Apply(rig.worker, app::SetTitle{1, "Documents"});
+  Apply(rig.worker, app::SetTitle{.window = 1, .title = "Documents"});
   Expect(rig.output.Count("core window-title") == 0);
   Apply(rig.worker, app::Commit{});
   Expect(rig.output.Count("core window-title 1 \"Documents\"") == 1);
-  Apply(rig.worker, app::SetTitle{1, "Documents"});
+  Apply(rig.worker, app::SetTitle{.window = 1, .title = "Documents"});
   Apply(rig.worker, app::Commit{});
   Expect(rig.output.Count("core window-title") == 1);
-  Expect(!rig.worker.OnApp(app::SetTitle{9, "x"}).has_value());
+  Expect(
+      !rig.worker.OnApp(app::SetTitle{.window = 9, .title = "x"}).has_value());
 }
 
 // Covers: toolkit-demo R50: a new core channel knows no shape, so the shape
@@ -1675,7 +1734,8 @@ void TestAFocusedFieldsCaretBlinksOnTheWorkersDeadline() {
   Rig rig;
   AddButtonAndField(rig);
   Expect(!rig.worker.NextDeadline().has_value());
-  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  Expect(rig.worker.OnCore(worker::Focus{.window = 1, .focused = true})
+             .has_value());
   const std::int64_t focused = rig.output.Now();
   Expect(rig.worker.OnCore(worker::Release{1}).has_value());
   Expect(rig.worker.NextDeadline() ==
@@ -1691,7 +1751,8 @@ void TestAFocusedFieldsCaretBlinksOnTheWorkersDeadline() {
   Expect(rig.worker.NextDeadline() ==
          std::optional<std::int64_t>(focused + 1000000));
   // Without keyboard focus there is no caret and no deadline.
-  Expect(rig.worker.OnCore(worker::Focus{1, false}).has_value());
+  Expect(rig.worker.OnCore(worker::Focus{.window = 1, .focused = false})
+             .has_value());
   Expect(rig.worker.OnCore(worker::Release{1}).has_value());
   // Only the ping's 5 seconds are left, which the focus message made due.
   Expect(rig.worker.NextDeadline().value_or(0) >= rig.output.Now() + 4000000);
@@ -1702,7 +1763,8 @@ void TestAFocusedFieldsCaretBlinksOnTheWorkersDeadline() {
 void TestABlinkingWindowWithBothBuffersHeldWaitsForARelease() {
   Rig rig;
   AddButtonAndField(rig);
-  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  Expect(rig.worker.OnCore(worker::Focus{.window = 1, .focused = true})
+             .has_value());
   rig.output.Advance(500000);
   rig.worker.OnTime();
   // Both buffers are held now: no blink deadline, no spinning; the ping's 5
@@ -1718,12 +1780,14 @@ void TestABlinkingWindowWithBothBuffersHeldWaitsForARelease() {
 void TestLosingKeyboardFocusWithAButtonKeyHeldReleasesTheButtonFirst() {
   Rig rig;
   AddButtonAndField(rig);
-  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  Expect(rig.worker.OnCore(worker::Focus{.window = 1, .focused = true})
+             .has_value());
   SendKey(rig, kTab, true);
   SendKey(rig, kTab, false);
   SendKey(rig, kSpace, true);
   rig.output.ForgetLog();
-  Expect(rig.worker.OnCore(worker::Focus{1, false}).has_value());
+  Expect(rig.worker.OnCore(worker::Focus{.window = 1, .focused = false})
+             .has_value());
   const Log log = AppLog(rig);
   Expect(log.size() >= 2);
   Expect(log.at(0) == "app region 6 released");
@@ -1737,7 +1801,7 @@ void TestAKeyForAWindowItDoesNotHaveGoesToTheAppAsBefore() {
   Rig rig;
   AddButtonAndField(rig);
   rig.output.ForgetLog();
-  Expect(rig.worker.OnCore(worker::Key{2, kTab, "", true}).has_value());
+  CoreKey(rig.worker, 2, kTab, "", true);
   Expect(rig.output.Count("app key 2") == 1);
 }
 
@@ -1847,8 +1911,8 @@ void FocusedArea(Rig &rig) {
 void TestTextTypedInAFocusedAreaIsSentToTheAppAsAKey() {
   Rig rig;
   FocusedArea(rig);
-  Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", true}).has_value());
-  Expect(rig.worker.OnCore(worker::Key{1, 0x62, "b", true}).has_value());
+  CoreKey(rig.worker, 1, 0x61, "a", true);
+  CoreKey(rig.worker, 1, 0x62, "b", true);
   Expect(rig.output.Count("app key") == 2);
   Expect(rig.output.Count("app area-edited") == 0);
   Expect(rig.output.Count("app area-caret") == 0);
@@ -1939,22 +2003,16 @@ std::shared_ptr<const std::string> RepeatedLines(std::size_t bytes) {
 }
 
 void SendKeyEvent(Rig &rig, std::uint32_t keysym, const std::string &text) {
-  Expect(rig.worker.OnCore(worker::Key{1, keysym, text, true}).has_value());
-  Expect(rig.worker.OnCore(worker::Key{1, keysym, text, false}).has_value());
+  CoreKey(rig.worker, 1, keysym, text, true);
+  CoreKey(rig.worker, 1, keysym, text, false);
 }
 
 // A press and its release in the text area, near its top.
 void ClickInTheArea(Rig &rig) {
-  Expect(rig.worker
-             .OnCore(worker::Pointer{1, worker::PointerKind::kPress,
-                                     worker::Button::kLeft, 30 * 256, 10 * 256,
-                                     1000})
-             .has_value());
-  Expect(rig.worker
-             .OnCore(worker::Pointer{1, worker::PointerKind::kRelease,
-                                     worker::Button::kLeft, 30 * 256, 10 * 256,
-                                     2000})
-             .has_value());
+  CorePointer(rig.worker, 1, worker::PointerKind::kPress, worker::Button::kLeft,
+              30, 10, 1000);
+  CorePointer(rig.worker, 1, worker::PointerKind::kRelease,
+              worker::Button::kLeft, 30, 10, 2000);
 }
 
 // The bytes shaped for the same keys, presses, scrolls and frames over a text
@@ -1979,15 +2037,12 @@ std::size_t ShapedForTheSameEvents(std::size_t bytes) {
   rig.output.Advance(100'000);
   rig.worker.OnTime();
   ClickInTheArea(rig);
-  Expect(rig.worker
-             .OnCore(worker::Scroll{1, worker::ScrollSource::kWheel, 0, -240,
-                                    false})
-             .has_value());
+  CoreScroll(rig.worker, 1, worker::ScrollSource::kWheel, -240);
   rig.output.Advance(300'000);
   rig.worker.OnTime();
-  Expect(rig.worker.OnCore(worker::Key{1, 0xffeb, "", true}).has_value());
+  CoreKey(rig.worker, 1, 0xffeb, "", true);
   SendKeyEvent(rig, 0x7a, "");
-  Expect(rig.worker.OnCore(worker::Key{1, 0xffeb, "", false}).has_value());
+  CoreKey(rig.worker, 1, 0xffeb, "", false);
   rig.output.Advance(300'000);
   rig.worker.OnTime();
   return rig.output.ShapedBytes();
@@ -2024,15 +2079,9 @@ void TestAHungAppsAreaStillScrollsAndBlinks() {
   // The app's connection is full from here on.
   rig.output.SetAppRoom(0);
   std::size_t frames = rig.output.Count("core frame");
-  Expect(rig.worker
-             .OnCore(worker::Pointer{1, worker::PointerKind::kMotion,
-                                     worker::Button::kLeft, 31 * 256, 11 * 256,
-                                     3000})
-             .has_value());
-  Expect(rig.worker
-             .OnCore(
-                 worker::Scroll{1, worker::ScrollSource::kWheel, 0, 240, false})
-             .has_value());
+  CorePointer(rig.worker, 1, worker::PointerKind::kMotion,
+              worker::Button::kLeft, 31, 11, 3000);
+  CoreScroll(rig.worker, 1, worker::ScrollSource::kWheel, 240);
   rig.output.Advance(300'000);
   rig.worker.OnTime();
   Expect(rig.output.Count("core frame") > frames);
@@ -2059,7 +2108,7 @@ void TestAWindowDestroyedAndMadeAgainIsGoneThenNewWithBuffersOfItsOwn() {
   MakeWindow(rig.worker);
   rig.output.ForgetLog();
   Apply(rig.worker, app::DestroyWindow{1});
-  Apply(rig.worker, app::CreateWindow{1, "again", 120, 90, 64, 64, false});
+  Apply(rig.worker, NormalWindow(1, 120, 90, "again"));
   Apply(rig.worker, app::Commit{});
   Expect(rig.output.Index("core window-gone 1") <
          rig.output.Index("core window 1 \"again\" 120x90"));
@@ -2103,8 +2152,9 @@ void TestAfterTheAppEndsSyncsAreStillAnsweredAndKeysAreNot() {
   rig.worker.OnAppGone();
   rig.output.ForgetLog();
   Expect(rig.worker.OnCore(worker::Sync{2}).has_value());
-  Expect(rig.worker.OnCore(worker::Key{1, 0x61, "a", true}).has_value());
-  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  CoreKey(rig.worker, 1, 0x61, "a", true);
+  Expect(rig.worker.OnCore(worker::Focus{.window = 1, .focused = true})
+             .has_value());
   Expect(rig.output.Log() == Log{"core synced 2"});
 }
 
@@ -2122,8 +2172,7 @@ void TestAfterTheAppEndsItsMessagesChangeNothing() {
   rig.worker.OnAppGone();
   rig.output.ForgetLog();
   Expect(rig.worker.OnApp(app::Commit{}).has_value());
-  Expect(rig.worker.OnApp(app::CreateWindow{2, "t", 64, 64, 64, 64, false})
-             .has_value());
+  Expect(rig.worker.OnApp(NormalWindow(2, 64, 64)).has_value());
   Expect(rig.output.Log().empty());
 }
 
@@ -2131,7 +2180,7 @@ void TestWhatTheAppLeftUncommittedIsNeverShownWhenAWindowIsClosedAfter() {
   Rig rig;
   MakeWindow(rig.worker);
   // A window made and one destroyed, neither committed, then the app dies.
-  Apply(rig.worker, app::CreateWindow{2, "t", 64, 64, 64, 64, false});
+  Apply(rig.worker, NormalWindow(2, 64, 64));
   Apply(rig.worker, app::DestroyWindow{1});
   rig.worker.OnAppGone();
   CloseWindowOneAfterTheAppEnded(rig);
@@ -2276,8 +2325,9 @@ void TestAListThatHoldsNoRowsAsksTheAppForThemBeforeThePing() {
 // A `set-menu` of one item.
 solibre::display::testing::Listed MenuOf(std::uint32_t menu, std::uint32_t item,
                                          const std::string &title = "File") {
-  return {app::SetMenu{menu, title, 0},
-          {app::MenuItem{item, "Item", true, ""}}};
+  return {.head = app::SetMenu{.menu = menu, .title = title, .count = 0},
+          .items = {app::MenuItem{
+              .item = item, .title = "Item", .enabled = true, .shortcut = ""}}};
 }
 
 // Covers: desktop R22: the app menus are sent after the commit that changed
@@ -2302,10 +2352,26 @@ void TestTheMenusAreSentAfterTheCommitThatChangedThem() {
 // Covers: toolkit-polish R46: an item's check goes to the core with its menu.
 void TestAnItemsCheckIsSentToTheCoreWithItsMenu() {
   Rig rig;
-  Apply(rig.worker, {app::SetMenu{0, "Show", 0},
-                     {app::MenuItem{4, "Grid", true, "", false, false},
-                      app::MenuItem{5, "Ruler", true, "", true, true},
-                      app::MenuItem{6, "Guides", true, "", true, false}}});
+  Apply(rig.worker,
+        {.head = app::SetMenu{.menu = 0, .title = "Show", .count = 0},
+         .items = {app::MenuItem{.item = 4,
+                                 .title = "Grid",
+                                 .enabled = true,
+                                 .shortcut = "",
+                                 .checkable = false,
+                                 .checked = false},
+                   app::MenuItem{.item = 5,
+                                 .title = "Ruler",
+                                 .enabled = true,
+                                 .shortcut = "",
+                                 .checkable = true,
+                                 .checked = true},
+                   app::MenuItem{.item = 6,
+                                 .title = "Guides",
+                                 .enabled = true,
+                                 .shortcut = "",
+                                 .checkable = true,
+                                 .checked = false}}});
   Apply(rig.worker, app::Commit{});
   Expect(rig.output.Count("core menu 0 \"Show\" 3 items checks 1:on 2:off") ==
          1);
@@ -2317,9 +2383,12 @@ void TestALongMenuIsSentToTheCoreInBatches() {
   Rig rig;
   std::vector<app::MenuItem> items;
   for (std::uint32_t item = 1; item <= 40; ++item) {
-    items.push_back({item, "Item", true, ""});
+    items.push_back(
+        {.item = item, .title = "Item", .enabled = true, .shortcut = ""});
   }
-  Apply(rig.worker, {app::SetMenu{0, "Long", 0}, items});
+  Apply(rig.worker,
+        {.head = app::SetMenu{.menu = 0, .title = "Long", .count = 0},
+         .items = items});
   Apply(rig.worker, app::Commit{});
   using Batches = std::vector<std::pair<std::uint32_t, std::size_t>>;
   Expect((rig.output.MenuBatches() == Batches{{0, 32}, {0, 8}}));
@@ -2333,12 +2402,27 @@ void TestASubmenusListFollowsItsMenusOwn() {
   const auto send = [&](app::FromApp message) {
     Expect(rig.worker.OnApp(std::move(message)).has_value());
   };
-  send(app::SetMenu{0, "File", 1});
+  send(app::SetMenu{.menu = 0, .title = "File", .count = 1});
+  send(app::MenuItems{.kind = 0,
+                      .target = 0,
+                      .list = 0,
+                      .count = 1,
+                      .items = {{.item = 5,
+                                 .title = "Recent",
+                                 .enabled = true,
+                                 .shortcut = "",
+                                 .checkable = false,
+                                 .checked = false,
+                                 .submenu = true}}});
+  send(app::MenuItemsEnd{.kind = 0, .target = 0, .list = 0});
   send(app::MenuItems{
-      0, 0, 0, 1, {{5, "Recent", true, "", false, false, true}}});
-  send(app::MenuItemsEnd{0, 0, 0});
-  send(app::MenuItems{0, 0, 5, 2, {{6, "A", true, ""}, {7, "B", true, ""}}});
-  send(app::MenuItemsEnd{0, 0, 5});
+      .kind = 0,
+      .target = 0,
+      .list = 5,
+      .count = 2,
+      .items = {{.item = 6, .title = "A", .enabled = true, .shortcut = ""},
+                {.item = 7, .title = "B", .enabled = true, .shortcut = ""}}});
+  send(app::MenuItemsEnd{.kind = 0, .target = 0, .list = 5});
   send(app::Commit{});
   using Batches = std::vector<std::pair<std::uint32_t, std::size_t>>;
   Expect((rig.output.MenuBatches() == Batches{{0, 1}, {5, 2}}));
@@ -2500,7 +2584,8 @@ void TestTheEnvironmentOfTheDesktopSaysSoAndNamesItsBundle() {
 
 void TestANewScreenSizeIsSentOnAsANewEnvironment() {
   Rig rig;
-  Expect(rig.worker.OnCore(worker::Screen{1024, 768}).has_value());
+  Expect(rig.worker.OnCore(worker::Screen{.width = 1024, .height = 768})
+             .has_value());
   Expect(rig.output.Log() == Log{"app environment 256 1024x768"});
 }
 
@@ -2520,7 +2605,8 @@ void TestNoEnvironmentComesBeforeTheAppHasJoinedOrTheScreenIsKnown() {
   Join(worker);
   Expect(!Logged(output, "app environment 256 1920x1080"));
   output.ForgetLog();
-  Expect(worker.OnCore(worker::Screen{1920, 1080}).has_value());
+  Expect(
+      worker.OnCore(worker::Screen{.width = 1920, .height = 1080}).has_value());
   Expect(output.Log() == Log{"app environment 256 1920x1080"});
 }
 
@@ -2579,8 +2665,10 @@ void TestAnAppWithoutTheThemeRightIsNeverToldTheVariant() {
   Expect(output.Log() ==
          (Log{"app environment 256 1920x1080", ThemeLine("dark")}));
   output.ForgetLog();
-  Expect(worker.OnCore(worker::Variant{kLight, false}).has_value());
-  Expect(worker.OnCore(worker::Variant{kDark, true}).has_value());
+  Expect(worker.OnCore(worker::Variant{.variant = kLight, .requested = false})
+             .has_value());
+  Expect(worker.OnCore(worker::Variant{.variant = kDark, .requested = true})
+             .has_value());
   Expect(output.Count("app variant") == 0);
 }
 
@@ -2593,9 +2681,11 @@ void TestTheVariantGoesWithTheEnvironmentThatWaitsForTheScreen() {
   Handshake(worker, true, 256, 3, 3, true, 0, 0, false, "", false, true,
             kLight);
   Join(worker);
-  Expect(worker.OnCore(worker::Variant{kDark, false}).has_value());
+  Expect(worker.OnCore(worker::Variant{.variant = kDark, .requested = false})
+             .has_value());
   output.ForgetLog();
-  Expect(worker.OnCore(worker::Screen{1920, 1080}).has_value());
+  Expect(
+      worker.OnCore(worker::Screen{.width = 1920, .height = 1080}).has_value());
   Expect(output.Log() ==
          (Log{"app variant dark", "app environment 256 1920x1080 theme"}));
 }
@@ -2604,13 +2694,19 @@ void TestTheVariantGoesWithTheEnvironmentThatWaitsForTheScreen() {
 // worker's app, when it differs from the one the app knows, is told.
 void TestAVariantThatIsNotRequestedAndDiffersIsToldToTheApp() {
   ThemeRig rig;
-  Expect(rig.worker.OnCore(worker::Variant{kDark, false}).has_value());
+  Expect(
+      rig.worker.OnCore(worker::Variant{.variant = kDark, .requested = false})
+          .has_value());
   Expect(rig.output.Count("app variant dark") == 1);
   rig.output.ForgetLog();
   // The same again changes nothing for the app.
-  Expect(rig.worker.OnCore(worker::Variant{kDark, false}).has_value());
+  Expect(
+      rig.worker.OnCore(worker::Variant{.variant = kDark, .requested = false})
+          .has_value());
   Expect(rig.output.Count("app variant") == 0);
-  Expect(rig.worker.OnCore(worker::Variant{kLight, false}).has_value());
+  Expect(
+      rig.worker.OnCore(worker::Variant{.variant = kLight, .requested = false})
+          .has_value());
   Expect(rig.output.Count("app variant light") == 1);
 }
 
@@ -2620,10 +2716,13 @@ void TestTheVariantTheAppAskedForIsNotToldBack() {
   ThemeRig rig;
   Apply(rig.worker, app::SetVariant{app::ThemeVariant::kDark});
   Expect(rig.output.Count("core set-variant dark") == 1);
-  Expect(rig.worker.OnCore(worker::Variant{kDark, true}).has_value());
+  Expect(rig.worker.OnCore(worker::Variant{.variant = kDark, .requested = true})
+             .has_value());
   Expect(rig.output.Count("app variant") == 0);
   // A later switch that wasn't asked for is told.
-  Expect(rig.worker.OnCore(worker::Variant{kLight, false}).has_value());
+  Expect(
+      rig.worker.OnCore(worker::Variant{.variant = kLight, .requested = false})
+          .has_value());
   Expect(rig.output.Count("app variant light") == 1);
 }
 
@@ -2633,8 +2732,11 @@ void TestTwoAsksInARowAreNeverToldBackWhenTheAnswersArrive() {
   ThemeRig rig;
   Apply(rig.worker, app::SetVariant{app::ThemeVariant::kDark});
   Apply(rig.worker, app::SetVariant{app::ThemeVariant::kLight});
-  Expect(rig.worker.OnCore(worker::Variant{kDark, true}).has_value());
-  Expect(rig.worker.OnCore(worker::Variant{kLight, true}).has_value());
+  Expect(rig.worker.OnCore(worker::Variant{.variant = kDark, .requested = true})
+             .has_value());
+  Expect(
+      rig.worker.OnCore(worker::Variant{.variant = kLight, .requested = true})
+          .has_value());
   Expect(rig.output.Count("app variant") == 0);
 }
 
@@ -2659,7 +2761,8 @@ void TestANewChannelInTheVariantTheAppKnowsTellsItNothing() {
   ThemeRig rig;
   Apply(rig.worker, app::SetVariant{app::ThemeVariant::kDark});
   // jscpd:ignore-start (each test sets up its own channel)
-  Expect(rig.worker.OnCore(worker::Variant{kDark, true}).has_value());
+  Expect(rig.worker.OnCore(worker::Variant{.variant = kDark, .requested = true})
+             .has_value());
   rig.output.ForgetLog();
   rig.worker.OnChannelLost();
   rig.worker.OnReconnected();
@@ -2674,9 +2777,15 @@ void TestANewChannelInTheVariantTheAppKnowsTellsItNothing() {
 void TestAFullConnectionKeepsTheNewestVariantForTheApp() {
   ThemeRig rig;
   rig.output.SetAppRoom(0);
-  Expect(rig.worker.OnCore(worker::Variant{kDark, false}).has_value());
-  Expect(rig.worker.OnCore(worker::Variant{kLight, false}).has_value());
-  Expect(rig.worker.OnCore(worker::Variant{kDark, false}).has_value());
+  Expect(
+      rig.worker.OnCore(worker::Variant{.variant = kDark, .requested = false})
+          .has_value());
+  Expect(
+      rig.worker.OnCore(worker::Variant{.variant = kLight, .requested = false})
+          .has_value());
+  Expect(
+      rig.worker.OnCore(worker::Variant{.variant = kDark, .requested = false})
+          .has_value());
   rig.output.SetAppRoom(-1);
   rig.worker.OnAppWritable();
   Expect(rig.output.Count("app variant") == 1);
@@ -2707,7 +2816,8 @@ void TestTheFirstEnvironmentSaysOpeningWhenTheStartDid() {
   Expect(output.Log() ==
          (Log{"app environment 256 1920x1080 opening", ThemeLine("light")}));
   output.ForgetLog();
-  Expect(worker.OnCore(worker::Screen{1024, 768}).has_value());
+  Expect(
+      worker.OnCore(worker::Screen{.width = 1024, .height = 768}).has_value());
   Expect(output.Log() == Log{"app environment 256 1024x768"});
 }
 
@@ -2731,7 +2841,8 @@ void TestAnOpenBeforeTheFirstEnvironmentIsHeldAndSentAfterIt() {
   Expect(worker.OnCore(worker::Open{"/a"}).has_value());
   Expect(worker.OnCore(worker::Open{"/b"}).has_value());
   Expect(output.Log().empty());
-  Expect(worker.OnCore(worker::Screen{1920, 1080}).has_value());
+  Expect(
+      worker.OnCore(worker::Screen{.width = 1920, .height = 1080}).has_value());
   Expect(NoPings(output.Log()) == (Log{"app environment 256 1920x1080 opening",
                                        "app open /a", "app open /b"}));
 }
@@ -2747,7 +2858,8 @@ void TestANinthOpenBeforeTheFirstEnvironmentIsDropped() {
     Expect(worker.OnCore(worker::Open{"/" + std::to_string(i)}).has_value());
   }
   output.ForgetLog();
-  Expect(worker.OnCore(worker::Screen{1920, 1080}).has_value());
+  Expect(
+      worker.OnCore(worker::Screen{.width = 1920, .height = 1080}).has_value());
   Expect(output.Count("app open") == 8U);
   Expect(!Logged(output, "app open /9"));
 }
@@ -2799,10 +2911,24 @@ void TestAnAppRaisesItsOwnNormalWindowOnly() {
   Expect(rig.output.Log().empty());
 }
 
+// The creation of the bar, window 1, 1920 by 28, titled `title` at (x, y).
+app::CreateWindow BarWindow(std::string title, int x = 0, int y = 0) {
+  return {.window = 1,
+          .title = std::move(title),
+          .width = 1920,
+          .height = 28,
+          .min_width = 64,
+          .min_height = 64,
+          .resizable = false,
+          .kind = app::WindowKind::kBar,
+          .x = x,
+          .y = y,
+          .anchor = -1};
+}
+
 void TestOnlyTheDesktopMakesWindowsOfTheDesktopsKinds() {
   Rig rig;
-  const auto problem = rig.worker.OnApp(app::CreateWindow{
-      1, "t", 1920, 28, 64, 64, false, app::WindowKind::kBar, 0, 0, -1});
+  const auto problem = rig.worker.OnApp(BarWindow("t"));
   Expect(!problem.has_value());
 }
 
@@ -2824,8 +2950,7 @@ struct DesktopRig {
 
 void TestTheCoreIsToldAWindowsKindAndPlace() {
   DesktopRig rig;
-  Apply(rig.worker, app::CreateWindow{1, "t", 1920, 28, 64, 64, false,
-                                      app::WindowKind::kBar, 4, 5, -1});
+  Apply(rig.worker, BarWindow("t", 4, 5));
   Apply(rig.worker, app::Commit{});
   Expect(Logged(rig.output, "core window 1 \"t\" 1920x28 bar at 4,5"));
 }
@@ -2833,8 +2958,7 @@ void TestTheCoreIsToldAWindowsKindAndPlace() {
 // The desktop's bar, 1920 by 28, holding a title (node 3) at 100, 0 of 60 by
 // 28.
 void MakeABar(Worker &worker) {
-  Apply(worker, app::CreateWindow{1, "bar", 1920, 28, 64, 64, false,
-                                  app::WindowKind::kBar, 0, 0, -1});
+  Apply(worker, BarWindow("bar"));
   Apply(worker, Added(3, app::NodeKind::kBox));
   Apply(worker, Placed<app::SetBox>(3, 100, 0, 60, 28));
   Apply(worker, app::Commit{});
@@ -2842,16 +2966,28 @@ void MakeABar(Worker &worker) {
 
 // A fitted menu 2 anchored to the bar's title, with no item yet.
 app::CreateWindow AnchoredMenu() {
-  return app::CreateWindow{
-      2, "menu", 0, 0, 64, 64, false, app::WindowKind::kMenu, 7, 7, 3};
+  return app::CreateWindow{.window = 2,
+                           .title = "menu",
+                           .width = 0,
+                           .height = 0,
+                           .min_width = 64,
+                           .min_height = 64,
+                           .resizable = false,
+                           .kind = app::WindowKind::kMenu,
+                           .x = 7,
+                           .y = 7,
+                           .anchor = 3};
 }
 
 // The bar and the menu anchored to it, built from its three items (R27).
 void MakeABarAndAnAnchoredMenu(Worker &worker) {
   MakeABar(worker);
   Apply(worker,
-        {AnchoredMenu(),
-         {{7, "Open", true, ""}, {0, "", true, ""}, {8, "Quit", true, ""}}});
+        {.head = AnchoredMenu(),
+         .items = {
+             {.item = 7, .title = "Open", .enabled = true, .shortcut = ""},
+             {.item = 0, .title = "", .enabled = true, .shortcut = ""},
+             {.item = 8, .title = "Quit", .enabled = true, .shortcut = ""}}});
   Apply(worker, app::Commit{});
 }
 
@@ -2866,14 +3002,13 @@ void TestAnAnchoredMenuIsFittedAndPlacedBelowItsAnchorInTheBar() {
 // bar, at 28, is as high as that room.
 void TestAMenuTallerThanTheScreenIsAsHighAsItsRoom() {
   DesktopRig rig;
-  Apply(rig.worker, app::CreateWindow{1, "bar", 1920, 28, 64, 64, false,
-                                      app::WindowKind::kBar, 0, 0, -1});
-  Apply(rig.worker, Added(3, app::NodeKind::kBox));
-  Apply(rig.worker, Placed<app::SetBox>(3, 100, 0, 60, 28));
-  Apply(rig.worker, app::Commit{});
-  solibre::display::testing::Listed menu{AnchoredMenu(), {}};
+  MakeABar(rig.worker);
+  solibre::display::testing::Listed menu{.head = AnchoredMenu(), .items = {}};
   for (std::uint32_t i = 0; i < 100; ++i) {
-    menu.items.push_back({i + 1, "Item " + std::to_string(i), true, ""});
+    menu.items.push_back({.item = i + 1,
+                          .title = "Item " + std::to_string(i),
+                          .enabled = true,
+                          .shortcut = ""});
   }
   Apply(rig.worker, menu);
   Apply(rig.worker, app::Commit{});
@@ -2912,13 +3047,24 @@ Log WithoutPings(const Log &log) {
 // desktop as the app interface's.
 void TestTheCoresDesktopMessagesReachTheDesktop() {
   DesktopRig rig;
-  Expect(
-      rig.worker.OnCore(worker::FoundApp{0, 2, "org.a.0", "App 0", "/a0", ""})
-          .has_value());
-  Expect(rig.worker.OnCore(worker::AppState{0, worker::RunState::kRunning, 1})
+  Expect(rig.worker
+             .OnCore(worker::FoundApp{.app = 0,
+                                      .count = 2,
+                                      .id = "org.a.0",
+                                      .name = "App 0",
+                                      .bundle = "/a0",
+                                      .icon = ""})
              .has_value());
-  Expect(rig.worker.OnCore(worker::FocusedApp{0, true}).has_value());
-  Expect(rig.worker.OnCore(worker::FocusedMenu{0, "File", {}}).has_value());
+  Expect(rig.worker
+             .OnCore(worker::AppState{
+                 .app = 0, .state = worker::RunState::kRunning, .windows = 1})
+             .has_value());
+  Expect(rig.worker.OnCore(worker::FocusedApp{.app = 0, .settings = true})
+             .has_value());
+  Expect(
+      rig.worker
+          .OnCore(worker::FocusedMenu{.menu = 0, .title = "File", .count = {}})
+          .has_value());
   Expect(rig.worker.OnCore(worker::FocusedMenusEnd{}).has_value());
   Expect(rig.worker.OnCore(worker::Dismiss{}).has_value());
   Expect(WithoutPings(rig.output.Log()) ==
@@ -2930,10 +3076,16 @@ void TestTheCoresDesktopMessagesReachTheDesktop() {
 // Gives the desktop, whose connection is full, a focused set too long to keep.
 void GiveAFocusedSetTooLongToKeep(DesktopRig &rig) {
   rig.output.SetAppRoom(0);
-  Expect(rig.worker.OnCore(worker::FocusedApp{0, false}).has_value());
-  Expect(rig.worker.OnCore(worker::FocusedMenu{0, "File", 2000}).has_value());
+  Expect(rig.worker.OnCore(worker::FocusedApp{.app = 0, .settings = false})
+             .has_value());
+  Expect(rig.worker
+             .OnCore(
+                 worker::FocusedMenu{.menu = 0, .title = "File", .count = 2000})
+             .has_value());
   for (int batch = 0; batch < 2000; ++batch) {
-    Expect(rig.worker.OnCore(worker::FocusedMenuItems{0, 0, 2000, {}})
+    Expect(rig.worker
+               .OnCore(worker::FocusedMenuItems{
+                   .target = 0, .list = 0, .count = 2000, .items = {}})
                .has_value());
   }
 }
@@ -2995,7 +3147,7 @@ void TestTheDesktopsRequestsReachTheCore() {
   Apply(rig.worker, app::Activate{1});
   Apply(rig.worker, app::QuitApp{2});
   Apply(rig.worker, app::OpenSettings{3});
-  Apply(rig.worker, app::Pick{4, 50});
+  Apply(rig.worker, app::Pick{.app = 4, .item = 50});
   Apply(rig.worker, app::RaiseWindow{6});
   Expect(rig.output.Log() ==
          (Log{"core activate 1", "core quit-app 2", "core open-settings 3",
@@ -3038,7 +3190,9 @@ void TestAPickedOfAnItemNotHeldIsDropped() {
   Rig rig;
   Apply(rig.worker, MenuOf(0, 9));
   Apply(rig.worker,
-        {app::SetMenu{1, "Edit", 0}, {app::MenuItem{7, "Off", false, ""}}});
+        {.head = app::SetMenu{.menu = 1, .title = "Edit", .count = 0},
+         .items = {app::MenuItem{
+             .item = 7, .title = "Off", .enabled = false, .shortcut = ""}}});
   Apply(rig.worker, app::Commit{});
   rig.output.ForgetLog();
   Expect(rig.worker.OnCore(worker::Picked{8}).has_value());
@@ -3065,14 +3219,34 @@ void TestAnAppThatIsNotTheDesktopHasNoDesktopMessages() {
 using Items = std::vector<app::MenuItem>;
 
 Items PopUpItems() {
-  return {
-      {7, "Copy", true, "Super+C"}, {0, "", true, ""}, {8, "Paste", true, ""}};
+  return {{.item = 7, .title = "Copy", .enabled = true, .shortcut = "Super+C"},
+          {.item = 0, .title = "", .enabled = true, .shortcut = ""},
+          {.item = 8, .title = "Paste", .enabled = true, .shortcut = ""}};
 }
 
 solibre::display::testing::Listed PopUpBelow(std::uint32_t pop_up,
                                              std::uint32_t owner,
                                              std::int32_t anchor) {
-  return {app::OpenPopUp{pop_up, owner, anchor, 0, 0, -1, 0}, PopUpItems()};
+  return {.head = app::OpenPopUp{.pop_up = pop_up,
+                                 .owner = owner,
+                                 .anchor = anchor,
+                                 .x = 0,
+                                 .y = 0,
+                                 .beside = -1,
+                                 .count = 0},
+          .items = PopUpItems()};
+}
+
+// Window 1's pop-up 5 of `items` at (12, 34), with no anchor.
+solibre::display::testing::Listed PopUpAtTwelveThirtyFour(Items items) {
+  return {.head = app::OpenPopUp{.pop_up = 5,
+                                 .owner = 1,
+                                 .anchor = -1,
+                                 .x = 12,
+                                 .y = 34,
+                                 .beside = -1,
+                                 .count = 0},
+          .items = std::move(items)};
 }
 
 // A window 1 with a button, node 6, from (40, 10) of 30 by 20, that has the
@@ -3105,7 +3279,7 @@ void TestAPopUpIsPlacedBelowItsAnchorAndOwnedByItsWindow() {
 void TestAPopUpAtAPointIsAtThePoint() {
   Rig rig;
   FocusedOwner(rig);
-  Apply(rig.worker, {app::OpenPopUp{5, 1, -1, 12, 34, -1, 0}, PopUpItems()});
+  Apply(rig.worker, PopUpAtTwelveThirtyFour(PopUpItems()));
   Expect(LoggedPart(rig.output, " pop-up at 12,34 buttons 0 owner 1"));
 }
 
@@ -3113,7 +3287,10 @@ void TestAPopUpAtAPointIsAtThePoint() {
 Items ManyPopUpItems() {
   Items items;
   for (std::uint32_t i = 0; i < 100; ++i) {
-    items.push_back({i + 1, "Item " + std::to_string(i), true, ""});
+    items.push_back({.item = i + 1,
+                     .title = "Item " + std::to_string(i),
+                     .enabled = true,
+                     .shortcut = ""});
   }
   return items;
 }
@@ -3121,8 +3298,7 @@ Items ManyPopUpItems() {
 // The focused owner's pop-up 5 of 100 items, at 12, 34, is open.
 void OpenATallPopUp(Rig &rig) {
   FocusedOwner(rig);
-  Apply(rig.worker,
-        {app::OpenPopUp{5, 1, -1, 12, 34, -1, 0}, ManyPopUpItems()});
+  Apply(rig.worker, PopUpAtTwelveThirtyFour(ManyPopUpItems()));
 }
 
 // Covers: file-tracking R43: a pop-up taller than the screen below its top is
@@ -3151,7 +3327,8 @@ bool EveryWindowEncodes(const FakeWorkerOutput &output) {
 void OpenACopyPopUp(Rig &rig) {
   FocusedOwner(rig);
   Apply(rig.worker,
-        {app::OpenPopUp{5, 1, -1, 12, 34, -1, 0}, {{7, "Copy", true, ""}}});
+        PopUpAtTwelveThirtyFour(
+            {{.item = 7, .title = "Copy", .enabled = true, .shortcut = ""}}));
 }
 
 // Covers: debug-popup-kills-worker R1: a pop-up's window message is one the
@@ -3285,10 +3462,7 @@ void TestAPopUpBelowANodeOfAScrolledPaneOpensBelowItWhereItIsShown() {
   Apply(rig.worker, app::Commit{});
   LetTheBuffersGo(rig);
   PointerAtFiftyThirty(rig);
-  Expect(rig.worker
-             .OnCore(worker::Scroll{1, worker::ScrollSource::kFinger, 0,
-                                    100 * 256, false})
-             .has_value());
+  CoreScroll(rig.worker, 1, worker::ScrollSource::kFinger, 100 * 256);
   FocusTheWindow(rig);
   rig.output.ForgetLog();
   Apply(rig.worker, PopUpBelow(5, 1, 10));
@@ -3431,10 +3605,7 @@ void TestASecondPopUpClosesTheFirstAnsweringNone() {
 void ClickInMenuAt(Worker &worker, std::uint32_t window, int y) {
   for (const auto kind :
        {worker::PointerKind::kPress, worker::PointerKind::kRelease}) {
-    Expect(worker
-               .OnCore(worker::Pointer{window, kind, worker::Button::kLeft,
-                                       20 * 256, y * 256})
-               .has_value());
+    CorePointer(worker, window, kind, worker::Button::kLeft, 20, y);
   }
 }
 
@@ -3448,11 +3619,8 @@ void ClickInFirstItem(Worker &worker, std::uint32_t window) {
 void TestThePointerOnTheArrowRowScrollsEvery50Milliseconds() {
   Rig rig;
   OpenATallPopUp(rig);
-  Expect(
-      rig.worker
-          .OnCore(worker::Pointer{5, worker::PointerKind::kMotion,
-                                  worker::Button::kLeft, 20 * 256, 1029 * 256})
-          .has_value());
+  CorePointer(rig.worker, 5, worker::PointerKind::kMotion,
+              worker::Button::kLeft, 20, 1029);
   Expect(rig.output.Count("app pop-up-answer") == 0);
   for (int step = 0; step < 2; ++step) {
     rig.output.Advance(50'000);
@@ -3468,10 +3636,7 @@ void TestThePointerOnTheArrowRowScrollsEvery50Milliseconds() {
 void TestAWheelNotchOverATallPopUpScrollsItsItems() {
   Rig rig;
   OpenATallPopUp(rig);
-  Expect(rig.worker
-             .OnCore(
-                 worker::Scroll{5, worker::ScrollSource::kWheel, 0, 120, false})
-             .has_value());
+  CoreScroll(rig.worker, 5, worker::ScrollSource::kWheel, 120);
   ClickInMenuAt(rig.worker, 5, 40);
   Expect(rig.output.Count("app pop-up-answer 5 3") == 1);
 }
@@ -3482,10 +3647,7 @@ void TestAWheelNotchOverATallPopUpScrollsItsItems() {
 void TestAFingerScrollOverATallPopUpScrollsItsItemsByItsPoints() {
   Rig rig;
   OpenATallPopUp(rig);
-  Expect(rig.worker
-             .OnCore(worker::Scroll{5, worker::ScrollSource::kFinger, 0,
-                                    48 * 256, false})
-             .has_value());
+  CoreScroll(rig.worker, 5, worker::ScrollSource::kFinger, 48 * 256);
   ClickInMenuAt(rig.worker, 5, 40);
   Expect(rig.output.Count("app pop-up-answer 5 3") == 1);
 }
@@ -3507,17 +3669,11 @@ void TestAnArrowRowPicksNothingAndClosesNothing() {
 void TestAMenusScrollDoesNotShowTheAppsUncommittedChange() {
   Rig rig;
   OpenATallPopUp(rig);
-  Apply(rig.worker, app::SetTitle{1, "Half sent"});
-  Expect(rig.worker
-             .OnCore(
-                 worker::Scroll{5, worker::ScrollSource::kWheel, 0, 120, false})
-             .has_value());
+  Apply(rig.worker, app::SetTitle{.window = 1, .title = "Half sent"});
+  CoreScroll(rig.worker, 5, worker::ScrollSource::kWheel, 120);
   Expect(rig.output.Count("core window-title") == 0);
-  Expect(
-      rig.worker
-          .OnCore(worker::Pointer{5, worker::PointerKind::kMotion,
-                                  worker::Button::kLeft, 20 * 256, 1029 * 256})
-          .has_value());
+  CorePointer(rig.worker, 5, worker::PointerKind::kMotion,
+              worker::Button::kLeft, 20, 1029);
   rig.output.Advance(50'000);
   rig.worker.OnTime();
   Expect(rig.output.Count("core window-title") == 0);
@@ -3541,7 +3697,7 @@ void TestAClickOnAnItemAnswersItAndClosesThePopUp() {
 void TestEscapeClosesAPopUpAnsweringNone() {
   Rig rig;
   OpenAPopUp(rig);
-  Expect(rig.worker.OnCore(worker::Key{5, 0xff1b, "", true}).has_value());
+  CoreKey(rig.worker, 5, 0xff1b, "", true);
   Expect(rig.output.Count("app pop-up-answer 5 0") == 1);
   Expect(rig.output.Count("core window-gone 5") == 1);
   Expect(rig.output.Count("app key") == 0);
@@ -3551,7 +3707,7 @@ void TestEscapeClosesAPopUpAnsweringNone() {
 void TestAnotherKeyLeavesAPopUpOpen() {
   Rig rig;
   OpenAPopUp(rig);
-  Expect(rig.worker.OnCore(worker::Key{5, 0x61, "a", true}).has_value());
+  CoreKey(rig.worker, 5, 0x61, "a", true);
   Expect(rig.output.Count("app pop-up-answer") == 0);
   Expect(rig.output.Count("core window-gone") == 0);
 }
@@ -3595,16 +3751,58 @@ void TestAPopUpTheRulesRefuseIsAProtocolError() {
   Rig rig;
   FocusedOwner(rig);
   const auto refused = [&](const app::OpenPopUp &head, const Items &items) {
-    Expect(!TakesAll(rig.worker, {head, items}));
+    Expect(!TakesAll(rig.worker, {.head = head, .items = items}));
   };
-  refused(app::OpenPopUp{5, 1, 6, 0, 0, -1, 0}, {});
-  refused(app::OpenPopUp{5, 9, 6, 0, 0, -1, 0}, PopUpItems());
-  refused(app::OpenPopUp{5, 1, 99, 0, 0, -1, 0}, PopUpItems());
-  refused(app::OpenPopUp{5, 1, -1, 500, 0, -1, 0}, PopUpItems());
+  refused(app::OpenPopUp{.pop_up = 5,
+                         .owner = 1,
+                         .anchor = 6,
+                         .x = 0,
+                         .y = 0,
+                         .beside = -1,
+                         .count = 0},
+          {});
+  refused(app::OpenPopUp{.pop_up = 5,
+                         .owner = 9,
+                         .anchor = 6,
+                         .x = 0,
+                         .y = 0,
+                         .beside = -1,
+                         .count = 0},
+          PopUpItems());
+  refused(app::OpenPopUp{.pop_up = 5,
+                         .owner = 1,
+                         .anchor = 99,
+                         .x = 0,
+                         .y = 0,
+                         .beside = -1,
+                         .count = 0},
+          PopUpItems());
+  refused(app::OpenPopUp{.pop_up = 5,
+                         .owner = 1,
+                         .anchor = -1,
+                         .x = 500,
+                         .y = 0,
+                         .beside = -1,
+                         .count = 0},
+          PopUpItems());
   Items repeated = PopUpItems();
   repeated.at(2).item = 7;
-  refused(app::OpenPopUp{5, 1, 6, 0, 0, -1, 0}, repeated);
-  refused(app::OpenPopUp{1, 1, 6, 0, 0, -1, 0}, PopUpItems());
+  refused(app::OpenPopUp{.pop_up = 5,
+                         .owner = 1,
+                         .anchor = 6,
+                         .x = 0,
+                         .y = 0,
+                         .beside = -1,
+                         .count = 0},
+          repeated);
+  refused(app::OpenPopUp{.pop_up = 1,
+                         .owner = 1,
+                         .anchor = 6,
+                         .x = 0,
+                         .y = 0,
+                         .beside = -1,
+                         .count = 0},
+          PopUpItems());
   Expect(rig.output.Count("core window 5") == 0);
 }
 
@@ -3622,9 +3820,9 @@ void TestNoNodeMessageNamesAPopUpWindow() {
 // protocol error.
 void TestADesktopPopUpIsAProtocolError() {
   DesktopRig rig;
-  Apply(rig.worker, app::CreateWindow{1, "t", 100, 80, 64, 64, false});
-  Apply(rig.worker, app::Commit{});
-  Expect(rig.worker.OnCore(worker::Focus{1, true}).has_value());
+  MakeWindow(rig.worker);
+  Expect(rig.worker.OnCore(worker::Focus{.window = 1, .focused = true})
+             .has_value());
   Expect(!TakesAll(rig.worker, PopUpBelow(5, 1, -1)));
 }
 
@@ -3646,9 +3844,19 @@ void TestTheLargestPopUpIsWithinTheBounds() {
   FocusedOwner(rig);
   Items items;
   for (std::uint32_t i = 1; i <= 32; ++i) {
-    items.push_back({i, std::string(64, 'W'), true, "Super+Shift+W"});
+    items.push_back({.item = i,
+                     .title = std::string(64, 'W'),
+                     .enabled = true,
+                     .shortcut = "Super+Shift+W"});
   }
-  Apply(rig.worker, {app::OpenPopUp{5, 1, 6, 0, 0, -1, 0}, items});
+  Apply(rig.worker, {.head = app::OpenPopUp{.pop_up = 5,
+                                            .owner = 1,
+                                            .anchor = 6,
+                                            .x = 0,
+                                            .y = 0,
+                                            .beside = -1,
+                                            .count = 0},
+                     .items = items});
   const Log &log = rig.output.Log();
   const auto found = std::ranges::find_if(log, [](const std::string &line) {
     return line.starts_with("core window 5 ");
@@ -3673,7 +3881,7 @@ void TestADesktopMenuReportsPicksAndEscapeAndStaysOpen() {
   ClickInFirstItem(rig.worker, 2);
   Expect(rig.output.Count("app pop-up-answer 2 7") == 1);
   Expect(rig.output.Count("core window-gone") == 0);
-  Expect(rig.worker.OnCore(worker::Key{2, 0xff1b, "", true}).has_value());
+  CoreKey(rig.worker, 2, 0xff1b, "", true);
   Expect(rig.output.Count("app pop-up-answer 2 0") == 1);
   Expect(rig.output.Count("core window-gone") == 0);
 }
@@ -3684,14 +3892,29 @@ void MakeAMenuWithASubmenu(Worker &worker) {
   MakeABar(worker);
   app::CreateWindow menu = AnchoredMenu();
   menu.submenu_window = 3;
-  Apply(worker, {menu,
-                 {{7, "Open", true, ""},
-                  {0, "", true, ""},
-                  {10, "Recent", true, "", false, false, true}}});
-  Apply(worker,
-        app::MenuItems{
-            1, 2, 10, 2, {{11, "One", true, ""}, {12, "Two", true, ""}}});
-  Apply(worker, app::MenuItemsEnd{1, 2, 10});
+  Apply(
+      worker,
+      {.head = menu,
+       .items = {{.item = 7, .title = "Open", .enabled = true, .shortcut = ""},
+                 {.item = 0, .title = "", .enabled = true, .shortcut = ""},
+                 {.item = 10,
+                  .title = "Recent",
+                  .enabled = true,
+                  .shortcut = "",
+                  .checkable = false,
+                  .checked = false,
+                  .submenu = true}}});
+  Apply(
+      worker,
+      app::MenuItems{
+          .kind = 1,
+          .target = 2,
+          .list = 10,
+          .count = 2,
+          .items = {
+              {.item = 11, .title = "One", .enabled = true, .shortcut = ""},
+              {.item = 12, .title = "Two", .enabled = true, .shortcut = ""}}});
+  Apply(worker, app::MenuItemsEnd{.kind = 1, .target = 2, .list = 10});
   Apply(worker, app::Commit{});
 }
 
@@ -3711,10 +3934,8 @@ void TestAClickOnASubmenuItemOpensItsSubmenuWindow() {
 
 // The pointer moves to `y` of the window.
 void MovePointerInMenuTo(Worker &worker, std::uint32_t window, int y) {
-  Expect(worker
-             .OnCore(worker::Pointer{window, worker::PointerKind::kMotion,
-                                     worker::Button::kLeft, 20 * 256, y * 256})
-             .has_value());
+  CorePointer(worker, window, worker::PointerKind::kMotion,
+              worker::Button::kLeft, 20, y);
 }
 
 // Covers: file-tracking R36: the pointer coming onto an enabled submenu item
@@ -3780,15 +4001,24 @@ void TestAPickInTheSubmenuAnswersForItsMenu() {
 void TestAMenuWindowHasItsItemsAndNoOtherWindowHasAny() {
   DesktopRig rig;
   MakeABarAndAnAnchoredMenu(rig.worker);
-  app::CreateWindow normal{4, "t", 100, 80, 64, 64, false};
+  app::CreateWindow normal = NormalWindow(4);
   normal.count = 1;
   Expect(!rig.worker.OnApp(normal).has_value());
   auto add = Added(40, app::NodeKind::kBox);
   add.window = 2;
   Expect(!rig.worker.OnApp(add).has_value());
-  const app::CreateWindow bare{
-      5, "menu", 0, 0, 64, 64, false, app::WindowKind::kMenu, 0, 0, 3};
-  Expect(!TakesAll(rig.worker, {bare, {}}));
+  const app::CreateWindow bare{.window = 5,
+                               .title = "menu",
+                               .width = 0,
+                               .height = 0,
+                               .min_width = 64,
+                               .min_height = 64,
+                               .resizable = false,
+                               .kind = app::WindowKind::kMenu,
+                               .x = 0,
+                               .y = 0,
+                               .anchor = 3};
+  Expect(!TakesAll(rig.worker, {.head = bare, .items = {}}));
 }
 
 }  // namespace

@@ -106,7 +106,8 @@ std::vector<std::string> DesktopState::Titles() const {
 }
 
 BarModel DesktopState::Bar() const {
-  return BarModel{BarBox(screen_width_), Titles(), open_};
+  return BarModel{
+      .box = BarBox(screen_width_), .titles = Titles(), .open = open_};
 }
 
 Menu DesktopState::MenuAt(std::size_t title) const {
@@ -142,8 +143,10 @@ std::optional<DockModel> DesktopState::Dock() const {
   dock.box = DockBox(apps_.size(), screen_width_, screen_height_);
   for (std::size_t tile = 0; tile < apps_.size(); ++tile) {
     const App &app = apps_[tile];
-    dock.tiles.push_back(
-        Tile{app.name, app.bundle, app.icon, BackgroundOf(tile)});
+    dock.tiles.push_back(Tile{.name = app.name,
+                              .bundle = app.bundle,
+                              .icon = app.icon,
+                              .background = BackgroundOf(tile)});
   }
   return dock;
 }
@@ -197,7 +200,7 @@ Request DesktopState::ItemRequest(std::size_t title, std::uint32_t id) {
     return Nothing{};
   }
   if (title >= kFirstAppMenuTitle) {
-    return Pick{*app, id};
+    return Pick{.app = *app, .item = id};
   }
   switch (id) {
     case kAboutItem:

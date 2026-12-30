@@ -157,7 +157,8 @@ struct Reports {
   UndoOutcome operator()() const {
     ++*ran;
     if (outcome == UndoOutcome::kChanged) {
-      const auto redo = steps->Register("redo", Reports{steps, ran, outcome});
+      const auto redo = steps->Register(
+          "redo", Reports{.steps = steps, .ran = ran, .outcome = outcome});
       static_cast<void>(redo);
     }
     return outcome;
@@ -168,9 +169,15 @@ void TestAReversalThatChangedNothingDropsItsStepAndStops() {
   FailingMemory memory;
   UndoSteps steps(memory);
   int ran = 0;
-  Expect(steps.Register("a", Reports{&steps, &ran, UndoOutcome::kChanged})
+  Expect(steps
+             .Register("a", Reports{.steps = &steps,
+                                    .ran = &ran,
+                                    .outcome = UndoOutcome::kChanged})
              .has_value());
-  Expect(steps.Register("a", Reports{&steps, &ran, UndoOutcome::kNothing})
+  Expect(steps
+             .Register("a", Reports{.steps = &steps,
+                                    .ran = &ran,
+                                    .outcome = UndoOutcome::kNothing})
              .has_value());
   steps.EndTurn();
   // The newest reversal reports nothing first: the other never runs, and
@@ -183,9 +190,15 @@ void TestAStepStoppedPartWayKeepsWhatRanAsItsRedo() {
   FailingMemory memory;
   UndoSteps steps(memory);
   int ran = 0;
-  Expect(steps.Register("a", Reports{&steps, &ran, UndoOutcome::kNothing})
+  Expect(steps
+             .Register("a", Reports{.steps = &steps,
+                                    .ran = &ran,
+                                    .outcome = UndoOutcome::kNothing})
              .has_value());
-  Expect(steps.Register("a", Reports{&steps, &ran, UndoOutcome::kChanged})
+  Expect(steps
+             .Register("a", Reports{.steps = &steps,
+                                    .ran = &ran,
+                                    .outcome = UndoOutcome::kChanged})
              .has_value());
   steps.EndTurn();
   Expect(steps.Undo().value() == UndoRan::kChanged);
@@ -196,7 +209,10 @@ void TestAStepWhoseFirstReversalReportsNothingKeepsNoRedo() {
   FailingMemory memory;
   UndoSteps steps(memory);
   int ran = 0;
-  Expect(steps.Register("a", Reports{&steps, &ran, UndoOutcome::kNothing})
+  Expect(steps
+             .Register("a", Reports{.steps = &steps,
+                                    .ran = &ran,
+                                    .outcome = UndoOutcome::kNothing})
              .has_value());
   steps.EndTurn();
   Expect(steps.Undo().value() == UndoRan::kNothing);
@@ -212,12 +228,21 @@ void TestAStepR48DropsLosesTheMarkWhateverRanBefore() {
     Expect(doc.Set(1));
     steps.EndTurn();
     if (part) {
-      Expect(steps.Register("a", Reports{&steps, &ran, UndoOutcome::kNothing})
+      Expect(steps
+                 .Register("a", Reports{.steps = &steps,
+                                        .ran = &ran,
+                                        .outcome = UndoOutcome::kNothing})
                  .has_value());
-      Expect(steps.Register("a", Reports{&steps, &ran, UndoOutcome::kChanged})
+      Expect(steps
+                 .Register("a", Reports{.steps = &steps,
+                                        .ran = &ran,
+                                        .outcome = UndoOutcome::kChanged})
                  .has_value());
     } else {
-      Expect(steps.Register("a", Reports{&steps, &ran, UndoOutcome::kNothing})
+      Expect(steps
+                 .Register("a", Reports{.steps = &steps,
+                                        .ran = &ran,
+                                        .outcome = UndoOutcome::kNothing})
                  .has_value());
     }
     steps.EndTurn();
@@ -239,7 +264,10 @@ void TestAStepR48DropsBelowTheMarkedPlaceLosesTheMarkToo() {
   Expect(doc.Set(1));
   steps.EndTurn();
   Expect(steps.SetClean().has_value());
-  Expect(steps.Register("a", Reports{&steps, &ran, UndoOutcome::kNothing})
+  Expect(steps
+             .Register("a", Reports{.steps = &steps,
+                                    .ran = &ran,
+                                    .outcome = UndoOutcome::kNothing})
              .has_value());
   steps.EndTurn();
   // The place before the step is the mark, yet its change was not undone.
@@ -295,9 +323,14 @@ void TestAReversalMayRegisterOneReversalNoLargerThanItself() {
     int value = 1;
     Error told = Error::kNoMemory;
     const auto registered =
-        larger
-            ? steps.Register("Greedy", Greedy<Big>{&steps, &value, 0, &told})
-            : steps.Register("Greedy", Greedy<Small>{&steps, &value, 0, &told});
+        larger ? steps.Register("Greedy", Greedy<Big>{.steps = &steps,
+                                                      .value = &value,
+                                                      .to = 0,
+                                                      .told = &told})
+               : steps.Register("Greedy", Greedy<Small>{.steps = &steps,
+                                                        .value = &value,
+                                                        .to = 0,
+                                                        .told = &told});
     Expect(registered.has_value());
     steps.EndTurn();
     Expect(steps.Undo().value() == UndoRan::kChanged);
@@ -317,7 +350,7 @@ struct RegistersBig {
   Error *told;
   UndoOutcome operator()() const {
     *value = 0;
-    const auto result = steps->Register("Big", Big{value, 1});
+    const auto result = steps->Register("Big", Big{.value = value, .to = 1});
     *told = result.has_value() ? Error::kNoMemory : result.error();
     return UndoOutcome::kChanged;
   }
@@ -328,8 +361,11 @@ void TestALargerRegistrationIsOutOfRangeAndLeavesNoRedo() {
   UndoSteps steps(memory);
   int value = 1;
   Error told = Error::kNoMemory;
-  Expect(
-      steps.Register("Big", RegistersBig{&steps, &value, &told}).has_value());
+  Expect(steps
+             .Register(
+                 "Big",
+                 RegistersBig{.steps = &steps, .value = &value, .told = &told})
+             .has_value());
   steps.EndTurn();
   Expect(steps.Undo().value() == UndoRan::kChanged);
   Expect(told == Error::kOutOfRange && value == 0);
@@ -345,9 +381,17 @@ void TestEachReversalOfAStepHasItsOwnRoom() {
   Error told_a = Error::kNoMemory;
   Error told_b = Error::kNoMemory;
   Expect(
-      steps.Register("Two", Greedy<Small>{&steps, &a, 0, &told_a}).has_value());
+      steps
+          .Register("Two",
+                    Greedy<Small>{
+                        .steps = &steps, .value = &a, .to = 0, .told = &told_a})
+          .has_value());
   Expect(
-      steps.Register("Two", Greedy<Big>{&steps, &b, 0, &told_b}).has_value());
+      steps
+          .Register("Two",
+                    Greedy<Big>{
+                        .steps = &steps, .value = &b, .to = 0, .told = &told_b})
+          .has_value());
   steps.EndTurn();
   Expect(steps.Undo().value() == UndoRan::kChanged);
   Expect(a == 0 && b == 0 && told_a == Error::kOutOfRange &&

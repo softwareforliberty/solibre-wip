@@ -42,7 +42,7 @@ inline kit::UniqueFd ConnectTo(const std::string &path) {
     return {};
   }
   // A test that waits for a reply that never comes fails; it does not hang.
-  const timeval limit{kReceiveLimitSeconds, 0};
+  const timeval limit{.tv_sec = kReceiveLimitSeconds, .tv_usec = 0};
   ::setsockopt(fd.Get(), SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit);
   return fd;
 }
@@ -58,7 +58,7 @@ struct ClientReply {
 
 inline ClientReply ReceiveReply(int fd) {
   std::array<std::byte, kReplyBufferSize> buffer{};
-  iovec vector{buffer.data(), buffer.size()};
+  iovec vector{.iov_base = buffer.data(), .iov_len = buffer.size()};
   std::array<char, CMSG_SPACE(sizeof(int))> control{};
   msghdr header{};
   header.msg_iov = &vector;
@@ -95,7 +95,8 @@ inline Pipe MakePipe() {
   if (::pipe2(ends.data(), O_CLOEXEC | O_NONBLOCK) != 0) {
     return {};
   }
-  return Pipe{kit::UniqueFd(ends[0]), kit::UniqueFd(ends[1])};
+  return Pipe{.read_end = kit::UniqueFd(ends[0]),
+              .write_end = kit::UniqueFd(ends[1])};
 }
 
 // NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast,cppcoreguidelines-pro-type-const-cast,cppcoreguidelines-pro-bounds-array-to-pointer-decay)

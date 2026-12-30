@@ -24,10 +24,10 @@ PointF OnCubic(const PointF &from, const CubicTo &cubic, double t) {
   const double b = 3 * u * u * t;
   const double c = 3 * u * t * t;
   const double d = t * t * t;
-  return {(a * from.x) + (b * cubic.first.x) + (c * cubic.second.x) +
-              (d * cubic.to.x),
-          (a * from.y) + (b * cubic.first.y) + (c * cubic.second.y) +
-              (d * cubic.to.y)};
+  return {.x = (a * from.x) + (b * cubic.first.x) + (c * cubic.second.x) +
+               (d * cubic.to.x),
+          .y = (a * from.y) + (b * cubic.first.y) + (c * cubic.second.y) +
+               (d * cubic.to.y)};
 }
 
 // An arc as the center and angles it is sampled by, which SVG's implementation
@@ -81,10 +81,10 @@ Arc ArcOf(const PointF &from, const ArcTo &step) {
   const double cy = -coefficient * ry * x1 / rx;
   arc.radius_x = rx;
   arc.radius_y = ry;
-  arc.center = {(arc.cos_rotation * cx) - (arc.sin_rotation * cy) +
-                    ((from.x + step.to.x) * kHalf),
-                (arc.sin_rotation * cx) + (arc.cos_rotation * cy) +
-                    ((from.y + step.to.y) * kHalf)};
+  arc.center = {.x = (arc.cos_rotation * cx) - (arc.sin_rotation * cy) +
+                     ((from.x + step.to.x) * kHalf),
+                .y = (arc.sin_rotation * cx) + (arc.cos_rotation * cy) +
+                     ((from.y + step.to.y) * kHalf)};
   arc.start = AngleOf((x1 - cx) / rx, (y1 - cy) / ry);
   const double end = AngleOf((-x1 - cx) / rx, (-y1 - cy) / ry);
   arc.sweep = end - arc.start;
@@ -102,8 +102,8 @@ PointF OnArc(const Arc &arc, double t) {
   const double angle = arc.start + (t * arc.sweep);
   const double x = arc.radius_x * std::cos(angle);
   const double y = arc.radius_y * std::sin(angle);
-  return {arc.center.x + (x * arc.cos_rotation) - (y * arc.sin_rotation),
-          arc.center.y + (x * arc.sin_rotation) + (y * arc.cos_rotation)};
+  return {.x = arc.center.x + (x * arc.cos_rotation) - (y * arc.sin_rotation),
+          .y = arc.center.y + (x * arc.sin_rotation) + (y * arc.cos_rotation)};
 }
 
 // Adds `segments` samples of a curve, each a step of `t` after the last, the
@@ -168,8 +168,8 @@ std::vector<PointF> Capsule(const PointF &from, const PointF &to, double width,
     for (int step = 0; step <= segments; ++step) {
       const double angle =
           first + (std::numbers::pi * static_cast<double>(step) / segments);
-      shape.push_back({center.x + (radius * std::cos(angle)),
-                       center.y + (radius * std::sin(angle))});
+      shape.push_back({.x = center.x + (radius * std::cos(angle)),
+                       .y = center.y + (radius * std::sin(angle))});
     }
   };
   add_cap(to, along - (std::numbers::pi * kHalf));

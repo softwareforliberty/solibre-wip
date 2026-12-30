@@ -33,7 +33,10 @@ class PixelBlock final : public PixelLease {
   PixelBlock(std::vector<std::uint32_t> pixels, int width, int height)
       : pixels_(std::move(pixels)), width_(width), height_(height) {}
   [[nodiscard]] PixelView View() const override {
-    return {pixels_, width_, height_, width_};
+    return {.pixels = pixels_,
+            .width = width_,
+            .height = height_,
+            .stride = width_};
   }
 
  private:

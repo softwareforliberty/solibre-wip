@@ -35,7 +35,7 @@ std::string Says(AppSession &session, const FromApp &message) {
 }
 
 FromApp Hello(std::uint16_t low = 12, std::uint16_t high = 12) {
-  return app::Hello{low, high};
+  return app::Hello{.min_version = low, .max_version = high};
 }
 FromApp Join(std::uint32_t session = kSession) { return app::Join{session}; }
 

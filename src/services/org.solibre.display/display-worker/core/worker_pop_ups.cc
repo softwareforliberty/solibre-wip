@@ -81,7 +81,7 @@ std::expected<void, std::string> Worker::OnPopUpEnd(
   if (!*list) {
     // `popping_` is held while a list is gathered.
     // NOLINTNEXTLINE(bugprone-unchecked-optional-access)
-    ToApp(app::PopUpAnswer{open->pop_up, 0});
+    ToApp(app::PopUpAnswer{.pop_up = open->pop_up, .item = 0});
     return {};
   }
   // NOLINTNEXTLINE(bugprone-unchecked-optional-access)
@@ -108,7 +108,7 @@ std::expected<void, std::string> Worker::OnOpenPopUp(
   }
   ClosePopUp(0);
   if (!focused_.contains(open.owner)) {
-    ToApp(app::PopUpAnswer{open.pop_up, 0});
+    ToApp(app::PopUpAnswer{.pop_up = open.pop_up, .item = 0});
     return {};
   }
   if (auto made = trees_.CreatePopUp(open.pop_up, open.owner, place->first,
@@ -120,7 +120,7 @@ std::expected<void, std::string> Worker::OnOpenPopUp(
   if (!Show(open.pop_up, *trees_.Committed(open.pop_up))) {
     // Its window was refused, so none was picked (debug-popup-kills-worker R7).
     pop_up_.reset();
-    ToApp(app::PopUpAnswer{open.pop_up, 0});
+    ToApp(app::PopUpAnswer{.pop_up = open.pop_up, .item = 0});
   }
   Flush();
   return {};
@@ -150,10 +150,11 @@ std::expected<std::pair<int, int>, std::string> Worker::PopUpPlace(
     }
     return std::pair{open.x, open.y};
   }
-  return AnchorPlace(*owner, shown->second.scene,
-                     static_cast<NodeId>(open.anchor), open.beside,
-                     SizeD{static_cast<double>(shown->second.width),
-                           static_cast<double>(shown->second.height)});
+  return AnchorPlace(
+      *owner, shown->second.scene, static_cast<NodeId>(open.anchor),
+      open.beside,
+      SizeD{.width = static_cast<double>(shown->second.width),
+            .height = static_cast<double>(shown->second.height)});
 }
 
 // The bottom left of the anchor node in the owner's content, or 4 units after
@@ -203,7 +204,7 @@ void Worker::ClosePopUp(std::optional<std::uint32_t> answer) {
   trees_.Discard(id);
   Remove(id);
   if (answer && !app_gone_) {
-    ToApp(app::PopUpAnswer{id, *answer});
+    ToApp(app::PopUpAnswer{.pop_up = id, .item = *answer});
   }
   ExitWhenDone();
 }
@@ -218,7 +219,8 @@ void Worker::AnswerMenu(WindowId window, std::uint32_t item) {
   } else if (!app_gone_) {
     // A pick in a submenu is answered for its menu, which the app knows (R36).
     const bool in_submenu = submenu_ && submenu_->window == window;
-    ToApp(app::PopUpAnswer{in_submenu ? submenu_->menu : window, item});
+    ToApp(app::PopUpAnswer{.pop_up = in_submenu ? submenu_->menu : window,
+                           .item = item});
   }
 }
 
@@ -266,8 +268,10 @@ void Worker::OpenSubmenu(WindowId window, std::uint32_t item) {
     return;
   }
   const WindowId id = menu_window->submenu_window;
-  const SubmenuBox box{menu_window->x, menu_window->y,
-                       menu_window->tree.Width(), menu_window->tree.Height()};
+  const SubmenuBox box{.x = menu_window->x,
+                       .y = menu_window->y,
+                       .width = menu_window->tree.Width(),
+                       .height = menu_window->tree.Height()};
   if (screen_height_ > 0) {
     made->Fit(screen_height_ - box.y - *top);
   }
@@ -275,7 +279,8 @@ void Worker::OpenSubmenu(WindowId window, std::uint32_t item) {
   if (!trees_.CreateSubmenu(id, window, *std::move(made))) {
     return;
   }
-  ShowSubmenu(OpenSubmenuOf{window, item, id}, box, *top);
+  ShowSubmenu(OpenSubmenuOf{.menu = window, .item = item, .window = id}, box,
+              *top);
 }
 
 // Places the made submenu window beside its menu `box`, level with its item
@@ -283,10 +288,14 @@ void Worker::OpenSubmenu(WindowId window, std::uint32_t item) {
 void Worker::ShowSubmenu(const OpenSubmenuOf &open, const SubmenuBox &box,
                          double top) {
   const SizeD content = ContentSize(*trees_.Committed(open.window));
-  const SubmenuBox size{0, 0, static_cast<int>(std::ceil(content.width)),
-                        static_cast<int>(std::ceil(content.height))};
+  const SubmenuBox size{.x = 0,
+                        .y = 0,
+                        .width = static_cast<int>(std::ceil(content.width)),
+                        .height = static_cast<int>(std::ceil(content.height))};
   const SubmenuBox placed = PlaceSubmenu(
-      box, top, size, SubmenuBox{0, 0, screen_width_, screen_height_});
+      box, top, size,
+      SubmenuBox{
+          .x = 0, .y = 0, .width = screen_width_, .height = screen_height_});
   trees_.Fit(open.window, placed.x, placed.y, placed.width, placed.height);
   submenu_ = open;
   if (!Show(open.window, *trees_.Committed(open.window))) {

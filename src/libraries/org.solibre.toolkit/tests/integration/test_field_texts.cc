@@ -78,7 +78,9 @@ struct Rig {
     }
   }
 
-  [[nodiscard]] FieldKey Key() const { return {1, node->Id()}; }
+  [[nodiscard]] FieldKey Key() const {
+    return {.window = 1, .node = node->Id()};
+  }
   // The window has a stack, which the field does not join.
   void KeepOut() {
     stacks.SetStack(1, &window_stack);
@@ -88,8 +90,14 @@ struct Rig {
   bool Press(std::uint32_t keysym, const std::string &text, std::uint8_t mods,
              std::uint64_t time) {
     return texts.Key(Key(),
-                     app::Key{1, keysym, text, true, false, mods,
-                              static_cast<std::int32_t>(node->Id()), time});
+                     app::Key{.window = 1,
+                              .keysym = keysym,
+                              .text = text,
+                              .pressed = true,
+                              .repeat = false,
+                              .modifiers = mods,
+                              .focus = static_cast<std::int32_t>(node->Id()),
+                              .time = time});
   }
   void Text(const std::string &text) {
     Expect(node->Edit([&text](Properties &p) { p.text = text; }).has_value());
@@ -99,7 +107,11 @@ struct Rig {
   // jscpd:ignore-start (a window of one node, as the dispatch's tests have)
   PendingChanges pending;
   FakeWindowEvents window_events;
-  WindowModel model{1, WindowSpec{"Title", {400, 300}, {200, 100}, true},
+  WindowModel model{1,
+                    WindowSpec{.title = "Title",
+                               .size = {.width = 400, .height = 300},
+                               .minimum = {.width = 200, .height = 100},
+                               .resizable = true},
                     &window_events, pending};
   std::map<std::uint32_t, WindowModel *> windows{{1, &model}};
   ActiveStack stacks;
@@ -157,9 +169,17 @@ void TestEnterSubmitsAndAKeyTheFieldDoesNotKnowIsNotTaken() {
 void TestAPressPlacesTheCaretAndTypingGoesThere() {
   Rig rig;
   rig.Text("abc");
-  rig.texts.Pointer(rig.Key(), app::TextPointer{1, rig.node->Id(),
-                                                app::TextPointerKind::kPress, 0,
-                                                20, 0, 0, 1, kNone, 100});
+  rig.texts.Pointer(rig.Key(),
+                    app::TextPointer{.window = 1,
+                                     .node = rig.node->Id(),
+                                     .kind = app::TextPointerKind::kPress,
+                                     .paragraph = 0,
+                                     .x = 20,
+                                     .y = 0,
+                                     .serial = 0,
+                                     .count = 1,
+                                     .modifiers = kNone,
+                                     .time = 100});
   Expect(rig.node->Model()->caret == 2);
   Expect(rig.Press(kLowerA, "X", kNone, 200));
   Expect(rig.node->Props().text == "abXc");
@@ -255,8 +275,15 @@ void TestAnUndoOfAStepChangesTheModelAndTheAppHearsIt() {
 
 void TestAFieldThatLeftTakesNoKey() {
   Rig rig;
-  const FieldKey gone{1, rig.node->Id() + 40};
-  Expect(!rig.texts.Key(gone, app::Key{1, kLowerA, "a", true, false, 0, 0, 1}));
+  const FieldKey gone{.window = 1, .node = rig.node->Id() + 40};
+  Expect(!rig.texts.Key(gone, app::Key{.window = 1,
+                                       .keysym = kLowerA,
+                                       .text = "a",
+                                       .pressed = true,
+                                       .repeat = false,
+                                       .modifiers = 0,
+                                       .focus = 0,
+                                       .time = 1}));
   rig.texts.Left(rig.Key());
   rig.texts.WindowGone(1);
 }

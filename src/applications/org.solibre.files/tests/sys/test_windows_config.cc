@@ -130,16 +130,21 @@ void TestTheServiceIsOpenedWithTheWindowsSchemaOfFilesApp() {
         schema.KeyCount() == 4 && schema.Key(0).path == "folders" &&
         schema.Key(1).path == "sorts" && schema.Key(2).path == "descending" &&
         schema.Key(3).path == "hidden" &&
-        schema.Key(0).kind == cfg::Kind{cfg::Base::kString, true} &&
-        schema.Key(1).kind == cfg::Kind{cfg::Base::kEnum, true} &&
-        schema.Key(2).kind == cfg::Kind{cfg::Base::kBool, true} &&
-        schema.Key(3).kind == cfg::Kind{cfg::Base::kBool, true} &&
+        schema.Key(0).kind ==
+            cfg::Kind{.base = cfg::Base::kString, .list = true} &&
+        schema.Key(1).kind ==
+            cfg::Kind{.base = cfg::Base::kEnum, .list = true} &&
+        schema.Key(2).kind ==
+            cfg::Kind{.base = cfg::Base::kBool, .list = true} &&
+        schema.Key(3).kind ==
+            cfg::Kind{.base = cfg::Base::kBool, .list = true} &&
         schema.Key(0).constraints.max_count == 8 &&
         schema.Key(0).constraints.max_length == 1024 &&
         schema.Key(1).constraints.max_count == 8 &&
         schema.Key(2).constraints.max_count == 8 &&
         schema.Key(3).constraints.max_count == 8;
-    peer->Send(cfg::ServiceMessage(cfg::Opened{1, Held({}, {}, {}, {})}));
+    peer->Send(cfg::ServiceMessage(
+        cfg::Opened{.handle = 1, .values = Held({}, {}, {}, {})}));
     return shape && peer->Closed(3000);
   });
   {
@@ -241,7 +246,7 @@ void TestStoreWritesTheFourListsAndLoadReadsThemAtOnce() {
             std::vector<std::string>{"size", "kind"} &&
         FlagsOf(*written.at("descending")) == std::vector<bool>{true, false} &&
         FlagsOf(*written.at("hidden")) == std::vector<bool>{false, true};
-    peer->Send(cfg::ServiceMessage(cfg::Written{1, {}}));
+    peer->Send(cfg::ServiceMessage(cfg::Written{.handle = 1, .rejected = {}}));
     return shape && peer->Closed(3000);
   });
   {

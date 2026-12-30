@@ -35,9 +35,11 @@ inline constexpr std::string_view kFakeMouse = "/virtual/devices/input/mouse0";
 class FakeOps : public DeviceOps {
  public:
   FakeOps() {
-    AddDevice(kFakeCard, DeviceLink{"drm", "card0"});
-    AddDevice(kFakeEvent, DeviceLink{"input", "event3"});
-    AddDevice(kFakeMouse, DeviceLink{"input", "mouse0"});
+    AddDevice(kFakeCard, DeviceLink{.subsystem = "drm", .sysname = "card0"});
+    AddDevice(kFakeEvent,
+              DeviceLink{.subsystem = "input", .sysname = "event3"});
+    AddDevice(kFakeMouse,
+              DeviceLink{.subsystem = "input", .sysname = "mouse0"});
     AddDevice("/virtual/devices/dri", std::nullopt, false);
     paths_.insert("/virtual");
     paths_.insert("/virtual/devices");
@@ -82,9 +84,11 @@ class FakeOps : public DeviceOps {
   [[nodiscard]] std::expected<int, OpenRefused> Open(
       DeviceHandle handle, const DeviceFacts &facts, DeviceKind kind,
       std::uint32_t flags) override {
-    opened_.push_back(Call{handle, facts.path, kind, flags});
+    opened_.push_back(Call{
+        .handle = handle, .path = facts.path, .kind = kind, .flags = flags});
     if (open_error_ != 0) {
-      return std::unexpected(OpenRefused{open_error_, made_later_});
+      return std::unexpected(
+          OpenRefused{.error = open_error_, .made_later = made_later_});
     }
     if (!real_descriptors_) {
       return kFakeDescriptorBase + static_cast<int>(handle);
@@ -103,8 +107,8 @@ class FakeOps : public DeviceOps {
       descriptors_.erase(handle);
     }
     if (take_back_errors_.contains(handle)) {
-      return TakeBackFailure{"device" + std::to_string(handle),
-                             take_back_errors_.at(handle)};
+      return TakeBackFailure{.path = "device" + std::to_string(handle),
+                             .error = take_back_errors_.at(handle)};
     }
     return std::nullopt;
   }

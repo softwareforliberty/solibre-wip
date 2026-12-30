@@ -17,9 +17,13 @@ namespace solibre::display {
 namespace {
 
 Handled Refused(int error) {
-  const protocol::devices::Reply reply{protocol::devices::ReplyStatus::kError,
-                                       static_cast<std::uint32_t>(error)};
-  return Handled{reply, std::nullopt, std::nullopt, std::nullopt};
+  const protocol::devices::Reply reply{
+      .status = protocol::devices::ReplyStatus::kError,
+      .value = static_cast<std::uint32_t>(error)};
+  return Handled{.reply = reply,
+                 .descriptor = std::nullopt,
+                 .take_back_failure = std::nullopt,
+                 .made_later = std::nullopt};
 }
 
 }  // namespace
@@ -54,8 +58,12 @@ Handled Connection::Handle(const protocol::devices::Open &request) {
     return refused;
   }
   const Handled handled{
-      protocol::devices::Reply{protocol::devices::ReplyStatus::kOk, next_},
-      *descriptor, std::nullopt, std::nullopt};
+      .reply =
+          protocol::devices::Reply{
+              .status = protocol::devices::ReplyStatus::kOk, .value = next_},
+      .descriptor = *descriptor,
+      .take_back_failure = std::nullopt,
+      .made_later = std::nullopt};
   held_.insert(next_++);
   return handled;
 }
@@ -64,8 +72,10 @@ Handled Connection::Handle(const protocol::devices::Close &request) {
   if (held_.erase(request.handle) == 0) {
     return Refused(EBADF);
   }
-  return Handled{protocol::devices::Reply{}, std::nullopt,
-                 ops_->TakeBack(request.handle), std::nullopt};
+  return Handled{.reply = protocol::devices::Reply{},
+                 .descriptor = std::nullopt,
+                 .take_back_failure = ops_->TakeBack(request.handle),
+                 .made_later = std::nullopt};
 }
 
 std::vector<TakeBackFailure> Connection::TakeBackAll() {

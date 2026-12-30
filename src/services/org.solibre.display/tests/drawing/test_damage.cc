@@ -16,7 +16,7 @@ using solibre::display::DamageTracker;
 using solibre::display::PixelRect;
 using solibre::display::Region;
 
-constexpr PixelRect kScreen{0, 0, 100, 80};
+constexpr PixelRect kScreen{.x = 0, .y = 0, .width = 100, .height = 80};
 
 void TestEveryBufferAndTheKernelStartWithTheWholeScreen() {
   const DamageTracker tracker(2, kScreen);
@@ -37,7 +37,7 @@ void TestAChangeIsKeptForEveryBufferUntilItIsDrawn() {
   DamageTracker tracker(2, kScreen);
   tracker.Drawn(1);
   tracker.Drawn(0);
-  tracker.Add(Region({10, 10, 5, 5}));
+  tracker.Add(Region({.x = 10, .y = 10, .width = 5, .height = 5}));
   CHECK(tracker.ForBuffer(0).Rects().size() == 1);
   CHECK(tracker.ForBuffer(1).Rects().size() == 1);
   CHECK(tracker.ForKernel().Rects().size() == 1);
@@ -45,7 +45,7 @@ void TestAChangeIsKeptForEveryBufferUntilItIsDrawn() {
   CHECK(tracker.ForBuffer(0).Empty());
   CHECK(tracker.ForKernel().Empty());
   CHECK(tracker.ForBuffer(1).Rects()[0] == (PixelRect{10, 10, 5, 5}));
-  tracker.Add(Region({40, 40, 5, 5}));
+  tracker.Add(Region({.x = 40, .y = 40, .width = 5, .height = 5}));
   CHECK(tracker.ForBuffer(1).Rects().size() == 2);
   CHECK(tracker.ForKernel().Rects().size() == 1);
 }
@@ -54,8 +54,8 @@ void TestAFullScreenAddBecomesOneRectangle() {
   DamageTracker tracker(2, kScreen);
   tracker.Drawn(0);
   tracker.Drawn(1);
-  tracker.Add(Region({10, 10, 5, 5}));
-  tracker.Add(Region({20, 20, 5, 5}));
+  tracker.Add(Region({.x = 10, .y = 10, .width = 5, .height = 5}));
+  tracker.Add(Region({.x = 20, .y = 20, .width = 5, .height = 5}));
   tracker.Add(Region(kScreen));
   CHECK(tracker.ForBuffer(0).Rects().size() == 1);
   CHECK(tracker.ForKernel().Rects().size() == 1);
@@ -67,7 +67,8 @@ void TestALongBurstStaysWithinSixteenRectangles() {
   tracker.Drawn(0);
   tracker.Drawn(1);
   for (int i = 0; i < 200; ++i) {
-    tracker.Add(Region({(i * 7) % 90, (i * 11) % 70, 3, 3}));
+    tracker.Add(Region(
+        {.x = (i * 7) % 90, .y = (i * 11) % 70, .width = 3, .height = 3}));
     CHECK(tracker.ForBuffer(0).Rects().size() <= Region::kMaxRects);
     CHECK(tracker.ForKernel().Rects().size() <= Region::kMaxRects);
   }

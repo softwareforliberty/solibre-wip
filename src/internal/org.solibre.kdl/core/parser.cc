@@ -40,7 +40,9 @@ std::string_view Describe(TokenKind kind) {
 }
 
 ParseError ErrorAt(const Token &token, std::string problem) {
-  return ParseError{token.line, token.column, std::move(problem)};
+  return ParseError{.line = token.line,
+                    .column = token.column,
+                    .problem = std::move(problem)};
 }
 
 ParseError Unexpected(const Token &token) {
@@ -340,7 +342,9 @@ std::optional<ParseError> Parser::ParseValue(Value &value) {
       value.data = token.text;
       break;
     case TokenKind::kNumber:
-      value.data = Number{token.text, token.number, token.is_integer};
+      value.data = Number{.text = token.text,
+                          .value = token.number,
+                          .is_integer = token.is_integer};
       break;
     case TokenKind::kKeyword:
       if (token.text == "#null") {

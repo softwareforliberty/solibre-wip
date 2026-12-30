@@ -9,6 +9,7 @@
 #include <optional>
 #include <utility>
 #include <variant>
+#include <vector>
 
 #include "../../../../../../tests/support/check.h"
 #include "../../../../../../tests/support/cxx/expect.h"
@@ -54,6 +55,17 @@ app::FromWorker Relayed(const AppRole &role, const worker::FromCore &message) {
   return std::move(*relayed);
 }
 
+// The app's batch that the core's first batch of the focused set is, for a
+// role that is sent it: menu 1's own list, of three items in all, of which
+// these come.
+app::FocusedMenuItems RelayedBatch(const AppRole &role,
+                                   std::vector<worker::MenuItem> items) {
+  return std::get<app::FocusedMenuItems>(Relayed(
+      role,
+      worker::FocusedMenuItems{
+          .target = 1, .list = 0, .count = 3, .items = std::move(items)}));
+}
+
 // Covers: desktop R34, R39
 void TestTheDesktopsRequestsGoToTheCoreAsTheCoresOwn() {
   const AppRole role(true);
@@ -62,7 +74,8 @@ void TestTheDesktopsRequestsGoToTheCoreAsTheCoresOwn() {
   Expect(
       std::get<worker::OpenSettings>(Request(role, app::OpenSettings{5})).app ==
       5);
-  const auto pick = std::get<worker::Pick>(Request(role, app::Pick{6, 70}));
+  const auto pick =
+      std::get<worker::Pick>(Request(role, app::Pick{.app = 6, .item = 70}));
   Expect(pick.app == 6 && pick.item == 70);
   Expect(std::get<worker::RaiseWindow>(Request(role, app::RaiseWindow{8}))
              .window == 8);
@@ -74,7 +87,7 @@ void TestAnAppThatIsNotTheDesktopMayNotMakeTheDesktopsRequests() {
   Expect(!role.ToCore(app::Activate{3}).has_value());
   Expect(!role.ToCore(app::QuitApp{3}).has_value());
   Expect(!role.ToCore(app::OpenSettings{3}).has_value());
-  Expect(!role.ToCore(app::Pick{3, 1}).has_value());
+  Expect(!role.ToCore(app::Pick{.app = 3, .item = 1}).has_value());
 }
 
 // Covers: text-editor R16: every app may raise a window (which the worker
@@ -157,14 +170,21 @@ void TestAnyAppIsSentQuitReopenSettingsAndPicked() {
 // was declared.
 void TestTheDesktopIsSentAnItemsCheck() {
   const AppRole role(true);
-  const auto batch = std::get<app::FocusedMenuItems>(
-      Relayed(role, worker::FocusedMenuItems{
-                        1,
-                        0,
-                        3,
-                        {worker::MenuItem{4, "Wrap", true, "", true, true},
-                         worker::MenuItem{5, "Ruler", true, "", true, false},
-                         worker::MenuItem{6, "Open", true, ""}}}));
+  const auto batch = RelayedBatch(
+      role, {worker::MenuItem{.item = 4,
+                              .title = "Wrap",
+                              .enabled = true,
+                              .shortcut = "",
+                              .checkable = true,
+                              .checked = true},
+             worker::MenuItem{.item = 5,
+                              .title = "Ruler",
+                              .enabled = true,
+                              .shortcut = "",
+                              .checkable = true,
+                              .checked = false},
+             worker::MenuItem{
+                 .item = 6, .title = "Open", .enabled = true, .shortcut = ""}});
   Expect(batch.items.size() == 3);
   Expect(batch.items.at(0).checkable && batch.items.at(0).checked);
   Expect(batch.items.at(1).checkable && !batch.items.at(1).checked);
@@ -175,19 +195,20 @@ void TestTheDesktopIsSentAnItemsCheck() {
 // each with its target, list, count and the items' submenu mark.
 void TestTheDesktopIsSentTheFocusedSetsBatches() {
   const AppRole role(true);
-  const auto menu = std::get<app::FocusedMenu>(
-      Relayed(role, worker::FocusedMenu{1, "File", 3}));
+  const auto menu = std::get<app::FocusedMenu>(Relayed(
+      role, worker::FocusedMenu{.menu = 1, .title = "File", .count = 3}));
   Expect(menu.count == 3);
-  const auto batch = std::get<app::FocusedMenuItems>(Relayed(
-      role, worker::FocusedMenuItems{1,
-                                     0,
-                                     3,
-                                     {worker::MenuItem{4, "Recent", true, "",
-                                                       false, false, true}}}));
+  const auto batch = RelayedBatch(role, {worker::MenuItem{.item = 4,
+                                                          .title = "Recent",
+                                                          .enabled = true,
+                                                          .shortcut = "",
+                                                          .checkable = false,
+                                                          .checked = false,
+                                                          .submenu = true}});
   Expect(batch.target == 1 && batch.list == 0 && batch.count == 3);
   Expect(batch.items.size() == 1 && batch.items.at(0).submenu);
   const auto end = std::get<app::FocusedMenuItemsEnd>(
-      Relayed(role, worker::FocusedMenuItemsEnd{1, 4}));
+      Relayed(role, worker::FocusedMenuItemsEnd{.target = 1, .list = 4}));
   Expect(end.target == 1 && end.list == 4);
 }
 
@@ -195,24 +216,35 @@ void TestTheDesktopIsSentTheFocusedSetsBatches() {
 // states and the focused set, as the app interface's.
 void TestTheDesktopIsSentItsMessagesAsTheAppInterfacesOwn() {
   const AppRole role(true);
-  const auto found = std::get<app::FoundApp>(Relayed(
-      role,
-      worker::FoundApp{2, 5, "org.a.2", "App 2", "/applications/a2", "icon"}));
+  const auto found = std::get<app::FoundApp>(
+      Relayed(role, worker::FoundApp{.app = 2,
+                                     .count = 5,
+                                     .id = "org.a.2",
+                                     .name = "App 2",
+                                     .bundle = "/applications/a2",
+                                     .icon = "icon"}));
   Expect(found.app == 2 && found.count == 5 && found.id == "org.a.2");
   Expect(found.name == "App 2" && found.bundle == "/applications/a2");
   Expect(found.icon == "icon");
-  const auto state = std::get<app::AppState>(
-      Relayed(role, worker::AppState{2, worker::RunState::kRunning, 3}));
+  const auto state = std::get<app::AppState>(Relayed(
+      role, worker::AppState{
+                .app = 2, .state = worker::RunState::kRunning, .windows = 3}));
   Expect(state.state == app::RunState::kRunning && state.windows == 3);
-  const auto focused =
-      std::get<app::FocusedApp>(Relayed(role, worker::FocusedApp{-1, true}));
+  const auto focused = std::get<app::FocusedApp>(
+      Relayed(role, worker::FocusedApp{.app = -1, .settings = true}));
   Expect(focused.app == -1 && focused.settings);
-  const auto menu = std::get<app::FocusedMenu>(
-      Relayed(role, worker::FocusedMenu{1, "File", 1}));
+  const auto menu = std::get<app::FocusedMenu>(Relayed(
+      role, worker::FocusedMenu{.menu = 1, .title = "File", .count = 1}));
   Expect(menu.menu == 1 && menu.title == "File" && menu.count == 1);
-  const auto batch = std::get<app::FocusedMenuItems>(Relayed(
-      role, worker::FocusedMenuItems{
-                1, 0, 1, {worker::MenuItem{4, "Open", true, "Super+O"}}}));
+  const auto batch = std::get<app::FocusedMenuItems>(
+      Relayed(role, worker::FocusedMenuItems{
+                        .target = 1,
+                        .list = 0,
+                        .count = 1,
+                        .items = {worker::MenuItem{.item = 4,
+                                                   .title = "Open",
+                                                   .enabled = true,
+                                                   .shortcut = "Super+O"}}}));
   const app::MenuItem item =
       batch.items.empty() ? app::MenuItem{} : batch.items.at(0);
   Expect(item.item == 4 && item.title == "Open" && item.enabled);
@@ -226,18 +258,28 @@ void TestTheDesktopIsSentItsMessagesAsTheAppInterfacesOwn() {
 // Covers: desktop R34: the core never sends an app the desktop's messages.
 void TestAnAppThatIsNotTheDesktopIsSentNoneOfTheDesktopsMessages() {
   const AppRole role;
-  Expect(!role.ToApp(worker::FoundApp{0, 1, "a", "A", "", ""}).has_value());
-  Expect(!role.ToApp(worker::AppState{0, worker::RunState::kStopped, 0})
+  Expect(!role.ToApp(worker::FoundApp{.app = 0,
+                                      .count = 1,
+                                      .id = "a",
+                                      .name = "A",
+                                      .bundle = "",
+                                      .icon = ""})
               .has_value());
-  Expect(!role.ToApp(worker::FocusedApp{0, false}).has_value());
-  Expect(!role.ToApp(worker::FocusedMenu{0, "m", 0}).has_value());
+  Expect(!role
+              .ToApp(worker::AppState{
+                  .app = 0, .state = worker::RunState::kStopped, .windows = 0})
+              .has_value());
+  Expect(
+      !role.ToApp(worker::FocusedApp{.app = 0, .settings = false}).has_value());
+  Expect(!role.ToApp(worker::FocusedMenu{.menu = 0, .title = "m", .count = 0})
+              .has_value());
   Expect(!role.ToApp(worker::FocusedMenusEnd{}).has_value());
   Expect(!role.ToApp(worker::Dismiss{}).has_value());
 }
 
 void TestAnyOtherMessageOfTheCoreIsNotRelayed() {
   const AppRole role(true);
-  const auto other = role.ToApp(worker::Focus{1, true});
+  const auto other = role.ToApp(worker::Focus{.window = 1, .focused = true});
   Expect(other.has_value() && !other->has_value());
 }
 
@@ -276,15 +318,18 @@ void TestASetVariantFromAnAppWithoutTheThemeRightIsAProblem() {
 // an app that holds the right.
 void TestTheCoresVariantIsTheAppsOnlyForAnAppWithTheThemeRight() {
   AppRole role;
-  Expect(!role.ToApp(worker::Variant{worker::ThemeVariant::kDark, false})
+  Expect(!role.ToApp(worker::Variant{.variant = worker::ThemeVariant::kDark,
+                                     .requested = false})
               .value_or(std::nullopt)
               .has_value());
   role.SetThemeRight(true);
   const auto dark = std::get<app::Variant>(
-      Relayed(role, worker::Variant{worker::ThemeVariant::kDark, false}));
+      Relayed(role, worker::Variant{.variant = worker::ThemeVariant::kDark,
+                                    .requested = false}));
   Expect(dark.variant == app::ThemeVariant::kDark);
   const auto light = std::get<app::Variant>(
-      Relayed(role, worker::Variant{worker::ThemeVariant::kLight, true}));
+      Relayed(role, worker::Variant{.variant = worker::ThemeVariant::kLight,
+                                    .requested = true}));
   Expect(light.variant == app::ThemeVariant::kLight);
 }
 

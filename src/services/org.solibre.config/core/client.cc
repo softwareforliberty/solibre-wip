@@ -199,7 +199,8 @@ void ClientSession::SendMerged(double now_ms) {
   Await await{.kind = Awaiting::kWrite, .write = next_write_, .keys = {}};
   for (auto &[key, pending] : pending_) {
     if (pending.state == PendingState::kMerged) {
-      write.keys.push_back({tree_.Key(key).path, pending.value});
+      write.keys.push_back(
+          {.path = tree_.Key(key).path, .value = pending.value});
       await.keys.emplace_back(key, pending.value);
       pending.state = PendingState::kSent;
       pending.write = next_write_;
@@ -305,7 +306,8 @@ void ClientSession::OnRefused(WireRefusal refusal) {
   if (opening && !open_returned_ && named.has_value()) {
     outcome_.state = OpenState::kFailed;
     outcome_.error =
-        Error{*named, std::string("refused: ") + RefusalName(refusal)};
+        Error{.refusal = *named,
+              .message = std::string("refused: ") + RefusalName(refusal)};
     connected_ = false;
     return;
   }

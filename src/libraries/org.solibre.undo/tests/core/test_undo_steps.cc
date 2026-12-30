@@ -151,7 +151,10 @@ void TestGroupsAreOutOfRangeWhileAReversalRuns() {
   UndoSteps steps(memory);
   Error begin = Error::kNoMemory;
   Error end = Error::kNoMemory;
-  Expect(steps.Register("g", GroupsWhileRunning{&steps, &begin, &end})
+  Expect(steps
+             .Register("g",
+                       GroupsWhileRunning{
+                           .steps = &steps, .begin = &begin, .end = &end})
              .has_value());
   steps.EndTurn();
   Expect(steps.Undo().has_value());
@@ -269,9 +272,9 @@ void TestDropIfDropsTheStepsWhoseKeyMatchesAndNeverOffersNone() {
   Doc doc(&steps);
   Expect(doc.Set(1));
   steps.EndTurn();
-  Expect(doc.Set(2, StepOptions{.key = StepKey{5, 1}}));
+  Expect(doc.Set(2, StepOptions{.key = StepKey{.owner = 5, .detail = 1}}));
   steps.EndTurn();
-  Expect(doc.Set(3, StepOptions{.key = StepKey{6, 1}}));
+  Expect(doc.Set(3, StepOptions{.key = StepKey{.owner = 6, .detail = 1}}));
   steps.EndTurn();
   int offered = 0;
   steps.DropIf([&offered](const StepKey &key) {
@@ -288,7 +291,7 @@ void TestDropIfDropsRedoStepsToo() {
   FailingMemory memory;
   UndoSteps steps(memory);
   Doc doc(&steps);
-  Expect(doc.Set(1, StepOptions{.key = StepKey{5, 1}}));
+  Expect(doc.Set(1, StepOptions{.key = StepKey{.owner = 5, .detail = 1}}));
   steps.EndTurn();
   Expect(steps.Undo().has_value() && steps.CanRedo());
   steps.DropIf([](const StepKey &key) { return key.owner == 5; });
@@ -301,7 +304,8 @@ void TestATypingStepClosesThePendingStepBeforeAndAfterIt() {
   UndoSteps steps(memory);
   Doc doc(&steps);
   Expect(doc.Set(1));
-  Expect(doc.Set(2, StepOptions{.key = StepKey{1, 1}, .standalone = true}));
+  Expect(doc.Set(2, StepOptions{.key = StepKey{.owner = 1, .detail = 1},
+                                .standalone = true}));
   Expect(doc.Set(3));
   steps.EndTurn();
   Expect(steps.Undo().has_value() && doc.value == 2);
@@ -315,7 +319,8 @@ void TestATypingStepWaitsAboveAnOpenGroup() {
   Doc doc(&steps);
   Expect(steps.BeginGroup().has_value());
   Expect(doc.Set(1));
-  Expect(doc.Set(2, StepOptions{.key = StepKey{1, 1}, .standalone = true}));
+  Expect(doc.Set(2, StepOptions{.key = StepKey{.owner = 1, .detail = 1},
+                                .standalone = true}));
   Expect(doc.Set(3));
   Expect(!steps.CanUndo());
   Expect(steps.EndGroup().has_value());

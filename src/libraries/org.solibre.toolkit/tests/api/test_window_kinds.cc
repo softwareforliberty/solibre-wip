@@ -49,12 +49,16 @@ constexpr std::uint32_t kLetterA = 0x61;
 // The window is a plain one, in the first turn; the later turns act on it.
 void TestEachOptionIsSentAsTheWindowsCreateWindowSays() {
   Harness harness;
-  Expect(harness.App().CreateWindow("Plain", {300, 200}).has_value());
+  Expect(harness.App()
+             .CreateWindow("Plain", {.width = 300, .height = 200})
+             .has_value());
   WindowOptions options;
   options.buttons = {.close = false, .minimize = true, .zoom = true};
   options.resizable = false;
-  options.minimum = {100, 80};
-  Expect(harness.App().CreateWindow("Odd", {300, 200}, options).has_value());
+  options.minimum = {.width = 100, .height = 80};
+  Expect(harness.App()
+             .CreateWindow("Odd", {.width = 300, .height = 200}, options)
+             .has_value());
 
   Expect(harness.Run() == 1);
 
@@ -77,7 +81,8 @@ void TestAPanelWindowIsSentAsAPanelWithNoOwnerField() {
           {[] {},
            [&] {
              Expect(harness.App()
-                        .CreatePanelWindow(owner, "Inspector", {200, 300})
+                        .CreatePanelWindow(owner, "Inspector",
+                                           {.width = 200, .height = 300})
                         .has_value());
            }});
 
@@ -91,8 +96,8 @@ void TestAPanelWindowIsSentAsAPanelWithNoOwnerField() {
 void TestEscapeClosesAPanelWindowAndReachesNoKeyHandler() {
   Harness harness;
   Window &panel = [&] -> Window & {
-    auto made =
-        harness.App().CreatePanelWindow(std::nullopt, "Tools", {200, 300});
+    auto made = harness.App().CreatePanelWindow(std::nullopt, "Tools",
+                                                {.width = 200, .height = 300});
     Expect(made.has_value());
     return made->get();
   }();
@@ -100,9 +105,21 @@ void TestEscapeClosesAPanelWindowAndReachesNoKeyHandler() {
   panel.OnKey([&keys](const Key &key) { keys.push_back(key); });
 
   // Window 1 is the panel window: the first made.
-  Expect(harness.Run({Messages(app::Key{1, kLetterA, "a", true, false}),
-                      Messages(app::Key{1, kEscape, "", false, false}),
-                      Messages(app::Key{1, kEscape, "", true, false})}) == 1);
+  Expect(harness.Run({Messages(app::Key{.window = 1,
+                                        .keysym = kLetterA,
+                                        .text = "a",
+                                        .pressed = true,
+                                        .repeat = false}),
+                      Messages(app::Key{.window = 1,
+                                        .keysym = kEscape,
+                                        .text = "",
+                                        .pressed = false,
+                                        .repeat = false}),
+                      Messages(app::Key{.window = 1,
+                                        .keysym = kEscape,
+                                        .text = "",
+                                        .pressed = true,
+                                        .repeat = false})}) == 1);
 
   Expect(keys.size() == 2);
   Expect(keys.at(0).keysym == kLetterA);
@@ -120,7 +137,11 @@ void TestEscapeInANormalWindowIsAKeyLikeAnyOther() {
     }
   });
 
-  Expect(harness.Run({Messages(app::Key{1, kEscape, "", true, false})}) == 1);
+  Expect(harness.Run({Messages(app::Key{.window = 1,
+                                        .keysym = kEscape,
+                                        .text = "",
+                                        .pressed = true,
+                                        .repeat = false})}) == 1);
 
   Expect(escapes == 1);
   Expect(harness.Platform().Count<app::DestroyWindow>() == 0);
@@ -128,12 +149,16 @@ void TestEscapeInANormalWindowIsAKeyLikeAnyOther() {
 
 void TestAPanelWindowsCloseHandlerCanKeepItOpenOnEscape() {
   Harness harness;
-  auto made =
-      harness.App().CreatePanelWindow(std::nullopt, "Tools", {200, 300});
+  auto made = harness.App().CreatePanelWindow(std::nullopt, "Tools",
+                                              {.width = 200, .height = 300});
   Expect(made.has_value());
   made->get().OnClose([] { return false; });
 
-  Expect(harness.Run({Messages(app::Key{1, kEscape, "", true, false})}) == 1);
+  Expect(harness.Run({Messages(app::Key{.window = 1,
+                                        .keysym = kEscape,
+                                        .text = "",
+                                        .pressed = true,
+                                        .repeat = false})}) == 1);
 
   Expect(harness.Platform().Count<app::DestroyWindow>() == 0);
 }
@@ -145,7 +170,8 @@ void TestAPanelWindowClosesWhenItsOwnerCloses() {
           {[] {},
            [&] {
              Expect(harness.App()
-                        .CreatePanelWindow(owner, "Inspector", {200, 300})
+                        .CreatePanelWindow(owner, "Inspector",
+                                           {.width = 200, .height = 300})
                         .has_value());
            },
            [&] { owner.Close(); }});
@@ -161,7 +187,8 @@ void TestAPanelWindowsOwnerClosingByItsButtonClosesIt() {
           {[] {},
            [&] {
              Expect(harness.App()
-                        .CreatePanelWindow(owner, "Inspector", {200, 300})
+                        .CreatePanelWindow(owner, "Inspector",
+                                           {.width = 200, .height = 300})
                         .has_value());
            },
            [] {}},
@@ -178,19 +205,21 @@ void TestAnOwnerThatIsNotAShownNormalWindowIsRefused() {
       harness,
       {[&] {
          // Made in this turn: the display doesn't hold it yet.
-         auto fresh = harness.App().CreateWindow("Fresh", {300, 200});
+         auto fresh =
+             harness.App().CreateWindow("Fresh", {.width = 300, .height = 200});
          Expect(fresh.has_value());
-         Expect(Is(
-             harness.App().CreatePanelWindow(fresh->get(), "Early", {200, 300}),
-             Error::kOutOfRange));
-         auto first =
-             harness.App().CreatePanelWindow(std::nullopt, "Tools", {200, 300});
+         Expect(Is(harness.App().CreatePanelWindow(
+                       fresh->get(), "Early", {.width = 200, .height = 300}),
+                   Error::kOutOfRange));
+         auto first = harness.App().CreatePanelWindow(
+             std::nullopt, "Tools", {.width = 200, .height = 300});
          Expect(first.has_value());
          panel = first->get();
        },
        [&] {
          // A panel window is no owner.
-         Expect(Is(harness.App().CreatePanelWindow(panel, "Nested", {200, 300}),
+         Expect(Is(harness.App().CreatePanelWindow(
+                       panel, "Nested", {.width = 200, .height = 300}),
                    Error::kOutOfRange));
        }});
 
@@ -208,7 +237,7 @@ void TestOnlyANormalWindowIsRaised() {
   Window *panel = nullptr;
   InTurns(harness, {[&] {
                       auto made = harness.App().CreatePanelWindow(
-                          std::nullopt, "Tools", {200, 300});
+                          std::nullopt, "Tools", {.width = 200, .height = 300});
                       Expect(made.has_value());
                       panel = &made->get();
                     },
@@ -224,8 +253,8 @@ void TestAPanelWindowOnTheDesktopsConnectionIsRefused() {
   Harness harness(true);
   // The first turn is after the handshake, whose environment says so.
   InTurns(harness, {[&] {
-            Expect(Is(harness.App().CreatePanelWindow(std::nullopt, "Tools",
-                                                      {200, 300}),
+            Expect(Is(harness.App().CreatePanelWindow(
+                          std::nullopt, "Tools", {.width = 200, .height = 300}),
                       Error::kOutOfRange));
           }});
   Expect(SentOf<app::CreateWindow>(harness.Platform()).empty());

@@ -272,7 +272,7 @@ void TestLoadAllEvaluatesEveryCellInDependencyOrder() {
   for (int i = 0; i < 5; ++i) {
     FallibleText text(HeapMemory());
     Expect(text.Assign(inputs[i]));
-    records.push_back({At(addresses[i]), std::move(text)});
+    records.push_back({.address = At(addresses[i]), .text = std::move(text)});
   }
   Sheet sheet = *Sheet::Create(HeapMemory());
   Expect(sheet.LoadAll(records).has_value());
@@ -289,7 +289,7 @@ void TestLoadAllMovesTheTextsInAndLeavesTheRecordsEmpty() {
   FallibleText text(HeapMemory());
   Expect(text.Assign("hello"));
   std::vector<InputRecord> records;
-  records.push_back({At("B2"), std::move(text)});
+  records.push_back({.address = At("B2"), .text = std::move(text)});
   Sheet sheet = *Sheet::Create(HeapMemory());
   Expect(sheet.LoadAll(records).has_value());
   Expect(sheet.Input(At("B2")) == "hello");
@@ -303,7 +303,7 @@ void TestLoadAllFindsCyclesAndErrors() {
            {"A1", "=B1"}, {"B1", "=A1"}, {"C1", "=1+"}, {"D1", "=A1+1"}}) {
     FallibleText text(HeapMemory());
     Expect(text.Assign(input));
-    records.push_back({At(address), std::move(text)});
+    records.push_back({.address = At(address), .text = std::move(text)});
   }
   Sheet sheet = *Sheet::Create(HeapMemory());
   Expect(sheet.LoadAll(records).has_value());
@@ -323,11 +323,12 @@ void TestAChainOf26000CellsEvaluatesWithoutExhaustingTheStack() {
     const Address before = solibre::spreadsheet::AddressOfIndex(index - 1);
     FallibleText text(HeapMemory());
     Expect(text.Assign("=" + solibre::spreadsheet::AddressText(before) + "+1"));
-    records.push_back({address, std::move(text)});
+    records.push_back({.address = address, .text = std::move(text)});
   }
   FallibleText first(HeapMemory());
   Expect(first.Assign("1"));
-  records.insert(records.begin(), {At("A1"), std::move(first)});
+  records.insert(records.begin(),
+                 {.address = At("A1"), .text = std::move(first)});
   Sheet sheet = *Sheet::Create(HeapMemory());
   Expect(sheet.LoadAll(records).has_value());
   Expect(sheet.ValueAt(At("Z1000")).number == 26000);

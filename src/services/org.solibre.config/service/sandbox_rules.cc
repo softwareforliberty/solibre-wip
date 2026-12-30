@@ -24,7 +24,9 @@ namespace {
 // The calls the service makes, and `ioctl`, which fails with `ENOTTY`.
 std::vector<sandbox_rule> Rules() {
   std::vector<sandbox_rule> rules;
-  const auto allow = [&rules](int call) { rules.push_back({call, 0}); };
+  const auto allow = [&rules](int call) {
+    rules.push_back({.syscall = call, .err = 0});
+  };
   // Files: `read`, `write` and `close`, the open and walk by descriptor,
   // and the writes of R20.
   allow(SYS_read);
@@ -74,7 +76,7 @@ std::vector<sandbox_rule> Rules() {
   allow(SYS_madvise);
   allow(SYS_rt_sigprocmask);
   allow(SYS_exit_group);
-  rules.push_back({SYS_ioctl, ENOTTY});
+  rules.push_back({.syscall = SYS_ioctl, .err = ENOTTY});
   return rules;
 }
 

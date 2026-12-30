@@ -58,7 +58,7 @@ class Painter {
     const int top = Round((canvas_->origin.y + box.y) * scale);
     const int right = Round((canvas_->origin.x + box.x + box.width) * scale);
     const int bottom = Round((canvas_->origin.y + box.y + box.height) * scale);
-    return {left, top, std::max(0, right - left), std::max(0, bottom - top)};
+    return FromEdges(left, top, right, bottom);
   }
 
   void Fill(const PixelRect &rect, Colour colour, const PixelRect &clip) {
@@ -95,7 +95,8 @@ class Painter {
     } else if (at_end) {
       left = box.x + box.width - pad - width;
     }
-    part.origin = {left, box.y + (box.height - part.text->height) / 2};
+    part.origin = {.x = left,
+                   .y = box.y + (box.height - part.text->height) / 2};
     parts_.push_back(std::move(part));
   }
 
@@ -110,13 +111,19 @@ class Painter {
     const int thick = std::max(1, Round(canvas_->scale));
     for (const GridHeaderShown &column : shown.columns) {
       const PixelRect box = Device(column.box);
-      Fill({box.Right() - thick, area.y, thick, area.height}, colours_->line,
-           area);
+      Fill({.x = box.Right() - thick,
+            .y = area.y,
+            .width = thick,
+            .height = area.height},
+           colours_->line, area);
     }
     for (const GridHeaderShown &row : shown.rows) {
       const PixelRect box = Device(row.box);
-      Fill({area.x, box.Bottom() - thick, area.width, thick}, colours_->line,
-           area);
+      Fill({.x = area.x,
+            .y = box.Bottom() - thick,
+            .width = area.width,
+            .height = thick},
+           colours_->line, area);
     }
   }
 
@@ -125,20 +132,36 @@ class Painter {
     const PixelRect box = Device(selection);
     const int thick = std::max(1, Round(kSelectionUnits * canvas_->scale));
     const Colour colour = colours_->selection;
-    Fill({box.x, box.y, box.width, thick}, colour, area);
-    Fill({box.x, box.Bottom() - thick, box.width, thick}, colour, area);
-    Fill({box.x, box.y, thick, box.height}, colour, area);
-    Fill({box.Right() - thick, box.y, thick, box.height}, colour, area);
+    Fill({.x = box.x, .y = box.y, .width = box.width, .height = thick}, colour,
+         area);
+    Fill({.x = box.x,
+          .y = box.Bottom() - thick,
+          .width = box.width,
+          .height = thick},
+         colour, area);
+    Fill({.x = box.x, .y = box.y, .width = thick, .height = box.height}, colour,
+         area);
+    Fill({.x = box.Right() - thick,
+          .y = box.y,
+          .width = thick,
+          .height = box.height},
+         colour, area);
   }
 
   // The headers over the cells, which scroll under them, and the corner.
   void Headers(const GridShown &shown) {
-    const GridBox corner{0, 0, scene::kGridRowHeaderWidth,
-                         scene::kGridColumnHeaderHeight};
-    const PixelRect top = Device(
-        {shown.area.x, 0, shown.area.width, scene::kGridColumnHeaderHeight});
-    const PixelRect left = Device(
-        {0, shown.area.y, scene::kGridRowHeaderWidth, shown.area.height});
+    const GridBox corner{.x = 0,
+                         .y = 0,
+                         .width = scene::kGridRowHeaderWidth,
+                         .height = scene::kGridColumnHeaderHeight};
+    const PixelRect top = Device({.x = shown.area.x,
+                                  .y = 0,
+                                  .width = shown.area.width,
+                                  .height = scene::kGridColumnHeaderHeight});
+    const PixelRect left = Device({.x = 0,
+                                   .y = shown.area.y,
+                                   .width = scene::kGridRowHeaderWidth,
+                                   .height = shown.area.height});
     for (const GridHeaderShown &column : shown.columns) {
       Header(column, top);
     }
@@ -155,9 +178,17 @@ class Painter {
          header.selected ? colours_->header_selected : colours_->header_fill,
          clip);
     const int thick = std::max(1, Round(canvas_->scale));
-    Fill(Intersect({box.Right() - thick, box.y, thick, box.height}, clip),
+    Fill(Intersect({.x = box.Right() - thick,
+                    .y = box.y,
+                    .width = thick,
+                    .height = box.height},
+                   clip),
          colours_->line, clip);
-    Fill(Intersect({box.x, box.Bottom() - thick, box.width, thick}, clip),
+    Fill(Intersect({.x = box.x,
+                    .y = box.Bottom() - thick,
+                    .width = box.width,
+                    .height = thick},
+                   clip),
          colours_->line, clip);
     Text(header.text, box, false, true, colours_->header_text, clip);
   }

@@ -104,7 +104,9 @@ struct Sequence {
   std::uint32_t least;
 };
 constexpr std::array<Sequence, 3> kSequences = {
-    {{0xC2, 0xDF, 0x80}, {0xE0, 0xEF, 0x800}, {0xF0, 0xF4, 0x10000}}};
+    {{.first = 0xC2, .last = 0xDF, .least = 0x80},
+     {.first = 0xE0, .last = 0xEF, .least = 0x800},
+     {.first = 0xF0, .last = 0xF4, .least = 0x10000}}};
 
 // The bytes of a UTF-8 sequence from its lead byte, or 0 for a byte that leads
 // none.

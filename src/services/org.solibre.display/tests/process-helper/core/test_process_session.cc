@@ -55,7 +55,8 @@ processes::Claim ClaimOf(std::int32_t worker) {
 
 // The core's `hello`, and then its claim, which the session wants first.
 void Greet(Fixture &fixture) {
-  static_cast<void>(fixture.session.Receive(processes::Hello{3, 3}));
+  static_cast<void>(fixture.session.Receive(
+      processes::Hello{.min_version = 3, .max_version = 3}));
 }
 
 ProcessStep Claim(Fixture &fixture, processes::Claim claim = EmptyClaim()) {
@@ -120,11 +121,13 @@ void TestBeginSendsTheHelpersHelloFirst() {
 
 void TestACommonVersionIsAgreedAndNoCommonVersionEndsTheConnection() {
   Fixture agreed;
-  const ProcessStep step = agreed.session.Receive(processes::Hello{1, 7});
+  const ProcessStep step = agreed.session.Receive(
+      processes::Hello{.min_version = 1, .max_version = 7});
   CHECK(step.send.empty());
   CHECK(!step.end);
   Fixture disagreed;
-  ExpectEnds(disagreed.session.Receive(processes::Hello{4, 5}));
+  ExpectEnds(disagreed.session.Receive(
+      processes::Hello{.min_version = 4, .max_version = 5}));
 }
 
 void TestAFirstMessageThatIsNotHelloEndsTheConnection() {
@@ -135,7 +138,8 @@ void TestAFirstMessageThatIsNotHelloEndsTheConnection() {
 void TestASecondHelloEndsTheConnection() {
   Fixture fixture;
   Greet(fixture);
-  ExpectEnds(fixture.session.Receive(processes::Hello{3, 3}));
+  ExpectEnds(fixture.session.Receive(
+      processes::Hello{.min_version = 3, .max_version = 3}));
 }
 
 void TestTheFirstRequestMustBeAClaim() {
@@ -145,7 +149,8 @@ void TestTheFirstRequestMustBeAClaim() {
   CHECK(fixture.ops.Starts().empty());
   Fixture signals;
   Greet(signals);
-  ExpectEnds(signals.session.Receive(processes::Signal{5, SIGTERM}));
+  ExpectEnds(
+      signals.session.Receive(processes::Signal{.pid = 5, .signal = SIGTERM}));
 }
 
 void TestASecondClaimEndsTheConnection() {
@@ -268,7 +273,8 @@ void TestAStartBundleThatCannotBeOpenedRepliesItsErrnoAndLeavesNoGate() {
 void TestARequestThatStartsNothingLeavesNoGateToOpen() {
   Fixture fixture;
   static_cast<void>(Claim(fixture));
-  static_cast<void>(fixture.session.Receive(processes::Signal{9, SIGTERM}));
+  static_cast<void>(
+      fixture.session.Receive(processes::Signal{.pid = 9, .signal = SIGTERM}));
   fixture.session.Delivered(true);
   CHECK(fixture.ops.Released().empty());
 }
@@ -278,7 +284,7 @@ void TestASignalIsAnsweredByTheProcesses() {
   static_cast<void>(Claim(fixture));
   static_cast<void>(fixture.session.Receive(processes::StartTestClient{"One"}));
   const ProcessStep step =
-      fixture.session.Receive(processes::Signal{100, SIGKILL});
+      fixture.session.Receive(processes::Signal{.pid = 100, .signal = SIGKILL});
   ExpectOk(step);
   CHECK(fixture.ops.Signals().size() == 1);
 }

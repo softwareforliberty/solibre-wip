@@ -29,8 +29,9 @@ std::optional<RowRange> RowsBetween(const ListProps &list, double from,
   if (last < first || first >= most) {
     return std::nullopt;
   }
-  return RowRange{static_cast<std::uint32_t>(first),
-                  static_cast<std::uint32_t>(std::min(last, most - 1.0))};
+  return RowRange{
+      .first = static_cast<std::uint32_t>(first),
+      .last = static_cast<std::uint32_t>(std::min(last, most - 1.0))};
 }
 
 }  // namespace

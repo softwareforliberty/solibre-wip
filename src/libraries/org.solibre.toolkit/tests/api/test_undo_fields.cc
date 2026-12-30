@@ -71,7 +71,8 @@ struct Rig {
                             .anchor_after = text.size()};
     Expect(CoreAccess::EventsOf(harness.App(), stack)
                ->Steps()
-               .OnEdit(FieldKey{kWindow, kField}, change, serial, time));
+               .OnEdit(FieldKey{.window = kWindow, .node = kField}, change,
+                       serial, time));
   }
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
@@ -105,7 +106,8 @@ void TestATextFieldLosingFocusDropsItsSteps() {
            },
            [&] { Expect(stack.CanUndo()); }, [&] { Expect(!stack.CanUndo()); }},
           {Messages(), Messages(),
-           Messages(app::FieldFocus{kWindow, kField, false})});
+           Messages(app::FieldFocus{
+               .window = kWindow, .node = kField, .focused = false})});
 }
 
 void TestAFieldLeavingItsWindowDropsItsSteps() {
@@ -152,7 +154,7 @@ void TestAWindowMovedToAnotherStackLeavesItsSteps() {
 void TestAKeptOutFieldsOwnStackHoldsItsStepsUntilTheFieldGoes() {
   Rig rig;
   auto &registry = *CoreAccess::Undo(rig.harness.App());
-  const FieldKey key{kWindow, kField};
+  const FieldKey key{.window = kWindow, .node = kField};
   UndoStack &own = registry.OwnStackOf(rig.harness.App(), key).Stack();
   rig.Type(own, "ab");
   Expect(own.CanUndo());
@@ -164,7 +166,7 @@ void TestAKeptOutFieldsOwnStackHoldsItsStepsUntilTheFieldGoes() {
 // Covers: file-tracking R40
 void TestAnOwnStackKeepsAHundredStepsAtMost() {
   Rig rig;
-  const FieldKey key{kWindow, kField};
+  const FieldKey key{.window = kWindow, .node = kField};
   auto &registry = *CoreAccess::Undo(rig.harness.App());
   UndoStack &own = registry.OwnStackOf(rig.harness.App(), key).Stack();
   constexpr std::size_t kTyped = 101;

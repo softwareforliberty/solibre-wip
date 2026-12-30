@@ -56,6 +56,7 @@ namespace app = solibre::display::protocol::app;
 namespace worker = solibre::display::protocol::worker;
 namespace keys = solibre::display::keysym;
 // jscpd:ignore-end
+using solibre::display::testing::FixedWindow;
 
 constexpr std::int64_t kNow = 1000;
 constexpr std::uint32_t kGrid = 5;
@@ -72,9 +73,8 @@ class Rig {
       : trees_(1),
         layouter_(shaper_, unicode_, 1),
         theme_(SampleTheme()),
-        styling_{&theme_, &layouter_, &unicode_} {
-    Expect(trees_.Apply(app::CreateWindow{1, "t", 400, 300, 64, 64, false})
-               .has_value());
+        styling_{.theme = &theme_, .text = &layouter_, .unicode = &unicode_} {
+    Expect(trees_.Apply(FixedWindow(400, 300)).has_value());
     AddField(kBar, 0);
     AddField(kEdit, 20);
     Expect(trees_.Apply(Added(kGrid, app::NodeKind::kGrid)).has_value());
@@ -111,7 +111,7 @@ class Rig {
                 bool selection_focus) {
     Grid(rows, columns, selection_focus);
     Commit();
-    Ask(app::FocusField{1, kGrid});
+    Ask(app::FocusField{.window = 1, .node = kGrid});
   }
 
   void WindowFocus(bool focused) {
@@ -133,8 +133,10 @@ class Rig {
     app::SetCells set;
     set.window = 1;
     set.node = kGrid;
-    set.cells.push_back(
-        {row, column, kind, static_cast<std::uint32_t>(text.size())});
+    set.cells.push_back({.row = row,
+                         .column = column,
+                         .kind = kind,
+                         .bytes = static_cast<std::uint32_t>(text.size())});
     set.texts = text;
     Expect(trees_.Apply(set).has_value());
     Commit();
@@ -161,8 +163,14 @@ class Rig {
 
   void Press(std::uint32_t keysym, const std::string &text = "",
              std::int64_t now = kNow) {
-    taken_ = scene_->OnKey(worker::Key{1, keysym, text, true}, now, styling_);
-    (void)scene_->OnKey(worker::Key{1, keysym, text, false}, now, styling_);
+    taken_ = scene_->OnKey(
+        worker::Key{
+            .window = 1, .keysym = keysym, .text = text, .pressed = true},
+        now, styling_);
+    (void)scene_->OnKey(
+        worker::Key{
+            .window = 1, .keysym = keysym, .text = text, .pressed = false},
+        now, styling_);
     Settle(now);
   }
 
@@ -171,12 +179,12 @@ class Rig {
     for (int i = 0; i < times; ++i) {
       const auto at = [&](worker::PointerKind kind) {
         return worker::Pointer{
-            1,
-            kind,
-            worker::Button::kLeft,
-            static_cast<std::int32_t>(x * kPoints),
-            static_cast<std::int32_t>(y * kPoints),
-            static_cast<std::uint64_t>(kNow + std::int64_t{i} * 1000)};
+            .window = 1,
+            .kind = kind,
+            .button = worker::Button::kLeft,
+            .x = static_cast<std::int32_t>(x * kPoints),
+            .y = static_cast<std::int32_t>(y * kPoints),
+            .time = static_cast<std::uint64_t>(kNow + std::int64_t{i} * 1000)};
       };
       scene_->OnPointer(at(worker::PointerKind::kPress), kNow, styling_);
       scene_->OnPointer(at(worker::PointerKind::kRelease), kNow, styling_);
@@ -185,12 +193,19 @@ class Rig {
   }
 
   void Scroll(std::int32_t dx, std::int32_t dy, std::int64_t now = kNow) {
-    scene_->OnPointer(
-        worker::Pointer{1, worker::PointerKind::kMotion, worker::Button::kLeft,
-                        100 * 256, 100 * 256, 0},
-        now, styling_);
-    scene_->OnScroll(
-        worker::Scroll{1, worker::ScrollSource::kWheel, dx, dy, false}, now);
+    scene_->OnPointer(worker::Pointer{.window = 1,
+                                      .kind = worker::PointerKind::kMotion,
+                                      .button = worker::Button::kLeft,
+                                      .x = 100 * 256,
+                                      .y = 100 * 256,
+                                      .time = 0},
+                      now, styling_);
+    scene_->OnScroll(worker::Scroll{.window = 1,
+                                    .source = worker::ScrollSource::kWheel,
+                                    .dx = dx,
+                                    .dy = dy,
+                                    .stop = false},
+                     now);
     Settle(now);
   }
 
@@ -234,7 +249,7 @@ class Rig {
 // the app's grid editor as `key`s, and the worker tells it nothing of them.
 void TestAKeyOnTheGridIsLeftForTheApp() {
   Rig rig;
-  rig.Ask(app::FocusField{1, kGrid});
+  rig.Ask(app::FocusField{.window = 1, .node = kGrid});
   rig.Press(keys::kDown);
   Expect(!rig.Taken());
   rig.Press('h', "h");
@@ -247,9 +262,19 @@ void TestAKeyOnTheGridIsLeftForTheApp() {
 void TestThePendingTextTheAppDrawsShowsInTheCell() {
   Rig rig;
   const std::size_t before = rig.TextParts();
-  rig.Ask(app::GridDrawPending{1, kGrid, true, true, false, "hi"});
+  rig.Ask(app::GridDrawPending{.window = 1,
+                               .node = kGrid,
+                               .present = true,
+                               .by_typing = true,
+                               .in_bar = false,
+                               .text = "hi"});
   Expect(rig.TextParts() == before + 1);
-  rig.Ask(app::GridDrawPending{1, kGrid, false, false, false, ""});
+  rig.Ask(app::GridDrawPending{.window = 1,
+                               .node = kGrid,
+                               .present = false,
+                               .by_typing = false,
+                               .in_bar = false,
+                               .text = ""});
   Expect(rig.TextParts() == before);
 }
 
@@ -258,10 +283,26 @@ void TestThePendingTextTheAppDrawsShowsInTheCell() {
 void TestACommitTheAppDrawsShowsUntilTheCellIsSet() {
   Rig rig;
   const std::size_t before = rig.TextParts();
-  rig.Ask(app::GridDrawCommit{1, kGrid, 0, 0, false, "4"});
+  rig.Ask(app::GridDrawCommit{.window = 1,
+                              .node = kGrid,
+                              .row = 0,
+                              .column = 0,
+                              .after_input = false,
+                              .text = "4"});
   Expect(rig.TextParts() == before + 1);
   rig.SetCell(0, 0, "");
   Expect(rig.TextParts() == before);
+}
+
+// The app's opening of an edit of the cell of `row` in the first column, in
+// the edit field, with no text.
+app::OpenEdit EditOfRow(std::uint32_t row) {
+  return app::OpenEdit{.window = 1,
+                       .node = kGrid,
+                       .row = row,
+                       .column = 0,
+                       .field = kEdit,
+                       .text = ""};
 }
 
 // Covers: spreadsheet R20, R34, file-tracking R39: the app opens an edit in
@@ -269,13 +310,13 @@ void TestACommitTheAppDrawsShowsUntilTheCellIsSet() {
 // ending the edit hides it.
 void TestTheAppsOpenEditShowsTheEditFieldOverItsCell() {
   Rig rig;
-  rig.Ask(app::OpenEdit{1, kGrid, 0, 0, kEdit, ""});
+  rig.Ask(EditOfRow(0));
   Expect(!rig.Node(kEdit).hidden);
   // The field is over cell 0, 0 (48, 24 in the grid, at (0, 40) in the window).
   Expect(rig.Node(kEdit).box.x == 48 && rig.Node(kEdit).box.y == 64);
   Expect(rig.Node(kEdit).box.width == 100 && rig.Node(kEdit).box.height == 24);
   Expect(rig.Node(kEdit).grid_edit);
-  rig.Ask(app::EndEdit{1, kGrid});
+  rig.Ask(app::EndEdit{.window = 1, .node = kGrid});
   Expect(rig.Node(kEdit).hidden);
 }
 
@@ -291,7 +332,7 @@ void Glide(Rig &rig) {
 // open with nothing shown that takes a press.
 void TestTheEditFieldStaysOpenScrolledOutOfView() {
   Rig rig;
-  rig.Ask(app::OpenEdit{1, kGrid, 0, 0, kEdit, ""});
+  rig.Ask(EditOfRow(0));
   Expect(!rig.Node(kEdit).visible.Empty());
   rig.Scroll(0, 12000);
   Glide(rig);
@@ -303,8 +344,8 @@ void TestTheEditFieldStaysOpenScrolledOutOfView() {
 // grid scrolls, clipped to the cell area (the grid less its headers).
 void TestTheEditFieldFollowsItsCellWhileTheGridScrolls() {
   Rig rig;
-  rig.Ask(app::SelectCell{1, kGrid, 1, 0});
-  rig.Ask(app::OpenEdit{1, kGrid, 1, 0, kEdit, ""});
+  rig.Ask(app::SelectCell{.window = 1, .node = kGrid, .row = 1, .column = 0});
+  rig.Ask(EditOfRow(1));
   const double was = rig.Node(kEdit).box.y;
   rig.Scroll(0, 1200);
   Glide(rig);
@@ -348,7 +389,7 @@ void TestTheAppsSelectRevealsTheCell() {
   Rig rig;
   rig.SetCell(60, 0, "low");
   const std::size_t before = rig.TextParts();
-  rig.Ask(app::SelectCell{1, kGrid, 60, 0});
+  rig.Ask(app::SelectCell{.window = 1, .node = kGrid, .row = 60, .column = 0});
   Glide(rig);
   Expect(rig.TextParts() > before);
 }

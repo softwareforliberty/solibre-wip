@@ -27,13 +27,15 @@ std::expected<std::unique_ptr<FontFileSet>, FontFileError> FontFileSet::Open(
     // open is variadic in its C declaration.
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
     kit::UniqueFd fd(::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOCTTY));
+    // A failure copies the path, which the set keeps on success.
     if (!fd.Valid()) {
-      return std::unexpected(FontFileError{index, std::move(path), errno});
+      return std::unexpected(
+          FontFileError{.index = index, .path = path, .error = errno});
     }
     auto mapping = MapFile(fd.Get());
     if (!mapping) {
-      return std::unexpected(
-          FontFileError{index, std::move(path), mapping.error()});
+      return std::unexpected(FontFileError{
+          .index = index, .path = path, .error = mapping.error()});
     }
     set->paths_.push_back(std::move(path));
     set->mappings_.push_back(*std::move(mapping));

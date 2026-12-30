@@ -50,7 +50,9 @@ class Rig {
     Lay();
   }
 
-  [[nodiscard]] FieldView View() const { return {text_, layout_.get(), 1}; }
+  [[nodiscard]] FieldView View() const {
+    return {.text = text_, .layout = layout_.get(), .scale = 1};
+  }
   [[nodiscard]] FieldEditor &Editor() { return editor_; }
   [[nodiscard]] const FieldEditor &Editor() const { return editor_; }
   [[nodiscard]] const std::string &Text() const { return text_; }

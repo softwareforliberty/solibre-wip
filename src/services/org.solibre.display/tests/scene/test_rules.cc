@@ -167,13 +167,24 @@ void TestBeforeIsZeroOrAChildOfTheParentAndNeverUnderAList() {
 
 void TestAMaximumIsNotBelowItsMinimum() {
   const int none = scene::kNoMaximum;
-  Expect(Passes(scene::CheckItem(ItemBounds{0, none, 0, none})));
-  Expect(Passes(scene::CheckItem(ItemBounds{10, 10, 20, 20})));
-  Expect(Fails(scene::CheckItem(ItemBounds{10, 9, 0, none}),
+  Expect(Passes(scene::CheckItem(ItemBounds{.min_width = 0,
+                                            .max_width = none,
+                                            .min_height = 0,
+                                            .max_height = none})));
+  Expect(Passes(scene::CheckItem(ItemBounds{
+      .min_width = 10, .max_width = 10, .min_height = 20, .max_height = 20})));
+  Expect(Fails(scene::CheckItem(ItemBounds{.min_width = 10,
+                                           .max_width = 9,
+                                           .min_height = 0,
+                                           .max_height = none}),
                Rule::kMaximumBelowMinimum));
-  Expect(Fails(scene::CheckItem(ItemBounds{0, none, 20, 19}),
+  Expect(Fails(scene::CheckItem(ItemBounds{.min_width = 0,
+                                           .max_width = none,
+                                           .min_height = 20,
+                                           .max_height = 19}),
                Rule::kMaximumBelowMinimum));
-  Expect(Passes(scene::CheckItem(ItemBounds{0, 0, 0, 0})));
+  Expect(Passes(scene::CheckItem(ItemBounds{
+      .min_width = 0, .max_width = 0, .min_height = 0, .max_height = 0})));
 }
 
 void TestAFieldsTextIsNoLongerThanItsMaximumInCodePoints() {
@@ -431,9 +442,12 @@ void TestARadioGroupIsTheRadioChoicesUnderOneParent() {
   using scene::Sibling;
   using Group = std::vector<std::size_t>;
   const std::vector<Sibling> children = {
-      {Kind::kText, ChoiceShape::kBox},   {Kind::kChoice, ChoiceShape::kRadio},
-      {Kind::kChoice, ChoiceShape::kBox}, {Kind::kChoice, ChoiceShape::kRadio},
-      {Kind::kBox, ChoiceShape::kRadio},  {Kind::kChoice, ChoiceShape::kRadio}};
+      {.kind = Kind::kText, .shape = ChoiceShape::kBox},
+      {.kind = Kind::kChoice, .shape = ChoiceShape::kRadio},
+      {.kind = Kind::kChoice, .shape = ChoiceShape::kBox},
+      {.kind = Kind::kChoice, .shape = ChoiceShape::kRadio},
+      {.kind = Kind::kBox, .shape = ChoiceShape::kRadio},
+      {.kind = Kind::kChoice, .shape = ChoiceShape::kRadio}};
   const Group group = {1, 3, 5};
   Expect(scene::RadioGroup(children, 1) == group);
   Expect(scene::RadioGroup(children, 5) == group);

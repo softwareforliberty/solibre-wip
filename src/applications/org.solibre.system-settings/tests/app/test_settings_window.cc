@@ -33,10 +33,12 @@ using solibre::testing::Expect;
 using solibre::toolkit::Application;
 using solibre::toolkit::Environment;
 using solibre::toolkit::testing::Batch;
+using solibre::toolkit::testing::EnvironmentWithTheme;
 using solibre::toolkit::testing::FakePlatform;
 using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
+using solibre::toolkit::testing::WorkerHello;
 
 constexpr std::uint32_t kColumn = 1;
 constexpr std::uint32_t kText = 3;
@@ -54,11 +56,9 @@ class Rig {
   explicit Rig(app::ThemeVariant variant = app::ThemeVariant::kLight,
                bool theme_right = true) {
     auto fake = std::make_unique<FakePlatform>();
-    fake->script.push_back(Messages(
-        app::Hello{app::kMinVersion, app::kMaxVersion}, app::Session{0}));
-    fake->script.push_back(Messages(
-        app::Variant{variant},
-        app::Environment{256, 1280, 720, false, "", false, theme_right}));
+    fake->script.push_back(Messages(WorkerHello(), app::Session{0}));
+    fake->script.push_back(
+        Messages(app::Variant{variant}, EnvironmentWithTheme(theme_right)));
     platform_ = fake.get();
     Expect(solibre::toolkit::detail::Connector::ConnectAwaiting(application_,
                                                                 std::move(fake))
@@ -95,6 +95,11 @@ struct Shown {
   bool shown;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
+
+// The `flipped` of the switch's track in window 1, its `serial`th, to `on`.
+app::Flipped Flip(std::uint32_t serial, bool on) {
+  return app::Flipped{.window = 1, .node = kTrack, .serial = serial, .on = on};
+}
 
 // Covers: system-settings R18, Settings window: the window is titled
 // `System Settings`, 400 by 72 units and not resizable.
@@ -164,8 +169,7 @@ void TestEachFlipAsksForTheVariantItMeans() {
   Rig rig;
   const Shown shown(rig);
 
-  Expect(rig.Run({Messages(app::Flipped{1, kTrack, 1, true}),
-                  Messages(app::Flipped{1, kTrack, 2, false})}) == 1);
+  Expect(rig.Run({Messages(Flip(1, true)), Messages(Flip(2, false))}) == 1);
 
   const auto asked = SentOf<app::SetVariant>(rig.Platform());
   Expect(asked.size() == 2);
@@ -181,7 +185,7 @@ void TestAFlipWithoutTheRightSaysTheLineAndSetsTheSwitchBack() {
   Rig rig(app::ThemeVariant::kLight, false);
   const Shown shown(rig);
 
-  Expect(rig.Run({Messages(app::Flipped{1, kTrack, 1, true})}) == 1);
+  Expect(rig.Run({Messages(Flip(1, true))}) == 1);
 
   Expect(rig.said == std::vector<std::string>{kNotPermitted});
   Expect(SentOf<app::SetVariant>(rig.Platform()).empty());
@@ -196,8 +200,7 @@ void TestItCarriesOnAfterTheLine() {
   Rig rig(app::ThemeVariant::kLight, false);
   const Shown shown(rig);
 
-  Expect(rig.Run({Messages(app::Flipped{1, kTrack, 1, true}),
-                  Messages(app::Flipped{1, kTrack, 2, true})}) == 1);
+  Expect(rig.Run({Messages(Flip(1, true)), Messages(Flip(2, true))}) == 1);
 
   Expect(rig.said.size() == 2);
 }
@@ -206,7 +209,7 @@ void TestItCarriesOnAfterTheLine() {
 // window.
 void TestShowIsFalseWhenTheDisplayRefusesTheWindow() {
   Rig rig;
-  const solibre::toolkit::Size small{64, 64};
+  const solibre::toolkit::Size small{.width = 64, .height = 64};
   for (int made = 0; made < kMostWindows; ++made) {
     Expect(rig.App().CreateWindow("w", small, {.minimum = small}).has_value());
   }
@@ -251,9 +254,8 @@ void TestShowAfterTheWindowClosedMakesAnother() {
     shown_again = shown.window.Show();
   });
 
-  Expect(rig.Run({Messages(app::Close{1}),
-                  Messages(app::Environment{256, 1280, 720, false, "", false,
-                                            true})}) == 1);
+  Expect(rig.Run({Messages(app::Close{1}), Messages(EnvironmentWithTheme())}) ==
+         1);
 
   Expect(shown_again);
   Expect(SentOf<app::CreateWindow>(rig.Platform()).size() == 2);
@@ -268,10 +270,8 @@ void TestTheSwitchIsOnWhenTheWindowIsReopenedAfterTurningDarkModeOn() {
   rig.App().OnEnvironment(
       [&shown](const Environment &) { Expect(shown.window.Show()); });
 
-  Expect(rig.Run({Messages(app::Flipped{1, kTrack, 1, true}),
-                  Messages(app::Close{1}),
-                  Messages(app::Environment{256, 1280, 720, false, "", false,
-                                            true})}) == 1);
+  Expect(rig.Run({Messages(Flip(1, true)), Messages(app::Close{1}),
+                  Messages(EnvironmentWithTheme())}) == 1);
 
   Expect(SentOf<app::CreateWindow>(rig.Platform()).size() == 2);
   Expect(SentOf<app::SetSwitch>(rig.Platform()).back().on);
@@ -290,10 +290,8 @@ void TestAnotherErrorSaysNothingAndItCarriesOn() {
     }
   });
 
-  Expect(rig.Run(
-             {Messages(app::Environment{256, 1280, 720, false, "", false, true},
-                       app::Flipped{1, kTrack, 1, true}),
-              Messages(app::Flipped{1, kTrack, 2, false})}) == 1);
+  Expect(rig.Run({Messages(EnvironmentWithTheme(), Flip(1, true)),
+                  Messages(Flip(2, false))}) == 1);
 
   Expect(rig.said.empty());
   const auto asked = SentOf<app::SetVariant>(rig.Platform());

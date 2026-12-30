@@ -118,7 +118,11 @@ enum class Home : std::uint8_t {
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 struct Rig : JoinedRig {
   explicit Rig(Home shown = Home::kListed)
-      : JoinedRig(StageOptions{1, false, kBundle, 1280, 720}) {
+      : JoinedRig(StageOptions{.scale = 1,
+                               .desktop = false,
+                               .bundle = kBundle,
+                               .screen_width = 1280,
+                               .screen_height = 720}) {
     auto &icons = joined.loop->IconFiles();
     for (const char *icon : {"folder", "document", "text", "audio", "trash"}) {
       AddKindIcon(icons, icon);
@@ -170,7 +174,7 @@ struct Rig : JoinedRig {
     return Loop().Mirror().Committed(kWindow)->tree;
   }
   [[nodiscard]] Layout LaidOut() {
-    return Worker().Laid(Scene(), SizeD{kWidth, kHeight});
+    return Worker().Laid(Scene(), SizeD{.width = kWidth, .height = kHeight});
   }
 
   FakeFolders folders;
@@ -220,10 +224,12 @@ void ClickRow(Rig &rig, std::uint32_t row, std::uint64_t time_ms = 0) {
 }
 
 void Press(Rig &rig, std::uint32_t keysym) {
-  Expect(rig.Worker()
-             .Core()
-             .OnCore(worker_if::Key{kWindow, keysym, "", true})
-             .has_value());
+  Expect(
+      rig.Worker()
+          .Core()
+          .OnCore(worker_if::Key{
+              .window = kWindow, .keysym = keysym, .text = "", .pressed = true})
+          .has_value());
 }
 
 // The worker tells the window it is closed, as the close button does.
@@ -238,8 +244,10 @@ void ExpectClosedOnceWithNoMoreReads(const Rig &rig, std::size_t reads) {
 }
 
 void GiveFocus(Rig &rig) {
-  Expect(
-      rig.Worker().Core().OnCore(worker_if::Focus{kWindow, true}).has_value());
+  Expect(rig.Worker()
+             .Core()
+             .OnCore(worker_if::Focus{.window = kWindow, .focused = true})
+             .has_value());
 }
 
 // Whether the text node is the status bar's, which follows the selection.
@@ -572,8 +580,8 @@ void TestARowsWantedForTheOldListAfterAFolderChangeGivesItsRows() {
     old_list = ListOf(rig.Scene());
     Expect(TextsOf(rig.Scene(), "file9.txt").empty());
     ClickPlace(rig, "Music");
-    Expect(rig.Worker().Output().ToApp(
-        app::RowsWanted{kWindow, old_list, 36, 39}));
+    Expect(rig.Worker().Output().ToApp(app::RowsWanted{
+        .window = kWindow, .node = old_list, .first = 36, .last = 39}));
   });
   Expect(rig.Run() == 1);
 
@@ -587,8 +595,8 @@ void TestARowsWantedForTheOldListAfterAFolderChangeGivesItsRows() {
 Image DrawnFirst(Home shown) {
   Rig rig(shown);
   Expect(rig.Run() == 1);
-  return rig.Worker().Drawn(rig.Scene(), SizeD{kWidth, kHeight},
-                            Variant::kLight);
+  return rig.Worker().Drawn(
+      rig.Scene(), SizeD{.width = kWidth, .height = kHeight}, Variant::kLight);
 }
 
 // The same, after the window has shown another kind of folder and come back
@@ -600,8 +608,8 @@ Image DrawnAfterAnother(Home shown, const std::string &other) {
       [&rig] { ClickNode(rig, ButtonHolding(rig.Scene(), "\xE2\x80\xB9")); });
   Expect(rig.Run() == 1);
   Expect(ToolbarShows(rig, "Home"));
-  return rig.Worker().Drawn(rig.Scene(), SizeD{kWidth, kHeight},
-                            Variant::kLight);
+  return rig.Worker().Drawn(
+      rig.Scene(), SizeD{.width = kWidth, .height = kHeight}, Variant::kLight);
 }
 
 // Whether the images are the same, pixel for pixel, below the toolbar's 40
@@ -630,10 +638,15 @@ void TestHomeEmptyAndErrorMatchTheirReferences() {
     const char *other;
     const char *reference;
   };
-  const std::array<Case, 3> cases = {
-      {{Home::kListed, "Downloads", "files-home"},
-       {Home::kEmpty, "Documents", "files-empty"},
-       {Home::kUnreadable, "Documents", "files-error"}}};
+  const std::array<Case, 3> cases = {{{.shown = Home::kListed,
+                                       .other = "Downloads",
+                                       .reference = "files-home"},
+                                      {.shown = Home::kEmpty,
+                                       .other = "Documents",
+                                       .reference = "files-empty"},
+                                      {.shown = Home::kUnreadable,
+                                       .other = "Documents",
+                                       .reference = "files-error"}}};
   for (const auto &each : cases) {
     const Image first = DrawnFirst(each.shown);
     Expect(first.width == 800 && first.height == 480);
@@ -705,8 +718,9 @@ void TestFilesDownloadsMatchesItsReference() {
   Expect(rig.Run() == 1);
   Expect(ToolbarShows(rig, "Downloads", "downloads"));
   Expect(MatchesReference(
-      "files-downloads", rig.Worker().Drawn(rig.Scene(), SizeD{kWidth, kHeight},
-                                            Variant::kLight)));
+      "files-downloads",
+      rig.Worker().Drawn(rig.Scene(), SizeD{.width = kWidth, .height = kHeight},
+                         Variant::kLight)));
 }
 
 // Covers: desktop R52: the window tells its owner when it has the focus and
@@ -909,8 +923,10 @@ void PressText(Rig &rig, const std::string &text) {
     Expect(
         rig.Worker()
             .Core()
-            .OnCore(worker_if::Key{kWindow, static_cast<std::uint32_t>(letter),
-                                   std::string(1, letter), true})
+            .OnCore(worker_if::Key{.window = kWindow,
+                                   .keysym = static_cast<std::uint32_t>(letter),
+                                   .text = std::string(1, letter),
+                                   .pressed = true})
             .has_value());
   }
 }
@@ -1254,7 +1270,9 @@ void TestAPageIsTheRowsTheResizedListShows() {
     // Room for three rows below the toolbar, the header and the status bar.
     Expect(rig.Worker()
                .Core()
-               .OnCore(worker_if::Resize{kWindow, 800, 40 + 28 + 28 * 3 + 24})
+               .OnCore(worker_if::Resize{.window = kWindow,
+                                         .width = 800,
+                                         .height = 40 + 28 + 28 * 3 + 24})
                .has_value());
   });
   rig.Loop().Then([&rig] { ClickRow(rig, 0); });

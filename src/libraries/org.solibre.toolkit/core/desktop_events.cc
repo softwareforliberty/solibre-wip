@@ -50,10 +50,13 @@ void GiveKept(const Handler &handler, Kept &kept) {
 void AddItems(std::vector<MenuItemInfo> &to,
               const std::vector<app::MenuItem> &items) {
   for (const app::MenuItem &item : items) {
-    to.push_back(
-        {item.item, NoneIfEmpty(item.title), item.enabled, item.shortcut,
-         item.checkable ? std::optional<bool>(item.checked) : std::nullopt,
-         item.submenu});
+    to.push_back({.item = item.item,
+                  .title = NoneIfEmpty(item.title),
+                  .enabled = item.enabled,
+                  .shortcut = item.shortcut,
+                  .checked = item.checkable ? std::optional<bool>(item.checked)
+                                            : std::nullopt,
+                  .is_submenu = item.submenu});
   }
 }
 
@@ -134,8 +137,12 @@ bool DesktopEvents::Handle(const app::FromWorker &message) {
 }
 
 void DesktopEvents::On(const app::FoundApp &found) {
-  const FoundAppInfo info{found.app,  found.count,  found.id,
-                          found.name, found.bundle, NoneIfEmpty(found.icon)};
+  const FoundAppInfo info{.app = found.app,
+                          .count = found.count,
+                          .id = found.id,
+                          .name = found.name,
+                          .bundle = found.bundle,
+                          .icon = NoneIfEmpty(found.icon)};
   if (!on_found_app_) {
     found_[info.app] = info;
     return;
@@ -145,7 +152,9 @@ void DesktopEvents::On(const app::FoundApp &found) {
 }
 
 void DesktopEvents::On(const app::AppState &state) {
-  const AppStateInfo info{state.app, RunStateOf(state.state), state.windows};
+  const AppStateInfo info{.app = state.app,
+                          .state = RunStateOf(state.state),
+                          .windows = state.windows};
   if (!on_app_state_) {
     states_[info.app] = info;
     return;
@@ -172,7 +181,7 @@ void DesktopEvents::On(const app::FocusedMenu &menu) {
     dropped_ = true;
     return;
   }
-  gathering_.menus.push_back(MenuInfo{menu.title, {}});
+  gathering_.menus.push_back(MenuInfo{.title = menu.title, .items = {}});
 }
 
 void DesktopEvents::On(const app::FocusedMenuItems &batch) {

@@ -31,13 +31,17 @@ void AppendItemBatches(ListOf kind, std::uint32_t target,
     const auto batch =
         items.subspan(from, std::min(kMostPerBatch, items.size() - from));
     out.push_back(
-        {Message{app::MenuItems{
-             kind_value, target, list, static_cast<std::uint32_t>(items.size()),
-             std::vector<app::MenuItem>(batch.begin(), batch.end())}},
-         nullptr});
+        {.message = Message{app::MenuItems{
+             .kind = kind_value,
+             .target = target,
+             .list = list,
+             .count = static_cast<std::uint32_t>(items.size()),
+             .items = std::vector<app::MenuItem>(batch.begin(), batch.end())}},
+         .pixels = nullptr});
   }
-  out.push_back(
-      {Message{app::MenuItemsEnd{kind_value, target, list}}, nullptr});
+  out.push_back({.message = Message{app::MenuItemsEnd{
+                     .kind = kind_value, .target = target, .list = list}},
+                 .pixels = nullptr});
 }
 
 bool IsListPart(const Message &message) {

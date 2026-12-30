@@ -22,8 +22,7 @@ std::vector<scene::MenuItemSpec> SpecsOf(
   std::vector<scene::MenuItemSpec> specs;
   specs.reserve(batch.items.size());
   for (const protocol::app::MenuItem &item : batch.items) {
-    specs.push_back({item.item, item.title, item.enabled, item.shortcut,
-                     item.checkable, item.checked, item.submenu});
+    specs.push_back(scene::SpecOfWire(item));
   }
   return specs;
 }
@@ -37,8 +36,11 @@ std::expected<void, std::string> MenuList::Begin(std::uint8_t kind,
   if (gathering_) {
     return std::unexpected("a list of menu items begins while another is open");
   }
-  gathering_ =
-      Open{kind, target, list, count, scene::ItemList(count, can_hold_)};
+  gathering_ = Open{.kind = kind,
+                    .target = target,
+                    .list = list,
+                    .count = count,
+                    .items = scene::ItemList(count, can_hold_)};
   return {};
 }
 

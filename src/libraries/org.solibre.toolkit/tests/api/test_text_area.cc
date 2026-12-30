@@ -209,7 +209,7 @@ void TestAnAreaSetMakesTheSetTextTheTextWithNoEditHandlerCalled() {
   const auto set = area.SetText("the set text");
   Expect(set.has_value());
 
-  Expect(harness.Run({Messages(app::AreaSet{1, 1})}) == 1);
+  Expect(harness.Run({Messages(app::AreaSet{.window = 1, .node = 1})}) == 1);
 
   Expect(area.Text() == *set);
   Expect(Joined(area.Text()) == "the set text");
@@ -222,11 +222,12 @@ void TestATextTheWorkerTookHasTheCaretAtItsStartWithTheTextsLines() {
   auto &area = ContentOf<TextArea>(harness, harness.App());
   Expect(area.Caret() == TextAreaCaret{});
   Expect(area.SetText("one\ntwo\r\nthree").has_value());
-  Expect(harness.Run({Messages(app::AreaSet{1, 1})}) == 1);
+  Expect(harness.Run({Messages(app::AreaSet{.window = 1, .node = 1})}) == 1);
 
   const TextAreaCaret caret = area.Caret();
 
-  Expect(caret == (TextAreaCaret{1, 1, 0, 3}));
+  Expect(caret ==
+         (TextAreaCaret{.line = 1, .column = 1, .selected = 0, .lines = 3}));
 }
 
 // Covers: file-tracking R33 (a refused set is never held)
@@ -238,8 +239,9 @@ void TestARefusedSetCallsOnRefusedAndKeepsTheText() {
   area.OnHeld([&held] { ++held; });
   Expect(area.SetText("never held").has_value());
 
-  Expect(harness.Run({Messages(
-             app::AreaRefused{1, 1, app::AreaRefusal::kMemory})}) == 1);
+  Expect(harness.Run({Messages(app::AreaRefused{
+             .window = 1, .node = 1, .reason = app::AreaRefusal::kMemory})}) ==
+         1);
 
   Expect(refused.size() == 1 && refused.at(0) == AreaRefusal::kNoMemory);
   Expect(Joined(area.Text()).empty());
@@ -254,7 +256,7 @@ void TestOnHeldComesAfterTheSetWithTheSetTextHeld() {
   area.OnHeld([&] { heard.push_back("held " + Joined(area.Text())); });
   Expect(area.SetText("reloaded").has_value());
 
-  Expect(harness.Run({Messages(app::AreaSet{1, 1})}) == 1);
+  Expect(harness.Run({Messages(app::AreaSet{.window = 1, .node = 1})}) == 1);
 
   Expect(heard == (std::vector<std::string>{"held reloaded"}));
 }
@@ -267,8 +269,8 @@ void TestOnHeldWaitsForTheNewestSetWhenOneWaitsBehindTheAnswered() {
   area.OnHeld([&] { heard.push_back(Joined(area.Text())); });
   SetFirstAndPostSecond(harness, area);
 
-  Expect(harness.Run({Messages(app::AreaSet{1, 1}),
-                      Messages(app::AreaSet{1, 1})}) == 1);
+  Expect(harness.Run({Messages(app::AreaSet{.window = 1, .node = 1}),
+                      Messages(app::AreaSet{.window = 1, .node = 1})}) == 1);
 
   Expect(heard == (std::vector<std::string>{"second"}));
 }
@@ -281,9 +283,12 @@ void TestOnRefusedWaitsForTheNewestSetWhenOneWaitsBehindTheRefused() {
   SetFirstAndPostSecond(harness, area);
 
   Expect(harness.Run(
-             {Messages(app::AreaRefused{1, 1, app::AreaRefusal::kMemory}),
-              Messages(app::AreaRefused{1, 1, app::AreaRefusal::kMemory})}) ==
-         1);
+             {Messages(app::AreaRefused{
+                  .window = 1, .node = 1, .reason = app::AreaRefusal::kMemory}),
+              Messages(app::AreaRefused{
+                  .window = 1,
+                  .node = 1,
+                  .reason = app::AreaRefusal::kMemory})}) == 1);
 
   Expect(refused == (std::vector<AreaRefusal>{AreaRefusal::kNoMemory}));
 }
@@ -298,8 +303,9 @@ void TestANewSessionSendsTheAnsweredCopyAgainAtSerialZero() {
   auto &area = ContentOf<TextArea>(harness, harness.App());
   Expect(area.SetText("hello").has_value());
 
-  Expect(harness.Run({Messages(app::AreaSet{1, 1}),
-                      Messages(app::Hello{app::kMinVersion, app::kMaxVersion},
+  Expect(harness.Run({Messages(app::AreaSet{.window = 1, .node = 1}),
+                      Messages(app::Hello{.min_version = app::kMinVersion,
+                                          .max_version = app::kMaxVersion},
                                NewSession())}) == 1);
 
   const auto sent = SentOf<app::SetAreaTextOut>(harness.Platform());
@@ -314,10 +320,11 @@ void TestTheReplayedTextIsAnswered() {
   auto &area = ContentOf<TextArea>(harness, harness.App());
   Expect(area.SetText("hello").has_value());
 
-  Expect(harness.Run({Messages(app::AreaSet{1, 1}),
-                      Messages(app::Hello{app::kMinVersion, app::kMaxVersion},
+  Expect(harness.Run({Messages(app::AreaSet{.window = 1, .node = 1}),
+                      Messages(app::Hello{.min_version = app::kMinVersion,
+                                          .max_version = app::kMaxVersion},
                                NewSession()),
-                      Messages(app::AreaSet{1, 1})}) == 1);
+                      Messages(app::AreaSet{.window = 1, .node = 1})}) == 1);
 
   Expect(Joined(area.Text()) == "hello");
 }
@@ -327,7 +334,8 @@ void TestASetNotAnsweredBeforeANewSessionIsSentAgain() {
   auto &area = ContentOf<TextArea>(harness, harness.App());
   Expect(area.SetText("not answered").has_value());
 
-  Expect(harness.Run({Messages(app::Hello{app::kMinVersion, app::kMaxVersion},
+  Expect(harness.Run({Messages(app::Hello{.min_version = app::kMinVersion,
+                                          .max_version = app::kMaxVersion},
                                NewSession())}) == 1);
 
   const auto sent = SentOf<app::SetAreaTextOut>(harness.Platform());
@@ -342,8 +350,9 @@ void TestACopyThatCannotBeSealedAgainEndsRunWithOutOfMemory() {
   Expect(area.SetText("lost").has_value());
   harness.Platform().text.fail_seal = true;
 
-  Expect(harness.Run({Messages(app::AreaSet{1, 1}),
-                      Messages(app::Hello{app::kMinVersion, app::kMaxVersion},
+  Expect(harness.Run({Messages(app::AreaSet{.window = 1, .node = 1}),
+                      Messages(app::Hello{.min_version = app::kMinVersion,
+                                          .max_version = app::kMaxVersion},
                                NewSession())}) == 1);
 
   Expect(harness.App().LastFailure() == "out of memory");

@@ -43,9 +43,9 @@ using Checked = std::expected<void, Error>;
 
 std::unexpected<Error> Broken(const std::string &path, int rule,
                               const std::string &problem) {
-  return std::unexpected(
-      Error{Refusal::kInvalidSchema,
-            path + ": rule " + std::to_string(rule) + ": " + problem});
+  return std::unexpected(Error{
+      .refusal = Refusal::kInvalidSchema,
+      .message = path + ": rule " + std::to_string(rule) + ": " + problem});
 }
 
 // Whether the key names a number: an int64 or a double, not an enum or the

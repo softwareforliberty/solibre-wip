@@ -104,10 +104,15 @@ class Rig {
       : trees_(kWindow),
         layouter_(shaper_, unicode_, 1),
         theme_(solibre::display::testing::SampleTheme()),
-        styling_{&theme_, &layouter_, &unicode_} {
+        styling_{.theme = &theme_, .text = &layouter_, .unicode = &unicode_} {
     Require(trees_
-                .Apply(app::CreateWindow{kWindow, "t", kWindowSize, kWindowSize,
-                                         kLeastSize, kLeastSize, false})
+                .Apply(app::CreateWindow{.window = kWindow,
+                                         .title = "t",
+                                         .width = kWindowSize,
+                                         .height = kWindowSize,
+                                         .min_width = kLeastSize,
+                                         .min_height = kLeastSize,
+                                         .resizable = false})
                 .has_value());
     Require(trees_.Apply(Added(kArea, app::NodeKind::kTextArea)).has_value());
     auto area = Placed<app::SetTextArea>(kArea, kAreaOrigin, kAreaOrigin,
@@ -120,29 +125,41 @@ class Rig {
     app::SetAreaText set;
     set.window = kWindow;
     set.node = kArea;
-    Require(trees_
-                .Apply(std::move(set), {},
-                       solibre::display::MappedText{keeper,
-                                                    std::string_view(*keeper)})
-                .has_value());
+    Require(
+        trees_
+            .Apply(std::move(set), {},
+                   solibre::display::MappedText{
+                       .keeper = keeper, .bytes = std::string_view(*keeper)})
+            .has_value());
     scene_ = solibre::display::testing::ShownFocused(trees_, kWindow, now_,
                                                      styling_);
     (void)scene_->Frame(now_, styling_);
   }
 
   void Key(std::uint32_t key, bool pressed, const std::string &typed) {
-    (void)scene_->OnKey(worker::Key{kWindow, key, typed, pressed, false}, now_,
-                        styling_);
+    (void)scene_->OnKey(worker::Key{.window = kWindow,
+                                    .keysym = key,
+                                    .text = typed,
+                                    .pressed = pressed,
+                                    .repeat = false},
+                        now_, styling_);
   }
 
   void Pointer(worker::PointerKind kind, int x, int y) {
-    scene_->OnPointer(
-        {kWindow, kind, worker::Button::kLeft, x * kSubunit, y * kSubunit},
-        now_, styling_);
+    scene_->OnPointer({.window = kWindow,
+                       .kind = kind,
+                       .button = worker::Button::kLeft,
+                       .x = x * kSubunit,
+                       .y = y * kSubunit},
+                      now_, styling_);
   }
 
   void Scroll(int dy) {
-    scene_->OnScroll({kWindow, worker::ScrollSource::kWheel, 0, dy, false},
+    scene_->OnScroll({.window = kWindow,
+                      .source = worker::ScrollSource::kWheel,
+                      .dx = 0,
+                      .dy = dy,
+                      .stop = false},
                      now_);
   }
 

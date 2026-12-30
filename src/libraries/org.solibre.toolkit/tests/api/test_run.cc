@@ -43,7 +43,9 @@ RunOutcome RunNamedMaking(Application &application, const std::string &made) {
   outcome.status = RunApplication(
       application, "named",
       [&application] {
-        return application.CreateWindow("Named", Size{200, 100}).has_value();
+        return application
+            .CreateWindow("Named", Size{.width = 200, .height = 100})
+            .has_value();
       },
       outcome.Sink(), made);
   return outcome;

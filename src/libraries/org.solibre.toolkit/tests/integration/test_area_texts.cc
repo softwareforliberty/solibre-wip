@@ -78,27 +78,53 @@ struct Rig {
       layouts.OnTheme("theme", 1);
       layouts.OnFont(UniqueFd(::dup(1)));
     }
-    texts.Viewport(Key(), app::TextViewport{1, node->Id(), 400, 100, 0, 0, 0});
+    texts.Viewport(Key(), app::TextViewport{.window = 1,
+                                            .node = node->Id(),
+                                            .width = 400,
+                                            .height = 100,
+                                            .top_paragraph = 0,
+                                            .top_y = 0,
+                                            .serial = 0});
   }
 
-  [[nodiscard]] FieldKey Key() const { return {1, node->Id()}; }
+  [[nodiscard]] FieldKey Key() const {
+    return {.window = 1, .node = node->Id()};
+  }
   // A key of `keysym` and `text` pressed at `time`.
   bool Press(std::uint32_t keysym, const std::string &text, std::uint8_t mods,
              std::uint64_t time) {
     return texts.Key(Key(),
-                     app::Key{1, keysym, text, true, false, mods,
-                              static_cast<std::int32_t>(node->Id()), time});
+                     app::Key{.window = 1,
+                              .keysym = keysym,
+                              .text = text,
+                              .pressed = true,
+                              .repeat = false,
+                              .modifiers = mods,
+                              .focus = static_cast<std::int32_t>(node->Id()),
+                              .time = time});
   }
   // A press, drag or release on the first paragraph at `x`.
   void Pointer(app::TextPointerKind kind, std::int32_t x, std::uint32_t serial,
                std::uint64_t time) {
-    texts.Pointer(Key(), app::TextPointer{1, node->Id(), kind, 0, x, 0, serial,
-                                          1, kNone, time});
+    texts.Pointer(Key(), app::TextPointer{.window = 1,
+                                          .node = node->Id(),
+                                          .kind = kind,
+                                          .paragraph = 0,
+                                          .x = x,
+                                          .y = 0,
+                                          .serial = serial,
+                                          .count = 1,
+                                          .modifiers = kNone,
+                                          .time = time});
   }
 
   PendingChanges pending;
   FakeWindowEvents window_events;
-  WindowModel model{1, WindowSpec{"Title", {400, 300}, {200, 100}, true},
+  WindowModel model{1,
+                    WindowSpec{.title = "Title",
+                               .size = {.width = 400, .height = 300},
+                               .minimum = {.width = 200, .height = 100},
+                               .resizable = true},
                     &window_events, pending};
   std::map<std::uint32_t, WindowModel *> windows{{1, &model}};
   ActiveStack stacks;
@@ -293,8 +319,13 @@ void TestAViewportOfAnOlderTextMovesWithTheChangesAfterIt() {
   Expect(rig.Press(kLowerA, "XY", kNone, 400));
   // The worker laid out "ab" (serial 2): its top paragraph was at byte 1.
   for (const std::uint32_t serial : {2U, 3U}) {
-    rig.texts.Viewport(rig.Key(), app::TextViewport{1, rig.node->Id(), 400, 100,
-                                                    1, 0, serial});
+    rig.texts.Viewport(rig.Key(), app::TextViewport{.window = 1,
+                                                    .node = rig.node->Id(),
+                                                    .width = 400,
+                                                    .height = 100,
+                                                    .top_paragraph = 1,
+                                                    .top_y = 0,
+                                                    .serial = serial});
     // A viewport of the newest text moves nowhere.
     Expect(rig.texts.TopParagraph(rig.Key()) == (serial == 2 ? 3 : 1));
   }
@@ -345,8 +376,15 @@ void TestAnAreaKeptOutOfEveryStackHasAStackOfItsOwnThatGoesWithIt() {
 
 void TestAnAreaThatLeftTakesNoKey() {
   Rig rig;
-  const FieldKey gone{1, rig.node->Id() + 40};
-  Expect(!rig.texts.Key(gone, app::Key{1, kLowerA, "a", true, false, 0, 0, 1}));
+  const FieldKey gone{.window = 1, .node = rig.node->Id() + 40};
+  Expect(!rig.texts.Key(gone, app::Key{.window = 1,
+                                       .keysym = kLowerA,
+                                       .text = "a",
+                                       .pressed = true,
+                                       .repeat = false,
+                                       .modifiers = 0,
+                                       .focus = 0,
+                                       .time = 1}));
   rig.texts.Left(rig.Key());
   rig.texts.WindowGone(1);
   Expect(rig.texts.KeptChanges(rig.Key()) == 0);

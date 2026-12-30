@@ -66,6 +66,7 @@ using solibre::display::PrintLine;
 using solibre::display::Unicode;
 using solibre::display::Worker;
 using solibre::display::testing::Added;
+using solibre::display::testing::FixedWindow;
 using solibre::display::testing::Is;
 using solibre::display::testing::MakeSocketPair;
 using solibre::display::testing::NextToCore;
@@ -89,7 +90,7 @@ constexpr int kWaitMs = 100;
 // The unprivileged user and no core file, as the helper starts a worker.
 void DropPrivileges() {
   const struct rlimit none {
-    0, 0
+    .rlim_cur = 0, .rlim_max = 0
   };
   ::setrlimit(RLIMIT_CORE, &none);
   if ((::geteuid() == 0) &&
@@ -176,7 +177,7 @@ void WithWorker(const ScratchTree &tree, Body body) {
   }
   app.mine.Reset();
   core.mine.Reset();
-  SendTo(app.peer.Get(), app::Hello{12, 12});
+  SendTo(app.peer.Get(), app::Hello{.min_version = 12, .max_version = 12});
   SendTo(app.peer.Get(), app::Join{3});
   body(app, core, child);
 }
@@ -203,7 +204,13 @@ void EndTheWorker(SocketPair &app, int to_core, ::pid_t child) {
 void TestASandboxedWorkerDrawsRedrawsRescalesAndEnds(const ScratchTree &tree) {
   WithWorker(tree, [&](SocketPair &app, SocketPair &core, ::pid_t child) {
     // A window is drawn into two buffers sent as descriptors, and a frame.
-    SendTo(app.peer.Get(), app::CreateWindow{1, "t", 100, 80, 64, 64, true});
+    SendTo(app.peer.Get(), app::CreateWindow{.window = 1,
+                                             .title = "t",
+                                             .width = 100,
+                                             .height = 80,
+                                             .min_width = 64,
+                                             .min_height = 64,
+                                             .resizable = true});
     // Text that needs every fallback face (Arabic, Hebrew, Thai, an emoji) is
     // laid out and drawn under the filter: the faces are sized, shaped and
     // masked after the sandbox is entered.
@@ -220,12 +227,12 @@ void TestASandboxedWorkerDrawsRedrawsRescalesAndEnds(const ScratchTree &tree) {
     Expect(Await<worker::Frame>(to_core));
 
     // A variant redraws the window in full.
-    SendTo(to_core, worker::Variant{worker::ThemeVariant::kDark});
+    SendTo(to_core, worker::Variant{.variant = worker::ThemeVariant::kDark});
     Expect(Await<worker::Frame>(to_core));
 
     // A resize makes new buffers, new memfds, under the filter, and a frame of
     // the new size.
-    SendTo(to_core, worker::Resize{1, 120, 90});
+    SendTo(to_core, worker::Resize{.window = 1, .width = 120, .height = 90});
     Expect(Await<worker::Resized>(to_core));
     Expect(Await<worker::Buffer>(to_core));
     Expect(Await<worker::Buffer>(to_core));
@@ -273,14 +280,20 @@ std::optional<worker::Frame> AwaitFrame(int fd) {
 // on its own, with no message from the app, each into a released buffer.
 void TestASandboxedWorkerPacesAnAnimationWithItsClock(const ScratchTree &tree) {
   WithWorker(tree, [&](SocketPair &app, SocketPair &core, ::pid_t child) {
-    SendTo(app.peer.Get(), app::CreateWindow{1, "t", 100, 80, 64, 64, false});
+    SendTo(app.peer.Get(), FixedWindow(100, 80));
     SendTo(app.peer.Get(), Added(5, app::NodeKind::kBox));
     auto box = Placed<app::SetBox>(5, 0, 0, 20, 20);
     box.container.fill = "accent";
     SendTo(app.peer.Get(), box);
-    SendTo(app.peer.Get(),
-           app::Animate{1, 5, app::Property::kOpacity, "0", "255", "200",
-                        app::Easing::kLinear, 0, true});
+    SendTo(app.peer.Get(), app::Animate{.window = 1,
+                                        .node = 5,
+                                        .property = app::Property::kOpacity,
+                                        .from = "0",
+                                        .to = "255",
+                                        .duration = "200",
+                                        .easing = app::Easing::kLinear,
+                                        .repeat = 0,
+                                        .alternate = true});
     SendTo(app.peer.Get(), app::Commit{});
     const int to_core = core.peer.Get();
     // Each frame is shown and its buffer released, and the next comes by
@@ -303,7 +316,7 @@ void TestASandboxedWorkerPacesAnAnimationWithItsClock(const ScratchTree &tree) {
 // with a frame after them.
 void TestASandboxedWorkerTakesTypingInAField(const ScratchTree &tree) {
   WithWorker(tree, [&](SocketPair &app, SocketPair &core, ::pid_t child) {
-    SendTo(app.peer.Get(), app::CreateWindow{1, "t", 200, 80, 64, 64, false});
+    SendTo(app.peer.Get(), FixedWindow(200, 80));
     SendTo(app.peer.Get(), Added(5, app::NodeKind::kField));
     auto field = Placed<app::SetField>(5, 10, 10, 160, 36);
     field.placeholder = "Type something";
@@ -324,23 +337,49 @@ void TestASandboxedWorkerTakesTypingInAField(const ScratchTree &tree) {
     constexpr std::int32_t kMiddleX = 90 * 256;
     constexpr std::int32_t kMiddleY = 28 * 256;
     constexpr std::uint32_t kShift = 0xffe1;
-    SendTo(to_core, worker::Focus{1, true});
-    SendTo(to_core, worker::Pointer{1, worker::PointerKind::kPress,
-                                    worker::Button::kLeft, kMiddleX, kMiddleY});
-    SendTo(to_core, worker::Pointer{1, worker::PointerKind::kRelease,
-                                    worker::Button::kLeft, kMiddleX, kMiddleY});
-    SendTo(to_core, worker::Key{1, kShift, "", true});
-    SendTo(to_core, worker::Key{1, kShift, "", true, true});
-    SendTo(to_core, worker::Key{1, 0x48, "H", true});
-    SendTo(to_core, worker::Key{1, 0x48, "H", false});
-    SendTo(to_core, worker::Key{1, kShift, "", false});
-    SendTo(to_core, worker::Key{1, 0x65, "e", true});
-    SendTo(to_core, worker::Key{1, 0x65, "e", false});
-    SendTo(to_core, worker::Key{1, 0xff51, "", true});
-    SendTo(to_core, worker::Key{1, 0xff51, "", false});
+    SendTo(to_core, worker::Focus{.window = 1, .focused = true});
+    SendTo(to_core, worker::Pointer{.window = 1,
+                                    .kind = worker::PointerKind::kPress,
+                                    .button = worker::Button::kLeft,
+                                    .x = kMiddleX,
+                                    .y = kMiddleY});
+    SendTo(to_core, worker::Pointer{.window = 1,
+                                    .kind = worker::PointerKind::kRelease,
+                                    .button = worker::Button::kLeft,
+                                    .x = kMiddleX,
+                                    .y = kMiddleY});
+    SendTo(to_core,
+           worker::Key{
+               .window = 1, .keysym = kShift, .text = "", .pressed = true});
+    SendTo(to_core, worker::Key{.window = 1,
+                                .keysym = kShift,
+                                .text = "",
+                                .pressed = true,
+                                .repeat = true});
+    SendTo(
+        to_core,
+        worker::Key{.window = 1, .keysym = 0x48, .text = "H", .pressed = true});
+    SendTo(to_core,
+           worker::Key{
+               .window = 1, .keysym = 0x48, .text = "H", .pressed = false});
+    SendTo(to_core,
+           worker::Key{
+               .window = 1, .keysym = kShift, .text = "", .pressed = false});
+    SendTo(
+        to_core,
+        worker::Key{.window = 1, .keysym = 0x65, .text = "e", .pressed = true});
+    SendTo(to_core,
+           worker::Key{
+               .window = 1, .keysym = 0x65, .text = "e", .pressed = false});
+    SendTo(to_core,
+           worker::Key{
+               .window = 1, .keysym = 0xff51, .text = "", .pressed = true});
+    SendTo(to_core,
+           worker::Key{
+               .window = 1, .keysym = 0xff51, .text = "", .pressed = false});
     // The worker answers a variant with a frame, so it did not end on any of
     // it.
-    SendTo(to_core, worker::Variant{worker::ThemeVariant::kDark});
+    SendTo(to_core, worker::Variant{.variant = worker::ThemeVariant::kDark});
     bool framed = false;
     for (int tries = 0; tries < 10 && !framed; ++tries) {
       const auto frame = AwaitFrame(to_core);

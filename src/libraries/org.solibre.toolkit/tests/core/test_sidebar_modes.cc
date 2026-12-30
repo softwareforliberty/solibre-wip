@@ -19,10 +19,14 @@ using solibre::toolkit::detail::SidebarModeSetting;
 using solibre::toolkit::detail::SidebarOpener;
 using solibre::toolkit::detail::SidebarPaneMode;
 
-constexpr SidebarModeSetting kFull{SidebarModeKind::kFull, 0, 0};
-constexpr SidebarModeSetting kCompact{SidebarModeKind::kCompact, 0, 0};
-constexpr SidebarModeSetting kHidden{SidebarModeKind::kHidden, 0, 0};
-constexpr SidebarModeSetting kAuto{SidebarModeKind::kAuto, 520, 720};
+constexpr SidebarModeSetting kFull{
+    .kind = SidebarModeKind::kFull, .narrow = 0, .wide = 0};
+constexpr SidebarModeSetting kCompact{
+    .kind = SidebarModeKind::kCompact, .narrow = 0, .wide = 0};
+constexpr SidebarModeSetting kHidden{
+    .kind = SidebarModeKind::kHidden, .narrow = 0, .wide = 0};
+constexpr SidebarModeSetting kAuto{
+    .kind = SidebarModeKind::kAuto, .narrow = 520, .wide = 720};
 
 // Covers: R21: the thresholds are 0 to 4,096 with narrow below wide, else the
 // mode is refused and the one set stays.
@@ -30,15 +34,20 @@ void TestAutoThresholdsOutOfRangeOrNotNarrowBelowWideAreRefused() {
   SidebarModes modes;
   Expect(modes.Set(kAuto));
 
-  Expect(!modes.Set({SidebarModeKind::kAuto, -1, 720}));
-  Expect(!modes.Set({SidebarModeKind::kAuto, 520, 4097}));
-  Expect(!modes.Set({SidebarModeKind::kAuto, 720, 720}));
-  Expect(!modes.Set({SidebarModeKind::kAuto, 800, 720}));
+  Expect(
+      !modes.Set({.kind = SidebarModeKind::kAuto, .narrow = -1, .wide = 720}));
+  Expect(!modes.Set(
+      {.kind = SidebarModeKind::kAuto, .narrow = 520, .wide = 4097}));
+  Expect(
+      !modes.Set({.kind = SidebarModeKind::kAuto, .narrow = 720, .wide = 720}));
+  Expect(
+      !modes.Set({.kind = SidebarModeKind::kAuto, .narrow = 800, .wide = 720}));
 
   Expect(modes.Setting().kind == SidebarModeKind::kAuto);
   Expect(modes.Setting().narrow == 520 && modes.Setting().wide == 720);
-  Expect(modes.Set({SidebarModeKind::kAuto, 0, 1}));
-  Expect(modes.Set({SidebarModeKind::kAuto, 4095, 4096}));
+  Expect(modes.Set({.kind = SidebarModeKind::kAuto, .narrow = 0, .wide = 1}));
+  Expect(modes.Set(
+      {.kind = SidebarModeKind::kAuto, .narrow = 4095, .wide = 4096}));
 }
 
 // Covers: R17, R19, R21: the set modes show the pane, the mode button and the

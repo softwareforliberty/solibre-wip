@@ -87,15 +87,17 @@ struct Bar {
 
 // Both are null when the bar could not be made.
 Bar MakeBar(Desktop &desktop) {
-  auto window = desktop.CreateWindow(DesktopWindowKind::kBar, Point{0, 0},
-                                     Size{1280, 28});
+  auto window =
+      desktop.CreateWindow(DesktopWindowKind::kBar, Point{.x = 0, .y = 0},
+                           Size{.width = 1280, .height = 28});
   Expect(window.has_value());
   if (!window) {
     return Bar{};
   }
   auto button = window->get().SetContent(std::make_unique<Button>("File"));
   Expect(button.has_value());
-  return Bar{&window->get(), button ? &button->get() : nullptr};
+  return Bar{.window = &window->get(),
+             .button = button ? &button->get() : nullptr};
 }
 
 // Whether `desktop` makes a menu window anchored to the bar's button.
@@ -124,9 +126,11 @@ void TestEveryCallIsRefusedOffTheDesktopsConnection() {
     Expect(Is(desktop.ShowAbout(0), Error::kNotDesktop));
     Expect(Is(desktop.Pick(0, 1), Error::kNotDesktop));
     Expect(Is(desktop.RaiseWindow(normal), Error::kNotDesktop));
-    Expect(Is(desktop.CreateWindow(DesktopWindowKind::kBar, {0, 0}, {10, 10}),
+    Expect(Is(desktop.CreateWindow(DesktopWindowKind::kBar, {.x = 0, .y = 0},
+                                   {.width = 10, .height = 10}),
               Error::kNotDesktop));
-    Expect(Is(desktop.CreateWindow(DesktopWindowKind::kDock, {0, 0}, {10, 10}),
+    Expect(Is(desktop.CreateWindow(DesktopWindowKind::kDock, {.x = 0, .y = 0},
+                                   {.width = 10, .height = 10}),
               Error::kNotDesktop));
     if (content != nullptr) {
       Expect(Is(desktop.CreateMenuWindow(*content, items->Core()),
@@ -173,13 +177,25 @@ void TestHandlersAreGivenWhatComesAfterTheyAreSet() {
         });
         desktop.OnDismiss([&dismissed] { ++dismissed; });
       },
-      {Messages(
-          app::FoundApp{0, 1, "org.files", "Files", "/files", "files"},
-          app::AppState{0, app::RunState::kRunning, 2},
-          app::FocusedApp{0, true}, app::FocusedMenu{0, "File", 1},
-          app::FocusedMenuItems{0, 0, 1, {app::MenuItem{5, "Open", true, ""}}},
-          app::FocusedMenuItemsEnd{0, 0}, app::FocusedMenusEnd{},
-          app::Dismiss{})});
+      {Messages(app::FoundApp{.app = 0,
+                              .count = 1,
+                              .id = "org.files",
+                              .name = "Files",
+                              .bundle = "/files",
+                              .icon = "files"},
+                app::AppState{
+                    .app = 0, .state = app::RunState::kRunning, .windows = 2},
+                app::FocusedApp{.app = 0, .settings = true},
+                app::FocusedMenu{.menu = 0, .title = "File", .count = 1},
+                app::FocusedMenuItems{.target = 0,
+                                      .list = 0,
+                                      .count = 1,
+                                      .items = {app::MenuItem{.item = 5,
+                                                              .title = "Open",
+                                                              .enabled = true,
+                                                              .shortcut = ""}}},
+                app::FocusedMenuItemsEnd{.target = 0, .list = 0},
+                app::FocusedMenusEnd{}, app::Dismiss{})});
 
   Expect(status == 1);
   Expect(found.size() == 1 && found.front().name == "Files");
@@ -212,11 +228,24 @@ void TestHandlersAreGivenWhatCameBeforeTheyWereSet() {
           heard.push_back("found " + info.name);
         });
       },
-      {Messages(app::FoundApp{1, 2, "org.b", "B", "/b", ""},
-                app::FoundApp{0, 2, "org.a", "A", "/a", ""},
-                app::AppState{0, app::RunState::kStarting, 0},
-                app::AppState{0, app::RunState::kRunning, 3},
-                app::FocusedApp{0, false}, app::FocusedMenu{0, "Menu", 0},
+      {Messages(app::FoundApp{.app = 1,
+                              .count = 2,
+                              .id = "org.b",
+                              .name = "B",
+                              .bundle = "/b",
+                              .icon = ""},
+                app::FoundApp{.app = 0,
+                              .count = 2,
+                              .id = "org.a",
+                              .name = "A",
+                              .bundle = "/a",
+                              .icon = ""},
+                app::AppState{
+                    .app = 0, .state = app::RunState::kStarting, .windows = 0},
+                app::AppState{
+                    .app = 0, .state = app::RunState::kRunning, .windows = 3},
+                app::FocusedApp{.app = 0, .settings = false},
+                app::FocusedMenu{.menu = 0, .title = "Menu", .count = 0},
                 app::FocusedMenusEnd{}, app::Dismiss{})});
 
   Expect(status == 1);
@@ -249,7 +278,12 @@ void TestADestroyedDesktopHearsNothingAndWhatComesIsKept() {
           });
         });
       },
-      {Messages(app::FoundApp{0, 1, "org.a", "A", "/a", ""})});
+      {Messages(app::FoundApp{.app = 0,
+                              .count = 1,
+                              .id = "org.a",
+                              .name = "A",
+                              .bundle = "/a",
+                              .icon = ""})});
 
   Expect(status == 1);
   Expect(heard == (std::vector<std::string>{"next A"}));
@@ -299,7 +333,8 @@ void TestRaisingADesktopWindowGivesOutOfRange() {
     const auto items = OneItemMenu(harness.App());
     const Bar bar = MakeBar(desktop);
     auto dock =
-        desktop.CreateWindow(DesktopWindowKind::kDock, {0, 700}, {600, 60});
+        desktop.CreateWindow(DesktopWindowKind::kDock, {.x = 0, .y = 700},
+                             {.width = 600, .height = 60});
     Expect(dock.has_value());
     if (bar.button == nullptr || !dock) {
       return;
@@ -324,13 +359,19 @@ void TestTheBarAndTheDockAreMadeAtAPlaceEachOnce() {
   Desktop desktop(harness.App());
 
   const int status = RunAfterHandshake(harness, [&] {
-    Expect(desktop.CreateWindow(DesktopWindowKind::kBar, {0, 0}, {1280, 28})
+    Expect(desktop
+               .CreateWindow(DesktopWindowKind::kBar, {.x = 0, .y = 0},
+                             {.width = 1280, .height = 28})
                .has_value());
-    Expect(desktop.CreateWindow(DesktopWindowKind::kDock, {300, 650}, {680, 60})
+    Expect(desktop
+               .CreateWindow(DesktopWindowKind::kDock, {.x = 300, .y = 650},
+                             {.width = 680, .height = 60})
                .has_value());
-    Expect(Is(desktop.CreateWindow(DesktopWindowKind::kBar, {0, 0}, {10, 10}),
+    Expect(Is(desktop.CreateWindow(DesktopWindowKind::kBar, {.x = 0, .y = 0},
+                                   {.width = 10, .height = 10}),
               Error::kTooManyDesktopWindows));
-    Expect(Is(desktop.CreateWindow(DesktopWindowKind::kDock, {0, 0}, {10, 10}),
+    Expect(Is(desktop.CreateWindow(DesktopWindowKind::kDock, {.x = 0, .y = 0},
+                                   {.width = 10, .height = 10}),
               Error::kTooManyDesktopWindows));
   });
 
@@ -355,13 +396,18 @@ void TestADesktopWindowThatBreaksARuleIsNotMade() {
   Desktop desktop(harness.App());
 
   const int status = RunAfterHandshake(harness, [&] {
-    Expect(Is(desktop.CreateWindow(DesktopWindowKind::kBar, {0, 0}, {0, 28}),
+    Expect(Is(desktop.CreateWindow(DesktopWindowKind::kBar, {.x = 0, .y = 0},
+                                   {.width = 0, .height = 28}),
               Error::kWindowTooSmall));
-    Expect(Is(desktop.CreateWindow(DesktopWindowKind::kBar, {-1, 0}, {10, 28}),
+    Expect(Is(desktop.CreateWindow(DesktopWindowKind::kBar, {.x = -1, .y = 0},
+                                   {.width = 10, .height = 28}),
               Error::kOutOfRange));
-    Expect(Is(desktop.CreateWindow(DesktopWindowKind::kBar, {0, 0}, {5000, 28}),
+    Expect(Is(desktop.CreateWindow(DesktopWindowKind::kBar, {.x = 0, .y = 0},
+                                   {.width = 5000, .height = 28}),
               Error::kWindowTooWide));
-    Expect(desktop.CreateWindow(DesktopWindowKind::kBar, {0, 0}, {1, 1})
+    Expect(desktop
+               .CreateWindow(DesktopWindowKind::kBar, {.x = 0, .y = 0},
+                             {.width = 1, .height = 1})
                .has_value());
   });
 
@@ -426,8 +472,9 @@ void TestAMenuWindowOverAPopUpMenuCarriesItsItemsAndAnswers() {
                   Error::kOutOfRange));
         Expect(desktop.CreateMenuWindow(*bar.button, menu.Core()).has_value());
       },
-      {Messages(app::PopUpAnswer{2, 3}, app::PopUpAnswer{2, 1},
-                app::PopUpAnswer{9, 1})});
+      {Messages(app::PopUpAnswer{.pop_up = 2, .item = 3},
+                app::PopUpAnswer{.pop_up = 2, .item = 1},
+                app::PopUpAnswer{.pop_up = 9, .item = 1})});
 
   Expect(status == 1);
   const auto creations = SentOf<app::CreateWindow>(harness.Platform());
@@ -456,10 +503,10 @@ bool MakesWithSubmenu(Desktop &desktop, const Bar &bar, PopUpMenu<int> &menu,
                       std::function<void(std::size_t, std::size_t)> pick) {
   return bar.button != nullptr &&
          desktop
-             .CreateMenuWindow(
-                 *bar.button, menu.Core(),
-                 {solibre::toolkit::MenuWindowSubmenu{1, std::move(items)}},
-                 std::move(pick))
+             .CreateMenuWindow(*bar.button, menu.Core(),
+                               {solibre::toolkit::MenuWindowSubmenu{
+                                   .at = 1, .items = std::move(items)}},
+                               std::move(pick))
              .has_value();
 }
 
@@ -491,7 +538,9 @@ void TestAMenuWindowSendsItsSubmenusAsListsAfterItsOwn() {
 
   const int status =
       RunMakingASubmenu(harness, desktop, menu,
-                        {{"A", true, ""}, {"", true, ""}, {"B", false, ""}},
+                        {{.title = "A", .enabled = true, .shortcut = ""},
+                         {.title = "", .enabled = true, .shortcut = ""},
+                         {.title = "B", .enabled = false, .shortcut = ""}},
                         [](std::size_t, std::size_t) {});
 
   Expect(status == 1);
@@ -530,12 +579,15 @@ void TestAPickInASubmenuIsReportedAndClosesTheMenuWindow() {
 
   // The bar is window 1, the reserved window 2 and the menu window 3; the
   // submenu's items are 3 and 4, and the menu's own 1 and 2.
-  const int status = RunMakingASubmenu(
-      harness, desktop, menu, {{"A", true, ""}, {"B", true, ""}},
-      [&picks](std::size_t at, std::size_t item) {
-        picks.emplace_back(at, item);
-      },
-      {Messages(app::PopUpAnswer{3, 4}, app::PopUpAnswer{9, 3})});
+  const int status =
+      RunMakingASubmenu(harness, desktop, menu,
+                        {{.title = "A", .enabled = true, .shortcut = ""},
+                         {.title = "B", .enabled = true, .shortcut = ""}},
+                        [&picks](std::size_t at, std::size_t item) {
+                          picks.emplace_back(at, item);
+                        },
+                        {Messages(app::PopUpAnswer{.pop_up = 3, .item = 4},
+                                  app::PopUpAnswer{.pop_up = 9, .item = 3})});
 
   Expect(status == 1);
   Expect(picks.size() == 1 &&
@@ -561,14 +613,16 @@ void TestAnAnswerAfterTheMenuWindowClosedReachesNoOne() {
         }
         auto made = desktop.CreateMenuWindow(
             *bar.button, menu.Core(),
-            {solibre::toolkit::MenuWindowSubmenu{1, {{"A", true, ""}}}},
+            {solibre::toolkit::MenuWindowSubmenu{
+                .at = 1,
+                .items = {{.title = "A", .enabled = true, .shortcut = ""}}}},
             [&picks](std::size_t, std::size_t) { ++picks; });
         Expect(made.has_value());
         if (made) {
           made->get().Close();
         }
       },
-      {Messages(app::PopUpAnswer{3, 3})});
+      {Messages(app::PopUpAnswer{.pop_up = 3, .item = 3})});
 
   Expect(status == 1);
   Expect(picks == 0);
@@ -593,12 +647,17 @@ void TestASubmenuAtNoItemMakesNoWindow() {
       return desktop.CreateMenuWindow(*bar.button, menu.Core(), submenus,
                                       [](std::size_t, std::size_t) {});
     };
-    const std::vector<solibre::toolkit::MenuWindowItem> one{{"A", true, ""}};
-    Expect(Is(makes({MenuWindowSubmenu{2, one}}), Error::kOutOfRange));
-    Expect(Is(makes({MenuWindowSubmenu{3, one}}), Error::kOutOfRange));
-    Expect(Is(makes({MenuWindowSubmenu{0, one}, MenuWindowSubmenu{0, one}}),
+    const std::vector<solibre::toolkit::MenuWindowItem> one{
+        {.title = "A", .enabled = true, .shortcut = ""}};
+    Expect(Is(makes({MenuWindowSubmenu{.at = 2, .items = one}}),
               Error::kOutOfRange));
-    Expect(Is(makes({MenuWindowSubmenu{0, {}}}), Error::kOutOfRange));
+    Expect(Is(makes({MenuWindowSubmenu{.at = 3, .items = one}}),
+              Error::kOutOfRange));
+    Expect(Is(makes({MenuWindowSubmenu{.at = 0, .items = one},
+                     MenuWindowSubmenu{.at = 0, .items = one}}),
+              Error::kOutOfRange));
+    Expect(Is(makes({MenuWindowSubmenu{.at = 0, .items = {}}}),
+              Error::kOutOfRange));
   });
 
   Expect(status == 1);
@@ -620,7 +679,8 @@ void TestAWidgetOutsideTheBarIsNoAnchor() {
 
   const int status = RunAfterHandshake(harness, [&] {
     auto dock =
-        desktop.CreateWindow(DesktopWindowKind::kDock, {0, 700}, {600, 60});
+        desktop.CreateWindow(DesktopWindowKind::kDock, {.x = 0, .y = 700},
+                             {.width = 600, .height = 60});
     Expect(dock.has_value());
     if (!dock) {
       return;
@@ -669,11 +729,13 @@ void TestTheDesktopsWindowsCountAgainstTheWindowLimit() {
   Harness harness(true);
   Desktop desktop(harness.App());
   for (int each = 0; each < 256; ++each) {
-    (void)harness.MakeWindow({64, 64}, {64, 64});
+    (void)harness.MakeWindow({.width = 64, .height = 64},
+                             {.width = 64, .height = 64});
   }
 
   const int status = RunAfterHandshake(harness, [&] {
-    Expect(Is(desktop.CreateWindow(DesktopWindowKind::kBar, {0, 0}, {10, 10}),
+    Expect(Is(desktop.CreateWindow(DesktopWindowKind::kBar, {.x = 0, .y = 0},
+                                   {.width = 10, .height = 10}),
               Error::kTooManyWindows));
   });
 

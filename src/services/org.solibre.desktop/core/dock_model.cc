@@ -17,7 +17,9 @@ constexpr int kDockPadding = 8;
 
 }  // namespace
 
-Box BarBox(int width) { return Box{0, 0, width, kBarHeight}; }
+Box BarBox(int width) {
+  return Box{.x = 0, .y = 0, .width = width, .height = kBarHeight};
+}
 
 Box DockBox(std::size_t tiles, int width, int height) {
   if (tiles == 0) {
@@ -26,8 +28,10 @@ Box DockBox(std::size_t tiles, int width, int height) {
   const int count = static_cast<int>(tiles);
   const int dock_width =
       kDockPadding + kTileSide * count + kTileGap * (count - 1);
-  return Box{(width - dock_width) / 2, height - kDockBottomGap - kDockHeight,
-             dock_width, kDockHeight};
+  return Box{.x = (width - dock_width) / 2,
+             .y = height - kDockBottomGap - kDockHeight,
+             .width = dock_width,
+             .height = kDockHeight};
 }
 
 }  // namespace solibre::desktop

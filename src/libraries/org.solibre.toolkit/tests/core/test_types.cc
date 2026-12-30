@@ -76,8 +76,8 @@ void TestAKeyframeHoldsTheValueOfItsKind() {
 }
 
 void TestASizeComparesBothSides() {
-  Expect((Size{3, 4} == Size{3, 4}));
-  Expect(!(Size{3, 4} == Size{4, 3}));
+  Expect((Size{.width = 3, .height = 4} == Size{.width = 3, .height = 4}));
+  Expect(!(Size{.width = 3, .height = 4} == Size{.width = 4, .height = 3}));
 }
 
 void TestTheConnectionErrorsAreTwoValuesOfTheErrorType() {

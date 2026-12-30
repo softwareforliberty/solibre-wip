@@ -127,7 +127,8 @@ std::expected<std::optional<Incoming>, int> Receive(int fd,
   Incoming incoming;
   // One byte more than the limit, so that a longer packet shows itself.
   incoming.bytes.resize(max_size + 1);
-  iovec vec{incoming.bytes.data(), incoming.bytes.size()};
+  iovec vec{.iov_base = incoming.bytes.data(),
+            .iov_len = incoming.bytes.size()};
   Control control;
   msghdr header{};
   header.msg_iov = &vec;
@@ -155,8 +156,8 @@ std::expected<std::optional<Incoming>, int> Receive(int fd,
 std::expected<void, int> Send(int fd, const Outgoing &outgoing) {
   // `sendmsg` takes a writable buffer it never writes.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
-  iovec vec{const_cast<std::byte *>(outgoing.bytes.data()),
-            outgoing.bytes.size()};
+  iovec vec{.iov_base = const_cast<std::byte *>(outgoing.bytes.data()),
+            .iov_len = outgoing.bytes.size()};
   Control control;
   msghdr header{};
   header.msg_iov = &vec;
@@ -220,7 +221,7 @@ std::expected<std::optional<Peer>, int> AcceptPeer(int listener) {
     return std::unexpected(errno);
   }
   // jscpd:ignore-end
-  return Peer{std::move(fd), peer.uid, peer.pid};
+  return Peer{.fd = std::move(fd), .uid = peer.uid, .pid = peer.pid};
 }
 
 }  // namespace solibre::display

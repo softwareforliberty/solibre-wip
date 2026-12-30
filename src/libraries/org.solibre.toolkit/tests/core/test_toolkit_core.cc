@@ -63,12 +63,15 @@ using solibre::toolkit::detail::ToolkitCore;
 using solibre::toolkit::detail::WindowKind;
 using solibre::toolkit::detail::WindowModel;
 using solibre::toolkit::detail::WindowSpec;
+using solibre::toolkit::testing::EnvironmentWithTheme;
 using solibre::toolkit::testing::FakeNodeEvents;
 using solibre::toolkit::testing::FakePlatform;
 using solibre::toolkit::testing::FakeWindowEvents;
 using solibre::toolkit::testing::Handshake;
 using solibre::toolkit::testing::MakeNode;
 using solibre::toolkit::testing::Messages;
+using solibre::toolkit::testing::TitledSpec;
+using solibre::toolkit::testing::WorkerHello;
 using std::chrono::milliseconds;
 
 // The messages' names in the order of the variant that holds them.
@@ -179,7 +182,8 @@ class FakeApp final : public AppEvents {
   void EndTurn() override {
     ends.emplace_back("end");
     if (menu_at_end) {
-      waiting_menus.emplace_back(app::SetMenu{0, "Edit", {}}, nullptr);
+      waiting_menus.emplace_back(
+          app::SetMenu{.menu = 0, .title = "Edit", .count = {}}, nullptr);
     }
   }
 
@@ -205,8 +209,6 @@ class FakeApp final : public AppEvents {
   int abouts = 0;
 };
 
-WindowSpec Spec() { return WindowSpec{"Title", {400, 300}, {200, 100}, true}; }
-
 // A loop, and windows made as the application makes them.
 struct Loop {
   FakePlatform platform;
@@ -225,7 +227,7 @@ struct Win {
   WindowModel model;
 
   explicit Win(ToolkitCore &core)
-      : model(core.NextWindowId(), Spec(), &events, core.Changes()) {
+      : model(core.NextWindowId(), TitledSpec(), &events, core.Changes()) {
     core.Register(model);
   }
 };
@@ -236,7 +238,7 @@ void TestWindowsAreCountedByKindAndTheirPixelsAreSummed() {
   Loop loop;
   const Win first(loop.core);
   const Win second(loop.core);
-  WindowSpec bar_spec = Spec();
+  WindowSpec bar_spec = TitledSpec();
   bar_spec.kind = WindowKind::kBar;
   FakeWindowEvents bar_events;
   WindowModel bar(loop.core.NextWindowId(), bar_spec, &bar_events,
@@ -265,11 +267,9 @@ void TestTheFirstSessionIsAnsweredWithHelloAndJoin() {
 
 void TestAVariantReachesTheAppInOrderWithTheEnvironments() {
   Loop loop;
-  const auto status = loop.core.Turn(
-      Messages(app::Hello{app::kMinVersion, app::kMaxVersion}, app::Session{0},
-               app::Variant{app::ThemeVariant::kDark},
-               app::Environment{256, 1280, 720, false, "", false, true},
-               app::Variant{app::ThemeVariant::kLight}));
+  const auto status = loop.core.Turn(Messages(
+      WorkerHello(), app::Session{0}, app::Variant{app::ThemeVariant::kDark},
+      EnvironmentWithTheme(), app::Variant{app::ThemeVariant::kLight}));
 
   Expect(!status.has_value());
   Expect(loop.app.variants ==
@@ -283,10 +283,15 @@ void TestAVariantReachesTheAppInOrderWithTheEnvironments() {
 void TestTheWorkersThemeAndFontsMakeTheLayoutAtTheEnvironmentsScale() {
   Loop loop;
   const auto status = loop.core.Turn(
-      Messages(app::Hello{app::kMinVersion, app::kMaxVersion}, app::Session{0},
-               app::Environment{512, 1280, 720, false, ""},
-               app::TextTheme{loop.platform.text.Provide("the theme"),
-                              app::ThemeVariant::kDark, 2},
+      Messages(WorkerHello(), app::Session{0},
+               app::Environment{.scale = 512,
+                                .width = 1280,
+                                .height = 720,
+                                .desktop = false,
+                                .bundle = ""},
+               app::TextTheme{.text = loop.platform.text.Provide("the theme"),
+                              .variant = app::ThemeVariant::kDark,
+                              .fonts = 2},
                app::TextFont{UniqueFd(::dup(1))}));
 
   Expect(!status.has_value());
@@ -303,7 +308,8 @@ void TestTheWorkersThemeAndFontsMakeTheLayoutAtTheEnvironmentsScale() {
 
 void TestAHelloNoVersionAgreesWithEndsTheLoop() {
   Loop loop;
-  const auto status = loop.core.Turn(Messages(app::Hello{13, 13}));
+  const auto status = loop.core.Turn(
+      Messages(app::Hello{.min_version = 13, .max_version = 13}));
 
   Expect(status == 1);
   Expect(loop.core.Failure() ==
@@ -581,10 +587,22 @@ void TestAPongIsSentInItsPlaceAfterTheCallbacksBeforeItsPing() {
   // pressed, ping, released, ping, clicked, ping: each callback sees only the
   // pongs of the pings before it, so the last pong waits for the last
   // callback to return.
-  const auto status = loop.core.Turn(Messages(
-      app::Region{window, node, app::RegionKind::kPressed, 0}, app::Ping{1},
-      app::Region{window, node, app::RegionKind::kReleased, 0}, app::Ping{2},
-      app::Region{window, node, app::RegionKind::kClicked, 1}, app::Ping{3}));
+  const auto status =
+      loop.core.Turn(Messages(app::Region{.window = window,
+                                          .region = node,
+                                          .kind = app::RegionKind::kPressed,
+                                          .count = 0},
+                              app::Ping{1},
+                              app::Region{.window = window,
+                                          .region = node,
+                                          .kind = app::RegionKind::kReleased,
+                                          .count = 0},
+                              app::Ping{2},
+                              app::Region{.window = window,
+                                          .region = node,
+                                          .kind = app::RegionKind::kClicked,
+                                          .count = 1},
+                              app::Ping{3}));
 
   Expect(!status.has_value());
   Expect((watcher.pongs_before == std::vector<std::size_t>{0, 1, 2}));
@@ -639,8 +657,9 @@ void TestAMessageThenAPostThenATimerThenTheFlush() {
   loop.platform.Advance(milliseconds{10});
 
   Expect(!loop.core
-              .Turn(Messages(app::Region{win.model.Id(), region->Id(),
-                                         app::RegionKind::kClicked}))
+              .Turn(Messages(app::Region{.window = win.model.Id(),
+                                         .region = region->Id(),
+                                         .kind = app::RegionKind::kClicked}))
               .has_value());
   Expect((log == std::vector<std::string>{"message", "post", "timer"}));
   // Both edits are one set, with what the later one made.
@@ -658,7 +677,8 @@ void TestAGroupTheToolkitCannotBuildIsToldToTheAppOnceInTheNextTurn() {
   grid->UseGridMemory(memory);
   Expect(win.model.Root().Adopt(*grid).has_value());
   Expect(grid->Grid()
-             ->Set({0, 0}, "a", solibre::toolkit::CellKind::kStart)
+             ->Set({.row = 0, .column = 0}, "a",
+                   solibre::toolkit::CellKind::kStart)
              .has_value());
   grid->GridQueued();
   memory.Fail(true);
@@ -698,10 +718,7 @@ void TestATimerRunsOnceItsDelayHasPassedAndNotBefore() {
 // The worker's handshake again, with session 1: the old worker is lost and a
 // new one takes the windows.
 void ReconnectAsSession1(Loop &loop) {
-  Expect(!loop.core
-              .Turn(Messages(app::Hello{app::kMinVersion, app::kMaxVersion},
-                             app::Session{1}))
-              .has_value());
+  Expect(!loop.core.Turn(Messages(WorkerHello(), app::Session{1})).has_value());
 }
 
 // What was sent went in at least two transactions, each of at most the limit
@@ -730,7 +747,9 @@ void TestANewSessionReplaysEveryWindowInOneTransaction() {
   (void)loop.Connect();
   Expect(field->Edit([](Properties &p) { p.text = "typed"; }).has_value());
   (void)first.model.Flush();
-  Expect(!loop.core.Turn(Messages(app::Resized{first.model.Id(), 640, 480}))
+  Expect(!loop.core
+              .Turn(Messages(app::Resized{
+                  .window = first.model.Id(), .width = 640, .height = 480}))
               .has_value());
   loop.platform.ClearSent();
 
@@ -817,10 +836,7 @@ void TestAReplayLeavesOutAWindowBeingClosed() {
   loop.core.CloseWindow(first.model.Id());
   loop.platform.ClearSent();
 
-  Expect(!loop.core
-              .Turn(Messages(app::Hello{app::kMinVersion, app::kMaxVersion},
-                             app::Session{2}))
-              .has_value());
+  Expect(!loop.core.Turn(Messages(WorkerHello(), app::Session{2})).has_value());
   Expect(Trace(loop.platform) == "hello join create-window set-box commit");
   Expect(loop.app.destroyed.size() == 1);
 }
@@ -896,8 +912,7 @@ void TestARunFlushesOnceBeforeItWaits() {
 // Covers: desktop R51: `Connect` waits for the first `environment`.
 void TestAwaitingTheEnvironmentTakesTurnsUntilItComes() {
   Loop loop;
-  loop.platform.script.emplace_back(Messages(
-      app::Hello{app::kMinVersion, app::kMaxVersion}, app::Session{0}));
+  loop.platform.script.emplace_back(Messages(WorkerHello(), app::Session{0}));
   loop.platform.script.emplace_back(Messages());
   loop.platform.script.emplace_back(
       Messages(solibre::toolkit::testing::FirstEnvironment()));
@@ -911,8 +926,7 @@ void TestAwaitingTheEnvironmentTakesTurnsUntilItComes() {
 
 void TestAwaitingTheEnvironmentFailsWhenTheConnectionEndsFirst() {
   Loop loop;
-  loop.platform.script.emplace_back(Messages(
-      app::Hello{app::kMinVersion, app::kMaxVersion}, app::Session{0}));
+  loop.platform.script.emplace_back(Messages(WorkerHello(), app::Session{0}));
 
   Expect(!loop.core.AwaitEnvironment());
   Expect(loop.app.environments.empty());
@@ -951,7 +965,11 @@ void TestAQuitTheAppRefusesChangesNothing() {
 void TestReopenSettingsAndEnvironmentAreGivenToTheApp() {
   Loop loop;
   (void)loop.Connect();
-  const app::Environment next{512, 800, 600, true, "/b"};
+  const app::Environment next{.scale = 512,
+                              .width = 800,
+                              .height = 600,
+                              .desktop = true,
+                              .bundle = "/b"};
 
   Expect(!loop.core
               .Turn(Messages(app::Reopen{}, app::Settings{}, next,
@@ -964,7 +982,7 @@ void TestReopenSettingsAndEnvironmentAreGivenToTheApp() {
   Expect(loop.app.environments.size() == 2);
   const Environment &second = loop.app.environments.at(1);
   Expect(second.scale == 2.0 && second.desktop);
-  Expect(second.screen == (Size{800, 600}));
+  Expect(second.screen == (Size{.width = 800, .height = 600}));
   Expect(second.bundle == "/b");
   Expect(!loop.app.environments.at(0).bundle.has_value());
 }
@@ -974,7 +992,11 @@ void TestReopenSettingsAndEnvironmentAreGivenToTheApp() {
 void TestAnAboutAndTheAboutValuesAreGivenToTheApp() {
   Loop loop;
   (void)loop.Connect();
-  app::Environment next{256, 800, 600, false, "/b"};
+  app::Environment next{.scale = 256,
+                        .width = 800,
+                        .height = 600,
+                        .desktop = false,
+                        .bundle = "/b"};
   next.about.name = "Demo";
   next.about.id = "org.solibre.demo";
   next.about.version = "1.2";
@@ -1003,8 +1025,11 @@ void TestTheMenusFlushJoinsTheTurnsTransactionAfterTheWindows() {
   (void)loop.Connect();
   loop.platform.ClearSent();
   Expect(win.model.Root().Adopt(*field).has_value());
-  loop.app.waiting_menus.push_back({app::SetMenu{0, "File", {}}, nullptr});
-  loop.app.waiting_menus.push_back({app::SetApp{true}, nullptr});
+  loop.app.waiting_menus.push_back(
+      {.message = app::SetMenu{.menu = 0, .title = "File", .count = {}},
+       .pixels = nullptr});
+  loop.app.waiting_menus.push_back(
+      {.message = app::SetApp{true}, .pixels = nullptr});
 
   Expect(!loop.core.Turn(Messages()).has_value());
 
@@ -1020,9 +1045,15 @@ void TestTheDesktopsMessagesReachItsEvents() {
   Loop loop;
   std::vector<std::string> heard;
   (void)loop.Connect();
-  (void)loop.core.Turn(Messages(app::FoundApp{1, 2, "org.b", "b", "/b", ""},
-                                app::AppState{1, app::RunState::kRunning, 2},
-                                app::Dismiss{}));
+  (void)loop.core.Turn(Messages(
+      app::FoundApp{.app = 1,
+                    .count = 2,
+                    .id = "org.b",
+                    .name = "b",
+                    .bundle = "/b",
+                    .icon = ""},
+      app::AppState{.app = 1, .state = app::RunState::kRunning, .windows = 2},
+      app::Dismiss{}));
   loop.core.Desktop().OnFoundApp(
       [&heard](const solibre::toolkit::FoundAppInfo &found) {
         heard.push_back("found " + found.name);
@@ -1038,9 +1069,11 @@ void TestTheDesktopsMessagesReachItsEvents() {
   loop.core.Desktop().OnDismiss([&heard] { heard.emplace_back("dismiss"); });
   Expect(heard == (std::vector<std::string>{"found b", "state 2"}));
 
-  (void)loop.core.Turn(Messages(
-      app::FocusedApp{0, true}, app::FocusedMenu{0, "File", {}},
-      app::FocusedMenu{1, "Edit", {}}, app::FocusedMenusEnd{}, app::Dismiss{}));
+  (void)loop.core.Turn(
+      Messages(app::FocusedApp{.app = 0, .settings = true},
+               app::FocusedMenu{.menu = 0, .title = "File", .count = {}},
+               app::FocusedMenu{.menu = 1, .title = "Edit", .count = {}},
+               app::FocusedMenusEnd{}, app::Dismiss{}));
 
   Expect(heard == (std::vector<std::string>{"found b", "state 2", "focused 2",
                                             "dismiss"}));
@@ -1053,7 +1086,9 @@ void TestTheDesktopsRequestsJoinTheTurnsTransactionAfterTheMenus() {
   Loop loop;
   (void)loop.Connect();
   loop.platform.ClearSent();
-  loop.app.waiting_menus.push_back({app::SetMenu{0, "File", {}}, nullptr});
+  loop.app.waiting_menus.push_back(
+      {.message = app::SetMenu{.menu = 0, .title = "File", .count = {}},
+       .pixels = nullptr});
   Expect(loop.core.DesktopRequests().Activate(1).has_value());
   Expect(loop.core.DesktopRequests().Pick(1, 9).has_value());
 
@@ -1083,7 +1118,8 @@ void TestAMenuChangeAloneIsOneTransaction() {
   Loop loop;
   (void)loop.Connect();
   loop.platform.ClearSent();
-  loop.app.waiting_menus.push_back({app::RemoveMenu{1}, nullptr});
+  loop.app.waiting_menus.push_back(
+      {.message = app::RemoveMenu{1}, .pixels = nullptr});
 
   Expect(!loop.core.Turn(Messages()).has_value());
 
@@ -1096,8 +1132,11 @@ void TestANewSessionIsSentTheMenusInTheReplay() {
   Loop loop;
   const Win win(loop.core);
   (void)loop.Connect();
-  loop.app.replayed_menus.push_back({app::SetMenu{0, "File", {}}, nullptr});
-  loop.app.replayed_menus.push_back({app::SetApp{true}, nullptr});
+  loop.app.replayed_menus.push_back(
+      {.message = app::SetMenu{.menu = 0, .title = "File", .count = {}},
+       .pixels = nullptr});
+  loop.app.replayed_menus.push_back(
+      {.message = app::SetApp{true}, .pixels = nullptr});
   loop.platform.ClearSent();
 
   ReconnectAsSession1(loop);
@@ -1119,9 +1158,11 @@ void TestAReplayOfWindowsAndMenusIsSplitWithinTheLimit() {
   }
   for (std::uint32_t menu = 0; menu < 8; ++menu) {
     loop.app.replayed_menus.push_back(
-        {app::SetMenu{menu, "Menu", {}}, nullptr});
+        {.message = app::SetMenu{.menu = menu, .title = "Menu", .count = {}},
+         .pixels = nullptr});
   }
-  loop.app.replayed_menus.push_back({app::SetApp{true}, nullptr});
+  loop.app.replayed_menus.push_back(
+      {.message = app::SetApp{true}, .pixels = nullptr});
   loop.platform.ClearSent();
 
   ReconnectAsSession1(loop);

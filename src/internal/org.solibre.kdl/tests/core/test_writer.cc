@@ -50,7 +50,8 @@ Value Flag(bool flag) {
 
 Value Digits(double number, bool is_integer, std::string text = "") {
   Value value;
-  value.data = Number{std::move(text), number, is_integer};
+  value.data = Number{
+      .text = std::move(text), .value = number, .is_integer = is_integer};
   return value;
 }
 

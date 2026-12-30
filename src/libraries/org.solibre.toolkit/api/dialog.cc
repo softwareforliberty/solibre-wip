@@ -187,8 +187,12 @@ std::expected<void, Error> DialogMaker::Open(
   if (!ButtonsFit(buttons)) {
     return std::unexpected(Error::kOutOfRange);
   }
-  const Size size{kDialogWidth, kDialogHeight};
-  WindowSpec spec{title, size, size, false, WindowKind::kNormal};
+  const Size size{.width = kDialogWidth, .height = kDialogHeight};
+  WindowSpec spec{.title = title,
+                  .size = size,
+                  .minimum = size,
+                  .resizable = false,
+                  .kind = WindowKind::kNormal};
   if (owner) {
     if (!CoreAccess::OwnsShownNormalWindow(application, owner->get())) {
       return std::unexpected(Error::kOutOfRange);
@@ -279,7 +283,7 @@ std::expected<std::reference_wrapper<MessageDialog>, Error> MessageDialog::Show(
   const std::shared_ptr<MessageDialog> dialog(new MessageDialog(application));
   const auto opened = detail::DialogMaker::Open(
       application, dialog, owner, title, text,
-      {{std::move(button), ButtonRole::kCancel}}, true);
+      {{.title = std::move(button), .role = ButtonRole::kCancel}}, true);
   if (!opened) {
     return std::unexpected(opened.error());
   }

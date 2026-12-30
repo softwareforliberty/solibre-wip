@@ -50,6 +50,7 @@ using solibre::display::Styling;
 using solibre::display::TextLayouter;
 using solibre::display::Theme;
 using solibre::display::Variant;
+using solibre::display::testing::FixedWindow;
 // jscpd:ignore-start (each file names the symbols it uses)
 using solibre::display::WindowScene;
 using solibre::display::testing::Added;
@@ -71,9 +72,8 @@ class Rig {
       : trees_(1),
         layouter_(shaper_, unicode_, scale),
         theme_(SampleTheme()),
-        styling_{&theme_, &layouter_, &unicode_} {
-    Expect(trees_.Apply(app::CreateWindow{1, "t", 100, 80, 64, 64, false})
-               .has_value());
+        styling_{.theme = &theme_, .text = &layouter_, .unicode = &unicode_} {
+    Expect(trees_.Apply(FixedWindow(100, 80)).has_value());
     (void)trees_.Commit();
     scene_ = std::make_unique<WindowScene>(1, trees_.Committed(1)->tree);
   }
@@ -160,11 +160,13 @@ class Rig {
   // From now on the hover fill is far from the plain one, so that part of the
   // way is a colour of its own.
   void RecolourHover() {
-    theme_.light["c9"] = solibre::display::Colour{200, 100, 50, 255};
+    theme_.light["c9"] = solibre::display::Colour{
+        .red = 200, .green = 100, .blue = 50, .alpha = 255};
   }
 
   void Remove(std::uint32_t node) {
-    Expect(trees_.Apply(app::NodeRemove{1, node}).has_value());
+    Expect(
+        trees_.Apply(app::NodeRemove{.window = 1, .node = node}).has_value());
     added_.erase(node);
   }
 
@@ -207,7 +209,7 @@ void TestANewSceneWantsItsFirstFrameWhichDamagesTheWholeBuffer() {
   Rig rig;
   Expect(rig.Scene().WantsFrame(kNow));
   const Region damage = rig.Frame();
-  Expect(damage.Covers(PixelRect{0, 0, 100, 80}));
+  Expect(damage.Covers(PixelRect{.x = 0, .y = 0, .width = 100, .height = 80}));
   Expect(damage.Area() == std::int64_t{100} * 80);
   Expect(!rig.Scene().WantsFrame(kNow));
 }
@@ -221,8 +223,8 @@ void TestANewFrameIsWantedByACommitAndDamagesWhatItChanged() {
   rig.Commit();
   Expect(rig.Scene().WantsFrame(kNow));
   const Region damage = rig.Frame();
-  Expect(damage.Covers(PixelRect{10, 10, 10, 10}));
-  Expect(damage.Covers(PixelRect{30, 10, 10, 10}));
+  Expect(damage.Covers(PixelRect{.x = 10, .y = 10, .width = 10, .height = 10}));
+  Expect(damage.Covers(PixelRect{.x = 30, .y = 10, .width = 10, .height = 10}));
   Expect(damage.Area() == 200);
   Expect(!rig.Scene().WantsFrame(kNow));
 }
@@ -243,7 +245,8 @@ void TestAVariantWantsAFrameAndDamagesTheWholeBuffer() {
   (void)rig.Frame();
   rig.Scene().SetVariant(Variant::kDark);
   Expect(rig.Scene().WantsFrame(kNow));
-  Expect(rig.Frame().Covers(PixelRect{0, 0, 100, 80}));
+  Expect(rig.Frame().Covers(
+      PixelRect{.x = 0, .y = 0, .width = 100, .height = 80}));
   // The same variant again changes nothing.
   rig.Scene().SetVariant(Variant::kDark);
   Expect(!rig.Scene().WantsFrame(kNow));
@@ -253,19 +256,22 @@ void TestAResizeLaysTheTreeOutAgainInTheNewContentBox() {
   Rig rig;
   rig.Box(0, 0, 0);
   (void)rig.Frame();
-  rig.Scene().Resize(SizeD{200, 160});
+  rig.Scene().Resize(SizeD{.width = 200, .height = 160});
   Expect(rig.Scene().WantsFrame(kNow));
   const Region damage = rig.Frame();
-  Expect(damage.Covers(PixelRect{0, 0, 200, 160}));
+  Expect(damage.Covers(PixelRect{.x = 0, .y = 0, .width = 200, .height = 160}));
   Expect(BoxOf(rig, 0).width == 200);
-  Expect(rig.Scene().Shown().content == (PixelRect{0, 0, 200, 160}));
+  Expect(rig.Scene().Shown().content ==
+         (PixelRect{.x = 0, .y = 0, .width = 200, .height = 160}));
 }
 
 void TestATreeIsLaidOutAgainWhenTheThemeChangesItsTokens() {
   Rig rig;
   rig.Box(5, 10, 10, "card.padding");
   Expect(rig.Trees().Apply(Added(6, app::NodeKind::kRegion, 5)).has_value());
-  Expect(rig.Trees().Apply(app::SetRegion{1, 6, {}}).has_value());
+  Expect(rig.Trees()
+             .Apply(app::SetRegion{.window = 1, .node = 6, .item = {}})
+             .has_value());
   rig.Commit();
   (void)rig.Frame();
   Expect(BoxOf(rig, 6).x == 34);
@@ -294,10 +300,12 @@ void TestTheSceneDrawsOnlyWhatMeetsTheRegionItIsGiven() {
   rig.Commit();
   (void)rig.Frame();
   DrawList whole;
-  rig.Scene().Draw(whole, Region(PixelRect{0, 0, 100, 80}));
+  rig.Scene().Draw(
+      whole, Region(PixelRect{.x = 0, .y = 0, .width = 100, .height = 80}));
   Expect(whole.size() == 3);
   DrawList part;
-  rig.Scene().Draw(part, Region(PixelRect{0, 0, 20, 20}));
+  rig.Scene().Draw(
+      part, Region(PixelRect{.x = 0, .y = 0, .width = 20, .height = 20}));
   Expect(part.size() == 2);
 }
 
@@ -314,8 +322,15 @@ void TestTheLastFrameIsTheOneTheSceneShows() {
 void AnimateOpacity(Rig &rig, std::uint32_t node) {
   rig.Box(node, 10, 10);
   Expect(rig.Trees()
-             .Apply(app::Animate{1, node, app::Property::kOpacity, "0", "100",
-                                 "100", app::Easing::kLinear, 1, false})
+             .Apply(app::Animate{.window = 1,
+                                 .node = node,
+                                 .property = app::Property::kOpacity,
+                                 .from = "0",
+                                 .to = "100",
+                                 .duration = "100",
+                                 .easing = app::Easing::kLinear,
+                                 .repeat = 1,
+                                 .alternate = false})
              .has_value());
 }
 
@@ -332,7 +347,7 @@ void TestASceneWithAnAnimationWantsAFrameUntilItsEndIsShown() {
   Expect(rig.Scene().WantsFrame(kNow + 200 * kMs));
   const Region last = rig.Frame(kNow + 200 * kMs);
   Expect(rig.Scene().Shown().nodes.at(1).opacity == 255);
-  Expect(last.Covers(PixelRect{10, 10, 10, 10}));
+  Expect(last.Covers(PixelRect{.x = 10, .y = 10, .width = 10, .height = 10}));
   Expect(!rig.Scene().WantsFrame(kNow + 300 * kMs));
   Expect(!rig.Scene().Animating(kNow + 300 * kMs));
   const auto ended = rig.Scene().TakeEnded();
@@ -344,14 +359,21 @@ void TestAPercentageOffsetAnimationFollowsAResizeWithNoCommit() {
   Rig rig;
   rig.Box(5, 0, 0);
   Expect(rig.Trees()
-             .Apply(app::Animate{1, 5, app::Property::kOffset, "0% 0", "50% 0",
-                                 "1000", app::Easing::kLinear, 1, false})
+             .Apply(app::Animate{.window = 1,
+                                 .node = 5,
+                                 .property = app::Property::kOffset,
+                                 .from = "0% 0",
+                                 .to = "50% 0",
+                                 .duration = "1000",
+                                 .easing = app::Easing::kLinear,
+                                 .repeat = 1,
+                                 .alternate = false})
              .has_value());
   rig.Commit(kNow);
   (void)rig.Frame(kNow + 500 * kMs);
   // Halfway to 50% of 100.
   Expect(rig.Scene().Shown().nodes.at(1).box.x == 25);
-  rig.Scene().Resize(SizeD{200, 80});
+  rig.Scene().Resize(SizeD{.width = 200, .height = 80});
   (void)rig.Frame(kNow + 500 * kMs);
   Expect(rig.Scene().Shown().nodes.at(1).box.x == 50);
 }
@@ -361,7 +383,7 @@ void TestAPercentageOffsetAnimationFollowsAResizeWithNoCommit() {
 void ExpectTheBarEndsEachRunOnTheTracksRightEdge(int width) {
   Rig rig;
   rig.Box(0, 0, 0);
-  rig.Scene().Resize(SizeD{static_cast<double>(width), 80});
+  rig.Scene().Resize(SizeD{.width = static_cast<double>(width), .height = 80});
   app::SetBox track;
   track.window = 1;
   track.node = 0;
@@ -378,8 +400,15 @@ void ExpectTheBarEndsEachRunOnTheTracksRightEdge(int width) {
     Expect(rig.Trees().Apply(part).has_value());
   }
   Expect(rig.Trees()
-             .Apply(app::Animate{1, 1, app::Property::kOffset, "0% 0", "70% 0",
-                                 "1200", app::Easing::kEaseInOut, 0, true})
+             .Apply(app::Animate{.window = 1,
+                                 .node = 1,
+                                 .property = app::Property::kOffset,
+                                 .from = "0% 0",
+                                 .to = "70% 0",
+                                 .duration = "1200",
+                                 .easing = app::Easing::kEaseInOut,
+                                 .repeat = 0,
+                                 .alternate = true})
              .has_value());
   rig.Commit(kNow);
   for (const std::int64_t run : {1, 2, 3}) {
@@ -407,8 +436,11 @@ void TestAPointerEventAgainstTheShownFrameGivesTheAppItsRegionEvents() {
   rig.Commit();
   (void)rig.Frame();
   const solibre::display::protocol::worker::Pointer press{
-      1, solibre::display::protocol::worker::PointerKind::kPress,
-      solibre::display::protocol::worker::Button::kLeft, 15 * 256, 15 * 256};
+      .window = 1,
+      .kind = solibre::display::protocol::worker::PointerKind::kPress,
+      .button = solibre::display::protocol::worker::Button::kLeft,
+      .x = 15 * 256,
+      .y = 15 * 256};
   rig.Scene().OnPointer(press, kNow, rig.Styled());
   const auto events = rig.Scene().TakeEvents();
   Expect(events.size() == 1 && events.at(0).region == 5 &&
@@ -416,8 +448,11 @@ void TestAPointerEventAgainstTheShownFrameGivesTheAppItsRegionEvents() {
   Expect(rig.Scene().TakeEvents().empty());
   Expect(!rig.Scene().WantsFrame(kNow));
   rig.Scene().OnPointer(
-      {1, solibre::display::protocol::worker::PointerKind::kMotion,
-       solibre::display::protocol::worker::Button::kNone, 15 * 256, 15 * 256},
+      {.window = 1,
+       .kind = solibre::display::protocol::worker::PointerKind::kMotion,
+       .button = solibre::display::protocol::worker::Button::kNone,
+       .x = 15 * 256,
+       .y = 15 * 256},
       kNow, rig.Styled());
   Expect(rig.Scene().WantsFrame(kNow));
 }
@@ -447,7 +482,7 @@ void TestAListOfAThousandTextRowsShapesOnlyTheRowsItShows() {
   // The list shows three rows.
   const std::size_t first = rig.RunCount();
   Expect(first >= 3 && first <= 6);
-  rig.Scene().Resize(SizeD{200, 100});
+  rig.Scene().Resize(SizeD{.width = 200, .height = 100});
   (void)rig.Frame();
   Expect(rig.RunCount() - first <= 6);
 }
@@ -481,7 +516,7 @@ void TestADepthSixteenNestOfAutoRowsShapesEachTextOncePerPassThroughAResize() {
   (void)rig.Frame();
   const std::size_t first = rig.RunCount();
   Expect(first <= std::size_t{3} * 16);
-  rig.Scene().Resize(SizeD{300, 100});
+  rig.Scene().Resize(SizeD{.width = 300, .height = 100});
   (void)rig.Frame();
   // A resize shows texts that were out of the box, each shaped once more at
   // the width it is drawn at, and shapes no text twice.
@@ -551,7 +586,7 @@ void TestTheSameRangeIsNotWantedAgainWhateverTheAppDoes() {
   rig.Commit();
   (void)rig.Frame();
   Expect(rig.Scene().TakeRowsWanted().size() == 1);
-  rig.Scene().Resize(SizeD{200, 100});
+  rig.Scene().Resize(SizeD{.width = 200, .height = 100});
   (void)rig.Frame();
   Expect(rig.Scene().TakeRowsWanted().empty());
   AddRows(rig, 5);
@@ -569,7 +604,8 @@ void TestACommitThatRemovesARowOrChangesTheRowsMakesTheRangeDueAgain() {
   rig.Commit();
   (void)rig.Frame();
   Expect(rig.Scene().TakeRowsWanted().empty());
-  Expect(rig.Trees().Apply(app::NodeRemove{1, 12}).has_value());
+  Expect(
+      rig.Trees().Apply(app::NodeRemove{.window = 1, .node = 12}).has_value());
   rig.Commit();
   (void)rig.Frame();
   const auto removed = rig.Scene().TakeRowsWanted();
@@ -612,7 +648,8 @@ void TestARemovedListTakesWhatItWasAskedWithIt() {
   rig.Commit();
   (void)rig.Frame();
   Expect(rig.Scene().TakeRowsWanted().size() == 1);
-  Expect(rig.Trees().Apply(app::NodeRemove{1, 1}).has_value());
+  Expect(
+      rig.Trees().Apply(app::NodeRemove{.window = 1, .node = 1}).has_value());
   rig.Commit();
   (void)rig.Frame();
   Expect(rig.Scene().TakeRowsWanted().empty());
@@ -639,15 +676,19 @@ constexpr std::uint32_t kReturn = 0xff0d;
 bool Key(Rig &rig, std::uint32_t keysym, bool pressed = true,
          std::int64_t now = kNow) {
   return rig.Scene().OnKey(
-      solibre::display::protocol::worker::Key{1, keysym, "", pressed}, now,
-      rig.Styled());
+      solibre::display::protocol::worker::Key{
+          .window = 1, .keysym = keysym, .text = "", .pressed = pressed},
+      now, rig.Styled());
 }
 
 void Pointer(Rig &rig, solibre::display::protocol::worker::PointerKind kind,
              int x, int y, std::int64_t now = kNow) {
   rig.Scene().OnPointer(
-      {1, kind, solibre::display::protocol::worker::Button::kLeft, x * 256,
-       y * 256},
+      {.window = 1,
+       .kind = kind,
+       .button = solibre::display::protocol::worker::Button::kLeft,
+       .x = x * 256,
+       .y = y * 256},
       now, rig.Styled());
 }
 
@@ -661,7 +702,8 @@ bool Near(double a, double b, double tolerance = 0.01) {
 
 void ScrollBy(Rig &rig, ScrollSourceKind source, int dy, bool stop = false,
               std::int64_t now = kNow) {
-  rig.Scene().OnScroll({1, source, 0, dy, stop}, now);
+  rig.Scene().OnScroll(
+      {.window = 1, .source = source, .dx = 0, .dy = dy, .stop = stop}, now);
 }
 
 // The pointer moves to (x, y), one wheel notch turns, and 200 ms pass.
@@ -754,7 +796,12 @@ void TestAScrollEventOverNoScrollOrListDoesNothing() {
   ScrollBy(rig, ScrollSourceKind::kFinger, 0, true);
   Expect(!rig.Scene().WantsFrame(kNow + 1000 * kMs));
   // A horizontal scroll moves nothing either.
-  rig.Scene().OnScroll({1, ScrollSourceKind::kWheel, 120, 0, false}, kNow);
+  rig.Scene().OnScroll({.window = 1,
+                        .source = ScrollSourceKind::kWheel,
+                        .dx = 120,
+                        .dy = 0,
+                        .stop = false},
+                       kNow);
   Expect(!rig.Scene().WantsFrame(kNow + 1000 * kMs));
 }
 
@@ -997,8 +1044,14 @@ void TestAScrollToARowPastTheCountDoesNothing() {
 void ButtonsWithTooltips(Rig &rig) {
   rig.Button(1, 10, 10);
   rig.Button(2, 60, 10, false);
-  Expect(rig.Trees().Apply(app::SetTooltip{1, 1, "Save", -1}).has_value());
-  Expect(rig.Trees().Apply(app::SetTooltip{1, 2, "Gone", -1}).has_value());
+  Expect(rig.Trees()
+             .Apply(app::SetTooltip{
+                 .window = 1, .node = 1, .text = "Save", .beside = -1})
+             .has_value());
+  Expect(rig.Trees()
+             .Apply(app::SetTooltip{
+                 .window = 1, .node = 2, .text = "Gone", .beside = -1})
+             .has_value());
   rig.Commit();
   (void)rig.Frame();
 }
@@ -1104,7 +1157,8 @@ void TestTheTooltipGoesWhenItsWidgetIsHidden() {
   ButtonsWithTooltips(rig);
   RestAt(rig, 15, 15);
   Expect(rig.Scene().Shown().tooltip.has_value());
-  Expect(rig.Trees().Apply(app::NodeRemove{1, 1}).has_value());
+  Expect(
+      rig.Trees().Apply(app::NodeRemove{.window = 1, .node = 1}).has_value());
   rig.Commit(kNow + 600 * kMs);
   (void)rig.Frame(kNow + 600 * kMs);
   Expect(!rig.Scene().Shown().tooltip.has_value());
@@ -1116,7 +1170,10 @@ void TestABesideTooltipSitsAfterTheOtherNodesTrailingEdge() {
   Rig rig;
   rig.Button(1, 10, 10);
   rig.Button(2, 60, 10);
-  Expect(rig.Trees().Apply(app::SetTooltip{1, 2, "Save", 1}).has_value());
+  Expect(rig.Trees()
+             .Apply(app::SetTooltip{
+                 .window = 1, .node = 2, .text = "Save", .beside = 1})
+             .has_value());
   rig.Commit();
   (void)rig.Frame();
   RestAt(rig, 65, 15);
@@ -1237,7 +1294,8 @@ void TestARemovedListTakesItsScrollerAndItsDeadlinesWithIt() {
   ScrollBy(rig, ScrollSourceKind::kWheel, 120);
   Expect(rig.Scene().Animating(kNow + 50 * kMs));
   Expect(rig.Scene().NextDeadline(kNow + 50 * kMs).has_value());
-  Expect(rig.Trees().Apply(app::NodeRemove{1, 1}).has_value());
+  Expect(
+      rig.Trees().Apply(app::NodeRemove{.window = 1, .node = 1}).has_value());
   rig.Commit(kNow + 60 * kMs);
   (void)rig.Frame(kNow + 61 * kMs);
   Expect(!rig.Scene().Animating(kNow + 62 * kMs));
@@ -1258,7 +1316,8 @@ void TestAScrollOrAPressOverAListRemovedSinceTheShownFrameDoesNothing() {
   using Kind = solibre::display::protocol::worker::PointerKind;
   Rig rig;
   ScrollableList(rig);
-  Expect(rig.Trees().Apply(app::NodeRemove{1, 1}).has_value());
+  Expect(
+      rig.Trees().Apply(app::NodeRemove{.window = 1, .node = 1}).has_value());
   rig.Commit(kNow + 1 * kMs);
   ScrollBy(rig, ScrollSourceKind::kWheel, 120, false, kNow + 2 * kMs);
   Pointer(rig, Kind::kPress, 50, 30, kNow + 3 * kMs);
@@ -1423,7 +1482,8 @@ void TestAListRemovedDuringADragEndsItAndItsDeadlines() {
   ScrollableList(rig);
   Pointer(rig, PointerKind::kMotion, 94, 10);
   Pointer(rig, PointerKind::kPress, 94, 10);
-  Expect(rig.Trees().Apply(app::NodeRemove{1, 1}).has_value());
+  Expect(
+      rig.Trees().Apply(app::NodeRemove{.window = 1, .node = 1}).has_value());
   rig.Commit(kNow + 10 * kMs);
   (void)rig.Frame(kNow + 20 * kMs);
   Pointer(rig, PointerKind::kMotion, 94, 40, kNow + 30 * kMs);
@@ -1531,8 +1591,9 @@ void SetHidden(Rig &rig, std::uint32_t node, bool hidden) {
 void TypeAnA(Rig &rig) {
   Expect(rig.Scene().FocusedControl().has_value());
   Expect(!rig.Scene().OnKey(
-      solibre::display::protocol::worker::Key{1, 0x61, "a", true}, kNow,
-      rig.Styled()));
+      solibre::display::protocol::worker::Key{
+          .window = 1, .keysym = 0x61, .text = "a", .pressed = true},
+      kNow, rig.Styled()));
 }
 
 // A box 4 at (0, 0) of 100 by 80 holding a region 6 at (10, 10), committed.
@@ -1635,7 +1696,10 @@ void TestAButtonInADisabledBoxStillShowsItsTooltip() {
   Expect(rig.Trees().Apply(Added(1, app::NodeKind::kButton, 4)).has_value());
   Expect(
       rig.Trees().Apply(Placed<app::SetButton>(1, 10, 10, 30, 20)).has_value());
-  Expect(rig.Trees().Apply(app::SetTooltip{1, 1, "Save", -1}).has_value());
+  Expect(rig.Trees()
+             .Apply(app::SetTooltip{
+                 .window = 1, .node = 1, .text = "Save", .beside = -1})
+             .has_value());
   SetBoxEnabled(rig, 4, false);
   (void)rig.Frame();
   RestAt(rig, 15, 15);
@@ -1651,7 +1715,8 @@ void TestAHiddenBoxAndItsContentAreNotShown() {
   (void)rig.Frame();
   Expect(Resolved(rig, 4).id == 0 && Resolved(rig, 5).id == 0);
   DrawList list;
-  rig.Scene().Draw(list, Region(PixelRect{0, 0, 100, 80}));
+  rig.Scene().Draw(
+      list, Region(PixelRect{.x = 0, .y = 0, .width = 100, .height = 80}));
   Expect(list.size() == 1);
   SetHidden(rig, 4, false);
   (void)rig.Frame();
@@ -1692,7 +1757,10 @@ void TestAFieldInAHiddenBoxKeepsItsTextAndCaret() {
   Rig rig;
   HiddenBoxRig(rig);
   // The toolkit sends the text and puts the caret after its first letter.
-  Expect(rig.Trees().Apply(app::SetFieldText{1, 5, "ab", 2, 1}).has_value());
+  Expect(rig.Trees()
+             .Apply(app::SetFieldText{
+                 .window = 1, .node = 5, .text = "ab", .caret = 2, .anchor = 1})
+             .has_value());
   rig.Commit();
   (void)rig.Frame();
   const int before = Resolved(rig, 5).selection.at(0).width;
@@ -1899,7 +1967,7 @@ void TestAFlipDamagesTheSwitchAndMovesItsKnob() {
   (void)rig.Frame(kNow);
   Expect(Resolved(rig, 5).knob.x == start);
   const Region damage = rig.Frame(kNow + 61 * kMs);
-  Expect(damage.Covers(PixelRect{10, 10, 40, 24}));
+  Expect(damage.Covers(PixelRect{.x = 10, .y = 10, .width = 40, .height = 24}));
   Expect(Resolved(rig, 5).knob.x > start);
   (void)rig.Frame(kNow + 200 * kMs);
   Expect(Resolved(rig, 5).knob.x == start + 16);
@@ -1945,8 +2013,9 @@ constexpr std::uint32_t kLowerA = 0x61;
 bool Type(Rig &rig, std::uint32_t keysym, const std::string &text,
           std::int64_t now = kNow) {
   return rig.Scene().OnKey(
-      solibre::display::protocol::worker::Key{1, keysym, text, true}, now,
-      rig.Styled());
+      solibre::display::protocol::worker::Key{
+          .window = 1, .keysym = keysym, .text = text, .pressed = true},
+      now, rig.Styled());
 }
 
 // A window whose field 6, "hello" in a box of 100, is focused, and the frame
@@ -1962,7 +2031,11 @@ void FocusedField(Rig &rig) {
 void ToolkitSets(Rig &rig, const std::string &text, std::uint64_t caret,
                  std::uint64_t anchor) {
   Expect(rig.Trees()
-             .Apply(app::SetFieldText{1, 6, text, caret, anchor})
+             .Apply(app::SetFieldText{.window = 1,
+                                      .node = 6,
+                                      .text = text,
+                                      .caret = caret,
+                                      .anchor = anchor})
              .has_value());
   rig.Commit();
   (void)rig.Frame();
@@ -2229,7 +2302,7 @@ void TestABoxThatReportsSizeIsToldItOnceAndAgainOnlyWhenItChanges() {
   rig.Box(6, 20, 0);
   rig.CommitAndFocus();
   Expect(Sized(rig) == "5:10x10 ");
-  rig.Scene().Resize(SizeD{120, 90});
+  rig.Scene().Resize(SizeD{.width = 120, .height = 90});
   (void)rig.Frame();
   Expect(Sized(rig).empty());
   ReportingBox(rig, 30);
@@ -2325,7 +2398,8 @@ void SetAreaTextOf(Rig &rig, const std::string &text,
   set.node = 5;
   set.serial = serial;
   Expect(rig.Trees()
-             .Apply(std::move(set), {}, MappedText{keeper, bytes})
+             .Apply(std::move(set), {},
+                    MappedText{.keeper = keeper, .bytes = bytes})
              .has_value());
 }
 
@@ -2372,8 +2446,9 @@ void MoveCaret(Rig &rig, std::uint64_t caret, std::uint64_t anchor) {
 }
 
 bool Typed(Rig &rig, const std::string &text, std::uint32_t keysym = 0x61) {
-  return rig.Scene().OnKey(KeyMessage{1, keysym, text, true}, kNow,
-                           rig.Styled());
+  return rig.Scene().OnKey(
+      KeyMessage{.window = 1, .keysym = keysym, .text = text, .pressed = true},
+      kNow, rig.Styled());
 }
 
 // Covers: file-tracking R39: a key typed in a focused area is not the

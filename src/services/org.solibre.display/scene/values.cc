@@ -135,7 +135,7 @@ std::expected<Quantity, std::string> ParseQuantity(std::string_view text,
     return Problem(std::string(what) + " is longer than 64 bytes");
   }
   if (IsName(text)) {
-    return Quantity{std::string(text), 0};
+    return Quantity{.name = std::string(text), .number = 0};
   }
   const auto number = DecimalIn(text, 0, most);
   if (!number) {
@@ -143,7 +143,7 @@ std::expected<Quantity, std::string> ParseQuantity(std::string_view text,
                    " is not a name or a decimal from 0 to " +
                    std::to_string(static_cast<int>(most)));
   }
-  return Quantity{{}, *number};
+  return Quantity{.name = {}, .number = *number};
 }
 
 constexpr int kHexLetterBase = 10;  // `a` is ten.
@@ -189,7 +189,7 @@ std::optional<Rgba> HexColour(std::string_view text) {
   if (!red || !green || !blue || !alpha) {
     return std::nullopt;
   }
-  return Rgba{*red, *green, *blue, *alpha};
+  return Rgba{.red = *red, .green = *green, .blue = *blue, .alpha = *alpha};
 }
 
 }  // namespace
@@ -218,7 +218,7 @@ std::expected<Offset, std::string> ParseOffset(std::string_view text) {
                    " is not a decimal from -8192 to 8192 or a percentage "
                    "from -100 to 100");
   }
-  return Offset{*number, percent};
+  return Offset{.amount = *number, .percent = percent};
 }
 
 std::expected<Quantity, std::string> ParseSpacing(std::string_view text) {
@@ -231,9 +231,9 @@ std::expected<Quantity, std::string> ParseDuration(std::string_view text) {
 
 ColourValue ParseColourValue(std::string_view text) {
   if (const auto rgba = HexColour(text)) {
-    return {{}, rgba};
+    return {.name = {}, .rgba = rgba};
   }
-  return {std::string(text), std::nullopt};
+  return {.name = std::string(text), .rgba = std::nullopt};
 }
 
 std::expected<AnimatedValue, std::string> ParseAnimated(AnimatedKind kind,
@@ -260,7 +260,7 @@ std::expected<AnimatedValue, std::string> ParseAnimated(AnimatedKind kind,
         return Problem("offsets " + Quoted(text) +
                        " are not two offsets with one space between");
       }
-      return AnimatedValue{OffsetPair{*x, *y}};
+      return AnimatedValue{OffsetPair{.x = *x, .y = *y}};
     }
   }
   return Problem("unknown kind of value");

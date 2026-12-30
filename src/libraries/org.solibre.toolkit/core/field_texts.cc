@@ -160,9 +160,10 @@ NodeState *FieldTexts::Ready(const FieldKey &field) {
   if (held == registered_.end() || held->model != &model) {
     input_.AddField(field, model, *this, max_length);
     if (held == registered_.end()) {
-      registered_.push_back({field, &model, max_length});
+      registered_.push_back(
+          {.field = field, .model = &model, .max_length = max_length});
     } else {
-      *held = {field, &model, max_length};
+      *held = {.field = field, .model = &model, .max_length = max_length};
     }
   } else if (held->max_length != max_length) {
     input_.LimitField(field, max_length);
@@ -436,9 +437,10 @@ void FieldTexts::ChangeArea(const FieldKey &area, const AreaChangeOut &change) {
   const auto inserted = display::scene::TextRope::FromBytes(
       change.text, node->Area()->Allocator());
   if (inserted) {
-    node->Events()->AreaEdited(
-        AppliedEdit{change.start, change.end,
-                    std::make_shared<const AreaTextBody>(*inserted)});
+    node->Events()->AreaEdited(AppliedEdit{
+        .start = change.start,
+        .end = change.end,
+        .inserted = std::make_shared<const AreaTextBody>(*inserted)});
   }
   ReportCaret(area);
 }

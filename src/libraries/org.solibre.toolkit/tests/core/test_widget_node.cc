@@ -44,12 +44,12 @@ void TestOnlyAClickRunsTheClickHandler() {
   WidgetNode node(Kind::kButton, Properties{});
   int clicks = 0;
   node.OnClicked([&] { ++clicks; });
-  node.Region(app::RegionKind::kPressed, Click{0});
-  node.Region(app::RegionKind::kReleased, Click{0});
+  node.Region(app::RegionKind::kPressed, Click{.count = 0});
+  node.Region(app::RegionKind::kReleased, Click{.count = 0});
   Expect(clicks == 0);
-  node.Region(app::RegionKind::kClicked, Click{1});
+  node.Region(app::RegionKind::kClicked, Click{.count = 1});
   Expect(clicks == 1);
-  node.Region(app::RegionKind::kClicked, Click{1});
+  node.Region(app::RegionKind::kClicked, Click{.count = 1});
   Expect(clicks == 2);
 }
 
@@ -58,11 +58,11 @@ void TestAHandlerThatTakesTheCountIsGivenEachClicksAndNoPressOrRelease() {
   WidgetNode node(Kind::kButton, Properties{});
   std::vector<std::uint32_t> counts;
   node.OnClicked([&counts](Click click) { counts.push_back(click.count); });
-  node.Region(app::RegionKind::kPressed, Click{0});
-  node.Region(app::RegionKind::kReleased, Click{0});
+  node.Region(app::RegionKind::kPressed, Click{.count = 0});
+  node.Region(app::RegionKind::kReleased, Click{.count = 0});
   Expect(counts.empty());
-  node.Region(app::RegionKind::kClicked, Click{1});
-  node.Region(app::RegionKind::kClicked, Click{2});
+  node.Region(app::RegionKind::kClicked, Click{.count = 1});
+  node.Region(app::RegionKind::kClicked, Click{.count = 2});
   Expect(counts == (std::vector<std::uint32_t>{1, 2}));
 }
 
@@ -70,8 +70,8 @@ void TestThePlainHandlerRunsOncePerClickWhateverItsCount() {
   WidgetNode node(Kind::kButton, Properties{});
   int clicks = 0;
   node.OnClicked([&] { ++clicks; });
-  node.Region(app::RegionKind::kClicked, Click{1});
-  node.Region(app::RegionKind::kClicked, Click{2});
+  node.Region(app::RegionKind::kClicked, Click{.count = 1});
+  node.Region(app::RegionKind::kClicked, Click{.count = 2});
   Expect(clicks == 2);
 }
 
@@ -81,10 +81,10 @@ void TestEitherFormOfHandlerReplacesTheOther() {
   int counted = 0;
   node.OnClicked([&] { ++plain; });
   node.OnClicked([&](Click /*click*/) { ++counted; });
-  node.Region(app::RegionKind::kClicked, Click{1});
+  node.Region(app::RegionKind::kClicked, Click{.count = 1});
   Expect(plain == 0 && counted == 1);
   node.OnClicked([&] { ++plain; });
-  node.Region(app::RegionKind::kClicked, Click{1});
+  node.Region(app::RegionKind::kClicked, Click{.count = 1});
   Expect(plain == 1 && counted == 1);
 }
 
@@ -94,15 +94,15 @@ void TestAnEmptyPlainHandlerClearsTheClickHandler() {
   int clicks = 0;
   node.OnClicked([&] { ++clicks; });
   node.OnClicked(std::function<void()>{});
-  node.Region(app::RegionKind::kClicked, Click{1});
+  node.Region(app::RegionKind::kClicked, Click{.count = 1});
   Expect(clicks == 0);
 }
 
 void TestANodeWithNoClickHandlerIgnoresEveryRegionEvent() {
   WidgetNode node(Kind::kButton, Properties{});
-  node.Region(app::RegionKind::kPressed, Click{0});
-  node.Region(app::RegionKind::kReleased, Click{0});
-  node.Region(app::RegionKind::kClicked, Click{1});
+  node.Region(app::RegionKind::kPressed, Click{.count = 0});
+  node.Region(app::RegionKind::kReleased, Click{.count = 0});
+  node.Region(app::RegionKind::kClicked, Click{.count = 1});
   Expect(node.State().NodeKind() == Kind::kButton);
 }
 
@@ -114,10 +114,10 @@ void TestAHandlerThatSetsItselfAnotherWhileItRunsRunsToItsEnd() {
     node.OnClicked([&] { ++second; });
     ++first;
   });
-  node.Region(app::RegionKind::kClicked, Click{1});
+  node.Region(app::RegionKind::kClicked, Click{.count = 1});
   Expect(first == 1);
   Expect(second == 0);
-  node.Region(app::RegionKind::kClicked, Click{1});
+  node.Region(app::RegionKind::kClicked, Click{.count = 1});
   Expect(second == 1);
 }
 
@@ -169,11 +169,13 @@ void TestAClickHandlerIsGivenTheModifiersHeldAsTheClickWasMade() {
   std::vector<Click> clicks;
   node.OnClicked([&clicks](Click click) { clicks.push_back(click); });
   const Modifiers shifted = Modifiers::None().With(Modifier::kShift);
-  node.Region(app::RegionKind::kClicked, Click{1, shifted});
-  node.Region(app::RegionKind::kClicked, Click{2, Modifiers::None()});
+  node.Region(app::RegionKind::kClicked,
+              Click{.count = 1, .modifiers = shifted});
+  node.Region(app::RegionKind::kClicked,
+              Click{.count = 2, .modifiers = Modifiers::None()});
   Expect(clicks.size() == 2);
-  Expect(clicks.at(0) == (Click{1, shifted}));
-  Expect(clicks.at(1) == (Click{2, Modifiers::None()}));
+  Expect(clicks.at(0) == (Click{.count = 1, .modifiers = shifted}));
+  Expect(clicks.at(1) == (Click{.count = 2, .modifiers = Modifiers::None()}));
 }
 
 // Covers: toolkit-polish R55: a widget's focus nodes are its input node and
@@ -279,7 +281,12 @@ void TestEachGridHandlerIsGivenTheCellItsEventHappenedOn() {
 
   const auto event = [](GridEventKind kind, std::string text, bool in_bar,
                         bool after_input) {
-    return GridEvent{1, kind, {1, 2}, in_bar, after_input, std::move(text)};
+    return GridEvent{.serial = 1,
+                     .kind = kind,
+                     .cell = {.row = 1, .column = 2},
+                     .in_bar = in_bar,
+                     .after_input = after_input,
+                     .text = std::move(text)};
   };
   node.GridEvent(event(GridEventKind::kSelected, "", false, false));
   node.GridEvent(event(GridEventKind::kStartEdit, "", true, false));

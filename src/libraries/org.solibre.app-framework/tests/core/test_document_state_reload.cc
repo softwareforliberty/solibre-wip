@@ -129,7 +129,7 @@ void TestAReloadedDocumentIsTheFilesAndFollowsIt() {
   ExpectKinds(state.Settled(doc, true), {Kind::kLocate});
   ExpectKinds(state.Located(doc, {.path = kNotes}), {Kind::kReload});
 
-  const Effects done = state.Reloaded(doc, FileId{1, 11});
+  const Effects done = state.Reloaded(doc, FileId{.device = 1, .inode = 11});
 
   ExpectKinds(done, {Kind::kRetitle, Kind::kFollow});
   if (done.size() != 2) {
@@ -139,7 +139,8 @@ void TestAReloadedDocumentIsTheFilesAndFollowsIt() {
   Expect(done[1].doc == doc);
   Expect(done[1].path == kNotes);
   Expect(!state.Find(doc)->edited);
-  Expect(state.Find(doc)->file == std::optional(FileId{1, 11}));
+  Expect(state.Find(doc)->file ==
+         std::optional(FileId{.device = 1, .inode = 11}));
 }
 
 void TestAReloadOfAnUneditedDocumentChangesNoTitle() {
@@ -147,7 +148,8 @@ void TestAReloadOfAnUneditedDocumentChangesNoTitle() {
   const DocId doc = OpenTracked(state, kNotes, 10);
   ExpectKinds(LocatedAt(state, doc, kNotes), {Kind::kReload});
 
-  ExpectKinds(state.Reloaded(doc, FileId{1, 11}), {Kind::kFollow});
+  ExpectKinds(state.Reloaded(doc, FileId{.device = 1, .inode = 11}),
+              {Kind::kFollow});
 }
 
 void TestAFailedReadShowsTheAlertAnOpenShowsAndLeavesTheDocumentEdited() {
@@ -193,7 +195,8 @@ void TestAChangedBetweenThePressAndTheReadIsDropped() {
   Expect(state.Changed(doc).empty());
   ExpectKinds(state.Located(doc, {.path = kNotes}), {Kind::kReload});
 
-  ExpectKinds(state.Reloaded(doc, FileId{1, 11}), {Kind::kFollow});
+  ExpectKinds(state.Reloaded(doc, FileId{.device = 1, .inode = 11}),
+              {Kind::kFollow});
   Expect(state.Alerts().empty());
 }
 
@@ -205,7 +208,7 @@ void TestAChangedWhileTheFileIsReadWaitsForTheReadsEnd() {
   Expect(state.Changed(doc).empty());
   Expect(state.Changed(doc).empty());
 
-  const Effects done = state.Reloaded(doc, FileId{1, 11});
+  const Effects done = state.Reloaded(doc, FileId{.device = 1, .inode = 11});
 
   ExpectKinds(done, {Kind::kFollow, Kind::kShowAlert});
   if (done.size() != 2) {

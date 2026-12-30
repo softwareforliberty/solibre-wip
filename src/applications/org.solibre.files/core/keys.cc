@@ -34,12 +34,24 @@ struct Binding {
 };
 
 constexpr std::array kBindings{
-    Binding{kF2, Needs::kNoSuperAltOrCtrl, KeyCommand::kRename},
-    Binding{kReturn, Needs::kNoSuperAltOrCtrl, KeyCommand::kRename},
-    Binding{kKeypadEnter, Needs::kNoSuperAltOrCtrl, KeyCommand::kRename},
-    Binding{kBackSpace, Needs::kSuperAlone, KeyCommand::kMoveToTrash},
-    Binding{kPeriod, Needs::kSuperAndShift, KeyCommand::kToggleHidden},
-    Binding{kGreater, Needs::kSuperAndShift, KeyCommand::kToggleHidden},
+    Binding{.keysym = kF2,
+            .needs = Needs::kNoSuperAltOrCtrl,
+            .command = KeyCommand::kRename},
+    Binding{.keysym = kReturn,
+            .needs = Needs::kNoSuperAltOrCtrl,
+            .command = KeyCommand::kRename},
+    Binding{.keysym = kKeypadEnter,
+            .needs = Needs::kNoSuperAltOrCtrl,
+            .command = KeyCommand::kRename},
+    Binding{.keysym = kBackSpace,
+            .needs = Needs::kSuperAlone,
+            .command = KeyCommand::kMoveToTrash},
+    Binding{.keysym = kPeriod,
+            .needs = Needs::kSuperAndShift,
+            .command = KeyCommand::kToggleHidden},
+    Binding{.keysym = kGreater,
+            .needs = Needs::kSuperAndShift,
+            .command = KeyCommand::kToggleHidden},
 };
 
 bool Holds(Needs needs, toolkit::Modifiers held) {

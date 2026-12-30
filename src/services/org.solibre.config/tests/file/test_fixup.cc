@@ -68,7 +68,7 @@ KeySpec Key(Kind kind, Value fallback, Constraints constraints = {}) {
 }
 
 KeySpec Plain(Base base, Value fallback) {
-  return Key(Kind{base, false}, std::move(fallback));
+  return Key(Kind{.base = base, .list = false}, std::move(fallback));
 }
 
 // What reading `text` as a key of `spec` gives.
@@ -154,7 +154,8 @@ void TestAnIntOutsideItsRangeIsInvalid() {
   range.has_range = true;
   range.int_min = 1;
   range.int_max = 10;
-  const KeySpec spec = Key(Kind{Base::kInt, false}, Value::Int(5), range);
+  const KeySpec spec =
+      Key(Kind{.base = Base::kInt, .list = false}, Value::Int(5), range);
   ExpectValue(spec, "k 1", Value::Int(1));
   ExpectValue(spec, "k 10", Value::Int(10));
   ExpectInvalid(spec, "k 0");
@@ -177,7 +178,8 @@ void TestADoubleOutsideItsRangeIsInvalid() {
   range.has_range = true;
   range.min = 0.5;
   range.max = 100.0;
-  const KeySpec spec = Key(Kind{Base::kDouble, false}, Value::Double(3), range);
+  const KeySpec spec =
+      Key(Kind{.base = Base::kDouble, .list = false}, Value::Double(3), range);
   ExpectValue(spec, "k 0.5", Value::Double(0.5));
   ExpectInvalid(spec, "k 0.25");
   ExpectInvalid(spec, "k 100.5");
@@ -187,7 +189,7 @@ void TestAStringIsAStringWithinItsLength() {
   Constraints limit;
   limit.max_length = 3;
   const KeySpec spec =
-      Key(Kind{Base::kString, false}, Value::String(""), limit);
+      Key(Kind{.base = Base::kString, .list = false}, Value::String(""), limit);
   ExpectValue(spec, "k \"abc\"", Value::String("abc"));
   ExpectValue(spec, "k \"\"", Value::String(""));
   ExpectInvalid(spec, "k \"abcd\"");
@@ -198,8 +200,8 @@ void TestAStringIsAStringWithinItsLength() {
 void TestAnEnumIsAStringNamingOneOfTheValues() {
   Constraints names;
   names.enum_names = {"brush", "pen"};
-  const KeySpec spec =
-      Key(Kind{Base::kEnum, false}, Value::String("brush"), names);
+  const KeySpec spec = Key(Kind{.base = Base::kEnum, .list = false},
+                           Value::String("brush"), names);
   ExpectValue(spec, "k \"pen\"", Value::String("pen"));
   ExpectInvalid(spec, "k \"eraser\"");
   ExpectInvalid(spec, "k 1");
@@ -223,7 +225,8 @@ void TestAColourIsAHashAndSixOrEightDigitsEitherCase() {
 void TestAListTakesOneArgumentPerElementAndNoneWhenEmpty() {
   Constraints count;
   count.max_count = 3;
-  const KeySpec spec = Key(Kind{Base::kInt, true}, Value::List({}), count);
+  const KeySpec spec =
+      Key(Kind{.base = Base::kInt, .list = true}, Value::List({}), count);
   ExpectValue(spec, "k", Value::List({}));
   ExpectValue(spec, "k 1 2 3",
               Value::List({Scalar(std::int64_t{1}), Scalar(std::int64_t{2}),
@@ -238,7 +241,8 @@ void TestEachElementOfAListMeetsTheElementsConstraints() {
   both.has_range = true;
   both.int_min = 0;
   both.int_max = 5;
-  const KeySpec spec = Key(Kind{Base::kInt, true}, Value::List({}), both);
+  const KeySpec spec =
+      Key(Kind{.base = Base::kInt, .list = true}, Value::List({}), both);
   ExpectInvalid(spec, "k 1 6");
   ExpectValid(spec, "k 5 0");
 }
@@ -256,7 +260,8 @@ void TestAScalarHasOneArgumentAndNothingElse() {
 void TestAListWithPropertiesOrChildrenIsInvalid() {
   Constraints count;
   count.max_count = 3;
-  const KeySpec spec = Key(Kind{Base::kInt, true}, Value::List({}), count);
+  const KeySpec spec =
+      Key(Kind{.base = Base::kInt, .list = true}, Value::List({}), count);
   ExpectInvalid(spec, "k 1 extra=2");
   ExpectInvalid(spec, "k 1 { child }");
 }

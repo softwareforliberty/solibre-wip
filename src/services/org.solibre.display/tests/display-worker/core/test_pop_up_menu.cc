@@ -49,10 +49,11 @@ std::vector<NodeId> Added(const std::vector<app::FromApp> &messages,
 }
 
 Items SomeItems() {
-  return {{7, "Copy", true, "Super+C"},
-          {0, "", true, ""},
-          {8, "Paste", false, "Super+V"},
-          {9, "Delete", true, ""}};
+  return {
+      {.item = 7, .title = "Copy", .enabled = true, .shortcut = "Super+C"},
+      {.item = 0, .title = "", .enabled = true, .shortcut = ""},
+      {.item = 8, .title = "Paste", .enabled = false, .shortcut = "Super+V"},
+      {.item = 9, .title = "Delete", .enabled = true, .shortcut = ""}};
 }
 
 PopUpMenu Menu() {
@@ -61,12 +62,26 @@ PopUpMenu Menu() {
   return *made;
 }
 
+// Creates the window 1 in `trees`, which a menu's messages build into.
+void CreateTheWindow(SceneTrees &trees) {
+  const app::CreateWindow create{.window = 1,
+                                 .title = "menu",
+                                 .width = 200,
+                                 .height = 120,
+                                 .min_width = 64,
+                                 .min_height = 64,
+                                 .resizable = false,
+                                 .kind = app::WindowKind::kNormal,
+                                 .x = 0,
+                                 .y = 0,
+                                 .anchor = -1};
+  Expect(trees.Apply(create).has_value());
+}
+
 // Covers: toolkit-parts R24
 void TestTheMessagesAreAcceptedAndMakeTheMenusNodes() {
   SceneTrees trees(1);
-  const app::CreateWindow create{
-      1, "menu", 200, 120, 64, 64, false, app::WindowKind::kNormal, 0, 0, -1};
-  Expect(trees.Apply(create).has_value());
+  CreateTheWindow(trees);
   const std::vector<app::FromApp> messages = Menu().Build(1);
   for (const app::FromApp &message : messages) {
     Expect(trees.Apply(message).has_value());
@@ -114,9 +129,15 @@ void TestNoMenuIsMadeFromItemsTheRulesRefuse() {
 // Covers: toolkit-parts R24: the root is at most 480 units wide and its
 // texts end in an ellipsis where they are cut, the title first.
 void TestTheLargestMenuIsWithinTheBoundsAndItsTextsAreCutWithAnEllipsis() {
+  // The most items a pop-up holds, each with the longest title (R26).
+  constexpr std::uint32_t kMostItems = 32;
+  constexpr std::size_t kLongestTitle = 64;
   Items items;
-  for (std::uint32_t i = 1; i <= 32; ++i) {
-    items.push_back({i, std::string(64, 'W'), true, "Super+Shift+W"});
+  for (std::uint32_t i = 1; i <= kMostItems; ++i) {
+    items.push_back({.item = i,
+                     .title = std::string(kLongestTitle, 'W'),
+                     .enabled = true,
+                     .shortcut = "Super+Shift+W"});
   }
   auto made = PopUpMenu::Make(items);
   Expect(made.has_value());
@@ -282,9 +303,7 @@ void TestACheckedMenusMessagesAreAcceptedByTheRules() {
   auto made = PopUpMenu::Make(items);
   Expect(made.has_value());
   SceneTrees trees(1);
-  const app::CreateWindow create{
-      1, "menu", 200, 120, 64, 64, false, app::WindowKind::kNormal, 0, 0, -1};
-  Expect(trees.Apply(create).has_value());
+  CreateTheWindow(trees);
   for (const app::FromApp &message : made->Build(1)) {
     Expect(trees.Apply(message).has_value());
   }
@@ -292,8 +311,18 @@ void TestACheckedMenusMessagesAreAcceptedByTheRules() {
 
 // Covers: toolkit-showcase R25: the items an app sends keep their check.
 void TestTheWireItemsKeepTheirCheck() {
-  const std::vector<app::MenuItem> items{{7, "Copy", true, "", true, true},
-                                         {8, "Paste", true, "", true, false}};
+  const std::vector<app::MenuItem> items{{.item = 7,
+                                          .title = "Copy",
+                                          .enabled = true,
+                                          .shortcut = "",
+                                          .checkable = true,
+                                          .checked = true},
+                                         {.item = 8,
+                                          .title = "Paste",
+                                          .enabled = true,
+                                          .shortcut = "",
+                                          .checkable = true,
+                                          .checked = false}};
   auto made = PopUpMenu::FromWire(items);
   Expect(made.has_value());
   std::size_t checks = 0;
@@ -307,7 +336,10 @@ void TestTheWireItemsKeepTheirCheck() {
 Items ManyItems() {
   Items items;
   for (std::uint32_t i = 0; i < 30; ++i) {
-    items.push_back({i + 1, "Item " + std::to_string(i), true, ""});
+    items.push_back({.item = i + 1,
+                     .title = "Item " + std::to_string(i),
+                     .enabled = true,
+                     .shortcut = ""});
   }
   return items;
 }
@@ -464,9 +496,12 @@ void TestAScrollingMenuIsAsTallAsItsRoom() {
 
 Items WithASubmenu() {
   Items items = SomeItems();
-  scene::MenuItemSpec recent{10, "Open Recent", true, ""};
+  scene::MenuItemSpec recent{
+      .item = 10, .title = "Open Recent", .enabled = true, .shortcut = ""};
   recent.is_submenu = true;
-  recent.submenu = {{11, "One", true, ""}, {12, "Two", true, ""}};
+  recent.submenu = {
+      {.item = 11, .title = "One", .enabled = true, .shortcut = ""},
+      {.item = 12, .title = "Two", .enabled = true, .shortcut = ""}};
   items.push_back(recent);
   return items;
 }
@@ -474,9 +509,11 @@ Items WithASubmenu() {
 // As `WithASubmenu`, and a disabled submenu item, 13, after it.
 Items WithADisabledSubmenuToo() {
   Items items = WithASubmenu();
-  scene::MenuItemSpec off{13, "Off", false, ""};
+  scene::MenuItemSpec off{
+      .item = 13, .title = "Off", .enabled = false, .shortcut = ""};
   off.is_submenu = true;
-  off.submenu = {{14, "Never", true, ""}};
+  off.submenu = {
+      {.item = 14, .title = "Never", .enabled = true, .shortcut = ""}};
   items.push_back(off);
   return items;
 }
@@ -540,10 +577,11 @@ void TestTheRowAtAHeightIsAnItemASeparatorOrNone() {
   auto made = PopUpMenu::MakeMenuWindow(WithADisabledSubmenuToo());
   Expect(made.has_value());
   static_cast<void>(made->Build(1));
-  Expect(made->RowAt(10) == PopUpMenu::Row{7, false});
-  Expect(made->RowAt(30) == PopUpMenu::Row{0, false});
-  Expect(made->RowAt(100) == PopUpMenu::Row{10, true});
-  Expect(made->RowAt(120) == PopUpMenu::Row{13, false});
+  Expect(made->RowAt(10) == PopUpMenu::Row{.item = 7, .opens_submenu = false});
+  Expect(made->RowAt(30) == PopUpMenu::Row{.item = 0, .opens_submenu = false});
+  Expect(made->RowAt(100) == PopUpMenu::Row{.item = 10, .opens_submenu = true});
+  Expect(made->RowAt(120) ==
+         PopUpMenu::Row{.item = 13, .opens_submenu = false});
   Expect(!made->RowAt(2).has_value());
   Expect(!made->RowAt(200).has_value());
 }

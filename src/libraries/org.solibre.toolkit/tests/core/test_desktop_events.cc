@@ -35,23 +35,45 @@ using solibre::toolkit::detail::DesktopEvents;
 // jscpd:ignore-end
 
 app::FoundApp Found(std::uint32_t place, const std::string &name) {
-  return app::FoundApp{place,         3, "org." + name, name, "/bundle/" + name,
-                       name + "-icon"};
+  return app::FoundApp{.app = place,
+                       .count = 3,
+                       .id = "org." + name,
+                       .name = name,
+                       .bundle = "/bundle/" + name,
+                       .icon = name + "-icon"};
 }
 
 app::AppState State(std::uint32_t place, app::RunState state,
                     std::uint32_t windows) {
-  return app::AppState{place, state, windows};
+  return app::AppState{.app = place, .state = state, .windows = windows};
 }
 
-// A focused set of the app with one menu of one item, the whole of it.
+// The start of a focused set: the app not in its settings, then its first
+// menu, titled `title`, of `count` items.
+void FocusMenu(DesktopEvents &events, std::int32_t place,
+               const std::string &title, std::uint32_t count) {
+  events.On(app::FocusedApp{.app = place, .settings = false});
+  events.On(app::FocusedMenu{.menu = 0, .title = title, .count = count});
+}
+
+// The one item of the first menu, Open, the whole of its list.
+app::FocusedMenuItems OpenItem() {
+  return app::FocusedMenuItems{
+      .target = 0,
+      .list = 0,
+      .count = 1,
+      .items = {app::MenuItem{
+          .item = 7, .title = "Open", .enabled = true, .shortcut = "Super+O"}}};
+}
+
+// A focused set of the app with one menu, titled `title`, of one item, the
+// whole of it.
 void FocusSet(DesktopEvents &events, std::int32_t place, bool settings,
-              const std::string &menu) {
-  events.On(app::FocusedApp{place, settings});
-  events.On(app::FocusedMenu{0, menu, 1});
-  events.On(app::FocusedMenuItems{
-      0, 0, 1, {app::MenuItem{7, "Open", true, "Super+O"}}});
-  events.On(app::FocusedMenuItemsEnd{0, 0});
+              const std::string &title) {
+  events.On(app::FocusedApp{.app = place, .settings = settings});
+  events.On(app::FocusedMenu{.menu = 0, .title = title, .count = 1});
+  events.On(OpenItem());
+  events.On(app::FocusedMenuItemsEnd{.target = 0, .list = 0});
   events.On(app::FocusedMenusEnd{});
 }
 
@@ -59,9 +81,13 @@ void FocusSet(DesktopEvents &events, std::int32_t place, bool settings,
 FocusedAppInfo OneMenu(std::size_t place, bool settings,
                        const std::string &menu) {
   return FocusedAppInfo{
-      place,
-      settings,
-      {MenuInfo{menu, {MenuItemInfo{7, "Open", true, "Super+O"}}}}};
+      .app = place,
+      .settings = settings,
+      .menus = {MenuInfo{.title = menu,
+                         .items = {MenuItemInfo{.item = 7,
+                                                .title = "Open",
+                                                .enabled = true,
+                                                .shortcut = "Super+O"}}}}};
 }
 
 // Whether the `place`th of `all` is `expected`, and there is one.
@@ -99,18 +125,27 @@ void TestMessagesAreGivenAsTheValuesTheyCarryWhenHandlersAreSet() {
   events.On(app::Dismiss{});
 
   Expect(heard.found.size() == 1);
-  Expect(Is(
-      heard.found, 0,
-      FoundAppInfo{2, 3, "org.files", "files", "/bundle/files", "files-icon"}));
+  Expect(Is(heard.found, 0,
+            FoundAppInfo{.app = 2,
+                         .count = 3,
+                         .id = "org.files",
+                         .name = "files",
+                         .bundle = "/bundle/files",
+                         .icon = "files-icon"}));
   Expect(heard.states.size() == 1);
-  Expect(Is(heard.states, 0, AppStateInfo{2, AppRunState::kNotResponding, 4}));
+  Expect(Is(heard.states, 0,
+            AppStateInfo{
+                .app = 2, .state = AppRunState::kNotResponding, .windows = 4}));
   Expect(heard.focused.size() == 1);
-  Expect(
-      Is(heard.focused, 0,
-         FocusedAppInfo{
-             2,
-             true,
-             {MenuInfo{"File", {MenuItemInfo{7, "Open", true, "Super+O"}}}}}));
+  Expect(Is(heard.focused, 0,
+            FocusedAppInfo{.app = 2,
+                           .settings = true,
+                           .menus = {MenuInfo{.title = "File",
+                                              .items = {MenuItemInfo{
+                                                  .item = 7,
+                                                  .title = "Open",
+                                                  .enabled = true,
+                                                  .shortcut = "Super+O"}}}}}));
   Expect(heard.dismissed == 1);
 }
 
@@ -123,10 +158,18 @@ void TestEveryRunStateIsMapped() {
   events.On(State(0, app::RunState::kRunning, 1));
   events.On(State(0, app::RunState::kNotResponding, 1));
   Expect(heard.states.size() == 4);
-  Expect(Is(heard.states, 0, AppStateInfo{0, AppRunState::kStopped, 0}));
-  Expect(Is(heard.states, 1, AppStateInfo{0, AppRunState::kStarting, 0}));
-  Expect(Is(heard.states, 2, AppStateInfo{0, AppRunState::kRunning, 1}));
-  Expect(Is(heard.states, 3, AppStateInfo{0, AppRunState::kNotResponding, 1}));
+  Expect(
+      Is(heard.states, 0,
+         AppStateInfo{.app = 0, .state = AppRunState::kStopped, .windows = 0}));
+  Expect(Is(
+      heard.states, 1,
+      AppStateInfo{.app = 0, .state = AppRunState::kStarting, .windows = 0}));
+  Expect(
+      Is(heard.states, 2,
+         AppStateInfo{.app = 0, .state = AppRunState::kRunning, .windows = 1}));
+  Expect(Is(heard.states, 3,
+            AppStateInfo{
+                .app = 0, .state = AppRunState::kNotResponding, .windows = 1}));
 }
 
 void TestWhatCameBeforeAHandlerIsGivenWhenItIsSet() {
@@ -143,12 +186,26 @@ void TestWhatCameBeforeAHandlerIsGivenWhenItIsSet() {
   // In dock order, whatever the order they came in.
   Expect(heard.found.size() == 2);
   Expect(Is(heard.found, 0,
-            FoundAppInfo{0, 3, "org.a", "a", "/bundle/a", "a-icon"}));
+            FoundAppInfo{.app = 0,
+                         .count = 3,
+                         .id = "org.a",
+                         .name = "a",
+                         .bundle = "/bundle/a",
+                         .icon = "a-icon"}));
   Expect(Is(heard.found, 1,
-            FoundAppInfo{1, 3, "org.b", "b", "/bundle/b", "b-icon"}));
+            FoundAppInfo{.app = 1,
+                         .count = 3,
+                         .id = "org.b",
+                         .name = "b",
+                         .bundle = "/bundle/b",
+                         .icon = "b-icon"}));
   Expect(heard.states.size() == 2);
-  Expect(Is(heard.states, 0, AppStateInfo{0, AppRunState::kStarting, 0}));
-  Expect(Is(heard.states, 1, AppStateInfo{1, AppRunState::kRunning, 2}));
+  Expect(Is(
+      heard.states, 0,
+      AppStateInfo{.app = 0, .state = AppRunState::kStarting, .windows = 0}));
+  Expect(
+      Is(heard.states, 1,
+         AppStateInfo{.app = 1, .state = AppRunState::kRunning, .windows = 2}));
   Expect(heard.focused.size() == 1);
   Expect(Is(heard.focused, 0, OneMenu(1, false, "Edit")));
 }
@@ -167,9 +224,16 @@ void TestOnlyTheNewestOfEachAppIsKept() {
 
   Expect(heard.found.size() == 1);
   Expect(Is(heard.found, 0,
-            FoundAppInfo{0, 3, "org.new", "new", "/bundle/new", "new-icon"}));
+            FoundAppInfo{.app = 0,
+                         .count = 3,
+                         .id = "org.new",
+                         .name = "new",
+                         .bundle = "/bundle/new",
+                         .icon = "new-icon"}));
   Expect(heard.states.size() == 1);
-  Expect(Is(heard.states, 0, AppStateInfo{0, AppRunState::kRunning, 3}));
+  Expect(
+      Is(heard.states, 0,
+         AppStateInfo{.app = 0, .state = AppRunState::kRunning, .windows = 3}));
   Expect(heard.focused.size() == 1);
   Expect(Is(heard.focused, 0, OneMenu(1, true, "Second")));
 }
@@ -190,22 +254,31 @@ void TestAFocusedSetIsGatheredIntoOneCall() {
   Heard heard;
   Listen(events, heard);
 
-  events.On(app::FocusedApp{3, false});
+  events.On(app::FocusedApp{.app = 3, .settings = false});
   Expect(heard.focused.empty());
-  events.On(app::FocusedMenu{0, "One", 0});
-  events.On(app::FocusedMenu{1, "Two", 1});
-  events.On(app::FocusedMenuItems{1, 0, 1, {app::MenuItem{0, "", true, ""}}});
-  events.On(app::FocusedMenuItemsEnd{1, 0});
+  events.On(app::FocusedMenu{.menu = 0, .title = "One", .count = 0});
+  events.On(app::FocusedMenu{.menu = 1, .title = "Two", .count = 1});
+  events.On(app::FocusedMenuItems{
+      .target = 1,
+      .list = 0,
+      .count = 1,
+      .items = {app::MenuItem{
+          .item = 0, .title = "", .enabled = true, .shortcut = ""}}});
+  events.On(app::FocusedMenuItemsEnd{.target = 1, .list = 0});
   Expect(heard.focused.empty());
   events.On(app::FocusedMenusEnd{});
 
   Expect(heard.focused.size() == 1);
   Expect(Is(heard.focused, 0,
             FocusedAppInfo{
-                3,
-                false,
-                {MenuInfo{"One", {}},
-                 MenuInfo{"Two", {MenuItemInfo{0, std::nullopt, true, ""}}}}}));
+                .app = 3,
+                .settings = false,
+                .menus = {MenuInfo{.title = "One", .items = {}},
+                          MenuInfo{.title = "Two",
+                                   .items = {MenuItemInfo{.item = 0,
+                                                          .title = std::nullopt,
+                                                          .enabled = true,
+                                                          .shortcut = ""}}}}}));
 }
 
 // Covers: file-tracking R42: a menu's items come in batches, each added to the
@@ -214,27 +287,47 @@ void TestABatchedMenuIsGatheredIntoOneCall() {
   DesktopEvents events;
   Heard heard;
   Listen(events, heard);
-  events.On(app::FocusedApp{2, false});
-  events.On(app::FocusedMenu{0, "File", 3});
-  events.On(app::FocusedMenuItems{0, 0, 3, {app::MenuItem{1, "A", true, ""}}});
+  FocusMenu(events, 2, "File", 3);
   events.On(app::FocusedMenuItems{
-      0,
-      0,
-      3,
-      {app::MenuItem{2, "B", true, ""}, app::MenuItem{0, "", true, ""}}});
-  events.On(app::FocusedMenuItemsEnd{0, 0});
-  events.On(app::FocusedMenuItems{0, 2, 1, {app::MenuItem{9, "C", true, ""}}});
-  events.On(app::FocusedMenuItemsEnd{0, 2});
+      .target = 0,
+      .list = 0,
+      .count = 3,
+      .items = {app::MenuItem{
+          .item = 1, .title = "A", .enabled = true, .shortcut = ""}}});
+  events.On(app::FocusedMenuItems{
+      .target = 0,
+      .list = 0,
+      .count = 3,
+      .items = {app::MenuItem{
+                    .item = 2, .title = "B", .enabled = true, .shortcut = ""},
+                app::MenuItem{
+                    .item = 0, .title = "", .enabled = true, .shortcut = ""}}});
+  events.On(app::FocusedMenuItemsEnd{.target = 0, .list = 0});
+  events.On(app::FocusedMenuItems{
+      .target = 0,
+      .list = 2,
+      .count = 1,
+      .items = {app::MenuItem{
+          .item = 9, .title = "C", .enabled = true, .shortcut = ""}}});
+  events.On(app::FocusedMenuItemsEnd{.target = 0, .list = 2});
   events.On(app::FocusedMenusEnd{});
   Expect(heard.focused.size() == 1);
   Expect(Is(
       heard.focused, 0,
-      FocusedAppInfo{2,
-                     false,
-                     {MenuInfo{"File",
-                               {MenuItemInfo{1, "A", true, ""},
-                                MenuItemInfo{2, "B", true, ""},
-                                MenuItemInfo{0, std::nullopt, true, ""}}}}}));
+      FocusedAppInfo{
+          .app = 2,
+          .settings = false,
+          .menus = {MenuInfo{
+              .title = "File",
+              .items = {
+                  MenuItemInfo{
+                      .item = 1, .title = "A", .enabled = true, .shortcut = ""},
+                  MenuItemInfo{
+                      .item = 2, .title = "B", .enabled = true, .shortcut = ""},
+                  MenuItemInfo{.item = 0,
+                               .title = std::nullopt,
+                               .enabled = true,
+                               .shortcut = ""}}}}}));
 }
 
 // Covers: file-tracking R42: a focused set the desktop can't hold for want of
@@ -247,13 +340,11 @@ void TestASetThatCannotBeHeldIsDroppedAndTheLastKept() {
   FocusSet(events, 3, false, "One");
   Expect(heard.focused.size() == 1);
 
-  events.On(app::FocusedApp{4, false});
-  events.On(app::FocusedMenu{0, "Two", 1});
+  FocusMenu(events, 4, "Two", 1);
   memory.Fail(true);
-  events.On(app::FocusedMenuItems{
-      0, 0, 1, {app::MenuItem{7, "Open", true, "Super+O"}}});
+  events.On(OpenItem());
   memory.Fail(false);
-  events.On(app::FocusedMenuItemsEnd{0, 0});
+  events.On(app::FocusedMenuItemsEnd{.target = 0, .list = 0});
   events.On(app::FocusedMenusEnd{});
   Expect(heard.focused.size() == 1);
 
@@ -267,17 +358,28 @@ void TestASubmenuItemIsGivenWithItsItems() {
   DesktopEvents events;
   Heard heard;
   Listen(events, heard);
-  events.On(app::FocusedApp{2, false});
-  events.On(app::FocusedMenu{0, "File", 1});
+  FocusMenu(events, 2, "File", 1);
+  events.On(app::FocusedMenuItems{.target = 0,
+                                  .list = 0,
+                                  .count = 1,
+                                  .items = {app::MenuItem{.item = 5,
+                                                          .title = "Recent",
+                                                          .enabled = true,
+                                                          .shortcut = "",
+                                                          .checkable = false,
+                                                          .checked = false,
+                                                          .submenu = true}}});
+  events.On(app::FocusedMenuItemsEnd{.target = 0, .list = 0});
   events.On(app::FocusedMenuItems{
-      0, 0, 1, {app::MenuItem{5, "Recent", true, "", false, false, true}}});
-  events.On(app::FocusedMenuItemsEnd{0, 0});
-  events.On(app::FocusedMenuItems{
-      0,
-      5,
-      2,
-      {app::MenuItem{6, "A", true, ""}, app::MenuItem{7, "B", true, ""}}});
-  events.On(app::FocusedMenuItemsEnd{0, 5});
+      .target = 0,
+      .list = 5,
+      .count = 2,
+      .items = {
+          app::MenuItem{
+              .item = 6, .title = "A", .enabled = true, .shortcut = ""},
+          app::MenuItem{
+              .item = 7, .title = "B", .enabled = true, .shortcut = ""}}});
+  events.On(app::FocusedMenuItemsEnd{.target = 0, .list = 5});
   events.On(app::FocusedMenusEnd{});
   Expect(heard.focused.size() == 1);
   const MenuItemInfo recent = heard.focused.at(0).menus.at(0).items.at(0);
@@ -292,16 +394,29 @@ void TestACheckableItemsMarkIsGivenAndOthersHaveNone() {
   DesktopEvents events;
   Heard heard;
   Listen(events, heard);
-  events.On(app::FocusedApp{0, false});
-  events.On(app::FocusedMenu{0, "View", 3});
-  events.On(app::FocusedMenuItems{
-      0,
-      0,
-      3,
-      {app::MenuItem{1, "Bars", true, "", true, true},
-       app::MenuItem{2, "Tabs", true, "", true, false},
-       app::MenuItem{3, "Plain", true, "", false, false}}});
-  events.On(app::FocusedMenuItemsEnd{0, 0});
+  FocusMenu(events, 0, "View", 3);
+  events.On(app::FocusedMenuItems{.target = 0,
+                                  .list = 0,
+                                  .count = 3,
+                                  .items = {app::MenuItem{.item = 1,
+                                                          .title = "Bars",
+                                                          .enabled = true,
+                                                          .shortcut = "",
+                                                          .checkable = true,
+                                                          .checked = true},
+                                            app::MenuItem{.item = 2,
+                                                          .title = "Tabs",
+                                                          .enabled = true,
+                                                          .shortcut = "",
+                                                          .checkable = true,
+                                                          .checked = false},
+                                            app::MenuItem{.item = 3,
+                                                          .title = "Plain",
+                                                          .enabled = true,
+                                                          .shortcut = "",
+                                                          .checkable = false,
+                                                          .checked = false}}});
+  events.On(app::FocusedMenuItemsEnd{.target = 0, .list = 0});
   events.On(app::FocusedMenusEnd{});
 
   Expect(heard.focused.size() == 1);
@@ -315,7 +430,7 @@ void TestNoFocusedAppIsNoPlace() {
   DesktopEvents events;
   Heard heard;
   Listen(events, heard);
-  events.On(app::FocusedApp{-1, false});
+  events.On(app::FocusedApp{.app = -1, .settings = false});
   events.On(app::FocusedMenusEnd{});
   Expect(heard.focused.size() == 1);
   Expect(Is(heard.focused, 0, FocusedAppInfo{}));
@@ -326,11 +441,12 @@ void TestASetThatBeganAfterAnEarlierOneStartsAgainFromNothing() {
   Heard heard;
   Listen(events, heard);
   FocusSet(events, 0, true, "Old");
-  events.On(app::FocusedApp{1, false});
+  events.On(app::FocusedApp{.app = 1, .settings = false});
   events.On(app::FocusedMenusEnd{});
   Expect(heard.focused.size() == 2);
   Expect(Is(heard.focused, 0, OneMenu(0, true, "Old")));
-  Expect(Is(heard.focused, 1, FocusedAppInfo{1, false, {}}));
+  Expect(Is(heard.focused, 1,
+            FocusedAppInfo{.app = 1, .settings = false, .menus = {}}));
 }
 
 void TestADismissBeforeItsHandlerIsDropped() {
@@ -383,7 +499,12 @@ void TestAnAppWithNoIconHasNone() {
   DesktopEvents events;
   Heard heard;
   Listen(events, heard);
-  events.On(app::FoundApp{0, 1, "org.a", "a", "/bundle/a", ""});
+  events.On(app::FoundApp{.app = 0,
+                          .count = 1,
+                          .id = "org.a",
+                          .name = "a",
+                          .bundle = "/bundle/a",
+                          .icon = ""});
   Expect(heard.found.size() == 1);
   Expect(!heard.found.at(0).icon.has_value());
 }

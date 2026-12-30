@@ -55,7 +55,7 @@ void ExpectSaysWhenItCannotMakeTheWindow(const Run &run,
                                          const std::string &line) {
   // A window of the least size, so 256 of them are well within the display's
   // device pixels.
-  constexpr Size kSmall{64, 64};
+  constexpr Size kSmall{.width = 64, .height = 64};
   Harness harness;
   // A connection holds at most 256 windows, so the app's is the 257th.
   constexpr int kWindowsAlreadyMade = 256;

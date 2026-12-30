@@ -60,11 +60,20 @@ Select<int> &PlaceSelect(Harness &harness) {
 }
 
 Batch Click() {
-  return Messages(app::Region{1, kSelect, app::RegionKind::kClicked, 1});
+  return Messages(app::Region{.window = 1,
+                              .region = kSelect,
+                              .kind = app::RegionKind::kClicked,
+                              .count = 1});
 }
 
 Batch KeyDown(std::uint32_t keysym) {
-  return Messages(app::Key{1, keysym, "", true, false, 0, kSelect});
+  return Messages(app::Key{.window = 1,
+                           .keysym = keysym,
+                           .text = "",
+                           .pressed = true,
+                           .repeat = false,
+                           .modifiers = 0,
+                           .focus = kSelect});
 }
 
 std::string TitleOf(Harness &harness) {
@@ -113,7 +122,8 @@ void TestAPickSelectsRetitlesAndTellsTheApp() {
   std::vector<int> heard;
   const Select<int> &select = PlaceHeardSelect(harness, heard);
 
-  Expect(harness.Run({Click(), Messages(app::PopUpAnswer{2, 4})}) == 1);
+  Expect(harness.Run({Click(), Messages(app::PopUpAnswer{.pop_up = 2,
+                                                         .item = 4})}) == 1);
 
   Expect(select.Selected() == std::optional<int>(3));
   Expect(TitleOf(harness) == "Large");
@@ -124,8 +134,9 @@ void TestTheNextMenuChecksTheNewSelection() {
   Harness harness;
   (void)PlaceSelect(harness);
 
-  Expect(harness.Run({Click(), Messages(app::PopUpAnswer{2, 2}), Click()}) ==
-         1);
+  Expect(
+      harness.Run({Click(), Messages(app::PopUpAnswer{.pop_up = 2, .item = 2}),
+                   Click()}) == 1);
 
   const auto opens = SentOf<app::OpenPopUp>(harness.Platform());
   Expect(opens.size() == 2);
@@ -138,7 +149,8 @@ void TestNothingChosenChangesNothing() {
   int heard = 0;
   select.OnChanged([&heard](int) { ++heard; });
 
-  Expect(harness.Run({Click(), Messages(app::PopUpAnswer{2, 0})}) == 1);
+  Expect(harness.Run({Click(), Messages(app::PopUpAnswer{.pop_up = 2,
+                                                         .item = 0})}) == 1);
 
   Expect(select.Selected() == std::optional<int>(1));
   Expect(TitleOf(harness) == "Small" && heard == 0);
@@ -226,10 +238,19 @@ void TestASelectInADisabledContainerTakesNoKeyAndOpensNothing() {
     Expect(harness.MakeWindow().SetContent(std::move(made)).has_value());
   };
   const auto down = [] {
-    return Messages(app::Key{1, kDown, "", true, false, 0, kInside});
+    return Messages(app::Key{.window = 1,
+                             .keysym = kDown,
+                             .text = "",
+                             .pressed = true,
+                             .repeat = false,
+                             .modifiers = 0,
+                             .focus = kInside});
   };
   const auto click = [] {
-    return Messages(app::Region{1, kInside, app::RegionKind::kClicked, 1});
+    return Messages(app::Region{.window = 1,
+                                .region = kInside,
+                                .kind = app::RegionKind::kClicked,
+                                .count = 1});
   };
 
   Harness off;

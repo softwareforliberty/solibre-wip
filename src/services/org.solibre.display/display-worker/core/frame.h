@@ -120,7 +120,7 @@ struct ResolvedNode {
   /// to the node's box, and its colour with the fade applied; empty for a node
   /// that shows none.
   PixelRect indicator;
-  Colour indicator_colour{0, 0, 0, 0};
+  Colour indicator_colour{.red = 0, .green = 0, .blue = 0, .alpha = 0};
   /// A scroll or list's scroll bar (R72): its band, which takes the pointer
   /// whether the bar shows or not, and its thumb, in device pixels, cut to the
   /// node's box; empty for a node whose content fits. While the bar shows (or
@@ -128,8 +128,8 @@ struct ResolvedNode {
   /// the thumb's ends, and the node has no indicator.
   PixelRect band;
   PixelRect thumb;
-  Colour track_colour{0, 0, 0, 0};
-  Colour thumb_colour{0, 0, 0, 0};
+  Colour track_colour{.red = 0, .green = 0, .blue = 0, .alpha = 0};
+  Colour thumb_colour{.red = 0, .green = 0, .blue = 0, .alpha = 0};
   double thumb_radius = 0;
   /// A grid's drawn parts, back to front, and its horizontal scroll bar (the
   /// vertical one is `band` and `thumb`, with the same colours).

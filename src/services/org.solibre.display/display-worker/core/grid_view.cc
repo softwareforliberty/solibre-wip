@@ -40,13 +40,31 @@ double ContentHeight(std::uint32_t rows) {
   return static_cast<double>(rows) * kGridRowHeight;
 }
 
+// The header of column `column`, scrolled `scroll_x` along the header row.
+GridHeaderShown ColumnHeader(std::uint32_t column, double scroll_x,
+                             bool selected) {
+  GridBox box = scene::CellBox({.row = 0, .column = column});
+  box.x -= scroll_x;
+  box.y = 0;
+  return {.text = scene::ColumnName(column), .box = box, .selected = selected};
+}
+
+// The header of row `row`, scrolled `scroll_y` down the header column.
+GridHeaderShown RowHeader(std::uint32_t row, double scroll_y, bool selected) {
+  GridBox box = scene::CellBox({.row = row, .column = 0});
+  box.x = 0;
+  box.width = kGridRowHeaderWidth;
+  box.y -= scroll_y;
+  return {.text = std::to_string(row + 1), .box = box, .selected = selected};
+}
+
 }  // namespace
 
 GridView::Bars GridView::BarsShown() const {
   const double room_width = width_ - kGridRowHeaderWidth;
   const double room_height = height_ - kGridColumnHeaderHeight;
-  Bars bars{ContentWidth(columns_) > room_width,
-            ContentHeight(rows_) > room_height};
+  Bars bars{.x = ContentWidth(columns_) > room_width,
+            .y = ContentHeight(rows_) > room_height};
   // A bar takes room from the other axis, which may then need one.
   bars.x = bars.x ||
            (bars.y && ContentWidth(columns_) > room_width - kGridBarThickness);
@@ -57,11 +75,12 @@ GridView::Bars GridView::BarsShown() const {
 
 GridBox GridView::CellArea() const {
   const Bars bars = BarsShown();
-  return {kGridRowHeaderWidth, kGridColumnHeaderHeight,
-          std::max(0.0, width_ - kGridRowHeaderWidth -
-                            (bars.y ? kGridBarThickness : 0)),
-          std::max(0.0, height_ - kGridColumnHeaderHeight -
-                            (bars.x ? kGridBarThickness : 0))};
+  return {.x = kGridRowHeaderWidth,
+          .y = kGridColumnHeaderHeight,
+          .width = std::max(0.0, width_ - kGridRowHeaderWidth -
+                                     (bars.y ? kGridBarThickness : 0)),
+          .height = std::max(0.0, height_ - kGridColumnHeaderHeight -
+                                      (bars.x ? kGridBarThickness : 0))};
 }
 
 void GridView::SetBox(double width, double height, std::int64_t now) {
@@ -142,12 +161,16 @@ GridBarShown GridView::BarX(const GridBox &area, std::int64_t now) const {
   if (!bar.present) {
     return bar;
   }
-  bar.band = {area.x, height_ - kGridBarThickness, area.width,
-              kGridBarThickness};
+  bar.band = {.x = area.x,
+              .y = height_ - kGridBarThickness,
+              .width = area.width,
+              .height = kGridBarThickness};
   const ThumbBox thumb =
       Thumb(area.width, ContentWidth(columns_), x_.Offset(now));
-  bar.thumb = {area.x + thumb.top, bar.band.y + kThumbInset, thumb.length,
-               kGridBarThickness - 2 * kThumbInset};
+  bar.thumb = {.x = area.x + thumb.top,
+               .y = bar.band.y + kThumbInset,
+               .width = thumb.length,
+               .height = kGridBarThickness - 2 * kThumbInset};
   return bar;
 }
 
@@ -157,12 +180,16 @@ GridBarShown GridView::BarY(const GridBox &area, std::int64_t now) const {
   if (!bar.present) {
     return bar;
   }
-  bar.band = {width_ - kGridBarThickness, area.y, kGridBarThickness,
-              area.height};
+  bar.band = {.x = width_ - kGridBarThickness,
+              .y = area.y,
+              .width = kGridBarThickness,
+              .height = area.height};
   const ThumbBox thumb =
       Thumb(area.height, ContentHeight(rows_), y_.Offset(now));
-  bar.thumb = {bar.band.x + kThumbInset, area.y + thumb.top,
-               kGridBarThickness - 2 * kThumbInset, thumb.length};
+  bar.thumb = {.x = bar.band.x + kThumbInset,
+               .y = area.y + thumb.top,
+               .width = kGridBarThickness - 2 * kThumbInset,
+               .height = thumb.length};
   return bar;
 }
 
@@ -194,25 +221,18 @@ GridShown GridView::Shown(const GridCells &cells, const GridDrawn &source,
   const auto last_row = static_cast<std::uint32_t>(
       std::min(static_cast<double>(rows_ - 1),
                (scroll_y + shown.area.height) / kGridRowHeight));
+  const CellPos selected = source.Selected();
   for (std::uint32_t column = first_column; column <= last_column; ++column) {
-    GridBox box = scene::CellBox({0, column});
-    box.x -= scroll_x;
-    box.y = 0;
     shown.columns.push_back(
-        {scene::ColumnName(column), box, column == source.Selected().column});
+        ColumnHeader(column, scroll_x, column == selected.column));
   }
   for (std::uint32_t row = first_row; row <= last_row; ++row) {
-    GridBox box = scene::CellBox({row, 0});
-    box.x = 0;
-    box.width = kGridRowHeaderWidth;
-    box.y -= scroll_y;
-    shown.rows.push_back(
-        {std::to_string(row + 1), box, row == source.Selected().row});
+    shown.rows.push_back(RowHeader(row, scroll_y, row == selected.row));
   }
   for (std::uint32_t row = first_row; row <= last_row; ++row) {
     for (std::uint32_t column = first_column; column <= last_column; ++column) {
       GridCellShown one;
-      one.cell = {row, column};
+      one.cell = {.row = row, .column = column};
       one.text = TextOf(one.cell, cells, source, measure, one.at_end);
       if (one.text.empty()) {
         continue;
@@ -228,7 +248,8 @@ GridShown GridView::Shown(const GridCells &cells, const GridDrawn &source,
 
 std::optional<PendingView> GridDrawn::Pending() const {
   return pending_.transform([](const PendingText &held) {
-    return PendingView{held.text, held.by_typing, held.in_bar};
+    return PendingView{
+        .text = held.text, .by_typing = held.by_typing, .in_bar = held.in_bar};
   });
 }
 
@@ -237,13 +258,15 @@ std::optional<CommitView> GridDrawn::CommitText(CellPos cell) const {
   if (found == commits_.end()) {
     return std::nullopt;
   }
-  return CommitView{found->second.text, found->second.after_input};
+  return CommitView{.text = found->second.text,
+                    .after_input = found->second.after_input};
 }
 
 void GridDrawn::SetCommit(CellPos cell, std::string_view text,
                           bool after_input) {
-  commits_.insert_or_assign({cell.row, cell.column},
-                            CommitDrawn{std::string(text), after_input});
+  commits_.insert_or_assign(
+      {cell.row, cell.column},
+      CommitDrawn{.text = std::string(text), .after_input = after_input});
 }
 
 void GridDrawn::CellsSet(std::span<const CellPos> cells) {
@@ -272,7 +295,8 @@ EditFieldPlace GridView::EditFieldBox(CellPos cell, std::int64_t now) const {
       std::min(place.box.y + place.box.height, area.y + area.height);
   place.visible = right > left && bottom > top;
   if (place.visible) {
-    place.shown = {left, top, right - left, bottom - top};
+    place.shown = {
+        .x = left, .y = top, .width = right - left, .height = bottom - top};
   }
   return place;
 }

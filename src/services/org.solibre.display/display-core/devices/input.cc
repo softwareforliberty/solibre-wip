@@ -52,7 +52,8 @@ void CloseRestricted(int fd, void *user_data) {
   static_cast<DeviceClient *>(user_data)->CloseRestricted(fd);
 }
 
-const libinput_interface kInterface = {OpenRestricted, CloseRestricted};
+const libinput_interface kInterface = {.open_restricted = OpenRestricted,
+                                       .close_restricted = CloseRestricted};
 
 }  // namespace
 
@@ -145,30 +146,30 @@ std::optional<InputEvent> Translate(libinput_event *event, Keymap &keymap) {
     }
     case LIBINPUT_EVENT_POINTER_MOTION: {
       libinput_event_pointer *pointer = libinput_event_get_pointer_event(event);
-      return InputEvent(
-          PointerMotion{libinput_event_pointer_get_dx(pointer),
-                        libinput_event_pointer_get_dy(pointer),
-                        libinput_event_pointer_get_time_usec(pointer)});
+      return InputEvent(PointerMotion{
+          .dx = libinput_event_pointer_get_dx(pointer),
+          .dy = libinput_event_pointer_get_dy(pointer),
+          .time_us = libinput_event_pointer_get_time_usec(pointer)});
     }
     case LIBINPUT_EVENT_POINTER_MOTION_ABSOLUTE: {
       libinput_event_pointer *pointer = libinput_event_get_pointer_event(event);
       const double range = kAbsoluteRange;
-      return InputEvent(
-          PointerAbsolute{libinput_event_pointer_get_absolute_x_transformed(
-                              pointer, kAbsoluteRange) /
-                              range,
-                          libinput_event_pointer_get_absolute_y_transformed(
-                              pointer, kAbsoluteRange) /
-                              range,
-                          libinput_event_pointer_get_time_usec(pointer)});
+      return InputEvent(PointerAbsolute{
+          .x = libinput_event_pointer_get_absolute_x_transformed(
+                   pointer, kAbsoluteRange) /
+               range,
+          .y = libinput_event_pointer_get_absolute_y_transformed(
+                   pointer, kAbsoluteRange) /
+               range,
+          .time_us = libinput_event_pointer_get_time_usec(pointer)});
     }
     case LIBINPUT_EVENT_POINTER_BUTTON: {
       libinput_event_pointer *pointer = libinput_event_get_pointer_event(event);
-      return InputEvent(
-          PointerButton{ButtonOf(libinput_event_pointer_get_button(pointer)),
-                        libinput_event_pointer_get_button_state(pointer) ==
-                            LIBINPUT_BUTTON_STATE_PRESSED,
-                        libinput_event_pointer_get_time_usec(pointer)});
+      return InputEvent(PointerButton{
+          .button = ButtonOf(libinput_event_pointer_get_button(pointer)),
+          .pressed = libinput_event_pointer_get_button_state(pointer) ==
+                     LIBINPUT_BUTTON_STATE_PRESSED,
+          .time_us = libinput_event_pointer_get_time_usec(pointer)});
     }
     case LIBINPUT_EVENT_POINTER_SCROLL_WHEEL:
       return ScrollOf(event, ScrollSource::kWheel);

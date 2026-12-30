@@ -132,7 +132,8 @@ void ExpectAgreement(AreaLayout &toolkit_area, AreaLayout &worker_area,
     const double y = row * step;
     for (int column = -1; column * step < kWidth * scale + step; ++column) {
       const double x = column * step;
-      Expect(toolkit.BoundaryAt({x, y}) == worker.BoundaryAt({x, y}));
+      Expect(toolkit.BoundaryAt({.x = x, .y = y}) ==
+             worker.BoundaryAt({.x = x, .y = y}));
     }
   }
   for (std::size_t byte = 0; byte <= rope.Size(); ++byte) {
@@ -206,7 +207,8 @@ void TestAScrolledPastTextAgrees() {
   for (int row = 0; row * kRowStep < height; ++row) {
     const double y = row * kRowStep;
     for (const double x : {0.0, 33.0, 77.0, 500.0}) {
-      Expect(toolkit.BoundaryAt({x, y}) == worker.BoundaryAt({x, y}));
+      Expect(toolkit.BoundaryAt({.x = x, .y = y}) ==
+             worker.BoundaryAt({.x = x, .y = y}));
     }
   }
   for (std::size_t byte = 0; byte <= both.rope.Size(); byte += 17) {

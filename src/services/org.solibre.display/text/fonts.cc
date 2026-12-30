@@ -252,8 +252,8 @@ std::size_t IndexOf(const std::vector<FontRef> &files, const FontRef &file) {
 
 // The metrics of a sized face, in pixels.
 FontMetrics MetricsOf(const FT_Size_Metrics &metrics) {
-  return {static_cast<double>(metrics.ascender) / kSubpixels,
-          static_cast<double>(metrics.descender) / kSubpixels};
+  return {.ascender = static_cast<double>(metrics.ascender) / kSubpixels,
+          .descender = static_cast<double>(metrics.descender) / kSubpixels};
 }
 
 // What HarfBuzz made of a buffer: the glyphs and where they go.
@@ -269,7 +269,7 @@ ShapedBuffer ShapeBuffer(hb_buffer_t *buffer, hb_font_t *font) {
   const hb_glyph_info_t *info = hb_buffer_get_glyph_infos(buffer, &count);
   const hb_glyph_position_t *position =
       hb_buffer_get_glyph_positions(buffer, &count);
-  return {{info, count}, {position, count}};
+  return {.infos = {info, count}, .positions = {position, count}};
 }
 
 }  // namespace
@@ -279,7 +279,8 @@ std::expected<Fonts, FontError> Fonts::Load(const Theme &theme, double scale,
   auto impl = std::make_unique<Impl>();
   FT_Library library = nullptr;
   if (const FT_Error error = FT_Init_FreeType(&library); error != 0) {
-    return std::unexpected(FontError{"", "", Reason(error)});
+    return std::unexpected(
+        FontError{.token = "", .path = "", .reason = Reason(error)});
   }
   impl->library.reset(library);
   impl->buffer.reset(hb_buffer_create());
@@ -292,14 +293,16 @@ std::expected<Fonts, FontError> Fonts::Load(const Theme &theme, double scale,
             FT_New_Memory_Face(library, bytes.data(),
                                static_cast<FT_Long>(bytes.size()), 0, &face);
         error != 0) {
-      return std::unexpected(FontError{FirstTokenOf(theme, files.at(i)),
-                                       source.Describe(i), Reason(error)});
+      return std::unexpected(
+          FontError{.token = FirstTokenOf(theme, files.at(i)),
+                    .path = source.Describe(i),
+                    .reason = Reason(error)});
     }
     impl->bytes.push_back(bytes);
     impl->opened.emplace_back(face, FT_Done_Face);
   }
   for (const auto &[name, token] : theme.fonts) {
-    impl->tokens.push_back({token, IndexOf(files, token.ref)});
+    impl->tokens.push_back({.spec = token, .file = IndexOf(files, token.ref)});
   }
   for (const FontRef &fallback : theme.fallbacks) {
     impl->fallback_files.push_back(IndexOf(files, fallback));
@@ -318,12 +321,13 @@ bool Fonts::Covers(FaceRef face, char32_t code_point) {
 }
 
 FontMetrics Fonts::Metrics(FontId font) {
-  const Impl::Sized *face = impl_->Ready({font, std::nullopt});
+  const Impl::Sized *face =
+      impl_->Ready({.token = font, .fallback = std::nullopt});
   return face == nullptr ? FontMetrics{} : MetricsOf(face->face->size->metrics);
 }
 
 GlyphRun Fonts::Shape(FontId font, std::string_view text) {
-  Impl::Sized *face = impl_->Ready({font, std::nullopt});
+  Impl::Sized *face = impl_->Ready({.token = font, .fallback = std::nullopt});
   GlyphRun run;
   if (face == nullptr) {
     return run;
@@ -342,9 +346,10 @@ GlyphRun Fonts::Shape(FontId font, std::string_view text) {
   double pen = 0;
   for (std::size_t i = 0; i < infos.size(); ++i) {
     const hb_glyph_position_t &at = positions[i];
-    run.glyphs.push_back({impl_->MaskOf(*face, infos[i].codepoint),
-                          pen + (static_cast<double>(at.x_offset) / kSubpixels),
-                          -static_cast<double>(at.y_offset) / kSubpixels});
+    run.glyphs.push_back(
+        {.mask = impl_->MaskOf(*face, infos[i].codepoint),
+         .x = pen + (static_cast<double>(at.x_offset) / kSubpixels),
+         .y = -static_cast<double>(at.y_offset) / kSubpixels});
     pen += static_cast<double>(at.x_advance) / kSubpixels;
   }
   run.advance = pen;
@@ -374,10 +379,12 @@ ShapedRun Fonts::ShapeRun(FaceRef face, std::string_view text,
   for (std::size_t i = 0; i < infos.size(); ++i) {
     const hb_glyph_position_t &at = positions[i];
     const double advance = static_cast<double>(at.x_advance) / kSubpixels;
-    run.glyphs.push_back({impl_->MaskOf(*sized, infos[i].codepoint),
-                          static_cast<double>(at.x_offset) / kSubpixels,
-                          -static_cast<double>(at.y_offset) / kSubpixels,
-                          advance, infos[i].cluster});
+    run.glyphs.push_back(
+        {.mask = impl_->MaskOf(*sized, infos[i].codepoint),
+         .x_offset = static_cast<double>(at.x_offset) / kSubpixels,
+         .y_offset = -static_cast<double>(at.y_offset) / kSubpixels,
+         .advance = advance,
+         .cluster = infos[i].cluster});
     run.advance += advance;
   }
   return run;

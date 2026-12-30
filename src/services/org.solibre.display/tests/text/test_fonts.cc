@@ -12,6 +12,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "../../../../../tests/support/check.h"
@@ -52,13 +53,35 @@ bool Between(double value, double low, double high) {
 }
 
 // The vendored Inter, a variable font with a `wght` axis.
-const FontRef kInter{"me.rsms.inter", "InterVariable.ttf"};
+const FontRef kInter{.bundle = "me.rsms.inter", .file = "InterVariable.ttf"};
+
+// Another file of Inter's bundle, which the cases give or leave out.
+const FontRef kOther{.bundle = "me.rsms.inter", .file = "Other.ttf"};
+
+// The title token: 24 at weight 700 in Inter.
+FontToken TitleToken() {
+  return FontToken{.name = "title", .ref = kInter, .size = 24, .weight = 700};
+}
+
+// The token `named`: 14 at weight 400 in the other file.
+FontToken OtherToken(std::string named) {
+  return FontToken{
+      .name = std::move(named), .ref = kOther, .size = 14, .weight = 400};
+}
 
 Theme TokensOf(double title_size = 24, double title_weight = 700,
                double body_size = 14, double body_weight = 400) {
-  return ThemeOfFonts({FontToken{"title", kInter, title_size, title_weight},
-                       FontToken{"body", kInter, body_size, body_weight},
-                       FontToken{"window-title", kInter, 13, 600}});
+  return ThemeOfFonts(
+      {FontToken{.name = "title",
+                 .ref = kInter,
+                 .size = title_size,
+                 .weight = title_weight},
+       FontToken{.name = "body",
+                 .ref = kInter,
+                 .size = body_size,
+                 .weight = body_weight},
+       FontToken{
+           .name = "window-title", .ref = kInter, .size = 13, .weight = 600}});
 }
 
 // The default tokens' fonts, loaded once for the cases that only shape text
@@ -109,8 +132,10 @@ void ExpectSays(const Theme &theme, MemoryFonts &files,
 // Covers: text-editor R30: the vendored JetBrains Mono is found as the
 // theme's `mono` names it, and loads as a font with 14 at weight 400.
 void TestTheVendoredMonoFontIsFoundAndLoads() {
-  const FontRef mono{"com.jetbrains.mono", "JetBrainsMono[wght].ttf"};
-  const Theme theme = ThemeOfFonts({FontToken{"mono", mono, 14, 400}});
+  const FontRef mono{.bundle = "com.jetbrains.mono",
+                     .file = "JetBrainsMono[wght].ttf"};
+  const Theme theme = ThemeOfFonts(
+      {FontToken{.name = "mono", .ref = mono, .size = 14, .weight = 400}});
   const std::vector<std::uint8_t> bytes = ReadVendored(mono);
   CHECK(!bytes.empty());
   MemoryFonts files({{"mono", bytes}});
@@ -120,10 +145,10 @@ void TestTheVendoredMonoFontIsFoundAndLoads() {
 void TestEachFileIsReadOnceUpFrontInTheOrderOfFontFiles() {
   // The title and the window title name one file, the body another: two
   // files, in the order the tokens first name them.
-  const FontRef other{"me.rsms.inter", "Other.ttf"};
   const Theme theme = ThemeOfFonts(
-      {FontToken{"title", kInter, 24, 700}, FontToken{"body", other, 14, 400},
-       FontToken{"window-title", kInter, 13, 600}});
+      {TitleToken(), OtherToken("body"),
+       FontToken{
+           .name = "window-title", .ref = kInter, .size = 13, .weight = 600}});
   const std::vector<std::uint8_t> inter = ReadVendored(kInter);
   MemoryFonts files({{"first", inter}, {"second", inter}});
   CHECK(Fonts::Load(theme, 1, files).has_value());
@@ -140,29 +165,23 @@ void TestAFileThatIsEmptyOrMissingFailsWithItsTokenAndPath() {
   const std::string says = Says(TokensOf(), empty);
   CHECK(says == "title | /fonts/empty.ttf | invalid argument");
   // A source with fewer files than the theme names has none for the second.
-  const FontRef other{"me.rsms.inter", "Other.ttf"};
   MemoryFonts short_of({{"/fonts/inter.ttf", ReadVendored(kInter)}});
-  ExpectSays(ThemeOfFonts({FontToken{"title", kInter, 24, 700},
-                           FontToken{"body", other, 14, 400}}),
-             short_of, "body | no such file | invalid argument");
+  ExpectSays(ThemeOfFonts({TitleToken(), OtherToken("body")}), short_of,
+             "body | no such file | invalid argument");
 }
 
 void TestTheFirstFileThatFailsNamesItsToken() {
-  const FontRef other{"me.rsms.inter", "Other.ttf"};
   MemoryFonts files({{"good", ReadVendored(kInter)}, {"bad.ttf", NotAFont()}});
-  ExpectSays(ThemeOfFonts({FontToken{"title", kInter, 24, 700},
-                           FontToken{"body", other, 14, 400}}),
-             files, "body | bad.ttf | broken file");
+  ExpectSays(ThemeOfFonts({TitleToken(), OtherToken("body")}), files,
+             "body | bad.ttf | broken file");
 }
 
 void TestAFileManyTokensNameIsBlamedOnTheOneThatNamesItFirst() {
   // `zeta` comes before `alpha` in the file, though not in sorted order.
-  const FontRef other{"me.rsms.inter", "Other.ttf"};
   MemoryFonts files({{"good", ReadVendored(kInter)}, {"bad.ttf", NotAFont()}});
-  ExpectSays(ThemeOfFonts({FontToken{"title", kInter, 24, 700},
-                           FontToken{"zeta", other, 14, 400},
-                           FontToken{"alpha", other, 14, 400}}),
-             files, "zeta | bad.ttf | broken file");
+  ExpectSays(
+      ThemeOfFonts({TitleToken(), OtherToken("zeta"), OtherToken("alpha")}),
+      files, "zeta | bad.ttf | broken file");
 }
 
 void TestAnIdBeyondTheTokensGivesAnEmptyRun() {
@@ -210,9 +229,9 @@ std::vector<std::uint8_t> WithUnitsPerEm(std::vector<std::uint8_t> font,
 void TestATokenIsShapedWithTheFileItNames() {
   // The same glyphs at half the units per em are twice as large, so a token
   // reads its own file and not the first.
-  const FontRef other{"me.rsms.inter", "Other.ttf"};
   const Theme theme = ThemeOfFonts(
-      {FontToken{"alpha", kInter, 14, 400}, FontToken{"beta", other, 14, 400}});
+      {FontToken{.name = "alpha", .ref = kInter, .size = 14, .weight = 400},
+       OtherToken("beta")});
   const std::vector<std::uint8_t> inter = ReadVendored(kInter);
   const std::vector<std::uint8_t> smaller = WithUnitsPerEm(inter, 1024);
   CHECK(smaller != inter);
@@ -396,23 +415,31 @@ void TestTheMasksArePlacedFromThePenAndCutByAClip() {
   Fonts &fonts = SharedFonts();
   const auto run =
       std::make_shared<const GlyphRun>(fonts.Shape(kBody, "Solibre"));
-  const DrawGlyphs whole{run, {10, 30}, {0, 0, 0, 255}, std::nullopt};
+  const DrawGlyphs whole{
+      .run = run,
+      .origin = {.x = 10, .y = 30},
+      .colour = {.red = 0, .green = 0, .blue = 0, .alpha = 255},
+      .clip = std::nullopt};
   const PixelRect bounds = whole.Bounds();
   CHECK(bounds.x >= 10);
   CHECK(bounds.y < 30);
   CHECK(bounds.Bottom() >= 30);
   const DrawGlyphs clipped{
-      run, {10, 30}, {0, 0, 0, 255}, PixelRect{10, 0, 20, 100}};
+      .run = run,
+      .origin = {.x = 10, .y = 30},
+      .colour = {.red = 0, .green = 0, .blue = 0, .alpha = 255},
+      .clip = PixelRect{.x = 10, .y = 0, .width = 20, .height = 100}};
   CHECK(clipped.Bounds().Right() == 30);
   CHECK(clipped.Bounds().y == bounds.y);
 }
 
 // Covers: toolkit-demo R19
 void TestAFallbackFileThatFailsIsNamedByItsPlaceAmongTheFallbacks() {
-  const FontRef first{"me.rsms.inter", "First.ttf"};
-  const FontRef second{"me.rsms.inter", "Second.ttf"};
-  const Theme theme =
-      ThemeOfFonts({FontToken{"title", kInter, 24, 700}}, {first, second});
+  const FontRef first{.bundle = "me.rsms.inter", .file = "First.ttf"};
+  const FontRef second{.bundle = "me.rsms.inter", .file = "Second.ttf"};
+  const Theme theme = ThemeOfFonts(
+      {FontToken{.name = "title", .ref = kInter, .size = 24, .weight = 700}},
+      {first, second});
   MemoryFonts first_bad({{"good", ReadVendored(kInter)},
                          {"first.ttf", NotAFont()},
                          {"second", ReadVendored(kInter)}});
@@ -425,9 +452,10 @@ void TestAFallbackFileThatFailsIsNamedByItsPlaceAmongTheFallbacks() {
 
 // Covers: toolkit-demo R19
 void TestAFaceCoversWhatItsFileHasAndNoFaceBeyondTheFallbacks() {
-  const FontRef fallback{"me.rsms.inter", "Fallback.ttf"};
-  const Theme theme =
-      ThemeOfFonts({FontToken{"body", kInter, 14, 400}}, {fallback});
+  const FontRef fallback{.bundle = "me.rsms.inter", .file = "Fallback.ttf"};
+  const Theme theme = ThemeOfFonts(
+      {FontToken{.name = "body", .ref = kInter, .size = 14, .weight = 400}},
+      {fallback});
   MemoryFonts files(
       {{"inter", ReadVendored(kInter)}, {"fallback", ReadVendored(kInter)}});
   auto loaded = Fonts::Load(theme, 1, files);
@@ -443,8 +471,9 @@ void TestAFaceCoversWhatItsFileHasAndNoFaceBeyondTheFallbacks() {
 // Covers: toolkit-demo R19
 void TestARunOfAFaceIsTheSameTextAsALine() {
   Fonts &fonts = SharedFonts();
-  const ShapedRun run = fonts.ShapeRun({kBody, std::nullopt}, "Hello",
-                                       Direction::kLeftToRight, 0);
+  const ShapedRun run =
+      fonts.ShapeRun({.token = kBody, .fallback = std::nullopt}, "Hello",
+                     Direction::kLeftToRight, 0);
   const GlyphRun line = fonts.Shape(kBody, "Hello");
   CHECK(run.glyphs.size() == 5);
   CHECK(run.advance == line.advance);
@@ -464,8 +493,9 @@ void TestARunOfAFaceIsTheSameTextAsALine() {
 void TestAMarkOfARunIsSetByItsOffsetsAndTheSecondIsRaised() {
   Loaded fonts_loaded(TokensOf(28, 400, 28, 400));
   Fonts &fonts = fonts_loaded.Get();
-  const ShapedRun run = fonts.ShapeRun(
-      {kBody, std::nullopt}, "x\xCC\x81\xCC\x81", Direction::kLeftToRight, 0);
+  const ShapedRun run =
+      fonts.ShapeRun({.token = kBody, .fallback = std::nullopt},
+                     "x\xCC\x81\xCC\x81", Direction::kLeftToRight, 0);
   const GlyphRun line = TwoAccentsOnAnX(fonts);
   CHECK(run.glyphs.size() == 3);
   CHECK(run.glyphs.at(2).x_offset != 0);
@@ -481,7 +511,8 @@ void TestARightToLeftRunOfAFaceIsShapedRightToLeft() {
   Fonts &fonts = SharedFonts();
   // Two Latin letters read right to left come out last first.
   const ShapedRun run =
-      fonts.ShapeRun({kBody, std::nullopt}, "ab", Direction::kRightToLeft, 0);
+      fonts.ShapeRun({.token = kBody, .fallback = std::nullopt}, "ab",
+                     Direction::kRightToLeft, 0);
   CHECK(run.glyphs.size() == 2);
   CHECK(run.glyphs.at(0).cluster == 1);
   CHECK(run.glyphs.at(1).cluster == 0);

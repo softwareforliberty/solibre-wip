@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -61,10 +62,20 @@ DocumentOptions Options() {
   return options;
 }
 
+// The options with the `Edit` menu asked for.
+DocumentOptions EditMenuOptions() {
+  DocumentOptions options = Options();
+  options.edit_menu = true;
+  return options;
+}
+
 // A click on the node of a dialog button: the dialog's buttons are nodes 4, 6
 // and 8 of its window.
 app::Region ClickOn(std::uint32_t window, std::uint32_t node) {
-  return app::Region{window, node, app::RegionKind::kClicked, 1};
+  return app::Region{.window = window,
+                     .region = node,
+                     .kind = app::RegionKind::kClicked,
+                     .count = 1};
 }
 
 // The items' numbers, as the menus give them: the `File` menu's, then the
@@ -85,30 +96,43 @@ void StartWithNotes(DocumentRig &rig) {
 
 // Runs a turn that opens the notes, then `turn`, and expects a clean end.
 void OpenNotesThen(DocumentRig &rig, DocumentRig::Turn turn) {
-  Expect(rig.Turns({{nullptr, {app::Open{kNotes}}}, std::move(turn)}) == 1);
+  Expect(rig.Turns({{.act = nullptr, .sent = {app::Open{kNotes}}},
+                    std::move(turn)}) == 1);
+}
+
+// A turn that changes the first document, through its undo stack.
+DocumentRig::Turn ChangeTurn(DocumentRig &rig) {
+  return {.act = [&rig] { rig.log.alive.at(0)->Change(); }, .sent = {}};
+}
+
+// A turn that focuses window 1, the first document's.
+DocumentRig::Turn FocusTurn() {
+  return {.act = nullptr, .sent = {app::Focus{.window = 1, .focused = true}}};
 }
 
 // Opens the notes, clears what the document logged, then picks Save.
 void SaveNotes(DocumentRig &rig) {
-  OpenNotesThen(rig, {[&] { rig.log.events.clear(); }, {app::Picked{kSave}}});
+  OpenNotesThen(rig, {.act = [&] { rig.log.events.clear(); },
+                      .sent = {app::Picked{kSave}}});
 }
 
 // Edits the first document, sends `message`, and presses the button of the
 // Save changes alert, a node of its window 2.
 void AskToSaveThenPress(DocumentRig &rig, DocumentRig::Sent message,
                         std::uint32_t node) {
-  Expect(rig.Turns({{[&] { rig.log.alive.at(0)->Edit(true); }, {}},
-                    {nullptr, std::move(message)},
-                    {nullptr, {}},
-                    {nullptr, {ClickOn(2, node)}},
-                    {nullptr, {}}}) == 1);
+  Expect(
+      rig.Turns({{.act = [&] { rig.log.alive.at(0)->Edit(true); }, .sent = {}},
+                 {.act = nullptr, .sent = std::move(message)},
+                 {.act = nullptr, .sent = {}},
+                 {.act = nullptr, .sent = {ClickOn(2, node)}},
+                 {.act = nullptr, .sent = {}}}) == 1);
 }
 
 // Picks Save As, and lets the chooser's script answer and close.
 void SaveAsAndWait(DocumentRig &rig) {
-  Expect(rig.Turns({{nullptr, {app::Picked{kSaveAs}}},
-                    {nullptr, {}},
-                    {nullptr, {}}}) == 1);
+  Expect(rig.Turns({{.act = nullptr, .sent = {app::Picked{kSaveAs}}},
+                    {.act = nullptr, .sent = {}},
+                    {.act = nullptr, .sent = {}}}) == 1);
 }
 
 // Starts the rig, and picks Save As, where the user saves as `budget` in
@@ -121,6 +145,25 @@ void SaveAsAUserSavesAsBudget(DocumentRig &rig) {
   Expect(rig.controller.Start().has_value());
 
   SaveAsAndWait(rig);
+}
+
+// Starts the rig and picks `item`, whose chooser shows; the next turn
+// destroys the controller, then has the user answer that chooser with
+// `answer`; and a last turn waits, expecting a clean end.
+void PickDestroyThenAnswer(DocumentRig &rig, std::uint32_t item,
+                           const std::function<void(FakeChooser &)> &answer) {
+  FakeChooser *shown = nullptr;
+  rig.choosers.shown = [&shown](FakeChooser &chooser) { shown = &chooser; };
+  Expect(rig.controller.Start().has_value());
+  Expect(rig.Turns({{.act = nullptr, .sent = {app::Picked{item}}},
+                    {.act =
+                         [&rig, &shown, &answer] {
+                           Expect(shown != nullptr);
+                           rig.DestroyController();
+                           answer(*shown);
+                         },
+                     .sent = {}},
+                    {.act = nullptr, .sent = {}}}) == 1);
 }
 
 std::string Quoted(const std::string &name) {
@@ -174,9 +217,7 @@ void TestTheEditMenuComesOnlyWhenAsked() {
   Expect(plain.harness.Run() == 1);
   Expect(plain.ItemId("Edit", "Undo") == 0);
 
-  DocumentOptions options = Options();
-  options.edit_menu = true;
-  DocumentRig rig(options);
+  DocumentRig rig(EditMenuOptions());
   Expect(rig.controller.Start().has_value());
   Expect(rig.harness.Run() == 1);
 
@@ -187,14 +228,13 @@ void TestTheEditMenuComesOnlyWhenAsked() {
 // Covers: toolkit-parts R50: the Edit menu's items are the toolkit's
 // ready-made ones, `Undo <name>` of the step they run.
 void TestUndoAndRedoActOnTheFocusedDocumentAndAreEnabledByIt() {
-  DocumentOptions options = Options();
-  options.edit_menu = true;
-  DocumentRig rig(options);
+  DocumentRig rig(EditMenuOptions());
   Expect(rig.controller.Start().has_value());
 
-  Expect(rig.Turns({{[&] { rig.log.alive.at(0)->Change(); }, {}},
-                    {nullptr, {app::Focus{1, true}}},
-                    {nullptr, {app::Picked{kUndo}, app::Picked{kRedo}}}}) == 1);
+  Expect(rig.Turns({ChangeTurn(rig),
+                    FocusTurn(),
+                    {.act = nullptr,
+                     .sent = {app::Picked{kUndo}, app::Picked{kRedo}}}}) == 1);
 
   Expect(rig.ItemId("Edit", "Undo Change") == kUndo);
   Expect(rig.ItemId("Edit", "Redo") == kRedo);
@@ -206,26 +246,26 @@ void TestUndoAndRedoActOnTheFocusedDocumentAndAreEnabledByIt() {
 // isn't clean, so undoing back to the start isn't edited, and a save sets the
 // stack clean.
 void TestEditedFollowsTheStacksCleanMark() {
-  DocumentOptions options = Options();
-  options.edit_menu = true;
-  DocumentRig rig(options);
+  DocumentRig rig(EditMenuOptions());
   Expect(rig.controller.Start().has_value());
 
   bool edited = false;
-  Expect(rig.Turns({{[&] { rig.log.alive.at(0)->Change(); }, {}},
-                    {nullptr, {app::Focus{1, true}}},
-                    {[&] { edited = rig.TitleOf(1) == "Untitled" + kEdited; },
-                     {app::Picked{kUndo}}},
-                    {nullptr, {}}}) == 1);
+  Expect(rig.Turns(
+             {ChangeTurn(rig),
+              FocusTurn(),
+              {.act = [&] { edited = rig.TitleOf(1) == "Untitled" + kEdited; },
+               .sent = {app::Picked{kUndo}}},
+              {.act = nullptr, .sent = {}}}) == 1);
   Expect(edited && rig.TitleOf(1) == "Untitled");
 
   DocumentRig saved(Options());
   StartWithNotes(saved);
-  Expect(saved.Turns({{nullptr, {app::Open{kNotes}}},
-                      {[&] { saved.log.alive.at(1)->Change(); }, {}},
-                      {nullptr, {}},
-                      {nullptr, {app::Picked{kSave}}},
-                      {nullptr, {}}}) == 1);
+  Expect(saved.Turns(
+             {{.act = nullptr, .sent = {app::Open{kNotes}}},
+              {.act = [&] { saved.log.alive.at(1)->Change(); }, .sent = {}},
+              {.act = nullptr, .sent = {}},
+              {.act = nullptr, .sent = {app::Picked{kSave}}},
+              {.act = nullptr, .sent = {}}}) == 1);
   Expect(saved.TitleOf(2) == "notes.txt");
   Expect(saved.log.alive.at(1)->UndoStack().IsClean());
 }
@@ -246,7 +286,7 @@ void TestOpeningTheSameFileTwiceRaisesItsWindow() {
   DocumentRig rig(Options());
   StartWithNotes(rig);
 
-  OpenNotesThen(rig, {nullptr, {app::Open{kNotes}}});
+  OpenNotesThen(rig, {.act = nullptr, .sent = {app::Open{kNotes}}});
 
   Expect(rig.log.created == 3);
   Expect(rig.WindowTitles().size() == 2);
@@ -257,10 +297,11 @@ void TestOpeningTheSameFileTwiceRaisesItsWindow() {
 
 void TestAFileThatCantBeReadShowsItsAlert() {
   DocumentRig rig(Options());
-  rig.files.failures[kNotes] = ReadFailure{ReadFailure::Kind::kNotAFile, 0};
+  rig.files.failures[kNotes] =
+      ReadFailure{.kind = ReadFailure::Kind::kNotAFile, .error = 0};
   Expect(rig.controller.Start().has_value());
 
-  Expect(rig.Turns({{nullptr, {app::Open{kNotes}}}}) == 1);
+  Expect(rig.Turns({{.act = nullptr, .sent = {app::Open{kNotes}}}}) == 1);
 
   Expect(rig.WindowTitles() ==
          (std::vector<std::string>{"Untitled", "Spreadsheet"}));
@@ -275,9 +316,9 @@ void TestAFileTheDocumentRefusesShowsItsAlertAndTheDocumentIsDropped() {
   rig.files.contents["/a/mem.txt"] = "mem";
   Expect(rig.controller.Start().has_value());
 
-  Expect(rig.Turns({{nullptr, {app::Open{"/a/bad.txt"}}},
-                    {nullptr, {app::Open{"/a/big.txt"}}},
-                    {nullptr, {app::Open{"/a/mem.txt"}}}}) == 1);
+  Expect(rig.Turns({{.act = nullptr, .sent = {app::Open{"/a/bad.txt"}}},
+                    {.act = nullptr, .sent = {app::Open{"/a/big.txt"}}},
+                    {.act = nullptr, .sent = {app::Open{"/a/mem.txt"}}}}) == 1);
 
   Expect(rig.SaidText(Quoted("bad.txt") +
                       " can't be opened because it isn't UTF-8 text."));
@@ -296,7 +337,7 @@ void TestAnUnreadableFileShowsTheDefaultWordingWhenNoneIsSet() {
   rig.files.contents["/a/bad.txt"] = "bad";
   Expect(rig.controller.Start().has_value());
 
-  Expect(rig.Turns({{nullptr, {app::Open{"/a/bad.txt"}}}}) == 1);
+  Expect(rig.Turns({{.act = nullptr, .sent = {app::Open{"/a/bad.txt"}}}}) == 1);
 
   Expect(rig.SaidText(Quoted("bad.txt") +
                       " can't be opened because this app can't read it."));
@@ -316,9 +357,10 @@ void TestAnEditRetitlesTheWindow() {
   DocumentRig rig(Options());
   StartWithNotes(rig);
 
-  Expect(rig.Turns({{nullptr, {app::Open{kNotes}}},
-                    {[&] { rig.log.alive.at(1)->Edit(true); }, {}},
-                    {nullptr, {}}}) == 1);
+  Expect(
+      rig.Turns({{.act = nullptr, .sent = {app::Open{kNotes}}},
+                 {.act = [&] { rig.log.alive.at(1)->Edit(true); }, .sent = {}},
+                 {.act = nullptr, .sent = {}}}) == 1);
 
   Expect(rig.TitleOf(2) == "notes.txt" + kEdited);
 }
@@ -339,7 +381,7 @@ void TestNewMakesAnotherUntitledWindowNumbered() {
   DocumentRig rig(Options());
   Expect(rig.controller.Start().has_value());
 
-  Expect(rig.Turns({{nullptr, {app::Picked{kNew}}}}) == 1);
+  Expect(rig.Turns({{.act = nullptr, .sent = {app::Picked{kNew}}}}) == 1);
 
   Expect(rig.WindowTitles() ==
          (std::vector<std::string>{"Untitled", "Untitled 2"}));
@@ -349,7 +391,7 @@ void TestReopenMakesAnUntitledWindow() {
   DocumentRig rig(Options());
   Expect(rig.controller.Start().has_value());
 
-  Expect(rig.Turns({{nullptr, {app::Reopen{}}}}) == 1);
+  Expect(rig.Turns({{.act = nullptr, .sent = {app::Reopen{}}}}) == 1);
 
   Expect(rig.WindowTitles().size() == 2);
 }
@@ -386,7 +428,7 @@ void TestASettleThatFailsDropsTheSave() {
   rig.log.settling = DocumentLog::Settling::kFalse;
   Expect(rig.controller.Start().has_value());
 
-  OpenNotesThen(rig, {nullptr, {app::Picked{kSave}}});
+  OpenNotesThen(rig, {.act = nullptr, .sent = {app::Picked{kSave}}});
 
   Expect(rig.files.saved.empty());
 }
@@ -397,9 +439,10 @@ void TestASaveWhileTheCommitWaitsIsIgnored() {
   rig.log.settling = DocumentLog::Settling::kNever;
   Expect(rig.controller.Start().has_value());
 
-  Expect(rig.Turns({{nullptr, {app::Open{kNotes}}},
-                    {nullptr, {app::Picked{kSave}}},
-                    {nullptr, {app::Picked{kSave}, app::Picked{kSaveAs}}}}) ==
+  Expect(rig.Turns({{.act = nullptr, .sent = {app::Open{kNotes}}},
+                    {.act = nullptr, .sent = {app::Picked{kSave}}},
+                    {.act = nullptr,
+                     .sent = {app::Picked{kSave}, app::Picked{kSaveAs}}}}) ==
          1);
 
   Expect(rig.files.saved.empty());
@@ -416,7 +459,7 @@ void TestAFailedWriteShowsItsAlertAndTheDocumentStaysEdited() {
   rig.files.save_error = ENOSPC;
   StartWithNotes(rig);
 
-  OpenNotesThen(rig, {nullptr, {app::Picked{kSave}}});
+  OpenNotesThen(rig, {.act = nullptr, .sent = {app::Picked{kSave}}});
 
   Expect(rig.SaidText(Quoted("notes.txt") +
                       " couldn't be saved: No space left on device"));
@@ -446,11 +489,11 @@ void TestATakenNameShowsReplaceWhichWritesOverTheFile() {
   Expect(rig.controller.Start().has_value());
 
   // The Replace alert is window 2; its buttons are Cancel, Replace.
-  Expect(rig.Turns({{nullptr, {app::Picked{kSaveAs}}},
-                    {nullptr, {}},
-                    {nullptr, {}},
-                    {nullptr, {ClickOn(2, 6)}},
-                    {nullptr, {}}}) == 1);
+  Expect(rig.Turns({{.act = nullptr, .sent = {app::Picked{kSaveAs}}},
+                    {.act = nullptr, .sent = {}},
+                    {.act = nullptr, .sent = {}},
+                    {.act = nullptr, .sent = {ClickOn(2, 6)}},
+                    {.act = nullptr, .sent = {}}}) == 1);
 
   Expect(rig.SaidText(Quoted("budget.csv") + " already exists. Replace it?"));
   Expect(rig.files.saved.size() == 1);
@@ -462,7 +505,8 @@ void TestAChooserTheDisplayRefusesActsAsEscape() {
   rig.choosers.accept = false;
   Expect(rig.controller.Start().has_value());
 
-  Expect(rig.Turns({{nullptr, {app::Picked{kSaveAs}}}, {nullptr, {}}}) == 1);
+  Expect(rig.Turns({{.act = nullptr, .sent = {app::Picked{kSaveAs}}},
+                    {.act = nullptr, .sent = {}}}) == 1);
 
   Expect(rig.files.saved.empty());
   Expect(rig.WindowTitles() == (std::vector<std::string>{"Untitled"}));
@@ -476,9 +520,9 @@ void TestOpenAsksTheChooserAndOpensWhatItAnswers() {
   };
   Expect(rig.controller.Start().has_value());
 
-  Expect(rig.Turns(
-             {{nullptr, {app::Picked{kOpen}}}, {nullptr, {}}, {nullptr, {}}}) ==
-         1);
+  Expect(rig.Turns({{.act = nullptr, .sent = {app::Picked{kOpen}}},
+                    {.act = nullptr, .sent = {}},
+                    {.act = nullptr, .sent = {}}}) == 1);
 
   Expect(rig.choosers.records.at(0).kind == "open");
   Expect(rig.WindowTitles() ==
@@ -492,11 +536,11 @@ void TestAChooserThatAnswersNoneIsDroppedWithoutBeingClosedAgain() {
   };
   Expect(rig.controller.Start().has_value());
 
-  Expect(rig.Turns({{nullptr, {app::Picked{kSaveAs}}},
-                    {nullptr, {}},
-                    {nullptr, {}},
-                    {nullptr, {app::Picked{kSaveAs}}},
-                    {nullptr, {}}}) == 1);
+  Expect(rig.Turns({{.act = nullptr, .sent = {app::Picked{kSaveAs}}},
+                    {.act = nullptr, .sent = {}},
+                    {.act = nullptr, .sent = {}},
+                    {.act = nullptr, .sent = {app::Picked{kSaveAs}}},
+                    {.act = nullptr, .sent = {}}}) == 1);
 
   Expect(rig.choosers.records.size() == 2);
   // Its window had gone when it answered (toolkit-parts R41).
@@ -529,7 +573,8 @@ void TestClosingAnUneditedWindowClosesItAfterTheCommit() {
   DocumentRig rig(Options());
   Expect(rig.controller.Start().has_value());
 
-  Expect(rig.Turns({{nullptr, {app::Close{1}}}, {nullptr, {}}}) == 1);
+  Expect(rig.Turns({{.act = nullptr, .sent = {app::Close{1}}},
+                    {.act = nullptr, .sent = {}}}) == 1);
 
   Expect(rig.harness.Platform().Count<app::DestroyWindow>() == 1);
   Expect(rig.log.destroyed == 1);
@@ -539,7 +584,8 @@ void TestQuitSettlesThenQuitsWhenNothingIsEdited() {
   DocumentRig rig(Options());
   Expect(rig.controller.Start().has_value());
 
-  Expect(rig.Turns({{nullptr, {app::Quit{}}}, {nullptr, {}}}) == 0);
+  Expect(rig.Turns({{.act = nullptr, .sent = {app::Quit{}}},
+                    {.act = nullptr, .sent = {}}}) == 0);
   // The windows go with the app: one left would stay, unresponsive (desktop
   // R20), after the app has quit (spreadsheet Smoke test, `sheet quit`).
   Expect(rig.harness.Platform().Count<app::DestroyWindow>() == 1);
@@ -559,16 +605,17 @@ void TestAQuitWhoseCommitFailsDoesNotGoOn() {
   rig.log.settling = DocumentLog::Settling::kFalse;
   Expect(rig.controller.Start().has_value());
 
-  Expect(rig.Turns({{nullptr, {app::Quit{}}}, {nullptr, {}}}) == 1);
+  Expect(rig.Turns({{.act = nullptr, .sent = {app::Quit{}}},
+                    {.act = nullptr, .sent = {}}}) == 1);
 }
 
 void TestARefusedWindowClosesAndShowsNoMemory() {
   DocumentRig rig(Options());
   Expect(rig.controller.Start().has_value());
 
-  Expect(rig.Turns({{[&] { rig.log.alive.at(0)->Refuse(); }, {}},
-                    {nullptr, {}},
-                    {nullptr, {}}}) == 1);
+  Expect(rig.Turns({{.act = [&] { rig.log.alive.at(0)->Refuse(); }, .sent = {}},
+                    {.act = nullptr, .sent = {}},
+                    {.act = nullptr, .sent = {}}}) == 1);
 
   Expect(rig.SaidText(Quoted("Untitled") +
                       " can't be opened because there isn't enough memory."));
@@ -579,10 +626,11 @@ void TestAWindowTheDisplayEndsIsForgottenAndItsDocumentGoes() {
   DocumentRig rig(Options());
   Expect(rig.controller.Start().has_value());
 
-  Expect(rig.Turns({{nullptr, {}},
-                    {[&] { rig.log.alive.at(0)->TheWindow()->Close(); }, {}},
-                    {nullptr, {}},
-                    {nullptr, {}}}) == 1);
+  Expect(rig.Turns({{.act = nullptr, .sent = {}},
+                    {.act = [&] { rig.log.alive.at(0)->TheWindow()->Close(); },
+                     .sent = {}},
+                    {.act = nullptr, .sent = {}},
+                    {.act = nullptr, .sent = {}}}) == 1);
 
   Expect(rig.log.destroyed == 1);
 }
@@ -592,7 +640,8 @@ void TestAWindowTheDisplayEndsIsForgottenAndItsDocumentGoes() {
 void TestADocumentWindowHoldsWhatTheBuildMade() {
   Harness harness;
   const auto shown = ShowDocumentWindow(
-      harness.App(), "Notes", {640, 480}, {320, 200},
+      harness.App(), "Notes", {.width = 640, .height = 480},
+      {.width = 320, .height = 200},
       [](Window &window) -> std::expected<void, Error> {
         const auto content = window.SetContent(std::make_unique<Label>("Hi"));
         return content ? std::expected<void, Error>()
@@ -616,7 +665,8 @@ void TestADocumentWindowHoldsWhatTheBuildMade() {
 void TestABuildThatFailsClosesTheWindowAndGivesItsError() {
   Harness harness;
   const auto shown =
-      ShowDocumentWindow(harness.App(), "Notes", {640, 480}, {320, 200},
+      ShowDocumentWindow(harness.App(), "Notes", {.width = 640, .height = 480},
+                         {.width = 320, .height = 200},
                          [](Window &) -> std::expected<void, Error> {
                            return std::unexpected(Error::kNoMemory);
                          });
@@ -635,7 +685,8 @@ void TestARefusedWindowGivesTheErrorAndNeverBuilds() {
   Harness harness;
   bool built = false;
   const auto shown =
-      ShowDocumentWindow(harness.App(), "Notes", {640, 480}, {700, 200},
+      ShowDocumentWindow(harness.App(), "Notes", {.width = 640, .height = 480},
+                         {.width = 700, .height = 200},
                          [&built](Window &) -> std::expected<void, Error> {
                            built = true;
                            return {};
@@ -649,18 +700,10 @@ void TestARefusedWindowGivesTheErrorAndNeverBuilds() {
 // nowhere.
 void TestADestroyedControllerClosesItsSaveWindowAndAnswersGoNowhere() {
   DocumentRig rig(Options());
-  FakeChooser *shown = nullptr;
-  rig.choosers.shown = [&shown](FakeChooser &chooser) { shown = &chooser; };
-  Expect(rig.controller.Start().has_value());
-  Expect(rig.Turns({{nullptr, {app::Picked{kSaveAs}}},
-                    {[&rig, &shown] {
-                       Expect(shown != nullptr);
-                       rig.DestroyController();
-                       // The chooser lives until its close was answered.
-                       shown->UserSaves("/users/user/docs", "budget");
-                     },
-                     {}},
-                    {nullptr, {}}}) == 1);
+  PickDestroyThenAnswer(rig, kSaveAs, [](FakeChooser &chooser) {
+    // The chooser lives until its close was answered.
+    chooser.UserSaves("/users/user/docs", "budget");
+  });
 
   Expect(rig.choosers.records.at(0).closes == 1);
   Expect(rig.files.saved.empty());
@@ -670,17 +713,8 @@ void TestADestroyedControllerClosesItsSaveWindowAndAnswersGoNowhere() {
 void TestADestroyedControllerClosesItsOpenWindowAndAnswersGoNowhere() {
   DocumentRig rig(Options());
   rig.files.contents[kNotes] = "hello";
-  FakeChooser *shown = nullptr;
-  rig.choosers.shown = [&shown](FakeChooser &chooser) { shown = &chooser; };
-  Expect(rig.controller.Start().has_value());
-  Expect(rig.Turns({{nullptr, {app::Picked{kOpen}}},
-                    {[&rig, &shown] {
-                       Expect(shown != nullptr);
-                       rig.DestroyController();
-                       shown->UserOpens(kNotes);
-                     },
-                     {}},
-                    {nullptr, {}}}) == 1);
+  PickDestroyThenAnswer(
+      rig, kOpen, [](FakeChooser &chooser) { chooser.UserOpens(kNotes); });
 
   Expect(rig.choosers.records.at(0).closes == 1);
   Expect(rig.WindowTitles() == (std::vector<std::string>{"Untitled"}));
@@ -693,10 +727,10 @@ void TestADestroyedControllerLeavesNoHandlersOnTheApplication() {
   DocumentRig rig(Options());
   rig.files.contents[kNotes] = "hello";
   Expect(rig.controller.Start().has_value());
-  Expect(rig.Turns({{[&rig] { rig.DestroyController(); }, {}},
-                    {nullptr, {app::Reopen{}}},
-                    {nullptr, {app::Open{kNotes}}},
-                    {nullptr, {app::Quit{}}}}) == 0);
+  Expect(rig.Turns({{.act = [&rig] { rig.DestroyController(); }, .sent = {}},
+                    {.act = nullptr, .sent = {app::Reopen{}}},
+                    {.act = nullptr, .sent = {app::Open{kNotes}}},
+                    {.act = nullptr, .sent = {app::Quit{}}}}) == 0);
 
   Expect(rig.WindowTitles() == (std::vector<std::string>{"Untitled"}));
 }
@@ -706,17 +740,17 @@ void TestADestroyedControllerLeavesNoHandlersOnTheApplication() {
 void TestADestroyedControllerClosesTheWindowsOfItsDocuments() {
   DocumentRig rig(Options());
   Expect(rig.controller.Start().has_value());
-  Expect(rig.Turns({{[&rig] { rig.DestroyController(); }, {}},
+  Expect(rig.Turns({{.act = [&rig] { rig.DestroyController(); }, .sent = {}},
                     // The window closes as the destroying turn ends: it is
                     // gone before the Quit, which would close it either way.
-                    {[&rig] {
-                       Expect(
-                           rig.harness.Platform().Count<app::DestroyWindow>() ==
-                           1);
-                     },
-                     {}},
-                    {nullptr, {app::Reopen{}}},
-                    {nullptr, {app::Quit{}}}}) == 0);
+                    {.act =
+                         [&rig] {
+                           Expect(rig.harness.Platform()
+                                      .Count<app::DestroyWindow>() == 1);
+                         },
+                     .sent = {}},
+                    {.act = nullptr, .sent = {app::Reopen{}}},
+                    {.act = nullptr, .sent = {app::Quit{}}}}) == 0);
 
   Expect(rig.harness.Platform().Count<app::DestroyWindow>() == 1);
   Expect(rig.WindowTitles() == (std::vector<std::string>{"Untitled"}));
@@ -741,9 +775,10 @@ void TestADocumentIsDestroyedBeforeItsWindowWhenTheCloseButtonClosesIt() {
   DocumentRig rig(Options());
   StartCountingWindowsGone(rig, windows_gone_by_then);
 
-  Expect(rig.Turns({{nullptr, {app::Close{1}}},
-                    {nullptr, {}},
-                    {[&rig] { Expect(rig.log.destroyed == 1); }, {}}}) == 1);
+  Expect(rig.Turns({{.act = nullptr, .sent = {app::Close{1}}},
+                    {.act = nullptr, .sent = {}},
+                    {.act = [&rig] { Expect(rig.log.destroyed == 1); },
+                     .sent = {}}}) == 1);
 
   Expect(windows_gone_by_then == 0);
   Expect(rig.harness.Platform().Count<app::DestroyWindow>() == 1);
@@ -757,13 +792,14 @@ void TestADocumentIsDestroyedBeforeCloseReturnsWhenTheAppClosesItsWindow() {
   DocumentRig rig(Options());
   StartCountingWindowsGone(rig, windows_gone_by_then);
 
-  Expect(rig.Turns({{nullptr, {}},
-                    {[&rig] {
-                       rig.log.alive.at(0)->TheWindow()->Close();
-                       Expect(rig.log.destroyed == 1);
-                     },
-                     {}},
-                    {nullptr, {}}}) == 1);
+  Expect(rig.Turns({{.act = nullptr, .sent = {}},
+                    {.act =
+                         [&rig] {
+                           rig.log.alive.at(0)->TheWindow()->Close();
+                           Expect(rig.log.destroyed == 1);
+                         },
+                     .sent = {}},
+                    {.act = nullptr, .sent = {}}}) == 1);
 
   Expect(windows_gone_by_then == 0);
 }
@@ -776,15 +812,16 @@ void TestARefusedShowsDocumentIsDestroyedBeforeTheAlertIsAnswered() {
   rig.log.show_error = Error::kNoMemory;
 
   Expect(rig.controller.Start().has_value());
-  Expect(rig.Turns({{nullptr, {}},
-                    {[&rig] {
-                       Expect(rig.log.destroyed == 1);
-                       Expect(rig.SaidText(
-                           Quoted("Untitled") +
-                           " can't be opened because there isn't enough "
-                           "memory."));
-                     },
-                     {}}}) == 1);
+  Expect(rig.Turns({{.act = nullptr, .sent = {}},
+                    {.act =
+                         [&rig] {
+                           Expect(rig.log.destroyed == 1);
+                           Expect(rig.SaidText(
+                               Quoted("Untitled") +
+                               " can't be opened because there isn't enough "
+                               "memory."));
+                         },
+                     .sent = {}}}) == 1);
 }
 
 }  // namespace

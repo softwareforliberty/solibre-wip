@@ -32,7 +32,7 @@ inline kit::UniqueFd ConnectWithLimit(const std::string &path) {
     return {};
   }
   // A test that waits for a reply that never comes fails; it does not hang.
-  const timeval limit{kReceiveLimitSeconds, 0};
+  const timeval limit{.tv_sec = kReceiveLimitSeconds, .tv_usec = 0};
   ::setsockopt(fd->Get(), SOL_SOCKET, SO_RCVTIMEO, &limit, sizeof limit);
   return *std::move(fd);
 }

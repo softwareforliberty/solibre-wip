@@ -75,7 +75,8 @@ App MakeApp(const std::string &name, Run run = Run::kStopped) {
 // A desktop on a 1280 by 800 screen that has been told of Files and Notes,
 // with nothing focused.
 DesktopState MakeState() {
-  DesktopState state{SystemInfo{"desktop", "6.12.1", "x86_64"}};
+  DesktopState state{SystemInfo{
+      .edition = "desktop", .release = "6.12.1", .machine = "x86_64"}};
   Ignore(state.OnScreen(1280, 800));
   Ignore(state.OnFoundApp(0, 2, MakeApp("Files")));
   Ignore(state.OnFoundApp(1, 2, MakeApp("Notes")));
@@ -85,8 +86,10 @@ DesktopState MakeState() {
 Menu FurtherMenu(const std::string &title) {
   Menu menu;
   menu.title = title;
-  menu.items = {Item{10, "Open", true, "Super+O"}, Item{0, {}, false, {}},
-                Item{11, "Close", false, {}}};
+  menu.items = {
+      Item{.id = 10, .title = "Open", .enabled = true, .shortcut = "Super+O"},
+      Item{.id = 0, .title = {}, .enabled = false, .shortcut = {}},
+      Item{.id = 11, .title = "Close", .enabled = false, .shortcut = {}}};
   return menu;
 }
 
@@ -384,16 +387,23 @@ void TestADisabledItemASeparatorAndARowThereIsNotDoNothing() {
 // A File menu of Open (10), a submenu Recent (12) of A (20), a separator and a
 // disabled B (21), and a disabled submenu Off (13) of C (22).
 DesktopState MakeFocusedWithSubmenus() {
-  Item recent{12, "Recent", true, {}};
+  Item recent{.id = 12, .title = "Recent", .enabled = true, .shortcut = {}};
   recent.is_submenu = true;
-  recent.submenu = {Item{20, "A", true, {}}, Item{0, {}, false, {}},
-                    Item{21, "B", false, {}}};
-  Item off{13, "Off", false, {}};
+  recent.submenu = {
+      Item{.id = 20, .title = "A", .enabled = true, .shortcut = {}},
+      Item{.id = 0, .title = {}, .enabled = false, .shortcut = {}},
+      Item{.id = 21, .title = "B", .enabled = false, .shortcut = {}}};
+  Item off{.id = 13, .title = "Off", .enabled = false, .shortcut = {}};
   off.is_submenu = true;
-  off.submenu = {Item{22, "C", true, {}}};
+  off.submenu = {Item{.id = 22, .title = "C", .enabled = true, .shortcut = {}}};
   DesktopState state = MakeState();
   Ignore(state.OnFocusedApp(
-      0, true, {Menu{"File", {Item{10, "Open", true, {}}, recent, off}}}));
+      0, true,
+      {Menu{
+          .title = "File",
+          .items = {
+              Item{.id = 10, .title = "Open", .enabled = true, .shortcut = {}},
+              recent, off}}}));
   return state;
 }
 

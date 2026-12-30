@@ -53,8 +53,7 @@ std::vector<scene::MenuItemSpec> ItemsOf(
   std::vector<scene::MenuItemSpec> specs;
   specs.reserve(items.size());
   for (const worker::MenuItem &item : items) {
-    specs.push_back({item.item, item.title, item.enabled, item.shortcut,
-                     item.checkable, item.checked, item.submenu});
+    specs.push_back(scene::SpecOfWire(item));
   }
   return specs;
 }
@@ -181,7 +180,8 @@ void WorkerState::OnResized(const worker::Resized &resized) {
     return;
   }
   Open &open = found->second;
-  open.resize.Answered(WindowSize{resized.width, resized.height});
+  open.resize.Answered(
+      WindowSize{.width = resized.width, .height = resized.height});
   open.width = resized.width;
   open.height = resized.height;
   // A buffer of the old size the core had released is the worker's to close.
@@ -301,7 +301,8 @@ std::optional<std::string> WorkerState::CheckResized(
     return "resized for window " + Number(resized.window) +
            ", which has no resize outstanding";
   }
-  if (*outstanding != WindowSize{resized.width, resized.height}) {
+  if (*outstanding !=
+      WindowSize{.width = resized.width, .height = resized.height}) {
     return "resized for window " + Number(resized.window) +
            " is not the size of its resize";
   }
@@ -575,8 +576,12 @@ bool WorkerState::Ignores(const worker::FromWorker &message) const {
 void WorkerState::OnWindow(const worker::Window &window) {
   windows_.insert_or_assign(
       window.window,
-      Open{window.width, window.height, false, window.kind,
-           ResizeState(WindowSize{window.width, window.height})});
+      Open{.width = window.width,
+           .height = window.height,
+           .removed = false,
+           .kind = window.kind,
+           .resize = ResizeState(
+               WindowSize{.width = window.width, .height = window.height})});
   held_window_ = true;
 }
 
@@ -615,12 +620,13 @@ bool WorkerState::HasWindow(std::uint32_t window) const {
 
 void WorkerState::OnBuffer(const worker::Buffer &buffer,
                            std::unique_ptr<PixelLease> lease) {
-  buffers_[buffer.buffer] = Buffer{std::int64_t{buffer.width} * buffer.height,
-                                   buffer.width,
-                                   buffer.height,
-                                   buffer.window,
-                                   State::kFree,
-                                   std::move(lease)};
+  buffers_[buffer.buffer] =
+      Buffer{.pixels = std::int64_t{buffer.width} * buffer.height,
+             .width = buffer.width,
+             .height = buffer.height,
+             .window = buffer.window,
+             .state = State::kFree,
+             .lease = std::move(lease)};
 }
 
 std::int64_t WorkerState::BufferPixels(std::uint32_t buffer) const {
@@ -649,7 +655,7 @@ std::optional<WorkerState::Shown> WorkerState::TakePending(
   }
   Buffer &buffer = buffers_[pending->second];
   buffer.state = State::kShown;
-  Shown shown{pending->second, std::move(buffer.lease)};
+  Shown shown{.buffer = pending->second, .lease = std::move(buffer.lease)};
   pending_.erase(pending);
   return shown;
 }

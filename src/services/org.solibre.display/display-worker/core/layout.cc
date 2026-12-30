@@ -68,11 +68,11 @@ Edges PaddingOf(const Theme &theme, const Node &node) {
   if (container == nullptr) {
     return {};
   }
-  const Padding &padding = container->padding;
-  return {ResolveSpacing(theme, padding.left),
-          ResolveSpacing(theme, padding.top),
-          ResolveSpacing(theme, padding.right),
-          ResolveSpacing(theme, padding.bottom)};
+  const ResolvedPadding padding = ResolvePadding(theme, container->padding);
+  return {.left = padding.left,
+          .top = padding.top,
+          .right = padding.right,
+          .bottom = padding.bottom};
 }
 
 // A length held between its minimum and its maximum (`none` is below 0),
@@ -114,7 +114,8 @@ struct Axis {
     return row ? size.height : size.width;
   }
   [[nodiscard]] SizeD Size(double main, double cross) const {
-    return row ? SizeD{main, cross} : SizeD{cross, main};
+    return row ? SizeD{.width = main, .height = cross}
+               : SizeD{.width = cross, .height = main};
   }
   [[nodiscard]] int Length(const Item &item) const {
     return row ? item.width : item.height;
@@ -281,7 +282,8 @@ class Placer {
 
   void Run(SizeD size) {
     FindPanes();
-    Arrange(0, 0, {0, 0, size.width, size.height}, size);
+    Arrange(0, 0, {.x = 0, .y = 0, .width = size.width, .height = size.height},
+            size);
   }
 
  private:
@@ -347,10 +349,12 @@ class Placer {
       const SizeD wanted = OwnSize(child_id, child);
       const double width = std::min(wanted.width, space.width / 2);
       const SizeD size = OwnSizeAt(child_id, child.item, width);
-      Arrange(
-          child_id, index,
-          {space.x, space.y + space.height - size.height, width, size.height},
-          {space.width, space.height});
+      Arrange(child_id, index,
+              {.x = space.x,
+               .y = space.y + space.height - size.height,
+               .width = width,
+               .height = size.height},
+              {.width = space.width, .height = space.height});
     }
   }
 
@@ -358,8 +362,11 @@ class Placer {
   void Arrange(NodeId id, std::size_t parent, const RectF &box,
                const SizeD &basis) {
     const std::size_t index = entries_->size();
-    entries_->push_back(
-        {id, id == 0 ? index : parent, box, basis, std::nullopt});
+    entries_->push_back({.id = id,
+                         .parent = id == 0 ? index : parent,
+                         .box = box,
+                         .basis = basis,
+                         .content = std::nullopt});
     index_->emplace(id, index);
     const Node &node = *tree_->Find(id);
     if (node.kind == NodeKind::kScroll || node.kind == NodeKind::kList) {
@@ -370,7 +377,9 @@ class Placer {
     }
     // A frame's children are from its own top-left.
     const RectF space =
-        IsFrame(id, node) ? RectF{0, 0, box.width, box.height} : box;
+        IsFrame(id, node)
+            ? RectF{.x = 0, .y = 0, .width = box.width, .height = box.height}
+            : box;
     ArrangeFlow(node, index, space);
     ArrangeOverlays(node, index, space);
   }
@@ -378,8 +387,9 @@ class Placer {
   // The children in the node's flow.
   void ArrangeFlow(const Node &node, std::size_t index, const RectF &space) {
     const Edges padding = PaddingOf(*theme_, node);
-    const SizeD inner{std::max(0.0, space.width - padding.Horizontal()),
-                      std::max(0.0, space.height - padding.Vertical())};
+    const SizeD inner{
+        .width = std::max(0.0, space.width - padding.Horizontal()),
+        .height = std::max(0.0, space.height - padding.Vertical())};
     if (node.kind == NodeKind::kScroll) {
       ArrangeScroll(node, index, space, padding, inner);
     } else if (node.kind == NodeKind::kList) {
@@ -406,8 +416,10 @@ class Placer {
         size.height = inner.height;
       }
       Arrange(child_id, index,
-              {space.x + padding.left + child.item.x,
-               space.y + padding.top + child.item.y, size.width, size.height},
+              {.x = space.x + padding.left + child.item.x,
+               .y = space.y + padding.top + child.item.y,
+               .width = size.width,
+               .height = size.height},
               inner);
     }
   }
@@ -428,10 +440,12 @@ class Placer {
     const double content =
         Bounded(height, child.item.min_height, child.item.max_height);
     entries_->at(index).content = padding.Vertical() + content;
-    Arrange(
-        child_id, index,
-        {space.x + padding.left, space.y + padding.top, inner.width, content},
-        inner);
+    Arrange(child_id, index,
+            {.x = space.x + padding.left,
+             .y = space.y + padding.top,
+             .width = inner.width,
+             .height = content},
+            inner);
   }
 
   // A list's rows, each at the list's width and `row-height`.
@@ -441,9 +455,10 @@ class Placer {
     for (const NodeId child_id : LiveChildrenOf(node)) {
       const Node &child = *tree_->Find(child_id);
       Arrange(child_id, index,
-              {space.x + padding.left,
-               space.y + padding.top + child.row * row_height, inner.width,
-               row_height},
+              {.x = space.x + padding.left,
+               .y = space.y + padding.top + child.row * row_height,
+               .width = inner.width,
+               .height = row_height},
               inner);
     }
   }
@@ -471,8 +486,10 @@ class Placer {
                    cross_space - axis.Cross(size));
       const SizeD offset = axis.Size(position, across);
       Arrange(child_id, index,
-              {space.x + padding.left + offset.width,
-               space.y + padding.top + offset.height, size.width, size.height},
+              {.x = space.x + padding.left + offset.width,
+               .y = space.y + padding.top + offset.height,
+               .width = size.width,
+               .height = size.height},
               inner);
       position += axis.Main(size) + plan.gap + extra;
     }
@@ -494,7 +511,7 @@ class Placer {
     const double height =
         Bounded(item.height >= 0 ? item.height : Content(id, width).height,
                 item.min_height, item.max_height);
-    return {width, height};
+    return {.width = width, .height = height};
   }
 
   // An item's length along the main axis before it grows or shrinks.
@@ -590,27 +607,28 @@ class Placer {
       return TextSize(TextSpecOf(*theme_, *text), text->wrap, width);
     }
     if (node.kind == NodeKind::kSwitch) {
-      return {kSwitchWidth, kSwitchHeight};
+      return {.width = kSwitchWidth, .height = kSwitchHeight};
     }
     const Edges padding = PaddingOf(*theme_, node);
     if (const auto *field = std::get_if<FieldProps>(&node.props)) {
       const TextExtent line =
           text_->MaxContent(FieldSpecOf(*theme_, *field, true));
       const double scale = text_->Scale();
-      return {line.width / scale + padding.Horizontal(),
-              line.height / scale + padding.Vertical()};
+      return {.width = line.width / scale + padding.Horizontal(),
+              .height = line.height / scale + padding.Vertical()};
     }
     if (const auto *area = std::get_if<AreaProps>(&node.props)) {
       // Its text is laid out as it is shown: one line of its font.
       const double line =
           text_->LineHeight(ResolveFont(*theme_, area->font)) / text_->Scale();
-      return {padding.Horizontal(), line + padding.Vertical()};
+      return {.width = padding.Horizontal(),
+              .height = line + padding.Vertical()};
     }
     if (const auto *surface = std::get_if<SurfaceProps>(&node.props)) {
-      return {static_cast<double>(surface->pixel_width),
-              static_cast<double>(surface->pixel_height)};
+      return {.width = static_cast<double>(surface->pixel_width),
+              .height = static_cast<double>(surface->pixel_height)};
     }
-    SizeD size{padding.Horizontal(), padding.Vertical()};
+    SizeD size{.width = padding.Horizontal(), .height = padding.Vertical()};
     if (node.kind != NodeKind::kBox && node.kind != NodeKind::kButton &&
         node.kind != NodeKind::kChoice) {
       return size;
@@ -627,10 +645,10 @@ class Placer {
     const double scale = text_->Scale();
     if (wrap == protocol::app::TextWrap::kWords && std::isfinite(width)) {
       const auto layout = text_->Lay(spec, width * scale);
-      return {layout->width / scale, layout->height / scale};
+      return {.width = layout->width / scale, .height = layout->height / scale};
     }
     const TextExtent extent = text_->MaxContent(spec);
-    return {extent.width / scale, extent.height / scale};
+    return {.width = extent.width / scale, .height = extent.height / scale};
   }
 
   // The furthest right and bottom edges of the children, plus `padding`.
@@ -643,7 +661,7 @@ class Placer {
       right = std::max(right, child.item.x + size.width);
       bottom = std::max(bottom, child.item.y + size.height);
     }
-    return {padding.width + right, padding.height + bottom};
+    return {.width = padding.width + right, .height = padding.height + bottom};
   }
 
   // CSS's max-content size of a row or column: its children as they are
@@ -673,8 +691,8 @@ class Placer {
       cross = std::max(cross, axis.Cross(size));
     }
     const SizeD content = axis.Size(main, cross);
-    return {content.width + padding.Horizontal(),
-            content.height + padding.Vertical()};
+    return {.width = content.width + padding.Horizontal(),
+            .height = content.height + padding.Vertical()};
   }
 
   const Tree *tree_;

@@ -45,7 +45,7 @@ std::optional<Address> ParseAddress(std::string_view text) {
   if (column < 0 || row < 1) {
     return std::nullopt;
   }
-  return Address{row - 1, column};
+  return Address{.row = row - 1, .column = column};
 }
 
 std::string AddressText(Address address) {

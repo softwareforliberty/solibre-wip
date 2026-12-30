@@ -16,15 +16,15 @@ using solibre::spreadsheet::ParseAddress;
 using solibre::testing::Expect;
 
 void TestAnAddressIsAColumnLetterAndARowNumber() {
-  Expect(ParseAddress("A1") == (Address{0, 0}));
-  Expect(ParseAddress("B7") == (Address{6, 1}));
-  Expect(ParseAddress("Z1000") == (Address{999, 25}));
-  Expect(ParseAddress("z1000") == (Address{999, 25}));
+  Expect(ParseAddress("A1") == (Address{.row = 0, .column = 0}));
+  Expect(ParseAddress("B7") == (Address{.row = 6, .column = 1}));
+  Expect(ParseAddress("Z1000") == (Address{.row = 999, .column = 25}));
+  Expect(ParseAddress("z1000") == (Address{.row = 999, .column = 25}));
 }
 
 void TestLeadingZerosOfTheRowAreAllowedButRowZeroIsNot() {
-  Expect(ParseAddress("A01") == (Address{0, 0}));
-  Expect(ParseAddress("a0001") == (Address{0, 0}));
+  Expect(ParseAddress("A01") == (Address{.row = 0, .column = 0}));
+  Expect(ParseAddress("a0001") == (Address{.row = 0, .column = 0}));
   Expect(!ParseAddress("A00").has_value());
   Expect(!ParseAddress("A0").has_value());
 }
@@ -42,16 +42,17 @@ void TestAnAddressOutsideTheSheetOrNotOneIsRefused() {
 }
 
 void TestAnAddressIsWrittenInCapitals() {
-  Expect(AddressText({0, 0}) == "A1");
-  Expect(AddressText({999, 25}) == "Z1000");
-  Expect(AddressText({6, 1}) == "B7");
+  Expect(AddressText({.row = 0, .column = 0}) == "A1");
+  Expect(AddressText({.row = 999, .column = 25}) == "Z1000");
+  Expect(AddressText({.row = 6, .column = 1}) == "B7");
 }
 
 void TestTheIndexRunsRowByRow() {
-  Expect((Address{0, 0}).Index() == 0);
-  Expect((Address{0, 25}).Index() == 25);
-  Expect((Address{1, 0}).Index() == 26);
-  Expect(solibre::spreadsheet::AddressOfIndex(27) == (Address{1, 1}));
+  Expect((Address{.row = 0, .column = 0}).Index() == 0);
+  Expect((Address{.row = 0, .column = 25}).Index() == 25);
+  Expect((Address{.row = 1, .column = 0}).Index() == 26);
+  Expect(solibre::spreadsheet::AddressOfIndex(27) ==
+         (Address{.row = 1, .column = 1}));
 }
 
 }  // namespace

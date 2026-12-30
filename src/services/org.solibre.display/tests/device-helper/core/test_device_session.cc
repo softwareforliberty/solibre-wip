@@ -46,7 +46,8 @@ struct Fixture {
 
 // The core's `hello`, which the session must be given first.
 DeviceStep Greet(Fixture &fixture) {
-  return fixture.session.Receive(devices::Hello{1, 1});
+  return fixture.session.Receive(
+      devices::Hello{.min_version = 1, .max_version = 1});
 }
 
 // A request whose step the test does not look at.
@@ -106,26 +107,29 @@ void TestACommonVersionIsAgreedAndSendsNothing() {
 
 void TestAWiderRangeThatIncludesTheHelpersVersionIsAgreed() {
   Fixture fixture;
-  const DeviceStep step = fixture.session.Receive(devices::Hello{1, 7});
+  const DeviceStep step = fixture.session.Receive(
+      devices::Hello{.min_version = 1, .max_version = 7});
   CHECK(step.send.empty());
   CHECK(!step.end);
 }
 
 void TestNoCommonVersionEndsTheConnection() {
   for (const devices::Hello hello :
-       {devices::Hello{2, 3}, devices::Hello{3, 2}}) {
+       {devices::Hello{.min_version = 2, .max_version = 3},
+        devices::Hello{.min_version = 3, .max_version = 2}}) {
     Fixture fixture;
     ExpectEnds(fixture.session.Receive(hello));
     // It is over: nothing that follows is served.
-    ExpectEnds(fixture.session.Receive(devices::Open{kReadWrite, "/x"}));
+    ExpectEnds(fixture.session.Receive(
+        devices::Open{.flags = kReadWrite, .path = "/x"}));
     CHECK(fixture.devices.Opened().empty());
   }
 }
 
 void TestAFirstMessageThatIsNotHelloEndsTheConnection() {
   Fixture fixture;
-  ExpectEnds(fixture.session.Receive(
-      devices::Open{kReadWrite, std::string(solibre::display::kFakeCard)}));
+  ExpectEnds(fixture.session.Receive(devices::Open{
+      .flags = kReadWrite, .path = std::string(solibre::display::kFakeCard)}));
   CHECK(fixture.devices.Opened().empty());
   Fixture other;
   ExpectEnds(other.session.Receive(devices::Close{1}));
@@ -139,9 +143,9 @@ void TestASecondHelloEndsTheConnection() {
 
 void TestStoppingIsTheStoppingMessageAndTakesNothingBack() {
   Fixture fixture;
-  Ask(fixture, devices::Hello{1, 1});
-  Ask(fixture,
-      devices::Open{kReadWrite, std::string(solibre::display::kFakeCard)});
+  Ask(fixture, devices::Hello{.min_version = 1, .max_version = 1});
+  Ask(fixture, devices::Open{.flags = kReadWrite,
+                             .path = std::string(solibre::display::kFakeCard)});
   const DeviceStep step = DeviceSession::Stopping();
   CHECK(Only<devices::Stopping>(step) != nullptr);
   CHECK(!step.end);
@@ -152,8 +156,8 @@ void TestStoppingIsTheStoppingMessageAndTakesNothingBack() {
 void TestAnOpenGivesOpenedWithTheHandleAndTheDescriptor() {
   Fixture fixture;
   static_cast<void>(Greet(fixture));
-  const DeviceStep step = fixture.session.Receive(
-      devices::Open{kReadWrite, std::string(solibre::display::kFakeCard)});
+  const DeviceStep step = fixture.session.Receive(devices::Open{
+      .flags = kReadWrite, .path = std::string(solibre::display::kFakeCard)});
   const auto *opened = Only<devices::OpenedOut>(step);
   CHECK(opened != nullptr);
   if (opened != nullptr) {
@@ -166,15 +170,16 @@ void TestAnOpenGivesOpenedWithTheHandleAndTheDescriptor() {
 void TestARefusedOpenGivesAnErrorReply() {
   Fixture fixture;
   static_cast<void>(Greet(fixture));
-  ExpectError(fixture.session.Receive(devices::Open{kReadWrite, "/etc/passwd"}),
+  ExpectError(fixture.session.Receive(
+                  devices::Open{.flags = kReadWrite, .path = "/etc/passwd"}),
               EACCES);
 }
 
 void TestACloseGivesAnOkReplyAndTakesTheDeviceBack() {
   Fixture fixture;
   static_cast<void>(Greet(fixture));
-  Ask(fixture,
-      devices::Open{kReadWrite, std::string(solibre::display::kFakeCard)});
+  Ask(fixture, devices::Open{.flags = kReadWrite,
+                             .path = std::string(solibre::display::kFakeCard)});
   ExpectReply(fixture.session.Receive(devices::Close{1}),
               devices::ReplyStatus::kOk, 0);
   CHECK(fixture.devices.TakenBack() == std::vector<std::uint32_t>{1});
@@ -185,8 +190,8 @@ void TestAFailedTakeBackOnCloseIsALineAndTheReplyIsStillOk() {
   Fixture fixture;
   fixture.devices.FailTakeBack(1, EPERM);
   static_cast<void>(Greet(fixture));
-  Ask(fixture,
-      devices::Open{kReadWrite, std::string(solibre::display::kFakeCard)});
+  Ask(fixture, devices::Open{.flags = kReadWrite,
+                             .path = std::string(solibre::display::kFakeCard)});
   const DeviceStep step = fixture.session.Receive(devices::Close{1});
   ExpectReply(step, devices::ReplyStatus::kOk, 0);
   CHECK(step.lines == std::vector<std::string>{
@@ -197,8 +202,8 @@ void TestAnOpenRefusedForAFolderMadeLaterIsFatalWithR35sLineAndNoReply() {
   Fixture fixture;
   fixture.devices.FailOpenMadeLater(EACCES, "/virtual/devices/input");
   static_cast<void>(Greet(fixture));
-  const DeviceStep step = fixture.session.Receive(
-      devices::Open{kReadWrite, std::string(solibre::display::kFakeEvent)});
+  const DeviceStep step = fixture.session.Receive(devices::Open{
+      .flags = kReadWrite, .path = std::string(solibre::display::kFakeEvent)});
   CHECK(step.fatal);
   CHECK(step.send.empty());
   CHECK(step.lines == std::vector<std::string>{
@@ -209,10 +214,11 @@ void TestAnOpenRefusedForAFolderMadeLaterIsFatalWithR35sLineAndNoReply() {
 // Greets, and opens the card and then the event device, as handles 1 and 2.
 void OpenTheCardAndTheEvent(Fixture &fixture) {
   static_cast<void>(Greet(fixture));
+  Ask(fixture, devices::Open{.flags = kReadWrite,
+                             .path = std::string(solibre::display::kFakeCard)});
   Ask(fixture,
-      devices::Open{kReadWrite, std::string(solibre::display::kFakeCard)});
-  Ask(fixture,
-      devices::Open{kReadWrite, std::string(solibre::display::kFakeEvent)});
+      devices::Open{.flags = kReadWrite,
+                    .path = std::string(solibre::display::kFakeEvent)});
 }
 
 void TestFinishTakesEveryDeviceBackInOrderWithNoLine() {

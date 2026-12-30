@@ -29,8 +29,8 @@
 #include <vector>
 
 #include "../../../../libraries/org.solibre.toolkit/tests/loopback_platform.h"
+#include "../../../../libraries/org.solibre.toolkit/tests/region_click.h"
 #include "api/core_access.h"
-#include "protocol/app.h"
 #include "protocol/worker.h"
 #include "solibre/toolkit/button.h"
 #include "solibre/toolkit/column.h"
@@ -43,7 +43,6 @@
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
-namespace app = solibre::display::protocol::app;
 namespace speed = solibre::display::testing::speed;
 namespace worker_if = solibre::display::protocol::worker;
 using solibre::toolkit::Align;
@@ -54,6 +53,7 @@ using solibre::toolkit::TextField;
 using solibre::toolkit::detail::CoreAccess;
 using solibre::toolkit::testing::Joined;
 using solibre::toolkit::testing::Loopback;
+using solibre::toolkit::testing::RegionClicked;
 using solibre::toolkit::testing::StageOptions;
 using speed::Check;
 using speed::Clock;
@@ -89,8 +89,9 @@ struct Sizes {
   std::size_t text_bytes;
   std::size_t long_paragraph;
 };
-constexpr Sizes kFull{128 * kMiB, kMiB};
-constexpr Sizes kQuick{4 * kMiB, std::size_t{64} * 1024};
+constexpr Sizes kFull{.text_bytes = 128 * kMiB, .long_paragraph = kMiB};
+constexpr Sizes kQuick{.text_bytes = 4 * kMiB,
+                       .long_paragraph = std::size_t{64} * 1024};
 
 // What each timed step took, by its group.
 struct Figures {
@@ -104,12 +105,16 @@ struct Figures {
 class Session {
  public:
   Session()
-      : joined_(StageOptions{kScale, false, "", kScreenWidth, kScreenHeight}) {
+      : joined_(StageOptions{.scale = kScale,
+                             .desktop = false,
+                             .bundle = "",
+                             .screen_width = kScreenWidth,
+                             .screen_height = kScreenHeight}) {
     Loop().WhenIdle([this] { return joined_.stage.Settle(); });
     joined_.stage.KeepFrames();
     Loop().MeasureToolkitTime();
     auto window = joined_.application.CreateWindow(
-        "Speed", {kWindowWidth, kWindowHeight});
+        "Speed", {.width = kWindowWidth, .height = kWindowHeight});
     Check(window.has_value());
     auto content = window->get().SetContent(std::make_unique<Column>());
     Check(content.has_value());
@@ -156,8 +161,7 @@ class Session {
   void Click(std::function<void()> act) {
     pending_ = std::move(act);
     joined_.stage.Output().ToApp(
-        app::Region{kWindow, CoreAccess::StateOf(*trigger_).Id(),
-                    app::RegionKind::kClicked, 1});
+        RegionClicked(kWindow, CoreAccess::StateOf(*trigger_).Id()));
   }
 
   // Queues `act`, which is not timed.
@@ -189,16 +193,18 @@ class Session {
   // A key of the window's, pressed, or released when `pressed` is false.
   void Key(std::uint32_t keysym, std::string_view text = "",
            bool pressed = true) {
-    Check(
-        joined_.stage.Core()
-            .OnCore(worker_if::Key{kWindow, keysym, std::string(text), pressed})
-            .has_value());
+    Check(joined_.stage.Core()
+              .OnCore(worker_if::Key{.window = kWindow,
+                                     .keysym = keysym,
+                                     .text = std::string(text),
+                                     .pressed = pressed})
+              .has_value());
   }
 
   // The window has the keyboard focus.
   void Focus() {
     Check(joined_.stage.Core()
-              .OnCore(worker_if::Focus{kWindow, true})
+              .OnCore(worker_if::Focus{.window = kWindow, .focused = true})
               .has_value());
   }
 

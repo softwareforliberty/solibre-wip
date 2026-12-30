@@ -78,8 +78,9 @@ struct Rig : JoinedRig {
     folders.Set(kHome + "/documents", {});
     folders.Set(kHome + "/music", {});
     KeepFrames(*this);
-    auto made = joined.application.CreateWindow("Pick", {480, 320},
-                                                {.minimum = {240, 160}});
+    auto made = joined.application.CreateWindow(
+        "Pick", {.width = 480, .height = 320},
+        {.minimum = {.width = 240, .height = 160}});
     Expect(made.has_value());
     window = &made->get();
     const auto slot =

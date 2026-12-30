@@ -209,7 +209,7 @@ void TestOpeningTheRecordsEvaluatesEveryCell() {
                                        {"D3", "=A1/0"}}) {
     solibre::memory::FallibleText text(solibre::memory::HeapMemory());
     Expect(text.Assign(input));
-    records.push_back({At(address), std::move(text)});
+    records.push_back({.address = At(address), .text = std::move(text)});
   }
   Expect(t.sheet().LoadAll(records).has_value());
   Expect(t.Num("A1") == 2 && t.Num("B1") == 6 && t.Num("C1") == 8);

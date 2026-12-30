@@ -247,7 +247,7 @@ void TestTheDesktopIsApartFromTheWorkersAndTheAppsAndItsPidCanBeSignalled() {
   CHECK(StartWorker(processes, seventeenth).status == seat::ReplyStatus::kOk);
   WorkerRequest eighteenth = MakeWorkerRequest();
   ExpectError(StartWorker(processes, eighteenth), EAGAIN);
-  ExpectReply(processes.Handle(seat::Signal{132, SIGTERM}),
+  ExpectReply(processes.Handle(seat::Signal{.pid = 132, .signal = SIGTERM}),
               seat::ReplyStatus::kOk, 0);
 }
 
@@ -371,9 +371,9 @@ void TestASignalToAStartedPidIsSentAsGiven() {
   Processes processes(ops);
   StartApp(processes);
   for (const int signal : {SIGTERM, SIGKILL}) {
-    ExpectReply(
-        processes.Handle(seat::Signal{100, static_cast<std::uint8_t>(signal)}),
-        seat::ReplyStatus::kOk, 0);
+    ExpectReply(processes.Handle(seat::Signal{
+                    .pid = 100, .signal = static_cast<std::uint8_t>(signal)}),
+                seat::ReplyStatus::kOk, 0);
   }
   CHECK(ops.Signals().size() == 2);
   if (ops.Signals().size() == 2) {
@@ -387,7 +387,7 @@ void TestAWorkersPidCanBeSignalledToo() {
   Processes processes(ops);
   WorkerRequest request = MakeWorkerRequest();
   StartWorker(processes, request);
-  ExpectReply(processes.Handle(seat::Signal{100, SIGTERM}),
+  ExpectReply(processes.Handle(seat::Signal{.pid = 100, .signal = SIGTERM}),
               seat::ReplyStatus::kOk, 0);
 }
 
@@ -395,7 +395,8 @@ void TestAPidNotStartedHereGivesEsrchAndSendsNothing() {
   FakeProcessOps ops;
   Processes processes(ops);
   StartApp(processes);
-  ExpectError(processes.Handle(seat::Signal{101, SIGTERM}), ESRCH);
+  ExpectError(processes.Handle(seat::Signal{.pid = 101, .signal = SIGTERM}),
+              ESRCH);
   CHECK(ops.Signals().empty());
 }
 
@@ -404,14 +405,16 @@ void TestAPidReportedEndedGivesEsrch() {
   Processes processes(ops);
   StartApp(processes);
   CHECK(processes.Ended(100, seat::EndedHow::kKilled, 9).has_value());
-  ExpectError(processes.Handle(seat::Signal{100, SIGTERM}), ESRCH);
+  ExpectError(processes.Handle(seat::Signal{.pid = 100, .signal = SIGTERM}),
+              ESRCH);
 }
 
 void TestAnotherSignalGivesEinvalAndSendsNothing() {
   FakeProcessOps ops;
   Processes processes(ops);
   StartApp(processes);
-  ExpectError(processes.Handle(seat::Signal{100, SIGHUP}), EINVAL);
+  ExpectError(processes.Handle(seat::Signal{.pid = 100, .signal = SIGHUP}),
+              EINVAL);
   CHECK(ops.Signals().empty());
 }
 
@@ -420,7 +423,8 @@ void TestAFailedSignalGivesItsErrno() {
   Processes processes(ops);
   StartApp(processes);
   ops.FailSignalsWith(EPERM);
-  ExpectError(processes.Handle(seat::Signal{100, SIGKILL}), EPERM);
+  ExpectError(processes.Handle(seat::Signal{.pid = 100, .signal = SIGKILL}),
+              EPERM);
 }
 
 void TestEndedIsGivenOnceForEachPidTheConnectionStarted() {
@@ -528,9 +532,10 @@ void TestADeadPidIsGoneAndALivePidIsHeld() {
       processes.Handle(MakeClaim({40, 41}));
   CHECK(claimed.gone == std::vector<std::int32_t>{40});
   // The live pid counts as started here: it can be signalled and it ends.
-  ExpectReply(processes.Handle(seat::Signal{41, SIGTERM}),
+  ExpectReply(processes.Handle(seat::Signal{.pid = 41, .signal = SIGTERM}),
               seat::ReplyStatus::kOk, 0);
-  ExpectError(processes.Handle(seat::Signal{40, SIGTERM}), ESRCH);
+  ExpectError(processes.Handle(seat::Signal{.pid = 40, .signal = SIGTERM}),
+              ESRCH);
   CHECK(processes.Ended(41, seat::EndedHow::kGone, 0).has_value());
   CHECK(!processes.Ended(40, seat::EndedHow::kGone, 0).has_value());
 }

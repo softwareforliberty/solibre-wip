@@ -65,14 +65,22 @@ using solibre::toolkit::testing::MakeNode;
 // jscpd:ignore-end
 using scene::Kind;
 
+// The window each fixture opens: titled, 400 by 300 units, resizable down to
+// 200 by 100.
+WindowSpec TitledWindow() {
+  return WindowSpec{.title = "Title",
+                    .size = {.width = 400, .height = 300},
+                    .minimum = {.width = 200, .height = 100},
+                    .resizable = true};
+}
+
 // One window with a node of the kind the dispatch addresses; the tests read
 // and set its parts.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 struct Fixture {
   PendingChanges pending;
   FakeWindowEvents window_events;
-  WindowModel model{1, WindowSpec{"Title", {400, 300}, {200, 100}, true},
-                    &window_events, pending};
+  WindowModel model{1, TitledWindow(), &window_events, pending};
   std::map<std::uint32_t, WindowModel *> windows{{1, &model}};
   std::set<std::uint32_t> closing;
   FakeTextMemory memory;
@@ -86,14 +94,35 @@ struct Fixture {
     (void)model.Flush();
     pending.Reset();
   }
+
+  // A click on the node, as the worker sends it.
+  void ClickNode() {
+    dispatch.Handle(app::Region{.window = 1,
+                                .region = node->Id(),
+                                .kind = app::RegionKind::kClicked,
+                                .count = 1});
+  }
+  // Sets the text of the node's area and takes it to send to the worker.
+  void SendAreaText(const std::string &text) {
+    Expect(node->Area()->Set(text, memory).has_value());
+    Expect(node->Area()->TakeToSend().has_value());
+  }
+  // The worker's answer that the node's area took its waiting text.
+  void AreaTaken() {
+    dispatch.Handle(app::AreaSet{.window = 1, .node = node->Id()});
+  }
+  // The worker's refusal, for want of memory, of the node's area's text.
+  void AreaRefusedForMemory() {
+    dispatch.Handle(app::AreaRefused{
+        .window = 1, .node = node->Id(), .reason = app::AreaRefusal::kMemory});
+  }
 };
 
 // One window with no events, which the dispatch addresses.
 struct Bare {
   std::set<std::uint32_t> closing;
   PendingChanges pending;
-  WindowModel model{1, WindowSpec{"Title", {400, 300}, {200, 100}, true},
-                    nullptr, pending};
+  WindowModel model{1, TitledWindow(), nullptr, pending};
   std::map<std::uint32_t, WindowModel *> windows{{1, &model}};
   ActiveStack stacks;
   Dispatch dispatch{windows, closing, stacks};
@@ -102,10 +131,14 @@ struct Bare {
 
 void TestARegionReachesTheNodeItNames() {
   Fixture fixture(Kind::kRegion);
-  fixture.dispatch.Handle(
-      app::Region{1, fixture.node->Id(), app::RegionKind::kPressed, 0});
-  fixture.dispatch.Handle(
-      app::Region{1, fixture.node->Id(), app::RegionKind::kClicked, 2});
+  fixture.dispatch.Handle(app::Region{.window = 1,
+                                      .region = fixture.node->Id(),
+                                      .kind = app::RegionKind::kPressed,
+                                      .count = 0});
+  fixture.dispatch.Handle(app::Region{.window = 1,
+                                      .region = fixture.node->Id(),
+                                      .kind = app::RegionKind::kClicked,
+                                      .count = 2});
 
   Expect(fixture.events.regions.size() == 2);
   Expect(fixture.events.regions.at(0) == app::RegionKind::kPressed);
@@ -117,19 +150,25 @@ void TestARegionReachesTheNodeItNames() {
 
 void TestAButtonsClickReachesItThroughARegion() {
   Fixture fixture(Kind::kButton);
-  fixture.dispatch.Handle(
-      app::Region{1, fixture.node->Id(), app::RegionKind::kClicked, 1});
+  fixture.ClickNode();
 
   Expect(fixture.events.regions.size() == 1);
 }
 
 void TestAMessageForAnUnknownWindowOrNodeIsIgnored() {
   Fixture fixture;
+  fixture.dispatch.Handle(app::Region{.window = 9,
+                                      .region = fixture.node->Id(),
+                                      .kind = app::RegionKind::kClicked,
+                                      .count = 1});
+  fixture.dispatch.Handle(app::Region{.window = 1,
+                                      .region = 77,
+                                      .kind = app::RegionKind::kClicked,
+                                      .count = 1});
   fixture.dispatch.Handle(
-      app::Region{9, fixture.node->Id(), app::RegionKind::kClicked, 1});
-  fixture.dispatch.Handle(app::Region{1, 77, app::RegionKind::kClicked, 1});
-  fixture.dispatch.Handle(app::RowsWanted{9, 1, 0, 3});
-  fixture.dispatch.Handle(app::Resized{9, 500, 400});
+      app::RowsWanted{.window = 9, .node = 1, .first = 0, .last = 3});
+  fixture.dispatch.Handle(
+      app::Resized{.window = 9, .width = 500, .height = 400});
   fixture.dispatch.Handle(app::Close{9});
 
   Expect(fixture.events.regions.empty());
@@ -145,8 +184,10 @@ void TestANodeWithNoEventsIsIgnored() {
   const auto bare = MakeNode(Kind::kField);
   Expect(fixture.model.Root().Adopt(*bare).has_value());
 
-  fixture.dispatch.Handle(
-      app::Region{1, bare->Id(), app::RegionKind::kClicked, 1});
+  fixture.dispatch.Handle(app::Region{.window = 1,
+                                      .region = bare->Id(),
+                                      .kind = app::RegionKind::kClicked,
+                                      .count = 1});
 
   Expect(bare->Props().text.empty());
 }
@@ -161,7 +202,8 @@ struct ListFixture {
     Expect(fixture.node->Edit([](Properties &p) { p.rows = 100; }).has_value());
     for (const std::uint32_t row : held) {
       rows.push_back(MakeNode(Kind::kBox));
-      Expect(fixture.node->Adopt(*rows.back(), Placement{nullptr, row})
+      Expect(fixture.node
+                 ->Adopt(*rows.back(), Placement{.before = nullptr, .row = row})
                  .has_value());
     }
     (void)fixture.model.Flush();
@@ -171,8 +213,8 @@ struct ListFixture {
 
 void TestRowsWantedGivesTheRowsToBuildAndToDrop() {
   ListFixture list({0, 1, 2, 3});
-  list.fixture.dispatch.Handle(
-      app::RowsWanted{1, list.fixture.node->Id(), 2, 5});
+  list.fixture.dispatch.Handle(app::RowsWanted{
+      .window = 1, .node = list.fixture.node->Id(), .first = 2, .last = 5});
 
   Expect(list.fixture.events.wanted.size() == 1);
   Expect(list.fixture.events.wanted.at(0).build ==
@@ -183,16 +225,16 @@ void TestRowsWantedGivesTheRowsToBuildAndToDrop() {
 
 void TestRowsWantedForRowsAlreadyHeldCallsNothing() {
   ListFixture list({2, 3, 4, 5});
-  list.fixture.dispatch.Handle(
-      app::RowsWanted{1, list.fixture.node->Id(), 2, 5});
+  list.fixture.dispatch.Handle(app::RowsWanted{
+      .window = 1, .node = list.fixture.node->Id(), .first = 2, .last = 5});
 
   Expect(list.fixture.events.wanted.empty());
 }
 
 void TestRowsWantedNeverReachesPastTheListsRows() {
   ListFixture list({});
-  list.fixture.dispatch.Handle(
-      app::RowsWanted{1, list.fixture.node->Id(), 98, 150});
+  list.fixture.dispatch.Handle(app::RowsWanted{
+      .window = 1, .node = list.fixture.node->Id(), .first = 98, .last = 150});
 
   Expect(list.fixture.events.wanted.size() == 1);
   Expect(list.fixture.events.wanted.at(0).build ==
@@ -203,19 +245,21 @@ void TestRowsWantedForAListWithNoRowsCallsNothing() {
   ListFixture list({});
   Expect(
       list.fixture.node->Edit([](Properties &p) { p.rows = 0; }).has_value());
-  list.fixture.dispatch.Handle(
-      app::RowsWanted{1, list.fixture.node->Id(), 0, 5});
+  list.fixture.dispatch.Handle(app::RowsWanted{
+      .window = 1, .node = list.fixture.node->Id(), .first = 0, .last = 5});
 
   Expect(list.fixture.events.wanted.empty());
 }
 
 void TestAResizeIsRecordedAndHeardByTheWindow() {
   Fixture fixture;
-  fixture.dispatch.Handle(app::Resized{1, 640, 480});
+  fixture.dispatch.Handle(
+      app::Resized{.window = 1, .width = 640, .height = 480});
 
-  Expect(fixture.model.CurrentSize() == (Size{640, 480}));
+  Expect(fixture.model.CurrentSize() == (Size{.width = 640, .height = 480}));
   Expect(fixture.window_events.resized.size() == 1);
-  Expect(fixture.window_events.resized.at(0) == (Size{640, 480}));
+  Expect(fixture.window_events.resized.at(0) ==
+         (Size{.width = 640, .height = 480}));
 }
 
 void TestACloseTheWindowAllowsIsKeptToBeClosed() {
@@ -237,10 +281,10 @@ void TestACloseTheWindowRefusesKeepsTheWindow() {
 
 void TestAWindowWithNoEventsIsClosedAndResizedAllTheSame() {
   Bare bare;
-  bare.dispatch.Handle(app::Resized{1, 500, 400});
+  bare.dispatch.Handle(app::Resized{.window = 1, .width = 500, .height = 400});
   bare.dispatch.Handle(app::Close{1});
 
-  Expect(bare.model.CurrentSize() == (Size{500, 400}));
+  Expect(bare.model.CurrentSize() == (Size{.width = 500, .height = 400}));
   Expect(bare.closing.contains(1));
 }
 
@@ -248,10 +292,14 @@ void TestAWindowWithNoEventsIsClosedAndResizedAllTheSame() {
 // reach its events.
 void TestAHoverReachesTheButtonItNames() {
   Fixture fixture(Kind::kButton);
-  fixture.dispatch.Handle(app::Hovered{1, fixture.node->Id(), true});
-  fixture.dispatch.Handle(app::Hovered{1, fixture.node->Id(), false});
-  fixture.dispatch.Handle(app::Hovered{1, 99, true});
-  fixture.dispatch.Handle(app::Hovered{2, fixture.node->Id(), true});
+  fixture.dispatch.Handle(
+      app::Hovered{.window = 1, .node = fixture.node->Id(), .inside = true});
+  fixture.dispatch.Handle(
+      app::Hovered{.window = 1, .node = fixture.node->Id(), .inside = false});
+  fixture.dispatch.Handle(
+      app::Hovered{.window = 1, .node = 99, .inside = true});
+  fixture.dispatch.Handle(
+      app::Hovered{.window = 2, .node = fixture.node->Id(), .inside = true});
 
   Expect(fixture.events.hovers == (std::vector<bool>{true, false}));
 }
@@ -260,15 +308,26 @@ void TestAHoverReachesTheButtonItNames() {
 // name, and one for another window reaches none.
 void TestAKeyAndAFocusReachTheWindowTheyName() {
   Fixture fixture;
-  fixture.dispatch.Handle(app::Key{1, 65, "a", true, false});
-  fixture.dispatch.Handle(app::Key{1, 65, "a", true, true});
-  fixture.dispatch.Handle(app::Key{2, 66, "b", true, false});
-  fixture.dispatch.Handle(app::Focus{1, true});
-  fixture.dispatch.Handle(app::Focus{1, false});
-  fixture.dispatch.Handle(app::Focus{2, true});
+  fixture.dispatch.Handle(app::Key{.window = 1,
+                                   .keysym = 65,
+                                   .text = "a",
+                                   .pressed = true,
+                                   .repeat = false});
+  fixture.dispatch.Handle(app::Key{
+      .window = 1, .keysym = 65, .text = "a", .pressed = true, .repeat = true});
+  fixture.dispatch.Handle(app::Key{.window = 2,
+                                   .keysym = 66,
+                                   .text = "b",
+                                   .pressed = true,
+                                   .repeat = false});
+  fixture.dispatch.Handle(app::Focus{.window = 1, .focused = true});
+  fixture.dispatch.Handle(app::Focus{.window = 1, .focused = false});
+  fixture.dispatch.Handle(app::Focus{.window = 2, .focused = true});
 
-  Expect(fixture.window_events.keys ==
-         (std::vector<Key>{{65, "a", true, false}, {65, "a", true, true}}));
+  const std::vector<Key> expected{
+      {.keysym = 65, .text = "a", .pressed = true, .repeat = false},
+      {.keysym = 65, .text = "a", .pressed = true, .repeat = true}};
+  Expect(fixture.window_events.keys == expected);
   Expect(fixture.window_events.focus == (std::vector<bool>{true, false}));
 }
 
@@ -277,9 +336,17 @@ void TestAKeyAndAFocusReachTheWindowTheyName() {
 void TestAKeyAndAClickCarryTheModifiersTheWorkerSent() {
   Fixture fixture(Kind::kButton);
   constexpr std::uint8_t kShiftAndCtrl = 2 | 8;
-  fixture.dispatch.Handle(app::Key{1, 65, "A", true, false, kShiftAndCtrl});
-  fixture.dispatch.Handle(
-      app::Region{1, fixture.node->Id(), app::RegionKind::kClicked, 2, 1});
+  fixture.dispatch.Handle(app::Key{.window = 1,
+                                   .keysym = 65,
+                                   .text = "A",
+                                   .pressed = true,
+                                   .repeat = false,
+                                   .modifiers = kShiftAndCtrl});
+  fixture.dispatch.Handle(app::Region{.window = 1,
+                                      .region = fixture.node->Id(),
+                                      .kind = app::RegionKind::kClicked,
+                                      .count = 2,
+                                      .modifiers = 1});
 
   const Modifiers expected =
       Modifiers::None().With(Modifier::kShift).With(Modifier::kCtrl);
@@ -287,15 +354,26 @@ void TestAKeyAndAClickCarryTheModifiersTheWorkerSent() {
   Expect(fixture.window_events.keys.front().modifiers == expected);
   Expect(fixture.events.clicks.size() == 1);
   Expect(fixture.events.clicks.front() ==
-         (Click{2, Modifiers::None().With(Modifier::kSuper)}));
+         (Click{.count = 2,
+                .modifiers = Modifiers::None().With(Modifier::kSuper)}));
 }
 
 // Covers: toolkit-showcase R4: a key carries the node the worker's focus is on,
 // or -1.
 void TestAKeyCarriesTheNodeTheWorkersFocusIsOn() {
   Fixture fixture;
-  fixture.dispatch.Handle(app::Key{1, 65, "a", true, false, 0, 7});
-  fixture.dispatch.Handle(app::Key{1, 65, "a", true, false});
+  fixture.dispatch.Handle(app::Key{.window = 1,
+                                   .keysym = 65,
+                                   .text = "a",
+                                   .pressed = true,
+                                   .repeat = false,
+                                   .modifiers = 0,
+                                   .focus = 7});
+  fixture.dispatch.Handle(app::Key{.window = 1,
+                                   .keysym = 65,
+                                   .text = "a",
+                                   .pressed = true,
+                                   .repeat = false});
 
   Expect(fixture.window_events.key_focuses ==
          (std::vector<std::int32_t>{7, -1}));
@@ -303,15 +381,19 @@ void TestAKeyCarriesTheNodeTheWorkersFocusIsOn() {
 
 void TestAWindowWithNoEventsHearsNoKeyOrFocus() {
   Bare bare;
-  bare.dispatch.Handle(app::Key{1, 65, "a", true, false});
-  bare.dispatch.Handle(app::Focus{1, true});
+  bare.dispatch.Handle(app::Key{.window = 1,
+                                .keysym = 65,
+                                .text = "a",
+                                .pressed = true,
+                                .repeat = false});
+  bare.dispatch.Handle(app::Focus{.window = 1, .focused = true});
 
   Expect(bare.closing.empty());
 }
 
 void TestTheSessionsOwnMessagesAreLeftAlone() {
   Fixture fixture;
-  fixture.dispatch.Handle(app::Hello{6, 6});
+  fixture.dispatch.Handle(app::Hello{.min_version = 6, .max_version = 6});
   fixture.dispatch.Handle(app::Session{1});
   fixture.dispatch.Handle(app::Ping{3});
 
@@ -328,20 +410,17 @@ std::string AreaText(const Fixture &fixture) {
 void TestAnAreaAnswerForANodeThatIsNoAreaIsIgnored() {
   Fixture fixture(Kind::kField);
 
-  fixture.dispatch.Handle(app::AreaSet{1, fixture.node->Id()});
-  fixture.dispatch.Handle(
-      app::AreaRefused{1, fixture.node->Id(), app::AreaRefusal::kMemory});
+  fixture.AreaTaken();
+  fixture.AreaRefusedForMemory();
 
   Expect(fixture.events.area_refusals.empty());
 }
 
-// jscpd:ignore-start (each case sets an area's text and has the worker answer)
 void TestAnAreaSetMakesTheSetTextTheCopyAndCallsNoEditHandler() {
   Fixture fixture(Kind::kTextArea);
-  Expect(fixture.node->Area()->Set("the set text", fixture.memory).has_value());
-  Expect(fixture.node->Area()->TakeToSend().has_value());
+  fixture.SendAreaText("the set text");
 
-  fixture.dispatch.Handle(app::AreaSet{1, fixture.node->Id()});
+  fixture.AreaTaken();
 
   Expect(AreaText(fixture) == "the set text");
   Expect(fixture.events.area_edits.empty());
@@ -354,27 +433,25 @@ void TestAnAreaSetMakesTheSetTextTheCopyAndCallsNoEditHandler() {
 
 void TestARefusedSetKeepsTheCopyAndTellsTheAppWhy() {
   Fixture fixture(Kind::kTextArea);
-  Expect(fixture.node->Area()->Set("old", fixture.memory).has_value());
-  Expect(fixture.node->Area()->TakeToSend().has_value());
-  fixture.dispatch.Handle(app::AreaSet{1, fixture.node->Id()});
-  Expect(fixture.node->Area()->Set("new", fixture.memory).has_value());
-  Expect(fixture.node->Area()->TakeToSend().has_value());
+  fixture.SendAreaText("old");
+  fixture.AreaTaken();
+  fixture.SendAreaText("new");
 
-  fixture.dispatch.Handle(
-      app::AreaRefused{1, fixture.node->Id(), app::AreaRefusal::kMemory});
+  fixture.AreaRefusedForMemory();
 
   Expect(AreaText(fixture) == "old");
   Expect(fixture.events.area_refusals.size() == 1);
   Expect(fixture.events.area_refusals.at(0) == AreaRefusal::kNoMemory);
 }
-// jscpd:ignore-end
 
 void TestAnAnswerNoSetWaitsForTellsTheAppNothing() {
   Fixture fixture(Kind::kTextArea);
 
-  fixture.dispatch.Handle(app::AreaSet{1, fixture.node->Id()});
-  fixture.dispatch.Handle(
-      app::AreaRefused{1, fixture.node->Id(), app::AreaRefusal::kMemory, 2});
+  fixture.AreaTaken();
+  fixture.dispatch.Handle(app::AreaRefused{.window = 1,
+                                           .node = fixture.node->Id(),
+                                           .reason = app::AreaRefusal::kMemory,
+                                           .serial = 2});
 
   Expect(fixture.events.area_refusals.empty());
   Expect(AreaText(fixture).empty());
@@ -383,12 +460,10 @@ void TestAnAnswerNoSetWaitsForTellsTheAppNothing() {
 // Covers: file-tracking R33
 void TestARefusalOfAnOlderSetIsNotToldAndSendsTheWaitingSet() {
   Fixture fixture(Kind::kTextArea);
-  Expect(fixture.node->Area()->Set("first", fixture.memory).has_value());
-  Expect(fixture.node->Area()->TakeToSend().has_value());
+  fixture.SendAreaText("first");
   Expect(fixture.node->Area()->Set("second", fixture.memory).has_value());
 
-  fixture.dispatch.Handle(
-      app::AreaRefused{1, fixture.node->Id(), app::AreaRefusal::kMemory});
+  fixture.AreaRefusedForMemory();
 
   Expect(fixture.events.area_refusals.empty());
   const auto out = fixture.model.Flush();
@@ -399,7 +474,8 @@ void TestARefusalOfAnOlderSetIsNotToldAndSendsTheWaitingSet() {
 
 void TestAFlipThatChangesASwitchIsKeptAndToldToItsNode() {
   Fixture fixture(Kind::kSwitch);
-  fixture.dispatch.Handle(app::Flipped{1, fixture.node->Id(), 1, true});
+  fixture.dispatch.Handle(app::Flipped{
+      .window = 1, .node = fixture.node->Id(), .serial = 1, .on = true});
 
   Expect(fixture.events.flips == std::vector<bool>{true});
   Expect(fixture.node->Props().on);
@@ -409,7 +485,8 @@ void TestAFlipThatChangesASwitchIsKeptAndToldToItsNode() {
 
 void TestAFlipToTheStateTheSwitchHasIsRecordedAndNotToldToItsNode() {
   Fixture fixture(Kind::kSwitch);
-  fixture.dispatch.Handle(app::Flipped{1, fixture.node->Id(), 1, false});
+  fixture.dispatch.Handle(app::Flipped{
+      .window = 1, .node = fixture.node->Id(), .serial = 1, .on = false});
 
   Expect(fixture.events.flips.empty());
   Expect(fixture.node->Props().seen == 1);
@@ -418,9 +495,12 @@ void TestAFlipToTheStateTheSwitchHasIsRecordedAndNotToldToItsNode() {
 
 void TestAFlipForAnUnknownNodeOrANodeThatIsNoSwitchIsIgnored() {
   Fixture fixture;
-  fixture.dispatch.Handle(app::Flipped{1, fixture.node->Id(), 1, true});
-  fixture.dispatch.Handle(app::Flipped{1, 77, 1, true});
-  fixture.dispatch.Handle(app::Flipped{9, fixture.node->Id(), 1, true});
+  fixture.dispatch.Handle(app::Flipped{
+      .window = 1, .node = fixture.node->Id(), .serial = 1, .on = true});
+  fixture.dispatch.Handle(
+      app::Flipped{.window = 1, .node = 77, .serial = 1, .on = true});
+  fixture.dispatch.Handle(app::Flipped{
+      .window = 9, .node = fixture.node->Id(), .serial = 1, .on = true});
 
   Expect(fixture.events.flips.empty());
   Expect(!fixture.node->Props().on);
@@ -431,7 +511,8 @@ void TestAFlipForAnUnknownNodeOrANodeThatIsNoSwitchIsIgnored() {
 // its serial and told to its node.
 void TestADragIsKeptWithItsSerialAndToldToTheDividersNode() {
   Fixture fixture(Kind::kDivider);
-  fixture.dispatch.Handle(app::Divided{1, fixture.node->Id(), 5, 240});
+  fixture.dispatch.Handle(app::Divided{
+      .window = 1, .node = fixture.node->Id(), .serial = 5, .width = 240});
 
   Expect(fixture.events.drags == std::vector<std::int32_t>{240});
   Expect(fixture.node->Props().divider_width == 240);
@@ -440,8 +521,10 @@ void TestADragIsKeptWithItsSerialAndToldToTheDividersNode() {
 
 void TestADragForAnUnknownNodeOrANodeThatIsNoDividerIsIgnored() {
   Fixture fixture;
-  fixture.dispatch.Handle(app::Divided{1, fixture.node->Id(), 5, 240});
-  fixture.dispatch.Handle(app::Divided{1, 77, 5, 240});
+  fixture.dispatch.Handle(app::Divided{
+      .window = 1, .node = fixture.node->Id(), .serial = 5, .width = 240});
+  fixture.dispatch.Handle(
+      app::Divided{.window = 1, .node = 77, .serial = 5, .width = 240});
 
   Expect(fixture.events.drags.empty());
   Expect(fixture.node->Props().seen == 0);
@@ -450,8 +533,10 @@ void TestADragForAnUnknownNodeOrANodeThatIsNoDividerIsIgnored() {
 // Covers: toolkit-showcase R21: a `box-sized` is told to the node it names.
 void TestABoxSizeIsToldToItsNode() {
   Fixture fixture(Kind::kBox);
-  fixture.dispatch.Handle(app::BoxSized{1, fixture.node->Id(), 700, 500});
-  fixture.dispatch.Handle(app::BoxSized{1, 77, 700, 500});
+  fixture.dispatch.Handle(app::BoxSized{
+      .window = 1, .node = fixture.node->Id(), .width = 700, .height = 500});
+  fixture.dispatch.Handle(
+      app::BoxSized{.window = 1, .node = 77, .width = 700, .height = 500});
 
   Expect((fixture.events.sizes ==
           std::vector<std::pair<std::int32_t, std::int32_t>>{{700, 500}}));
@@ -462,12 +547,15 @@ void TestABoxSizeIsToldToItsNode() {
 void TestAFieldFocusIsKeptAndToldToItsNodeWhenItChanges() {
   Fixture fixture;
   Expect(!fixture.node->Focused());
-  fixture.dispatch.Handle(app::FieldFocus{1, fixture.node->Id(), true});
+  fixture.dispatch.Handle(app::FieldFocus{
+      .window = 1, .node = fixture.node->Id(), .focused = true});
   Expect(fixture.node->Focused());
   Expect(fixture.events.focus_changes == std::vector<bool>{true});
-  fixture.dispatch.Handle(app::FieldFocus{1, fixture.node->Id(), true});
+  fixture.dispatch.Handle(app::FieldFocus{
+      .window = 1, .node = fixture.node->Id(), .focused = true});
   Expect(fixture.events.focus_changes == std::vector<bool>{true});
-  fixture.dispatch.Handle(app::FieldFocus{1, fixture.node->Id(), false});
+  fixture.dispatch.Handle(app::FieldFocus{
+      .window = 1, .node = fixture.node->Id(), .focused = false});
   Expect(!fixture.node->Focused());
   Expect((fixture.events.focus_changes == std::vector<bool>{true, false}));
   Expect(fixture.model.Flush().empty());
@@ -475,9 +563,12 @@ void TestAFieldFocusIsKeptAndToldToItsNodeWhenItChanges() {
 
 void TestAFieldFocusForAnUnknownNodeOrANodeThatIsNoFieldIsIgnored() {
   Fixture fixture(Kind::kButton);
-  fixture.dispatch.Handle(app::FieldFocus{1, fixture.node->Id(), true});
-  fixture.dispatch.Handle(app::FieldFocus{1, 77, true});
-  fixture.dispatch.Handle(app::FieldFocus{9, fixture.node->Id(), true});
+  fixture.dispatch.Handle(app::FieldFocus{
+      .window = 1, .node = fixture.node->Id(), .focused = true});
+  fixture.dispatch.Handle(
+      app::FieldFocus{.window = 1, .node = 77, .focused = true});
+  fixture.dispatch.Handle(app::FieldFocus{
+      .window = 9, .node = fixture.node->Id(), .focused = true});
   Expect(fixture.events.focus_changes.empty());
   Expect(!fixture.node->Focused());
 }
@@ -495,6 +586,20 @@ struct GridFixture : Fixture {
   }
 };
 
+// A press on the cell at `row` and `column` of the grid `node` at `time` ms,
+// as the worker sends each press: with a count of 1 and no modifier.
+app::GridPointer CellPress(std::uint32_t node, std::uint32_t row,
+                           std::uint32_t column, std::uint64_t time) {
+  return app::GridPointer{.window = 1,
+                          .node = node,
+                          .row = row,
+                          .column = column,
+                          .header = false,
+                          .count = 1,
+                          .modifiers = 0,
+                          .time = time};
+}
+
 // Covers: file-tracking R39: a key on the focused grid goes to its input,
 // which moves the selection and tells the app and the worker, and is not the
 // window's key; the key's release is not either.
@@ -503,12 +608,26 @@ void TestAKeyOnTheFocusedGridGoesToItsInputAndIsTaken() {
   const auto focus = static_cast<std::int32_t>(fixture.node->Id());
   constexpr std::uint32_t kDown = 0xff54;
 
-  fixture.dispatch.Handle(app::Key{1, kDown, "", true, false, 0, focus, 0});
-  fixture.dispatch.Handle(app::Key{1, kDown, "", false, false, 0, focus, 0});
+  fixture.dispatch.Handle(app::Key{.window = 1,
+                                   .keysym = kDown,
+                                   .text = "",
+                                   .pressed = true,
+                                   .repeat = false,
+                                   .modifiers = 0,
+                                   .focus = focus,
+                                   .time = 0});
+  fixture.dispatch.Handle(app::Key{.window = 1,
+                                   .keysym = kDown,
+                                   .text = "",
+                                   .pressed = false,
+                                   .repeat = false,
+                                   .modifiers = 0,
+                                   .focus = focus,
+                                   .time = 0});
 
   Expect(fixture.events.grid_events.size() == 1);
   Expect(fixture.events.grid_events.at(0).cell.row == 1);
-  Expect(fixture.node->Heard().selected == Cell{1, 0});
+  Expect(fixture.node->Heard().selected == Cell{.row = 1, .column = 0});
   Expect(fixture.window_events.keys.empty());
   Expect(fixture.node->Input()->Editor().Selected().row == 1);
 }
@@ -520,9 +639,22 @@ void TestAKeyTheGridDoesNotTakeIsTheWindows() {
   const auto focus = static_cast<std::int32_t>(fixture.node->Id());
   constexpr std::uint32_t kControlC = 'c';
 
-  fixture.dispatch.Handle(
-      app::Key{1, kControlC, "c", true, false, 8, focus, 0});
-  fixture.dispatch.Handle(app::Key{1, 0xff54, "", true, false, 0, -1, 0});
+  fixture.dispatch.Handle(app::Key{.window = 1,
+                                   .keysym = kControlC,
+                                   .text = "c",
+                                   .pressed = true,
+                                   .repeat = false,
+                                   .modifiers = 8,
+                                   .focus = focus,
+                                   .time = 0});
+  fixture.dispatch.Handle(app::Key{.window = 1,
+                                   .keysym = 0xff54,
+                                   .text = "",
+                                   .pressed = true,
+                                   .repeat = false,
+                                   .modifiers = 0,
+                                   .focus = -1,
+                                   .time = 0});
 
   Expect(fixture.window_events.keys.size() == 2);
   Expect(fixture.events.grid_events.empty());
@@ -535,18 +667,25 @@ void TestAGridPointerGoesToTheInput() {
   GridFixture fixture(10, 10);
   const std::uint32_t grid = fixture.node->Id();
 
-  fixture.dispatch.Handle(app::GridPointer{1, grid, 0, 0, true, 1, 0, 0});
-  fixture.dispatch.Handle(app::GridPointer{1, grid, 10, 0, false, 1, 0, 0});
-  fixture.dispatch.Handle(app::GridPointer{1, 77, 0, 0, false, 1, 0, 0});
+  fixture.dispatch.Handle(app::GridPointer{.window = 1,
+                                           .node = grid,
+                                           .row = 0,
+                                           .column = 0,
+                                           .header = true,
+                                           .count = 1,
+                                           .modifiers = 0,
+                                           .time = 0});
+  fixture.dispatch.Handle(CellPress(grid, 10, 0, 0));
+  fixture.dispatch.Handle(CellPress(77, 0, 0, 0));
   Expect(fixture.events.grid_events.empty());
 
-  fixture.dispatch.Handle(app::GridPointer{1, grid, 3, 2, false, 1, 0, 0});
+  fixture.dispatch.Handle(CellPress(grid, 3, 2, 0));
   Expect(fixture.events.grid_events.size() == 1);
-  Expect(fixture.node->Heard().selected == Cell{3, 2});
+  Expect(fixture.node->Heard().selected == Cell{.row = 3, .column = 2});
 
   // The worker sends every press with a count of 1; the input counts them: a
   // second press on the selected cell within 500 ms starts an edit.
-  fixture.dispatch.Handle(app::GridPointer{1, grid, 3, 2, false, 1, 0, 100});
+  fixture.dispatch.Handle(CellPress(grid, 3, 2, 100));
   Expect(fixture.events.grid_events.size() == 2);
   Expect(fixture.events.grid_events.at(1).kind ==
          solibre::display::GridEventKind::kStartEdit);
@@ -557,21 +696,24 @@ void TestAGridPointerGoesToTheInput() {
 void TestAGridsPressesAreCountedByTheirTimes() {
   GridFixture fixture(8, 8);
   const std::uint32_t grid = fixture.node->Id();
-  fixture.dispatch.Handle(app::GridPointer{1, grid, 3, 2, false, 1, 0, 0});
-  fixture.dispatch.Handle(app::GridPointer{1, grid, 3, 2, false, 1, 0, 600});
+  fixture.dispatch.Handle(CellPress(grid, 3, 2, 0));
+  fixture.dispatch.Handle(CellPress(grid, 3, 2, 600));
   Expect(fixture.events.grid_events.size() == 1);
-  fixture.dispatch.Handle(app::GridPointer{1, grid, 4, 2, false, 1, 0, 700});
-  fixture.dispatch.Handle(app::GridPointer{1, grid, 4, 2, false, 1, 0, 800});
+  fixture.dispatch.Handle(CellPress(grid, 4, 2, 700));
+  fixture.dispatch.Handle(CellPress(grid, 4, 2, 800));
   Expect(fixture.events.grid_events.size() == 3);
 }
 
 // jscpd:ignore-start (a test names what it sets up)
 void TestAnAnswerToAnOutstandingGroupIsGivenToTheNode() {
   GridFixture fixture(10, 10);
-  Expect(fixture.node->Grid()->Set({0, 0}, "a", CellKind::kStart).has_value());
+  Expect(fixture.node->Grid()
+             ->Set({.row = 0, .column = 0}, "a", CellKind::kStart)
+             .has_value());
   Expect(fixture.node->Grid()->TakeGroup().has_value());
 
-  fixture.dispatch.Handle(app::CellsSet{1, fixture.node->Id()});
+  fixture.dispatch.Handle(
+      app::CellsSet{.window = 1, .node = fixture.node->Id()});
 
   Expect(fixture.events.grid_answers == std::vector<bool>{false});
   Expect(!fixture.node->Grid()->HasUnsent());
@@ -581,10 +723,13 @@ void TestAnAnswerToAnOutstandingGroupIsGivenToTheNode() {
 // jscpd:ignore-start (a test names what it sets up)
 void TestARefusalMarksTheGroupsCellsChangedAndIsGivenToTheNode() {
   GridFixture fixture(10, 10);
-  Expect(fixture.node->Grid()->Set({0, 0}, "a", CellKind::kStart).has_value());
+  Expect(fixture.node->Grid()
+             ->Set({.row = 0, .column = 0}, "a", CellKind::kStart)
+             .has_value());
   Expect(fixture.node->Grid()->TakeGroup().has_value());
 
-  fixture.dispatch.Handle(app::CellsRefused{1, fixture.node->Id()});
+  fixture.dispatch.Handle(
+      app::CellsRefused{.window = 1, .node = fixture.node->Id()});
 
   Expect(fixture.events.grid_answers == std::vector<bool>{true});
   Expect(fixture.node->Grid()->HasUnsent());
@@ -594,9 +739,11 @@ void TestARefusalMarksTheGroupsCellsChangedAndIsGivenToTheNode() {
 void TestAnAnswerNoGroupWaitsForTellsTheNodeNothing() {
   GridFixture fixture(10, 10);
 
-  fixture.dispatch.Handle(app::CellsSet{1, fixture.node->Id()});
-  fixture.dispatch.Handle(app::CellsRefused{1, fixture.node->Id()});
-  fixture.dispatch.Handle(app::CellsSet{1, 77});
+  fixture.dispatch.Handle(
+      app::CellsSet{.window = 1, .node = fixture.node->Id()});
+  fixture.dispatch.Handle(
+      app::CellsRefused{.window = 1, .node = fixture.node->Id()});
+  fixture.dispatch.Handle(app::CellsSet{.window = 1, .node = 77});
 
   Expect(fixture.events.grid_answers.empty());
 }
@@ -614,9 +761,11 @@ void TestATextFieldLosingFocusIsForgottenByItsStack() {
   Fixture fixture;
   FakeStack stack;
   fixture.stacks.SetStack(1, &stack);
-  fixture.dispatch.Handle(app::FieldFocus{1, fixture.node->Id(), true});
+  fixture.dispatch.Handle(app::FieldFocus{
+      .window = 1, .node = fixture.node->Id(), .focused = true});
   Expect(stack.steps.empty());
-  fixture.dispatch.Handle(app::FieldFocus{1, fixture.node->Id(), false});
+  fixture.dispatch.Handle(app::FieldFocus{
+      .window = 1, .node = fixture.node->Id(), .focused = false});
   Expect(stack.steps.size() == 1 &&
          stack.steps.at(0) == "forget 1/" + std::to_string(fixture.node->Id()));
 }
@@ -629,9 +778,9 @@ void TestAWindowGainingFocusMakesItsStackActive() {
   int own = 0;
   fixture.stacks.SetStack(1, &own);
   Expect(fixture.stacks.Pick(&app_stack) == &app_stack);
-  fixture.dispatch.Handle(app::Focus{9, true});
+  fixture.dispatch.Handle(app::Focus{.window = 9, .focused = true});
   Expect(fixture.stacks.Pick(&app_stack) == &app_stack);
-  fixture.dispatch.Handle(app::Focus{1, true});
+  fixture.dispatch.Handle(app::Focus{.window = 1, .focused = true});
   Expect(fixture.stacks.Pick(&app_stack) == &own);
 }
 
@@ -682,6 +831,28 @@ class FakeText final : public solibre::toolkit::detail::TextEvents {
 
 constexpr std::uint8_t kNoModifiers = 0;
 
+// The key `keysym`, which types `text`, first pressed in window 1 with no
+// modifier while the focus is on `focus`, at `time` ms.
+app::Key KeyPress(std::uint32_t keysym, const std::string &text,
+                  std::int32_t focus, std::uint64_t time) {
+  return app::Key{.window = 1,
+                  .keysym = keysym,
+                  .text = text,
+                  .pressed = true,
+                  .repeat = false,
+                  .modifiers = kNoModifiers,
+                  .focus = focus,
+                  .time = time};
+}
+
+// The release of the key `KeyPress` gives with the same arguments.
+app::Key KeyRelease(std::uint32_t keysym, const std::string &text,
+                    std::int32_t focus, std::uint64_t time) {
+  app::Key key = KeyPress(keysym, text, focus, time);
+  key.pressed = false;
+  return key;
+}
+
 // A fixture whose dispatch hears of the node's text input.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes)
 struct TextFixture : Fixture {
@@ -701,8 +872,7 @@ void TestNothingBreaksARunBeforeTheTextInputIsSet() {
   Fixture fixture(Kind::kRegion);
   FakeStack stack;
   fixture.stacks.SetStack(1, &stack);
-  fixture.dispatch.Handle(
-      app::Region{1, fixture.node->Id(), app::RegionKind::kClicked, 1});
+  fixture.ClickNode();
   Expect(stack.steps.empty());
 }
 
@@ -716,21 +886,46 @@ void TestEachMessageR51ListsBreaksTheRunsFirst() {
   FakeStack stack;
   fixture.stacks.SetStack(1, &stack);
   const std::uint32_t id = fixture.node->Id();
-  fixture.dispatch.Handle(app::Region{1, id, app::RegionKind::kClicked, 1});
+  fixture.dispatch.Handle(app::Region{.window = 1,
+                                      .region = id,
+                                      .kind = app::RegionKind::kClicked,
+                                      .count = 1});
   fixture.dispatch.Handle(app::Close{1});
-  fixture.dispatch.Handle(app::TextPointer{1, id, app::TextPointerKind::kPress,
-                                           0, 5, 5, 0, 1, kNoModifiers, 10});
+  fixture.dispatch.Handle(app::TextPointer{.window = 1,
+                                           .node = id,
+                                           .kind = app::TextPointerKind::kPress,
+                                           .paragraph = 0,
+                                           .x = 5,
+                                           .y = 5,
+                                           .serial = 0,
+                                           .count = 1,
+                                           .modifiers = kNoModifiers,
+                                           .time = 10});
   Expect(stack.steps == (std::vector<std::string>(3, "break")));
   stack.steps.clear();
 
-  fixture.dispatch.Handle(app::Hovered{1, id, true});
-  fixture.dispatch.Handle(app::Resized{1, 500, 400});
-  fixture.dispatch.Handle(app::Focus{1, false});
-  fixture.dispatch.Handle(app::RowsWanted{1, id, 0, 3});
-  fixture.dispatch.Handle(app::FieldFocus{1, id, true});
-  fixture.dispatch.Handle(app::TextFocus{1, id, true});
-  fixture.dispatch.Handle(app::TextViewport{1, id, 100, 50, 0, 0, 0});
-  fixture.dispatch.Handle(app::Region{2, id, app::RegionKind::kClicked, 1});
+  fixture.dispatch.Handle(
+      app::Hovered{.window = 1, .node = id, .inside = true});
+  fixture.dispatch.Handle(
+      app::Resized{.window = 1, .width = 500, .height = 400});
+  fixture.dispatch.Handle(app::Focus{.window = 1, .focused = false});
+  fixture.dispatch.Handle(
+      app::RowsWanted{.window = 1, .node = id, .first = 0, .last = 3});
+  fixture.dispatch.Handle(
+      app::FieldFocus{.window = 1, .node = id, .focused = true});
+  fixture.dispatch.Handle(
+      app::TextFocus{.window = 1, .node = id, .focused = true});
+  fixture.dispatch.Handle(app::TextViewport{.window = 1,
+                                            .node = id,
+                                            .width = 100,
+                                            .height = 50,
+                                            .top_paragraph = 0,
+                                            .top_y = 0,
+                                            .serial = 0});
+  fixture.dispatch.Handle(app::Region{.window = 2,
+                                      .region = id,
+                                      .kind = app::RegionKind::kClicked,
+                                      .count = 1});
   Expect(stack.steps.empty());
 }
 
@@ -744,23 +939,24 @@ void TestAKeyBreaksTheRunsUnlessItIsAModifierOrTheRepeatOfATakenKey() {
   fixture.stacks.SetStack(1, &stack);
   const auto id = static_cast<std::int32_t>(fixture.node->Id());
   constexpr std::uint32_t kShiftL = 0xffe1;
-  fixture.dispatch.Handle(
-      app::Key{1, kShiftL, "", true, false, kNoModifiers, id, 5});
+  fixture.dispatch.Handle(KeyPress(kShiftL, "", id, 5));
   Expect(stack.steps.empty());
   // A key the field takes, its repeat and its release end no run.
-  fixture.dispatch.Handle(
-      app::Key{1, 65, "a", true, false, kNoModifiers, id, 6});
-  fixture.dispatch.Handle(
-      app::Key{1, 65, "a", true, true, kNoModifiers, id, 7});
-  fixture.dispatch.Handle(
-      app::Key{1, 65, "a", false, false, kNoModifiers, id, 8});
+  fixture.dispatch.Handle(KeyPress(65, "a", id, 6));
+  fixture.dispatch.Handle(app::Key{.window = 1,
+                                   .keysym = 65,
+                                   .text = "a",
+                                   .pressed = true,
+                                   .repeat = true,
+                                   .modifiers = kNoModifiers,
+                                   .focus = id,
+                                   .time = 7});
+  fixture.dispatch.Handle(KeyRelease(65, "a", id, 8));
   Expect(stack.steps.empty());
   // A key nothing took, and its release, each do.
   text.takes = false;
-  fixture.dispatch.Handle(
-      app::Key{1, 66, "b", true, false, kNoModifiers, id, 9});
-  fixture.dispatch.Handle(
-      app::Key{1, 66, "b", false, false, kNoModifiers, id, 10});
+  fixture.dispatch.Handle(KeyPress(66, "b", id, 9));
+  fixture.dispatch.Handle(KeyRelease(66, "b", id, 10));
   Expect(stack.steps == (std::vector<std::string>{"break", "break"}));
 }
 
@@ -773,15 +969,12 @@ void TestAKeyGoesToTheTextInputAndTheWindowHearsItOnlyWhenNotTaken() {
   fixture.dispatch.SetTextEvents(&text);
   const auto id = static_cast<std::int32_t>(fixture.node->Id());
   const std::string name = "1/" + std::to_string(id);
-  fixture.dispatch.Handle(
-      app::Key{1, 65, "a", true, false, kNoModifiers, id, 42});
+  fixture.dispatch.Handle(KeyPress(65, "a", id, 42));
   Expect(text.heard == (std::vector<std::string>{"key " + name + " 65 42"}));
   Expect(fixture.window_events.keys.empty());
   text.takes = false;
-  fixture.dispatch.Handle(
-      app::Key{1, 66, "b", true, false, kNoModifiers, id, 43});
-  fixture.dispatch.Handle(
-      app::Key{1, 67, "c", true, false, kNoModifiers, -1, 44});
+  fixture.dispatch.Handle(KeyPress(66, "b", id, 43));
+  fixture.dispatch.Handle(KeyPress(67, "c", -1, 44));
   Expect(text.heard.size() == 2);
   Expect(fixture.window_events.keys.size() == 2);
 }
@@ -794,15 +987,31 @@ void TestPointerFocusAndViewportReachTheTextInput() {
   FakeText &text = fixture.text;
   const std::uint32_t id = fixture.id;
   const std::string &name = fixture.name;
-  fixture.dispatch.Handle(app::TextPointer{1, id, app::TextPointerKind::kDrag,
-                                           7, 5, 5, 0, 1, kNoModifiers, 10});
-  fixture.dispatch.Handle(app::TextFocus{1, id, false});
-  fixture.dispatch.Handle(app::TextViewport{1, id, 120, 50, 0, 0, 0});
+  fixture.dispatch.Handle(app::TextPointer{.window = 1,
+                                           .node = id,
+                                           .kind = app::TextPointerKind::kDrag,
+                                           .paragraph = 7,
+                                           .x = 5,
+                                           .y = 5,
+                                           .serial = 0,
+                                           .count = 1,
+                                           .modifiers = kNoModifiers,
+                                           .time = 10});
+  fixture.dispatch.Handle(
+      app::TextFocus{.window = 1, .node = id, .focused = false});
+  fixture.dispatch.Handle(app::TextViewport{.window = 1,
+                                            .node = id,
+                                            .width = 120,
+                                            .height = 50,
+                                            .top_paragraph = 0,
+                                            .top_y = 0,
+                                            .serial = 0});
   Expect(text.heard == (std::vector<std::string>{"pointer " + name + " 1 7",
                                                  "focus " + name + " off",
                                                  "viewport " + name + " 120"}));
   text.heard.clear();
-  fixture.dispatch.Handle(app::TextFocus{9, id, true});
+  fixture.dispatch.Handle(
+      app::TextFocus{.window = 9, .node = id, .focused = true});
   Expect(text.heard.empty());
 }
 
@@ -814,12 +1023,16 @@ void TestAnAreaAnswerCarriesItsSerialToTheTextInput() {
   const FakeText &text = fixture.text;
   const std::uint32_t id = fixture.id;
   const std::string &name = fixture.name;
-  fixture.dispatch.Handle(app::AreaSet{1, id, 4});
-  fixture.dispatch.Handle(
-      app::AreaRefused{1, id, app::AreaRefusal::kMemory, 5});
-  fixture.dispatch.Handle(app::AreaSet{1, id, 0});
-  fixture.dispatch.Handle(
-      app::AreaRefused{1, id, app::AreaRefusal::kMemory, 0});
+  fixture.dispatch.Handle(app::AreaSet{.window = 1, .node = id, .serial = 4});
+  fixture.dispatch.Handle(app::AreaRefused{.window = 1,
+                                           .node = id,
+                                           .reason = app::AreaRefusal::kMemory,
+                                           .serial = 5});
+  fixture.dispatch.Handle(app::AreaSet{.window = 1, .node = id, .serial = 0});
+  fixture.dispatch.Handle(app::AreaRefused{.window = 1,
+                                           .node = id,
+                                           .reason = app::AreaRefusal::kMemory,
+                                           .serial = 0});
   Expect(text.heard == (std::vector<std::string>{"set " + name + " 4",
                                                  "refused " + name + " 5"}));
 }

@@ -121,7 +121,8 @@ void SchemaBuilder::Fail(std::string_view name, std::string_view problem) {
 std::expected<std::shared_ptr<const SchemaData>, Error> SchemaBuilder::Build(
     int version) {
   if (!impl_->failure.empty()) {
-    return std::unexpected(Error{Refusal::kInvalidSchema, impl_->failure});
+    return std::unexpected(
+        Error{.refusal = Refusal::kInvalidSchema, .message = impl_->failure});
   }
   impl_->tree.version = version;
   std::ranges::sort(impl_->tree.steps, {}, &MigrationStep::from);

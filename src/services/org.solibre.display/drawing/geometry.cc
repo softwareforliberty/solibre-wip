@@ -52,7 +52,7 @@ PixelRect Intersect(const PixelRect &a, const PixelRect &b) {
   if (right <= left || bottom <= top) {
     return {};
   }
-  return {left, top, right - left, bottom - top};
+  return {.x = left, .y = top, .width = right - left, .height = bottom - top};
 }
 
 PixelRect Bounding(const PixelRect &a, const PixelRect &b) {
@@ -64,8 +64,17 @@ PixelRect Bounding(const PixelRect &a, const PixelRect &b) {
   }
   const int left = std::min(a.x, b.x);
   const int top = std::min(a.y, b.y);
-  return {left, top, std::max(a.Right(), b.Right()) - left,
-          std::max(a.Bottom(), b.Bottom()) - top};
+  return {.x = left,
+          .y = top,
+          .width = std::max(a.Right(), b.Right()) - left,
+          .height = std::max(a.Bottom(), b.Bottom()) - top};
+}
+
+PixelRect FromEdges(int left, int top, int right, int bottom) {
+  return {.x = left,
+          .y = top,
+          .width = std::max(0, right - left),
+          .height = std::max(0, bottom - top)};
 }
 
 PixelRect RoundOut(const RectF &rect) {
@@ -73,12 +82,14 @@ PixelRect RoundOut(const RectF &rect) {
   const int top = static_cast<int>(std::floor(rect.y));
   const int right = static_cast<int>(std::ceil(rect.x + rect.width));
   const int bottom = static_cast<int>(std::ceil(rect.y + rect.height));
-  return {left, top, right - left, bottom - top};
+  return {.x = left, .y = top, .width = right - left, .height = bottom - top};
 }
 
 RectF ToDevice(const RectF &rect, double scale) {
-  return {rect.x * scale, rect.y * scale, rect.width * scale,
-          rect.height * scale};
+  return {.x = rect.x * scale,
+          .y = rect.y * scale,
+          .width = rect.width * scale,
+          .height = rect.height * scale};
 }
 
 void Region::Add(const PixelRect &rect) {

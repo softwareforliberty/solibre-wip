@@ -45,7 +45,7 @@ using solibre::toolkit::testing::TitleOf;
 using solibre::toolkit::testing::TypeInto;
 
 constexpr std::uint32_t kWindow = 1;
-constexpr solibre::display::SizeD kWindowSize{800, 560};
+constexpr solibre::display::SizeD kWindowSize{.width = 800, .height = 560};
 const std::string kEdited = " \xE2\x80\x94 Edited";
 
 // The nodes the app gave `text`, in the order it first did.

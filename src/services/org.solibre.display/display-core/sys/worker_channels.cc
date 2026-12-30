@@ -59,8 +59,11 @@ class MappedLease final : public PixelLease {
     // NOLINTEND(cppcoreguidelines-pro-type-reinterpret-cast)
     const auto stride =
         static_cast<std::size_t>(size_.stride) / sizeof(*pixels);
-    return {std::span(pixels, stride * static_cast<std::size_t>(size_.height)),
-            size_.width, size_.height, static_cast<int>(stride)};
+    return {.pixels = std::span(
+                pixels, stride * static_cast<std::size_t>(size_.height)),
+            .width = size_.width,
+            .height = size_.height,
+            .stride = static_cast<int>(stride)};
   }
 
  private:
@@ -104,9 +107,10 @@ std::expected<ThemeParcel, int> MakeThemeParcel(
   if (!sealed) {
     return std::unexpected(sealed.error());
   }
-  return ThemeParcel{*std::move(sealed),
-                     static_cast<std::uint32_t>(text.size()), scale,
-                     std::move(fonts)};
+  return ThemeParcel{.text = *std::move(sealed),
+                     .bytes = static_cast<std::uint32_t>(text.size()),
+                     .scale = scale,
+                     .fonts = std::move(fonts)};
 }
 
 WorkerChannels::WorkerChannels(ProcessRequests &helper, kit::EventLoop &loop,
@@ -278,10 +282,11 @@ void WorkerChannels::SendTheme(WorkerId worker, wire::ThemeVariant variant) {
     return;
   }
   const int fd = found->second.Get();
-  const wire::ThemeOut theme{{parcel_.text.Get(), parcel_.bytes},
-                             variant,
-                             parcel_.scale,
-                             static_cast<std::uint8_t>(parcel_.fonts.size())};
+  const wire::ThemeOut theme{
+      .text = {.fd = parcel_.text.Get(), .bytes = parcel_.bytes},
+      .variant = variant,
+      .scale = parcel_.scale,
+      .fonts = static_cast<std::uint8_t>(parcel_.fonts.size())};
   if (!SendOn(fd, theme)) {
     return;
   }

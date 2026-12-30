@@ -73,7 +73,7 @@ app::FromWorker MessageOf(const scene::KeptMessage &kept) {
     case scene::MessageKind::kAbout:
       return app::About{};
     case scene::MessageKind::kPopUpAnswer:
-      return app::PopUpAnswer{kept.window, kept.item};
+      return app::PopUpAnswer{.pop_up = kept.window, .item = kept.item};
     case scene::MessageKind::kPicked:
       break;
   }
@@ -233,7 +233,8 @@ void AppOutbox::KeepInput(const app::FromWorker &message) {
     return entry.message.has_value() && IsInput(*entry.message);
   });
   if (std::cmp_less(kept, kMaxKeptInput)) {
-    queue_.push_back({Entry::Kind::kMessage, CopyOf(message)});
+    queue_.push_back(
+        {.kind = Entry::Kind::kMessage, .message = CopyOf(message)});
   }
 }
 
@@ -250,7 +251,8 @@ void AppOutbox::Keep(const app::FromWorker &message) {
     return older.kind == Entry::Kind::kMessage && Same(*older.message, message);
   });
   if (auto copy = CopyOf(message)) {
-    queue_.push_back({Entry::Kind::kMessage, std::move(copy)});
+    queue_.push_back(
+        {.kind = Entry::Kind::kMessage, .message = std::move(copy)});
   }
 }
 
@@ -284,7 +286,8 @@ void AppOutbox::KeepFocused(const app::FromWorker &message) {
     return;
   }
   if (auto copy = CopyOf(message)) {
-    queue_.push_back({Entry::Kind::kMessage, std::move(copy)});
+    queue_.push_back(
+        {.kind = Entry::Kind::kMessage, .message = std::move(copy)});
     ++focused_kept_;
   }
 }
@@ -334,7 +337,7 @@ void AppOutbox::Send(const app::FromWorker &message) {
   }
   if (const auto kept = KeptOf(message)) {
     if (KeepMessage(messages_, *kept)) {
-      queue_.push_back({Entry::Kind::kKept, std::nullopt});
+      queue_.push_back({.kind = Entry::Kind::kKept, .message = std::nullopt});
     }
   } else if (Keeps(message)) {
     Keep(message);

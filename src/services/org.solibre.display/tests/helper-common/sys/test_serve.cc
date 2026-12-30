@@ -88,7 +88,8 @@ void MakeReadable(const Pipe &pipe) {
 
 // The client sends the helper a packet that says `text`.
 void ClientSends(const UniqueFd &client, const std::string &text) {
-  Expect(Send(client.Get(), Outgoing{Bytes(text), {}}).has_value());
+  Expect(Send(client.Get(), Outgoing{.bytes = Bytes(text), .fds = {}})
+             .has_value());
 }
 
 // Reacts to a greeting by making the pipe readable, and with nothing else.
@@ -99,7 +100,7 @@ Reaction ReadableAfterHello(const Pipe &pipe) {
 
 Reaction Sending(const std::string &text) {
   Reaction reaction;
-  reaction.send.push_back(Outgoing{Bytes(text), {}});
+  reaction.send.push_back(Outgoing{.bytes = Bytes(text), .fds = {}});
   return reaction;
 }
 
@@ -268,7 +269,7 @@ void TestDeliveredFollowsEachSendAndSaysWhetherItWorked(
   const UniqueFd client = ConnectWithLimit(harness.path);
   service.on_hello = [] {
     Reaction reaction = Sending("one");
-    reaction.send.push_back(Outgoing{Bytes("two"), {}});
+    reaction.send.push_back(Outgoing{.bytes = Bytes("two"), .fds = {}});
     static_cast<void>(StopsTheRun());
     return reaction;
   };
@@ -381,9 +382,11 @@ void TestARejectedPacketEndsTheConnectionAndTheLoopAcceptsAgain(
   Harness harness(tree);
   ScriptedService service;
   const UniqueFd first = ConnectWithLimit(harness.path);
-  Expect(Send(first.Get(), Outgoing{Bytes("bad"), {}}).has_value());
+  Expect(Send(first.Get(), Outgoing{.bytes = Bytes("bad"), .fds = {}})
+             .has_value());
   const UniqueFd second = ConnectWithLimit(harness.path);
-  Expect(Send(second.Get(), Outgoing{Bytes("good"), {}}).has_value());
+  Expect(Send(second.Get(), Outgoing{.bytes = Bytes("good"), .fds = {}})
+             .has_value());
   service.on_receive = [](const std::string &packet) {
     Reaction reaction;
     if (packet == "bad") {

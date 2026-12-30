@@ -84,8 +84,8 @@ const ResolvedNode *ShownNode(const ResolvedFrame &frame, NodeId id) {
 WindowScene::WindowScene(WindowId id, const Tree &tree)
     : id_(id),
       tree_(&tree),
-      size_{static_cast<double>(tree.Width()),
-            static_cast<double>(tree.Height())},
+      size_{.width = static_cast<double>(tree.Width()),
+            .height = static_cast<double>(tree.Height())},
       interaction_(id) {
   TrackRows();
   TrackScrollers();
@@ -150,7 +150,8 @@ void WindowScene::Apply(const Effects &effects, std::int64_t now) {
   stale_ = stale_ || !effects.dividers.empty();
   for (const FieldFocus &change : effects.field_focus) {
     if (change.area) {
-      area_focus_.push_back({id_, change.node, change.focused});
+      area_focus_.push_back(
+          {.window = id_, .node = change.node, .focused = change.focused});
     } else {
       field_focus_.push_back(change);
     }
@@ -179,8 +180,9 @@ void WindowScene::OnPointer(const protocol::worker::Pointer &event,
 
 bool WindowScene::OnKey(const protocol::worker::Key &key, std::int64_t now,
                         const Styling &styling) {
-  const Effects effects =
-      interaction_.OnKey(KeyInput{key.keysym, key.text, key.pressed}, shown_);
+  const Effects effects = interaction_.OnKey(
+      KeyInput{.keysym = key.keysym, .text = key.text, .pressed = key.pressed},
+      shown_);
   ApplyEdits(effects, now, styling);
   if (key.pressed) {
     DismissTooltip();
@@ -436,8 +438,10 @@ void WindowScene::Reveal(NodeId id, std::int64_t now) {
     found->second.Reveal(rect->y, rect->y + rect->height, now);
     stale_ = true;
     // Where the rectangle is in the frame that holds this one.
-    rect = RectF{box->x + rect->x, box->y + rect->y - found->second.Offset(now),
-                 rect->width, rect->height};
+    rect = RectF{.x = box->x + rect->x,
+                 .y = box->y + rect->y - found->second.Offset(now),
+                 .width = rect->width,
+                 .height = rect->height};
     current = frame;
   }
 }
@@ -590,7 +594,10 @@ void WindowScene::ReportBoxSizes() {
                                    static_cast<int>(std::lround(box->height))};
     if (last != size) {
       last = size;
-      box_sizes_.push_back({id_, id, size.first, size.second});
+      box_sizes_.push_back({.window = id_,
+                            .node = id,
+                            .width = size.first,
+                            .height = size.second});
     }
   }
 }
@@ -610,10 +617,10 @@ std::vector<protocol::app::Hovered> WindowScene::TakeHovered() {
   }
   std::vector<protocol::app::Hovered> told;
   if (hover_told_) {
-    told.push_back({id_, *hover_told_, false});
+    told.push_back({.window = id_, .node = *hover_told_, .inside = false});
   }
   if (now) {
-    told.push_back({id_, *now, true});
+    told.push_back({.window = id_, .node = *now, .inside = true});
   }
   hover_told_ = now;
   return told;
@@ -676,8 +683,10 @@ void WindowScene::TrackScrollers() {
 void WindowScene::UpdateScrollers(std::int64_t now, const Styling &styling) {
   const Theme &theme = *styling.theme;
   const ScrollTiming timing{
-      ResolveDuration(theme, scene::Quantity{"motion.scroll", 0}),
-      ResolveDuration(theme, scene::Quantity{"motion.fade", 0})};
+      .ease_ms = ResolveDuration(
+          theme, scene::Quantity{.name = "motion.scroll", .number = 0}),
+      .fade_ms = ResolveDuration(
+          theme, scene::Quantity{.name = "motion.fade", .number = 0})};
   for (auto &[id, scroller] : scrollers_) {
     scroller.SetTiming(timing);
     const std::optional<RectF> box = layout_.Box(id);
@@ -728,7 +737,7 @@ WindowScene::AreaGeometry WindowScene::GeometryOf(const AreaProps &props,
   const auto [left, top, right, bottom] =
       ResolvePadding(theme, props.container.padding);
   AreaGeometry geometry;
-  geometry.origin = {(box.x + left) * scale, (box.y + top) * scale};
+  geometry.origin = {.x = (box.x + left) * scale, .y = (box.y + top) * scale};
   geometry.inner_width = std::max(0.0, box.width - left - right) * scale;
   geometry.inner_height = std::max(0.0, box.height - top - bottom) * scale;
   geometry.padding = top + bottom;
@@ -839,8 +848,8 @@ void WindowScene::EditArea(const AreaEdit &edit, std::int64_t now,
   AreaState &state = *context->state;
   const AreaGeometry &geometry = context->geometry;
   const double offset = context->scroller->Offset(now) * geometry.scale;
-  const PointF at{edit.x - geometry.origin.x,
-                  edit.y - geometry.origin.y + offset};
+  const PointF at{.x = edit.x - geometry.origin.x,
+                  .y = edit.y - geometry.origin.y + offset};
   protocol::app::TextPointer pointer;
   pointer.window = id_;
   pointer.node = edit.node;
@@ -885,6 +894,24 @@ const WindowScene::AreaState *WindowScene::FocusedArea() const {
   const std::optional<NodeId> focused = interaction_.Focused();
   const auto found = focused ? areas_.find(*focused) : areas_.end();
   return found == areas_.end() ? nullptr : &found->second;
+}
+
+std::optional<ScrollShown> WindowScene::ShownScroll(NodeId id,
+                                                    std::int64_t now) const {
+  const auto found = scrollers_.find(id);
+  if (found == scrollers_.end()) {
+    return std::nullopt;
+  }
+  const Scroller &scroller = found->second;
+  ScrollShown shown{.offset = scroller.Offset(now),
+                    .indicator = scroller.IndicatorOpacity(now),
+                    .bar = scroller.BarOpacity(now),
+                    .thumb_hover = interaction_.ThumbHovered(id),
+                    .thumb_pressed = scroller.Dragging()};
+  if (const auto area = areas_.find(id); area != areas_.end()) {
+    shown.content = area->second.content;
+  }
+  return shown;
 }
 
 std::optional<AreaView> WindowScene::ShownArea(NodeId id, double width,
@@ -1002,13 +1029,16 @@ void WindowScene::FindWantedRows(std::int64_t now) {
     const auto range = tracker.Due(WantedRows(list, offset, box->height),
                                    HeldRows(*tree_, id));
     if (range) {
-      wanted_.push_back({id_, id, range->first, range->last});
+      wanted_.push_back({.window = id_,
+                         .node = id,
+                         .first = range->first,
+                         .last = range->last});
     }
   }
 }
 
 void WindowScene::OnCreate(std::int64_t now, const Styling &styling) {
-  motion_.OnCreate(*tree_, now, {styling.theme, variant_});
+  motion_.OnCreate(*tree_, now, {.theme = styling.theme, .variant = variant_});
 }
 
 void WindowScene::NoteSetTexts(const ChangedWindow &changed) {
@@ -1043,7 +1073,8 @@ void WindowScene::OnCommit(const Tree &tree, const ChangedWindow &changed,
   NoteSizeBoxes();
   NoteGrids(now);
   NoteAreas(changed, now);
-  motion_.OnCommit(tree, changed, now, {styling.theme, variant_}, layout_);
+  motion_.OnCommit(tree, changed, now,
+                   {.theme = styling.theme, .variant = variant_}, layout_);
 }
 
 void WindowScene::RequestFocus(std::optional<NodeId> node) {
@@ -1087,7 +1118,8 @@ std::vector<protocol::app::TextPointer> WindowScene::TakeTextPointers() {
 std::vector<protocol::app::FieldFocus> WindowScene::TakeFieldFocus() {
   std::vector<protocol::app::FieldFocus> told;
   for (const FieldFocus &change : std::exchange(field_focus_, {})) {
-    told.push_back({id_, change.node, change.focused});
+    told.push_back(
+        {.window = id_, .node = change.node, .focused = change.focused});
   }
   return told;
 }
@@ -1192,20 +1224,8 @@ Region WindowScene::Frame(std::int64_t now, const Styling &styling) {
     return ShownField(id, layout, inner, now);
   };
   caret_drawn_ = false;
-  const ScrollsOf scrolls = [this,
-                             now](NodeId id) -> std::optional<ScrollShown> {
-    const auto found = scrollers_.find(id);
-    if (found == scrollers_.end()) {
-      return std::nullopt;
-    }
-    const Scroller &scroller = found->second;
-    ScrollShown shown{scroller.Offset(now), scroller.IndicatorOpacity(now),
-                      scroller.BarOpacity(now), interaction_.ThumbHovered(id),
-                      scroller.Dragging()};
-    if (const auto area = areas_.find(id); area != areas_.end()) {
-      shown.content = area->second.content;
-    }
-    return shown;
+  const ScrollsOf scrolls = [this, now](NodeId id) {
+    return ShownScroll(id, now);
   };
   const AreasOf areas = [this, now, &styling](NodeId id, double width,
                                               double height) {
@@ -1214,10 +1234,19 @@ Region WindowScene::Frame(std::int64_t now, const Styling &styling) {
   const GridsOf grids = [this, now, &styling](NodeId id) {
     return PlaceOfGrid(id, now, styling);
   };
-  ResolveFrame(
-      FrameInputs{tree_, &layout_, styling.theme, variant_, styling.text,
-                  &motion_, now, &states, &fields, &scrolls, &areas, &grids},
-      next_);
+  ResolveFrame(FrameInputs{.tree = tree_,
+                           .layout = &layout_,
+                           .theme = styling.theme,
+                           .variant = variant_,
+                           .text = styling.text,
+                           .motion = &motion_,
+                           .now = now,
+                           .states = &states,
+                           .fields = &fields,
+                           .scrolls = &scrolls,
+                           .areas = &areas,
+                           .grids = &grids},
+               next_);
   NoteEnded(now);
   FindWantedRows(now);
   ResolveShownTooltip(styling, now);

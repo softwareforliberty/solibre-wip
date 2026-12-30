@@ -22,8 +22,7 @@
 # magic numbers (scripts/lib/clang-tidy-with-cache.sh).
 #
 # The list's last part holds the checks clang-tidy 23 added that stay off
-# (record 0042): modernize-use-designated-initializers until its 6,650
-# findings are taken up as a task of their own, the rest for good. readability-trailing-comma fights
+# for good (record 0042). readability-trailing-comma fights
 # clang-format's packing of lists; the unchecked container access asks for
 # .at(), which without exceptions only aborts; the math parentheses and
 # multiple inheritance are taste; bugprone-signed-bitwise finds POSIX's int
@@ -71,7 +70,6 @@ Checks: >-
   -cppcoreguidelines-explicit-constructor,
   -misc-explicit-constructor,
   -modernize-avoid-c-style-cast,
-  -modernize-use-designated-initializers,
   -readability-trailing-comma,
   -cppcoreguidelines-pro-bounds-avoid-unchecked-container-access,
   -readability-math-missing-parentheses,

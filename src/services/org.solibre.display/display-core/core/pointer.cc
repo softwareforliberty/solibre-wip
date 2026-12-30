@@ -10,7 +10,9 @@ constexpr double kHalf = 0.5;
 }  // namespace
 
 Pointer::Pointer(int width, int height)
-    : width_(width), height_(height), position_{width * kHalf, height * kHalf} {
+    : width_(width),
+      height_(height),
+      position_{.x = width * kHalf, .y = height * kHalf} {
   Clamp();
 }
 
@@ -21,7 +23,7 @@ void Pointer::MoveBy(double dx, double dy) {
 }
 
 void Pointer::MoveToFraction(double x, double y) {
-  position_ = {x * width_, y * height_};
+  position_ = {.x = x * width_, .y = y * height_};
   Clamp();
 }
 

@@ -47,7 +47,7 @@ namespace {
 
 using toolkit::Ignore;
 
-constexpr toolkit::Size kWindowSize{600, 440};
+constexpr toolkit::Size kWindowSize{.width = 600, .height = 440};
 constexpr std::uint32_t kEscape = 0xff1b;
 // The place `documents` is the third of the sidebar (desktop R54).
 constexpr std::size_t kDocumentsPlace = 2;
@@ -348,7 +348,8 @@ class ChooserWindow final : public FileChooser, public OpenWindows::Window {
   void Press() {
     if (save_) {
       if (field_ != nullptr && SaveEnabled(field_->Text())) {
-        Finish(std::nullopt, SaveTarget{browser_.Path(), field_->Text()});
+        Finish(std::nullopt,
+               SaveTarget{.folder = browser_.Path(), .name = field_->Text()});
       }
       return;
     }

@@ -4,6 +4,7 @@
 #ifndef SOLIBRE_DISPLAY_SCENE_MENUS_H_
 #define SOLIBRE_DISPLAY_SCENE_MENUS_H_
 
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
@@ -58,6 +59,32 @@ struct MenuSpec {
   friend bool operator==(const MenuSpec &, const MenuSpec &) = default;
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// An item as a protocol's `menu-item` carries it, the app protocol's or the
+/// worker's, which have the same fields.
+template <typename Wire>
+concept WireMenuItem = requires(const Wire &wire) {
+  { wire.item } -> std::convertible_to<std::uint32_t>;
+  { wire.title } -> std::convertible_to<std::string>;
+  { wire.enabled } -> std::convertible_to<bool>;
+  { wire.shortcut } -> std::convertible_to<std::string>;
+  { wire.checkable } -> std::convertible_to<bool>;
+  { wire.checked } -> std::convertible_to<bool>;
+  { wire.submenu } -> std::convertible_to<bool>;
+};
+
+/// The item that a protocol's `menu-item` is, which opens a submenu when the
+/// wire's marks it; the submenu's items come apart.
+template <WireMenuItem Wire>
+[[nodiscard]] MenuItemSpec SpecOfWire(const Wire &wire) {
+  return {.item = wire.item,
+          .title = wire.title,
+          .enabled = wire.enabled,
+          .shortcut = wire.shortcut,
+          .checkable = wire.checkable,
+          .checked = wire.checked,
+          .is_submenu = wire.submenu};
+}
 
 /// Valid UTF-8 holding no control character and no bidi embedding, override
 /// or isolate character (U+202A to U+202E, U+2066 to U+2069).

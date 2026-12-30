@@ -12,7 +12,8 @@ namespace solibre::display::testing {
 
 /// The startup entry of a test client of `title`.
 [[nodiscard]] inline StartupEntry Client(std::string title) {
-  return StartupEntry{StartupEntry::Kind::kTestClient, std::move(title)};
+  return StartupEntry{.kind = StartupEntry::Kind::kTestClient,
+                      .text = std::move(title)};
 }
 
 /// The test clients of these titles, as a startup file names them.

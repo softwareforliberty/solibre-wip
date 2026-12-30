@@ -20,7 +20,8 @@ constexpr const char *kPinned = "org.solibre.pinned-places";
 AccessPolicy MakePolicy() {
   return AccessPolicy{
       .app_uid = 102,
-      .systems = {{100, kDisplay}, {106, kPinned}},
+      .systems = {{.uid = 100, .bundle = kDisplay},
+                  {.uid = 106, .bundle = kPinned}},
       .reserved = {kDisplay, "org.solibre.accounts", kPinned},
   };
 }

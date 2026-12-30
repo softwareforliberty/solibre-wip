@@ -81,7 +81,8 @@ display::GridEffects GridInput::Press(const display::scene::GridHit &hit,
                      last_->cell == hit.cell && time >= last_->time &&
                      time - last_->time <= kDoublePressMillis;
   const int count = again ? std::min(last_->count + 1, kMostPresses) : 1;
-  last_ = LastPress{hit.kind, hit.cell, time, count};
+  last_ = LastPress{
+      .kind = hit.kind, .cell = hit.cell, .time = time, .count = count};
   return editor_.Press(hit, count, field_text, kNoLimit);
 }
 

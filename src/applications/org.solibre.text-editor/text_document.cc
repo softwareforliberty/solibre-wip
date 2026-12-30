@@ -32,8 +32,8 @@ namespace solibre::texteditor {
 
 namespace {
 
-constexpr toolkit::Size kWindowSize{640, 480};
-constexpr toolkit::Size kWindowMinimum{320, 200};
+constexpr toolkit::Size kWindowSize{.width = 640, .height = 480};
+constexpr toolkit::Size kWindowMinimum{.width = 320, .height = 200};
 
 // What the status bar says before the ending: the encoding, and U+00B7 (the
 // middle dot) as the separator.

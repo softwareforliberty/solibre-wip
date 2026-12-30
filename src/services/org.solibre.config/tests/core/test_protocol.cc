@@ -82,46 +82,51 @@ Bytes Wire(const Message &message) {
 SchemaTree RichSchema() {
   SchemaTree tree;
   tree.version = 3;
-  tree.Add(Spec("flag", Kind{Base::kBool, false}, Value::Bool(true)));
+  tree.Add(Spec("flag", Kind{.base = Base::kBool, .list = false},
+                Value::Bool(true)));
   tree.Add(GroupSpec("ui"));
   Constraints whole;
   whole.has_range = true;
   whole.int_min = -5;
   whole.int_max = 50;
-  tree.Add(Spec("ui/size", Kind{Base::kInt, false}, Value::Int(7), whole));
+  tree.Add(Spec("ui/size", Kind{.base = Base::kInt, .list = false},
+                Value::Int(7), whole));
   Constraints real;
   real.has_range = true;
   real.min = 0.5;
   real.max = 100.25;
-  tree.Add(
-      Spec("ui/ratio", Kind{Base::kDouble, false}, Value::Double(3.5), real));
+  tree.Add(Spec("ui/ratio", Kind{.base = Base::kDouble, .list = false},
+                Value::Double(3.5), real));
   Constraints text;
   text.max_length = 64;
-  tree.Add(Spec("name", Kind{Base::kString, false},
+  tree.Add(Spec("name", Kind{.base = Base::kString, .list = false},
                 Value::String("caf\xc3\xa9"), text));
   Constraints names;
   names.enum_names = {"brush", "pen"};
-  tree.Add(Spec("tool", Kind{Base::kEnum, false}, Value::String("pen"), names));
-  tree.Add(Spec("colour", Kind{Base::kColour, false},
+  tree.Add(Spec("tool", Kind{.base = Base::kEnum, .list = false},
+                Value::String("pen"), names));
+  tree.Add(Spec("colour", Kind{.base = Base::kColour, .list = false},
                 Value::OfColour(Colour::Rgba(1, 2, 3, 4))));
   Constraints list;
   list.has_range = true;
   list.int_min = 0;
   list.int_max = 9;
   list.max_count = 5;
-  tree.Add(Spec("steps", Kind{Base::kInt, true},
+  tree.Add(Spec("steps", Kind{.base = Base::kInt, .list = true},
                 Value::List({Scalar(std::int64_t{1}), Scalar(std::int64_t{2})}),
                 list));
   Constraints words;
   words.max_length = 8;
   words.max_count = 3;
-  tree.Add(Spec("words", Kind{Base::kString, true}, Value::List({}), words));
-  tree.steps.push_back(
-      MigrationStep{1,
-                    {MoveOp{"old", "ui/size"}, DropOp{"gone"},
-                     MapEnumOp{"tool", {{"a", "brush"}, {"b", "pen"}}},
-                     ConvertOp{"ratio", Conversion::kIntToDouble}}});
-  tree.steps.push_back(MigrationStep{2, {}});
+  tree.Add(Spec("words", Kind{.base = Base::kString, .list = true},
+                Value::List({}), words));
+  tree.steps.push_back(MigrationStep{
+      .from = 1,
+      .ops = {
+          MoveOp{.from = "old", .to = "ui/size"}, DropOp{"gone"},
+          MapEnumOp{.path = "tool", .map = {{"a", "brush"}, {"b", "pen"}}},
+          ConvertOp{.path = "ratio", .conversion = Conversion::kIntToDouble}}});
+  tree.steps.push_back(MigrationStep{.from = 2, .ops = {}});
   return tree;
 }
 
@@ -162,7 +167,7 @@ std::vector<Value> EveryValue() {
 }
 
 void TestHelloRoundTripsAndIsTheDesignsBytes() {
-  const Hello hello{1, 2, "ab"};
+  const Hello hello{.lowest = 1, .highest = 2, .app = "ab"};
   CHECK(RoundTripsAsClient(hello));
   CHECK(Wire(ClientMessage(hello)) ==
         BytesOf({1, 0, 0, 0, 1, 0, 2, 0, 2, 0, 'a', 'b'}));
@@ -177,7 +182,8 @@ void TestOpenRoundTripsWithAnySchemaAndEachScope() {
 }
 
 void TestOpenIsItsHeaderItsScopeItsNameAndTheSchema() {
-  const Open open{WireScope::kMachine, "xy", RichSchema()};
+  const Open open{
+      .scope = WireScope::kMachine, .name = "xy", .schema = RichSchema()};
   const Bytes bytes = Wire(ClientMessage(open));
   CHECK(bytes.size() == 4 + 1 + (2 + 2) + EncodedSchemaSize(open.schema));
   CHECK(bytes[0] == std::byte{2});
@@ -186,7 +192,7 @@ void TestOpenIsItsHeaderItsScopeItsNameAndTheSchema() {
 
 void TestTheSizeOfEachSchemaIsWhatItsEncodingTakes() {
   for (const SchemaTree &tree : {SchemaTree{}, RichSchema()}) {
-    const Open open{WireScope::kEdition, "n", tree};
+    const Open open{.scope = WireScope::kEdition, .name = "n", .schema = tree};
     CHECK(Wire(ClientMessage(open)).size() ==
           4 + 1 + (2 + 1) + EncodedSchemaSize(tree));
   }
@@ -199,8 +205,10 @@ void TestAnOpenAddsNoDetailOfAKeyOtherThanItsKindUses() {
   tree.version = 1;
   Constraints limits;
   limits.has_range = true;
-  tree.Add(Spec("s", Kind{Base::kString, false}, Value::String("x"), limits));
-  const Bytes bytes = Wire(ClientMessage(Open{WireScope::kEdition, "n", tree}));
+  tree.Add(Spec("s", Kind{.base = Base::kString, .list = false},
+                Value::String("x"), limits));
+  const Bytes bytes = Wire(ClientMessage(
+      Open{.scope = WireScope::kEdition, .name = "n", .schema = tree}));
   CHECK(bytes.size() == 4 + 1 + (2 + 1) + EncodedSchemaSize(tree));
   const auto decoded = DecodeClient(bytes);
   CHECK(decoded.has_value());
@@ -281,8 +289,8 @@ void TestChangedCarriesEachKeyWithItsEffectiveValue() {
 
 // The one double an `opened` of that double reads back as.
 double ReadBack(double number) {
-  const auto decoded =
-      DecodeService(Wire(ServiceMessage(Opened{1, {Value::Double(number)}})));
+  const auto decoded = DecodeService(Wire(
+      ServiceMessage(Opened{.handle = 1, .values = {Value::Double(number)}})));
   CHECK(decoded.has_value());
   return decoded.has_value()
              ? std::get<double>(std::get<Opened>(*decoded).values[0].data)
@@ -330,7 +338,8 @@ bool OnlyWholeIsTaken(const Bytes &bytes, Reason reason) {
 }
 
 void TestEveryProperPrefixOfAClientMessageIsRejected() {
-  const Open open{WireScope::kEdition, "n", RichSchema()};
+  const Open open{
+      .scope = WireScope::kEdition, .name = "n", .schema = RichSchema()};
   CHECK(OnlyWholeIsTaken(Wire(ClientMessage(Hello{1, 1, "org.example"})),
                          ClientReason));
   CHECK(OnlyWholeIsTaken(Wire(ClientMessage(open)), ClientReason));
@@ -392,26 +401,30 @@ void TestEachDecoderRefusesTheOtherSidesMessages() {
 }
 
 void TestAStringThatIsNotUtf8IsRejectedWhereverItSits() {
-  Bytes hello = Wire(ClientMessage(Hello{1, 1, "ab"}));
+  Bytes hello =
+      Wire(ClientMessage(Hello{.lowest = 1, .highest = 1, .app = "ab"}));
   hello[hello.size() - 1] = std::byte{0xFF};
   CHECK(ClientReason(hello) == "not UTF-8");
-  Bytes write =
-      Wire(ClientMessage(Write{1, {KeyValue{"a", Value::String("xy")}}}));
+  Bytes write = Wire(ClientMessage(
+      Write{.handle = 1,
+            .keys = {KeyValue{.path = "a", .value = Value::String("xy")}}}));
   write[write.size() - 1] = std::byte{0xC0};
   CHECK(ClientReason(write) == "not UTF-8");
-  Bytes path =
-      Wire(ClientMessage(Write{1, {KeyValue{"a", Value::Bool(true)}}}));
+  Bytes path = Wire(ClientMessage(
+      Write{.handle = 1,
+            .keys = {KeyValue{.path = "a", .value = Value::Bool(true)}}}));
   path[12] = std::byte{0x80};
   CHECK(ClientReason(path) == "not UTF-8");
-  Bytes name =
-      Wire(ClientMessage(Open{WireScope::kEdition, "ab", SchemaTree{}}));
+  Bytes name = Wire(ClientMessage(Open{
+      .scope = WireScope::kEdition, .name = "ab", .schema = SchemaTree{}}));
   name[7] = std::byte{0xFE};
   CHECK(ClientReason(name) == "not UTF-8");
 }
 
 void TestAValueTagThatIsUnknownIsRejected() {
-  Bytes write =
-      Wire(ClientMessage(Write{1, {KeyValue{"a", Value::Bool(true)}}}));
+  Bytes write = Wire(ClientMessage(
+      Write{.handle = 1,
+            .keys = {KeyValue{.path = "a", .value = Value::Bool(true)}}}));
   CHECK(write[13] == std::byte{0});
   for (const int tag : {6, 7, 0x80, 0xFF}) {
     write[13] = static_cast<std::byte>(tag);
@@ -420,15 +433,17 @@ void TestAValueTagThatIsUnknownIsRejected() {
 }
 
 void TestABoolThatIsNeitherZeroNorOneIsRejected() {
-  Bytes write =
-      Wire(ClientMessage(Write{1, {KeyValue{"a", Value::Bool(true)}}}));
+  Bytes write = Wire(ClientMessage(
+      Write{.handle = 1,
+            .keys = {KeyValue{.path = "a", .value = Value::Bool(true)}}}));
   write[14] = std::byte{2};
   CHECK(ClientReason(write) == "unknown tag");
 }
 
 void TestAListElementTagThatIsUnknownOrNotAScalarIsRejected() {
-  const Bytes list = Wire(
-      ClientMessage(Write{1, {KeyValue{"a", Value::List({Scalar(true)})}}}));
+  const Bytes list = Wire(ClientMessage(Write{
+      .handle = 1,
+      .keys = {KeyValue{.path = "a", .value = Value::List({Scalar(true)})}}}));
   Bytes unknown = list;
   unknown[14] = std::byte{6};
   CHECK(ClientReason(unknown) == "unknown tag");
@@ -438,8 +453,8 @@ void TestAListElementTagThatIsUnknownOrNotAScalarIsRejected() {
 }
 
 void TestAScopeARefusalAndAConversionThatAreUnknownAreRejected() {
-  Bytes open =
-      Wire(ClientMessage(Open{WireScope::kEdition, "n", SchemaTree{}}));
+  Bytes open = Wire(ClientMessage(
+      Open{.scope = WireScope::kEdition, .name = "n", .schema = SchemaTree{}}));
   open[4] = std::byte{3};
   CHECK(ClientReason(open) == "unknown tag");
   Bytes refused = Wire(ServiceMessage(Refused{WireRefusal::kLimit}));
@@ -452,9 +467,13 @@ void TestAScopeARefusalAndAConversionThatAreUnknownAreRejected() {
 void TestAnEntryKindAnOperationAndAConversionThatAreUnknownAreRejected() {
   SchemaTree tree;
   tree.version = 2;
-  tree.Add(Spec("a", Kind{Base::kBool, false}, Value::Bool(false)));
-  tree.steps.push_back(MigrationStep{1, {ConvertOp{"a", Conversion::kToList}}});
-  const Bytes good = Wire(ClientMessage(Open{WireScope::kEdition, "n", tree}));
+  tree.Add(
+      Spec("a", Kind{.base = Base::kBool, .list = false}, Value::Bool(false)));
+  tree.steps.push_back(MigrationStep{
+      .from = 1,
+      .ops = {ConvertOp{.path = "a", .conversion = Conversion::kToList}}});
+  const Bytes good = Wire(ClientMessage(
+      Open{.scope = WireScope::kEdition, .name = "n", .schema = tree}));
   CHECK(ClientReason(good).empty());
   const std::size_t entry_kind = 4 + 1 + (2 + 1) + 6 + 1;
   Bytes kind = good;
@@ -496,24 +515,30 @@ Bytes OpenWithEnumNames(std::size_t count) {
   }
   SchemaTree tree;
   tree.version = 1;
-  tree.Add(Spec("e", Kind{Base::kEnum, false}, Value::String("n0"), limits));
-  return Wire(ClientMessage(Open{WireScope::kEdition, "n", tree}));
+  tree.Add(Spec("e", Kind{.base = Base::kEnum, .list = false},
+                Value::String("n0"), limits));
+  return Wire(ClientMessage(
+      Open{.scope = WireScope::kEdition, .name = "n", .schema = tree}));
 }
 
 Bytes WriteOfAList(std::size_t count) {
   return Wire(ClientMessage(Write{
-      1,
-      {KeyValue{"l", Value::List(std::vector<Scalar>(count, Scalar(true)))}}}));
+      .handle = 1,
+      .keys = {KeyValue{
+          .path = "l",
+          .value = Value::List(std::vector<Scalar>(count, Scalar(true)))}}}));
 }
 
 Bytes WriteOfKeys(std::size_t count) {
-  return Wire(ClientMessage(Write{
-      1, std::vector<KeyValue>(count, KeyValue{"k", Value::Bool(true)})}));
+  return Wire(ClientMessage(
+      Write{.handle = 1,
+            .keys = std::vector<KeyValue>(
+                count, KeyValue{.path = "k", .value = Value::Bool(true)})}));
 }
 
 Bytes OpenedOfValues(std::size_t count) {
-  return Wire(
-      ServiceMessage(Opened{1, std::vector<Value>(count, Value::Bool(true))}));
+  return Wire(ServiceMessage(Opened{
+      .handle = 1, .values = std::vector<Value>(count, Value::Bool(true))}));
 }
 
 void TestTheNamesOfAnEnumHaveALimit() {
@@ -537,8 +562,10 @@ void TestAMessageOf64KiBIsTakenAndOneByteMoreIsRejected() {
   // 4 + 4 + 2 for the header, the handle and the count, then a path of one
   // byte (3 bytes), a tag, a length and the text.
   const std::size_t text = 65536 - (4 + 4 + 2 + 3 + 1 + 2);
-  const Bytes exact = Wire(ClientMessage(
-      Write{1, {KeyValue{"k", Value::String(std::string(text, 'x'))}}}));
+  const Bytes exact = Wire(ClientMessage(Write{
+      .handle = 1,
+      .keys = {KeyValue{.path = "k",
+                        .value = Value::String(std::string(text, 'x'))}}}));
   CHECK(exact.size() == 65536);
   CHECK(ClientReason(exact).empty());
   Bytes more = exact;
@@ -549,7 +576,8 @@ void TestAMessageOf64KiBIsTakenAndOneByteMoreIsRejected() {
 
 void TestAnEntryNestedWrongIsRejected() {
   const SchemaTree tree = GroupsOnly(1);
-  const Bytes good = Wire(ClientMessage(Open{WireScope::kEdition, "n", tree}));
+  const Bytes good = Wire(ClientMessage(
+      Open{.scope = WireScope::kEdition, .name = "n", .schema = tree}));
   const std::size_t depth = 4 + 1 + (2 + 1) + 6;
   Bytes deeper = good;
   CHECK(deeper[depth] == std::byte{0});
@@ -557,15 +585,19 @@ void TestAnEntryNestedWrongIsRejected() {
   CHECK(ClientReason(deeper) == "bad structure");
   SchemaTree under_a_key;
   under_a_key.version = 1;
-  under_a_key.Add(Spec("a", Kind{Base::kBool, false}, Value::Bool(true)));
-  const Bytes child =
-      Wire(ClientMessage(Open{WireScope::kEdition, "n", under_a_key}));
+  under_a_key.Add(
+      Spec("a", Kind{.base = Base::kBool, .list = false}, Value::Bool(true)));
+  const Bytes child = Wire(ClientMessage(
+      Open{.scope = WireScope::kEdition, .name = "n", .schema = under_a_key}));
   // A second entry one level down, under a key.
   SchemaTree two;
   two.version = 1;
-  two.Add(Spec("a", Kind{Base::kBool, false}, Value::Bool(true)));
-  two.Add(Spec("b", Kind{Base::kBool, false}, Value::Bool(true)));
-  Bytes pair = Wire(ClientMessage(Open{WireScope::kEdition, "n", two}));
+  two.Add(
+      Spec("a", Kind{.base = Base::kBool, .list = false}, Value::Bool(true)));
+  two.Add(
+      Spec("b", Kind{.base = Base::kBool, .list = false}, Value::Bool(true)));
+  Bytes pair = Wire(ClientMessage(
+      Open{.scope = WireScope::kEdition, .name = "n", .schema = two}));
   const std::size_t second = 4 + 1 + (2 + 1) + 6 + (1 + 1 + 3 + 1 + 2);
   CHECK(pair[second] == std::byte{0});
   pair[second] = std::byte{1};
@@ -578,7 +610,8 @@ void TestADepthCannotJumpPastTheLastGroupsChild() {
   tree.version = 1;
   tree.Add(GroupSpec("g"));
   tree.Add(GroupSpec("g/h"));
-  Bytes bytes = Wire(ClientMessage(Open{WireScope::kEdition, "n", tree}));
+  Bytes bytes = Wire(ClientMessage(
+      Open{.scope = WireScope::kEdition, .name = "n", .schema = tree}));
   CHECK(ClientReason(bytes).empty());
   const std::size_t second = 4 + 1 + (2 + 1) + 6 + (1 + 1 + 3);
   CHECK(bytes[second] == std::byte{1});
@@ -591,11 +624,14 @@ void TestADecodedEntryHasItsPathFromItsParents() {
   tree.version = 1;
   tree.Add(GroupSpec("a"));
   tree.Add(GroupSpec("a/b"));
-  tree.Add(Spec("a/b/c", Kind{Base::kBool, false}, Value::Bool(true)));
-  tree.Add(Spec("a/d", Kind{Base::kBool, false}, Value::Bool(true)));
-  tree.Add(Spec("e", Kind{Base::kBool, false}, Value::Bool(true)));
-  const auto decoded =
-      DecodeClient(Wire(ClientMessage(Open{WireScope::kEdition, "n", tree})));
+  tree.Add(Spec("a/b/c", Kind{.base = Base::kBool, .list = false},
+                Value::Bool(true)));
+  tree.Add(
+      Spec("a/d", Kind{.base = Base::kBool, .list = false}, Value::Bool(true)));
+  tree.Add(
+      Spec("e", Kind{.base = Base::kBool, .list = false}, Value::Bool(true)));
+  const auto decoded = DecodeClient(Wire(ClientMessage(
+      Open{.scope = WireScope::kEdition, .name = "n", .schema = tree})));
   CHECK(decoded.has_value());
   if (decoded) {
     const SchemaTree &back = std::get<Open>(*decoded).schema;

@@ -67,7 +67,9 @@ bool Greet(Peer &peer, const Answer &answer) {
 
 void SendChanged(Peer &peer, const std::string &variant) {
   peer.Send(ServiceMessage(solibre::config::Changed{
-      1, {KeyValue{"variant", Value::String(variant)}}}));
+      .handle = 1,
+      .changed = {
+          KeyValue{.path = "variant", .value = Value::String(variant)}}}));
 }
 
 // A script that accepts one client, answers it as `answer` says, and reads it

@@ -42,8 +42,10 @@ constexpr double kScaleSteps = 256;
 // The messages of the handshake that answers a `session`.
 std::vector<Outbound> Answer(std::uint32_t session) {
   std::vector<Outbound> answer;
-  answer.push_back({app::Hello{app::kMinVersion, app::kMaxVersion}, nullptr});
-  answer.push_back({app::Join{session}, nullptr});
+  answer.push_back({.message = app::Hello{.min_version = app::kMinVersion,
+                                          .max_version = app::kMaxVersion},
+                    .pixels = nullptr});
+  answer.push_back({.message = app::Join{session}, .pixels = nullptr});
   return answer;
 }
 
@@ -172,14 +174,14 @@ void AppendTransactions(std::vector<Outbound> messages,
     // inside a list (R42).
     const bool is_list_part = IsListPart(message.message);
     if (!is_list_part && changes == scene::kMaxChanges) {
-      out.push_back({app::Commit{}, nullptr});
+      out.push_back({.message = app::Commit{}, .pixels = nullptr});
       changes = 0;
     }
     out.push_back(std::move(message));
     changes += is_list_part ? 0 : 1;
   }
   if (changes > 0) {
-    out.push_back({app::Commit{}, nullptr});
+    out.push_back({.message = app::Commit{}, .pixels = nullptr});
   }
 }
 
@@ -287,16 +289,21 @@ void ToolkitCore::Handle(const app::FromWorker &message) {
   } else if (const auto *ping = std::get_if<app::Ping>(&message)) {
     // R53: its pong here, after the callbacks of the messages before it and
     // before those of the messages after it, whatever the app is doing.
-    [[maybe_unused]] const bool sent = Send({app::Pong{ping->serial}, nullptr});
+    [[maybe_unused]] const bool sent =
+        Send({.message = app::Pong{ping->serial}, .pixels = nullptr});
   } else if (const auto *environment =
                  std::get_if<app::Environment>(&message)) {
     environment_seen_ = true;
     layouts_.SetScale(environment->scale / kScaleSteps);
     app_->OnEnvironment(Environment{
-        environment->scale / kScaleSteps,
-        Size{environment->width, environment->height}, environment->desktop,
-        NoneIfEmpty(environment->bundle), environment->opening,
-        environment->theme, AboutOf(environment->about)});
+        .scale = environment->scale / kScaleSteps,
+        .screen =
+            Size{.width = environment->width, .height = environment->height},
+        .desktop = environment->desktop,
+        .bundle = NoneIfEmpty(environment->bundle),
+        .opening = environment->opening,
+        .theme = environment->theme,
+        .about = AboutOf(environment->about)});
   } else if (const auto *variant = std::get_if<app::Variant>(&message)) {
     app_->OnVariant(variant->variant == app::ThemeVariant::kDark
                         ? Variant::kDark
@@ -386,7 +393,8 @@ void ToolkitCore::Flush() {
   for (const std::uint32_t id : closing_) {
     const auto found = windows_.find(id);
     if (found != windows_.end() && found->second->Created()) {
-      transaction.push_back({found->second->Destroy(), nullptr});
+      transaction.push_back(
+          {.message = found->second->Destroy(), .pixels = nullptr});
     }
   }
   if (transaction.empty() && after.empty()) {

@@ -38,10 +38,20 @@ std::vector<std::uint32_t> ReadersOf(const DependencyIndex &index, int row,
   return all;
 }
 
-CellBox Ref(int row, int column) { return {row, row, column, column, false}; }
+CellBox Ref(int row, int column) {
+  return {.row_first = row,
+          .row_last = row,
+          .column_first = column,
+          .column_last = column,
+          .range = false};
+}
 
 CellBox Range(int row_first, int row_last, int column_first, int column_last) {
-  return {row_first, row_last, column_first, column_last, true};
+  return {.row_first = row_first,
+          .row_last = row_last,
+          .column_first = column_first,
+          .column_last = column_last,
+          .range = true};
 }
 
 void TestAReferenceIsReadByItsFormulaAlone() {

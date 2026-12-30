@@ -116,8 +116,14 @@ void TestAFlipReachesTheHandlerWithTheNewStateAndIsNotSentBack() {
   });
 
   Expect(harness.Run(
-             {Messages(app::Chosen{1, kBox, 1, app::ChoiceState::kOn}),
-              Messages(app::Chosen{1, kBox, 2, app::ChoiceState::kOff})}) == 1);
+             {Messages(app::Chosen{.window = 1,
+                                   .node = kBox,
+                                   .serial = 1,
+                                   .state = app::ChoiceState::kOn}),
+              Messages(app::Chosen{.window = 1,
+                                   .node = kBox,
+                                   .serial = 2,
+                                   .state = app::ChoiceState::kOff})}) == 1);
 
   Expect(heard == (std::vector<CheckState>{CheckState::kOn, CheckState::kOff}));
   Expect(SentOf<app::SetChoice>(harness.Platform()).size() == 1);
@@ -130,8 +136,11 @@ void TestASetAfterAFlipSendsTheLatestSerialAsSeen() {
     Expect(box.SetState(CheckState::kMixed).has_value());
   });
 
-  Expect(harness.Run(
-             {Messages(app::Chosen{1, kBox, 7, app::ChoiceState::kOn})}) == 1);
+  Expect(harness.Run({Messages(app::Chosen{.window = 1,
+                                           .node = kBox,
+                                           .serial = 7,
+                                           .state = app::ChoiceState::kOn})}) ==
+         1);
 
   const auto sets = SentOf<app::SetChoice>(harness.Platform());
   Expect(sets.size() == 2);
@@ -145,8 +154,11 @@ void TestAFlipToTheStateTheAppSetCallsNoHandler() {
   int calls = 0;
   box.OnToggled([&calls](CheckState) { ++calls; });
 
-  Expect(harness.Run(
-             {Messages(app::Chosen{1, kBox, 3, app::ChoiceState::kOn})}) == 1);
+  Expect(harness.Run({Messages(app::Chosen{.window = 1,
+                                           .node = kBox,
+                                           .serial = 3,
+                                           .state = app::ChoiceState::kOn})}) ==
+         1);
 
   Expect(calls == 0);
 }
@@ -212,9 +224,14 @@ void TestAChosenOptionIsSelectedTheOthersGoOffAndTheHandlerHearsItsIndex() {
     Expect(group.Selected() == index);
   });
 
-  Expect(harness.Run(
-             {Messages(app::Chosen{1, kThird, 4, app::ChoiceState::kOn}),
-              Messages(app::Chosen{1, kSecond, 5, app::ChoiceState::kOn})}) ==
+  Expect(harness.Run({Messages(app::Chosen{.window = 1,
+                                           .node = kThird,
+                                           .serial = 4,
+                                           .state = app::ChoiceState::kOn}),
+                      Messages(app::Chosen{.window = 1,
+                                           .node = kSecond,
+                                           .serial = 5,
+                                           .state = app::ChoiceState::kOn})}) ==
          1);
 
   Expect(heard == (std::vector<std::size_t>{2, 1}));
@@ -228,8 +245,11 @@ void TestAnAppSetAfterAChosenCarriesTheGroupsSerialOnEveryOption() {
   group.OnSelected(
       [&group](std::size_t) { Expect(group.SetSelected(0).has_value()); });
 
-  Expect(harness.Run({Messages(
-             app::Chosen{1, kSecond, 9, app::ChoiceState::kOn})}) == 1);
+  Expect(harness.Run({Messages(app::Chosen{.window = 1,
+                                           .node = kSecond,
+                                           .serial = 9,
+                                           .state = app::ChoiceState::kOn})}) ==
+         1);
 
   Expect(SentOf<app::SetChoice>(harness.Platform()).size() == 6);
   for (const std::uint32_t option : {kFirst, kSecond, kThird}) {

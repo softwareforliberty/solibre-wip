@@ -141,8 +141,10 @@ std::expected<Item, std::string> ParseItem(const protocol::app::Item &wire) {
   if (const auto role = scene::CheckRole(wire.role); !role) {
     return Broke(role.error());
   }
-  const scene::ItemBounds bounds{wire.min_width, wire.max_width,
-                                 wire.min_height, wire.max_height};
+  const scene::ItemBounds bounds{.min_width = wire.min_width,
+                                 .max_width = wire.max_width,
+                                 .min_height = wire.min_height,
+                                 .max_height = wire.max_height};
   if (const auto fits = scene::CheckItem(bounds); !fits) {
     return Broke(fits.error());
   }
@@ -218,14 +220,15 @@ std::expected<Container, std::string> ParseContainer(
   container.border_width = wire.border_width;
   container.radius = wire.radius;
   container.clip = wire.clip;
-  container.radius_corners = {HasBit(wire.radius_corners, kTopLeftBit),
-                              HasBit(wire.radius_corners, kTopRightBit),
-                              HasBit(wire.radius_corners, kBottomRightBit),
-                              HasBit(wire.radius_corners, kBottomLeftBit)};
-  container.border_edges = {HasBit(wire.border_edges, kTopBit),
-                            HasBit(wire.border_edges, kRightBit),
-                            HasBit(wire.border_edges, kBottomBit),
-                            HasBit(wire.border_edges, kLeftBit)};
+  container.radius_corners = {
+      .top_left = HasBit(wire.radius_corners, kTopLeftBit),
+      .top_right = HasBit(wire.radius_corners, kTopRightBit),
+      .bottom_right = HasBit(wire.radius_corners, kBottomRightBit),
+      .bottom_left = HasBit(wire.radius_corners, kBottomLeftBit)};
+  container.border_edges = {.top = HasBit(wire.border_edges, kTopBit),
+                            .right = HasBit(wire.border_edges, kRightBit),
+                            .bottom = HasBit(wire.border_edges, kBottomBit),
+                            .left = HasBit(wire.border_edges, kLeftBit)};
   const std::array<std::pair<const std::string *, scene::Quantity *>, 4> sides{
       {{&wire.padding_top, &container.padding.top},
        {&wire.padding_right, &container.padding.right},
@@ -412,8 +415,13 @@ void SceneTrees::DropPending() {
     }
   }
   for (const auto &[id, window] : committed_) {
-    pending_.emplace(
-        id, Pending{window, false, {}, {}, CountsOf(window.tree), {}, {}});
+    pending_.emplace(id, Pending{.window = window,
+                                 .fresh = false,
+                                 .touched = {},
+                                 .motion_sent = {},
+                                 .counts = CountsOf(window.tree),
+                                 .focus = {},
+                                 .scrolls = {}});
   }
   pending_menus_ = menus_;
   gathering_.Drop();
@@ -526,8 +534,9 @@ std::expected<void, std::string> SceneTrees::Handle(
   // NOLINTNEXTLINE(bugprone-unchecked-optional-access)
   auto items = std::move(**list);
   if (menu) {
-    if (!pending_menus_.Set(menu->menu,
-                            scene::MenuSpec{menu->title, std::move(items)})) {
+    if (!pending_menus_.Set(
+            menu->menu,
+            scene::MenuSpec{.title = menu->title, .items = std::move(items)})) {
       return Problem("set-menu " + Number(menu->menu) +
                      " is past the menus of the app");
     }
@@ -668,17 +677,27 @@ std::expected<void, std::string> SceneTrees::Create(
   if (const auto room = scene::CheckTotalDevicePixels(total); !room) {
     return Broke(room.error());
   }
-  Window window{message.title,     Tree(message.width, message.height),
-                message.min_width, message.min_height,
-                message.resizable, message.kind,
-                message.x,         message.y,
-                message.anchor,    message.buttons,
-                OwnerOf(message)};
+  Window window{.title = message.title,
+                .tree = Tree(message.width, message.height),
+                .min_width = message.min_width,
+                .min_height = message.min_height,
+                .resizable = message.resizable,
+                .kind = message.kind,
+                .x = message.x,
+                .y = message.y,
+                .anchor = message.anchor,
+                .buttons = message.buttons,
+                .owner = OwnerOf(message)};
   window.built = !items.empty();
   window.submenu_window = SubmenuWindowOf(message);
   const scene::WindowCounts counts = CountsOf(window.tree);
-  pending_.emplace(message.window,
-                   Pending{std::move(window), true, {}, {}, counts, {}, {}});
+  pending_.emplace(message.window, Pending{.window = std::move(window),
+                                           .fresh = true,
+                                           .touched = {},
+                                           .motion_sent = {},
+                                           .counts = counts,
+                                           .focus = {},
+                                           .scrolls = {}});
   if (items.empty()) {
     return {};
   }
@@ -1133,8 +1152,11 @@ std::expected<void, std::string> SceneTrees::Handle(
     return Broke(stop.error());
   }
   return SetFlexNode(**target, m, [&m](Container container, const Flex &flex) {
-    return BoxProps{std::move(container), flex, m.hidden, m.focus_stop,
-                    m.report_size};
+    return BoxProps{.container = std::move(container),
+                    .flex = flex,
+                    .hidden = m.hidden,
+                    .focus_stop = m.focus_stop,
+                    .report_size = m.report_size};
   });
 }
 
@@ -1145,7 +1167,9 @@ std::expected<void, std::string> SceneTrees::Handle(
     return Problem(target.error());
   }
   return SetFlexNode(**target, m, [&m](Container container, const Flex &flex) {
-    return ButtonProps{std::move(container), flex, m.hover_events};
+    return ButtonProps{.container = std::move(container),
+                       .flex = flex,
+                       .hover_events = m.hover_events};
   });
 }
 
@@ -1184,8 +1208,9 @@ std::expected<void, std::string> SceneTrees::Handle(
     return Broke(above.error());
   }
   (*target)->item = std::move(common->item);
-  (*target)->props =
-      ListProps{std::move(common->container), m.rows, m.row_height};
+  (*target)->props = ListProps{.container = std::move(common->container),
+                               .rows = m.rows,
+                               .row_height = m.row_height};
   return {};
 }
 
@@ -1209,8 +1234,14 @@ std::expected<void, std::string> SceneTrees::Handle(
   }
   Replace(counts.text_bytes, was, m.text.size());
   (*target)->item = *std::move(item);
-  (*target)->props = TextProps{m.text, m.font,      m.colour,   m.align,
-                               m.wrap, m.max_lines, m.overflow, m.label_for};
+  (*target)->props = TextProps{.text = m.text,
+                               .font = m.font,
+                               .colour = m.colour,
+                               .align = m.align,
+                               .wrap = m.wrap,
+                               .max_lines = m.max_lines,
+                               .overflow = m.overflow,
+                               .label_for = m.label_for};
   return {};
 }
 
@@ -1228,13 +1259,13 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (const auto fits = scene::CheckFieldText(m.text, m.max_length); !fits) {
     return Broke(fits.error());
   }
-  FieldProps field{std::move(common->container),
-                   m.text,
-                   m.placeholder,
-                   m.font,
-                   m.colour,
-                   m.max_length,
-                   m.first_focus};
+  FieldProps field{.container = std::move(common->container),
+                   .text = m.text,
+                   .placeholder = m.placeholder,
+                   .font = m.font,
+                   .colour = m.colour,
+                   .max_length = m.max_length,
+                   .first_focus = m.first_focus};
   // A text this set changes puts the caret at its end, as the app's set does;
   // the toolkit's `set-field-text` that follows may say otherwise.
   const bool changes_text = field.text != was.text;
@@ -1307,8 +1338,10 @@ std::expected<void, std::string> SceneTrees::Handle(
     return Problem(target.error());
   }
   (*PendingOf(m.window))
-      ->scrolls.insert_or_assign(
-          m.node, ScrollRequest{m.window, m.node, m.row, std::nullopt});
+      ->scrolls.insert_or_assign(m.node, ScrollRequest{.window = m.window,
+                                                       .node = m.node,
+                                                       .row = m.row,
+                                                       .target = std::nullopt});
   return {};
 }
 
@@ -1325,7 +1358,9 @@ std::expected<void, std::string> SceneTrees::Handle(
     return Problem("node " + Number(m.target) + " is not inside the scroll");
   }
   pending.scrolls.insert_or_assign(
-      m.node, ScrollRequest{m.window, m.node, 0, m.target});
+      m.node,
+      ScrollRequest{
+          .window = m.window, .node = m.node, .row = 0, .target = m.target});
   return {};
 }
 
@@ -1342,7 +1377,7 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (m.text.empty()) {
     (*target)->tooltip.reset();
   } else {
-    (*target)->tooltip = TooltipText{m.text, m.beside};
+    (*target)->tooltip = TooltipText{.text = m.text, .beside = m.beside};
   }
   return {};
 }
@@ -1374,8 +1409,11 @@ std::expected<void, std::string> SceneTrees::Handle(
   }
   const int width = m.seen == was.serial ? m.width : was.width;
   (*target)->item = *std::move(item);
-  (*target)->props = DividerProps{m.pane, std::clamp(width, m.min, m.max),
-                                  m.min, m.max, was.serial};
+  (*target)->props = DividerProps{.pane = m.pane,
+                                  .width = std::clamp(width, m.min, m.max),
+                                  .min = m.min,
+                                  .max = m.max,
+                                  .serial = was.serial};
   return {};
 }
 
@@ -1396,7 +1434,8 @@ std::expected<void, std::string> SceneTrees::Handle(
   // An older `seen` keeps `on`: the app hasn't seen the flips since.
   const bool sets_on = m.seen == was.serial;
   (*target)->item = *std::move(item);
-  (*target)->props = SwitchProps{sets_on ? m.on : was.on, was.serial};
+  (*target)->props =
+      SwitchProps{.on = sets_on ? m.on : was.on, .serial = was.serial};
   return {};
 }
 
@@ -1420,7 +1459,11 @@ std::expected<void, std::string> SceneTrees::Handle(
   const protocol::app::ChoiceState state =
       m.seen == was.serial ? m.state : was.state;
   return SetFlexNode(**target, m, [&](Container container, const Flex &flex) {
-    return ChoiceProps{std::move(container), flex, m.shape, state, was.serial};
+    return ChoiceProps{.container = std::move(container),
+                       .flex = flex,
+                       .shape = m.shape,
+                       .state = state,
+                       .serial = was.serial};
   });
 }
 
@@ -1563,9 +1606,11 @@ std::expected<void, std::string> KeepCells(GridProps &grid,
   // A set that can't be kept marks the group refused; the commit answers it.
   std::size_t at = 0;
   for (const protocol::app::GridCell &cell : m.cells) {
-    static_cast<void>(
-        grid.group->Add({cell.row, cell.column, cell.kind,
-                         std::string_view(m.texts).substr(at, cell.bytes)}));
+    static_cast<void>(grid.group->Add(
+        {.row = cell.row,
+         .column = cell.column,
+         .kind = cell.kind,
+         .text = std::string_view(m.texts).substr(at, cell.bytes)}));
     at += cell.bytes;
   }
   grid.set_received = true;
@@ -1596,7 +1641,10 @@ std::expected<void, std::string> KeepCall(GridProps &grid, GridCall call) {
 std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::SelectCell &m) {
   return WithGrid(m.window, m.node, [&](GridProps &grid) {
-    return KeepCall(grid, {GridCall::Kind::kSelect, {m.row, m.column}, 0, {}});
+    return KeepCall(grid, {.kind = GridCall::Kind::kSelect,
+                           .cell = {.row = m.row, .column = m.column},
+                           .field = 0,
+                           .text = {}});
   });
 }
 
@@ -1610,8 +1658,10 @@ std::expected<void, std::string> SceneTrees::Handle(
     if (!scene::IsText(m.text)) {
       return std::expected<void, std::string>(Problem("the text is not text"));
     }
-    return KeepCall(
-        grid, {GridCall::Kind::kOpen, {m.row, m.column}, m.field, m.text});
+    return KeepCall(grid, {.kind = GridCall::Kind::kOpen,
+                           .cell = {.row = m.row, .column = m.column},
+                           .field = m.field,
+                           .text = m.text});
   });
 }
 
@@ -1652,7 +1702,7 @@ std::expected<void, std::string> SceneTrees::Handle(
     }
     GridCall call;
     call.kind = GridCall::Kind::kCommit;
-    call.cell = {m.row, m.column};
+    call.cell = {.row = m.row, .column = m.column};
     call.text = m.text;
     call.after_input = m.after_input;
     return KeepCall(grid, std::move(call));
@@ -1723,7 +1773,7 @@ std::expected<void, std::string> SceneTrees::Handle(
   }
   // The text is held at once, so the changes that follow in the transaction
   // are made on it; the worker never refuses it as stale (file-tracking R40).
-  SetAnswer answer{m.serial, std::nullopt};
+  SetAnswer answer{.serial = m.serial, .refusal = std::nullopt};
   if (auto rope =
           scene::TextRope::FromMapping(text.keeper, text.bytes, *allocator_)) {
     area.text = *std::move(rope);
@@ -1758,7 +1808,8 @@ std::expected<void, std::string> SceneTrees::Handle(
     return Problem(done.error().reason);
   }
   if (*done == DrawnText::Outcome::kNoMemory) {
-    area.answers.push_back({m.serial, protocol::app::AreaRefusal::kMemory});
+    area.answers.push_back(
+        {.serial = m.serial, .refusal = protocol::app::AreaRefusal::kMemory});
   } else if (*done == DrawnText::Outcome::kApplied) {
     area.text = drawn.Text();
     area.serial = drawn.Serial();
@@ -1794,7 +1845,10 @@ void SceneTrees::DecideSets(CommitResult &result) {
         continue;
       }
       for (const SetAnswer &answer : std::exchange(area->answers, {})) {
-        result.areas.push_back({id, node, answer.serial, answer.refusal});
+        result.areas.push_back({.window = id,
+                                .node = node,
+                                .serial = answer.serial,
+                                .refusal = answer.refusal});
       }
     }
   }
@@ -1871,8 +1925,11 @@ std::expected<void, std::string> SceneTrees::Handle(
   if (auto set = SetItem(**target, m.item); !set) {
     return set;
   }
-  (*target)->props = SurfaceProps{pixels, static_cast<int>(m.pixel_width),
-                                  static_cast<int>(m.pixel_height), m.alpha};
+  (*target)->props =
+      SurfaceProps{.pixels = pixels,
+                   .pixel_width = static_cast<int>(m.pixel_width),
+                   .pixel_height = static_cast<int>(m.pixel_height),
+                   .alpha = m.alpha};
   return {};
 }
 
@@ -1964,14 +2021,14 @@ std::expected<void, std::string> SceneTrees::TargetAndDuration(
 
 std::expected<void, std::string> SceneTrees::Handle(
     const protocol::app::SetTransition &m) {
-  return TargetAndDuration(m.window, m.node, m.duration,
-                           [&](Node &target, const scene::Quantity &duration) {
-                             const bool remove =
-                                 !duration.IsName() && duration.number == 0;
-                             return Keep(target.transitions, m.property,
-                                         Transition{duration, m.easing}, remove,
-                                         (*PendingOf(m.window))->counts);
-                           });
+  return TargetAndDuration(
+      m.window, m.node, m.duration,
+      [&](Node &target, const scene::Quantity &duration) {
+        const bool remove = !duration.IsName() && duration.number == 0;
+        return Keep(target.transitions, m.property,
+                    Transition{.duration = duration, .easing = m.easing},
+                    remove, (*PendingOf(m.window))->counts);
+      });
 }
 
 std::expected<void, std::string> SceneTrees::Handle(
@@ -1986,8 +2043,12 @@ std::expected<void, std::string> SceneTrees::Handle(
         }
         (*PendingOf(m.window))->motion_sent.insert({m.node, m.property});
         return Keep(target.animations, m.property,
-                    Animation{std::move(ends->first), std::move(ends->second),
-                              duration, m.easing, m.repeat, m.alternate},
+                    Animation{.from = std::move(ends->first),
+                              .to = std::move(ends->second),
+                              .duration = duration,
+                              .easing = m.easing,
+                              .repeat = m.repeat,
+                              .alternate = m.alternate},
                     false, (*PendingOf(m.window))->counts);
       });
 }
@@ -2042,10 +2103,11 @@ std::vector<NodeId> RadioGroupOf(const Tree &tree, NodeId id) {
   for (const NodeId child : parent->children) {
     const Node *found = tree.Find(child);
     const auto *props = std::get_if<ChoiceProps>(&found->props);
-    siblings.push_back({RuleKind(found->kind),
-                        props != nullptr
-                            ? static_cast<scene::ChoiceShape>(props->shape)
-                            : scene::ChoiceShape::kBox});
+    siblings.push_back(
+        {.kind = RuleKind(found->kind),
+         .shape = props != nullptr
+                      ? static_cast<scene::ChoiceShape>(props->shape)
+                      : scene::ChoiceShape::kBox});
     if (child == id) {
       index = siblings.size() - 1;
     }
@@ -2110,8 +2172,8 @@ std::optional<ChoiceChange> SceneTrees::Choose(WindowId window, NodeId node) {
   // The nodes the change reaches: the option alone, or its radio group, which
   // shares one serial.
   const std::vector<NodeId> group = RadioGroupOf(tree, node);
-  const ChoiceChange change{LatestSerial(tree, *choice, group) + 1,
-                            NextState(*choice)};
+  const ChoiceChange change{.serial = LatestSerial(tree, *choice, group) + 1,
+                            .state = NextState(*choice)};
   // The new serial and state in a tree, the group's other options off.
   const auto apply = [&](Tree &copy) {
     const auto set = [&](NodeId id, protocol::app::ChoiceState state) {
@@ -2152,8 +2214,9 @@ std::optional<DividerChange> SceneTrees::Divide(WindowId window, NodeId node,
   if (divider == nullptr || !IsEnabledIn(shown->second.tree, node)) {
     return std::nullopt;
   }
-  const DividerChange change{divider->serial + 1,
-                             std::clamp(width, divider->min, divider->max)};
+  const DividerChange change{
+      .serial = divider->serial + 1,
+      .width = std::clamp(width, divider->min, divider->max)};
   const auto apply = [&](Tree &tree) {
     Node *copy = tree.Mutable(node);
     auto *props =
@@ -2297,7 +2360,7 @@ void AddProps(Keys &keys, const TextProps &p) {
   keys.layout.overflow = p.overflow;
   keys.paint.colour = p.colour;
   keys.paint.align = p.align;
-  keys.text = {p.text, "", p.font, 0};
+  keys.text = {.text = p.text, .placeholder = "", .font = p.font, .sets = 0};
 }
 // What a field and a text area, which both take text, key alike.
 template <typename Props>
@@ -2308,11 +2371,22 @@ void AddEditableProps(Keys &keys, const Props &p) {
 }
 void AddProps(Keys &keys, const FieldProps &p) {
   AddEditableProps(keys, p);
-  keys.text = {p.text, p.placeholder, p.font, 0, p.caret, p.anchor};
+  keys.text = {.text = p.text,
+               .placeholder = p.placeholder,
+               .font = p.font,
+               .sets = 0,
+               .caret = p.caret,
+               .anchor = p.anchor};
 }
 void AddProps(Keys &keys, const AreaProps &p) {
   AddEditableProps(keys, p);
-  keys.text = {"", "", p.font, p.sets, p.caret, p.anchor, p.serial};
+  keys.text = {.text = "",
+               .placeholder = "",
+               .font = p.font,
+               .sets = p.sets,
+               .caret = p.caret,
+               .anchor = p.anchor,
+               .serial = p.serial};
 }
 void AddProps(Keys &keys, const SwitchProps &p) { keys.paint.on = p.on; }
 void AddProps(Keys &keys, const ChoiceProps &p) {
@@ -2329,7 +2403,7 @@ void AddProps(Keys &keys, const GridProps &p) {
   keys.layout.rows = p.rows;
   keys.layout.columns = p.columns;
   keys.paint.container = p.container;
-  keys.text = {"", "", "", p.sets};
+  keys.text = {.text = "", .placeholder = "", .font = "", .sets = p.sets};
 }
 void AddProps(Keys &keys, const SurfaceProps &p) {
   keys.layout.pixel_width = p.pixel_width;
@@ -2387,7 +2461,7 @@ std::optional<scene::AnimatedValue> ValueOf(const Node &node,
   }
   if (property == Property::kOffset) {
     return scene::AnimatedValue(
-        scene::OffsetPair{node.item.offset_x, node.item.offset_y});
+        scene::OffsetPair{.x = node.item.offset_x, .y = node.item.offset_y});
   }
   const std::string *text = ColourTextOf(node, property);
   if (text == nullptr) {
@@ -2403,7 +2477,7 @@ std::vector<OldValue> OldValuesOf(const Node &was, const Node &is) {
     const auto before = ValueOf(was, entry.first);
     const auto after = ValueOf(is, entry.first);
     if (before && after && *before != *after) {
-      old.push_back({entry.first, *before});
+      old.push_back({.property = entry.first, .value = *before});
     }
   }
   return old;
@@ -2510,7 +2584,7 @@ void SceneTrees::CommitKept(WindowId id, Pending &pending,
     }
   }
   if (!changes.empty()) {
-    result.changed.push_back({id, std::move(changes)});
+    result.changed.push_back({.id = id, .nodes = std::move(changes)});
   }
 }
 
@@ -2527,9 +2601,13 @@ CommitResult SceneTrees::Commit() {
   for (auto &[id, pending] : pending_) {
     if (pending.fresh) {
       const Window &window = pending.window;
-      result.created.push_back({id, window.title, window.tree.Width(),
-                                window.tree.Height(), window.min_width,
-                                window.min_height, window.resizable});
+      result.created.push_back({.id = id,
+                                .title = window.title,
+                                .width = window.tree.Width(),
+                                .height = window.tree.Height(),
+                                .min_width = window.min_width,
+                                .min_height = window.min_height,
+                                .resizable = window.resizable});
       committed_.insert_or_assign(id, pending.window);
       continue;
     }
@@ -2543,7 +2621,7 @@ CommitResult SceneTrees::Commit() {
   });
   for (auto &[id, pending] : pending_) {
     if (pending.focus) {
-      result.focus.push_back({id, *pending.focus});
+      result.focus.push_back({.window = id, .node = *pending.focus});
     }
     for (const auto &[node, request] : pending.scrolls) {
       result.scrolls.push_back(request);
@@ -2583,17 +2661,17 @@ Window SceneTrees::BuiltWindow(protocol::app::WindowKind kind, WindowId owner,
   // The worker protocol's least minimum, which the encoder takes; the core
   // keeps such a window at its own size, so a menu smaller than this is still
   // shown at the size its items need.
-  Window window{"",
-                Tree(0, 0),
-                scene::kMinWindowSide,
-                scene::kMinWindowSide,
-                false,
-                kind,
-                x,
-                y,
-                -1,
-                0,
-                owner};
+  Window window{.title = "",
+                .tree = Tree(0, 0),
+                .min_width = scene::kMinWindowSide,
+                .min_height = scene::kMinWindowSide,
+                .resizable = false,
+                .kind = kind,
+                .x = x,
+                .y = y,
+                .anchor = -1,
+                .buttons = 0,
+                .owner = owner};
   window.built = true;
   return window;
 }
@@ -2607,7 +2685,13 @@ std::expected<void, std::string> SceneTrees::CreateBuilt(WindowId id,
   if (const auto room = scene::CheckWindowCount(pending_.size()); !room) {
     return Broke(room.error());
   }
-  pending_.emplace(id, Pending{std::move(window), false, {}, {}, {}, {}, {}});
+  pending_.emplace(id, Pending{.window = std::move(window),
+                               .fresh = false,
+                               .touched = {},
+                               .motion_sent = {},
+                               .counts = {},
+                               .focus = {},
+                               .scrolls = {}});
   if (auto built = BuildMenu(id, std::move(menu)); !built) {
     pending_.erase(id);
     return built;

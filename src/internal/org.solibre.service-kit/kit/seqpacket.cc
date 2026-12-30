@@ -146,7 +146,7 @@ std::expected<Accepted, int> Accept(int listener) {
   if (::getsockopt(fd.Get(), SOL_SOCKET, SO_PEERCRED, &peer, &size) != 0) {
     return std::unexpected(errno);
   }
-  return Accepted{std::move(fd), peer.uid};
+  return Accepted{.fd = std::move(fd), .uid = peer.uid};
 }
 
 std::expected<UniqueFd, int> Connect(std::string_view path) {
@@ -175,7 +175,7 @@ std::expected<Incoming, int> Receive(int fd, std::size_t max_bytes) {
   // takes.
   // NOLINTNEXTLINE(cppcoreguidelines-avoid-c-arrays,modernize-avoid-c-arrays)
   const auto buffer = std::make_unique_for_overwrite<std::byte[]>(max_bytes);
-  iovec vector{buffer.get(), max_bytes};
+  iovec vector{.iov_base = buffer.get(), .iov_len = max_bytes};
   std::array<char, CMSG_SPACE(sizeof(int) * kControlDescriptors)> control{};
   msghdr header{};
   header.msg_iov = &vector;
@@ -202,7 +202,8 @@ std::expected<void, int> Send(int fd, std::span<const std::byte> bytes,
                               std::optional<int> descriptor) {
   // iovec takes a non-const pointer; sendmsg only reads through it.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
-  iovec vector{const_cast<std::byte *>(bytes.data()), bytes.size()};
+  iovec vector{.iov_base = const_cast<std::byte *>(bytes.data()),
+               .iov_len = bytes.size()};
   std::array<char, CMSG_SPACE(sizeof(int))> control{};
   msghdr header{};
   header.msg_iov = &vector;

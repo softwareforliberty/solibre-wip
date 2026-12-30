@@ -75,9 +75,10 @@ void DrawStroke(PixelTarget &target, const StrokeRoundedRect &stroke,
   // A rectangle no wider or higher than the border on both sides has no
   // inside: its inner rectangle is empty, and draws nothing.
   const double inset = 2 * stroke.width;
-  const RoundedRect inner(RectF{rect.x + stroke.width, rect.y + stroke.width,
-                                std::max(rect.width - inset, 0.0),
-                                std::max(rect.height - inset, 0.0)},
+  const RoundedRect inner(RectF{.x = rect.x + stroke.width,
+                                .y = rect.y + stroke.width,
+                                .width = std::max(rect.width - inset, 0.0),
+                                .height = std::max(rect.height - inset, 0.0)},
                           std::max(outer.Radius() - stroke.width, 0.0));
   DrawRounded(target, area, outer, inner, stroke.colour, scratch);
 }
@@ -103,9 +104,11 @@ void DrawGlyphRun(PixelTarget &target, const DrawGlyphs &glyphs,
       continue;
     }
     DrawCoverage(target, area,
-                 {mask.coverage, mask.width, mask.height,
-                  pixel(glyphs.origin.x + glyph.x) + mask.bearing_x,
-                  pixel(glyphs.origin.y + glyph.y) - mask.bearing_y},
+                 {.coverage = mask.coverage,
+                  .width = mask.width,
+                  .height = mask.height,
+                  .x = pixel(glyphs.origin.x + glyph.x) + mask.bearing_x,
+                  .y = pixel(glyphs.origin.y + glyph.y) - mask.bearing_y},
                  glyphs.colour);
   }
 }
@@ -234,7 +237,10 @@ void CpuRenderer::Draw(const Command &command, const PixelRect &area,
     DrawFillRect(target, *fill, area);
   } else if (const auto *rounded = std::get_if<FillRoundedRect>(&command)) {
     if (rounded->radius <= 0) {
-      DrawFillRect(target, {rounded->rect, rounded->colour, rounded->clip},
+      DrawFillRect(target,
+                   {.rect = rounded->rect,
+                    .colour = rounded->colour,
+                    .clip = rounded->clip},
                    area);
     } else {
       DrawRounded(target, area, RoundedRect(rounded->rect, rounded->radius),
@@ -266,7 +272,7 @@ void CpuRenderer::DrawPolygon(std::span<const PointF> points, double width,
   const int origin_y = static_cast<int>(std::floor(points.front().y));
   relative_.clear();
   for (const PointF &point : points) {
-    relative_.push_back({point.x - origin_x, point.y - origin_y});
+    relative_.push_back({.x = point.x - origin_x, .y = point.y - origin_y});
   }
   CachedMask &cache = outline ? outline_mask_ : fill_mask_;
   const bool same = cache.built && cache.width == width &&
@@ -283,8 +289,11 @@ void CpuRenderer::DrawPolygon(std::span<const PointF> points, double width,
   }
   const CoverageMask &mask = cache.mask;
   DrawCoverage(target, area,
-               {mask.coverage, mask.width, mask.height, origin_x + mask.x,
-                origin_y + mask.y},
+               {.coverage = mask.coverage,
+                .width = mask.width,
+                .height = mask.height,
+                .x = origin_x + mask.x,
+                .y = origin_y + mask.y},
                colour);
 }
 
@@ -295,7 +304,8 @@ void CpuRenderer::Render(const DrawList &list, const Region &clip,
   for (const Command &command : list) {
     bounds_.push_back(BoundsOf(command));
   }
-  const PixelRect screen{0, 0, target.width, target.height};
+  const PixelRect screen{
+      .x = 0, .y = 0, .width = target.width, .height = target.height};
   for (const PixelRect &rect : clip.Rects()) {
     const PixelRect inside = Intersect(rect, screen);
     for (std::size_t i = 0; i < list.size(); ++i) {

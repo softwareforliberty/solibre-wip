@@ -31,7 +31,8 @@ bool SamePixel(const PointF &a, const PointF &b) {
 Session::Session(const ScreenGeometry &screen, Theme theme, TextShaper &shaper,
                  Variant variant)
     : screen_(screen),
-      screen_rect_{0, 0, screen.width, screen.height},
+      screen_rect_{
+          .x = 0, .y = 0, .width = screen.width, .height = screen.height},
       theme_(std::move(theme)),
       shaper_(&shaper),
       resolved_(Resolve(theme_, variant)),
@@ -55,9 +56,10 @@ void Session::Damage(const PixelRect &rect) {
 }
 
 void Session::DamageUnits(const PixelRect &units) {
-  const RectF box{static_cast<double>(units.x), static_cast<double>(units.y),
-                  static_cast<double>(units.width),
-                  static_cast<double>(units.height)};
+  const RectF box{.x = static_cast<double>(units.x),
+                  .y = static_cast<double>(units.y),
+                  .width = static_cast<double>(units.width),
+                  .height = static_cast<double>(units.height)};
   Damage(RoundOut(ToDevice(box, screen_.scale)));
 }
 
@@ -100,13 +102,15 @@ void Session::DrawWindows(DrawList &list, const WindowStack &stack,
   const double scale = screen_.scale;
   for (const Window &window : stack.Visible()) {
     const PixelRect &box = window.content;
-    const RectF device = ToDevice(
-        {static_cast<double>(box.x), static_cast<double>(box.y),
-         static_cast<double>(box.width), static_cast<double>(box.height)},
-        scale);
-    const PixelRect pixels{
-        DevicePixels(box.x, scale), DevicePixels(box.y, scale),
-        DevicePixels(box.width, scale), DevicePixels(box.height, scale)};
+    const RectF device = ToDevice({.x = static_cast<double>(box.x),
+                                   .y = static_cast<double>(box.y),
+                                   .width = static_cast<double>(box.width),
+                                   .height = static_cast<double>(box.height)},
+                                  scale);
+    const PixelRect pixels{.x = DevicePixels(box.x, scale),
+                           .y = DevicePixels(box.y, scale),
+                           .width = DevicePixels(box.width, scale),
+                           .height = DevicePixels(box.height, scale)};
     const PixelView view = window.shown ? window.shown->View() : PixelView{};
     // A frame of the box's size fills it. One of another size, as while the
     // window is resized, stays as it was drawn at the box's top left, over the
@@ -114,14 +118,21 @@ void Session::DrawWindows(DrawList &list, const WindowStack &stack,
     const bool exact = window.shown && view.width == pixels.width &&
                        view.height == pixels.height;
     if (!exact) {
-      list.emplace_back(FillRect{
-          device, resolved_.At(ColourRole::kWindowBackground), std::nullopt});
+      list.emplace_back(
+          FillRect{.rect = device,
+                   .colour = resolved_.At(ColourRole::kWindowBackground),
+                   .clip = std::nullopt});
     }
     if (exact) {
-      list.emplace_back(DrawImage{view, pixels, std::nullopt});
+      list.emplace_back(
+          DrawImage{.source = view, .dest = pixels, .clip = std::nullopt});
     } else if (window.shown) {
-      list.emplace_back(DrawImage{
-          view, {pixels.x, pixels.y, view.width, view.height}, pixels});
+      list.emplace_back(DrawImage{.source = view,
+                                  .dest = {.x = pixels.x,
+                                           .y = pixels.y,
+                                           .width = view.width,
+                                           .height = view.height},
+                                  .clip = pixels});
     }
     if (!HasFrame(window)) {
       continue;

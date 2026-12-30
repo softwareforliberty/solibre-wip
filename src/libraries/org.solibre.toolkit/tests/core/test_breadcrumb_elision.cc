@@ -24,8 +24,10 @@ using solibre::toolkit::detail::BreadcrumbPart;
 // jscpd:ignore-end
 
 // A segment's part, and the ellipsis.
-BreadcrumbPart Seg(std::size_t index) { return {false, index}; }
-BreadcrumbPart Dots() { return {true, 0}; }
+BreadcrumbPart Seg(std::size_t index) {
+  return {.ellipsis = false, .index = index};
+}
+BreadcrumbPart Dots() { return {.ellipsis = true, .index = 0}; }
 
 void TestNoSegmentsShowNothing() { Expect(BreadcrumbElision(0, 4).empty()); }
 

@@ -84,7 +84,13 @@ class Fixture {
   // button 24 at (4, 10) of 40 by 20.
   explicit Fixture(bool split = false)
       : trees_(1), layouter_(shaper_, unicode_, 1), theme_(SampleTheme()) {
-    Add(app::CreateWindow{1, "t", 200, 100, 64, 64, false});
+    Add(app::CreateWindow{.window = 1,
+                          .title = "t",
+                          .width = 200,
+                          .height = 100,
+                          .min_width = 64,
+                          .min_height = 64,
+                          .resizable = false});
     if (split) {
       AddSplit();
       (void)trees_.Commit();
@@ -107,12 +113,15 @@ class Fixture {
   [[nodiscard]] ResolvedFrame Frame() {
     (void)trees_.Commit();
     const auto &tree = trees_.Committed(1)->tree;
-    const solibre::display::Layout layout =
-        solibre::display::LayOut(tree, {200, 100}, theme_, layouter_);
+    const solibre::display::Layout layout = solibre::display::LayOut(
+        tree, {.width = 200, .height = 100}, theme_, layouter_);
     ResolvedFrame frame;
-    solibre::display::ResolveFrame(
-        FrameInputs{&tree, &layout, &theme_, Variant::kLight, &layouter_},
-        frame);
+    solibre::display::ResolveFrame(FrameInputs{.tree = &tree,
+                                               .layout = &layout,
+                                               .theme = &theme_,
+                                               .variant = Variant::kLight,
+                                               .text = &layouter_},
+                                   frame);
     return frame;
   }
 
@@ -204,7 +213,9 @@ class Fixture {
     Add(divider);
   }
 
-  void Remove(std::uint32_t node) { Add(app::NodeRemove{1, node}); }
+  void Remove(std::uint32_t node) {
+    Add(app::NodeRemove{.window = 1, .node = node});
+  }
 
   // An overlaid box 30 of 20 by 10 on box 7's bottom leading corner, (100, 60)
   // to (120, 70), over button 9, holding a button 31 of 10 by 5 at its corner.
@@ -227,7 +238,12 @@ class Fixture {
   // Node `node` of `kind` under the root, once.
   void Ensure(std::uint32_t node, app::NodeKind kind) {
     if (!added_.contains(node)) {
-      Add(app::NodeAdd{1, node, 0, kind, 0, 0});
+      Add(app::NodeAdd{.window = 1,
+                       .node = node,
+                       .parent = 0,
+                       .kind = kind,
+                       .row = 0,
+                       .before = 0});
       added_.insert(node);
     }
   }
@@ -279,11 +295,21 @@ constexpr int kPointsPerUnit = 256;
 worker::Pointer At(worker::PointerKind kind, int x, int y,
                    worker::Button button = worker::Button::kLeft,
                    std::uint64_t time = 0) {
-  return {1, kind, button, x * kPointsPerUnit, y * kPointsPerUnit, time};
+  return {.window = 1,
+          .kind = kind,
+          .button = button,
+          .x = x * kPointsPerUnit,
+          .y = y * kPointsPerUnit,
+          .time = time};
 }
 
 worker::Pointer AtPoints(worker::PointerKind kind, int x, int y) {
-  return {1, kind, worker::Button::kLeft, x, y, 0};
+  return {.window = 1,
+          .kind = kind,
+          .button = worker::Button::kLeft,
+          .x = x,
+          .y = y,
+          .time = 0};
 }
 
 using Wanted = std::vector<std::pair<std::uint32_t, RegionKind>>;
@@ -648,7 +674,7 @@ using solibre::display::ControlStates;
 namespace keys = solibre::display::keysym;
 
 KeyInput Key(std::uint32_t keysym, bool pressed = true) {
-  return {keysym, "", pressed};
+  return {.keysym = keysym, .text = "", .pressed = pressed};
 }
 
 // Whether the tree says each node is there and enabled, but those named.
@@ -818,7 +844,7 @@ void TestTheFocusStateNeedsKeyboardFocusInTheWindow() {
 ResolvedFrame BareFrame() {
   ResolvedFrame frame;
   frame.scale = 1;
-  frame.content = {0, 0, 200, 100};
+  frame.content = {.x = 0, .y = 0, .width = 200, .height = 100};
   return frame;
 }
 
@@ -833,17 +859,32 @@ solibre::display::ResolvedNode ShownNode(std::uint32_t id, app::NodeKind kind,
   return shown;
 }
 
+// Where the frames' scroll 1 is: at (10, 10), of 100 by 80.
+constexpr PixelRect kScroll1Box{.x = 10, .y = 10, .width = 100, .height = 80};
+
+// The bare frame holding its root box 0, the scroll 1 of `kScroll1Box`, then
+// `rest`.
+ResolvedFrame FrameWithScroll1(
+    const std::vector<solibre::display::ResolvedNode> &rest) {
+  ResolvedFrame frame = BareFrame();
+  frame.nodes = {ShownNode(0, app::NodeKind::kBox, frame.content),
+                 ShownNode(1, app::NodeKind::kScroll, kScroll1Box)};
+  frame.nodes.insert(frame.nodes.end(), rest.begin(), rest.end());
+  return frame;
+}
+
 // A frame with a scroll 1 at (10, 10) of 100 by 80 holding a list 2 at (20, 20)
 // of 60 by 40, a box 3 over the same place, a scroll 4 at (150, 10) of 40 by 40
 // and a scroll 5 that is not drawn.
 ResolvedFrame ScrollsFrame() {
-  ResolvedFrame frame = BareFrame();
-  frame.nodes = {ShownNode(0, app::NodeKind::kBox, frame.content),
-                 ShownNode(1, app::NodeKind::kScroll, {10, 10, 100, 80}),
-                 ShownNode(2, app::NodeKind::kList, {20, 20, 60, 40}),
-                 ShownNode(3, app::NodeKind::kBox, {20, 20, 60, 40}),
-                 ShownNode(4, app::NodeKind::kScroll, {150, 10, 40, 40}),
-                 ShownNode(5, app::NodeKind::kScroll, {10, 10, 100, 80})};
+  ResolvedFrame frame = FrameWithScroll1(
+      {ShownNode(2, app::NodeKind::kList,
+                 {.x = 20, .y = 20, .width = 60, .height = 40}),
+       ShownNode(3, app::NodeKind::kBox,
+                 {.x = 20, .y = 20, .width = 60, .height = 40}),
+       ShownNode(4, app::NodeKind::kScroll,
+                 {.x = 150, .y = 10, .width = 40, .height = 40}),
+       ShownNode(5, app::NodeKind::kScroll, kScroll1Box)});
   frame.nodes.at(5).visible = {};
   return frame;
 }
@@ -952,15 +993,17 @@ using Bars = std::vector<BarKind>;
 // by 20, a field 5 at (15, 60) of 60 by 20 and a scroll 7 at (90, 25) of 40 by
 // 40 that has no band.
 ResolvedFrame BarFrame() {
-  ResolvedFrame frame = BareFrame();
-  frame.nodes = {ShownNode(0, app::NodeKind::kBox, frame.content),
-                 ShownNode(1, app::NodeKind::kScroll, {10, 10, 100, 80}),
-                 ShownNode(3, app::NodeKind::kRegion, {90, 30, 30, 20}),
-                 ShownNode(4, app::NodeKind::kRegion, {15, 15, 20, 20}),
-                 ShownNode(5, app::NodeKind::kField, {15, 60, 60, 20}),
-                 ShownNode(7, app::NodeKind::kScroll, {90, 25, 40, 40})};
-  frame.nodes.at(1).band = {98, 10, 12, 80};
-  frame.nodes.at(1).thumb = {100, 20, 8, 30};
+  ResolvedFrame frame = FrameWithScroll1(
+      {ShownNode(3, app::NodeKind::kRegion,
+                 {.x = 90, .y = 30, .width = 30, .height = 20}),
+       ShownNode(4, app::NodeKind::kRegion,
+                 {.x = 15, .y = 15, .width = 20, .height = 20}),
+       ShownNode(5, app::NodeKind::kField,
+                 {.x = 15, .y = 60, .width = 60, .height = 20}),
+       ShownNode(7, app::NodeKind::kScroll,
+                 {.x = 90, .y = 25, .width = 40, .height = 40})});
+  frame.nodes.at(1).band = {.x = 98, .y = 10, .width = 12, .height = 80};
+  frame.nodes.at(1).thumb = {.x = 100, .y = 20, .width = 8, .height = 30};
   return frame;
 }
 
@@ -1410,7 +1453,8 @@ void TestTheFirstFocusPassesOverAFieldThatStaysOut() {
   const Effects pressed =
       none.OnPointer(At(worker::PointerKind::kPress, 20, 80), lone);
   Expect(none.Focused() == 13);
-  Expect(pressed.field_focus == std::vector<FieldFocus>{{13, true}});
+  Expect(pressed.field_focus ==
+         std::vector<FieldFocus>{{.node = 13, .focused = true}});
 }
 
 // A window of fields 13 and 16, which stay out of first focus, with button 9.
@@ -1434,12 +1478,14 @@ void TestAFocusRequestTakesAFieldAtOnceWithKeyboardFocus() {
   (void)rig.interaction.OnFocus(true, rig.frame);
   const Effects first = rig.interaction.RequestFocus(13, rig.frame);
   Expect(rig.interaction.Focused() == 13);
-  Expect(first.field_focus == std::vector<FieldFocus>{{13, true}});
+  Expect(first.field_focus ==
+         std::vector<FieldFocus>{{.node = 13, .focused = true}});
   Expect(first.redraw && first.reveal == std::optional<NodeId>(13));
   const Effects second = rig.interaction.RequestFocus(16, rig.frame);
   Expect(rig.interaction.Focused() == 16);
-  Expect(
-      (second.field_focus == std::vector<FieldFocus>{{13, false}, {16, true}}));
+  const std::vector<FieldFocus> moved{{.node = 13, .focused = false},
+                                      {.node = 16, .focused = true}};
+  Expect(second.field_focus == moved);
   const Effects again = rig.interaction.RequestFocus(16, rig.frame);
   Expect(again.field_focus.empty() && !again.redraw);
 }
@@ -1480,7 +1526,8 @@ void TestAFocusRequestWaitsForKeyboardFocusInPlaceOfTheFirstField() {
   (void)interaction.RequestFocus(13, frame);
   const Effects gained = interaction.OnFocus(true, frame);
   Expect(interaction.Focused() == 13);
-  Expect(gained.field_focus == std::vector<FieldFocus>{{13, true}});
+  Expect(gained.field_focus ==
+         std::vector<FieldFocus>{{.node = 13, .focused = true}});
   Expect(gained.reveal == std::optional<NodeId>(13));
   // It was spent: later the focus is where it was left.
   (void)interaction.OnFocus(false, frame);
@@ -1509,7 +1556,8 @@ void TestAClearLeavesNoFocusedControl() {
   (void)rig.interaction.RequestFocus(16, rig.frame);
   const Effects cleared = rig.interaction.ClearFocus(rig.frame);
   Expect(!rig.interaction.Focused().has_value());
-  Expect(cleared.field_focus == std::vector<FieldFocus>{{16, false}});
+  Expect(cleared.field_focus ==
+         std::vector<FieldFocus>{{.node = 16, .focused = false}});
   Expect(cleared.redraw);
   const Effects nothing = rig.interaction.ClearFocus(rig.frame);
   Expect(nothing.field_focus.empty() && !nothing.redraw);
@@ -1538,16 +1586,19 @@ void TestEachCauseOfAFieldsFocusChangeIsTold() {
   const ResolvedFrame frame = fixture.Frame();
   Interaction interaction(1);
   Expect(interaction.OnFocus(true, frame).field_focus ==
-         std::vector<FieldFocus>{{13, true}});
+         std::vector<FieldFocus>{{.node = 13, .focused = true}});
   Expect(interaction.OnFocus(false, frame).field_focus.empty());
   Expect(interaction.OnFocus(true, frame).field_focus.empty());
   const Effects tab = interaction.OnKey(Key(keys::kTab), frame);
-  Expect(tab.field_focus == std::vector<FieldFocus>{{13, false}});
+  Expect(tab.field_focus ==
+         std::vector<FieldFocus>{{.node = 13, .focused = false}});
   const Effects press =
       interaction.OnPointer(At(worker::PointerKind::kPress, 20, 80), frame);
-  Expect(press.field_focus == std::vector<FieldFocus>{{13, true}});
+  Expect(press.field_focus ==
+         std::vector<FieldFocus>{{.node = 13, .focused = true}});
   const Effects disabled = interaction.Retain(Says(13, NodeState::kDisabled));
-  Expect(disabled.field_focus == std::vector<FieldFocus>{{13, false}});
+  Expect(disabled.field_focus ==
+         std::vector<FieldFocus>{{.node = 13, .focused = false}});
   Expect(!interaction.Focused().has_value());
 
   Interaction removed(1);
@@ -1720,7 +1771,7 @@ void TestOtherKeysOnAFocusedFieldOrButtonGoToTheApp() {
 
 // A key with its text.
 KeyInput Typed(std::uint32_t keysym, std::string_view text) {
-  return {keysym, text, true};
+  return {.keysym = keysym, .text = text, .pressed = true};
 }
 
 using KeyTable = std::vector<std::uint32_t>;
@@ -1787,7 +1838,7 @@ void TestFieldKeysAndTextAreTheAppsWhenNoFieldIsFocused() {
 ResolvedFrame WithFieldTextAt5(ResolvedFrame frame) {
   for (ResolvedNode &node : frame.nodes) {
     if (node.id == 13) {
-      node.text_origin = {5, 0};
+      node.text_origin = {.x = 5, .y = 0};
     }
   }
   return frame;
@@ -1865,11 +1916,13 @@ ResolvedNode AreaNode(std::uint32_t id, PixelRect box, bool enabled) {
 }
 
 ResolvedFrame WithAreas(ResolvedFrame frame) {
-  ResolvedNode area = AreaNode(kArea, {100, 80, 80, 20}, true);
-  area.band = {175, 80, 5, 20};
-  area.thumb = {175, 80, 5, 10};
+  ResolvedNode area =
+      AreaNode(kArea, {.x = 100, .y = 80, .width = 80, .height = 20}, true);
+  area.band = {.x = 175, .y = 80, .width = 5, .height = 20};
+  area.thumb = {.x = 175, .y = 80, .width = 5, .height = 10};
   frame.nodes.push_back(area);
-  frame.nodes.push_back(AreaNode(kDisabledArea, {180, 0, 20, 10}, false));
+  frame.nodes.push_back(AreaNode(
+      kDisabledArea, {.x = 180, .y = 0, .width = 20, .height = 10}, false));
   return frame;
 }
 
@@ -1963,8 +2016,10 @@ void TestTheAreaIsHoveredButNotOverItsScrollBar() {
 void TestTheCursorIsTheIBeamOverAFieldOrAnEnabledAreaAndTheArrowOtherwise() {
   using solibre::display::CursorOver;
   using Shape = worker::CursorShape;
-  const ResolvedNode enabled = AreaNode(kArea, {0, 0, 10, 10}, true);
-  const ResolvedNode disabled = AreaNode(kArea, {0, 0, 10, 10}, false);
+  const ResolvedNode enabled =
+      AreaNode(kArea, {.x = 0, .y = 0, .width = 10, .height = 10}, true);
+  const ResolvedNode disabled =
+      AreaNode(kArea, {.x = 0, .y = 0, .width = 10, .height = 10}, false);
   ResolvedNode field = enabled;
   field.kind = app::NodeKind::kField;
   ResolvedNode button = enabled;
@@ -1992,13 +2047,15 @@ void TestTextAreasAreScrollTargetsUnderThePointer() {
 void TestAWindowsFirstFocusGoesToItsFirstFieldOrTextArea() {
   ResolvedFrame only;
   only.scale = 1;
-  only.nodes.push_back(AreaNode(kArea, {0, 0, 100, 100}, true));
+  only.nodes.push_back(
+      AreaNode(kArea, {.x = 0, .y = 0, .width = 100, .height = 100}, true));
   Interaction interaction(1);
   Gain(interaction, only);
   Expect(interaction.Focused() == kArea);
   ResolvedFrame disabled;
   disabled.scale = 1;
-  disabled.nodes.push_back(AreaNode(kArea, {0, 0, 100, 100}, false));
+  disabled.nodes.push_back(
+      AreaNode(kArea, {.x = 0, .y = 0, .width = 100, .height = 100}, false));
   Interaction other(1);
   Gain(other, disabled);
   Expect(!other.Focused().has_value());
@@ -2418,7 +2475,9 @@ void TestADragOfTheDividerSetsTheWidthByThePointersMove() {
   const ResolvedFrame frame = fixture.Frame();
   Interaction interaction(1);
   const Moves moves = DragFrom(interaction, frame, 52, {62, 42});
-  Expect(moves == (Moves{{kDivider, 60}, {kDivider, 40}}));
+  const Moves expected{{.node = kDivider, .width = 60},
+                       {.node = kDivider, .width = 40}};
+  Expect(moves == expected);
 }
 
 // Covers: toolkit-showcase R9: the grab zone is 3 units each side of the
@@ -2443,7 +2502,9 @@ void TestTheDragHoldsTheWidthWithinTheRangeAndRepeatsNothing() {
   const ResolvedFrame frame = fixture.Frame();
   Interaction interaction(1);
   const Moves moves = DragFrom(interaction, frame, 52, {500, 600, -400, -500});
-  Expect(moves == (Moves{{kDivider, 120}, {kDivider, 20}}));
+  const Moves expected{{.node = kDivider, .width = 120},
+                       {.node = kDivider, .width = 20}};
+  Expect(moves == expected);
 }
 
 // Covers: toolkit-showcase R9: a huge pointer move is held within the range
@@ -2456,7 +2517,8 @@ void TestAHugeMoveIsHeldBeforeItIsRounded() {
   worker::Pointer far = At(worker::PointerKind::kMotion, 0, 50);
   far.x = std::numeric_limits<std::int32_t>::max();
   const Effects effects = interaction.OnPointer(far, frame);
-  Expect(effects.dividers == (Moves{{kDivider, 120}}));
+  const Moves held{{.node = kDivider, .width = 120}};
+  Expect(effects.dividers == held);
 }
 
 // Covers: toolkit-showcase R9: the release ends the drag, and a disabled
@@ -2482,7 +2544,8 @@ void TestTheDragStartsFromTheWidthAtTheGrab() {
   fixture.SetDivider(true, 70);
   const ResolvedFrame frame = fixture.Frame();
   Interaction interaction(1);
-  Expect(DragFrom(interaction, frame, 72, {82}) == (Moves{{kDivider, 80}}));
+  Expect(DragFrom(interaction, frame, 72, {82}) ==
+         (Moves{{.node = kDivider, .width = 80}}));
 }
 
 // Covers: toolkit-showcase R9: the pointer within 3 units of an enabled
@@ -2530,12 +2593,18 @@ ResolvedNode GridNode(std::uint32_t id,
 // an edit field 4 at (60, 100) that is hidden: no edit is open.
 ResolvedFrame GridFrame() {
   ResolvedFrame frame;
-  frame.content = {0, 0, 200, 200};
+  frame.content = {.x = 0, .y = 0, .width = 200, .height = 200};
   frame.scale = 1;
-  frame.nodes.push_back(GridNode(0, app::NodeKind::kBox, {0, 0, 200, 200}));
-  frame.nodes.push_back(GridNode(2, app::NodeKind::kGrid, {10, 10, 100, 80}));
-  frame.nodes.push_back(GridNode(3, app::NodeKind::kField, {10, 100, 40, 20}));
-  frame.nodes.push_back(GridNode(4, app::NodeKind::kField, {60, 100, 40, 20}));
+  frame.nodes.push_back(GridNode(
+      0, app::NodeKind::kBox, {.x = 0, .y = 0, .width = 200, .height = 200}));
+  frame.nodes.push_back(GridNode(
+      2, app::NodeKind::kGrid, {.x = 10, .y = 10, .width = 100, .height = 80}));
+  frame.nodes.push_back(
+      GridNode(3, app::NodeKind::kField,
+               {.x = 10, .y = 100, .width = 40, .height = 20}));
+  frame.nodes.push_back(
+      GridNode(4, app::NodeKind::kField,
+               {.x = 60, .y = 100, .width = 40, .height = 20}));
   frame.nodes.at(2).grid_bar = true;
   frame.nodes.at(3).hidden = true;
   frame.nodes.at(3).visible = {};
@@ -2567,15 +2636,18 @@ void TestAFocusedGridsKeysGoToItsEditorAndAreTaken() {
     GridKey key;
   };
   for (const Row &row :
-       {Row{keys::kLeft, GridKey::kLeft}, Row{keys::kRight, GridKey::kRight},
-        Row{keys::kUp, GridKey::kUp}, Row{keys::kDown, GridKey::kDown},
-        Row{keys::kTab, GridKey::kTab},
-        Row{keys::kIsoLeftTab, GridKey::kShiftTab},
-        Row{keys::kReturn, GridKey::kEnter},
-        Row{keys::kKeypadEnter, GridKey::kEnter},
-        Row{keys::kEscape, GridKey::kEscape},
-        Row{keys::kBackSpace, GridKey::kBackSpace},
-        Row{keys::kDelete, GridKey::kDelete}, Row{keys::kF2, GridKey::kF2}}) {
+       {Row{.keysym = keys::kLeft, .key = GridKey::kLeft},
+        Row{.keysym = keys::kRight, .key = GridKey::kRight},
+        Row{.keysym = keys::kUp, .key = GridKey::kUp},
+        Row{.keysym = keys::kDown, .key = GridKey::kDown},
+        Row{.keysym = keys::kTab, .key = GridKey::kTab},
+        Row{.keysym = keys::kIsoLeftTab, .key = GridKey::kShiftTab},
+        Row{.keysym = keys::kReturn, .key = GridKey::kEnter},
+        Row{.keysym = keys::kKeypadEnter, .key = GridKey::kEnter},
+        Row{.keysym = keys::kEscape, .key = GridKey::kEscape},
+        Row{.keysym = keys::kBackSpace, .key = GridKey::kBackSpace},
+        Row{.keysym = keys::kDelete, .key = GridKey::kDelete},
+        Row{.keysym = keys::kF2, .key = GridKey::kF2}}) {
     Interaction interaction = FocusedGrid(frame);
     const Effects effects = interaction.OnKey(Key(row.keysym), frame);
     // The key goes to the app's grid editor, as a `key`: nothing here acts.
@@ -2603,11 +2675,18 @@ void TestModifiedKeysAndTextOfAFocusedGrid() {
   Expect(!interaction.OnKey(Key(keys::kTab), frame).taken);
   Expect(interaction.Focused() == 2U);
   Expect(!interaction.OnKey(Key(keys::kReturn), frame).taken);
-  Expect(!interaction.OnKey(KeyInput{'A', "A", true}, frame).taken);
+  Expect(
+      !interaction
+           .OnKey(KeyInput{.keysym = 'A', .text = "A", .pressed = true}, frame)
+           .taken);
   (void)interaction.OnKey(Key(keys::kShiftLeft, false), frame);
-  Expect(!interaction.OnKey(KeyInput{'a', "a", true}, frame).taken);
+  Expect(
+      !interaction
+           .OnKey(KeyInput{.keysym = 'a', .text = "a", .pressed = true}, frame)
+           .taken);
   (void)interaction.OnKey(Key(keys::kControlLeft), frame);
-  const Effects control = interaction.OnKey(KeyInput{'c', "c", true}, frame);
+  const Effects control = interaction.OnKey(
+      KeyInput{.keysym = 'c', .text = "c", .pressed = true}, frame);
   Expect(control.grid_inputs.empty() && !control.taken);
   Expect(interaction.OnKey(Key(keys::kLeft), frame).grid_inputs.empty());
 }
@@ -2637,10 +2716,12 @@ void TestAnOpenEditsFieldsTakeTheEditKeysForTheEditor() {
       GridKey key;
     };
     for (const Row &row :
-         {Row{keys::kReturn, GridKey::kEnter}, Row{keys::kTab, GridKey::kTab},
-          Row{keys::kIsoLeftTab, GridKey::kShiftTab},
-          Row{keys::kEscape, GridKey::kEscape}, Row{keys::kUp, GridKey::kUp},
-          Row{keys::kDown, GridKey::kDown}}) {
+         {Row{.keysym = keys::kReturn, .key = GridKey::kEnter},
+          Row{.keysym = keys::kTab, .key = GridKey::kTab},
+          Row{.keysym = keys::kIsoLeftTab, .key = GridKey::kShiftTab},
+          Row{.keysym = keys::kEscape, .key = GridKey::kEscape},
+          Row{.keysym = keys::kUp, .key = GridKey::kUp},
+          Row{.keysym = keys::kDown, .key = GridKey::kDown}}) {
       const Effects effects = interaction.OnKey(Key(row.keysym), frame);
       // The key goes to the app's grid editor, as a `key`.
       Expect(!effects.taken);
@@ -2651,7 +2732,8 @@ void TestAnOpenEditsFieldsTakeTheEditKeysForTheEditor() {
     // the worker takes neither, and edits nothing.
     const Effects left = interaction.OnKey(Key(keys::kLeft), frame);
     Expect(left.grid_inputs.empty() && !left.taken);
-    const Effects typed = interaction.OnKey(KeyInput{'x', "x", true}, frame);
+    const Effects typed = interaction.OnKey(
+        KeyInput{.keysym = 'x', .text = "x", .pressed = true}, frame);
     Expect(typed.grid_inputs.empty() && !typed.taken);
   }
 }
@@ -2743,10 +2825,10 @@ void TestAGridIsAScrollTargetAndShowsTheArrow() {
 void TestAGridsHorizontalBarTakesAPressAndDragsHorizontally() {
   ResolvedFrame frame = GridFrame();
   ResolvedNode &grid = frame.nodes.at(1);
-  grid.band = {98, 34, 12, 40};
-  grid.thumb = {100, 40, 8, 10};
-  grid.band_x = {58, 78, 40, 12};
-  grid.thumb_x = {60, 80, 10, 8};
+  grid.band = {.x = 98, .y = 34, .width = 12, .height = 40};
+  grid.thumb = {.x = 100, .y = 40, .width = 8, .height = 10};
+  grid.band_x = {.x = 58, .y = 78, .width = 40, .height = 12};
+  grid.thumb_x = {.x = 60, .y = 80, .width = 10, .height = 8};
   Interaction interaction(1);
   const Effects pressed =
       interaction.OnPointer(At(worker::PointerKind::kPress, 65, 83), frame);

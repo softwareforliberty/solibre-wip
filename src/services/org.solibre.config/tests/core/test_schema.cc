@@ -50,17 +50,19 @@ using solibre::config::testing::Spec;
 constexpr double kInfinity = std::numeric_limits<double>::infinity();
 
 KeySpec Flag(const std::string &path) {
-  return Spec(path, Kind{Base::kBool, false}, Value::Bool(true));
+  return Spec(path, Kind{.base = Base::kBool, .list = false},
+              Value::Bool(true));
 }
 
 KeySpec Number(const std::string &path, std::int64_t value = 5) {
-  return Spec(path, Kind{Base::kInt, false}, Value::Int(value));
+  return Spec(path, Kind{.base = Base::kInt, .list = false}, Value::Int(value));
 }
 
 KeySpec Text(const std::string &path, const std::string &value = "x") {
   Constraints limits;
   limits.max_length = 4096;
-  return Spec(path, Kind{Base::kString, false}, Value::String(value), limits);
+  return Spec(path, Kind{.base = Base::kString, .list = false},
+              Value::String(value), limits);
 }
 
 SchemaTree TreeOf(std::vector<KeySpec> entries, int version = 2) {
@@ -119,53 +121,53 @@ void TestRule2ANameIsUniqueAmongItsSiblings() {
 
 void TestRule2NoMemberIsBoundTwice() {
   SchemaTree tree = TreeOf({Number("a"), Number("b")});
-  tree.entries[0].member = Member{0, 8};
-  tree.entries[1].member = Member{4, 8};
+  tree.entries[0].member = Member{.offset = 0, .size = 8};
+  tree.entries[1].member = Member{.offset = 4, .size = 8};
   CHECK(BreaksRule(tree, 2, "b"));
-  tree.entries[1].member = Member{8, 8};
+  tree.entries[1].member = Member{.offset = 8, .size = 8};
   CHECK(Check(tree).has_value());
-  tree.entries[1].member = Member{0, 8};
+  tree.entries[1].member = Member{.offset = 0, .size = 8};
   CHECK(BreaksRule(tree, 2, "b"));
-  tree.entries[1].member = Member{7, 1};
+  tree.entries[1].member = Member{.offset = 7, .size = 1};
   CHECK(BreaksRule(tree, 2, "b"));
-  tree.entries[0].member = Member{8, 8};
-  tree.entries[1].member = Member{0, 8};
+  tree.entries[0].member = Member{.offset = 8, .size = 8};
+  tree.entries[1].member = Member{.offset = 0, .size = 8};
   CHECK(Check(tree).has_value());
 }
 
 void TestRule2AGroupMayHoldTheMembersOfItsKeys() {
   SchemaTree tree =
       TreeOf({GroupSpec("g"), Number("g/a"), Number("g/b"), Number("c")});
-  tree.entries[0].member = Member{0, 16};
-  tree.entries[1].member = Member{0, 8};
-  tree.entries[2].member = Member{8, 8};
-  tree.entries[3].member = Member{16, 8};
+  tree.entries[0].member = Member{.offset = 0, .size = 16};
+  tree.entries[1].member = Member{.offset = 0, .size = 8};
+  tree.entries[2].member = Member{.offset = 8, .size = 8};
+  tree.entries[3].member = Member{.offset = 16, .size = 8};
   CHECK(Check(tree).has_value());
 }
 
 void TestRule2AGroupMayHoldAGroupWithItsOwnMembers() {
   SchemaTree tree = TreeOf({GroupSpec("g"), GroupSpec("g/h"), Number("g/h/a"),
                             Number("g/b"), Number("c")});
-  tree.entries[0].member = Member{0, 24};
-  tree.entries[1].member = Member{0, 16};
-  tree.entries[2].member = Member{0, 8};
-  tree.entries[3].member = Member{16, 8};
-  tree.entries[4].member = Member{24, 8};
+  tree.entries[0].member = Member{.offset = 0, .size = 24};
+  tree.entries[1].member = Member{.offset = 0, .size = 16};
+  tree.entries[2].member = Member{.offset = 0, .size = 8};
+  tree.entries[3].member = Member{.offset = 16, .size = 8};
+  tree.entries[4].member = Member{.offset = 24, .size = 8};
   CHECK(Check(tree).has_value());
 }
 
 void TestRule2AGroupBoundTwiceIsCaught() {
   SchemaTree tree =
       TreeOf({GroupSpec("g"), GroupSpec("h"), Number("g/a"), Number("h/a")});
-  tree.entries[0].member = Member{0, 8};
-  tree.entries[1].member = Member{0, 8};
+  tree.entries[0].member = Member{.offset = 0, .size = 8};
+  tree.entries[1].member = Member{.offset = 0, .size = 8};
   CHECK(BreaksRule(tree, 2, "h"));
 }
 
 void TestRule2AMemberOfNoSizeIsNotBound() {
   SchemaTree tree = TreeOf({Number("a"), Number("b")});
   CHECK(Check(tree).has_value());
-  tree.entries[0].member = Member{0, 8};
+  tree.entries[0].member = Member{.offset = 0, .size = 8};
   CHECK(Check(tree).has_value());
 }
 
@@ -275,8 +277,8 @@ KeySpec EnumKey(const std::vector<std::string> &names,
                 const std::string &default_name) {
   Constraints limits;
   limits.enum_names = names;
-  return Spec("e", Kind{Base::kEnum, false}, Value::String(default_name),
-              limits);
+  return Spec("e", Kind{.base = Base::kEnum, .list = false},
+              Value::String(default_name), limits);
 }
 
 void TestRule4AOneOfHas1To64UniqueKeyNames() {
@@ -315,23 +317,23 @@ void TestRule5EachDefaultIsAValidValue() {
 
 void TestRule6EachStepHasAnNFromOneToBelowTheVersionAndUsedOnce() {
   SchemaTree tree = TreeOf({Flag("a")}, 3);
-  tree.steps.push_back(MigrationStep{1, {}});
-  tree.steps.push_back(MigrationStep{2, {}});
+  tree.steps.push_back(MigrationStep{.from = 1, .ops = {}});
+  tree.steps.push_back(MigrationStep{.from = 2, .ops = {}});
   CHECK(Check(tree).has_value());
   for (const int bad : {0, 3, 4, -1}) {
     SchemaTree broken = TreeOf({Flag("a")}, 3);
-    broken.steps.push_back(MigrationStep{bad, {}});
+    broken.steps.push_back(MigrationStep{.from = bad, .ops = {}});
     CHECK(BreaksRule(broken, 6, "MigrateFrom(" + std::to_string(bad) + ")"));
   }
   SchemaTree twice = TreeOf({Flag("a")}, 3);
-  twice.steps.push_back(MigrationStep{1, {}});
-  twice.steps.push_back(MigrationStep{1, {}});
+  twice.steps.push_back(MigrationStep{.from = 1, .ops = {}});
+  twice.steps.push_back(MigrationStep{.from = 1, .ops = {}});
   CHECK(BreaksRule(twice, 6, "MigrateFrom(1)"));
 }
 
 SchemaTree WithOps(std::vector<solibre::config::MigrationOp> ops) {
   SchemaTree tree = TreeOf({Flag("a")}, 2);
-  tree.steps.push_back(MigrationStep{1, std::move(ops)});
+  tree.steps.push_back(MigrationStep{.from = 1, .ops = std::move(ops)});
   return tree;
 }
 
@@ -390,9 +392,10 @@ void TestTheFirstRuleBrokenIsTheOneReported() {
   CHECK(BreaksRule(tree, 2, "Bad"));
   Constraints limits;
   limits.max_length = 0;
-  SchemaTree both = TreeOf({Flag("a"), Spec("s", Kind{Base::kString, false},
-                                            Value::String("zzz"), limits)});
-  both.steps.push_back(MigrationStep{0, {}});
+  SchemaTree both =
+      TreeOf({Flag("a"), Spec("s", Kind{.base = Base::kString, .list = false},
+                              Value::String("zzz"), limits)});
+  both.steps.push_back(MigrationStep{.from = 0, .ops = {}});
   CHECK(BreaksRule(both, 4, "s"));
 }
 
@@ -401,7 +404,7 @@ void TestSameShapeIgnoresDefaultsAndMigrations() {
   SchemaTree other = Sound();
   CHECK(SameShape(one, other));
   other.entries[1].default_value = Value::Int(9);
-  other.steps.push_back(MigrationStep{1, {}});
+  other.steps.push_back(MigrationStep{.from = 1, .ops = {}});
   other.version = 7;
   CHECK(SameShape(one, other));
 }
@@ -510,15 +513,17 @@ void TestTheEncodedSizeOfASmallSchemaIsItsBytes() {
 void TestTheEncodedSizeCountsEachStepAndOperation() {
   SchemaTree tree = TreeOf({Flag("a")}, 9);
   const std::size_t base = EncodedSchemaSize(tree);
-  tree.steps.push_back(MigrationStep{1, {}});
+  tree.steps.push_back(MigrationStep{.from = 1, .ops = {}});
   CHECK(EncodedSchemaSize(tree) == base + 4);
-  tree.steps[0].ops.emplace_back(MoveOp{"ab", "c"});
+  tree.steps[0].ops.emplace_back(MoveOp{.from = "ab", .to = "c"});
   CHECK(EncodedSchemaSize(tree) == base + 4 + (1 + 4 + 3));
   tree.steps[0].ops.emplace_back(DropOp{"xyz"});
   CHECK(EncodedSchemaSize(tree) == base + 4 + 8 + (1 + 5));
-  tree.steps[0].ops.emplace_back(MapEnumOp{"e", {{"a", "bc"}, {"d", "e"}}});
+  tree.steps[0].ops.emplace_back(
+      MapEnumOp{.path = "e", .map = {{"a", "bc"}, {"d", "e"}}});
   CHECK(EncodedSchemaSize(tree) == base + 4 + 8 + 6 + (1 + 3 + 2 + 7 + 6));
-  tree.steps[0].ops.emplace_back(ConvertOp{"n", Conversion::kToList});
+  tree.steps[0].ops.emplace_back(
+      ConvertOp{.path = "n", .conversion = Conversion::kToList});
   CHECK(EncodedSchemaSize(tree) == base + 4 + 8 + 6 + 19 + (1 + 3 + 1));
 }
 
@@ -545,7 +550,8 @@ Constraints RangedDoubles(double low, double high) {
 }
 
 KeySpec Typed(Base base, bool list, Constraints limits) {
-  return Spec("k", Kind{base, list}, Value::Bool(false), std::move(limits));
+  return Spec("k", Kind{.base = base, .list = list}, Value::Bool(false),
+              std::move(limits));
 }
 
 void TestABoolIsValidAsABoolAlone() {

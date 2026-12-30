@@ -18,7 +18,8 @@ namespace solibre::display {
 
 std::expected<kit::UniqueFd, int> OpenProgram(const std::string &path,
                                               std::uint64_t resolve) {
-  const open_how how{O_PATH | O_CLOEXEC, 0, resolve};
+  const open_how how{
+      .flags = O_PATH | O_CLOEXEC, .mode = 0, .resolve = resolve};
   // syscall is variadic in its C declaration.
   // NOLINTBEGIN(cppcoreguidelines-pro-type-vararg,hicpp-vararg,google-runtime-int)
   kit::UniqueFd file(static_cast<int>(

@@ -44,7 +44,7 @@ struct Problem {
 using Check = std::optional<Problem>;
 
 Problem Malformed(std::size_t index) {
-  return {"node " + std::to_string(index), "malformed node"};
+  return {.where = "node " + std::to_string(index), .what = "malformed node"};
 }
 
 bool IsLower(char c) { return c >= 'a' && c <= 'z'; }
@@ -253,7 +253,7 @@ class Loader {
     const bool light = *name == "light";
     bool &seen = light ? seen_light_ : seen_dark_;
     if (seen) {
-      return Problem{*name, "duplicate"};
+      return Problem{.where = *name, .what = "duplicate"};
     }
     seen = true;
     for (std::size_t i = 0; i < node.children.size(); ++i) {
@@ -277,15 +277,15 @@ class Loader {
       return Malformed(index);
     }
     if (!IsName(*token)) {
-      return Problem{*token, "invalid name"};
+      return Problem{.where = *token, .what = "invalid name"};
     }
     const std::optional<Colour> colour = ParseColour(*text);
     if (!colour) {
-      return Problem{*token, "invalid colour"};
+      return Problem{.where = *token, .what = "invalid colour"};
     }
     auto &colours = light ? theme_.light : theme_.dark;
     if (!colours.emplace(*token, *colour).second) {
-      return Problem{*token, "duplicate"};
+      return Problem{.where = *token, .what = "duplicate"};
     }
     (light ? light_order_ : dark_order_).push_back(*token);
     return std::nullopt;
@@ -303,13 +303,13 @@ class Loader {
       return Malformed(index);
     }
     if (!IsName(*token)) {
-      return Problem{*token, "invalid name"};
+      return Problem{.where = *token, .what = "invalid name"};
     }
     if (!IsIntegerIn(*number, 0, high)) {
-      return Problem{*token, "out of range"};
+      return Problem{.where = *token, .what = "out of range"};
     }
     if (!tokens.emplace(*token, number->value).second) {
-      return Problem{*token, "duplicate"};
+      return Problem{.where = *token, .what = "duplicate"};
     }
     return std::nullopt;
   }
@@ -364,21 +364,22 @@ class Loader {
     }
     const std::string &token = *shape->token;
     if (!IsName(token)) {
-      return Problem{token, "invalid name"};
+      return Problem{.where = token, .what = "invalid name"};
     }
     if (!IsIntegerIn(*shape->size, kMinFontSize, kMaxFontSize) ||
         !IsIntegerIn(*shape->weight, kMinWeight, kMaxWeight)) {
-      return Problem{token, "out of range"};
+      return Problem{.where = token, .what = "out of range"};
     }
-    const FontToken font{token,
-                         {*shape->bundle, *shape->file},
-                         shape->size->value,
-                         shape->weight->value};
+    const FontToken font{
+        .name = token,
+        .ref = {.bundle = *shape->bundle, .file = *shape->file},
+        .size = shape->size->value,
+        .weight = shape->weight->value};
     if (theme_.fonts.contains(token)) {
-      return Problem{token, "duplicate"};
+      return Problem{.where = token, .what = "duplicate"};
     }
     if (NamesNewFileBeyondTheLimit(font.ref)) {
-      return Problem{token, "too many fonts"};
+      return Problem{.where = token, .what = "too many fonts"};
     }
     theme_.fonts.emplace(token, font);
     theme_.font_order.push_back(token);
@@ -400,7 +401,7 @@ class Loader {
         !IsBundleId(*bundle_id) || !IsFileName(*file_name)) {
       return std::nullopt;
     }
-    return FontRef{*bundle_id, *file_name};
+    return FontRef{.bundle = *bundle_id, .file = *file_name};
   }
 
   // A `fallback bundle="<id>" file="<name>"` node: at most `kMaxFallbacks`,
@@ -442,10 +443,10 @@ class Loader {
       return Malformed(index);
     }
     if (!IsName(*role)) {
-      return Problem{*role, "invalid name"};
+      return Problem{.where = *role, .what = "invalid name"};
     }
     if (!theme_.roles.emplace(*role, *token).second) {
-      return Problem{*role, "duplicate"};
+      return Problem{.where = *role, .what = "duplicate"};
     }
     role_order_.push_back(*role);
     return std::nullopt;
@@ -454,26 +455,26 @@ class Loader {
   // The checks that need every node read, in the spec's order.
   [[nodiscard]] Check CheckWholeFile() const {
     if (!seen_light_) {
-      return Problem{"light", "missing variant"};
+      return Problem{.where = "light", .what = "missing variant"};
     }
     if (!seen_dark_) {
-      return Problem{"dark", "missing variant"};
+      return Problem{.where = "dark", .what = "missing variant"};
     }
     for (const std::string &token : light_order_) {
       if (!theme_.dark.contains(token)) {
-        return Problem{token, "missing in dark"};
+        return Problem{.where = token, .what = "missing in dark"};
       }
     }
     for (const std::string &token : dark_order_) {
       if (!theme_.light.contains(token)) {
-        return Problem{token, "missing in light"};
+        return Problem{.where = token, .what = "missing in light"};
       }
     }
     for (const std::string &role : role_order_) {
       const std::optional<Kind> kind = KindOfRole(role);
       const std::string &token = theme_.roles.at(role);
       if (kind && !IsDefined(theme_, *kind, token)) {
-        return Problem{role, "unknown token " + token};
+        return Problem{.where = role, .what = "unknown token " + token};
       }
     }
     return CheckEveryRoleIsMapped();
@@ -485,7 +486,8 @@ class Loader {
     const auto missing = [this](std::span<const std::string_view> names) {
       for (const std::string_view role : names) {
         if (!theme_.roles.contains(std::string(role))) {
-          return Check(Problem{std::string(role), "missing role"});
+          return Check(
+              Problem{.where = std::string(role), .what = "missing role"});
         }
       }
       return Check();

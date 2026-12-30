@@ -44,6 +44,18 @@ constexpr std::uint32_t kRow = 1;
 constexpr std::uint32_t kText = 2;
 constexpr std::uint32_t kTrack = 3;
 
+// The user's flip of the switch node `flipped` to on, as its `nth` flip.
+app::Flipped FlippedOn(std::uint32_t nth, std::uint32_t flipped = kTrack) {
+  return app::Flipped{.window = 1, .node = flipped, .serial = nth, .on = true};
+}
+
+// The same flip, to off.
+app::Flipped FlippedOff(std::uint32_t nth, std::uint32_t flipped = kTrack) {
+  app::Flipped flip = FlippedOn(nth, flipped);
+  flip.on = false;
+  return flip;
+}
+
 void TestASwitchIsARowOfItsTextAndTheSwitchNode() {
   Harness harness;
   const Switch &flipper = ContentOf<Switch>(harness, std::string("Dark mode"));
@@ -94,9 +106,8 @@ void TestAFlipThatChangesTheSwitchCallsTheHandlerOnce() {
   std::vector<bool> flips;
   flipper.OnFlipped([&flips](bool on) { flips.push_back(on); });
 
-  Expect(harness.Run({Messages(app::Flipped{1, kTrack, 1, true}),
-                      Messages(app::Flipped{1, kTrack, 2, true}),
-                      Messages(app::Flipped{1, kTrack, 3, false})}) == 1);
+  Expect(harness.Run({Messages(FlippedOn(1)), Messages(FlippedOn(2)),
+                      Messages(FlippedOff(3))}) == 1);
 
   Expect(flips == (std::vector<bool>{true, false}));
   Expect(!flipper.IsOn());
@@ -111,7 +122,7 @@ void TestTheHandlerSeesTheNewStateInIsOn() {
   flipper.OnFlipped(
       [&flipper, &seen_on](bool on) { seen_on = on && flipper.IsOn(); });
 
-  Expect(harness.Run({Messages(app::Flipped{1, kTrack, 1, true})}) == 1);
+  Expect(harness.Run({Messages(FlippedOn(1))}) == 1);
 
   Expect(seen_on);
 }
@@ -122,7 +133,7 @@ void TestSetOnAfterAFlipSendsTheLatestSerialAsSeen() {
   flipper.OnFlipped(
       [&flipper](bool) { Expect(flipper.SetOn(false).has_value()); });
 
-  Expect(harness.Run({Messages(app::Flipped{1, kTrack, 4, true})}) == 1);
+  Expect(harness.Run({Messages(FlippedOn(4))}) == 1);
 
   const auto sets = SentOf<app::SetSwitch>(harness.Platform());
   Expect(sets.size() == 2);
@@ -136,7 +147,7 @@ void TestAFlipToTheStateTheAppSetCallsNoHandler() {
   int calls = 0;
   flipper.OnFlipped([&calls](bool) { ++calls; });
 
-  Expect(harness.Run({Messages(app::Flipped{1, kTrack, 6, true})}) == 1);
+  Expect(harness.Run({Messages(FlippedOn(6))}) == 1);
 
   Expect(calls == 0);
   Expect(flipper.IsOn());
@@ -146,7 +157,7 @@ void TestASwitchNeedsNoHandlerToTakeAFlip() {
   Harness harness;
   const Switch &flipper = ContentOf<Switch>(harness, std::string("Dark mode"));
 
-  Expect(harness.Run({Messages(app::Flipped{1, kTrack, 1, true})}) == 1);
+  Expect(harness.Run({Messages(FlippedOn(1))}) == 1);
 
   Expect(flipper.IsOn());
 }
@@ -170,9 +181,8 @@ void TestOnlyTheLastOfTheFlipsThatWaitIsHandled() {
     Expect(flipper.SetOn(on).has_value());
   });
 
-  Expect(harness.Run({Messages(app::Flipped{1, kTrack, 1, true},
-                               app::Flipped{1, kTrack, 2, false},
-                               app::Flipped{1, kTrack, 3, true})}) == 1);
+  Expect(harness.Run({Messages(FlippedOn(1), FlippedOff(2), FlippedOn(3))}) ==
+         1);
 
   Expect(flips == std::vector<bool>{true});
   const auto sets = SentOf<app::SetSwitch>(harness.Platform());
@@ -186,8 +196,7 @@ void TestAStoppedAppThatEndsWhereItBeganHandlesNoFlip() {
   int calls = 0;
   flipper.OnFlipped([&calls](bool) { ++calls; });
 
-  Expect(harness.Run({Messages(app::Flipped{1, kTrack, 1, true},
-                               app::Flipped{1, kTrack, 2, false})}) == 1);
+  Expect(harness.Run({Messages(FlippedOn(1), FlippedOff(2))}) == 1);
 
   Expect(calls == 0);
   Expect(!flipper.IsOn());
@@ -208,9 +217,8 @@ void TestTheFlipsOfTwoSwitchesAreHandledApart() {
   });
 
   // The first switch's track is node 4, the second's node 7.
-  Expect(harness.Run({Messages(
-             app::Flipped{1, 4, 1, true}, app::Flipped{1, 7, 1, true},
-             app::Flipped{1, 4, 2, false}, app::Flipped{1, 4, 3, true})}) == 1);
+  Expect(harness.Run({Messages(FlippedOn(1, 4), FlippedOn(1, 7),
+                               FlippedOff(2, 4), FlippedOn(3, 4))}) == 1);
 
   Expect(heard == (std::vector<bool>{false, true}));
 }
@@ -239,7 +247,7 @@ void TestTurningTheFocusRingBackOnSendsItOnTheSwitchNode() {
     Expect(flipper.SetFocusRing(true).has_value());
   });
 
-  Expect(harness.Run({Messages(app::Flipped{1, kTrack, 1, true})}) == 1);
+  Expect(harness.Run({Messages(FlippedOn(1))}) == 1);
 
   Expect(flipper.HasFocusRing());
   const auto sets = SentOf<app::SetSwitch>(harness.Platform());

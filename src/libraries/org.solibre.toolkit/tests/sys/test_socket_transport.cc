@@ -101,7 +101,7 @@ void TestASurfaceCarriesItsSealedPixelsByDescriptor() {
   app::SetSurfaceOut surface;
   surface.window = 1;
   surface.node = 2;
-  surface.pixels = {-1, 64};
+  surface.pixels = {.fd = -1, .bytes = 64};
   surface.pixel_width = 4;
   surface.pixel_height = 4;
   surface.stride = 16;
@@ -129,7 +129,7 @@ void TestAnAreaTextCarriesItsSealedMemoryByDescriptor() {
   set.window = 1;
   set.node = 2;
   set.serial = 5;
-  set.text = {-1, 64};
+  set.text = {.fd = -1, .bytes = 64};
 
   Expect(transport.Send(Message{set}, &memory));
   auto incoming = TheArrivedPacketWithOneDescriptor(ends);

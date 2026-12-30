@@ -344,34 +344,44 @@ void TestAFormulaThatIsNotWellFormedIsAnErrorNeverAnOverrun() {
   const FakeCells none;
   // An operator with no operands, a call with too few values, a jump out of
   // the formula or backwards, and an empty formula.
-  const Formula operators = Malformed({{Op::kAdd, 0, 0, 0}});
+  const Formula operators =
+      Malformed({{.op = Op::kAdd, .a = 0, .b = 0, .number = 0}});
   Expect(IsError(Evaluate(operators, none), ErrorCode::kParse));
   const Formula one_value =
-      Malformed({{Op::kNumber, 0, 0, 1}, {Op::kAdd, 0, 0, 0}});
+      Malformed({{.op = Op::kNumber, .a = 0, .b = 0, .number = 1},
+                 {.op = Op::kAdd, .a = 0, .b = 0, .number = 0}});
   Expect(IsError(Evaluate(one_value, none), ErrorCode::kParse));
   const Formula call =
-      Malformed({{Op::kNumber, 0, 0, 1}, {Op::kCall, 0, 5, 0}});
+      Malformed({{.op = Op::kNumber, .a = 0, .b = 0, .number = 1},
+                 {.op = Op::kCall, .a = 0, .b = 5, .number = 0}});
   Expect(IsError(Evaluate(call, none), ErrorCode::kParse));
-  const Formula jump = Malformed({{Op::kJump, 99, 0, 0}});
+  const Formula jump =
+      Malformed({{.op = Op::kJump, .a = 99, .b = 0, .number = 0}});
   Expect(IsError(Evaluate(jump, none), ErrorCode::kParse));
   const Formula back =
-      Malformed({{Op::kNumber, 0, 0, 1}, {Op::kJump, 0, 0, 0}});
+      Malformed({{.op = Op::kNumber, .a = 0, .b = 0, .number = 1},
+                 {.op = Op::kJump, .a = 0, .b = 0, .number = 0}});
   Expect(IsError(Evaluate(back, none), ErrorCode::kParse));
-  const Formula if_jump = Malformed({{Op::kNumber, 0, 0, 0},
-                                     {Op::kIfJump, 77, 88, 0},
-                                     {Op::kNumber, 0, 0, 2}});
+  const Formula if_jump =
+      Malformed({{.op = Op::kNumber, .a = 0, .b = 0, .number = 0},
+                 {.op = Op::kIfJump, .a = 77, .b = 88, .number = 0},
+                 {.op = Op::kNumber, .a = 0, .b = 0, .number = 2}});
   Expect(IsError(Evaluate(if_jump, none), ErrorCode::kParse));
   const Formula empty = Malformed({});
   Expect(IsError(Evaluate(empty, none), ErrorCode::kParse));
   const Formula two_results =
-      Malformed({{Op::kNumber, 0, 0, 1}, {Op::kNumber, 0, 0, 2}});
+      Malformed({{.op = Op::kNumber, .a = 0, .b = 0, .number = 1},
+                 {.op = Op::kNumber, .a = 0, .b = 0, .number = 2}});
   Expect(IsError(Evaluate(two_results, none), ErrorCode::kParse));
   const Formula bad_function =
-      Malformed({{Op::kNumber, 0, 0, 1}, {Op::kCall, 200, 1, 0}});
+      Malformed({{.op = Op::kNumber, .a = 0, .b = 0, .number = 1},
+                 {.op = Op::kCall, .a = 200, .b = 1, .number = 0}});
   Expect(IsError(Evaluate(bad_function, none), ErrorCode::kParse));
-  const Formula bad_cell = Malformed({{Op::kRef, 1'000'000, 0, 0}});
+  const Formula bad_cell =
+      Malformed({{.op = Op::kRef, .a = 1'000'000, .b = 0, .number = 0}});
   Expect(IsError(Evaluate(bad_cell, none), ErrorCode::kParse));
-  const Formula bad_error = Malformed({{Op::kError, 99, 0, 0}});
+  const Formula bad_error =
+      Malformed({{.op = Op::kError, .a = 99, .b = 0, .number = 0}});
   Expect(IsError(Evaluate(bad_error, none), ErrorCode::kParse));
 }
 
@@ -379,15 +389,18 @@ void TestMoreThanSixHundredValuesIsAnErrorNeverAnOverrun() {
   const FakeCells none;
   Formula formula(HeapMemory());
   for (int i = 0; i < 700; ++i) {
-    Expect(formula.mutable_nodes().PushBack({Op::kNumber, 0, 0, 1}));
+    Expect(formula.mutable_nodes().PushBack(
+        {.op = Op::kNumber, .a = 0, .b = 0, .number = 1}));
   }
   Expect(IsError(Evaluate(formula, none), ErrorCode::kParse));
   // Exactly 600 on the stack, then a call to fold them, is the limit.
   Formula fits(HeapMemory());
   for (int i = 0; i < 600; ++i) {
-    Expect(fits.mutable_nodes().PushBack({Op::kNumber, 0, 0, 1}));
+    Expect(fits.mutable_nodes().PushBack(
+        {.op = Op::kNumber, .a = 0, .b = 0, .number = 1}));
   }
-  Expect(fits.mutable_nodes().PushBack({Op::kCall, 0, 600, 0}));
+  Expect(fits.mutable_nodes().PushBack(
+      {.op = Op::kCall, .a = 0, .b = 600, .number = 0}));
   Expect(IsNumber(Evaluate(fits, none), 600));
 }
 

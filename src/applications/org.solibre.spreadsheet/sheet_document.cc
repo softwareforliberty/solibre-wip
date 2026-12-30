@@ -198,8 +198,10 @@ PreparedChange *SheetDocument::Keep(PreparedChange &change, StepKind kind,
   // NOLINTNEXTLINE(readability-container-data-pointer)
   PreparedChange *const kept = &held[0];
   if (!UndoStack()
-           .Register(NameOf(kind),
-                     SheetReversal{this, kind, cell, std::move(held)})
+           .Register(NameOf(kind), SheetReversal{.document = this,
+                                                 .kind = kind,
+                                                 .cell = cell,
+                                                 .change = std::move(held)})
            .has_value()) {
     return nullptr;
   }
@@ -211,8 +213,10 @@ undo::UndoResult SheetDocument::Reverse(SheetReversal &step) {
   // The registration is the same size as this reversal, so the room the stack
   // held for it takes it (R49).
   [[maybe_unused]] const auto again = UndoStack().Register(
-      NameOf(step.kind),
-      SheetReversal{this, step.kind, step.cell, std::move(step.change)});
+      NameOf(step.kind), SheetReversal{.document = this,
+                                       .kind = step.kind,
+                                       .cell = step.cell,
+                                       .change = std::move(step.change)});
   return undo::UndoResult::kChanged;
 }
 

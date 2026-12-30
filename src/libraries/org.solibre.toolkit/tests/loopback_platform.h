@@ -80,7 +80,12 @@ struct StageOptions {
 /// shipped fonts at the scale, and the worker after its handshake.
 class Stage {
  public:
-  explicit Stage(double scale) : Stage(StageOptions{scale, false, "", 0, 0}) {}
+  explicit Stage(double scale)
+      : Stage(StageOptions{.scale = scale,
+                           .desktop = false,
+                           .bundle = "",
+                           .screen_width = 0,
+                           .screen_height = 0}) {}
 
   explicit Stage(const StageOptions &options)
       : scale_(options.scale),
@@ -91,15 +96,18 @@ class Stage {
     output_.Say(display::testing::ShippedThemeText());
     output_.UseShaper(fonts_.Get());
     Expect(worker_
-               .OnCore(worker_if::Hello{worker_if::kMinVersion,
-                                        worker_if::kMaxVersion})
+               .OnCore(worker_if::Hello{.min_version = worker_if::kMinVersion,
+                                        .max_version = worker_if::kMaxVersion})
                .has_value());
-    Expect(worker_.OnCore(worker_if::Start{3, options.desktop, options.bundle})
+    Expect(worker_
+               .OnCore(worker_if::Start{.session = 3,
+                                        .desktop = options.desktop,
+                                        .bundle = options.bundle})
                .has_value());
     if (options.screen_width > 0) {
       Expect(worker_
-                 .OnCore(worker_if::Screen{options.screen_width,
-                                           options.screen_height})
+                 .OnCore(worker_if::Screen{.width = options.screen_width,
+                                           .height = options.screen_height})
                  .has_value());
     }
     worker_if::Theme theme;
@@ -199,12 +207,19 @@ class Stage {
       const display::StatesOf *states = nullptr) {
     const display::Layout layout = Laid(tree, size);
     display::ResolvedFrame frame;
-    display::ResolveFrame(
-        display::FrameInputs{&tree, &layout, &theme_, variant, &layouter_,
-                             nullptr, 0, states, nullptr, nullptr},
-        frame);
-    const display::PixelRect area =
-        display::DeviceBounds({0, 0, size.width, size.height}, scale_);
+    display::ResolveFrame(display::FrameInputs{.tree = &tree,
+                                               .layout = &layout,
+                                               .theme = &theme_,
+                                               .variant = variant,
+                                               .text = &layouter_,
+                                               .motion = nullptr,
+                                               .now = 0,
+                                               .states = states,
+                                               .fields = nullptr,
+                                               .scrolls = nullptr},
+                          frame);
+    const display::PixelRect area = display::DeviceBounds(
+        {.x = 0, .y = 0, .width = size.width, .height = size.height}, scale_);
     display::testing::Image image(area.width, area.height, 0);
     display::DrawList list;
     display::DrawFrame(list, frame, display::Region(area));
@@ -380,8 +395,9 @@ class Loopback final : public detail::Platform,
     }
     layout_given_ = true;
     const auto next = messages.emplace(
-        at + 1,
-        app::TextTheme{text_.Provide("theme"), app::ThemeVariant::kLight, 1});
+        at + 1, app::TextTheme{.text = text_.Provide("theme"),
+                               .variant = app::ThemeVariant::kLight,
+                               .fonts = 1});
     messages.emplace(next + 1, app::TextFont{kit::UniqueFd(::dup(1))});
   }
 
@@ -601,7 +617,11 @@ struct Joined {
                .has_value());
   }
   explicit Joined(double scale)
-      : Joined(StageOptions{scale, false, "", 0, 0}) {}
+      : Joined(StageOptions{.scale = scale,
+                            .desktop = false,
+                            .bundle = "",
+                            .screen_width = 0,
+                            .screen_height = 0}) {}
 
   int Run() { return application.Run(); }
 
@@ -699,12 +719,12 @@ inline worker_if::Pointer At(worker_if::PointerKind kind,
                              std::uint32_t window = 1,
                              std::uint64_t time_us = 0) {
   return worker_if::Pointer{
-      window,
-      kind,
-      worker_if::Button::kLeft,
-      static_cast<std::int32_t>((box.x + box.width / 2) * 256),
-      static_cast<std::int32_t>((box.y + box.height / 2) * 256),
-      time_us};
+      .window = window,
+      .kind = kind,
+      .button = worker_if::Button::kLeft,
+      .x = static_cast<std::int32_t>((box.x + box.width / 2) * 256),
+      .y = static_cast<std::int32_t>((box.y + box.height / 2) * 256),
+      .time = time_us};
 }
 
 /// A press and a release at the middle of `box` of `window`, the press at
@@ -722,7 +742,9 @@ inline void Click(Stage &stage, const display::RectF &box,
 /// Focus on `window`, then a click on `box`.
 inline void FocusAndClick(Stage &stage, const display::RectF &box,
                           std::uint32_t window = 1) {
-  Expect(stage.Core().OnCore(worker_if::Focus{window, true}).has_value());
+  Expect(stage.Core()
+             .OnCore(worker_if::Focus{.window = window, .focused = true})
+             .has_value());
   Click(stage, box, window);
 }
 

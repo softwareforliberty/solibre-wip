@@ -17,9 +17,9 @@ using solibre::appframework::Refusal;
 using solibre::testing::Expect;
 
 void TestAFileIdIsItsDeviceAndInode() {
-  Expect(FileId{1, 2} == FileId{1, 2});
-  Expect(!(FileId{1, 2} == FileId{1, 3}));
-  Expect(!(FileId{1, 2} == FileId{2, 2}));
+  Expect(FileId{.device = 1, .inode = 2} == FileId{.device = 1, .inode = 2});
+  Expect(!(FileId{.device = 1, .inode = 2} == FileId{.device = 1, .inode = 3}));
+  Expect(!(FileId{.device = 1, .inode = 2} == FileId{.device = 2, .inode = 2}));
 }
 
 void TestAReadFailureIsAnErrorUnlessSaidOtherwise() {

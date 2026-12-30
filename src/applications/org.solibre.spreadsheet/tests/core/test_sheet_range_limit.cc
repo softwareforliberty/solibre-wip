@@ -150,7 +150,8 @@ std::vector<InputRecord> Column(int count, const std::string &input) {
   for (int row = 1; row <= count; ++row) {
     FallibleText text(HeapMemory());
     Expect(text.Assign(input));
-    records.push_back({At("Z" + std::to_string(row)), std::move(text)});
+    records.push_back(
+        {.address = At("Z" + std::to_string(row)), .text = std::move(text)});
   }
   return records;
 }

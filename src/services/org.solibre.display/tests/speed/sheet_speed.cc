@@ -217,7 +217,7 @@ Opened Open(const std::string &csv) {
   auto sheet = sp::Sheet::Create(solibre::memory::HeapMemory());
   Check(sheet.has_value() && sheet->LoadAll(records->fields()).has_value());
   const double millis = Milliseconds(Clock::now() - begin);
-  return {std::move(*sheet), millis};
+  return {.sheet = std::move(*sheet), .millis = millis};
 }
 
 // ---- The toolkit's copy of the cells ---------------------------------------
@@ -248,8 +248,8 @@ app::CellKind WireKindOf(toolkit::CellKind kind) {
 
 // The cell of the sheet's address, as the toolkit's grid names it.
 toolkit::Cell CellOf(sp::Address address) {
-  return {static_cast<std::uint32_t>(address.row),
-          static_cast<std::uint32_t>(address.column)};
+  return {.row = static_cast<std::uint32_t>(address.row),
+          .column = static_cast<std::uint32_t>(address.column)};
 }
 
 // Holds what `sheet` shows at `address` in `copy`.
@@ -268,9 +268,11 @@ app::SetCells SetCellsOf(
   message.node = kGrid;
   message.cells.reserve(set.size());
   for (const auto &cell : set) {
-    message.cells.push_back({cell.cell.row, cell.cell.column,
-                             WireKindOf(cell.kind),
-                             static_cast<std::uint32_t>(cell.text.Size())});
+    message.cells.push_back(
+        {.row = cell.cell.row,
+         .column = cell.cell.column,
+         .kind = WireKindOf(cell.kind),
+         .bytes = static_cast<std::uint32_t>(cell.text.Size())});
     cell.text.ForEachChunk(
         0, cell.text.Size(),
         [&message](std::string_view chunk) { message.texts.append(chunk); });
@@ -315,10 +317,15 @@ class Rig {
         files_(MemoryFonts::Vendored(theme_)),
         fonts_(LoadFonts(theme_, files_)),
         layouter_(fonts_, unicode_, kScale),
-        styling_{&theme_, &layouter_, &unicode_} {
+        styling_{.theme = &theme_, .text = &layouter_, .unicode = &unicode_} {
     Check(trees_
-              .Apply(app::CreateWindow{kWindow, "t", kWindowWidth,
-                                       kWindowHeight, 64, 64, false})
+              .Apply(app::CreateWindow{.window = kWindow,
+                                       .title = "t",
+                                       .width = kWindowWidth,
+                                       .height = kWindowHeight,
+                                       .min_width = 64,
+                                       .min_height = 64,
+                                       .resizable = false})
               .has_value());
     AddField(kBar, 0);
     AddField(kEdit, kBarHeight / 2);
@@ -355,17 +362,29 @@ class Rig {
   // The window's pointer is over the grid, and a scroll of a finger moves it.
   void ScrollBy(int dx, int dy) {
     Pointer(kWindowWidth / 2, kWindowHeight / 2);
-    scene_->OnScroll({kWindow, worker::ScrollSource::kFinger, dx, dy, false},
+    scene_->OnScroll({.window = kWindow,
+                      .source = worker::ScrollSource::kFinger,
+                      .dx = dx,
+                      .dy = dy,
+                      .stop = false},
                      now_);
     Settle();
   }
 
   // The key goes down and up; the frame is drawn.
   void Press(std::uint32_t key) {
-    (void)scene_->OnKey(worker::Key{kWindow, key, "", true, false}, now_,
-                        styling_);
-    (void)scene_->OnKey(worker::Key{kWindow, key, "", false, false}, now_,
-                        styling_);
+    (void)scene_->OnKey(worker::Key{.window = kWindow,
+                                    .keysym = key,
+                                    .text = "",
+                                    .pressed = true,
+                                    .repeat = false},
+                        now_, styling_);
+    (void)scene_->OnKey(worker::Key{.window = kWindow,
+                                    .keysym = key,
+                                    .text = "",
+                                    .pressed = false,
+                                    .repeat = false},
+                        now_, styling_);
     Settle();
   }
 
@@ -395,8 +414,12 @@ class Rig {
   void Pointer(int x, int y,
                worker::PointerKind kind = worker::PointerKind::kMotion) {
     now_ += kMicrosPerStep;
-    scene_->OnPointer({kWindow, kind, worker::Button::kLeft, x * kSubunit,
-                       y * kSubunit, static_cast<std::uint64_t>(now_)},
+    scene_->OnPointer({.window = kWindow,
+                       .kind = kind,
+                       .button = worker::Button::kLeft,
+                       .x = x * kSubunit,
+                       .y = y * kSubunit,
+                       .time = static_cast<std::uint64_t>(now_)},
                       now_, styling_);
   }
 
@@ -516,7 +539,7 @@ bool MeasureCommits(const char *name, const std::string &csv,
     // The warm-up, at -1, changes the input too.
     const std::string input = std::to_string(i + 10);
     const auto begin = Clock::now();
-    auto changed = opened.sheet.Commit({0, 0}, input);
+    auto changed = opened.sheet.Commit({.row = 0, .column = 0}, input);
     const auto recalculated = Clock::now();
     Check(changed.has_value() && !changed->unchanged);
     for (const sp::Address address : changed->shown.view()) {
@@ -547,9 +570,10 @@ double GroupIntoGrid(int cells) {
     solibre::display::GridGroup fill(allocator);
     for (int i = 0; i < cells; ++i) {
       const std::string text = std::to_string(i);
-      Check(fill.Add({static_cast<std::uint32_t>(i / sp::kColumns),
-                      static_cast<std::uint32_t>(i % sp::kColumns),
-                      app::CellKind::kNumber, text}));
+      Check(fill.Add({.row = static_cast<std::uint32_t>(i / sp::kColumns),
+                      .column = static_cast<std::uint32_t>(i % sp::kColumns),
+                      .kind = app::CellKind::kNumber,
+                      .text = text}));
     }
     const auto begin = Clock::now();
     Check(held.Apply(fill));
@@ -558,9 +582,10 @@ double GroupIntoGrid(int cells) {
   }
   solibre::display::GridGroup group(allocator);
   for (int i = 0; i < kSetCells; ++i) {
-    Check(group.Add({static_cast<std::uint32_t>(i / sp::kColumns),
-                     static_cast<std::uint32_t>(i % sp::kColumns),
-                     app::CellKind::kNumber, "42"}));
+    Check(group.Add({.row = static_cast<std::uint32_t>(i / sp::kColumns),
+                     .column = static_cast<std::uint32_t>(i % sp::kColumns),
+                     .kind = app::CellKind::kNumber,
+                     .text = "42"}));
   }
   const auto begin = Clock::now();
   Check(held.Apply(group));

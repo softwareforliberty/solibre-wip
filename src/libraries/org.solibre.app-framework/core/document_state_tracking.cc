@@ -137,7 +137,7 @@ std::optional<DialogId> DocumentState::ChangedAlertOf(DocId doc) const {
 
 // R10: ask where the file is, then go on with `action` once `Located` says.
 Effects DocumentState::Locate(DocId doc, Wait::Action action) {
-  locating_.push_back({doc, action});
+  locating_.push_back({.doc = doc, .action = action});
   Effect locate;
   locate.kind = Kind::kLocate;
   locate.doc = doc;

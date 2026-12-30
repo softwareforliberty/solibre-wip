@@ -266,10 +266,10 @@ void TestEveryCellOfALoadedFileIsSet() {
   std::vector<InputRecord> records;
   FallibleText a(HeapMemory());
   Expect(a.Assign("1"));
-  records.push_back({At("A1"), std::move(a)});
+  records.push_back({.address = At("A1"), .text = std::move(a)});
   FallibleText b(HeapMemory());
   Expect(b.Assign("=A1+1"));
-  records.push_back({At("C5"), std::move(b)});
+  records.push_back({.address = At("C5"), .text = std::move(b)});
   Expect(f.session.Load(records).has_value());
   f.session.SetAllCells();
   Expect(f.grid.Take() == "set A1\nset C5\n");

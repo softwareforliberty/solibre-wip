@@ -56,7 +56,11 @@ const std::string kDeep = "/documents/work/reports/2026/q4/drafts";
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 struct Rig : JoinedRig {
   Rig()
-      : JoinedRig(StageOptions{1, false, kBundle, 1280, 720}),
+      : JoinedRig(StageOptions{.scale = 1,
+                               .desktop = false,
+                               .bundle = kBundle,
+                               .screen_width = 1280,
+                               .screen_height = 720}),
         browser(PlacesOf(kHome), folders, selection, Reach::kWithTrash),
         bar(joined.application, browser, [this] { ++navigated; }) {
     std::string path = kHome;
@@ -67,8 +71,9 @@ struct Rig : JoinedRig {
       folders.Set(path, {});
     }
     joined.loop->WhenIdle([this] { return Worker().Settle(); });
-    auto made = joined.application.CreateWindow("Pick", {480, 320},
-                                                {.minimum = {240, 160}});
+    auto made = joined.application.CreateWindow(
+        "Pick", {.width = 480, .height = 320},
+        {.minimum = {.width = 240, .height = 160}});
     Expect(made.has_value());
     const auto root =
         made->get().SetContent(std::make_unique<solibre::toolkit::Row>());
@@ -90,7 +95,8 @@ const Tree &SceneOf(const Rig &rig) {
 
 void ClickNode(Rig &rig, NodeId node) {
   Expect(node != 0);
-  const auto layout = rig.Worker().Laid(SceneOf(rig), SizeD{480, 320});
+  const auto layout =
+      rig.Worker().Laid(SceneOf(rig), SizeD{.width = 480, .height = 320});
   Click(rig.Worker(), BoxOf(layout, node), kWindow);
 }
 

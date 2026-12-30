@@ -106,7 +106,7 @@ struct WindowSpec {
   /// The kind of window: only the desktop makes any but a normal one.
   WindowKind kind = WindowKind::kNormal;
   /// Where a bar or a dock is, in units from the screen's corner.
-  Point at{0, 0};
+  Point at{.x = 0, .y = 0};
   /// The node of the bar a menu is placed below, or -1 for none.
   int anchor = -1;
   /// The title-bar buttons: 1 close, 2 minimize, 4 zoom.

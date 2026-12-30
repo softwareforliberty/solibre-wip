@@ -27,6 +27,20 @@ namespace {
 namespace app = display::protocol::app;
 namespace scene = display::scene;
 
+// An item of the model as the wire carries it: checkable when it has a check,
+// and with its submenu's items apart. A template, as `Item` is
+// `MenuModel::Item`, which only the model names.
+template <typename Item>
+app::MenuItem WireItemOf(const Item &item) {
+  return {.item = item.id,
+          .title = item.title,
+          .enabled = item.enabled,
+          .shortcut = item.shortcut,
+          .checkable = item.checked.has_value(),
+          .checked = item.checked.value_or(false),
+          .submenu = item.submenu};
+}
+
 }  // namespace
 
 std::vector<app::MenuItem> MenuModel::WireItems(
@@ -34,9 +48,7 @@ std::vector<app::MenuItem> MenuModel::WireItems(
   std::vector<app::MenuItem> wire;
   wire.reserve(items.size());
   for (const Item &item : items) {
-    wire.push_back({item.id, item.title, item.enabled, item.shortcut,
-                    item.checked.has_value(), item.checked.value_or(false),
-                    item.submenu});
+    wire.push_back(WireItemOf(item));
   }
   return wire;
 }
@@ -57,13 +69,16 @@ std::optional<MenuModel::Place> MenuModel::Find(std::uint32_t id) const {
     const auto &items = menus_.at(menu).items;
     const auto found = std::ranges::find(items, id, &Item::id);
     if (found != items.end()) {
-      return Place{menu, static_cast<std::size_t>(found - items.begin())};
+      return Place{.menu = menu,
+                   .item = static_cast<std::size_t>(found - items.begin())};
     }
     for (std::size_t each = 0; each < items.size(); ++each) {
       const auto &inner = items.at(each).items;
       const auto in = std::ranges::find(inner, id, &Item::id);
       if (in != inner.end()) {
-        return Place{menu, static_cast<std::size_t>(in - inner.begin()), each};
+        return Place{.menu = menu,
+                     .item = static_cast<std::size_t>(in - inner.begin()),
+                     .in_submenu = each};
       }
     }
   }
@@ -89,24 +104,18 @@ std::expected<MenuModel::List, Error> MenuModel::ListFor(
   }
   Menu &menu = menus_.at(*index);
   if (submenu == 0) {
-    return List{&menu, &menu.items, false};
+    return List{.menu = &menu, .items = &menu.items, .in_submenu = false};
   }
   const auto holder = std::ranges::find(menu.items, submenu, &Item::id);
   if (holder == menu.items.end() || !holder->submenu) {
     return std::unexpected(Error::kMenuItemInvalid);
   }
-  return List{&menu, &holder->items, true};
+  return List{.menu = &menu, .items = &holder->items, .in_submenu = true};
 }
 
 std::expected<void, Error> MenuModel::CheckEntry(const Item &item,
                                                  bool in_submenu) const {
-  const scene::MenuItemSpec spec{item.id,
-                                 item.title,
-                                 item.enabled,
-                                 item.shortcut,
-                                 item.checked.has_value(),
-                                 item.checked.value_or(false),
-                                 item.submenu};
+  const scene::MenuItemSpec spec = scene::SpecOfWire(WireItemOf(item));
   if (const auto checked = Mapped(scene::CheckItemBatch(
           std::span<const scene::MenuItemSpec>(&spec, 1), in_submenu));
       !checked) {
@@ -170,7 +179,10 @@ std::expected<std::uint32_t, Error> MenuModel::AddMenu(std::string title) {
   }
   const std::uint32_t key = next_key_++;
   dirty_.insert(key);
-  menus_.push_back({key, std::move(title), {}, *std::move(room)});
+  menus_.push_back({.key = key,
+                    .title = std::move(title),
+                    .items = {},
+                    .room = *std::move(room)});
   return key;
 }
 
@@ -217,8 +229,12 @@ std::expected<std::uint32_t, Error> MenuModel::AddItem(std::uint32_t key,
                                                        std::string shortcut,
                                                        std::uint32_t submenu) {
   return AddEntry(key, submenu,
-                  {next_item_, std::move(title), true, std::move(shortcut),
-                   nullptr, std::nullopt});
+                  {.id = next_item_,
+                   .title = std::move(title),
+                   .enabled = true,
+                   .shortcut = std::move(shortcut),
+                   .handler = nullptr,
+                   .checked = std::nullopt});
 }
 
 std::expected<std::uint32_t, Error> MenuModel::AddEntry(std::uint32_t key,
@@ -248,15 +264,26 @@ std::expected<std::uint32_t, Error> MenuModel::AddEntry(std::uint32_t key,
 
 std::expected<void, Error> MenuModel::AddSeparator(std::uint32_t key,
                                                    std::uint32_t submenu) {
-  return AddEntry(key, submenu, {0, {}, true, {}, nullptr, std::nullopt})
+  return AddEntry(key, submenu,
+                  {.id = 0,
+                   .title = {},
+                   .enabled = true,
+                   .shortcut = {},
+                   .handler = nullptr,
+                   .checked = std::nullopt})
       .transform([](std::uint32_t) {});
 }
 
 std::expected<std::uint32_t, Error> MenuModel::AddSubmenu(std::uint32_t key,
                                                           std::string title) {
-  return AddEntry(
-      key, 0,
-      {next_item_, std::move(title), true, {}, nullptr, std::nullopt, true});
+  return AddEntry(key, 0,
+                  {.id = next_item_,
+                   .title = std::move(title),
+                   .enabled = true,
+                   .shortcut = {},
+                   .handler = nullptr,
+                   .checked = std::nullopt,
+                   .submenu = true});
 }
 
 std::expected<void, Error> MenuModel::RemoveAt(std::uint32_t key,
@@ -285,7 +312,10 @@ std::expected<void, Error> MenuModel::EditItem(std::uint32_t id,
   }
   Menu &menu = menus_.at(place->menu);
   Item &item = At(menu, *place);
-  Look before{item.title, item.enabled, item.shortcut, item.checked};
+  Look before{.title = item.title,
+              .enabled = item.enabled,
+              .shortcut = item.shortcut,
+              .checked = item.checked};
   change(item);
   const auto undo = [&item, &before] {
     item.title = std::move(before.title);
@@ -373,10 +403,11 @@ void MenuModel::AppendSetOf(std::size_t index,
   const Menu &menu = menus_.at(index);
   const auto items = WireItems(menu.items);
   const auto target = static_cast<std::uint32_t>(index);
-  out.push_back(
-      {Message{app::SetMenu{target, menu.title,
-                            static_cast<std::uint32_t>(items.size())}},
-       nullptr});
+  out.push_back({.message = Message{app::SetMenu{
+                     .menu = target,
+                     .title = menu.title,
+                     .count = static_cast<std::uint32_t>(items.size())}},
+                 .pixels = nullptr});
   AppendItemBatches(ListOf::kMenu, target, items, out);
   // The lists of the submenu items follow, each named by its item's id.
   for (const Item &item : menu.items) {
@@ -390,9 +421,9 @@ void MenuModel::AppendSetOf(std::size_t index,
 std::vector<Outbound> MenuModel::Flush() {
   std::vector<Outbound> out;
   if (removed_from_ && *removed_from_ < told_) {
-    out.push_back(
-        {Message{app::RemoveMenu{static_cast<std::uint32_t>(*removed_from_)}},
-         nullptr});
+    out.push_back({.message = Message{app::RemoveMenu{
+                       static_cast<std::uint32_t>(*removed_from_)}},
+                   .pixels = nullptr});
   }
   removed_from_.reset();
   for (std::size_t each = 0; each < menus_.size(); ++each) {
@@ -403,7 +434,8 @@ std::vector<Outbound> MenuModel::Flush() {
   dirty_.clear();
   told_ = menus_.size();
   if (settings_dirty_) {
-    out.push_back({Message{app::SetApp{settings_}}, nullptr});
+    out.push_back(
+        {.message = Message{app::SetApp{settings_}}, .pixels = nullptr});
     settings_dirty_ = false;
   }
   return out;
@@ -415,7 +447,7 @@ std::vector<Outbound> MenuModel::Replay() {
     AppendSetOf(each, out);
   }
   if (settings_) {
-    out.push_back({Message{app::SetApp{true}}, nullptr});
+    out.push_back({.message = Message{app::SetApp{true}}, .pixels = nullptr});
   }
   dirty_.clear();
   removed_from_.reset();

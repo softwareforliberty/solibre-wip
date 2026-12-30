@@ -6,6 +6,7 @@
 #include "core/router.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <optional>
 #include <variant>
 #include <vector>
@@ -52,36 +53,38 @@ namespace worker = solibre::display::protocol::worker;
 struct Rig {
   WindowStack stack{1000, 800};
   InputRouter router;
-  WindowKey first{1, 1};
-  WindowKey second{1, 2};
+  WindowKey first{.app = 1, .id = 1};
+  WindowKey second{.app = 1, .id = 2};
   solibre::display::PixelRect box;
 
   Rig() { box = stack.Place(first, "one", 200, 100)->content; }
 
   std::vector<Routed> At(double x, double y, const InputEvent &event) {
-    return router.Route(event, PointF{x, y}, stack);
+    return router.Route(event, PointF{.x = x, .y = y}, stack);
   }
   std::vector<Routed> Move(double x, double y) {
-    return At(x, y, PointerMotion{0, 0});
+    return At(x, y, PointerMotion{.dx = 0, .dy = 0});
   }
   std::vector<Routed> Press(double x, double y, Button button = Button::kLeft) {
-    return At(x, y, PointerButton{button, true});
+    return At(x, y, PointerButton{.button = button, .pressed = true});
   }
   std::vector<Routed> Release(double x, double y,
                               Button button = Button::kLeft) {
-    return At(x, y, PointerButton{button, false});
+    return At(x, y, PointerButton{.button = button, .pressed = false});
   }
   // Inside the content box, `dx` and `dy` from its top left.
   [[nodiscard]] PointF In(double dx, double dy) const {
-    return {box.x + dx, box.y + dy};
+    return {.x = box.x + dx, .y = box.y + dy};
   }
   [[nodiscard]] PointF TitleBar() const {
-    return {box.x + 100.0, box.y - 10.0};
+    return {.x = box.x + 100.0, .y = box.y - 10.0};
   }
   [[nodiscard]] PointF CloseButton() const {
-    return {box.x + 16.0, box.y - 14.0};
+    return {.x = box.x + 16.0, .y = box.y - 14.0};
   }
-  [[nodiscard]] PointF Border() const { return {box.x - 0.5, box.y + 50.0}; }
+  [[nodiscard]] PointF Border() const {
+    return {.x = box.x - 0.5, .y = box.y + 50.0};
+  }
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes)
 
@@ -96,6 +99,12 @@ std::vector<Message> Workers(const std::vector<Routed> &routed) {
     }
   }
   return found;
+}
+
+// A turn of a mouse wheel, `dy` down, with no stop.
+Scroll Wheel(std::int32_t dy) {
+  return Scroll{
+      .source = ScrollSource::kWheel, .dx = 0, .dy = dy, .stop = false};
 }
 
 // The areas the redraws ask for, in order.
@@ -167,8 +176,10 @@ void TestADragRedrawsTheFrameBeforeAndAfter() {
   const PointF bar = rig.TitleBar();
   static_cast<void>(rig.Press(bar.x, bar.y));
   const auto routed = rig.Move(bar.x + 30, bar.y + 12);
-  const PixelRect moved{rig.box.x + 30, rig.box.y + 12, rig.box.width,
-                        rig.box.height};
+  const PixelRect moved{.x = rig.box.x + 30,
+                        .y = rig.box.y + 12,
+                        .width = rig.box.width,
+                        .height = rig.box.height};
   Expect(Areas(routed) ==
          std::vector<PixelRect>{FrameOf(rig.box), FrameOf(moved)});
 }
@@ -260,18 +271,24 @@ void TestAPressInTheContentRaisesFocusesAndGrabsUntilEveryButtonIsUp() {
 void TestEachPointerMessageCarriesTheTimeOfItsInputEvent() {
   Rig rig;
   const PointF inside = rig.In(1, 1);
-  auto routed = rig.At(inside.x, inside.y, PointerMotion{0, 0, 1000});
+  auto routed = rig.At(inside.x, inside.y,
+                       PointerMotion{.dx = 0, .dy = 0, .time_us = 1000});
   Expect(Workers<worker::Pointer>(routed).at(0).time == 1000);
-  routed = rig.At(inside.x, inside.y, PointerButton{Button::kLeft, true, 2000});
+  routed = rig.At(
+      inside.x, inside.y,
+      PointerButton{.button = Button::kLeft, .pressed = true, .time_us = 2000});
   Expect(Workers<worker::Pointer>(routed).at(0).kind ==
          worker::PointerKind::kPress);
   Expect(Workers<worker::Pointer>(routed).at(0).time == 2000);
   routed =
-      rig.At(inside.x, inside.y, PointerButton{Button::kLeft, false, 3000});
+      rig.At(inside.x, inside.y,
+             PointerButton{
+                 .button = Button::kLeft, .pressed = false, .time_us = 3000});
   Expect(Workers<worker::Pointer>(routed).at(0).kind ==
          worker::PointerKind::kRelease);
   Expect(Workers<worker::Pointer>(routed).at(0).time == 3000);
-  routed = rig.At(900, 700, PointerAbsolute{0.9, 0.9, 4000});
+  routed =
+      rig.At(900, 700, PointerAbsolute{.x = 0.9, .y = 0.9, .time_us = 4000});
   Expect(Workers<worker::Pointer>(routed).at(0).kind ==
          worker::PointerKind::kLeave);
   Expect(Workers<worker::Pointer>(routed).at(0).time == 4000);
@@ -382,19 +399,19 @@ void TestKeysGoToTheFocusedWorkerOrNowhere() {
   Rig rig;
   rig.Press(900, 700);
   rig.Release(900, 700);
-  auto routed = rig.At(0, 0, KeyPress{"a", 0x61});
+  auto routed = rig.At(0, 0, KeyPress{.text = "a", .keysym = 0x61});
   Expect(routed.empty());
-  routed = rig.At(0, 0, KeyRelease{0x61});
+  routed = rig.At(0, 0, KeyRelease{.keysym = 0x61});
   Expect(routed.empty());
   const PointF inside = rig.In(1, 1);
   rig.Press(inside.x, inside.y);
   rig.Release(inside.x, inside.y);
-  routed = rig.At(0, 0, KeyPress{"a", 0x61});
+  routed = rig.At(0, 0, KeyPress{.text = "a", .keysym = 0x61});
   const auto down = Workers<worker::Key>(routed);
   Expect(down.size() == 1);
   Expect(down.at(0).window == 1 && down.at(0).keysym == 0x61 &&
          down.at(0).text == "a" && down.at(0).pressed);
-  routed = rig.At(0, 0, KeyRelease{0x61});
+  routed = rig.At(0, 0, KeyRelease{.keysym = 0x61});
   const auto up = Workers<worker::Key>(routed);
   Expect(up.size() == 1);
   Expect(up.at(0).keysym == 0x61 && up.at(0).text.empty());
@@ -409,7 +426,7 @@ void TestTheCursorIsTheIBeamOnlyOverTheContentOfAWindowThatAskedForIt() {
   using solibre::display::Hit;
   using solibre::display::Part;
   using Shape = solibre::display::protocol::worker::CursorShape;
-  const Hit content{rig.first, Part::kContent};
+  const Hit content{.window = rig.first, .part = Part::kContent};
   Expect(InputRouter::CursorFor(content, Shape::kText) == CursorShape::kIBeam);
   Expect(InputRouter::CursorFor(content, Shape::kArrow) == CursorShape::kArrow);
   Expect(InputRouter::CursorFor(content, Shape::kPointer) ==
@@ -417,14 +434,17 @@ void TestTheCursorIsTheIBeamOnlyOverTheContentOfAWindowThatAskedForIt() {
   // Covers: toolkit-showcase R9: a divider's `across` is the two-headed arrow.
   Expect(InputRouter::CursorFor(content, Shape::kAcross) ==
          CursorShape::kHorizontal);
-  Expect(InputRouter::CursorFor(Hit{rig.first, Part::kTitleBar},
-                                Shape::kPointer) == CursorShape::kArrow);
-  Expect(InputRouter::CursorFor(Hit{rig.first, Part::kTitleBar},
-                                Shape::kText) == CursorShape::kArrow);
-  Expect(InputRouter::CursorFor(Hit{rig.first, Part::kBorder}, Shape::kText) ==
+  Expect(
+      InputRouter::CursorFor(Hit{.window = rig.first, .part = Part::kTitleBar},
+                             Shape::kPointer) == CursorShape::kArrow);
+  Expect(InputRouter::CursorFor(
+             Hit{.window = rig.first, .part = Part::kTitleBar}, Shape::kText) ==
          CursorShape::kArrow);
-  Expect(InputRouter::CursorFor(Hit{rig.first, Part::kCloseButton},
+  Expect(InputRouter::CursorFor(Hit{.window = rig.first, .part = Part::kBorder},
                                 Shape::kText) == CursorShape::kArrow);
+  Expect(InputRouter::CursorFor(
+             Hit{.window = rig.first, .part = Part::kCloseButton},
+             Shape::kText) == CursorShape::kArrow);
   Expect(InputRouter::CursorFor(std::nullopt, Shape::kText) ==
          CursorShape::kArrow);
 }
@@ -435,7 +455,10 @@ void TestAScrollGoesToTheWindowUnderThePointer() {
   Rig rig;
   const PointF inside = rig.In(10, 20);
   const auto routed = rig.At(inside.x, inside.y,
-                             Scroll{ScrollSource::kFinger, 256, -512, false});
+                             Scroll{.source = ScrollSource::kFinger,
+                                    .dx = 256,
+                                    .dy = -512,
+                                    .stop = false});
   const auto scrolls = Workers<worker::Scroll>(routed);
   Expect(scrolls.size() == 1);
   Expect(scrolls.at(0).window == 1);
@@ -456,8 +479,7 @@ void TestAScrollGoesToTheWindowUnderThePointerNotTheFocusedOne() {
   const auto under = rig.stack.At(over);
   Expect(under.has_value());
   Expect(under && under->window == rig.first);
-  const auto routed =
-      rig.At(over.x, over.y, Scroll{ScrollSource::kWheel, 0, 120, false});
+  const auto routed = rig.At(over.x, over.y, Wheel(120));
   const auto scrolls = Workers<worker::Scroll>(routed);
   Expect(scrolls.size() == 1);
   Expect(scrolls.at(0).window == rig.first.id);
@@ -468,31 +490,22 @@ void TestAScrollGoesToTheWindowUnderThePointerNotTheFocusedOne() {
 
 void TestAScrollOverNoContentGoesToNoWorker() {
   Rig rig;
-  auto routed = rig.At(900, 700, Scroll{ScrollSource::kWheel, 0, 120, false});
-  Expect(Workers<worker::Scroll>(routed).empty());
-  routed = rig.At(rig.TitleBar().x, rig.TitleBar().y,
-                  Scroll{ScrollSource::kWheel, 0, 120, false});
-  Expect(Workers<worker::Scroll>(routed).empty());
-  routed = rig.At(rig.Border().x, rig.Border().y,
-                  Scroll{ScrollSource::kWheel, 0, 120, false});
-  Expect(Workers<worker::Scroll>(routed).empty());
-  const PointF close = rig.CloseButton();
-  routed =
-      rig.At(close.x, close.y, Scroll{ScrollSource::kWheel, 0, 120, false});
-  Expect(Workers<worker::Scroll>(routed).empty());
+  // The desktop, the title bar, the border and the close button.
+  for (const PointF at : {PointF{.x = 900, .y = 700}, rig.TitleBar(),
+                          rig.Border(), rig.CloseButton()}) {
+    Expect(Workers<worker::Scroll>(rig.At(at.x, at.y, Wheel(120))).empty());
+  }
 }
 
 // A scroll is no motion: it enters and leaves no window.
 void TestAScrollChangesNeitherTheGrabNorTheWindowThePointerIsIn() {
   Rig rig;
   const PointF inside = rig.In(10, 20);
-  auto routed =
-      rig.At(inside.x, inside.y, Scroll{ScrollSource::kWheel, 0, 120, false});
+  auto routed = rig.At(inside.x, inside.y, Wheel(120));
   Expect(Workers<worker::Pointer>(routed).empty());
   // With a press held, the scroll still goes to the window under the pointer.
   rig.Press(inside.x, inside.y);
-  routed =
-      rig.At(inside.x, inside.y, Scroll{ScrollSource::kWheel, 0, -120, false});
+  routed = rig.At(inside.x, inside.y, Wheel(-120));
   Expect(Workers<worker::Scroll>(routed).size() == 1);
   Expect(Workers<worker::Pointer>(routed).empty());
 }
@@ -514,14 +527,18 @@ void TestALeftPressInAResizeAreaResizesTheWindowByTheMotionUntilTheRelease() {
   Expect(Resizes(routed).empty());
   routed = rig.Move(263, 130);
   Expect(Resizes(routed) == std::vector<WindowKey>{rig.first});
-  Expect(rig.stack.Find(rig.first)->content == PixelRect{40, 72, 220, 100});
+  Expect(rig.stack.Find(rig.first)->content ==
+         PixelRect{.x = 40, .y = 72, .width = 220, .height = 100});
   // The frame before and after are redrawn.
-  Expect(Areas(routed) ==
-         std::vector<PixelRect>{FrameOf(PixelRect{40, 72, 200, 100}),
-                                FrameOf(PixelRect{40, 72, 220, 100})});
+  Expect(
+      Areas(routed) ==
+      std::vector<PixelRect>{
+          FrameOf(PixelRect{.x = 40, .y = 72, .width = 200, .height = 100}),
+          FrameOf(PixelRect{.x = 40, .y = 72, .width = 220, .height = 100})});
   // The motion counts from the press, not from the last motion.
   routed = rig.Move(253, 400);
-  Expect(rig.stack.Find(rig.first)->content == PixelRect{40, 72, 210, 100});
+  Expect(rig.stack.Find(rig.first)->content ==
+         PixelRect{.x = 40, .y = 72, .width = 210, .height = 100});
   Expect(Workers<worker::Pointer>(routed).empty());
   // The pointer over the window's content sends nothing to its worker, and
   // far to the left it is the window's minimum.
@@ -550,11 +567,13 @@ void TestACornerResizesBothSizesAndTheTopLeftMovesTheWindow() {
   Rig rig = ResizableRig();
   rig.Press(243, 175);
   rig.Move(253, 195);
-  Expect(rig.stack.Find(rig.first)->content == PixelRect{40, 72, 210, 120});
+  Expect(rig.stack.Find(rig.first)->content ==
+         PixelRect{.x = 40, .y = 72, .width = 210, .height = 120});
   rig.Release(253, 195);
   rig.Press(37, 41);
   rig.Move(27, 31);
-  Expect(rig.stack.Find(rig.first)->content == PixelRect{30, 62, 220, 130});
+  Expect(rig.stack.Find(rig.first)->content ==
+         PixelRect{.x = 30, .y = 62, .width = 220, .height = 130});
 }
 
 void TestOnlyALeftPressInAResizeAreaStartsAResize() {
@@ -573,7 +592,8 @@ void TestOnlyALeftPressInAResizeAreaStartsAResize() {
 
 void TestAPressInAResizeAreaRaisesAndFocusesItsWindow() {
   Rig rig = ResizableRig();
-  rig.stack.Place(rig.second, "two", 100, 80, PixelRect{400, 300, 0, 0});
+  rig.stack.Place(rig.second, "two", 100, 80,
+                  PixelRect{.x = 400, .y = 300, .width = 0, .height = 0});
   Expect(rig.stack.Focused() == rig.second);
   const auto routed = rig.Press(243, 120);
   Expect(rig.stack.Focused() == rig.first);
@@ -599,9 +619,10 @@ void TestTheCursorOverAResizeAreaIsTheTwoHeadedArrowOfItsEdge() {
   using solibre::display::Hit;
   using solibre::display::Part;
   using Shape = solibre::display::protocol::worker::CursorShape;
-  const WindowKey key{1, 1};
+  const WindowKey key{.app = 1, .id = 1};
   const auto shape = [&key](ResizeEdge edge) {
-    return InputRouter::CursorFor(Hit{key, Part::kResize, edge}, Shape::kText);
+    return InputRouter::CursorFor(
+        Hit{.window = key, .part = Part::kResize, .edge = edge}, Shape::kText);
   };
   Expect(shape(ResizeEdge::kLeft) == CursorShape::kHorizontal);
   Expect(shape(ResizeEdge::kRight) == CursorShape::kHorizontal);
@@ -636,24 +657,28 @@ void TestAForgottenWindowEndsItsGrabAndHover() {
 
 void TestAbsoluteMotionIsRoutedLikeRelativeMotion() {
   Rig rig;
-  const auto routed = rig.At(900, 700, PointerAbsolute{0.9, 0.9});
+  const auto routed = rig.At(900, 700, PointerAbsolute{.x = 0.9, .y = 0.9});
   Expect(routed.empty());
 }
 
-constexpr WindowKey kBar{9, 1};
-constexpr WindowKey kDock{9, 2};
-constexpr WindowKey kMenu{9, 3};
+constexpr WindowKey kBar{.app = 9, .id = 1};
+constexpr WindowKey kDock{.app = 9, .id = 2};
+constexpr WindowKey kMenu{.app = 9, .id = 3};
 
 // The rig with the desktop's windows over its window: the bar across the top,
 // a dock at the bottom and, when `menu` is true, a menu below the bar.
 Rig DesktopRig(bool menu) {
   Rig rig;
-  rig.stack.PlaceDesktop(kBar, WindowKind::kBar, "", PixelRect{0, 0, 1000, 28});
-  rig.stack.PlaceDesktop(kDock, WindowKind::kDock, "",
-                         PixelRect{300, 732, 200, 68});
+  rig.stack.PlaceDesktop(
+      kBar, WindowKind::kBar, "",
+      PixelRect{.x = 0, .y = 0, .width = 1000, .height = 28});
+  rig.stack.PlaceDesktop(
+      kDock, WindowKind::kDock, "",
+      PixelRect{.x = 300, .y = 732, .width = 200, .height = 68});
   if (menu) {
-    rig.stack.PlaceDesktop(kMenu, WindowKind::kMenu, "",
-                           PixelRect{100, 28, 150, 100});
+    rig.stack.PlaceDesktop(
+        kMenu, WindowKind::kMenu, "",
+        PixelRect{.x = 100, .y = 28, .width = 150, .height = 100});
   }
   return rig;
 }
@@ -715,13 +740,15 @@ void TestAPressOnADesktopWindowStaysWithItUntilEveryButtonIsUp() {
   Expect(rig.Move(900, 500).empty());
 }
 
-constexpr WindowKey kPopUp{1, 5};
+constexpr WindowKey kPopUp{.app = 1, .id = 5};
 
 // A rig with an app's pop-up menu open over its window.
 Rig PopUpRig() {
   Rig rig;
   const auto placed = rig.stack.PlacePopUp(
-      kPopUp, rig.first, solibre::display::PixelRect{300, 300, 100, 100});
+      kPopUp, rig.first,
+      solibre::display::PixelRect{
+          .x = 300, .y = 300, .width = 100, .height = 100});
   Expect(placed.window != nullptr);
   return rig;
 }

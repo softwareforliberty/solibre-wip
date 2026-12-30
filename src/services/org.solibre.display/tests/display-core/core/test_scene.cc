@@ -7,6 +7,7 @@
 #include "core/scene.h"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <vector>
 
@@ -46,7 +47,7 @@ solibre::display::Colour LightColour(ColourRole role) {
 }
 
 void TestTheLogicalSizeIsThePixelsOverTheScaleRoundedDown() {
-  const ScreenGeometry screen{1280, 800, 1.5};
+  const ScreenGeometry screen{.width = 1280, .height = 800, .scale = 1.5};
   CHECK(screen.LogicalWidth() == 853);
   CHECK(screen.LogicalHeight() == 533);
   CHECK((ScreenGeometry{1280, 800, 1}).LogicalWidth() == 1280);
@@ -56,8 +57,9 @@ void TestTheLogicalSizeIsThePixelsOverTheScaleRoundedDown() {
 // The scene drawn for a variant at a scale: the opaque background alone, in
 // device pixels.
 void ExpectTheBackgroundAlone(Variant variant, double scale) {
+  const ScreenGeometry screen{.width = 1280, .height = 800, .scale = scale};
   DrawList list;
-  DrawScene(list, {1280, 800, scale}, Resolve(SampleTheme(), variant));
+  DrawScene(list, screen, Resolve(SampleTheme(), variant));
   CHECK(list.size() == 1);
   const auto fill = std::get<FillRect>(list.at(0));
   CHECK(fill.rect.x == 0);
@@ -81,22 +83,25 @@ void TestTheBackgroundIsDrawnOpaque() {
   ResolvedTheme theme = Light();
   theme.colours.at(solibre::display::IndexOf(ColourRole::kDesktopBackground))
       .alpha = 100;
+  const ScreenGeometry screen{.width = 1280, .height = 800, .scale = 1};
   DrawList list;
-  DrawScene(list, {1280, 800, 1}, theme);
+  DrawScene(list, screen, theme);
   CHECK(std::get<FillRect>(list[0]).colour.alpha == 255);
 }
 
 // Whether `points` are the cursor's polygon from the hotspot, in device pixels.
 bool IsCursorAt(const std::vector<PointF> &points, double x, double y,
                 double scale) {
-  const std::vector<PointF> shape = {{0, 0},  {0, 16}, {4, 12}, {7, 18},
-                                     {9, 17}, {6, 11}, {11, 11}};
-  if (points.size() != shape.size()) {
+  // The x and the y of the arrow's corners from its tip, the spec's own
+  // numbers rather than the core's figure.
+  const std::array<double, 7> shape_x = {0, 0, 4, 7, 9, 6, 11};
+  const std::array<double, 7> shape_y = {0, 16, 12, 18, 17, 11, 11};
+  if (points.size() != shape_x.size()) {
     return false;
   }
-  for (std::size_t i = 0; i < shape.size(); ++i) {
-    if (points[i].x != x + shape[i].x * scale ||
-        points[i].y != y + shape[i].y * scale) {
+  for (std::size_t i = 0; i < shape_x.size(); ++i) {
+    if (points[i].x != x + shape_x.at(i) * scale ||
+        points[i].y != y + shape_y.at(i) * scale) {
       return false;
     }
   }
@@ -105,7 +110,7 @@ bool IsCursorAt(const std::vector<PointF> &points, double x, double y,
 
 void TestTheCursorIsTwoCommandsFromAWholePixelHotspot() {
   DrawList list;
-  DrawCursor(list, PointF{100.7, 50.2}, 1, Light());
+  DrawCursor(list, PointF{.x = 100.7, .y = 50.2}, 1, Light());
   CHECK(list.size() == 2);
   const auto &fill = std::get<solibre::display::FillPolygon>(list[0]);
   const auto &stroke = std::get<StrokePolygon>(list[1]);
@@ -118,7 +123,7 @@ void TestTheCursorIsTwoCommandsFromAWholePixelHotspot() {
 
 void TestTheCursorScalesItsShapeFromTheHotspotPixel() {
   DrawList list;
-  DrawCursor(list, PointF{10.9, 20.1}, 2, Light());
+  DrawCursor(list, PointF{.x = 10.9, .y = 20.1}, 2, Light());
   CHECK(IsCursorAt(std::get<solibre::display::FillPolygon>(list[0]).points, 10,
                    20, 2));
   CHECK(IsCursorAt(std::get<StrokePolygon>(list[1]).points, 10, 20, 2));
@@ -128,8 +133,8 @@ void TestTheCursorScalesItsShapeFromTheHotspotPixel() {
 void TestTwoFramesDifferOnlyByAWholePixelOffset() {
   DrawList first;
   DrawList second;
-  DrawCursor(first, PointF{100.7, 50.2}, 1.5, Light());
-  DrawCursor(second, PointF{300.2, 90.9}, 1.5, Light());
+  DrawCursor(first, PointF{.x = 100.7, .y = 50.2}, 1.5, Light());
+  DrawCursor(second, PointF{.x = 300.2, .y = 90.9}, 1.5, Light());
   const auto &a = std::get<solibre::display::FillPolygon>(first[0]).points;
   const auto &b = std::get<solibre::display::FillPolygon>(second[0]).points;
   CHECK(a.size() == b.size());
@@ -156,7 +161,8 @@ void TestTheCursorsCommandsStayInsideItsBounds() {
   const ResolvedTheme theme = Light();
   for (const double scale : {1.0, 1.5, 2.0, 3.0}) {
     for (const PointF pointer :
-         {PointF{0, 0}, PointF{100.7, 50.2}, PointF{1279, 799.9}}) {
+         {PointF{.x = 0, .y = 0}, PointF{.x = 100.7, .y = 50.2},
+          PointF{.x = 1279, .y = 799.9}}) {
       DrawList list;
       DrawCursor(list, pointer, scale, theme);
       const PixelRect bounds = CursorBounds(pointer, scale);
@@ -169,7 +175,8 @@ void TestTheCursorsCommandsStayInsideItsBounds() {
 // centred on its hotspot pixel, and its bounds are its box rounded out.
 void TestTheIBeamIsDrawnCentredOnTheHotspotPixel() {
   DrawList list;
-  DrawCursor(list, PointF{100.7, 50.2}, 2, Light(), CursorShape::kIBeam);
+  DrawCursor(list, PointF{.x = 100.7, .y = 50.2}, 2, Light(),
+             CursorShape::kIBeam);
   CHECK(list.size() == 2);
   const auto &fill = std::get<solibre::display::FillPolygon>(list[0]);
   CHECK(fill.points.size() == 12);
@@ -185,7 +192,8 @@ void TestTheIBeamIsDrawnCentredOnTheHotspotPixel() {
 // Covers: toolkit-parts R74
 void TestTheHandsMarksAreFilledInTheBorderColor() {
   DrawList list;
-  DrawCursor(list, PointF{100, 50}, 1, Light(), CursorShape::kPointer);
+  DrawCursor(list, PointF{.x = 100, .y = 50}, 1, Light(),
+             CursorShape::kPointer);
   CHECK(list.size() == 5);
   for (std::size_t at = 2; at < list.size(); ++at) {
     CHECK(std::get<solibre::display::FillPolygon>(list[at]).colour ==
@@ -214,8 +222,9 @@ void TestEveryShapesCommandsStayInsideItsBounds() {
         CursorShape::kDiagonalUp, CursorShape::kPointer}) {
     for (const double scale : {1.0, 1.5, 2.0}) {
       DrawList list;
-      DrawCursor(list, PointF{100.7, 50.2}, scale, theme, shape);
-      const PixelRect bounds = CursorBounds({100.7, 50.2}, scale, shape);
+      DrawCursor(list, PointF{.x = 100.7, .y = 50.2}, scale, theme, shape);
+      const PixelRect bounds =
+          CursorBounds({.x = 100.7, .y = 50.2}, scale, shape);
       // The outline's fill and stroke, and a fill for each mark.
       CHECK(list.size() == CommandsOf(shape));
       CHECK(AllInside(list, bounds));

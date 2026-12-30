@@ -104,18 +104,20 @@ std::expected<std::string, ReplaceError> ReplaceByCopy(
     // A staging name still taken fails the walk, as any failed step does; a
     // file that can't be copied is moved aside by the caller.
     return std::unexpected(
-        ReplaceError{copied.error(), !is_folder && copied.error() != EEXIST});
+        ReplaceError{.error = copied.error(),
+                     .copy = !is_folder && copied.error() != EEXIST});
   }
   auto placed = PutInPlace(folder, name, staging);
   if (!placed.has_value()) {
-    return std::unexpected(ReplaceError{placed.error(), false});
+    return std::unexpected(
+        ReplaceError{.error = placed.error(), .copy = false});
   }
   return std::move(*placed);
 }
 
 }  // namespace
 
-Owner ProcessOwner() { return Owner{::geteuid(), ::getegid()}; }
+Owner ProcessOwner() { return Owner{.uid = ::geteuid(), .gid = ::getegid()}; }
 
 Stamp ToStamp(const struct stat &info) {
   Stamp stamp;
@@ -314,7 +316,8 @@ std::expected<kit::UniqueFd, FileFailure> Tree::EnsureFolder(
   for (int round = 0; round < kRepairRounds; ++round) {
     const EntryFacts facts = FactsOf(parent, name);
     const Repair repair = Decide(
-        facts, EntryRule{EntryKind::kFolder, kFolderMode}, owner_, reserved);
+        facts, EntryRule{.kind = EntryKind::kFolder, .mode = kFolderMode},
+        owner_, reserved);
     const auto repaired = RepairFolder(parent, name, path, facts, repair);
     if (!repaired.has_value()) {
       return std::unexpected(repaired.error());
@@ -380,7 +383,8 @@ std::expected<Prepared, FileFailure> Tree::EnsureFile(
   for (int round = 0; round < kRepairRounds; ++round) {
     const EntryFacts facts = FactsOf(folder, name);
     Repair repair =
-        Decide(facts, EntryRule{EntryKind::kFile, kFileMode}, owner_, false);
+        Decide(facts, EntryRule{.kind = EntryKind::kFile, .mode = kFileMode},
+               owner_, false);
     std::optional<int> copy_error;
     if (repair == Repair::kReplaceByCopy) {
       const auto replaced =

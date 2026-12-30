@@ -28,7 +28,8 @@ inline constexpr int kAllow = 0;
 // Each call is one the helper makes once sandboxed: the loop (poll, accept,
 // the peer's uid, receive, send, shutdown), device opens and the lookup that
 // precedes them, the take-back, a line on stderr, the removal of its socket,
-// the allocator's memory and the exit.
+// the allocator's memory and the exit. A table of {syscall, err} pairs.
+// NOLINTBEGIN(modernize-use-designated-initializers)
 inline constexpr auto kCalls = std::to_array<sandbox_rule>({
     {SYS_read, kAllow},         {SYS_write, kAllow},
     {SYS_writev, kAllow},       {SYS_close, kAllow},
@@ -52,6 +53,7 @@ inline constexpr auto kCalls = std::to_array<sandbox_rule>({
     {SYS_exit, kAllow},         {SYS_exit_group, kAllow},
     {SYS_rt_sigreturn, kAllow},
 });
+// NOLINTEND(modernize-use-designated-initializers)
 
 // `ioctl` runs only to take a device back (R6); the request is the second
 // argument.
@@ -60,8 +62,10 @@ inline constexpr std::array<ArgValue, 2> kTakeBackRequests{
     static_cast<ArgValue>(DRM_IOCTL_DROP_MASTER)};
 inline constexpr unsigned kRequestArgument = 1;
 inline constexpr auto kRules = std::to_array<sandbox_arg_rule>({
-    {SYS_ioctl, kRequestArgument, kTakeBackRequests.size(),
-     kTakeBackRequests.data()},
+    {.syscall = SYS_ioctl,
+     .arg = kRequestArgument,
+     .count = kTakeBackRequests.size(),
+     .values = kTakeBackRequests.data()},
 });
 
 // The calls R6 says the list holds none of. Some exist on one architecture

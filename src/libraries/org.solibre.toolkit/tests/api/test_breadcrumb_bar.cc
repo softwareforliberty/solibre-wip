@@ -44,7 +44,10 @@ using solibre::toolkit::testing::SentOf;
 // jscpd:ignore-end
 
 app::Region Click(std::uint32_t node) {
-  return app::Region{1, node, app::RegionKind::kClicked, 1};
+  return app::Region{.window = 1,
+                     .region = node,
+                     .kind = app::RegionKind::kClicked,
+                     .count = 1};
 }
 
 std::string TextOf(Harness &harness, std::uint32_t node) {

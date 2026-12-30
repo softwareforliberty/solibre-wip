@@ -51,7 +51,8 @@ bool Has(const std::vector<Address> &addresses, const Address &address) {
 struct Rig {
   explicit Rig(const ScratchTree &tree)
       : root(fs::path(tree.Root()) / "edition"),
-        layout(ScopeRoots{root.string(), (root / "../machine").string()}),
+        layout(ScopeRoots{.edition = root.string(),
+                          .machine = (root / "../machine").string()}),
         watcher(Watcher::Create(layout).value()) {
     Put(Folder() / "settings.kdl", "first");
   }

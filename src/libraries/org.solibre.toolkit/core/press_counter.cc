@@ -20,7 +20,7 @@ std::uint8_t PressCounter::Press(const PointF &at, std::int64_t now,
   } else if (again) {
     count = last_->count;
   }
-  last_ = Last{at, now, count};
+  last_ = Last{.at = at, .time = now, .count = count};
   return count;
 }
 

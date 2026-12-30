@@ -69,16 +69,32 @@ inline Rig Build(Harness &harness) {
   auto sidebar = StackSidebar::Attach(harness.App(), *rig.split, *rig.stack);
   Expect(sidebar.has_value());
   rig.sidebar = &sidebar->get();
-  Expect(
-      rig.sidebar->SetPage(0, {"Alpha", Icon(), "Pages", {}, {}}).has_value());
-  std::vector<SidebarSection> sections;
-  sections.push_back({"Section Two", {}, *rig.scroll, *rig.second});
   Expect(rig.sidebar
-             ->SetPage(
-                 1, {"Beta", Icon(), "Pages", {"zebra"}, std::move(sections)})
+             ->SetPage(0, {.title = "Alpha",
+                           .icon = Icon(),
+                           .header = "Pages",
+                           .keywords = {},
+                           .children = {}})
              .has_value());
-  Expect(
-      rig.sidebar->SetPage(2, {"Gamma", Icon(), "Other", {}, {}}).has_value());
+  std::vector<SidebarSection> sections;
+  sections.push_back({.title = "Section Two",
+                      .keywords = {},
+                      .view = *rig.scroll,
+                      .target = *rig.second});
+  Expect(rig.sidebar
+             ->SetPage(1, {.title = "Beta",
+                           .icon = Icon(),
+                           .header = "Pages",
+                           .keywords = {"zebra"},
+                           .children = std::move(sections)})
+             .has_value());
+  Expect(rig.sidebar
+             ->SetPage(2, {.title = "Gamma",
+                           .icon = Icon(),
+                           .header = "Other",
+                           .keywords = {},
+                           .children = {}})
+             .has_value());
   return rig;
 }
 
@@ -111,7 +127,10 @@ inline std::uint32_t NodeOf(const std::string &label) {
 /// A click on the button `node` of the window.
 inline Batch Click(std::uint32_t node) {
   return Messages(display::protocol::app::Region{
-      1, node, display::protocol::app::RegionKind::kClicked, 1});
+      .window = 1,
+      .region = node,
+      .kind = display::protocol::app::RegionKind::kClicked,
+      .count = 1});
 }
 
 }  // namespace solibre::toolkit::testing

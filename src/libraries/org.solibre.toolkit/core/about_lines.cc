@@ -67,7 +67,8 @@ std::optional<std::string> Version(const std::optional<std::string> &version,
 
 void AddText(AboutLines &lines, const std::optional<std::string> &text) {
   if (text) {
-    lines.lines.push_back({*text, std::nullopt, false});
+    lines.lines.push_back(
+        {.text = *text, .url = std::nullopt, .stacked = false});
   }
 }
 
@@ -75,14 +76,15 @@ void AddLabelled(AboutLines &lines, const std::string &label,
                  const std::optional<std::string> &value) {
   if (value) {
     const bool stacked = label.size() + 1 + value->size() > kMostLinkLineChars;
-    lines.lines.push_back({label, value, stacked});
+    lines.lines.push_back({.text = label, .url = value, .stacked = stacked});
   }
 }
 
 void AddPrefixed(AboutLines &lines, const std::string &prefix,
                  const std::optional<std::string> &value) {
   if (value) {
-    lines.lines.push_back({prefix + *value, std::nullopt, false});
+    lines.lines.push_back(
+        {.text = prefix + *value, .url = std::nullopt, .stacked = false});
   }
 }
 

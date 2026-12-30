@@ -22,13 +22,18 @@ std::int32_t RoundedToI32(double value) {
 }
 
 Scroll WheelScroll(double dx, double dy) {
-  return {ScrollSource::kWheel, RoundedToI32(dx), RoundedToI32(dy), false};
+  return {.source = ScrollSource::kWheel,
+          .dx = RoundedToI32(dx),
+          .dy = RoundedToI32(dy),
+          .stop = false};
 }
 
 Scroll PointScroll(ScrollSource source, double dx, double dy) {
   const bool lifted = source == ScrollSource::kFinger && dx == 0 && dy == 0;
-  return {source, RoundedToI32(dx * kPointsPerUnit),
-          RoundedToI32(dy * kPointsPerUnit), lifted};
+  return {.source = source,
+          .dx = RoundedToI32(dx * kPointsPerUnit),
+          .dy = RoundedToI32(dy * kPointsPerUnit),
+          .stop = lifted};
 }
 
 }  // namespace solibre::display

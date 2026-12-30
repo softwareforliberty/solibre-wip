@@ -37,7 +37,9 @@ struct Outcome {
 Outcome RunTheDesktop(Application &application) {
   Outcome outcome;
   outcome.status = RunDesktop(
-      application, SystemInfo{"desktop", "6.12.1", "x86_64"},
+      application,
+      SystemInfo{
+          .edition = "desktop", .release = "6.12.1", .machine = "x86_64"},
       [&outcome](const std::string &line) { outcome.lines.push_back(line); });
   return outcome;
 }

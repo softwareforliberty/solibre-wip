@@ -20,7 +20,7 @@
 #include "solibre/toolkit/types.h"
 // jscpd:ignore-end
 
-// The numbers are a screen: its scale in 1/256ths, and its size.
+// The numbers are a small window's size.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
@@ -29,6 +29,7 @@ using solibre::systemsettings::RunSystemSettings;
 using solibre::testing::Expect;
 using solibre::toolkit::Application;
 using solibre::toolkit::Size;
+using solibre::toolkit::testing::EnvironmentWithTheme;
 using solibre::toolkit::testing::
     ExpectOpensItsWindowAndSaysNothingWhenTheConnectionEndsInOrder;
 using solibre::toolkit::testing::ExpectSaysWhenItCannotMakeTheWindow;
@@ -106,7 +107,7 @@ void TestReopenAfterTheWindowClosedShowsItAgain() {
 // on `reopen` nothing opens, nothing is said, and System Settings carries on.
 void TestAWindowRefusedOnReopenChangesNothingAndItCarriesOn() {
   Harness harness;
-  const Size small{64, 64};
+  const Size small{.width = 64, .height = 64};
   int environments = 0;
   std::size_t filled = 0;
   // The second `environment` comes after the window has closed: the display
@@ -118,10 +119,8 @@ void TestAWindowRefusedOnReopenChangesNothingAndItCarriesOn() {
       }
     }
   });
-  harness.Script(
-      {Messages(app::Close{1}),
-       Messages(app::Environment{256, 1280, 720, false, "", false, true}),
-       Messages(app::Reopen{})});
+  harness.Script({Messages(app::Close{1}), Messages(EnvironmentWithTheme()),
+                  Messages(app::Reopen{})});
 
   const RunOutcome outcome = RunTheSettings(harness.App());
 

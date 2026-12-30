@@ -213,7 +213,7 @@ Effect DocumentState::WriteTo(const OpenDocument &document, std::string path,
   effect.doc = doc;
   effect.path = path;
   effect.replace = replace;
-  writes_.push_back({doc, std::move(path)});
+  writes_.push_back({.doc = doc, .path = std::move(path)});
   return effect;
 }
 

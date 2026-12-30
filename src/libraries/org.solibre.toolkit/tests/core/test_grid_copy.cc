@@ -106,23 +106,26 @@ std::string Taken(GridCopy &copy) {
 void TestACellSetIsHeldWithItsKindAndIsChanged() {
   GridCopy copy;
   Expect(!copy.HasUnsent());
-  Expect(Held(copy, Cell{0, 0}) == "none");
+  Expect(Held(copy, Cell{.row = 0, .column = 0}) == "none");
 
-  Expect(copy.Set(Cell{2, 3}, "hello", CellKind::kEnd).has_value());
+  Expect(copy.Set(Cell{.row = 2, .column = 3}, "hello", CellKind::kEnd)
+             .has_value());
 
-  Expect(Held(copy, Cell{2, 3}) == "hello/1");
-  Expect(Held(copy, Cell{3, 2}) == "none");
+  Expect(Held(copy, Cell{.row = 2, .column = 3}) == "hello/1");
+  Expect(Held(copy, Cell{.row = 3, .column = 2}) == "none");
   Expect(copy.HasUnsent());
 }
 
 void TestEverySetMarksItsCellChangedAnEqualOneIncluded() {
   GridCopy copy;
-  Expect(copy.Set(Cell{1, 1}, "same", CellKind::kStart).has_value());
+  Expect(copy.Set(Cell{.row = 1, .column = 1}, "same", CellKind::kStart)
+             .has_value());
   Expect(Taken(copy) == "1,1,same;");
   Expect(copy.Answered(false));
   Expect(!copy.HasUnsent());
 
-  Expect(copy.Set(Cell{1, 1}, "same", CellKind::kStart).has_value());
+  Expect(copy.Set(Cell{.row = 1, .column = 1}, "same", CellKind::kStart)
+             .has_value());
 
   Expect(copy.HasUnsent());
   Expect(Taken(copy) == "1,1,same;");
@@ -130,13 +133,15 @@ void TestEverySetMarksItsCellChangedAnEqualOneIncluded() {
 
 void TestAnEmptyTextClearsTheCellAndIsStillSent() {
   GridCopy copy;
-  Expect(copy.Set(Cell{4, 4}, "x", CellKind::kStart).has_value());
+  Expect(
+      copy.Set(Cell{.row = 4, .column = 4}, "x", CellKind::kStart).has_value());
   Expect(Taken(copy) == "4,4,x;");
   Expect(copy.Answered(false));
 
-  Expect(copy.Set(Cell{4, 4}, "", CellKind::kStart).has_value());
+  Expect(
+      copy.Set(Cell{.row = 4, .column = 4}, "", CellKind::kStart).has_value());
 
-  Expect(Held(copy, Cell{4, 4}) == "none");
+  Expect(Held(copy, Cell{.row = 4, .column = 4}) == "none");
   Expect(Taken(copy) == "4,4,;");
 }
 
@@ -145,23 +150,27 @@ void TestATextOverTheLimitIsKeptAsFarAsTheCallerChecks() {
   // it is given.
   GridCopy copy;
   const std::string text(256, 'x');
-  Expect(copy.Set(Cell{0, 0}, text, CellKind::kStart).has_value());
-  Expect(Held(copy, Cell{0, 0}) == text + "/0");
+  Expect(copy.Set(Cell{.row = 0, .column = 0}, text, CellKind::kStart)
+             .has_value());
+  Expect(Held(copy, Cell{.row = 0, .column = 0}) == text + "/0");
 }
 
 void TestATextThatIsNotUtf8IsInvalidAndChangesNothing() {
   GridCopy copy;
-  Expect(copy.Set(Cell{0, 0}, "ok", CellKind::kStart).has_value());
+  Expect(copy.Set(Cell{.row = 0, .column = 0}, "ok", CellKind::kStart)
+             .has_value());
   Expect(Taken(copy) == "0,0,ok;");
   Expect(copy.Answered(false));
 
-  const auto bad = copy.Set(Cell{0, 0}, "a\xff", CellKind::kStart);
-  const auto overlong = copy.Set(Cell{0, 1}, "\xc0\x80", CellKind::kEnd);
+  const auto bad =
+      copy.Set(Cell{.row = 0, .column = 0}, "a\xff", CellKind::kStart);
+  const auto overlong =
+      copy.Set(Cell{.row = 0, .column = 1}, "\xc0\x80", CellKind::kEnd);
 
   Expect(!bad.has_value() && bad.error() == Error::kTextInvalid);
   Expect(!overlong.has_value() && overlong.error() == Error::kTextInvalid);
-  Expect(Held(copy, Cell{0, 0}) == "ok/0");
-  Expect(Held(copy, Cell{0, 1}) == "none");
+  Expect(Held(copy, Cell{.row = 0, .column = 0}) == "ok/0");
+  Expect(Held(copy, Cell{.row = 0, .column = 1}) == "none");
   Expect(!copy.HasUnsent());
 }
 
@@ -170,7 +179,8 @@ void TestANumberCellMustBeAFiniteNumberInNumberSyntax() {
   for (const std::string_view good :
        {"1", "-1", "+1", "1.", ".5", "-.5", "1.5", "1e5", "1E5", "1e+5", "1e-5",
         "-1.5e10", "00012", "3.14159"}) {
-    Expect(copy.Set(Cell{0, 0}, good, CellKind::kNumber).has_value());
+    Expect(copy.Set(Cell{.row = 0, .column = 0}, good, CellKind::kNumber)
+               .has_value());
   }
   for (const std::string_view bad : {"",
                                      ".",
@@ -192,25 +202,32 @@ void TestANumberCellMustBeAFiniteNumberInNumberSyntax() {
                                      "1_0",
                                      "1e999999999999",
                                      "١٢"}) {
-    const auto result = copy.Set(Cell{9, 9}, bad, CellKind::kNumber);
+    const auto result =
+        copy.Set(Cell{.row = 9, .column = 9}, bad, CellKind::kNumber);
     Expect(!result.has_value() && result.error() == Error::kTextInvalid);
   }
   // The same texts are fine as plain text.
-  Expect(copy.Set(Cell{9, 9}, "1.2.3", CellKind::kStart).has_value());
-  Expect(copy.Set(Cell{9, 9}, "NaN", CellKind::kEnd).has_value());
+  Expect(copy.Set(Cell{.row = 9, .column = 9}, "1.2.3", CellKind::kStart)
+             .has_value());
+  Expect(
+      copy.Set(Cell{.row = 9, .column = 9}, "NaN", CellKind::kEnd).has_value());
 }
 
 void TestAnEmptyNumberCellIsInvalidToo() {
   GridCopy copy;
-  const auto result = copy.Set(Cell{0, 0}, "", CellKind::kNumber);
+  const auto result =
+      copy.Set(Cell{.row = 0, .column = 0}, "", CellKind::kNumber);
   Expect(!result.has_value() && result.error() == Error::kTextInvalid);
 }
 
 void TestAGroupHoldsTheChangedCellsInRowThenColumnOrder() {
   GridCopy copy;
-  Expect(copy.Set(Cell{5, 0}, "c", CellKind::kStart).has_value());
-  Expect(copy.Set(Cell{1, 2}, "b", CellKind::kStart).has_value());
-  Expect(copy.Set(Cell{1, 0}, "a", CellKind::kStart).has_value());
+  Expect(
+      copy.Set(Cell{.row = 5, .column = 0}, "c", CellKind::kStart).has_value());
+  Expect(
+      copy.Set(Cell{.row = 1, .column = 2}, "b", CellKind::kStart).has_value());
+  Expect(
+      copy.Set(Cell{.row = 1, .column = 0}, "a", CellKind::kStart).has_value());
 
   Expect(Taken(copy) == "1,0,a;1,2,b;5,0,c;");
 }
@@ -223,10 +240,12 @@ void TestNothingChangedGivesNoGroup() {
 
 void TestAGroupWaitsForItsAnswerBeforeTheNextGoes() {
   GridCopy copy;
-  Expect(copy.Set(Cell{0, 0}, "a", CellKind::kStart).has_value());
+  Expect(
+      copy.Set(Cell{.row = 0, .column = 0}, "a", CellKind::kStart).has_value());
   Expect(Taken(copy) == "0,0,a;");
   Expect(!copy.HasUnsent());
-  Expect(copy.Set(Cell{0, 1}, "b", CellKind::kStart).has_value());
+  Expect(
+      copy.Set(Cell{.row = 0, .column = 1}, "b", CellKind::kStart).has_value());
   // Changed, but a group is outstanding: none is taken, and none is unsent.
   Expect(!copy.HasUnsent());
   Expect(Taken(copy) == "none");
@@ -241,17 +260,21 @@ void TestAnAnswerWithNoGroupOutstandingIsRefused() {
   GridCopy copy;
   Expect(!copy.Answered(false));
   Expect(!copy.Answered(true));
-  Expect(copy.Set(Cell{0, 0}, "a", CellKind::kStart).has_value());
+  Expect(
+      copy.Set(Cell{.row = 0, .column = 0}, "a", CellKind::kStart).has_value());
   Expect(!copy.Answered(false));
 }
 
 void TestARefusedGroupMarksItsCellsChangedAsTheAppLastSetThem() {
   GridCopy copy;
-  Expect(copy.Set(Cell{0, 0}, "old", CellKind::kStart).has_value());
-  Expect(copy.Set(Cell{0, 1}, "b", CellKind::kEnd).has_value());
+  Expect(copy.Set(Cell{.row = 0, .column = 0}, "old", CellKind::kStart)
+             .has_value());
+  Expect(
+      copy.Set(Cell{.row = 0, .column = 1}, "b", CellKind::kEnd).has_value());
   Expect(Taken(copy) == "0,0,old;0,1,b;");
   // The app changes a cell while the group waits.
-  Expect(copy.Set(Cell{0, 0}, "new", CellKind::kStart).has_value());
+  Expect(copy.Set(Cell{.row = 0, .column = 0}, "new", CellKind::kStart)
+             .has_value());
 
   Expect(copy.Answered(true));
 
@@ -261,9 +284,11 @@ void TestARefusedGroupMarksItsCellsChangedAsTheAppLastSetThem() {
 
 void TestARefusedGroupOfACellClearedSinceSendsTheClear() {
   GridCopy copy;
-  Expect(copy.Set(Cell{3, 3}, "x", CellKind::kStart).has_value());
+  Expect(
+      copy.Set(Cell{.row = 3, .column = 3}, "x", CellKind::kStart).has_value());
   Expect(Taken(copy) == "3,3,x;");
-  Expect(copy.Set(Cell{3, 3}, "", CellKind::kStart).has_value());
+  Expect(
+      copy.Set(Cell{.row = 3, .column = 3}, "", CellKind::kStart).has_value());
   Expect(copy.Answered(true));
   Expect(Taken(copy) == "3,3,;");
 }
@@ -271,7 +296,8 @@ void TestARefusedGroupOfACellClearedSinceSendsTheClear() {
 void TestASetEndsAt256Cells() {
   GridCopy copy;
   for (std::uint32_t column = 0; column < 600; ++column) {
-    Expect(copy.Set(Cell{0, column}, "x", CellKind::kStart).has_value());
+    Expect(copy.Set(Cell{.row = 0, .column = column}, "x", CellKind::kStart)
+               .has_value());
   }
   auto group = copy.TakeGroup();
   Expect(group.has_value() && group->has_value());
@@ -288,7 +314,8 @@ void TestASetEndsAt8192BytesOfText() {
   GridCopy copy;
   const std::string text(256, 'y');
   for (std::uint32_t column = 0; column < 70; ++column) {
-    Expect(copy.Set(Cell{0, column}, text, CellKind::kStart).has_value());
+    Expect(copy.Set(Cell{.row = 0, .column = column}, text, CellKind::kStart)
+               .has_value());
   }
   auto group = copy.TakeGroup();
   Expect(group.has_value() && group->has_value());
@@ -303,8 +330,10 @@ void TestASetEndsAt8192BytesOfText() {
 void TestAnEmptyTextCellCountsNoBytesButOneCell() {
   GridCopy copy;
   for (std::uint32_t column = 0; column < 257; ++column) {
-    Expect(copy.Set(Cell{0, column}, "x", CellKind::kStart).has_value());
-    Expect(copy.Set(Cell{0, column}, "", CellKind::kStart).has_value());
+    Expect(copy.Set(Cell{.row = 0, .column = column}, "x", CellKind::kStart)
+               .has_value());
+    Expect(copy.Set(Cell{.row = 0, .column = column}, "", CellKind::kStart)
+               .has_value());
   }
   auto group = copy.TakeGroup();
   Expect(group.has_value() && group->has_value());
@@ -313,24 +342,30 @@ void TestAnEmptyTextCellCountsNoBytesButOneCell() {
 
 void TestAShrinkDropsTheCellsPastTheSizeAndTheirChange() {
   GridCopy copy;
-  Expect(copy.Set(Cell{0, 0}, "keep", CellKind::kStart).has_value());
-  Expect(copy.Set(Cell{5, 0}, "row", CellKind::kStart).has_value());
-  Expect(copy.Set(Cell{0, 5}, "column", CellKind::kStart).has_value());
-  Expect(copy.Set(Cell{4, 4}, "edge", CellKind::kStart).has_value());
+  Expect(copy.Set(Cell{.row = 0, .column = 0}, "keep", CellKind::kStart)
+             .has_value());
+  Expect(copy.Set(Cell{.row = 5, .column = 0}, "row", CellKind::kStart)
+             .has_value());
+  Expect(copy.Set(Cell{.row = 0, .column = 5}, "column", CellKind::kStart)
+             .has_value());
+  Expect(copy.Set(Cell{.row = 4, .column = 4}, "edge", CellKind::kStart)
+             .has_value());
 
   copy.Resize(5, 5);
 
-  Expect(Held(copy, Cell{5, 0}) == "none");
-  Expect(Held(copy, Cell{0, 5}) == "none");
-  Expect(Held(copy, Cell{0, 0}) == "keep/0");
-  Expect(Held(copy, Cell{4, 4}) == "edge/0");
+  Expect(Held(copy, Cell{.row = 5, .column = 0}) == "none");
+  Expect(Held(copy, Cell{.row = 0, .column = 5}) == "none");
+  Expect(Held(copy, Cell{.row = 0, .column = 0}) == "keep/0");
+  Expect(Held(copy, Cell{.row = 4, .column = 4}) == "edge/0");
   Expect(Taken(copy) == "0,0,keep;4,4,edge;");
 }
 
 void TestAShrinkDropsACellOfAnOutstandingGroupFromItsRefusal() {
   GridCopy copy;
-  Expect(copy.Set(Cell{0, 0}, "a", CellKind::kStart).has_value());
-  Expect(copy.Set(Cell{9, 9}, "z", CellKind::kStart).has_value());
+  Expect(
+      copy.Set(Cell{.row = 0, .column = 0}, "a", CellKind::kStart).has_value());
+  Expect(
+      copy.Set(Cell{.row = 9, .column = 9}, "z", CellKind::kStart).has_value());
   Expect(Taken(copy) == "0,0,a;9,9,z;");
   copy.Resize(5, 5);
 
@@ -341,9 +376,12 @@ void TestAShrinkDropsACellOfAnOutstandingGroupFromItsRefusal() {
 
 void TestAReplayMarksEveryCellChangedWithNothingOutstanding() {
   GridCopy copy;
-  Expect(copy.Set(Cell{0, 0}, "a", CellKind::kStart).has_value());
-  Expect(!copy.Set(Cell{1, 1}, "b", CellKind::kNumber).has_value());
-  Expect(copy.Set(Cell{1, 1}, "2", CellKind::kNumber).has_value());
+  Expect(
+      copy.Set(Cell{.row = 0, .column = 0}, "a", CellKind::kStart).has_value());
+  Expect(!copy.Set(Cell{.row = 1, .column = 1}, "b", CellKind::kNumber)
+              .has_value());
+  Expect(copy.Set(Cell{.row = 1, .column = 1}, "2", CellKind::kNumber)
+             .has_value());
   Expect(Taken(copy) == "0,0,a;1,1,2;");
   Expect(copy.Answered(false));
   Expect(!copy.HasUnsent());
@@ -366,7 +404,8 @@ void TestAReplayOfACopyWithNothingInItSendsNothing() {
 
 void TestAReplayDuringAnOutstandingGroupForgetsItsAnswer() {
   GridCopy copy;
-  Expect(copy.Set(Cell{0, 0}, "a", CellKind::kStart).has_value());
+  Expect(
+      copy.Set(Cell{.row = 0, .column = 0}, "a", CellKind::kStart).has_value());
   Expect(Taken(copy) == "0,0,a;");
 
   copy.Replay();
@@ -381,7 +420,8 @@ void TestAReplayAllocatesNothing() {
   FailingMemory memory(1'000'000);
   GridCopy copy(memory);
   for (std::uint32_t column = 0; column < 50; ++column) {
-    Expect(copy.Set(Cell{0, column}, "t", CellKind::kStart).has_value());
+    Expect(copy.Set(Cell{.row = 0, .column = column}, "t", CellKind::kStart)
+               .has_value());
   }
   Expect(copy.TakeGroup().has_value());
   Expect(copy.Answered(false));
@@ -403,9 +443,9 @@ void ExpectOnlyWhatSucceeded(GridCopy &copy, const SetResult &fresh,
   for (const SetResult *result : {&fresh, &again, &cleared}) {
     Expect(*result || result->error() == Error::kNoMemory);
   }
-  Expect(fresh || Held(copy, Cell{1, 3}) == "none");
-  Expect(again || Held(copy, Cell{0, 2}) == "set/0");
-  Expect(cleared || Held(copy, Cell{0, 4}) == "set/0");
+  Expect(fresh || Held(copy, Cell{.row = 1, .column = 3}) == "none");
+  Expect(again || Held(copy, Cell{.row = 0, .column = 2}) == "set/0");
+  Expect(cleared || Held(copy, Cell{.row = 0, .column = 4}) == "set/0");
   std::string expected;
   expected += again ? "0,2,again text;" : "";
   expected += cleared ? "0,4,;" : "";
@@ -420,16 +460,21 @@ void TestEveryAllocationFailingInSetChangesNothing() {
     {
       GridCopy copy(memory);
       for (std::uint32_t column = 0; column < 6; ++column) {
-        Expect(copy.Set(Cell{0, column}, "set", CellKind::kStart).has_value());
+        Expect(
+            copy.Set(Cell{.row = 0, .column = column}, "set", CellKind::kStart)
+                .has_value());
       }
       Expect(Taken(copy) == "0,0,set;0,1,set;0,2,set;0,3,set;0,4,set;0,5,set;");
       Expect(copy.Answered(false));
       memory.Arm(later);
 
       // A new cell in the middle, an existing one, and a cleared one.
-      const auto fresh = copy.Set(Cell{1, 3}, "fresh", CellKind::kEnd);
-      const auto again = copy.Set(Cell{0, 2}, "again text", CellKind::kEnd);
-      const auto cleared = copy.Set(Cell{0, 4}, "", CellKind::kStart);
+      const auto fresh =
+          copy.Set(Cell{.row = 1, .column = 3}, "fresh", CellKind::kEnd);
+      const auto again =
+          copy.Set(Cell{.row = 0, .column = 2}, "again text", CellKind::kEnd);
+      const auto cleared =
+          copy.Set(Cell{.row = 0, .column = 4}, "", CellKind::kStart);
       memory.Disarm();
 
       reached_success = fresh && again && cleared;
@@ -451,7 +496,9 @@ void TestEveryAllocationFailingInTakeGroupKeepsTheCellsChanged() {
     {
       GridCopy copy(memory);
       for (std::uint32_t column = 0; column < 300; ++column) {
-        Expect(copy.Set(Cell{0, column}, "abc", CellKind::kStart).has_value());
+        Expect(
+            copy.Set(Cell{.row = 0, .column = column}, "abc", CellKind::kStart)
+                .has_value());
       }
       memory.Arm(later);
 
@@ -479,7 +526,8 @@ void TestTakeGroupMovesTheTextsAndNeverCopiesTheirBytes() {
   FailingMemory memory(1'000'000);
   GridCopy copy(memory);
   const std::string text(200, 'q');
-  Expect(copy.Set(Cell{0, 0}, text, CellKind::kStart).has_value());
+  Expect(copy.Set(Cell{.row = 0, .column = 0}, text, CellKind::kStart)
+             .has_value());
   const std::size_t held_before = memory.Held();
 
   auto group = copy.TakeGroup();
@@ -487,7 +535,7 @@ void TestTakeGroupMovesTheTextsAndNeverCopiesTheirBytes() {
   Expect(group.has_value() && group->has_value());
   // The group's text is the copy's rope, shared: the bytes are held once.
   Expect(TextOf((**group).Cells().front().text) == text);
-  const auto *held = copy.At(Cell{0, 0});
+  const auto *held = copy.At(Cell{.row = 0, .column = 0});
   Expect(held != nullptr && held->text == (**group).Cells().front().text);
   // The group's cells and set ends are the only allocations it makes.
   Expect(memory.Held() - held_before < text.size());

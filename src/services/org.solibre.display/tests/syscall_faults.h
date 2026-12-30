@@ -48,7 +48,12 @@ class SyscallFaults {
   static void Script(Call call, int fd, std::vector<FaultStep> steps,
                      std::optional<std::thread::id> thread = std::nullopt) {
     const std::scoped_lock lock(Mutex());
-    SlotOf(call) = Slot{fd, thread, std::move(steps), 0, 0, true};
+    SlotOf(call) = Slot{.fd = fd,
+                        .thread = thread,
+                        .steps = std::move(steps),
+                        .next = 0,
+                        .calls = 0,
+                        .armed = true};
   }
 
   /// How many calls of `call` the script has matched since it was set.

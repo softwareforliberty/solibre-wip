@@ -117,7 +117,7 @@ void AreaEditor::DragTo(const PointF &at, double view_top, double view_height,
   const double view_bottom = view_top + view_height;
   const double y =
       std::clamp(at.y, view_top, std::max(view_top, view_bottom - 1));
-  caret_ = lines.BoundaryAt({at.x, y});
+  caret_ = lines.BoundaryAt({.x = at.x, .y = y});
   goal_.reset();
 }
 
@@ -135,7 +135,10 @@ std::optional<AreaChange> AreaEditor::Replace(const scene::TextRope &text,
   caret_ = caret;
   anchor_ = caret;
   goal_.reset();
-  return AreaChange{start, end, std::move(inserted), *std::move(after)};
+  return AreaChange{.start = start,
+                    .end = end,
+                    .inserted = std::move(inserted),
+                    .text = *std::move(after)};
 }
 
 std::optional<AreaChange> AreaEditor::Insert(std::string_view typed,
@@ -209,11 +212,12 @@ std::size_t AreaEditor::Vertical(TextCommand key, bool shift, AreaLines &lines,
   }
   const double middle = place.top + place.height / 2;
   if (up) {
-    return middle - page < 0 ? 0 : lines.BoundaryAt({x, middle - page});
+    return middle - page < 0 ? 0
+                             : lines.BoundaryAt({.x = x, .y = middle - page});
   }
   return middle + page >= lines.ContentHeight()
              ? lines.Size()
-             : lines.BoundaryAt({x, middle + page});
+             : lines.BoundaryAt({.x = x, .y = middle + page});
 }
 
 std::optional<AreaChange> AreaEditor::Key(TextCommand key, bool shift,

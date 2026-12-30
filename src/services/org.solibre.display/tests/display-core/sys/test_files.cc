@@ -211,7 +211,7 @@ void TestAWriteThatFailsGivesItsErrnoAndLeavesNoFile(const ScratchTree &tree) {
   const auto ignored = signal(SIGXFSZ, SIG_IGN);
   rlimit before{};
   CHECK(::getrlimit(RLIMIT_FSIZE, &before) == 0);
-  const rlimit small{10, before.rlim_max};
+  const rlimit small{.rlim_cur = 10, .rlim_max = before.rlim_max};
   CHECK(::setrlimit(RLIMIT_FSIZE, &small) == 0);
   const UniqueFd directory = OpenRoot(tree);
   const auto result =

@@ -101,15 +101,17 @@ detail::SidebarModeSetting SettingOf(const SidebarMode &mode) {
   using Setting = detail::SidebarModeKind;
   switch (mode.GetKind()) {
     case Kind::kFull:
-      return {Setting::kFull, 0, 0};
+      return {.kind = Setting::kFull, .narrow = 0, .wide = 0};
     case Kind::kCompact:
-      return {Setting::kCompact, 0, 0};
+      return {.kind = Setting::kCompact, .narrow = 0, .wide = 0};
     case Kind::kHidden:
-      return {Setting::kHidden, 0, 0};
+      return {.kind = Setting::kHidden, .narrow = 0, .wide = 0};
     case Kind::kAuto:
       break;
   }
-  return {Setting::kAuto, mode.Narrow().value_or(0), mode.Wide().value_or(0)};
+  return {.kind = Setting::kAuto,
+          .narrow = mode.Narrow().value_or(0),
+          .wide = mode.Wide().value_or(0)};
 }
 
 SidebarMode ModeOf(const detail::SidebarModeSetting &setting) {
@@ -128,15 +130,16 @@ SidebarMode ModeOf(const detail::SidebarModeSetting &setting) {
 }
 
 PageRow PageRowOf(SidebarPage page) {
-  PageRow row{std::move(page.title),
-              std::move(page.icon),
-              std::move(page.header),
-              std::move(page.keywords),
-              {}};
+  PageRow row{.title = std::move(page.title),
+              .icon = std::move(page.icon),
+              .header = std::move(page.header),
+              .keywords = std::move(page.keywords),
+              .children = {}};
   for (SidebarSection &section : page.children) {
-    row.children.push_back({std::move(section.title),
-                            std::move(section.keywords), &section.view,
-                            &section.target});
+    row.children.push_back({.title = std::move(section.title),
+                            .keywords = std::move(section.keywords),
+                            .view = &section.view,
+                            .target = &section.target});
   }
   return row;
 }
@@ -322,8 +325,10 @@ std::expected<void, Error> StackSidebar::State::Rebuild(
   std::vector<std::optional<detail::TablePage>> table_pages(next.size());
   for (std::size_t index = 0; index < next.size(); ++index) {
     if (const std::optional<PageRow> &shown = next.at(index)) {
-      table_pages.at(index) = detail::TablePage{
-          shown->header, shown->children.size(), !IsFooterPage(index)};
+      table_pages.at(index) =
+          detail::TablePage{.header = shown->header,
+                            .children = shown->children.size(),
+                            .listed = !IsFooterPage(index)};
     }
   }
   detail::SidebarTable fresh;
@@ -339,18 +344,21 @@ std::expected<void, Error> StackSidebar::State::Rebuild(
     // NOLINTNEXTLINE(bugprone-unchecked-optional-access)
     const PageRow &page = *next.at(row.page);
     if (row.kind == detail::TableRowKind::kPage) {
-      entries.emplace_back(SidebarRow<RowKey>{page.title,
-                                              page.icon,
-                                              RowKey{row.page, std::nullopt},
-                                              page.keywords,
-                                              {}});
+      entries.emplace_back(SidebarRow<RowKey>{
+          .title = page.title,
+          .icon = page.icon,
+          .value = RowKey{.page = row.page, .section = std::nullopt},
+          .keywords = page.keywords,
+          .children = {}});
       continue;
     }
     // NOLINTNEXTLINE(bugprone-unchecked-optional-access)
     const ChildRow &child = page.children.at(*row.section);
     std::get<SidebarRow<RowKey>>(entries.back())
         .children.push_back(
-            {child.title, RowKey{row.page, row.section}, child.keywords});
+            {.title = child.title,
+             .value = RowKey{.page = row.page, .section = row.section},
+             .keywords = child.keywords});
   }
   if (const auto set = list->SetRows(std::move(entries)); !set) {
     return set;
@@ -366,26 +374,38 @@ std::expected<void, Error> StackSidebar::State::Rebuild(
 void StackSidebar::State::RebuildStrip() {
   std::vector<detail::StripRow> rows;
   if (search_on) {
-    rows.push_back({detail::StripKind::kSearch, "Search",
-                    RowIcon::Stock(StockIcon::kSearch), 0});
+    rows.push_back({.kind = detail::StripKind::kSearch,
+                    .title = "Search",
+                    .icon = RowIcon::Stock(StockIcon::kSearch),
+                    .index = 0});
   }
   for (const detail::TableRow &row : table.Rows()) {
     if (row.kind == detail::TableRowKind::kHeader) {
-      rows.push_back({detail::StripKind::kSeparator, "", std::nullopt, 0});
+      rows.push_back({.kind = detail::StripKind::kSeparator,
+                      .title = "",
+                      .icon = std::nullopt,
+                      .index = 0});
       continue;
     }
     const auto &page = pages.at(row.page);
     if (row.kind == detail::TableRowKind::kPage && page) {
-      rows.push_back(
-          {detail::StripKind::kPage, page->title, page->icon, row.page});
+      rows.push_back({.kind = detail::StripKind::kPage,
+                      .title = page->title,
+                      .icon = page->icon,
+                      .index = row.page});
     }
   }
   if (!footer.empty()) {
-    rows.push_back({detail::StripKind::kSeparator, "", std::nullopt, 0});
+    rows.push_back({.kind = detail::StripKind::kSeparator,
+                    .title = "",
+                    .icon = std::nullopt,
+                    .index = 0});
   }
   for (std::size_t at = 0; at < footer.size(); ++at) {
-    rows.push_back({detail::StripKind::kFooter, footer.at(at).title,
-                    footer.at(at).icon, at});
+    rows.push_back({.kind = detail::StripKind::kFooter,
+                    .title = footer.at(at).title,
+                    .icon = footer.at(at).icon,
+                    .index = at});
   }
   strip->Set(rows, [this](const detail::StripRow &row, const Widget &button) {
     StripClicked(row, button);
@@ -425,7 +445,7 @@ void StackSidebar::State::ShowChildren(std::size_t page_index,
   auto next = std::make_unique<PopUpMenu<RowKey>>(*application);
   const auto add = [&](const std::string &title,
                        const std::optional<std::size_t> section) {
-    const RowKey key{page_index, section};
+    const RowKey key{.page = page_index, .section = section};
     Ignore(next->AddItem(title, "", key));
     if (selected && selected->page == key.page &&
         selected->section == key.section) {
@@ -458,7 +478,7 @@ void StackSidebar::State::StripClicked(const detail::StripRow &row,
     case detail::StripKind::kPage:
       if (const auto &page = pages.at(row.index);
           page && page->children.empty()) {
-        Pick(RowKey{row.index, std::nullopt});
+        Pick(RowKey{.page = row.index, .section = std::nullopt});
       } else {
         ShowChildren(row.index, button);
       }
@@ -634,9 +654,10 @@ void StackSidebar::State::Followed(std::size_t index) {
       selected && selected->page == index && selected->section;
   if (!child_of_shown) {
     // A page with no row in the list, such as a footer page, selects none.
-    Ignore(list->SetSelected(table.PlaceOf(index)
-                                 ? std::optional<RowKey>(RowKey{index, {}})
-                                 : std::nullopt));
+    Ignore(list->SetSelected(
+        table.PlaceOf(index)
+            ? std::optional<RowKey>(RowKey{.page = index, .section = {}})
+            : std::nullopt));
   }
   StyleFooter();
   StyleStrip();
@@ -673,11 +694,17 @@ std::expected<void, Error> StackSidebar::State::AddFooterRow(
   if (!added) {
     return std::unexpected(added.error());
   }
-  footer.push_back({title, page, std::move(action), &added->get(), icon});
+  footer.push_back({.title = title,
+                    .page = page,
+                    .action = std::move(action),
+                    .button = &added->get(),
+                    .icon = icon});
   std::vector<detail::SidebarRowSpec> specs;
   specs.reserve(footer.size());
   for (const FooterRow &row : footer) {
-    specs.push_back({detail::SidebarRowKind::kPage, row.title, {}});
+    specs.push_back({.kind = detail::SidebarRowKind::kPage,
+                     .title = row.title,
+                     .keywords = {}});
   }
   footer_rows.Set(std::move(specs));
   SetFooterStop();

@@ -108,7 +108,8 @@ class FakeHelper final : public ProcessRequests {
     if (refuse != 0) {
       return std::unexpected(refuse);
     }
-    bundles.push_back({purpose, root, folder + "/" + entry});
+    bundles.push_back(
+        {.purpose = purpose, .root = root, .path = folder + "/" + entry});
     bundle_ends.push_back(std::move(app));
     return {};
   }
@@ -215,8 +216,10 @@ struct Rig {
   explicit Rig(const ScratchTree &place, int fonts = 2)
       : loop(MakeLoop()),
         channels(helper, *loop, Parcel(fonts),
-                 {place.Root() + "/workers", place.Root() + "/core", "windows",
-                  "apps"}) {
+                 {.workers_folder = place.Root() + "/workers",
+                  .record_folder = place.Root() + "/core",
+                  .record_file = "windows",
+                  .apps_file = "apps"}) {
     place.Dir("workers");
     place.Dir("core");
     channels.SetEvents(events);
@@ -261,7 +264,7 @@ bool WorkerSends(int fd, const Message &message) {
 // worker's end; that end.
 int StartAndGreet(Rig &rig) {
   const int fd = rig.Start(1, 7);
-  Expect(WorkerSends(fd, worker::Hello{11, 11}));
+  Expect(WorkerSends(fd, worker::Hello{.min_version = 11, .max_version = 11}));
   return fd;
 }
 
@@ -391,12 +394,14 @@ void TestAMessageReachesTheWorkerAndOneForAnotherWorkerDoesNot(
   Rig rig(place);
   const int first = rig.Start(1, 7);
   const int second = rig.Start(2, 8);
-  rig.channels.Send(7, CoreMessage{worker::Start{3, false, ""}});
+  rig.channels.Send(7, CoreMessage{worker::Start{
+                           .session = 3, .desktop = false, .bundle = ""}});
   const auto got = WorkerReceives<worker::Start>(first);
   Expect(got.has_value() && got->session == 3);
   Expect(Quiet(second));
   // To a worker with no channel: nothing happens.
-  rig.channels.Send(99, CoreMessage{worker::Start{3, false, ""}});
+  rig.channels.Send(99, CoreMessage{worker::Start{
+                            .session = 3, .desktop = false, .bundle = ""}});
 }
 
 void TestAMessageToAFullChannelIsDroppedAndNeverWaits(
@@ -414,7 +419,8 @@ void TestAMessageToAFullChannelIsDroppedAndNeverWaits(
   Expect(received > 0);
   Expect(received < kSent);
   // Once it is read, it takes messages again.
-  rig.channels.Send(7, CoreMessage{worker::Start{5, false, ""}});
+  rig.channels.Send(7, CoreMessage{worker::Start{
+                           .session = 5, .desktop = false, .bundle = ""}});
   Expect(WorkerReceives<worker::Start>(fd).has_value());
 }
 
@@ -423,10 +429,13 @@ void TestAMessageToAFullChannelIsDroppedAndNeverWaits(
 void TestASendSaysWhetherTheChannelTookTheMessage(const ScratchTree &place) {
   Rig rig(place);
   const int fd = rig.Start(1, 7);
-  Expect(rig.channels.Send(7, CoreMessage{worker::Resize{1, 100, 100}}));
+  Expect(rig.channels.Send(7, CoreMessage{worker::Resize{
+                                  .window = 1, .width = 100, .height = 100}}));
   // A worker with no channel takes nothing, so what is for it is kept
   // (desktop R28).
-  Expect(!rig.channels.Send(99, CoreMessage{worker::Start{3, false, ""}}));
+  Expect(!rig.channels.Send(
+      99, CoreMessage{
+              worker::Start{.session = 3, .desktop = false, .bundle = ""}}));
   constexpr int kLimit = 100000;
   int refused_at = -1;
   for (int count = 0; count < kLimit && refused_at < 0; ++count) {
@@ -438,7 +447,8 @@ void TestASendSaysWhetherTheChannelTookTheMessage(const ScratchTree &place) {
   // Once it is read, it takes messages again.
   while (WorkerReceives<worker::Sync>(fd).has_value()) {
   }
-  Expect(rig.channels.Send(7, CoreMessage{worker::Resize{1, 120, 100}}));
+  Expect(rig.channels.Send(7, CoreMessage{worker::Resize{
+                                  .window = 1, .width = 120, .height = 100}}));
 }
 
 void TestTheThemeIsSentSealedWithItsVariantAndScale(const ScratchTree &place) {
@@ -477,7 +487,9 @@ void TestMessagesTheWorkerSendsAreGivenToTheModelInOrder(
     const ScratchTree &place) {
   Rig rig(place);
   const int fd = StartAndGreet(rig);
-  Expect(WorkerSends(fd, worker::Window{4, "w", 200, 100}));
+  Expect(WorkerSends(
+      fd,
+      worker::Window{.window = 4, .title = "w", .width = 200, .height = 100}));
   rig.channels.OnReadable(7);
   Expect(rig.events.messages.size() == 2);
   Expect(rig.events.errors.empty());
@@ -495,7 +507,12 @@ void TestADescriptorASentMessageCarriesIsGivenToTheModel(
   auto pixels = MakeSealed(64);
   Expect(pixels.has_value());
   const auto buffer = worker::Encode(worker::BufferOut{
-      4, 9, worker::BorrowedMemfd{pixels->fd.Get(), 64}, 4, 4, 16});
+      .window = 4,
+      .buffer = 9,
+      .pixels = worker::BorrowedMemfd{.fd = pixels->fd.Get(), .bytes = 64},
+      .width = 4,
+      .height = 4,
+      .stride = 16});
   Expect(buffer.has_value() && solibre::display::Send(fd, *buffer).has_value());
   rig.channels.OnReadable(7);
   const auto *got = rig.events.Get<worker::Buffer>(0);
@@ -582,7 +599,8 @@ void TestAPacketTheDecoderRefusesIsAProtocolErrorAndEndsTheChannel(
 void TestAMessageOnlyTheCoreMaySendIsAProtocolError(const ScratchTree &place) {
   Rig rig(place);
   const int fd = rig.Start(1, 7);
-  const auto packet = worker::Encode(worker::Start{1, false, ""});
+  const auto packet = worker::Encode(
+      worker::Start{.session = 1, .desktop = false, .bundle = ""});
   Expect(packet.has_value() && solibre::display::Send(fd, *packet).has_value());
   rig.channels.OnReadable(7);
   Expect(rig.events.messages.empty());
@@ -604,7 +622,7 @@ void TestTheLoopServesAChannelWhenItIsReadable(const ScratchTree &place) {
   Rig rig(place);
   const int fd = rig.Start(1, 7);
   rig.channels.SetAfter([&rig] { rig.loop->Stop(6); });
-  Expect(WorkerSends(fd, worker::Hello{11, 11}));
+  Expect(WorkerSends(fd, worker::Hello{.min_version = 11, .max_version = 11}));
   Expect(rig.loop->Run() == 6);
   Expect(rig.events.messages.size() == 1);
 }
@@ -638,7 +656,8 @@ void TestAClosedAppCopyEndsTheConnectionOnceTheHelpersCopyIsGone(
 
 void TestARequestToSignalIsPassedToTheHelper(const ScratchTree &place) {
   Rig rig(place);
-  rig.channels.Request(SignalsWorker{7}, processes::Signal{101, 9});
+  rig.channels.Request(SignalsWorker{7},
+                       processes::Signal{.pid = 101, .signal = 9});
   Expect(rig.helper.signalled.size() == 1);
   Expect(std::get<SignalsWorker>(rig.helper.signalled.at(0).first).worker == 7);
   Expect(rig.helper.signalled.at(0).second.pid == 101);
@@ -773,8 +792,9 @@ void TestASealedBufferIsMappedForReadingWithItsSize(const ScratchTree &place) {
     source.at(index) = 0x01000000 + index;
   }
   std::memcpy(buffer->mapping.Data(), source.data(), sizeof(source));
-  auto lease = rig.channels.Map(worker::Memfd{std::move(buffer->fd), 48},
-                                PixelSize{3, 3, 16});
+  auto lease =
+      rig.channels.Map(worker::Memfd{.fd = std::move(buffer->fd), .bytes = 48},
+                       PixelSize{.width = 3, .height = 3, .stride = 16});
   Expect(lease.has_value());
   if (!lease.has_value()) {
     return;
@@ -793,7 +813,8 @@ void TestABufferThatIsNotSealedIsRefused(const ScratchTree &place) {
   Expect(plain.Valid());
   Expect(::ftruncate(plain.Get(), 64) == 0);
   Expect(!rig.channels
-              .Map(worker::Memfd{std::move(plain), 64}, PixelSize{4, 4, 16})
+              .Map(worker::Memfd{.fd = std::move(plain), .bytes = 64},
+                   PixelSize{.width = 4, .height = 4, .stride = 16})
               .has_value());
 }
 
@@ -802,8 +823,9 @@ void TestABufferTooSmallForItsSizeIsRefusedWithAProblem(
   Rig rig(place);
   auto small = MakeSealed(32);
   Expect(small.has_value());
-  const auto refused = rig.channels.Map(worker::Memfd{std::move(small->fd), 32},
-                                        PixelSize{4, 4, 16});
+  const auto refused =
+      rig.channels.Map(worker::Memfd{.fd = std::move(small->fd), .bytes = 32},
+                       PixelSize{.width = 4, .height = 4, .stride = 16});
   Expect(!refused.has_value() && !refused.error().empty());
 }
 

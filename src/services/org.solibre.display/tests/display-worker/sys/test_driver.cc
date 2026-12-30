@@ -25,6 +25,7 @@
 #include "../../socket_client.h"
 #include "../../syscall_faults.h"
 #include "../core/fake_unicode.h"
+#include "../core/placed.h"
 #include "core/worker.h"
 #include "kit/unique_fd.h"
 #include "protocol/app.h"
@@ -52,6 +53,7 @@ using solibre::display::Output;
 using solibre::display::Worker;
 using solibre::display::testing::Call;
 using solibre::display::testing::FakeUnicode;
+using solibre::display::testing::FixedWindow;
 using solibre::display::testing::Is;
 using solibre::display::testing::MakeSocketPair;
 // jscpd:ignore-start (the worker's sandboxed test names the same helpers)
@@ -210,7 +212,7 @@ struct Rig {
   }
 
   void Join() const {
-    SendTo(app.peer.Get(), app::Hello{12, 12});
+    SendTo(app.peer.Get(), app::Hello{.min_version = 12, .max_version = 12});
     SendTo(app.peer.Get(), app::Join{3});
   }
 };
@@ -229,7 +231,8 @@ void TestTheCoresFirstHandshakeGivesTheWorkerItsThemeAndTheAppItsSession() {
 
 void TestAProblemOfTheCoreBeforeTheThemeIsPrintedAndFailsTheStart() {
   Rig rig;
-  SendTo(rig.core.peer.Get(), worker::Start{3, false, ""});
+  SendTo(rig.core.peer.Get(),
+         worker::Start{.session = 3, .desktop = false, .bundle = ""});
   Expect(!rig.driver.Start());
   Expect(rig.printed ==
          std::vector<std::string>{"display-worker: core: expected hello"});
@@ -265,15 +268,18 @@ bool StartAfter(
 }
 
 void TestAReceiveThatIsInterruptedOrFindsNothingIsReadAgain() {
-  Expect(StartAfter({{-1, EINTR}}));
-  Expect(StartAfter({{-1, EAGAIN}}));
-  Expect(StartAfter({{-1, EINTR}, {-1, EAGAIN}, {-1, EINTR}}));
+  Expect(StartAfter({{.result = -1, .error = EINTR}}));
+  Expect(StartAfter({{.result = -1, .error = EAGAIN}}));
+  Expect(StartAfter({{.result = -1, .error = EINTR},
+                     {.result = -1, .error = EAGAIN},
+                     {.result = -1, .error = EINTR}}));
 }
 
 void TestAReceiveThatFailsForAnotherReasonLosesTheChannel() {
   Rig rig;
   SendHandshake(rig.core.peer.Get(), true);
-  SyscallFaults::Script(Call::kRecvmsg, rig.channel.Fd(), {{-1, ECONNRESET}});
+  SyscallFaults::Script(Call::kRecvmsg, rig.channel.Fd(),
+                        {{.result = -1, .error = ECONNRESET}});
   Expect(!rig.driver.Start());
   Expect(rig.printed ==
          std::vector<std::string>{"display-worker: core: the channel ended "
@@ -293,8 +299,9 @@ int WaitsOfAStart(
 void TestAWaitThatIsInterruptedIsMadeAgain() {
   const int plain = WaitsOfAStart({});
   Expect(plain >= 1);
-  Expect(WaitsOfAStart({{-1, EINTR}}) == plain + 1);
-  Expect(WaitsOfAStart({{-1, EINTR}, {-1, EINTR}}) == plain + 2);
+  Expect(WaitsOfAStart({{.result = -1, .error = EINTR}}) == plain + 1);
+  Expect(WaitsOfAStart({{.result = -1, .error = EINTR},
+                        {.result = -1, .error = EINTR}}) == plain + 2);
 }
 
 // Covers: toolkit-demo R46: the loop waits with a timeout to the handler's
@@ -316,7 +323,8 @@ void TestAReadOfTheCoreThatIsInterruptedOrFindsNothingIsMadeAgain() {
     Rig rig;
     rig.Begin();
     SendBytes(rig.core.peer.Get(), {0xFF});
-    SyscallFaults::Script(Call::kRecvmsg, rig.channel.Fd(), {{-1, error}});
+    SyscallFaults::Script(Call::kRecvmsg, rig.channel.Fd(),
+                          {{.result = -1, .error = error}});
     // The packet's problem still ends the worker with 1; a channel taken for
     // lost would leave the loop waiting for a reconnect.
     Expect(rig.Run(Watch::Until::kNever, -1, ::getuid(), 300) == 1);
@@ -387,7 +395,12 @@ void TestAProblemOfTheAppEndsTheWorkerWithTwo() {
 void TestAnAppRuleBrokenAfterTheJoinEndsTheWorkerWithTwo() {
   Rig rig;
   rig.BeginAndJoin();
-  SendTo(rig.app.peer.Get(), app::NodeAdd{1, 5, 0, app::NodeKind::kBox, 0, 0});
+  SendTo(rig.app.peer.Get(), app::NodeAdd{.window = 1,
+                                          .node = 5,
+                                          .parent = 0,
+                                          .kind = app::NodeKind::kBox,
+                                          .row = 0,
+                                          .before = 0});
   rig.ExpectTheAppEndsTheWorker();
 }
 
@@ -405,7 +418,7 @@ void TestPacketsBeforeTheJoinAreSkippedUndecoded() {
 void TestTheWorkerEndsWithZeroWhenItsAppIsGoneAndItsLastWindowIsClosed() {
   Rig rig;
   rig.BeginAndJoin();
-  SendTo(rig.app.peer.Get(), app::CreateWindow{1, "t", 100, 80, 64, 64, false});
+  SendTo(rig.app.peer.Get(), FixedWindow(100, 80));
   SendTo(rig.app.peer.Get(), app::Commit{});
   // A peer that closes with the worker's `hello` and `session` unread would
   // reset the connection and lose what it sent.

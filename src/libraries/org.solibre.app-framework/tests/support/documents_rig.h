@@ -84,7 +84,8 @@ class FakeFiles final : public DocumentFiles {
     }
     const auto found = contents.find(path);
     if (found == contents.end()) {
-      return std::unexpected(ReadFailure{ReadFailure::Kind::kError, ENOENT});
+      return std::unexpected(
+          ReadFailure{.kind = ReadFailure::Kind::kError, .error = ENOENT});
     }
     FileBytes bytes;
     // The block is a `malloc`'d one, as `FileBytes` frees it.
@@ -94,9 +95,10 @@ class FakeFiles final : public DocumentFiles {
     std::memcpy(bytes.data.get(), found->second.data(), found->second.size());
     bytes.size = found->second.size();
     // The same path is the same file; two paths of one content are two files.
-    bytes.file = identities.contains(path)
-                     ? identities.at(path)
-                     : FileId{1, std::hash<std::string>()(path)};
+    bytes.file =
+        identities.contains(path)
+            ? identities.at(path)
+            : FileId{.device = 1, .inode = std::hash<std::string>()(path)};
     return bytes;
   }
 
@@ -106,11 +108,11 @@ class FakeFiles final : public DocumentFiles {
     if (save_error) {
       return std::unexpected(*save_error);
     }
-    SavedFile file{path, {}, replace};
+    SavedFile file{.path = path, .text = {}, .replace = replace};
     chunks([&file](std::string_view chunk) { file.text += chunk; });
     saved.emplace_back(file);
     contents[path] = file.text;
-    return FileId{1, std::hash<std::string>()(path)};
+    return FileId{.device = 1, .inode = std::hash<std::string>()(path)};
   }
 
   [[nodiscard]] bool Exists(const std::string &folder,
@@ -171,8 +173,8 @@ struct Step {
   bool undo;
   undo::UndoResult operator()() const {
     log->events.emplace_back(undo ? "undo" : "redo");
-    [[maybe_unused]] const auto again =
-        stack->Register("Change", Step{log, stack, !undo});
+    [[maybe_unused]] const auto again = stack->Register(
+        "Change", Step{.log = log, .stack = stack, .undo = !undo});
     return undo::UndoResult::kChanged;
   }
 };
@@ -227,8 +229,9 @@ class FakeDocument final : public Document {
     if (log_->show_error) {
       return std::unexpected(*log_->show_error);
     }
-    auto made = application_->CreateWindow(title, Size{800, 560},
-                                           {.minimum = Size{400, 240}});
+    auto made = application_->CreateWindow(
+        title, Size{.width = 800, .height = 560},
+        {.minimum = Size{.width = 400, .height = 240}});
     if (made) {
       window_ = &made->get();
     }
@@ -272,8 +275,8 @@ class FakeDocument final : public Document {
     }
   }
   void Change() {
-    [[maybe_unused]] const auto kept =
-        UndoStack().Register("Change", Step{log_, &UndoStack(), true});
+    [[maybe_unused]] const auto kept = UndoStack().Register(
+        "Change", Step{.log = log_, .stack = &UndoStack(), .undo = true});
   }
   void Refuse() { Refused(); }
   void Accept() { Accepted(); }
@@ -335,7 +338,7 @@ class FakeChooser final : public FileChooser {
 
   // What the user does, in the window.
   void UserSaves(const std::string &in_folder, const std::string &typed) {
-    answers_->SaveAnswered(SaveTarget{in_folder, typed});
+    answers_->SaveAnswered(SaveTarget{.folder = in_folder, .name = typed});
   }
   void UserOpens(const std::string &chosen) { answers_->OpenAnswered(chosen); }
   void UserEscapes() { AnswerNone(); }

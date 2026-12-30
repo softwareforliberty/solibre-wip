@@ -63,8 +63,8 @@ using solibre::toolkit::testing::FakeTextMemory;
 using solibre::toolkit::testing::SeedArea;
 using solibre::undo::UndoStack;
 
-constexpr FieldKey kArea{1, 3};
-constexpr FieldKey kField{1, 4};
+constexpr FieldKey kArea{.window = 1, .node = 3};
+constexpr FieldKey kField{.window = 1, .node = 4};
 
 /// What the worker was told, as `serial after start end text`.
 class Sent final : public TextOut {
@@ -137,14 +137,14 @@ class RowLines final : public AreaLines {
     if (row == 0) {
       return std::nullopt;
     }
-    return BoundaryAt({x, 20.0 * static_cast<double>(row - 1)});
+    return BoundaryAt({.x = x, .y = 20.0 * static_cast<double>(row - 1)});
   }
   std::optional<std::size_t> Below(std::size_t byte, double x) override {
     const std::size_t row = RowOf(byte);
     if (row + 1 >= Starts().size()) {
       return std::nullopt;
     }
-    return BoundaryAt({x, 20.0 * static_cast<double>(row + 1)});
+    return BoundaryAt({.x = x, .y = 20.0 * static_cast<double>(row + 1)});
   }
   std::size_t Before(std::size_t byte) override {
     return byte == 0 ? 0 : byte - 1;
@@ -284,7 +284,7 @@ void TestKeysWithinASecondAreOneTypingStepToUndo() {
 void TestNothingTypedOrNoSuchAreaChangesNothing() {
   Rig rig("ab");
   Expect(!rig.input.Type(kArea, "", 100));
-  Expect(!rig.input.Type(FieldKey{1, 9}, "c", 100));
+  Expect(!rig.input.Type(FieldKey{.window = 1, .node = 9}, "c", 100));
   Expect(rig.Text() == "ab" && rig.sent.lines.empty());
   rig.input.RemoveArea(kArea);
   Expect(!rig.input.Type(kArea, "c", 100));
@@ -358,7 +358,8 @@ void TestAnEditStartsFromTheCaretTheModelHasNowNotTheEditorsOwn() {
 void TestEnterSubmitsAndATooLongTextIsRefused() {
   FieldRig rig("ab");
   Expect(rig.input.Enter(kField) && rig.sent.submitted == 1);
-  Expect(!rig.input.Enter(FieldKey{1, 9}) && rig.sent.submitted == 1);
+  Expect(!rig.input.Enter(FieldKey{.window = 1, .node = 9}) &&
+         rig.sent.submitted == 1);
   const std::string longer(120, 'x');
   Expect(!rig.input.TypeInField(kField, longer, 100));
   Expect(rig.model.text == "ab" && rig.sent.fields.empty());

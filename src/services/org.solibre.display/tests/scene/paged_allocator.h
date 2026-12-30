@@ -31,7 +31,7 @@ class PagedAllocator : public RopeAllocator {
     }
     void *memory = ::mmap(nullptr, bytes, PROT_READ | PROT_WRITE,
                           MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    regions_.push_back({memory, bytes});
+    regions_.push_back({.start = memory, .bytes = bytes});
     return memory;
   }
   void Deallocate(void *memory, std::size_t bytes) override {

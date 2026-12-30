@@ -48,7 +48,10 @@ StackState Stack(DocumentRig &rig) {
     return {};
   }
   const solibre::undo::UndoStack &stack = Notes(rig).UndoStack();
-  return {stack.CanUndo(), stack.CanRedo(), stack.IsClean(), stack.UndoName()};
+  return {.can_undo = stack.CanUndo(),
+          .can_redo = stack.CanRedo(),
+          .clean = stack.IsClean(),
+          .undo_name = stack.UndoName()};
 }
 
 // An Undo of the notes whose `Read` fails at the call.
@@ -58,14 +61,18 @@ void UndoFailing(DocumentRig &rig) {
   rig.log.read_error = std::nullopt;
 }
 
-// The turns of a call `act` makes and the two that follow it.
-Turns Then(std::function<void()> act) {
-  return {{std::move(act), {}}, {nullptr, {}}, {nullptr, {}}};
+// The turns of a call `call` makes and the two that follow it.
+Turns Then(std::function<void()> call) {
+  return {{.act = std::move(call), .sent = {}},
+          {.act = nullptr, .sent = {}},
+          {.act = nullptr, .sent = {}}};
 }
 
-// The turns of a message `sent` and the two that follow it.
-Turns Sending(app::FromWorker sent) {
-  return {{nullptr, {std::move(sent)}}, {nullptr, {}}, {nullptr, {}}};
+// The turns of a message `message` and the two that follow it.
+Turns Sending(app::FromWorker message) {
+  return {{.act = nullptr, .sent = {std::move(message)}},
+          {.act = nullptr, .sent = {}},
+          {.act = nullptr, .sent = {}}};
 }
 
 // The turns of `first`, then those of `then`.

@@ -21,7 +21,8 @@ namespace solibre::testing {
 /// Sends one message with any number of descriptors; the result of sendmsg.
 inline ssize_t SendWith(int fd, std::span<const std::byte> bytes,
                         const std::vector<int> &descriptors) {
-  iovec vector{const_cast<std::byte *>(bytes.data()), bytes.size()};
+  iovec vector{.iov_base = const_cast<std::byte *>(bytes.data()),
+               .iov_len = bytes.size()};
   const std::size_t room = sizeof(int) * descriptors.size();
   std::vector<char> control(CMSG_SPACE(room));
   msghdr header{};
@@ -31,7 +32,9 @@ inline ssize_t SendWith(int fd, std::span<const std::byte> bytes,
     header.msg_control = control.data();
     header.msg_controllen = control.size();
     auto *message = reinterpret_cast<cmsghdr *>(control.data());
-    *message = cmsghdr{CMSG_LEN(room), SOL_SOCKET, SCM_RIGHTS};
+    *message = cmsghdr{.cmsg_len = CMSG_LEN(room),
+                       .cmsg_level = SOL_SOCKET,
+                       .cmsg_type = SCM_RIGHTS};
     std::memcpy(CMSG_DATA(message), descriptors.data(), room);
   }
   return ::sendmsg(fd, &header, MSG_NOSIGNAL);

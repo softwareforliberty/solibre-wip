@@ -39,17 +39,18 @@ bool Bare(const kdl::Node &node) {
 // `app "<id>"` and nothing else.
 std::optional<StartupEntry> EntryOf(const kdl::Node &node) {
   if (node.name == kDesktopNode && Bare(node)) {
-    return StartupEntry{StartupEntry::Kind::kDesktop, {}};
+    return StartupEntry{.kind = StartupEntry::Kind::kDesktop, .text = {}};
   }
   const std::string *argument = OnlyArgument(node);
   if (argument == nullptr || argument->empty()) {
     return std::nullopt;
   }
   if (node.name == kClientNode && argument->size() <= kMaxStartupTitle) {
-    return StartupEntry{StartupEntry::Kind::kTestClient, *argument};
+    return StartupEntry{.kind = StartupEntry::Kind::kTestClient,
+                        .text = *argument};
   }
   if (node.name == kAppNode) {
-    return StartupEntry{StartupEntry::Kind::kApp, *argument};
+    return StartupEntry{.kind = StartupEntry::Kind::kApp, .text = *argument};
   }
   return std::nullopt;
 }
@@ -98,7 +99,7 @@ std::optional<StartupQueue::Due> StartupQueue::Next(Millis now) {
   started_at_ = now;
   shown_ = false;
   const std::size_t index = started_++;
-  return Due{index, entries_[index]};
+  return Due{.index = index, .entry = entries_[index]};
 }
 
 std::optional<StartupQueue::Millis> StartupQueue::NextDeadline() const {

@@ -99,10 +99,11 @@ void Watcher::Add(const std::string &path, const Subscription &subscription) {
 void Watcher::Watch(const Address &address) {
   const std::string root = layout_.Root(address.scope);
   const std::string app = layout_.AppPath(address);
-  Add(root, Subscription{address, address.app});
-  Add(app, Subscription{address, Layout::VersionFolder(address.version)});
+  Add(root, Subscription{.address = address, .next = address.app});
+  Add(app, Subscription{.address = address,
+                        .next = Layout::VersionFolder(address.version)});
   Add(layout_.VersionPath(address),
-      Subscription{address, Layout::FileName(address.name)});
+      Subscription{.address = address, .next = Layout::FileName(address.name)});
 }
 
 void Watcher::Unwatch(const Address &address) {

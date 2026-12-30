@@ -69,28 +69,28 @@ constexpr std::string_view kText = "aaaa bbbb cccc\nxy";
 
 void TestTheBoundaryNearestAPointIsOnTheLineItIsOn() {
   Fixture f(kText);
-  Expect(f.lines.BoundaryAt({24, 5}) == 2);
-  Expect(f.lines.BoundaryAt({26, 5}) == 3);
-  Expect(f.lines.BoundaryAt({4, 20}) == 10);
-  Expect(f.lines.BoundaryAt({4, 40}) == 15);
-  Expect(f.lines.BoundaryAt({1000, 5}) == 9);
+  Expect(f.lines.BoundaryAt({.x = 24, .y = 5}) == 2);
+  Expect(f.lines.BoundaryAt({.x = 26, .y = 5}) == 3);
+  Expect(f.lines.BoundaryAt({.x = 4, .y = 20}) == 10);
+  Expect(f.lines.BoundaryAt({.x = 4, .y = 40}) == 15);
+  Expect(f.lines.BoundaryAt({.x = 1000, .y = 5}) == 9);
 }
 
 void TestAPointAboveOrBelowTheTextIsTheFirstOrLastLines() {
   Fixture f(kText);
-  Expect(f.lines.BoundaryAt({-5, -50}) == 0);
-  Expect(f.lines.BoundaryAt({1000, 1000}) == 17);
-  Expect(f.lines.BoundaryAt({0, 1000}) == 15);
+  Expect(f.lines.BoundaryAt({.x = -5, .y = -50}) == 0);
+  Expect(f.lines.BoundaryAt({.x = 1000, .y = 1000}) == 17);
+  Expect(f.lines.BoundaryAt({.x = 0, .y = 1000}) == 15);
 }
 
 void TestTheGraphemeUnderAPointIsTheOneItsExtentHolds() {
   Fixture f(kText);
-  Expect(f.lines.GraphemeAt({24, 5}) == 2);
-  Expect(f.lines.GraphemeAt({26, 5}) == 2);
-  Expect(f.lines.GraphemeAt({29.9, 5}) == 2);
-  Expect(f.lines.GraphemeAt({30, 5}) == 3);
+  Expect(f.lines.GraphemeAt({.x = 24, .y = 5}) == 2);
+  Expect(f.lines.GraphemeAt({.x = 26, .y = 5}) == 2);
+  Expect(f.lines.GraphemeAt({.x = 29.9, .y = 5}) == 2);
+  Expect(f.lines.GraphemeAt({.x = 30, .y = 5}) == 3);
   // Past the paragraph's end it is the last grapheme.
-  Expect(f.lines.GraphemeAt({500, 40}) == 16);
+  Expect(f.lines.GraphemeAt({.x = 500, .y = 40}) == 16);
 }
 
 void TestACaretPlaceIsItsXItsLineAndTheLinesEnds() {
@@ -115,7 +115,7 @@ void TestAnEmptyTextHasOneEmptyLine() {
   Expect(place.begin == 0 && place.end == 0);
   Expect(!f.lines.Above(0, 0).has_value());
   Expect(!f.lines.Below(0, 0).has_value());
-  Expect(f.lines.BoundaryAt({50, 50}) == 0);
+  Expect(f.lines.BoundaryAt({.x = 50, .y = 50}) == 0);
 }
 
 void TestTheLineAboveAndBelowAreFoundAtTheNearestX() {

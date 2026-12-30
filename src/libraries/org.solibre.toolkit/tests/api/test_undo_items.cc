@@ -31,6 +31,7 @@ using solibre::testing::Expect;
 using solibre::testing::FailingMemory;
 using solibre::toolkit::AddUndoItems;
 using solibre::toolkit::Menu;
+using solibre::toolkit::testing::Batch;
 using solibre::toolkit::testing::Harness;
 using solibre::toolkit::testing::Messages;
 using solibre::toolkit::testing::SentOf;
@@ -64,15 +65,26 @@ struct Counter {
   }
 };
 
+// Has `counter`'s stack take one `Count` step of it in the next turn.
+void PostCountStepOn(Harness &harness, Counter &counter) {
+  harness.App().Post([&counter] {
+    Expect(
+        counter.stack->Register("Count", counter.Reversal(true)).has_value());
+  });
+}
+
 // Builds the Edit menu and has the app's stack take one `Count` step of
 // `counter` in the next turn.
 void PostACountStep(Harness &harness, Counter &counter) {
   static_cast<void>(EditMenu(harness));
   counter.stack = &harness.App().UndoStack();
-  harness.App().Post([&] {
-    Expect(
-        counter.stack->Register("Count", counter.Reversal(true)).has_value());
-  });
+  PostCountStepOn(harness, counter);
+}
+
+// A turn that registers, then window 1's focus, then a pick of Undo.
+std::vector<Batch> FocusAndUndo() {
+  return {Messages(), Messages(app::Focus{.window = 1, .focused = true}),
+          Messages(app::Picked{kUndoItem})};
 }
 
 // The last `set-menu` for the Edit menu: its items' titles and enabled
@@ -134,18 +146,19 @@ void TestTheActiveStackIsTheOneOfTheWindowThatLastHadFocus() {
   Expect(&first.UndoStack() == &own);
   Expect(&own != &harness.App().UndoStack());
   Expect(&second.UndoStack() != &own);
-  Counter in_first{&own};
-  Counter in_second{&second.UndoStack()};
+  Counter in_first{.stack = &own};
+  Counter in_second{.stack = &second.UndoStack()};
   harness.App().Post([&] {
     Expect(own.Register("First", in_first.Reversal(true)).has_value());
     Expect(second.UndoStack()
                .Register("Second", in_second.Reversal(true))
                .has_value());
   });
-  Expect(harness.Run({Messages(), Messages(app::Focus{1, true}),
-                      Messages(app::Picked{kUndoItem}),
-                      Messages(app::Focus{2, true}),
-                      Messages(app::Picked{kUndoItem})}) == 1);
+  // Then window 2's focus, and a pick of Undo again.
+  std::vector<Batch> turns = FocusAndUndo();
+  turns.emplace_back(Messages(app::Focus{.window = 2, .focused = true}));
+  turns.emplace_back(Messages(app::Picked{kUndoItem}));
+  Expect(harness.Run(turns) == 1);
   Expect(in_first.undone == 1 && in_second.undone == 1);
 }
 
@@ -157,12 +170,9 @@ void TestAWindowGivenAnotherStackActsOnThatStack() {
   UndoStack &shared = harness.App().UndoStack();
   window.SetUndoStack(shared);
   Expect(&window.UndoStack() == &shared);
-  Counter counter{&shared};
-  harness.App().Post([&] {
-    Expect(shared.Register("Count", counter.Reversal(true)).has_value());
-  });
-  Expect(harness.Run({Messages(), Messages(app::Focus{1, true}),
-                      Messages(app::Picked{kUndoItem})}) == 1);
+  Counter counter{.stack = &shared};
+  PostCountStepOn(harness, counter);
+  Expect(harness.Run(FocusAndUndo()) == 1);
   Expect(counter.undone == 1);
 }
 
@@ -217,17 +227,14 @@ void TestAHandlerThatClosesTheFocusedWindowEndsTheTurnSafely() {
   static_cast<void>(EditMenu(harness));
   auto &window = harness.MakeWindow();
   window.SetUndoStack(stack);
-  Counter counter{&stack};
+  Counter counter{.stack = &stack};
   stack.OnChanged([&] {
     if (stack.CanRedo()) {
       window.Close();
     }
   });
-  harness.App().Post([&] {
-    Expect(stack.Register("Count", counter.Reversal(true)).has_value());
-  });
-  Expect(harness.Run({Messages(), Messages(app::Focus{1, true}),
-                      Messages(app::Picked{kUndoItem})}) == 1);
+  PostCountStepOn(harness, counter);
+  Expect(harness.Run(FocusAndUndo()) == 1);
   Expect(counter.undone == 1 && stack.CanRedo());
 }
 
@@ -239,13 +246,10 @@ void TestAPickThatGivesNoMemoryChangesNothingAndTheStepStays() {
   static_cast<void>(EditMenu(harness));
   auto &window = harness.MakeWindow();
   window.SetUndoStack(stack);
-  Counter counter{&stack};
-  harness.App().Post([&] {
-    Expect(stack.Register("Count", counter.Reversal(true)).has_value());
-  });
+  Counter counter{.stack = &stack};
+  PostCountStepOn(harness, counter);
   harness.App().Post([&] { memory.FailFrom(0); });
-  Expect(harness.Run({Messages(), Messages(app::Focus{1, true}),
-                      Messages(app::Picked{kUndoItem})}) == 1);
+  Expect(harness.Run(FocusAndUndo()) == 1);
   Expect(counter.undone == 0 && stack.CanUndo());
   memory.FailFrom(-1);
   Expect(stack.Undo().has_value() && counter.undone == 1);

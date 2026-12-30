@@ -70,7 +70,12 @@ app::SetBox BoxNode(std::uint32_t node, std::int32_t x, std::int32_t y,
 }
 
 app::NodeAdd Add(std::uint32_t node, std::uint32_t parent, app::NodeKind kind) {
-  return app::NodeAdd{kWindow, node, parent, kind, 0, 0};
+  return app::NodeAdd{.window = kWindow,
+                      .node = node,
+                      .parent = parent,
+                      .kind = kind,
+                      .row = 0,
+                      .before = 0};
 }
 
 app::SetBox ButtonBox(std::uint32_t clicks) {
@@ -154,8 +159,13 @@ Client::Client(std::string title, int swatch_fd)
 std::vector<ClientMessage> Client::Window() const {
   std::vector<ClientMessage> messages;
   // Fixed in size, its size the minimum (R9).
-  messages.emplace_back(app::CreateWindow{kWindow, title_, kWidth, kHeight,
-                                          kWidth, kHeight, false});
+  messages.emplace_back(app::CreateWindow{.window = kWindow,
+                                          .title = title_,
+                                          .width = kWidth,
+                                          .height = kHeight,
+                                          .min_width = kWidth,
+                                          .min_height = kHeight,
+                                          .resizable = false});
   app::SetBox root = BoxNode(0, 0, 0, kWidth, kHeight);
   root.container.fill = "card.fill";
   messages.emplace_back(root);
@@ -194,7 +204,8 @@ std::vector<ClientMessage> Client::Window() const {
   swatch.window = kWindow;
   swatch.node = kSwatch;
   PlaceItem(swatch.item, 240, 152, kSwatchWidth, kSwatchHeight);
-  swatch.pixels = {swatch_fd_, static_cast<std::uint32_t>(kSwatchBytes)};
+  swatch.pixels = {.fd = swatch_fd_,
+                   .bytes = static_cast<std::uint32_t>(kSwatchBytes)};
   swatch.pixel_width = kSwatchWidth;
   swatch.pixel_height = kSwatchHeight;
   swatch.stride = kSwatchWidth * sizeof(std::uint32_t);
@@ -227,7 +238,8 @@ ClientStep Client::OnKey(const app::Key &key) {
 
 ClientStep Client::OnSession(const app::Session &session) const {
   ClientStep step;
-  step.send.emplace_back(app::Hello{app::kMinVersion, app::kMaxVersion});
+  step.send.emplace_back(app::Hello{.min_version = app::kMinVersion,
+                                    .max_version = app::kMaxVersion});
   step.send.emplace_back(app::Join{session.session});
   std::vector<ClientMessage> window = Window();
   std::ranges::move(window, std::back_inserter(step.send));

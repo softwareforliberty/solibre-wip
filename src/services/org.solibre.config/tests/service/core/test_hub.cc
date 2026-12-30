@@ -59,7 +59,7 @@ const char *const kDisplayApp = "org.solibre.display";
 
 AccessPolicy Policy() {
   return AccessPolicy{.app_uid = kApp,
-                      .systems = {{kDisplay, kDisplayApp}},
+                      .systems = {{.uid = kDisplay, .bundle = kDisplayApp}},
                       .reserved = {kDisplayApp, "org.solibre.accounts"}};
 }
 
@@ -446,7 +446,9 @@ void TestAWritePastTheValuesLimitIsRefusedLimitAndTheConnectionStays() {
   for (int i = 0; i < 9; ++i) {
     const std::string name = "k" + std::to_string(i);
     tree.Add(solibre::config::testing::KeyEntry(
-        name, solibre::config::Kind{solibre::config::Base::kString, false},
+        name,
+        solibre::config::Kind{.base = solibre::config::Base::kString,
+                              .list = false},
         Value::String(""), 0));
     keys.push_back(Pair(name, Value::String(std::string(3800, 'v'))));
   }
@@ -568,7 +570,9 @@ void TestChangeEventsPast256KiBEndTheConnectionAtOnce() {
   SchemaTree tree;
   tree.version = 2;
   solibre::config::KeySpec text = solibre::config::testing::KeyEntry(
-      "a", solibre::config::Kind{solibre::config::Base::kString, true},
+      "a",
+      solibre::config::Kind{.base = solibre::config::Base::kString,
+                            .list = true},
       Value::List({}), 0);
   text.constraints.max_count = 8;
   tree.Add(text);

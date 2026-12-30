@@ -45,7 +45,7 @@ AboutView::AboutView(toolkit::Application &application,
 
 bool AboutView::Show(const AboutContent &content) {
   Close();
-  const toolkit::Size size{kAboutWidth, kAboutHeight};
+  const toolkit::Size size{.width = kAboutWidth, .height = kAboutHeight};
   auto made = application_->CreateWindow(content.title, size,
                                          {.resizable = false, .minimum = size});
   if (!made) {

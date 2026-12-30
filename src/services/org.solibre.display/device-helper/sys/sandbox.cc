@@ -28,9 +28,10 @@ std::expected<void, int> EnterSandbox(const SandboxFolders &folders) {
   // A folder missing at the start has no descriptor, and no rule.
   std::vector<sandbox_path_rule> rules;
   for (const sandbox_path_rule &rule :
-       {sandbox_path_rule{folders.dri.Get(), kNode},
-        sandbox_path_rule{folders.input.Get(), kNode},
-        sandbox_path_rule{folders.seat.Get(), SANDBOX_PATH_REMOVE}}) {
+       {sandbox_path_rule{.fd = folders.dri.Get(), .rights = kNode},
+        sandbox_path_rule{.fd = folders.input.Get(), .rights = kNode},
+        sandbox_path_rule{.fd = folders.seat.Get(),
+                          .rights = SANDBOX_PATH_REMOVE}}) {
     if (rule.fd >= 0) {
       rules.push_back(rule);
     }

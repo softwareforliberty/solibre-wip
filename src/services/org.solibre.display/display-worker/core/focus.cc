@@ -54,7 +54,8 @@ struct Ring {
 };
 
 Ring RingOf(const ResolvedFrame &frame, std::optional<NodeId> current) {
-  return {Focusables(frame), current ? IndexOf(frame, *current) : std::nullopt};
+  return {.places = Focusables(frame),
+          .at = current ? IndexOf(frame, *current) : std::nullopt};
 }
 
 // The focusable node after `current`, or before it when not `forward`,

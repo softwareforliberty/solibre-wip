@@ -246,7 +246,7 @@ void TestTheContentLessThanTheNodeCannotMove() {
 
 void TestTheEaseTakesTheThemesDuration() {
   Scroller scroller = Over(100, 400);
-  scroller.SetTiming(ScrollTiming{320, 200});
+  scroller.SetTiming(ScrollTiming{.ease_ms = 320, .fade_ms = 200});
   scroller.OnScroll(Source::kWheel, 120, false, 0);
   Expect(Near(scroller.Offset(Ms(160)), 48 * Ease(app::Easing::kEaseOut, 0.5)));
   Expect(Near(scroller.Offset(Ms(320)), 48));
@@ -256,7 +256,7 @@ void TestTheEaseTakesTheThemesDuration() {
 
 void TestAnEaseOfNoDurationMovesAtOnce() {
   Scroller scroller = Over(100, 400);
-  scroller.SetTiming(ScrollTiming{0, 200});
+  scroller.SetTiming(ScrollTiming{.ease_ms = 0, .fade_ms = 200});
   scroller.OnScroll(Source::kWheel, 120, false, Ms(5));
   Expect(Near(scroller.Offset(Ms(5)), 48));
 }
@@ -466,7 +466,7 @@ void TestTheIndicatorFadesOutOverTheFadeDuration() {
   Expect(scroller.IndicatorOpacity(Ms(160 + 1000)) == 0);
   Expect(scroller.IndicatorOpacity(Ms(160 + 5000)) == 0);
   Scroller quick = Over(100, 400);
-  quick.SetTiming(ScrollTiming{160, 0});
+  quick.SetTiming(ScrollTiming{.ease_ms = 160, .fade_ms = 0});
   quick.OnScroll(Source::kWheel, 120, false, 0);
   Expect(quick.IndicatorOpacity(Ms(160 + 800)) == 1);
   Expect(quick.IndicatorOpacity(Ms(160 + 801)) == 0);
@@ -695,7 +695,7 @@ void TestTheBarFadesOverTheFadeDurationAndHasItsOwnDeadlineAndAnimation() {
   Expect(scroller.Animating(Ms(1999)));
   Expect(!scroller.Animating(Ms(2000)));
   Expect(!scroller.NextDeadline(Ms(1800)).has_value());
-  scroller.SetTiming(ScrollTiming{160, 0});
+  scroller.SetTiming(ScrollTiming{.ease_ms = 160, .fade_ms = 0});
   scroller.SetBarOver(true, Ms(3000));
   scroller.SetBarOver(false, Ms(3001));
   Expect(scroller.BarOpacity(Ms(3001 + 801)) == 0);

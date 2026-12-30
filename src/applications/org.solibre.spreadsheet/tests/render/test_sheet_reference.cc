@@ -41,7 +41,7 @@ using solibre::toolkit::testing::TypeInto;
 namespace app = solibre::toolkit::testing::app;
 
 constexpr std::uint32_t kWindow = 1;
-constexpr SizeD kWindowSize{800, 560};
+constexpr SizeD kWindowSize{.width = 800, .height = 560};
 
 // Commits `5` to the first cell, which edits the document, then types a
 // formula into the cell below, which opens the edit field over it.
@@ -74,8 +74,8 @@ void TestTheSmokeTestsBoxesAreTheCellsAndTheBar() {
   std::string wanted;
   const auto add = [&wanted](const std::string &name,
                              const solibre::display::RectF &box) {
-    const auto placed = solibre::display::RoundOut(
-        {box.x * 2, box.y * 2, box.width * 2, box.height * 2});
+    const auto placed =
+        solibre::display::RoundOut(solibre::display::ToDevice(box, 2));
     Expect(placed.width > 0 && placed.height > 0);
     wanted +=
         BoxFileLine(name, placed.x, placed.y, placed.width, placed.height);

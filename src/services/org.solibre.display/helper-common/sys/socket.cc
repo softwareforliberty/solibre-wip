@@ -24,7 +24,7 @@ constexpr int kListenBacklog = 1;
 constexpr mode_t kSocketUmask = 0777 & ~kSocketMode;
 
 SocketError Failed(int error) {
-  return SocketError{SocketError::Kind::kFailed, error};
+  return SocketError{.kind = SocketError::Kind::kFailed, .error = error};
 }
 
 // Removes what is at `path` unless it is a folder.
@@ -36,7 +36,8 @@ std::expected<void, SocketError> Clear(const std::string &path) {
                            : std::unexpected(Failed(errno));
   }
   if (S_ISDIR(info.st_mode)) {
-    return std::unexpected(SocketError{SocketError::Kind::kIsAFolder, 0});
+    return std::unexpected(
+        SocketError{.kind = SocketError::Kind::kIsAFolder, .error = 0});
   }
   if (::unlink(path.c_str()) != 0) {
     return std::unexpected(Failed(errno));

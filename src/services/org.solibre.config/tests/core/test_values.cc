@@ -51,11 +51,15 @@ KeySpec GroupOf(const std::string &path) {
 SchemaTree Tree() {
   SchemaTree tree;
   tree.version = 1;
-  tree.Add(KeyOf("first", Kind{Base::kBool, false}, Value::Bool(true)));
+  tree.Add(KeyOf("first", Kind{.base = Base::kBool, .list = false},
+                 Value::Bool(true)));
   tree.Add(GroupOf("g"));
-  tree.Add(KeyOf("g/second", Kind{Base::kInt, false}, Value::Int(7)));
-  tree.Add(KeyOf("g/third", Kind{Base::kString, false}, Value::String("x")));
-  tree.Add(KeyOf("fourth", Kind{Base::kDouble, false}, Value::Double(2.5)));
+  tree.Add(KeyOf("g/second", Kind{.base = Base::kInt, .list = false},
+                 Value::Int(7)));
+  tree.Add(KeyOf("g/third", Kind{.base = Base::kString, .list = false},
+                 Value::String("x")));
+  tree.Add(KeyOf("fourth", Kind{.base = Base::kDouble, .list = false},
+                 Value::Double(2.5)));
   return tree;
 }
 

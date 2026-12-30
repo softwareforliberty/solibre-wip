@@ -61,7 +61,7 @@ std::expected<void, Error> DesktopPort::Pick(std::size_t app,
   if (!Within(app::kPickApp, app) || !Within(app::kPickItem, item)) {
     return std::unexpected(Error::kOutOfRange);
   }
-  return Queue(app::Pick{static_cast<std::uint32_t>(app), item});
+  return Queue(app::Pick{.app = static_cast<std::uint32_t>(app), .item = item});
 }
 
 std::expected<void, Error> DesktopPort::RaiseWindow(std::uint32_t window) {
@@ -88,8 +88,13 @@ std::expected<void, Error> DesktopPort::OpenPopUp(
     std::uint32_t pop_up, std::uint32_t owner, int anchor, Point at,
     const std::vector<app::MenuItem> &items, int beside) {
   const auto queued =
-      Queue(app::OpenPopUp{pop_up, owner, anchor, at.x, at.y, beside,
-                           static_cast<std::uint32_t>(items.size())});
+      Queue(app::OpenPopUp{.pop_up = pop_up,
+                           .owner = owner,
+                           .anchor = anchor,
+                           .x = at.x,
+                           .y = at.y,
+                           .beside = beside,
+                           .count = static_cast<std::uint32_t>(items.size())});
   if (queued) {
     // The list is no change of its own, so it needs no room (R42).
     AppendItemBatches(ListOf::kPopUp, pop_up, items, waiting_);
@@ -106,7 +111,7 @@ std::expected<void, Error> DesktopPort::Queue(Message message) {
     return room;
   }
   pending_->Add(1);
-  waiting_.push_back({std::move(message), nullptr});
+  waiting_.push_back({.message = std::move(message), .pixels = nullptr});
   return {};
 }
 

@@ -6,6 +6,7 @@
 #include <variant>
 #include <vector>
 
+#include "menu_item_copy.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "scene/kept_messages.h"
@@ -20,8 +21,7 @@ std::vector<app::MenuItem> ItemsOf(const std::vector<worker::MenuItem> &items) {
   std::vector<app::MenuItem> given;
   given.reserve(items.size());
   for (const worker::MenuItem &item : items) {
-    given.push_back({item.item, item.title, item.enabled, item.shortcut,
-                     item.checkable, item.checked, item.submenu});
+    given.push_back(MenuItemAs<app::MenuItem>(item, item.submenu));
   }
   return given;
 }
@@ -43,7 +43,7 @@ std::optional<DesktopRequest> RequestOf(const app::FromApp &message) {
     return worker::OpenSettings{settings->app};
   }
   if (const auto *pick = std::get_if<app::Pick>(&message)) {
-    return worker::Pick{pick->app, pick->item};
+    return worker::Pick{.app = pick->app, .item = pick->item};
   }
   if (const auto *raise = std::get_if<app::RaiseWindow>(&message)) {
     return worker::RaiseWindow{raise->window};
@@ -71,25 +71,33 @@ bool OfAnyApp(const DesktopRequest &request) {
 std::optional<app::FromWorker> DesktopMessageOf(
     const worker::FromCore &message) {
   if (const auto *found = std::get_if<worker::FoundApp>(&message)) {
-    return app::FoundApp{found->app,  found->count,  found->id,
-                         found->name, found->bundle, found->icon};
+    return app::FoundApp{.app = found->app,
+                         .count = found->count,
+                         .id = found->id,
+                         .name = found->name,
+                         .bundle = found->bundle,
+                         .icon = found->icon};
   }
   if (const auto *state = std::get_if<worker::AppState>(&message)) {
-    return app::AppState{state->app, static_cast<app::RunState>(state->state),
-                         state->windows};
+    return app::AppState{.app = state->app,
+                         .state = static_cast<app::RunState>(state->state),
+                         .windows = state->windows};
   }
   if (const auto *focused = std::get_if<worker::FocusedApp>(&message)) {
-    return app::FocusedApp{focused->app, focused->settings};
+    return app::FocusedApp{.app = focused->app, .settings = focused->settings};
   }
   if (const auto *menu = std::get_if<worker::FocusedMenu>(&message)) {
-    return app::FocusedMenu{menu->menu, menu->title, menu->count};
+    return app::FocusedMenu{
+        .menu = menu->menu, .title = menu->title, .count = menu->count};
   }
   if (const auto *batch = std::get_if<worker::FocusedMenuItems>(&message)) {
-    return app::FocusedMenuItems{batch->target, batch->list, batch->count,
-                                 ItemsOf(batch->items)};
+    return app::FocusedMenuItems{.target = batch->target,
+                                 .list = batch->list,
+                                 .count = batch->count,
+                                 .items = ItemsOf(batch->items)};
   }
   if (const auto *end = std::get_if<worker::FocusedMenuItemsEnd>(&message)) {
-    return app::FocusedMenuItemsEnd{end->target, end->list};
+    return app::FocusedMenuItemsEnd{.target = end->target, .list = end->list};
   }
   if (std::holds_alternative<worker::FocusedMenusEnd>(message)) {
     return app::FocusedMenusEnd{};

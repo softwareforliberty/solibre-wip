@@ -387,7 +387,7 @@ std::expected<void, Error> Application::ShowAbout() {
   }
   const detail::AboutLines lines =
       detail::MakeAboutLines(impl_->environment.about, impl_->about_options);
-  const Size size{detail::kAboutWidth, lines.height};
+  const Size size{.width = detail::kAboutWidth, .height = lines.height};
   auto made =
       CreateWindow(lines.title, size, {.resizable = false, .minimum = size});
   if (!made) {
@@ -527,8 +527,11 @@ namespace {
 detail::WindowSpec SpecFor(std::string title, Size size,
                            const WindowOptions &options,
                            detail::WindowKind kind) {
-  detail::WindowSpec spec{std::move(title), size, options.minimum,
-                          options.resizable, kind};
+  detail::WindowSpec spec{.title = std::move(title),
+                          .size = size,
+                          .minimum = options.minimum,
+                          .resizable = options.resizable,
+                          .kind = kind};
   spec.buttons = static_cast<std::uint8_t>((options.buttons.close ? 1 : 0) |
                                            (options.buttons.minimize ? 2 : 0) |
                                            (options.buttons.zoom ? 4 : 0));

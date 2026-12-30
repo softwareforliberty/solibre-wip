@@ -45,7 +45,7 @@ TextChange Typed(std::string_view text) {
 // leaves nothing for the sanitizers.
 void TestAStackWithTypingStepsHeldIsDestroyedWithoutRunningThem() {
   Harness harness;
-  const FieldKey field{1, 3};
+  const FieldKey field{.window = 1, .node = 3};
   auto &window = harness.MakeWindow();
   auto joined = std::make_unique<UndoStack>();
   window.SetUndoStack(*joined);

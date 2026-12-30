@@ -28,7 +28,7 @@ using solibre::display::GlyphRun;
 using solibre::display::PixelRect;
 using solibre::display::RectF;
 
-constexpr Colour kInk{9, 8, 7, 255};
+constexpr Colour kInk{.red = 9, .green = 8, .blue = 7, .alpha = 255};
 
 // A run of two glyphs, 40 pixels wide, 20 high above the baseline and 5
 // below it.
@@ -37,8 +37,8 @@ GlyphRun Run() {
   mask->width = 8;
   mask->height = 10;
   GlyphRun run;
-  run.glyphs.push_back({mask, 0, 0});
-  run.glyphs.push_back({mask, 20, 0});
+  run.glyphs.push_back({.mask = mask, .x = 0, .y = 0});
+  run.glyphs.push_back({.mask = mask, .x = 20, .y = 0});
   run.ascender = 20;
   run.descender = -5;
   run.advance = 40;
@@ -52,23 +52,25 @@ const DrawGlyphs &Only(const DrawList &list) {
 
 void TestAStartLineBeginsAtTheBoxsLeft() {
   DrawList list;
-  DrawTextLine(list, Run(), RectF{10, 100, 200, 25}, Align::kStart, kInk,
-               std::nullopt);
+  DrawTextLine(list, Run(),
+               RectF{.x = 10, .y = 100, .width = 200, .height = 25},
+               Align::kStart, kInk, std::nullopt);
   CHECK(Only(list).origin.x == 10);
 }
 
 void TestACentreLineHasItsAdvanceCentredOnTheBoxsWidth() {
   DrawList list;
-  DrawTextLine(list, Run(), RectF{10, 100, 200, 25}, Align::kCentre, kInk,
-               std::nullopt);
+  DrawTextLine(list, Run(),
+               RectF{.x = 10, .y = 100, .width = 200, .height = 25},
+               Align::kCentre, kInk, std::nullopt);
   // (200 - 40) / 2 from the left.
   CHECK(Only(list).origin.x == 90);
 }
 
 void TestALineWiderThanItsBoxCentresPastItsLeftEdge() {
   DrawList list;
-  DrawTextLine(list, Run(), RectF{10, 100, 30, 25}, Align::kCentre, kInk,
-               std::nullopt);
+  DrawTextLine(list, Run(), RectF{.x = 10, .y = 100, .width = 30, .height = 25},
+               Align::kCentre, kInk, std::nullopt);
   CHECK(Only(list).origin.x == 5);
 }
 
@@ -76,26 +78,27 @@ void TestTheLineIsCentredOnTheBoxsHeightWithItsBaselineAnAscenderDown() {
   DrawList list;
   // The line is 25 high (20 and 5): a box 25 high puts the baseline 20 below
   // its top, a box 35 high 5 lower.
-  DrawTextLine(list, Run(), RectF{0, 100, 50, 25}, Align::kStart, kInk,
-               std::nullopt);
-  DrawTextLine(list, Run(), RectF{0, 100, 50, 35}, Align::kStart, kInk,
-               std::nullopt);
+  DrawTextLine(list, Run(), RectF{.x = 0, .y = 100, .width = 50, .height = 25},
+               Align::kStart, kInk, std::nullopt);
+  DrawTextLine(list, Run(), RectF{.x = 0, .y = 100, .width = 50, .height = 35},
+               Align::kStart, kInk, std::nullopt);
   CHECK(std::get<DrawGlyphs>(list.at(0)).origin.y == 120);
   CHECK(std::get<DrawGlyphs>(list.at(1)).origin.y == 125);
 }
 
 void TestABoxShorterThanTheLineCentresItAboveAndBelow() {
   DrawList list;
-  DrawTextLine(list, Run(), RectF{0, 100, 50, 15}, Align::kStart, kInk,
-               std::nullopt);
+  DrawTextLine(list, Run(), RectF{.x = 0, .y = 100, .width = 50, .height = 15},
+               Align::kStart, kInk, std::nullopt);
   CHECK(Only(list).origin.y == 115);
 }
 
 void TestTheColourClipAndGlyphsAreTheCallers() {
   DrawList list;
   const GlyphRun run = Run();
-  DrawTextLine(list, run, RectF{0, 0, 50, 25}, Align::kStart, kInk,
-               PixelRect{1, 2, 3, 4});
+  DrawTextLine(list, run, RectF{.x = 0, .y = 0, .width = 50, .height = 25},
+               Align::kStart, kInk,
+               PixelRect{.x = 1, .y = 2, .width = 3, .height = 4});
   const DrawGlyphs &glyphs = Only(list);
   CHECK(glyphs.colour == kInk);
   CHECK(glyphs.clip == (PixelRect{1, 2, 3, 4}));
@@ -109,8 +112,9 @@ void TestTheColourClipAndGlyphsAreTheCallers() {
 
 void TestAnEmptyLineStillAddsItsCommandAndKeepsNoClipWhenGivenNone() {
   DrawList list;
-  DrawTextLine(list, GlyphRun{}, RectF{0, 0, 50, 25}, Align::kStart, kInk,
-               std::nullopt);
+  DrawTextLine(list, GlyphRun{},
+               RectF{.x = 0, .y = 0, .width = 50, .height = 25}, Align::kStart,
+               kInk, std::nullopt);
   CHECK(!Only(list).clip.has_value());
   CHECK(Only(list).Bounds().Empty());
 }

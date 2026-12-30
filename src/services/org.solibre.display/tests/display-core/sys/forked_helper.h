@@ -108,7 +108,7 @@ inline constexpr std::size_t kLargestRequest = 4096;
 
 /// Waits until `fd` is readable.
 inline void WaitReadable(int fd) {
-  pollfd waiting{fd, POLLIN, 0};
+  pollfd waiting{.fd = fd, .events = POLLIN, .revents = 0};
   ::poll(&waiting, 1, -1);
 }
 

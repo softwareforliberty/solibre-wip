@@ -59,7 +59,7 @@ void BuildWithWidgets(solibre::toolkit::Window &window) {
   Ignore(root->get().SetFill("menu.fill"));
   Ignore(root->get().SetBorder("menu.border", 1));
   Ignore(root->get().SetPadding(Metric::Units(4)));
-  Ignore(root->get().SetMinSize({160, 0}));
+  Ignore(root->get().SetMinSize({.width = 160, .height = 0}));
   // Batch 3's menu is at most as wide as the desktop's Menus allow.
   Ignore(root->get().SetMaxSize(Length::Units(480), Length::Auto()));
   Ignore(root->get().SetAlign(Align::kStart));
@@ -77,8 +77,10 @@ void BuildWithWidgets(solibre::toolkit::Window &window) {
     bool enabled;
   };
   const std::array<Spec, 4> items{
-      Spec{"About Demo", "", true}, Spec{"", "", true},
-      Spec{"Quit Demo", "Super+Q", true}, Spec{"Hide", "", false}};
+      Spec{.title = "About Demo", .shortcut = "", .enabled = true},
+      Spec{.title = "", .shortcut = "", .enabled = true},
+      Spec{.title = "Quit Demo", .shortcut = "Super+Q", .enabled = true},
+      Spec{.title = "Hide", .shortcut = "", .enabled = false}};
   for (const Spec &item : items) {
     if (item.title.empty()) {
       const auto row = root->get().Add(std::make_unique<Column>());
@@ -214,10 +216,14 @@ void TestTheWorkersMenuIsTheSceneTheWidgetsSent() {
 
   const Scene widgets = SceneOf(harness.Platform().Sent());
 
-  auto made = PopUpMenu::Make({{1, "About Demo", true, ""},
-                               {0, "", true, ""},
-                               {2, "Quit Demo", true, "Super+Q"},
-                               {3, "Hide", false, ""}});
+  auto made = PopUpMenu::Make(
+      {{.item = 1, .title = "About Demo", .enabled = true, .shortcut = ""},
+       {.item = 0, .title = "", .enabled = true, .shortcut = ""},
+       {.item = 2,
+        .title = "Quit Demo",
+        .enabled = true,
+        .shortcut = "Super+Q"},
+       {.item = 3, .title = "Hide", .enabled = false, .shortcut = ""}});
   Expect(made.has_value());
   auto menu = std::move(*made);
   const Scene built = SceneOf(menu.Build(1));

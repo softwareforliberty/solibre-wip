@@ -151,9 +151,14 @@ void TestAClickOnATabSelectsItAndTellsOnSelectedOnce() {
   Expect(probe.Run() == 1);
   const std::uint32_t second = TabButton(probe, "Two");
 
-  Expect(harness.Run({Messages(
-             app::Region{1, second, app::RegionKind::kClicked, 1},
-             app::Region{1, second, app::RegionKind::kClicked, 1})}) == 1);
+  Expect(harness.Run({Messages(app::Region{.window = 1,
+                                           .region = second,
+                                           .kind = app::RegionKind::kClicked,
+                                           .count = 1},
+                               app::Region{.window = 1,
+                                           .region = second,
+                                           .kind = app::RegionKind::kClicked,
+                                           .count = 1})}) == 1);
 
   Expect(heard == std::vector<std::size_t>{1});
   Expect(tabs.Selected() == std::optional<std::size_t>(1));

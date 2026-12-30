@@ -172,17 +172,18 @@ const OneOf<Tool> kTools{{Tool::kBrush, "brush"}, {Tool::kPen, "pen"}};
 // Version 1, whose `count` runs to `top`, so that a second schema can differ
 // from it (R38).
 Schema<SettingsV1> SchemaV1(std::int64_t top = 100) {
-  auto built =
-      Schema<SettingsV1>::Builder(1)
-          .Key("count", &SettingsV1::count, Range{std::int64_t{0}, top})
-          .Key("title", &SettingsV1::title, MaxLength{32})
-          .Key("tool", &SettingsV1::tool, kTools)
-          .Group("group", &SettingsV1::group,
-                 [](auto &group) {
-                   group.Key("zoom", &SettingsV1::Group::zoom, Range{0.5, 8.0});
-                 })
-          .Key("tags", &SettingsV1::tags, MaxCount{4})
-          .Build();
+  auto built = Schema<SettingsV1>::Builder(1)
+                   .Key("count", &SettingsV1::count,
+                        Range<std::int64_t>{.min = 0, .max = top})
+                   .Key("title", &SettingsV1::title, MaxLength{32})
+                   .Key("tool", &SettingsV1::tool, kTools)
+                   .Group("group", &SettingsV1::group,
+                          [](auto &group) {
+                            group.Key("zoom", &SettingsV1::Group::zoom,
+                                      Range<double>{.min = 0.5, .max = 8.0});
+                          })
+                   .Key("tags", &SettingsV1::tags, MaxCount{4})
+                   .Build();
   CHECK(built.has_value());
   return *built;
 }
@@ -191,11 +192,13 @@ Schema<SettingsV1> SchemaV1(std::int64_t top = 100) {
 // builder.
 template <typename Builder>
 Builder &AddSettingsV2Keys(Builder &builder) {
-  return builder.Key("count", &SettingsV2::count, Range{0, 100})
+  return builder
+      .Key("count", &SettingsV2::count, Range<int>{.min = 0, .max = 100})
       .Key("title", &SettingsV2::title, MaxLength{32})
       .Group("group", &SettingsV2::group,
              [](auto &group) {
-               group.Key("zoom", &SettingsV2::Group::zoom, Range{0.5, 8.0});
+               group.Key("zoom", &SettingsV2::Group::zoom,
+                         Range<double>{.min = 0.5, .max = 8.0});
                group.Key("tool", &SettingsV2::Group::tool, kTools);
              })
       .Key("tags", &SettingsV2::tags, MaxCount{4});
@@ -346,13 +349,15 @@ class Harness {
       ::close(log_fd);
     }
     StderrLog log;
-    const Layout layout(ScopeRoots{edition_.string(), machine_.string()});
+    const Layout layout(
+        ScopeRoots{.edition = edition_.string(), .machine = machine_.string()});
     AccessPolicy policy;
     policy.app_uid = kAppUid;
-    policy.systems = {{kDisplayUid, kDisplay}, {kPinnedUid, kPinned}};
+    policy.systems = {{.uid = kDisplayUid, .bundle = kDisplay},
+                      {.uid = kPinnedUid, .bundle = kPinned}};
     policy.reserved = {kDisplay, kAccounts, kPinned};
     const Tree tree(
-        layout, Owner{::geteuid(), ::getegid()},
+        layout, Owner{.uid = ::geteuid(), .gid = ::getegid()},
         [&policy](std::string_view app) {
           return std::ranges::find(policy.reserved, app) !=
                  policy.reserved.end();

@@ -57,7 +57,8 @@ struct Sheet {
   void Set(std::uint32_t row, std::uint32_t column, std::string_view text,
            app::CellKind kind = kStart) {
     GridGroup group(DefaultRopeAllocator());
-    Expect(group.Add({row, column, kind, text}));
+    Expect(
+        group.Add({.row = row, .column = column, .kind = kind, .text = text}));
     Expect(cells.Apply(group));
   }
 
@@ -75,7 +76,7 @@ struct Sheet {
 std::string TextAt(const GridShown &shown, std::uint32_t row,
                    std::uint32_t column) {
   for (const auto &cell : shown.cells) {
-    if (cell.cell == CellPos{row, column}) {
+    if (cell.cell == CellPos{.row = row, .column = column}) {
       return cell.text;
     }
   }
@@ -110,7 +111,7 @@ void TestOnlyTheCellsInViewAreShown() {
   Expect(TextAt(top, 21, 0) == "none");
   Expect(TextAt(top, 0, 8) == "none");
   Expect(top.cells.front().box.x == 48 && top.cells.front().box.y == 24);
-  sheet.view.Reveal({30, 10}, 0);
+  sheet.view.Reveal({.row = 30, .column = 10}, 0);
   const GridShown scrolled = sheet.Shown();
   Expect(TextAt(scrolled, 30, 10) == "x");
   Expect(TextAt(scrolled, 0, 0) == "none");
@@ -122,7 +123,7 @@ void TestACellWithNoTextIsNotListed() {
   sheet.Set(1, 1, "a");
   const GridShown shown = sheet.Shown();
   Expect(shown.cells.size() == 1);
-  Expect(shown.cells.front().cell == CellPos{1, 1});
+  Expect(shown.cells.front().cell == CellPos{.row = 1, .column = 1});
   Expect(shown.cells.front().box.x == 48 + 100);
   Expect(shown.cells.front().box.y == 24 + 24);
   Expect(!shown.cells.front().at_end);
@@ -182,8 +183,8 @@ void TestWhatTheAppDrewSelectsAndShowsTheSelectedCell() {
   Sheet sheet;
   sheet.Set(0, 0, "3", kNumber);
   sheet.Set(1, 1, "old");
-  sheet.drawn.Select({1, 1});
-  Expect(sheet.Shown().selection.x == CellBox({1, 1}).x);
+  sheet.drawn.Select({.row = 1, .column = 1});
+  Expect(sheet.Shown().selection.x == CellBox({.row = 1, .column = 1}).x);
   Expect(sheet.Shown().columns[1].selected);
   Expect(sheet.Shown().rows[1].selected);
   sheet.drawn.SetPending("ab", true, false);
@@ -198,11 +199,11 @@ void TestWhatTheAppDrewSelectsAndShowsTheSelectedCell() {
 void TestACommitIsDrawnUntilTheCellIsSet() {
   Sheet sheet;
   sheet.Set(0, 0, "3", kNumber);
-  sheet.drawn.SetCommit({0, 0}, "4", true);
+  sheet.drawn.SetCommit({.row = 0, .column = 0}, "4", true);
   Expect(TextAt(sheet.Shown(), 0, 0) == "34");
-  sheet.drawn.SetCommit({0, 0}, "5", false);
+  sheet.drawn.SetCommit({.row = 0, .column = 0}, "5", false);
   Expect(TextAt(sheet.Shown(), 0, 0) == "5");
-  const auto set = std::to_array<CellPos>({{0, 0}});
+  const auto set = std::to_array<CellPos>({{.row = 0, .column = 0}});
   sheet.drawn.CellsSet(set);
   Expect(TextAt(sheet.Shown(), 0, 0) == "3");
   Expect(sheet.Shown().cells[0].at_end);
@@ -210,16 +211,16 @@ void TestACommitIsDrawnUntilTheCellIsSet() {
 
 void TestAResizeHoldsWhatWasDrawnInsideTheGrid() {
   Sheet sheet;
-  sheet.drawn.Select({5, 6});
-  sheet.drawn.SetCommit({0, 0}, "4", false);
+  sheet.drawn.Select({.row = 5, .column = 6});
+  sheet.drawn.SetCommit({.row = 0, .column = 0}, "4", false);
   sheet.drawn.Resize(3, 4);
-  Expect(sheet.drawn.Selected() == CellPos{2, 3});
-  Expect(!sheet.drawn.CommitText({0, 0}).has_value());
+  Expect(sheet.drawn.Selected() == CellPos{.row = 2, .column = 3});
+  Expect(!sheet.drawn.CommitText({.row = 0, .column = 0}).has_value());
 }
 
 void TestHeadersAreLettersAndNumbersWithTheSelectedOneMarked() {
   Sheet sheet;
-  sheet.drawn.Select({2, 1});
+  sheet.drawn.Select({.row = 2, .column = 1});
   const GridShown shown = sheet.Shown();
   Expect(shown.columns.size() == 8);
   Expect(shown.columns[0].text == "A" && !shown.columns[0].selected);
@@ -248,13 +249,13 @@ void TestHeadersScrollOnlyAlongTheirAxis() {
 
 void TestARevealScrollsTheLeastItMust() {
   Sheet sheet;
-  sheet.view.Reveal({10, 3}, 0);
+  sheet.view.Reveal({.row = 10, .column = 3}, 0);
   Expect(sheet.view.ScrollX(0) == 0 && sheet.view.ScrollY(0) == 0);
-  sheet.view.Reveal({30, 0}, 0);
+  sheet.view.Reveal({.row = 30, .column = 0}, 0);
   Expect(sheet.view.ScrollY(0) == 31 * 24 - 484);
-  sheet.view.Reveal({30, 10}, 0);
+  sheet.view.Reveal({.row = 30, .column = 10}, 0);
   Expect(sheet.view.ScrollX(0) == 11 * 100 - 740);
-  sheet.view.Reveal({0, 0}, 0);
+  sheet.view.Reveal({.row = 0, .column = 0}, 0);
   Expect(sheet.view.ScrollX(0) == 0 && sheet.view.ScrollY(0) == 0);
 }
 
@@ -282,7 +283,7 @@ void TestATouchpadScrollsBothWaysAtOnce() {
 
 void TestTheEditFieldFollowsTheScrollAndIsClipped() {
   Sheet sheet;
-  const CellPos cell{30, 10};
+  const CellPos cell{.row = 30, .column = 10};
   sheet.view.Reveal(cell, 0);
   const auto place = sheet.view.EditFieldBox(cell, 0);
   Expect(place.visible);
@@ -297,7 +298,7 @@ void TestTheEditFieldFollowsTheScrollAndIsClipped() {
 void TestAPartlyHiddenEditFieldShowsOnlyItsVisiblePart() {
   Sheet sheet;
   sheet.view.Y().ScrollBy(60, 0);
-  const auto place = sheet.view.EditFieldBox({2, 0}, 0);
+  const auto place = sheet.view.EditFieldBox({.row = 2, .column = 0}, 0);
   Expect(place.visible);
   Expect(place.box.y == 24 + 48 - 60);
   Expect(place.shown.y == 24 && place.shown.height == 12);
@@ -307,11 +308,11 @@ void TestAPartlyHiddenEditFieldShowsOnlyItsVisiblePart() {
 void TestAWhollyHiddenEditFieldIsNotVisible() {
   Sheet sheet;
   sheet.view.Y().ScrollBy(5000, 0);
-  Expect(!sheet.view.EditFieldBox({0, 0}, 0).visible);
-  Expect(!sheet.view.EditFieldBox({999, 25}, 0).visible);
+  Expect(!sheet.view.EditFieldBox({.row = 0, .column = 0}, 0).visible);
+  Expect(!sheet.view.EditFieldBox({.row = 999, .column = 25}, 0).visible);
   Sheet across;
   across.view.X().ScrollBy(1000, 0);
-  Expect(!across.view.EditFieldBox({0, 0}, 0).visible);
+  Expect(!across.view.EditFieldBox({.row = 0, .column = 0}, 0).visible);
 }
 
 void TestEachBarShowsOnlyForContentLargerThanTheArea() {

@@ -182,7 +182,8 @@ solibre::display::RectF Placed(const Rig &rig,
 
 // A click of `count` on the node holding `text`.
 void ClickOn(Rig &rig, const std::string &text, int count = 1) {
-  const auto layout = rig.Worker().Laid(Scene(rig), SizeD{600, 440});
+  const auto layout =
+      rig.Worker().Laid(Scene(rig), SizeD{.width = 600, .height = 440});
   const std::uint32_t node = TextNode(rig.Loop(), text);
   Expect(node != 0);
   solibre::toolkit::testing::FocusWindow(rig, kWindow);
@@ -202,11 +203,14 @@ constexpr std::uint32_t kSuperKey = solibre::display::keysym::kSuperLeft;
 void PressText(Rig &rig, const std::string &text) {
   namespace worker_if = solibre::display::protocol::worker;
   solibre::toolkit::testing::FocusWindow(rig, kWindow);
-  Expect(rig.Worker()
-             .Core()
-             .OnCore(worker_if::Key{
-                 kWindow, static_cast<std::uint32_t>(text[0]), text, true})
-             .has_value());
+  Expect(
+      rig.Worker()
+          .Core()
+          .OnCore(worker_if::Key{.window = kWindow,
+                                 .keysym = static_cast<std::uint32_t>(text[0]),
+                                 .text = text,
+                                 .pressed = true})
+          .has_value());
 }
 
 // Gives the window focus and a press of the key with the keysym.
@@ -227,6 +231,13 @@ void ThenOpenIsThenPress(Rig &rig, bool enabled, std::uint32_t key) {
 // chooser is shown.
 std::string LastRead(const Rig &rig) {
   return rig.folders.reads.empty() ? std::string() : rig.folders.reads.back();
+}
+
+// The Save window's one answer, expecting exactly one: none when there was
+// none.
+std::optional<SaveTarget> OnlySave(const Rig &rig) {
+  Expect(rig.answers.saves.size() == 1);
+  return rig.answers.saves.empty() ? std::nullopt : rig.answers.saves.front();
 }
 
 // Covers: spreadsheet R32, R53: a Save window of 600 by 440, not resizable,
@@ -271,13 +282,20 @@ void TestTheListBeginsWhereTheSpecSays() {
     std::string begins;
   };
   const std::vector<Case> cases = {
-      {kHome + "/downloads", kHome + "/documents/notes.csv",
-       kHome + "/downloads"},
-      {"", kHome + "/documents/sub/deep.csv", kHome + "/documents/sub"},
-      {"", kHome + "/notes.csv", kHome + "/documents"},
-      {"", "/elsewhere/notes.csv", kHome + "/documents"},
-      {"", "", kHome + "/documents"},
-      {"/elsewhere", "", kHome + "/documents"}};
+      {.folder = kHome + "/downloads",
+       .path = kHome + "/documents/notes.csv",
+       .begins = kHome + "/downloads"},
+      {.folder = "",
+       .path = kHome + "/documents/sub/deep.csv",
+       .begins = kHome + "/documents/sub"},
+      {.folder = "",
+       .path = kHome + "/notes.csv",
+       .begins = kHome + "/documents"},
+      {.folder = "",
+       .path = "/elsewhere/notes.csv",
+       .begins = kHome + "/documents"},
+      {.folder = "", .path = "", .begins = kHome + "/documents"},
+      {.folder = "/elsewhere", .path = "", .begins = kHome + "/documents"}};
   for (const Case &each : cases) {
     Rig rig;
     Expect(rig.chooser->ShowSave("a.csv", each.folder, each.path));
@@ -315,14 +333,13 @@ void TestSaveIsEnabledByTheName() {
 void TestSaveAnswersTheFolderAndTheNameOnce() {
   Rig rig;
   Expect(rig.chooser->ShowSave("sums.csv", kHome + "/documents/sub", ""));
-  rig.Loop().Then(
-      [&rig] { ClickButton(rig, kWindow, SizeD{600, 440}, "Save"); });
+  rig.Loop().Then([&rig] {
+    ClickButton(rig, kWindow, SizeD{.width = 600, .height = 440}, "Save");
+  });
 
   rig.RunWithNothingRejected();
 
-  Expect(rig.answers.saves.size() == 1);
-  const std::optional<SaveTarget> target =
-      rig.answers.saves.empty() ? std::nullopt : rig.answers.saves.front();
+  const std::optional<SaveTarget> target = OnlySave(rig);
   if (!target) {
     Expect(false);
     return;
@@ -522,7 +539,7 @@ void TestTheOpenWindowSearchesAndJumpsByKey() {
     Expect(!Enabled(rig, "Open"));
     Expect(rig.Worker()
                .Core()
-               .OnCore(worker_if::Focus{kWindow, false})
+               .OnCore(worker_if::Focus{.window = kWindow, .focused = false})
                .has_value());
   });
   rig.Loop().Then([&rig] {
@@ -567,7 +584,10 @@ void ReleaseKey(Rig &rig, std::uint32_t keysym) {
   namespace worker_if = solibre::display::protocol::worker;
   Expect(rig.Worker()
              .Core()
-             .OnCore(worker_if::Key{kWindow, keysym, "", false})
+             .OnCore(worker_if::Key{.window = kWindow,
+                                    .keysym = keysym,
+                                    .text = "",
+                                    .pressed = false})
              .has_value());
 }
 
@@ -735,7 +755,8 @@ solibre::display::NodeId ListNode(const Rig &rig) {
 
 // The height of the list, as laid out in the window.
 double ListHeight(Rig &rig) {
-  const auto layout = rig.Worker().Laid(Scene(rig), SizeD{600, 440});
+  const auto layout =
+      rig.Worker().Laid(Scene(rig), SizeD{.width = 600, .height = 440});
   return BoxOf(layout, ListNode(rig)).height;
 }
 
@@ -749,7 +770,8 @@ void TestTheLineSitsBelowTheListAndShortensIt() {
   rig.Loop().Then([&rig, &plain] { plain = ListHeight(rig); });
   GoToText(rig, "x");
   rig.Loop().Then([&rig, &plain] {
-    const auto layout = rig.Worker().Laid(Scene(rig), SizeD{600, 440});
+    const auto layout =
+        rig.Worker().Laid(Scene(rig), SizeD{.width = 600, .height = 440});
     const auto list = BoxOf(layout, ListNode(rig));
     const auto line = BoxOf(layout, TextNodeStartingWith(rig, kNoFolderLine));
     const auto open = BoxOf(layout, ButtonWith(rig.Loop(), "Open"));
@@ -800,7 +822,7 @@ void TestAClickOnARowOrASidebarButtonClosesTheField() {
       if (row) {
         ClickOn(rig, "sub");
       } else {
-        ClickButton(rig, kWindow, SizeD{600, 440}, "Videos");
+        ClickButton(rig, kWindow, SizeD{.width = 600, .height = 440}, "Videos");
       }
     });
     Settle(rig, 100'000);
@@ -872,12 +894,10 @@ void TestAHiddenFolderIsShownAndSavedInto() {
     // Enter answered nothing: the window is still there.
     Expect(rig.Loop().Mirror().Committed(kWindow) != nullptr);
     Expect(rig.answers.saves.empty());
-    ClickButton(rig, kWindow, SizeD{600, 440}, "Save");
+    ClickButton(rig, kWindow, SizeD{.width = 600, .height = 440}, "Save");
   });
   rig.RunWithNothingRejected();
-  Expect(rig.answers.saves.size() == 1);
-  const std::optional<SaveTarget> saved =
-      rig.answers.saves.empty() ? std::nullopt : rig.answers.saves.front();
+  const std::optional<SaveTarget> saved = OnlySave(rig);
   Expect(saved.has_value());
   if (saved) {
     Expect(saved->folder == kHome + "/.notes");

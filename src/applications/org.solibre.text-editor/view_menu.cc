@@ -52,7 +52,7 @@ void ViewMenu::AddMenu() {
 ViewMenu::Follower ViewMenu::Follow(toolkit::StatusBar &bar) {
   bar.SetShown(shown_);
   const std::uint64_t id = next_id_++;
-  followed_.push_back({id, &bar});
+  followed_.push_back({.id = id, .bar = &bar});
   return {*this, id};
 }
 

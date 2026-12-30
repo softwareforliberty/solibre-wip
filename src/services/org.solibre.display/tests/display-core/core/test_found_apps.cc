@@ -38,7 +38,8 @@ std::string Field(const Found &found, std::size_t index,
                                    : std::string();
 }
 
-const RootPaths kRoots{"/system/current/applications", "/applications"};
+const RootPaths kRoots{.edition = "/system/current/applications",
+                       .machine = "/applications"};
 const std::string kEdition = "display-core: /system/current/applications/";
 
 std::string Manifest(const std::string &id, const std::string &name) {
@@ -47,7 +48,10 @@ std::string Manifest(const std::string &id, const std::string &name) {
 
 BundleEntry Bundle(BundleRoot root, const std::string &name,
                    const std::string &id, const std::string &app_name) {
-  return {root, name, true, Manifest(id, app_name)};
+  return {.root = root,
+          .name = name,
+          .folder = true,
+          .manifest = Manifest(id, app_name)};
 }
 
 BundleEntry Edition(const std::string &name, const std::string &id,
@@ -57,25 +61,32 @@ BundleEntry Edition(const std::string &name, const std::string &id,
 
 void TestAnAppRemembersWhichFormatsItOpens() {
   const BundleEntry opener{
-      BundleRoot::kEdition, "a.app", true,
-      std::string("app id=\"org.a.one\" name=\"One\" entry=\"x\" "
-                  "opens=\"text\"\n")};
+      .root = BundleRoot::kEdition,
+      .name = "a.app",
+      .folder = true,
+      .manifest = std::string("app id=\"org.a.one\" name=\"One\" entry=\"x\" "
+                              "opens=\"text\"\n")};
   const Found found =
       FindApps({opener, Edition("b.app", "org.a.two", "Two")}, kRoots);
   Expect(found.apps.Size() == 2);
   Expect(found.apps.At(0).opens.Has(DocumentFormat::kText) &&
          !found.apps.At(0).opens.Has(DocumentFormat::kCsv));
   Expect(found.apps.At(1).opens.Empty());
-  const BundleEntry bad{BundleRoot::kEdition, "c.app", true,
-                        std::string("app id=\"org.a.c\" name=\"C\" entry=\"x\" "
-                                    "opens=\"image\"\n")};
+  const BundleEntry bad{
+      .root = BundleRoot::kEdition,
+      .name = "c.app",
+      .folder = true,
+      .manifest = std::string("app id=\"org.a.c\" name=\"C\" entry=\"x\" "
+                              "opens=\"image\"\n")};
   const Found refused = FindApps({bad}, kRoots);
   Expect(refused.apps.Size() == 0 && refused.lines.size() == 1);
   Expect(Line(refused, 0) == kEdition + "c.app/manifest.kdl: invalid opens");
   const BundleEntry sheet{
-      BundleRoot::kEdition, "d.app", true,
-      std::string("app id=\"org.a.d\" name=\"D\" entry=\"x\" "
-                  "opens=\"csv text\"\n")};
+      .root = BundleRoot::kEdition,
+      .name = "d.app",
+      .folder = true,
+      .manifest = std::string("app id=\"org.a.d\" name=\"D\" entry=\"x\" "
+                              "opens=\"csv text\"\n")};
   const Found both = FindApps({sheet}, kRoots);
   Expect(both.apps.Size() == 1);
   Expect(both.apps.At(0).opens.Has(DocumentFormat::kText) &&
@@ -85,9 +96,12 @@ void TestAnAppRemembersWhichFormatsItOpens() {
 // Covers: toolkit-parts R31: a found app remembers its About values.
 void TestAnAppRemembersItsAboutValues() {
   const BundleEntry about{
-      BundleRoot::kEdition, "a.app", true,
-      std::string("app id=\"org.a.one\" name=\"One\" entry=\"x\" "
-                  "version=\"1.2\" website=\"https://one.example\"\n")};
+      .root = BundleRoot::kEdition,
+      .name = "a.app",
+      .folder = true,
+      .manifest =
+          std::string("app id=\"org.a.one\" name=\"One\" entry=\"x\" "
+                      "version=\"1.2\" website=\"https://one.example\"\n")};
   const Found found =
       FindApps({about, Edition("b.app", "org.a.two", "Two")}, kRoots);
   Expect(found.apps.Size() == 2);
@@ -95,9 +109,12 @@ void TestAnAppRemembersItsAboutValues() {
          found.apps.At(0).about.website == "https://one.example" &&
          found.apps.At(0).about.build.empty());
   Expect(found.apps.At(1).about.version.empty());
-  const BundleEntry bad{BundleRoot::kEdition, "c.app", true,
-                        std::string("app id=\"org.a.c\" name=\"C\" "
-                                    "entry=\"x\" website=\"http://c\"\n")};
+  const BundleEntry bad{
+      .root = BundleRoot::kEdition,
+      .name = "c.app",
+      .folder = true,
+      .manifest = std::string("app id=\"org.a.c\" name=\"C\" "
+                              "entry=\"x\" website=\"http://c\"\n")};
   const Found refused = FindApps({bad}, kRoots);
   Expect(refused.apps.Size() == 0 && refused.lines.size() == 1);
   Expect(Line(refused, 0) == kEdition + "c.app/manifest.kdl: invalid website");
@@ -109,7 +126,10 @@ std::string ThemeManifest(const std::string &id) {
 
 BundleEntry Claim(BundleRoot root, const std::string &name,
                   const std::string &id) {
-  return {root, name, true, ThemeManifest(id)};
+  return {.root = root,
+          .name = name,
+          .folder = true,
+          .manifest = ThemeManifest(id)};
 }
 
 void TestOnlyAClaimInTheEditionsBundleHoldsTheThemeRight() {
@@ -137,20 +157,31 @@ void TestABuiltInIdReplacedFromTheMachineLosesTheThemeRight() {
 }
 
 void TestAnInvalidRightsSkipsTheBundleWithItsLine() {
-  const BundleEntry bad{BundleRoot::kEdition, "a.app", true,
-                        std::string("app id=\"org.a.one\" name=\"N\" "
-                                    "entry=\"x\" rights=\"root\"\n")};
+  const BundleEntry bad{
+      .root = BundleRoot::kEdition,
+      .name = "a.app",
+      .folder = true,
+      .manifest = std::string("app id=\"org.a.one\" name=\"N\" "
+                              "entry=\"x\" rights=\"root\"\n")};
   const Found found = FindApps({bad}, kRoots);
   Expect(found.apps.Size() == 0 && found.lines.size() == 1);
   Expect(Line(found, 0) == kEdition + "a.app/manifest.kdl: invalid rights");
 }
 
 void TestEachSkippedEntryPrintsOneLineInByteOrder() {
-  const BundleEntry link{BundleRoot::kEdition, "link.app", false, {}};
-  const BundleEntry bad{BundleRoot::kEdition, "bad.app", true,
-                        std::string("other id=\"a.b\"")};
-  const BundleEntry missing{BundleRoot::kEdition, "gone.app", true,
-                            std::unexpected(std::string("No such file"))};
+  const BundleEntry link{.root = BundleRoot::kEdition,
+                         .name = "link.app",
+                         .folder = false,
+                         .manifest = {}};
+  const BundleEntry bad{.root = BundleRoot::kEdition,
+                        .name = "bad.app",
+                        .folder = true,
+                        .manifest = std::string("other id=\"a.b\"")};
+  const BundleEntry missing{
+      .root = BundleRoot::kEdition,
+      .name = "gone.app",
+      .folder = true,
+      .manifest = std::unexpected(std::string("No such file"))};
   const Found found = FindApps({link, missing, bad}, kRoots);
   Expect(found.apps.Size() == 0);
   Expect(found.lines.size() == 3);
@@ -160,8 +191,14 @@ void TestEachSkippedEntryPrintsOneLineInByteOrder() {
 }
 
 void TestAnEntryThatIsNotNamedAppIsSkippedInSilence() {
-  const BundleEntry notes{BundleRoot::kEdition, "notes.txt", false, {}};
-  const BundleEntry folder{BundleRoot::kEdition, "x.apps", true, {}};
+  const BundleEntry notes{.root = BundleRoot::kEdition,
+                          .name = "notes.txt",
+                          .folder = false,
+                          .manifest = {}};
+  const BundleEntry folder{.root = BundleRoot::kEdition,
+                           .name = "x.apps",
+                           .folder = true,
+                           .manifest = {}};
   const Found found = FindApps({notes, folder}, kRoots);
   Expect(found.apps.Size() == 0 && found.lines.empty());
 }
@@ -243,10 +280,14 @@ void TestOnlyTheLettersOfTheAlphabetAreLowered() {
 }
 
 void TestTheEditionsEntriesAreReadBeforeTheMachinesWhateverOrderTheyCome() {
-  const BundleEntry edition{BundleRoot::kEdition, "a.app", true,
-                            std::string("other id=\"a.b\"")};
-  const BundleEntry machine{BundleRoot::kMachine, "a.app", true,
-                            std::string("other id=\"a.b\"")};
+  const BundleEntry edition{.root = BundleRoot::kEdition,
+                            .name = "a.app",
+                            .folder = true,
+                            .manifest = std::string("other id=\"a.b\"")};
+  const BundleEntry machine{.root = BundleRoot::kMachine,
+                            .name = "a.app",
+                            .folder = true,
+                            .manifest = std::string("other id=\"a.b\"")};
   const Found found = FindApps({machine, edition}, kRoots);
   Expect(found.lines.size() == 2);
   Expect(Line(found, 0).starts_with(kEdition));

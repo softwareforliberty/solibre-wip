@@ -139,7 +139,9 @@ void TestHelloIsAnsweredWithTheHighestCommonVersionAndTheList() {
   Rig rig;
   rig.keeper.Load({"/a", "/b"});
   CHECK(rig.hub.Accepted(1, kApp, 0));
-  rig.hub.Received(1, Of(EncodeHello(solibre::pinned_places::Hello{1, 3})), 0);
+  rig.hub.Received(
+      1, Of(EncodeHello(solibre::pinned_places::Hello{.low = 1, .high = 3})),
+      0);
   CHECK((rig.hub.TakeDirty() == Ids{1}));
   CHECK((Drain(rig, 1) == Texts{"welcome 1 /a,/b"}));
   CHECK(rig.hub.TakeEnded().empty());
@@ -148,7 +150,9 @@ void TestHelloIsAnsweredWithTheHighestCommonVersionAndTheList() {
 void TestAHelloOfNoCommonVersionIsRefusedAndEndedOnceSent() {
   Rig rig;
   CHECK(rig.hub.Accepted(1, kApp, 0));
-  rig.hub.Received(1, Of(EncodeHello(solibre::pinned_places::Hello{2, 5})), 0);
+  rig.hub.Received(
+      1, Of(EncodeHello(solibre::pinned_places::Hello{.low = 2, .high = 5})),
+      0);
   CHECK(rig.hub.TakeEnded().empty());
   CHECK((Drain(rig, 1) == Texts{"version-refused"}));
   CHECK((rig.hub.TakeEnded() == Ids{1}));
@@ -158,7 +162,9 @@ void TestAHelloOfNoCommonVersionIsRefusedAndEndedOnceSent() {
 void TestAHelloBelowTheOnlyVersionIsRefusedToo() {
   Rig rig;
   CHECK(rig.hub.Accepted(1, kApp, 0));
-  rig.hub.Received(1, Of(EncodeHello(solibre::pinned_places::Hello{0, 0})), 0);
+  rig.hub.Received(
+      1, Of(EncodeHello(solibre::pinned_places::Hello{.low = 0, .high = 0})),
+      0);
   CHECK((Drain(rig, 1) == Texts{"version-refused"}));
   CHECK((rig.hub.TakeEnded() == Ids{1}));
 }

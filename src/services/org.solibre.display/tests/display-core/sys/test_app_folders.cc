@@ -40,8 +40,11 @@ void Put(const ScratchTree &tree, const std::string &relative,
 // The entry of that name, or a blank one that no check will like.
 const BundleEntry &Named(const std::vector<BundleEntry> &entries,
                          const std::string &name) {
-  static const BundleEntry kMissing{BundleRoot::kEdition, "missing", false,
-                                    std::unexpected(std::string("missing"))};
+  static const BundleEntry kMissing{
+      .root = BundleRoot::kEdition,
+      .name = "missing",
+      .folder = false,
+      .manifest = std::unexpected(std::string("missing"))};
   const auto found = std::ranges::find(entries, name, &BundleEntry::name);
   return found == entries.end() ? kMissing : *found;
 }

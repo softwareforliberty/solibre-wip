@@ -46,7 +46,7 @@ class MemoryRoom {
     std::size_t bytes;
   };
   MemoryRoom(memory::MemoryPort &port, void *block, std::size_t bytes)
-      : held_(Held{&port, block, bytes}) {}
+      : held_(Held{.port = &port, .block = block, .bytes = bytes}) {}
   void Release() {
     if (held_) {
       held_->port->Free(held_->block, held_->bytes);

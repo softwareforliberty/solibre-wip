@@ -36,8 +36,8 @@ using toolkit::Ignore;
 
 namespace {
 
-constexpr toolkit::Size kWindowSize{800, 560};
-constexpr toolkit::Size kWindowMinimum{400, 240};
+constexpr toolkit::Size kWindowSize{.width = 800, .height = 560};
+constexpr toolkit::Size kWindowMinimum{.width = 400, .height = 240};
 constexpr int kAddressWidth = 64;
 
 toolkit::CellKind CellKindOf(ShownKind kind) {
@@ -53,7 +53,8 @@ toolkit::CellKind CellKindOf(ShownKind kind) {
 }
 
 Address AddressOf(toolkit::Cell cell) {
-  return {static_cast<int>(cell.row), static_cast<int>(cell.column)};
+  return {.row = static_cast<int>(cell.row),
+          .column = static_cast<int>(cell.column)};
 }
 
 // `text` cut at the cell's 1,024 bytes on a character boundary, as the grid

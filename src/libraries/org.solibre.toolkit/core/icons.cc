@@ -122,7 +122,7 @@ std::expected<IconPixels, Error> DecodePam(
                          static_cast<std::size_t>(height) * kBytesPerPixel) {
     return std::unexpected(Error::kIconUnreadable);
   }
-  IconPixels icon{width, height, {}};
+  IconPixels icon{.width = width, .height = height, .pixels = {}};
   icon.pixels.reserve(text.size() / kBytesPerPixel);
   for (std::size_t at = 0; at < text.size(); at += kBytesPerPixel) {
     icon.pixels.push_back(PixelAt(text, at));
@@ -192,7 +192,7 @@ std::expected<std::shared_ptr<const Icon>, Error> IconCache::LoadPath(
     }
     icon->rasters.at(factor) = *std::move(raster);
   }
-  entries_.push_front({path, size, icon});
+  entries_.push_front({.path = path, .size = size, .icon = icon});
   if (entries_.size() > kMaxIcons) {
     entries_.pop_back();
   }

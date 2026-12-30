@@ -36,8 +36,9 @@ constexpr const char *kMenuTitle = "Menu";
 // ignores for the desktop's kinds, and not resizable.
 detail::WindowSpec SpecOf(const char *title, detail::WindowKind kind, Point at,
                           Size size) {
-  constexpr Size kNoMinimum{64, 64};
-  detail::WindowSpec spec{title, size, kNoMinimum, false};
+  constexpr Size kNoMinimum{.width = 64, .height = 64};
+  detail::WindowSpec spec{
+      .title = title, .size = size, .minimum = kNoMinimum, .resizable = false};
   spec.kind = kind;
   spec.at = at;
   return spec;
@@ -53,7 +54,8 @@ std::expected<detail::WindowSpec, Error> MenuSpecFor(const Widget &anchor) {
     return std::unexpected(Error::kAnchorNotInBar);
   }
   detail::WindowSpec spec =
-      SpecOf(kMenuTitle, detail::WindowKind::kMenu, Point{0, 0}, Size{0, 0});
+      SpecOf(kMenuTitle, detail::WindowKind::kMenu, Point{.x = 0, .y = 0},
+             Size{.width = 0, .height = 0});
   spec.anchor = static_cast<int>(node);
   return spec;
 }
@@ -70,7 +72,9 @@ std::expected<std::vector<detail::SubmenuPlace>, Error> AddSubmenus(
     std::vector<detail::SubmenuEntry> entries;
     entries.reserve(submenu.items.size());
     for (const MenuWindowItem &item : submenu.items) {
-      entries.push_back({item.title, item.enabled, item.shortcut});
+      entries.push_back({.title = item.title,
+                         .enabled = item.enabled,
+                         .shortcut = item.shortcut});
     }
     const auto place = detail::AddSubmenu(spec, submenu.at, entries, next);
     if (!place) {

@@ -44,7 +44,7 @@ constexpr std::size_t kWindowTitleId = 2;
 Window SomeWindow() {
   Window window;
   window.title = "Notes";
-  window.content = {100, 100, 200, 100};
+  window.content = {.x = 100, .y = 100, .width = 200, .height = 100};
   return window;
 }
 
@@ -71,13 +71,20 @@ const FillRect &Fill(const DrawList &list, std::size_t index) {
 }
 
 void TestTheBoxesFollowTheSpecsTable() {
-  const auto boxes = FrameGeometry(PixelRect{100, 100, 200, 100});
-  Expect(boxes.frame == PixelRect{99, 71, 202, 130});
-  Expect(boxes.title_bar == PixelRect{100, 72, 200, 28});
-  Expect(boxes.title_clip == PixelRect{132, 72, 136, 28});
-  Expect(boxes.content == PixelRect{100, 100, 200, 100});
-  Expect(boxes.close_square == PixelRect{106, 76, 20, 20});
-  Expect(boxes.close_circle == PixelRect{110, 80, 12, 12});
+  const auto boxes =
+      FrameGeometry(PixelRect{.x = 100, .y = 100, .width = 200, .height = 100});
+  Expect(boxes.frame ==
+         PixelRect{.x = 99, .y = 71, .width = 202, .height = 130});
+  Expect(boxes.title_bar ==
+         PixelRect{.x = 100, .y = 72, .width = 200, .height = 28});
+  Expect(boxes.title_clip ==
+         PixelRect{.x = 132, .y = 72, .width = 136, .height = 28});
+  Expect(boxes.content ==
+         PixelRect{.x = 100, .y = 100, .width = 200, .height = 100});
+  Expect(boxes.close_square ==
+         PixelRect{.x = 106, .y = 76, .width = 20, .height = 20});
+  Expect(boxes.close_circle ==
+         PixelRect{.x = 110, .y = 80, .width = 12, .height = 12});
 }
 
 void TestAFocusedWindowIsABorderATitleBarATitleAndACloseButton() {
@@ -95,7 +102,8 @@ void TestAFocusedWindowIsABorderATitleBarATitleAndACloseButton() {
   const auto &title = std::get<DrawGlyphs>(list.at(5));
   Expect(title.colour ==
          SampleColour(ColourRole::kWindowTitleText, Variant::kLight));
-  Expect((title.clip == PixelRect{132, 72, 136, 28}));
+  Expect(
+      (title.clip == PixelRect{.x = 132, .y = 72, .width = 136, .height = 28}));
   const auto &close = std::get<FillRoundedRect>(list.at(6));
   Expect(close.colour ==
          SampleColour(ColourRole::kWindowCloseFill, Variant::kLight));
@@ -178,7 +186,8 @@ void TestAtScaleTwoEveryBoxAndTheRadiusDouble() {
   Expect(Same(Fill(list, 4).rect, 200, 144, 400, 56));
   Expect(Fill(list, 0).rect.width == 404 && Fill(list, 0).rect.height == 2);
   const auto &title = std::get<DrawGlyphs>(list.at(5));
-  Expect((title.clip == PixelRect{264, 144, 272, 56}));
+  Expect((title.clip ==
+          PixelRect{.x = 264, .y = 144, .width = 272, .height = 56}));
   const auto &close = std::get<FillRoundedRect>(list.at(6));
   Expect(close.radius == 12);
   Expect(Same(close.rect, 220, 160, 24, 24));

@@ -13,36 +13,41 @@ namespace solibre::display {
 namespace {
 
 // The arrow, from its tip.
-constexpr std::array<PointF, 7> kArrow = {
-    {{0, 0}, {0, 16}, {4, 12}, {7, 18}, {9, 17}, {6, 11}, {11, 11}}};
+constexpr std::array<PointF, 7> kArrow = {{{.x = 0, .y = 0},
+                                           {.x = 0, .y = 16},
+                                           {.x = 4, .y = 12},
+                                           {.x = 7, .y = 18},
+                                           {.x = 9, .y = 17},
+                                           {.x = 6, .y = 11},
+                                           {.x = 11, .y = 11}}};
 
 // The I-beam, 12 high with serifs 5 wide and strokes 1 thick, about its
 // centre.
-constexpr std::array<PointF, 12> kIBeam = {{{-2.5, -6},
-                                            {2.5, -6},
-                                            {2.5, -5},
-                                            {0.5, -5},
-                                            {0.5, 5},
-                                            {2.5, 5},
-                                            {2.5, 6},
-                                            {-2.5, 6},
-                                            {-2.5, 5},
-                                            {-0.5, 5},
-                                            {-0.5, -5},
-                                            {-2.5, -5}}};
+constexpr std::array<PointF, 12> kIBeam = {{{.x = -2.5, .y = -6},
+                                            {.x = 2.5, .y = -6},
+                                            {.x = 2.5, .y = -5},
+                                            {.x = 0.5, .y = -5},
+                                            {.x = 0.5, .y = 5},
+                                            {.x = 2.5, .y = 5},
+                                            {.x = 2.5, .y = 6},
+                                            {.x = -2.5, .y = 6},
+                                            {.x = -2.5, .y = 5},
+                                            {.x = -0.5, .y = 5},
+                                            {.x = -0.5, .y = -5},
+                                            {.x = -2.5, .y = -5}}};
 
 // The two-headed arrow along x, 16 long, its heads 6 wide and 4 long on a
 // shaft 2 wide, about its centre.
-constexpr std::array<PointF, 10> kAcross = {{{-8, 0},
-                                             {-4, -3},
-                                             {-4, -1},
-                                             {4, -1},
-                                             {4, -3},
-                                             {8, 0},
-                                             {4, 3},
-                                             {4, 1},
-                                             {-4, 1},
-                                             {-4, 3}}};
+constexpr std::array<PointF, 10> kAcross = {{{.x = -8, .y = 0},
+                                             {.x = -4, .y = -3},
+                                             {.x = -4, .y = -1},
+                                             {.x = 4, .y = -1},
+                                             {.x = 4, .y = -3},
+                                             {.x = 8, .y = 0},
+                                             {.x = 4, .y = 3},
+                                             {.x = 4, .y = 1},
+                                             {.x = -4, .y = 1},
+                                             {.x = -4, .y = 3}}};
 
 constexpr double kHalfRoot = 0.70710678118654752;
 
@@ -51,7 +56,8 @@ constexpr std::array<PointF, kAcross.size()> Turned(double cos, double sin) {
   std::array<PointF, kAcross.size()> out{};
   for (std::size_t i = 0; i < kAcross.size(); ++i) {
     const PointF &point = kAcross.at(i);
-    out.at(i) = {point.x * cos - point.y * sin, point.x * sin + point.y * cos};
+    out.at(i) = {.x = point.x * cos - point.y * sin,
+                 .y = point.x * sin + point.y * cos};
   }
   return out;
 }
@@ -77,29 +83,45 @@ struct Hand {
 
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 Hand MakeHand() {
-  const std::vector<PathStep> path{
-      MoveTo{{-2, 2}},
-      ArcTo{2, 2, 0, false, true, {2, 2}},
-      LineTo{{2, 8.2}},
-      CubicTo{{2, 6.6}, {5, 6.6}, {5, 8.2}},
-      CubicTo{{5, 6.9}, {8, 6.9}, {8, 8.6}},
-      CubicTo{{8, 7.6}, {10.6, 7.6}, {10.6, 9.4}},
-      LineTo{{10.6, 14}},
-      CubicTo{{10.6, 17.2}, {9, 19}, {6.5, 19}},
-      LineTo{{-0.5, 19}},
-      CubicTo{{-2.6, 19}, {-3.6, 18}, {-4.6, 16.4}},
-      LineTo{{-7.2, 12.4}},
-      CubicTo{{-8, 11.2}, {-7, 9.7}, {-5.6, 10.4}},
-      LineTo{{-2, 12.6}},
-      Close{}};
+  const std::vector<PathStep> path{MoveTo{{.x = -2, .y = 2}},
+                                   ArcTo{.radius_x = 2,
+                                         .radius_y = 2,
+                                         .rotation = 0,
+                                         .large = false,
+                                         .sweep = true,
+                                         .to = {.x = 2, .y = 2}},
+                                   LineTo{{.x = 2, .y = 8.2}},
+                                   CubicTo{.first = {.x = 2, .y = 6.6},
+                                           .second = {.x = 5, .y = 6.6},
+                                           .to = {.x = 5, .y = 8.2}},
+                                   CubicTo{.first = {.x = 5, .y = 6.9},
+                                           .second = {.x = 8, .y = 6.9},
+                                           .to = {.x = 8, .y = 8.6}},
+                                   CubicTo{.first = {.x = 8, .y = 7.6},
+                                           .second = {.x = 10.6, .y = 7.6},
+                                           .to = {.x = 10.6, .y = 9.4}},
+                                   LineTo{{.x = 10.6, .y = 14}},
+                                   CubicTo{.first = {.x = 10.6, .y = 17.2},
+                                           .second = {.x = 9, .y = 19},
+                                           .to = {.x = 6.5, .y = 19}},
+                                   LineTo{{.x = -0.5, .y = 19}},
+                                   CubicTo{.first = {.x = -2.6, .y = 19},
+                                           .second = {.x = -3.6, .y = 18},
+                                           .to = {.x = -4.6, .y = 16.4}},
+                                   LineTo{{.x = -7.2, .y = 12.4}},
+                                   CubicTo{.first = {.x = -8, .y = 11.2},
+                                           .second = {.x = -7, .y = 9.7},
+                                           .to = {.x = -5.6, .y = 10.4}},
+                                   LineTo{{.x = -2, .y = 12.6}},
+                                   Close{}};
   Hand hand;
   hand.outline = FlattenPath(path, kHandSegments);
-  hand.marks.push_back(
-      Capsule({2, 8.2}, {2, 10.2}, kKnuckleWidth, kHandSegments));
-  hand.marks.push_back(
-      Capsule({5, 8.2}, {5, 10.6}, kKnuckleWidth, kHandSegments));
-  hand.marks.push_back(
-      Capsule({8, 8.6}, {8, 10.6}, kKnuckleWidth, kHandSegments));
+  hand.marks.push_back(Capsule({.x = 2, .y = 8.2}, {.x = 2, .y = 10.2},
+                               kKnuckleWidth, kHandSegments));
+  hand.marks.push_back(Capsule({.x = 5, .y = 8.2}, {.x = 5, .y = 10.6},
+                               kKnuckleWidth, kHandSegments));
+  hand.marks.push_back(Capsule({.x = 8, .y = 8.6}, {.x = 8, .y = 10.6},
+                               kKnuckleWidth, kHandSegments));
   return hand;
 }
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -115,26 +137,27 @@ const Hand &PointingHand() {
 Figure CursorFigure(CursorShape shape) {
   switch (shape) {
     case CursorShape::kArrow:
-      return {kArrow, {}};
+      return {.outline = kArrow, .marks = {}};
     case CursorShape::kIBeam:
-      return {kIBeam, {}};
+      return {.outline = kIBeam, .marks = {}};
     case CursorShape::kHorizontal:
-      return {kAcross, {}};
+      return {.outline = kAcross, .marks = {}};
     case CursorShape::kVertical:
-      return {kVertical, {}};
+      return {.outline = kVertical, .marks = {}};
     case CursorShape::kDiagonalDown:
-      return {kDiagonalDown, {}};
+      return {.outline = kDiagonalDown, .marks = {}};
     case CursorShape::kDiagonalUp:
-      return {kDiagonalUp, {}};
+      return {.outline = kDiagonalUp, .marks = {}};
     case CursorShape::kPointer:
-      return {PointingHand().outline, PointingHand().marks};
+      return {.outline = PointingHand().outline, .marks = PointingHand().marks};
   }
-  return {kArrow, {}};
+  return {.outline = kArrow, .marks = {}};
 }
 
 RectF CursorBox(CursorShape shape) {
   const std::span<const PointF> outline = CursorFigure(shape).outline;
-  RectF extent{outline.front().x, outline.front().y, 0, 0};
+  RectF extent{
+      .x = outline.front().x, .y = outline.front().y, .width = 0, .height = 0};
   double right = extent.x;
   double bottom = extent.y;
   for (const PointF &point : outline) {
@@ -143,9 +166,10 @@ RectF CursorBox(CursorShape shape) {
     right = std::max(right, point.x);
     bottom = std::max(bottom, point.y);
   }
-  return {extent.x - kCursorBorder, extent.y - kCursorBorder,
-          right - extent.x + 2 * kCursorBorder,
-          bottom - extent.y + 2 * kCursorBorder};
+  return {.x = extent.x - kCursorBorder,
+          .y = extent.y - kCursorBorder,
+          .width = right - extent.x + 2 * kCursorBorder,
+          .height = bottom - extent.y + 2 * kCursorBorder};
 }
 
 }  // namespace solibre::display

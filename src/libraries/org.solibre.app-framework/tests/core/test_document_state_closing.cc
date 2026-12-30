@@ -95,7 +95,7 @@ DialogId QuitSaveWindow(DocumentState &state) {
 void ExpectLaterSaveAsRetitles(DocumentState &state, DocId doc) {
   const DialogId window = Through(state, state.SaveAs(doc)).front().dialog;
   Expect(state.SaveChosen(window, kFolder, "a.txt", false).size() == 2);
-  ExpectKinds(state.Written(doc, FileId{1, 5}),
+  ExpectKinds(state.Written(doc, FileId{.device = 1, .inode = 5}),
               {Kind::kRetitle, Kind::kWatch, Kind::kRecentAdd});
   Expect(state.Find(doc) != nullptr);
 }
@@ -193,7 +193,7 @@ void TestSaveWritesTheFileThenClosesTheWindow() {
   Expect(pressed.back().path == "/users/user/notes.txt");
   Expect(state.Find(doc) != nullptr);
 
-  const Effects written = state.Written(doc, FileId{1, 10});
+  const Effects written = state.Written(doc, FileId{.device = 1, .inode = 10});
 
   ExpectKinds(written, {Kind::kCloseDocument});
   Expect(state.Find(doc) == nullptr);
@@ -212,7 +212,8 @@ void TestSaveOnAnUntitledDocumentShowsTheSaveWindowInItsPlace() {
 
   ExpectKinds(state.SaveChosen(window, kFolder, "a.txt", false),
               {Kind::kCloseDialog, Kind::kWrite});
-  ExpectKinds(state.Written(doc, FileId{1, 5}), {Kind::kCloseDocument});
+  ExpectKinds(state.Written(doc, FileId{.device = 1, .inode = 5}),
+              {Kind::kCloseDocument});
   Expect(state.Find(doc) == nullptr);
 }
 
@@ -233,7 +234,8 @@ void TestAFailedWriteKeepsTheWindowAndEndsThePendingSave() {
 
   // A save of its own, later, doesn't close the window.
   ExpectKinds(Through(state, state.Save(doc)), {Kind::kWrite});
-  ExpectKinds(state.Written(doc, FileId{1, 10}), {Kind::kRetitle});
+  ExpectKinds(state.Written(doc, FileId{.device = 1, .inode = 10}),
+              {Kind::kRetitle});
   Expect(state.Find(doc) != nullptr);
 }
 
@@ -263,7 +265,8 @@ void TestReplaceKeepsThePendingSaveAndItsCancelShowsTheWindowAgain() {
 
   ExpectKinds(state.Pressed(replace_again, AlertButton::kReplace),
               {Kind::kCloseDialog, Kind::kWrite});
-  ExpectKinds(state.Written(doc, FileId{1, 5}), {Kind::kCloseDocument});
+  ExpectKinds(state.Written(doc, FileId{.device = 1, .inode = 5}),
+              {Kind::kCloseDocument});
 }
 
 void TestReplacesCancelThenTheSaveWindowsEscapeEndsThePendingSave() {
@@ -402,7 +405,8 @@ void TestASaveThatFinishesContinuesTheQuit() {
   ExpectKinds(state.Pressed(quit.front().dialog, AlertButton::kSave),
               {Kind::kCloseDialog, Kind::kWrite});
 
-  const Effects written = state.Written(first, FileId{1, 10});
+  const Effects written =
+      state.Written(first, FileId{.device = 1, .inode = 10});
 
   ExpectKinds(written, {Kind::kCloseDocument, Kind::kShowAlert});
   Expect(written.back().name == "b.txt");
@@ -414,7 +418,7 @@ void TestASaveOfTheLastEditedDocumentThatFinishesQuits() {
   const DialogId window = QuitSaveWindow(state);
   Expect(state.SaveChosen(window, kFolder, "a.txt", false).size() == 2);
 
-  const Effects written = state.Written(doc, FileId{1, 5});
+  const Effects written = state.Written(doc, FileId{.device = 1, .inode = 5});
 
   ExpectKinds(written, {Kind::kCloseDocument, Kind::kQuit});
 }
@@ -434,7 +438,8 @@ void TestAFailedWriteEndsTheQuit() {
   Expect(state.Alerts().empty());
   // A save of its own, later, quits nothing.
   ExpectKinds(Through(state, state.Save(first)), {Kind::kWrite});
-  ExpectKinds(state.Written(first, FileId{1, 10}), {Kind::kRetitle});
+  ExpectKinds(state.Written(first, FileId{.device = 1, .inode = 10}),
+              {Kind::kRetitle});
 }
 
 void TestTheSaveWindowClosingDuringAQuitEndsIt() {
@@ -487,7 +492,7 @@ void TestAGoneWindowTakesItsDialogsAndItsPendingWrite() {
   ExpectKinds(effects, {Kind::kCloseDialog});
   Expect(effects.front().dialog == window);
   Expect(state.Find(doc) == nullptr);
-  Expect(state.Written(doc, FileId{1, 1}).empty());
+  Expect(state.Written(doc, FileId{.device = 1, .inode = 1}).empty());
 }
 
 void TestAGoneWindowDuringAQuitContinuesTheWalk() {

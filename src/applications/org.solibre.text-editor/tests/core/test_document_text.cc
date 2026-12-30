@@ -32,7 +32,7 @@ struct Outcome {
 
 Outcome Read(std::string bytes) {
   const Decoded decoded = Decode(std::span<char>(bytes.data(), bytes.size()));
-  return {bytes.substr(0, decoded.size), decoded.ending};
+  return {.content = bytes.substr(0, decoded.size), .ending = decoded.ending};
 }
 
 void TestPlainLfTextIsUnchangedAndKeepsLf() {

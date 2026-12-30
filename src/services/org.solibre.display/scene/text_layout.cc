@@ -48,12 +48,16 @@ std::vector<ParagraphRange> SplitParagraphs(const TextContext &context) {
     if (context.breaks[i] == LineBreak::kMandatory) {
       const std::string_view whole = context.text.substr(begin, i + 1 - begin);
       paragraphs.push_back(
-          {begin, i + 1 - scene::TerminatorLength(whole), i + 1});
+          {.begin = begin,
+           .content_end = i + 1 - scene::TerminatorLength(whole),
+           .end = i + 1});
       begin = i + 1;
     }
   }
   if (paragraphs.empty() || begin < context.text.size()) {
-    paragraphs.push_back({begin, context.text.size(), context.text.size()});
+    paragraphs.push_back({.begin = begin,
+                          .content_end = context.text.size(),
+                          .end = context.text.size()});
   }
   return paragraphs;
 }
@@ -96,8 +100,9 @@ struct Slot {
 
 // The advance of a space in the font's own face, in device pixels.
 double SpaceAdvanceOf(TextShaper &shaper, FontId font) {
-  const ShapedRun space = shaper.ShapeRun(FaceRef{font, std::nullopt}, " ",
-                                          Direction::kLeftToRight, 0);
+  const ShapedRun space =
+      shaper.ShapeRun(FaceRef{.token = font, .fallback = std::nullopt}, " ",
+                      Direction::kLeftToRight, 0);
   double advance = 0;
   for (const ShapedGlyph &glyph : space.glyphs) {
     advance += glyph.advance;
@@ -207,12 +212,18 @@ std::vector<LineSpan> Builder::FillLines(const TextParagraph &paragraph,
                                          std::size_t index) const {
   const std::size_t count = paragraph.Count();
   if (count == 0 || Spec().wrap == TextWrap::kNone || !Bounded()) {
-    return {{index, 0, count, true}};
+    return {{.paragraph = index,
+             .first = 0,
+             .last = count,
+             .ends_paragraph = true}};
   }
   std::vector<LineSpan> spans;
   for (std::size_t first = 0; first < count;) {
     const std::size_t last = LineEnd(paragraph, first);
-    spans.push_back({index, first, last, last == count});
+    spans.push_back({.paragraph = index,
+                     .first = first,
+                     .last = last,
+                     .ends_paragraph = last == count});
     first = last;
   }
   return spans;
@@ -284,13 +295,13 @@ std::size_t Builder::MarkedEnd(const LineSpan &span,
 const EndMark &Builder::Mark() {
   if (!mark_) {
     TextShaper &shaper = *context_.shaper;
-    FaceRef face{context_.font, std::nullopt};
+    FaceRef face{.token = context_.font, .fallback = std::nullopt};
     for (std::size_t i = 0;
          i < shaper.FallbackCount() && !shaper.Covers(face, kEllipsis); ++i) {
-      face = {context_.font, i};
+      face = {.token = context_.font, .fallback = i};
     }
     if (!shaper.Covers(face, kEllipsis)) {
-      face = {context_.font, std::nullopt};
+      face = {.token = context_.font, .fallback = std::nullopt};
     }
     const ShapedRun shaped =
         shaper.ShapeRun(face, kEllipsisText, Direction::kLeftToRight, 0);
@@ -299,11 +310,12 @@ const EndMark &Builder::Mark() {
     run->descender = context_.metrics.descender;
     double pen = 0;
     for (const ShapedGlyph &glyph : shaped.glyphs) {
-      run->glyphs.push_back({glyph.mask, pen + glyph.x_offset, glyph.y_offset});
+      run->glyphs.push_back(
+          {.mask = glyph.mask, .x = pen + glyph.x_offset, .y = glyph.y_offset});
       pen += glyph.advance;
     }
     run->advance = pen;
-    mark_ = EndMark{run, pen};
+    mark_ = EndMark{.run = run, .advance = pen};
   }
   return *mark_;
 }
@@ -374,7 +386,10 @@ std::vector<Slot> Builder::PlacedSlots() const {
       if (edge.placed) {
         const double leading = edge.right_to_left ? edge.right : edge.left;
         const double trailing = edge.right_to_left ? edge.left : edge.right;
-        slots.at(first + k) = {true, i, x + leading, x + trailing};
+        slots.at(first + k) = {.placed = true,
+                               .line = i,
+                               .lead = x + leading,
+                               .trail = x + trailing};
       }
     }
   }
@@ -395,7 +410,9 @@ void Builder::MakeStops() {
     if (next_line > before) {
       stop = LineStartStop(next_line - 1, slots);
     } else if (g > 0 && slots.at(g - 1).placed) {
-      stop = {byte, slots.at(g - 1).line, slots.at(g - 1).trail};
+      stop = {.byte = byte,
+              .line = slots.at(g - 1).line,
+              .x = slots.at(g - 1).trail};
     }
     stop.byte = byte;
     layout_.stops.push_back(stop);
@@ -409,8 +426,9 @@ CaretStop Builder::LineStartStop(std::size_t line,
   const LineSpan &span = spans_.at(line);
   const std::size_t first = first_grapheme_.at(span.paragraph) + span.first;
   const bool shown = span.first < span.last && slots.at(first).placed;
-  return {layout_.lines.at(line).begin, line,
-          shown ? slots.at(first).lead : layout_.lines.at(line).x};
+  return {.byte = layout_.lines.at(line).begin,
+          .line = line,
+          .x = shown ? slots.at(first).lead : layout_.lines.at(line).x};
 }
 
 }  // namespace
@@ -450,7 +468,7 @@ std::shared_ptr<const TextLayout> TextLayouter::Lay(const TextSpec &spec,
   const double bounded = std::isnan(width)
                              ? std::numeric_limits<double>::infinity()
                              : std::max(width, 0.0);
-  const Key key{spec, bounded};
+  const Key key{.spec = spec, .width = bounded};
   if (const auto found = index_.find(key); found != index_.end()) {
     recent_.splice(recent_.begin(), recent_, found->second);
     return recent_.front().second;
@@ -491,7 +509,7 @@ TextExtent TextLayouter::MaxContent(const TextSpec &spec) {
   TextSpec unwrapped = spec;
   unwrapped.wrap = TextWrap::kNone;
   const auto layout = Lay(unwrapped, std::numeric_limits<double>::infinity());
-  return {layout->width, layout->height};
+  return {.width = layout->width, .height = layout->height};
 }
 
 }  // namespace solibre::display

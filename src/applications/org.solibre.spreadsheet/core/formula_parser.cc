@@ -45,11 +45,11 @@ struct Aggregate {
 };
 
 constexpr std::array<Aggregate, 5> kAggregates = {{
-    {"SUM", Function::kSum},
-    {"AVERAGE", Function::kAverage},
-    {"MIN", Function::kMin},
-    {"MAX", Function::kMax},
-    {"COUNT", Function::kCount},
+    {.name = "SUM", .function = Function::kSum},
+    {.name = "AVERAGE", .function = Function::kAverage},
+    {.name = "MIN", .function = Function::kMin},
+    {.name = "MAX", .function = Function::kMax},
+    {.name = "COUNT", .function = Function::kCount},
 }};
 
 std::optional<Function> AggregateNamed(std::string_view name) {
@@ -127,7 +127,8 @@ class Parser {
   // come onto it, which is how its greatest depth is known.
   bool Emit(Op op, int pops, int pushes, std::uint32_t a = 0,
             std::uint32_t b = 0, double number = 0) {
-    if (!formula_->mutable_nodes().PushBack(Node{op, a, b, number})) {
+    if (!formula_->mutable_nodes().PushBack(
+            Node{.op = op, .a = a, .b = b, .number = number})) {
       return Fail(ParseFailure::kNoMemory);
     }
     depth_ += pushes - pops;
@@ -403,7 +404,11 @@ class Parser {
       return EmitError(ErrorCode::kRef);
     }
     const Address cell = *reference.cell;
-    return Read({cell.row, cell.row, cell.column, cell.column, false}) &&
+    return Read({.row_first = cell.row,
+                 .row_last = cell.row,
+                 .column_first = cell.column,
+                 .column_last = cell.column,
+                 .range = false}) &&
            Emit(Op::kRef, 0, 1, static_cast<std::uint32_t>(cell.Index()));
   }
 
@@ -411,16 +416,20 @@ class Parser {
     if (!one.cell.has_value() || !other.cell.has_value()) {
       return EmitError(ErrorCode::kRef);
     }
-    const CellBox box{std::min(one.cell->row, other.cell->row),
-                      std::max(one.cell->row, other.cell->row),
-                      std::min(one.cell->column, other.cell->column),
-                      std::max(one.cell->column, other.cell->column), true};
+    const CellBox box{
+        .row_first = std::min(one.cell->row, other.cell->row),
+        .row_last = std::max(one.cell->row, other.cell->row),
+        .column_first = std::min(one.cell->column, other.cell->column),
+        .column_last = std::max(one.cell->column, other.cell->column),
+        .range = true};
     return Read(box) &&
            Emit(Op::kRange, 0, 1,
                 static_cast<std::uint32_t>(
-                    Address{box.row_first, box.column_first}.Index()),
+                    Address{.row = box.row_first, .column = box.column_first}
+                        .Index()),
                 static_cast<std::uint32_t>(
-                    Address{box.row_last, box.column_last}.Index()));
+                    Address{.row = box.row_last, .column = box.column_last}
+                        .Index()));
   }
 
   // name "(" [ argument { "," argument } ] ")" for any name; an unknown one
@@ -467,7 +476,8 @@ class Parser {
     }
     for (bool more = true; more; more = Accept(',')) {
       SkipSpaces();
-      const Argument argument = {formula_->nodes().size(), IsLetter(Next())};
+      const Argument argument = {.first_node = formula_->nodes().size(),
+                                 .starts_with_letter = IsLetter(Next())};
       if (!Compare()) {
         return std::nullopt;
       }

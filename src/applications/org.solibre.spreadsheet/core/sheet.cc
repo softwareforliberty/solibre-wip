@@ -253,7 +253,8 @@ class Sheet::Recalculation final : public CellReader {
     Low(cell) = counter;
     ++counter;
     Flags(cell) |= kOnStack;
-    return stack_.PushBack(cell) && frames_.PushBack({cell, 0, 0});
+    return stack_.PushBack(cell) &&
+           frames_.PushBack({.cell = cell, .level = 0, .position = 0});
   }
 
   // Tarjan's algorithm over the edges from a cell to the cells that read it,
@@ -275,7 +276,8 @@ class Sheet::Recalculation final : public CellReader {
       const auto readers =
           sheet_.index_.Readers(at.row, at.column, frame.level);
       if (static_cast<std::size_t>(frame.position) >= readers.size()) {
-        frames_[top] = {frame.cell, frame.level + 1, 0};
+        frames_[top] = {
+            .cell = frame.cell, .level = frame.level + 1, .position = 0};
         continue;
       }
       ++frames_[top].position;

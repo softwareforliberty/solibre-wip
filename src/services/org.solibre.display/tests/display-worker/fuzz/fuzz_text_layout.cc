@@ -112,13 +112,14 @@ bool IsShortest(const Decoded &point) {
 std::optional<Decoded> Decode(std::string_view text, std::size_t at) {
   const auto lead = static_cast<unsigned char>(text[at]);
   if (lead < kAsciiEnd) {
-    return Decoded{lead, 1};
+    return Decoded{.value = lead, .length = 1};
   }
   const std::size_t length = SequenceLength(lead);
   if (lead < kLeastLead || lead > kMostLead || at + length > text.size()) {
     return std::nullopt;
   }
-  Decoded point{static_cast<char32_t>(lead & (kPayloadMask >> length)), length};
+  Decoded point{.value = static_cast<char32_t>(lead & (kPayloadMask >> length)),
+                .length = length};
   for (std::size_t i = 1; i < length; ++i) {
     const auto next = static_cast<unsigned char>(text[at + i]);
     if ((next & kContinuationMask) != kContinuation) {
@@ -162,7 +163,7 @@ class FuzzShaper final : public TextShaper {
     return *face.fallback != 0 || code_point < kFirstFallbackEnd;
   }
   FontMetrics Metrics(solibre::display::FontId /*font*/) override {
-    return {kAscender, kDescender};
+    return {.ascender = kAscender, .descender = kDescender};
   }
   ShapedRun ShapeRun(FaceRef /*face*/, std::string_view text,
                      Direction direction, Script /*script*/) override {
@@ -176,7 +177,11 @@ class FuzzShaper final : public TextShaper {
         advance += kLigatureExtra;
         length += 1;
       }
-      run.glyphs.push_back({std::make_shared<GlyphMask>(), 0, 0, advance, at});
+      run.glyphs.push_back({.mask = std::make_shared<GlyphMask>(),
+                            .x_offset = 0,
+                            .y_offset = 0,
+                            .advance = advance,
+                            .cluster = at});
       run.advance += advance;
       at += length;
     }

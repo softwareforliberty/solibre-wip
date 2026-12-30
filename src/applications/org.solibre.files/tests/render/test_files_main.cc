@@ -93,8 +93,12 @@ struct Rig : JoinedRig {
   // Files starts.
   explicit Rig(const std::function<void(Rig &)> &arrange = {},
                std::vector<WindowRecord> remembered = {})
-      : JoinedRig(StageOptions{
-            1, false, "/system/current/applications/files.app", 1280, 720}),
+      : JoinedRig(
+            StageOptions{.scale = 1,
+                         .desktop = false,
+                         .bundle = "/system/current/applications/files.app",
+                         .screen_width = 1280,
+                         .screen_height = 720}),
         windows(std::move(remembered)),
         files(std::make_unique<FilesMain>(joined.application,
                                           Ports{.folders = folders,
@@ -190,8 +194,10 @@ void Pick(Rig &rig, const std::string &title) {
 }
 
 void Focus(Rig &rig, std::uint32_t window) {
-  Expect(
-      rig.Worker().Core().OnCore(worker_if::Focus{window, true}).has_value());
+  Expect(rig.Worker()
+             .Core()
+             .OnCore(worker_if::Focus{.window = window, .focused = true})
+             .has_value());
 }
 
 // Gives `window` the focus in one turn, and picks `Close Window` in the next.
@@ -362,15 +368,20 @@ void PressKey(Rig &rig, std::uint32_t window, std::uint32_t keysym,
               const std::string &text = "") {
   Expect(rig.Worker()
              .Core()
-             .OnCore(worker_if::Key{window, keysym, text, true})
+             .OnCore(worker_if::Key{.window = window,
+                                    .keysym = keysym,
+                                    .text = text,
+                                    .pressed = true})
              .has_value());
 }
 
 void ReleaseKey(Rig &rig, std::uint32_t window, std::uint32_t keysym) {
-  Expect(rig.Worker()
-             .Core()
-             .OnCore(worker_if::Key{window, keysym, "", false})
-             .has_value());
+  Expect(
+      rig.Worker()
+          .Core()
+          .OnCore(worker_if::Key{
+              .window = window, .keysym = keysym, .text = "", .pressed = false})
+          .has_value());
 }
 
 // Lets `milliseconds` pass, so the timers of the app fall due.
@@ -739,8 +750,10 @@ void TestEmptyTrashAsksAndItsButtonEmptiesTheTrash() {
                    "undone."));
     Expect(MatchesReference(
         "empty-trash",
-        rig.Worker().Drawn(SceneOf(rig, 2), SizeD{420, 160}, Variant::kLight)));
-    ClickButtonHolding(rig, 2, "Empty Trash", SizeD{420, 160});
+        rig.Worker().Drawn(SceneOf(rig, 2), SizeD{.width = 420, .height = 160},
+                           Variant::kLight)));
+    ClickButtonHolding(rig, 2, "Empty Trash",
+                       SizeD{.width = 420, .height = 160});
   });
   Wait(rig, 1);
   rig.Loop().Then([&rig] {
@@ -779,7 +792,8 @@ void TestCancelAndEscapeCloseTheEmptyTrashQuestionAndEmptyNothing() {
   Rig cancelled(ArrangeOneTrashed);
   AskToEmptyTheTrash(cancelled);
   cancelled.Loop().Then([&cancelled] {
-    ClickButtonHolding(cancelled, 2, "Cancel", SizeD{420, 160});
+    ClickButtonHolding(cancelled, 2, "Cancel",
+                       SizeD{.width = 420, .height = 160});
   });
   Wait(cancelled, 1);
   cancelled.Loop().Then([&cancelled] {
@@ -1055,7 +1069,7 @@ void TestAnAboutWindowAloneIsNoWindowForEmptyTrashAndCloseWindow() {
   rig.RunWithNothingRejected();
 }
 
-constexpr SizeD kWindowSize{800, 480};
+constexpr SizeD kWindowSize{.width = 800, .height = 480};
 
 void ClickIn(Rig &rig, const std::string &text) {
   ClickButtonHolding(rig, 1, text, kWindowSize);

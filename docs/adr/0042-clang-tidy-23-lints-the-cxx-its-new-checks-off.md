@@ -112,21 +112,52 @@ off, as `.clang-tidy` keeps every alias whose target is on:
 `google-readability-casting`. The four exception checks stay off as checks
 that cannot fire here.
 
-These stay off, each with what it found on the whole tree:
+## Designated initializers taken up
 
-- `modernize-use-designated-initializers` (6,650 in 511 files): the C++
-  guide asks for it, but it is a task of its own, best done while no other
-  work is open, as it touches nearly every file.
-- `readability-trailing-comma` (1,886), for good: it fights clang-format's
-  packing of lists.
-- `cppcoreguidelines-pro-bounds-avoid-unchecked-container-access` (1,339),
-  for good: it asks for `.at()`, which without exceptions only aborts.
+`modernize-use-designated-initializers`, which the C++ guide asks for, was
+taken up on its own, while no other work was open: it found 6,632
+aggregate initializations in 506 files, and its fix-it named the members
+of every one, as `{.x = 0, .y = 0}`, which the user allowed for this task,
+with clang-format run over each file after. Its defaults hold: it skips
+macros' arguments and aggregates of one member.
+
+What followed from the longer initializations:
+
+- **Class template deduction:** Clang deduces no template argument from a
+  designated initializer, so the config schemas' `Range{0.5, 8.0}` became
+  `Range<double>{.min = 0.5, .max = 8.0}`, with the type deduction gave.
+- **Tables:** a table whose rows are one initialization each reads worse with
+  every member named on its own line. The seccomp allow lists of the device
+  helper and the display worker, the runtime folder layout and the DRM
+  properties stay positional, marked, each with a comment naming its
+  columns.
+- **The helpers' size:** the named members took the device helper from 1,972
+  to 2,012 lines of code and the process helper from 1,996 to 2,016, past
+  seat-helper-split Q3's 2,000, with no logic added. The user raised the
+  limit to 2,050.
+- **Function length:** `WindowScene::Frame` and `GridView::Shown` passed 60
+  lines; a scroll's state and a header each moved into a function of its own.
+- **Cppcheck 2.13** misparses designated initializers in two ways: a
+  designator that shares a local's name (`.path = std::move(path)`) reads to
+  it as a use of that local, and a designated list written inside `==` or
+  among a call's arguments can break its parse of the expression, and of the
+  rest of the file. So those locals were renamed, and those lists named as
+  values first.
+- **Duplication:** the designators' tokens took 145 repeated passages, most of
+  them test set-up, past jscpd's 50 tokens. They were shared as helpers.
+
+These stay off for good, each with what it found on the whole tree:
+
+- `readability-trailing-comma` (1,886): it fights clang-format's packing
+  of lists.
+- `cppcoreguidelines-pro-bounds-avoid-unchecked-container-access` (1,339):
+  it asks for `.at()`, which without exceptions only aborts.
 - `readability-math-missing-parentheses` (537) and `misc-multiple-inheritance`
-  (1), for good: both are a matter of taste.
-- `bugprone-signed-bitwise` (211), for good: almost all were POSIX's flags,
-  which are `int` by API.
-- `bugprone-suspicious-stringview-data-usage` (9), for good: all were
-  `from_chars` calls, which take an end pointer and need no terminator.
+  (1): both are a matter of taste.
+- `bugprone-signed-bitwise` (211): almost all were POSIX's flags, which are
+  `int` by API.
+- `bugprone-suspicious-stringview-data-usage` (9): all were `from_chars`
+  calls, which take an end pointer and need no terminator.
 
 To take one up, drop its line from `.clang-tidy` and run
 `scripts/on-commit/gate.bash --only 'c++ lint'`, which lints every source

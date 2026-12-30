@@ -243,12 +243,18 @@ void AutoModeWithSearch(const Rig &rig) {
 }
 
 Batch Resized(int width) {
-  return Messages(app::BoxSized{1, kView, width, 500});
+  return Messages(
+      app::BoxSized{.window = 1, .node = kView, .width = width, .height = 500});
 }
 
 Batch EscapeOn(std::uint32_t focus) {
-  return Messages(app::Key{1, kEscape, "", true, false, 0,
-                           static_cast<std::int32_t>(focus)});
+  return Messages(app::Key{.window = 1,
+                           .keysym = kEscape,
+                           .text = "",
+                           .pressed = true,
+                           .repeat = false,
+                           .modifiers = 0,
+                           .focus = static_cast<std::int32_t>(focus)});
 }
 
 // The rig `setup` makes, run with the batches the nodes of its probe give.
@@ -303,7 +309,7 @@ void ClickOn(const Setup &setup,
   setup(rig);
   std::vector<Batch> batches{Click(which(probe))};
   if (pick != 0) {
-    batches.emplace_back(Messages(app::PopUpAnswer{2, pick}));
+    batches.emplace_back(Messages(app::PopUpAnswer{.pop_up = 2, .item = pick}));
   }
   Expect(harness.Run(batches) == 1);
   inspect(harness, rig, probe);
@@ -771,7 +777,8 @@ void TestEscapeInAnEmptySearchFieldClosesTheOverlay() {
   };
   const Phase focus_and_escape = [](const Sent &opened) {
     return std::vector<Batch>{
-        Messages(app::FieldFocus{1, opened.Field(), true}),
+        Messages(app::FieldFocus{
+            .window = 1, .node = opened.Field(), .focused = true}),
         EscapeOn(opened.Field())};
   };
   const Sent closed = Phased(AutoModeWithSearch, {open, focus_and_escape});

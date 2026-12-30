@@ -8,10 +8,10 @@ namespace solibre::display {
 
 bool ProcessQueue::Add(ProcessPurpose purpose, ProcessRequest request) {
   if (!claimed_) {
-    held_.push_back({purpose, std::move(request)});
+    held_.push_back({.purpose = purpose, .request = std::move(request)});
     return false;
   }
-  sent_.push_back({purpose, std::move(request)});
+  sent_.push_back({.purpose = purpose, .request = std::move(request)});
   return true;
 }
 

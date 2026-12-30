@@ -115,8 +115,16 @@ void TestCornersAndEdgesAreSentAsTheirBits() {
   // Covers: toolkit-polish R53
   Harness harness;
   Column &column = ContentOf<Column>(harness);
-  Expect(column.SetCorners({false, true, false, false}).has_value());
-  Expect(column.SetBorderEdges({true, false, false, true}).has_value());
+  Expect(column
+             .SetCorners({.top_left = false,
+                          .top_right = true,
+                          .bottom_right = false,
+                          .bottom_left = false})
+             .has_value());
+  Expect(column
+             .SetBorderEdges(
+                 {.top = true, .right = false, .bottom = false, .left = true})
+             .has_value());
 
   Expect(harness.Run() == 1);
 

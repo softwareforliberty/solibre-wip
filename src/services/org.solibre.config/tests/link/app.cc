@@ -21,7 +21,8 @@ struct Settings {
 int main() {
   const auto schema =
       solibre::config::Schema<Settings>::Builder(1)
-          .Key("count", &Settings::count, solibre::config::Range{0, 100})
+          .Key("count", &Settings::count,
+               solibre::config::Range<int>{.min = 0, .max = 100})
           .Key("title", &Settings::title, solibre::config::MaxLength{32})
           .Build();
   if (!schema.has_value()) {

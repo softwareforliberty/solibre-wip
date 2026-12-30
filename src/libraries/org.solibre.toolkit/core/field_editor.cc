@@ -247,7 +247,7 @@ std::optional<std::string> FieldEditor::Insert(std::string_view typed,
 void FieldEditor::PressAt(double x, bool shift, std::int64_t now,
                           const FieldView &view) {
   Snap(view);
-  const std::uint8_t count = presses_.Press({x, 0}, now, view.scale);
+  const std::uint8_t count = presses_.Press({.x = x, .y = 0}, now, view.scale);
   if (!shift && count >= 2) {
     const auto [first, last] = SegmentAt(view, x);
     anchor_ = first;

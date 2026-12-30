@@ -46,7 +46,7 @@ double FromSegment(const PointF &point, const PointF &from, const PointF &to) {
           : std::clamp(
                 ((point.x - from.x) * dx + (point.y - from.y) * dy) / length,
                 0.0, 1.0);
-  return Distance(point, {from.x + along * dx, from.y + along * dy});
+  return Distance(point, {.x = from.x + along * dx, .y = from.y + along * dy});
 }
 
 // The point of the ellipse about `center`, with the radii, turned by
@@ -57,8 +57,8 @@ PointF OnEllipse(const PointF &center, double rx, double ry, double rotation,
   const double angle = theta * std::numbers::pi / 180;
   const double x = rx * std::cos(angle);
   const double y = ry * std::sin(angle);
-  return {center.x + x * std::cos(turn) - y * std::sin(turn),
-          center.y + x * std::sin(turn) + y * std::cos(turn)};
+  return {.x = center.x + x * std::cos(turn) - y * std::sin(turn),
+          .y = center.y + x * std::sin(turn) + y * std::cos(turn)};
 }
 
 // Whether the flattened arc has `segments` steps, each on the ellipse, from
@@ -78,8 +78,20 @@ bool FollowsEllipse(const std::vector<PointF> &points, const PointF &center,
   return true;
 }
 
+// An arc of radius 2 to `end`, not turned, the small way with the sweep flag
+// set.
+ArcTo RadiusTwoArcTo(const PointF &end) {
+  return {.radius_x = 2,
+          .radius_y = 2,
+          .rotation = 0,
+          .large = false,
+          .sweep = true,
+          .to = end};
+}
+
 void TestALineIsItsEndpoints() {
-  const std::vector<PathStep> path{MoveTo{{1, 2}}, LineTo{{4, 6}}, Close{}};
+  const std::vector<PathStep> path{MoveTo{{.x = 1, .y = 2}},
+                                   LineTo{{.x = 4, .y = 6}}, Close{}};
   const std::vector<PointF> points = FlattenPath(path, 8);
   CHECK(points.size() == 2);
   CHECK(Near(points.at(0), 1, 2));
@@ -87,8 +99,10 @@ void TestALineIsItsEndpoints() {
 }
 
 void TestACubicIsSampledInEqualSteps() {
-  const std::vector<PathStep> path{MoveTo{{0, 0}},
-                                   CubicTo{{0, 3}, {6, 3}, {6, 0}}};
+  const std::vector<PathStep> path{MoveTo{{.x = 0, .y = 0}},
+                                   CubicTo{.first = {.x = 0, .y = 3},
+                                           .second = {.x = 6, .y = 3},
+                                           .to = {.x = 6, .y = 0}}};
   const std::vector<PointF> points = FlattenPath(path, 4);
   // The start and four samples, the last at the curve's end.
   CHECK(points.size() == 5);
@@ -101,21 +115,22 @@ void TestACubicIsSampledInEqualSteps() {
 // The polyline of 32 segments is within a quarter of a device pixel of the
 // curve at a scale of 4.
 void TestThirtyTwoSegmentsStayWithinAQuarterPixelAtScaleFour() {
-  const PointF c0{5, 8.2};
-  const PointF c1{5, 6.9};
-  const PointF c2{8, 6.9};
-  const PointF c3{8, 8.6};
-  const std::vector<PathStep> path{MoveTo{c0}, CubicTo{c1, c2, c3}};
+  const PointF c0{.x = 5, .y = 8.2};
+  const PointF c1{.x = 5, .y = 6.9};
+  const PointF c2{.x = 8, .y = 6.9};
+  const PointF c3{.x = 8, .y = 8.6};
+  const std::vector<PathStep> path{
+      MoveTo{c0}, CubicTo{.first = c1, .second = c2, .to = c3}};
   const std::vector<PointF> points = FlattenPath(path, 32);
   CHECK(points.size() == 33);
   double worst = 0;
   for (int at = 0; at <= 1000; ++at) {
     const double t = at / 1000.0;
     const double u = 1 - t;
-    const PointF on{u * u * u * c0.x + 3 * u * u * t * c1.x +
-                        3 * u * t * t * c2.x + t * t * t * c3.x,
-                    u * u * u * c0.y + 3 * u * u * t * c1.y +
-                        3 * u * t * t * c2.y + t * t * t * c3.y};
+    const PointF on{.x = u * u * u * c0.x + 3 * u * u * t * c1.x +
+                         3 * u * t * t * c2.x + t * t * t * c3.x,
+                    .y = u * u * u * c0.y + 3 * u * u * t * c1.y +
+                         3 * u * t * t * c2.y + t * t * t * c3.y};
     double nearest = 1e9;
     for (std::size_t i = 1; i < points.size(); ++i) {
       nearest =
@@ -128,8 +143,8 @@ void TestThirtyTwoSegmentsStayWithinAQuarterPixelAtScaleFour() {
 
 void TestACircularArcIsSampledOnItsCircle() {
   // The half circle of radius 2 about (0, 2), over the top.
-  const std::vector<PathStep> path{MoveTo{{-2, 2}},
-                                   ArcTo{2, 2, 0, false, true, {2, 2}}};
+  const std::vector<PathStep> path{MoveTo{{.x = -2, .y = 2}},
+                                   RadiusTwoArcTo({.x = 2, .y = 2})};
   const std::vector<PointF> points = FlattenPath(path, 16);
   CHECK(points.size() == 17);
   CHECK(Near(points.front(), -2, 2));
@@ -142,8 +157,9 @@ void TestACircularArcIsSampledOnItsCircle() {
 }
 
 void TestTheOtherSweepGoesUnderTheChord() {
-  const std::vector<PathStep> path{MoveTo{{-2, 2}},
-                                   ArcTo{2, 2, 0, false, false, {2, 2}}};
+  ArcTo under = RadiusTwoArcTo({.x = 2, .y = 2});
+  under.sweep = false;
+  const std::vector<PathStep> path{MoveTo{{.x = -2, .y = 2}}, under};
   const std::vector<PointF> points = FlattenPath(path, 16);
   CHECK(Near(points.at(8), 0, 4, 1e-9));
 }
@@ -151,10 +167,20 @@ void TestTheOtherSweepGoesUnderTheChord() {
 void TestTheLargeArcFlagTakesTheLongWay() {
   // A quarter and three quarters of a circle of radius 2 between (2, 0) and
   // (0, 2): the small arc stays within the first quadrant of its centre.
-  const std::vector<PathStep> small{MoveTo{{2, 0}},
-                                    ArcTo{2, 2, 0, false, true, {0, 2}}};
-  const std::vector<PathStep> large{MoveTo{{2, 0}},
-                                    ArcTo{2, 2, 0, true, true, {0, 2}}};
+  const std::vector<PathStep> small{MoveTo{{.x = 2, .y = 0}},
+                                    ArcTo{.radius_x = 2,
+                                          .radius_y = 2,
+                                          .rotation = 0,
+                                          .large = false,
+                                          .sweep = true,
+                                          .to = {.x = 0, .y = 2}}};
+  const std::vector<PathStep> large{MoveTo{{.x = 2, .y = 0}},
+                                    ArcTo{.radius_x = 2,
+                                          .radius_y = 2,
+                                          .rotation = 0,
+                                          .large = true,
+                                          .sweep = true,
+                                          .to = {.x = 0, .y = 2}}};
   const std::vector<PointF> short_way = FlattenPath(small, 12);
   const std::vector<PointF> long_way = FlattenPath(large, 12);
   // The short way's circle is about (0, 0), the long way's about (2, 2).
@@ -167,16 +193,26 @@ void TestTheLargeArcFlagTakesTheLongWay() {
 void TestAnArcTooSmallForItsEndsIsScaledUp() {
   // A radius of 1 can't span 4 between its ends: it is taken as the half
   // circle of radius 2.
-  const std::vector<PathStep> path{MoveTo{{-2, 0}},
-                                   ArcTo{1, 1, 0, false, true, {2, 0}}};
+  const std::vector<PathStep> path{MoveTo{{.x = -2, .y = 0}},
+                                   ArcTo{.radius_x = 1,
+                                         .radius_y = 1,
+                                         .rotation = 0,
+                                         .large = false,
+                                         .sweep = true,
+                                         .to = {.x = 2, .y = 0}}};
   const std::vector<PointF> points = FlattenPath(path, 8);
   CHECK(Near(points.back(), 2, 0, 1e-9));
   CHECK(Near(points.at(4), 0, -2, 1e-9));
 }
 
 void TestAnEllipticArcFollowsItsRadii() {
-  const std::vector<PathStep> path{MoveTo{{-4, 0}},
-                                   ArcTo{4, 2, 0, false, true, {4, 0}}};
+  const std::vector<PathStep> path{MoveTo{{.x = -4, .y = 0}},
+                                   ArcTo{.radius_x = 4,
+                                         .radius_y = 2,
+                                         .rotation = 0,
+                                         .large = false,
+                                         .sweep = true,
+                                         .to = {.x = 4, .y = 0}}};
   const std::vector<PointF> points = FlattenPath(path, 8);
   CHECK(Near(points.at(4), 0, -2, 1e-9));
 }
@@ -184,61 +220,87 @@ void TestAnEllipticArcFollowsItsRadii() {
 // A turned ellipse off the origin: radii 4 and 2, turned 30 degrees, about
 // (5, 3), the arc from 20 to 110 degrees of its parameter.
 void TestATurnedEllipticArcFollowsItsEllipse() {
-  const PointF center{5, 3};
+  const PointF center{.x = 5, .y = 3};
   const PointF from = OnEllipse(center, 4, 2, 30, 20);
   const PointF to = OnEllipse(center, 4, 2, 30, 110);
-  const std::vector<PathStep> positive{MoveTo{from},
-                                       ArcTo{4, 2, 30, false, true, to}};
-  const std::vector<PathStep> negative{MoveTo{from},
-                                       ArcTo{4, 2, 30, true, false, to}};
+  const std::vector<PathStep> positive{MoveTo{from}, ArcTo{.radius_x = 4,
+                                                           .radius_y = 2,
+                                                           .rotation = 30,
+                                                           .large = false,
+                                                           .sweep = true,
+                                                           .to = to}};
+  const std::vector<PathStep> negative{MoveTo{from}, ArcTo{.radius_x = 4,
+                                                           .radius_y = 2,
+                                                           .rotation = 30,
+                                                           .large = true,
+                                                           .sweep = false,
+                                                           .to = to}};
   CHECK(FollowsEllipse(FlattenPath(positive, 6), center, 4, 2, 30, 20, 90));
   CHECK(FollowsEllipse(FlattenPath(negative, 6), center, 4, 2, 30, 20, -270));
 }
 
 void TestANegativeRadiusIsItsMagnitude() {
-  const PointF center{5, 3};
+  const PointF center{.x = 5, .y = 3};
   const PointF from = OnEllipse(center, 4, 2, 30, 20);
   const PointF to = OnEllipse(center, 4, 2, 30, 110);
-  const std::vector<PathStep> path{MoveTo{from},
-                                   ArcTo{-4, -2, 30, false, true, to}};
+  const std::vector<PathStep> path{MoveTo{from}, ArcTo{.radius_x = -4,
+                                                       .radius_y = -2,
+                                                       .rotation = 30,
+                                                       .large = false,
+                                                       .sweep = true,
+                                                       .to = to}};
   CHECK(FollowsEllipse(FlattenPath(path, 6), center, 4, 2, 30, 20, 90));
 }
 
 void TestATurnedArcTooSmallForItsEndsIsScaledToThemKeepingItsShape() {
-  const PointF center{-3, 7};
+  const PointF center{.x = -3, .y = 7};
   const PointF from = OnEllipse(center, 6, 3, 40, 15);
   const PointF to = OnEllipse(center, 6, 3, 40, 195);
-  const std::vector<PathStep> path{MoveTo{from},
-                                   ArcTo{3, 1.5, 40, false, true, to}};
+  const std::vector<PathStep> path{MoveTo{from}, ArcTo{.radius_x = 3,
+                                                       .radius_y = 1.5,
+                                                       .rotation = 40,
+                                                       .large = false,
+                                                       .sweep = true,
+                                                       .to = to}};
   // The radii are scaled to the ends exactly, up to the rounding of a square
   // root of nearly 0.
   CHECK(FollowsEllipse(FlattenPath(path, 10), center, 6, 3, 40, 15, 180, 1e-6));
 }
 
 void TestAnArcBetweenPointsOnAVerticalLineIsStillAnArc() {
-  const std::vector<PathStep> path{MoveTo{{2, -2}},
-                                   ArcTo{2, 2, 0, false, true, {2, 2}}};
+  const std::vector<PathStep> path{MoveTo{{.x = 2, .y = -2}},
+                                   RadiusTwoArcTo({.x = 2, .y = 2})};
   const std::vector<PointF> points = FlattenPath(path, 4);
   CHECK(points.size() == 5);
   CHECK(Near(points.at(2), 4, 0, 1e-9));
 }
 
 void TestAnArcBetweenPointsOnAHorizontalLineIsStillAnArc() {
-  const std::vector<PathStep> path{MoveTo{{-2, 2}},
-                                   ArcTo{2, 2, 0, false, true, {2, 2}}};
+  const std::vector<PathStep> path{MoveTo{{.x = -2, .y = 2}},
+                                   RadiusTwoArcTo({.x = 2, .y = 2})};
   CHECK(FlattenPath(path, 4).size() == 5);
 }
 
 void TestAnArcToItsOwnStartAddsNothing() {
-  const std::vector<PathStep> path{MoveTo{{2, 2}},
-                                   ArcTo{2, 2, 0, false, true, {2, 2}}};
+  const std::vector<PathStep> path{MoveTo{{.x = 2, .y = 2}},
+                                   RadiusTwoArcTo({.x = 2, .y = 2})};
   CHECK(FlattenPath(path, 4).size() == 1);
 }
 
 void TestAnArcOfNoRadiusIsALine() {
-  const std::vector<PathStep> path{MoveTo{{0, 0}},
-                                   ArcTo{0, 2, 0, false, true, {3, 1}},
-                                   ArcTo{2, 0, 0, false, true, {5, 5}}};
+  const std::vector<PathStep> path{MoveTo{{.x = 0, .y = 0}},
+                                   ArcTo{.radius_x = 0,
+                                         .radius_y = 2,
+                                         .rotation = 0,
+                                         .large = false,
+                                         .sweep = true,
+                                         .to = {.x = 3, .y = 1}},
+                                   ArcTo{.radius_x = 2,
+                                         .radius_y = 0,
+                                         .rotation = 0,
+                                         .large = false,
+                                         .sweep = true,
+                                         .to = {.x = 5, .y = 5}}};
   const std::vector<PointF> points = FlattenPath(path, 4);
   CHECK(points.size() == 3);
   CHECK(Near(points.at(1), 3, 1));
@@ -248,7 +310,8 @@ void TestAnArcOfNoRadiusIsALine() {
 void TestAnEmptyPathGivesNoPoints() { CHECK(FlattenPath({}, 8).empty()); }
 
 void TestACapsuleIsTwoRoundCapsAndTheSidesBetween() {
-  const std::vector<PointF> shape = Capsule({0, 0}, {10, 0}, 2, 8);
+  const std::vector<PointF> shape =
+      Capsule({.x = 0, .y = 0}, {.x = 10, .y = 0}, 2, 8);
   CHECK(shape.size() == 18);
   double left = 1e9;
   double right = -1e9;
@@ -271,14 +334,16 @@ void TestACapsuleIsTwoRoundCapsAndTheSidesBetween() {
 }
 
 void TestACapsuleOfNoLengthIsACircle() {
-  const std::vector<PointF> shape = Capsule({3, 3}, {3, 3}, 4, 8);
+  const std::vector<PointF> shape =
+      Capsule({.x = 3, .y = 3}, {.x = 3, .y = 3}, 4, 8);
   for (const PointF &point : shape) {
     CHECK(std::abs(Distance(point, {3, 3}) - 2) < 1e-9);
   }
 }
 
 void TestACapsuleFromAwayFromTheOriginFollowsItsSegment() {
-  const std::vector<PointF> shape = Capsule({1, 2}, {4, 6}, 2, 6);
+  const std::vector<PointF> shape =
+      Capsule({.x = 1, .y = 2}, {.x = 4, .y = 6}, 2, 6);
   for (const PointF &point : shape) {
     CHECK(std::abs(FromSegment(point, {1, 2}, {4, 6}) - 1) < 1e-9);
   }
@@ -287,7 +352,8 @@ void TestACapsuleFromAwayFromTheOriginFollowsItsSegment() {
 }
 
 void TestACapsuleFollowsADiagonal() {
-  const std::vector<PointF> shape = Capsule({0, 0}, {3, 4}, 2, 6);
+  const std::vector<PointF> shape =
+      Capsule({.x = 0, .y = 0}, {.x = 3, .y = 4}, 2, 6);
   for (const PointF &point : shape) {
     CHECK(std::abs(FromSegment(point, {0, 0}, {3, 4}) - 1) < 1e-9);
   }

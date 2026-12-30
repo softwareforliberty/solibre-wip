@@ -26,16 +26,17 @@ void TestTheDefaultLookIs100By24WithHeaders() {
 }
 
 void TestACellsBoxIsBelowAndRightOfTheHeaders() {
-  const auto first = CellBox({0, 0});
+  const auto first = CellBox({.row = 0, .column = 0});
   Expect(first.x == 48 && first.y == 24);
   Expect(first.width == 100 && first.height == 24);
-  const auto last = CellBox({999, 25});
+  const auto last = CellBox({.row = 999, .column = 25});
   Expect(last.x == 48 + 25 * 100 && last.y == 24 + 999 * 24);
 }
 
 void TestAPointIsOverACellAHeaderOrNothing() {
   const auto cell = CellAt(60, 30, 0, 0, 1000, 26);
-  Expect(cell.kind == GridHit::Kind::kCell && cell.cell == CellPos{0, 0});
+  Expect(cell.kind == GridHit::Kind::kCell &&
+         cell.cell == CellPos{.row = 0, .column = 0});
   Expect(CellAt(10, 30, 0, 0, 1000, 26).kind == GridHit::Kind::kHeader);
   Expect(CellAt(60, 10, 0, 0, 1000, 26).kind == GridHit::Kind::kHeader);
   Expect(CellAt(10, 10, 0, 0, 1000, 26).kind == GridHit::Kind::kHeader);
@@ -44,27 +45,31 @@ void TestAPointIsOverACellAHeaderOrNothing() {
 }
 
 void TestTheEdgesOfACellBelongToTheNextCell() {
-  Expect(CellAt(48, 24, 0, 0, 1000, 26).cell == CellPos{0, 0});
-  Expect(CellAt(147.5, 47.5, 0, 0, 1000, 26).cell == CellPos{0, 0});
-  Expect(CellAt(148, 48, 0, 0, 1000, 26).cell == CellPos{1, 1});
+  Expect(CellAt(48, 24, 0, 0, 1000, 26).cell == CellPos{.row = 0, .column = 0});
+  Expect(CellAt(147.5, 47.5, 0, 0, 1000, 26).cell ==
+         CellPos{.row = 0, .column = 0});
+  Expect(CellAt(148, 48, 0, 0, 1000, 26).cell ==
+         CellPos{.row = 1, .column = 1});
 }
 
 void TestScrollingMovesTheCellsUnderThePoint() {
   // Scrolled by 250 across and 100 down: (60, 30) is 262 and 106 into the
   // cells.
   const auto hit = CellAt(60, 30, 250, 100, 1000, 26);
-  Expect(hit.kind == GridHit::Kind::kCell && hit.cell == CellPos{4, 2});
+  Expect(hit.kind == GridHit::Kind::kCell &&
+         hit.cell == CellPos{.row = 4, .column = 2});
   // The headers stay where they are.
   Expect(CellAt(10, 30, 250, 100, 1000, 26).kind == GridHit::Kind::kHeader);
 }
 
 void TestAPointPastTheSheetIsOverNothing() {
   Expect(CellAt(48 + 2600, 30, 0, 0, 1000, 26).kind == GridHit::Kind::kNone);
-  Expect(CellAt(48 + 2599, 30, 0, 0, 1000, 26).cell == CellPos{0, 25});
+  Expect(CellAt(48 + 2599, 30, 0, 0, 1000, 26).cell ==
+         CellPos{.row = 0, .column = 25});
   Expect(CellAt(60, 24 + 24 * 1000, 0, 0, 1000, 26).kind ==
          GridHit::Kind::kNone);
   Expect(CellAt(60, 24 + 24 * 1000 - 1, 0, 0, 1000, 26).cell ==
-         CellPos{999, 0});
+         CellPos{.row = 999, .column = 0});
 }
 
 void TestColumnNamesGoAToZThenAA() {

@@ -57,13 +57,13 @@ Reading ReadPacket(int fd) {
   if (!received) {
     const bool passing =
         received.error() == EINTR || received.error() == EAGAIN;
-    return {passing ? Read::kNothing : Read::kEnded, {}};
+    return {.kind = passing ? Read::kNothing : Read::kEnded, .packet = {}};
   }
   std::optional<Incoming> incoming = *std::move(received);
   if (!incoming) {
-    return {Read::kEnded, {}};
+    return {.kind = Read::kEnded, .packet = {}};
   }
-  return {Read::kPacket, *std::move(incoming)};
+  return {.kind = Read::kPacket, .packet = *std::move(incoming)};
 }
 
 }  // namespace

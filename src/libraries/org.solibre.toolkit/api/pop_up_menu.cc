@@ -104,7 +104,7 @@ std::expected<void, Error> PopUpMenuCore::ShowFrom(const Widget &anchor,
       beside == nullptr ? -1
                         : static_cast<int>(detail::CoreAccess::NodeId(*beside));
   return Open(home->Id(), static_cast<int>(detail::CoreAccess::NodeId(anchor)),
-              Point{0, 0}, beside_node);
+              Point{.x = 0, .y = 0}, beside_node);
 }
 
 std::expected<void, Error> PopUpMenuCore::Show(Window &window, Point at) {

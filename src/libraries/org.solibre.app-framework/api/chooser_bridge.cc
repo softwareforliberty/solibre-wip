@@ -35,8 +35,8 @@ class Answers final : public filechooser::ChooserAnswers {
       answers_->SaveAnswered(std::nullopt);
       return;
     }
-    answers_->SaveAnswered(appframework::SaveTarget{std::move(target->folder),
-                                                    std::move(target->name)});
+    answers_->SaveAnswered(appframework::SaveTarget{
+        .folder = std::move(target->folder), .name = std::move(target->name)});
   }
 
  private:

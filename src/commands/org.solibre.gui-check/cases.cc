@@ -219,14 +219,14 @@ struct CaseFont {
   const char *file;
 };
 
-constexpr CaseFont kInter{SOLIBRE_GUI_FONT_INTER_BUNDLE,
-                          SOLIBRE_GUI_FONT_INTER_FILE};
-constexpr CaseFont kArabic{SOLIBRE_GUI_FONT_NOTOSANS_BUNDLE,
-                           SOLIBRE_GUI_FONT_NOTOSANS_FILE};
-constexpr CaseFont kEmoji{SOLIBRE_GUI_FONT_EMOJI_BUNDLE,
-                          SOLIBRE_GUI_FONT_EMOJI_FILE};
-constexpr CaseFont kMono{SOLIBRE_GUI_FONT_MONO_BUNDLE,
-                         SOLIBRE_GUI_FONT_MONO_FILE};
+constexpr CaseFont kInter{.bundle = SOLIBRE_GUI_FONT_INTER_BUNDLE,
+                          .file = SOLIBRE_GUI_FONT_INTER_FILE};
+constexpr CaseFont kArabic{.bundle = SOLIBRE_GUI_FONT_NOTOSANS_BUNDLE,
+                           .file = SOLIBRE_GUI_FONT_NOTOSANS_FILE};
+constexpr CaseFont kEmoji{.bundle = SOLIBRE_GUI_FONT_EMOJI_BUNDLE,
+                          .file = SOLIBRE_GUI_FONT_EMOJI_FILE};
+constexpr CaseFont kMono{.bundle = SOLIBRE_GUI_FONT_MONO_BUNDLE,
+                         .file = SOLIBRE_GUI_FONT_MONO_FILE};
 
 std::string FontPath(const CaseFont &font) {
   return std::string(SOLIBRE_PATH_SYSTEM_CURRENT_FONTS) + '/' + font.bundle +

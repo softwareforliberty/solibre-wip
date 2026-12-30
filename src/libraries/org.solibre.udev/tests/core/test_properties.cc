@@ -33,7 +33,8 @@ std::string Render(const Properties &properties) {
 }
 
 void TestTheDevnodeIsTheDeviceRootThenDevname() {
-  const Properties uevent = {{"MAJOR", "13"}, {"DEVNAME", "input/event1"}};
+  const Properties uevent = {{.name = "MAJOR", .value = "13"},
+                             {.name = "DEVNAME", .value = "input/event1"}};
   const auto node = Devnode(uevent, kDevices);
   CHECK(node.has_value());
   if (node.has_value()) {
@@ -51,8 +52,9 @@ void TestAnEmptyDevnameIsNoDevnode() {
 }
 
 void TestThePropertiesAreTheUeventWithTheDevnodeAndTheTwoPaths() {
-  const Properties uevent = {
-      {"MAJOR", "13"}, {"MINOR", "64"}, {"DEVNAME", "input/event0"}};
+  const Properties uevent = {{.name = "MAJOR", .value = "13"},
+                             {.name = "MINOR", .value = "64"},
+                             {.name = "DEVNAME", .value = "input/event0"}};
   const Properties properties =
       DeviceProperties(uevent, "/devices/x/event0", "input", kDevices, {});
   CHECK(Render(properties) ==
@@ -61,10 +63,10 @@ void TestThePropertiesAreTheUeventWithTheDevnodeAndTheTwoPaths() {
 }
 
 void TestAMessageWithItsOwnPathsKeepsThem() {
-  const Properties message = {{"ACTION", "add"},
-                              {"DEVPATH", "/devices/y"},
-                              {"SUBSYSTEM", "input"},
-                              {"SEQNUM", "9"}};
+  const Properties message = {{.name = "ACTION", .value = "add"},
+                              {.name = "DEVPATH", .value = "/devices/y"},
+                              {.name = "SUBSYSTEM", .value = "input"},
+                              {.name = "SEQNUM", .value = "9"}};
   const Properties properties =
       DeviceProperties(message, "/devices/x", "tty", kDevices, {});
   CHECK(Render(properties) ==
@@ -72,22 +74,24 @@ void TestAMessageWithItsOwnPathsKeepsThem() {
 }
 
 void TestTheExtraPropertiesComeLast() {
-  const Properties extra = {{"ID_INPUT", "1"}, {"ID_INPUT_KEY", "1"}};
-  const Properties properties =
-      DeviceProperties({{"A", "1"}}, "/p", "input", kDevices, extra);
+  const Properties extra = {{.name = "ID_INPUT", .value = "1"},
+                            {.name = "ID_INPUT_KEY", .value = "1"}};
+  const Properties properties = DeviceProperties(
+      {{.name = "A", .value = "1"}}, "/p", "input", kDevices, extra);
   CHECK(Render(properties) ==
         "A=1 DEVPATH=/p SUBSYSTEM=input ID_INPUT=1 "
         "ID_INPUT_KEY=1");
 }
 
 void TestADeviceWithoutDevnameKeepsNoDevnameProperty() {
-  const Properties properties =
-      DeviceProperties({{"A", "1"}}, "/p", "input", kDevices, {});
+  const Properties properties = DeviceProperties({{.name = "A", .value = "1"}},
+                                                 "/p", "input", kDevices, {});
   CHECK(Render(properties) == "A=1 DEVPATH=/p SUBSYSTEM=input");
 }
 
 void TestOnlyTheFirstDevnameBecomesTheDevnode() {
-  const Properties uevent = {{"DEVNAME", "a"}, {"DEVNAME", "b"}};
+  const Properties uevent = {{.name = "DEVNAME", .value = "a"},
+                             {.name = "DEVNAME", .value = "b"}};
   const Properties properties =
       DeviceProperties(uevent, "/p", "s", kDevices, {});
   CHECK(Render(properties) ==
@@ -117,11 +121,12 @@ void TestAnUnreadableNumberGivesNoDevnum() {
 }
 
 void TestSplitDevnumReturnsTheMajorAndMinor() {
-  const auto small = SplitDevnum(Devnum({{"MAJOR", "13"}, {"MINOR", "64"}}));
+  const auto small = SplitDevnum(Devnum(
+      {{.name = "MAJOR", .value = "13"}, {.name = "MINOR", .value = "64"}}));
   CHECK(small.major == 13);
   CHECK(small.minor == 64);
-  const auto large =
-      SplitDevnum(Devnum({{"MAJOR", "4097"}, {"MINOR", "4660"}}));
+  const auto large = SplitDevnum(Devnum({{.name = "MAJOR", .value = "4097"},
+                                         {.name = "MINOR", .value = "4660"}}));
   CHECK(large.major == 4097);
   CHECK(large.minor == 4660);
   const auto none = SplitDevnum(0);

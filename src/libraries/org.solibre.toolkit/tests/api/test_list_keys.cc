@@ -49,7 +49,12 @@ constexpr std::uint8_t kCtrl = 8;
 
 app::Key KeyOf(std::uint32_t keysym, std::string text = "",
                std::uint8_t modifiers = 0) {
-  return app::Key{1, keysym, std::move(text), true, false, modifiers};
+  return app::Key{.window = 1,
+                  .keysym = keysym,
+                  .text = std::move(text),
+                  .pressed = true,
+                  .repeat = false,
+                  .modifiers = modifiers};
 }
 
 void TestASelectedRowIsSetReadAndRefusedOutOfRange() {
@@ -99,7 +104,8 @@ void TestTheKeysSelectScrollAndReachNoKeyHandlerWhileOn() {
   window.OnKey([&reached](const Key &key) { reached.push_back(key); });
 
   // 30 rows wanted: three boxes of ten rows.
-  Expect(harness.Run({Messages(app::RowsWanted{1, 1, 0, 29}),
+  Expect(harness.Run({Messages(app::RowsWanted{
+                          .window = 1, .node = 1, .first = 0, .last = 29}),
                       Messages(KeyOf(kPageDown)), Messages(KeyOf(kPageDown)),
                       Messages(KeyOf(kEnd)), Messages(KeyOf(kHome)),
                       Messages(KeyOf(kHome, "", kCtrl))}) == 1);

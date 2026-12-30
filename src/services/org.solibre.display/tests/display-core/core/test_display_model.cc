@@ -117,10 +117,10 @@ class FakeOutput final : public CoreOutput {
  public:
   bool Send(WorkerId id, const CoreMessage &message) override {
     if (!accepting) {
-      refused.push_back({id, message});
+      refused.push_back({.worker = id, .message = message});
       return false;
     }
-    sent.push_back({id, message});
+    sent.push_back({.worker = id, .message = message});
     return true;
   }
   void SendTheme(WorkerId id, worker::ThemeVariant variant) override {
@@ -136,7 +136,7 @@ class FakeOutput final : public CoreOutput {
   }
   void Request(ProcessPurpose purpose,
                const processes::Signal &signal) override {
-    requests.push_back({purpose, signal});
+    requests.push_back({.purpose = purpose, .signal = signal});
   }
   std::expected<void, int> StartTestClient(std::size_t entry,
                                            const std::string &title) override {
@@ -151,7 +151,7 @@ class FakeOutput final : public CoreOutput {
     if (fail_bundle != 0) {
       return std::unexpected(fail_bundle);
     }
-    bundles.push_back({app, index, found.id});
+    bundles.push_back({.app = app, .index = index, .id = found.id});
     return {};
   }
   std::expected<void, int> StartDesktop(AppId app) override {
@@ -251,7 +251,10 @@ class FakeLease final : public PixelLease {
   FakeLease(FakeLease &&) = delete;
   FakeLease &operator=(FakeLease &&) = delete;
   [[nodiscard]] PixelView View() const override {
-    return {pixels_, size_.width, size_.height, size_.stride / 4};
+    return {.pixels = pixels_,
+            .width = size_.width,
+            .height = size_.height,
+            .stride = size_.stride / 4};
   }
 
  private:
@@ -288,14 +291,41 @@ class FakeStore final : public VariantStore {
 };
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
+// The process helper's reply that a request worked, its value `pid`: the
+// process it started.
+processes::Reply OkReply(std::uint32_t pid) {
+  return {.status = processes::ReplyStatus::kOk, .value = pid};
+}
+
+// Window `number`'s `window` message: titled `name` and `wide` by `high`
+// units, of the plain kind and not resizable.
+worker::Window WindowOf(std::uint32_t number, std::string name = "w",
+                        std::int32_t wide = 200, std::int32_t high = 100) {
+  return {.window = number,
+          .title = std::move(name),
+          .width = wide,
+          .height = high};
+}
+
+// The same window made resizable, with a minimum of 100 by 80 units.
+worker::Window ResizableWindowOf(std::uint32_t number, std::string name = "w",
+                                 std::int32_t wide = 200,
+                                 std::int32_t high = 100) {
+  worker::Window made = WindowOf(number, std::move(name), wide, high);
+  made.min_width = 100;
+  made.min_height = 80;
+  made.resizable = true;
+  return made;
+}
+
 // A model over the fakes, with each worker at pid 100 plus its id.
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 class Rig {
  public:
   Rig() : Rig(1) {}
   explicit Rig(double scale, Variant start = Variant::kLight)
-      : model(ScreenGeometry{1280, 800, scale}, SampleTheme(), shaper, mapper,
-              output, stats, start, store) {
+      : model(ScreenGeometry{.width = 1280, .height = 800, .scale = scale},
+              SampleTheme(), shaper, mapper, output, stats, start, store) {
     model.SetDesktopBundle("/system/current/services/org.solibre.desktop");
   }
 
@@ -313,10 +343,8 @@ class Rig {
     Adopt(peer);
     const WorkerId id = output.starts.back().second;
     model.OnProcessReply(StartsWorker{id},
-                         processes::Reply{processes::ReplyStatus::kOk,
-                                          static_cast<std::uint32_t>(100 + id)},
-                         0);
-    model.OnWorker(id, worker::Hello{11, 11}, 0);
+                         OkReply(static_cast<std::uint32_t>(100 + id)), 0);
+    model.OnWorker(id, worker::Hello{.min_version = 11, .max_version = 11}, 0);
     if (settle) {
       Settle(id);
     }
@@ -338,15 +366,14 @@ class Rig {
 
   // Opens a window, and settles its worker.
   void Open(WorkerId id, std::uint32_t window, std::int64_t now = 0) {
-    model.OnWorker(id, worker::Window{window, "w", 200, 100}, now);
+    model.OnWorker(id, WindowOf(window), now);
     Settle(id, now);
   }
 
   // Opens a resizable window of 200 by 100 units with a minimum of 100 by 80,
   // and settles its worker.
   void OpenResizable(WorkerId id, std::uint32_t window, std::int64_t now = 0) {
-    model.OnWorker(id, worker::Window{window, "w", 200, 100, 100, 80, true},
-                   now);
+    model.OnWorker(id, ResizableWindowOf(window), now);
     Settle(id, now);
   }
 
@@ -362,7 +389,7 @@ class Rig {
   // a second on.
   WorkerId ConnectSilent() {
     const WorkerId id = Connect(5, false);
-    model.OnWorker(id, worker::Window{1, "w", 200, 100}, 0);
+    model.OnWorker(id, WindowOf(1), 0);
     model.OnTime(1000);
     return id;
   }
@@ -388,7 +415,9 @@ class Rig {
   // its first repeat sent at 1500.
   WorkerId ConnectAndRepeatA() {
     const WorkerId id = ConnectWithWindow();
-    model.OnInput(KeyPress{"a", 0x61, 30, true}, 1000);
+    model.OnInput(
+        KeyPress{.text = "a", .keysym = 0x61, .keycode = 30, .repeats = true},
+        1000);
     model.OnTime(1500);
     return id;
   }
@@ -408,10 +437,11 @@ class Rig {
   }
 
   // `id` crashes at 100, and the worker that takes its place makes window 1
-  // again at 200.
-  WorkerId CrashAndMakeTheWindowAgain(WorkerId id) {
+  // again at 200, as `again`.
+  WorkerId CrashAndMakeTheWindowAgain(
+      WorkerId id, const worker::Window &again = WindowOf(1)) {
     const WorkerId next = Crash(id, 100);
-    model.OnWorker(next, worker::Window{1, "w", 200, 100}, 200);
+    model.OnWorker(next, again, 200);
     return next;
   }
 
@@ -420,8 +450,7 @@ class Rig {
   WorkerId Start(std::uint32_t pid) {
     Adopt();
     const WorkerId id = output.starts.at(0).second;
-    model.OnProcessReply(StartsWorker{id},
-                         processes::Reply{processes::ReplyStatus::kOk, pid}, 0);
+    model.OnProcessReply(StartsWorker{id}, OkReply(pid), 0);
     return id;
   }
 
@@ -429,19 +458,18 @@ class Rig {
   // one was started, is given its pid and its `hello`.
   WorkerId Crash(WorkerId id, std::int64_t now = 0) {
     const std::size_t starts = output.starts.size();
-    model.OnEnded(processes::Ended{static_cast<std::int32_t>(100 + id),
-                                   processes::EndedHow::kKilled, 11},
+    model.OnEnded(processes::Ended{.pid = static_cast<std::int32_t>(100 + id),
+                                   .how = processes::EndedHow::kKilled,
+                                   .value = 11},
                   now);
     if (output.starts.size() == starts) {
       return 0;
     }
     const WorkerId next = output.starts.back().second;
-    model.OnProcessReply(
-        StartsWorker{next},
-        processes::Reply{processes::ReplyStatus::kOk,
-                         static_cast<std::uint32_t>(100 + next)},
-        now);
-    model.OnWorker(next, worker::Hello{11, 11}, now);
+    model.OnProcessReply(StartsWorker{next},
+                         OkReply(static_cast<std::uint32_t>(100 + next)), now);
+    model.OnWorker(next, worker::Hello{.min_version = 11, .max_version = 11},
+                   now);
     Settle(next, now);
     return next;
   }
@@ -464,26 +492,34 @@ class Rig {
     model.OnWorker(id, std::move(message), 0);
   }
 
-  void Frame(WorkerId id, std::uint32_t window, std::uint32_t buffer,
-             const worker::Rect &damage = {0, 0, 10, 10},
-             std::uint32_t draw_time = 0) {
-    model.OnWorker(id, worker::Frame{window, buffer, {damage}, draw_time}, 0);
+  void Frame(
+      WorkerId id, std::uint32_t window, std::uint32_t buffer,
+      const worker::Rect &damage = {.x = 0, .y = 0, .width = 10, .height = 10},
+      std::uint32_t draw_time = 0) {
+    model.OnWorker(id,
+                   worker::Frame{.window = window,
+                                 .buffer = buffer,
+                                 .damage = {damage},
+                                 .draw_time = draw_time},
+                   0);
   }
 
   // The pointer to the point, in logical units, and a left press and release.
   void MoveTo(double x, double y, std::int64_t now = 0) {
-    model.OnInput(PointerAbsolute{x / 1280, y / 800}, now);
+    model.OnInput(PointerAbsolute{.x = x / 1280, .y = y / 800}, now);
   }
   void PressLeft(std::int64_t now = 0) {
-    model.OnInput(PointerButton{Button::kLeft, true}, now);
+    model.OnInput(PointerButton{.button = Button::kLeft, .pressed = true}, now);
   }
   void ReleaseLeft(std::int64_t now = 0) {
-    model.OnInput(PointerButton{Button::kLeft, false}, now);
+    model.OnInput(PointerButton{.button = Button::kLeft, .pressed = false},
+                  now);
   }
   void Click(double x, double y, std::int64_t now = 0) {
     MoveTo(x, y, now);
-    model.OnInput(PointerButton{Button::kLeft, true}, now);
-    model.OnInput(PointerButton{Button::kLeft, false}, now);
+    model.OnInput(PointerButton{.button = Button::kLeft, .pressed = true}, now);
+    model.OnInput(PointerButton{.button = Button::kLeft, .pressed = false},
+                  now);
   }
 
   FakeShaper shaper{1};
@@ -513,7 +549,7 @@ solibre::display::Frame Draw(Rig &rig, std::size_t buffer) {
 
 // Window 1 of worker 1, which the case needs to exist: it is checked here.
 const auto *TheWindow(const Rig &rig) {
-  const auto *window = rig.model.Windows().Find(WindowKey{1, 1});
+  const auto *window = rig.model.Windows().Find(WindowKey{.app = 1, .id = 1});
   CHECK(window != nullptr);
   return window;
 }
@@ -559,9 +595,10 @@ void TestAWorkerThatCannotBeStartedIsAnErrorReply() {
 void TestTheHelpersErrorReplyClosesTheAppToo() {
   Rig rig;
   const AppId app = rig.Adopt();
-  rig.model.OnProcessReply(StartsWorker{rig.output.starts.at(0).second},
-                           processes::Reply{processes::ReplyStatus::kError, 12},
-                           0);
+  rig.model.OnProcessReply(
+      StartsWorker{rig.output.starts.at(0).second},
+      processes::Reply{.status = processes::ReplyStatus::kError, .value = 12},
+      0);
   ExpectTheAppClosedWithError12(rig, app);
 }
 
@@ -570,8 +607,7 @@ void TestTheOpeningMessagesAreOneSendWithOneSync() {
   rig.Adopt();
   const WorkerId id = rig.output.starts.at(0).second;
   CHECK(rig.output.sent.empty());
-  rig.model.OnProcessReply(
-      StartsWorker{id}, processes::Reply{processes::ReplyStatus::kOk, 321}, 50);
+  rig.model.OnProcessReply(StartsWorker{id}, OkReply(321), 50);
   CHECK(rig.output.Of<worker::Hello>().size() == 1);
   CHECK(rig.output.Of<worker::Start>().at(0).session == 0);
   CHECK(rig.output.themes == std::vector<WorkerId>{id});
@@ -587,7 +623,8 @@ void StartOneTestClient(Rig &rig, processes::ReplyStatus status,
                         std::uint32_t pid) {
   rig.model.SetStartup(Clients({"One"}), "/startup.kdl");
   rig.model.OnTime(0);
-  rig.model.OnProcessReply(StartsApp{0}, processes::Reply{status, pid}, 0);
+  rig.model.OnProcessReply(StartsApp{0},
+                           processes::Reply{.status = status, .value = pid}, 0);
 }
 
 // The found apps `org.a.0` to `org.a.<count - 1>`, in that dock order.
@@ -618,7 +655,7 @@ FoundApps Found(std::size_t count,
 }
 
 StartupEntry Node(StartupEntry::Kind kind, std::string text = "") {
-  return StartupEntry{kind, std::move(text)};
+  return StartupEntry{.kind = kind, .text = std::move(text)};
 }
 
 // The startup file's one `app` node of this id, started at 0.
@@ -632,8 +669,7 @@ void StartTheApp(Rig &rig, std::size_t found, std::string id) {
 // The process helper answers that the first worker started.
 void AnswerTheFirstWorkerStart(Rig &rig) {
   const WorkerId id = rig.output.starts.at(0).second;
-  rig.model.OnProcessReply(
-      StartsWorker{id}, processes::Reply{processes::ReplyStatus::kOk, 321}, 0);
+  rig.model.OnProcessReply(StartsWorker{id}, OkReply(321), 0);
 }
 
 // Covers: desktop R7, R10, R42
@@ -750,8 +786,7 @@ void TestAStartupAppIsStartedThroughItsBundleAndItsWorkerOnItsOwnConnection() {
 void TestTheHelpersReplysPidIsTheAppsRunAndIsClaimedUnderApps() {
   Rig rig;
   StartTheApp(rig, 2, "org.a.1");
-  rig.model.OnProcessReply(
-      StartsBundle{1}, processes::Reply{processes::ReplyStatus::kOk, 700}, 0);
+  rig.model.OnProcessReply(StartsBundle{1}, OkReply(700), 0);
   CHECK(rig.model.Apps().Running(1));
   CHECK(rig.model.Apps().Pid(1) == 700);
   const auto held = rig.model.HeldProcesses();
@@ -797,7 +832,9 @@ void TestAnErrorReplyPrintsTheStartsLineAndClosesTheAppsConnection() {
   StartTheApp(rig, 1, "org.a.0");
   const AppId app = rig.output.bundles.at(0).app;
   rig.model.OnProcessReply(
-      StartsBundle{0}, processes::Reply{processes::ReplyStatus::kError, 2}, 0);
+      StartsBundle{0},
+      processes::Reply{.status = processes::ReplyStatus::kError, .value = 2},
+      0);
   CHECK(
       rig.output.printed ==
       std::vector<std::string>{"display-core: cannot start org.a.0: error 2"});
@@ -844,8 +881,7 @@ void TestTheDesktopStartsOnItsOwnConnectionAndItsPidIsHeldUnderDesktop() {
   CHECK(rig.output.starts.size() == 1);
   CHECK(rig.output.starts.at(0).first == rig.output.desktops.at(0));
   CHECK(rig.model.HeldProcesses().desktop.empty());
-  rig.model.OnProcessReply(
-      StartsDesktop{}, processes::Reply{processes::ReplyStatus::kOk, 800}, 0);
+  rig.model.OnProcessReply(StartsDesktop{}, OkReply(800), 0);
   const auto held = rig.model.HeldProcesses();
   CHECK(held.desktop.size() == 1);
   CHECK(held.desktop.at(0).pid == 800);
@@ -877,9 +913,10 @@ void TestAnErrorReplyForTheDesktopClosesItsConnectionAndItIsTriedAgain() {
   Rig rig;
   rig.model.SetStartup({Node(StartupEntry::Kind::kDesktop)}, "/startup.kdl");
   rig.model.OnTime(0);
-  rig.model.OnProcessReply(StartsDesktop{},
-                           processes::Reply{processes::ReplyStatus::kError, 11},
-                           10);
+  rig.model.OnProcessReply(
+      StartsDesktop{},
+      processes::Reply{.status = processes::ReplyStatus::kError, .value = 11},
+      10);
   CHECK(rig.output.printed ==
         std::vector<std::string>{
             "display-core: cannot start the desktop: error 11"});
@@ -892,9 +929,11 @@ void TestAnErrorReplyForTheDesktopClosesItsConnectionAndItIsTriedAgain() {
 void TestAnEndedProcessIsAnAppsRunNoMoreAndIsNotClaimed() {
   Rig rig;
   StartTheApp(rig, 1, "org.a.0");
-  rig.model.OnProcessReply(
-      StartsBundle{0}, processes::Reply{processes::ReplyStatus::kOk, 700}, 0);
-  rig.model.OnEnded(processes::Ended{700, processes::EndedHow::kExited, 0}, 5);
+  rig.model.OnProcessReply(StartsBundle{0}, OkReply(700), 0);
+  rig.model.OnEnded(
+      processes::Ended{
+          .pid = 700, .how = processes::EndedHow::kExited, .value = 0},
+      5);
   CHECK(!rig.model.Apps().Running(0));
   CHECK(rig.model.HeldProcesses().apps.empty());
 }
@@ -905,16 +944,17 @@ void TestTheAppsRecordIsWrittenAtOnceAndThenNoMoreOftenThanEverySecond() {
   StartTheApp(rig, 2, "org.a.1");
   // The app's start is pending: the first record leaves it out.
   CHECK(rig.output.app_records == std::vector<std::string>{""});
-  rig.model.OnProcessReply(
-      StartsBundle{1}, processes::Reply{processes::ReplyStatus::kOk, 700}, 10);
+  rig.model.OnProcessReply(StartsBundle{1}, OkReply(700), 10);
   rig.model.OnTime(500);
   CHECK(rig.output.app_records.size() == 1);
   CHECK(rig.model.NextDeadline() == std::optional<std::int64_t>(1000));
   rig.model.OnTime(1000);
   CHECK(rig.output.app_records.size() == 2);
   CHECK(rig.output.app_records.back() == "org.a.1 700 starting 0 0\n");
-  rig.model.OnEnded(processes::Ended{700, processes::EndedHow::kExited, 0},
-                    1020);
+  rig.model.OnEnded(
+      processes::Ended{
+          .pid = 700, .how = processes::EndedHow::kExited, .value = 0},
+      1020);
   rig.model.OnTime(1500);
   CHECK(rig.output.app_records.size() == 2);
   rig.model.OnTime(2000);
@@ -926,11 +966,11 @@ void TestTheAppsRecordIsWrittenAtOnceAndThenNoMoreOftenThanEverySecond() {
 void TestASignalAnAppSessionAsksForGoesToTheHelperForNoWorker() {
   Rig rig;
   StartTheApp(rig, 1, "org.a.0");
-  rig.model.OnProcessReply(
-      StartsBundle{0}, processes::Reply{processes::ReplyStatus::kOk, 700}, 0);
+  rig.model.OnProcessReply(StartsBundle{0}, OkReply(700), 0);
   // The desktop's end signals the desktop, whose reply nothing reads.
-  rig.model.OnProcessReply(SignalsApp{},
-                           processes::Reply{processes::ReplyStatus::kOk, 0}, 0);
+  rig.model.OnProcessReply(
+      SignalsApp{},
+      processes::Reply{.status = processes::ReplyStatus::kOk, .value = 0}, 0);
   CHECK(rig.output.printed.empty());
 }
 
@@ -983,17 +1023,20 @@ void TestAnErrorReplyForATestClientIsPrintedWithItsTitle() {
   Rig rig;
   rig.model.SetStartup(Clients({"One", "Two"}), "/startup.kdl");
   rig.model.OnTime(0);
-  rig.model.OnProcessReply(
-      StartsApp{0}, processes::Reply{processes::ReplyStatus::kOk, 700}, 0);
+  rig.model.OnProcessReply(StartsApp{0}, OkReply(700), 0);
   CHECK(rig.output.printed.empty());
   rig.model.OnProcessReply(
-      StartsApp{0}, processes::Reply{processes::ReplyStatus::kError, 13}, 0);
+      StartsApp{0},
+      processes::Reply{.status = processes::ReplyStatus::kError, .value = 13},
+      0);
   CHECK(rig.output.printed ==
         std::vector<std::string>{
             "display-core: cannot start the test client \"One\": error 13"});
   // A reply for an entry the file doesn't have prints nothing.
   rig.model.OnProcessReply(
-      StartsApp{9}, processes::Reply{processes::ReplyStatus::kError, 13}, 0);
+      StartsApp{9},
+      processes::Reply{.status = processes::ReplyStatus::kError, .value = 13},
+      0);
   CHECK(rig.output.printed.size() == 1);
 }
 
@@ -1012,8 +1055,7 @@ void TestATestClientFromTheStartupFileHasNoAppSoNoTileAndNoAppMenu() {
   rig.model.SetApps(Found(2));
   rig.model.SetStartup(Clients({"One"}), "/startup.kdl");
   rig.model.OnTime(0);
-  rig.model.OnProcessReply(
-      StartsApp{0}, processes::Reply{processes::ReplyStatus::kOk, 700}, 0);
+  rig.model.OnProcessReply(StartsApp{0}, OkReply(700), 0);
   const WorkerId id = rig.Connect(700);
   rig.Open(id, 1);
   CHECK(rig.model.Windows().Focused() == (WindowKey{1, 1}));
@@ -1043,7 +1085,8 @@ void TestAMessageBeforeHelloIsAProtocolError() {
 void TestHelloWithNoCommonVersionIsAProtocolError() {
   Rig rig;
   const WorkerId id = rig.Start(321);
-  rig.model.OnWorker(id, worker::Hello{12, 13}, 0);
+  rig.model.OnWorker(id, worker::Hello{.min_version = 12, .max_version = 13},
+                     0);
   CHECK(
       rig.output.printed ==
       std::vector<std::string>{"display-core: worker 321: no common version"});
@@ -1064,7 +1107,7 @@ void TestAWorkerThatHasBeenCondemnedIsNotServedAnyMore() {
   const WorkerId id = rig.Connect(5);
   rig.model.OnWorker(id, worker::WindowGone{9}, 0);
   CHECK(rig.output.closed_channels.back() == id);
-  rig.model.OnWorker(id, worker::Window{1, "w", 200, 100}, 0);
+  rig.model.OnWorker(id, WindowOf(1), 0);
   rig.model.OnProtocolError(id, "again");
   CHECK(rig.model.Windows().BottomToTop().empty());
   CHECK(rig.output.printed.size() == 1);
@@ -1104,11 +1147,10 @@ WorkerId ConnectDesktop(Rig &rig) {
   rig.model.SetStartup({Node(StartupEntry::Kind::kDesktop)}, "/startup.kdl");
   rig.model.OnTime(0);
   const WorkerId id = rig.output.starts.at(0).second;
-  rig.model.OnProcessReply(
-      StartsDesktop{}, processes::Reply{processes::ReplyStatus::kOk, 800}, 0);
-  rig.model.OnProcessReply(
-      StartsWorker{id}, processes::Reply{processes::ReplyStatus::kOk, 801}, 0);
-  rig.model.OnWorker(id, worker::Hello{11, 11}, 0);
+  rig.model.OnProcessReply(StartsDesktop{}, OkReply(800), 0);
+  rig.model.OnProcessReply(StartsWorker{id}, OkReply(801), 0);
+  rig.model.OnWorker(id, worker::Hello{.min_version = 11, .max_version = 11},
+                     0);
   rig.Settle(id);
   return id;
 }
@@ -1124,8 +1166,16 @@ const solibre::display::Window *Shown(const Rig &rig, const WindowKey &key) {
 void OpenDesktopWindow(Rig &rig, WorkerId id, std::uint32_t window,
                        worker::WindowKind kind, const PixelRect &place) {
   rig.model.OnWorker(id,
-                     worker::Window{window, "d", place.width, place.height, 64,
-                                    64, false, kind, place.x, place.y},
+                     worker::Window{.window = window,
+                                    .title = "d",
+                                    .width = place.width,
+                                    .height = place.height,
+                                    .min_width = 64,
+                                    .min_height = 64,
+                                    .resizable = false,
+                                    .kind = kind,
+                                    .x = place.x,
+                                    .y = place.y},
                      0);
   rig.Settle(id);
 }
@@ -1133,9 +1183,9 @@ void OpenDesktopWindow(Rig &rig, WorkerId id, std::uint32_t window,
 // The desktop's bar as window 1 and dock as window 2.
 void OpenBarAndDock(Rig &rig, WorkerId desktop) {
   OpenDesktopWindow(rig, desktop, 1, worker::WindowKind::kBar,
-                    PixelRect{0, 0, 1280, 28});
+                    PixelRect{.x = 0, .y = 0, .width = 1280, .height = 28});
   OpenDesktopWindow(rig, desktop, 2, worker::WindowKind::kDock,
-                    PixelRect{440, 740, 400, 52});
+                    PixelRect{.x = 440, .y = 740, .width = 400, .height = 52});
 }
 
 // Covers: desktop R35
@@ -1144,10 +1194,10 @@ void TestADesktopWindowIsPlacedWhereItSaysAboveTheNormalOnesAndNotFocused() {
   const WorkerId desktop = ConnectDesktop(rig);
   const WorkerId app = rig.Connect(5);
   rig.Open(app, 1);
-  const WindowKey normal{2, 1};
+  const WindowKey normal{.app = 2, .id = 1};
   OpenBarAndDock(rig, desktop);
-  const auto *bar = Shown(rig, WindowKey{1, 1});
-  const auto *dock = Shown(rig, WindowKey{1, 2});
+  const auto *bar = Shown(rig, WindowKey{.app = 1, .id = 1});
+  const auto *dock = Shown(rig, WindowKey{.app = 1, .id = 2});
   CHECK(bar->kind == solibre::display::WindowKind::kBar);
   CHECK(dock->kind == solibre::display::WindowKind::kDock);
   CHECK(bar->content.x == 0);
@@ -1176,7 +1226,7 @@ void TestAMenuWindowTakesKeyboardFocusFromTheWindowThatHadIt() {
   const WorkerId app = rig.Connect(5);
   rig.Open(app, 1);
   OpenDesktopWindow(rig, desktop, 3, worker::WindowKind::kMenu,
-                    PixelRect{100, 28, 200, 90});
+                    PixelRect{.x = 100, .y = 28, .width = 200, .height = 90});
   CHECK(rig.model.Windows().Focused() == (WindowKey{1, 3}));
   CHECK(rig.model.Windows().ReturnWindow() == std::optional(WindowKey{2, 1}));
   const auto lost = rig.output.To<worker::Focus>(app);
@@ -1192,14 +1242,16 @@ void TestAMenuWindowTakesKeyboardFocusFromTheWindowThatHadIt() {
 // ----- toolkit-parts R10 to R13, R24 to R27: owners, panels and pop-ups
 
 worker::Window OwnedWindow(std::uint32_t window, std::uint32_t owner) {
-  worker::Window opened{window, "d", 100, 80};
+  worker::Window opened{
+      .window = window, .title = "d", .width = 100, .height = 80};
   opened.owner = owner;
   return opened;
 }
 
 worker::Window PopUpWindow(std::uint32_t window, std::uint32_t owner,
                            std::int32_t width = 100) {
-  worker::Window opened{window, "", width, 100};
+  worker::Window opened{
+      .window = window, .title = "", .width = width, .height = 100};
   opened.kind = worker::WindowKind::kPopUp;
   opened.owner = owner;
   opened.x = 10;
@@ -1244,7 +1296,7 @@ void TestADialogOfAWindowThatIsNotThereIsAProtocolError() {
 void TestAPanelWindowFromTheDesktopIsAProtocolError() {
   Rig rig;
   const WorkerId desktop = ConnectDesktop(rig);
-  worker::Window opened{1, "p", 100, 80};
+  worker::Window opened{.window = 1, .title = "p", .width = 100, .height = 80};
   opened.kind = worker::WindowKind::kPanel;
   rig.model.OnWorker(desktop, opened, 0);
   CHECK(rig.output.printed.size() == 1);
@@ -1256,11 +1308,11 @@ void TestAPanelWindowOfAnAppThatIsNotFocusedIsHiddenAndTakesNoFocus() {
   Rig rig;
   const WorkerId id = rig.Connect(5);
   rig.Open(id, 1);
-  worker::Window opened{2, "p", 100, 80};
+  worker::Window opened{.window = 2, .title = "p", .width = 100, .height = 80};
   opened.kind = worker::WindowKind::kPanel;
   rig.model.OnWorker(id, opened, 0);
   const solibre::display::Window *panel =
-      rig.model.Windows().Find(WindowKey{1, 2});
+      rig.model.Windows().Find(WindowKey{.app = 1, .id = 2});
   CHECK(rig.output.printed.empty());
   if (panel == nullptr) {
     CHECK(false);
@@ -1276,11 +1328,11 @@ void TestAPanelWindowOfAnAppThatIsNotFocusedIsHiddenAndTakesNoFocus() {
 void TestTheButtonsOfAWindowAreTheOnesItAskedFor() {
   Rig rig;
   const WorkerId id = rig.Connect(5);
-  worker::Window opened{1, "w", 200, 100};
+  worker::Window opened{.window = 1, .title = "w", .width = 200, .height = 100};
   opened.buttons = 6;
   rig.model.OnWorker(id, opened, 0);
   const solibre::display::Window *window =
-      rig.model.Windows().Find(WindowKey{1, 1});
+      rig.model.Windows().Find(WindowKey{.app = 1, .id = 1});
   if (window == nullptr) {
     CHECK(false);
     return;
@@ -1312,8 +1364,8 @@ void TestAPopUpIsPlacedFromItsOwnersContent() {
   const WorkerId id = rig.Connect(5);
   rig.Open(id, 1);
   rig.model.OnWorker(id, PopUpWindow(2, 1), 0);
-  const auto *owner = rig.model.Windows().Find(WindowKey{1, 1});
-  const auto *pop_up = rig.model.Windows().Find(WindowKey{1, 2});
+  const auto *owner = rig.model.Windows().Find(WindowKey{.app = 1, .id = 1});
+  const auto *pop_up = rig.model.Windows().Find(WindowKey{.app = 1, .id = 2});
   CHECK(owner != nullptr);
   CHECK(pop_up != nullptr);
   if (owner == nullptr || pop_up == nullptr) {
@@ -1380,7 +1432,7 @@ void TestAPressOnAPopUpIsTheAppsAndKeepsItOpen() {
   rig.Open(id, 1);
   rig.model.OnWorker(id, PopUpWindow(2, 1), 0);
   const solibre::display::Window *pop_up =
-      rig.model.Windows().Find(WindowKey{1, 2});
+      rig.model.Windows().Find(WindowKey{.app = 1, .id = 2});
   if (pop_up == nullptr) {
     CHECK(false);
     return;
@@ -1406,7 +1458,7 @@ void TestADesktopWindowFromAnotherWorkerIsAProtocolError() {
   Rig rig;
   const WorkerId id = rig.Connect(5);
   OpenDesktopWindow(rig, id, 1, worker::WindowKind::kBar,
-                    PixelRect{0, 0, 1280, 28});
+                    PixelRect{.x = 0, .y = 0, .width = 1280, .height = 28});
   CHECK(rig.output.printed.size() == 1);
   CHECK(rig.output.printed.at(0).contains("desktop window"));
   CHECK(rig.model.Windows().BottomToTop().empty());
@@ -1414,7 +1466,7 @@ void TestADesktopWindowFromAnotherWorkerIsAProtocolError() {
 }
 
 worker::Menu OneMenu(std::uint32_t index) {
-  return worker::Menu{index, "File", 1};
+  return worker::Menu{.menu = index, .title = "File", .count = 1};
 }
 
 // Sends menu `index` as the worker does (file-tracking R42): its head, its
@@ -1423,20 +1475,25 @@ void SendMenu(Rig &rig, WorkerId id, std::uint32_t index,
               const std::string &title,
               const std::vector<worker::MenuItem> &items) {
   const auto count = static_cast<std::uint32_t>(items.size());
-  rig.model.OnWorker(id, worker::Menu{index, title, count}, 0);
+  rig.model.OnWorker(
+      id, worker::Menu{.menu = index, .title = title, .count = count}, 0);
   for (std::size_t from = 0; from < items.size(); from += 32) {
     const auto last = std::min(from + 32, items.size());
-    worker::MenuItems batch{index, 0, count, {}};
+    worker::MenuItems batch{
+        .target = index, .list = 0, .count = count, .items = {}};
     batch.items.assign(items.begin() + static_cast<std::ptrdiff_t>(from),
                        items.begin() + static_cast<std::ptrdiff_t>(last));
     rig.model.OnWorker(id, std::move(batch), 0);
   }
-  rig.model.OnWorker(id, worker::MenuItemsEnd{index, 0}, 0);
+  rig.model.OnWorker(id, worker::MenuItemsEnd{.target = index, .list = 0}, 0);
 }
 
 void SendOneMenu(Rig &rig, WorkerId id, std::uint32_t index) {
   SendMenu(rig, id, index, "File",
-           {worker::MenuItem{index + 1, "Open", true, ""}});
+           {worker::MenuItem{.item = index + 1,
+                             .title = "Open",
+                             .enabled = true,
+                             .shortcut = ""}});
 }
 
 // Covers: desktop R22: a menu set from its `menus-begin` to its `menus-end`
@@ -1451,7 +1508,7 @@ void TestAMenuSetFromAWorkerIsTakenWithNoError() {
   rig.model.OnWorker(id, worker::MenusBegin{}, 0);
   SendOneMenu(rig, id, 0);
   SendOneMenu(rig, id, 1);
-  rig.model.OnWorker(id, worker::MenusEnd{true, 2}, 0);
+  rig.model.OnWorker(id, worker::MenusEnd{.settings = true, .count = 2}, 0);
   CHECK(rig.output.printed.empty());
   CHECK(rig.output.requests.empty());
 }
@@ -1471,10 +1528,10 @@ void TestASecondBarFromTheDesktopIsAProtocolError() {
   Rig rig;
   const WorkerId desktop = ConnectDesktop(rig);
   OpenDesktopWindow(rig, desktop, 1, worker::WindowKind::kBar,
-                    PixelRect{0, 0, 1280, 28});
+                    PixelRect{.x = 0, .y = 0, .width = 1280, .height = 28});
   CHECK(rig.output.printed.empty());
   OpenDesktopWindow(rig, desktop, 2, worker::WindowKind::kBar,
-                    PixelRect{0, 0, 1280, 28});
+                    PixelRect{.x = 0, .y = 0, .width = 1280, .height = 28});
   CHECK(rig.output.printed.size() == 1);
   CHECK(rig.model.Windows().BottomToTop().size() == 1);
 }
@@ -1524,7 +1581,8 @@ void TestTheCursorIsTheIBeamOverAWindowThatAskedForTheTextShape() {
   rig.model.FrameShown(1);
   CHECK(CursorPoints(rig.model.BuildFrame(0)) == 7);
   rig.model.FrameShown(0);
-  rig.model.OnWorker(id, worker::Cursor{1, worker::CursorShape::kText}, 10);
+  rig.model.OnWorker(
+      id, worker::Cursor{.window = 1, .shape = worker::CursorShape::kText}, 10);
   CHECK(rig.model.WantsFrame());
   const auto frame = rig.model.BuildFrame(1);
   CHECK(CursorPoints(frame) == 12);
@@ -1536,7 +1594,9 @@ void TestTheCursorIsTheIBeamOverAWindowThatAskedForTheTextShape() {
   rig.MoveTo(100, 100, 30);
   CHECK(CursorPoints(rig.model.BuildFrame(1)) == 12);
   rig.model.FrameShown(1);
-  rig.model.OnWorker(id, worker::Cursor{1, worker::CursorShape::kArrow}, 40);
+  rig.model.OnWorker(
+      id, worker::Cursor{.window = 1, .shape = worker::CursorShape::kArrow},
+      40);
   CHECK(CursorPoints(rig.model.BuildFrame(0)) == 7);
 }
 
@@ -1558,7 +1618,7 @@ void TestAWindowOfAWorkerThatGaveNoMinimumHasTheSmallestAndIsNotResizable() {
   Rig rig;
   const WorkerId id = rig.Connect(5);
   rig.Open(id, 2);
-  const auto *plain = rig.model.Windows().Find(WindowKey{1, 2});
+  const auto *plain = rig.model.Windows().Find(WindowKey{.app = 1, .id = 2});
   CHECK(plain != nullptr);
   if (plain == nullptr) {
     return;
@@ -1610,13 +1670,15 @@ void TestTheNewestSizeIsSentOnceTheLastResizeIsAnswered() {
   rig.MoveTo(263, 120, 10);
   rig.MoveTo(273, 120, 20);
   rig.MoveTo(283, 120, 30);
-  rig.model.OnWorker(id, worker::Resized{1, 220, 100}, 40);
+  rig.model.OnWorker(
+      id, worker::Resized{.window = 1, .width = 220, .height = 100}, 40);
   const auto resizes = rig.output.To<worker::Resize>(id);
   CHECK(resizes.size() == 2);
   CHECK(resizes.at(1).width == 240);
   CHECK(resizes.at(1).height == 100);
   // Answered, and the size wanted is the size sent: nothing more.
-  rig.model.OnWorker(id, worker::Resized{1, 240, 100}, 50);
+  rig.model.OnWorker(
+      id, worker::Resized{.window = 1, .width = 240, .height = 100}, 50);
   CHECK(rig.output.To<worker::Resize>(id).size() == 2);
   CHECK(rig.output.printed.empty());
 }
@@ -1678,7 +1740,8 @@ void TestARetryTheConnectionTakesLeavesNoDeadlineAndMakesTheResizeOutstanding() 
   CHECK(!left);
   rig.MoveTo(300, 120, 2140);
   CHECK(rig.output.To<worker::Resize>(id).size() == 1);
-  rig.model.OnWorker(id, worker::Resized{1, 220, 100}, 2150);
+  rig.model.OnWorker(
+      id, worker::Resized{.window = 1, .width = 220, .height = 100}, 2150);
   CHECK(rig.output.To<worker::Resize>(id).size() == 2);
 }
 
@@ -1714,7 +1777,8 @@ void TestARetryDueWhenTheWorkerGoesLeavesNoDeadline() {
 void TestAResizedThatAnswersNothingIsAProtocolError() {
   Rig rig;
   const WorkerId id = rig.ConnectResizable();
-  rig.model.OnWorker(id, worker::Resized{1, 220, 100}, 0);
+  rig.model.OnWorker(
+      id, worker::Resized{.window = 1, .width = 220, .height = 100}, 0);
   CHECK(rig.output.printed.size() == 1);
   CHECK(rig.output.requests.size() == 1);
 }
@@ -1725,7 +1789,8 @@ void TestAResizedOfAnotherSizeThanTheResizeIsAProtocolError() {
   rig.MoveTo(243, 120);
   rig.PressLeft();
   rig.MoveTo(263, 120, 10);
-  rig.model.OnWorker(id, worker::Resized{1, 221, 100}, 20);
+  rig.model.OnWorker(
+      id, worker::Resized{.window = 1, .width = 221, .height = 100}, 20);
   CHECK(rig.output.printed.size() == 1);
   CHECK(rig.output.requests.size() == 1);
 }
@@ -1735,9 +1800,8 @@ void TestAResizedOfAnotherSizeThanTheResizeIsAProtocolError() {
 void TestAWindowCreatedAgainAtAnotherSizeKeepsTheShownSizeAndIsToldToResize() {
   Rig rig;
   const WorkerId id = rig.ConnectResizable();
-  const WorkerId next = rig.Crash(id, 100);
-  rig.model.OnWorker(next, worker::Window{1, "again", 150, 90, 100, 80, true},
-                     200);
+  const WorkerId next = rig.CrashAndMakeTheWindowAgain(
+      id, ResizableWindowOf(1, "again", 150, 90));
   const auto *window = TheWindow(rig);
   if (window == nullptr) {
     return;
@@ -1755,9 +1819,8 @@ void TestAWindowCreatedAgainAtAnotherSizeKeepsTheShownSizeAndIsToldToResize() {
 void TestAWindowCreatedAgainAtTheShownSizeIsToldNothing() {
   Rig rig;
   const WorkerId id = rig.ConnectResizable();
-  const WorkerId next = rig.Crash(id, 100);
-  rig.model.OnWorker(next, worker::Window{1, "same", 200, 100, 100, 80, true},
-                     200);
+  const WorkerId next =
+      rig.CrashAndMakeTheWindowAgain(id, ResizableWindowOf(1, "same"));
   CHECK(rig.output.To<worker::Resize>(next).empty());
 }
 
@@ -1793,7 +1856,8 @@ void TestAResizedWindowShowsItsLatestFrameAtItsTopLeftUntilTheNewOneArrives() {
 void TestACursorForAWindowThatIsNotOpenIsAProtocolError() {
   Rig rig;
   const WorkerId id = rig.ConnectWithWindow();
-  rig.model.OnWorker(id, worker::Cursor{7, worker::CursorShape::kText}, 0);
+  rig.model.OnWorker(
+      id, worker::Cursor{.window = 7, .shape = worker::CursorShape::kText}, 0);
   CHECK(rig.output.printed.size() == 1);
   CHECK(rig.output.requests.size() == 1);
 }
@@ -1811,7 +1875,8 @@ void TestAFrameWithNoDamageOnScreenIsShownAtOnce() {
   const WorkerId id = rig.ConnectWithWindow();
   rig.Buffer(id, 1, 1);
   // The content box is 200 by 100; this damage is outside it.
-  rig.Frame(id, 1, 1, worker::Rect{300, 300, 10, 10});
+  rig.Frame(id, 1, 1,
+            worker::Rect{.x = 300, .y = 300, .width = 10, .height = 10});
   CHECK(rig.model.Windows().Find(WindowKey{1, 1})->shown != nullptr);
 }
 
@@ -1822,7 +1887,8 @@ void TestAFrameUnderAnotherWindowIsShownAtOnce() {
   rig.Open(id, 2);
   // Window 2 is 32 units down and right of window 1 and covers this part of
   // window 1's content box.
-  rig.Frame(id, 1, 1, worker::Rect{40, 40, 10, 10});
+  rig.Frame(id, 1, 1,
+            worker::Rect{.x = 40, .y = 40, .width = 10, .height = 10});
   CHECK(rig.model.Windows().Find(WindowKey{1, 1})->shown != nullptr);
 }
 
@@ -1866,12 +1932,19 @@ void TestAWindowGoneRemovesItAndClosesItsBuffers() {
   CHECK(rig.model.WantsFrame());
 }
 
-void TestAWindowStillThereThreeSecondsAfterCloseIsRemoved() {
-  Rig rig;
+// A connected worker with windows 1 and 2 open, the clock at 50, and the
+// first window's close clicked at 100.
+WorkerId CloseTheFirstOfTwoWindows(Rig &rig) {
   const WorkerId id = rig.ConnectWithWindow();
   rig.Open(id, 2);
   rig.model.OnTime(50);
-  rig.Close(WindowKey{1, 1}, 100);
+  rig.Close(WindowKey{.app = 1, .id = 1}, 100);
+  return id;
+}
+
+void TestAWindowStillThereThreeSecondsAfterCloseIsRemoved() {
+  Rig rig;
+  static_cast<void>(CloseTheFirstOfTwoWindows(rig));
   CHECK(rig.output.Of<worker::Close>().size() == 1);
   CHECK(rig.output.Of<worker::Close>().at(0).window == 1);
   CHECK(rig.model.NextDeadline() == 3100);
@@ -1888,7 +1961,7 @@ void TestARemovedWindowsBuffersAndFramesAreIgnored() {
   const WorkerId id = rig.ConnectWithWindow();
   rig.Open(id, 2);
   rig.Buffer(id, 1, 1);
-  rig.Close(WindowKey{1, 1}, 0);
+  rig.Close(WindowKey{.app = 1, .id = 1}, 0);
   rig.model.OnTime(3000);
   CHECK(rig.mapper.alive == 0);
   rig.Buffer(id, 1, 2);
@@ -1903,7 +1976,7 @@ void TestARemovedWindowsBuffersAndFramesAreIgnored() {
 void TestTheLastWindowRemovedKillsTheWorkerQuietlyAndClosesTheCopy() {
   Rig rig;
   rig.ConnectWithWindow();
-  rig.Close(WindowKey{1, 1}, 0);
+  rig.Close(WindowKey{.app = 1, .id = 1}, 0);
   rig.model.OnTime(3000);
   CHECK(rig.output.requests.size() == 1);
   CHECK(rig.output.requests.at(0).signal.pid == 101);
@@ -1936,7 +2009,10 @@ void TestAQuietEndErasesTheAppAndMakesRoom() {
   const WorkerId id = rig.Connect(5);
   rig.model.OnWorker(id, worker::AppGone{}, 0);
   CHECK(rig.model.AppCount() == 1);
-  rig.model.OnEnded(processes::Ended{101, processes::EndedHow::kKilled, 9}, 10);
+  rig.model.OnEnded(
+      processes::Ended{
+          .pid = 101, .how = processes::EndedHow::kKilled, .value = 9},
+      10);
   CHECK(rig.model.AppCount() == 0);
   CHECK(rig.model.WorkerCount() == 0);
   CHECK(rig.output.printed.empty());
@@ -1960,8 +2036,8 @@ void TestEachCloseClickSendsCloseAndTheFirstDeadlineStays() {
   Rig rig;
   const WorkerId id = rig.ConnectWithWindow();
   rig.Open(id, 2);
-  rig.Close(WindowKey{1, 1}, 100);
-  rig.Close(WindowKey{1, 1}, 2000);
+  rig.Close(WindowKey{.app = 1, .id = 1}, 100);
+  rig.Close(WindowKey{.app = 1, .id = 1}, 2000);
   CHECK(rig.output.Of<worker::Close>().size() == 2);
   rig.model.OnTime(3100);
   CHECK(rig.model.Windows().Find(WindowKey{1, 1}) == nullptr);
@@ -1969,10 +2045,7 @@ void TestEachCloseClickSendsCloseAndTheFirstDeadlineStays() {
 
 void TestAWindowGoneAfterACloseLeavesNothingWaiting() {
   Rig rig;
-  const WorkerId id = rig.ConnectWithWindow();
-  rig.Open(id, 2);
-  rig.model.OnTime(50);
-  rig.Close(WindowKey{1, 1}, 100);
+  const WorkerId id = CloseTheFirstOfTwoWindows(rig);
   rig.model.OnWorker(id, worker::WindowGone{1}, 150);
   // Only the record of the removal is left to write.
   rig.model.OnTime(2000);
@@ -2003,7 +2076,8 @@ void TestAFramesDamageIsOffsetToTheWindowAndWanted() {
   static_cast<void>(Draw(rig, 1));
   static_cast<void>(Draw(rig, 0));
   CHECK(!rig.model.WantsFrame());
-  rig.Frame(id, 1, 1, worker::Rect{10, 20, 30, 40});
+  rig.Frame(id, 1, 1,
+            worker::Rect{.x = 10, .y = 20, .width = 30, .height = 40});
   CHECK(rig.model.WantsFrame());
   const auto frame = rig.model.BuildFrame(1);
   CHECK(frame.clip.Covers({50, 92, 30, 40}));
@@ -2017,12 +2091,12 @@ void TestAWorkersFramesAreCountedAsFullAboveHalfTheBuffer() {
   const WorkerId id = rig.ConnectWithWindow();
   rig.Buffer(id, 1, 1);
   rig.Buffer(id, 1, 2);
-  rig.Frame(id, 1, 1, {0, 0, 10, 10}, 1500);
+  rig.Frame(id, 1, 1, {.x = 0, .y = 0, .width = 10, .height = 10}, 1500);
   CHECK(rig.stats.Text().contains("worker-partial 1 1.5 1.5 1.5\n"));
   // Exactly half is not more than half.
-  rig.Frame(id, 1, 2, {0, 0, 200, 50}, 2000);
+  rig.Frame(id, 1, 2, {.x = 0, .y = 0, .width = 200, .height = 50}, 2000);
   CHECK(rig.stats.Text().contains("worker-partial 2 "));
-  rig.Frame(id, 1, 1, {0, 0, 200, 51}, 30000);
+  rig.Frame(id, 1, 1, {.x = 0, .y = 0, .width = 200, .height = 51}, 30000);
   CHECK(rig.stats.Text().contains("worker-full 1 30.0 30.0 30.0\n"));
 }
 
@@ -2045,7 +2119,8 @@ void TestAWindowTitleDamagesTheTitleBarAndChangesTheRecord() {
   static_cast<void>(Draw(rig, 1));
   static_cast<void>(Draw(rig, 0));
   rig.output.records.clear();
-  rig.model.OnWorker(id, worker::WindowTitle{1, "Documents"}, 100);
+  rig.model.OnWorker(id, worker::WindowTitle{.window = 1, .title = "Documents"},
+                     100);
   CHECK(TheWindow(rig)->title == "Documents");
   const auto frame = rig.model.BuildFrame(1);
   CHECK(frame.clip.Covers({40, 44, 200, 28}));
@@ -2054,7 +2129,8 @@ void TestAWindowTitleDamagesTheTitleBarAndChangesTheRecord() {
   CHECK(rig.output.records ==
         std::vector<std::string>{"101 1 40 72 200 100 1 ok Documents\n"});
   // The same title again changes nothing to write.
-  rig.model.OnWorker(id, worker::WindowTitle{1, "Documents"}, 1400);
+  rig.model.OnWorker(id, worker::WindowTitle{.window = 1, .title = "Documents"},
+                     1400);
   rig.model.OnTime(2600);
   CHECK(rig.output.records.size() == 1);
 }
@@ -2062,7 +2138,7 @@ void TestAWindowTitleDamagesTheTitleBarAndChangesTheRecord() {
 void TestAKeyGoesOnlyToTheFocusedWindowsWorker() {
   Rig rig;
   const auto [first, second] = rig.ConnectTwoWithWindows();
-  rig.model.OnInput(KeyPress{"a", 0x61}, 10);
+  rig.model.OnInput(KeyPress{.text = "a", .keysym = 0x61}, 10);
   CHECK(rig.output.To<worker::Key>(first).empty());
   CHECK(rig.output.To<worker::Key>(second).size() == 1);
   CHECK(rig.output.To<worker::Key>(second).at(0).text == "a");
@@ -2075,7 +2151,9 @@ void TestAKeyWithNoWindowFocusedGoesToNoWorker() {
   rig.ConnectWithWindow();
   rig.Click(900, 700);
   CHECK(!rig.model.Windows().Focused().has_value());
-  rig.model.OnInput(KeyPress{"a", 0x61, 30, true}, 10);
+  rig.model.OnInput(
+      KeyPress{.text = "a", .keysym = 0x61, .keycode = 30, .repeats = true},
+      10);
   rig.model.OnTime(2000);
   CHECK(rig.output.Of<worker::Key>().empty());
 }
@@ -2085,7 +2163,8 @@ void TestAKeyWithNoWindowFocusedGoesToNoWorker() {
 void TestAPressOverNoWindowFocusesNoneAndTheCursorIsTheArrow() {
   Rig rig;
   const WorkerId id = rig.ConnectWithWindow();
-  rig.model.OnWorker(id, worker::Cursor{1, worker::CursorShape::kText}, 10);
+  rig.model.OnWorker(
+      id, worker::Cursor{.window = 1, .shape = worker::CursorShape::kText}, 10);
   rig.MoveTo(100, 100, 20);
   CHECK(CursorPoints(rig.model.BuildFrame(1)) == 12);
   rig.model.FrameShown(1);
@@ -2108,7 +2187,9 @@ void ExpectARepeatOfA(const worker::Key &key) {
 void TestARepeatingKeyHeldFiveHundredMillisecondsIsSentAgainEveryThirtyThree() {
   Rig rig;
   const WorkerId id = rig.ConnectWithWindow();
-  rig.model.OnInput(KeyPress{"a", 0x61, 30, true}, 1000);
+  rig.model.OnInput(
+      KeyPress{.text = "a", .keysym = 0x61, .keycode = 30, .repeats = true},
+      1000);
   CHECK(!rig.output.To<worker::Key>(id).at(0).repeat);
   // The window record is written first; then only the repeat is due.
   rig.model.OnTime(1000);
@@ -2134,7 +2215,7 @@ void TestTheReleaseOfTheRepeatingKeyEndsTheRepeat() {
   Rig rig;
   const WorkerId id = rig.ConnectAndRepeatA();
   CHECK(rig.output.To<worker::Key>(id).size() == 2);
-  rig.model.OnInput(KeyRelease{0x61, 30}, 1540);
+  rig.model.OnInput(KeyRelease{.keysym = 0x61, .keycode = 30}, 1540);
   CHECK(rig.output.To<worker::Key>(id).size() == 3);
   CHECK(!rig.output.To<worker::Key>(id).at(2).repeat);
   rig.model.OnTime(1600);
@@ -2147,11 +2228,17 @@ void TestTheReleaseOfTheRepeatingKeyEndsTheRepeat() {
 void TestAnotherKeysPressOrAKeyThatDoesNotRepeatMakesNoRepeat() {
   Rig rig;
   const WorkerId id = rig.ConnectWithWindow();
-  rig.model.OnInput(KeyPress{"a", 0x61, 30, true}, 1000);
-  rig.model.OnInput(KeyPress{"b", 0x62, 48, false}, 1200);
+  rig.model.OnInput(
+      KeyPress{.text = "a", .keysym = 0x61, .keycode = 30, .repeats = true},
+      1000);
+  rig.model.OnInput(
+      KeyPress{.text = "b", .keysym = 0x62, .keycode = 48, .repeats = false},
+      1200);
   rig.model.OnTime(2000);
   CHECK(rig.output.To<worker::Key>(id).size() == 2);
-  rig.model.OnInput(KeyPress{"c", 0x63, 46, false}, 3000);
+  rig.model.OnInput(
+      KeyPress{.text = "c", .keysym = 0x63, .keycode = 46, .repeats = false},
+      3000);
   rig.model.OnTime(4000);
   CHECK(rig.output.To<worker::Key>(id).size() == 3);
 }
@@ -2161,7 +2248,9 @@ void TestAnotherKeysPressOrAKeyThatDoesNotRepeatMakesNoRepeat() {
 void TestLosingKeyboardFocusEndsTheRepeat() {
   Rig rig;
   const auto [first, second] = rig.ConnectTwoWithWindows();
-  rig.model.OnInput(KeyPress{"a", 0x61, 30, true}, 1000);
+  rig.model.OnInput(
+      KeyPress{.text = "a", .keysym = 0x61, .keycode = 30, .repeats = true},
+      1000);
   CHECK(rig.output.To<worker::Key>(second).size() == 1);
   // A press over the first window focuses it, which the second loses.
   rig.Click(50, 80, 1100);
@@ -2187,9 +2276,12 @@ void TestAScrollGoesToTheWorkerOfTheWindowUnderThePointer() {
   Rig rig;
   const auto [first, second] = rig.ConnectTwoWithWindows();
   // The second window has the focus; the pointer is over the first.
-  Expect(rig.model.Windows().Focused() == (WindowKey{2, 1}));
+  Expect(rig.model.Windows().Focused() == (WindowKey{.app = 2, .id = 1}));
   rig.MoveTo(45, 77, 10);
-  rig.model.OnInput(Scroll{ScrollSource::kWheel, 0, -120, false}, 11);
+  rig.model.OnInput(
+      Scroll{
+          .source = ScrollSource::kWheel, .dx = 0, .dy = -120, .stop = false},
+      11);
   const auto scrolls = rig.output.To<worker::Scroll>(first);
   Expect(scrolls.size() == 1);
   Expect(rig.output.To<worker::Scroll>(second).empty());
@@ -2198,14 +2290,17 @@ void TestAScrollGoesToTheWorkerOfTheWindowUnderThePointer() {
   Expect(sent.window == 1);
   Expect(sent.dy == -120);
   Expect(sent.source == worker::ScrollSource::kWheel);
-  Expect(rig.model.Windows().Focused() == (WindowKey{2, 1}));
+  Expect(rig.model.Windows().Focused() == (WindowKey{.app = 2, .id = 1}));
 }
 
 void TestAScrollOverNoWindowGoesToNoWorker() {
   Rig rig;
   const WorkerId id = rig.ConnectWithWindow();
   rig.MoveTo(900, 700, 10);
-  rig.model.OnInput(Scroll{ScrollSource::kWheel, 0, -120, false}, 11);
+  rig.model.OnInput(
+      Scroll{
+          .source = ScrollSource::kWheel, .dx = 0, .dy = -120, .stop = false},
+      11);
   CHECK(rig.output.To<worker::Scroll>(id).empty());
 }
 
@@ -2283,9 +2378,11 @@ void TestADragMovesTheWindowAndTheRecordSaysSo() {
   rig.model.OnTime(50);
   CHECK(rig.output.records.size() == 1);
   rig.MoveTo(100, 58, 100);
-  rig.model.OnInput(PointerButton{Button::kLeft, true}, 100);
+  rig.model.OnInput(PointerButton{.button = Button::kLeft, .pressed = true},
+                    100);
   rig.MoveTo(130, 78, 100);
-  rig.model.OnInput(PointerButton{Button::kLeft, false}, 100);
+  rig.model.OnInput(PointerButton{.button = Button::kLeft, .pressed = false},
+                    100);
   CHECK(rig.model.Windows().Find(WindowKey{1, 1})->content.x == 70);
   rig.model.OnTime(1200);
   CHECK(rig.output.records.size() == 2);
@@ -2297,7 +2394,7 @@ void TestOnlyMessagesOtherThanSyncAndReleaseArmASync() {
   const WorkerId id = rig.Connect(5, false);
   rig.model.OnWorker(id, worker::Synced{1}, 10);
   CHECK(rig.output.Of<worker::Sync>().size() == 1);
-  rig.model.OnWorker(id, worker::Window{1, "w", 200, 100}, 20);
+  rig.model.OnWorker(id, WindowOf(1), 20);
   CHECK(rig.output.Of<worker::Sync>().size() == 2);
   rig.model.OnWorker(id, worker::Synced{2}, 30);
   rig.Buffer(id, 1, 1);
@@ -2306,14 +2403,14 @@ void TestOnlyMessagesOtherThanSyncAndReleaseArmASync() {
   rig.Frame(id, 1, 2);
   CHECK(rig.output.Of<worker::Release>().size() == 1);
   CHECK(rig.output.Of<worker::Sync>().size() == 2);
-  rig.model.CloseWindow(WindowKey{1, 1}, 40);
+  rig.model.CloseWindow(WindowKey{.app = 1, .id = 1}, 40);
   CHECK(rig.output.Of<worker::Sync>().size() == 3);
 }
 
 void TestAnAnswerSendsTheNextSyncWhenMessagesWereSentSince() {
   Rig rig;
   const WorkerId id = rig.Connect(5, false);
-  rig.model.OnWorker(id, worker::Window{1, "w", 200, 100}, 20);
+  rig.model.OnWorker(id, WindowOf(1), 20);
   CHECK(rig.output.Of<worker::Sync>().size() == 1);
   rig.model.OnWorker(id, worker::Synced{1}, 30);
   CHECK(rig.output.Of<worker::Sync>().size() == 2);
@@ -2324,7 +2421,10 @@ void TestASyncNotAnsweredInASecondMarksOnlyTheStuckWorkersWindows() {
   Rig rig;
   const WorkerId stuck = rig.Connect(5, false);
   const WorkerId fine = rig.Connect(6);
-  rig.model.OnWorker(stuck, worker::Window{1, "w", 200, 100}, 0);
+  rig.model.OnWorker(
+      stuck,
+      worker::Window{.window = 1, .title = "w", .width = 200, .height = 100},
+      0);
   rig.Open(fine, 1);
   rig.model.OnTime(10);
   CHECK(rig.model.NextDeadline() == 1000);
@@ -2468,7 +2568,10 @@ void TestAWorkerWithNoSyncOutstandingIsNotChecked() {
 void TestAnExitOfZeroRemovesTheWindowsAndClosesTheCopy() {
   Rig rig;
   rig.ConnectWithWindow();
-  rig.model.OnEnded(processes::Ended{101, processes::EndedHow::kExited, 0}, 10);
+  rig.model.OnEnded(
+      processes::Ended{
+          .pid = 101, .how = processes::EndedHow::kExited, .value = 0},
+      10);
   CHECK(rig.model.Windows().BottomToTop().empty());
   CHECK(rig.output.closed == std::vector<AppId>{1});
   CHECK(rig.model.AppCount() == 0);
@@ -2495,7 +2598,10 @@ void TestACrashPrintsItsLineAndStartsANewWorkerAtOnce() {
 void TestAnExitWithAStatusIsACrashToo() {
   Rig rig;
   rig.Connect(5);
-  rig.model.OnEnded(processes::Ended{101, processes::EndedHow::kExited, 3}, 10);
+  rig.model.OnEnded(
+      processes::Ended{
+          .pid = 101, .how = processes::EndedHow::kExited, .value = 3},
+      10);
   CHECK(rig.output.printed ==
         std::vector<std::string>{"display-core: worker 101 ended: exited 3"});
   CHECK(rig.output.starts.size() == 2);
@@ -2522,8 +2628,8 @@ void TestAWindowCreatedAgainKeepsItsPlaceStackingAndFocus() {
   rig.Click(50, 80);
   const auto top = rig.model.Windows().BottomToTop().back().content;
   CHECK(rig.model.Windows().BottomToTop().back().key == (WindowKey{1, 1}));
-  const WorkerId next = rig.Crash(id, 100);
-  rig.model.OnWorker(next, worker::Window{1, "again", 150, 90}, 200);
+  const WorkerId next =
+      rig.CrashAndMakeTheWindowAgain(id, WindowOf(1, "again", 150, 90));
   const auto &after = rig.model.Windows().BottomToTop();
   CHECK(after.size() == 2);
   CHECK(after.back().key == (WindowKey{1, 1}));
@@ -2537,8 +2643,8 @@ void TestAWindowCreatedAgainKeepsItsPlaceStackingAndFocus() {
 void TestARecreatedWindowTakesTheNewTitleAndTheFocusIsSentToItsWorker() {
   Rig rig;
   const WorkerId id = rig.ConnectWithWindow();
-  const WorkerId next = rig.Crash(id, 100);
-  rig.model.OnWorker(next, worker::Window{1, "again", 150, 90}, 200);
+  const WorkerId next =
+      rig.CrashAndMakeTheWindowAgain(id, WindowOf(1, "again", 150, 90));
   const auto *window = TheWindow(rig);
   if (window == nullptr) {
     return;
@@ -2573,7 +2679,10 @@ void TestAnExitOfZeroAfterTheCoreKilledTheWorkerIsStillACrash() {
   Rig rig;
   const WorkerId id = rig.Connect(5);
   rig.model.OnWorker(id, worker::WindowGone{9}, 0);
-  rig.model.OnEnded(processes::Ended{101, processes::EndedHow::kExited, 0}, 10);
+  rig.model.OnEnded(
+      processes::Ended{
+          .pid = 101, .how = processes::EndedHow::kExited, .value = 0},
+      10);
   CHECK(rig.output.printed.back() ==
         "display-core: worker 101 ended: exited 0");
   CHECK(rig.output.starts.size() == 2);
@@ -2658,7 +2767,10 @@ void TestEveryEndRemovesTheReconnectSocket() {
   Rig rig;
   const WorkerId id = rig.Connect(5);
   rig.model.OnWorker(id, worker::AppGone{}, 0);
-  rig.model.OnEnded(processes::Ended{101, processes::EndedHow::kKilled, 9}, 10);
+  rig.model.OnEnded(
+      processes::Ended{
+          .pid = 101, .how = processes::EndedHow::kKilled, .value = 9},
+      10);
   CHECK(rig.output.removed_sockets == std::vector<std::int32_t>{101});
   const WorkerId other = rig.Connect(6);
   static_cast<void>(rig.Crash(other, 20));
@@ -2668,7 +2780,10 @@ void TestEveryEndRemovesTheReconnectSocket() {
 void TestAnEndOfAProcessTheCoreDoesNotKnowChangesNothing() {
   Rig rig;
   static_cast<void>(rig.Connect(5));
-  rig.model.OnEnded(processes::Ended{999, processes::EndedHow::kKilled, 9}, 10);
+  rig.model.OnEnded(
+      processes::Ended{
+          .pid = 999, .how = processes::EndedHow::kKilled, .value = 9},
+      10);
   CHECK(rig.output.removed_sockets.empty());
   CHECK(rig.output.printed.empty());
   CHECK(rig.model.WorkerCount() == 1);
@@ -2698,9 +2813,10 @@ void TestAnErrorReplyClosesTheWorkersChannel() {
   Rig rig;
   rig.Adopt();
   const WorkerId id = rig.output.starts.at(0).second;
-  rig.model.OnProcessReply(StartsWorker{id},
-                           processes::Reply{processes::ReplyStatus::kError, 11},
-                           0);
+  rig.model.OnProcessReply(
+      StartsWorker{id},
+      processes::Reply{.status = processes::ReplyStatus::kError, .value = 11},
+      0);
   CHECK(rig.output.closed_channels == std::vector<WorkerId>{id});
 }
 
@@ -2741,7 +2857,7 @@ void TestAWindowTheCoreRemovesReleasesTheBuffersItHeldAndAnswersLaterFrames() {
   static_cast<void>(Draw(rig, 1));
   rig.Frame(id, 1, 2);
   CHECK(rig.output.Of<worker::Release>().empty());
-  rig.Close(WindowKey{1, 1}, 0);
+  rig.Close(WindowKey{.app = 1, .id = 1}, 0);
   rig.model.OnTime(3000);
   const auto released = rig.output.Of<worker::Release>();
   CHECK(released.size() == 2);
@@ -2761,7 +2877,7 @@ void TestARemovedWindowIsNoLongerAwaitedAfterACrash() {
   static_cast<void>(rig.Crash(id, 100));
   rig.model.OnTime(1500);
   CHECK(rig.model.NextDeadline() == 5100);
-  rig.Close(WindowKey{1, 1}, 1500);
+  rig.Close(WindowKey{.app = 1, .id = 1}, 1500);
   rig.model.OnTime(4500);
   CHECK(rig.model.Windows().Find(WindowKey{1, 1}) == nullptr);
   // Nothing is awaited or closing, and the new worker's kill is under way.
@@ -2772,7 +2888,7 @@ void TestTheNewWorkerOfAnAppWhoseWindowTheCoreRemovedIsEnded() {
   Rig rig;
   const WorkerId id = rig.ConnectWithWindow();
   const WorkerId next = rig.Crash(id, 100);
-  rig.Close(WindowKey{1, 1}, 100);
+  rig.Close(WindowKey{.app = 1, .id = 1}, 100);
   rig.model.OnTime(3100);
   CHECK(rig.output.requests.size() == 1);
   CHECK(rig.output.requests.at(0).signal.pid == PidOf(next));
@@ -2798,7 +2914,7 @@ void TestTheNewWorkerOfAnAppThatNeverCreatesItsWindowAgainKeepsItsConnection() {
 void TestACrashKilledWorkerWhoseLastWindowIsRemovedStartsNoWorkerButSaysItEnded() {
   Rig rig;
   const WorkerId id = rig.ConnectWithWindow();
-  rig.Close(WindowKey{1, 1}, 0);
+  rig.Close(WindowKey{.app = 1, .id = 1}, 0);
   rig.model.OnWorker(id, worker::WindowGone{9}, 10);
   rig.model.OnTime(3000);
   CHECK(rig.model.Windows().BottomToTop().empty());
@@ -2818,7 +2934,9 @@ void TestAnAppThatEndsAfterACrashTakesItsOldWindowsWithIt() {
   const WorkerId next = rig.Crash(id, 100);
   rig.model.OnWorker(next, worker::AppGone{}, 200);
   rig.model.OnEnded(
-      processes::Ended{PidOf(next), processes::EndedHow::kKilled, 9}, 300);
+      processes::Ended{
+          .pid = PidOf(next), .how = processes::EndedHow::kKilled, .value = 9},
+      300);
   CHECK(rig.model.Windows().BottomToTop().empty());
   CHECK(rig.model.AppCount() == 0);
 }
@@ -2839,9 +2957,10 @@ void TestAFrameWhoseDamageIsOffTheScreenIsShownAtOnce() {
   Rig rig;
   const WorkerId id = rig.ConnectWithWindow();
   rig.MoveTo(100, 58);
-  rig.model.OnInput(PointerButton{Button::kLeft, true}, 0);
+  rig.model.OnInput(PointerButton{.button = Button::kLeft, .pressed = true}, 0);
   rig.MoveTo(100, 799);
-  rig.model.OnInput(PointerButton{Button::kLeft, false}, 0);
+  rig.model.OnInput(PointerButton{.button = Button::kLeft, .pressed = false},
+                    0);
   // The content box is now below the screen.
   CHECK(rig.model.Windows().Find(WindowKey{1, 1})->content.y >= 800);
   rig.Buffer(id, 1, 1);
@@ -2867,7 +2986,8 @@ void TestAFrameAtScaleTwoDamagesTheDevicePixelsOfTheWindow() {
   static_cast<void>(Draw(rig, 0));
   CHECK(!rig.model.WantsFrame());
   // The content box is at logical (40, 72), so at device (80, 144).
-  rig.Frame(id, 1, 1, worker::Rect{10, 20, 30, 40});
+  rig.Frame(id, 1, 1,
+            worker::Rect{.x = 10, .y = 20, .width = 30, .height = 40});
   const auto frame = rig.model.BuildFrame(1);
   CHECK(frame.clip.Covers({90, 164, 30, 40}));
   CHECK(frame.clip.Area() == 1200);
@@ -2878,7 +2998,8 @@ void TestDamageInsideTheScaledContentBoxIsOnScreenAtScaleTwo() {
   const WorkerId id = rig.ConnectWithWindow();
   rig.Buffer(id, 1, 1, 2);
   // 300 is inside the 400-pixel content box, but outside a 200-pixel one.
-  rig.Frame(id, 1, 1, worker::Rect{300, 10, 10, 10});
+  rig.Frame(id, 1, 1,
+            worker::Rect{.x = 300, .y = 10, .width = 10, .height = 10});
   CHECK(rig.model.Windows().Find(WindowKey{1, 1})->shown == nullptr);
 }
 
@@ -2886,7 +3007,8 @@ void TestDamageOutsideTheScaledContentBoxIsCutAwayAtScaleTwo() {
   Rig rig(2);
   const WorkerId id = rig.ConnectWithWindow();
   rig.Buffer(id, 1, 1, 2);
-  rig.Frame(id, 1, 1, worker::Rect{410, 10, 10, 10});
+  rig.Frame(id, 1, 1,
+            worker::Rect{.x = 410, .y = 10, .width = 10, .height = 10});
   CHECK(rig.model.Windows().Find(WindowKey{1, 1})->shown != nullptr);
 }
 
@@ -2896,7 +3018,8 @@ void TestAFrameUnderAnotherWindowIsShownAtOnceAtScaleTwo() {
   rig.Buffer(id, 1, 1, 2);
   rig.Open(id, 2);
   // Window 2's frame covers this part of window 1's content box.
-  rig.Frame(id, 1, 1, worker::Rect{80, 80, 20, 20});
+  rig.Frame(id, 1, 1,
+            worker::Rect{.x = 80, .y = 80, .width = 20, .height = 20});
   CHECK(rig.model.Windows().Find(WindowKey{1, 1})->shown != nullptr);
 }
 
@@ -2914,8 +3037,7 @@ void TestAHeldProcessIsAWorkerWithAPidOrATestClientNotYetEnded() {
   rig.model.OnTime(0);
   CHECK(rig.model.HeldProcesses().workers.empty());
   CHECK(rig.model.HeldProcesses().apps.empty());
-  rig.model.OnProcessReply(
-      StartsApp{0}, processes::Reply{processes::ReplyStatus::kOk, 700}, 0);
+  rig.model.OnProcessReply(StartsApp{0}, OkReply(700), 0);
   const WorkerId id = rig.Connect(5);
   const auto held = rig.model.HeldProcesses();
   CHECK(held.workers.size() == 1);
@@ -2940,7 +3062,10 @@ void TestATestClientThatFailedToStartIsNotHeld() {
 void TestATestClientIsHeldUntilItsEnded() {
   Rig rig;
   StartOneTestClient(rig, processes::ReplyStatus::kOk, 700);
-  rig.model.OnEnded(processes::Ended{700, processes::EndedHow::kExited, 0}, 5);
+  rig.model.OnEnded(
+      processes::Ended{
+          .pid = 700, .how = processes::EndedHow::kExited, .value = 0},
+      5);
   CHECK(rig.model.HeldProcesses().apps.empty());
 }
 
@@ -2948,8 +3073,9 @@ void TestAWorkerThatEndedIsNoLongerHeld() {
   Rig rig;
   const WorkerId id = rig.ConnectWithWindow();
   CHECK(rig.model.HeldProcesses().workers.size() == 1);
-  rig.model.OnEnded(processes::Ended{static_cast<std::int32_t>(100 + id),
-                                     processes::EndedHow::kExited, 0},
+  rig.model.OnEnded(processes::Ended{.pid = static_cast<std::int32_t>(100 + id),
+                                     .how = processes::EndedHow::kExited,
+                                     .value = 0},
                     10);
   CHECK(rig.model.HeldProcesses().workers.empty());
 }
@@ -2959,8 +3085,9 @@ void TestAGoneWorkerThatHeldAWindowAndHoldsNoneExitedWithStatusZero() {
   const WorkerId id = rig.ConnectWithWindow();
   rig.model.OnWorker(id, worker::WindowGone{1}, 5);
   CHECK(rig.model.Windows().BottomToTop().empty());
-  rig.model.OnEnded(processes::Ended{static_cast<std::int32_t>(100 + id),
-                                     processes::EndedHow::kGone, 0},
+  rig.model.OnEnded(processes::Ended{.pid = static_cast<std::int32_t>(100 + id),
+                                     .how = processes::EndedHow::kGone,
+                                     .value = 0},
                     10);
   CHECK(rig.output.printed.empty());
   CHECK(rig.output.closed == std::vector<AppId>{1});
@@ -2971,8 +3098,9 @@ void TestAGoneWorkerThatHeldAWindowAndHoldsNoneExitedWithStatusZero() {
 // Ends the worker `id` as `gone` and expects it a crash: its line is printed,
 // a worker is started again, and no app is closed.
 void ExpectAGoneWorkerCrashed(Rig &rig, WorkerId id) {
-  rig.model.OnEnded(processes::Ended{static_cast<std::int32_t>(100 + id),
-                                     processes::EndedHow::kGone, 0},
+  rig.model.OnEnded(processes::Ended{.pid = static_cast<std::int32_t>(100 + id),
+                                     .how = processes::EndedHow::kGone,
+                                     .value = 0},
                     10);
   CHECK(rig.output.printed ==
         std::vector<std::string>{"display-core: worker 101 ended: gone"});
@@ -3007,16 +3135,13 @@ struct World {
 Connected ConnectStarted(Rig &rig, const ProcessPurpose &purpose,
                          AppId connection, std::uint32_t pid) {
   const WorkerId id = rig.output.starts.back().second;
-  rig.model.OnProcessReply(
-      purpose, processes::Reply{processes::ReplyStatus::kOk, pid}, 0);
-  rig.model.OnProcessReply(
-      StartsWorker{id},
-      processes::Reply{processes::ReplyStatus::kOk,
-                       static_cast<std::uint32_t>(100 + id)},
-      0);
-  rig.model.OnWorker(id, worker::Hello{11, 11}, 0);
+  rig.model.OnProcessReply(purpose, OkReply(pid), 0);
+  rig.model.OnProcessReply(StartsWorker{id},
+                           OkReply(static_cast<std::uint32_t>(100 + id)), 0);
+  rig.model.OnWorker(id, worker::Hello{.min_version = 11, .max_version = 11},
+                     0);
   rig.Settle(id);
-  return {id, connection};
+  return {.worker = id, .app = connection};
 }
 
 World StartWorld(Rig &rig, std::size_t apps, bool desktop = true,
@@ -3057,7 +3182,7 @@ World StartWorld(Rig &rig, std::size_t apps, bool desktop = true,
 // Opens window `window` of the app, shown at 0, and settles its worker.
 WindowKey OpenOf(Rig &rig, const Connected &app, std::uint32_t window) {
   rig.Open(app.worker, window);
-  return WindowKey{app.app, window};
+  return WindowKey{.app = app.app, .id = window};
 }
 
 // The world of two apps and the desktop, and the first and second app's
@@ -3072,14 +3197,15 @@ TwoAppsWithAWindowEach StartTwoAppsWithAWindowEach(Rig &rig) {
   World world = StartWorld(rig, 2);
   const WindowKey first = OpenOf(rig, world.apps.at(0), 1);
   const WindowKey second = OpenOf(rig, world.apps.at(1), 1);
-  return {std::move(world), first, second};
+  return {.world = std::move(world), .first = first, .second = second};
 }
 
 // The desktop opens a menu window `window`, and it takes the keyboard.
 WindowKey OpenMenu(Rig &rig, const World &world, std::uint32_t window) {
   OpenDesktopWindow(rig, world.desktop.worker, window,
-                    worker::WindowKind::kMenu, PixelRect{100, 28, 200, 90});
-  return WindowKey{world.desktop.app, window};
+                    worker::WindowKind::kMenu,
+                    PixelRect{.x = 100, .y = 28, .width = 200, .height = 90});
+  return WindowKey{.app = world.desktop.app, .id = window};
 }
 
 void GoneOf(Rig &rig, const Connected &app, std::uint32_t window) {
@@ -3133,7 +3259,7 @@ void TestTheSnapshotsStackHasTheDesktopsWindowsKindAndConnection() {
   Rig rig;
   const TwoApps two = OpenTwoApps(rig);
   OpenDesktopWindow(rig, two.world.desktop.worker, 1, worker::WindowKind::kBar,
-                    PixelRect{0, 0, 1280, 28});
+                    PixelRect{.x = 0, .y = 0, .width = 1280, .height = 28});
   const auto snapshot = rig.model.Snapshot();
   CHECK(snapshot.stack.size() == 3);
   const StackEntry &bar = snapshot.stack.at(2);
@@ -3218,12 +3344,32 @@ void TestTheFocusedWindowGoneWithNoneLeftOfItsAppFocusesNoWindow() {
 }
 
 KeyPress SuperPress() {
-  return KeyPress{"", 0xffeb, 125, false, 0xffeb, 0xffeb};
+  return KeyPress{.text = "",
+                  .keysym = 0xffeb,
+                  .keycode = 125,
+                  .repeats = false,
+                  .level1 = 0xffeb,
+                  .level2 = 0xffeb};
+}
+
+// Escape pressed alone.
+KeyPress EscapePress() {
+  return KeyPress{.text = "",
+                  .keysym = 0xff1b,
+                  .keycode = 1,
+                  .repeats = false,
+                  .level1 = 0xff1b,
+                  .level2 = 0xff1b};
 }
 
 KeyPress LetterPress(char letter, std::uint32_t code) {
   const auto level = static_cast<std::uint32_t>(letter);
-  return KeyPress{std::string(1, letter), level, code, true, level, level};
+  return KeyPress{.text = std::string(1, letter),
+                  .keysym = level,
+                  .keycode = code,
+                  .repeats = true,
+                  .level1 = level,
+                  .level2 = level};
 }
 
 // Super held and `letter` pressed, as the keyboard would at `time`.
@@ -3292,8 +3438,10 @@ void TestAForceQuitSignalsRemovesTheWindowsAndMovesFocusOnce() {
   CHECK(!rig.model.Windows().Focused().has_value());
   CHECK(rig.model.FocusCalls().told == before.told + 1);
   CHECK(rig.model.Apps().Focused() == std::optional<std::size_t>(1));
-  rig.model.OnEnded(processes::Ended{501, processes::EndedHow::kKilled, 9},
-                    200);
+  rig.model.OnEnded(
+      processes::Ended{
+          .pid = 501, .how = processes::EndedHow::kKilled, .value = 9},
+      200);
   CHECK(rig.model.Windows().Focused() == std::optional(two.first));
   CHECK(rig.model.Apps().Focused() == std::optional<std::size_t>(0));
   CHECK(rig.model.FocusCalls().told == before.told + 2);
@@ -3305,8 +3453,10 @@ void TestAStoppedAppsConnectionEndsWithItsLastWindow() {
   Rig rig;
   const TwoApps two = OpenTwoApps(rig);
   const Connected &first = two.world.apps.at(0);
-  rig.model.OnEnded(processes::Ended{500, processes::EndedHow::kExited, 0},
-                    100);
+  rig.model.OnEnded(
+      processes::Ended{
+          .pid = 500, .how = processes::EndedHow::kExited, .value = 0},
+      100);
   CHECK(rig.model.Windows().Find(two.first) != nullptr);
   const auto stopped = rig.model.Snapshot();
   CHECK(stopped.stack.at(0).connection == Connection::kStoppedApp);
@@ -3320,8 +3470,10 @@ void TestAStoppedAppsConnectionEndsWithItsLastWindow() {
 void TestAStoppedAppWithNoWindowEndsItsConnectionAtOnce() {
   Rig rig;
   const World world = StartWorld(rig, 1, false);
-  rig.model.OnEnded(processes::Ended{500, processes::EndedHow::kExited, 0},
-                    100);
+  rig.model.OnEnded(
+      processes::Ended{
+          .pid = 500, .how = processes::EndedHow::kExited, .value = 0},
+      100);
   CHECK(WasClosed(rig, world.apps.at(0).app));
 }
 
@@ -3403,9 +3555,10 @@ void TestAMenuSwitchedInOneBatchGivesFocusToNoWindowBetween() {
   const auto before = rig.model.FocusCalls();
   GoneOf(rig, over.two.world.desktop, over.old_menu.id);
   OpenDesktopWindow(rig, over.two.world.desktop.worker, 3,
-                    worker::WindowKind::kMenu, PixelRect{300, 28, 200, 90});
+                    worker::WindowKind::kMenu,
+                    PixelRect{.x = 300, .y = 28, .width = 200, .height = 90});
   rig.model.OnBatchEnd(over.two.world.desktop.worker);
-  const WindowKey new_menu{over.two.world.desktop.app, 3};
+  const WindowKey new_menu{.app = over.two.world.desktop.app, .id = 3};
   CHECK(rig.model.Windows().Focused() == std::optional(new_menu));
   CHECK(rig.model.Windows().ReturnWindow() == std::optional(over.two.second));
   CHECK(FocusMessages(rig, over.two.world.apps.at(1)) == over.focus_messages);
@@ -3415,7 +3568,7 @@ void TestAMenuSwitchedInOneBatchGivesFocusToNoWindowBetween() {
 
 // The desktop shows the menu window 4, a submenu of the menu window 3.
 void OpenSubmenu(Rig &rig, const TwoApps &two) {
-  worker::Window submenu{4, "s", 100, 80};
+  worker::Window submenu{.window = 4, .title = "s", .width = 100, .height = 80};
   submenu.kind = worker::WindowKind::kMenu;
   submenu.owner = 3;
   rig.model.OnWorker(two.world.desktop.worker, submenu, 0);
@@ -3428,7 +3581,8 @@ void TestAMenuWindowMayNameAMenuWindowAsItsOwner() {
   const TwoApps two = OpenTwoApps(rig);
   const WindowKey menu = OpenMenu(rig, two.world, 3);
   OpenSubmenu(rig, two);
-  const auto *shown = Shown(rig, WindowKey{two.world.desktop.app, 4});
+  const auto *shown =
+      Shown(rig, WindowKey{.app = two.world.desktop.app, .id = 4});
   CHECK(shown->owner == std::optional(menu));
   CHECK(rig.model.Windows().BottomToTop().back().key ==
         (WindowKey{two.world.desktop.app, 4}));
@@ -3445,7 +3599,7 @@ void TestASubmenuThatClosesGivesItsMenuWindowTheFocusBack() {
         std::optional(WindowKey{two.world.desktop.app, 4}));
   GoneOf(rig, two.world.desktop, 4);
   CHECK(rig.model.Windows().Focused() == std::optional(menu));
-  rig.model.OnInput(KeyPress{"", 0xff1b, 1, false, 0xff1b, 0xff1b}, 100);
+  rig.model.OnInput(EscapePress(), 100);
   CHECK(rig.output.To<worker::Key>(two.world.desktop.worker).size() == 1);
 }
 
@@ -3456,7 +3610,7 @@ void TestAMenuWindowOwnedByAnythingButAMenuWindowIsAProtocolError() {
   const TwoApps two = OpenTwoApps(rig);
   OpenBarAndDock(rig, two.world.desktop.worker);
   OpenMenu(rig, two.world, 3);
-  worker::Window submenu{4, "s", 100, 80};
+  worker::Window submenu{.window = 4, .title = "s", .width = 100, .height = 80};
   submenu.kind = worker::WindowKind::kMenu;
   submenu.owner = 1;
   rig.model.OnWorker(two.world.desktop.worker, submenu, 0);
@@ -3470,7 +3624,8 @@ void TestAMenuShownBeforeTheOldOneIsRemovedKeepsTheReturnWindow() {
   Rig rig;
   const MenuOverTwoApps over(rig);
   OpenDesktopWindow(rig, over.two.world.desktop.worker, 3,
-                    worker::WindowKind::kMenu, PixelRect{300, 28, 200, 90});
+                    worker::WindowKind::kMenu,
+                    PixelRect{.x = 300, .y = 28, .width = 200, .height = 90});
   GoneOf(rig, over.two.world.desktop, over.old_menu.id);
   rig.model.OnBatchEnd(over.two.world.desktop.worker);
   CHECK(rig.model.Windows().Focused() ==
@@ -3515,8 +3670,10 @@ void TestTheDesktopsEndClosesItsMenuAndFocusReturnsByTheEventsEnd() {
   const TwoApps two = OpenTwoApps(rig);
   static_cast<void>(OpenMenu(rig, two.world, 2));
   const auto before = rig.model.FocusCalls();
-  rig.model.OnEnded(processes::Ended{800, processes::EndedHow::kKilled, 9},
-                    100);
+  rig.model.OnEnded(
+      processes::Ended{
+          .pid = 800, .how = processes::EndedHow::kKilled, .value = 9},
+      100);
   CHECK(rig.model.Windows().Focused() == std::optional(two.second));
   CHECK(rig.model.FocusCalls().told == before.told + 1);
 }
@@ -3526,7 +3683,7 @@ void TestEscapeGoesToTheMenuAndItsClosingReturnsFocus() {
   Rig rig;
   const TwoApps two = OpenTwoApps(rig);
   const WindowKey menu = OpenMenu(rig, two.world, 2);
-  rig.model.OnInput(KeyPress{"", 0xff1b, 1, false, 0xff1b, 0xff1b}, 100);
+  rig.model.OnInput(EscapePress(), 100);
   CHECK(rig.output.To<worker::Key>(two.world.desktop.worker).size() == 1);
   GoneOf(rig, two.world.desktop, menu.id);
   rig.model.OnBatchEnd(two.world.desktop.worker);
@@ -3604,7 +3761,7 @@ void TestARequestOfTheDesktopFromAnotherAppIsAProtocolError() {
   ExpectAnAppsRequestIsRefused(worker::QuitApp{0});
   ExpectAnAppsRequestIsRefused(worker::OpenSettings{0});
   ExpectAnAppsRequestIsRefused(worker::OpenAbout{0});
-  ExpectAnAppsRequestIsRefused(worker::Pick{0, 1});
+  ExpectAnAppsRequestIsRefused(worker::Pick{.app = 0, .item = 1});
 }
 
 // Covers: text-editor R14: an app's `open-document` is sent as an `open` to a
@@ -3813,7 +3970,7 @@ void TestADesktopRequestPastTheFoundAppsIsAProtocolError() {
   ExpectARequestPastTheAppsIsRefused(worker::QuitApp{2});
   ExpectARequestPastTheAppsIsRefused(worker::OpenSettings{2});
   ExpectARequestPastTheAppsIsRefused(worker::OpenAbout{2});
-  ExpectARequestPastTheAppsIsRefused(worker::Pick{2, 1});
+  ExpectARequestPastTheAppsIsRefused(worker::Pick{.app = 2, .item = 1});
 }
 
 // Covers: desktop R17, R34: the desktop's `activate` starts an app that is
@@ -3833,8 +3990,10 @@ void TestTheDesktopsActivateStartsAStoppedApp() {
 void TestARequestThatNamesNothingItCanActOnIsIgnored() {
   Rig rig;
   const World world = StartWorld(rig, 2);
-  rig.model.OnWorker(world.desktop.worker, worker::Pick{0, 1}, 0);
-  rig.model.OnWorker(world.desktop.worker, worker::Pick{1, 99}, 0);
+  rig.model.OnWorker(world.desktop.worker, worker::Pick{.app = 0, .item = 1},
+                     0);
+  rig.model.OnWorker(world.desktop.worker, worker::Pick{.app = 1, .item = 99},
+                     0);
   rig.model.OnWorker(world.desktop.worker, worker::OpenSettings{1}, 0);
   CHECK(rig.output.printed.empty());
   CHECK(rig.output.requests.empty());
@@ -3846,7 +4005,7 @@ void TestTheDesktopsRaiseWindowRaisesAndFocusesItsNormalWindow() {
   Rig rig;
   const World world = StartWorld(rig, 1);
   rig.Open(world.desktop.worker, 1);
-  const WindowKey own{world.desktop.app, 1};
+  const WindowKey own{.app = world.desktop.app, .id = 1};
   const WindowKey other = OpenOf(rig, world.apps.at(0), 1);
   CHECK(rig.model.Windows().Focused() == std::optional(other));
   rig.model.OnWorker(world.desktop.worker, worker::RaiseWindow{1}, 0);
@@ -3893,9 +4052,12 @@ void TestTheDesktopIsSentTheFoundAppsAndTheirStates() {
 // the `menus-end` of the app's worker.
 void SetTheAppsMenu(Rig &rig, const Connected &app) {
   rig.model.OnWorker(app.worker, worker::MenusBegin{}, 0);
-  SendMenu(rig, app.worker, 0, "File",
-           {worker::MenuItem{3, "Open", true, "Super+O"}});
-  rig.model.OnWorker(app.worker, worker::MenusEnd{false, 1}, 0);
+  SendMenu(
+      rig, app.worker, 0, "File",
+      {worker::MenuItem{
+          .item = 3, .title = "Open", .enabled = true, .shortcut = "Super+O"}});
+  rig.model.OnWorker(app.worker,
+                     worker::MenusEnd{.settings = false, .count = 1}, 0);
 }
 
 // Covers: desktop R22, R27, R28: a found app's menu set, then its shortcut,
@@ -3925,16 +4087,22 @@ void TestABatchedMenuSetThenAShortcutOfItsLastItemSendsPicked() {
   const Connected &top = two.world.apps.at(1);
   // jscpd:ignore-end
   rig.model.OnWorker(top.worker, worker::MenusBegin{}, 0);
-  rig.model.OnWorker(top.worker, worker::Menu{0, "Long", 40}, 0);
+  rig.model.OnWorker(top.worker,
+                     worker::Menu{.menu = 0, .title = "Long", .count = 40}, 0);
   for (std::uint32_t from = 1; from <= 40; from += 32) {
-    worker::MenuItems batch{0, 0, 40, {}};
+    worker::MenuItems batch{.target = 0, .list = 0, .count = 40, .items = {}};
     for (std::uint32_t item = from; item < std::min(from + 32, 41U); ++item) {
-      batch.items.push_back({item, "Item", true, item == 40 ? "Super+O" : ""});
+      batch.items.push_back({.item = item,
+                             .title = "Item",
+                             .enabled = true,
+                             .shortcut = item == 40 ? "Super+O" : ""});
     }
     rig.model.OnWorker(top.worker, std::move(batch), 0);
   }
-  rig.model.OnWorker(top.worker, worker::MenuItemsEnd{0, 0}, 0);
-  rig.model.OnWorker(top.worker, worker::MenusEnd{false, 1}, 0);
+  rig.model.OnWorker(top.worker, worker::MenuItemsEnd{.target = 0, .list = 0},
+                     0);
+  rig.model.OnWorker(top.worker,
+                     worker::MenusEnd{.settings = false, .count = 1}, 0);
   rig.model.OnInput(SuperPress(), 100);
   rig.model.OnInput(LetterPress('o', 24), 100);
   CHECK(rig.output.printed.empty());
@@ -3951,8 +4119,14 @@ void TestTheDesktopIsSentTheFocusedAppsChecks() {
   const Connected &top = two.world.apps.at(1);
   rig.model.OnWorker(top.worker, worker::MenusBegin{}, 0);
   SendMenu(rig, top.worker, 0, "View",
-           {worker::MenuItem{3, "Wrap", true, "", true, true}});
-  rig.model.OnWorker(top.worker, worker::MenusEnd{false, 1}, 0);
+           {worker::MenuItem{.item = 3,
+                             .title = "Wrap",
+                             .enabled = true,
+                             .shortcut = "",
+                             .checkable = true,
+                             .checked = true}});
+  rig.model.OnWorker(top.worker,
+                     worker::MenusEnd{.settings = false, .count = 1}, 0);
   const auto batches =
       rig.output.To<worker::FocusedMenuItems>(two.world.desktop.worker);
   CHECK(!batches.empty());
@@ -3973,8 +4147,11 @@ void TestTheFocusedAppsSetPassesToTheDesktopsWorker() {
   // The app is asked for its menus when it takes the focus; the set it
   // sends comes to the desktop's worker whole, never held by the core.
   rig.model.OnWorker(top.worker, worker::MenusBegin{}, 0);
-  SendMenu(rig, top.worker, 0, "File", {worker::MenuItem{3, "Open", true, ""}});
-  rig.model.OnWorker(top.worker, worker::MenusEnd{false, 1}, 0);
+  SendMenu(rig, top.worker, 0, "File",
+           {worker::MenuItem{
+               .item = 3, .title = "Open", .enabled = true, .shortcut = ""}});
+  rig.model.OnWorker(top.worker,
+                     worker::MenusEnd{.settings = false, .count = 1}, 0);
   const auto apps = rig.output.To<worker::FocusedApp>(desktop);
   const bool told = !apps.empty() && apps.back().app == 1;
   CHECK(told);
@@ -3990,8 +4167,10 @@ void TestTheFocusedAppsSetPassesToTheDesktopsWorker() {
   const Connected &first = two.world.apps.at(0);
   rig.model.OnWorker(first.worker, worker::MenusBegin{}, 0);
   SendMenu(rig, first.worker, 0, "File",
-           {worker::MenuItem{3, "Open", true, ""}});
-  rig.model.OnWorker(first.worker, worker::MenusEnd{false, 1}, 0);
+           {worker::MenuItem{
+               .item = 3, .title = "Open", .enabled = true, .shortcut = ""}});
+  rig.model.OnWorker(first.worker,
+                     worker::MenusEnd{.settings = false, .count = 1}, 0);
   CHECK(rig.output.To<worker::FocusedMenu>(desktop).size() == before);
   CHECK(rig.output.printed.empty());
 }
@@ -4041,11 +4220,13 @@ void TestATenThousandItemMenuPassesBatchByBatch() {
   const Connected &top = two.world.apps.at(1);
   std::vector<worker::MenuItem> items;
   for (std::uint32_t item = 1; item <= 10000; ++item) {
-    items.push_back({item, "Item", true, ""});
+    items.push_back(
+        {.item = item, .title = "Item", .enabled = true, .shortcut = ""});
   }
   rig.model.OnWorker(top.worker, worker::MenusBegin{}, 0);
   SendMenu(rig, top.worker, 0, "Long", items);
-  rig.model.OnWorker(top.worker, worker::MenusEnd{false, 1}, 0);
+  rig.model.OnWorker(top.worker,
+                     worker::MenusEnd{.settings = false, .count = 1}, 0);
   CHECK(rig.output.printed.empty());
   const auto batches =
       rig.output.To<worker::FocusedMenuItems>(two.world.desktop.worker);
@@ -4061,15 +4242,18 @@ void TestTheDesktopsPickSendsTheFocusedAppPicked() {
   const TwoApps two = OpenTwoApps(rig);
   const Connected &top = two.world.apps.at(1);
   SetTheAppsMenu(rig, top);
-  rig.model.OnWorker(two.world.desktop.worker, worker::Pick{1, 3}, 0);
+  rig.model.OnWorker(two.world.desktop.worker,
+                     worker::Pick{.app = 1, .item = 3}, 0);
   const auto picked = rig.output.To<worker::Picked>(top.worker);
   const bool is_open = picked.size() == 1 && picked.at(0).item == 3;
   CHECK(is_open);
   // The core holds no menu, so an item the menus do not have goes on too, and
   // the app's worker drops it (file-tracking R29); an app that does not have
   // the focus gets none.
-  rig.model.OnWorker(two.world.desktop.worker, worker::Pick{1, 4}, 0);
-  rig.model.OnWorker(two.world.desktop.worker, worker::Pick{0, 3}, 0);
+  rig.model.OnWorker(two.world.desktop.worker,
+                     worker::Pick{.app = 1, .item = 4}, 0);
+  rig.model.OnWorker(two.world.desktop.worker,
+                     worker::Pick{.app = 0, .item = 3}, 0);
   CHECK(rig.output.To<worker::Picked>(top.worker).size() == 2);
   CHECK(rig.output.To<worker::Picked>(two.world.apps.at(0).worker).empty());
   CHECK(rig.output.printed.empty());
@@ -4100,7 +4284,8 @@ void TestTheDesktopsOpenSettingsSendsSettingsToAnAppThatHandlesThem() {
   rig.model.OnWorker(two.world.desktop.worker, worker::OpenSettings{1}, 0);
   CHECK(rig.output.To<worker::Settings>(top.worker).empty());
   rig.model.OnWorker(top.worker, worker::MenusBegin{}, 0);
-  rig.model.OnWorker(top.worker, worker::MenusEnd{true, 0}, 0);
+  rig.model.OnWorker(top.worker, worker::MenusEnd{.settings = true, .count = 0},
+                     0);
   rig.model.OnWorker(two.world.desktop.worker, worker::OpenSettings{1}, 0);
   CHECK(rig.output.To<worker::Settings>(top.worker).size() == 1);
 }

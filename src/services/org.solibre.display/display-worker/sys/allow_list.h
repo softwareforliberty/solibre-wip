@@ -25,6 +25,8 @@ inline constexpr int kAllow = 0;
 // Each call is one the worker makes once sandboxed: the loop (epoll, receive,
 // send, accept, the peer's uid), buffers (memfd, truncate, seals, map), the
 // allocator's and FreeType's memory, a line on stderr, the clock and the exit.
+// A table of {syscall, err} pairs.
+// NOLINTBEGIN(modernize-use-designated-initializers)
 inline constexpr auto kCalls = std::to_array<sandbox_rule>({
     {SYS_read, kAllow},         {SYS_write, kAllow},
     {SYS_writev, kAllow},       {SYS_close, kAllow},
@@ -40,6 +42,7 @@ inline constexpr auto kCalls = std::to_array<sandbox_rule>({
     {SYS_exit, kAllow},         {SYS_exit_group, kAllow},
     {SYS_rt_sigreturn, kAllow},
 });
+// NOLINTEND(modernize-use-designated-initializers)
 
 // `fcntl` runs only to read and add seals (R21), the one use the worker makes
 // of it; the command is the second argument.
@@ -47,7 +50,10 @@ inline constexpr std::array<ArgValue, 2> kSealCommands{F_GET_SEALS,
                                                        F_ADD_SEALS};
 inline constexpr unsigned kCommandArgument = 1;
 inline constexpr auto kRules = std::to_array<sandbox_arg_rule>({
-    {SYS_fcntl, kCommandArgument, kSealCommands.size(), kSealCommands.data()},
+    {.syscall = SYS_fcntl,
+     .arg = kCommandArgument,
+     .count = kSealCommands.size(),
+     .values = kSealCommands.data()},
 });
 
 // The calls R21 says the list holds none of. Some exist on one architecture

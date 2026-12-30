@@ -66,6 +66,7 @@ using solibre::display::protocol::app::NodeKind;
 using solibre::display::testing::Added;
 using solibre::display::testing::ColourToken;
 using solibre::display::testing::FakeShaper;
+using solibre::display::testing::FixedWindow;
 using solibre::display::testing::kSampleBodyId;
 using solibre::display::testing::kSampleTitleId;
 using solibre::display::testing::LightToken;
@@ -79,12 +80,18 @@ namespace app = solibre::display::protocol::app;
 // A window of trees: window 1, 100 by 80, shown.
 struct Scene {
   Scene() : trees_(1) {
-    Expect(trees_.Apply(app::CreateWindow{1, "t", 100, 80, 64, 64, false})
-               .has_value());
+    Expect(trees_.Apply(FixedWindow(100, 80)).has_value());
   }
 
   void Add(std::uint32_t node, std::uint32_t parent, NodeKind kind) {
-    Expect(trees_.Apply(app::NodeAdd{1, node, parent, kind, 0, 0}).has_value());
+    Expect(trees_
+               .Apply(app::NodeAdd{.window = 1,
+                                   .node = node,
+                                   .parent = parent,
+                                   .kind = kind,
+                                   .row = 0,
+                                   .before = 0})
+               .has_value());
   }
   void Box(std::uint32_t node, int x, int y, int w, int h,
            const std::string &fill = "", const std::string &border = "",
@@ -122,14 +129,19 @@ struct Scene {
                          TextLayouter &layouter) {
     // jscpd:ignore-start (each test lays out its own tree)
     const auto &tree = Tree();
-    const solibre::display::Layout layout = solibre::display::LayOut(
-        tree,
-        {static_cast<double>(tree.Width()), static_cast<double>(tree.Height())},
-        theme, layouter);
+    const solibre::display::Layout layout =
+        solibre::display::LayOut(tree,
+                                 {.width = static_cast<double>(tree.Width()),
+                                  .height = static_cast<double>(tree.Height())},
+                                 theme, layouter);
     ResolvedFrame frame;
     // jscpd:ignore-end
-    solibre::display::ResolveFrame(
-        FrameInputs{&tree, &layout, &theme, variant, &layouter}, frame);
+    solibre::display::ResolveFrame(FrameInputs{.tree = &tree,
+                                               .layout = &layout,
+                                               .theme = &theme,
+                                               .variant = variant,
+                                               .text = &layouter},
+                                   frame);
     (void)scale;
     return frame;
   }
@@ -155,7 +167,8 @@ struct Scene {
     TextLayouter layouter(shaper, unicode, 1);
     return solibre::display::LayOut(
         tree,
-        {static_cast<double>(tree.Width()), static_cast<double>(tree.Height())},
+        {.width = static_cast<double>(tree.Width()),
+         .height = static_cast<double>(tree.Height())},
         SampleTheme(), layouter);
   }
 
@@ -338,7 +351,8 @@ void TestAFillWithTheBorderOfNoWidthDrawsTheFillAlone() {
   scene.Box(5, 10, 20, 30, 40, "#112233", ColourToken(4), 0);
   const DrawList list = scene.Draw();
   Expect(list.size() == 2);
-  Expect(At<FillRoundedRect>(list, 1).colour == (Colour{17, 34, 51, 255}));
+  Expect(At<FillRoundedRect>(list, 1).colour ==
+         (Colour{.red = 17, .green = 34, .blue = 51, .alpha = 255}));
 }
 
 void TestParentsDrawBeforeTheirChildrenAndSiblingsInOrder() {
@@ -365,10 +379,13 @@ void TestABoxThatClipsClipsItsChildrenToItsBoxAndNotItself() {
   scene.Box(6, 5, 5, 50, 50, ColourToken(2));
   scene.Box(7, 0, 0, 5, 5, ColourToken(3));
   const DrawList list = scene.Draw();
-  Expect(At<FillRoundedRect>(list, 1).clip == (PixelRect{0, 0, 100, 80}));
-  Expect(At<FillRoundedRect>(list, 2).clip == (PixelRect{10, 10, 20, 20}));
+  Expect(At<FillRoundedRect>(list, 1).clip ==
+         (PixelRect{.x = 0, .y = 0, .width = 100, .height = 80}));
+  Expect(At<FillRoundedRect>(list, 2).clip ==
+         (PixelRect{.x = 10, .y = 10, .width = 20, .height = 20}));
   // The next sibling is outside it.
-  Expect(At<FillRoundedRect>(list, 3).clip == (PixelRect{0, 0, 100, 80}));
+  Expect(At<FillRoundedRect>(list, 3).clip ==
+         (PixelRect{.x = 0, .y = 0, .width = 100, .height = 80}));
 }
 
 void TestABoxThatDoesNotClipLeavesItsChildrenUnclipped() {
@@ -378,7 +395,7 @@ void TestABoxThatDoesNotClipLeavesItsChildrenUnclipped() {
   scene.Box(5, 10, 10, 20, 20, ColourToken(1));
   scene.Box(6, 5, 5, 50, 50, ColourToken(2));
   Expect(At<FillRoundedRect>(scene.Draw(), 2).clip ==
-         (PixelRect{0, 0, 100, 80}));
+         (PixelRect{.x = 0, .y = 0, .width = 100, .height = 80}));
 }
 
 void TestNestedClipsMeetInTheirIntersectionAtTheScale() {
@@ -390,11 +407,11 @@ void TestNestedClipsMeetInTheirIntersectionAtTheScale() {
   scene.Box(6, 5, 5, 50, 50, "", "", 0, true);
   scene.Box(7, 0, 0, 100, 100, ColourToken(2));
   Expect(At<FillRoundedRect>(scene.Draw(), 1).clip ==
-         (PixelRect{15, 15, 15, 15}));
+         (PixelRect{.x = 15, .y = 15, .width = 15, .height = 15}));
   // At 1.5 the outer box is (15, 15, 30, 30) and the inner (22.5, 22.5, 75,
   // 75), each edge rounded to the nearest pixel before they meet.
   Expect(At<FillRoundedRect>(scene.Draw(1.5), 1).clip ==
-         (PixelRect{23, 23, 22, 22}));
+         (PixelRect{.x = 23, .y = 23, .width = 22, .height = 22}));
 }
 
 // What `scene` draws at scale 1 in the sample theme, its texts shaped by
@@ -423,7 +440,7 @@ void TestATextIsOneLineInItsBoxAtItsFontAndColour() {
   // The line is 20 high in a box 20 high: the baseline is the ascender down.
   Expect(glyphs.origin.x == 5);
   Expect(glyphs.origin.y == 6 + 16);
-  Expect(glyphs.clip == (PixelRect{5, 6, 40, 20}));
+  Expect(glyphs.clip == (PixelRect{.x = 5, .y = 6, .width = 40, .height = 20}));
 }
 
 void TestACentredTextCentresItsAdvanceInItsBox() {
@@ -465,7 +482,8 @@ void TestATextInAClippingBoxIsCutToTheBoxAndTheClip() {
   scene.Add(6, 5, NodeKind::kText);
   scene.Box(5, 0, 0, 10, 10, "", "", 0, true);
   scene.Text(6, 5, 5, 40, 20, "hi", "font.body", ColourToken(1));
-  Expect(At<DrawGlyphs>(scene.Draw(), 1).clip == (PixelRect{5, 5, 5, 5}));
+  Expect(At<DrawGlyphs>(scene.Draw(), 1).clip ==
+         (PixelRect{.x = 5, .y = 5, .width = 5, .height = 5}));
 }
 
 void TestOnlyTheNodesThatMeetTheDamageAreDrawn() {
@@ -474,12 +492,14 @@ void TestOnlyTheNodesThatMeetTheDamageAreDrawn() {
   scene.Box(5, 10, 10, 5, 5, ColourToken(1));
   scene.Add(7, 0, NodeKind::kBox);
   scene.Box(7, 70, 60, 3, 3, ColourToken(2));
-  const DrawList near = scene.Draw(1, Variant::kLight, SampleTheme(),
-                                   Region(PixelRect{0, 0, 20, 20}));
+  const DrawList near =
+      scene.Draw(1, Variant::kLight, SampleTheme(),
+                 Region(PixelRect{.x = 0, .y = 0, .width = 20, .height = 20}));
   Expect(near.size() == 2);
   Expect(At<FillRoundedRect>(near, 1).colour == LightToken(1));
-  const DrawList both = scene.Draw(1, Variant::kLight, SampleTheme(),
-                                   Region(PixelRect{14, 14, 58, 47}));
+  const DrawList both = scene.Draw(
+      1, Variant::kLight, SampleTheme(),
+      Region(PixelRect{.x = 14, .y = 14, .width = 58, .height = 47}));
   Expect(both.size() == 3);
   // Whatever the damage, the background is drawn: the renderer clips to it.
   Expect(scene.Draw(1, Variant::kLight, SampleTheme(), Region()).size() == 1);
@@ -509,10 +529,11 @@ void TestASurfaceIsItsPixelsScaledToItsBox() {
   Expect(image.source.height == 2);
   Expect(image.source.stride == 4);
   Expect(image.source.pixels.data() == pixels->data());
-  Expect(image.dest == (PixelRect{10, 10, 16, 8}));
-  Expect(image.clip == (PixelRect{0, 0, 100, 80}));
+  Expect(image.dest == (PixelRect{.x = 10, .y = 10, .width = 16, .height = 8}));
+  Expect(image.clip == (PixelRect{.x = 0, .y = 0, .width = 100, .height = 80}));
   // At 1.5 its edges round to pixels: 15 to 39, 15 to 27.
-  Expect(At<DrawImage>(scene.Draw(1.5), 1).dest == (PixelRect{15, 15, 24, 12}));
+  Expect(At<DrawImage>(scene.Draw(1.5), 1).dest ==
+         (PixelRect{.x = 15, .y = 15, .width = 24, .height = 12}));
 }
 
 // Covers: desktop R41: a surface with `alpha` is drawn as premultiplied
@@ -548,26 +569,30 @@ void TestTheBoundsOfANodeAreItsBoxRoundedOutInDevicePixels() {
   scene.Box(6, 1, 1, 1, 1);
   const solibre::display::Layout layout = scene.Laid();
   Expect(DeviceBounds(layout.Box(5).value_or(solibre::display::RectF{}), 1) ==
-         (PixelRect{10, 20, 30, 40}));
+         (PixelRect{.x = 10, .y = 20, .width = 30, .height = 40}));
   // Node 6 is at (11, 21), 1 by 1: 16.5 to 18 across at 1.5, 31.5 to 33 down.
   Expect(DeviceBounds(layout.Box(6).value_or(solibre::display::RectF{}), 1.5) ==
-         (PixelRect{16, 31, 2, 2}));
+         (PixelRect{.x = 16, .y = 31, .width = 2, .height = 2}));
   Expect(!layout.Box(99).has_value());
 }
 
 void TestTheRootsBoundsAreTheBuffer() {
   Scene scene;
   const auto &tree = scene.Tree();
-  Expect(solibre::display::BufferSize(tree, 1) == (PixelRect{0, 0, 100, 80}));
+  Expect(solibre::display::BufferSize(tree, 1) ==
+         (PixelRect{.x = 0, .y = 0, .width = 100, .height = 80}));
   Expect(solibre::display::BufferSize(tree, 1.5) ==
-         (PixelRect{0, 0, 150, 120}));
-  Expect(solibre::display::BufferSize(tree, 2) == (PixelRect{0, 0, 200, 160}));
+         (PixelRect{.x = 0, .y = 0, .width = 150, .height = 120}));
+  Expect(solibre::display::BufferSize(tree, 2) ==
+         (PixelRect{.x = 0, .y = 0, .width = 200, .height = 160}));
 }
 
 void TestTheDeviceBoundsOfABoxAreItsScaledBoxRoundedOut() {
   using solibre::display::DeviceBounds;
-  Expect(DeviceBounds({1, 1, 1, 1}, 1.5) == (PixelRect{1, 1, 2, 2}));
-  Expect(DeviceBounds({10, 20, 30, 40}, 2) == (PixelRect{20, 40, 60, 80}));
+  Expect(DeviceBounds({.x = 1, .y = 1, .width = 1, .height = 1}, 1.5) ==
+         (PixelRect{.x = 1, .y = 1, .width = 2, .height = 2}));
+  Expect(DeviceBounds({.x = 10, .y = 20, .width = 30, .height = 40}, 2) ==
+         (PixelRect{.x = 20, .y = 40, .width = 60, .height = 80}));
   Expect(DeviceBounds({}, 2).Empty());
 }
 
@@ -602,19 +627,25 @@ void TestAListDrawsAPlaceholderForEachShownRowItDoesNotHold() {
 ResolvedFrame FrameWithARing(double scale) {
   ResolvedFrame frame;
   frame.scale = scale;
-  frame.content = {0, 0, static_cast<int>(100 * scale),
-                   static_cast<int>(80 * scale)};
+  frame.content = {.x = 0,
+                   .y = 0,
+                   .width = static_cast<int>(100 * scale),
+                   .height = static_cast<int>(80 * scale)};
   ResolvedNode button;
   button.id = 1;
   button.kind = NodeKind::kButton;
-  button.device = {static_cast<int>(20 * scale), static_cast<int>(20 * scale),
-                   static_cast<int>(40 * scale), static_cast<int>(20 * scale)};
+  button.device = {.x = static_cast<int>(20 * scale),
+                   .y = static_cast<int>(20 * scale),
+                   .width = static_cast<int>(40 * scale),
+                   .height = static_cast<int>(20 * scale)};
   button.clip = frame.content;
   button.visible = button.device;
   button.fill = LightToken(3);
   button.radius = 8 * scale;
-  button.ring = {static_cast<int>(18 * scale), static_cast<int>(18 * scale),
-                 static_cast<int>(44 * scale), static_cast<int>(24 * scale)};
+  button.ring = {.x = static_cast<int>(18 * scale),
+                 .y = static_cast<int>(18 * scale),
+                 .width = static_cast<int>(44 * scale),
+                 .height = static_cast<int>(24 * scale)};
   button.ring_colour = LightToken(7);
   button.ring_radius = 10 * scale;
   frame.nodes = {button};
@@ -661,7 +692,7 @@ ResolvedNode FilledBox(std::uint32_t id, int x, int token,
   ResolvedNode box;
   box.id = id;
   box.kind = NodeKind::kBox;
-  box.device = {x, 30, 30, 20};
+  box.device = {.x = x, .y = 30, .width = 30, .height = 20};
   box.clip = frame.content;
   box.visible = box.device;
   box.fill = LightToken(token);
@@ -698,11 +729,11 @@ void TestAFocusRingIsDrawnAfterEveryNodeButAnOverlaidOne() {
 // with a token, and no tooltip.
 ResolvedFrame FrameWithATooltipFreeNode() {
   ResolvedFrame frame;
-  frame.content = {0, 0, 100, 80};
+  frame.content = {.x = 0, .y = 0, .width = 100, .height = 80};
   ResolvedNode box;
   box.id = 1;
   box.kind = NodeKind::kBox;
-  box.device = {10, 10, 30, 20};
+  box.device = {.x = 10, .y = 10, .width = 30, .height = 20};
   box.clip = frame.content;
   box.visible = box.device;
   box.fill = LightToken(3);
@@ -715,10 +746,10 @@ ResolvedFrame FrameWithATooltipFreeNode() {
 // to the window.
 void TestTheTooltipIsDrawnLastAfterTheNodesAndRings() {
   ResolvedFrame frame = FrameWithATooltipFreeNode();
-  frame.nodes.at(0).ring = {8, 8, 34, 24};
+  frame.nodes.at(0).ring = {.x = 8, .y = 8, .width = 34, .height = 24};
   frame.nodes.at(0).ring_colour = LightToken(7);
   solibre::display::ResolvedTooltip tooltip;
-  tooltip.box = {20, 40, 60, 24};
+  tooltip.box = {.x = 20, .y = 40, .width = 60, .height = 24};
   tooltip.radius = 4;
   tooltip.border_width = 1;
   tooltip.fill = LightToken(8);
@@ -751,15 +782,15 @@ void TestAFrameWithNoTooltipDrawsNone() {
 // mark box is (10, 12) of 16 by 16, with the mark and the fill given.
 ResolvedFrame FrameWithAChoice(ResolvedNode::ChoiceMark mark, Colour fill) {
   ResolvedFrame frame;
-  frame.content = {0, 0, 100, 80};
+  frame.content = {.x = 0, .y = 0, .width = 100, .height = 80};
   ResolvedNode choice;
   choice.id = 1;
   choice.kind = NodeKind::kChoice;
-  choice.device = {10, 10, 80, 20};
+  choice.device = {.x = 10, .y = 10, .width = 80, .height = 20};
   choice.clip = frame.content;
   choice.visible = choice.device;
-  choice.fill = Colour{0, 0, 0, 0};
-  choice.choice_box = {10, 12, 16, 16};
+  choice.fill = Colour{.red = 0, .green = 0, .blue = 0, .alpha = 0};
+  choice.choice_box = {.x = 10, .y = 12, .width = 16, .height = 16};
   choice.choice_radius = 4;
   choice.choice_unit = 1;
   choice.choice_fill = fill;
@@ -795,7 +826,8 @@ void TestAChoiceDrawsItsMarkBoxFilledAndBorderedAndNothingElse() {
 // choice) draws no fill, and its border stays.
 void TestAClearFillIsNotDrawnAndTheBorderStays() {
   const DrawList list = DrawAChoice(
-      FrameWithAChoice(ResolvedNode::ChoiceMark::kNone, Colour{0, 0, 0, 0}));
+      FrameWithAChoice(ResolvedNode::ChoiceMark::kNone,
+                       Colour{.red = 0, .green = 0, .blue = 0, .alpha = 0}));
   Expect(list.size() == 2);
   Expect(At<StrokeRoundedRect>(list, 1).colour == LightToken(4));
 }
@@ -809,8 +841,9 @@ void TestTheMarksAreTwoStrokesADashAndADot() {
   const auto &short_stroke = At<StrokePolygon>(check, 3);
   Expect(short_stroke.points.size() == 2);
   const auto at = [](const StrokePolygon &stroke, std::size_t index) {
-    return index < stroke.points.size() ? stroke.points[index]
-                                        : solibre::display::PointF{-1, -1};
+    return index < stroke.points.size()
+               ? stroke.points[index]
+               : solibre::display::PointF{.x = -1, .y = -1};
   };
   Expect(at(short_stroke, 0).x == 14 && at(short_stroke, 0).y == 20.5);
   Expect(at(short_stroke, 1).x == 17 && at(short_stroke, 1).y == 23.5);
@@ -839,7 +872,7 @@ void TestAChoicesRingGoesRoundItsMarkBox() {
   ResolvedFrame frame =
       FrameWithAChoice(ResolvedNode::ChoiceMark::kNone, LightToken(3));
   ResolvedNode &choice = frame.nodes.at(0);
-  choice.ring = {8, 10, 20, 20};
+  choice.ring = {.x = 8, .y = 10, .width = 20, .height = 20};
   choice.ring_colour = LightToken(7);
   choice.ring_radius = 6;
   const DrawList list = DrawAChoice(frame);
@@ -854,7 +887,8 @@ void TestARingOutsideTheBoxIsDrawnWhenOnlyItMeetsTheDamage() {
   const ResolvedFrame frame = FrameWithARing(1);
   DrawList list;
   // The damage is the strip of the ring above the box.
-  DrawFrame(list, frame, Region(PixelRect{18, 18, 44, 2}));
+  DrawFrame(list, frame,
+            Region(PixelRect{.x = 18, .y = 18, .width = 44, .height = 2}));
   Expect(list.size() == 2);
   Expect(At<FillRect>(list, 0).rect.width == 100);
   Expect(At<StrokeRoundedRect>(list, 1).colour == LightToken(7));
@@ -872,22 +906,22 @@ void TestANodeWithNoRingDrawsNoStroke() {
 // indicator, and a box in it drawn after it.
 ResolvedFrame FrameWithAnIndicator() {
   ResolvedFrame frame;
-  frame.content = {0, 0, 200, 100};
+  frame.content = {.x = 0, .y = 0, .width = 200, .height = 100};
   ResolvedNode scroll;
   scroll.id = 1;
   scroll.kind = NodeKind::kScroll;
-  scroll.device = {10, 10, 100, 50};
+  scroll.device = {.x = 10, .y = 10, .width = 100, .height = 50};
   scroll.clip = frame.content;
   scroll.visible = scroll.device;
   scroll.child_clip = scroll.device;
   scroll.fill = LightToken(3);
-  scroll.indicator = {104, 15, 4, 24};
+  scroll.indicator = {.x = 104, .y = 15, .width = 4, .height = 24};
   scroll.indicator_colour = LightToken(8);
   ResolvedNode content;
   content.id = 2;
   content.kind = NodeKind::kBox;
   content.parent = 0;
-  content.device = {10, -100, 100, 400};
+  content.device = {.x = 10, .y = -100, .width = 100, .height = 400};
   content.clip = scroll.device;
   content.visible = scroll.device;
   content.fill = LightToken(4);
@@ -908,17 +942,21 @@ void TestAnIndicatorIsDrawnAfterTheContentOfItsScroll() {
   Expect(thumb.rect.x == 104 && thumb.rect.y == 15);
   Expect(thumb.rect.width == 4 && thumb.rect.height == 24);
   Expect(thumb.colour == LightToken(8));
-  Expect(thumb.clip.has_value() && *thumb.clip == PixelRect{10, 10, 100, 50});
+  Expect(thumb.clip.has_value() &&
+         *thumb.clip ==
+             PixelRect{.x = 10, .y = 10, .width = 100, .height = 50});
 }
 
 void TestAnIndicatorIsDrawnWhenOnlyItMeetsTheDamage() {
   const ResolvedFrame frame = FrameWithAnIndicator();
   DrawList list;
-  DrawFrame(list, frame, Region(PixelRect{104, 20, 4, 4}));
+  DrawFrame(list, frame,
+            Region(PixelRect{.x = 104, .y = 20, .width = 4, .height = 4}));
   Expect(list.size() == 4);
   Expect(At<FillRect>(list, 3).colour == LightToken(8));
   DrawList away;
-  DrawFrame(away, frame, Region(PixelRect{0, 70, 30, 10}));
+  DrawFrame(away, frame,
+            Region(PixelRect{.x = 0, .y = 70, .width = 30, .height = 10}));
   Expect(away.size() == 1);
 }
 
@@ -941,8 +979,8 @@ ResolvedFrame FrameWithAShownBar() {
   ResolvedFrame frame = FrameWithAnIndicator();
   ResolvedNode &scroll = frame.nodes.at(0);
   scroll.indicator = {};
-  scroll.band = {98, 10, 12, 50};
-  scroll.thumb = {100, 15, 8, 24};
+  scroll.band = {.x = 98, .y = 10, .width = 12, .height = 50};
+  scroll.thumb = {.x = 100, .y = 15, .width = 8, .height = 24};
   scroll.track_colour = LightToken(9);
   scroll.thumb_colour = LightToken(10);
   scroll.thumb_radius = 4;
@@ -960,7 +998,9 @@ void TestAScrollBarIsDrawnAsItsTrackAndThenItsRoundedThumb() {
   Expect(track.rect.x == 98 && track.rect.y == 10);
   Expect(track.rect.width == 12 && track.rect.height == 50);
   Expect(track.colour == LightToken(9));
-  Expect(track.clip.has_value() && *track.clip == PixelRect{10, 10, 100, 50});
+  Expect(track.clip.has_value() &&
+         *track.clip ==
+             PixelRect{.x = 10, .y = 10, .width = 100, .height = 50});
   const auto &thumb = At<FillRoundedRect>(list, 4);
   Expect(thumb.rect.x == 100 && thumb.rect.y == 15);
   Expect(thumb.rect.width == 8 && thumb.rect.height == 24);
@@ -972,11 +1012,13 @@ void TestAScrollBarIsDrawnAsItsTrackAndThenItsRoundedThumb() {
 void TestABarThatIsHiddenOrWholeOutsideTheDamageIsNotDrawn() {
   ResolvedFrame frame = FrameWithAShownBar();
   DrawList away;
-  DrawFrame(away, frame, Region(PixelRect{0, 70, 30, 10}));
+  DrawFrame(away, frame,
+            Region(PixelRect{.x = 0, .y = 70, .width = 30, .height = 10}));
   Expect(away.size() == 1);
   // Only the thumb meets the damage: the track is drawn under it still.
   DrawList thumb;
-  DrawFrame(thumb, frame, Region(PixelRect{101, 16, 2, 2}));
+  DrawFrame(thumb, frame,
+            Region(PixelRect{.x = 101, .y = 16, .width = 2, .height = 2}));
   Expect(thumb.size() == 5);
   frame.nodes.at(0).track_colour.alpha = 0;
   frame.nodes.at(0).thumb_colour.alpha = 0;
@@ -989,18 +1031,19 @@ void TestABarThatIsHiddenOrWholeOutsideTheDamageIsNotDrawn() {
 // caret.
 ResolvedFrame FrameWithAFieldInEdit() {
   ResolvedFrame frame;
-  frame.content = {0, 0, 200, 100};
+  frame.content = {.x = 0, .y = 0, .width = 200, .height = 100};
   ResolvedNode field;
   field.id = 1;
   field.kind = NodeKind::kField;
-  field.device = {20, 10, 100, 30};
+  field.device = {.x = 20, .y = 10, .width = 100, .height = 30};
   field.clip = frame.content;
   field.visible = field.device;
   field.child_clip = field.device;
   field.fill = LightToken(3);
-  field.selection = {{30, 15, 20, 12}, {60, 15, 10, 12}};
+  field.selection = {{.x = 30, .y = 15, .width = 20, .height = 12},
+                     {.x = 60, .y = 15, .width = 10, .height = 12}};
   field.selection_colour = LightToken(5);
-  field.caret = {50, 15, 1, 12};
+  field.caret = {.x = 50, .y = 15, .width = 1, .height = 12};
   field.caret_colour = LightToken(6);
   frame.nodes = {field};
   return frame;
@@ -1041,11 +1084,11 @@ void TestAFieldWithNoSelectionOrCaretDrawsNeither() {
 // run each, a selection box and a caret.
 ResolvedFrame FrameWithATextArea() {
   ResolvedFrame frame;
-  frame.content = {0, 0, 200, 100};
+  frame.content = {.x = 0, .y = 0, .width = 200, .height = 100};
   ResolvedNode area;
   area.id = 1;
   area.kind = NodeKind::kTextArea;
-  area.device = {20, 10, 100, 40};
+  area.device = {.x = 20, .y = 10, .width = 100, .height = 40};
   area.clip = frame.content;
   area.visible = area.device;
   area.child_clip = area.device;
@@ -1057,13 +1100,15 @@ ResolvedFrame FrameWithATextArea() {
     line.ascender = 12;
     line.height = 16;
     line.x = 2;
-    line.runs.push_back({3, std::make_shared<solibre::display::GlyphRun>()});
+    line.runs.push_back(
+        {.x = 3, .run = std::make_shared<solibre::display::GlyphRun>()});
     layout->lines.push_back(line);
-    area.area_lines.push_back({layout, 0, {24, top}});
+    area.area_lines.push_back(
+        {.layout = layout, .index = 0, .origin = {.x = 24, .y = top}});
   }
-  area.selection = {{30, 14, 20, 16}};
+  area.selection = {{.x = 30, .y = 14, .width = 20, .height = 16}};
   area.selection_colour = LightToken(5);
-  area.caret = {50, 14, 1, 16};
+  area.caret = {.x = 50, .y = 14, .width = 1, .height = 16};
   area.caret_colour = LightToken(6);
   frame.nodes = {area};
   return frame;
@@ -1114,18 +1159,25 @@ DrawList DrawASwitch(double scale, Variant variant, bool on,
   TextLayouter layouter(shaper, unicode, scale);
   // jscpd:ignore-start (each test lays out its own tree)
   const Theme theme = SampleTheme();
-  const solibre::display::Layout layout = solibre::display::LayOut(
-      tree,
-      {static_cast<double>(tree.Width()), static_cast<double>(tree.Height())},
-      theme, layouter);
+  const solibre::display::Layout layout =
+      solibre::display::LayOut(tree,
+                               {.width = static_cast<double>(tree.Width()),
+                                .height = static_cast<double>(tree.Height())},
+                               theme, layouter);
   const solibre::display::StatesOf of = [&](solibre::display::NodeId) {
     // jscpd:ignore-end
     return states;
   };
   ResolvedFrame frame;
-  solibre::display::ResolveFrame(
-      FrameInputs{&tree, &layout, &theme, variant, &layouter, nullptr, 0, &of},
-      frame);
+  solibre::display::ResolveFrame(FrameInputs{.tree = &tree,
+                                             .layout = &layout,
+                                             .theme = &theme,
+                                             .variant = variant,
+                                             .text = &layouter,
+                                             .motion = nullptr,
+                                             .now = 0,
+                                             .states = &of},
+                                 frame);
   DrawList list;
   DrawFrame(list, frame, Region(frame.content));
   return list;

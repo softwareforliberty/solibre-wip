@@ -41,7 +41,7 @@ struct Pipe {
 Pipe MakePipe() {
   std::array<int, 2> ends{};
   CHECK(::pipe2(ends.data(), O_CLOEXEC | O_NONBLOCK) == 0);
-  return {UniqueFd(ends[0]), UniqueFd(ends[1])};
+  return {.read_end = UniqueFd(ends[0]), .write_end = UniqueFd(ends[1])};
 }
 
 void Poke(const Pipe &pipe) {

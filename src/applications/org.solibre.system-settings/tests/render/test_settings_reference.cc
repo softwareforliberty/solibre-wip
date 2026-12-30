@@ -44,16 +44,26 @@ constexpr std::uint32_t kWindow = 1;
 constexpr const char *kBundle =
     "/system/current/applications/system-settings.app";
 
+// The stage of the Settings app, started from its bundle on a 1280 by 720
+// units screen at `scale`.
+StageOptions SettingsStage(double scale) {
+  return {.scale = scale,
+          .desktop = false,
+          .bundle = kBundle,
+          .screen_width = 1280,
+          .screen_height = 720};
+}
+
 // The Settings window, once its first transaction is done, drawn in its 400 by
 // 72 units in `variant`.
 Image SettingsImage(Variant variant) {
-  Joined joined(StageOptions{1, false, kBundle, 1280, 720});
+  Joined joined(SettingsStage(1));
   SettingsWindow window(joined.application, [](const std::string &) {});
   Expect(window.Show());
   Expect(joined.Run() == 1);
   Expect(joined.loop->Rejected().empty());
   return joined.stage.Drawn(joined.loop->Mirror().Committed(kWindow)->tree,
-                            {400, 72}, variant);
+                            {.width = 400, .height = 72}, variant);
 }
 
 // Covers: system-settings R29, Reference cases: the Settings window in the
@@ -76,7 +86,7 @@ void TestTheSettingsWindowInTheDarkThemeMatchesItsReference() {
 // box in the Settings window, in screen pixels at scale 2 from the window's
 // content box, as the smoke test clicks it, is written by name and has a size.
 void TestTheSmokeTestsSettingsBoxIsTheSwitch() {
-  Joined joined(StageOptions{2, false, kBundle, 1280, 720});
+  Joined joined(SettingsStage(2));
   SettingsWindow window(joined.application, [](const std::string &) {});
   Expect(window.Show());
   Expect(joined.Run() == 1);
@@ -90,10 +100,10 @@ void TestTheSmokeTestsSettingsBoxIsTheSwitch() {
   Expect(node != 0);
   const auto box =
       BoxOf(joined.stage.Laid(joined.loop->Mirror().Committed(kWindow)->tree,
-                              {400, 72}),
+                              {.width = 400, .height = 72}),
             node);
-  const auto placed = solibre::display::RoundOut(
-      {box.x * 2, box.y * 2, box.width * 2, box.height * 2});
+  const auto placed =
+      solibre::display::RoundOut(solibre::display::ToDevice(box, 2));
   Expect(placed.width > 0 && placed.height > 0);
   const std::string wanted =
       BoxFileLine("switch", placed.x, placed.y, placed.width, placed.height);

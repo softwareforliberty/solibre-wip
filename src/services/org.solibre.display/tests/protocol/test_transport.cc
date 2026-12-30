@@ -56,7 +56,7 @@ using Pair = solibre::display::testing::PacketEnds;
 Pair MakePipe() {
   std::array<int, 2> fds{};
   CHECK(::pipe(fds.data()) == 0);
-  return {UniqueFd(fds[0]), UniqueFd(fds[1])};
+  return {.left = UniqueFd(fds[0]), .right = UniqueFd(fds[1])};
 }
 
 std::vector<std::byte> Bytes(std::size_t count) {
@@ -78,8 +78,8 @@ bool IsOpen(int fd) { return FdFlags(fd) >= 0; }
 Incoming Take(int fd) { return TakePacket(fd, kMax); }
 
 void SendPacket(const Pair &pair, std::size_t bytes, std::vector<int> fds) {
-  const auto sent =
-      Send(pair.left.Get(), Outgoing{Bytes(bytes), std::move(fds)});
+  const auto sent = Send(
+      pair.left.Get(), Outgoing{.bytes = Bytes(bytes), .fds = std::move(fds)});
   CHECK(sent.has_value());
 }
 
@@ -274,7 +274,8 @@ void TestAFullQueueGivesEagainToTheCaller() {
                      sizeof(small)) == 0);
   std::optional<int> error;
   for (int i = 0; i < 100000 && !error.has_value(); ++i) {
-    const auto sent = Send(pair.left.Get(), Outgoing{Bytes(kMax), {}});
+    const auto sent =
+        Send(pair.left.Get(), Outgoing{.bytes = Bytes(kMax), .fds = {}});
     if (!sent.has_value()) {
       error = sent.error();
     }
@@ -288,7 +289,8 @@ void TestSendingToAClosedPeerIsAnErrorNotASignal() {
   Pair pair = MakePacketEnds();
   pair.right.Reset();
 
-  const auto sent = Send(pair.left.Get(), Outgoing{Bytes(1), {}});
+  const auto sent =
+      Send(pair.left.Get(), Outgoing{.bytes = Bytes(1), .fds = {}});
 
   CHECK(!sent.has_value());
   if (!sent.has_value()) {
@@ -339,8 +341,8 @@ Meeting MeetAt(const ScratchTree &tree) {
   CHECK(listener.has_value());
   auto client = ConnectTo(path);
   CHECK(client.has_value());
-  return {listener ? *std::move(listener) : UniqueFd(),
-          client ? *std::move(client) : UniqueFd()};
+  return {.listener = listener ? *std::move(listener) : UniqueFd(),
+          .client = client ? *std::move(client) : UniqueFd()};
 }
 
 // Whether the descriptor does not wait.

@@ -51,8 +51,8 @@ namespace {
 
 using toolkit::Align;
 
-constexpr toolkit::Size kWindowSize{800, 480};
-constexpr toolkit::Size kWindowMinimum{600, 320};
+constexpr toolkit::Size kWindowSize{.width = 800, .height = 480};
+constexpr toolkit::Size kWindowMinimum{.width = 600, .height = 320};
 
 // The slow click's wait (R4), and how often, and how soon again, a rename
 // that finds its row not yet built tries (R37's row is built after the turn).
@@ -286,7 +286,7 @@ void FilesWindow::BuildToolbar() {
     toolkit::Row &row = slot->get();
     Ignore(row.SetGrow(1));
     Ignore(row.SetAlign(Align::kCentre));
-    Ignore(row.SetMinSize({0, 0}));
+    Ignore(row.SetMinSize({.width = 0, .height = 0}));
     static_cast<void>(navigation_.Build(row));
   }
   BuildFilter(bar);

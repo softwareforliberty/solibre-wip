@@ -91,8 +91,8 @@ NodeState *Dispatch::FindNode(std::uint32_t window, std::uint32_t node) const {
 void Dispatch::On(const display::protocol::app::Region &region) {
   if (const NodeState *node = FindNode(region.window, region.region)) {
     node->Events()->Region(
-        region.kind,
-        Click{region.count, Modifiers::FromBits(region.modifiers)});
+        region.kind, Click{.count = region.count,
+                           .modifiers = Modifiers::FromBits(region.modifiers)});
   }
 }
 
@@ -117,7 +117,7 @@ void Dispatch::On(const display::protocol::app::Resized &resized) {
   if (window == nullptr) {
     return;
   }
-  const Size size{resized.width, resized.height};
+  const Size size{.width = resized.width, .height = resized.height};
   window->SetSize(size);
   if (window->Events() != nullptr) {
     window->Events()->Resized(size);
@@ -167,8 +167,9 @@ std::vector<NodeState *> OthersInGroup(const NodeState &option) {
   std::vector<scene::Sibling> siblings;
   siblings.reserve(children.size());
   for (const NodeState *child : children) {
-    siblings.push_back({child->NodeKind(), static_cast<scene::ChoiceShape>(
-                                               child->Props().choice_shape)});
+    siblings.push_back({.kind = child->NodeKind(),
+                        .shape = static_cast<scene::ChoiceShape>(
+                            child->Props().choice_shape)});
   }
   const auto at = std::ranges::find(children, &option);
   for (const std::size_t position : scene::RadioGroup(
@@ -229,7 +230,7 @@ void Dispatch::On(const display::protocol::app::FieldFocus &focus) {
   // A text field's Typing steps go with its focus (R51).
   if (!focus.focused) {
     if (auto *stack = stacks_->StackAs<StackEvents>(focus.window)) {
-      stack->Forget(FieldKey{focus.window, focus.node});
+      stack->Forget(FieldKey{.window = focus.window, .node = focus.node});
     }
   }
 }
@@ -243,9 +244,9 @@ bool Dispatch::TextTakes(const display::protocol::app::Key &key) {
       return true;
     }
   } else if (key.focus >= 0 && !modifier &&
-             text_->Key(
-                 FieldKey{key.window, static_cast<std::uint32_t>(key.focus)},
-                 key)) {
+             text_->Key(FieldKey{.window = key.window,
+                                 .node = static_cast<std::uint32_t>(key.focus)},
+                        key)) {
     taken_.insert(key.keysym);
     return true;
   }
@@ -328,8 +329,11 @@ void Dispatch::On(const display::protocol::app::Key &key) {
   }
   if (window != nullptr && window->Events() != nullptr) {
     window->Events()->Key(
-        toolkit::Key{key.keysym, key.text, key.pressed, key.repeat,
-                     Modifiers::FromBits(key.modifiers)},
+        toolkit::Key{.keysym = key.keysym,
+                     .text = key.text,
+                     .pressed = key.pressed,
+                     .repeat = key.repeat,
+                     .modifiers = Modifiers::FromBits(key.modifiers)},
         key.focus);
   }
 }
@@ -347,26 +351,30 @@ void Dispatch::On(const display::protocol::app::Focus &focus) {
 
 void Dispatch::On(const display::protocol::app::TextPointer &pointer) {
   if (text_ != nullptr && FindWindow(pointer.window) != nullptr) {
-    text_->Pointer(FieldKey{pointer.window, pointer.node}, pointer);
+    text_->Pointer(FieldKey{.window = pointer.window, .node = pointer.node},
+                   pointer);
   }
 }
 
 void Dispatch::On(const display::protocol::app::TextFocus &focus) {
   if (text_ != nullptr && FindWindow(focus.window) != nullptr) {
-    text_->Focus(FieldKey{focus.window, focus.node}, focus.focused);
+    text_->Focus(FieldKey{.window = focus.window, .node = focus.node},
+                 focus.focused);
   }
 }
 
 void Dispatch::On(const display::protocol::app::TextViewport &viewport) {
   if (text_ != nullptr && FindWindow(viewport.window) != nullptr) {
-    text_->Viewport(FieldKey{viewport.window, viewport.node}, viewport);
+    text_->Viewport(FieldKey{.window = viewport.window, .node = viewport.node},
+                    viewport);
   }
 }
 
 void Dispatch::On(const display::protocol::app::AreaSet &set) {
   if (text_ != nullptr && set.serial != 0 &&
       FindWindow(set.window) != nullptr) {
-    text_->AreaSet(FieldKey{set.window, set.node}, set.serial);
+    text_->AreaSet(FieldKey{.window = set.window, .node = set.node},
+                   set.serial);
   }
   if (NodeState *node = FindNode(set.window, set.node);
       node && (node->AnswerArea(std::nullopt, set.serial) &&
@@ -383,7 +391,8 @@ void Dispatch::On(const display::protocol::app::AreaSet &set) {
 void Dispatch::On(const display::protocol::app::AreaRefused &refused) {
   if (text_ != nullptr && refused.serial != 0 &&
       FindWindow(refused.window) != nullptr) {
-    text_->AreaRefused(FieldKey{refused.window, refused.node}, refused.serial);
+    text_->AreaRefused(FieldKey{.window = refused.window, .node = refused.node},
+                       refused.serial);
   }
   NodeState *node = FindNode(refused.window, refused.node);
   if (node == nullptr) {
@@ -418,10 +427,10 @@ std::optional<display::GridEffects> PressEffects(
   if (!pointer.header && !inside) {
     return std::nullopt;
   }
-  const display::scene::GridHit hit{pointer.header
-                                        ? display::scene::GridHit::Kind::kHeader
-                                        : display::scene::GridHit::Kind::kCell,
-                                    {pointer.row, pointer.column}};
+  const display::scene::GridHit hit{
+      .kind = pointer.header ? display::scene::GridHit::Kind::kHeader
+                             : display::scene::GridHit::Kind::kCell,
+      .cell = {.row = pointer.row, .column = pointer.column}};
   return input.Press(hit, pointer.time, grid.OpenFieldText());
 }
 

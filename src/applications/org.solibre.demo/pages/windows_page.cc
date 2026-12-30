@@ -43,8 +43,8 @@ using toolkit::FirstError;
 using toolkit::Label;
 using toolkit::Size;
 
-constexpr Size kInspectorSize{240, 200};
-constexpr Size kOptionsSize{320, 160};
+constexpr Size kInspectorSize{.width = 240, .height = 200};
+constexpr Size kOptionsSize{.width = 320, .height = 160};
 
 // Makes the window `window` a card's column, which holds a label of `text`,
 // and gives the label.

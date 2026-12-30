@@ -112,7 +112,10 @@ class Scanner {
       return Fail(CsvFailure::kTooBig);
     }
     if (length > 0 &&
-        !extents_->PushBack({{row_, column}, begin, pos_, length})) {
+        !extents_->PushBack({.address = {.row = row_, .column = column},
+                             .begin = begin,
+                             .end = pos_,
+                             .length = length})) {
       return Fail(CsvFailure::kNoMemory);
     }
     return true;
@@ -209,7 +212,8 @@ std::expected<Records, CsvFailure> ReadCsv(std::string_view bytes,
   Records records;
   const bool built = records.data_.Build(
       memory, extents.size(), [&memory, &extents](std::size_t i) {
-        return InputRecord{extents[i].address, memory::FallibleText(memory)};
+        return InputRecord{.address = extents[i].address,
+                           .text = memory::FallibleText(memory)};
       });
   if (!built) {
     return std::unexpected(CsvFailure::kNoMemory);
@@ -231,7 +235,7 @@ void WriteCsv(const Sheet &sheet, CsvSink &sink) {
   int last_column = -1;
   for (int row = 0; row < kRows; ++row) {
     for (int column = 0; column < kColumns; ++column) {
-      if (!sheet.Input({row, column}).empty()) {
+      if (!sheet.Input({.row = row, .column = column}).empty()) {
         last_row = row;
         last_column = std::max(last_column, column);
       }
@@ -242,7 +246,8 @@ void WriteCsv(const Sheet &sheet, CsvSink &sink) {
       if (column > 0) {
         sink.Write(",");
       }
-      WriteField(sheet.Input({row, column}), row == 0 && column == 0, sink);
+      WriteField(sheet.Input({.row = row, .column = column}),
+                 row == 0 && column == 0, sink);
     }
     sink.Write("\r\n");
   }

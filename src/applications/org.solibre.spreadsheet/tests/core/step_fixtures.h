@@ -37,7 +37,7 @@ class FakeSteps final : public StepSink {
       return nullptr;
     }
     PreparedChange *const kept = &held[0];
-    steps.push_back({std::move(held), cell, kind});
+    steps.push_back({.change = std::move(held), .cell = cell, .kind = kind});
     return kept;
   }
   // jscpd:ignore-end

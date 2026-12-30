@@ -32,9 +32,24 @@ struct Form {
 // No form starts with 0xc0 or 0xc1 (always overlong) or a byte above 0xf4
 // (above the largest code point), nor with a continuation byte.
 constexpr std::array<Form, 3> kForms = {{
-    {0xc2, 0xdf, 2, 0xc0, 0x1f, 0x80},
-    {0xe0, 0xef, 3, 0xe0, 0x0f, 0x800},
-    {0xf0, 0xf4, 4, 0xf0, 0x07, 0x10000},
+    {.first_lowest = 0xc2,
+     .first_highest = 0xdf,
+     .length = 2,
+     .marker = 0xc0,
+     .first_value = 0x1f,
+     .smallest = 0x80},
+    {.first_lowest = 0xe0,
+     .first_highest = 0xef,
+     .length = 3,
+     .marker = 0xe0,
+     .first_value = 0x0f,
+     .smallest = 0x800},
+    {.first_lowest = 0xf0,
+     .first_highest = 0xf4,
+     .length = 4,
+     .marker = 0xf0,
+     .first_value = 0x07,
+     .smallest = 0x10000},
 }};
 
 constexpr char32_t kLargest = 0x10ffff;
@@ -63,7 +78,7 @@ std::optional<Decoded> DecodeAt(std::string_view text, std::size_t offset) {
   }
   const auto first = static_cast<unsigned char>(text[offset]);
   if (first < kAscii) {
-    return Decoded{first, 1};
+    return Decoded{.code_point = first, .length = 1};
   }
   const Form *form = FormStartingWith(first);
   if (form == nullptr || text.size() - offset < form->length) {
@@ -81,7 +96,7 @@ std::optional<Decoded> DecodeAt(std::string_view text, std::size_t offset) {
   if (!IsAllowed(code_point, *form)) {
     return std::nullopt;
   }
-  return Decoded{code_point, form->length};
+  return Decoded{.code_point = code_point, .length = form->length};
 }
 
 void AppendUtf8(std::string &out, char32_t code_point) {

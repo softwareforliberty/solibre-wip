@@ -38,7 +38,8 @@ struct DevicesInterface {
   /// The core's own `hello`.
   static std::expected<Outgoing, EncodeError> OurHello() {
     return protocol::devices::Encode(
-        Hello{protocol::devices::kMinVersion, protocol::devices::kMaxVersion});
+        Hello{.min_version = protocol::devices::kMinVersion,
+              .max_version = protocol::devices::kMaxVersion});
   }
 };
 
@@ -55,8 +56,9 @@ struct ProcessesInterface {
     return protocol::processes::Agree(hello).has_value();
   }
   static std::expected<Outgoing, EncodeError> OurHello() {
-    return protocol::processes::Encode(Hello{protocol::processes::kMinVersion,
-                                             protocol::processes::kMaxVersion});
+    return protocol::processes::Encode(
+        Hello{.min_version = protocol::processes::kMinVersion,
+              .max_version = protocol::processes::kMaxVersion});
   }
 };
 
@@ -91,7 +93,7 @@ template <HelperInterface Iface>
   }
   std::optional<Incoming> packet = *std::move(received);
   if (!packet) {
-    return std::unexpected(ReadFailure{ECONNRESET, {}});
+    return std::unexpected(ReadFailure{.error = ECONNRESET, .problem = {}});
   }
   auto message = Iface::Decode(*std::move(packet));
   if (!message) {

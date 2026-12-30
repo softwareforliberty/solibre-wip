@@ -326,25 +326,41 @@ void ExpectAllowed(const DeviceFacts &facts,
 }
 
 void TestAScreenIsAllowedAsAScreen() {
-  ExpectAllowed(Facts(true, DeviceLink{"drm", "card0"}), DeviceKind::kScreen);
-  ExpectAllowed(Facts(true, DeviceLink{"drm", "card12"}), DeviceKind::kScreen);
+  ExpectAllowed(Facts(true, DeviceLink{.subsystem = "drm", .sysname = "card0"}),
+                DeviceKind::kScreen);
+  ExpectAllowed(
+      Facts(true, DeviceLink{.subsystem = "drm", .sysname = "card12"}),
+      DeviceKind::kScreen);
 }
 
 void TestAnEventDeviceIsAllowedAsInput() {
-  ExpectAllowed(Facts(true, DeviceLink{"input", "event3"}), DeviceKind::kInput);
+  ExpectAllowed(
+      Facts(true, DeviceLink{.subsystem = "input", .sysname = "event3"}),
+      DeviceKind::kInput);
 }
 
 void TestOtherCharacterDevicesAreNotAllowed() {
-  ExpectAllowed(Facts(true, DeviceLink{"drm", "renderD128"}), std::nullopt);
-  ExpectAllowed(Facts(true, DeviceLink{"input", "mouse0"}), std::nullopt);
-  ExpectAllowed(Facts(true, DeviceLink{"input", "card0"}), std::nullopt);
-  ExpectAllowed(Facts(true, DeviceLink{"tty", "tty0"}), std::nullopt);
+  ExpectAllowed(
+      Facts(true, DeviceLink{.subsystem = "drm", .sysname = "renderD128"}),
+      std::nullopt);
+  ExpectAllowed(
+      Facts(true, DeviceLink{.subsystem = "input", .sysname = "mouse0"}),
+      std::nullopt);
+  ExpectAllowed(
+      Facts(true, DeviceLink{.subsystem = "input", .sysname = "card0"}),
+      std::nullopt);
+  ExpectAllowed(Facts(true, DeviceLink{.subsystem = "tty", .sysname = "tty0"}),
+                std::nullopt);
   ExpectAllowed(Facts(true, std::nullopt), std::nullopt);
 }
 
 void TestWhatIsNotACharacterDeviceIsNotAllowed() {
-  ExpectAllowed(Facts(false, DeviceLink{"drm", "card0"}), std::nullopt);
-  ExpectAllowed(Facts(false, DeviceLink{"input", "event3"}), std::nullopt);
+  ExpectAllowed(
+      Facts(false, DeviceLink{.subsystem = "drm", .sysname = "card0"}),
+      std::nullopt);
+  ExpectAllowed(
+      Facts(false, DeviceLink{.subsystem = "input", .sysname = "event3"}),
+      std::nullopt);
 }
 
 }  // namespace

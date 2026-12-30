@@ -38,14 +38,15 @@ struct Doc {
       const int now = doc->value;
       doc->value = to;
       doc->log.push_back("restore " + std::to_string(to));
-      const auto redo = doc->steps->Register("Set", Restore{doc, now});
+      const auto redo =
+          doc->steps->Register("Set", Restore{.doc = doc, .to = now});
       static_cast<void>(redo);
       return UndoOutcome::kChanged;
     }
   };
 
   bool Set(int to, StepOptions options = {}) {
-    if (!steps->Register("Set", Restore{this, value}, options)) {
+    if (!steps->Register("Set", Restore{.doc = this, .to = value}, options)) {
       return false;
     }
     value = to;
@@ -55,7 +56,7 @@ struct Doc {
 // NOLINTEND(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 
 /// A key of owner 5, which a case drops by.
-inline constexpr StepOptions kKeyed{.key = StepKey{5, 1}};
+inline constexpr StepOptions kKeyed{.key = StepKey{.owner = 5, .detail = 1}};
 
 /// A step's name is 1 to 59 bytes of display text.
 inline void ExpectTheNamesAStepMayHave() {
@@ -166,7 +167,8 @@ inline void ExpectAStepOfNoOwnerIsNeverOffered() {
 /// A Typing step is a step at once with no group open, and waits for an open
 /// group to close.
 inline void ExpectATypingStepJoinsAtOnceUnlessAGroupIsOpen() {
-  const StepOptions typing{.key = StepKey{1, 1}, .standalone = true};
+  const StepOptions typing{.key = StepKey{.owner = 1, .detail = 1},
+                           .standalone = true};
   FailingMemory memory;
   UndoSteps alone(memory);
   Doc outside(&alone);

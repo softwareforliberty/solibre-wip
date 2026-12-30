@@ -26,7 +26,7 @@ struct Address {
 };
 
 [[nodiscard]] constexpr Address AddressOfIndex(int index) {
-  return {index / kColumns, index % kColumns};
+  return {.row = index / kColumns, .column = index % kColumns};
 }
 
 /// `B7` as an address, letters in either case; none when it is outside the

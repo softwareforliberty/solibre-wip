@@ -969,8 +969,9 @@ export MAKE_READER_CACHE+=/build/make-reader
 # Each helper's limit on lines of code, over its own sources, the code both
 # helpers share and the facts they share with the core, less the shared message
 # transport and sealed memory (seat-helper-split Q3). Code the helpers share is
-# counted in both.
-readonly HELPER_MAX_LINES=2000
+# counted in both. Q3's 2,000 rose to 2,050 when designated initializers named
+# every member they set, which added lines but no logic (record 0042).
+readonly HELPER_MAX_LINES=2050
 
 # Runs the checks that take seconds: what `--only quick` runs (QUICK_CHECKS
 # and the boundary rules, which run as host checks), and the other checks of

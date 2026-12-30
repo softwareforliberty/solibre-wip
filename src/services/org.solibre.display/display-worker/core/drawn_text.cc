@@ -94,7 +94,7 @@ DrawnText::PressPlace DrawnText::PlaceOfPress(AreaLayout &layout,
                                               const scene::TextRope &text,
                                               const PointF &point) {
   const auto span = layout.LaidSpanAt(text, point.y);
-  return {span.start, point.x, point.y - span.top};
+  return {.paragraph = span.start, .x = point.x, .y = point.y - span.top};
 }
 
 }  // namespace solibre::display

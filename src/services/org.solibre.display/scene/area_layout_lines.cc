@@ -114,9 +114,11 @@ LinePlace AreaLayoutLines::PlaceOf(std::size_t byte) {
       StopAt(layout, std::min(byte, text_->Size()) - span.start);
   const TextLine &line = layout.lines.at(stop.line);
   const auto [first, last] = StopsOf(layout, stop.line);
-  return {stop.x, span.top + line.top, line.height,
-          span.start + layout.stops.at(first).byte,
-          span.start + layout.stops.at(last - 1).byte};
+  return {.x = stop.x,
+          .top = span.top + line.top,
+          .height = line.height,
+          .begin = span.start + layout.stops.at(first).byte,
+          .end = span.start + layout.stops.at(last - 1).byte};
 }
 
 std::optional<std::size_t> AreaLayoutLines::Above(std::size_t byte, double x) {

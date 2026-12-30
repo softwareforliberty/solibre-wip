@@ -30,8 +30,8 @@ std::int32_t PidOf(const solibre::display::Window &window) {
 
 void TestOneLineForEachWindowBottomToTopWithThePidAndFocus() {
   WindowStack stack(1000, 800);
-  stack.Place(WindowKey{1, 1}, "one", 200, 100)->worker = 3;
-  stack.Place(WindowKey{1, 2}, "two", 100, 80)->worker = 4;
+  stack.Place(WindowKey{.app = 1, .id = 1}, "one", 200, 100)->worker = 3;
+  stack.Place(WindowKey{.app = 1, .id = 2}, "two", 100, 80)->worker = 4;
   const std::string text = WindowRecord::Text(stack, PidOf, 1.0);
   Expect(text ==
          "103 1 40 72 200 100 0 ok one\n"
@@ -41,8 +41,8 @@ void TestOneLineForEachWindowBottomToTopWithThePidAndFocus() {
 // Covers: toolkit-parts R71
 void TestAPanelWindowIsInTheRecordOnlyWhileItsAppIsTheFocusedApp() {
   WindowStack stack(1000, 800);
-  stack.Place(WindowKey{1, 1}, "one", 200, 100)->worker = 3;
-  stack.Place(WindowKey{1, 2}, "panel", 100, 80, std::nullopt,
+  stack.Place(WindowKey{.app = 1, .id = 1}, "one", 200, 100)->worker = 3;
+  stack.Place(WindowKey{.app = 1, .id = 2}, "panel", 100, 80, std::nullopt,
               solibre::display::WindowKind::kPanel);
   stack.SetFocusedApp(2);
   Expect(WindowRecord::Text(stack, PidOf, 1.0) ==
@@ -54,7 +54,7 @@ void TestAPanelWindowIsInTheRecordOnlyWhileItsAppIsTheFocusedApp() {
 
 void TestTheNumbersAreInDevicePixelsRoundedHalvesUp() {
   WindowStack stack(1000, 800);
-  stack.Place(WindowKey{1, 1}, "t", 101, 81)->worker = 1;
+  stack.Place(WindowKey{.app = 1, .id = 1}, "t", 101, 81)->worker = 1;
   // 40 * 1.5, 72 * 1.5, 101 * 1.5 = 151.5 and 81 * 1.5 = 121.5.
   Expect(WindowRecord::Text(stack, PidOf, 1.5) ==
          "101 1 60 108 152 122 1 ok t\n");
@@ -62,7 +62,7 @@ void TestTheNumbersAreInDevicePixelsRoundedHalvesUp() {
 
 void TestAWindowWithNoWorkerHasPidZeroAndAnUnresponsiveOneSaysSo() {
   WindowStack stack(1000, 800);
-  auto *window = stack.Place(WindowKey{1, 1}, "t", 200, 100);
+  auto *window = stack.Place(WindowKey{.app = 1, .id = 1}, "t", 200, 100);
   window->unresponsive = true;
   Expect(WindowRecord::Text(stack, PidOf, 1.0) ==
          "0 1 40 72 200 100 1 unresponsive t\n");
@@ -75,15 +75,15 @@ void TestAWindowWithNoWorkerHasPidZeroAndAnUnresponsiveOneSaysSo() {
 // window whose worker's app is marked, below `unresponsive`.
 void TestAMarkedWorkersWindowsSayNotRespondingAndUnresponsiveTakesPrecedence() {
   WindowStack stack(1000, 800);
-  stack.Place(WindowKey{1, 1}, "one", 200, 100)->worker = 3;
-  stack.Place(WindowKey{1, 2}, "two", 100, 80)->worker = 4;
+  stack.Place(WindowKey{.app = 1, .id = 1}, "one", 200, 100)->worker = 3;
+  stack.Place(WindowKey{.app = 1, .id = 2}, "two", 100, 80)->worker = 4;
   const auto marked = [](const solibre::display::Window &window) {
     return window.worker == 3;
   };
   Expect(WindowRecord::Text(stack, PidOf, 1.0, marked) ==
          "103 1 40 72 200 100 0 not-responding one\n"
          "104 2 72 104 100 80 1 ok two\n");
-  stack.Find(WindowKey{1, 1})->unresponsive = true;
+  stack.Find(WindowKey{.app = 1, .id = 1})->unresponsive = true;
   Expect(WindowRecord::Text(stack, PidOf, 1.0, marked) ==
          "103 1 40 72 200 100 0 unresponsive one\n"
          "104 2 72 104 100 80 1 ok two\n");
@@ -91,8 +91,8 @@ void TestAMarkedWorkersWindowsSayNotRespondingAndUnresponsiveTakesPrecedence() {
 
 void TestControlBytesInATitleAreEscaped() {
   WindowStack stack(1000, 800);
-  stack.Place(WindowKey{1, 1}, std::string("a\x1b[2J\n\x7f\xC3\xA9", 9), 200,
-              100);
+  stack.Place(WindowKey{.app = 1, .id = 1},
+              std::string("a\x1b[2J\n\x7f\xC3\xA9", 9), 200, 100);
   Expect(WindowRecord::Text(stack, PidOf, 1.0) ==
          "0 1 40 72 200 100 1 ok a\\x1b[2J\\x0a\\x7f\xC3\xA9\n");
 }
@@ -100,7 +100,7 @@ void TestControlBytesInATitleAreEscaped() {
 void TestC1ControlsInATitleAreEscapedButOtherTwoByteLettersAreNot() {
   WindowStack stack(1000, 800);
   // U+009B (CSI) and U+009D (OSC) are C1 controls; U+00A0 and U+00E9 are not.
-  stack.Place(WindowKey{1, 1},
+  stack.Place(WindowKey{.app = 1, .id = 1},
               std::string("a\xC2\x9B"
                           "b\xC2\x9D"
                           "c\xC2\x80"
@@ -117,7 +117,7 @@ void TestC1ControlsInATitleAreEscapedButOtherTwoByteLettersAreNot() {
 
 void TestASpaceInATitleIsKept() {
   WindowStack stack(1000, 800);
-  stack.Place(WindowKey{1, 1}, "a b", 200, 100);
+  stack.Place(WindowKey{.app = 1, .id = 1}, "a b", 200, 100);
   Expect(WindowRecord::Text(stack, PidOf, 1.0) ==
          "0 1 40 72 200 100 1 ok a b\n");
 }
@@ -125,11 +125,14 @@ void TestASpaceInATitleIsKept() {
 // Covers: desktop R35: the desktop's windows aren't in the record.
 void TestTheDesktopsWindowsAreNotInTheRecord() {
   WindowStack stack(1000, 800);
-  stack.Place(WindowKey{1, 1}, "one", 200, 100)->worker = 3;
-  stack.PlaceDesktop(WindowKey{2, 1}, solibre::display::WindowKind::kBar, "",
-                     solibre::display::PixelRect{0, 0, 1000, 28});
-  stack.PlaceDesktop(WindowKey{2, 2}, solibre::display::WindowKind::kMenu, "m",
-                     solibre::display::PixelRect{0, 28, 100, 100});
+  stack.Place(WindowKey{.app = 1, .id = 1}, "one", 200, 100)->worker = 3;
+  stack.PlaceDesktop(
+      WindowKey{.app = 2, .id = 1}, solibre::display::WindowKind::kBar, "",
+      solibre::display::PixelRect{.x = 0, .y = 0, .width = 1000, .height = 28});
+  stack.PlaceDesktop(WindowKey{.app = 2, .id = 2},
+                     solibre::display::WindowKind::kMenu, "m",
+                     solibre::display::PixelRect{
+                         .x = 0, .y = 28, .width = 100, .height = 100});
   // The open menu has the keyboard, not the window under it.
   Expect(WindowRecord::Text(stack, PidOf, 1.0) ==
          "103 1 40 72 200 100 0 ok one\n");

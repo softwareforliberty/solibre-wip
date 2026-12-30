@@ -26,7 +26,9 @@ struct Item {
   int last = 0;
 };
 
-Item Plain(const Value &value) { return {value, Shape::kPlain, 0, 0}; }
+Item Plain(const Value &value) {
+  return {.value = value, .shape = Shape::kPlain, .first = 0, .last = 0};
+}
 
 Value Finite(double number) {
   return std::isfinite(number) ? Value::Number(number)
@@ -43,19 +45,20 @@ struct Operand {
 
 Operand AsNumber(const Item &item) {
   if (item.shape == Shape::kRange) {
-    return {false, 0, Value::Error(ErrorCode::kValue)};
+    return {.ok = false, .number = 0, .error = Value::Error(ErrorCode::kValue)};
   }
   switch (item.value.kind) {
     case ValueKind::kEmpty:
-      return {true, 0, {}};
+      return {.ok = true, .number = 0, .error = {}};
     case ValueKind::kNumber:
-      return {true, item.value.number, {}};
+      return {.ok = true, .number = item.value.number, .error = {}};
     case ValueKind::kText:
-      return {false, 0, Value::Error(ErrorCode::kValue)};
+      return {
+          .ok = false, .number = 0, .error = Value::Error(ErrorCode::kValue)};
     case ValueKind::kError:
-      return {false, 0, item.value};
+      return {.ok = false, .number = 0, .error = item.value};
   }
-  return {false, 0, Value::Error(ErrorCode::kValue)};
+  return {.ok = false, .number = 0, .error = Value::Error(ErrorCode::kValue)};
 }
 
 Value Arithmetic(Op op, const Item &left, const Item &right) {
@@ -110,12 +113,12 @@ bool Mixed(const Value &a, const Value &b) {
 
 Ordering Order(const Value &a, const Value &b) {
   if (Mixed(a, b)) {
-    return {false, 0};
+    return {.ordered = false, .sign = 0};
   }
   if (a.kind == ValueKind::kText || b.kind == ValueKind::kText) {
-    return {true, SignOf(TextOf(a).compare(TextOf(b)), 0)};
+    return {.ordered = true, .sign = SignOf(TextOf(a).compare(TextOf(b)), 0)};
   }
-  return {true, SignOf(NumberOf(a), NumberOf(b))};
+  return {.ordered = true, .sign = SignOf(NumberOf(a), NumberOf(b))};
 }
 
 bool Holds(Op op, int sign) {
@@ -305,7 +308,10 @@ class Machine {
     const auto index = static_cast<int>(node.a);
     const Value value = reader_->Read(index);
     if (node.op == Op::kRefArg) {
-      Push({value, Shape::kReference, index, index});
+      Push({.value = value,
+            .shape = Shape::kReference,
+            .first = index,
+            .last = index});
     } else {
       Push(Plain(value));
     }
@@ -327,8 +333,10 @@ class Machine {
       Push(Plain(Value::Error(ErrorCode::kValue)));
       return;
     }
-    Push({Value::Empty(), Shape::kRange, static_cast<int>(node.a),
-          static_cast<int>(node.b)});
+    Push({.value = Value::Empty(),
+          .shape = Shape::kRange,
+          .first = static_cast<int>(node.a),
+          .last = static_cast<int>(node.b)});
   }
 
   void PushError(const Node &node) {
@@ -402,7 +410,8 @@ class Machine {
     const Address last = AddressOfIndex(item.last);
     for (int row = first.row; row <= last.row; ++row) {
       for (int column = first.column; column <= last.column; ++column) {
-        const Value cell = reader_->Read(Address{row, column}.Index());
+        const Value cell =
+            reader_->Read(Address{.row = row, .column = column}.Index());
         if (FoldCell(cell, tally, error)) {
           return true;
         }

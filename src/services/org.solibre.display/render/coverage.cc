@@ -35,8 +35,8 @@ CoverageMask EmptyMaskFor(std::span<const PointF> points, double grow) {
   PointF low = points.front();
   PointF high = points.front();
   for (const PointF &point : points) {
-    low = {std::min(low.x, point.x), std::min(low.y, point.y)};
-    high = {std::max(high.x, point.x), std::max(high.y, point.y)};
+    low = {.x = std::min(low.x, point.x), .y = std::min(low.y, point.y)};
+    high = {.x = std::max(high.x, point.x), .y = std::max(high.y, point.y)};
   }
   mask.x = ToInt(std::floor(low.x - grow));
   mask.y = ToInt(std::floor(low.y - grow));
@@ -179,8 +179,8 @@ CoverageMask FillMask(std::span<const PointF> points) {
   for (std::size_t i = 0; i < points.size(); ++i) {
     const PointF &from = points[i];
     const PointF &to = points[(i + 1) % points.size()];
-    accumulator.AddEdge({from.x - mask.x, from.y - mask.y},
-                        {to.x - mask.x, to.y - mask.y});
+    accumulator.AddEdge({.x = from.x - mask.x, .y = from.y - mask.y},
+                        {.x = to.x - mask.x, .y = to.y - mask.y});
   }
   mask.coverage = accumulator.Coverage(mask.width);
   return mask;
@@ -198,8 +198,8 @@ CoverageMask StrokeMask(std::span<const PointF> points, double width) {
                         static_cast<std::size_t>(mask.height));
   for (int y = 0; y < mask.height; ++y) {
     for (int x = 0; x < mask.width; ++x) {
-      const PointF centre{static_cast<double>(mask.x + x) + kHalf,
-                          static_cast<double>(mask.y + y) + kHalf};
+      const PointF centre{.x = static_cast<double>(mask.x + x) + kHalf,
+                          .y = static_cast<double>(mask.y + y) + kHalf};
       double nearest = DistanceToSegment(centre, points.back(), points.front());
       for (std::size_t i = 0; i + 1 < points.size(); ++i) {
         nearest = std::min(nearest,
@@ -214,8 +214,10 @@ CoverageMask StrokeMask(std::span<const PointF> points, double width) {
 
 void DrawCoverage(PixelTarget &target, const PixelRect &area,
                   const PlacedCoverage &mask, const Colour &colour) {
-  const PixelRect inside =
-      Intersect(area, PixelRect{mask.x, mask.y, mask.width, mask.height});
+  const PixelRect inside = Intersect(area, PixelRect{.x = mask.x,
+                                                     .y = mask.y,
+                                                     .width = mask.width,
+                                                     .height = mask.height});
   for (int y = inside.y; y < inside.Bottom(); ++y) {
     const auto start = (static_cast<std::size_t>(y - mask.y) *
                         static_cast<std::size_t>(mask.width)) +

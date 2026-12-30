@@ -70,11 +70,18 @@ struct FocusMenus {
 FocusMenus MakeMenus() {
   FocusMenus menus;
   menus.shortcuts.Begin();
-  menus.shortcuts.Add({{1, "Copy", true, "Super+C"},
-                       {2, "Redo", true, "Super+Shift+Z"},
-                       {3, "Off", false, "Super+O"},
-                       {4, "One", true, "Super+1"},
-                       {5, "Bang", true, "Super+Shift+1"}});
+  menus.shortcuts.Add(
+      {{.item = 1, .title = "Copy", .enabled = true, .shortcut = "Super+C"},
+       {.item = 2,
+        .title = "Redo",
+        .enabled = true,
+        .shortcut = "Super+Shift+Z"},
+       {.item = 3, .title = "Off", .enabled = false, .shortcut = "Super+O"},
+       {.item = 4, .title = "One", .enabled = true, .shortcut = "Super+1"},
+       {.item = 5,
+        .title = "Bang",
+        .enabled = true,
+        .shortcut = "Super+Shift+1"}});
   menus.shortcuts.End();
   return menus;
 }
@@ -104,7 +111,8 @@ void TestSuperQQuitsTheFocusedAppAndItsRepeatsAndReleaseDoNothing() {
          press.action->kind == ShortcutAction::Kind::kQuit);
   const auto repeat = shortcuts.OnKey(Letter('q', kQCode), focus);
   Expect(repeat.taken && !repeat.action);
-  const auto release = shortcuts.OnKey(KeyRelease{'q', kQCode}, focus);
+  const auto release =
+      shortcuts.OnKey(KeyRelease{.keysym = 'q', .keycode = kQCode}, focus);
   Expect(release.taken && !release.action);
   // After the release the key is a fresh press.
   Expect(shortcuts.OnKey(Letter('q', kQCode), focus).action.has_value());
@@ -116,7 +124,8 @@ void TestSuperQWithNoFocusedAppGoesOn() {
   Hold(shortcuts, kSuper, kSuperCode, none);
   const auto press = shortcuts.OnKey(Letter('q', kQCode), none);
   Expect(!press.taken && !press.action);
-  Expect(!shortcuts.OnKey(KeyRelease{'q', kQCode}, none).taken);
+  Expect(!shortcuts.OnKey(KeyRelease{.keysym = 'q', .keycode = kQCode}, none)
+              .taken);
 }
 
 void TestSuperWClosesTheFocusedWindowOnlyWhenThereIsOne() {
@@ -138,7 +147,8 @@ void TestSuperCommaOpensSettingsOnlyWhileTheAppHandlesThem() {
   const auto taken = shortcuts.OnKey(comma, Focus(&menus));
   Expect(taken.taken && taken.action &&
          taken.action->kind == ShortcutAction::Kind::kSettings);
-  static_cast<void>(shortcuts.OnKey(KeyRelease{',', 51}, Focus(&menus)));
+  static_cast<void>(
+      shortcuts.OnKey(KeyRelease{.keysym = ',', .keycode = 51}, Focus(&menus)));
   menus.settings = false;
   Expect(!shortcuts.OnKey(comma, Focus(&menus)).taken);
 }
@@ -154,14 +164,17 @@ void TestAnItemsShortcutPicksItWhenEnabledAndWithExactlyItsModifiers() {
   Expect(copy.taken && copy.action &&
          copy.action->kind == ShortcutAction::Kind::kPick &&
          copy.action->item == 1);
-  static_cast<void>(shortcuts.OnKey(KeyRelease{'c', 46}, focus));
+  static_cast<void>(
+      shortcuts.OnKey(KeyRelease{.keysym = 'c', .keycode = 46}, focus));
   // Super+Shift+Z is the Redo, and Super+Z alone is no item.
   Expect(!shortcuts.OnKey(Letter('z', 44), focus).taken);
-  static_cast<void>(shortcuts.OnKey(KeyRelease{'z', 44}, focus));
+  static_cast<void>(
+      shortcuts.OnKey(KeyRelease{.keysym = 'z', .keycode = 44}, focus));
   Hold(shortcuts, kShift, kShiftCode, focus);
   const auto redo = shortcuts.OnKey(Letter('z', 44), focus);
   Expect(redo.action && redo.action->item == 2);
-  static_cast<void>(shortcuts.OnKey(KeyRelease{'z', 44}, focus));
+  static_cast<void>(
+      shortcuts.OnKey(KeyRelease{.keysym = 'z', .keycode = 44}, focus));
   // Super+Shift+C is no item.
   Expect(!shortcuts.OnKey(Letter('c', 46), focus).taken);
 }
@@ -196,14 +209,18 @@ void TestSuperAloneAndAReleasedModifierTakeNothing() {
   const ShortcutFocus focus = Focus(&menus);
   Shortcuts shortcuts;
   Hold(shortcuts, kSuper, kSuperCode, focus);
-  Expect(!shortcuts.OnKey(KeyRelease{kSuper, kSuperCode}, focus).taken);
+  Expect(!shortcuts
+              .OnKey(KeyRelease{.keysym = kSuper, .keycode = kSuperCode}, focus)
+              .taken);
   Expect(!shortcuts.OnKey(Letter('q', kQCode), focus).taken);
 }
 
 void TestOtherEventsAreNotTaken() {
   Shortcuts shortcuts;
   const FocusMenus menus = MakeMenus();
-  Expect(!shortcuts.OnKey(solibre::display::PointerMotion{1, 1}, Focus(&menus))
+  Expect(!shortcuts
+              .OnKey(solibre::display::PointerMotion{.dx = 1, .dy = 1},
+                     Focus(&menus))
               .taken);
 }
 
@@ -241,7 +258,8 @@ void TestALayoutSwitchedToRussianStillGivesQAndCommaFromItsFallbackLevels() {
   // first layout that has a shortcut key: `us`'s `q` and `Q`.
   const auto quit = shortcuts.OnKey(Key(0x6ca, kQCode, 'q', 'Q'), focus);
   Expect(quit.action && quit.action->kind == ShortcutAction::Kind::kQuit);
-  static_cast<void>(shortcuts.OnKey(KeyRelease{0x6ca, kQCode}, focus));
+  static_cast<void>(
+      shortcuts.OnKey(KeyRelease{.keysym = 0x6ca, .keycode = kQCode}, focus));
   const auto settings = shortcuts.OnKey(Key(0x6c0, 51, ',', '<'), focus);
   Expect(settings.action &&
          settings.action->kind == ShortcutAction::Kind::kSettings);

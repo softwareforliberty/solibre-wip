@@ -98,7 +98,13 @@ struct Rig {
     std::vector<solibre::toolkit::testing::Batch> keys;
     keys.reserve(focuses.size());
     for (const std::int32_t focus : focuses) {
-      keys.emplace_back(Messages(app::Key{1, 65, "a", true, false, 0, focus}));
+      keys.emplace_back(Messages(app::Key{.window = 1,
+                                          .keysym = 65,
+                                          .text = "a",
+                                          .pressed = true,
+                                          .repeat = false,
+                                          .modifiers = 0,
+                                          .focus = focus}));
     }
     Expect(harness.Run(keys) == 1);
   }

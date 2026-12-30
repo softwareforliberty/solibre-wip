@@ -110,7 +110,8 @@ std::vector<BundleEntry> ListBundles(const std::string &path, BundleRoot root) {
     const bool is_folder =
         ::fstatat(base, name.c_str(), &info, AT_SYMLINK_NOFOLLOW) == 0 &&
         S_ISDIR(info.st_mode);
-    BundleEntry bundle{root, name, is_folder, {}};
+    BundleEntry bundle{
+        .root = root, .name = name, .folder = is_folder, .manifest = {}};
     if (is_folder && name.size() <= kMaxBundleName) {
       bundle.manifest = ReadManifest(base, name);
     }

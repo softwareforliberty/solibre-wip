@@ -26,7 +26,8 @@ using solibre::testing::Expect;
 std::vector<MenuItemSpec> Items(std::uint32_t first, std::uint32_t count) {
   std::vector<MenuItemSpec> items;
   for (std::uint32_t id = first; id < first + count; ++id) {
-    items.push_back({id, "Item", true, ""});
+    items.push_back(
+        {.item = id, .title = "Item", .enabled = true, .shortcut = ""});
   }
   return items;
 }

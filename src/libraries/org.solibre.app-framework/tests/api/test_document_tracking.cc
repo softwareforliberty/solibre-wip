@@ -91,7 +91,8 @@ void OpenThen(DocumentRig &rig, const std::string &path, Turns turns) {
   rig.files.existing.insert(kFolderMoved);
   rig.files.contents[kOther] = "other";
   Expect(rig.controller.Start().has_value());
-  turns.insert(turns.begin(), DocumentRig::Turn{nullptr, {app::Open{path}}});
+  turns.insert(turns.begin(),
+               DocumentRig::Turn{.act = nullptr, .sent = {app::Open{path}}});
   Expect(rig.Turns(std::move(turns)) == 1);
 }
 
@@ -104,36 +105,39 @@ void OpenNotesThen(DocumentRig &rig, Turns turns) {
 // What the loop does once a report is made, which the watcher's descriptor
 // wakes it for one turn later.
 Turns Reported(std::function<void()> report) {
-  return {{std::move(report), {}}, {nullptr, {}}, {nullptr, {}}};
+  return {{.act = std::move(report), .sent = {}},
+          {.act = nullptr, .sent = {}},
+          {.act = nullptr, .sent = {}}};
 }
 
 // The same, then File > Save.
 Turns ReportedThenSave(std::function<void()> report) {
   Turns turns = Reported(std::move(report));
-  turns.push_back({nullptr, {app::Picked{kSave}}});
-  turns.push_back({nullptr, {}});
-  turns.push_back({nullptr, {}});
+  turns.push_back({.act = nullptr, .sent = {app::Picked{kSave}}});
+  turns.push_back({.act = nullptr, .sent = {}});
+  turns.push_back({.act = nullptr, .sent = {}});
   return turns;
 }
 
 // The notes edited and `before` done, then File > Save.
 Turns EditedThenSave(DocumentRig &rig, std::function<void()> before = {}) {
-  return {{[&rig, before = std::move(before)] {
-             rig.log.alive.at(1)->Edit(true);
-             if (before) {
-               before();
-             }
-           },
-           {}},
-          {nullptr, {app::Picked{kSave}}},
-          {nullptr, {}},
-          {nullptr, {}}};
+  return {{.act =
+               [&rig, before = std::move(before)] {
+                 rig.log.alive.at(1)->Edit(true);
+                 if (before) {
+                   before();
+                 }
+               },
+           .sent = {}},
+          {.act = nullptr, .sent = {app::Picked{kSave}}},
+          {.act = nullptr, .sent = {}},
+          {.act = nullptr, .sent = {}}};
 }
 
 void TestAnOpenedFileIsWatchedUnderItsIdentity() {
   DocumentRig rig(Options());
 
-  OpenNotesThen(rig, {{nullptr, {}}});
+  OpenNotesThen(rig, {{.act = nullptr, .sent = {}}});
 
   Expect(rig.watcher.fake.watched.size() == 1);
   Expect(rig.watcher.fake.watched.contains(kDocument));
@@ -144,7 +148,7 @@ void TestAnOpenedFileIsWatchedUnderItsIdentity() {
 void TestAnOpenedFileJoinsTheRecentDocuments() {
   DocumentRig rig(Options());
 
-  OpenNotesThen(rig, {{nullptr, {}}});
+  OpenNotesThen(rig, {{.act = nullptr, .sent = {}}});
 
   Expect(rig.recent.held == (Paths{kNotes}));
 }
@@ -178,7 +182,8 @@ void TestAWatchThatFindsAnotherFileActsAsChanged() {
   DocumentRig rig(Options());
   rig.watcher.fake.start = WatchStart::kChanged;
 
-  OpenNotesThen(rig, {{nullptr, {}}, {nullptr, {}}});
+  OpenNotesThen(rig,
+                {{.act = nullptr, .sent = {}}, {.act = nullptr, .sent = {}}});
 
   Expect(rig.SaidTextStartingWith(kChangedStart));
 }
@@ -322,11 +327,12 @@ void TestAFileSavedForTheFirstTimeIsWatchedAndRecent() {
   };
   Expect(rig.controller.Start().has_value());
 
-  Expect(rig.Turns({{[&] { rig.log.alive.at(0)->Edit(true); }, {}},
-                    {nullptr, {app::Picked{kSave}}},
-                    {nullptr, {}},
-                    {nullptr, {}},
-                    {nullptr, {}}}) == 1);
+  Expect(
+      rig.Turns({{.act = [&] { rig.log.alive.at(0)->Edit(true); }, .sent = {}},
+                 {.act = nullptr, .sent = {app::Picked{kSave}}},
+                 {.act = nullptr, .sent = {}},
+                 {.act = nullptr, .sent = {}},
+                 {.act = nullptr, .sent = {}}}) == 1);
 
   Expect(rig.watcher.fake.watched.size() == 1);
   Expect(rig.watcher.fake.watched.contains(1));
@@ -338,10 +344,10 @@ void TestAFileSavedForTheFirstTimeIsWatchedAndRecent() {
 void TestAFolderRenameIsFollowedInTheRecentListAnOpenWrites() {
   DocumentRig rig(Options());
 
-  OpenNotesThen(rig,
-                {{[&] { rig.watcher.fake.paths[kDocument] = kFolderMoved; },
-                  {app::Open{kOther}}},
-                 {nullptr, {}}});
+  OpenNotesThen(
+      rig, {{.act = [&] { rig.watcher.fake.paths[kDocument] = kFolderMoved; },
+             .sent = {app::Open{kOther}}},
+            {.act = nullptr, .sent = {}}});
 
   Expect(rig.recent.held == (Paths{kOther, kFolderMoved}));
 }
@@ -361,8 +367,9 @@ void TestAListThatCantBeWrittenIsWrittenWithTheNextChange() {
   DocumentRig rig(Options());
   rig.recent.fail = true;
 
-  OpenNotesThen(rig, {{[&] { rig.recent.fail = false; }, {app::Open{kOther}}},
-                      {nullptr, {}}});
+  OpenNotesThen(rig, {{.act = [&] { rig.recent.fail = false; },
+                       .sent = {app::Open{kOther}}},
+                      {.act = nullptr, .sent = {}}});
 
   Expect(rig.recent.held == (Paths{kOther, kNotes}));
 }
@@ -401,14 +408,15 @@ void OpenARealFileThen(DocumentRig &rig, const std::string &path,
   Expect(::stat(path.c_str(), &info) == 0);
   rig.files.contents[path] = "hello";
   rig.files.existing.insert(path);
-  rig.files.identities[path] = FileId{info.st_dev, info.st_ino};
+  rig.files.identities[path] =
+      FileId{.device = info.st_dev, .inode = info.st_ino};
   Expect(rig.controller.Start().has_value());
-  Expect(rig.Turns({{nullptr, {app::Open{path}}},
-                    {nullptr, {}},
-                    {std::move(other_process), {}},
-                    {nullptr, {}},
-                    {nullptr, {}},
-                    {nullptr, {}}}) == 1);
+  Expect(rig.Turns({{.act = nullptr, .sent = {app::Open{path}}},
+                    {.act = nullptr, .sent = {}},
+                    {.act = std::move(other_process), .sent = {}},
+                    {.act = nullptr, .sent = {}},
+                    {.act = nullptr, .sent = {}},
+                    {.act = nullptr, .sent = {}}}) == 1);
 }
 
 // Opens the scratch tree's `a.txt` over the controller's own watcher, and

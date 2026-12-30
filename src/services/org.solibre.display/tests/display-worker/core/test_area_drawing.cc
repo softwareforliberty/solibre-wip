@@ -76,8 +76,8 @@ class Rig {
 
   // The pointer goes down at `y` and moves to `to`, at `now`.
   void PressAndMove(double y, double to, std::int64_t now) {
-    drawing_.Hold({0, y});
-    drawing_.Track({0, to}, kViewTop, kViewHeight, now);
+    drawing_.Hold({.x = 0, .y = y});
+    drawing_.Track({.x = 0, .y = to}, kViewTop, kViewHeight, now);
   }
 
  private:
@@ -146,21 +146,21 @@ void TestMovingBackInsideOrReleasingStopsTheScroll() {
   Rig rig;
   rig.PressAndMove(72, 10, 1000 * kMs);
   Expect(rig.Drawing().NextDeadline().has_value());
-  rig.Drawing().Track({0, 60}, kViewTop, kViewHeight, 1010 * kMs);
+  rig.Drawing().Track({.x = 0, .y = 60}, kViewTop, kViewHeight, 1010 * kMs);
   Expect(!rig.Drawing().NextDeadline().has_value());
   Expect(!rig.AutoScroll(2000 * kMs).has_value());
-  rig.Drawing().Track({0, 10}, kViewTop, kViewHeight, 1020 * kMs);
+  rig.Drawing().Track({.x = 0, .y = 10}, kViewTop, kViewHeight, 1020 * kMs);
   rig.Drawing().Release();
   Expect(!rig.Drawing().NextDeadline().has_value());
   Expect(!rig.AutoScroll(2000 * kMs).has_value());
-  rig.Drawing().Track({0, 200}, kViewTop, kViewHeight, 3000 * kMs);
+  rig.Drawing().Track({.x = 0, .y = 200}, kViewTop, kViewHeight, 3000 * kMs);
   Expect(!rig.Drawing().NextDeadline().has_value());
 }
 
 void TestEnteringAndLeavingTheShownLinesTimesTheScrollFromTheMoveOut() {
   Rig rig;
   rig.PressAndMove(72, 10, 1000 * kMs);
-  rig.Drawing().Track({0, 5}, kViewTop, kViewHeight, 1030 * kMs);
+  rig.Drawing().Track({.x = 0, .y = 5}, kViewTop, kViewHeight, 1030 * kMs);
   Expect(rig.Drawing().NextDeadline() == 1050 * kMs);
 }
 

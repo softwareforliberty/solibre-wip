@@ -109,15 +109,17 @@ std::vector<std::string> CutOffAt(DemoJoined &joined, SizeD size) {
 // its least size, has no node whose box leaves the window's width.
 void TestNoPageIsCutOffAtTheWindowsSizeOrItsLeast() {
   constexpr std::size_t kPages = 8;
-  for (const SizeD size : {SizeD{900, 640}, SizeD{360, 480}}) {
+  for (const SizeD size : {SizeD{.width = 900, .height = 640},
+                           SizeD{.width = 360, .height = 480}}) {
     for (std::size_t page = 0; page < kPages; ++page) {
       DemoJoined joined(1.0);
       Expect(joined.window->ShowPage(page).has_value());
       joined.loop->Then([&joined, size] {
         Expect(joined.stage.Core()
                    .OnCore(worker_if::Resize{
-                       kWindow, static_cast<std::int32_t>(size.width),
-                       static_cast<std::int32_t>(size.height)})
+                       .window = kWindow,
+                       .width = static_cast<std::int32_t>(size.width),
+                       .height = static_cast<std::int32_t>(size.height)})
                    .has_value());
       });
       joined.loop->Then([&joined, size, page] {
@@ -137,14 +139,15 @@ void TestNoPageIsCutOffAtTheWindowsSizeOrItsLeast() {
 // window's size.
 void TestTheTextOfEachChoiceHasABox() {
   constexpr std::size_t kControlsPage = 1;
-  constexpr SizeD kSize{900, 640};
+  constexpr SizeD kSize{.width = 900, .height = 640};
   DemoJoined joined(1.0);
   Expect(joined.window->ShowPage(kControlsPage).has_value());
   joined.loop->Then([&joined] {
     Expect(joined.stage.Core()
                .OnCore(worker_if::Resize{
-                   kWindow, static_cast<std::int32_t>(kSize.width),
-                   static_cast<std::int32_t>(kSize.height)})
+                   .window = kWindow,
+                   .width = static_cast<std::int32_t>(kSize.width),
+                   .height = static_cast<std::int32_t>(kSize.height)})
                .has_value());
   });
   joined.loop->Then([&joined, kSize] {
@@ -185,13 +188,15 @@ const char *const kSaveButton = "Save\xE2\x80\xA6";
 void ClickOn(DemoJoined &joined, const std::string &text) {
   const std::uint32_t button = ButtonWith(*joined.loop, text);
   Expect(button != 0, text);
-  joined.stage.Output().ToApp(
-      app::Region{kWindow, button, app::RegionKind::kClicked, 1});
+  joined.stage.Output().ToApp(app::Region{.window = kWindow,
+                                          .region = button,
+                                          .kind = app::RegionKind::kClicked,
+                                          .count = 1});
 }
 
 // A message that only starts a turn, so what a step set is sent.
 void StartATurn(DemoJoined &joined) {
-  joined.stage.Output().ToApp(app::Focus{kWindow, true});
+  joined.stage.Output().ToApp(app::Focus{.window = kWindow, .focused = true});
 }
 
 using solibre::filechooser::ChooserAnswers;
@@ -263,7 +268,7 @@ void TestTheSaveWindowsAnswerIsTheCaption() {
     Expect(choosers.Shown().size() == 1);
     Expect(!choosers.Shown().empty() && choosers.Shown().at(0)->save);
     Answer(*joined, [](ChooserAnswers &answers) {
-      answers.SaveAnswered(SaveTarget{"/home/me", "b.txt"});
+      answers.SaveAnswered(SaveTarget{.folder = "/home/me", .name = "b.txt"});
     });
   });
 
@@ -315,9 +320,14 @@ std::string TextGiven(const DemoJoined &joined, std::uint32_t node) {
 // A key of the field `node`, pressed with `modifiers` held.
 void KeyTo(DemoJoined &joined, std::uint32_t node, std::uint32_t keysym,
            const std::string &text, std::uint8_t modifiers) {
-  joined.stage.Output().ToApp(app::Key{kWindow, keysym, text, true, false,
-                                       modifiers,
-                                       static_cast<std::int32_t>(node), 1});
+  joined.stage.Output().ToApp(app::Key{.window = kWindow,
+                                       .keysym = keysym,
+                                       .text = text,
+                                       .pressed = true,
+                                       .repeat = false,
+                                       .modifiers = modifiers,
+                                       .focus = static_cast<std::int32_t>(node),
+                                       .time = 1});
 }
 
 // Covers: toolkit-parts R57, file-tracking R40: the demo's fields join its

@@ -30,9 +30,10 @@ std::optional<Choice> ChooseScreen(std::span<const ScreenInfo> screens) {
     const auto &connectors = screens[screen].connectors;
     const auto usable = std::ranges::find_if(connectors, IsUsable);
     if (usable != connectors.end()) {
-      return Choice{screen,
-                    static_cast<std::size_t>(usable - connectors.begin()),
-                    PreferredMode(*usable)};
+      return Choice{
+          .screen = screen,
+          .connector = static_cast<std::size_t>(usable - connectors.begin()),
+          .mode = PreferredMode(*usable)};
     }
   }
   return std::nullopt;

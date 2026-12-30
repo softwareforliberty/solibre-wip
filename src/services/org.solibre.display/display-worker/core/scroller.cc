@@ -53,13 +53,14 @@ ThumbBox Thumb(double node_height, double content_height, double offset) {
     return {};
   }
   if (content_height <= node_height) {
-    return {0, node_height};
+    return {.top = 0, .length = node_height};
   }
   const double length =
       std::min(node_height,
                std::max(kMinThumb, node_height * node_height / content_height));
   const double room = content_height - node_height;
-  return {(node_height - length) * Clamped(offset, room) / room, length};
+  return {.top = (node_height - length) * Clamped(offset, room) / room,
+          .length = length};
 }
 
 double Scroller::MaxOffset() const { return std::max(0.0, content_ - node_); }
@@ -129,7 +130,10 @@ void Scroller::SetExtent(double node_height, double content_height,
   ease_.reset();
   glide_.reset();
   if (easing && Clamped(carried.target, high) != offset_) {
-    ease_ = WheelEase{offset_, Clamped(carried.target, high), now, carried.end};
+    ease_ = WheelEase{.from = offset_,
+                      .target = Clamped(carried.target, high),
+                      .start = now,
+                      .end = carried.end};
   } else if (gliding) {
     activity_end_ = now;
     StartGlide(offset_, speed, now);
@@ -160,7 +164,11 @@ void Scroller::StartGlide(double from, double speed, std::int64_t now) {
     distance = room;
   }
   const auto end = now + static_cast<std::int64_t>(ms * kMicrosPerMs);
-  glide_ = Glide{from, speed, distance, now, end};
+  glide_ = Glide{.from = from,
+                 .speed = speed,
+                 .distance = distance,
+                 .start = now,
+                 .end = end};
   activity_end_ = end;
 }
 
@@ -221,7 +229,7 @@ void Scroller::OnScroll(protocol::worker::ScrollSource source, std::int32_t dy,
       std::erase_if(samples_, [now](const Sample &sample) {
         return sample.time < now - kMeasured;
       });
-      samples_.push_back({now, units});
+      samples_.push_back({.time = now, .units = units});
     }
     MoveBy(units, now);
   }
@@ -302,7 +310,8 @@ void Scroller::EaseBy(double units, std::int64_t now) {
   }
   const auto end =
       now + static_cast<std::int64_t>(timing_.ease_ms * kMicrosPerMs);
-  ease_ = WheelEase{offset_, target, now, end};
+  ease_ =
+      WheelEase{.from = offset_, .target = target, .start = now, .end = end};
   activity_end_ = end;
   if (end <= now) {
     offset_ = target;

@@ -44,7 +44,7 @@ class ListeningHelper {
   /// The connection that waits, waiting up to `wait_millis` for it.
   [[nodiscard]] kit::UniqueFd Accept(
       int wait_millis = kAcceptWaitMillis) const {
-    pollfd waiting{listener_.Get(), POLLIN, 0};
+    pollfd waiting{.fd = listener_.Get(), .events = POLLIN, .revents = 0};
     ::poll(&waiting, 1, wait_millis);
     auto accepted = AcceptPeer(listener_.Get());
     CHECK(accepted.has_value());
@@ -66,7 +66,8 @@ class ListeningHelper {
 
 /// The packet of the devices interface's `hello`.
 inline Outgoing HelloPacket(std::uint16_t min, std::uint16_t max) {
-  auto packet = protocol::devices::Encode(protocol::devices::Hello{min, max});
+  auto packet = protocol::devices::Encode(
+      protocol::devices::Hello{.min_version = min, .max_version = max});
   CHECK(packet.has_value());
   return packet ? *std::move(packet) : Outgoing{};
 }
@@ -80,7 +81,7 @@ inline Outgoing StoppingPacket() {
 
 /// Whether `fd` becomes readable within `wait_millis`.
 inline bool PollReadable(int fd, int wait_millis) {
-  pollfd waiting{fd, POLLIN, 0};
+  pollfd waiting{.fd = fd, .events = POLLIN, .revents = 0};
   return ::poll(&waiting, 1, wait_millis) > 0;
 }
 

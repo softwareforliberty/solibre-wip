@@ -20,21 +20,46 @@ using solibre::toolkit::detail::EdgeBits;
 void TestEveryCornerIsOnByDefault() { Expect(CornerBits(Corners{}) == 15); }
 
 void TestEachCornerHasItsOwnBit() {
-  Expect(CornerBits({true, false, false, false}) == 1);
-  Expect(CornerBits({false, true, false, false}) == 2);
-  Expect(CornerBits({false, false, true, false}) == 4);
-  Expect(CornerBits({false, false, false, true}) == 8);
-  Expect(CornerBits({false, false, false, false}) == 0);
+  Expect(CornerBits({.top_left = true,
+                     .top_right = false,
+                     .bottom_right = false,
+                     .bottom_left = false}) == 1);
+  Expect(CornerBits({.top_left = false,
+                     .top_right = true,
+                     .bottom_right = false,
+                     .bottom_left = false}) == 2);
+  Expect(CornerBits({.top_left = false,
+                     .top_right = false,
+                     .bottom_right = true,
+                     .bottom_left = false}) == 4);
+  Expect(CornerBits({.top_left = false,
+                     .top_right = false,
+                     .bottom_right = false,
+                     .bottom_left = true}) == 8);
+  Expect(CornerBits({.top_left = false,
+                     .top_right = false,
+                     .bottom_right = false,
+                     .bottom_left = false}) == 0);
 }
 
 void TestEveryEdgeIsOnByDefault() { Expect(EdgeBits(Edges{}) == 15); }
 
 void TestEachEdgeHasItsOwnBit() {
-  Expect(EdgeBits({true, false, false, false}) == 1);
-  Expect(EdgeBits({false, true, false, false}) == 2);
-  Expect(EdgeBits({false, false, true, false}) == 4);
-  Expect(EdgeBits({false, false, false, true}) == 8);
-  Expect(EdgeBits({false, false, false, false}) == 0);
+  Expect(
+      EdgeBits({.top = true, .right = false, .bottom = false, .left = false}) ==
+      1);
+  Expect(
+      EdgeBits({.top = false, .right = true, .bottom = false, .left = false}) ==
+      2);
+  Expect(
+      EdgeBits({.top = false, .right = false, .bottom = true, .left = false}) ==
+      4);
+  Expect(
+      EdgeBits({.top = false, .right = false, .bottom = false, .left = true}) ==
+      8);
+  Expect(EdgeBits(
+             {.top = false, .right = false, .bottom = false, .left = false}) ==
+         0);
 }
 
 }  // namespace

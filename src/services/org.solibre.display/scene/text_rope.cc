@@ -248,8 +248,9 @@ void TallyByte(const char *data, std::size_t size, std::size_t at,
     return index < size ? static_cast<unsigned char>(data[index])
                         : static_cast<unsigned char>(0);
   };
-  const Trio bytes{at_or_zero(at), at_or_zero(at + 1),
-                   at_or_zero(at + kLookAhead)};
+  const Trio bytes{.here = at_or_zero(at),
+                   .next = at_or_zero(at + 1),
+                   .after = at_or_zero(at + kLookAhead)};
   tally.points +=
       (bytes.here & kContinuationMask) == kContinuationTag ? 1U : 0U;
   tally.breaks += bytes.here == kNewline ? 1U : 0U;

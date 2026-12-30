@@ -67,7 +67,7 @@ std::optional<double> AreaDrawing::AutoScroll(std::int64_t now, double view_top,
   // The line the scroll makes the first or the last shown.
   const double y =
       above ? view_top + delta + 1 : view_top + view_height + delta - 1;
-  scrolled_to_ = {drag_.x, std::max(y, 0.0)};
+  scrolled_to_ = {.x = drag_.x, .y = std::max(y, 0.0)};
   caret_ = lines.BoundaryAt(scrolled_to_);
   return delta;
 }

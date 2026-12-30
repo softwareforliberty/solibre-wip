@@ -84,12 +84,12 @@ void TestANewThemeMakesTheLayoutAnew() {
   const TextRope text = Rope("aaaa bbbb cccc");
   const auto before = view.Lines(text);
   Expect(before != nullptr);
-  const std::size_t before_at = before->BoundaryAt({95, 1});
+  const std::size_t before_at = before->BoundaryAt({.x = 95, .y = 1});
   MakeLayout(layouts, 2.0);
   const auto after = view.Lines(text);
   Expect(after != nullptr);
   // At twice the size the same point is over half the text.
-  Expect(before_at > after->BoundaryAt({95, 1}));
+  Expect(before_at > after->BoundaryAt({.x = 95, .y = 1}));
 }
 
 void TestTheEditorReadsTheLinesTheScaleAndTheShownHeight() {
@@ -105,8 +105,8 @@ void TestTheEditorReadsTheLinesTheScaleAndTheShownHeight() {
 
   WorkerLayout worker(2.0, 100);
   AreaLayoutLines expected(worker.area, text);
-  Expect(lines != nullptr &&
-         lines->BoundaryAt({12, 5}) == expected.BoundaryAt({12, 5}));
+  Expect(lines != nullptr && lines->BoundaryAt({.x = 12, .y = 5}) ==
+                                 expected.BoundaryAt({.x = 12, .y = 5}));
   Expect(view.Scale() == 2.0 && view.ViewHeight() == 80);
   Expect(view.ViewTop(text) == expected.PlaceOf(15).top + 3);
 }

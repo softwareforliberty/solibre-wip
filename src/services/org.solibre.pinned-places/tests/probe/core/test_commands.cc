@@ -116,7 +116,7 @@ struct Ran {
 Ran Probe(const Args &args, FakeOpener &opener) {
   FakeOutput output;
   const int status = RunProbe(args, opener, output);
-  return {status, output.lines};
+  return {.status = status, .lines = output.lines};
 }
 
 void TestListPrintsEachPinInOrderAndExitsZero() {

@@ -92,13 +92,15 @@ inline const VendoredFile &SharedVendored(const FontRef &ref) {
   const std::string key = ref.bundle + "/" + ref.file;
   auto found = cache.find(key);
   if (found == cache.end()) {
-    found = cache
-                .emplace(key,
-                         VendoredFile{
-                             VendoredPath(ref),
-                             std::make_shared<const std::vector<std::uint8_t>>(
-                                 ReadVendored(ref))})
-                .first;
+    found =
+        cache
+            .emplace(
+                key,
+                VendoredFile{
+                    .path = VendoredPath(ref),
+                    .bytes = std::make_shared<const std::vector<std::uint8_t>>(
+                        ReadVendored(ref))})
+            .first;
   }
   return found->second;
 }

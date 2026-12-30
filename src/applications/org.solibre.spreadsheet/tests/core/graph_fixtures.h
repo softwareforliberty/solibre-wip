@@ -41,9 +41,15 @@ struct Attempt {
 /// What the changes do to the graph: an input, a formula, an empty input, a
 /// cycle, a range, a text and an error.
 inline const Attempt kAttempts[] = {
-    {"A1", "10"},          {"A1", "=C1"},    {"A1", ""},
-    {"B2", "=B2+1"},       {"D1", "=A1+B1"}, {"A2", "a long text"},
-    {"E1", "=SUM(A1:D3)"}, {"A3", "=1/0"},   {"C1", "=SUM(A1:A3)+B1"}};
+    {.address = "A1", .input = "10"},
+    {.address = "A1", .input = "=C1"},
+    {.address = "A1", .input = ""},
+    {.address = "B2", .input = "=B2+1"},
+    {.address = "D1", .input = "=A1+B1"},
+    {.address = "A2", .input = "a long text"},
+    {.address = "E1", .input = "=SUM(A1:D3)"},
+    {.address = "A3", .input = "=1/0"},
+    {.address = "C1", .input = "=SUM(A1:A3)+B1"}};
 
 /// The inputs and values of the graph's cells, and the sheet's counts, as
 /// text.
@@ -76,9 +82,11 @@ inline std::vector<std::string> Sorted(const std::vector<std::string> &names) {
 /// A change to a precedent must reach every reader in `victim` as it does in
 /// `reference`, a sheet that was only ever committed to.
 inline void ExpectTheGraphIsAsItWas(Sheet &victim, Sheet &reference) {
-  for (const Attempt &next :
-       {Attempt{"A1", "7"}, Attempt{"A3", "5"}, Attempt{"A2", "=A1*3"},
-        Attempt{"B2", "5"}, Attempt{"A1", ""}}) {
+  for (const Attempt &next : {Attempt{.address = "A1", .input = "7"},
+                              Attempt{.address = "A3", .input = "5"},
+                              Attempt{.address = "A2", .input = "=A1*3"},
+                              Attempt{.address = "B2", .input = "5"},
+                              Attempt{.address = "A1", .input = ""}}) {
     const auto got = victim.Commit(At(next.address), next.input);
     const auto want = reference.Commit(At(next.address), next.input);
     solibre::testing::Expect(got.has_value() && want.has_value());

@@ -61,8 +61,8 @@ std::uint32_t NotesAreaNode() {
   dry.rig.files.contents[afx::kNotes] = "a";
   dry.rig.files.existing.insert(afx::kNotes);
   Expect(dry.rig.controller.Start().has_value());
-  Expect(dry.rig.Turns({{nullptr, {app::Open{afx::kNotes}}}, {nullptr, {}}}) ==
-         1);
+  Expect(dry.rig.Turns({{.act = nullptr, .sent = {app::Open{afx::kNotes}}},
+                        {.act = nullptr, .sent = {}}}) == 1);
   const auto areas = solibre::toolkit::testing::SentOf<app::SetTextArea>(
       dry.rig.harness.Platform());
   Expect(areas.size() == 2);
@@ -79,8 +79,10 @@ void ReloadNotes(Reloading &reloading, const std::string &before,
   rig.files.contents[afx::kNotes] = before;
   rig.files.existing.insert(afx::kNotes);
   Expect(rig.controller.Start().has_value());
-  afx::Turns turns = {{nullptr, {app::Open{afx::kNotes}}},
-                      {nullptr, {app::AreaSet{afx::kWindow, node}}}};
+  afx::Turns turns = {
+      {.act = nullptr, .sent = {app::Open{afx::kNotes}}},
+      {.act = nullptr,
+       .sent = {app::AreaSet{.window = afx::kWindow, .node = node}}}};
   for (auto &turn : typing) {
     turns.push_back(std::move(turn));
   }
@@ -138,22 +140,24 @@ std::vector<std::string> NotesTextHistory(Reloading &reloading) {
 afx::Turns TypeAThenBAfterAPause(Reloading &reloading, std::uint32_t node) {
   const auto key = [node](char letter, std::uint64_t time) {
     const std::string text(1, letter);
-    return app::Key{afx::kWindow,
-                    static_cast<std::uint32_t>(letter),
-                    text,
-                    true,
-                    false,
-                    0,
-                    static_cast<std::int32_t>(node),
-                    time};
+    return app::Key{.window = afx::kWindow,
+                    .keysym = static_cast<std::uint32_t>(letter),
+                    .text = text,
+                    .pressed = true,
+                    .repeat = false,
+                    .modifiers = 0,
+                    .focus = static_cast<std::int32_t>(node),
+                    .time = time};
   };
   auto &text = reloading.rig.harness.Platform().text;
-  return {{nullptr,
-           {app::TextTheme{text.Provide("theme"), app::ThemeVariant::kLight, 1},
-            app::TextFont{solibre::kit::UniqueFd(::dup(1))},
-            app::Focus{afx::kWindow, true}}},
-          {nullptr, {key('a', 100)}},
-          {nullptr, {key('b', 1500)}}};
+  return {{.act = nullptr,
+           .sent = {app::TextTheme{.text = text.Provide("theme"),
+                                   .variant = app::ThemeVariant::kLight,
+                                   .fonts = 1},
+                    app::TextFont{solibre::kit::UniqueFd(::dup(1))},
+                    app::Focus{.window = afx::kWindow, .focused = true}}},
+          {.act = nullptr, .sent = {key('a', 100)}},
+          {.act = nullptr, .sent = {key('b', 1500)}}};
 }
 
 const std::string kNoMemoryAlert =
@@ -180,10 +184,12 @@ void TestARefusalBeforeTheWindowHeldTheReloadTakesTheReloadBack() {
 
   ReloadNotes(
       reloading, "one\ntwo\n", "x\ny\n",
-      {{nullptr,
-        {app::AreaRefused{afx::kWindow, node, app::AreaRefusal::kMemory}}},
-       {nullptr, {}},
-       {nullptr, {}}});
+      {{.act = nullptr,
+        .sent = {app::AreaRefused{.window = afx::kWindow,
+                                  .node = node,
+                                  .reason = app::AreaRefusal::kMemory}}},
+       {.act = nullptr, .sent = {}},
+       {.act = nullptr, .sent = {}}});
 
   Expect(reloading.rig.SaidText(kNoMemoryAlert));
   Expect(reloading.rig.ItemId("Edit", "Undo Reload") == 0);
@@ -196,11 +202,12 @@ void TestAReloadTheWindowHeldKeepsItsStep() {
   const std::uint32_t node = NotesAreaNode();
 
   ReloadNotes(reloading, "one\ntwo\n", "x\ny\n",
-              {{nullptr, {}},
-               {nullptr, {}},
-               {nullptr, {app::AreaSet{afx::kWindow, node}}},
-               {nullptr, {}},
-               {nullptr, {}}});
+              {{.act = nullptr, .sent = {}},
+               {.act = nullptr, .sent = {}},
+               {.act = nullptr,
+                .sent = {app::AreaSet{.window = afx::kWindow, .node = node}}},
+               {.act = nullptr, .sent = {}},
+               {.act = nullptr, .sent = {}}});
 
   Expect(!reloading.rig.SaidText(kNoMemoryAlert));
   Expect(reloading.rig.ItemId("Edit", "Undo Reload") != 0);
@@ -214,13 +221,15 @@ void TestTypedStepsAndTheReloadUndoOneByOne() {
   Reloading reloading;
   const std::uint32_t node = NotesAreaNode();
   // The window holds the reloaded text before the first Undo.
-  afx::Turns undo = {{nullptr, {}},
-                     {nullptr, {}},
-                     {nullptr, {app::AreaSet{afx::kWindow, node}}},
-                     {nullptr, {}}};
+  afx::Turns undo = {
+      {.act = nullptr, .sent = {}},
+      {.act = nullptr, .sent = {}},
+      {.act = nullptr,
+       .sent = {app::AreaSet{.window = afx::kWindow, .node = node}}},
+      {.act = nullptr, .sent = {}}};
   for (int step = 0; step < 3; ++step) {
-    undo.push_back({nullptr, {app::Picked{afx::kUndo}}});
-    undo.push_back({nullptr, {}});
+    undo.push_back({.act = nullptr, .sent = {app::Picked{afx::kUndo}}});
+    undo.push_back({.act = nullptr, .sent = {}});
   }
 
   ReloadNotes(reloading, "", "xyz", std::move(undo),

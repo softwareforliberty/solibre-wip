@@ -106,7 +106,8 @@ Colour ResolveColour(const Theme &theme, Variant variant,
   if (const Colour *colour = ByName(colours, value)) {
     return *colour;
   }
-  return ParseColour(value).value_or(Colour{0, 0, 0, 0});
+  return ParseColour(value).value_or(
+      Colour{.red = 0, .green = 0, .blue = 0, .alpha = 0});
 }
 
 Colour ResolveColour(std::string_view role, ControlStates states,
@@ -138,10 +139,10 @@ double ResolveSpacing(const Theme &theme, const scene::Quantity &value) {
 }
 
 ResolvedPadding ResolvePadding(const Theme &theme, const Padding &padding) {
-  return {ResolveSpacing(theme, padding.left),
-          ResolveSpacing(theme, padding.top),
-          ResolveSpacing(theme, padding.right),
-          ResolveSpacing(theme, padding.bottom)};
+  return {.left = ResolveSpacing(theme, padding.left),
+          .top = ResolveSpacing(theme, padding.top),
+          .right = ResolveSpacing(theme, padding.right),
+          .bottom = ResolveSpacing(theme, padding.bottom)};
 }
 
 double ResolveDuration(const Theme &theme, const scene::Quantity &value) {

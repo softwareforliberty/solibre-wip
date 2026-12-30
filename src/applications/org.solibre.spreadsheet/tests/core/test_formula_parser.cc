@@ -164,7 +164,11 @@ void TestARangeIsBoxedInAnyOrderAndCountedByItsCells() {
   const auto forward = ParseFormula("=SUM(A1:B5)", HeapMemory());
   const auto backward = ParseFormula("=SUM(B5:A1)", HeapMemory());
   Expect(forward.has_value() && backward.has_value());
-  const CellBox box{0, 4, 0, 1, true};
+  const CellBox box{.row_first = 0,
+                    .row_last = 4,
+                    .column_first = 0,
+                    .column_last = 1,
+                    .range = true};
   Expect(forward->reads().size() == 1 && forward->reads()[0] == box);
   Expect(backward->reads().size() == 1 && backward->reads()[0] == box);
   Expect(forward->RangeCells() == 10);

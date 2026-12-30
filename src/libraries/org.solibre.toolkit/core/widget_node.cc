@@ -256,7 +256,7 @@ void WidgetNode::GridEvent(const display::GridEvent &event) {
     return;
   }
   const GridHandlers &on = *grid_handlers_;
-  const Cell cell{event.cell.row, event.cell.column};
+  const Cell cell{.row = event.cell.row, .column = event.cell.column};
   switch (event.kind) {
     case display::GridEventKind::kSelected:
       Call(on.selected, cell);
@@ -274,7 +274,8 @@ void WidgetNode::GridEvent(const display::GridEvent &event) {
       Call(on.opened, cell, event.in_bar);
       break;
     case display::GridEventKind::kCommitted:
-      Call(on.commit, cell, GridCommit{event.text, event.after_input});
+      Call(on.commit, cell,
+           GridCommit{.text = event.text, .after_input = event.after_input});
       break;
     case display::GridEventKind::kCancelled:
       Call(on.cancel, cell);

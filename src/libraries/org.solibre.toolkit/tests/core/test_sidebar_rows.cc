@@ -25,15 +25,21 @@ using solibre::toolkit::detail::SidebarRows;
 using solibre::toolkit::detail::SidebarRowSpec;
 
 SidebarRowSpec Page(std::string title, std::vector<std::string> words = {}) {
-  return {SidebarRowKind::kPage, std::move(title), std::move(words)};
+  return {.kind = SidebarRowKind::kPage,
+          .title = std::move(title),
+          .keywords = std::move(words)};
 }
 
 SidebarRowSpec Header(std::string title) {
-  return {SidebarRowKind::kHeader, std::move(title), {}};
+  return {.kind = SidebarRowKind::kHeader,
+          .title = std::move(title),
+          .keywords = {}};
 }
 
 SidebarRowSpec Child(std::string title, std::vector<std::string> words = {}) {
-  return {SidebarRowKind::kChild, std::move(title), std::move(words)};
+  return {.kind = SidebarRowKind::kChild,
+          .title = std::move(title),
+          .keywords = std::move(words)};
 }
 
 // Two headers over three page rows, the second with two children:

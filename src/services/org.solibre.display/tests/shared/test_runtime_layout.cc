@@ -30,8 +30,9 @@ constexpr std::uint32_t kWorkerUid = 2345;
 constexpr std::uint32_t kWorkerGid = 6789;
 constexpr std::uint32_t kAppUid = 3456;
 constexpr std::uint32_t kAppGid = 7890;
-constexpr LayoutIds kIds{
-    {kDisplayUid, kDisplayGid}, {kWorkerUid, kWorkerGid}, {kAppUid, kAppGid}};
+constexpr LayoutIds kIds{.display = {.uid = kDisplayUid, .gid = kDisplayGid},
+                         .worker = {.uid = kWorkerUid, .gid = kWorkerGid},
+                         .app = {.uid = kAppUid, .gid = kAppGid}};
 
 void ExpectEntry(const LayoutEntry &entry, std::string_view path,
                  EntryKind kind, std::uint32_t uid, std::uint32_t gid,
@@ -72,7 +73,9 @@ void TestTheTableHasSevenEntriesInOrder() {
 
 void TestTheOwnersFollowTheGivenIds() {
   const std::vector<LayoutEntry> layout =
-      RuntimeLayout({DisplayIds{7, 8}, DisplayIds{9, 10}, DisplayIds{11, 12}});
+      RuntimeLayout({.display = DisplayIds{.uid = 7, .gid = 8},
+                     .worker = DisplayIds{.uid = 9, .gid = 10},
+                     .app = DisplayIds{.uid = 11, .gid = 12}});
   CHECK(layout.size() == 7);
   if (layout.size() != 7) {
     return;
@@ -107,8 +110,10 @@ void TestSeatFolderEntryIsTheSeatRowOfTheTable() {
     ExpectEntry(layout[1], entry.path, entry.kind, entry.uid, entry.gid,
                 entry.mode);
   }
-  const LayoutEntry other = SeatFolderEntry(
-      {DisplayIds{7, 8}, DisplayIds{9, 10}, DisplayIds{11, 12}});
+  const LayoutEntry other =
+      SeatFolderEntry({.display = DisplayIds{.uid = 7, .gid = 8},
+                       .worker = DisplayIds{.uid = 9, .gid = 10},
+                       .app = DisplayIds{.uid = 11, .gid = 12}});
   ExpectOwner(other, 0, 8);
 }
 

@@ -59,6 +59,11 @@ app::SetDivider TheDivider(Harness &harness) {
   return dividers.empty() ? app::SetDivider{} : dividers.back();
 }
 
+// The worker's report of a drag of the divider to 240, at serial 4.
+app::Divided DraggedTo240() {
+  return {.window = 1, .node = kDivider, .serial = 4, .width = 240};
+}
+
 // The parent of the label with `text`.
 std::uint32_t ParentOfLabel(Harness &harness, const std::string &text) {
   for (const auto &set : SentOf<app::SetText>(harness.Platform())) {
@@ -137,7 +142,7 @@ void TestTheWidthTheWorkerDragsToReachesTheHandlerAndTheView() {
   std::vector<int> heard;
   split.OnSidebarWidth([&heard](int width) { heard.push_back(width); });
 
-  Expect(harness.Run({Messages(app::Divided{1, kDivider, 4, 240})}) == 1);
+  Expect(harness.Run({Messages(DraggedTo240())}) == 1);
 
   Expect(heard == std::vector<int>{240});
   Expect(split.SidebarWidth() == 240);
@@ -150,7 +155,7 @@ void TestASetAfterADragCarriesTheSerialOfTheDragAsSeen() {
     Expect(split.SetSidebarWidth(width + 10).has_value());
   });
 
-  Expect(harness.Run({Messages(app::Divided{1, kDivider, 4, 240})}) == 1);
+  Expect(harness.Run({Messages(DraggedTo240())}) == 1);
 
   const auto divider = TheDivider(harness);
   Expect(divider.width == 250 && divider.seen == 4);
@@ -203,7 +208,8 @@ void TestTheWidthTheWorkerReportsReachesTheWidthWatcher() {
   SplitViewAccess::WatchWidth(split,
                               [&heard](int width) { heard.push_back(width); });
 
-  Expect(harness.Run({Messages(app::BoxSized{1, kView, 700, 500})}) == 1);
+  Expect(harness.Run({Messages(app::BoxSized{
+             .window = 1, .node = kView, .width = 700, .height = 500})}) == 1);
 
   Expect(heard == std::vector<int>{700});
 }
@@ -217,7 +223,7 @@ void TestTheWatcherAndTheAppsHandlerEachHearADrag() {
       split, [&watched](int width) { watched.push_back(width); });
   split.OnSidebarWidth([&handled](int width) { handled.push_back(width); });
 
-  Expect(harness.Run({Messages(app::Divided{1, kDivider, 4, 240})}) == 1);
+  Expect(harness.Run({Messages(DraggedTo240())}) == 1);
 
   Expect(watched == std::vector<int>{240} && handled == std::vector<int>{240});
 }
@@ -320,8 +326,10 @@ void TestAClickOnTheScrimReachesTheDismissWatcher() {
   int dismissed = 0;
   SplitViewAccess::WatchOverlayDismissed(split, [&dismissed] { ++dismissed; });
 
-  Expect(harness.Run({Messages(
-             app::Region{1, kScrim, app::RegionKind::kClicked, 1})}) == 1);
+  Expect(harness.Run({Messages(app::Region{.window = 1,
+                                           .region = kScrim,
+                                           .kind = app::RegionKind::kClicked,
+                                           .count = 1})}) == 1);
 
   Expect(dismissed == 1);
 }

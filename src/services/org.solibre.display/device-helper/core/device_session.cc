@@ -26,7 +26,8 @@ DeviceSession::DeviceSession(DeviceOps &devices,
     : devices_(devices, devices_folder), reason_(reason) {}
 
 Step<DeviceMessage> DeviceSession::Begin() {
-  return Out::Sends(devices::Hello{devices::kMinVersion, devices::kMaxVersion});
+  return Out::Sends(devices::Hello{.min_version = devices::kMinVersion,
+                                   .max_version = devices::kMaxVersion});
 }
 
 Step<DeviceMessage> DeviceSession::Stopping() {
@@ -65,12 +66,16 @@ Step<DeviceMessage> DeviceSession::Receive(devices::FromCore &&message) {
 // line and no reply.
 Step<DeviceMessage> DeviceSession::Answer(const Handled &handled) {
   if (handled.made_later) {
-    return {{}, false, true, {MadeAfterStartMessage(*handled.made_later)}};
+    return {.send = {},
+            .end = false,
+            .fatal = true,
+            .lines = {MadeAfterStartMessage(*handled.made_later)}};
   }
   Step<DeviceMessage> step = Out::Sends(
-      handled.descriptor ? DeviceMessage(devices::OpenedOut{
-                               handled.reply.value, *handled.descriptor})
-                         : DeviceMessage(handled.reply));
+      handled.descriptor
+          ? DeviceMessage(devices::OpenedOut{.handle = handled.reply.value,
+                                             .descriptor = *handled.descriptor})
+          : DeviceMessage(handled.reply));
   if (handled.take_back_failure) {
     step.lines.push_back(TakeBackLine(*handled.take_back_failure));
   }

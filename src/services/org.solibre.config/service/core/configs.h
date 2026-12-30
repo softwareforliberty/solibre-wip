@@ -63,7 +63,11 @@ class Configs {
 
   Configs(Files &files, Watches &watches, Log &log, const Layout &layout)
       : loader_(files, layout, log),
-        ports_{files, watches, log, layout, loader_} {}
+        ports_{.files = files,
+               .watches = watches,
+               .log = log,
+               .layout = layout,
+               .loader = loader_} {}
 
   /// R24 to R29, R32 to R38: opens a config for a client. The client's values
   /// are the config's when its schema has the same shape, else its own

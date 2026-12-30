@@ -39,7 +39,11 @@ constexpr TimePoint kStart{};
 
 Key Press(std::uint32_t keysym, std::string text = "",
           Modifiers modifiers = Modifiers::None()) {
-  return Key{keysym, std::move(text), true, false, modifiers};
+  return Key{.keysym = keysym,
+             .text = std::move(text),
+             .pressed = true,
+             .repeat = false,
+             .modifiers = modifiers};
 }
 
 // Press the key with `rows` rows, `selected` selected and `shown` shown.

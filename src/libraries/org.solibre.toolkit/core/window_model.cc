@@ -178,8 +178,8 @@ void PushSurface(std::uint32_t window, const NodeState &node,
   set.pixel_height = p.pixel_height;
   set.alpha = p.alpha;
   set.stride = p.pixel_width * scene::kBytesPerPixel;
-  set.pixels = {-1, std::uint64_t{set.stride} * p.pixel_height};
-  out.push_back({std::move(set), p.pixels});
+  set.pixels = {.fd = -1, .bytes = std::uint64_t{set.stride} * p.pixel_height};
+  out.push_back({.message = std::move(set), .pixels = p.pixels});
 }
 
 // An area's text, whole, as the `set` that carries it and the memory it is in.
@@ -225,9 +225,11 @@ app::SetCells SetCellsOf(std::uint32_t window, std::uint32_t node,
   message.node = node;
   message.cells.reserve(set.size());
   for (const GroupCell &cell : set) {
-    message.cells.push_back({cell.cell.row, cell.cell.column,
-                             CellKindOf(cell.kind),
-                             static_cast<std::uint32_t>(cell.text.Size())});
+    message.cells.push_back(
+        {.row = cell.cell.row,
+         .column = cell.cell.column,
+         .kind = CellKindOf(cell.kind),
+         .bytes = static_cast<std::uint32_t>(cell.text.Size())});
     cell.text.ForEachChunk(
         0, cell.text.Size(),
         [&message](std::string_view chunk) { message.texts.append(chunk); });
@@ -251,8 +253,11 @@ app::SetField FieldOf(std::uint32_t window, const NodeState &node) {
 // A field's whole text with its caret and anchor, as its model holds them.
 app::SetFieldText FieldTextOf(std::uint32_t window, const NodeState &node) {
   const FieldModel &model = *node.Model();
-  return app::SetFieldText{window, node.Id(), model.text, model.caret,
-                           model.anchor};
+  return app::SetFieldText{.window = window,
+                           .node = node.Id(),
+                           .text = model.text,
+                           .caret = model.caret,
+                           .anchor = model.anchor};
 }
 
 // A motion message for the node, with its window and id.
@@ -320,56 +325,62 @@ struct Mapping {
 };
 
 constexpr std::array<Mapping, 45> kMappings{{
-    {scene::Rule::kTooManyChanges, Error::kTooManyChanges},
-    {scene::Rule::kTooManyWindows, Error::kTooManyWindows},
-    {scene::Rule::kWindowTooWide, Error::kWindowTooWide},
-    {scene::Rule::kTooManyDevicePixels, Error::kTooManyDevicePixels},
-    {scene::Rule::kMinimumOutOfRange, Error::kMinimumOutOfRange},
-    {scene::Rule::kTooManyNodes, Error::kTooManyNodes},
-    {scene::Rule::kTooDeep, Error::kTooDeep},
-    {scene::Rule::kParentHoldsNothing, Error::kParentHoldsNothing},
-    {scene::Rule::kControlUnderButton, Error::kControlUnderButton},
-    {scene::Rule::kScrollHoldsOne, Error::kScrollHoldsOne},
-    {scene::Rule::kRowOutOfRange, Error::kRowOutOfRange},
-    {scene::Rule::kRowHeld, Error::kRowHeld},
-    {scene::Rule::kRowsBelowChild, Error::kRowsBelowChild},
-    {scene::Rule::kBeforeNotAChild, Error::kBeforeNotAChild},
-    {scene::Rule::kBeforeUnderList, Error::kBeforeUnderList},
-    {scene::Rule::kMaximumBelowMinimum, Error::kMaximumBelowMinimum},
-    {scene::Rule::kFieldTextTooLong, Error::kFieldTextTooLong},
-    {scene::Rule::kTextTooLong, Error::kTextTooLong},
-    {scene::Rule::kWindowTextTooLong, Error::kWindowTextTooLong},
-    {scene::Rule::kTooManyMotions, Error::kTooManyMotions},
-    {scene::Rule::kTooManyTextAreas, Error::kTooManyTextAreas},
-    {scene::Rule::kUnknownRole, Error::kUnknownRole},
-    {scene::Rule::kTooManyMenus, Error::kTooManyMenus},
-    {scene::Rule::kMenuTitleInvalid, Error::kMenuTitleInvalid},
-    {scene::Rule::kMenuItemInvalid, Error::kMenuItemInvalid},
-    {scene::Rule::kMenuItemRepeated, Error::kMenuItemRepeated},
-    {scene::Rule::kShortcutInvalid, Error::kShortcutInvalid},
-    {scene::Rule::kShortcutRepeated, Error::kShortcutRepeated},
-    {scene::Rule::kWindowTooSmall, Error::kWindowTooSmall},
-    {scene::Rule::kTooManyGrids, Error::kLimit},
+    {.rule = scene::Rule::kTooManyChanges, .error = Error::kTooManyChanges},
+    {.rule = scene::Rule::kTooManyWindows, .error = Error::kTooManyWindows},
+    {.rule = scene::Rule::kWindowTooWide, .error = Error::kWindowTooWide},
+    {.rule = scene::Rule::kTooManyDevicePixels,
+     .error = Error::kTooManyDevicePixels},
+    {.rule = scene::Rule::kMinimumOutOfRange,
+     .error = Error::kMinimumOutOfRange},
+    {.rule = scene::Rule::kTooManyNodes, .error = Error::kTooManyNodes},
+    {.rule = scene::Rule::kTooDeep, .error = Error::kTooDeep},
+    {.rule = scene::Rule::kParentHoldsNothing,
+     .error = Error::kParentHoldsNothing},
+    {.rule = scene::Rule::kControlUnderButton,
+     .error = Error::kControlUnderButton},
+    {.rule = scene::Rule::kScrollHoldsOne, .error = Error::kScrollHoldsOne},
+    {.rule = scene::Rule::kRowOutOfRange, .error = Error::kRowOutOfRange},
+    {.rule = scene::Rule::kRowHeld, .error = Error::kRowHeld},
+    {.rule = scene::Rule::kRowsBelowChild, .error = Error::kRowsBelowChild},
+    {.rule = scene::Rule::kBeforeNotAChild, .error = Error::kBeforeNotAChild},
+    {.rule = scene::Rule::kBeforeUnderList, .error = Error::kBeforeUnderList},
+    {.rule = scene::Rule::kMaximumBelowMinimum,
+     .error = Error::kMaximumBelowMinimum},
+    {.rule = scene::Rule::kFieldTextTooLong, .error = Error::kFieldTextTooLong},
+    {.rule = scene::Rule::kTextTooLong, .error = Error::kTextTooLong},
+    {.rule = scene::Rule::kWindowTextTooLong,
+     .error = Error::kWindowTextTooLong},
+    {.rule = scene::Rule::kTooManyMotions, .error = Error::kTooManyMotions},
+    {.rule = scene::Rule::kTooManyTextAreas, .error = Error::kTooManyTextAreas},
+    {.rule = scene::Rule::kUnknownRole, .error = Error::kUnknownRole},
+    {.rule = scene::Rule::kTooManyMenus, .error = Error::kTooManyMenus},
+    {.rule = scene::Rule::kMenuTitleInvalid, .error = Error::kMenuTitleInvalid},
+    {.rule = scene::Rule::kMenuItemInvalid, .error = Error::kMenuItemInvalid},
+    {.rule = scene::Rule::kMenuItemRepeated, .error = Error::kMenuItemRepeated},
+    {.rule = scene::Rule::kShortcutInvalid, .error = Error::kShortcutInvalid},
+    {.rule = scene::Rule::kShortcutRepeated, .error = Error::kShortcutRepeated},
+    {.rule = scene::Rule::kWindowTooSmall, .error = Error::kWindowTooSmall},
+    {.rule = scene::Rule::kTooManyGrids, .error = Error::kLimit},
     // The toolkit's own calls never break these: a window kind, an owner, an
     // anchor or a pop-up it builds right. They answer as a range does
     // (toolkit-parts, Errors).
-    {scene::Rule::kPanelFromDesktop, Error::kOutOfRange},
-    {scene::Rule::kPopUpFromDesktop, Error::kOutOfRange},
-    {scene::Rule::kOwnerFromDesktop, Error::kOutOfRange},
-    {scene::Rule::kOwnerNotAWindow, Error::kOutOfRange},
-    {scene::Rule::kAnchorNotANode, Error::kOutOfRange},
-    {scene::Rule::kPopUpTreeMessage, Error::kOutOfRange},
-    {scene::Rule::kMenuHasNoItems, Error::kOutOfRange},
-    {scene::Rule::kItemsOnlyForMenu, Error::kOutOfRange},
-    {scene::Rule::kTabTitleInvalid, Error::kOutOfRange},
+    {.rule = scene::Rule::kPanelFromDesktop, .error = Error::kOutOfRange},
+    {.rule = scene::Rule::kPopUpFromDesktop, .error = Error::kOutOfRange},
+    {.rule = scene::Rule::kOwnerFromDesktop, .error = Error::kOutOfRange},
+    {.rule = scene::Rule::kOwnerNotAWindow, .error = Error::kOutOfRange},
+    {.rule = scene::Rule::kAnchorNotANode, .error = Error::kOutOfRange},
+    {.rule = scene::Rule::kPopUpTreeMessage, .error = Error::kOutOfRange},
+    {.rule = scene::Rule::kMenuHasNoItems, .error = Error::kOutOfRange},
+    {.rule = scene::Rule::kItemsOnlyForMenu, .error = Error::kOutOfRange},
+    {.rule = scene::Rule::kTabTitleInvalid, .error = Error::kOutOfRange},
     // The showcase's widgets answer each as a range does (Limits: each
     // outside its range gives `kOutOfRange`).
-    {scene::Rule::kTooltipInvalid, Error::kOutOfRange},
-    {scene::Rule::kDividerPaneNotASibling, Error::kOutOfRange},
-    {scene::Rule::kDividerRangeInverted, Error::kOutOfRange},
-    {scene::Rule::kFocusStopOutsideBox, Error::kOutOfRange},
-    {scene::Rule::kRadioMixed, Error::kOutOfRange},
-    {scene::Rule::kCheckedNotCheckable, Error::kOutOfRange},
+    {.rule = scene::Rule::kTooltipInvalid, .error = Error::kOutOfRange},
+    {.rule = scene::Rule::kDividerPaneNotASibling, .error = Error::kOutOfRange},
+    {.rule = scene::Rule::kDividerRangeInverted, .error = Error::kOutOfRange},
+    {.rule = scene::Rule::kFocusStopOutsideBox, .error = Error::kOutOfRange},
+    {.rule = scene::Rule::kRadioMixed, .error = Error::kOutOfRange},
+    {.rule = scene::Rule::kCheckedNotCheckable, .error = Error::kOutOfRange},
 }};
 static_assert(kMappings.size() == static_cast<std::size_t>(scene::Rule::kCount),
               "a rule of the scene has no error of the toolkit's");
@@ -598,8 +609,9 @@ Result WindowModel::CheckJoin(const NodeState &parent, const NodeState &subtree,
     motions += node->motions_.size();
     sets += node->Area() != nullptr && node->Area()->HasUnsent() ? 1 : 0;
   }
-  if (const auto fits = CheckJoinLimits(CountsWithout(leaving), parent, subtree,
-                                        {size, text, motions, grids});
+  if (const auto fits = CheckJoinLimits(
+          CountsWithout(leaving), parent, subtree,
+          {.nodes = size, .text = text, .motions = motions, .grids = grids});
       !fits) {
     return fits;
   }
@@ -783,10 +795,10 @@ void DescribeInput(std::uint32_t window, const NodeState &node,
   const Properties &p = node.Props();
   switch (node.NodeKind()) {
     case scene::Kind::kTextArea:
-      out.push_back({TextAreaOf(window, node), nullptr});
+      out.push_back({.message = TextAreaOf(window, node), .pixels = nullptr});
       break;
     case scene::Kind::kGrid:
-      out.push_back({GridOf(window, node), nullptr});
+      out.push_back({.message = GridOf(window, node), .pixels = nullptr});
       break;
     case scene::Kind::kChoice: {
       auto set = SetOf<app::SetChoice>(window, node);
@@ -794,7 +806,7 @@ void DescribeInput(std::uint32_t window, const NodeState &node,
       set.shape = p.choice_shape;
       set.state = p.choice_state;
       set.seen = p.seen;
-      out.push_back({std::move(set), nullptr});
+      out.push_back({.message = std::move(set), .pixels = nullptr});
       break;
     }
     case scene::Kind::kDivider: {
@@ -804,14 +816,14 @@ void DescribeInput(std::uint32_t window, const NodeState &node,
       set.min = p.divider_min;
       set.max = p.divider_max;
       set.seen = p.seen;
-      out.push_back({std::move(set), nullptr});
+      out.push_back({.message = std::move(set), .pixels = nullptr});
       break;
     }
     case scene::Kind::kSwitch: {
       auto set = SetOf<app::SetSwitch>(window, node);
       set.on = p.on;
       set.seen = p.seen;
-      out.push_back({std::move(set), nullptr});
+      out.push_back({.message = std::move(set), .pixels = nullptr});
       break;
     }
     default: {  // A box.
@@ -822,7 +834,7 @@ void DescribeInput(std::uint32_t window, const NodeState &node,
       set.focus_stop = p.focus_stop != nullptr
                            ? static_cast<std::int32_t>(p.focus_stop->Id())
                            : -1;
-      out.push_back({std::move(set), nullptr});
+      out.push_back({.message = std::move(set), .pixels = nullptr});
       break;
     }
   }
@@ -860,7 +872,7 @@ void WindowModel::Describe(const NodeState &node,
     tip.beside = p.tooltip_beside != nullptr
                      ? static_cast<std::int32_t>(p.tooltip_beside->Id())
                      : -1;
-    out.push_back({std::move(tip), nullptr});
+    out.push_back({.message = std::move(tip), .pixels = nullptr});
   }
 }
 
@@ -872,13 +884,13 @@ void WindowModel::DescribeKind(const NodeState &node,
       auto set = SetOf<app::SetButton>(id_, node);
       TakeFlex(set, p);
       set.hover_events = p.hover_events;
-      out.push_back({std::move(set), nullptr});
+      out.push_back({.message = std::move(set), .pixels = nullptr});
       break;
     }
     case scene::Kind::kScroll: {
       auto set = SetOf<app::SetScroll>(id_, node);
       set.container = p.container;
-      out.push_back({std::move(set), nullptr});
+      out.push_back({.message = std::move(set), .pixels = nullptr});
       break;
     }
     case scene::Kind::kList: {
@@ -886,20 +898,21 @@ void WindowModel::DescribeKind(const NodeState &node,
       set.container = p.container;
       set.rows = p.rows;
       set.row_height = p.row_height;
-      out.push_back({std::move(set), nullptr});
+      out.push_back({.message = std::move(set), .pixels = nullptr});
       break;
     }
     case scene::Kind::kText:
-      out.push_back({TextOf(id_, node), nullptr});
+      out.push_back({.message = TextOf(id_, node), .pixels = nullptr});
       break;
     case scene::Kind::kField:
-      out.push_back({FieldOf(id_, node), nullptr});
+      out.push_back({.message = FieldOf(id_, node), .pixels = nullptr});
       break;
     case scene::Kind::kSurface:
       PushSurface(id_, node, out);
       break;
     case scene::Kind::kRegion:
-      out.push_back({SetOf<app::SetRegion>(id_, node), nullptr});
+      out.push_back(
+          {.message = SetOf<app::SetRegion>(id_, node), .pixels = nullptr});
       break;
     default:
       DescribeInput(id_, node, out);
@@ -916,21 +929,26 @@ void WindowModel::Emit(NodeState &node, std::vector<Outbound> &out) {
       Describe(node, out);
     }
     if (node.field_text_out_) {
-      out.push_back({FieldTextOf(id_, node), nullptr});
+      out.push_back({.message = FieldTextOf(id_, node), .pixels = nullptr});
       node.field_text_out_ = false;
     }
     EmitAreaSet(node, out);
     EmitAreaOut(node, out);
     EmitGrid(node, out);
     for (const MotionMessage &motion : node.motions_out_) {
-      out.push_back({MotionFor(motion, id_, node), nullptr});
+      out.push_back(
+          {.message = MotionFor(motion, id_, node), .pixels = nullptr});
     }
   } else {
     if (node.id_ != 0) {
       out.push_back(
-          {app::NodeAdd{id_, node.id_, node.Parent()->Id(),
-                        NodeKindOf(node.NodeKind()), node.row_, BeforeOf(node)},
-           nullptr});
+          {.message = app::NodeAdd{.window = id_,
+                                   .node = node.id_,
+                                   .parent = node.Parent()->Id(),
+                                   .kind = NodeKindOf(node.NodeKind()),
+                                   .row = node.row_,
+                                   .before = BeforeOf(node)},
+           .pixels = nullptr});
     }
     if (StopIsLate(node)) {
       late_stops_.push_back(&node);
@@ -953,7 +971,7 @@ void WindowModel::EmitAll(NodeState &node, std::vector<Outbound> &out) {
   EmitGridCopy(node, out);
   EmitGrid(node, out);
   for (const MotionMessage &motion : node.motions_) {
-    out.push_back({MotionFor(motion, id_, node), nullptr});
+    out.push_back({.message = MotionFor(motion, id_, node), .pixels = nullptr});
   }
   node.announced_ = true;
 }
@@ -987,10 +1005,12 @@ void WindowModel::EmitGridCopy(NodeState &node,
     node.Heard().serial = 0;
   }
   const Cell selected = node.Heard().selected;
-  if (selected != Cell{0, 0} && node.GridCalls().empty()) {
-    out.push_back(
-        {app::SelectCell{id_, node.Id(), selected.row, selected.column},
-         nullptr});
+  if (selected != Cell{.row = 0, .column = 0} && node.GridCalls().empty()) {
+    out.push_back({.message = app::SelectCell{.window = id_,
+                                              .node = node.Id(),
+                                              .row = selected.row,
+                                              .column = selected.column},
+                   .pixels = nullptr});
   }
 }
 
@@ -1011,7 +1031,8 @@ void WindowModel::EmitGrid(NodeState &node, std::vector<Outbound> &out) {
     for (std::size_t set = 0; taken.has_value() && set < taken->SetCount();
          ++set) {
       out.push_back(
-          {SetCellsOf(id_, node.Id(), taken->SetCells(set)), nullptr});
+          {.message = SetCellsOf(id_, node.Id(), taken->SetCells(set)),
+           .pixels = nullptr});
     }
   }
   for (Message &call : node.GridCalls()) {
@@ -1024,7 +1045,7 @@ void WindowModel::EmitGrid(NodeState &node, std::vector<Outbound> &out) {
           }
         },
         call);
-    out.push_back({std::move(call), nullptr});
+    out.push_back({.message = std::move(call), .pixels = nullptr});
   }
   node.GridCalls().clear();
 }
@@ -1043,13 +1064,23 @@ void WindowModel::EmitAreaSet(NodeState &node,
 void WindowModel::EmitAreaOut(NodeState &node, std::vector<Outbound> &out) {
   for (AreaOut &one : node.area_out_) {
     if (!one.change) {
-      out.push_back(
-          {app::SetCaret{id_, node.Id(), one.caret, one.anchor}, nullptr});
+      out.push_back({.message = app::SetCaret{.window = id_,
+                                              .node = node.Id(),
+                                              .caret = one.caret,
+                                              .anchor = one.anchor},
+                     .pixels = nullptr});
       continue;
     }
-    app::ChangeAreaTextOut change{id_,       node.Id(), one.serial, one.after,
-                                  one.start, one.end,   "",         {-1, 0},
-                                  one.caret, one.anchor};
+    app::ChangeAreaTextOut change{.window = id_,
+                                  .node = node.Id(),
+                                  .serial = one.serial,
+                                  .after = one.after,
+                                  .start = one.start,
+                                  .end = one.end,
+                                  .text = "",
+                                  .text_memfd = {.fd = -1, .bytes = 0},
+                                  .caret = one.caret,
+                                  .anchor = one.anchor};
     std::shared_ptr<const SealedPixels> memory;
     if (one.text.size() <= scene::kMaxAreaEditInlineBytes) {
       change.text = std::move(one.text);
@@ -1060,10 +1091,11 @@ void WindowModel::EmitAreaOut(NodeState &node, std::vector<Outbound> &out) {
         text_lost_ = true;
         continue;
       }
-      change.text_memfd = app::BorrowedMemfd{-1, sealed->mapped.bytes.size()};
+      change.text_memfd =
+          app::BorrowedMemfd{.fd = -1, .bytes = sealed->mapped.bytes.size()};
       memory = std::move(sealed->memory);
     }
-    out.push_back({std::move(change), std::move(memory)});
+    out.push_back({.message = std::move(change), .pixels = std::move(memory)});
   }
   node.area_out_.clear();
 }
@@ -1078,11 +1110,14 @@ std::vector<Outbound> WindowModel::Flush() {
     created_ = true;
   }
   if (title_dirty_) {
-    out.push_back({app::SetTitle{id_, spec_.title}, nullptr});
+    out.push_back(
+        {.message = app::SetTitle{.window = id_, .title = spec_.title},
+         .pixels = nullptr});
     title_dirty_ = false;
   }
   for (const std::uint32_t node : removed_) {
-    out.push_back({app::NodeRemove{id_, node}, nullptr});
+    out.push_back({.message = app::NodeRemove{.window = id_, .node = node},
+                   .pixels = nullptr});
   }
   removed_.clear();
   // A menu window's scene is the worker's, built from its items (R27): the
@@ -1154,9 +1189,11 @@ void WindowModel::EmitRequests(std::vector<Outbound> &out) {
   if (focus_) {
     const NodeState *field = *focus_ ? Find(**focus_) : nullptr;
     if (!*focus_) {
-      out.push_back({app::ClearFocus{id_}, nullptr});
+      out.push_back({.message = app::ClearFocus{id_}, .pixels = nullptr});
     } else if (field != nullptr && field->EnabledInWindow()) {
-      out.push_back({app::FocusField{id_, field->Id()}, nullptr});
+      out.push_back(
+          {.message = app::FocusField{.window = id_, .node = field->Id()},
+           .pixels = nullptr});
     }
   }
   focus_.reset();
@@ -1169,13 +1206,18 @@ void WindowModel::EmitScrolls(std::vector<Outbound> &out) {
   for (const auto &[id, row] : scrolls_) {
     const NodeState *list = Find(id);
     if (list != nullptr && row < list->Props().rows) {
-      out.push_back({app::ScrollToRow{id_, id, row}, nullptr});
+      out.push_back(
+          {.message = app::ScrollToRow{.window = id_, .node = id, .row = row},
+           .pixels = nullptr});
     }
   }
   scrolls_.clear();
   for (const auto &[id, target] : scroll_tos_) {
     if (Find(id) != nullptr && Find(target) != nullptr) {
-      out.push_back({app::ScrollTo{id_, id, target}, nullptr});
+      out.push_back(
+          {.message =
+               app::ScrollTo{.window = id_, .node = id, .target = target},
+           .pixels = nullptr});
     }
   }
   scroll_tos_.clear();
@@ -1203,9 +1245,14 @@ std::vector<Outbound> WindowModel::Replay() {
       continue;
     }
     if (node->id_ != 0) {
-      out.push_back({app::NodeAdd{id_, node->id_, node->Parent()->Id(),
-                                  NodeKindOf(node->NodeKind()), node->row_, 0},
-                     nullptr});
+      out.push_back(
+          {.message = app::NodeAdd{.window = id_,
+                                   .node = node->id_,
+                                   .parent = node->Parent()->Id(),
+                                   .kind = NodeKindOf(node->NodeKind()),
+                                   .row = node->row_,
+                                   .before = 0},
+           .pixels = nullptr});
     }
     if (StopIsLate(*node)) {
       late_stops_.push_back(node);
@@ -1222,26 +1269,27 @@ std::vector<Outbound> WindowModel::Replay() {
 
 app::CreateWindow WindowModel::Creation() const {
   return app::CreateWindow{
-      id_,
-      spec_.title,
-      size_.width,
-      size_.height,
-      spec_.minimum.width,
-      spec_.minimum.height,
-      spec_.resizable,
-      ProtocolKindOf(spec_.kind),
-      spec_.at.x,
-      spec_.at.y,
-      spec_.anchor,
-      spec_.buttons,
-      spec_.owner ? static_cast<std::int32_t>(*spec_.owner) : -1,
-      static_cast<std::uint32_t>(spec_.items.size()),
-      spec_.submenu_window ? static_cast<std::int32_t>(*spec_.submenu_window)
-                           : -1};
+      .window = id_,
+      .title = spec_.title,
+      .width = size_.width,
+      .height = size_.height,
+      .min_width = spec_.minimum.width,
+      .min_height = spec_.minimum.height,
+      .resizable = spec_.resizable,
+      .kind = ProtocolKindOf(spec_.kind),
+      .x = spec_.at.x,
+      .y = spec_.at.y,
+      .anchor = spec_.anchor,
+      .buttons = spec_.buttons,
+      .owner = spec_.owner ? static_cast<std::int32_t>(*spec_.owner) : -1,
+      .count = static_cast<std::uint32_t>(spec_.items.size()),
+      .submenu_window = spec_.submenu_window
+                            ? static_cast<std::int32_t>(*spec_.submenu_window)
+                            : -1};
 }
 
 void WindowModel::AppendCreation(std::vector<Outbound> &out) const {
-  out.push_back({Message{Creation()}, nullptr});
+  out.push_back({.message = Message{Creation()}, .pixels = nullptr});
   if (!spec_.items.empty()) {
     AppendItemBatches(ListOf::kWindow, id_, spec_.items, out);
   }
@@ -1261,11 +1309,13 @@ std::expected<SubmenuPlace, Error> AddSubmenu(
     return std::unexpected(Error::kOutOfRange);
   }
   holder.submenu = true;
-  const SubmenuPlace place{at, next, entries.size()};
-  SubmenuList list{holder.item, {}};
+  const SubmenuPlace place{.at = at, .first = next, .count = entries.size()};
+  SubmenuList list{.item = holder.item, .items = {}};
   for (const SubmenuEntry &entry : entries) {
-    list.items.push_back({entry.title.empty() ? 0 : next, entry.title,
-                          entry.enabled, entry.shortcut});
+    list.items.push_back({.item = entry.title.empty() ? 0 : next,
+                          .title = entry.title,
+                          .enabled = entry.enabled,
+                          .shortcut = entry.shortcut});
     ++next;
   }
   spec.submenus.push_back(std::move(list));

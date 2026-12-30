@@ -77,8 +77,10 @@ namespace {
 // The rules every kind's item holds to: its bounds, role, label and tooltip.
 Result CheckItemOf(const Properties &record) {
   const app::Item &item = record.item;
-  const scene::ItemBounds bounds{item.min_width, item.max_width,
-                                 item.min_height, item.max_height};
+  const scene::ItemBounds bounds{.min_width = item.min_width,
+                                 .max_width = item.max_width,
+                                 .min_height = item.min_height,
+                                 .max_height = item.max_height};
   if (const auto fits = Mapped(scene::CheckItem(bounds)); !fits) {
     return fits;
   }
@@ -176,7 +178,9 @@ NodeState::NodeState(scene::Kind kind, Properties properties,
                    : nullptr),
       props_(std::move(properties)),
       kind_(kind) {
-  model_ = {props_.text, props_.text.size(), props_.text.size()};
+  model_ = {.text = props_.text,
+            .caret = props_.text.size(),
+            .anchor = props_.text.size()};
 }
 
 void NodeState::UseGridMemory(memory::MemoryPort &memory) {
@@ -357,7 +361,9 @@ void NodeState::Assign(Properties next) {
   if (!field_text_set) {
     return;
   }
-  model_ = {props_.text, props_.text.size(), props_.text.size()};
+  model_ = {.text = props_.text,
+            .caret = props_.text.size(),
+            .anchor = props_.text.size()};
   if (window_ != nullptr) {
     window_->FieldTextQueued(*this);
   }
@@ -490,8 +496,8 @@ void NodeState::QueueGridCall(Message call) {
 
 void NodeState::SelectGridCell(Cell cell) {
   session_->Heard().selected = cell;
-  TakeGridEffects(session_->Input().Editor().Select({cell.row, cell.column},
-                                                    session_->Heard().serial));
+  TakeGridEffects(session_->Input().Editor().Select(
+      {.row = cell.row, .column = cell.column}, session_->Heard().serial));
 }
 
 std::expected<void, Error> NodeState::OpenGridEdit(Cell cell, NodeState &field,
@@ -500,7 +506,8 @@ std::expected<void, Error> NodeState::OpenGridEdit(Cell cell, NodeState &field,
                                        ? display::GridField::kBar
                                        : display::GridField::kEditField;
   auto opened = session_->Input().Editor().OpenEdit(
-      {cell.row, cell.column}, asked, text, session_->Heard().serial);
+      {.row = cell.row, .column = cell.column}, asked, text,
+      session_->Heard().serial);
   if (!opened) {
     return {};
   }
@@ -511,8 +518,12 @@ std::expected<void, Error> NodeState::OpenGridEdit(Cell cell, NodeState &field,
   if (&target != bar_) {
     session_->SetEditField(target.Id());
   }
-  QueueGridCall(display::protocol::app::OpenEdit{
-      0, 0, cell.row, cell.column, target.Id(), {}});
+  QueueGridCall(display::protocol::app::OpenEdit{.window = 0,
+                                                 .node = 0,
+                                                 .row = cell.row,
+                                                 .column = cell.column,
+                                                 .field = target.Id(),
+                                                 .text = {}});
   session_->EditOpened();
   TakeGridEffects(opened->effects);
   return target.Edit(
@@ -570,7 +581,7 @@ bool NodeState::OwnsField(const NodeState &field) const {
 }
 
 void NodeState::InputCellSet(Cell cell) {
-  const display::scene::CellPos set{cell.row, cell.column};
+  const display::scene::CellPos set{.row = cell.row, .column = cell.column};
   session_->Input().Editor().CellsSet(std::span(&set, 1));
   // A commit text queued for the cell would draw over the app's text.
   std::erase_if(grid_calls_, [&](const Message &call) {

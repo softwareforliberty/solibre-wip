@@ -69,7 +69,7 @@ PixelRect DeviceOf(const RectF &box, double scale) {
   const int top = Saturate(box.y * scale);
   const int right = Saturate((box.x + box.width) * scale);
   const int bottom = Saturate((box.y + box.height) * scale);
-  return {left, top, std::max(0, right - left), std::max(0, bottom - top)};
+  return FromEdges(left, top, right, bottom);
 }
 
 std::uint8_t Scaled(unsigned value, unsigned by) {
@@ -155,7 +155,10 @@ class SelectionRuns {
       run_->width = std::max(run_->width, end - run_->x);
     } else {
       Flush();
-      run_ = PixelRect{begin, top_, std::max(0, end - begin), height_};
+      run_ = PixelRect{.x = begin,
+                       .y = top_,
+                       .width = std::max(0, end - begin),
+                       .height = height_};
     }
   }
 
@@ -185,8 +188,9 @@ class Resolver {
   explicit Resolver(const FrameInputs &inputs)
       : inputs_(&inputs),
         scale_(inputs.text->Scale()),
-        state_ms_(ResolveDuration(*inputs.theme,
-                                  scene::Quantity{"motion.state", 0})) {}
+        state_ms_(ResolveDuration(
+            *inputs.theme,
+            scene::Quantity{.name = "motion.state", .number = 0})) {}
 
   void Run(ResolvedFrame &frame) {
     const std::vector<Placement> &entries = inputs_->layout->Entries();
@@ -391,8 +395,10 @@ class Resolver {
       shift = OffsetOf(entry, node);
     }
     out.opacity = static_cast<std::uint8_t>(opacity);
-    out.box = {base.x + entry.box.x + shift.x, base.y + entry.box.y + shift.y,
-               entry.box.width, entry.box.height};
+    out.box = {.x = base.x + entry.box.x + shift.x,
+               .y = base.y + entry.box.y + shift.y,
+               .width = entry.box.width,
+               .height = entry.box.height};
     if (box_override_) {
       out.box = *box_override_;
     }
@@ -405,9 +411,10 @@ class Resolver {
     out.child_opacity = out.opacity;
     // A scroll's content is moved up by its offset, from the scroll's own
     // top-left, which stays where it is.
-    out.child_base = IsFrame(entry.id, node)
-                         ? PointF{out.box.x, out.box.y - scroll.offset}
-                         : PointF{base.x + shift.x, base.y + shift.y};
+    out.child_base =
+        IsFrame(entry.id, node)
+            ? PointF{.x = out.box.x, .y = out.box.y - scroll.offset}
+            : PointF{.x = base.x + shift.x, .y = base.y + shift.y};
     out.child_clip = clip;
   }
 
@@ -478,19 +485,23 @@ class Resolver {
       return;
     }
     const Theme &theme = *inputs_->theme;
-    const double bar =
-        ResolveSpacing(theme, scene::Quantity{"scroll.bar.width", 0});
+    const double bar = ResolveSpacing(
+        theme, scene::Quantity{.name = "scroll.bar.width", .number = 0});
     const double thumb_width = std::max(0.0, bar - kBarThumbLess);
     const ThumbBox thumb = Thumb(out.box.height, *content, scroll.offset);
     const double right = out.box.x + out.box.width;
-    out.band = Intersect(
-        DeviceOf({right - bar, out.box.y, bar, out.box.height}, scale_),
-        out.child_clip);
-    out.thumb =
-        Intersect(DeviceOf({right - kBarThumbInset - thumb_width,
-                            out.box.y + thumb.top, thumb_width, thumb.length},
-                           scale_),
-                  out.child_clip);
+    out.band = Intersect(DeviceOf({.x = right - bar,
+                                   .y = out.box.y,
+                                   .width = bar,
+                                   .height = out.box.height},
+                                  scale_),
+                         out.child_clip);
+    out.thumb = Intersect(DeviceOf({.x = right - kBarThumbInset - thumb_width,
+                                    .y = out.box.y + thumb.top,
+                                    .width = thumb_width,
+                                    .height = thumb.length},
+                                   scale_),
+                          out.child_clip);
     if (scroll.bar > 0) {
       const std::uint8_t fade = FadeOf(scroll.bar);
       out.track_colour = WithOpacity(
@@ -502,10 +513,12 @@ class Resolver {
       out.thumb_radius = thumb_width / 2 * scale_;
     } else if (scroll.indicator > 0) {
       const double left = right - kIndicatorInset - kIndicatorWidth;
-      out.indicator = Intersect(
-          DeviceOf({left, out.box.y + thumb.top, kIndicatorWidth, thumb.length},
-                   scale_),
-          out.child_clip);
+      out.indicator = Intersect(DeviceOf({.x = left,
+                                          .y = out.box.y + thumb.top,
+                                          .width = kIndicatorWidth,
+                                          .height = thumb.length},
+                                         scale_),
+                                out.child_clip);
       out.indicator_colour = WithOpacity(
           WithOpacity(
               ResolveColour(theme, inputs_->variant, "scroll.indicator"),
@@ -531,16 +544,16 @@ class Resolver {
                          out.opacity);
     };
     const GridColours colours{
-        colour("grid.fill"),
-        colour("grid.line"),
-        colour("grid.header.fill"),
-        colour("grid.header.text"),
-        colour("grid.header.selected"),
-        colour(look_.states.focus ? "grid.selection"
-                                  : "grid.selection.inactive"),
-        colour("text.body")};
+        .fill = colour("grid.fill"),
+        .line = colour("grid.line"),
+        .header_fill = colour("grid.header.fill"),
+        .header_text = colour("grid.header.text"),
+        .header_selected = colour("grid.header.selected"),
+        .selection = colour(look_.states.focus ? "grid.selection"
+                                               : "grid.selection.inactive"),
+        .text = colour("text.body")};
     GridCanvas canvas;
-    canvas.origin = {out.box.x, out.box.y};
+    canvas.origin = {.x = out.box.x, .y = out.box.y};
     canvas.scale = scale_;
     canvas.box = out.device;
     canvas.clip = out.child_clip;
@@ -553,8 +566,10 @@ class Resolver {
   void ResolveGridBars(const GridShown &shown, ResolvedNode &out) const {
     const Theme &theme = *inputs_->theme;
     const auto device = [&](const scene::GridBox &box) {
-      return Intersect(DeviceOf({out.box.x + box.x, out.box.y + box.y,
-                                 box.width, box.height},
+      return Intersect(DeviceOf({.x = out.box.x + box.x,
+                                 .y = out.box.y + box.y,
+                                 .width = box.width,
+                                 .height = box.height},
                                 scale_),
                        out.child_clip);
     };
@@ -630,11 +645,15 @@ class Resolver {
     }
     const scene::GridBox &cell = place.edit.box;
     const scene::GridBox &area = place.shown.area;
-    box_override_ = RectF{grid.box.x + cell.x, grid.box.y + cell.y, cell.width,
-                          cell.height};
-    clip_override_ = DeviceOf(
-        {grid.box.x + area.x, grid.box.y + area.y, area.width, area.height},
-        scale_);
+    box_override_ = RectF{.x = grid.box.x + cell.x,
+                          .y = grid.box.y + cell.y,
+                          .width = cell.width,
+                          .height = cell.height};
+    clip_override_ = DeviceOf({.x = grid.box.x + area.x,
+                               .y = grid.box.y + area.y,
+                               .width = area.width,
+                               .height = area.height},
+                              scale_);
     frame.nodes.at(at) = ResolvedNode{};
     ResolveOne(entries.at(at), at, frame, frame.nodes.at(at));
     frame.nodes.at(at).grid_edit = true;
@@ -665,7 +684,8 @@ class Resolver {
   // are a share of, or where a motion has them.
   [[nodiscard]] PointF OffsetOf(const Placement &entry,
                                 const Node &node) const {
-    const scene::OffsetPair committed{node.item.offset_x, node.item.offset_y};
+    const scene::OffsetPair committed{.x = node.item.offset_x,
+                                      .y = node.item.offset_y};
     if (inputs_->motion != nullptr) {
       if (const auto moving =
               inputs_->motion->Shown(entry.id, Property::kOffset, committed,
@@ -673,8 +693,8 @@ class Resolver {
         return *moving;
       }
     }
-    return {ResolveOffset(committed.x, entry.basis.width),
-            ResolveOffset(committed.y, entry.basis.height)};
+    return {.x = ResolveOffset(committed.x, entry.basis.width),
+            .y = ResolveOffset(committed.y, entry.basis.height)};
   }
 
   // The look of a control: its states, and whether it is enabled in its window.
@@ -698,9 +718,9 @@ class Resolver {
     if (inputs_->motion == nullptr) {
       return committed;
     }
-    if (const auto moving =
-            inputs_->motion->Shown(id, property, committed, inputs_->now,
-                                   {inputs_->theme, inputs_->variant})) {
+    if (const auto moving = inputs_->motion->Shown(
+            id, property, committed, inputs_->now,
+            {.theme = inputs_->theme, .variant = inputs_->variant})) {
       return *moving;
     }
     if (!look_.moves) {
@@ -716,12 +736,15 @@ class Resolver {
   void ResolveRing(ResolvedNode &out) const {
     const double grow = kRingUnits * scale_;
     const PixelRect &base = out.RingBox();
-    const RectF outer{base.x - grow, base.y - grow, base.width + 2 * grow,
-                      base.height + 2 * grow};
-    out.ring =
-        Intersect(PixelRect{Saturate(outer.x), Saturate(outer.y),
-                            Saturate(outer.width), Saturate(outer.height)},
-                  out.clip);
+    const RectF outer{.x = base.x - grow,
+                      .y = base.y - grow,
+                      .width = base.width + 2 * grow,
+                      .height = base.height + 2 * grow};
+    out.ring = Intersect(PixelRect{.x = Saturate(outer.x),
+                                   .y = Saturate(outer.y),
+                                   .width = Saturate(outer.width),
+                                   .height = Saturate(outer.height)},
+                         out.clip);
     out.ring_radius = out.RingBoxRadius() + grow;
     out.ring_colour = WithOpacity(
         ResolveColour(*inputs_->theme, inputs_->variant, "focus.ring"),
@@ -754,8 +777,10 @@ class Resolver {
     out.divider_width = props.width;
     out.divider_min = props.min;
     out.divider_max = props.max;
-    out.grab = Intersect(DeviceOf({out.box.x - kGrab, out.box.y,
-                                   out.box.width + (2 * kGrab), out.box.height},
+    out.grab = Intersect(DeviceOf({.x = out.box.x - kGrab,
+                                   .y = out.box.y,
+                                   .width = out.box.width + (2 * kGrab),
+                                   .height = out.box.height},
                                   scale_),
                          out.clip);
   }
@@ -775,8 +800,10 @@ class Resolver {
     const bool radio = props.shape == ChoiceShape::kRadio;
     const bool on = props.state != ChoiceState::kOff;
     const double top = out.box.y + std::max(0.0, (out.box.height - kSide) / 2);
-    out.choice_box =
-        Intersect(DeviceOf({out.box.x, top, kSide, kSide}, scale_), out.clip);
+    out.choice_box = Intersect(
+        DeviceOf({.x = out.box.x, .y = top, .width = kSide, .height = kSide},
+                 scale_),
+        out.clip);
     out.choice_radius = (radio ? kSide / 2 : kBoxRadius) * scale_;
     out.choice_unit = scale_;
     constexpr std::string_view kAccent = "choice.fill.on";
@@ -819,8 +846,10 @@ class Resolver {
                              : target;
     const double diameter = std::max(0.0, out.box.height - kKnobLess);
     const double travel = std::max(0.0, out.box.width - out.box.height);
-    out.knob = Intersect(DeviceOf({out.box.x + kKnobInset + share * travel,
-                                   out.box.y + kKnobInset, diameter, diameter},
+    out.knob = Intersect(DeviceOf({.x = out.box.x + kKnobInset + share * travel,
+                                   .y = out.box.y + kKnobInset,
+                                   .width = diameter,
+                                   .height = diameter},
                                   scale_),
                          out.clip);
     out.knob_radius = diameter / 2 * scale_;
@@ -865,10 +894,11 @@ class Resolver {
       if (held.contains(row)) {
         continue;
       }
-      const RectF box{
-          out.box.x + left,
-          out.box.y + top - offset + row * static_cast<double>(list.row_height),
-          width, static_cast<double>(list.row_height)};
+      const RectF box{.x = out.box.x + left,
+                      .y = out.box.y + top - offset +
+                           row * static_cast<double>(list.row_height),
+                      .width = width,
+                      .height = static_cast<double>(list.row_height)};
       const PixelRect device = Intersect(DeviceOf(box, scale_), out.child_clip);
       if (!device.Empty()) {
         out.placeholders.push_back(device);
@@ -975,11 +1005,14 @@ class Resolver {
     if (!view) {
       return;
     }
-    const PointF origin{Clamped((out.box.x + left) * scale_),
-                        Clamped((out.box.y + top) * scale_ - view->offset)};
+    const PointF origin{
+        .x = Clamped((out.box.x + left) * scale_),
+        .y = Clamped((out.box.y + top) * scale_ - view->offset)};
     for (const AreaLine &line : view->lines) {
       out.area_lines.push_back(
-          {line.layout, line.index, {origin.x, Clamped(origin.y + line.top)}});
+          {.layout = line.layout,
+           .index = line.index,
+           .origin = {.x = origin.x, .y = Clamped(origin.y + line.top)}});
     }
     ResolveAreaEditing(*view, origin, out);
   }
@@ -1002,10 +1035,12 @@ class Resolver {
       const int width = std::max(1, Saturate(scale_));
       const int x = std::min(Saturate(origin.x + view.caret->x),
                              out.child_clip.Right() - width);
-      out.caret =
-          Intersect(PixelRect{x, Saturate(origin.y + view.caret->top), width,
-                              std::max(1, Saturate(view.caret->height))},
-                    out.child_clip);
+      out.caret = Intersect(
+          PixelRect{.x = x,
+                    .y = Saturate(origin.y + view.caret->top),
+                    .width = width,
+                    .height = std::max(1, Saturate(view.caret->height))},
+          out.child_clip);
     }
   }
 
@@ -1051,7 +1086,9 @@ class Resolver {
       // A caret at the box's right edge stays inside it.
       const int x = std::min(Saturate(origin.x + text.CaretX(shown.caret)),
                              out.child_clip.Right() - width);
-      out.caret = Intersect(PixelRect{x, top, width, line}, out.child_clip);
+      out.caret =
+          Intersect(PixelRect{.x = x, .y = top, .width = width, .height = line},
+                    out.child_clip);
     }
   }
 
@@ -1078,8 +1115,8 @@ class Resolver {
   // start at the top when they are taller.
   static PointF Centred(double x, double y, double height,
                         const TextLayout &text) {
-    return {Clamped(x),
-            Clamped(y + std::max(0.0, (height - text.height) * kHalf))};
+    return {.x = Clamped(x),
+            .y = Clamped(y + std::max(0.0, (height - text.height) * kHalf))};
   }
 
   const FrameInputs *inputs_;

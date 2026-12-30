@@ -51,7 +51,11 @@ constexpr std::uint32_t kGenericColour = 0xFF808080;
 
 // The worker's environment at `scale` in 256ths.
 app::Environment At(std::uint32_t scale) {
-  return app::Environment{scale, 1280, 720, false, ""};
+  return app::Environment{.scale = scale,
+                          .width = 1280,
+                          .height = 720,
+                          .desktop = false,
+                          .bundle = ""};
 }
 
 // A harness whose platform has the icon `demo` of "/b.app" and the generic
@@ -204,8 +208,10 @@ void TestATileTakesAFillAndHearsClicks() {
   tile.OnClicked([&clicks] { ++clicks; });
   Expect(tile.SetFill("dock.running").has_value());
 
-  Expect(harness.Run({Messages(
-             app::Region{1, kTile, app::RegionKind::kClicked, 1})}) == 1);
+  Expect(harness.Run({Messages(app::Region{.window = 1,
+                                           .region = kTile,
+                                           .kind = app::RegionKind::kClicked,
+                                           .count = 1})}) == 1);
 
   Expect(clicks == 1);
   const auto button = LastFor<app::SetButton>(harness.Platform(), kTile);

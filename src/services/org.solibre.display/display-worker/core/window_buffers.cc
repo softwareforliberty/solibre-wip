@@ -14,7 +14,7 @@ WindowBuffers::WindowBuffers(const PixelRect &size)
     : size_(size), damage_(kSlots, size) {}
 
 void WindowBuffers::Give(std::size_t slot, BufferId id) {
-  slots_.at(slot) = Slot{id, false, 0};
+  slots_.at(slot) = Slot{.id = id, .held = false, .frame = 0};
   damage_.Add(Region(size_));
 }
 

@@ -38,12 +38,16 @@ inline void AppendList(std::uint8_t kind, std::uint32_t target,
   for (std::size_t from = 0; from < items.size(); from += kMostPerBatch) {
     const std::size_t size = std::min(kMostPerBatch, items.size() - from);
     out.emplace_back(app::MenuItems{
-        kind, target, 0, static_cast<std::uint32_t>(items.size()),
-        std::vector<app::MenuItem>(
+        .kind = kind,
+        .target = target,
+        .list = 0,
+        .count = static_cast<std::uint32_t>(items.size()),
+        .items = std::vector<app::MenuItem>(
             items.begin() + static_cast<std::ptrdiff_t>(from),
             items.begin() + static_cast<std::ptrdiff_t>(from + size))});
   }
-  out.emplace_back(app::MenuItemsEnd{kind, target, 0});
+  out.emplace_back(
+      app::MenuItemsEnd{.kind = kind, .target = target, .list = 0});
 }
 
 }  // namespace menu_batches_detail

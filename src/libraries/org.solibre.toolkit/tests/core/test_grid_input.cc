@@ -101,7 +101,7 @@ void TestAKeyOnTheGridMovesTheSelectionAndIsHeard() {
   GridInput input(10, 10);
   const auto effects = input.Key(KeyOf(keysym::kRight));
   Expect(effects.has_value());
-  Expect(input.Editor().Selected() == CellPos{0, 1});
+  Expect(input.Editor().Selected() == CellPos{.row = 0, .column = 1});
   Expect(effects->events.size() == 1 &&
          effects->events[0].kind == GridEventKind::kSelected);
   Expect(effects->reveal);
@@ -136,7 +136,7 @@ void TestEnterInAnOpenEditsFieldCommitsItAndMovesDown() {
   const auto effects = input.EditKey(KeyOf(keysym::kReturn), "7");
   Expect(effects.has_value());
   Expect(!input.Editor().OpenField().has_value());
-  Expect(input.Editor().Selected() == CellPos{1, 0});
+  Expect(input.Editor().Selected() == CellPos{.row = 1, .column = 0});
   Expect(effects->events.size() == 2 &&
          effects->events[0].kind == GridEventKind::kCommitted &&
          effects->events[0].text == "7");
@@ -152,9 +152,10 @@ void TestAKeyTheFieldDoesNotTakeIsNotTaken() {
 void TestAPressOnAnotherCellMovesTheSelectionThere() {
   GridInput input(10, 10);
   const solibre::display::scene::GridHit hit{
-      solibre::display::scene::GridHit::Kind::kCell, CellPos{3, 2}};
+      .kind = solibre::display::scene::GridHit::Kind::kCell,
+      .cell = CellPos{.row = 3, .column = 2}};
   const auto effects = input.Press(hit, 1, "");
-  Expect(input.Editor().Selected() == CellPos{3, 2});
+  Expect(input.Editor().Selected() == CellPos{.row = 3, .column = 2});
   Expect(effects.focus == solibre::display::GridFocus::kGrid);
 }
 

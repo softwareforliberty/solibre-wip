@@ -57,7 +57,8 @@ class KeepingOwner final : public FilesWindow::Owner {
   void WindowRenamed(FilesWindow & /*window*/, const std::string &folder,
                      const std::string &old_name,
                      const std::string &new_name) override {
-    renames.push_back({folder, old_name, new_name});
+    renames.push_back(
+        {.folder = folder, .old_name = old_name, .new_name = new_name});
   }
 
   int closed = 0;

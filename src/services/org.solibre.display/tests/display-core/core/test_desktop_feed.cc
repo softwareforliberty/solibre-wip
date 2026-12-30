@@ -6,7 +6,6 @@
 #include "core/desktop_feed.h"
 
 #include <cstddef>
-#include <utility>
 #include <variant>
 #include <vector>
 
@@ -15,6 +14,7 @@
 
 #include "../../../../../../tests/support/check.h"
 #include "../../../../../../tests/support/cxx/expect.h"
+#include "found_app_fakes.h"
 
 // The counts are the cases' own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -30,14 +30,12 @@ using solibre::display::DesktopMessage;
 using solibre::display::FoundApp;
 using solibre::display::FoundApps;
 using solibre::display::RunState;
+using solibre::display::testing::FoundAppOf;
 using solibre::testing::Expect;
 
 FoundApps Two() {
-  std::vector<FoundApp> apps(2);
-  apps[0] = {"org.a.one", "One",     "one",        "icon",
-             {},          "one.app", "/p/one.app", {}};
-  apps[1] = {"org.a.two", "Two", "two", "", {}, "two.app", "/p/two.app", {}};
-  return FoundApps(std::move(apps));
+  return FoundApps(std::vector<FoundApp>{FoundAppOf("one", "One", "icon"),
+                                         FoundAppOf("two", "Two")});
 }
 
 AppsView View() {

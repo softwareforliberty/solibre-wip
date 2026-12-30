@@ -58,7 +58,7 @@ std::vector<InputRecord> Records(solibre::memory::MemoryPort &memory) {
   for (const auto &[address, input] : kGraphInputs) {
     FallibleText text(memory);
     Expect(text.Assign(input));
-    records.push_back({At(address), std::move(text)});
+    records.push_back({.address = At(address), .text = std::move(text)});
   }
   return records;
 }

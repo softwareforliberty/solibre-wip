@@ -22,7 +22,7 @@ using solibre::display::Region;
 using solibre::display::WindowBuffers;
 using solibre::testing::Expect;
 
-constexpr PixelRect kSize{0, 0, 100, 80};
+constexpr PixelRect kSize{.x = 0, .y = 0, .width = 100, .height = 80};
 
 // Both slots have a buffer, 11 and 12, and have held a frame, so nothing is
 // damaged.
@@ -92,27 +92,29 @@ void TestAReleaseOfABufferTheCoreDoesNotHoldChangesNothing() {
 
 void TestAChangeDamagesBothSlots() {
   WindowBuffers buffers = Ready();
-  buffers.Damage(Region(PixelRect{10, 10, 5, 5}));
-  Expect(buffers.DamageOf(0).Covers(PixelRect{10, 10, 5, 5}));
-  Expect(buffers.DamageOf(1).Covers(PixelRect{10, 10, 5, 5}));
+  buffers.Damage(Region(PixelRect{.x = 10, .y = 10, .width = 5, .height = 5}));
+  Expect(buffers.DamageOf(0).Covers(
+      PixelRect{.x = 10, .y = 10, .width = 5, .height = 5}));
+  Expect(buffers.DamageOf(1).Covers(
+      PixelRect{.x = 10, .y = 10, .width = 5, .height = 5}));
   Expect(buffers.DamageOf(0).Area() == 25);
 }
 
 void TestASlotsDamageEndsWhenItIsDrawnAndSentAndTheOthersStays() {
   WindowBuffers buffers = Ready();
-  buffers.Damage(Region(PixelRect{10, 10, 5, 5}));
+  buffers.Damage(Region(PixelRect{.x = 10, .y = 10, .width = 5, .height = 5}));
   buffers.Held(0);
   Expect(buffers.DamageOf(0).Empty());
   Expect(buffers.DamageOf(1).Area() == 25);
   // A later change reaches both again.
-  buffers.Damage(Region(PixelRect{40, 40, 2, 2}));
+  buffers.Damage(Region(PixelRect{.x = 40, .y = 40, .width = 2, .height = 2}));
   Expect(buffers.DamageOf(0).Area() == 4);
   Expect(buffers.DamageOf(1).Area() == 29);
 }
 
 void TestReleasingEveryBufferFreesBothSlotsAndKeepsTheirDamage() {
   WindowBuffers buffers = Ready();
-  buffers.Damage(Region(PixelRect{1, 1, 3, 3}));
+  buffers.Damage(Region(PixelRect{.x = 1, .y = 1, .width = 3, .height = 3}));
   buffers.Held(0);
   buffers.Held(1);
   Expect(!buffers.Pick().has_value());
@@ -125,7 +127,7 @@ void TestReleasingEveryBufferFreesBothSlotsAndKeepsTheirDamage() {
 
 // Covers: toolkit-demo R46: a moving window's frames are held 16 ms apart.
 void TestAMovingWindowsFramesAreHeldSixteenMillisecondsApart() {
-  WindowBuffers buffers(PixelRect{0, 0, 10, 10});
+  WindowBuffers buffers(PixelRect{.x = 0, .y = 0, .width = 10, .height = 10});
   Expect(buffers.ReadyAt() == 0);
   buffers.Paced(5000000);
   Expect(buffers.ReadyAt() == 5016000);
@@ -139,7 +141,7 @@ void TestAMovingWindowsFramesAreHeldSixteenMillisecondsApart() {
 void TestAResizeGivesBackTheReleasedBuffersAndEmptiesTheSlots() {
   WindowBuffers buffers = Ready();
   buffers.Held(1);
-  const PixelRect bigger{0, 0, 150, 90};
+  const PixelRect bigger{.x = 0, .y = 0, .width = 150, .height = 90};
   const std::vector<BufferId> closed = buffers.Resize(bigger);
   Expect(closed == std::vector<BufferId>{11});
   Expect(buffers.Size() == bigger);
@@ -155,7 +157,8 @@ void TestAResizeGivesBackTheReleasedBuffersAndEmptiesTheSlots() {
 void TestARetiredBufferIsClosedWhenTheCoreReleasesIt() {
   WindowBuffers buffers = Ready();
   buffers.Held(1);
-  static_cast<void>(buffers.Resize(PixelRect{0, 0, 150, 90}));
+  static_cast<void>(
+      buffers.Resize(PixelRect{.x = 0, .y = 0, .width = 150, .height = 90}));
   Expect(buffers.Retiring() == std::vector<BufferId>{12});
   Expect(!buffers.Release(12));
   Expect(buffers.Closed(12));
@@ -170,7 +173,8 @@ void TestAChannelsEndGivesBackTheRetiringBuffersToo() {
   WindowBuffers buffers = Ready();
   buffers.Held(0);
   buffers.Held(1);
-  static_cast<void>(buffers.Resize(PixelRect{0, 0, 150, 90}));
+  static_cast<void>(
+      buffers.Resize(PixelRect{.x = 0, .y = 0, .width = 150, .height = 90}));
   Expect(buffers.Retiring().size() == 2);
   const std::vector<BufferId> closed = buffers.ReleaseAll();
   Expect(closed == (std::vector<BufferId>{11, 12}));
@@ -179,9 +183,10 @@ void TestAChannelsEndGivesBackTheRetiringBuffersToo() {
 
 // Covers: toolkit-demo R46: a window's pace is kept through a resize.
 void TestAResizeKeepsTheFramePace() {
-  WindowBuffers buffers(PixelRect{0, 0, 10, 10});
+  WindowBuffers buffers(PixelRect{.x = 0, .y = 0, .width = 10, .height = 10});
   buffers.Paced(5000000);
-  static_cast<void>(buffers.Resize(PixelRect{0, 0, 20, 20}));
+  static_cast<void>(
+      buffers.Resize(PixelRect{.x = 0, .y = 0, .width = 20, .height = 20}));
   Expect(buffers.ReadyAt() == 5016000);
 }
 

@@ -53,7 +53,9 @@ std::string Text(std::span<const std::uint8_t> bytes) {
 auto OpenTwoFiles(const ScratchTree &tree) {
   Put(tree, "a-One.ttf", "first font");
   Put(tree, "b-Two.ttf", "second");
-  return FontFileSet::Open({{"a", "One.ttf"}, {"b", "Two.ttf"}}, In(tree));
+  return FontFileSet::Open(
+      {{.bundle = "a", .file = "One.ttf"}, {.bundle = "b", .file = "Two.ttf"}},
+      In(tree));
 }
 
 void TestEachFileIsOpenedAndMappedInTheOrderGiven(const ScratchTree &tree) {
@@ -88,7 +90,7 @@ void TestTheDescriptorsAreTheSameFilesReadOnlyAndCloseOnExec(
 
 void TestTheDescriptorsAreGivenOnce(const ScratchTree &tree) {
   Put(tree, "a-One.ttf", "x");
-  auto set = FontFileSet::Open({{"a", "One.ttf"}}, In(tree));
+  auto set = FontFileSet::Open({{.bundle = "a", .file = "One.ttf"}}, In(tree));
   Expect(set.has_value());
   if (!set.has_value()) {
     return;
@@ -100,8 +102,9 @@ void TestTheDescriptorsAreGivenOnce(const ScratchTree &tree) {
 void TestAFileThatIsNotThereIsTheOneThatFailedWithItsErrno(
     const ScratchTree &tree) {
   Put(tree, "a-One.ttf", "x");
-  const auto set =
-      FontFileSet::Open({{"a", "One.ttf"}, {"b", "Gone.ttf"}}, In(tree));
+  const auto set = FontFileSet::Open(
+      {{.bundle = "a", .file = "One.ttf"}, {.bundle = "b", .file = "Gone.ttf"}},
+      In(tree));
   Expect(!set.has_value());
   if (set.has_value()) {
     return;
@@ -113,7 +116,8 @@ void TestAFileThatIsNotThereIsTheOneThatFailedWithItsErrno(
 
 void TestAnEmptyFileIsRefused(const ScratchTree &tree) {
   Put(tree, "a-One.ttf", "");
-  const auto set = FontFileSet::Open({{"a", "One.ttf"}}, In(tree));
+  const auto set =
+      FontFileSet::Open({{.bundle = "a", .file = "One.ttf"}}, In(tree));
   Expect(!set.has_value());
   Expect(!set.has_value() && set.error().index == 0);
 }

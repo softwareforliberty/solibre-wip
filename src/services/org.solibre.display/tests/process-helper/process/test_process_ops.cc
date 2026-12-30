@@ -75,11 +75,12 @@ using solibre::display::ReapedProcess;
 using solibre::display::SweepChild;
 using solibre::kit::UniqueFd;
 
-constexpr Ids kWorkerIds{SOLIBRE_IDENTITY_DISPLAY_WORKER_UID,
-                         SOLIBRE_IDENTITY_DISPLAY_WORKER_GID};
-constexpr Ids kAppIds{SOLIBRE_IDENTITY_APP_UID, SOLIBRE_IDENTITY_APP_GID};
-constexpr Ids kDesktopIds{SOLIBRE_IDENTITY_DESKTOP_UID,
-                          SOLIBRE_IDENTITY_DESKTOP_GID};
+constexpr Ids kWorkerIds{.uid = SOLIBRE_IDENTITY_DISPLAY_WORKER_UID,
+                         .gid = SOLIBRE_IDENTITY_DISPLAY_WORKER_GID};
+constexpr Ids kAppIds{.uid = SOLIBRE_IDENTITY_APP_UID,
+                      .gid = SOLIBRE_IDENTITY_APP_GID};
+constexpr Ids kDesktopIds{.uid = SOLIBRE_IDENTITY_DESKTOP_UID,
+                          .gid = SOLIBRE_IDENTITY_DESKTOP_GID};
 constexpr uid_t kSweeperUid = SOLIBRE_IDENTITY_DISPLAY_SWEEPER_UID;
 
 // The kernel's processes, which the table reads for the sweep.
@@ -235,11 +236,18 @@ UniqueFd ProgramAt(const char *path) {
 Programs SelfPrograms(UniqueFd worker = SelfProgram(),
                       UniqueFd client = SelfProgram(),
                       UniqueFd desktop = SelfProgram()) {
-  return {
-      {{std::move(worker), kWorkerIds, solibre::display::kWorkerCommand},
-       {std::move(client), kAppIds, solibre::display::kTestClientCommand},
-       {UniqueFd(), kAppIds, solibre::display::kAppCommand},
-       {std::move(desktop), kDesktopIds, solibre::display::kDesktopCommand}}};
+  return {{{.image = std::move(worker),
+            .ids = kWorkerIds,
+            .name = solibre::display::kWorkerCommand},
+           {.image = std::move(client),
+            .ids = kAppIds,
+            .name = solibre::display::kTestClientCommand},
+           {.image = UniqueFd(),
+            .ids = kAppIds,
+            .name = solibre::display::kAppCommand},
+           {.image = std::move(desktop),
+            .ids = kDesktopIds,
+            .name = solibre::display::kDesktopCommand}}};
 }
 
 using Report = std::map<std::string, std::string>;
@@ -252,7 +260,7 @@ struct Pipe {
 Pipe MakePipe() {
   std::array<int, 2> ends{-1, -1};
   CHECK(::pipe2(ends.data(), O_CLOEXEC) == 0);
-  return Pipe{UniqueFd(ends[0]), UniqueFd(ends[1])};
+  return Pipe{.read_end = UniqueFd(ends[0]), .write_end = UniqueFd(ends[1])};
 }
 
 // Everything the descriptor gives until its end.
@@ -618,7 +626,7 @@ struct SocketPair {
 SocketPair MakeSocketPair(int type) {
   std::array<int, 2> ends{-1, -1};
   CHECK(::socketpair(AF_UNIX, type | SOCK_CLOEXEC, 0, ends.data()) == 0);
-  return SocketPair{UniqueFd(ends[0]), UniqueFd(ends[1])};
+  return SocketPair{.first = UniqueFd(ends[0]), .second = UniqueFd(ends[1])};
 }
 
 void TestAConnectedSeqpacketSocketIsAccepted() {
@@ -953,7 +961,7 @@ constexpr uid_t kBystanderUid = 4243;
 // signalled. It ends by itself after kLoopSeconds, and with at most
 // kLoopProcesses processes of its user.
 [[noreturn]] void ForkLoop(uid_t uid) {
-  const rlimit cap{kLoopProcesses, kLoopProcesses};
+  const rlimit cap{.rlim_cur = kLoopProcesses, .rlim_max = kLoopProcesses};
   if (::setresuid(uid, uid, uid) != 0 || ::setrlimit(RLIMIT_NPROC, &cap) != 0) {
     ::_exit(kExecFailed);
   }

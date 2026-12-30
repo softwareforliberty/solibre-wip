@@ -194,15 +194,32 @@ inline app::Environment FirstEnvironment(bool desktop = false) {
   constexpr std::uint32_t kScaleOne = 256;
   constexpr std::int32_t kWidth = 1280;
   constexpr std::int32_t kHeight = 720;
-  return app::Environment{kScaleOne, kWidth, kHeight, desktop, ""};
+  return app::Environment{.scale = kScaleOne,
+                          .width = kWidth,
+                          .height = kHeight,
+                          .desktop = desktop,
+                          .bundle = ""};
+}
+
+/// The first `environment` of an app's connection, that holds the theme
+/// right (system-settings R15) when `theme` is true.
+inline app::Environment EnvironmentWithTheme(bool theme = true) {
+  app::Environment environment = FirstEnvironment();
+  environment.theme = theme;
+  return environment;
+}
+
+/// The worker's hello, of the versions the toolkit speaks.
+inline app::Hello WorkerHello() {
+  return app::Hello{.min_version = app::kMinVersion,
+                    .max_version = app::kMaxVersion};
 }
 
 /// The worker's first messages: its hello, a session, and, for the first
 /// session only, the first `environment` that `Connect` waits for, which is
 /// the desktop's when `desktop` is true.
 inline Received Handshake(std::uint32_t session = 0, bool desktop = false) {
-  Received received = Messages(app::Hello{app::kMinVersion, app::kMaxVersion},
-                               app::Session{session});
+  Received received = Messages(WorkerHello(), app::Session{session});
   if (session == 0) {
     received.messages.emplace_back(FirstEnvironment(desktop));
   }

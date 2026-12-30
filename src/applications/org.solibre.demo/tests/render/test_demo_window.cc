@@ -144,7 +144,10 @@ void TestTheFreezeButtonSleepsTenSecondsOnceForEachClick() {
 
   Demo second;
   Expect(second.window->ShowPage(kBehavior).has_value());
-  const app::Region click{kWindow, freeze, app::RegionKind::kClicked, 1};
+  const app::Region click{.window = kWindow,
+                          .region = freeze,
+                          .kind = app::RegionKind::kClicked,
+                          .count = 1};
   Expect(second.harness.Run({Messages(click), Messages(click)}) == 1);
 
   Expect(second.slept == (std::vector<seconds>{seconds{10}, seconds{10}}));
@@ -336,11 +339,29 @@ Ids IdsOfTheDemo() {
 // The worker's report that the split view is as wide as the demo's window,
 // so the sidebar shows in full.
 Batch Wide(const Ids &ids) {
-  return Messages(app::BoxSized{kWindow, ids.split, 900, 640});
+  return Messages(app::BoxSized{
+      .window = kWindow, .node = ids.split, .width = 900, .height = 640});
 }
 
 app::Region ClickOn(std::uint32_t node) {
-  return app::Region{kWindow, node, app::RegionKind::kClicked, 1};
+  return app::Region{.window = kWindow,
+                     .region = node,
+                     .kind = app::RegionKind::kClicked,
+                     .count = 1};
+}
+
+// The switch `flipped` of the demo's window turned off, as the run's `nth`
+// flip.
+app::Flipped SwitchedOff(std::uint32_t flipped, std::uint32_t nth = 1) {
+  return app::Flipped{
+      .window = kWindow, .node = flipped, .serial = nth, .on = false};
+}
+
+// The same, turned on.
+app::Flipped SwitchedOn(std::uint32_t flipped, std::uint32_t nth = 1) {
+  app::Flipped flip = SwitchedOff(flipped, nth);
+  flip.on = true;
+  return flip;
 }
 
 // That the Controls page is shown and was scrolled once, to its Switch
@@ -405,10 +426,8 @@ void TestTheSwitchDecidesWhatAClickOnAParentRowDoes() {
   Expect(on.window->Shown() == kControls);
 
   Demo off;
-  Expect(
-      off.harness.Run(
-          {Wide(ids), Messages(app::Flipped{kWindow, ids.shows_page, 1, false}),
-           Messages(ClickOn(ids.controls))}) == 1);
+  Expect(off.harness.Run({Wide(ids), Messages(SwitchedOff(ids.shows_page)),
+                          Messages(ClickOn(ids.controls))}) == 1);
   Expect(off.window->Shown() == 0);
 }
 
@@ -499,8 +518,11 @@ void TestAllFruitTicksTheFruitAndTheCaptionNamesThem() {
 
   Demo demo;
   Expect(demo.window->ShowPage(kControls).has_value());
-  Expect(demo.harness.Run({Messages(
-             app::Chosen{kWindow, all, 1, app::ChoiceState::kOn})}) == 1);
+  Expect(demo.harness.Run(
+             {Messages(app::Chosen{.window = kWindow,
+                                   .node = all,
+                                   .serial = 1,
+                                   .state = app::ChoiceState::kOn})}) == 1);
   const FakePlatform &platform = demo.harness.Platform();
   for (const std::uint32_t node : fruit) {
     Expect(LastStateOf(platform, node) == app::ChoiceState::kOn);
@@ -511,9 +533,14 @@ void TestAllFruitTicksTheFruitAndTheCaptionNamesThem() {
   Demo cleared;
   Expect(cleared.window->ShowPage(kControls).has_value());
   Expect(cleared.harness.Run(
-             {Messages(app::Chosen{kWindow, all, 1, app::ChoiceState::kOn}),
-              Messages(
-                  app::Chosen{kWindow, all, 2, app::ChoiceState::kOff})}) == 1);
+             {Messages(app::Chosen{.window = kWindow,
+                                   .node = all,
+                                   .serial = 1,
+                                   .state = app::ChoiceState::kOn}),
+              Messages(app::Chosen{.window = kWindow,
+                                   .node = all,
+                                   .serial = 2,
+                                   .state = app::ChoiceState::kOff})}) == 1);
   for (const std::uint32_t node : fruit) {
     Expect(LastStateOf(cleared.harness.Platform(), node) ==
            app::ChoiceState::kOff);
@@ -533,8 +560,11 @@ void TestChoosingASizeChangesTheSizeCaption() {
 
   Demo demo;
   Expect(demo.window->ShowPage(kControls).has_value());
-  Expect(demo.harness.Run({Messages(
-             app::Chosen{kWindow, large, 1, app::ChoiceState::kOn})}) == 1);
+  Expect(demo.harness.Run(
+             {Messages(app::Chosen{.window = kWindow,
+                                   .node = large,
+                                   .serial = 1,
+                                   .state = app::ChoiceState::kOn})}) == 1);
 
   Expect(LastTextOf(demo.harness.Platform(), caption) == "Size: Large");
 }
@@ -555,7 +585,8 @@ void TestThePopUpsAnswerIsSaidInItsCaption() {
   Demo demo;
   Expect(demo.window->ShowPage(kControls).has_value());
   Expect(demo.harness.Run({Messages(ClickOn(button)),
-                           Messages(app::PopUpAnswer{kPopUp, kSecond})}) == 1);
+                           Messages(app::PopUpAnswer{.pop_up = kPopUp,
+                                                     .item = kSecond})}) == 1);
 
   Expect(LastTextOf(demo.harness.Platform(), caption) == "Answer: Second");
 }
@@ -650,8 +681,7 @@ void TestTheFieldEnabledSwitchDisablesTheLinkedLabelsField() {
 
   Demo demo;
   Expect(demo.window->ShowPage(kBehavior).has_value());
-  Expect(demo.harness.Run(
-             {Messages(app::Flipped{kWindow, enabled, 1, false})}) == 1);
+  Expect(demo.harness.Run({Messages(SwitchedOff(enabled))}) == 1);
   Expect(!LastFor<app::SetField>(demo.harness.Platform(), field).item.enabled);
 }
 
@@ -691,8 +721,7 @@ void TestTheGroupEnabledSwitchEnablesTheShippingColumn() {
 
   Demo demo;
   Expect(demo.window->ShowPage(kBehavior).has_value());
-  Expect(demo.harness.Run(
-             {Messages(app::Flipped{kWindow, enabled, 1, true})}) == 1);
+  Expect(demo.harness.Run({Messages(SwitchedOn(enabled))}) == 1);
   Expect(LastFor<app::SetBox>(demo.harness.Platform(), column).item.enabled);
 }
 
@@ -710,8 +739,7 @@ void TestThePlaceholderIconSwitchClearsAndShowsTheImage() {
 
   Demo off;
   Expect(off.window->ShowPage(kIcons).has_value());
-  Expect(off.harness.Run({Messages(app::Flipped{kWindow, shown, 1, false})}) ==
-         1);
+  Expect(off.harness.Run({Messages(SwitchedOff(shown))}) == 1);
   const auto cleared = SentOf<app::SetSurfaceOut>(off.harness.Platform());
   const auto &off_rasters = off.harness.Platform().Sealed();
   Expect(cleared.size() == drawn + 1);
@@ -730,9 +758,8 @@ void TestThePlaceholderIconSwitchClearsAndShowsTheImage() {
 
   Demo on;
   Expect(on.window->ShowPage(kIcons).has_value());
-  Expect(on.harness.Run({Messages(app::Flipped{kWindow, shown, 1, false}),
-                         Messages(app::Flipped{kWindow, shown, 2, true})}) ==
-         1);
+  Expect(on.harness.Run({Messages(SwitchedOff(shown)),
+                         Messages(SwitchedOn(shown, 2))}) == 1);
   const auto again = SentOf<app::SetSurfaceOut>(on.harness.Platform());
   const auto &on_rasters = on.harness.Platform().Sealed();
   Expect(again.size() == drawn + 2);
@@ -777,7 +804,8 @@ void TestPickingAModeSetsTheSidebarsMode() {
     Expect(demo.window->SidebarMode() == before);
 
     Expect(demo.harness.Run({Messages(ClickOn(mode)),
-                             Messages(app::PopUpAnswer{kPopUp, item})}) == 1);
+                             Messages(app::PopUpAnswer{.pop_up = kPopUp,
+                                                       .item = item})}) == 1);
 
     Expect(demo.window->SidebarMode() == expected);
   }
@@ -787,11 +815,13 @@ void TestPickingAModeSetsTheSidebarsMode() {
 // its spec has, or more, is refused when it is built, and one that adds them
 // all is made.
 void TestAPageWithTheWrongNumberOfSectionsIsRefused() {
-  const solibre::demo::PageSpec spec{solibre::demo::PageId::kText,
-                                     "Page",
-                                     "text",
-                                     "Header",
-                                     {{"First", {}}, {"Second", {}}}};
+  const solibre::demo::PageSpec spec{
+      .id = solibre::demo::PageId::kText,
+      .title = "Page",
+      .icon = "text",
+      .header = "Header",
+      .sections = {{.title = "First", .keywords = {}},
+                   {.title = "Second", .keywords = {}}}};
   const auto add = [](solibre::demo::PageBuilder &page, int sections) {
     for (int at = 0; at < sections; ++at) {
       const auto added =
@@ -877,15 +907,22 @@ void TestTheDemoSaysWhenThereIsNoDisplayToConnectTo() {
 
 // Covers: toolkit-demo R57, R58: a window the toolkit refuses is said, and the
 // demo exits 1.
+// `count` windows of 64 by 64 units made on the app's connection, each
+// expected to be made, to fill the connection's windows.
+void MakeFillerWindows(Application &application, int count) {
+  for (int window = 0; window < count; ++window) {
+    Expect(application
+               .CreateWindow("Filler", {.width = 64, .height = 64},
+                             {.minimum = {.width = 64, .height = 64}})
+               .has_value());
+  }
+}
+
 void TestTheDemoSaysWhenItCannotMakeTheWindow() {
   DemoHarness harness;
   // A connection holds at most 256 windows, so the demo's is the 257th.
   constexpr int kWindowsAlreadyMade = 256;
-  for (int window = 0; window < kWindowsAlreadyMade; ++window) {
-    Expect(harness.App()
-               .CreateWindow("Filler", {64, 64}, {.minimum = {64, 64}})
-               .has_value());
-  }
+  MakeFillerWindows(harness.App(), kWindowsAlreadyMade);
 
   const Outcome outcome = RunTheDemo(harness.App());
 
@@ -1084,11 +1121,7 @@ void TestReopenWithNoRoomForAWindowSaysNothing() {
            return;
          }
          filled = true;
-         for (int window = 0; window < kWindowsToFill; ++window) {
-           Expect(harness.App()
-                      .CreateWindow("Filler", {64, 64}, {.minimum = {64, 64}})
-                      .has_value());
-         }
+         MakeFillerWindows(harness.App(), kWindowsToFill);
        }});
 
   Expect(filled && outcome.status == 1 && outcome.lines.empty());
@@ -1202,9 +1235,9 @@ void TestTheCornersAndEdgesSwatchesChooseTheirCornersAndEdges() {
     std::uint8_t edges;
   };
   const std::array<Expected, 3> swatches{
-      {{"Top corners", kTopCorners, kAllEdges},
-       {"One corner", kTopRight, kAllEdges},
-       {"Top and right", kTopRight, kTopAndRight}}};
+      {{.text = "Top corners", .corners = kTopCorners, .edges = kAllEdges},
+       {.text = "One corner", .corners = kTopRight, .edges = kAllEdges},
+       {.text = "Top and right", .corners = kTopRight, .edges = kTopAndRight}}};
 
   std::uint32_t line = 0;
   for (const Expected &swatch : swatches) {

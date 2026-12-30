@@ -52,9 +52,11 @@ std::expected<void, Error> RegisterInto(
     detail::UndoSteps &steps, std::string_view name, std::size_t bytes,
     const detail::ReversalOps *ops, detail::ConstructReversal construct,
     void *source, const detail::StepOptions &options) {
-  Registration registration{construct, ops, source};
+  Registration registration{
+      .construct = construct, .ops = ops, .source = source};
   return steps.RegisterErased(
-      name, bytes, detail::UndoSteps::Ops{RunHeld, DestroyHeld},
+      name, bytes,
+      detail::UndoSteps::Ops{.invoke = RunHeld, .destroy = DestroyHeld},
       [](void *where, void *given) {
         const auto &made = *static_cast<const Registration *>(given);
         made.construct(where, made.ops, made.source);
@@ -228,19 +230,21 @@ std::expected<void, Error> StandIns::RegisterErased(
   }
   return RegisterInto(
       stack_->impl_->steps, name, bytes, ops, construct, source,
-      detail::StepOptions{.key = detail::StepKey{key.owner, key.detail},
-                          .standalone = true});
+      detail::StepOptions{
+          .key = detail::StepKey{.owner = key.owner, .detail = key.detail},
+          .standalone = true});
 }
 
 void StandIns::DropWhere(bool (*match)(const void *, const StepKey &),
                          const void *context) {
   stack_->impl_->steps.DropIf([match, context](const detail::StepKey &key) {
-    return match(context, StepKey{key.owner, key.detail});
+    return match(context, StepKey{.owner = key.owner, .detail = key.detail});
   });
 }
 
 bool StandIns::Restore(StepKey key) {
-  return stack_->impl_->steps.Restore(detail::StepKey{key.owner, key.detail});
+  return stack_->impl_->steps.Restore(
+      detail::StepKey{.owner = key.owner, .detail = key.detail});
 }
 
 void StandIns::MarkDirty() { stack_->impl_->steps.MarkDirty(); }

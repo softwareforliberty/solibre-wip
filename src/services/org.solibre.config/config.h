@@ -420,11 +420,11 @@ template <class V>
 void ApplyConstraint(Limits &limits, bool is_int, const Range<V> &range) {
   if (is_int) {
     limits.int_range =
-        Range<std::int64_t>{static_cast<std::int64_t>(range.min),
-                            static_cast<std::int64_t>(range.max)};
+        Range<std::int64_t>{.min = static_cast<std::int64_t>(range.min),
+                            .max = static_cast<std::int64_t>(range.max)};
   } else {
-    limits.double_range = Range<double>{static_cast<double>(range.min),
-                                        static_cast<double>(range.max)};
+    limits.double_range = Range<double>{.min = static_cast<double>(range.min),
+                                        .max = static_cast<double>(range.max)};
   }
 }
 
@@ -520,7 +520,7 @@ class BuilderCore {
     requires ConfigGroup<G> && GroupCallback<F, GroupBuilder<G>>
   Derived &Group(std::string_view name, G S::*member, F fn) {
     const std::size_t offset = base_ + OffsetOf<S, G>(member);
-    facade_->BeginGroup(name, Member{offset, sizeof(G)});
+    facade_->BeginGroup(name, Member{.offset = offset, .size = sizeof(G)});
     GroupBuilder<G> inner(facade_, offset);
     fn(inner);
     facade_->EndGroup();

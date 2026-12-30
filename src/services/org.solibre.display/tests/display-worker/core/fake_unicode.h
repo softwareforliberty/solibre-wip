@@ -40,7 +40,7 @@ class FakeUnicode final : public UnicodeText {
     if (text.empty()) {
       return {};
     }
-    return {Segment{0, text.size(), true}};
+    return {Segment{.begin = 0, .end = text.size(), .word = true}};
   }
 
   [[nodiscard]] BidiParagraph Bidi(std::string_view paragraph,
@@ -56,7 +56,7 @@ class FakeUnicode final : public UnicodeText {
     if (end <= begin) {
       return {};
     }
-    return {VisualRun{begin, end, 0}};
+    return {VisualRun{.begin = begin, .end = end, .level = 0}};
   }
 
   [[nodiscard]] std::vector<ScriptTag> Scripts(std::string_view text) override {

@@ -61,7 +61,9 @@ SBCodepointSequence Sequence(std::string_view text) {
   // SheenBidi takes its string as a pointer to non-const that it only reads.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-const-cast)
   const void *buffer = const_cast<char *>(text.data());
-  return SBCodepointSequence{SBStringEncodingUTF8, buffer, text.size()};
+  return SBCodepointSequence{.stringEncoding = SBStringEncodingUTF8,
+                             .stringBuffer = buffer,
+                             .stringLength = text.size()};
 }
 
 // libunibreak takes the bytes of UTF-8 as unsigned.
@@ -154,7 +156,7 @@ std::vector<Segment> Unicode::Words(std::string_view text) {
   std::size_t begin = 0;
   for (std::size_t i = 0; i < text.size(); ++i) {
     if (i + 1 == text.size() || flags[i] == WORDBREAK_BREAK) {
-      segments.push_back({begin, i + 1, false});
+      segments.push_back({.begin = begin, .end = i + 1, .word = false});
       begin = i + 1;
     }
   }
@@ -211,7 +213,9 @@ std::vector<VisualRun> Unicode::Reorder(const BidiParagraph &paragraph,
   const std::span<const SBRun> found(SBLineGetRunsPtr(line.get()),
                                      SBLineGetRunCount(line.get()));
   for (const SBRun &run : found) {
-    runs.push_back({run.offset, run.offset + run.length, run.level});
+    runs.push_back({.begin = run.offset,
+                    .end = run.offset + run.length,
+                    .level = run.level});
   }
   return runs;
 }

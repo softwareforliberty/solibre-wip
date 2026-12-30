@@ -43,10 +43,11 @@ using Message = std::variant<Greeting, Passed, Unencodable>;
 // descriptor for a passed message.
 struct FakeCodec {
   static std::expected<Outgoing, EncodeError> Encode(const Greeting &message) {
-    return Outgoing{{static_cast<std::byte>(message.number)}, {}};
+    return Outgoing{.bytes = {static_cast<std::byte>(message.number)},
+                    .fds = {}};
   }
   static std::expected<Outgoing, EncodeError> Encode(const Passed &message) {
-    return Outgoing{{}, {message.fd}};
+    return Outgoing{.bytes = {}, .fds = {message.fd}};
   }
   static std::expected<Outgoing, EncodeError> Encode(
       [[maybe_unused]] const Unencodable &message) {

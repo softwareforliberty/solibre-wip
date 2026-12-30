@@ -27,7 +27,7 @@ using solibre::display::PointF;
 using solibre::display::RectF;
 using solibre::testing::Expect;
 
-constexpr RectF kBox{10, 20, 100, 60};
+constexpr RectF kBox{.x = 10, .y = 20, .width = 100, .height = 60};
 constexpr double kRadius = 12;
 constexpr double kWidth = 2;
 constexpr double kTolerance = 1e-6;
@@ -35,12 +35,15 @@ constexpr double kTolerance = 1e-6;
 // The corners rounded, from the top-left clockwise.
 BoxCorners Rounded(bool top_left, bool top_right, bool bottom_right,
                    bool bottom_left) {
-  return {top_left, top_right, bottom_right, bottom_left};
+  return {.top_left = top_left,
+          .top_right = top_right,
+          .bottom_right = bottom_right,
+          .bottom_left = bottom_left};
 }
 
 // The edges bordered, from the top clockwise.
 BoxEdges Bordered(bool top, bool right, bool bottom, bool left) {
-  return {top, right, bottom, left};
+  return {.top = top, .right = right, .bottom = bottom, .left = left};
 }
 
 // The first polygon, or none, so a missing one fails its check, not the run.

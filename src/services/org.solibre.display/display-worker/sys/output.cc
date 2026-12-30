@@ -193,7 +193,9 @@ std::expected<MappedText, std::string> Output::MapAreaText(
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
   const std::string_view bytes(reinterpret_cast<const char *>(mapped->Data()),
                                mapped->Size());
-  return MappedText{std::make_shared<const Mapping>(*std::move(mapped)), bytes};
+  return MappedText{
+      .keeper = std::make_shared<const Mapping>(*std::move(mapped)),
+      .bytes = bytes};
 }
 
 std::expected<void, std::string> Output::UseTheme(
@@ -223,7 +225,9 @@ bool Output::SendTheme(std::string_view text,
   }
   const auto count = static_cast<std::uint8_t>(files_->Count());
   const protocol::app::TextThemeOut theme{
-      {sealed->Get(), text.size()}, variant, count};
+      .text = {.fd = sealed->Get(), .bytes = text.size()},
+      .variant = variant,
+      .fonts = count};
   // The sealed text and the font files are only borrowed while each is sent.
   if (!SendToApp(Packet(theme))) {
     return false;

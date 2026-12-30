@@ -50,8 +50,8 @@ class FakeModel final : public TextModel {
   std::vector<std::string> asked;
 };
 
-constexpr FieldKey kField{1, 3};
-constexpr FieldKey kOther{1, 4};
+constexpr FieldKey kField{.window = 1, .node = 3};
+constexpr FieldKey kOther{.window = 1, .node = 4};
 
 /// Typing `typed` where the caret is at `at`.
 TextChange Typed(std::size_t at, std::string_view typed) {
@@ -348,7 +348,7 @@ void TestForgettingAWindowDropsItsFieldsStepsOnly() {
   FakeModel model;
   UndoStack stack(memory);
   TypingSteps typing(stack, model);
-  const FieldKey elsewhere{2, 3};
+  const FieldKey elsewhere{.window = 2, .node = 3};
   Expect(typing.OnEdit(kField, Typed(0, "a"), 1, 100));
   Expect(typing.OnEdit(elsewhere, Typed(0, "x"), 1, 100));
   typing.ForgetWindow(1);

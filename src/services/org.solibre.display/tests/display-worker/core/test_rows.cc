@@ -37,19 +37,21 @@ ListProps ListOf(std::uint32_t rows, int height) {
   return list;
 }
 
-constexpr RowRange kTenRows{0, 9};
+constexpr RowRange kTenRows{.first = 0, .last = 9};
 const Held kTenHeld{0, 1, 2, 3, 4, 5, 6, 7, 8, 9};
 
 void TestTheShownRowsAreTheOnesTheListsHeightShows() {
-  Expect(ShownRows(ListOf(100, 20), 0, 100) == (RowRange{0, 4}));
+  Expect(ShownRows(ListOf(100, 20), 0, 100) ==
+         (RowRange{.first = 0, .last = 4}));
 }
 
 void TestARowThatIsOnlyPartlyShownIsShown() {
-  Expect(ShownRows(ListOf(100, 20), 30, 100) == (RowRange{1, 6}));
+  Expect(ShownRows(ListOf(100, 20), 30, 100) ==
+         (RowRange{.first = 1, .last = 6}));
 }
 
 void TestTheShownRowsStopAtTheLastRow() {
-  Expect(ShownRows(ListOf(3, 20), 0, 100) == (RowRange{0, 2}));
+  Expect(ShownRows(ListOf(3, 20), 0, 100) == (RowRange{.first = 0, .last = 2}));
 }
 
 void TestAListOfNoRowsOrNoHeightShowsAndWantsNothing() {
@@ -62,21 +64,38 @@ void TestAListOfNoRowsOrNoHeightShowsAndWantsNothing() {
 void TestTheWantedRowsReachOneListHeightAboveAndBelowTheShownRows() {
   // The shown rows 4 to 9 fill 80 to 200; a height of 100 more each way
   // wants -20 to 300, which is rows 0 to 14.
-  Expect(WantedRows(ListOf(100, 20), 90, 100) == (RowRange{0, 14}));
+  Expect(WantedRows(ListOf(100, 20), 90, 100) ==
+         (RowRange{.first = 0, .last = 14}));
   // The shown rows 10 to 14 fill 200 to 300: 100 to 400 is rows 5 to 19.
-  Expect(WantedRows(ListOf(100, 20), 200, 100) == (RowRange{5, 19}));
+  Expect(WantedRows(ListOf(100, 20), 200, 100) ==
+         (RowRange{.first = 5, .last = 19}));
 }
 
 void TestTheWantedRowsStartAtTheFirstRowAndStopAtTheLast() {
-  Expect(WantedRows(ListOf(100, 20), 0, 100) == (RowRange{0, 9}));
-  Expect(WantedRows(ListOf(8, 20), 0, 100) == (RowRange{0, 7}));
+  Expect(WantedRows(ListOf(100, 20), 0, 100) ==
+         (RowRange{.first = 0, .last = 9}));
+  Expect(WantedRows(ListOf(8, 20), 0, 100) ==
+         (RowRange{.first = 0, .last = 7}));
 }
 
 void TestTheRowsAListHoldsAreTheRowsOfItsChildren() {
   SceneTrees trees(1);
-  Expect(trees.Apply(app::CreateWindow{1, "t", 100, 100, 64, 64, false})
+  Expect(trees
+             .Apply(app::CreateWindow{.window = 1,
+                                      .title = "t",
+                                      .width = 100,
+                                      .height = 100,
+                                      .min_width = 64,
+                                      .min_height = 64,
+                                      .resizable = false})
              .has_value());
-  Expect(trees.Apply(app::NodeAdd{1, 1, 0, app::NodeKind::kList, 0, 0})
+  Expect(trees
+             .Apply(app::NodeAdd{.window = 1,
+                                 .node = 1,
+                                 .parent = 0,
+                                 .kind = app::NodeKind::kList,
+                                 .row = 0,
+                                 .before = 0})
              .has_value());
   app::SetList set;
   set.window = 1;
@@ -84,9 +103,21 @@ void TestTheRowsAListHoldsAreTheRowsOfItsChildren() {
   set.rows = 10;
   set.row_height = 20;
   Expect(trees.Apply(set).has_value());
-  Expect(trees.Apply(app::NodeAdd{1, 2, 1, app::NodeKind::kText, 5, 0})
+  Expect(trees
+             .Apply(app::NodeAdd{.window = 1,
+                                 .node = 2,
+                                 .parent = 1,
+                                 .kind = app::NodeKind::kText,
+                                 .row = 5,
+                                 .before = 0})
              .has_value());
-  Expect(trees.Apply(app::NodeAdd{1, 3, 1, app::NodeKind::kText, 7, 0})
+  Expect(trees
+             .Apply(app::NodeAdd{.window = 1,
+                                 .node = 3,
+                                 .parent = 1,
+                                 .kind = app::NodeKind::kText,
+                                 .row = 7,
+                                 .before = 0})
              .has_value());
   (void)trees.Commit();
   Expect(HeldRows(trees.Committed(1)->tree, 1) == (Held{5, 7}));
@@ -115,7 +146,8 @@ void TestAnotherRangeIsSent() {
   RowsTracker tracker;
   tracker.OnCommit(100, {});
   Expect(tracker.Due(kTenRows, {}).has_value());
-  Expect(tracker.Due(RowRange{3, 12}, {}) == (RowRange{3, 12}));
+  Expect(tracker.Due(RowRange{.first = 3, .last = 12}, {}) ==
+         (RowRange{.first = 3, .last = 12}));
 }
 
 void TestNothingWantedIsNeverSent() {

@@ -79,15 +79,17 @@ bool MessageAfter(
 }
 
 void TestAReceiveThatIsInterruptedOrFindsNothingIsMadeAgain() {
-  Expect(MessageAfter(Call::kRecvmsg, {{-1, EINTR}}));
-  Expect(MessageAfter(Call::kRecvmsg, {{-1, EAGAIN}}));
-  Expect(MessageAfter(Call::kRecvmsg, {{-1, EINTR}, {-1, EAGAIN}}));
+  Expect(MessageAfter(Call::kRecvmsg, {{.result = -1, .error = EINTR}}));
+  Expect(MessageAfter(Call::kRecvmsg, {{.result = -1, .error = EAGAIN}}));
+  Expect(MessageAfter(Call::kRecvmsg, {{.result = -1, .error = EINTR},
+                                       {.result = -1, .error = EAGAIN}}));
 }
 
 void TestAReceiveThatFailsIsTheEndOfTheConnection() {
   const Ends pair = MakeEnds();
   Expect(SendPacket(pair.worker.Get(), Encoded(app::Close{4})));
-  SyscallFaults::Script(Call::kRecvmsg, pair.client.Get(), {{-1, ECONNRESET}});
+  SyscallFaults::Script(Call::kRecvmsg, pair.client.Get(),
+                        {{.result = -1, .error = ECONNRESET}});
   const auto ended = NextMessage(pair.client.Get());
   Expect(ended.has_value() && !ended->has_value());
 }
@@ -96,7 +98,8 @@ void TestAWaitThatIsInterruptedIsMadeAgain() {
   int plain = 0;
   int interrupted = 0;
   Expect(MessageAfter(Call::kPoll, {}, &plain));
-  Expect(MessageAfter(Call::kPoll, {{-1, EINTR}}, &interrupted));
+  Expect(MessageAfter(Call::kPoll, {{.result = -1, .error = EINTR}},
+                      &interrupted));
   Expect(interrupted == plain + 1);
 }
 

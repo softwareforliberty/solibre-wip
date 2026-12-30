@@ -51,8 +51,10 @@ std::vector<toolkit::MenuWindowItem> SubmenuItemsOf(const Item &item) {
   made.reserve(item.submenu.size());
   for (const Item &inner : item.submenu) {
     const bool separator = inner.id == kSeparatorItem;
-    made.push_back({separator ? std::string() : Cut(inner.title, kMaxTitle),
-                    inner.enabled, Cut(inner.shortcut, kMaxShortcut)});
+    made.push_back(
+        {.title = separator ? std::string() : Cut(inner.title, kMaxTitle),
+         .enabled = inner.enabled,
+         .shortcut = Cut(inner.shortcut, kMaxShortcut)});
   }
   return made;
 }
@@ -91,7 +93,7 @@ bool MenuView::Open(const toolkit::Widget &anchor, const Menu &menu) {
         Ignore(items->SetChecked(entry, *item.checked));
       }
       if (item.is_submenu && !item.submenu.empty()) {
-        submenus.push_back({entry, SubmenuItemsOf(item)});
+        submenus.push_back({.at = entry, .items = SubmenuItemsOf(item)});
       }
     }
   }

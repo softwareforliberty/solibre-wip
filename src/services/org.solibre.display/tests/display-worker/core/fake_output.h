@@ -194,7 +194,7 @@ class FakeWorkerOutput final : public WorkerOutput {
       return MappedText{};
     }
     const std::string_view bytes(*area_text_);
-    return MappedText{area_text_, bytes};
+    return MappedText{.keeper = area_text_, .bytes = bytes};
   }
   /// The text the next `MapAreaText`s give, whatever the memfd holds, which
   /// they share and never copy.

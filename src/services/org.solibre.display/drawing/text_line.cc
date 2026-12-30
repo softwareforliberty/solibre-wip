@@ -22,10 +22,11 @@ void DrawTextLine(DrawList &list, const GlyphRun &run, const RectF &box,
       align == Align::kCentre ? (box.width - run.advance) * kHalf : 0;
   const double top =
       box.y + (box.height - (run.ascender - run.descender)) * kHalf;
-  list.emplace_back(DrawGlyphs{std::make_shared<const GlyphRun>(run),
-                               {box.x + indent, top + run.ascender},
-                               colour,
-                               clip});
+  list.emplace_back(
+      DrawGlyphs{.run = std::make_shared<const GlyphRun>(run),
+                 .origin = {.x = box.x + indent, .y = top + run.ascender},
+                 .colour = colour,
+                 .clip = clip});
 }
 
 }  // namespace solibre::display

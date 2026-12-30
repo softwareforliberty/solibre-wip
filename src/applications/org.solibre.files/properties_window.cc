@@ -27,7 +27,7 @@ using toolkit::Ignore;
 
 namespace {
 
-constexpr toolkit::Size kWindowSize{400, 220};
+constexpr toolkit::Size kWindowSize{.width = 400, .height = 220};
 constexpr int kLabelWidth = 96;
 constexpr int kGap = 8;
 constexpr std::uint32_t kEscape = 0xff1b;

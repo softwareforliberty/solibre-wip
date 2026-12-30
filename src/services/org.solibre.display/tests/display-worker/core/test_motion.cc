@@ -48,6 +48,7 @@ using solibre::display::protocol::app::Easing;
 using solibre::display::protocol::app::Property;
 using solibre::display::testing::Added;
 using solibre::display::testing::FakeShaper;
+using solibre::display::testing::FixedWindow;
 using solibre::display::testing::Placed;
 using solibre::display::testing::RuleUnicode;
 using solibre::display::testing::SampleTheme;
@@ -69,9 +70,8 @@ class Rig {
       : trees_(1),
         layouter_(shaper_, unicode_, 1),
         theme_(SampleTheme()),
-        style_{&theme_, Variant::kLight} {
-    Expect(trees_.Apply(app::CreateWindow{1, "t", 200, 100, 64, 64, false})
-               .has_value());
+        style_{.theme = &theme_, .variant = Variant::kLight} {
+    Expect(trees_.Apply(FixedWindow(200, 100)).has_value());
     (void)trees_.Commit();
     Relayout();
   }
@@ -97,7 +97,12 @@ class Rig {
   void Transition(std::uint32_t node, Property property,
                   const std::string &duration,
                   Easing easing = Easing::kLinear) {
-    Expect(trees_.Apply(app::SetTransition{1, node, property, duration, easing})
+    Expect(trees_
+               .Apply(app::SetTransition{.window = 1,
+                                         .node = node,
+                                         .property = property,
+                                         .duration = duration,
+                                         .easing = easing})
                .has_value());
   }
 
@@ -119,11 +124,15 @@ class Rig {
   }
 
   void Stop(std::uint32_t node, Property property) {
-    Expect(trees_.Apply(app::StopAnimation{1, node, property}).has_value());
+    Expect(trees_
+               .Apply(app::StopAnimation{
+                   .window = 1, .node = node, .property = property})
+               .has_value());
   }
 
   void Remove(std::uint32_t node) {
-    Expect(trees_.Apply(app::NodeRemove{1, node}).has_value());
+    Expect(
+        trees_.Apply(app::NodeRemove{.window = 1, .node = node}).has_value());
   }
 
   // Commits at `now` and tells the animator what changed.
@@ -149,7 +158,8 @@ class Rig {
   Animator animator_;
   void Relayout() {
     layout_ = solibre::display::LayOut(trees_.Committed(1)->tree,
-                                       SizeD{200, 100}, theme_, layouter_);
+                                       SizeD{.width = 200, .height = 100},
+                                       theme_, layouter_);
   }
 
   SceneTrees trees_;
@@ -162,8 +172,8 @@ class Rig {
   std::set<std::uint32_t> added_;
 };
 
-constexpr Colour kRed{255, 0, 0, 255};
-constexpr Colour kBlue{0, 0, 255, 255};
+constexpr Colour kRed{.red = 255, .green = 0, .blue = 0, .alpha = 255};
+constexpr Colour kBlue{.red = 0, .green = 0, .blue = 255, .alpha = 255};
 
 void TestEasingsAreCssCubicBeziers() {
   for (const Easing easing : {Easing::kLinear, Easing::kEaseIn,
@@ -186,11 +196,12 @@ void TestEasingsAreCssCubicBeziers() {
 }
 
 void TestColoursMixChannelByChannelAlphaIncluded() {
-  const Colour from{0, 100, 200, 0};
-  const Colour to{100, 200, 0, 255};
+  const Colour from{.red = 0, .green = 100, .blue = 200, .alpha = 0};
+  const Colour to{.red = 100, .green = 200, .blue = 0, .alpha = 255};
   Expect(Mix(from, to, 0) == from);
   Expect(Mix(from, to, 1) == to);
-  Expect(Mix(from, to, 0.5) == (Colour{50, 150, 100, 128}));
+  Expect(Mix(from, to, 0.5) ==
+         (Colour{.red = 50, .green = 150, .blue = 100, .alpha = 128}));
   Expect(Mix(0.0, 255.0, 0.5) == 127.5);
 }
 
@@ -210,7 +221,8 @@ void TestAChangeWithATransitionMovesFromWhatWasShown() {
   Expect(rig.Motion().Running(kStart + 10 * kMs));
   // The old colour at the commit, the middle halfway and the end after.
   Expect(rig.Fill(kStart + 10 * kMs, kBlue) == kRed);
-  Expect(rig.Fill(kStart + 60 * kMs, kBlue) == (Colour{128, 0, 128, 255}));
+  Expect(rig.Fill(kStart + 60 * kMs, kBlue) ==
+         (Colour{.red = 128, .green = 0, .blue = 128, .alpha = 255}));
   Expect(!rig.Fill(kStart + 110 * kMs, kBlue).has_value());
   Expect(!rig.Motion().Running(kStart + 110 * kMs));
 }
@@ -242,9 +254,11 @@ void TestAChangeDuringATransitionStartsFromTheColourShown() {
   // Halfway to blue, it changes to green.
   rig.Box(1, "#00ff00", 255);
   rig.Commit(kStart + 50 * kMs);
-  const Colour green{0, 255, 0, 255};
-  Expect(rig.Fill(kStart + 50 * kMs, green) == (Colour{128, 0, 128, 255}));
-  Expect(rig.Fill(kStart + 100 * kMs, green) == (Colour{64, 128, 64, 255}));
+  const Colour green{.red = 0, .green = 255, .blue = 0, .alpha = 255};
+  Expect(rig.Fill(kStart + 50 * kMs, green) ==
+         (Colour{.red = 128, .green = 0, .blue = 128, .alpha = 255}));
+  Expect(rig.Fill(kStart + 100 * kMs, green) ==
+         (Colour{.red = 64, .green = 128, .blue = 64, .alpha = 255}));
 }
 
 void TestATransitionEasesByItsEasing() {
@@ -279,7 +293,8 @@ void TestAnAnimationRunsFromToOverItsDurationAndThenShowsTheCommittedValue() {
   rig.Commit(kStart);
   Expect(rig.Motion().Running(kStart));
   Expect(rig.Fill(kStart, kRed) == kRed);
-  Expect(rig.Fill(kStart + 50 * kMs, kRed) == (Colour{128, 0, 128, 255}));
+  Expect(rig.Fill(kStart + 50 * kMs, kRed) ==
+         (Colour{.red = 128, .green = 0, .blue = 128, .alpha = 255}));
   Expect(rig.Fill(kStart + 100 * kMs, kRed) == std::nullopt);
   Expect(!rig.Motion().Running(kStart + 100 * kMs));
   const std::vector<EndedMotion> ended = rig.Motion().Ended(kStart + 100 * kMs);
@@ -371,8 +386,9 @@ void TestACommitDuringAnAnimationIsShownOnlyAfterItEndsWithNoTransition() {
   rig.Commit(kStart);
   rig.Box(1, "#ffffff", 255);
   rig.Commit(kStart + 30 * kMs);
-  const Colour white{255, 255, 255, 255};
-  Expect(rig.Fill(kStart + 50 * kMs, white) == (Colour{128, 0, 128, 255}));
+  const Colour white{.red = 255, .green = 255, .blue = 255, .alpha = 255};
+  Expect(rig.Fill(kStart + 50 * kMs, white) ==
+         (Colour{.red = 128, .green = 0, .blue = 128, .alpha = 255}));
   Expect(!rig.Fill(kStart + 100 * kMs, white).has_value());
   Expect(!rig.Motion().Running(kStart + 100 * kMs));
 }
@@ -385,11 +401,13 @@ void TestAnOffsetsEndsAreResolvedFromTheLatestLayoutAtEachFrame() {
   const scene::OffsetPair committed{};
   // The box's parent is the content box, 200 wide and 100 high.
   const auto half = rig.Motion().Shown(1, Property::kOffset, committed,
-                                       SizeD{200, 100}, kStart + 500 * kMs);
+                                       SizeD{.width = 200, .height = 100},
+                                       kStart + 500 * kMs);
   Expect(half && half->x == 50 && half->y == 5);
   // The window grew to 400 wide with no commit: the same time, new units.
   const auto grown = rig.Motion().Shown(1, Property::kOffset, committed,
-                                        SizeD{400, 100}, kStart + 500 * kMs);
+                                        SizeD{.width = 400, .height = 100},
+                                        kStart + 500 * kMs);
   Expect(grown && grown->x == 100);
 }
 
@@ -398,9 +416,9 @@ void TestAnOffsetsEndsMayMixUnitsAndPercentages() {
   rig.Box(1, "", 255, "", 20);
   rig.Animate(1, Property::kOffset, "10 0", "50% 0", "1000");
   rig.Commit(kStart);
-  const auto shown =
-      rig.Motion().Shown(1, Property::kOffset, scene::OffsetPair{},
-                         SizeD{200, 100}, kStart + 500 * kMs);
+  const auto shown = rig.Motion().Shown(
+      1, Property::kOffset, scene::OffsetPair{},
+      SizeD{.width = 200, .height = 100}, kStart + 500 * kMs);
   // 10 units to 100 units: 55 halfway.
   Expect(shown && shown->x == 55);
 }
@@ -412,16 +430,18 @@ void TestATransitionOfAnOffsetMovesFromTheCommittedOffsetToTheNewOne() {
   rig.Commit(kStart);
   rig.Box(1, "", 255, "50%");
   rig.Commit(kStart);
-  const scene::OffsetPair now{{50, true}, {0, false}};
-  const auto shown = rig.Motion().Shown(1, Property::kOffset, now,
-                                        SizeD{200, 100}, kStart + 50 * kMs);
+  const scene::OffsetPair now{.x = {.amount = 50, .percent = true},
+                              .y = {.amount = 0, .percent = false}};
+  const auto shown =
+      rig.Motion().Shown(1, Property::kOffset, now,
+                         SizeD{.width = 200, .height = 100}, kStart + 50 * kMs);
   Expect(shown && shown->x == 55);
 }
 
 void TestAControlsStateColoursMoveOverTheDurationEasedOut() {
   Animator animator;
-  const Colour first{0, 0, 0, 255};
-  const Colour second{100, 100, 100, 255};
+  const Colour first{.red = 0, .green = 0, .blue = 0, .alpha = 255};
+  const Colour second{.red = 100, .green = 100, .blue = 100, .alpha = 255};
   // The first target is shown at once.
   Expect(animator.ShownColour(1, 0, first, kStart, 120) == first);
   Expect(!animator.Running(kStart));
@@ -498,8 +518,8 @@ void TestSnapJumpsEveryTransitionAndStateToItsEndAndKeepsAnimations() {
   rig.Commit(kStart);
   rig.Box(1, "#0000ff", 255);
   rig.Commit(kStart);
-  const Colour first{0, 0, 0, 255};
-  const Colour second{100, 100, 100, 255};
+  const Colour first{.red = 0, .green = 0, .blue = 0, .alpha = 255};
+  const Colour second{.red = 100, .green = 100, .blue = 100, .alpha = 255};
   Expect(rig.Motion().ShownColour(7, 0, first, kStart, 120) == first);
   Expect(rig.Motion().ShownColour(7, 0, second, kStart, 120) == first);
   Expect(rig.Fill(kStart + 10 * kMs, kBlue).has_value());

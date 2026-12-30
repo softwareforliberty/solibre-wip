@@ -48,7 +48,7 @@ constexpr int kSwatchRadius = 4;
 constexpr int kCornerRadius = 12;
 constexpr int kSeparatorHeight = 24;
 constexpr int kAlignHeight = 56;
-constexpr toolkit::Size kCardSize{320, 160};
+constexpr toolkit::Size kCardSize{.width = 320, .height = 160};
 
 // Adds to `parent` a swatch: a box with a fill, a border, a radius and padding,
 // holding `text`.
@@ -133,9 +133,16 @@ Result<void> AddCorners(Column &section) {
     return std::unexpected(line.error());
   }
   const toolkit::Edges all_edges;
-  const toolkit::Corners top_corners{true, true, false, false};
-  const toolkit::Corners top_right{false, true, false, false};
-  const toolkit::Edges top_and_right{true, true, false, false};
+  const toolkit::Corners top_corners{.top_left = true,
+                                     .top_right = true,
+                                     .bottom_right = false,
+                                     .bottom_left = false};
+  const toolkit::Corners top_right{.top_left = false,
+                                   .top_right = true,
+                                   .bottom_right = false,
+                                   .bottom_left = false};
+  const toolkit::Edges top_and_right{
+      .top = true, .right = true, .bottom = false, .left = false};
   return All(
       {AddCornerSwatch(line->get(), "Top corners", top_corners, all_edges),
        AddCornerSwatch(line->get(), "One corner", top_right, all_edges),

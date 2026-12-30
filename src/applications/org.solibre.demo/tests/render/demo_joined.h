@@ -24,7 +24,11 @@ inline constexpr std::uint32_t kWindow = 1;
 struct DemoJoined : solibre::toolkit::testing::Joined {
   explicit DemoJoined(double scale)
       : Joined(solibre::toolkit::testing::StageOptions{
-            scale, false, kDemoBundle, kScreenWidth, kScreenHeight}) {
+            .scale = scale,
+            .desktop = false,
+            .bundle = kDemoBundle,
+            .screen_width = kScreenWidth,
+            .screen_height = kScreenHeight}) {
     AddDemoIcons(loop->IconFiles());
     auto made = DemoWindow::Make(application, choosers, [](auto) {});
     solibre::testing::Expect(made.has_value());

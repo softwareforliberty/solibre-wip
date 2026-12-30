@@ -59,7 +59,7 @@ class Builder {
       : window_(window), next_(first) {}
 
   void Remove(std::uint32_t node) {
-    out_.emplace_back(app::NodeRemove{window_, node});
+    out_.emplace_back(app::NodeRemove{.window = window_, .node = node});
   }
 
   /// The number the next node has.
@@ -67,16 +67,26 @@ class Builder {
 
   std::uint32_t Add(std::uint32_t parent, app::NodeKind kind) {
     const std::uint32_t id = next_++;
-    out_.emplace_back(app::NodeAdd{window_, id, parent, kind, 0, 0});
+    out_.emplace_back(app::NodeAdd{.window = window_,
+                                   .node = id,
+                                   .parent = parent,
+                                   .kind = kind,
+                                   .row = 0,
+                                   .before = 0});
     return id;
   }
 
   void Box(std::uint32_t node, app::Item item, app::Container container,
            app::Direction direction, app::Justify justify, app::Align align,
            std::string gap = "") {
-    out_.emplace_back(app::SetBox{window_, node, std::move(item),
-                                  std::move(container), direction, justify,
-                                  align, std::move(gap)});
+    out_.emplace_back(app::SetBox{.window = window_,
+                                  .node = node,
+                                  .item = std::move(item),
+                                  .container = std::move(container),
+                                  .direction = direction,
+                                  .justify = justify,
+                                  .align = align,
+                                  .gap = std::move(gap)});
   }
 
   void Button(std::uint32_t node, app::Item item, app::Container container,
@@ -262,8 +272,12 @@ std::expected<PopUpMenu, scene::Rule> PopUpMenu::FromWire(
   std::vector<scene::MenuItemSpec> specs;
   specs.reserve(items.size());
   for (const app::MenuItem &item : items) {
-    specs.push_back({item.item, item.title, item.enabled, item.shortcut,
-                     item.checkable, item.checked});
+    specs.push_back({.item = item.item,
+                     .title = item.title,
+                     .enabled = item.enabled,
+                     .shortcut = item.shortcut,
+                     .checkable = item.checkable,
+                     .checked = item.checked});
   }
   return Make(std::move(specs));
 }
@@ -418,7 +432,8 @@ std::optional<PopUpMenu::Row> PopUpMenu::RowAt(double y) const {
       return y < top - HeightOf(item)
                  ? std::nullopt
                  : std::optional<Row>{
-                       Row{item.item, item.is_submenu && item.enabled}};
+                       Row{.item = item.item,
+                           .opens_submenu = item.is_submenu && item.enabled}};
     }
   }
   return std::nullopt;

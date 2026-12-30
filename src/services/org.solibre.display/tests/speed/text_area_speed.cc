@@ -108,9 +108,9 @@ solibre::display::MappedText Sealed(const std::string &text) {
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
   const std::string_view bytes(reinterpret_cast<const char *>(mapping->Data()),
                                mapping->Size());
-  return {
-      std::make_shared<const solibre::display::Mapping>(*std::move(mapping)),
-      bytes};
+  return {.keeper = std::make_shared<const solibre::display::Mapping>(
+              *std::move(mapping)),
+          .bytes = bytes};
 }
 
 // The shipped theme's fonts, read from the vendored files, at `scale`.
@@ -132,10 +132,15 @@ class Rig {
         files_(MemoryFonts::Vendored(theme_)),
         fonts_(LoadFonts(theme_, files_)),
         layouter_(fonts_, unicode_, kScale),
-        styling_{&theme_, &layouter_, &unicode_} {
+        styling_{.theme = &theme_, .text = &layouter_, .unicode = &unicode_} {
     Check(trees_
-              .Apply(app::CreateWindow{kWindow, "t", kWindowWidth,
-                                       kWindowHeight, 64, 64, false})
+              .Apply(app::CreateWindow{.window = kWindow,
+                                       .title = "t",
+                                       .width = kWindowWidth,
+                                       .height = kWindowHeight,
+                                       .min_width = 64,
+                                       .min_height = 64,
+                                       .resizable = false})
               .has_value());
     Check(trees_.Apply(Added(kArea, app::NodeKind::kTextArea)).has_value());
     auto area = Placed<app::SetTextArea>(kArea, kAreaOrigin, kAreaOrigin,
@@ -234,8 +239,9 @@ class HeapMemory final : public toolkit::TextMemory {
   [[nodiscard]] std::expected<toolkit::SealedText, solibre::toolkit::Error>
   Seal(std::string_view text) override {
     const auto keeper = std::make_shared<const std::string>(text);
-    return toolkit::SealedText{std::make_shared<const HeapSealed>(),
-                               toolkit::MappedText{keeper, *keeper}};
+    return toolkit::SealedText{
+        .memory = std::make_shared<const HeapSealed>(),
+        .mapped = toolkit::MappedText{.keeper = keeper, .bytes = *keeper}};
   }
   [[nodiscard]] std::expected<toolkit::MappedText, solibre::toolkit::Error> Map(
       const app::Memfd & /*memfd*/) override {
@@ -333,9 +339,10 @@ bool MeasureRopeBuilds() {
     std::string_view piece;
   };
   constexpr std::array<Kind, 3> kKinds = {
-      {{"ASCII", "some ascii words, a line\n"},
-       {"CR LF", "some words, a line\r\n"},
-       {"0xE2-heavy", "\xE2\x82\xAC\xE2\x80\xA2\xE2\x80\xA8 \xE2\x80\xA7\n"}}};
+      {{.name = "ASCII", .piece = "some ascii words, a line\n"},
+       {.name = "CR LF", .piece = "some words, a line\r\n"},
+       {.name = "0xE2-heavy",
+        .piece = "\xE2\x82\xAC\xE2\x80\xA2\xE2\x80\xA8 \xE2\x80\xA7\n"}}};
   bool failed = false;
   for (const Kind &kind : kKinds) {
     const std::string text = Repeated(kind.piece);
@@ -358,7 +365,8 @@ int main() {
     std::string (*make)();
   };
   constexpr std::array<Entry, 2> kTexts = {
-      {{"prose", Prose}, {"short lines", ShortLines}}};
+      {{.name = "prose", .make = Prose},
+       {.name = "short lines", .make = ShortLines}}};
   for (const auto &entry : kTexts) {
     std::println("text-area-speed: {}", entry.name);
     const Figures figures = Measure(Sealed(entry.make()));

@@ -9,7 +9,6 @@
 
 // jscpd:ignore-start (each test names the symbols it uses)
 #include <cerrno>
-#include <cstdint>
 #include <expected>
 #include <optional>
 #include <string>
@@ -75,13 +74,14 @@ void TestAWriteThatEndsClearsEditedAndKeepsTheFile() {
   Expect(state.Title(doc).ends_with("Edited"));
   ExpectKinds(Through(state, state.Save(doc)), {Kind::kWrite});
 
-  const Effects effects = state.Written(doc, FileId{1, 10});
+  const Effects effects = state.Written(doc, FileId{.device = 1, .inode = 10});
 
   ExpectKinds(effects, {Kind::kRetitle});
   Expect(effects.front().name == "notes.txt");
   Expect(!state.Find(doc)->edited);
   Expect(state.Find(doc)->path == kNotes);
-  Expect(state.Find(doc)->file == std::optional(FileId{1, 10}));
+  Expect(state.Find(doc)->file ==
+         std::optional(FileId{.device = 1, .inode = 10}));
 }
 
 void TestEditedRetitlesOnlyWhenItChanges() {
@@ -196,12 +196,13 @@ void TestTheFileAndTitleFollowASaveAs() {
   Expect(state.SaveChosen(dialog, kFolder, "draft.txt", false).size() == 2);
   Expect(!state.Edited(doc, true).empty());
 
-  const Effects effects = state.Written(doc, FileId{1, 55});
+  const Effects effects = state.Written(doc, FileId{.device = 1, .inode = 55});
 
   ExpectKinds(effects, {Kind::kRetitle, Kind::kWatch, Kind::kRecentAdd});
   Expect(effects.front().name == "draft.txt");
   Expect(state.Find(doc)->path == kFolder + "/draft.txt");
-  Expect(state.Find(doc)->file == std::optional(FileId{1, 55}));
+  Expect(state.Find(doc)->file ==
+         std::optional(FileId{.device = 1, .inode = 55}));
   Expect(!state.Find(doc)->edited);
 }
 
@@ -232,7 +233,7 @@ void TestANewFileFreesItsUntitledNumber() {
   Expect(state.Title(second) == "Untitled 2");
   const DialogId dialog = Through(state, state.SaveAs(first)).front().dialog;
   Expect(state.SaveChosen(dialog, kFolder, "a.txt", false).size() == 2);
-  Expect(state.Written(first, FileId{1, 5}).size() == 3);
+  Expect(state.Written(first, FileId{.device = 1, .inode = 5}).size() == 3);
 
   const Effects again = state.New();
 
@@ -347,7 +348,7 @@ void TestSaveFailedsOkClosesItAndTheDocumentCanBeSavedAgain() {
 
 void TestAWriteOfADocumentThatIsNoLongerOpenIsIgnored() {
   DocumentState state;
-  Expect(state.Written(99, FileId{1, 1}).empty());
+  Expect(state.Written(99, FileId{.device = 1, .inode = 1}).empty());
   Expect(state.Written(99, std::unexpected(EIO)).empty());
 }
 
@@ -435,18 +436,10 @@ void TestAChoiceOfAWindowThatIsNotShownIsIgnored() {
   Expect(state.SaveChosen(7, kFolder, "a", false).empty());
 }
 
-// Opens `path` as the file with `inode`, and gives its id.
-DocId OpenedAs(DocumentState &state, const std::string &path,
-               std::uint64_t inode) {
-  const Effects shown = state.ReadDone(path, FileId{1, inode});
-  ExpectKinds(shown, {Kind::kShowDocument, Kind::kWatch, Kind::kRecentAdd});
-  return shown.empty() ? 0 : shown.front().doc;
-}
-
 void TestEachDocumentsWriteIsItsOwn() {
   DocumentState state;
-  const DocId first = OpenedAs(state, kNotes, 10);
-  const DocId second = OpenedAs(state, "/users/user/other.txt", 11);
+  const DocId first = OpenFile(state, kNotes, 10);
+  const DocId second = OpenFile(state, "/users/user/other.txt", 11);
   Expect(!state.Edited(first, true).empty());
   Expect(!state.Edited(second, true).empty());
   ExpectKinds(Through(state, state.Save(first)), {Kind::kWrite});
@@ -455,17 +448,19 @@ void TestEachDocumentsWriteIsItsOwn() {
   // second's.
   ExpectKinds(Through(state, state.Save(first)), {Kind::kWrite});
 
-  ExpectKinds(state.Written(second, FileId{1, 11}), {Kind::kRetitle});
+  ExpectKinds(state.Written(second, FileId{.device = 1, .inode = 11}),
+              {Kind::kRetitle});
   Expect(state.Find(second)->path == "/users/user/other.txt");
-  ExpectKinds(state.Written(first, FileId{1, 10}), {Kind::kRetitle});
+  ExpectKinds(state.Written(first, FileId{.device = 1, .inode = 10}),
+              {Kind::kRetitle});
   Expect(state.Find(first)->path == kNotes);
-  Expect(state.Written(first, FileId{1, 10}).empty());
+  Expect(state.Written(first, FileId{.device = 1, .inode = 10}).empty());
 }
 
 void TestDialogsAreGivenConsecutiveIds() {
   DocumentState state;
-  const DocId first = OpenedAs(state, kNotes, 10);
-  const DocId second = OpenedAs(state, "/users/user/other.txt", 11);
+  const DocId first = OpenFile(state, kNotes, 10);
+  const DocId second = OpenFile(state, "/users/user/other.txt", 11);
   const DialogId one = Through(state, state.SaveAs(first)).front().dialog;
   const DialogId two = Through(state, state.SaveAs(second)).front().dialog;
   const DialogId three = state.OpenWindow().front().dialog;

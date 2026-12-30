@@ -100,16 +100,25 @@ class Drawing {
   [[nodiscard]] ResolvedFrame Resolved(
       const solibre::display::Tree &tree, const Inputs &inputs = {},
       std::optional<solibre::display::NodeId> tooltip = std::nullopt) {
-    const solibre::display::Layout layout = solibre::display::LayOut(
-        tree,
-        {static_cast<double>(tree.Width()), static_cast<double>(tree.Height())},
-        theme_, layouter_);
+    const solibre::display::Layout layout =
+        solibre::display::LayOut(tree,
+                                 {.width = static_cast<double>(tree.Width()),
+                                  .height = static_cast<double>(tree.Height())},
+                                 theme_, layouter_);
     ResolvedFrame frame;
-    solibre::display::ResolveFrame(
-        FrameInputs{&tree, &layout, &theme_, variant_, &layouter_, nullptr, 0,
-                    inputs.states, inputs.fields, inputs.scrolls, nullptr,
-                    inputs.grids},
-        frame);
+    solibre::display::ResolveFrame(FrameInputs{.tree = &tree,
+                                               .layout = &layout,
+                                               .theme = &theme_,
+                                               .variant = variant_,
+                                               .text = &layouter_,
+                                               .motion = nullptr,
+                                               .now = 0,
+                                               .states = inputs.states,
+                                               .fields = inputs.fields,
+                                               .scrolls = inputs.scrolls,
+                                               .areas = nullptr,
+                                               .grids = inputs.grids},
+                                   frame);
     if (tooltip) {
       frame.tooltip = solibre::display::ResolveTooltip(
           frame, tree, *tooltip, theme_, variant_, layouter_);
@@ -214,14 +223,25 @@ class ClientScene {
  public:
   ClientScene() : trees_(1), client_("Notes", 3) {
     // The worker's `hello` comes first, as it does.
-    static_cast<void>(client_.Handle(app::Hello{12, 12}));
+    static_cast<void>(
+        client_.Handle(app::Hello{.min_version = 12, .max_version = 12}));
     Feed(trees_, client_.Handle(app::Session{0}).send);
-    Feed(trees_, client_
-                     .Handle(app::Region{1, solibre::display::kButtonRegion,
-                                         app::RegionKind::kClicked})
-                     .send);
-    Feed(trees_, client_.Handle(app::Key{1, 0x48, "H", true}).send);
-    Feed(trees_, client_.Handle(app::Key{1, 0x69, "i", true}).send);
+    Feed(trees_,
+         client_
+             .Handle(app::Region{.window = 1,
+                                 .region = solibre::display::kButtonRegion,
+                                 .kind = app::RegionKind::kClicked})
+             .send);
+    Feed(trees_,
+         client_
+             .Handle(app::Key{
+                 .window = 1, .keysym = 0x48, .text = "H", .pressed = true})
+             .send);
+    Feed(trees_,
+         client_
+             .Handle(app::Key{
+                 .window = 1, .keysym = 0x69, .text = "i", .pressed = true})
+             .send);
   }
 
   [[nodiscard]] const solibre::display::Tree &Tree() const {
@@ -260,7 +280,14 @@ void TestTheClientsWindowMatchesItsReferenceAtScaleOneAndAHalf() {
 // token, a concrete value and a name nothing has.
 void TestTheTokensCaseMatchesItsReference() {
   SceneTrees trees(1);
-  Expect(trees.Apply(app::CreateWindow{1, "tokens", 256, 160, 64, 64, false})
+  Expect(trees
+             .Apply(app::CreateWindow{.window = 1,
+                                      .title = "tokens",
+                                      .width = 256,
+                                      .height = 160,
+                                      .min_width = 64,
+                                      .min_height = 64,
+                                      .resizable = false})
              .has_value());
   const std::vector<std::string> fills = {"button.fill", "accent", "#e04040",
                                           "mystery"};
@@ -289,7 +316,14 @@ void TestTheAlphaSurfaceCaseMatchesItsReference() {
   constexpr std::uint32_t kIconHeight = 8;
   constexpr std::uint32_t kFull = 255;
   SceneTrees trees(1);
-  Expect(trees.Apply(app::CreateWindow{1, "alpha", 128, 64, 64, 64, false})
+  Expect(trees
+             .Apply(app::CreateWindow{.window = 1,
+                                      .title = "alpha",
+                                      .width = 128,
+                                      .height = 64,
+                                      .min_width = 64,
+                                      .min_height = 64,
+                                      .resizable = false})
              .has_value());
   const std::vector<std::string> fills = {"button.fill", "accent"};
   for (std::uint32_t i = 0; i < 2; ++i) {
@@ -400,7 +434,14 @@ void ControlsCase(Variant variant, const std::string &name) {
   using solibre::display::NodeId;
   using solibre::display::TextLayout;
   SceneTrees trees(1);
-  Expect(trees.Apply(app::CreateWindow{1, "controls", 480, 320, 64, 64, false})
+  Expect(trees
+             .Apply(app::CreateWindow{.window = 1,
+                                      .title = "controls",
+                                      .width = 480,
+                                      .height = 320,
+                                      .min_width = 64,
+                                      .min_height = 64,
+                                      .resizable = false})
              .has_value());
   const std::array<const char *, 5> labels{"Normal", "Hovered", "Pressed",
                                            "Disabled", "Focused"};
@@ -436,7 +477,8 @@ void ControlsCase(Variant variant, const std::string &name) {
     shown.selection = field.Selection();
     return shown;
   };
-  const Image image = drawing.Whole(tree, {&states, &fields});
+  const Image image =
+      drawing.Whole(tree, {.states = &states, .fields = &fields});
   Expect(image.width == 480 && image.height == 320);
   Expect(MatchesReference(name, image));
 }
@@ -469,19 +511,51 @@ void AddChoice(SceneTrees &trees, std::uint32_t node, std::uint32_t parent,
 void DrawSelectMenu(Drawing &drawing, Image &image, int x, int y) {
   constexpr int kMenuWidth = 160;
   constexpr int kMenuHeight = 115;
-  auto menu = solibre::display::PopUpMenu::Make(
-      {{1, "Red", true, "", true, false},
-       {2, "Green", true, "", true, false},
-       {3, "Blue", true, "", true, true},
-       {0, "", true, "", false, false},
-       {4, "Purple", false, "", true, false}});
+  auto menu = solibre::display::PopUpMenu::Make({{.item = 1,
+                                                  .title = "Red",
+                                                  .enabled = true,
+                                                  .shortcut = "",
+                                                  .checkable = true,
+                                                  .checked = false},
+                                                 {.item = 2,
+                                                  .title = "Green",
+                                                  .enabled = true,
+                                                  .shortcut = "",
+                                                  .checkable = true,
+                                                  .checked = false},
+                                                 {.item = 3,
+                                                  .title = "Blue",
+                                                  .enabled = true,
+                                                  .shortcut = "",
+                                                  .checkable = true,
+                                                  .checked = true},
+                                                 {.item = 0,
+                                                  .title = "",
+                                                  .enabled = true,
+                                                  .shortcut = "",
+                                                  .checkable = false,
+                                                  .checked = false},
+                                                 {.item = 4,
+                                                  .title = "Purple",
+                                                  .enabled = false,
+                                                  .shortcut = "",
+                                                  .checkable = true,
+                                                  .checked = false}});
   Expect(menu.has_value());
   SceneTrees trees(2);
-  Expect(
-      trees
-          .Apply(app::CreateWindow{2, "menu", kMenuWidth, kMenuHeight, 64, 64,
-                                   false, app::WindowKind::kNormal, 0, 0, -1})
-          .has_value());
+  Expect(trees
+             .Apply(app::CreateWindow{.window = 2,
+                                      .title = "menu",
+                                      .width = kMenuWidth,
+                                      .height = kMenuHeight,
+                                      .min_width = 64,
+                                      .min_height = 64,
+                                      .resizable = false,
+                                      .kind = app::WindowKind::kNormal,
+                                      .x = 0,
+                                      .y = 0,
+                                      .anchor = -1})
+             .has_value());
   for (const app::FromApp &message : menu->Build(2)) {
     Expect(trees.Apply(message).has_value());
   }
@@ -491,12 +565,15 @@ void DrawSelectMenu(Drawing &drawing, Image &image, int x, int y) {
       (static_cast<std::size_t>(y) * static_cast<std::size_t>(image.width)) +
       static_cast<std::size_t>(x);
   solibre::display::DrawList list;
-  const solibre::display::Region region(
-      solibre::display::PixelRect{0, 0, kMenuWidth, kMenuHeight});
+  const solibre::display::Region region(solibre::display::PixelRect{
+      .x = 0, .y = 0, .width = kMenuWidth, .height = kMenuHeight});
   solibre::display::DrawFrame(list, frame, region);
   solibre::display::CpuRenderer renderer;
-  solibre::display::PixelTarget target{std::span(image.pixels).subspan(offset),
-                                       kMenuWidth, kMenuHeight, image.width};
+  solibre::display::PixelTarget target{
+      .pixels = std::span(image.pixels).subspan(offset),
+      .width = kMenuWidth,
+      .height = kMenuHeight,
+      .stride = image.width};
   renderer.Render(list, region, target);
 }
 
@@ -508,23 +585,31 @@ void ChoicesCase(Variant variant, const std::string &name) {
   using app::ChoiceShape;
   using app::ChoiceState;
   SceneTrees trees(1);
-  Expect(
-      trees.Apply(app::CreateWindow{1, "controls 2", 480, 320, 64, 64, false})
-          .has_value());
+  Expect(trees
+             .Apply(app::CreateWindow{.window = 1,
+                                      .title = "controls 2",
+                                      .width = 480,
+                                      .height = 320,
+                                      .min_width = 64,
+                                      .min_height = 64,
+                                      .resizable = false})
+             .has_value());
   struct Row {
     ChoiceState state;
     const char *label;
     bool enabled;
   };
   const std::array<Row, 8> boxes{
-      {{ChoiceState::kOff, "Off", true},
-       {ChoiceState::kOn, "On", true},
-       {ChoiceState::kMixed, "Mixed", true},
-       {ChoiceState::kOn, "Hovered", true},
-       {ChoiceState::kOn, "Focused", true},
-       {ChoiceState::kOff, "Disabled off", false},
-       {ChoiceState::kOn, "Disabled on", false},
-       {ChoiceState::kMixed, "Disabled mixed", false}}};
+      {{.state = ChoiceState::kOff, .label = "Off", .enabled = true},
+       {.state = ChoiceState::kOn, .label = "On", .enabled = true},
+       {.state = ChoiceState::kMixed, .label = "Mixed", .enabled = true},
+       {.state = ChoiceState::kOn, .label = "Hovered", .enabled = true},
+       {.state = ChoiceState::kOn, .label = "Focused", .enabled = true},
+       {.state = ChoiceState::kOff, .label = "Disabled off", .enabled = false},
+       {.state = ChoiceState::kOn, .label = "Disabled on", .enabled = false},
+       {.state = ChoiceState::kMixed,
+        .label = "Disabled mixed",
+        .enabled = false}}};
   for (std::uint32_t i = 0; i < boxes.size(); ++i) {
     const Row &row = boxes.at(i);
     AddChoice(trees, i + 1, 0, 16, 16 + (static_cast<int>(i) * 32),
@@ -532,10 +617,11 @@ void ChoicesCase(Variant variant, const std::string &name) {
   }
   Expect(trees.Apply(Added(20, app::NodeKind::kBox)).has_value());
   Expect(trees.Apply(Placed<app::SetBox>(20, 240, 16, 200, 140)).has_value());
-  const std::array<Row, 4> radios{{{ChoiceState::kOff, "First", true},
-                                   {ChoiceState::kOn, "Second", true},
-                                   {ChoiceState::kOff, "Third", true},
-                                   {ChoiceState::kOn, "Disabled on", false}}};
+  const std::array<Row, 4> radios{
+      {{.state = ChoiceState::kOff, .label = "First", .enabled = true},
+       {.state = ChoiceState::kOn, .label = "Second", .enabled = true},
+       {.state = ChoiceState::kOff, .label = "Third", .enabled = true},
+       {.state = ChoiceState::kOn, .label = "Disabled on", .enabled = false}}};
   for (std::uint32_t i = 0; i < radios.size(); ++i) {
     const Row &row = radios.at(i);
     AddChoice(trees, 21 + i, 20, 0, static_cast<int>(i) * 32,
@@ -547,7 +633,7 @@ void ChoicesCase(Variant variant, const std::string &name) {
   const auto &tree = trees.Committed(1)->tree;
   Drawing drawing(variant, 1);
   const solibre::display::StatesOf states = StatesOfCase(4, 0, 5, 22);
-  Image image = drawing.Whole(tree, {&states});
+  Image image = drawing.Whole(tree, {.states = &states});
   DrawSelectMenu(drawing, image, 240, 200);
   Expect(image.width == 480 && image.height == 320);
   Expect(MatchesReference(name, image));
@@ -563,9 +649,15 @@ void TestTheChoicesCaseMatchesItsReferences() {
 // the content beside them with a button.
 void TestTheSplitViewCaseMatchesItsReference() {
   SceneTrees trees(1);
-  Expect(
-      trees.Apply(app::CreateWindow{1, "split view", 480, 200, 64, 64, false})
-          .has_value());
+  Expect(trees
+             .Apply(app::CreateWindow{.window = 1,
+                                      .title = "split view",
+                                      .width = 480,
+                                      .height = 200,
+                                      .min_width = 64,
+                                      .min_height = 64,
+                                      .resizable = false})
+             .has_value());
   Expect(trees.Apply(Added(2, app::NodeKind::kBox)).has_value());
   auto row = Placed<app::SetBox>(2, 0, 0, 480, 200);
   row.direction = app::Direction::kRow;
@@ -591,7 +683,7 @@ void TestTheSplitViewCaseMatchesItsReference() {
   const auto &tree = trees.Committed(1)->tree;
   Drawing drawing(Variant::kLight, 1);
   const solibre::display::StatesOf states = StatesOfCase(4, 0, 0, 0);
-  const Image image = drawing.Whole(tree, {&states});
+  const Image image = drawing.Whole(tree, {.states = &states});
   Expect(image.width == 480 && image.height == 200);
   Expect(MatchesReference("split-view", image));
 }
@@ -600,28 +692,42 @@ void TestTheSplitViewCaseMatchesItsReference() {
 // button at the window's bottom edge, above it.
 void TestTheTooltipCasesMatchTheirReferences() {
   SceneTrees trees(1);
-  Expect(trees.Apply(app::CreateWindow{1, "tooltip", 320, 160, 64, 64, false})
+  Expect(trees
+             .Apply(app::CreateWindow{.window = 1,
+                                      .title = "tooltip",
+                                      .width = 320,
+                                      .height = 160,
+                                      .min_width = 64,
+                                      .min_height = 64,
+                                      .resizable = false})
              .has_value());
   AddButton(trees, 2, 20, 12, "Hover me", true);
   AddButton(trees, 3, 200, 124, "At the edge", true);
-  Expect(trees.Apply(app::SetTooltip{1, 2, "A tooltip below", -1}).has_value());
-  Expect(trees
-             .Apply(app::SetTooltip{
-                 1, 3,
-                 "A tooltip above the button at the window's edge, which is "
-                 "too long to "
-                 "fit the window's width and ends in an ellipsis",
-                 -1})
-             .has_value());
+  Expect(
+      trees
+          .Apply(app::SetTooltip{
+              .window = 1, .node = 2, .text = "A tooltip below", .beside = -1})
+          .has_value());
+  Expect(
+      trees
+          .Apply(app::SetTooltip{
+              .window = 1,
+              .node = 3,
+              .text =
+                  "A tooltip above the button at the window's edge, which is "
+                  "too long to "
+                  "fit the window's width and ends in an ellipsis",
+              .beside = -1})
+          .has_value());
   (void)trees.Commit();
   const auto &tree = trees.Committed(1)->tree;
   Drawing drawing(Variant::kLight, 1);
   const solibre::display::StatesOf states = StatesOfCase(2, 0, 0, 0);
-  const Image below = drawing.Whole(tree, {&states}, 2);
+  const Image below = drawing.Whole(tree, {.states = &states}, 2);
   Expect(below.width == 320 && below.height == 160);
   Expect(MatchesReference("tooltip", below));
   const solibre::display::StatesOf other = StatesOfCase(3, 0, 0, 0);
-  const Image above = drawing.Whole(tree, {&other}, 3);
+  const Image above = drawing.Whole(tree, {.states = &other}, 3);
   Expect(MatchesReference("tooltip-edge", above));
 }
 
@@ -662,7 +768,14 @@ Image SwitchCase(double scale) {
   using solibre::display::ControlStates;
   using solibre::display::NodeId;
   SceneTrees trees(1);
-  Expect(trees.Apply(app::CreateWindow{1, "switch", 240, 160, 64, 64, false})
+  Expect(trees
+             .Apply(app::CreateWindow{.window = 1,
+                                      .title = "switch",
+                                      .width = 240,
+                                      .height = 160,
+                                      .min_width = 64,
+                                      .min_height = 64,
+                                      .resizable = false})
              .has_value());
   AddSwitchPanel(trees, 1, 0);
   AddSwitchPanel(trees, 11, 120);
@@ -678,8 +791,8 @@ Image SwitchCase(double scale) {
   };
   Drawing light(Variant::kLight, scale);
   Drawing dark(Variant::kDark, scale);
-  const Image left = light.Whole(tree, {&states});
-  const Image right = dark.Whole(tree, {&states});
+  const Image left = light.Whole(tree, {.states = &states});
+  const Image right = dark.Whole(tree, {.states = &states});
   return WithColumnsFrom(left, right, left.width / 2);
 }
 
@@ -718,9 +831,15 @@ void AddSwitchRow(SceneTrees &trees, std::uint32_t node, int y,
 // An enabled switch with its text and one disabled through its row.
 Image SwitchTextCase(Variant variant) {
   SceneTrees trees(1);
-  Expect(
-      trees.Apply(app::CreateWindow{1, "switch text", 216, 80, 64, 64, false})
-          .has_value());
+  Expect(trees
+             .Apply(app::CreateWindow{.window = 1,
+                                      .title = "switch text",
+                                      .width = 216,
+                                      .height = 80,
+                                      .min_width = 64,
+                                      .min_height = 64,
+                                      .resizable = false})
+             .has_value());
   AddSwitchRow(trees, 1, 8, "Wi-Fi", true);
   AddSwitchRow(trees, 11, 44, "Wi-Fi", false);
   (void)trees.Commit();
@@ -776,7 +895,14 @@ void AddButton(SceneTrees &trees, std::uint32_t node, int x, int y,
 // disabled and enabled.
 Image DisabledLooksCase(Variant variant) {
   SceneTrees trees(1);
-  Expect(trees.Apply(app::CreateWindow{1, "disabled", 480, 160, 64, 64, false})
+  Expect(trees
+             .Apply(app::CreateWindow{.window = 1,
+                                      .title = "disabled",
+                                      .width = 480,
+                                      .height = 160,
+                                      .min_width = 64,
+                                      .min_height = 64,
+                                      .resizable = false})
              .has_value());
   const std::array<std::pair<const char *, const char *>, 4> texts{
       {{"Body", "text.body"},
@@ -830,7 +956,14 @@ void AddLinkedLabel(SceneTrees &trees, std::uint32_t node, int y,
 // button, the second to a disabled one, the third to nothing.
 Image LinkedLabelsCase(Variant variant) {
   SceneTrees trees(1);
-  Expect(trees.Apply(app::CreateWindow{1, "labels", 240, 136, 64, 64, false})
+  Expect(trees
+             .Apply(app::CreateWindow{.window = 1,
+                                      .title = "labels",
+                                      .width = 240,
+                                      .height = 136,
+                                      .min_width = 64,
+                                      .min_height = 64,
+                                      .resizable = false})
              .has_value());
   AddRoleButton(trees, 2, 140, 8, "Open", "button.fill", "button.text", true);
   AddRoleButton(trees, 4, 140, 48, "Open", "button.fill", "button.text", false);
@@ -890,7 +1023,14 @@ void AddList(SceneTrees &trees, std::uint32_t node, int x, int width,
 // to 47 not built, which are drawn as placeholders, and its indicator.
 void TestTheListCaseMatchesItsReference() {
   SceneTrees trees(1);
-  Expect(trees.Apply(app::CreateWindow{1, "list", 320, 320, 64, 64, false})
+  Expect(trees
+             .Apply(app::CreateWindow{.window = 1,
+                                      .title = "list",
+                                      .width = 320,
+                                      .height = 320,
+                                      .min_width = 64,
+                                      .min_height = 64,
+                                      .resizable = false})
              .has_value());
   AddList(trees, 1, 16, 288, {40, 41, 42, 43, 44, 48});
   (void)trees.Commit();
@@ -900,10 +1040,15 @@ void TestTheListCaseMatchesItsReference() {
     if (node != 1) {
       return std::nullopt;
     }
-    return solibre::display::ScrollShown{40.0 * 32, 1, 0, false, false};
+    return solibre::display::ScrollShown{.offset = 40.0 * 32,
+                                         .indicator = 1,
+                                         .bar = 0,
+                                         .thumb_hover = false,
+                                         .thumb_pressed = false};
   };
-  const Image image =
-      drawing.Whole(trees.Committed(1)->tree, {nullptr, nullptr, &scrolls});
+  const Image image = drawing.Whole(
+      trees.Committed(1)->tree,
+      {.states = nullptr, .fields = nullptr, .scrolls = &scrolls});
   Expect(image.width == 320 && image.height == 320);
   Expect(MatchesReference("list", image));
 }
@@ -912,7 +1057,14 @@ void TestTheListCaseMatchesItsReference() {
 // shown, the thumb normal, hovered and pressed.
 void TestTheScrollBarCaseMatchesItsReference() {
   SceneTrees trees(1);
-  Expect(trees.Apply(app::CreateWindow{1, "bar", 480, 320, 64, 64, false})
+  Expect(trees
+             .Apply(app::CreateWindow{.window = 1,
+                                      .title = "bar",
+                                      .width = 480,
+                                      .height = 320,
+                                      .min_width = 64,
+                                      .min_height = 64,
+                                      .resizable = false})
              .has_value());
   for (std::uint32_t i = 0; i < 3; ++i) {
     AddList(trees, i + 1, 16 + (static_cast<int>(i) * 154), 144,
@@ -925,10 +1077,15 @@ void TestTheScrollBarCaseMatchesItsReference() {
     if (node < 1 || node > 3) {
       return std::nullopt;
     }
-    return solibre::display::ScrollShown{40.0 * 32, 0, 1, node == 2, node == 3};
+    return solibre::display::ScrollShown{.offset = 40.0 * 32,
+                                         .indicator = 0,
+                                         .bar = 1,
+                                         .thumb_hover = node == 2,
+                                         .thumb_pressed = node == 3};
   };
-  const Image image =
-      drawing.Whole(trees.Committed(1)->tree, {nullptr, nullptr, &scrolls});
+  const Image image = drawing.Whole(
+      trees.Committed(1)->tree,
+      {.states = nullptr, .fields = nullptr, .scrolls = &scrolls});
   Expect(image.width == 480 && image.height == 320);
   Expect(MatchesReference("scroll-bar", image));
 }
@@ -939,19 +1096,24 @@ void TestTheScrollBarCaseMatchesItsReference() {
 void ExpectDamageFramesMatch(Variant variant, double scale) {
   SceneTrees trees(scale);
   Client client("Notes", 3);
-  static_cast<void>(client.Handle(app::Hello{12, 12}));
+  static_cast<void>(
+      client.Handle(app::Hello{.min_version = 12, .max_version = 12}));
   Feed(trees, client.Handle(app::Session{0}).send);
   Drawing drawing(variant, scale);
   ResolvedFrame held_frame = drawing.Resolved(trees.Committed(1)->tree);
   Image held = drawing.Whole(trees.Committed(1)->tree);
+  const app::Region click{.window = 1,
+                          .region = solibre::display::kButtonRegion,
+                          .kind = app::RegionKind::kClicked};
   std::vector<app::FromWorker> events;
-  events.emplace_back(app::Region{1, solibre::display::kButtonRegion,
-                                  app::RegionKind::kClicked});
-  events.emplace_back(app::Key{1, 0x48, "H", true});
-  events.emplace_back(app::Key{1, 0x69, "i", true});
-  events.emplace_back(app::Region{1, solibre::display::kButtonRegion,
-                                  app::RegionKind::kClicked});
-  events.emplace_back(app::Key{1, 0xFF08, "\b", true});
+  events.emplace_back(click);
+  events.emplace_back(
+      app::Key{.window = 1, .keysym = 0x48, .text = "H", .pressed = true});
+  events.emplace_back(
+      app::Key{.window = 1, .keysym = 0x69, .text = "i", .pressed = true});
+  events.emplace_back(click);
+  events.emplace_back(
+      app::Key{.window = 1, .keysym = 0xFF08, .text = "\b", .pressed = true});
   for (const app::FromWorker &event : events) {
     const solibre::display::CommitResult result =
         Feed(trees, client.Handle(event).send);
@@ -990,7 +1152,14 @@ Image GridCase(double scale, Variant variant = Variant::kLight,
   using solibre::display::GridPlace;
   using solibre::display::GridView;
   SceneTrees trees(1);
-  Expect(trees.Apply(app::CreateWindow{1, "grid", 400, 240, 64, 64, false})
+  Expect(trees
+             .Apply(app::CreateWindow{.window = 1,
+                                      .title = "grid",
+                                      .width = 400,
+                                      .height = 240,
+                                      .min_width = 64,
+                                      .min_height = 64,
+                                      .resizable = false})
              .has_value());
   AddField(trees, 2, 8, 8, "", "Formula", true);
   AddField(trees, 3, 8, 8, "", "", true);
@@ -1014,7 +1183,8 @@ Image GridCase(double scale, Variant variant = Variant::kLight,
   GridGroup group(allocator);
   const auto put = [&](std::uint32_t row, std::uint32_t column,
                        std::string_view text, app::CellKind kind) {
-    Expect(group.Add({row, column, kind, text}));
+    Expect(
+        group.Add({.row = row, .column = column, .kind = kind, .text = text}));
   };
   put(0, 0, "Item", app::CellKind::kStart);
   put(0, 1, "Count", app::CellKind::kEnd);
@@ -1031,7 +1201,7 @@ Image GridCase(double scale, Variant variant = Variant::kLight,
   GridDrawn drawn;
   GridView view(100, 12);
   view.SetBox(384, 192, 0);
-  drawn.Select({2, 1});
+  drawn.Select({.row = 2, .column = 1});
   drawn.SetPending("=A1+", true, false);
   const solibre::display::TextMeasure measure = [&](std::string_view text) {
     return drawing.Width(text);
@@ -1047,7 +1217,10 @@ Image GridCase(double scale, Variant variant = Variant::kLight,
     place.bar = 2;
     return place;
   };
-  const Image image = drawing.Whole(tree, {&states, nullptr, nullptr, &grids});
+  const Image image = drawing.Whole(tree, {.states = &states,
+                                           .fields = nullptr,
+                                           .scrolls = nullptr,
+                                           .grids = &grids});
   Expect(image.width == static_cast<int>(400 * scale));
   return image;
 }
@@ -1069,9 +1242,15 @@ void TestAFocusedGridWithItsRingOffLooksAsWithItOn() {
 // A focused grid of no rows and twelve columns, as a client can send one.
 Image EmptyGridCase(Variant variant) {
   SceneTrees trees(1);
-  Expect(
-      trees.Apply(app::CreateWindow{1, "empty grid", 200, 100, 64, 64, false})
-          .has_value());
+  Expect(trees
+             .Apply(app::CreateWindow{.window = 1,
+                                      .title = "empty grid",
+                                      .width = 200,
+                                      .height = 100,
+                                      .min_width = 64,
+                                      .min_height = 64,
+                                      .resizable = false})
+             .has_value());
   AddField(trees, 2, 8, 8, "", "Formula", true);
   Expect(trees.Apply(Added(4, app::NodeKind::kGrid)).has_value());
   auto grid = Placed<app::SetGrid>(4, 8, 40, 184, 52);
@@ -1083,7 +1262,7 @@ Image EmptyGridCase(Variant variant) {
   (void)trees.Commit();
   Drawing drawing(variant, 1);
   const solibre::display::StatesOf states = StatesOfCase(0, 0, 4, 0);
-  return drawing.Whole(trees.Committed(1)->tree, {&states});
+  return drawing.Whole(trees.Committed(1)->tree, {.states = &states});
 }
 
 // Covers: toolkit-polish R23, Q1: a focused grid with no rows draws the focus
@@ -1113,7 +1292,14 @@ void AddShapedBox(SceneTrees &trees, std::uint32_t node, int x, int y,
 // button whose top-left corner is square, so its ring is square there.
 Image BoxShapesCase(Variant variant) {
   SceneTrees trees(1);
-  Expect(trees.Apply(app::CreateWindow{1, "shapes", 464, 168, 64, 64, false})
+  Expect(trees
+             .Apply(app::CreateWindow{.window = 1,
+                                      .title = "shapes",
+                                      .width = 464,
+                                      .height = 168,
+                                      .min_width = 64,
+                                      .min_height = 64,
+                                      .resizable = false})
              .has_value());
   constexpr std::uint8_t kTopLeft = 1;
   constexpr std::uint8_t kTopCorners = 3;
@@ -1133,7 +1319,7 @@ Image BoxShapesCase(Variant variant) {
   (void)trees.Commit();
   Drawing drawing(variant, 1);
   const solibre::display::StatesOf states = StatesOfCase(0, 0, 5, 0);
-  return drawing.Whole(trees.Committed(1)->tree, {&states});
+  return drawing.Whole(trees.Committed(1)->tree, {.states = &states});
 }
 
 // Covers: toolkit-polish R53, Q1: a container with one corner rounded, the
@@ -1156,7 +1342,7 @@ Image WholeFocused(Drawing &drawing, SceneTrees &trees,
         control.focus = focused.contains(node);
         return control;
       };
-  return drawing.Whole(trees.Committed(1)->tree, {&states}, 8);
+  return drawing.Whole(trees.Committed(1)->tree, {.states = &states}, 8);
 }
 
 // A button of the toolkit's look at (x, y) of `width` by 32 under `parent`.
@@ -1187,9 +1373,15 @@ void AddPanel(SceneTrees &trees, std::uint32_t node, std::uint32_t parent,
 // a tooltip, and a button's under an overlaid box.
 Image RingOrderCase(Variant variant) {
   SceneTrees trees(1);
-  Expect(
-      trees.Apply(app::CreateWindow{1, "ring-order", 464, 176, 64, 64, false})
-          .has_value());
+  Expect(trees
+             .Apply(app::CreateWindow{.window = 1,
+                                      .title = "ring-order",
+                                      .width = 464,
+                                      .height = 176,
+                                      .min_width = 64,
+                                      .min_height = 64,
+                                      .resizable = false})
+             .has_value());
   AddField(trees, 2, 16, 16, "Focused", "", true);
   AddPanel(trees, 3, 0, {16, 48, 220, 24}, 0);
   Expect(trees.Apply(Added(4, app::NodeKind::kScroll)).has_value());
@@ -1197,7 +1389,11 @@ Image RingOrderCase(Variant variant) {
   AddPanel(trees, 5, 4, {0, 0, 100, 40}, 0);
   AddInnerButton(trees, 6, 5, 0, 4, 84);
   AddButton(trees, 8, 372, 16, "Tip", true);
-  Expect(trees.Apply(app::SetTooltip{1, 8, "A tooltip over the ring", -1})
+  Expect(trees
+             .Apply(app::SetTooltip{.window = 1,
+                                    .node = 8,
+                                    .text = "A tooltip over the ring",
+                                    .beside = -1})
              .has_value());
   AddInnerButton(trees, 9, 0, 372, 60, 84);
   AddPanel(trees, 12, 0, {16, 100, 220, 68}, 0);
@@ -1281,9 +1477,15 @@ void AddShortBarPanel(SceneTrees &trees, std::uint32_t node,
 // and one hidden.
 Image ShortBarsCase(Variant variant) {
   SceneTrees trees(1);
-  Expect(
-      trees.Apply(app::CreateWindow{1, "short bars", 488, 168, 64, 64, false})
-          .has_value());
+  Expect(trees
+             .Apply(app::CreateWindow{.window = 1,
+                                      .title = "short bars",
+                                      .width = 488,
+                                      .height = 168,
+                                      .min_width = 64,
+                                      .min_height = 64,
+                                      .resizable = false})
+             .has_value());
   AddShortBarPanel(trees, 10, {16, 24, 220, 48}, "12 items", false);
   AddShortBarPanel(trees, 20, {252, 24, 220, 48},
                    "Copied 12 items to the Documents folder", false);
@@ -1366,7 +1568,14 @@ void AddFullBar(SceneTrees &trees, std::uint32_t node, std::uint32_t parent,
 // widgets of a small and of a large bar, too long to fit.
 Image FullBarsCase(Variant variant) {
   SceneTrees trees(1);
-  Expect(trees.Apply(app::CreateWindow{1, "full bars", 360, 176, 64, 64, false})
+  Expect(trees
+             .Apply(app::CreateWindow{.window = 1,
+                                      .title = "full bars",
+                                      .width = 360,
+                                      .height = 176,
+                                      .min_width = 64,
+                                      .min_height = 64,
+                                      .resizable = false})
              .has_value());
   Expect(trees.Apply(Added(1, app::NodeKind::kBox)).has_value());
   auto parent = Placed<app::SetBox>(1, 0, 0, 360, 176);
@@ -1435,7 +1644,14 @@ void AddSidebarSearchPane(SceneTrees &trees, std::uint32_t node, int x,
 // width between the pane's padding.
 Image SidebarSearchCase(Variant variant) {
   SceneTrees trees(1);
-  Expect(trees.Apply(app::CreateWindow{1, "sidebar", 460, 64, 64, 64, false})
+  Expect(trees
+             .Apply(app::CreateWindow{.window = 1,
+                                      .title = "sidebar",
+                                      .width = 460,
+                                      .height = 64,
+                                      .min_width = 64,
+                                      .min_height = 64,
+                                      .resizable = false})
              .has_value());
   AddSidebarSearchPane(trees, 10, 0, 160);
   AddSidebarSearchPane(trees, 20, 160, 300);

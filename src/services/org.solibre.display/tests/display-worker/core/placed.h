@@ -31,7 +31,28 @@ template <typename Message>
                                                   protocol::app::NodeKind kind,
                                                   std::uint32_t parent = 0,
                                                   std::uint32_t row = 0) {
-  return protocol::app::NodeAdd{1, node, parent, kind, row, 0};
+  return protocol::app::NodeAdd{.window = 1,
+                                .node = node,
+                                .parent = parent,
+                                .kind = kind,
+                                .row = row,
+                                .before = 0};
+}
+
+/// The least minimum width and height a window may have, in units.
+inline constexpr int kLeastWindowMinimum = 64;
+
+/// The message that opens window 1, titled `t`, `width` by `height` units and
+/// not resizable, with the least minimum size.
+[[nodiscard]] inline protocol::app::CreateWindow FixedWindow(int width,
+                                                             int height) {
+  return protocol::app::CreateWindow{.window = 1,
+                                     .title = "t",
+                                     .width = width,
+                                     .height = height,
+                                     .min_width = kLeastWindowMinimum,
+                                     .min_height = kLeastWindowMinimum,
+                                     .resizable = false};
 }
 
 }  // namespace solibre::display::testing

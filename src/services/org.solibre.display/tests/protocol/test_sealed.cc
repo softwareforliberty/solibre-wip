@@ -89,7 +89,7 @@ std::optional<PageAndTwo> MadePageAndTwo() {
   if (!one || !two) {
     return std::nullopt;
   }
-  return PageAndTwo{*std::move(one), *std::move(two)};
+  return PageAndTwo{.one = *std::move(one), .two = *std::move(two)};
 }
 
 void TestMakeSealedGivesASealedMappedBuffer() {

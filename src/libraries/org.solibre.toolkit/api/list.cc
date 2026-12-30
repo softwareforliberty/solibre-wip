@@ -202,7 +202,7 @@ void List::Build(std::uint32_t row) {
   }
   if (!box->Add(std::move(content)) ||
       !Node().State().Adopt(box->Node().State(),
-                            detail::Placement{nullptr, row})) {
+                            detail::Placement{.before = nullptr, .row = row})) {
     Notify(row);
     return;
   }

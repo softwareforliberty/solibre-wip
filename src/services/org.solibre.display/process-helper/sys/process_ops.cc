@@ -374,7 +374,9 @@ std::expected<std::int32_t, int> ProcessTable::Adopt(pid_t pid,
     // it and says nothing.
     return std::unexpected(errno);
   }
-  children_.emplace(pid, Child{std::move(pidfd), uid, std::move(gate_write)});
+  children_.emplace(pid, Child{.pidfd = std::move(pidfd),
+                               .uid = uid,
+                               .gate = std::move(gate_write)});
   return pid;
 }
 
@@ -412,7 +414,8 @@ bool ProcessTable::Claim(std::int32_t pid, Program program) {
 std::vector<std::int32_t> ProcessTable::Gone() {
   std::vector<std::int32_t> gone;
   for (auto claim = claimed_.begin(); claim != claimed_.end();) {
-    pollfd exited{claim->second.pidfd.Get(), POLLIN, 0};
+    pollfd exited{
+        .fd = claim->second.pidfd.Get(), .events = POLLIN, .revents = 0};
     if (::poll(&exited, 1, 0) > 0) {
       gone.push_back(claim->first);
       claim = claimed_.erase(claim);
@@ -441,11 +444,11 @@ std::vector<ReapedProcess> ProcessTable::Reap() {
     if (children_.erase(info.si_pid) == 0) {
       continue;  // Not one the helper reported to the core: say nothing.
     }
-    reaped.push_back({info.si_pid,
-                      info.si_code == CLD_EXITED
-                          ? protocol::processes::EndedHow::kExited
-                          : protocol::processes::EndedHow::kKilled,
-                      info.si_status});
+    reaped.push_back({.pid = info.si_pid,
+                      .how = info.si_code == CLD_EXITED
+                                 ? protocol::processes::EndedHow::kExited
+                                 : protocol::processes::EndedHow::kKilled,
+                      .value = info.si_status});
   }
 }
 
@@ -475,11 +478,11 @@ std::optional<ProcessTable::Child> ProcessTable::Verify(
   if (!pidfd.Valid()) {
     return std::nullopt;
   }
-  pollfd exited{pidfd.Get(), POLLIN, 0};
+  pollfd exited{.fd = pidfd.Get(), .events = POLLIN, .revents = 0};
   if (ReadStatus(path) != before || ::poll(&exited, 1, 0) != 0) {
     return std::nullopt;
   }
-  return Child{std::move(pidfd), *before, {}};
+  return Child{.pidfd = std::move(pidfd), .uid = *before, .gate = {}};
 }
 
 bool ProcessTable::EndIfOurs(const std::string &name) const {

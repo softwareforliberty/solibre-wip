@@ -17,8 +17,8 @@ using solibre::desktop::SystemInfo;
 using solibre::testing::Expect;
 
 void TestAboutSolibreShowsTheEditionAndTheKernel() {
-  const AboutContent about =
-      SystemAbout(SystemInfo{"desktop", "6.12.1", "x86_64"});
+  const AboutContent about = SystemAbout(SystemInfo{
+      .edition = "desktop", .release = "6.12.1", .machine = "x86_64"});
 
   Expect(about.title == "About Solibre");
   Expect(about.heading == "Solibre");
@@ -27,7 +27,8 @@ void TestAboutSolibreShowsTheEditionAndTheKernel() {
 }
 
 void TestAboutSolibreLeavesTheEditionLineOutWithNoEdition() {
-  const AboutContent about = SystemAbout(SystemInfo{"", "6.12.1", "x86_64"});
+  const AboutContent about = SystemAbout(
+      SystemInfo{.edition = "", .release = "6.12.1", .machine = "x86_64"});
 
   Expect(about.lines == std::vector<std::string>({"Linux 6.12.1 x86_64"}));
   Expect(about.heading == "Solibre");

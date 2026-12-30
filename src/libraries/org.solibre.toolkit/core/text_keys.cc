@@ -19,30 +19,62 @@ struct Row {
 };
 
 constexpr std::array<Row, 6> kRows{{
-    {keysym::kLeft, TextCommand::kLeft, TextCommand::kWordLeft,
-     TextCommand::kLineStart},
-    {keysym::kRight, TextCommand::kRight, TextCommand::kWordRight,
-     TextCommand::kLineEnd},
-    {keysym::kHome, TextCommand::kLineStart, std::nullopt, std::nullopt},
-    {keysym::kEnd, TextCommand::kLineEnd, std::nullopt, std::nullopt},
-    {keysym::kBackSpace, TextCommand::kBackspace, TextCommand::kWordBackspace,
-     std::nullopt},
-    {keysym::kDelete, TextCommand::kDelete, TextCommand::kWordDelete,
-     std::nullopt},
+    {.keysym = keysym::kLeft,
+     .plain = TextCommand::kLeft,
+     .alt = TextCommand::kWordLeft,
+     .super = TextCommand::kLineStart},
+    {.keysym = keysym::kRight,
+     .plain = TextCommand::kRight,
+     .alt = TextCommand::kWordRight,
+     .super = TextCommand::kLineEnd},
+    {.keysym = keysym::kHome,
+     .plain = TextCommand::kLineStart,
+     .alt = std::nullopt,
+     .super = std::nullopt},
+    {.keysym = keysym::kEnd,
+     .plain = TextCommand::kLineEnd,
+     .alt = std::nullopt,
+     .super = std::nullopt},
+    {.keysym = keysym::kBackSpace,
+     .plain = TextCommand::kBackspace,
+     .alt = TextCommand::kWordBackspace,
+     .super = std::nullopt},
+    {.keysym = keysym::kDelete,
+     .plain = TextCommand::kDelete,
+     .alt = TextCommand::kWordDelete,
+     .super = std::nullopt},
 }};
 
 // The Area keys, with Super+Up and Super+Down that a field takes too.
 constexpr std::array<Row, 4> kAreaRows{{
-    {keysym::kUp, TextCommand::kUp, std::nullopt, TextCommand::kTextStart},
-    {keysym::kDown, TextCommand::kDown, std::nullopt, TextCommand::kTextEnd},
-    {keysym::kPageUp, TextCommand::kPageUp, std::nullopt, std::nullopt},
-    {keysym::kPageDown, TextCommand::kPageDown, std::nullopt, std::nullopt},
+    {.keysym = keysym::kUp,
+     .plain = TextCommand::kUp,
+     .alt = std::nullopt,
+     .super = TextCommand::kTextStart},
+    {.keysym = keysym::kDown,
+     .plain = TextCommand::kDown,
+     .alt = std::nullopt,
+     .super = TextCommand::kTextEnd},
+    {.keysym = keysym::kPageUp,
+     .plain = TextCommand::kPageUp,
+     .alt = std::nullopt,
+     .super = std::nullopt},
+    {.keysym = keysym::kPageDown,
+     .plain = TextCommand::kPageDown,
+     .alt = std::nullopt,
+     .super = std::nullopt},
 }};
 
 // A field has no lines above or below: Super+Up and Super+Down only.
 constexpr std::array<Row, 2> kFieldRows{{
-    {keysym::kUp, std::nullopt, std::nullopt, TextCommand::kTextStart},
-    {keysym::kDown, std::nullopt, std::nullopt, TextCommand::kTextEnd},
+    {.keysym = keysym::kUp,
+     .plain = std::nullopt,
+     .alt = std::nullopt,
+     .super = TextCommand::kTextStart},
+    {.keysym = keysym::kDown,
+     .plain = std::nullopt,
+     .alt = std::nullopt,
+     .super = TextCommand::kTextEnd},
 }};
 
 std::optional<TextCommand> FromRow(const Row &row, const Modifiers &held) {

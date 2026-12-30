@@ -57,6 +57,7 @@ using solibre::display::Theme;
 using solibre::display::Variant;
 using solibre::display::protocol::app::NodeKind;
 using solibre::display::testing::FakeShaper;
+using solibre::display::testing::FixedWindow;
 using solibre::display::testing::Placed;
 using solibre::display::testing::RuleUnicode;
 using solibre::display::testing::SampleTheme;
@@ -73,8 +74,7 @@ class Scene {
         shaper_(scale),
         layouter_(shaper_, unicode_, scale),
         theme_(SampleTheme()) {
-    Expect(trees_.Apply(app::CreateWindow{1, "t", 200, 100, 64, 64, false})
-               .has_value());
+    Expect(trees_.Apply(FixedWindow(200, 100)).has_value());
   }
 
   // A box (node 0 is the root) at its place, with the fill and opacity.
@@ -94,8 +94,14 @@ class Scene {
 
   void Add(std::uint32_t node, std::uint32_t parent, NodeKind kind,
            std::uint32_t row = 0) {
-    Expect(
-        trees_.Apply(app::NodeAdd{1, node, parent, kind, row, 0}).has_value());
+    Expect(trees_
+               .Apply(app::NodeAdd{.window = 1,
+                                   .node = node,
+                                   .parent = parent,
+                                   .kind = kind,
+                                   .row = row,
+                                   .before = 0})
+               .has_value());
     added_.insert(node);
   }
 
@@ -226,14 +232,23 @@ class Scene {
                    solibre::display::Animator *motion, std::int64_t now) {
     (void)trees_.Commit();
     const auto &tree = trees_.Committed(1)->tree;
-    layout_ = solibre::display::LayOut(
-        tree,
-        {static_cast<double>(tree.Width()), static_cast<double>(tree.Height())},
-        theme_, layouter_);
-    solibre::display::ResolveFrame(
-        FrameInputs{&tree, &layout_, &theme_, variant, &layouter_, motion, now,
-                    &states_, &fields_, &scrolls_, &areas_},
-        frame);
+    layout_ =
+        solibre::display::LayOut(tree,
+                                 {.width = static_cast<double>(tree.Width()),
+                                  .height = static_cast<double>(tree.Height())},
+                                 theme_, layouter_);
+    solibre::display::ResolveFrame(FrameInputs{.tree = &tree,
+                                               .layout = &layout_,
+                                               .theme = &theme_,
+                                               .variant = variant,
+                                               .text = &layouter_,
+                                               .motion = motion,
+                                               .now = now,
+                                               .states = &states_,
+                                               .fields = &fields_,
+                                               .scrolls = &scrolls_,
+                                               .areas = &areas_},
+                                   frame);
   }
 
   SceneTrees trees_;
@@ -268,7 +283,8 @@ void TestEveryNodeIsInTreeOrderWithItsBufferAndBackground() {
   scene.Box(3, 1, 0, 0, 5, 5);
   scene.Box(2, 0, 0, 0, 10, 10);
   const ResolvedFrame frame = scene.Resolved();
-  Expect(frame.content == (PixelRect{0, 0, 200, 100}));
+  Expect(frame.content ==
+         (PixelRect{.x = 0, .y = 0, .width = 200, .height = 100}));
   Expect(frame.background.alpha == 255);
   Expect(frame.nodes.size() == 4);
   Expect(frame.nodes.at(0).id == 0);
@@ -339,6 +355,12 @@ using solibre::display::testing::SampleColour;
 
 Colour Light(ColourRole role) { return SampleColour(role, Variant::kLight); }
 
+// The states of controls that are each focused, and in no other state.
+ControlStates EachIsFocused(std::uint32_t /*id*/) {
+  return ControlStates{
+      .disabled = false, .pressed = false, .hover = false, .focus = true};
+}
+
 // The frame's node 2, a choice in the state at (0, 0) of 100 by 20 under a box,
 // resolved with the control states the case gives it.
 ResolvedFrame OneChoice(app::ChoiceShape shape, app::ChoiceState state,
@@ -358,7 +380,8 @@ ResolvedFrame OneChoice(app::ChoiceShape shape, app::ChoiceState state,
 void TestAChoicesMarkBoxIsItsLeading16UnitsCenteredOnItsHeight() {
   const ResolvedFrame box =
       OneChoice(app::ChoiceShape::kBox, app::ChoiceState::kOff);
-  Expect(Is(Node(box, 2).choice_box, {0, 2, 16, 16}));
+  Expect(
+      Is(Node(box, 2).choice_box, {.x = 0, .y = 2, .width = 16, .height = 16}));
   Expect(Node(box, 2).choice_radius == 4);
   Expect(Node(box, 2).choice_unit == 1);
   const ResolvedFrame radio =
@@ -366,7 +389,8 @@ void TestAChoicesMarkBoxIsItsLeading16UnitsCenteredOnItsHeight() {
   Expect(Node(radio, 2).choice_radius == 8);
   const ResolvedFrame twice =
       OneChoice(app::ChoiceShape::kBox, app::ChoiceState::kOff, true, {}, 2);
-  Expect(Is(Node(twice, 2).choice_box, {0, 4, 32, 32}));
+  Expect(Is(Node(twice, 2).choice_box,
+            {.x = 0, .y = 4, .width = 32, .height = 32}));
   Expect(Node(twice, 2).choice_radius == 8);
   Expect(Node(twice, 2).choice_unit == 2);
 }
@@ -417,10 +441,14 @@ void TestACheckedBoxFollowsItsHoverAndPressedStates() {
                 2)
         .choice_fill;
   };
-  Expect(fill({false, false, true, false}) ==
-         Light(ColourRole::kChoiceFillOnHover));
-  Expect(fill({false, true, true, false}) ==
-         Light(ColourRole::kChoiceFillOnPressed));
+  Expect(fill({.disabled = false,
+               .pressed = false,
+               .hover = true,
+               .focus = false}) == Light(ColourRole::kChoiceFillOnHover));
+  Expect(fill({.disabled = false,
+               .pressed = true,
+               .hover = true,
+               .focus = false}) == Light(ColourRole::kChoiceFillOnPressed));
 }
 
 // Covers: toolkit-polish R12, toolkit-showcase R22, R23, Stock widgets: a
@@ -452,11 +480,14 @@ void TestAFocusedChoicesRingGoesRoundItsMarkBox() {
   const ResolvedNode node =
       Node(OneChoice(app::ChoiceShape::kBox, app::ChoiceState::kOff, true,
                      [](std::uint32_t) {
-                       return ControlStates{false, false, false, true};
+                       return ControlStates{.disabled = false,
+                                            .pressed = false,
+                                            .hover = false,
+                                            .focus = true};
                      }),
            2);
   // The ring is cut to the window's left edge, the clip.
-  Expect(Is(node.ring, {0, 0, 18, 20}));
+  Expect(Is(node.ring, {.x = 0, .y = 0, .width = 18, .height = 20}));
   Expect(node.ring_radius == 6);
   Expect(node.ring_colour == Light(ColourRole::kFocusRing));
 }
@@ -504,7 +535,8 @@ void TestADisabledContainersControlDrawsNoHoverOrPressedLook() {
   scene.Box(1, 0, 0, 0, 100, 100, "", 255, false, false);
   scene.Button(2, 1, 0, 0, 30, 20);
   scene.States([](solibre::display::NodeId) {
-    return ControlStates{false, true, true, false};
+    return ControlStates{
+        .disabled = false, .pressed = true, .hover = true, .focus = false};
   });
   Expect(Node(scene.Resolved(), 2).fill ==
          Light(ColourRole::kButtonFillDisabled));
@@ -794,7 +826,8 @@ void TestADisabledFieldDimsItsText() {
 void TestAnEnabledTextNeverDims() {
   Expect(TextColourIn("text.secondary", true) ==
          Light(ColourRole::kTextSecondary));
-  Expect(TextColourIn("#336699", true) == (Colour{0x33, 0x66, 0x99, 255}));
+  Expect(TextColourIn("#336699", true) ==
+         (Colour{.red = 0x33, .green = 0x66, .blue = 0x99, .alpha = 255}));
 }
 
 // Covers: toolkit-polish R2: a radio group in a disabled container is no Tab
@@ -813,7 +846,8 @@ void TestARadioGroupInADisabledContainerIsNoTabStop() {
 // has no ring, and one whose setting is on has it as before.
 void TestAFocusedNodeWithItsRingOffHasNoRing() {
   const auto focused = [](std::uint32_t) {
-    return ControlStates{false, false, false, true};
+    return ControlStates{
+        .disabled = false, .pressed = false, .hover = false, .focus = true};
   };
   const ResolvedNode off =
       Node(OneChoice(app::ChoiceShape::kBox, app::ChoiceState::kOff, true,
@@ -842,7 +876,7 @@ ResolvedFrame WithADivider(double scale = 1, bool enabled = true) {
 void TestADividerIsASeparatorLineWithItsPaneWidthAndRange() {
   const ResolvedNode divider = Node(WithADivider(), 3);
   Expect(divider.kind == NodeKind::kDivider);
-  Expect(Is(divider.device, {50, 0, 1, 100}));
+  Expect(Is(divider.device, {.x = 50, .y = 0, .width = 1, .height = 100}));
   Expect(divider.fill == Light(ColourRole::kSeparator));
   Expect(divider.divider_width == 50);
   Expect(divider.divider_min == 20 && divider.divider_max == 120);
@@ -853,8 +887,10 @@ void TestADividerIsASeparatorLineWithItsPaneWidthAndRange() {
 // Covers: toolkit-showcase R9: a divider takes the pointer within 3 units of
 // it each side, a unit being a device pixel at scale 1, two at scale 2.
 void TestADividersGrabZoneIsThreeUnitsEachSide() {
-  Expect(Is(Node(WithADivider(), 3).grab, {47, 0, 7, 100}));
-  Expect(Is(Node(WithADivider(2), 3).grab, {94, 0, 14, 200}));
+  Expect(Is(Node(WithADivider(), 3).grab,
+            {.x = 47, .y = 0, .width = 7, .height = 100}));
+  Expect(Is(Node(WithADivider(2), 3).grab,
+            {.x = 94, .y = 0, .width = 14, .height = 200}));
 }
 
 // Covers: toolkit-showcase R9: only a frame with a divider says it has one,
@@ -885,9 +921,12 @@ void TestTouchingBoxesNeitherOverlapNorLeaveAGapAtScaleTwo() {
     Expect(scene.Trees().Apply(box).has_value());
   }
   const ResolvedFrame frame = scene.Resolved();
-  Expect(Is(Node(frame, 1).device, {0, 0, 133, 200}));
-  Expect(Is(Node(frame, 2).device, {133, 0, 134, 200}));
-  Expect(Is(Node(frame, 3).device, {267, 0, 133, 200}));
+  Expect(
+      Is(Node(frame, 1).device, {.x = 0, .y = 0, .width = 133, .height = 200}));
+  Expect(Is(Node(frame, 2).device,
+            {.x = 133, .y = 0, .width = 134, .height = 200}));
+  Expect(Is(Node(frame, 3).device,
+            {.x = 267, .y = 0, .width = 133, .height = 200}));
 }
 
 void TestEdgesRoundHalvesUp() {
@@ -896,9 +935,10 @@ void TestEdgesRoundHalvesUp() {
   scene.Box(2, 0, 3, 3, 1, 1);
   const ResolvedFrame frame = scene.Resolved();
   // 1.5 to 3 rounds to 2 to 3; 4.5 to 6 rounds to 5 to 6.
-  Expect(Is(Node(frame, 1).device, {2, 2, 1, 1}));
-  Expect(Is(Node(frame, 2).device, {5, 5, 1, 1}));
-  Expect(frame.content == (PixelRect{0, 0, 300, 150}));
+  Expect(Is(Node(frame, 1).device, {.x = 2, .y = 2, .width = 1, .height = 1}));
+  Expect(Is(Node(frame, 2).device, {.x = 5, .y = 5, .width = 1, .height = 1}));
+  Expect(frame.content ==
+         (PixelRect{.x = 0, .y = 0, .width = 300, .height = 150}));
 }
 
 void TestAnOffsetMovesANodeAndItsChildrenAfterLayout() {
@@ -911,9 +951,12 @@ void TestAnOffsetMovesANodeAndItsChildrenAfterLayout() {
   moved.item.offset_y = "-5";
   Expect(scene.Trees().Apply(moved).has_value());
   const ResolvedFrame frame = scene.Resolved();
-  Expect(Is(Node(frame, 1).device, {30, 5, 50, 50}));
-  Expect(Is(Node(frame, 2).device, {35, 10, 10, 10}));
-  Expect(Is(Node(frame, 3).device, {10, 10, 50, 50}));
+  Expect(
+      Is(Node(frame, 1).device, {.x = 30, .y = 5, .width = 50, .height = 50}));
+  Expect(
+      Is(Node(frame, 2).device, {.x = 35, .y = 10, .width = 10, .height = 10}));
+  Expect(
+      Is(Node(frame, 3).device, {.x = 10, .y = 10, .width = 50, .height = 50}));
   Expect(Node(frame, 1).box.x == 30);
 }
 
@@ -943,9 +986,11 @@ void TestOpacityMultipliesDownAndScalesTheColours() {
   scene.Box(2, 1, 0, 0, 10, 10, "#00ff00", 128);
   const ResolvedFrame frame = scene.Resolved();
   Expect(Node(frame, 1).opacity == 128);
-  Expect(Node(frame, 1).fill == (Colour{255, 0, 0, 128}));
+  Expect(Node(frame, 1).fill ==
+         (Colour{.red = 255, .green = 0, .blue = 0, .alpha = 128}));
   Expect(Node(frame, 2).opacity == 64);
-  Expect(Node(frame, 2).fill == (Colour{0, 255, 0, 64}));
+  Expect(Node(frame, 2).fill ==
+         (Colour{.red = 0, .green = 255, .blue = 0, .alpha = 64}));
 }
 
 void TestAClipCutsTheChildrenToTheBoxAndNotTheBox() {
@@ -954,9 +999,12 @@ void TestAClipCutsTheChildrenToTheBoxAndNotTheBox() {
   scene.Box(2, 1, 10, 10, 50, 50);
   scene.Box(3, 1, 100, 0, 5, 5);
   const ResolvedFrame frame = scene.Resolved();
-  Expect(Is(Node(frame, 1).clip, {0, 0, 200, 100}));
-  Expect(Is(Node(frame, 2).clip, {10, 10, 20, 20}));
-  Expect(Is(Node(frame, 2).visible, {20, 20, 10, 10}));
+  Expect(
+      Is(Node(frame, 1).clip, {.x = 0, .y = 0, .width = 200, .height = 100}));
+  Expect(
+      Is(Node(frame, 2).clip, {.x = 10, .y = 10, .width = 20, .height = 20}));
+  Expect(Is(Node(frame, 2).visible,
+            {.x = 20, .y = 20, .width = 10, .height = 10}));
   // Wholly outside the box that clips it: not drawn.
   Expect(Node(frame, 3).visible.Empty());
 }
@@ -976,7 +1024,8 @@ void TestAScrollAListAndAFieldAlwaysClipTheirChildren() {
   auto far = Placed<app::SetBox>(3, 0, 300, 5, 5);
   Expect(scene.Trees().Apply(far).has_value());
   const ResolvedFrame frame = scene.Resolved();
-  Expect(Is(Node(frame, 1).child_clip, {0, 0, 50, 50}));
+  Expect(Is(Node(frame, 1).child_clip,
+            {.x = 0, .y = 0, .width = 50, .height = 50}));
   Expect(Node(frame, 3).visible.Empty());
 }
 
@@ -1055,8 +1104,10 @@ void AddList(Scene &scene, std::uint32_t rows,
 void ExpectTwoPlaceholders(const ResolvedFrame &frame) {
   const ResolvedNode &list = Node(frame, 1);
   Expect(list.placeholders.size() == 2);
-  Expect(Is(list.placeholders.at(0), {0, 20, 100, 20}));
-  Expect(Is(list.placeholders.at(1), {0, 40, 100, 20}));
+  Expect(Is(list.placeholders.at(0),
+            {.x = 0, .y = 20, .width = 100, .height = 20}));
+  Expect(Is(list.placeholders.at(1),
+            {.x = 0, .y = 40, .width = 100, .height = 20}));
 }
 
 // Covers: toolkit-demo R42: a row the worker does not hold is a box in the
@@ -1078,7 +1129,8 @@ void TestPlaceholdersAreInDevicePixelsAndEndWithTheRows() {
   const ResolvedFrame frame = scene.Resolved();
   const ResolvedNode &list = Node(frame, 1);
   Expect(list.placeholders.size() == 2);
-  Expect(Is(list.placeholders.at(1), {0, 40, 200, 40}));
+  Expect(Is(list.placeholders.at(1),
+            {.x = 0, .y = 40, .width = 200, .height = 40}));
 }
 
 void TestAListThatHoldsItsShownRowsHasNoPlaceholders() {
@@ -1114,9 +1166,9 @@ void AddScroll(Scene &scene, int content) {
 // What a scroller shows: node 1 is moved by `offset` and shows `indicator`.
 solibre::display::ScrollsOf ScrollOne(double offset, double indicator = 0) {
   return [offset, indicator](std::uint32_t node) {
-    return node == 1
-               ? std::optional(solibre::display::ScrollShown{offset, indicator})
-               : std::nullopt;
+    return node == 1 ? std::optional(solibre::display::ScrollShown{
+                           .offset = offset, .indicator = indicator})
+                     : std::nullopt;
   };
 }
 
@@ -1128,13 +1180,17 @@ void TestAScrollsContentIsMovedUpByItsOffsetAndItsBoxStays() {
   scene.Scrolls(ScrollOne(280));
   const ResolvedFrame frame = scene.Resolved();
   Expect(Node(frame, 1).box.y == 10);
-  Expect(Is(Node(frame, 1).visible, {10, 10, 100, 50}));
+  Expect(Is(Node(frame, 1).visible,
+            {.x = 10, .y = 10, .width = 100, .height = 50}));
   Expect(Node(frame, 2).box.y == -270);
   Expect(Node(frame, 3).box.y == 30);
-  Expect(Is(Node(frame, 3).device, {10, 30, 5, 5}));
-  Expect(Is(Node(frame, 3).visible, {10, 30, 5, 5}));
+  Expect(
+      Is(Node(frame, 3).device, {.x = 10, .y = 30, .width = 5, .height = 5}));
+  Expect(
+      Is(Node(frame, 3).visible, {.x = 10, .y = 30, .width = 5, .height = 5}));
   // The content is cut to the scroll's box wherever it is moved.
-  Expect(Is(Node(frame, 2).visible, {10, 10, 100, 50}));
+  Expect(Is(Node(frame, 2).visible,
+            {.x = 10, .y = 10, .width = 100, .height = 50}));
 }
 
 void TestAScrollShowsItsContentFromTheTopWhenNoOffsetIsGiven() {
@@ -1157,9 +1213,10 @@ void TestNestedScrollsAddTheirOffsets() {
   scene.Scrolls(
       [](std::uint32_t node) -> std::optional<solibre::display::ScrollShown> {
         if (node == 1) {
-          return solibre::display::ScrollShown{10, 0};
+          return solibre::display::ScrollShown{.offset = 10, .indicator = 0};
         }
-        return node == 4 ? std::optional(solibre::display::ScrollShown{20, 0})
+        return node == 4 ? std::optional(solibre::display::ScrollShown{
+                               .offset = 20, .indicator = 0})
                          : std::nullopt;
       });
   const ResolvedFrame frame = scene.Resolved();
@@ -1177,7 +1234,8 @@ void TestAListsRowsAndPlaceholdersFollowItsOffset() {
   const ResolvedFrame frame = scene.Resolved();
   Expect(Node(frame, 12).box.y == 0);
   ExpectTwoPlaceholders(frame);
-  Expect(Is(Node(frame, 1).visible, {0, 0, 100, 60}));
+  Expect(
+      Is(Node(frame, 1).visible, {.x = 0, .y = 0, .width = 100, .height = 60}));
 }
 
 // Covers: toolkit-demo R40: the indicator's thumb is 4 units wide and 2 units
@@ -1189,7 +1247,7 @@ void TestTheIndicatorIsTheThumbOfTheOffsetInTheNodesColourFaded() {
   const ResolvedFrame shown = scene.Resolved();
   const ResolvedNode &node = Node(shown, 1);
   // 24 units long (the least), 5.2 below the top: (50 - 24) * 30 / 150.
-  Expect(Is(node.indicator, {104, 15, 4, 24}));
+  Expect(Is(node.indicator, {.x = 104, .y = 15, .width = 4, .height = 24}));
   Expect(node.indicator_colour ==
          solibre::display::testing::SampleColour(
              solibre::display::ColourRole::kScrollIndicator, Variant::kLight));
@@ -1198,7 +1256,7 @@ void TestTheIndicatorIsTheThumbOfTheOffsetInTheNodesColourFaded() {
   half.Scrolls(ScrollOne(30, 0.5));
   const ResolvedFrame faded = half.Resolved();
   const ResolvedNode &fading = Node(faded, 1);
-  Expect(Is(fading.indicator, {104, 15, 4, 24}));
+  Expect(Is(fading.indicator, {.x = 104, .y = 15, .width = 4, .height = 24}));
   Expect(fading.indicator_colour.alpha == 128);
   Expect(fading.indicator_colour.red == node.indicator_colour.red);
 }
@@ -1207,7 +1265,8 @@ void TestTheIndicatorIsInDevicePixelsAtScaleTwo() {
   Scene scene(2);
   AddScroll(scene, 200);
   scene.Scrolls(ScrollOne(30, 1));
-  Expect(Is(Node(scene.Resolved(), 1).indicator, {208, 30, 8, 48}));
+  Expect(Is(Node(scene.Resolved(), 1).indicator,
+            {.x = 208, .y = 30, .width = 8, .height = 48}));
 }
 
 void TestNoIndicatorShowsFadedOutOrOverContentThatFits() {
@@ -1232,11 +1291,11 @@ void TestAMovedScrollDamagesItsBoxAndAFadedIndicatorDoesToo() {
   scene.Scrolls(ScrollOne(100));
   const ResolvedFrame after = scene.Resolved();
   const Region moved = Diff(before, after);
-  Expect(moved.Covers({10, 10, 100, 50}));
+  Expect(moved.Covers({.x = 10, .y = 10, .width = 100, .height = 50}));
   scene.Scrolls(ScrollOne(100, 1));
   const Region shown = Diff(after, scene.Resolved());
   Expect(!shown.Empty());
-  Expect(shown.Covers({104, 10, 4, 24}));
+  Expect(shown.Covers({.x = 104, .y = 10, .width = 4, .height = 24}));
 }
 
 // What a scroller shows with its scroll bar: node 1 moved by `offset`, the bar
@@ -1245,7 +1304,11 @@ solibre::display::ScrollsOf BarOne(double offset, double bar,
                                    bool hover = false, bool pressed = false) {
   return [=](std::uint32_t node) {
     return node == 1 ? std::optional(solibre::display::ScrollShown{
-                           offset, 0.7, bar, hover, pressed})
+                           .offset = offset,
+                           .indicator = 0.7,
+                           .bar = bar,
+                           .thumb_hover = hover,
+                           .thumb_pressed = pressed})
                      : std::nullopt;
   };
 }
@@ -1258,8 +1321,8 @@ void TestTheBandAndThumbAreTheBarsWidthAtTheRightEdgeWhetherTheBarShowsOrNot() {
   scene.Scrolls(BarOne(30, 0));
   const ResolvedFrame frame = scene.Resolved();
   const ResolvedNode &node = Node(frame, 1);
-  Expect(Is(node.band, {98, 10, 12, 50}));
-  Expect(Is(node.thumb, {100, 15, 8, 24}));
+  Expect(Is(node.band, {.x = 98, .y = 10, .width = 12, .height = 50}));
+  Expect(Is(node.thumb, {.x = 100, .y = 15, .width = 8, .height = 24}));
   // Hidden: no track and no colours, and the indicator waits for the bar.
   Expect(node.thumb_radius == 0);
   Expect(!node.indicator.Empty());
@@ -1271,8 +1334,8 @@ void TestTheBandAndThumbAreInDevicePixelsAndHaveRoundedEnds() {
   scene.Scrolls(BarOne(30, 1));
   const ResolvedFrame frame = scene.Resolved();
   const ResolvedNode &node = Node(frame, 1);
-  Expect(Is(node.band, {196, 20, 24, 100}));
-  Expect(Is(node.thumb, {200, 30, 16, 48}));
+  Expect(Is(node.band, {.x = 196, .y = 20, .width = 24, .height = 100}));
+  Expect(Is(node.thumb, {.x = 200, .y = 30, .width = 16, .height = 48}));
   // Half its width, 8 units, as device pixels.
   Expect(node.thumb_radius == 8);
 }
@@ -1342,8 +1405,9 @@ void TestTheBandIsCutToTheScrollsClip() {
   const ResolvedFrame frame = scene.Resolved();
   // The box that clips ends at 105: the band is 98 to 110, the thumb 100 to
   // 108.
-  Expect(Is(Node(frame, 1).band, {98, 10, 7, 50}));
-  Expect(Is(Node(frame, 1).thumb, {100, 15, 5, 24}));
+  Expect(Is(Node(frame, 1).band, {.x = 98, .y = 10, .width = 7, .height = 50}));
+  Expect(
+      Is(Node(frame, 1).thumb, {.x = 100, .y = 15, .width = 5, .height = 24}));
 }
 
 void TestResolvingAgainKeepsTheFramesStorageAndSharesTheTexts() {
@@ -1382,9 +1446,9 @@ void TestAChangedNodeIsDamagedWhereItWasAndWhereItIs() {
   scene.Box(1, 0, 40, 10, 20, 20, "#ff0000");
   const ResolvedFrame after = scene.Resolved();
   const Region damage = Diff(before, after);
-  Expect(damage.Covers({10, 10, 20, 20}));
-  Expect(damage.Covers({40, 10, 20, 20}));
-  Expect(!damage.Covers({100, 10, 20, 20}));
+  Expect(damage.Covers({.x = 10, .y = 10, .width = 20, .height = 20}));
+  Expect(damage.Covers({.x = 40, .y = 10, .width = 20, .height = 20}));
+  Expect(!damage.Covers({.x = 100, .y = 10, .width = 20, .height = 20}));
   Expect(damage.Area() == std::int64_t{2} * 20 * 20);
 }
 
@@ -1394,7 +1458,7 @@ void TestAColourChangeDamagesOnlyTheNodesBox() {
   scene.Box(2, 0, 100, 10, 20, 20, "#00ff00");
   const Region damage = Diff(before, scene.Resolved());
   Expect(damage.Area() == std::int64_t{20} * 20);
-  Expect(damage.Covers({100, 10, 20, 20}));
+  Expect(damage.Covers({.x = 100, .y = 10, .width = 20, .height = 20}));
 }
 
 void TestAnAddedOrRemovedNodeIsDamagedAndSoIsWhatFollowsIt() {
@@ -1403,9 +1467,11 @@ void TestAnAddedOrRemovedNodeIsDamagedAndSoIsWhatFollowsIt() {
   const ResolvedFrame before = scene.Resolved();
   scene.Box(2, 0, 100, 10, 20, 20, "#0000ff");
   const ResolvedFrame with = scene.Resolved();
-  Expect(Diff(before, with).Covers({100, 10, 20, 20}));
+  Expect(Diff(before, with)
+             .Covers({.x = 100, .y = 10, .width = 20, .height = 20}));
   Expect(Diff(before, with).Area() == std::int64_t{20} * 20);
-  Expect(Diff(with, before).Covers({100, 10, 20, 20}));
+  Expect(Diff(with, before)
+             .Covers({.x = 100, .y = 10, .width = 20, .height = 20}));
 }
 
 void TestANewVariantDamagesTheWholeBuffer() {
@@ -1413,7 +1479,8 @@ void TestANewVariantDamagesTheWholeBuffer() {
   scene.Box(1, 0, 10, 10, 20, 20, "#ff0000");
   const ResolvedFrame light = scene.Resolved(Variant::kLight);
   const ResolvedFrame dark = scene.Resolved(Variant::kDark);
-  Expect(Diff(light, dark).Covers({0, 0, 200, 100}));
+  Expect(
+      Diff(light, dark).Covers({.x = 0, .y = 0, .width = 200, .height = 100}));
 }
 
 void TestAChangeUnderAClipIsDamagedOnlyWhereItShows() {
@@ -1468,14 +1535,22 @@ void TestAButtonsFillFollowsItsStatesInR20sOrder() {
     return Node(scene.Resolved(), 1).fill;
   };
   Expect(fill({}) == Light(ColourRole::kButtonFill));
-  Expect(fill({false, false, true, false}) ==
-         Light(ColourRole::kButtonFillHover));
-  Expect(fill({false, true, true, false}) ==
-         Light(ColourRole::kButtonFillPressed));
+  Expect(fill({.disabled = false,
+               .pressed = false,
+               .hover = true,
+               .focus = false}) == Light(ColourRole::kButtonFillHover));
+  Expect(fill({.disabled = false,
+               .pressed = true,
+               .hover = true,
+               .focus = false}) == Light(ColourRole::kButtonFillPressed));
   // The theme defines no `.focus` of this role, so the focus changes nothing.
-  Expect(fill({false, false, false, true}) == Light(ColourRole::kButtonFill));
-  Expect(fill({true, true, true, true}) ==
-         Light(ColourRole::kButtonFillDisabled));
+  Expect(fill({.disabled = false,
+               .pressed = false,
+               .hover = false,
+               .focus = true}) == Light(ColourRole::kButtonFill));
+  Expect(
+      fill({.disabled = true, .pressed = true, .hover = true, .focus = true}) ==
+      Light(ColourRole::kButtonFillDisabled));
 }
 
 void TestADisabledButtonIsDisabledWithoutBeingToldSo() {
@@ -1488,14 +1563,21 @@ void TestADisabledButtonIsDisabledWithoutBeingToldSo() {
   Expect(Node(frame, 2).colour == Light(ColourRole::kButtonTextDisabled));
 }
 
+// The states of controls of which only node 1 is disabled.
+ControlStates OnlyTheFirstIsDisabled(std::uint32_t id) {
+  return id == 1 ? ControlStates{.disabled = true,
+                                 .pressed = false,
+                                 .hover = false,
+                                 .focus = false}
+                 : ControlStates{};
+}
+
 void TestANodeInsideAControlTakesTheControlsStates() {
   Scene scene;
   scene.Button(1, 0, 10, 10, 40, 20);
   scene.Text(2, 1, 0, 0, 30, 10, "ok");
   scene.Text(3, 0, 60, 10, 30, 10, "out");
-  scene.States([](std::uint32_t id) {
-    return id == 1 ? ControlStates{true, false, false, false} : ControlStates{};
-  });
+  scene.States(OnlyTheFirstIsDisabled);
   const ResolvedFrame frame = scene.Resolved();
   Expect(Node(frame, 2).colour == Light(ColourRole::kButtonTextDisabled));
   // Another text, outside the button, is none of its states.
@@ -1517,9 +1599,7 @@ void TestARoleNestedInTwoControlsFollowsTheInnermost() {
   text.text = "row";
   text.colour = "button.text";
   Expect(scene.Trees().Apply(text).has_value());
-  scene.States([](std::uint32_t id) {
-    return id == 1 ? ControlStates{true, false, false, false} : ControlStates{};
-  });
+  scene.States(OnlyTheFirstIsDisabled);
   const ResolvedFrame frame = scene.Resolved();
   // The text of the row follows the list; the text of the button inside the
   // list, the button.
@@ -1529,7 +1609,11 @@ void TestARoleNestedInTwoControlsFollowsTheInnermost() {
 
 // The states of controls of which only node 1 is focused.
 ControlStates OnlyTheFirstIsFocused(std::uint32_t id) {
-  return id == 1 ? ControlStates{false, false, false, true} : ControlStates{};
+  return id == 1 ? ControlStates{.disabled = false,
+                                 .pressed = false,
+                                 .hover = false,
+                                 .focus = true}
+                 : ControlStates{};
 }
 
 void TestAFocusedFieldTakesItsFocusBorderAndADisabledOneItsFill() {
@@ -1548,7 +1632,7 @@ void TestAFocusedControlHasARingTwoUnitsOutsideInTheRingColour() {
   scene.Button(2, 0, 100, 10, 40, 20);
   scene.States(OnlyTheFirstIsFocused);
   const ResolvedFrame frame = scene.Resolved();
-  Expect(Is(Node(frame, 1).ring, {8, 8, 44, 24}));
+  Expect(Is(Node(frame, 1).ring, {.x = 8, .y = 8, .width = 44, .height = 24}));
   Expect(Node(frame, 1).ring_colour == Light(ColourRole::kFocusRing));
   // The button's radius is 8, so the ring's is 10.
   Expect(Node(frame, 1).ring_radius == 10);
@@ -1558,11 +1642,10 @@ void TestAFocusedControlHasARingTwoUnitsOutsideInTheRingColour() {
 void TestTheRingIsTwoUnitsWideInDevicePixelsAtScaleTwoAndCutToTheClip() {
   Scene scene(2);
   scene.Button(1, 0, 0, 0, 40, 20);
-  scene.States(
-      [](std::uint32_t) { return ControlStates{false, false, false, true}; });
+  scene.States(EachIsFocused);
   const ResolvedFrame frame = scene.Resolved();
   // The window's content box cuts the ring where the button is at its edge.
-  Expect(Is(Node(frame, 1).ring, {0, 0, 84, 44}));
+  Expect(Is(Node(frame, 1).ring, {.x = 0, .y = 0, .width = 84, .height = 44}));
   Expect(Node(frame, 1).ring_radius == 20);
 }
 
@@ -1571,18 +1654,19 @@ void TestARingChangeDamagesTheRingAndNotTheWholeButton() {
   scene.Button(1, 0, 20, 20, 40, 20);
   scene.States([](std::uint32_t) { return ControlStates{}; });
   const ResolvedFrame before = scene.Resolved();
-  scene.States(
-      [](std::uint32_t) { return ControlStates{false, false, false, true}; });
+  scene.States(EachIsFocused);
   const Region damage = Diff(before, scene.Resolved());
-  Expect(damage.Covers({18, 18, 44, 24}));
+  Expect(damage.Covers({.x = 18, .y = 18, .width = 44, .height = 24}));
 }
 
 void TestAStateChangeMovesTheColourOverTheStateDurationEasedOut() {
   Scene scene;
   scene.Button(1, 0, 10, 10, 40, 20);
   const auto hover = [](bool on) {
-    return
-        [on](std::uint32_t) { return ControlStates{false, false, on, false}; };
+    return [on](std::uint32_t) {
+      return ControlStates{
+          .disabled = false, .pressed = false, .hover = on, .focus = false};
+    };
   };
   scene.States(hover(false));
   constexpr std::int64_t kStart = 1'000'000;
@@ -1608,7 +1692,8 @@ using solibre::display::FieldShown;
 ResolvedFrame FieldFrame(Scene &scene, FieldShown shown, bool focus = true) {
   scene.TextField("abcd");
   scene.States([focus](std::uint32_t) {
-    return ControlStates{false, false, false, focus};
+    return ControlStates{
+        .disabled = false, .pressed = false, .hover = false, .focus = focus};
   });
   scene.Shows([shown](std::uint32_t, const solibre::display::TextLayout &,
                       double) { return std::optional(shown); });
@@ -1645,8 +1730,7 @@ void TestNoCaretWithoutTheFocusOrWithoutAnEditor() {
   Expect(Node(FieldFrame(scene, shown, false), 1).caret.Empty());
   Scene none;
   none.TextField("abcd");
-  none.States(
-      [](std::uint32_t) { return ControlStates{false, false, false, true}; });
+  none.States(EachIsFocused);
   Expect(Node(none.Resolved(), 1).caret.Empty());
 }
 
@@ -1666,8 +1750,7 @@ void TestACaretInItsHiddenHalfIsLeftOutOfTheFrame() {
 void TestTheCaretOfAnEmptyFieldIsAtItsStartAndALineHigh() {
   Scene scene;
   scene.TextField("");
-  scene.States(
-      [](std::uint32_t) { return ControlStates{false, false, false, true}; });
+  scene.States(EachIsFocused);
   scene.Shows([](std::uint32_t, const solibre::display::TextLayout &, double) {
     return std::optional(FieldShown{});
   });
@@ -1780,15 +1863,24 @@ AreaView TwoLines(Scene &scene, double offset = 0) {
   return view;
 }
 
+// `TwoLines`, unscrolled, with the caret at the start of its first line.
+AreaView CaretAtTheStart(Scene &scene) {
+  AreaView view = TwoLines(scene);
+  view.caret = LinePlace{.x = 0, .top = 0, .height = 16, .begin = 0, .end = 4};
+  return view;
+}
+
 void TestATextAreaIsABoxAlwaysClippedAndAControl() {
   Scene scene;
   AddArea(scene);
   const ResolvedFrame frame = scene.Resolved();
   const ResolvedNode &area = Node(frame, 5);
   Expect(area.kind == NodeKind::kTextArea);
-  Expect(area.device == (PixelRect{20, 10, 100, 40}));
+  Expect(area.device ==
+         (PixelRect{.x = 20, .y = 10, .width = 100, .height = 40}));
   Expect(area.fill == Light(ColourRole::kFieldFill));
-  Expect(area.child_clip == (PixelRect{20, 10, 100, 40}));
+  Expect(area.child_clip ==
+         (PixelRect{.x = 20, .y = 10, .width = 100, .height = 40}));
   Expect(area.enabled);
 }
 
@@ -1824,8 +1916,7 @@ void TestADisabledTextAreasTextIsDimmed() {
 void TestAFocusedTextAreaHasTheFocusRing() {
   Scene scene;
   AddArea(scene);
-  scene.States(
-      [](std::uint32_t) { return ControlStates{false, false, false, true}; });
+  scene.States(EachIsFocused);
   Expect(!Node(scene.Resolved(), 5).ring.Empty());
 }
 
@@ -1885,24 +1976,26 @@ void TestTheSelectionIsOneBoxOnEachLineItCoversAndIsCutToTheBox() {
   const ResolvedFrame frame = scene.Resolved();
   const ResolvedNode &area = Node(frame, 5);
   Expect(area.selection.size() == 2);
-  Expect(area.selection.at(0) == (PixelRect{34, 14, 30, 16}));
-  Expect(area.selection.at(1) == (PixelRect{24, 30, 10, 16}));
+  Expect(area.selection.at(0) ==
+         (PixelRect{.x = 34, .y = 14, .width = 30, .height = 16}));
+  Expect(area.selection.at(1) ==
+         (PixelRect{.x = 24, .y = 30, .width = 10, .height = 16}));
   Expect(area.selection_colour == Light(ColourRole::kFieldSelection));
 }
 
 void TestTheCaretIsAtItsPlaceInTheContentMovedUpByTheOffset() {
   Scene scene;
   AddArea(scene);
-  scene.States(
-      [](std::uint32_t) { return ControlStates{false, false, false, true}; });
+  scene.States(EachIsFocused);
   scene.ShowsAreas([&scene](std::uint32_t, double, double) {
     AreaView view = TwoLines(scene, 4);
-    view.caret = LinePlace{20, 16, 16, 5, 7};
+    view.caret =
+        LinePlace{.x = 20, .top = 16, .height = 16, .begin = 5, .end = 7};
     return std::optional(view);
   });
   const ResolvedFrame frame = scene.Resolved();
   const ResolvedNode &area = Node(frame, 5);
-  Expect(area.caret == (PixelRect{44, 26, 1, 16}));
+  Expect(area.caret == (PixelRect{.x = 44, .y = 26, .width = 1, .height = 16}));
   Expect(area.caret_colour == Light(ColourRole::kFieldCaret));
 }
 
@@ -1910,18 +2003,14 @@ void TestACaretInItsHiddenHalfOrWithoutTheFocusIsLeftOut() {
   Scene scene;
   AddArea(scene);
   scene.ShowsAreas([&scene](std::uint32_t, double, double) {
-    AreaView view = TwoLines(scene);
-    view.caret = LinePlace{0, 0, 16, 0, 4};
+    AreaView view = CaretAtTheStart(scene);
     view.caret_shown = false;
     return std::optional(view);
   });
-  scene.States(
-      [](std::uint32_t) { return ControlStates{false, false, false, true}; });
+  scene.States(EachIsFocused);
   Expect(Node(scene.Resolved(), 5).caret.Empty());
   scene.ShowsAreas([&scene](std::uint32_t, double, double) {
-    AreaView view = TwoLines(scene);
-    view.caret = LinePlace{0, 0, 16, 0, 4};
-    return std::optional(view);
+    return std::optional(CaretAtTheStart(scene));
   });
   scene.States([](std::uint32_t) { return ControlStates{}; });
   Expect(Node(scene.Resolved(), 5).caret.Empty());

@@ -70,8 +70,13 @@ namespace app = solibre::display::protocol::app;
 // One of the app's messages, with the fields a case cares about.
 FromApp Create(std::uint32_t window, int width = 100, int height = 80,
                std::string title = "t") {
-  return app::CreateWindow{window, std::move(title), width, height, 64, 64,
-                           true};
+  return app::CreateWindow{.window = window,
+                           .title = std::move(title),
+                           .width = width,
+                           .height = height,
+                           .min_width = 64,
+                           .min_height = 64,
+                           .resizable = true};
 }
 // A window of the desktop's kinds, at `x`, `y`, anchored to a node of the bar
 // when `anchor` isn't -1 (desktop R34, R35).
@@ -79,22 +84,38 @@ solibre::display::testing::Listed CreateKind(std::uint32_t window,
                                              app::WindowKind kind, int width,
                                              int height, int x = 0, int y = 0,
                                              int anchor = -1) {
-  app::CreateWindow create{window, "t",  width, height, 64,    64,
-                           false,  kind, x,     y,      anchor};
+  app::CreateWindow create{.window = window,
+                           .title = "t",
+                           .width = width,
+                           .height = height,
+                           .min_width = 64,
+                           .min_height = 64,
+                           .resizable = false,
+                           .kind = kind,
+                           .x = x,
+                           .y = y,
+                           .anchor = anchor};
   // A menu has its items (R27).
   if (kind == app::WindowKind::kMenu) {
-    return {create, {{1, "Item", true, ""}}};
+    return {.head = create,
+            .items = {
+                {.item = 1, .title = "Item", .enabled = true, .shortcut = ""}}};
   }
-  return {create, {}};
+  return {.head = create, .items = {}};
 }
 FromApp Destroy(std::uint32_t window) { return app::DestroyWindow{window}; }
 FromApp Add(std::uint32_t window, std::uint32_t node, std::uint32_t parent,
             NodeKind kind = NodeKind::kBox, std::uint32_t row = 0,
             std::uint32_t before = 0) {
-  return app::NodeAdd{window, node, parent, kind, row, before};
+  return app::NodeAdd{.window = window,
+                      .node = node,
+                      .parent = parent,
+                      .kind = kind,
+                      .row = row,
+                      .before = before};
 }
 FromApp Remove(std::uint32_t window, std::uint32_t node) {
-  return app::NodeRemove{window, node};
+  return app::NodeRemove{.window = window, .node = node};
 }
 app::SetBox Box(std::uint32_t window, std::uint32_t node, int x, int y, int w,
                 int h, bool clip = false) {
@@ -137,7 +158,9 @@ std::string Says(SceneTrees &trees,
 // The window's problem, or `ok`; a menu window's list is empty.
 std::string Says(SceneTrees &trees, const app::CreateWindow &message,
                  const SurfacePixels &pixels = {}) {
-  return Says(trees, solibre::display::testing::Listed{message, {}}, pixels);
+  return Says(trees,
+              solibre::display::testing::Listed{.head = message, .items = {}},
+              pixels);
 }
 
 // The message's problem, or `ok`.
@@ -348,17 +371,17 @@ void TestAChangeIsSeenOnlyAfterTheCommit() {
 // the window already has is no change.
 void TestATitleIsSeenOnlyAfterTheCommitAndOnlyWhenItChanged() {
   SceneTrees trees = Shown();
-  Expect(Takes(trees, app::SetTitle{1, "Documents"}));
+  Expect(Takes(trees, app::SetTitle{.window = 1, .title = "Documents"}));
   Expect(trees.Committed(1)->title == "t");
   const CommitResult result = trees.Commit();
   using Retitled = std::pair<std::uint32_t, std::string>;
   Expect(result.retitled == std::vector<Retitled>{{1, "Documents"}});
   Expect(trees.Committed(1)->title == "Documents");
-  Expect(Takes(trees, app::SetTitle{1, "Documents"}));
+  Expect(Takes(trees, app::SetTitle{.window = 1, .title = "Documents"}));
   Expect(trees.Commit().retitled.empty());
-  Expect(Takes(trees, app::SetTitle{1, "Home"}));
-  Expect(Takes(trees, app::SetTitle{1, "t"}));
-  Expect(Takes(trees, app::SetTitle{1, "Documents"}));
+  Expect(Takes(trees, app::SetTitle{.window = 1, .title = "Home"}));
+  Expect(Takes(trees, app::SetTitle{.window = 1, .title = "t"}));
+  Expect(Takes(trees, app::SetTitle{.window = 1, .title = "Documents"}));
   Expect(trees.Commit().retitled.empty());
 }
 
@@ -366,9 +389,10 @@ void TestATitleIsSeenOnlyAfterTheCommitAndOnlyWhenItChanged() {
 // and one set in the transaction that creates a window is the new window's.
 void TestATitleNeedsAWindowInUseAndANewWindowTakesIt() {
   SceneTrees trees(1);
-  Expect(Says(trees, app::SetTitle{3, "x"}) == "window 3 is not in use");
+  Expect(Says(trees, app::SetTitle{.window = 3, .title = "x"}) ==
+         "window 3 is not in use");
   Expect(Takes(trees, Create(3)));
-  Expect(Takes(trees, app::SetTitle{3, "Home"}));
+  Expect(Takes(trees, app::SetTitle{.window = 3, .title = "Home"}));
   const CommitResult result = trees.Commit();
   Expect(result.created.at(0).title == "Home");
   Expect(result.retitled.empty());
@@ -490,7 +514,14 @@ void TestADesktopWindowOfNoSizeNeedsAnAnchorAndANormalOneNeedsItsMinimum() {
 // A window of `kind` with title-bar `buttons` and an `owner` (-1 for none).
 FromApp CreateOwned(std::uint32_t window, app::WindowKind kind,
                     std::uint8_t buttons, int owner) {
-  app::CreateWindow message{window, "t", 100, 80, 64, 64, true, kind};
+  app::CreateWindow message{.window = window,
+                            .title = "t",
+                            .width = 100,
+                            .height = 80,
+                            .min_width = 64,
+                            .min_height = 64,
+                            .resizable = true,
+                            .kind = kind};
   message.buttons = buttons;
   message.owner = owner;
   return message;
@@ -522,8 +553,14 @@ void TestAnAppMakesPanelWindowsAndTheDesktopDoesNot() {
 // Covers: toolkit-parts R11, R14
 void TestAPanelWindowHoldsTheMinimumOfANormalOne() {
   SceneTrees trees(1);
-  app::CreateWindow message{1,  "t", 63,   80,
-                            64, 64,  true, app::WindowKind::kPanel};
+  app::CreateWindow message{.window = 1,
+                            .title = "t",
+                            .width = 63,
+                            .height = 80,
+                            .min_width = 64,
+                            .min_height = 64,
+                            .resizable = true,
+                            .kind = app::WindowKind::kPanel};
   Expect(Says(trees, message) != "ok");
   message.width = 64;
   message.min_width = 65;
@@ -1172,7 +1209,8 @@ void TestEachCommitReportsOnlyTheWindowsItChangedByAscendingId() {
 
 void TestAMessageThatIsNoChangeOfASceneIsAProblem() {
   SceneTrees trees = Shown();
-  Expect(Says(trees, app::Hello{1, 1}) == "not a change of a scene");
+  Expect(Says(trees, app::Hello{.min_version = 1, .max_version = 1}) ==
+         "not a change of a scene");
   Expect(Says(trees, app::Join{0}) == "not a change of a scene");
   Expect(Says(trees, app::Commit{}) == "not a change of a scene");
 }
@@ -1215,15 +1253,15 @@ app::SetField Field(std::uint32_t node, std::string text,
 
 app::Animate Animation(std::uint32_t node, app::Property property,
                        std::string from, std::string to) {
-  return app::Animate{1,
-                      node,
-                      property,
-                      std::move(from),
-                      std::move(to),
-                      "10",
-                      app::Easing::kLinear,
-                      0,
-                      false};
+  return app::Animate{.window = 1,
+                      .node = node,
+                      .property = property,
+                      .from = std::move(from),
+                      .to = std::move(to),
+                      .duration = "10",
+                      .easing = app::Easing::kLinear,
+                      .repeat = 0,
+                      .alternate = false};
 }
 
 // A window of a list, a scroll and a button, with room for children.
@@ -1411,15 +1449,39 @@ void TestASetFieldTextIsCheckedAndAppliedAtTheCommit() {
   Expect(PropsOf<FieldProps>(trees, 1, 5).text == "start");
   Expect(PropsOf<FieldProps>(trees, 1, 5).caret == 5);
 
-  Expect(Takes(trees, app::SetFieldText{1, 5, "h\xC3\xA9llo", 6, 1}));
-  Expect(Says(trees, app::SetFieldText{1, 5, "h\xC3\xA9llo", 2, 0}) ==
+  Expect(Takes(trees, app::SetFieldText{.window = 1,
+                                        .node = 5,
+                                        .text = "h\xC3\xA9llo",
+                                        .caret = 6,
+                                        .anchor = 1}));
+  Expect(Says(trees, app::SetFieldText{.window = 1,
+                                       .node = 5,
+                                       .text = "h\xC3\xA9llo",
+                                       .caret = 2,
+                                       .anchor = 0}) ==
          "the caret is not in the field's text");
-  Expect(Says(trees, app::SetFieldText{1, 5, "abc", 1, 4}) ==
+  Expect(Says(trees, app::SetFieldText{.window = 1,
+                                       .node = 5,
+                                       .text = "abc",
+                                       .caret = 1,
+                                       .anchor = 4}) ==
          "the caret is not in the field's text");
-  Expect(Says(trees, app::SetFieldText{1, 5, "a\xFF", 0, 0}) ==
+  Expect(Says(trees, app::SetFieldText{.window = 1,
+                                       .node = 5,
+                                       .text = "a\xFF",
+                                       .caret = 0,
+                                       .anchor = 0}) ==
          "a field's text is not text");
-  Expect(!Says(trees, app::SetFieldText{1, 6, "abc", 0, 0}).empty());
-  Expect(!Says(trees, app::SetFieldText{1, 9, "abc", 0, 0}).empty());
+  Expect(
+      !Says(trees,
+            app::SetFieldText{
+                .window = 1, .node = 6, .text = "abc", .caret = 0, .anchor = 0})
+           .empty());
+  Expect(
+      !Says(trees,
+            app::SetFieldText{
+                .window = 1, .node = 9, .text = "abc", .caret = 0, .anchor = 0})
+           .empty());
   (void)trees.Commit();
   const auto field = PropsOf<FieldProps>(trees, 1, 5);
   Expect(field.text == "h\xC3\xA9llo");
@@ -1435,8 +1497,16 @@ void TestASetFieldTextOverTheMaxLengthIsRefusedAndASetFieldMovesTheCaret() {
   app::SetField set = Field(5, "ab");
   set.max_length = 3;
   Expect(Takes(trees, set));
-  Expect(!Says(trees, app::SetFieldText{1, 5, "abcd", 0, 0}).empty());
-  Expect(Takes(trees, app::SetFieldText{1, 5, "abc", 1, 1}));
+  Expect(
+      !Says(
+           trees,
+           app::SetFieldText{
+               .window = 1, .node = 5, .text = "abcd", .caret = 0, .anchor = 0})
+           .empty());
+  Expect(Takes(
+      trees,
+      app::SetFieldText{
+          .window = 1, .node = 5, .text = "abc", .caret = 1, .anchor = 1}));
   (void)trees.Commit();
   Expect(PropsOf<FieldProps>(trees, 1, 5).caret == 1);
   set.text = "xy";
@@ -1473,14 +1543,18 @@ void TestAFocusRequestNamesAFieldAndAClearAWindowInUse() {
   SceneTrees trees = Shown();
   Expect(Takes(trees, Add(1, 5, 0, NodeKind::kField)));
   Expect(Takes(trees, Add(1, 6, 0, NodeKind::kBox)));
-  Expect(Takes(trees, app::FocusField{1, 5}));
+  Expect(Takes(trees, app::FocusField{.window = 1, .node = 5}));
   Expect(Takes(trees, Add(1, 7, 0, NodeKind::kButton)));
   Expect(Takes(trees, Add(1, 8, 0, NodeKind::kSwitch)));
-  Expect(Takes(trees, app::FocusField{1, 7}));  // toolkit-showcase R4
-  Expect(Takes(trees, app::FocusField{1, 8}));
-  Expect(Says(trees, app::FocusField{1, 6}) == "node 6 is of another kind");
-  Expect(Says(trees, app::FocusField{1, 9}) == "node 9 is not in use");
-  Expect(Says(trees, app::FocusField{2, 5}) == "window 2 is not in use");
+  Expect(Takes(
+      trees, app::FocusField{.window = 1, .node = 7}));  // toolkit-showcase R4
+  Expect(Takes(trees, app::FocusField{.window = 1, .node = 8}));
+  Expect(Says(trees, app::FocusField{.window = 1, .node = 6}) ==
+         "node 6 is of another kind");
+  Expect(Says(trees, app::FocusField{.window = 1, .node = 9}) ==
+         "node 9 is not in use");
+  Expect(Says(trees, app::FocusField{.window = 2, .node = 5}) ==
+         "window 2 is not in use");
   Expect(Takes(trees, app::ClearFocus{1}));
   Expect(Says(trees, app::ClearFocus{2}) == "window 2 is not in use");
 }
@@ -1490,10 +1564,13 @@ void TestAScrollNamesAListOfTheWindow() {
   SceneTrees trees = Shown();
   Expect(Takes(trees, Add(1, 3, 0, NodeKind::kList)));
   Expect(Takes(trees, Add(1, 4, 0, NodeKind::kScroll)));
-  Expect(Takes(trees, app::ScrollToRow{1, 3, 5}));
-  Expect(Says(trees, app::ScrollToRow{1, 4, 5}) == "node 4 is of another kind");
-  Expect(Says(trees, app::ScrollToRow{1, 9, 5}) == "node 9 is not in use");
-  Expect(Says(trees, app::ScrollToRow{2, 3, 5}) == "window 2 is not in use");
+  Expect(Takes(trees, app::ScrollToRow{.window = 1, .node = 3, .row = 5}));
+  Expect(Says(trees, app::ScrollToRow{.window = 1, .node = 4, .row = 5}) ==
+         "node 4 is of another kind");
+  Expect(Says(trees, app::ScrollToRow{.window = 1, .node = 9, .row = 5}) ==
+         "node 9 is not in use");
+  Expect(Says(trees, app::ScrollToRow{.window = 2, .node = 3, .row = 5}) ==
+         "window 2 is not in use");
 }
 
 // Covers: files-app R39: of a window's focus requests in a commit the last
@@ -1502,18 +1579,18 @@ void TestTheLastFocusRequestOfACommitWins() {
   SceneTrees trees = Shown();
   Expect(Takes(trees, Add(1, 5, 0, NodeKind::kField)));
   Expect(Takes(trees, Add(1, 6, 0, NodeKind::kField)));
-  Expect(Takes(trees, app::FocusField{1, 5}));
-  Expect(Takes(trees, app::FocusField{1, 6}));
+  Expect(Takes(trees, app::FocusField{.window = 1, .node = 5}));
+  Expect(Takes(trees, app::FocusField{.window = 1, .node = 6}));
   CommitResult result = trees.Commit();
   Expect(result.focus.size() == 1);
   Expect(result.focus[0].window == 1 && result.focus[0].node == 6U);
-  Expect(Takes(trees, app::FocusField{1, 5}));
+  Expect(Takes(trees, app::FocusField{.window = 1, .node = 5}));
   Expect(Takes(trees, app::ClearFocus{1}));
   result = trees.Commit();
   Expect(result.focus.size() == 1);
   Expect(result.focus[0].window == 1 && !result.focus[0].node.has_value());
   Expect(Takes(trees, app::ClearFocus{1}));
-  Expect(Takes(trees, app::FocusField{1, 5}));
+  Expect(Takes(trees, app::FocusField{.window = 1, .node = 5}));
   result = trees.Commit();
   Expect(result.focus.size() == 1 && result.focus[0].node == 5U);
   Expect(trees.Commit().focus.empty());
@@ -1525,22 +1602,24 @@ void TestTheLastScrollOfEachListIsReported() {
   SceneTrees trees = Shown();
   Expect(Takes(trees, Add(1, 3, 0, NodeKind::kList)));
   Expect(Takes(trees, Add(1, 4, 0, NodeKind::kList)));
-  Expect(Takes(trees, app::ScrollToRow{1, 3, 5}));
-  Expect(Takes(trees, app::ScrollToRow{1, 4, 2}));
-  Expect(Takes(trees, app::ScrollToRow{1, 3, 7}));
+  Expect(Takes(trees, app::ScrollToRow{.window = 1, .node = 3, .row = 5}));
+  Expect(Takes(trees, app::ScrollToRow{.window = 1, .node = 4, .row = 2}));
+  Expect(Takes(trees, app::ScrollToRow{.window = 1, .node = 3, .row = 7}));
   const CommitResult result = trees.Commit();
   Expect(result.scrolls.size() == 2);
   const auto has = [&](const ScrollRequest &want) {
     return std::ranges::find(result.scrolls, want) != result.scrolls.end();
   };
-  Expect(has({1, 3, 7, std::nullopt}) && has({1, 4, 2, std::nullopt}));
+  Expect(has({.window = 1, .node = 3, .row = 7, .target = std::nullopt}) &&
+         has({.window = 1, .node = 4, .row = 2, .target = std::nullopt}));
   Expect(trees.Commit().scrolls.empty());
 
   Expect(Takes(trees, Create(2)));
   Expect(Takes(trees, Add(2, 5, 0, NodeKind::kField)));
-  Expect(Takes(trees, app::FocusField{2, 5}));
+  Expect(Takes(trees, app::FocusField{.window = 2, .node = 5}));
   const CommitResult fresh = trees.Commit();
-  Expect(fresh.focus.size() == 1 && fresh.focus[0] == FocusRequest{2, 5});
+  Expect(fresh.focus.size() == 1 &&
+         fresh.focus[0] == FocusRequest{.window = 2, .node = 5});
 }
 
 // Window 1, shown, with a scroll 3 holding a box 4 holding a text 5, and a
@@ -1559,22 +1638,22 @@ SceneTrees WithAScrollHoldingAText() {
 // inside it, and refuses any other.
 void TestAScrollToNamesAScrollAndANodeInsideIt() {
   SceneTrees trees = WithAScrollHoldingAText();
-  Expect(Takes(trees, app::ScrollTo{1, 3, 5}));
-  Expect(Takes(trees, app::ScrollTo{1, 3, 4}));
-  Expect(!Takes(trees, app::ScrollTo{1, 4, 5}));
-  Expect(!Takes(trees, app::ScrollTo{1, 3, 6}));
-  Expect(!Takes(trees, app::ScrollTo{1, 3, 3}));
-  Expect(!Takes(trees, app::ScrollTo{1, 3, 9}));
-  Expect(!Takes(trees, app::ScrollTo{1, 9, 5}));
-  Expect(!Takes(trees, app::ScrollTo{2, 3, 5}));
+  Expect(Takes(trees, app::ScrollTo{.window = 1, .node = 3, .target = 5}));
+  Expect(Takes(trees, app::ScrollTo{.window = 1, .node = 3, .target = 4}));
+  Expect(!Takes(trees, app::ScrollTo{.window = 1, .node = 4, .target = 5}));
+  Expect(!Takes(trees, app::ScrollTo{.window = 1, .node = 3, .target = 6}));
+  Expect(!Takes(trees, app::ScrollTo{.window = 1, .node = 3, .target = 3}));
+  Expect(!Takes(trees, app::ScrollTo{.window = 1, .node = 3, .target = 9}));
+  Expect(!Takes(trees, app::ScrollTo{.window = 1, .node = 9, .target = 5}));
+  Expect(!Takes(trees, app::ScrollTo{.window = 2, .node = 3, .target = 5}));
 }
 
 // Covers: toolkit-showcase R12: the last `scroll-to` of each scroll in a
 // commit is reported with its target, and the next commit reports none.
 void TestTheLastScrollToOfEachScrollIsReportedWithItsTarget() {
   SceneTrees trees = WithAScrollHoldingAText();
-  Expect(Takes(trees, app::ScrollTo{1, 3, 4}));
-  Expect(Takes(trees, app::ScrollTo{1, 3, 5}));
+  Expect(Takes(trees, app::ScrollTo{.window = 1, .node = 3, .target = 4}));
+  Expect(Takes(trees, app::ScrollTo{.window = 1, .node = 3, .target = 5}));
   const CommitResult result = trees.Commit();
   Expect(result.scrolls.size() == 1);
   Expect(result.scrolls.at(0).node == 3U);
@@ -1588,8 +1667,8 @@ void TestDroppingThePendingChangesDropsTheRequests() {
   Expect(Takes(trees, Add(1, 3, 0, NodeKind::kList)));
   Expect(Takes(trees, Add(1, 5, 0, NodeKind::kField)));
   (void)trees.Commit();
-  Expect(Takes(trees, app::FocusField{1, 5}));
-  Expect(Takes(trees, app::ScrollToRow{1, 3, 1}));
+  Expect(Takes(trees, app::FocusField{.window = 1, .node = 5}));
+  Expect(Takes(trees, app::ScrollToRow{.window = 1, .node = 3, .row = 1}));
   trees.DropPending();
   const CommitResult result = trees.Commit();
   Expect(result.focus.empty() && result.scrolls.empty());
@@ -1858,13 +1937,16 @@ SceneTrees WithACheckbox(ChoiceState state) {
 // mixed to on, each with the next serial from 1, and the commit keeps it.
 void TestACheckboxFlipsOffOnAndMixedToOn() {
   SceneTrees trees = WithACheckbox(ChoiceState::kOff);
-  Expect(trees.Choose(1, 5) == (ChoiceChange{1, ChoiceState::kOn}));
-  Expect(trees.Choose(1, 5) == (ChoiceChange{2, ChoiceState::kOff}));
+  Expect(trees.Choose(1, 5) ==
+         (ChoiceChange{.serial = 1, .state = ChoiceState::kOn}));
+  Expect(trees.Choose(1, 5) ==
+         (ChoiceChange{.serial = 2, .state = ChoiceState::kOff}));
   Expect(PropsOf<ChoiceProps>(trees, 1, 5).state == ChoiceState::kOff);
   (void)trees.Commit();
   Expect(PropsOf<ChoiceProps>(trees, 1, 5).serial == 2U);
   SceneTrees mixed = WithACheckbox(ChoiceState::kMixed);
-  Expect(mixed.Choose(1, 5) == (ChoiceChange{1, ChoiceState::kOn}));
+  Expect(mixed.Choose(1, 5) ==
+         (ChoiceChange{.serial = 1, .state = ChoiceState::kOn}));
 }
 
 // Covers: toolkit-showcase R22: only an enabled choice that is shown changes.
@@ -1884,7 +1966,8 @@ void TestAChoiceChangeIsInThePendingCopyToo() {
   SceneTrees trees = WithACheckbox(ChoiceState::kOff);
   Expect(
       Takes(trees, Choice(5, ChoiceShape::kBox, ChoiceState::kOff, 0, false)));
-  Expect(trees.Choose(1, 5) == (ChoiceChange{1, ChoiceState::kOn}));
+  Expect(trees.Choose(1, 5) ==
+         (ChoiceChange{.serial = 1, .state = ChoiceState::kOn}));
   const CommitResult result = trees.Commit();
   Expect(PropsOf<ChoiceProps>(trees, 1, 5).state == ChoiceState::kOn);
   Expect(!OwnEnabled(Shown(trees, 1, 5)));
@@ -1925,14 +2008,17 @@ SceneTrees WithARadioGroup() {
 // off, the group sharing one serial, and a checkbox beside them is not in it.
 void TestChoosingARadioOptionTurnsItsGroupOff() {
   SceneTrees trees = WithARadioGroup();
-  Expect(trees.Choose(1, 8) == (ChoiceChange{1, ChoiceState::kOn}));
-  Expect(trees.Choose(1, 6) == (ChoiceChange{1, ChoiceState::kOn}));
+  Expect(trees.Choose(1, 8) ==
+         (ChoiceChange{.serial = 1, .state = ChoiceState::kOn}));
+  Expect(trees.Choose(1, 6) ==
+         (ChoiceChange{.serial = 1, .state = ChoiceState::kOn}));
   Expect(PropsOf<ChoiceProps>(trees, 1, 5).state == ChoiceState::kOff);
   Expect(PropsOf<ChoiceProps>(trees, 1, 5).serial == 1U);
   Expect(PropsOf<ChoiceProps>(trees, 1, 6).state == ChoiceState::kOn);
   Expect(PropsOf<ChoiceProps>(trees, 1, 7).serial == 1U);
   Expect(PropsOf<ChoiceProps>(trees, 1, 8).state == ChoiceState::kOn);
-  Expect(trees.Choose(1, 7) == (ChoiceChange{2, ChoiceState::kOn}));
+  Expect(trees.Choose(1, 7) ==
+         (ChoiceChange{.serial = 2, .state = ChoiceState::kOn}));
   Expect(PropsOf<ChoiceProps>(trees, 1, 6).serial == 2U);
   Expect(PropsOf<ChoiceProps>(trees, 1, 8).serial == 1U);
 }
@@ -2047,8 +2133,8 @@ void TestADividerNeedsASiblingBoxPaneAndARange() {
 void TestDivideSetsTheWidthInBothCopiesWithTheNextSerial() {
   SceneTrees trees = WithADivider();
   Expect(Takes(trees, Divider(6, 5, 200, 160, 320, 0, false)));
-  Expect(trees.Divide(1, 6, 250) == (DividerChange{1, 250}));
-  Expect(trees.Divide(1, 6, 180) == (DividerChange{2, 180}));
+  Expect(trees.Divide(1, 6, 250) == (DividerChange{.serial = 1, .width = 250}));
+  Expect(trees.Divide(1, 6, 180) == (DividerChange{.serial = 2, .width = 180}));
   Expect(PropsOf<DividerProps>(trees, 1, 6).width == 180);
   const CommitResult result = trees.Commit();
   Expect(PropsOf<DividerProps>(trees, 1, 6).width == 180);
@@ -2064,8 +2150,9 @@ void TestOnlyAnEnabledShownDividerDividesWithinItsRange() {
   Expect(trees.Divide(1, 5, 200) == std::nullopt);
   Expect(trees.Divide(1, 99, 200) == std::nullopt);
   Expect(trees.Divide(2, 6, 200) == std::nullopt);
-  Expect(trees.Divide(1, 6, 1000) == (DividerChange{1, 320}));
-  Expect(trees.Divide(1, 6, 0) == (DividerChange{2, 160}));
+  Expect(trees.Divide(1, 6, 1000) ==
+         (DividerChange{.serial = 1, .width = 320}));
+  Expect(trees.Divide(1, 6, 0) == (DividerChange{.serial = 2, .width = 160}));
   Expect(Takes(trees, Divider(6, 5, 200, 160, 320, 2, false)));
   (void)trees.Commit();
   Expect(trees.Divide(1, 6, 200) == std::nullopt);
@@ -2109,8 +2196,12 @@ void TestAnyNodeKeepsATooltipFromTheCommit() {
   SceneTrees trees = Shown();
   Expect(Takes(trees, Add(1, 5, 0, NodeKind::kButton)));
   Expect(Takes(trees, Add(1, 6, 0, NodeKind::kText)));
-  Expect(Takes(trees, app::SetTooltip{1, 5, "Save", -1}));
-  Expect(Takes(trees, app::SetTooltip{1, 6, "Name", 5}));
+  Expect(Takes(
+      trees,
+      app::SetTooltip{.window = 1, .node = 5, .text = "Save", .beside = -1}));
+  Expect(Takes(
+      trees,
+      app::SetTooltip{.window = 1, .node = 6, .text = "Name", .beside = 5}));
   Expect(!Shown(trees, 1, 5).tooltip.has_value());
   (void)trees.Commit();
   Expect(Shown(trees, 1, 5).tooltip.has_value());
@@ -2126,16 +2217,31 @@ void TestAnyNodeKeepsATooltipFromTheCommit() {
 void TestAnEmptyTextRemovesTheTooltipAndABadOneIsRefused() {
   SceneTrees trees = Shown();
   Expect(Takes(trees, Add(1, 5, 0, NodeKind::kButton)));
-  Expect(Takes(trees, app::SetTooltip{1, 5, "Save", -1}));
+  Expect(Takes(
+      trees,
+      app::SetTooltip{.window = 1, .node = 5, .text = "Save", .beside = -1}));
   (void)trees.Commit();
-  Expect(Takes(trees, app::SetTooltip{1, 5, "", -1}));
+  Expect(Takes(trees, app::SetTooltip{
+                          .window = 1, .node = 5, .text = "", .beside = -1}));
   (void)trees.Commit();
   Expect(!Shown(trees, 1, 5).tooltip.has_value());
-  Expect(Takes(trees, app::SetTooltip{1, 5, std::string(255, 'a'), -1}));
-  Expect(!Takes(trees, app::SetTooltip{1, 5, std::string(256, 'a'), -1}));
-  Expect(!Takes(trees, app::SetTooltip{1, 5, "a\nb", -1}));
-  Expect(!Takes(trees, app::SetTooltip{1, 9, "Save", -1}));
-  Expect(!Takes(trees, app::SetTooltip{2, 5, "Save", -1}));
+  Expect(Takes(trees, app::SetTooltip{.window = 1,
+                                      .node = 5,
+                                      .text = std::string(255, 'a'),
+                                      .beside = -1}));
+  Expect(!Takes(trees, app::SetTooltip{.window = 1,
+                                       .node = 5,
+                                       .text = std::string(256, 'a'),
+                                       .beside = -1}));
+  Expect(!Takes(
+      trees,
+      app::SetTooltip{.window = 1, .node = 5, .text = "a\nb", .beside = -1}));
+  Expect(!Takes(
+      trees,
+      app::SetTooltip{.window = 1, .node = 9, .text = "Save", .beside = -1}));
+  Expect(!Takes(
+      trees,
+      app::SetTooltip{.window = 2, .node = 5, .text = "Save", .beside = -1}));
 }
 
 // ----- Text areas (text-editor R2, R4).
@@ -2287,7 +2393,7 @@ void TestAChangedTextAreaIsReportedLikeAField() {
 MappedText Mapped(const std::string &text) {
   auto keeper = std::make_shared<const std::string>(text);
   const std::string_view bytes(*keeper);
-  return MappedText{std::move(keeper), bytes};
+  return MappedText{.keeper = std::move(keeper), .bytes = bytes};
 }
 
 std::string FlatOf(const TextRope &rope) {
@@ -2570,22 +2676,36 @@ void TestASetCaretTakesBoundariesOfTheText() {
 
 void TestATransitionAndAnAnimationAreChangesOfTheNodeInUse() {
   SceneTrees trees = Shown();
-  Expect(Says(trees, app::SetTransition{2, 0, app::Property::kFill, "10",
-                                        app::Easing::kLinear}) ==
+  Expect(Says(trees, app::SetTransition{.window = 2,
+                                        .node = 0,
+                                        .property = app::Property::kFill,
+                                        .duration = "10",
+                                        .easing = app::Easing::kLinear}) ==
          "window 2 is not in use");
-  Expect(Says(trees, app::SetTransition{1, 9, app::Property::kFill, "10",
-                                        app::Easing::kLinear}) ==
+  Expect(Says(trees, app::SetTransition{.window = 1,
+                                        .node = 9,
+                                        .property = app::Property::kFill,
+                                        .duration = "10",
+                                        .easing = app::Easing::kLinear}) ==
          "node 9 is not in use");
-  Expect(Says(trees, app::StopAnimation{1, 9, app::Property::kFill}) ==
+  Expect(Says(trees,
+              app::StopAnimation{
+                  .window = 1, .node = 9, .property = app::Property::kFill}) ==
          "node 9 is not in use");
   Expect(Says(trees, Animation(9, app::Property::kFill, "", "")) ==
          "node 9 is not in use");
   Expect(Takes(trees, Add(1, 5, 0)));
-  Expect(
-      Takes(trees, app::SetTransition{1, 5, app::Property::kFill,
-                                      "motion.state", app::Easing::kEaseOut}));
-  Expect(Says(trees, app::SetTransition{1, 5, app::Property::kFill, "10001",
-                                        app::Easing::kLinear}) != "ok");
+  Expect(Takes(trees, app::SetTransition{.window = 1,
+                                         .node = 5,
+                                         .property = app::Property::kFill,
+                                         .duration = "motion.state",
+                                         .easing = app::Easing::kEaseOut}));
+  Expect(Says(trees, app::SetTransition{.window = 1,
+                                        .node = 5,
+                                        .property = app::Property::kFill,
+                                        .duration = "10001",
+                                        .easing = app::Easing::kLinear}) !=
+         "ok");
   // Nothing takes effect before the commit.
   Expect(Shown(trees, 1, 5).transitions.empty());
   (void)trees.Commit();
@@ -2594,8 +2714,11 @@ void TestATransitionAndAnAnimationAreChangesOfTheNodeInUse() {
       Shown(trees, 1, 5).transitions.at(app::Property::kFill).duration.name ==
       "motion.state");
   // A duration of 0 removes it.
-  Expect(Takes(trees, app::SetTransition{1, 5, app::Property::kFill, "0",
-                                         app::Easing::kLinear}));
+  Expect(Takes(trees, app::SetTransition{.window = 1,
+                                         .node = 5,
+                                         .property = app::Property::kFill,
+                                         .duration = "0",
+                                         .easing = app::Easing::kLinear}));
   (void)trees.Commit();
   Expect(Shown(trees, 1, 5).transitions.empty());
 }
@@ -2615,7 +2738,9 @@ void TestAnAnimationsEndsAreOfItsPropertysKind() {
   Expect(!Takes(trees, slow));
   (void)trees.Commit();
   Expect(Shown(trees, 1, 5).animations.size() == 3);
-  Expect(Takes(trees, app::StopAnimation{1, 5, app::Property::kOpacity}));
+  Expect(Takes(
+      trees, app::StopAnimation{
+                 .window = 1, .node = 5, .property = app::Property::kOpacity}));
   (void)trees.Commit();
   Expect(Shown(trees, 1, 5).animations.size() == 2);
 }
@@ -2631,10 +2756,14 @@ void TestTheMotionMessagesAreCountedAsChangesBeforeACommit() {
   }
   Expect(Says(trees, Animation(5, app::Property::kFill, "", "")) ==
          "more than 4096 changes before a commit");
-  Expect(Says(trees, app::StopAnimation{1, 5, app::Property::kFill}) ==
+  Expect(Says(trees,
+              app::StopAnimation{
+                  .window = 1, .node = 5, .property = app::Property::kFill}) ==
          "more than 4096 changes before a commit");
   (void)trees.Commit();
-  Expect(Takes(trees, app::StopAnimation{1, 5, app::Property::kFill}));
+  Expect(Takes(trees,
+               app::StopAnimation{
+                   .window = 1, .node = 5, .property = app::Property::kFill}));
 }
 
 void TestAWindowHolds256TransitionsAndRunningAnimations() {
@@ -2651,22 +2780,35 @@ void TestAWindowHolds256TransitionsAndRunningAnimations() {
       if (held == 256) {
         continue;
       }
-      Expect(Takes(trees, app::SetTransition{1, node, property, "10",
-                                             app::Easing::kLinear}));
+      Expect(Takes(trees, app::SetTransition{.window = 1,
+                                             .node = node,
+                                             .property = property,
+                                             .duration = "10",
+                                             .easing = app::Easing::kLinear}));
       ++held;
     }
   }
   Expect(held == 256);
   // Replacing one adds none; another is over the limit.
-  Expect(Takes(trees, app::SetTransition{1, 1, app::Property::kFill, "20",
-                                         app::Easing::kLinear}));
-  Expect(Says(trees, app::SetTransition{1, 2, app::Property::kOffset, "10",
-                                        app::Easing::kLinear}) == "ok");
+  Expect(Takes(trees, app::SetTransition{.window = 1,
+                                         .node = 1,
+                                         .property = app::Property::kFill,
+                                         .duration = "20",
+                                         .easing = app::Easing::kLinear}));
+  Expect(Says(trees, app::SetTransition{.window = 1,
+                                        .node = 2,
+                                        .property = app::Property::kOffset,
+                                        .duration = "10",
+                                        .easing = app::Easing::kLinear}) ==
+         "ok");
   Expect(Says(trees, Animation(52, app::Property::kOffset, "0 0", "1 1")) ==
          "more than 256 transitions and animations in a window");
   // Removing one makes room, and so does an animation that ended.
-  Expect(Takes(trees, app::SetTransition{1, 1, app::Property::kFill, "0",
-                                         app::Easing::kLinear}));
+  Expect(Takes(trees, app::SetTransition{.window = 1,
+                                         .node = 1,
+                                         .property = app::Property::kFill,
+                                         .duration = "0",
+                                         .easing = app::Easing::kLinear}));
   Expect(Takes(trees, Animation(52, app::Property::kOffset, "0 0", "1 1")));
   (void)trees.Commit();
   trees.EndAnimation(1, 52, app::Property::kOffset);
@@ -2724,7 +2866,13 @@ void TestAWindowHolds256KiBOfText() {
 
 void TestACreateWindowsMinimumIs64UpToItsSize() {
   SceneTrees trees(1);
-  app::CreateWindow window{1, "t", 200, 100, 64, 100, true};
+  app::CreateWindow window{.window = 1,
+                           .title = "t",
+                           .width = 200,
+                           .height = 100,
+                           .min_width = 64,
+                           .min_height = 100,
+                           .resizable = true};
   Expect(Takes(trees, window));
   window.window = 2;
   window.min_width = 201;
@@ -2742,10 +2890,16 @@ void TestAChangedTransitionedPropertyReportsItsOldValue() {
   box.container.fill = "#112233";
   box.item.opacity = 100;
   Expect(Takes(trees, box));
-  Expect(Takes(trees, app::SetTransition{1, 5, app::Property::kFill, "10",
-                                         app::Easing::kLinear}));
-  Expect(Takes(trees, app::SetTransition{1, 5, app::Property::kOpacity, "10",
-                                         app::Easing::kLinear}));
+  Expect(Takes(trees, app::SetTransition{.window = 1,
+                                         .node = 5,
+                                         .property = app::Property::kFill,
+                                         .duration = "10",
+                                         .easing = app::Easing::kLinear}));
+  Expect(Takes(trees, app::SetTransition{.window = 1,
+                                         .node = 5,
+                                         .property = app::Property::kOpacity,
+                                         .duration = "10",
+                                         .easing = app::Easing::kLinear}));
   (void)trees.Commit();
   box.container.fill = "accent";
   box.item.opacity = 200;
@@ -2773,7 +2927,9 @@ void TestACommitReportsTheAnimationsItStartedAndStopped() {
   const CommitResult began = trees.Commit();
   const NodeChange *started = NodeOf(began, 1, 5);
   Expect(started != nullptr && started->started.size() == 1);
-  Expect(Takes(trees, app::StopAnimation{1, 5, app::Property::kFill}));
+  Expect(Takes(trees,
+               app::StopAnimation{
+                   .window = 1, .node = 5, .property = app::Property::kFill}));
   const CommitResult ended = trees.Commit();
   const NodeChange *stopped = NodeOf(ended, 1, 5);
   Expect(stopped != nullptr && stopped->stopped.size() == 1);
@@ -2796,8 +2952,11 @@ void TestANodeAddedWithAnAnimationReportsItAsStarted() {
 // A `set-menu` of one item, whose id and shortcut a case chooses.
 solibre::display::testing::Listed MenuOf(std::uint32_t menu, std::uint32_t item,
                                          const std::string &shortcut = "") {
-  return {app::SetMenu{menu, "Menu", 0},
-          {app::MenuItem{item, "Item", true, shortcut}}};
+  return {.head = app::SetMenu{.menu = menu, .title = "Menu", .count = 0},
+          .items = {app::MenuItem{.item = item,
+                                  .title = "Item",
+                                  .enabled = true,
+                                  .shortcut = shortcut}}};
 }
 
 // Covers: desktop R22: the menu calls are applied to the transaction's
@@ -2862,9 +3021,15 @@ void TestAMenuSetThatBreaksALimitIsAProblemAtTheCommit() {
 void TestACheckedItemThatIsNotCheckableIsAProblemAtTheCommit() {
   SceneTrees trees = Shown();
   const auto marked = [](bool checkable) {
-    app::MenuItem item{1, "Item", true, "", checkable, true};
-    return solibre::display::testing::Listed{app::SetMenu{0, "Menu", 0},
-                                             {item}};
+    app::MenuItem item{.item = 1,
+                       .title = "Item",
+                       .enabled = true,
+                       .shortcut = "",
+                       .checkable = checkable,
+                       .checked = true};
+    return solibre::display::testing::Listed{
+        .head = app::SetMenu{.menu = 0, .title = "Menu", .count = 0},
+        .items = {item}};
   };
   Expect(Takes(trees, marked(false)));
   Expect(!trees.CheckPendingMenus().has_value());
@@ -2876,23 +3041,49 @@ void TestACheckedItemThatIsNotCheckableIsAProblemAtTheCommit() {
   Expect(kept.checkable && kept.checked);
 }
 
+// An enabled item `item` titled `title`, with no shortcut.
+app::MenuItem PlainItem(std::uint32_t item, std::string title) {
+  return {
+      .item = item, .title = std::move(title), .enabled = true, .shortcut = ""};
+}
+
+// The item 5, Recent, which opens a submenu.
+app::MenuItem RecentItem() {
+  app::MenuItem recent = PlainItem(5, "Recent");
+  recent.submenu = true;
+  return recent;
+}
+
+// A batch of `items` in the list `list` of the menu (kind 0) or menu window
+// (kind 1) `target`, a list of `count` items in all.
+app::MenuItems ItemsBatch(std::uint8_t kind, std::uint32_t target,
+                          std::uint32_t list, std::uint32_t count,
+                          std::vector<app::MenuItem> items) {
+  return {.kind = kind,
+          .target = target,
+          .list = list,
+          .count = count,
+          .items = std::move(items)};
+}
+
 // Covers: file-tracking R42: a menu is set at the end of its list, not at its
 // begin, and a list left open at the commit is a protocol error that sets
 // nothing.
 void TestAMenuIsSetAtTheEndOfItsListAndAnOpenListIsAProblemAtTheCommit() {
   SceneTrees trees = Shown();
   // Sent as they are, not turned into a list.
-  Expect(trees.Apply(app::SetMenu{0, "Menu", 2}).has_value());
-  Expect(trees.Apply(app::MenuItems{0, 0, 0, 2, {{1, "A", true, ""}}})
+  Expect(trees.Apply(app::SetMenu{.menu = 0, .title = "Menu", .count = 2})
              .has_value());
+  Expect(trees.Apply(ItemsBatch(0, 0, 0, 2, {PlainItem(1, "A")})).has_value());
   Expect(!trees.CheckPendingMenus().has_value());
   Expect(trees.Menus().Menus().empty());
 
   trees.DropPending();
-  Expect(trees.Apply(app::SetMenu{0, "Menu", 1}).has_value());
-  Expect(trees.Apply(app::MenuItems{0, 0, 0, 1, {{1, "A", true, ""}}})
+  Expect(trees.Apply(app::SetMenu{.menu = 0, .title = "Menu", .count = 1})
              .has_value());
-  Expect(trees.Apply(app::MenuItemsEnd{0, 0, 0}).has_value());
+  Expect(trees.Apply(ItemsBatch(0, 0, 0, 1, {PlainItem(1, "A")})).has_value());
+  Expect(trees.Apply(app::MenuItemsEnd{.kind = 0, .target = 0, .list = 0})
+             .has_value());
   Expect(trees.CheckPendingMenus().has_value());
   static_cast<void>(trees.Commit());
   Expect(trees.Menus().Menus().size() == 1);
@@ -2900,19 +3091,19 @@ void TestAMenuIsSetAtTheEndOfItsListAndAnOpenListIsAProblemAtTheCommit() {
 
 // Sends menu 0 with the submenu item 5, which has no list yet.
 void SendRecentMenuAlone(SceneTrees &trees) {
-  Expect(trees.Apply(app::SetMenu{0, "Menu", 1}).has_value());
-  Expect(trees
-             .Apply(app::MenuItems{
-                 0, 0, 0, 1, {{5, "Recent", true, "", false, false, true}}})
+  Expect(trees.Apply(app::SetMenu{.menu = 0, .title = "Menu", .count = 1})
              .has_value());
-  Expect(trees.Apply(app::MenuItemsEnd{0, 0, 0}).has_value());
+  Expect(trees.Apply(ItemsBatch(0, 0, 0, 1, {RecentItem()})).has_value());
+  Expect(trees.Apply(app::MenuItemsEnd{.kind = 0, .target = 0, .list = 0})
+             .has_value());
 }
 
 // Sends the list of the item 5, of one item `first`.
 void SendRecentList(SceneTrees &trees, std::uint32_t first) {
-  Expect(trees.Apply(app::MenuItems{0, 0, 5, 1, {{first, "A", true, ""}}})
+  Expect(
+      trees.Apply(ItemsBatch(0, 0, 5, 1, {PlainItem(first, "A")})).has_value());
+  Expect(trees.Apply(app::MenuItemsEnd{.kind = 0, .target = 0, .list = 5})
              .has_value());
-  Expect(trees.Apply(app::MenuItemsEnd{0, 0, 5}).has_value());
 }
 
 // Checks and commits the menus sent, and gives the first menu's items.
@@ -2934,8 +3125,10 @@ void TestASubmenuListIsHeldInItsItem() {
   Expect(items.size() == 1 && items.at(0).submenu.size() == 1);
   Expect(items.at(0).submenu.at(0).item == 7);
   // No item 6 opens a submenu.
-  Expect(trees.Apply(app::SetMenu{0, "Menu", 1}).has_value());
-  Expect(!trees.Apply(app::MenuItemsEnd{0, 0, 6}).has_value());
+  Expect(trees.Apply(app::SetMenu{.menu = 0, .title = "Menu", .count = 1})
+             .has_value());
+  Expect(!trees.Apply(app::MenuItemsEnd{.kind = 0, .target = 0, .list = 6})
+              .has_value());
 }
 
 bool CanHoldNothing(std::size_t /*bytes*/) { return false; }
@@ -3012,8 +3205,11 @@ app::SetCells CellsOf(std::uint32_t node, const std::vector<CellOf> &cells) {
   message.window = 1;
   message.node = node;
   for (const CellOf &cell : cells) {
-    message.cells.push_back({cell.row, cell.column, cell.kind,
-                             static_cast<std::uint32_t>(cell.text.size())});
+    message.cells.push_back(
+        {.row = cell.row,
+         .column = cell.column,
+         .kind = cell.kind,
+         .bytes = static_cast<std::uint32_t>(cell.text.size())});
     message.texts += cell.text;
   }
   return message;
@@ -3039,7 +3235,8 @@ const GridProps &GridPropsOf(const SceneTrees &trees) {
 
 std::string HeldAt(const SceneTrees &trees, std::uint32_t row,
                    std::uint32_t column) {
-  const auto held = GridPropsOf(trees).cells->At({row, column});
+  const auto held =
+      GridPropsOf(trees).cells->At({.row = row, .column = column});
   return held ? std::string(held->text) : "none";
 }
 
@@ -3091,8 +3288,11 @@ void TestTheBarIsAFieldOfTheWindow() {
 // Covers: spreadsheet R33: set-cells sets at commit, answered cells-set.
 void TestCellsAreSetAtTheCommitAndAnswered() {
   SceneTrees trees = WithAGrid();
-  Expect(Takes(
-      trees, CellsOf(5, {{0, 0, "a"}, {3, 2, "2.5", app::CellKind::kNumber}})));
+  Expect(Takes(trees, CellsOf(5, {{.row = 0, .column = 0, .text = "a"},
+                                  {.row = 3,
+                                   .column = 2,
+                                   .text = "2.5",
+                                   .kind = app::CellKind::kNumber}})));
   Expect(HeldAt(trees, 0, 0) == "none");
   const CommitResult result = trees.Commit();
   Expect(HeldAt(trees, 0, 0) == "a");
@@ -3108,8 +3308,9 @@ void TestCellsAreSetAtTheCommitAndAnswered() {
 // Covers: spreadsheet R33: several sets of a transaction are one group.
 void TestSeveralSetsOfATransactionAreOneGroupAnsweredOnce() {
   SceneTrees trees = WithAGrid();
-  Expect(Takes(trees, CellsOf(5, {{0, 0, "a"}})));
-  Expect(Takes(trees, CellsOf(5, {{0, 0, "b"}, {1, 1, "c"}})));
+  Expect(Takes(trees, CellsOf(5, {{.row = 0, .column = 0, .text = "a"}})));
+  Expect(Takes(trees, CellsOf(5, {{.row = 0, .column = 0, .text = "b"},
+                                  {.row = 1, .column = 1, .text = "c"}})));
   const CommitResult result = trees.Commit();
   Expect(HeldAt(trees, 0, 0) == "b");
   Expect(HeldAt(trees, 1, 1) == "c");
@@ -3121,39 +3322,49 @@ void TestSeveralSetsOfATransactionAreOneGroupAnsweredOnce() {
 // receipt.
 void TestACellSetIsCheckedOnReceipt() {
   SceneTrees trees = WithAGrid();
-  Expect(Says(trees, CellsOf(5, {{10, 0, "x"}})) ==
+  Expect(Says(trees, CellsOf(5, {{.row = 10, .column = 0, .text = "x"}})) ==
          "cell 10, 0 is outside the grid");
-  Expect(Says(trees, CellsOf(5, {{0, 5, "x"}})) ==
+  Expect(Says(trees, CellsOf(5, {{.row = 0, .column = 5, .text = "x"}})) ==
          "cell 0, 5 is outside the grid");
-  Expect(Says(trees, CellsOf(5, {{0, 0, "a\xFF"}})) ==
+  Expect(Says(trees, CellsOf(5, {{.row = 0, .column = 0, .text = "a\xFF"}})) ==
          "the text of cell 0, 0 is not text");
-  Expect(Says(trees, CellsOf(5, {{0, 0, std::string("a\0b", 3)}})) ==
-         "the text of cell 0, 0 is not text");
+  Expect(
+      Says(trees,
+           CellsOf(
+               5, {{.row = 0, .column = 0, .text = std::string("a\0b", 3)}})) ==
+      "the text of cell 0, 0 is not text");
   for (const char *bad : {"abc", "", "1e999", "1.2.3", "e5", "--1", " 1", "1 ",
                           "0x10", "inf", "nan", "1e", ".", "-"}) {
-    Expect(Says(trees, CellsOf(5, {{0, 0, bad, app::CellKind::kNumber}})) ==
+    Expect(Says(trees, CellsOf(5, {{.row = 0,
+                                    .column = 0,
+                                    .text = bad,
+                                    .kind = app::CellKind::kNumber}})) ==
            "the number of cell 0, 0 is not a finite number");
   }
   for (const char *good : {"0", "-1", "+1.5", ".5", "5.", "1e10", "-1.5E-3",
                            "1e308", "123456789012345678901234567890"}) {
-    Expect(Says(trees, CellsOf(5, {{0, 0, good, app::CellKind::kNumber}})) ==
-           "ok");
+    Expect(Says(trees, CellsOf(5, {{.row = 0,
+                                    .column = 0,
+                                    .text = good,
+                                    .kind = app::CellKind::kNumber}})) == "ok");
   }
-  app::SetCells mismatch = CellsOf(5, {{0, 0, "abc"}});
+  app::SetCells mismatch = CellsOf(5, {{.row = 0, .column = 0, .text = "abc"}});
   mismatch.texts = "ab";
   Expect(Says(trees, mismatch) == "the texts are not the cells' bytes");
-  Expect(Says(trees, CellsOf(4, {{0, 0, "x"}})) == "node 4 is of another kind");
-  Expect(Says(trees, CellsOf(9, {{0, 0, "x"}})) == "node 9 is not in use");
+  Expect(Says(trees, CellsOf(4, {{.row = 0, .column = 0, .text = "x"}})) ==
+         "node 4 is of another kind");
+  Expect(Says(trees, CellsOf(9, {{.row = 0, .column = 0, .text = "x"}})) ==
+         "node 9 is not in use");
 }
 
 // Covers: spreadsheet R33: an empty text clears a cell, and a text over 256
 // bytes can't be sent (the message's limit).
 void TestAnEmptyTextClearsAHeldCell() {
   SceneTrees trees = WithAGrid();
-  Expect(Takes(trees, CellsOf(5, {{2, 2, "x"}})));
+  Expect(Takes(trees, CellsOf(5, {{.row = 2, .column = 2, .text = "x"}})));
   (void)trees.Commit();
   Expect(HeldAt(trees, 2, 2) == "x");
-  Expect(Takes(trees, CellsOf(5, {{2, 2, ""}})));
+  Expect(Takes(trees, CellsOf(5, {{.row = 2, .column = 2, .text = ""}})));
   (void)trees.Commit();
   Expect(HeldAt(trees, 2, 2) == "none");
 }
@@ -3161,14 +3372,15 @@ void TestAnEmptyTextClearsAHeldCell() {
 // Covers: spreadsheet R33: what the app left uncommitted is never kept.
 void TestDroppingThePendingChangesDropsTheGroup() {
   SceneTrees trees = WithAGrid();
-  Expect(Takes(trees, CellsOf(5, {{0, 0, "a"}})));
-  Expect(Takes(trees, app::SelectCell{1, 5, 1, 1}));
+  Expect(Takes(trees, CellsOf(5, {{.row = 0, .column = 0, .text = "a"}})));
+  Expect(Takes(trees,
+               app::SelectCell{.window = 1, .node = 5, .row = 1, .column = 1}));
   trees.DropPending();
   const CommitResult result = trees.Commit();
   Expect(HeldAt(trees, 0, 0) == "none");
   Expect(GridAnswerOf(result) == nullptr);
   // The next transaction's group holds only its own.
-  Expect(Takes(trees, CellsOf(5, {{1, 1, "b"}})));
+  Expect(Takes(trees, CellsOf(5, {{.row = 1, .column = 1, .text = "b"}})));
   const CommitResult next = trees.Commit();
   Expect(GridAnswerOf(next)->cells.size() == 1);
   Expect(HeldAt(trees, 0, 0) == "none" && HeldAt(trees, 1, 1) == "b");
@@ -3181,11 +3393,14 @@ void TestEveryAllocationFailingOnReceiptRefusesTheGroupAndChangesNothing() {
     TrackingAllocator allocator;
     {
       SceneTrees trees = WithAGrid(allocator);
-      Expect(Takes(trees, CellsOf(5, {{0, 0, "keep"}})));
+      Expect(
+          Takes(trees, CellsOf(5, {{.row = 0, .column = 0, .text = "keep"}})));
       (void)trees.Commit();
       const bool allocates = failing < 4;
       allocator.FailAt(failing);
-      Expect(Takes(trees, CellsOf(5, {{1, 1, "a"}, {2, 2, "b"}, {3, 3, "c"}})));
+      Expect(Takes(trees, CellsOf(5, {{.row = 1, .column = 1, .text = "a"},
+                                      {.row = 2, .column = 2, .text = "b"},
+                                      {.row = 3, .column = 3, .text = "c"}})));
       allocator.FailNone();
       const CommitResult result = trees.Commit();
       const GridAnswer *answer = GridAnswerOf(result);
@@ -3195,7 +3410,7 @@ void TestEveryAllocationFailingOnReceiptRefusesTheGroupAndChangesNothing() {
       Expect(HeldAt(trees, 0, 0) == "keep");
       Expect(HeldAt(trees, 1, 1) == (allocates ? "none" : "a"));
       // The group is gone: the next transaction is its own.
-      Expect(Takes(trees, CellsOf(5, {{4, 4, "d"}})));
+      Expect(Takes(trees, CellsOf(5, {{.row = 4, .column = 4, .text = "d"}})));
       Expect(GridAnswerOf(trees.Commit())->set == GridSet::kSet);
       Expect(HeldAt(trees, 4, 4) == "d");
     }
@@ -3209,7 +3424,8 @@ void TestTheTableFailingToGrowAtTheCommitRefusesTheGroup() {
   TrackingAllocator allocator;
   {
     SceneTrees trees = WithAGrid(allocator);
-    Expect(Takes(trees, CellsOf(5, {{1, 1, "a"}, {2, 2, "b"}})));
+    Expect(Takes(trees, CellsOf(5, {{.row = 1, .column = 1, .text = "a"},
+                                    {.row = 2, .column = 2, .text = "b"}})));
     allocator.FailFrom(0);
     const CommitResult result = trees.Commit();
     allocator.FailNone();
@@ -3217,7 +3433,7 @@ void TestTheTableFailingToGrowAtTheCommitRefusesTheGroup() {
            GridAnswerOf(result)->set == GridSet::kRefused);
     Expect(HeldAt(trees, 1, 1) == "none" && HeldAt(trees, 2, 2) == "none");
     Expect(GridAnswerOf(result)->cells.empty());
-    Expect(Takes(trees, CellsOf(5, {{1, 1, "a"}})));
+    Expect(Takes(trees, CellsOf(5, {{.row = 1, .column = 1, .text = "a"}})));
     Expect(GridAnswerOf(trees.Commit())->set == GridSet::kSet);
     Expect(HeldAt(trees, 1, 1) == "a");
   }
@@ -3228,10 +3444,12 @@ void TestTheTableFailingToGrowAtTheCommitRefusesTheGroup() {
 // new size on receipt and the table's at the commit.
 void TestAShrinkDropsCellsPastTheNewSize() {
   SceneTrees trees = WithAGrid();
-  Expect(
-      Takes(trees, CellsOf(5, {{0, 0, "in"}, {8, 0, "row"}, {0, 4, "col"}})));
+  Expect(Takes(trees, CellsOf(5, {{.row = 0, .column = 0, .text = "in"},
+                                  {.row = 8, .column = 0, .text = "row"},
+                                  {.row = 0, .column = 4, .text = "col"}})));
   (void)trees.Commit();
-  Expect(Takes(trees, CellsOf(5, {{9, 4, "new"}, {1, 1, "kept"}})));
+  Expect(Takes(trees, CellsOf(5, {{.row = 9, .column = 4, .text = "new"},
+                                  {.row = 1, .column = 1, .text = "kept"}})));
   Expect(Takes(trees, GridOf(5, 5, 3, 4)));
   const CommitResult result = trees.Commit();
   Expect(HeldAt(trees, 0, 0) == "in" && HeldAt(trees, 1, 1) == "kept");
@@ -3240,7 +3458,7 @@ void TestAShrinkDropsCellsPastTheNewSize() {
   Expect(GridPropsOf(trees).rows == 5 && GridPropsOf(trees).columns == 3);
   Expect(GridAnswerOf(result)->cells.size() == 1);
   // A cell past the new size is a protocol error.
-  Expect(Says(trees, CellsOf(5, {{5, 0, "x"}})) ==
+  Expect(Says(trees, CellsOf(5, {{.row = 5, .column = 0, .text = "x"}})) ==
          "cell 5, 0 is outside the grid");
 }
 
@@ -3248,12 +3466,13 @@ void TestAShrinkDropsCellsPastTheNewSize() {
 // transaction leave no cell past the shrink.
 void TestASetAShrinkPastItAndAGrowthInOneTransaction() {
   SceneTrees trees = WithAGrid();
-  Expect(Takes(trees, CellsOf(5, {{7, 3, "old"}})));
+  Expect(Takes(trees, CellsOf(5, {{.row = 7, .column = 3, .text = "old"}})));
   (void)trees.Commit();
-  Expect(Takes(trees, CellsOf(5, {{5, 5 - 1, "set"}})));
+  Expect(
+      Takes(trees, CellsOf(5, {{.row = 5, .column = 5 - 1, .text = "set"}})));
   Expect(Takes(trees, GridOf(5, 3, 3, 4)));
   Expect(Takes(trees, GridOf(5, 10, 5, 4)));
-  Expect(Takes(trees, CellsOf(5, {{6, 1, "after"}})));
+  Expect(Takes(trees, CellsOf(5, {{.row = 6, .column = 1, .text = "after"}})));
   (void)trees.Commit();
   Expect(HeldAt(trees, 7, 3) == "none");
   Expect(HeldAt(trees, 5, 4) == "none");
@@ -3272,7 +3491,7 @@ void TestAShrinkOfAFullTableAllocatesNothing() {
       std::vector<CellOf> cells;
       cells.reserve(100);
       for (std::uint32_t i = 0; i < 100; ++i) {
-        cells.push_back({row + i, i % 5, "v"});
+        cells.push_back({.row = row + i, .column = i % 5, .text = "v"});
       }
       Expect(Takes(trees, CellsOf(5, cells)));
     }
@@ -3292,10 +3511,17 @@ void TestAShrinkOfAFullTableAllocatesNothing() {
 // kept in order, each one pending change.
 void TestGridCallsAreCheckedOnReceiptAndKeptInOrder() {
   SceneTrees trees = WithAGrid();
-  Expect(Takes(trees, app::SelectCell{1, 5, 2, 1}));
-  Expect(Takes(trees, app::OpenEdit{1, 5, 2, 1, 4, "=1"}));
-  Expect(Takes(trees, app::EndEdit{1, 5}));
-  Expect(Takes(trees, app::SelectCell{1, 5, 0, 0}));
+  Expect(Takes(trees,
+               app::SelectCell{.window = 1, .node = 5, .row = 2, .column = 1}));
+  Expect(Takes(trees, app::OpenEdit{.window = 1,
+                                    .node = 5,
+                                    .row = 2,
+                                    .column = 1,
+                                    .field = 4,
+                                    .text = "=1"}));
+  Expect(Takes(trees, app::EndEdit{.window = 1, .node = 5}));
+  Expect(Takes(trees,
+               app::SelectCell{.window = 1, .node = 5, .row = 0, .column = 0}));
   const CommitResult result = trees.Commit();
   const GridAnswer *answer = GridAnswerOf(result);
   Expect(answer != nullptr && answer->calls.size() == 4);
@@ -3315,9 +3541,24 @@ void TestGridCallsAreCheckedOnReceiptAndKeptInOrder() {
 // with the grid's other calls.
 void TestGridDrawMessagesAreKeptInOrderWithTheGridCalls() {
   SceneTrees trees = WithAGrid();
-  Expect(Takes(trees, app::GridDrawPending{1, 5, true, true, false, "ab"}));
-  Expect(Takes(trees, app::GridDrawCommit{1, 5, 2, 1, true, "cd"}));
-  Expect(Takes(trees, app::GridDrawPending{1, 5, false, false, false, ""}));
+  Expect(Takes(trees, app::GridDrawPending{.window = 1,
+                                           .node = 5,
+                                           .present = true,
+                                           .by_typing = true,
+                                           .in_bar = false,
+                                           .text = "ab"}));
+  Expect(Takes(trees, app::GridDrawCommit{.window = 1,
+                                          .node = 5,
+                                          .row = 2,
+                                          .column = 1,
+                                          .after_input = true,
+                                          .text = "cd"}));
+  Expect(Takes(trees, app::GridDrawPending{.window = 1,
+                                           .node = 5,
+                                           .present = false,
+                                           .by_typing = false,
+                                           .in_bar = false,
+                                           .text = ""}));
   const CommitResult result = trees.Commit();
   const GridAnswer *answer = GridAnswerOf(result);
   Expect(answer != nullptr && answer->calls.size() == 3);
@@ -3337,9 +3578,19 @@ void TestGridDrawMessagesAreKeptInOrderWithTheGridCalls() {
 // draw message for a node that isn't a grid, is a protocol error.
 void TestAGridDrawOutsideTheGridIsAProtocolError() {
   SceneTrees trees = WithAGrid();
-  Expect(Says(trees, app::GridDrawCommit{1, 5, 10, 0, false, "x"}) ==
+  Expect(Says(trees, app::GridDrawCommit{.window = 1,
+                                         .node = 5,
+                                         .row = 10,
+                                         .column = 0,
+                                         .after_input = false,
+                                         .text = "x"}) ==
          "cell 10, 0 is outside the grid");
-  Expect(Says(trees, app::GridDrawPending{1, 4, true, true, false, "x"}) ==
+  Expect(Says(trees, app::GridDrawPending{.window = 1,
+                                          .node = 4,
+                                          .present = true,
+                                          .by_typing = true,
+                                          .in_bar = false,
+                                          .text = "x"}) ==
          "node 4 is of another kind");
 }
 
@@ -3348,22 +3599,44 @@ void TestAGridDrawOutsideTheGridIsAProtocolError() {
 // error.
 void TestAGridCallOutsideTheGridOrWithABadFieldIsAProtocolError() {
   SceneTrees trees = WithAGrid();
-  Expect(Says(trees, app::SelectCell{1, 5, 10, 0}) ==
-         "cell 10, 0 is outside the grid");
-  Expect(Says(trees, app::SelectCell{1, 5, 0, 5}) ==
+  Expect(
+      Says(trees,
+           app::SelectCell{.window = 1, .node = 5, .row = 10, .column = 0}) ==
+      "cell 10, 0 is outside the grid");
+  Expect(Says(trees,
+              app::SelectCell{.window = 1, .node = 5, .row = 0, .column = 5}) ==
          "cell 0, 5 is outside the grid");
-  Expect(Says(trees, app::OpenEdit{1, 5, 0, 0, 9, ""}) ==
+  Expect(Says(trees, app::OpenEdit{.window = 1,
+                                   .node = 5,
+                                   .row = 0,
+                                   .column = 0,
+                                   .field = 9,
+                                   .text = ""}) == "node 9 is not in use");
+  Expect(Says(trees, app::OpenEdit{.window = 1,
+                                   .node = 5,
+                                   .row = 0,
+                                   .column = 0,
+                                   .field = 0,
+                                   .text = ""}) == "node 0 is not a field");
+  Expect(Says(trees, app::OpenEdit{.window = 1,
+                                   .node = 5,
+                                   .row = 0,
+                                   .column = 0,
+                                   .field = 5,
+                                   .text = ""}) == "node 5 is not a field");
+  Expect(Says(trees,
+              app::SelectCell{.window = 1, .node = 4, .row = 0, .column = 0}) ==
+         "node 4 is of another kind");
+  Expect(Says(trees, app::EndEdit{.window = 1, .node = 4}) ==
+         "node 4 is of another kind");
+  Expect(Says(trees, app::OpenEdit{.window = 1,
+                                   .node = 4,
+                                   .row = 0,
+                                   .column = 0,
+                                   .field = 4,
+                                   .text = ""}) == "node 4 is of another kind");
+  Expect(Says(trees, app::EndEdit{.window = 1, .node = 9}) ==
          "node 9 is not in use");
-  Expect(Says(trees, app::OpenEdit{1, 5, 0, 0, 0, ""}) ==
-         "node 0 is not a field");
-  Expect(Says(trees, app::OpenEdit{1, 5, 0, 0, 5, ""}) ==
-         "node 5 is not a field");
-  Expect(Says(trees, app::SelectCell{1, 4, 0, 0}) ==
-         "node 4 is of another kind");
-  Expect(Says(trees, app::EndEdit{1, 4}) == "node 4 is of another kind");
-  Expect(Says(trees, app::OpenEdit{1, 4, 0, 0, 4, ""}) ==
-         "node 4 is of another kind");
-  Expect(Says(trees, app::EndEdit{1, 9}) == "node 9 is not in use");
 }
 
 // Covers: spreadsheet R34, Limits: each grid call is one of the 4,096 pending
@@ -3371,11 +3644,11 @@ void TestAGridCallOutsideTheGridOrWithABadFieldIsAProtocolError() {
 void TestEachGridCallIsOnePendingChange() {
   SceneTrees trees = WithAGrid();
   for (int call = 0; call < 4096; ++call) {
-    Expect(Takes(trees, app::EndEdit{1, 5}));
+    Expect(Takes(trees, app::EndEdit{.window = 1, .node = 5}));
   }
-  Expect(Says(trees, app::EndEdit{1, 5}) ==
+  Expect(Says(trees, app::EndEdit{.window = 1, .node = 5}) ==
          "more than 4096 changes before a commit");
-  Expect(Says(trees, CellsOf(5, {{0, 0, "x"}})) ==
+  Expect(Says(trees, CellsOf(5, {{.row = 0, .column = 0, .text = "x"}})) ==
          "more than 4096 changes before a commit");
 }
 
@@ -3385,7 +3658,7 @@ void TestTheCopiesOfAGridShareItsTable() {
   SceneTrees trees = WithAGrid();
   const auto *before = GridPropsOf(trees).cells.get();
   Expect(Takes(trees, GridOf(5, 20, 6, 4)));
-  Expect(Takes(trees, CellsOf(5, {{19, 5, "z"}})));
+  Expect(Takes(trees, CellsOf(5, {{.row = 19, .column = 5, .text = "z"}})));
   (void)trees.Commit();
   Expect(GridPropsOf(trees).cells.get() == before);
   Expect(HeldAt(trees, 19, 5) == "z");
@@ -3396,11 +3669,26 @@ void TestTheCopiesOfAGridShareItsTable() {
 // the app may name.
 void TestAMenuWindowIsBuiltFromItsItems() {
   SceneTrees trees = ForTheDesktop();
-  const app::CreateWindow bare{
-      1, "t", 100, 28, 64, 64, false, app::WindowKind::kMenu, 0, 0, -1};
+  const app::CreateWindow bare{.window = 1,
+                               .title = "t",
+                               .width = 100,
+                               .height = 28,
+                               .min_width = 64,
+                               .min_height = 64,
+                               .resizable = false,
+                               .kind = app::WindowKind::kMenu,
+                               .x = 0,
+                               .y = 0,
+                               .anchor = -1};
   // A menu with no items is refused: its tree is built from them.
   Expect(Says(trees, bare) != "ok");
-  app::CreateWindow normal{1, "t", 100, 80, 64, 64, false};
+  app::CreateWindow normal{.window = 1,
+                           .title = "t",
+                           .width = 100,
+                           .height = 80,
+                           .min_width = 64,
+                           .min_height = 64,
+                           .resizable = false};
   normal.count = 1;
   Expect(Says(trees, normal) != "ok");
   Expect(Says(trees, CreateKind(2, app::WindowKind::kMenu, 100, 68)) == "ok");
@@ -3412,9 +3700,15 @@ void TestAMenuWindowIsBuiltFromItsItems() {
 
 // A menu window `window` whose one item, 5, opens a submenu.
 solibre::display::testing::Listed MenuWithSubmenu(std::uint32_t window) {
-  const app::CreateWindow menu{window, "t", 100,   68,
-                               64,     64,  false, app::WindowKind::kMenu};
-  return {menu, {{5, "Recent", true, "", false, false, true}}};
+  const app::CreateWindow menu{.window = window,
+                               .title = "t",
+                               .width = 100,
+                               .height = 68,
+                               .min_width = 64,
+                               .min_height = 64,
+                               .resizable = false,
+                               .kind = app::WindowKind::kMenu};
+  return {.head = menu, .items = {RecentItem()}};
 }
 
 // Covers: file-tracking R29, R36: a menu window may hold submenu items, which
@@ -3430,10 +3724,10 @@ void TestASubmenuListIsHeldByItsMenuWindow() {
   SceneTrees trees = ForTheDesktop();
   Expect(Says(trees, MenuWithSubmenu(1)) == "ok");
   Expect(Says(trees,
-              app::MenuItems{
-                  1, 1, 5, 2, {{6, "A", true, ""}, {7, "B", true, ""}}}) ==
+              ItemsBatch(1, 1, 5, 2, {PlainItem(6, "A"), PlainItem(7, "B")})) ==
          "ok");
-  Expect(Says(trees, app::MenuItemsEnd{1, 1, 5}) == "ok");
+  Expect(Says(trees, app::MenuItemsEnd{.kind = 1, .target = 1, .list = 5}) ==
+         "ok");
   static_cast<void>(trees.Commit());
   const auto items = trees.MenuOf(1)->SubmenuOf(5);
   Expect(items.has_value() && items->size() == 2);

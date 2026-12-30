@@ -23,7 +23,7 @@ constexpr std::string_view kRecords = "records";
 }  // namespace
 
 Places PlacesOf(const std::string &home) {
-  return {home, home + '/' + std::string(kTrashLibrary)};
+  return {.home = home, .trash = home + '/' + std::string(kTrashLibrary)};
 }
 
 std::string PlacePath(const Places &places, std::size_t place) {

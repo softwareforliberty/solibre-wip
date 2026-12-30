@@ -111,7 +111,7 @@ std::vector<scene::CellPos> GridGroup::Cells() const {
   std::vector<scene::CellPos> cells;
   cells.reserve(count_);
   for (std::size_t i = 0; i < count_; ++i) {
-    cells.push_back({entries_[i].row, entries_[i].column});
+    cells.push_back({.row = entries_[i].row, .column = entries_[i].column});
   }
   return cells;
 }
@@ -153,8 +153,11 @@ bool GridGroup::Add(const CellSet &set) {
     }
     std::memcpy(text, set.text.data(), set.text.size());
   }
-  entries_[count_++] = {set.row, set.column, set.kind, text,
-                        static_cast<std::uint32_t>(set.text.size())};
+  entries_[count_++] = {.row = set.row,
+                        .column = set.column,
+                        .kind = set.kind,
+                        .text = text,
+                        .length = static_cast<std::uint32_t>(set.text.size())};
   return true;
 }
 
@@ -223,7 +226,8 @@ std::optional<GridCells::Held> GridCells::At(scene::CellPos cell) const {
   if (at == capacity_) {
     return std::nullopt;
   }
-  return Held{slots_[at].kind, {slots_[at].text, slots_[at].length}};
+  return Held{.kind = slots_[at].kind,
+              .text = {slots_[at].text, slots_[at].length}};
 }
 
 bool GridCells::Grow(std::size_t inserts) {
@@ -240,7 +244,10 @@ bool GridCells::Grow(std::size_t inserts) {
     return false;
   }
   for (std::size_t i = 0; i < wanted; ++i) {
-    new (&table[i]) Slot{kUnused, nullptr, 0, protocol::app::CellKind::kStart};
+    new (&table[i]) Slot{.key = kUnused,
+                         .text = nullptr,
+                         .length = 0,
+                         .kind = protocol::app::CellKind::kStart};
   }
   Slot *const old = slots_;
   const std::size_t old_capacity = capacity_;
@@ -269,7 +276,10 @@ void GridCells::Erase(std::size_t at) {
   if (slots_[at].text != nullptr) {
     allocator_->Deallocate(slots_[at].text, slots_[at].length);
   }
-  slots_[at] = {kDropped, nullptr, 0, protocol::app::CellKind::kStart};
+  slots_[at] = {.key = kDropped,
+                .text = nullptr,
+                .length = 0,
+                .kind = protocol::app::CellKind::kStart};
   --live_;
 }
 
@@ -298,7 +308,7 @@ void GridCells::Put(std::uint64_t key, char *text, std::uint32_t length,
     free = at;
     ++used_;
   }
-  slots_[free] = {key, text, length, kind};
+  slots_[free] = {.key = key, .text = text, .length = length, .kind = kind};
   ++live_;
   bytes_ += length;
 }

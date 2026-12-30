@@ -22,7 +22,8 @@ PixelRect PointsBounds(std::span<const PointF> points, double grow) {
   if (points.empty()) {
     return {};
   }
-  RectF box{points.front().x, points.front().y, 0, 0};
+  RectF box{
+      .x = points.front().x, .y = points.front().y, .width = 0, .height = 0};
   double right = box.x;
   double bottom = box.y;
   for (const PointF &point : points) {
@@ -33,8 +34,10 @@ PixelRect PointsBounds(std::span<const PointF> points, double grow) {
   }
   box.width = right - box.x;
   box.height = bottom - box.y;
-  return RoundOut({box.x - grow, box.y - grow, box.width + 2 * grow,
-                   box.height + 2 * grow});
+  return RoundOut({.x = box.x - grow,
+                   .y = box.y - grow,
+                   .width = box.width + 2 * grow,
+                   .height = box.height + 2 * grow});
 }
 
 }  // namespace
@@ -65,10 +68,11 @@ PixelRect DrawGlyphs::Bounds() const {
         continue;
       }
       const GlyphMask &mask = *glyph.mask;
-      bounds = Bounding(bounds, RoundOut({origin.x + glyph.x + mask.bearing_x,
-                                          origin.y + glyph.y - mask.bearing_y,
-                                          static_cast<double>(mask.width),
-                                          static_cast<double>(mask.height)}));
+      bounds = Bounding(bounds,
+                        RoundOut({.x = origin.x + glyph.x + mask.bearing_x,
+                                  .y = origin.y + glyph.y - mask.bearing_y,
+                                  .width = static_cast<double>(mask.width),
+                                  .height = static_cast<double>(mask.height)}));
     }
   }
   return Clipped(bounds, clip);

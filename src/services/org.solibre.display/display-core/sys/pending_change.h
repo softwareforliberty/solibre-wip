@@ -38,11 +38,12 @@ class PendingChange {
   void Found(HelperConnectionBase &connection, bool ended,
              std::string problem) {
     if (!problem.empty()) {
-      Keep({HelperChange::Kind::kProtocolError, std::move(problem)});
+      Keep({.kind = HelperChange::Kind::kProtocolError,
+            .problem = std::move(problem)});
     }
     // An end already found is not found again.
     if (ended && connection.Connected()) {
-      Keep({connection.Ended(stopping_), {}});
+      Keep({.kind = connection.Ended(stopping_), .problem = {}});
       stopping_ = false;
     }
   }

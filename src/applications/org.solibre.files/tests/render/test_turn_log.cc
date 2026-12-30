@@ -28,7 +28,11 @@ using solibre::toolkit::testing::StageOptions;
 // NOLINTBEGIN(misc-non-private-member-variables-in-classes,cppcoreguidelines-non-private-member-variables-in-classes)
 struct Rig : JoinedRig {
   Rig()
-      : JoinedRig(StageOptions{1, false, "", 1280, 720}),
+      : JoinedRig(StageOptions{.scale = 1,
+                               .desktop = false,
+                               .bundle = "",
+                               .screen_width = 1280,
+                               .screen_height = 720}),
         log(joined.application, clock,
             [this](const std::string &line) { lines.push_back(line); }) {}
 

@@ -59,7 +59,7 @@ std::size_t SequenceLength(unsigned char lead) {
 CodePoint DecodeAt(std::string_view text, std::size_t at) {
   const auto lead = static_cast<unsigned char>(text[at]);
   if (lead < kAsciiEnd) {
-    return {lead, 1};
+    return {.value = lead, .length = 1};
   }
   const std::size_t length = SequenceLength(lead);
   if (length == 0 || at + length > text.size()) {
@@ -73,7 +73,7 @@ CodePoint DecodeAt(std::string_view text, std::size_t at) {
     }
     value = (value << kBitsPerByte) | (next & kBitsOfAByte);
   }
-  return {value, length};
+  return {.value = value, .length = length};
 }
 
 // The ranges of code points no face needs to map: they join, select or mark
@@ -83,15 +83,16 @@ struct CodePointRange {
   char32_t last;
 };
 constexpr std::array<CodePointRange, 9> kNeedNoGlyph = {{
-    {0x0000, 0x001F},    // C0 controls
-    {0x007F, 0x009F},    // delete and C1 controls
-    {0x200B, 0x200F},    // zero width space, joiners, direction marks
-    {0x202A, 0x202E},    // embeddings and overrides
-    {0x2060, 0x2064},    // word joiner and invisible operators
-    {0x2066, 0x2069},    // isolates
-    {0xFE00, 0xFE0F},    // variation selectors
-    {0xFEFF, 0xFEFF},    // zero width no-break space
-    {0xE0000, 0xE0FFF},  // tags and more variation selectors
+    {.first = 0x0000, .last = 0x001F},  // C0 controls
+    {.first = 0x007F, .last = 0x009F},  // delete and C1 controls
+    {.first = 0x200B,
+     .last = 0x200F},  // zero width space, joiners, direction marks
+    {.first = 0x202A, .last = 0x202E},    // embeddings and overrides
+    {.first = 0x2060, .last = 0x2064},    // word joiner and invisible operators
+    {.first = 0x2066, .last = 0x2069},    // isolates
+    {.first = 0xFE00, .last = 0xFE0F},    // variation selectors
+    {.first = 0xFEFF, .last = 0xFEFF},    // zero width no-break space
+    {.first = 0xE0000, .last = 0xE0FFF},  // tags and more variation selectors
 }};
 
 bool NeedsNoGlyph(char32_t c) {
@@ -154,7 +155,7 @@ FaceRef TextParagraph::FaceOf(const TextContext &context, std::size_t g) const {
 
 FaceRef TextParagraph::FaceMapping(const TextContext &context,
                                    const std::vector<char32_t> &needed) {
-  const FaceRef own{context.font, std::nullopt};
+  const FaceRef own{.token = context.font, .fallback = std::nullopt};
   const auto maps_all = [&](const FaceRef &face) {
     return std::ranges::all_of(
         needed, [&](char32_t c) { return context.shaper->Covers(face, c); });
@@ -163,7 +164,7 @@ FaceRef TextParagraph::FaceMapping(const TextContext &context,
     return own;
   }
   for (std::size_t i = 0; i < context.shaper->FallbackCount(); ++i) {
-    const FaceRef face{context.font, i};
+    const FaceRef face{.token = context.font, .fallback = i};
     if (maps_all(face)) {
       return face;
     }
@@ -205,7 +206,14 @@ void TextParagraph::MakeItems(const TextContext &context) {
                              : FaceOf(context, g);
     const ScriptTag script = context.scripts[ByteOf(g)];
     const std::uint8_t level = bidi_.levels.at(starts_.at(g));
-    Item next{g, g, kind, face, script, level, {}, {}};
+    Item next{.first = g,
+              .last = g,
+              .kind = kind,
+              .face = face,
+              .script = script,
+              .level = level,
+              .shaped = {},
+              .bound = {}};
     if (!Extends(next)) {
       items_.push_back(std::move(next));
     }
@@ -373,7 +381,7 @@ std::vector<VisualRun> TextParagraph::Runs(std::size_t first,
   const std::size_t end = starts_.at(last);
   std::vector<VisualRun> runs = context_->unicode->Reorder(bidi_, begin, end);
   if (runs.empty()) {
-    runs.push_back({begin, end, base_level_});
+    runs.push_back({.begin = begin, .end = end, .level = base_level_});
   }
   return runs;
 }
@@ -389,8 +397,9 @@ std::vector<TextParagraph::Piece> TextParagraph::PiecesOf(
   const auto ends_before = [low](const Item &item) { return item.last <= low; };
   for (auto item = std::ranges::partition_point(items_, ends_before);
        item != items_.end() && item->first < high; ++item) {
-    pieces.push_back(
-        {&*item, std::max(low, item->first), std::min(high, item->last)});
+    pieces.push_back({.item = &*item,
+                      .first = std::max(low, item->first),
+                      .last = std::min(high, item->last)});
   }
   if (run.level % 2 == 1) {
     std::ranges::reverse(pieces);
@@ -422,8 +431,9 @@ std::shared_ptr<const GlyphRun> TextParagraph::Slice(const Piece &piece) const {
   run->descender = context_->metrics.descender;
   double pen = 0;
   for (auto glyph = begin; glyph < end; ++glyph) {
-    run->glyphs.push_back(
-        {glyph->mask, pen + glyph->x_offset, glyph->y_offset});
+    run->glyphs.push_back({.mask = glyph->mask,
+                           .x = pen + glyph->x_offset,
+                           .y = glyph->y_offset});
     pen += glyph->advance;
   }
   run->advance = pen;
@@ -469,14 +479,17 @@ PlacedLine TextParagraph::Place(std::size_t first, std::size_t last,
   const std::vector<double> gaps = TabGaps(first, last);
   double x = mark != nullptr && RightToLeft() ? mark->advance : 0;
   if (mark != nullptr && RightToLeft()) {
-    line.runs.push_back({0, mark->run});
+    line.runs.push_back({.x = 0, .run = mark->run});
   }
   for (const Piece &piece : parts) {
     const Item &item = *piece.item;
     if (item.kind == Kind::kTab) {
       const double gap = gaps.at(piece.first - first);
-      line.edges.at(piece.first - first) = {x, x + gap, true,
-                                            RightToLeftItem(item)};
+      line.edges.at(piece.first - first) = {
+          .left = x,
+          .right = x + gap,
+          .placed = true,
+          .right_to_left = RightToLeftItem(item)};
       x += gap;
       continue;
     }
@@ -484,13 +497,13 @@ PlacedLine TextParagraph::Place(std::size_t first, std::size_t last,
     const std::size_t b = piece.last - item.first;
     if (std::shared_ptr<const GlyphRun> run = Slice(piece);
         !run->glyphs.empty()) {
-      line.runs.push_back({x, std::move(run)});
+      line.runs.push_back({.x = x, .run = std::move(run)});
     }
     PlaceEdges(line, item, a, b, x, first);
     x += item.bound.at(b) - item.bound.at(a);
   }
   if (mark != nullptr && !RightToLeft()) {
-    line.runs.push_back({x, mark->run});
+    line.runs.push_back({.x = x, .run = mark->run});
     x += mark->advance;
   }
   line.width = x;

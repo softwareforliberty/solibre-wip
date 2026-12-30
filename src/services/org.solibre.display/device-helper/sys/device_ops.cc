@@ -73,8 +73,10 @@ std::expected<int, OpenRefused> DeviceTable::Open(DeviceHandle handle,
   const kit::UniqueFd folder(
       ::openat(root_fd_, std::string(RelativeToRoot(devices_folder_)).c_str(),
                O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
-  open_how how{static_cast<std::uint64_t>(flags) | O_CLOEXEC | O_NOCTTY, 0,
-               RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS};
+  open_how how{
+      .flags = static_cast<std::uint64_t>(flags) | O_CLOEXEC | O_NOCTTY,
+      .mode = 0,
+      .resolve = RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS};
   const std::string below(
       RelativeToRoot(facts.path.substr(devices_folder_.size())));
   kit::UniqueFd fd(static_cast<int>(
@@ -85,18 +87,22 @@ std::expected<int, OpenRefused> DeviceTable::Open(DeviceHandle handle,
     // A rule is bound to its folder's inode: an open the rules refuse in a
     // folder made after the start says so (R35).
     return std::unexpected(OpenRefused{
-        error, error == EACCES ? FolderMadeLater(*folders_, facts.path)
-                               : std::nullopt});
+        .error = error,
+        .made_later = error == EACCES ? FolderMadeLater(*folders_, facts.path)
+                                      : std::nullopt});
   }
   struct stat info {};
   if (::fstat(fd.Get(), &info) != 0) {
-    return std::unexpected(OpenRefused{errno, std::nullopt});
+    return std::unexpected(
+        OpenRefused{.error = errno, .made_later = std::nullopt});
   }
   if (!S_ISCHR(info.st_mode) || info.st_rdev != facts.rdev) {
-    return std::unexpected(OpenRefused{ENODEV, std::nullopt});
+    return std::unexpected(
+        OpenRefused{.error = ENODEV, .made_later = std::nullopt});
   }
   const int descriptor = fd.Get();
-  held_.emplace(handle, Held{std::move(fd), kind, facts.path});
+  held_.emplace(handle,
+                Held{.fd = std::move(fd), .kind = kind, .path = facts.path});
   return descriptor;
 }
 
@@ -115,7 +121,7 @@ std::optional<TakeBackFailure> DeviceTable::TakeBackOne(DeviceHandle handle) {
   // ioctl is variadic in its C declaration, and both requests take no argument.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
   if (::ioctl(found->second.fd.Get(), request, 0) != 0) {
-    failure = TakeBackFailure{found->second.path, errno};
+    failure = TakeBackFailure{.path = found->second.path, .error = errno};
   }
   held_.erase(found);
   return failure;

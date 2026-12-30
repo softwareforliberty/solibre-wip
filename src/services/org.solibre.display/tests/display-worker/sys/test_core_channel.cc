@@ -53,7 +53,7 @@ Pair MakePair() {
   // fcntl is variadic in its C declaration.
   // NOLINTNEXTLINE(cppcoreguidelines-pro-type-vararg,hicpp-vararg)
   ::fcntl(fds[1], F_SETFL, O_NONBLOCK);
-  return {UniqueFd(fds[0]), UniqueFd(fds[1])};
+  return {.mine = UniqueFd(fds[0]), .peer = UniqueFd(fds[1])};
 }
 
 Outgoing Packet(std::size_t bytes, char fill = 'x') {
@@ -130,15 +130,17 @@ void TestASendToAFullChannelWaitsUntilThePeerReads() {
 
 void TestAWaitThatIsInterruptedIsMadeAgain() {
   FullChannel full;
-  SyscallFaults::Script(Call::kPpoll, full.Channel().Fd(),
-                        {{-1, EINTR}, {-1, EINTR}});
+  SyscallFaults::Script(
+      Call::kPpoll, full.Channel().Fd(),
+      {{.result = -1, .error = EINTR}, {.result = -1, .error = EINTR}});
   SendWhileTheReaderCatchesUp(full.Channel(), full.Peer(), full.Queued());
   Expect(SyscallFaults::Calls(Call::kPpoll) >= 3);
 }
 
 void TestAWaitThatFailsLosesTheChannel() {
   FullChannel full;
-  SyscallFaults::Script(Call::kPpoll, full.Channel().Fd(), {{-1, ENOMEM}});
+  SyscallFaults::Script(Call::kPpoll, full.Channel().Fd(),
+                        {{.result = -1, .error = ENOMEM}});
   full.Channel().Send(Packet(1024));
   Expect(full.Channel().Lost());
   Expect(!full.Channel().Valid());

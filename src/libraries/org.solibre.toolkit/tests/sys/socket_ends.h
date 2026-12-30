@@ -22,7 +22,8 @@ inline Ends MakeEnds() {
   std::array<int, 2> fds{};
   solibre::testing::Expect(
       ::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0, fds.data()) == 0);
-  return {solibre::kit::UniqueFd(fds[0]), solibre::kit::UniqueFd(fds[1])};
+  return {.app_end = solibre::kit::UniqueFd(fds[0]),
+          .worker_end = solibre::kit::UniqueFd(fds[1])};
 }
 
 }  // namespace solibre::toolkit::testing

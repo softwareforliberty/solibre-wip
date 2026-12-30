@@ -98,7 +98,8 @@ Outcome RereadShown(const std::string &first, const std::string &second) {
   bool taken = false;
   harness.App().Post(
       [&] { taken = document.Read(BytesOf(second)).has_value(); });
-  Expect(harness.Run({Messages(app::CellsSet{1, grid}), Messages()}) == 1);
+  Expect(harness.Run({Messages(app::CellsSet{.window = 1, .node = grid}),
+                      Messages()}) == 1);
   return {taken, CellsSent(harness)};
 }
 
@@ -191,8 +192,9 @@ void TestTheWindowsFirstHeldAnswerIsToldOnce() {
                                            std::move(handlers));
   Expect(window.Show("t").has_value());
 
-  Expect(harness.Run({Messages(app::CellsSet{1, grid}),
-                      Messages(app::CellsSet{1, grid})}) == 1);
+  Expect(harness.Run({Messages(app::CellsSet{.window = 1, .node = grid}),
+                      Messages(app::CellsSet{.window = 1, .node = grid})}) ==
+         1);
 
   Expect(held == 1);
 }

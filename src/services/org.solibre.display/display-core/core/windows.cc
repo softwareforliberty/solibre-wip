@@ -29,14 +29,17 @@ bool Holds(const PixelRect &box, const PointF &point) {
 }
 
 PixelRect TitleBarOf(const PixelRect &content) {
-  return {content.x, content.y - kTitleBarHeight, content.width,
-          kTitleBarHeight};
+  return {.x = content.x,
+          .y = content.y - kTitleBarHeight,
+          .width = content.width,
+          .height = kTitleBarHeight};
 }
 
 PixelRect CloseSquareOf(const PixelRect &content) {
-  return {content.x + kCloseCentreX - (kCloseSquare / 2),
-          content.y - kCloseCentreY - (kCloseSquare / 2), kCloseSquare,
-          kCloseSquare};
+  return {.x = content.x + kCloseCentreX - (kCloseSquare / 2),
+          .y = content.y - kCloseCentreY - (kCloseSquare / 2),
+          .width = kCloseSquare,
+          .height = kCloseSquare};
 }
 
 Part PartOf(const Window &window, const PointF &point) {
@@ -73,9 +76,10 @@ std::size_t EndNear(double at, int start, int end) {
 // point is not in the band or is in the frame. Along an edge, near its end,
 // the point names the corner there.
 ResizeEdge EdgeOfBand(const PixelRect &frame, const PointF &point) {
-  const PixelRect outer{frame.x - kResizeBand, frame.y - kResizeBand,
-                        frame.width + (2 * kResizeBand),
-                        frame.height + (2 * kResizeBand)};
+  const PixelRect outer{.x = frame.x - kResizeBand,
+                        .y = frame.y - kResizeBand,
+                        .width = frame.width + (2 * kResizeBand),
+                        .height = frame.height + (2 * kResizeBand)};
   if (!Holds(outer, point) || Holds(frame, point)) {
     return ResizeEdge::kNone;
   }
@@ -205,15 +209,16 @@ PixelRect PlaceResized(const PixelRect &start, const Sides &sides,
         std::max(start.Right() - (screen.width - keep), window.min_width);
     x = start.Right() - extent.width;
   }
-  return {x, y, extent.width, extent.height};
+  return {.x = x, .y = y, .width = extent.width, .height = extent.height};
 }
 
 }  // namespace
 
 PixelRect FrameOf(const PixelRect &content) {
-  return {content.x - kFrameBorder, content.y - kTitleBarHeight - kFrameBorder,
-          content.width + (2 * kFrameBorder),
-          content.height + kTitleBarHeight + (2 * kFrameBorder)};
+  return {.x = content.x - kFrameBorder,
+          .y = content.y - kTitleBarHeight - kFrameBorder,
+          .width = content.width + (2 * kFrameBorder),
+          .height = content.height + kTitleBarHeight + (2 * kFrameBorder)};
 }
 
 PixelRect FrameOfWindow(const Window &window) {
@@ -254,8 +259,8 @@ struct Owned {
 };
 
 Owned OwnedOf(const std::vector<Window> &normals) {
-  Owned owned{std::vector<std::vector<std::size_t>>(normals.size()),
-              std::vector<bool>(normals.size(), false)};
+  Owned owned{.children = std::vector<std::vector<std::size_t>>(normals.size()),
+              .has_owner = std::vector<bool>(normals.size(), false)};
   for (std::size_t i = 0; i < normals.size(); ++i) {
     const std::optional<WindowKey> &owner_key = normals[i].owner;
     if (!owner_key) {
@@ -415,19 +420,19 @@ PopUpPlaced WindowStack::PlacePopUp(const WindowKey &key,
                                     const WindowKey &owner,
                                     const PixelRect &place) {
   if (!PopUpFits(key, place) || !CanOwn(owner, key)) {
-    return {PopUpPlace::kProtocolError, nullptr};
+    return {.outcome = PopUpPlace::kProtocolError, .window = nullptr};
   }
   // The worker looked at the focus when it opened the menu, and it may have
   // moved since: a race, so the pop-up is closed, not a fault.
   if (focus_ != owner) {
-    return {PopUpPlace::kClosed, nullptr};
+    return {.outcome = PopUpPlace::kClosed, .window = nullptr};
   }
   Window *placed = PlaceDesktop(key, WindowKind::kPopUp, std::string(), place);
   if (placed == nullptr) {
-    return {PopUpPlace::kProtocolError, nullptr};
+    return {.outcome = PopUpPlace::kProtocolError, .window = nullptr};
   }
   placed->owner = owner;
-  return {PopUpPlace::kPlaced, placed};
+  return {.outcome = PopUpPlace::kPlaced, .window = placed};
 }
 
 Window *WindowStack::PlaceDesktop(const WindowKey &key, WindowKind kind,
@@ -468,7 +473,7 @@ WindowStack::WindowStack(int width, int height, double scale)
     : width_(width), height_(height), scale_(scale) {}
 
 PixelRect WindowStack::NextPlace(int width, int height) const {
-  PixelRect place{kFirstX, kFirstY, width, height};
+  PixelRect place{.x = kFirstX, .y = kFirstY, .width = width, .height = height};
   if (placed_any_) {
     place.x = last_placed_.x + kStep;
     place.y = last_placed_.y + kStep;
@@ -493,10 +498,11 @@ Window *WindowStack::Place(const WindowKey &key, std::string title, int width,
   window.kind = kind;
   window.owner = owner;
   window.title = std::move(title);
-  window.content = keep
-                       ? PixelRect{keep->x, std::max(keep->y, kLeastContentTop),
-                                   width, height}
-                       : NextPlace(width, height);
+  window.content = keep ? PixelRect{.x = keep->x,
+                                    .y = std::max(keep->y, kLeastContentTop),
+                                    .width = width,
+                                    .height = height}
+                        : NextPlace(width, height);
   if (!keep) {
     last_placed_ = window.content;
     placed_any_ = true;
@@ -641,12 +647,13 @@ std::optional<Hit> WindowStack::At(const PointF &point) const {
     const PixelRect frame = FrameOfWindow(window);
     const bool normal = HasFrame(window);
     if (Holds(frame, point)) {
-      return Hit{window.key, normal ? PartOf(window, point) : Part::kContent};
+      return Hit{.window = window.key,
+                 .part = normal ? PartOf(window, point) : Part::kContent};
     }
     if (window.resizable && normal) {
       const ResizeEdge edge = EdgeOfBand(frame, point);
       if (edge != ResizeEdge::kNone) {
-        return Hit{window.key, Part::kResize, edge};
+        return Hit{.window = window.key, .part = Part::kResize, .edge = edge};
       }
     }
   }
@@ -665,23 +672,26 @@ PixelRect WindowStack::Resize(const WindowKey &key, ResizeEdge edge,
   const Sides sides = SidesOf(edge);
   const int most = MostUnits(scale_);
   Extent extent{
-      std::clamp(start.width + (sides.right ? dx : 0) - (sides.left ? dx : 0),
-                 window->min_width, std::max(window->min_width, most)),
-      std::clamp(start.height + (sides.bottom ? dy : 0) - (sides.top ? dy : 0),
-                 window->min_height, std::max(window->min_height, most))};
+      .width = std::clamp(
+          start.width + (sides.right ? dx : 0) - (sides.left ? dx : 0),
+          window->min_width, std::max(window->min_width, most)),
+      .height = std::clamp(
+          start.height + (sides.bottom ? dy : 0) - (sides.top ? dy : 0),
+          window->min_height, std::max(window->min_height, most))};
   // The app connection's windows together stay within their device pixels.
   std::int64_t others = 0;
   for (const Window &other : windows_) {
     if (other.key.app == key.app && other.key != key) {
-      others +=
-          AreaOf(Extent{other.content.width, other.content.height}, scale_);
+      others += AreaOf(
+          Extent{.width = other.content.width, .height = other.content.height},
+          scale_);
     }
   }
   extent = CutToRoom(extent, sides, *window,
                      std::max<std::int64_t>(kMaxAppDevicePixels - others, 0),
                      scale_);
-  window->content =
-      PlaceResized(start, sides, extent, *window, {width_, height_});
+  window->content = PlaceResized(start, sides, extent, *window,
+                                 {.width = width_, .height = height_});
   return window->content;
 }
 

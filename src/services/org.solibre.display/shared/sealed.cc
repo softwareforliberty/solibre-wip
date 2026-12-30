@@ -85,7 +85,7 @@ std::expected<SealedBuffer, int> MakeSealed(std::size_t bytes) {
   if (!AddSeals(fd->Get(), kFixedSeals)) {
     return std::unexpected(errno);
   }
-  return SealedBuffer{std::move(*fd), std::move(mapping)};
+  return SealedBuffer{.fd = std::move(*fd), .mapping = std::move(mapping)};
 }
 
 std::expected<kit::UniqueFd, int> SealPieces(

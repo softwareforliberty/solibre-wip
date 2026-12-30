@@ -166,7 +166,8 @@ std::vector<Candidate> OpenCandidates(DeviceClient &client,
       continue;
     }
     infos.push_back(screen->Info());
-    candidates.push_back({std::move(*device), std::move(*screen)});
+    candidates.push_back(
+        {.device = std::move(*device), .screen = std::move(*screen)});
   }
   return candidates;
 }
@@ -579,7 +580,7 @@ std::expected<ThemeFileText, std::string> LoadThemeFile() {
   if (!theme) {
     return std::unexpected(FileProblemMessage(path, theme.error().text));
   }
-  return ThemeFileText{*std::move(theme), *text};
+  return ThemeFileText{.theme = *std::move(theme), .text = *text};
 }
 
 // The text layer's view of the font files the core opened: the layer asks its
@@ -662,8 +663,8 @@ std::vector<StartupEntry> ReadStartup() {
 // The apps in the two applications folders (R6): the lines it prints are the
 // problems of the bundles it skips.
 FoundApps FindInstalledApps() {
-  const RootPaths roots{SOLIBRE_PATH_SYSTEM_CURRENT_APPLICATIONS,
-                        SOLIBRE_PATH_APPLICATIONS};
+  const RootPaths roots{.edition = SOLIBRE_PATH_SYSTEM_CURRENT_APPLICATIONS,
+                        .machine = SOLIBRE_PATH_APPLICATIONS};
   std::vector<BundleEntry> entries =
       ListBundles(roots.edition, BundleRoot::kEdition);
   std::vector<BundleEntry> machine =
@@ -735,10 +736,13 @@ std::optional<std::string> RunOn(
     return FatalMessage("event loop", Reason(loop.error()));
   }
   const PixelTarget first = screen.Target(0);
-  const ScreenGeometry geometry{first.width, first.height, inputs.scale};
+  const ScreenGeometry geometry{
+      .width = first.width, .height = first.height, .scale = inputs.scale};
   WorkerChannels channels(processes, **loop, std::move(inputs.parcel),
-                          RuntimePlaces{WorkersFolder(), CoreFolder(),
-                                        WindowsFile(), AppsRecordFile()});
+                          RuntimePlaces{.workers_folder = WorkersFolder(),
+                                        .record_folder = CoreFolder(),
+                                        .record_file = WindowsFile(),
+                                        .apps_file = AppsRecordFile()});
   FrameStats stats;
   // Just before the model is made, so that its first frame and each `theme`
   // are in the stored variant (system-settings R3).

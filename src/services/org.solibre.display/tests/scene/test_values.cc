@@ -62,17 +62,19 @@ void TestADecimalOfMoreThan64BytesIsRefused() {
 
 void TestAnOffsetIsUnitsOrAPercentage() {
   const auto units = ParseOffset("-8192");
-  Expect(units.has_value() && *units == Offset{-8192, false});
+  Expect(units.has_value() &&
+         *units == Offset{.amount = -8192, .percent = false});
   const auto top = ParseOffset("8192");
-  Expect(top.has_value() && *top == Offset{8192, false});
+  Expect(top.has_value() && *top == Offset{.amount = 8192, .percent = false});
   const auto half = ParseOffset("12.5");
-  Expect(half.has_value() && *half == Offset{12.5, false});
+  Expect(half.has_value() && *half == Offset{.amount = 12.5, .percent = false});
   const auto share = ParseOffset("-100%");
-  Expect(share.has_value() && *share == Offset{-100, true});
+  Expect(share.has_value() &&
+         *share == Offset{.amount = -100, .percent = true});
   const auto all = ParseOffset("100%");
-  Expect(all.has_value() && *all == Offset{100, true});
+  Expect(all.has_value() && *all == Offset{.amount = 100, .percent = true});
   const auto part = ParseOffset("0.5%");
-  Expect(part.has_value() && *part == Offset{0.5, true});
+  Expect(part.has_value() && *part == Offset{.amount = 0.5, .percent = true});
 }
 
 void TestAnOffsetPastItsBoundsOrMalformedIsRefused() {
@@ -89,9 +91,9 @@ void TestASpacingIsANameOrZeroTo1000() {
   const auto zero = ParseSpacing("0");
   Expect(zero.has_value() && !zero->IsName() && zero->number == 0);
   const auto top = ParseSpacing("1000");
-  Expect(top.has_value() && *top == Quantity{{}, 1000});
+  Expect(top.has_value() && *top == Quantity{.name = {}, .number = 1000});
   const auto part = ParseSpacing("2.5");
-  Expect(part.has_value() && *part == Quantity{{}, 2.5});
+  Expect(part.has_value() && *part == Quantity{.name = {}, .number = 2.5});
   for (const char *text :
        {"1000.01", "-1", "", "Bar", "1x", ".5", "1e3", "a b", "a_b", "-a"}) {
     Expect(!ParseSpacing(text).has_value(), std::string("accepted ") + text);
@@ -102,22 +104,30 @@ void TestADurationIsANameOrZeroTo10000() {
   const auto name = ParseDuration("motion.state");
   Expect(name.has_value() && name->IsName());
   const auto top = ParseDuration("10000");
-  Expect(top.has_value() && *top == Quantity{{}, 10000});
+  Expect(top.has_value() && *top == Quantity{.name = {}, .number = 10000});
   const auto zero = ParseDuration("0");
-  Expect(zero.has_value() && *zero == Quantity{{}, 0});
+  Expect(zero.has_value() && *zero == Quantity{.name = {}, .number = 0});
   for (const char *text : {"10000.5", "-0.1", "", "120ms", "quick quick"}) {
     Expect(!ParseDuration(text).has_value(), std::string("accepted ") + text);
   }
 }
 
 void TestAColourIsHexOrAName() {
-  Expect(ParseColourValue("#102030") == ColourValue{{}, Rgba{16, 32, 48, 255}});
+  Expect(ParseColourValue("#102030") ==
+         ColourValue{
+             .name = {},
+             .rgba = Rgba{.red = 16, .green = 32, .blue = 48, .alpha = 255}});
   Expect(ParseColourValue("#10203040") ==
-         ColourValue{{}, Rgba{16, 32, 48, 64}});
+         ColourValue{
+             .name = {},
+             .rgba = Rgba{.red = 16, .green = 32, .blue = 48, .alpha = 64}});
   Expect(ParseColourValue("#ABCDEF") ==
-         ColourValue{{}, Rgba{171, 205, 239, 255}});
-  Expect(ParseColourValue("card.fill") == ColourValue{"card.fill", {}});
-  Expect(ParseColourValue("") == ColourValue{"", {}});
+         ColourValue{.name = {},
+                     .rgba = Rgba{
+                         .red = 171, .green = 205, .blue = 239, .alpha = 255}});
+  Expect(ParseColourValue("card.fill") ==
+         ColourValue{.name = "card.fill", .rgba = {}});
+  Expect(ParseColourValue("") == ColourValue{.name = "", .rgba = {}});
 }
 
 void TestATextThatIsNotAHexColourIsKeptAsAName() {
@@ -149,7 +159,8 @@ void TestAnAnimatedOffsetIsTwoOffsetsWithOneSpace() {
   const auto both = ParseAnimated(AnimatedKind::kOffsets, "-8192 50%");
   Expect(both.has_value() &&
          std::get<OffsetPair>(*both) ==
-             OffsetPair{Offset{-8192, false}, Offset{50, true}});
+             OffsetPair{.x = Offset{.amount = -8192, .percent = false},
+                        .y = Offset{.amount = 50, .percent = true}});
   for (const char *text : {"1", "1  2", " 1 2", "1 2 ", "1 2 3", "1 200%",
                            "9000 1", "", " ", "1\t2"}) {
     Expect(!ParseAnimated(AnimatedKind::kOffsets, text).has_value(),

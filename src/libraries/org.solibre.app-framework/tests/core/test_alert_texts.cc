@@ -23,7 +23,7 @@ using solibre::appframework::detail::kChangedEdited;
 using solibre::appframework::detail::kChangedUndoable;
 using solibre::testing::Expect;
 
-const AlertWords kWords{" isn't text.", " is big."};
+const AlertWords kWords{.unreadable = " isn't text.", .too_big = " is big."};
 const std::string kOpen = "\xE2\x80\x9C";
 const std::string kClose = "\xE2\x80\x9D";
 

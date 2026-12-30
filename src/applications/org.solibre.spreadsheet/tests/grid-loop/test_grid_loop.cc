@@ -51,12 +51,13 @@ using solibre::testing::FailingMemory;
 // jscpd:ignore-end
 
 CellPos PosOf(Address cell) {
-  return {static_cast<std::uint32_t>(cell.row),
-          static_cast<std::uint32_t>(cell.column)};
+  return {.row = static_cast<std::uint32_t>(cell.row),
+          .column = static_cast<std::uint32_t>(cell.column)};
 }
 
 Address AddressOf(CellPos cell) {
-  return {static_cast<int>(cell.row), static_cast<int>(cell.column)};
+  return {.row = static_cast<int>(cell.row),
+          .column = static_cast<int>(cell.column)};
 }
 
 // The worker's grid and the app's session joined by a queue: what the grid
@@ -198,7 +199,7 @@ void TestTypedTextAndEnterCommitWhetherTheAppReadsBetweenOrNot() {
   busy.Press(GridKey::kEnter);
   busy.Read();
   Expect(busy.Input("A1") == "5");
-  Expect(busy.Editor().Selected() == CellPos{1, 0});
+  Expect(busy.Editor().Selected() == CellPos{.row = 1, .column = 0});
 
   Loop reading;
   reading.Type("5");
@@ -206,7 +207,7 @@ void TestTypedTextAndEnterCommitWhetherTheAppReadsBetweenOrNot() {
   reading.PressInField(GridKey::kEnter);
   reading.Read();
   Expect(reading.Input("A1") == "5");
-  Expect(reading.Editor().Selected() == CellPos{1, 0});
+  Expect(reading.Editor().Selected() == CellPos{.row = 1, .column = 0});
 }
 
 // Covers: spreadsheet R19: `5`, BackSpace, `6` typed while stopped open an
@@ -232,14 +233,14 @@ void TestAnEditStartedByF2CommitsTheInputThenTheText() {
   loop.PressCell(At("A1"));
   loop.Press(GridKey::kUp);
   loop.Read();
-  Expect(loop.Editor().Selected() == CellPos{0, 0});
+  Expect(loop.Editor().Selected() == CellPos{.row = 0, .column = 0});
 
   loop.Press(GridKey::kF2);
   loop.Type("4");
   loop.Press(GridKey::kEnter);
-  Expect(loop.Editor().CommitText(CellPos{0, 0}).has_value());
-  Expect(loop.Editor().CommitText(CellPos{0, 0})->after_input);
-  Expect(loop.Editor().CommitText(CellPos{0, 0})->text == "4");
+  Expect(loop.Editor().CommitText(CellPos{.row = 0, .column = 0}).has_value());
+  Expect(loop.Editor().CommitText(CellPos{.row = 0, .column = 0})->after_input);
+  Expect(loop.Editor().CommitText(CellPos{.row = 0, .column = 0})->text == "4");
   loop.Read();
 
   Expect(loop.Input("A1") == "=1+24");
@@ -256,7 +257,7 @@ void TestACommitAtTheLastRowKeepsItsSelection() {
   loop.Press(GridKey::kEnter);
   loop.Read();
   Expect(loop.Input("A1000") == "5");
-  Expect(loop.Editor().Selected() == CellPos{999, 0});
+  Expect(loop.Editor().Selected() == CellPos{.row = 999, .column = 0});
 }
 
 // Covers: spreadsheet R19, R24: 1,100 `a`s typed while stopped open an edit
@@ -277,11 +278,11 @@ void TestAPressTakesNoEffectWithNoRoomUntilTheAppReads() {
   loop.room = 0;
   loop.PressCell(At("C3"));
   Expect(loop.queue.empty());
-  Expect(loop.Editor().Selected() == CellPos{0, 0});
+  Expect(loop.Editor().Selected() == CellPos{.row = 0, .column = 0});
   loop.room = 4096;
   loop.PressCell(At("C3"));
   loop.Read();
-  Expect(loop.Editor().Selected() == CellPos{2, 2});
+  Expect(loop.Editor().Selected() == CellPos{.row = 2, .column = 2});
 }
 
 // Covers: spreadsheet R20: typing in the open edit's field and Enter commits
@@ -295,7 +296,7 @@ void TestAnOpenEditCommitsTheFieldsTextWithTheMove() {
   loop.PressInField(GridKey::kEnter);
   loop.Read();
   Expect(loop.Input("A1") == "xy");
-  Expect(loop.Editor().Selected() == CellPos{1, 0});
+  Expect(loop.Editor().Selected() == CellPos{.row = 1, .column = 0});
   Expect(!loop.Editor().OpenField().has_value());
 }
 
@@ -321,7 +322,7 @@ void TestACommitThatCannotBeHeldThenTypingOnTheNextCellBeforeThePost() {
   ReadTheNextEventWithNoMemory(loop, memory);
 
   Expect(loop.Input("A1").empty());
-  Expect(loop.Editor().Selected() == CellPos{1, 0});
+  Expect(loop.Editor().Selected() == CellPos{.row = 1, .column = 0});
   Expect(loop.Editor().OpenField() == GridField::kEditField);
   Expect(loop.field_text == "y");
 }
@@ -337,7 +338,7 @@ void TestACommitThatCannotBeHeldOpensItsEditAgain() {
   ReadTheNextEventWithNoMemory(loop, memory);
 
   Expect(loop.Input("A1").empty());
-  Expect(loop.Editor().Selected() == CellPos{0, 0});
+  Expect(loop.Editor().Selected() == CellPos{.row = 0, .column = 0});
   Expect(loop.Editor().OpenField() == GridField::kEditField);
   Expect(loop.field_text == "x");
 }

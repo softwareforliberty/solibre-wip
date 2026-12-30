@@ -74,7 +74,8 @@ using Clock = std::chrono::steady_clock;
 void Reply(const UniqueFd &connection, processes::ReplyStatus status,
            std::uint32_t value) {
   solibre::display::SendPacket(
-      connection, processes::Encode(processes::Reply{status, value}));
+      connection,
+      processes::Encode(processes::Reply{.status = status, .value = value}));
 }
 
 // What the core sent, as the helper decodes it; nothing at the end.
@@ -150,7 +151,9 @@ void Say(const UniqueFd &connection, const Message &message) {
 // Greets, answers the claim `ok` and then says that a process ended.
 solibre::display::HelperBody ServesAndReportsAnEnd() {
   return AfterTheClaim([](const UniqueFd &connection) {
-    Say(connection, processes::Ended{7, processes::EndedHow::kGone, 0});
+    Say(connection,
+        processes::Ended{
+            .pid = 7, .how = processes::EndedHow::kGone, .value = 0});
     AnswerRequests(connection);
   });
 }
@@ -225,7 +228,9 @@ solibre::display::HelperBody SendsAnUnaskedReply() {
 // which the interface gives 0.
 solibre::display::HelperBody SendsAGoneWithAValue() {
   return AfterTheClaim([](const UniqueFd &connection) {
-    Say(connection, processes::Ended{7, processes::EndedHow::kGone, 5});
+    Say(connection,
+        processes::Ended{
+            .pid = 7, .how = processes::EndedHow::kGone, .value = 5});
   });
 }
 

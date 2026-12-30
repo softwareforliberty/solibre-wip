@@ -28,11 +28,12 @@ using solibre::display::WindowKey;
 using solibre::display::WindowKind;
 using solibre::testing::Expect;
 
-WindowKey Key(std::uint32_t id) { return WindowKey{1, id}; }
+WindowKey Key(std::uint32_t id) { return WindowKey{.app = 1, .id = id}; }
 
 StackEntry Window(std::uint32_t id, Connection connection, std::size_t app,
                   WindowKind kind = WindowKind::kNormal) {
-  return StackEntry{Key(id), kind, connection, app};
+  return StackEntry{
+      .key = Key(id), .kind = kind, .connection = connection, .app = app};
 }
 
 FocusAnswer Ask(FocusEvent event, const std::vector<StackEntry> &stack,

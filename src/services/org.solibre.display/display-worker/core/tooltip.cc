@@ -41,8 +41,10 @@ std::optional<NodeId> TooltipUnder(const ResolvedFrame &frame, double x,
 
 RectF PlaceTooltip(SizeD window, const RectF &node,
                    const std::optional<RectF> &beside, SizeD box) {
-  RectF place{0, 0, std::min(box.width, window.width),
-              std::min(box.height, window.height)};
+  RectF place{.x = 0,
+              .y = 0,
+              .width = std::min(box.width, window.width),
+              .height = std::min(box.height, window.height)};
   if (beside) {
     place.x = beside->x + beside->width + kGap;
     place.y = node.y + ((node.height - place.height) / 2);
@@ -76,7 +78,8 @@ std::optional<ResolvedTooltip> ResolveTooltip(const ResolvedFrame &frame,
     return std::nullopt;
   }
   const double scale = frame.scale;
-  const SizeD window{frame.content.width / scale, frame.content.height / scale};
+  const SizeD window{.width = frame.content.width / scale,
+                     .height = frame.content.height / scale};
   TextSpec spec;
   spec.text = held->tooltip->text;
   spec.font = ResolveFont(theme, "font.menu");
@@ -84,8 +87,8 @@ std::optional<ResolvedTooltip> ResolveTooltip(const ResolvedFrame &frame,
   spec.overflow = protocol::app::Overflow::kEllipsis;
   const auto laid =
       text.Lay(spec, std::max(0.0, window.width - (2 * kPadX)) * scale);
-  const SizeD size{(laid->width / scale) + (2 * kPadX),
-                   (laid->height / scale) + (2 * kPadY)};
+  const SizeD size{.width = (laid->width / scale) + (2 * kPadX),
+                   .height = (laid->height / scale) + (2 * kPadY)};
   std::optional<RectF> beside;
   if (held->tooltip->beside >= 0) {
     if (const auto other = of(static_cast<NodeId>(held->tooltip->beside));
@@ -102,7 +105,8 @@ std::optional<ResolvedTooltip> ResolveTooltip(const ResolvedFrame &frame,
   tooltip.border = ResolveColour(theme, variant, "menu.border");
   tooltip.colour = ResolveColour(theme, variant, "menu.text");
   tooltip.text = laid;
-  tooltip.text_origin = {(place.x + kPadX) * scale, (place.y + kPadY) * scale};
+  tooltip.text_origin = {.x = (place.x + kPadX) * scale,
+                         .y = (place.y + kPadY) * scale};
   return tooltip;
 }
 

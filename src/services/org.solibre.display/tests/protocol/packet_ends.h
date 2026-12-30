@@ -30,7 +30,7 @@ inline PacketEnds MakePacketEnds() {
   std::array<int, 2> fds{};
   CHECK(::socketpair(AF_UNIX, SOCK_SEQPACKET | SOCK_NONBLOCK, 0, fds.data()) ==
         0);
-  return {kit::UniqueFd(fds[0]), kit::UniqueFd(fds[1])};
+  return {.left = kit::UniqueFd(fds[0]), .right = kit::UniqueFd(fds[1])};
 }
 
 /// The packet that waits at `fd`, of at most `max_size` bytes; an empty one,

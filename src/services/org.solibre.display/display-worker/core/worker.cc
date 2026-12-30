@@ -22,6 +22,7 @@
 #include "drawing/theme.h"
 #include "interaction.h"
 #include "layout.h"
+#include "menu_item_copy.h"
 #include "menu_list.h"
 #include "motion.h"
 #include "pop_up_menu.h"
@@ -63,24 +64,27 @@ std::optional<std::int64_t> Earlier(std::optional<std::int64_t> first,
   return std::min(*first, *second);
 }
 
-worker::Hello OurHello() { return {worker::kMinVersion, worker::kMaxVersion}; }
+worker::Hello OurHello() {
+  return {.min_version = worker::kMinVersion,
+          .max_version = worker::kMaxVersion};
+}
 
 // The core's view of a window: its title, its size in units as it is now, its
 // minimum and whether it may be resized.
 worker::Window Described(WindowId id, const Window &window, int width,
                          int height) {
-  return {id,
-          window.title,
-          width,
-          height,
-          window.min_width,
-          window.min_height,
-          window.resizable,
-          static_cast<worker::WindowKind>(window.kind),
-          window.x,
-          window.y,
-          window.buttons,
-          window.owner};
+  return {.window = id,
+          .title = window.title,
+          .width = width,
+          .height = height,
+          .min_width = window.min_width,
+          .min_height = window.min_height,
+          .resizable = window.resizable,
+          .kind = static_cast<worker::WindowKind>(window.kind),
+          .x = window.x,
+          .y = window.y,
+          .buttons = window.buttons,
+          .owner = window.owner};
 }
 
 // The most entries a `menu-items` batch holds.
@@ -92,17 +96,19 @@ void AppendList(std::uint32_t menu, std::uint32_t list,
                 const std::vector<scene::MenuItemSpec> &items,
                 std::vector<ToCoreMessage> &set) {
   for (std::size_t from = 0; from < items.size(); from += kBatchMost) {
-    worker::MenuItems batch{
-        menu, list, static_cast<std::uint32_t>(items.size()), {}};
+    worker::MenuItems batch{.target = menu,
+                            .list = list,
+                            .count = static_cast<std::uint32_t>(items.size()),
+                            .items = {}};
     const std::size_t stop = std::min(items.size(), from + kBatchMost);
     for (std::size_t at = from; at < stop; ++at) {
       const scene::MenuItemSpec &item = items.at(at);
-      batch.items.push_back({item.item, item.title, item.enabled, item.shortcut,
-                             item.checkable, item.checked, item.is_submenu});
+      batch.items.push_back(
+          MenuItemAs<worker::MenuItem>(item, item.is_submenu));
     }
     set.emplace_back(std::move(batch));
   }
-  set.emplace_back(worker::MenuItemsEnd{menu, list});
+  set.emplace_back(worker::MenuItemsEnd{.target = menu, .list = list});
 }
 
 // The menus as the core is to have them: for each, its `menu` with the
@@ -113,8 +119,10 @@ std::vector<ToCoreMessage> MenuSet(const scene::AppMenus &menus) {
   set.emplace_back(worker::MenusBegin{});
   std::uint32_t index = 0;
   for (const scene::MenuSpec &spec : menus.Menus()) {
-    set.emplace_back(worker::Menu{
-        index, spec.title, static_cast<std::uint32_t>(spec.items.size())});
+    set.emplace_back(
+        worker::Menu{.menu = index,
+                     .title = spec.title,
+                     .count = static_cast<std::uint32_t>(spec.items.size())});
     AppendList(index, 0, spec.items, set);
     for (const scene::MenuItemSpec &item : spec.items) {
       if (item.is_submenu) {
@@ -124,7 +132,8 @@ std::vector<ToCoreMessage> MenuSet(const scene::AppMenus &menus) {
     ++index;
   }
   set.emplace_back(worker::MenusEnd{
-      menus.Settings(), static_cast<std::uint32_t>(menus.Menus().size())});
+      .settings = menus.Settings(),
+      .count = static_cast<std::uint32_t>(menus.Menus().size())});
   return set;
 }
 
@@ -141,10 +150,19 @@ Variant VariantOf(worker::ThemeVariant variant) {
 // The app's About values, as the `app` interface carries them (toolkit-parts
 // R31).
 app::AboutValues AboutOf(const worker::AboutValues &about) {
-  return {about.name,    about.id,        about.icon,    about.version,
-          about.build,   about.developer, about.summary, about.copyright,
-          about.website, about.support,   about.issues,  about.license,
-          about.credits};
+  return {.name = about.name,
+          .id = about.id,
+          .icon = about.icon,
+          .version = about.version,
+          .build = about.build,
+          .developer = about.developer,
+          .summary = about.summary,
+          .copyright = about.copyright,
+          .website = about.website,
+          .support = about.support,
+          .issues = about.issues,
+          .license = about.license,
+          .credits = about.credits};
 }
 
 // How long a refused menu set waits before it is sent again.
@@ -229,7 +247,8 @@ std::expected<void, std::string> Worker::TakeHandshake(
   app_ = std::make_unique<AppSession>(session);
   // The handshake is no event of R48's: nothing is kept of it and no ping
   // follows it.
-  std::ignore = output_->ToApp(app::Hello{app::kMinVersion, app::kMaxVersion});
+  std::ignore = output_->ToApp(app::Hello{.min_version = app::kMinVersion,
+                                          .max_version = app::kMaxVersion});
   std::ignore = output_->ToApp(app::Session{session});
   return {};
 }
@@ -269,9 +288,14 @@ void Worker::SendEnvironment() {
   if (!environment_sent_) {
     TellVariant(true);
   }
-  std::ignore = output_->ToApp(
-      app::Environment{scale, screen_width_, screen_height_, role_.Desktop(),
-                       bundle_, opening, role_.ThemeRight(), about_});
+  std::ignore = output_->ToApp(app::Environment{.scale = scale,
+                                                .width = screen_width_,
+                                                .height = screen_height_,
+                                                .desktop = role_.Desktop(),
+                                                .bundle = bundle_,
+                                                .opening = opening,
+                                                .theme = role_.ThemeRight(),
+                                                .about = about_});
   environment_sent_ = true;
   for (const std::string &path : std::exchange(held_opens_, {})) {
     ToApp(app::Open{path});
@@ -290,7 +314,9 @@ void Worker::SendTheme() {
 void Worker::TellVariant(bool at_once) {
   app_variant_ = variant_;
   const std::optional<app::FromWorker> told =
-      role_.ToApp(worker::Variant{ThemeVariantOf(variant_), false})
+      role_
+          .ToApp(worker::Variant{.variant = ThemeVariantOf(variant_),
+                                 .requested = false})
           .value_or(std::nullopt);
   if (!told) {
     return;
@@ -486,7 +512,7 @@ std::expected<bool, std::string> Worker::RelayToCore(
 // Tells the core the shape the pointer is over when it changed (R50).
 void Worker::SendCursor(WindowId window, WindowScene &scene) {
   if (const auto shape = scene.TakeCursor()) {
-    Announce(worker::Cursor{window, *shape});
+    Announce(worker::Cursor{.window = window, .shape = *shape});
   }
 }
 
@@ -507,7 +533,9 @@ void Worker::SendFieldFocus(WindowScene &scene) {
     if (!app_gone_) {
       ToApp(change);
       // The toolkit's text input hears the same change (file-tracking R40).
-      ToApp(app::TextFocus{change.window, change.node, change.focused});
+      ToApp(app::TextFocus{.window = change.window,
+                           .node = change.node,
+                           .focused = change.focused});
     }
   }
   // A text area's focus is the toolkit's text input's alone.
@@ -540,7 +568,10 @@ void Worker::SendFlips(WindowId window, WindowScene &scene) {
   for (const NodeId node : scene.TakeFlips()) {
     if (const auto change = trees_.Choose(window, node)) {
       if (!app_gone_) {
-        ToApp(app::Chosen{window, node, change->serial, change->state});
+        ToApp(app::Chosen{.window = window,
+                          .node = node,
+                          .serial = change->serial,
+                          .state = change->state});
       }
       continue;
     }
@@ -550,7 +581,8 @@ void Worker::SendFlips(WindowId window, WindowScene &scene) {
     }
     const auto &props =
         std::get<SwitchProps>(trees_.Committed(window)->tree.Find(node)->props);
-    ToApp(app::Flipped{window, node, *serial, props.on});
+    ToApp(app::Flipped{
+        .window = window, .node = node, .serial = *serial, .on = props.on});
   }
 }
 
@@ -560,7 +592,10 @@ void Worker::SendDividers(WindowId window, WindowScene &scene) {
   for (const DividerMove &move : scene.TakeDividers()) {
     const auto change = trees_.Divide(window, move.node, move.width);
     if (change && !app_gone_) {
-      ToApp(app::Divided{window, move.node, change->serial, change->width});
+      ToApp(app::Divided{.window = window,
+                         .node = move.node,
+                         .serial = change->serial,
+                         .width = change->width});
     }
   }
 }
@@ -623,8 +658,14 @@ void Worker::OnKey(const worker::Key &key) {
     // typing run by (file-tracking R40).
     constexpr std::int64_t kMicrosPerMilli = 1000;
     ToApp(app::Key{
-        key.window, key.keysym, key.text, key.pressed, key.repeat, modifiers,
-        focus, static_cast<std::uint64_t>(output_->Now() / kMicrosPerMilli)});
+        .window = key.window,
+        .keysym = key.keysym,
+        .text = key.text,
+        .pressed = key.pressed,
+        .repeat = key.repeat,
+        .modifiers = modifiers,
+        .focus = focus,
+        .time = static_cast<std::uint64_t>(output_->Now() / kMicrosPerMilli)});
   }
 }
 
@@ -659,17 +700,20 @@ void Worker::OnResize(const worker::Resize &resize) {
   Shown &shown = found->second;
   shown.width = resize.width;
   shown.height = resize.height;
-  shown.scene.Resize(SizeD{static_cast<double>(resize.width),
-                           static_cast<double>(resize.height)});
+  shown.scene.Resize(SizeD{.width = static_cast<double>(resize.width),
+                           .height = static_cast<double>(resize.height)});
   // The buffers the core does not hold are closed at once, the others when it
   // releases them.
   DropAll(shown.buffers.Resize(DeviceSize(shown)));
-  Announce(worker::Resized{resize.window, resize.width, resize.height});
+  Announce(worker::Resized{
+      .window = resize.window, .width = resize.width, .height = resize.height});
   if (MakeBuffers(resize.window, shown)) {
     shown.dirty = true;
   }
   if (!app_gone_) {
-    ToApp(app::Resized{resize.window, resize.width, resize.height});
+    ToApp(app::Resized{.window = resize.window,
+                       .width = resize.width,
+                       .height = resize.height});
   }
   Flush();
 }
@@ -687,7 +731,7 @@ void Worker::OnFocus(const worker::Focus &focus) {
     Flush();
   }
   if (!app_gone_) {
-    ToApp(app::Focus{focus.window, focus.focused});
+    ToApp(app::Focus{.window = focus.window, .focused = focus.focused});
   }
 }
 
@@ -867,14 +911,18 @@ void Worker::Present(const CommitResult &result) {
   }
   AskScenes(result);
   for (const auto &[id, title] : result.retitled) {
-    Announce(worker::WindowTitle{id, title});
+    Announce(worker::WindowTitle{.window = id, .title = title});
   }
   for (const AreaAnswer &answer : result.areas) {
     if (answer.refusal) {
-      ToApp(app::AreaRefused{answer.window, answer.node, *answer.refusal,
-                             answer.serial});
+      ToApp(app::AreaRefused{.window = answer.window,
+                             .node = answer.node,
+                             .reason = *answer.refusal,
+                             .serial = answer.serial});
     } else {
-      ToApp(app::AreaSet{answer.window, answer.node, answer.serial});
+      ToApp(app::AreaSet{.window = answer.window,
+                         .node = answer.node,
+                         .serial = answer.serial});
     }
   }
   SendGridAnswers(result);
@@ -910,9 +958,9 @@ void Worker::SendGridAnswers(const CommitResult &result) {
   for (const GridAnswer &answer : result.grids) {
     const auto shown = shown_.find(answer.window);
     if (answer.set == GridSet::kSet) {
-      ToApp(app::CellsSet{answer.window, answer.node});
+      ToApp(app::CellsSet{.window = answer.window, .node = answer.node});
     } else if (answer.set == GridSet::kRefused) {
-      ToApp(app::CellsRefused{answer.window, answer.node});
+      ToApp(app::CellsRefused{.window = answer.window, .node = answer.node});
     }
     if (shown == shown_.end()) {
       continue;
@@ -975,16 +1023,20 @@ bool Worker::MakeBuffers(WindowId id, Shown &shown) {
 }
 
 PixelRect Worker::DeviceSize(const Shown &shown) const {
-  return {0, 0, DevicePixels(shown.width, scale_),
-          DevicePixels(shown.height, scale_)};
+  return {.x = 0,
+          .y = 0,
+          .width = DevicePixels(shown.width, scale_),
+          .height = DevicePixels(shown.height, scale_)};
 }
 
 // Desktop R35, Menus: a window of no size takes the size of its content, laid
 // out in the room a window may have; an anchored one is below its anchor's
 // title in the bar, at its left, at the bar's bottom.
 PixelRect Worker::FitAndPlace(WindowId id, const Window &window) {
-  PixelRect place{window.x, window.y, window.tree.Width(),
-                  window.tree.Height()};
+  PixelRect place{.x = window.x,
+                  .y = window.y,
+                  .width = window.tree.Width(),
+                  .height = window.tree.Height()};
   if (window.tree.Width() == 0 && layouter_ != nullptr) {
     const SizeD content = ContentSize(window);
     place.width = static_cast<int>(std::ceil(content.width));
@@ -1002,8 +1054,8 @@ PixelRect Worker::FitAndPlace(WindowId id, const Window &window) {
 
 // The size of the window's content laid out in the room a window may have.
 SizeD Worker::ContentSize(const Window &window) {
-  const Layout laid =
-      LayOut(window.tree, SizeD{4096, 4096}, theme_, *layouter_);
+  const Layout laid = LayOut(window.tree, SizeD{.width = 4096, .height = 4096},
+                             theme_, *layouter_);
   double right = 1;
   double bottom = 1;
   for (const Placement &entry : laid.Entries()) {
@@ -1012,7 +1064,7 @@ SizeD Worker::ContentSize(const Window &window) {
       bottom = std::max(bottom, entry.box.y + entry.box.height);
     }
   }
-  return {right, bottom};
+  return {.width = right, .height = bottom};
 }
 
 // Moves the place of an anchored window below its anchor's title in the bar,
@@ -1034,24 +1086,34 @@ void Worker::PlaceBelowAnchor(const Window &window, PixelRect &place) {
 bool Worker::Show(WindowId id, const Window &window) {
   const PixelRect place = FitAndPlace(id, window);
   const bool announced = Announce(worker::Window{
-      id, window.title, place.width, place.height, window.min_width,
-      window.min_height, window.resizable,
-      window.pop_up ? worker::WindowKind::kPopUp
-                    : static_cast<worker::WindowKind>(window.kind),
-      place.x, place.y, window.buttons, window.owner});
+      .window = id,
+      .title = window.title,
+      .width = place.width,
+      .height = place.height,
+      .min_width = window.min_width,
+      .min_height = window.min_height,
+      .resizable = window.resizable,
+      .kind = window.pop_up ? worker::WindowKind::kPopUp
+                            : static_cast<worker::WindowKind>(window.kind),
+      .x = place.x,
+      .y = place.y,
+      .buttons = window.buttons,
+      .owner = window.owner});
   // A window the encoder refused is forgotten: the core never hears of it, so
   // no buffer is sent for it (debug-popup-kills-worker R7).
   if (!announced) {
     trees_.Discard(id);
     return false;
   }
-  Shown &shown =
-      shown_
-          .emplace(id,
-                   Shown{WindowScene(id, window.tree),
-                         WindowBuffers(BufferSize(window.tree, scale_)), false,
-                         0, window.tree.Width(), window.tree.Height()})
-          .first->second;
+  Shown &shown = shown_
+                     .emplace(id, Shown{.scene = WindowScene(id, window.tree),
+                                        .buffers = WindowBuffers(
+                                            BufferSize(window.tree, scale_)),
+                                        .dirty = false,
+                                        .resolve_cost = 0,
+                                        .width = window.tree.Width(),
+                                        .height = window.tree.Height()})
+                     .first->second;
   shown.scene.SetVariant(variant_);
   shown.scene.OnCreate(output_->Now(), Styled());
   if (MakeBuffers(id, shown)) {
@@ -1175,7 +1237,8 @@ bool Worker::Draw(WindowId id, Shown &shown) {
   frame.window = id;
   frame.buffer = buffer;
   for (const PixelRect &rect : region.Rects()) {
-    frame.damage.push_back({rect.x, rect.y, rect.width, rect.height});
+    frame.damage.push_back(
+        {.x = rect.x, .y = rect.y, .width = rect.width, .height = rect.height});
   }
   frame.draw_time = DrawTime(started - shown.resolve_cost, output_->Now());
   shown.resolve_cost = 0;
@@ -1263,7 +1326,9 @@ void Worker::StepMenus() {
   }
 }
 
-Styling Worker::Styled() { return {&theme_, layouter_.get(), text_}; }
+Styling Worker::Styled() {
+  return {.theme = &theme_, .text = layouter_.get(), .unicode = text_};
+}
 
 // The theme or the scale changed: every window is laid out again.
 void Worker::Restyle() {
@@ -1285,7 +1350,7 @@ void Worker::ForgetRefused(WindowId id) {
   trees_.Discard(id);
   if (pop_up_ == id) {
     pop_up_.reset();
-    ToApp(app::PopUpAnswer{id, 0});
+    ToApp(app::PopUpAnswer{.pop_up = id, .item = 0});
   }
 }
 

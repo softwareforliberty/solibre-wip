@@ -69,8 +69,14 @@ struct Sheet {
 // input takes as a selection move.
 app::Key DownKey() {
   constexpr std::uint32_t kDown = 0xff54;
-  return app::Key{
-      1, kDown, "", true, false, 0, static_cast<std::int32_t>(kGrid), 0};
+  return app::Key{.window = 1,
+                  .keysym = kDown,
+                  .text = "",
+                  .pressed = true,
+                  .repeat = false,
+                  .modifiers = 0,
+                  .focus = static_cast<std::int32_t>(kGrid),
+                  .time = 0};
 }
 
 void TestAGridIsOneByOneWithItsDefaultLookAndRole() {
@@ -84,7 +90,7 @@ void TestAGridIsOneByOneWithItsDefaultLookAndRole() {
   Expect(set.item.role == "grid");
   Expect(set.rows == 1 && set.columns == 1);
   Expect(set.item.enabled && set.bar == -1);
-  Expect(sheet.grid.Selected() == Cell{0, 0});
+  Expect(sheet.grid.Selected() == Cell{.row = 0, .column = 0});
 }
 
 // Covers: toolkit-polish R21, R24: a grid asks the display to use its inner
@@ -120,11 +126,11 @@ void TestASmallerSizeDropsTheCellsPastItAndMovesTheSelection() {
   Expect(sheet.grid.SetCell(50, 2, "far", CellKind::kStart).has_value());
   Expect(sheet.grid.SetCell(1, 1, "near", CellKind::kStart).has_value());
   Expect(sheet.grid.Select(60, 70).has_value());
-  Expect(sheet.grid.Selected() == Cell{60, 70});
+  Expect(sheet.grid.Selected() == Cell{.row = 60, .column = 70});
 
   Expect(sheet.grid.SetSize(10, 20).has_value());
 
-  Expect(sheet.grid.Selected() == Cell{9, 19});
+  Expect(sheet.grid.Selected() == Cell{.row = 9, .column = 19});
   Expect(
       Is(sheet.grid.SetCell(50, 2, "x", CellKind::kStart), Error::kOutOfRange));
   Expect(sheet.harness.Run() == 1);
@@ -229,8 +235,8 @@ void TestAnEqualCellIsSentAgainAsTheAppSetIt() {
     Expect(sheet.grid.SetCell(0, 0, "same", CellKind::kStart).has_value());
   });
 
-  Expect(sheet.harness.Run(
-             {Messages(app::CellsSet{1, kGrid}), Messages(DownKey())}) == 1);
+  Expect(sheet.harness.Run({Messages(app::CellsSet{.window = 1, .node = kGrid}),
+                            Messages(DownKey())}) == 1);
 
   Expect(turn == 1);
   Expect(SentOf<app::SetCells>(sheet.harness.Platform()).size() == 2);
@@ -249,7 +255,7 @@ void TestOneGroupIsOutstandingAndTheNextWaitsForTheAnswer() {
   // is unanswered, which waits; then the answer lets it go.
   const int status =
       sheet.harness.Run({Messages(DownKey()), Messages(DownKey()),
-                         Messages(app::CellsSet{1, kGrid})});
+                         Messages(app::CellsSet{.window = 1, .node = kGrid})});
 
   Expect(status == 1);
   const auto sets = SentOf<app::SetCells>(sheet.harness.Platform());
@@ -265,7 +271,8 @@ void TestARefusedGroupWaitsForTheAppsNextCellAndTheAppHearsNoMemory() {
   std::vector<Error> refusals;
   sheet.grid.OnRefused([&refusals](Error error) { refusals.push_back(error); });
 
-  Expect(sheet.harness.Run({Messages(app::CellsRefused{1, kGrid})}) == 1);
+  Expect(sheet.harness.Run(
+             {Messages(app::CellsRefused{.window = 1, .node = kGrid})}) == 1);
 
   // Sent again at once, a worker short of memory would refuse it again
   // without end; the cells wait for the app's next set.
@@ -282,7 +289,8 @@ void TestARefusedGroupGoesAgainAsTheAppLastSetItWithTheNextCell() {
     Expect(sheet.grid.SetCell(1, 1, "next", CellKind::kStart).has_value());
   });
 
-  Expect(sheet.harness.Run({Messages(app::CellsRefused{1, kGrid})}) == 1);
+  Expect(sheet.harness.Run(
+             {Messages(app::CellsRefused{.window = 1, .node = kGrid})}) == 1);
 
   const auto sets = SentOf<app::SetCells>(sheet.harness.Platform());
   Expect(sets.size() == 2);
@@ -300,7 +308,8 @@ void TestAHeldGroupIsToldToTheAppAndARefusedOneIsNot() {
   sheet.grid.OnHeld([&held] { ++held; });
   sheet.grid.OnRefused([&refused](Error /*error*/) { ++refused; });
 
-  Expect(sheet.harness.Run({Messages(app::CellsSet{1, kGrid})}) == 1);
+  Expect(sheet.harness.Run(
+             {Messages(app::CellsSet{.window = 1, .node = kGrid})}) == 1);
 
   Expect(held == 1 && refused == 0);
 }
@@ -311,7 +320,7 @@ void TestANewSessionSendsEveryCellAgainAndTheSelectionAndHearsNothingStale() {
   Expect(sheet.grid.SetCell(0, 0, "a", CellKind::kStart).has_value());
   Expect(sheet.grid.SetCell(3, 3, "b", CellKind::kStart).has_value());
 
-  Expect(sheet.harness.Run({Messages(app::CellsSet{1, kGrid}),
+  Expect(sheet.harness.Run({Messages(app::CellsSet{.window = 1, .node = kGrid}),
                             Messages(DownKey()), Messages(app::Session{2})}) ==
          1);
 
@@ -338,7 +347,7 @@ void TestSelectGoesToTheInputWhichDrawsItAndTellsTheApp() {
   Expect(selects.size() == 1);
   Expect(selects.at(0).window == 1 && selects.at(0).node == kGrid);
   Expect(selects.at(0).row == 7 && selects.at(0).column == 8);
-  Expect(sheet.grid.Selected() == Cell{7, 8});
+  Expect(sheet.grid.Selected() == Cell{.row = 7, .column = 8});
   // The app made the move, so it is told nothing of it.
   Expect(selected.empty());
 }
@@ -349,7 +358,7 @@ void TestSelectOutsideTheGridIsOutOfRange() {
   Expect(Is(sheet.grid.Select(5, 0), Error::kOutOfRange));
   Expect(Is(sheet.grid.Select(0, 5), Error::kOutOfRange));
   Expect(sheet.grid.Select(4, 4).has_value());
-  Expect(sheet.grid.Selected() == Cell{4, 4});
+  Expect(sheet.grid.Selected() == Cell{.row = 4, .column = 4});
 }
 
 // Covers: file-tracking R39: the app's OpenEdit goes to the grid's input,
@@ -377,7 +386,7 @@ void TestOpenEditNamesItsCellAndFieldAndSetsTheFieldsText() {
   const auto texts = SentOf<app::SetFieldText>(sheet.harness.Platform());
   Expect(texts.size() == 1 && texts.at(0).node == kEditField &&
          texts.at(0).text == "=1+2");
-  Expect(opened.size() == 1 && opened.at(0) == Cell{2, 3});
+  Expect(opened.size() == 1 && opened.at(0) == Cell{.row = 2, .column = 3});
 }
 
 // Covers: file-tracking R39: an open of a cell that isn't the selected one is
@@ -484,14 +493,15 @@ void TestSettingACellDropsItsCommitTextAndAResizeKeepsTheEditorInStep() {
       editor.Key(solibre::display::GridKey::kText, "7", SIZE_MAX));
   static_cast<void>(
       editor.Key(solibre::display::GridKey::kEnter, "", SIZE_MAX));
-  Expect(editor.CommitText({0, 0}).has_value());
+  Expect(editor.CommitText({.row = 0, .column = 0}).has_value());
 
   Expect(sheet.grid.SetCell(0, 0, "7", CellKind::kNumber).has_value());
-  Expect(!editor.CommitText({0, 0}).has_value());
+  Expect(!editor.CommitText({.row = 0, .column = 0}).has_value());
 
-  static_cast<void>(editor.Select({60, 70}, 99));
+  static_cast<void>(editor.Select({.row = 60, .column = 70}, 99));
   Expect(sheet.grid.SetSize(10, 20).has_value());
-  Expect(editor.Selected() == solibre::display::scene::CellPos{9, 19});
+  Expect(editor.Selected() ==
+         solibre::display::scene::CellPos{.row = 9, .column = 19});
 }
 
 }  // namespace

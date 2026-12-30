@@ -29,6 +29,7 @@
 
 #include "../../../../../../tests/support/check.h"
 #include "../../../../../../tests/support/cxx/expect.h"
+#include "found_app_fakes.h"
 
 // The pids, times and counts are the cases' own.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
@@ -52,6 +53,7 @@ using solibre::display::WindowView;
 using solibre::display::scene::KeptMessage;
 using solibre::display::scene::MenuItemSpec;
 using solibre::display::scene::MessageKind;
+using solibre::display::testing::FoundAppOf;
 using solibre::testing::Expect;
 
 // The fakes and the rig are plain records of what the sessions did.
@@ -194,11 +196,9 @@ struct Rig {
 
   Rig() {
     view.action_active = &output.active;
-    std::vector<FoundApp> apps(3);
-    apps[0] = {"org.a.one", "One", "one", "", {}, "one.app", "/p/one.app", {}};
-    apps[1] = {"org.a.two", "Two", "two", "", {}, "two.app", "/p/two.app", {}};
-    apps[2] = {"org.a.three", "Three",        "three", "", {},
-               "three.app",   "/p/three.app", {}};
+    std::vector<FoundApp> apps{FoundAppOf("one", "One"),
+                               FoundAppOf("two", "Two"),
+                               FoundAppOf("three", "Three")};
     static_cast<void>(apps[1].opens.Add(DocumentFormat::kText));
     static_cast<void>(apps[2].opens.Add(DocumentFormat::kCsv));
     sessions.SetApps(FoundApps(std::move(apps)));
@@ -210,7 +210,16 @@ struct Rig {
 
   void Window(std::uint32_t id, Connection connection, std::size_t app,
               WindowKind kind = WindowKind::kNormal) {
-    view.snapshot.stack.push_back({WindowKey{1, id}, kind, connection, app});
+    view.snapshot.stack.push_back({.key = WindowKey{.app = 1, .id = id},
+                                   .kind = kind,
+                                   .connection = connection,
+                                   .app = app});
+  }
+
+  // Window 1, of app 0, which then has the keyboard focus.
+  void FocusedWindowOfAppZero() {
+    Window(1, Connection::kFoundApp, 0);
+    sessions.OnFocused(WindowKey{.app = 1, .id = 1});
   }
 
   // Starts the app and answers with the pid.
@@ -454,7 +463,7 @@ void TestTheFocusedAppStoppingFocusesTheTopWindowOfAnAppThatRuns() {
   rig.Run(1, 41);
   rig.Window(1, Connection::kFoundApp, 0);
   rig.Window(2, Connection::kFoundApp, 1);
-  rig.sessions.OnFocused(WindowKey{1, 1});
+  rig.sessions.OnFocused(WindowKey{.app = 1, .id = 1});
   Expect(rig.sessions.FocusedApp() == 0);
   // App 0 stops: its window is now a leftover, and app 1's is the one left.
   rig.view.snapshot.stack[0].connection = Connection::kStoppedApp;
@@ -467,8 +476,7 @@ void TestTheFocusedAppStoppingFocusesTheTopWindowOfAnAppThatRuns() {
 void TestTheFocusedAppStoppingWithNoAppRunningMakesTheFocusedAppNone() {
   Rig rig;
   rig.Run(0, 40);
-  rig.Window(1, Connection::kFoundApp, 0);
-  rig.sessions.OnFocused(WindowKey{1, 1});
+  rig.FocusedWindowOfAppZero();
   rig.view.snapshot.stack[0].connection = Connection::kStoppedApp;
   rig.Clear();
   rig.sessions.OnEnded(40, 300);
@@ -481,13 +489,13 @@ void TestTheFocusedAppFollowsTheWindowThatHasKeyboardFocus() {
   rig.Window(1, Connection::kFoundApp, 2);
   rig.Window(2, Connection::kDesktop, 0);
   rig.Window(3, Connection::kUnidentified, 0);
-  rig.sessions.OnFocused(WindowKey{1, 1});
+  rig.sessions.OnFocused(WindowKey{.app = 1, .id = 1});
   Expect(rig.sessions.FocusedApp() == 2);
-  rig.sessions.OnFocused(WindowKey{1, 2});
+  rig.sessions.OnFocused(WindowKey{.app = 1, .id = 2});
   Expect(rig.sessions.FocusedApp() == 2);
   rig.sessions.OnFocused(std::nullopt);
   Expect(rig.sessions.FocusedApp() == 2);
-  rig.sessions.OnFocused(WindowKey{1, 3});
+  rig.sessions.OnFocused(WindowKey{.app = 1, .id = 3});
   Expect(!rig.sessions.FocusedApp().has_value());
   Expect(rig.output.log.empty());
 }
@@ -495,9 +503,10 @@ void TestTheFocusedAppFollowsTheWindowThatHasKeyboardFocus() {
 void TestSettingsAndPickReachOnlyWhatTheyShould() {
   Rig rig;
   rig.Run(0, 40);
-  rig.Window(1, Connection::kFoundApp, 0);
-  rig.sessions.OnFocused(WindowKey{1, 1});
-  rig.Menus(0, true, {{4, "Go", true, ""}, {5, "No", false, ""}});
+  rig.FocusedWindowOfAppZero();
+  rig.Menus(0, true,
+            {{.item = 4, .title = "Go", .enabled = true, .shortcut = ""},
+             {.item = 5, .title = "No", .enabled = false, .shortcut = ""}});
   rig.Clear();
   static_cast<void>(rig.sessions.OpenSettings(0));
   Expect(rig.output.sent.size() == 1 &&
@@ -539,9 +548,8 @@ void TestOpenAboutSendsAboutToARunningAppOnly() {
 void TestSuperQQuitsTheFocusedAppAndTheKeyGoesNoFurther() {
   Rig rig;
   rig.Run(0, 40);
-  rig.Window(1, Connection::kFoundApp, 0);
-  rig.sessions.OnFocused(WindowKey{1, 1});
-  rig.view.snapshot.focused = WindowKey{1, 1};
+  rig.FocusedWindowOfAppZero();
+  rig.view.snapshot.focused = WindowKey{.app = 1, .id = 1};
   rig.Clear();
   HoldSuper(rig);
   Expect(rig.sessions.OnKey(Press('q', 16, 'q', 'Q'), 10));
@@ -549,7 +557,7 @@ void TestSuperQQuitsTheFocusedAppAndTheKeyGoesNoFurther() {
          SentAt(rig, 0).kind == MessageKind::kQuit);
   // Its repeat and release are taken and do nothing.
   Expect(rig.sessions.OnKey(Press('q', 16, 'q', 'Q'), 20));
-  Expect(rig.sessions.OnKey(KeyRelease{'q', 16}, 30));
+  Expect(rig.sessions.OnKey(KeyRelease{.keysym = 'q', .keycode = 16}, 30));
   Expect(rig.output.sent.size() == 1);
 }
 
@@ -558,7 +566,7 @@ void TestSuperQWithNoFocusedAppGoesOnAndSuperWClosesTheFocusedWindow() {
   HoldSuper(rig);
   Expect(!rig.sessions.OnKey(Press('q', 16, 'q', 'Q'), 10));
   rig.Window(7, Connection::kUnidentified, 0);
-  rig.view.snapshot.focused = WindowKey{1, 7};
+  rig.view.snapshot.focused = WindowKey{.app = 1, .id = 7};
   Expect(rig.sessions.OnKey(Press('w', 17, 'w', 'W'), 20));
   Expect(LogOf(rig) == "close 7\n");
 }
@@ -568,7 +576,7 @@ void TestSuperWDoesNothingForAWindowWithoutTheCloseButton() {
   Rig rig;
   rig.Window(7, Connection::kUnidentified, 0);
   rig.view.snapshot.stack.back().closable = false;
-  rig.view.snapshot.focused = WindowKey{1, 7};
+  rig.view.snapshot.focused = WindowKey{.app = 1, .id = 7};
   HoldSuper(rig);
   Expect(rig.sessions.OnKey(Press('w', 17, 'w', 'W'), 20));
   Expect(LogOf(rig).empty());
@@ -579,8 +587,8 @@ void TestATakenPressWithAMenuShownDismissesItFirstThenActsOnTheReturnWindow() {
   rig.Window(7, Connection::kUnidentified, 0);
   rig.Window(8, Connection::kDesktop, 0, WindowKind::kMenu);
   rig.view.snapshot.menu_shown = true;
-  rig.view.snapshot.menu_return = WindowKey{1, 7};
-  rig.view.snapshot.focused = WindowKey{1, 8};
+  rig.view.snapshot.menu_return = WindowKey{.app = 1, .id = 7};
+  rig.view.snapshot.focused = WindowKey{.app = 1, .id = 8};
   HoldSuper(rig);
   Expect(rig.sessions.OnKey(Press('w', 17, 'w', 'W'), 10));
   Expect(IsDismiss(rig, 0));
@@ -594,7 +602,7 @@ void TestAFocusChangeAsksTheAppForItsMenusOnceTheDesktopTookTheFeed() {
   rig.Run(0, 40);
   rig.Window(1, Connection::kFoundApp, 0);
   rig.view.desktop_ready = false;
-  rig.sessions.OnFocused(WindowKey{1, 1});
+  rig.sessions.OnFocused(WindowKey{.app = 1, .id = 1});
   rig.sessions.Pump(10);
   Expect(rig.output.asked.empty());
   rig.view.desktop_ready = true;
@@ -610,7 +618,7 @@ void TestTheAskIsKeptWhileTheAppsWorkerHasNoChannel() {
   rig.Run(0, 40);
   rig.Window(1, Connection::kFoundApp, 0);
   rig.output.apps_take = false;
-  rig.sessions.OnFocused(WindowKey{1, 1});
+  rig.sessions.OnFocused(WindowKey{.app = 1, .id = 1});
   rig.sessions.Pump(10);
   Expect(rig.output.asked.empty());
   rig.output.apps_take = true;
@@ -624,8 +632,7 @@ void TestAnAskAgainReachesOnlyTheFocusedApp() {
   Rig rig;
   rig.Run(0, 40);
   rig.Run(1, 41);
-  rig.Window(1, Connection::kFoundApp, 0);
-  rig.sessions.OnFocused(WindowKey{1, 1});
+  rig.FocusedWindowOfAppZero();
   rig.sessions.Pump(10);
   rig.Clear();
   rig.sessions.AskAgain(1);
@@ -651,8 +658,7 @@ void TestAnAskAgainReachesOnlyTheFocusedApp() {
 void TestASetThatChangesTheSettingsFlagIsAskedForAgain() {
   Rig rig;
   rig.Run(0, 40);
-  rig.Window(1, Connection::kFoundApp, 0);
-  rig.sessions.OnFocused(WindowKey{1, 1});
+  rig.FocusedWindowOfAppZero();
   rig.sessions.Pump(10);
   rig.Clear();
   rig.sessions.OnMenusBegin(0);
@@ -671,9 +677,11 @@ void TestAnItemsShortcutPicksItForTheFocusedApp() {
   Rig rig;
   rig.Run(1, 41);
   rig.Window(1, Connection::kFoundApp, 1);
-  rig.sessions.OnFocused(WindowKey{1, 1});
-  rig.Menus(1, false, {{6, "Copy", true, "Super+C"}});
-  rig.view.snapshot.focused = WindowKey{1, 1};
+  rig.sessions.OnFocused(WindowKey{.app = 1, .id = 1});
+  rig.Menus(
+      1, false,
+      {{.item = 6, .title = "Copy", .enabled = true, .shortcut = "Super+C"}});
+  rig.view.snapshot.focused = WindowKey{.app = 1, .id = 1};
   rig.Clear();
   HoldSuper(rig);
   Expect(rig.sessions.OnKey(Press('c', 46, 'c', 'C'), 10));

@@ -160,9 +160,10 @@ void TestARunsMenuShortcutsAreKeptWithItsRun() {
   AppModel model(Three());
   Run(model, 0);
   model.Shortcuts(0).Begin();
-  model.Shortcuts(0).Add({{7, "Copy", true, "Super+C"}});
+  model.Shortcuts(0).Add(
+      {{.item = 7, .title = "Copy", .enabled = true, .shortcut = "Super+C"}});
   model.Shortcuts(0).End();
-  const solibre::display::scene::Shortcut copy{'C', false};
+  const solibre::display::scene::Shortcut copy{.key = 'C', .shift = false};
   Expect(model.Shortcuts(0).Match(copy) == std::optional<std::uint32_t>(7));
   Expect(!model.Shortcuts(1).Match(copy).has_value());
   static_cast<void>(model.Ended(40));
@@ -176,7 +177,9 @@ void TestTheSnapshotGivesEachAppsStateWindowsAndPid() {
   model.StartSent(2);
   model.Started(2, 52);
   model.Focused(0);
-  const std::vector<AppFacts> facts{{3, true}, {0, false}, {0, false}};
+  const std::vector<AppFacts> facts{{.windows = 3, .not_responding = true},
+                                    {.windows = 0, .not_responding = false},
+                                    {.windows = 0, .not_responding = false}};
   const auto view = model.Snapshot(facts);
   Expect(view.apps.size() == 3);
   Expect(view.apps[0].state == RunState::kNotResponding);
@@ -215,7 +218,9 @@ void TestTheRecordHasALinePerRunningAppInDockOrder() {
   model.StartSent(1);
   model.Started(1, 41);
   model.Focused(2);
-  const std::vector<AppFacts> facts{{0, false}, {0, false}, {2, true}};
+  const std::vector<AppFacts> facts{{.windows = 0, .not_responding = false},
+                                    {.windows = 0, .not_responding = false},
+                                    {.windows = 2, .not_responding = true}};
   Expect(AppsRecordText(model.Apps(), model.Snapshot(facts)) ==
          "org.a.two 41 starting 0 0\n"
          "org.a.three 42 not-responding 1 2\n");

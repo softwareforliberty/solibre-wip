@@ -23,7 +23,7 @@ Effects DocumentState::EndedQuitWait() {
 }
 
 Effect DocumentState::BeginWait(DocId doc, Wait::Action action) {
-  waits_.push_back({doc, action});
+  waits_.push_back({.doc = doc, .action = action});
   Effect effect;
   effect.kind = Kind::kSettle;
   effect.doc = doc;

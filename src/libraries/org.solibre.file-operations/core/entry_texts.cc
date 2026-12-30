@@ -59,18 +59,18 @@ Lead LeadOf(unsigned byte) {
   constexpr std::uint32_t kThreeLowest = 0x800;
   constexpr std::uint32_t kFourLowest = 0x10000;
   if (byte < kTwoFrom) {
-    return {0, 0, 0};
+    return {.length = 0, .bits = 0, .lowest = 0};
   }
   if (byte < kThreeFrom) {
-    return {2, byte & kTwoByteBits, 0};
+    return {.length = 2, .bits = byte & kTwoByteBits, .lowest = 0};
   }
   if (byte < kFourFrom) {
-    return {3, byte & kThreeByteBits, kThreeLowest};
+    return {.length = 3, .bits = byte & kThreeByteBits, .lowest = kThreeLowest};
   }
   if (byte <= kFourTo) {
-    return {4, byte & kFourByteBits, kFourLowest};
+    return {.length = 4, .bits = byte & kFourByteBits, .lowest = kFourLowest};
   }
-  return {0, 0, 0};
+  return {.length = 0, .bits = 0, .lowest = 0};
 }
 
 // The length of the valid sequence that starts at `at` in `text`, or 0.
@@ -122,12 +122,12 @@ constexpr std::array<std::string_view, 7> kArchiveExtensions{
     "zip", "tar", "gz", "xz", "zst", "bz2", "7z"};
 
 constexpr std::array<FileKind, 6> kFileKinds{{
-    {EntryKind::kText, kTextExtensions},
-    {EntryKind::kImage, kImageExtensions},
-    {EntryKind::kPdf, kPdfExtensions},
-    {EntryKind::kAudio, kAudioExtensions},
-    {EntryKind::kVideo, kVideoExtensions},
-    {EntryKind::kArchive, kArchiveExtensions},
+    {.kind = EntryKind::kText, .extensions = kTextExtensions},
+    {.kind = EntryKind::kImage, .extensions = kImageExtensions},
+    {.kind = EntryKind::kPdf, .extensions = kPdfExtensions},
+    {.kind = EntryKind::kAudio, .extensions = kAudioExtensions},
+    {.kind = EntryKind::kVideo, .extensions = kVideoExtensions},
+    {.kind = EntryKind::kArchive, .extensions = kArchiveExtensions},
 }};
 
 // The text after the last dot of a name that has one past its first byte,
@@ -204,7 +204,9 @@ Date DateOfDay(std::int64_t days) {
   const std::int64_t month =
       month_of_year < kMarchToJanuary ? month_of_year + 3 : month_of_year - 9;
   const std::int64_t year = year_of_era + (era * 400) + (month <= 2 ? 1 : 0);
-  return {year, static_cast<unsigned>(month), static_cast<unsigned>(day)};
+  return {.year = year,
+          .month = static_cast<unsigned>(month),
+          .day = static_cast<unsigned>(day)};
 }
 
 // `seconds` split into the days since the epoch, and the second of that day,
@@ -221,7 +223,7 @@ Split SplitOf(std::int64_t seconds) {
     second += kSecondsPerDay;
     --days;
   }
-  return {days, second};
+  return {.days = days, .second = second};
 }
 
 std::string MinuteText(const Split &split) {

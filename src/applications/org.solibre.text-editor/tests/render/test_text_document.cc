@@ -230,9 +230,10 @@ bool SaysNoMemoryAfterARefusalFor(
     node = areas.front().node;
   }
   Controlled controlled;
-  Expect(controlled.harness.Run({solibre::toolkit::testing::Messages(
-                                     app::AreaRefused{window, node, reason}),
-                                 solibre::toolkit::testing::Messages()}) == 1);
+  Expect(controlled.harness.Run(
+             {solibre::toolkit::testing::Messages(app::AreaRefused{
+                  .window = window, .node = node, .reason = reason}),
+              solibre::toolkit::testing::Messages()}) == 1);
   const auto texts = solibre::toolkit::testing::SentOf<app::SetText>(
       controlled.harness.Platform());
   return std::ranges::any_of(texts, [](const auto &set) {
@@ -390,7 +391,7 @@ void TestAnEditedDocumentWindowMatchesItsDarkReference() {
   rig.GoCleanly();
   Expect(rig.Worker()
              .Core()
-             .OnCore(worker::Variant{worker::ThemeVariant::kDark})
+             .OnCore(worker::Variant{.variant = worker::ThemeVariant::kDark})
              .has_value());
   (void)rig.Worker().Settle();
 

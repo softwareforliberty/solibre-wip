@@ -24,6 +24,7 @@
 #include "core/grid_editor.h"
 #include "core/node_state.h"
 #include "core/ports.h"
+#include "core/window_model.h"
 #include "kit/unique_fd.h"
 #include "protocol/app.h"
 #include "scene/rules.h"
@@ -90,6 +91,20 @@ template <typename Type>
   return std::make_unique<NodeState>(kind, Properties{}, events);
 }
 
+/// The spec of the core tests' window: titled `Title`, 400 by 300 units, at
+/// least 200 by 100, and resizable.
+[[nodiscard]] inline detail::WindowSpec TitledSpec() {
+  constexpr int kWidth = 400;
+  constexpr int kHeight = 300;
+  constexpr int kLeastWidth = 200;
+  constexpr int kLeastHeight = 100;
+  return detail::WindowSpec{
+      .title = "Title",
+      .size = {.width = kWidth, .height = kHeight},
+      .minimum = {.width = kLeastWidth, .height = kLeastHeight},
+      .resizable = true};
+}
+
 /// A sealed pixel buffer that holds no memory, only a descriptor number.
 class FakePixels final : public detail::SealedPixels {
  public:
@@ -145,8 +160,9 @@ class FakeTextMemory final : public detail::TextMemory {
     }
     const auto keeper = std::make_shared<const std::string>(text);
     return detail::SealedText{
-        std::make_shared<const FakePixels>(static_cast<int>(sealed.size())),
-        detail::MappedText{keeper, *keeper}};
+        .memory =
+            std::make_shared<const FakePixels>(static_cast<int>(sealed.size())),
+        .mapped = detail::MappedText{.keeper = keeper, .bytes = *keeper}};
   }
 
   [[nodiscard]] std::expected<detail::MappedText, Error> Map(
@@ -159,7 +175,7 @@ class FakeTextMemory final : public detail::TextMemory {
     if (fail_map || found == provided_.end()) {
       return std::unexpected(Error::kNoMemory);
     }
-    return detail::MappedText{found->second, *found->second};
+    return detail::MappedText{.keeper = found->second, .bytes = *found->second};
   }
 
   /// A memfd as the worker would send it, which maps to `text`.

@@ -49,13 +49,14 @@ bool HasApp(const ShortcutFocus &focus) { return focus.shortcuts != nullptr; }
 std::optional<ShortcutAction> Unshifted(char key, const ShortcutFocus &focus) {
   const bool app = HasApp(focus);
   if (key == 'Q' && app) {
-    return ShortcutAction{ShortcutAction::Kind::kQuit, 0};
+    return ShortcutAction{.kind = ShortcutAction::Kind::kQuit, .item = 0};
   }
   if (key == 'W' && focus.window) {
-    return ShortcutAction{ShortcutAction::Kind::kCloseWindow, 0};
+    return ShortcutAction{.kind = ShortcutAction::Kind::kCloseWindow,
+                          .item = 0};
   }
   if (key == ',' && app && focus.settings) {
-    return ShortcutAction{ShortcutAction::Kind::kSettings, 0};
+    return ShortcutAction{.kind = ShortcutAction::Kind::kSettings, .item = 0};
   }
   return std::nullopt;
 }
@@ -128,8 +129,9 @@ std::optional<ShortcutAction> Shortcuts::Match(
     }
   }
   if (app && *key != ',') {
-    if (const auto item = focus.shortcuts->Match({*key, shift})) {
-      return ShortcutAction{ShortcutAction::Kind::kPick, *item};
+    if (const auto item =
+            focus.shortcuts->Match({.key = *key, .shift = shift})) {
+      return ShortcutAction{.kind = ShortcutAction::Kind::kPick, .item = *item};
     }
   }
   return std::nullopt;
@@ -140,18 +142,19 @@ ShortcutResult Shortcuts::OnKey(const InputEvent &event,
   if (const auto *press = std::get_if<KeyPress>(&event)) {
     // A repeat of a taken key does nothing, and is taken.
     if (taken_.contains(press->keycode)) {
-      return {true, std::nullopt};
+      return {.taken = true, .action = std::nullopt};
     }
     Track(*press);
     if (const auto action = Match(*press, focus)) {
       taken_.insert(press->keycode);
-      return {true, action};
+      return {.taken = true, .action = action};
     }
     return {};
   }
   if (const auto *release = std::get_if<KeyRelease>(&event)) {
     held_.erase(release->keycode);
-    return {taken_.erase(release->keycode) > 0, std::nullopt};
+    return {.taken = taken_.erase(release->keycode) > 0,
+            .action = std::nullopt};
   }
   return {};
 }

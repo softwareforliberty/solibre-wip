@@ -60,9 +60,10 @@ constexpr gid_t kAppGid = 6789;
 
 // The table with ids that are none of the test's own.
 std::vector<solibre::display::LayoutEntry> Layout() {
-  return RuntimeLayout(LayoutIds{DisplayIds{kDisplayUid, kDisplayGid},
-                                 DisplayIds{kWorkerUid, kWorkerGid},
-                                 DisplayIds{kAppUid, kAppGid}});
+  return RuntimeLayout(
+      LayoutIds{.display = DisplayIds{.uid = kDisplayUid, .gid = kDisplayGid},
+                .worker = DisplayIds{.uid = kWorkerUid, .gid = kWorkerGid},
+                .app = DisplayIds{.uid = kAppUid, .gid = kAppGid}});
 }
 
 UniqueFd OpenRoot(const ScratchTree &tree) {

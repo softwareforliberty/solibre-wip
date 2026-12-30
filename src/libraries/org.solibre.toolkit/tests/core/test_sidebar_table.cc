@@ -26,15 +26,24 @@ using solibre::toolkit::detail::TableRowKind;
 using Pages = std::vector<std::optional<TablePage>>;
 
 TableRow Header(const std::string &title) {
-  return {TableRowKind::kHeader, title, 0, std::nullopt};
+  return {.kind = TableRowKind::kHeader,
+          .header = title,
+          .page = 0,
+          .section = std::nullopt};
 }
 
 TableRow Page(std::size_t page) {
-  return {TableRowKind::kPage, "", page, std::nullopt};
+  return {.kind = TableRowKind::kPage,
+          .header = "",
+          .page = page,
+          .section = std::nullopt};
 }
 
 TableRow Child(std::size_t page, std::size_t section) {
-  return {TableRowKind::kChild, "", page, section};
+  return {.kind = TableRowKind::kChild,
+          .header = "",
+          .page = page,
+          .section = section};
 }
 
 // Covers: R14: a page row under a header the table has not shown yet starts
@@ -42,8 +51,10 @@ TableRow Child(std::size_t page, std::size_t section) {
 void TestAHeaderStartsOnceAndARowWithNoneJoinsTheGroupBeforeIt() {
   SidebarTable table;
 
-  table.Build({TablePage{"Pages", 0, true}, TablePage{std::nullopt, 0, true},
-               TablePage{"Pages", 0, true}, TablePage{"Window", 0, true}});
+  table.Build({TablePage{.header = "Pages", .children = 0, .listed = true},
+               TablePage{.header = std::nullopt, .children = 0, .listed = true},
+               TablePage{.header = "Pages", .children = 0, .listed = true},
+               TablePage{.header = "Window", .children = 0, .listed = true}});
 
   Expect(table.Rows() ==
          (std::vector<TableRow>{Header("Pages"), Page(0), Page(1), Page(2),
@@ -54,8 +65,10 @@ void TestAHeaderStartsOnceAndARowWithNoneJoinsTheGroupBeforeIt() {
 void TestEachSectionIsAChildRowAfterItsPageRow() {
   SidebarTable table;
 
-  table.Build({TablePage{"Pages", 2, true}, TablePage{std::nullopt, 0, true},
-               TablePage{std::nullopt, 1, true}});
+  table.Build(
+      {TablePage{.header = "Pages", .children = 2, .listed = true},
+       TablePage{.header = std::nullopt, .children = 0, .listed = true},
+       TablePage{.header = std::nullopt, .children = 1, .listed = true}});
 
   Expect(table.Rows() ==
          (std::vector<TableRow>{Header("Pages"), Page(0), Child(0, 0),
@@ -67,9 +80,11 @@ void TestEachSectionIsAChildRowAfterItsPageRow() {
 void TestAPageNotSetOrInTheFooterHasNoRowAndPlaceOfFindsTheOthers() {
   SidebarTable table;
 
-  table.Build({TablePage{"Pages", 1, true}, std::nullopt,
-               TablePage{std::nullopt, 0, false},
-               TablePage{std::nullopt, 0, true}});
+  table.Build(
+      {TablePage{.header = "Pages", .children = 1, .listed = true},
+       std::nullopt,
+       TablePage{.header = std::nullopt, .children = 0, .listed = false},
+       TablePage{.header = std::nullopt, .children = 0, .listed = true}});
 
   Expect(table.Rows() == (std::vector<TableRow>{Header("Pages"), Page(0),
                                                 Child(0, 0), Page(3)}));

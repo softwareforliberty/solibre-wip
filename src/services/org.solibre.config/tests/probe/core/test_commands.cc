@@ -57,18 +57,23 @@ KeySpec Key(const std::string &path, Kind kind, Value fallback) {
 // count (an int from 0 to 100), tool (brush or pen), title, tags (a list of
 // strings of up to 2) and on.
 std::vector<KeySpec> Keys() {
-  KeySpec count = Key("count", Kind{Base::kInt, false}, Value::Int(1));
+  KeySpec count =
+      Key("count", Kind{.base = Base::kInt, .list = false}, Value::Int(1));
   count.constraints.has_range = true;
   count.constraints.int_min = 0;
   count.constraints.int_max = 100;
-  KeySpec tool =
-      Key("view/tool", Kind{Base::kEnum, false}, Value::String("brush"));
+  KeySpec tool = Key("view/tool", Kind{.base = Base::kEnum, .list = false},
+                     Value::String("brush"));
   tool.constraints.enum_names = {"brush", "pen"};
-  KeySpec tags = Key("tags", Kind{Base::kString, true}, Value::List({}));
+  KeySpec tags =
+      Key("tags", Kind{.base = Base::kString, .list = true}, Value::List({}));
   tags.constraints.max_count = 2;
-  return {count, tool,
-          Key("title", Kind{Base::kString, false}, Value::String("p")), tags,
-          Key("on", Kind{Base::kBool, false}, Value::Bool(true))};
+  return {
+      count, tool,
+      Key("title", Kind{.base = Base::kString, .list = false},
+          Value::String("p")),
+      tags,
+      Key("on", Kind{.base = Base::kBool, .list = false}, Value::Bool(true))};
 }
 
 // The fakes' members are what the tests set and read.

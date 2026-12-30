@@ -44,10 +44,12 @@ using solibre::appframework::detail::testing::Through;
 const std::string kNotes = "/users/user/notes.txt";
 const std::string kOther = "/users/user/other.txt";
 
-OpenResult Text(std::uint64_t inode) { return FileId{1, inode}; }
+OpenResult Text(std::uint64_t inode) {
+  return FileId{.device = 1, .inode = inode};
+}
 
 OpenResult Failed(ReadFailure::Kind kind, int error = 0) {
-  return ReadFailure{kind, error};
+  return ReadFailure{.kind = kind, .error = error};
 }
 
 // Opens `path` as the text of the file with the inode, and gives the id of
@@ -129,7 +131,8 @@ void TestADocumentOpenedFromAFileIsTitledByItsDisplayName() {
   const solibre::appframework::detail::OpenDocument *document =
       state.Find(shown.front().doc);
   Expect(document != nullptr && document->path == "/users/user/bad-\xFF.txt");
-  Expect(document != nullptr && document->file == std::optional(FileId{1, 5}));
+  Expect(document != nullptr &&
+         document->file == std::optional(FileId{.device = 1, .inode = 5}));
 }
 
 void TestAnOpenIsReadFirstAndOpensNothingUntilItsResult() {
@@ -162,7 +165,8 @@ void TestAFileOnAnotherDeviceIsAnotherDocument() {
   DocumentState state;
   Expect(state.Start(true).empty());
   Expect(Opened(state, kNotes, 10) != 0);
-  const Effects shown = OpenWith(state, kOther, FileId{2, 10});
+  const Effects shown =
+      OpenWith(state, kOther, FileId{.device = 2, .inode = 10});
 
   ExpectKinds(shown, {Kind::kShowDocument, Kind::kWatch, Kind::kRecentAdd});
   Expect(state.Documents().size() == 2);
@@ -175,13 +179,20 @@ void TestEachFailureOfAnOpenShowsItsOwnAlert() {
     int error;
   };
   const std::vector<Case> cases = {
-      {Failed(ReadFailure::Kind::kNotAFile), AlertKind::kNotAFile, 0},
-      {Failed(ReadFailure::Kind::kNoMemory), AlertKind::kNoMemory, 0},
-      {Refusal::kUnreadable, AlertKind::kUnreadable, 0},
-      {Refusal::kTooBig, AlertKind::kTooBig, 0},
-      {Refusal::kNoMemory, AlertKind::kNoMemory, 0},
-      {Failed(ReadFailure::Kind::kError, EACCES), AlertKind::kOpenFailed,
-       EACCES}};
+      {.result = Failed(ReadFailure::Kind::kNotAFile),
+       .alert = AlertKind::kNotAFile,
+       .error = 0},
+      {.result = Failed(ReadFailure::Kind::kNoMemory),
+       .alert = AlertKind::kNoMemory,
+       .error = 0},
+      {.result = Refusal::kUnreadable,
+       .alert = AlertKind::kUnreadable,
+       .error = 0},
+      {.result = Refusal::kTooBig, .alert = AlertKind::kTooBig, .error = 0},
+      {.result = Refusal::kNoMemory, .alert = AlertKind::kNoMemory, .error = 0},
+      {.result = Failed(ReadFailure::Kind::kError, EACCES),
+       .alert = AlertKind::kOpenFailed,
+       .error = EACCES}};
   for (const Case &each : cases) {
     DocumentState state;
     Expect(state.Start(true).empty());
@@ -383,8 +394,9 @@ void TestARefusedSetForgetsOnlyItsOwnPendingWrite() {
   ExpectKinds(Through(state, state.Save(second)), {Kind::kWrite});
   Expect(!state.ContentRefused(first).empty());
 
-  ExpectKinds(state.Written(second, FileId{1, 11}), {Kind::kRetitle});
-  Expect(state.Written(first, FileId{1, 10}).empty());
+  ExpectKinds(state.Written(second, FileId{.device = 1, .inode = 11}),
+              {Kind::kRetitle});
+  Expect(state.Written(first, FileId{.device = 1, .inode = 10}).empty());
 }
 
 }  // namespace

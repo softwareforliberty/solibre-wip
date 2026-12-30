@@ -21,7 +21,7 @@ using solibre::testing::Expect;
 
 // Whether the descriptor is readable within `within_ms`.
 bool ReadableWithin(int fd, int within_ms) {
-  pollfd waiting{fd, POLLIN, 0};
+  pollfd waiting{.fd = fd, .events = POLLIN, .revents = 0};
   return ::poll(&waiting, 1, within_ms) > 0;
 }
 

@@ -62,15 +62,16 @@ std::expected<devices::FromHelper, solibre::display::DecodeError> ReadOne(
 // Greets the service as the core does, after the helper's own `hello`.
 void Connect(DeviceService &service) {
   static_cast<void>(service.Hello());
-  const Reaction reaction = service.Receive(FromCore(devices::Hello{1, 1}));
+  const Reaction reaction = service.Receive(
+      FromCore(devices::Hello{.min_version = 1, .max_version = 1}));
   Expect(reaction.send.empty());
   Expect(!reaction.end);
 }
 
 // Opens the fake card, as the core would.
 void OpenCard(DeviceService &service) {
-  static_cast<void>(service.Receive(FromCore(
-      devices::Open{kReadWrite, std::string(solibre::display::kFakeCard)})));
+  static_cast<void>(service.Receive(FromCore(devices::Open{
+      .flags = kReadWrite, .path = std::string(solibre::display::kFakeCard)})));
 }
 
 void TestHelloIsTheHelpersHelloOverTheSocket() {
@@ -95,8 +96,8 @@ void TestAnOpenGivesOpenedWithAWorkingDescriptor() {
   ops.UseRealDescriptors();
   DeviceService service(ops, kDevicesFolder);
   Connect(service);
-  const Reaction reaction = service.Receive(FromCore(
-      devices::Open{kReadWrite, std::string(solibre::display::kFakeCard)}));
+  const Reaction reaction = service.Receive(FromCore(devices::Open{
+      .flags = kReadWrite, .path = std::string(solibre::display::kFakeCard)}));
   Expect(!reaction.end);
   Expect(!reaction.fatal);
   const auto decoded = ReadOne(reaction);
@@ -114,8 +115,8 @@ void TestARefusedOpenGivesAnErrorReply() {
   FakeOps ops;
   DeviceService service(ops, kDevicesFolder);
   Connect(service);
-  const Reaction reaction =
-      service.Receive(FromCore(devices::Open{kReadWrite, "/etc/passwd"}));
+  const Reaction reaction = service.Receive(
+      FromCore(devices::Open{.flags = kReadWrite, .path = "/etc/passwd"}));
   const auto read = ReadOne(reaction);
   Expect(read.has_value());
   if (read) {
@@ -140,7 +141,8 @@ void TestAPacketTheDecoderRejectsEndsTheConnection() {
 void TestAPacketBeforeAnyConnectionEndsIt() {
   FakeOps ops;
   DeviceService service(ops, kDevicesFolder);
-  const Reaction reaction = service.Receive(FromCore(devices::Hello{1, 1}));
+  const Reaction reaction = service.Receive(
+      FromCore(devices::Hello{.min_version = 1, .max_version = 1}));
   Expect(reaction.end);
 }
 
@@ -173,7 +175,8 @@ void TestTheDevicesAreTakenBackWhenTheConnectionEnds() {
   Connect(service);
   OpenCard(service);
   static_cast<void>(service.Receive(FromCore(
-      devices::Open{kReadWrite, std::string(solibre::display::kFakeEvent)})));
+      devices::Open{.flags = kReadWrite,
+                    .path = std::string(solibre::display::kFakeEvent)})));
   const std::vector<std::string> lines = service.Ended();
   Expect(ops.TakenBack() == (std::vector<std::uint32_t>{1, 2}));
   Expect(lines.size() == 1);
@@ -195,8 +198,8 @@ void TestAFatalExitTakesNothingBack() {
   Connect(service);
   OpenCard(service);
   ops.FailOpenMadeLater(EACCES, "/virtual/devices/input");
-  const Reaction reaction = service.Receive(FromCore(
-      devices::Open{kReadWrite, std::string(solibre::display::kFakeEvent)}));
+  const Reaction reaction = service.Receive(FromCore(devices::Open{
+      .flags = kReadWrite, .path = std::string(solibre::display::kFakeEvent)}));
   Expect(reaction.fatal);
   Expect(reaction.send.empty());
   Expect(reaction.lines ==

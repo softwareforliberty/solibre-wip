@@ -74,10 +74,10 @@ void TestUndoReloadGivesBackTheContentAndRedoTheNewBytes() {
                            ReportChanged(rig);
                          },
                          kReload,
-                         {{nullptr, {app::Picked{kUndo}}},
-                          {nullptr, {}},
-                          {nullptr, {app::Picked{kRedo}}},
-                          {nullptr, {}}}));
+                         {{.act = nullptr, .sent = {app::Picked{kUndo}}},
+                          {.act = nullptr, .sent = {}},
+                          {.act = nullptr, .sent = {app::Picked{kRedo}}},
+                          {.act = nullptr, .sent = {}}}));
 
   // The open, the reload, Undo Reload with the content before it, Redo Reload
   // with the bytes the reload read.
@@ -119,17 +119,24 @@ void TestKeepAsIsLeavesTheContentAndMakesTheDocumentEdited() {
 // Keep As-Is clicked, and the document's window has the focus again.
 Turns ChangedThenKey(std::function<void()> before, std::uint32_t keysym,
                      bool alert_stays) {
-  Turns turns = {{std::move(before), {}},
-                 {nullptr, {}},
-                 {nullptr, {}},
-                 {nullptr, {app::Key{kAlertWindow, keysym, "", true, false}}},
-                 {nullptr, {}}};
+  Turns turns = {{.act = std::move(before), .sent = {}},
+                 {.act = nullptr, .sent = {}},
+                 {.act = nullptr, .sent = {}},
+                 {.act = nullptr,
+                  .sent = {app::Key{.window = kAlertWindow,
+                                    .keysym = keysym,
+                                    .text = "",
+                                    .pressed = true,
+                                    .repeat = false}}},
+                 {.act = nullptr, .sent = {}}};
   if (alert_stays) {
-    turns.push_back({nullptr, {ClickOn(kAlertWindow, kKeepAsIs)}});
-    turns.push_back({nullptr, {}});
+    turns.push_back(
+        {.act = nullptr, .sent = {ClickOn(kAlertWindow, kKeepAsIs)}});
+    turns.push_back({.act = nullptr, .sent = {}});
   }
-  turns.push_back({nullptr, {app::Focus{kWindow, true}}});
-  turns.push_back({nullptr, {}});
+  turns.push_back({.act = nullptr,
+                   .sent = {app::Focus{.window = kWindow, .focused = true}}});
+  turns.push_back({.act = nullptr, .sent = {}});
   return turns;
 }
 

@@ -33,8 +33,8 @@ int main() {
   solibre::fileoperations::SysClock clock;
   solibre::fileoperations::SysFileSystem files;
   const solibre::fileoperations::Places places{
-      solibre::fileoperations::HomeFolder(),
-      solibre::fileoperations::TrashFolder()};
+      .home = solibre::fileoperations::HomeFolder(),
+      .trash = solibre::fileoperations::TrashFolder()};
   solibre::fileoperations::SysTrashRecords records(
       solibre::fileoperations::TrashRecordsFolder(places));
   PinnedPlacesStore pins = PinnedPlacesStore::Open("files: ");

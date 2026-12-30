@@ -380,11 +380,12 @@ void TestEachRunIsShapedInTheFirstFaceThatMapsItsGraphemes() {
   const auto &calls = f.shaper.RunCalls();
   Expect(calls.size() == 3);
   Expect(calls.at(0).text == "ab");
-  Expect(calls.at(0).face == (FaceRef{kSampleBodyId, std::nullopt}));
+  Expect(calls.at(0).face ==
+         (FaceRef{.token = kSampleBodyId, .fallback = std::nullopt}));
   Expect(calls.at(0).direction == Direction::kLeftToRight);
   Expect(calls.at(0).script == kLatinTag);
   Expect(calls.at(1).text == kAlef + kBet);
-  Expect(calls.at(1).face == (FaceRef{kSampleBodyId, 1}));
+  Expect(calls.at(1).face == (FaceRef{.token = kSampleBodyId, .fallback = 1}));
   Expect(calls.at(1).direction == Direction::kRightToLeft);
   Expect(calls.at(1).script == kHebrewTag);
   Expect(calls.at(2).text == "cd");
@@ -399,14 +400,15 @@ void TestAGraphemeNeedsAFaceThatMapsEveryCodePointOfIt() {
   f.shaper.SetCovers(1, [](char32_t c) { return c == U'e' || c == 0x301; });
   static_cast<void>(f.Lay(Spec("e\xCC\x81"), kInfinity));
   Expect(f.shaper.RunCalls().size() == 1);
-  Expect(f.shaper.RunCalls().at(0).face == (FaceRef{kSampleBodyId, 1}));
+  Expect(f.shaper.RunCalls().at(0).face ==
+         (FaceRef{.token = kSampleBodyId, .fallback = 1}));
 }
 
 // The text was shaped in one run, in the node's own font.
 void ExpectShapedOnceInTheNodesFont(const Fixture &f) {
   Expect(f.shaper.RunCalls().size() == 1);
   Expect(f.shaper.RunCalls().at(0).face ==
-         (FaceRef{kSampleBodyId, std::nullopt}));
+         (FaceRef{.token = kSampleBodyId, .fallback = std::nullopt}));
 }
 
 void TestAGraphemeNoFaceMapsIsDrawnInTheNodesFont() {
@@ -436,7 +438,8 @@ void TestAFallbackIsShapedForTheNodesFontAndNoOtherToken() {
   static_cast<void>(f.Lay(spec, kInfinity));
   Expect(f.shaper.RunCalls().at(0).face.token == kSampleTitleId);
   Expect(f.shaper.RunCalls().at(1).face ==
-         (FaceRef{kSampleTitleId, std::optional<std::size_t>(0)}));
+         (FaceRef{.token = kSampleTitleId,
+                  .fallback = std::optional<std::size_t>(0)}));
   const auto layout = f.Lay(spec, kInfinity);
   Expect(layout->lines.at(0).height == 20);
   Expect(layout->lines.at(0).ascender == 16);
@@ -509,9 +512,12 @@ void TestStartAndEndFollowTheParagraphsDirection() {
     double x;
   };
   const std::vector<Case> cases = {
-      {"abc", TextAlign::kStart, 0},   {"abc", TextAlign::kEnd, 70},
-      {"abc", TextAlign::kCentre, 35}, {hebrew, TextAlign::kStart, 70},
-      {hebrew, TextAlign::kEnd, 0},    {hebrew, TextAlign::kCentre, 35},
+      {.text = "abc", .align = TextAlign::kStart, .x = 0},
+      {.text = "abc", .align = TextAlign::kEnd, .x = 70},
+      {.text = "abc", .align = TextAlign::kCentre, .x = 35},
+      {.text = hebrew, .align = TextAlign::kStart, .x = 70},
+      {.text = hebrew, .align = TextAlign::kEnd, .x = 0},
+      {.text = hebrew, .align = TextAlign::kCentre, .x = 35},
   };
   for (const Case &one : cases) {
     const auto layout = f.Lay(Spec(one.text, TextWrap::kWords, one.align), 100);

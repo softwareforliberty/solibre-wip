@@ -37,9 +37,9 @@ void TestATableEndedMatchesItsItemsShortcuts() {
   shortcuts.Begin();
   shortcuts.Add({Item(1, "Super+K"), Item(2, "Super+Shift+K"), Item(3, "")});
   shortcuts.End();
-  Expect(shortcuts.Match(Shortcut{'K', false}) == Id(1));
-  Expect(shortcuts.Match(Shortcut{'K', true}) == Id(2));
-  Expect(!shortcuts.Match(Shortcut{'L', false}).has_value());
+  Expect(shortcuts.Match(Shortcut{.key = 'K', .shift = false}) == Id(1));
+  Expect(shortcuts.Match(Shortcut{.key = 'K', .shift = true}) == Id(2));
+  Expect(!shortcuts.Match(Shortcut{.key = 'L', .shift = false}).has_value());
 }
 
 void TestADisabledItemsShortcutIsLeftOut() {
@@ -47,7 +47,7 @@ void TestADisabledItemsShortcutIsLeftOut() {
   shortcuts.Begin();
   shortcuts.Add({Item(1, "Super+K", false)});
   shortcuts.End();
-  Expect(!shortcuts.Match(Shortcut{'K', false}).has_value());
+  Expect(!shortcuts.Match(Shortcut{.key = 'K', .shift = false}).has_value());
 }
 
 // A set cut short, begun and not ended, leaves the table as it was.
@@ -58,13 +58,13 @@ void TestASetCutShortLeavesTheOldTable() {
   shortcuts.End();
   shortcuts.Begin();
   shortcuts.Add({Item(2, "Super+L")});
-  Expect(shortcuts.Match(Shortcut{'K', false}) == Id(1));
-  Expect(!shortcuts.Match(Shortcut{'L', false}).has_value());
+  Expect(shortcuts.Match(Shortcut{.key = 'K', .shift = false}) == Id(1));
+  Expect(!shortcuts.Match(Shortcut{.key = 'L', .shift = false}).has_value());
   shortcuts.Begin();
   shortcuts.Add({Item(3, "Super+M")});
   shortcuts.End();
-  Expect(!shortcuts.Match(Shortcut{'K', false}).has_value());
-  Expect(shortcuts.Match(Shortcut{'M', false}) == Id(3));
+  Expect(!shortcuts.Match(Shortcut{.key = 'K', .shift = false}).has_value());
+  Expect(shortcuts.Match(Shortcut{.key = 'M', .shift = false}) == Id(3));
 }
 
 // The first item with a shortcut keeps it, in any batch, so the table holds
@@ -75,9 +75,9 @@ void TestTheFirstItemWithAShortcutKeepsIt() {
   shortcuts.Add({Item(1, "Super+K"), Item(2, "Super+K"), Item(3, "Super+Q")});
   shortcuts.Add({Item(4, "Super+K"), Item(5, "Super+L")});
   shortcuts.End();
-  Expect(shortcuts.Match(Shortcut{'K', false}) == Id(1));
-  Expect(shortcuts.Match(Shortcut{'L', false}) == Id(5));
-  Expect(!shortcuts.Match(Shortcut{'Q', false}).has_value());
+  Expect(shortcuts.Match(Shortcut{.key = 'K', .shift = false}) == Id(1));
+  Expect(shortcuts.Match(Shortcut{.key = 'L', .shift = false}) == Id(5));
+  Expect(!shortcuts.Match(Shortcut{.key = 'Q', .shift = false}).has_value());
 }
 
 // The items of a submenu have their shortcuts too (file-tracking R29).
@@ -89,8 +89,8 @@ void TestASubmenuItemsShortcutIsKept() {
   shortcuts.Begin();
   shortcuts.Add({parent});
   shortcuts.End();
-  Expect(shortcuts.Match(Shortcut{'K', false}) == Id(2));
-  Expect(!shortcuts.Match(Shortcut{'L', false}).has_value());
+  Expect(shortcuts.Match(Shortcut{.key = 'K', .shift = false}) == Id(2));
+  Expect(!shortcuts.Match(Shortcut{.key = 'L', .shift = false}).has_value());
 }
 
 }  // namespace

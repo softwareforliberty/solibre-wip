@@ -60,16 +60,17 @@ std::optional<FoundApp> Read(const BundleEntry &entry, const std::string &root,
     lines.push_back(FileProblemMessage(manifest_path, parsed.error()));
     return std::nullopt;
   }
-  return FoundApp{std::move(parsed->id),
-                  std::move(parsed->name),
-                  std::move(parsed->entry),
-                  std::move(parsed->icon),
-                  entry.root,
-                  entry.name,
-                  path,
-                  parsed->opens,
-                  parsed->theme_right && entry.root == BundleRoot::kEdition,
-                  std::move(parsed->about)};
+  return FoundApp{
+      .id = std::move(parsed->id),
+      .name = std::move(parsed->name),
+      .entry = std::move(parsed->entry),
+      .icon = std::move(parsed->icon),
+      .root = entry.root,
+      .folder = entry.name,
+      .path = path,
+      .opens = parsed->opens,
+      .theme_right = parsed->theme_right && entry.root == BundleRoot::kEdition,
+      .about = std::move(parsed->about)};
 }
 
 // An app and what dock order sorts it by, each name lowered once.
@@ -127,7 +128,9 @@ std::vector<FoundApp> Ordered(std::vector<FoundApp> kept, Found &found) {
   for (FoundApp &app : kept) {
     const bool not_files = app.id != kFilesAppId;
     std::string lowered = Lowered(app.name);
-    keyed.push_back({std::move(app), not_files, std::move(lowered)});
+    keyed.push_back({.app = std::move(app),
+                     .not_files = not_files,
+                     .lowered = std::move(lowered)});
   }
   std::ranges::sort(keyed, DockBefore);
   while (keyed.size() > kMaxFoundApps) {

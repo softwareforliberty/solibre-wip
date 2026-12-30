@@ -121,7 +121,8 @@ const solibre::display::Tree &Scene(const Rig &rig) {
 
 // A click on the node holding `text`, which the window's layout places.
 void ClickOn(Rig &rig, const std::string &text) {
-  const auto layout = rig.Worker().Laid(Scene(rig), SizeD{600, 440});
+  const auto layout =
+      rig.Worker().Laid(Scene(rig), SizeD{.width = 600, .height = 440});
   const std::uint32_t node = TextNode(rig.Loop(), text);
   Expect(node != 0);
   auto box = solibre::toolkit::testing::BoxOf(layout, node);
@@ -149,8 +150,9 @@ void TestASaveAnswersTheFolderAndTheName() {
   }
   const auto chooser = rig.choosers->Make(rig.answers);
   Expect(chooser->ShowSave("sums.csv", kHome + "/documents/sub", ""));
-  rig.Loop().Then(
-      [&rig] { ClickButton(rig, kWindow, SizeD{600, 440}, "Save"); });
+  rig.Loop().Then([&rig] {
+    ClickButton(rig, kWindow, SizeD{.width = 600, .height = 440}, "Save");
+  });
 
   rig.RunWithNothingRejected();
 

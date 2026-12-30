@@ -23,8 +23,8 @@ using Out = Step<ProcessMessage>;
 ProcessSession::ProcessSession(ProcessOps &ops) : ops_(&ops), processes_(ops) {}
 
 Step<ProcessMessage> ProcessSession::Begin() {
-  return Out::Sends(
-      processes::Hello{processes::kMinVersion, processes::kMaxVersion});
+  return Out::Sends(processes::Hello{.min_version = processes::kMinVersion,
+                                     .max_version = processes::kMaxVersion});
 }
 
 Step<ProcessMessage> ProcessSession::Stopping() {
@@ -91,8 +91,8 @@ Step<ProcessMessage> ProcessSession::Claim(const processes::Claim &request) {
   Step<ProcessMessage> step = Out::Sends(claimed.reply);
   step.lines = claimed.lines;
   for (const std::int32_t pid : claimed.gone) {
-    step.send.emplace_back(
-        processes::Ended{pid, processes::EndedHow::kGone, 0});
+    step.send.emplace_back(processes::Ended{
+        .pid = pid, .how = processes::EndedHow::kGone, .value = 0});
   }
   return step;
 }

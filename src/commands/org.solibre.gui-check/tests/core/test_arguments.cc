@@ -80,7 +80,7 @@ void TestAnyOtherArgumentsAreAUsageError() {
 void TestOnlyTheCasesNeedUidZero() {
   const Command cases = RunCases{};
   const Command devices = ListDevices{};
-  const Command shape = Shape{"f", "t"};
+  const Command shape = Shape{.font = "f", .text = "t"};
   CHECK(CheckUid(cases, 0).has_value());
   CHECK(CheckUid(devices, 100).has_value());
   CHECK(CheckUid(shape, 100).has_value());

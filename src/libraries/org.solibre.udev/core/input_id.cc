@@ -253,13 +253,13 @@ struct KindProperty {
 };
 
 constexpr std::array<KindProperty, 7> kKindProperties = {{
-    {&Kinds::pointing_stick, "ID_INPUT_POINTINGSTICK"},
-    {&Kinds::mouse, "ID_INPUT_MOUSE"},
-    {&Kinds::touchpad, "ID_INPUT_TOUCHPAD"},
-    {&Kinds::touchscreen, "ID_INPUT_TOUCHSCREEN"},
-    {&Kinds::joystick, "ID_INPUT_JOYSTICK"},
-    {&Kinds::tablet, "ID_INPUT_TABLET"},
-    {&Kinds::tablet_pad, "ID_INPUT_TABLET_PAD"},
+    {.kind = &Kinds::pointing_stick, .property = "ID_INPUT_POINTINGSTICK"},
+    {.kind = &Kinds::mouse, .property = "ID_INPUT_MOUSE"},
+    {.kind = &Kinds::touchpad, .property = "ID_INPUT_TOUCHPAD"},
+    {.kind = &Kinds::touchscreen, .property = "ID_INPUT_TOUCHSCREEN"},
+    {.kind = &Kinds::joystick, .property = "ID_INPUT_JOYSTICK"},
+    {.kind = &Kinds::tablet, .property = "ID_INPUT_TABLET"},
+    {.kind = &Kinds::tablet_pad, .property = "ID_INPUT_TABLET_PAD"},
 }};
 
 // Adds the pointer properties, and tells whether the device is a pointer.

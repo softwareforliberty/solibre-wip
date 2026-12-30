@@ -170,10 +170,16 @@ std::optional<Announced> LastOf(const FakeWorkerOutput &output,
 struct Rig {
   explicit Rig(double scale = 1, int width = kScreenWidth,
                int height = kScreenHeight)
-      : joined(StageOptions{scale, true, kOwnBundle, width, height}),
+      : joined(StageOptions{.scale = scale,
+                            .desktop = true,
+                            .bundle = kOwnBundle,
+                            .screen_width = width,
+                            .screen_height = height}),
         desktop(joined.application),
         views(joined.application, desktop,
-              SystemInfo{"desktop", "6.12.1", "x86_64"}) {
+              SystemInfo{.edition = "desktop",
+                         .release = "6.12.1",
+                         .machine = "x86_64"}) {
     auto &icons = joined.loop->IconFiles();
     icons.AddIcon(icons.generic, "app", 48, 0xFF808080);
     icons.AddIcon(kFilesBundle, "files", 48, 0xFF3080E0);
@@ -191,8 +197,8 @@ struct Rig {
 
   // The window's size, in units.
   [[nodiscard]] static SizeD Size(const Announced &window) {
-    return SizeD{static_cast<double>(window.width),
-                 static_cast<double>(window.height)};
+    return SizeD{.width = static_cast<double>(window.width),
+                 .height = static_cast<double>(window.height)};
   }
 
   // The window as the worker announced it, and its layout.
@@ -224,9 +230,12 @@ void TellApp(Stage &stage, std::uint32_t app) {
   const bool files = app == 0;
   Expect(stage.Core()
              .OnCore(worker_if::FoundApp{
-                 app, 2, files ? "org.solibre.files" : "org.solibre.demo",
-                 files ? "Files" : "Demo", files ? kFilesBundle : kDemoBundle,
-                 files ? "files" : "demo"})
+                 .app = app,
+                 .count = 2,
+                 .id = files ? "org.solibre.files" : "org.solibre.demo",
+                 .name = files ? "Files" : "Demo",
+                 .bundle = files ? kFilesBundle : kDemoBundle,
+                 .icon = files ? "files" : "demo"})
              .has_value());
 }
 
@@ -243,10 +252,14 @@ void TellFiveApps(Stage &stage) {
   const auto found = [&stage](std::uint32_t place, const char *id,
                               const char *name, const std::string &bundle,
                               const char *icon) {
-    Expect(
-        stage.Core()
-            .OnCore(worker_if::FoundApp{place, kCount, id, name, bundle, icon})
-            .has_value());
+    Expect(stage.Core()
+               .OnCore(worker_if::FoundApp{.app = place,
+                                           .count = kCount,
+                                           .id = id,
+                                           .name = name,
+                                           .bundle = bundle,
+                                           .icon = icon})
+               .has_value());
   };
   found(0, "org.solibre.files", "Files", kFilesBundle, "files");
   found(1, "org.solibre.spreadsheet", "Spreadsheet", kSpreadsheetBundle,
@@ -259,7 +272,10 @@ void TellFiveApps(Stage &stage) {
 }
 
 void TellState(Stage &stage, std::uint32_t app, worker_if::RunState state) {
-  Expect(stage.Core().OnCore(worker_if::AppState{app, state, 1}).has_value());
+  Expect(
+      stage.Core()
+          .OnCore(worker_if::AppState{.app = app, .state = state, .windows = 1})
+          .has_value());
 }
 
 // The focused set's menu `index` titled `title`, whose one batch holds `items`.
@@ -267,21 +283,26 @@ void TellMenu(Stage &stage, std::uint32_t index, const std::string &title,
               std::vector<worker_if::MenuItem> items) {
   const auto count = static_cast<std::uint32_t>(items.size());
   Expect(stage.Core()
-             .OnCore(worker_if::FocusedMenu{index, title, count})
+             .OnCore(worker_if::FocusedMenu{
+                 .menu = index, .title = title, .count = count})
              .has_value());
   Expect(stage.Core()
-             .OnCore(
-                 worker_if::FocusedMenuItems{index, 0, count, std::move(items)})
+             .OnCore(worker_if::FocusedMenuItems{.target = index,
+                                                 .list = 0,
+                                                 .count = count,
+                                                 .items = std::move(items)})
              .has_value());
   Expect(stage.Core()
-             .OnCore(worker_if::FocusedMenuItemsEnd{index, 0})
+             .OnCore(worker_if::FocusedMenuItemsEnd{.target = index, .list = 0})
              .has_value());
 }
 
 // The focused app, whether it handles Settings, and a `File` menu of `file`.
 void TellFocus(Stage &stage, int app, bool settings,
                std::vector<worker_if::MenuItem> file = {}) {
-  Expect(stage.Core().OnCore(worker_if::FocusedApp{app, settings}).has_value());
+  Expect(stage.Core()
+             .OnCore(worker_if::FocusedApp{.app = app, .settings = settings})
+             .has_value());
   if (!file.empty()) {
     TellMenu(stage, 0, "File", std::move(file));
   }
@@ -291,24 +312,58 @@ void TellFocus(Stage &stage, int app, bool settings,
 // Focuses `app` with further menus of these titles, in order, each with one
 // item: the bar's titles are all the smoke test's boxes need of them.
 void TellMenus(Stage &stage, int app, const std::vector<std::string> &titles) {
-  Expect(stage.Core().OnCore(worker_if::FocusedApp{app, false}).has_value());
+  Expect(stage.Core()
+             .OnCore(worker_if::FocusedApp{.app = app, .settings = false})
+             .has_value());
   std::uint32_t index = 0;
   for (const std::string &title : titles) {
-    TellMenu(stage, index++, title, {{1, "Item", true, "", false, false}});
+    TellMenu(stage, index++, title,
+             {{.item = 1,
+               .title = "Item",
+               .enabled = true,
+               .shortcut = "",
+               .checkable = false,
+               .checked = false}});
   }
   Expect(stage.Core().OnCore(worker_if::FocusedMenusEnd{}).has_value());
 }
 
 std::vector<worker_if::MenuItem> FilesMenu() {
-  return {{1, "New Window", true, "Super+N"}, {2, "Close Window", false, ""}};
+  return {
+      {.item = 1,
+       .title = "New Window",
+       .enabled = true,
+       .shortcut = "Super+N"},
+      {.item = 2, .title = "Close Window", .enabled = false, .shortcut = ""}};
+}
+
+// An enabled item `item` with no shortcut and a check mark, shown when
+// `checked`.
+worker_if::MenuItem CheckableItem(std::uint32_t item, const std::string &title,
+                                  bool checked) {
+  return {.item = item,
+          .title = title,
+          .enabled = true,
+          .shortcut = "",
+          .checkable = true,
+          .checked = checked};
+}
+
+// The enabled item `item`, `Zoom In`, which cannot be checked.
+worker_if::MenuItem ZoomIn(std::uint32_t item) {
+  return {.item = item,
+          .title = "Zoom In",
+          .enabled = true,
+          .shortcut = "",
+          .checkable = false,
+          .checked = false};
 }
 
 // A menu with a checked item, an unchecked one and one that cannot be
 // checked.
 std::vector<worker_if::MenuItem> CheckableMenu() {
-  return {{1, "Show Bars", true, "", true, true},
-          {2, "Show Tabs", true, "", true, false},
-          {3, "Zoom In", true, "", false, false}};
+  return {CheckableItem(1, "Show Bars", true),
+          CheckableItem(2, "Show Tabs", false), ZoomIn(3)};
 }
 
 Announced Need(const FakeWorkerOutput &output, const std::string &what) {
@@ -375,8 +430,10 @@ void MoveOntoTitle(Rig &rig, const std::string &text) {
 // square with a gap of 4.
 void ClickTile(Rig &rig, int tile) {
   const Announced dock = Need(rig.Output(), "dock");
-  const solibre::display::RectF box{static_cast<double>(4 + (60 * tile)), 4, 56,
-                                    56};
+  const solibre::display::RectF box{.x = static_cast<double>(4 + (60 * tile)),
+                                    .y = 4,
+                                    .width = 56,
+                                    .height = 56};
   Click(rig.Worker(), box, dock.id);
 }
 
@@ -488,7 +545,10 @@ void TestAPressOnTheBarOutsideATitleAndEscapeCloseTheMenu() {
   Rig rig;
   FocusDemoThenClickTitle(rig, "Demo");
   rig.Loop().Then([&rig] {
-    Click(rig.Worker(), solibre::display::RectF{1000, 0, 100, 27}, 1);
+    Click(
+        rig.Worker(),
+        solibre::display::RectF{.x = 1000, .y = 0, .width = 100, .height = 27},
+        1);
   });
   rig.Loop().Then([&rig] {
     const Announced first = Need(rig.Output(), "menu");
@@ -499,7 +559,10 @@ void TestAPressOnTheBarOutsideATitleAndEscapeCloseTheMenu() {
     const Announced second = Need(rig.Output(), "menu");
     Expect(rig.Worker()
                .Core()
-               .OnCore(worker_if::Key{second.id, kEscape, "", true})
+               .OnCore(worker_if::Key{.window = second.id,
+                                      .keysym = kEscape,
+                                      .text = "",
+                                      .pressed = true})
                .has_value());
   });
   Expect(rig.Run() == 1);
@@ -563,22 +626,36 @@ void TestAnItemOfASubmenuPicksIt() {
     TellApps(rig.Worker());
     Expect(rig.Worker()
                .Core()
-               .OnCore(worker_if::FocusedApp{0, false})
+               .OnCore(worker_if::FocusedApp{.app = 0, .settings = false})
                .has_value());
-    TellMenu(rig.Worker(), 0, "File",
-             {{1, "New Window", true, ""},
-              {5, "Open Recent", true, "", false, false, true}});
+    TellMenu(
+        rig.Worker(), 0, "File",
+        {{.item = 1, .title = "New Window", .enabled = true, .shortcut = ""},
+         {.item = 5,
+          .title = "Open Recent",
+          .enabled = true,
+          .shortcut = "",
+          .checkable = false,
+          .checked = false,
+          .submenu = true}});
     Expect(rig.Worker()
                .Core()
-               .OnCore(worker_if::FocusedMenuItems{
-                   0,
-                   5,
-                   2,
-                   {{6, "First File", true, ""}, {7, "Second", true, ""}}})
+               .OnCore(
+                   worker_if::FocusedMenuItems{.target = 0,
+                                               .list = 5,
+                                               .count = 2,
+                                               .items = {{.item = 6,
+                                                          .title = "First File",
+                                                          .enabled = true,
+                                                          .shortcut = ""},
+                                                         {.item = 7,
+                                                          .title = "Second",
+                                                          .enabled = true,
+                                                          .shortcut = ""}}})
                .has_value());
     Expect(rig.Worker()
                .Core()
-               .OnCore(worker_if::FocusedMenuItemsEnd{0, 5})
+               .OnCore(worker_if::FocusedMenuItemsEnd{.target = 0, .list = 5})
                .has_value());
     Expect(
         rig.Worker().Core().OnCore(worker_if::FocusedMenusEnd{}).has_value());
@@ -589,7 +666,9 @@ void TestAnItemOfASubmenuPicksIt() {
   // second row, below the first at 5 to 29, is pressed by its place.
   rig.Loop().Then([&rig] {
     const Announced submenu = Need(rig.Output(), "menu");
-    Click(rig.Worker(), solibre::display::RectF{10, 35, 60, 10}, submenu.id);
+    Click(rig.Worker(),
+          solibre::display::RectF{.x = 10, .y = 35, .width = 60, .height = 10},
+          submenu.id);
   });
   Expect(rig.Run() == 1);
   const FakeWorkerOutput &output = rig.Output();
@@ -671,8 +750,10 @@ void TestANewScreenSizeMakesTheBarAndTheDockAgain() {
   Rig rig;
   rig.Loop().Then([&rig] { FocusDemo(rig); });
   rig.Loop().Then([&rig] {
-    Expect(
-        rig.Worker().Core().OnCore(worker_if::Screen{1000, 600}).has_value());
+    Expect(rig.Worker()
+               .Core()
+               .OnCore(worker_if::Screen{.width = 1000, .height = 600})
+               .has_value());
   });
   Expect(rig.Run() == 1);
   const Announced bar = Need(rig.Output(), "bar");
@@ -707,8 +788,12 @@ void TestAMenuWithAVeryLongTitleIsCutAt480Units() {
   rig.Loop().Then([&rig, &name] {
     Expect(rig.Worker()
                .Core()
-               .OnCore(worker_if::FoundApp{0, 1, "org.example.long", name,
-                                           kDemoBundle, "demo"})
+               .OnCore(worker_if::FoundApp{.app = 0,
+                                           .count = 1,
+                                           .id = "org.example.long",
+                                           .name = name,
+                                           .bundle = kDemoBundle,
+                                           .icon = "demo"})
                .has_value());
     TellFocus(rig.Worker(), 0, true);
   });
@@ -823,11 +908,16 @@ void TestTheCheckGutterCaseMatchesItsReferences() {
     rig.Loop().Then([&rig] {
       TellApps(rig.Worker());
       TellFocus(rig.Worker(), 0, false,
-                {{1, "Show Bars", true, "", true, true},
-                 {2, "Show Tabs", true, "", true, false},
-                 {3, "Hovered Mark", true, "", true, true},
-                 {4, "Disabled Mark", false, "", true, true},
-                 {5, "Zoom In", true, "", false, false}});
+                {CheckableItem(1, "Show Bars", true),
+                 CheckableItem(2, "Show Tabs", false),
+                 CheckableItem(3, "Hovered Mark", true),
+                 {.item = 4,
+                  .title = "Disabled Mark",
+                  .enabled = false,
+                  .shortcut = "",
+                  .checkable = true,
+                  .checked = true},
+                 ZoomIn(5)});
     });
     PlaceFileMenu(rig, canvas, 0, variant, "Hovered Mark");
     Expect(rig.Run() == 1);
@@ -876,8 +966,11 @@ void TestTheAboutCaseMatchesItsReference() {
 // of the screen at scale 2, for a box of a window placed at (`x`, `y`) units.
 std::string BoxLine(const std::string &name, const solibre::display::RectF &box,
                     int x, int y) {
-  const auto placed =
-      DeviceBounds({box.x + x, box.y + y, box.width, box.height}, kScaleTwo);
+  const auto placed = DeviceBounds({.x = box.x + x,
+                                    .y = box.y + y,
+                                    .width = box.width,
+                                    .height = box.height},
+                                   kScaleTwo);
   Expect(placed.width > 0 && placed.height > 0);
   return BoxFileLine(name, placed.x, placed.y, placed.width, placed.height);
 }
@@ -895,7 +988,11 @@ std::string TextBox(Rig &rig, const Announced &window, const std::string &text,
 Image FilesWindowAtScaleTwo() {
   const std::string bundle = "/system/current/applications/files.app";
   solibre::toolkit::testing::Joined joined(
-      StageOptions{kScaleTwo, false, bundle, kScreenWidth, kScreenHeight});
+      StageOptions{.scale = kScaleTwo,
+                   .desktop = false,
+                   .bundle = bundle,
+                   .screen_width = kScreenWidth,
+                   .screen_height = kScreenHeight});
   solibre::filechooser::testing::AddKindIcon(joined.loop->IconFiles(),
                                              "folder");
   solibre::filechooser::testing::AddKindIcon(joined.loop->IconFiles(),
@@ -920,7 +1017,8 @@ Image FilesWindowAtScaleTwo() {
   Expect(window.Open());
   Expect(joined.Run() == 1);
   return joined.stage.Drawn(joined.loop->Mirror().Committed(1)->tree,
-                            SizeD{800, 480}, Variant::kLight);
+                            SizeD{.width = 800, .height = 480},
+                            Variant::kLight);
 }
 
 // Covers: desktop R69, R71, Reference cases, Smoke test (desktop-boxes.txt):
@@ -946,11 +1044,19 @@ void TestTheDesktopAtScaleTwoMatchesItsReferenceAndWritesItsBoxes() {
     bar_image = rig.Drawn(bar, Variant::kLight);
     dock_image = rig.Drawn(dock, Variant::kLight);
     // The tiles are the spec's boxes: padding 4, 56 square, a gap of 4.
-    boxes += BoxLine("tile-files", {4, 4, 56, 56}, dock.x, dock.y);
-    boxes += BoxLine("tile-spreadsheet", {64, 4, 56, 56}, dock.x, dock.y);
-    boxes += BoxLine("tile-system-settings", {124, 4, 56, 56}, dock.x, dock.y);
-    boxes += BoxLine("tile-text-editor", {184, 4, 56, 56}, dock.x, dock.y);
-    boxes += BoxLine("tile-demo", {244, 4, 56, 56}, dock.x, dock.y);
+    boxes += BoxLine("tile-files", {.x = 4, .y = 4, .width = 56, .height = 56},
+                     dock.x, dock.y);
+    boxes +=
+        BoxLine("tile-spreadsheet",
+                {.x = 64, .y = 4, .width = 56, .height = 56}, dock.x, dock.y);
+    boxes +=
+        BoxLine("tile-system-settings",
+                {.x = 124, .y = 4, .width = 56, .height = 56}, dock.x, dock.y);
+    boxes +=
+        BoxLine("tile-text-editor",
+                {.x = 184, .y = 4, .width = 56, .height = 56}, dock.x, dock.y);
+    boxes += BoxLine("tile-demo", {.x = 244, .y = 4, .width = 56, .height = 56},
+                     dock.x, dock.y);
     boxes += TextBox(rig, bar, "Solibre", 1, "title-solibre");
     boxes += TextBox(rig, bar, "Files", 1, "title-files");
     boxes += TextBox(rig, bar, "File", 1, "title-file");
@@ -1018,8 +1124,12 @@ void TestATileWithNoIconOrAnUnreadableOneShowsTheGenericIcon() {
   rig.Loop().Then([&rig] {
     Expect(rig.Worker()
                .Core()
-               .OnCore(worker_if::FoundApp{0, 2, "org.solibre.files", "Files",
-                                           kFilesBundle, ""})
+               .OnCore(worker_if::FoundApp{.app = 0,
+                                           .count = 2,
+                                           .id = "org.solibre.files",
+                                           .name = "Files",
+                                           .bundle = kFilesBundle,
+                                           .icon = ""})
                .has_value());
     TellApp(rig.Worker(), 1);
   });

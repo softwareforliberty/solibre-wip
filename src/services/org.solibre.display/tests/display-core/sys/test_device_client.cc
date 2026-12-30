@@ -64,8 +64,9 @@ constexpr int kReadWrite = O_RDWR;
 // A reply of the helper.
 void Reply(const UniqueFd &connection, devices::ReplyStatus status,
            std::uint32_t value) {
-  solibre::display::SendPacket(connection,
-                               devices::Encode(devices::Reply{status, value}));
+  solibre::display::SendPacket(
+      connection,
+      devices::Encode(devices::Reply{.status = status, .value = value}));
 }
 
 // What the core asked, as the helper decodes it; nothing at the end.
@@ -95,7 +96,8 @@ HelperBody Serves() {
         const UniqueFd descriptor(OpenPath("/dev/null", O_RDONLY));
         solibre::display::SendPacket(
             connection,
-            devices::Encode(devices::OpenedOut{requests, descriptor.Get()}));
+            devices::Encode(devices::OpenedOut{
+                .handle = requests, .descriptor = descriptor.Get()}));
       } else {
         Reply(connection, devices::ReplyStatus::kOk, 0);
       }

@@ -142,8 +142,8 @@ void ProcessClient::SendNewest() {
 
 void ProcessClient::StartWorker(const ProcessPurpose &purpose,
                                 kit::UniqueFd app, kit::UniqueFd channel) {
-  if (queue_.Add(purpose,
-                 StartWorkerRequest{std::move(app), std::move(channel)})) {
+  if (queue_.Add(purpose, StartWorkerRequest{.app = std::move(app),
+                                             .channel = std::move(channel)})) {
     SendNewest();
   }
 }
@@ -173,8 +173,10 @@ std::expected<void, int> ProcessClient::StartBundle(
       !Within(entry, processes::kStartBundleEntry)) {
     return std::unexpected(EINVAL);
   }
-  if (queue_.Add(purpose,
-                 StartBundleRequest{root, folder, entry, std::move(app)})) {
+  if (queue_.Add(purpose, StartBundleRequest{.root = root,
+                                             .folder = folder,
+                                             .entry = entry,
+                                             .app = std::move(app)})) {
     SendNewest();
   }
   return {};
@@ -234,7 +236,7 @@ void ProcessClient::OnReply(const processes::Reply &reply, std::string &problem,
       Note(problem, "the claim was not answered ok");
     }
   } else if (const auto purpose = queue_.Answered()) {
-    events_.emplace_back(ProcessAnswer{*purpose, reply});
+    events_.emplace_back(ProcessAnswer{.purpose = *purpose, .reply = reply});
   } else {
     Note(problem, "a reply nobody asked for");
   }

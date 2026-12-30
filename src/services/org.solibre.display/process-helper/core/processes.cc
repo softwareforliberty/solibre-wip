@@ -23,11 +23,13 @@ namespace {
 namespace processes = protocol::processes;
 
 processes::Reply Refused(int error) {
-  return processes::Reply{processes::ReplyStatus::kError,
-                          static_cast<std::uint32_t>(error)};
+  return processes::Reply{.status = processes::ReplyStatus::kError,
+                          .value = static_cast<std::uint32_t>(error)};
 }
 
-Started NotStarted(int error) { return Started{Refused(error), std::nullopt}; }
+Started NotStarted(int error) {
+  return Started{.reply = Refused(error), .waiting = std::nullopt};
+}
 
 // A name that is one path segment (desktop R10).
 bool IsSegment(std::string_view name) {
@@ -47,9 +49,10 @@ Started StartInto(ProcessOps &ops, std::set<std::int32_t> &held,
     return NotStarted(pid.error());
   }
   held.insert(*pid);
-  return Started{processes::Reply{processes::ReplyStatus::kOk,
-                                  static_cast<std::uint32_t>(*pid)},
-                 *pid};
+  return Started{
+      .reply = processes::Reply{.status = processes::ReplyStatus::kOk,
+                                .value = static_cast<std::uint32_t>(*pid)},
+      .waiting = *pid};
 }
 
 }  // namespace
@@ -149,7 +152,7 @@ std::optional<processes::Ended> Processes::Ended(std::int32_t pid,
   if (workers_.erase(pid) + apps_.erase(pid) + desktop_.erase(pid) == 0) {
     return std::nullopt;
   }
-  return processes::Ended{pid, how, value};
+  return processes::Ended{.pid = pid, .how = how, .value = value};
 }
 
 }  // namespace solibre::display

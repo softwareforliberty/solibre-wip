@@ -48,12 +48,13 @@ ResolvedNode Node(NodeId id, PixelRect visible, bool tooltip,
 ResolvedFrame Frame() {
   ResolvedFrame frame;
   frame.has_tooltips = true;
-  frame.nodes = {Node(1, {0, 0, 300, 100}, false),
-                 Node(2, {10, 10, 50, 30}, true),
-                 Node(3, {20, 15, 10, 10}, true),
-                 Node(4, {100, 10, 30, 30}, true, false),
-                 Node(5, {150, 10, 30, 30}, true, true, true),
-                 Node(6, {200, 10, 30, 30}, false)};
+  frame.nodes = {
+      Node(1, {.x = 0, .y = 0, .width = 300, .height = 100}, false),
+      Node(2, {.x = 10, .y = 10, .width = 50, .height = 30}, true),
+      Node(3, {.x = 20, .y = 15, .width = 10, .height = 10}, true),
+      Node(4, {.x = 100, .y = 10, .width = 30, .height = 30}, true, false),
+      Node(5, {.x = 150, .y = 10, .width = 30, .height = 30}, true, true, true),
+      Node(6, {.x = 200, .y = 10, .width = 30, .height = 30}, false)};
   return frame;
 }
 
@@ -183,37 +184,44 @@ void TestTheHiddenMarkIsClearedWhenTheHoveredNodeChanges() {
 // Covers: toolkit-showcase R47: below the node, 4 units under it, its leading
 // edge at the node's.
 void TestTheTooltipGoesBelowTheNodeFourUnitsUnderItAtItsLeadingEdge() {
-  const RectF box =
-      PlaceTooltip({200, 100}, {10, 10, 50, 30}, std::nullopt, {80, 24});
+  const RectF box = PlaceTooltip({.width = 200, .height = 100},
+                                 {.x = 10, .y = 10, .width = 50, .height = 30},
+                                 std::nullopt, {.width = 80, .height = 24});
   Expect(box.x == 10 && box.y == 44);
   Expect(box.width == 80 && box.height == 24);
 }
 
 // Covers: toolkit-showcase R47: moved left to stay inside the window.
 void TestTheTooltipIsMovedLeftToStayInsideTheWindow() {
-  const RectF box =
-      PlaceTooltip({200, 100}, {150, 10, 40, 20}, std::nullopt, {80, 24});
+  const RectF box = PlaceTooltip({.width = 200, .height = 100},
+                                 {.x = 150, .y = 10, .width = 40, .height = 20},
+                                 std::nullopt, {.width = 80, .height = 24});
   Expect(box.x == 120 && box.y == 34);
   const RectF wide =
-      PlaceTooltip({200, 100}, {150, 10, 40, 20}, std::nullopt, {300, 24});
+      PlaceTooltip({.width = 200, .height = 100},
+                   {.x = 150, .y = 10, .width = 40, .height = 20}, std::nullopt,
+                   {.width = 300, .height = 24});
   Expect(wide.x == 0 && wide.width == 200);
 }
 
 // Covers: toolkit-showcase R47: above the node when there is no room below.
 void TestTheTooltipGoesAboveTheNodeWhenThereIsNoRoomBelow() {
-  const RectF box =
-      PlaceTooltip({200, 100}, {10, 70, 50, 24}, std::nullopt, {80, 24});
+  const RectF box = PlaceTooltip({.width = 200, .height = 100},
+                                 {.x = 10, .y = 70, .width = 50, .height = 24},
+                                 std::nullopt, {.width = 80, .height = 24});
   Expect(box.x == 10 && box.y == 42);
-  const RectF room =
-      PlaceTooltip({200, 100}, {10, 50, 50, 20}, std::nullopt, {80, 24});
+  const RectF room = PlaceTooltip({.width = 200, .height = 100},
+                                  {.x = 10, .y = 50, .width = 50, .height = 20},
+                                  std::nullopt, {.width = 80, .height = 24});
   Expect(room.y == 74);
 }
 
 // Covers: toolkit-showcase R47: with no room above either, it is held inside
 // the window at the top.
 void TestTheTooltipIsHeldInsideTheWindowWhenThereIsNoRoomEitherSide() {
-  const RectF box =
-      PlaceTooltip({200, 40}, {10, 4, 50, 30}, std::nullopt, {80, 24});
+  const RectF box = PlaceTooltip({.width = 200, .height = 40},
+                                 {.x = 10, .y = 4, .width = 50, .height = 30},
+                                 std::nullopt, {.width = 80, .height = 24});
   Expect(box.y == 0);
 }
 
@@ -221,7 +229,10 @@ void TestTheTooltipIsHeldInsideTheWindowWhenThereIsNoRoomEitherSide() {
 // the other's trailing edge and centered on the node's height.
 void TestTheTooltipGoesBesideWithItsLeadingEdgeFourUnitsAfterTheStrip() {
   const RectF box =
-      PlaceTooltip({200, 100}, {4, 30, 40, 20}, RectF{0, 0, 48, 100}, {80, 24});
+      PlaceTooltip({.width = 200, .height = 100},
+                   {.x = 4, .y = 30, .width = 40, .height = 20},
+                   RectF{.x = 0, .y = 0, .width = 48, .height = 100},
+                   {.width = 80, .height = 24});
   Expect(box.x == 52 && box.y == 28);
 }
 
@@ -229,13 +240,22 @@ void TestTheTooltipGoesBesideWithItsLeadingEdgeFourUnitsAfterTheStrip() {
 // base's clamp to 0.
 void TestTheBesideTooltipIsKeptInsideTheWindow() {
   const RectF top =
-      PlaceTooltip({200, 100}, {4, 0, 40, 10}, RectF{0, 0, 48, 100}, {80, 24});
+      PlaceTooltip({.width = 200, .height = 100},
+                   {.x = 4, .y = 0, .width = 40, .height = 10},
+                   RectF{.x = 0, .y = 0, .width = 48, .height = 100},
+                   {.width = 80, .height = 24});
   Expect(top.y == 0);
   const RectF bottom =
-      PlaceTooltip({200, 100}, {4, 90, 40, 10}, RectF{0, 0, 48, 100}, {80, 24});
+      PlaceTooltip({.width = 200, .height = 100},
+                   {.x = 4, .y = 90, .width = 40, .height = 10},
+                   RectF{.x = 0, .y = 0, .width = 48, .height = 100},
+                   {.width = 80, .height = 24});
   Expect(bottom.y == 76);
   const RectF right =
-      PlaceTooltip({100, 100}, {4, 30, 40, 20}, RectF{0, 0, 48, 100}, {80, 24});
+      PlaceTooltip({.width = 100, .height = 100},
+                   {.x = 4, .y = 30, .width = 40, .height = 20},
+                   RectF{.x = 0, .y = 0, .width = 48, .height = 100},
+                   {.width = 80, .height = 24});
   Expect(right.x == 20);
 }
 

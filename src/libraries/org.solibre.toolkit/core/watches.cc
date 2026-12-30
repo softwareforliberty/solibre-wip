@@ -24,7 +24,9 @@ std::expected<Watches::Id, Error> Watches::Add(
     return std::unexpected(Error::kLimit);
   }
   const Id id = next_++;
-  watches_.push_back({id, descriptor, std::move(on_readable)});
+  watches_.push_back({.id = id,
+                      .descriptor = descriptor,
+                      .on_readable = std::move(on_readable)});
   return id;
 }
 

@@ -125,7 +125,7 @@ inline bool Handshake(Peer &peer, solibre::config::Values values,
   }
   std::this_thread::sleep_for(std::chrono::milliseconds(delay_ms));
   peer.Send(solibre::config::ServiceMessage(
-      solibre::config::Opened{1, std::move(values)}));
+      solibre::config::Opened{.handle = 1, .values = std::move(values)}));
   return true;
 }
 

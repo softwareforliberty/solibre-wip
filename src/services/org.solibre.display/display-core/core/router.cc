@@ -55,17 +55,17 @@ std::int32_t Points(double units) {
 // box. Its time is stamped by `Route`.
 worker::Pointer PointerAt(const Window &window, worker::PointerKind kind,
                           worker::Button button, const PointF &position) {
-  return {window.key.id,
-          kind,
-          button,
-          Points(position.x - window.content.x),
-          Points(position.y - window.content.y),
-          0};
+  return {.window = window.key.id,
+          .kind = kind,
+          .button = button,
+          .x = Points(position.x - window.content.x),
+          .y = Points(position.y - window.content.y),
+          .time = 0};
 }
 
 void Send(std::vector<Routed> &out, const WindowKey &window,
           WorkerInput message) {
-  out.emplace_back(ToWorker{window, std::move(message)});
+  out.emplace_back(ToWorker{.window = window, .message = std::move(message)});
 }
 
 // A scroll goes to the window whose content box is under the pointer, not the
@@ -75,8 +75,11 @@ void SendScroll(std::vector<Routed> &out, const WindowStack &stack,
   const auto hit = stack.At(position);
   if (hit && hit->part == Part::kContent) {
     Send(out, hit->window,
-         worker::Scroll{hit->window.id, ScrollSourceOf(scroll.source),
-                        scroll.dx, scroll.dy, scroll.stop});
+         worker::Scroll{.window = hit->window.id,
+                        .source = ScrollSourceOf(scroll.source),
+                        .dx = scroll.dx,
+                        .dy = scroll.dy,
+                        .stop = scroll.stop});
   }
 }
 
@@ -117,11 +120,11 @@ void Take(const WindowKey &key, WindowStack &stack, std::vector<Routed> &out) {
   stack.Raise(key);
   const bool changed = before != key;
   if (changed && before) {
-    Send(out, *before, worker::Focus{before->id, false});
+    Send(out, *before, worker::Focus{.window = before->id, .focused = false});
     AddRedraw(out, stack, before, &FrameBoxes::title_bar);
   }
   if (changed) {
-    Send(out, key, worker::Focus{key.id, true});
+    Send(out, key, worker::Focus{.window = key.id, .focused = true});
   }
   // A raise redraws the frame, a focus change alone the title bar.
   if (!topmost) {
@@ -165,12 +168,20 @@ std::vector<Routed> InputRouter::Route(const InputEvent &event,
     // With no focused window a key goes to no worker (system-settings R10).
     if (const auto focused = stack.Focused()) {
       Send(out, *focused,
-           worker::Key{focused->id, press->keysym, press->text, true, false});
+           worker::Key{.window = focused->id,
+                       .keysym = press->keysym,
+                       .text = press->text,
+                       .pressed = true,
+                       .repeat = false});
     }
   } else if (const auto *release = std::get_if<KeyRelease>(&event)) {
     if (const auto focused = stack.Focused()) {
       Send(out, *focused,
-           worker::Key{focused->id, release->keysym, "", false, false});
+           worker::Key{.window = focused->id,
+                       .keysym = release->keysym,
+                       .text = "",
+                       .pressed = false,
+                       .repeat = false});
     }
   } else if (const auto *button = std::get_if<PointerButton>(&event)) {
     OnButton(*button, position, stack, out);
@@ -441,7 +452,7 @@ void InputRouter::PressBackground(WindowStack &stack,
   const auto before = stack.Focused();
   stack.Focus(std::nullopt);
   if (before) {
-    Send(out, *before, worker::Focus{before->id, false});
+    Send(out, *before, worker::Focus{.window = before->id, .focused = false});
     AddRedraw(out, stack, before, &FrameBoxes::title_bar);
   }
   grab_ = Grab::kSwallow;

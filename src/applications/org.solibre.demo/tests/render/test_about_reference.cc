@@ -51,7 +51,11 @@ AboutOptions DemoOptions() {
 // The About window of `options`, once its first transaction is done, drawn in
 // its size in the light theme.
 Image AboutImage(const AboutOptions &options) {
-  Joined joined(StageOptions{1, false, "", 1280, 720});
+  Joined joined(StageOptions{.scale = 1,
+                             .desktop = false,
+                             .bundle = "",
+                             .screen_width = 1280,
+                             .screen_height = 720});
   joined.loop->IconFiles().AddIcon(joined.loop->IconFiles().generic, "app", 48,
                                    kGenericColour);
   Expect(joined.application.SetAboutOptions(options).has_value());
@@ -65,9 +69,10 @@ Image AboutImage(const AboutOptions &options) {
     }
   }
   Expect(height >= 220);
-  return joined.stage.Drawn(joined.loop->Mirror().Committed(kWindow)->tree,
-                            {double{kAboutWidth}, static_cast<double>(height)},
-                            Variant::kLight);
+  return joined.stage.Drawn(
+      joined.loop->Mirror().Committed(kWindow)->tree,
+      {.width = double{kAboutWidth}, .height = static_cast<double>(height)},
+      Variant::kLight);
 }
 
 void TestTheDemosAboutWindowMatchesItsReference() {

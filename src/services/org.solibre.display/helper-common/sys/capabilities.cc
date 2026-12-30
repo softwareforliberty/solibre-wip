@@ -19,7 +19,9 @@ namespace solibre::display {
 
 namespace {
 
-PrivilegeError Failure(const char *what) { return PrivilegeError{what, errno}; }
+PrivilegeError Failure(const char *what) {
+  return PrivilegeError{.what = what, .error = errno};
+}
 
 // Drops capability 0, 1, 2... from the bounding set until the kernel says the
 // number is not one it has (EINVAL).

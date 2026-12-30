@@ -85,7 +85,7 @@ class WindowNode final : public WindowEvents {
   }
   /// A field or text area left the window: its Typing steps go (R51).
   void FieldLeft(std::uint32_t node) override {
-    const FieldKey field{model_.Id(), node};
+    const FieldKey field{.window = model_.Id(), .node = node};
     if (StackEvents *events = Events()) {
       events->Forget(field);
     }
@@ -110,7 +110,7 @@ class WindowNode final : public WindowEvents {
   void OnClosing(std::weak_ptr<void> life, std::function<void()> watcher) {
     std::erase_if(watchers_,
                   [](const Watcher &each) { return each.life.expired(); });
-    watchers_.push_back({std::move(life), std::move(watcher)});
+    watchers_.push_back({.life = std::move(life), .fn = std::move(watcher)});
   }
   /// Adds a watcher that runs once whichever way the window closes, for as
   /// long as the window lives (`Window::OnClosed`).
