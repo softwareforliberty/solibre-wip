@@ -218,62 +218,88 @@ fuzz() {
     --store "${STORE}" --commit "${commit}" >>"${RESULTS}"
 }
 
-# Runs the text area measurement (text-editor Q3): a native program, built and
-# run in one make step with the store and the vendor folders the native
-# libraries' stamps read. It prints each figure and fails when one is over its
-# target, so its lines are the check's results.
+# Runs the text area measurements (text-editor Q3): two native programs,
+# built together in one make step with the store and the vendor folders the
+# native libraries' stamps read, then each run on its own after its own quiet
+# wait. Each prints its figures and fails when one is over its limit, so their
+# lines are the check's results. text-app-speed runs whatever text-area-speed
+# gives, and the check fails when either fails (steadier-speed-checks R4).
 text_area_speed() {
+  local status=0
   build_for_timing _text-area-speed-build || return
-  timed_run _text-area-speed
+  timed_run text-area-speed _text-area-speed || status=1
+  timed_run text-app-speed _text-app-speed || status=1
+  return "${status}"
 }
 
 # Runs the sheet measurement (spreadsheet Q3), as the text area's: a native
-# program that prints each figure and fails when one is over its target.
+# program that prints each figure and fails when one is over its limit.
 sheet_speed() {
   build_for_timing _sheet-speed-build || return
-  timed_run _sheet-speed
+  timed_run sheet-speed _sheet-speed
 }
 
-# Runs a timed check's make goal at the front's priority, its lines going to
-# the results. A figure over its target comes from another run's load as
-# often as from a slow change, so a failed run is run again once the engine
-# is quiet, and the second run decides; the first run's lines and the
-# engine's load at its end stay in the results (timed-checks R1, R2).
+# Runs one timed program's make goal after a quiet wait, at the front's
+# priority, its lines going to the results. A figure over its limit comes
+# from another run's load as often as from a slow change, so a failed run is
+# run again once the engine is quiet, and the second run decides; the first
+# run's lines and the engine's busy share at its end stay in the results
+# (steadier-speed-checks R1, R3).
 # Arguments:
-#   The make goal.
+#   The program's name, and the make goal that runs it.
 timed_run() {
-  local status=0
-  at_start_priority "${INSTANCE_CLI}" step make -- make -s "$1" \
+  local program="$1" goal="$2" status=0 busy
+  quiet_wait "${program}"
+  at_start_priority "${INSTANCE_CLI}" step make -- make -s "${goal}" \
     >>"${RESULTS}" || status=$?
   ((status != 0)) || return 0
-  printf '%s failed at an engine load of %s; run again once it is quiet\n' \
-    "$1" "$(engine_load)" >>"${RESULTS}"
-  wait_for_quiet
-  at_start_priority "${INSTANCE_CLI}" step make -- make -s "$1" >>"${RESULTS}"
+  busy="$(busy_share)"
+  if [[ "${busy}" == unknown ]]; then
+    printf '%s failed with the engine busy unknown; run again once it is quiet\n' \
+      "${program}" >>"${RESULTS}"
+  else
+    printf '%s failed with the engine %s%% busy; run again once it is quiet\n' \
+      "${program}" "${busy}" >>"${RESULTS}"
+  fi
+  quiet_wait "${program}"
+  at_start_priority "${INSTANCE_CLI}" step make -- make -s "${goal}" \
+    >>"${RESULTS}"
 }
 
-# Prints the engine's load: its one-minute load average and its processors,
-# as `<load>/<processors>`. Every container shares the engine's
-# /proc/loadavg, so it counts every checkout's runs.
-engine_load() {
-  # shellcheck disable=SC2016 # The step's shell expands these.
-  read_only sh -c 'printf "%s/%s" "$(cut -d" " -f1 /proc/loadavg)" \
-    "$(grep -c ^processor /proc/cpuinfo)"' || printf 'unknown'
+# Prints the engine's busy share now, one sample of 2 s, as a whole percent,
+# or `unknown` when the probe can't take it.
+busy_share() {
+  local busy
+  busy="$(read_only bash scripts/lib/engine-busy.bash sample 2>/dev/null)" \
+    || busy=unknown
+  [[ "${busy}" =~ ^[0-9]+$ ]] || busy=unknown
+  printf '%s\n' "${busy}"
 }
 
-# Waits until the engine's one-minute load is under half its processors,
-# checking every 15 s, for at most QUIET_WAIT_SECONDS (600): past that it
-# goes on, as a check that waits forever is worse than one that runs under
-# load (timed-checks R2).
-wait_for_quiet() {
-  # shellcheck disable=SC2016 # The step's shell expands these.
-  read_only sh -c 'end=$(($(date +%s) + $1))
-    half=$(($(grep -c ^processor /proc/cpuinfo) / 2))
-    while [ "$(date +%s)" -lt "${end}" ]; do
-      load=$(cut -d" " -f1 /proc/loadavg)
-      [ "${load%%.*}" -ge "${half}" ] || exit 0
-      sleep 15
-    done' sh "${QUIET_WAIT_SECONDS:-600}" || true
+# Waits until the engine is quiet, two samples in a row under 15% busy, for at
+# most QUIET_WAIT_SECONDS (120 when unset or anything but digits): past that
+# it goes on, as a check that waits forever is worse than one that runs under
+# load. Appends one wait line to the results, whatever came of the wait
+# (steadier-speed-checks R1, R2).
+# Arguments:
+#   The program's name.
+quiet_wait() {
+  local program="$1" seconds="${QUIET_WAIT_SECONDS:-}" result state busy elapsed
+  [[ "${seconds}" =~ ^[0-9]+$ ]] || seconds=120
+  result="$(read_only bash scripts/lib/engine-busy.bash wait "${seconds}" \
+    2>/dev/null)" || result=unknown
+  read -r state busy elapsed <<<"${result##*$'\n'}"
+  case "${state}" in
+    quiet)
+      printf '%s: engine %s%% busy after %s s; measuring\n' \
+        "${program}" "${busy}" "${elapsed}" >>"${RESULTS}"
+      ;;
+    timed-out)
+      printf '%s: engine still %s%% busy after %s s; measuring anyway\n' \
+        "${program}" "${busy}" "${elapsed}" >>"${RESULTS}"
+      ;;
+    *) printf '%s: engine busy unknown; measuring\n' "${program}" >>"${RESULTS}" ;;
+  esac
 }
 
 # Builds a timed check's program with a job for each processor, at the
