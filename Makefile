@@ -3975,8 +3975,9 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     # ── text-area-speed (text-editor Q3) ──────────────────────────────────────
     # A native program, optimised and unsanitised, that times a text area over
     # the worker's core and the toolkit's copy of its text; the audit runs it
-    # through `make _text-area-speed` and a figure over its target fails the
-    # run. Nothing here is in the gate.
+    # through `make _text-area-speed` (and text-app-speed through `make
+    # _text-app-speed`) and a figure over its limit fails the run. Nothing here
+    # is in the gate.
     SPEED_OBJ     := $(OBJ)/speed
     # The worker's core, the shared units and the generated codecs, which both
     # programs of this section are made of.
@@ -4061,11 +4062,16 @@ cc=$$1 src=$$2; shift 2; mkdir -p "$$STORE_BUILD" "$$DESTDIR$$STORE_PREFIX/lib" 
     _text-area-speed-build: $(call stamped,speed-text-area-speed).key \
         $(call stamped,speed-text-app-speed).key
 
-    # The worker alone, then the toolkit and the worker together (Q5): one
-    # over its target fails the check.
+    # The worker alone (text-editor Q3): one over its limit fails the program.
+    # Each program has its own goal, so the audit gives it its own wait, run
+    # and retry (steadier-speed-checks R4).
     .PHONY: _text-area-speed
-    _text-area-speed: _text-area-speed-build
+    _text-area-speed: $(call stamped,speed-text-area-speed).key
 	$(SPEED_OBJ)/text-area-speed
+
+    # The toolkit and the worker together (Q5).
+    .PHONY: _text-app-speed
+    _text-app-speed: $(call stamped,speed-text-app-speed).key
 	$(SPEED_OBJ)/text-app-speed
 
     # A run of the joined program on small texts, to show it works.
