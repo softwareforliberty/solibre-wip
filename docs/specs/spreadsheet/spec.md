@@ -927,6 +927,7 @@ CR LF `=SUM(A1:A2)` CR LF. These rows follow `editor quit`:
     most 200 ms.
 
   Each figure is printed, and a higher one fails.
+  Now: steadier-speed-checks R5, R9, R10: a single-sample figure is the minimum of five runs after a warm-up, and a figure fails only above its target × 1.10.
 - **Q4:** desktop Q3, Q4 and Q8 hold, boot 2's with this task's rows, and
   `make smoke-test` meets desktop Q5's 7 minutes.
 - **Q5:** Each helper still holds at most seat-helper-split Q3's 2,000
@@ -1164,3 +1165,4 @@ None.
 | 2026-12-29 | R16, R34 | `Now: file-tracking R45, R46` lines: the grid's selection and edit are the toolkit's; the worker draws | file-tracking entry 26 |
 | 2026-12-29 | Toolkit API (`Grid`), R34 | A `Now: file-tracking R39, R45, R46` line on the `Grid` row (the worker's moves and pending text are the toolkit's, no event carries a serial); the R34 line moved up from under the Theme heading | rebuild-1 project-docs-reviewer 5, 9 |
 | 2026-12-30 | Definitions (Edit field), R19, R20, R21, R34, R46, Toolkit API (`Grid`), Scene nodes, Tree rules, Document window, Limits, Reference cases | `Now: grid-cell-editor` lines: the edit field is the grid's own cell editor, styled as its cell; the formula bar is its linked field (`SetLinkedField`); `OpenEdit` takes an `EditPlace`; the grid has no other child; the window makes no edit field; `sheet window` is retaken | grid-cell-editor R14, build batch 5, entry 5.1 |
+| 2026-12-30 | Q3 | A `Now: steadier-speed-checks` line: a single-sample figure is the minimum of five runs after a warm-up, and a figure fails only above its target × 1.10 | steadier-speed-checks R11 |

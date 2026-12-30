@@ -770,6 +770,7 @@ Before boot 2's rows, the smoke test writes `/users/user/downloads/notes.txt`,
   such as a one-line minified file, edits as R2 to R10 say but has no speed
   target.
   Now: file-tracking R44: the typing figures measure the toolkit's own editor joined to the worker.
+  Now: steadier-speed-checks R5, R9, R10: a single-sample figure is the minimum of five runs after a warm-up, and a figure fails only above its target × 1.10.
 - **Q4:** desktop Q3, Q4 and Q8 hold, boot 2's with Text Editor's rows.
 - **Q5:** `make smoke-test` meets desktop Q5's 7 minutes.
 - **Q6:** Each helper still holds at most seat-helper-split Q3's 2,000
@@ -912,3 +913,4 @@ None.
 | 2026-12-29 | Summary, R5, R10, R11, R43, Q3, Limits, App interface, `TextArea` row | `Now: file-tracking` lines: the toolkit edits and times typing, the keys wait in order for a hung app, `kNoMemory` replaces `stale` | file-tracking entry 26 (evidence fix) |
 | 2026-12-29 | R10, Limits | The `Now:` lines name the refusal `kNoMemory`, its value unchanged with `kStale` kept declared, not `kMemory` value 0 (ADR 0016's stable ABI); a `Now:` line on the pending-area-edits Limits row | file-tracking rebuild-1 project-docs-reviewer 3, 5 |
 | 2026-12-29 | R8, R9, R44 | `Now: file-tracking` lines: the toolkit edits and keeps the undo steps in the app; the worker draws, and a hung app's area still scrolls and blinks | file-tracking entry 26 |
+| 2026-12-30 | Q3 | A `Now: steadier-speed-checks` line: a single-sample figure is the minimum of five runs after a warm-up, and a figure fails only above its target × 1.10 | steadier-speed-checks R11 |

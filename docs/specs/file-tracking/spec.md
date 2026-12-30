@@ -748,6 +748,7 @@ the first 10.
   printed, and a higher one fails; beside each p95, the first key's figure
   and the maximum are printed, and so is a key typed after the caret moves
   into a long paragraph neither side has laid out.
+  Now: steadier-speed-checks R5, R9, R10: a single-sample figure is the minimum of five runs after a warm-up, and a figure fails only above its target × 1.10.
 
 ## Constraints
 
@@ -871,3 +872,4 @@ None.
 | 2026-12-29 | R42, Menu protocol | The desktop's worker keeps at most 1,024 messages of the focused set for a desktop whose connection is full; past that it drops the set whole and, once the connection has taken what is kept, sends the core `menus-dropped` (worker 11), which asks the focused app for its menus again, so the desktop never keeps another app's menus after the focus moved | round-3 spec-reviewer 1: the outbox's bound had no spec and its "the core asks again" had no path |
 | 2026-12-29 | R42 | The rule that a dropped set's other messages are dropped holds whether the connection could have taken them at once or not, and a `focused-app` ends it however it is sent | rebuild-4 bug-reviewer 1: messages sent straight to the connection skipped the rule |
 | 2026-12-30 | R39, R45 | A `Now: grid-cell-editor R2, R16` line: the grid's open edit field is its cell editor, and its formula bar the linked field | grid-cell-editor R14, build batch 5, entry 5.1 |
+| 2026-12-30 | Q5 | A `Now: steadier-speed-checks` line: a single-sample figure is the minimum of five runs after a warm-up, and a figure fails only above its target × 1.10 | steadier-speed-checks R11 |
