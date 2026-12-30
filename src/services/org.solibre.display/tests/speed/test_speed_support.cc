@@ -4,6 +4,9 @@
 // the repeated timing that keeps the fastest of its runs after a warm-up.
 #include "speed_support.h"
 
+#include <array>
+#include <cstddef>
+
 #include "../../../../../tests/support/check.h"
 #include "../../../../../tests/support/cxx/expect.h"
 
@@ -13,7 +16,10 @@ namespace {
 
 using solibre::display::testing::speed::FailingLimit;
 using solibre::display::testing::speed::FigureLine;
+using solibre::display::testing::speed::Repeat;
+using solibre::display::testing::speed::RepeatedTiming;
 using solibre::display::testing::speed::ReportFigure;
+using solibre::display::testing::speed::RunsLine;
 using solibre::testing::Expect;
 
 void TestAFigureAtItsLimitPassesAndEndsOverTarget() {
@@ -43,6 +49,25 @@ void TestAFigureUnderItsTargetEndsWithNoSuffix() {
          "limit 110.00 ms)");
 }
 
+// A workload that is slow on its first call only, as a cold first run is.
+void TestTheFigureIsTheFastestRunAfterTheWarmUp() {
+  const std::array<double, 6> timings = {50, 10, 11, 12, 13, 14};
+  std::size_t calls = 0;
+  const RepeatedTiming timing = Repeat([&] { return timings.at(calls++); });
+  Expect(calls == 6);
+  Expect(timing.warm_up_ms == 50.0);
+  Expect(timing.runs_ms == (std::array<double, 5>{10, 11, 12, 13, 14}));
+  Expect(timing.Value() == 10.0);
+}
+
+void TestTheRunsLineGivesTheWarmUpAndEachRun() {
+  const RepeatedTiming timing{.warm_up_ms = 50.0,
+                              .runs_ms = {10.0, 11.5, 12.0, 13.0, 14.25}};
+  Expect(RunsLine("text-area-speed", "prose first frame", timing) ==
+         "text-area-speed: prose first frame warm-up 50.00 ms, runs 10.00, "
+         "11.50, 12.00, 13.00, 14.25 ms");
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -51,5 +76,7 @@ int main() {
   TestAFigureJustAboveItsLimitFailsAndEndsOver();
   TestAFigureBetweenItsTargetAndLimitPassesAndEndsOverTarget();
   TestAFigureUnderItsTargetEndsWithNoSuffix();
+  TestTheFigureIsTheFastestRunAfterTheWarmUp();
+  TestTheRunsLineGivesTheWarmUpAndEachRun();
   return check_status();
 }

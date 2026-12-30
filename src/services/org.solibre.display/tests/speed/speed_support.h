@@ -5,6 +5,7 @@
 #define SRC_SERVICES_ORG_SOLIBRE_DISPLAY_TESTS_SPEED_SPEED_SUPPORT_H_
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -12,12 +13,14 @@
 #include <cstdio>
 #include <cstdlib>
 #include <format>
+#include <functional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 // The numbers are the generator's constants and the texts' sizes.
-// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+// The timing is passive data with a helper, as the spec words it.
+// NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-non-private-member-variables-in-classes)
 namespace solibre::display::testing::speed {
 
 using Clock = std::chrono::steady_clock;
@@ -103,6 +106,45 @@ inline std::string ShortLines(std::size_t total) {
   return text;
 }
 
+/// How many times a repeated figure is timed after its warm-up (R5).
+inline constexpr std::size_t kRuns = 5;
+
+/// A figure timed once as a warm-up and `kRuns` more times.
+struct RepeatedTiming {
+  double warm_up_ms = 0.0;
+  std::array<double, kRuns> runs_ms{};
+
+  /// The fastest run: the figure.
+  [[nodiscard]] double Value() const { return std::ranges::min(runs_ms); }
+};
+
+/// Calls `run` once as the warm-up and then `kRuns` times, each call giving
+/// its duration in milliseconds.
+inline RepeatedTiming Repeat(const std::function<double()> &run) {
+  RepeatedTiming timing{.warm_up_ms = run(), .runs_ms = {}};
+  for (double &run_ms : timing.runs_ms) {
+    run_ms = run();
+  }
+  return timing;
+}
+
+/// The runs line (R7), as `ReportRuns` prints it.
+inline std::string RunsLine(std::string_view program, std::string_view what,
+                            const RepeatedTiming &timing) {
+  std::string runs;
+  for (const double run_ms : timing.runs_ms) {
+    runs += std::format("{}{:.2f}", runs.empty() ? "" : ", ", run_ms);
+  }
+  return std::format("{}: {} warm-up {:.2f} ms, runs {} ms", program, what,
+                     timing.warm_up_ms, runs);
+}
+
+/// Prints the runs line of a repeated figure, before its figure line.
+inline void ReportRuns(std::string_view program, std::string_view what,
+                       const RepeatedTiming &timing) {
+  std::puts(RunsLine(program, what, timing).c_str());
+}
+
 /// A figure fails only above its target times this (steadier-speed-checks R9).
 inline constexpr double kHeadroom = 1.10;
 
@@ -133,6 +175,6 @@ inline bool ReportFigure(std::string_view program, std::string_view what,
 }
 
 }  // namespace solibre::display::testing::speed
-// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
+// NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,misc-non-private-member-variables-in-classes)
 
 #endif  // SRC_SERVICES_ORG_SOLIBRE_DISPLAY_TESTS_SPEED_SPEED_SUPPORT_H_

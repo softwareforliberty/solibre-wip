@@ -9,13 +9,15 @@
 // path's check in its place), each of 200 `change-area-text` of a key typed at
 // the text's middle (applied, committed, the caret revealed and the frame
 // drawn), and the toolkit's copy applying each of those 200 typed keys.
-// Every figure is printed; one over its target fails the run.
+// Each figure is the fastest of five runs after a warm-up, and is printed with
+// its target and its limit; one over its limit fails the run.
 #include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
-#include <cstdlib>
 #include <expected>
+#include <format>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <print>
@@ -81,10 +83,11 @@ constexpr std::int64_t kMicrosPerStep = 1000;
 constexpr std::size_t kKeys = 200;
 
 // The targets, from Q3.
-constexpr double kFirstFrameLimitMs = 100.0;
-constexpr double kKeyLimitMs = 33.0;
-constexpr double kApplyLimitMs = 1.0;
-constexpr double kRopeBuildLimitMs = 100.0;
+constexpr double kFirstFrameTargetMs = 100.0;
+constexpr double kKeyTargetMs = 33.0;
+constexpr double kApplyTargetMs = 1.0;
+// The program's own: no spec states it (steadier-speed-checks R9).
+constexpr double kRopeBuildTargetMs = 100.0;
 
 // 128 MiB of prose in paragraphs of up to 4 KiB, but for 1 MiB at the middle.
 std::string Prose() {
@@ -257,33 +260,50 @@ std::size_t MiddleOf(std::string_view text) {
 }
 
 struct Figures {
-  double first_native = 0;
+  speed::RepeatedTiming first_native;
   double first_scalar = 0;
   double key_p95 = 0;
   double apply_p95 = 0;
 };
 
+// The time of `check` over `bytes`, repeated.
+speed::RepeatedTiming TimeIsText(
+    std::string_view bytes,
+    const std::function<bool(std::string_view)> &check) {
+  return speed::Repeat([&bytes, &check] {
+    const auto begin = Clock::now();
+    const bool holds = check(bytes);
+    const double elapsed = Milliseconds(Clock::now() - begin);
+    Check(holds);
+    return elapsed;
+  });
+}
+
 Figures Measure(const solibre::display::MappedText &text) {
   Figures figures;
   const std::string_view bytes = text.bytes;
-  const auto timed = [&bytes](auto check) {
-    const auto begin = Clock::now();
-    if (!check(bytes)) {
-      std::exit(2);
-    }
-    return Milliseconds(Clock::now() - begin);
-  };
-  const double scalar_check = timed([](std::string_view text) {
-    return scene::IsText(text, scene::TextCheckPath::kScalar);
+  const double scalar_check =
+      TimeIsText(bytes, [](std::string_view text) {
+        return scene::IsText(text, scene::TextCheckPath::kScalar);
+      }).Value();
+  const double native_check = TimeIsText(bytes, [](std::string_view text) {
+                                return scene::IsText(text);
+                              }).Value();
+  // Each run is the first frame of a rig that has laid out and shaped
+  // nothing of the text (R6).
+  figures.first_native = speed::Repeat([&text] {
+    Rig fresh(text);
+    return Milliseconds(fresh.FirstFrame());
   });
-  const double native_check =
-      timed([](std::string_view text) { return scene::IsText(text); });
-  Rig rig(text);
-  figures.first_native = Milliseconds(rig.FirstFrame());
   // The first frame with the scalar path's check in place of the native one.
-  figures.first_scalar = figures.first_native - native_check + scalar_check;
+  figures.first_scalar =
+      figures.first_native.Value() - native_check + scalar_check;
   std::println("  IsText of the text: scalar {:.1f} ms, native {:.1f} ms",
                scalar_check, native_check);
+
+  // The keys and applies run on one more rig, past its first frame.
+  Rig rig(text);
+  (void)rig.FirstFrame();
 
   const std::size_t caret = MiddleOf(bytes);
   std::println("  caret at byte {} of {}", caret, bytes.size());
@@ -313,12 +333,19 @@ Figures Measure(const solibre::display::MappedText &text) {
   return figures;
 }
 
-// Prints a figure and whether it is over its limit.
-bool Report(const char *text, const char *name, double value, double limit) {
-  const bool over = value > limit;
-  std::println("text-area-speed: {} {} {:.2f} ms (limit {:.2f} ms){}", text,
-               name, value, limit, over ? " OVER" : "");
-  return over;
+// Prints a figure of `text`, and whether it fails.
+bool Report(std::string_view text, std::string_view name, double value,
+            double target) {
+  return speed::ReportFigure("text-area-speed",
+                             std::format("{} {}", text, name), value, target);
+}
+
+// Prints the runs of `timing`, then its figure, and whether it fails.
+bool ReportRepeated(std::string_view text, std::string_view name,
+                    const speed::RepeatedTiming &timing, double target) {
+  speed::ReportRuns("text-area-speed", std::format("{} {}", text, name),
+                    timing);
+  return Report(text, name, timing.Value(), target);
 }
 
 // `kTextBytes` of `piece`, repeated.
@@ -346,11 +373,15 @@ bool MeasureRopeBuilds() {
   bool failed = false;
   for (const Kind &kind : kKinds) {
     const std::string text = Repeated(kind.piece);
-    const auto begin = Clock::now();
-    const auto rope = scene::TextRope::FromBytes(text);
-    const double elapsed = Milliseconds(Clock::now() - begin);
-    Check(rope.has_value() && rope->Size() == text.size());
-    failed |= Report(kind.name, "rope build", elapsed, kRopeBuildLimitMs);
+    const speed::RepeatedTiming timing = speed::Repeat([&text] {
+      const auto begin = Clock::now();
+      const auto rope = scene::TextRope::FromBytes(text);
+      const double elapsed = Milliseconds(Clock::now() - begin);
+      Check(rope.has_value() && rope->Size() == text.size());
+      return elapsed;
+    });
+    failed |=
+        ReportRepeated(kind.name, "rope build", timing, kRopeBuildTargetMs);
   }
   return failed;
 }
@@ -370,12 +401,13 @@ int main() {
   for (const auto &entry : kTexts) {
     std::println("text-area-speed: {}", entry.name);
     const Figures figures = Measure(Sealed(entry.make()));
-    failed |= Report(entry.name, "first frame (native IsText)",
-                     figures.first_native, kFirstFrameLimitMs);
+    failed |= ReportRepeated(entry.name, "first frame (native IsText)",
+                             figures.first_native, kFirstFrameTargetMs);
     failed |= Report(entry.name, "first frame (scalar IsText)",
-                     figures.first_scalar, kFirstFrameLimitMs);
-    failed |= Report(entry.name, "key p95", figures.key_p95, kKeyLimitMs);
-    failed |= Report(entry.name, "apply p95", figures.apply_p95, kApplyLimitMs);
+                     figures.first_scalar, kFirstFrameTargetMs);
+    failed |= Report(entry.name, "key p95", figures.key_p95, kKeyTargetMs);
+    failed |=
+        Report(entry.name, "apply p95", figures.apply_p95, kApplyTargetMs);
   }
   return failed ? 1 : 0;
 }
