@@ -3,6 +3,8 @@
 // A grid with the cell editor it holds as a child, as the toolkit makes it:
 // where the worker puts it over its cell, when it is hidden, the outline that
 // marks the cell, and where its text sits inside its padding.
+// jscpd:ignore-start (the includes, names and rig are the other window scene
+// tests')
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -26,6 +28,7 @@
 #include "protocol/app.h"
 #include "protocol/worker.h"
 #include "rule_unicode.h"
+#include "scene/keysyms.h"
 #include "scene/text_layout.h"
 
 // The numbers are the cases' boxes, cells and times.
@@ -57,7 +60,6 @@ using solibre::display::testing::SampleTheme;
 using solibre::testing::Expect;
 namespace app = solibre::display::protocol::app;
 namespace worker = solibre::display::protocol::worker;
-// jscpd:ignore-end
 using solibre::display::testing::FixedWindow;
 
 constexpr std::int64_t kNow = 1000;
@@ -66,15 +68,19 @@ constexpr std::int64_t kGlide = 2000;
 constexpr std::uint32_t kLinked = 3;
 constexpr std::uint32_t kCell = 4;
 constexpr std::uint32_t kGrid = 5;
+constexpr std::uint32_t kScroll = 6;
+constexpr std::uint32_t kContent = 7;
+constexpr std::uint32_t kSpacer = 8;
 
 // Window 1 of 400 by 300 holding a linked field 3 at (0, 0) and a grid 5 of
 // 100 rows by 30 columns at (0, 40), 300 by 200, whose child is the cell
 // editor 4, with the look the toolkit gives it: the grid's fill, no border,
 // radius or ring, and 4 units of padding at the sides.
-// jscpd:ignore-start (the rig is built as the other window scene tests' are)
 class Rig {
  public:
-  explicit Rig(double scale = 1)
+  // With `in_scroll` the grid is 300 units down in a scroll box 100 high, so
+  // it is wholly out of view.
+  explicit Rig(double scale = 1, bool in_scroll = false)
       : trees_(1),
         layouter_(shaper_, unicode_, scale),
         theme_(SampleTheme()),
@@ -85,13 +91,27 @@ class Rig {
     linked.max_length = 1024;
     linked.item.enabled = true;
     Expect(trees_.Apply(linked).has_value());
-    Expect(trees_.Apply(Added(kGrid, app::NodeKind::kGrid)).has_value());
-    auto grid = Placed<app::SetGrid>(kGrid, 0, 40, 300, 200);
-    grid.rows = 100;
-    grid.columns = 30;
-    grid.item.enabled = true;
-    grid.linked_field = kLinked;
-    Expect(trees_.Apply(grid).has_value());
+    std::uint32_t parent = 0;
+    int top = 40;
+    if (in_scroll) {
+      Expect(trees_.Apply(Added(kScroll, app::NodeKind::kScroll)).has_value());
+      Expect(trees_.Apply(Placed<app::SetScroll>(kScroll, 0, 20, 400, 100))
+                 .has_value());
+      Expect(trees_.Apply(Added(kContent, app::NodeKind::kBox, kScroll))
+                 .has_value());
+      auto content = Placed<app::SetBox>(kContent, 0, 0, 400, 600);
+      content.direction = app::Direction::kColumn;
+      Expect(trees_.Apply(content).has_value());
+      Expect(trees_.Apply(Added(kSpacer, app::NodeKind::kBox, kContent))
+                 .has_value());
+      Expect(trees_.Apply(Placed<app::SetBox>(kSpacer, 0, 0, 400, 300))
+                 .has_value());
+      parent = kContent;
+      top = 0;
+    }
+    Expect(
+        trees_.Apply(Added(kGrid, app::NodeKind::kGrid, parent)).has_value());
+    Expect(trees_.Apply(GridMessage(top, !in_scroll)).has_value());
     Expect(
         trees_.Apply(Added(kCell, app::NodeKind::kField, kGrid)).has_value());
     SetCellEditorText("");
@@ -100,6 +120,21 @@ class Rig {
     (void)scene_->Frame(kNow, styling_);
     scene_->OnFocus(true, kNow);
     (void)scene_->Frame(kNow, styling_);
+    if (in_scroll) {
+      // Enabled only now, as an enabled grid would have the first focus,
+      // which scrolls it into view.
+      Expect(trees_.Apply(GridMessage(top, true)).has_value());
+      Commit();
+    }
+  }
+
+  static app::SetGrid GridMessage(int top, bool enabled) {
+    auto grid = Placed<app::SetGrid>(kGrid, 0, top, 300, 200);
+    grid.rows = 100;
+    grid.columns = 30;
+    grid.item.enabled = enabled;
+    grid.linked_field = kLinked;
+    return grid;
   }
 
   // The cell editor's look, holding `text`.
@@ -207,6 +242,17 @@ class Rig {
     return origins;
   }
 
+  // A press and release of `keysym`.
+  void Press(std::uint32_t keysym) {
+    for (const bool pressed : {true, false}) {
+      (void)scene_->OnKey(
+          worker::Key{
+              .window = 1, .keysym = keysym, .text = "", .pressed = pressed},
+          now_, styling_);
+    }
+    (void)scene_->Frame(now_, styling_);
+  }
+
   [[nodiscard]] std::optional<std::uint32_t> Focused() const {
     return scene_->FocusedControl();
   }
@@ -258,18 +304,19 @@ class Rig {
                                       .x = 100 * 256,
                                       .y = 100 * 256,
                                       .time = 0},
-                      kNow, styling_);
+                      now_, styling_);
     scene_->OnScroll(worker::Scroll{.window = 1,
                                     .source = worker::ScrollSource::kWheel,
                                     .dx = 0,
                                     .dy = dy,
                                     .stop = false},
-                     kNow);
-    for (std::int64_t at = kNow; at < kNow + kGlide; at += 16) {
+                     now_);
+    const std::int64_t end = now_ + kGlide;
+    for (std::int64_t at = now_; at < end; at += 16) {
       scene_->OnTime(at);
       (void)scene_->Frame(at, styling_);
     }
-    now_ = kNow + kGlide;
+    now_ = end;
     (void)scene_->Frame(now_, styling_);
   }
 
@@ -443,6 +490,31 @@ void TestTheOutlineIsDrawnOverTheCellEditorsFill() {
   Expect(strip > fill);
 }
 
+// Covers: grid-cell-editor R3: a grid wholly clipped, as in a scroll box
+// scrolled past it, still hides its cell editor while no edit is open, and Tab
+// never reaches it.
+void TestAWhollyClippedGridHidesItsCellEditorFromTab() {
+  Rig rig(1, true);
+  Expect(rig.Node(kGrid).visible.Empty());
+  Expect(rig.Node(kCell).hidden);
+  rig.Ask(app::FocusField{.window = 1, .node = kLinked});
+  for (int i = 0; i < 3; ++i) {
+    rig.Press(solibre::display::keysym::kTab);
+    Expect(rig.Focused() != kCell);
+  }
+}
+
+// Covers: grid-cell-editor R3: an edit open in a wholly clipped grid stays
+// open and focused with nothing shown.
+void TestAnEditInAWhollyClippedGridStaysOpen() {
+  Rig rig(1, true);
+  rig.Open(kCell);
+  rig.Ask(app::FocusField{.window = 1, .node = kCell});
+  Expect(rig.Focused() == kCell);
+  Expect(!rig.Node(kCell).hidden && rig.Node(kCell).grid_edit);
+  Expect(rig.Node(kCell).visible.Empty());
+}
+
 }  // namespace
 // NOLINTEND(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 
@@ -459,5 +531,7 @@ int main() {
   TestTheCellEditorStaysOpenScrolledOutOfView();
   TestTheOutlineFollowsTheFocusOfTheCellEditor();
   TestTheOutlineIsDrawnOverTheCellEditorsFill();
+  TestAWhollyClippedGridHidesItsCellEditorFromTab();
+  TestAnEditInAWhollyClippedGridStaysOpen();
   return check_status();
 }

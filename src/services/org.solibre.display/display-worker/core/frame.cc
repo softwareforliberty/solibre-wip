@@ -306,6 +306,7 @@ class Resolver {
     ResolveMarks(node, out);
     SetEnabled(node, enabled, out);
     if (out.visible.Empty()) {
+      KeepClippedGrid(node, entry.id);
       return;
     }
     if (HasRing(node, out)) {
@@ -524,6 +525,18 @@ class Resolver {
               ResolveColour(theme, inputs_->variant, "scroll.indicator"),
               FadeOf(scroll.indicator)),
           out.opacity);
+    }
+  }
+
+  // A grid wholly clipped shows nothing, but its place is kept, so its cell
+  // editor is hidden, or kept open, as it is for a grid in view (R3).
+  void KeepClippedGrid(const Node &node, NodeId id) {
+    if (node.kind != NodeKind::kGrid || inputs_->grids == nullptr ||
+        !*inputs_->grids) {
+      return;
+    }
+    if (std::optional<GridPlace> place = (*inputs_->grids)(id)) {
+      places_.emplace(id, *std::move(place));
     }
   }
 
