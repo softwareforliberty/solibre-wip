@@ -9,8 +9,6 @@
 // the app's end, and a new core channel.
 #include "core/worker.h"
 
-#include <unistd.h>
-
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -27,200 +25,39 @@
 #include "../../drawing/fixtures.h"
 #include "fake_output.h"
 #include "fake_unicode.h"
-#include "kit/unique_fd.h"
 #include "menu_batches.h"
 #include "placed.h"
 #include "protocol/app.h"
 #include "protocol/worker.h"
+#include "worker_rig.h"
 
 // The numbers are the cases' ids, sizes and scales.
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers)
 namespace {
 
 using solibre::display::Worker;
+using solibre::display::testing::AddBox;
 using solibre::display::testing::Added;
+using solibre::display::testing::AddText;
+using solibre::display::testing::Apply;
+using solibre::display::testing::CoreKey;
+using solibre::display::testing::CorePointer;
+using solibre::display::testing::CoreScroll;
 using solibre::display::testing::FakeUnicode;
 using solibre::display::testing::FakeWorkerOutput;
+using solibre::display::testing::Handshake;
+using solibre::display::testing::Join;
+using solibre::display::testing::MakeWindow;
+using solibre::display::testing::NormalWindow;
 using solibre::display::testing::Placed;
-using solibre::kit::UniqueFd;
+using solibre::display::testing::Rig;
+using solibre::display::testing::SetText;
+using solibre::display::testing::TakesAll;
 using solibre::testing::Expect;
 namespace app = solibre::display::protocol::app;
 namespace worker = solibre::display::protocol::worker;
 
 using Log = std::vector<std::string>;
-
-// The core's handshake on a channel: `hello`, `start` when it is the first
-// channel, the theme at `scale` (in 256ths) and its three fonts.
-void Handshake(Worker &worker, bool first, std::uint32_t scale = 256,
-               std::uint32_t session = 3, int fonts = 3, bool hello = true,
-               int screen_width = 1920, int screen_height = 1080,
-               bool desktop = false, const std::string &bundle = "",
-               bool opening = false, bool theme_right = false,
-               worker::ThemeVariant variant = worker::ThemeVariant::kLight,
-               const worker::AboutValues &about = {}) {
-  if (hello) {
-    Expect(worker.OnCore(worker::Hello{.min_version = 11, .max_version = 11})
-               .has_value());
-  }
-  if (first) {
-    Expect(worker
-               .OnCore(worker::Start{.session = session,
-                                     .desktop = desktop,
-                                     .bundle = bundle,
-                                     .opening = opening,
-                                     .theme = theme_right,
-                                     .about = about})
-               .has_value());
-  }
-  if (screen_width > 0) {
-    Expect(worker
-               .OnCore(worker::Screen{.width = screen_width,
-                                      .height = screen_height})
-               .has_value());
-  }
-  worker::Theme theme;
-  theme.text.bytes = 1;
-  theme.variant = variant;
-  theme.scale = scale;
-  theme.fonts = 3;
-  Expect(worker.OnCore(std::move(theme)).has_value());
-  for (int i = 0; i < fonts; ++i) {
-    worker::Font font;
-    font.font = UniqueFd(::dup(1));
-    Expect(worker.OnCore(std::move(font)).has_value());
-  }
-}
-
-// The app's side: it answers `session 3`, then makes window 1, 100 by 80.
-void Join(Worker &worker, std::uint32_t session = 3) {
-  Expect(worker.OnApp(app::Hello{.min_version = 12, .max_version = 12})
-             .has_value());
-  Expect(worker.OnApp(app::Join{session}).has_value());
-}
-
-void Apply(Worker &worker, app::FromApp message) {
-  Expect(worker.OnApp(std::move(message)).has_value());
-}
-
-// A menu's list goes in batches.
-void Apply(Worker &worker, const solibre::display::testing::Listed &listed) {
-  for (app::FromApp &one : solibre::display::testing::InBatches(listed)) {
-    Expect(worker.OnApp(std::move(one)).has_value());
-  }
-}
-
-// Whether the worker took every message of a menu's list.
-bool TakesAll(Worker &worker, const solibre::display::testing::Listed &listed) {
-  bool all = true;
-  for (app::FromApp &one : solibre::display::testing::InBatches(listed)) {
-    all = worker.OnApp(std::move(one)).has_value() && all;
-  }
-  return all;
-}
-
-// The core's pointer event of `kind` with `button` at (x, y) of `window`, in
-// units, at `time`, which the worker takes.
-void CorePointer(Worker &worker, std::uint32_t window, worker::PointerKind kind,
-                 worker::Button button, int x, int y, std::uint64_t time = 0) {
-  Expect(worker
-             .OnCore(worker::Pointer{.window = window,
-                                     .kind = kind,
-                                     .button = button,
-                                     .x = x * 256,
-                                     .y = y * 256,
-                                     .time = time})
-             .has_value());
-}
-
-// The core's key `keysym`, typing `text`, pressed or released in `window`,
-// which the worker takes.
-void CoreKey(Worker &worker, std::uint32_t window, std::uint32_t keysym,
-             const std::string &text, bool pressed) {
-  Expect(worker
-             .OnCore(worker::Key{.window = window,
-                                 .keysym = keysym,
-                                 .text = text,
-                                 .pressed = pressed})
-             .has_value());
-}
-
-// The core's vertical scroll of `dy` from `source` over `window`, which the
-// worker takes.
-void CoreScroll(Worker &worker, std::uint32_t window,
-                worker::ScrollSource source, int dy) {
-  Expect(worker
-             .OnCore(worker::Scroll{.window = window,
-                                    .source = source,
-                                    .dx = 0,
-                                    .dy = dy,
-                                    .stop = false})
-             .has_value());
-}
-
-// The creation of a fixed normal window `id` titled `title`.
-app::CreateWindow NormalWindow(std::uint32_t id = 1, int width = 100,
-                               int height = 80, std::string title = "t") {
-  return {.window = id,
-          .title = std::move(title),
-          .width = width,
-          .height = height,
-          .min_width = 64,
-          .min_height = 64,
-          .resizable = false};
-}
-
-void MakeWindow(Worker &worker, std::uint32_t id = 1, int width = 100,
-                int height = 80) {
-  Apply(worker, NormalWindow(id, width, height));
-  Apply(worker, app::Commit{});
-}
-
-// A box at (1, 1) of 10 by 10 on the card's fill, a real change to draw.
-void AddBox(Worker &worker, std::uint32_t node) {
-  Apply(worker, Added(node, app::NodeKind::kBox));
-  auto box = Placed<app::SetBox>(node, 1, 1, 10, 10);
-  box.container.fill = "card.fill";
-  Apply(worker, box);
-  Apply(worker, app::Commit{});
-}
-
-// A text of 50 by 20 on the button's colour, which the worker lays out.
-void SetText(Worker &worker, std::uint32_t node, const std::string &text) {
-  auto set = Placed<app::SetText>(node, 0, 0, 50, 20);
-  set.text = text;
-  set.colour = "button.text";
-  Apply(worker, set);
-  Apply(worker, app::Commit{});
-}
-
-void AddText(Worker &worker, std::uint32_t node, const std::string &text) {
-  Apply(worker, Added(node, app::NodeKind::kText));
-  SetText(worker, node, text);
-}
-
-// A worker with its first handshake done and the app joined.
-// NOLINTBEGIN(misc-non-private-member-variables-in-classes)
-// A plain pair that the cases read.
-struct Rig {
-  Rig() : worker(output, unicode) {
-    Handshake(worker, true);
-    Join(worker);
-    output.ForgetLog();
-  }
-
-  /// The frames made so far once the clock has moved `by` microseconds and
-  /// the worker's timer has fired.
-  std::size_t FramesAfter(std::int64_t by) {
-    output.Advance(by);
-    worker.OnTime();
-    return output.Count("core frame");
-  }
-
-  FakeWorkerOutput output;
-  FakeUnicode unicode;
-  Worker worker;
-};
-// NOLINTEND(misc-non-private-member-variables-in-classes)
 
 void TestAWorkerStartsWithItsHelloToTheCore() {
   FakeWorkerOutput output;
