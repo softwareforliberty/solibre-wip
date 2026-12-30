@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -176,6 +177,10 @@ struct Placement {
 };
 
 // NOLINTEND(misc-non-private-member-variables-in-classes)
+
+/// Finds a node of a window by its id, or none: how a node finds itself again
+/// after an app's handler, which may have removed it or its window.
+using NodeFinder = std::function<NodeState *(std::uint32_t id)>;
 
 class NodeState {
  public:
@@ -374,6 +379,14 @@ class NodeState {
   [[nodiscard]] std::expected<void, Error> OpenGridEdit(Cell cell,
                                                         NodeState &field,
                                                         std::string_view text);
+  /// The app's `OpenEdit` on `cell` in the cell editor or the linked field,
+  /// which then hold `text` and the pending text, or the linked field when an
+  /// edit began there; nothing when the input ignores it. The other field is
+  /// set to the text as well, unless it can't hold it. The error is that of
+  /// setting the opened field's text.
+  [[nodiscard]] std::expected<void, Error> OpenGridEdit(Cell cell,
+                                                        EditPlace place,
+                                                        std::string_view text);
   /// The app's `EndEdit`: commits the open edit, if one is.
   void EndGridEdit();
   /// What a grid's input did: its events are heard in order, what the worker
@@ -386,7 +399,10 @@ class NodeState {
   /// Types `text` at the caret of the open edit's field, for a key that came
   /// before the worker had moved the focus to the field. The app hears the
   /// field edited. False when no edit is open.
-  [[nodiscard]] bool TypeIntoOpenField(std::string_view text) const;
+  [[nodiscard]] bool TypeIntoOpenField(std::string_view text,
+                                       const NodeFinder &find) const;
+  /// The grid's own field, its cell editor, null for any other kind.
+  [[nodiscard]] NodeState *CellEditor() const;
   /// Whether `field` is the linked field or the last edit field of this grid.
   [[nodiscard]] bool OwnsField(const NodeState &field) const;
   /// The field that is a grid's linked field, or null; the field it names
@@ -400,6 +416,18 @@ class NodeState {
   /// the model's text and the window sends the model whole, caret and anchor
   /// with it. Whether the text changed; none for another kind of node.
   bool FollowModel();
+
+  /// A user's edit of a field's text, whose model already holds it (R9): the
+  /// record takes the text, and for a caret move alone nothing more happens.
+  /// Otherwise the app's handler, if any, answers, its amendment is set, and
+  /// the grid that owns the field, if any, mirrors the edit. The handler may
+  /// remove the field or its window, so `find` finds the field again by its
+  /// id and this node is not used after the handler runs.
+  void UserEdited(const NodeFinder &find);
+  /// A grid's: the user edited `field`, its cell editor or linked field. While
+  /// an edit is open, the grid's other field is set to its text; a text that
+  /// field refuses leaves it as it was (R8).
+  void MirrorGridEdit(const NodeState &field);
 
   /// Sets a field to `text`, an amendment of the latest edit. False, and
   /// nothing changes, when the text breaks a rule.
@@ -444,6 +472,13 @@ class NodeState {
   // record's size; null for any other kind.
   std::unique_ptr<GridSession> session_;
   [[nodiscard]] NodeState *FocusOfGrid(display::GridFocus focus);
+  // The field an edit in the cell editor is in: the edit field the app gave
+  // the old `OpenEdit`, else the grid's own child; null for neither.
+  [[nodiscard]] NodeState *CellEditorField() const;
+  // Tells the worker an edit of `cell` opened in `target`, and the input's
+  // effects of it are taken.
+  void AnnounceGridEdit(Cell cell, const NodeState &target,
+                        const display::GridEffects &effects);
   // The control a text names, and the texts that name a control, in link
   // order.
   NodeState *label_for_ = nullptr;

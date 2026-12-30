@@ -77,6 +77,15 @@ class SOLIBRE_TOOLKIT_EXPORT Grid final : public Widget {
                                                     std::uint32_t column,
                                                     TextField &field,
                                                     std::string_view text);
+  /// Opens an edit of the cell in the grid's cell editor, or in its linked
+  /// field, by `place`, as the form above does, holding `text`. The other
+  /// field is set to `text` too, and the grid keeps the two in step while the
+  /// edit is open. `kOutOfRange` for a cell outside the grid, a grid in no
+  /// window, and `kLinkedField` with no linked field set; nothing opens then.
+  [[nodiscard]] std::expected<void, Error> OpenEdit(std::uint32_t row,
+                                                    std::uint32_t column,
+                                                    EditPlace place,
+                                                    std::string_view text);
   /// Commits an open edit with no move, answered by `OnCommit`; nothing with
   /// none open.
   void EndEdit();
@@ -110,6 +119,9 @@ class SOLIBRE_TOOLKIT_EXPORT Grid final : public Widget {
 
  private:
   std::shared_ptr<detail::GridHandlers> handlers_;
+  // The cell editor, the grid's one child: the grid makes it, and no app
+  // sees it (grid-cell-editor R1).
+  std::unique_ptr<TextField> cell_editor_;
 };
 
 }  // namespace solibre::toolkit

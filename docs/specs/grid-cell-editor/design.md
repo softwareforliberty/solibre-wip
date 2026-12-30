@@ -102,8 +102,12 @@ version (spec, Interfaces).
       text, and keeps R9's order in one place. It returns at once for a
       move of the caret alone, as `FollowModel()` tells today. Otherwise
       it runs the app's handler, if the field has one, and applies its
-      amendment. It then finds the field again by its window and id, never
-      keeping itself across the handler, and calls the owning grid's
+      amendment. It then finds the field again by its id, never keeping
+      itself across the handler. Its caller gives it the way to do so, a
+      `NodeFinder` that looks the id up in the window map (`FieldTexts` for a
+      worker's edit, `Dispatch` for the toolkit's own text input), since a node
+      holds no registry of windows and the handler may destroy its window. It
+      then calls the owning grid's
       `MirrorGridEdit`. The owning grid is the one in its `linked_of_` or
       its grid parent. The mirror runs whether or not the field has a
       handler (`Events()` may be null), and whatever the handler returned.
@@ -367,3 +371,4 @@ None new.
 | Date | Components | Change | Why |
 | --- | --- | --- | --- |
 | 2026-12-30 | Display worker | Drawing step 2: the cell editor's text and selection are clipped to its box less its side paddings | `DrawText` clipped a field's glyphs to its whole box, so scrolled text showed in the paddings, against R5 |
+| 2026-12-30 | Toolkit grid core | `UserEdited` takes a `NodeFinder` from its caller, which finds the node again by id after the handler | `NodeState` has no way to find a window by id, and the handler may destroy the window; `FieldTexts` and `Dispatch` already hold the window map |

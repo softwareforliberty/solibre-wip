@@ -5,7 +5,9 @@
 // transaction, one group outstanding at a time and sent again when refused or
 // in a new session, and each handler given the cell its event happened on.
 #include <cstdint>
+#include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -16,18 +18,21 @@
 #include "api/core_access.h"
 #include "core/grid_editor.h"
 #include "core/node_state.h"
+#include "edit_field.h"
 #include "harness.h"
+#include "in_turns.h"
 #include "protocol/app.h"
 #include "scene/grid_geometry.h"
 #include "scene/grid_keys.h"
 #include "solibre/toolkit/column.h"
 #include "solibre/toolkit/error.h"
 #include "solibre/toolkit/grid.h"
+#include "solibre/toolkit/label.h"
 #include "solibre/toolkit/text_field.h"
 #include "solibre/toolkit/types.h"
 
 // The numbers are ids, cells and serials: the column is node 1, the grid 2,
-// the linked field 3 and the edit field 4.
+// its cell editor 3, the linked field 4 and the edit field 5.
 // jscpd:ignore-start (each file names the symbols it uses)
 // NOLINTBEGIN(cppcoreguidelines-avoid-magic-numbers,readability-magic-numbers,modernize-use-auto)
 namespace {
@@ -41,12 +46,14 @@ using solibre::toolkit::EditPlace;
 using solibre::toolkit::Error;
 using solibre::toolkit::Grid;
 using solibre::toolkit::GridCommit;
+using solibre::toolkit::Label;
 using solibre::toolkit::TextField;
 using solibre::toolkit::detail::CoreAccess;
 // jscpd:ignore-end
 // jscpd:ignore-start (each file names the harness symbols it uses)
 using solibre::toolkit::testing::ContentOf;
 using solibre::toolkit::testing::Harness;
+using solibre::toolkit::testing::InTurns;
 using solibre::toolkit::testing::Is;
 using solibre::toolkit::testing::LastFor;
 using solibre::toolkit::testing::Messages;
@@ -54,8 +61,9 @@ using solibre::toolkit::testing::SentOf;
 // jscpd:ignore-end
 
 constexpr std::uint32_t kGrid = 2;
-constexpr std::uint32_t kLinkedField = 3;
-constexpr std::uint32_t kEditField = 4;
+constexpr std::uint32_t kCellEditor = 3;
+constexpr std::uint32_t kLinkedField = 4;
+constexpr std::uint32_t kEditField = 5;
 
 // A window holding a column of the grid and two fields, which the tests reach.
 struct Sheet {
@@ -68,15 +76,19 @@ struct Sheet {
 
 // The worker's report of a Down key on the focused grid, which the grid's own
 // input takes as a selection move.
-app::Key KeyOnTheGrid(std::uint32_t keysym, std::string text) {
+app::Key KeyOn(std::uint32_t node, std::uint32_t keysym, std::string text) {
   return app::Key{.window = 1,
                   .keysym = keysym,
                   .text = std::move(text),
                   .pressed = true,
                   .repeat = false,
                   .modifiers = 0,
-                  .focus = static_cast<std::int32_t>(kGrid),
+                  .focus = static_cast<std::int32_t>(node),
                   .time = 0};
+}
+
+app::Key KeyOnTheGrid(std::uint32_t keysym, std::string text) {
+  return KeyOn(kGrid, keysym, std::move(text));
 }
 
 app::Key DownKey() {
@@ -500,6 +512,348 @@ void TestEndEditCommitsTheOpenEditAndTellsTheWorker() {
   Expect(committed.size() == 1 && committed.at(0) == "=7");
 }
 
+// Covers: grid-cell-editor R1: the grid makes its cell editor, a field, as
+// its one child, before any app sees the grid.
+void TestAGridMakesItsCellEditorAsItsOneFieldChild() {
+  Sheet sheet;
+
+  Expect(sheet.harness.Run() == 1);
+
+  const auto adds = SentOf<app::NodeAdd>(sheet.harness.Platform());
+  Expect(adds.size() == 5);
+  if (adds.size() < 4) {
+    return;
+  }
+  Expect(adds.at(2).node == kCellEditor && adds.at(2).parent == kGrid &&
+         adds.at(2).kind == app::NodeKind::kField);
+  Expect(adds.at(3).node == kLinkedField && adds.at(3).parent == 1);
+}
+
+// Covers: grid-cell-editor R5: the cell editor has the cell's look.
+void TestTheCellEditorHasTheCellsLookAndNoRing() {
+  Sheet sheet;
+
+  Expect(sheet.harness.Run() == 1);
+
+  const auto set =
+      LastFor<app::SetField>(sheet.harness.Platform(), kCellEditor);
+  Expect(set.item.role == "text-field" && !set.item.focus_ring);
+  Expect(set.container.fill == "grid.fill");
+  Expect(set.container.border_width == 0 && set.container.radius.empty());
+  Expect(set.container.padding_top == "0" &&
+         set.container.padding_bottom == "0");
+  Expect(set.container.padding_left == "4" &&
+         set.container.padding_right == "4");
+  Expect(set.font == "font.body" && set.colour == "text.body");
+}
+
+// Covers: grid-cell-editor R3: no traversal focus while no edit is open in it.
+void TestTheCellEditorIsOutOfTheFirstFocus() {
+  Sheet sheet;
+
+  Expect(sheet.harness.Run() == 1);
+
+  Expect(!LastFor<app::SetField>(sheet.harness.Platform(), kCellEditor)
+              .first_focus);
+}
+
+// Covers: grid-cell-editor R1: a grid leaving its window takes its cell editor
+// with it, in the one change that removes it; a linked field stays, holding
+// its text.
+void TestAGridLeavingItsWindowTakesItsCellEditorAndKeepsTheLinkedField() {
+  Sheet sheet;
+  Expect(sheet.grid.SetLinkedField(sheet.linked).has_value());
+  Expect(sheet.linked.SetText("=1").has_value());
+  Expect(sheet.harness.Run() == 1);
+  auto removed = sheet.column.Remove(sheet.grid);
+  Expect(removed.has_value());
+  removed->reset();
+
+  Expect(sheet.harness.Run() == 1);
+
+  const auto gone = SentOf<app::NodeRemove>(sheet.harness.Platform());
+  Expect(gone.size() == 1 && gone.at(0).node == kGrid);
+  Expect(sheet.linked.Text() == "=1");
+}
+
+// Covers: grid-cell-editor R4: typing in the cell editor joins no undo stack.
+void TestTheCellEditorJoinsNoUndoStack() {
+  const Sheet sheet;
+
+  const solibre::toolkit::detail::NodeState *editor =
+      CoreAccess::StateOf(sheet.grid).CellEditor();
+
+  Expect(editor != nullptr && !editor->Props().joins_undo);
+}
+
+// Covers: grid-cell-editor R1: joining a grid counts its cell editor, so a
+// grid with one node's room left is refused with the window unchanged.
+void TestAGridIsRefusedWithTooManyNodesWhenItsCellEditorHasNoRoom() {
+  Harness harness;
+  Column &column = ContentOf<Column>(harness);
+  std::vector<std::reference_wrapper<Label>> labels;
+  labels.reserve(5000);
+  Error refusal = Error::kOutOfRange;
+  Error grid_refusal = Error::kOutOfRange;
+  constexpr int kPerTurn = 800;
+  const std::function<void()> fill = [&] {
+    for (int i = 0; i < kPerTurn && refusal == Error::kOutOfRange; ++i) {
+      auto added = column.Add(std::make_unique<Label>("x"));
+      if (!added) {
+        refusal = added.error();
+        return;
+      }
+      labels.emplace_back(added->get());
+    }
+  };
+  std::vector<std::function<void()>> turns(6, fill);
+  // Frees one node of room, which a grid and its cell editor need two of.
+  turns.emplace_back([&] {
+    const auto removed = column.Remove(labels.back().get());
+    Expect(removed.has_value());
+  });
+  turns.emplace_back([&] {
+    const auto grid = column.Add(std::make_unique<Grid>(harness.App()));
+    Expect(!grid.has_value());
+    if (!grid.has_value()) {
+      grid_refusal = grid.error();
+    }
+    Expect(column.Add(std::make_unique<Label>("last")).has_value());
+  });
+
+  InTurns(harness, std::move(turns));
+
+  Expect(refusal == Error::kTooManyNodes);
+  Expect(grid_refusal == Error::kTooManyNodes);
+}
+
+// Covers: grid-cell-editor R9: a key typed into the open edit before the
+// worker moved the focus is a user edit, so the field's handler runs and its
+// amendment applies.
+void TestATextTypedIntoTheOpenEditBeforeTheFocusMovesIsAmendedByTheHandler() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(10, 10).has_value());
+  sheet.edit.OnEdited([](const std::string &text) {
+    return std::optional<std::string>(text + "!");
+  });
+
+  InTurns(
+      sheet.harness,
+      {[] {},
+       [&] { Expect(sheet.grid.OpenEdit(0, 0, sheet.edit, "ab").has_value()); },
+       [&] { Expect(sheet.edit.Text() == "abc!"); }},
+      {Messages(), Messages(KeyOnTheGrid('c', "c"))});
+}
+
+// The text the cell editor holds, which no app sees.
+std::string CellEditorText(const Sheet &sheet) {
+  const solibre::toolkit::detail::NodeState *editor =
+      CoreAccess::StateOf(sheet.grid).CellEditor();
+  return editor == nullptr ? std::string() : editor->Props().text;
+}
+
+// jscpd:ignore-start (each test names what it sets up)
+// Covers: grid-cell-editor R2: the new OpenEdit refuses a cell outside the
+// grid, a grid in no window, and the linked field when none is set.
+void TestOpenEditByPlaceRefusesWhatR2Says() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(5, 5).has_value());
+  Grid loose(sheet.harness.App());
+  Expect(loose.SetSize(5, 5).has_value());
+  Expect(sheet.harness.Run() == 1);
+
+  Expect(
+      Is(sheet.grid.OpenEdit(5, 0, EditPlace::kCell, ""), Error::kOutOfRange));
+  Expect(
+      Is(sheet.grid.OpenEdit(0, 5, EditPlace::kCell, ""), Error::kOutOfRange));
+  Expect(Is(sheet.grid.OpenEdit(0, 0, EditPlace::kLinkedField, "x"),
+            Error::kOutOfRange));
+  Expect(Is(loose.OpenEdit(0, 0, EditPlace::kCell, "x"), Error::kOutOfRange));
+
+  Expect(sheet.harness.Run() == 1);
+  Expect(SentOf<app::OpenEdit>(sheet.harness.Platform()).empty());
+}
+
+// Covers: grid-cell-editor R2, R8: an edit opened in the cell editor opens
+// there, and the linked field is set to its text.
+void TestAnEditOpenedInTheCellEditorSetsTheLinkedFieldToo() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(10, 10).has_value());
+  Expect(sheet.grid.SetLinkedField(sheet.linked).has_value());
+  Expect(sheet.harness.Run() == 1);
+  Expect(sheet.grid.Select(2, 3).has_value());
+  Expect(sheet.grid.OpenEdit(2, 3, EditPlace::kCell, "=1+2").has_value());
+
+  Expect(sheet.harness.Run() == 1);
+
+  const auto opens = SentOf<app::OpenEdit>(sheet.harness.Platform());
+  Expect(opens.size() == 1 && opens.at(0).field == kCellEditor);
+  Expect(CellEditorText(sheet) == "=1+2" && sheet.linked.Text() == "=1+2");
+}
+
+// Covers: grid-cell-editor R2, R8: an edit opened in the linked field opens
+// there, and the cell editor is set to its text.
+void TestAnEditOpenedInTheLinkedFieldSetsTheCellEditorToo() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(10, 10).has_value());
+  Expect(sheet.grid.SetLinkedField(sheet.linked).has_value());
+  Expect(sheet.harness.Run() == 1);
+  Expect(sheet.grid.OpenEdit(0, 0, EditPlace::kLinkedField, "=2").has_value());
+
+  Expect(sheet.harness.Run() == 1);
+
+  const auto opens = SentOf<app::OpenEdit>(sheet.harness.Platform());
+  Expect(opens.size() == 1 && opens.at(0).field == kLinkedField);
+  Expect(CellEditorText(sheet) == "=2" && sheet.linked.Text() == "=2");
+}
+
+// Covers: grid-cell-editor R8: a linked field that can't hold the text stays
+// as it was.
+void TestALinkedFieldThatCannotHoldTheTextStaysAsItWas() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(10, 10).has_value());
+  Expect(sheet.grid.SetLinkedField(sheet.linked).has_value());
+  Expect(sheet.linked.SetMaxLength(3).has_value());
+  Expect(sheet.linked.SetText("xy").has_value());
+  Expect(sheet.harness.Run() == 1);
+  Expect(sheet.grid.OpenEdit(0, 0, EditPlace::kCell, "abcd").has_value());
+
+  Expect(sheet.harness.Run() == 1);
+
+  Expect(CellEditorText(sheet) == "abcd" && sheet.linked.Text() == "xy");
+}
+
+// Covers: grid-cell-editor R8: each edit the user makes in either field sets
+// the other, before the next key.
+void TestEachUserEditOfEitherFieldSetsTheOther() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(10, 10).has_value());
+  Expect(sheet.grid.SetLinkedField(sheet.linked).has_value());
+  InTurns(
+      sheet.harness,
+      {[] {},
+       [&] {
+         Expect(sheet.grid.OpenEdit(0, 0, EditPlace::kCell, "a").has_value());
+       },
+       [&] {
+         solibre::toolkit::testing::EditField(sheet.harness, 1, kCellEditor,
+                                              "a", "ab");
+       },
+       [&] {
+         Expect(sheet.linked.Text() == "ab");
+         solibre::toolkit::testing::EditField(sheet.harness, 1, kLinkedField,
+                                              "ab", "abc");
+       },
+       [&] { Expect(CellEditorText(sheet) == "abc"); }});
+}
+
+// Covers: grid-cell-editor R8: a text the linked field refuses leaves it as
+// it was.
+void TestAUserEditTheLinkedFieldRefusesLeavesItAsItWas() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(10, 10).has_value());
+  Expect(sheet.grid.SetLinkedField(sheet.linked).has_value());
+  Expect(sheet.linked.SetMaxLength(3).has_value());
+  InTurns(
+      sheet.harness,
+      {[] {},
+       [&] {
+         Expect(sheet.grid.OpenEdit(0, 0, EditPlace::kCell, "a").has_value());
+       },
+       [&] {
+         solibre::toolkit::testing::EditField(sheet.harness, 1, kCellEditor,
+                                              "a", "abcd");
+       },
+       [&] { Expect(sheet.linked.Text() == "a"); }});
+}
+
+// Covers: grid-cell-editor R8: a grid with no linked field keeps nothing in
+// step.
+void TestAGridWithNoLinkedFieldKeepsNothingInStep() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(10, 10).has_value());
+  InTurns(
+      sheet.harness,
+      {[] {},
+       [&] {
+         Expect(sheet.grid.OpenEdit(0, 0, EditPlace::kCell, "a").has_value());
+       },
+       [&] {
+         solibre::toolkit::testing::EditField(sheet.harness, 1, kCellEditor,
+                                              "a", "ab");
+       },
+       [&] { Expect(CellEditorText(sheet) == "ab"); }});
+  const auto texts = SentOf<app::SetFieldText>(sheet.harness.Platform());
+  for (const auto &text : texts) {
+    Expect(text.node != kLinkedField);
+  }
+}
+
+// Covers: grid-cell-editor R9: the linked field's handler runs for the user's
+// edits in it and not when the grid sets its text; its replacement reaches
+// the cell editor.
+void TestTheLinkedFieldsHandlerRunsForUserEditsAndItsReplacementIsMirrored() {
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(10, 10).has_value());
+  Expect(sheet.grid.SetLinkedField(sheet.linked).has_value());
+  int runs = 0;
+  sheet.linked.OnEdited([&runs](const std::string &text) {
+    ++runs;
+    return std::optional<std::string>(text + "!");
+  });
+  InTurns(
+      sheet.harness,
+      {[] {},
+       [&] {
+         Expect(sheet.grid.OpenEdit(0, 0, EditPlace::kCell, "a").has_value());
+       },
+       [&] {
+         Expect(runs == 0);
+         solibre::toolkit::testing::EditField(sheet.harness, 1, kLinkedField,
+                                              "a", "ab");
+       },
+       [&] {
+         Expect(runs == 1);
+         Expect(CellEditorText(sheet) == "ab!");
+       }});
+}
+
+// Covers: grid-cell-editor R3: Enter in the cell editor commits its text, and
+// Escape cancels.
+void TestEnterAndEscapeInTheCellEditorCommitAndCancel() {
+  constexpr std::uint32_t kEnter = 0xff0d;
+  constexpr std::uint32_t kEscape = 0xff1b;
+  Sheet sheet;
+  Expect(sheet.grid.SetSize(10, 10).has_value());
+  std::vector<std::string> committed;
+  int cancelled = 0;
+  sheet.grid.OnCommit([&](Cell, const GridCommit &commit) {
+    committed.push_back(commit.text);
+  });
+  sheet.grid.OnCancel([&](Cell) { ++cancelled; });
+  InTurns(
+      sheet.harness,
+      {[] {},
+       [&] {
+         Expect(sheet.grid.OpenEdit(0, 0, EditPlace::kCell, "=7").has_value());
+       },
+       [&] {
+         // Enter moved the selection down: the next edit is there.
+         const Cell next = sheet.grid.Selected();
+         Expect(
+             sheet.grid.OpenEdit(next.row, next.column, EditPlace::kCell, "=8")
+                 .has_value());
+       },
+       [&] {}},
+      {Messages(), Messages(KeyOn(kCellEditor, kEnter, "\r")),
+       Messages(KeyOn(kCellEditor, kEscape, ""))});
+
+  Expect(committed == std::vector<std::string>{"=7"});
+  Expect(cancelled == 1);
+}
+
+// jscpd:ignore-end
+
 void TestSetEnabledIsInTheRecord() {
   Sheet sheet;
   Expect(sheet.grid.SetEnabled(false).has_value());
@@ -582,6 +936,22 @@ int main() {
   TestOpenEditCutsItsTextAt1024BytesOnACharacterBoundary();
   TestOpenEditOutsideTheGridOrTheWindowIsOutOfRange();
   TestEndEditCommitsTheOpenEditAndTellsTheWorker();
+  TestAGridMakesItsCellEditorAsItsOneFieldChild();
+  TestTheCellEditorHasTheCellsLookAndNoRing();
+  TestTheCellEditorIsOutOfTheFirstFocus();
+  TestAGridLeavingItsWindowTakesItsCellEditorAndKeepsTheLinkedField();
+  TestTheCellEditorJoinsNoUndoStack();
+  TestAGridIsRefusedWithTooManyNodesWhenItsCellEditorHasNoRoom();
+  TestATextTypedIntoTheOpenEditBeforeTheFocusMovesIsAmendedByTheHandler();
+  TestOpenEditByPlaceRefusesWhatR2Says();
+  TestAnEditOpenedInTheCellEditorSetsTheLinkedFieldToo();
+  TestAnEditOpenedInTheLinkedFieldSetsTheCellEditorToo();
+  TestALinkedFieldThatCannotHoldTheTextStaysAsItWas();
+  TestEachUserEditOfEitherFieldSetsTheOther();
+  TestAUserEditTheLinkedFieldRefusesLeavesItAsItWas();
+  TestAGridWithNoLinkedFieldKeepsNothingInStep();
+  TestTheLinkedFieldsHandlerRunsForUserEditsAndItsReplacementIsMirrored();
+  TestEnterAndEscapeInTheCellEditorCommitAndCancel();
   TestSetEnabledIsInTheRecord();
   TestASecondGridInAWindowIsRefusedWithLimitAndNotPlaced();
   TestAGridThatIsRemovedLetsAnotherBePlaced();

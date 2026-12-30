@@ -481,21 +481,10 @@ void FieldTexts::Submitted(const FieldKey &field) {
 }
 
 void FieldTexts::Follow(const FieldKey &field) {
-  NodeState *node = FieldNode(field);
-  // A move of the caret alone is only sent.
-  if (node == nullptr || !node->FollowModel() || node->Events() == nullptr) {
-    return;
-  }
-  const std::string text = node->Props().text;
-  const auto amended = node->Events()->Edited(text);
-  if (!amended) {
-    return;
-  }
-  // The handler may have removed its field or its window: the node is found
-  // again, never kept across the call. An amendment that breaks a rule is
-  // dropped: the edit stands.
-  if (NodeState *still = FieldNode(field)) {
-    [[maybe_unused]] const bool applied = still->Amend(*amended);
+  if (NodeState *node = FieldNode(field)) {
+    node->UserEdited([this, &field](std::uint32_t id) {
+      return FieldNode(FieldKey{.window = field.window, .node = id});
+    });
   }
 }
 

@@ -42,6 +42,9 @@ enum class Axis : std::uint8_t {
 /// A text area, in the text area fill with no border, its text in the mono
 /// font.
 [[nodiscard]] Properties TextAreaLook();
+/// A grid's cell editor: a field in the grid's fill over its cell, with no
+/// border, radius or focus ring, padded at its sides to the cell's text.
+[[nodiscard]] Properties CellEditorLook();
 /// A grid: role `grid`, 1 row by 1 column until the app sets its size.
 [[nodiscard]] Properties GridLook();
 /// A scroll view, whose role is a group.

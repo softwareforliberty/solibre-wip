@@ -8,6 +8,7 @@
 
 #include "node_state.h"
 #include "protocol/app.h"
+#include "scene/grid_geometry.h"
 #include "sides.h"
 #include "values.h"
 
@@ -142,6 +143,18 @@ Properties FieldLook() {
   properties.container.border_width = kFieldBorderWidth;
   properties.container.radius = "field.radius";
   PadAll(properties, kFieldPadding, kFieldPadding);
+  properties.font = "font.body";
+  properties.colour = "text.body";
+  return properties;
+}
+
+Properties CellEditorLook() {
+  Properties properties = WithRole("text-field");
+  properties.item.focus_ring = false;
+  properties.container.fill = "grid.fill";
+  properties.container.border_width = 0;
+  PadAll(properties, "0",
+         std::to_string(static_cast<int>(display::scene::kGridCellPadding)));
   properties.font = "font.body";
   properties.colour = "text.body";
   return properties;

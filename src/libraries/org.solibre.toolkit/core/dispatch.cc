@@ -306,7 +306,10 @@ bool Dispatch::GridTakes(const display::protocol::app::Key &key) {
   if (grid == &focused && grid->Input()->Editor().OpenField().has_value() &&
       GridKeyOf(key) == display::GridKey::kText) {
     grid_taken_.insert(key.keysym);
-    return grid->TypeIntoOpenField(key.text);
+    return grid->TypeIntoOpenField(key.text, [this, &key](std::uint32_t id) {
+      const WindowModel *still = FindWindow(key.window);
+      return still != nullptr ? still->Find(id) : nullptr;
+    });
   }
   const std::optional<display::GridEffects> effects =
       GridKeyEffects(*grid, focused, key);

@@ -48,6 +48,8 @@ class GridSession {
     return edit_field_;
   }
   void SetEditField(std::uint32_t id) { edit_field_ = id; }
+  /// The app now opens edits in the grid's own cell editor.
+  void ClearEditField() { edit_field_.reset(); }
 
   /// Notes that the worker is told an edit is open.
   void EditOpened() { drawn_open_ = true; }

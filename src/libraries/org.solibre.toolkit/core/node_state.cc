@@ -500,6 +500,19 @@ void NodeState::SelectGridCell(Cell cell) {
       {.row = cell.row, .column = cell.column}, session_->Heard().serial));
 }
 
+void NodeState::AnnounceGridEdit(Cell cell, const NodeState &target,
+                                 const display::GridEffects &effects) {
+  QueueGridCall(display::protocol::app::OpenEdit{.window = 0,
+                                                 .node = 0,
+                                                 .row = cell.row,
+                                                 .column = cell.column,
+                                                 .field = target.Id(),
+                                                 .text = {}});
+  session_->EditOpened();
+  TakeGridEffects(effects);
+}
+
+// jscpd:ignore-start (the form that takes a field goes with Spreadsheet's)
 std::expected<void, Error> NodeState::OpenGridEdit(Cell cell, NodeState &field,
                                                    std::string_view text) {
   const display::GridField asked = &field == linked_
@@ -519,16 +532,41 @@ std::expected<void, Error> NodeState::OpenGridEdit(Cell cell, NodeState &field,
   if (&target != linked_) {
     session_->SetEditField(target.Id());
   }
-  QueueGridCall(display::protocol::app::OpenEdit{.window = 0,
-                                                 .node = 0,
-                                                 .row = cell.row,
-                                                 .column = cell.column,
-                                                 .field = target.Id(),
-                                                 .text = {}});
-  session_->EditOpened();
-  TakeGridEffects(opened->effects);
+  AnnounceGridEdit(cell, target, opened->effects);
   return target.Edit(
       [&](Properties &record) { record.text = std::move(opened->text); });
+}
+// jscpd:ignore-end
+
+std::expected<void, Error> NodeState::OpenGridEdit(Cell cell, EditPlace place,
+                                                   std::string_view text) {
+  const display::GridField asked = place == EditPlace::kLinkedField
+                                       ? display::GridField::kLinkedField
+                                       : display::GridField::kCellEditor;
+  auto opened = session_->Input().Editor().OpenEdit(
+      {.row = cell.row, .column = cell.column}, asked, text,
+      session_->Heard().serial);
+  if (!opened) {
+    return {};
+  }
+  // An edit pressed in the linked field during pending opens there.
+  const bool in_linked = opened->field == display::GridField::kLinkedField;
+  NodeState *target = in_linked ? linked_ : CellEditor();
+  NodeState *other = in_linked ? CellEditor() : linked_;
+  if (target == nullptr) {
+    return {};
+  }
+  session_->ClearEditField();
+  AnnounceGridEdit(cell, *target, opened->effects);
+  const std::string shown = opened->text;
+  const auto set = target->Edit(
+      [&](Properties &record) { record.text = std::move(opened->text); });
+  if (other != nullptr) {
+    // A field that can't hold the text stays as it was (R8).
+    [[maybe_unused]] const auto mirrored =
+        other->Edit([&](Properties &record) { record.text = shown; });
+  }
+  return set;
 }
 
 void NodeState::EndGridEdit() {
@@ -548,12 +586,11 @@ NodeState *NodeState::OpenField() const {
   if (*open == display::GridField::kLinkedField) {
     return linked_;
   }
-  const auto edit_field = session_->EditField();
-  return window_ != nullptr && edit_field ? window_->Find(*edit_field)
-                                          : nullptr;
+  return CellEditorField();
 }
 
-bool NodeState::TypeIntoOpenField(std::string_view text) const {
+bool NodeState::TypeIntoOpenField(std::string_view text,
+                                  const NodeFinder &find) const {
   NodeState *field = OpenField();
   if (field == nullptr || field->Model() == nullptr) {
     return false;
@@ -562,11 +599,7 @@ bool NodeState::TypeIntoOpenField(std::string_view text) const {
   const std::size_t at = std::min(model.caret, model.text.size());
   model.text.insert(at, text);
   model.caret = model.anchor = at + text.size();
-  if (field->FollowModel() && field->events_ != nullptr) {
-    // The amendment of the app's handler, if any, is not needed: the text the
-    // editor has is the field's.
-    static_cast<void>(field->events_->Edited(field->props_.text));
-  }
+  field->UserEdited(find);
   return true;
 }
 
@@ -576,9 +609,24 @@ std::string NodeState::OpenFieldText() const {
                                                        : field->Model()->text;
 }
 
+NodeState *NodeState::CellEditor() const {
+  return kind_ == scene::Kind::kGrid && !children_.empty() ? children_.front()
+                                                           : nullptr;
+}
+
+NodeState *NodeState::CellEditorField() const {
+  // The edit field an app opened with the old `OpenEdit` stands in for the
+  // cell editor until that form goes.
+  const auto outside = session_->EditField();
+  if (outside.has_value()) {
+    return window_ != nullptr ? window_->Find(*outside) : nullptr;
+  }
+  return CellEditor();
+}
+
 bool NodeState::OwnsField(const NodeState &field) const {
-  return session_ != nullptr &&
-         (&field == linked_ || session_->EditField() == field.id_);
+  return session_ != nullptr && (&field == linked_ || &field == CellEditor() ||
+                                 session_->EditField() == field.id_);
 }
 
 void NodeState::InputCellSet(Cell cell) {
@@ -617,11 +665,8 @@ NodeState *NodeState::FocusOfGrid(display::GridFocus focus) {
       return nullptr;
     case display::GridFocus::kGrid:
       return this;
-    case display::GridFocus::kCellEditor: {
-      const std::optional<std::uint32_t> field = session_->EditField();
-      return window_ != nullptr && field.has_value() ? window_->Find(*field)
-                                                     : nullptr;
-    }
+    case display::GridFocus::kCellEditor:
+      return CellEditorField();
     case display::GridFocus::kLinkedField:
       return linked_;
   }
@@ -669,6 +714,51 @@ bool NodeState::AnswerArea(std::optional<AreaRefusal> refusal,
     QueueAreaOut(std::move(moved));
   }
   return true;
+}
+
+void NodeState::UserEdited(const NodeFinder &find) {
+  if (!FollowModel()) {
+    return;
+  }
+  const std::uint32_t id = id_;
+  if (events_ != nullptr) {
+    const std::string text = props_.text;
+    const auto amended = events_->Edited(text);
+    // An amendment that breaks a rule is dropped: the edit stands.
+    if (amended.has_value()) {
+      if (NodeState *still = find(id)) {
+        [[maybe_unused]] const bool applied = still->Amend(*amended);
+      }
+    }
+  }
+  const NodeState *still = find(id);
+  if (still == nullptr) {
+    return;
+  }
+  NodeState *grid = still->linked_of_;
+  if (grid == nullptr && still->parent_ != nullptr &&
+      still->parent_->kind_ == scene::Kind::kGrid) {
+    grid = still->parent_;
+  }
+  if (grid != nullptr) {
+    grid->MirrorGridEdit(*still);
+  }
+}
+
+void NodeState::MirrorGridEdit(const NodeState &field) {
+  // An edit opened with the old `OpenEdit` is kept in step by the app.
+  if (!session_->Input().Editor().OpenField().has_value() ||
+      session_->EditField().has_value()) {
+    return;
+  }
+  NodeState *other = &field == linked_ ? CellEditor() : linked_;
+  if (other == nullptr) {
+    return;
+  }
+  const std::string text = field.props_.text;
+  // A field that can't hold the text stays as it was (R8).
+  [[maybe_unused]] const auto mirrored =
+      other->Edit([&](Properties &record) { record.text = text; });
 }
 
 bool NodeState::Amend(const std::string &text) {

@@ -65,8 +65,9 @@ std::vector<std::uint32_t> TextNodes(const SheetRig &rig,
 // The text the app last gave the formula bar, or the edit field.
 std::string FieldGiven(const SheetRig &rig, bool bar) {
   const auto fields = NodesOf(rig, app::NodeKind::kField, kWindow);
-  Expect(fields.size() == 2);
-  return fields.size() == 2
+  // The formula bar, the grid's cell editor, and the edit field.
+  Expect(fields.size() == 3);
+  return fields.size() == 3
              ? FieldText(rig, bar ? fields.front() : fields.back())
              : std::string();
 }
@@ -111,7 +112,7 @@ void TestATypedFormulaIsCommittedAndShownInTheBar() {
   rig.Loop().Then([] {});
   rig.Loop().Then([&rig] {
     const auto fields = NodesOf(rig, app::NodeKind::kField, kWindow);
-    Expect(fields.size() == 2);
+    Expect(fields.size() == 3);
     // The formula bar, the first field, shows the input of the selected cell.
     Expect(!fields.empty() && FieldText(rig, fields.front()) == "=1+2");
     Expect(TitleOf(rig, kWindow) == "Untitled" + kEdited);
@@ -144,7 +145,7 @@ void TypeInTheBarAfterCommitting(SheetRig &rig, const std::string &first,
   rig.Loop().Then([&rig] { PressKey(rig, kWindow, kUpKey); });
   rig.Loop().Then([&rig] {
     const auto fields = NodesOf(rig, app::NodeKind::kField, kWindow);
-    Expect(fields.size() == 2);
+    Expect(fields.size() == 3);
     const auto layout = rig.Worker().Laid(
         rig.Loop().Mirror().Committed(kWindow)->tree, kWindowSize);
     FocusAndClick(rig.Worker(), BoxOf(layout, fields.front()), kWindow);
@@ -207,7 +208,7 @@ void TestTheAddressBoxAndTheFormulaBarAreAToolbar() {
       rig.Loop().Mirror().Committed(kWindow)->tree, kWindowSize);
   const auto fields = NodesOf(rig, app::NodeKind::kField, kWindow);
   const auto grids = NodesOf(rig, app::NodeKind::kGrid, kWindow);
-  Expect(fields.size() == 2 && grids.size() == 1);
+  Expect(fields.size() == 3 && grids.size() == 1);
   const auto address = BoxOf(layout, TextNodes(rig, "A1").front());
   const auto bar = BoxOf(layout, fields.front());
   const auto grid = BoxOf(layout, grids.front());
